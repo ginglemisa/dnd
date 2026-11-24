@@ -4528,9 +4528,10 @@ async function verifyFeatureReferences(browser, url) {
         }
       }
       // 10 級擴充：自然守護（中毒）、返本歸元（魅惑、恐慌、中毒、力竭）、聖威懾敵與無畏靈氣（恐慌）、不知疲倦（力竭）、神出鬼沒（隱形）。
+      // 11–20 級：持久狂暴（昏迷、失能）、懾人氣勢（恐慌）、卓越護體（失能）、詭詐打擊（昏迷、失明）、飄忽不定（失能）。
       const conditionCounts = {
-        barbarian: 4, bard: 2, cleric: 3, druid: 2, fighter: 0, monk: 8,
-        paladin: 7, ranger: 1, rogue: 5, sorcerer: 0, warlock: 1, wizard: 0,
+        barbarian: 7, bard: 2, cleric: 3, druid: 2, fighter: 0, monk: 9,
+        paladin: 7, ranger: 1, rogue: 8, sorcerer: 0, warlock: 1, wizard: 0,
         dragonborn: 1, dwarf: 1, elf: 1, gnome: 0, goliath: 2, halfling: 1, human: 0, orc: 0, tiefling: 0
       };
       for (const [name, expected] of Object.entries(conditionCounts)) {
