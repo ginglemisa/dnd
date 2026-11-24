@@ -218,6 +218,7 @@ features:
     text: |
       選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
   - level: 13
+    tableName: 不屈（兩次使用）
     text: |
       **不屈補充：**13 級起，不屈可用 2 次，長休後全部恢復。
   - id: fighter-studied-attacks
@@ -242,9 +243,11 @@ features:
     text: |
       **武器精通補充：**16 級起，可精通 6 種武器。
   - level: 17
+    tableName: 動作如潮（兩次使用）
     text: |
       **動作如潮補充：**17 級起，動作如潮可用 2 次，**每回合最多 1 次**。短休或長休後全部恢復。
   - level: 17
+    tableName: 不屈（三次使用）
     text: |
       **不屈補充：**17 級起，不屈可用 3 次，長休後全部恢復。
   - id: fighter-epic-boon

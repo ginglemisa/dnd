@@ -103,8 +103,10 @@ function renderCreation(context) {
   // 「子職特性」沒有 ID，網站以 data-feature-jump-level 找目前子職在該等級的能力）。SRD 版的特性表另由 srd 區塊產生，不加。
   const jump = (level, text, id = "") => `<span class="class-feature-jump" role="link" tabindex="0"${id ? ` data-feature-jump="${id}"` : ""} data-feature-jump-level="${level}">${text}</span>`;
   const featureNames = level => {
-    const own = classDef.features.filter(feature => feature.level === level && feature.name);
-    const withFeature = context.subclasses.filter(subclass => subclass.features.some(feature => feature.level === level));
+    // 無名補充段落寫了 tableName 時也列入（例如戰士 17 級「動作如潮（兩次使用）」）；沒有能力 ID，不加跳轉 ID。
+    const own = classDef.features.filter(feature => feature.level === level && (feature.name || feature.tableName));
+    // 子職的無名補充段落（例如塑能師 11 級「塑能學者補充」）不算子職特性。
+    const withFeature = context.subclasses.filter(subclass => subclass.features.some(feature => feature.level === level && feature.name));
     const names = own.map(feature => {
       const text = escapeHtml(feature.tableName || feature.name);
       return feature.id ? jump(level, text, feature.id) : text;
