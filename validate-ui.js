@@ -1219,6 +1219,9 @@ async function verifyPdf(page, fieldsOnly) {
       [{ class: "sorcerer", "sorcerer-elemental-affinity-damage-type": "acid" }, ["等級 2：魔力泉湧、超魔法", "等級 6：元素親和（龍族）／強酸"]],
       [{ class: "warlock", "eldritch-invocation-10-1": true, "eldritch-invocation-10-2": true, "eldritch-invocation-10-3": true, "eldritch-invocation-0-1": true },
         ["等級 1：魔能祈喚、契約魔法", "魔能祈喚：刃之魔契,遠古者的教誨×3"]],
+      // 祈喚名稱讀內容檔附錄：寫死清單以外的祈喚（含 12、15 級的饕餮魔刃、洞幽燭微）也要印出。
+      [{ class: "warlock", level: "20", "eldritch-invocation-22-1": true, "eldritch-invocation-26-1": true, "eldritch-invocation-27-1": true },
+        ["魔能祈喚：墳墓低語,饕餮魔刃,洞幽燭微"]],
       [{ class: "wizard" }, ["等級 1：施法、儀式精通"]]
     ]) {
       const lines = classFeatureLines(state);
@@ -1227,6 +1230,11 @@ async function verifyPdf(page, fieldsOnly) {
         if (!lines.includes(line) && !joined.includes(line)) throw new Error(`PDF class feature line: ${state.class}/${line}`);
       }
       for (const line of absent) if (lines.includes(line)) throw new Error(`PDF class feature extra line: ${state.class}/${line}`);
+    }
+    // 龍裔吐息的傷害骰數在 5／11／17 級提升，和角色卡的動作說明一致。
+    for (const [level, dice] of [["4", "1d10"], ["5", "2d10"], ["11", "3d10"], ["17", "4d10"]]) {
+      const breath = buildPdfFieldPayload({ class: "fighter", race: "dragonborn", level }).specie_features1 || "";
+      if (!breath.includes(`傷害：${dice}`)) throw new Error(`PDF dragonborn breath damage at level ${level}: ${breath}`);
     }
     const pdfSpellState = (spellIds, legacy = false) => legacy
       ? Object.fromEntries(spellIds.flatMap((spellId, idx) => {

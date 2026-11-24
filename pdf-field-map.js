@@ -246,31 +246,6 @@
     '孿生法術'
   ]);
 
-  const ELDRITCH_INVOCATION_OPTIONS = Object.freeze([
-    { name: '刃之魔契', max: 1 },
-    { name: '鏈之魔契', max: 1 },
-    { name: '書之魔契', max: 1 },
-    { name: '幽影護甲', max: 1 },
-    { name: '魔能意志', max: 1 },
-    { name: '邪魔活力', max: 1 },
-    { name: '千面之臉', max: 1 },
-    { name: '幻象迷蹤', max: 1 },
-    { name: '超凡跳躍', max: 1 },
-    { name: '魔鬼視界', max: 1 },
-    { name: '遠古者的教誨', max: 3 },
-    { name: '苦痛魔爆', max: 3 },
-    { name: '魔能長槍', max: 3 },
-    { name: '斥力魔爆', max: 3 },
-    { name: '星移步法', max: 1 },
-    { name: '萬形之主', max: 1 },
-    { name: '融身入影', max: 1 },
-    { name: '深海饋贈', max: 1 },
-    { name: '共視感官', max: 1 },
-    { name: '魔能斬擊', max: 1 },
-    { name: '饑渴魔刃', max: 1 },
-    { name: '鏈主賦能', max: 1 }
-  ]);
-
   const MAGIC_INITIATE_CLASS_LABELS = Object.freeze({
     cleric: '牧師',
     druid: '德魯伊',
@@ -403,9 +378,12 @@
     return String(8 + proficiencyBonus + constitutionModifier);
   }
 
+  // 龍裔吐息的傷害骰數：5／11／17 級起 2／3／4 顆 d10（同 action-panel.js 的 getDragonbornBreathDamageDice）。
   function getDragonbornBreathDamageDice(level) {
     const parsedLevel = getSelectedLevelNumber(level);
     if (parsedLevel === null) return '_';
+    if (parsedLevel >= 17) return '4';
+    if (parsedLevel >= 11) return '3';
     return parsedLevel >= 5 ? '2' : '1';
   }
 
@@ -1146,14 +1124,15 @@ function isWeaponRowEmpty(payload, slot) {
       .map((item) => item.name);
   }
 
+  // 魔能祈喚的名稱與順序讀契術師內容檔的附錄（kind: invocations）；勾選框 eldritch-invocation-<小節序號>-<第幾次>
+  // 依小節順序編號（class-features-ui.js），可重複的祈喚沒有固定次數，數存檔裡勾了幾格。
   function getSelectedEldritchInvocationNames(state) {
+    const appendix = (getClassRules('warlock')?.appendix || []).find((item) => item.kind === 'invocations');
     const picks = [];
-    ELDRITCH_INVOCATION_OPTIONS.forEach((option, index) => {
-      let count = 0;
-      for (let slot = 1; slot <= option.max; slot++) {
-        if (state[`eldritch-invocation-${index}-${slot}`]) count++;
-      }
-      if (count) picks.push(count > 1 ? `${option.name}×${count}` : option.name);
+    (appendix?.parts || []).forEach((part, index) => {
+      const slotPattern = new RegExp(`^eldritch-invocation-${index}-\\d+$`);
+      const count = Object.keys(state).filter((key) => slotPattern.test(key) && Boolean(state[key])).length;
+      if (count) picks.push(count > 1 ? `${part.name}×${count}` : part.name);
     });
     return picks;
   }
