@@ -232,6 +232,12 @@
         if (action.proficiencyValue && document.getElementById("level")?.value) {
           description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));
         }
+        // 角色卡上的自訂專長（user-content.js）：說明的 {名稱} 在角色卡換成文字，跑團由 UserContent 代入數值並顯示骰式按鈕。
+        if (rules.source === "user") {
+          return [{ key: action.key, label: action.label, source: FEATURE_SOURCE_LABELS.feat, dynamic: true,
+            description: globalScope.UserContent?.describeUserText?.(description) ?? description,
+            userContent: true, userText: description, dice: action.dice || "" }];
+        }
         return [{ key: action.key, label: action.label, source: FEATURE_SOURCE_LABELS.feat, description, dynamic: true }];
       });
     });

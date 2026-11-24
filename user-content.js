@@ -37,8 +37,12 @@
   let appliedFeatIds = [];
   let managing = false;
 
-  const isPlainObject = value => Boolean(value) && typeof value === "object" && !Array.isArray(value)
-    && Object.getPrototypeOf(value) === Object.prototype;
+  // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
+  const isPlainObject = value => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === null || Object.getPrototypeOf(prototype) === null;
+  };
   const featTypes = () => globalScope.getFeatTypes?.() || ["origin", "general", "style", "epic"];
 
   // ── 驗證 ──
@@ -75,6 +79,188 @@
     return null;
   }
 
+  // ── 跑團按鈕的骰式（dice）：純函式，不碰 DOM，Node 可以直接測 ──
+  // 模板例如「1d8+{感知}」「{熟練}d6」「2d6+{力量}+1d4」；只做字串比對與數字代入，不經 eval。
+  const DICE_TEMPLATE_MAX_LENGTH = 40;
+  const DICE_TEMPLATE_MAX_TERMS = 6;
+  const DICE_TEMPLATE_MAX_NAMES = 4;
+  const DICE_TEMPLATE_MAX_COUNT = 20;
+  const DICE_TEMPLATE_MAX_NUMBER = 99;
+  const DICE_TEMPLATE_SIDES = Object.freeze([3, 4, 6, 8, 10, 12, 20, 100]);
+  // DiceRoller.parseExpression 的上限：總骰數 100、常數 999。
+  const DICE_TOTAL_LIMIT = 100;
+  const DICE_CONSTANT_LIMIT = 999;
+  // 可用的名稱；signed：來源說明寫正負號（調整值、命中加值），熟練與等級不寫。
+  const DICE_TEMPLATE_NAMES = Object.freeze({
+    熟練: { signed: false }, 力量: { signed: true }, 敏捷: { signed: true }, 體質: { signed: true },
+    智力: { signed: true }, 感知: { signed: true }, 魅力: { signed: true }, 等級: { signed: false }, 法術攻擊: { signed: true }
+  });
+  const DICE_ABILITY_NAMES = Object.freeze(["力量", "敏捷", "體質", "智力", "感知", "魅力"]);
+  const DICE_NAME_LIST = Object.keys(DICE_TEMPLATE_NAMES).map(name => `{${name}}`).join("、");
+  const DICE_MESSAGES = Object.freeze({
+    tooLong: `骰式最多 ${DICE_TEMPLATE_MAX_LENGTH} 字。`,
+    characters: `骰式只能用數字、d、+、- 和 ${DICE_NAME_LIST}。`,
+    firstTerm: "骰式要從骰子開始，例如 1d8+{感知}。",
+    sides: "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
+    count: `骰數請填 1～${DICE_TEMPLATE_MAX_COUNT}，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。`,
+    number: `骰式裡的數字請填 0～${DICE_TEMPLATE_MAX_NUMBER}。`,
+    size: `骰式最多 ${DICE_TEMPLATE_MAX_TERMS} 項、${DICE_TEMPLATE_MAX_NAMES} 個名稱。`,
+    tooMany: `這個骰式在某些等級會擲不了（超過 ${DICE_TOTAL_LIMIT} 顆骰子），請改小骰數。`
+  });
+  const unknownNameMessage = name => `不認得「{${name}}」。可用的名稱：${DICE_NAME_LIST}。`;
+
+  /**
+   * 檢查骰式模板，回傳 { ok, error, terms }。terms 每項是
+   * { sign: 1|-1, kind: "dice", count（數字）或 countName（名稱）, sides } 、{ sign, kind: "number", value } 或 { sign, kind: "name", name }。
+   * 編輯視窗與 normalize 共用；全形＋、−、－先換成半形，空白忽略，d 大小寫都可以。
+   */
+  function parseDiceTemplate(text) {
+    const fail = error => ({ ok: false, error, terms: [] });
+    if (typeof text !== "string") return fail(DICE_MESSAGES.characters);
+    if (text.length > DICE_TEMPLATE_MAX_LENGTH) return fail(DICE_MESSAGES.tooLong);
+    const source = text.replace(/＋/gu, "+").replace(/[−－]/gu, "-").replace(/\s+/gu, "");
+    if (!source) return fail(DICE_MESSAGES.firstTerm);
+    for (const match of source.matchAll(/\{([^{}]*)\}/gu)) {
+      if (!Object.hasOwn(DICE_TEMPLATE_NAMES, match[1])) return fail(unknownNameMessage(match[1]));
+    }
+    if (!/^(?:[0-9dD+-]|\{[^{}]+\})+$/u.test(source)) return fail(DICE_MESSAGES.characters);
+    const terms = [];
+    let names = 0;
+    const pattern = /([+-]?)((?:\{[^{}]+\}|[0-9dD])+)/gu;
+    let cursor = 0;
+    for (const match of source.matchAll(pattern)) {
+      if (match.index !== cursor) return fail(DICE_MESSAGES.characters);
+      cursor = match.index + match[0].length;
+      const sign = match[1] === "-" ? -1 : 1;
+      if (!match[1] && terms.length) return fail(DICE_MESSAGES.characters);
+      if (match[1] && !terms.length) return fail(DICE_MESSAGES.firstTerm);
+      const body = match[2];
+      const dice = /^(\{[^{}]+\}|\d+)[dD](.*)$/u.exec(body);
+      if (dice) {
+        if (!/^\d+$/u.test(dice[2]) || !DICE_TEMPLATE_SIDES.includes(Number(dice[2]))) return fail(DICE_MESSAGES.sides);
+        const sides = Number(dice[2]);
+        if (dice[1].startsWith("{")) {
+          names += 1;
+          terms.push({ sign, kind: "dice", countName: dice[1].slice(1, -1), sides });
+        } else {
+          const count = Number(dice[1]);
+          if (!Number.isInteger(count) || count < 1 || count > DICE_TEMPLATE_MAX_COUNT) return fail(DICE_MESSAGES.count);
+          terms.push({ sign, kind: "dice", count, sides });
+        }
+      } else if (/^\{[^{}]+\}$/u.test(body)) {
+        names += 1;
+        terms.push({ sign, kind: "name", name: body.slice(1, -1) });
+      } else if (/^\d+$/u.test(body)) {
+        const value = Number(body);
+        if (value > DICE_TEMPLATE_MAX_NUMBER) return fail(DICE_MESSAGES.number);
+        terms.push({ sign, kind: "number", value });
+      } else {
+        return fail(DICE_MESSAGES.characters);
+      }
+    }
+    if (cursor !== source.length || !terms.length) return fail(DICE_MESSAGES.characters);
+    if (terms.length > DICE_TEMPLATE_MAX_TERMS || names > DICE_TEMPLATE_MAX_NAMES) return fail(DICE_MESSAGES.size);
+    if (terms[0].kind !== "dice") return fail(DICE_MESSAGES.firstTerm);
+    // 每個名稱代入 1 和 20 都要擲得了（骰數上限是 parseExpression 的總骰數 100）。
+    for (const trial of [1, 20]) {
+      const values = Object.fromEntries(Object.keys(DICE_TEMPLATE_NAMES).map(name => [name, trial]));
+      if (!resolveDiceTemplate(terms, values).ok) return fail(DICE_MESSAGES.tooMany);
+    }
+    return { ok: true, error: "", terms };
+  }
+
+  const signedNumber = value => `${value < 0 ? "−" : "+"}${Math.abs(value)}`;
+
+  /**
+   * 代入角色數值（values：名稱 → 數字，沒有值為 null），回傳
+   * { ok, expression, note, skipped, reason, name }：
+   * - expression 是交給 DiceRoller 的一般骰式；note 是代入來源（「感知 +3」「熟練 3」）。
+   * - 名稱當骰數、代入後 0 或負數：那組不擲，記在 skipped（[{ name, count, sides }]）；全部骰子都不擲時 ok 為 false、reason "noDice"。
+   * - 名稱沒有值（例如沒有施法能力的 {法術攻擊}）：ok false、reason "missing"、name。
+   * - 總骰數超過 100 或常數超過 999：ok false、reason "tooMany"。
+   */
+  function resolveDiceTemplate(terms, values) {
+    const notes = new Map();
+    const skipped = [];
+    const dice = [];
+    let constant = 0;
+    const read = name => {
+      const value = values?.[name];
+      if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+      const number = Math.trunc(Number(value));
+      if (!notes.has(name)) notes.set(name, `${name} ${DICE_TEMPLATE_NAMES[name]?.signed ? signedNumber(number) : number}`);
+      return number;
+    };
+    for (const term of terms) {
+      if (term.kind === "dice") {
+        let count = term.count;
+        if (term.countName) {
+          count = read(term.countName);
+          if (count === null) return { ok: false, reason: "missing", name: term.countName, expression: "", note: "", skipped };
+          if (count <= 0) {
+            skipped.push({ name: term.countName, count, sides: term.sides });
+            continue;
+          }
+        }
+        dice.push({ sign: term.sign, count, sides: term.sides });
+      } else if (term.kind === "name") {
+        const value = read(term.name);
+        if (value === null) return { ok: false, reason: "missing", name: term.name, expression: "", note: "", skipped };
+        constant += term.sign * value;
+      } else {
+        constant += term.sign * term.value;
+      }
+    }
+    const note = [...notes.values()].join("、");
+    // parseExpression 要求第一項是骰子：拿第一組正的骰子打頭，其餘照原順序。
+    const leadIndex = dice.findIndex(term => term.sign > 0);
+    if (leadIndex < 0) return { ok: false, reason: "noDice", expression: "", note, skipped };
+    const ordered = [dice[leadIndex], ...dice.filter((_, index) => index !== leadIndex)];
+    const totalDice = ordered.reduce((total, term) => total + term.count, 0);
+    if (totalDice > DICE_TOTAL_LIMIT || Math.abs(constant) > DICE_CONSTANT_LIMIT) return { ok: false, reason: "tooMany", expression: "", note, skipped };
+    const expression = ordered.map((term, index) => `${index ? (term.sign < 0 ? "-" : "+") : ""}${term.count}d${term.sides}`).join("")
+      + (constant ? `${constant < 0 ? "-" : "+"}${Math.abs(constant)}` : "");
+    return { ok: true, reason: "", expression, note, skipped };
+  }
+
+  // 「{力量}d6 的骰數是 −1，這組不擲」。
+  const describeSkippedDice = skipped => skipped.map(item => `{${item.name}}d${item.sides} 的骰數是 ${item.count < 0 ? "−" : ""}${Math.abs(item.count)}，這組不擲`).join("；");
+
+  // ── 說明文字裡的名稱：骰式的名稱，另加只用在說明裡的 {法術DC} 與 {DC力量}…{DC魅力} ──
+  // 跑團顯示目前的數值（例如「1d8+{感知}」→「1d8+3」，之後可以點來擲），角色卡（專長說明、動作頁）顯示文字。
+  const TEXT_NAMES = Object.freeze({
+    熟練: { word: "熟練加值", signed: false },
+    ...Object.fromEntries(DICE_ABILITY_NAMES.map(name => [name, { word: `${name}調整值`, signed: true }])),
+    等級: { word: "角色等級", signed: false },
+    法術攻擊: { word: "法術命中加值", signed: true },
+    法術DC: { word: "法術豁免難度", signed: false },
+    ...Object.fromEntries(DICE_ABILITY_NAMES.map(name => [`DC${name}`, { word: `8＋熟練加值＋${name}調整值`, signed: false }]))
+  });
+  // 名稱前面緊接的正負號一起處理（「+{力量}」在力量 −1 時是「-1」）；名稱後面緊接「d數字」時是骰數，只寫數字。
+  const TEXT_NAME_PATTERN = /([+＋\-−－]?)([ \t]*)\{([^{}\n]{1,12})\}([dD](?=\d))?/gu;
+
+  /** 角色卡顯示：名稱換成文字（「感知調整值」），不認得的照原文。 */
+  function describeUserText(text) {
+    return String(text ?? "").replace(TEXT_NAME_PATTERN, (whole, sign, space, name, die) => Object.hasOwn(TEXT_NAMES, name)
+      ? `${sign}${space}${TEXT_NAMES[name].word}${die || ""}` : whole);
+  }
+
+  /** 跑團顯示：名稱換成目前的數值（values：名稱 → 數字，沒有值為 null，顯示「—」），不認得的照原文。 */
+  function substituteUserText(text, values) {
+    return String(text ?? "").replace(TEXT_NAME_PATTERN, (whole, sign, space, name, die) => {
+      if (!Object.hasOwn(TEXT_NAMES, name)) return whole;
+      const raw = values?.[name];
+      const value = raw === null || raw === undefined || !Number.isFinite(Number(raw)) ? null : Math.trunc(Number(raw));
+      if (value === null) return `${sign}${space}—${die || ""}`;
+      if (die) return `${sign}${space}${value}${die}`;
+      if (sign) {
+        const signed = /[-−－]/u.test(sign) ? -value : value;
+        return `${signed < 0 ? "-" : "+"}${Math.abs(signed)}`;
+      }
+      return `${space}${TEXT_NAMES[name].signed ? signedNumber(value) : value}`;
+    });
+  }
+
   // 一個自訂專長；任何欄位不合格（含不認得的欄位）就回傳 null，由 normalize 整份拒絕。
   function normalizeFeat(value) {
     if (!isPlainObject(value) || Object.keys(value).some(key => !FEAT_KEYS.has(key))) return null;
@@ -105,11 +291,13 @@
       if (!Array.isArray(value.actions) || value.actions.length > LIMITS.actions) return null;
       const actions = [];
       for (const action of value.actions) {
-        if (!isPlainObject(action) || Object.keys(action).some(key => !["mode", "label", "level"].includes(key))) return null;
+        if (!isPlainObject(action) || Object.keys(action).some(key => !["mode", "label", "level", "dice"].includes(key))) return null;
         const label = cleanName(action.label);
         if (!label || !Object.hasOwn(ACTION_MODES, action.mode)
           || !Number.isInteger(action.level) || action.level < 1 || action.level > MAX_LEVEL) return null;
-        actions.push({ mode: action.mode, label, level: action.level });
+        // 骰式（選填）：存模板（「1d8+{感知}」），和編輯視窗用同一個 parseDiceTemplate 檢查；不填時不寫這個鍵。
+        if (action.dice !== undefined && (typeof action.dice !== "string" || !action.dice.trim() || !parseDiceTemplate(action.dice.trim()).ok)) return null;
+        actions.push({ mode: action.mode, label, level: action.level, ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}) });
       }
       if (actions.length) feat.actions = actions;
     }
@@ -180,7 +368,8 @@
     const parts = text.split("**");
     return parts.length % 2 ? parts.join("") : text;
   };
-  const effectPlain = effect => textBlocks(effect.text)
+  // 效果的純文字；跑團按鈕的說明保留名稱（跑團顯示時才代入數值），其餘（plain）換成文字。
+  const effectPlain = (effect, { describe = false } = {}) => textBlocks(describe ? describeUserText(effect.text) : effect.text)
     .map(block => block.kind === "spacer" ? "" : `${block.kind === "item" ? "·" : ""}${plainInline(block.text)}`).join("\n");
 
   function prerequisiteText(feat) {
@@ -221,7 +410,7 @@
       headLine.append(head, document.createTextNode("："));
       body.appendChild(headLine);
       let headFilled = false;
-      textBlocks(effect.text).forEach(block => {
+      textBlocks(describeUserText(effect.text)).forEach(block => {
         if (block.kind === "spacer") {
           body.appendChild(div("feat-desc-spacer"));
           return;
@@ -252,24 +441,25 @@
       ...(feat.prerequisite?.abilities ? { abilities: [...feat.prerequisite.abilities] } : {}),
       ...(feat.prerequisite?.heavyArmor ? { heavyArmor: true } : {}),
       ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
-      actions: (feat.actions || []).map((action, index) => ({ key: actionKey(feat, index), mode: action.mode, label: action.label, level: action.level }))
+      actions: (feat.actions || []).map((action, index) => ({ key: actionKey(feat, index), mode: action.mode, label: action.label, level: action.level,
+        ...(action.dice ? { dice: action.dice } : {}) }))
     };
   }
 
   function toFeatText(feat) {
     const type = globalScope.getFeatTypeLabel?.(feat.type);
     const format = globalScope.formatContentSourceName || ((name, source, tags) => `${name}(${tags.join("・")})`);
-    const effectsPlain = feat.effects.map(effect => `${effect.name}：${effectPlain(effect)}`).join("\n\n");
+    const effectsPlain = (options = {}) => feat.effects.map(effect => `${effect.name}：${effectPlain(effect, options)}`).join("\n\n");
     return {
       name: feat.name,
       label: format(feat.name, "user", [type?.short].filter(Boolean)),
       html: renderFeatHtml(feat),
-      plain: [feat.name, featSubtitle(feat), "", effectsPlain, "", SOURCE_NOTICE].join("\n"),
+      plain: [feat.name, featSubtitle(feat), "", effectsPlain({ describe: true }), "", SOURCE_NOTICE].join("\n"),
       pdf: [format(feat.name, "", [type?.short].filter(Boolean))],
-      // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。
+      // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。保留 {名稱}，跑團顯示時才代入（renderUserActionDescription）。
       actions: Object.fromEntries((feat.actions || []).map((action, index) => {
         const effect = feat.effects.find(item => item.name === action.label);
-        return [actionKey(feat, index), effect ? effectPlain(effect) : effectsPlain];
+        return [actionKey(feat, index), effect ? effectPlain(effect) : effectsPlain()];
       }))
     };
   }
@@ -343,6 +533,88 @@
     const used = collectUsedIds(data, new Set(state.feats.map(feat => feat.id)));
     const feats = state.feats.filter(feat => used.has(feat.id));
     return feats.length ? copyState({ version: VERSION, feats }) : null;
+  }
+
+  // ── 跑團：讀角色卡的數值、擲骰、顯示說明 ──
+
+  // 屬性調整值（含魔法物品的有效值）；屬性未填當 0。
+  function abilityModifier(id) {
+    const raw = globalScope.getEffectiveAbilityValue?.(id) ?? document.getElementById(id)?.value;
+    const score = Number.parseInt(String(raw ?? "").trim(), 10);
+    return Number.isInteger(score) ? Math.floor((score - 10) / 2) : 0;
+  }
+
+  function readSignedField(id) {
+    const text = String(document.getElementById(id)?.value || "").trim().replace(/[−－]/gu, "-").replace(/＋/gu, "+");
+    return /^[+-]?\d+$/u.test(text) ? Number(text) : null;
+  }
+
+  /** 名稱代入用的角色數值：熟練加值、六項屬性調整值、等級、法術命中加值與豁免難度（沒有時為 null）、各屬性的 8＋熟練＋調整值。 */
+  function getUserTextValues() {
+    const levelValue = Number.parseInt(document.getElementById("level")?.value || "", 10);
+    const level = Number.isInteger(levelValue) && levelValue > 0 ? levelValue : 1;
+    const proficiency = Number(globalScope.getProficiencyBonus?.() ?? globalScope.calculateProficiencyBonus?.(level) ?? 2);
+    const values = { 熟練: Number.isFinite(proficiency) ? proficiency : 2, 等級: level,
+      法術攻擊: readSignedField("spell-attack-bonus"), 法術DC: readSignedField("spell-save-dc") };
+    ABILITIES.forEach(([id, label]) => {
+      values[label] = abilityModifier(id);
+      values[`DC${label}`] = 8 + values.熟練 + values[label];
+    });
+    return values;
+  }
+
+  const diceRollerEnabled = () => globalScope.DiceRoller?.isEnabled?.() === true;
+  const skippedCountText = item => `骰數是 ${item.count < 0 ? "−" : ""}${Math.abs(item.count)}（${item.name}）`;
+
+  /**
+   * 擲按鈕的骰式：按下時才讀角色卡的值，代入後交給 DiceRoller.rollExpression()。紀錄名稱「按鈕名稱 代入後骰式（代入來源；不擲的那組）」。
+   * 擲不了時只用 toast 說明原因、不擲。回傳 DiceRoller 的結果或 null。
+   */
+  function rollUserDice(template, label) {
+    const parsed = parseDiceTemplate(String(template || "").trim());
+    if (!parsed.ok) return null;
+    const notify = message => globalScope.AppDialog?.notify(message, { tone: "warning" });
+    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues());
+    if (!resolved.ok) {
+      if (resolved.reason === "missing") notify(`角色卡沒有${TEXT_NAMES[resolved.name]?.word || resolved.name}，請手動擲 ${template}。`);
+      else if (resolved.reason === "noDice") notify(`${resolved.skipped.map(skippedCountText).join("、")}，這次沒有骰子可擲。`);
+      else notify(`骰子太多（超過 ${DICE_TOTAL_LIMIT} 顆），請手動擲。`);
+      return null;
+    }
+    const detail = [resolved.note, describeSkippedDice(resolved.skipped)].filter(Boolean).join("；");
+    const shown = `${resolved.expression}${resolved.note ? `（${resolved.note}）` : ""}`;
+    if (!diceRollerEnabled()) {
+      notify(`擲骰功能已關閉，請手動擲 ${shown}。`);
+      return null;
+    }
+    if (!globalScope.DiceRoller.canRollExpression(resolved.expression)) {
+      notify(`骰子太多（超過 ${DICE_TOTAL_LIMIT} 顆），請手動擲。`);
+      return null;
+    }
+    return globalScope.DiceRoller.rollExpression(resolved.expression, { label: `${label} ${resolved.expression}${detail ? `（${detail}）` : ""}` });
+  }
+
+  /**
+   * 跑團說明區的自訂專長按鈕（action-panel.js 標 userContent 的選項）：說明的 {名稱} 代入目前數值，裡面的骰式照自訂動作可點；
+   * 有骰式時下面多一個「擲骰：…」按鈕，按下直接擲（自訂專長沒有次數資源，沒有其他副作用）。
+   */
+  function renderUserActionDescription(target, option) {
+    const values = getUserTextValues();
+    const text = substituteUserText(option.userText ?? option.description, values);
+    if (globalScope.TabletopMode?.appendCustomDiceText) globalScope.TabletopMode.appendCustomDiceText(target, text, option.label);
+    else target.textContent = text;
+    const parsed = option.dice ? parseDiceTemplate(option.dice) : null;
+    if (!parsed?.ok) return;
+    const resolved = resolveDiceTemplate(parsed.terms, values);
+    const row = element("div", "tabletop-user-dice");
+    const button = element("button", "tabletop-dice-expression tabletop-user-dice__roll", `擲骰：${resolved.ok ? resolved.expression : option.dice}`);
+    button.type = "button";
+    button.disabled = !diceRollerEnabled();
+    button.setAttribute("aria-label", button.disabled ? `${button.textContent}；請先開啟擲骰系統`
+      : `擲 ${option.label} ${resolved.ok ? resolved.expression : option.dice}${resolved.note ? `（${resolved.note}）` : ""}`);
+    button.addEventListener("click", () => rollUserDice(option.dice, option.label));
+    row.appendChild(button);
+    target.appendChild(row);
   }
 
   // ── 編輯視窗 ──
@@ -553,7 +825,56 @@
       level.step = "1";
       level.inputMode = "numeric";
       level.value = String(value.level);
-      const row = { fieldset, legend, mode, label, level };
+      const dice = textInput(`user-feat-action-dice-${index}`, value.dice || "", DICE_TEMPLATE_MAX_LENGTH);
+      dice.spellcheck = false;
+      dice.placeholder = "例如 1d8+{感知}";
+      const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
+      const diceNames = element("div", "user-content-dice-names");
+      diceNames.appendChild(element("span", "user-content-note", "可用："));
+      // 名稱按鈕：插在游標位置，手機上不必打大括號；放不下（超過 40 字）就不插。
+      Object.keys(DICE_TEMPLATE_NAMES).forEach(name => {
+        const insert = element("button", "user-content-dice-name", `{${name}}`);
+        insert.type = "button";
+        insert.setAttribute("aria-label", `在骰式插入 {${name}}`);
+        insert.addEventListener("click", () => {
+          const token = `{${name}}`;
+          const start = dice.selectionStart ?? dice.value.length;
+          const end = dice.selectionEnd ?? start;
+          if (dice.value.length - (end - start) + token.length > DICE_TEMPLATE_MAX_LENGTH) return;
+          dice.setRangeText(token, start, end, "end");
+          dice.dispatchEvent(new Event("input", { bubbles: true }));
+          dice.focus();
+        });
+        diceNames.appendChild(insert);
+      });
+      const dicePreview = element("p", "user-content-note user-content-dice-preview");
+      dicePreview.id = `user-feat-action-dice-preview-${index}`;
+      dicePreview.setAttribute("aria-live", "polite");
+      dice.setAttribute("aria-describedby", `${dicePreview.id} user-feat-error`);
+      const diceReminder = element("p", "user-content-note", "屬性調整值可能是 0 或負數，那時這組骰子不會擲。");
+      // 即時預覽：用角色卡目前的數值代入；有錯時改成錯誤訊息。名稱當骰數而且是屬性時，多一行提醒（不擋儲存）。
+      const updateDicePreview = () => {
+        const template = dice.value.trim();
+        const parsed = template ? parseDiceTemplate(template) : null;
+        dicePreview.classList.toggle("user-content-dice-preview--error", Boolean(parsed && !parsed.ok));
+        diceReminder.hidden = !parsed?.ok || !parsed.terms.some(term => DICE_ABILITY_NAMES.includes(term.countName));
+        if (!parsed) {
+          dicePreview.textContent = "不擲骰（骰式是選填）。";
+          return;
+        }
+        if (!parsed.ok) {
+          dicePreview.textContent = parsed.error;
+          return;
+        }
+        const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues());
+        const skipped = describeSkippedDice(resolved.skipped);
+        dicePreview.textContent = resolved.ok ? `目前會擲：${resolved.expression}${resolved.note ? `（${resolved.note}）` : ""}${skipped ? `；${skipped}` : ""}`
+          : resolved.reason === "missing" ? `目前會擲：角色卡沒有${TEXT_NAMES[resolved.name].word}，按下時不擲骰。`
+            : resolved.reason === "noDice" ? `目前會擲：沒有骰子（${skipped}）。` : DICE_MESSAGES.tooMany;
+      };
+      dice.addEventListener("input", updateDicePreview);
+      updateDicePreview();
+      const row = { fieldset, legend, mode, label, level, dice };
       const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -564,7 +885,9 @@
       });
       const grid = element("div", "user-content-action-grid");
       grid.append(labeled("分頁", mode), labeled("按鈕名稱", label, labelCounter.output), labeled("幾級起出現", level));
-      fieldset.append(legend, grid, remove);
+      const diceField = labeled("骰式（選填）", dice, diceCounter.output);
+      diceField.append(diceNames, dicePreview, diceReminder);
+      fieldset.append(legend, grid, diceField, remove);
       actionList.appendChild(fieldset);
       actionRows.push(row);
       syncLimits();
@@ -648,7 +971,7 @@
 
     const effectSection = element("section", "user-content-section");
     effectSection.appendChild(element("h3", "user-content-section__title", "效果"));
-    effectSection.appendChild(element("p", "user-content-note", "說明：空一行分段；行首打「- 」是清單；**文字** 是粗體。"));
+    effectSection.appendChild(element("p", "user-content-note", "說明：空一行分段；行首打「- 」是清單；**文字** 是粗體。可以寫 {熟練}、{感知}、{等級}、{法術攻擊}、{法術DC}、{DC感知} 這類名稱：跑團顯示角色目前的數值，角色卡顯示文字（例如「感知調整值」）；說明裡的骰式（例如 1d8+{感知}）在跑團可以點來擲。"));
     const effectList = element("div", "user-content-list");
     const addEffect = element("button", "user-content-add", "＋新增效果");
     addEffect.type = "button";
@@ -662,7 +985,7 @@
 
     const actionSection = element("section", "user-content-section");
     actionSection.appendChild(element("h3", "user-content-section__title", "跑團按鈕（選填）"));
-    actionSection.appendChild(element("p", "user-content-note", "按鈕出現在跑團模式對應的分頁。說明用同名效果的內容；沒有同名效果時顯示全部效果。"));
+    actionSection.appendChild(element("p", "user-content-note", "按鈕出現在跑團模式對應的分頁。說明用同名效果的內容；沒有同名效果時顯示全部效果。填了骰式時，跑團說明下方多一個「擲骰」按鈕。"));
     const actionList = element("div", "user-content-list");
     const addAction = element("button", "user-content-add", "＋新增跑團按鈕");
     addAction.type = "button";
@@ -748,7 +1071,12 @@
         const level = Number(row.level.value);
         if (!label) return fail(`第 ${index + 1} 個跑團按鈕的名稱不能空白。`, row.label);
         if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return fail(`第 ${index + 1} 個跑團按鈕的出現等級要是 1～${MAX_LEVEL}。`, row.level);
-        actions.push({ mode: row.mode.value, label, level });
+        const diceText = stripControls(row.dice.value).trim();
+        if (diceText) {
+          const parsed = parseDiceTemplate(diceText);
+          if (!parsed.ok) return fail(`第 ${index + 1} 個跑團按鈕：${parsed.error}`, row.dice);
+        }
+        actions.push({ mode: row.mode.value, label, level, ...(diceText ? { dice: diceText } : {}) });
       }
       if (actions.length) feat.actions = actions;
       return normalizeFeat(feat) ? feat : fail("專長資料不正確，請檢查各欄位。", fields.name);
@@ -850,6 +1178,14 @@
     getState,
     getShareState,
     getFeats: () => copyState(state.feats),
+    // 骰式與名稱代入：純函式（Node 可測）與跑團用的讀值、擲骰、說明顯示；子職與種族沿用。
+    parseDiceTemplate,
+    resolveDiceTemplate,
+    describeUserText,
+    substituteUserText,
+    getUserTextValues,
+    rollUserDice,
+    renderUserActionDescription,
     openFeatManager,
     openFeatEditor
   });

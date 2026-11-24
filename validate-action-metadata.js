@@ -6,6 +6,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
@@ -4754,7 +4755,130 @@ async function verifyUserFeatEligibility(browser, url) {
   }
 }
 
+// 自訂按鈕的骰式與說明的名稱代入（user-content.js 的純函式）：Node 直接載入檢查，不開瀏覽器。
+function verifyUserDiceTemplates() {
+  const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
+  const { parseDiceTemplate, resolveDiceTemplate, substituteUserText, describeUserText, normalize } = context.window.UserContent;
+  const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6"];
+  for (const template of accepted) assert.equal(parseDiceTemplate(template).ok, true, `${template} parses`);
+  const rejected = {
+    "1d7": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
+    "1d{感知}": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
+    "{foo}": "不認得「{foo}」。可用的名稱：{熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
+    "1d8+{法術DC}": "不認得「{法術DC}」。可用的名稱：{熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
+    "{感知}+1d8": "骰式要從骰子開始，例如 1d8+{感知}。",
+    "+1d8": "骰式要從骰子開始，例如 1d8+{感知}。",
+    "1d8*2": "骰式只能用數字、d、+、- 和 {熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
+    "1d8+(2)": "骰式只能用數字、d、+、- 和 {熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
+    "21d6": "骰數請填 1～20，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。",
+    "0d6": "骰數請填 1～20，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。",
+    "1d8+100": "骰式裡的數字請填 0～99。",
+    "1d4+1d4+1d4+1d4+1d4+1d4+1d4": "骰式最多 6 項、4 個名稱。",
+    "1d4+{熟練}+{熟練}+{熟練}+{熟練}+{熟練}": "骰式最多 6 項、4 個名稱。",
+    "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6+20d6": "這個骰式在某些等級會擲不了（超過 100 顆骰子），請改小骰數。",
+    "{等級}d8+{等級}d8+{等級}d8+{等級}d8+20d8+1d8":"這個骰式在某些等級會擲不了（超過 100 顆骰子），請改小骰數。",
+    ["x".repeat(41)]: "骰式最多 40 字。"
+  };
+  for (const [template, error] of Object.entries(rejected)) assert.equal(parseDiceTemplate(template).error, error, `${template} is rejected`);
+  assert.equal(parseDiceTemplate(3).ok, false, "a non-string template is rejected");
+  const values = { 熟練: 3, 力量: -1, 敏捷: 2, 體質: 0, 智力: 1, 感知: 3, 魅力: 0, 等級: 5, 法術攻擊: null };
+  const resolve = template => {
+    const result = resolveDiceTemplate(parseDiceTemplate(template).terms, values);
+    return [result.ok, result.expression, result.note, result.reason, result.skipped.map(item => `${item.name}:${item.count}`).join(",")];
+  };
+  assert.deepEqual(resolve("1d8+{感知}"), [true, "1d8+3", "感知 +3", "", ""]);
+  assert.deepEqual(resolve("1d8+{力量}"), [true, "1d8-1", "力量 −1", "", ""], "a negative value merges into the sign");
+  assert.deepEqual(resolve("1d8-{力量}"), [true, "1d8+1", "力量 −1", "", ""]);
+  assert.deepEqual(resolve("{熟練}d6+{體質}"), [true, "3d6", "熟練 3、體質 +0", "", ""], "a zero constant is left out of the expression");
+  assert.deepEqual(resolve("{等級}d6+2"), [true, "5d6+2", "等級 5", "", ""]);
+  assert.deepEqual(resolve("{力量}d6+1d4"), [true, "1d4", "力量 −1", "", "力量:-1"], "a name count of 0 or less skips only that group");
+  assert.deepEqual(resolve("{力量}d6+2"), [false, "", "力量 −1", "noDice", "力量:-1"], "nothing to roll when every group is skipped");
+  assert.deepEqual(resolve("1d20+{法術攻擊}"), [false, "", "", "missing", ""], "a missing spell attack bonus is never treated as 0");
+  assert.equal(resolveDiceTemplate(parseDiceTemplate("{等級}d20+{等級}d20").terms, { 等級: 60 }).reason, "tooMany", "more than 100 dice cannot be rolled");
+  // 說明文字：跑團代入數值（正負號合併、骰數只寫數字、沒有值寫「—」），角色卡換成文字；不認得的名稱照原文。
+  const text = "DC 8+{熟練}+{感知}，1d8+{力量}、{熟練}d6；{感知}、{法術DC}、{DC感知}、{未知}";
+  assert.equal(substituteUserText(text, { ...values, 法術DC: null, DC感知: 14 }), "DC 8+3+3，1d8-1、3d6；+3、—、14、{未知}");
+  assert.equal(describeUserText(text), "DC 8+熟練加值+感知調整值，1d8+力量調整值、熟練加值d6；感知調整值、法術豁免難度、8＋熟練加值＋感知調整值、{未知}");
+  // 存檔：按鈕的 dice 用同一個解析檢查，不合格整份拒絕；合格的照存。
+  const withDice = dice => ({ version: 1, feats: [{ id: "user-feat-dicetest", name: "擲骰", type: "general", effects: [{ name: "效果", text: "說明" }],
+    actions: [{ mode: "bonus", label: "擲骰", level: 1, dice }] }] });
+  assert.equal(normalize(withDice("1d8+{感知}"))?.feats[0].actions[0].dice, "1d8+{感知}");
+  for (const dice of ["1d7", "{foo}", "{感知}+1d8", "1d8*2", "1d8".padEnd(41, "+"), 3, "", null]) {
+    assert.equal(normalize(withDice(dice)), null, `dice ${JSON.stringify(dice)} rejects the whole custom content`);
+  }
+  console.log("User dice templates: parsing, substitution, skipped groups, missing values and saved-template checks passed.");
+}
+
+// 跑團說明區的自訂專長按鈕：說明的名稱代入目前數值、說明裡的骰式可點、「擲骰」按鈕的紀錄名稱，以及擲不了時的提示。
+async function verifyUserFeatDice(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => {
+    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
+    window.__userDiceRolls = [];
+    addEventListener("diceroll", event => window.__userDiceRolls.push([event.detail.label, event.detail.expression || ""]));
+  });
+  page.on("pageerror", error => errors.push(String(error)));
+  const content = { version: 1, feats: [{ id: "user-feat-dicefeat", name: "銳眼", type: "general",
+    effects: [{ name: "銳眼之擊", text: "額外造成 1d6+{感知} 傷害，DC {DC感知}。" }, { name: "蠻力", text: "力量擲骰。" }, { name: "法擊", text: "法術攻擊。" }],
+    actions: [{ mode: "bonus", label: "銳眼之擊", level: 1, dice: "1d8+{感知}" }, { mode: "action", label: "蠻力", level: 1, dice: "{力量}d6+2" },
+      { mode: "reaction", label: "法擊", level: 1, dice: "1d20+{法術攻擊}" }] }] };
+  const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
+  const open = async (mode, key) => {
+    await page.click(`#tabletop-action-tab-${mode}`);
+    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${key}"]`).click();
+  };
+  const toasts = () => page.locator(".app-toast").allTextContents();
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode && !!window.DiceRoller);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(content => {
+      applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", str: "8", wis: "16",
+        "feat-choice-fighter-level-4": "user-feat-dicefeat", __userContent: content });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, content);
+    // 動作頁（角色卡）顯示文字；跑團代入數值，說明裡的骰式可點。
+    assert.equal(await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").find(option => option.key === "user-feat-dicefeat-a1").description),
+      "額外造成 1d6+感知調整值 傷害，DC 8＋熟練加值＋感知調整值。", "the sheet shows names as words");
+    await open("bonus", "user-feat-dicefeat-a1");
+    assert.equal(await description("bonus").locator(".tabletop-action-description__copy").evaluate(copy => copy.firstChild.textContent + copy.querySelector("button").textContent),
+      "額外造成 1d6+3", "tabletop substitutes the current wisdom modifier and the dice become clickable");
+    assert.match(await description("bonus").innerText(), /DC 13。/u, "DC names become 8 + proficiency + modifier");
+    const roll = description("bonus").locator(".tabletop-user-dice__roll");
+    assert.equal(await roll.textContent(), "擲骰：1d8+3");
+    await roll.click();
+    await page.evaluate(() => { document.getElementById("wis").value = "18"; document.getElementById("wis").dispatchEvent(new Event("input", { bubbles: true })); });
+    await roll.click();
+    await description("bonus").locator(".tabletop-action-description__copy > button").first().click();
+    assert.deepEqual(await page.evaluate(() => window.__userDiceRolls.map(([label]) => label)),
+      ["銳眼之擊 1d8+3（感知 +3）", "銳眼之擊 1d8+4（感知 +4）", "銳眼之擊 1d6+4"], "the roll log names the button, the resolved dice and the source; values are re-read after the sheet changes");
+    // 名稱當骰數、代入後是負數：那組不擲；全部都不擲時只有提示。
+    await open("action", "user-feat-dicefeat-a2");
+    await description("action").locator(".tabletop-user-dice__roll").click();
+    assert(( await toasts()).some(text => text.includes("骰數是 −1（力量），這次沒有骰子可擲。")), "a negative dice count explains why nothing was rolled");
+    // 沒有法術命中加值：不擲並提示手動擲。
+    await open("reaction", "user-feat-dicefeat-a3");
+    await description("reaction").locator(".tabletop-user-dice__roll").click();
+    assert((await toasts()).some(text => text.includes("角色卡沒有法術命中加值，請手動擲 1d20+{法術攻擊}。")), "a missing spell attack bonus is not rolled as 0");
+    assert.equal(await page.evaluate(() => window.__userDiceRolls.length), 3, "neither failure reaches the dice roller");
+    // 擲骰功能關閉：擲骰按鈕停用並說明。
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    await open("bonus", "user-feat-dicefeat-a1");
+    assert.deepEqual(await description("bonus").locator(".tabletop-user-dice__roll").evaluate(button => [button.disabled, button.getAttribute("aria-label")]),
+      [true, "擲骰：1d8+4；請先開啟擲骰系統"], "the roll button is disabled while dice are off");
+    await page.evaluate(() => { DiceRoller.setEnabled(true); TabletopMode.setMode("sheet"); });
+    assert.deepEqual(errors, [], "user feat dice errors");
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
+  verifyUserDiceTemplates();
   const root = __dirname;
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -4797,6 +4921,7 @@ async function main() {
     await verifyManualFeatCategories(browser, url);
     await verifyUserFeatActions(browser, url);
     await verifyUserFeatEligibility(browser, url);
+    await verifyUserFeatDice(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Tabletop + legacy UI, custom/hidden actions, JSON/share/autosave round trips passed.");

@@ -8165,8 +8165,8 @@ function userFeatContent() {
     { id: "user-feat-nightow1", name: "<i>夜行者</i>", type: "origin",
       effects: [{ name: "夜視", text: `黑暗中看得見。\n\n- ${USER_FEAT_XSS}\n- **粗體**清單` }] },
     { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] }, repeatable: true,
-      effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1。" }],
-      actions: [{ mode: "reaction", label: "格擋", level: 4 }] },
+      effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1，DC {DC敏捷}。" }],
+      actions: [{ mode: "reaction", label: "格擋", level: 4, dice: "1d4+{敏捷}" }] },
     { id: "user-feat-unused01", name: "沒用到", type: "general", effects: [{ name: "效果", text: "不會分享。" }] }
   ] };
 }
@@ -8213,6 +8213,8 @@ async function verifyUserFeatPersistence(browser, url) {
     assert(rendered.text.includes(`·${USER_FEAT_XSS}`), "the HTML-looking line shows as a list item");
     assert.deepEqual(rendered.bold, ["夜視", "粗體"], "effect names and **bold** become <strong>");
     assert.equal(rendered.subtitle, "起源專長・自訂");
+    assert.match(await page.locator("#derived-feat-fighter-level-4-desc").textContent(), /雙持武器時 AC \+1，DC 8＋熟練加值＋敏捷調整值。/u,
+      "names in a custom feat's text read as words on the sheet");
     assert.equal(rendered.option, "<i>夜行者</i>(起源・自訂)");
 
     // 不合格的自訂內容：任何一處超過上限或格式不對就整份拒絕。
@@ -8238,6 +8240,12 @@ async function verifyUserFeatPersistence(browser, url) {
         actionMode: { version: 1, feats: [feat("actionmd", { actions: [{ mode: "free", label: "格擋", level: 4 }] })] },
         tooManyActions: { version: 1, feats: [feat("actions5", { actions: Array.from({ length: 5 }, () => ({ mode: "action", label: "按鈕", level: 1 })) })] },
         controlChars: { version: 1, feats: [feat("controlx", { effects: [{ name: "效果", text: "說\u0000明" }] })] },
+        diceSides: { version: 1, feats: [feat("dicesid1", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "1d7" }] })] },
+        diceUnknownName: { version: 1, feats: [feat("dicename", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "{foo}" }] })] },
+        diceFirstTerm: { version: 1, feats: [feat("dicefrst", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "{感知}+1d8" }] })] },
+        diceOperator: { version: 1, feats: [feat("diceoper", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "1d8*2" }] })] },
+        diceTooLong: { version: 1, feats: [feat("dicelong", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "1d8".padEnd(41, "+") }] })] },
+        diceNotString: { version: 1, feats: [feat("dicenums", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: 8 }] })] },
         emptyEffects: { version: 1, feats: [feat("emptyeff", { effects: [] })] },
         newerVersion: { version: 2, feats: [] },
         subclasses: { version: 1, feats: [], subclasses: [{ id: "user-sc-aaaaaaaa" }] },
@@ -8381,16 +8389,32 @@ async function verifyUserFeatDialogs(browser, url) {
     await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
     const action = editor.locator(".user-content-item--action");
     await action.locator("select").selectOption("reaction");
-    await action.locator('input[type="text"]').fill("");
+    const actionLabel = action.locator('input[id^="user-feat-action-label-"]');
+    const dice = action.locator('input[id^="user-feat-action-dice-"]');
+    const dicePreview = action.locator(".user-content-dice-preview");
+    await actionLabel.fill("");
     await save();
     assert.equal(await error.textContent(), "第 1 個跑團按鈕的名稱不能空白。");
-    await action.locator('input[type="text"]').fill("格擋");
+    await actionLabel.fill("格擋");
+    // 骰式：選填、最多 40 字，預覽用角色卡目前的數值；不合格時預覽與底部錯誤都說明原因，焦點到骰式。
+    assert.deepEqual([await dice.getAttribute("maxlength"), await dicePreview.textContent()], ["40", "不擲骰（骰式是選填）。"]);
+    await dice.fill("1d7");
+    assert.equal(await dicePreview.textContent(), "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。");
+    await save();
+    assert.equal(await error.textContent(), "第 1 個跑團按鈕：骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。");
+    assert.equal(await page.evaluate(() => document.activeElement?.id.startsWith("user-feat-action-dice-")), true, "the invalid dice field takes focus");
+    await dice.fill("{力量}d6");
+    assert.equal(await action.locator(".user-content-note", { hasText: "屬性調整值可能是 0 或負數" }).isVisible(), true, "an ability used as a dice count shows a reminder");
+    await dice.fill("1d8+");
+    await action.getByRole("button", { name: "在骰式插入 {感知}" }).click();
+    assert.equal(await dice.inputValue(), "1d8+{感知}", "name buttons insert at the cursor");
+    assert.equal(await dicePreview.textContent(), "目前會擲：1d8（感知 +0）", "the preview substitutes the current sheet values");
     await save();
     await editor.waitFor({ state: "detached" });
     assert.match(await manager.locator(".user-content-manager__item").textContent(), /雙持防禦\s*通用\s*未使用/u, "the saved feat is listed as unused");
     const saved = await page.evaluate(() => UserContent.getState().feats[0]);
     assert.deepEqual({ ...saved, id: saved.id.replace(/[a-z0-9]{8}$/u, "x") }, { id: "user-feat-x", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] },
-      effects: [{ name: "格擋", text: "雙持武器時 AC +1。" }, { name: "追擊", text: "**反應**：再 +1。" }], actions: [{ mode: "reaction", label: "格擋", level: 4 }] });
+      effects: [{ name: "格擋", text: "雙持武器時 AC +1。" }, { name: "追擊", text: "**反應**：再 +1。" }], actions: [{ mode: "reaction", label: "格擋", level: 4, dice: "1d8+{感知}" }] });
     assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__userContent.feats[0].name), "雙持防禦", "saving the editor saves the character");
     await manager.locator(".user-content-manager__close").click();
 

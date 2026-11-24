@@ -608,6 +608,9 @@
       }
     } else if (option.customActionId) {
       globalScope.TabletopMode.appendCustomDiceText(copy, option.description, option.label);
+    } else if (option.userContent && globalScope.UserContent) {
+      // 角色卡上的自訂專長：名稱代入目前數值、說明的骰式可點、有骰式時加「擲骰」按鈕（user-content.js）。
+      globalScope.UserContent.renderUserActionDescription(copy, option);
     } else if (option.druidOperation === "shape" && globalScope.TabletopDruid) {
       globalScope.TabletopDruid.renderShapeDescription(copy, option.description);
     } else {

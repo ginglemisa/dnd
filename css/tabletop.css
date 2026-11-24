@@ -1282,6 +1282,35 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   display: none;
 }
 
+/* 跑團按鈕的骰式：可用名稱是一排小按鈕（點了插入），下面是即時預覽。 */
+.user-content-dice-names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.user-content-dice-name {
+  width: auto;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0.2rem 0.55rem;
+  font-size: var(--fs-xs);
+}
+
+.user-content-dice-preview {
+  overflow-wrap: anywhere;
+}
+
+.user-content-dice-preview--error {
+  color: var(--danger);
+}
+
+/* 跑團說明區：自訂專長按鈕的「擲骰：…」。 */
+.tabletop-user-dice {
+  margin-top: 0.5rem;
+}
+
 .user-content-manager {
   display: grid;
   gap: 0.6rem;
