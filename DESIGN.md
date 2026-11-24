@@ -156,7 +156,8 @@
 
 ### AppDialog
 
-- 新 dialog／toast 一律使用 `app-dialog.js`，依用途建立變體（如 `class-feature-choices`、`spell-readonly`、`spell-browser`、`spell-primer`、`custom-background`、`legal-about`、`equipment-shop`、`equipment-shop-cart`、`equipment-detail`、`magic-item-grant`、`calculation`）。背景隔離、Escape、焦點還原與內容獨立捲動沿用共用行為。
+- 新 dialog／toast 一律使用 `app-dialog.js`，依用途建立變體（如 `class-feature-choices`、`spell-readonly`、`spell-browser`、`spell-primer`、`custom-background`、`user-feats`、`user-feat-editor`、`legal-about`、`equipment-shop`、`equipment-shop-cart`、`equipment-detail`、`magic-item-grant`、`calculation`）。背景隔離、Escape、焦點還原與內容獨立捲動沿用共用行為。
+- 自訂專長（`user-content.js`）：入口是數值頁專長標題列的「管理自訂專長」小按鈕，靠右放在「專長自行管理」開關左邊、字級同開關，窄螢幕放不下時開關換到下一行（分享模式不顯示）。清單視窗 `user-feats` 每列名稱、類別與使用位置加「編輯」，底部「＋新增自訂專長」與「關閉」在內容裡（`showActions: false`）；編輯視窗 `user-feat-editor` 的效果與跑團按鈕各是一個 `fieldset` 外框，欄位標題右側是字數提示「已輸入／上限」（到上限變 `--danger`），驗證錯誤寫在內容底部 `role="alert"` 的一行，第一個錯誤欄位加 `aria-invalid` 並取得焦點；「刪除這個專長」是 `--danger` 外框字的次要按鈕。跑團按鈕的三欄（分頁、名稱、等級）≤520px 改成名稱一列、分頁與等級一列。樣式在 `tabletop.css`（`.user-content-*`）。
 - 捲動按鈕（`#scroll-buttons`）在視窗開著時移到最上層視窗內容區的右下角，見 [BEHAVIOR.md：捲動按鈕](BEHAVIOR.md#捲動按鈕)；背景 inert 鎖定一律排除 `#scroll-buttons`。
 - 內容本身就是選項的視窗寫法（`renderContent(body, dialog)` 以 `dialog.close(value)` 結束），以分享角色卡為例，見 [BEHAVIOR.md：分享角色卡](BEHAVIOR.md#分享角色卡)。
 - 開啟動畫只給「畫面上原本沒有視窗」時開的那一個（`data-entering`）：背景遮罩淡入；寬度 >520px 從 85% 放大成視窗（200ms），≤520px 的底部抽屜從畫面底部滑上（280ms）。疊在上面的視窗、關掉前一個接著開的下一步視窗（例如分享第一步接第二步）直接出現，背景遮罩不閃。關閉沒有動畫。開了減少動態效果時不播。初始焦點是文字輸入框時，等動畫結束才放游標，手機鍵盤不和動畫同時升起。導覽的法術預覽視窗開啟後馬上要量位置，所以不播。
