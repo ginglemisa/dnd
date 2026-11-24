@@ -47,6 +47,7 @@
   ],
   "actionKeys": [
     "dynamic-action-barbarian-113ebtz",
+    "dynamic-action-barbarian-curated-persistent-rage",
     "dynamic-action-barbarian-ekb4kt",
     "dynamic-action-class-1g9j8ui",
     "dynamic-action-class-8jjnkp",
@@ -86,6 +87,7 @@
     "dynamic-action-wizard-curated-sculpt-spells",
     "dynamic-bonus-barbarian-1iw4zkg",
     "dynamic-bonus-barbarian-3te1cj",
+    "dynamic-bonus-barbarian-curated-intimidating-presence",
     "dynamic-bonus-class-1axs7np",
     "dynamic-bonus-class-1lfxnv8",
     "dynamic-bonus-class-1lqwnvp",
@@ -130,7 +132,10 @@
     "dynamic-reaction-monk-curated-slow-fall"
   ],
   "resourceKeys": [
+    "barbarian-intimidating-presence",
+    "barbarian-persistent-rage",
     "barbarian-rage",
+    "barbarian-relentless-rage",
     "bard-inspiration",
     "cleric-channel-divinity",
     "cleric-divine-intervention",

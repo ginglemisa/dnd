@@ -32,6 +32,26 @@ features:
         key: dynamic-reaction-barbarian-curated-retaliation
     text: |
       受到 **5 呎內**生物的傷害時，可以用**反應**對它進行 1 次近戰攻擊。
+  - id: barbarian-intimidating-presence
+    level: 14
+    name: 懾人氣勢
+    resource:
+      key: barbarian-intimidating-presence
+      uses: 1
+      recover: {long: all}
+      note: 長休後恢復。也可消耗 1 次狂暴恢復（不需動作）。
+    actions:
+      - mode: bonus
+        key: dynamic-bonus-barbarian-curated-intimidating-presence
+        resource: barbarian-intimidating-presence
+    text: |
+      你可用**附贈**，使以你為起點的 **30 呎發散區域**內由你選擇的生物各自進行感知豁免（**{intimidatingPresenceDc|DC 8 + 力量調整值 + 熟練加值}**）。失敗的生物陷入[[恐慌]] 1 分鐘。
+
+      - **重複豁免：**陷入恐慌的生物在自己每回合結束時重複這次豁免，成功即結束自身的效果。
+      - **使用次數：**1 次，長休後恢復。也可消耗 1 次狂暴使用次數恢復，**不需動作**。
+  - level: 16
+    text: |
+      **狂怒補充：**16 級起，狂怒額外傷害提升為 4d6，骰數仍等於狂暴傷害加值。
 srd:
   title: "野蠻人子職：狂戰士道途 Path of the Berserker"
   intro: |

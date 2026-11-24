@@ -23,6 +23,8 @@ const baseline = {
       ["bonus",7,"等級 7：本能飛撲","dynamic-bonus-barbarian-1iw4zkg"],
       ["movement",7,"等級 7：本能飛撲","dynamic-movement-barbarian-1iw4zkg"],
       ["reaction",10,"等級 10：報復（狂戰子職）","dynamic-reaction-barbarian-curated-retaliation"],
+      ["bonus",14,"等級 14：懾人氣勢（狂戰子職）","dynamic-bonus-barbarian-curated-intimidating-presence"],
+      ["action",15,"等級 15：持久狂暴","dynamic-action-barbarian-curated-persistent-rage"],
     ],
     "bard": [
       ["bonus",1,"等級 1：吟遊詩人激勵","dynamic-bonus-class-r7asqs"],

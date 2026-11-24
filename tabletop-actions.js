@@ -804,6 +804,11 @@
       const focus = getCharacterResourceSpecs().find(spec => spec.key === "monk-focus-points");
       if (focus) globalScope.TabletopMode.setBuiltInResourceSpent(focus.key, 0, focus.maximum);
     }
+    // 持久狂暴：擲先攻時恢復所有已消耗的狂暴次數。
+    if (option.resourceKey === "barbarian-persistent-rage") {
+      const rage = getCharacterResourceSpecs().find(spec => spec.key === "barbarian-rage");
+      if (rage) globalScope.TabletopMode.setBuiltInResourceSpent(rage.key, 0, rage.maximum);
+    }
     if (option.resourceKey === "monk-wholeness") {
       const level = Number(document.getElementById("level")?.value);
       const die = globalScope.getMonkMartialArtsDieByLevel(level);

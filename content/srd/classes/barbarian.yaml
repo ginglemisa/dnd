@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: barbarian
 name: 野蠻人
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: berserker
 tagline: 野蠻人以狂暴強化力量與韌性，是勇猛的前線戰士。
@@ -29,10 +29,10 @@ equipment:
 progression:
   rageUses:
     label: 狂暴次數
-    byLevel: {1: 2, 3: 3, 6: 4}
+    byLevel: {1: 2, 3: 3, 6: 4, 12: 5, 17: 6}
   rageDamage:
     label: 狂暴傷害
-    byLevel: {1: 2, 9: 3}
+    byLevel: {1: 2, 9: 3, 16: 4}
     format: +{}
   weaponMastery:
     label: 武器精通
@@ -41,6 +41,10 @@ values:
   rageUsesText: {formula: "{rageUses}", format: "{} 次"}
   rageDamageText: {formula: "{rageDamage}", format: "目前 +{}"}
   frenzyDice: "{rageDamage}d6"
+  brutalStrikeDice: {byLevel: {17: 2d10}}
+  brutalStrikeEffectsText: {byLevel: {17: 2 種不同效果}}
+  relentlessRageHitPoints: {formula: "{level} * 2", format: "（目前 {} 點）"}
+  intimidatingPresenceDc: {formula: "8 + {strModifier} + {proficiencyBonus}", format: "DC {}"}
 features:
   - id: barbarian-rage
     level: 1
@@ -54,7 +58,7 @@ features:
       - mode: bonus
         key: dynamic-bonus-barbarian-3te1cj
         resource: barbarian-rage
-        append: [barbarian-instinctive-pounce]
+        append: [barbarian-instinctive-pounce, barbarian-relentless-rage, barbarian-persistent-rage]
     text: |
       你**未穿重甲**時，可以用**附贈**進入狂暴。
 
@@ -110,7 +114,7 @@ features:
       - mode: action
         key: dynamic-action-class-8jjnkp
         label: 魯莽
-        append: [barbarian-brutal-strike]
+        append: [barbarian-brutal-strike, barbarian-improved-brutal-strike-13]
     text: |
       在你的回合中，第一次用力量攻擊前可以宣告魯莽攻擊。
 
@@ -200,7 +204,7 @@ features:
     level: 9
     name: 殘暴打擊
     text: |
-      使用**魯莽攻擊**的回合，可以放棄 1 次力量攻擊檢定的**優勢**（這次檢定不能有劣勢）。命中時，目標額外受到 **1d10** 傷害（類型同武器或徒手打擊），你還可以選 1 種效果：
+      使用**魯莽攻擊**的回合，可以放棄 1 次力量攻擊檢定的**優勢**（這次檢定不能有劣勢）。命中時，目標額外受到 **{brutalStrikeDice|1d10}** 傷害（類型同武器或徒手打擊），你還可以選 {brutalStrikeEffectsText|1 種效果}：
 
       - **猛力一擊：**目標被直線推離你 15 呎，接著你可直線逼近最多一半速度的距離，不引發[[藉機攻擊]]。
       - **斷筋一擊：**目標的速度減少 15 呎，直到你的下個回合開始；不疊加，以最近一次為準。
@@ -210,6 +214,90 @@ features:
   - level: 10
     text: |
       **武器精通補充：**10 級起，可精通 4 種武器。
+  - id: barbarian-relentless-rage
+    level: 11
+    name: 頑強狂暴
+    resource:
+      key: barbarian-relentless-rage
+      uses: 6
+      recover: {short: all, long: all}
+      note: 勾選表示本次休息後已使用的次數；下一次豁免 DC＝10＋5×已勾格數。短休或長休後重設為 DC 10。
+    text: |
+      狂暴期間，若你的生命值降至 **0** 且未當場死亡，可以進行一次**體質豁免**。成功時，你的生命值改為**野蠻人等級的兩倍**{relentlessRageHitPoints|}。
+
+      - **DC 變化：**初始 DC 為 10，每次使用後提高 5。短休或長休後，DC 重設為 10。
+  - id: barbarian-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 12
+    text: |
+      **狂暴補充：**12 級起，狂暴可用 5 次。
+  - id: barbarian-improved-brutal-strike-13
+    level: 13
+    name: 強化殘暴打擊
+    text: |
+      殘暴打擊新增下列效果：
+
+      - **踉蹌一擊：**目標的下一次豁免具有劣勢。在你的下個回合開始前，目標也無法進行[[藉機攻擊]]。
+      - **破甲一擊：**在你的下個回合開始前，除你以外的生物對目標進行的下一次攻擊檢定獲得 **+5** 加值。同一次攻擊檢定最多獲得 1 次破甲一擊的加值。
+  - id: barbarian-persistent-rage
+    level: 15
+    name: 持久狂暴
+    resource:
+      key: barbarian-persistent-rage
+      uses: 1
+      recover: {long: all}
+    actions:
+      - mode: action
+        key: dynamic-action-barbarian-curated-persistent-rage
+        resource: barbarian-persistent-rage
+    tabletop: |
+      你的狂暴獲得下列強化：
+
+      - **擲先攻：**可恢復所有已消耗的狂暴次數。完成長休後，才能再次以此方式恢復。
+      - **持續時間：**狂暴可持續 **10 分鐘**，不需每輪延長。陷入[[昏迷]]或穿上重甲時會提前結束，單獨的[[失能]]不會結束狂暴。
+    text: |
+      - **擲先攻：**可恢復所有已消耗的狂暴次數。完成長休後，才能再次以此方式恢復。
+      - **持續時間：**狂暴可持續 **10 分鐘**，不需每輪延長。陷入[[昏迷]]或穿上重甲時會提前結束，單獨的[[失能]]不會結束狂暴。
+  - id: barbarian-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 16
+    text: |
+      **狂暴補充：**16 級起，狂暴傷害加值提升為 +4。
+  - id: barbarian-improved-brutal-strike-17
+    level: 17
+    name: 強化殘暴打擊
+    text: |
+      殘暴打擊的額外傷害提升為 **2d10**。每次使用殘暴打擊時，可選擇 **2 種不同效果**。
+  - level: 17
+    text: |
+      **狂暴補充：**17 級起，狂暴可用 6 次。
+  - id: barbarian-indomitable-might
+    level: 18
+    name: 不屈之力
+    hint: {panels: [skills]}
+    text: |
+      **力量檢定或力量豁免**的總值低於你的力量值時，可用**力量值**取代該總值。
+  - id: barbarian-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇勢不可擋恩惠。
+  - id: barbarian-primal-champion
+    level: 20
+    name: 原初勇者
+    hint: {panels: [overview]}
+    summary: 力量值與體質值各提高 4，最高為 25。角色卡不會自動加上，請自行調整屬性值。
+    text: |
+      **力量值與體質值各提高 4**，最高為 25。
 srd:
   overview: |
     **野蠻人核心特質**
