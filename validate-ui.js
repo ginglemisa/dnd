@@ -6455,11 +6455,15 @@ async function verifySubclassSelection(browser, url) {
   }));
   const single = await newUiPage(browser);
   try {
-    // One subclass: the select stays hidden and saves the class's default subclass.
+    // One subclass: the select shows from the subclass level but stays locked, and saves the class's default subclass.
     await open(single);
     await single.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "3" }), blank);
     const current = await state(single);
-    assert.deepEqual([current.value, current.options, current.visible], ["life", ["life"], false], "a single subclass is selected and hidden");
+    assert.deepEqual([current.value, current.options, current.visible], ["life", ["life"], true], "a single subclass is selected and shown");
+    assert.equal(await single.evaluate(() => document.getElementById("subclass").disabled), true, "a single subclass cannot be changed");
+    await single.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "2" }), blank);
+    assert.equal((await state(single)).visible, false, "a single subclass still waits for the subclass level");
+    await single.evaluate(blank => applyStateObject({ ...blank, class: "cleric", level: "3" }), blank);
     assert.equal((await single.evaluate(() => collectStateObject())).subclass, "life");
     assert.ok(current.spells.includes("subclass-cleric-生命領域-1-bless-0"), "subclass spells keep their saved source keys");
   } finally { await single.close(); }

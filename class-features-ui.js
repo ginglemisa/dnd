@@ -12,9 +12,9 @@
 function updateClassFeatureOptionVisibility() {
   const classValue = document.getElementById("class")?.value || "";
   const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-  // 子職選單：達到子職等級且職業有兩個以上子職時顯示；只有一個子職時隱藏（仍存預設子職）。
+  // 子職選單：達到子職等級就顯示；只有一個子職時也顯示，但鎖住不給選（見 syncSubclassOptions），存預設子職。
   const rules = window.getClassRules?.(classValue);
-  document.getElementById("subclass-control")?.classList.toggle("is-hidden", !rules || rules.subclasses.length < 2 || level < rules.subclassLevel);
+  document.getElementById("subclass-control")?.classList.toggle("is-hidden", !rules || !rules.subclasses.length || level < rules.subclassLevel);
   document.getElementById("druid-land-control")?.classList.toggle("is-hidden", !window.hasClassFeature?.(classValue, "druid-circle-of-the-land-spells", level));
 }
 
@@ -38,7 +38,7 @@ function syncLevelOptions() {
 }
 
 // 子職選單（#subclass，存進角色資料）：選項為目前職業內容檔的子職（預設子職在前）；目前值不屬於此職業時改為預設子職。
-// 只有一個子職時鎖定（選單也隱藏，見 updateClassFeatureOptionVisibility）；分享模式由 lockShareModeIdentitySelects() 鎖定（data-share-locked）。
+// 只有一個子職時鎖定（選單照常顯示，見 updateClassFeatureOptionVisibility）；分享模式由 lockShareModeIdentitySelects() 鎖定（data-share-locked）。
 function syncSubclassOptions() {
   const select = document.getElementById("subclass");
   if (!select) return;
