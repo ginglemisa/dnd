@@ -58,6 +58,13 @@ features:
     hint: {panels: [overview, spells, weapons]}
     text: |
       消耗法術位施放法術並恢復其他生物的生命值後，你立即恢復「2＋該法術位環階」生命值。
+  - id: cleric-supreme-healing
+    level: 17
+    name: 至高治療
+    hint: {panels: [overview, spells]}
+    summary: 用法術或引導神力恢復生命值時，治療骰一律取最大點數。跑團施法的治療結果已自動取最大值；神聖火花用於治療時恢復{divineSparkMax|骰子最大值加感知調整值}。
+    text: |
+      用法術或引導神力為生物恢復生命值時，若原本需要擲骰，改為**每顆治療骰取最大點數**。
 srd:
   title: "牧師子職：生命領域 Life Domain"
   intro: |

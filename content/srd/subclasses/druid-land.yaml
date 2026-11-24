@@ -115,6 +115,22 @@ features:
         - {value: tropical, resistances: [poison]}
     text: |
       你免疫[[中毒]]狀態，並依「大地結社法術」目前所選的地貌獲得 1 種傷害[[抗性]]：旱地火焰、極地冷凍、溫帶閃電、熱帶毒素。
+  - id: druid-natures-sanctuary
+    level: 14
+    name: 自然聖域
+    actions:
+      - mode: action
+        key: dynamic-action-druid-curated-natures-sanctuary
+        resource: druid-wild-shape
+    text: |
+      以**魔法動作**消耗 1 次荒野形態，在你 120 呎內的地面上召出幻影樹木與藤蔓，範圍為邊長 15 呎的立方體。
+
+      - **區域效果：**你和盟友在區域內有半掩蔽。盟友在區域內也獲得你「自然守護」目前提供的傷害[[抗性]]。
+      - **持續時間：**1 分鐘。你陷入[[失能]]或死亡時提前結束。
+      - **移動區域：**以**附贈**將立方體移動至多 60 呎，移至你 120 呎內的地面上。
+  - level: 14
+    text: |
+      **大地之援補充：**14 級起，傷害與治療各提升為 4d6。
 srd:
   title: "德魯伊子職：大地結社 Circle of the Land"
   intro: |

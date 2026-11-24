@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: bard
 name: 吟遊詩人
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: lore
 tagline: 吟遊詩人能施法、激勵同伴，又善於交涉，是隊伍裡的萬金油。
@@ -30,14 +30,14 @@ equipment:
 progression:
   inspirationDie:
     label: 激勵骰
-    byLevel: {1: 6, 5: 8, 10: 10}
+    byLevel: {1: 6, 5: 8, 10: 10, 15: 12}
     format: D{}
   cantrips:
     label: 戲法
     byLevel: {1: 2, 4: 3, 10: 4}
   preparedSpells:
     label: 準備法術
-    byLevel: {1: 4, 2: 5, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15}
+    byLevel: {1: 4, 2: 5, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15, 11: 16, 13: 17, 15: 18, 17: 19, 18: 20, 19: 21, 20: 22}
   spellSlots1:
     label: １環
     byLevel: {1: 2, 2: 3, 3: 4}
@@ -52,7 +52,19 @@ progression:
     byLevel: {1: null, 7: 1, 8: 2, 9: 3}
   spellSlots5:
     label: ５環
-    byLevel: {1: null, 9: 1, 10: 2}
+    byLevel: {1: null, 9: 1, 10: 2, 18: 3}
+  spellSlots6:
+    label: ６環
+    byLevel: {1: null, 11: 1, 19: 2}
+  spellSlots7:
+    label: ７環
+    byLevel: {1: null, 13: 1, 20: 2}
+  spellSlots8:
+    label: ８環
+    byLevel: {1: null, 15: 1}
+  spellSlots9:
+    label: ９環
+    byLevel: {1: null, 17: 1}
 values:
   inspirationDieText: {formula: "{inspirationDie}", format: "目前為 d{}"}
   inspirationUses: max(1, {chaModifier})
@@ -73,7 +85,7 @@ features:
         key: dynamic-bonus-class-r7asqs
         resource: bard-inspiration
         tabletopAlso: action
-        append: [bard-font-of-inspiration]
+        append: [bard-font-of-inspiration, bard-superior-inspiration]
     text: |
       你可以用話語、音樂或表演鼓舞同伴，給予對方 1 顆激勵骰。
 
@@ -180,6 +192,63 @@ features:
     cantripChoiceLabel: 施法補充
     text: |
       **施法補充：**10 級起，額外學會 1 個吟遊詩人戲法。
+  - level: 11
+    text: |
+      **施法補充：**11 級起，準備法術數量增至 16 個，獲得 1 個 6 環法術位。
+  - id: bard-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 13
+    text: |
+      **施法補充：**13 級起，準備法術數量增至 17 個，獲得 1 個 7 環法術位。
+  - level: 15
+    text: |
+      **吟遊詩人激勵補充：**15 級起，激勵骰提升為 d12。
+  - level: 15
+    text: |
+      **施法補充：**15 級起，準備法術數量增至 18 個，獲得 1 個 8 環法術位。
+  - id: bard-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 17
+    text: |
+      **施法補充：**17 級起，準備法術數量增至 19 個，獲得 1 個 9 環法術位。
+  - id: bard-superior-inspiration
+    level: 18
+    name: 卓越激勵
+    text: |
+      **擲先攻時**，若吟遊詩人激勵剩餘不到 2 次，恢復已消耗的次數，直到剩餘 **2 次**。
+  - level: 18
+    text: |
+      **施法補充：**18 級起，準備法術數量增至 20 個，5 環法術位提升為 3 個。
+  - id: bard-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇法術回憶恩惠。
+  - level: 19
+    text: |
+      **施法補充：**19 級起，準備法術數量增至 21 個，6 環法術位提升為 2 個。
+  - id: bard-words-of-creation
+    level: 20
+    name: 創世之言
+    spells:
+      - id: power-word-heal
+      - id: power-word-kill
+    hint: {panels: [spells]}
+    summary: 施放律令醫療或律令死亡時，可再指定 1 個距離第一個目標 10 呎內的生物為目標。
+    text: |
+      你**始終準備**律令醫療與律令死亡。施放其中任一法術時，可再指定 1 個距離第一個目標 **10 呎內**的生物為目標。
+  - level: 20
+    text: |
+      **施法補充：**20 級起，準備法術數量增至 22 個，7 環法術位提升為 2 個。
 
 srd:
   overview: |

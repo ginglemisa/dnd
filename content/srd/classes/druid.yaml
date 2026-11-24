@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: druid
 name: 德魯伊
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: land
 tagline: 德魯伊操使自然魔法，也能化身野獸。
@@ -30,13 +30,13 @@ equipment:
 progression:
   wildShapeUses:
     label: 荒野形態
-    byLevel: {1: null, 2: 2, 6: 3}
+    byLevel: {1: null, 2: 2, 6: 3, 17: 4}
   cantrips:
     label: 戲法
     byLevel: {1: 2, 4: 3, 10: 4}
   preparedSpells:
     label: 準備法術
-    byLevel: {1: 4, 2: 5, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15}
+    byLevel: {1: 4, 2: 5, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15, 11: 16, 13: 17, 15: 18, 17: 19, 18: 20, 19: 21, 20: 22}
   spellSlots1:
     label: １環
     byLevel: {1: 2, 2: 3, 3: 4}
@@ -51,7 +51,19 @@ progression:
     byLevel: {1: null, 7: 1, 8: 2, 9: 3}
   spellSlots5:
     label: ５環
-    byLevel: {1: null, 9: 1, 10: 2}
+    byLevel: {1: null, 9: 1, 10: 2, 18: 3}
+  spellSlots6:
+    label: ６環
+    byLevel: {1: null, 11: 1, 19: 2}
+  spellSlots7:
+    label: ７環
+    byLevel: {1: null, 13: 1, 20: 2}
+  spellSlots8:
+    label: ８環
+    byLevel: {1: null, 15: 1}
+  spellSlots9:
+    label: ９環
+    byLevel: {1: null, 17: 1}
 values:
   naturalRecoveryBudget: ceil({level} / 2)
   wildShapeUsesText: {formula: "{wildShapeUses}", format: "{} 次"}
@@ -61,6 +73,8 @@ values:
   wildShapeTempHp:
     formula: "{level}"
     format: （目前 {} 點）
+  wildShapeCastingText: {byLevel: {18: 變形期間仍可施法（獸形施法：材料成分標有價格或會消耗材料的法術除外）}}
+  primalStrikeDice: {byLevel: {15: 2d8}}
 features:
   - id: druid-druidic
     level: 1
@@ -137,7 +151,7 @@ features:
       - **臨時生命值：**變形時獲得等同德魯伊等級的臨時生命值{wildShapeTempHp|}。
       - **遊戲數據：**改用野獸數據，但保留你的生物類型、生命值、生命骰、智力／感知／魅力、職業特性、語言與專長。
       - **熟練項：**保留你的技能與豁免熟練（用你的熟練加值計算），並獲得野獸的熟練項目；野獸數據上某項技能或豁免的調整值比你高時，改用野獸的調整值。
-      - **施法限制：**變形期間**不能施法**，但不會中斷你已施放法術的專注或既有效果。
+      - **施法限制：**{wildShapeCastingText|變形期間**不能施法**}，但不會中斷你已施放法術的專注或既有效果。
       - **裝備互動：**裝備可掉落、融入或由新形態穿戴；是否能穿戴由 DM 依體型與構造判定。無法穿戴者會掉落或融入，融入的裝備在變形期間不生效。
     text: |
       以**附贈**變成已知的野獸形態，見下方「已知形態」。
@@ -170,7 +184,7 @@ features:
       - **臨時生命值：**變形時獲得等同德魯伊等級的臨時生命值{wildShapeTempHp|}。
       - **遊戲數據：**改用野獸數據，但保留你的生物類型、生命值、生命骰、智力／感知／魅力、職業特性、語言與專長。
       - **熟練項：**保留你的技能與豁免熟練（用你的熟練加值計算），並獲得野獸的熟練項目；野獸數據上某項技能或豁免的調整值比你高時，改用野獸的調整值。
-      - **施法限制：**變形期間**不能施法**，但不會中斷你已施放法術的專注或既有效果。
+      - **施法限制：**{wildShapeCastingText|變形期間**不能施法**}，但不會中斷你已施放法術的專注或既有效果。
       - **裝備互動：**裝備可掉落、融入或由新形態穿戴；是否能穿戴由 DM 依體型與構造判定。無法穿戴者會掉落或融入，融入的裝備在變形期間不生效。
     tables:
       - label: 德魯伊野獸形態進程
@@ -238,8 +252,9 @@ features:
       - id: druid-elemental-fury-primal-strike
         name: 原初打擊
         attackNote: +1d8冷凍/火焰/閃電/雷鳴傷害
+        attackNoteByLevel: {15: +2d8冷凍/火焰/閃電/雷鳴傷害}
         text: |
-          在自己的回合中限 1 次，以武器或荒野形態的野獸形態攻擊命中生物時，可使目標額外受到 **1d8 冷凍、火焰、閃電或雷鳴傷害**（由你選擇）。
+          在自己的回合中限 1 次，以武器或荒野形態的野獸形態攻擊命中生物時，可使目標額外受到 **{primalStrikeDice|1d8} 冷凍、火焰、閃電或雷鳴傷害**（由你選擇）。
   - id: druid-ability-score-improvement-8
     level: 8
     name: 屬性值提升
@@ -250,6 +265,76 @@ features:
     cantripChoiceLabel: 施法補充
     text: |
       **施法補充：**10 級起，額外學會 1 個德魯伊戲法。
+  - level: 11
+    text: |
+      **施法補充：**11 級起，可準備 16 個德魯伊法術，並獲得 1 個 6 環法術位。
+  - id: druid-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 13
+    text: |
+      **施法補充：**13 級起，可準備 17 個德魯伊法術，並獲得 1 個 7 環法術位。
+  - id: druid-improved-elemental-fury
+    level: 15
+    name: 強化元素狂怒
+    hint: {panels: [spells]}
+    summary: 若「元素狂怒」選擇強力施法：施放射程至少 10 呎的德魯伊戲法時，該戲法的射程增加 300 呎。
+    text: |
+      你在「元素狂怒」中選擇的選項獲得對應強化。
+
+      - **強力施法：**施放射程至少 10 呎的德魯伊戲法時，該戲法的射程增加 **300 呎**。
+      - **原初打擊：**額外傷害提升為 **2d8**。
+  - level: 15
+    text: |
+      **施法補充：**15 級起，可準備 18 個德魯伊法術，並獲得 1 個 8 環法術位。
+  - id: druid-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 17
+    text: |
+      **荒野形態補充：**17 級起，可使用 4 次。
+  - level: 17
+    text: |
+      **施法補充：**17 級起，可準備 19 個德魯伊法術，並獲得 1 個 9 環法術位。
+  - id: druid-beast-spells
+    level: 18
+    name: 獸形施法
+    text: |
+      你可在荒野形態的野獸形態下施法。若法術的材料成分標有價格，或施法會消耗材料成分，則無法以此方式施放。
+  - level: 18
+    text: |
+      **施法補充：**18 級起，可準備 20 個德魯伊法術，5 環法術位增至 3 個。
+  - id: druid-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇次元旅行恩惠。
+  - level: 19
+    text: |
+      **施法補充：**19 級起，可準備 21 個德魯伊法術，6 環法術位增至 2 個。
+  - id: druid-archdruid
+    level: 20
+    name: 大德魯伊
+    resource:
+      key: druid-nature-magician
+      label: 自然術者（荒野形態轉法術位）
+      uses: 1
+      recover: {long: all}
+      note: 不需動作；消耗任選數量的荒野形態，轉換成 1 個法術位，環階等於消耗次數的兩倍。每次長休前只能使用 1 次；完成長休後恢復。
+    text: |
+      - **常青荒野形態：**擲先攻時，若荒野形態次數已用完，恢復 1 次。
+      - **自然術者：**可消耗任選數量的荒野形態剩餘次數，合併轉換成 **1 個法術位**，環階等於消耗次數的兩倍。**不需動作**，使用後須完成長休才能再次轉換。
+      - **長壽：**每經過 10 年，你的身體只老化 1 年。
+  - level: 20
+    text: |
+      **施法補充：**20 級起，可準備 22 個德魯伊法術，7 環法術位增至 2 個。
 srd:
   overview: |
     **德魯伊核心特質**

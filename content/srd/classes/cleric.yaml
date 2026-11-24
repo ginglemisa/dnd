@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: cleric
 name: 牧師
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: life
 tagline: 牧師是披甲持盾的神術施法者，能支援同伴，也能站上前線。
@@ -29,13 +29,13 @@ equipment:
 progression:
   channelDivinityUses:
     label: 引導神力
-    byLevel: {1: null, 2: 2, 6: 3}
+    byLevel: {1: null, 2: 2, 6: 3, 18: 4}
   cantrips:
     label: 戲法
     byLevel: {1: 3, 4: 4, 10: 5}
   preparedSpells:
     label: 準備法術
-    byLevel: {1: 4, 2: 5, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15}
+    byLevel: {1: 4, 2: 5, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15, 11: 16, 13: 17, 15: 18, 17: 19, 18: 20, 19: 21, 20: 22}
   spellSlots1:
     label: １環
     byLevel: {1: 2, 2: 3, 3: 4}
@@ -50,9 +50,28 @@ progression:
     byLevel: {1: null, 7: 1, 8: 2, 9: 3}
   spellSlots5:
     label: ５環
-    byLevel: {1: null, 9: 1, 10: 2}
+    byLevel: {1: null, 9: 1, 10: 2, 18: 3}
+  spellSlots6:
+    label: ６環
+    byLevel: {1: null, 11: 1, 19: 2}
+  spellSlots7:
+    label: ７環
+    byLevel: {1: null, 13: 1, 20: 2}
+  spellSlots8:
+    label: ８環
+    byLevel: {1: null, 15: 1}
+  spellSlots9:
+    label: ９環
+    byLevel: {1: null, 17: 1}
+  divineSparkDice:
+    label: 神聖火花骰數
+    hidden: true
+    byLevel: {1: 1, 7: 2, 13: 3, 18: 4}
 values:
-  divineSparkRoll: 1d8 + {wisModifier}
+  divineSparkRoll: "{divineSparkDice}d8 + {wisModifier}"
+  divineSparkMax: {formula: "{divineSparkDice} * 8 + {wisModifier}", format: "（目前 {} 點）"}
+  divineStrikeDice: {byLevel: {14: 2d8}}
+  potentSpellcastingTempHp: {formula: "max(0, 2 * {wisModifier})", format: "等同感知調整值兩倍（目前 {} 點）的"}
   spellSaveDc:
     formula: 8 + {proficiencyBonus} + {wisModifier}
     format: （DC {}）
@@ -170,11 +189,12 @@ features:
       - id: cleric-blessed-strikes-divine-strike
         name: 神聖打擊
         attackNote: +1d8光/黯傷害
+        attackNoteByLevel: {14: +2d8光/黯傷害}
         actions:
           - mode: action
             key: dynamic-action-cleric-sxx32
         text: |
-          在自己的回合中限 1 次，以武器攻擊檢定命中生物時，可使目標額外受到 1d8 黯蝕或光耀傷害（由你選擇）。
+          在自己的回合中限 1 次，以武器攻擊檢定命中生物時，可使目標額外受到 {divineStrikeDice|1d8} 黯蝕或光耀傷害（由你選擇）。
       - id: cleric-blessed-strikes-potent-spellcasting
         name: 強力施法
         text: |
@@ -210,6 +230,84 @@ features:
     cantripChoiceLabel: 施法補充
     text: |
       **施法補充：**10 級起，額外學會 1 個牧師戲法。
+  - level: 11
+    text: |
+      **施法補充：**11 級起，可準備 16 個牧師法術，並獲得 1 個 6 環法術位。
+  - id: cleric-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 13
+    text: |
+      **施法補充：**13 級起，可準備 17 個牧師法術，並獲得 1 個 7 環法術位。
+  - level: 13
+    text: |
+      **神聖火花補充：**13 級起，改擲 3d8，再加上感知調整值。
+  - id: cleric-improved-blessed-strikes
+    level: 14
+    name: 強化神佑打擊
+    hint: {panels: [spells]}
+    summary: 若「神佑打擊」選擇強力施法：施放牧師戲法並對生物造成傷害時，可讓自己或距你 60 呎內的另一個生物獲得{potentSpellcastingTempHp|等同感知調整值兩倍的}臨時生命值。
+    text: |
+      你在「神佑打擊」中選擇的選項獲得對應強化。
+
+      - **神聖打擊：**額外傷害提升為 **2d8**。
+      - **強力施法：**施放牧師戲法並對生物造成傷害時，可讓自己或距你 60 呎內的另一個生物獲得等同**感知調整值兩倍**的臨時生命值。
+  - level: 15
+    text: |
+      **施法補充：**15 級起，可準備 18 個牧師法術，並獲得 1 個 8 環法術位。
+  - id: cleric-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 17
+    text: |
+      **施法補充：**17 級起，可準備 19 個牧師法術，並獲得 1 個 9 環法術位。
+  - level: 18
+    text: |
+      **引導神力補充：**18 級起，可使用 4 次。
+  - level: 18
+    text: |
+      **神聖火花補充：**18 級起，改擲 4d8，再加上感知調整值。
+  - level: 18
+    text: |
+      **施法補充：**18 級起，可準備 20 個牧師法術，5 環法術位增至 3 個。
+  - id: cleric-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇命運恩惠。
+  - level: 19
+    text: |
+      **施法補充：**19 級起，可準備 21 個牧師法術，6 環法術位增至 2 個。
+  - id: cleric-greater-divine-intervention
+    level: 20
+    name: 高等神聖干預
+    resource:
+      key: cleric-greater-divine-intervention
+      label: 高等神聖干預（等待長休）
+      uses: 8
+      recover: {long: 1}
+      note: 以高等神聖干預施放祈願術後，勾選 2d4 結果的格數；每次長休取消 1 格。還有勾選時長休不恢復神聖干預，取消最後 1 格的那次長休才恢復。
+    actions:
+      - mode: action
+        key: dynamic-action-cleric-curated-greater-divine-intervention
+        resource: cleric-divine-intervention
+    tabletop: |
+      使用神聖干預選擇法術時，可改選「祈願術」。若選擇此法術，須完成 **2d4 次長休**才能再次使用神聖干預。
+
+      - **使用：**按「使用能力」會消耗 1 次神聖干預並擲 2d4，結果記在資源區的「高等神聖干預（等待長休）」。祈願術的效果依法術說明處理。
+      - **恢復：**每次長休減 1，減到 0 的那次長休才恢復神聖干預。
+    text: |
+      使用神聖干預選擇法術時，可改選「祈願術」。若選擇此法術，須完成 **2d4 次長休**才能再次使用神聖干預。
+  - level: 20
+    text: |
+      **施法補充：**20 級起，可準備 22 個牧師法術，7 環法術位增至 2 個。
 srd:
   overview: |
     **牧師核心特質**

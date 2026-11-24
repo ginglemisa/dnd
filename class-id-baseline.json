@@ -60,8 +60,10 @@
     "dynamic-action-cleric-1ocjvx6",
     "dynamic-action-cleric-aoatsu",
     "dynamic-action-cleric-curated-divine-intervention",
+    "dynamic-action-cleric-curated-greater-divine-intervention",
     "dynamic-action-cleric-sxx32",
     "dynamic-action-cleric-xonbxu",
+    "dynamic-action-druid-curated-natures-sanctuary",
     "dynamic-action-fighter-113ebtz",
     "dynamic-action-fighter-1870147",
     "dynamic-action-invocation-c4a0ir",
@@ -141,7 +143,9 @@
     "bard-inspiration",
     "cleric-channel-divinity",
     "cleric-divine-intervention",
+    "cleric-greater-divine-intervention",
     "druid-natural-recovery-spell-slots",
+    "druid-nature-magician",
     "druid-wild-resurgence-spell-slot",
     "druid-wild-shape",
     "fighter-action-surge",
@@ -186,7 +190,9 @@
   ],
   "attackNotes": [
     "+1d8光/黯傷害",
-    "+1d8冷凍/火焰/閃電/雷鳴傷害"
+    "+1d8冷凍/火焰/閃電/雷鳴傷害",
+    "+2d8光/黯傷害",
+    "+2d8冷凍/火焰/閃電/雷鳴傷害"
   ],
   "spellSourceKeys": [
     "subclass-cleric-生命領域",
