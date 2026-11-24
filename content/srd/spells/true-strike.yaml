@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: true-strike
-name: 克敵機先
+name: 真擊術
 nameEn: True Strike
+formerNames: [ 克敵機先 ]
 source: srd
 level: 0
 school: divination

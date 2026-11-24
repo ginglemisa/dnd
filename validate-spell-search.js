@@ -1134,9 +1134,9 @@ async function validateInventory(page) {
   for (const [pack, listed, sum] of catalog.packs) assert.equal(Math.round(sum * 100) / 100, listed, `${pack} contents weigh what the pack lists`);
   assert.deepEqual([catalog.containers, catalog.wielded], [[], []], "containers and wieldable focuses exist in the catalog");
   // 舊文字寫法：法器寫法對到目錄品名，書名保留成顯示名稱。改過名的品項（祭袍、槲寄生枝條、捕獸夾）不轉換舊名。
-  const aliased = await page.evaluate(() => ["德魯伊法器（槲寄生枝條）", "書籍（玄秘學識）", "書（玄秘學識）"]
+  const aliased = await page.evaluate(() => ["德魯伊法器（槲寄生枝條）", "書籍（玄祕學識）", "書（玄祕學識）"]
     .map(text => [Inventory.parseItemText(text).itemId, Inventory.parseItemText(text).name || ""]));
-  assert.deepEqual(aliased, [["槲寄生枝條", ""], ["書籍", "書籍（玄秘學識）"], ["書籍", "書（玄秘學識）"]], "focus aliases and book titles map to catalog items");
+  assert.deepEqual(aliased, [["槲寄生枝條", ""], ["書籍", "書籍（玄祕學識）"], ["書籍", "書（玄祕學識）"]], "focus aliases and book titles map to catalog items");
   // 職業與背景的起始裝備：每個品名都對得到目錄（自訂物品須有重量），擇一的選項也是；套組提示框列出內容物。
   const startingEquipment = await page.evaluate(() => {
     const unresolved = [];

@@ -33,10 +33,10 @@
     ["LN", "守序中立"], ["TN", "絕對中立"], ["CN", "混亂中立"],
     ["LE", "守序邪惡"], ["NE", "中立邪惡"], ["CE", "混亂邪惡"]
   ];
-  const SKILL_OPTIONS = ["運動", "體操", "巧手", "隱匿", "奧秘", "歷史", "調查", "自然", "宗教", "馴獸", "洞悉", "醫藥", "察覺", "求生", "欺瞞", "威嚇", "表演", "遊說"];
+  const SKILL_OPTIONS = ["運動", "體操", "巧手", "隱匿", "奧祕", "歷史", "調查", "自然", "宗教", "馴獸", "洞悉", "醫藥", "察覺", "求生", "欺瞞", "威嚇", "表演", "遊說"];
   const SKILL_ABILITY_LABELS = {
     "運動": "力量", "體操": "敏捷", "巧手": "敏捷", "隱匿": "敏捷",
-    "奧秘": "智力", "歷史": "智力", "調查": "智力", "自然": "智力", "宗教": "智力",
+    "奧祕": "智力", "歷史": "智力", "調查": "智力", "自然": "智力", "宗教": "智力",
     "馴獸": "感知", "洞悉": "感知", "醫藥": "感知", "察覺": "感知", "求生": "感知",
     "欺瞞": "魅力", "威嚇": "魅力", "表演": "魅力", "遊說": "魅力"
   };
@@ -165,7 +165,7 @@
   const CLASS_TYPE_OPTIONS = {
     cleric: [
       { id: "guardian", label: "守護者", description: "獲得軍用武器熟練與重甲訓練\n適合站上前線近戰" },
-      { id: "thaumaturge", label: "魔術使", description: "額外學會 1 個牧師戲法\n奧秘和宗教檢定額外加感知調整值（至少 +1）" }
+      { id: "thaumaturge", label: "魔術使", description: "額外學會 1 個牧師戲法\n奧祕和宗教檢定額外加感知調整值（至少 +1）" }
     ],
     fighter: [
       { id: "strength", label: "力量型", description: "先幫你把力量配高\n適合穿重甲、用巨劍等近戰武器" },
@@ -344,7 +344,7 @@
     barbarian: { fixed: ["狂暴", "無甲防禦"], prefillMasteryFromDefaultWeapon: true },
     bard: { fixed: ["吟遊詩人激勵"], spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每升 1 級可換 1 個。" }, defaultCantrips: ["dancing-lights", "vicious-mockery"], defaultPreparedSpells: ["charm-person", "color-spray", "dissonant-whispers", "healing-word"] },
     cleric: { extraCantripClassType: "thaumaturge", spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" }, defaultCantrips: ["guidance", "sacred-flame", "thaumaturgy"], defaultPreparedSpells: ["bless", "cure-wounds", "guiding-bolt", "shield-of-faith"] },
-    druid: { fixed: ["德魯伊語", "動物交談（始終準備）"], classOption: { key: "primalOrder", label: "原初使命", lead: "選擇你守護自然的方式：鑽研魔法知識，還是投身武裝戰鬥？", options: [{ id: "magician", label: "巫祝", intro: "額外學會 1 個德魯伊戲法\n奧秘和自然技能檢定額外 +{X}（等於感知調整值，至少 +1）" }, { id: "warden", label: "哨衛", intro: "獲得軍用武器熟練與中甲訓練\n可使用長劍、戰斧等武器，穿半身鎖甲等中甲；初始裝備不變，之後可自行添購。" }] }, extraCantripOption: "magician", alwaysPrepared: ["speak-with-animals"], alwaysPreparedIntros: { "speak-with-animals": "能理解野獸並與牠們交談。" }, spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" }, defaultCantrips: ["druidcraft", "produce-flame"], defaultPreparedSpells: ["animal-friendship", "cure-wounds", "faerie-fire", "thunderwave"] },
+    druid: { fixed: ["德魯伊語", "動物交談（始終準備）"], classOption: { key: "primalOrder", label: "原初使命", lead: "選擇你守護自然的方式：鑽研魔法知識，還是投身武裝戰鬥？", options: [{ id: "magician", label: "巫祝", intro: "額外學會 1 個德魯伊戲法\n奧祕和自然技能檢定額外 +{X}（等於感知調整值，至少 +1）" }, { id: "warden", label: "哨衛", intro: "獲得軍用武器熟練與中甲訓練\n可使用長劍、戰斧等武器，穿半身鎖甲等中甲；初始裝備不變，之後可自行添購。" }] }, extraCantripOption: "magician", alwaysPrepared: ["speak-with-animals"], alwaysPreparedIntros: { "speak-with-animals": "能理解野獸並與牠們交談。" }, spellChange: { cantrip: "每升 1 級可換 1 個。", prepared: "每次長休後可全部更換。" }, defaultCantrips: ["druidcraft", "produce-flame"], defaultPreparedSpells: ["animal-friendship", "cure-wounds", "faerie-fire", "thunderwave"] },
     fighter: { fixed: ["回氣"], fightingStyle: true, prefillMasteryFromDefaultWeapon: true },
     monk: { fixed: ["武藝", "無甲防禦"] },
     paladin: { fixed: ["聖療"], spellChange: { prepared: "每次長休後可換 1 個。" }, defaultWeaponMasteries: ["長劍", "標槍"], defaultPreparedSpells: ["heroism", "searing-smite"] },
@@ -362,7 +362,7 @@
     ],
     bard: [{ id: "bard-inspiration", text: ctx => `給 60 呎內 1 名同伴一顆 d${ctx.value("inspirationDie")} 激勵骰；對方之後擲 d20 失敗時，可以擲這顆骰加上去。\n可用 ${Math.max(1, ctx.mod("cha"))} 次，長休後全部恢復。` }],
     cleric: [{ id: "cleric-divine-order", text: ctx => ctx.classType === "thaumaturge"
-      ? `額外學會 1 個牧師戲法；奧秘和宗教檢定額外 +${Math.max(1, ctx.mod("wis"))}（等於感知調整值，至少 +1）。`
+      ? `額外學會 1 個牧師戲法；奧祕和宗教檢定額外 +${Math.max(1, ctx.mod("wis"))}（等於感知調整值，至少 +1）。`
       : "獲得軍用武器熟練與重甲訓練。" }],
     druid: [{ id: "druid-druidic", text: () => "會說德魯伊的祕密語言「德魯伊語」，也能留下只有懂這種語言的人才會自動發現的暗號。" }],
     fighter: [{ id: "fighter-second-wind", text: ctx => `關鍵時刻恢復 1d10 + ${QUICK_BUILD_LEVEL} 生命值。\n可用 ${ctx.value("secondWindUses")} 次，短休恢復 1 次，長休後全部恢復。` }],
@@ -488,7 +488,7 @@
     "卓爾血統": "又稱黑暗精靈，多居地底。黑暗視覺增為 120 呎；學會舞光術，3 級妖火、5 級黑暗術。",
     "森林侏儒": "與森林生靈淵源深厚。學會次級幻影；始終準備動物交談，可免費施展 {熟練加值} 次，長休恢復。",
     "岩石侏儒": "以巧思機關聞名。學會修復術和魔法伎倆；花 10 分鐘可做出微型發條裝置。",
-    "深淵血統": "源自混亂扭曲的異界。毒素傷害減半；學會毒氣噴濺，3 級致病射線、5 級人類定身術。",
+    "深淵血統": "源自混亂扭曲的異界。毒素傷害減半；學會毒氣噴濺，3 級致病射線、5 級人型定身術。",
     "冥界血統": "與陰鬱的死亡之境相關。黯蝕傷害減半；學會凍寒之觸，3 級虛假生命、5 級衰弱射線。",
     "煉獄血統": "重視秩序與契約的地獄勢力。火焰傷害減半；學會火焰箭，3 級煉獄叱喝、5 級黑暗術。"
   };
@@ -534,7 +534,7 @@
     "白龍-冰": { ancestry: "白龍", damage: "冷凍" }
   };
   const TIEFLING_SUMMARY = {
-    "深淵血統": { legacy: "深淵", resistance: "毒素", spells: ["奇術", "毒氣噴濺", "致病射線（3 級）", "人類定身術（5 級）"] },
+    "深淵血統": { legacy: "深淵", resistance: "毒素", spells: ["奇術", "毒氣噴濺", "致病射線（3 級）", "人型定身術（5 級）"] },
     "冥界血統": { legacy: "冥界", resistance: "黯蝕", spells: ["奇術", "凍寒之觸", "虛假生命（3 級）", "衰弱射線（5 級）"] },
     "煉獄血統": { legacy: "煉獄", resistance: "火焰", spells: ["奇術", "火焰箭", "煉獄叱喝（3 級）", "黑暗術（5 級）"] }
   };
@@ -599,7 +599,8 @@
     try {
       const serialized = storage.getItem(STORAGE_KEY);
       if (!serialized) return createDraft();
-      const saved = JSON.parse(serialized);
+      // 技能「奧秘」在 2026-11 改寫成「奧祕」：草稿是程式產生的 JSON，技能選擇、熟練字串與確認簽章都以名稱記錄，直接換字。
+      const saved = JSON.parse(serialized.split("奧秘").join("奧祕"));
       if (!isPlainObject(saved) || saved.version !== DRAFT_VERSION) throw new Error("Unsupported quick-build draft");
       const blank = createDraft();
       return reconcileDraft({
@@ -1307,7 +1308,7 @@
     }));
     if (key === "cleric" && options.classType === "thaumaturge") {
       const bonus = Math.max(1, abilityModifier(abilityTotal(target, "wis")));
-      ["奧秘", "宗教"].forEach(skill => addDerivedAcquisition(target, "skillBonuses", {
+      ["奧祕", "宗教"].forEach(skill => addDerivedAcquisition(target, "skillBonuses", {
         id: `class:${key}:skill-bonus:${skill}`, name: `${skill}額外 +${bonus}`, sourceType: "class", sourceId: key,
         source: { ...source, feature: "神聖使命：魔術使" },
         content: { type: "skillCheckBonus", skill, checkAbility: "int", bonusAbility: "wis", minimum: 1, value: bonus }
@@ -1545,7 +1546,7 @@
     if (choices.classOption) addDerivedAcquisition(target, "other", { id: `level-one:${key}:option:${choices.classOption}`, name: definition.classOption?.options.find(option => option.id === choices.classOption)?.label || choices.classOption, sourceType: "level-one", sourceId: key, source: { ...source, feature: definition.classOption?.label || "職業選項" }, content: { type: "classOption", option: choices.classOption } });
     if (key === "druid" && choices.classOption === "magician") {
       const bonus = Math.max(1, abilityModifier(abilityTotal(target, "wis")));
-      ["奧秘", "自然"].forEach(skill => addDerivedAcquisition(target, "skillBonuses", {
+      ["奧祕", "自然"].forEach(skill => addDerivedAcquisition(target, "skillBonuses", {
         id: `level-one:${key}:skill-bonus:${skill}`, name: `${skill}額外 +${bonus}`, sourceType: "level-one", sourceId: key,
         source: { ...source, feature: "原初使命：巫祝" },
         content: { type: "skillCheckBonus", skill, checkAbility: "int", bonusAbility: "wis", minimum: 1, value: bonus }

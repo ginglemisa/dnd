@@ -689,7 +689,7 @@
   let onboardingSkillPreview = false;
   const ONBOARDING_SKILL_PREVIEW = {
     abilities: { 力量: 18, 敏捷: 16, 智力: 12, 感知: 14, 魅力: 8 },
-    proficient: new Set(["運動", "奧秘", "自然", "威嚇"]),
+    proficient: new Set(["運動", "奧祕", "自然", "威嚇"]),
     proficiencyBonus: 2
   };
   let isUpdatingHp = false;

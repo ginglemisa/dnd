@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: charm-person
-name: 魅惑人類
+name: 人型魅惑術
 nameEn: Charm Person
+formerNames: [ 魅惑人類 ]
 source: srd
 level: 1
 school: enchantment

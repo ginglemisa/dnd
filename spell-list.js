@@ -59,7 +59,7 @@ globalThis.SpellCatalog = (() => {
   const outcomeMetadataBySpellId = Object.freeze(Object.fromEntries(Object.keys(spellRules)
     .map(spellId => [spellId, Object.freeze((spellRules[spellId].outcomes || []).map(freezeOutcome))])));
 
-  // 有傷害結果的戲法可從跑團施法（另有克敵機先以攻擊結果施法）。
+  // 有傷害結果的戲法可從跑團施法（另有真擊術以攻擊結果施法）。
   const TABLETOP_DAMAGE_CANTRIP_IDS = Object.freeze(Object.keys(spellsById).filter(spellId => (
     spellsById[spellId].level === 0 && outcomeMetadataBySpellId[spellId].some(outcome => outcome.kind === "damage")
   )));
@@ -220,6 +220,11 @@ globalThis.SpellCatalog = (() => {
     addExactNameAlias(spell.nameZh, spell.spellId);
     addExactNameAlias(spell.nameEn, spell.spellId);
     addExactNameAlias(spell.name, spell.spellId);
+    // 改名前的中文名：舊存檔記的是「舊名 英文名」或舊名，仍要轉回同一個 ID。
+    for (const former of spellRules[spell.spellId].formerNames || []) {
+      addExactNameAlias(former, spell.spellId);
+      addExactNameAlias(`${former} ${spell.nameEn}`, spell.spellId);
+    }
   }
 
   function normalizeLevel(level) {

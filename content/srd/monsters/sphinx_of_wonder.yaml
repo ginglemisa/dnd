@@ -13,7 +13,7 @@ initiative: 3
 hp: { average: 24, dice: 7d4+7 }
 speed: { walk: 20, fly: 40 }
 abilities: { str: 6, dex: 17, con: 13, int: 15, wis: 12, cha: 11 }
-skills: { 奧秘: 4, 宗教: 4, 隱匿: 5 }
+skills: { 奧祕: 4, 宗教: 4, 隱匿: 5 }
 senses: { darkvision: 60 }
 passivePerception: 11
 damageResistances: [ necrotic, psychic, radiant ]

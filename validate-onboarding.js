@@ -84,7 +84,7 @@ async function assertSkillPreview(page) {
       headingCovered: hole.top <= heading.top && hole.bottom >= heading.bottom,
       firstRowsCovered: items.filter(item => Math.round(item.getBoundingClientRect().top) <= tops[1]).every(inside),
       laterRowsCovered: items.some(item => Math.round(item.getBoundingClientRect().top) > tops[1] && inside(item)),
-      values: ["運動", "體操", "奧秘", "自然", "洞悉", "威嚇", "欺瞞"].map(name => values[name])
+      values: ["運動", "體操", "奧祕", "自然", "洞悉", "威嚇", "欺瞞"].map(name => values[name])
     };
   });
   assert.deepEqual(state, {
@@ -607,6 +607,25 @@ function startTasks(tasks, limit) {
   return { done, stop: () => { queue.length = 0; } };
 }
 
+// 技能「奧秘」改寫成「奧祕」前存的快速創角草稿：技能選擇換成新字，草稿不被丟掉。
+async function verifyLegacyArcanaDraft(browser, url) {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
+      if (!sessionStorage.getItem("legacy-arcana-seeded")) {
+        sessionStorage.setItem("legacy-arcana-seeded", "1");
+        localStorage.setItem("dnd.quickBuildDraft.v1", JSON.stringify({ version: 12, choices: { class: "wizard", classOptions: { skills: ["奧秘", "歷史"] } } }));
+      }
+    } catch {}
+  });
+  await page.goto(url);
+  await page.waitForFunction(() => window.quickBuild);
+  const draft = await page.evaluate(() => quickBuild.getDraft());
+  assert.deepEqual([draft.choices.class, draft.choices.classOptions.skills], ["wizard", ["奧祕", "歷史"]], "old arcana skill picks in a quick-build draft become 奧祕");
+  await page.close();
+}
+
 async function main() {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -635,6 +654,7 @@ async function main() {
       await verifyQuickBuildBackgroundCards(browser, url);
       await verifyQuickBuildRaceCards(browser, url);
       await verifyQuickBuildGuidanceCopy(browser, url);
+      await verifyLegacyArcanaDraft(browser, url);
       await verifyShareModeEntries(browser, url);
       await verifyImports(browser, url);
       await verifyImports(browser, url, { width: 390, height: 844 });
@@ -663,7 +683,8 @@ async function main() {
       () => verifyPdfLifecycle(browser, url),
       () => verifyQuickBuildBackgroundCards(browser, url),
       () => verifyQuickBuildRaceCards(browser, url),
-      () => verifyQuickBuildGuidanceCopy(browser, url)
+      () => verifyQuickBuildGuidanceCopy(browser, url),
+      () => verifyLegacyArcanaDraft(browser, url)
     ], BACKGROUND_WORKERS);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.evaluate(() => onboardingTour.start());
@@ -1012,13 +1033,13 @@ async function verifyFirstTableCharacterData(browser, url) {
     assert.equal(await previewed(), "+6", "numbers without any proficiency use the example");
     for (const id of ["prof-運動", "prof-威嚇", "prof-洞悉", "prof-察覺"]) await setChecked(id, true);
     const blanked = await page.evaluate(() => {
-      const input = document.getElementById("skill-奧秘");
+      const input = document.getElementById("skill-奧祕");
       const value = input.value;
       input.value = "";
       return value;
     });
     assert.equal(await previewed(), "+6", "a missing skill number uses the example");
-    await page.evaluate(value => { document.getElementById("skill-奧秘").value = value; }, blanked);
+    await page.evaluate(value => { document.getElementById("skill-奧祕").value = value; }, blanked);
     hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
   } finally { await page.close(); }
 
@@ -1697,7 +1718,7 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
     await openAt({ class: "druid", levelOne: { classOption: "magician" } }, "level-one");
     assert.equal(await wizard.locator('label[for="quick-build-level-one-class-option"]').evaluate(label => label.classList.contains("sr-only")), true);
     const druidOption = wizard.locator('[data-flow-section="level-one-options"]');
-    assert.match(await druidOption.innerText(), /額外學會 1 個德魯伊戲法\n奧秘和自然技能檢定額外 \+\d/u);
+    assert.match(await druidOption.innerText(), /額外學會 1 個德魯伊戲法\n奧祕和自然技能檢定額外 \+\d/u);
     assert.doesNotMatch(await druidOption.innerText(), /技能額外加值/u);
     await wizard.locator("#quick-build-level-one-class-option").selectOption("warden");
     assert.match(await druidOption.innerText(), /獲得軍用武器熟練與中甲訓練/u);

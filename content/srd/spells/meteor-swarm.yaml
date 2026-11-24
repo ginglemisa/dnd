@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: meteor-swarm
-name: 流星爆
+name: 流星雨
 nameEn: Meteor Swarm
 source: srd
 level: 9

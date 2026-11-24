@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: arcane-eye
-name: 秘法眼
+name: 祕法眼
 nameEn: Arcane Eye
+formerNames: [ 秘法眼 ]
 source: srd
 level: 4
 school: divination

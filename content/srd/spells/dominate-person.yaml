@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: dominate-person
-name: 支配人類
+name: 人型支配術
 nameEn: Dominate Person
+formerNames: [ 支配人類 ]
 source: srd
 level: 5
 school: enchantment

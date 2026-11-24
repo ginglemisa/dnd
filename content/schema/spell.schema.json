@@ -54,6 +54,7 @@
     "$schema": { "type": "string" },
     "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "法術 ID（spellId），須等於檔名。會寫進存檔、分享網址與 JSON，不可改名（有 site 的公開法術列在 spell-id-baseline.json）。" },
     "name": { "$ref": "#/definitions/line", "description": "中文名。網站已有的法術沿用網站名稱；舊存檔以名稱比對時也會用到，改名前須處理相容。" },
+    "formerNames": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/line" }, "description": "改名前用過的中文名。舊存檔以名稱記錄法術時仍能轉成 ID（「舊名」與「舊名 英文名」都算），不顯示在畫面上；不可與任何法術的名稱重複。" },
     "nameEn": { "$ref": "#/definitions/line", "description": "英文名，顯示在中文名後面（「火焰箭 Fire Bolt」）。" },
     "source": { "enum": ["srd", "extended", "private"], "description": "內容來源。srd：出自 SRD 5.2.1（須有 srd 區塊）；extended：本站另外撰寫；private：私人內容包（只放 content/private/spells/，目前尚未啟用）。" },
     "level": { "type": "integer", "minimum": 0, "maximum": 9, "description": "環階；0 = 戲法。" },

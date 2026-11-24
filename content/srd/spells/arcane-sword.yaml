@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: arcane-sword
-name: 秘法劍
+name: 祕法劍
 nameEn: Arcane Sword
 source: srd
 level: 7

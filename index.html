@@ -111,7 +111,7 @@
   <link rel="canonical" href="https://twD20.com/">
   <link rel="icon" type="image/png" href="images/icon-192.png">
   <link rel="icon" type="image/svg+xml" sizes="any" href="images/icon-master.svg">
-  <link rel="apple-touch-icon" href="images/icon-192.png">
+  <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
@@ -141,16 +141,16 @@
   <script src="background-content.generated.js?v=c9f6c95f6ead" defer></script>
   <script src="tool-data.js?v=20261104-class-picks" defer></script>
   <script src="feat-content.generated.js?v=472eb42de3f0" defer></script>
-  <script src="equipment-notes.js?v=20261113-humanoid" defer></script>
+  <script src="equipment-notes.js?v=20261124-spell-names" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261117-level-10" defer></script>
+  <script src="spell-list.js?v=20261124-spell-names" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
-  <script src="action-panel.js?v=20261117-append-subclass" defer></script>
-  <script src="character-rules.js?v=20261122-hp999" defer></script>
+  <script src="action-panel.js?v=20261124-spell-names" defer></script>
+  <script src="character-rules.js?v=20261124-spell-names" defer></script>
   <script src="app-dialog.js?v=20261118-modal-scroll" defer></script>
   <script src="custom-background.js?v=20261106-background-memory" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261122-periapt" defer></script>
+  <script src="tabletop-mode.js?v=20261124-spell-names" defer></script>
   <script src="tabletop-druid.js?v=20261112-merge-main-menu" defer></script>
   <script src="tabletop-resources.js?v=20261117-level-10b" defer></script>
   <script src="tabletop-actions.js?v=20261120-mastery-options" defer></script>
@@ -158,7 +158,7 @@
   <script src="tabletop-spells.js?v=20261117-level-10" defer></script>
   <script src="legal-modal.js?v=20261122-footer-mail" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261118-modal-scroll" defer></script>
+  <script src="quick-build.js?v=20261124-spell-names" defer></script>
   <script src="spellbook.js?v=20261117-level-10" defer></script>
   <script src="spell-management.js?v=20261117-level-10" defer></script>
   <script src="share-readonly.js?v=20261116-calculation-tips" defer></script>
@@ -1054,7 +1054,7 @@
       <div class="skill-stack">
         <div class="skill-group">
           <h4 class="skill-group-heading"><span>智力</span><span class="skill-group-mod" data-ability="int"></span></h4>
-          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-奧秘" data-skill-rank="奧秘" aria-label="奧秘 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-奧秘" class="circle-checkbox" data-skill-rank="奧秘" aria-label="奧秘 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="奧秘">奧秘</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-奧秘"></div>
+          <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-奧祕" data-skill-rank="奧祕" aria-label="奧祕 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-奧祕" class="circle-checkbox" data-skill-rank="奧祕" aria-label="奧祕 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="奧祕">奧祕</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-奧祕"></div>
           <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-歷史" data-skill-rank="歷史" aria-label="歷史 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-歷史" class="circle-checkbox" data-skill-rank="歷史" aria-label="歷史 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="歷史">歷史</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-歷史"></div>
           <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-調查" data-skill-rank="調查" aria-label="調查 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-調查" class="circle-checkbox" data-skill-rank="調查" aria-label="調查 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="調查">調查</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-調查"></div>
           <div class="skill-cell"><div class="skill-rank-controls"><span class="skill-rank-mark" aria-hidden="true"></span><label class="skill-rank-target"><input type="checkbox" id="prof-自然" data-skill-rank="自然" aria-label="自然 熟練"></label><label class="skill-rank-target"><input type="checkbox" id="exp-自然" class="circle-checkbox" data-skill-rank="自然" aria-label="自然 專精"></label></div><div class="skill-name"><span class="skill-tip" data-skill="自然">自然</span><span class="skill-ability">(智力)</span></div><input type="text" inputmode="numeric" data-calculation="skill" id="skill-自然"></div>
@@ -1891,7 +1891,7 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
   };
 }
 
-// 魔法物品給 calculateCharacterSpeed 的選項：速度至少（跑跳之靴）、不因護甲力量需求降速（跑跳之靴；秘銀護甲沒有力量需求，效果相同）。
+// 魔法物品給 calculateCharacterSpeed 的選項：速度至少（跑跳之靴）、不因護甲力量需求降速（跑跳之靴；祕銀護甲沒有力量需求，效果相同）。
 // 角色卡速度欄與 PDF 速度欄共用（pdf-launcher.js 帶進匯出選項）。
 function getMagicSpeedOptions(magic = getActiveMagicEffects()) {
   return {
@@ -3843,7 +3843,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261122-gear-wrap"></script>
+<script src="pdf-launcher.js?v=20261124-spell-names"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4999,7 +4999,7 @@ function getRollModeContext(magic = getActiveMagicEffects()) {
     armor: armor ? {
       name: armorName,
       trained: isArmorProficient(armor),
-      // 秘銀護甲沒有隱匿劣勢（魔法物品資料的 noStealthDisadvantage）。
+      // 祕銀護甲沒有隱匿劣勢（魔法物品資料的 noStealthDisadvantage）。
       stealthDisadvantage: String(armor.隱匿懲罰 || "").trim() === "劣勢" && !magic.armor.noStealthDisadvantage
     } : null,
     hands,
@@ -5140,7 +5140,7 @@ function updateEquipmentLoadoutSummary() {
   const armorDetails = armor ? [
     `AC ${armor.AC}`,
     magic.ac.armor ? `魔法 AC${formatSigned(magic.ac.armor)}` : "",
-    // 秘銀護甲沒有力量需求，也不會讓隱匿有劣勢。
+    // 祕銀護甲沒有力量需求，也不會讓隱匿有劣勢。
     hasMeaningfulEquipmentValue(armor.力量需求) && !magic.armor.noStrengthRequirement ? `力量需求 ${String(armor.力量需求).replace(/^力量\s*/u, "")}` : "",
     hasMeaningfulEquipmentValue(armor.隱匿懲罰) && !magic.armor.noStealthDisadvantage ? buildStealthPenaltyDetail(armor.隱匿懲罰) : ""
   ].filter(Boolean) : [];
@@ -5486,7 +5486,7 @@ function updateArmorInfo() {
 }
 </script>
 <script src="sheet-spells.js?v=20261122-prepare-jump-chip"></script>
-<script src="rule-tips.js?v=20261116-calculation-tips"></script>
+<script src="rule-tips.js?v=20261124-spell-names"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
 
@@ -5730,7 +5730,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入，避免舊版網頁讀錯後覆寫存檔。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 3;
+const CHARACTER_STATE_VERSION = 4;
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
@@ -5776,6 +5776,35 @@ function migrateCheckboxUsesToCounts(data) {
   }
   return result;
 }
+// 第 3 版以前「祕」寫作「秘」：技能「奧秘」的熟練、專精勾選框與調整值以技能名當 id，自訂背景的技能熟練也記名稱；
+// 祕銀護甲（護甲欄）與探祕魔杖（主手／副手、昏迷掉落紀錄）的值是魔法物品的顯示名稱。舊字換成新字，其他值不動。
+const LEGACY_ARCANA_SKILL = "奧秘";
+const ARCANA_SKILL = "奧祕";
+function renameLegacySecretItemName(value) {
+  if (value === "探秘魔杖") return "探祕魔杖";
+  return typeof value === "string" && /^秘銀護甲（[^（）]+）$/.test(value) ? `祕${value.slice(1)}` : value;
+}
+function migrateSecretCharacter(data) {
+  const result = {};
+  Object.entries(data).forEach(([key, value]) => {
+    const match = /^(prof|exp|skill)-(.+)$/.exec(key);
+    const renamed = match?.[2] === LEGACY_ARCANA_SKILL ? `${match[1]}-${ARCANA_SKILL}` : key;
+    if (renamed !== key && Object.hasOwn(data, renamed)) return;
+    result[renamed] = value;
+  });
+  ["armor", "mainHand", "offHand"].forEach(id => { if (Object.hasOwn(result, id)) result[id] = renameLegacySecretItemName(result[id]); });
+  const dropped = data.droppedHands;
+  if (dropped && typeof dropped === "object" && !Array.isArray(dropped)) {
+    result.droppedHands = { ...dropped };
+    ["mainHand", "offHand"].forEach(key => { if (Object.hasOwn(dropped, key)) result.droppedHands[key] = renameLegacySecretItemName(dropped[key]); });
+  }
+  const background = data.__customBackground;
+  if (background && typeof background === "object" && !Array.isArray(background) && typeof background.技能熟練 === "string") {
+    result.__customBackground = { ...background,
+      技能熟練: background.技能熟練.split(",").map(skill => skill === LEGACY_ARCANA_SKILL ? ARCANA_SKILL : skill).join(",") };
+  }
+  return result;
+}
 // 第 n 項把第 n 版轉成第 n+1 版：回傳新物件，不改傳入的資料。
 const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 0 → 1：只多了版本號，內容不變。
@@ -5784,7 +5813,9 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   migrateCheckboxUsesToCounts,
   // 2 → 3：內容不變。這一版原本用來換魔法物品的舊譯名，後來決定改名不做轉換；
   // 號碼保留，因為已有存檔與分享連結寫了第 3 版，退回 2 會被當成較新版本而讀不到。
-  data => data
+  data => data,
+  // 3 → 4：「秘」統一寫作「祕」，技能「奧祕」的欄位 id、自訂背景技能與祕銀護甲、探祕魔杖的裝備值換成新字。
+  migrateSecretCharacter
 ]);
 function isUsedCountCheckbox(el) {
   return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
@@ -7627,7 +7658,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     if (magicKey === activeMagicEffectsKey && event.detail?.reason !== "form") return;
     activeMagicEffectsKey = magicKey;
     updateACDisplay();
-    // 生命值上限（狂戰斧）、速度（跑跳之靴、秘銀護甲）與熟練加值的次數（艾恩石精進）也跟著魔法物品變。
+    // 生命值上限（狂戰斧）、速度（跑跳之靴、祕銀護甲）與熟練加值的次數（艾恩石精進）也跟著魔法物品變。
     if (!characterStateLoadDepth) {
       updateHPDisplay();
       updateSpeedDisplay();

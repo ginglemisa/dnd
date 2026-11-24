@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: tongues
-name: 巧言術
+name: 通言術
 nameEn: Tongues
+formerNames: [ 巧言術 ]
 source: srd
 level: 3
 school: divination

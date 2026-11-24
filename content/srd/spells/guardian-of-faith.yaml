@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: guardian-of-faith
-name: 信仰守衛
+name: 虔誠守衛
 nameEn: Guardian of Faith
+formerNames: [ 信仰守衛 ]
 source: srd
 level: 4
 school: conjuration

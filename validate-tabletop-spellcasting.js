@@ -27,6 +27,11 @@ function canParseDiceExpression(expression) {
 // 法術資料來自 npm run build 產生的 spell-content.generated.js（spell-list.js 只建立索引與 API）。
 const spellSource = `${fs.readFileSync("spell-content.generated.js", "utf8")}\n${fs.readFileSync("spell-list.js", "utf8")}`;
 const catalog = loadSpellCatalog(spellSource);
+// 改過中文名的法術：舊存檔記的舊名（formerNames）與「舊名 英文名」仍轉回同一個 ID，新名照常顯示。
+assert.equal(catalog.resolveSpellId("克敵機先 True Strike"), "true-strike", "舊名「克敵機先 True Strike」仍可轉成 ID");
+assert.equal(catalog.resolveSpellId("人類定身術"), "hold-person", "舊名「人類定身術」仍可轉成 ID");
+assert.equal(catalog.resolveSpellId("秘法鎖 Arcane Lock"), "arcane-lock", "舊名「秘法鎖 Arcane Lock」仍可轉成 ID");
+assert.equal(catalog.getDisplayName("true-strike"), "真擊術 True Strike", "改名後顯示新名");
 for (let level = 1; level <= 9; level += 1) {
   const outcome = catalog.resolveCastOutcomes("false-life", { effectiveLevel: level })[0];
   assert.equal(outcome.autoOnCast, true, "虛假生命必須在施法後自動擲骰");
@@ -95,7 +100,7 @@ const castableCantripIds = spells
   .filter(spell => spell.level === 0 && catalog.canCastFromTabletop(spell.spellId))
   .map(spell => spell.spellId);
 assertSameValues(catalog.tabletopDamageCantripIds, expectedCantripIds, "戲法白名單必須恰好為指定 13 個");
-assertSameValues(castableCantripIds, [...expectedCantripIds, "true-strike"], "傷害戲法與克敵機先可顯示施法按鈕");
+assertSameValues(castableCantripIds, [...expectedCantripIds, "true-strike"], "傷害戲法與真擊術可顯示施法按鈕");
 assert.equal(
   spells.filter(spell => spell.level > 0 && catalog.canCastFromTabletop(spell.spellId)).length,
   228,
@@ -504,7 +509,7 @@ assert.deepEqual(buildRolls("ice-knife", 2).map(roll => roll.expression), ["1d20
 ["shillelagh", "acid-splash", "sacred-flame", "inflict-wounds", "divine-smite", "magic-missile", "flame-blade"].forEach(spellId => {
   assert(!buildRolls(spellId).some(roll => roll.expression.startsWith("1d20")), `${spellId} 不應在施法時新增命中檢定`);
 });
-assert.deepEqual(buildRolls("true-strike").map(roll => roll.expression), ["1d20+6"], "克敵機先使用施法屬性加熟練，而非法術命中加值");
+assert.deepEqual(buildRolls("true-strike").map(roll => roll.expression), ["1d20+6"], "真擊術使用施法屬性加熟練，而非法術命中加值");
 // 只有 SRD 版的法術（六環以上）：srd.outcomes 只供從魔法物品施放，不能變成角色可用的法術。
 // 寒冰錐、元素召喚術、疫病蟲群、群體療傷術在 10 級擴充時補上網站版，改由下方的物品施法檢查涵蓋。
 const itemOnlySpellIds = ["chain-lightning", "disintegrate", "fire-storm", "heal",

@@ -503,7 +503,7 @@ async function verifyAppearanceAndLayout(browser, page, url) {
         assert.deepEqual(layout.saveOrder, ["str", "dex", "con", "int", "wis", "cha"]);
         assert.deepEqual(layout.saveNames, ["力量", "敏捷", "體質", "智力", "感知", "魅力"], "saves show Chinese names only");
         assert.equal(layout.saveTargets, true, "the whole save name area is the toggle and nothing overflows");
-        assert.equal(layout.skillOrder, "運動體操巧手隱匿奧秘歷史調查自然宗教馴獸洞悉醫藥察覺求生欺瞞威嚇表演遊說", "source order feeds the tabletop list");
+        assert.equal(layout.skillOrder, "運動體操巧手隱匿奧祕歷史調查自然宗教馴獸洞悉醫藥察覺求生欺瞞威嚇表演遊說", "source order feeds the tabletop list");
         assert.deepEqual(layout.sectionOrder, ["屬性豁免", "技能", "語言", "工具", "技能/工具筆記區"]);
         assert.equal(layout.notes, true, "notes stay open");
         assert.equal(layout.detail.addBelow, true, "add tool button stays below the list");
@@ -1290,7 +1290,7 @@ async function verifyPdf(page, fieldsOnly) {
     // with 30 spell rows, 6 attack rows, every tool and notes after equipment.
     const officialState = window.__officialPdfState = {
       class: "wizard", level: "5", race: "elf", str: "8", int: "18", "save-int": "+7", "prof-int": true,
-      "prof-奧秘": true, "skill-奧秘": "+7", "character-size": "中型", "hp-display": "32",
+      "prof-奧祕": true, "skill-奧祕": "+7", "character-size": "中型", "hp-display": "32",
       "atk-main-name": "長棍", "atk-main-hit": "+2", "atk-main-dmg": "1d6-1 鈍擊",
       "tool-proficiency-0": "書法工具", "tool-proficiency-1": "煉金工具", "tool-proficiency-2": "製圖工具",
       "gear-notes": "長劍", "spell-notes": "筆記", "money-balance-gp": "15",
@@ -3574,7 +3574,7 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await pressed("class"), "site", "changing to warlock returns to 網站版");
     await chooseSrd("class");
     const warlockHeadings = await srdHeadings();
-    for (const heading of ["1 級：魔能祈喚 Eldritch Invocations", "1 級：契約魔法 Pact Magic", "2 級：秘法回流 Magical Cunning", "9 級：直謁宗主 Contact Patron", "11 級：幽玄秘傳 Mystic Arcanum", "20 級：魔能大成 Eldritch Master", "契術師子職：邪魔宗主 Fiend Patron", "3 級：邪魔法術 Fiend Spells", "10 級：邪魔淬體 Fiendish Resilience", "14 級：打入地獄 Hurl Through Hell"]) {
+    for (const heading of ["1 級：魔能祈喚 Eldritch Invocations", "1 級：契約魔法 Pact Magic", "2 級：祕法回流 Magical Cunning", "9 級：直謁宗主 Contact Patron", "11 級：幽玄祕傳 Mystic Arcanum", "20 級：魔能大成 Eldritch Master", "契術師子職：邪魔宗主 Fiend Patron", "3 級：邪魔法術 Fiend Spells", "10 級：邪魔淬體 Fiendish Resilience", "14 級：打入地獄 Hurl Through Hell"]) {
       assert(warlockHeadings.includes(heading), `warlock SRD 版 shows ${heading}`);
     }
     assert.equal(await modal.locator("#classFeaturesSrd .class-feature-table").count(), 1, "Fiend Spells table");
@@ -3589,7 +3589,7 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await warlockTable.locator("thead tr").count(), 1, "Pact Magic uses a single header row");
     assert.deepEqual(await warlockTable.locator("thead th").allTextContents(), ["等級", "熟練加值", "職業特性", "魔能祈喚", "戲法", "準備法術", "法術位", "法術位環階"]);
     assert.equal(await warlockTable.locator("tbody tr").count(), 20);
-    assert.match(await warlockTable.locator("tbody tr").nth(10).innerText(), /幽玄秘傳（6 環法術）/);
+    assert.match(await warlockTable.locator("tbody tr").nth(10).innerText(), /幽玄祕傳（6 環法術）/);
     // 「魔祈」頁籤（附錄）：同一個開關與版本；SRD 版只顯示譯文，勾選卡片留在網站版，切回去勾選與存檔都不變。
     await modal.locator('#class-creation-panel .class-version-switch [data-spell-version="site"]').click();
     await showTab("invocations");
@@ -3613,7 +3613,7 @@ async function verifyClassSrdVersion(browser, url) {
     await showTab("class");
 
     // 法師：全施法職業；能力內文沒有表格，原文的側欄（擴充與替換法術書，粗體標題）放在 3 級法師子職內文最後；
-    // 法術列表 2 環補上原文漏列的魅影之力，克敵機先的特殊欄是 M。
+    // 法術列表 2 環補上原文漏列的魅影之力，真擊術的特殊欄是 M。
     await pickClass("wizard");
     assert.equal(await pressed("class"), "site", "changing to wizard returns to 網站版");
     await chooseSrd("class");
@@ -3637,7 +3637,7 @@ async function verifyClassSrdVersion(browser, url) {
     assert.equal(await wizardTables.first().locator("tbody tr").count(), 20);
     assert.match(await wizardTables.first().locator("tbody tr").nth(17).innerText(), /爐火純青/);
     assert.equal(await modal.locator("#classCreationSrd .class-rule-list li").count(), 4, "Becoming a Wizard keeps its two bulleted lists");
-    assert.deepEqual(await wizardTables.nth(1).locator("tbody tr", { hasText: "克敵機先" }).locator("td").allTextContents(), ["克敵機先", "預言", "M"], "True Strike is marked M");
+    assert.deepEqual(await wizardTables.nth(1).locator("tbody tr", { hasText: "真擊術" }).locator("td").allTextContents(), ["真擊術", "預言", "M"], "True Strike is marked M");
     assert.equal(await wizardTables.nth(3).locator("tbody tr").count(), 36, "level 2 list includes the spell missing from the source list");
     assert.deepEqual(await wizardTables.nth(3).locator("tbody tr", { hasText: "魅影之力" }).locator("td").allTextContents(), ["魅影之力", "幻術", "C"]);
     await showTab("class");
@@ -4492,7 +4492,7 @@ async function verifyFeatureReferences(browser, url) {
     await page.goto(url);
     await page.locator("#legal-close-btn").click();
     const ruleCoverage = await page.evaluate(() => {
-      const skills = ["體操", "馴獸", "奧秘", "運動", "欺瞞", "歷史", "洞悉", "威嚇", "調查",
+      const skills = ["體操", "馴獸", "奧祕", "運動", "欺瞞", "歷史", "洞悉", "威嚇", "調查",
         "醫藥", "自然", "察覺", "表演", "遊說", "宗教", "巧手", "隱匿", "生存", "求生", "醫學", "說服", "優勢", "劣勢", "抗性", "藉機攻擊"];
       const failures = [];
       const sources = [...Object.entries(classFeatures), ...Object.entries(raceText).map(([race, text]) => [race, text.html]),
@@ -4597,7 +4597,7 @@ async function verifyFeatureReferences(browser, url) {
       const cleric = document.createElement("template");
       cleric.innerHTML = highlightSpellNamesInClassFeature(classFeatures.cleric);
       const mission = cleric.content.querySelector("#cleric-trickster").closest(".druid-mission-option");
-      for (const skill of ["奧秘", "宗教"]) {
+      for (const skill of ["奧祕", "宗教"]) {
         if (!mission.querySelector(`button[data-skill="${skill}"]`)) failures.push(`cleric: missing ${skill} reference`);
       }
       const proseExamples = {
@@ -5359,11 +5359,11 @@ async function verifyAutoCalculatedChecks(browser, url) {
     for (const skill of ["運動", "威嚇", "察覺"]) await tick(`prof-${skill}`);
     assert.deepEqual(await proficiency(), ["戰士技能尚未選完（1/2）。", "背景工具尚未選擇。"], "ticked skills fill the background first");
     await tick("prof-求生");
-    await tick("prof-奧秘");
+    await tick("prof-奧祕");
     assert.deepEqual(await proficiency(), ["背景工具尚未選擇。"], "extra skills are not reported as gaps");
-    // 多勾另外一條（只在角色卡的提醒，不進匯出前檢查）：奧秘不屬於任何來源，指得出名稱。
+    // 多勾另外一條（只在角色卡的提醒，不進匯出前檢查）：奧祕不屬於任何來源，指得出名稱。
     const extras = () => page.evaluate(() => window.ProficiencyCheck.getExtraIssues().map(issue => issue.message));
-    assert.deepEqual(await extras(), ["技能熟練多勾 1 項：奧秘。"], "a skill no source accepts is named");
+    assert.deepEqual(await extras(), ["技能熟練多勾 1 項：奧祕。"], "a skill no source accepts is named");
     assert.equal((await reminders()).some(message => message.includes("多勾")), false, "the PDF precheck does not list extra skills");
     await pickTool("tool-proficiency-0");
     assert.deepEqual(await proficiency(), [], "a chosen background tool clears the last reminder");
@@ -5375,7 +5375,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await tick("prof-運動");
     assert.equal((await sheetReminders()).some(message => message.includes("技能")), false, "ticking a skill refreshes the sheet reminder");
     // Race traits, class feature skills, expertise and class tools each get their own line.
-    await loaders.autosave({ ...ABILITIES, class: "wizard", level: "1", background: "acolyte", race: "elf", "prof-洞悉": true, "prof-宗教": true, "prof-奧秘": true, "prof-歷史": true });
+    await loaders.autosave({ ...ABILITIES, class: "wizard", level: "1", background: "acolyte", race: "elf", "prof-洞悉": true, "prof-宗教": true, "prof-奧祕": true, "prof-歷史": true });
     assert.deepEqual(await proficiency(), ["精靈敏銳感官的技能尚未選擇（可選：察覺、求生）。"], "a short list names what is still open");
     // 「前往」標出還能選的技能；清單太長的來源不列文字，但一樣標出來。
     const jumpHighlights = async label => {
@@ -5464,9 +5464,9 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await page.evaluate(() => showTab("basic"));
     await loaders.autosave({ ...ABILITIES, class: "cleric", level: "1", background: "acolyte", "prof-洞悉": true, "prof-宗教": true });
     assert.deepEqual(await proficiency(), ["牧師技能尚未選完（0/2，可選：歷史、醫藥、遊說）。"]);
-    await loaders.autosave({ ...ABILITIES, class: "wizard", level: "2", background: "acolyte", "prof-洞悉": true, "prof-宗教": true, "prof-奧秘": true, "prof-歷史": true });
-    assert.deepEqual(await proficiency(), ["法師專精尚未選完（0/1，可選：奧秘、歷史、宗教）。"], "a listed expertise only offers proficient skills");
-    await loaders.autosave({ ...ABILITIES, class: "bard", level: "3", background: "acolyte", "prof-洞悉": true, "prof-宗教": true, "prof-奧秘": true, "prof-歷史": true, "prof-表演": true, "prof-遊說": true });
+    await loaders.autosave({ ...ABILITIES, class: "wizard", level: "2", background: "acolyte", "prof-洞悉": true, "prof-宗教": true, "prof-奧祕": true, "prof-歷史": true });
+    assert.deepEqual(await proficiency(), ["法師專精尚未選完（0/1，可選：奧祕、歷史、宗教）。"], "a listed expertise only offers proficient skills");
+    await loaders.autosave({ ...ABILITIES, class: "bard", level: "3", background: "acolyte", "prof-洞悉": true, "prof-宗教": true, "prof-奧祕": true, "prof-歷史": true, "prof-表演": true, "prof-遊說": true });
     assert.deepEqual(await proficiency(), ["吟遊詩人額外熟練項的技能尚未選完（1/3）。", "吟遊詩人專精尚未選完（0/2）。", "吟遊詩人樂器尚未選完（0/3）。"], "class feature skills, expertise and class tools");
     pdfReminders = await reminders();
     assert.ok(pdfReminders.includes("吟遊詩人樂器尚未選完（0/3）。") && !pdfReminders.includes("吟遊詩人樂器尚未選擇。"), "the PDF precheck does not repeat the instrument reminder");
@@ -5487,7 +5487,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
       const issue = window.ProficiencyCheck.getIssues().find(entry => entry.message.startsWith("熟習"));
       return [issue.keepHighlight === true, "held" in issue];
     }), [false, false], "a skill-or-tool feat marks no skills and has no hint row");
-    await tick("prof-奧秘");
+    await tick("prof-奧祕");
     await addTool();
     assert.deepEqual(await proficiency(), ["熟習尚未選完（2/3，技能或工具都可以）。"], "a skill and an added tool both count");
     assert.equal((await sheetReminders()).length, 0, "no race: the sheet reminder stays hidden");
@@ -7462,6 +7462,28 @@ async function verifySaveFormat(browser, url) {
     assert.deepEqual(counts.roundTrip, counts.restored, "counts round-trip");
     assert.deepEqual([counts.share.slots, counts.share.race, counts.share.oldKeys], [undefined, undefined, []], "used counts stay out of share links");
     assert.deepEqual(counts.rejected, Array(7).fill(true), "malformed count blocks are rejected");
+
+    // 第 3 版以前「祕」寫作「秘」：技能奧祕的欄位 id、自訂背景技能、祕銀護甲與探祕魔杖的裝備值換成新字，其他值與傳入的資料不動。
+    const secret = await page.evaluate(() => {
+      const old = Object.freeze({ class: "wizard", level: "3", __saveVersion: 3, "prof-奧秘": true, "exp-奧秘": true, "skill-奧秘": "+7", "prof-歷史": true,
+        armor: "秘銀護甲（半身板甲）", mainHand: "探秘魔杖", offHand: "長劍", "gear-notes": "奧秘筆記",
+        droppedHands: Object.freeze({ mainHand: "探秘魔杖", offHand: "", main2Shield: false }),
+        __customBackground: Object.freeze({ 名稱: "學者", 技能熟練: "奧秘,歷史" }) });
+      const migrated = migrateCharacterState(old);
+      const oldKeys = Object.keys(migrated).filter(key => key.includes("奧秘"));
+      applyStateObject({ class: "wizard", level: "3", __saveVersion: 3, "prof-奧秘": true, "exp-奧秘": false });
+      return { values: [migrated.__saveVersion, migrated["prof-奧祕"], migrated["exp-奧祕"], migrated["skill-奧祕"], migrated["prof-歷史"], migrated.armor, migrated.mainHand,
+        migrated.offHand, migrated["gear-notes"], migrated.droppedHands, migrated.__customBackground], oldKeys,
+        untouched: [old["prof-奧秘"], old.armor, old.mainHand, old.droppedHands.mainHand, old.__customBackground.技能熟練],
+        kept: migrateCharacterState({ class: "fighter", __saveVersion: 3, "prof-奧秘": false, "prof-奧祕": true })["prof-奧祕"],
+        restored: [document.getElementById("prof-奧祕").checked, document.getElementById("exp-奧祕").checked] };
+    });
+    assert.deepEqual(secret.values, [version, true, true, "+7", true, "祕銀護甲（半身板甲）", "探祕魔杖", "長劍", "奧秘筆記",
+      { mainHand: "探祕魔杖", offHand: "", main2Shield: false }, { 名稱: "學者", 技能熟練: "奧祕,歷史" }], "old 秘 names and skill ids become 祕");
+    assert.deepEqual(secret.oldKeys, [], "no old arcana keys remain");
+    assert.deepEqual(secret.untouched, [true, "秘銀護甲（半身板甲）", "探秘魔杖", "探秘魔杖", "奧秘,歷史"], "the 祕 migration does not mutate the loaded data");
+    assert.equal(secret.kept, true, "an existing new-name field wins over the old one");
+    assert.deepEqual(secret.restored, [true, false], "old arcana proficiency restores onto the renamed checkbox");
 
     const legacyFile = { class: "druid", level: "4", race: "dwarf", background: "sage", "spellslot1-1": false, "spellslot1-2": true };
     await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });

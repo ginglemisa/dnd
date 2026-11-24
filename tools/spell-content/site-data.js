@@ -66,6 +66,7 @@ function spellRules(spell) {
   return {
     name: spell.name,
     nameEn: spell.nameEn,
+    ...(spell.formerNames ? { formerNames: spell.formerNames } : {}),
     source: spell.source,
     level: spell.level,
     school: spell.school,

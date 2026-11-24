@@ -1039,7 +1039,7 @@
         if (movement.minimum) result.movement.minimum = Math.max(result.movement.minimum, movement.minimum);
         if (movement.ignoreArmorStrength) result.movement.ignoreArmorStrength.push(label);
       }
-      // 護甲本身的規則（精靈鏈甲、秘銀護甲）：穿在護甲欄才算。
+      // 護甲本身的規則（精靈鏈甲、祕銀護甲）：穿在護甲欄才算。
       if (rule.category === "armor" && kind === "armor" && entry.slot === "armor") {
         ["trained", "noStrengthRequirement", "noStealthDisadvantage"].forEach((key) => { if (effects[key]) result.armor[key] = true; });
       }
@@ -1078,7 +1078,7 @@
    * 來源：職業能力與種族特質的 advantage（內容檔）、魔法物品的無條件優勢（getMagicItemAdvantages）、
    * 穿著的護甲（隱匿劣勢、未受過訓練時力量與敏捷的 D20 檢定）、重型武器（近戰力量、遠程敏捷未達 13）。
    * context：{ className, level, subclassId, race,
-   *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與秘銀護甲），
+   *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與祕銀護甲），
    *   hands: [{ key: "main"|"off", weaponName, heavy, ranged, attackAbility }]（attackAbility 為命中用的屬性 ID，橡棍術、契約武器可能是 wis、cha），
    *   abilityScores: { str, dex }（有效值數字，屬性欄空白時為 null）, weaponAutomation（武器攻擊自動化；關閉時不判斷重型武器）,
    *   magicAdvantages（getMagicItemAdvantages() 的結果） }。
@@ -1403,7 +1403,7 @@
 
   const CharacterSkillAbilities = Object.freeze({
     "運動": "str", "體操": "dex", "巧手": "dex", "隱匿": "dex",
-    "奧秘": "int", "歷史": "int", "調查": "int", "自然": "int", "宗教": "int",
+    "奧祕": "int", "歷史": "int", "調查": "int", "自然": "int", "宗教": "int",
     "馴獸": "wis", "洞悉": "wis", "醫藥": "wis", "察覺": "wis", "求生": "wis",
     "欺瞞": "cha", "威嚇": "cha", "表演": "cha", "遊說": "cha"
   });

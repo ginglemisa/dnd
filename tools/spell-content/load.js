@@ -85,10 +85,10 @@ function checkOutcomes(spell, outcomes, where, errors) {
   });
 }
 
-// 中文名、英文名與「中文名 英文名」會用來把舊存檔的名稱轉成 ID，不可重複。
+// 中文名、英文名與「中文名 英文名」會用來把舊存檔的名稱轉成 ID，不可重複；改名前的舊名（formerNames）也一樣。
 function checkNames(spells, errors) {
   const owners = new Map();
-  spells.forEach(spell => [spell.name, spell.nameEn, `${spell.name} ${spell.nameEn}`].forEach(name => {
+  spells.forEach(spell => [spell.name, ...(spell.formerNames || [])].flatMap(zh => [zh, `${zh} ${spell.nameEn}`]).concat(spell.nameEn).forEach(name => {
     const owner = owners.get(name);
     if (owner && owner !== spell.id) errors.push(`${spell.file}：名稱「${name}」與 ${owner} 重複`);
     owners.set(name, spell.id);

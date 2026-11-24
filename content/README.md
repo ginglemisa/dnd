@@ -608,6 +608,7 @@ en:
 | --- | --- |
 | `id` | 法術 ID（spellId），須等於檔名。會寫進存檔、JSON 與分享網址，不可改名；有 `site` 的法術列在 `spell-id-baseline.json`。 |
 | `name`、`nameEn` | 中文名、英文名（畫面顯示「火焰箭 Fire Bolt」）。舊存檔以名稱記錄法術時用它們轉成 ID，改字前須處理相容；全部法術的名稱不可重複。網站已有的法術沿用網站名稱。 |
+| `formerNames` | 有網站版的法術改過中文名時，列出舊名（例如真擊術 `[ 克敵機先 ]`）。舊存檔記的「舊名」「舊名 英文名」仍轉成同一個 ID；不顯示在畫面上，也不可與任何法術的名稱重複。 |
 | `source` | 內容來源：`srd`（須有 `srd` 區塊）、`extended`（本站撰寫）、`private`（私人內容包）。 |
 | `level`、`school` | 環階（0 為戲法）；學派：`abjuration` 防護、`conjuration` 咒法、`divination` 預言、`enchantment` 惑控、`evocation` 塑能、`illusion` 幻術、`necromancy` 死靈、`transmutation` 變化。 |
 | `classes` | 哪些職業的法表有此法術。法表內依環階、再依 ID 排序，不另寫順序。有 `site` 的法術以網站法表為準；SRD 的職業清單不同時（例如網站法表刻意不列聖騎士、遊俠的三、四環法術），另寫在 `srd.classes`。 |
@@ -830,7 +831,7 @@ text: |-
 | `trained` | `true`：未受過這件護甲所屬類別的訓練時也視為受過訓練（精靈鏈甲）。只用於護甲類，穿著時才算。 |
 | `deathSaveMinimum` | 死亡豁免的原骰低於這個數字時改成這個數字（癒合護墜 `10`，原骰 1 也改，變成成功）；擲出 20 仍恢復 1 HP。死亡豁免另加目前生效的 `saves`，總值 10 以上成功，擲出 1、20 看原骰。 |
 | `unarmoredAc` | 沒穿護甲時的基礎 AC＝這個值＋敏捷調整值（大法師法袍 15；可以用盾牌），和無甲防禦等算法取最高。 |
-| `noStrengthRequirement`、`noStealthDisadvantage` | `true`：這件護甲沒有力量需求、不讓隱匿有劣勢（秘銀護甲）。只用於護甲類；裝備摘要不顯示這兩項，速度不因力量需求降低。 |
+| `noStrengthRequirement`、`noStealthDisadvantage` | `true`：這件護甲沒有力量需求、不讓隱匿有劣勢（祕銀護甲）。只用於護甲類；裝備摘要不顯示這兩項，速度不因力量需求降低。 |
 | `movement` | `{ swim?, climb?, fly?, hover?, minimum?, ignoreArmorStrength? }`：`swim`／`climb`／`fly` 是呎數或 `speed`（等於目前步行速度），寫在跑團速度那一格（「30 呎，游泳 60、攀爬 30」，多個來源取最大，等於速度的跟著目前速度與大步奔行）；`hover: true` 要和 `fly` 一起寫；`minimum` 是步行速度至少的呎數、`ignoreArmorStrength: true` 是不因護甲力量需求降速（跑跳之靴），這兩項角色卡與 PDF 的速度欄也算。角色卡速度欄只算步行。 |
 
 荒野形態的跑團畫面跟著變身時每一格的選擇（`getActiveMagicEffects({ wildShape: { armor, main, off, other } })`，物品在哪一格由 `character-rules.js` 的 `getWildShapeEquipmentGroup()` 決定）：選穿著的那一格照平常規則生效，融入、掉落的不算（含 `when: owned`）；力敏體以野獸數值為原值套用屬性效果。角色卡的數字不變。
@@ -900,7 +901,7 @@ actions:
 | `note` | 目標限制或備註，寫在法術旁（「只能以你自己為目標。」「只影響野獸。」），以句號結尾。材料成分只顯示在法術說明，不檢查。 |
 
 - 建置檢查：法術存在、`level` 不低於法術本身、戲法不升環、多付花費不超過 9 環（或寫 `maxLevel`）、`stats` 與固定數字擇一、`concentration: false` 只用於專注法術、`castingTime` 不與法術本身相同、`option` 是這件物品的選項、`alsoPool` 是另一個池；`spell` 與 `name`／`type`／`text` 不可同時寫。
-- 只放說明、不做法術的：驚奇魔杖的隨機表、萬法帽、神秘牌組、祈神蠟燭、法力再生珍珠。藥水與油的「獲得法術效果」不算施法，改寫 `spellLinks: [ haste ]`：物品視窗多一列「法術效果：…」連到法術說明（建置檢查法術 ID）。
+- 只放說明、不做法術的：驚奇魔杖的隨機表、萬法帽、神祕牌組、祈神蠟燭、法力再生珍珠。藥水與油的「獲得法術效果」不算施法，改寫 `spellLinks: [ haste ]`：物品視窗多一列「法術效果：…」連到法術說明（建置檢查法術 ID）。
 
 ```yaml
 effects: { extraDamage: [ { dice: 1d6, type: cold } ] }

@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: arcane-lock
-name: 秘法鎖
+name: 祕法鎖
 nameEn: Arcane Lock
+formerNames: [ 秘法鎖 ]
 source: srd
 level: 2
 school: abjuration

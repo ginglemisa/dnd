@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: hold-person
-name: 人類定身術
+name: 人型定身術
 nameEn: Hold Person
+formerNames: [ 人類定身術 ]
 source: srd
 level: 2
 school: enchantment

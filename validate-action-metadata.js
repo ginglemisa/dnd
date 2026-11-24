@@ -303,7 +303,7 @@ const personalizedClasses = {
     ["action",10,"等級 10：不知疲倦","dynamic-action-ranger-curated-tireless"]
   ],
   warlock: [
-    ["action",2,"等級 2：秘法回流","dynamic-action-warlock-curated-arcane-recovery"],
+    ["action",2,"等級 2：祕法回流","dynamic-action-warlock-curated-arcane-recovery"],
     ["action",6,"等級 6：黑暗強運（邪魔子職）","dynamic-action-warlock-curated-dark-ones-own-luck"]
   ],
   wizard: [
@@ -524,7 +524,7 @@ async function verifyCoverage(page) {
     }
     setClass("paladin", 3);
     const sense = classOption("bonus", "神聖感知").description;
-    check(sense.includes("附贈") && sense.includes("消耗 1 次引導神力") && sense.includes("10 分鐘") && sense.includes("60 呎") && sense.includes("聖居"), "Divine Sense retains activation, cost, duration and range");
+    check(sense.includes("附贈") && sense.includes("消耗 1 次引導神力") && sense.includes("10 分鐘") && sense.includes("60 呎") && sense.includes("聖化術"), "Divine Sense retains activation, cost, duration and range");
     // 使用次數由引導神力資源顯示，神聖感知說明不重複（使用者核准的內容檔差異）。
     check(!sense.includes("引導神力使用次數") && !sense.includes("豁免 DC") && !sense.includes("選擇 1 個發動"), "Divine Sense hides the general Channel Divinity rules");
     setClass("", 8);
@@ -1560,7 +1560,7 @@ async function verifyEquipmentLoadout(browser, url) {
     // 狂戰斧：同調就每級 +1 生命值上限（不用拿在手上）。
     const axe = { uid: "axe", itemId: "戰斧", quantity: 1, attuned: true, magic: { id: "berserker-axe" } };
     assert.deepEqual([(await sheetNumbers(inventoryOf(axe))).hp, (await sheetNumbers(inventoryOf({ ...axe, attuned: false }))).hp, plain.hp], ["44", "39", "39"], "the attuned Berserker Axe adds 1 hit point per level");
-    // 射手護腕：長弓、短弓熟練（法師）；精靈鏈甲：視為受過訓練；秘銀護甲：沒有力量需求與隱匿劣勢。
+    // 射手護腕：長弓、短弓熟練（法師）；精靈鏈甲：視為受過訓練；祕銀護甲：沒有力量需求與隱匿劣勢。
     const bowWizard = extra => sheetNumbers({ class: "wizard", mainHand: "長弓", ...inventoryOf({ uid: "bow", itemId: "長弓", quantity: 1 }, ...extra) });
     assert.deepEqual([(await bowWizard([])).attack, (await bowWizard([])).warnings, (await bowWizard([worn("bracers", "bracers-of-archery")])).attack, (await bowWizard([worn("bracers", "bracers-of-archery")])).warnings],
       ["+2", ["未熟練"], "+5", []], "Bracers of Archery grant longbow proficiency");

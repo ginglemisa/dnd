@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: dimension-door
-name: 任意門
+name: 次元門
 nameEn: Dimension Door
+formerNames: [ 任意門 ]
 source: srd
 level: 4
 school: conjuration

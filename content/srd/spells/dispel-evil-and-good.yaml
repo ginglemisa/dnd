@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: dispel-evil-and-good
-name: 反制善惡
+name: 驅散善惡
 nameEn: Dispel Evil and Good
+formerNames: [ 反制善惡 ]
 source: srd
 level: 5
 school: abjuration

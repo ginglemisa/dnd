@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: holy-aura
-name: 聖潔靈光
+name: 聖潔靈氣
 nameEn: Holy Aura
 source: srd
 level: 8

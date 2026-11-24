@@ -49,7 +49,7 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261122-cantrip-dedupe");
+      await loadScriptOnce("pdf-field-map.js?v=20261124-spell-names");
       await loadScriptOnce("pdf-export.js?v=20261122-gear-wrap");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
@@ -71,7 +71,7 @@ function getPdfAbilityScores() {
   return Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].flatMap(id => typeof window.getEffectiveAbilityValue === "function" ? [[id, window.getEffectiveAbilityValue(id)]] : []));
 }
 
-// PDF 用到的魔法物品數值：熟練加值（艾恩石精進）與速度選項（跑跳之靴、秘銀護甲，index.html 的 getMagicSpeedOptions），
+// PDF 用到的魔法物品數值：熟練加值（艾恩石精進）與速度選項（跑跳之靴、祕銀護甲，index.html 的 getMagicSpeedOptions），
 // 和角色卡同一個來源；由匯出選項帶給 buildPdfFieldPayload。
 function getPdfMagicOptions() {
   return {

@@ -1,7 +1,8 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: resistance
-name: 提升抗性
+name: 抵抗術
 nameEn: Resistance
+formerNames: [ 提升抗性 ]
 source: srd
 level: 0
 school: abjuration

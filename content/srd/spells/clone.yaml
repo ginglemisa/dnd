@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=../../schema/spell.schema.json
 id: clone
-name: 克隆術
+name: 複製術
 nameEn: Clone
 source: srd
 level: 8

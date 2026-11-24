@@ -303,7 +303,7 @@
             "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
             "min": { "type": "integer", "minimum": 0 }
           },
-          "description": "這些技能檢定額外加上屬性調整值（至少 min），例如魔術使的奧秘與宗教加感知。"
+          "description": "這些技能檢定額外加上屬性調整值（至少 min），例如魔術使的奧祕與宗教加感知。"
         }
       }
     },
