@@ -1205,6 +1205,19 @@ async function verifyPdf(page, fieldsOnly) {
         if (training(plain) !== JSON.stringify({ ...armor, [cls === "cleric" ? "heavy" : "medium"]: false }) || plain.weaponsProficiency1 !== "簡易武器") throw new Error(`PDF class option training: ${other} level ${level || "blank"}`);
       }
     }
+    // 自訂專長與專長給的熟練（UserContent.getActiveGrants() 的結果，匯出時以 options.userGrants 傳入）：護甲勾選、盾牌與武器熟練文字，最後接臨時武器。
+    {
+      const userGrants = { armor: ["heavy", "shield"], weaponCategories: ["martial"], improvisedWeapons: true };
+      const granted = buildPdfFieldPayload({ class: "wizard", level: "4" }, { userGrants });
+      const plain = buildPdfFieldPayload({ class: "wizard", level: "4" });
+      const training = payload => [payload.chk_light1, payload.chk_medium1, payload.chk_heavy1, payload.chk_shld1];
+      if (JSON.stringify(training(granted)) !== JSON.stringify([false, false, true, true]) || granted.weaponsProficiency1 !== `${plain.weaponsProficiency1}和軍用武器和臨時武器`) {
+        throw new Error(`PDF user grants: ${JSON.stringify([training(granted), granted.weaponsProficiency1])}`);
+      }
+      if (JSON.stringify(training(plain)) !== JSON.stringify([false, false, false, false])) throw new Error("PDF user grants leak into the next export");
+      const fighter = buildPdfFieldPayload({ class: "fighter", level: "1" }, { userGrants: { armor: ["light"], weaponCategories: ["martial"], improvisedWeapons: false } });
+      if (fighter.weaponsProficiency1 !== "簡易武器和軍用武器") throw new Error(`PDF user grants repeat class weapons: ${fighter.weaponsProficiency1}`);
+    }
     for (const cls of Object.keys(classRules)) {
       const payload = buildPdfFieldPayload({ class: cls, level: "20" });
       const features = `${payload.classFeatures1}\n${payload.classFeatures2}`.replace(/\n(?!等級|選擇|語言)/gu, "");
@@ -6720,6 +6733,30 @@ async function verifyInventoryPersistence(browser, url) {
     const emptyShare = await page.evaluate(() => { applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); return collectShareState().__inventory; });
     assert.deepEqual(emptyShare, { version: 1, items: [] });
 
+    // 主手／副手的固定選項（徒手、臨時武器）與臨時武器的傷害類型：autosave、JSON 與分享都還原，不補進物品欄。舊存檔武僧的「武藝」照舊。
+    const fixedSnapshot = target => target.evaluate(() => [Inventory.entries().length, document.getElementById("mainHand").value,
+      document.getElementById("offHand").value, document.getElementById("improvisedDamageType").value, document.getElementById("atk-main-dmg").value]);
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", str: "12", dex: "16", mainHand: "臨時武器（遠）", offHand: "徒手", improvisedDamageType: "piercing",
+      __inventory: { version: 1, items: [] } }); saveAllFields(); });
+    const fixedExpected = [0, "臨時武器（遠）", "徒手", "piercing", "1d4+3穿刺"];
+    assert.deepEqual(await fixedSnapshot(page), fixedExpected);
+    const fixedExport = await page.evaluate(() => collectStateObject());
+    assert.deepEqual([fixedExport.mainHand, fixedExport.offHand, fixedExport.improvisedDamageType], ["臨時武器（遠）", "徒手", "piercing"], "JSON export carries the fixed hand choices");
+    await page.goto(url);
+    assert.deepEqual(await fixedSnapshot(page), fixedExpected, "autosave restores the fixed hand choices");
+    const fixedHash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
+    const fixedShared = await newUiPage(browser);
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = fixedHash;
+      await fixedShared.goto(sharedUrl.href);
+      await fixedShared.waitForFunction(() => window.SHARE_MODE === true);
+      assert.deepEqual(await fixedSnapshot(fixedShared), fixedExpected, "share restores the fixed hand choices");
+    } finally { await fixedShared.close(); }
+    await page.evaluate(() => dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "monk", level: "1", dex: "16", mainHand: "武藝", offHand: "武藝" })));
+    await page.goto(url);
+    assert.deepEqual(await page.evaluate(() => [Inventory.entries().length, document.getElementById("mainHand").value, document.getElementById("offHand").value,
+      document.getElementById("atk-main-dmg").value]), [0, "武藝", "武藝", "1d6+3鈍擊"], "a legacy monk save keeps 武藝 in both hands");
+
     // Legacy saves (no __inventory) put the equipped weapons, armor and shield into the inventory and keep the text.
     await page.evaluate(() => dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "1", mainHand: "短劍", offHand: "短劍", armor: "皮甲", "gear-notes": "購買物品：繩索" })));
     await page.goto(url);
@@ -8461,6 +8498,14 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     for (const ability of ["con", "dex"]) await page.check(`#user-feat-choice-ability-${ability}`);
     await page.check("#user-feat-grant-armor-medium");
     await page.check("#user-feat-grant-weapon-martial");
+    // 臨時武器熟練與徒手打擊傷害骰；雙手都空的骰沒有比較大時只提醒、不擋。
+    await page.check("#user-feat-grant-improvised");
+    const unarmedNote = editor.getByText("雙手都空時的骰沒有比一般的大，網站會用比較大的那顆。");
+    await page.selectOption("#user-feat-grant-unarmed-dice", "1d8");
+    await page.selectOption("#user-feat-grant-unarmed-free-hands", "1d6");
+    assert.equal(await unarmedNote.isVisible(), true, "a smaller both-hands die is only a reminder");
+    await page.selectOption("#user-feat-grant-unarmed-dice", "1d4");
+    assert.equal(await unarmedNote.isVisible(), false);
     await page.fill("#user-feat-grant-weaponMastery", "7");
     await save();
     assert.equal(await fieldMessage("user-feat-grant-weaponMastery"), "武器精通請填 0～6。");
@@ -8473,7 +8518,8 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     await editor.waitFor({ state: "detached" });
     const saved = await page.evaluate(() => UserContent.getState().feats[0]);
     assert.deepEqual([saved.choice, saved.grants], [{ label: "屬性", abilities: ["str", "dex", "con"] },
-      { armor: ["medium"], weapons: { categories: ["martial"] }, saves: "choice", weaponMastery: 1 }], "choice and grants are saved in the shared shape");
+      { armor: ["medium"], weapons: { categories: ["martial"] }, saves: "choice", weaponMastery: 1, improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d6" } }],
+      "choice and grants are saved in the shared shape");
 
     // 不認得的欄位與條件（之後的版本新增的）：編輯視窗看不懂的條件只能移除，其餘原樣留著；存檔後還在。
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", __userContent: { version: 1, future: 1, feats: [{ id: "user-feat-future01", name: "未來", type: "general",
