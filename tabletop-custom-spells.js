@@ -93,7 +93,7 @@
     const actions = [{ label: "關閉", value: "close" }];
     if (dialogOptions.castable === true) {
       if (mode.getConcentrationSpellId?.() === spell.spellId) actions.push({ label: "停止專注", value: "stop-concentration", intent: "secondary" });
-      if (!mode.getDruidForm?.()) actions.push({ label: "施法", value: "cast", intent: "primary" });
+      if (!mode.isWildShapeCastingBlocked?.()) actions.push({ label: "施法", value: "cast", intent: "primary" });
     }
     const result = await globalScope.AppDialog.showContent({ title: spell.nameZh, content, actions, trigger, allowNested: dialogOptions.allowNested === true });
     if (result === "stop-concentration") {
@@ -189,7 +189,7 @@
       title: `施放${spell.nameZh}`, content, cancelLabel: "取消", confirmLabel: "施法", dismissOnBackdrop: false, trigger,
       initialFocus: !cantrip && (options.methods.length > 1 || options.slots.length > 1) ? "content" : "primary",
       resolveConfirm() {
-        if (mode.getDruidForm?.()) {
+        if (mode.isWildShapeCastingBlocked?.()) {
           errorMessage = "荒野形態期間不能施法；未消耗資源。";
           render();
           return false;
@@ -221,7 +221,7 @@
 
   async function cast(spell, trigger) {
     const mode = globalScope.TabletopMode;
-    if (mode.getDruidForm?.()) {
+    if (mode.isWildShapeCastingBlocked?.()) {
       globalScope.AppDialog.notify("荒野形態期間不能施法；既有專注仍保留。");
       return;
     }

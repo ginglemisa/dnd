@@ -333,6 +333,9 @@
         if (context.specs.some(spec => spec.key === "druid-wild-shape")) {
           summary.appendChild(createElement("li", "", "結束荒野形態與荒野夥伴。"));
         }
+        const divineLockout = globalScope.TabletopMode?.getDivineInterventionLockout?.() || 0;
+        if (divineLockout > 1) summary.appendChild(createElement("li", "", `神聖干預：高等神聖干預還要等 ${divineLockout} 次長休，這次長休不恢復（之後剩 ${divineLockout - 1} 次）。`));
+        else if (divineLockout === 1) summary.appendChild(createElement("li", "", "神聖干預：高等神聖干預的等待在這次長休結束，神聖干預恢復。"));
       } else {
         const recovered = context.specs.filter(spec => spec.recovery?.shortRest);
         for (const spec of recovered) summary.appendChild(createElement("li", "",

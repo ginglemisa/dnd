@@ -363,7 +363,8 @@
 
   function createSpellDetailContent(spell, entry = null) {
     const content = createElement("div", "tabletop-spell-detail");
-    if (globalScope.TabletopMode?.getDruidForm?.()) content.appendChild(createElement("p", "druid-resource-note", "荒野形態期間不能施法；既有專注與法術效果保留。"));
+    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) content.appendChild(createElement("p", "druid-resource-note", "荒野形態期間不能施法；既有專注與法術效果保留。"));
+    else if (globalScope.TabletopMode?.getDruidForm?.()) content.appendChild(createElement("p", "druid-resource-note", "獸形施法：野獸形態可以施法，但材料成分標有價格或會消耗材料的法術不行。"));
     content.appendChild(createElement("p", "tabletop-spell-detail__english", spell.nameEn));
     if (entry?.itemSpell) {
       const state = getItemSpellState(entry);
@@ -955,7 +956,7 @@
           render();
           return false;
         }
-        if (globalScope.TabletopMode?.getDruidForm?.()) {
+        if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
           errorMessage = "荒野形態期間不能施法；未消耗資源。";
           render();
           return false;
@@ -1071,10 +1072,13 @@
       : castResult.numbers ? { label: "物品", ...castResult.numbers } : null;
     const modifiers = getSpellOutcomeModifiers(entry, castResult);
     const spellcastingModifier = parseModifier(getFieldValue("spell-adjustment")) ?? 0;
+    // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
+    const supremeHealing = hasSubclassFeature(document.getElementById("class")?.value || "", "cleric-supreme-healing", getCharacterLevel(), "cleric", 17);
     return globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, {
       effectiveLevel: castResult.effectiveLevel,
       characterLevel: getCharacterLevel(),
       maximizeDice: Boolean(castResult.fiendishVigor),
+      maximizeHealingDice: supremeHealing,
       damageType: castResult.damageType,
       spellcastingModifier,
       proficiencyBonus: globalScope.getProficiencyBonus?.() || 0,
@@ -1096,7 +1100,7 @@
         expression: outcome.expression,
         fixed: outcome.fixed,
         label: `${entry.spell.nameZh}｜${formatCastLevel(castResult.effectiveLevel)}｜${kindLabel}${typeLabel}${repeatLabel ? `｜${repeatLabel}` : ""}`,
-        detail: `${castResult.fiendishVigor ? "邪魔活力：2d4 視為 8；" : ""}${outcome.context || "依術文處理"}${modifierText}${scrollText}`
+        detail: `${castResult.fiendishVigor ? "邪魔活力：2d4 視為 8；" : ""}${outcome.maximizedHealing ? "至高治療：治療骰取最大值；" : ""}${outcome.context || "依術文處理"}${modifierText}${scrollText}`
       });
       if (outcome.attack !== "spell") return [result];
       const attackBonus = Number.isInteger(numbers?.attackBonus) ? numbers.attackBonus : parseModifier(getFieldValue("spell-attack-bonus"));
@@ -1227,7 +1231,7 @@
   }
 
   async function castSpell(entry, trigger) {
-    if (globalScope.TabletopMode?.getDruidForm?.()) {
+    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
       globalScope.AppDialog?.notify("荒野形態期間不能施法；既有專注仍保留。");
       return;
     }
@@ -1253,7 +1257,7 @@
   // 從魔法物品施放：不耗法術位，確認後扣物品的次數池；擲骰開著時自動擲骰（物品固定的 DC／攻擊寫在擲骰說明）。
   // afterCommit()：扣完次數、擲骰前呼叫（物品欄關閉物品視窗），回傳之後要還焦點的元素。
   async function castItemSpell(entry, trigger = null, { afterCommit = null } = {}) {
-    if (globalScope.TabletopMode?.getDruidForm?.()) {
+    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
       globalScope.AppDialog?.notify("荒野形態期間不能施法；未消耗次數。");
       return false;
     }
@@ -1273,7 +1277,7 @@
 
   // 物品欄的法術卷軸施法：資格由呼叫端檢查。commit() 在玩家確認後用掉卷軸，回傳之後要還焦點的元素；用不掉時回傳 null，不施法。
   async function castSpellScroll(spellId, { scroll, trigger = null, commit } = {}) {
-    if (globalScope.TabletopMode?.getDruidForm?.()) {
+    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
       globalScope.AppDialog?.notify("荒野形態期間不能施法；卷軸未消耗。");
       return false;
     }
@@ -1307,7 +1311,7 @@
       intent: "secondary"
     });
     const castable = entry?.itemSpell ? !getItemSpellState(entry).blocked : entry && canCastSpellFromTabletop(spellId);
-    if (castable && !globalScope.TabletopMode?.getDruidForm?.()) actions.push({
+    if (castable && !globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) actions.push({
       label: "施法",
       value: "cast",
       intent: "primary"

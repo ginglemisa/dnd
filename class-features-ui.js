@@ -268,7 +268,11 @@ function getClassOptionRules() {
       if (feature.options) {
         const ids = Object.freeze(feature.options.map(option => option.id));
         ids.forEach(id => availability.set(id, requirement));
-        feature.options.filter(option => option.attackNote).forEach(option => attackNotes.push(Object.freeze({ id: option.id, note: option.attackNote })));
+        feature.options.filter(option => option.attackNote).forEach(option => attackNotes.push(Object.freeze({
+          id: option.id,
+          note: option.attackNote,
+          byLevel: Object.freeze(Object.entries(option.attackNoteByLevel || {}).map(([level, note]) => [Number(level), note]).sort((x, y) => x[0] - y[0]))
+        })));
         groups.push(Object.freeze({
           ...requirement,
           ids,
@@ -413,15 +417,26 @@ function isApplicableWeaponAttack(hand) {
 
 // 選項的攻擊備註（內容檔 options[].attackNote，例如神聖打擊的「+1d8光/黯傷害」）：勾選且可用時加進武器攻擊備註。
 // 備註隨角色保存，移除時以完全相同的字串比對，故內容檔不可改字（class-id-baseline.json 把關）。
+// attackNoteByLevel：達到等級後改用另一段字（神聖打擊 14 級「+2d8光/黯傷害」），其他等級的字串一律移除。
+function getClassOptionAttackNote(id, level = document.getElementById("level")?.value) {
+  const entry = getClassOptionRules().attackNotes.find(item => item.id === id);
+  if (!entry) return "";
+  const numericLevel = Number.parseInt(level, 10) || 0;
+  return entry.byLevel.reduce((note, [minimum, text]) => numericLevel >= minimum ? text : note, entry.note);
+}
+
 function syncClassFeatureAttackNotes() {
-  const notes = getClassOptionRules().attackNotes.map(({ id, note }) => ({
-    note,
-    enabled: isClassOptionControlAvailable(id) && Boolean(document.getElementById(id)?.checked)
-  }));
+  const notes = getClassOptionRules().attackNotes.flatMap(({ id, note, byLevel }) => {
+    const current = getClassOptionAttackNote(id);
+    const enabled = isClassOptionControlAvailable(id) && Boolean(document.getElementById(id)?.checked);
+    return [note, ...byLevel.map(([, text]) => text)].map(text => ({ note: text, enabled: enabled && text === current }));
+  });
   ["main", "off"].forEach(hand => {
     const noteInput = document.getElementById(`atk-${hand}-note`);
     const applicable = isApplicableWeaponAttack(hand);
-    notes.forEach(({ note, enabled }) => setManagedAttackNoteFragment(noteInput, note, enabled && applicable));
+    // 先移除不適用的字串，再加上目前等級的那一段，備註裡的順序才會和只有一段時相同。
+    notes.filter(({ enabled }) => !enabled).forEach(({ note }) => setManagedAttackNoteFragment(noteInput, note, false));
+    notes.filter(({ enabled }) => enabled).forEach(({ note }) => setManagedAttackNoteFragment(noteInput, note, applicable));
   });
 }
 

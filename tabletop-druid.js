@@ -9,7 +9,7 @@
   const form = () => api().getDruidForm();
   const labels = { shape: "荒野形態", end: "解除荒野形態", companion: "荒野夥伴", "end-companion": "移除荒野夥伴",
     aid: "大地之援", "resurge-shape": "野性復甦：恢復荒野形態", "resurge-slot": "野性復甦：恢復一環法術位",
-    recover: "自然恢復", known: "管理已知形態" };
+    recover: "自然恢復", known: "管理已知形態", evergreen: "常青荒野形態", magician: "自然術者" };
   // 職業頁「已知形態」的推薦（老鼠、騎乘馬、蜘蛛、狼）。
   const RECOMMENDED_FORMS = Object.freeze(["rat", "riding_horse", "spider", "wolf"]);
   const MOVEMENT_FILTERS = Object.freeze([["all", "全部"], ["fly", "飛行"], ["swim", "游泳"], ["climb", "攀爬"]]);
@@ -199,10 +199,44 @@
     return row;
   }
 
+  // 大德魯伊（20 級）：常青荒野形態（擲先攻時荒野形態用完則恢復 1 次）與自然術者（荒野形態轉法術位，每次長休 1 次）同一列；
+  // 勾選格只記錄自然術者。
+  function createArchdruidRow() {
+    const key = "druid-nature-magician";
+    const c = context();
+    const used = Boolean(api().getBuiltInResourceSpent(key));
+    const row = el("section", "", "tabletop-resource-row druid-resource-row druid-archdruid");
+    row.dataset.resourceKey = key;
+    const copy = el("div", "", "tabletop-resource-row__copy");
+    const actions = el("div", "", "druid-resource-row__actions");
+    actions.append(
+      button("擲先攻：常青荒野形態", trigger => openOperation("evergreen", trigger), c.remaining !== 0 || c.incapacitated),
+      button("荒野形態 → 法術位", trigger => openOperation("magician", trigger), !c.remaining || used || !magicianChoices(c).some(item => !item.disabled))
+    );
+    copy.append(el("h4", "大德魯伊"), el("p", "擲先攻時，若荒野形態已用完，恢復 1 次。自然術者：不需動作，消耗 N 次荒野形態，恢復 1 個 2N 環的法術位（每次長休 1 次）。"), actions);
+    const controls = el("div", "", "tabletop-resource-row__controls druid-resource-row__checks");
+    const checkbox = checkField(controls, "自然術者：已使用", used);
+    checkbox.setAttribute("aria-label", "自然術者：已使用");
+    checkbox.addEventListener("change", () => api().setBuiltInResourceSpent(key, checkbox.checked ? 1 : 0, 1));
+    row.append(copy, controls);
+    return row;
+  }
+
+  // 自然術者的選項：消耗 1～4 次荒野形態（2、4、6、8 環），只列角色有、且已消耗過的法術位環階。
+  function magicianChoices(c) {
+    return [1, 2, 3, 4].map(count => {
+      const group = c.slots.find(item => item.level === count * 2);
+      const spent = group?.controls.filter(control => control.checked && !control.disabled).length || 0;
+      const reason = count > c.remaining ? "荒野形態不足" : !group ? "沒有這一環的法術位" : !spent ? "這一環沒有已消耗的法術位" : "";
+      return { value: String(count), label: `消耗 ${count} 次 → ${count * 2} 環法術位${reason ? `（${reason}）` : ""}`, disabled: Boolean(reason) };
+    });
+  }
+
   // 資源頁的德魯伊資源列（tabletop-resources.js 依資源 key 呼叫）；其他資源回傳 null，由資源頁的一般列處理。
   function createResourceRow(key) {
     if (key === "druid-natural-recovery-spell-slots") return createNaturalRecoveryRow();
     if (key === "druid-wild-resurgence-spell-slot") return createWildResurgenceRow();
+    if (key === "druid-nature-magician") return createArchdruidRow();
     return null;
   }
 
@@ -274,13 +308,22 @@
       const update = () => { slot.closest("label").hidden = method.value !== "slot"; };
       method.addEventListener("change", update); update();
       selection = () => ({ method: method.value, slotId: slot.value });
-      if (form()) content.append(el("p", "目前為荒野形態，請先解除後再施法。", "druid-error"));
+      if (form() && !c.rules.beastSpells) content.append(el("p", "目前為荒野形態，請先解除後再施法。", "druid-error"));
     } else if (operation === "resurge-shape") {
       content.append(el("p", "無需動作；每回合一次，僅在荒野形態剩餘 0 次時可用。請確認本回合尚未使用。"));
       const slot = selectField(content, "消耗一個法術位，恢復一次荒野形態", spellSlotChoices(c));
       selection = () => ({ slotId: slot.value });
     } else if (operation === "resurge-slot") {
       content.append(el("p", "無需動作；消耗 1 次荒野形態，恢復 1 個已消耗的一環法術位。每次長休前只能使用 1 次。"));
+    } else if (operation === "evergreen") {
+      confirmLabel = "恢復 1 次";
+      content.append(el("p", "擲先攻時，若荒野形態次數已用完，恢復 1 次。請在擲先攻時使用。"));
+    } else if (operation === "magician") {
+      confirmLabel = "轉換";
+      content.append(el("p", "不需動作；消耗所選次數的荒野形態，恢復 1 個環階等於消耗次數兩倍的已消耗法術位。每次長休前只能使用 1 次。"));
+      const choices = magicianChoices(c);
+      const count = selectField(content, "消耗的荒野形態次數", choices, choices.find(item => !item.disabled)?.value || "");
+      selection = () => ({ count: Number(count.value) });
     } else if (operation === "recover") {
       confirmLabel = "恢復所選法術位";
       const selectedSlots = recoveryChoices(content, c);
@@ -371,7 +414,7 @@
     const cards = known.map(item => createFormCard(item, c, groupName));
     let selected = cards.some(card => card.key === c.druid.formKey) ? c.druid.formKey : cards[0].key;
     list.append(...cards.map(card => card.card));
-    const effects = el("p", `變形後：臨時 HP ${c.level}・最長 ${c.rules.hours} 小時・不能施法（專注保留）`, "druid-shape__effects");
+    const effects = el("p", `變形後：臨時 HP ${c.level}・最長 ${c.rules.hours} 小時・${c.rules.beastSpells ? "可施法（材料標價或會消耗的除外）" : "不能施法（專注保留）"}`, "druid-shape__effects");
     content.append(manage, list, effects);
     const temporaryHp = api().collectState().temporaryHp;
     const keep = temporaryHp > 0 ? checkField(content, `保留目前的 ${temporaryHp} 點臨時 HP（不勾選則換成 ${c.level} 點，不相加）`, temporaryHp >= c.level) : null;
@@ -553,12 +596,13 @@
 
   async function primalStrike(trigger) {
     const content = el("div", "", "druid-operation");
-    content.append(el("p", "每個自己的回合一次，武器或野獸形態攻擊命中後，額外造成 1d8 傷害。請自行確認本回合尚未使用。"));
+    const dice = context().rules.primalStrikeDice;
+    content.append(el("p", `每個自己的回合一次，武器或野獸形態攻擊命中後，額外造成 ${dice} 傷害。請自行確認本回合尚未使用。`));
     const type = selectField(content, "傷害類型", ["冷凍", "火焰", "閃電", "雷鳴"].map(value => ({ value, label: value })));
     await globalScope.AppDialog.showContent({ title: "原初打擊", content, trigger, confirmLabel: "擲額外傷害", cancelLabel: "取消",
       resolveConfirm() {
         if (context().level < 7 || !document.getElementById("druid-elemental-fury-primal-strike")?.checked || !diceEnabled()) return false;
-        globalScope.DiceRoller.rollExpression("1d8", { label: `原初打擊：${type.value}` });
+        globalScope.DiceRoller.rollExpression(dice, { label: `原初打擊：${type.value}` });
         return true;
       }
     });
@@ -602,7 +646,7 @@
     if (requiresWild && c.remaining === 0 && c.level >= 5) row.append(button("野性復甦：恢復次數", trigger => openOperation("resurge-shape", trigger), c.incapacitated));
     target.append(row);
     if (option.druidOperation === "companion") {
-      if (form()) target.append(el("p", "荒野形態期間不能施法。"));
+      if (form() && !c.rules.beastSpells) target.append(el("p", "荒野形態期間不能施法。"));
       appendCompanionSpell(target);
     }
   }
@@ -676,11 +720,11 @@
     return control;
   }
 
-  // 原初打擊勾選且可用時的攻擊備註：取自內容檔的 attackNote，和武器卡備註同一段字。
+  // 原初打擊勾選且可用時的攻擊備註：取自內容檔的 attackNote（15 級起 attackNoteByLevel），和武器卡備註同一段字。
   function primalStrikeNote() {
     const id = "druid-elemental-fury-primal-strike";
     if (!globalScope.isClassOptionControlAvailable?.(id) || !document.getElementById(id)?.checked) return "";
-    return globalScope.getClassOptionRules?.().attackNotes.find(item => item.id === id)?.note || "";
+    return globalScope.getClassOptionAttackNote?.(id) || "";
   }
 
   // 野獸攻擊卡：和武器卡同一個骨架（名稱、命中、傷害、備註），備註是攻擊方式、動作自己的短效果句與原初打擊。
@@ -764,7 +808,7 @@
       const temporaryHp = api().collectState().temporaryHp;
       if (temporaryHp > 0) tags.append(tag(`臨時 HP ${temporaryHp}`, "druid-tag--hp"));
       if (tags.childElementCount) mount.append(tags);
-      mount.append(el("p", `最長 ${c.rules.hours} 小時・不能施法・專注保留`, "druid-card__note"));
+      mount.append(el("p", `最長 ${c.rules.hours} 小時・${c.rules.beastSpells ? "可施法（材料標價或會消耗的除外）" : "不能施法・專注保留"}`, "druid-card__note"));
     } else {
       mount.append(el("p", `以附贈變成已知的野獸，最長 ${c.rules.hours} 小時，變形時獲得 ${c.level} 點臨時 HP。`, "druid-card__note"));
     }
@@ -780,6 +824,7 @@
         button(`已知形態 ${visibleKnownForms(c).length}／${c.rules.known}`, trigger => openKnown(trigger)));
     }
     if (!c.remaining && c.level >= 5) actions.append(button("野性復甦", trigger => openOperation("resurge-shape", trigger), c.incapacitated));
+    if (!c.remaining && c.rules.archdruid) actions.append(button("常青荒野形態", trigger => openOperation("evergreen", trigger), c.incapacitated));
     mount.append(actions);
     if (c.druid.companion) {
       const companion = el("div", "", "druid-card__companion");
@@ -792,15 +837,15 @@
   // 行動頁另放元素狂怒的原初打擊（原形也顯示）。回傳是否有內容。
   function renderStrip(mount, panel, c, beast) {
     const primal = panel === "actions" && c.level >= 7 && document.getElementById("druid-elemental-fury-primal-strike")?.checked;
-    mount.classList.toggle("druid-strip--warning", Boolean(beast) && panel === "spells");
+    mount.classList.toggle("druid-strip--warning", Boolean(beast) && panel === "spells" && !c.rules.beastSpells);
     if (!beast && !primal) return false;
     const copy = el("p", "", "druid-strip__copy");
     if (beast) {
       copy.append(el("strong", `${nameOf(beast.key)}形態`),
-        el("span", panel === "spells" ? "荒野形態中不能施法，專注照常維持" : `荒野形態 ${c.remaining}／${c.rules.maximum}`));
+        el("span", panel === "spells" ? (c.rules.beastSpells ? "獸形施法：可施法，材料成分標有價格或會消耗的法術除外" : "荒野形態中不能施法，專注照常維持") : `荒野形態 ${c.remaining}／${c.rules.maximum}`));
     } else copy.append(el("strong", "元素狂怒"));
     const actions = el("div", "", "druid-strip__actions");
-    if (primal) actions.append(button("原初打擊 +1d8", primalStrike, !diceEnabled()));
+    if (primal) actions.append(button(`原初打擊 +${c.rules.primalStrikeDice}`, primalStrike, !diceEnabled()));
     if (beast) {
       const end = button("解除", trigger => openOperation("end", trigger));
       end.setAttribute("aria-label", "解除荒野形態");

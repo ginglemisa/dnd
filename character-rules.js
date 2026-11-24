@@ -652,15 +652,16 @@
     // options.proficiencyBonus：角色卡算好的熟練加值（含魔法物品）；沒給時依等級。
     const proficiency = Number.isFinite(options.proficiencyBonus) ? options.proficiencyBonus : calculateProficiencyBonus(level);
     const resources = [];
-    const recovery = (shortRest = null) => Object.freeze({ shortRest, longRest: "all" });
-    const addUses = (key, label, maximum, recoveryNote, shortRest = null, restChoice = null) => resources.push({
+    // longRest：長休恢復的次數，預設全部；內容檔 recover.long 寫數字時只恢復該次數（高等神聖干預的等待每次長休減 1）。
+    const recovery = (shortRest = null, longRest = "all") => Object.freeze({ shortRest, longRest });
+    const addUses = (key, label, maximum, recoveryNote, shortRest = null, restChoice = null, longRest = "all") => resources.push({
       key,
       kind: "uses",
       label,
       maximum,
       recoveryNote,
       target: Object.freeze({ type: "builtIn", key }),
-      recovery: recovery(shortRest),
+      recovery: recovery(shortRest, longRest),
       restChoice: restChoice && Object.freeze(restChoice)
     });
     const addPoints = (key, label, maximum, recoveryNote, shortRest = null) => resources.push({
@@ -698,7 +699,8 @@
       const recoveryNote = resource.note ? formatClassResourceNote(className, resource.note, valueContext) : recoveryNoteFor(resource.uses, shortRest);
       const label = resource.label || feature.name;
       if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
-      else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext));
+      else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext),
+        Number.isInteger(recover.long) ? recover.long : "all");
     }
     // Canonical controls are described here; callers only supply existing spell-source identities.
     const addControls = (key, label, ids, shortRest = null) => resources.push({
@@ -1418,9 +1420,13 @@
   }
 
   // 已知形態、最大 CR 與飛行以職業文本的 2／4／8 級野獸形態表為準；使用次數與時數取自德魯伊內容檔。
+  // 高等級能力看內容檔的能力 ID：強化元素狂怒（原初打擊 2d8）、獸形施法（變形期間可施法）、大德魯伊（常青荒野形態、自然術者）。
   function getDruidWildShapeRules(level) {
     const value = Number.parseInt(level, 10) || 0;
     return Object.freeze({
+      primalStrikeDice: hasClassFeature("druid", "druid-improved-elemental-fury", value) ? "2d8" : "1d8",
+      beastSpells: hasClassFeature("druid", "druid-beast-spells", value),
+      archdruid: hasClassFeature("druid", "druid-archdruid", value),
       known: value >= 8 ? 8 : value >= 4 ? 6 : value >= 2 ? 4 : 0,
       maxCr: value >= 8 ? 1 : value >= 4 ? 0.5 : 0.25,
       flight: value >= 8,

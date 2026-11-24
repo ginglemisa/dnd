@@ -71,7 +71,9 @@ function normalizeBardMagicalDiscoverySelection(selection) {
     const classValue = MAGIC_INITIATE_CLASS_OPTIONS.some(option => option.value === item?.classValue)
       ? item.classValue
       : "";
-    const ring = item?.ring === "cantrips" || /^[1-4]$/.test(String(item?.ring || ""))
+    // 環階上限是法術目錄的最高環（九環）；角色目前用不到的環階保留選擇，只是不給予法術（getBardMagicalDiscoveryDerivedSpellSpecs）。
+    const ringNumber = Number(item?.ring);
+    const ring = item?.ring === "cantrips" || (/^\d$/.test(String(item?.ring || "")) && ringNumber >= 1 && ringNumber <= SpellCatalog.getMaxLevel())
       ? String(item.ring)
       : "";
     const spellId = String(item?.spellId || "");
@@ -731,6 +733,32 @@ function getClassFeatureCantripSpecs(classValue, level) {
   });
 }
 
+// 職業能力內容檔的 spells（始終準備，不佔準備數量）：吟遊詩人 20 級「創世之言」。德魯伊語、荒野夥伴等較早的來源仍是下方的固定寫法，
+// 要改走這裡時須保留原本的 key（寫進角色法術清單）。key 為「class-<能力 ID>-<法術 ID>」。
+function getClassFeatureSpellSpecs(classValue, level, featureIds) {
+  const features = window.getClassRules?.(classValue)?.features || [];
+  const className = document.querySelector(`#class option[value="${classValue}"]`)?.textContent?.trim() || "職業";
+  return features.filter(feature => featureIds.includes(feature.id) && level >= feature.level).flatMap(feature => (feature.spells || []).flatMap(spell => {
+    const spellLevel = SpellCatalog.getSpell(spell.id)?.level;
+    if (!Number.isInteger(spellLevel)) return [];
+    const ring = spellLevel === 0 ? "cantrips" : spellLevel;
+    return [{
+      level: spell.level ?? feature.level,
+      ring,
+      spellId: spell.id,
+      key: `class-${feature.id}-${spell.id}`,
+      source: CLASS_SPELL_SOURCE,
+      sourceName: className,
+      spellClass: classValue,
+      sourceLabel: `來源：${feature.name}`,
+      sourcePriority: 25,
+      sourceTag: "職業",
+      ritualAllowed: true,
+      areaId: getAreaIdForSpellRing(ring)
+    }];
+  }));
+}
+
 function getClassBaseSpellSpecs(classValue, level) {
   const missionCantrips = getMissionCantripChoices().flatMap(({ checkboxId, className, label, sourceLabel }) => {
     const spellId = document.getElementById(`${checkboxId}-cantrip`)?.value || "";
@@ -742,7 +770,7 @@ function getClassBaseSpellSpecs(classValue, level) {
     }];
   });
   if (classValue === "cleric") return missionCantrips;
-  if (classValue === "bard") return getBardMagicalDiscoveryDerivedSpellSpecs();
+  if (classValue === "bard") return [...getBardMagicalDiscoveryDerivedSpellSpecs(), ...getClassFeatureSpellSpecs("bard", level, ["bard-words-of-creation"])];
   if (classValue === "druid" && level >= 1) {
     const specs = [{
       level: 1,

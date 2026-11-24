@@ -75,6 +75,18 @@ globalThis.SpellCatalog = (() => {
     return `${expression}${value < 0 ? "" : "+"}${value}`;
   }
 
+  // 骰式的最大值（例如「2d8+3+2d8」→ 35）；只接受骰子、數字與加減，其他寫法回傳 null。
+  function getExpressionMaximum(expression) {
+    const text = String(expression || "").replace(/\s+/g, "");
+    if (!/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/.test(text)) return null;
+    return (text.match(/[+-]?(\d*d\d+|\d+)/g) || []).reduce((sum, term) => {
+      const sign = term.startsWith("-") ? -1 : 1;
+      const body = term.replace(/^[+-]/, "");
+      const [count, sides] = body.includes("d") ? body.split("d") : [body, "1"];
+      return sum + sign * (Number(count || 1) * Number(sides));
+    }, 0);
+  }
+
   // 戲法升級：角色 5、11、17 級起改用的骰式（cantripAt5／11／17）或次數（repeatAt5／11／17），取已達到的最高一級。
   const CANTRIP_UPGRADE_LEVELS = Object.freeze([17, 11, 5]);
   function getCantripTierValue(outcome, prefix, characterLevel) {
@@ -117,6 +129,13 @@ globalThis.SpellCatalog = (() => {
       if (fixed !== null && Number.isFinite(outcome.upcastFixed)) {
         fixed += slotDifference * Number(outcome.upcastFixed);
       }
+      // 至高治療（maximizeHealingDice）：恢復生命值的治療骰一律取最大值，改成固定值（加值照加）。
+      const maximizedHealing = Boolean(options.maximizeHealingDice && expression && outcome.kind === "healing"
+        && outcome.modifierTags?.includes("restores-hit-points") && getExpressionMaximum(expression) !== null);
+      if (maximizedHealing) {
+        fixed = getExpressionMaximum(expression);
+        expression = "";
+      }
       const damageType = outcome.damageTypes?.includes(options.damageType)
         ? options.damageType
         : outcome.damageType || outcome.damageTypes?.[0] || "";
@@ -156,6 +175,7 @@ globalThis.SpellCatalog = (() => {
           damageType,
           damageTypeLabel: DAMAGE_TYPE_LABELS[damageType] || "",
           autoOnCast: Boolean(outcome.autoOnCast),
+          maximizedHealing,
           context: outcome.context || "",
           modifierLabels: Object.freeze(modifierLabels)
         }));

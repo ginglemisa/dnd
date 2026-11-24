@@ -49,6 +49,7 @@ function collectPersistedIds(classes) {
         if (cantrips?.count === 1) add(pack, "fields", `${option.id}-cantrip`);
         else if (cantrips) for (let slot = 1; slot <= cantrips.count; slot += 1) add(pack, "fields", `class-${option.id}-cantrip-${slot}`);
         if (option.attackNote) add(pack, "attackNotes", option.attackNote);
+        Object.values(option.attackNoteByLevel || {}).forEach(note => add(pack, "attackNotes", note));
       });
       getActions(feature).forEach(action => [action.key, ...(action.legacyKeys || [])].forEach(key => add(pack, "actionKeys", key)));
       if (feature.resource) add(pack, "resourceKeys", feature.resource.key);

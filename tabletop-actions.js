@@ -657,6 +657,17 @@
         restoreButton.addEventListener("click", () => restoreInspiration(option, restoreButton));
         control.appendChild(restoreButton);
       }
+      // 卓越激勵（18 級）：擲先攻時剩餘不到 2 次，恢復到 2 次（次數上限不到 2 時恢復到上限）。
+      if (option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs"
+        && globalScope.hasClassFeature?.("bard", "bard-superior-inspiration", document.getElementById("level")?.value)
+        && document.getElementById("class")?.value === "bard") {
+        const superiorButton = createElement("button", "tabletop-compact-button", "卓越激勵");
+        superiorButton.type = "button";
+        superiorButton.disabled = resource.remaining >= Math.min(2, resource.maximum);
+        superiorButton.title = "擲先攻時恢復吟遊詩人激勵到 2 次";
+        superiorButton.addEventListener("click", () => restoreSuperiorInspiration(option));
+        control.appendChild(superiorButton);
+      }
       control.appendChild(useButton);
       description.appendChild(control);
     }
@@ -777,6 +788,20 @@
     renderActionPanel(currentMode);
   }
 
+  function restoreSuperiorInspiration(option) {
+    const current = getActionResourceState(option);
+    const target = current ? Math.min(2, current.maximum) : 0;
+    if (!current || current.remaining >= target) return;
+    if (current.kind === "canonical") {
+      const spent = Array.from(document.querySelectorAll(`#${current.key} input[type="checkbox"]`)).filter(input => input.checked && !input.disabled && !input.hidden);
+      spent.slice(0, target - current.remaining).forEach(input => globalScope.TabletopResources.setCanonicalCheckbox(input, false));
+    } else {
+      globalScope.TabletopMode.setBuiltInResourceSpent(current.key, current.maximum - target, current.maximum);
+    }
+    globalScope.AppDialog?.notify(`卓越激勵：吟遊詩人激勵恢復到 ${target} 次。`, { tone: "success" });
+    renderActionPanel(currentMode);
+  }
+
   async function requestActionResourceUse(option, trigger) {
     const resource = getActionResourceState(option);
     if (!resource || resource.remaining < 1 || typeof globalScope.AppDialog?.requestDecision !== "function") return;
@@ -803,6 +828,19 @@
     if (option.resourceKey === "monk-uncanny-metabolism") {
       const focus = getCharacterResourceSpecs().find(spec => spec.key === "monk-focus-points");
       if (focus) globalScope.TabletopMode.setBuiltInResourceSpent(focus.key, 0, focus.maximum);
+    }
+    // 高等神聖干預：消耗神聖干預並擲 2d4，結果記成要等待的長休次數（長休的處理在 TabletopMode.commitRest）。
+    if (option.key === "dynamic-action-cleric-curated-greater-divine-intervention") {
+      const lockout = getCharacterResourceSpecs().find(spec => spec.key === "cleric-greater-divine-intervention");
+      const rolled = lockout && globalScope.DiceRoller?.isEnabled?.()
+        ? globalScope.DiceRoller.rollExpression("2d4", { label: "高等神聖干預：等待的長休次數" })
+        : null;
+      if (lockout && Number.isInteger(rolled?.total)) {
+        globalScope.TabletopMode.setBuiltInResourceSpent(lockout.key, rolled.total, lockout.maximum);
+        globalScope.AppDialog?.notify(`高等神聖干預：擲出 ${rolled.total}，要完成 ${rolled.total} 次長休才能再次使用神聖干預。`, { tone: "success" });
+      } else if (lockout) {
+        globalScope.AppDialog?.notify("請手動擲 2d4，在資源區的「高等神聖干預（等待長休）」勾選同樣的格數。", { tone: "warning" });
+      }
     }
     // 持久狂暴：擲先攻時恢復所有已消耗的狂暴次數。
     if (option.resourceKey === "barbarian-persistent-rage") {

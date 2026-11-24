@@ -419,7 +419,7 @@
       if (!current) return buildSpellCastOptions({ baseLevel: 1 });
       entry = current;
     }
-    if (getDruidForm() || (!globalScope.SpellManagement?.isManual()
+    if (isWildShapeCastingBlocked() || (!globalScope.SpellManagement?.isManual()
       && entry.sourceKey === "class-druid-wild-companion-find-familiar")) return buildSpellCastOptions({ baseLevel: 1 });
     // Custom spells only use the player's own slots or ritual casting.
     const custom = entry.customSpell;
@@ -500,7 +500,7 @@
   }
 
   function commitSpellCastResource(entry = {}, selection = {}) {
-    if (getDruidForm()) return Object.freeze({ ok: false, reason: "wild-shape" });
+    if (isWildShapeCastingBlocked()) return Object.freeze({ ok: false, reason: "wild-shape" });
     const validated = validateSpellCastSelection(getSpellCastOptions(entry), selection);
     if (!validated.ok) return validated;
 
@@ -1379,6 +1379,13 @@
     return { ok: true, records, spent: records.length, hp };
   }
 
+  // 牧師 20 級「高等神聖干預」：施放祈願術後要等待的長休次數（資源 cleric-greater-divine-intervention 的已勾格數）。
+  // 還沒有這項能力時為 0。
+  function getDivineInterventionLockout(context = getRestContext()) {
+    const spec = context.specs.find(item => item.key === "cleric-greater-divine-intervention" && item.target?.type === "builtIn");
+    return spec ? Math.min(spec.maximum, getBuiltInResourceSpent(spec.key)) : 0;
+  }
+
   // Validate the complete selection before changing any canonical control or shared state.
   function commitRest(kind, selection = {}, expectedToken) {
     const context = getRestContext();
@@ -1401,9 +1408,12 @@
       }
     }
     const setSpent = (key, amount) => { if (amount > 0) usage[key] = amount; else delete usage[key]; };
+    // 等待的長休還有 2 次以上時，這次長休只減少等待次數，不恢復神聖干預；剩 1 次的那次長休才恢復。
+    const divineLockout = kind === "longRest" ? getDivineInterventionLockout(context) : 0;
     for (const spec of context.specs) {
       const rule = spec.recovery?.[kind];
       if (!rule) continue;
+      if (spec.key === "cleric-divine-intervention" && divineLockout > 1) continue;
       if (spec.target.type === "builtIn") {
         const spent = Math.min(spec.maximum, getBuiltInResourceSpent(spec.key));
         setSpent(spec.key, rule === "all" ? 0 : Math.max(0, spent - rule));
@@ -1673,6 +1683,11 @@
     return globalScope.getActiveMagicEffects({ wildShape: Object.fromEntries(["armor", "main", "off", "other"].map(key => [key, equipment[key] === "wear"])) });
   }
 
+  // 荒野形態期間不能施法；德魯伊 18 級「獸形施法」起可以（材料成分標有價格或會消耗的法術不行，由玩家自行判斷）。
+  function isWildShapeCastingBlocked() {
+    return Boolean(getDruidForm()) && !getDruidContext().rules.beastSpells;
+  }
+
   function getDruidForm() {
     if (!combatState.druid?.formKey) return null;
     const context = getDruidContext();
@@ -1792,7 +1807,8 @@
       .find(control => control.id === selection.slotId && !control.checked && !control.disabled);
     const recoveryKey = "druid-natural-recovery-spell-slots";
     const resurgenceKey = "druid-wild-resurgence-spell-slot";
-    if (["shape", "companion", "aid", "resurge-shape", "resurge-slot", "beast-use"].includes(operation) && incapacitated) return fail("失能或死亡時無法使用此能力。");
+    const magicianKey = "druid-nature-magician";
+    if (["shape", "companion", "aid", "resurge-shape", "resurge-slot", "evergreen", "magician", "beast-use"].includes(operation) && incapacitated) return fail("失能或死亡時無法使用此能力。");
     if (operation === "known") {
       const keys = Array.isArray(selection.keys) ? [...new Set(selection.keys)] : [];
       if (!keys.length || keys.length > rules.known || keys.some(key => !globalScope.isDruidBeastAllowed(globalScope.DruidBeastForms.find(form => form.key === key), level))) return fail(`請選擇 1～${rules.known} 種符合等級的形態。`);
@@ -1813,7 +1829,7 @@
     } else if (operation === "end") {
       next.formKey = "";
     } else if (operation === "companion") {
-      if (getDruidForm()) return fail("荒野形態期間不能施法。");
+      if (isWildShapeCastingBlocked()) return fail("荒野形態期間不能施法。");
       if (selection.method === "wild" && remaining > 0) takeWild();
       else if (selection.method === "slot" && availableSlot) updates.push([availableSlot.id, true]);
       else return fail("所選資源已耗盡。");
@@ -1832,6 +1848,20 @@
       if (level < 5 || !remaining || usage[resurgenceKey] || !slot) return fail("需要荒野形態次數、已消耗的一環位，且本次長休後尚未使用此用法。");
       takeWild();
       usage[resurgenceKey] = 1;
+      updates.push([slot.id, false]);
+    } else if (operation === "evergreen") {
+      // 大德魯伊「常青荒野形態」：擲先攻時荒野形態已用完，恢復 1 次。
+      if (!rules.archdruid || remaining !== 0 || rules.maximum < 1) return fail("需等級 20，且荒野形態剩餘 0 次。");
+      usage["druid-wild-shape"] = rules.maximum - 1;
+    } else if (operation === "magician") {
+      // 大德魯伊「自然術者」：消耗 N 次荒野形態，恢復 1 個 2N 環的已消耗法術位（每次長休 1 次）。
+      const count = Number(selection.count);
+      const slot = Number.isInteger(count) && count >= 1 && count <= 4
+        ? slots.find(group => group.level === count * 2)?.controls.find(control => control.checked && !control.disabled)
+        : null;
+      if (!rules.archdruid || usage[magicianKey] || !slot || count > remaining) return fail("需要足夠的荒野形態次數、對應環階已消耗的法術位，且本次長休後尚未使用自然術者。");
+      usage["druid-wild-shape"] = rules.maximum - remaining + count;
+      usage[magicianKey] = 1;
       updates.push([slot.id, false]);
     } else if (operation === "recover") {
       const selected = [...new Set(Array.isArray(selection.slotIds) ? selection.slotIds : [])];
@@ -5851,6 +5881,8 @@
     dismissEndedConcentration,
     getBuiltInResourceSpent,
     setBuiltInResourceSpent,
+    getDivineInterventionLockout,
+    isWildShapeCastingBlocked,
     getRestContext,
     commitRest,
     getHitDiceContext,
