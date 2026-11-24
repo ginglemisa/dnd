@@ -272,7 +272,9 @@ const personalizedClasses = {
     ["action",5,"等級 5：震懾打擊","dynamic-action-monk-curated-stunning-strike"],
     ["action",5,"等級 5：額外攻擊","dynamic-action-monk-curated-extra-attack"],
     ["bonus",6,"等級 6：混元體（散打子職）","dynamic-bonus-monk-curated-wholeness-of-body"],
-    ["movement",9,"等級 9：飛簷走壁","dynamic-movement-monk-curated-acrobatic-movement"]
+    ["movement",9,"等級 9：飛簷走壁","dynamic-movement-monk-curated-acrobatic-movement"],
+    ["action",17,"等級 17：震顫掌（散打子職）","dynamic-action-monk-curated-quivering-palm"],
+    ["action",18,"等級 18：卓越護體","dynamic-action-monk-curated-superior-defense"]
   ],
   paladin: [
     ["bonus",1,"等級 1：聖療","dynamic-bonus-paladin-curated-lay-on-hands"],

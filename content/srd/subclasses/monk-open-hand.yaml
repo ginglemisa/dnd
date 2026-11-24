@@ -29,6 +29,23 @@ features:
       你可以用**附贈**擲武藝骰，恢復等同{wholenessHealing|「擲骰結果＋感知調整值」}的生命值（至少 1 點）。
 
       - **使用次數：**等同感知調整值（至少 1 次），**長休後全部恢復**。
+  - id: monk-fleet-step
+    level: 11
+    name: 流雲步
+    text: |
+      執行疾步如風以外的**附贈**後，可立即再使用疾步如風。
+  - id: monk-quivering-palm
+    level: 17
+    name: 震顫掌
+    actions:
+      - mode: action
+        key: dynamic-action-monk-curated-quivering-palm
+    text: |
+      用**徒手打擊**命中生物時，可消耗 **4 點專注點**在目標體內引發無法察覺的震動。震動本身無害，持續天數等於你的武僧等級，同一時間最多影響 1 個生物。
+
+      - **結束條件：**若你要主動結束震動，你和目標必須位於同一位面。
+      - **引發傷害：**用 1 個動作結束震動，或在自己的回合執行攻擊動作時放棄其中 1 次攻擊來結束。目標須進行體質豁免{stunningStrikeDc|}，失敗時受到 **10d12 力場傷害**，成功時傷害減半。
+      - **無害結束：**也可無害地結束震動，無須動作。
 srd:
   title: "武僧子職：散打鬥士 Warrior of the Open Hand"
   intro: |

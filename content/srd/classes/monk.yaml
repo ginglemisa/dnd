@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: monk
 name: 武僧
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: open-hand
 tagline: 武僧以高速移動、徒手或武器連擊制敵。
@@ -30,14 +30,14 @@ equipment:
 progression:
   martialArtsDie:
     label: 武藝
-    byLevel: {1: 6, 5: 8}
+    byLevel: {1: 6, 5: 8, 11: 10, 17: 12}
     format: 1d{}
   focusPoints:
     label: 專注點
-    byLevel: {1: null, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10}
+    byLevel: {1: null, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17, 18: 18, 19: 19, 20: 20}
   unarmoredMovement:
     label: 無甲移動
-    byLevel: {1: null, 2: 10, 6: 15, 10: 20}
+    byLevel: {1: null, 2: 10, 6: 15, 10: 20, 14: 25, 18: 30}
     format: +{}呎
 values:
   martialArtsDieText: {formula: "{martialArtsDie}", format: "目前為 1d{}"}
@@ -90,7 +90,7 @@ features:
       - mode: bonus
         key: dynamic-bonus-monk-curated-focused-aim
         legacyKeys: [dynamic-bonus-class-ricpmu]
-        append: [monk-open-hand-technique, monk-heightened-focus]
+        append: [monk-open-hand-technique, monk-heightened-focus, monk-fleet-step]
     text: |
       你可以消耗「專注點」施展武僧技巧，起始可使用下列 3 種用法。
 
@@ -131,6 +131,7 @@ features:
       - mode: reaction
         key: dynamic-reaction-monk-curated-deflect-attacks
         legacyKeys: [dynamic-reaction-class-5l2yua]
+        append: [monk-deflect-energy]
     text: |
       攻擊命中你，且傷害包含鈍擊、穿刺或揮砍時，你可以用**反應**減少傷害。
 
@@ -246,6 +247,98 @@ features:
   - level: 10
     text: |
       **無甲移動補充：**10 級起，速度加值提升為 20 呎。
+  - level: 11
+    text: |
+      **武藝補充：**11 級起，武藝骰提升為 1d10。
+  - level: 11
+    text: |
+      **聚氣凝神補充：**專注點上限提升為 11 點。
+  - id: monk-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 12
+    text: |
+      **聚氣凝神補充：**12 級起，專注點上限為 12 點。
+  - id: monk-deflect-energy
+    level: 13
+    name: 撥擋萬象
+    text: |
+      攻擊檢定命中你時，無論攻擊造成哪一類型的傷害，都可使用撥擋化勁。
+  - level: 13
+    text: |
+      **聚氣凝神補充：**專注點上限提升為 13 點。
+  - id: monk-disciplined-survivor
+    level: 14
+    name: 千錘百鍊
+    hint: {panels: [skills]}
+    text: |
+      你獲得**所有豁免**的熟練。豁免失敗時，可消耗 **1 點專注點**重擲該次豁免，且必須採用新結果。
+  - level: 14
+    text: |
+      **聚氣凝神補充：**14 級起，專注點上限為 14 點。
+  - level: 14
+    text: |
+      **無甲移動補充：**速度加值提升為 25 呎。
+  - id: monk-perfect-focus
+    level: 15
+    name: 凝神入化
+    hint: {panels: [overview]}
+    text: |
+      **擲先攻**時，若這次未使用吐故納新且專注點剩 **3 點或更少**，恢復已消耗的專注點至 **4 點**。
+  - level: 15
+    text: |
+      **聚氣凝神補充：**15 級起，專注點上限為 15 點。
+  - id: monk-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 16
+    text: |
+      **聚氣凝神補充：**16 級起，專注點上限為 16 點。
+  - level: 17
+    text: |
+      **武藝補充：**武藝骰提升為 1d12。
+  - level: 17
+    text: |
+      **聚氣凝神補充：**專注點上限提升為 17 點。
+  - id: monk-superior-defense
+    level: 18
+    name: 卓越護體
+    actions:
+      - mode: action
+        key: dynamic-action-monk-curated-superior-defense
+    text: |
+      **你的回合開始時**，可消耗 **3 點專注點**，獲得除力場傷害外所有傷害的[[抗性]]，持續 **1 分鐘**，若陷入[[失能]]則提前結束。
+  - level: 18
+    text: |
+      **聚氣凝神補充：**18 級起，專注點上限為 18 點。
+  - level: 18
+    text: |
+      **無甲移動補充：**速度加值提升為 30 呎。
+  - id: monk-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇勢不可擋恩惠。
+  - level: 19
+    text: |
+      **聚氣凝神補充：**19 級起，專注點上限為 19 點。
+  - id: monk-body-and-mind
+    level: 20
+    name: 身心合一
+    hint: {panels: [overview]}
+    summary: 敏捷值與感知值各提高 4，最高為 25。角色卡不會自動加上，請自行調整屬性值。
+    text: |
+      你的敏捷與感知屬性值各提高 **4**，最高為 **25**。
+  - level: 20
+    text: |
+      **聚氣凝神補充：**20 級起，專注點上限為 20 點。
 srd:
   overview: |
     **武僧核心特質**
