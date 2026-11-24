@@ -97,7 +97,7 @@ async function main() {
       assert.equal(await dialog.locator("#spell-browse-ring").inputValue(), "4", "valid fourth level survives switching to paladin");
       await dialog.locator("#spell-browse-ring").selectOption("3");
       const paladinThird = await dialog.locator("#spell-browse-name option").evaluateAll(options => options.map(option => option.value));
-      assert.ok(paladinThird.includes("revivify") && paladinThird.includes("dispel-magic"), "paladin lookup includes SRD spells left out of the site class list");
+      assert.ok(paladinThird.includes("revivify") && paladinThird.includes("dispel-magic"), "paladin lookup includes third-level paladin spells");
       assert.equal(await dialog.locator("#spell-browse-name").isDisabled(), false, "paladin spells remain selectable");
       await dialog.locator("#spell-browse-ring").selectOption("1");
       await dialog.locator("#spell-browse-class").selectOption("ranger");
@@ -145,14 +145,13 @@ async function main() {
     );
     assert.deepEqual(await page.evaluate(() => [0, 1, 2, 3, 4, 5].map(level => SpellCatalog.getSpellIds("wizard", level))),
       [0, 1, 2, 3, 4, 5].map(level => classLists.wizard[level]), "playable class lists match the lookup data");
-    // 聖騎士、遊俠：查閱有一至五環（SRD），網站法表（可準備）到三環為止（9 級起有三環法術位），沒有四、五環。
+    // 聖騎士、遊俠：查閱與網站法表（可準備）都是一至五環（開放到 20 級後，13 級起有四環、17 級起有五環法術位）。
     for (const classId of ["paladin", "ranger"]) {
       assert.deepEqual(classLists[classId].flatMap((ids, level) => ids.length ? [level] : []), [1, 2, 3, 4, 5], `${classId} lookup covers first through fifth level`);
-      assert.deepEqual(await page.evaluate(id => [4, 5].map(level => SpellCatalog.getSpellIds(id, level)), classId), [[], []], `${classId} site class list stops at third level`);
-      assert.deepEqual(await page.evaluate(id => SpellCatalog.getSpellIds(id, 3), classId), classLists[classId][3], `${classId} third-level site list matches SRD`);
+      assert.deepEqual(await page.evaluate(id => [1, 2, 3, 4, 5].map(level => SpellCatalog.getSpellIds(id, level)), classId), classLists[classId].slice(1, 6), `${classId} site class list matches SRD through fifth level`);
     }
-    assert.ok(classLists.paladin[4].includes("death-ward") && classLists.ranger[3].includes("revivify"));
-    assert.equal(await page.evaluate(() => SpellCatalog.getClassIds("death-ward").join()), "cleric", "lookup classes never reach getClassIds");
+    assert.ok(classLists.paladin[4].includes("death-ward") && classLists.ranger[3].includes("revivify") && classLists.ranger[5].includes("tree-stride"));
+    assert.equal(await page.evaluate(() => SpellCatalog.getClassIds("death-ward").join()), "cleric,paladin", "paladin can prepare fourth-level SRD paladin spells");
     const submit = async (query, keyboard = false) => {
       await input.fill(query);
       if (keyboard) await input.press("Enter");

@@ -5,7 +5,7 @@ nameEn: Banishment
 source: srd
 level: 4
 school: abjuration
-classes: [ cleric, sorcerer, warlock, wizard ]
+classes: [ cleric, paladin, sorcerer, warlock, wizard ]
 castingTime: [ action ]
 range: { feet: 30 }
 components: [ V, S, M ]
@@ -20,7 +20,6 @@ site:
     - 目標若是異怪、天界生物、元素生物、精類或邪魔，且法術持續滿1分鐘，就不會返回，改為被傳送到與其生物類型相關之位面上的隨機地點（由DM選擇）
     - 升環施法：每比4環高一環，可額外以一個生物為目標
 srd:
-  classes: [ cleric, paladin, sorcerer, warlock, wizard ]
   material: 一個五芒星圖形
   body: |-
     你能看見的射程內一個生物必須成功通過魅力豁免，否則會在持續時間內被傳送到一個無害的半位面。身處其中時，目標陷入失能狀態。法術結束時，目標會重新出現在其離開的空間；若該空間已被佔據，則出現在最近的未被佔據空間。

@@ -1233,11 +1233,11 @@ async function verifyPreparedRingRange(page) {
     assert.deepEqual(await candidateIds(), before, "looking up all SRD spells leaves the preparation list unchanged");
     await close();
   }
-  // 查閱用 SRD 職業清單（聖騎士一至五環），準備視窗仍只用網站法表與法術位（聖騎士一、二環）。
+  // 查閱列出聖騎士一至五環，準備視窗只列有法術位的環階（8 級聖騎士一、二環）。
   await open({ class: "paladin", level: "8" });
   assert.deepEqual(await rings(), ["", "1", "2"], "paladin preparation keeps first and second level");
   const paladinCandidates = await candidateIds();
-  assert.equal(paladinCandidates.some(id => ["revivify", "dispel-magic", "aura-of-life", "banishment"].includes(id)), false, "SRD-only paladin lookup spells cannot be checked");
+  assert.equal(paladinCandidates.some(id => ["revivify", "dispel-magic", "aura-of-life", "banishment"].includes(id)), false, "paladin spells above the slot level cannot be checked");
   await dialog.locator(".spell-prepared-browse").first().click();
   const paladinLookup = page.getByRole("dialog", { name: "查閱法術", exact: true });
   await paladinLookup.locator("#spell-browse-class").selectOption("paladin");
@@ -1251,7 +1251,7 @@ async function verifyPreparedRingRange(page) {
   assert.deepEqual(await rings(), ["", "1", "2"]);
   assert.deepEqual(await candidateIds(), paladinCandidates, "paladin lookup leaves the preparation list unchanged");
   await close();
-  // 放大鏡搜尋的「聖騎士四環」列出 SRD 法術，但網站法表外的法術不能因此準備（三環法術在 10 級擴充時已列入聖騎士法表）。
+  // 放大鏡搜尋的「聖騎士四環」：四環法術在 20 級擴充時列入聖騎士法表，8 級聖騎士準備時提示「等級不足」（13 級起）。
   const before = await playerIds(page);
   await page.locator('[aria-controls="tab-spells"]').click();
   await page.locator("#spell-search-fab").click();
@@ -1259,10 +1259,10 @@ async function verifyPreparedRingRange(page) {
   await page.locator("#spell-search").press("Enter");
   await page.locator("#spell-search-result-list button", { hasText: "防死結界" }).click();
   await page.locator(".quick-build-spell-prepare-confirm").click();
-  const mismatch = page.getByRole("dialog", { name: "職業不符", exact: true });
-  assert.match(await mismatch.innerText(), /不在聖騎士的職業法術列表中/u, "preparing follows the site class list, not the lookup list");
-  await mismatch.getByRole("button", { name: "關閉", exact: true }).click();
-  assert.deepEqual(await playerIds(page), before, "a paladin cannot prepare SRD-only lookup spells");
+  const paladinTooLow = page.getByRole("dialog", { name: "等級不足", exact: true });
+  assert.match(await paladinTooLow.innerText(), /聖騎士：13 級起/u, "fourth-level paladin spells name the paladin level that unlocks them");
+  await paladinTooLow.getByRole("button", { name: "關閉", exact: true }).click();
+  assert.deepEqual(await playerIds(page), before, "a paladin without fourth-level slots cannot prepare Death Ward");
   await page.locator("#spell-search").fill("");
   await page.locator("#spell-search").press("Enter");
   // 自動管理：從放大鏡搜尋點六環法術，等級不夠時提示「等級不足」，不會準備（法師 10 級還沒有六環法術位）。

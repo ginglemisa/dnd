@@ -5,7 +5,7 @@ nameEn: Locate Creature
 source: srd
 level: 4
 school: divination
-classes: [ bard, cleric, druid, wizard ]
+classes: [ bard, cleric, druid, paladin, ranger, wizard ]
 castingTime: [ action ]
 range: self
 components: [ V, S, M ]
@@ -19,7 +19,6 @@ site:
     - 該生物處於不同形態（例如受到石化術或變形術影響）時，無法定位
     - 你與該生物之間的直線路徑被任何厚度的鉛阻擋時，無法定位
 srd:
-  classes: [ bard, cleric, druid, paladin, ranger, wizard ]
   material: 一根尋血獵犬的毛
   body: |-
     描述或說出一個你熟悉的生物。如果該生物在你身周1,000呎內，你能感應到該生物所在的方向。如果該生物正在移動，你會知道它的移動方向。
