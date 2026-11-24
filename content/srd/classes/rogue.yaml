@@ -34,7 +34,7 @@ progression:
     format: "{}d6"
 values:
   cunningStrikeDc: 8 + {proficiencyBonus} + {dexModifier}
-  cunningStrikeEffectsText: {byLevel: {11: 最多 2 種}}
+  cunningStrikeEffectsText: {byLevel: {11: 最多套用 2 種}}
 features:
   - id: rogue-expertise-1
     level: 1
@@ -121,7 +121,7 @@ features:
     name: 靈巧打擊
     pdfMerge: true
     text: |
-      造成偷襲傷害時，可放棄部分偷襲傷害骰，套用 {cunningStrikeEffectsText|1 種}靈巧打擊效果。
+      造成偷襲傷害時，可放棄部分偷襲傷害骰，{cunningStrikeEffectsText|套用 1 種}靈巧打擊效果。
 
       - **豁免 DC：**效果需要豁免時，DC＝{cunningStrikeDc|8＋熟練加值＋敏捷調整值}。
 

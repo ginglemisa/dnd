@@ -76,7 +76,10 @@ async function main() {
         ["cleric", 10, "cleric-channel-divinity", 3, 2], ["cleric", 10, "cleric-divine-intervention", 1, 1],
         ["druid", 10, "druid-wild-shape", 3, 2], ["fighter", 10, "fighter-second-wind", 4, 3], ["fighter", 10, "fighter-indomitable", 1, 1],
         ["monk", 10, "monk-focus-points", 10, 0], ["paladin", 10, "paladin-channel-divinity", 2, 1], ["ranger", 10, "ranger-tireless", 3, 3],
-        ["sorcerer", 10, "sorcerer-sorcery-points", 10, 10], ["warlock", 10, "warlock-magical-cunning", 1, 1], ["wizard", 10, "wizard-arcane-recovery", 1, 1]
+        ["sorcerer", 10, "sorcerer-sorcery-points", 10, 10], ["warlock", 10, "warlock-magical-cunning", 1, 1], ["wizard", 10, "wizard-arcane-recovery", 1, 1],
+        // 11–20 級：次數提升與新資源（頑強狂暴、逢凶化吉短休重設；持久狂暴、懾人氣勢只在長休恢復）。
+        ["barbarian", 17, "barbarian-rage", 6, 5], ["barbarian", 11, "barbarian-relentless-rage", 6, 0], ["barbarian", 15, "barbarian-persistent-rage", 1, 1],
+        ["barbarian", 14, "barbarian-intimidating-presence", 1, 1], ["monk", 20, "monk-focus-points", 20, 0], ["rogue", 20, "rogue-stroke-of-luck", 1, 0]
       ];
       for (const [className, level, key, maximum, expected] of shortCases) {
         prepare(className, level);
@@ -86,7 +89,7 @@ async function main() {
         check(document.getElementById("hp").value === "0", "short rest does not heal automatically");
       }
       for (const [className, level] of ["barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"]
-        .flatMap(className => [[className, 8], [className, 10]])) {
+        .flatMap(className => [[className, 8], [className, 10], ...((classRules[className]?.maxLevel || 10) >= 20 ? [[className, 20]] : [])])) {
         prepare(className, level);
         const specs = context().specs.filter(spec => spec.target.type === "builtIn");
         specs.forEach(spec => TabletopMode.setBuiltInResourceSpent(spec.key, spec.maximum, spec.maximum));

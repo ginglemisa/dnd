@@ -475,6 +475,46 @@ async function verifyCoverage(page) {
       check(specs.find(spec => spec.key === "fighter-action-surge")?.maximum === surge
         && specs.find(spec => spec.key === "fighter-indomitable")?.maximum === indomitable, `Fighter ${level}: Action Surge ${surge} and Indomitable ${indomitable} resources`);
     }
+    // 野蠻人 11–20 級：狂暴次數與傷害、狂怒骰、頑強狂暴與持久狂暴（接在狂暴說明）、殘暴打擊 13／17 級、懾人氣勢 DC。
+    el("str").value = "18"; el("con").value = "14";
+    for (const [level, uses, damage] of [[10, 4, 3], [11, 4, 3], [12, 5, 3], [13, 5, 3], [14, 5, 3], [15, 5, 3], [16, 5, 4], [17, 6, 4], [20, 6, 4]]) {
+      setClass("barbarian", level);
+      const rage = classOption("bonus", "狂暴").description;
+      check(rage.includes(`使用次數：${uses} 次`) && rage.includes(`目前 +${damage}`), `Barbarian ${level}: Rage shows ${uses} uses and +${damage}`);
+      check(rage.includes("頑強狂暴") === (level >= 11) && rage.includes(`（目前 ${level * 2} 點）`) === (level >= 11), `Barbarian ${level}: Relentless Rage folded into Rage with current HP`);
+      check(rage.includes("持久狂暴") === (level >= 15), `Barbarian ${level}: Persistent Rage folded into Rage at 15`);
+      const reckless = classOption("action", "魯莽").description;
+      check(reckless.includes(`額外受到 ${level >= 17 ? "2d10" : "1d10"} 傷害`) && reckless.includes(level >= 17 ? "選 2 種不同效果" : "選 1 種效果"), `Barbarian ${level}: Brutal Strike dice and effect count`);
+      check(reckless.includes("踉蹌一擊") === (level >= 13) && reckless.includes("破甲一擊") === (level >= 13), `Barbarian ${level}: Improved Brutal Strike effects at 13`);
+      check(classOption("action", "狂怒").description.includes(`${damage}d6`), `Barbarian ${level}: Frenzy dice follow Rage Damage`);
+      check(!!classOption("bonus", "懾人氣勢") === (level >= 14), `Barbarian ${level}: Intimidating Presence at 14`);
+      if (level >= 14) check(classOption("bonus", "懾人氣勢").description.includes(`DC ${8 + 4 + (level >= 17 ? 6 : 5)}`), `Barbarian ${level}: Intimidating Presence DC`);
+      const specs = TabletopMode.getRestContext().specs;
+      check(specs.find(spec => spec.key === "barbarian-rage")?.maximum === uses, `Barbarian ${level}: Rage resource`);
+      check(!!specs.find(spec => spec.key === "barbarian-relentless-rage") === (level >= 11) && !!specs.find(spec => spec.key === "barbarian-persistent-rage") === (level >= 15), `Barbarian ${level}: Relentless / Persistent Rage resources`);
+    }
+    // 武僧 11–20 級：武藝骰、專注點、無甲移動、流雲步與撥擋萬象接在既有按鈕、震顫掌 DC。
+    el("wis").value = "16"; el("dex").value = "18";
+    for (const [level, die, bonus] of [[10, 8, 20], [11, 10, 20], [13, 10, 20], [14, 10, 25], [17, 12, 25], [18, 12, 30], [20, 12, 30]]) {
+      setClass("monk", level);
+      check(classOption("action", "武藝").description.includes(`目前為 1d${die}`), `Monk ${level}: Martial Arts die 1d${die}`);
+      check(TabletopMode.getRestContext().specs.find(spec => spec.key === "monk-focus-points")?.maximum === level, `Monk ${level}: Focus Points`);
+      check(getCharacterSpeedBreakdown({ baseSpeed: 30, race: "human", className: "monk", level }).total === 30 + bonus, `Monk ${level}: Unarmored Movement +${bonus}`);
+      check(classOption("bonus", "聚氣凝神").description.includes("流雲步") === (level >= 11), `Monk ${level}: Fleet Step folded into Focus`);
+      check(classOption("reaction", "撥擋化勁").description.includes("撥擋萬象") === (level >= 13), `Monk ${level}: Deflect Energy folded into Deflect Attacks`);
+      check(!!classOption("action", "震顫掌") === (level >= 17) && !!classOption("action", "卓越護體") === (level >= 18), `Monk ${level}: Quivering Palm / Superior Defense buttons`);
+      if (level >= 17) check(classOption("action", "震顫掌").description.includes("（DC 17）"), `Monk ${level}: Quivering Palm DC`);
+    }
+    // 盜賊 11–20 級：偷襲骰、強化靈巧打擊（最多 2 種）、詭詐打擊接在偷襲說明、逢凶化吉資源。
+    for (const [level, dice] of [[10, 5], [11, 6], [13, 7], [14, 7], [15, 8], [17, 9], [19, 10], [20, 10]]) {
+      setClass("rogue", level);
+      const sneak = classOption("action", "偷襲").description;
+      check(sneak.includes(`${dice}d6`), `Rogue ${level}: Sneak Attack ${dice}d6`);
+      check(sneak.includes(level >= 11 ? "可放棄部分偷襲傷害骰，最多套用 2 種靈巧打擊效果" : "可放棄部分偷襲傷害骰，套用 1 種靈巧打擊效果"), `Rogue ${level}: Cunning Strike effect count`);
+      check(sneak.includes("悶棍") === (level >= 14) && (level < 14 || sneak.includes(`豁免 DC 為 ${8 + 4 + (level >= 17 ? 6 : 5)}`)), `Rogue ${level}: Devious Strikes with current DC`);
+      const luck = TabletopMode.getRestContext().specs.find(spec => spec.key === "rogue-stroke-of-luck");
+      check(level >= 20 ? luck?.maximum === 1 && luck.recovery.shortRest === "all" : !luck, `Rogue ${level}: Stroke of Luck resource`);
+    }
     setClass("paladin", 5);
     for (const score of ["18", "10", "8", ""]) {
       el("cha").value = score;
