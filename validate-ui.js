@@ -6761,10 +6761,12 @@ async function verifyInventoryPersistence(browser, url) {
       await fixedShared.waitForFunction(() => window.SHARE_MODE === true);
       assert.deepEqual(await fixedSnapshot(fixedShared), fixedExpected, "share restores the fixed hand choices");
     } finally { await fixedShared.close(); }
-    await page.evaluate(() => dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "monk", level: "1", dex: "16", mainHand: "武藝", offHand: "武藝" })));
+    // 先寫完排著的自動存檔，換頁時才不會蓋掉這份舊存檔。
+    await page.evaluate(() => { flushPendingAutosave(); dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "monk", level: "1", dex: "16", mainHand: "武藝", offHand: "武藝" })); });
     await page.goto(url);
     assert.deepEqual(await page.evaluate(() => [Inventory.entries().length, document.getElementById("mainHand").value, document.getElementById("offHand").value,
       document.getElementById("atk-main-dmg").value]), [0, "武藝", "武藝", "1d6+3鈍擊"], "a legacy monk save keeps 武藝 in both hands");
+    await page.evaluate(() => flushPendingAutosave());
 
     // Legacy saves (no __inventory) put the equipped weapons, armor and shield into the inventory and keep the text.
     await page.evaluate(() => dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "1", mainHand: "短劍", offHand: "短劍", armor: "皮甲", "gear-notes": "購買物品：繩索" })));
@@ -8967,7 +8969,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     assert.deepEqual(await sheet(), { hit: "+5", warnings: [], saves: ["wis"], con: "+1", badge: "削弱" },
       "the granted martial weapon, medium armor and shield proficiencies count; mastery badges show until one is picked");
     assert.deepEqual(await page.evaluate(() => [getArmorTrainingProficiencies().has("中甲"), UserContent.getActiveGrants()]),
-      [true, { armor: ["medium", "shield"], weaponCategories: ["martial"], saves: [], weaponMastery: 1, skills: 0, expertise: 0, tools: 0 }]);
+      [true, { armor: ["medium", "shield"], weaponCategories: ["martial"], saves: [], weaponMastery: 1, skills: 0, expertise: 0, tools: 0, improvisedWeapons: false, unarmedStrike: null }]);
     assert.deepEqual(await issues(), ["４級專長的披甲：屬性尚未選擇。", "４級專長的披甲：武器精通尚未選完（0/1）。"], "unpicked option and mastery are reminded with the row's place");
     // 豁免由選項決定：選體質就勾體質豁免（數值加熟練），改成敏捷時體質取消、敏捷勾上；職業本來就有的感知不動。
     await select("derived-feat-wizard-level-4-user-option", "con");

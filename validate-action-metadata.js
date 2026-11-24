@@ -4695,6 +4695,7 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.deepEqual(await thrownToggle("main"), [false, false], "the throw toggle appears next to an improvised weapon");
     assert.match(await tip("main", "hit"), /臨時武器熟練.*沒有/su);
     assert.equal(await page.locator("#equipment-loadout-summary-content").innerText().then(text => text.includes("未熟練")), false, "no proficiency warning for improvised weapons");
+    await page.evaluate(() => showTab("equipment"));
     await page.check("#mainHandImprovisedThrown");
     assert.deepEqual(await page.evaluate(() => ["name", "hit", "dmg"].map(key => document.getElementById(`atk-main-${key}`).value)), ["臨時武器（投擲）", "+2", "1d4+2鈍擊"],
       "ticking 投擲 uses Dex and renames the attack");
@@ -4710,6 +4711,7 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.deepEqual(await thrownToggle("main"), [true, true], "the toggle hides but keeps its value");
     await page.selectOption("#mainHand", "臨時武器");
     assert.equal(await page.inputValue("#atk-main-name"), "臨時武器（投擲）");
+    await page.evaluate(() => showTab("basic"));
     assert.deepEqual(await rows(brawler({ improvisedWeapons: true }, { mainHand: "臨時武器" })).then(result => result[0]), ["臨時武器", "+5", "1d4+3鈍擊"],
       "improvised weapon proficiency adds the proficiency bonus");
     assert.deepEqual(await rows({ mainHand: "臨時武器", improvisedDamageType: "slashing" }).then(result => result[0][2]), "1d4+3揮砍", "the player picks the improvised damage type");

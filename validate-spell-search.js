@@ -2659,7 +2659,9 @@ async function validateInventoryStacks(page) {
     const plain = { uid: "plain", itemId: "長劍", quantity: 1 };
     const inv = (...items) => ({ __inventory: { version: 1, items } });
     const load = (...items) => applyStateObject({ ...base, ...inv(...items) });
-    const options = id => [...document.getElementById(id).options].filter(option => option.value && !option.disabled).map(option => [option.textContent, option.value]);
+    // 只看物品欄的物品：徒手、臨時武器這類固定選項一律都在，這裡不列。
+    const options = id => [...document.getElementById(id).options].filter(option => option.value && !option.disabled && !isFixedHandChoice(option.value))
+      .map(option => [option.textContent, option.value]);
     const choose = (id, value) => {
       const select = document.getElementById(id);
       select.value = value;

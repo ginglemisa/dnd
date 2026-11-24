@@ -6734,6 +6734,8 @@ function applyStateObjectNow(data) {
   data = normalizeLegacyPactWeaponDamage(data);
   // 舊資料沒有角色卡的橡棍術開關：維持舊版自動套用（auto）。
   if (!Object.hasOwn(data, "shillelaghWeaponHand")) data = { ...data, shillelaghWeaponHand: "auto" };
+  // 臨時武器的「投擲」勾選：沒有這個欄位（舊資料、分享省略的 false）等於沒勾，不留上一張角色的勾選。
+  Object.values(IMPROVISED_THROWN_TOGGLES).forEach(id => { if (!Object.hasOwn(data, id)) data = { ...data, [id]: false }; });
   const prevAutosaveSuspended = autosaveSuspended;
   autosaveSuspended = true;
   const resumeHpTracking = window.twAnalytics?.suspendHpTracking?.();
