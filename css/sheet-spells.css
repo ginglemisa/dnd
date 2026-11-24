@@ -1467,7 +1467,9 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
 /* 自訂專長列旁的選項與武器精通下拉（feat-ui.js）：專長選單下方一行，放不下時換行。 */
 .user-feat-controls {
   display: flex;
+  flex: 1 0 100%;
   flex-wrap: wrap;
+  width: 100%;
   gap: 0.4rem 0.75rem;
   margin: 0.45rem 0 0.35rem;
 }

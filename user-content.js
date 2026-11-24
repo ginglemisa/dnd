@@ -1411,7 +1411,7 @@
       if (known) {
         row.kind = selectInput(`user-feat-condition-${index}`, Object.entries(PREREQUISITE_KINDS), condition?.kind || "ability");
         attachFieldMessage(row.kind);
-        row.abilityGroup = element("div", "user-content-abilities");
+        row.abilityGroup = element("div", "user-content-abilities user-content-condition__abilities");
         row.abilities = ABILITIES.map(([id, labelText]) => {
           const check = choice("checkbox", { id: `user-feat-condition-${index}-${id}`, value: id, checked: Boolean(condition?.abilities?.includes(id)), text: labelText });
           row.abilityGroup.appendChild(check.row);
@@ -1420,7 +1420,8 @@
         row.armor = selectInput(`user-feat-condition-${index}-armor`, Object.entries(ARMOR_TRAINING), condition?.armor || "medium");
         row.armor.setAttribute("aria-label", "需要哪一種護甲訓練");
         row.kind.addEventListener("change", syncConditions);
-        rowElement.append(row.kind, row.abilityGroup, row.armor, remove, fieldMessages.get(row.kind));
+        // 種類、護甲下拉與移除鈕在第一行，屬性勾選框換到下一行（桌機也放不下一行）。
+        rowElement.append(row.kind, row.armor, remove, row.abilityGroup, fieldMessages.get(row.kind));
       } else {
         // 之後的版本新增的條件：看不懂內容，原樣保留（判斷時當成不符合）。
         rowElement.append(element("span", "user-content-choice-text", "此版本無法辨識的條件（保留原樣）"), remove);

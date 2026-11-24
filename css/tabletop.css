@@ -1310,8 +1310,18 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   padding-top: 0;
 }
 
-.user-content-condition__remove {
+.user-content-condition > .user-content-condition__remove {
   margin-left: auto;
+}
+
+/* 同一行的文字標籤（「條件要」「豁免熟練」）不撐滿整行。 */
+.user-content-form .user-content-choice-row > label.user-content-choice-text {
+  display: inline;
+  width: auto;
+}
+
+.user-content-condition__abilities {
+  flex: 1 0 100%;
 }
 
 .user-content-form .user-content-choice-row > input[type="text"] {
