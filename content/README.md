@@ -67,7 +67,7 @@ VS Code 安裝 Red Hat 的「YAML」擴充套件後，會依檔案第一行的 `
 
 特性表「職業特性」欄預設列出當級能力的 `name`；要顯示不同文字（例如「動作如潮（一次使用）」）時寫 `tableName`。當級有子職能力時自動加上「子職特性」：只有子職能力時只顯示「子職特性」；另有職業能力、但不是選擇子職的等級（例如武僧 6 級「真力駐拳，子職特性」），接在職業能力之後。
 
-給予專長選擇的能力寫 `feat`：`level`（屬性值提升，存檔欄位為「職業-level-等級」）或 `style`（戰鬥風格專長）；網站依此決定哪些等級有專長選單，並把選單放進該能力段落。勾選後才給予戰鬥風格專長的選項（聖騎士、遊俠）改在選項寫 `featChoice: true`。
+給予專長選擇的能力寫 `feat`：`level`（屬性值提升，存檔欄位為「職業-level-等級」；19 級「傳奇恩惠」也寫 `feat: level`，選單照列一般專長，角色 19 級起另列 `type: epic` 的傳奇恩惠）或 `style`（戰鬥風格專長）；網站依此決定哪些等級有專長選單，並把選單放進該能力段落。勾選後才給予戰鬥風格專長的選項（聖騎士、遊俠）改在選項寫 `featChoice: true`。
 
 屬性值提升等有專長選單的能力，要接在選單之後的文字（例如 4 級的「施法補充」，額外戲法選單接在它後面）寫在 `afterFeatChoice`，寫法同 `text`；有 `tabletop`／`summary` 時須一併包含這段。額外戲法選單的標籤（例如「施法補充」，顯示為「施法補充：額外吟遊詩人戲法」）寫在同一能力的 `cantripChoiceLabel`，須與 `afterFeatChoice` 裡的粗體標籤一致；選單的等級取自該能力的 `level`。當級沒有可以掛的能力時（例如 10 級的「施法補充」），`cantripChoiceLabel` 寫在無名補充段落上，粗體標籤寫在它的 `text`，選單接在這段之後。該等級的特性表 `cantrips` 須比前一級多（建置會檢查），同一等級只能有一個。網站從 `classRules.cantripChoices` 讀取各等級的選單。
 
@@ -297,6 +297,7 @@ srd:
 - `primaryAbility`：`{ all: [敏捷, 感知] }` 顯示為「敏捷與感知」；`{ any: [力量, 敏捷] }` 顯示為「力量或敏捷」。
 - `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`。
 - `progression.<欄位>.format`：特性表顯示格式，`{}` 代入數值，例如 `+{}`（+2）、`{}d6`（1d6）、`1d{}`（1d8，數值是骰面）。
+- `progression.<欄位>.hidden: true`：不在職業頁特性表顯示這一欄，網站計算照常讀取。用在 SRD 特性表沒有這一欄、改以能力名稱標示次數的資源（例如戰士的 `actionSurgeUses`、`indomitableUses`，SRD 表寫「不屈（兩次使用）」）。仍須包含 1 級（還沒有時寫 `null`）。
 - 網站依欄位名稱讀取的特性表欄位：`cantrips`（戲法數量）、`preparedSpells`（準備法術數量）、`spellSlots1`～`spellSlots9`（各環法術位，網站讀到九環；開放某一環時要有該環的網站版法術，建置會檢查）；契約魔法（`pact`）為 `spellSlots`（法術位數量）與 `spellSlotLevel`（法術位環階）；契術師的 `invocations`（魔能祈喚數量）。改名會讓網站讀不到。
 - `hitDie`、`saves`、`spellcasting.progression` 也供網站計算生命值、豁免熟練與是否具施法能力；`skills` 供快速創角的技能選擇。
 - `weapons`、`armor`、`tools` 是創角頁的顯示文字；機制資料寫在 `proficiencies`，改其中一邊時另一邊要一併修改：
@@ -369,6 +370,25 @@ resource:
 ## 能力給予的法術
 
 `spells` 列出能力給予的法術（例如始終準備），`id` 是法術 ID，須存在於 `spell-id-baseline.json`；`freeUses` 是免費施放次數，可寫數字或特性表欄位名稱；`level` 是取得該法術的職業等級（省略時同能力等級，例如子職法術的 5 級、7 級）。
+
+能力讓玩家自己選法術、之後始終準備並可免費施放時（例如法師 18 級「爐火純青」、20 級「成名法術」）寫 `spellChoices`：
+
+```yaml
+spellChoices: {from: spellbook, use: at-will, castingTime: action, rings: [1, 2]}   # 爐火純青
+spellChoices: {from: spellbook, use: once, recover: short, rings: [3, 3]}         # 成名法術
+```
+
+| 欄位 | 說明 |
+| --- | --- |
+| `rings` | 每一格的法術環階，格數就是可選幾個法術。存檔鍵依序為「class-<能力 ID>-<序號>」（例如 `class-wizard-spell-mastery-1`），列在 `class-id-baseline.json` 的 `fields`。 |
+| `from` | `spellbook`（法師法術書裡的法術，只用於法師）或 `class`（本職業法表）。 |
+| `use` | `at-will`：以原環階隨意施放，升環時消耗更高環的法術位。`once`：每次休息可免費以原環階施放 1 次，其他時候消耗法術位。 |
+| `recover` | `use: once` 的免費次數何時恢復：`long`（長休，預設）、`short`（短休或長休）。 |
+| `castingTime` | 選填，只能選施法時間包含它的法術（`action`、`bonus-action`、`reaction`）。 |
+
+- 選單在角色能力視窗的該能力段落（`class-features-ui.js`），選擇存在 SpellManagement 的職業特性戲法（`__spellManagement.classFeatureCantrips`，autosave、JSON、分享都帶），職業切換時跟著職業選項記憶。網站經 `getClassSpellChoices()` 讀取。
+- 選好、且仍符合條件的法術由 `spell-sources.js` 加進法術清單（職業來源，不佔準備數量）；不符合條件（例如從法術書移除）的選擇保留並在選單標示「（不符合條件）」，但不給予法術，缺項提醒照常提醒。
+- 手動管理法術時不提供選單與法術（同其他來源法術）。
 
 子職能力的 `spells` 由網站自動加入角色的法術清單（目前子職、達到法術的等級才加入），環階取自法術資料。依下拉選單給予不同法術時（例如大地結社依地貌）改寫 `spellsByChoice`：
 
@@ -587,7 +607,7 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d10, cantripAt5: 2d10, damageType: fire, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, formula: 1d10, cantripAt5: 2d10, cantripAt11: 3d10, cantripAt17: 4d10, damageType: fire, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 向射程內一個生物或物體擲出火焰，對目標進行一次遠程法術攻擊
     - 命中時，目標受到1d10火焰傷害
@@ -631,7 +651,7 @@ en:
 | `site.tabletop` | 跑團版說明（跑團動作分頁與跑團法術詳情）；省略時用 `site.body`。目前沒有法術使用。 |
 | `site.wildCompanion` | 德魯伊荒野夥伴施放時的跑團說明（特例，只有 `find-familiar`）：`castingTime`、`components`（不含材料）、`duration`、`body`，學派與射程同法術。只有跑團的荒野夥伴動作與法術頁的荒野夥伴法術詳情使用；SRD 版、法術書、搜尋與其他職業仍是一般版本。 |
 | `srd.outcomes` | 只有 SRD 版（沒有 `site`）的法術從魔法物品施放時的擲骰資料，格式同 `site.outcomes`；只補施法當下就有骰子的法術（例如寒冰錐、醫療術），沒有骰子的不寫。不會讓法術變成角色可用的法術（沒有 `playable`，也不進 `spell-id-baseline.json`），畫面仍顯示 SRD 版。 |
-| `site.outcomes` | 跑團施法結果（擲骰按鈕）：`kind`（`damage`／`healing`／`temporary-hp`／`attack`）、`formula` 或 `fixed`、`cantripAt5`、`upcastDice`、`damageType`（或可選的 `damageTypes`）、`autoOnCast`（施法時自動擲骰）、`context` 等，欄位說明見格式定義。 |
+| `site.outcomes` | 跑團施法結果（擲骰按鈕）：`kind`（`damage`／`healing`／`temporary-hp`／`attack`）、`formula` 或 `fixed`、戲法升級的 `cantripAt5`／`cantripAt11`／`cantripAt17`（角色 5、11、17 級起改用的骰式）與 `repeatAt5`／`repeatAt11`／`repeatAt17`（次數，例如魔能爆的能量束；後一級須有前一級）、`upcastDice`、`damageType`（或可選的 `damageTypes`）、`autoOnCast`（施法時自動擲骰）、`context` 等，欄位說明見格式定義。 |
 
 - 建置檢查：格式、檔名、名稱不重複、成分與材料、觸發條件、`upcast` 與網站版說明、`outcomes` 的骰式與升環欄位，以及 `spell-id-baseline.json`（只列有 `site` 的法術；新增可用法術或移除 `site` 都須確認後更新基準檔）。
 - `npm run build` 產生根目錄的 `spell-content.generated.js`：`spellRules`（全部法術的規則；`playable` 為角色可用；只有 SRD 版的法術有 `srd.outcomes` 時也帶 `outcomes`，經 `SpellCatalog.getItemSpell()`／`resolveCastOutcomes()` 只供物品施法）、`spellText`（網站版的 `desc` 標頭＋說明、`header` 標頭各項、`tabletop`、`wildCompanion`）。網站經 `spell-list.js` 的 `SpellCatalog` 讀取，不從說明文字反推規則。`spell-srd.generated.js` 是 SRD 版的 HTML，網站第一次切到「SRD 版」時才載入，離線版內嵌。英文原文不寫進任何產生檔。

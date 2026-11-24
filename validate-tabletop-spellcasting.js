@@ -243,6 +243,15 @@ const rulesSandbox = { window: {} };
 vm.runInNewContext(`${fs.readFileSync("class-content.generated.js", "utf8")}\n${fs.readFileSync("character-rules.js", "utf8")}`, rulesSandbox);
 globalThis.getSpellSlotCounts = rulesSandbox.window.getSpellSlotCounts;
 globalThis.getDamageTypeLabel = rulesSandbox.window.getDamageTypeLabel;
+// 法師 11–20 級的法術位：11 級 6 環、13 級 7 環、15 級 8 環、17 級 9 環，18～20 級補到 SRD 特性表的數量。
+[
+  [10, [4, 3, 3, 3, 2, 0, 0, 0, 0]], [11, [4, 3, 3, 3, 2, 1, 0, 0, 0]], [13, [4, 3, 3, 3, 2, 1, 1, 0, 0]],
+  [15, [4, 3, 3, 3, 2, 1, 1, 1, 0]], [17, [4, 3, 3, 3, 2, 1, 1, 1, 1]], [18, [4, 3, 3, 3, 3, 1, 1, 1, 1]],
+  [19, [4, 3, 3, 3, 3, 2, 1, 1, 1]], [20, [4, 3, 3, 3, 3, 2, 2, 1, 1]]
+].forEach(([level, slots]) => {
+  assert.deepEqual([...rulesSandbox.window.getSpellSlotCounts("wizard", level)].slice(0, 9).map(count => count || 0), slots, `法師 ${level} 級法術位`);
+});
+assert.equal(rulesSandbox.window.getPreparedSpellLimit("wizard", 20), 25, "法師 20 級準備 25 個法術");
 // 橡棍術的戲法升級：傷害骰 1d8 → 5 級 1d10 → 11 級 1d12 → 17 級 2d6。
 [[1, "1d8"], [5, "1d10"], [10, "1d10"], [11, "1d12"], [16, "1d12"], [17, "2d6"], [20, "2d6"]].forEach(([level, die]) => {
   const effect = rulesSandbox.window.getShillelaghWeaponEffect({ weaponName: "長棍", isPrepared: true, level, strengthModifier: 1, spellcastingModifier: 3 });

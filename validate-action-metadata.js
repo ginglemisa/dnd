@@ -327,8 +327,13 @@ const additions = {
   paladin: [["action", 3, "等級 3：祝聖武器（奉獻子職）"]]
 };
 
+// 依等級換名稱的按鈕（內容檔 actions[].label.byLevel）：從該等級起的按鈕文字。
+const levelLabels = {
+  "dynamic-action-fighter-113ebtz": { 11: "等級 11：兩次額外攻擊", 20: "等級 20：三次額外攻擊" }
+};
+
 async function verifyCoverage(page) {
-  return page.evaluate(({ baseline, additions, personalizedClasses }) => {
+  return page.evaluate(({ baseline, additions, personalizedClasses, levelLabels }) => {
     let assertions = 0;
     function check(condition, message) { assertions++; if (!condition) throw new Error(message); }
     const modes = ["basic", "action", "bonus", "reaction", "movement"];
@@ -345,7 +350,7 @@ async function verifyCoverage(page) {
     }
     for (const name of Object.keys(classFeatures)) {
       check(Object.hasOwn(baseline.classes, name), `${name}: class missing from audit`);
-      for (let level = 1; level <= 10; level++) {
+      for (let level = 1; level <= (classRules[name]?.maxLevel || 10); level++) {
         setClass(name, level);
         const expected = (personalizedClasses[name] || [...baseline.classes[name], ...(additions[name] || [])])
           .filter(r => r[1] <= level && !String(r[3] || "").includes("1iw4zkg"));
@@ -355,7 +360,8 @@ async function verifyCoverage(page) {
           const wanted = expected.filter(r => r[0] === mode);
           check(actual.length === wanted.length, `${name} ${level} ${mode}: unexpected class/subclass actions`);
           for (const [, , label, key] of wanted) {
-            const expectedLabel = name === "cleric" && label === "等級 2：驅散不死生物" && level >= 5 ? "等級 5：焚燒不死生物" : label;
+            const renamed = Object.entries(levelLabels[key] || {}).filter(([from]) => level >= Number(from)).pop()?.[1];
+            const expectedLabel = name === "cleric" && label === "等級 2：驅散不死生物" && level >= 5 ? "等級 5：焚燒不死生物" : renamed || label;
             check(actual.some(e => e.label === expectedLabel && (!key || e.key === key)), `${name} ${level}: missing ${expectedLabel} / legacy key`);
           }
           unique(mode);
@@ -449,6 +455,21 @@ async function verifyCoverage(page) {
       check(wind.includes(`1d10 + ${level}`) && wind.includes("戰術轉移") === (level >= 5), "Second Wind scales and includes Tactical Shift at level 5");
       check(wind.includes(`使用次數：${level >= 4 ? 3 : 2} 次`), "Second Wind shows current uses");
       check(!classOption("bonus", "戰術轉移") && !!classOption("movement", "戰術轉移") === (level >= 5), "Tactical Shift uses Movement shortcut");
+    }
+    // 戰士 11–20 級：額外攻擊的按鈕名稱與次數、動作如潮與不屈的次數（按鈕說明與跑團資源）。
+    for (const [level, attacks, label, surge, indomitable] of [
+      [10, 2, "等級 5：額外攻擊", 1, 1], [11, 3, "等級 11：兩次額外攻擊", 1, 1], [13, 3, "等級 11：兩次額外攻擊", 1, 2],
+      [17, 3, "等級 11：兩次額外攻擊", 2, 3], [20, 4, "等級 20：三次額外攻擊", 2, 3]
+    ]) {
+      setClass("fighter", level);
+      const attack = options("action", "職業").find(o => o.key === "dynamic-action-fighter-113ebtz");
+      check(attack?.label === label && attack.description.includes(`可以攻擊 ${attacks} 次`), `Fighter ${level}: Extra Attack button shows ${attacks} attacks`);
+      check(classOption("action", "動作如潮").description.includes(`使用次數：${surge} 次`)
+        && classOption("action", "動作如潮").description.includes("每回合最多 1 次") === (level >= 17), `Fighter ${level}: Action Surge shows ${surge} uses`);
+      check(classOption("bonus", "回氣").description.includes("使用次數：4 次"), `Fighter ${level}: Second Wind stays at 4 uses`);
+      const specs = TabletopMode.getRestContext().specs;
+      check(specs.find(spec => spec.key === "fighter-action-surge")?.maximum === surge
+        && specs.find(spec => spec.key === "fighter-indomitable")?.maximum === indomitable, `Fighter ${level}: Action Surge ${surge} and Indomitable ${indomitable} resources`);
     }
     setClass("paladin", 5);
     for (const score of ["18", "10", "8", ""]) {
@@ -639,7 +660,7 @@ async function verifyCoverage(page) {
     }
     window.SpellManagement = originalSpellManagement;
     return assertions;
-  }, { baseline, additions, personalizedClasses });
+  }, { baseline, additions, personalizedClasses, levelLabels });
 }
 
 async function importCharacterJson(page, name, data) {

@@ -818,6 +818,54 @@ async function verifySpellManagement(page) {
   console.log("Management: uninterrupted class switching, current-list/empty guidance, independent class/manual memories, non-destructive modes and four required selections passed.");
 }
 
+// 法師 18 級爐火純青、20 級成名法術（內容檔 spellChoices）：從法術書自選，存在 __spellManagement.classFeatureCantrips，
+// 給予的來源法術依施放方式與恢復時機；書裡移除或等級不足時不給予；autosave、JSON 與分享都能還原。
+async function verifyWizardSpellChoices(page) {
+  const book = ["magic-missile", "shield", "invisibility", "misty-step", "fireball", "counterspell", "haste"];
+  const chosen = { "class-wizard-spell-mastery-1": "magic-missile", "class-wizard-spell-mastery-2": "invisibility",
+    "class-wizard-signature-spells-1": "fireball", "class-wizard-signature-spells-2": "haste" };
+  const state = modern({ class: "wizard", level: "20", int: "18", __wizardSpellbook: { version: 2, wizardSpellIds: book, manualSpellIds: [] } });
+  state.__spellManagement.classFeatureCantrips = chosen;
+  await apply(page, state);
+  const sources = () => page.evaluate(() => SpellManagement.getEntries({ availableOnly: true })
+    .filter(entry => /^class-wizard-(?:spell-mastery|signature-spells)-/.test(entry.sourceKey))
+    .map(entry => [entry.sourceKey, entry.spellId, entry.castMode, entry.freeUsesRecover || ""]));
+  assert.deepEqual(await sources(), [
+    ["class-wizard-spell-mastery-1", "magic-missile", "at-will-or-slot", ""],
+    ["class-wizard-spell-mastery-2", "invisibility", "at-will-or-slot", ""],
+    ["class-wizard-signature-spells-1", "fireball", "free-or-slot", "short"],
+    ["class-wizard-signature-spells-2", "haste", "free-or-slot", "short"]
+  ], "Spell Mastery and Signature Spells grant the chosen spellbook spells");
+  const restSpecs = await page.evaluate(() => TabletopMode.getRestContext().specs
+    .filter(spec => spec.key.startsWith("free-class-wizard-signature-spells-")).map(spec => spec.recovery.shortRest));
+  assert.deepEqual(restSpecs, ["all", "all"], "Signature Spells free casts recover on a short rest");
+  const issues = () => page.evaluate(() => getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => /爐火純青|成名法術/.test(message)));
+  assert.deepEqual(await issues(), [], "complete spell choices raise no reminder");
+  // 爐火純青限施法時間 1 個動作：迷蹤步（附贈動作）不能選。
+  const candidates = await page.evaluate(() => getClassSpellChoices("wizard", 20).map(choice => choice.slots
+    .map(slot => getClassSpellChoiceCandidates("wizard", choice, slot.ring).map(spell => spell.spellId))));
+  assert.deepEqual(candidates, [[["magic-missile"], ["invisibility"]], [["counterspell", "fireball", "haste"], ["counterspell", "fireball", "haste"]]],
+    "choices list only spellbook spells of the ring and casting time");
+  const saved = await page.evaluate(() => JSON.parse(JSON.stringify(collectStateObject())));
+  const shared = await page.evaluate(() => JSON.parse(JSON.stringify(collectShareState())));
+  // 從法術書移除後不再給予，選擇保留並提醒；放回書裡就恢復。
+  await page.evaluate(() => Spellbook.setState({ version: 2, wizardSpellIds: ["magic-missile", "invisibility", "haste"], manualSpellIds: [] }));
+  assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "haste"], "a spell removed from the spellbook stops being granted");
+  assert.deepEqual(await issues(), ["法師成名法術尚未選完。"], "an ineligible choice is reminded");
+  await selectCharacter(page, "level", "19");
+  assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility"], "Signature Spells waits for level 20");
+  await selectCharacter(page, "level", "17");
+  assert.deepEqual(await sources(), [], "Spell Mastery waits for level 18");
+  for (const [label, data] of [["JSON", saved], ["share", shared]]) {
+    await apply(page, data);
+    assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "fireball", "haste"], `${label} restores the chosen spells`);
+  }
+  await page.evaluate(() => saveAllFields());
+  await page.reload();
+  await page.waitForFunction(() => !!window.SpellManagement && !!window.TabletopMode);
+  assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "fireball", "haste"], "autosave restores the chosen spells");
+}
+
 async function verifyAutomaticSourceCleanup(page) {
   const set = state => apply(page, modern(state));
   await set({ class: "fighter", level: "8", race: "gnome", "gnome-lineage": "forest_gnome" });
@@ -1226,7 +1274,11 @@ async function verifyPreparedRingRange(page) {
   await page.locator("#spell-search-result-list button", { hasText: "Chain Lightning" }).click();
   await page.locator(".quick-build-spell-prepare-confirm").click();
   const tooLow = page.getByRole("dialog", { name: "等級不足", exact: true });
-  assert.match(await tooLow.innerText(), /法師：目前支援的等級尚未開放/u, "sixth-level spells explain that the supported levels do not reach them");
+  const tooLowText = await tooLow.innerText();
+  assert.match(tooLowText, /法師：11 級起/u, "sixth-level spells name the wizard level that unlocks them");
+  // 還沒開放到 11 級的職業（依內容檔 maxLevel）說明支援的等級還不到；開放後改列「11 級起」。
+  const sorcererMax = await page.evaluate(() => classRules.sorcerer.maxLevel);
+  assert.match(tooLowText, sorcererMax >= 11 ? /術士：11 級起/u : /術士：目前支援的等級尚未開放/u, "sixth-level spells explain classes whose supported levels do not reach them");
   await tooLow.getByRole("button", { name: "關閉", exact: true }).click();
   assert.deepEqual(await playerIds(page), beforeHighRing, "a wizard without sixth-level slots cannot prepare Chain Lightning");
   await page.locator("#spell-search").fill("");
@@ -2639,6 +2691,7 @@ async function main() {
     await verifyClearPreparedSpells(page);
     await verifySpellManagement(page);
     await verifyAutomaticSourceCleanup(page);
+    await verifyWizardSpellChoices(page);
     await verifyUnavailableSpellRows(page);
     await verifyPreparedPicker(page);
     await verifyPreparedRingRange(page);

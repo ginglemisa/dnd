@@ -3923,7 +3923,8 @@ async function verifyCharacterFeatureLevelNav(browser, url) {
 
     // SRD 版、未選等級：列出 1–20 級，五格都啟用；子職捲到接在職業能力之後的子職標題。
     await set("level", "");
-    assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "subclass"], "網站版 has no content above level 10; 子職 stays usable with a blank level");
+    // 網站版只啟用有內容的區段：戰士開放到 20 級，各區段都有網站版能力。
+    assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "11-16", "17-20", "subclass"], "網站版 enables every range the fighter's content reaches; 子職 stays usable with a blank level");
     await modal.locator('#class-abilities-panel .class-version-switch [data-spell-version="srd"]').click();
     await modal.locator("#classFeaturesSrd .spell-version__attribution").waitFor();
     assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "11-16", "17-20", "subclass"], "SRD 版 without a level enables every range");
@@ -7024,8 +7025,8 @@ async function verifyClassPicks(browser, url) {
     let current = await slots(page);
     assert.deepEqual(current.map(slot => [slot.id, slot.hidden]), [
       ["fighter-weapon-mastery-pick-1", false], ["fighter-weapon-mastery-pick-2", false], ["fighter-weapon-mastery-pick-3", false], ["fighter-weapon-mastery-pick-4", true],
-      ["fighter-weapon-mastery-pick-5", true]
-    ], "fighter shows three mastery selects at level 1");
+      ["fighter-weapon-mastery-pick-5", true], ["fighter-weapon-mastery-pick-6", true]
+    ], "fighter shows three mastery selects at level 1 (six fields up to level 16)");
     assert.ok(["長劍", "巨劍", "短弓", "鞭"].every(name => current[0].options.includes(name)) && !current[0].options.includes("武藝"), "fighter can choose proficient weapons with masteries");
     assert.ok((await issues(page)).includes("戰士武器精通尚未選完（0/3）。"), "missing masteries are reminded");
     assert.equal(await badge(page, "長劍"), "削弱", "without any chosen mastery every proficient weapon keeps its badge");
@@ -7059,27 +7060,27 @@ async function verifyClassPicks(browser, url) {
     await choose(page, "fighter-weapon-mastery-pick-4", "戰錘");
     await page.locator("#level").selectOption("1");
     current = await slots(page);
-    assert.deepEqual(current.map(slot => [slot.value, slot.hidden]), [["長劍", false], ["巨劍", false], ["長弓", false], ["戰錘", true], ["", true]], "a higher-level mastery stays saved while hidden");
+    assert.deepEqual(current.map(slot => [slot.value, slot.hidden]), [["長劍", false], ["巨劍", false], ["長弓", false], ["戰錘", true], ["", true], ["", true]], "a higher-level mastery stays saved while hidden");
 
     // Autosave, JSON with the class after the selects, and share restore the choices.
     await page.evaluate(() => saveAllFields());
     await page.reload();
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
-    assert.deepEqual((await slots(page)).map(slot => slot.value), ["長劍", "巨劍", "長弓", "戰錘", ""], "autosave restores masteries");
+    assert.deepEqual((await slots(page)).map(slot => slot.value), ["長劍", "巨劍", "長弓", "戰錘", "", ""], "autosave restores masteries");
     await page.evaluate(blank => {
       const data = collectStateObject();
       const picks = Object.fromEntries(Object.entries(data).filter(([id]) => id.startsWith("fighter-weapon-mastery-pick-")));
       applyStateObject({ ...blank, class: "wizard", level: "1" });
       applyStateObject({ ...picks, ...blank, level: "4", class: "fighter" });
     }, blank);
-    assert.deepEqual((await slots(page)).map(slot => [slot.value, slot.hidden]), [["長劍", false], ["巨劍", false], ["長弓", false], ["戰錘", false], ["", true]], "JSON restores masteries regardless of field order");
+    assert.deepEqual((await slots(page)).map(slot => [slot.value, slot.hidden]), [["長劍", false], ["巨劍", false], ["長弓", false], ["戰錘", false], ["", true], ["", true]], "JSON restores masteries regardless of field order");
     const hash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
     const shared = await newUiPage(browser);
     try {
       const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
       await open(shared, sharedUrl.href);
       assert.deepEqual(await shared.evaluate(() => [window.SHARE_MODE, ...Array.from(document.querySelectorAll("#classFeatures select[data-class-pick]"), select => select.value)]),
-        [true, "長劍", "巨劍", "長弓", "戰錘", ""], "share restores masteries");
+        [true, "長劍", "巨劍", "長弓", "戰錘", "", ""], "share restores masteries");
     } finally { await shared.close(); }
 
     // 戰術大師（9 級，內容檔 masteryOptions）：跑團武器備註在武器本身的精通後面列出可以換成的精通，和武器重複的不列；
