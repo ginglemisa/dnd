@@ -124,7 +124,7 @@ advantage: [運動, 先攻]
 - `append: [能力 ID]`：達到該能力等級後，把那個能力的跑團段落接在這個按鈕的說明後面（例如偷襲接靈巧打擊、妙手的神出鬼沒）。職業能力的按鈕可以接子職能力，網站只在選了那個子職時接上；子職能力的按鈕不可接其他子職的能力（建置會檢查）。
 - `tabletopHidden: true`：跑團模式不顯示此按鈕（例如本能飛撲已併入狂暴說明，只保留 key 給舊偏好）；`tabletopAlso: action`：跑團模式另外在該分頁顯示同一個按鈕（例如吟遊詩人激勵也列在動作分頁）。
 - 魔能祈喚本身的按鈕（例如刃之魔契、鏈主賦能）寫在契術師附錄的小節，加上 `source: invocation`：按鈕來源顯示「魔能祈喚」，說明為整段祈喚文字，須已選擇該祈喚。
-- 武器攻擊備註：選項的 `attackNote` 在勾選且達到能力等級時自動加進主手／副手攻擊備註。
+- 武器攻擊備註：選項的 `attackNote` 在勾選且達到能力等級時自動加進主手／副手攻擊備註。不需勾選、達到等級就生效的能力（聖騎士 11 級聖光打擊）把 `attackNote` 寫在能力本身；只對近戰武器有效時加 `attackNoteWeapons: melee`（遠程武器不加，手動填寫的攻擊名稱對不到遠程武器時當作近戰）。同樣列在基準檔、不可改字。
 - 由 `tabletop-druid.js` 操作的按鈕寫 `druidOperation`：`shape`（荒野形態變形）、`companion`（荒野夥伴）、`aid`（大地之援）。
 - 卡片選項（`optionStyle: cards`，且沒有選項層 `actions`）的 `text` 可空一行分成多段：第一段接在勾選框之後，其餘段落接在卡片標題列下方（例如原初使命的巫祝）。
 
@@ -633,7 +633,7 @@ en:
 | `formerNames` | 有網站版的法術改過中文名時，列出舊名（例如真擊術 `[ 克敵機先 ]`）。舊存檔記的「舊名」「舊名 英文名」仍轉成同一個 ID；不顯示在畫面上，也不可與任何法術的名稱重複。 |
 | `source` | 內容來源：`srd`（須有 `srd` 區塊）、`extended`（本站撰寫）、`private`（私人內容包）。 |
 | `level`、`school` | 環階（0 為戲法）；學派：`abjuration` 防護、`conjuration` 咒法、`divination` 預言、`enchantment` 惑控、`evocation` 塑能、`illusion` 幻術、`necromancy` 死靈、`transmutation` 變化。 |
-| `classes` | 哪些職業的法表有此法術。法表內依環階、再依 ID 排序，不另寫順序。有 `site` 的法術以網站法表為準；SRD 的職業清單不同時（例如網站法表刻意不列聖騎士、遊俠的三、四環法術），另寫在 `srd.classes`。 |
+| `classes` | 哪些職業的法表有此法術。法表內依環階、再依 ID 排序，不另寫順序。有 `site` 的法術以網站法表為準；SRD 的職業清單不同時，另寫在 `srd.classes`（聖騎士、遊俠開放到 20 級後，四、五環法術已照 SRD 列入網站法表，目前沒有法術用到）。 |
 | `castingTime` | 施法時間，可有多個：`action`、`bonus-action`、`reaction`、`{ minutes: N }`、`{ hours: N }`。例如植物滋長 `[ action, { hours: 8 } ]` 顯示「動作或8小時」。跑團的動作／附贈／反應分頁與法術按鈕上的小標依此決定。 |
 | `ritual` | `true`：可儀式施法（顯示「或儀式」）。 |
 | `range` | `self` 自身、`touch` 觸及、`sight` 視線內、`unlimited` 無限、`special` 特殊、`{ feet: N }`、`{ miles: N }`。 |

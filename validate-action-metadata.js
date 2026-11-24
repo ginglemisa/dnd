@@ -282,7 +282,8 @@ const personalizedClasses = {
     ["bonus",3,"等級 3：神聖感知","dynamic-bonus-paladin-curated-divine-sense"],
     ["action",3,"等級 3：祝聖武器（奉獻子職）","dynamic-action-paladin-curated-sacred-weapon"],
     ["action",5,"等級 5：額外攻擊","dynamic-action-paladin-curated-extra-attack"],
-    ["action",9,"等級 9：聖威懾敵","dynamic-action-paladin-curated-abjure-foes"]
+    ["action",9,"等級 9：聖威懾敵","dynamic-action-paladin-curated-abjure-foes"],
+    ["bonus",20,"等級 20：聖潔光輪（奉獻子職）","dynamic-bonus-paladin-curated-holy-nimbus"]
   ],
   rogue: [
     ["action",1,"等級 1：偷襲","dynamic-action-rogue-curated-sneak-attack"],
@@ -305,7 +306,9 @@ const personalizedClasses = {
     ["action",5,"等級 5：額外攻擊","dynamic-action-ranger-113ebtz"],
     ["movement",6,"等級 6：越野","dynamic-movement-ranger-bulhou"],
     ["action",7,"等級 7：防守戰術（獵人子職）","dynamic-action-ranger-p55ifk"],
-    ["action",10,"等級 10：不知疲倦","dynamic-action-ranger-curated-tireless"]
+    ["action",10,"等級 10：不知疲倦","dynamic-action-ranger-curated-tireless"],
+    ["bonus",14,"等級 14：自然帷幕","dynamic-bonus-ranger-curated-natures-veil"],
+    ["reaction",15,"等級 15：卓越狩獵防禦（獵人子職）","dynamic-reaction-ranger-curated-superior-hunters-defense"]
   ],
   warlock: [
     ["action",2,"等級 2：祕法回流","dynamic-action-warlock-curated-arcane-recovery"],
@@ -516,6 +519,30 @@ async function verifyCoverage(page) {
       check(sneak.includes("悶棍") === (level >= 14) && (level < 14 || sneak.includes(`豁免 DC 為 ${8 + 4 + (level >= 17 ? 6 : 5)}`)), `Rogue ${level}: Devious Strikes with current DC`);
       const luck = TabletopMode.getRestContext().specs.find(spec => spec.key === "rogue-stroke-of-luck");
       check(level >= 20 ? luck?.maximum === 1 && luck.recovery.shortRest === "all" : !luck, `Rogue ${level}: Stroke of Luck resource`);
+    }
+    // 聖騎士 11–20 級：聖療池、復原聖療接在聖療說明、引導神力 11 級 3 次、聖潔光輪（20 級，魅力調整值＋熟練加值）。
+    el("cha").value = "18";
+    for (const level of [10, 11, 13, 14, 17, 18, 19, 20]) {
+      setClass("paladin", level);
+      const lay = classOption("bonus", "聖療").description;
+      check(lay.includes(`「${level * 5}」點`), `Paladin ${level}: Lay On Hands pool`);
+      check(lay.includes("移除一種或多種下列狀態") === (level >= 14), `Paladin ${level}: Restoring Touch folded into Lay On Hands at 14`);
+      const specs = TabletopMode.getRestContext().specs;
+      check(specs.find(spec => spec.key === "paladin-channel-divinity")?.maximum === (level >= 11 ? 3 : 2), `Paladin ${level}: Channel Divinity uses`);
+      check(specs.find(spec => spec.key === "paladin-lay-on-hands")?.maximum === level * 5, `Paladin ${level}: Lay On Hands resource`);
+      const nimbus = classOption("bonus", "聖潔光輪");
+      check(!!nimbus === (level >= 20) && !!specs.find(spec => spec.key === "paladin-holy-nimbus") === (level >= 20), `Paladin ${level}: Holy Nimbus button and resource at 20`);
+      if (nimbus) check(nimbus.description.includes("「10」點的光耀傷害"), `Paladin ${level}: Holy Nimbus damage uses CHA + proficiency`);
+    }
+    // 遊俠 11–20 級：宿敵次數 13／17 級、自然帷幕（14 級，感知調整值次數）、卓越狩獵防禦（15 級反應）。
+    el("wis").value = "16";
+    for (const level of [10, 11, 13, 14, 15, 17, 20]) {
+      setClass("ranger", level);
+      check(getClassProgressionValue("ranger", "favoredEnemy", level) === (level >= 17 ? 6 : level >= 13 ? 5 : 4), `Ranger ${level}: Favored Enemy free casts`);
+      const veil = classOption("bonus", "自然帷幕");
+      check(!!veil === (level >= 14) && (!veil || veil.description.includes("使用次數：3 次")), `Ranger ${level}: Nature's Veil at 14 with WIS uses`);
+      check(TabletopMode.getRestContext().specs.find(spec => spec.key === "ranger-natures-veil")?.maximum === (level >= 14 ? 3 : undefined), `Ranger ${level}: Nature's Veil resource`);
+      check(!!classOption("reaction", "卓越狩獵防禦") === (level >= 15), `Ranger ${level}: Superior Hunter's Defense reaction at 15`);
     }
     setClass("paladin", 5);
     for (const score of ["18", "10", "8", ""]) {
@@ -1308,6 +1335,27 @@ async function verifyEquipmentLoadout(browser, url) {
       return [...at14, document.getElementById("atk-main-note").value];
     });
     assert.deepEqual(divineNotes, ["+2d8光/黯傷害", "+2d8光/黯傷害", "+1d8光/黯傷害"], "Improved Blessed Strikes swaps the managed attack note");
+    // 聖光打擊（聖騎士 11 級）：不用勾選，近戰武器的攻擊備註自動加「+1d8光耀傷害」；遠程武器、10 級以下不加，舊字串清掉。
+    const radiantNotes = await page.evaluate(() => {
+      const base = { __spellManagement: { version: 2, manual: true, entries: [] }, class: "paladin", offHandAsMain: false, main2Shield: false, "weapon-attack-automation": true };
+      const notes = () => [document.getElementById("atk-main-note").value, document.getElementById("atk-off-note").value];
+      applyStateObject({ ...base, level: "11", mainHand: "長劍", offHand: "" });
+      const melee = notes();
+      applyStateObject({ ...base, level: "11", mainHand: "短劍", offHand: "匕首" });
+      const twoWeapons = notes();
+      applyStateObject({ ...base, level: "11", mainHand: "長弓", offHand: "", "atk-main-note": "+1d8光耀傷害" });
+      const ranged = notes();
+      applyStateObject({ ...base, level: "10", mainHand: "長劍", offHand: "", "atk-main-note": "+1d8光耀傷害" });
+      const tooLow = notes();
+      applyStateObject({ ...base, level: "11", "weapon-attack-automation": false, mainHand: "", offHand: "", "atk-main-name": "輕弩", "atk-off-name": "自訂戰錘", "atk-main-note": "", "atk-off-note": "" });
+      const manual = notes();
+      // 後面的案例沿用武器攻擊自動化，先改回來。
+      applyStateObject({ ...base, level: "11", mainHand: "", offHand: "", "atk-main-note": "", "atk-off-note": "" });
+      return { melee, twoWeapons, ranged, tooLow, manual };
+    });
+    assert.deepEqual(radiantNotes, {
+      melee: ["+1d8光耀傷害", ""], twoWeapons: ["+1d8光耀傷害", "+1d8光耀傷害"], ranged: ["", ""], tooLow: ["", ""], manual: ["", "+1d8光耀傷害"]
+    }, "Radiant Strikes adds its note to melee weapon attacks from level 11");
 
     // 未熟練盾牌不加 AC；警告依武器／盾牌／護甲開啟不同說明，隱匿與劣勢沿用技能說明。
     await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] }, class: "wizard", mainHand: "長劍", offHand: "盾牌", offHandAsMain: false, armor: "環甲" }));
@@ -3695,6 +3743,36 @@ async function verifyConditionEffects(browser, url) {
     await page.evaluate(() => TabletopMode.applyState({ activeConditions: [] }));
     assert.deepEqual(await tabletopSaves(), withAura, "aura bonus returns after incapacitation ends");
     assert.deepEqual(await sheetSaves(), sheetBase, "tabletop aura never changes sheet saves");
+    // 18 級靈氣擴張：總覽的守護靈氣改為 30 呎，豁免加值照舊。
+    const auraText = () => page.evaluate(() => document.getElementById("tabletop-overview-rule-summary")?.textContent || "");
+    await setFields({ level: "17" });
+    await page.evaluate(() => { fillSaves(); TabletopMode.applyState({ activeConditions: [] }); TabletopMode.setPanel("overview"); });
+    assert.match(await auraText(), /你與 10 呎內盟友的豁免 \+3/u, "level 17 aura stays 10 feet");
+    await setFields({ level: "18" });
+    await page.evaluate(() => { fillSaves(); TabletopMode.applyState({ activeConditions: [] }); TabletopMode.setPanel("overview"); });
+    assert.match(await auraText(), /你與 30 呎內盟友的豁免 \+3/u, "Aura Expansion widens the aura to 30 feet at 18");
+    // 遊俠 13 級頑強追獵：專注於獵人印記時受傷不提醒專注豁免；其他法術照常提醒。
+    const reminders = await page.evaluate(() => {
+      const remind = TabletopMode.logic.appendConcentrationSaveReminder;
+      const result = [];
+      for (const level of ["12", "13"]) {
+        document.getElementById("class").value = "ranger";
+        document.getElementById("level").value = level;
+        document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true }));
+        TabletopMode.applyState({ concentrationSpellId: "hunters-mark" });
+        result.push(remind("受到 30 點傷害。", 30));
+        TabletopMode.applyState({ concentrationSpellId: "bless" });
+        result.push(remind("受到 30 點傷害。", 30));
+      }
+      TabletopMode.applyState({ concentrationSpellId: "" });
+      return result;
+    });
+    assert.deepEqual(reminders, [
+      "受到 30 點傷害。專注中受傷，請進行體質豁免，難度 15。",
+      "受到 30 點傷害。專注中受傷，請進行體質豁免，難度 15。",
+      "受到 30 點傷害。頑強追獵：獵人印記的專注不會因受傷中斷。",
+      "受到 30 點傷害。專注中受傷，請進行體質豁免，難度 15。"
+    ], "Relentless Hunter skips the concentration reminder for Hunter's Mark only");
     await setFields({ class: "wizard", level: "5", cha: originalCha });
     await page.evaluate(() => { fillSaves(); TabletopMode.applyState({ activeConditions: [] }); });
 

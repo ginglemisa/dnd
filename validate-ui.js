@@ -4552,7 +4552,7 @@ async function verifyFeatureReferences(browser, url) {
       // 11–20 級：持久狂暴（昏迷、失能）、懾人氣勢（恐慌）、卓越護體（失能）、詭詐打擊（昏迷、失明）、飄忽不定（失能）、自然聖域（失能）。
       const conditionCounts = {
         barbarian: 7, bard: 2, cleric: 3, druid: 3, fighter: 0, monk: 9,
-        paladin: 7, ranger: 1, rogue: 8, sorcerer: 0, warlock: 1, wizard: 0,
+        paladin: 13, ranger: 2, rogue: 8, sorcerer: 0, warlock: 1, wizard: 0,
         dragonborn: 1, dwarf: 1, elf: 1, gnome: 0, goliath: 2, halfling: 1, human: 0, orc: 0, tiefling: 0
       };
       for (const [name, expected] of Object.entries(conditionCounts)) {
@@ -4605,7 +4605,7 @@ async function verifyFeatureReferences(browser, url) {
       if (createDndConditionTip("unknown") !== null || renderSkillPopupHtml(null, "unknown") !== "") failures.push("unknown condition key");
       if (createDndConditionTip("frightened", "恐懼").textContent !== "恐懼") failures.push("condition alias label");
       for (const [name, html, count] of [
-        ["barbarian", classFeatures.barbarian, 1], ["ranger", classFeatures.ranger, 1],
+        ["barbarian", classFeatures.barbarian, 1], ["ranger", classFeatures.ranger, 2],
         ["sorcerer", classFeatures.sorcerer, 1], ["warlock", classFeatures.warlock, 2],
         ["dragonborn", raceText.dragonborn.html, 1], ["tiefling", raceText.tiefling.html, 3]
       ]) {
