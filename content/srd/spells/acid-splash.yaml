@@ -12,11 +12,11 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, formula: 1d6, cantripAt5: 2d6, damageType: acid, autoOnCast: true, context: 豁免依規則處理 }
+    - { kind: damage, formula: 1d6, cantripAt5: 2d6, cantripAt11: 3d6, cantripAt17: 4d6, damageType: acid, autoOnCast: true, context: 豁免依規則處理 }
   body: |-
     - 在射程內一點創造一個酸液泡泡，於該處爆炸成半徑5呎的球形區域
     - 區域內每個生物須進行敏捷豁免；失敗時受到1d6強酸傷害
-    - 戲法升級：5級時傷害提升為2d6
+    - 戲法升級：5級時傷害提升為2d6，11級為3d6，17級為4d6
 srd:
   body: |-
     你在射程內的一點創造一顆酸液氣泡，它會在該處爆裂，形成半徑5呎的球形區域。該球形區域內的每個生物都必須成功通過敏捷豁免，否則受到1d6強酸傷害。

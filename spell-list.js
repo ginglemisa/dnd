@@ -75,6 +75,13 @@ globalThis.SpellCatalog = (() => {
     return `${expression}${value < 0 ? "" : "+"}${value}`;
   }
 
+  // 戲法升級：角色 5、11、17 級起改用的骰式（cantripAt5／11／17）或次數（repeatAt5／11／17），取已達到的最高一級。
+  const CANTRIP_UPGRADE_LEVELS = Object.freeze([17, 11, 5]);
+  function getCantripTierValue(outcome, prefix, characterLevel) {
+    const tier = CANTRIP_UPGRADE_LEVELS.find(level => characterLevel >= level && outcome?.[`${prefix}${level}`]);
+    return tier ? outcome[`${prefix}${tier}`] : null;
+  }
+
   function resolveCastOutcomes(spellId, options = {}) {
     const spell = typeof spellId === "string" && Object.hasOwn(spellRules, spellId) ? spellRules[spellId] : null;
     if (!spell) return Object.freeze([]);
@@ -88,9 +95,7 @@ globalThis.SpellCatalog = (() => {
     const resolved = [];
 
     (outcomeMetadataBySpellId[spellId] || []).forEach((outcome, outcomeIndex) => {
-      let expression = characterLevel >= 5 && outcome.cantripAt5
-        ? outcome.cantripAt5
-        : outcome.formula || "";
+      let expression = getCantripTierValue(outcome, "cantripAt", characterLevel) || outcome.formula || "";
       const slotDifference = Math.max(0, effectiveLevel - spell.level);
       if (expression && outcome.upcastDice) {
         expression = appendExpressionTerm(expression, outcome.upcastDice, slotDifference);
@@ -116,7 +121,7 @@ globalThis.SpellCatalog = (() => {
         ? options.damageType
         : outcome.damageType || outcome.damageTypes?.[0] || "";
       let repeat = Math.max(1, Number.parseInt(outcome.repeat, 10) || 1);
-      if (characterLevel >= 5 && outcome.repeatAt5) repeat = Math.max(repeat, outcome.repeatAt5);
+      repeat = Math.max(repeat, getCantripTierValue(outcome, "repeatAt", characterLevel) || 0);
       if (outcome.repeatPerSlot) repeat += slotDifference * outcome.repeatPerSlot;
 
       for (let repeatIndex = 0; repeatIndex < repeat; repeatIndex += 1) {

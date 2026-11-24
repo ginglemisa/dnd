@@ -1225,7 +1225,7 @@
     { spellId: "barkskin", stateKey: "barkskinActive", name: "樹膚術", stat: "AC", summary: "AC 不足 17 時視為 17；持續 1 小時，請手動解除。" },
     { spellId: "longstrider", stateKey: "longstriderActive", name: "大步奔行", stat: "速度", summary: "速度增加 10 呎；持續 1 小時，請手動解除。" },
     // 橡棍術只作用於自己手上的短棒或長棍（selfOnly）：生效時跑團武器卡改用橡棍術計算，角色卡維持原數值。
-    { spellId: "shillelagh", stateKey: "shillelaghActive", name: "橡棍術", stat: "武器", selfOnly: true, weaponDamageTypeChoice: "shillelagh", summary: "短棒或長棍改用施法屬性與 d8 傷害骰（5 級起 d10）；持續 1 分鐘，請手動解除；放開武器或再次施放會結束。" }
+    { spellId: "shillelagh", stateKey: "shillelaghActive", name: "橡棍術", stat: "武器", selfOnly: true, weaponDamageTypeChoice: "shillelagh", summary: "短棒或長棍改用施法屬性與 d8 傷害骰（5 級起 d10、11 級起 d12、17 級起 2d6）；持續 1 分鐘，請手動解除；放開武器或再次施放會結束。" }
   ].map(Object.freeze));
 
   // 橡棍術生效的一手（index.html 的 getActiveShillelaghHand）；未生效或手上沒有短棒、長棍時為 null。

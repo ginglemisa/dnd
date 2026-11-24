@@ -12,12 +12,12 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, formula: 1d8, cantripAt5: 2d8, damageType: radiant, autoOnCast: true, context: 豁免依規則處理 }
+    - { kind: damage, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: radiant, autoOnCast: true, context: 豁免依規則處理 }
   body: |-
     - 如火焰般的光輝降臨在射程內一個你能看見的生物身上
     - 目標須進行敏捷豁免；失敗時受到1d8光耀傷害
     - 目標在此豁免中無法從半掩蔽或四分之三掩蔽獲益
-    - 戲法升級：5級時傷害提升為2d8
+    - 戲法升級：5級時傷害提升為2d8，11級為3d8，17級為4d8
 srd:
   body: |-
     如火焰般的光輝降臨在射程內一個你能看見的生物身上。目標必須通過敏捷豁免，否則受到1d8光耀傷害。目標在此次豁免中無法從半掩蔽或四分之三掩蔽獲得任何益處。

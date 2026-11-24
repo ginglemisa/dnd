@@ -12,11 +12,11 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d8, cantripAt5: 2d8, damageType: lightning, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: lightning, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 對你試圖觸碰的一個生物進行一次近戰法術攻擊
     - 命中時，目標受到1d8閃電傷害，且在它下個回合開始前無法進行藉機攻擊
-    - 戲法升級：5級時傷害提升為2d8
+    - 戲法升級：5級時傷害提升為2d8，11級為3d8，17級為4d8
 srd:
   body: |-
     閃電從你身上竄向你嘗試觸碰的一個生物。對目標進行一次近戰法術攻擊。命中時，目標受到1d8閃電傷害，且在其下個回合開始前不能進行藉機攻擊。

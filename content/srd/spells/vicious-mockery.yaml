@@ -12,11 +12,11 @@ components: [ V ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, formula: 1d6, cantripAt5: 2d6, damageType: psychic, autoOnCast: true, context: 豁免失敗時傷害 }
+    - { kind: damage, formula: 1d6, cantripAt5: 2d6, cantripAt11: 3d6, cantripAt17: 4d6, damageType: psychic, autoOnCast: true, context: 豁免失敗時傷害 }
   body: |-
     - 對射程內一個你能看見或聽見的生物發出夾帶細微惑控魔法的辱罵
     - 目標須進行感知豁免；失敗時受到1d6心靈傷害，且它在自己下個回合結束前進行的下一次攻擊檢定具有劣勢
-    - 戲法升級：5級時傷害提升為2d6
+    - 戲法升級：5級時傷害提升為2d6，11級為3d6，17級為4d6
 srd:
   body: |-
     你對射程內一個你能看見或聽見的生物，傾瀉出一串夾帶著細微惑控魔力的辱罵。目標必須成功通過感知豁免，否則受到1d6心靈傷害，並且在其下個回合結束前，其進行的下一次攻擊檢定具有劣勢。

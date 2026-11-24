@@ -752,7 +752,7 @@
     return getClassValueText("monk", "martialArtsDie", { level: Number.isFinite(numericLevel) && numericLevel >= 1 ? numericLevel : 1 });
   }
 
-  /** 套用橡棍術至短棒或長棍；5 級起傷害骰提升為 1d10。damageType 為選定的傷害類型（力場或武器原本的鈍擊），未給時為鈍擊。 */
+  /** 套用橡棍術至短棒或長棍；傷害骰 1d8，5 級起 1d10、11 級起 1d12、17 級起 2d6（戲法升級）。damageType 為選定的傷害類型（力場或武器原本的鈍擊），未給時為鈍擊。 */
   function getShillelaghWeaponEffect(options = {}) {
     const weaponName = String(options.weaponName || "").trim();
     if (!options.isPrepared || !SHILLELAGH_WEAPON_NAMES.has(weaponName)) return null;
@@ -765,7 +765,7 @@
     const level = Number.parseInt(options.level, 10);
 
     return Object.freeze({
-      damageDie: Number.isFinite(level) && level >= 5 ? "1d10" : "1d8",
+      damageDie: !Number.isFinite(level) || level < 5 ? "1d8" : level < 11 ? "1d10" : level < 17 ? "1d12" : "2d6",
       abilityModifier,
       abilityLabel: Number.isFinite(spellcastingModifier) && spellcastingModifier > strengthModifier
         ? "施法"

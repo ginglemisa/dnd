@@ -121,6 +121,23 @@ expectedCantripIds.forEach(spellId => {
       || lowLevel.length !== highLevel.length,
     `${spellId} 必須依角色總等級處理 5 級成長`
   );
+  const at11 = [...catalog.resolveCastOutcomes(spellId, { characterLevel: 11 })];
+  const at17 = [...catalog.resolveCastOutcomes(spellId, { characterLevel: 17 })];
+  assert(
+    highLevel.map(outcome => outcome.expression).join("|") !== at11.map(outcome => outcome.expression).join("|") || highLevel.length !== at11.length,
+    `${spellId} 必須處理 11 級成長`
+  );
+  assert(
+    at11.map(outcome => outcome.expression).join("|") !== at17.map(outcome => outcome.expression).join("|") || at11.length !== at17.length,
+    `${spellId} 必須處理 17 級成長`
+  );
+});
+// 戲法升級逐級取已達到的最高一級：火焰箭 1d10／2d10／3d10／4d10，魔能爆 1／2／3／4 道能量束。
+[[4, "1d10"], [5, "2d10"], [10, "2d10"], [11, "3d10"], [16, "3d10"], [17, "4d10"], [20, "4d10"]].forEach(([level, dice]) => {
+  assert.equal(catalog.resolveCastOutcomes("fire-bolt", { characterLevel: level })[0].expression, dice, `火焰箭 ${level} 級為 ${dice}`);
+});
+[[4, 1], [5, 2], [11, 3], [17, 4], [20, 4]].forEach(([level, beams]) => {
+  assert.equal(catalog.resolveCastOutcomes("eldritch-blast", { characterLevel: level }).length, beams, `魔能爆 ${level} 級為 ${beams} 道能量束`);
 });
 assert.equal(catalog.resolveCastOutcomes("produce-flame")[0].autoOnCast, true, "燃火術必須直接擲傷害");
 assert.equal(catalog.resolveCastOutcomes("sorcerous-burst", { characterLevel: 5 }).length, 1, "術法衝擊只產生基礎傷害結果");
@@ -215,8 +232,10 @@ assertSameValues(candidatesWithoutOutcome, [
   // 操控天氣的 1d4 × 10 是生效時間、時間停止的 1d4+1 是回合數；擬像的「1點生命值」是修復花費，都不是傷害或治療。
   "control-weather",
   "time-stop",
-  "simulacrum"
-], "只有明確排除或非傷害／治療結果的數字法術可沒有 outcome metadata");
+  "simulacrum",
+  // 橡棍術改的是武器傷害骰（17 級起 2d6），由武器攻擊列計算（character-rules.js 的 getShillelaghWeaponEffect）。
+  "shillelagh"
+],"只有明確排除或非傷害／治療結果的數字法術可沒有 outcome metadata");
 
 require("./tabletop-mode.js");
 const rulesSandbox = { window: {} };
@@ -224,6 +243,11 @@ const rulesSandbox = { window: {} };
 vm.runInNewContext(`${fs.readFileSync("class-content.generated.js", "utf8")}\n${fs.readFileSync("character-rules.js", "utf8")}`, rulesSandbox);
 globalThis.getSpellSlotCounts = rulesSandbox.window.getSpellSlotCounts;
 globalThis.getDamageTypeLabel = rulesSandbox.window.getDamageTypeLabel;
+// 橡棍術的戲法升級：傷害骰 1d8 → 5 級 1d10 → 11 級 1d12 → 17 級 2d6。
+[[1, "1d8"], [5, "1d10"], [10, "1d10"], [11, "1d12"], [16, "1d12"], [17, "2d6"], [20, "2d6"]].forEach(([level, die]) => {
+  const effect = rulesSandbox.window.getShillelaghWeaponEffect({ weaponName: "長棍", isPrepared: true, level, strengthModifier: 1, spellcastingModifier: 3 });
+  assert.equal(effect.damageDie, die, `橡棍術 ${level} 級傷害骰為 ${die}`);
+});
 const vigorLevel = globalThis.TabletopMode.logic.getFiendishVigorCastLevel;
 for (let level = 2; level <= 8; level += 1) {
   assert.equal(vigorLevel({ spellId: "false-life", className: "warlock", characterLevel: level, selected: true }), Math.ceil(level / 2));

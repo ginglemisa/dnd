@@ -12,13 +12,13 @@ components: [ V, S ]
 duration: { minutes: 10 }
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d8, cantripAt5: 2d8, damageType: fire, autoOnCast: true, context: 投擲火焰命中時傷害 }
+    - { kind: damage, attack: spell, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: fire, autoOnCast: true, context: 投擲火焰命中時傷害 }
   body: |-
     - 一團閃爍的火焰出現在你手中，持續到法術結束
     - 火焰在你手中時不散發熱量、不點燃任何東西，並發出半徑20呎的明亮光照，以及額外20呎的微光光照
     - 再次施放此法術時，先前的法術結束
     - 法術結束前，可以用魔法動作向距離你60呎內的一個生物或物體投擲火焰：進行一次遠程法術攻擊，命中時目標受到1d8火焰傷害
-    - 戲法升級：5級時傷害提升為2d8
+    - 戲法升級：5級時傷害提升為2d8，11級為3d8，17級為4d8
 srd:
   body: |-
     一簇搖曳的火焰出現在你手中，並在持續時間內停留於該處。火焰停留期間不散發熱度，也不會點燃任何東西，並在20呎半徑內散發明亮光照，且在額外20呎內散發微光光照。若你再次施放此法術，此法術結束。

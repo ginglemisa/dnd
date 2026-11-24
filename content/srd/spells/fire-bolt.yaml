@@ -12,12 +12,12 @@ components: [ V, S ]
 duration: instantaneous
 site:
   outcomes:
-    - { kind: damage, attack: spell, formula: 1d10, cantripAt5: 2d10, damageType: fire, autoOnCast: true, context: 命中時傷害 }
+    - { kind: damage, attack: spell, formula: 1d10, cantripAt5: 2d10, cantripAt11: 3d10, cantripAt17: 4d10, damageType: fire, autoOnCast: true, context: 命中時傷害 }
   body: |-
     - 向射程內一個生物或物體擲出火焰，對目標進行一次遠程法術攻擊
     - 命中時，目標受到1d10火焰傷害
     - 被此法術命中的易燃物體若未被穿戴或攜帶，會開始燃燒
-    - 戲法升級：5級時傷害提升為2d10
+    - 戲法升級：5級時傷害提升為2d10，11級為3d10，17級為4d10
 srd:
   body: |-
     你朝射程內的一個生物或物體擲出一團火焰。對目標進行一次遠程法術攻擊。命中時，目標受到1d10火焰傷害。被此法術命中且未被穿戴或攜帶的可燃物體會開始燃燒。

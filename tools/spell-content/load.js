@@ -54,7 +54,7 @@ function checkSpell(spell, where, errors) {
     if (block.trigger && !canTrigger) errors.push(`${where}：${name} 的 trigger 只能用在反應或附贈動作`);
     if (spell.castingTime.includes("reaction") && !block.trigger) errors.push(`${where}：${name} 缺少反應動作的 trigger`);
   });
-  if (spell.upcast && spell.level === 0) errors.push(`${where}：戲法不可寫 upcast（戲法升級寫在 outcomes 的 cantripAt5／repeatAt5）`);
+  if (spell.upcast && spell.level === 0) errors.push(`${where}：戲法不可寫 upcast（戲法升級寫在 outcomes 的 cantripAt5／11／17、repeatAt5／11／17）`);
   if (spell.srd?.classes) {
     // SRD 的職業清單只在網站法表刻意不同時才寫（只供查閱）；只有 SRD 版的法術直接以頂層 classes 為 SRD 清單。
     if (!spell.site) errors.push(`${where}：srd.classes 只用於有 site 的法術（只有 SRD 版的法術直接寫在 classes）`);
@@ -78,10 +78,18 @@ function checkOutcomes(spell, outcomes, where, errors) {
     const at = `${where}[${index}]`;
     if (outcome.kind !== "attack" && !outcome.formula && outcome.fixed === undefined) errors.push(`${at}：需要 formula 或 fixed`);
     if (outcome.kind === "attack" && (outcome.formula || outcome.fixed !== undefined)) errors.push(`${at}：attack 不寫 formula、fixed`);
-    if ((outcome.cantripAt5 || outcome.repeatAt5) && spell.level !== 0) errors.push(`${at}：cantripAt5、repeatAt5 只用於戲法`);
+    const cantripFields = ["cantripAt5", "cantripAt11", "cantripAt17", "repeatAt5", "repeatAt11", "repeatAt17"];
+    if (cantripFields.some(name => outcome[name] !== undefined) && spell.level !== 0) errors.push(`${at}：${cantripFields.join("、")} 只用於戲法`);
+    // 戲法升級依 5 → 11 → 17 級逐級寫：後一級須有前一級，次數須遞增。
+    [["cantripAt11", "cantripAt5"], ["cantripAt17", "cantripAt11"], ["repeatAt11", "repeatAt5"], ["repeatAt17", "repeatAt11"]]
+      .filter(([name, previous]) => outcome[name] !== undefined && outcome[previous] === undefined)
+      .forEach(([name, previous]) => errors.push(`${at}：寫 ${name} 時須同時寫 ${previous}`));
+    [["repeatAt11", "repeatAt5"], ["repeatAt17", "repeatAt11"]]
+      .filter(([name, previous]) => outcome[name] !== undefined && outcome[previous] !== undefined && !(outcome[name] > outcome[previous]))
+      .forEach(([name, previous]) => errors.push(`${at}：${name} 須大於 ${previous}`));
     if ((outcome.upcastDice || outcome.upcastFixed || outcome.repeatPerSlot) && !spell.upcast) errors.push(`${at}：升環欄位需要法術的 upcast: true`);
     if (outcome.damageType && outcome.damageTypes) errors.push(`${at}：damageType 與 damageTypes 擇一`);
-    [outcome.formula, outcome.cantripAt5, outcome.upcastDice].filter(Boolean).forEach(dice => { if (!DICE.test(dice)) errors.push(`${at}：骰式「${dice}」無法解析`); });
+    [outcome.formula, outcome.cantripAt5, outcome.cantripAt11, outcome.cantripAt17, outcome.upcastDice].filter(Boolean).forEach(dice => { if (!DICE.test(dice)) errors.push(`${at}：骰式「${dice}」無法解析`); });
   });
 }
 
