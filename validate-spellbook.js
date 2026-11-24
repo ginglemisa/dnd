@@ -866,6 +866,77 @@ async function verifyWizardSpellChoices(page) {
   assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "fireball", "haste"], "autosave restores the chosen spells");
 }
 
+// 契術師 11／13／15／17 級幽玄祕傳（spellChoices from: class, use: once）：各選 1 個 6～9 環契術師法術，
+// 跑團只能用免費次數施放（契約法術位最高 5 環），短休不恢復、長休恢復；17 級起五環契約法術位 4 格。
+// 龍族術法 18 級與龍同行：子職已給予的龍族召喚術多 1 次免費施放，不另加一筆。
+async function verifyHighLevelPactAndDraconicSpells(page) {
+  const chosen = { "class-warlock-mystic-arcanum-11-1": "circle-of-death", "class-warlock-mystic-arcanum-13-1": "finger-of-death",
+    "class-warlock-mystic-arcanum-15-1": "power-word-stun", "class-warlock-mystic-arcanum-17-1": "power-word-kill" };
+  const state = modern({ class: "warlock", level: "20", cha: "18", con: "14", "spellcasting-ability": "cha" });
+  state.__spellManagement.classFeatureCantrips = chosen;
+  await apply(page, state);
+  const sources = () => page.evaluate(() => SpellManagement.getEntries({ availableOnly: true })
+    .filter(entry => entry.sourceKey.startsWith("class-warlock-mystic-arcanum-"))
+    .map(entry => [entry.sourceKey, entry.spellId, entry.level, entry.castMode, entry.freeUsesRecover || "long"]));
+  assert.deepEqual(await sources(), [
+    ["class-warlock-mystic-arcanum-11-1", "circle-of-death", 6, "free-or-slot", "long"],
+    ["class-warlock-mystic-arcanum-13-1", "finger-of-death", 7, "free-or-slot", "long"],
+    ["class-warlock-mystic-arcanum-15-1", "power-word-stun", 8, "free-or-slot", "long"],
+    ["class-warlock-mystic-arcanum-17-1", "power-word-kill", 9, "free-or-slot", "long"]
+  ], "Mystic Arcanum grants the chosen warlock spells of rings 6 to 9");
+  const candidates = await page.evaluate(() => getClassSpellChoices("warlock", 20).map(choice => choice.slots
+    .map(slot => getClassSpellChoiceCandidates("warlock", choice, slot.ring).map(spell => [spell.level, SpellCatalog.getClassIds(spell.spellId).includes("warlock")]))));
+  assert.equal(candidates.every((choice, index) => choice[0].length && choice[0].every(([level, warlock]) => level === index + 6 && warlock)), true,
+    "each arcanum lists only warlock spells of its ring");
+  const issues = () => page.evaluate(() => getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => /幽玄祕傳/.test(message)));
+  assert.deepEqual(await issues(), [], "complete arcanum choices raise no reminder");
+  assert.deepEqual(await page.evaluate(() => TabletopMode.getRestContext().specs
+    .filter(spec => spec.key.startsWith("free-class-warlock-mystic-arcanum-")).map(spec => spec.recovery.shortRest)), [null, null, null, null],
+    "arcanum free casts recover only on a long rest");
+  const visibleBoxes = ring => page.evaluate(ring => [...document.querySelectorAll(`#spellslot${ring}-row input`)].filter(box => box.offsetParent && !box.disabled).length, ring);
+  assert.equal(await visibleBoxes(5), 4, "level 17+ warlocks show four 5th-level pact slots");
+  const cast = () => page.evaluate(() => {
+    TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells");
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === "circle-of-death");
+    const options = TabletopMode.getSpellCastOptions(entry);
+    const methods = options.methods.map(method => method.id);
+    const free = options.methods.find(method => method.id === "free");
+    const result = free ? TabletopMode.commitSpellCastResource(entry, { method: "free", resourceId: free.resourceId }) : { ok: false };
+    return { methods, slots: options.slots.length, ok: result.ok };
+  });
+  assert.deepEqual(await cast(), { methods: ["free"], slots: 0, ok: true }, "an arcanum casts only with its free use; 5th-level pact slots cannot cast it");
+  assert.deepEqual(await cast(), { methods: [], slots: 0, ok: false }, "a spent arcanum cannot be cast again");
+  const restAndCheck = kind => page.evaluate(kind => {
+    const ok = TabletopMode.commitRest(kind, {}, TabletopMode.getRestContext().token).ok;
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === "circle-of-death");
+    return [ok, TabletopMode.getSpellCastOptions(entry).methods.map(method => method.id)];
+  }, kind);
+  assert.deepEqual(await restAndCheck("shortRest"), [true, []], "a short rest does not recover the arcanum");
+  assert.deepEqual(await restAndCheck("longRest"), [true, ["free"]], "a long rest recovers the arcanum");
+  await page.evaluate(() => TabletopMode.setMode("sheet"));
+  const saved = await page.evaluate(() => JSON.parse(JSON.stringify(collectStateObject())));
+  const shared = await page.evaluate(() => JSON.parse(JSON.stringify(collectShareState())));
+  await page.evaluate(() => setClassFeatureCantripChoice("class-warlock-mystic-arcanum-17-1", ""));
+  assert.deepEqual(await issues(), ["契術師幽玄祕傳（9 環）法術尚未選完。"], "a missing arcanum names its ring");
+  await page.evaluate(() => setClassFeatureCantripChoice("class-warlock-mystic-arcanum-17-1", "power-word-kill"));
+  await selectCharacter(page, "level", "16");
+  assert.deepEqual((await sources()).map(entry => entry[1]), ["circle-of-death", "finger-of-death", "power-word-stun"], "the 9th-level arcanum waits for level 17");
+  assert.equal(await visibleBoxes(5), 3, "levels 11 to 16 show three pact slots");
+  await selectCharacter(page, "level", "10");
+  assert.deepEqual(await sources(), [], "Mystic Arcanum waits for level 11");
+  for (const [label, data] of [["JSON", saved], ["share", shared]]) {
+    await apply(page, data);
+    assert.deepEqual((await sources()).map(entry => entry[1]), Object.values(chosen), `${label} restores the arcanum spells`);
+  }
+  const summon = () => page.evaluate(() => SpellManagement.getEntries({ availableOnly: true }).filter(entry => entry.spellId === "summon-dragon")
+    .map(entry => [entry.sourceKey, entry.castMode, Number(entry.freeUses) || 0]));
+  await apply(page, modern({ class: "sorcerer", level: "17", cha: "18", "spellcasting-ability": "cha" }));
+  assert.deepEqual(await summon(), [["subclass-sorcerer-龍族術法-5-summon-dragon-9", "slot", 0]], "before level 18 Summon Dragon needs a slot");
+  await selectCharacter(page, "level", "18");
+  assert.deepEqual(await summon(), [["subclass-sorcerer-龍族術法-5-summon-dragon-9", "free-or-slot", 1]],
+    "Dragon Companion adds one free cast to the same Draconic Spells entry");
+}
+
 async function verifyAutomaticSourceCleanup(page) {
   const set = state => apply(page, modern(state));
   await set({ class: "fighter", level: "8", race: "gnome", "gnome-lineage": "forest_gnome" });
@@ -2692,6 +2763,7 @@ async function main() {
     await verifySpellManagement(page);
     await verifyAutomaticSourceCleanup(page);
     await verifyWizardSpellChoices(page);
+    await verifyHighLevelPactAndDraconicSpells(page);
     await verifyUnavailableSpellRows(page);
     await verifyPreparedPicker(page);
     await verifyPreparedRingRange(page);

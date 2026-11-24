@@ -274,6 +274,47 @@ for (const className of ["paladin", "ranger"]) {
     assert.equal(rulesSandbox.window.getPreparedSpellLimit(className, level), prepared, `${className} ${level} 級準備 ${prepared} 個法術`);
   });
 }
+// 術士 11–20 級：法術位同全施法者表、準備法術到 22、術法點等於等級；超魔法 2 → 10 級 4 → 17 級 6 個。
+[
+  [10, [4, 3, 3, 3, 2, 0, 0, 0, 0], 15], [11, [4, 3, 3, 3, 2, 1, 0, 0, 0], 16], [13, [4, 3, 3, 3, 2, 1, 1, 0, 0], 17],
+  [15, [4, 3, 3, 3, 2, 1, 1, 1, 0], 18], [17, [4, 3, 3, 3, 2, 1, 1, 1, 1], 19], [18, [4, 3, 3, 3, 3, 1, 1, 1, 1], 20],
+  [19, [4, 3, 3, 3, 3, 2, 1, 1, 1], 21], [20, [4, 3, 3, 3, 3, 2, 2, 1, 1], 22]
+].forEach(([level, slots, prepared]) => {
+  assert.deepEqual([...rulesSandbox.window.getSpellSlotCounts("sorcerer", level)].slice(0, 9).map(count => count || 0), slots, `術士 ${level} 級法術位`);
+  assert.equal(rulesSandbox.window.getPreparedSpellLimit("sorcerer", level), prepared, `術士 ${level} 級準備 ${prepared} 個法術`);
+  assert.equal(rulesSandbox.window.getClassProgressionValue("sorcerer", "sorceryPoints", level), level, `術士 ${level} 級術法點`);
+});
+assert.deepEqual([2, 9, 10, 16, 17, 20].map(level => rulesSandbox.window.getMetamagicSelectionLimit(level)), [2, 2, 4, 4, 6, 6], "超魔法數量 2／10／17 級");
+// 契術師 11–20 級：契約法術位 11 級 3 個、17 級 4 個，環階一直是 5 環；準備法術到 15；魔能祈喚 12／15／18 級 8／9／10 個；
+// 祕法回流恢復量：法術位一半（進位），20 級魔能大成改為全部。
+[
+  [10, 2, 10, 7, 1], [11, 3, 11, 7, 2], [12, 3, 11, 8, 2], [13, 3, 12, 8, 2], [15, 3, 13, 9, 2],
+  [17, 4, 14, 9, 2], [18, 4, 14, 10, 2], [19, 4, 15, 10, 2], [20, 4, 15, 10, 4]
+].forEach(([level, slots, prepared, invocations, cunning]) => {
+  assert.deepEqual([...rulesSandbox.window.getSpellSlotCounts("warlock", level)].slice(0, 9).map(count => count || 0), [0, 0, 0, 0, slots, 0, 0, 0, 0], `契術師 ${level} 級契約法術位`);
+  assert.equal(rulesSandbox.window.getPreparedSpellLimit("warlock", level), prepared, `契術師 ${level} 級準備 ${prepared} 個法術`);
+  assert.equal(rulesSandbox.window.calculateWarlockInvocationSelectionLimit("warlock", level), invocations, `契術師 ${level} 級魔能祈喚 ${invocations} 個`);
+  assert.equal(rulesSandbox.window.evaluateClassValue("warlock", "magicalCunningSlots", { level }), cunning, `契術師 ${level} 級祕法回流恢復 ${cunning} 個法術位`);
+  assert.equal(globalThis.TabletopMode.logic.getFiendishVigorCastLevel({ spellId: "false-life", className: "warlock", characterLevel: level, selected: true }), 5, `邪魔活力 ${level} 級以 5 環施放`);
+});
+// 幽玄祕傳：11／13／15／17 級各 1 格，環階 6／7／8／9，每次長休免費 1 次。
+assert.deepEqual(JSON.parse(JSON.stringify(rulesSandbox.window.getClassSpellChoices("warlock", 20).map(choice => [choice.from, choice.use, choice.recover, choice.slots.map(slot => [slot.key, slot.ring])]))), [
+  ["class", "once", "long", [["class-warlock-mystic-arcanum-11-1", 6]]], ["class", "once", "long", [["class-warlock-mystic-arcanum-13-1", 7]]],
+  ["class", "once", "long", [["class-warlock-mystic-arcanum-15-1", 8]]], ["class", "once", "long", [["class-warlock-mystic-arcanum-17-1", 9]]]
+], "幽玄祕傳的自選法術格");
+assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getClassSpellChoices("warlock", level).length), [0, 1, 1, 2, 3, 4], "幽玄祕傳隨等級增加");
+// 魔能祈喚的勾選框依附錄小節順序編號寫進存檔：舊的 26 個順序不變，12 級饕餮魔刃、15 級洞幽燭微接在最後。
+{
+  const invocationSandbox = { window: {} };
+  vm.runInNewContext(`${fs.readFileSync("class-content.generated.js", "utf8")}\nwindow.__rules = classRules;`, invocationSandbox);
+  const parts = invocationSandbox.window.__rules.warlock.appendix.find(item => item.kind === "invocations").parts;
+  assert.deepEqual(JSON.parse(JSON.stringify(parts.map(part => [part.name, part.level || 1]))), [
+    ["刃之魔契", 1], ["鏈之魔契", 1], ["書之魔契", 1], ["幽影護甲", 1], ["魔能意志", 1], ["邪魔活力", 2], ["千面之臉", 2], ["幻象迷蹤", 2],
+    ["超凡跳躍", 2], ["魔鬼視界", 2], ["遠古者的教誨", 2], ["苦痛魔爆", 2], ["魔能長槍", 2], ["斥力魔爆", 2], ["星移步法", 5], ["萬形之主", 5],
+    ["融身入影", 5], ["深海饋贈", 5], ["共視感官", 5], ["魔能斬擊", 5], ["饑渴魔刃", 5], ["鏈主賦能", 5], ["墳墓低語", 7], ["庇佑饋贈", 9],
+    ["啜飲生機", 9], ["神遊遠域", 9], ["饕餮魔刃", 12], ["洞幽燭微", 15]
+  ], "魔能祈喚小節順序（存檔編號）與可選等級");
+}
 // 聖騎士守護靈氣的豁免加值到 20 級都照魅力調整值（至少 +1）。
 assert.deepEqual([5, 6, 18, 20].map(level => rulesSandbox.window.getPaladinAuraSavingThrowBonus("paladin", level, 18)), [0, 4, 4, 4], "守護靈氣豁免加值 6～20 級");
 assert.equal(rulesSandbox.window.getPaladinAuraSavingThrowBonus("paladin", 20, 8), 1, "守護靈氣豁免加值至少 +1");

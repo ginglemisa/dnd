@@ -66,6 +66,7 @@ const baseline = {
       ["bonus",1,"等級 1：天生術法","dynamic-bonus-class-1lqwnvp"],
       ["bonus",2,"魔力泉湧","dynamic-bonus-class-i5lemn"],
       ["bonus",7,"等級 7：術法化身","dynamic-bonus-class-1lfxnv8"],
+      ["bonus",14,"等級 14：龍族之翼（龍族子職）","dynamic-bonus-sorcerer-curated-dragon-wings"],
     ],
     "warlock": [
     ],
@@ -312,7 +313,8 @@ const personalizedClasses = {
   ],
   warlock: [
     ["action",2,"等級 2：祕法回流","dynamic-action-warlock-curated-arcane-recovery"],
-    ["action",6,"等級 6：黑暗強運（邪魔子職）","dynamic-action-warlock-curated-dark-ones-own-luck"]
+    ["action",6,"等級 6：黑暗強運（邪魔子職）","dynamic-action-warlock-curated-dark-ones-own-luck"],
+    ["action",14,"等級 14：打入地獄（邪魔子職）","dynamic-action-warlock-curated-hurl-through-hell"]
   ],
   wizard: [
     ["action",3,"等級 3：強力戲法（塑能子職）","dynamic-action-wizard-curated-potent-cantrip"],
@@ -703,6 +705,21 @@ async function verifyCoverage(page) {
       }
       check(options("action", "職業").filter(o => ["饑渴魔刃", "魔能斬擊"].includes(o.label)).length === (level >= 5 ? 2 : 0), "selected blade invocations respect level 5");
     }
+    // 饕餮魔刃（12 級以上，先決「饑渴魔刃」）：比照饑渴魔刃的按鈕；洞幽燭微（15 級以上）沒有按鈕。
+    for (const level of [11, 12, 15, 20]) {
+      el("level").value = String(level);
+      syncWarlockInvocationAvailability();
+      inputs.forEach(input => { input.checked = true; });
+      const devouring = options("action", "職業").find(o => o.label === "饕餮魔刃");
+      check(Boolean(devouring) === (level >= 12), `Devouring Blade appears from level 12 (${level})`);
+      if (devouring) check(devouring.key === "dynamic-action-warlock-curated-devouring-blade" && devouring.description.includes("從 1 次增為 2 次"), "Devouring Blade button keeps its key and text");
+      check(modes.every(mode => !options(mode).some(o => o.label === "洞幽燭微")), "Witch Sight has no button");
+    }
+    inputs.filter(i => i.dataset.invocationName === "饑渴魔刃").forEach(i => { i.checked = false; });
+    check(!options("action", "職業").some(o => o.label === "饕餮魔刃"), "Devouring Blade requires Thirsting Blade");
+    el("level").value = "8";
+    syncWarlockInvocationAvailability();
+    inputs.forEach(input => { input.checked = input.disabled ? false : true; });
     inputs.filter(i => i.dataset.invocationName === "刃之魔契").forEach(i => { i.checked = false; });
     check(!options("action", "職業").some(o => ["饑渴魔刃", "魔能斬擊"].includes(o.label)), "blade action shortcuts require Blade Pact");
     inputs.filter(i => i.dataset.invocationName === "鏈之魔契").forEach(i => { i.checked = false; });
@@ -4278,12 +4295,15 @@ async function verifyTabletopSpellPanelLayout(browser, url) {
     });
     // 規則資料只到四環：暫時把角色卡法術頁五到九環的列（canonical 契約 #spellslot{環}-row／#spellslot{環}-{n}）顯示出來，
     // 只顯示前 count 環，確認跑團不用改程式就會列出來；隱藏的列自動略過。
-    // 勾選框用各環的最大數量（4／3／3／3／3／2／2／1／1）；法師 7 級的四環只有 1 個，暫時開到 3 個。
+    // 勾選框用全施法者各環的最大數量（4／3／3／3／3／2／2／1／1）；法師 7 級的四環只有 1 個，暫時開到 3 個。
+    // 五環的第 4 格只給契術師 17 級的契約法術位，這裡不開。
     const showRings = async count => {
       await page.evaluate(total => {
+        const fullCasterMax = [4, 3, 3, 3, 3, 2, 2, 1, 1];
         for (let ring = 1; ring <= 9; ring += 1) {
           const row = document.getElementById(`spellslot${ring}-row`);
-          if (ring >= 4) row.querySelectorAll('input[type="checkbox"]').forEach(box => {
+          if (ring >= 4) row.querySelectorAll('input[type="checkbox"]').forEach((box, index) => {
+            if (index >= fullCasterMax[ring - 1]) return;
             if (box.style.display !== "none" && !box.disabled) return;
             box.dataset.testShown = "true";
             box.style.display = "";

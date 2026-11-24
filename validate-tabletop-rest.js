@@ -82,7 +82,10 @@ async function main() {
         ["barbarian", 14, "barbarian-intimidating-presence", 1, 1], ["monk", 20, "monk-focus-points", 20, 0], ["rogue", 20, "rogue-stroke-of-luck", 1, 0],
         // 牧師 18 級引導神力 4 次、德魯伊 17 級荒野形態 4 次、吟遊詩人 15 級；高等神聖干預的等待、自然術者只在長休減少／恢復。
         ["cleric", 18, "cleric-channel-divinity", 4, 3], ["druid", 17, "druid-wild-shape", 4, 3], ["bard", 15, "bard-inspiration", 4, 0],
-        ["cleric", 20, "cleric-greater-divine-intervention", 8, 8], ["druid", 20, "druid-nature-magician", 1, 1]
+        ["cleric", 20, "cleric-greater-divine-intervention", 8, 8], ["druid", 20, "druid-nature-magician", 1, 1],
+        // 術士 20 級術法點、龍族之翼；契術師打入地獄、20 級祕法回流：都只在長休恢復。
+        ["sorcerer", 20, "sorcerer-sorcery-points", 20, 20], ["sorcerer", 14, "sorcerer-dragon-wings", 1, 1],
+        ["warlock", 14, "warlock-hurl-through-hell", 1, 1], ["warlock", 20, "warlock-magical-cunning", 1, 1]
       ];
       for (const [className, level, key, maximum, expected] of shortCases) {
         prepare(className, level);
@@ -91,6 +94,11 @@ async function main() {
         check(TabletopMode.getBuiltInResourceSpent(key) === expected, `${key}: short recovery`);
         check(document.getElementById("hp").value === "0", "short rest does not heal automatically");
       }
+      // 契術師 17 級起 4 個五環契約法術位，短休全部恢復。
+      prepare("warlock", 17);
+      spendSlots();
+      check(JSON.stringify(context().slots.map(group => [group.level, group.controls.filter(control => control.checked).length])) === "[[5,4]]", "warlock 17: four spent pact slots");
+      check(rest("shortRest").ok && context().slots.every(group => group.controls.every(control => !control.checked)), "warlock 17: short rest refills pact slots");
       for (const [className, level] of ["barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"]
         .flatMap(className => [[className, 8], [className, 10], ...((classRules[className]?.maxLevel || 10) >= 20 ? [[className, 20]] : [])])) {
         prepare(className, level);
