@@ -8326,6 +8326,7 @@ async function verifyUserFeatPersistence(browser, url) {
         grantAbilityIncreaseFixed: { version: 1, feats: [feat("grantabl", { grants: { abilityIncrease: ["str"] } })] },
         grantAdvantageUnknown: { version: 1, feats: [feat("grantadv", { grants: { advantage: ["攻擊"] } })] },
         grantResistanceUnknown: { version: 1, feats: [feat("grantres", { grants: { resistances: { choose: 1, from: ["holy"] } } })] },
+        grantSkillsFixedAndChosen: { version: 1, feats: [feat("grantskf", { grants: { skills: { fixed: ["隱匿"], choose: 1 } } })] },
         grantSaveUnknown: { version: 1, feats: [feat("grantsau", { grants: { saves: ["luck"] } })] },
         grantMasteryTooMany: { version: 1, feats: [feat("grantmas", { grants: { weaponMastery: 7 } })] },
         grantEmptyObject: { version: 1, feats: [feat("grantobj", { grants: {} })] },
@@ -8391,6 +8392,21 @@ async function verifyUserFeatPersistence(browser, url) {
       if (["exactLimits", "empty", "sameNamesAccepted", "unknownFields", "unknownAtLimit"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
       else assert.equal(outcome, "rejected", `${name}: invalid custom content is rejected`);
     }
+    // 專長方框裡玩家選的值：不是字串、格號超過那一種給予的最大數量（豁免 6、抗性 13）、自行管理列的 userPicks 形狀不對，都整份拒絕。
+    assert.deepEqual(await page.evaluate(() => [
+      { "derived-feat-fighter-level-4-user-pick-saves-1": { x: 1 } },
+      { "derived-feat-fighter-level-4-user-pick-saves-7": "str" },
+      { "derived-feat-fighter-level-4-user-pick-resistances-14": "fire" },
+      { __managedFeatRows: [{ value: "x", userPicks: { saves: "str" } }] },
+      { __managedFeatRows: [{ value: "x", userPicks: { flying: ["x"] } }] },
+      { __managedFeatRows: [{ value: "x", userPicks: { saves: ["str", "str"] } }] },
+      { __managedFeatRows: [{ value: "x", userPicks: { saves: [1] } }] },
+      { __managedFeatRows: [{ value: "x", userPicks: { saves: ["str", "dex", "con", "int", "wis", "cha", "luck"] } }] },
+      { "derived-feat-fighter-level-4-user-pick-saves-6": "str", "derived-feat-fighter-level-4-user-pick-resistances-13": "",
+        __managedFeatRows: [{ value: "x", userPicks: { saves: ["str", "", "dex"] } }] }
+    ].map(state => {
+      try { validateCharacterState({ class: "fighter", ...state }); return "accepted"; } catch (error) { return error.userContentInvalid ? "rejected" : error.message; }
+    })), [...Array(8).fill("rejected"), "accepted"], "malformed picks reject the whole import; extra slots within the limit are kept");
 
     // 從畫面匯入不合格的 JSON：顯示自訂內容不正確，原存檔與畫面上的自訂專長不變。
     const before = await page.evaluate(key => dndStorage.getItem(key), autoKey);
@@ -8532,8 +8548,14 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     await setChecks("saves", ["con"], "fixed");
     assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('[id^="user-feat-grant-saves-from-"]')].filter(box => box.disabled).map(box => box.value)), ["con"],
       "a fixed save is not offered to the player");
+
     await savesCount.fill("1");
     await setChecks("saves", ["int", "wis"], "from");
+    // 取消固定：因為被固定佔用而從可選範圍拿掉的值放回去（不在範圍裡的不加進來）。
+    await setChecks("saves", ["con", "int", "str"], "fixed");
+    await setChecks("saves", ["con"], "fixed");
+    assert.deepEqual(await checks("saves", "from").evaluateAll(boxes => boxes.filter(box => box.checked).map(box => box.value)), ["int", "wis"],
+      "un-fixing a value gives it back to the player range");
     await savesCount.fill("3");
     await save();
     assert.equal(await messageOf(savesCount), "請填 0～2。");
@@ -8559,9 +8581,9 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     // 屬性+1 的上限照類別：傳奇恩惠 30、其他 20，換類別時摘要跟著變。
     await grant("abilityIncrease").getByRole("button", { name: "編輯屬性+1" }).click();
     const abilitySummary = () => grant("abilityIncrease").locator(".user-content-grant__summary").textContent();
-    assert.equal(await abilitySummary(), "智力或感知擇一 +1（最高 20）");
+    assert.equal(await abilitySummary(), "智力或感知擇一（最高 20）");
     await page.selectOption("#user-feat-type", "epic");
-    assert.equal(await abilitySummary(), "智力或感知擇一 +1（最高 30）", "an epic boon raises the cap to 30");
+    assert.equal(await abilitySummary(), "智力或感知擇一（最高 30）", "an epic boon raises the cap to 30");
     await page.selectOption("#user-feat-type", "general");
     // 可重複取得又有固定給予：提醒固定給予不會疊加。
     const repeatNote = editor.locator(".user-content-repeat-note");
@@ -8622,7 +8644,7 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     await editor.waitFor();
     assert.deepEqual(await editor.locator(".user-content-grant").evaluateAll(rows => rows.map(row => [row.querySelector(".user-content-grant__title").textContent,
       row.querySelector(".user-content-grant__panel").hidden, row.querySelector(".user-content-grant__summary").textContent])),
-    [["屬性+1", true, "智力或感知擇一 +1（最高 20）"], ["豁免熟練", true, "體質，另外智力或感知擇一"], ["技能熟練", true, "任選二項（技能頁勾；已熟練改專精）"],
+    [["屬性+1", true, "智力或感知擇一（最高 20）"], ["豁免熟練", true, "體質，另外智力或感知擇一"], ["技能熟練", true, "任選二項（技能頁勾；已熟練改專精）"],
       ["傷害抗性", true, "火焰"], ["檢定優勢", true, "先攻、隱匿"], ["護甲", true, "中甲"], ["武器", true, "軍用武器、臨時武器、精通 1 種"], ["徒手傷害", true, "1d4，雙手都空 1d6"]],
     "reopening shows each grant as one collapsed line in menu order");
     await page.keyboard.press("Escape");
@@ -9002,17 +9024,17 @@ async function verifyUserFeatProficiencyGrants(browser, url) {
     assert.deepEqual((await check(extraSkills)).extras, ["技能熟練多勾 3 項：奧祕、宗教、醫藥。"], "three extra skills without a source are reported");
     const fixed = { ...extraSkills, "feat-choice-fighter-level-4": "user-feat-grants01", __userContent: feat({ skills: ["奧祕", "宗教", "醫藥"] }) };
     assert.deepEqual(await check(fixed), { issues: [], extras: [] }, "three fixed skills absorb the 3 extra skills");
-    assert.deepEqual(await check({ ...fixed, "prof-宗教": false, "prof-醫藥": false }), { issues: ["鍛鍊：技能頁要勾熟練：宗教、醫藥。"], extras: [] },
+    assert.deepEqual(await check({ ...fixed, "prof-宗教": false, "prof-醫藥": false }), { issues: ["鍛鍊：技能頁還要勾熟練 宗教、醫藥。"], extras: [] },
       "the reminder names the fixed skills that are not ticked yet");
     const sheet = { ...extraSkills, "feat-choice-fighter-level-4": "user-feat-grants01", __userContent: feat({ skills: { choose: 3 } }) };
     assert.deepEqual(await check(sheet), { issues: [], extras: [] }, "a 技能頁勾 3 項 grant absorbs the 3 extra skills");
-    assert.deepEqual(await check({ ...sheet, "prof-宗教": false, "prof-醫藥": false }), { issues: ["鍛鍊的技能尚未選完（1/3）。"], extras: [] },
+    assert.deepEqual(await check({ ...sheet, "prof-宗教": false, "prof-醫藥": false }), { issues: ["鍛鍊：技能頁還要勾熟練 2 項。"], extras: [] },
       "an unfilled 技能頁勾 grant is reported under the feat's name");
     assert.deepEqual((await check({ ...fixed, "feat-choice-fighter-level-4": "" })).extras, ["技能熟練多勾 3 項：奧祕、宗教、醫藥。"],
       "unselecting the feat brings the extra-skill reminder back");
     // 工具與專精：各自一條提醒，補上就消失；勾選與工具列都是玩家自己的操作。固定的專精只開放那個技能的專精格。
     const toolsAndExpertise = { "feat-choice-fighter-level-4": "user-feat-grants01", __userContent: feat({ tools: 1, expertise: ["運動"] }) };
-    assert.deepEqual((await check(toolsAndExpertise)).issues, ["鍛鍊的工具尚未選完（0/1）。", "鍛鍊：技能頁要勾專精：運動。"]);
+    assert.deepEqual((await check(toolsAndExpertise)).issues, ["鍛鍊：還要填工具 1 項。", "鍛鍊：技能頁還要勾專精 運動。"]);
     assert.deepEqual(await page.evaluate(() => [document.getElementById("exp-運動").disabled, document.getElementById("exp-察覺").disabled]), [false, true],
       "only the granted skill can take expertise");
     assert.deepEqual(await check({ ...toolsAndExpertise, "exp-運動": true, "tool-proficiency-list-count": 2, "tool-proficiency-1": "盜賊工具" }),
@@ -9228,6 +9250,20 @@ async function verifyUserFeatGrantEffects(browser, url) {
     assert.deepEqual(shrunk, [false, true, ["cold"]], "the extra pick shows as no longer counting and grants nothing");
     assert.deepEqual((await issues()).filter(message => message.includes("不再生效")),
       ["４級專長的元素專精：抗性只選 1 項，第 2 格的「火焰」不再生效，請改回「請選擇」。"], "the extra pick is reminded");
+    // 多出來的那格要跟著存檔：autosave 重新整理後、JSON 匯入後都還在，照樣標示、不算數、提醒。
+    const extraState = () => page.evaluate(() => {
+      const extra = document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-2");
+      return extra ? [extra.value, extra.hidden, extra.classList.contains("user-feat-select--extra"), UserContent.getActiveGrants().resistances] : null;
+    });
+    await page.evaluate(() => saveAllFields());
+    const extraJson = await page.evaluate(() => collectJsonExportText().text);
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
+    assert.deepEqual([await extraState(), (await issues()).filter(message => message.includes("不再生效")).length], [["fire", false, true, ["cold"]], 1],
+      "reloading keeps the extra pick, marked and not counted");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
+    await page.evaluate(text => applyStateObject(parseCharacterStateJson(text)), extraJson);
+    assert.deepEqual(await extraState(), ["fire", false, true, ["cold"]], "JSON import keeps the extra pick");
     await select("derived-feat-wizard-level-4-user-pick-resistances-2", "");
     assert.deepEqual([await page.evaluate(() => document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-2").hidden),
       (await issues()).some(message => message.includes("不再生效"))], [true, false], "clearing the extra pick hides it and clears the reminder");
@@ -9244,7 +9280,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
 
     // 自行管理的「專長N」列：選的值存在 __managedFeatRows（有選才寫），控制項本身不進存檔；換專長再換回來時帶回。
     const managed = { ...base, "manual-feat-management": true, __managedFeatRows: [
-      { type: "general", value: "user-feat-armored1", userPicks: { saves: ["str"] }, userMasteries: ["長劍"] }, { type: "general", value: "user-feat-element1", userPicks: { resistances: ["acid"] } },
+      { type: "general", value: "user-feat-armored1", userPicks: { saves: ["str"] }, userMasteries: ["長劍"] }, { type: "general", value: "user-feat-element1", userPicks: { resistances: ["acid", "fire"] } },
       { type: "origin", value: "警覺" }] };
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, managed);
     await page.goto(url);
@@ -9255,7 +9291,12 @@ async function verifyUserFeatGrantEffects(browser, url) {
         controls: Object.keys(state).filter(key => /^feat-\d+-user-/u.test(key)), saves: document.getElementById("prof-str").checked,
         option: document.getElementById("feat-0-user-pick-saves-1").value };
     });
-    assert.deepEqual(manual, { rows: [["user-feat-armored1", { saves: ["str"] }, ["長劍"]], ["user-feat-element1", { resistances: ["acid"] }, undefined], ["警覺", undefined, undefined]],
+    // 自行管理列：存檔裡比「選 1 項」多出來的抗性也讀進來，照樣標示、不算數。
+    assert.deepEqual(await page.evaluate(() => {
+      const extra = document.getElementById("feat-1-user-pick-resistances-2");
+      return [extra?.value, extra?.hidden, extra?.classList.contains("user-feat-select--extra")];
+    }), ["fire", false, true], "a manual row keeps its extra pick");
+    assert.deepEqual(manual, { rows: [["user-feat-armored1", { saves: ["str"] }, ["長劍"]], ["user-feat-element1", { resistances: ["acid", "fire"] }, undefined], ["警覺", undefined, undefined]],
       controls: [], saves: false, option: "str" }, "manual rows keep their picks in __managedFeatRows and loading does not tick saves");
     assert.deepEqual(await page.evaluate(() => {
       const select = document.getElementById("feat-1");
@@ -9268,7 +9309,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     }), ["", "acid"], "switching a manual row's feat and back brings its pick back");
     // 自行管理的列：JSON 與分享也帶回 userPicks、userMasteries。
     const managedRows = () => page.evaluate(() => collectManagedFeatRows().map(({ value, userPicks, userMasteries }) => [value, userPicks, userMasteries]));
-    const expectedRows = [["user-feat-armored1", { saves: ["str"] }, ["長劍"]], ["user-feat-element1", { resistances: ["acid"] }, undefined], ["警覺", undefined, undefined]];
+    const expectedRows = [["user-feat-armored1", { saves: ["str"] }, ["長劍"]], ["user-feat-element1", { resistances: ["acid", "fire"] }, undefined], ["警覺", undefined, undefined]];
     await page.evaluate(state => applyStateObject(state), managed);
     const managedJson = await page.evaluate(() => collectJsonExportText().text);
     const managedHash = await page.evaluate(() => encodeStateToHash(collectShareState()));

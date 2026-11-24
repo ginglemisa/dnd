@@ -1812,15 +1812,25 @@ html[data-theme="dark"] .pdf-export-flow-modal__card .pdf-export-format-note {
   font-size: var(--fs-sm);
 }
 
-:where(html:not([data-ui-theme="warm"])) .feat-desc-subtitle {
+/* 自訂專長說明的「給予：」一行（user-content.js）：比照副標的字級與顏色，不和效果說明一樣大、一樣重。 */
+.feat-desc-grants {
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+
+.feat-desc-grants strong {
+  font-weight: 700;
+}
+
+:where(html:not([data-ui-theme="warm"])) :is(.feat-desc-subtitle, .feat-desc-grants) {
   color: #555;
 }
 
-:where(html[data-ui-theme="warm"]) .feat-desc-subtitle {
+:where(html[data-ui-theme="warm"]) :is(.feat-desc-subtitle, .feat-desc-grants) {
   color: var(--text-body);
 }
 
-html[data-theme="dark"] .feat-desc-subtitle {
+html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   color: var(--text-body);
 }
 

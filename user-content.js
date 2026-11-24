@@ -372,6 +372,8 @@
     const universe = item.universe();
     const mixed = item.modes.includes("mixed");
     if (Array.isArray(value)) return mixed || item.modes.includes("fixed") ? normalizeIdList(value, universe) : null;
+    // 技能熟練、專精（與屬性+1）只能固定或技能頁勾二選一：物件裡寫了 fixed 就整份拒絕，不當成不認得的欄位收下。
+    if (!mixed && value?.fixed !== undefined) return null;
     const flags = key === "skills" ? ["expertiseIfProficient"] : [];
     const extras = takeExtras(value, ["choose", "from", ...(mixed ? ["fixed"] : []), ...flags], budget);
     if (!extras) return null;
@@ -876,37 +878,44 @@
 
   /**
    * 一項給予的文字（key 是 GRANT_ITEMS 的鍵；武器一項看 weapons、improvisedWeapons、weaponMastery 三個鍵）。沒有這一項時是空字串。
+   * 開頭一律是編輯視窗的項目名稱（「豁免熟練：」「傷害抗性：」）。
    * abilityMax：屬性+1 的上限（傳奇恩惠 30，其他 20，見 abilityMaxForType）。
+   * compact（角色卡）：玩家選的只寫固定的值加上選好的值，還沒選的寫「另外選 N 項」，不列可選範圍；
+   * 沒有 compact（編輯視窗的摘要）：寫出可選範圍（「體質，另外智力或感知擇一」）。
    */
-  function grantItemText(key, grants, picksList = [], { abilityMax = 20 } = {}) {
+  function grantItemText(key, grants, picksList = [], { abilityMax = 20, compact = false } = {}) {
     const value = grants?.[key];
     const names = list => list.map(item => grantValueLabel(key, item)).join("、");
     const picked = () => [...new Set(picksList.flatMap(picks => cleanPicks(grants, picks)[key] || []))];
+    const label = GRANT_ITEMS[key].label;
     if (key === "weapons") {
       const parts = [...(grants?.weapons?.categories || []).map(id => WEAPON_CATEGORIES[id]), ...(grants?.improvisedWeapons ? ["臨時武器"] : [])];
       if (grants?.weaponMastery) parts.push(`精通 ${grants.weaponMastery} 種`);
-      return parts.length ? `武器：${parts.join("、")}` : "";
+      return parts.length ? `${label}：${parts.join("、")}` : "";
     }
     if (value === undefined) return "";
     if (key === "abilityIncrease") {
       const all = !value.from || value.from.length === ABILITIES.length;
-      const each = value.choose > 1 ? "各 " : " ";
-      return `${all ? `任選${countWord(value.choose)}項屬性` : chooseText(key, value)}${each}+1（最高 ${abilityMax}）`;
+      return `${label}：${all ? `任選${countWord(value.choose)}項` : chooseText(key, value)}（${value.choose > 1 ? "各 +1，" : ""}最高 ${abilityMax}）`;
     }
-    if (key === "tools") return `工具熟練：任選${countWord(value)}項（自己加）`;
-    if (key === "armor") return `護甲：${value.map(id => ARMOR_TRAINING[id]).join("、")}`;
+    if (key === "tools") return `${label}：任選${countWord(value)}項（自己填）`;
+    if (key === "armor") return `${label}：${value.map(id => ARMOR_TRAINING[id]).join("、")}`;
     if (key === "unarmedStrike") {
-      return `徒手：${[value.dice, value.freeHandsDice ? `雙手都空 ${value.freeHandsDice}` : ""].filter(Boolean).join("，")}`;
+      return `${label}：${[value.dice, value.freeHandsDice ? `雙手都空 ${value.freeHandsDice}` : ""].filter(Boolean).join("，")}`;
     }
-    const label = { saves: "豁免熟練", skills: "技能熟練", expertise: "技能專精", resistances: "抗性", advantage: "優勢" }[key];
-    if (Array.isArray(value)) return `${label}：${names(value)}${key === "skills" || key === "expertise" ? "（自己勾）" : ""}`;
     if (key === "skills" || key === "expertise") {
+      if (Array.isArray(value)) return `${label}：${names(value)}（技能頁勾）`;
       return `${label}：${chooseText(key, value)}（技能頁勾${value.expertiseIfProficient ? "；已熟練改專精" : ""}）`;
     }
-    // 固定＋玩家選：「體質，另外智力、感知擇一」；選了之後寫實際的值「體質、感知」。
-    const values = picked();
+    // 豁免、抗性、優勢：固定的部分與玩家選的部分。
     const fixed = fixedPart(value);
-    if (values.length) return `${label}：${names([...fixed, ...values])}`;
+    if (!isPickGrant(value)) return `${label}：${names(fixed)}`;
+    if (compact) {
+      const values = [...fixed, ...picked()];
+      const remaining = value.choose - (values.length - fixed.length);
+      const more = remaining > 0 ? `${values.length ? "，另外" : ""}選 ${remaining} 項` : "";
+      return `${label}：${names(values)}${more}`;
+    }
     const choose = chooseText(key, value, key === "resistances" ? "種" : "項");
     return `${label}：${fixed.length ? `${names(fixed)}，另外${choose}` : choose}`;
   }
@@ -940,7 +949,7 @@
     const body = div("feat-desc-body");
     // 「選擇」「給予」各一行，放在效果前面。
     // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）。
-    [["給予", grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type) })]].filter(([, text]) => text).forEach(([label, text]) => {
+    [["給予", grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = div("feat-desc-grants");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -1014,7 +1023,7 @@
       // 選單文字「［自訂］名稱(類別)」：自訂標記放前面，手機的下拉常把結尾截掉。
       label: `［${globalScope.getContentSourceLabel?.("user") || "自訂"}］${format(feat.name, "", [type?.short].filter(Boolean))}`,
       html: renderFeatHtml(feat),
-      plain: [feat.name, featSubtitle(feat), "", ...[["給予", grantsText(feat.grants, [], { abilityMax: abilityMaxForType(feat.type) })]]
+      plain: [feat.name, featSubtitle(feat), "", ...[["給予", grantsText(feat.grants, [], { abilityMax: abilityMaxForType(feat.type), compact: true })]]
         .filter(([, text]) => text).map(([label, text]) => `${label}：${text}`), effectsPlain({ describe: true })].join("\n"),
       // PDF 專長欄只印「名稱（自訂）」（使用者決定）。
       pdf: [`${feat.name}（${globalScope.getContentSourceLabel?.("user") || "自訂"}）`],
@@ -1195,6 +1204,34 @@
   }
 
   const getActiveGrants = () => summarizeGrants(getActiveGrantEntries());
+
+  // 每一種玩家選的給予最多幾格：那一種可能的值的總數（豁免 6、抗性 13、優勢＝可選目標的總數）。
+  // 「選 N 項」改少後多出來的格子仍保留在存檔裡，所以不照目前的 N 擋。
+  const pickSlotLimit = key => GRANT_ITEMS[key].universe().length;
+  const PICK_CONTROL_PATTERN = /^derived-feat-.+-user-pick-(saves|resistances|advantage)-(\d+)$/u;
+
+  /**
+   * 匯入檢查：專長方框裡玩家選的值（自動那套的控制項 derived-feat-…-user-pick-<項目>-<N>，自行管理列的 __managedFeatRows[].userPicks）。
+   * 值一律是字串、格號 1～上限；userPicks 是 { saves|resistances|advantage: [不重複的字串…] }（空字串是中間沒選的格子）。
+   * 不合格回傳 false（整份拒絕、不悄悄清理）。
+   */
+  function isValidPickState(data) {
+    if (!isPlainObject(data)) return true;
+    for (const [id, value] of Object.entries(data)) {
+      const match = PICK_CONTROL_PATTERN.exec(id);
+      if (!match) continue;
+      const slot = Number(match[2]);
+      if (typeof value !== "string" || !Number.isInteger(slot) || slot < 1 || slot > pickSlotLimit(match[1])) return false;
+    }
+    const rows = data.__managedFeatRows;
+    if (!Array.isArray(rows)) return true;
+    return rows.every(row => {
+      if (!isPlainObject(row) || row.userPicks === undefined) return true;
+      if (!isPlainObject(row.userPicks)) return false;
+      return Object.entries(row.userPicks).every(([key, list]) => PICK_KEYS.includes(key) && Array.isArray(list) && list.length <= pickSlotLimit(key)
+        && list.every(item => typeof item === "string") && new Set(list.filter(Boolean)).size === list.filter(Boolean).length);
+    });
+  }
 
   /** 角色資料 __userGrantedSaves（自訂內容自動勾上的豁免）：1～6 個不重複的屬性 ID；不合格回傳 null（匯入整份拒絕）。 */
   const normalizeTickedSaves = value => isAbilityList(value) ? sortedAbilities(value) : null;
@@ -1817,7 +1854,7 @@
       option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
     });
     // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
-    const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（只有玩家選的、屬性+1 與名額每次都算）。");
+    const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
       if (["armor", "unarmedStrike"].includes(row.key)) return true;
@@ -1834,7 +1871,7 @@
     // 換類別：屬性+1 的上限（傳奇恩惠 30）跟著變。
     fields.type.addEventListener("change", () => grantRows.forEach(row => row.refreshSummary()));
     grantBox.append(grantList, repeatNote, grantMenu,
-      element("p", "user-content-note", "技能熟練、專精與工具只提醒，要自己勾；其他會直接生效。說明寫 {豁免}、{抗性}、{優勢} 會換成玩家選的值。"));
+      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{抗性}、{優勢} 會換成給的值。"));
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
     const grantOptions = key => key === "armor" ? Object.entries(ARMOR_TRAINING)
@@ -1915,11 +1952,21 @@
         row.fromChecks[0].setAttribute("aria-describedby", fromMessage.id);
         fieldMessages.set(row.fromChecks[0], fromMessage);
         panel.append(fromMessage);
-        // 固定已勾的值不能再給玩家選：那一格停用並取消勾選。
+        // 固定已勾的值不能再給玩家選：那一格停用並取消勾選；取消固定時，因為被固定佔用才拿掉的放回可選範圍
+        // （原本是「全部可選」的話就回到全部）。讀進來時固定的值，在可選範圍是「全部」時也算被佔用的。
+        row.fromChecks.forEach((target, optionIndex) => {
+          if (row.checks[optionIndex].checked && !from) target.dataset.heldByFixed = "true";
+        });
         row.syncFixed = () => row.checks.forEach((check, optionIndex) => {
           const target = row.fromChecks[optionIndex];
+          if (check.checked && !target.disabled) {
+            if (target.checked) target.dataset.heldByFixed = "true";
+            target.checked = false;
+          } else if (!check.checked && target.disabled && target.dataset.heldByFixed === "true") {
+            target.checked = true;
+            delete target.dataset.heldByFixed;
+          }
           target.disabled = check.checked;
-          if (check.checked) target.checked = false;
         });
         row.checks.forEach(check => check.addEventListener("change", () => { row.syncFixed(); row.syncMode(); }));
         row.count.addEventListener("input", () => row.syncMode());
@@ -1997,18 +2044,24 @@
         row.syncMode();
       });
       [row.extra.dice, row.extra.freeHands].filter(Boolean).forEach(select => select.addEventListener("change", row.syncMode));
+      // 摘要；還沒設定時寫「還沒設定」（不用全形括號，開頭才會和其他行的摘要對齊）。
+      function refreshSummary() {
+        const text = describeGrantRow(row);
+        summary.textContent = text || "還沒設定";
+        summary.classList.toggle("user-content-grant__summary--empty", !text);
+      }
       const setExpanded = open => {
         panel.hidden = !open;
         edit.setAttribute("aria-expanded", String(open));
         element_.classList.toggle("is-open", open);
-        summary.textContent = describeGrantRow(row) || "（還沒設定）";
+        refreshSummary();
       };
       edit.addEventListener("click", () => {
         setExpanded(panel.hidden);
         if (!panel.hidden) (row.mode || row.count || row.checks[0] || panel.querySelector("input, select"))?.focus();
       });
       expanders.set(element_, () => setExpanded(true));
-      row.refreshSummary = () => { summary.textContent = describeGrantRow(row) || "（還沒設定）"; };
+      row.refreshSummary = () => refreshSummary();
       remove.addEventListener("click", () => {
         grantRows = grantRows.filter(other => other !== row);
         element_.remove();
@@ -2689,6 +2742,7 @@
     renderFeatDescription,
     fillFeatGrantText,
     invalidateGrants,
-    normalizeTickedSaves
+    normalizeTickedSaves,
+    isValidPickState
   });
 })(window);

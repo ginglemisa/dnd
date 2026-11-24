@@ -1585,6 +1585,10 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   overflow-wrap: anywhere;
 }
 
+.user-content-grant__summary--empty {
+  color: var(--text-muted);
+}
+
 .user-content-grant__panel {
   display: grid;
   gap: 0.15rem;

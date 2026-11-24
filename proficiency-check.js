@@ -163,17 +163,19 @@
     // 角色卡自訂內容的給予（共用底層）：選的技能給的熟練與專精（指名的技能，每項一個名額），以及工具熟練的名額（只提醒，不替玩家勾）。
     // 同一個專長拿了好幾次合成一條提醒（featGroup 以來源 ID 分組）。
     // 固定給的技能是指名的名額；「技能頁勾 N 項」比照內建專長的 skillChoice（「已熟練改專精」同尋物好手，熟練或專精擇一）。
+    // 自訂內容的提醒標 user，句型另寫（一句只有一個冒號：「技藝：技能頁還要勾熟練 2 項（可選：…）。」）。
+    const userGroup = (kind, id) => featGroup(kind, id, { user: true });
     (globalScope.UserContent?.getActiveGrantEntries?.() || []).forEach(({ source, grants }) => {
       const skills = grants.skills;
-      if (Array.isArray(skills)) skills.forEach(skill => addSlots(skillSlots, featGroup("featNamedSkill", source.id), 1, { skills: new Set([skill]) }));
+      if (Array.isArray(skills)) skills.forEach(skill => addSlots(skillSlots, userGroup("featNamedSkill", source.id), 1, { skills: new Set([skill]) }));
       else if (skills?.expertiseIfProficient) {
-        const group = featGroup("eitherFeat", source.id);
+        const group = userGroup("eitherFeat", source.id);
         for (let index = 0; index < skills.choose; index += 1) eitherFeats.push({ group, skills: toSkillSet(skills.from) });
-      } else if (skills?.choose) addSlots(skillSlots, featGroup("feat", source.id), skills.choose, { skills: toSkillSet(skills.from) });
-      if (Number.isInteger(grants.tools)) addSlots(skillSlots, featGroup("featTool", source.id), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
+      } else if (skills?.choose) addSlots(skillSlots, userGroup("feat", source.id), skills.choose, { skills: toSkillSet(skills.from) });
+      if (Number.isInteger(grants.tools)) addSlots(skillSlots, userGroup("featTool", source.id), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
       const expertise = grants.expertise;
-      if (Array.isArray(expertise)) expertise.forEach(skill => addSlots(expertiseSlots, featGroup("featNamedExpertise", source.id), 1, { skills: new Set([skill]) }));
-      else if (expertise?.choose) addSlots(expertiseSlots, featGroup("featExpertise", source.id), expertise.choose, { skills: toSkillSet(expertise.from) });
+      if (Array.isArray(expertise)) expertise.forEach(skill => addSlots(expertiseSlots, userGroup("featNamedExpertise", source.id), 1, { skills: new Set([skill]) }));
+      else if (expertise?.choose) addSlots(expertiseSlots, userGroup("featExpertise", source.id), expertise.choose, { skills: toSkillSet(expertise.from) });
     });
 
     const flexibleCount = skillSlots.filter(slot => slot.orTool).length;
@@ -269,9 +271,22 @@
       message: `背景技能尚未勾選：${missingBackgroundSkills.join("、")}。`,
       focusSelector: `[id="prof-${missingBackgroundSkills[0]}"]`
     });
+    // 自訂內容的一句提醒：「名稱：技能頁還要勾熟練 2 項（可選：…）。」「名稱：技能頁還要勾熟練 奧祕、歷史。」「名稱：還要填工具 1 項。」
+    const userIssue = group => {
+      const count = missing.get(group);
+      const options = listed(group) ? `（${listed(group)}）` : "";
+      if (group.kind === "featTool") return issues.push({ ...TOOL_TARGET, message: `${group.name}：還要填工具 ${count} 項。`, focusSelector: "#add-tool-proficiency" });
+      if (isNamed(group)) {
+        const rank = group.kind === "featNamedSkill" ? "熟練" : "專精";
+        return skillIssue(group, `${group.name}：技能頁還要勾${rank} ${namedSkills(group).join("、")}。`,
+          { focusSelector: `[id="${group.kind === "featNamedSkill" ? "prof" : "exp"}-${namedSkills(group)[0]}"]` });
+      }
+      const rank = group.kind === "featExpertise" ? "專精" : group.kind === "eitherFeat" ? "熟練或專精" : "熟練";
+      return skillIssue(group, `${group.name}：技能頁還要勾${rank} ${count} 項${options}。`,
+        group.kind === "featExpertise" ? { focusSelector: ".circle-checkbox:not(:checked):not(:disabled)" } : {});
+    };
     groups.filter(group => group.kind !== "background").forEach(group => {
-      if (isNamed(group)) skillIssue(group, `${group.name}：技能頁要勾${group.kind === "featNamedSkill" ? "熟練" : "專精"}：${namedSkills(group).join("、")}。`,
-        { focusSelector: `[id="${group.kind === "featNamedSkill" ? "prof" : "exp"}-${namedSkills(group)[0]}"]` });
+      if (group.user) userIssue(group);
       else if (group.kind === "feat" && group.orTool) skillIssue(group, `${group.name}尚未選完（${progress(group)}，技能或工具都可以）。`);
       else if (group.kind === "featTool") issues.push({ ...TOOL_TARGET, message: `${sourceLabel(group)}尚未選完（${progress(group)}）。`, focusSelector: "#add-tool-proficiency" });
       else if (group.kind === "expertise" || group.kind === "featExpertise") skillIssue(group, `${sourceLabel(group)}尚未選完（${progress(group)}${listed(group, "，")}）。`,

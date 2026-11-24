@@ -5063,7 +5063,8 @@ function verifyUserGrantShapes() {
     ["choose over from", { saves: { choose: 2, from: ["str"] } }], ["choose zero", { resistances: { choose: 0 } }], ["a fixed ability increase", { abilityIncrease: ["str"] }],
     ["a false flag", { skills: { choose: 1, expertiseIfProficient: false } }],
     ["old choice links", { fromChoices: { saves: ["gaaaa"] }, saves: "x" }], ["an empty fixed list", { advantage: [] }],
-    ["neither fixed nor chosen", { saves: {} }], ["a choice range with a fixed value", { saves: { fixed: ["con"], choose: 1, from: ["con", "wis"] } }],
+    ["neither fixed nor chosen", { saves: {} }], ["fixed and chosen skills", { skills: { fixed: ["隱匿"], choose: 1 } }],
+    ["fixed and chosen expertise", { expertise: { fixed: ["隱匿"], choose: 1 } }], ["a choice range with a fixed value", { saves: { fixed: ["con"], choose: 1, from: ["con", "wis"] } }],
     ["choose over the range left by fixed", { resistances: { fixed: ["acid", "cold", "fire", "lightning"], choose: 2 } }]
   ]) assert.equal(normalizeGrants(value), null, `${label} is rejected`);
   // 豁免、抗性、優勢：一行裡可以同時有固定與玩家選；只有固定時存成清單。
@@ -5073,11 +5074,15 @@ function verifyUserGrantShapes() {
   const mixedGrants = { saves: { fixed: ["con"], choose: 1, from: ["int", "wis"] } };
   assert.deepEqual([plain(resolveGrants(mixedGrants, { saves: ["con", "wis"] })), plain(resolveGrants(mixedGrants, {}))], [{ saves: ["con", "wis"] }, { saves: ["con"] }],
     "the fixed part is always given and the pick adds to it; a fixed value is not a pick");
-  assert.deepEqual([grantItemText("saves", mixedGrants), grantItemText("saves", mixedGrants, [{ saves: ["wis"] }]),
+  // 編輯視窗的摘要寫出可選範圍；角色卡（compact）只寫固定的加上選好的，還沒選的寫「另外選 N 項」。
+  const card = { compact: true };
+  assert.deepEqual([grantItemText("saves", mixedGrants), grantItemText("saves", mixedGrants, [], card), grantItemText("saves", mixedGrants, [{ saves: ["wis"] }], card),
+    grantItemText("resistances", { resistances: { choose: 2 } }, [{ resistances: ["fire"] }], card), grantItemText("resistances", { resistances: { choose: 1 } }, [], card),
     fillGrantNames("{豁免}", mixedGrants), fillGrantNames("{豁免}", mixedGrants, [{ saves: ["wis"] }])],
-  ["豁免熟練：體質，另外智力或感知擇一", "豁免熟練：體質、感知", "體質、［豁免］", "體質、感知"], "texts write both parts");
+  ["豁免熟練：體質，另外智力或感知擇一", "豁免熟練：體質，另外選 1 項", "豁免熟練：體質、感知", "傷害抗性：火焰，另外選 1 項", "傷害抗性：選 1 項",
+    "體質、［豁免］", "體質、感知"], "texts write both parts");
   // 屬性+1 的上限照專長類別：傳奇恩惠 30。
-  assert.equal(grantItemText("abilityIncrease", { abilityIncrease: { choose: 1 } }, [], { abilityMax: 30 }), "任選一項屬性 +1（最高 30）");
+  assert.equal(grantItemText("abilityIncrease", { abilityIncrease: { choose: 1 } }, [], { abilityMax: 30 }), "屬性+1：任選一項（最高 30）");
 
   // 一格選的值：只留可選、不重複的，最多 choose 個；玩家選的豁免、抗性、優勢換成選的值，沒選時那一項不給。
   const grants = { saves: { choose: 1, from: ["int", "wis", "cha"] }, resistances: { choose: 2, from: ["acid", "cold", "fire"] }, advantage: ["先攻"],
@@ -5103,11 +5108,11 @@ function verifyUserGrantShapes() {
   // 角色卡「給予：」與編輯視窗摘要的文字。
   assert.deepEqual([grantItemText("abilityIncrease", { abilityIncrease: { choose: 1, from: ["int", "wis"] } }),
     grantItemText("abilityIncrease", { abilityIncrease: { choose: 2 } }),
-    grantItemText("saves", { saves: { choose: 1, from: ["int", "wis", "cha"] } }), grantItemText("saves", { saves: { choose: 1 } }, [{ saves: ["wis"] }]),
+    grantItemText("saves", { saves: { choose: 1, from: ["int", "wis", "cha"] } }), grantItemText("saves", { saves: { choose: 1 } }, [{ saves: ["wis"] }], { compact: true }),
     grantItemText("skills", { skills: { choose: 1, from: ["隱匿", "察覺"], expertiseIfProficient: true } }), grantItemText("expertise", { expertise: ["隱匿"] }),
     grantItemText("weapons", { weapons: { categories: ["martial"] }, improvisedWeapons: true, weaponMastery: 1 }), grantItemText("tools", { tools: 2 })],
-  ["智力或感知擇一 +1（最高 20）", "任選二項屬性各 +1（最高 20）", "豁免熟練：智力、感知、魅力擇一", "豁免熟練：感知",
-    "技能熟練：隱匿或察覺擇一（技能頁勾；已熟練改專精）", "技能專精：隱匿（自己勾）", "武器：軍用武器、臨時武器、精通 1 種", "工具熟練：任選二項（自己加）"]);
+  ["屬性+1：智力或感知擇一（最高 20）", "屬性+1：任選二項（各 +1，最高 20）", "豁免熟練：智力、感知、魅力擇一", "豁免熟練：感知",
+    "技能熟練：隱匿或察覺擇一（技能頁勾；已熟練改專精）", "技能專精：隱匿（技能頁勾）", "武器：軍用武器、臨時武器、精通 1 種", "工具熟練：任選二項（自己填）"]);
   // 臨時武器熟練與徒手打擊傷害骰：骰子只能 1d4～1d12，兩種骰各取最大。
   assert.deepEqual(plain(normalizeGrants({ improvisedWeapons: true, unarmedStrike: { freeHandsDice: "1d8", dice: "1d4", note: "x" } })),
     { improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d8", note: "x" } }, "unarmed dice and improvised proficiency are kept, unknown keys too");
