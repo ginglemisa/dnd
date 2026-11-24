@@ -7,6 +7,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 const MEMORY_KEY = "dnd.spellManagementMemories.v1";
 const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
@@ -1131,7 +1132,7 @@ async function verifyPreparedRingRange(page) {
   await close();
   // Manual management never blocks a ring: every class lists and checks cantrips through the highest playable ring.
   const playableRings = await page.evaluate(() => Array.from({ length: SpellCatalog.getMaxLevel() }, (_, index) => String(index + 1)));
-  assert.deepEqual(playableRings, ["1", "2", "3", "4", "5"], "playable spells reach 5th level");
+  assert.deepEqual(playableRings, ["1", "2", "3", "4", "5", "6", "7", "8", "9"], "playable spells reach 9th level");
   await open({ class: "paladin", level: "1" });
   assert.deepEqual(await rings(), ["", "1"]);
   await dialog.locator("#manual-spell-management").click();
@@ -1147,30 +1148,38 @@ async function verifyPreparedRingRange(page) {
     await apply(page, modern({ class: cls, level: "1", "spellcasting-ability": "cha", "manual-spell-management": true }));
     await page.locator("#spell-prepare").click();
     assert.deepEqual(await rings(), ["", "0", ...playableRings], `${cls} manual lists every ring`);
-    await selectPicker(page, "light"); await selectPicker(page, "ice-storm"); await selectPicker(page, "cone-of-cold");
+    await selectPicker(page, "light"); await selectPicker(page, "ice-storm"); await selectPicker(page, "cone-of-cold"); await selectPicker(page, "wish");
     await dialog.getByRole("button", { name: "儲存", exact: true }).click();
-    assert.deepEqual(await playerIds(page), ["light", "ice-storm", "cone-of-cold"], `${cls} manual keeps cantrips through the highest playable ring`);
+    assert.deepEqual(await playerIds(page), ["light", "ice-storm", "cone-of-cold", "wish"], `${cls} manual keeps cantrips through the highest playable ring`);
   }
-  // 只供查閱的 SRD 法術（六至九環）不進準備清單：環階選單與勾選清單照舊，只在「全職業法術查詢」查得到。
+  // 六至九環有網站版：自動管理的環階選單與勾選清單仍只到職業的法術位（法師 8 級到四環），手動管理列到九環；
+  // 從準備視窗查閱法術不改勾選清單。只供查閱的法術見 verifyReferenceOnlyPreparation。
   const candidateIds = () => dialog.locator(".spell-picker-option input").evaluateAll(inputs => inputs.map(input => input.value));
+  const searchBox = dialog.getByRole("searchbox", { name: "搜尋法術名稱" });
   for (const state of [{ class: "wizard", level: "8", "spellcasting-ability": "int" }, { class: "wizard", level: "8", "spellcasting-ability": "int", "manual-spell-management": true }]) {
     await apply(page, modern(state));
     await page.locator("#spell-prepare").click();
     await dialog.waitFor();
     const manualState = Boolean(state["manual-spell-management"]);
-    assert.equal((await rings()).some(value => Number(value) > (manualState ? 5 : 4)), false, "the preparation ring menu stops at the class's slots (automatic) or the highest playable ring (manual)");
+    assert.deepEqual(await rings(), manualState ? ["", "0", ...playableRings] : ["", "0", "1", "2", "3", "4"],
+      "the preparation ring menu stops at the class's slots (automatic) or the highest playable ring (manual)");
     const ids = await candidateIds();
     assert.ok(ids.length > 0);
     assert.deepEqual(await page.evaluate(list => list.filter(id => !SpellCatalog.getSpell(id)), ids), [], "every preparation candidate is a playable spell");
-    assert.equal(ids.includes("wish") || ids.includes("chain-lightning"), false, "lookup-only SRD spells cannot be checked");
+    // 勾選清單分頁顯示，用名稱搜尋確認個別法術在不在清單裡。
+    for (const id of ["chain-lightning", "wish"]) {
+      await searchBox.fill(await page.evaluate(spellId => SpellCatalog.getSpell(spellId).nameEn, id));
+      assert.equal(await dialog.locator(`.spell-picker-option input[value="${id}"]`).count(), manualState ? 1 : 0,
+        manualState ? `manual management lists ${id}` : `automatic candidates stop at the highest slot, without ${id}`);
+    }
+    await searchBox.fill("");
     const before = await candidateIds();
     await dialog.locator(".spell-prepared-browse").first().click();
     const lookup = page.getByRole("dialog", { name: "查閱法術", exact: true });
     await lookup.locator("#spell-browse-class").selectOption("wizard");
     await lookup.locator("#spell-browse-ring").selectOption("9");
     await lookup.locator("#spell-browse-name").selectOption("wish");
-    await lookup.locator(".spell-version__attribution").waitFor();
-    assert.equal(await lookup.locator(".spell-version__tab").count(), 0, "lookup-only spells show only the SRD text");
+    assert.deepEqual(await lookup.locator(".spell-version__tab").allInnerTexts(), ["網站版", "SRD 版"], "ninth-level spells show both versions");
     await page.keyboard.press("Escape");
     await lookup.waitFor({ state: "detached" });
     assert.deepEqual(await candidateIds(), before, "looking up all SRD spells leaves the preparation list unchanged");
@@ -1208,7 +1217,72 @@ async function verifyPreparedRingRange(page) {
   assert.deepEqual(await playerIds(page), before, "a paladin cannot prepare SRD-only lookup spells");
   await page.locator("#spell-search").fill("");
   await page.locator("#spell-search").press("Enter");
-  console.log("Prepared ring range: automatic cantrip/slot rings, class-option cantrips, retained high rings, unrestricted manual rings, lookup-only SRD spells and SRD-only paladin lookup spells kept out of preparation passed.");
+  // 自動管理：從放大鏡搜尋點六環法術，等級不夠時提示「等級不足」，不會準備（法師 10 級還沒有六環法術位）。
+  await apply(page, modern({ class: "wizard", level: "10", "spellcasting-ability": "int" }));
+  const beforeHighRing = await playerIds(page);
+  if (!(await page.locator("#spell-search").isVisible())) await page.locator("#spell-search-fab").click();
+  await page.locator("#spell-search").fill("Chain Lightning");
+  await page.locator("#spell-search").press("Enter");
+  await page.locator("#spell-search-result-list button", { hasText: "Chain Lightning" }).click();
+  await page.locator(".quick-build-spell-prepare-confirm").click();
+  const tooLow = page.getByRole("dialog", { name: "等級不足", exact: true });
+  assert.match(await tooLow.innerText(), /法師：目前支援的等級尚未開放/u, "sixth-level spells explain that the supported levels do not reach them");
+  await tooLow.getByRole("button", { name: "關閉", exact: true }).click();
+  assert.deepEqual(await playerIds(page), beforeHighRing, "a wizard without sixth-level slots cannot prepare Chain Lightning");
+  await page.locator("#spell-search").fill("");
+  await page.locator("#spell-search").press("Enter");
+  console.log("Prepared ring range: automatic cantrip/slot rings, class-option cantrips, retained high rings, unrestricted manual rings, ninth-level lookup, sixth-level spells blocked without slots and SRD-only paladin lookup spells kept out of preparation passed.");
+}
+
+// 只供查閱（只有 SRD 版）的法術：目前內容檔沒有，用假資料把祈願術、連鎖閃電改成只供查閱，測這條保留的路徑。
+// 手動管理也不列進勾選清單（環階選單照樣到九環，其他九環法術仍可選），只在「全職業法術查詢」查得到 SRD 版。
+async function verifyReferenceOnlyPreparation(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 850 } });
+  await routeReferenceOnlySpells(context, ["wish", "chain-lightning"]);
+  const page = await context.newPage();
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const dialog = pickerDialog(page);
+  const candidateIds = () => dialog.locator(".spell-picker-option input").evaluateAll(inputs => inputs.map(input => input.value));
+  try {
+    await page.goto(url); await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
+    assert.deepEqual(await page.evaluate(() => [SpellCatalog.getSpell("wish"), SpellCatalog.getReferenceSpell("chain-lightning")?.playable]),
+      [undefined, false], "the fixture turns Wish and Chain Lightning into lookup-only spells");
+    for (const manual of [false, true]) {
+      await apply(page, modern({ class: "wizard", level: "8", "manual-spell-management": manual }));
+      await page.locator("#spell-prepare").click();
+      await dialog.waitFor();
+      const ids = await candidateIds();
+      assert.deepEqual(await page.evaluate(list => list.filter(id => !SpellCatalog.getSpell(id)), ids), [], "every preparation candidate is a playable spell");
+      // 勾選清單分頁顯示，用名稱搜尋確認個別法術在不在清單裡。
+      const searchBox = dialog.getByRole("searchbox", { name: "搜尋法術名稱" });
+      for (const [id, name, expected] of [["wish", "Wish", 0], ["chain-lightning", "Chain Lightning", 0], ["time-stop", "Time Stop", manual ? 1 : 0]]) {
+        await searchBox.fill(name);
+        assert.equal(await dialog.locator(`.spell-picker-option input[value="${id}"]`).count(), expected,
+          expected ? `other ninth-level spells stay selectable in manual management (${id})` : `${id} cannot be checked`);
+      }
+      await searchBox.fill("");
+      assert.deepEqual(await candidateIds(), ids, "clearing the search restores the list");
+      if (manual) assert.equal(await dialog.getByRole("combobox", { name: "篩選環階", exact: true }).locator('option[value="9"]').count(), 1, "manual management still lists ninth level");
+      await dialog.locator(".spell-prepared-browse").first().click();
+      const lookup = page.getByRole("dialog", { name: "查閱法術", exact: true });
+      await lookup.locator("#spell-browse-class").selectOption("wizard");
+      await lookup.locator("#spell-browse-ring").selectOption("9");
+      await lookup.locator("#spell-browse-name").selectOption("wish");
+      await lookup.locator(".spell-version__attribution").waitFor();
+      assert.equal(await lookup.locator(".spell-version__tab").count(), 0, "lookup-only spells show only the SRD text");
+      await page.keyboard.press("Escape");
+      await lookup.waitFor({ state: "detached" });
+      assert.deepEqual(await candidateIds(), ids, "looking up all SRD spells leaves the preparation list unchanged");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+    }
+    assert.deepEqual(errors, [], "no browser errors with lookup-only spells");
+    console.log("Lookup-only spells (fixture): kept out of automatic and manual preparation, SRD text only in the lookup passed.");
+  } finally {
+    await context.close();
+  }
 }
 
 // 受祝福的勇者／德魯伊教戰士：勾選時例外開放牧師／德魯伊戲法；準備視窗、職業特性頁連結與放大鏡搜尋
@@ -1584,7 +1658,7 @@ async function verifyWizardBookPicker(page) {
   // Measure once the open motion has brought the window to its place.
   await page.waitForFunction(() => !document.querySelector(".app-dialog[data-entering]"));
   assert.equal(await dialog.getByRole("combobox").count(), 1, "book has only the school dropdown");
-  assert.deepEqual(await rings.getByRole("checkbox").evaluateAll(inputs => inputs.map(input => [input.value, input.checked])), [["1", true], ["2", true], ["3", true], ["4", true], ["5", true]], "book rings reach the highest playable ring");
+  assert.deepEqual(await rings.getByRole("checkbox").evaluateAll(inputs => inputs.map(input => [input.value, input.checked])), ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(ring => [ring, true]), "book rings reach the highest playable ring (ninth level)");
   assert.match(await dialog.innerText(), /勾選=新增法術；取消勾選=移出法術書，不影響準備法術清單。/u);
   const browse = dialog.getByRole("button", { name: "全職業法術查詢", exact: true });
   for (const width of [1100, 390, 320]) {
@@ -1621,7 +1695,7 @@ async function verifyWizardBookPicker(page) {
   assert.equal(await dialog.locator(".spell-picker-option").count(), 100);
   await rings.getByRole("checkbox", { name: "2環", exact: true }).uncheck();
   await rings.getByRole("checkbox", { name: "4環", exact: true }).uncheck();
-  await rings.getByRole("checkbox", { name: "5環", exact: true }).uncheck();
+  for (const ring of [5, 6, 7, 8, 9]) await rings.getByRole("checkbox", { name: `${ring}環`, exact: true }).uncheck();
   assert.equal(await dialog.locator(".spell-picker-option").evaluateAll(rows => rows.length <= 50), true, "filter changes reset pagination");
   while (await dialog.getByRole("button", { name: "顯示更多法術", exact: true }).isVisible()) await dialog.getByRole("button", { name: "顯示更多法術", exact: true }).click();
   const expectedRings = await page.evaluate(() => SpellCatalog.getAllSpells().filter(spell => [1, 3].includes(spell.level) && SpellCatalog.getClassIds(spell.spellId).includes("wizard")).map(spell => spell.spellId).sort());
@@ -2518,6 +2592,7 @@ async function main() {
     await verifySynchronousRestore(browser, restoreUrl.href);
     await verifyPreparedAbilityGate(browser, restoreUrl.href);
     await verifyFamiliarReferences(browser, restoreUrl.href);
+    await verifyReferenceOnlyPreparation(browser, restoreUrl.href);
     const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
     await page.addInitScript(() => {
       if (!sessionStorage.getItem("spellbook-test-seeded")) {

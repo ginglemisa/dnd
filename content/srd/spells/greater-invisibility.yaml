@@ -13,7 +13,7 @@ duration: { minutes: 1 }
 concentration: true
 site:
   body: |-
-    - 你觸碰的一個生物陷入隱形狀態，直到法術結束
+    - 觸碰一個生物；它陷入隱形狀態，直到法術結束
 srd:
   body: |-
     你接觸的一名生物陷入隱形狀態，直到法術結束。

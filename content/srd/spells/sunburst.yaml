@@ -10,6 +10,14 @@ castingTime: [ action ]
 range: { feet: 150 }
 components: [ V, S, M ]
 duration: instantaneous
+site:
+  material: 一塊日長石
+  outcomes:
+    - { kind: damage, formula: 12d6, damageType: radiant, autoOnCast: true, context: 區域傷害擲一次；豁免依規則處理 }
+  body: |-
+    - 以你選擇的一點為中心、半徑60呎的球形區域內，每個生物須進行體質豁免；失敗時受到12d6光耀傷害，並陷入失明狀態1分鐘；成功時傷害減半
+    - 因此陷入失明狀態的生物在它每個回合結束時重複豁免；成功時效果對它結束
+    - 法術驅散區域內由任何法術創造的黑暗
 srd:
   material: 一塊日長石
   body: |-

@@ -10,6 +10,11 @@ castingTime: [ { minutes: 1 } ]
 range: touch
 components: [ V, S, M ]
 duration: { hours: 8 }
+site:
+  material: 一根蜂鳥羽毛
+  body: |-
+    - 觸碰一個自願的生物；目標的D20檢定具有優勢，其他生物對它的攻擊檢定具有劣勢
+    - 你再次施放此法術時，這個法術提前結束
 srd:
   material: 一根蜂鳥羽毛
   body: |-

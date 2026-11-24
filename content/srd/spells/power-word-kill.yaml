@@ -10,6 +10,11 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V ]
 duration: instantaneous
+site:
+  outcomes:
+    - { kind: damage, formula: 12d12, damageType: psychic, autoOnCast: true, context: 目標生命值超過100點時的傷害 }
+  body: |-
+    - 選擇一個你能看見的生物；它的生命值為100點或更少時直接死亡，否則受到12d12心靈傷害
 srd:
   body: |-
     你強令射程內一個你能看見的生物死亡。若目標的生命值為100點或更少，它就會死亡。否則，它受到12d12心靈傷害。

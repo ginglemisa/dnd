@@ -10,6 +10,14 @@ castingTime: [ action ]
 range: { feet: 150 }
 components: [ V, S, M ]
 duration: instantaneous
+upcast: true
+site:
+  material: 價值至少500 GP的黑珍珠壓碎後的粉末
+  outcomes:
+    - { kind: damage, formula: 8d8, upcastDice: 2d8, damageType: necrotic, autoOnCast: true, context: 區域傷害擲一次；豁免依規則處理 }
+  body: |-
+    - 以你選擇的一點為中心、半徑60呎的球形區域內，每個生物須進行體質豁免，失敗時受到8d8黯蝕傷害，成功時傷害減半
+    - 升環施法：每比6環高一環，傷害增加2d8
 srd:
   material: 一顆被壓碎的黑珍珠所磨成的粉末，價值500 GP以上
   body: |-

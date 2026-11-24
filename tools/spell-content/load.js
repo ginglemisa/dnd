@@ -10,7 +10,7 @@ const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYam
 const TEXT_BLOCKS = ["site", "srd", "en"];
 const TRIGGER_TIMES = new Set(["reaction", "bonus-action"]);
 // 網站版說明中，以更高環位施放的段落（upcast: true 的法術須有，其餘不可有）。
-const UPCAST_TEXT = /(?:更高環階|提升法術位|高階法術位|提升\s*[:：])/;
+const UPCAST_TEXT = /(?:升環施法|更高環階|提升法術位|高階法術位|提升\s*[:：])/;
 const DICE = /^\d+d(?:4|6|8|10|12|20|100)(?:\+\d+)?$/;
 
 // 回傳 Map（法術 ID → 內容，依環階再依 ID 排序）。

@@ -10,6 +10,12 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V, S ]
 duration: instantaneous
+site:
+  outcomes:
+    - { kind: healing, fixed: 700, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 治療總量，由你分配給各目標；不直接修改角色 HP }
+  body: |-
+    - 你恢復至多700點生命值，由你分配給任意數量你能看見的生物
+    - 受此法術治療的生物，身上的失明、耳聾與中毒狀態也一併移除
 srd:
   body: |-
     一股治療能量從你流向你周圍的生物。你恢復最多700點生命值，可隨你選擇分配給射程內任意數量你能看見的生物。受此法術治療的生物，同時會移除其身上的失明、耳聾與中毒狀態。

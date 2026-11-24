@@ -11,6 +11,13 @@ range: { feet: 90 }
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+site:
+  material: 價值至少250 GP的微型劍
+  outcomes:
+    - { kind: damage, attack: spell, formula: 4d12, abilityModifier: spellcasting, damageType: force, autoOnCast: true, context: 劍出現時的攻擊命中傷害；之後以附贈動作攻擊時另擲 }
+  body: |-
+    - 創造一把懸浮的幽靈之劍；劍出現時，對它5呎內的一個目標進行一次近戰法術攻擊，命中時目標受到4d12加上你施法屬性調整值的力場傷害
+    - 附贈動作：在你之後的回合，將劍移動至多30呎到你能看見的位置，並對同一個或另一個目標重複這個攻擊
 srd:
   material: 價值250+ GP的微型劍
   body: |-

@@ -10,6 +10,10 @@ castingTime: [ action ]
 range: touch
 components: [ V, S, M ]
 duration: { hours: 1 }
+site:
+  material: 價值至少25 GP的蘑菇粉末（施法時消耗）
+  body: |-
+    - 觸碰一個自願生物，它獲得範圍120呎的真實視覺
 srd:
   material: 價值25 GP以上的蘑菇粉末，法術會將其消耗
   body: |-

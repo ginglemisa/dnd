@@ -16,7 +16,7 @@ site:
     - { kind: damage, formula: 2d10, upcastDice: 1d10, damageType: necrotic, autoOnCast: true, context: 豁免失敗時傷害 }
   body: |-
     - 你觸碰的一個生物須進行體質豁免；失敗時受到2d10黯蝕傷害，成功時傷害減半
-    - 使用更高環階法術位：每比1環高一環，傷害增加1d10
+    - 升環施法：每比1環高一環，傷害增加1d10
 srd:
   body: |-
     你觸碰的一隻生物進行體質豁免，豁免失敗時受到2d10黯蝕傷害，成功時則受到一半傷害。

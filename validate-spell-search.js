@@ -7,6 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
 function getExtractedPageScriptFiles(html) {
@@ -107,14 +108,13 @@ async function main() {
       assert.equal(await dialog.locator("#spell-browse-ring").inputValue(), "2", "valid second level survives switching classes");
       await dialog.locator("#spell-browse-class").selectOption("wizard");
       assert.deepEqual(await ringValues(), ["", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], "wizard lists cantrips through ninth level");
-      // 只供查閱的法術：只有 SRD 版、沒有頁籤與準備詢問，查閱不改角色資料。
+      // 九環法術也有網站版：和其他法術一樣是「網站版｜SRD 版」，查閱不改角色資料（只供查閱的法術見 validateReferenceOnlySpells）。
       await dialog.locator("#spell-browse-ring").selectOption("9");
       await dialog.locator("#spell-browse-name").selectOption("wish");
       const wishDetail = dialog.locator(".spell-browser-detail");
-      await wishDetail.locator(".spell-version__attribution").waitFor();
-      assert.equal(await wishDetail.locator(".spell-version__tab").count(), 0, "lookup-only spells show SRD 版 without tabs");
-      assert.match(await wishDetail.innerText(), /^學派: 咒法\n施法時間: 動作/u);
-      assert.equal(await page.evaluate(() => SpellCatalog.getSpell("wish")), undefined, "lookup-only spells are not playable");
+      assert.deepEqual(await wishDetail.locator(".spell-version__tab").allInnerTexts(), ["網站版", "SRD 版"], "ninth-level spells offer 網站版｜SRD 版");
+      assert.match(await wishDetail.locator(".spell-version__site").innerText(), /^學派: 咒法\n施法時間: 動作/u);
+      assert.equal(await page.evaluate(() => SpellCatalog.getSpell("wish")?.level), 9, "ninth-level spells are playable");
       assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), beforeBrowse, "reading ninth-level spells does not change character data");
       await dialog.locator("#spell-browse-ring").selectOption("0");
       await dialog.locator("#spell-browse-class").selectOption("ranger");
@@ -138,7 +138,7 @@ async function main() {
       text: `${spell.nameZh}\n${spell.nameEn}\n${spell.nameZh} ${spell.nameEn}\n${SpellCatalog.getSpell(spell.spellId)?.desc || ""}`.toLowerCase()
     })));
     assert.equal(catalog.length, 339, "search covers all SRD spells");
-    assert.equal(catalog.filter(spell => spell.playable).length, 255);
+    assert.equal(catalog.filter(spell => spell.playable).length, 339, "every SRD spell has a website version");
     const classLists = Object.fromEntries(
       ["artificer", "bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"].map(id =>
         [id, Array.from({ length: 10 }, (_, level) => catalog.filter(spell => spell.level === level && spell.classes.includes(id)).map(spell => spell.id))])
@@ -191,20 +191,8 @@ async function main() {
     await checkClass("  牧師 一環  ", "cleric", 1);
     await checkClass("法師九環", "wizard", 9);
     await checkClass("牧師五環", "cleric", 5);
-    // 只供查閱的法術：搜尋結果只開詳情（SRD 版），不詢問是否準備。
-    // 指使術（五環，有網站版）的說明提到祈願術，所以也會出現；只供查閱的祈願術只比對名稱。
-    await submit("祈願術");
-    assert.deepEqual(await buttons.allTextContents(), ["指使術 Geas", "祈願術 Wish"]);
-    const selectedBeforeLookup = await page.evaluate(() => SpellManagement.getEntries());
-    await buttons.filter({ hasText: "祈願術 Wish" }).click();
-    const lookupDetail = page.locator("#quick-build-spell-detail");
-    assert.equal(await lookupDetail.isVisible(), true);
-    await lookupDetail.locator(".spell-version__attribution").waitFor();
-    assert.equal(await lookupDetail.locator(".quick-build-spell-prepare").isVisible(), false, "lookup-only spells never ask to prepare");
-    assert.equal(await lookupDetail.locator(".spell-version__tab").count(), 0);
-    await page.locator(".quick-build-spell-detail-close").click();
-    assert.deepEqual(await page.evaluate(() => SpellManagement.getEntries()), selectedBeforeLookup, "viewing lookup-only spells does not prepare them");
-    for (const query of ["火球", "fIrEbAlL", "專注", "法師", "牧師法術不存在"]) {
+    // 九環法術有網站版，說明也一起搜尋（只供查閱的法術只比對名稱，見 validateReferenceOnlySpells）。
+    for (const query of ["祈願術", "火球", "fIrEbAlL", "專注", "法師", "牧師法術不存在"]) {
       await submit(query);
       assert.deepEqual(await buttons.allTextContents(), catalog.filter(spell => spell.text.includes(query.toLowerCase())).map(spell => spell.display), `${query}: original full-text search`);
     }
@@ -237,11 +225,89 @@ async function main() {
     assert.deepEqual(await buttons.allTextContents(), namesBeforeDetail, "tour restores spell search results");
     await validateEquipmentSearch(page);
     await validateArtificerCatalog(browser);
+    await validateReferenceOnlySpells(browser, `http://127.0.0.1:${server.address().port}/?analytics=owner`);
     assert.deepEqual(errors, [], "no browser errors");
     console.log("Search passed: search.js and inline syntax, compatibility APIs, class aliases including Warlock variants and Artificer (absent and fixture data), levels, ordering, full-text fallback, empty/clear, keyboard, narrow viewport, spell detail/focus, equipment catalogs/details/rule links/shop checkout and tour state restoration.");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
+  }
+}
+
+// 只供查閱（只有 SRD 版）的法術：目前內容檔沒有，用假資料把祈願術改成只供查閱，測這條保留的路徑。
+// 查閱法術只開 SRD 版（沒有頁籤）；搜尋只比對名稱，結果只開詳情、不詢問是否準備；都不改角色資料。
+async function validateReferenceOnlySpells(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 850 } });
+  await routeReferenceOnlySpells(context, ["wish", "chain-lightning", "etherealness"]);
+  const page = await context.newPage();
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await page.goto(url);
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await page.evaluate(() => [SpellCatalog.getSpell("wish"), SpellCatalog.getReferenceSpell("wish")?.playable, SpellCatalog.getMaxLevel()]),
+      [undefined, false, 9], "the fixture turns Wish into a lookup-only spell");
+    await page.locator('[aria-controls="tab-spells"]').click();
+    await page.locator("#spell-search-fab").click();
+    const before = await page.evaluate(() => JSON.stringify(collectStateObject()));
+    await page.locator("#spell-browse-button").click();
+    const dialog = page.getByRole("dialog", { name: "查閱法術", exact: true });
+    await dialog.locator("#spell-browse-class").selectOption("wizard");
+    await dialog.locator("#spell-browse-ring").selectOption("9");
+    await dialog.locator("#spell-browse-name").selectOption("wish");
+    const wishDetail = dialog.locator(".spell-browser-detail");
+    await wishDetail.locator(".spell-version__attribution").waitFor();
+    assert.equal(await wishDetail.locator(".spell-version__tab").count(), 0, "lookup-only spells show SRD 版 without tabs");
+    assert.match(await wishDetail.innerText(), /^學派: 咒法\n施法時間: 動作/u);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    // 搜尋：只供查閱的祈願術只比對名稱；說明提到祈願術、有網站版的法術照常列出。
+    const expected = await page.evaluate(() => SpellCatalog.getAllReferenceSpells()
+      .filter(spell => spell.spellId === "wish" || SpellCatalog.getSpell(spell.spellId)?.desc.includes("祈願術"))
+      .map(spell => `${spell.nameZh} ${spell.nameEn}`));
+    assert.ok(expected.includes("祈願術 Wish") && expected.length > 1);
+    await page.locator("#spell-search").fill("祈願術");
+    await page.locator("#spell-search").press("Enter");
+    const buttons = page.locator("#spell-search-result-list button");
+    assert.deepEqual(await buttons.allTextContents(), expected);
+    const prepared = await page.evaluate(() => SpellManagement.getEntries());
+    await buttons.filter({ hasText: "祈願術 Wish" }).click();
+    const lookupDetail = page.locator("#quick-build-spell-detail");
+    await lookupDetail.locator(".spell-version__attribution").waitFor();
+    assert.equal(await lookupDetail.locator(".quick-build-spell-prepare").isVisible(), false, "lookup-only spells never ask to prepare");
+    assert.equal(await lookupDetail.locator(".spell-version__tab").count(), 0);
+    await page.locator(".quick-build-spell-detail-close").click();
+    assert.deepEqual(await page.evaluate(() => SpellManagement.getEntries()), prepared, "viewing lookup-only spells does not prepare them");
+    assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), before, "looking up lookup-only spells does not change character data");
+    // 法術卷軸：只有 SRD 版的法術不能施法（手動管理也一樣），只有「使用」。
+    await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "5", __inventory: { version: 1, items: [] } });
+      Inventory.add([{ itemId: "法術卷軸", name: "連鎖閃電法術卷軸", quantity: 1, spellId: "chain-lightning" }]);
+      SpellManagement.setManual(true, { confirm: false });
+    });
+    await page.locator('[aria-controls="tab-equipment"]').click();
+    await page.locator("#inventory-tags .inventory-tag", { hasText: "連鎖閃電法術卷軸" }).first().click();
+    const item = page.locator('.app-dialog[data-variant="inventory-item"]');
+    await item.waitFor();
+    assert.equal(await item.getByRole("button", { name: "施展連鎖閃電法術卷軸" }).count(), 0, "SRD-only spells cannot be cast from a scroll");
+    assert.equal(await item.getByRole("button", { name: "使用連鎖閃電法術卷軸" }).count(), 1, "SRD-only scrolls can still be used up");
+    await page.keyboard.press("Escape");
+    await item.waitFor({ state: "detached" });
+    // 藥水與油的法術連結：只有 SRD 版的以太化只顯示 SRD 版、沒有施法按鈕。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", __inventory: { version: 1, items: [{ uid: "oil", quantity: 1, magic: { id: "oil-of-etherealness" } }] } }));
+    await page.locator('[data-inventory-uid="oil"]').click();
+    await item.waitFor();
+    await item.getByRole("button", { name: "查看以太化的法術內容" }).click();
+    const detail = page.locator(".app-dialog").last();
+    await detail.locator(".spell-version__attribution").waitFor();
+    assert.deepEqual([await detail.locator(".spell-version__tab").count(), await detail.getByRole("button", { name: "施法", exact: true }).count()], [0, 0], "spell links show the SRD text without casting");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await item.waitFor({ state: "detached" });
+    assert.deepEqual(errors, [], "no browser errors with lookup-only spells");
+  } finally {
+    await context.close();
   }
 }
 
@@ -947,9 +1013,14 @@ async function validateMagicItemShop(page) {
   await openItem("scroll");
   assert.equal(await item.locator(".spell-version__tab").count(), 0, "scrolls above 1st level have no version tabs");
   await item.locator(".magic-item-detail__text").getByText(/卷軸上寫有單一法術的文字/u).first().waitFor();
-  await item.getByRole("button", { name: "使用連鎖閃電法術卷軸" }).click();
+  // 六環的連鎖閃電有網站版，卷軸改成「施法」（只有 SRD 版的卷軸才只有「使用」，見 validateReferenceOnlySpells）。
+  assert.deepEqual([await item.getByRole("button", { name: "施展連鎖閃電法術卷軸" }).count(), await item.getByRole("button", { name: "使用連鎖閃電法術卷軸" }).count()],
+    [1, 0], "a 6th-level scroll offers casting instead of using it up");
+  await closeItem();
+  await openItem("climbing");
+  await item.getByRole("button", { name: "使用攀爬藥水" }).click();
   await item.waitFor({ state: "detached" });
-  assert.equal(await page.evaluate(() => Inventory.getEntry("scroll")), null, "the last scroll closes the dialog");
+  assert.equal(await page.evaluate(() => Inventory.getEntry("climbing")), null, "using the last one closes the dialog");
   await openItem("lost");
   assert.equal(await item.locator("h2").textContent(), "未知魔法物品");
   assert.match(await item.locator(".inventory-item-note").first().textContent(), /網站找不到這件魔法物品的資料/u);
@@ -2233,7 +2304,7 @@ async function validateItemSpells(page) {
   await page.keyboard.press("Escape");
   await page.evaluate(() => DiceRoller.setEnabled(false));
 
-  // 藥水與油：只連到法術說明；只有 SRD 版的以太化顯示 SRD 版、沒有施法按鈕。
+  // 藥水與油：只連到法術說明，沒有施法按鈕；七環的以太化也有網站版（只有 SRD 版的法術見 validateReferenceOnlySpells）。
   await load(fighter, [{ uid: "speed", quantity: 1, magic: { id: "potion-of-speed" } }, { uid: "oil", quantity: 1, magic: { id: "oil-of-etherealness" } }]);
   await openItem("speed");
   assert.equal(await item.locator(".inventory-action-row").first().textContent(), "法術效果：加速術");
@@ -2241,8 +2312,8 @@ async function validateItemSpells(page) {
   await openItem("oil");
   await item.getByRole("button", { name: "查看以太化的法術內容" }).click();
   const detail = page.locator(".app-dialog").last();
-  await detail.locator(".spell-version__attribution").waitFor();
-  assert.deepEqual([await detail.locator(".spell-version__tab").count(), await detail.getByRole("button", { name: "施法", exact: true }).count()], [0, 0], "spell links show the SRD text without casting");
+  await detail.locator(".spell-version__tab").first().waitFor();
+  assert.deepEqual([await detail.locator(".spell-version__tab").allInnerTexts(), await detail.getByRole("button", { name: "施法", exact: true }).count()], [["網站版", "SRD 版"], 0], "spell links show the spell text without casting");
   await page.keyboard.press("Escape");
   await closeItem();
 
@@ -3059,7 +3130,8 @@ async function validateInventoryItemActions(page) {
   assert.deepEqual([await castButton("命令術").isDisabled(), await scrollRow().locator(".inventory-action-row__text").textContent()],
     [false, "命令術｜手動管理法術，請自行確認能否使用。豁免 DC 13・攻擊 +5，施法後卷軸消失。"], "manual spell management is not blocked");
   await closeItem();
-  // 魔法模式的卷軸到 5 環：豁免 DC 與攻擊加值依環階，能施法時只有「施法」；只有 SRD 版的法術不能施法，只有「使用」。
+  // 豁免 DC 與攻擊加值依環階，能施法時只有「施法」。六到九環有網站版後，物品欄裡的六環卷軸也能施法（卷軸不用法術位）；
+  // 只有 SRD 版的法術不能施法、只有「使用」，見 validateReferenceOnlySpells。
   await page.evaluate(items => Inventory.add(items), [scroll("火球術", 1, "fireball"), scroll("連鎖閃電", 1, "chain-lightning")]);
   await openItem("火球術法術卷軸");
   assert.match(await scrollRow().first().locator(".inventory-action-row__text").textContent(), /豁免 DC 15・攻擊 \+7/u, "a 3rd-level scroll uses its own numbers");
@@ -3067,8 +3139,9 @@ async function validateInventoryItemActions(page) {
   assert.equal(await item.locator(".spell-version__tab").count(), 0, "a 3rd-level scroll in the inventory shows only the SRD version");
   await closeItem();
   await openItem("連鎖閃電法術卷軸");
-  assert.equal(await castButton("連鎖閃電").count(), 0, "SRD-only spells cannot be cast from a scroll");
-  assert.equal(await item.getByRole("button", { name: "使用連鎖閃電法術卷軸" }).count(), 1, "SRD-only scrolls can still be used up");
+  assert.equal(await castButton("連鎖閃電").isDisabled(), false, "a 6th-level scroll can be cast");
+  assert.match(await scrollRow().first().locator(".inventory-action-row__text").textContent(), /^連鎖閃電｜.*豁免 DC 17・攻擊 \+9/u, "a 6th-level scroll uses its own numbers");
+  assert.equal(await item.getByRole("button", { name: "使用連鎖閃電法術卷軸" }).count(), 0, "a castable 6th-level scroll has no separate use button");
   await closeItem();
   await page.evaluate(() => SpellManagement.setManual(false, { confirm: false }));
 

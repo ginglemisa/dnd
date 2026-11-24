@@ -10,6 +10,17 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V, S, M ]
 duration: instantaneous
+upcast: true
+site:
+  material: 一塊磁石與塵土
+  outcomes:
+    - { kind: damage, formula: 10d6+40, upcastDice: 3d6, damageType: force, autoOnCast: true, context: 目標豁免失敗時的傷害 }
+  body: |-
+    - 朝一個你能看見的目標發射射線；目標可以是生物、非魔法物體或魔法力場創造之物（例如力場牆）
+    - 生物目標須進行敏捷豁免，失敗時受到10d6+40力場傷害
+    - 這個傷害使目標降到0生命值時，它與它穿戴、攜帶的所有非魔法物品化為灰色塵埃；它只能被完全復生術或祈願術復活
+    - 大型或更小的非魔法物體或魔法力場創造之物自動被解離；巨型或更大時，解離其中一塊10呎立方的部分
+    - 升環施法：每比6環高一環，傷害增加3d6
 srd:
   material: 一塊磁石與塵土
   body: |-
@@ -20,8 +31,6 @@ srd:
     此法術會自動解離大型或更小的非魔法物體，或魔法力場所創造之物。若這類目標為巨型或更大，則此法術會解離其中一塊10呎立方體的部分。
 
     _使用更高環階法術位。_ 法術位環階每比6環高一環，傷害增加3d6。
-  outcomes:
-    - { kind: damage, formula: 10d6+40, damageType: force, autoOnCast: true, context: 目標豁免失敗時的傷害 }
 en:
   material: a lodestone and dust
   body: |-

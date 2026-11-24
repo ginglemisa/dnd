@@ -11,6 +11,19 @@ range: { feet: 90 }
 components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
+upcast: true
+site:
+  outcomes:
+    - { kind: healing, formula: 4d12, abilityModifier: spellcasting, upcastDice: 1d12, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 治療之光；之後以光芒照耀生物時另擲；不直接修改角色 HP }
+    - { kind: damage, formula: 6d12, upcastDice: 1d12, damageType: radiant, autoOnCast: true, context: 灼燒之光；之後以光芒照耀生物時另擲；豁免依規則處理 }
+  body: |-
+    - 召喚一個來自上層位面的靈體，化為以一點為中心、半徑10呎、高40呎的圓柱形光柱
+    - 對圓柱內每個你能看見的生物，選擇以下一種光芒照耀它：
+      - 治療之光：目標恢復4d12加上你施法屬性調整值的生命值
+      - 灼燒之光：目標須進行敏捷豁免，失敗時受到6d12光耀傷害，成功時傷害減半
+    - 明亮光照充滿圓柱；你在自己的回合移動時，也可以將圓柱移動至多30呎
+    - 圓柱移入你能看見的生物的空間，或你能看見的生物進入圓柱或在其中結束回合時，可以用一種光芒照耀它；每個生物每回合只受此法術影響一次
+    - 升環施法：每比7環高一環，治療量與傷害增加1d12
 srd:
   body: |-
     你召喚一個來自上層位面的靈體，它以光柱的形式顯現，位於以射程內一點為中心、半徑10呎、高40呎的圓柱形區域。對於你能看見、位於該圓柱形區域內的每個生物，選擇以下哪一種光芒照耀它：

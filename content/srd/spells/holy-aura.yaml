@@ -11,6 +11,11 @@ range: self
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+site:
+  material: 價值至少1,000 GP的聖物匣
+  body: |-
+    - 你散發30呎發散區域的光環；光環內你選擇的生物在所有豁免具有優勢，其他生物對它們的攻擊檢定具有劣勢
+    - 邪魔或不死生物以近戰攻擊檢定命中受影響的生物時，攻擊者須進行體質豁免，失敗時陷入失明狀態，直到它的下個回合結束
 srd:
   material: 價值1,000+ GP的聖物匣
   body: |-

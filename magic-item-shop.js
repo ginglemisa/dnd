@@ -15,7 +15,7 @@
   const MANUAL_NOTE = "角色卡不會自動套用這項效果，請依說明處理";
   const PARTIAL_MANUAL_NOTE = "部分效果會自動計算，其餘請依說明處理";
   const SHOP_NOTE = "點物品查看效果後獲得，不花費金幣";
-  // 魔法模式的法術卷軸開放到 5 環；5 環法術只有 SRD 版，角色不能施放，但卷軸仍可取得。
+  // 魔法模式的法術卷軸開放到 5 環（角色目前最高 10 級）。卷軸記載的法術沒有網站版時只能「使用」、不能施放。
   const MAX_SCROLL_LEVEL = 5;
   const SITE_SCROLL_MAX_LEVEL = 1;
   const SEGMENTED_MAX = 4;
@@ -245,7 +245,7 @@
     return { ...field, read: () => { const index = field.read(); return index === undefined ? undefined : option.choices[Number(index)].value; } };
   }
 
-  // 某環階可記載的法術：有網站版的沿用一般商店的清單；5 環只有 SRD 版，取查閱用的清單。
+  // 某環階可記載的法術：有網站版的沿用一般商店的清單；該環階沒有網站版法術時（目前沒有），取查閱用的清單。
   function getScrollSpells(spellLevel) {
     const playable = globalScope.EquipmentShop?.getSpellOptions?.(spellLevel) || [];
     if (playable.length) return playable;

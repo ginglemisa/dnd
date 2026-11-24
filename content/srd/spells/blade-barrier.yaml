@@ -11,6 +11,15 @@ range: { feet: 90 }
 components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
+site:
+  outcomes:
+    - { kind: damage, formula: 6d10, damageType: force, autoOnCast: true, context: 牆所在空間內生物的傷害擲一次；豁免依規則處理 }
+    - { kind: damage, formula: 6d10, damageType: force, autoOnCast: false, context: 之後進入牆所在空間或在其中結束回合時；每回合只豁免一次 }
+  body: |-
+    - 創造一道旋轉刀刃之牆：直線牆長至多100呎、高20呎、厚5呎；或環形牆直徑至多60呎、高20呎、厚5呎
+    - 牆提供四分之三掩蔽，牆所在的空間是困難地形
+    - 牆所在空間內的每個生物須進行敏捷豁免，失敗時受到6d10力場傷害，成功時傷害減半
+    - 生物進入牆所在的空間或在其中結束回合時，也要進行這個豁免；每個生物每回合只豁免一次
 srd:
   body: |-
     你創造一道由魔法能量構成、旋轉飛舞的刀刃之牆。這道牆出現在射程內，並持續到持續時間結束。你可以創造一道長達100呎、高20呎、厚5呎的直線牆，或是直徑最大60呎、高20呎、厚5呎的環狀牆。這道牆提供四分之三掩蔽，其所在空間為困難地形。

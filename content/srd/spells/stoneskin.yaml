@@ -14,7 +14,7 @@ concentration: true
 site:
   material: 價值至少100 GP的鑽石粉末（施法時消耗）
   body: |-
-    - 法術結束前，你觸碰的一個自願生物具有鈍擊、穿刺與揮砍傷害抗性
+    - 觸碰一個自願的生物；法術結束前，它具有鈍擊、穿刺與揮砍傷害抗性
 srd:
   classes: [ druid, ranger, sorcerer, wizard ]
   material: 價值100+ GP的鑽石粉，法術會消耗它

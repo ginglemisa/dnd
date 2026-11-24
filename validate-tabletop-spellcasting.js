@@ -3,6 +3,7 @@
 const assert = require("assert/strict");
 const fs = require("fs");
 const vm = require("vm");
+const { referenceOnlySpellPatch } = require("./tools/regression-reference-only-spells");
 
 function loadSpellCatalog(source) {
   const sandbox = {};
@@ -27,6 +28,11 @@ function canParseDiceExpression(expression) {
 // 法術資料來自 npm run build 產生的 spell-content.generated.js（spell-list.js 只建立索引與 API）。
 const spellSource = `${fs.readFileSync("spell-content.generated.js", "utf8")}\n${fs.readFileSync("spell-list.js", "utf8")}`;
 const catalog = loadSpellCatalog(spellSource);
+// 只供查閱（只有 SRD 版）的路徑：目前全部法術都有網站版，沒有真實例子。改用假目錄：把幾個法術改成建置對沒有 site 的法術
+// 產生的形狀（spellRules 沒有 playable、spellText 沒有這一筆，outcomes 照舊供物品施法），其餘與真實產物相同。
+const referenceOnlySpellIds = ["chain-lightning", "disintegrate", "fire-storm", "heal", "prismatic-spray", "tsunami",
+  "wall-of-ice", "wall-of-thorns", "wish"];
+const referenceFixture = loadSpellCatalog(`${fs.readFileSync("spell-content.generated.js", "utf8")}${referenceOnlySpellPatch(referenceOnlySpellIds)}${fs.readFileSync("spell-list.js", "utf8")}`);
 // 改過中文名的法術：舊存檔記的舊名（formerNames）與「舊名 英文名」仍轉回同一個 ID，新名照常顯示。
 assert.equal(catalog.resolveSpellId("克敵機先 True Strike"), "true-strike", "舊名「克敵機先 True Strike」仍可轉成 ID");
 assert.equal(catalog.resolveSpellId("人類定身術"), "hold-person", "舊名「人類定身術」仍可轉成 ID");
@@ -42,14 +48,14 @@ for (let level = 1; level <= 9; level += 1) {
 }
 const spells = [...catalog.getAllSpells()];
 const spellIds = spells.map(spell => spell.spellId);
-const spellsByLevel = Object.fromEntries([0, 1, 2, 3, 4, 5].map(level => [
+const spellsByLevel = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(level => [
   level,
   spells.filter(spell => spell.level === level).length
 ]));
 
-assert.equal(spells.length, 255, "法術總數應為 255");
-assert.deepEqual(spellsByLevel, { 0: 27, 1: 57, 2: 57, 3: 42, 4: 34, 5: 38 });
-assert.equal(catalog.getMaxLevel(), 5, "角色可用法術的最高環階是五環");
+assert.equal(spells.length, 339, "法術總數應為 339");
+assert.deepEqual(spellsByLevel, { 0: 27, 1: 57, 2: 57, 3: 42, 4: 34, 5: 38, 6: 31, 7: 20, 8: 17, 9: 16 });
+assert.equal(catalog.getMaxLevel(), 9, "角色可用法術的最高環階是九環");
 assert.equal(new Set(spellIds).size, spellIds.length, "spellId 不得重複");
 
 const spellClasses = Object.keys(catalog.compatSpellList);
@@ -63,7 +69,7 @@ assert.deepEqual([...catalog.getClassIds("eldritch-blast")], ["warlock"], "專�
   assert.ok(catalog.getClassIds(spellId).includes("wizard"), `${spellId} 應在法師法表`);
 });
 spellClasses.forEach(classId => {
-  [0, 1, 2, 3, 4, 5].forEach(level => {
+  [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(level => {
     const ids = [...catalog.getSpellIds(classId, level)];
     assert.deepEqual(ids, [...ids].sort(), `${classId} ${level} 環法表應依 spellId 字母排序`);
   });
@@ -103,7 +109,7 @@ assertSameValues(catalog.tabletopDamageCantripIds, expectedCantripIds, "戲法�
 assertSameValues(castableCantripIds, [...expectedCantripIds, "true-strike"], "傷害戲法與真擊術可顯示施法按鈕");
 assert.equal(
   spells.filter(spell => spell.level > 0 && catalog.canCastFromTabletop(spell.spellId)).length,
-  228,
+  312,
   "所有 1 環以上法術都必須可進入施法流程"
 );
 expectedCantripIds.forEach(spellId => {
@@ -120,8 +126,8 @@ assert.equal(catalog.resolveCastOutcomes("produce-flame")[0].autoOnCast, true, "
 assert.equal(catalog.resolveCastOutcomes("sorcerous-burst", { characterLevel: 5 }).length, 1, "術法衝擊只產生基礎傷害結果");
 
 // 儀式、升環、專注與施法時間是內容檔的結構化欄位（建置核對升環與網站版說明）；網站讀欄位，不解析說明文字。
-assert.equal(spells.filter(spell => catalog.isRitual(spell)).length, 27, "儀式法術應為 27 個");
-assert.equal(spells.filter(spell => catalog.hasUpcastEffect(spell)).length, 94, "有升環效果的法術應為 94 個");
+assert.equal(spells.filter(spell => catalog.isRitual(spell)).length, 29, "儀式法術應為 29 個");
+assert.equal(spells.filter(spell => catalog.hasUpcastEffect(spell)).length, 109, "有升環效果的法術應為 109 個");
 assert.deepEqual([...catalog.getCastingTimes("plant-growth")].map(time => JSON.stringify(time)), ["\"action\"", "{\"hours\":8}"], "植物滋長有動作與 8 小時兩種施法時間");
 assert.deepEqual([...catalog.getCastingTimes("shield")], ["reaction"], "護盾術以反應動作施放");
 assert.equal(catalog.getSpellHeader("shield").castingTime, "反應動作，當你被攻擊檢定命中或成為魔法飛彈的目標時", "觸發條件接在施法時間後");
@@ -131,7 +137,8 @@ assert.deepEqual({ school: laughter.school, range: laughter.range, components: l
 assert.equal(catalog.getSpellHeader("detect-magic").castingTime, "動作或儀式", "儀式顯示在施法時間後");
 assert.equal(catalog.isConcentration({ spellId: "custom-spell-x", concentration: true }), true, "目錄外的法術物件讀其 concentration");
 assert.equal(catalog.isConcentration({ spellId: "custom-spell-x", desc: "持續時間: 專注，最長1分鐘" }), false, "專注不從說明文字判斷");
-assert.equal(catalog.getSpellHeader("wish"), undefined, "只供查閱的法術沒有可用法術的標頭");
+assert.equal(catalog.getSpellHeader("wish").castingTime, "動作", "九環法術有網站版，是角色可用的法術");
+assert.equal(referenceFixture.getSpellHeader("wish"), undefined, "只供查閱的法術沒有可用法術的標頭");
 spells.forEach(spell => {
   assert.equal(catalog.getTabletopText(spell.spellId), spell.desc, `${spell.spellId} 沒有跑團版說明時用網站版說明`);
   assert(spell.desc.startsWith(`學派: ${catalog.getSpellHeader(spell.spellId).school}\n施法時間: `), `${spell.spellId} 說明開頭為規則欄位產生的標頭`);
@@ -184,7 +191,7 @@ assertSameValues(
   spells
     .filter(spell => catalog.hasCastOutcomeTag(spell.spellId, "can-restore-other-creature-hit-points"))
     .map(spell => spell.spellId),
-  ["cure-wounds", "healing-word", "prayer-of-healing", "mass-healing-word", "mass-cure-wounds"],
+  ["cure-wounds", "healing-word", "prayer-of-healing", "mass-healing-word", "mass-cure-wounds", "heal", "regenerate", "conjure-celestial", "mass-heal"],
   "只有能在施法時實際治療其他生物的法術可觸發神佑醫者"
 );
 
@@ -204,7 +211,11 @@ assertSameValues(candidatesWithoutOutcome, [
   "confusion",
   // 石牆術的數字是牆板的生命值；轉生術的 1d10 是種族表，都不是傷害或治療。
   "wall-of-stone",
-  "reincarnate"
+  "reincarnate",
+  // 操控天氣的 1d4 × 10 是生效時間、時間停止的 1d4+1 是回合數；擬像的「1點生命值」是修復花費，都不是傷害或治療。
+  "control-weather",
+  "time-stop",
+  "simulacrum"
 ], "只有明確排除或非傷害／治療結果的數字法術可沒有 outcome metadata");
 
 require("./tabletop-mode.js");
@@ -491,7 +502,7 @@ const attackSpellIds = [
   "starry-wisp", "poison-spray", "produce-flame", "chill-touch", "fire-bolt",
   "ray-of-frost", "shocking-grasp", "sorcerous-burst", "eldritch-blast",
   "guiding-bolt", "ice-knife", "chromatic-orb", "ray-of-sickness", "acid-arrow",
-  "spiritual-weapon", "scorching-ray", "vampiric-touch"
+  "spiritual-weapon", "scorching-ray", "vampiric-touch", "arcane-sword", "conjure-fey"
 ];
 assertSameValues(spells.filter(spell => catalog.getCastMetadata(spell.spellId).outcomes
   .some(outcome => outcome.attack === "spell")).map(spell => spell.spellId), attackSpellIds,
@@ -510,25 +521,37 @@ assert.deepEqual(buildRolls("ice-knife", 2).map(roll => roll.expression), ["1d20
   assert(!buildRolls(spellId).some(roll => roll.expression.startsWith("1d20")), `${spellId} 不應在施法時新增命中檢定`);
 });
 assert.deepEqual(buildRolls("true-strike").map(roll => roll.expression), ["1d20+6"], "真擊術使用施法屬性加熟練，而非法術命中加值");
-// 只有 SRD 版的法術（六環以上）：srd.outcomes 只供從魔法物品施放，不能變成角色可用的法術。
-// 寒冰錐、元素召喚術、疫病蟲群、群體療傷術在 10 級擴充時補上網站版，改由下方的物品施法檢查涵蓋。
-const itemOnlySpellIds = ["chain-lightning", "disintegrate", "fire-storm", "heal",
-  "prismatic-spray", "tsunami", "wall-of-ice", "wall-of-thorns"];
-itemOnlySpellIds.forEach(spellId => {
-  assert.equal(catalog.getSpell(spellId), undefined, `${spellId} 只有 SRD 版，不是角色可用的法術`);
-  assert.equal(catalog.getReferenceSpell(spellId).playable, false);
-  assert.equal(catalog.canCastFromTabletop(spellId), false, `${spellId} 只能從魔法物品施放`);
-  assert(catalog.getCastMetadata(spellId).outcomes.length, `${spellId} 要有擲骰資料`);
-  assert.equal(catalog.getItemSpell(spellId).playable, false);
+// 六到九環補上網站版後，全部法術都是角色可用的法術，spell-id-baseline.json 列出全部法術。
+assert.deepEqual([...catalog.getAllReferenceSpells().filter(spell => !spell.playable).map(spell => spell.spellId)], [], "目前沒有只供查閱的法術");
+assertSameValues(JSON.parse(fs.readFileSync("spell-id-baseline.json", "utf8")), spellIds, "spell-id-baseline.json 列出全部角色可用的法術");
+referenceOnlySpellIds.forEach(spellId => {
+  assert.equal(catalog.getItemSpell(spellId).playable, true, `${spellId} 有網站版`);
+  assert.equal(catalog.canCastFromTabletop(spellId), true, `${spellId} 可從跑團施放`);
+});
+// 只有 SRD 版的法術（假目錄）：srd.outcomes 只供從魔法物品施放，不能變成角色可用的法術。
+const fixtureSpellIds = referenceFixture.getAllSpells().map(spell => spell.spellId);
+assert.equal(fixtureSpellIds.length, spellIds.length - referenceOnlySpellIds.length);
+assert.equal(referenceFixture.getMaxLevel(), 9, "最高環階只看有網站版的法術");
+referenceOnlySpellIds.forEach(spellId => {
+  assert.equal(referenceFixture.getSpell(spellId), undefined, `${spellId} 只有 SRD 版，不是角色可用的法術`);
+  assert.equal(referenceFixture.getDisplayName(spellId), undefined);
+  assert.equal(referenceFixture.getTabletopText(spellId), undefined);
+  assert.equal(referenceFixture.getReferenceSpell(spellId).playable, false);
+  assert.equal(referenceFixture.getReferenceSpell(spellId).level, catalog.getSpell(spellId).level);
+  assert(referenceFixture.getReferenceSpell(spellId).classIds.length, `${spellId} 仍可依職業查閱`);
+  assert.equal(referenceFixture.hasSrdText(spellId), true, `${spellId} 有 SRD 版可查閱`);
+  assert.equal(referenceFixture.canCastFromTabletop(spellId), false, `${spellId} 只能從魔法物品施放`);
+  if (spellId !== "wish") assert(referenceFixture.getCastMetadata(spellId).outcomes.length, `${spellId} 要有擲骰資料`);
+  assert.equal(referenceFixture.getItemSpell(spellId).playable, false);
+  assert.equal(referenceFixture.getItemSpell(spellId).level, catalog.getSpell(spellId).level);
   // 職業法表與準備法術都讀 getSpellIds／getClassIds（只含角色可用的法術）。
-  assert.deepEqual([...catalog.getClassIds(spellId)], [], `${spellId} 不在任何職業法表`);
+  assert.deepEqual([...referenceFixture.getClassIds(spellId)], [], `${spellId} 不在任何職業法表`);
   ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"].forEach(classId => {
-    assert(!catalog.getSpellIds(classId, catalog.getItemSpell(spellId).level).includes(spellId), `${spellId} 不能在 ${classId} 準備`);
+    assert(!referenceFixture.getSpellIds(classId, referenceFixture.getItemSpell(spellId).level).includes(spellId), `${spellId} 不能在 ${classId} 準備`);
   });
 });
-assert(!spellIds.some(spellId => itemOnlySpellIds.includes(spellId)), "getAllSpells 不含只有 SRD 版的法術");
-assert.deepEqual(JSON.parse(fs.readFileSync("spell-id-baseline.json", "utf8")).filter(spellId => itemOnlySpellIds.includes(spellId)), [],
-  "spell-id-baseline.json 只列角色可用的法術");
+assert(!fixtureSpellIds.some(spellId => referenceOnlySpellIds.includes(spellId)), "getAllSpells 不含只有 SRD 版的法術");
+assert.equal(referenceFixture.getAllReferenceSpells().length, spellIds.length, "查閱清單仍含只有 SRD 版的法術");
 assert.equal(catalog.getItemSpell("fireball").playable, true);
 assert.equal(catalog.getItemSpell("wish").level, 9);
 assert.equal(catalog.getItemSpell("scrying").concentration, true);

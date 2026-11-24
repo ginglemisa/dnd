@@ -10,6 +10,16 @@ castingTime: [ { minutes: 10 } ]
 range: self
 components: [ V, S, M ]
 duration: instantaneous
+site:
+  material: 價值至少1,000 GP的鑲嵌寶石碗（施法時消耗）
+  outcomes:
+    - { kind: healing, formula: 2d10, autoOnCast: true, context: 每個享用的生物各擲一次；生命值上限增加量與獲得的生命值；盛宴吃完1小時後才生效；不直接修改角色 HP }
+  body: |-
+    - 在你旁邊一個未被佔據、邊長10呎的立方體區域內的某個表面上變出一場盛宴；至多十二個生物可以享用
+    - 盛宴需要1小時吃完，之後消失；益處在這1小時結束後才生效
+    - 享用的生物獲得下列益處，持續24小時：
+      - 具有毒素傷害抗性，免疫恐慌與中毒狀態
+      - 生命值上限增加2d10（各自擲骰），並獲得等量的生命值
 srd:
   material: 價值1,000+ GP、鑲嵌寶石的碗，法術會消耗它
   body: |-

@@ -10,6 +10,13 @@ castingTime: [ { minutes: 1 } ]
 range: touch
 components: [ V, S, M ]
 duration: { hours: 1 }
+site:
+  material: 一個轉經輪
+  outcomes:
+    - { kind: healing, formula: 4d8+15, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 施法時的治療量；之後每回合開始恢復的1點另計；不直接修改角色 HP }
+  body: |-
+    - 你觸碰的一個生物恢復4d8+15點生命值
+    - 法術持續期間，目標在它每個回合開始時恢復1點生命值，被切斷的身體部位在2分鐘後重新長出
 srd:
   material: 一個轉經輪
   body: |-

@@ -88,7 +88,7 @@ function checkTranslation(doc) {
   // 網站版 bullet 開頭的「標籤：」（效果名稱、子選項名稱）在譯文要有同樣的詞；網站自己的說明性小標會誤報，列為疑點由人判斷
   if (doc.site) {
     const zhText = doc.srd.body + (doc.srd.trigger || '');
-    const GENERIC = /^(使用更高環階法術位|戲法升級|豁免失敗|豁免成功|失敗|成功|命中|未命中|受影響的目標|戰鬥)$/;
+    const GENERIC = /^(升環施法|使用更高環階法術位|戲法升級|豁免失敗|豁免成功|失敗|成功|命中|未命中|受影響的目標|戰鬥)$/;
     const labels = [...doc.site.body.matchAll(/^\s*- ([^：:，；。\n]{1,14}?)(?:（[^）]*）)?：/gm)].map(m => m[1]).filter(l => !GENERIC.test(l));
     for (const label of new Set(labels)) if (!zhText.includes(label)) suspect(id, `網站的標籤「${label}」在 srd 沒有出現（名稱應沿用網站寫法）`);
   }

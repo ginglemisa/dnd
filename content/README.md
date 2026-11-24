@@ -570,7 +570,7 @@ pdf:
 - `srd`：SRD 繁中直譯，法術詳情的「SRD 版」（唯讀、沒有擲骰按鈕，頁尾註明譯自 SRD 5.2.1）。
 - `en`：SRD 英文原文，只供校對，建置不會送到網站。
 
-只有 `srd`、`en`、沒有 `site` 的法術（目前是五至九環的 122 個）只供查閱，任何情況下都不能準備或加入角色。
+只有 `srd`、`en`、沒有 `site` 的法術只供查閱，任何情況下都不能準備或加入角色。目前 339 個法術都有 `site`（六至九環在 2026-11-24 補上），沒有只供查閱的法術；這條路徑保留給之後的內容，回歸測試用假資料測（`tools/regression-reference-only-spells.js`）。
 
 ```yaml
 # yaml-language-server: $schema=../../schema/spell.schema.json
@@ -618,7 +618,7 @@ en:
 | `components` | `[ V, S, M ]`（依此順序）。有 `M` 時各文字區塊都要寫 `material`。 |
 | `duration` | `instantaneous` 立即、`until-dispelled` 直到被解除、`until-dispelled-or-triggered` 直到被解除或觸發、`special` 特殊，或 `{ rounds: N }`（輪；分鐘、小時、天為 `minutes`、`hours`、`days`）；`upTo: true` 顯示「最長」。 |
 | `concentration` | `true`：需要專注（顯示「專注，最長…」，跑團追蹤專注）。 |
-| `upcast` | `true`：以更高環位施放有額外效果（跑團施法視窗可選更高環位）。網站版說明須有「使用更高環階法術位」的段落，建置會核對。 |
+| `upcast` | `true`：以更高環位施放有額外效果（跑團施法視窗可選更高環位）。網站版說明的最後一條寫「升環施法：…」，建置會核對有沒有這一條。 |
 
 ### 文字區塊
 

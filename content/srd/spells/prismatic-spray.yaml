@@ -10,6 +10,15 @@ castingTime: [ action ]
 range: self
 components: [ V, S ]
 duration: instantaneous
+site:
+  outcomes:
+    - { kind: damage, formula: 12d6, autoOnCast: true, context: 每個目標擲1d8決定光線；紅、橙、黃、綠、藍分別是火焰、強酸、閃電、毒素、冷凍傷害（見說明）；豁免依規則處理 }
+  body: |-
+    - 以你為起點的60呎錐形區域內，每個生物須進行敏捷豁免；對每個目標擲1d8，決定影響它的光線：
+      - 1～5（紅、橙、黃、綠、藍）：失敗時受到12d6傷害，成功時傷害減半；傷害類型依序是火焰、強酸、閃電、毒素、冷凍
+      - 6 靛：失敗時陷入束縛狀態，並在它每個回合結束時進行體質豁免：成功三次時狀態結束；失敗三次時陷入石化狀態，直到被高等復原術之類的效果解除；成功與失敗不必連續，分別累計
+      - 7 紫：失敗時陷入失明狀態，並在你的下個回合開始時進行感知豁免；成功時狀態結束，失敗時狀態結束，且目標被傳送到另一個存在位面（由DM選擇）
+      - 8 特殊：目標被兩道光線命中；擲兩次，擲到8就重擲
 srd:
   body: |-
     八道光線從你身上以60呎錐形區域閃出。錐形區域內的每個生物進行一次敏捷豁免。對每個目標，擲1d8來決定由哪種顏色的光線影響它，查閱虹光光線表。
@@ -26,8 +35,6 @@ srd:
     | 6 | **靛。** *豁免失敗：* 目標陷入束縛狀態，並在其每個回合結束時進行一次體質豁免。若其豁免成功三次，該狀態結束。若其豁免失敗三次，它會陷入石化狀態，直到被如*高等復原術*法術之類的效果解放。成功與失敗不需要連續；同時記錄兩者，直到目標累積到其中一種達到三次。 |
     | 7 | **紫。** *豁免失敗：* 目標陷入失明狀態，並在你的下一個回合開始時進行一次感知豁免。豁免成功時，該狀態結束。豁免失敗時，該狀態結束，且該生物被傳送到另一個位面（由DM選擇）。 |
     | 8 | **特殊。** 目標被兩道光線命中。擲兩次，遇到8則重擲。 |
-  outcomes:
-    - { kind: damage, formula: 12d6, autoOnCast: true, context: 每個目標擲 1d8 決定光線；紅、橙、黃、綠、藍分別是火焰、強酸、閃電、毒素、冷凍傷害（見說明） }
 en:
   body: |-
     Eight rays of light flash from you in a 60-foot Cone. Each creature in the Cone makes a Dexterity saving throw. For each target, roll 1d8 to determine which color ray affects it, consulting the Prismatic Rays table.

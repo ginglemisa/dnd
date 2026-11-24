@@ -10,6 +10,14 @@ castingTime: [ action ]
 range: { miles: 1 }
 components: [ V, S ]
 duration: instantaneous
+site:
+  outcomes:
+    - { kind: damage, formula: 20d6, damageType: fire, autoOnCast: true, context: 區域火焰傷害擲一次；豁免依規則處理 }
+    - { kind: damage, formula: 20d6, damageType: bludgeoning, autoOnCast: true, context: 同一次區域鈍擊傷害；豁免依規則處理 }
+  body: |-
+    - 火球墜落在你能看見的四個不同地點；以每個地點為中心、半徑40呎的球形區域內，每個生物須進行敏捷豁免，失敗時受到20d6火焰傷害與20d6鈍擊傷害，成功時傷害減半
+    - 位於不只一個球形區域內的生物只受影響一次
+    - 區域內未被穿戴或攜帶的非魔法物體也受到傷害；可燃的物體開始燃燒
 srd:
   body: |-
     燃燒的火球墜落到射程內四個你能看見的不同地點。以每個地點為中心、半徑40呎的球形區域內的每個生物進行一次敏捷豁免。豁免失敗的生物受到20d6火焰傷害和20d6鈍擊傷害，豁免成功則受到一半傷害。位於不只一個火焰球形區域內的生物只會受到一次影響。

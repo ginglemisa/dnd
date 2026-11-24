@@ -10,6 +10,13 @@ castingTime: [ action ]
 range: { feet: 150 }
 components: [ V, S, M ]
 duration: instantaneous
+site:
+  material: 沒有鑰匙的鑰匙圈
+  outcomes:
+    - { kind: damage, formula: 10d12, damageType: psychic, autoOnCast: true, context: 豁免依規則處理 }
+  body: |-
+    - 一個你能看見的生物須進行智力豁免；失敗時受到10d12心靈傷害，且無法施放法術或進行魔法動作；成功時傷害減半
+    - 每過30天結束時，目標重複豁免，成功時效果結束；高等復原術、醫療術或祈願術也能結束這個效果
 srd:
   material: 沒有鑰匙的鑰匙圈
   body: |-

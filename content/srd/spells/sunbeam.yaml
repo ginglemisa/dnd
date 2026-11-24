@@ -11,6 +11,14 @@ range: self
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+site:
+  material: 一面放大鏡
+  outcomes:
+    - { kind: damage, formula: 6d8, damageType: radiant, autoOnCast: true, context: 直線內傷害擲一次；豁免依規則處理；之後以魔法動作創造新直線時另擲 }
+  body: |-
+    - 射出一道寬5呎、長60呎的直線陽光，直線內每個生物須進行體質豁免；失敗時受到6d8光耀傷害並陷入失明狀態直到你的下個回合開始，成功時傷害減半
+    - 魔法動作：法術結束前，再射出一道新的直線
+    - 你上方有一粒光點，發出半徑30呎的明亮光照，並在其外額外30呎發出微光光照；這道光是陽光
 srd:
   material: 一面放大鏡
   body: |-

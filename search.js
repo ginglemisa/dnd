@@ -92,7 +92,7 @@
 
   function initializeSpellSearchIndex() {
     if (spellSearchIndex) return;
-    // 搜尋全部 SRD 法術：角色可用的法術也搜尋網站版說明；只供查閱的法術（五環以上）只搜尋名稱。
+    // 搜尋全部 SRD 法術：角色可用的法術也搜尋網站版說明；只供查閱的法術（沒有網站版；目前沒有）只搜尋名稱。
     spellSearchIndex = SpellCatalog.getAllReferenceSpells().map(reference => {
       const spell = SpellCatalog.getSpell(reference.spellId);
       return {

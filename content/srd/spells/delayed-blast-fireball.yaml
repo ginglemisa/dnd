@@ -11,6 +11,19 @@ range: { feet: 150 }
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+upcast: true
+site:
+  material: 一團蝙蝠糞與硫磺
+  outcomes:
+    - { kind: damage, formula: 12d6, upcastDice: 1d6, damageType: fire, autoOnCast: true, context: 基礎傷害；珠子在法術結束時才爆炸，法術尚未結束時你的每個回合結束再加1d6；豁免依規則處理 }
+  body: |-
+    - 在你選擇的一點創造一顆珠子
+    - 法術結束時珠子爆炸，以該點為中心、半徑20呎球形區域內每個生物須進行敏捷豁免，失敗時受到等於累積總傷害的火焰傷害，成功時傷害減半
+    - 基礎傷害為12d6；法術尚未結束時，你的每個回合結束，傷害增加1d6
+    - 法術結束前觸碰珠子的生物須進行敏捷豁免：失敗時法術結束、珠子爆炸；成功時它可以把珠子丟出至多40呎
+    - 丟出的珠子進入生物的空間或撞上固體物體時，法術結束、珠子爆炸
+    - 珠子爆炸時，範圍內未被穿戴或攜帶的易燃物體開始燃燒
+    - 升環施法：每比7環高一環，基礎傷害增加1d6
 srd:
   material: 一團蝙蝠糞與硫磺
   body: |-
