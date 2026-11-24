@@ -8219,7 +8219,7 @@ async function verifyUserFeatPersistence(browser, url) {
 
     // 不合格的自訂內容：任何一處超過上限或格式不對就整份拒絕。
     const rejected = await page.evaluate(() => {
-      const feat = (id, extra = {}) => ({ id: `user-feat-${id}`, name: "專長", type: "general", effects: [{ name: "效果", text: "說明" }], ...extra });
+      const feat = (id, extra = {}) => ({ id: `user-feat-${id}`, name: `專長${id}`, type: "general", effects: [{ name: "效果", text: "說明" }], ...extra });
       const long = length => "字".repeat(length);
       const cases = {
         tooManyFeats: { version: 1, feats: Array.from({ length: 13 }, (_, index) => feat(`toomany${index.toString(36)}`)) },
@@ -8240,6 +8240,9 @@ async function verifyUserFeatPersistence(browser, url) {
         armorNotString: { version: 1, feats: [feat("armornum", { prerequisite: { armor: 1 } })] },
         legacyHeavyArmorKey: { version: 1, feats: [feat("armorold", { prerequisite: { heavyArmor: true } })] },
         twoPrerequisites: { version: 1, feats: [feat("armortwo", { prerequisite: { armor: "light", spellcasting: true } })] },
+        sameNames: { version: 1, feats: [feat("samename", { name: "同名" }), feat("samenam2", { name: " 同名" })] },
+        builtInName: { version: 1, feats: [feat("builtinn", { name: "警覺" })] },
+        builtInNameSpaced: { version: 1, feats: [feat("builtins", { name: " 熟習 " })] },
         fightingStyleNotTrue: { version: 1, feats: [feat("fstylexx", { prerequisite: { fightingStyle: "yes" } })] },
         originFightingStyle: { version: 1, feats: [feat("fstyleor", { type: "origin", prerequisite: { fightingStyle: true } })] },
         toolPrerequisite: { version: 1, feats: [feat("toolxxxx", { prerequisite: { tool: "盜賊工具" } })] },
@@ -8265,7 +8268,7 @@ async function verifyUserFeatPersistence(browser, url) {
         catch (error) { result[name] = error.userContentInvalid === true || name === "prototypeKey" ? "rejected" : `other: ${error.message}`; }
       }
       const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: value }); return true; } catch (_error) { return false; } };
-      result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: long(12),
+      result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: `${long(11)}${index}`,
         effects: [{ name: long(12), text: long(500) }, { name: "乙", text: long(500) }], actions: Array.from({ length: 4 }, () => ({ mode: "bonus", label: long(12), level: 20 })) })) });
       result.empty = accepts({ version: 1, feats: [] }) && accepts({ version: 1, feats: [], subclasses: [] });
       return result;
@@ -8371,6 +8374,10 @@ async function verifyUserFeatDialogs(browser, url) {
     await save();
     assert.equal(await error.textContent(), "請填寫 1～12 字的專長名稱。");
     assert.deepEqual([await activeId(), await page.getAttribute("#user-feat-name", "aria-invalid")], ["user-feat-name", "true"], "the first invalid field takes focus");
+    // 名稱不可和內建專長相同（前後空白不算）。
+    await page.fill("#user-feat-name", " 警覺 ");
+    await save();
+    assert.equal(await error.textContent(), "已有同名的專長。", "a built-in feat name is refused");
     await page.fill("#user-feat-name", "雙持防禦");
     await save();
     assert.equal(await error.textContent(), "第 1 項效果的名稱不能空白。");

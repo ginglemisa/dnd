@@ -309,6 +309,12 @@
     return feat;
   }
 
+  // 內建專長的 ID 就是名稱；自訂專長（source: user）掛進 featRules 時鍵是 user-feat-…，不會和名稱相撞。
+  function isBuiltInFeatName(name) {
+    const rules = typeof featRules === "undefined" ? null : featRules;
+    return Boolean(rules && Object.hasOwn(rules, name) && rules[name]?.source !== "user");
+  }
+
   const featTextLength = feat => feat.effects.reduce((total, effect) => total + effect.text.length, 0);
 
   /**
@@ -323,12 +329,15 @@
     if (!Array.isArray(feats) || feats.length > LIMITS.feats) return null;
     if (!Array.isArray(subclasses) || subclasses.length) return null;
     const ids = new Set();
+    const names = new Set();
     const result = [];
     let totalText = 0;
     for (const item of feats) {
       const feat = normalizeFeat(item);
-      if (!feat || ids.has(feat.id)) return null;
+      // 名稱（已去掉前後空白）不可和內建專長或同一張角色的其他自訂專長相同。
+      if (!feat || ids.has(feat.id) || names.has(feat.name) || isBuiltInFeatName(feat.name)) return null;
       ids.add(feat.id);
+      names.add(feat.name);
       totalText += featTextLength(feat);
       result.push(feat);
     }
@@ -1045,8 +1054,7 @@
       const stripControls = text => text.replace(TEXT_CONTROL_CHARS_GLOBAL, "");
       const name = stripControls(fields.name.value).trim();
       if (!name || name.length > LIMITS.name || CONTROL_CHARS.test(name)) return fail(`請填寫 1～${LIMITS.name} 字的專長名稱。`, fields.name);
-      if (state.feats.some(feat => feat.id !== existing?.id && feat.name === name)) return fail("名稱不能和其他自訂專長重複。", fields.name);
-      if (globalScope.getFeatRules?.(name)) return fail("名稱不能和網站內建的專長相同。", fields.name);
+      if (state.feats.some(feat => feat.id !== existing?.id && feat.name === name) || isBuiltInFeatName(name)) return fail("已有同名的專長。", fields.name);
       const type = fields.type.value;
       const feat = { id: existing?.id || createFeatId(), name, type };
       if (["general", "epic"].includes(type)) {
