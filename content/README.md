@@ -371,7 +371,7 @@ resource:
 
 `spells` 列出能力給予的法術（例如始終準備），`id` 是法術 ID，須存在於 `spell-id-baseline.json`；`freeUses` 是免費施放次數，可寫數字或特性表欄位名稱；`level` 是取得該法術的職業等級（省略時同能力等級，例如子職法術的 5 級、7 級）。
 
-職業檔（不是子職）能力的 `spells` 不會自動加入：德魯伊語、荒野夥伴等較早的來源是 `spell-sources.js` `getClassBaseSpellSpecs` 的固定寫法；新能力要在該職業的分支把能力 ID 交給 `getClassFeatureSpellSpecs`（例如吟遊詩人 20 級「創世之言」），法術清單的來源識別碼為「class-<能力 ID>-<法術 ID>」。
+職業檔（不是子職）能力的 `spells` 不會自動加入：德魯伊語、荒野夥伴等較早的來源是 `spell-sources.js` `getClassBaseSpellSpecs` 的固定寫法；新能力要在該職業的分支把能力 ID 交給 `getClassFeatureSpellSpecs`（例如吟遊詩人 20 級「創世之言」、契術師 9 級「直謁宗主」），法術清單的來源識別碼為「class-<能力 ID>-<法術 ID>」；寫了 `freeUses` 時可免費施放、長休恢復，同子職法術。
 
 能力讓玩家自己選法術、之後始終準備並可免費施放時（例如法師 18 級「爐火純青」、20 級「成名法術」）寫 `spellChoices`：
 

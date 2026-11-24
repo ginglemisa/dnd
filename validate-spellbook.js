@@ -866,6 +866,52 @@ async function verifyWizardSpellChoices(page) {
   assert.deepEqual((await sources()).map(entry => entry[1]), ["magic-missile", "invisibility", "fireball", "haste"], "autosave restores the chosen spells");
 }
 
+// 契術師 9 級「直謁宗主」：始終準備異界探知（內容檔 spells，來源識別碼 class-warlock-contact-patron-contact-other-plane），
+// 免費施放 1 次、長休恢復。衍生法術每次重算：舊存檔讀進來不會多出第二筆來源；玩家自己準備過的同一個法術保留（照既有的重複提示）。
+async function verifyWarlockContactPatron(page) {
+  const key = "class-warlock-contact-patron-contact-other-plane";
+  const rows = () => page.evaluate(() => SpellManagement.getEntries({ availableOnly: true }).filter(entry => entry.spellId === "contact-other-plane")
+    .map(entry => [entry.sourceKey || "player", entry.level, entry.castMode || "", Number(entry.freeUses) || 0]));
+  const castMethods = () => page.evaluate(key => {
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.sourceKey === key);
+    return entry ? TabletopMode.getSpellCastOptions(entry).methods.map(method => method.id) : null;
+  }, key);
+  await apply(page, modern({ class: "warlock", level: "8", cha: "18", "spellcasting-ability": "cha" }));
+  assert.deepEqual(await rows(), [], "Contact Patron waits for level 9");
+  await selectCharacter(page, "level", "9");
+  const granted = [[key, 5, "free-or-slot", 1]];
+  assert.deepEqual(await rows(), granted, "level 9 always prepares Contact Other Plane with one free cast");
+  assert.equal(await castMethods().then(methods => methods.includes("free")), true, "the free cast is offered");
+  const spent = await page.evaluate(key => {
+    const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.sourceKey === key);
+    const free = TabletopMode.getSpellCastOptions(entry).methods.find(method => method.id === "free");
+    return TabletopMode.commitSpellCastResource(entry, { method: "free", resourceId: free.resourceId }).ok;
+  }, key);
+  assert.equal(spent, true);
+  assert.equal(await castMethods().then(methods => methods.includes("free")), false, "a spent free cast is gone");
+  const saved = await page.evaluate(() => JSON.parse(JSON.stringify(collectStateObject())));
+  const shared = await page.evaluate(() => JSON.parse(JSON.stringify(collectShareState())));
+  assert.equal(saved.__spellManagement.freeUses[key], 1, "the spent free cast is saved under the new source key");
+  // 分享不帶免費次數的使用狀態（collectShareState 刻意拿掉 freeUses），所以分享開出來是滿的。
+  for (const [label, data, freeLeft] of [["JSON", saved, false], ["share", shared, true]]) {
+    await apply(page, modern({ class: "warlock", level: "1" }));
+    await apply(page, data);
+    assert.deepEqual([await rows(), await castMethods().then(methods => methods.includes("free"))], [granted, freeLeft], `${label} restores one source (JSON also the spent free cast)`);
+  }
+  await page.evaluate(() => saveAllFields());
+  await page.reload();
+  await page.waitForFunction(() => !!window.SpellManagement && !!window.TabletopMode);
+  assert.deepEqual(await rows(), granted, "autosave restores exactly one Contact Patron source");
+  assert.equal(await page.evaluate(() => TabletopMode.commitRest("longRest", {}, TabletopMode.getRestContext().token).ok), true);
+  assert.equal(await castMethods().then(methods => methods.includes("free")), true, "a long rest recovers the free cast");
+  // 1–10 級時期的舊存檔：玩家自己準備了異界探知。讀檔不出錯；玩家那筆保留在存檔（降到 8 級時照舊可用），
+  // 有來源給予時照既有規則不另列一筆，可用的只有來源那一筆、不重複。
+  await apply(page, modern({ class: "warlock", level: "9", cha: "18", "spellcasting-ability": "cha" }, [player("contact-other-plane", "warlock", 5)]));
+  assert.deepEqual([await rows(), await page.evaluate(() => SpellManagement.getPlayerEntries().map(entry => entry.spellId))],
+    [granted, ["contact-other-plane"]], "an old save keeps the player's own copy without a duplicate active entry");
+  await page.evaluate(() => TabletopMode.setMode("sheet"));
+}
+
 // 契術師 11／13／15／17 級幽玄祕傳（spellChoices from: class, use: once）：各選 1 個 6～9 環契術師法術，
 // 跑團只能用免費次數施放（契約法術位最高 5 環），短休不恢復、長休恢復；17 級起五環契約法術位 4 格。
 // 龍族術法 18 級與龍同行：子職已給予的龍族召喚術多 1 次免費施放，不另加一筆。
@@ -2764,6 +2810,7 @@ async function main() {
     await verifyAutomaticSourceCleanup(page);
     await verifyWizardSpellChoices(page);
     await verifyHighLevelPactAndDraconicSpells(page);
+    await verifyWarlockContactPatron(page);
     await verifyUnavailableSpellRows(page);
     await verifyPreparedPicker(page);
     await verifyPreparedRingRange(page);

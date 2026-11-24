@@ -739,8 +739,8 @@ function getClassFeatureCantripSpecs(classValue, level) {
   });
 }
 
-// 職業能力內容檔的 spells（始終準備，不佔準備數量）：吟遊詩人 20 級「創世之言」。德魯伊語、荒野夥伴等較早的來源仍是下方的固定寫法，
-// 要改走這裡時須保留原本的 key（寫進角色法術清單）。key 為「class-<能力 ID>-<法術 ID>」。
+// 職業能力內容檔的 spells（始終準備，不佔準備數量）：吟遊詩人 20 級「創世之言」、契術師 9 級「直謁宗主」。德魯伊語、荒野夥伴等較早的來源仍是下方的固定寫法，
+// 要改走這裡時須保留原本的 key（寫進角色法術清單）。key 為「class-<能力 ID>-<法術 ID>」。寫了 freeUses 時可免費施放（長休恢復），寫法同子職法術。
 function getClassFeatureSpellSpecs(classValue, level, featureIds) {
   const features = window.getClassRules?.(classValue)?.features || [];
   const className = document.querySelector(`#class option[value="${classValue}"]`)?.textContent?.trim() || "職業";
@@ -759,6 +759,7 @@ function getClassFeatureSpellSpecs(classValue, level, featureIds) {
       sourceLabel: `來源：${feature.name}`,
       sourcePriority: 25,
       sourceTag: "職業",
+      ...(spell.freeUses ? { freeUses: getSubclassSpellFreeUses(classValue, spell.freeUses, level), castMode: "free-or-slot", fixedCastLevel: spellLevel } : {}),
       ritualAllowed: true,
       areaId: getAreaIdForSpellRing(ring)
     }];
@@ -844,6 +845,7 @@ function getClassBaseSpellSpecs(classValue, level) {
     });
     return specs;
   }
+  if (classValue === "warlock") return getClassFeatureSpellSpecs("warlock", level, ["warlock-contact-patron"]);
   if (classValue !== "ranger") return [];
   // 宿敵免費施放次數：遊俠特性表「宿敵」欄（class-content.generated.js）。
   const freeUses = !level ? "" : window.getClassProgressionValue?.("ranger", "favoredEnemy", level) ?? "";
