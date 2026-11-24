@@ -145,7 +145,7 @@ function getManualFeatOptionsHtml(category, keepValue = "") {
   if (!category) return '<option value="">請先選擇分類</option>';
   return '<option value="">-- 請選擇 --</option>' + Object.entries(window.getAllFeatRules?.() || {})
     .filter(([id, rule]) => rule.type === category && !isFeatHiddenFromMenu(id, keepValue))
-    .map(([id, rule]) => `<option value="${escapeHtml(id)}">${escapeHtml(window.formatContentSourceName(id, rule.source))}</option>`).join("");
+    .map(([id, rule]) => `<option value="${escapeHtml(id)}">${escapeHtml(window.formatContentSourceName(window.getFeatName(id), rule.source))}</option>`).join("");
 }
 
 function collectFeatRowEntries(rows) {
@@ -548,7 +548,7 @@ function syncFeatChoiceViewButtons() {
     const view = wrap.querySelector(".feat-choice-view");
     if (!view || !select) return;
     view.disabled = !select.value;
-    view.setAttribute("aria-label", select.value ? `查看${select.value}` : "查看專長（請先選擇專長）");
+    view.setAttribute("aria-label", select.value ? `查看${window.getFeatName(select.value)}` : "查看專長（請先選擇專長）");
   });
 }
 
@@ -892,7 +892,7 @@ function syncFeatRowDisclosure(row) {
   const expanded = row.dataset.featExpanded === "true";
   row.dataset.featExpanded = String(expanded);
   row.classList.toggle("feat-entry--collapsed", !expanded);
-  name.textContent = select.value || "尚未選擇";
+  name.textContent = select.value ? window.getFeatName(select.value) : "尚未選擇";
   name.hidden = expanded;
   const descWarning = row.querySelector(":scope > .output .feat-eligibility-warning");
   warning.textContent = descWarning?.textContent || "";
@@ -1097,4 +1097,66 @@ function createSingleFeatRow(afterRow = null, { freshDisclosure = false } = {}) 
   refreshFeatRows();
   if (freshDisclosure) saveFeatDisclosurePreferences();
   return rowDiv;
+}
+
+// ── 角色卡上的自訂專長（user-content.js）用 ──
+// 選了某個專長的位置（刪除自訂專長前列給玩家看）：自動那套的來源選單，以及自行管理那套的「專長N」（不論目前是哪個模式）。
+function getFeatSelectionLocations(featId) {
+  if (!featId) return [];
+  const locations = [];
+  getFeatChoiceSpecs().forEach(spec => {
+    if (document.getElementById(getFeatChoiceId(spec.key))?.value !== featId) return;
+    locations.push(spec.source === "race" ? `種族：${spec.traitName}` : (spec.headingLabel || spec.label).replace(/[：:]$/u, ""));
+  });
+  collectManagedFeatRows().forEach((entry, index) => {
+    if (entry.value === featId) locations.push(`自行管理的專長${index + 1}`);
+  });
+  return locations;
+}
+
+// 清掉所有選了這個專長的位置（自動那套的來源選單、自行管理那套的列）；和玩家把選單改回「請選擇」相同。
+function clearFeatSelection(featId) {
+  if (!featId) return;
+  getFeatChoiceSpecs().forEach(spec => {
+    const select = document.getElementById(getFeatChoiceId(spec.key));
+    if (select?.value !== featId) return;
+    select.value = "";
+    select.dispatchEvent(new Event("change"));
+  });
+  if (manualFeatSetDisplayed) {
+    getManualFeatRows().forEach(row => {
+      const select = getFeatSelectFromRow(row);
+      if (select?.value !== featId) return;
+      select.value = "";
+      select.dispatchEvent(new Event("change"));
+    });
+  } else {
+    manualFeatRowEntries.forEach(entry => { if (entry.value === featId) entry.value = ""; });
+  }
+}
+
+// 自訂專長新增、改名或刪除後：重列所有專長選單（選單文字可能改了），保留目前的選擇，再更新說明、警示與衍生效果。
+function refreshFeatMenusForContentChange() {
+  const specs = getFeatChoiceSpecs();
+  document.querySelectorAll("[data-feat-choice] select").forEach(select => {
+    const spec = specs.find(candidate => getFeatChoiceId(candidate.key) === select.id);
+    if (!spec) return;
+    const value = select.value;
+    while (select.options.length > 1) select.remove(1);
+    syncFeatChoiceSelectOptions(select, value, spec);
+    select.value = value;
+  });
+  if (manualFeatSetDisplayed) {
+    getManualFeatRows().forEach(row => {
+      const category = getManualFeatCategorySelect(row);
+      const select = getFeatSelectFromRow(row);
+      if (!category || !select) return;
+      const value = select.value;
+      setCharacterHtml(select, getManualFeatOptionsHtml(category.value, value));
+      if (category.value === OTHER_FEAT_CATEGORY) restoreFeatSelectValue(select, value);
+      else select.value = Array.from(select.options).some(option => option.value === value) ? value : "";
+      select.dataset.previousValue = select.value;
+    });
+  }
+  syncDerivedFeatRows();
 }

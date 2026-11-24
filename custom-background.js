@@ -69,7 +69,7 @@
     block.className = "background-guide-block";
     for (const [label, text] of [
       ["背景", globalScope.formatContentSourceName(background.名稱, "custom")], ["屬性", displayList(background.屬性)],
-      ["專長", background.專長], ["技能熟練", displayList(background.技能熟練)],
+      ["專長", globalScope.getFeatName?.(background.專長) || background.專長], ["技能熟練", displayList(background.技能熟練)],
       ["工具熟練", background.工具熟練]
     ]) {
       const row = document.createElement("div");

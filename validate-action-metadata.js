@@ -4630,6 +4630,130 @@ async function verifyCustomSpellUi(browser, url) {
   } finally { await context.close(); }
 }
 
+// 角色卡上的自訂專長（user-content.js）：跑團按鈕出現在指定分頁、依等級出現；key 由專長 ID 推出，改名不影響隱藏偏好。
+const USER_FEAT_ACTION_ID = "user-feat-act0test";
+
+function userFeatFixture(name = "雙持防禦") {
+  return { version: 1, feats: [{ id: USER_FEAT_ACTION_ID, name, type: "general",
+    effects: [{ name: "格擋", text: "反應：AC +2。" }, { name: "追擊", text: "附贈動作攻擊一次。" }],
+    actions: [{ mode: "reaction", label: "格擋", level: 4 }, { mode: "bonus", label: "猛衝", level: 6 }] }] };
+}
+
+async function verifyUserFeatActions(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const read = () => page.evaluate(() => ["reaction", "bonus"].map(mode => ActionPanel.getTabletopOptions(mode)
+    .filter(option => option.key.startsWith("user-feat-")).map(option => [option.key, option.label, option.source, option.description])));
+  const load = (level, content, extra = {}) => page.evaluate(([level, content, extra]) => applyStateObject({ class: "fighter", level: String(level), race: "human", background: "soldier",
+    "feat-choice-fighter-level-4": "user-feat-act0test", __userContent: content, ...extra }), [level, content, extra]);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode);
+    const id = USER_FEAT_ACTION_ID;
+    await load(4, userFeatFixture());
+    assert.deepEqual(await read(), [[[`${id}-a1`, "格擋", "專長", "反應：AC +2。"]], []], "level 4 lists only the level-4 reaction, described by the same-name effect");
+    await load(6, userFeatFixture());
+    assert.deepEqual(await read(), [[[`${id}-a1`, "格擋", "專長", "反應：AC +2。"]], [[`${id}-a2`, "猛衝", "專長", "格擋：反應：AC +2。\n\n追擊：附贈動作攻擊一次。"]]],
+      "a button without a same-name effect shows every effect; level 6 adds the bonus action");
+    await page.evaluate(id => TabletopMode.setTabletopActionHidden(`official:reaction:${id}-a1`, true), id);
+    await load(6, userFeatFixture("改名防禦"));
+    assert.equal((await read())[0][0][0], `${id}-a1`, "renaming the feat keeps the button key");
+    assert.equal(await page.evaluate(id => TabletopMode.getTabletopActionPreferences().hiddenKeys.includes(`official:reaction:${id}-a1`), id), true,
+      "the hidden preference still names the renamed feat's button");
+    await page.evaluate(id => TabletopMode.setTabletopActionHidden(`official:reaction:${id}-a1`, false), id);
+    await load(6, userFeatFixture(), { "feat-choice-fighter-level-4": "" });
+    assert.deepEqual(await read(), [[], []], "an unselected custom feat adds no buttons");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "6", race: "human", background: "soldier", "feat-choice-fighter-level-4": "user-feat-act0test" }));
+    assert.deepEqual(await read(), [[], []], "a character without __userContent drops the previous character's buttons");
+    assert.equal(await page.evaluate(() => Object.keys(getAllFeatRules()).some(id => id.startsWith("user-"))), false, "nothing custom stays in featRules");
+    assert.deepEqual(errors, [], "user feat action errors");
+  } finally {
+    await page.close();
+  }
+}
+
+// 自訂專長的資格（屬性 13、重甲、施法、19 級傳奇恩惠）、可重複，以及起源專長出現在種族／自訂背景的選單；選單文字是「名稱(類別・自訂)」。
+async function verifyUserFeatEligibility(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => {
+    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {}
+  });
+  page.on("pageerror", error => errors.push(String(error)));
+  const feat = (id, name, type, extra = {}) => ({ id: `user-feat-${id}`, name, type, effects: [{ name: "效果", text: `${name}的效果。` }], ...extra });
+  const content = { version: 1, feats: [
+    feat("origin01", "夜行者", "origin"),
+    feat("dexterty", "雙持防禦", "general", { prerequisite: { abilities: ["dex", "str"] } }),
+    feat("heavyarm", "鐵壁", "general", { prerequisite: { heavyArmor: true } }),
+    feat("casterxx", "法術專注", "general", { prerequisite: { spellcasting: true } }),
+    feat("epicboon", "命運之賜", "epic"),
+    feat("repeat01", "百鍊", "general", { repeatable: true }),
+    feat("style001", "旋風架式", "style")
+  ] };
+  const base = { race: "human", background: "soldier", str: "10", dex: "10", con: "10", int: "10", wis: "10", cha: "10", "manual-feat-management": false };
+  const eligible = (state, featId, key) => page.evaluate(([state, featId, key]) => {
+    applyStateObject(state);
+    const spec = getFeatChoiceSpecs().find(item => item.key === key);
+    return isFeatChoiceEligible(featId, spec);
+  }, [{ ...base, __userContent: content, ...state }, featId, key]);
+  const menu = id => page.evaluate(id => Array.from(document.getElementById(id)?.options || [], option => [option.value, option.textContent]).filter(([value]) => value.startsWith("user-")), id);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.UserContent && !!window.TabletopMode && !!window.SpellManagement?.getEntries);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); showTab("basic"); });
+    // 屬性 13+（任一項）：讀屬性欄的原值。
+    assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-dexterty", "fighter-level-4"), false, "dex/str 10 fails a 13+ prerequisite");
+    assert.equal(await eligible({ class: "fighter", level: "4", str: "13" }, "user-feat-dexterty", "fighter-level-4"), true, "either listed ability at 13 qualifies");
+    // 重甲訓練、施法能力。
+    assert.equal(await eligible({ class: "wizard", level: "4" }, "user-feat-heavyarm", "wizard-level-4"), false, "a wizard lacks heavy armor training");
+    assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-heavyarm", "fighter-level-4"), true, "a fighter has heavy armor training");
+    assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-casterxx", "fighter-level-4"), false, "a fighter cannot cast spells");
+    assert.equal(await eligible({ class: "wizard", level: "4" }, "user-feat-casterxx", "wizard-level-4"), true, "a wizard can cast spells");
+    // 類別：起源專長放在種族的起源專長；戰鬥風格不放在等級專長。
+    assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-origin01", "human-origin"), true, "a custom origin feat fits the human origin slot");
+    assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-style001", "fighter-level-4"), false, "a style feat never fits a level feat slot");
+    // 傳奇恩惠：19 級才列出。
+    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "18", __userContent: content }), [base, content]);
+    assert.equal((await menu("feat-choice-fighter-level-16")).some(([value]) => value === "user-feat-epicboon"), false, "a custom epic boon is not listed below level 19");
+    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "19", __userContent: content }), [base, content]);
+    assert.deepEqual(await menu("feat-choice-fighter-level-19"), [
+      ["user-feat-origin01", "夜行者(起源・自訂)"], ["user-feat-dexterty", "雙持防禦(通用・自訂)"], ["user-feat-heavyarm", "鐵壁(通用・自訂)"], ["user-feat-casterxx", "法術專注(通用・自訂)"],
+      ["user-feat-epicboon", "命運之賜(傳奇恩惠・自訂)"], ["user-feat-repeat01", "百鍊(通用・自訂)"]
+    ], "level 19 lists every custom feat except the style feat (origin feats included, like built-ins), labelled (類別・自訂)");
+    assert.equal(await page.evaluate(() => {
+      const values = Array.from(document.getElementById("feat-choice-fighter-level-19").options, option => option.value).filter(Boolean);
+      return values.findIndex(value => value.startsWith("user-")) === values.length - 6;
+    }), true, "custom feats come after every built-in feat");
+    assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "旋風架式(戰鬥風格・自訂)"]], "custom style feats join the fighting style menu");
+    assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "夜行者(起源・自訂)"]], "custom origin feats join the human origin menu");
+    // 可重複：不可重複的專長選兩次會警示，可重複的不會。
+    const duplicates = picks => page.evaluate(([base, content, picks]) => {
+      applyStateObject({ ...base, class: "fighter", level: "8", __userContent: content, "feat-choice-fighter-level-4": picks[0], "feat-choice-fighter-level-6": picks[1] });
+      return getFeatUsageEntries().filter(entry => entry.value && !entry.usable).map(entry => [entry.value, entry.unusableReasons.duplicate]);
+    }, [base, content, picks]);
+    assert.deepEqual(await duplicates(["user-feat-heavyarm", "user-feat-heavyarm"]), [["user-feat-heavyarm", true]], "a non-repeatable custom feat taken twice is a duplicate");
+    assert.deepEqual(await duplicates(["user-feat-repeat01", "user-feat-repeat01"]), [], "a repeatable custom feat can be taken twice");
+    // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
+    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
+      __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);
+    assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "夜行者(自訂)"]], "manual rows name custom feats with the 自訂 tag");
+    assert.equal(await page.locator("#feat-0-desc .feat-desc-title").textContent(), "夜行者");
+    // 自訂背景：起源專長清單也列出自訂起源專長，背景說明顯示名稱。
+    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", background: "custom", __userContent: content,
+      __customBackground: { 名稱: "夜巡人", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "user-feat-origin01", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴",
+        裝備: "A、B 二擇一", 裝備A: "長棍", 裝備B: "50 金幣", 描述: "" } }), [base, content]);
+    assert.equal(await page.evaluate(() => CustomBackground.getState()?.專長), "user-feat-origin01", "a custom background keeps its custom origin feat");
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：夜行者/u, "the background panel names the custom feat");
+    await page.evaluate(() => { void CustomBackground.open(); });
+    assert.deepEqual(await page.locator("#custom-background-feat option").evaluateAll(options => options.filter(option => option.value.startsWith("user-")).map(option => option.textContent)),
+      ["夜行者(起源・自訂)"], "the custom background origin feat list includes custom origin feats");
+    await page.locator('.app-dialog[data-variant="custom-background"] .app-dialog__button--secondary').click();
+    assert.deepEqual(errors, [], "user feat eligibility errors");
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const root = __dirname;
   const server = http.createServer((req, res) => {
@@ -4671,6 +4795,8 @@ async function main() {
     await verifyLegacyEmptyFeatRows(browser, url);
     await verifyFeatSetSeparation(browser, url);
     await verifyManualFeatCategories(browser, url);
+    await verifyUserFeatActions(browser, url);
+    await verifyUserFeatEligibility(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Tabletop + legacy UI, custom/hidden actions, JSON/share/autosave round trips passed.");

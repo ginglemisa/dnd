@@ -700,6 +700,20 @@
   font-weight: 700;
 }
 
+/* 「管理自訂專長」（user-content.js）：靠右、在開關左邊，字級同開關；窄螢幕放不下時開關換到下一行。 */
+.feat-section-heading:has(.user-feat-manage) {
+  flex-wrap: wrap;
+}
+
+#tab-basic .feat-section-heading .user-feat-manage {
+  width: auto;
+  min-height: 2.25rem;
+  margin: 0 0 0 auto;
+  padding: 0.3rem 0.7rem;
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
 .condition-reference-panel[hidden] {
   display: none;
 }

@@ -1085,6 +1085,18 @@ async function verifyPdf(page, fieldsOnly) {
       pick(buildPdfFieldPayload(state))
     ];
   }), [["+3", "15"], ["+4", "30"], ["+3", "15"]], "PDF proficiency bonus and speed use the magic item options and reset afterwards");
+  // 自訂專長（user-content.js）：專長欄只印一行「名稱(類別)」，職業特性的戰鬥風格印名稱，不印 user-feat- ID。
+  assert.deepEqual(await page.evaluate(() => {
+    UserContent.apply({ version: 1, feats: [
+      { id: "user-feat-pdfgen01", name: "雙持防禦", type: "general", effects: [{ name: "格擋", text: "雙持武器時 AC +1，另有很長的說明。" }] },
+      { id: "user-feat-pdfsty01", name: "旋風架式", type: "style", effects: [{ name: "旋風", text: "說明。" }] }] });
+    try {
+      const payload = buildPdfFieldPayload({ class: "fighter", level: "4", "derived-feat-fighter-level-4": "user-feat-pdfgen01", "derived-feat-fighting-style-fighter": "user-feat-pdfsty01" });
+      return [payload.feats1.replace(/\n/gu, ""), `${payload.classFeatures1}\n${payload.classFeatures2}`.split("\n").find(line => line.startsWith("等級 1：戰鬥風格"))];
+    } finally {
+      UserContent.apply(undefined);
+    }
+  }), ["雙持防禦(通用)旋風架式(戰鬥風格)", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's title and names the custom fighting style");
   await page.evaluate(() => {
     for (const key of ["derived-feat-human-origin", "derived-feat-lessons-1", "derived-feat-lessons-2", "derived-feat-fighter-level-4", "derived-feat-warlock-level-8", "feat-0"]) {
       if (!buildPdfFieldPayload({ [key]: "強韌體魄" }).feats1.includes("HP上限+等級×2")) throw new Error(`PDF feat source: ${key}`);
@@ -8144,6 +8156,334 @@ async function verifyShareReadonlyMode(browser, url) {
   } finally { await page.close(); }
 }
 
+// 角色卡上的自訂專長（user-content.js）共用的測試資料：一個起源專長（名稱與說明放 HTML 字串）、一個使用中的通用專長、一個沒用到的專長。
+const USER_FEAT_XSS = '<img src=x onerror="window.__userFeatXss=1">';
+function userFeatContent() {
+  return { version: 1, feats: [
+    { id: "user-feat-nightow1", name: "<i>夜行者</i>", type: "origin",
+      effects: [{ name: "夜視", text: `黑暗中看得見。\n\n- ${USER_FEAT_XSS}\n- **粗體**清單` }] },
+    { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] }, repeatable: true,
+      effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1。" }],
+      actions: [{ mode: "reaction", label: "格擋", level: 4 }] },
+    { id: "user-feat-unused01", name: "沒用到", type: "general", effects: [{ name: "效果", text: "不會分享。" }] }
+  ] };
+}
+
+function userFeatCharacter(extra = {}) {
+  return { class: "fighter", level: "4", race: "human", background: "soldier", dex: "14",
+    "feat-choice-fighter-level-4": "user-feat-guard001", "feat-choice-human-origin": "user-feat-nightow1", __userContent: userFeatContent(), ...extra };
+}
+
+// autosave、JSON、分享三條路；不合格的匯入整份拒絕、不覆寫原存檔；使用者文字只當文字顯示；換到沒有 __userContent 的角色會清掉。
+async function verifyUserFeatPersistence(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const autoKey = "dndchar_autosave_v1";
+  const content = userFeatContent();
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter());
+    assert.deepEqual(await page.evaluate(key => JSON.parse(dndStorage.getItem(key)).__userContent, autoKey), content, "autosave keeps every custom feat");
+    assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent), content, "JSON export keeps every custom feat, used or not");
+    assert.deepEqual(await page.evaluate(() => collectShareState().__userContent.feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"],
+      "share carries only the custom feats a menu selects");
+    assert.equal(await page.evaluate(state => {
+      applyStateObject(state);
+      return Object.hasOwn(collectShareState(), "__userContent");
+    }, userFeatCharacter({ "feat-choice-fighter-level-4": "", "feat-choice-human-origin": "" })), false, "share omits __userContent when nothing selects a custom feat");
+
+    // autosave：重新整理後選擇與說明都回來。
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter());
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), content, "autosave restores the custom feats");
+    assert.deepEqual(await page.evaluate(() => ["feat-choice-fighter-level-4", "derived-feat-fighter-level-4", "derived-feat-human-origin"].map(id => document.getElementById(id).value)),
+      ["user-feat-guard001", "user-feat-guard001", "user-feat-nightow1"], "the feat selections come back with their custom feats");
+    // 使用者文字只當文字：說明裡的 HTML 字串原樣顯示，不會變成元素或執行。
+    const rendered = await page.evaluate(() => {
+      const desc = document.getElementById("derived-feat-human-origin-desc");
+      return { title: desc.querySelector(".feat-desc-title").textContent, titleChildren: desc.querySelector(".feat-desc-title").children.length,
+        text: desc.textContent, images: document.querySelectorAll("#feats-area img, #feats-area i").length, xss: window.__userFeatXss,
+        bold: Array.from(desc.querySelectorAll(".feat-desc-body strong"), node => node.textContent), subtitle: desc.querySelector(".feat-desc-subtitle").textContent,
+        option: document.querySelector('#derived-feat-human-origin option[value="user-feat-nightow1"]').textContent };
+    });
+    assert.deepEqual([rendered.title, rendered.titleChildren, rendered.images, rendered.xss], ["<i>夜行者</i>", 0, 0, undefined], "custom names and text never become markup");
+    assert(rendered.text.includes(`·${USER_FEAT_XSS}`), "the HTML-looking line shows as a list item");
+    assert.deepEqual(rendered.bold, ["夜視", "粗體"], "effect names and **bold** become <strong>");
+    assert.equal(rendered.subtitle, "起源專長・自訂");
+    assert.equal(rendered.option, "<i>夜行者</i>(起源・自訂)");
+
+    // 不合格的自訂內容：任何一處超過上限或格式不對就整份拒絕。
+    const rejected = await page.evaluate(() => {
+      const feat = (id, extra = {}) => ({ id: `user-feat-${id}`, name: "專長", type: "general", effects: [{ name: "效果", text: "說明" }], ...extra });
+      const long = length => "字".repeat(length);
+      const cases = {
+        tooManyFeats: { version: 1, feats: Array.from({ length: 13 }, (_, index) => feat(`toomany${index.toString(36)}`)) },
+        effectText: { version: 1, feats: [feat("longtext", { effects: [{ name: "效果", text: long(1001) }] })] },
+        featTotal: { version: 1, feats: [feat("feattotl", { effects: [{ name: "甲", text: long(600) }, { name: "乙", text: long(401) }] })] },
+        characterTotal: { version: 1, feats: Array.from({ length: 11 }, (_, index) => feat(`totalxx${index.toString(36)}`, { effects: [{ name: "效果", text: long(950) }] })) },
+        longName: { version: 1, feats: [feat("longname", { name: long(13) })] },
+        tooManyEffects: { version: 1, feats: [feat("effects9", { effects: Array.from({ length: 9 }, (_, index) => ({ name: `效果${index}`, text: "說明" })) })] },
+        badPrefix: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "custom-feat-aaaaaaaa" }] },
+        upperCaseId: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "user-feat-AAAAAAAA" }] },
+        builtInId: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "警覺" }] },
+        duplicateIds: { version: 1, feats: [feat("samesame"), feat("samesame")] },
+        unknownType: { version: 1, feats: [feat("typetype", { type: "boon" })] },
+        unknownField: { version: 1, feats: [feat("htmlhtml", { html: "<b>x</b>" })] },
+        originPrerequisite: { version: 1, feats: [feat("originpr", { type: "origin", prerequisite: { abilities: ["dex"] } })] },
+        badAbility: { version: 1, feats: [feat("abilityx", { prerequisite: { abilities: ["luck"] } })] },
+        actionLevel: { version: 1, feats: [feat("action21", { actions: [{ mode: "reaction", label: "格擋", level: 21 }] })] },
+        actionMode: { version: 1, feats: [feat("actionmd", { actions: [{ mode: "free", label: "格擋", level: 4 }] })] },
+        tooManyActions: { version: 1, feats: [feat("actions5", { actions: Array.from({ length: 5 }, () => ({ mode: "action", label: "按鈕", level: 1 })) })] },
+        controlChars: { version: 1, feats: [feat("controlx", { effects: [{ name: "效果", text: "說\u0000明" }] })] },
+        emptyEffects: { version: 1, feats: [feat("emptyeff", { effects: [] })] },
+        newerVersion: { version: 2, feats: [] },
+        subclasses: { version: 1, feats: [], subclasses: [{ id: "user-sc-aaaaaaaa" }] },
+        notObject: [],
+        prototypeKey: JSON.parse('{"version":1,"feats":[],"__proto__":{"polluted":true}}')
+      };
+      const result = {};
+      for (const [name, value] of Object.entries(cases)) {
+        try { validateCharacterState({ class: "fighter", __userContent: value }); result[name] = "accepted"; }
+        catch (error) { result[name] = error.userContentInvalid === true || name === "prototypeKey" ? "rejected" : `other: ${error.message}`; }
+      }
+      const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: value }); return true; } catch (_error) { return false; } };
+      result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: long(12),
+        effects: [{ name: long(12), text: long(500) }, { name: "乙", text: long(500) }], actions: Array.from({ length: 4 }, () => ({ mode: "bonus", label: long(12), level: 20 })) })) });
+      result.empty = accepts({ version: 1, feats: [] }) && accepts({ version: 1, feats: [], subclasses: [] });
+      return result;
+    });
+    for (const [name, outcome] of Object.entries(rejected)) {
+      if (name === "exactLimits" || name === "empty") assert.equal(outcome, true, `${name} is accepted`);
+      else assert.equal(outcome, "rejected", `${name}: invalid custom content is rejected`);
+    }
+
+    // 從畫面匯入不合格的 JSON：顯示自訂內容不正確，原存檔與畫面上的自訂專長不變。
+    const before = await page.evaluate(key => dndStorage.getItem(key), autoKey);
+    const bad = { ...userFeatCharacter(), __userContent: { version: 1, feats: [{ ...content.feats[1], effects: [{ name: "格擋", text: "字".repeat(1001) }] }] } };
+    await page.locator("#import-json-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
+    const failure = page.locator(".app-dialog").filter({ hasText: "JSON 匯入失敗" });
+    await failure.waitFor();
+    assert.match(await failure.textContent(), /自訂子職或專長的資料不正確。.*原角色尚未清除/u, "the import failure names the custom content");
+    await failure.locator(".app-dialog__button--primary").click();
+    assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before, "a rejected import leaves the autosave untouched");
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), content, "a rejected import leaves the custom feats untouched");
+
+    // 兩套專長：自行管理那套選了自訂專長，存檔後兩套都帶得回。
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
+      __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }, { type: "origin", value: "user-feat-nightow1" }] }));
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
+    assert.deepEqual(await page.evaluate(() => [collectManagedFeatRows().map(row => row.value), document.getElementById("feat-choice-fighter-level-4").value,
+      document.querySelector('#feat-0 option:checked').textContent]),
+      [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦(自訂)"], "both feat sets keep their custom feats");
+
+    // 換到沒有 __userContent 的角色：自訂專長全部拿下；指向不存在自訂專長的舊值放「其他」並標（舊資料），不清掉。
+    const cleared = await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", "manual-feat-management": true,
+        __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }] });
+      return { state: UserContent.getState(), rules: Object.keys(getAllFeatRules()).filter(id => id.startsWith("user-")),
+        category: document.getElementById("feat-0-category").value, option: document.querySelector("#feat-0 option:checked").textContent,
+        saved: collectStateObject().__managedFeatRows[0].value, hasContent: Object.hasOwn(collectStateObject(), "__userContent") };
+    });
+    assert.deepEqual(cleared, { state: null, rules: [], category: "other", option: "user-feat-guard001（舊資料）", saved: "user-feat-guard001", hasContent: false },
+      "another character's custom feats do not linger; unknown custom values stay as legacy entries");
+  } finally {
+    await page.close();
+  }
+}
+
+// 分享連結：只看得到分享的自訂專長，沒有管理入口；看的人本機的角色與自訂專長不讀不寫，離開後原樣回來。
+async function verifyUserFeatShare(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const local = { version: 1, feats: [{ id: "user-feat-local001", name: "本機專長", type: "origin", effects: [{ name: "效果", text: "看的人自己的。" }] }] };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
+    const hash = await page.evaluate(state => { applyStateObject(state); return encodeStateToHash(collectShareState()); }, userFeatCharacter());
+    await page.evaluate(local => { applyStateObject({ class: "wizard", level: "1", race: "human", background: "sage", "feat-choice-human-origin": "user-feat-local001", __userContent: local }); saveAllFields(); }, local);
+    const snapshot = () => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])));
+    const before = await snapshot();
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"], "the share link brings only the used custom feats");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("derived-feat-fighter-level-4").value,
+      document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-title").textContent]), ["user-feat-guard001", "雙持防禦"], "the shared selection shows the custom feat");
+    assert.equal(await page.locator("#user-feat-manage").isVisible(), false, "share mode has no custom feat manager");
+    await page.evaluate(() => UserContent.openFeatManager());
+    assert.equal(await page.locator('.app-dialog[data-variant="user-feats"], .app-dialog[data-variant="user-feat-editor"]').count(), 0, "the manager cannot open in share mode");
+    // 「查看」開專長詳情（唯讀）。
+    await page.locator('[data-feat-choice="human-origin"] .feat-choice-view').click();
+    const detail = page.locator('.app-dialog[data-variant="feat-detail"]');
+    assert.equal(await detail.locator(".feat-desc-title").textContent(), "<i>夜行者</i>", "share mode can still view a custom feat");
+    await detail.locator(".app-dialog__button--primary").click();
+    assert.equal(await snapshot(), before, "viewing a shared character never touches the viewer's storage");
+    await page.goto("about:blank");
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), local, "leaving share mode restores the viewer's own custom feats");
+  } finally {
+    await page.close();
+  }
+}
+
+// 管理與編輯視窗：驗證錯誤與焦點、字數上限、改名更新選單、使用中鎖類別、取消不改、刪除確認並清掉選擇、自訂背景使用中不能刪、儲存失敗保留原設定。
+async function verifyUserFeatDialogs(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const manager = page.locator('.app-dialog[data-variant="user-feats"]');
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const error = editor.locator("#user-feat-error");
+  const activeId = () => page.evaluate(() => document.activeElement?.id || "");
+  const save = () => editor.locator(".app-dialog__button--primary").click();
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", dex: "10" }); showTab("basic"); });
+    await page.locator("#user-feat-manage").click();
+    assert.equal(await manager.locator(".user-content-manager__empty").textContent(), "還沒有自訂專長。");
+    await manager.locator(".user-content-add").click();
+    await editor.waitFor();
+    assert.equal(await activeId(), "user-feat-name", "the editor opens on the name field");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("user-feat-name").maxLength, document.querySelector(".user-content-item textarea").maxLength,
+      document.querySelector(".user-content-field__head .user-content-counter").textContent]), [12, 1000, "0／12"], "inputs limit their length and show 已輸入／上限");
+    assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-feat-editor"] input, .app-dialog[data-variant="user-feat-editor"] select, .app-dialog[data-variant="user-feat-editor"] textarea'))
+      .every(control => control.dataset.stateTransient === "true")), true, "editor controls never enter the character data");
+
+    await save();
+    assert.equal(await error.textContent(), "請填寫 1～12 字的專長名稱。");
+    assert.deepEqual([await activeId(), await page.getAttribute("#user-feat-name", "aria-invalid")], ["user-feat-name", "true"], "the first invalid field takes focus");
+    await page.fill("#user-feat-name", "雙持防禦");
+    await save();
+    assert.equal(await error.textContent(), "第 1 項效果的名稱不能空白。");
+    const firstEffect = editor.locator(".user-content-item").first();
+    await firstEffect.locator("input").fill("格擋");
+    await save();
+    assert.equal(await error.textContent(), "第 1 項效果的說明不能空白。");
+    await firstEffect.locator("textarea").fill("字".repeat(1000));
+    await editor.locator(".user-content-section").first().locator(".user-content-add").click();
+    const secondEffect = editor.locator(".user-content-item").nth(1);
+    assert.equal(await secondEffect.locator("textarea").evaluate(input => input.maxLength), 0, "the feat's 1000-character total leaves no room for a second effect");
+    await firstEffect.locator("textarea").fill("雙持武器時 AC +1。");
+    assert.equal(await secondEffect.locator("textarea").evaluate(input => input.maxLength), 1000 - "雙持武器時 AC +1。".length, "room comes back when the first effect shrinks");
+    await secondEffect.locator("input").fill("格擋");
+    await secondEffect.locator("textarea").fill("**反應**：再 +1。");
+    await save();
+    assert.equal(await error.textContent(), "第 2 項效果的名稱和前面的效果重複。");
+    await secondEffect.locator("input").fill("追擊");
+    await page.check("#user-feat-prerequisite-abilities");
+    await save();
+    assert.equal(await error.textContent(), "請至少勾選一項屬性，或改選其他先決條件。");
+    await page.check("#user-feat-ability-dex");
+    await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
+    const action = editor.locator(".user-content-item--action");
+    await action.locator("select").selectOption("reaction");
+    await action.locator('input[type="text"]').fill("");
+    await save();
+    assert.equal(await error.textContent(), "第 1 個跑團按鈕的名稱不能空白。");
+    await action.locator('input[type="text"]').fill("格擋");
+    await save();
+    await editor.waitFor({ state: "detached" });
+    assert.match(await manager.locator(".user-content-manager__item").textContent(), /雙持防禦\s*通用\s*未使用/u, "the saved feat is listed as unused");
+    const saved = await page.evaluate(() => UserContent.getState().feats[0]);
+    assert.deepEqual({ ...saved, id: saved.id.replace(/[a-z0-9]{8}$/u, "x") }, { id: "user-feat-x", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] },
+      effects: [{ name: "格擋", text: "雙持武器時 AC +1。" }, { name: "追擊", text: "**反應**：再 +1。" }], actions: [{ mode: "reaction", label: "格擋", level: 4 }] });
+    assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__userContent.feats[0].name), "雙持防禦", "saving the editor saves the character");
+    await manager.locator(".user-content-manager__close").click();
+
+    // 選單：自訂專長排在通用專長最後，標「(通用・自訂)」；選了之後清單顯示使用中、類別鎖住。
+    const featId = saved.id;
+    assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "雙持防禦(通用・自訂)");
+    await page.selectOption("#derived-feat-fighter-level-4", featId);
+    assert.equal(await page.locator("#derived-feat-fighter-level-4-desc .feat-eligibility-warning").textContent(), "角色未達專長使用條件", "the dex prerequisite is checked");
+    await page.locator("#user-feat-manage").click();
+    assert.match(await manager.locator(".user-content-manager__usage").textContent(), /使用中：等級 4 專長/u);
+    await manager.locator(".user-content-manager__edit").click();
+    assert.equal(await page.locator("#user-feat-type").isDisabled(), true, "a feat in use cannot change category");
+    // 取消（Escape）不改任何東西。
+    await page.fill("#user-feat-name", "不要存");
+    await page.keyboard.press("Escape");
+    await manager.waitFor();
+    assert.equal(await page.evaluate(() => UserContent.getState().feats[0].name), "雙持防禦", "Escape discards the edit");
+    // 改名：選單文字跟著改，選擇保留。
+    await manager.locator(".user-content-manager__edit").click();
+    await page.fill("#user-feat-name", "雙持守護");
+    await save();
+    await manager.waitFor();
+    await manager.locator(".user-content-manager__close").click();
+    assert.deepEqual(await page.evaluate(id => [document.getElementById("derived-feat-fighter-level-4").value,
+      document.querySelector(`#derived-feat-fighter-level-4 option[value="${id}"]`).textContent,
+      document.querySelector(`#feat-choice-fighter-level-4 option[value="${id}"]`).textContent], featId),
+      [featId, "雙持守護(通用・自訂)", "雙持守護(通用・自訂)"], "renaming refreshes every menu and keeps the selection");
+
+    // 儲存失敗（例如 LocalStorage 滿）：視窗留著、顯示錯誤，原設定保留。
+    await page.locator("#user-feat-manage").click();
+    await manager.locator(".user-content-manager__edit").click();
+    await page.evaluate(() => { window.__realSaveAllFields = window.saveAllFields; window.saveAllFields = () => false; });
+    await page.fill("#user-feat-name", "存不了");
+    await save();
+    assert.equal(await error.textContent(), "無法儲存，原設定已保留，請重試。");
+    assert.equal(await page.evaluate(id => [UserContent.getState().feats[0].name, getFeatName(id)].join("/"), featId), "雙持守護/雙持守護", "a failed save keeps the previous feat");
+    await page.evaluate(() => { window.saveAllFields = window.__realSaveAllFields; });
+
+    // 刪除使用中的專長：列出使用位置，取消不刪；確認後清掉選擇。
+    await editor.locator(".user-content-delete").click();
+    const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
+    assert.match(await decision.textContent(), /目前用在：等級 4 專長。刪除後這些位置會改回未選擇/u, "the confirmation lists where the feat is used");
+    await decision.getByRole("button", { name: "取消" }).click();
+    assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");
+    await editor.locator(".user-content-delete").click();
+    await page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" }).getByRole("button", { name: "刪除專長" }).click();
+    await manager.waitFor();
+    assert.equal(await manager.locator(".user-content-manager__empty").textContent(), "還沒有自訂專長。");
+    await manager.locator(".user-content-manager__close").click();
+    assert.deepEqual(await page.evaluate(id => [UserContent.getState(), document.getElementById("derived-feat-fighter-level-4").value,
+      document.getElementById("feat-choice-fighter-level-4").value, getFeatRules(id), Object.hasOwn(JSON.parse(dndStorage.getItem("dndchar_autosave_v1")), "__userContent")], featId),
+      [null, "", "", null, false], "deleting clears the selection, the rules and the saved custom content");
+
+    // 自訂背景使用中的起源專長不能刪（自訂背景必須有起源專長）。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", race: "human", background: "custom",
+      __userContent: { version: 1, feats: [{ id: "user-feat-bgorigin", name: "夜行者", type: "origin", effects: [{ name: "夜視", text: "黑暗中看得見。" }] }] },
+      __customBackground: { 名稱: "夜巡人", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "user-feat-bgorigin", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴",
+        裝備: "A、B 二擇一", 裝備A: "長棍", 裝備B: "50 金幣", 描述: "" } }));
+    await page.locator("#user-feat-manage").click();
+    assert.match(await manager.locator(".user-content-manager__usage").textContent(), /使用中：自訂背景/u);
+    await manager.locator(".user-content-manager__edit").click();
+    await editor.locator(".user-content-delete").click();
+    const blocked = page.locator(".app-dialog").filter({ hasText: "無法刪除自訂專長" });
+    assert.match(await blocked.textContent(), /請先在自訂背景改選其他起源專長/u);
+    await blocked.locator(".app-dialog__button--primary").click();
+    assert.equal(await editor.isVisible(), true);
+    await page.keyboard.press("Escape");
+    await manager.locator(".user-content-manager__close").click();
+    assert.equal(await page.evaluate(() => [UserContent.getState().feats.length, CustomBackground.getState().專長].join("/")), "1/user-feat-bgorigin", "the custom background keeps its feat");
+
+    // 上限：12 個自訂專長時不能再新增。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier",
+      __userContent: { version: 1, feats: Array.from({ length: 12 }, (_, index) => ({ id: `user-feat-limit${String(index).padStart(3, "0")}`, name: `專長${index + 1}`, type: "general",
+        effects: [{ name: "效果", text: "說明" }] })) } }));
+    await page.locator("#user-feat-manage").click();
+    assert.deepEqual([await manager.locator(".user-content-add").isDisabled(), (await manager.locator(".user-content-manager__tools").textContent()).includes("最多 12 個自訂專長")],
+      [true, true], "the add button stops at 12 custom feats");
+    await manager.locator(".user-content-manager__close").click();
+
+    // 窄螢幕：視窗不橫向捲動。
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.locator("#user-feat-manage").click();
+    await manager.locator(".user-content-manager__edit").first().click();
+    await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
+    assert.equal(await editor.locator(".app-dialog__body").evaluate(body => body.scrollWidth <= body.clientWidth), true, "the editor fits a 360px screen");
+    await page.keyboard.press("Escape");
+    assert.equal(await manager.locator(".app-dialog__body").evaluate(body => body.scrollWidth <= body.clientWidth), true, "the manager fits a 360px screen");
+    await manager.locator(".user-content-manager__close").click();
+    assert.equal(await page.locator("#feat-management-section .feat-section-heading").evaluate(heading => heading.scrollWidth <= heading.clientWidth), true,
+      "the feat heading wraps instead of overflowing");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyJsonImportTransaction(browser, url) {
   const page = await newUiPage(browser);
   await page.addInitScript(() => {
@@ -8764,8 +9104,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyShareReadonlyMode(browser, url);
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }
@@ -8782,6 +9122,7 @@ async function main() {
       await verifyAdventurersLeagueRules(browser, url, { width: 1280, height: 800 });
       await verifyFeatureChoiceDisclosures(browser, url);
       await verifyCustomBackground(browser, url);
+      await verifyUserFeatDialogs(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);

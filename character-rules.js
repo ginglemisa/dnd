@@ -19,7 +19,8 @@
   }
 
   // 內容來源標籤：內容檔（背景、專長等）source 為 extended（本站另外撰寫）與自訂背景顯示的字樣；srd 不加標籤。
-  const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "擴充" });
+  // user 是玩家在角色卡上自己寫的內容（user-content.js 的自訂專長等），標「自訂」；自訂背景維持「擴充」。
+  const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "擴充", user: "自訂" });
 
   /** 背景來源：內建背景為內容檔的 source（srd／extended），自訂背景為 custom；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
   function getBackgroundSource(background) {
@@ -56,6 +57,11 @@
   function getFeatText(feat) {
     const text = typeof featText === "undefined" ? null : featText;
     return text && Object.hasOwn(text, feat) ? text[feat] : null;
+  }
+
+  /** 專長的顯示名稱：內建專長的 ID 就是名稱；角色卡上的自訂專長（user-content.js）ID 是 user-feat-…，名稱在 featText.name。 */
+  function getFeatName(feat) {
+    return getFeatText(feat)?.name || String(feat ?? "");
   }
 
   /** 全部專長的規則（專長 ID → featRules），依專長選單順序。 */
@@ -127,6 +133,20 @@
   /** 種族目前所選的血統選項（依種族 choice 的選單 ID 讀取 value；沒有選擇或不認得時為 null）。 */
   function getRaceChoiceOption(race, value) {
     return getRaceRules(race)?.choice?.options.find(option => option.value === value) || null;
+  }
+
+  // 職業內容的版本號：角色卡上的自訂內容（user-content.js）把子職掛進 classRules 或拿下時加 1。
+  // classRules 物件本身不換，以它當鍵的快取（class-features-ui.js）要連同這個版本號一起比對。
+  let classContentRevision = 0;
+
+  /** 職業內容的版本號；自訂內容改動 classRules 後會變。 */
+  function getClassContentRevision() {
+    return classContentRevision;
+  }
+
+  /** 自訂內容改動 classRules（子職、能力）之後呼叫，讓以 classRules 為鍵的快取重新計算。 */
+  function markClassContentChanged() {
+    classContentRevision += 1;
   }
 
   // 職業機制資料：class-content.generated.js 由 content/ 的職業內容檔產生 classRules（特性表、數值、資源、選項與動作）。
@@ -1523,6 +1543,7 @@
     getContentSourceNotice,
     getFeatRules,
     getFeatText,
+    getFeatName,
     getAllFeatRules,
     getFeatTypeLabel,
     getFeatTypeMinLevel,
@@ -1531,6 +1552,8 @@
     getCharacterResourceSpecs,
     getClassSaveProficiencies,
     getClassRules,
+    getClassContentRevision,
+    markClassContentChanged,
     getClassProgressionValue,
     getClassFeatureRules,
     getSelectedSubclassId,

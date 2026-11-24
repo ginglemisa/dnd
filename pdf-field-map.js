@@ -624,7 +624,9 @@
       return spec.labels?.[normalizeText(state[spec.selectStateKey])] || '';
     }
     if (spec.featStateKey) {
-      return normalizeText(state[spec.featStateKey]);
+      // 自訂專長（user-content.js）的值是 user-feat-…，印名稱。
+      const featId = normalizeText(state[spec.featStateKey]);
+      return featId ? normalizeText(globalScope.getFeatName?.(featId) || featId) : '';
     }
     return spec.choices?.find((choice) => Boolean(state[choice.stateKey]))?.label || '';
   }

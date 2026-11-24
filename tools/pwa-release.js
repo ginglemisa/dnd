@@ -13,7 +13,7 @@ const scriptNames = `
   spellbook spell-management share-readonly class-option-memory proficiency-check page-swipe
   deity-info al-rules sheet-utils feat-ui spell-sources class-features-ui equipment-data
   search equipment-shop inventory inventory-ui magic-item-shop pdf-launcher sheet-spells rule-tips
-  pwa custom-background background-content.generated class-content.generated
+  pwa custom-background user-content background-content.generated class-content.generated
   class-content.private.generated class-srd.generated feat-content.generated magic-item-content.generated
   magic-item-text.generated monster-content.generated monster-srd.generated race-content.generated
   spell-content.generated spell-srd.generated

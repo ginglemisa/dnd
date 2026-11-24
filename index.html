@@ -117,13 +117,13 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261122-system-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261124-attune4">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261124-custom-feats">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261122-prepare-jump-chip">
-  <link rel="stylesheet" href="css/utility.css?v=20261122-system-menu">
+  <link rel="stylesheet" href="css/utility.css?v=20261124-custom-feats">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261122-install-notice">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261121-al-service-rewards">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261124-custom-feats">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261113-info-icon">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261120-mastery-options">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -146,9 +146,10 @@
   <script src="spell-list.js?v=20261124-level-20-b3" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261124-spell-names" defer></script>
-  <script src="character-rules.js?v=20261124-attune4" defer></script>
+  <script src="character-rules.js?v=20261124-custom-feats" defer></script>
   <script src="app-dialog.js?v=20261118-modal-scroll" defer></script>
-  <script src="custom-background.js?v=20261106-background-memory" defer></script>
+  <script src="custom-background.js?v=20261124-custom-feats" defer></script>
+  <script src="user-content.js?v=20261124-custom-feats" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261124-level-20-b5" defer></script>
   <script src="tabletop-druid.js?v=20261124-level-20-b3" defer></script>
@@ -158,7 +159,7 @@
   <script src="tabletop-spells.js?v=20261124-attune4" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261124-spell-names" defer></script>
+  <script src="quick-build.js?v=20261124-custom-feats" defer></script>
   <script src="spellbook.js?v=20261124-level-20" defer></script>
   <script src="spell-management.js?v=20261124-level-20" defer></script>
   <script src="share-readonly.js?v=20261116-calculation-tips" defer></script>
@@ -937,6 +938,7 @@
 <div class="section" id="feat-management-section">
   <div class="feat-section-heading">
     <h3 class="mini-stat-label section-mini-title">專長</h3>
+    <button type="button" id="user-feat-manage" class="user-feat-manage" aria-haspopup="dialog">管理自訂專長</button>
     <label class="weapon-automation-toggle feat-management-toggle" for="manual-feat-management">
       <span>專長自行管理</span>
       <input type="checkbox" id="manual-feat-management" role="switch">
@@ -1456,9 +1458,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261024-index-split"></script>
-  <script src="feat-ui.js?v=20261119-epic-boon-hidden"></script>
+  <script src="feat-ui.js?v=20261124-custom-feats"></script>
   <script src="spell-sources.js?v=20261124-attune4"></script>
-  <script src="class-features-ui.js?v=20261124-level-20-b5"></script>
+  <script src="class-features-ui.js?v=20261124-custom-feats"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1703,6 +1705,7 @@ function bindCoreCharacterEvents() {
   bindEventById("background", "change", event => { beginBackgroundChoiceTransition(event); window.CustomBackground?.handleSelection(autosaveSuspended); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition(); });
   bindEventById("custom-background-edit", "click", event => { void window.CustomBackground?.open(event.currentTarget); });
   bindEventById("manual-feat-management", "change", updateFeatManagementMode);
+  bindEventById("user-feat-manage", "click", event => { void window.UserContent?.openFeatManager(event.currentTarget); });
   bindEventById("feat-add-empty", "click", () => {
     if (!isManualFeatManagementEnabled()) return;
     const row = createSingleFeatRow(null, { freshDisclosure: true });
@@ -3845,7 +3848,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261124-level-20-pdf"></script>
+<script src="pdf-launcher.js?v=20261124-custom-feats"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -5991,6 +5994,12 @@ function validateCharacterState(data) {
       || window.TabletopMode.logic.normalizeCustomTabletopSpells(customSpells).length !== customSpells.length)) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
+  // 自訂專長：任何一項不合格（格式、ID、字數或數量超過上限）就整份拒絕，不覆寫原存檔。
+  if (Object.hasOwn(data, "__userContent") && !window.UserContent?.normalize(data.__userContent)) {
+    const error = new TypeError("自訂子職或專長的資料不正確或超過上限");
+    error.userContentInvalid = true;
+    throw error;
+  }
   for (const key of ["feats-area-count", "tool-proficiency-list-count"]) assertCharacterDataCount(data[key], CHARACTER_DATA_LIMITS.rows);
   const legacyFreeUses = new Map();
   for (const key of Object.keys(data).filter(key => key.startsWith("free-spell-use-"))) {
@@ -6209,6 +6218,9 @@ function collectStateObject(options = {}) {
   if (derivedChecksStateKnown) data[DERIVED_CHECKS_STATE_KEY] = true;
   const customBackground = window.CustomBackground?.getState();
   if (customBackground) data.__customBackground = customBackground;
+  // 角色卡上的自訂專長（user-content.js）；沒有自訂內容時不寫。
+  const userContent = window.UserContent?.getState();
+  if (userContent) data.__userContent = userContent;
   // 自動與自行管理兩套專長都存：自行管理那套不論模式都寫入；自行管理時另存自動那套來源列的魔法學徒子選項。
   data.__managedFeatRows = collectManagedFeatRows();
   Object.assign(data, getStoredAutomaticFeatMagicValues());
@@ -6315,6 +6327,8 @@ function isShareFieldRelevant(id, data) {
 
 function collectShareState() {
   const data = collectStateObject({ includeMoneyLogs: false });
+  // 自訂專長另外處理：等其他欄位篩完，只帶分享資料裡有被選到的那幾個。
+  delete data.__userContent;
   // Share character choices, preserving the existing exclusion of live combat state.
   if (data.class === "druid" && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
   else delete data.druid;
@@ -6348,6 +6362,8 @@ function collectShareState() {
   });
 
   if (hasActionPreferences) data.__tabletopActionPreferences = actionPreferences;
+  const sharedUserContent = window.UserContent?.getShareState(data);
+  if (sharedUserContent) data.__userContent = sharedUserContent;
   if (data.__spellManagement) delete data.__spellManagement.freeUses;
   if (data.__pactTomeSpellSelection?.cantrips?.length === 0 && data.__pactTomeSpellSelection?.rituals?.length === 0) {
     delete data.__pactTomeSpellSelection;
@@ -6461,6 +6477,9 @@ function applyStateObjectNow(data) {
   window.ClassOptionMemory?.clearBackgroundChoices?.();
 
   try {
+    // 自訂專長要在設任何欄位之前掛上，專長選單與自訂背景的起源專長才有選項可還原；
+    // 沒有 __userContent 的角色會清掉上一張角色的自訂內容。
+    window.UserContent?.apply(data.__userContent);
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);
@@ -7023,7 +7042,7 @@ async function importStateFromJsonFile(file) {
     await window.AppDialog.showMessage({
       title: "JSON 匯入失敗",
       message: e?.newerCharacterState ? `${NEWER_CHARACTER_STATE_HINT}原角色尚未清除。`
-        : "請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。",
+        : `${e?.userContentInvalid ? "自訂子職或專長的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
       confirmLabel: "關閉"
     });
     console.warn("JSON 匯入失敗：", e);

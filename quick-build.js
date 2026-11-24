@@ -106,15 +106,16 @@
   }
 
   // 起源專長（專長內容檔 type: origin），依專長選單順序；有來源標籤的加上標籤（例如「醫療兵(擴充)」）。
+  // 角色卡上的自訂專長（source: user）不在快速創角範圍。
   function humanOriginFeatOptions() {
     return Object.entries(window.getAllFeatRules?.() || {})
-      .filter(([, rule]) => rule.type === "origin")
+      .filter(([, rule]) => rule.type === "origin" && rule.source !== "user")
       .map(([id, rule]) => ({ value: id, label: window.formatContentSourceName(id, rule.source) }));
   }
 
   // 戰鬥風格專長（專長內容檔 type: style）的專長 ID，依專長選單順序。
   function fightingStyleFeatIds() {
-    return Object.entries(window.getAllFeatRules?.() || {}).filter(([, rule]) => rule.type === "style").map(([id]) => id);
+    return Object.entries(window.getAllFeatRules?.() || {}).filter(([, rule]) => rule.type === "style" && rule.source !== "user").map(([id]) => id);
   }
 
   function humanOriginFeatValues() {
