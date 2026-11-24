@@ -4807,6 +4807,32 @@ async function verifyUserFeatEligibility(browser, url) {
   }
 }
 
+// 熟練給予的共用底層（user-content.js 的 normalizeGrants／summarizeGrants，純函式）：Node 直接載入檢查。
+// 形狀對齊內容檔職業選項的 grants，之後的子職能力、種族特質沿用；不認得的鍵原樣保存。
+function verifyUserGrantShapes() {
+  const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
+  const { normalizeGrants, summarizeGrants } = context.window.UserContent;
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(normalizeGrants({ armor: ["shield", "light"], weapons: { categories: ["martial"] }, saves: ["cha", "str"], weaponMastery: 2, tools: 1, unarmed: { die: 6 } })),
+    { armor: ["light", "shield"], weapons: { categories: ["martial"] }, saves: ["str", "cha"], weaponMastery: 2, tools: 1, unarmed: { die: 6 } },
+    "grants are sorted into a fixed order and unknown keys are kept");
+  assert.deepEqual(plain(normalizeGrants({ saves: "choice" }, { hasAbilityChoice: true })), { saves: "choice" });
+  for (const [label, value, options] of [
+    ["saves from a non-ability choice", { saves: "choice" }, {}], ["an empty grant", {}, {}], ["an unknown armor", { armor: ["plate"] }, {}],
+    ["a duplicate armor", { armor: ["light", "light"] }, {}], ["simple weapons", { weapons: { categories: ["simple"] } }, {}], ["zero skills", { skills: 0 }, {}],
+    ["seven masteries", { weaponMastery: 7 }, {}], ["a dangerous key", JSON.parse('{"skills":1,"__proto__":{"x":1}}'), {}], ["a weapon list", { weapons: ["martial"] }, {}]
+  ]) assert.equal(normalizeGrants(value, options), null, `${label} is rejected`);
+  const summary = plain(summarizeGrants([
+    { grants: { armor: ["heavy"], saves: ["con"], weaponMastery: 1, skills: 2 } },
+    { grants: { armor: ["light", "heavy"], weapons: { categories: ["martial"] }, saves: [], weaponMastery: 2, expertise: 1 } }
+  ]));
+  assert.deepEqual(summary, { armor: ["light", "heavy"], weaponCategories: ["martial"], saves: ["con"], weaponMastery: 3, skills: 2, expertise: 1, tools: 0 },
+    "several sources merge: lists are unions, slot counts add up");
+  assert.deepEqual(plain(summarizeGrants([])), { armor: [], weaponCategories: [], saves: [], weaponMastery: 0, skills: 0, expertise: 0, tools: 0 });
+}
+
 // 自訂按鈕的骰式與說明的名稱代入（user-content.js 的純函式）：Node 直接載入檢查，不開瀏覽器。
 function verifyUserDiceTemplates() {
   const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
@@ -5017,6 +5043,7 @@ async function verifyUserFeatResourceUse(browser, url) {
 
 async function main() {
   verifyUserDiceTemplates();
+  verifyUserGrantShapes();
   const root = __dirname;
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);

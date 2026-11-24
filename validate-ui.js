@@ -8164,11 +8164,12 @@ function userFeatContent() {
   return { version: 1, feats: [
     { id: "user-feat-nightow1", name: "<i>夜行者</i>", type: "origin",
       effects: [{ name: "夜視", text: `黑暗中看得見。\n\n- ${USER_FEAT_XSS}\n- **粗體**清單` }] },
-    { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] }, repeatable: true,
+    { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { mode: "all", conditions: [{ kind: "ability", abilities: ["dex"] }] }, repeatable: true,
       effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1，DC {DC敏捷}。" }],
       resource: { uses: { kind: "proficiency" }, recover: { short: 1 }, label: "格擋次數" },
       actionSeq: 1, actions: [{ n: 1, mode: "reaction", label: "格擋", level: 4, useResource: true, dice: "1d4+{敏捷}" }] },
-    { id: "user-feat-unused01", name: "沒用到", type: "general", prerequisite: { armor: "shield" }, proficiencies: { skills: 2, tools: 1 }, effects: [{ name: "效果", text: "不會分享。" }] }
+    { id: "user-feat-unused01", name: "沒用到", type: "general", prerequisite: { mode: "all", conditions: [{ kind: "armor", armor: "shield" }] }, grants: { skills: 2, tools: 1 },
+      effects: [{ name: "效果", text: "不會分享。" }] }
   ] };
 }
 
@@ -8241,7 +8242,31 @@ async function verifyUserFeatPersistence(browser, url) {
         builtInId: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "警覺" }] },
         duplicateIds: { version: 1, feats: [feat("samesame"), feat("samesame")] },
         unknownType: { version: 1, feats: [feat("typetype", { type: "boon" })] },
-        unknownField: { version: 1, feats: [feat("htmlhtml", { html: "<b>x</b>" })] },
+        // 不認得的欄位原樣保存，但要擋危險鍵、超過上限、怪的值（見下方 accepted 的 unknownFields）。
+        unknownDangerousKey: { version: 1, feats: [feat("dangerxx", { future: JSON.parse('{"a":{"constructor":{"x":1}}}') })] },
+        unknownBadKeyName: { version: 1, feats: [feat("badkeyxx", { "bad-key": 1 })] },
+        unknownTooLarge: { version: 1, feats: [feat("largexxx", { future: "字".repeat(4001) })] },
+        unknownTotalTooLarge: { version: 1, feats: [feat("largeaaa", { future: "字".repeat(2000) }), feat("largebbb", { future: "字".repeat(2000) })] },
+        unknownControlChars: { version: 1, feats: [feat("controly", { future: "ab" })] },
+        unknownTooDeep: { version: 1, feats: [feat("deepdeep", { future: { a: { b: { c: { d: { e: { f: { g: 1 } } } } } } } })] },
+        unknownTopLevelProto: JSON.parse('{"version":1,"feats":[],"future":{"__proto__":{"polluted":true}}}'),
+        conditionsEmpty: { version: 1, feats: [feat("condempt", { prerequisite: { mode: "all", conditions: [] } })] },
+        conditionsTooMany: { version: 1, feats: [feat("condmany", { prerequisite: { mode: "any", conditions: Array.from({ length: 7 }, () => ({ kind: "spellcasting" })) } })] },
+        conditionMode: { version: 1, feats: [feat("condmode", { prerequisite: { mode: "xor", conditions: [{ kind: "spellcasting" }] } })] },
+        conditionAbility: { version: 1, feats: [feat("condabil", { prerequisite: { mode: "all", conditions: [{ kind: "ability", abilities: [] }] } })] },
+        conditionArmor: { version: 1, feats: [feat("condarmr", { prerequisite: { mode: "all", conditions: [{ kind: "armor", armor: "plate" }] } })] },
+        conditionKindName: { version: 1, feats: [feat("condkind", { prerequisite: { mode: "all", conditions: [{ kind: "tool-proficiency" }] } })] },
+        choiceOneAbility: { version: 1, feats: [feat("choiceab", { choice: { label: "屬性", abilities: ["str"] } })] },
+        choiceDuplicateItems: { version: 1, feats: [feat("choicedu", { choice: { label: "元素", items: ["火焰", "火焰"] } })] },
+        choiceBothKinds: { version: 1, feats: [feat("choicebo", { choice: { label: "元素", abilities: ["str", "dex"], items: ["火焰", "寒冷"] } })] },
+        choiceNoLabel: { version: 1, feats: [feat("choicelb", { choice: { label: "", items: ["火焰", "寒冷"] } })] },
+        choiceTooManyItems: { version: 1, feats: [feat("choicemn", { choice: { label: "元素", items: Array.from({ length: 13 }, (_, index) => `元素${index}`) } })] },
+        grantArmor: { version: 1, feats: [feat("grantarm", { grants: { armor: ["plate"] } })] },
+        grantSimpleWeapons: { version: 1, feats: [feat("grantsim", { grants: { weapons: { categories: ["simple"] } } })] },
+        grantSaveChoiceWithoutAbilities: { version: 1, feats: [feat("grantsav", { choice: { label: "元素", items: ["火焰", "寒冷"] }, grants: { saves: "choice" } })] },
+        grantSaveUnknown: { version: 1, feats: [feat("grantsau", { grants: { saves: ["luck"] } })] },
+        grantMasteryTooMany: { version: 1, feats: [feat("grantmas", { grants: { weaponMastery: 7 } })] },
+        grantEmptyObject: { version: 1, feats: [feat("grantobj", { grants: {} })] },
         originPrerequisite: { version: 1, feats: [feat("originpr", { type: "origin", prerequisite: { abilities: ["dex"] } })] },
         badAbility: { version: 1, feats: [feat("abilityx", { prerequisite: { abilities: ["luck"] } })] },
         badArmor: { version: 1, feats: [feat("armorbad", { prerequisite: { armor: "plate" } })] },
@@ -8284,7 +8309,7 @@ async function verifyUserFeatPersistence(browser, url) {
       const result = {};
       for (const [name, value] of Object.entries(cases)) {
         try { validateCharacterState({ class: "fighter", __userContent: value }); result[name] = "accepted"; }
-        catch (error) { result[name] = error.userContentInvalid === true || name === "prototypeKey" ? "rejected" : `other: ${error.message}`; }
+        catch (error) { result[name] = error.userContentInvalid === true || ["prototypeKey", "unknownTopLevelProto", "unknownDangerousKey"].includes(name) ? "rejected" : `other: ${error.message}`; }
       }
       const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: value }); return true; } catch (_error) { return false; } };
       result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: `${long(11)}${index}`,
@@ -8293,10 +8318,15 @@ async function verifyUserFeatPersistence(browser, url) {
       result.sameNamesAccepted = accepts({ version: 1, feats: [feat("builtinn", { name: "警覺" }), feat("builtins", { name: " 熟習 " }),
         feat("samename", { name: "同名" }), feat("samenam2", { name: " 同名" })] });
       result.empty = accepts({ version: 1, feats: [] }) && accepts({ version: 1, feats: [], subclasses: [] });
+      // 之後的版本新增的欄位與條件種類：整份接受（不使用）；上限剛好 4000 字也接受。
+      result.unknownFields = accepts({ version: 1, future: { list: [1, "二", null, true] }, feats: [feat("htmlhtml", { html: "<b>x</b>",
+        effects: [{ name: "效果", text: "說明", tone: "warm" }], grants: { skills: 1, unarmed: { die: 6 } },
+        prerequisite: { mode: "all", note: "x", conditions: [{ kind: "spellcasting", why: 1 }, { kind: "toolProficiency", tool: "盜賊工具" }] } })] });
+      result.unknownAtLimit = accepts({ version: 1, feats: [feat("limitext", { future: "字".repeat(4000 - '{"future":""}'.length) })] });
       return result;
     });
     for (const [name, outcome] of Object.entries(rejected)) {
-      if (["exactLimits", "empty", "sameNamesAccepted"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
+      if (["exactLimits", "empty", "sameNamesAccepted", "unknownFields", "unknownAtLimit"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
       else assert.equal(outcome, "rejected", `${name}: invalid custom content is rejected`);
     }
 
@@ -8383,6 +8413,90 @@ async function verifyUserFeatShare(browser, url) {
 }
 
 // 管理與編輯視窗：驗證錯誤與焦點、字數上限、改名更新選單、使用中鎖類別、取消不改、刪除確認並清掉選擇、自訂背景使用中不能刪、儲存失敗保留原設定。
+// 編輯視窗的「每次取得時選一項」與「給予熟練」：錯誤寫在欄位下方、豁免「所選的屬性」要配屬性選項、存成 grants／choice；
+// 編輯既有專長時這一版不認得的欄位與條件原樣留著；窄螢幕不出現橫向捲動。
+async function verifyUserFeatGrantDialogs(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const error = editor.locator("#user-feat-error");
+  const fieldMessage = id => page.evaluate(id => {
+    const message = document.getElementById(`${id}-message`);
+    return message && !message.hidden ? message.textContent : "";
+  }, id);
+  const save = () => editor.locator(".app-dialog__button--primary").click();
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier" }));
+    await page.evaluate(() => { void UserContent.openFeatEditor(); });
+    await editor.waitFor();
+    await page.fill("#user-feat-name", "韌性");
+    await editor.locator(".user-content-item input").first().fill("韌性");
+    await editor.locator(".user-content-item textarea").first().fill("所選屬性 +1，並獲得該屬性的豁免熟練。");
+    assert.equal(await page.locator("#user-feat-choice-label").isVisible(), false, "choice fields wait for the checkbox");
+    await page.check("#user-feat-choice-enabled");
+    await save();
+    assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-choice-label")], Array(2).fill("請填選項名稱（1～12 字），例如「屬性」。"));
+    await page.fill("#user-feat-choice-label", "屬性");
+    // 屬性：預設六項全勾；少於兩項擋下。
+    for (const ability of ["dex", "con", "int", "wis", "cha"]) await page.uncheck(`#user-feat-choice-ability-${ability}`);
+    await save();
+    assert.equal(await error.textContent(), "請至少勾 2 項屬性。");
+    // 自訂清單：用頓號（或逗號）分隔，至少兩項、不重複、每項 12 字內。
+    await page.check("#user-feat-choice-kind-items");
+    assert.equal(await page.locator("#user-feat-choice-ability-str").isDisabled(), true, "the ability boxes lock while the custom list is picked");
+    for (const [items, message] of [["火焰", "自訂清單至少要 2 項，用頓號分隔。"], ["火焰、寒冷，火焰", "清單裡「火焰」重複了。"],
+      ["火焰、一二三四五六七八九十一二三", "每一項最多 12 字：「一二三四五六七八九十一二…」。"]]) {
+      await page.fill("#user-feat-choice-items", items);
+      await save();
+      assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-choice-items")], [message, message], `choice list ${items}`);
+    }
+    await page.fill("#user-feat-choice-items", "火焰、寒冷");
+    // 豁免「所選的屬性」只配屬性選項。
+    await page.selectOption("#user-feat-grant-saves", "choice");
+    await save();
+    assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-grant-saves")], Array(2).fill("豁免熟練選「所選的屬性」時，上面的選項要用屬性。"));
+    await page.check("#user-feat-choice-kind-abilities");
+    for (const ability of ["con", "dex"]) await page.check(`#user-feat-choice-ability-${ability}`);
+    await page.check("#user-feat-grant-armor-medium");
+    await page.check("#user-feat-grant-weapon-martial");
+    await page.fill("#user-feat-grant-weaponMastery", "7");
+    await save();
+    assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-grant-weaponMastery")], Array(2).fill("武器精通請填 0～6 個。"));
+    await page.fill("#user-feat-grant-weaponMastery", "1");
+    assert.equal(await page.evaluate(() => {
+      const surface = document.querySelector('.app-dialog[data-variant="user-feat-editor"] .app-dialog__body') || document.querySelector('.app-dialog[data-variant="user-feat-editor"] .app-dialog__surface');
+      return surface.scrollWidth <= surface.clientWidth;
+    }), true, "the editor has no sideways scroll at 375px");
+    await save();
+    await editor.waitFor({ state: "detached" });
+    const saved = await page.evaluate(() => UserContent.getState().feats[0]);
+    assert.deepEqual([saved.choice, saved.grants], [{ label: "屬性", abilities: ["str", "dex", "con"] },
+      { armor: ["medium"], weapons: { categories: ["martial"] }, saves: "choice", weaponMastery: 1 }], "choice and grants are saved in the shared shape");
+
+    // 不認得的欄位與條件（之後的版本新增的）：編輯視窗看不懂的條件只能移除，其餘原樣留著；存檔後還在。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", __userContent: { version: 1, future: 1, feats: [{ id: "user-feat-future01", name: "未來", type: "general",
+      prerequisite: { mode: "any", conditions: [{ kind: "toolProficiency", tool: "盜賊工具" }, { kind: "ability", abilities: ["str"], note: "n" }] },
+      grants: { skills: 1, unarmed: { die: 6 } }, effects: [{ name: "效果", text: "說明", tone: "warm" }], hint: "之後才用" }] } }));
+    await page.evaluate(() => { void UserContent.openFeatEditor("user-feat-future01"); });
+    await editor.waitFor();
+    assert.deepEqual(await editor.locator(".user-content-condition").evaluateAll(rows => rows.map(row => row.querySelector("select") ? "known" : row.textContent)),
+      ["此版本無法辨識的條件（保留原樣）移除", "known"], "an unknown condition shows as kept-as-is");
+    await page.fill("#user-feat-name", "未來二");
+    await save();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), { version: 1, future: 1, feats: [{ id: "user-feat-future01", name: "未來二", type: "general",
+      prerequisite: { mode: "any", conditions: [{ kind: "toolProficiency", tool: "盜賊工具" }, { kind: "ability", abilities: ["str"], note: "n" }] },
+      grants: { skills: 1, unarmed: { die: 6 } }, effects: [{ name: "效果", text: "說明", tone: "warm" }], hint: "之後才用" }] }, "editing keeps every unknown field");
+    assert.equal(await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "4", str: "18", "feat-choice-fighter-level-4": "user-feat-future01", __userContent: UserContent.getState() });
+      return getFeatUsageEntries().find(entry => entry.value === "user-feat-future01").usable;
+    }), true, "an unknown condition counts as unmet, the other one can still satisfy an any-of prerequisite");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyUserFeatDialogs(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const manager = page.locator('.app-dialog[data-variant="user-feats"]');
@@ -8453,7 +8567,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await secondEffect.locator("input").fill("追擊");
     await firstEffect.locator("textarea").fill("字".repeat(1000));
     assert.deepEqual([await secondEffect.locator("textarea").evaluate(input => input.maxLength), await editor.locator(".user-content-totals").textContent(),
-      await addEffect.isDisabled(), await editor.locator(".user-content-tools").first().textContent()],
+      await addEffect.isDisabled(), await editor.locator(".user-content-section .user-content-tools").first().textContent()],
       [0, "合計 1000／1000", true, "＋新增效果說明合計已達 1000 字"], "the feat total caps every effect and stops new effects");
     await save();
     assert.equal(await error.textContent(), "說明合計已達 1000 字，請縮短其他效果的說明，或刪掉這一項。", "an empty effect after the total is used up is explained by the total");
@@ -8464,10 +8578,15 @@ async function verifyUserFeatDialogs(browser, url) {
     await save();
     assert.equal(await error.textContent(), "第 2 項效果的名稱和前面的效果重複。");
     await secondEffect.locator("input").fill("追擊");
-    await page.check("#user-feat-prerequisite-abilities");
+    // 先決條件：「＋新增條件」加一列（預設屬性 13+），沒勾屬性就存，錯誤寫在那一列下面。
+    const prerequisite = editor.locator(".user-content-prerequisite");
+    assert.deepEqual([await prerequisite.locator(".user-content-condition").count(), await page.locator("#user-feat-prerequisite-mode").isVisible()], [0, false],
+      "a new feat starts without conditions and without the all/any switch");
+    await prerequisite.getByRole("button", { name: "＋新增條件" }).click();
     await save();
-    assert.equal(await error.textContent(), "請至少勾選一項屬性，或改選其他先決條件。");
-    await page.check("#user-feat-ability-dex");
+    assert.equal(await error.textContent(), "第 1 個條件請至少勾一項屬性。");
+    assert.equal(await prerequisite.locator(".user-content-condition .user-content-field-message").textContent(), "第 1 個條件請至少勾一項屬性。", "the error sits under the condition");
+    await prerequisite.locator('.user-content-condition input[value="dex"]').check();
     await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
     const action = editor.locator(".user-content-item--action");
     await action.locator("select").selectOption("reaction");
@@ -8507,7 +8626,8 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.equal(await page.evaluate(() => UserContent.getState().feats.length), 1, "a double click saves once");
     assert.match(await manager.locator(".user-content-manager__item").textContent(), /雙持防禦\s*通用\s*未使用/u, "the saved feat is listed as unused");
     const saved = await page.evaluate(() => UserContent.getState().feats[0]);
-    assert.deepEqual({ ...saved, id: saved.id.replace(/[a-z0-9]{8}$/u, "x") }, { id: "user-feat-x", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] },
+    assert.deepEqual({ ...saved, id: saved.id.replace(/[a-z0-9]{8}$/u, "x") }, { id: "user-feat-x", name: "雙持防禦", type: "general",
+      prerequisite: { mode: "all", conditions: [{ kind: "ability", abilities: ["dex"] }] },
       effects: [{ name: "格擋", text: "雙持武器時 AC +1。" }, { name: "追擊", text: "**反應**：再 +1。" }],
       actions: [{ n: 1, mode: "reaction", label: "格擋", level: 4, dice: "1d8+{感知}" }], actionSeq: 1 });
     assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__userContent.feats[0].name), "雙持防禦", "saving the editor saves the character");
@@ -8544,18 +8664,54 @@ async function verifyUserFeatDialogs(browser, url) {
       document.querySelector(`#feat-choice-fighter-level-4 option[value="${id}"]`).textContent], featId),
       [featId, "［自訂］雙持守護(通用)", "［自訂］雙持守護(通用)"], "renaming refreshes every menu and keeps the selection");
 
-    // 先決條件改成護甲訓練（下拉選一種）：只有選了護甲訓練時下拉可用；說明副標跟著改。
+    // 條件改成護甲訓練（同一列換種類）：護甲下拉只在選了護甲訓練時顯示，屬性勾選框收起；說明副標跟著改。
     await page.locator("#user-feat-manage").click();
     await manager.locator(".user-content-manager__edit").click();
-    assert.equal(await page.locator("#user-feat-prerequisite-armor-type").isDisabled(), true, "the armor dropdown waits for its option");
-    await page.check("#user-feat-prerequisite-armor");
-    await page.selectOption("#user-feat-prerequisite-armor-type", "shield");
+    const condition = editor.locator(".user-content-condition").first();
+    const conditionKind = condition.locator('select[id^="user-feat-condition-"]:not([id$="-armor"])');
+    const conditionArmor = condition.locator('select[id$="-armor"]');
+    assert.equal(await conditionArmor.isVisible(), false, "the armor dropdown waits for its condition kind");
+    await conditionKind.selectOption("armor");
+    assert.deepEqual([await conditionArmor.isVisible(), await condition.locator('input[value="dex"]').isVisible()], [true, false]);
+    await conditionArmor.selectOption("shield");
     await save();
     await manager.waitFor();
     await manager.locator(".user-content-manager__close").click();
-    assert.deepEqual(await page.evaluate(id => [UserContent.getState().feats[0].prerequisite, getFeatRules(id).armorTraining,
+    const shieldCondition = { mode: "all", conditions: [{ kind: "armor", armor: "shield" }] };
+    assert.deepEqual(await page.evaluate(id => [UserContent.getState().feats[0].prerequisite, getFeatRules(id).prerequisite,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent], featId),
-      [{ armor: "shield" }, "shield", "通用專長・自訂（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
+      [shieldCondition, shieldCondition, "通用專長・自訂（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
+
+    // 兩個以上條件：上方出現「全部符合／任一符合」；重複的條件擋下；移除到剩一個時切換收起（存成 all）。
+    await page.locator("#user-feat-manage").click();
+    await manager.locator(".user-content-manager__edit").click();
+    const conditions = editor.locator(".user-content-condition");
+    await editor.getByRole("button", { name: "＋新增條件" }).click();
+    assert.equal(await page.locator("#user-feat-prerequisite-mode").isVisible(), true, "two conditions show the all/any switch");
+    await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"])').selectOption("armor");
+    await conditions.nth(1).locator('select[id$="-armor"]').selectOption("shield");
+    await save();
+    assert.equal(await error.textContent(), "第 2 個條件和第 1 個重複，請改掉或移除。");
+    await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"])').selectOption("ability");
+    await conditions.nth(1).locator('input[value="str"]').check();
+    await page.selectOption("#user-feat-prerequisite-mode", "any");
+    await save();
+    await manager.waitFor();
+    await manager.locator(".user-content-manager__close").click();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite,
+      document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
+      [{ mode: "any", conditions: [{ kind: "armor", armor: "shield" }, { kind: "ability", abilities: ["str"] }] }, "通用專長・自訂（4 級以上；具盾牌訓練 或 力量 13+）"],
+      "an any-of prerequisite saves and reads with 或");
+    await page.locator("#user-feat-manage").click();
+    await manager.locator(".user-content-manager__edit").click();
+    await conditions.nth(1).getByRole("button", { name: "移除" }).click();
+    assert.deepEqual([await conditions.count(), await page.locator("#user-feat-prerequisite-mode").isVisible(),
+      await page.evaluate(() => document.activeElement?.id?.startsWith("user-feat-condition-"))], [1, false, true],
+      "removing a condition hides the switch and moves focus to the remaining condition");
+    await save();
+    await manager.waitFor();
+    await manager.locator(".user-content-manager__close").click();
+    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats[0].prerequisite), shieldCondition, "one condition is stored as all");
 
     // 次數資源：勾了才填；固定次數 1～20；跑團按鈕可以「使用時扣 1 次」。
     await page.locator("#user-feat-manage").click();
@@ -8686,6 +8842,161 @@ async function verifyUserFeatProficiencyGrants(browser, url) {
       "without the feat the expertise box goes away and the skill falls back to proficiency");
     assert.equal(await page.evaluate(() => [document.getElementById("exp-運動").disabled, document.getElementById("prof-運動").checked].join("/")), "true/true");
     assert.equal(await page.evaluate(() => Object.hasOwn(collectStateObject(), "__proficiencyGrants")), false, "grants add no saved state of their own");
+  } finally {
+    await page.close();
+  }
+}
+
+// 自訂專長的熟練給予與每格選項（user-content.js 的 grants、choice，feat-ui.js 的專長列下拉）：
+// 護甲／武器熟練真的影響攻擊加值與未熟練警示、豁免熟練照職業豁免的做法勾、武器精通名額接攻擊列的精通標籤、
+// 可重複的專長每格各自選且走 autosave／JSON／分享三條路、自行管理的列、改了選項清單後保留並標示、缺項提醒、舊格式轉換、不認得的欄位保留。
+function userGrantContent() {
+  return { version: 1, feats: [
+    { id: "user-feat-armored1", name: "披甲", type: "general", repeatable: true, choice: { label: "屬性", abilities: ["str", "dex", "con"] },
+      grants: { armor: ["medium", "shield"], weapons: { categories: ["martial"] }, saves: "choice", weaponMastery: 1 },
+      effects: [{ name: "披甲", text: "學會穿中甲與盾牌。" }], future: { note: "之後的版本才用" } },
+    { id: "user-feat-element1", name: "元素專精", type: "general", repeatable: true, choice: { label: "元素", items: ["強酸", "寒冷", "火焰"] },
+      effects: [{ name: "元素", text: "選一種元素。" }] },
+    { id: "user-feat-steady01", name: "沉著", type: "general", grants: { saves: ["wis", "cha"] }, effects: [{ name: "沉著", text: "感知與魅力豁免熟練。" }] }
+  ] };
+}
+
+async function verifyUserFeatGrantEffects(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const base = { class: "wizard", level: "8", race: "human", background: "sage", str: "14", dex: "10", con: "12", int: "16", wis: "10", cha: "10",
+    mainHand: "長劍", offHand: "盾牌", offHandAsMain: false, armor: "鱗甲", "prof-str": false, "prof-dex": false, "prof-con": false, "prof-int": true, "prof-wis": true, "prof-cha": false,
+    "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "", __userContent: userGrantContent() };
+  const sheet = () => page.evaluate(() => ({
+    hit: document.getElementById("atk-main-hit").value,
+    warnings: Array.from(document.querySelectorAll("#equipment-loadout-summary-content .equipment-proficiency-warning"), tip => tip.dataset.skill),
+    saves: ["str", "dex", "con", "wis", "cha"].filter(ability => document.getElementById(`prof-${ability}`).checked),
+    con: document.getElementById("save-con").value,
+    badge: document.getElementById("atk-main-mastery").hidden ? "" : document.getElementById("atk-main-mastery").textContent
+  }));
+  const select = (id, value) => page.evaluate(([id, value]) => {
+    const control = document.getElementById(id);
+    control.value = value;
+    control.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [id, value]);
+  const issues = () => page.evaluate(() => getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => /披甲|元素專精|沉著/u.test(message)));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && typeof syncUserGrantedSaves === "function");
+    await page.evaluate(state => applyStateObject(state), base);
+    // 沒選專長：法師不熟練長劍（命中只有力量 +2）、盾牌與中甲都警示。
+    assert.deepEqual(await sheet(), { hit: "+2", warnings: ["武器未熟練", "盾牌未熟練", "護甲未熟練"], saves: ["wis"], con: "+1", badge: "" },
+      "a wizard without the feat is untrained in a longsword, a shield and medium armor");
+    // 選了「披甲」：軍用武器、中甲、盾牌熟練真的生效；專長列旁多了屬性與武器精通下拉，還沒選時提醒。
+    await select("feat-choice-wizard-level-4", "user-feat-armored1");
+    assert.deepEqual(await sheet(), { hit: "+5", warnings: [], saves: ["wis"], con: "+1", badge: "削弱" },
+      "the granted martial weapon, medium armor and shield proficiencies count; mastery badges show until one is picked");
+    assert.deepEqual(await page.evaluate(() => [getArmorTrainingProficiencies().has("中甲"), UserContent.getActiveGrants()]),
+      [true, { armor: ["medium", "shield"], weaponCategories: ["martial"], saves: [], weaponMastery: 1, skills: 0, expertise: 0, tools: 0 }]);
+    assert.deepEqual(await issues(), ["披甲的屬性尚未選擇。", "披甲的武器精通尚未選完（0/1）。"], "unpicked option and mastery are reminded");
+    // 豁免由選項決定：選體質就勾體質豁免（數值加熟練），改成敏捷時體質取消、敏捷勾上；職業本來就有的感知不動。
+    await select("derived-feat-wizard-level-4-user-option", "con");
+    assert.deepEqual(await sheet().then(({ saves, con }) => [saves, con]), [["con", "wis"], "+4"], "picking 體質 grants the constitution save");
+    await select("derived-feat-wizard-level-4-user-option", "dex");
+    assert.deepEqual((await sheet()).saves, ["dex", "wis"], "switching the option moves the granted save");
+    // 武器精通名額：選單只列熟練、有精通屬性的武器（法師靠專長熟練長劍），選了之後標籤只顯示在那把武器。
+    assert.equal(await page.evaluate(() => Array.from(document.getElementById("derived-feat-wizard-level-4-user-mastery-1").options, option => option.value).includes("長劍")), true);
+    await select("derived-feat-wizard-level-4-user-mastery-1", "長劍");
+    assert.deepEqual([(await sheet()).badge, await issues()], ["削弱", []], "the picked mastery shows on the longsword and the reminders clear");
+    await select("derived-feat-wizard-level-4-user-mastery-1", "匕首");
+    assert.equal((await sheet()).badge, "", "a mastery picked for another weapon hides the longsword badge");
+    // 固定給的豁免（沉著：感知、魅力）：職業也給的感知取消專長後保留，魅力跟著拿掉。
+    await select("feat-choice-wizard-level-8", "user-feat-steady01");
+    assert.deepEqual((await sheet()).saves, ["dex", "wis", "cha"], "fixed granted saves are ticked");
+    await select("feat-choice-wizard-level-8", "");
+    await select("feat-choice-wizard-level-4", "");
+    assert.deepEqual(await sheet(), { hit: "+2", warnings: ["武器未熟練", "盾牌未熟練", "護甲未熟練"], saves: ["wis"], con: "+1", badge: "" },
+      "removing the feats takes away every granted proficiency but keeps the class save");
+
+    // 先決條件可以由前面的自訂專長滿足（「披甲」給中甲，8 級的專長要求力量 13 且中甲訓練）；自己給的不算自己的條件。
+    const chain = await page.evaluate(state => {
+      const content = state.__userContent;
+      content.feats.push({ id: "user-feat-heavyyy1", name: "重裝", type: "general", grants: { armor: ["heavy"] },
+        prerequisite: { mode: "all", conditions: [{ kind: "ability", abilities: ["str"] }, { kind: "armor", armor: "medium" }] }, effects: [{ name: "重裝", text: "要中甲。" }] });
+      content.feats.push({ id: "user-feat-selfarmr", name: "自給", type: "general", grants: { armor: ["medium"] },
+        prerequisite: { mode: "all", conditions: [{ kind: "armor", armor: "medium" }] }, effects: [{ name: "自給", text: "自己給自己。" }] });
+      const usable = picks => {
+        applyStateObject({ ...state, "feat-choice-wizard-level-4": picks[0], "feat-choice-wizard-level-8": picks[1] });
+        return getFeatUsageEntries().filter(entry => entry.value.startsWith("user-")).map(entry => [entry.value, entry.usable]);
+      };
+      return { granted: usable(["user-feat-armored1", "user-feat-heavyyy1"]), alone: usable(["", "user-feat-heavyyy1"]), self: usable(["user-feat-selfarmr", ""]),
+        heavy: (applyStateObject({ ...state, "feat-choice-wizard-level-4": "user-feat-armored1", "feat-choice-wizard-level-8": "user-feat-heavyyy1" }), getArmorTrainingProficiencies().has("重甲")) };
+    }, base);
+    assert.deepEqual(chain, { granted: [["user-feat-armored1", true], ["user-feat-heavyyy1", true]], alone: [["user-feat-heavyyy1", false]],
+      self: [["user-feat-selfarmr", false]], heavy: true }, "a granted armor training meets a later feat's prerequisite but never its own");
+
+    // 可重複的專長每格各自選：4 級選寒冷、8 級選火焰；三條存檔路都帶回各自的值。
+    const repeated = { ...base, "feat-choice-wizard-level-4": "user-feat-element1", "feat-choice-wizard-level-8": "user-feat-element1",
+      "derived-feat-wizard-level-4-user-option": "寒冷", "derived-feat-wizard-level-8-user-option": "火焰" };
+    const options = () => page.evaluate(() => ["derived-feat-wizard-level-4-user-option", "derived-feat-wizard-level-8-user-option"].map(id => document.getElementById(id)?.value));
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, repeated);
+    assert.deepEqual(await options(), ["寒冷", "火焰"], "each slot keeps its own option");
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    assert.equal(JSON.parse(json).__userContent.feats[0].future.note, "之後的版本才用", "JSON export keeps unknown fields");
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
+    assert.deepEqual([await options(), await page.evaluate(() => UserContent.getState().feats[0].future)], [["寒冷", "火焰"], { note: "之後的版本才用" }],
+      "autosave restores each slot's option and the unknown field");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
+    await page.evaluate(text => applyStateObject(parseCharacterStateJson(text)), json);
+    assert.deepEqual(await options(), ["寒冷", "火焰"], "JSON import restores each slot's option");
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual([await options(), await page.evaluate(() => UserContent.getState().feats.map(feat => feat.id))],
+      [["寒冷", "火焰"], ["user-feat-element1"]], "the share link restores each slot's option and carries only the used feat");
+    await page.goto("about:blank");
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
+
+    // 改了選項清單（寒冷拿掉）：已選的值保留並標示，不算選好，提醒重選；另一格的火焰不受影響。
+    const stale = await page.evaluate(state => {
+      state.__userContent.feats[1].choice.items = ["強酸", "火焰", "雷鳴"];
+      applyStateObject(state);
+      const select = document.getElementById("derived-feat-wizard-level-4-user-option");
+      return [select.value, select.selectedOptions[0].textContent, getUserFeatRowChoice(select.closest(".form-row")).option,
+        document.getElementById("derived-feat-wizard-level-8-user-option").value, collectStateObject()["derived-feat-wizard-level-4-user-option"]];
+    }, repeated);
+    assert.deepEqual(stale, ["寒冷", "寒冷（已不在清單）", "", "火焰", "寒冷"], "a value dropped from the list is kept and marked");
+    assert.deepEqual(await issues(), ["元素專精選的元素已不在清單，請重選。"]);
+
+    // 自行管理的「專長N」列：選的值存在 __managedFeatRows（有選才寫），控制項本身不進存檔；換專長再換回來時帶回。
+    const managed = { ...base, "manual-feat-management": true, __managedFeatRows: [
+      { type: "general", value: "user-feat-armored1", userOption: "str", userMasteries: ["長劍"] }, { type: "general", value: "user-feat-element1", userOption: "強酸" },
+      { type: "origin", value: "警覺" }] };
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, managed);
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
+    const manual = await page.evaluate(() => {
+      const state = collectStateObject();
+      return { rows: state.__managedFeatRows.map(({ value, userOption, userMasteries }) => [value, userOption, userMasteries]),
+        controls: Object.keys(state).filter(key => /^feat-\d+-user-/u.test(key)), saves: document.getElementById("prof-str").checked,
+        option: document.getElementById("feat-0-user-option").value };
+    });
+    assert.deepEqual(manual, { rows: [["user-feat-armored1", "str", ["長劍"]], ["user-feat-element1", "強酸", undefined], ["警覺", undefined, undefined]],
+      controls: [], saves: false, option: "str" }, "manual rows keep their picks in __managedFeatRows and loading does not tick saves");
+    assert.deepEqual(await page.evaluate(() => {
+      const select = document.getElementById("feat-1");
+      select.value = "user-feat-armored1";
+      select.dispatchEvent(new Event("change"));
+      const changed = document.getElementById("feat-1-user-option").value;
+      select.value = "user-feat-element1";
+      select.dispatchEvent(new Event("change"));
+      return [changed, document.getElementById("feat-1-user-option").value];
+    }), ["", "強酸"], "switching a manual row's feat and back brings its pick back");
+
+    // 舊格式（一次一種的先決條件、proficiencies）讀進來時轉成新格式。
+    assert.deepEqual(await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "4", __userContent: { version: 1, feats: [{ id: "user-feat-legacy01", name: "舊格式", type: "general",
+        prerequisite: { abilities: ["dex", "str"] }, proficiencies: { skills: 2, expertise: 1 }, effects: [{ name: "效果", text: "說明" }] }] } });
+      const feat = UserContent.getState().feats[0];
+      return [feat.prerequisite, feat.grants, Object.hasOwn(feat, "proficiencies")];
+    }), [{ mode: "all", conditions: [{ kind: "ability", abilities: ["str", "dex"] }] }, { skills: 2, expertise: 1 }, false], "legacy prerequisites and proficiencies are upgraded");
   } finally {
     await page.close();
   }
@@ -9311,7 +9622,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); await verifyUserFeatProficiencyGrants(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
@@ -9330,6 +9641,7 @@ async function main() {
       await verifyFeatureChoiceDisclosures(browser, url);
       await verifyCustomBackground(browser, url);
       await verifyUserFeatDialogs(browser, url);
+      await verifyUserFeatGrantDialogs(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);

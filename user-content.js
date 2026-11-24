@@ -1457,7 +1457,7 @@
     choiceItems.placeholder = "用頓號分隔，例如 強酸、寒冷、火焰";
     choiceItems.setAttribute("aria-label", "自訂清單");
     const choiceKind = draft.choice?.items ? "items" : "abilities";
-    const choiceRadio = (kind, text, extra) => choice("radio", { name: "user-feat-choice-kind", id: `user-feat-choice-${kind}`, value: kind,
+    const choiceRadio = (kind, text, extra) => choice("radio", { name: "user-feat-choice-kind", id: `user-feat-choice-kind-${kind}`, value: kind,
       checked: kind === choiceKind, text, extra });
     attachFieldMessage(choiceAbilities[0]);
     const choiceAbilityRow = choiceRadio("abilities", "屬性：", [choiceAbilityGroup]);
@@ -1759,14 +1759,15 @@
         const feat = readDraft();
         if (!feat) return false;
         const feats = existing ? state.feats.map(item => item.id === existing.id ? feat : item) : [...state.feats, feat];
-        if (!commit({ version: VERSION, feats })) return fail("無法儲存，原設定已保留，請重試。");
+        // 頂層不認得的欄位（topLevelExtras）一起留著。
+        if (!commit({ ...copyState(state), feats })) return fail("無法儲存，原設定已保留，請重試。");
         return true;
       }
     });
     if (outcome === true) result = "saved";
     else if (outcome === "delete" && existing) {
       globalScope.clearFeatSelection?.(existing.id);
-      if (commit({ version: VERSION, feats: state.feats.filter(feat => feat.id !== existing.id) })) {
+      if (commit({ ...copyState(state), feats: state.feats.filter(feat => feat.id !== existing.id) })) {
         globalScope.AppDialog.notify(`已刪除自訂專長「${existing.name}」。`, { tone: "success" });
         result = "deleted";
       } else {
