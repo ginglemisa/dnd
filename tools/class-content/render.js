@@ -95,7 +95,8 @@ function renderCreation(context) {
     [EQUIPMENT_TAKE("A"), equipment.A],
     [EQUIPMENT_TAKE("B"), equipment.B]
   ];
-  const progression = Object.values(classDef.progression || {});
+  // hidden 的欄位（例如戰士的動作如潮、不屈次數）只供計算，不在特性表顯示。
+  const progression = Object.values(classDef.progression || {}).filter(column => !column.hidden);
   // 有子職能力的等級：只有子職能力時顯示「子職特性」；另有職業能力、但不是選擇子職的等級，接在職業能力之後。
   // 只有部分子職在該等級有能力時，「子職特性」包在 data-subclass（子職 ID 以空白分隔）裡，網站只留目前子職的文字。
   // 能力名稱包成 .class-feature-jump：網站點了跳到「特性」頁籤的該能力（data-feature-jump 是能力 ID；

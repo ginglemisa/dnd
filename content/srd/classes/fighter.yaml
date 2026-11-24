@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: fighter
 name: 戰士
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: champion
 tagline: 戰士精通武器與戰技，能適應各種戰鬥方式。
@@ -39,11 +39,24 @@ progression:
     byLevel: {1: 2, 4: 3, 10: 4}
   weaponMastery:
     label: 武器精通
-    byLevel: {1: 3, 4: 4, 10: 5}
+    byLevel: {1: 3, 4: 4, 10: 5, 16: 6}
+  actionSurgeUses:
+    label: 動作如潮
+    hidden: true
+    byLevel: {1: null, 2: 1, 17: 2}
+  indomitableUses:
+    label: 不屈
+    hidden: true
+    byLevel: {1: null, 9: 1, 13: 2, 17: 3}
 values:
   secondWindHealing: 1d10 + {level}
   secondWindUsesText: {formula: "{secondWindUses}", format: "{} 次"}
   indomitableBonusText: {formula: "{level}", format: "（目前 +{}）"}
+  actionSurgeUsesText: {byLevel: {17: 2 次（每回合最多 1 次）}}
+  indomitableUsesText: {formula: "{indomitableUses}", format: "{} 次"}
+  extraAttackCountText: {byLevel: {11: 3 次, 20: 4 次}}
+  championCriticalRangeText: {byLevel: {15: 18 至 20}}
+  heroicRallyHealing: "5 + {conModifier}"
 features:
   - id: fighter-fighting-style
     level: 1
@@ -89,7 +102,7 @@ features:
     tableName: 動作如潮（一次使用）
     resource:
       key: fighter-action-surge
-      uses: 1
+      uses: actionSurgeUses
       recover: {short: all, long: all}
     actions:
       - mode: action
@@ -99,7 +112,7 @@ features:
     text: |
       你可以短暫突破極限，在自己的回合中執行 1 個**額外動作**，但不能用於魔法動作。
 
-      - **使用次數：**1 次，**短休或長休後恢復**。
+      - **使用次數：**{actionSurgeUsesText|1 次}，**短休或長休後恢復**。
   - id: fighter-tactical-mind
     level: 2
     name: 戰術思維
@@ -135,8 +148,9 @@ features:
     actions:
       - mode: action
         key: dynamic-action-fighter-113ebtz
+        label: {byLevel: {11: 等級 11：兩次額外攻擊, 20: 等級 20：三次額外攻擊}}
     text: |
-      你在自己的回合執行**攻擊動作**時，可以攻擊 2 次。
+      你在自己的回合執行**攻擊動作**時，可以攻擊 {extraAttackCountText|2 次}。
   - id: fighter-tactical-shift
     level: 5
     name: 戰術轉移
@@ -167,12 +181,12 @@ features:
     summary: 豁免失敗時，可消耗 1 次不屈重擲這次豁免，並加上等同戰士等級的加值{indomitableBonusText|}；必須採用新的結果。
     resource:
       key: fighter-indomitable
-      uses: 1
+      uses: indomitableUses
       recover: {long: all}
     text: |
       **豁免失敗**時可以重擲，並加上等同**戰士等級**的加值{indomitableBonusText|}；必須採用新結果。
 
-      - **使用次數：**1 次，**長休後恢復**。
+      - **使用次數：**{indomitableUsesText|1 次}，**長休後恢復**。
   - id: fighter-tactical-master
     level: 9
     name: 戰術大師
@@ -192,6 +206,58 @@ features:
   - level: 10
     text: |
       **武器精通補充：**10 級起，可精通 5 種武器。
+  - id: fighter-two-extra-attacks
+    level: 11
+    name: 兩次額外攻擊
+    text: |
+      你在自己的回合執行**攻擊動作**時，可以攻擊 **3 次**。
+  - id: fighter-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 13
+    text: |
+      **不屈補充：**13 級起，不屈可用 2 次，長休後全部恢復。
+  - id: fighter-studied-attacks
+    level: 13
+    name: 鑽研攻擊
+    hint: {panels: [weapons]}
+    text: |
+      對生物進行攻擊檢定卻未命中時，直到**你的下個回合結束**，你對同一生物進行的下一次攻擊檢定具有優勢。
+  - id: fighter-ability-score-improvement-14
+    level: 14
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - id: fighter-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 16
+    text: |
+      **武器精通補充：**16 級起，可精通 6 種武器。
+  - level: 17
+    text: |
+      **動作如潮補充：**17 級起，動作如潮可用 2 次，**每回合最多 1 次**。短休或長休後全部恢復。
+  - level: 17
+    text: |
+      **不屈補充：**17 級起，不屈可用 3 次，長休後全部恢復。
+  - id: fighter-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇戰鬥造詣恩惠。
+  - id: fighter-three-extra-attacks
+    level: 20
+    name: 三次額外攻擊
+    text: |
+      你在自己的回合執行**攻擊動作**時，可以攻擊 **4 次**。
 srd:
   overview: |
     **戰士核心特質**

@@ -8,7 +8,7 @@ features:
     level: 3
     name: 強化重擊
     hint: {panels: [weapons]}
-    summary: 武器與徒手打擊的攻擊檢定擲出 19 或 20 時即可造成重擊。
+    summary: 武器與徒手打擊的攻擊檢定擲出 {championCriticalRangeText|19 或 20} 時即可造成重擊。
     text: |
       你使用武器和徒手打擊的攻擊檢定，擲出 **19 或 20** 時即可造成重擊。
   - id: fighter-remarkable-athlete
@@ -38,6 +38,18 @@ features:
     summary: 戰鬥中，若你在自己的回合開始時沒有英雄激勵，可以給自己英雄激勵。
     text: |
       **戰鬥中**，你的回合開始時若沒有[[英雄激勵]]，可以給自己 1 次。
+  - id: fighter-superior-critical
+    level: 15
+    name: 卓越重擊
+    text: |
+      你用武器或徒手打擊進行攻擊檢定時，d20 擲出 **18 至 20** 即可造成重擊。
+  - id: fighter-survivor
+    level: 18
+    name: 屹立不倒
+    hint: {panels: [overview]}
+    text: |
+      - **抗拒死亡：**你的死亡豁免具有優勢。死亡豁免擲出 **18 至 20** 時，獲得擲出 20 的效果。
+      - **英勇重振：**你的每個回合開始時，若你處於受創且至少有 1 點生命值，恢復 **{heroicRallyHealing|5 + 體質調整值}** 點生命值。
 srd:
   title: "戰士子職：勇士 Champion"
   intro: |
