@@ -562,7 +562,8 @@ function spellEntryFromSourceSpec(spec) {
     sourcePriority: spec.sourcePriority, freeUses: spec.freeUses || (spec.source ? "" : level === 1 ? 1 : ""),
     castMode: spec.castMode || (level === 0 ? "cantrip" : spec.freeUses || !spec.source ? "free-or-slot" : "slot"),
     fixedCastLevel: spec.fixedCastLevel ?? level, ritualAllowed: spec.ritualAllowed ?? (level > 0 && !spec.source),
-    selectableSpellClass: spec.selectableSpellClass || ""
+    selectableSpellClass: spec.selectableSpellClass || "",
+    ...(spec.freeUsesRecover ? { freeUsesRecover: spec.freeUsesRecover } : {})
   };
 }
 
@@ -668,7 +669,44 @@ function getClassAlwaysPreparedSpellSpecs() {
   const classValue = document.getElementById("class")?.value || "";
   const level = Number.parseInt(levelValue || "0", 10) || 0;
   if (!level) return [];
-  return [...getClassBaseSpellSpecs(classValue, level), ...getClassFeatureCantripSpecs(classValue, level)];
+  return [...getClassBaseSpellSpecs(classValue, level), ...getClassFeatureCantripSpecs(classValue, level), ...getClassSpellChoiceSpecs(classValue, level)];
+}
+
+// 能力自選法術（內容檔 spellChoices，例如法師爐火純青、成名法術）：可選的法術。
+// from: spellbook 為法師法術書裡的法術，class 為本職業法表；環階須等於這一格，castingTime 有寫時施法時間須包含它。
+function getClassSpellChoiceCandidates(classValue, choice, ring) {
+  const bookIds = choice.from === "spellbook" ? new Set(window.Spellbook?.getState?.().wizardSpellIds || []) : null;
+  return SpellCatalog.getAllSpells().filter(spell => spell.level === ring
+    && (bookIds ? bookIds.has(spell.spellId) : SpellCatalog.getClassIds(spell.spellId).includes(classValue))
+    && (!choice.castingTime || SpellCatalog.getCastingTimes(spell.spellId).includes(choice.castingTime)));
+}
+
+// 選好的自選法術加進法術清單（職業來源，不佔準備數量）：use: at-will 以原環階隨意施放、升環耗法術位；
+// use: once 每次休息免費 1 次（recover: short 時短休也恢復），其他時候耗法術位。不符合條件（例如已從法術書移除）的選擇不給予。
+function getClassSpellChoiceSpecs(classValue, level) {
+  const chosen = window.SpellManagement?.collectClassFeatureCantrips() || {};
+  return (window.getClassSpellChoices?.(classValue, level) || []).flatMap(choice => choice.slots.map(slot => {
+    const spellId = chosen[slot.key] || "";
+    const eligible = getClassSpellChoiceCandidates(classValue, choice, slot.ring).some(spell => spell.spellId === spellId);
+    return {
+      level: choice.level,
+      ring: slot.ring,
+      spellId: eligible ? spellId : "",
+      key: slot.key,
+      source: CLASS_SPELL_SOURCE,
+      sourceName: window.getClassRules?.(classValue)?.name || "",
+      sourceLabel: `來源：${choice.label}`,
+      sourcePriority: 25,
+      sourceTag: "職業",
+      spellClass: classValue,
+      castMode: choice.use === "at-will" ? "at-will-or-slot" : "free-or-slot",
+      freeUses: choice.use === "once" ? 1 : "",
+      freeUsesRecover: choice.use === "once" ? choice.recover : "",
+      fixedCastLevel: slot.ring,
+      ritualAllowed: true,
+      areaId: getAreaIdForSpellRing(slot.ring)
+    };
+  }));
 }
 
 // 職業選項給予的自選戲法欄（getClassFeatureCantripChoices，例如受祝福的勇者 2 個牧師戲法）。

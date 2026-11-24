@@ -3,7 +3,7 @@
 "use strict";
 const { renderInline, tableValueText } = require("../content/markdown");
 const { orderedSubclasses } = require("./render");
-const { getPickFields } = require("./load");
+const { getPickFields, getSpellChoiceKeys } = require("./load");
 const { equipmentRules } = require("./equipment");
 
 const ABILITY_CODES = Object.freeze({ 力量: "str", 敏捷: "dex", 體質: "con", 智力: "int", 感知: "wis", 魅力: "cha" });
@@ -25,6 +25,7 @@ function featureRules(feature, classDef) {
   if (rules.options) rules.options = rules.options.map(option => stripText(option));
   if (rules.select) rules.select = { id: feature.select.id, choices: feature.select.choices };
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));
+  if (rules.spellChoices) rules.spellChoices = { recover: "long", ...rules.spellChoices, keys: getSpellChoiceKeys(feature) };
   return rules;
 }
 

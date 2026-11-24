@@ -212,7 +212,9 @@ function getFreeSpellUseSpec(entry) {
   const freeUses = entry.freeUses || (entry.spellSource === MAGIC_INITIATE_SOURCE && entry.sourceKey.endsWith("-level-1") ? 1 : 0);
   const count = freeUses === "proficiency" ? getProficiencyBonus() : Number(freeUses) || 0;
   assertCharacterDataCount(count, CHARACTER_DATA_LIMITS.freeUses);
-  return count ? { key: entry.sourceKey, count, label: `${entry.sourceLabel || "來源能力"}；長休恢復` } : null;
+  // freeUsesRecover: "short"（例如成名法術）短休也恢復；其他來源長休恢復。
+  const shortRest = entry.freeUsesRecover === "short";
+  return count ? { key: entry.sourceKey, count, shortRest, label: `${entry.sourceLabel || "來源能力"}；${shortRest ? "短休或長休" : "長休"}恢復` } : null;
 }
 
 function getFreeSpellUseInputId(spec, index) {

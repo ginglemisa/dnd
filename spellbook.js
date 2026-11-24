@@ -150,6 +150,8 @@
   }
 
   function changed() {
+    // 能力自選法術（法師爐火純青、成名法術）只能選法術書裡的法術：書變了就重算衍生法術。
+    globalScope.syncCurrentSpellSources?.();
     render();
     globalScope.TabletopSpells?.refresh?.();
     globalScope.scheduleSaveAllFields?.();

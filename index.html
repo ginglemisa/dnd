@@ -159,8 +159,8 @@
   <script src="legal-modal.js?v=20261122-footer-mail" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
   <script src="quick-build.js?v=20261124-spell-names" defer></script>
-  <script src="spellbook.js?v=20261117-level-10" defer></script>
-  <script src="spell-management.js?v=20261117-level-10" defer></script>
+  <script src="spellbook.js?v=20261124-level-20" defer></script>
+  <script src="spell-management.js?v=20261124-level-20" defer></script>
   <script src="share-readonly.js?v=20261116-calculation-tips" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261120-extra-reminder" defer></script>
@@ -1457,8 +1457,8 @@
 
   <script src="sheet-utils.js?v=20261024-index-split"></script>
   <script src="feat-ui.js?v=20261119-epic-boon-hidden"></script>
-  <script src="spell-sources.js?v=20261113-blessed-warrior"></script>
-  <script src="class-features-ui.js?v=20261124-subclass-visible"></script>
+  <script src="spell-sources.js?v=20261124-level-20"></script>
+  <script src="class-features-ui.js?v=20261124-level-20"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -5487,7 +5487,7 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261122-prepare-jump-chip"></script>
+<script src="sheet-spells.js?v=20261124-level-20"></script>
 <script src="rule-tips.js?v=20261124-spell-names"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
@@ -6541,6 +6541,9 @@ function applyStateObjectNow(data) {
     });
     removeDuplicateToolProficiencies();
     syncToolProficiencyOptions();
+    // 能力自選法術（法師爐火純青、成名法術）只能選法術書裡的法術：第 2 版以上的法術書先還原，
+    // 來源同步與免費次數還原才看得到書（舊版法術書仍由下方 Spellbook.restoreState 依準備法術補上）。
+    if (data.__wizardSpellbook?.version >= 2) window.Spellbook?.setState(data.__wizardSpellbook, { sync: false });
     // Both legacy source helpers reconcile the complete source list.
     syncMagicInitiateDerivedSpellRows();
     applyClassFeatureCantrips(data.__classFeatureCantrips);

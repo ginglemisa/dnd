@@ -122,6 +122,11 @@ function getPickFields(classDef, feature, pick) {
   return Array.from({ length: pickSlotCount(classDef, pick) }, (_, index) => `${feature.id}-pick-${index + 1}`);
 }
 
+// 能力自選法術（spellChoices）的存檔鍵：「class-<能力 ID>-<序號>」，存在 SpellManagement 的職業特性戲法（classFeatureCantrips）。
+function getSpellChoiceKeys(feature) {
+  return (feature.spellChoices?.rings || []).map((ring, index) => `class-${feature.id}-${index + 1}`);
+}
+
 // 能力的所有跑團按鈕：能力層、子能力（parts）與選項層。
 function getActions(feature) {
   return [...(feature.actions || []), ...(feature.parts || []).flatMap(part => part.actions || []), ...(feature.options || []).flatMap(option => option.actions || [])];
@@ -357,6 +362,13 @@ function checkClass(classDef, errors) {
       }
       // 選擇（picks）與固定獲得（grants）：數量、範圍與存檔欄位。
       checkPicks(classDef, feature, where, errors, id => claim(persistedIds, id, where, "選擇欄位 ID"));
+      // 自選法術（spellChoices）：存檔鍵與其他欄位共用命名空間；法術書只有法師有。
+      if (feature.spellChoices) {
+        getSpellChoiceKeys(feature).forEach(key => claim(persistedIds, key, where, "自選法術存檔鍵"));
+        if (feature.spellChoices.from === "spellbook" && classDef.id !== "wizard") errors.push(`${where}：spellChoices.from: spellbook 只用於法師`);
+        if (feature.spellChoices.recover && feature.spellChoices.use !== "once") errors.push(`${where}：spellChoices.recover 只用於 use: once`);
+        if (classDef.spellcasting.progression === "none") errors.push(`${where}：不施法的職業不可寫 spellChoices`);
+      }
       // 升級額外戲法選單的標籤：網站由 classRules 的 cantripChoices 取得，須和文字裡的粗體標籤一致
       // （有名稱的能力看 afterFeatChoice，無名補充段落看 text），且該等級的特性表戲法數須比前一級多。
       if (feature.cantripChoiceLabel) {
@@ -436,4 +448,4 @@ function checkClass(classDef, errors) {
   }
 }
 
-module.exports = { loadContent, getActions, getAppendixActions, getPickFields, BUILT_IN_VALUES };
+module.exports = { loadContent, getActions, getAppendixActions, getPickFields, getSpellChoiceKeys, BUILT_IN_VALUES };

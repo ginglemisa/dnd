@@ -132,8 +132,10 @@ function getClassFeatureCantripChoices(className) {
   return className === undefined ? choices : choices.filter(choice => choice.className === className);
 }
 
+// 能力自選法術（spellChoices，例如法師爐火純青）也存在 SpellManagement 的職業特性戲法，職業選項記憶一併處理。
 function isClassFeatureCantripKey(className, key) {
-  return getClassFeatureCantripChoices(className).some(choice => choice.keys.includes(key));
+  return getClassFeatureCantripChoices(className).some(choice => choice.keys.includes(key))
+    || (window.getClassSpellChoiceKeys?.(className) || []).includes(key);
 }
 
 // 武器精通選單（內容檔 picks 的 weaponMastery；建置在職業頁「武器精通」段落輸出空選單，data-class-pick 為能力 ID）：
@@ -1662,6 +1664,33 @@ function createClassFeatureAdditionalChoices(content) {
           };
         }));
       });
+    // 能力自選法術（spellChoices，例如法師爐火純青、成名法術）：選單接在該能力段落，選擇存在 SpellManagement 的職業特性戲法。
+    const spellChoiceClass = document.getElementById("class")?.value || "";
+    (window.getClassSpellChoices?.(spellChoiceClass, document.getElementById("level")?.value || 0) || []).forEach(choice => {
+      const section = content.querySelector(`section[data-feature-id="${choice.featureId}"]`);
+      const keys = choice.slots.map(slot => slot.key);
+      add(`class-${choice.featureId}`, section, choice.slots.map((slot, index) => {
+        const sameRing = choice.slots.filter(other => other.ring === slot.ring);
+        const getSource = () => window.SpellManagement?.getClassFeatureCantripControl(slot.key);
+        return {
+          label: `${getSpellLevelLabel(slot.ring)}${sameRing.length > 1 ? ` #${sameRing.indexOf(slot) + 1}` : ""}`,
+          getSource,
+          getOptions: () => {
+            const chosen = window.SpellManagement.collectClassFeatureCantrips();
+            const others = new Set(keys.filter(other => other !== slot.key).map(other => chosen[other]).filter(Boolean));
+            const candidates = getClassSpellChoiceCandidates(spellChoiceClass, choice, slot.ring);
+            const current = chosen[slot.key] || "";
+            // 已選、但不再符合條件（例如從法術書移除）的法術照樣列出並標示，不悄悄清掉。
+            const stale = current && !candidates.some(spell => spell.spellId === current) && SpellCatalog.getSpell(current)
+              ? `<option value="${escapeHtml(current)}">${escapeHtml(SpellCatalog.getDisplayName(current))}（不符合條件）</option>` : "";
+            const placeholder = candidates.length ? "-- 請選擇法術 --" : choice.from === "spellbook" ? "-- 法術書沒有符合的法術 --" : "-- 沒有符合的法術 --";
+            return `<option value="">${placeholder}</option>${stale}` + candidates.map(spell =>
+              `<option value="${escapeHtml(spell.spellId)}"${others.has(spell.spellId) ? " disabled" : ""}>${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
+            ).join("");
+          }
+        };
+      }));
+    });
     // 地貌不是法術選擇，手動管理法術時仍需選擇；選單本體留在數值頁職業欄。
     if (!document.getElementById("druid-land-control")?.classList.contains("is-hidden")) {
       add("druid-land", content.querySelector(DRUID_LAND_FEATURE_SECTION), [{
@@ -2639,7 +2668,9 @@ function migrateLegacyClassOptionResidue() {
   const moves = [];
   const land = document.getElementById("druid-land");
   if (currentClass !== "druid" && land?.value) moves.push(["druid", { values: { "druid-land": land.value } }]);
-  new Set(getClassFeatureCantripChoices().map(choice => choice.className)).forEach(className => {
+  const spellChoiceClasses = Object.keys(typeof classRules === "undefined" ? {} : classRules)
+    .filter(className => (window.getClassSpellChoiceKeys?.(className) || []).length);
+  new Set([...getClassFeatureCantripChoices().map(choice => choice.className), ...spellChoiceClasses]).forEach(className => {
     if (className === currentClass) return;
     const cantrips = Object.fromEntries(Object.entries(window.SpellManagement?.collectClassFeatureCantrips?.() || {})
       .filter(([key, value]) => isClassFeatureCantripKey(className, key) && value));
@@ -2792,6 +2823,23 @@ function getClassFeatureChoiceIssues() {
       selector: `#${checkboxId}`,
       highlightSelector: `[data-class-feature-additional="${sourceKey}"] select`,
       focusSelector: `#class-feature-linked-${sourceKey}-${missingIndex}`
+    });
+  });
+
+  // 能力自選法術（spellChoices）：選單只在角色能力視窗建立；以能力段落定位，高亮這個能力的選單。
+  if (!manualSpells) (window.getClassSpellChoices?.(selectedClass, selectedLevel) || []).forEach(choice => {
+    const chosen = window.SpellManagement?.collectClassFeatureCantrips() || {};
+    const missingIndex = choice.slots.findIndex(slot => !getClassSpellChoiceCandidates(selectedClass, choice, slot.ring)
+      .some(spell => spell.spellId === chosen[slot.key]));
+    if (missingIndex < 0) return;
+    const section = `#classFeatures section[data-feature-id="${choice.featureId}"]`;
+    pushGeneral({
+      message: `${window.getClassRules?.(selectedClass)?.name || ""}${choice.label}${choice.label.endsWith("法術") ? "" : "法術"}尚未選完。`,
+      tab: "basic",
+      choiceSelector: section,
+      selector: section,
+      highlightSelector: `[data-class-feature-additional="class-${choice.featureId}"] select`,
+      focusSelector: `#class-feature-linked-class-${choice.featureId}-${missingIndex}`
     });
   });
 

@@ -252,6 +252,35 @@
       }));
   }
 
+  /**
+   * 能力自選法術（內容檔 spellChoices，例如法師 18 級「爐火純青」、20 級「成名法術」）：目前職業（含子職）在此等級已取得的能力。
+   * 每項 { featureId, label, level, from（spellbook／class）, use（at-will／once）, recover（short／long）, castingTime, slots: [{ key, ring }] }；
+   * key 是存檔鍵（SpellManagement 的職業特性戲法），選好的法術由 spell-sources.js 加進法術清單。
+   */
+  function getClassSpellChoices(className, level, subclassId) {
+    const numericLevel = Number.parseInt(level, 10) || 0;
+    return getClassFeatureRules(className, subclassId)
+      .filter(feature => numericLevel >= feature.level && feature.spellChoices)
+      .map(feature => Object.freeze({
+        featureId: feature.id,
+        label: feature.name,
+        level: feature.level,
+        from: feature.spellChoices.from,
+        use: feature.spellChoices.use,
+        recover: feature.spellChoices.recover || "long",
+        castingTime: feature.spellChoices.castingTime || "",
+        slots: Object.freeze(feature.spellChoices.rings.map((ring, index) => Object.freeze({ key: feature.spellChoices.keys[index], ring })))
+      }));
+  }
+
+  /** 所有職業（含全部子職）的能力自選法術存檔鍵；SpellManagement 依此接受這些鍵，職業選項記憶依此分辨所屬職業。 */
+  function getClassSpellChoiceKeys(className) {
+    const all = typeof classRules === "undefined" ? {} : classRules;
+    return Object.values(all).filter(rules => !className || rules.id === className)
+      .flatMap(rules => [...rules.features, ...rules.subclasses.flatMap(subclass => subclass.features)])
+      .flatMap(feature => feature.spellChoices?.keys || []);
+  }
+
   /** 職業的熟練機制資料（proficiencies：武器類別、護甲訓練、職業工具）；沒有時回傳 null。 */
   function getClassProficiencies(className) {
     return getClassRules(className)?.proficiencies || null;
@@ -689,7 +718,7 @@
       addControls(`spell-slots-${group.level}`, `${group.level} 環法術位`, [...group.ids], className === "warlock" ? "all" : null);
     }
     for (const group of options.freeSpellUses || []) {
-      addControls(`free-${group.key}`, group.label, [...group.ids]);
+      addControls(`free-${group.key}`, group.label, [...group.ids], group.shortRest ? "all" : null);
     }
     raceResourceTraits.filter(trait => trait.resource.kind === "inspiration").forEach(({ resource }) => resources.push({
       key: resource.key, label: resource.label, kind: "canonical",
@@ -1503,6 +1532,8 @@
     getPaladinAuraSavingThrowBonus,
     getShillelaghTargetHand,
     getShillelaghWeaponEffect,
+    getClassSpellChoices,
+    getClassSpellChoiceKeys,
     getSpellSlotCounts,
     getPreparedSpellLimit,
     getClassCantripLimit,

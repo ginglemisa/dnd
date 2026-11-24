@@ -179,6 +179,7 @@
           "description": "此能力要玩家做的選擇（武器精通、專精、技能、語言、法術書法術）：選幾個、從哪裡選。網站依此決定欄位數、可選項目與缺項提醒。"
         },
         "grants": { "$ref": "#/definitions/grants", "description": "取得此能力就固定獲得的項目（例如盜賊黑話的語言）。" },
+        "spellChoices": { "$ref": "#/definitions/spellChoices" },
         "advantage": { "$ref": "#/definitions/advantage" },
         "spellSourceKey": {
           "type": "string",
@@ -192,11 +193,28 @@
           "anyOf": [
             { "required": ["id"] }, { "required": ["type"] }, { "required": ["tableName"] }, { "required": ["tabletop"] }, { "required": ["summary"] }, { "required": ["choose"] },
             { "required": ["changeOn"] }, { "required": ["choiceGroup"] }, { "required": ["optionStyle"] }, { "required": ["options"] },
-            { "required": ["actions"] }, { "required": ["resource"] }, { "required": ["spells"] }, { "required": ["spellsByChoice"] }, { "required": ["spellSourceKey"] }, { "required": ["afterFeatChoice"] }, { "required": ["behavior"] }, { "required": ["parts"] }, { "required": ["select"] }, { "required": ["mount"] }, { "required": ["picks"] }, { "required": ["grants"] }, { "required": ["advantage"] }
+            { "required": ["actions"] }, { "required": ["resource"] }, { "required": ["spells"] }, { "required": ["spellsByChoice"] }, { "required": ["spellSourceKey"] }, { "required": ["afterFeatChoice"] }, { "required": ["behavior"] }, { "required": ["parts"] }, { "required": ["select"] }, { "required": ["mount"] }, { "required": ["picks"] }, { "required": ["grants"] }, { "required": ["advantage"] }, { "required": ["spellChoices"] }
           ]
         }
       },
       "else": { "required": ["id"] }
+    },
+    "spellChoices": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "use", "rings"],
+      "description": "能力讓玩家自選、之後始終準備且可免費施放的法術（例如法師「爐火純青」「成名法術」）。每格一個法術，存檔鍵為「class-<能力 ID>-<序號>」（沿用職業特性戲法的存檔），網站在角色能力視窗的能力段落列出選單，選好後加進法術清單（不佔準備數量）。",
+      "properties": {
+        "from": { "enum": ["spellbook", "class"], "description": "可選範圍：spellbook＝法師法術書裡的法術；class＝本職業法術列表。" },
+        "use": { "enum": ["at-will", "once"], "description": "at-will：以原環階隨意施放，升環時消耗法術位；once：每次休息可不耗法術位以原環階施放 1 次，其他時候消耗法術位。" },
+        "recover": { "enum": ["short", "long"], "default": "long", "description": "use: once 的免費次數何時恢復：short＝短休或長休，long＝長休（預設）。" },
+        "castingTime": { "enum": ["action", "bonus-action", "reaction"], "description": "只能選施法時間為此的法術（例如爐火純青限 1 個動作）。" },
+        "rings": {
+          "type": "array", "minItems": 1,
+          "items": { "type": "integer", "minimum": 1, "maximum": 9 },
+          "description": "每一格的法術環階，依序對應存檔鍵的序號，例如 [1, 2]（1 環、2 環各一）。"
+        }
+      }
     },
     "resistances": {
       "type": "array", "minItems": 1, "uniqueItems": true,

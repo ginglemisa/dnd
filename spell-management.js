@@ -356,7 +356,9 @@
     return area;
   }
   function getClassFeatureCantripControl(key) {
-    if (!/^class-(?:paladin-blessed|ranger-druidic)-warrior-cantrip-[12]$/.test(key)) return null;
+    // 選項給的自選戲法，以及能力自選法術（內容檔 spellChoices，例如法師爐火純青）的存檔鍵。
+    if (!/^class-(?:paladin-blessed|ranger-druidic)-warrior-cantrip-[12]$/.test(key)
+      && !(globalScope.getClassSpellChoiceKeys?.() || []).includes(key)) return null;
     const area = sourceChoiceArea();
     let input = Array.from(area.querySelectorAll("[data-class-cantrip-key]")).find(candidate => candidate.dataset.classCantripKey === key);
     if (!input) {

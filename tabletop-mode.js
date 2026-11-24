@@ -286,6 +286,8 @@
     const freeControls = Array.isArray(spec.freeControls) ? spec.freeControls : [];
     const slotGroups = Array.isArray(spec.slotGroups) ? spec.slotGroups : [];
     const methods = [];
+    // at-will-or-slot（例如法師爐火純青）：以原環階隨意施放，升環時另可消耗更高環的法術位。
+    const atWillOrSlot = castMode === "at-will-or-slot";
     const atWill = castMode === "at-will";
     const ritualOnly = castMode === "ritual-only";
     const freeControl = freeControls.find(control => (
@@ -312,7 +314,7 @@
       }));
     });
 
-    if (atWill) methods.push(freezeCastOption({
+    if (atWill || atWillOrSlot) methods.push(freezeCastOption({
       id: "at-will",
       label: "隨意施法",
       effectiveLevel: fixedCastLevel,
@@ -330,7 +332,7 @@
 
     const slots = atWill || ritualOnly ? [] : slotGroups.flatMap(group => {
       const level = Number.parseInt(group?.level, 10);
-      if (!Number.isSafeInteger(level) || level < baseLevel) return [];
+      if (!Number.isSafeInteger(level) || level < baseLevel || (atWillOrSlot && level <= fixedCastLevel)) return [];
       const available = (Array.isArray(group.controls) ? group.controls : [])
         .filter(control => control?.id && !control.checked && !control.disabled);
       if (!available.length) return [];
@@ -1312,7 +1314,7 @@
       if (!entry.spellId || !source) return [];
       const ids = (globalScope.getSpellFreeUseControls?.(entry) || [])
         .map(item => item.canonical.id).filter(id => id !== "druid-natural-recovery-used");
-      return ids.length ? [{ key: source.key, label: globalScope.SpellCatalog?.getDisplayName?.(entry.spellId) || "免費施法", ids }] : [];
+      return ids.length ? [{ key: source.key, label: globalScope.SpellCatalog?.getDisplayName?.(entry.spellId) || "免費施法", ids, shortRest: source.shortRest === true }] : [];
     });
     const options = {
       className: value("class"), race: value("race"), level: value("level"),
