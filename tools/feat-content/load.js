@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadDiceTemplateParser } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
@@ -79,6 +79,11 @@ function checkFeat(feat, errors) {
     if (!action.key.startsWith(`dynamic-${action.mode}-feat-`)) errors.push(`${where}：動作「${action.label}」的 key 應以 dynamic-${action.mode}-feat- 開頭（與 mode 相同）`);
     if (action.tabletop && action.effects) errors.push(`${where}：動作「${action.label}」寫了 tabletop，不需要 effects`);
     if (!action.tabletop) actionEffectNames(action).filter(name => !names.has(name)).forEach(name => errors.push(`${where}：動作「${action.label}」的效果「${name}」不存在`));
+    // 骰式和角色卡自訂專長的按鈕同一個檢查（user-content.js 的 parseDiceTemplate）。
+    if (action.dice) {
+      const parsed = loadDiceTemplateParser()(action.dice.trim());
+      if (!parsed.ok || action.dice !== action.dice.trim()) errors.push(`${where}：動作「${action.label}」的骰式「${action.dice}」不合格${parsed.error ? `：${parsed.error}` : ""}`);
+    }
   });
 }
 

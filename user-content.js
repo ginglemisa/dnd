@@ -73,6 +73,8 @@
   const PROFICIENCY_GRANT_MAX = 6;
   // 武器熟練的類別：目前只開放軍用武器（簡易武器每個職業都有）。
   const WEAPON_CATEGORIES = Object.freeze({ martial: "軍用武器" });
+  // 徒手打擊傷害骰（grants.unarmedStrike 的 dice／freeHandsDice）可選的骰子，由小到大。
+  const UNARMED_STRIKE_DICE = Object.freeze(["1d4", "1d6", "1d8", "1d10", "1d12"]);
   const ABILITIES = Object.freeze([["str", "力量"], ["dex", "敏捷"], ["con", "體質"], ["int", "智力"], ["wis", "感知"], ["cha", "魅力"]]);
   const ABILITY_LABELS = Object.freeze(Object.fromEntries(ABILITIES));
   const ACTION_MODES = Object.freeze({ action: "動作", bonus: "附贈動作", reaction: "反應", movement: "移動" });
@@ -258,10 +260,13 @@
    *   saves: [con…]（豁免熟練，實際生效）或 "choice"（等於這一格選的屬性，choice 要是屬性）
    *   weaponMastery: N（武器精通名額，在專長列旁選）
    *   skills／expertise／tools: N（只提醒技能頁要自己勾的數量）
+   *   improvisedWeapons: true（臨時武器熟練，實際生效：臨時武器的命中加熟練加值）
+   *   unarmedStrike: { dice, freeHandsDice }（徒手打擊傷害骰，1d4～1d12，至少一個；freeHandsDice 是雙手都空時的骰。
+   *     攻擊列和武藝骰、魔法物品比，用最大的；內建專長的 YAML grants 也是這個形狀）
    * 不認得的鍵原樣保存。hasAbilityChoice：這個來源的 choice 是不是屬性（saves: "choice" 才合格）。空的 grants 不合格。
    */
   function normalizeGrants(value, { hasAbilityChoice = false } = {}, budget = { left: EXTRA_LIMIT }) {
-    const extras = takeExtras(value, ["armor", "weapons", "saves", ...Object.keys(COUNT_GRANTS)], budget);
+    const extras = takeExtras(value, GRANT_KEYS, budget);
     if (!extras) return null;
     const grants = {};
     if (value.armor !== undefined) {
@@ -288,9 +293,23 @@
       if (!Number.isInteger(value[key]) || value[key] < 1 || value[key] > PROFICIENCY_GRANT_MAX) return null;
       grants[key] = value[key];
     }
+    if (value.improvisedWeapons !== undefined) {
+      if (value.improvisedWeapons !== true) return null;
+      grants.improvisedWeapons = true;
+    }
+    if (value.unarmedStrike !== undefined) {
+      const strike = value.unarmedStrike;
+      const strikeExtras = takeExtras(strike, ["dice", "freeHandsDice"], budget);
+      if (!strikeExtras || (strike.dice === undefined && strike.freeHandsDice === undefined)) return null;
+      if ([strike.dice, strike.freeHandsDice].some(dice => dice !== undefined && !UNARMED_STRIKE_DICE.includes(dice))) return null;
+      grants.unarmedStrike = { ...(strike.dice ? { dice: strike.dice } : {}), ...(strike.freeHandsDice ? { freeHandsDice: strike.freeHandsDice } : {}), ...strikeExtras };
+    }
     const result = { ...grants, ...extras };
     return Object.keys(result).length ? result : null;
   }
+
+  // grants 認得的鍵；其他鍵原樣保存。
+  const GRANT_KEYS = Object.freeze(["armor", "weapons", "saves", ...Object.keys(COUNT_GRANTS), "improvisedWeapons", "unarmedStrike"]);
 
   // ── 跑團按鈕的骰式（dice）：純函式，不碰 DOM，Node 可以直接測 ──
   // 模板例如「1d8+{感知}」「{熟練}d6」「2d6+{力量}+1d4」；只做字串比對與數字代入，不經 eval。
@@ -665,7 +684,11 @@
     (grants.weapons?.categories || []).forEach(id => parts.push(`${WEAPON_CATEGORIES[id]}熟練`));
     if (grants.saves === "choice") parts.push("所選屬性的豁免熟練");
     else if (grants.saves) parts.push(`${grants.saves.map(id => ABILITY_LABELS[id]).join("、")}豁免熟練`);
+    if (grants.improvisedWeapons) parts.push("臨時武器熟練");
     if (grants.weaponMastery) parts.push(`武器精通 ${grants.weaponMastery} 種`);
+    const strike = grants.unarmedStrike;
+    if (strike?.dice) parts.push(`徒手打擊 ${strike.dice}${strike.freeHandsDice ? `（雙手都空 ${strike.freeHandsDice}）` : ""}`);
+    else if (strike?.freeHandsDice) parts.push(`雙手都空時徒手打擊 ${strike.freeHandsDice}`);
     const reminders = Object.entries(PROFICIENCY_GRANTS).filter(([key]) => grants[key]).map(([key, label]) => `${label} ${grants[key]} 個`);
     if (reminders.length) parts.push(`${reminders.join("、")}（自己勾）`);
     return parts.join("、");
@@ -840,22 +863,36 @@
     return grants;
   }
 
+  // 內建專長（內容檔）的 grants：featRules 的 grants（目前只有 unarmedStrike、improvisedWeapons）。
+  function getBuiltinFeatGrants(id) {
+    const rules = globalScope.getFeatRules?.(id);
+    return rules && rules.source !== "user" && rules.grants ? rules.grants : null;
+  }
+  const hasBuiltinFeatGrants = () => Object.keys(globalScope.getAllFeatRules?.() || {}).some(getBuiltinFeatGrants);
+
   /**
-   * 目前生效的每一個來源：[{ source: { kind: "feat", id, name }, grants（saves 已換成實際屬性）, option, masteries, row }]。
+   * 目前生效的每一個來源：[{ source: { kind: "feat", id, name, builtin? }, grants（saves 已換成實際屬性）, option, masteries, row }]。
    * 專長只算「選了而且可用」的那幾格（feat-ui.js 的 getFeatUsageEntries），每一格各算一次（可重複取得的專長拿兩次就有兩筆）。
-   * option／masteries 是那一格專長列旁選的值（feat-ui.js 的 getUserFeatRowChoice）。
+   * 自訂專長的 option／masteries 是那一格專長列旁選的值（feat-ui.js 的 getUserFeatRowChoice）；內建專長（內容檔的 grants）標 builtin。
    */
   function getActiveGrantEntries() {
-    if (computingGrants || !state.feats.some(feat => feat.grants)) return [];
+    if (computingGrants) return [];
     if (grantCache) return grantCache;
+    if (!state.feats.some(feat => feat.grants) && !hasBuiltinFeatGrants()) return [];
     computingGrants = true;
     try {
       const byId = new Map(state.feats.map(feat => [feat.id, feat]));
-      grantCache = (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.usable && byId.get(entry.value)?.grants).map(entry => {
+      grantCache = (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.usable).flatMap(entry => {
         const feat = byId.get(entry.value);
+        if (!feat) {
+          const builtin = getBuiltinFeatGrants(entry.value);
+          return builtin ? [{ source: { kind: "feat", id: entry.value, name: entry.value, builtin: true }, grants: copyState(builtin),
+            option: "", masteries: [], row: entry.row }] : [];
+        }
+        if (!feat.grants) return [];
         const picked = globalScope.getUserFeatRowChoice?.(entry.row) || { option: "", masteries: [] };
-        return { source: { kind: "feat", id: feat.id, name: feat.name }, grants: resolveGrants(feat, picked.option),
-          option: picked.option, masteries: picked.masteries, row: entry.row };
+        return [{ source: { kind: "feat", id: feat.id, name: feat.name }, grants: resolveGrants(feat, picked.option),
+          option: picked.option, masteries: picked.masteries, row: entry.row }];
       });
       Promise.resolve().then(invalidateGrants);
       return grantCache;
@@ -864,7 +901,13 @@
     }
   }
 
-  /** 合併多個來源的 grants（純函式）：護甲、武器類別、豁免取聯集（固定順序），名額相加。 */
+  // 徒手打擊骰取最大（都是 1dN，比骰面）。
+  const largerDie = (current, next) => !next ? current : !current || UNARMED_STRIKE_DICE.indexOf(next) > UNARMED_STRIKE_DICE.indexOf(current) ? next : current;
+
+  /**
+   * 合併多個來源的 grants（純函式）：護甲、武器類別、豁免取聯集（固定順序），名額相加；臨時武器熟練任一來源有就有，
+   * 徒手打擊骰兩種各取最大（unarmedStrike: { dice, freeHandsDice }，沒有時是 null；攻擊列另依來源逐一比較，見 index.html）。
+   */
   function summarizeGrants(entries) {
     const has = (key, id) => entries.some(entry => (key === "weapons" ? entry.grants.weapons?.categories : entry.grants[key])?.includes?.(id));
     const total = key => entries.reduce((sum, entry) => sum + (Number.isInteger(entry.grants[key]) ? entry.grants[key] : 0), 0);
@@ -872,7 +915,13 @@
       armor: Object.keys(ARMOR_TRAINING).filter(id => has("armor", id)),
       weaponCategories: Object.keys(WEAPON_CATEGORIES).filter(id => has("weapons", id)),
       saves: ABILITIES.map(([id]) => id).filter(id => entries.some(entry => Array.isArray(entry.grants.saves) && entry.grants.saves.includes(id))),
-      ...Object.fromEntries(Object.keys(COUNT_GRANTS).map(key => [key, total(key)]))
+      ...Object.fromEntries(Object.keys(COUNT_GRANTS).map(key => [key, total(key)])),
+      improvisedWeapons: entries.some(entry => entry.grants.improvisedWeapons === true),
+      unarmedStrike: entries.reduce((best, entry) => {
+        const strike = entry.grants.unarmedStrike;
+        if (!strike) return best;
+        return { dice: largerDie(best?.dice || "", strike.dice || ""), freeHandsDice: largerDie(best?.freeHandsDice || "", strike.freeHandsDice || "") };
+      }, null)
     };
   }
 
@@ -1494,6 +1543,8 @@
       grantChecks.appendChild(check.row);
       return check.input;
     });
+    const improvisedGrant = choice("checkbox", { id: "user-feat-grant-improvised", value: "improvised", checked: draft.grants?.improvisedWeapons === true, text: "臨時武器" });
+    grantChecks.appendChild(improvisedGrant.row);
     const draftSave = draft.grants?.saves === "choice" ? "choice" : draft.grants?.saves?.[0] || "";
     const saveSelect = selectInput("user-feat-grant-saves", [["", "無"], ...ABILITIES, ["choice", "所選的屬性"]], draftSave);
     attachFieldMessage(saveSelect);
@@ -1513,7 +1564,28 @@
       return [kind, input];
     }));
     Object.values(grantInputs).forEach(input => grantRow.appendChild(fieldMessages.get(input)));
-    grantBox.append(grantChecks, saveRow, grantRow, element("p", "user-content-note", "技能、專精、工具只提醒，要自己勾。"));
+    // 徒手打擊傷害骰：一般的骰與雙手都空時的骰，各自選填。雙手都空的骰比較小時只提醒（網站本來就用比較大的那顆）。
+    const unarmedRow = element("div", "user-content-choice-row user-content-grant-counts");
+    const unarmedOptions = [["", "無"], ...UNARMED_STRIKE_DICE.map(dice => [dice, dice])];
+    const unarmedSelects = [["dice", "徒手打擊傷害骰"], ["freeHandsDice", "雙手都空時"]].map(([key, label]) => {
+      const select = selectInput(`user-feat-grant-unarmed-${key === "dice" ? "dice" : "free-hands"}`, unarmedOptions, draft.grants?.unarmedStrike?.[key] || "");
+      const item = element("span", "user-content-count");
+      const text = element("label", "user-content-choice-text", label);
+      text.htmlFor = select.id;
+      item.append(text, select);
+      unarmedRow.appendChild(item);
+      return select;
+    });
+    const unarmedNote = element("p", "user-content-note", "");
+    const syncUnarmedNote = () => {
+      const [dice, freeHands] = unarmedSelects.map(select => UNARMED_STRIKE_DICE.indexOf(select.value));
+      unarmedNote.hidden = !(dice >= 0 && freeHands >= 0 && freeHands <= dice);
+      unarmedNote.textContent = "雙手都空時的骰沒有比一般的大，網站會用比較大的那顆。";
+    };
+    unarmedSelects.forEach(select => select.addEventListener("change", syncUnarmedNote));
+    syncUnarmedNote();
+    grantBox.append(grantChecks, saveRow, grantRow, unarmedRow, unarmedNote,
+      element("p", "user-content-note", "技能、專精、工具只提醒，要自己勾。徒手打擊的骰會和武藝、魔法物品比，用最大的。"));
     content.appendChild(grantBox);
     function syncChoiceControls() {
       choiceFields.hidden = !choiceEnabled.input.checked;
@@ -1753,7 +1825,7 @@
         }
         feat.choice = choiceValue;
       }
-      const grants = extrasOf(existing?.grants, ["armor", "weapons", "saves", ...Object.keys(COUNT_GRANTS)]);
+      const grants = extrasOf(existing?.grants, GRANT_KEYS);
       const armor = armorGrantInputs.filter(check => check.checked).map(check => check.value);
       if (armor.length) grants.armor = armor;
       const categories = weaponGrantInputs.filter(check => check.checked).map(check => check.value);
@@ -1766,6 +1838,12 @@
         const count = Number(input.value || 0);
         if (!Number.isInteger(count) || count < 0 || count > PROFICIENCY_GRANT_MAX) flag(`${COUNT_GRANTS[kind]}請填 0～${PROFICIENCY_GRANT_MAX}。`, input);
         else if (count) grants[kind] = count;
+      }
+      if (improvisedGrant.input.checked) grants.improvisedWeapons = true;
+      const [unarmedDice, freeHandsDice] = unarmedSelects.map(select => select.value);
+      if (unarmedDice || freeHandsDice) {
+        grants.unarmedStrike = { ...extrasOf(existing?.grants?.unarmedStrike, ["dice", "freeHandsDice"]),
+          ...(unarmedDice ? { dice: unarmedDice } : {}), ...(freeHandsDice ? { freeHandsDice } : {}) };
       }
       if (Object.keys(grants).length) feat.grants = grants;
       const effectNames = new Set();

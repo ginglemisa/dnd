@@ -52,6 +52,25 @@
         "expertiseIfProficient": { "const": true, "description": "所選技能若已熟練，改為獲得專精（例如尋物好手）。只能用在 count 為 1、from 是清單時，不可與 orTool 並用。" }
       }
     },
+    "grants": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 grants（user-content.js 的 normalizeGrants），讀取端一律經 UserContent.getActiveGrantEntries()。說明文字仍寫在 effects，兩邊要一致。",
+      "properties": {
+        "improvisedWeapons": { "const": true, "description": "臨時武器熟練：臨時武器的命中加熟練加值。" },
+        "unarmedStrike": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "徒手打擊傷害骰（取代 1＋力量的 1）。攻擊列和武僧武藝骰、魔法物品（惡魔護甲）比，用最大的。",
+          "properties": {
+            "dice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "一般的徒手打擊傷害骰。" },
+            "freeHandsDice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "雙手都空時的骰（主手、副手都空著或選徒手、武藝，主手 2 沒拿盾牌）。" }
+          }
+        }
+      }
+    },
     "effects": {
       "type": "array",
       "minItems": 1,
@@ -83,6 +102,7 @@
           "level": { "type": "integer", "minimum": 1, "maximum": 20, "description": "角色等級達到此值才出現（省略為 1）。" },
           "effects": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "說明由哪些效果的內容組成（以空格連接）；省略時為與 label 同名的效果。" },
           "proficiencyValue": { "const": true, "description": "已選等級時，說明中的「熟練加值」換成數值。" },
+          "dice": { "type": "string", "minLength": 1, "maxLength": 40, "description": "跑團說明區的「擲骰」按鈕骰式（選填），寫法同角色卡自訂專長按鈕的骰式（例如 1d4、1d8+{力量}、{熟練}d6）；建置用 user-content.js 的 parseDiceTemplate 檢查。" },
           "tabletop": { "type": "string", "minLength": 1, "description": "另寫的跑團說明（純文字，可換行），取代 effects 組成的說明。" }
         }
       }

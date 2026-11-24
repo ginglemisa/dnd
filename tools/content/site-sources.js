@@ -85,6 +85,18 @@ function loadCharacterRules() {
   return characterRules;
 }
 
+// 跑團按鈕骰式的檢查（user-content.js 的 parseDiceTemplate，純函式）：專長內容檔的 actions[].dice 和角色卡自訂專長用同一個。
+let diceTemplateParser = null;
+function loadDiceTemplateParser() {
+  if (!diceTemplateParser) {
+    const globals = { getFeatTypes: loadCharacterRules().getFeatTypes };
+    globals.window = globals;
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, "user-content.js"), "utf8"), globals, { filename: "user-content.js" });
+    diceTemplateParser = globals.UserContent.parseDiceTemplate;
+  }
+  return diceTemplateParser;
+}
+
 // 狀態的顯示名稱（condition.js 的 DND_CONDITIONS：key → 中文名，例如 poisoned →「中毒」）。
 let conditionLabels = null;
 function loadConditionLabels() {
@@ -167,4 +179,4 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadMagicItemCatalog, loadEquipmentData, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, readIndexSelectOptions };
+module.exports = { ROOT, loadDiceTemplateParser, loadMagicItemCatalog, loadEquipmentData, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, readIndexSelectOptions };
