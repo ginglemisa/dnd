@@ -25,7 +25,10 @@
   });
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
-  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "effects", "actions"]);
+  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "proficiencies", "effects", "actions"]);
+  // 給予熟練（只給技能頁的缺項與多勾提醒用，不替玩家勾）：任選的技能熟練、技能專精、工具熟練各 1～6 個。
+  const PROFICIENCY_GRANTS = Object.freeze({ skills: "技能熟練", expertise: "技能專精", tools: "工具熟練" });
+  const PROFICIENCY_GRANT_MAX = 6;
   const ABILITIES = Object.freeze([["str", "力量"], ["dex", "敏捷"], ["con", "體質"], ["int", "智力"], ["wis", "感知"], ["cha", "魅力"]]);
   const ABILITY_LABELS = Object.freeze(Object.fromEntries(ABILITIES));
   const ACTION_MODES = Object.freeze({ action: "動作", bonus: "附贈動作", reaction: "反應", movement: "移動" });
@@ -278,6 +281,12 @@
       if (!prerequisite) return null;
       feat.prerequisite = prerequisite;
     }
+    if (value.proficiencies !== undefined) {
+      const grants = value.proficiencies;
+      if (!isPlainObject(grants) || !Object.keys(grants).length || Object.entries(grants).some(([kind, count]) => !Object.hasOwn(PROFICIENCY_GRANTS, kind)
+        || !Number.isInteger(count) || count < 1 || count > PROFICIENCY_GRANT_MAX)) return null;
+      feat.proficiencies = Object.fromEntries(Object.keys(PROFICIENCY_GRANTS).filter(kind => grants[kind]).map(kind => [kind, grants[kind]]));
+    }
     if (value.repeatable !== undefined && typeof value.repeatable !== "boolean") return null;
     if (value.repeatable) feat.repeatable = true;
     if (!Array.isArray(value.effects) || !value.effects.length || value.effects.length > LIMITS.effects) return null;
@@ -457,6 +466,8 @@
       ...(feat.prerequisite?.armor ? { armorTraining: feat.prerequisite.armor } : {}),
       ...(feat.prerequisite?.fightingStyle ? { fightingStyle: true } : {}),
       ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
+      // proficiency-check.js 讀這裡，把名額算進技能頁的缺項與多勾提醒。
+      ...(feat.proficiencies ? { proficiencyChoices: { ...feat.proficiencies } } : {}),
       actions: (feat.actions || []).map((action, index) => ({ key: actionKey(feat, index), mode: action.mode, label: action.label, level: action.level,
         ...(action.dice ? { dice: action.dice } : {}) }))
     };
@@ -990,6 +1001,27 @@
     repeatableLabel.append(fields.repeatable, document.createTextNode("可以重複取得"));
     content.appendChild(repeatableLabel);
 
+    const grantBox = element("fieldset", "user-content-prerequisite user-content-grants");
+    grantBox.appendChild(element("legend", "", "給予熟練（選填）"));
+    grantBox.appendChild(element("p", "user-content-note",
+      "玩家自己選、自己勾。填了之後，技能頁的「尚未選完」與「多勾」提醒會把這幾格算進去；網站不會替你勾選。"));
+    const grantGrid = element("div", "user-content-grant-grid");
+    const grantInputs = Object.fromEntries(Object.entries(PROFICIENCY_GRANTS).map(([kind, label]) => {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.id = `user-feat-grant-${kind}`;
+      input.dataset.stateTransient = "true";
+      input.min = "0";
+      input.max = String(PROFICIENCY_GRANT_MAX);
+      input.step = "1";
+      input.inputMode = "numeric";
+      input.value = String(draft.proficiencies?.[kind] || 0);
+      grantGrid.appendChild(labeled(`${label}（個）`, input));
+      return [kind, input];
+    }));
+    grantBox.appendChild(grantGrid);
+    content.appendChild(grantBox);
+
     const effectSection = element("section", "user-content-section");
     effectSection.appendChild(element("h3", "user-content-section__title", "效果"));
     effectSection.appendChild(element("p", "user-content-note", "說明：空一行分段；行首打「- 」是清單；**文字** 是粗體。可以寫 {熟練}、{感知}、{等級}、{法術攻擊}、{法術DC}、{DC感知} 這類名稱：跑團顯示角色目前的數值，角色卡顯示文字（例如「感知調整值」）；說明裡的骰式（例如 1d8+{感知}）在跑團可以點來擲。"));
@@ -1068,6 +1100,13 @@
         else if (kind === "spellcasting") feat.prerequisite = { spellcasting: true };
       }
       if (fields.repeatable.checked) feat.repeatable = true;
+      const grants = {};
+      for (const [kind, input] of Object.entries(grantInputs)) {
+        const count = Number(input.value || 0);
+        if (!Number.isInteger(count) || count < 0 || count > PROFICIENCY_GRANT_MAX) return fail(`${PROFICIENCY_GRANTS[kind]}請填 0～${PROFICIENCY_GRANT_MAX} 個。`, input);
+        if (count) grants[kind] = count;
+      }
+      if (Object.keys(grants).length) feat.proficiencies = grants;
       const effectNames = new Set();
       feat.effects = [];
       for (const [index, row] of effectRows.entries()) {

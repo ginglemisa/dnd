@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261122-install-notice">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261124-custom-feats-dice">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261124-custom-feats-grants">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261113-info-icon">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261120-mastery-options">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -149,7 +149,7 @@
   <script src="character-rules.js?v=20261124-custom-feats" defer></script>
   <script src="app-dialog.js?v=20261118-modal-scroll" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261124-custom-feats-dice" defer></script>
+  <script src="user-content.js?v=20261124-custom-feats-grants" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261124-level-20-b5" defer></script>
   <script src="tabletop-druid.js?v=20261124-level-20-b3" defer></script>
@@ -164,7 +164,7 @@
   <script src="spell-management.js?v=20261124-level-20" defer></script>
   <script src="share-readonly.js?v=20261116-calculation-tips" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
-  <script src="proficiency-check.js?v=20261120-extra-reminder" defer></script>
+  <script src="proficiency-check.js?v=20261124-custom-feats" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261122-al-return" defer></script>
@@ -1458,7 +1458,7 @@
   </div>
 
   <script src="sheet-utils.js?v=20261024-index-split"></script>
-  <script src="feat-ui.js?v=20261124-custom-feats"></script>
+  <script src="feat-ui.js?v=20261124-custom-feats-grants"></script>
   <script src="spell-sources.js?v=20261124-attune4"></script>
   <script src="class-features-ui.js?v=20261124-custom-feats"></script>
   <script>
@@ -2287,10 +2287,13 @@ function updateExpertiseVisibility({ refresh = true } = {}) {
   const classValue = document.getElementById("class")?.value || "";
   const classGrantsExpertise = classHasExpertisePick(classValue);
   const hasSearchExpertFeat = hasSelectedFeat("尋物好手");
+  // 角色卡上的自訂專長給了任選的技能專精（user-content.js 的 proficiencies.expertise）：每個技能都能勾專精。
+  const customFeatGrantsExpertise = getFeatUsageEntries().some(entry => entry.value && entry.usable
+    && window.getFeatRules?.(entry.value)?.proficiencyChoices?.expertise);
   let clearedUnavailableExpertise = false;
 
   document.querySelectorAll(".circle-checkbox").forEach(checkbox => {
-    const canUseExpertise = classGrantsExpertise
+    const canUseExpertise = classGrantsExpertise || customFeatGrantsExpertise
       || (hasSearchExpertFeat && SEARCH_EXPERT_SKILLS.has(checkbox.dataset.skillRank));
     if (!canUseExpertise && checkbox.checked && !characterStateLoadDepth) {
       checkbox.checked = false;

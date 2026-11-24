@@ -5,7 +5,8 @@
  *   呼叫端一律寫成 window.ProficiencyCheck?.getIssues()，拿掉這個檔案（index.html 的 script 標籤）時
  *   職業缺項提醒與 PDF 匯出前檢查會退回原本的「技能熟練未滿 4 項」「專精總數」「吟遊詩人樂器」三條。
  * - 來源一律讀內容檔的規則：背景 skills／tool、職業 skills 與 proficiencies.tools、職業與子職能力 picks 的
- *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice。不從顯示文字反推。
+ *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡上的自訂專長（user-content.js）的 proficiencyChoices
+ *   （任選技能熟練、技能專精、工具熟練各幾個）。不從顯示文字反推。
  * - 技能分不出是哪個來源給的，所以用配對：每個來源拆成名額，已勾的技能分配進名額，配不到技能的名額就是缺項。
  *   先填限制嚴的名額（背景固定項 → 清單短的 → 任選 → 技能或工具都可以），缺口因此落在範圍最寬的來源上；
  *   再怎麼勾都填不了的名額（清單內的技能全被別的名額用掉）不算缺。
@@ -21,15 +22,15 @@
 
   const TOOL_PREFIX = "tool:";
   const SKILL_TARGET = Object.freeze({ tab: "skills", selector: "#skill-bonus-section" });
-  const GROUP_ORDER = Object.freeze(["background", "classSkills", "feature", "race", "feat", "eitherFeat", "expertise"]);
+  const GROUP_ORDER = Object.freeze(["background", "classSkills", "feature", "race", "feat", "eitherFeat", "featTool", "expertise", "featExpertise"]);
   const MAX_LISTED_OPTIONS = 4;
   const TOOL_TARGET = Object.freeze({ tab: "skills", selector: "#tool-proficiency-list" });
 
   const isToolItem = item => item.startsWith(TOOL_PREFIX);
   // 名額收不收這個項目：skills 為 null 表示任何技能；工具只有 orTool 的名額收。
   const accepts = (slot, item) => isToolItem(item) ? slot.orTool === true : slot.skills === null || slot.skills.has(item);
-  // 填名額的先後：可選範圍小的先填，技能或工具都收的最後。
-  const slotBreadth = slot => slot.orTool ? Infinity : slot.skills === null ? 1000 : slot.skills.size;
+  // 填名額的先後：可選範圍小的先填，只收工具的最先、技能或工具都收的最後。
+  const slotBreadth = slot => slot.toolOnly ? 0 : slot.orTool ? Infinity : slot.skills === null ? 1000 : slot.skills.size;
 
   // 增廣路徑：替名額找一個項目，必要時把已配對的項目讓給別的名額。
   function assign(index, slots, items, owner, seen) {
@@ -143,17 +144,26 @@
       addSlots(skillSlots, { kind: "race", name: `${raceRules.name}${trait.name}` }, 1, { skills: toSkillSet(trait.skillChoice) });
     });
 
+    // 同一個專長拿了好幾次（熟習）合成一條提醒；提醒寫專長名稱（自訂專長的 ID 是 user-feat-…）。
     const featGroups = new Map();
+    const featGroup = (kind, featId, extra = {}) => {
+      const key = `${kind}:${featId}`;
+      if (!featGroups.has(key)) featGroups.set(key, { kind, name: globalScope.getFeatName?.(featId) || featId, ...extra });
+      return featGroups.get(key);
+    };
     getUsableFeatIds().forEach(featId => {
-      const choice = globalScope.getFeatRules?.(featId)?.skillChoice;
-      if (!choice) return;
-      if (choice.expertiseIfProficient) {
-        eitherFeats.push({ group: { kind: "eitherFeat", name: featId }, skills: new Set(choice.from) });
-        return;
+      const rules = globalScope.getFeatRules?.(featId);
+      const choice = rules?.skillChoice;
+      if (choice?.expertiseIfProficient) {
+        eitherFeats.push({ group: { kind: "eitherFeat", name: globalScope.getFeatName?.(featId) || featId }, skills: new Set(choice.from) });
+      } else if (choice) {
+        addSlots(skillSlots, featGroup("feat", featId, { orTool: choice.orTool === true }), choice.count, { skills: toSkillSet(choice.from), orTool: choice.orTool === true });
       }
-      // 同一個專長拿了好幾次（熟習）合成一條提醒。
-      if (!featGroups.has(featId)) featGroups.set(featId, { kind: "feat", name: featId, orTool: choice.orTool === true });
-      addSlots(skillSlots, featGroups.get(featId), choice.count, { skills: toSkillSet(choice.from), orTool: choice.orTool === true });
+      // 自訂專長：任選的技能熟練、技能專精與工具熟練各幾個（只算名額，不替玩家勾）。
+      const grants = rules?.proficiencyChoices;
+      if (grants?.skills) addSlots(skillSlots, featGroup("feat", featId), grants.skills, { skills: null });
+      if (grants?.tools) addSlots(skillSlots, featGroup("featTool", featId), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
+      if (grants?.expertise) addSlots(expertiseSlots, featGroup("featExpertise", featId), grants.expertise, { skills: null });
     });
 
     const flexibleCount = skillSlots.filter(slot => slot.orTool).length;
@@ -195,7 +205,7 @@
     const getOptions = group => {
       const lists = (missingSlots.get(group) || []).map(slot => slot.skills);
       if (!lists.length || lists.some(list => list === null)) return [];
-      return [...new Set(lists.flatMap(list => [...list]))].filter(skill => group.kind === "expertise" ? proficientSet.has(skill) && !expertiseSet.has(skill)
+      return [...new Set(lists.flatMap(list => [...list]))].filter(skill => group.kind === "expertise" || group.kind === "featExpertise" ? proficientSet.has(skill) && !expertiseSet.has(skill)
         : group.kind === "eitherFeat" ? !expertiseSet.has(skill) : !proficientSet.has(skill));
     };
     // 可選的技能在 MAX_LISTED_OPTIONS 個以內才寫進提醒文字；不論幾個，「前往」時都在技能頁標出來。
@@ -207,6 +217,8 @@
     const sourceLabel = group => group.kind === "classSkills" ? `${classRules.name}技能`
       : group.kind === "feature" ? `${classRules.name}${group.name}的技能`
       : group.kind === "expertise" ? `${classRules.name}專精`
+      : group.kind === "featExpertise" ? `${group.name}的專精`
+      : group.kind === "featTool" ? `${group.name}的工具`
       : `${group.name}的技能`;
     const highlight = group => {
       // 技能或工具都可以的專長不標技能（什麼都能選）。
@@ -240,7 +252,8 @@
     });
     groups.filter(group => group.kind !== "background").forEach(group => {
       if (group.kind === "feat" && group.orTool) skillIssue(group, `${group.name}尚未選完（${progress(group)}，技能或工具都可以）。`);
-      else if (group.kind === "expertise") skillIssue(group, `${sourceLabel(group)}尚未選完（${progress(group)}${listed(group, "，")}）。`,
+      else if (group.kind === "featTool") issues.push({ ...TOOL_TARGET, message: `${sourceLabel(group)}尚未選完（${progress(group)}）。`, focusSelector: "#add-tool-proficiency" });
+      else if (group.kind === "expertise" || group.kind === "featExpertise") skillIssue(group, `${sourceLabel(group)}尚未選完（${progress(group)}${listed(group, "，")}）。`,
         { focusSelector: ".circle-checkbox:not(:checked):not(:disabled)" });
       else skillIssue(group, `${sourceLabel(group)}${pending(group)}。`);
     });

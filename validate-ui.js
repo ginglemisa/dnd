@@ -8167,7 +8167,7 @@ function userFeatContent() {
     { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] }, repeatable: true,
       effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1，DC {DC敏捷}。" }],
       actions: [{ mode: "reaction", label: "格擋", level: 4, dice: "1d4+{敏捷}" }] },
-    { id: "user-feat-unused01", name: "沒用到", type: "general", prerequisite: { armor: "shield" }, effects: [{ name: "效果", text: "不會分享。" }] }
+    { id: "user-feat-unused01", name: "沒用到", type: "general", prerequisite: { armor: "shield" }, proficiencies: { skills: 2, tools: 1 }, effects: [{ name: "效果", text: "不會分享。" }] }
   ] };
 }
 
@@ -8240,6 +8240,10 @@ async function verifyUserFeatPersistence(browser, url) {
         armorNotString: { version: 1, feats: [feat("armornum", { prerequisite: { armor: 1 } })] },
         legacyHeavyArmorKey: { version: 1, feats: [feat("armorold", { prerequisite: { heavyArmor: true } })] },
         twoPrerequisites: { version: 1, feats: [feat("armortwo", { prerequisite: { armor: "light", spellcasting: true } })] },
+        grantTooMany: { version: 1, feats: [feat("grantmax", { proficiencies: { skills: 7 } })] },
+        grantLanguage: { version: 1, feats: [feat("grantlan", { proficiencies: { languages: 1 } })] },
+        grantEmpty: { version: 1, feats: [feat("grantemp", { proficiencies: {} })] },
+        grantZero: { version: 1, feats: [feat("grantzer", { proficiencies: { tools: 0 } })] },
         sameNames: { version: 1, feats: [feat("samename", { name: "同名" }), feat("samenam2", { name: " 同名" })] },
         builtInName: { version: 1, feats: [feat("builtinn", { name: "警覺" })] },
         builtInNameSpaced: { version: 1, feats: [feat("builtins", { name: " 熟習 " })] },
@@ -8532,6 +8536,47 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator(".user-content-manager__close").click();
     assert.equal(await page.locator("#feat-management-section .feat-section-heading").evaluate(heading => heading.scrollWidth <= heading.clientWidth), true,
       "the feat heading wraps instead of overflowing");
+  } finally {
+    await page.close();
+  }
+}
+
+// 自訂專長的「給予熟練」：只把名額算進技能頁的缺項與多勾提醒（proficiency-check.js），不替玩家勾。
+async function verifyUserFeatProficiencyGrants(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const feat = proficiencies => ({ version: 1, feats: [{ id: "user-feat-grants01", name: "鍛鍊", type: "general", proficiencies,
+    effects: [{ name: "鍛鍊", text: "學會新技能。" }] }] });
+  const base = { class: "fighter", level: "4", race: "dwarf", background: "soldier", "tool-proficiency-0": "骰子",
+    str: "10", dex: "10", con: "10", int: "10", wis: "10", cha: "10", "prof-運動": true, "prof-威嚇": true, "prof-體操": true, "prof-察覺": true };
+  const check = state => page.evaluate(state => {
+    // 每個案例從全部沒勾、只有背景工具列開始（applyStateObject 只改有寫的欄位）。
+    const cleared = Object.fromEntries(Array.from(document.querySelectorAll('#tab-skills input[id^="prof-"], #tab-skills input[id^="exp-"]'), input => [input.id, false]));
+    applyStateObject({ ...cleared, "tool-proficiency-list-count": 1, ...state });
+    return { issues: ProficiencyCheck.getIssues()?.map(issue => issue.message) ?? null, extras: ProficiencyCheck.getExtraIssues().map(issue => issue.message),
+      expertise: Array.from(document.querySelectorAll('#tab-skills input[id^="exp-"]:checked'), input => input.id) };
+  }, { ...base, ...state }).then(({ expertise, ...result }) => (state.debugExpertise ? { ...result, expertise } : result));
+  const extraSkills = { "prof-奧祕": true, "prof-宗教": true, "prof-醫藥": true };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.ProficiencyCheck && window.SpellManagement?.getEntries);
+    assert.deepEqual(await check({}), { issues: [], extras: [] }, "the base character has every slot filled and nothing extra");
+    assert.deepEqual((await check(extraSkills)).extras, ["技能熟練多勾 3 項：奧祕、宗教、醫藥。"], "three extra skills without a source are reported");
+    const granted = { ...extraSkills, "feat-choice-fighter-level-4": "user-feat-grants01", __userContent: feat({ skills: 3 }) };
+    assert.deepEqual(await check(granted), { issues: [], extras: [] }, "a custom feat granting 3 skills absorbs the 3 extra skills");
+    assert.deepEqual(await check({ ...granted, "prof-宗教": false, "prof-醫藥": false }), { issues: ["鍛鍊的技能尚未選完（1/3）。"], extras: [] },
+      "an unfilled granted skill is reported under the feat's name");
+    assert.deepEqual((await check({ ...granted, "feat-choice-fighter-level-4": "" })).extras, ["技能熟練多勾 3 項：奧祕、宗教、醫藥。"],
+      "unselecting the feat brings the extra-skill reminder back");
+    // 工具與專精：各自一條提醒，補上就消失；勾選與工具列都是玩家自己的操作。
+    const toolsAndExpertise = { "feat-choice-fighter-level-4": "user-feat-grants01", __userContent: feat({ tools: 1, expertise: 1 }) };
+    assert.deepEqual((await check(toolsAndExpertise)).issues, ["鍛鍊的工具尚未選完（0/1）。", "鍛鍊的專精尚未選完（0/1）。"]);
+    assert.deepEqual(await check({ ...toolsAndExpertise, "exp-運動": true, "tool-proficiency-list-count": 2, "tool-proficiency-1": "盜賊工具" }),
+      { issues: [], extras: [] }, "an added tool row and a ticked expertise fill the feat's slots");
+    // 沒有這個專長時戰士沒有專精來源：專精格不顯示，已勾的專精照既有規則退回熟練。
+    assert.deepEqual(await check({ "exp-運動": true, debugExpertise: true }), { issues: [], extras: [], expertise: [] },
+      "without the feat the expertise box goes away and the skill falls back to proficiency");
+    assert.equal(await page.evaluate(() => [document.getElementById("exp-運動").disabled, document.getElementById("prof-運動").checked].join("/")), "true/true");
+    assert.equal(await page.evaluate(() => Object.hasOwn(collectStateObject(), "__proficiencyGrants")), false, "grants add no saved state of their own");
   } finally {
     await page.close();
   }
@@ -9157,7 +9202,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); await verifyUserFeatProficiencyGrants(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

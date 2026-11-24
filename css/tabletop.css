@@ -1228,6 +1228,12 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   min-width: 9rem;
 }
 
+.user-content-grant-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.6rem;
+}
+
 .user-content-abilities {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
