@@ -1234,7 +1234,7 @@ async function verifyManualWeaponVisibility(page, url) {
   await page.waitForFunction(() => document.querySelector('#tabletop-weapon-summary section[aria-label="主手武器攻擊"] [data-weapon-switch]')?.textContent === "長劍", null, { timeout: 5000 });
   await mainName.click();
   const switchDialog = page.getByRole("dialog", { name: "更換武器", exact: true });
-  const [mainSelect, offSelect] = [switchDialog.locator("select").nth(0), switchDialog.locator("select").nth(1)];
+  const [mainSelect, offSelect] = [switchDialog.locator(".tabletop-weapon-switch__select").nth(0), switchDialog.locator(".tabletop-weapon-switch__select").nth(1)];
   assert.deepEqual([await mainSelect.inputValue(), await offSelect.isDisabled()], ["長劍", false]);
   assert.equal(await page.evaluate(() => document.querySelectorAll(".app-dialog").length), 1, "the weapon name no longer rolls; it opens one dialog");
   await mainSelect.selectOption("巨劍");
@@ -2398,6 +2398,27 @@ async function verifyEquipmentLoadout(browser, url) {
     await page.evaluate(() => TabletopMode.setPanel("actions"));
     await tabletopDamageIs("1d8+3鈍擊");
     assert.equal(await page.inputValue("#atk-main-dmg"), "1d8鈍擊", "the sheet keeps its own Shillelagh toggle");
+    // 更換武器視窗：「橡棍」是裝備頁勾選的鏡像（使用者決定照裝備頁）；生效中的橡棍術那一手有傷害小下拉，和持續效果寫同一個欄位。
+    await page.click("#tabletop-action-tab-action");
+    await page.locator("#tabletop-weapon-summary [data-weapon-switch]").first().click();
+    const shillelaghSwitch = page.locator(".app-dialog", { hasText: "更換武器" });
+    await shillelaghSwitch.waitFor();
+    const switchToggles = (dialog, key) => dialog.locator(`.tabletop-weapon-switch__${key}`).evaluateAll(rows => rows.map(row => [row.hidden, row.querySelector("input").checked]));
+    const switchDamage = dialog => dialog.locator(".tabletop-weapon-switch__damage").evaluateAll(slots => slots.map(slot => slot.hidden ? null : slot.querySelector("select").value));
+    assert.deepEqual(await switchToggles(shillelaghSwitch, "shillelagh"), [[false, false], [true, false]], "the dialog shows the Shillelagh toggle like the equipment page");
+    // 前面案例留下的契約勾選：裝備頁隱藏但保留原值，視窗照抄。
+    assert.deepEqual(await switchToggles(shillelaghSwitch, "pact").then(rows => rows.map(([hidden]) => hidden)), [true, true], "no pact toggle without Pact of the Blade");
+    assert.deepEqual(await switchDamage(shillelaghSwitch), ["normal", null], "the active Shillelagh hand offers its damage type");
+    await shillelaghSwitch.locator(".tabletop-weapon-switch__damage select").first().selectOption("force");
+    await tabletopDamageIs("1d8+3力場");
+    assert.equal(await page.inputValue("#shillelaghDamageType"), "force", "the dialog writes the Shillelagh damage type field");
+    await shillelaghSwitch.locator(".tabletop-weapon-switch__shillelagh input").first().check();
+    assert.deepEqual([await page.isChecked("#mainHandShillelagh"), await page.inputValue("#shillelaghWeaponHand"), await page.inputValue("#atk-main-dmg")], [true, "main", "1d8+3力場"],
+      "the dialog toggle writes the equipment-page Shillelagh tick");
+    await shillelaghSwitch.locator(".tabletop-weapon-switch__shillelagh input").first().uncheck();
+    assert.deepEqual([await page.inputValue("#shillelaghWeaponHand"), await page.inputValue("#atk-main-dmg")], ["none", "1d8鈍擊"]);
+    await shillelaghSwitch.getByRole("button", { name: "完成" }).click();
+    await shillelaghSwitch.waitFor({ state: "detached" });
     // 昏迷時手上的東西掉落：橡棍術結束，昏迷期間也不能施放。
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     await page.click("#tabletop-condition-manage");
@@ -2423,6 +2444,25 @@ async function verifyEquipmentLoadout(browser, url) {
     await tabletopDamageIs("1d10+3心靈");
     assert.equal(await page.evaluate(() => document.activeElement?.dataset.weaponDamageTypeChoice), "pact", "the redrawn action keeps focus on the picker");
     assert.equal(await page.inputValue("#atk-main-dmg"), "1d10+3心靈", "the tabletop picker changes the sheet choice");
+    // 更換武器視窗：「契約」勾選照裝備頁顯示與互斥，契約武器那一手有傷害小下拉。
+    await page.click("#tabletop-action-tab-action");
+    await page.locator("#tabletop-weapon-summary [data-weapon-switch]").first().click();
+    const pactSwitch = page.locator(".app-dialog", { hasText: "更換武器" });
+    await pactSwitch.waitFor();
+    assert.deepEqual(await switchToggles(pactSwitch, "pact"), [[false, true], [false, false]], "both hands offer the pact toggle");
+    assert.deepEqual(await switchDamage(pactSwitch), ["psychic", null], "the pact weapon hand offers its damage type");
+    await pactSwitch.locator(".tabletop-weapon-switch__damage select").first().selectOption("radiant");
+    await tabletopDamageIs("1d10+3光耀");
+    assert.deepEqual([await page.inputValue("#pactWeaponDamageType"), await page.inputValue("#atk-main-dmg")], ["radiant", "1d10+3光耀"], "the dialog writes the pact damage type field");
+    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /1d10 光耀/u, "the equipment summary follows the dialog");
+    await pactSwitch.locator(".tabletop-weapon-switch__pact input").nth(1).check();
+    assert.deepEqual([await page.isChecked("#mainHandPactWeapon"), await page.isChecked("#offHandPactWeapon")], [false, true], "ticking the off hand clears the main-hand pact tick");
+    assert.deepEqual(await switchToggles(pactSwitch, "pact"), [[false, false], [false, true]], "the dialog follows the exclusive pact ticks");
+    assert.deepEqual(await switchDamage(pactSwitch), [null, null], "an empty pact hand has no damage type to pick");
+    await pactSwitch.locator(".tabletop-weapon-switch__pact input").first().check();
+    assert.deepEqual(await switchDamage(pactSwitch), ["radiant", null]);
+    await pactSwitch.getByRole("button", { name: "完成" }).click();
+    await pactSwitch.waitFor({ state: "detached" });
     assert.deepEqual(errors, [], "equipment browser errors");
     console.log("Equipment loadout: main2/shield, two-handed cancel/confirm, AC, untrained shield/tooltips, click-only mastery, summary, restore, PDF mapping, pact weapon, Empowered Strikes and Shillelagh damage types passed.");
   } finally { await page.close(); }
@@ -4751,15 +4791,22 @@ async function verifyUnarmedStrikes(browser, url) {
     await switchDialog.waitFor();
     const throwRows = switchDialog.locator(".tabletop-weapon-switch__throw");
     assert.deepEqual(await throwRows.evaluateAll(rows => rows.map(row => row.hidden)), [true, true], "the throw toggle stays hidden without an improvised weapon");
-    await switchDialog.locator("select").first().selectOption("臨時武器");
+    await switchDialog.locator(".tabletop-weapon-switch__select").first().selectOption("臨時武器");
     assert.deepEqual(await throwRows.evaluateAll(rows => rows.map(row => row.hidden)), [false, true], "choosing an improvised weapon shows its throw toggle");
     await throwRows.first().locator("input").check();
     assert.deepEqual(await page.evaluate(() => [document.getElementById("mainHandImprovisedThrown").checked, document.getElementById("atk-main-name").value]),
       [true, "臨時武器（投擲）"], "the dialog toggle writes the equipment-page tick");
     await page.evaluate(() => { const toggle = document.getElementById("mainHandImprovisedThrown"); toggle.checked = false; toggle.dispatchEvent(new Event("change", { bubbles: true })); });
-    await switchDialog.locator("select").first().focus();
+    await switchDialog.locator(".tabletop-weapon-switch__select").first().focus();
     assert.equal(await throwRows.first().locator("input").isChecked(), false, "the dialog follows the equipment-page tick");
-    await switchDialog.locator("select").first().selectOption("徒手");
+    // 臨時武器的傷害類型也能在視窗改，寫進同一個欄位；武器卡、攻擊列一起更新。
+    const improvisedDamage = switchDialog.locator(".tabletop-weapon-switch__damage");
+    assert.deepEqual(await improvisedDamage.evaluateAll(slots => slots.map(slot => slot.hidden)), [false, true], "the improvised hand offers its damage type");
+    await improvisedDamage.first().locator("select").selectOption("piercing");
+    await page.waitForFunction(() => document.querySelectorAll("#tabletop-weapon-summary .tabletop-weapon-attack-card dd")[2]?.textContent.endsWith("穿刺"), null, { timeout: 3000 });
+    assert.deepEqual([await page.inputValue("#improvisedDamageType"), await page.inputValue("#atk-main-dmg")], ["piercing", "1d4+3穿刺"], "the dialog writes the improvised damage type");
+    await improvisedDamage.first().locator("select").selectOption("normal");
+    await switchDialog.locator(".tabletop-weapon-switch__select").first().selectOption("徒手");
     await switchDialog.getByRole("button", { name: "完成" }).click();
     await switchDialog.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => dropHeldEquipment()), null, "an unarmed hand drops nothing");
