@@ -145,7 +145,9 @@ function getManualFeatOptionsHtml(category, keepValue = "") {
   if (!category) return '<option value="">請先選擇分類</option>';
   return '<option value="">-- 請選擇 --</option>' + Object.entries(window.getAllFeatRules?.() || {})
     .filter(([id, rule]) => rule.type === category && !isFeatHiddenFromMenu(id, keepValue))
-    .map(([id, rule]) => `<option value="${escapeHtml(id)}">${escapeHtml(window.formatContentSourceName(window.getFeatName(id), rule.source))}</option>`).join("");
+    // 角色卡上的自訂專長把「［自訂］」放在名稱前面（手機的下拉常把結尾截掉）。
+    .map(([id, rule]) => `<option value="${escapeHtml(id)}">${escapeHtml(rule.source === "user" ? `［自訂］${window.getFeatName(id)}`
+      : window.formatContentSourceName(window.getFeatName(id), rule.source))}</option>`).join("");
 }
 
 function collectFeatRowEntries(rows) {
@@ -680,6 +682,18 @@ function createDerivedFeatRow(spec) {
   return row;
 }
 
+// 數值頁來源專長列的標題（「４級專長」「戰鬥風格」「靈活人才」「原初教習1」）；spec 是 getDerivedFeatSpecs 的一項。
+// 刪除自訂專長時列出的使用位置也用這裡，字樣和專長列一致。
+function getDerivedFeatRowLabel(spec) {
+  if (spec.source === "race") return spec.traitName;
+  if (/^lessons-\d+$/u.test(spec.key)) {
+    const lessons = getFeatChoiceSpecs().filter(choice => choice.active && /^lessons-\d+$/u.test(choice.key));
+    const index = lessons.findIndex(choice => choice.key === spec.key);
+    return `原初教習${lessons.length > 1 && index >= 0 ? index + 1 : ""}`;
+  }
+  return spec.label.replace(/[：:]/gu, "");
+}
+
 function setDerivedFeatRowValues(row, spec) {
   const select = getFeatSelectFromRow(row);
   const label = row.querySelector(".feat-row-head label");
@@ -688,15 +702,8 @@ function setDerivedFeatRowValues(row, spec) {
   const choice = !spec.fixed ? document.getElementById(getFeatChoiceId(spec.key)) : null;
   select.id = `derived-feat-${spec.key}`;
   label.htmlFor = select.id;
-  const sourceLabel = spec.label.replace(/[：:]/gu, "");
-  label.dataset.featSourceLabel = sourceLabel;
-  label.textContent = sourceLabel;
-  if (spec.source === "race") label.textContent = spec.traitName;
-  else if (/^lessons-\d+$/u.test(spec.key)) {
-    const lessons = getFeatChoiceSpecs().filter(choice => choice.active && /^lessons-\d+$/u.test(choice.key));
-    const index = lessons.findIndex(choice => choice.key === spec.key);
-    label.textContent = `原初教習${lessons.length > 1 && index >= 0 ? index + 1 : ""}`;
-  }
+  label.dataset.featSourceLabel = spec.label.replace(/[：:]/gu, "");
+  label.textContent = getDerivedFeatRowLabel(spec);
   desc.id = `${select.id}-desc`;
   setCharacterHtml(select, choice ? choice.innerHTML : getFeatOptionsHtml(spec.value));
   select.value = spec.value;
@@ -1117,12 +1124,12 @@ function createSingleFeatRow(afterRow = null, { freshDisclosure = false } = {}) 
 function getFeatSelectionLocations(featId) {
   if (!featId) return [];
   const locations = [];
-  getFeatChoiceSpecs().forEach(spec => {
-    if (document.getElementById(getFeatChoiceId(spec.key))?.value !== featId) return;
-    locations.push(spec.source === "race" ? `種族：${spec.traitName}` : (spec.headingLabel || spec.label).replace(/[：:]$/u, ""));
+  // 字樣和數值頁的專長列相同（來源列的標題、自行管理的「專長N」）。
+  getDerivedFeatSpecs().filter(spec => !spec.fixed).forEach(spec => {
+    if (document.getElementById(getFeatChoiceId(spec.key))?.value === featId) locations.push(getDerivedFeatRowLabel(spec));
   });
   collectManagedFeatRows().forEach((entry, index) => {
-    if (entry.value === featId) locations.push(`自行管理的專長${index + 1}`);
+    if (entry.value === featId) locations.push(`專長${index + 1}`);
   });
   return locations;
 }
