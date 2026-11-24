@@ -1464,38 +1464,40 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   display: none !important;
 }
 
-/* 自訂專長列旁的選項與武器精通下拉（feat-ui.js）：專長選單下方一行，放不下時換行。 */
+/* 自訂專長列旁的選項與武器精通下拉（feat-ui.js）：專長選單下方，「標籤｜下拉」兩欄格線、一列一個，
+   標籤欄固定寬度，所有下拉左緣對齊（桌機與手機相同）。 */
 .user-feat-controls {
-  display: flex;
+  display: grid;
   flex: 1 0 100%;
-  flex-wrap: wrap;
+  grid-template-columns: 6.5em minmax(0, 24rem);
+  align-items: center;
   width: 100%;
-  gap: 0.4rem 0.75rem;
+  gap: 0.4rem 0.6rem;
   margin: 0.45rem 0 0.35rem;
 }
 
-.user-feat-controls[hidden],
-.user-feat-field[hidden] {
+.user-feat-controls[hidden] {
   display: none;
 }
 
+/* label 本身不佔格子：標籤文字與下拉各自落在兩欄裡（label 仍包著下拉，點文字會聚焦下拉）。 */
 .user-feat-field {
-  display: flex;
-  flex: 1 1 13rem;
-  align-items: center;
-  gap: 0.4rem;
-  min-width: 0;
+  display: contents;
   font-size: var(--fs-sm);
   font-weight: 700;
 }
 
+.user-feat-field[hidden] {
+  display: none;
+}
+
 .user-feat-field__label {
-  flex: 0 0 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .user-feat-field select {
-  flex: 1 1 auto;
-  width: auto;
+  width: 100%;
   min-width: 0;
   margin: 0;
 }

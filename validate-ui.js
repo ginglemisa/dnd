@@ -8913,7 +8913,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
       "the granted martial weapon, medium armor and shield proficiencies count; mastery badges show until one is picked");
     assert.deepEqual(await page.evaluate(() => [getArmorTrainingProficiencies().has("中甲"), UserContent.getActiveGrants()]),
       [true, { armor: ["medium", "shield"], weaponCategories: ["martial"], saves: [], weaponMastery: 1, skills: 0, expertise: 0, tools: 0 }]);
-    assert.deepEqual(await issues(), ["披甲的屬性尚未選擇。", "披甲的武器精通尚未選完（0/1）。"], "unpicked option and mastery are reminded");
+    assert.deepEqual(await issues(), ["４級專長的披甲：屬性尚未選擇。", "４級專長的披甲：武器精通尚未選完（0/1）。"], "unpicked option and mastery are reminded with the row's place");
     // 豁免由選項決定：選體質就勾體質豁免（數值加熟練），改成敏捷時體質取消、敏捷勾上；職業本來就有的感知不動。
     await select("derived-feat-wizard-level-4-user-option", "con");
     assert.deepEqual(await sheet().then(({ saves, con }) => [saves, con]), [["con", "wis"], "+4"], "picking 體質 grants the constitution save");
@@ -8932,6 +8932,52 @@ async function verifyUserFeatGrantEffects(browser, url) {
     await select("feat-choice-wizard-level-4", "");
     assert.deepEqual(await sheet(), { hit: "+2", warnings: ["武器未熟練", "盾牌未熟練", "護甲未熟練"], saves: ["wis"], con: "+1", badge: "" },
       "removing the feats takes away every granted proficiency but keeps the class save");
+
+    // 自動勾的豁免記在 __userGrantedSaves（autosave／JSON／分享都帶）：只取消它勾的那幾項。
+    // 玩家先自己勾了力量，專長再給力量：移除專長後力量照樣勾著。
+    // 玩家點勾選框（真的點擊，技能頁的標籤）。
+    const clickSave = async ability => {
+      await page.evaluate(() => showTab("skills", document.getElementById("skills-tab-button")));
+      await page.locator(`label[for="prof-${ability}"]`).click();
+    };
+    await clickSave("str");
+    await select("feat-choice-wizard-level-4", "user-feat-armored1");
+    await select("derived-feat-wizard-level-4-user-option", "str");
+    assert.deepEqual([(await sheet()).saves, await page.evaluate(() => Object.hasOwn(collectStateObject(), "__userGrantedSaves"))], [["str", "wis"], false],
+      "a save the player ticked first is not recorded as ticked by the feat");
+    await select("feat-choice-wizard-level-4", "");
+    assert.deepEqual((await sheet()).saves, ["str", "wis"], "removing the feat keeps the player's own save");
+    await clickSave("str");
+    // 專長勾的：記下來，重新整理後移除專長照樣取消；分享與 JSON 都帶這份清單。
+    await select("feat-choice-wizard-level-4", "user-feat-armored1");
+    await select("derived-feat-wizard-level-4-user-option", "con");
+    assert.deepEqual(await page.evaluate(() => [collectStateObject().__userGrantedSaves, collectShareState().__userGrantedSaves,
+      JSON.parse(collectJsonExportText().text).__userGrantedSaves]), [["con"], ["con"], ["con"]], "the ticked saves travel with autosave, share and JSON");
+    await page.evaluate(() => saveAllFields());
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState() && typeof syncUserGrantedSaves === "function");
+    assert.deepEqual((await sheet()).saves, ["con", "wis"], "reloading keeps the ticked save");
+    await select("feat-choice-wizard-level-4", "");
+    assert.deepEqual([(await sheet()).saves, await page.evaluate(() => Object.hasOwn(collectStateObject(), "__userGrantedSaves"))], [["wis"], false],
+      "after a reload, removing the feat still unticks the save it ticked");
+    assert.deepEqual(await page.evaluate(() => [["con", "con"], ["luck"], [], "con"].map(value => {
+      try { validateCharacterState({ class: "wizard", __userGrantedSaves: value }); return "accepted"; } catch (error) { return error.userContentInvalid ? "rejected" : error.message; }
+    })), ["rejected", "rejected", "rejected", "rejected"], "a malformed ticked-save list rejects the import");
+    await page.evaluate(state => applyStateObject(state), base);
+
+    // 武器精通雙向不重複：專長列選了巨劍，職業的精通選單不能選巨劍；職業選了長劍，專長列不能選長劍。
+    // 既有資料兩邊都選了同一把：兩邊的值都保留，提醒改選。
+    const fighter = { ...base, class: "fighter", level: "4", "feat-choice-fighter-level-4": "user-feat-armored1", "derived-feat-fighter-level-4-user-option": "str",
+      "fighter-weapon-mastery-pick-1": "", "fighter-weapon-mastery-pick-2": "", "fighter-weapon-mastery-pick-3": "" };
+    await page.evaluate(state => applyStateObject(state), fighter);
+    await select("derived-feat-fighter-level-4-user-mastery-1", "巨劍");
+    await select("fighter-weapon-mastery-pick-1", "長劍");
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#fighter-weapon-mastery-pick-2 option[value="巨劍"]').disabled,
+      document.querySelector('#derived-feat-fighter-level-4-user-mastery-1 option[value="長劍"]').disabled]), [true, true], "class and feat masteries exclude each other");
+    await page.evaluate(state => applyStateObject(state), { ...fighter, "fighter-weapon-mastery-pick-1": "巨劍", "derived-feat-fighter-level-4-user-mastery-1": "巨劍" });
+    assert.deepEqual([await page.evaluate(() => [document.getElementById("fighter-weapon-mastery-pick-1").value, document.getElementById("derived-feat-fighter-level-4-user-mastery-1").value]),
+      await issues()], [["巨劍", "巨劍"], ["４級專長的披甲：武器精通「巨劍」和其他精通重複，請改選。"]], "a duplicate from old data is kept on both sides and reminded");
+    await page.evaluate(state => applyStateObject(state), base);
 
     // 先決條件可以由前面的自訂專長滿足（「披甲」給中甲，8 級的專長要求力量 13 且中甲訓練）；自己給的不算自己的條件。
     const chain = await page.evaluate(state => {
@@ -8984,7 +9030,23 @@ async function verifyUserFeatGrantEffects(browser, url) {
         document.getElementById("derived-feat-wizard-level-8-user-option").value, collectStateObject()["derived-feat-wizard-level-4-user-option"]];
     }, repeated);
     assert.deepEqual(stale, ["寒冷", "寒冷（已不在清單）", "", "火焰", "寒冷"], "a value dropped from the list is kept and marked");
-    assert.deepEqual(await issues(), ["元素專精選的元素已不在清單，請重選。"]);
+    assert.deepEqual(await issues(), ["４級專長的元素專精：選的元素已不在清單，請重選。"]);
+    // 改選其他值之後，標示的舊值從下拉拿掉。
+    await select("derived-feat-wizard-level-4-user-option", "雷鳴");
+    assert.deepEqual(await page.evaluate(() => Array.from(document.getElementById("derived-feat-wizard-level-4-user-option").options, option => option.value)),
+      ["", "強酸", "火焰", "雷鳴"], "the marked old value goes away once another value is picked");
+    // 兩格都還沒選：提醒寫出是哪一格。
+    await page.evaluate(state => applyStateObject({ ...state, "derived-feat-wizard-level-4-user-option": "", "derived-feat-wizard-level-8-user-option": "" }), repeated);
+    assert.deepEqual(await issues(), ["４級專長的元素專精：元素尚未選擇。", "８級專長的元素專精：元素尚未選擇。"], "two slots of the same feat are told apart");
+    // 在編輯視窗改清單並儲存：提醒立刻重算，不必重新整理。
+    await page.evaluate(state => { applyStateObject(state); void UserContent.openFeatEditor("user-feat-element1"); }, repeated);
+    const elementEditor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+    await elementEditor.waitFor();
+    await page.fill("#user-feat-choice-items", "強酸、火焰、雷鳴");
+    await elementEditor.locator(".app-dialog__button--primary").click();
+    await elementEditor.waitFor({ state: "detached" });
+    assert.match(await page.locator("#class-feature-choice-reminder").textContent(), /４級專長的元素專精：選的元素已不在清單，請重選。/u,
+      "saving the feat refreshes the reminders right away");
 
     // 自行管理的「專長N」列：選的值存在 __managedFeatRows（有選才寫），控制項本身不進存檔；換專長再換回來時帶回。
     const managed = { ...base, "manual-feat-management": true, __managedFeatRows: [
@@ -9010,6 +9072,23 @@ async function verifyUserFeatGrantEffects(browser, url) {
       select.dispatchEvent(new Event("change"));
       return [changed, document.getElementById("feat-1-user-option").value];
     }), ["", "強酸"], "switching a manual row's feat and back brings its pick back");
+    // 自行管理的列：JSON 與分享也帶回 userOption、userMasteries。
+    const managedRows = () => page.evaluate(() => collectManagedFeatRows().map(({ value, userOption, userMasteries }) => [value, userOption, userMasteries]));
+    const expectedRows = [["user-feat-armored1", "str", ["長劍"]], ["user-feat-element1", "強酸", undefined], ["警覺", undefined, undefined]];
+    await page.evaluate(state => applyStateObject(state), managed);
+    const managedJson = await page.evaluate(() => collectJsonExportText().text);
+    const managedHash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", "manual-feat-management": false, __managedFeatRows: [] }));
+    await page.evaluate(text => applyStateObject(parseCharacterStateJson(text)), managedJson);
+    assert.deepEqual(await managedRows(), expectedRows, "JSON import restores the manual rows' picks");
+    await page.goto("about:blank");
+    await page.goto(url + managedHash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual([await managedRows(), await page.evaluate(() => document.getElementById("feat-0-user-option").value)], [expectedRows, "str"],
+      "the share link restores the manual rows' picks");
+    await page.goto("about:blank");
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
 
     // 舊格式（一次一種的先決條件、proficiencies）讀進來時轉成新格式。
     assert.deepEqual(await page.evaluate(() => {

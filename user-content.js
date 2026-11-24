@@ -878,6 +878,9 @@
 
   const getActiveGrants = () => summarizeGrants(getActiveGrantEntries());
 
+  /** 角色資料 __userGrantedSaves（自訂內容自動勾上的豁免）：1～6 個不重複的屬性 ID；不合格回傳 null（匯入整份拒絕）。 */
+  const normalizeTickedSaves = value => isAbilityList(value) ? sortedAbilities(value) : null;
+
   // 資料裡用到的自訂專長 ID：任何一個字串值剛好是自訂專長 ID（專長選單、自行管理列、自訂背景的起源專長）。
   function collectUsedIds(data, ids) {
     const used = new Set();
@@ -1033,6 +1036,8 @@
   function refreshSheet() {
     globalScope.refreshFeatMenusForContentChange?.();
     if (document.getElementById("background")?.value === "custom") globalScope.updateBackgroundFeature?.();
+    // 依自訂內容的提醒（選項不在清單、精通、技能名額）立刻重算，不必重新整理。
+    globalScope.updateClassFeatureChoiceReminder?.();
   }
 
   function commit(nextState) {
@@ -1936,6 +1941,7 @@
     summarizeGrants,
     getActiveGrantEntries,
     getActiveGrants,
-    invalidateGrants
+    invalidateGrants,
+    normalizeTickedSaves
   });
 })(window);

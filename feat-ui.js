@@ -1298,7 +1298,11 @@ function createUserFeatField(controls, field, labelText) {
   text.textContent = labelText;
   const select = document.createElement("select");
   select.dataset.userFeatField = field;
-  select.addEventListener("change", () => handleUserFeatControlChange(controls.closest("#feats-area > .form-row")));
+  select.addEventListener("change", () => {
+    // 改選之後，標示「已不在清單／舊資料」的值就拿掉，不能再選回去。
+    Array.from(select.options).filter(option => option.dataset.restoredUnknown === "true" && option.value !== select.value).forEach(option => option.remove());
+    handleUserFeatControlChange(controls.closest("#feats-area > .form-row"));
+  });
   wrap.append(text, select);
   controls.appendChild(wrap);
   return select;
@@ -1395,29 +1399,45 @@ function applyUserFeatRowValues(row, values = {}) {
 function handleUserFeatControlChange(row) {
   window.UserContent?.invalidateGrants?.();
   syncUserFeatMasteryExclusion();
+  // 職業的武器精通選單也避開專長列已選的武器（class-features-ui.js）。
+  if (typeof syncClassPickChoices === "function") syncClassPickChoices();
   refreshFeatDerivedEffects();
   window.updateWeaponMasteryBadges?.();
   if (typeof updateClassFeatureChoiceReminder === "function") updateClassFeatureChoiceReminder();
   scheduleSaveAllFields();
 }
 
-/** 缺項提醒：可用的自訂專長列，選項還沒選（或選的值已不在清單）、武器精通沒選完。 */
+/**
+ * 缺項提醒：可用的自訂專長列，選項還沒選（或選的值已不在清單）、武器精通沒選完或和其他精通重複。
+ * 開頭寫專長列的位置（「４級專長的元素親和：…」，字樣是專長列的標題，由 getDerivedFeatRowLabel／「專長N」產生），
+ * 同一個可重複專長在兩格時分得出是哪一格。
+ */
 function getUserFeatChoiceIssues() {
   const issues = [];
-  getFeatUsageEntries().filter(entry => entry.usable && window.getFeatRules?.(entry.value)?.source === "user").forEach(entry => {
+  const classMasteries = typeof getWeaponMasteryPickControls === "function"
+    ? getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)).map(select => select.value).filter(Boolean) : [];
+  const entries = getFeatUsageEntries().filter(entry => entry.usable && window.getFeatRules?.(entry.value)?.source === "user");
+  const userMasteries = entries.flatMap(entry => getUserFeatRowChoice(entry.row).masteries);
+  entries.forEach(entry => {
     const rule = window.getFeatRules(entry.value);
-    const name = window.getFeatName(entry.value);
+    const place = entry.row.querySelector(".feat-row-head label")?.textContent.trim() || "";
+    const lead = `${place ? `${place}的` : ""}${window.getFeatName(entry.value)}：`;
     const option = getUserFeatFields(entry.row, "option")[0];
     const base = { tab: "basic", selector: "#feats-area", expandFeatSelector: `#${entry.select.id}` };
     if (rule.choice && option && (!option.value || isUserFeatValueStale(option))) issues.push({ ...base,
-      message: isUserFeatValueStale(option) ? `${name}選的${rule.choice.label}已不在清單，請重選。` : `${name}的${rule.choice.label}尚未選擇。`,
+      message: isUserFeatValueStale(option) ? `${lead}選的${rule.choice.label}已不在清單，請重選。` : `${lead}${rule.choice.label}尚未選擇。`,
       highlightSelector: `#${option.id}`, focusSelector: `#${option.id}` });
     const count = rule.grants?.weaponMastery || 0;
     const masteries = getUserFeatFields(entry.row, "mastery").slice(0, count);
     const missing = masteries.find(select => !select.value || isUserFeatValueStale(select));
     if (count && missing) issues.push({ ...base,
-      message: `${name}的武器精通尚未選完（${masteries.filter(select => select.value && !isUserFeatValueStale(select)).length}/${count}）。`,
+      message: `${lead}武器精通尚未選完（${masteries.filter(select => select.value && !isUserFeatValueStale(select)).length}/${count}）。`,
       highlightSelector: masteries.map(select => `#${select.id}`).join(", "), focusSelector: `#${missing.id}` });
+    // 既有資料兩邊選了同一把武器：保留兩邊的值，提醒改選。
+    const duplicate = masteries.find(select => select.value && (classMasteries.includes(select.value)
+      || userMasteries.filter(name => name === select.value).length > 1));
+    if (duplicate) issues.push({ ...base, message: `${lead}武器精通「${duplicate.value}」和其他精通重複，請改選。`,
+      highlightSelector: `#${duplicate.id}`, focusSelector: `#${duplicate.id}` });
   });
   return issues;
 }

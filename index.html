@@ -2423,6 +2423,8 @@ let pendingDerivedChecksLoad = null;
 let saveProficiencyClass = "";
 // 角色卡自訂內容目前給的豁免熟練（syncUserGrantedSaves 比對用）。
 let userGrantedSaves = new Set();
+// 其中由程式勾上的那幾項（勾之前已經勾著的不算）：只有這幾項在來源消失時取消。存在角色資料 __userGrantedSaves。
+let userTickedSaves = new Set();
 function flushCharacterUpdates() {
   const previousDepth = characterUpdateDepth;
   try {
@@ -3471,26 +3473,45 @@ function syncClassSaveProficiencies() {
   saveProficiencyClass = selectedClass;
 }
 
-// 角色卡自訂內容（user-content.js 的 grants.saves）給的豁免熟練：照職業豁免的做法，來源出現時勾上、來源消失時取消
-// （職業也給的那一項不動），玩家另外勾的保留。載入角色時不動勾選框，只記下目前的來源（finishDerivedChecksLoad）。
+// 角色卡自訂內容（user-content.js 的 grants.saves）給的豁免熟練：照職業豁免的做法，來源出現時勾上、來源消失時取消。
+// 只取消程式勾上的（userTickedSaves，存在角色資料）：來源出現前玩家已經勾著的、職業也給的都不動；玩家自己點過那一格後也不再算程式勾的。
+// 載入角色時不動勾選框，只記下目前的來源（finishDerivedChecksLoad）。
 const getUserContentSaves = () => new Set(window.UserContent?.getActiveGrants?.().saves || []);
+const USER_TICKED_SAVES_STATE_KEY = "__userGrantedSaves";
 
 function syncUserGrantedSaves() {
   if (!derivedChecksReady || characterStateLoadDepth) return;
   const next = getUserContentSaves();
   const classSaves = new Set(getClassSaveProficiencies(document.getElementById("class")?.value || ""));
   let changed = false;
-  const setChecked = (ability, checked) => {
+  userGrantedSaves.forEach(ability => {
+    if (next.has(ability) || !userTickedSaves.has(ability)) return;
+    userTickedSaves.delete(ability);
     const checkbox = document.getElementById("prof-" + ability);
-    if (!checkbox || checkbox.checked === checked) return;
-    checkbox.checked = checked;
+    if (!checkbox?.checked || classSaves.has(ability)) return;
+    checkbox.checked = false;
     changed = true;
-  };
-  userGrantedSaves.forEach(ability => { if (!next.has(ability) && !classSaves.has(ability)) setChecked(ability, false); });
-  next.forEach(ability => { if (!userGrantedSaves.has(ability)) setChecked(ability, true); });
+  });
+  next.forEach(ability => {
+    if (userGrantedSaves.has(ability)) return;
+    const checkbox = document.getElementById("prof-" + ability);
+    if (!checkbox || checkbox.checked) return;
+    checkbox.checked = true;
+    userTickedSaves.add(ability);
+    changed = true;
+  });
   userGrantedSaves = next;
-  if (changed) refreshDerivedChecks();
+  if (changed) {
+    refreshDerivedChecks();
+    scheduleSaveAllFields();
+  }
 }
+
+// 玩家自己點了豁免熟練勾選框：那一格不再算程式勾的。
+document.addEventListener("change", event => {
+  const match = /^prof-(str|dex|con|int|wis|cha)$/u.exec(event.target?.id || "");
+  if (match && event.isTrusted) userTickedSaves.delete(match[1]);
+}, true);
 
 function enforceSkillRankExclusivity(changedInput) {
   const skill = changedInput?.dataset?.skillRank;
@@ -6028,7 +6049,8 @@ function validateCharacterState(data) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
   // 自訂專長：任何一項不合格（格式、ID、字數或數量超過上限）就整份拒絕，不覆寫原存檔。
-  if (Object.hasOwn(data, "__userContent") && !window.UserContent?.normalize(data.__userContent)) {
+  if ((Object.hasOwn(data, "__userContent") && !window.UserContent?.normalize(data.__userContent))
+    || (Object.hasOwn(data, USER_TICKED_SAVES_STATE_KEY) && !window.UserContent?.normalizeTickedSaves(data[USER_TICKED_SAVES_STATE_KEY]))) {
     const error = new TypeError("自訂子職或專長的資料不正確或超過上限");
     error.userContentInvalid = true;
     throw error;
@@ -6254,6 +6276,8 @@ function collectStateObject(options = {}) {
   // 角色卡上的自訂專長（user-content.js）；沒有自訂內容時不寫。
   const userContent = window.UserContent?.getState();
   if (userContent) data.__userContent = userContent;
+  // 自訂內容自動勾上的豁免（syncUserGrantedSaves）；沒有時不寫。
+  if (userTickedSaves.size) data[USER_TICKED_SAVES_STATE_KEY] = SAVE_ABILITY_IDS.filter(ability => userTickedSaves.has(ability));
   // 自動與自行管理兩套專長都存：自行管理那套不論模式都寫入；自行管理時另存自動那套來源列的魔法學徒子選項。
   data.__managedFeatRows = collectManagedFeatRows();
   Object.assign(data, getStoredAutomaticFeatMagicValues());
@@ -6513,6 +6537,7 @@ function applyStateObjectNow(data) {
     // 自訂專長要在設任何欄位之前掛上，專長選單與自訂背景的起源專長才有選項可還原；
     // 沒有 __userContent 的角色會清掉上一張角色的自訂內容。
     window.UserContent?.apply(data.__userContent);
+    userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);

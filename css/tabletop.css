@@ -1175,8 +1175,23 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 }
 
 .user-content-form textarea {
-  min-height: 5rem;
+  min-height: 0;
   resize: vertical;
+}
+
+/* 效果名稱比照行內控制項的小尺寸；說明預設 3 行（rows），可往下拉長。 */
+.user-content-form .user-content-item:not(.user-content-item--action) input[type="text"] {
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  padding: 5px 8px;
+  font-size: max(var(--ios-control-font-floor), 0.9rem);
+}
+
+.user-content-form .user-content-item textarea {
+  padding: 6px 8px;
+  font-size: max(var(--ios-control-font-floor), 0.9rem);
+  line-height: 1.5;
 }
 
 .user-content-box,
@@ -1308,6 +1323,14 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+}
+
+/* 名額的文字和數字框垂直置中（label 不帶全站 label 的區塊排版與下邊距）。 */
+.user-content-form .user-content-count > label {
+  display: inline;
+  width: auto;
+  margin: 0;
+  line-height: 1.3;
 }
 
 .user-content-resource-fields {

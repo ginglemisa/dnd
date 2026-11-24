@@ -196,7 +196,8 @@ function syncClassPickChoices() {
     if (slot) slot.hidden = !visible;
     const taken = new Set([...controls.filter(other => other !== select && other.dataset.classPick === select.dataset.classPick && !isClassPickSlotHidden(other))
       .map(other => other.value), ...userPicks].filter(Boolean));
-    Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value); });
+    // 目前選的值即使重複也保留可選（既有資料不靜默清掉，由缺項提醒請玩家改選）。
+    Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value) && option.value !== select.value; });
     const view = slot?.querySelector("[data-weapon-rule-kind]");
     const mastery = getWeaponMasteryWeapon(select.value)?.精通 || "";
     if (view) {
