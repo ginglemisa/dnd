@@ -199,6 +199,9 @@ features:
         name: 強力施法
         text: |
           以牧師戲法造成傷害時，將感知調整值加到傷害中。
+  - level: 7
+    text: |
+      **神聖火花補充：**7 級起，改擲 2d8，再加上感知調整值。
   - id: cleric-ability-score-improvement-8
     level: 8
     name: 屬性值提升
