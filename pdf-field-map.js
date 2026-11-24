@@ -765,6 +765,19 @@
     return duration ? `持續:${duration}` : '';
   }
 
+  // 法術列備註欄開頭的免費施放標示，讀角色法術清單已算好的 castMode／freeUses／freeUsesRecover（spell-sources.js），
+  // 不另推規則：隨意施放寫「隨意」（升環才耗法術位的寫「隨意(升環耗位)」），有免費次數寫「免費N/長休」或「免費N/短休」。
+  function getSpellFreeUseLabel(entry, state) {
+    const castMode = String(entry?.castMode || '');
+    if (castMode === 'at-will') return '隨意';
+    if (castMode === 'at-will-or-slot') return '隨意(升環耗位)';
+    const count = entry?.freeUses === 'proficiency'
+      ? getProficiencyBonusNumberByLevel(state?.level)
+      : Number(entry?.freeUses);
+    if (!Number.isInteger(count) || count < 1) return '';
+    return `免費${count}/${entry.freeUsesRecover === 'short' ? '短休' : '長休'}`;
+  }
+
   function buildSpellRows(state) {
     if (state.__spellManagement?.version === 2 && Array.isArray(state.__spellManagement.entries)) {
       return state.__spellManagement.entries.flatMap((entry, idx) => {
@@ -773,7 +786,7 @@
         if (!spell) return [];
         if (typeof globalScope.SpellManagement?.isEntryAvailable === 'function'
           && !globalScope.SpellManagement.isEntryAvailable(entry, { state })) return [];
-        return [{ idx, level: spell.level, classKey: entry.spellClass || state.class || '', spellId }];
+        return [{ idx, level: spell.level, classKey: entry.spellClass || state.class || '', spellId, freeLabel: getSpellFreeUseLabel(entry, state) }];
       }).sort((a, b) => a.level - b.level || a.idx - b.idx);
     }
     // Legacy saved characters remain readable by the standalone PDF mapper.
@@ -1423,6 +1436,7 @@ function isWeaponRowEmpty(payload, slot) {
         // widths and chooses either the comfortable or smaller single-line
         // style for the selected template.
         payload[`note${xx}`] = [
+          row.freeLabel || '',
           convertSpellSchoolForNote(header.school),
           convertDurationForNote(header.duration)
         ].filter(Boolean).join(' | ');
@@ -1440,7 +1454,8 @@ function isWeaponRowEmpty(payload, slot) {
     }
     if (remainingSpellRows.length > 0) {
       const remainingSpellText = remainingSpellRows
-        .map((row) => `${row.customSpell?.nameZh || getCanonicalSpell(row.spellId)?.nameZh || ''}(${row.level})`)
+        // 可免費或隨意施放的法術在名稱後加「*」，次數見角色卡。
+        .map((row) => `${row.customSpell?.nameZh || getCanonicalSpell(row.spellId)?.nameZh || ''}(${row.level})${row.freeLabel ? '*' : ''}`)
         .join('、');
       extraNotes.push(`其他準備法術：${remainingSpellText}。`);
     }

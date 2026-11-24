@@ -1318,6 +1318,30 @@ async function verifyPdf(page, fieldsOnly) {
       if (Object.keys(official).some(name => /^(?:attack-wp-name|tohit|dmg-type|note)7$/.test(name))) throw new Error(`Official PDF has six attack rows: ${outputMode}`);
       if (official["attack-wp-name1"] !== shared["attack-weap-name-1"] || official.GP !== "15") throw new Error(`Official PDF attacks and coins: ${outputMode}`);
     }
+    // 免費或隨意施放的法術：法術列備註欄開頭寫次數與恢復時機（讀角色法術清單的 castMode／freeUses），
+    // 放不下而移到備註的法術名稱後加「*」。
+    {
+      const freeEntries = [
+        { spellId: "magic-missile", castMode: "at-will-or-slot" },
+        { spellId: "fireball", castMode: "free-or-slot", freeUses: 1, freeUsesRecover: "short" },
+        { spellId: "hunters-mark", castMode: "free-or-slot", freeUses: 4 },
+        { spellId: "mage-armor", castMode: "at-will" },
+        { spellId: "misty-step", castMode: "free-or-slot", freeUses: "proficiency" },
+        { spellId: "shield" }
+      ];
+      const freeState = { class: "wizard", level: "18", __spellManagement: { version: 2, manual: true, entries: freeEntries } };
+      const freePayload = buildPdfFieldPayload(freeState);
+      const noteFor = spellId => {
+        const row = Object.keys(freePayload).find(key => /^sp-name-\d+$/.test(key) && freePayload[key] === SpellCatalog.getSpell(spellId).nameZh);
+        return row ? String(freePayload[`note${row.slice("sp-name-".length)}`] || "").split(" | ")[0] : null;
+      };
+      const freeLabels = ["magic-missile", "fireball", "hunters-mark", "mage-armor", "misty-step"].map(noteFor).join(",");
+      if (freeLabels !== "隨意(升環耗位),免費1/短休,免費4/長休,隨意,免費6/長休") throw new Error(`PDF spell notes start with the free-cast label: ${freeLabels}`);
+      if (/^(?:隨意|免費)/u.test(noteFor("shield") || "")) throw new Error("PDF spells without free casts keep the usual note");
+      const overflowEntries = [...SpellCatalog.getAllSpells().filter(spell => spell.level === 1).slice(0, 19).map(({ spellId }) => ({ spellId })), ...freeEntries.slice(1, 2)];
+      const overflowPayload = buildPdfFieldPayload({ ...freeState, __spellManagement: { version: 2, manual: true, entries: overflowEntries } });
+      if (!overflowPayload.extra1.includes(`${SpellCatalog.getSpell("fireball").nameZh}(3)*`)) throw new Error(`PDF stars an overflowed free-cast spell: ${overflowPayload.extra1}`);
+    }
     // Official languages start with Common and take the rogue and ranger
     // class languages out of class features; third-party output is unchanged.
     for (const [state, languages, classLine] of [
