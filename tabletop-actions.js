@@ -242,15 +242,12 @@
     const beast = globalScope.TabletopMode?.getDruidForm?.();
     // 自動計算時依跑團狀態重算：野獸形態的力量與敏捷（含依變身選擇生效的屬性物品），橡棍術持續效果（不看角色卡的「☐橡棍術」），
     // 以及魔法物品效果（荒野形態時跟著每一格的選擇：那一手選持用時魔法武器的加值、額外傷害骰、傷害類型照算）。
-    const beastModifier = ability => {
-      const value = Number.parseInt(globalScope.TabletopMode?.getDruidEffectiveValue?.(`${ability}-mod`, "") ?? "", 10);
-      return Number.isFinite(value) ? value : globalScope.calculateAbilityModifier(beast.abilities[ability]);
-    };
+    // 野獸的屬性由 index.html 的 getTabletopAttackAbilityModifiers 取得（「徒手」說明共用）。
     const projected = globalScope.isWeaponAttackAutomationEnabled?.()
       ? globalScope.calculateHandAttacks?.({
         shillelaghHand: globalScope.TabletopMode?.getActiveShillelaghHand?.() ?? null,
         magicEffects: globalScope.TabletopMode?.getMagicEffects?.() || undefined,
-        ...(beast ? { strModifier: beastModifier("str"), dexModifier: beastModifier("dex") } : {})
+        ...(globalScope.getTabletopAttackAbilityModifiers?.() || {})
       })?.find(item => item.key === hand)
       : null;
     // 防禦者的加值分配：荒野形態時不顯示步進器（武器加值依變身選擇照算）。
@@ -341,9 +338,10 @@
     const item = createElement("div", "tabletop-weapon-field");
     const description = createElement("dd");
     const displayValue = value || "—";
-    // 沒有骰子的固定傷害（徒手的「4鈍擊」）只顯示數值，不做成擲骰按鈕。
-    if (rollType === "damage" && value && !getDamageRollExpression(value)) rollType = "";
-    if (rollType) {
+    // 沒有骰子的固定傷害（徒手的「4鈍擊」）：和其他格子一樣的外框，但不是按鈕、不能擲。
+    if (rollType === "damage" && value && !getDamageRollExpression(value)) {
+      description.appendChild(createElement("span", "tabletop-inline-roll tabletop-inline-roll--static", displayValue));
+    } else if (rollType) {
       const button = createElement("button", "tabletop-inline-roll", displayValue);
       button.type = "button";
       const modifier = rollType === "hit" ? parseModifier(value) : null;
@@ -402,15 +400,33 @@
       });
       field.append(caption, select);
       content.appendChild(field);
-      return { hand, caption, select };
+      // 臨時武器的「投擲」：這一手選了臨時武器才出現，寫回裝備頁同一個勾選（mainHandImprovisedThrown／offHandImprovisedThrown）。
+      const throwId = `${hand.id}ImprovisedThrown`;
+      const throwRow = createElement("label", "tabletop-weapon-switch__throw");
+      const throwInput = createElement("input");
+      throwInput.type = "checkbox";
+      throwInput.dataset.stateTransient = "true";
+      throwRow.append(throwInput, document.createTextNode("投擲"));
+      throwInput.addEventListener("change", () => {
+        const source = document.getElementById(throwId);
+        if (!source) return;
+        source.checked = throwInput.checked;
+        source.dispatchEvent(new Event("change", { bubbles: true }));
+        sync();
+      });
+      content.appendChild(throwRow);
+      return { hand, caption, select, throwId, throwRow, throwInput };
     });
     const note = createElement("p", "tabletop-panel-intro");
     content.appendChild(note);
     function sync() {
       fields.forEach(field => {
-        const { hand, caption, select } = field;
+        const { hand, caption, select, throwId, throwRow, throwInput } = field;
         const source = document.getElementById(hand.id);
         caption.textContent = hand.label();
+        throwRow.hidden = !source || source.disabled || !globalScope.isImprovisedWeaponName?.(source.value);
+        throwInput.checked = document.getElementById(throwId)?.checked === true;
+        throwInput.setAttribute("aria-label", `${hand.label()}的臨時武器用投擲`);
         const options = Array.from(source?.options || []);
         // 內容沒變時不重建，避免打斷正在操作的下拉。
         const signature = JSON.stringify([source?.disabled, source?.selectedIndex, options.map(option => [option.value, option.textContent, option.disabled])]);

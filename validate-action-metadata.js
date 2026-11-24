@@ -4736,6 +4736,32 @@ async function verifyUnarmedStrikes(browser, url) {
     await page.click("#tabletop-action-tab-action");
     await page.waitForFunction(() => document.querySelectorAll("#tabletop-weapon-summary .tabletop-weapon-attack-card dd")[2]?.textContent === "4鈍擊", null, { timeout: 5000 });
     assert.equal(await page.locator("#tabletop-weapon-summary .tabletop-weapon-attack-card dd").nth(2).locator("button").count(), 0, "a flat damage is not a dice button");
+    // 固定傷害和同一列的命中一樣是有外框、垂直置中的格子，只是不能按。
+    assert.deepEqual(await page.evaluate(() => {
+      const card = document.querySelector("#tabletop-weapon-summary .tabletop-weapon-attack-card");
+      const [hit, damage] = [card.querySelectorAll("dd")[1].firstElementChild, card.querySelectorAll("dd")[2].firstElementChild];
+      const box = element => element.getBoundingClientRect();
+      const style = getComputedStyle(damage);
+      return [damage.classList.contains("tabletop-inline-roll--static"), style.borderTopStyle !== "none" && parseFloat(style.borderTopWidth) > 0,
+        Math.abs(box(hit).height - box(damage).height) <= 1, Math.abs(box(hit).top - box(damage).top) <= 1, style.alignItems, style.cursor];
+    }), [true, true, true, true, "center", "default"], "the flat damage cell matches the hit cell");
+    // 更換武器視窗：選了臨時武器的那一手下面有「投擲」勾選，和裝備頁同一個欄位。
+    await page.locator("#tabletop-weapon-summary [data-weapon-switch]").first().click();
+    const switchDialog = page.locator(".app-dialog", { hasText: "更換武器" });
+    await switchDialog.waitFor();
+    const throwRows = switchDialog.locator(".tabletop-weapon-switch__throw");
+    assert.deepEqual(await throwRows.evaluateAll(rows => rows.map(row => row.hidden)), [true, true], "the throw toggle stays hidden without an improvised weapon");
+    await switchDialog.locator("select").first().selectOption("臨時武器");
+    assert.deepEqual(await throwRows.evaluateAll(rows => rows.map(row => row.hidden)), [false, true], "choosing an improvised weapon shows its throw toggle");
+    await throwRows.first().locator("input").check();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("mainHandImprovisedThrown").checked, document.getElementById("atk-main-name").value]),
+      [true, "臨時武器（投擲）"], "the dialog toggle writes the equipment-page tick");
+    await page.evaluate(() => { const toggle = document.getElementById("mainHandImprovisedThrown"); toggle.checked = false; toggle.dispatchEvent(new Event("change", { bubbles: true })); });
+    await switchDialog.locator("select").first().focus();
+    assert.equal(await throwRows.first().locator("input").isChecked(), false, "the dialog follows the equipment-page tick");
+    await switchDialog.locator("select").first().selectOption("徒手");
+    await switchDialog.getByRole("button", { name: "完成" }).click();
+    await switchDialog.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => dropHeldEquipment()), null, "an unarmed hand drops nothing");
     await page.evaluate(() => TabletopMode.setMode("sheet"));
 
@@ -4749,6 +4775,64 @@ async function verifyUnarmedStrikes(browser, url) {
         return [option.userContent, option.dice];
       } finally { delete action.dice; }
     }, { ...base, str: "13", "feat-choice-fighter-level-4": "擒抱者" }), [true, "1d4"], "a built-in feat button with dice uses the custom-feat dice renderer");
+    // 讀檔時徒手與武藝照職業對換（唯一的讀檔轉換）；其他對不上的值照舊。
+    assert.deepEqual(await rows({ mainHand: "武藝", offHand: "武藝" }).then(result => result.map(row => row[0])), ["徒手", "徒手"], "a fighter's saved 武藝 loads as 徒手");
+    assert.deepEqual(await rows({ class: "monk", mainHand: "徒手" }).then(result => result[0][0]), "武藝", "a monk's saved 徒手 loads as 武藝");
+
+    // 臨時武器的傷害類型只認鈍擊、穿刺、揮砍（讀取時退回預設，同其他傷害類型欄位），不合格的字串只當資料、不執行。
+    for (const value of ["fire", "<img src=x onerror=window.__improvised=1>"]) {
+      assert.deepEqual(await rows({ mainHand: "臨時武器", improvisedDamageType: value }).then(result => result[0][2]), "1d4+3鈍擊", `${value} falls back to bludgeoning`);
+    }
+    assert.equal(await page.evaluate(() => Boolean(window.__improvised) || Boolean(document.querySelector("#equipment-loadout-summary-content img"))), false);
+
+    // 契約那一手：徒手、臨時武器是近戰攻擊，只是不能當契約武器。
+    await page.evaluate(state => applyStateObject(state), { ...base, class: "warlock", level: "3", cha: "16", "eldritch-invocation-0-1": true, mainHandPactWeapon: true, mainHand: "徒手" });
+    assert.equal(await page.evaluate(() => document.getElementById("mainHand").selectedOptions[0].textContent), "徒手（不能當契約武器）");
+
+    // 副手徒手的裝備摘要和攻擊列一致：不加力量時只寫 1。
+    await rows({ offHand: "徒手" });
+    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /徒手：\s*近戰、1＋力量 鈍擊[\s\S]*徒手：\s*近戰、1 鈍擊/u, "the off-hand summary drops 力量 like the attack row");
+
+    // 角色卡動作頁正打開「徒手」的說明時，改力量或換武器會跟著更新。
+    await rows();
+    await page.evaluate(() => showTab("actions"));
+    await page.locator('#action-option-grid [data-action-option-key="unarmed"]').click();
+    const sheetUnarmedLine = () => page.evaluate(() => document.querySelector("#action-description .action-description-copy").textContent.split("\n").pop());
+    assert.equal(await sheetUnarmedLine(), "目前（徒手）：命中 +5，傷害 4鈍擊。");
+    await page.evaluate(() => { const str = document.getElementById("str"); str.value = "18"; str.dispatchEvent(new Event("input", { bubbles: true })); str.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForFunction(() => document.querySelector("#action-description .action-description-copy").textContent.endsWith("命中 +6，傷害 5鈍擊。"), null, { timeout: 3000 });
+    await page.evaluate(() => showTab("basic"));
+
+    // 荒野形態的進階裝備欄：投擲的臨時武器標「（投擲）」，徒手不列。
+    await page.evaluate(state => {
+      applyStateObject(state);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 2);
+      TabletopMode.commitDruidOperation("known", { keys: ["wolf"] }, TabletopMode.getDruidContext().token);
+      void TabletopDruid.openOperation("shape");
+    }, { ...base, class: "druid", level: "2", mainHand: "徒手", offHand: "臨時武器", offHandImprovisedThrown: true });
+    const druidAdvanced = page.locator(".app-dialog .druid-advanced");
+    await druidAdvanced.waitFor({ state: "attached" });
+    assert.deepEqual(await druidAdvanced.evaluate(node => [node.textContent.includes("副手：臨時武器（投擲）"), node.textContent.includes("主手：")]), [true, false],
+      "wild shape lists the thrown improvised weapon and skips the empty hand");
+    await page.locator(".app-dialog").filter({ has: page.locator(".druid-advanced") }).getByRole("button", { name: "取消", exact: true }).click();
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+
+    // 荒野形態：跑團的「徒手」說明照武器卡用野獸的屬性（德魯伊力量 16，狼力量 14），角色卡仍用角色的力量。
+    const wolf = await page.evaluate(async state => {
+      applyStateObject(state);
+      TabletopMode.setMode("tabletop");
+      const context = () => TabletopMode.getDruidContext();
+      TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 2);
+      TabletopMode.commitDruidOperation("known", { keys: ["wolf"] }, context().token);
+      TabletopMode.commitDruidOperation("shape", { key: "wolf", equipment: { armor: "merge", main: "merge", off: "merge", other: "merge" } }, context().token);
+      const line = options => options.find(option => option.key === "unarmed").description.split("\n").pop();
+      const result = [line(ActionPanel.getTabletopOptions("basic")), line(ActionPanel.getOptions("basic"))];
+      TabletopMode.commitDruidOperation("end", {}, context().token);
+      TabletopMode.setMode("sheet");
+      return result;
+    }, { ...base, class: "druid", level: "2", str: "16", mainHand: "" });
+    assert.deepEqual(wolf, ["目前（徒手）：命中 +4，傷害 3鈍擊。", "目前（徒手）：命中 +5，傷害 4鈍擊。"], "wild shape uses the beast's Strength for the tabletop description");
     assert.deepEqual(errors, [], "unarmed strike errors");
   } finally {
     await page.close();

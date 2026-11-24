@@ -473,10 +473,22 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] #tabletop-panel-resources 
   box-shadow: none;
 }
 
-#tabletop-panel-actions .tabletop-inline-roll:disabled {
+#tabletop-panel-actions .tabletop-inline-roll:disabled,
+#tabletop-panel-actions .tabletop-inline-roll--static {
   background: var(--surface-muted);
   color: var(--text);
   cursor: default;
+}
+
+/* 更換武器視窗：臨時武器的「投擲」勾選，接在那一手的下拉下面。 */
+.tabletop-weapon-switch__throw:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  justify-self: start;
+  min-height: 2rem;
+  font-size: var(--fs-sm);
+  font-weight: 700;
 }
 
 :where(html:not([data-ui-theme="warm"])) #tabletop-panel-actions .tabletop-inline-roll:disabled {

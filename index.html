@@ -125,7 +125,7 @@
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261124-feats-additions">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261113-info-icon">
-  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261120-mastery-options">
+  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-unarmed">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
@@ -4103,11 +4103,13 @@ function withKeptMagicOption(sections, keepValue, suffix) {
 function filterPactWeaponSections(sections, keepValue) {
   const isMelee = name => name === MONK_UNARMED_NAME
     || (!isFixedHandChoice(name) && Boolean(getWeaponByName(name)) && !isRangedWeapon(getWeaponByName(name)));
+  // 徒手、臨時武器是近戰攻擊，只是不能當契約武器。
+  const notPactText = name => isFixedHandChoice(name) ? "（不能當契約武器）" : "（不是近戰武器）";
   return withKeptMagicOption(sections, keepValue, isMelee(keepValue) ? "（契約武器，沒有魔法加值）" : "（不是近戰武器）").map(section => ({
     ...section,
     items: section.items.flatMap(item => {
       if (item.基本款 || isMelee(item.名稱)) return [item];
-      return keepValue && item.名稱 === keepValue ? [{ ...item, 選項文字: `${item.名稱}（不是近戰武器）` }] : [];
+      return keepValue && item.名稱 === keepValue ? [{ ...item, 選項文字: `${item.名稱}${notPactText(item.名稱)}` }] : [];
     })
   })).filter(section => section.items.length > 0);
 }
@@ -5236,7 +5238,8 @@ function updateEquipmentLoadoutSummary() {
       strMod: getModifier("str"), dexMod: getModifier("dex"), hasTwoWeaponFighting: hasTwoWeaponFightingStyleFeat(), damageTypeChoice: kind
     }).details : null;
     const ownType = unarmed ? unarmed.originalDamageType : getWeaponOwnDamageType(weapon);
-    const handDie = unarmed ? (unarmed.baseDamage === "1" ? "1＋力量" : unarmed.baseDamage)
+    // 沒有徒手骰時寫「1＋力量」；副手不加調整值時只寫「1」，和攻擊列一致。
+    const handDie = unarmed ? (unarmed.baseDamage === "1" ? (unarmed.damageModifier === null ? "1" : `1＋${unarmed.abilityLabel}`) : unarmed.baseDamage)
       : getHandVersatileDie(weapon, hand) || weapon.傷害.split(/\s+/u)[0];
     if (!kind) return `${handDie} ${ownType}${extraDamageText(hand, ownType)}`;
     const die = kind === "shillelagh"
@@ -5556,12 +5559,28 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
 }
 
 /**
- * 不看兩手拿什麼的徒手打擊數值（動作面板「徒手」的說明，角色卡與跑團共用）：當成主手選了徒手（武僧是武藝）來算，
- * 魔法物品的徒手效果取穿戴中的（getActiveMagicEffects().unarmedStrike）。回傳 { name, hit, damage }；自動計算關閉時回傳 null。
+ * 跑團武器攻擊用的力量、敏捷調整值：荒野形態時是野獸的（跑團的有效值，含依變身選擇生效的屬性物品；沒有時用野獸的屬性值），
+ * 回傳 { strModifier, dexModifier }；不是荒野形態時回傳 {}（用角色卡的）。跑團武器卡與「徒手」說明共用。
  */
-function getUnarmedStrikeSummary() {
+function getTabletopAttackAbilityModifiers() {
+  const beast = window.TabletopMode?.getDruidForm?.();
+  if (!beast) return {};
+  const modifier = ability => {
+    const value = Number.parseInt(window.TabletopMode?.getDruidEffectiveValue?.(`${ability}-mod`, "") ?? "", 10);
+    return Number.isFinite(value) ? value : calculateAbilityModifier(beast.abilities[ability]);
+  };
+  return { strModifier: modifier("str"), dexModifier: modifier("dex") };
+}
+
+/**
+ * 不看兩手拿什麼的徒手打擊數值（動作面板「徒手」的說明，角色卡與跑團共用）：當成主手選了徒手（武僧是武藝）來算，
+ * 魔法物品的徒手效果取穿戴中的（unarmedStrike）。options.tabletop 時照跑團武器卡：荒野形態用野獸的屬性，魔法物品依變身時每一格的選擇。
+ * 回傳 { name, hit, damage }；自動計算關閉時回傳 null。
+ */
+function getUnarmedStrikeSummary({ tabletop = false } = {}) {
   if (!isWeaponAttackAutomationEnabled()) return null;
-  const magicEffects = getActiveMagicEffects();
+  const magicEffects = (tabletop && window.TabletopMode?.getMagicEffects?.()) || getActiveMagicEffects();
+  const abilities = tabletop ? getTabletopAttackAbilityModifiers() : {};
   const strike = magicEffects.unarmedStrike;
   const magicHand = strike ? {
     attack: strike.attack, damage: strike.damage, label: strike.label,
@@ -5572,7 +5591,7 @@ function getUnarmedStrikeSummary() {
   const weapon = monk ? getMonkMartialArtsWeapon() : getFixedHandChoiceWeapons()[0];
   const result = calculateUnarmedAttack({
     hand: { key: "main", usesMainHandRules: true }, weapon, magicHand, magicEffects,
-    strMod: getModifier("str"), dexMod: getModifier("dex"), hasTwoWeaponFighting: false,
+    strMod: abilities.strModifier ?? getModifier("str"), dexMod: abilities.dexModifier ?? getModifier("dex"), hasTwoWeaponFighting: false,
     damageTypeChoice: monk && isMonkUnarmedDamageChoiceAvailable() ? "monk" : ""
   });
   return { name: result.name, hit: result.hit, damage: result.damage };
@@ -5609,10 +5628,13 @@ function renderHandAttacks(options = {}) {
     updateWeaponAutomationUI();
   }
   syncClassFeatureAttackNotes();
+  // 動作頁正打開「徒手」的說明時，數值跟著攻擊列更新。
+  window.ActionPanel?.refreshUnarmedDescription?.();
 }
 
 function updateWeaponAutomationUI() {
   const automated = isWeaponAttackAutomationEnabled();
+  window.ActionPanel?.refreshUnarmedDescription?.();
   const status = document.getElementById("weapon-automation-status");
   if (status) {
     status.textContent = automated
@@ -6734,6 +6756,11 @@ function applyStateObjectNow(data) {
   data = normalizeLegacyPactWeaponDamage(data);
   // 舊資料沒有角色卡的橡棍術開關：維持舊版自動套用（auto）。
   if (!Object.hasOwn(data, "shillelaghWeaponHand")) data = { ...data, shillelaghWeaponHand: "auto" };
+  // 徒手與武藝一一對應：讀檔時照職業對換（非武僧的「武藝」變「徒手」、武僧的「徒手」變「武藝」），是裝備欄位讀檔不轉換的唯一例外。
+  const unarmedChoice = data.class === "monk" ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
+  ["mainHand", "offHand"].forEach(id => {
+    if (isUnarmedHandChoice(data[id]) && data[id] !== unarmedChoice) data = { ...data, [id]: unarmedChoice };
+  });
   // 臨時武器的「投擲」勾選：沒有這個欄位（舊資料、分享省略的 false）等於沒勾，不留上一張角色的勾選。
   Object.values(IMPROVISED_THROWN_TOGGLES).forEach(id => { if (!Object.hasOwn(data, id)) data = { ...data, [id]: false }; });
   const prevAutosaveSuspended = autosaveSuspended;

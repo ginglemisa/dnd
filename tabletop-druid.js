@@ -429,7 +429,9 @@
     for (const [key, label, field] of [["armor", "護甲", "armor"], ["main", "主手", "mainHand"], ["off", "副手", "offHand"], ["other", "其他裝備", ""]]) {
       const fieldValue = field ? document.getElementById(field)?.value || "" : "";
       // 徒手、武藝表示這隻手空著，不是裝備。
-      const equipped = key === "off" && main2Shield ? globalScope.getMain2ShieldLabel?.() || "盾牌" : (globalScope.isEmptyHandChoice?.(fieldValue) ? "" : fieldValue);
+      // 投擲的臨時武器寫「臨時武器（投擲）」。
+      const handValue = (key === "main" || key === "off") && fieldValue ? globalScope.getHandDisplayName?.(key, fieldValue) ?? fieldValue : fieldValue;
+      const equipped = key === "off" && main2Shield ? globalScope.getMain2ShieldLabel?.() || "盾牌" : (globalScope.isEmptyHandChoice?.(fieldValue) ? "" : handValue);
       // 沒裝備的欄位不列出，送出「融入」（沒有東西可穿戴或掉落）。
       if (field && !equipped) { equipment[key] = { value: "merge" }; continue; }
       equipment[key] = selectField(advancedBody, `${label}${equipped ? `：${equipped}` : ""}`, [

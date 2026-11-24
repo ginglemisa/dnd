@@ -691,10 +691,11 @@ function getButtonLabel(option) {
 
   // 「徒手」的說明接上目前的數值：和攻擊列同一個計算（index.html 的 getUnarmedStrikeSummary，角色卡與跑團共用），武器攻擊自動化關閉時不接。
   // 說明顯示時（renderDescription）再算一次，按鈕列建好之後屬性或裝備改了也是目前的數值。
-  function withUnarmedStrikeNumbers(option) {
+  // tabletop：跑團的說明照武器卡（荒野形態用野獸的屬性）。
+  function withUnarmedStrikeNumbers(option, { tabletop = false } = {}) {
     if (option.key !== "unarmed") return option;
     const base = STATIC_OPTIONS.basic.find(item => item.key === "unarmed").description;
-    const summary = globalScope.getUnarmedStrikeSummary?.();
+    const summary = globalScope.getUnarmedStrikeSummary?.({ tabletop });
     return { ...option, description: summary ? `${base}
 目前（${summary.name}）：命中 ${summary.hit}，傷害 ${summary.damage}。` : base };
   }
@@ -739,6 +740,13 @@ function getModeOptions(mode) {
       .filter(option => rules.some(rule => rule.mode === otherMode && rule.key === option.key)));
   }
 
+  // 角色卡動作頁正顯示「徒手」的說明時重繪（攻擊列重算時由 index.html 的 renderHandAttacks 呼叫），數值跟著屬性與裝備更新。
+  function refreshUnarmedDescription() {
+    if (!panelElements || selectedOptionKey !== "unarmed") return;
+    const option = getAvailableStaticOptions(currentMode).find(item => item.key === "unarmed");
+    if (option) renderDescription(option);
+  }
+
   function getPublicTabletopModeOptions(mode) {
     return Object.freeze(
       [...(mode === "action" ? TABLETOP_ACTION_OPTIONS : []), ...(mode === "movement" ? TABLETOP_MOVEMENT_OPTIONS : []), ...getModeOptions(mode), ...getTabletopAlsoOptions(mode)]
@@ -751,7 +759,7 @@ function getModeOptions(mode) {
             || Boolean(globalScope.TabletopMode?.getDruidForm?.()?.speeds?.["飛行"] || globalScope.TabletopMode?.getDruidForm?.()?.speeds?.["游泳"])
             || (document.getElementById("class")?.value === "wizard" && globalScope.TabletopSpells?.isSpellCurrentlySelected?.("fly"));
         })
-        .map(option => Object.freeze(getTabletopDescription(option)))
+        .map(option => Object.freeze(getTabletopDescription(option.key === "unarmed" ? withUnarmedStrikeNumbers(option, { tabletop: true }) : option)))
     );
   }
 
@@ -910,7 +918,8 @@ function renderMode(mode, preserveSelection = false) {
     getClassDescription: getClassActionDescription,
     getClassOverviewDescription,
     getClassDescriptionIssues,
-    requestRefresh: scheduleDynamicRefresh
+    requestRefresh: scheduleDynamicRefresh,
+    refreshUnarmedDescription
   });
 
   document.addEventListener("DOMContentLoaded", initializeActionPanel);
