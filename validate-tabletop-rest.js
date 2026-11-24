@@ -94,6 +94,27 @@ async function main() {
         check(TabletopMode.getBuiltInResourceSpent(key) === expected, `${key}: short recovery`);
         check(document.getElementById("hp").value === "0", "short rest does not heal automatically");
       }
+      // 角色卡上的自訂專長（user-content.js）的次數資源：選了才出現；短休不恢復／恢復 1 次／全部恢復，長休全部恢復。
+      const customFeat = (resource, extra = {}) => applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", hp: "0", con: "14", wis: "8",
+        "feat-choice-fighter-level-4": "user-feat-restfeat", ...extra,
+        __userContent: { version: 1, feats: [{ id: "user-feat-restfeat", name: "耐力", type: "general", effects: [{ name: "耐力", text: "說明" }], resource }] } });
+      const customKey = "user-feat-restfeat-r";
+      const customSpec = () => context().specs.find(spec => spec.key === customKey);
+      for (const [short, expected] of [[0, 3], [1, 2], ["all", 0]]) {
+        customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short } });
+        check(customSpec()?.maximum === 3 && customSpec().target.type === "builtIn", `custom feat resource (short ${short}) is listed`);
+        TabletopMode.setBuiltInResourceSpent(customKey, 3, 3);
+        check(rest("shortRest").ok && TabletopMode.getBuiltInResourceSpent(customKey) === expected, `custom feat resource: short rest ${short}`);
+        check(rest("longRest").ok && TabletopMode.getBuiltInResourceSpent(customKey) === 0, `custom feat resource: long rest (short ${short})`);
+      }
+      customFeat({ uses: { kind: "proficiency" }, recover: { short: 0 } });
+      check(customSpec()?.maximum === 2, "custom feat resource: proficiency bonus at level 4");
+      customFeat({ uses: { kind: "ability", ability: "wis" }, recover: { short: 0 } });
+      check(customSpec()?.maximum === 1, "custom feat resource: a negative modifier still gives 1 use");
+      customFeat({ uses: { kind: "ability", ability: "wis" }, recover: { short: 0 }, label: "耐力點" }, { wis: "16" });
+      check(customSpec()?.maximum === 3 && customSpec().label === "耐力點", "custom feat resource: wisdom modifier and label");
+      customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short: "all" } }, { "feat-choice-fighter-level-4": "" });
+      check(!customSpec(), "an unselected custom feat has no resource");
       // 契術師 17 級起 4 個五環契約法術位，短休全部恢復。
       prepare("warlock", 17);
       spendSlots();

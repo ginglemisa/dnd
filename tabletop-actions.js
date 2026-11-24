@@ -808,9 +808,11 @@
   async function requestActionResourceUse(option, trigger) {
     const resource = getActionResourceState(option);
     if (!resource || resource.remaining < 1 || typeof globalScope.AppDialog?.requestDecision !== "function") return;
+    // 角色卡上的自訂專長按鈕有骰式時，確認文字先寫出會擲什麼；扣成功之後才擲。
+    const userDice = option.userContent && option.dice ? globalScope.UserContent?.describeActionDice?.(option) || "" : "";
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `使用${option.label}`,
-      message: `確認後會消耗 1 次${resource.label}（目前剩餘 ${resource.remaining}/${resource.maximum}）。`,
+      message: `確認後會消耗 1 次${resource.label}（目前剩餘 ${resource.remaining}/${resource.maximum}）${userDice ? `，${userDice}` : ""}。`,
       cancelLabel: "取消",
       confirmLabel: "使用能力",
       dismissOnBackdrop: false,
@@ -828,6 +830,7 @@
       `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success" }
     );
+    if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label);
     if (option.resourceKey === "monk-uncanny-metabolism") {
       const focus = getCharacterResourceSpecs().find(spec => spec.key === "monk-focus-points");
       if (focus) globalScope.TabletopMode.setBuiltInResourceSpent(focus.key, 0, focus.maximum);

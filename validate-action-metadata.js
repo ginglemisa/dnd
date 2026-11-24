@@ -4918,6 +4918,87 @@ async function verifyUserFeatDice(browser, url) {
   }
 }
 
+// 自訂專長的次數資源與「使用能力」：確認文字寫出骰式；先扣 1 次、扣成功才擲；扣失敗不擲；擲不了或擲骰關閉時次數照扣並提示。
+async function verifyUserFeatResourceUse(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => {
+    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
+    window.__userResourceRolls = [];
+    addEventListener("diceroll", event => window.__userResourceRolls.push([event.detail.label, window.TabletopMode?.getBuiltInResourceSpent?.("user-feat-usefeat1-r")]));
+  });
+  page.on("pageerror", error => errors.push(String(error)));
+  const key = "user-feat-usefeat1-r";
+  const content = { version: 1, feats: [{ id: "user-feat-usefeat1", name: "銳眼", type: "general",
+    effects: [{ name: "銳眼之擊", text: "額外造成傷害。" }, { name: "蠻力", text: "用力。" }],
+    resource: { uses: { kind: "fixed", count: 3 }, recover: { short: 0 } },
+    actions: [{ mode: "bonus", label: "銳眼之擊", level: 1, useResource: true, dice: "1d8+{感知}" },
+      { mode: "action", label: "蠻力", level: 1, useResource: true, dice: "{力量}d6+2" }] }] };
+  const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
+  const open = async (mode, optionKey) => {
+    await page.click(`#tabletop-action-tab-${mode}`);
+    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
+  };
+  const decision = () => page.getByRole("alertdialog").filter({ hasText: "確認後會消耗 1 次" });
+  const use = async mode => {
+    await description(mode).locator(".tabletop-action-resource-use").click();
+    const dialog = decision();
+    await dialog.waitFor();
+    return dialog;
+  };
+  const spent = () => page.evaluate(key => TabletopMode.getBuiltInResourceSpent(key), key);
+  const rolls = () => page.evaluate(() => window.__userResourceRolls);
+  const toasts = () => page.locator(".app-toast").allTextContents();
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode && !!window.DiceRoller);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(content => {
+      applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", str: "8", wis: "16",
+        "feat-choice-fighter-level-4": "user-feat-usefeat1", __userContent: content });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, content);
+    assert.deepEqual(await page.evaluate(key => {
+      const spec = getCharacterResourceSpecs({ className: "fighter", level: "4", race: "human" }).find(item => item.key === key);
+      return [spec?.label, spec?.maximum, spec?.recoveryNote];
+    }, key), ["銳眼", 3, "長休後全回復。"], "the feat resource is a built-in style resource named after the feat");
+    await open("bonus", "user-feat-usefeat1-a1");
+    assert.equal(await description("bonus").locator(".tabletop-user-dice__roll").count(), 0, "a resource-backed button rolls through 使用能力 instead of its own button");
+    assert.equal(await description("bonus").locator(".tabletop-action-resource-status").textContent(), "消耗 1 次銳眼 · 剩餘 3/3");
+    let dialog = await use("bonus");
+    assert.match(await dialog.textContent(), /確認後會消耗 1 次銳眼（目前剩餘 3\/3），並擲 1d8\+3（感知 \+3）。/u, "the confirmation names the dice");
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => window.__userResourceRolls.length === 1);
+    assert.deepEqual(await rolls(), [["銳眼之擊 1d8+3（感知 +3）", 1]], "the roll happens after one use is spent");
+    // 扣失敗（確認前次數被別處用完）：不擲骰。
+    dialog = await use("bonus");
+    await page.evaluate(key => TabletopMode.setBuiltInResourceSpent(key, 3, 3), key);
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast"), toast => toast.textContent).some(text => text.includes("資源已變更或已耗盡")));
+    assert.equal((await rolls()).length, 1, "a failed spend does not roll");
+    // 名稱當骰數、代入後是負數：確認文字先說明，次數照扣，只有提示。
+    await page.evaluate(key => TabletopMode.setBuiltInResourceSpent(key, 0, 3), key);
+    await open("action", "user-feat-usefeat1-a2");
+    dialog = await use("action");
+    assert.match(await dialog.textContent(), /，骰數是 −1（力量），這次沒有骰子可擲。/u);
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast"), toast => toast.textContent).some(text => text.includes("這次沒有骰子可擲。")));
+    assert.deepEqual([await spent(), (await rolls()).length], [1, 1], "the use is spent but nothing is rolled");
+    // 擲骰功能關閉：次數照扣，提示手動擲。
+    await page.evaluate(() => DiceRoller.setEnabled(false));
+    await open("bonus", "user-feat-usefeat1-a1");
+    dialog = await use("bonus");
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast"), toast => toast.textContent).some(text => text.includes("擲骰功能已關閉，請手動擲 1d8+3（感知 +3）。")));
+    assert.deepEqual([await spent(), (await rolls()).length], [2, 1], "with dice off the use is spent and the player rolls by hand");
+    await page.evaluate(() => { DiceRoller.setEnabled(true); TabletopMode.setMode("sheet"); });
+    assert.deepEqual(errors, [], "user feat resource errors");
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   verifyUserDiceTemplates();
   const root = __dirname;
@@ -4963,6 +5044,7 @@ async function main() {
     await verifyUserFeatActions(browser, url);
     await verifyUserFeatEligibility(browser, url);
     await verifyUserFeatDice(browser, url);
+    await verifyUserFeatResourceUse(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Tabletop + legacy UI, custom/hidden actions, JSON/share/autosave round trips passed.");

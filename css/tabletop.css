@@ -1223,9 +1223,19 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   gap: 0.25rem 0.6rem;
 }
 
-.user-content-form .user-content-choice-row select {
+.user-content-form .user-content-choice-row :is(select, input[type="number"]) {
   width: auto;
-  min-width: 9rem;
+  min-width: 7rem;
+}
+
+.user-content-resource-fields {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.user-content-resource-fields[hidden] {
+  display: none;
 }
 
 .user-content-grant-grid {

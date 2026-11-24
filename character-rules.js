@@ -739,6 +739,22 @@
       else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext),
         Number.isInteger(recover.long) ? recover.long : "all");
     }
+    // 專長資源：專長規則的 resource（目前只有角色卡上的自訂專長寫，user-content.js；內建專長的資源仍在下面另外處理），
+    // 選了而且可用的專長才出現。featIds 省略時讀角色卡的專長選擇（feat-ui.js 的 getFeatUsageEntries）。
+    const featIds = options.featIds ?? (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.value && entry.usable).map(entry => entry.value);
+    [...new Set(featIds)].forEach(featId => {
+      const resource = getFeatRules(featId)?.resource;
+      if (!resource) return;
+      const uses = resource.uses;
+      const abilityScore = () => {
+        const score = Number.parseInt(options.abilityScores?.[uses.ability] ?? getEffectiveAbilityValue(uses.ability), 10);
+        return Number.isInteger(score) ? score : 10;
+      };
+      const maximum = uses.kind === "fixed" ? uses.count : uses.kind === "proficiency" ? proficiency
+        : Math.max(1, Math.floor((abilityScore() - 10) / 2));
+      const shortRest = resource.recover.short === 0 ? null : resource.recover.short;
+      addUses(resource.key, resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
+    });
     // Canonical controls are described here; callers only supply existing spell-source identities.
     const addControls = (key, label, ids, shortRest = null) => resources.push({
       key, label, kind: "canonical", maximum: ids.length,

@@ -25,7 +25,34 @@
   });
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
-  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "proficiencies", "effects", "actions"]);
+  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "proficiencies", "resource", "effects", "actions"]);
+  // 次數資源（一個專長最多一個）：固定 1～20 次、等於熟練加值，或某屬性調整值（至少 1）；短休不恢復／恢復 1 次／全部恢復，長休全部恢復。
+  const RESOURCE_MAX_USES = 20;
+  const RESOURCE_SHORT_RECOVERY = Object.freeze({ 0: "短休不恢復", 1: "短休恢復 1 次", all: "短休全部恢復" });
+
+  function normalizeResource(value) {
+    if (!isPlainObject(value) || Object.keys(value).some(key => !["uses", "recover", "label"].includes(key))) return null;
+    const uses = value.uses;
+    if (!isPlainObject(uses)) return null;
+    let normalizedUses = null;
+    if (uses.kind === "fixed" && Object.keys(uses).length === 2 && Number.isInteger(uses.count) && uses.count >= 1 && uses.count <= RESOURCE_MAX_USES) {
+      normalizedUses = { kind: "fixed", count: uses.count };
+    } else if (uses.kind === "proficiency" && Object.keys(uses).length === 1) {
+      normalizedUses = { kind: "proficiency" };
+    } else if (uses.kind === "ability" && Object.keys(uses).length === 2 && Object.hasOwn(ABILITY_LABELS, uses.ability)) {
+      normalizedUses = { kind: "ability", ability: uses.ability };
+    }
+    if (!normalizedUses) return null;
+    const recover = value.recover;
+    if (!isPlainObject(recover) || Object.keys(recover).length !== 1 || ![0, 1, "all"].includes(recover.short)) return null;
+    const resource = { uses: normalizedUses, recover: { short: recover.short } };
+    if (value.label !== undefined) {
+      const label = cleanName(value.label);
+      if (!label) return null;
+      resource.label = label;
+    }
+    return resource;
+  }
   // 給予熟練（只給技能頁的缺項與多勾提醒用，不替玩家勾）：任選的技能熟練、技能專精、工具熟練各 1～6 個。
   const PROFICIENCY_GRANTS = Object.freeze({ skills: "技能熟練", expertise: "技能專精", tools: "工具熟練" });
   const PROFICIENCY_GRANT_MAX = 6;
@@ -301,17 +328,25 @@
       feat.effects.push({ name: effectName, text });
     }
     if (textLength > LIMITS.featText) return null;
+    if (value.resource !== undefined) {
+      const resource = normalizeResource(value.resource);
+      if (!resource) return null;
+      feat.resource = resource;
+    }
     if (value.actions !== undefined) {
       if (!Array.isArray(value.actions) || value.actions.length > LIMITS.actions) return null;
       const actions = [];
       for (const action of value.actions) {
-        if (!isPlainObject(action) || Object.keys(action).some(key => !["mode", "label", "level", "dice"].includes(key))) return null;
+        if (!isPlainObject(action) || Object.keys(action).some(key => !["mode", "label", "level", "dice", "useResource"].includes(key))) return null;
+        // 使用時扣 1 次：專長要有次數資源。
+        if (action.useResource !== undefined && (action.useResource !== true || !feat.resource)) return null;
         const label = cleanName(action.label);
         if (!label || !Object.hasOwn(ACTION_MODES, action.mode)
           || !Number.isInteger(action.level) || action.level < 1 || action.level > MAX_LEVEL) return null;
         // 骰式（選填）：存模板（「1d8+{感知}」），和編輯視窗用同一個 parseDiceTemplate 檢查；不填時不寫這個鍵。
         if (action.dice !== undefined && (typeof action.dice !== "string" || !action.dice.trim() || !parseDiceTemplate(action.dice.trim()).ok)) return null;
-        actions.push({ mode: action.mode, label, level: action.level, ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}) });
+        actions.push({ mode: action.mode, label, level: action.level, ...(action.useResource ? { useResource: true } : {}),
+          ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}) });
       }
       if (actions.length) feat.actions = actions;
     }
@@ -468,8 +503,11 @@
       ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
       // proficiency-check.js 讀這裡，把名額算進技能頁的缺項與多勾提醒。
       ...(feat.proficiencies ? { proficiencyChoices: { ...feat.proficiencies } } : {}),
+      // 次數資源：character-rules.js 的 getCharacterResourceSpecs 讀這裡（選了而且可用的專長才出現），休息恢復、資源區與「使用能力」照職業資源。
+      ...(feat.resource ? { resource: { key: `${feat.id}-r`, label: feat.resource.label || feat.name, uses: { ...feat.resource.uses },
+        recover: { short: feat.resource.recover.short } } } : {}),
       actions: (feat.actions || []).map((action, index) => ({ key: actionKey(feat, index), mode: action.mode, label: action.label, level: action.level,
-        ...(action.dice ? { dice: action.dice } : {}) }))
+        ...(action.useResource ? { useResource: true } : {}), ...(action.dice ? { dice: action.dice } : {}) }))
     };
   }
 
@@ -621,6 +659,17 @@
     return globalScope.DiceRoller.rollExpression(resolved.expression, { label: `${label} ${resolved.expression}${detail ? `（${detail}）` : ""}` });
   }
 
+  /** 「使用能力」確認視窗的骰式說明（「並擲 1d8+3（感知 +3）」）；擲不了時寫出原因，次數仍會扣。 */
+  function describeActionDice(option) {
+    const parsed = parseDiceTemplate(String(option?.dice || "").trim());
+    if (!parsed.ok) return "";
+    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues());
+    if (resolved.ok) return `並擲 ${resolved.expression}${resolved.note ? `（${resolved.note}）` : ""}`;
+    if (resolved.reason === "missing") return `角色卡沒有${TEXT_NAMES[resolved.name]?.word || resolved.name}，不會擲骰`;
+    if (resolved.reason === "noDice") return `${resolved.skipped.map(skippedCountText).join("、")}，這次沒有骰子可擲`;
+    return "骰子太多，不會擲骰";
+  }
+
   /**
    * 跑團說明區的自訂專長按鈕（action-panel.js 標 userContent 的選項）：說明的 {名稱} 代入目前數值，裡面的骰式照自訂動作可點；
    * 有骰式時下面多一個「擲骰：…」按鈕，按下直接擲（自訂專長沒有次數資源，沒有其他副作用）。
@@ -630,7 +679,8 @@
     const text = substituteUserText(option.userText ?? option.description, values);
     if (globalScope.TabletopMode?.appendCustomDiceText) globalScope.TabletopMode.appendCustomDiceText(target, text, option.label);
     else target.textContent = text;
-    const parsed = option.dice ? parseDiceTemplate(option.dice) : null;
+    // 有次數資源的按鈕由「使用能力」先扣次數再擲（tabletop-actions.js），這裡不另外放擲骰按鈕。
+    const parsed = option.dice && !option.resourceKey ? parseDiceTemplate(option.dice) : null;
     if (!parsed?.ok) return;
     const resolved = resolveDiceTemplate(parsed.terms, values);
     const row = element("div", "tabletop-user-dice");
@@ -901,7 +951,14 @@
       };
       dice.addEventListener("input", updateDicePreview);
       updateDicePreview();
-      const row = { fieldset, legend, mode, label, level, dice };
+      const useLabel = element("label", "user-content-choice");
+      const useResource = document.createElement("input");
+      useResource.type = "checkbox";
+      useResource.id = `user-feat-action-use-${index}`;
+      useResource.dataset.stateTransient = "true";
+      useResource.checked = value.useResource === true;
+      useLabel.append(useResource, document.createTextNode("使用時扣 1 次次數資源（有骰式時先扣，扣成功才擲）"));
+      const row = { fieldset, legend, mode, label, level, dice, useResource };
       const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -914,7 +971,8 @@
       grid.append(labeled("分頁", mode), labeled("按鈕名稱", label, labelCounter.output), labeled("幾級起出現", level));
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       diceField.append(diceNames, dicePreview, diceReminder);
-      fieldset.append(legend, grid, diceField, remove);
+      fieldset.append(legend, grid, useLabel, diceField, remove);
+      syncResourceControls();
       actionList.appendChild(fieldset);
       actionRows.push(row);
       syncLimits();
@@ -1036,6 +1094,69 @@
     effectSection.append(effectList, effectTools, totals);
     content.appendChild(effectSection);
 
+    // 次數資源：勾了才填；跑團按鈕的「使用時扣 1 次」跟著能不能勾。
+    const resourceBox = element("fieldset", "user-content-prerequisite user-content-resource");
+    resourceBox.appendChild(element("legend", "", "次數資源（選填）"));
+    const resourceEnabledLabel = element("label", "user-content-choice");
+    const resourceEnabled = document.createElement("input");
+    resourceEnabled.type = "checkbox";
+    resourceEnabled.id = "user-feat-resource-enabled";
+    resourceEnabled.dataset.stateTransient = "true";
+    resourceEnabled.checked = Boolean(draft.resource);
+    resourceEnabledLabel.append(resourceEnabled, document.createTextNode("這個專長有使用次數"));
+    const resourceFields = element("div", "user-content-resource-fields");
+    const usesKind = draft.resource?.uses.kind || "fixed";
+    const usesRadio = (kind, text) => {
+      const label = element("label", "user-content-choice");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "user-feat-resource-uses";
+      input.id = `user-feat-resource-uses-${kind}`;
+      input.value = kind;
+      input.dataset.stateTransient = "true";
+      input.checked = kind === usesKind;
+      label.append(input, document.createTextNode(text));
+      return label;
+    };
+    const usesCount = document.createElement("input");
+    usesCount.type = "number";
+    usesCount.id = "user-feat-resource-count";
+    usesCount.dataset.stateTransient = "true";
+    usesCount.min = "1";
+    usesCount.max = String(RESOURCE_MAX_USES);
+    usesCount.step = "1";
+    usesCount.inputMode = "numeric";
+    usesCount.value = String(draft.resource?.uses.count || 1);
+    usesCount.setAttribute("aria-label", "固定次數");
+    const usesAbility = selectInput("user-feat-resource-ability", ABILITIES, draft.resource?.uses.ability || "wis");
+    usesAbility.setAttribute("aria-label", "等於哪一項屬性的調整值");
+    const fixedRow = element("div", "user-content-choice-row");
+    fixedRow.append(usesRadio("fixed", "固定次數："), usesCount);
+    const abilityRow = element("div", "user-content-choice-row");
+    abilityRow.append(usesRadio("ability", "等於屬性調整值（至少 1）："), usesAbility);
+    const shortRecovery = selectInput("user-feat-resource-short", Object.entries(RESOURCE_SHORT_RECOVERY).map(([value, text]) => [value, text]),
+      String(draft.resource?.recover.short ?? 0));
+    const resourceLabel = textInput("user-feat-resource-label", draft.resource?.label || "", LIMITS.name);
+    const resourceLabelCounter = counter(resourceLabel, () => LIMITS.name);
+    resourceFields.append(fixedRow, usesRadio("proficiency", "等於熟練加值"), abilityRow,
+      labeled("短休", shortRecovery), element("p", "user-content-note", "長休全部恢復。"),
+      labeled("資源名稱（選填，預設用專長名稱）", resourceLabel, resourceLabelCounter.output));
+    resourceBox.append(resourceEnabledLabel, resourceFields);
+    content.appendChild(resourceBox);
+    function syncResourceControls() {
+      const enabled = resourceEnabled.checked;
+      resourceFields.hidden = !enabled;
+      const kind = resourceFields.querySelector("input[type=radio]:checked")?.value || "fixed";
+      usesCount.disabled = kind !== "fixed";
+      usesAbility.disabled = kind !== "ability";
+      actionRows.forEach(row => {
+        row.useResource.disabled = !enabled;
+        if (!enabled) row.useResource.checked = false;
+      });
+    }
+    resourceEnabled.addEventListener("change", syncResourceControls);
+    resourceFields.querySelectorAll("input[type=radio]").forEach(input => input.addEventListener("change", syncResourceControls));
+
     const actionSection = element("section", "user-content-section");
     actionSection.appendChild(element("h3", "user-content-section__title", "跑團按鈕（選填）"));
     actionSection.appendChild(element("p", "user-content-note", "按鈕出現在跑團模式對應的分頁。說明用同名效果的內容；沒有同名效果時顯示全部效果。填了骰式時，跑團說明下方多一個「擲骰」按鈕。"));
@@ -1136,9 +1257,21 @@
           const parsed = parseDiceTemplate(diceText);
           if (!parsed.ok) return fail(`第 ${index + 1} 個跑團按鈕：${parsed.error}`, row.dice);
         }
-        actions.push({ mode: row.mode.value, label, level, ...(diceText ? { dice: diceText } : {}) });
+        actions.push({ mode: row.mode.value, label, level, ...(resourceEnabled.checked && row.useResource.checked ? { useResource: true } : {}),
+          ...(diceText ? { dice: diceText } : {}) });
       }
       if (actions.length) feat.actions = actions;
+      if (resourceEnabled.checked) {
+        const kind = resourceFields.querySelector("input[type=radio]:checked")?.value || "fixed";
+        const count = Number(usesCount.value);
+        if (kind === "fixed" && (!Number.isInteger(count) || count < 1 || count > RESOURCE_MAX_USES)) return fail(`固定次數請填 1～${RESOURCE_MAX_USES}。`, usesCount);
+        const resourceName = stripControls(resourceLabel.value).trim();
+        feat.resource = {
+          uses: kind === "fixed" ? { kind, count } : kind === "ability" ? { kind, ability: usesAbility.value } : { kind: "proficiency" },
+          recover: { short: shortRecovery.value === "all" ? "all" : Number(shortRecovery.value) },
+          ...(resourceName ? { label: resourceName } : {})
+        };
+      }
       return normalizeFeat(feat) ? feat : fail("專長資料不正確，請檢查各欄位。", fields.name);
     }
 
@@ -1245,6 +1378,7 @@
     substituteUserText,
     getUserTextValues,
     rollUserDice,
+    describeActionDice,
     renderUserActionDescription,
     openFeatManager,
     openFeatEditor

@@ -8166,7 +8166,8 @@ function userFeatContent() {
       effects: [{ name: "夜視", text: `黑暗中看得見。\n\n- ${USER_FEAT_XSS}\n- **粗體**清單` }] },
     { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] }, repeatable: true,
       effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1，DC {DC敏捷}。" }],
-      actions: [{ mode: "reaction", label: "格擋", level: 4, dice: "1d4+{敏捷}" }] },
+      resource: { uses: { kind: "proficiency" }, recover: { short: 1 }, label: "格擋次數" },
+      actions: [{ mode: "reaction", label: "格擋", level: 4, useResource: true, dice: "1d4+{敏捷}" }] },
     { id: "user-feat-unused01", name: "沒用到", type: "general", prerequisite: { armor: "shield" }, proficiencies: { skills: 2, tools: 1 }, effects: [{ name: "效果", text: "不會分享。" }] }
   ] };
 }
@@ -8199,6 +8200,13 @@ async function verifyUserFeatPersistence(browser, url) {
     await page.goto(url);
     await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), content, "autosave restores the custom feats");
+    // 專長資源用掉的次數照職業資源：autosave 保留，分享不帶。
+    await page.evaluate(() => { TabletopMode.setBuiltInResourceSpent("user-feat-guard001-r", 1, 2); saveAllFields(); });
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("user-feat-guard001-r"),
+      Object.hasOwn(collectShareState(), "builtInResourceUsage"), JSON.stringify(collectShareState()).includes("user-feat-guard001-r")]),
+      [1, false, false], "a used custom feat resource survives autosave and stays out of the share link");
     assert.deepEqual(await page.evaluate(() => ["feat-choice-fighter-level-4", "derived-feat-fighter-level-4", "derived-feat-human-origin"].map(id => document.getElementById(id).value)),
       ["user-feat-guard001", "user-feat-guard001", "user-feat-nightow1"], "the feat selections come back with their custom feats");
     // 使用者文字只當文字：說明裡的 HTML 字串原樣顯示，不會變成元素或執行。
@@ -8240,6 +8248,13 @@ async function verifyUserFeatPersistence(browser, url) {
         armorNotString: { version: 1, feats: [feat("armornum", { prerequisite: { armor: 1 } })] },
         legacyHeavyArmorKey: { version: 1, feats: [feat("armorold", { prerequisite: { heavyArmor: true } })] },
         twoPrerequisites: { version: 1, feats: [feat("armortwo", { prerequisite: { armor: "light", spellcasting: true } })] },
+        resourceTooMany: { version: 1, feats: [feat("resmaxxx", { resource: { uses: { kind: "fixed", count: 21 }, recover: { short: 0 } } })] },
+        resourceKind: { version: 1, feats: [feat("reskindx", { resource: { uses: { kind: "dice" }, recover: { short: 0 } } })] },
+        resourceAbility: { version: 1, feats: [feat("resabili", { resource: { uses: { kind: "ability", ability: "luck" }, recover: { short: 0 } } })] },
+        resourceShort: { version: 1, feats: [feat("resshort", { resource: { uses: { kind: "proficiency" }, recover: { short: 2 } } })] },
+        resourceLong: { version: 1, feats: [feat("reslongx", { resource: { uses: { kind: "proficiency" }, recover: { short: 0, long: 1 } } })] },
+        resourceLabel: { version: 1, feats: [feat("reslabel", { resource: { uses: { kind: "proficiency" }, recover: { short: 0 }, label: long(13) } })] },
+        useWithoutResource: { version: 1, feats: [feat("usenores", { actions: [{ mode: "bonus", label: "用", level: 1, useResource: true }] })] },
         grantTooMany: { version: 1, feats: [feat("grantmax", { proficiencies: { skills: 7 } })] },
         grantLanguage: { version: 1, feats: [feat("grantlan", { proficiencies: { languages: 1 } })] },
         grantEmpty: { version: 1, feats: [feat("grantemp", { proficiencies: {} })] },
@@ -8473,6 +8488,23 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.deepEqual(await page.evaluate(id => [UserContent.getState().feats[0].prerequisite, getFeatRules(id).armorTraining,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent], featId),
       [{ armor: "shield" }, "shield", "通用專長・自訂（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
+
+    // 次數資源：勾了才填；固定次數 1～20；跑團按鈕可以「使用時扣 1 次」。
+    await page.locator("#user-feat-manage").click();
+    await manager.locator(".user-content-manager__edit").click();
+    assert.equal(await page.locator("#user-feat-resource-count").isVisible(), false, "resource fields wait for the checkbox");
+    await page.check("#user-feat-resource-enabled");
+    await page.fill("#user-feat-resource-count", "25");
+    await save();
+    assert.equal(await error.textContent(), "固定次數請填 1～20。");
+    await page.fill("#user-feat-resource-count", "2");
+    await page.selectOption("#user-feat-resource-short", "all");
+    await page.check('input[id^="user-feat-action-use-"]');
+    await save();
+    await manager.waitFor();
+    await manager.locator(".user-content-manager__close").click();
+    assert.deepEqual(await page.evaluate(() => { const feat = UserContent.getState().feats[0]; return [feat.resource, feat.actions[0].useResource]; }),
+      [{ uses: { kind: "fixed", count: 2 }, recover: { short: "all" } }, true], "the resource and the button's spend flag are saved");
 
     // 儲存失敗（例如 LocalStorage 滿）：視窗留著、顯示錯誤，原設定保留。
     await page.locator("#user-feat-manage").click();

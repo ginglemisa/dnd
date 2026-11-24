@@ -236,7 +236,9 @@
         if (rules.source === "user") {
           return [{ key: action.key, label: action.label, source: FEATURE_SOURCE_LABELS.feat, dynamic: true,
             description: globalScope.UserContent?.describeUserText?.(description) ?? description,
-            userContent: true, userText: description, dice: action.dice || "" }];
+            userContent: true, userText: description, dice: action.dice || "",
+            // 使用時扣 1 次：說明區的「使用能力」照職業資源（tabletop-actions.js 的 requestActionResourceUse）。
+            ...(action.useResource && rules.resource ? { resourceKey: rules.resource.key } : {}) }];
         }
         return [{ key: action.key, label: action.label, source: FEATURE_SOURCE_LABELS.feat, description, dynamic: true }];
       });
