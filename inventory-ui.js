@@ -183,9 +183,11 @@
     const bump = key => usage.set(key, (usage.get(key) || 0) + 1);
     const mainHand = handFromInventory("main");
     const offHand = handFromInventory("off");
-    if (mainHand && mainHand !== "武藝") bump(`weapon:${baseName(mainHand)}`);
+    // 固定選項（徒手、武藝、臨時武器）不是物品欄的物品。
+    const isItem = name => Boolean(name) && !globalScope.isFixedHandChoice?.(name);
+    if (isItem(mainHand)) bump(`weapon:${baseName(mainHand)}`);
     if (globalScope.isShieldItem?.(offHand)) bump("shield");
-    else if (offHand && offHand !== "武藝") bump(`weapon:${baseName(offHand)}`);
+    else if (isItem(offHand)) bump(`weapon:${baseName(offHand)}`);
     if (document.getElementById("main2Shield")?.checked && document.getElementById("offHandAsMain")?.checked) bump("shield");
     if (fieldValue("armor")) bump(`armor:${baseName(fieldValue("armor"))}`);
     return usage;
@@ -322,7 +324,8 @@
     if (!select) return "—";
     const text = select.selectedOptions[0]?.textContent.trim() || "";
     if (select.disabled) return text || "—";
-    return select.value ? text || select.value : "空手";
+    // 徒手、武藝表示這隻手空著。
+    return select.value && !globalScope.isEmptyHandChoice?.(select.value) ? text || select.value : "空手";
   }
 
   // 寫回裝備頁下拉並觸發 change，雙手武器卸下盾牌等確認與重算照裝備頁的流程；選項不存在時還原並回傳 false。
@@ -378,7 +381,7 @@
     const mainBlocked = blocked("mainHand", "main", "主手");
     let offBlocked = blocked("offHand", "off", offLabel);
     if (!offBlocked && twoHanded && !alternateMain) {
-      notes.push(`雙手武器只能裝備在主手${fieldValue("offHand") ? `，${offLabel}的${handState("offHand")}會一併卸下` : ""}。`);
+      notes.push(`雙手武器只能裝備在主手${handState("offHand") !== "空手" ? `，${offLabel}的${handState("offHand")}會一併卸下` : ""}。`);
       offBlocked = true;
     } else if (!offBlocked && document.getElementById("offHand")?.disabled && fieldValue("mainHand") !== name) {
       notes.push(`主手的${handState("mainHand")}佔用雙手，裝備在${offLabel}前請先更換主手。`);

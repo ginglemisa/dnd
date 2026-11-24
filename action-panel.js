@@ -240,6 +240,11 @@
             // 使用時扣 1 次：說明區的「使用能力」照職業資源（tabletop-actions.js 的 requestActionResourceUse）。
             ...(action.useResource && rules.resource ? { resourceKey: rules.resource.key } : {}) }];
         }
+        // 內容檔專長的按鈕寫了骰式（actions[].dice）時，說明區照自訂專長多一個「擲骰」按鈕（同一個實作）。
+        if (action.dice) {
+          return [{ key: action.key, label: action.label, source: FEATURE_SOURCE_LABELS.feat, description, dynamic: true,
+            userContent: true, userText: description, dice: action.dice }];
+        }
         return [{ key: action.key, label: action.label, source: FEATURE_SOURCE_LABELS.feat, description, dynamic: true }];
       });
     });
@@ -610,6 +615,7 @@
   }
 
   function renderDescription(option) {
+    if (option) option = withUnarmedStrikeNumbers(option);
     const description = panelElements.description;
     description.replaceChildren();
     if (!option) {
@@ -683,8 +689,18 @@ function getButtonLabel(option) {
     return button;
   }
 
+  // 「徒手」的說明接上目前的數值：和攻擊列同一個計算（index.html 的 getUnarmedStrikeSummary，角色卡與跑團共用），武器攻擊自動化關閉時不接。
+  // 說明顯示時（renderDescription）再算一次，按鈕列建好之後屬性或裝備改了也是目前的數值。
+  function withUnarmedStrikeNumbers(option) {
+    if (option.key !== "unarmed") return option;
+    const base = STATIC_OPTIONS.basic.find(item => item.key === "unarmed").description;
+    const summary = globalScope.getUnarmedStrikeSummary?.();
+    return { ...option, description: summary ? `${base}
+目前（${summary.name}）：命中 ${summary.hit}，傷害 ${summary.damage}。` : base };
+  }
+
   function getAvailableStaticOptions(mode) {
-    return STATIC_OPTIONS[mode] || [];
+    return (STATIC_OPTIONS[mode] || []).map(withUnarmedStrikeNumbers);
   }
 
 function getModeOptions(mode) {

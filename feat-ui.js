@@ -1280,7 +1280,7 @@ const isUserFeatValueStale = select => select?.selectedOptions?.[0]?.dataset.res
 // 可以選精通的武器：和職業的武器精通選單相同（熟練、有精通屬性）。
 function getUserFeatMasteryWeapons() {
   if (typeof getAllWeapons !== "function" || typeof isWeaponProficient !== "function") return [];
-  return getAllWeapons().filter(weapon => weapon.名稱 !== "武藝" && hasMeaningfulEquipmentValue(weapon.精通) && isWeaponProficient(weapon));
+  return getAllWeapons().filter(weapon => !isFixedHandChoice(weapon.名稱) && hasMeaningfulEquipmentValue(weapon.精通) && isWeaponProficient(weapon));
 }
 
 function setUserFeatSelectOptions(select, options, placeholder) {

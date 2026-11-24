@@ -908,7 +908,7 @@
   }
 
   // 目前是否穿甲、持盾（防禦護腕的「沒穿護甲且沒用盾牌」）；未受盾牌訓練也算持盾。
-  // handBases：主手、副手的基本款品名（魔法款回基本款，武僧的「武藝」原樣），給 effects.weapons 與 unarmedStrike 比對。
+  // handBases：主手、副手的基本款品名（魔法款回基本款，徒手與武僧的「武藝」原樣），給 effects.weapons 與 unarmedStrike 比對。
   function readMagicEffectContext() {
     const field = id => globalScope.document?.getElementById?.(id)?.value || "";
     const armorName = field("armor");
@@ -933,8 +933,8 @@
     return "other";
   }
 
-  // 武僧武藝的攻擊列名稱（index.html 的 getMonkMartialArtsWeapon）：魔法物品的 unarmedStrike 只加在這一手。
-  const UNARMED_ATTACK_NAME = "武藝";
+  // 徒手打擊的攻擊列名稱（index.html 的固定選項「徒手」，武僧是「武藝」）：魔法物品的 unarmedStrike 只加在這一手。
+  const UNARMED_ATTACK_NAMES = Object.freeze(["徒手", "武藝"]);
 
   function emptyMagicHand() {
     return { attack: 0, damage: 0, label: "", sources: [], extraDamage: [], damageType: "", finesse: false, thrown: null, proficiencyAs: [], unarmed: null, notes: [] };
@@ -966,7 +966,7 @@
    * - sources：不靠裝備位置的加值來源 [{ label, ac, saves, spellAttack, spellSaveDc }]，裝備摘要顯示用。
    * - hands 的其他欄位（只影響那一手的武器）：sources [{ label, attack, damage }]（attack、damage 的各來源；label 是來源名稱接起來）、
    *   extraDamage [{ dice, type, label }]（type 為傷害類型 ID 或 weapon）、damageType、finesse、thrown [一般, 遠]、proficiencyAs、
-   *   unarmed { dice, type, label }（這一手是武藝時的 unarmedStrike）、notes（武器說明的提示文字）。
+   *   unarmed { dice, type, label }（這一手是徒手或武藝時的 unarmedStrike）、notes（武器說明的提示文字）。
    *   weapons（射手護腕等）與 unarmedStrike 來自裝備著的物品，依那一手的基本款（context.handBases）套用。
    * - abilities：屬性效果 { str: [{ label, itemId, set }｜{ label, itemId, bonus, max }｜{ label, itemId, setBonus, max, from }], … }，
    *   物品生效（已同調；有基本款的要裝備著，沒有基本款的依使用方式；效果寫 when: owned 時持有就算）才列；有效值由 getEffectiveAbilityScore() 計算。
@@ -975,6 +975,8 @@
    * - skills（技能 ID → 加值）、checks（所有屬性檢定）、proficiencyBonus、hitPointsPerLevel：條件同 saves 以外的一般效果
    *   （hitPoints.when 為 owned 時持有就算）；來源也列在 sources（skills、checks、proficiencyBonus、hitPointsPerLevel 欄位）。
    * - weaponProficiencies：effects.proficiencies 的武器品名（射手護腕）。unarmoredAc：沒穿護甲時的基礎 AC（取最高，0 為沒有）。
+   * - unarmedStrike：穿戴中物品的徒手打擊效果 { dice, type, label, attack, damage }（取第一件），不看手上拿什麼；
+   *   動作面板的徒手說明用（兩手沒選徒手時也要算得出來），攻擊列仍讀 hands 的 unarmed。
    * - armor：穿著中的魔法護甲本身 { trained, noStrengthRequirement, noStealthDisadvantage }。
    * - movement：{ swim, climb, fly: [{ value, label }]（value 為呎數或 "speed"）, hover: [物品名稱], minimum: 0, ignoreArmorStrength: [物品名稱] }。
    * - actions：能力（跑團按鈕）[{ uid, itemId, label, action, pool, alsoPool? }]：action 是 YAML 的 actions 一筆，pool 是它扣的次數池（Inventory.getCharges() 的一筆，含 left）或 null，
@@ -1001,6 +1003,7 @@
       hitPointsPerLevel: 0,
       weaponProficiencies: [],
       unarmoredAc: 0,
+      unarmedStrike: null,
       armor: { trained: false, noStrengthRequirement: false, noStealthDisadvantage: false },
       movement: { swim: [], climb: [], fly: [], hover: [], minimum: 0, ignoreArmorStrength: [] },
       deathSave: { minimum: 0, sources: [] },
@@ -1096,7 +1099,7 @@
       if (equipped) {
         Object.entries(result.hands).forEach(([slot, target]) => {
           if (effects.weapons?.names.includes(handBases[slot])) addHandBonus(target, label, effects.weapons.attack, effects.weapons.damage);
-          if (effects.unarmedStrike && handBases[slot] === UNARMED_ATTACK_NAME) {
+          if (effects.unarmedStrike && UNARMED_ATTACK_NAMES.includes(handBases[slot])) {
             target.unarmed = { dice: effects.unarmedStrike.dice, type: effects.unarmedStrike.type, label };
             addHandBonus(target, label, effects.unarmedStrike.attack, effects.unarmedStrike.damage);
           }
@@ -1113,6 +1116,10 @@
         result.proficiencyBonus += source.proficiencyBonus;
         result.weaponProficiencies.push(...(effects.proficiencies || []).filter(name => !result.weaponProficiencies.includes(name)));
         if (effects.unarmoredAc) result.unarmoredAc = Math.max(result.unarmoredAc, effects.unarmoredAc);
+        if (effects.unarmedStrike && !result.unarmedStrike) {
+          result.unarmedStrike = { dice: effects.unarmedStrike.dice, type: effects.unarmedStrike.type, label,
+            attack: effects.unarmedStrike.attack || 0, damage: effects.unarmedStrike.damage || 0 };
+        }
         if (effects.deathSaveMinimum) {
           result.deathSave.minimum = Math.max(result.deathSave.minimum, effects.deathSaveMinimum);
           result.deathSave.sources.push(label);

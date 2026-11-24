@@ -341,6 +341,8 @@
     const item = createElement("div", "tabletop-weapon-field");
     const description = createElement("dd");
     const displayValue = value || "—";
+    // 沒有骰子的固定傷害（徒手的「4鈍擊」）只顯示數值，不做成擲骰按鈕。
+    if (rollType === "damage" && value && !getDamageRollExpression(value)) rollType = "";
     if (rollType) {
       const button = createElement("button", "tabletop-inline-roll", displayValue);
       button.type = "button";

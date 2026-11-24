@@ -159,7 +159,7 @@ function getWeaponMasteryWeapon(name) {
 function renderClassPickChoices() {
   // 武器與熟練判斷在 index.html 後段的 script 定義；早於它們的呼叫先略過，之後的重繪會補上。
   if (typeof getAllWeapons !== "function" || typeof isWeaponProficient !== "function") return;
-  const allWeapons = getAllWeapons().filter(weapon => weapon.名稱 !== "武藝" && hasMeaningfulEquipmentValue(weapon.精通) && isWeaponProficient(weapon));
+  const allWeapons = getAllWeapons().filter(weapon => !isFixedHandChoice(weapon.名稱) && hasMeaningfulEquipmentValue(weapon.精通) && isWeaponProficient(weapon));
   // picks 的 weapons: melee（例如野蠻人）只列近戰武器。
   const className = document.getElementById("class")?.value || "";
   const meleeOnly = new Set((window.getClassPicks?.(className, 20, { kind: "weaponMastery" }) || [])
