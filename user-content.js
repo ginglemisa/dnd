@@ -66,7 +66,8 @@
   // 護甲訓練的類別（和角色卡的護甲訓練 ARMOR_TRAINING_LABELS 同一組 ID）。
   const ARMOR_TRAINING = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌" });
 
-  // 先決條件只有通用專長與傳奇恩惠能寫（同內容檔），三種擇一：屬性 13+（可多選，任一即可）、護甲訓練（輕甲／中甲／重甲／盾牌選一）、具施法能力。
+  // 先決條件只有通用專長與傳奇恩惠能寫（同內容檔），一次一種：屬性 13+（可多選，任一即可）、護甲訓練（輕甲／中甲／重甲／盾牌選一）、
+  // 具有戰鬥風格（職業能力給的戰鬥風格專長選擇）、具施法能力。
   function normalizePrerequisite(value, type) {
     if (!["general", "epic"].includes(type) || !isPlainObject(value)) return null;
     const keys = Object.keys(value);
@@ -78,6 +79,7 @@
       return { abilities: ABILITIES.map(([id]) => id).filter(id => list.includes(id)) };
     }
     if (keys[0] === "armor" && typeof value.armor === "string" && Object.hasOwn(ARMOR_TRAINING, value.armor)) return { armor: value.armor };
+    if (keys[0] === "fightingStyle" && value.fightingStyle === true) return { fightingStyle: true };
     if (keys[0] === "spellcasting" && value.spellcasting === true) return { spellcasting: true };
     return null;
   }
@@ -381,7 +383,8 @@
     const prerequisite = feat.prerequisite || {};
     const condition = prerequisite.abilities ? `${prerequisite.abilities.map(id => ABILITY_LABELS[id]).join("或")} 13+`
       : prerequisite.armor ? `具${ARMOR_TRAINING[prerequisite.armor]}訓練`
-        : prerequisite.spellcasting ? "具施法或契約魔法能力" : "";
+        : prerequisite.fightingStyle ? "具職業特性「戰鬥風格」"
+          : prerequisite.spellcasting ? "具施法或契約魔法能力" : "";
     return [minLevel > 1 ? `${minLevel} 級以上` : "", condition].filter(Boolean).join("；");
   }
 
@@ -443,6 +446,7 @@
       ...(feat.repeatable ? { repeatable: true } : {}),
       ...(feat.prerequisite?.abilities ? { abilities: [...feat.prerequisite.abilities] } : {}),
       ...(feat.prerequisite?.armor ? { armorTraining: feat.prerequisite.armor } : {}),
+      ...(feat.prerequisite?.fightingStyle ? { fightingStyle: true } : {}),
       ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
       actions: (feat.actions || []).map((action, index) => ({ key: actionKey(feat, index), mode: action.mode, label: action.label, level: action.level,
         ...(action.dice ? { dice: action.dice } : {}) }))
@@ -932,7 +936,7 @@
     const prerequisiteBox = element("fieldset", "user-content-prerequisite");
     prerequisiteBox.appendChild(element("legend", "", "先決條件"));
     const currentKind = draft.prerequisite?.abilities ? "abilities" : draft.prerequisite?.armor ? "armor"
-      : draft.prerequisite?.spellcasting ? "spellcasting" : "none";
+      : draft.prerequisite?.fightingStyle ? "fightingStyle" : draft.prerequisite?.spellcasting ? "spellcasting" : "none";
     const radio = (kind, text) => {
       const label = element("label", "user-content-choice");
       const input = document.createElement("input");
@@ -964,7 +968,7 @@
     const armorSelect = selectInput("user-feat-prerequisite-armor-type", Object.entries(ARMOR_TRAINING).map(([id, label]) => [id, `${label}訓練`]), draft.prerequisite?.armor || "heavy");
     armorSelect.setAttribute("aria-label", "需要哪一種護甲訓練");
     armorRow.append(radio("armor", "護甲訓練："), armorSelect);
-    prerequisiteBox.append(abilityGroup, armorRow, radio("spellcasting", "具施法能力"));
+    prerequisiteBox.append(abilityGroup, armorRow, radio("fightingStyle", "具有戰鬥風格"), radio("spellcasting", "具施法能力"));
     const prerequisiteNote = element("p", "user-content-note", "只有通用專長與傳奇恩惠能設定先決條件。");
     content.append(prerequisiteBox, prerequisiteNote);
 
@@ -1052,6 +1056,7 @@
           if (!abilities.length) return fail("請至少勾選一項屬性，或改選其他先決條件。", abilityChecks[0]);
           feat.prerequisite = { abilities };
         } else if (kind === "armor") feat.prerequisite = { armor: armorSelect.value };
+        else if (kind === "fightingStyle") feat.prerequisite = { fightingStyle: true };
         else if (kind === "spellcasting") feat.prerequisite = { spellcasting: true };
       }
       if (fields.repeatable.checked) feat.repeatable = true;

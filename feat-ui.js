@@ -418,6 +418,15 @@ function getFeatChoiceSpecs() {
 
 function getFeatChoiceId(key) { return `feat-choice-${key}`; }
 
+// 角色有「戰鬥風格」：目前生效的職業能力裡有戰鬥風格的專長選擇——能力本身是 feat: style（戰士 1 級、勇士 7 級），
+// 或勾選中、帶 featChoice 的選項（聖騎士、遊俠的戰鬥風格）。照內容檔判斷，不依職業 ID；等級未填當 1 級（同職業熟練）。
+function hasFightingStyleFeature() {
+  const cls = document.getElementById("class")?.value || "";
+  const level = Number.parseInt(document.getElementById("level")?.value || "", 10) || 1;
+  return (window.getClassFeatureRules?.(cls) || []).some(feature => level >= feature.level && (feature.feat === "style"
+    || (feature.options || []).some(option => option.featChoice && document.getElementById(option.id)?.checked === true)));
+}
+
 function getFeatChoiceOptions(spec) {
   return getFeatMenuOptions(rule => spec.type === "level" ? rule.type !== "style" : rule.type === spec.type);
 }
@@ -515,6 +524,7 @@ function isFeatChoiceEligible(value, spec) {
   // 內建專長的 heavyArmor 與自訂專長的 armorTraining（light／medium／heavy／shield）共用同一個判斷。
   const armorTraining = rule.heavyArmor ? "heavy" : rule.armorTraining;
   if (armorTraining && !getArmorTrainingProficiencies().has(ARMOR_TRAINING_LABELS[armorTraining])) return false;
+  if (rule.fightingStyle && !hasFightingStyleFeature()) return false;
   if (rule.spellcasting && !hasSpellcastingCapabilityForSelections({
     className: cls,
     background: document.getElementById("background")?.value || "",

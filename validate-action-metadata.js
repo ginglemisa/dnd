@@ -4734,6 +4734,21 @@ async function verifyUserFeatEligibility(browser, url) {
       return isFeatChoiceEligible("重甲減傷", spec) === before ? [] : [`${cls}${guardian ? "+guardian" : ""}`];
     })), base);
     assert.deepEqual(heavyArmorMismatches, [], "the built-in heavy armor prerequisite keeps its result for every class");
+    // 具有戰鬥風格：讀目前生效的職業能力（feat: style，或勾選中帶 featChoice 的選項），聖騎士與遊俠要勾戰鬥風格選項才算。
+    const styleContent = { version: 1, feats: [feat("fstyle01", "架式大師", "general", { prerequisite: { fightingStyle: true } })] };
+    const styleEligible = state => page.evaluate(([state, content, base]) => {
+      applyStateObject({ ...base, level: "4", __userContent: content, ...state });
+      return isFeatChoiceEligible("user-feat-fstyle01", getFeatChoiceSpecs().find(item => item.type === "level"));
+    }, [state, styleContent, base]);
+    for (const [state, expected] of [
+      [{ class: "fighter" }, true],
+      [{ class: "wizard" }, false],
+      [{ class: "paladin" }, false],
+      [{ class: "paladin", "paladin-fighting-style": true }, true],
+      [{ class: "paladin", "paladin-blessed-warrior": true }, false],
+      [{ class: "ranger" }, false],
+      [{ class: "ranger", "ranger-fighting-style": true }, true]
+    ]) assert.equal(await styleEligible(state), expected, `fighting style prerequisite for ${JSON.stringify(state)}`);
     assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-casterxx", "fighter-level-4"), false, "a fighter cannot cast spells");
     assert.equal(await eligible({ class: "wizard", level: "4" }, "user-feat-casterxx", "wizard-level-4"), true, "a wizard can cast spells");
     // 類別：起源專長放在種族的起源專長；戰鬥風格不放在等級專長。

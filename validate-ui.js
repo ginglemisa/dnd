@@ -8240,6 +8240,8 @@ async function verifyUserFeatPersistence(browser, url) {
         armorNotString: { version: 1, feats: [feat("armornum", { prerequisite: { armor: 1 } })] },
         legacyHeavyArmorKey: { version: 1, feats: [feat("armorold", { prerequisite: { heavyArmor: true } })] },
         twoPrerequisites: { version: 1, feats: [feat("armortwo", { prerequisite: { armor: "light", spellcasting: true } })] },
+        fightingStyleNotTrue: { version: 1, feats: [feat("fstylexx", { prerequisite: { fightingStyle: "yes" } })] },
+        originFightingStyle: { version: 1, feats: [feat("fstyleor", { type: "origin", prerequisite: { fightingStyle: true } })] },
         toolPrerequisite: { version: 1, feats: [feat("toolxxxx", { prerequisite: { tool: "盜賊工具" } })] },
         actionLevel: { version: 1, feats: [feat("action21", { actions: [{ mode: "reaction", label: "格擋", level: 21 }] })] },
         actionMode: { version: 1, feats: [feat("actionmd", { actions: [{ mode: "free", label: "格擋", level: 4 }] })] },
