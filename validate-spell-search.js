@@ -875,7 +875,7 @@ async function validateMagicItemShop(page) {
   await assertSrdOnlyPotion("switching to greater again");
   await finishGrant();
   await openGrant("spell-scroll");
-  assert.deepEqual(await grant.locator("select").first().locator("option").allTextContents(), ["戲法", "1環", "2環", "3環", "4環", "5環"], "scrolls offer cantrips to 5th level");
+  assert.deepEqual(await grant.locator("select").first().locator("option").allTextContents(), ["戲法", "1環", "2環", "3環", "4環", "5環", "6環", "7環", "8環", "9環"], "scrolls offer cantrips to 9th level");
   await get().click();
   assert.deepEqual(await grant.locator(".starting-equipment-error").allTextContents(), ["", "請先選擇法術。"], "a missing spell keeps the dialog open");
   // 卷軸的網站版只描述戲法與 1 環：選 2 環以上時切換鈕消失、直接顯示譯文，選回來時切換鈕也回來。
@@ -2637,7 +2637,7 @@ async function validateInventoryStacks(page) {
   assert.equal(versions.detailTags, "50 金幣", "the equipment detail keeps its price line");
   assert.deepEqual(versions.shopItems, [["治療藥水", 50, "金幣", 0.5, null], ["法術卷軸", 30, "金幣", 0, 0], ["法術卷軸", 50, "金幣", 0, 1]], "the normal shop still reads price and weight from the equipment notes");
 
-  // 魔法模式的法術卷軸開放到 5 環（10 級擴充後 5 環都有網站版），仍寫成舊卷軸的寫法；一般商店維持戲法與 1 環。
+  // 魔法模式的法術卷軸開放到 9 環（六到九環都有網站版），仍寫成舊卷軸的寫法；一般商店維持戲法與 1 環。
   const scrolls = await page.evaluate(() => {
     const normal = [...new Set(EQUIPMENT_SHOP_ITEMS.filter(item => item.name === "法術卷軸").map(item => item.spellLevel))];
     const fifth = SpellCatalog.getAllReferenceSpells().filter(spell => spell.level === 5);
