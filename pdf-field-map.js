@@ -404,25 +404,31 @@
     return getClassGrants(classKey, level, (id) => state?.[id] === true);
   }
 
-  // 職業的護甲訓練（內容檔 proficiencies.armor 與選項 grants.armor：light／medium／heavy／shield）。
+  // 角色卡自訂內容與專長給的熟練（UserContent.getActiveGrants() 的結果）：匯出當下由頁面算好，以 options.userGrants 傳入，
+  // buildPdfFieldPayload 執行期間放在這裡（同 pdfMagicProficiencyBonus）。網站的護甲訓練、武器熟練讀的是同一個來源。
+  let pdfUserGrants = null;
+
+  // 護甲訓練（light／medium／heavy／shield）：職業內容檔 proficiencies.armor、選項 grants.armor，加上自訂內容給的。
   function getClassArmorTrainingForPdf(state) {
     const classKey = normalizeText(state?.class);
-    return [
+    return [...new Set([
       ...(getClassRules(classKey)?.proficiencies?.armor || []),
-      ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.armor || [])
-    ];
+      ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.armor || []),
+      ...(pdfUserGrants?.armor || [])
+    ])];
   }
 
-  // 武器熟練：職業內容檔的純文字，再接上選項 grants.weapons 給予、職業本身沒有的類別（例如守護者的軍用武器）。
+  // 武器熟練：職業內容檔的純文字，再接上選項 grants.weapons 與自訂內容給的、職業本身沒有的類別（例如守護者的軍用武器），
+  // 最後是臨時武器熟練（專長或自訂內容的 improvisedWeapons）。
   const WEAPON_CATEGORY_LABELS = Object.freeze({ simple: '簡易武器', martial: '軍用武器' });
 
   function getWeaponProficiencyTextForPdf(state) {
     const classKey = normalizeText(state?.class);
     const categories = getClassRules(classKey)?.proficiencies?.weapons?.categories || [];
-    const extra = [...new Set(getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []))]
+    const extra = [...new Set([...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])])]
       .filter((category) => !categories.includes(category) && WEAPON_CATEGORY_LABELS[category])
       .map((category) => WEAPON_CATEGORY_LABELS[category]);
-    return [getClassProfileText(classKey, 'weapons'), ...extra].filter(Boolean).join('和');
+    return [getClassProfileText(classKey, 'weapons'), ...extra, pdfUserGrants?.improvisedWeapons ? '臨時武器' : ''].filter(Boolean).join('和');
   }
 
   function hasShieldProficiencyForPdf(state) {
@@ -1194,10 +1200,12 @@ function isWeaponRowEmpty(payload, slot) {
 
   function buildPdfFieldPayload(sourceState, options = {}) {
     pdfMagicProficiencyBonus = Number(options.magicProficiencyBonus) || 0;
+    pdfUserGrants = options.userGrants || null;
     try {
       return buildPdfFieldPayloadNow(sourceState, options);
     } finally {
       pdfMagicProficiencyBonus = 0;
+      pdfUserGrants = null;
     }
   }
 

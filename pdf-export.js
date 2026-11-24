@@ -1534,6 +1534,7 @@
       includeSpellbook: exportOptions.includeSpellbook !== false,
       customSpells: exportOptions.customSpells || [],
       weaponDamageTypeNotes: exportOptions.weaponDamageTypeNotes || {},
+      userGrants: exportOptions.userGrants || null,
       hasSpeedyFeat: exportOptions.hasSpeedyFeat === true,
       // 魔法物品：屬性有效值、熟練加值與速度選項（pdf-launcher.js 帶入），存檔本身不變。
       abilityScores: exportOptions.abilityScores,
