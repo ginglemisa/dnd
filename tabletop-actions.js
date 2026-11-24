@@ -379,17 +379,27 @@
 
   // 更換武器視窗：主手／副手下拉複製裝備頁的 #mainHand／#offHand（選項依物品欄、雙手佔用等規則由 index.html 產生），
   // 選擇後寫回原下拉並觸發 change，裝備頁的確認與重算照常執行；之後再從原下拉重新複製選項。
+  // 標題列的「契約」「橡棍」「投擲」是裝備頁同名勾選的鏡像：顯示、停用、勾選狀態都照抄裝備頁那一個（由 index.html 的
+  // syncWeaponDamageTypeControls 決定），勾了寫回它並觸發 change，互斥與重算由裝備頁處理。
+  // 傷害類型下拉照 getHandDamageTypeChoiceKind 判斷，橡棍術那一手用跑團的持續效果（同跑團武器卡），寫進同一個隱藏欄位。
+  const WEAPON_SWITCH_TOGGLES = Object.freeze([
+    Object.freeze({ key: "pact", text: "契約", wrapper: "data-pact-weapon-hand", suffix: "PactWeapon" }),
+    Object.freeze({ key: "shillelagh", text: "橡棍", wrapper: "data-shillelagh-hand", suffix: "Shillelagh" }),
+    Object.freeze({ key: "throw", text: "投擲", wrapper: "data-improvised-thrown-hand", suffix: "ImprovisedThrown" })
+  ]);
+
   function openWeaponSwitchDialog(trigger) {
     if (!globalScope.AppDialog) return;
     const hands = [
-      { id: "mainHand", label: () => "主手" },
-      { id: "offHand", label: () => document.getElementById("offHandLabel")?.textContent.trim() || "副手" }
+      { id: "mainHand", key: "main", label: () => "主手" },
+      { id: "offHand", key: "off", label: () => document.getElementById("offHandLabel")?.textContent.trim() || "副手" }
     ];
     const content = createElement("div", "tabletop-cast-form tabletop-weapon-switch");
     const fields = hands.map(hand => {
-      const field = createElement("label", "tabletop-cast-form__field");
-      const caption = createElement("span");
-      const select = createElement("select");
+      const field = createElement("div", "tabletop-cast-form__field tabletop-weapon-switch__hand");
+      const head = createElement("div", "tabletop-weapon-switch__head");
+      const caption = createElement("span", "tabletop-weapon-switch__caption");
+      const select = createElement("select", "tabletop-weapon-switch__select");
       select.dataset.stateTransient = "true";
       select.addEventListener("change", () => {
         const source = document.getElementById(hand.id);
@@ -398,35 +408,62 @@
         source.dispatchEvent(new Event("change", { bubbles: true }));
         sync();
       });
-      field.append(caption, select);
-      content.appendChild(field);
-      // 臨時武器的「投擲」：這一手選了臨時武器才出現，寫回裝備頁同一個勾選（mainHandImprovisedThrown／offHandImprovisedThrown）。
-      const throwId = `${hand.id}ImprovisedThrown`;
-      const throwRow = createElement("label", "tabletop-weapon-switch__throw");
-      const throwInput = createElement("input");
-      throwInput.type = "checkbox";
-      throwInput.dataset.stateTransient = "true";
-      throwRow.append(throwInput, document.createTextNode("投擲"));
-      throwInput.addEventListener("change", () => {
-        const source = document.getElementById(throwId);
-        if (!source) return;
-        source.checked = throwInput.checked;
-        source.dispatchEvent(new Event("change", { bubbles: true }));
-        sync();
+      head.appendChild(caption);
+      const toggles = WEAPON_SWITCH_TOGGLES.map(config => {
+        const sourceId = `${hand.id}${config.suffix}`;
+        const row = createElement("label", `tabletop-weapon-switch__toggle tabletop-weapon-switch__${config.key}`);
+        const input = createElement("input");
+        input.type = "checkbox";
+        input.dataset.stateTransient = "true";
+        row.append(input, document.createTextNode(config.text));
+        input.addEventListener("change", () => {
+          const source = document.getElementById(sourceId);
+          if (!source || source.disabled) return;
+          source.checked = input.checked;
+          source.dispatchEvent(new Event("change", { bubbles: true }));
+          sync();
+        });
+        head.appendChild(row);
+        return { config, sourceId, row, input };
       });
-      content.appendChild(throwRow);
-      return { hand, caption, select, throwId, throwRow, throwInput };
+      const damageSlot = createElement("span", "tabletop-weapon-switch__damage");
+      head.appendChild(damageSlot);
+      field.append(head, select);
+      content.appendChild(field);
+      return { hand, caption, select, toggles, damageSlot };
     });
     const note = createElement("p", "tabletop-panel-intro");
     content.appendChild(note);
+    function syncDamageType(field) {
+      const { hand, damageSlot } = field;
+      const shillelaghHand = globalScope.TabletopMode?.getActiveShillelaghHand?.() ?? null;
+      const kind = globalScope.getHandDamageTypeChoiceKind?.(hand.key, { shillelaghHand }) || "";
+      damageSlot.hidden = !kind;
+      if (field.damageKind === kind) return;
+      field.damageKind = kind;
+      const select = kind ? globalScope.createWeaponDamageTypeSelect?.(kind) : null;
+      if (!select) {
+        damageSlot.replaceChildren();
+        damageSlot.hidden = true;
+        return;
+      }
+      select.setAttribute("aria-label", `${hand.label()}傷害類型`);
+      damageSlot.replaceChildren(createElement("span", "", "傷害"), select);
+    }
     function sync() {
       fields.forEach(field => {
-        const { hand, caption, select, throwId, throwRow, throwInput } = field;
+        const { hand, caption, select, toggles } = field;
         const source = document.getElementById(hand.id);
         caption.textContent = hand.label();
-        throwRow.hidden = !source || source.disabled || !globalScope.isImprovisedWeaponName?.(source.value);
-        throwInput.checked = document.getElementById(throwId)?.checked === true;
-        throwInput.setAttribute("aria-label", `${hand.label()}的臨時武器用投擲`);
+        toggles.forEach(({ config, sourceId, row, input }) => {
+          const sourceInput = document.getElementById(sourceId);
+          const sourceRow = document.querySelector(`[${config.wrapper}="${hand.key}"]`);
+          row.hidden = !sourceInput || !sourceRow || sourceRow.hidden;
+          input.checked = sourceInput?.checked === true;
+          input.disabled = !sourceInput || sourceInput.disabled;
+          input.setAttribute("aria-label", sourceInput?.getAttribute("aria-label") || `${hand.label()}${config.text}`);
+        });
+        syncDamageType(field);
         const options = Array.from(source?.options || []);
         // 內容沒變時不重建，避免打斷正在操作的下拉。
         const signature = JSON.stringify([source?.disabled, source?.selectedIndex, options.map(option => [option.value, option.textContent, option.disabled])]);
