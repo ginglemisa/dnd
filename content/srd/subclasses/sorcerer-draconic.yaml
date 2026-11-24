@@ -58,6 +58,33 @@ features:
         **傷害抗性：**你對所選傷害類型具有[[抗性]]。
 
         **傷害加值：**施放造成該類型傷害的法術時，可將魅力調整值加到該法術的**一次傷害擲骰**中。
+  - id: sorcerer-dragon-wings
+    level: 14
+    name: 龍族之翼
+    resource:
+      key: sorcerer-dragon-wings
+      uses: 1
+      recover: {long: all}
+    actions:
+      - mode: bonus
+        key: dynamic-bonus-sorcerer-curated-dragon-wings
+        resource: sorcerer-dragon-wings
+    text: |
+      以**附贈**展開龍翼，獲得 **60 呎飛行速度**，持續 1 小時。你可提早解除龍翼，無須動作。
+
+      - **使用次數：**1 次，長休後恢復。也可消耗 3 點術法點恢復這次使用，無須動作。
+  - id: sorcerer-dragon-companion
+    level: 18
+    name: 與龍同行
+    spells:
+      - id: summon-dragon
+        freeUses: 1
+    hint: {panels: [spells]}
+    text: |
+      施放「龍族召喚術」時，無須材料成分。
+
+      - **免費施放：**可不消耗法術位施放 1 次，長休後恢復此用法。
+      - **免專注：**每當開始施放此法術時，可讓這次施放無須專注，持續時間改為 1 分鐘。
 srd:
   title: "術士子職：龍族術法 Draconic Sorcery"
   intro: |

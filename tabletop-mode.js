@@ -2468,6 +2468,15 @@
     };
   }
 
+  // 契術師「洞幽燭微」祈喚（15 級以上）：30 呎真實視覺。荒野形態等其他感官來源不在這裡。
+  function getWitchSightEntry() {
+    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+    const hasWitchSight = document.getElementById("class")?.value === "warlock"
+      && characterLevel >= 15
+      && Boolean(globalScope.hasWarlockInvocation?.("洞幽燭微"));
+    return hasWitchSight ? { label: "真實視覺", value: "30 呎", detail: "來源：魔能祈喚（洞幽燭微）。" } : null;
+  }
+
   // 種族的傷害抗性（種族內容檔：特質的 resistances 與所選血統的 resistance，例如龍族血統、邪魔遺贈）。
   function getRaceResistanceEntries() {
     const race = getSelectedRace();
@@ -2616,6 +2625,7 @@
     const inPanel = (entry, summaryPanel) => entry ? { ...entry, summaryPanel } : null;
     const entries = [
       inPanel(getDarkvisionEntry(), "skills"),
+      inPanel(getWitchSightEntry(), "skills"),
       ...getRaceResistanceEntries().map(entry => inPanel(entry, "overview")),
       ...getClassResistanceEntries().map(entry => inPanel(entry, "overview")),
       inPanel(getSorcererElementalAffinityEntry(), "overview")

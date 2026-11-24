@@ -2868,14 +2868,17 @@ function getClassFeatureChoiceIssues() {
   });
 
   // 能力自選法術（spellChoices）：選單只在角色能力視窗建立；以能力段落定位，高亮這個能力的選單。
-  if (!manualSpells) (window.getClassSpellChoices?.(selectedClass, selectedLevel) || []).forEach(choice => {
+  const spellChoices = manualSpells ? [] : window.getClassSpellChoices?.(selectedClass, selectedLevel) || [];
+  spellChoices.forEach(choice => {
     const chosen = window.SpellManagement?.collectClassFeatureCantrips() || {};
     const missingIndex = choice.slots.findIndex(slot => !getClassSpellChoiceCandidates(selectedClass, choice, slot.ring)
       .some(spell => spell.spellId === chosen[slot.key]));
     if (missingIndex < 0) return;
     const section = `#classFeatures section[data-feature-id="${choice.featureId}"]`;
+    // 同名能力出現在多個等級（契術師幽玄祕傳 11／13／15／17 級）時，提醒加上這一格的環階。
+    const ringNote = spellChoices.filter(other => other.label === choice.label).length > 1 ? `（${choice.slots[missingIndex].ring} 環）` : "";
     pushGeneral({
-      message: `${window.getClassRules?.(selectedClass)?.name || ""}${choice.label}${choice.label.endsWith("法術") ? "" : "法術"}尚未選完。`,
+      message: `${window.getClassRules?.(selectedClass)?.name || ""}${choice.label}${ringNote}${choice.label.endsWith("法術") ? "" : "法術"}尚未選完。`,
       tab: "basic",
       choiceSelector: section,
       selector: section,

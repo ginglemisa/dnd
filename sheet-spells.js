@@ -146,10 +146,10 @@ const classOptions = [
   {value: "wizard", text: "法師"},
   // ... 其他職業 ...
 ];
-// 法術環階的唯一來源：一到九環的名稱與每環勾選框容量（SRD 全施法者表的最大值）。
+// 法術環階的唯一來源：一到九環的名稱與每環勾選框容量（SRD 全施法者表的最大值；五環為契術師 17 級的 4 個契約法術位）。
 // 實際顯示幾格由 getSpellSlotCounts() 決定；規則資料開放更高環階時，這裡與版面都不用再改。
 const SPELL_RING_NAMES = Object.freeze(["一", "二", "三", "四", "五", "六", "七", "八", "九"]);
-const SPELL_RING_SLOT_CAPACITY = Object.freeze([4, 3, 3, 3, 3, 2, 2, 1, 1]);
+const SPELL_RING_SLOT_CAPACITY = Object.freeze([4, 3, 3, 3, 4, 2, 2, 1, 1]);
 // 存檔只記每環已用幾格（index.html 的 __spellSlotsUsed），所以這裡加減格子不影響存檔格式。
 const SPELL_RING_CONFIGS = Object.freeze(SPELL_RING_SLOT_CAPACITY.map((maxSlots, index) => {
   const ring = index + 1;

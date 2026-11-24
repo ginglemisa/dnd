@@ -93,6 +93,22 @@ features:
         - {value: radiant, name: 光耀}
         - {value: slashing, name: 揮砍}
         - {value: thunder, name: 雷鳴}
+  - id: warlock-hurl-through-hell
+    level: 14
+    name: 打入地獄
+    resource:
+      key: warlock-hurl-through-hell
+      uses: 1
+      recover: {long: all}
+    actions:
+      - mode: action
+        key: dynamic-action-warlock-curated-hurl-through-hell
+        resource: warlock-hurl-through-hell
+    text: |
+      **每回合一次**，以攻擊檢定命中生物時，可使它進行魅力豁免（DC 等於你的法術豁免 DC）。
+
+      - **豁免失敗：**目標消失並立即被傳送穿越下層位面，陷入[[失能]]直到你下回合結束。目標若非邪魔，另受 **8d10 心靈傷害**。在你下回合結束時，目標回到原本的空間或最近的未被佔據空間。
+      - **使用次數：**使用後須完成長休才能再次使用，也可消耗 1 個契約魔法法術位恢復使用次數（無須動作）。
 srd:
   title: "契術師子職：邪魔宗主 Fiend Patron"
   intro: |

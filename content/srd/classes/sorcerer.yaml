@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: sorcerer
 name: 術士
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: draconic
 tagline: 術士以天生魔力施法，並能直接塑造法術。
@@ -29,13 +29,13 @@ equipment:
 progression:
   sorceryPoints:
     label: 術法點
-    byLevel: {1: null, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10}
+    byLevel: {1: null, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, 11: 11, 12: 12, 13: 13, 14: 14, 15: 15, 16: 16, 17: 17, 18: 18, 19: 19, 20: 20}
   cantrips:
     label: 戲法
     byLevel: {1: 4, 4: 5, 10: 6}
   preparedSpells:
     label: 準備法術
-    byLevel: {1: 2, 2: 4, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15}
+    byLevel: {1: 2, 2: 4, 3: 6, 4: 7, 5: 9, 6: 10, 7: 11, 8: 12, 9: 14, 10: 15, 11: 16, 13: 17, 15: 18, 17: 19, 18: 20, 19: 21, 20: 22}
   spellSlots1:
     label: １環
     byLevel: {1: 2, 2: 3, 3: 4}
@@ -50,11 +50,23 @@ progression:
     byLevel: {1: null, 7: 1, 8: 2, 9: 3}
   spellSlots5:
     label: ５環
-    byLevel: {1: null, 9: 1, 10: 2}
+    byLevel: {1: null, 9: 1, 10: 2, 18: 3}
+  spellSlots6:
+    label: ６環
+    byLevel: {1: null, 11: 1, 19: 2}
+  spellSlots7:
+    label: ７環
+    byLevel: {1: null, 13: 1, 20: 2}
+  spellSlots8:
+    label: ８環
+    byLevel: {1: null, 15: 1}
+  spellSlots9:
+    label: ９環
+    byLevel: {1: null, 17: 1}
 values:
   sorcerousRestorationBudget: floor({level} / 2)
   sorceryPointsText: {formula: "{sorceryPoints}", format: "目前上限 {} 點"}
-  metamagicKnown: 2 + 2 * min(1, floor({level} / 10))
+  metamagicKnown: 2 + 2 * min(1, floor({level} / 10)) + 2 * min(1, floor({level} / 17))
   slotCreationCosts:
     fromTable: {feature: sorcerer-font-of-magic, row: "{1} 環消耗 {2} 點（術士等級 {3} 起）", join: "；", end: "。"}
 features:
@@ -84,6 +96,7 @@ features:
       - mode: bonus
         key: dynamic-bonus-class-1lqwnvp
         resource: sorcerer-innate-sorcery
+        append: [sorcerer-arcane-apotheosis]
     text: |
       以**附贈**啟動體內魔力，持續 1 分鐘。期間獲得以下效果：
 
@@ -188,6 +201,85 @@ features:
     cantripChoiceLabel: 施法補充
     text: |
       **施法補充：**10 級起，額外學會 1 個術士戲法。
+  - level: 11
+    text: |
+      **魔力泉湧補充：**11 級起，術法點上限提升為 11 點。
+  - level: 11
+    text: |
+      **施法補充：**準備法術增至 16 個，獲得 1 個 6 環法術位。
+  - id: sorcerer-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 12
+    text: |
+      **魔力泉湧補充：**12 級起，術法點上限提升為 12 點。
+  - level: 13
+    text: |
+      **魔力泉湧補充：**13 級起，術法點上限提升為 13 點。
+  - level: 13
+    text: |
+      **施法補充：**準備法術增至 17 個，獲得 1 個 7 環法術位。
+  - level: 14
+    text: |
+      **魔力泉湧補充：**14 級起，術法點上限提升為 14 點。
+  - level: 15
+    text: |
+      **魔力泉湧補充：**15 級起，術法點上限提升為 15 點。
+  - level: 15
+    text: |
+      **施法補充：**準備法術增至 18 個，獲得 1 個 8 環法術位。
+  - id: sorcerer-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 16
+    text: |
+      **魔力泉湧補充：**16 級起，術法點上限提升為 16 點。
+  - id: sorcerer-metamagic-17
+    level: 17
+    name: 超魔法
+    text: |
+      再選擇 2 個超魔法選項（共 6 個）。完整內容請見「超魔」頁籤的「超魔法選項」。
+  - level: 17
+    text: |
+      **魔力泉湧補充：**17 級起，術法點上限提升為 17 點。
+  - level: 17
+    text: |
+      **施法補充：**準備法術增至 19 個，獲得 1 個 9 環法術位。
+  - level: 18
+    text: |
+      **魔力泉湧補充：**18 級起，術法點上限提升為 18 點。
+  - level: 18
+    text: |
+      **施法補充：**準備法術增至 20 個，5 環法術位增至 3 個。
+  - id: sorcerer-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇次元旅行恩惠。
+  - level: 19
+    text: |
+      **魔力泉湧補充：**19 級起，術法點上限提升為 19 點。
+  - level: 19
+    text: |
+      **施法補充：**準備法術增至 21 個，6 環法術位增至 2 個。
+  - id: sorcerer-arcane-apotheosis
+    level: 20
+    name: 奧術昇華
+    text: |
+      **天生術法生效期間**，在你自己的每個回合，可使用 1 個超魔法選項而無須為該選項消耗術法點。
+  - level: 20
+    text: |
+      **魔力泉湧補充：**20 級起，術法點上限提升為 20 點。
+  - level: 20
+    text: |
+      **施法補充：**準備法術增至 22 個，7 環法術位增至 2 個。
 appendix:
   - name: 超魔法選項
     kind: metamagic
