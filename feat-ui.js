@@ -511,7 +511,10 @@ function isFeatChoiceEligible(value, spec) {
   // 專長門檻看屬性欄的原值（不含魔法物品的有效值）。
   if (rule.abilities && !rule.abilities.some(id => Number(document.getElementById(id)?.value || 0) >= 13)) return false;
   const cls = document.getElementById("class")?.value || "";
-  if (rule.heavyArmor && !(["fighter", "paladin"].includes(cls) || (cls === "cleric" && document.getElementById("cleric-guardian")?.checked))) return false;
+  // 護甲訓練：職業的 proficiencies.armor 與生效中選項的 grants.armor（index.html 的 getArmorTrainingProficiencies，內容檔為準）。
+  // 內建專長的 heavyArmor 與自訂專長的 armorTraining（light／medium／heavy／shield）共用同一個判斷。
+  const armorTraining = rule.heavyArmor ? "heavy" : rule.armorTraining;
+  if (armorTraining && !getArmorTrainingProficiencies().has(ARMOR_TRAINING_LABELS[armorTraining])) return false;
   if (rule.spellcasting && !hasSpellcastingCapabilityForSelections({
     className: cls,
     background: document.getElementById("background")?.value || "",

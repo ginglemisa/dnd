@@ -1215,6 +1215,19 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   margin: 0;
 }
 
+/* 「護甲訓練：」單選鈕後面接下拉，放不下時下拉換到下一行。 */
+.user-content-choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.6rem;
+}
+
+.user-content-form .user-content-choice-row select {
+  width: auto;
+  min-width: 9rem;
+}
+
 .user-content-abilities {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));

@@ -8167,7 +8167,7 @@ function userFeatContent() {
     { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] }, repeatable: true,
       effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1，DC {DC敏捷}。" }],
       actions: [{ mode: "reaction", label: "格擋", level: 4, dice: "1d4+{敏捷}" }] },
-    { id: "user-feat-unused01", name: "沒用到", type: "general", effects: [{ name: "效果", text: "不會分享。" }] }
+    { id: "user-feat-unused01", name: "沒用到", type: "general", prerequisite: { armor: "shield" }, effects: [{ name: "效果", text: "不會分享。" }] }
   ] };
 }
 
@@ -8236,6 +8236,11 @@ async function verifyUserFeatPersistence(browser, url) {
         unknownField: { version: 1, feats: [feat("htmlhtml", { html: "<b>x</b>" })] },
         originPrerequisite: { version: 1, feats: [feat("originpr", { type: "origin", prerequisite: { abilities: ["dex"] } })] },
         badAbility: { version: 1, feats: [feat("abilityx", { prerequisite: { abilities: ["luck"] } })] },
+        badArmor: { version: 1, feats: [feat("armorbad", { prerequisite: { armor: "plate" } })] },
+        armorNotString: { version: 1, feats: [feat("armornum", { prerequisite: { armor: 1 } })] },
+        legacyHeavyArmorKey: { version: 1, feats: [feat("armorold", { prerequisite: { heavyArmor: true } })] },
+        twoPrerequisites: { version: 1, feats: [feat("armortwo", { prerequisite: { armor: "light", spellcasting: true } })] },
+        toolPrerequisite: { version: 1, feats: [feat("toolxxxx", { prerequisite: { tool: "盜賊工具" } })] },
         actionLevel: { version: 1, feats: [feat("action21", { actions: [{ mode: "reaction", label: "格擋", level: 21 }] })] },
         actionMode: { version: 1, feats: [feat("actionmd", { actions: [{ mode: "free", label: "格擋", level: 4 }] })] },
         tooManyActions: { version: 1, feats: [feat("actions5", { actions: Array.from({ length: 5 }, () => ({ mode: "action", label: "按鈕", level: 1 })) })] },
@@ -8442,6 +8447,19 @@ async function verifyUserFeatDialogs(browser, url) {
       document.querySelector(`#derived-feat-fighter-level-4 option[value="${id}"]`).textContent,
       document.querySelector(`#feat-choice-fighter-level-4 option[value="${id}"]`).textContent], featId),
       [featId, "雙持守護(通用・自訂)", "雙持守護(通用・自訂)"], "renaming refreshes every menu and keeps the selection");
+
+    // 先決條件改成護甲訓練（下拉選一種）：只有選了護甲訓練時下拉可用；說明副標跟著改。
+    await page.locator("#user-feat-manage").click();
+    await manager.locator(".user-content-manager__edit").click();
+    assert.equal(await page.locator("#user-feat-prerequisite-armor-type").isDisabled(), true, "the armor dropdown waits for its option");
+    await page.check("#user-feat-prerequisite-armor");
+    await page.selectOption("#user-feat-prerequisite-armor-type", "shield");
+    await save();
+    await manager.waitFor();
+    await manager.locator(".user-content-manager__close").click();
+    assert.deepEqual(await page.evaluate(id => [UserContent.getState().feats[0].prerequisite, getFeatRules(id).armorTraining,
+      document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent], featId),
+      [{ armor: "shield" }, "shield", "通用專長・自訂（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
 
     // 儲存失敗（例如 LocalStorage 滿）：視窗留著、顯示錯誤，原設定保留。
     await page.locator("#user-feat-manage").click();

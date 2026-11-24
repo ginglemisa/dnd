@@ -4685,7 +4685,7 @@ async function verifyUserFeatEligibility(browser, url) {
   const content = { version: 1, feats: [
     feat("origin01", "夜行者", "origin"),
     feat("dexterty", "雙持防禦", "general", { prerequisite: { abilities: ["dex", "str"] } }),
-    feat("heavyarm", "鐵壁", "general", { prerequisite: { heavyArmor: true } }),
+    feat("heavyarm", "鐵壁", "general", { prerequisite: { armor: "heavy" } }),
     feat("casterxx", "法術專注", "general", { prerequisite: { spellcasting: true } }),
     feat("epicboon", "命運之賜", "epic"),
     feat("repeat01", "百鍊", "general", { repeatable: true }),
@@ -4708,6 +4708,32 @@ async function verifyUserFeatEligibility(browser, url) {
     // 重甲訓練、施法能力。
     assert.equal(await eligible({ class: "wizard", level: "4" }, "user-feat-heavyarm", "wizard-level-4"), false, "a wizard lacks heavy armor training");
     assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-heavyarm", "fighter-level-4"), true, "a fighter has heavy armor training");
+    // 護甲訓練（輕甲／中甲／重甲／盾牌）：讀職業的護甲訓練與生效中選項的 grants.armor（getArmorTrainingProficiencies）。
+    const armorTypes = ["light", "medium", "heavy", "shield"];
+    const armorContent = { version: 1, feats: armorTypes.map(armor => feat(`armor${armor.slice(0, 3)}`, `${armor}訓練`, "general", { prerequisite: { armor } })) };
+    const armorEligibility = state => page.evaluate(([state, content, base]) => {
+      applyStateObject({ ...base, level: "4", __userContent: content, ...state });
+      const spec = getFeatChoiceSpecs().find(item => item.type === "level");
+      return ["light", "medium", "heavy", "shield"].map(armor => isFeatChoiceEligible(`user-feat-armor${armor.slice(0, 3)}`, spec));
+    }, [state, armorContent, base]);
+    for (const [state, expected] of [
+      [{ class: "wizard" }, [false, false, false, false]],
+      [{ class: "bard" }, [true, false, false, false]],
+      [{ class: "druid" }, [true, false, false, true]],
+      [{ class: "druid", "druid-sentinel": true }, [true, true, false, true]],
+      [{ class: "barbarian" }, [true, true, false, true]],
+      [{ class: "cleric" }, [true, true, false, true]],
+      [{ class: "cleric", "cleric-guardian": true }, [true, true, true, true]],
+      [{ class: "fighter" }, [true, true, true, true]]
+    ]) assert.deepEqual(await armorEligibility(state), expected, `armor training prerequisites for ${JSON.stringify(state)}`);
+    // 內建專長的 heavyArmor 改用同一個判斷：每個職業（牧師含守護者）結果和原本寫死的「戰士、聖騎士、守護者牧師」相同。
+    const heavyArmorMismatches = await page.evaluate(base => Object.keys(classRules).flatMap(cls => [false, true].flatMap(guardian => {
+      applyStateObject({ ...base, class: cls, level: "4", "cleric-guardian": guardian });
+      const spec = getFeatChoiceSpecs().find(item => item.type === "level");
+      const before = ["fighter", "paladin"].includes(cls) || (cls === "cleric" && guardian);
+      return isFeatChoiceEligible("重甲減傷", spec) === before ? [] : [`${cls}${guardian ? "+guardian" : ""}`];
+    })), base);
+    assert.deepEqual(heavyArmorMismatches, [], "the built-in heavy armor prerequisite keeps its result for every class");
     assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-casterxx", "fighter-level-4"), false, "a fighter cannot cast spells");
     assert.equal(await eligible({ class: "wizard", level: "4" }, "user-feat-casterxx", "wizard-level-4"), true, "a wizard can cast spells");
     // 類別：起源專長放在種族的起源專長；戰鬥風格不放在等級專長。
