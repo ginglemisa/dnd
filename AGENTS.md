@@ -56,7 +56,7 @@
 | 職業／子職 | `content/srd/`（建置產物見上）；德魯伊荒野形態清單 `druid-wild-shape-beasts.js`（label／cr／hasFlight 須與怪物內容檔一致） |
 | 背景 | `content/srd/backgrounds/`（建置產物見上）；自訂背景 `custom-background.js` |
 | 種族 | `content/srd/races/`（建置產物見上） |
-| 專長 | `content/srd/feats/`（建置產物見上）；角色卡上的自訂專長 `user-content.js`（`UserContent`，存在角色資料 `__userContent`，見 BEHAVIOR.md「自訂專長」） |
+| 專長 | `content/srd/feats/`（建置產物見上）；角色卡上的自訂專長 `user-content.js`（`UserContent`，存在角色資料 `__userContent`，見 BEHAVIOR.md「自訂專長」）；自訂內容的熟練給予（護甲、武器、豁免、武器精通、技能提醒名額）一律經 `UserContent.getActiveGrantEntries()`，之後的自訂子職、種族沿用 |
 | 工具 | `tool-data.js` |
 | 怪物（野獸、召喚物） | `content/srd/monsters/`（建置產物見上），`monster.js`（`BeastCatalog`、`createBeastCard`） |
 | 法術 | `content/srd/spells/`（建置產物見上），`spell-list.js`（`SpellCatalog`）建立索引與 API；SRD 譯文檢查 `tools/spell-reference/` |
