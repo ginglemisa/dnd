@@ -58,6 +58,34 @@ function checkSpellSlotRingsHaveSpells(classes, spells) {
   if (problems.length) throw new ContentError(`法術位環階沒有可用法術：\n- ${problems.join("\n- ")}`);
 }
 
+// 網站使用者在角色卡上自訂的子職與專長（user-content.js）以 user- 開頭（user-sc-、user-feat-），不進基準檔；
+// 內容檔的 ID、能力 ID、資源與動作 key 一律不得佔用這個前綴，自訂內容才不會和內建內容相撞。
+const USER_CONTENT_PREFIX = "user-";
+
+function checkReservedUserPrefix(collections) {
+  const problems = [];
+  const seen = new WeakSet();
+  const report = (where, key, id) => problems.push(`${where}：${key}「${id}」不可以 ${USER_CONTENT_PREFIX} 開頭（保留給角色卡上的自訂內容）`);
+  const walk = (value, where) => {
+    if (!value || typeof value !== "object" || seen.has(value)) return;
+    seen.add(value);
+    if (value instanceof Map) {
+      value.forEach((item, id) => {
+        if (typeof id === "string" && id.startsWith(USER_CONTENT_PREFIX)) report(item?.file || where, "id", id);
+        walk(item, item?.file || where);
+      });
+      return;
+    }
+    const file = typeof value.file === "string" ? value.file : where;
+    for (const [key, child] of Object.entries(value)) {
+      if (["id", "key"].includes(key) && typeof child === "string" && child.startsWith(USER_CONTENT_PREFIX)) report(file, key, child);
+      walk(child, file);
+    }
+  };
+  Object.entries(collections).forEach(([name, collection]) => walk(collection, name));
+  if (problems.length) throw new ContentError(`內建內容使用了保留前綴：\n- ${problems.join("\n- ")}`);
+}
+
 function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
   // 怪物先載入：職業頁的 [[野獸名]] 提示框與「查看其他動物」清單讀取建置中的怪物內容（不讀舊的產生檔）。
@@ -72,6 +100,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const feats = loadFeats();
   const backgrounds = loadBackgrounds(classes, feats);
   const races = loadRaces();
+  checkReservedUserPrefix({ classes, feats, backgrounds, races });
   const idProblems = [
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),
     ...checkMonsterIdBaseline(monsters, { update: updateIdBaseline }),
@@ -115,4 +144,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { build };
+module.exports = { build, checkReservedUserPrefix };

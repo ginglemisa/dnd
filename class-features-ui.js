@@ -91,7 +91,8 @@ function restoreSubclassSelection(data) {
 let missionCantripChoicesCache = null;
 function getMissionCantripChoices() {
   const source = typeof classRules === "undefined" ? null : classRules;
-  if (missionCantripChoicesCache?.source === source) return missionCantripChoicesCache.choices;
+  const revision = window.getClassContentRevision?.() ?? 0;
+  if (missionCantripChoicesCache?.source === source && missionCantripChoicesCache.revision === revision) return missionCantripChoicesCache.choices;
   const choices = Object.values(source || {}).flatMap(rules => rules.features.flatMap(feature => (feature.options || [])
     .filter(option => option.grants?.cantrips?.count === 1)
     .map(option => Object.freeze({
@@ -100,7 +101,7 @@ function getMissionCantripChoices() {
       label: `${option.name}：額外${source[option.grants.cantrips.list]?.name || ""}戲法`,
       sourceLabel: `來源：${option.name}`
     }))));
-  missionCantripChoicesCache = { source, choices: Object.freeze(choices) };
+  missionCantripChoicesCache = { source, revision, choices: Object.freeze(choices) };
   return missionCantripChoicesCache.choices;
 }
 
@@ -109,7 +110,8 @@ function getMissionCantripChoices() {
 let classFeatureCantripChoicesCache = null;
 function getClassFeatureCantripChoices(className) {
   const source = typeof classRules === "undefined" ? null : classRules;
-  if (classFeatureCantripChoicesCache?.source !== source) {
+  const revision = window.getClassContentRevision?.() ?? 0;
+  if (classFeatureCantripChoicesCache?.source !== source || classFeatureCantripChoicesCache.revision !== revision) {
     const choices = Object.values(source || {}).flatMap(rules => rules.features.flatMap(feature => (feature.options || [])
       .filter(option => option.grants?.cantrips?.count > 1)
       .map(option => {
@@ -126,7 +128,7 @@ function getClassFeatureCantripChoices(className) {
           keys: Object.freeze(Array.from({ length: count }, (_, index) => `${sourceKey}-cantrip-${index + 1}`))
         });
       })));
-    classFeatureCantripChoicesCache = { source, choices: Object.freeze(choices) };
+    classFeatureCantripChoicesCache = { source, revision, choices: Object.freeze(choices) };
   }
   const { choices } = classFeatureCantripChoicesCache;
   return className === undefined ? choices : choices.filter(choice => choice.className === className);
@@ -255,7 +257,8 @@ function getClassPickIssues(className, level, { skipExpertise = false } = {}) {
 let classOptionRulesCache = null;
 function getClassOptionRules() {
   const source = typeof classRules === "undefined" ? null : classRules;
-  if (classOptionRulesCache?.source === source) return classOptionRulesCache;
+  const revision = window.getClassContentRevision?.() ?? 0;
+  if (classOptionRulesCache?.source === source && classOptionRulesCache.revision === revision) return classOptionRulesCache;
   const groups = [];
   const selects = [];
   const availability = new Map();
@@ -296,7 +299,7 @@ function getClassOptionRules() {
       }
     });
   });
-  classOptionRulesCache = { source, groups, selects, availability, attackNotes, featureAttackNotes };
+  classOptionRulesCache = { source, revision, groups, selects, availability, attackNotes, featureAttackNotes };
   return classOptionRulesCache;
 }
 
