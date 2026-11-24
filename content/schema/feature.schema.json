@@ -60,7 +60,9 @@
         "cantripChoiceLabel": { "type": "string", "minLength": 1, "description": "升級時額外學會職業戲法的選單標籤（例如「施法補充」，顯示為「施法補充：額外吟遊詩人戲法」），選單的等級取自這個能力的 level，該等級的特性表 cantrips 須比前一級多。寫在有名稱的能力時接在 afterFeatChoice 之後（例如 4 級屬性值提升），寫在無名補充段落時接在 text 之後（例如 10 級施法補充）；那段文字須以粗體寫出同樣的標籤。" },
         "feat": { "enum": ["level", "style"], "description": "此能力給予專長選擇，專長選單接在能力段落內：level 為屬性值提升（可選一般專長，存檔欄位為「職業-level-等級」），style 為戰鬥風格專長。" },
         "hint": { "$ref": "#/definitions/hint" },
-        "resistances": { "$ref": "#/definitions/resistances", "description": "達到能力等級就有的傷害抗性，列在跑團總覽的「抗性」。" },
+        "attackNote": { "type": "string", "minLength": 1, "description": "達到能力等級就自動加進武器攻擊備註的文字（例如聖光打擊「+1d8光耀傷害」），不需勾選。會存進角色資料、移除時靠相同字串比對：不可改字（class-id-baseline.json 的 attackNotes）。" },
+        "attackNoteWeapons": { "enum": ["melee"], "description": "attackNote 只加在哪類武器：melee 為近戰武器（含武僧的「武藝」），遠程武器不加。省略時所有武器攻擊都加。" },
+        "resistances":{ "$ref": "#/definitions/resistances", "description": "達到能力等級就有的傷害抗性，列在跑團總覽的「抗性」。" },
         "exhaustionRecovery": {
           "type": "object", "additionalProperties": false, "required": ["shortRest"],
           "properties": { "shortRest": { "type": "integer", "minimum": 1, "maximum": 6, "description": "完成短休時減少的力竭等級。" } },

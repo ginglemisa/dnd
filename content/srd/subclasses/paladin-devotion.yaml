@@ -18,6 +18,14 @@ features:
         level: 9
       - id: dispel-magic
         level: 9
+      - id: freedom-of-movement
+        level: 13
+      - id: guardian-of-faith
+        level: 13
+      - id: commune
+        level: 17
+      - id: flame-strike
+        level: 17
     text: |
       達到下列聖騎士等級後，你始終準備對應法術：
 
@@ -47,6 +55,36 @@ features:
       你的守護靈氣使你和其中的盟友**免疫**[[魅惑]]狀態。
 
       - **已受魅惑：**若正被[[魅惑]]的盟友進入靈氣範圍，該狀態會暫時失效。
+  - level: 13
+    text: |
+      **奉獻之誓法術補充：**13 級起，始終準備「行動自如」與「虔誠守衛」。
+  - id: paladin-smite-of-protection
+    level: 15
+    name: 護佑斬技
+    hint: {panels: [spells]}
+    text: |
+      施放「至聖斬」時，你和盟友在你的**守護靈氣**內具有**半掩蔽**，此好處持續到你的下回合開始。
+  - level: 17
+    text: |
+      **奉獻之誓法術補充：**17 級起，始終準備「通神術」與「焰擊術」。
+  - id: paladin-holy-nimbus
+    level: 20
+    name: 聖潔光輪
+    resource:
+      key: paladin-holy-nimbus
+      uses: 1
+      recover: {long: all}
+    actions:
+      - mode: bonus
+        key: dynamic-bonus-paladin-curated-holy-nimbus
+        resource: paladin-holy-nimbus
+    text: |
+      你可用**附贈動作**強化守護靈氣，獲得下列效果，持續 **10 分鐘**。你可提前結束，無需動作。
+
+      - **聖潔守護：**邪魔或不死生物迫使你進行的豁免具有優勢。
+      - **光耀傷害：**敵人在靈氣內開始其回合時，受到等同{holyNimbusDamage|「魅力調整值 + 熟練加值」}的光耀傷害。
+      - **陽光：**靈氣內充滿明亮光照，這道光是陽光。
+      - **使用次數：**可使用 1 次，長休後恢復。也可消耗 1 個 **5 環法術位**恢復這次使用，無需動作。
 srd:
   title: "聖騎士子職：奉獻之誓 Oath of Devotion"
   intro: |

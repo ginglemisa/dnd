@@ -20,7 +20,7 @@ const CATEGORIES = Object.freeze({
   resourceKeys: "資源 key",
   selects: "下拉選單 ID",
   selectValues: "下拉選單的選項值（下拉選單 ID=值）",
-  attackNotes: "選項的攻擊備註（存進角色攻擊備註欄，取消勾選時以相同字串移除）",
+  attackNotes: "選項與能力的攻擊備註（存進角色攻擊備註欄，取消勾選或不適用時以相同字串移除）",
   spellSourceKeys: "子職法術的來源識別碼（存進角色法術清單）",
   fields: "職業選擇的存檔欄位 ID（武器精通、職業額外語言、職業工具、選項戲法、能力自選法術）",
   equipmentOptions: "起始裝備組合 ID（職業/組合，快速創角草稿記錄所選組合）"
@@ -52,6 +52,7 @@ function collectPersistedIds(classes) {
         Object.values(option.attackNoteByLevel || {}).forEach(note => add(pack, "attackNotes", note));
       });
       getActions(feature).forEach(action => [action.key, ...(action.legacyKeys || [])].forEach(key => add(pack, "actionKeys", key)));
+      if (feature.attackNote) add(pack, "attackNotes", feature.attackNote);
       if (feature.resource) add(pack, "resourceKeys", feature.resource.key);
       if (feature.select) {
         add(pack, "selects", feature.select.id);

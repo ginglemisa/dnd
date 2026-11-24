@@ -54,6 +54,20 @@ features:
         hint: {panels: [overview]}
         text: |
           一個生物的攻擊檢定命中你時，該生物本回合內對你發動的後續攻擊檢定都具有**劣勢**。
+  - id: ranger-superior-hunters-prey
+    level: 11
+    name: 卓越狩獵目標
+    hint: {panels: [weapons]}
+    text: |
+      **每回合 1 次**，你對被自己「獵人印記」標記的生物造成傷害時，可再對另一個你看得見、且在該生物 30 呎內的生物造成該法術的額外傷害。
+  - id: ranger-superior-hunters-defense
+    level: 15
+    name: 卓越狩獵防禦
+    actions:
+      - mode: reaction
+        key: dynamic-reaction-ranger-curated-superior-hunters-defense
+    text: |
+      受到傷害時，可用**反應**使自己對這次傷害及其他同類型的傷害具有[[抗性]]，持續到**當前回合結束**。
 srd:
   title: "遊俠子職：獵人 Hunter"
   intro: |

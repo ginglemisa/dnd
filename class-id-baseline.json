@@ -114,7 +114,9 @@
     "dynamic-bonus-monk-curated-martial-arts-bonus",
     "dynamic-bonus-monk-curated-wholeness-of-body",
     "dynamic-bonus-paladin-curated-divine-sense",
+    "dynamic-bonus-paladin-curated-holy-nimbus",
     "dynamic-bonus-paladin-curated-lay-on-hands",
+    "dynamic-bonus-ranger-curated-natures-veil",
     "dynamic-bonus-ranger-we5ttw",
     "dynamic-bonus-rogue-curated-fast-hands",
     "dynamic-bonus-rogue-curated-steady-aim",
@@ -133,7 +135,8 @@
     "dynamic-reaction-class-ul9dq",
     "dynamic-reaction-invocation-remlxd",
     "dynamic-reaction-monk-curated-deflect-attacks",
-    "dynamic-reaction-monk-curated-slow-fall"
+    "dynamic-reaction-monk-curated-slow-fall",
+    "dynamic-reaction-ranger-curated-superior-hunters-defense"
   ],
   "resourceKeys": [
     "barbarian-intimidating-presence",
@@ -155,7 +158,9 @@
     "monk-uncanny-metabolism",
     "monk-wholeness",
     "paladin-channel-divinity",
+    "paladin-holy-nimbus",
     "paladin-lay-on-hands",
+    "ranger-natures-veil",
     "ranger-tireless",
     "rogue-stroke-of-luck",
     "sorcerer-innate-sorcery",
@@ -190,6 +195,7 @@
   ],
   "attackNotes": [
     "+1d8光/黯傷害",
+    "+1d8光耀傷害",
     "+1d8冷凍/火焰/閃電/雷鳴傷害",
     "+2d8光/黯傷害",
     "+2d8冷凍/火焰/閃電/雷鳴傷害"

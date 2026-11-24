@@ -260,6 +260,7 @@ function getClassOptionRules() {
   const selects = [];
   const availability = new Map();
   const attackNotes = [];
+  const featureAttackNotes = [];
   Object.values(source || {}).forEach(rules => {
     [...rules.features.map(feature => [feature, null]), ...rules.subclasses.flatMap(subclass => subclass.features.map(feature => [feature, subclass.id]))].forEach(([feature, subclass]) => {
       // subclass：子職能力的選項只在選擇該子職時可用（職業能力為 null）。
@@ -283,13 +284,19 @@ function getClassOptionRules() {
           featChoice: feature.options.some(option => option.featChoice)
         }));
       }
+      // 能力本身的攻擊備註（聖光打擊）：達到能力等級就加，不需勾選；attackNoteWeapons: melee 只加在近戰武器。
+      if (feature.attackNote) featureAttackNotes.push(Object.freeze({
+        requirement,
+        note: feature.attackNote,
+        melee: feature.attackNoteWeapons === "melee"
+      }));
       if (feature.select) {
         availability.set(feature.select.id, requirement);
         selects.push(Object.freeze({ ...requirement, id: feature.select.id, label }));
       }
     });
   });
-  classOptionRulesCache = { source, groups, selects, availability, attackNotes };
+  classOptionRulesCache = { source, groups, selects, availability, attackNotes, featureAttackNotes };
   return classOptionRulesCache;
 }
 
@@ -425,18 +432,37 @@ function getClassOptionAttackNote(id, level = document.getElementById("level")?.
   return entry.byLevel.reduce((note, [minimum, text]) => numericLevel >= minimum ? text : note, entry.note);
 }
 
+// 這一手是不是遠程武器（能力攻擊備註的 attackNoteWeapons: melee 用）：自動計算時看裝備下拉，
+// 手動填寫時看攻擊名稱能不能對到遠程武器；對不到的（自訂名稱）當作近戰，由玩家自行刪改備註。
+function isRangedWeaponAttack(hand) {
+  const name = isWeaponAttackAutomationEnabled()
+    ? document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || ""
+    : document.getElementById(`atk-${hand}-name`)?.value.trim() || "";
+  const weapon = name ? window.getWeaponByName?.(name) : null;
+  return Boolean(weapon) && window.isRangedWeapon?.(weapon) === true;
+}
+
 function syncClassFeatureAttackNotes() {
-  const notes = getClassOptionRules().attackNotes.flatMap(({ id, note, byLevel }) => {
+  const { attackNotes, featureAttackNotes } = getClassOptionRules();
+  const notes = attackNotes.flatMap(({ id, note, byLevel }) => {
     const current = getClassOptionAttackNote(id);
     const enabled = isClassOptionControlAvailable(id) && Boolean(document.getElementById(id)?.checked);
     return [note, ...byLevel.map(([, text]) => text)].map(text => ({ note: text, enabled: enabled && text === current }));
   });
+  const classValue = document.getElementById("class")?.value || "";
+  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+  featureAttackNotes.forEach(({ requirement, note, melee }) => notes.push({
+    note,
+    melee,
+    enabled: isClassOptionRequirementMet(requirement, classValue, level)
+  }));
   ["main", "off"].forEach(hand => {
     const noteInput = document.getElementById(`atk-${hand}-note`);
     const applicable = isApplicableWeaponAttack(hand);
+    const ranged = applicable && isRangedWeaponAttack(hand);
     // 先移除不適用的字串，再加上目前等級的那一段，備註裡的順序才會和只有一段時相同。
     notes.filter(({ enabled }) => !enabled).forEach(({ note }) => setManagedAttackNoteFragment(noteInput, note, false));
-    notes.filter(({ enabled }) => enabled).forEach(({ note }) => setManagedAttackNoteFragment(noteInput, note, applicable));
+    notes.filter(({ enabled }) => enabled).forEach(({ note, melee }) => setManagedAttackNoteFragment(noteInput, note, applicable && !(melee && ranged)));
   });
 }
 

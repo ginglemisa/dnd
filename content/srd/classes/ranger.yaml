@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: ranger
 name: 遊俠
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: hunter
 tagline: 遊俠結合武藝、自然魔法與野外本領，是出色的獵手。
@@ -29,10 +29,10 @@ equipment:
 progression:
   favoredEnemy:
     label: 宿敵
-    byLevel: {1: 2, 5: 3, 9: 4}
+    byLevel: {1: 2, 5: 3, 9: 4, 13: 5, 17: 6}
   preparedSpells:
     label: 準備法術
-    byLevel: {1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 7: 7, 9: 9}
+    byLevel: {1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 7: 7, 9: 9, 11: 10, 13: 11, 15: 12, 17: 14, 19: 15}
   spellSlots1:
     label: １環
     byLevel: {1: 2, 3: 3, 5: 4}
@@ -41,11 +41,19 @@ progression:
     byLevel: {1: null, 5: 2, 7: 3}
   spellSlots3:
     label: ３環
-    byLevel: {1: null, 9: 2}
+    byLevel: {1: null, 9: 2, 11: 3}
+  spellSlots4:
+    label: ４環
+    byLevel: {1: null, 13: 1, 15: 2, 17: 3}
+  spellSlots5:
+    label: ５環
+    byLevel: {1: null, 17: 1, 19: 2}
 values:
   tirelessTempHp: {formula: "1d8 + {wisModifier}", format: "「{}」"}
   tirelessUses: max(1, {wisModifier})
   tirelessUsesText: {formula: "{tirelessUses}", format: "{} 次"}
+  naturesVeilUses: max(1, {wisModifier})
+  naturesVeilUsesText: {formula: "{naturesVeilUses}", format: "{} 次"}
 features:
   - id: ranger-spellcasting
     level: 1
@@ -180,6 +188,85 @@ features:
       - **臨時生命值：**以**魔法動作**獲得{tirelessTempHp|「1d8 + 感知調整值」}的臨時生命值（至少 1 點）。
       - **使用次數：**{tirelessUsesText|等同感知調整值（至少 1 次）}，**長休後全部恢復**。
       - **減少力竭：**每次完成**短休**，你的[[力竭]]等級（如果有）減少 1。
+  - level: 11
+    text: |
+      **施法補充：**11 級起，可準備 10 個遊俠法術，3 環法術位增至 3 個。
+  - id: ranger-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - id: ranger-relentless-hunter
+    level: 13
+    name: 頑強追獵
+    hint: {panels: [spells]}
+    summary: 受到傷害不會中斷你對「獵人印記」的專注；跑團受傷時不再提醒這個法術的專注豁免。
+    text: |
+      受到傷害不會中斷你對「獵人印記」的專注。
+  - level: 13
+    text: |
+      **宿敵補充：**13 級起，可不消耗法術位施放「獵人印記」5 次。
+  - level: 13
+    text: |
+      **施法補充：**13 級起，可準備 11 個遊俠法術，並獲得 1 個 4 環法術位。
+  - id: ranger-natures-veil
+    level: 14
+    name: 自然帷幕
+    resource:
+      key: ranger-natures-veil
+      uses: naturesVeilUses
+      recover: {long: all}
+    actions:
+      - mode: bonus
+        key: dynamic-bonus-ranger-curated-natures-veil
+        resource: ranger-natures-veil
+    text: |
+      你可用**附贈動作**進入[[隱形]]狀態，持續到你的下回合結束。
+
+      - **使用次數：**{naturesVeilUsesText|等同你的感知調整值（至少 1 次）}，**長休後全部恢復**。
+  - level: 15
+    text: |
+      **施法補充：**15 級起，可準備 12 個遊俠法術，4 環法術位增至 2 個。
+  - id: ranger-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - id: ranger-precise-hunter
+    level: 17
+    name: 精準追獵
+    hint: {panels: [weapons]}
+    text: |
+      你對目前被自己「獵人印記」標記的生物進行攻擊檢定時，具有優勢。
+  - level: 17
+    text: |
+      **宿敵補充：**17 級起，可不消耗法術位施放「獵人印記」6 次。
+  - level: 17
+    text: |
+      **施法補充：**17 級起，可準備 14 個遊俠法術，4 環法術位增至 3 個，並獲得 1 個 5 環法術位。
+  - id: ranger-feral-senses
+    level: 18
+    name: 野性知覺
+    hint: {panels: [skills]}
+    text: |
+      你獲得範圍 **30 呎**的盲視。
+  - id: ranger-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇次元旅行恩惠。
+  - level: 19
+    text: |
+      **施法補充：**19 級起，可準備 15 個遊俠法術，5 環法術位增至 2 個。
+  - id: ranger-foe-slayer
+    level: 20
+    name: 宿敵剋星
+    hint: {panels: [spells, weapons]}
+    text: |
+      你的「獵人印記」傷害骰由 **1d6 提升為 1d10**。
 srd:
   overview: |
     **遊俠核心特質**

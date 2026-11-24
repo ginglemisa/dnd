@@ -558,6 +558,10 @@
 
   function appendConcentrationSaveReminder(message, amount) {
     if (!combatState.concentrationSpellId) return message;
+    // 遊俠 13 級頑強追獵：受到傷害不會中斷獵人印記的專注。
+    if (combatState.concentrationSpellId === "hunters-mark" && hasCurrentClassFeature("ranger-relentless-hunter")) {
+      return `${message}頑強追獵：獵人印記的專注不會因受傷中斷。`;
+    }
     const difficultyClass = calculateConcentrationSaveDc(amount);
     return `${message}專注中受傷，請進行體質豁免，難度 ${difficultyClass}。`;
   }
@@ -2564,11 +2568,13 @@
     const rawCharisma = String(readAbilityScore("cha") || "").trim();
     const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
     const bonus = Math.max(1, Number.isFinite(charismaModifier) ? charismaModifier : 0);
+    // 18 級靈氣擴張：範圍改為 30 呎。
+    const range = hasCurrentClassFeature("paladin-aura-expansion") ? 30 : 10;
     return {
       label: "守護靈氣",
       detail: hasCurrentClassFeature("paladin-aura-of-devotion")
-        ? `你與 10 呎內盟友的豁免 +${bonus}，並免疫魅惑（已有的魅惑會暫停）。`
-        : `你與 10 呎內盟友的豁免 +${bonus}。`,
+        ? `你與 ${range} 呎內盟友的豁免 +${bonus}，並免疫魅惑（已有的魅惑會暫停）。`
+        : `你與 ${range} 呎內盟友的豁免 +${bonus}。`,
       hiddenWhenIncapacitated: true
     };
   }

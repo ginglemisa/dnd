@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: paladin
 name: 聖騎士
-maxLevel: 10
+maxLevel: 20
 subclassLevel: 3
 defaultSubclass: devotion
 tagline: 聖騎士以神聖之力守護同伴，以斬技重創敵人。
@@ -29,10 +29,10 @@ equipment:
 progression:
   channelDivinityUses:
     label: 引導神力
-    byLevel: {1: null, 3: 2}
+    byLevel: {1: null, 3: 2, 11: 3}
   preparedSpells:
     label: 準備法術
-    byLevel: {1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 7: 7, 9: 9}
+    byLevel: {1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 7: 7, 9: 9, 11: 10, 13: 11, 15: 12, 17: 14, 19: 15}
   spellSlots1:
     label: １環
     byLevel: {1: 2, 3: 3, 5: 4}
@@ -41,7 +41,13 @@ progression:
     byLevel: {1: null, 5: 2, 7: 3}
   spellSlots3:
     label: ３環
-    byLevel: {1: null, 9: 2}
+    byLevel: {1: null, 9: 2, 11: 3}
+  spellSlots4:
+    label: ４環
+    byLevel: {1: null, 13: 1, 15: 2, 17: 3}
+  spellSlots5:
+    label: ５環
+    byLevel: {1: null, 17: 1, 19: 2}
 values:
   layOnHandsPool: {formula: "{level} * 5", format: "「{}」點"}
   channelDivinityUsesText: {formula: "{channelDivinityUses}", format: "{} 次"}
@@ -49,6 +55,7 @@ values:
     formula: 8 + {proficiencyBonus} + {chaModifier}
     format: （DC {}）
   abjureFoesTargets: {formula: "max(1, {chaModifier})", format: " {} 個"}
+  holyNimbusDamage: {formula: "{chaModifier} + {proficiencyBonus}", format: "「{}」點"}
 features:
   - id: paladin-lay-on-hands
     level: 1
@@ -63,6 +70,7 @@ features:
       - mode: bonus
         key: dynamic-bonus-paladin-curated-lay-on-hands
         legacyKeys: [dynamic-bonus-class-1ol2xxh]
+        append: [paladin-restoring-touch]
     text: |
       你擁有一個治療能量池，總量為{layOnHandsPool|「聖騎士等級 × 5」}，**長休後全部恢復**。
 
@@ -218,6 +226,64 @@ features:
     summary: 你和守護靈氣內的盟友免疫恐慌；已陷入恐慌的盟友待在靈氣內時，該狀態無效。
     text: |
       你和守護靈氣內的盟友**免疫**[[恐慌]]狀態；已陷入恐慌的盟友待在靈氣內時，該狀態對它無效。
+  - id: paladin-radiant-strikes
+    level: 11
+    name: 聖光打擊
+    attackNote: +1d8光耀傷害
+    attackNoteWeapons: melee
+    hint: {panels: [weapons]}
+    summary: 用近戰武器或徒手打擊進行攻擊檢定並命中時，目標額外受到 1d8 光耀傷害（近戰武器的攻擊備註已自動加上）。
+    text: |
+      用近戰武器或徒手打擊進行攻擊檢定並命中時，目標額外受到 **1d8 光耀傷害**。
+  - level: 11
+    text: |
+      **聖療補充：**治療能量池總量仍為「聖騎士等級 × 5」，11 級為 55 點，之後每級增加 5 點，20 級為 100 點。
+  - level: 11
+    text: |
+      **引導神力補充：**11 級起，可使用 3 次。
+  - level: 11
+    text: |
+      **施法補充：**11 級起，可準備 10 個聖騎士法術，3 環法術位增至 3 個。
+  - id: paladin-ability-score-improvement-12
+    level: 12
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 13
+    text: |
+      **施法補充：**13 級起，可準備 11 個聖騎士法術，並獲得 1 個 4 環法術位。
+  - id: paladin-restoring-touch
+    level: 14
+    name: 復原聖療
+    text: |
+      對生物使用**聖療**時，也可從它身上移除一種或多種下列狀態：[[失明]]、[[魅惑]]、[[耳聾]]、[[恐慌]]、[[麻痺]]或[[震懾]]。每移除一種，必須從治療能量池消耗 **5 點**，用於移除狀態的點數不會同時恢復生命值。
+  - level: 15
+    text: |
+      **施法補充：**15 級起，可準備 12 個聖騎士法術，4 環法術位增至 2 個。
+  - id: paladin-ability-score-improvement-16
+    level: 16
+    name: 屬性值提升
+    feat: level
+    text: |
+      選擇 1 個符合條件的專長，也可以選擇「屬性值提升」。
+  - level: 17
+    text: |
+      **施法補充：**17 級起，可準備 14 個聖騎士法術，4 環法術位增至 3 個，並獲得 1 個 5 環法術位。
+  - id: paladin-aura-expansion
+    level: 18
+    name: 靈氣擴張
+    text: |
+      你的守護靈氣擴大為以你為起點的 **30 呎發散區域**。
+  - id: paladin-epic-boon
+    level: 19
+    name: 傳奇恩惠
+    feat: level
+    text: |
+      選擇 1 個傳奇恩惠專長，或另選 1 個你符合條件的專長。建議選擇真實視覺恩惠。
+  - level: 19
+    text: |
+      **施法補充：**19 級起，可準備 15 個聖騎士法術，5 環法術位增至 2 個。
 srd:
   overview: |
     **聖騎士核心特質**
