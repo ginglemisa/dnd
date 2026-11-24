@@ -1459,8 +1459,43 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
 #feats-area .feat-entry--collapsed .feat-row-head > .feat-row-controls,
 #feats-area .feat-entry--collapsed > .feat-row-selects,
 #feats-area .feat-entry--collapsed > .output,
-#feats-area .feat-entry--collapsed > .magic-initiate-controls {
+#feats-area .feat-entry--collapsed > .magic-initiate-controls,
+#feats-area .feat-entry--collapsed > .user-feat-controls {
   display: none !important;
+}
+
+/* 自訂專長列旁的選項與武器精通下拉（feat-ui.js）：專長選單下方一行，放不下時換行。 */
+.user-feat-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  margin: 0.45rem 0 0.35rem;
+}
+
+.user-feat-controls[hidden],
+.user-feat-field[hidden] {
+  display: none;
+}
+
+.user-feat-field {
+  display: flex;
+  flex: 1 1 13rem;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.user-feat-field__label {
+  flex: 0 0 auto;
+}
+
+.user-feat-field select {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  margin: 0;
 }
 
 .feat-row-head > select { flex: 1 1 0; min-width: 0; width: 0; margin: 0; }

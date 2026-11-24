@@ -5,8 +5,8 @@
  *   呼叫端一律寫成 window.ProficiencyCheck?.getIssues()，拿掉這個檔案（index.html 的 script 標籤）時
  *   職業缺項提醒與 PDF 匯出前檢查會退回原本的「技能熟練未滿 4 項」「專精總數」「吟遊詩人樂器」三條。
  * - 來源一律讀內容檔的規則：背景 skills／tool、職業 skills 與 proficiencies.tools、職業與子職能力 picks 的
- *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡上的自訂專長（user-content.js）的 proficiencyChoices
- *   （任選技能熟練、技能專精、工具熟練各幾個）。不從顯示文字反推。
+ *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡自訂內容目前生效的 grants
+ *   （UserContent.getActiveGrantEntries()：任選技能熟練、技能專精、工具熟練各幾個；之後的子職能力、種族特質也從這裡來）。不從顯示文字反推。
  * - 技能分不出是哪個來源給的，所以用配對：每個來源拆成名額，已勾的技能分配進名額，配不到技能的名額就是缺項。
  *   先填限制嚴的名額（背景固定項 → 清單短的 → 任選 → 技能或工具都可以），缺口因此落在範圍最寬的來源上；
  *   再怎麼勾都填不了的名額（清單內的技能全被別的名額用掉）不算缺。
@@ -159,11 +159,13 @@
       } else if (choice) {
         addSlots(skillSlots, featGroup("feat", featId, { orTool: choice.orTool === true }), choice.count, { skills: toSkillSet(choice.from), orTool: choice.orTool === true });
       }
-      // 自訂專長：任選的技能熟練、技能專精與工具熟練各幾個（只算名額，不替玩家勾）。
-      const grants = rules?.proficiencyChoices;
-      if (grants?.skills) addSlots(skillSlots, featGroup("feat", featId), grants.skills, { skills: null });
-      if (grants?.tools) addSlots(skillSlots, featGroup("featTool", featId), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
-      if (grants?.expertise) addSlots(expertiseSlots, featGroup("featExpertise", featId), grants.expertise, { skills: null });
+    });
+    // 角色卡自訂內容的熟練給予（共用底層）：任選的技能熟練、技能專精與工具熟練各幾個（只算名額，不替玩家勾）。
+    // 同一個專長拿了好幾次合成一條提醒（featGroup 以來源 ID 分組）。
+    (globalScope.UserContent?.getActiveGrantEntries?.() || []).forEach(({ source, grants }) => {
+      if (grants.skills) addSlots(skillSlots, featGroup("feat", source.id), grants.skills, { skills: null });
+      if (grants.tools) addSlots(skillSlots, featGroup("featTool", source.id), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
+      if (grants.expertise) addSlots(expertiseSlots, featGroup("featExpertise", source.id), grants.expertise, { skills: null });
     });
 
     const flexibleCount = skillSlots.filter(slot => slot.orTool).length;

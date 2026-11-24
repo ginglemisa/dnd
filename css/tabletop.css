@@ -1274,7 +1274,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 
 .user-content-grant-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
 }
 
@@ -1282,11 +1282,42 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   min-height: 2.25rem;
 }
 
-/* 六個屬性勾選框接在「屬性 13 以上」後面，桌機一行六個，窄螢幕自動換行。 */
+/* 六個屬性勾選框接在條件或選項後面，桌機一行六個，窄螢幕自動換行。 */
 .user-content-abilities {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.7rem;
+}
+
+.user-content-abilities[hidden],
+.user-content-form .user-content-choice-row > select[hidden],
+.user-content-choice-row[hidden] {
+  display: none;
+}
+
+/* 先決條件：每列一個條件（種類下拉＋屬性勾選或護甲下拉＋移除），列與列之間一條細線。 */
+.user-content-conditions {
+  display: grid;
+  min-width: 0;
+}
+
+.user-content-condition {
+  padding: 0.3rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.user-content-condition:first-child {
+  padding-top: 0;
+}
+
+.user-content-condition__remove {
+  margin-left: auto;
+}
+
+.user-content-form .user-content-choice-row > input[type="text"] {
+  flex: 1 1 12rem;
+  width: auto;
+  min-height: 2.25rem;
 }
 
 .user-content-section {
@@ -1482,6 +1513,10 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   .user-content-action-grid > :nth-child(2) {
     grid-column: 1 / -1;
     grid-row: 1;
+  }
+
+  .user-content-grant-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

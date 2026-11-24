@@ -174,6 +174,7 @@ function renderClassPickChoices() {
     select.dataset.classPickBound = "true";
     select.addEventListener("change", () => {
       syncClassPickChoices();
+      if (typeof syncUserFeatMasteryExclusion === "function") syncUserFeatMasteryExclusion();
       window.updateWeaponMasteryBadges?.();
       updateClassFeatureChoiceReminder();
       scheduleSaveAllFields();
@@ -186,12 +187,15 @@ function renderClassPickChoices() {
 function syncClassPickChoices() {
   const counts = new Map(getActiveWeaponMasteryPicks().map(({ feature, count }) => [feature.id, count]));
   const controls = getWeaponMasteryPickControls();
+  // 自訂專長列旁已選的精通武器（feat-ui.js）也不能重複選。
+  const userPicks = typeof getUserFeatRowChoice === "function"
+    ? Array.from(document.querySelectorAll("#feats-area > .form-row")).flatMap(row => getUserFeatRowChoice(row).masteries) : [];
   controls.forEach(select => {
     const slot = select.closest("[data-class-pick-slot]");
     const visible = Number(slot?.dataset.classPickSlot || 0) <= (counts.get(select.dataset.classPick) || 0);
     if (slot) slot.hidden = !visible;
-    const taken = new Set(controls.filter(other => other !== select && other.dataset.classPick === select.dataset.classPick && !isClassPickSlotHidden(other))
-      .map(other => other.value).filter(Boolean));
+    const taken = new Set([...controls.filter(other => other !== select && other.dataset.classPick === select.dataset.classPick && !isClassPickSlotHidden(other))
+      .map(other => other.value), ...userPicks].filter(Boolean));
     Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value); });
     const view = slot?.querySelector("[data-weapon-rule-kind]");
     const mastery = getWeaponMasteryWeapon(select.value)?.精通 || "";
@@ -203,9 +207,11 @@ function syncClassPickChoices() {
   });
 }
 
-// 目前等級已選的精通武器（顯示中的選單）；沒有武器精通選擇時為空集合。
+// 目前等級已選的精通武器（顯示中的選單），加上角色卡自訂內容給的精通名額選的武器（user-content.js 的 grants.weaponMastery）；
+// 沒有武器精通選擇時為空集合。
 function getSelectedWeaponMasteries() {
-  return new Set(getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)).map(select => select.value).filter(Boolean));
+  return new Set([...getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)).map(select => select.value),
+    ...(window.UserContent?.getActiveGrantEntries?.() || []).flatMap(entry => entry.masteries || [])].filter(Boolean));
 }
 
 // 超過目前等級數量的選單（欄位本身 hidden；職業頁所在的視窗關閉時不算）。
@@ -2764,6 +2770,8 @@ function getClassFeatureChoiceIssues() {
       expandFeatSelector: `#${featSelect.id}`
     });
   }
+  // 自訂專長列旁的選項與武器精通（feat-ui.js）。
+  if (typeof getUserFeatChoiceIssues === "function") getUserFeatChoiceIssues().forEach(pushGeneral);
   // 基本語言（語言 1、語言 2）每個角色都要選，不看職業；匯出前檢查也經這裡列出。
   const missingBaseLanguage = ["language1", "language2"].find(id => !(document.getElementById(id)?.value || "").trim());
   if (missingBaseLanguage) pushGeneral({

@@ -118,12 +118,12 @@
   <link rel="stylesheet" href="css/base.css?v=20261122-system-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261124-custom-feats">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261122-prepare-jump-chip">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261124-feats-additions">
   <link rel="stylesheet" href="css/utility.css?v=20261124-custom-feats">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261122-install-notice">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261124-custom-feats-review">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261124-feats-additions">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261113-info-icon">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261120-mastery-options">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -149,7 +149,7 @@
   <script src="character-rules.js?v=20261124-custom-feats-resource" defer></script>
   <script src="app-dialog.js?v=20261124-custom-feats-review" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261124-custom-feats-review" defer></script>
+  <script src="user-content.js?v=20261124-feats-additions" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261124-level-20-b5" defer></script>
   <script src="tabletop-druid.js?v=20261124-level-20-b3" defer></script>
@@ -164,7 +164,7 @@
   <script src="spell-management.js?v=20261124-level-20" defer></script>
   <script src="share-readonly.js?v=20261116-calculation-tips" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
-  <script src="proficiency-check.js?v=20261124-custom-feats" defer></script>
+  <script src="proficiency-check.js?v=20261124-feats-additions" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261122-al-return" defer></script>
@@ -1458,9 +1458,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261024-index-split"></script>
-  <script src="feat-ui.js?v=20261124-custom-feats-review"></script>
+  <script src="feat-ui.js?v=20261124-feats-additions"></script>
   <script src="spell-sources.js?v=20261124-attune4"></script>
-  <script src="class-features-ui.js?v=20261124-custom-feats"></script>
+  <script src="class-features-ui.js?v=20261124-feats-additions"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2287,9 +2287,8 @@ function updateExpertiseVisibility({ refresh = true } = {}) {
   const classValue = document.getElementById("class")?.value || "";
   const classGrantsExpertise = classHasExpertisePick(classValue);
   const hasSearchExpertFeat = hasSelectedFeat("尋物好手");
-  // 角色卡上的自訂專長給了任選的技能專精（user-content.js 的 proficiencies.expertise）：每個技能都能勾專精。
-  const customFeatGrantsExpertise = getFeatUsageEntries().some(entry => entry.value && entry.usable
-    && window.getFeatRules?.(entry.value)?.proficiencyChoices?.expertise);
+  // 角色卡上的自訂內容給了任選的技能專精（user-content.js 的 grants.expertise）：每個技能都能勾專精。
+  const customFeatGrantsExpertise = (window.UserContent?.getActiveGrants?.().expertise || 0) > 0;
   let clearedUnavailableExpertise = false;
 
   document.querySelectorAll(".circle-checkbox").forEach(checkbox => {
@@ -2422,6 +2421,8 @@ let derivedChecksPending = false;
 let derivedChecksStateKnown = false;
 let pendingDerivedChecksLoad = null;
 let saveProficiencyClass = "";
+// 角色卡自訂內容目前給的豁免熟練（syncUserGrantedSaves 比對用）。
+let userGrantedSaves = new Set();
 function flushCharacterUpdates() {
   const previousDepth = characterUpdateDepth;
   try {
@@ -3458,7 +3459,8 @@ function syncClassSaveProficiencies() {
   if (!derivedChecksReady || characterStateLoadDepth) return;
   const selectedClass = document.getElementById("class")?.value || "";
   if (!selectedClass || selectedClass === saveProficiencyClass) return;
-  getClassSaveProficiencies(saveProficiencyClass).forEach(ability => {
+  // 自訂內容（專長）給的豁免熟練留著。
+  getClassSaveProficiencies(saveProficiencyClass).filter(ability => !userGrantedSaves.has(ability)).forEach(ability => {
     const checkbox = document.getElementById("prof-" + ability);
     if (checkbox) checkbox.checked = false;
   });
@@ -3467,6 +3469,27 @@ function syncClassSaveProficiencies() {
     if (checkbox) checkbox.checked = true;
   });
   saveProficiencyClass = selectedClass;
+}
+
+// 角色卡自訂內容（user-content.js 的 grants.saves）給的豁免熟練：照職業豁免的做法，來源出現時勾上、來源消失時取消
+// （職業也給的那一項不動），玩家另外勾的保留。載入角色時不動勾選框，只記下目前的來源（finishDerivedChecksLoad）。
+const getUserContentSaves = () => new Set(window.UserContent?.getActiveGrants?.().saves || []);
+
+function syncUserGrantedSaves() {
+  if (!derivedChecksReady || characterStateLoadDepth) return;
+  const next = getUserContentSaves();
+  const classSaves = new Set(getClassSaveProficiencies(document.getElementById("class")?.value || ""));
+  let changed = false;
+  const setChecked = (ability, checked) => {
+    const checkbox = document.getElementById("prof-" + ability);
+    if (!checkbox || checkbox.checked === checked) return;
+    checkbox.checked = checked;
+    changed = true;
+  };
+  userGrantedSaves.forEach(ability => { if (!next.has(ability) && !classSaves.has(ability)) setChecked(ability, false); });
+  next.forEach(ability => { if (!userGrantedSaves.has(ability)) setChecked(ability, true); });
+  userGrantedSaves = next;
+  if (changed) refreshDerivedChecks();
 }
 
 function enforceSkillRankExclusivity(changedInput) {
@@ -3833,6 +3856,7 @@ function finishDerivedChecksLoad(data) {
   updateExpertiseVisibility({ refresh: false });
   document.querySelectorAll(DERIVED_CHECK_INPUT_SELECTOR).forEach(normalizeDerivedCheckInput);
   saveProficiencyClass = document.getElementById("class")?.value || "";
+  userGrantedSaves = getUserContentSaves();
   if (isAutomaticKeyStatsEnabled()) {
     if (data?.[DERIVED_CHECKS_STATE_KEY] === true) {
       writeDerivedChecks();
@@ -4515,9 +4539,12 @@ function getActiveClassGrants() {
   return window.getClassGrants?.(cls, getClassRulesLevel(), id => document.getElementById(id)?.checked === true) || [];
 }
 
-function getArmorTrainingProficiencies() {
+// 護甲訓練（護甲資料的分類名稱）：職業、生效中選項的 grants，加上角色卡自訂內容目前生效的 grants（user-content.js）。
+// includeUserContent: false 只算職業的（專長資格判斷自己依順序加上自訂專長給的，見 feat-ui.js 的 getFeatUsageEntries）。
+function getArmorTrainingProficiencies({ includeUserContent = true } = {}) {
   const cls = document.getElementById("class")?.value || "";
-  const armor = [...(window.getClassProficiencies?.(cls)?.armor || []), ...getActiveClassGrants().flatMap(item => item.grants.armor || [])];
+  const armor = [...(window.getClassProficiencies?.(cls)?.armor || []), ...getActiveClassGrants().flatMap(item => item.grants.armor || []),
+    ...(includeUserContent ? window.UserContent?.getActiveGrants?.().armor || [] : [])];
   return new Set(armor.map(id => ARMOR_TRAINING_LABELS[id]));
 }
 
@@ -4545,14 +4572,15 @@ function isWeaponProficient(weapon) {
     ...weapons_martial_ranged.map(w => w.名稱),
   ]).has(weaponName);
 
-  // 武器熟練讀職業內容檔的 proficiencies.weapons 與選項 grants（守護者、哨衛的軍用武器）；
+  // 武器熟練讀職業內容檔的 proficiencies.weapons 與選項 grants（守護者、哨衛的軍用武器），以及角色卡自訂內容的 grants（user-content.js）；
   // 武僧的武藝不在內容檔的熟練欄位，由此處補上。契術師刃之魔契只熟練標記為契約武器的那一把（isPactWeaponHand）。
-  const proficiencies = window.getClassProficiencies?.(cls)?.weapons;
+  const userCategories = window.UserContent?.getActiveGrants?.().weaponCategories || [];
+  const proficiencies = window.getClassProficiencies?.(cls)?.weapons || (userCategories.length ? {} : null);
   if (!proficiencies) return false;
   if (cls === "monk" && weaponName === "武藝") return true;
   // 職業本身熟練全部武器類別（野蠻人、戰士等）時對任何武器都熟練。
   if (["simple", "martial"].every(category => (proficiencies.categories || []).includes(category))) return true;
-  const categories = new Set([...(proficiencies.categories || []), ...getActiveClassGrants().flatMap(item => item.grants.weapons || [])]);
+  const categories = new Set([...(proficiencies.categories || []), ...getActiveClassGrants().flatMap(item => item.grants.weapons || []), ...userCategories]);
   if (isSimple) return categories.has("simple");
   if (!isMartial) return false;
   return categories.has("martial") || (proficiencies.martialWithProperty || []).some(property => weaponHasProp(weapon, property));
@@ -4827,9 +4855,11 @@ function hasDefenseFightingStyleFeat() {
 const attackCalculationDetails = { main: null, off: null };
 
 // 有武器精通選擇（內容檔 picks 的 weaponMastery）的職業才顯示武器的精通標籤。
+// 角色卡自訂內容給了武器精通名額（user-content.js 的 grants.weaponMastery）也算。
 function hasWeaponMasteryFeature() {
   const cls = document.getElementById("class")?.value || "";
-  return (window.getClassPicks?.(cls, getClassRulesLevel(), { kind: "weaponMastery" }) || []).length > 0;
+  return (window.getClassPicks?.(cls, getClassRulesLevel(), { kind: "weaponMastery" }) || []).length > 0
+    || (window.UserContent?.getActiveGrants?.().weaponMastery || 0) > 0;
 }
 
 function normalizeWeaponRuleName(value) {

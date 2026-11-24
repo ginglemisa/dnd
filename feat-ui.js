@@ -86,7 +86,8 @@ let manualFeatSetDisplayed = false;
 let manualFeatRowEntries = [];
 // 自動那套來源列的魔法學徒子選項（不在畫面上時）：控制項 ID → 值。來源列的專長本身以 feat-choice-* 為準。
 let automaticFeatMagicValues = {};
-const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)$/u;
+// 也包含自訂專長列旁的選項與武器精通下拉（-user-option、-user-mastery-N），存法相同。
+const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-option|user-mastery-[1-9])$/u;
 const MAGIC_INITIATE_FIELDS = ["class", "cantrip1", "cantrip2", "level1"];
 // 自行管理列的分類：專長類別（character-rules.js 的 getFeatTypes），另有只放存檔裡不認得的舊專長名稱的「其他」。
 const OTHER_FEAT_CATEGORY = "other";
@@ -157,7 +158,8 @@ function collectFeatRowEntries(rows) {
     label: row.querySelector(".feat-row-head label")?.dataset.featSourceLabel || row.querySelector(".feat-row-head label")?.textContent || "",
     type: getManualFeatCategorySelect(row)?.value || "",
     value: getFeatSelectFromRow(row)?.value || "",
-    magic: readMagicInitiateValues(row)
+    magic: readMagicInitiateValues(row),
+    ...readUserFeatRowValues(row)
   }));
 }
 
@@ -175,7 +177,11 @@ function normalizeManagedFeatEntries(entries) {
       source: "", key: "", label: "",
       type: getManualFeatCategory(value, entry.type),
       value,
-      magic: Object.fromEntries(MAGIC_INITIATE_FIELDS.map(field => [field, entry.magic?.[field] == null ? "" : String(entry.magic[field])]))
+      magic: Object.fromEntries(MAGIC_INITIATE_FIELDS.map(field => [field, entry.magic?.[field] == null ? "" : String(entry.magic[field])])),
+      // 自訂專長列旁選的值（有選才有）。
+      ...(typeof entry.userOption === "string" && entry.userOption ? { userOption: entry.userOption } : {}),
+      ...(Array.isArray(entry.userMasteries) && entry.userMasteries.length
+        ? { userMasteries: entry.userMasteries.slice(0, 9).map(name => typeof name === "string" ? name : "") } : {})
     };
   });
 }
@@ -200,7 +206,7 @@ function collectDerivedFeatMagicValues(sources = null) {
     return Object.fromEntries(Object.entries(automaticFeatMagicValues)
       .filter(([id]) => !sources || sources.includes(sourceOf(DERIVED_FEAT_MAGIC_ID_PATTERN.exec(id)[1]))));
   }
-  return Object.fromEntries(Array.from(document.querySelectorAll("#feats-area > [data-feat-source] [data-magic-initiate-field]"))
+  return Object.fromEntries(Array.from(document.querySelectorAll("#feats-area > [data-feat-source] :is([data-magic-initiate-field], [data-user-feat-field])"))
     .filter(select => select.id && (!sources || sources.includes(select.closest("[data-feat-source]").dataset.featSource)))
     .map(select => [select.id, select.value]));
 }
@@ -215,7 +221,12 @@ function restoreDerivedFeatMagicValues(values, setValue = (control, value) => { 
   }
   entries.forEach(([id, value]) => {
     const control = document.getElementById(id);
-    if (control && setValue(control, value)) control.dispatchEvent(new Event("change"));
+    if (!control) return;
+    // 自訂專長列旁的下拉：值不在清單上時保留並標示。
+    if (control.dataset.userFeatField) {
+      restoreUserFeatControlValue(control, value);
+      control.dispatchEvent(new Event("change"));
+    } else if (setValue(control, value)) control.dispatchEvent(new Event("change"));
   });
 }
 
@@ -285,7 +296,9 @@ function restoreManagedFeatRows(entries, memories = []) {
       restoreFeatSelectValue(control, entry.magic[field]);
       if (field === "class") updateMagicInitiateSpellOptions(row);
     });
+    applyUserFeatRowValues(row, entry);
   });
+  window.UserContent?.invalidateGrants?.();
   refreshFeatRows();
 }
 
@@ -293,8 +306,14 @@ function restoreManagedFeatRows(entries, memories = []) {
 function applyManualFeatSelection(row, previousValue) {
   const select = getFeatSelectFromRow(row);
   const memory = getManualFeatRowMemory(row);
-  if (previousValue) memory.magic[previousValue] = readMagicInitiateValues(row);
+  if (previousValue) {
+    memory.magic[previousValue] = readMagicInitiateValues(row);
+    memory.user ||= {};
+    memory.user[previousValue] = readUserFeatRowValues(row);
+  }
   const magic = (select.value && memory.magic[select.value]) || {};
+  applyUserFeatRowValues(row, (select.value && memory.user?.[select.value]) || {});
+  window.UserContent?.invalidateGrants?.();
   updateFeatDesc(select.id, row.querySelector(":scope > .output").id);
   updateMagicInitiateControlsForRow(row, { sync: false });
   MAGIC_INITIATE_FIELDS.forEach(field => {
@@ -512,29 +531,52 @@ function renderInvocationFeatChoices(previousValues = new Map()) {
   });
 }
 
-function isFeatChoiceEligible(value, spec) {
+// 具施法能力的先決條件（內建專長的 spellcasting 與自訂專長的施法條件共用）。
+function meetsSpellcastingPrerequisite() {
+  return hasSpellcastingCapabilityForSelections({
+    className: document.getElementById("class")?.value || "",
+    background: document.getElementById("background")?.value || "",
+    race: document.getElementById("race")?.value || "",
+    hasMagicInitiate: getDerivedBackgroundFeatSpec()?.value === MAGIC_INITIATE_FEAT_NAME
+      || getFeatChoiceSpecs().some(peer => peer.active && document.getElementById(getFeatChoiceId(peer.key))?.value === MAGIC_INITIATE_FEAT_NAME)
+      || getManualFeatRows().some(row => isMagicInitiateFeatSelectedInRow(row))
+  });
+}
+
+// 專長門檻看屬性欄的原值（不含魔法物品的有效值）。
+const meetsAbilityPrerequisite = abilities => abilities.some(id => Number(document.getElementById(id)?.value || 0) >= 13);
+
+// 自訂專長的一個先決條件（user-content.js 的 prerequisite.conditions）；不認得的條件（之後的版本新增的）當成不符合。
+function meetsUserFeatCondition(condition, armorTraining) {
+  if (condition.kind === "ability") return meetsAbilityPrerequisite(condition.abilities || []);
+  if (condition.kind === "armor") return armorTraining().has(ARMOR_TRAINING_LABELS[condition.armor]);
+  if (condition.kind === "fightingStyle") return hasFightingStyleFeature();
+  if (condition.kind === "spellcasting") return meetsSpellcastingPrerequisite();
+  return false;
+}
+
+// context.armorTraining（getFeatUsageEntries 傳入）：判斷到這一格時的護甲訓練，包含排在前面、已可用的自訂專長給的護甲訓練，
+// 不經 UserContent.getActiveGrantEntries()（它本身要讀 getFeatUsageEntries，會繞回來）。省略時讀角色卡目前的護甲訓練。
+function isFeatChoiceEligible(value, spec, context = null) {
   const rule = window.getFeatRules?.(value);
   if (!rule) return false;
   if (spec.type === "level") {
     if (rule.type === "style") return false;
   } else if (rule.type !== spec.type) return false;
   if (Number(document.getElementById("level")?.value || 0) < window.getFeatTypeMinLevel(rule.type)) return false;
-  // 專長門檻看屬性欄的原值（不含魔法物品的有效值）。
-  if (rule.abilities && !rule.abilities.some(id => Number(document.getElementById(id)?.value || 0) >= 13)) return false;
-  const cls = document.getElementById("class")?.value || "";
-  // 護甲訓練：職業的 proficiencies.armor 與生效中選項的 grants.armor（index.html 的 getArmorTrainingProficiencies，內容檔為準）。
-  // 內建專長的 heavyArmor 與自訂專長的 armorTraining（light／medium／heavy／shield）共用同一個判斷。
-  const armorTraining = rule.heavyArmor ? "heavy" : rule.armorTraining;
-  if (armorTraining && !getArmorTrainingProficiencies().has(ARMOR_TRAINING_LABELS[armorTraining])) return false;
+  const armorTraining = () => context?.armorTraining?.() || getArmorTrainingProficiencies();
+  // 自訂專長：條件清單，全部符合（all）或任一符合（any）。
+  if (rule.source === "user") {
+    const prerequisite = rule.prerequisite;
+    if (!prerequisite?.conditions?.length) return true;
+    const met = condition => meetsUserFeatCondition(condition, armorTraining);
+    return prerequisite.mode === "any" ? prerequisite.conditions.some(met) : prerequisite.conditions.every(met);
+  }
+  if (rule.abilities && !meetsAbilityPrerequisite(rule.abilities)) return false;
+  // 護甲訓練：職業的 proficiencies.armor、生效中選項的 grants.armor 與自訂內容的 grants.armor（index.html 的 getArmorTrainingProficiencies，內容檔為準）。
+  if (rule.heavyArmor && !armorTraining().has(ARMOR_TRAINING_LABELS.heavy)) return false;
   if (rule.fightingStyle && !hasFightingStyleFeature()) return false;
-  if (rule.spellcasting && !hasSpellcastingCapabilityForSelections({
-    className: cls,
-    background: document.getElementById("background")?.value || "",
-    race: document.getElementById("race")?.value || "",
-    hasMagicInitiate: getDerivedBackgroundFeatSpec()?.value === MAGIC_INITIATE_FEAT_NAME
-      || getFeatChoiceSpecs().some(peer => peer.active && document.getElementById(getFeatChoiceId(peer.key))?.value === MAGIC_INITIATE_FEAT_NAME)
-      || getManualFeatRows().some(row => isMagicInitiateFeatSelectedInRow(row))
-  })) return false;
+  if (rule.spellcasting && !meetsSpellcastingPrerequisite()) return false;
   return true;
 }
 
@@ -677,7 +719,7 @@ function createDerivedFeatRow(spec) {
     refreshFeatDerivedEffects();
     scheduleSaveAllFields();
   });
-  row.append(rowHead, desc, magicControls);
+  row.append(rowHead, createUserFeatControls(), desc, magicControls);
   area.insertBefore(row, getManualFeatRows()[0] || null);
   return row;
 }
@@ -709,6 +751,7 @@ function setDerivedFeatRowValues(row, spec) {
   select.value = spec.value;
   select.disabled = !choice || choice.disabled;
   select.dataset.previousValue = select.value;
+  syncUserFeatControls(row);
   updateFeatDesc(select.id, desc.id);
   updateMagicInitiateControlIds(row, select.id);
   updateMagicInitiateControlsForRow(row, { sync: false });
@@ -719,6 +762,7 @@ function setDerivedFeatRowValues(row, spec) {
 function syncDerivedFeatRows() {
   const area = document.getElementById("feats-area");
   if (!area) return;
+  window.UserContent?.invalidateGrants?.();
   syncFeatChoiceOptions();
   const specs = getDerivedFeatSpecs();
   const desiredKeys = new Set(specs.map(spec => spec.key));
@@ -772,17 +816,23 @@ function getFeatUsageEntries(changedSelect = null, overrideValue = "") {
   const claimed = new Set();
   const lessons = new Set();
   let magicFeatCount = 0;
+  // 護甲訓練的先決條件：職業給的，加上排在前面、已可用的自訂專長給的（自己給的不算自己的條件）。
+  let armorBase = null;
+  const grantedArmor = new Set();
+  const context = { armorTraining: () => new Set([...(armorBase ||= getArmorTrainingProficiencies({ includeUserContent: false })), ...grantedArmor]) };
   entries.sort((a, b) => priority(a) - priority(b)).forEach(entry => {
     const { value, spec } = entry;
     const duplicate = (!window.getFeatRules?.(value)?.repeatable && claimed.has(value))
       || (spec.source === "invocation" && lessons.has(value))
       || (value === MAGIC_INITIATE_FEAT_NAME && magicFeatCount >= MAGIC_INITIATE_CLASS_OPTIONS.length);
-    const eligible = Boolean(spec.active && isFeatChoiceEligible(value, spec));
+    const eligible = Boolean(spec.active && isFeatChoiceEligible(value, spec, context));
     entry.usable = Boolean(value && eligible && !duplicate);
     if (!entry.usable) {
       if (value) entry.unusableReasons = { ineligible: !eligible, duplicate };
       return;
     }
+    (window.getFeatRules?.(value)?.source === "user" ? window.getFeatRules(value).grants?.armor || [] : [])
+      .forEach(id => grantedArmor.add(ARMOR_TRAINING_LABELS[id]));
     claimed.add(value);
     if (spec.source === "invocation") lessons.add(value);
     if (value === MAGIC_INITIATE_FEAT_NAME) magicFeatCount += 1;
@@ -795,6 +845,10 @@ function hasSelectedFeat(featName) {
 }
 
 function refreshFeatDerivedEffects() {
+  // 專長選擇可能改了自訂內容給的熟練：先清掉快取，豁免熟練照職業豁免的做法同步，武器精通下拉重列可選的武器。
+  window.UserContent?.invalidateGrants?.();
+  if (typeof syncUserGrantedSaves === "function") syncUserGrantedSaves();
+  document.querySelectorAll("#feats-area > .form-row").forEach(row => { if (getUserFeatFields(row, "mastery").length) syncUserFeatControls(row); });
   if (typeof updateHPDisplay === "function") updateHPDisplay();
   if (typeof updateACDisplay === "function") updateACDisplay();
   if (typeof updateSpeedDisplay === "function") updateSpeedDisplay();
@@ -1008,8 +1062,10 @@ function refreshFeatRows() {
     updateFeatDesc(select.id, desc.id);
     updateMagicInitiateControlIds(row, isDerivedFeatRow(row) ? baseId : manualIndex);
     updateMagicInitiateControlsForRow(row, { sync: false });
+    syncUserFeatControls(row);
     if (!isDerivedFeatRow(row)) manualIndex += 1;
   });
+  window.UserContent?.invalidateGrants?.();
   syncFeatChoiceWarnings();
   updateFeatControlStates();
   syncMagicInitiateClassOptions();
@@ -1105,6 +1161,7 @@ function createSingleFeatRow(afterRow = null, { freshDisclosure = false } = {}) 
 
   rowDiv.appendChild(rowHead);
   rowDiv.appendChild(selects);
+  rowDiv.appendChild(createUserFeatControls());
   rowDiv.appendChild(descDiv);
   rowDiv.appendChild(magicInitiateControls);
 
@@ -1179,4 +1236,188 @@ function refreshFeatMenusForContentChange() {
     });
   }
   syncDerivedFeatRows();
+}
+
+// ── 自訂專長在專長列旁的選擇（user-content.js 的 choice 與 grants.weaponMastery） ──
+// 每一格各自選：選項下拉「<專長選單 ID>-user-option」、武器精通下拉「<專長選單 ID>-user-mastery-N」，放在專長選單下方、說明上方。
+// 自動那套的來源列（derived-feat-*）照魔法學徒子選項的方式存：控制項 ID 進存檔，自行管理時記在 automaticFeatMagicValues；
+// 自行管理的「專長N」列存在 __managedFeatRows 的 userOption、userMasteries（有選才寫），控制項本身不進存檔。
+// 選的值不在清單上（改了選項清單、熟練的武器變了）時保留並標示，不清掉；這時不算選好（不給豁免熟練、提醒重選）。
+const USER_FEAT_STALE_SUFFIX = Object.freeze({ option: "（已不在清單）", mastery: "（舊資料）" });
+
+function getUserFeatControls(row) {
+  return row?.querySelector?.(":scope > [data-user-feat-controls]") || null;
+}
+
+function createUserFeatControls() {
+  const wrap = document.createElement("div");
+  wrap.className = "user-feat-controls";
+  wrap.dataset.userFeatControls = "true";
+  wrap.hidden = true;
+  return wrap;
+}
+
+function getUserFeatFields(row, field) {
+  return Array.from(getUserFeatControls(row)?.querySelectorAll(`select[data-user-feat-field="${field}"]`) || []);
+}
+
+// 選單的值不在選項裡時補一個標示的選項（和 restoreFeatSelectValue 同一做法）。
+function restoreUserFeatControlValue(select, value) {
+  if (!select) return;
+  const saved = value == null ? "" : String(value);
+  Array.from(select.options).filter(option => option.dataset.restoredUnknown === "true" && option.value !== saved).forEach(option => option.remove());
+  if (saved && !Array.from(select.options).some(option => option.value === saved)) {
+    const label = (typeof CharacterAbilityLabels !== "undefined" && CharacterAbilityLabels[saved]) || saved;
+    const option = new Option(`${label}${USER_FEAT_STALE_SUFFIX[select.dataset.userFeatField] || "（舊資料）"}`, saved);
+    option.dataset.restoredUnknown = "true";
+    select.add(option);
+  }
+  select.value = saved;
+}
+
+const isUserFeatValueStale = select => select?.selectedOptions?.[0]?.dataset.restoredUnknown === "true";
+
+// 可以選精通的武器：和職業的武器精通選單相同（熟練、有精通屬性）。
+function getUserFeatMasteryWeapons() {
+  if (typeof getAllWeapons !== "function" || typeof isWeaponProficient !== "function") return [];
+  return getAllWeapons().filter(weapon => weapon.名稱 !== "武藝" && hasMeaningfulEquipmentValue(weapon.精通) && isWeaponProficient(weapon));
+}
+
+function setUserFeatSelectOptions(select, options, placeholder) {
+  const value = select.value;
+  select.replaceChildren(new Option(placeholder, ""), ...options.map(option => new Option(option.label, option.value)));
+  restoreUserFeatControlValue(select, value);
+}
+
+function createUserFeatField(controls, field, labelText) {
+  const wrap = document.createElement("label");
+  wrap.className = "user-feat-field";
+  wrap.dataset.userFeatFieldWrap = field;
+  const text = document.createElement("span");
+  text.className = "user-feat-field__label";
+  text.textContent = labelText;
+  const select = document.createElement("select");
+  select.dataset.userFeatField = field;
+  select.addEventListener("change", () => handleUserFeatControlChange(controls.closest("#feats-area > .form-row")));
+  wrap.append(text, select);
+  controls.appendChild(wrap);
+  return select;
+}
+
+/**
+ * 依這一列選的自訂專長建立或更新選項與武器精通下拉；換了專長時清空重建（同一個專長只更新選項、保留選的值）。
+ * 精通名額變少時，多出來的下拉隱藏但保留選擇（同職業的武器精通選單）。
+ */
+function syncUserFeatControls(row) {
+  const controls = getUserFeatControls(row);
+  const select = getFeatSelectFromRow(row);
+  if (!controls || !select) return;
+  const featId = select.value || "";
+  const rule = window.getFeatRules?.(featId);
+  const userRule = rule?.source === "user" ? rule : null;
+  if (controls.dataset.featId !== featId) {
+    controls.replaceChildren();
+    controls.dataset.featId = featId;
+  }
+  // 自行管理的列由 __managedFeatRows 存，控制項不進存檔。
+  const transient = !isDerivedFeatRow(row);
+  const choice = userRule?.choice || null;
+  let option = getUserFeatFields(row, "option")[0] || null;
+  if (choice && !option) option = createUserFeatField(controls, "option", "");
+  if (!choice && option) {
+    option.closest("[data-user-feat-field-wrap]").remove();
+    option = null;
+  }
+  if (option) {
+    option.closest("[data-user-feat-field-wrap]").querySelector(".user-feat-field__label").textContent = choice.label;
+    setUserFeatSelectOptions(option, choice.options, `-- 選擇${choice.label} --`);
+    option.id = `${select.id}-user-option`;
+    if (transient) option.dataset.stateTransient = "true";
+    else delete option.dataset.stateTransient;
+  }
+  const count = userRule?.grants?.weaponMastery || 0;
+  let masteries = getUserFeatFields(row, "mastery");
+  while (masteries.length < count) {
+    createUserFeatField(controls, "mastery", "武器精通");
+    masteries = getUserFeatFields(row, "mastery");
+  }
+  const weapons = masteries.length ? getUserFeatMasteryWeapons().map(weapon => ({ value: weapon.名稱, label: `${weapon.名稱}（${weapon.精通}）` })) : [];
+  masteries.forEach((mastery, index) => {
+    mastery.id = `${select.id}-user-mastery-${index + 1}`;
+    if (transient) mastery.dataset.stateTransient = "true";
+    else delete mastery.dataset.stateTransient;
+    setUserFeatSelectOptions(mastery, weapons, "-- 請選擇武器 --");
+    const wrap = mastery.closest("[data-user-feat-field-wrap]");
+    wrap.hidden = index >= count;
+    wrap.querySelector(".user-feat-field__label").textContent = count > 1 ? `武器精通 ${index + 1}` : "武器精通";
+  });
+  controls.hidden = !option && !count;
+  syncUserFeatMasteryExclusion();
+}
+
+// 同一把武器只能選一次精通：其他精通下拉（職業的與其他自訂專長列）已選的武器停用。
+function syncUserFeatMasteryExclusion() {
+  const classPicks = typeof getWeaponMasteryPickControls === "function"
+    ? getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)) : [];
+  const userPicks = Array.from(document.querySelectorAll("#feats-area > .form-row > [data-user-feat-controls] select[data-user-feat-field=\"mastery\"]"))
+    .filter(select => !select.closest("[data-user-feat-field-wrap]").hidden);
+  userPicks.forEach(select => {
+    const taken = new Set([...classPicks, ...userPicks].filter(other => other !== select).map(other => other.value).filter(Boolean));
+    Array.from(select.options).forEach(option => { option.disabled = Boolean(option.value) && taken.has(option.value) && option.value !== select.value; });
+  });
+}
+
+/** 這一列專長旁選的值（UserContent.getActiveGrantEntries 讀）：選項與顯示中的精通武器；標示為不在清單的值不算。 */
+function getUserFeatRowChoice(row) {
+  const option = getUserFeatFields(row, "option")[0];
+  return {
+    option: option && !isUserFeatValueStale(option) ? option.value : "",
+    masteries: getUserFeatFields(row, "mastery").filter(select => !select.closest("[data-user-feat-field-wrap]").hidden && !isUserFeatValueStale(select))
+      .map(select => select.value).filter(Boolean)
+  };
+}
+
+// 存檔用（自行管理的列）：有選才寫。
+function readUserFeatRowValues(row) {
+  const option = getUserFeatFields(row, "option")[0]?.value || "";
+  const masteries = getUserFeatFields(row, "mastery").map(select => select.value);
+  while (masteries.length && !masteries[masteries.length - 1]) masteries.pop();
+  return { ...(option ? { userOption: option } : {}), ...(masteries.length ? { userMasteries: masteries } : {}) };
+}
+
+function applyUserFeatRowValues(row, values = {}) {
+  syncUserFeatControls(row);
+  restoreUserFeatControlValue(getUserFeatFields(row, "option")[0], values.userOption);
+  getUserFeatFields(row, "mastery").forEach((select, index) => restoreUserFeatControlValue(select, values.userMasteries?.[index]));
+  syncUserFeatMasteryExclusion();
+}
+
+function handleUserFeatControlChange(row) {
+  window.UserContent?.invalidateGrants?.();
+  syncUserFeatMasteryExclusion();
+  refreshFeatDerivedEffects();
+  window.updateWeaponMasteryBadges?.();
+  if (typeof updateClassFeatureChoiceReminder === "function") updateClassFeatureChoiceReminder();
+  scheduleSaveAllFields();
+}
+
+/** 缺項提醒：可用的自訂專長列，選項還沒選（或選的值已不在清單）、武器精通沒選完。 */
+function getUserFeatChoiceIssues() {
+  const issues = [];
+  getFeatUsageEntries().filter(entry => entry.usable && window.getFeatRules?.(entry.value)?.source === "user").forEach(entry => {
+    const rule = window.getFeatRules(entry.value);
+    const name = window.getFeatName(entry.value);
+    const option = getUserFeatFields(entry.row, "option")[0];
+    const base = { tab: "basic", selector: "#feats-area", expandFeatSelector: `#${entry.select.id}` };
+    if (rule.choice && option && (!option.value || isUserFeatValueStale(option))) issues.push({ ...base,
+      message: isUserFeatValueStale(option) ? `${name}選的${rule.choice.label}已不在清單，請重選。` : `${name}的${rule.choice.label}尚未選擇。`,
+      highlightSelector: `#${option.id}`, focusSelector: `#${option.id}` });
+    const count = rule.grants?.weaponMastery || 0;
+    const masteries = getUserFeatFields(entry.row, "mastery").slice(0, count);
+    const missing = masteries.find(select => !select.value || isUserFeatValueStale(select));
+    if (count && missing) issues.push({ ...base,
+      message: `${name}的武器精通尚未選完（${masteries.filter(select => select.value && !isUserFeatValueStale(select)).length}/${count}）。`,
+      highlightSelector: masteries.map(select => `#${select.id}`).join(", "), focusSelector: `#${missing.id}` });
+  });
+  return issues;
 }
