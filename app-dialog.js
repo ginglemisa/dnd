@@ -371,7 +371,7 @@
         if (event.key === "Escape") {
           event.preventDefault();
           if (typeof options.onEscape === "function" && options.onEscape(event) === false) return;
-          close(false);
+          void requestClose();
           return;
         }
         if (event.key !== "Tab") return;
@@ -394,8 +394,20 @@
 
       activeDialog = { close, root, parentDialog, allowNested: Boolean(options.allowNested) };
       contentControls.close = result => close(result);
-      closeButton.addEventListener("click", () => close(false));
-      cancelButton?.addEventListener("click", () => close(false));
+      // 玩家關閉（✕、取消、Esc、點背景）：有 confirmClose 時先問，回傳 false 就留在視窗（例如有未儲存的修改）。
+      let confirmingClose = false;
+      async function requestClose() {
+        if (confirmingClose) return;
+        if (typeof options.confirmClose === "function") {
+          confirmingClose = true;
+          let allowed = false;
+          try { allowed = await options.confirmClose(); } finally { confirmingClose = false; }
+          if (!allowed) return;
+        }
+        close(false);
+      }
+      closeButton.addEventListener("click", () => void requestClose());
+      cancelButton?.addEventListener("click", () => void requestClose());
       let resolvingConfirm = false;
       confirmButton?.addEventListener("click", async () => {
         if (resolvingConfirm) return;
@@ -449,7 +461,7 @@
         });
       });
       root.addEventListener("click", (event) => {
-        if (event.target === root && options.dismissOnBackdrop !== false) close(false);
+        if (event.target === root && options.dismissOnBackdrop !== false) void requestClose();
       });
       document.addEventListener("keydown", onKeyDown, true);
       const initialTarget = options.initialFocus === "primary"
