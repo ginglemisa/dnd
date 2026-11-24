@@ -14,7 +14,9 @@
  *   裝備選擇已經存在角色欄位，slot 不寫進存檔（getState() 拿掉、restore() 不讀），載入後重新對應：裝備中那件存檔時是身上的 1 件，下拉規則會再拿回同樣的物品。
  * - 魔法武器、護甲與盾牌裝備時，角色卡的裝備欄位存魔法款自己的名稱（MagicItemCatalog.getDisplayName()，例如「長劍+2」），載入時依名稱到物品欄拿同名的那一件，沒有就補上一筆（source "equipped"）。
  *   普通款只配普通款，魔法款只配同名魔法款；名稱彼此唯一由建置檢查。
- * - attuned 是魔法物品的同調狀態（只有 magic 的筆、固定 1 件才有），由玩家以 setAttuned() 開關：同時最多 LIMITS.attunement 件，同一種魔法物品（同 magic.id）不能同調第二件。同調中的物品不能合併或拆分，移除後同調自然消失。
+ * - attuned 是魔法物品的同調狀態（只有 magic 的筆、固定 1 件才有），由玩家以 setAttuned() 開關：同時最多 getAttunementLimit() 件（一般 LIMITS.attunement，妙手 13 級起 4，依角色卡目前的職業與等級），
+ *   同一種魔法物品（同 magic.id）不能同調第二件。存檔讀取只以 LIMITS.attunementMax（任何角色可能的最大值）為界；降級或換職業後超過上限的同調保留，
+ *   由 getAttunement() 的 over 回報給介面提示，玩家自己結束。同調中的物品不能合併或拆分，移除後同調自然消失。
  * - worn 是可以穿戴的魔法物品（MagicItemCatalog.isWearable：戒指、斗篷等）正穿在身上（只有 magic 的筆、固定 1 件、在最外層才有），由玩家以 setWorn() 開關，件數不設上限；
  *   開始同調時自動穿上，卸下時保留同調。穿戴中的物品不能合併、拆分或放進容器，也不會被拿去放進主手或副手。普通物品的存檔格式不變。
  * - ammo 是目前裝備的彈藥（普通或魔法彈藥都可以；整個物品欄最多一筆），由玩家以 setAmmo() 開關。和穿戴不同，裝備中的彈藥可以留在容器（箭袋）裡、
@@ -39,7 +41,7 @@
   "use strict";
 
   const VERSION = 1;
-  const LIMITS = Object.freeze({ items: 300, quantity: 9999, name: 40, desc: 200, weight: 9999, depth: 3, magicValue: 64, magicOptions: 12, attunement: 3, charges: 99 });
+  const LIMITS = Object.freeze({ items: 300, quantity: 9999, name: 40, desc: 200, weight: 9999, depth: 3, magicValue: 64, magicOptions: 12, attunement: 3, attunementMax: 4, charges: 99 });
   const SOURCES = new Set(["initial", "equipped"]);
   const SLOTS = Object.freeze(["mainHand", "offHand", "armor", "shield"]);
   const UID_PATTERN = /^[A-Za-z0-9_-]{1,24}$/u;
@@ -300,7 +302,8 @@
     if (!Object.keys(entry.charges).length) delete entry.charges;
   }
 
-  // 同調要是需要同調的物品、同一種只算第一件、總數不超過上限；穿戴要是可以穿戴的物品（目錄找不到時保留）。
+  // 同調要是需要同調的物品、同一種只算第一件、總數不超過任何角色可能的上限（LIMITS.attunementMax，不看目前職業）；
+  // 穿戴要是可以穿戴的物品（目錄找不到時保留）。
   function repairMagicState(list) {
     const attuned = new Set();
     list.forEach((entry) => {
@@ -308,7 +311,7 @@
       repairCharges(entry, rule);
       if (entry.worn && rule && !globalScope.MagicItemCatalog.isWearable(rule.id)) delete entry.worn;
       if (!entry.attuned) return;
-      if ((rule && !rule.attunement) || attuned.has(entry.magic.id) || attuned.size >= LIMITS.attunement) delete entry.attuned;
+      if ((rule && !rule.attunement) || attuned.has(entry.magic.id) || attuned.size >= LIMITS.attunementMax) delete entry.attuned;
       else attuned.add(entry.magic.id);
     });
     return list;
@@ -1150,9 +1153,20 @@
     return entry ? globalScope.MagicItemCatalog?.getForm(id, getMagicSelection(entry))?.base || "" : "";
   }
 
-  /** 同調的現況：count 是同調中的件數，max 是上限，needed 表示物品欄有需要同調的物品。 */
+  /** 目前角色的同調上限（character-rules.js 依職業、子職與等級計算；沒載入時為一般上限），不超過 LIMITS.attunementMax。 */
+  function getAttunementLimit() {
+    const limit = Number(globalScope.getCharacterAttunementLimit?.());
+    return Number.isInteger(limit) && limit > 0 ? Math.min(limit, LIMITS.attunementMax) : LIMITS.attunement;
+  }
+
+  /**
+   * 同調的現況：count 是同調中的件數，max 是目前角色的上限，needed 表示物品欄有需要同調的物品，
+   * over 表示同調件數超過上限（降級或換職業後保留下來的，介面提示玩家自己結束）。
+   */
   function getAttunement() {
-    return { count: entries.filter(entry => entry.attuned).length, max: LIMITS.attunement, needed: entries.some(needsAttunement) };
+    const count = entries.filter(entry => entry.attuned).length;
+    const max = getAttunementLimit();
+    return { count, max, needed: entries.some(needsAttunement), over: count > max };
   }
 
   /**
@@ -1168,7 +1182,7 @@
       if (entry.quantity !== 1) return "stack";
       const others = next.filter(item => item.attuned);
       if (others.some(item => item.magic.id === entry.magic.id)) return "duplicate";
-      if (others.length >= LIMITS.attunement) return "limit";
+      if (others.length >= getAttunementLimit()) return "limit";
       entry.attuned = true;
       // 開始同調時，可以穿戴的物品一併穿上（正拿在手上的不動）。
       if (globalScope.MagicItemCatalog.isWearable(entry.magic.id) && !entry.slot) {
@@ -1484,6 +1498,7 @@
     getWeaponAmmunition,
     getAmmunitionWeapons,
     getAttunement,
+    getAttunementLimit,
     getBonusTransfer,
     setBonusTransfer,
     setMagicForm,

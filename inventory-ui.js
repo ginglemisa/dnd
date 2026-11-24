@@ -513,6 +513,10 @@
     if (access.reason === "manual") return `手動管理法術，請自行確認能否使用。${effect}`;
     if (access.reason === "source") return `${spell.level === 0 ? "你已學會這個戲法" : "你始終準備這個法術"}，來自${access.label}。${effect}`;
     if (access.reason === "class") return effect;
+    if (access.reason === "magic-device") {
+      const check = access.checkDc ? `先通過智力（奧祕）檢定 DC ${access.checkDc}，失敗時卷軸瓦解（請自行擲骰，失敗就取消施法並刪除卷軸）。` : "戲法與 1 環法術可以直接施放。";
+      return `物盡其用：可使用任何法術卷軸，以智力作為施法屬性。${check}${effect}`;
+    }
     return `不在你的職業法術列表上，也不是你${spell.level === 0 ? "學會的戲法" : "始終準備的法術"}。`;
   }
 
@@ -526,9 +530,12 @@
     const spellId = api().getScrollSpellId(entry);
     const spell = spellId ? globalScope.SpellCatalog?.getSpell(spellId) : null;
     if (!spell) return null;
-    const scroll = getScrollNumbers(fallback, spell.level);
     const label = api().getLabel(entry);
     const access = globalScope.getSpellScrollAccess?.(spellId) || { allowed: false, reason: "" };
+    // 物盡其用：施法屬性改用智力，施法視窗提示檢定 DC（只提示）。
+    const scroll = access.reason === "magic-device"
+      ? { ...getScrollNumbers(fallback, spell.level), ability: access.ability, checkDc: access.checkDc, feature: access.label }
+      : getScrollNumbers(fallback, spell.level);
     const cast = actionButton("施法", (control) => {
       globalScope.TabletopSpells?.castSpellScroll?.(spellId, {
         scroll,
@@ -619,11 +626,22 @@
     return row;
   }
 
+  // 同調上限依目前職業與等級（妙手 13 級起 4 件），所以「已達上限」的訊息在拒絕當下才組。
   const ATTUNEMENT_REFUSALS = Object.freeze({
-    stack: "一次只能同調一件，請先拆分這個標籤。",
-    limit: `同時最多同調 ${globalScope.Inventory?.LIMITS.attunement ?? 3} 件魔法物品，請先結束其他物品的同調。`,
-    duplicate: "不能同時同調兩件相同的魔法物品。"
+    stack: () => "一次只能同調一件，請先拆分這個標籤。",
+    limit: () => `同時最多同調 ${api()?.getAttunement().max ?? 3} 件魔法物品，請先結束其他物品的同調。`,
+    duplicate: () => "不能同時同調兩件相同的魔法物品。"
   });
+
+  function notifyAttunementRefusal(result) {
+    const message = ATTUNEMENT_REFUSALS[result]?.();
+    if (message) globalScope.AppDialog.notify(message, { tone: "warning" });
+  }
+
+  // 降級或換職業後同調件數超過上限時的提示（保留同調，玩家自己結束）；沒有超過時是空字串。
+  function describeAttunementOver({ count, max, over }) {
+    return over ? `目前同調 ${count} 件，超過你的上限 ${max} 件（例如降級或換職業後）。多出來的同調仍保留，請自行結束 ${count - max} 件的同調。` : "";
+  }
 
   const WEAR_REFUSALS = Object.freeze({
     held: "這件正拿在手上，要穿戴請先從主手或副手卸下。",
@@ -660,7 +678,7 @@
     if (wear) wear.setAttribute("aria-pressed", String(Boolean(entry.worn)));
     const attune = attunement ? actionButton(entry.attuned ? "結束同調" : "開始同調", () => {
       const result = api().setAttuned(entry.uid, !entry.attuned);
-      if (result !== "ok" && ATTUNEMENT_REFUSALS[result]) globalScope.AppDialog.notify(ATTUNEMENT_REFUSALS[result], { tone: "warning" });
+      if (result !== "ok") notifyAttunementRefusal(result);
     }, `切換${label}的同調`) : null;
     if (attune) attune.setAttribute("aria-pressed", String(Boolean(entry.attuned)));
     return wear || attune ? actionRow(text, wear, attune) : null;
@@ -1507,18 +1525,24 @@
   }
 
   function renderAttunement() {
-    const { count, max, needed } = api().getAttunement();
+    const status = api().getAttunement();
+    const { count, max, needed, over } = status;
     const hidden = !needed || api().isTextOnly();
+    const overText = describeAttunementOver(status);
     const summary = document.getElementById("inventory-attunement");
     if (summary) {
       summary.hidden = hidden;
-      summary.textContent = `同調 ${count}/${max}`;
+      summary.textContent = over ? `同調 ${count}/${max}・超過上限，請結束 ${count - max} 件` : `同調 ${count}/${max}`;
+      summary.classList.toggle("is-over-limit", over);
     }
-    // 裝備頁標題列的「同調 N/3」按鈕（開同調視窗），出現條件與物品欄的同調數相同。
+    // 裝備頁標題列的「同調 N/3」按鈕（開同調視窗），出現條件與物品欄的同調數相同；超過上限時標成警示色，說明在視窗裡。
     const button = document.getElementById("attunement-open");
     if (button) {
       button.hidden = hidden;
       button.textContent = `同調 ${count}/${max}`;
+      button.classList.toggle("is-over-limit", over);
+      if (over) button.title = overText;
+      else button.removeAttribute("title");
     }
   }
 
@@ -1559,13 +1583,16 @@
    * 同調視窗（裝備頁的「同調 N/3」）：三格下拉只列物品欄裡需要同調的魔法物品，選了立刻生效（Inventory.setAttuned()），下方寫出數字變化
    * （和打開視窗時比）。同一種已在別格的物品不能選；一筆多件時選了先拆出一件再同調；開始同調時可以穿戴的物品照樣自動穿上。
    * 分享模式只列出目前同調的物品。格子的位置只在視窗內，不存檔。
+   * 格數是目前角色的上限（妙手 13 級起 4 格）；降級或換職業後同調件數超過上限時多出格子列出全部，並提示玩家自己結束，
+   * 結束後多出來的空格收掉（空的多出格子選了也會因已達上限被拒絕）。
    */
   function openAttunementDialog(trigger) {
-    const max = api().LIMITS.attunement;
+    const max = api().getAttunement().max;
     const catalog = globalScope.MagicItemCatalog;
     const candidates = () => api().entries().filter(entry => entry.magic && catalog.get(entry.magic.id)?.attunement);
-    const slots = candidates().filter(entry => entry.attuned).map(entry => entry.uid).slice(0, max);
+    const slots = candidates().filter(entry => entry.attuned).map(entry => entry.uid);
     while (slots.length < max) slots.push("");
+    let overLine = null;
     const before = readAttunementNumbers();
     let body = null;
     let changeLine = null;
@@ -1586,7 +1613,7 @@
       const result = target ? api().setAttuned(target, true) : (uid ? "split" : "ok");
       if (result === "ok") slots[index] = target || "";
       else {
-        if (ATTUNEMENT_REFUSALS[result]) globalScope.AppDialog.notify(ATTUNEMENT_REFUSALS[result], { tone: "warning" });
+        notifyAttunementRefusal(result);
         if (previous && api().setAttuned(previous, true) !== "ok") slots[index] = "";
       }
       renderSlots();
@@ -1597,6 +1624,19 @@
       const byUid = new Map(list.map(entry => [entry.uid, entry]));
       // 物品被移除或在別處結束同調時，那一格變回空的。
       slots.forEach((uid, index) => { if (uid && !byUid.get(uid)?.attuned) slots[index] = ""; });
+      // 超過上限的多出格子結束同調後收掉：先把同調中的往前補，再刪掉上限之後的空格。
+      if (slots.length > max) {
+        const filled = slots.filter(Boolean);
+        const kept = slots.slice(0, max).map(uid => uid || "");
+        const extra = filled.filter(uid => !kept.includes(uid));
+        kept.forEach((uid, index) => { if (!uid && extra.length) kept[index] = extra.shift(); });
+        slots.splice(0, slots.length, ...kept, ...extra);
+      }
+      if (overLine) {
+        const overText = describeAttunementOver(api().getAttunement());
+        overLine.textContent = overText;
+        overLine.hidden = !overText;
+      }
       const rows = slots.map((uid, index) => {
         const row = el("div", "attunement-slot");
         const name = `第 ${index + 1} 格`;
@@ -1639,6 +1679,10 @@
         body.appendChild(el("p", "inventory-item-note", globalScope.SHARE_MODE
           ? `最多同調 ${max} 件。分享模式只能查看同調狀態。`
           : `最多同調 ${max} 件，選了立刻生效。`));
+        overLine = el("p", "attunement-over");
+        overLine.setAttribute("role", "status");
+        overLine.hidden = true;
+        body.appendChild(overLine);
         body.appendChild(el("div", "attunement-slots"));
         if (!globalScope.SHARE_MODE) {
           changeLine = el("p", "attunement-changes");
@@ -2060,6 +2104,10 @@
     });
     ["mainHand", "offHand", "armor", "main2Shield", "main2ShieldItem", "offHandAsMain", "str", "race"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", render);
+    });
+    // 同調上限依職業、子職與等級（妙手 13 級起 4 件）。
+    ["class", "subclass", "level"].forEach((id) => {
+      document.getElementById(id)?.addEventListener("change", renderAttunement);
     });
     ["money-balance-cp", "money-balance-sp", "money-balance-gp", "money-balance-pp", "money-balance-ep"].forEach((id) => {
       document.getElementById(id)?.addEventListener("change", renderWeight);

@@ -579,14 +579,20 @@ function getCurrentSpellSourceEntries() {
 }
 
 // 法術卷軸能否閱讀：手動管理法術不檢查；否則法術要在角色職業的法術清單上，或來自魔法學徒、種族、職業、子職、祈喚等來源（戲法也算）。
+// 都不符合時，盜賊（妙手）13 級「物盡其用」可以使用任何法術卷軸（reason "magic-device"）：以智力作為施法屬性（ability），
+// 2 環以上要先通過智力（奧祕）檢定（checkDc＝10＋法術環階，0 表示不用檢定）；網站只提示，不自動擲、不阻擋。
 function getSpellScrollAccess(spellId) {
   if (window.SpellManagement?.isManual()) return { allowed: true, reason: "manual" };
   const classValue = document.getElementById("class")?.value || "";
   if (classValue && SpellCatalog.getClassIds(spellId).includes(classValue)) return { allowed: true, reason: "class" };
   const source = getCurrentSpellSourceEntries().find(entry => entry.spellId === spellId);
-  return source
-    ? { allowed: true, reason: "source", label: String(source.sourceLabel || "").replace(/^來源：/u, "") }
-    : { allowed: false, reason: "none" };
+  if (source) return { allowed: true, reason: "source", label: String(source.sourceLabel || "").replace(/^來源：/u, "") };
+  const level = document.getElementById("level")?.value || "";
+  if (classValue && window.hasClassFeature?.(classValue, "rogue-use-magic-device", level)) {
+    const spellLevel = SpellCatalog.getSpell(spellId)?.level ?? 0;
+    return { allowed: true, reason: "magic-device", label: "物盡其用", ability: "int", checkDc: spellLevel >= 2 ? 10 + spellLevel : 0 };
+  }
+  return { allowed: false, reason: "none" };
 }
 
 // 準備法術視窗的「戲法」篩選：來源能力（如受祝福的勇者）給予戲法即算，戲法尚未選定也算。

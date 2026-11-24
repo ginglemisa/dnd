@@ -2807,7 +2807,7 @@ async function validateInventoryStacks(page) {
     twoMagic: [[false, ["盾牌+1", "盾牌+2"], "盾牌+1"], [["ms", "shield"]]],
     addsNamedShield: [1, { id: "shield-plus", bonus: 1 }],
     legacyShield: [true, [["ps", "shield"]]],
-    attune: ["ok", "duplicate", "stack", "unavailable", "ok", "ok", "limit", { count: 3, max: 3, needed: true }],
+    attune: ["ok", "duplicate", "stack", "unavailable", "ok", "ok", "limit", { count: 3, max: 3, needed: true, over: false }],
     attunedStack: [false, 0],
     afterRemove: 2,
     fixedQuantity: 1,
@@ -3144,15 +3144,45 @@ async function validateInventoryItemActions(page) {
   await closeItem();
   await page.evaluate(() => SpellManagement.setManual(false, { confirm: false }));
 
+  // 妙手 13 級「物盡其用」：任何法術卷軸都能施法，以智力作為施法屬性；2 環以上提示先通過智力（奧祕）檢定 DC 10＋環階，
+  // 只提示、不自動擲、不阻擋。12 級還不行。
+  await setCharacter({ class: "rogue", subclass: "thief", level: "12", int: "16" }, [scroll("命令術", 1, "command"), scroll("火球術", 1, "fireball")]);
+  await openItem("火球術法術卷軸");
+  assert.equal(await castButton("火球術").isDisabled(), true, "a level 12 thief cannot read any scroll yet");
+  await closeItem();
+  await page.evaluate(() => { const field = document.getElementById("level"); field.value = "13"; field.dispatchEvent(new Event("change", { bubbles: true })); });
+  await openItem("命令術法術卷軸");
+  assert.deepEqual([await castButton("命令術").isDisabled(), await scrollRow().locator(".inventory-action-row__text").textContent()],
+    [false, "命令術｜物盡其用：可使用任何法術卷軸，以智力作為施法屬性。戲法與 1 環法術可以直接施放。豁免 DC 13・攻擊 +5，施法後卷軸消失。"],
+    "Use Magic Device reads any scroll; level 1 spells need no check");
+  await closeItem();
+  await openItem("火球術法術卷軸");
+  assert.deepEqual([await castButton("火球術").isDisabled(), await scrollRow().first().locator(".inventory-action-row__text").textContent()],
+    [false, "火球術｜物盡其用：可使用任何法術卷軸，以智力作為施法屬性。先通過智力（奧祕）檢定 DC 13，失敗時卷軸瓦解（請自行擲骰，失敗就取消施法並刪除卷軸）。豁免 DC 15・攻擊 +7，施法後卷軸消失。"],
+    "higher-level scrolls hint the Arcana check");
+  await castButton("火球術").click();
+  await confirmCast.waitFor();
+  assert.match(await page.locator(".tabletop-cast-summary").textContent(), /物盡其用以智力作為施法屬性；先通過智力（奧祕）檢定 DC 13，失敗時卷軸瓦解/u, "the cast dialog repeats the check as a hint");
+  assert.equal(await confirmCast.isEnabled(), true, "the check does not block casting");
+  await page.getByRole("button", { name: "取消", exact: true }).last().click();
+  await confirmCast.waitFor({ state: "detached" });
+  await closeItem();
+
   // 攻擊用卷軸的 +5，治療加的調整值用角色卡的；毒藥只留塗抹；文字清單的卷軸與目錄同款、手打的自訂物品沒有施法。
   const rolls = await page.evaluate(() => {
     const build = spellId => TabletopSpells.logic.buildRollEntries({ spellId, spell: SpellCatalog.getSpell(spellId), sourceKey: "test", spellClass: "" },
       { method: "scroll", effectiveLevel: SpellCatalog.getSpell(spellId).level, damageType: "", scroll: { saveDc: 13, attackBonus: 5 } }).map(roll => roll.expression);
     applyStateObject({ class: "cleric", level: "5", wis: "14", __inventory: { version: 1, items: [] } });
     document.getElementById("spell-adjustment").value = "+3";
-    return { attack: build("guiding-bolt")[0], heal: build("cure-wounds")[0] };
+    const result = { attack: build("guiding-bolt")[0], heal: build("cure-wounds")[0] };
+    // 物盡其用：施法屬性用智力（18 → +4），不看角色卡的施法調整值。
+    applyStateObject({ class: "rogue", subclass: "thief", level: "13", int: "18", __inventory: { version: 1, items: [] } });
+    document.getElementById("spell-adjustment").value = "+1";
+    result.intHeal = TabletopSpells.logic.buildRollEntries({ spellId: "cure-wounds", spell: SpellCatalog.getSpell("cure-wounds"), sourceKey: "test", spellClass: "" },
+      { method: "scroll", effectiveLevel: 1, damageType: "", scroll: { saveDc: 13, attackBonus: 5, ability: "int", checkDc: 0 } })[0].expression;
+    return result;
   });
-  assert.deepEqual(rolls, { attack: "1d20+5", heal: "2d8+3" }, "scrolls fix the attack bonus and keep the sheet's spellcasting modifier");
+  assert.deepEqual(rolls, { attack: "1d20+5", heal: "2d8+3", intHeal: "2d8+4" }, "scrolls fix the attack bonus and keep the sheet's spellcasting modifier; Use Magic Device uses Intelligence");
   await page.evaluate(() => Inventory.add([{ itemId: "基礎毒藥" }, { name: "假法術卷軸" }, { text: "命令術法術卷軸" }]));
   await openItem("基礎毒藥");
   assert.deepEqual(await actionButtons(), ["塗抹"], "the poison has no separate damage button");
@@ -3260,6 +3290,33 @@ async function validateInventoryItemActions(page) {
   assert.equal(await attuneDialog.locator(".app-dialog__surface").evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth), true, "the attunement dialog fits at 375px");
   await attuneDialog.getByRole("button", { name: "完成" }).click();
   await page.setViewportSize({ width: 1100, height: 850 });
+  // 妙手 13 級「物盡其用」：同調上限 4 件，12 級與其他職業 3 件；降級後多出來的同調保留，按鈕與視窗標示超過上限，
+  // 視窗列出全部並提示玩家自己結束，結束一件後多出的格子收掉。
+  const setLevel = level => page.evaluate(value => { const field = document.getElementById("level"); field.value = value; field.dispatchEvent(new Event("change", { bubbles: true })); }, level);
+  await page.evaluate(() => applyStateObject({ class: "rogue", subclass: "thief", level: "13", mainHand: "", offHand: "", armor: "", __inventory: { version: 1, items: [
+    { uid: "ring", quantity: 1, magic: { id: "ring-of-protection" } }, { uid: "cloak", quantity: 1, magic: { id: "cloak-of-protection" } },
+    { uid: "bracers", quantity: 1, magic: { id: "bracers-of-defense" } }, { uid: "stone", quantity: 1, magic: { id: "stone-of-good-luck" } },
+    { uid: "periapt", quantity: 1, magic: { id: "periapt-of-wound-closure" } }
+  ] } }));
+  assert.deepEqual(await page.evaluate(() => ["ring", "cloak", "bracers", "stone", "periapt"].map(uid => Inventory.setAttuned(uid, true))),
+    ["ok", "ok", "ok", "ok", "limit"], "a level 13 thief attunes up to four items");
+  const overState = () => page.evaluate(() => [document.getElementById("attunement-open").textContent, document.getElementById("attunement-open").classList.contains("is-over-limit"),
+    Inventory.entries().filter(entry => entry.attuned).length]);
+  assert.deepEqual(await overState(), ["同調 4/4", false, 4]);
+  await setLevel("12");
+  assert.deepEqual([await overState(), await page.evaluate(() => Inventory.setAttuned("periapt", true))], [["同調 4/3", true, 4], "limit"],
+    "dropping to level 12 keeps all four attunements, flags the excess and blocks new ones");
+  await attuneButton.click();
+  await attuneDialog.waitFor();
+  const overNote = attuneDialog.locator(".attunement-over");
+  assert.deepEqual([await attuneSelects.count(), await overNote.isVisible(), await overNote.textContent()],
+    [4, true, "目前同調 4 件，超過你的上限 3 件（例如降級或換職業後）。多出來的同調仍保留，請自行結束 1 件的同調。"], "the dialog lists every attunement and asks the player to end the excess");
+  await attuneSelects.nth(1).selectOption("");
+  assert.deepEqual([await attuneSelects.count(), await overNote.isVisible(), await attuneSelects.evaluateAll(selects => selects.map(select => select.value)), await overState()],
+    [3, false, ["ring", "stone", "bracers"], ["同調 3/3", false, 3]], "ending one attunement removes the extra slot and the warning");
+  await attuneDialog.getByRole("button", { name: "完成" }).click();
+  await page.evaluate(() => applyStateObject({ class: "fighter", level: "20", __inventory: Inventory.getState() }));
+  assert.equal(await page.evaluate(() => Inventory.getAttunement().max), 3, "other classes keep three attunement slots at level 20");
   await page.evaluate(() => Inventory.restore({ version: 1, items: [{ uid: "rope", name: "繩子", quantity: 1 }] }));
   assert.equal(await attuneButton.isVisible(), false, "no item needing attunement hides the button");
   await page.evaluate(() => Inventory.restore({ version: 1, textOnly: true, items: [] }));

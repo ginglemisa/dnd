@@ -923,6 +923,10 @@
               : "不套用（本次沒有其他生物恢復生命值）"
         )] : []),
         ...(item?.numbersText ? [createSummaryRow("豁免 DC／攻擊", item.numbersText)] : []),
+        // 物盡其用（妙手 13 級）：以智力施放；2 環以上先通過智力（奧祕）檢定，只提示、不自動擲、不阻擋。
+        ...(scroll?.ability === "int" ? [createSummaryRow(scroll.feature || "物盡其用", scroll.checkDc
+          ? `以智力作為施法屬性；先通過智力（奧祕）檢定 DC ${scroll.checkDc}，失敗時卷軸瓦解，請取消施法並自行刪除卷軸。`
+          : "以智力作為施法屬性；戲法與 1 環法術可以直接施放。")] : []),
         createSummaryRow("專注", concentration),
         ...(entry.itemSpell?.action.note ? [createSummaryRow("備註", entry.itemSpell.action.note)] : []),
         ...(persistentEffect ? [createSummaryRow("持續效果", effectSelf
@@ -1071,7 +1075,10 @@
     const numbers = castResult.scroll ? { ...castResult.scroll, label: "法術卷軸" }
       : castResult.numbers ? { label: "物品", ...castResult.numbers } : null;
     const modifiers = getSpellOutcomeModifiers(entry, castResult);
-    const spellcastingModifier = parseModifier(getFieldValue("spell-adjustment")) ?? 0;
+    // 物盡其用的卷軸以智力作為施法屬性；其他用角色卡的施法調整值。
+    const spellcastingModifier = castResult.scroll?.ability
+      ? globalScope.calculateAbilityModifier?.(globalScope.getEffectiveAbilityValue?.(castResult.scroll.ability) || 10) ?? 0
+      : parseModifier(getFieldValue("spell-adjustment")) ?? 0;
     // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
     const supremeHealing = hasSubclassFeature(document.getElementById("class")?.value || "", "cleric-supreme-healing", getCharacterLevel(), "cleric", 17);
     return globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, {

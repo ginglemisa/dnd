@@ -6936,6 +6936,43 @@ async function verifyInventoryPersistence(browser, url) {
     } finally { await chargesShared.close(); }
     await page.goto(url);
     assert.deepEqual(await chargesSnapshot(page), chargesExpected, "spending charges on a shared page does not touch the viewer's save");
+    // 妙手 13 級「物盡其用」同調 4 件：autosave、JSON、分享都還原 4 件；讀檔只以任何角色可能的最大值 4 為界（第 5 件清掉）。
+    // 12 級（或換職業）的存檔帶 4 件同調時保留、標示超過上限，由玩家自己結束；分享模式照樣只顯示。
+    const attuneItems = [
+      { uid: "ring", quantity: 1, attuned: true, worn: true, magic: { id: "ring-of-protection" } },
+      { uid: "cloak", quantity: 1, attuned: true, worn: true, magic: { id: "cloak-of-protection" } },
+      { uid: "bracers", quantity: 1, attuned: true, worn: true, magic: { id: "bracers-of-defense" } },
+      { uid: "stone", quantity: 1, attuned: true, magic: { id: "stone-of-good-luck" } }
+    ];
+    const thiefState = { class: "rogue", subclass: "thief", level: "13", mainHand: "", offHand: "", armor: "", __inventory: { version: 1, items: attuneItems } };
+    const attuneSnapshot = target => target.evaluate(() => {
+      const button = document.getElementById("attunement-open");
+      return [Inventory.getState().items.filter(item => item.attuned).map(item => item.uid), Inventory.getAttunement(), button.textContent, button.classList.contains("is-over-limit")];
+    });
+    const attuneExpected = [["ring", "cloak", "bracers", "stone"], { count: 4, max: 4, needed: true, over: false }, "同調 4/4", false];
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, thiefState);
+    assert.deepEqual(await attuneSnapshot(page), attuneExpected, "a level 13 thief keeps four attuned items");
+    await page.goto(url);
+    assert.deepEqual(await attuneSnapshot(page), attuneExpected, "autosave restores four attuned items");
+    assert.deepEqual(await page.evaluate(() => collectStateObject().__inventory.items), attuneItems, "JSON export carries four attuned items");
+    await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
+    assert.deepEqual(await attuneSnapshot(page), attuneExpected, "JSON import restores four attuned items");
+    const attuneHash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
+    const overHash = await page.evaluate(async state => encodeStateToHash({ ...collectShareState(), level: state.level }), { level: "12" });
+    for (const [label, hash, expected] of [["share", attuneHash, attuneExpected], ["over-limit share", overHash, [attuneExpected[0], { count: 4, max: 3, needed: true, over: true }, "同調 4/3", true]]]) {
+      const attuneShared = await newUiPage(browser);
+      try {
+        const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
+        await attuneShared.goto(sharedUrl.href);
+        await attuneShared.waitForFunction(() => window.SHARE_MODE === true);
+        assert.deepEqual(await attuneSnapshot(attuneShared), expected, `${label} restores four attuned items`);
+      } finally { await attuneShared.close(); }
+    }
+    // 降到 12 級：同調保留、按鈕標示超過上限；第 5 件同調在讀檔時清掉。
+    await page.evaluate(() => { const level = document.getElementById("level"); level.value = "12"; level.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.deepEqual(await attuneSnapshot(page), [attuneExpected[0], { count: 4, max: 3, needed: true, over: true }, "同調 4/3", true], "dropping to level 12 keeps the attunements and flags the excess");
+    await page.evaluate(items => applyStateObject({ class: "fighter", level: "13", mainHand: "", offHand: "", armor: "", __inventory: { version: 1, items: [...items, { uid: "periapt", quantity: 1, attuned: true, magic: { id: "periapt-of-wound-closure" } }] } }), attuneItems);
+    assert.deepEqual(await attuneSnapshot(page), [attuneExpected[0], { count: 4, max: 3, needed: true, over: true }, "同調 4/3", true], "loading keeps at most four attunements, even for another class");
     // 屬性有效值不存檔：屬性欄存原值，autosave、JSON、分享還原後由物品重新算出。
     const abilityState = { class: "fighter", level: "5", str: "16", dex: "14", con: "12", mainHand: "雷神之錘（戰錘）", offHand: "", armor: "", __inventory: { version: 1, items: [
       { uid: "hammer", itemId: "戰錘", quantity: 1, attuned: true, magic: { id: "hammer-of-thunderbolts" } },

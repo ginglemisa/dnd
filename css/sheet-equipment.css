@@ -1534,6 +1534,33 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .weapon-mastery-badg
   display: none;
 }
 
+/* 降級或換職業後同調件數超過上限：按鈕、物品欄摘要與視窗提示用警示色（同調保留，玩家自己結束）。 */
+#attunement-open.is-over-limit {
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.inventory-attunement.is-over-limit {
+  color: var(--warning);
+}
+
+.attunement-over {
+  margin: 0 0 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.attunement-over[hidden] {
+  display: none;
+}
+
 /* 同調視窗：三格下拉、限定條件與生效條件的提示、數字變化。 */
 .attunement-slots {
   display: grid;

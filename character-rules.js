@@ -186,6 +186,23 @@
     return getClassFeatureRules(className, subclassId).some(feature => feature.id === featureId && numericLevel >= feature.level);
   }
 
+  // 魔法物品同調上限：一般 3 件；盜賊（妙手）13 級「物盡其用」起 4 件。ATTUNEMENT_LIMIT_MAX 是任何角色可能的最大值，
+  // 存檔讀取的清理以它為界（降級或換職業後多出來的同調保留、只提示，由玩家自己結束）。
+  const ATTUNEMENT_LIMIT_BASE = 3;
+  const ATTUNEMENT_LIMIT_MAX = 4;
+
+  /** 指定職業／等級／子職的同調上限（子職未指定時為目前子職）。 */
+  function getAttunementLimit(className, level, subclassId) {
+    if (className && hasClassFeature(className, "rogue-use-magic-device", level, subclassId)) return 4;
+    return ATTUNEMENT_LIMIT_BASE;
+  }
+
+  /** 角色卡目前職業與等級的同調上限（讀 #class、#level；不在瀏覽器時為一般上限）。 */
+  function getCharacterAttunementLimit() {
+    const doc = globalScope.document;
+    return getAttunementLimit(doc?.getElementById?.("class")?.value || "", doc?.getElementById?.("level")?.value || "");
+  }
+
   /**
    * 準備法術（一環以上）可以挑選的職業法表：自己的職業，加上已取得能力的 extraSpellLists（例如吟遊詩人 10 級「魔法奧祕」）。
    * 戲法不受影響，仍只用自己的職業法表。從其他法表準備的法術仍算本職業的法術（spellClass 是本職業）。
@@ -1519,6 +1536,9 @@
     getSelectedSubclassId,
     getSelectedSubclass,
     hasClassFeature,
+    ATTUNEMENT_LIMIT_MAX,
+    getAttunementLimit,
+    getCharacterAttunementLimit,
     getClassSpellListIds,
     getClassMasteryOptions,
     getClassFreeCastFeatures,
