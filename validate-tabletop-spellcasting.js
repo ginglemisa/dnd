@@ -46,6 +46,18 @@ for (let level = 1; level <= 9; level += 1) {
   assert.equal(maximized.expression, "", "邪魔活力不應擲隨機骰");
   assert.equal(maximized.fixed, 12 + 5 * (level - 1), "邪魔活力擲滿並套用升環加值");
 }
+// 生命領域 17 級「至高治療」（maximizeHealingDice）：恢復生命值的治療骰取最大值，加值照加；不是恢復生命值的結果照常擲骰。
+{
+  const healing = { id: "life", label: "生命門徒", value: 5, frequency: "once", kind: "healing", requiredTag: "restores-hit-points" };
+  const cure = catalog.resolveCastOutcomes("cure-wounds", { effectiveLevel: 3, spellcastingModifier: 4, maximizeHealingDice: true, modifiers: [healing] })[0];
+  assert.deepEqual([cure.expression, cure.fixed, cure.maximizedHealing], ["", 6 * 8 + 4 + 5, true], "至高治療：3 環療傷術 6d8 取最大值再加施法調整值與生命門徒");
+  assert.equal(catalog.resolveCastOutcomes("cure-wounds", { effectiveLevel: 3, spellcastingModifier: 4 })[0].expression, "2d8+2d8+2d8+4", "沒有至高治療時照常擲骰");
+  assert.equal(catalog.resolveCastOutcomes("regenerate", { effectiveLevel: 7, maximizeHealingDice: true })[0].fixed, 47, "至高治療：再生術 4d8+15 取 47");
+  assert.equal(catalog.resolveCastOutcomes("mass-healing-word", { effectiveLevel: 5, spellcastingModifier: 3, maximizeHealingDice: true })[0].fixed, 2 * 4 + 2 * 4 + 3, "至高治療：群體治癒真言升環骰也取最大值");
+  assert.equal(catalog.resolveCastOutcomes("heroes-feast", { effectiveLevel: 6, maximizeHealingDice: true })[0].expression, "2d10", "英雄宴提高生命值上限，不是恢復生命值，不受至高治療影響");
+  assert.equal(catalog.resolveCastOutcomes("heal", { effectiveLevel: 6, maximizeHealingDice: true })[0].fixed, 70, "醫療術本來就是固定值");
+  assert.equal(catalog.resolveCastOutcomes("false-life", { effectiveLevel: 1, maximizeHealingDice: true })[0].expression, "2d4+4", "臨時生命值不是治療");
+}
 const spells = [...catalog.getAllSpells()];
 const spellIds = spells.map(spell => spell.spellId);
 const spellsByLevel = Object.fromEntries([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(level => [

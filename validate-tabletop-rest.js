@@ -79,7 +79,10 @@ async function main() {
         ["sorcerer", 10, "sorcerer-sorcery-points", 10, 10], ["warlock", 10, "warlock-magical-cunning", 1, 1], ["wizard", 10, "wizard-arcane-recovery", 1, 1],
         // 11–20 級：次數提升與新資源（頑強狂暴、逢凶化吉短休重設；持久狂暴、懾人氣勢只在長休恢復）。
         ["barbarian", 17, "barbarian-rage", 6, 5], ["barbarian", 11, "barbarian-relentless-rage", 6, 0], ["barbarian", 15, "barbarian-persistent-rage", 1, 1],
-        ["barbarian", 14, "barbarian-intimidating-presence", 1, 1], ["monk", 20, "monk-focus-points", 20, 0], ["rogue", 20, "rogue-stroke-of-luck", 1, 0]
+        ["barbarian", 14, "barbarian-intimidating-presence", 1, 1], ["monk", 20, "monk-focus-points", 20, 0], ["rogue", 20, "rogue-stroke-of-luck", 1, 0],
+        // 牧師 18 級引導神力 4 次、德魯伊 17 級荒野形態 4 次、吟遊詩人 15 級；高等神聖干預的等待、自然術者只在長休減少／恢復。
+        ["cleric", 18, "cleric-channel-divinity", 4, 3], ["druid", 17, "druid-wild-shape", 4, 3], ["bard", 15, "bard-inspiration", 4, 0],
+        ["cleric", 20, "cleric-greater-divine-intervention", 8, 8], ["druid", 20, "druid-nature-magician", 1, 1]
       ];
       for (const [className, level, key, maximum, expected] of shortCases) {
         prepare(className, level);
@@ -91,7 +94,8 @@ async function main() {
       for (const [className, level] of ["barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"]
         .flatMap(className => [[className, 8], [className, 10], ...((classRules[className]?.maxLevel || 10) >= 20 ? [[className, 20]] : [])])) {
         prepare(className, level);
-        const specs = context().specs.filter(spec => spec.target.type === "builtIn");
+        // 高等神聖干預記的是要等待的長休次數（每次長休減 1），不在「長休全部恢復」之列，另外驗證。
+        const specs = context().specs.filter(spec => spec.target.type === "builtIn" && spec.key !== "cleric-greater-divine-intervention");
         specs.forEach(spec => TabletopMode.setBuiltInResourceSpent(spec.key, spec.maximum, spec.maximum));
         spendSlots(); field("lifedicen", 0);
         TabletopMode.setConcentrationSpellId("entangle");
@@ -102,6 +106,20 @@ async function main() {
         check(context().hitDice === level && context().hp === context().maximumHp, `${className} ${level}: HP and all dice restored`);
         check(document.getElementById("heroic-inspiration").checked, "human inspiration granted");
       }
+      // 牧師 20 級高等神聖干預：等待 3 次長休時，前兩次長休不恢復神聖干預，第三次才恢復；沒有等待時照常恢復。
+      prepare("cleric", 20);
+      const divine = () => [TabletopMode.getBuiltInResourceSpent("cleric-divine-intervention"), TabletopMode.getBuiltInResourceSpent("cleric-greater-divine-intervention")];
+      TabletopMode.setBuiltInResourceSpent("cleric-divine-intervention", 1, 1);
+      TabletopMode.setBuiltInResourceSpent("cleric-greater-divine-intervention", 3, 8);
+      check(TabletopMode.getDivineInterventionLockout() === 3, "greater divine intervention lockout");
+      check(rest("shortRest").ok && JSON.stringify(divine()) === "[1,3]", "short rest keeps the lockout");
+      check(rest("longRest").ok && JSON.stringify(divine()) === "[1,2]", "first long rest: divine intervention still spent");
+      check(rest("longRest").ok && JSON.stringify(divine()) === "[1,1]", "second long rest: divine intervention still spent");
+      check(rest("longRest").ok && JSON.stringify(divine()) === "[0,0]", "third long rest: divine intervention recovers");
+      TabletopMode.setBuiltInResourceSpent("cleric-divine-intervention", 1, 1);
+      check(rest("longRest").ok && JSON.stringify(divine()) === "[0,0]", "without a lockout divine intervention recovers");
+      prepare("cleric", 19);
+      check(TabletopMode.getDivineInterventionLockout() === 0 && !context().specs.some(spec => spec.key === "cleric-greater-divine-intervention"), "no lockout before level 20");
       for (const [className, level] of [["wizard", 8], ["warlock", 8], ["wizard", 10], ["warlock", 10]]) {
         prepare(className, level); spendSlots();
         const slots = context().slots.flatMap(group => group.controls);

@@ -109,6 +109,103 @@ async function checkPersistentSpells(page) {
 
 // 荒野形態：魔法物品跟著變身時每一格的選擇（使用者規則）。這裡「其他」格是預設的融入，所以戒指等其他物品（即使穿著、同調）
 // 的加值不算，只有選了穿著的護甲與盾牌照算；法師護甲與樹膚術照常。
+// 11–20 級：荒野形態 17 級 4 次、15 級原初打擊 2d8（按鈕與攻擊備註）、18 級獸形施法、20 級大德魯伊（常青荒野形態、自然術者）、
+// 大地結社 14 級自然聖域。
+async function checkHighLevelDruid(page) {
+  const results = await page.evaluate(() => {
+    TabletopMode.setMode("sheet");
+    TabletopMode.applyState({});
+    const load = (level, extra = {}) => applyStateObject({ __autoCalculatedChecks: true, class: "druid", level: String(level), subclass: "land", "druid-land": "arid",
+      str: "10", dex: "14", con: "14", int: "12", wis: "18", cha: "10", hp: "120", "weapon-attack-automation": true, mainHand: "巨劍", offHand: "",
+      "druid-elemental-fury-primal-strike": true, ...extra });
+    const rules = level => getDruidWildShapeRules(level);
+    const output = {};
+    output.rules = [14, 15, 17, 18, 20].map(level => { const r = rules(level); return [level, r.known, r.maxCr, r.maximum, r.primalStrikeDice, r.beastSpells, r.archdruid, r.aidDice]; });
+    load(14);
+    output.note14 = document.getElementById("atk-main-note").value;
+    load(15);
+    output.note15 = document.getElementById("atk-main-note").value;
+    load(14);
+    output.noteBack = document.getElementById("atk-main-note").value;
+    // 17 級：只有 17 級的規則，荒野形態中仍不能施法。
+    load(17);
+    TabletopMode.setMode("tabletop");
+    const c = () => TabletopMode.getDruidContext();
+    const run = (op, data) => TabletopMode.commitDruidOperation(op, data, c().token);
+    run("known", { keys: ["wolf"] });
+    run("shape", { key: "wolf" });
+    output.blocked17 = [TabletopMode.isWildShapeCastingBlocked(), TabletopMode.getSpellCastOptions({ spellId: "cure-wounds", spell: SpellCatalog.getSpell("cure-wounds") }).methods.length];
+    run("end");
+    TabletopMode.setMode("sheet");
+    load(20);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.applyState({});
+    run("known", { keys: ["wolf"] });
+    output.shaped = run("shape", { key: "wolf" }).ok;
+    const entry = SpellManagement.getEntries({ availableOnly: true }).find(item => item.spellId === "speak-with-animals");
+    output.beastCasting = [TabletopMode.isWildShapeCastingBlocked(), TabletopMode.getSpellCastOptions(entry).methods.some(method => method.id === "slot")];
+    run("end");
+    output.evergreenFull = run("evergreen").ok;
+    TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 4, 4);
+    output.evergreen = [run("evergreen").ok, c().remaining];
+    const fourth = c().slots.find(group => group.level === 4).controls[0];
+    output.magicianNoSpent = run("magician", { count: 2 }).ok;
+    document.getElementById(fourth.id).checked = true;
+    TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 4);
+    output.magicianTooMany = run("magician", { count: 5 }).ok;
+    output.magician = [run("magician", { count: 2 }).ok, c().remaining, document.getElementById(fourth.id).checked, TabletopMode.getBuiltInResourceSpent("druid-nature-magician")];
+    document.getElementById(fourth.id).checked = true;
+    output.magicianOnce = run("magician", { count: 2 }).ok;
+    output.specs = getCharacterResourceSpecs({ className: "druid", level: "20", wisdomScore: "18", charismaScore: "10" })
+      .filter(spec => ["druid-wild-shape", "druid-nature-magician"].includes(spec.key)).map(spec => [spec.key, spec.maximum]);
+    output.sanctuary = ActionPanel.getTabletopOptions("action").filter(option => option.key === "dynamic-action-druid-curated-natures-sanctuary").map(option => option.resourceKey);
+    return output;
+  });
+  assert.deepEqual(results.rules, [
+    [14, 8, 1, 3, "1d8", false, false, "4d6"],
+    [15, 8, 1, 3, "2d8", false, false, "4d6"],
+    [17, 8, 1, 4, "2d8", false, false, "4d6"],
+    [18, 8, 1, 4, "2d8", true, false, "4d6"],
+    [20, 8, 1, 4, "2d8", true, true, "4d6"]
+  ], "wild shape rules through level 20");
+  assert.ok(results.note14.includes("+1d8冷凍/火焰/閃電/雷鳴傷害"), `primal strike note at 14: ${results.note14}`);
+  assert.ok(results.note15.includes("+2d8冷凍/火焰/閃電/雷鳴傷害"), "primal strike note at 15");
+  assert.ok(!results.note15.includes("+1d8冷凍"), "the level 7 note is replaced, not duplicated");
+  assert.ok(!results.noteBack.includes("+2d8冷凍") && results.noteBack.includes("+1d8冷凍"), "lowering the level restores the 1d8 note");
+  assert.deepEqual(results.blocked17, [true, 0], "no casting in beast form before Beast Spells");
+  assert.equal(results.shaped, true);
+  assert.deepEqual(results.beastCasting, [false, true], "Beast Spells allows slot casting in beast form");
+  assert.equal(results.evergreenFull, false, "Evergreen Wild Shape needs zero uses left");
+  assert.deepEqual(results.evergreen, [true, 1], "Evergreen Wild Shape regains one use");
+  assert.equal(results.magicianNoSpent, false, "Nature Magician needs an expended slot of that level");
+  assert.equal(results.magicianTooMany, false, "at most four uses (level 8 slot)");
+  assert.deepEqual(results.magician, [true, 2, false, 1], "two uses become a level 4 slot, once per long rest");
+  assert.equal(results.magicianOnce, false, "Nature Magician is once per long rest");
+  assert.deepEqual(results.specs, [["druid-wild-shape", 4], ["druid-nature-magician", 1]]);
+  assert.deepEqual(results.sanctuary, ["druid-wild-shape"], "Nature's Sanctuary spends Wild Shape");
+  // 畫面：資源頁的大德魯伊列、荒野形態用完時總覽的「常青荒野形態」、變形中法術頁的獸形施法提示。
+  await page.evaluate(() => {
+    TabletopMode.applyState({});
+    TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 4, 4);
+    TabletopMode.setPanel("resources");
+  });
+  const row = page.locator(".druid-archdruid");
+  await row.waitFor();
+  assert.match(await row.innerText(), /大德魯伊[\s\S]*自然術者/u);
+  assert.equal(await row.getByRole("button", { name: "擲先攻：常青荒野形態" }).isDisabled(), false);
+  await page.evaluate(() => TabletopMode.setPanel("overview"));
+  await page.locator("#tabletop-druid-overview").getByRole("button", { name: "常青荒野形態", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "恢復 1 次", exact: true }).click();
+  await page.waitForFunction(() => TabletopMode.getDruidContext().remaining === 1);
+  await page.evaluate(() => {
+    TabletopMode.commitDruidOperation("known", { keys: ["wolf"] }, TabletopMode.getDruidContext().token);
+    TabletopMode.commitDruidOperation("shape", { key: "wolf" }, TabletopMode.getDruidContext().token);
+    TabletopMode.setPanel("spells");
+  });
+  await page.locator("#tabletop-druid-spells").getByText(/獸形施法/u).waitFor();
+  await page.evaluate(() => { TabletopMode.applyState({}); TabletopMode.setMode("sheet"); });
+}
+
 async function checkMagicItemsInWildShape(page) {
   const results = await page.evaluate(() => {
     TabletopMode.setMode("sheet");
@@ -914,6 +1011,7 @@ async function main() {
     await checkWildShapeEquipmentChoices(page);
     await checkWildShapeMagicWeaponCard(page);
     await checkMagicItemButtonsInWildShape(page);
+    await checkHighLevelDruid(page);
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Druid status card, strips, known forms, shape cards, attack cards, recharge, resources, cancellation, alternate payment, autosave and responsive layout passed.");
   } finally {

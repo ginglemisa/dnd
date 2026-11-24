@@ -4417,6 +4417,27 @@ async function verifyClassFeatureSupplementalChoices(browser, url) {
     }
     await close();
     await roundTrip(async () => assert.equal(await page.inputValue("#bard-magical-discovery-1-spell"), "shield"));
+    // 9 級起有 5 環法術位：魔法發現可選 5 環（原本寫死 1～4 環，選了也會被清掉）；降到 8 級保留選擇但不給予。
+    await open({ class: "bard", level: "9", "feat-choice-bard-level-4": "屬性值提升", "feat-choice-bard-level-8": "屬性值提升", __bardMagicalDiscoverySelection: [] });
+    assert.deepEqual(await modal.locator("#bard-magical-discovery-1-ring option").evaluateAll(options => options.map(option => option.value)), ["", "cantrips", "1", "2", "3", "4", "5"]);
+    await modal.locator("#bard-magical-discovery-1-class").selectOption("wizard");
+    await modal.locator("#bard-magical-discovery-1-ring").selectOption("5");
+    await modal.locator("#bard-magical-discovery-1-spell").selectOption("cone-of-cold");
+    await close();
+    const discovered = () => page.evaluate(() => SpellManagement.getEntries().some(entry => entry.sourceKey === "class-bard-magical-discovery-1" && entry.spellId === "cone-of-cold"));
+    await roundTrip(async () => {
+      assert.equal(await page.evaluate(() => getBardMagicalDiscoverySelection()[0].spellId), "cone-of-cold", "a level 5 discovery survives save, JSON and share");
+      assert.equal(await discovered(), true, "the level 5 discovery is always prepared");
+    });
+    await page.evaluate(() => applyStateObject({ ...collectStateObject(), level: "8" }));
+    assert.equal(await page.evaluate(() => getBardMagicalDiscoverySelection()[0].spellId), "cone-of-cold", "lower level keeps the choice");
+    assert.equal(await discovered(), false, "without a level 5 slot the discovery is not granted");
+    // 20 級創世之言：始終準備律令醫療與律令死亡。
+    await page.evaluate(() => applyStateObject({ ...collectStateObject(), level: "20" }));
+    assert.deepEqual(await page.evaluate(() => SpellManagement.getEntries().filter(entry => entry.sourceKey.startsWith("class-bard-words-of-creation-")).map(entry => entry.spellId).sort()),
+      ["power-word-heal", "power-word-kill"], "Words of Creation prepares both power words");
+    await page.evaluate(() => applyStateObject({ ...collectStateObject(), level: "19" }));
+    assert.equal(await page.evaluate(() => SpellManagement.getEntries().some(entry => entry.sourceKey.startsWith("class-bard-words-of-creation-"))), false);
     await open({ class: "druid", level: "3", "druid-land": "" });
     await modal.getByLabel("大地結社地貌", { exact: true }).selectOption("polar");
     assert.equal(await page.inputValue("#druid-land-control #druid-land"), "polar", "the linked terrain field edits the basic tab control immediately");
@@ -4528,9 +4549,9 @@ async function verifyFeatureReferences(browser, url) {
         }
       }
       // 10 級擴充：自然守護（中毒）、返本歸元（魅惑、恐慌、中毒、力竭）、聖威懾敵與無畏靈氣（恐慌）、不知疲倦（力竭）、神出鬼沒（隱形）。
-      // 11–20 級：持久狂暴（昏迷、失能）、懾人氣勢（恐慌）、卓越護體（失能）、詭詐打擊（昏迷、失明）、飄忽不定（失能）。
+      // 11–20 級：持久狂暴（昏迷、失能）、懾人氣勢（恐慌）、卓越護體（失能）、詭詐打擊（昏迷、失明）、飄忽不定（失能）、自然聖域（失能）。
       const conditionCounts = {
-        barbarian: 7, bard: 2, cleric: 3, druid: 2, fighter: 0, monk: 9,
+        barbarian: 7, bard: 2, cleric: 3, druid: 3, fighter: 0, monk: 9,
         paladin: 7, ranger: 1, rogue: 8, sorcerer: 0, warlock: 1, wizard: 0,
         dragonborn: 1, dwarf: 1, elf: 1, gnome: 0, goliath: 2, halfling: 1, human: 0, orc: 0, tiefling: 0
       };

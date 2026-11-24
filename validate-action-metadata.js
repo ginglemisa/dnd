@@ -35,6 +35,7 @@ const baseline = {
     ],
     "druid": [
       ["bonus",2,"等級 2：荒野形態","dynamic-bonus-class-3u4zp1"],
+      ["action",14,"等級 14：自然聖域（大地子職）","dynamic-action-druid-curated-natures-sanctuary"],
     ],
     "fighter": [
       ["bonus",1,"等級 1：回氣","dynamic-bonus-class-fj2om2"],
@@ -320,7 +321,8 @@ const personalizedClasses = {
     ["action",2,"等級 2：驅散不死生物","dynamic-action-cleric-xonbxu"],
     ["action",3,"等級 3：生命門徒（生命子職）","dynamic-action-cleric-1ocjvx6"],
     ["action",3,"等級 3：維持生命（生命子職）","dynamic-action-cleric-aoatsu"],
-    ["action",10,"等級 10：神聖干預","dynamic-action-cleric-curated-divine-intervention"]
+    ["action",10,"等級 10：神聖干預","dynamic-action-cleric-curated-divine-intervention"],
+    ["action",20,"等級 20：高等神聖干預","dynamic-action-cleric-curated-greater-divine-intervention"]
   ]
 };
 
@@ -1032,6 +1034,27 @@ async function verifyClassTabletopUpdates(page) {
   await page.getByRole("button", {name:"消耗並恢復", exact:true}).click();
   await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 0);
   assert.equal(await page.locator(`#${slotId}`).isChecked(), true);
+  assert.equal(await page.getByRole("button", {name:"卓越激勵", exact:true}).count(), 0, "卓越激勵 18 級才有");
+  // 11–20 級：激勵骰 15 級 d12；18 級卓越激勵恢復到 2 次（已有 2 次以上時不能按）。
+  await setCharacter("bard", 15);
+  await choose("action", "dynamic-bonus-class-r7asqs");
+  assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /目前為 d12/);
+  await setCharacter("bard", 18);
+  await page.evaluate(() => {
+    const cha = document.getElementById("cha"); cha.value = "18"; cha.dispatchEvent(new Event("input", {bubbles:true}));
+    TabletopMode.setBuiltInResourceSpent("bard-inspiration", 4, 4);
+  });
+  await choose("action", "dynamic-bonus-class-r7asqs");
+  assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /卓越激勵[\s\S]*擲先攻時/u, "卓越激勵接在吟遊詩人激勵說明");
+  await page.getByRole("button", {name:"卓越激勵", exact:true}).click();
+  await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("bard-inspiration") === 2);
+  assert.equal(await page.getByRole("button", {name:"卓越激勵", exact:true}).isDisabled(), true, "剩 2 次時不能再按");
+  // 神聖火花：7 級 2d8、13 級 3d8、18 級 4d8。
+  for (const [level, dice] of [[7, "2d8"], [12, "2d8"], [13, "3d8"], [18, "4d8"]]) {
+    await setCharacter("cleric", level);
+    await choose("action", "dynamic-action-cleric-1c18bru");
+    assert.ok((await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText()).includes(`${dice} + 4`), `神聖火花 ${level} 級 ${dice}`);
+  }
   await setCharacter("monk", 6);
   await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("monk-focus-points", 4, 6));
   await choose("action", "dynamic-action-monk-curated-uncanny-metabolism");
@@ -1068,6 +1091,16 @@ async function verifyClassTabletopUpdates(page) {
   const secondWindTotal = Number(await page.locator("#dice-roller-total-value").innerText());
   assert.ok(secondWindTotal >= 6 && secondWindTotal <= 15, `回氣擲 1d10+5（${secondWindTotal}）`);
   assert.equal(Number(await page.inputValue("#hp")), 1 + secondWindTotal, "回氣的擲骰結果恢復到目前生命值");
+  await page.keyboard.press("Escape");
+
+  // 高等神聖干預（牧師 20 級）：消耗神聖干預，擲 2d4 記成要等待的長休次數。
+  await setCharacter("cleric", 20);
+  await choose("action", "dynamic-action-cleric-curated-greater-divine-intervention");
+  await page.locator("#tabletop-action-panel-action .tabletop-action-resource-use").click();
+  await page.getByRole("button", {name:"使用能力", exact:true}).last().click();
+  await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("cleric-divine-intervention") === 1);
+  const lockout = await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("cleric-greater-divine-intervention"));
+  assert.ok(lockout >= 2 && lockout <= 8, `高等神聖干預的等待次數為 2d4（${lockout}）`);
   await page.keyboard.press("Escape");
 
   // 不知疲倦（遊俠 10 級）：使用後擲 1d8 + 感知調整值，結果直接成為臨時生命值；擲骰關閉時只扣次數並提醒手動處理。
@@ -1265,6 +1298,16 @@ async function verifyEquipmentLoadout(browser, url) {
       const twoWeapons = await load({ ...base, "weapon-attack-automation": true, mainHand: "短劍", offHand: "匕首", "atk-off-note": "" });
       assert.deepEqual([twoWeapons.mainNote, twoWeapons.offNote], [attackNote, attackNote], `${className}: a real off-hand weapon keeps the note`);
     }
+    // 強化神佑打擊（14 級）：神聖打擊的攻擊備註換成 2d8，不留舊的 1d8；降回 13 級換回來。
+    const divineNotes = await page.evaluate(() => {
+      const base = { __spellManagement: { version: 2, manual: true, entries: [] }, class: "cleric", offHandAsMain: false, main2Shield: false,
+        "cleric-blessed-strikes-divine-strike": true, "weapon-attack-automation": true, mainHand: "短劍", offHand: "匕首" };
+      applyStateObject({ ...base, level: "14", "atk-main-note": "+1d8光/黯傷害" });
+      const at14 = [document.getElementById("atk-main-note").value, document.getElementById("atk-off-note").value];
+      applyStateObject({ ...base, level: "13", "atk-main-note": "+2d8光/黯傷害" });
+      return [...at14, document.getElementById("atk-main-note").value];
+    });
+    assert.deepEqual(divineNotes, ["+2d8光/黯傷害", "+2d8光/黯傷害", "+1d8光/黯傷害"], "Improved Blessed Strikes swaps the managed attack note");
 
     // 未熟練盾牌不加 AC；警告依武器／盾牌／護甲開啟不同說明，隱匿與劣勢沿用技能說明。
     await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] }, class: "wizard", mainHand: "長劍", offHand: "盾牌", offHandAsMain: false, armor: "環甲" }));
