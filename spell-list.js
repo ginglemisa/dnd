@@ -469,6 +469,8 @@ globalThis.SpellCatalog = (() => {
     hasCastOutcomeTag,
     resolveCastOutcomes,
     damageTypeLabels: DAMAGE_TYPE_LABELS,
+    // 有法術表的職業 ID（角色卡自訂內容的「職業法術」選擇用）。
+    spellClassIds: CLASS_IDS,
     tabletopDamageCantripIds: TABLETOP_DAMAGE_CANTRIP_IDS,
     compatSpellList
   });

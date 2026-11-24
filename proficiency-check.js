@@ -6,7 +6,7 @@
  *   職業缺項提醒與 PDF 匯出前檢查會退回原本的「技能熟練未滿 4 項」「專精總數」「吟遊詩人樂器」三條。
  * - 來源一律讀內容檔的規則：背景 skills／tool、職業 skills 與 proficiencies.tools、職業與子職能力 picks 的
  *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡自訂內容目前生效的 grants
- *   （UserContent.getActiveGrantEntries()：任選技能熟練、技能專精、工具熟練各幾個；之後的子職能力、種族特質也從這裡來）。不從顯示文字反推。
+ *   （UserContent.getActiveGrantEntries()：選的技能給的熟練與專精是指名的名額、工具熟練是幾個名額；之後的子職能力、種族特質也從這裡來）。不從顯示文字反推。
  * - 技能分不出是哪個來源給的，所以用配對：每個來源拆成名額，已勾的技能分配進名額，配不到技能的名額就是缺項。
  *   先填限制嚴的名額（背景固定項 → 清單短的 → 任選 → 技能或工具都可以），缺口因此落在範圍最寬的來源上；
  *   再怎麼勾都填不了的名額（清單內的技能全被別的名額用掉）不算缺。
@@ -22,7 +22,7 @@
 
   const TOOL_PREFIX = "tool:";
   const SKILL_TARGET = Object.freeze({ tab: "skills", selector: "#skill-bonus-section" });
-  const GROUP_ORDER = Object.freeze(["background", "classSkills", "feature", "race", "feat", "eitherFeat", "featTool", "expertise", "featExpertise"]);
+  const GROUP_ORDER = Object.freeze(["background", "classSkills", "feature", "race", "feat", "featNamedSkill", "eitherFeat", "featTool", "expertise", "featExpertise", "featNamedExpertise"]);
   const MAX_LISTED_OPTIONS = 4;
   const TOOL_TARGET = Object.freeze({ tab: "skills", selector: "#tool-proficiency-list" });
 
@@ -160,12 +160,12 @@
         addSlots(skillSlots, featGroup("feat", featId, { orTool: choice.orTool === true }), choice.count, { skills: toSkillSet(choice.from), orTool: choice.orTool === true });
       }
     });
-    // 角色卡自訂內容的熟練給予（共用底層）：任選的技能熟練、技能專精與工具熟練各幾個（只算名額，不替玩家勾）。
+    // 角色卡自訂內容的給予（共用底層）：選的技能給的熟練與專精（指名的技能，每項一個名額），以及工具熟練的名額（只提醒，不替玩家勾）。
     // 同一個專長拿了好幾次合成一條提醒（featGroup 以來源 ID 分組）。
     (globalScope.UserContent?.getActiveGrantEntries?.() || []).forEach(({ source, grants }) => {
-      if (grants.skills) addSlots(skillSlots, featGroup("feat", source.id), grants.skills, { skills: null });
-      if (grants.tools) addSlots(skillSlots, featGroup("featTool", source.id), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
-      if (grants.expertise) addSlots(expertiseSlots, featGroup("featExpertise", source.id), grants.expertise, { skills: null });
+      (Array.isArray(grants.skills) ? grants.skills : []).forEach(skill => addSlots(skillSlots, featGroup("featNamedSkill", source.id), 1, { skills: new Set([skill]) }));
+      if (Number.isInteger(grants.tools)) addSlots(skillSlots, featGroup("featTool", source.id), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
+      (Array.isArray(grants.expertise) ? grants.expertise : []).forEach(skill => addSlots(expertiseSlots, featGroup("featNamedExpertise", source.id), 1, { skills: new Set([skill]) }));
     });
 
     const flexibleCount = skillSlots.filter(slot => slot.orTool).length;
@@ -200,11 +200,18 @@
         missingSlots.set(slots[index].group, [...(missingSlots.get(slots[index].group) || []), slots[index]]);
       });
     });
+    // 指名的技能（自訂內容選的技能）：還沒勾的那幾項。
+    const isNamed = group => group.kind === "featNamedSkill" || group.kind === "featNamedExpertise";
+    const namedSkills = group => {
+      const names = new Set((missingSlots.get(group) || []).flatMap(slot => [...slot.skills]));
+      return skills.all.filter(skill => names.has(skill));
+    };
     // 這個來源還能選的技能（依內容檔清單的順序）：只有清單限制的來源才有，任選的回傳空陣列。
     // 熟練名額扣掉已熟練的；專精名額只算已熟練、還沒專精的；「已熟練就改成專精」的專長只扣掉已專精的。
     const proficientSet = new Set(skills.proficient);
     const expertiseSet = new Set(skills.expertise);
     const getOptions = group => {
+      if (isNamed(group)) return namedSkills(group);
       const lists = (missingSlots.get(group) || []).map(slot => slot.skills);
       if (!lists.length || lists.some(list => list === null)) return [];
       return [...new Set(lists.flatMap(list => [...list]))].filter(skill => group.kind === "expertise" || group.kind === "featExpertise" ? proficientSet.has(skill) && !expertiseSet.has(skill)
@@ -221,6 +228,8 @@
       : group.kind === "expertise" ? `${classRules.name}專精`
       : group.kind === "featExpertise" ? `${group.name}的專精`
       : group.kind === "featTool" ? `${group.name}的工具`
+      : group.kind === "featNamedSkill" ? `${group.name}的技能熟練`
+      : group.kind === "featNamedExpertise" ? `${group.name}的技能專精`
       : `${group.name}的技能`;
     const highlight = group => {
       // 技能或工具都可以的專長不標技能（什麼都能選）。
@@ -253,7 +262,9 @@
       focusSelector: `[id="prof-${missingBackgroundSkills[0]}"]`
     });
     groups.filter(group => group.kind !== "background").forEach(group => {
-      if (group.kind === "feat" && group.orTool) skillIssue(group, `${group.name}尚未選完（${progress(group)}，技能或工具都可以）。`);
+      if (isNamed(group)) skillIssue(group, `${group.name}：技能頁要勾${group.kind === "featNamedSkill" ? "熟練" : "專精"}：${namedSkills(group).join("、")}。`,
+        { focusSelector: `[id="${group.kind === "featNamedSkill" ? "prof" : "exp"}-${namedSkills(group)[0]}"]` });
+      else if (group.kind === "feat" && group.orTool) skillIssue(group, `${group.name}尚未選完（${progress(group)}，技能或工具都可以）。`);
       else if (group.kind === "featTool") issues.push({ ...TOOL_TARGET, message: `${sourceLabel(group)}尚未選完（${progress(group)}）。`, focusSelector: "#add-tool-proficiency" });
       else if (group.kind === "expertise" || group.kind === "featExpertise") skillIssue(group, `${sourceLabel(group)}尚未選完（${progress(group)}${listed(group, "，")}）。`,
         { focusSelector: ".circle-checkbox:not(:checked):not(:disabled)" });

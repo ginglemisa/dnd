@@ -107,6 +107,11 @@
     return DAMAGE_TYPE_LABELS[damageType] || "";
   }
 
+  /** 全部傷害類型 ID（固定順序）；角色卡自訂內容的傷害類型選擇與傷害抗性讀這裡。 */
+  function getDamageTypes() {
+    return Object.keys(DAMAGE_TYPE_LABELS);
+  }
+
   // 種族規則：race-content.generated.js 由 content/srd/races 產生 raceRules（體型、速度、黑暗視覺、抗性、血統選項、特質的資源與動作）；
   // 沒有選擇或不認得的種族回傳 null。
   function getRaceRules(race) {
@@ -1166,13 +1171,13 @@
 
   /**
    * 永久、無條件的優勢與劣勢（角色卡文字右側的圓框 A／D），純計算：畫面上的裝備與數值由呼叫端整理成 context。
-   * 來源：職業能力與種族特質的 advantage（內容檔）、魔法物品的無條件優勢（getMagicItemAdvantages）、
+   * 來源：職業能力與種族特質的 advantage（內容檔）、魔法物品的無條件優勢（getMagicItemAdvantages）、自訂專長給的優勢、
    * 穿著的護甲（隱匿劣勢、未受過訓練時力量與敏捷的 D20 檢定）、重型武器（近戰力量、遠程敏捷未達 13）。
    * context：{ className, level, subclassId, race,
    *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與祕銀護甲），
    *   hands: [{ key: "main"|"off", weaponName, heavy, ranged, attackAbility }]（attackAbility 為命中用的屬性 ID，橡棍術、契約武器可能是 wis、cha），
    *   abilityScores: { str, dex }（有效值數字，屬性欄空白時為 null）, weaponAutomation（武器攻擊自動化；關閉時不判斷重型武器）,
-   *   magicAdvantages（getMagicItemAdvantages() 的結果） }。
+   *   magicAdvantages（getMagicItemAdvantages() 的結果）, userAdvantages（UserContent.getActiveAdvantages() 的結果） }。
    * 回傳 { 目標: { mode, advantage: [來源…], disadvantage: [來源…] } }，只列有淨結果的目標：同時有優勢與劣勢時互相抵銷，不列。
    * 目標：技能 ID、「先攻」、save:<屬性 ID>（豁免）、check:<屬性 ID>（屬性檢定）、attack:<main|off>（那一手的命中）。
    */
@@ -1196,6 +1201,8 @@
     (raceRules?.traits || []).filter(trait => trait.advantage && level >= trait.level)
       .forEach(trait => trait.advantage.forEach(target => add(contentTarget(target), "advantage", `${trait.name}（${raceRules.name}）`)));
     Object.entries(context.magicAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => add(contentTarget(target), "advantage", label)));
+    // 角色卡自訂內容給的優勢（UserContent.getActiveAdvantages()：目標同內容檔的 advantage）。
+    Object.entries(context.userAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => add(contentTarget(target), "advantage", label)));
     const armor = context.armor;
     if (armor?.stealthDisadvantage) add("隱匿", "disadvantage", `隱匿劣勢（${armor.name}）`);
     const hands = context.hands || [];
@@ -1572,6 +1579,7 @@
     getFeatTypeMinLevel,
     getFeatTypes,
     getDamageTypeLabel,
+    getDamageTypes,
     getCharacterResourceSpecs,
     getClassSaveProficiencies,
     getClassRules,

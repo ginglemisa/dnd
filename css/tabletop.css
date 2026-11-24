@@ -1426,6 +1426,207 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   align-items: end;
 }
 
+/* 「每次取得時選」與「給予」（.user-content-compact）：下拉與數字框是和文字差不多高的小型控制項（仍是原生 select），
+   標籤和控制項同一行、放不下時換行；勾選框也縮小。觸控裝置的控制項略高，仍點得到。 */
+.user-content-compact {
+  --user-content-compact-height: 1.85rem;
+  gap: 0.35rem;
+}
+
+@media (pointer: coarse) {
+  .user-content-compact {
+    --user-content-compact-height: 2.1rem;
+  }
+}
+
+.user-content-form .user-content-compact :is(select, input[type="number"], input[type="text"]) {
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  height: var(--user-content-compact-height);
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.35rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.user-content-form .user-content-compact input[type="number"] {
+  width: 3.2rem;
+  padding: 0 0.2rem;
+  text-align: center;
+}
+
+.user-content-form .user-content-compact .user-content-group__head input[type="text"] {
+  flex: 0 1 8.5rem;
+  width: 8.5rem;
+  min-width: 5.5rem;
+}
+
+.user-content-form .user-content-compact .user-content-group__from input[type="text"] {
+  flex: 1 1 14rem;
+  width: auto;
+}
+
+.user-content-compact .user-content-add,
+.user-content-compact .user-content-item__remove {
+  min-height: var(--user-content-compact-height);
+  padding: 0 0.7rem;
+}
+
+/* 一行：左邊固定寬的標籤，右邊的勾選與控制項自動換行。 */
+.user-content-line,
+.user-content-group__from {
+  display: grid;
+  grid-template-columns: 4.6em minmax(0, 1fr);
+  gap: 0 0.5rem;
+  align-items: start;
+  min-width: 0;
+}
+
+.user-content-line__label {
+  padding-top: calc((var(--user-content-compact-height) - 1.4em) / 2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 850;
+  line-height: 1.4;
+}
+
+.user-content-line__body,
+.user-content-ticks,
+.user-content-links,
+.user-content-multi__panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.65rem;
+  min-width: 0;
+}
+
+.user-content-line__body > .user-content-field-message,
+.user-content-line > .user-content-field-message {
+  flex: 1 0 100%;
+  grid-column: 1 / -1;
+}
+
+.user-content-ticks[hidden],
+.user-content-line__body > [hidden],
+.user-content-links:empty {
+  display: none;
+}
+
+.user-content-tick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  width: auto;
+  min-height: var(--user-content-compact-height);
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.user-content-tick input {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+}
+
+/* 接選擇組的勾選（「☐屬性（組1）」）：和固定項目之間空一點，用強調色區分。 */
+.user-content-links {
+  padding-left: 0.5rem;
+  border-left: 2px solid var(--border);
+}
+
+.user-content-links .user-content-tick {
+  color: var(--accent);
+}
+
+/* 多選的收合清單（檢定優勢的技能、豁免）：摘要看起來像小型下拉，展開後勾選框自動換行。 */
+.user-content-multi {
+  min-width: 0;
+}
+
+.user-content-multi[open] {
+  flex: 1 0 100%;
+}
+
+.user-content-multi__summary {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: var(--user-content-compact-height);
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.user-content-multi__panel {
+  margin: 0.2rem 0 0.1rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-md);
+}
+
+/* 每次取得時選：一組兩行（組號、組名、種類、選 N 項、移除｜從：…），組與組之間一條虛線。 */
+.user-content-groups {
+  display: grid;
+  min-width: 0;
+}
+
+.user-content-groups:empty {
+  display: none;
+}
+
+.user-content-group {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.user-content-group:first-child {
+  padding-top: 0;
+}
+
+.user-content-group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+  min-width: 0;
+}
+
+.user-content-group__title {
+  min-width: 4.6em;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 850;
+}
+
+.user-content-group__count {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.user-content-group__remove {
+  margin-left: auto;
+}
+
 .user-content-tools,
 .user-content-manager__tools {
   display: flex;

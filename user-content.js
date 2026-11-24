@@ -28,7 +28,7 @@
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
   // proficiencies 是第一版的給予名額（只有 skills／expertise／tools），讀進來時併進 grants。
-  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choice", "grants", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
+  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
   // 不認得的欄位（之後的版本新增的）原樣保存、不使用：鍵名要像識別字、不能是危險鍵，
   // 值只能是 JSON 的基本型別、陣列與一般物件，整份資料合計不超過 EXTRA_LIMIT 字（JSON 長度）。
   const EXTRA_LIMIT = LIMITS.extra;
@@ -67,10 +67,12 @@
     }
     return { ...resource, ...extras };
   }
-  // 給予的名額：技能熟練、技能專精、工具熟練只給技能頁的缺項與多勾提醒用（不替玩家勾）；武器精通在專長列旁選。各 1～6 個。
-  const PROFICIENCY_GRANTS = Object.freeze({ skills: "技能熟練", expertise: "技能專精", tools: "工具熟練" });
-  const COUNT_GRANTS = Object.freeze({ weaponMastery: "武器精通", ...PROFICIENCY_GRANTS });
+  // 給予的名額：工具熟練只給技能頁的缺項提醒用（不替玩家加）；武器精通在專長列旁選。各 1～6 個。
+  // 技能熟練、專精改成接「選技能」的那一組（fromChoices），提醒寫出是哪幾項。
+  const COUNT_GRANTS = Object.freeze({ weaponMastery: "武器精通", tools: "工具熟練" });
   const PROFICIENCY_GRANT_MAX = 6;
+  // 第一版的給予名額 proficiencies 認得的鍵（讀進來時併進 grants；skills、expertise 現在是不認得的欄位，原樣保存）。
+  const LEGACY_PROFICIENCY_KEYS = Object.freeze(["skills", "expertise", "tools"]);
   // 武器熟練的類別：目前只開放軍用武器（簡易武器每個職業都有）。
   const WEAPON_CATEGORIES = Object.freeze({ martial: "軍用武器" });
   // 徒手打擊傷害骰（grants.unarmedStrike 的 dice／freeHandsDice）可選的骰子，由小到大。
@@ -230,63 +232,215 @@
     return { mode: prerequisite.mode, conditions, ...extras };
   }
 
-  // ── 每次取得時選一項：屬性（可只開放其中幾項）或自訂清單；選的值存在專長列（每一格各自選） ──
+  // ── 每次取得時選：最多 3 組，每組有名稱、種類、選幾項、從哪些選；選的值存在專長列（每一格各自選） ──
+  // 專長、之後的子職能力與種族特質共用這個形狀：
+  //   { id: "g" 加 4 碼（穩定，專長列存選的值用）, label: 組名（也是說明代入用的 {組名}）, kind, count,
+  //     from?: [...]（屬性、技能、傷害類型、職業：只開放其中幾項；沒有就是全部）,
+  //     items?: [...]（自訂清單）, spellClass?, spellLevel?（職業法術：法術表與環數，0 是戲法） }
+  const CHOICE_KINDS = Object.freeze({ ability: "屬性", skill: "技能", damage: "傷害類型", class: "職業", classSpell: "職業法術", list: "自訂清單" });
+  const CHOICE_GROUPS_MAX = 3;
+  const CHOICE_ID_PATTERN = /^g[a-z0-9]{4}$/u;
   const CHOICE_ITEMS_MIN = 2;
   const CHOICE_ITEMS_MAX = 12;
+  // 職業法術一組最多選幾個；職業最多 12 個（其他種類的上限是可選的項數）。
+  const CHOICE_SPELL_COUNT_MAX = 6;
+  const CHOICE_CLASS_COUNT_MAX = 12;
+  const CLASS_ID_PATTERN = /^[a-z][a-z0-9-]{0,31}$/u;
+  const SPELL_LEVEL_MAX = 9;
 
-  function normalizeChoice(value, budget) {
-    const extras = takeExtras(value, ["label", "abilities", "items"], budget);
-    const label = cleanName(value?.label);
-    if (!extras || !label || (value.abilities === undefined) === (value.items === undefined)) return null;
-    if (value.abilities !== undefined) {
-      return isAbilityList(value.abilities, CHOICE_ITEMS_MIN) ? { label, abilities: sortedAbilities(value.abilities), ...extras } : null;
-    }
-    const list = value.items;
-    if (!Array.isArray(list) || list.length < CHOICE_ITEMS_MIN || list.length > CHOICE_ITEMS_MAX) return null;
-    const items = list.map(cleanName);
-    if (items.some(item => !item) || new Set(items).size !== items.length) return null;
-    return { label, items, ...extras };
+  // 技能（角色卡的技能名稱）、傷害類型（ID）、職業（ID）：讀 character-rules.js 與職業內容，這裡不另存一份。
+  const skillNames = () => Object.keys(globalScope.CharacterSkillAbilities || {});
+  const damageTypes = () => globalScope.getDamageTypes?.() || [];
+  const classIds = () => Object.keys((typeof classRules === "undefined" ? null : classRules) || {}).filter(id => globalScope.getClassRules?.(id));
+  const spellClassIds = () => [...(globalScope.SpellCatalog?.spellClassIds || [])];
+  const damageLabel = id => globalScope.getDamageTypeLabel?.(id) || id;
+  const classLabel = id => globalScope.getClassRules?.(id)?.name || id;
+  // 會和說明的名稱（{熟練}、{力量}…）衝突的組名不能用；組名不能有大括號。
+  const isChoiceLabelAllowed = label => !/[{}]/u.test(label) && !Object.hasOwn(TEXT_NAMES, label);
+
+  // 這種組的全部選項值（from 省略時）；職業法術與自訂清單沒有固定的全集。
+  function choiceUniverse(kind) {
+    if (kind === "ability") return ABILITIES.map(([id]) => id);
+    if (kind === "skill") return skillNames();
+    if (kind === "damage") return damageTypes();
+    if (kind === "class") return classIds();
+    return [];
   }
 
-  /** 選項清單：[{ value, label }]（屬性的值是 str…cha，自訂清單的值就是文字）。 */
-  const choiceOptions = choice => choice.abilities
-    ? choice.abilities.map(id => ({ value: id, label: ABILITY_LABELS[id] }))
-    : choice.items.map(item => ({ value: item, label: item }));
+  // 一組的 from（只開放其中幾項）：不重複、都在全集裡（職業只檢查格式，私人職業不在公開版也照存），依全集的順序。
+  function normalizeChoiceFrom(kind, list) {
+    if (!Array.isArray(list) || !list.length || new Set(list).size !== list.length || list.some(item => typeof item !== "string")) return null;
+    if (kind === "class") return list.every(id => CLASS_ID_PATTERN.test(id)) ? [...list] : null;
+    const universe = choiceUniverse(kind);
+    return list.every(item => universe.includes(item)) ? universe.filter(item => list.includes(item)) : null;
+  }
+
+  function normalizeChoice(value, budget) {
+    const extras = takeExtras(value, ["id", "label", "kind", "count", "from", "items", "spellClass", "spellLevel"], budget);
+    const label = cleanName(value?.label);
+    if (!extras || !label || !isChoiceLabelAllowed(label) || typeof value.id !== "string" || !CHOICE_ID_PATTERN.test(value.id)) return null;
+    const kind = value.kind;
+    if (typeof kind !== "string" || !Object.hasOwn(CHOICE_KINDS, kind)) return null;
+    const choice = { id: value.id, label, kind };
+    let size = 0;
+    if (["ability", "skill", "damage", "class"].includes(kind)) {
+      if (value.items !== undefined || value.spellClass !== undefined || value.spellLevel !== undefined) return null;
+      if (value.from !== undefined) {
+        const from = normalizeChoiceFrom(kind, value.from);
+        if (!from) return null;
+        choice.from = from;
+      }
+      size = choice.from ? choice.from.length : choiceUniverse(kind).length;
+      if (kind === "class") size = Math.min(choice.from ? size : CHOICE_CLASS_COUNT_MAX, CHOICE_CLASS_COUNT_MAX);
+    } else if (kind === "list") {
+      if (value.from !== undefined || value.spellClass !== undefined || value.spellLevel !== undefined) return null;
+      const list = value.items;
+      if (!Array.isArray(list) || list.length < CHOICE_ITEMS_MIN || list.length > CHOICE_ITEMS_MAX) return null;
+      const items = list.map(cleanName);
+      if (items.some(item => !item) || new Set(items).size !== items.length) return null;
+      choice.items = items;
+      size = items.length;
+    } else {
+      if (value.from !== undefined || value.items !== undefined) return null;
+      if (typeof value.spellClass !== "string" || !CLASS_ID_PATTERN.test(value.spellClass)
+        || !Number.isInteger(value.spellLevel) || value.spellLevel < 0 || value.spellLevel > SPELL_LEVEL_MAX) return null;
+      choice.spellClass = value.spellClass;
+      choice.spellLevel = value.spellLevel;
+      size = CHOICE_SPELL_COUNT_MAX;
+    }
+    if (!Number.isInteger(value.count) || value.count < 1 || value.count > size) return null;
+    choice.count = value.count;
+    return { ...choice, ...extras };
+  }
+
+  /** 選擇組的清單（專長、子職能力、種族特質共用）：1～3 組，ID 與組名都不重複；不合格回傳 null。 */
+  function normalizeChoices(value, budget = { left: EXTRA_LIMIT }) {
+    if (!Array.isArray(value) || !value.length || value.length > CHOICE_GROUPS_MAX) return null;
+    const choices = [];
+    for (const item of value) {
+      const choice = normalizeChoice(item, budget);
+      if (!choice || choices.some(other => other.id === choice.id || other.label === choice.label)) return null;
+      choices.push(choice);
+    }
+    return choices;
+  }
+
+  /** 一組的選項清單：[{ value, label }]（屬性 str…cha、技能名稱、傷害類型 ID、職業 ID、法術 ID、自訂清單的文字）。 */
+  function choiceOptions(choice) {
+    if (choice.kind === "list") return choice.items.map(item => ({ value: item, label: item }));
+    if (choice.kind === "classSpell") {
+      return (globalScope.SpellCatalog?.getSpells?.(choice.spellClass, choice.spellLevel) || []).map(spell => ({ value: spell.spellId, label: spell.nameZh }));
+    }
+    const values = choice.from || choiceUniverse(choice.kind);
+    const label = choice.kind === "ability" ? id => ABILITY_LABELS[id] : choice.kind === "damage" ? damageLabel : choice.kind === "class" ? classLabel : item => item;
+    return values.map(item => ({ value: item, label: label(item) }));
+  }
+
+  // 選的值的顯示文字（不在清單上的照原值；屬性、傷害類型、職業、法術換成名稱）。
+  function choiceValueLabel(choice, value) {
+    const option = choiceOptions(choice).find(item => item.value === value);
+    if (option) return option.label;
+    if (choice.kind === "ability") return ABILITY_LABELS[value] || value;
+    if (choice.kind === "damage") return damageLabel(value);
+    if (choice.kind === "class") return classLabel(value);
+    if (choice.kind === "classSpell") return globalScope.SpellCatalog?.getSpell?.(value)?.nameZh || value;
+    return value;
+  }
 
   /**
-   * 熟練給予（grants）：專長、之後的子職能力與種族特質共用的形狀，對齊內容檔職業選項的 grants。
+   * 一格選的值（picks：{ 組 ID: [值…] }）整理成有效的值：只留在清單上、不重複的，最多 count 個。
+   * 回傳 { 組 ID: [值…] }；沒有選的組是空陣列。
+   */
+  function cleanPicks(choices, picks) {
+    return Object.fromEntries((choices || []).map(choice => {
+      const allowed = new Set(choiceOptions(choice).map(option => option.value));
+      const list = Array.isArray(picks?.[choice.id]) ? picks[choice.id] : [];
+      return [choice.id, [...new Set(list.filter(value => typeof value === "string" && allowed.has(value)))].slice(0, choice.count)];
+    }));
+  }
+
+  // 說明裡的 {組名}：選的值用頓號連接；還沒選時寫「［組名］」。多格（可重複取得）的值合在一起。
+  const CHOICE_NAME_PATTERN = /\{([^{}\n]{1,12})\}/gu;
+
+  /** 說明文字的 {組名} 代入選的值（picksList：每一格的 picks，可以是空陣列）。不是組名的 {…} 照原文（之後再換數值）。 */
+  function fillChoiceNames(text, choices, picksList = []) {
+    if (!choices?.length) return String(text ?? "");
+    return String(text ?? "").replace(CHOICE_NAME_PATTERN, (whole, label) => {
+      const choice = choices.find(item => item.label === label);
+      if (!choice) return whole;
+      const values = [...new Set(picksList.flatMap(picks => picks?.[choice.id] || []))];
+      return values.length ? values.map(value => choiceValueLabel(choice, value)).join("、") : `［${choice.label}］`;
+    });
+  }
+
+  /**
+   * 給予（grants）：專長、之後的子職能力與種族特質共用的形狀，對齊內容檔職業選項的 grants。
    *   armor: [light, medium, heavy, shield]（護甲訓練，實際生效）
    *   weapons: { categories: [martial] }（武器熟練，實際生效）
-   *   saves: [con…]（豁免熟練，實際生效）或 "choice"（等於這一格選的屬性，choice 要是屬性）
+   *   saves: [con…]（豁免熟練，實際生效）
+   *   advantage: ["隱匿", "先攻", "敏捷豁免"…]（無條件的檢定優勢，同內容檔的 advantage：技能名稱、先攻、各屬性豁免）
+   *   resistances: [fire…]（傷害抗性，實際生效，傷害類型 ID）
+   *   fromChoices: { saves, advantage, skills, expertise, resistances: [組 ID…] }（等於那一組選的值：屬性→豁免、優勢；
+   *     技能→技能熟練、專精、優勢；傷害類型→抗性。技能熟練、專精只提醒、不替玩家勾）
    *   weaponMastery: N（武器精通名額，在專長列旁選）
-   *   skills／expertise／tools: N（只提醒技能頁要自己勾的數量）
+   *   tools: N（只提醒技能頁要自己加的工具數量）
    *   improvisedWeapons: true（臨時武器熟練，實際生效：臨時武器的命中加熟練加值）
    *   unarmedStrike: { dice, freeHandsDice }（徒手打擊傷害骰，1d4～1d12，至少一個；freeHandsDice 是雙手都空時的骰。
    *     攻擊列和武藝骰、魔法物品比，用最大的；內建專長的 YAML grants 也是這個形狀）
-   * 不認得的鍵原樣保存。hasAbilityChoice：這個來源的 choice 是不是屬性（saves: "choice" 才合格）。空的 grants 不合格。
+   * 不認得的鍵原樣保存。choices：這個來源的選擇組（fromChoices 只能指到種類對得上的組）。空的 grants 不合格。
    */
-  function normalizeGrants(value, { hasAbilityChoice = false } = {}, budget = { left: EXTRA_LIMIT }) {
+  const GRANT_CHOICE_TARGETS = Object.freeze({ saves: ["ability"], advantage: ["ability", "skill"], skills: ["skill"], expertise: ["skill"], resistances: ["damage"] });
+  const advantageTargets = () => globalScope.CharacterRollModeTargets
+    || ["先攻", ...skillNames(), ...ABILITIES.map(([, label]) => `${label}豁免`)];
+
+  function normalizeIdList(list, universe) {
+    if (!Array.isArray(list) || !list.length || new Set(list).size !== list.length || list.some(item => typeof item !== "string" || !universe.includes(item))) return null;
+    return universe.filter(item => list.includes(item));
+  }
+
+  function normalizeGrants(value, { choices = [] } = {}, budget = { left: EXTRA_LIMIT }) {
     const extras = takeExtras(value, GRANT_KEYS, budget);
     if (!extras) return null;
     const grants = {};
     if (value.armor !== undefined) {
-      const list = value.armor;
-      if (!Array.isArray(list) || !list.length || new Set(list).size !== list.length || list.some(id => typeof id !== "string" || !Object.hasOwn(ARMOR_TRAINING, id))) return null;
-      grants.armor = Object.keys(ARMOR_TRAINING).filter(id => list.includes(id));
+      const armor = normalizeIdList(value.armor, Object.keys(ARMOR_TRAINING));
+      if (!armor) return null;
+      grants.armor = armor;
     }
     if (value.weapons !== undefined) {
       const weaponExtras = takeExtras(value.weapons, ["categories"], budget);
-      const list = value.weapons?.categories;
-      if (!weaponExtras || !Array.isArray(list) || !list.length || new Set(list).size !== list.length
-        || list.some(id => typeof id !== "string" || !Object.hasOwn(WEAPON_CATEGORIES, id))) return null;
-      grants.weapons = { categories: Object.keys(WEAPON_CATEGORIES).filter(id => list.includes(id)), ...weaponExtras };
+      const categories = normalizeIdList(value.weapons?.categories, Object.keys(WEAPON_CATEGORIES));
+      if (!weaponExtras || !categories) return null;
+      grants.weapons = { categories, ...weaponExtras };
     }
     if (value.saves !== undefined) {
-      if (value.saves === "choice") {
-        if (!hasAbilityChoice) return null;
-        grants.saves = "choice";
-      } else if (isAbilityList(value.saves)) grants.saves = sortedAbilities(value.saves);
-      else return null;
+      if (!isAbilityList(value.saves)) return null;
+      grants.saves = sortedAbilities(value.saves);
+    }
+    if (value.advantage !== undefined) {
+      const advantage = normalizeIdList(value.advantage, advantageTargets());
+      if (!advantage) return null;
+      grants.advantage = advantage;
+    }
+    if (value.resistances !== undefined) {
+      const resistances = normalizeIdList(value.resistances, damageTypes());
+      if (!resistances) return null;
+      grants.resistances = resistances;
+    }
+    if (value.fromChoices !== undefined) {
+      const linkExtras = takeExtras(value.fromChoices, Object.keys(GRANT_CHOICE_TARGETS), budget);
+      if (!linkExtras) return null;
+      const links = {};
+      for (const [target, kinds] of Object.entries(GRANT_CHOICE_TARGETS)) {
+        const list = value.fromChoices[target];
+        if (list === undefined) continue;
+        const allowed = (choices || []).filter(choice => kinds.includes(choice.kind)).map(choice => choice.id);
+        if (!Array.isArray(list) || !list.length || new Set(list).size !== list.length || list.some(id => !allowed.includes(id))) return null;
+        links[target] = allowed.filter(id => list.includes(id));
+      }
+      const fromChoices = { ...links, ...linkExtras };
+      if (!Object.keys(fromChoices).length) return null;
+      grants.fromChoices = fromChoices;
     }
     for (const key of Object.keys(COUNT_GRANTS)) {
       if (value[key] === undefined) continue;
@@ -309,7 +463,39 @@
   }
 
   // grants 認得的鍵；其他鍵原樣保存。
-  const GRANT_KEYS = Object.freeze(["armor", "weapons", "saves", ...Object.keys(COUNT_GRANTS), "improvisedWeapons", "unarmedStrike"]);
+  const GRANT_KEYS = Object.freeze(["armor", "weapons", "saves", "advantage", "resistances", "fromChoices", ...Object.keys(COUNT_GRANTS), "improvisedWeapons", "unarmedStrike"]);
+
+  /**
+   * 一格實際給的（純函式）：grants 的 fromChoices 換成那一格選的值（picks 先經 cleanPicks）。
+   * 回傳的 saves／advantage／resistances 已併入選的值；skills、expertise 是選的技能名稱（只提醒）。不改傳入的資料。
+   */
+  function resolveGrants(grants, choices = [], picks = {}) {
+    const resolved = JSON.parse(JSON.stringify(grants || {}));
+    const links = resolved.fromChoices || {};
+    delete resolved.fromChoices;
+    delete resolved.skills;
+    delete resolved.expertise;
+    const clean = cleanPicks(choices, picks);
+    const linked = target => (links[target] || []).flatMap(id => {
+      const choice = (choices || []).find(item => item.id === id);
+      return choice ? clean[id].map(value => ({ choice, value })) : [];
+    });
+    const merge = (list, extra, universe) => {
+      const set = new Set([...(list || []), ...extra]);
+      return universe.filter(item => set.has(item));
+    };
+    const saves = linked("saves").map(({ value }) => value);
+    if (resolved.saves || saves.length) resolved.saves = sortedAbilities([...(resolved.saves || []), ...saves]);
+    const advantage = linked("advantage").map(({ choice, value }) => choice.kind === "ability" ? `${ABILITY_LABELS[value]}豁免` : value);
+    if (resolved.advantage || advantage.length) resolved.advantage = merge(resolved.advantage, advantage, advantageTargets());
+    const resistances = linked("resistances").map(({ value }) => value);
+    if (resolved.resistances || resistances.length) resolved.resistances = merge(resolved.resistances, resistances, damageTypes());
+    const skills = linked("skills").map(({ value }) => value);
+    const expertise = linked("expertise").map(({ value }) => value);
+    if (skills.length) resolved.skills = merge([], skills, skillNames());
+    if (expertise.length) resolved.expertise = merge([], expertise, skillNames());
+    return resolved;
+  }
 
   // ── 跑團按鈕的骰式（dice）：純函式，不碰 DOM，Node 可以直接測 ──
   // 模板例如「1d8+{感知}」「{熟練}d6」「2d6+{力量}+1d4」；只做字串比對與數字代入，不經 eval。
@@ -503,7 +689,7 @@
   function upgradeLegacyGrants(value) {
     if (value.proficiencies === undefined) return value.grants;
     if (!isPlainObject(value.proficiencies) || !Object.keys(value.proficiencies).length
-      || Object.keys(value.proficiencies).some(key => !Object.hasOwn(PROFICIENCY_GRANTS, key))) return null;
+      || Object.keys(value.proficiencies).some(key => !LEGACY_PROFICIENCY_KEYS.includes(key))) return null;
     if (value.grants !== undefined && !isPlainObject(value.grants)) return null;
     return { ...value.proficiencies, ...(value.grants || {}) };
   }
@@ -523,15 +709,15 @@
     }
     if (value.repeatable !== undefined && typeof value.repeatable !== "boolean") return null;
     if (value.repeatable) feat.repeatable = true;
-    if (value.choice !== undefined) {
-      const choice = normalizeChoice(value.choice, budget);
-      if (!choice) return null;
-      feat.choice = choice;
+    if (value.choices !== undefined) {
+      const choices = normalizeChoices(value.choices, budget);
+      if (!choices) return null;
+      feat.choices = choices;
     }
     const rawGrants = upgradeLegacyGrants(value);
     if (rawGrants === null) return null;
     if (rawGrants !== undefined) {
-      const grants = normalizeGrants(rawGrants, { hasAbilityChoice: Boolean(feat.choice?.abilities) }, budget);
+      const grants = normalizeGrants(rawGrants, { choices: feat.choices || [] }, budget);
       if (!grants) return null;
       feat.grants = grants;
     }
@@ -676,26 +862,47 @@
     return [minLevel > 1 ? `${minLevel} 級以上` : "", condition].filter(Boolean).join("；");
   }
 
-  // 說明裡的「給予」與「選擇」一行（網站實際計算的部分；技能、專精、工具寫「自己勾」）。
-  function grantsText(grants) {
+  // 說明裡的「給予」一行（網站實際計算的部分；技能、專精、工具寫「自己勾」）。
+  // 接選擇組的部分寫選的值（picksList：每一格選的值；沒有選時寫「［組名］」），和說明的 {組名} 同一套。
+  function grantsText(grants, choices = [], picksList = []) {
     if (!grants) return "";
     const parts = [];
+    const links = grants.fromChoices || {};
+    const linked = (target, format = value => value) => (links[target] || []).flatMap(id => {
+      const choice = choices.find(item => item.id === id);
+      if (!choice) return [];
+      const values = [...new Set(picksList.flatMap(picks => picks?.[id] || []))];
+      return values.length ? values.map(value => format(choiceValueLabel(choice, value), choice)) : [`［${choice.label}］`];
+    });
     (grants.armor || []).forEach(id => parts.push(`${ARMOR_TRAINING[id]}訓練`));
     (grants.weapons?.categories || []).forEach(id => parts.push(`${WEAPON_CATEGORIES[id]}熟練`));
-    if (grants.saves === "choice") parts.push("所選屬性的豁免熟練");
-    else if (grants.saves) parts.push(`${grants.saves.map(id => ABILITY_LABELS[id]).join("、")}豁免熟練`);
     if (grants.improvisedWeapons) parts.push("臨時武器熟練");
+    const list = (label, items, suffix = "") => { if (items.length) parts.push(`${label}：${items.join("、")}${suffix}`); };
+    list("豁免熟練", [...(grants.saves || []).map(id => ABILITY_LABELS[id]), ...linked("saves")]);
+    list("檢定優勢", [...(grants.advantage || []), ...linked("advantage", (label, choice) => choice.kind === "ability" ? `${label}豁免` : label)]);
+    list("傷害抗性", [...(grants.resistances || []).map(damageLabel), ...linked("resistances")]);
+    list("技能熟練", linked("skills"), "（自己勾）");
+    list("技能專精", linked("expertise"), "（自己勾）");
     if (grants.weaponMastery) parts.push(`武器精通 ${grants.weaponMastery} 種`);
+    if (grants.tools) parts.push(`工具熟練 ${grants.tools} 個（自己加）`);
     const strike = grants.unarmedStrike;
     if (strike?.dice) parts.push(`徒手打擊 ${strike.dice}${strike.freeHandsDice ? `（雙手都空 ${strike.freeHandsDice}）` : ""}`);
     else if (strike?.freeHandsDice) parts.push(`雙手都空時徒手打擊 ${strike.freeHandsDice}`);
-    const reminders = Object.entries(PROFICIENCY_GRANTS).filter(([key]) => grants[key]).map(([key, label]) => `${label} ${grants[key]} 個`);
-    if (reminders.length) parts.push(`${reminders.join("、")}（自己勾）`);
-    return parts.join("、");
+    return parts.join("；");
   }
 
-  const choiceText = choice => choice ? `${choice.label}（${choiceOptions(choice).map(option => option.label).join("、")}）` : "";
+  // 說明裡的「選擇」一行：「屬性選 1（智力、感知、魅力）；技能選 3（任一技能）」。
+  function choiceRange(choice) {
+    if (choice.kind === "classSpell") {
+      return `${classLabel(choice.spellClass)}的${choice.spellLevel ? `${choice.spellLevel} 環法術` : "戲法"}`;
+    }
+    if (choice.kind !== "list" && !choice.from) return `任一${CHOICE_KINDS[choice.kind] === "傷害類型" ? "傷害類型" : CHOICE_KINDS[choice.kind]}`;
+    return choiceOptions(choice).map(option => option.label).join("、") || (choice.from || []).map(value => choiceValueLabel(choice, value)).join("、");
+  }
+  const choiceText = choices => (choices || []).map(choice => `${choice.label}選 ${choice.count}（${choiceRange(choice)}）`).join("；");
 
+  // 效果文字的 {組名}（picksList 是空陣列時寫「［組名］」）。
+  const fillFeatChoices = (feat, text, picksList = []) => fillChoiceNames(text, feat.choices, picksList);
 
   function featSubtitle(feat) {
     const type = globalScope.getFeatTypeLabel?.(feat.type);
@@ -705,7 +912,8 @@
   }
 
   // 說明 HTML 與內容檔建置的結構相同（標題、副標，每個效果前空一段），由 DOM 序列化產生。
-  function renderFeatHtml(feat) {
+  // picksList：這一格（或這個專長每一格）選的值，說明的 {組名} 與「給予」代入；沒有時寫「［組名］」。
+  function renderFeatHtml(feat, picksList = []) {
     const root = document.createElement("div");
     const div = (className, text) => {
       const element = document.createElement("div");
@@ -715,7 +923,7 @@
     };
     const body = div("feat-desc-body");
     // 「選擇」「給予」各一行，放在效果前面。
-    [["選擇", choiceText(feat.choice)], ["給予", grantsText(feat.grants)]].filter(([, text]) => text).forEach(([label, text]) => {
+    [["選擇", choiceText(feat.choices)], ["給予", grantsText(feat.grants, feat.choices, picksList)]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = div("feat-desc-grants");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -731,7 +939,7 @@
       headLine.append(head, document.createTextNode("："));
       body.appendChild(headLine);
       let headFilled = false;
-      textBlocks(describeUserText(effect.text)).forEach(block => {
+      textBlocks(describeUserText(fillFeatChoices(feat, effect.text, picksList))).forEach(block => {
         if (block.kind === "spacer") {
           body.appendChild(div("feat-desc-spacer"));
           return;
@@ -764,8 +972,9 @@
         Object.hasOwn(PREREQUISITE_KINDS, condition.kind)
           ? { kind: condition.kind, ...(condition.abilities ? { abilities: [...condition.abilities] } : {}), ...(condition.armor ? { armor: condition.armor } : {}) }
           : { kind: condition.kind, unknown: true }) } } : {}),
-      // 每次取得時選一項：專長列旁的下拉（feat-ui.js）。
-      ...(feat.choice ? { choice: { label: feat.choice.label, options: choiceOptions(feat.choice) } } : {}),
+      // 每次取得時選：專長列下方每組一行、選幾項就幾個下拉（feat-ui.js）。
+      ...(feat.choices ? { choices: feat.choices.map(choice => ({ id: choice.id, label: choice.label, kind: choice.kind, count: choice.count,
+        options: choiceOptions(choice) })) } : {}),
       // 熟練給予：讀取端一律經 UserContent.getActiveGrantEntries()，這裡只給專長列判斷要不要顯示武器精通下拉。
       ...(feat.grants ? { grants: copyState(feat.grants) } : {}),
       // 次數資源：character-rules.js 的 getCharacterResourceSpecs 讀這裡（選了而且可用的專長才出現），休息恢復、資源區與「使用能力」照職業資源。
@@ -779,15 +988,18 @@
   function toFeatText(feat) {
     const type = globalScope.getFeatTypeLabel?.(feat.type);
     const format = globalScope.formatContentSourceName || ((name, source, tags) => `${name}(${tags.join("・")})`);
-    const effectsPlain = (options = {}) => feat.effects.map(effect => `${effect.name}：${effectPlain(effect, options)}`).join("\n\n");
+    // 角色卡顯示的純文字（describe）先把 {組名} 換成「［組名］」；跑團按鈕的說明保留，顯示時才代入選的值（action-panel.js）。
+    const effectsPlain = (options = {}) => feat.effects.map(effect => `${effect.name}：${effectPlain(options.describe
+      ? { text: fillFeatChoices(feat, effect.text) } : effect, options)}`).join("\n\n");
     return {
       name: feat.name,
       // 選單文字「［自訂］名稱(類別)」：自訂標記放前面，手機的下拉常把結尾截掉。
       label: `［${globalScope.getContentSourceLabel?.("user") || "自訂"}］${format(feat.name, "", [type?.short].filter(Boolean))}`,
       html: renderFeatHtml(feat),
-      plain: [feat.name, featSubtitle(feat), "", ...[["選擇", choiceText(feat.choice)], ["給予", grantsText(feat.grants)]]
+      plain: [feat.name, featSubtitle(feat), "", ...[["選擇", choiceText(feat.choices)], ["給予", grantsText(feat.grants, feat.choices)]]
         .filter(([, text]) => text).map(([label, text]) => `${label}：${text}`), effectsPlain({ describe: true })].join("\n"),
-      pdf: [format(feat.name, "", [type?.short].filter(Boolean))],
+      // PDF 專長欄只印「名稱（自訂）」（使用者決定）。
+      pdf: [`${feat.name}（${globalScope.getContentSourceLabel?.("user") || "自訂"}）`],
       // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。保留 {名稱}，跑團顯示時才代入（renderUserActionDescription）。
       actions: Object.fromEntries((feat.actions || []).map(action => {
         const effect = feat.effects.find(item => item.name === action.label);
@@ -856,13 +1068,6 @@
     grantCache = null;
   }
 
-  // saves: "choice" 換成這一格選的屬性（還沒選或選的值已不在清單時是空的）。
-  function resolveGrants(feat, option) {
-    const grants = copyState(feat.grants);
-    if (grants.saves === "choice") grants.saves = feat.choice?.abilities?.includes(option) ? [option] : [];
-    return grants;
-  }
-
   // 內建專長（內容檔）的 grants：featRules 的 grants（目前只有 unarmedStrike、improvisedWeapons）。
   function getBuiltinFeatGrants(id) {
     const rules = globalScope.getFeatRules?.(id);
@@ -871,9 +1076,10 @@
   const hasBuiltinFeatGrants = () => Object.keys(globalScope.getAllFeatRules?.() || {}).some(getBuiltinFeatGrants);
 
   /**
-   * 目前生效的每一個來源：[{ source: { kind: "feat", id, name, builtin? }, grants（saves 已換成實際屬性）, option, masteries, row }]。
+   * 目前生效的每一個來源：[{ source: { kind: "feat", id, name, builtin? }, grants（fromChoices 已換成選的值，見 resolveGrants）,
+   *   picks（這一格每組選的值，{ 組 ID: [值…] }，已去掉不在清單上的）, masteries, row }]。
    * 專長只算「選了而且可用」的那幾格（feat-ui.js 的 getFeatUsageEntries），每一格各算一次（可重複取得的專長拿兩次就有兩筆）。
-   * 自訂專長的 option／masteries 是那一格專長列旁選的值（feat-ui.js 的 getUserFeatRowChoice）；內建專長（內容檔的 grants）標 builtin。
+   * 自訂專長的 picks／masteries 是那一格專長列下方選的值（feat-ui.js 的 getUserFeatRowChoice）；內建專長（內容檔的 grants）標 builtin。
    */
   function getActiveGrantEntries() {
     if (computingGrants) return [];
@@ -887,12 +1093,13 @@
         if (!feat) {
           const builtin = getBuiltinFeatGrants(entry.value);
           return builtin ? [{ source: { kind: "feat", id: entry.value, name: entry.value, builtin: true }, grants: copyState(builtin),
-            option: "", masteries: [], row: entry.row }] : [];
+            picks: {}, masteries: [], row: entry.row }] : [];
         }
         if (!feat.grants) return [];
-        const picked = globalScope.getUserFeatRowChoice?.(entry.row) || { option: "", masteries: [] };
-        return [{ source: { kind: "feat", id: feat.id, name: feat.name }, grants: resolveGrants(feat, picked.option),
-          option: picked.option, masteries: picked.masteries, row: entry.row }];
+        const picked = globalScope.getUserFeatRowChoice?.(entry.row) || { picks: {}, masteries: [] };
+        const picks = cleanPicks(feat.choices, picked.picks);
+        return [{ source: { kind: "feat", id: feat.id, name: feat.name }, grants: resolveGrants(feat.grants, feat.choices, picks),
+          picks, masteries: picked.masteries, row: entry.row }];
       });
       Promise.resolve().then(invalidateGrants);
       return grantCache;
@@ -905,16 +1112,22 @@
   const largerDie = (current, next) => !next ? current : !current || UNARMED_STRIKE_DICE.indexOf(next) > UNARMED_STRIKE_DICE.indexOf(current) ? next : current;
 
   /**
-   * 合併多個來源的 grants（純函式）：護甲、武器類別、豁免取聯集（固定順序），名額相加；臨時武器熟練任一來源有就有，
+   * 合併多個來源的 grants（純函式，grants 是 resolveGrants 之後的）：護甲、武器類別、豁免、優勢、抗性、
+   * 技能熟練與專精（選的技能名稱，只提醒）取聯集（固定順序），名額相加；臨時武器熟練任一來源有就有，
    * 徒手打擊骰兩種各取最大（unarmedStrike: { dice, freeHandsDice }，沒有時是 null；攻擊列另依來源逐一比較，見 index.html）。
    */
   function summarizeGrants(entries) {
     const has = (key, id) => entries.some(entry => (key === "weapons" ? entry.grants.weapons?.categories : entry.grants[key])?.includes?.(id));
+    const union = (key, universe) => universe.filter(id => has(key, id));
     const total = key => entries.reduce((sum, entry) => sum + (Number.isInteger(entry.grants[key]) ? entry.grants[key] : 0), 0);
     return {
-      armor: Object.keys(ARMOR_TRAINING).filter(id => has("armor", id)),
-      weaponCategories: Object.keys(WEAPON_CATEGORIES).filter(id => has("weapons", id)),
-      saves: ABILITIES.map(([id]) => id).filter(id => entries.some(entry => Array.isArray(entry.grants.saves) && entry.grants.saves.includes(id))),
+      armor: union("armor", Object.keys(ARMOR_TRAINING)),
+      weaponCategories: union("weapons", Object.keys(WEAPON_CATEGORIES)),
+      saves: union("saves", ABILITIES.map(([id]) => id)),
+      advantage: union("advantage", advantageTargets()),
+      resistances: union("resistances", damageTypes()),
+      skills: union("skills", skillNames()),
+      expertise: union("expertise", skillNames()),
       ...Object.fromEntries(Object.keys(COUNT_GRANTS).map(key => [key, total(key)])),
       improvisedWeapons: entries.some(entry => entry.grants.improvisedWeapons === true),
       unarmedStrike: entries.reduce((best, entry) => {
@@ -923,6 +1136,37 @@
         return { dice: largerDie(best?.dice || "", strike.dice || ""), freeHandsDice: largerDie(best?.freeHandsDice || "", strike.freeHandsDice || "") };
       }, null)
     };
+  }
+
+  /**
+   * 無條件的檢定優勢與來源：{ 目標（技能名稱、「先攻」、「力量豁免」…）: [來源名稱…] }（角色卡的圓框 A、跑團的「優勢」標籤讀）。
+   */
+  function getActiveAdvantages() {
+    const result = {};
+    getActiveGrantEntries().forEach(entry => (entry.grants.advantage || []).forEach(target => {
+      result[target] ||= [];
+      const label = `${entry.source.name}（專長）`;
+      if (!result[target].includes(label)) result[target].push(label);
+    }));
+    return result;
+  }
+
+  /** 自訂專長某一格（或這個專長每一格）選的值代入後的專長說明 HTML；不是自訂專長時回傳 null。 */
+  function renderFeatDescription(featId, picksList = []) {
+    const feat = state.feats.find(item => item.id === featId);
+    return feat ? renderFeatHtml(feat, picksList.map(picks => cleanPicks(feat.choices, picks))) : null;
+  }
+
+  /**
+   * 自訂專長的文字（跑團按鈕的名稱、說明）代入 {組名}：用這個專長每一格選的值（可重複取得時合在一起）。
+   * 不是自訂專長或沒有選擇組時照原文。
+   */
+  function fillFeatChoiceText(featId, text) {
+    const feat = state.feats.find(item => item.id === featId);
+    if (!feat?.choices) return String(text ?? "");
+    const picksList = (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.value === featId)
+      .map(entry => cleanPicks(feat.choices, globalScope.getUserFeatRowChoice?.(entry.row)?.picks));
+    return fillChoiceNames(text, feat.choices, picksList);
   }
 
   const getActiveGrants = () => summarizeGrants(getActiveGrantEntries());
@@ -1498,82 +1742,249 @@
       prerequisiteNote.hidden = allowed;
     }
 
-    // 每次取得時選一項：勾了才填；屬性（勾選開放哪幾項）或自訂清單，附屬控制項同一行。
-    const choiceBox = element("fieldset", "user-content-box user-content-choice-box");
-    choiceBox.appendChild(element("legend", "", "每次取得時選一項（選填）"));
-    const choiceEnabled = choice("checkbox", { id: "user-feat-choice-enabled", checked: Boolean(draft.choice), text: "取得時要選一項" });
-    const choiceFields = element("div", "user-content-resource-fields");
-    const choiceLabel = textInput("user-feat-choice-label", draft.choice?.label || "", LIMITS.name);
-    choiceLabel.placeholder = "例如 屬性";
-    const choiceLabelCounter = counter(choiceLabel, () => LIMITS.name);
-    const choiceAbilityGroup = element("div", "user-content-abilities user-content-abilities--grid");
-    const choiceAbilities = ABILITIES.map(([id, labelText]) => {
-      const check = choice("checkbox", { id: `user-feat-choice-ability-${id}`, value: id,
-        checked: draft.choice ? Boolean(draft.choice.abilities?.includes(id)) : true, text: labelText });
-      choiceAbilityGroup.appendChild(check.row);
-      return check.input;
-    });
-    const choiceItems = textInput("user-feat-choice-items", (draft.choice?.items || []).join("、"), CHOICE_ITEMS_MAX * (LIMITS.name + 1));
-    choiceItems.placeholder = "用頓號分隔，例如 強酸、寒冷、火焰";
-    choiceItems.setAttribute("aria-label", "自訂清單");
-    const choiceKind = draft.choice?.items ? "items" : "abilities";
-    const choiceRadio = (kind, text, extra) => choice("radio", { name: "user-feat-choice-kind", id: `user-feat-choice-kind-${kind}`, value: kind,
-      checked: kind === choiceKind, text, extra });
-    attachFieldMessage(choiceAbilities[0]);
-    const choiceAbilityRow = choiceRadio("abilities", "屬性：", [choiceAbilityGroup]);
-    choiceAbilityRow.row.appendChild(fieldMessages.get(choiceAbilities[0]));
-    const choiceItemsRow = choiceRadio("items", "自訂：", [choiceItems]);
-    choiceFields.append(labeled("選項名稱", choiceLabel, choiceLabelCounter.output), choiceAbilityRow.row, choiceItemsRow.row,
-      element("p", "user-content-note", "專長列旁會多一個下拉，每一格各自選。"));
-    choiceBox.append(choiceEnabled.row, choiceFields);
-    content.appendChild(choiceBox);
-    const choiceKindValue = () => choiceFields.querySelector("input[name=\"user-feat-choice-kind\"]:checked")?.value || "abilities";
+    // ── 每次取得時選（最多 3 組）與給予：小型控制項、標籤和控制項同一行（.user-content-compact），子職能力、種族特質沿用同一套 ──
+    const compactCheck = (id, value, checked, text) => {
+      const label = element("label", "user-content-tick");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = id;
+      input.value = value;
+      input.checked = checked;
+      input.dataset.stateTransient = "true";
+      label.append(input, document.createTextNode(text));
+      return { label, input };
+    };
+    // 「標籤｜控制項」一行；控制項放不下時換行。
+    const compactLine = (labelText, ...items) => {
+      const line = element("div", "user-content-line");
+      const head = element("span", "user-content-line__label", labelText);
+      const body = element("div", "user-content-line__body");
+      body.append(...items);
+      line.append(head, body);
+      return { line, body, head };
+    };
+    // 多選的收合清單：摘要寫目前勾了哪些（「技能：隱匿、察覺」），展開是勾選框。
+    const multiPicker = (idPrefix, labelText, options, selected) => {
+      const details = element("details", "user-content-multi");
+      const summary = element("summary", "user-content-multi__summary");
+      const panel = element("div", "user-content-multi__panel");
+      const inputs = options.map(([value, text]) => {
+        const check = compactCheck(`${idPrefix}-${value}`, value, selected.includes(value), text);
+        panel.appendChild(check.label);
+        return check.input;
+      });
+      const update = () => {
+        const picked = inputs.filter(input => input.checked).map(input => input.labels?.[0]?.textContent || input.value);
+        summary.textContent = `${labelText}：${picked.length ? picked.join("、") : "無"}`;
+      };
+      inputs.forEach(input => input.addEventListener("change", update));
+      update();
+      details.append(summary, panel);
+      return { element: details, inputs, summary };
+    };
 
-    // 給予熟練：護甲與武器勾選一行、豁免一個下拉、四個名額數字框。
-    const grantBox = element("fieldset", "user-content-box user-content-grants");
-    grantBox.appendChild(element("legend", "", "給予熟練（選填）"));
-    const grantChecks = element("div", "user-content-abilities");
+    const choiceBox = element("fieldset", "user-content-box user-content-compact user-content-choice-box");
+    choiceBox.appendChild(element("legend", "", "每次取得時選（選填）"));
+    const groupList = element("div", "user-content-groups");
+    const addGroup = element("button", "user-content-add", "＋新增一組");
+    addGroup.type = "button";
+    const groupLimitNote = element("span", "user-content-note", `最多 ${CHOICE_GROUPS_MAX} 組`);
+    const groupTools = element("div", "user-content-tools");
+    groupTools.append(addGroup, groupLimitNote);
+    choiceBox.append(groupList, groupTools,
+      element("p", "user-content-note", "角色卡的專長下方每組一行。說明和跑團按鈕寫 {組名} 會換成選的值。"));
+    content.appendChild(choiceBox);
+    let groupRows = [];
+    const groupNumber = row => groupRows.indexOf(row) + 1;
+    const groupName = row => stripText(row.label.value).trim() || `組${groupNumber(row)}`;
+    function stripText(text) {
+      return String(text).replace(TEXT_CONTROL_CHARS_GLOBAL, "");
+    }
+    // 每種組的選項（編輯時的全集）：[[值, 文字]]。
+    const kindOptions = kind => kind === "ability" ? ABILITIES.map(([id, label]) => [id, label])
+      : kind === "skill" ? skillNames().map(name => [name, name])
+        : kind === "damage" ? damageTypes().map(id => [id, damageLabel(id)])
+          : kind === "class" ? classIds().map(id => [id, classLabel(id)]) : [];
+    const countLimit = row => {
+      const kind = row.kind.value;
+      if (kind === "list") return CHOICE_ITEMS_MAX;
+      if (kind === "classSpell") return CHOICE_SPELL_COUNT_MAX;
+      if (kind === "class") return CHOICE_CLASS_COUNT_MAX;
+      return kindOptions(kind).length;
+    };
+
+    function createChoiceId() {
+      const taken = new Set(groupRows.map(row => row.id));
+      const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        const bytes = new Uint8Array(4);
+        if (globalScope.crypto?.getRandomValues) globalScope.crypto.getRandomValues(bytes);
+        else bytes.forEach((unused, index) => { bytes[index] = Math.floor(Math.random() * 256); });
+        const id = `g${Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("")}`;
+        if (!taken.has(id)) return id;
+      }
+      throw new Error("無法產生選擇組 ID");
+    }
+
+    // group：既有的組（含不認得的欄位，原樣保留）；null 為新的一組（屬性、選 1 項、全部）。
+    function addGroupRow(group = null, focus = false) {
+      const index = ++fieldSequence;
+      const value = group || { id: createChoiceId(), label: "", kind: "ability", count: 1 };
+      const element_ = element("div", "user-content-group");
+      const title = element("span", "user-content-group__title");
+      const label = textInput(`user-feat-group-label-${index}`, value.label, LIMITS.name);
+      label.placeholder = "組名";
+      label.setAttribute("aria-label", "組名");
+      const kind = selectInput(`user-feat-group-kind-${index}`, Object.entries(CHOICE_KINDS), value.kind);
+      kind.setAttribute("aria-label", "種類");
+      const count = numberInput(`user-feat-group-count-${index}`, value.count, 1, CHOICE_ITEMS_MAX);
+      count.setAttribute("aria-label", "選幾項");
+      const remove = element("button", "user-content-item__remove user-content-group__remove", "移除");
+      remove.type = "button";
+      const head = element("div", "user-content-group__head");
+      // 「選［1］項」包在一起，換行時不拆開。
+      const countWrap = element("span", "user-content-group__count");
+      countWrap.append(element("span", "user-content-choice-text", "選"), count, element("span", "user-content-choice-text", "項"));
+      head.append(title, label, kind, countWrap, remove);
+      // 「從：」各種類各一組控制項，依種類顯示其中一組。
+      const fromLine = element("div", "user-content-group__from");
+      const fromLabel = element("span", "user-content-line__label", "從");
+      const fromBody = element("div", "user-content-line__body");
+      fromLine.append(fromLabel, fromBody);
+      const fromChecks = {};
+      const fromWraps = {};
+      ["ability", "skill", "damage", "class"].forEach(kindId => {
+        const wrap = element("div", "user-content-ticks");
+        const selected = value.kind === kindId && value.from ? value.from : null;
+        fromChecks[kindId] = kindOptions(kindId).map(([optionValue, text]) => {
+          const check = compactCheck(`user-feat-group-${index}-${kindId}-${optionValue}`, optionValue, selected ? selected.includes(optionValue) : true, text);
+          wrap.appendChild(check.label);
+          return check.input;
+        });
+        // 私人職業等不在目前清單上的值：原樣保留（勾著，取消勾選就拿掉）。
+        if (kindId === "class" && selected) selected.filter(id => !classIds().includes(id)).forEach(id => {
+          const check = compactCheck(`user-feat-group-${index}-class-${id}`, id, true, `${id}（不在清單）`);
+          wrap.appendChild(check.label);
+          fromChecks.class.push(check.input);
+        });
+        fromWraps[kindId] = wrap;
+        fromBody.appendChild(wrap);
+      });
+      const items = textInput(`user-feat-group-items-${index}`, (value.items || []).join("、"), CHOICE_ITEMS_MAX * (LIMITS.name + 1));
+      items.placeholder = "用頓號分隔，例如 強酸、寒冷、火焰";
+      items.setAttribute("aria-label", "自訂清單");
+      fromWraps.list = items;
+      const spellClass = selectInput(`user-feat-group-spell-class-${index}`, spellClassIds().map(id => [id, classLabel(id)]), value.spellClass || "wizard");
+      spellClass.setAttribute("aria-label", "哪個職業的法術表");
+      if (value.spellClass && !spellClassIds().includes(value.spellClass)) {
+        spellClass.appendChild(new Option(`${value.spellClass}（不在清單）`, value.spellClass));
+        spellClass.value = value.spellClass;
+      }
+      const spellLevel = selectInput(`user-feat-group-spell-level-${index}`,
+        Array.from({ length: SPELL_LEVEL_MAX + 1 }, (unused, level) => [String(level), level ? `${level} 環` : "戲法"]), String(value.spellLevel ?? 1));
+      spellLevel.setAttribute("aria-label", "環數");
+      const spellWrap = element("span", "user-content-ticks");
+      spellWrap.append(spellClass, spellLevel);
+      fromWraps.classSpell = spellWrap;
+      fromBody.append(items, spellWrap);
+      const fromMessage = element("p", "user-content-field-message");
+      fromMessage.id = `user-feat-group-from-${index}-message`;
+      fromMessage.hidden = true;
+      element_.append(head, fieldMessages.get(label), fieldMessages.get(count), fromLine, fieldMessages.get(items), fromMessage);
+      const row = { id: value.id, element: element_, title, label, kind, count, remove, fromChecks, fromWraps, items, spellClass, spellLevel, fromMessage,
+        extras: group ? extrasOf(group, ["id", "label", "kind", "count", "from", "items", "spellClass", "spellLevel"]) : {} };
+      // 「從」的勾選框群組的錯誤標在這一組的第一個勾選框（各種類各自的第一個）。
+      Object.values(fromChecks).forEach(list => {
+        if (!list[0]) return;
+        fieldMessages.set(list[0], fromMessage);
+        list[0].setAttribute("aria-describedby", fromMessage.id);
+      });
+      remove.addEventListener("click", () => {
+        groupRows = groupRows.filter(item => item !== row);
+        element_.remove();
+        syncGroups();
+        (groupRows[0]?.label || addGroup).focus();
+      });
+      [label, kind].forEach(control => control.addEventListener(control === label ? "input" : "change", syncGroups));
+      groupList.appendChild(element_);
+      groupRows.push(row);
+      syncGroups();
+      if (focus) label.focus();
+    }
+    addGroup.addEventListener("click", () => addGroupRow(null, true));
+
+    // 給予：每一行「標籤｜勾選或小型下拉」，接選擇組的勾選（「☐屬性（組1）」）放在同一行最後。
+    const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
+    grantBox.appendChild(element("legend", "", "給予（選填）"));
+    const grants0 = draft.grants || {};
+    const links0 = grants0.fromChoices || {};
+    const armorLine = compactLine("護甲");
     const armorGrantInputs = Object.entries(ARMOR_TRAINING).map(([id, label]) => {
-      const check = choice("checkbox", { id: `user-feat-grant-armor-${id}`, value: id, checked: Boolean(draft.grants?.armor?.includes(id)), text: label });
-      grantChecks.appendChild(check.row);
+      const check = compactCheck(`user-feat-grant-armor-${id}`, id, Boolean(grants0.armor?.includes(id)), label);
+      armorLine.body.appendChild(check.label);
       return check.input;
     });
+    const weaponLine = compactLine("武器");
     const weaponGrantInputs = Object.entries(WEAPON_CATEGORIES).map(([id, label]) => {
-      const check = choice("checkbox", { id: `user-feat-grant-weapon-${id}`, value: id, checked: Boolean(draft.grants?.weapons?.categories?.includes(id)), text: label });
-      grantChecks.appendChild(check.row);
+      const check = compactCheck(`user-feat-grant-weapon-${id}`, id, Boolean(grants0.weapons?.categories?.includes(id)), label.replace("武器", ""));
+      weaponLine.body.appendChild(check.label);
       return check.input;
     });
-    const improvisedGrant = choice("checkbox", { id: "user-feat-grant-improvised", value: "improvised", checked: draft.grants?.improvisedWeapons === true, text: "臨時武器" });
-    grantChecks.appendChild(improvisedGrant.row);
-    const draftSave = draft.grants?.saves === "choice" ? "choice" : draft.grants?.saves?.[0] || "";
-    const saveSelect = selectInput("user-feat-grant-saves", [["", "無"], ...ABILITIES, ["choice", "所選的屬性"]], draftSave);
-    attachFieldMessage(saveSelect);
-    const saveRow = element("div", "user-content-choice-row");
-    const saveLabel = element("label", "user-content-choice-text", "豁免熟練");
-    saveLabel.htmlFor = saveSelect.id;
-    saveRow.append(saveLabel, saveSelect, fieldMessages.get(saveSelect));
-    // 四個名額：「武器精通［0］」這樣的小數字框排成一行，放不下時換行；錯誤訊息接在這一行下面。
-    const grantRow = element("div", "user-content-choice-row user-content-grant-counts");
+    const improvisedGrant = compactCheck("user-feat-grant-improvised", "improvised", grants0.improvisedWeapons === true, "臨時武器");
+    weaponLine.body.appendChild(improvisedGrant.label);
+    const advantage0 = grants0.advantage || [];
+    const advantageLine = compactLine("檢定優勢");
+    const advantageSkills = multiPicker("user-feat-grant-advantage-skill", "技能", skillNames().map(name => [name, name]), advantage0);
+    const advantageInitiative = compactCheck("user-feat-grant-advantage-initiative", "先攻", advantage0.includes("先攻"), "先攻");
+    const advantageSaves = multiPicker("user-feat-grant-advantage-save", "豁免", ABILITIES.map(([, label]) => [`${label}豁免`, label]), advantage0);
+    advantageLine.body.append(advantageSkills.element, advantageInitiative.label, advantageSaves.element);
+    const saveLine = compactLine("豁免熟練");
+    const saveGrantInputs = ABILITIES.map(([id, label]) => {
+      const check = compactCheck(`user-feat-grant-save-${id}`, id, Boolean(grants0.saves?.includes(id)), label);
+      saveLine.body.appendChild(check.label);
+      return check.input;
+    });
+    const skillLine = compactLine("技能熟練");
+    const expertiseLine = compactLine("技能專精");
+    const resistanceLine = compactLine("傷害抗性");
+    const resistanceInputs = damageTypes().map(id => {
+      const check = compactCheck(`user-feat-grant-resistance-${id}`, id, Boolean(grants0.resistances?.includes(id)), damageLabel(id));
+      resistanceLine.body.appendChild(check.label);
+      return check.input;
+    });
+    // 接選擇組的勾選：每個給予目標一個容器，依目前的組（種類對得上的）重建；勾選狀態跟著組（換種類就拿掉）。
+    const linkLines = { advantage: advantageLine, saves: saveLine, skills: skillLine, expertise: expertiseLine, resistances: resistanceLine };
+    const linkState = new Map(Object.keys(GRANT_CHOICE_TARGETS).map(target => [target, new Map()]));
+    const linkWraps = Object.fromEntries(Object.entries(linkLines).map(([target, line]) => {
+      const wrap = element("span", "user-content-links");
+      line.body.appendChild(wrap);
+      return [target, wrap];
+    }));
+    const linkEmpty = {
+      skills: element("span", "user-content-note", "要先有一組技能"),
+      expertise: element("span", "user-content-note", "要先有一組技能")
+    };
+    skillLine.body.appendChild(linkEmpty.skills);
+    expertiseLine.body.appendChild(linkEmpty.expertise);
+    // 名額：武器精通、工具（小數字框）；徒手打擊傷害骰：兩個小下拉。
+    const countLine = compactLine("名額");
     const grantInputs = Object.fromEntries(Object.entries(COUNT_GRANTS).map(([kind, label]) => {
-      const input = numberInput(`user-feat-grant-${kind}`, draft.grants?.[kind] || 0, 0, PROFICIENCY_GRANT_MAX);
+      const input = numberInput(`user-feat-grant-${kind}`, grants0[kind] || 0, 0, PROFICIENCY_GRANT_MAX);
       const item = element("span", "user-content-count");
-      const text = element("label", "user-content-choice-text", label);
+      const text = element("label", "user-content-choice-text", label.replace("熟練", ""));
       text.htmlFor = input.id;
       item.append(text, input);
-      grantRow.appendChild(item);
+      countLine.body.appendChild(item);
       return [kind, input];
     }));
-    Object.values(grantInputs).forEach(input => grantRow.appendChild(fieldMessages.get(input)));
-    // 徒手打擊傷害骰：一般的骰與雙手都空時的骰，各自選填。雙手都空的骰比較小時只提醒（網站本來就用比較大的那顆）。
-    const unarmedRow = element("div", "user-content-choice-row user-content-grant-counts");
+    Object.values(grantInputs).forEach(input => countLine.line.appendChild(fieldMessages.get(input)));
+    const unarmedLine = compactLine("徒手骰");
     const unarmedOptions = [["", "無"], ...UNARMED_STRIKE_DICE.map(dice => [dice, dice])];
-    const unarmedSelects = [["dice", "徒手打擊傷害骰"], ["freeHandsDice", "雙手都空時"]].map(([key, label]) => {
-      const select = selectInput(`user-feat-grant-unarmed-${key === "dice" ? "dice" : "free-hands"}`, unarmedOptions, draft.grants?.unarmedStrike?.[key] || "");
-      const item = element("span", "user-content-count");
-      const text = element("label", "user-content-choice-text", label);
-      text.htmlFor = select.id;
-      item.append(text, select);
-      unarmedRow.appendChild(item);
+    const unarmedSelects = [["dice", ""], ["freeHandsDice", "雙手都空"]].map(([key, label]) => {
+      const select = selectInput(`user-feat-grant-unarmed-${key === "dice" ? "dice" : "free-hands"}`, unarmedOptions, grants0.unarmedStrike?.[key] || "");
+      select.setAttribute("aria-label", key === "dice" ? "徒手打擊傷害骰" : "雙手都空時的徒手打擊傷害骰");
+      if (label) unarmedLine.body.appendChild(element("span", "user-content-choice-text", label));
+      unarmedLine.body.appendChild(select);
       return select;
     });
     const unarmedNote = element("p", "user-content-note", "");
@@ -1584,17 +1995,42 @@
     };
     unarmedSelects.forEach(select => select.addEventListener("change", syncUnarmedNote));
     syncUnarmedNote();
-    grantBox.append(grantChecks, saveRow, grantRow, unarmedRow, unarmedNote,
-      element("p", "user-content-note", "技能、專精、工具只提醒，要自己勾。徒手打擊的骰會和武藝、魔法物品比，用最大的。"));
+    grantBox.append(armorLine.line, weaponLine.line, advantageLine.line, saveLine.line, skillLine.line, expertiseLine.line, resistanceLine.line,
+      countLine.line, unarmedLine.line, unarmedNote,
+      element("p", "user-content-note", "技能熟練、專精與工具只提醒，要自己勾；其他會直接生效。徒手打擊的骰會和武藝、魔法物品比，用最大的。"));
     content.appendChild(grantBox);
-    function syncChoiceControls() {
-      choiceFields.hidden = !choiceEnabled.input.checked;
-      const kind = choiceKindValue();
-      choiceAbilities.forEach(check => { check.disabled = kind !== "abilities"; });
-      choiceItems.disabled = kind !== "items";
+
+    // 組的名稱、種類改了：重寫組號、「從」的控制項與給予裡接組的勾選（只列種類對得上的組）。
+    function syncGroups() {
+      addGroup.disabled = groupRows.length >= CHOICE_GROUPS_MAX;
+      groupLimitNote.hidden = !addGroup.disabled;
+      groupRows.forEach(row => {
+        const number = groupNumber(row);
+        row.title.textContent = `組${number}`;
+        row.remove.setAttribute("aria-label", `移除組${number}`);
+        const kind = row.kind.value;
+        Object.entries(row.fromWraps).forEach(([kindId, wrap]) => { wrap.hidden = kindId !== kind; });
+        row.count.max = String(countLimit(row));
+      });
+      Object.entries(GRANT_CHOICE_TARGETS).forEach(([target, kinds]) => {
+        const state = linkState.get(target);
+        const wrap = linkWraps[target];
+        const rows = groupRows.filter(row => kinds.includes(row.kind.value));
+        // 已經不在（移除或換種類）的組，勾選狀態一起拿掉。
+        [...state.keys()].filter(row => !rows.includes(row)).forEach(row => state.delete(row));
+        wrap.replaceChildren(...rows.map(row => {
+          if (!state.has(row)) {
+            const check = compactCheck(`user-feat-grant-link-${target}-${row.label.id.replace(/\D+/gu, "")}`, row.id,
+              Boolean(links0[target]?.includes(row.id)), "");
+            state.set(row, check);
+          }
+          const check = state.get(row);
+          check.label.lastChild.textContent = `${groupName(row)}（組${groupNumber(row)}）`;
+          return check.label;
+        }));
+        if (linkEmpty[target]) linkEmpty[target].hidden = rows.length > 0;
+      });
     }
-    choiceEnabled.input.addEventListener("change", syncChoiceControls);
-    [choiceAbilityRow, choiceItemsRow].forEach(({ input }) => input.addEventListener("change", syncChoiceControls));
 
     const effectSection = element("section", "user-content-section");
     const effectHead = element("div", "user-content-section__head");
@@ -1685,7 +2121,7 @@
     fields.type.addEventListener("change", syncPrerequisite);
     syncPrerequisite();
     syncConditions();
-    syncChoiceControls();
+    (draft.choices || []).forEach(group => addGroupRow(group));
     syncResourceControls();
     syncLimits();
 
@@ -1724,7 +2160,7 @@
       const target = event.target;
       if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
       // 勾選框群組（屬性）的錯誤標在群組的第一個控制項（條件種類下拉、第一個屬性）。
-      [target?.closest?.(".user-content-condition"), target?.closest?.(".user-content-abilities")]
+      [target?.closest?.(".user-content-condition"), target?.closest?.(".user-content-abilities"), target?.closest?.(".user-content-group__from")]
         .forEach(group => group?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError));
     }));
 
@@ -1806,34 +2242,64 @@
         feat.prerequisite = { ...extrasOf(existing?.prerequisite, ["mode", "conditions"]), mode: conditions.length > 1 ? modeSelect.value : "all", conditions };
       }
       if (fields.repeatable.checked) feat.repeatable = true;
-      if (choiceEnabled.input.checked) {
-        const label = stripControls(choiceLabel.value).trim();
-        requireText(choiceLabel, label, "選項名稱不能只有空白。");
-        const choiceValue = { ...extrasOf(existing?.choice, ["label", "abilities", "items"]), label };
-        if (choiceKindValue() === "abilities") {
-          choiceValue.abilities = choiceAbilities.filter(check => check.checked).map(check => check.value);
-          if (choiceValue.abilities.length < CHOICE_ITEMS_MIN) flag(`請至少勾 ${CHOICE_ITEMS_MIN} 項屬性。`, choiceAbilities[0]);
-        } else {
-          const items = stripControls(choiceItems.value).split(/[、,，;；\n]+/u).map(item => item.trim()).filter(Boolean);
-          const long = items.find(item => item.length > LIMITS.name);
-          const duplicate = items.find((item, index) => items.indexOf(item) !== index);
-          if (items.length < CHOICE_ITEMS_MIN) flag(`至少要 ${CHOICE_ITEMS_MIN} 項，用頓號分隔。`, choiceItems);
-          else if (items.length > CHOICE_ITEMS_MAX) flag(`最多 ${CHOICE_ITEMS_MAX} 項。`, choiceItems);
-          else if (long) flag(`每一項最多 ${LIMITS.name} 字：「${long.slice(0, LIMITS.name)}…」。`, choiceItems);
-          else if (duplicate) flag(`「${duplicate}」重複了。`, choiceItems);
-          choiceValue.items = items;
-        }
-        feat.choice = choiceValue;
+      if (groupRows.length) {
+        const labels = new Map();
+        feat.choices = groupRows.map((row, index) => {
+          const label = stripControls(row.label.value).trim();
+          if (requireText(row.label, label, "請填組名。")) {
+            if (/[{}]/u.test(label) || Object.hasOwn(TEXT_NAMES, label)) flag("組名不能用大括號，也不能和 {熟練}、{力量} 這類名稱相同。", row.label);
+            else if (labels.has(label)) flag(`和組${labels.get(label) + 1}同名。`, row.label);
+            else labels.set(label, index);
+          }
+          const kind = row.kind.value;
+          const choice = { ...row.extras, id: row.id, label, kind };
+          let size = countLimit(row);
+          if (["ability", "skill", "damage", "class"].includes(kind)) {
+            const checks = row.fromChecks[kind];
+            const picked = checks.filter(check => check.checked).map(check => check.value);
+            const universe = kindOptions(kind).map(([value]) => value);
+            // 全部勾著就是「全部」（不寫 from，之後新增的職業也算）。
+            if (picked.length < checks.length || picked.some(value => !universe.includes(value))) choice.from = picked;
+            size = kind === "class" ? Math.min(picked.length, CHOICE_CLASS_COUNT_MAX) : picked.length;
+            if (!picked.length) flag("請至少勾一項。", checks[0]);
+          } else if (kind === "list") {
+            const items = stripControls(row.items.value).split(/[、,，;；\n]+/u).map(item => item.trim()).filter(Boolean);
+            const long = items.find(item => item.length > LIMITS.name);
+            const duplicate = items.find((item, itemIndex) => items.indexOf(item) !== itemIndex);
+            if (items.length < CHOICE_ITEMS_MIN) flag(`至少要 ${CHOICE_ITEMS_MIN} 項，用頓號分隔。`, row.items);
+            else if (items.length > CHOICE_ITEMS_MAX) flag(`最多 ${CHOICE_ITEMS_MAX} 項。`, row.items);
+            else if (long) flag(`每一項最多 ${LIMITS.name} 字：「${long.slice(0, LIMITS.name)}…」。`, row.items);
+            else if (duplicate) flag(`「${duplicate}」重複了。`, row.items);
+            choice.items = items;
+            size = Math.max(items.length, 1);
+          } else {
+            choice.spellClass = row.spellClass.value;
+            choice.spellLevel = Number(row.spellLevel.value);
+          }
+          const count = Number(row.count.value);
+          if (!Number.isInteger(count) || count < 1 || count > size) flag(size > 1 ? `請填 1～${size}。` : "請填 1。", row.count);
+          choice.count = count;
+          return choice;
+        });
       }
       const grants = extrasOf(existing?.grants, GRANT_KEYS);
-      const armor = armorGrantInputs.filter(check => check.checked).map(check => check.value);
+      const checkedValues = inputs => inputs.filter(check => check.checked).map(check => check.value);
+      const armor = checkedValues(armorGrantInputs);
       if (armor.length) grants.armor = armor;
-      const categories = weaponGrantInputs.filter(check => check.checked).map(check => check.value);
+      const categories = checkedValues(weaponGrantInputs);
       if (categories.length) grants.weapons = { ...extrasOf(existing?.grants?.weapons, ["categories"]), categories };
-      if (saveSelect.value === "choice") {
-        if (!choiceEnabled.input.checked || choiceKindValue() !== "abilities") flag("「所選的屬性」要配屬性選項。", saveSelect);
-        grants.saves = "choice";
-      } else if (saveSelect.value) grants.saves = [saveSelect.value];
+      const saves = checkedValues(saveGrantInputs);
+      if (saves.length) grants.saves = saves;
+      const advantage = [...checkedValues(advantageSkills.inputs), ...(advantageInitiative.input.checked ? ["先攻"] : []), ...checkedValues(advantageSaves.inputs)];
+      if (advantage.length) grants.advantage = advantage;
+      const resistances = checkedValues(resistanceInputs);
+      if (resistances.length) grants.resistances = resistances;
+      const fromChoices = extrasOf(existing?.grants?.fromChoices, Object.keys(GRANT_CHOICE_TARGETS));
+      linkState.forEach((checks, target) => {
+        const ids = groupRows.filter(row => checks.get(row)?.input.checked).map(row => row.id);
+        if (ids.length) fromChoices[target] = ids;
+      });
+      if (Object.keys(fromChoices).length) grants.fromChoices = fromChoices;
       for (const [kind, input] of Object.entries(grantInputs)) {
         const count = Number(input.value || 0);
         if (!Number.isInteger(count) || count < 0 || count > PROFICIENCY_GRANT_MAX) flag(`${COUNT_GRANTS[kind]}請填 0～${PROFICIENCY_GRANT_MAX}。`, input);
@@ -2014,11 +2480,21 @@
     renderUserActionDescription,
     openFeatManager,
     openFeatEditor,
-    // 熟練給予的共用底層（專長；之後的子職能力、種族特質沿用）：normalizeGrants／summarizeGrants 是純函式。
+    // 給予與每次取得時選的共用底層（專長；之後的子職能力、種族特質沿用）：
+    // normalizeChoices／normalizeGrants／resolveGrants／summarizeGrants／cleanPicks／fillChoiceNames 是純函式。
+    CHOICE_KINDS,
+    normalizeChoices,
     normalizeGrants,
+    resolveGrants,
     summarizeGrants,
+    cleanPicks,
+    choiceOptions,
+    fillChoiceNames,
     getActiveGrantEntries,
     getActiveGrants,
+    getActiveAdvantages,
+    renderFeatDescription,
+    fillFeatChoiceText,
     invalidateGrants,
     normalizeTickedSaves
   });

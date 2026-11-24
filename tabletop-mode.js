@@ -2488,6 +2488,12 @@
     }));
   }
 
+  // 角色卡自訂內容給的傷害抗性（UserContent.getActiveGrants().resistances：自訂專長勾的與選的傷害類型）；和種族、職業抗性一樣列為「抗性」。
+  function getUserResistanceEntries() {
+    return (globalScope.UserContent?.getActiveGrants?.().resistances || []).map(type => globalScope.getDamageTypeLabel?.(type)).filter(Boolean)
+      .map(label => ({ label: "抗性", detail: `${label}傷害減半。` }));
+  }
+
   // 子職能力依目前子職判斷（character-rules.js 的 hasClassFeature，以內容檔的能力 ID）；
   // 純 Node.js 驗證未載入職業資料時，視為預設子職：沿用職業與等級的判斷。
   function hasSubclassFeature(className, featureId, level, defaultClass, minimumLevel) {
@@ -2628,6 +2634,9 @@
       inPanel(getWitchSightEntry(), "skills"),
       ...getRaceResistanceEntries().map(entry => inPanel(entry, "overview")),
       ...getClassResistanceEntries().map(entry => inPanel(entry, "overview")),
+      // 自訂專長給的抗性：種族、職業已經有的同一種不重複列。
+      ...getUserResistanceEntries().filter(entry => ![...getRaceResistanceEntries(), ...getClassResistanceEntries()].some(other => other.detail === entry.detail))
+        .map(entry => inPanel(entry, "overview")),
       inPanel(getSorcererElementalAffinityEntry(), "overview")
     ].filter(Boolean);
     // 種族特質的跑團提示（種族內容檔的 hint）：標題為特質名稱，文字為 raceText 的 hints，頁籤為 hint.panels。
@@ -2862,17 +2871,32 @@
     elements.abilityModifiers.replaceChildren(...values);
   }
 
+  // 無條件的優勢（魔法物品與自訂專長，index.html 的 getTabletopAdvantages）：{ 目標: [來源…] }；沒有那個函式時只看魔法物品。
+  function getTabletopAdvantages(magicEffects) {
+    return (globalScope.getTabletopAdvantages || globalScope.getMagicItemAdvantages)?.(magicEffects) || {};
+  }
+
   function renderSkills() {
     if (elements.savingThrows) {
+      const saveAdvantages = onboardingSkillPreview || !getMagicEffects() ? {} : getTabletopAdvantages(getMagicEffects());
       const saves = ABILITY_KEYS.map(ability => {
         const label = getAbilityLabel(ability);
-        return createReadOnlyValue(
+        const item = createReadOnlyValue(
           label,
           getTabletopSaveValue(ability),
           "tabletop-saving-throw",
           "",
           `${label}豁免`
         );
+        // 「優勢」標籤接在豁免名稱後面（同技能）。
+        const sources = saveAdvantages[`${label}豁免`] || [];
+        if (sources.length && globalScope.createMagicAdvantageTag) {
+          item.classList.add("tabletop-saving-throw--advantage");
+          const button = item.querySelector(".tabletop-inline-roll");
+          item.querySelector(".tabletop-saving-throw__label")?.after(globalScope.createMagicAdvantageTag(sources));
+          button?.setAttribute("aria-label", `${button.getAttribute("aria-label")}；優勢（${sources.join("、")}）`);
+        }
+        return item;
       });
       elements.savingThrows.replaceChildren(...saves);
     }
@@ -2883,7 +2907,7 @@
 
     // 魔法物品的無條件優勢：技能名稱下方的「優勢」標籤（index.html 的 createMagicAdvantageTag，角色卡技能格共用）。
     const magicEffects = getMagicEffects();
-    const advantages = onboardingSkillPreview || !magicEffects ? {} : globalScope.getMagicItemAdvantages?.(magicEffects) || {};
+    const advantages = onboardingSkillPreview || !magicEffects ? {} : getTabletopAdvantages(magicEffects);
     const skills = Array.from(
       document.querySelectorAll("#tab-skills .skill-grid .skill-cell")
     ).flatMap(cell => {
@@ -3046,7 +3070,7 @@
     elements.initiative.replaceChildren(initiativeButton);
     // 魔法物品給的先攻優勢：「優勢」標籤放在數值右邊（上下排會讓整排關鍵數值卡片長高）。
     const magicEffects = getMagicEffects();
-    const initiativeAdvantage = onboardingKeyStatPreview || !magicEffects ? [] : globalScope.getMagicItemAdvantages?.(magicEffects)["先攻"] || [];
+    const initiativeAdvantage = onboardingKeyStatPreview || !magicEffects ? [] : getTabletopAdvantages(magicEffects)["先攻"] || [];
     if (initiativeAdvantage.length && globalScope.createMagicAdvantageTag) {
       elements.initiative.appendChild(globalScope.createMagicAdvantageTag(initiativeAdvantage));
       initiativeButton.setAttribute("aria-label", `${initiativeButton.getAttribute("aria-label")}；優勢（${initiativeAdvantage.join("、")}）`);

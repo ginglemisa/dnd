@@ -5014,31 +5014,87 @@ async function verifyUserFeatEligibility(browser, url) {
   }
 }
 
-// 熟練給予的共用底層（user-content.js 的 normalizeGrants／summarizeGrants，純函式）：Node 直接載入檢查。
-// 形狀對齊內容檔職業選項的 grants，之後的子職能力、種族特質沿用；不認得的鍵原樣保存。
+// 給予與「每次取得時選」的共用底層（user-content.js 的 normalizeChoices／normalizeGrants／resolveGrants／summarizeGrants，純函式）：
+// Node 直接載入檢查。形狀對齊內容檔職業選項的 grants，之後的子職能力、種族特質沿用；不認得的鍵原樣保存。
 function verifyUserGrantShapes() {
-  const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
+  const skills = { 運動: "str", 體操: "dex", 隱匿: "dex", 奧祕: "int", 察覺: "wis", 欺瞞: "cha" };
+  const damageTypes = ["acid", "cold", "fire", "lightning", "thunder"];
+  const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"], CharacterSkillAbilities: skills,
+    CharacterRollModeTargets: ["先攻", ...Object.keys(skills), "力量豁免", "敏捷豁免", "體質豁免", "智力豁免", "感知豁免", "魅力豁免"],
+    getDamageTypes: () => damageTypes, getDamageTypeLabel: id => ({ acid: "強酸", cold: "冷凍", fire: "火焰", lightning: "閃電", thunder: "雷鳴" })[id] || "" }, console };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
-  const { normalizeGrants, summarizeGrants } = context.window.UserContent;
+  const { normalizeChoices, normalizeGrants, resolveGrants, summarizeGrants, cleanPicks, fillChoiceNames } = context.window.UserContent;
   const plain = value => JSON.parse(JSON.stringify(value));
+  // 每次取得時選：最多 3 組；from 依全集的順序；不認得的鍵原樣保存。
+  const choices = plain(normalizeChoices([
+    { id: "gattr", label: "屬性", kind: "ability", count: 1, from: ["wis", "int"], note: "x" },
+    { id: "gelem", label: "元素", kind: "damage", count: 2, from: ["fire", "acid", "cold"] },
+    { id: "gskil", label: "技能", kind: "skill", count: 3 }
+  ]));
+  assert.deepEqual(choices, [{ id: "gattr", label: "屬性", kind: "ability", count: 1, from: ["int", "wis"], note: "x" },
+    { id: "gelem", label: "元素", kind: "damage", count: 2, from: ["acid", "cold", "fire"] }, { id: "gskil", label: "技能", kind: "skill", count: 3 }],
+    "choice groups keep a fixed order and unknown keys");
+  assert.deepEqual(plain(normalizeChoices([{ id: "gclas", label: "職業", kind: "class", count: 1, from: ["wizard", "private-class"] },
+    { id: "gspel", label: "法術", kind: "classSpell", count: 2, spellClass: "wizard", spellLevel: 0 },
+    { id: "glist", label: "風格", kind: "list", count: 1, items: ["迅捷", "沉穩"] }])).map(choice => choice.kind), ["class", "classSpell", "list"],
+    "class, class spell and custom list groups are accepted");
+  const group = (extra = {}) => ({ id: "gaaaa", label: "屬性", kind: "ability", count: 1, ...extra });
+  for (const [label, value] of [
+    ["four groups", ["gaaaa", "gbbbb", "gcccc", "gdddd"].map((id, index) => group({ id, label: `組${index}` }))],
+    ["no groups", []], ["the same id twice", [group(), group({ label: "別名" })]], ["the same label twice", [group(), group({ id: "gbbbb" })]],
+    ["a bad id", [group({ id: "choice" })]], ["an unknown kind", [group({ kind: "feat" })]], ["a count over the list", [group({ from: ["str"], count: 2 })]],
+    ["count zero", [group({ count: 0 })]], ["an unknown ability", [group({ from: ["luck"] })]], ["an unknown skill", [group({ kind: "skill", from: ["飛行"] })]],
+    ["a label that is a text name", [group({ label: "力量" })]], ["a label with braces", [group({ label: "{屬性}" })]],
+    ["a list with one item", [group({ kind: "list", items: ["一"] })]], ["a duplicate item", [group({ kind: "list", items: ["一", "一"] })]],
+    ["from on a list", [group({ kind: "list", items: ["一", "二"], from: ["一"] })]], ["a spell level 10", [group({ kind: "classSpell", spellClass: "wizard", spellLevel: 10 })]],
+    ["seven spells", [group({ kind: "classSpell", spellClass: "wizard", spellLevel: 1, count: 7 })]], ["a dangerous key", [JSON.parse('{"id":"gaaaa","label":"屬性","kind":"ability","count":1,"__proto__":{"x":1}}')]]
+  ]) assert.equal(normalizeChoices(value), null, `${label} is rejected`);
+
   assert.deepEqual(plain(normalizeGrants({ armor: ["shield", "light"], weapons: { categories: ["martial"] }, saves: ["cha", "str"], weaponMastery: 2, tools: 1, unarmed: { die: 6 } })),
     { armor: ["light", "shield"], weapons: { categories: ["martial"] }, saves: ["str", "cha"], weaponMastery: 2, tools: 1, unarmed: { die: 6 } },
     "grants are sorted into a fixed order and unknown keys are kept");
-  assert.deepEqual(plain(normalizeGrants({ saves: "choice" }, { hasAbilityChoice: true })), { saves: "choice" });
+  // 檢定優勢、傷害抗性與接選擇組（fromChoices）：只能指到種類對得上的組。
+  assert.deepEqual(plain(normalizeGrants({ advantage: ["敏捷豁免", "先攻", "隱匿"], resistances: ["fire", "acid"],
+    fromChoices: { resistances: ["gelem"], advantage: ["gskil", "gattr"], saves: ["gattr"], skills: ["gskil"], expertise: ["gskil"], future: [1] } }, { choices })),
+  { advantage: ["先攻", "隱匿", "敏捷豁免"], resistances: ["acid", "fire"],
+    fromChoices: { saves: ["gattr"], advantage: ["gattr", "gskil"], skills: ["gskil"], expertise: ["gskil"], resistances: ["gelem"], future: [1] } },
+  "advantage, resistances and choice links are kept in a fixed order");
   for (const [label, value, options] of [
-    ["saves from a non-ability choice", { saves: "choice" }, {}], ["an empty grant", {}, {}], ["an unknown armor", { armor: ["plate"] }, {}],
-    ["a duplicate armor", { armor: ["light", "light"] }, {}], ["simple weapons", { weapons: { categories: ["simple"] } }, {}], ["zero skills", { skills: 0 }, {}],
-    ["seven masteries", { weaponMastery: 7 }, {}], ["a dangerous key", JSON.parse('{"skills":1,"__proto__":{"x":1}}'), {}], ["a weapon list", { weapons: ["martial"] }, {}]
+    ["saves from a choice (old format)", { saves: "choice" }, { choices }], ["an empty grant", {}, {}], ["an unknown armor", { armor: ["plate"] }, {}],
+    ["a duplicate armor", { armor: ["light", "light"] }, {}], ["simple weapons", { weapons: { categories: ["simple"] } }, {}], ["zero tools", { tools: 0 }, {}],
+    ["seven masteries", { weaponMastery: 7 }, {}], ["a dangerous key", JSON.parse('{"tools":1,"__proto__":{"x":1}}'), {}], ["a weapon list", { weapons: ["martial"] }, {}],
+    ["an unknown advantage", { advantage: ["攻擊"] }, {}], ["an unknown resistance", { resistances: ["radiant"] }, {}],
+    ["saves from a skill group", { fromChoices: { saves: ["gskil"] } }, { choices }], ["resistance from an ability group", { fromChoices: { resistances: ["gattr"] } }, { choices }],
+    ["a missing group", { fromChoices: { skills: ["gzzzz"] } }, { choices }], ["a link without groups", { fromChoices: { saves: ["gattr"] } }, {}],
+    ["an empty link", { fromChoices: {} }, { choices }], ["a duplicate link", { fromChoices: { saves: ["gattr", "gattr"] } }, { choices }]
   ]) assert.equal(normalizeGrants(value, options), null, `${label} is rejected`);
+  // 技能熟練、專精的名額改成接技能組：舊的 skills／expertise 數字是不認得的欄位，原樣保存。
+  assert.deepEqual(plain(normalizeGrants({ skills: 2, expertise: 1 })), { skills: 2, expertise: 1 }, "old skill counts are kept as unknown fields");
+
+  // 一格選的值：只留清單上、不重複的，最多 count 個；fromChoices 換成選的值。
+  const picks = { gattr: ["wis", "str"], gelem: ["fire", "fire", "radiant", "cold"], gskil: ["隱匿", "察覺", "運動", "奧祕"] };
+  assert.deepEqual(plain(cleanPicks(choices, picks)), { gattr: ["wis"], gelem: ["fire", "cold"], gskil: ["隱匿", "察覺", "運動"] },
+    "picks drop values outside the list, duplicates and extras");
+  const grants = { saves: ["con"], advantage: ["先攻"], resistances: ["acid"],
+    fromChoices: { saves: ["gattr"], advantage: ["gattr", "gskil"], skills: ["gskil"], expertise: ["gskil"], resistances: ["gelem"] } };
+  assert.deepEqual(plain(resolveGrants(grants, choices, picks)), { saves: ["con", "wis"], advantage: ["先攻", "運動", "隱匿", "察覺", "感知豁免"],
+    resistances: ["acid", "cold", "fire"], skills: ["運動", "隱匿", "察覺"], expertise: ["運動", "隱匿", "察覺"] }, "a row's picks resolve into the grants");
+  assert.deepEqual(plain(resolveGrants(grants, choices, {})), { saves: ["con"], advantage: ["先攻"], resistances: ["acid"] },
+    "nothing picked gives only the fixed grants");
   const summary = plain(summarizeGrants([
-    { grants: { armor: ["heavy"], saves: ["con"], weaponMastery: 1, skills: 2 } },
-    { grants: { armor: ["light", "heavy"], weapons: { categories: ["martial"] }, saves: [], weaponMastery: 2, expertise: 1 } }
+    { grants: { armor: ["heavy"], saves: ["con"], weaponMastery: 1, skills: ["隱匿"], resistances: ["fire"], advantage: ["先攻"] } },
+    { grants: { armor: ["light", "heavy"], weapons: { categories: ["martial"] }, saves: [], weaponMastery: 2, expertise: ["察覺"], resistances: ["acid", "fire"] } }
   ]));
-  assert.deepEqual(summary, { armor: ["light", "heavy"], weaponCategories: ["martial"], saves: ["con"], weaponMastery: 3, skills: 2, expertise: 1, tools: 0,
-    improvisedWeapons: false, unarmedStrike: null }, "several sources merge: lists are unions, slot counts add up");
-  assert.deepEqual(plain(summarizeGrants([])), { armor: [], weaponCategories: [], saves: [], weaponMastery: 0, skills: 0, expertise: 0, tools: 0, improvisedWeapons: false, unarmedStrike: null });
-  // 臨時武器熟練與徒手打擊傷害骰：新的鍵；骰子只能 1d4～1d12，兩種骰各取最大。
+  assert.deepEqual(summary, { armor: ["light", "heavy"], weaponCategories: ["martial"], saves: ["con"], advantage: ["先攻"], resistances: ["acid", "fire"],
+    skills: ["隱匿"], expertise: ["察覺"], weaponMastery: 3, tools: 0, improvisedWeapons: false, unarmedStrike: null },
+  "several sources merge: lists are unions, slot counts add up");
+  assert.deepEqual(plain(summarizeGrants([])), { armor: [], weaponCategories: [], saves: [], advantage: [], resistances: [], skills: [], expertise: [],
+    weaponMastery: 0, tools: 0, improvisedWeapons: false, unarmedStrike: null });
+  // 說明的 {組名}：選的值用頓號連接，沒選時「［組名］」，其他名稱照原文。
+  assert.equal(fillChoiceNames("{技能}檢定有優勢；對{元素}有抗性；{屬性}+1；{熟練}", choices, [{ gskil: ["隱匿", "察覺"], gelem: ["fire"] }, { gelem: ["cold"] }]),
+    "隱匿、察覺檢定有優勢；對火焰、冷凍有抗性；［屬性］+1；{熟練}");
+  // 臨時武器熟練與徒手打擊傷害骰：骰子只能 1d4～1d12，兩種骰各取最大。
   assert.deepEqual(plain(normalizeGrants({ improvisedWeapons: true, unarmedStrike: { freeHandsDice: "1d8", dice: "1d4", note: "x" } })),
     { improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d8", note: "x" } }, "unarmed dice and improvised proficiency are kept, unknown keys too");
   for (const [label, value] of [["false improvised", { improvisedWeapons: false }], ["an empty unarmed strike", { unarmedStrike: {} }],
@@ -5108,6 +5164,63 @@ function verifyUserDiceTemplates() {
     assert.equal(normalize(withDice(dice)), null, `dice ${JSON.stringify(dice)} rejects the whole custom content`);
   }
   console.log("User dice templates: parsing, substitution, skipped groups, missing values and saved-template checks passed.");
+}
+
+// 自訂專長的「給予」接「每次取得時選」：檢定優勢接無條件優勢（角色卡圓框 A、跑團「優勢」標籤：技能、豁免、先攻），
+// 傷害抗性列在跑團總覽的「抗性」；跑團按鈕的名稱與說明的 {組名} 代入每一格選的值（可重複取得時合在一起）。
+async function verifyUserFeatChoiceGrants(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const content = { version: 1, feats: [{ id: "user-feat-choiceg1", name: "多才多藝", type: "general", repeatable: true,
+    choices: [{ id: "gattr", label: "屬性", kind: "ability", count: 1, from: ["int", "wis", "cha"] },
+      { id: "gelem", label: "元素", kind: "damage", count: 1, from: ["acid", "cold", "fire"] }, { id: "gskil", label: "技能", kind: "skill", count: 1 }],
+    grants: { advantage: ["先攻"], fromChoices: { advantage: ["gattr", "gskil"], resistances: ["gelem"] } },
+    effects: [{ name: "元素抗性", text: "你對{元素}傷害有抗性。" }], actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "{元素}爆發", level: 4 }] }] };
+  const state = { class: "fighter", level: "6", race: "human", background: "soldier", dex: "14", wis: "12",
+    "feat-choice-fighter-level-4": "user-feat-choiceg1", "feat-choice-fighter-level-6": "user-feat-choiceg1",
+    "derived-feat-fighter-level-4-user-choice-gattr-1": "wis", "derived-feat-fighter-level-4-user-choice-gelem-1": "fire",
+    "derived-feat-fighter-level-4-user-choice-gskil-1": "隱匿", "derived-feat-fighter-level-6-user-choice-gelem-1": "cold", __userContent: content };
+  // 角色卡的圓框 A：技能、豁免、先攻（內容沒變時不重建，所以等到排程跑完）。
+  const marks = () => page.evaluate(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    const badge = container => container?.querySelector(":scope > .roll-mode-badge")?.dataset.tipText || "";
+    return { stealth: badge(document.querySelector('#tab-skills .skill-cell .skill-tip[data-skill="隱匿"]')?.closest(".skill-cell")?.querySelector(".skill-name")),
+      wisSave: badge(document.getElementById("prof-wis")?.closest(".save-name")),
+      initiative: badge(document.getElementById("initiative-input")?.closest(".basic-combat-field")?.querySelector(".mini-stat-label")) };
+  });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode);
+    await page.evaluate(state => applyStateObject(state), state);
+    // 先攻另有勇士的運動健將（6 級戰士的預設子職），兩個來源寫在同一個圓框。
+    assert.deepEqual(await marks(), { stealth: "優勢：多才多藝（專長）", wisSave: "優勢：多才多藝（專長）", initiative: "優勢：運動健將（勇士 3 級）、多才多藝（專長）" },
+      "advantage from fixed targets and from picked groups shows as the A mark");
+    // 跑團：技能、豁免、先攻的「優勢」標籤；總覽的抗性（兩格各選一種）。
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
+    const tags = await page.evaluate(() => ({
+      skills: Array.from(document.querySelectorAll(".tabletop-skill-value--advantage .tabletop-skill-value__label"), label => label.textContent),
+      saves: Array.from(document.querySelectorAll(".tabletop-saving-throw--advantage .tabletop-saving-throw__label"), label => label.textContent),
+      initiative: document.querySelector(".tabletop-key-stat .magic-advantage-tag")?.title || ""
+    }));
+    assert.deepEqual(tags, { skills: ["隱匿"], saves: ["感知"], initiative: "優勢：多才多藝（專長）" }, "the tabletop shows the advantage tags");
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    const resistances = () => page.evaluate(() => Array.from(document.getElementById("tabletop-mode").innerText.matchAll(/抗性：\s*([^。\n]*?傷害減半。)/gu), match => match[1]).sort());
+    const sorted = list => [...list].sort();
+    assert.deepEqual(await resistances(), sorted(["火焰傷害減半。", "冷凍傷害減半。"]), "each slot's picked damage type is a resistance in the overview");
+    // 跑團按鈕：名稱與說明的 {元素} 代入兩格選的值。
+    assert.deepEqual(await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").filter(option => option.key.startsWith("user-feat-"))
+      .map(option => [option.label, option.description])), [["火焰、冷凍爆發", "元素抗性：你對火焰、冷凍傷害有抗性。"]], "button names and descriptions fill in the picks");
+    // 換選擇：優勢跟著換技能，抗性少了一種；同一種抗性種族也有時不重複列。
+    await page.evaluate(state => applyStateObject({ ...state, race: "dwarf", "derived-feat-fighter-level-4-user-choice-gskil-1": "察覺",
+      "derived-feat-fighter-level-4-user-choice-gelem-1": "", "derived-feat-fighter-level-6-user-choice-gelem-1": "acid" }), state);
+    assert.deepEqual(await resistances(), sorted(["毒素傷害減半。", "強酸傷害減半。"]), "changing the pick changes the resistance; race resistances stay");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.equal((await marks()).stealth, "", "advantage follows the newly picked skill");
+    assert.deepEqual(errors, [], "user feat choice grant errors");
+  } finally {
+    await page.close();
+  }
 }
 
 // 跑團說明區的自訂專長按鈕：說明的名稱代入目前數值、說明裡的骰式可點、「擲骰」按鈕的紀錄名稱，以及擲不了時的提示。
@@ -5304,6 +5417,7 @@ async function main() {
     await verifyUserFeatEligibility(browser, url);
     await verifyUserFeatDice(browser, url);
     await verifyUserFeatResourceUse(browser, url);
+    await verifyUserFeatChoiceGrants(browser, url);
     await verifyUnarmedStrikes(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");

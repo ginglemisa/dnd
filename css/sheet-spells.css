@@ -1464,42 +1464,66 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   display: none !important;
 }
 
-/* 自訂專長列旁的選項與武器精通下拉（feat-ui.js）：專長選單下方，「標籤｜下拉」兩欄格線、一列一個，
-   標籤欄固定寬度，所有下拉左緣對齊（桌機與手機相同）。 */
+/* 自訂專長列下方的選擇與武器精通（feat-ui.js）：每組一行「組名：［下拉］［下拉］…」，下拉是和文字差不多高的小型原生 select，
+   放不下時換行並對齊第一個下拉；標籤欄依最長的標籤（最多 8 字寬），各行的第一個下拉左緣對齊（桌機與手機相同）。
+   觸控裝置的下拉略高，仍點得到。 */
 .user-feat-controls {
+  --user-feat-control-height: 1.85rem;
   display: grid;
   flex: 1 0 100%;
-  grid-template-columns: 6.5em minmax(0, 24rem);
-  align-items: center;
+  grid-template-columns: fit-content(8em) minmax(0, 1fr);
+  align-items: start;
   width: 100%;
-  gap: 0.4rem 0.6rem;
-  margin: 0.45rem 0 0.35rem;
+  gap: 0.3rem 0.4rem;
+  margin: 0.4rem 0 0.3rem;
 }
 
-.user-feat-controls[hidden] {
+@media (pointer: coarse) {
+  .user-feat-controls {
+    --user-feat-control-height: 2.1rem;
+  }
+}
+
+.user-feat-controls[hidden],
+.user-feat-line[hidden],
+.user-feat-line__body > select[hidden] {
   display: none;
 }
 
-/* label 本身不佔格子：標籤文字與下拉各自落在兩欄裡（label 仍包著下拉，點文字會聚焦下拉）。 */
-.user-feat-field {
+/* 每一行不自成一格：標籤與下拉落在外層的兩欄裡，所有行的第一個下拉左緣對齊。 */
+.user-feat-line {
   display: contents;
+}
+
+.user-feat-line__label {
+  padding-top: calc((var(--user-feat-control-height) - 1.4em) / 2);
   font-size: var(--fs-sm);
   font-weight: 700;
-}
-
-.user-feat-field[hidden] {
-  display: none;
-}
-
-.user-feat-field__label {
-  min-width: 0;
+  line-height: 1.4;
   overflow-wrap: anywhere;
 }
 
-.user-feat-field select {
-  width: 100%;
+.user-feat-line__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
   min-width: 0;
+}
+
+.user-feat-line__body > select {
+  box-sizing: border-box;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 6.5em;
+  max-width: 100%;
+  height: var(--user-feat-control-height);
+  min-height: 0;
   margin: 0;
+  padding: 0 0.35rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .feat-row-head > select { flex: 1 1 0; min-width: 0; width: 0; margin: 0; }

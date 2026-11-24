@@ -391,7 +391,7 @@ html[data-theme="dark"] .tabletop-skill-value[data-skill-rank="expertise"] .tabl
 
 >>>>
 
-/* 魔法物品給的優勢：跑團技能按鈕與先攻格的小標籤，外觀同跑團武器卡的精通標籤（角色卡技能頁改用 ✦）。 */
+/* 魔法物品與自訂專長給的優勢：跑團技能、豁免按鈕與先攻格的小標籤，外觀同跑團武器卡的精通標籤（角色卡改用圓框 A）。 */
 .magic-advantage-tag {
   display: block;
   justify-self: start;
@@ -424,6 +424,13 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .magic-advantage-tag
 
 .tabletop-skill-value__name .magic-advantage-tag {
   margin-top: 0;
+}
+
+/* 豁免（自訂專長給的優勢）：標籤接在屬性名稱後面，和數值同一行。 */
+.tabletop-saving-throw .magic-advantage-tag {
+  display: inline-block;
+  align-self: center;
+  margin: 0;
 }
 
 /* 先攻格放在數值右邊：上下排會讓整排關鍵數值卡片長高。 */
