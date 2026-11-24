@@ -639,8 +639,11 @@
   }
 
   // 降級或換職業後同調件數超過上限時的提示（保留同調，玩家自己結束）；沒有超過時是空字串。
+  // 分享模式只描述現況：看的人不能操作，也不是角色的主人。
   function describeAttunementOver({ count, max, over }) {
-    return over ? `目前同調 ${count} 件，超過你的上限 ${max} 件（例如降級或換職業後）。多出來的同調仍保留，請自行結束 ${count - max} 件的同調。` : "";
+    if (!over) return "";
+    if (globalScope.SHARE_MODE === true) return `目前同調 ${count} 件，超過這個角色的上限 ${max} 件（例如降級或換職業後）。`;
+    return `目前同調 ${count} 件，超過你的上限 ${max} 件（例如降級或換職業後）。多出來的同調仍保留，請自行結束 ${count - max} 件的同調。`;
   }
 
   const WEAR_REFUSALS = Object.freeze({
@@ -1532,7 +1535,8 @@
     const summary = document.getElementById("inventory-attunement");
     if (summary) {
       summary.hidden = hidden;
-      summary.textContent = over ? `同調 ${count}/${max}・超過上限，請結束 ${count - max} 件` : `同調 ${count}/${max}`;
+      summary.textContent = !over ? `同調 ${count}/${max}`
+        : (globalScope.SHARE_MODE === true ? `同調 ${count}/${max}・超過上限` : `同調 ${count}/${max}・超過上限，請結束 ${count - max} 件`);
       summary.classList.toggle("is-over-limit", over);
     }
     // 裝備頁標題列的「同調 N/3」按鈕（開同調視窗），出現條件與物品欄的同調數相同；超過上限時標成警示色，說明在視窗裡。

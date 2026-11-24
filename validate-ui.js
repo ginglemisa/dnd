@@ -6966,6 +6966,11 @@ async function verifyInventoryPersistence(browser, url) {
         await attuneShared.goto(sharedUrl.href);
         await attuneShared.waitForFunction(() => window.SHARE_MODE === true);
         assert.deepEqual(await attuneSnapshot(attuneShared), expected, `${label} restores four attuned items`);
+        if (expected[3]) {
+          // 看分享頁的人不能操作，提示只描述現況，不叫人結束同調。
+          const overTexts = await attuneShared.evaluate(() => [document.getElementById("inventory-attunement")?.textContent || "", document.getElementById("attunement-open")?.title || ""]);
+          assert.deepEqual(overTexts, ["同調 4/3・超過上限", "目前同調 4 件，超過這個角色的上限 3 件（例如降級或換職業後）。"], "the over-limit share view only describes the excess");
+        }
       } finally { await attuneShared.close(); }
     }
     // 降到 12 級：同調保留、按鈕標示超過上限；第 5 件同調在讀檔時清掉。

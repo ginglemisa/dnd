@@ -15,7 +15,7 @@
   const MANUAL_NOTE = "角色卡不會自動套用這項效果，請依說明處理";
   const PARTIAL_MANUAL_NOTE = "部分效果會自動計算，其餘請依說明處理";
   const SHOP_NOTE = "點物品查看效果後獲得，不花費金幣";
-  // 魔法模式的法術卷軸開放到 5 環（角色目前最高 10 級）。卷軸記載的法術沒有網站版時只能「使用」、不能施放。
+  // 魔法模式的法術卷軸開放到 5 環（使用者決定，避免低等角色買到高環卷軸；角色開放到 20 級後是否放寬尚待決定）。卷軸記載的法術沒有網站版時只能「使用」、不能施放。
   const MAX_SCROLL_LEVEL = 5;
   const SITE_SCROLL_MAX_LEVEL = 1;
   const SEGMENTED_MAX = 4;
