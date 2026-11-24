@@ -2669,7 +2669,9 @@ async function verifyCustomBackground(browser, url) {
     assert.equal(await page.locator('#point-buy-background option[value="custom"]').count(), 0);
     assert.equal(await editButton.isVisible(), true);
     assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂冒險");
-    assert.match(await page.locator("#backgroundFeatures").textContent(), /背景：自訂冒險/);
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /背景：自訂冒險\(自訂\)/u, "the custom background is tagged 自訂, like other player-written content");
+    assert.deepEqual(await page.evaluate(() => [formatContentSourceName("自訂冒險", "custom"), formatContentSourceName("耕者", "extended"), getContentSourceNotice("custom")]),
+      ["自訂冒險(自訂)", "耕者(擴充)", ""], "only built-in extended content keeps the 擴充 tag and notice");
     assert.match(await page.locator("#backgroundFeatures").textContent(), /屬性：力量、敏捷、體質.*技能熟練：運動、隱匿/, "custom background lists use 、 while the saved format keeps commas");
     assert.equal(await page.locator('[data-feature-title="background"]').textContent(), "自訂冒險自訂背景", "custom background title uses its name and a fixed subtitle");
     assert.equal(await page.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${equipmentA}(B) 50 金幣`);

@@ -18,9 +18,9 @@
     return text && Object.hasOwn(text, background) ? text[background] : null;
   }
 
-  // 內容來源標籤：內容檔（背景、專長等）source 為 extended（本站另外撰寫）與自訂背景顯示的字樣；srd 不加標籤。
-  // user 是玩家在角色卡上自己寫的內容（user-content.js 的自訂專長等），標「自訂」；自訂背景維持「擴充」。
-  const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "擴充", user: "自訂" });
+  // 內容來源標籤：內容檔（背景、專長等）source 為 extended（本站另外撰寫）標「擴充」；srd 不加標籤。
+  // 玩家在角色卡上自己寫的內容都標「自訂」：自訂背景（custom）與 user-content.js 的自訂專長等（user）。
+  const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "自訂", user: "自訂" });
 
   /** 背景來源：內建背景為內容檔的 source（srd／extended），自訂背景為 custom；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
   function getBackgroundSource(background) {
