@@ -25,7 +25,10 @@
   });
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
-  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "proficiencies", "resource", "effects", "actions"]);
+  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
+  // 跑團按鈕的序號（n）只增不減：刪掉的號碼不重用，按鈕 key「<專長 ID>-a<n>」與隱藏偏好不會因為刪掉前面的按鈕而位移。
+  // actionSeq 記到目前發過的最大序號。
+  const ACTION_SEQ_MAX = 999;
   // 次數資源（一個專長最多一個）：固定 1～20 次、等於熟練加值，或某屬性調整值（至少 1）；短休不恢復／恢復 1 次／全部恢復，長休全部恢復。
   const RESOURCE_MAX_USES = 20;
   const RESOURCE_SHORT_RECOVERY = Object.freeze({ 0: "短休不恢復", 1: "短休恢復 1 次", all: "短休全部恢復" });
@@ -131,10 +134,11 @@
     智力: { signed: true }, 感知: { signed: true }, 魅力: { signed: true }, 等級: { signed: false }, 法術攻擊: { signed: true }
   });
   const DICE_ABILITY_NAMES = Object.freeze(["力量", "敏捷", "體質", "智力", "感知", "魅力"]);
-  const DICE_NAME_LIST = Object.keys(DICE_TEMPLATE_NAMES).map(name => `{${name}}`).join("、");
   const DICE_MESSAGES = Object.freeze({
     tooLong: `骰式最多 ${DICE_TEMPLATE_MAX_LENGTH} 字。`,
-    characters: `骰式只能用數字、d、+、- 和 ${DICE_NAME_LIST}。`,
+    characters: "骰式只能用數字、d、＋、－ 和下方的名稱。",
+    missingCount: "骰子前面要寫骰數，例如 1d6。",
+    danglingSign: "＋、－ 後面要接數字或骰子。",
     firstTerm: "骰式要從骰子開始，例如 1d8+{感知}。",
     sides: "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
     count: `骰數請填 1～${DICE_TEMPLATE_MAX_COUNT}，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。`,
@@ -142,7 +146,10 @@
     size: `骰式最多 ${DICE_TEMPLATE_MAX_TERMS} 項、${DICE_TEMPLATE_MAX_NAMES} 個名稱。`,
     tooMany: `這個骰式在某些等級會擲不了（超過 ${DICE_TOTAL_LIMIT} 顆骰子），請改小骰數。`
   });
-  const unknownNameMessage = name => `不認得「{${name}}」。可用的名稱：${DICE_NAME_LIST}。`;
+  const unknownNameMessage = name => `不認得「{${name}}」。`;
+  // 全形數字、ｄ、｛｝、＋與各種減號先換成半形（手機輸入法常打出全形）。
+  const toHalfWidth = text => text.replace(/[０-９ｄＤ｛｝]/gu, char => String.fromCharCode(char.charCodeAt(0) - 0xFEE0))
+    .replace(/＋/gu, "+").replace(/[−－‐‑–—]/gu, "-");
 
   /**
    * 檢查骰式模板，回傳 { ok, error, terms }。terms 每項是
@@ -153,8 +160,10 @@
     const fail = error => ({ ok: false, error, terms: [] });
     if (typeof text !== "string") return fail(DICE_MESSAGES.characters);
     if (text.length > DICE_TEMPLATE_MAX_LENGTH) return fail(DICE_MESSAGES.tooLong);
-    const source = text.replace(/＋/gu, "+").replace(/[−－]/gu, "-").replace(/\s+/gu, "");
+    const source = toHalfWidth(text).replace(/\s+/gu, "");
     if (!source) return fail(DICE_MESSAGES.firstTerm);
+    if (/[+-]$/u.test(source) || /[+-]{2,}/u.test(source)) return fail(DICE_MESSAGES.danglingSign);
+    if (/(^|[+-])[dD]/u.test(source)) return fail(DICE_MESSAGES.missingCount);
     for (const match of source.matchAll(/\{([^{}]*)\}/gu)) {
       if (!Object.hasOwn(DICE_TEMPLATE_NAMES, match[1])) return fail(unknownNameMessage(match[1]));
     }
@@ -333,11 +342,15 @@
       if (!resource) return null;
       feat.resource = resource;
     }
+    if (value.actionSeq !== undefined && (!Number.isInteger(value.actionSeq) || value.actionSeq < 1 || value.actionSeq > ACTION_SEQ_MAX)) return null;
     if (value.actions !== undefined) {
       if (!Array.isArray(value.actions) || value.actions.length > LIMITS.actions) return null;
       const actions = [];
+      const numbers = new Set();
       for (const action of value.actions) {
-        if (!isPlainObject(action) || Object.keys(action).some(key => !["mode", "label", "level", "dice", "useResource"].includes(key))) return null;
+        if (!isPlainObject(action) || Object.keys(action).some(key => !["n", "mode", "label", "level", "dice", "useResource"].includes(key))) return null;
+        if (!Number.isInteger(action.n) || action.n < 1 || action.n > (value.actionSeq ?? 0) || numbers.has(action.n)) return null;
+        numbers.add(action.n);
         // 使用時扣 1 次：專長要有次數資源。
         if (action.useResource !== undefined && (action.useResource !== true || !feat.resource)) return null;
         const label = cleanName(action.label);
@@ -345,11 +358,12 @@
           || !Number.isInteger(action.level) || action.level < 1 || action.level > MAX_LEVEL) return null;
         // 骰式（選填）：存模板（「1d8+{感知}」），和編輯視窗用同一個 parseDiceTemplate 檢查；不填時不寫這個鍵。
         if (action.dice !== undefined && (typeof action.dice !== "string" || !action.dice.trim() || !parseDiceTemplate(action.dice.trim()).ok)) return null;
-        actions.push({ mode: action.mode, label, level: action.level, ...(action.useResource ? { useResource: true } : {}),
+        actions.push({ n: action.n, mode: action.mode, label, level: action.level, ...(action.useResource ? { useResource: true } : {}),
           ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}) });
       }
       if (actions.length) feat.actions = actions;
     }
+    if (value.actionSeq !== undefined) feat.actionSeq = value.actionSeq;
     return feat;
   }
 
@@ -373,15 +387,13 @@
     if (!Array.isArray(feats) || feats.length > LIMITS.feats) return null;
     if (!Array.isArray(subclasses) || subclasses.length) return null;
     const ids = new Set();
-    const names = new Set();
     const result = [];
     let totalText = 0;
     for (const item of feats) {
       const feat = normalizeFeat(item);
-      // 名稱（已去掉前後空白）不可和內建專長或同一張角色的其他自訂專長相同。
-      if (!feat || ids.has(feat.id) || names.has(feat.name) || isBuiltInFeatName(feat.name)) return null;
+      // 同名只在編輯視窗擋：存檔與匯入照常接受（ID 是 user-feat-…，不會撞；網站日後新增同名的內建專長時舊存檔仍讀得進來）。
+      if (!feat || ids.has(feat.id)) return null;
       ids.add(feat.id);
-      names.add(feat.name);
       totalText += featTextLength(feat);
       result.push(feat);
     }
@@ -441,7 +453,6 @@
     return [minLevel > 1 ? `${minLevel} 級以上` : "", condition].filter(Boolean).join("；");
   }
 
-  const SOURCE_NOTICE = "「自訂」是玩家在這張角色卡上自己寫的專長，網站不會自動套用效果或計算數值。";
 
   function featSubtitle(feat) {
     const type = globalScope.getFeatTypeLabel?.(feat.type);
@@ -485,12 +496,11 @@
         body.appendChild(line);
       });
     });
-    body.append(div("feat-desc-spacer"), div("feat-expansion-notice", SOURCE_NOTICE));
     root.append(div("feat-desc-title", feat.name), div("feat-desc-subtitle", featSubtitle(feat)), body);
     return root.innerHTML;
   }
 
-  const actionKey = (feat, index) => `${feat.id}-a${index + 1}`;
+  const actionKey = (feat, action) => `${feat.id}-a${action.n}`;
 
   function toFeatRules(feat) {
     return {
@@ -506,7 +516,7 @@
       // 次數資源：character-rules.js 的 getCharacterResourceSpecs 讀這裡（選了而且可用的專長才出現），休息恢復、資源區與「使用能力」照職業資源。
       ...(feat.resource ? { resource: { key: `${feat.id}-r`, label: feat.resource.label || feat.name, uses: { ...feat.resource.uses },
         recover: { short: feat.resource.recover.short } } } : {}),
-      actions: (feat.actions || []).map((action, index) => ({ key: actionKey(feat, index), mode: action.mode, label: action.label, level: action.level,
+      actions: (feat.actions || []).map(action => ({ key: actionKey(feat, action), mode: action.mode, label: action.label, level: action.level,
         ...(action.useResource ? { useResource: true } : {}), ...(action.dice ? { dice: action.dice } : {}) }))
     };
   }
@@ -517,14 +527,15 @@
     const effectsPlain = (options = {}) => feat.effects.map(effect => `${effect.name}：${effectPlain(effect, options)}`).join("\n\n");
     return {
       name: feat.name,
-      label: format(feat.name, "user", [type?.short].filter(Boolean)),
+      // 選單文字「［自訂］名稱(類別)」：自訂標記放前面，手機的下拉常把結尾截掉。
+      label: `［${globalScope.getContentSourceLabel?.("user") || "自訂"}］${format(feat.name, "", [type?.short].filter(Boolean))}`,
       html: renderFeatHtml(feat),
-      plain: [feat.name, featSubtitle(feat), "", effectsPlain({ describe: true }), "", SOURCE_NOTICE].join("\n"),
+      plain: [feat.name, featSubtitle(feat), "", effectsPlain({ describe: true })].join("\n"),
       pdf: [format(feat.name, "", [type?.short].filter(Boolean))],
       // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。保留 {名稱}，跑團顯示時才代入（renderUserActionDescription）。
-      actions: Object.fromEntries((feat.actions || []).map((action, index) => {
+      actions: Object.fromEntries((feat.actions || []).map(action => {
         const effect = feat.effects.find(item => item.name === action.label);
-        return [actionKey(feat, index), effect ? effectPlain(effect) : effectsPlain()];
+        return [actionKey(feat, action), effect ? effectPlain(effect) : effectsPlain()];
       }))
     };
   }
@@ -745,12 +756,12 @@
     return true;
   }
 
-  // 字數提示：「已輸入／上限」。
+  // 字數提示：「已輸入／上限」（超過上限時變紅，骰式欄位不截斷、照打）。
   function counter(input, limit) {
     const output = element("span", "user-content-counter");
     output.setAttribute("aria-hidden", "true");
     const update = () => {
-      const max = Number.isFinite(limit()) ? limit() : input.maxLength;
+      const max = limit();
       output.textContent = `${input.value.length}／${max}`;
       output.classList.toggle("user-content-counter--full", input.value.length >= max);
     };
@@ -759,29 +770,82 @@
     return { output, update };
   }
 
-  function textInput(id, value, limit, { multiline = false } = {}) {
+  // 欄位下方的一行訊息（錯誤或「已截到 12 字」），以 aria-describedby 連到輸入框。
+  const fieldMessages = new WeakMap();
+
+  function attachFieldMessage(input) {
+    const message = element("p", "user-content-field-message");
+    message.id = `${input.id}-message`;
+    message.hidden = true;
+    input.setAttribute("aria-describedby", message.id);
+    fieldMessages.set(input, message);
+    return message;
+  }
+
+  function setFieldMessage(input, text, kind = "error") {
+    const message = fieldMessages.get(input);
+    if (!message) return;
+    message.textContent = text;
+    message.dataset.kind = kind;
+    message.hidden = !text;
+  }
+
+  // 貼上的字超過上限被截掉時，欄位下方說一聲（maxlength 會悄悄截斷）。
+  function watchTruncation(input) {
+    let truncated = false;
+    input.addEventListener("paste", event => {
+      const pasted = event.clipboardData?.getData("text") ?? "";
+      const selected = (input.selectionEnd ?? 0) - (input.selectionStart ?? 0);
+      truncated = input.maxLength >= 0 && input.value.length - selected + pasted.length > input.maxLength;
+    });
+    input.addEventListener("input", () => {
+      const message = fieldMessages.get(input);
+      if (truncated) setFieldMessage(input, `已截到 ${input.maxLength} 字`, "note");
+      else if (message?.dataset.kind === "note") setFieldMessage(input, "");
+      truncated = false;
+    });
+  }
+
+  function textInput(id, value, limit, { multiline = false, truncate = true } = {}) {
     const input = document.createElement(multiline ? "textarea" : "input");
     input.id = id;
     input.dataset.stateTransient = "true";
-    if (multiline) input.rows = 4;
+    if (multiline) input.rows = 3;
     else {
       input.type = "text";
       input.autocomplete = "off";
     }
-    input.maxLength = limit;
+    if (truncate) input.maxLength = limit;
     input.value = value || "";
-    input.setAttribute("aria-describedby", "user-feat-error");
+    attachFieldMessage(input);
+    if (truncate) watchTruncation(input);
     return input;
   }
 
-  function labeled(labelText, input, counterOutput = null, className = "user-content-field") {
-    const wrap = element("div", className);
+  function numberInput(id, value, min, max) {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.id = id;
+    input.dataset.stateTransient = "true";
+    input.min = String(min);
+    input.max = String(max);
+    input.step = "1";
+    input.inputMode = "numeric";
+    input.value = String(value);
+    attachFieldMessage(input);
+    return input;
+  }
+
+  function labeled(labelText, input, counterOutput = null) {
+    const wrap = element("div", "user-content-field");
     const head = element("div", "user-content-field__head");
     const label = element("label", "", labelText);
     label.htmlFor = input.id;
     head.appendChild(label);
     if (counterOutput) head.appendChild(counterOutput);
     wrap.append(head, input);
+    const message = fieldMessages.get(input);
+    if (message) wrap.appendChild(message);
     return wrap;
   }
 
@@ -792,6 +856,24 @@
     options.forEach(([optionValue, text]) => select.appendChild(new Option(text, optionValue)));
     select.value = value;
     return select;
+  }
+
+  // 單選鈕或勾選框＋文字；extra 是同一行的附屬控制項（下拉、數字框）與後面的文字。
+  function choice(type, { name = "", id, value = "", checked = false, text, extra = [] }) {
+    const row = element("div", "user-content-choice-row");
+    const label = element("label", "user-content-choice");
+    const input = document.createElement("input");
+    input.type = type;
+    if (name) input.name = name;
+    input.id = id;
+    input.value = value;
+    input.dataset.stateTransient = "true";
+    input.checked = checked;
+    label.append(input, document.createTextNode(text));
+    row.append(label, ...extra.map(item => typeof item === "string" ? element("span", "user-content-choice-text", item) : item));
+    // 同一行的數字框有自己的錯誤訊息時，接在這一行下面。
+    extra.forEach(item => { if (typeof item !== "string" && fieldMessages.has(item)) row.appendChild(fieldMessages.get(item)); });
+    return { row, input };
   }
 
   async function confirmDelete(feat, trigger) {
@@ -820,38 +902,36 @@
     if (featId && !existing) return false;
     if (!existing && state.feats.length >= LIMITS.feats) return false;
     const inUse = existing ? selectionLocations(existing.id).length > 0 || usedByCustomBackground(existing.id) : false;
-    const draft = existing ? copyState(existing) : {
-      name: "", type: "general", effects: [{ name: "", text: "" }], actions: []
-    };
+    const draft = existing ? copyState(existing) : { name: "", type: "general", effects: [{ name: "", text: "" }], actions: [] };
     const otherText = totalTextExcept(existing?.id);
-    const fields = {};
+    // 跑團按鈕的序號只增不減（刪掉的號碼不重用）。
+    let actionSeq = Math.max(draft.actionSeq || 0, ...(draft.actions || []).map(action => action.n));
     let fieldSequence = 0;
     let effectRows = [];
     let actionRows = [];
-    let error = null;
-    let content = null;
     let result = false;
+    let dialogControls = null;
+    const fields = {};
 
-    const featTextUsed = () => effectRows.reduce((total, row) => total + row.text.value.length, 0);
+    // 效果說明的上限：每項 1000 字，且不超過整個專長（與整張角色）合計剩下的字數。
     const featBudget = () => Math.min(LIMITS.featText, LIMITS.totalText - otherText);
-    let totals = null;
+    const featTextUsed = () => effectRows.reduce((total, row) => total + row.text.value.length, 0);
+    const budgetMessage = () => featBudget() < LIMITS.featText ? `這張角色的自訂說明合計已達 ${LIMITS.totalText} 字`
+      : `說明合計已達 ${LIMITS.featText} 字`;
 
     function syncLimits() {
       const used = featTextUsed();
-      effectRows.forEach(row => {
-        // 直接限制：每項 1000 字，且整個專長與整張角色的合計不超過上限（已打的字不截掉）。
-        const room = featBudget() - (used - row.text.value.length);
-        row.text.maxLength = Math.max(row.text.value.length, Math.min(LIMITS.effectText, room));
-        row.textCounter.update();
-      });
-      if (totals) {
-        totals.textContent = `效果說明合計 ${used}／${LIMITS.featText} 字；這張角色的自訂文字合計 ${otherText + used}／${LIMITS.totalText} 字。`;
-      }
+      const remaining = featBudget() - used;
       effectRows.forEach((row, index) => {
+        row.text.maxLength = Math.max(row.text.value.length, Math.min(LIMITS.effectText, remaining + row.text.value.length));
+        row.textCounter.update();
         row.remove.disabled = effectRows.length <= 1;
         row.legend.textContent = `效果 ${index + 1}`;
       });
-      addEffect.disabled = effectRows.length >= LIMITS.effects;
+      totals.textContent = `合計 ${used}／${featBudget()}`;
+      totals.classList.toggle("user-content-counter--full", remaining <= 0);
+      addEffect.disabled = effectRows.length >= LIMITS.effects || remaining <= 0;
+      effectLimitNote.textContent = remaining <= 0 ? budgetMessage() : `最多 ${LIMITS.effects} 項效果`;
       effectLimitNote.hidden = !addEffect.disabled;
       actionRows.forEach((row, index) => { row.legend.textContent = `跑團按鈕 ${index + 1}`; });
       addAction.disabled = actionRows.length >= LIMITS.actions;
@@ -887,38 +967,27 @@
     function addActionRow(action = null, focus = false) {
       const index = ++fieldSequence;
       const minLevel = globalScope.getFeatTypeMinLevel?.(fields.type.value) || 1;
-      const value = action || { mode: "action", label: effectRows[0]?.name.value.trim() || "", level: minLevel };
+      const value = action || { n: ++actionSeq, mode: "action", label: effectRows[0]?.name.value.trim() || "", level: minLevel };
       const fieldset = element("fieldset", "user-content-item user-content-item--action");
       const legend = element("legend", "user-content-item__legend");
       const mode = selectInput(`user-feat-action-mode-${index}`, Object.entries(ACTION_MODES), value.mode);
       const label = textInput(`user-feat-action-label-${index}`, value.label, LIMITS.name);
       const labelCounter = counter(label, () => LIMITS.name);
-      const level = document.createElement("input");
-      level.type = "number";
-      level.id = `user-feat-action-level-${index}`;
-      level.dataset.stateTransient = "true";
-      level.min = "1";
-      level.max = String(MAX_LEVEL);
-      level.step = "1";
-      level.inputMode = "numeric";
-      level.value = String(value.level);
-      const dice = textInput(`user-feat-action-dice-${index}`, value.dice || "", DICE_TEMPLATE_MAX_LENGTH);
+      const level = numberInput(`user-feat-action-level-${index}`, value.level, 1, MAX_LEVEL);
+      // 骰式不用 maxlength 截斷（會改到結尾的數字）：照打，超過 40 字由檢查擋下。
+      const dice = textInput(`user-feat-action-dice-${index}`, value.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
       dice.spellcheck = false;
       dice.placeholder = "例如 1d8+{感知}";
       const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
       const diceNames = element("div", "user-content-dice-names");
-      diceNames.appendChild(element("span", "user-content-note", "可用："));
-      // 名稱按鈕：插在游標位置，手機上不必打大括號；放不下（超過 40 字）就不插。
+      // 名稱按鈕：插在游標位置，手機上不必打大括號。
       Object.keys(DICE_TEMPLATE_NAMES).forEach(name => {
         const insert = element("button", "user-content-dice-name", `{${name}}`);
         insert.type = "button";
         insert.setAttribute("aria-label", `在骰式插入 {${name}}`);
         insert.addEventListener("click", () => {
-          const token = `{${name}}`;
           const start = dice.selectionStart ?? dice.value.length;
-          const end = dice.selectionEnd ?? start;
-          if (dice.value.length - (end - start) + token.length > DICE_TEMPLATE_MAX_LENGTH) return;
-          dice.setRangeText(token, start, end, "end");
+          dice.setRangeText(`{${name}}`, start, dice.selectionEnd ?? start, "end");
           dice.dispatchEvent(new Event("input", { bubbles: true }));
           dice.focus();
         });
@@ -927,7 +996,7 @@
       const dicePreview = element("p", "user-content-note user-content-dice-preview");
       dicePreview.id = `user-feat-action-dice-preview-${index}`;
       dicePreview.setAttribute("aria-live", "polite");
-      dice.setAttribute("aria-describedby", `${dicePreview.id} user-feat-error`);
+      dice.setAttribute("aria-describedby", `${dicePreview.id} ${dice.getAttribute("aria-describedby")}`);
       const diceReminder = element("p", "user-content-note", "屬性調整值可能是 0 或負數，那時這組骰子不會擲。");
       // 即時預覽：用角色卡目前的數值代入；有錯時改成錯誤訊息。名稱當骰數而且是屬性時，多一行提醒（不擋儲存）。
       const updateDicePreview = () => {
@@ -936,7 +1005,7 @@
         dicePreview.classList.toggle("user-content-dice-preview--error", Boolean(parsed && !parsed.ok));
         diceReminder.hidden = !parsed?.ok || !parsed.terms.some(term => DICE_ABILITY_NAMES.includes(term.countName));
         if (!parsed) {
-          dicePreview.textContent = "不擲骰（骰式是選填）。";
+          dicePreview.textContent = "不擲骰。";
           return;
         }
         if (!parsed.ok) {
@@ -951,14 +1020,8 @@
       };
       dice.addEventListener("input", updateDicePreview);
       updateDicePreview();
-      const useLabel = element("label", "user-content-choice");
-      const useResource = document.createElement("input");
-      useResource.type = "checkbox";
-      useResource.id = `user-feat-action-use-${index}`;
-      useResource.dataset.stateTransient = "true";
-      useResource.checked = value.useResource === true;
-      useLabel.append(useResource, document.createTextNode("使用時扣 1 次次數資源（有骰式時先扣，扣成功才擲）"));
-      const row = { fieldset, legend, mode, label, level, dice, useResource };
+      const use = choice("checkbox", { id: `user-feat-action-use-${index}`, checked: value.useResource === true, text: "使用時扣 1 次次數資源" });
+      const row = { n: value.n, fieldset, legend, mode, label, level, dice, useResource: use.input };
       const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -971,14 +1034,65 @@
       grid.append(labeled("分頁", mode), labeled("按鈕名稱", label, labelCounter.output), labeled("幾級起出現", level));
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       diceField.append(diceNames, dicePreview, diceReminder);
-      fieldset.append(legend, grid, useLabel, diceField, remove);
-      syncResourceControls();
+      fieldset.append(legend, grid, use.row, diceField, remove);
       actionList.appendChild(fieldset);
       actionRows.push(row);
+      syncResourceControls();
       syncLimits();
       if (focus) mode.focus();
     }
 
+    const content = element("div", "user-content-form");
+    content.appendChild(element("p", "user-content-intro", "自訂專長只存在這張角色裡；網站不會自動計算效果或改屬性。"));
+
+    fields.name = textInput("user-feat-name", draft.name, LIMITS.name);
+    const nameCounter = counter(fields.name, () => LIMITS.name);
+    content.appendChild(labeled("專長名稱", fields.name, nameCounter.output));
+
+    // 類別與「可以重複取得」同一行。
+    fields.type = selectInput("user-feat-type", featTypes().map(type => [type, featTypeShort(type)]), draft.type);
+    const typeNote = element("p", "user-content-note", inUse ? "使用中，不能改類別。" : "類別決定出現在哪些專長選單。");
+    typeNote.id = "user-feat-type-note";
+    fields.type.setAttribute("aria-describedby", typeNote.id);
+    // 換類別會讓已選的位置對不上（選單只列同類別），使用中的專長先鎖住。
+    fields.type.disabled = inUse;
+    const typeField = labeled("類別", fields.type);
+    typeField.appendChild(typeNote);
+    const repeatable = choice("checkbox", { id: "user-feat-repeatable", checked: draft.repeatable === true, text: "可以重複取得" });
+    fields.repeatable = repeatable.input;
+    const typeRow = element("div", "user-content-inline-fields");
+    typeRow.append(typeField, repeatable.row);
+    content.appendChild(typeRow);
+
+    // 先決條件：一次一種；附屬的勾選框、下拉放在同一行。
+    const prerequisiteBox = element("fieldset", "user-content-box user-content-prerequisite");
+    prerequisiteBox.appendChild(element("legend", "", "先決條件"));
+    const currentKind = draft.prerequisite?.abilities ? "abilities" : draft.prerequisite?.armor ? "armor"
+      : draft.prerequisite?.fightingStyle ? "fightingStyle" : draft.prerequisite?.spellcasting ? "spellcasting" : "none";
+    const prerequisiteRadio = (kind, text, extra = []) => choice("radio", { name: "user-feat-prerequisite", id: `user-feat-prerequisite-${kind}`,
+      value: kind, checked: kind === currentKind, text, extra });
+    const abilityGroup = element("div", "user-content-abilities");
+    const abilityChecks = ABILITIES.map(([id, labelText]) => {
+      const check = choice("checkbox", { id: `user-feat-ability-${id}`, value: id, checked: Boolean(draft.prerequisite?.abilities?.includes(id)), text: labelText });
+      abilityGroup.appendChild(check.row);
+      return check.input;
+    });
+    const armorSelect = selectInput("user-feat-prerequisite-armor-type", Object.entries(ARMOR_TRAINING).map(([id, label]) => [id, label]),
+      draft.prerequisite?.armor || "heavy");
+    armorSelect.setAttribute("aria-label", "需要哪一種護甲訓練");
+    const prerequisiteRows = [
+      prerequisiteRadio("none", "無"),
+      prerequisiteRadio("abilities", "屬性 13 以上（任一）：", [abilityGroup]),
+      prerequisiteRadio("armor", "護甲訓練：", [armorSelect]),
+      prerequisiteRadio("fightingStyle", "具有戰鬥風格"),
+      prerequisiteRadio("spellcasting", "具施法能力")
+    ];
+    prerequisiteRows.forEach(({ row, input }) => {
+      prerequisiteBox.appendChild(row);
+      input.addEventListener("change", syncPrerequisite);
+    });
+    const prerequisiteNote = element("p", "user-content-note", "只有通用專長與傳奇恩惠能設定先決條件。");
+    content.append(prerequisiteBox, prerequisiteNote);
     function syncPrerequisite() {
       const allowed = ["general", "epic"].includes(fields.type.value);
       prerequisiteBox.hidden = !allowed;
@@ -988,163 +1102,61 @@
       armorSelect.disabled = kind !== "armor";
     }
 
-    content = element("div", "user-content-form");
-    const intro = element("p", "user-content-intro",
-      "自訂專長只存在這張角色裡，跟著存檔、JSON 與分享連結走。網站不會替自訂專長自動計算數值，也不會自動加屬性；「屬性提升」之類的效果請自己改角色卡。");
-    content.appendChild(intro);
-
-    fields.name = textInput("user-feat-name", draft.name, LIMITS.name);
-    const nameCounter = counter(fields.name, () => LIMITS.name);
-    content.appendChild(labeled("專長名稱", fields.name, nameCounter.output));
-
-    fields.type = selectInput("user-feat-type", featTypes().map(type => [type, featTypeShort(type)]), draft.type);
-    fields.type.setAttribute("aria-describedby", "user-feat-type-note");
-    const typeField = labeled("類別", fields.type);
-    const typeNote = element("p", "user-content-note",
-      "類別決定它出現在哪些專長選單：起源專長出現在背景、種族與自訂背景；通用專長 4 級起、傳奇恩惠 19 級起才列出。");
-    typeNote.id = "user-feat-type-note";
-    if (inUse) {
-      // 換類別會讓已選的位置對不上（選單只列同類別），使用中的專長先鎖住。
-      fields.type.disabled = true;
-      typeNote.textContent = "這個專長正在使用中，不能改類別；要改類別，請先在專長選單換成其他專長。";
-    }
-    typeField.appendChild(typeNote);
-    content.appendChild(typeField);
-
-    const prerequisiteBox = element("fieldset", "user-content-prerequisite");
-    prerequisiteBox.appendChild(element("legend", "", "先決條件"));
-    const currentKind = draft.prerequisite?.abilities ? "abilities" : draft.prerequisite?.armor ? "armor"
-      : draft.prerequisite?.fightingStyle ? "fightingStyle" : draft.prerequisite?.spellcasting ? "spellcasting" : "none";
-    const radio = (kind, text) => {
-      const label = element("label", "user-content-choice");
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "user-feat-prerequisite";
-      input.id = `user-feat-prerequisite-${kind}`;
-      input.value = kind;
-      input.dataset.stateTransient = "true";
-      input.checked = kind === currentKind;
-      input.addEventListener("change", syncPrerequisite);
-      label.append(input, document.createTextNode(text));
-      return label;
-    };
-    prerequisiteBox.append(radio("none", "無"), radio("abilities", "屬性 13 以上（任一項符合即可）："));
-    const abilityGroup = element("div", "user-content-abilities");
-    const abilityChecks = ABILITIES.map(([id, labelText]) => {
-      const label = element("label", "user-content-choice");
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.id = `user-feat-ability-${id}`;
-      input.value = id;
-      input.dataset.stateTransient = "true";
-      input.checked = Boolean(draft.prerequisite?.abilities?.includes(id));
-      label.append(input, document.createTextNode(labelText));
-      abilityGroup.appendChild(label);
-      return input;
-    });
-    const armorRow = element("div", "user-content-choice-row");
-    const armorSelect = selectInput("user-feat-prerequisite-armor-type", Object.entries(ARMOR_TRAINING).map(([id, label]) => [id, `${label}訓練`]), draft.prerequisite?.armor || "heavy");
-    armorSelect.setAttribute("aria-label", "需要哪一種護甲訓練");
-    armorRow.append(radio("armor", "護甲訓練："), armorSelect);
-    prerequisiteBox.append(abilityGroup, armorRow, radio("fightingStyle", "具有戰鬥風格"), radio("spellcasting", "具施法能力"));
-    const prerequisiteNote = element("p", "user-content-note", "只有通用專長與傳奇恩惠能設定先決條件。");
-    content.append(prerequisiteBox, prerequisiteNote);
-
-    const repeatableLabel = element("label", "user-content-choice");
-    fields.repeatable = document.createElement("input");
-    fields.repeatable.type = "checkbox";
-    fields.repeatable.id = "user-feat-repeatable";
-    fields.repeatable.dataset.stateTransient = "true";
-    fields.repeatable.checked = draft.repeatable === true;
-    repeatableLabel.append(fields.repeatable, document.createTextNode("可以重複取得"));
-    content.appendChild(repeatableLabel);
-
-    const grantBox = element("fieldset", "user-content-prerequisite user-content-grants");
+    // 給予熟練：三個小數字框一行。
+    const grantBox = element("fieldset", "user-content-box user-content-grants");
     grantBox.appendChild(element("legend", "", "給予熟練（選填）"));
-    grantBox.appendChild(element("p", "user-content-note",
-      "玩家自己選、自己勾。填了之後，技能頁的「尚未選完」與「多勾」提醒會把這幾格算進去；網站不會替你勾選。"));
-    const grantGrid = element("div", "user-content-grant-grid");
+    const grantRow = element("div", "user-content-grant-grid");
     const grantInputs = Object.fromEntries(Object.entries(PROFICIENCY_GRANTS).map(([kind, label]) => {
-      const input = document.createElement("input");
-      input.type = "number";
-      input.id = `user-feat-grant-${kind}`;
-      input.dataset.stateTransient = "true";
-      input.min = "0";
-      input.max = String(PROFICIENCY_GRANT_MAX);
-      input.step = "1";
-      input.inputMode = "numeric";
-      input.value = String(draft.proficiencies?.[kind] || 0);
-      grantGrid.appendChild(labeled(`${label}（個）`, input));
+      const input = numberInput(`user-feat-grant-${kind}`, draft.proficiencies?.[kind] || 0, 0, PROFICIENCY_GRANT_MAX);
+      grantRow.appendChild(labeled(label, input));
       return [kind, input];
     }));
-    grantBox.appendChild(grantGrid);
+    grantBox.append(grantRow, element("p", "user-content-note", "只用來提醒技能頁還有幾格要自己勾。"));
     content.appendChild(grantBox);
 
     const effectSection = element("section", "user-content-section");
-    effectSection.appendChild(element("h3", "user-content-section__title", "效果"));
-    effectSection.appendChild(element("p", "user-content-note", "說明：空一行分段；行首打「- 」是清單；**文字** 是粗體。可以寫 {熟練}、{感知}、{等級}、{法術攻擊}、{法術DC}、{DC感知} 這類名稱：跑團顯示角色目前的數值，角色卡顯示文字（例如「感知調整值」）；說明裡的骰式（例如 1d8+{感知}）在跑團可以點來擲。"));
+    const effectHead = element("div", "user-content-section__head");
+    const totals = element("span", "user-content-counter user-content-totals");
+    effectHead.append(element("h3", "user-content-section__title", "效果"), totals);
+    effectSection.append(effectHead, element("p", "user-content-note", "空一行分段；行首「- 」是清單；**粗體**；{感知} 這類名稱在跑團顯示數值。"));
     const effectList = element("div", "user-content-list");
     const addEffect = element("button", "user-content-add", "＋新增效果");
     addEffect.type = "button";
     addEffect.addEventListener("click", () => addEffectRow(undefined, true));
-    const effectLimitNote = element("span", "user-content-note", `最多 ${LIMITS.effects} 項效果`);
+    const effectLimitNote = element("span", "user-content-note");
     const effectTools = element("div", "user-content-tools");
     effectTools.append(addEffect, effectLimitNote);
-    totals = element("p", "user-content-totals");
-    effectSection.append(effectList, effectTools, totals);
+    effectSection.append(effectList, effectTools);
     content.appendChild(effectSection);
 
-    // 次數資源：勾了才填；跑團按鈕的「使用時扣 1 次」跟著能不能勾。
-    const resourceBox = element("fieldset", "user-content-prerequisite user-content-resource");
+    // 次數資源：勾了才填；固定次數、熟練加值、屬性調整值三選一，附屬控制項同一行。
+    const resourceBox = element("fieldset", "user-content-box user-content-resource");
     resourceBox.appendChild(element("legend", "", "次數資源（選填）"));
-    const resourceEnabledLabel = element("label", "user-content-choice");
-    const resourceEnabled = document.createElement("input");
-    resourceEnabled.type = "checkbox";
-    resourceEnabled.id = "user-feat-resource-enabled";
-    resourceEnabled.dataset.stateTransient = "true";
-    resourceEnabled.checked = Boolean(draft.resource);
-    resourceEnabledLabel.append(resourceEnabled, document.createTextNode("這個專長有使用次數"));
+    const resourceEnabled = choice("checkbox", { id: "user-feat-resource-enabled", checked: Boolean(draft.resource), text: "這個專長有使用次數" });
     const resourceFields = element("div", "user-content-resource-fields");
     const usesKind = draft.resource?.uses.kind || "fixed";
-    const usesRadio = (kind, text) => {
-      const label = element("label", "user-content-choice");
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "user-feat-resource-uses";
-      input.id = `user-feat-resource-uses-${kind}`;
-      input.value = kind;
-      input.dataset.stateTransient = "true";
-      input.checked = kind === usesKind;
-      label.append(input, document.createTextNode(text));
-      return label;
-    };
-    const usesCount = document.createElement("input");
-    usesCount.type = "number";
-    usesCount.id = "user-feat-resource-count";
-    usesCount.dataset.stateTransient = "true";
-    usesCount.min = "1";
-    usesCount.max = String(RESOURCE_MAX_USES);
-    usesCount.step = "1";
-    usesCount.inputMode = "numeric";
-    usesCount.value = String(draft.resource?.uses.count || 1);
+    const usesCount = numberInput("user-feat-resource-count", draft.resource?.uses.count || 1, 1, RESOURCE_MAX_USES);
     usesCount.setAttribute("aria-label", "固定次數");
     const usesAbility = selectInput("user-feat-resource-ability", ABILITIES, draft.resource?.uses.ability || "wis");
     usesAbility.setAttribute("aria-label", "等於哪一項屬性的調整值");
-    const fixedRow = element("div", "user-content-choice-row");
-    fixedRow.append(usesRadio("fixed", "固定次數："), usesCount);
-    const abilityRow = element("div", "user-content-choice-row");
-    abilityRow.append(usesRadio("ability", "等於屬性調整值（至少 1）："), usesAbility);
-    const shortRecovery = selectInput("user-feat-resource-short", Object.entries(RESOURCE_SHORT_RECOVERY).map(([value, text]) => [value, text]),
-      String(draft.resource?.recover.short ?? 0));
+    const usesRadio = (kind, text, extra) => choice("radio", { name: "user-feat-resource-uses", id: `user-feat-resource-uses-${kind}`,
+      value: kind, checked: kind === usesKind, text, extra });
+    const usesRows = [
+      usesRadio("fixed", "固定", [usesCount, "次"]),
+      usesRadio("proficiency", "等於熟練加值"),
+      usesRadio("ability", "等於", [usesAbility, "調整值（至少 1）"])
+    ];
+    const shortRecovery = selectInput("user-feat-resource-short", Object.entries(RESOURCE_SHORT_RECOVERY), String(draft.resource?.recover.short ?? 0));
+    shortRecovery.setAttribute("aria-label", "短休");
+    const recoveryRow = element("div", "user-content-choice-row");
+    recoveryRow.append(shortRecovery, element("span", "user-content-choice-text", "長休全部恢復"));
     const resourceLabel = textInput("user-feat-resource-label", draft.resource?.label || "", LIMITS.name);
     const resourceLabelCounter = counter(resourceLabel, () => LIMITS.name);
-    resourceFields.append(fixedRow, usesRadio("proficiency", "等於熟練加值"), abilityRow,
-      labeled("短休", shortRecovery), element("p", "user-content-note", "長休全部恢復。"),
-      labeled("資源名稱（選填，預設用專長名稱）", resourceLabel, resourceLabelCounter.output));
-    resourceBox.append(resourceEnabledLabel, resourceFields);
+    resourceFields.append(...usesRows.map(item => item.row), recoveryRow, labeled("資源名稱（選填，預設是專長名稱）", resourceLabel, resourceLabelCounter.output));
+    resourceBox.append(resourceEnabled.row, resourceFields);
     content.appendChild(resourceBox);
     function syncResourceControls() {
-      const enabled = resourceEnabled.checked;
+      const enabled = resourceEnabled.input.checked;
       resourceFields.hidden = !enabled;
       const kind = resourceFields.querySelector("input[type=radio]:checked")?.value || "fixed";
       usesCount.disabled = kind !== "fixed";
@@ -1154,12 +1166,12 @@
         if (!enabled) row.useResource.checked = false;
       });
     }
-    resourceEnabled.addEventListener("change", syncResourceControls);
-    resourceFields.querySelectorAll("input[type=radio]").forEach(input => input.addEventListener("change", syncResourceControls));
+    resourceEnabled.input.addEventListener("change", syncResourceControls);
+    usesRows.forEach(({ input }) => input.addEventListener("change", syncResourceControls));
 
     const actionSection = element("section", "user-content-section");
-    actionSection.appendChild(element("h3", "user-content-section__title", "跑團按鈕（選填）"));
-    actionSection.appendChild(element("p", "user-content-note", "按鈕出現在跑團模式對應的分頁。說明用同名效果的內容；沒有同名效果時顯示全部效果。填了骰式時，跑團說明下方多一個「擲骰」按鈕。"));
+    actionSection.append(element("h3", "user-content-section__title", "跑團按鈕（選填）"),
+      element("p", "user-content-note", "填了骰式，跑團說明會多一個擲骰按鈕。"));
     const actionList = element("div", "user-content-list");
     const addAction = element("button", "user-content-add", "＋新增跑團按鈕");
     addAction.type = "button";
@@ -1170,12 +1182,6 @@
     actionSection.append(actionList, actionTools);
     content.appendChild(actionSection);
 
-    error = element("p", "app-dialog__number-error user-content-error");
-    error.id = "user-feat-error";
-    error.setAttribute("role", "alert");
-    content.appendChild(error);
-
-    let dialogControls = null;
     if (existing) {
       const remove = element("button", "user-content-delete", "刪除這個專長");
       remove.type = "button";
@@ -1185,16 +1191,37 @@
       content.appendChild(remove);
     }
 
+    // 錯誤摘要：儲存按鈕上方一行（視窗開好後移到按鈕列前面）；各欄位的錯誤另外寫在欄位正下方。
+    const summary = element("p", "user-content-error-summary");
+    summary.id = "user-feat-error";
+    summary.setAttribute("role", "alert");
+    content.appendChild(summary);
+
     draft.effects.forEach(effect => addEffectRow(effect));
     (draft.actions || []).forEach(action => addActionRow(action));
     fields.type.addEventListener("change", syncPrerequisite);
     syncPrerequisite();
+    syncResourceControls();
     syncLimits();
 
-    function fail(message, input) {
+    // 有沒有改過：開視窗時記下所有欄位的值，關閉前比對。
+    const snapshot = () => JSON.stringify([effectRows.length, actionRows.map(row => row.n),
+      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+    const initialSnapshot = snapshot();
+
+    function clearErrors() {
       content.querySelectorAll("[aria-invalid]").forEach(node => node.removeAttribute("aria-invalid"));
-      error.textContent = message;
+      content.querySelectorAll(".user-content-field-message[data-kind=\"error\"]").forEach(node => { node.hidden = true; node.textContent = ""; });
+      summary.textContent = "";
+    }
+
+    function fail(message, input) {
+      clearErrors();
+      summary.textContent = message;
+      const actions = content.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
+      if (actions && summary.nextElementSibling !== actions) actions.before(summary);
       if (input) {
+        setFieldMessage(input, message, "error");
         input.setAttribute("aria-invalid", "true");
         input.focus();
       }
@@ -1202,11 +1229,11 @@
     }
 
     function readDraft() {
-      content.querySelectorAll("[aria-invalid]").forEach(node => node.removeAttribute("aria-invalid"));
-      error.textContent = "";
+      clearErrors();
       const stripControls = text => text.replace(TEXT_CONTROL_CHARS_GLOBAL, "");
       const name = stripControls(fields.name.value).trim();
       if (!name || name.length > LIMITS.name || CONTROL_CHARS.test(name)) return fail(`請填寫 1～${LIMITS.name} 字的專長名稱。`, fields.name);
+      // 同名只在這裡擋（存檔與匯入照常接受）。
       if (state.feats.some(feat => feat.id !== existing?.id && feat.name === name) || isBuiltInFeatName(name)) return fail("已有同名的專長。", fields.name);
       const type = fields.type.value;
       const feat = { id: existing?.id || createFeatId(), name, type };
@@ -1230,21 +1257,29 @@
       if (Object.keys(grants).length) feat.proficiencies = grants;
       const effectNames = new Set();
       feat.effects = [];
+      const budgetFull = featTextUsed() >= featBudget();
       for (const [index, row] of effectRows.entries()) {
         const effectName = stripControls(row.name.value).trim();
         const text = stripControls(row.text.value.replace(/\r\n?/gu, "\n")).trim();
         if (!effectName) return fail(`第 ${index + 1} 項效果的名稱不能空白。`, row.name);
-        if (effectName.length > LIMITS.name) return fail(`第 ${index + 1} 項效果的名稱最多 ${LIMITS.name} 字。`, row.name);
         if (effectNames.has(effectName)) return fail(`第 ${index + 1} 項效果的名稱和前面的效果重複。`, row.name);
-        if (!text) return fail(`第 ${index + 1} 項效果的說明不能空白。`, row.text);
-        if (text.length > LIMITS.effectText) return fail(`第 ${index + 1} 項效果的說明最多 ${LIMITS.effectText} 字。`, row.text);
+        // 合計已經用完時，空白的說明是合計的問題，不是這一項沒寫。
+        if (!text) return fail(budgetFull ? `${budgetMessage()}，請縮短其他效果的說明，或刪掉這一項。` : `第 ${index + 1} 項效果的說明不能空白。`, row.text);
         effectNames.add(effectName);
         feat.effects.push({ name: effectName, text });
       }
       const used = featTextLength(feat);
-      if (used > LIMITS.featText) return fail(`效果說明合計最多 ${LIMITS.featText} 字（目前 ${used} 字）。`, effectRows[0]?.text);
-      if (otherText + used > LIMITS.totalText) {
-        return fail(`這張角色的自訂文字合計最多 ${LIMITS.totalText} 字（目前 ${otherText + used} 字）。`, effectRows[0]?.text);
+      if (used > featBudget()) return fail(`${budgetMessage()}（目前 ${used} 字），請縮短說明。`, effectRows[0]?.text);
+      if (resourceEnabled.input.checked) {
+        const kind = resourceFields.querySelector("input[type=radio]:checked")?.value || "fixed";
+        const count = Number(usesCount.value);
+        if (kind === "fixed" && (!Number.isInteger(count) || count < 1 || count > RESOURCE_MAX_USES)) return fail(`固定次數請填 1～${RESOURCE_MAX_USES}。`, usesCount);
+        const resourceName = stripControls(resourceLabel.value).trim();
+        feat.resource = {
+          uses: kind === "fixed" ? { kind, count } : kind === "ability" ? { kind, ability: usesAbility.value } : { kind: "proficiency" },
+          recover: { short: shortRecovery.value === "all" ? "all" : Number(shortRecovery.value) },
+          ...(resourceName ? { label: resourceName } : {})
+        };
       }
       const actions = [];
       for (const [index, row] of actionRows.entries()) {
@@ -1257,21 +1292,11 @@
           const parsed = parseDiceTemplate(diceText);
           if (!parsed.ok) return fail(`第 ${index + 1} 個跑團按鈕：${parsed.error}`, row.dice);
         }
-        actions.push({ mode: row.mode.value, label, level, ...(resourceEnabled.checked && row.useResource.checked ? { useResource: true } : {}),
+        actions.push({ n: row.n, mode: row.mode.value, label, level, ...(feat.resource && row.useResource.checked ? { useResource: true } : {}),
           ...(diceText ? { dice: diceText } : {}) });
       }
       if (actions.length) feat.actions = actions;
-      if (resourceEnabled.checked) {
-        const kind = resourceFields.querySelector("input[type=radio]:checked")?.value || "fixed";
-        const count = Number(usesCount.value);
-        if (kind === "fixed" && (!Number.isInteger(count) || count < 1 || count > RESOURCE_MAX_USES)) return fail(`固定次數請填 1～${RESOURCE_MAX_USES}。`, usesCount);
-        const resourceName = stripControls(resourceLabel.value).trim();
-        feat.resource = {
-          uses: kind === "fixed" ? { kind, count } : kind === "ability" ? { kind, ability: usesAbility.value } : { kind: "proficiency" },
-          recover: { short: shortRecovery.value === "all" ? "all" : Number(shortRecovery.value) },
-          ...(resourceName ? { label: resourceName } : {})
-        };
-      }
+      if (actionSeq > 0) feat.actionSeq = actionSeq;
       return normalizeFeat(feat) ? feat : fail("專長資料不正確，請檢查各欄位。", fields.name);
     }
 
@@ -1284,6 +1309,15 @@
       },
       initialFocus: "content", dismissOnBackdrop: false,
       cancelLabel: "取消", confirmLabel: "儲存專長",
+      // Esc、✕、取消：有修改時先問。
+      async confirmClose() {
+        if (snapshot() === initialSnapshot) return true;
+        const decision = await globalScope.AppDialog.requestDecision({
+          title: "放棄這次的修改？", message: "還沒儲存的修改會消失。",
+          actions: [{ label: "繼續編輯", value: false }, { label: "放棄修改", intent: "danger", value: true }]
+        });
+        return decision === true;
+      },
       resolveConfirm() {
         const feat = readDraft();
         if (!feat) return false;
@@ -1309,8 +1343,9 @@
   function showManager(trigger) {
     return globalScope.AppDialog.showContent({
       title: "自訂專長", variant: "user-feats", trigger, initialFocus: "content",
-      message: "自己寫的專長會出現在對應類別的專長選單最後，標「自訂」。自訂專長只存在這張角色裡。",
-      showActions: false,
+      message: "選單裡標「［自訂］」，排在同類別最後。",
+      // 連點「儲存專長」時，多出來的那一下會落在剛重新打開的清單外圍：清單不因點背景而關閉。
+      showActions: false, dismissOnBackdrop: false,
       renderContent(body, dialog) {
         const list = element("ul", "user-content-manager");
         if (!state.feats.length) list.appendChild(element("li", "user-content-manager__empty", "還沒有自訂專長。"));

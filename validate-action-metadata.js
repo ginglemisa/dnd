@@ -4637,7 +4637,7 @@ const USER_FEAT_ACTION_ID = "user-feat-act0test";
 function userFeatFixture(name = "雙持防禦") {
   return { version: 1, feats: [{ id: USER_FEAT_ACTION_ID, name, type: "general",
     effects: [{ name: "格擋", text: "反應：AC +2。" }, { name: "追擊", text: "附贈動作攻擊一次。" }],
-    actions: [{ mode: "reaction", label: "格擋", level: 4 }, { mode: "bonus", label: "猛衝", level: 6 }] }] };
+    actionSeq: 2, actions: [{ n: 1, mode: "reaction", label: "格擋", level: 4 }, { n: 2, mode: "bonus", label: "猛衝", level: 6 }] }] };
 }
 
 async function verifyUserFeatActions(browser, url) {
@@ -4663,6 +4663,15 @@ async function verifyUserFeatActions(browser, url) {
     assert.equal(await page.evaluate(id => TabletopMode.getTabletopActionPreferences().hiddenKeys.includes(`official:reaction:${id}-a1`), id), true,
       "the hidden preference still names the renamed feat's button");
     await page.evaluate(id => TabletopMode.setTabletopActionHidden(`official:reaction:${id}-a1`, false), id);
+    // 刪掉前面的按鈕：後面按鈕的序號（key）與隱藏偏好不變。
+    await page.evaluate(id => TabletopMode.setTabletopActionHidden(`official:bonus:${id}-a2`, true), id);
+    const withoutFirst = userFeatFixture();
+    withoutFirst.feats[0].actions = withoutFirst.feats[0].actions.slice(1);
+    await load(6, withoutFirst);
+    assert.deepEqual((await read())[1].map(([key, label]) => [key, label]), [[`${id}-a2`, "猛衝"]], "deleting an earlier button keeps the later button's key");
+    assert.equal(await page.evaluate(id => TabletopMode.getTabletopActionPreferences().hiddenKeys.includes(`official:bonus:${id}-a2`), id), true,
+      "the later button's hidden preference still applies");
+    await page.evaluate(id => TabletopMode.setTabletopActionHidden(`official:bonus:${id}-a2`, false), id);
     await load(6, userFeatFixture(), { "feat-choice-fighter-level-4": "" });
     assert.deepEqual(await read(), [[], []], "an unselected custom feat adds no buttons");
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "6", race: "human", background: "soldier", "feat-choice-fighter-level-4": "user-feat-act0test" }));
@@ -4761,15 +4770,15 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.equal((await menu("feat-choice-fighter-level-16")).some(([value]) => value === "user-feat-epicboon"), false, "a custom epic boon is not listed below level 19");
     await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "19", __userContent: content }), [base, content]);
     assert.deepEqual(await menu("feat-choice-fighter-level-19"), [
-      ["user-feat-origin01", "夜行者(起源・自訂)"], ["user-feat-dexterty", "雙持防禦(通用・自訂)"], ["user-feat-heavyarm", "鐵壁(通用・自訂)"], ["user-feat-casterxx", "法術專注(通用・自訂)"],
-      ["user-feat-epicboon", "命運之賜(傳奇恩惠・自訂)"], ["user-feat-repeat01", "百鍊(通用・自訂)"]
-    ], "level 19 lists every custom feat except the style feat (origin feats included, like built-ins), labelled (類別・自訂)");
+      ["user-feat-origin01", "［自訂］夜行者(起源)"], ["user-feat-dexterty", "［自訂］雙持防禦(通用)"], ["user-feat-heavyarm", "［自訂］鐵壁(通用)"], ["user-feat-casterxx", "［自訂］法術專注(通用)"],
+      ["user-feat-epicboon", "［自訂］命運之賜(傳奇恩惠)"], ["user-feat-repeat01", "［自訂］百鍊(通用)"]
+    ], "level 19 lists every custom feat except the style feat (origin feats included, like built-ins), labelled ［自訂］名稱(類別)");
     assert.equal(await page.evaluate(() => {
       const values = Array.from(document.getElementById("feat-choice-fighter-level-19").options, option => option.value).filter(Boolean);
       return values.findIndex(value => value.startsWith("user-")) === values.length - 6;
     }), true, "custom feats come after every built-in feat");
-    assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "旋風架式(戰鬥風格・自訂)"]], "custom style feats join the fighting style menu");
-    assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "夜行者(起源・自訂)"]], "custom origin feats join the human origin menu");
+    assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "［自訂］旋風架式(戰鬥風格)"]], "custom style feats join the fighting style menu");
+    assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "［自訂］夜行者(起源)"]], "custom origin feats join the human origin menu");
     // 可重複：不可重複的專長選兩次會警示，可重複的不會。
     const duplicates = picks => page.evaluate(([base, content, picks]) => {
       applyStateObject({ ...base, class: "fighter", level: "8", __userContent: content, "feat-choice-fighter-level-4": picks[0], "feat-choice-fighter-level-6": picks[1] });
@@ -4780,7 +4789,7 @@ async function verifyUserFeatEligibility(browser, url) {
     // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
     await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
       __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);
-    assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "夜行者(自訂)"]], "manual rows name custom feats with the 自訂 tag");
+    assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "［自訂］夜行者"]], "manual rows put the 自訂 tag in front of the name");
     assert.equal(await page.locator("#feat-0-desc .feat-desc-title").textContent(), "夜行者");
     // 自訂背景：起源專長清單也列出自訂起源專長，背景說明顯示名稱。
     await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", background: "custom", __userContent: content,
@@ -4790,7 +4799,7 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：夜行者/u, "the background panel names the custom feat");
     await page.evaluate(() => { void CustomBackground.open(); });
     assert.deepEqual(await page.locator("#custom-background-feat option").evaluateAll(options => options.filter(option => option.value.startsWith("user-")).map(option => option.textContent)),
-      ["夜行者(起源・自訂)"], "the custom background origin feat list includes custom origin feats");
+      ["［自訂］夜行者(起源)"], "the custom background origin feat list includes custom origin feats");
     await page.locator('.app-dialog[data-variant="custom-background"] .app-dialog__button--secondary').click();
     assert.deepEqual(errors, [], "user feat eligibility errors");
   } finally {
@@ -4804,17 +4813,22 @@ function verifyUserDiceTemplates() {
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
   const { parseDiceTemplate, resolveDiceTemplate, substituteUserText, describeUserText, normalize } = context.window.UserContent;
-  const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6"];
+  const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6", "１ｄ８＋｛感知｝", "1d8－2"];
   for (const template of accepted) assert.equal(parseDiceTemplate(template).ok, true, `${template} parses`);
   const rejected = {
     "1d7": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
     "1d{感知}": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
-    "{foo}": "不認得「{foo}」。可用的名稱：{熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
-    "1d8+{法術DC}": "不認得「{法術DC}」。可用的名稱：{熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
+    "{foo}": "不認得「{foo}」。",
+    "1d8+{法術DC}": "不認得「{法術DC}」。",
+    "d6": "骰子前面要寫骰數，例如 1d6。",
+    "1d8+d4": "骰子前面要寫骰數，例如 1d6。",
+    "1d8+": "＋、－ 後面要接數字或骰子。",
+    "1d8++2": "＋、－ 後面要接數字或骰子。",
+    "1d8-": "＋、－ 後面要接數字或骰子。",
     "{感知}+1d8": "骰式要從骰子開始，例如 1d8+{感知}。",
     "+1d8": "骰式要從骰子開始，例如 1d8+{感知}。",
-    "1d8*2": "骰式只能用數字、d、+、- 和 {熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
-    "1d8+(2)": "骰式只能用數字、d、+、- 和 {熟練}、{力量}、{敏捷}、{體質}、{智力}、{感知}、{魅力}、{等級}、{法術攻擊}。",
+    "1d8*2": "骰式只能用數字、d、＋、－ 和下方的名稱。",
+    "1d8+(2)": "骰式只能用數字、d、＋、－ 和下方的名稱。",
     "21d6": "骰數請填 1～20，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。",
     "0d6": "骰數請填 1～20，或用 {熟練}、{等級} 等名稱，例如 {熟練}d6。",
     "1d8+100": "骰式裡的數字請填 0～99。",
@@ -4846,7 +4860,7 @@ function verifyUserDiceTemplates() {
   assert.equal(describeUserText(text), "DC 8+熟練加值+感知調整值，1d8+力量調整值、熟練加值d6；感知調整值、法術豁免難度、8＋熟練加值＋感知調整值、{未知}");
   // 存檔：按鈕的 dice 用同一個解析檢查，不合格整份拒絕；合格的照存。
   const withDice = dice => ({ version: 1, feats: [{ id: "user-feat-dicetest", name: "擲骰", type: "general", effects: [{ name: "效果", text: "說明" }],
-    actions: [{ mode: "bonus", label: "擲骰", level: 1, dice }] }] });
+    actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲骰", level: 1, dice }] }] });
   assert.equal(normalize(withDice("1d8+{感知}"))?.feats[0].actions[0].dice, "1d8+{感知}");
   for (const dice of ["1d7", "{foo}", "{感知}+1d8", "1d8*2", "1d8".padEnd(41, "+"), 3, "", null]) {
     assert.equal(normalize(withDice(dice)), null, `dice ${JSON.stringify(dice)} rejects the whole custom content`);
@@ -4865,8 +4879,8 @@ async function verifyUserFeatDice(browser, url) {
   page.on("pageerror", error => errors.push(String(error)));
   const content = { version: 1, feats: [{ id: "user-feat-dicefeat", name: "銳眼", type: "general",
     effects: [{ name: "銳眼之擊", text: "額外造成 1d6+{感知} 傷害，DC {DC感知}。" }, { name: "蠻力", text: "力量擲骰。" }, { name: "法擊", text: "法術攻擊。" }],
-    actions: [{ mode: "bonus", label: "銳眼之擊", level: 1, dice: "1d8+{感知}" }, { mode: "action", label: "蠻力", level: 1, dice: "{力量}d6+2" },
-      { mode: "reaction", label: "法擊", level: 1, dice: "1d20+{法術攻擊}" }] }] };
+    actionSeq: 3, actions: [{ n: 1, mode: "bonus", label: "銳眼之擊", level: 1, dice: "1d8+{感知}" }, { n: 2, mode: "action", label: "蠻力", level: 1, dice: "{力量}d6+2" },
+      { n: 3, mode: "reaction", label: "法擊", level: 1, dice: "1d20+{法術攻擊}" }] }] };
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
   const open = async (mode, key) => {
     await page.click(`#tabletop-action-tab-${mode}`);
@@ -4933,8 +4947,8 @@ async function verifyUserFeatResourceUse(browser, url) {
   const content = { version: 1, feats: [{ id: "user-feat-usefeat1", name: "銳眼", type: "general",
     effects: [{ name: "銳眼之擊", text: "額外造成傷害。" }, { name: "蠻力", text: "用力。" }],
     resource: { uses: { kind: "fixed", count: 3 }, recover: { short: 0 } },
-    actions: [{ mode: "bonus", label: "銳眼之擊", level: 1, useResource: true, dice: "1d8+{感知}" },
-      { mode: "action", label: "蠻力", level: 1, useResource: true, dice: "{力量}d6+2" }] }] };
+    actionSeq: 2, actions: [{ n: 1, mode: "bonus", label: "銳眼之擊", level: 1, useResource: true, dice: "1d8+{感知}" },
+      { n: 2, mode: "action", label: "蠻力", level: 1, useResource: true, dice: "{力量}d6+2" }] }] };
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
   const open = async (mode, optionKey) => {
     await page.click(`#tabletop-action-tab-${mode}`);

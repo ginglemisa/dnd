@@ -8167,7 +8167,7 @@ function userFeatContent() {
     { id: "user-feat-guard001", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] }, repeatable: true,
       effects: [{ name: "屬性提升", text: "敏捷 +1（最高 20）。" }, { name: "格擋", text: "雙持武器時 AC +1，DC {DC敏捷}。" }],
       resource: { uses: { kind: "proficiency" }, recover: { short: 1 }, label: "格擋次數" },
-      actions: [{ mode: "reaction", label: "格擋", level: 4, useResource: true, dice: "1d4+{敏捷}" }] },
+      actionSeq: 1, actions: [{ n: 1, mode: "reaction", label: "格擋", level: 4, useResource: true, dice: "1d4+{敏捷}" }] },
     { id: "user-feat-unused01", name: "沒用到", type: "general", prerequisite: { armor: "shield" }, proficiencies: { skills: 2, tools: 1 }, effects: [{ name: "效果", text: "不會分享。" }] }
   ] };
 }
@@ -8223,7 +8223,7 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.equal(rendered.subtitle, "起源專長・自訂");
     assert.match(await page.locator("#derived-feat-fighter-level-4-desc").textContent(), /雙持武器時 AC \+1，DC 8＋熟練加值＋敏捷調整值。/u,
       "names in a custom feat's text read as words on the sheet");
-    assert.equal(rendered.option, "<i>夜行者</i>(起源・自訂)");
+    assert.equal(rendered.option, "［自訂］<i>夜行者</i>(起源)");
 
     // 不合格的自訂內容：任何一處超過上限或格式不對就整份拒絕。
     const rejected = await page.evaluate(() => {
@@ -8254,27 +8254,27 @@ async function verifyUserFeatPersistence(browser, url) {
         resourceShort: { version: 1, feats: [feat("resshort", { resource: { uses: { kind: "proficiency" }, recover: { short: 2 } } })] },
         resourceLong: { version: 1, feats: [feat("reslongx", { resource: { uses: { kind: "proficiency" }, recover: { short: 0, long: 1 } } })] },
         resourceLabel: { version: 1, feats: [feat("reslabel", { resource: { uses: { kind: "proficiency" }, recover: { short: 0 }, label: long(13) } })] },
-        useWithoutResource: { version: 1, feats: [feat("usenores", { actions: [{ mode: "bonus", label: "用", level: 1, useResource: true }] })] },
+        useWithoutResource: { version: 1, feats: [feat("usenores", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "用", level: 1, useResource: true }] })] },
+        actionWithoutNumber: { version: 1, feats: [feat("actnonum", { actionSeq: 1, actions: [{ mode: "bonus", label: "用", level: 1 }] })] },
+        actionNumberOverSeq: { version: 1, feats: [feat("actovers", { actionSeq: 1, actions: [{ n: 2, mode: "bonus", label: "用", level: 1 }] })] },
+        actionNumberRepeated: { version: 1, feats: [feat("actrepea", { actionSeq: 2, actions: [{ n: 1, mode: "bonus", label: "用", level: 1 }, { n: 1, mode: "action", label: "擲", level: 1 }] })] },
         grantTooMany: { version: 1, feats: [feat("grantmax", { proficiencies: { skills: 7 } })] },
         grantLanguage: { version: 1, feats: [feat("grantlan", { proficiencies: { languages: 1 } })] },
         grantEmpty: { version: 1, feats: [feat("grantemp", { proficiencies: {} })] },
         grantZero: { version: 1, feats: [feat("grantzer", { proficiencies: { tools: 0 } })] },
-        sameNames: { version: 1, feats: [feat("samename", { name: "同名" }), feat("samenam2", { name: " 同名" })] },
-        builtInName: { version: 1, feats: [feat("builtinn", { name: "警覺" })] },
-        builtInNameSpaced: { version: 1, feats: [feat("builtins", { name: " 熟習 " })] },
         fightingStyleNotTrue: { version: 1, feats: [feat("fstylexx", { prerequisite: { fightingStyle: "yes" } })] },
         originFightingStyle: { version: 1, feats: [feat("fstyleor", { type: "origin", prerequisite: { fightingStyle: true } })] },
         toolPrerequisite: { version: 1, feats: [feat("toolxxxx", { prerequisite: { tool: "盜賊工具" } })] },
-        actionLevel: { version: 1, feats: [feat("action21", { actions: [{ mode: "reaction", label: "格擋", level: 21 }] })] },
-        actionMode: { version: 1, feats: [feat("actionmd", { actions: [{ mode: "free", label: "格擋", level: 4 }] })] },
-        tooManyActions: { version: 1, feats: [feat("actions5", { actions: Array.from({ length: 5 }, () => ({ mode: "action", label: "按鈕", level: 1 })) })] },
+        actionLevel: { version: 1, feats: [feat("action21", { actionSeq: 1, actions: [{ n: 1, mode: "reaction", label: "格擋", level: 21 }] })] },
+        actionMode: { version: 1, feats: [feat("actionmd", { actionSeq: 1, actions: [{ n: 1, mode: "free", label: "格擋", level: 4 }] })] },
+        tooManyActions: { version: 1, feats: [feat("actions5", { actionSeq: 5, actions: Array.from({ length: 5 }, (_, index) => ({ n: index + 1, mode: "action", label: "按鈕", level: 1 })) })] },
         controlChars: { version: 1, feats: [feat("controlx", { effects: [{ name: "效果", text: "說\u0000明" }] })] },
-        diceSides: { version: 1, feats: [feat("dicesid1", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "1d7" }] })] },
-        diceUnknownName: { version: 1, feats: [feat("dicename", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "{foo}" }] })] },
-        diceFirstTerm: { version: 1, feats: [feat("dicefrst", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "{感知}+1d8" }] })] },
-        diceOperator: { version: 1, feats: [feat("diceoper", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "1d8*2" }] })] },
-        diceTooLong: { version: 1, feats: [feat("dicelong", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: "1d8".padEnd(41, "+") }] })] },
-        diceNotString: { version: 1, feats: [feat("dicenums", { actions: [{ mode: "bonus", label: "擲", level: 1, dice: 8 }] })] },
+        diceSides: { version: 1, feats: [feat("dicesid1", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: "1d7" }] })] },
+        diceUnknownName: { version: 1, feats: [feat("dicename", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: "{foo}" }] })] },
+        diceFirstTerm: { version: 1, feats: [feat("dicefrst", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: "{感知}+1d8" }] })] },
+        diceOperator: { version: 1, feats: [feat("diceoper", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: "1d8*2" }] })] },
+        diceTooLong: { version: 1, feats: [feat("dicelong", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: "1d8+1".padEnd(41, "1") }] })] },
+        diceNotString: { version: 1, feats: [feat("dicenums", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: 8 }] })] },
         emptyEffects: { version: 1, feats: [feat("emptyeff", { effects: [] })] },
         newerVersion: { version: 2, feats: [] },
         subclasses: { version: 1, feats: [], subclasses: [{ id: "user-sc-aaaaaaaa" }] },
@@ -8288,12 +8288,15 @@ async function verifyUserFeatPersistence(browser, url) {
       }
       const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: value }); return true; } catch (_error) { return false; } };
       result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: `${long(11)}${index}`,
-        effects: [{ name: long(12), text: long(500) }, { name: "乙", text: long(500) }], actions: Array.from({ length: 4 }, () => ({ mode: "bonus", label: long(12), level: 20 })) })) });
+        effects: [{ name: long(12), text: long(500) }, { name: "乙", text: long(500) }], actionSeq: 999, actions: Array.from({ length: 4 }, (_, index) => ({ n: 996 + index, mode: "bonus", label: long(12), level: 20 })) })) });
+      // 同名只在編輯視窗擋：和內建專長同名（含前後空白）、同角色兩個同名，存檔與匯入照常接受。
+      result.sameNamesAccepted = accepts({ version: 1, feats: [feat("builtinn", { name: "警覺" }), feat("builtins", { name: " 熟習 " }),
+        feat("samename", { name: "同名" }), feat("samenam2", { name: " 同名" })] });
       result.empty = accepts({ version: 1, feats: [] }) && accepts({ version: 1, feats: [], subclasses: [] });
       return result;
     });
     for (const [name, outcome] of Object.entries(rejected)) {
-      if (name === "exactLimits" || name === "empty") assert.equal(outcome, true, `${name} is accepted`);
+      if (["exactLimits", "empty", "sameNamesAccepted"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
       else assert.equal(outcome, "rejected", `${name}: invalid custom content is rejected`);
     }
 
@@ -8308,6 +8311,17 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before, "a rejected import leaves the autosave untouched");
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), content, "a rejected import leaves the custom feats untouched");
 
+    // 和內建專長同名的自訂專長：匯入（解析＋套用）照常成功，和內建的「警覺」並列，選單標［自訂］。
+    assert.deepEqual(await page.evaluate(() => {
+      const state = parseCharacterStateJson(JSON.stringify({ class: "fighter", level: "4", race: "human", background: "soldier",
+        "feat-choice-fighter-level-4": "user-feat-alertdup",
+        __userContent: { version: 1, feats: [{ id: "user-feat-alertdup", name: "警覺", type: "general", effects: [{ name: "效果", text: "說明" }] }] } }));
+      applyStateObject(state);
+      return [document.getElementById("feat-choice-fighter-level-4").value,
+        document.querySelector('#derived-feat-fighter-level-4 option[value="user-feat-alertdup"]').textContent,
+        document.querySelector('#derived-feat-fighter-level-4 option[value="警覺"]').textContent];
+    }), ["user-feat-alertdup", "［自訂］警覺(通用)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
+
     // 兩套專長：自行管理那套選了自訂專長，存檔後兩套都帶得回。
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
       __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }, { type: "origin", value: "user-feat-nightow1" }] }));
@@ -8315,7 +8329,7 @@ async function verifyUserFeatPersistence(browser, url) {
     await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => [collectManagedFeatRows().map(row => row.value), document.getElementById("feat-choice-fighter-level-4").value,
       document.querySelector('#feat-0 option:checked').textContent]),
-      [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦(自訂)"], "both feat sets keep their custom feats");
+      [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "［自訂］雙持防禦"], "both feat sets keep their custom feats");
 
     // 換到沒有 __userContent 的角色：自訂專長全部拿下；指向不存在自訂專長的舊值放「其他」並標（舊資料），不清掉。
     const cleared = await page.evaluate(() => {
@@ -8374,8 +8388,13 @@ async function verifyUserFeatDialogs(browser, url) {
   const manager = page.locator('.app-dialog[data-variant="user-feats"]');
   const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
   const error = editor.locator("#user-feat-error");
+  const fieldMessage = id => page.evaluate(id => {
+    const message = document.getElementById(`${id}-message`);
+    return message && !message.hidden ? message.textContent : "";
+  }, id);
   const activeId = () => page.evaluate(() => document.activeElement?.id || "");
   const save = () => editor.locator(".app-dialog__button--primary").click();
+  const discardPrompt = page.getByRole("alertdialog").filter({ hasText: "放棄這次的修改？" });
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
@@ -8385,29 +8404,59 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator(".user-content-add").click();
     await editor.waitFor();
     assert.equal(await activeId(), "user-feat-name", "the editor opens on the name field");
+    assert.equal(await editor.locator(".user-content-intro").textContent(), "自訂專長只存在這張角色裡；網站不會自動計算效果或改屬性。");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("user-feat-name").maxLength, document.querySelector(".user-content-item textarea").maxLength,
       document.querySelector(".user-content-field__head .user-content-counter").textContent]), [12, 1000, "0／12"], "inputs limit their length and show 已輸入／上限");
     assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-feat-editor"] input, .app-dialog[data-variant="user-feat-editor"] select, .app-dialog[data-variant="user-feat-editor"] textarea'))
       .every(control => control.dataset.stateTransient === "true")), true, "editor controls never enter the character data");
+    // 沒有修改時 Esc 直接關，不問。
+    await page.keyboard.press("Escape");
+    await manager.waitFor();
+    assert.equal(await discardPrompt.count(), 0, "an untouched editor closes without asking");
+    await manager.locator(".user-content-add").click();
+    await editor.waitFor();
 
+    // 錯誤：寫在出錯欄位正下方，儲存按鈕上方另有一行摘要；焦點到第一個錯的欄位。
     await save();
     assert.equal(await error.textContent(), "請填寫 1～12 字的專長名稱。");
+    assert.equal(await fieldMessage("user-feat-name"), "請填寫 1～12 字的專長名稱。", "the error sits under its field");
+    assert.equal(await error.evaluate(summary => summary.nextElementSibling?.classList.contains("app-dialog__actions")), true, "the summary sits right above the buttons");
     assert.deepEqual([await activeId(), await page.getAttribute("#user-feat-name", "aria-invalid")], ["user-feat-name", "true"], "the first invalid field takes focus");
+    assert.match(await page.getAttribute("#user-feat-name", "aria-describedby"), /user-feat-name-message/u);
     // 名稱不可和內建專長相同（前後空白不算）。
     await page.fill("#user-feat-name", " 警覺 ");
     await save();
-    assert.equal(await error.textContent(), "已有同名的專長。", "a built-in feat name is refused");
+    assert.equal(await error.textContent(), "已有同名的專長。", "a built-in feat name is refused in the editor");
+    // 貼上超過 12 字：截掉並在欄位下方說明。
+    await page.evaluate(() => {
+      const input = document.getElementById("user-feat-name");
+      input.value = "";
+      const data = new DataTransfer();
+      data.setData("text", "很長很長很長很長很長很長很長的名稱");
+      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+      input.value = "很長很長很長很長很長很長";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    assert.equal(await fieldMessage("user-feat-name"), "已截到 12 字", "a truncated paste is explained under the field");
     await page.fill("#user-feat-name", "雙持防禦");
+    assert.equal(await fieldMessage("user-feat-name"), "", "the truncation note clears on the next edit");
     await save();
     assert.equal(await error.textContent(), "第 1 項效果的名稱不能空白。");
     const firstEffect = editor.locator(".user-content-item").first();
     await firstEffect.locator("input").fill("格擋");
     await save();
     assert.equal(await error.textContent(), "第 1 項效果的說明不能空白。");
-    await firstEffect.locator("textarea").fill("字".repeat(1000));
-    await editor.locator(".user-content-section").first().locator(".user-content-add").click();
+    // 合計：每項 1000 字且不超過整個專長剩下的字數；用完時不能再新增效果，儲存時講合計。
+    const addEffect = editor.locator(".user-content-section").first().locator(".user-content-add");
+    await addEffect.click();
     const secondEffect = editor.locator(".user-content-item").nth(1);
-    assert.equal(await secondEffect.locator("textarea").evaluate(input => input.maxLength), 0, "the feat's 1000-character total leaves no room for a second effect");
+    await secondEffect.locator("input").fill("追擊");
+    await firstEffect.locator("textarea").fill("字".repeat(1000));
+    assert.deepEqual([await secondEffect.locator("textarea").evaluate(input => input.maxLength), await editor.locator(".user-content-totals").textContent(),
+      await addEffect.isDisabled(), await editor.locator(".user-content-tools").first().textContent()],
+      [0, "合計 1000／1000", true, "＋新增效果說明合計已達 1000 字"], "the feat total caps every effect and stops new effects");
+    await save();
+    assert.equal(await error.textContent(), "說明合計已達 1000 字，請縮短其他效果的說明，或刪掉這一項。", "an empty effect after the total is used up is explained by the total");
     await firstEffect.locator("textarea").fill("雙持武器時 AC +1。");
     assert.equal(await secondEffect.locator("textarea").evaluate(input => input.maxLength), 1000 - "雙持武器時 AC +1。".length, "room comes back when the first effect shrinks");
     await secondEffect.locator("input").fill("格擋");
@@ -8429,42 +8478,61 @@ async function verifyUserFeatDialogs(browser, url) {
     await save();
     assert.equal(await error.textContent(), "第 1 個跑團按鈕的名稱不能空白。");
     await actionLabel.fill("格擋");
-    // 骰式：選填、最多 40 字，預覽用角色卡目前的數值；不合格時預覽與底部錯誤都說明原因，焦點到骰式。
-    assert.deepEqual([await dice.getAttribute("maxlength"), await dicePreview.textContent()], ["40", "不擲骰（骰式是選填）。"]);
+    // 骰式：不截斷（超過 40 字照打、由檢查擋），錯誤訊息依狀況說明，只點名不認得的名稱；全形自動轉半形。
+    assert.deepEqual([await dice.getAttribute("maxlength"), await dicePreview.textContent()], [null, "不擲骰。"]);
+    for (const [template, message] of [
+      ["1d7", "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。"], ["d6", "骰子前面要寫骰數，例如 1d6。"], ["1d8+", "＋、－ 後面要接數字或骰子。"],
+      ["1d8++2", "＋、－ 後面要接數字或骰子。"], ["1d8+{foo}", "不認得「{foo}」。"], ["1d8+".padEnd(41, "1"), "骰式最多 40 字。"]
+    ]) {
+      await dice.fill(template);
+      assert.deepEqual([await dice.inputValue(), await dicePreview.textContent()], [template, message], `dice preview for ${template}`);
+    }
     await dice.fill("1d7");
-    assert.equal(await dicePreview.textContent(), "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。");
     await save();
     assert.equal(await error.textContent(), "第 1 個跑團按鈕：骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。");
     assert.equal(await page.evaluate(() => document.activeElement?.id.startsWith("user-feat-action-dice-")), true, "the invalid dice field takes focus");
+    await dice.fill("１ｄ８＋２");
+    assert.equal(await dicePreview.textContent(), "目前會擲：1d8+2", "full-width digits and signs are read as half-width");
     await dice.fill("{力量}d6");
     assert.equal(await action.locator(".user-content-note", { hasText: "屬性調整值可能是 0 或負數" }).isVisible(), true, "an ability used as a dice count shows a reminder");
     await dice.fill("1d8+");
     await action.getByRole("button", { name: "在骰式插入 {感知}" }).click();
     assert.equal(await dice.inputValue(), "1d8+{感知}", "name buttons insert at the cursor");
     assert.equal(await dicePreview.textContent(), "目前會擲：1d8（感知 +0）", "the preview substitutes the current sheet values");
-    await save();
+    // 連點儲存：第一下就停用，多的那一下不會把重新打開的清單關掉。
+    await editor.locator(".app-dialog__button--primary").dblclick();
     await editor.waitFor({ state: "detached" });
+    await page.waitForTimeout(300);
+    assert.equal(await manager.isVisible(), true, "a double click on save leaves the reopened list open");
+    assert.equal(await page.evaluate(() => UserContent.getState().feats.length), 1, "a double click saves once");
     assert.match(await manager.locator(".user-content-manager__item").textContent(), /雙持防禦\s*通用\s*未使用/u, "the saved feat is listed as unused");
     const saved = await page.evaluate(() => UserContent.getState().feats[0]);
     assert.deepEqual({ ...saved, id: saved.id.replace(/[a-z0-9]{8}$/u, "x") }, { id: "user-feat-x", name: "雙持防禦", type: "general", prerequisite: { abilities: ["dex"] },
-      effects: [{ name: "格擋", text: "雙持武器時 AC +1。" }, { name: "追擊", text: "**反應**：再 +1。" }], actions: [{ mode: "reaction", label: "格擋", level: 4, dice: "1d8+{感知}" }] });
+      effects: [{ name: "格擋", text: "雙持武器時 AC +1。" }, { name: "追擊", text: "**反應**：再 +1。" }],
+      actions: [{ n: 1, mode: "reaction", label: "格擋", level: 4, dice: "1d8+{感知}" }], actionSeq: 1 });
     assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__userContent.feats[0].name), "雙持防禦", "saving the editor saves the character");
     await manager.locator(".user-content-manager__close").click();
 
-    // 選單：自訂專長排在通用專長最後，標「(通用・自訂)」；選了之後清單顯示使用中、類別鎖住。
+    // 選單：自訂專長排在通用專長最後，「［自訂］名稱(類別)」；選了之後清單顯示使用位置（和專長列同一個字樣）、類別鎖住。
     const featId = saved.id;
-    assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "雙持防禦(通用・自訂)");
+    assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "［自訂］雙持防禦(通用)");
     await page.selectOption("#derived-feat-fighter-level-4", featId);
     assert.equal(await page.locator("#derived-feat-fighter-level-4-desc .feat-eligibility-warning").textContent(), "角色未達專長使用條件", "the dex prerequisite is checked");
+    const rowLabel = await page.locator('#feats-area label[for="derived-feat-fighter-level-4"]').textContent();
     await page.locator("#user-feat-manage").click();
-    assert.match(await manager.locator(".user-content-manager__usage").textContent(), /使用中：等級 4 專長/u);
+    assert.equal(await manager.locator(".user-content-manager__usage").textContent(), `使用中：${rowLabel}`, "the list names the place with the feat row's label");
     await manager.locator(".user-content-manager__edit").click();
     assert.equal(await page.locator("#user-feat-type").isDisabled(), true, "a feat in use cannot change category");
-    // 取消（Escape）不改任何東西。
+    // 有修改時 Esc 先問：繼續編輯留在視窗，放棄修改才關、不存。
     await page.fill("#user-feat-name", "不要存");
     await page.keyboard.press("Escape");
+    await discardPrompt.waitFor();
+    await discardPrompt.getByRole("button", { name: "繼續編輯" }).click();
+    assert.deepEqual([await editor.isVisible(), await page.inputValue("#user-feat-name")], [true, "不要存"], "continuing keeps the edit");
+    await editor.locator(".app-dialog__close").click();
+    await discardPrompt.getByRole("button", { name: "放棄修改" }).click();
     await manager.waitFor();
-    assert.equal(await page.evaluate(() => UserContent.getState().feats[0].name), "雙持防禦", "Escape discards the edit");
+    assert.equal(await page.evaluate(() => UserContent.getState().feats[0].name), "雙持防禦", "discarding keeps the saved feat");
     // 改名：選單文字跟著改，選擇保留。
     await manager.locator(".user-content-manager__edit").click();
     await page.fill("#user-feat-name", "雙持守護");
@@ -8474,7 +8542,7 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.deepEqual(await page.evaluate(id => [document.getElementById("derived-feat-fighter-level-4").value,
       document.querySelector(`#derived-feat-fighter-level-4 option[value="${id}"]`).textContent,
       document.querySelector(`#feat-choice-fighter-level-4 option[value="${id}"]`).textContent], featId),
-      [featId, "雙持守護(通用・自訂)", "雙持守護(通用・自訂)"], "renaming refreshes every menu and keeps the selection");
+      [featId, "［自訂］雙持守護(通用)", "［自訂］雙持守護(通用)"], "renaming refreshes every menu and keeps the selection");
 
     // 先決條件改成護甲訓練（下拉選一種）：只有選了護甲訓練時下拉可用；說明副標跟著改。
     await page.locator("#user-feat-manage").click();
@@ -8497,14 +8565,21 @@ async function verifyUserFeatDialogs(browser, url) {
     await page.fill("#user-feat-resource-count", "25");
     await save();
     assert.equal(await error.textContent(), "固定次數請填 1～20。");
+    assert.equal(await fieldMessage("user-feat-resource-count"), "固定次數請填 1～20。");
     await page.fill("#user-feat-resource-count", "2");
     await page.selectOption("#user-feat-resource-short", "all");
     await page.check('input[id^="user-feat-action-use-"]');
+    // 跑團按鈕的序號只增不減：刪掉第 1 個、新增一個，留下的是 2 號，新的是 3 號（不重用 1）。
+    await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
+    await editor.locator(".user-content-item--action").nth(1).locator('input[id^="user-feat-action-label-"]').fill("追擊");
+    await editor.locator(".user-content-item--action").first().locator(".user-content-item__remove").click();
+    await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
+    await editor.locator(".user-content-item--action").nth(1).locator('input[id^="user-feat-action-label-"]').fill("格擋");
     await save();
     await manager.waitFor();
     await manager.locator(".user-content-manager__close").click();
-    assert.deepEqual(await page.evaluate(() => { const feat = UserContent.getState().feats[0]; return [feat.resource, feat.actions[0].useResource]; }),
-      [{ uses: { kind: "fixed", count: 2 }, recover: { short: "all" } }, true], "the resource and the button's spend flag are saved");
+    assert.deepEqual(await page.evaluate(() => { const feat = UserContent.getState().feats[0]; return [feat.resource, feat.actions.map(action => [action.n, action.label]), feat.actionSeq]; }),
+      [{ uses: { kind: "fixed", count: 2 }, recover: { short: "all" } }, [[2, "追擊"], [3, "格擋"]], 3], "the resource saves and button numbers are never reused");
 
     // 儲存失敗（例如 LocalStorage 滿）：視窗留著、顯示錯誤，原設定保留。
     await page.locator("#user-feat-manage").click();
@@ -8516,10 +8591,10 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.equal(await page.evaluate(id => [UserContent.getState().feats[0].name, getFeatName(id)].join("/"), featId), "雙持守護/雙持守護", "a failed save keeps the previous feat");
     await page.evaluate(() => { window.saveAllFields = window.__realSaveAllFields; });
 
-    // 刪除使用中的專長：列出使用位置，取消不刪；確認後清掉選擇。
+    // 刪除使用中的專長：列出使用位置（和專長列同一個字樣），取消不刪；確認後清掉選擇。
     await editor.locator(".user-content-delete").click();
     const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
-    assert.match(await decision.textContent(), /目前用在：等級 4 專長。刪除後這些位置會改回未選擇/u, "the confirmation lists where the feat is used");
+    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇`, "u"), "the confirmation lists where the feat is used");
     await decision.getByRole("button", { name: "取消" }).click();
     assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");
     await editor.locator(".user-content-delete").click();
@@ -8548,22 +8623,24 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator(".user-content-manager__close").click();
     assert.equal(await page.evaluate(() => [UserContent.getState().feats.length, CustomBackground.getState().專長].join("/")), "1/user-feat-bgorigin", "the custom background keeps its feat");
 
-    // 上限：12 個自訂專長時不能再新增。
+    // 上限：12 個自訂專長時不能再新增；名稱太長用省略號，「編輯」不換行。
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier",
-      __userContent: { version: 1, feats: Array.from({ length: 12 }, (_, index) => ({ id: `user-feat-limit${String(index).padStart(3, "0")}`, name: `專長${index + 1}`, type: "general",
+      __userContent: { version: 1, feats: Array.from({ length: 12 }, (_, index) => ({ id: `user-feat-limit${String(index).padStart(3, "0")}`, name: `專長${index + 1}長長長長長長長`, type: "general",
         effects: [{ name: "效果", text: "說明" }] })) } }));
     await page.locator("#user-feat-manage").click();
     assert.deepEqual([await manager.locator(".user-content-add").isDisabled(), (await manager.locator(".user-content-manager__tools").textContent()).includes("最多 12 個自訂專長")],
       [true, true], "the add button stops at 12 custom feats");
     await manager.locator(".user-content-manager__close").click();
 
-    // 窄螢幕：視窗不橫向捲動。
+    // 窄螢幕：視窗不橫向捲動，「編輯」一行。
     await page.setViewportSize({ width: 360, height: 740 });
     await page.locator("#user-feat-manage").click();
+    assert.equal(await manager.locator(".user-content-manager__edit").first().evaluate(button => getComputedStyle(button).whiteSpace), "nowrap");
     await manager.locator(".user-content-manager__edit").first().click();
     await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
     assert.equal(await editor.locator(".app-dialog__body").evaluate(body => body.scrollWidth <= body.clientWidth), true, "the editor fits a 360px screen");
     await page.keyboard.press("Escape");
+    await discardPrompt.getByRole("button", { name: "放棄修改" }).click();
     assert.equal(await manager.locator(".app-dialog__body").evaluate(body => body.scrollWidth <= body.clientWidth), true, "the manager fits a 360px screen");
     await manager.locator(".user-content-manager__close").click();
     assert.equal(await page.locator("#feat-management-section .feat-section-heading").evaluate(heading => heading.scrollWidth <= heading.clientWidth), true,

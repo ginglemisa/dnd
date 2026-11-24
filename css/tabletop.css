@@ -1116,7 +1116,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 /* 自訂專長（user-content.js）：清單視窗 user-feats、編輯視窗 user-feat-editor。 */
 .user-content-form {
   display: grid;
-  gap: 0.9rem;
+  gap: 0.7rem;
   min-width: 0;
 }
 
@@ -1137,7 +1137,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 
 .user-content-field {
   display: grid;
-  gap: 0.35rem;
+  gap: 0.25rem;
   min-width: 0;
 }
 
@@ -1175,22 +1175,30 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 }
 
 .user-content-form textarea {
-  min-height: 7rem;
+  min-height: 5rem;
   resize: vertical;
 }
 
-.user-content-prerequisite,
+.user-content-box,
 .user-content-item {
   display: grid;
-  gap: 0.55rem;
+  gap: 0.3rem;
   min-width: 0;
   margin: 0;
-  padding: 0.7rem 0.8rem 0.8rem;
+  padding: 0.5rem 0.75rem 0.65rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
 
-.user-content-prerequisite legend,
+.user-content-item {
+  gap: 0.45rem;
+}
+
+.user-content-box[hidden] {
+  display: none;
+}
+
+.user-content-box legend,
 .user-content-item__legend {
   padding: 0 0.3rem;
   color: var(--text);
@@ -1201,8 +1209,8 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 .user-content-choice {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  min-height: 44px;
+  gap: 0.4rem;
+  min-height: 2.25rem;
   color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 700;
@@ -1215,17 +1223,37 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   margin: 0;
 }
 
-/* 「護甲訓練：」單選鈕後面接下拉，放不下時下拉換到下一行。 */
+/* 單選鈕或勾選框後面接同一行的附屬控制項（「護甲訓練：［下拉］」「固定［數字］次」），放不下時換到下一行。 */
 .user-content-choice-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 0.6rem;
+  gap: 0.15rem 0.5rem;
+  min-width: 0;
+}
+
+.user-content-choice-text {
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 700;
 }
 
 .user-content-form .user-content-choice-row :is(select, input[type="number"]) {
   width: auto;
-  min-width: 7rem;
+  min-width: 5.5rem;
+  min-height: 2.25rem;
+}
+
+/* 類別下拉與「可以重複取得」同一行，窄螢幕換行。 */
+.user-content-inline-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.4rem 1rem;
+}
+
+.user-content-inline-fields > .user-content-field {
+  flex: 1 1 12rem;
 }
 
 .user-content-resource-fields {
@@ -1240,15 +1268,19 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 
 .user-content-grant-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
 }
 
+.user-content-form .user-content-grant-grid input {
+  min-height: 2.25rem;
+}
+
+/* 六個屬性勾選框接在「屬性 13 以上」後面，桌機一行六個，窄螢幕自動換行。 */
 .user-content-abilities {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
-  gap: 0 0.6rem;
-  padding-left: 1.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.7rem;
 }
 
 .user-content-section {
@@ -1307,8 +1339,46 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   color: var(--danger);
 }
 
-.user-content-error:empty {
+/* 欄位正下方的訊息：錯誤用 --danger，「已截到 12 字」用一般提示色。 */
+.user-content-field-message {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.user-content-field-message[data-kind="error"] {
+  color: var(--danger);
+}
+
+.user-content-choice-row > .user-content-field-message {
+  flex-basis: 100%;
+}
+
+.user-content-field-message[hidden] {
   display: none;
+}
+
+/* 錯誤摘要：視窗開好後移到按鈕列上方。 */
+.user-content-error-summary {
+  margin: 0;
+  padding: 0.45rem 1rem 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.user-content-error-summary:empty {
+  display: none;
+}
+
+.user-content-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
 }
 
 /* 跑團按鈕的骰式：可用名稱是一排小按鈕（點了插入），下面是即時預覽。 */
@@ -1364,11 +1434,21 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.2rem 0.7rem;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
+/* 名稱太長用省略號，「編輯」不換行。 */
 .user-content-manager__name {
-  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-content-manager__edit {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .user-content-manager__type,
