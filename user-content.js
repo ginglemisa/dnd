@@ -1049,9 +1049,14 @@
   }
 
   // 字數提示：「已輸入／上限」（超過上限時變紅，骰式欄位不截斷、照打）。
+  // 輸入框 → 字數提示（必填欄位空白時變警示色，並由 aria-describedby 指過來）。
+  const counters = new WeakMap();
+
   function counter(input, limit) {
     const output = element("span", "user-content-counter");
     output.setAttribute("aria-hidden", "true");
+    if (input.id) output.id = `${input.id}-counter`;
+    counters.set(input, output);
     const update = () => {
       const max = limit();
       output.textContent = `${input.value.length}／${max}`;
@@ -1338,24 +1343,24 @@
     const content = element("div", "user-content-form");
     content.appendChild(element("p", "user-content-intro", "自訂專長只存在這張角色裡；網站不會自動計算效果或改屬性。"));
 
+    // 名稱（寬）與類別（窄）同一列，比例同數值頁的「職業｜等級」；「可以重複取得」在下一行。
     fields.name = textInput("user-feat-name", draft.name, LIMITS.name);
     const nameCounter = counter(fields.name, () => LIMITS.name);
-    content.appendChild(labeled("專長名稱", fields.name, nameCounter.output));
-
-    // 類別與「可以重複取得」同一行。
     fields.type = selectInput("user-feat-type", featTypes().map(type => [type, featTypeShort(type)]), draft.type);
-    const typeNote = element("p", "user-content-note", inUse ? "使用中，不能改類別。" : "類別決定出現在哪些專長選單。");
-    typeNote.id = "user-feat-type-note";
-    fields.type.setAttribute("aria-describedby", typeNote.id);
     // 換類別會讓已選的位置對不上（選單只列同類別），使用中的專長先鎖住。
     fields.type.disabled = inUse;
-    const typeField = labeled("類別", fields.type);
-    typeField.appendChild(typeNote);
+    const nameRow = element("div", "user-content-name-row");
+    nameRow.append(labeled("專長名稱", fields.name, nameCounter.output), labeled("類別", fields.type));
+    content.appendChild(nameRow);
+    if (inUse) {
+      const typeNote = element("p", "user-content-note", "使用中，不能改類別。");
+      typeNote.id = "user-feat-type-note";
+      fields.type.setAttribute("aria-describedby", typeNote.id);
+      content.appendChild(typeNote);
+    }
     const repeatable = choice("checkbox", { id: "user-feat-repeatable", checked: draft.repeatable === true, text: "可以重複取得" });
     fields.repeatable = repeatable.input;
-    const typeRow = element("div", "user-content-inline-fields");
-    typeRow.append(typeField, repeatable.row);
-    content.appendChild(typeRow);
+    content.appendChild(repeatable.row);
 
     // 先決條件：條件清單（每列一個條件＋移除鈕），兩個以上條件時上方有「全部符合／任一符合」。附屬的勾選框、下拉放在同一行。
     const prerequisiteBox = element("fieldset", "user-content-box user-content-prerequisite");
@@ -1370,10 +1375,11 @@
     addCondition.type = "button";
     addCondition.addEventListener("click", () => addConditionRow(null, true));
     const conditionLimitNote = element("span", "user-content-note", `最多 ${PREREQUISITE_MAX} 個條件`);
+    // 沒有條件時只有一行「沒有先決條件 ［＋新增條件］」。
+    const conditionEmpty = element("span", "user-content-choice-text", "沒有先決條件");
     const conditionTools = element("div", "user-content-tools");
-    conditionTools.append(addCondition, conditionLimitNote);
-    const conditionEmpty = element("p", "user-content-note", "沒有條件：達到類別的等級就能選。");
-    prerequisiteBox.append(modeRow, conditionList, conditionEmpty, conditionTools);
+    conditionTools.append(conditionEmpty, addCondition, conditionLimitNote);
+    prerequisiteBox.append(modeRow, conditionList, conditionTools);
     const prerequisiteNote = element("p", "user-content-note", "只有通用專長與傳奇恩惠能設定先決條件。");
     content.append(prerequisiteBox, prerequisiteNote);
     let conditionRows = [];
@@ -1411,7 +1417,7 @@
       if (known) {
         row.kind = selectInput(`user-feat-condition-${index}`, Object.entries(PREREQUISITE_KINDS), condition?.kind || "ability");
         attachFieldMessage(row.kind);
-        row.abilityGroup = element("div", "user-content-abilities user-content-condition__abilities");
+        row.abilityGroup = element("div", "user-content-abilities user-content-abilities--grid user-content-condition__abilities");
         row.abilities = ABILITIES.map(([id, labelText]) => {
           const check = choice("checkbox", { id: `user-feat-condition-${index}-${id}`, value: id, checked: Boolean(condition?.abilities?.includes(id)), text: labelText });
           row.abilityGroup.appendChild(check.row);
@@ -1446,7 +1452,7 @@
     const choiceLabel = textInput("user-feat-choice-label", draft.choice?.label || "", LIMITS.name);
     choiceLabel.placeholder = "例如 屬性";
     const choiceLabelCounter = counter(choiceLabel, () => LIMITS.name);
-    const choiceAbilityGroup = element("div", "user-content-abilities");
+    const choiceAbilityGroup = element("div", "user-content-abilities user-content-abilities--grid");
     const choiceAbilities = ABILITIES.map(([id, labelText]) => {
       const check = choice("checkbox", { id: `user-feat-choice-ability-${id}`, value: id,
         checked: draft.choice ? Boolean(draft.choice.abilities?.includes(id)) : true, text: labelText });
@@ -1490,12 +1496,18 @@
     const saveLabel = element("label", "user-content-choice-text", "豁免熟練");
     saveLabel.htmlFor = saveSelect.id;
     saveRow.append(saveLabel, saveSelect, fieldMessages.get(saveSelect));
-    const grantRow = element("div", "user-content-grant-grid");
+    // 四個名額：「武器精通［0］」這樣的小數字框排成一行，放不下時換行；錯誤訊息接在這一行下面。
+    const grantRow = element("div", "user-content-choice-row user-content-grant-counts");
     const grantInputs = Object.fromEntries(Object.entries(COUNT_GRANTS).map(([kind, label]) => {
       const input = numberInput(`user-feat-grant-${kind}`, draft.grants?.[kind] || 0, 0, PROFICIENCY_GRANT_MAX);
-      grantRow.appendChild(labeled(label, input));
+      const item = element("span", "user-content-count");
+      const text = element("label", "user-content-choice-text", label);
+      text.htmlFor = input.id;
+      item.append(text, input);
+      grantRow.appendChild(item);
       return [kind, input];
     }));
+    Object.values(grantInputs).forEach(input => grantRow.appendChild(fieldMessages.get(input)));
     grantBox.append(grantChecks, saveRow, grantRow, element("p", "user-content-note", "技能、專精、工具只提醒，要自己勾。"));
     content.appendChild(grantBox);
     function syncChoiceControls() {
@@ -1605,32 +1617,94 @@
       Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
     const initialSnapshot = snapshot();
 
-    function clearErrors() {
-      content.querySelectorAll("[aria-invalid]").forEach(node => node.removeAttribute("aria-invalid"));
-      content.querySelectorAll(".user-content-field-message[data-kind=\"error\"]").forEach(node => { node.hidden = true; node.textContent = ""; });
-      summary.textContent = "";
+    // 錯誤：每個欄位各自標示（紅框＋欄位下方一行；空白的必填欄位只看計數就懂，只標紅框與計數），
+    // 儲存按鈕上方的摘要寫「有 N 個欄位要修正」，點了跳到第一個。沒有對應欄位的錯誤（存不了）摘要直接寫原因。
+    const describedBy = new WeakMap();
+
+    function clearFieldError(input) {
+      input.removeAttribute("aria-invalid");
+      const message = fieldMessages.get(input);
+      if (message?.dataset.kind === "error") {
+        message.hidden = true;
+        message.textContent = "";
+      }
+      counters.get(input)?.classList.remove("user-content-counter--invalid");
+      if (describedBy.has(input)) {
+        const original = describedBy.get(input);
+        if (original) input.setAttribute("aria-describedby", original);
+        else input.removeAttribute("aria-describedby");
+        describedBy.delete(input);
+      }
     }
 
-    function fail(message, input) {
+    function clearErrors() {
+      content.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+      summary.replaceChildren();
+    }
+
+    // 改了出錯的欄位就拿掉它的標示（摘要等下次儲存再算）。
+    ["input", "change"].forEach(type => content.addEventListener(type, event => {
+      const target = event.target;
+      if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
+      // 勾選框群組（屬性）的錯誤標在群組的第一個控制項（條件種類下拉、第一個屬性）。
+      [target?.closest?.(".user-content-condition"), target?.closest?.(".user-content-abilities")]
+        .forEach(group => group?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError));
+    }));
+
+    function showErrors(errors) {
       clearErrors();
-      summary.textContent = message;
       const actions = content.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
       if (actions && summary.nextElementSibling !== actions) actions.before(summary);
-      if (input) {
-        setFieldMessage(input, message, "error");
+      const fieldErrors = errors.filter(error => error.input);
+      fieldErrors.forEach(({ message, input, silent }) => {
         input.setAttribute("aria-invalid", "true");
-        input.focus();
+        const counterOutput = counters.get(input);
+        if (silent && counterOutput) {
+          // 計數變成警示色，報讀軟體經 aria-describedby 讀到「0／12」。
+          counterOutput.classList.add("user-content-counter--invalid");
+          describedBy.set(input, input.getAttribute("aria-describedby"));
+          input.setAttribute("aria-describedby", [counterOutput.id, input.getAttribute("aria-describedby")].filter(Boolean).join(" "));
+        } else {
+          setFieldMessage(input, message, "error");
+        }
+      });
+      const other = errors.find(error => !error.input);
+      if (other) summary.textContent = other.message;
+      else if (fieldErrors.length) {
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位要修正`);
+        link.type = "button";
+        link.addEventListener("click", () => {
+          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
+          fieldErrors[0].input.focus();
+        });
+        summary.appendChild(link);
       }
+      fieldErrors[0]?.input.focus();
       return false;
     }
 
+    const fail = message => showErrors([{ message }]);
+
     function readDraft() {
-      clearErrors();
+      const errors = [];
+      // 同一個欄位只記第一個錯誤；silent：空白的必填欄位（計數看得出原因）。
+      const flag = (message, input, silent = false) => {
+        if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });
+      };
       const stripControls = text => text.replace(TEXT_CONTROL_CHARS_GLOBAL, "");
+      // 必填的文字欄位：完全沒填只標紅框與計數；只有空白另寫一行。
+      const requireText = (input, value, blankMessage) => {
+        if (value) return true;
+        if (input.value.length) flag(blankMessage, input);
+        else flag(blankMessage, input, true);
+        return false;
+      };
       const name = stripControls(fields.name.value).trim();
-      if (!name || name.length > LIMITS.name || CONTROL_CHARS.test(name)) return fail(`請填寫 1～${LIMITS.name} 字的專長名稱。`, fields.name);
-      // 同名只在這裡擋（存檔與匯入照常接受）。
-      if (state.feats.some(feat => feat.id !== existing?.id && feat.name === name) || isBuiltInFeatName(name)) return fail("已有同名的專長。", fields.name);
+      if (requireText(fields.name, name, "名稱不能只有空白。")) {
+        if (name.length > LIMITS.name || CONTROL_CHARS.test(name)) flag(`名稱請填 1～${LIMITS.name} 字。`, fields.name);
+        // 同名只在這裡擋（存檔與匯入照常接受）。
+        else if (state.feats.some(feat => feat.id !== existing?.id && feat.name === name) || isBuiltInFeatName(name)) flag("已有同名的專長。", fields.name);
+      }
       const type = fields.type.value;
       const feat = { id: existing?.id || createFeatId(), name, type };
       if (["general", "epic"].includes(type) && conditionRows.length) {
@@ -1645,11 +1719,11 @@
           const condition = { kind, ...row.extras };
           if (kind === "ability") {
             condition.abilities = row.abilities.filter(check => check.checked).map(check => check.value);
-            if (!condition.abilities.length) return fail(`第 ${index + 1} 個條件請至少勾一項屬性。`, row.kind);
+            if (!condition.abilities.length) flag("請至少勾一項屬性。", row.kind);
           } else if (kind === "armor") condition.armor = row.armor.value;
           const key = JSON.stringify([kind, condition.abilities || [], condition.armor || ""]);
-          if (seen.has(key)) return fail(`第 ${index + 1} 個條件和第 ${seen.get(key) + 1} 個重複，請改掉或移除。`, row.kind);
-          seen.set(key, index);
+          if (seen.has(key)) flag(`和第 ${seen.get(key) + 1} 個條件重複，請改掉或移除。`, row.kind);
+          else seen.set(key, index);
           conditions.push(condition);
         }
         feat.prerequisite = { ...extrasOf(existing?.prerequisite, ["mode", "conditions"]), mode: conditions.length > 1 ? modeSelect.value : "all", conditions };
@@ -1657,19 +1731,19 @@
       if (fields.repeatable.checked) feat.repeatable = true;
       if (choiceEnabled.input.checked) {
         const label = stripControls(choiceLabel.value).trim();
-        if (!label) return fail(`請填選項名稱（1～${LIMITS.name} 字），例如「屬性」。`, choiceLabel);
+        requireText(choiceLabel, label, "選項名稱不能只有空白。");
         const choiceValue = { ...extrasOf(existing?.choice, ["label", "abilities", "items"]), label };
         if (choiceKindValue() === "abilities") {
           choiceValue.abilities = choiceAbilities.filter(check => check.checked).map(check => check.value);
-          if (choiceValue.abilities.length < CHOICE_ITEMS_MIN) return fail(`請至少勾 ${CHOICE_ITEMS_MIN} 項屬性。`, choiceAbilities[0]);
+          if (choiceValue.abilities.length < CHOICE_ITEMS_MIN) flag(`請至少勾 ${CHOICE_ITEMS_MIN} 項屬性。`, choiceAbilities[0]);
         } else {
           const items = stripControls(choiceItems.value).split(/[、,，;；\n]+/u).map(item => item.trim()).filter(Boolean);
-          if (items.length < CHOICE_ITEMS_MIN) return fail(`自訂清單至少要 ${CHOICE_ITEMS_MIN} 項，用頓號分隔。`, choiceItems);
-          if (items.length > CHOICE_ITEMS_MAX) return fail(`自訂清單最多 ${CHOICE_ITEMS_MAX} 項。`, choiceItems);
           const long = items.find(item => item.length > LIMITS.name);
-          if (long) return fail(`每一項最多 ${LIMITS.name} 字：「${long.slice(0, LIMITS.name)}…」。`, choiceItems);
           const duplicate = items.find((item, index) => items.indexOf(item) !== index);
-          if (duplicate) return fail(`清單裡「${duplicate}」重複了。`, choiceItems);
+          if (items.length < CHOICE_ITEMS_MIN) flag(`至少要 ${CHOICE_ITEMS_MIN} 項，用頓號分隔。`, choiceItems);
+          else if (items.length > CHOICE_ITEMS_MAX) flag(`最多 ${CHOICE_ITEMS_MAX} 項。`, choiceItems);
+          else if (long) flag(`每一項最多 ${LIMITS.name} 字：「${long.slice(0, LIMITS.name)}…」。`, choiceItems);
+          else if (duplicate) flag(`「${duplicate}」重複了。`, choiceItems);
           choiceValue.items = items;
         }
         feat.choice = choiceValue;
@@ -1680,13 +1754,13 @@
       const categories = weaponGrantInputs.filter(check => check.checked).map(check => check.value);
       if (categories.length) grants.weapons = { ...extrasOf(existing?.grants?.weapons, ["categories"]), categories };
       if (saveSelect.value === "choice") {
-        if (!feat.choice?.abilities) return fail("豁免熟練選「所選的屬性」時，上面的選項要用屬性。", saveSelect);
+        if (!choiceEnabled.input.checked || choiceKindValue() !== "abilities") flag("「所選的屬性」要配屬性選項。", saveSelect);
         grants.saves = "choice";
       } else if (saveSelect.value) grants.saves = [saveSelect.value];
       for (const [kind, input] of Object.entries(grantInputs)) {
         const count = Number(input.value || 0);
-        if (!Number.isInteger(count) || count < 0 || count > PROFICIENCY_GRANT_MAX) return fail(`${COUNT_GRANTS[kind]}請填 0～${PROFICIENCY_GRANT_MAX} 個。`, input);
-        if (count) grants[kind] = count;
+        if (!Number.isInteger(count) || count < 0 || count > PROFICIENCY_GRANT_MAX) flag(`${COUNT_GRANTS[kind]}請填 0～${PROFICIENCY_GRANT_MAX}。`, input);
+        else if (count) grants[kind] = count;
       }
       if (Object.keys(grants).length) feat.grants = grants;
       const effectNames = new Set();
@@ -1695,20 +1769,21 @@
       for (const [index, row] of effectRows.entries()) {
         const effectName = stripControls(row.name.value).trim();
         const text = stripControls(row.text.value.replace(/\r\n?/gu, "\n")).trim();
-        if (!effectName) return fail(`第 ${index + 1} 項效果的名稱不能空白。`, row.name);
-        if (effectNames.has(effectName)) return fail(`第 ${index + 1} 項效果的名稱和前面的效果重複。`, row.name);
+        if (requireText(row.name, effectName, "名稱不能只有空白。") && effectNames.has(effectName)) flag(`和前面的效果同名（第 ${index + 1} 項）。`, row.name);
         // 合計已經用完時，空白的說明是合計的問題，不是這一項沒寫。
-        if (!text) return fail(budgetFull ? `${budgetMessage()}，請縮短其他效果的說明，或刪掉這一項。` : `第 ${index + 1} 項效果的說明不能空白。`, row.text);
+        if (!text && budgetFull) flag(`${budgetMessage()}，請縮短其他效果的說明，或刪掉這一項。`, row.text);
+        else requireText(row.text, text, "說明不能只有空白。");
         effectNames.add(effectName);
         feat.effects.push({ name: effectName, text, ...row.extras });
       }
       const used = featTextLength(feat);
-      if (used > featBudget()) return fail(`${budgetMessage()}（目前 ${used} 字），請縮短說明。`, effectRows[0]?.text);
+      if (used > featBudget() && effectRows[0]) flag(`${budgetMessage()}（目前 ${used} 字），請縮短說明。`, effectRows[0].text);
       if (resourceEnabled.input.checked) {
         const kind = resourceFields.querySelector("input[type=radio]:checked")?.value || "fixed";
         const count = Number(usesCount.value);
-        if (kind === "fixed" && (!Number.isInteger(count) || count < 1 || count > RESOURCE_MAX_USES)) return fail(`固定次數請填 1～${RESOURCE_MAX_USES}。`, usesCount);
+        if (kind === "fixed" && (!Number.isInteger(count) || count < 1 || count > RESOURCE_MAX_USES)) flag(`固定次數請填 1～${RESOURCE_MAX_USES}。`, usesCount);
         const resourceName = stripControls(resourceLabel.value).trim();
+        if (!resourceName && resourceLabel.value.length) flag("資源名稱不能只有空白；不填就用專長名稱。", resourceLabel);
         feat.resource = {
           uses: kind === "fixed" ? { kind, count } : kind === "ability" ? { kind, ability: usesAbility.value } : { kind: "proficiency" },
           recover: { short: shortRecovery.value === "all" ? "all" : Number(shortRecovery.value) },
@@ -1717,24 +1792,25 @@
         };
       }
       const actions = [];
-      for (const [index, row] of actionRows.entries()) {
+      for (const row of actionRows) {
         const label = stripControls(row.label.value).trim();
         const level = Number(row.level.value);
-        if (!label) return fail(`第 ${index + 1} 個跑團按鈕的名稱不能空白。`, row.label);
-        if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return fail(`第 ${index + 1} 個跑團按鈕的出現等級要是 1～${MAX_LEVEL}。`, row.level);
+        requireText(row.label, label, "按鈕名稱不能只有空白。");
+        if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) flag(`請填 1～${MAX_LEVEL} 級。`, row.level);
         const diceText = stripControls(row.dice.value).trim();
         if (diceText) {
           const parsed = parseDiceTemplate(diceText);
-          if (!parsed.ok) return fail(`第 ${index + 1} 個跑團按鈕：${parsed.error}`, row.dice);
+          if (!parsed.ok) flag(parsed.error, row.dice);
         }
         actions.push({ n: row.n, mode: row.mode.value, label, level, ...(feat.resource && row.useResource.checked ? { useResource: true } : {}),
           ...(diceText ? { dice: diceText } : {}), ...row.extras });
       }
+      if (errors.length) return showErrors(errors);
       if (actions.length) feat.actions = actions;
       if (actionSeq > 0) feat.actionSeq = actionSeq;
       // 這一版不認得的欄位（之後的版本新增的）照原樣留著。
       const normalized = normalizeFeat({ ...extrasOf(existing, [...FEAT_KEYS]), ...feat });
-      return normalized || fail("專長資料不正確，請檢查各欄位。", fields.name);
+      return normalized || fail("專長資料不正確，請檢查各欄位。");
     }
 
     const outcome = await globalScope.AppDialog.showContent({

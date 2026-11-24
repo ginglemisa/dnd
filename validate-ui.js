@@ -8436,33 +8436,34 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     assert.equal(await page.locator("#user-feat-choice-label").isVisible(), false, "choice fields wait for the checkbox");
     await page.check("#user-feat-choice-enabled");
     await save();
-    assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-choice-label")], Array(2).fill("請填選項名稱（1～12 字），例如「屬性」。"));
+    assert.deepEqual([await error.textContent(), await page.getAttribute("#user-feat-choice-label", "aria-invalid"), await fieldMessage("user-feat-choice-label")],
+      ["有 1 個欄位要修正", "true", ""], "an empty option name is marked by its counter");
     await page.fill("#user-feat-choice-label", "屬性");
     // 屬性：預設六項全勾；少於兩項擋下。
     for (const ability of ["dex", "con", "int", "wis", "cha"]) await page.uncheck(`#user-feat-choice-ability-${ability}`);
     await save();
-    assert.equal(await error.textContent(), "請至少勾 2 項屬性。");
+    assert.equal(await fieldMessage("user-feat-choice-ability-str"), "請至少勾 2 項屬性。");
     // 自訂清單：用頓號（或逗號）分隔，至少兩項、不重複、每項 12 字內。
     await page.check("#user-feat-choice-kind-items");
     assert.equal(await page.locator("#user-feat-choice-ability-str").isDisabled(), true, "the ability boxes lock while the custom list is picked");
-    for (const [items, message] of [["火焰", "自訂清單至少要 2 項，用頓號分隔。"], ["火焰、寒冷，火焰", "清單裡「火焰」重複了。"],
+    for (const [items, message] of [["火焰", "至少要 2 項，用頓號分隔。"], ["火焰、寒冷，火焰", "「火焰」重複了。"],
       ["火焰、一二三四五六七八九十一二三", "每一項最多 12 字：「一二三四五六七八九十一二…」。"]]) {
       await page.fill("#user-feat-choice-items", items);
       await save();
-      assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-choice-items")], [message, message], `choice list ${items}`);
+      assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-choice-items")], ["有 1 個欄位要修正", message], `choice list ${items}`);
     }
     await page.fill("#user-feat-choice-items", "火焰、寒冷");
     // 豁免「所選的屬性」只配屬性選項。
     await page.selectOption("#user-feat-grant-saves", "choice");
     await save();
-    assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-grant-saves")], Array(2).fill("豁免熟練選「所選的屬性」時，上面的選項要用屬性。"));
+    assert.equal(await fieldMessage("user-feat-grant-saves"), "「所選的屬性」要配屬性選項。");
     await page.check("#user-feat-choice-kind-abilities");
     for (const ability of ["con", "dex"]) await page.check(`#user-feat-choice-ability-${ability}`);
     await page.check("#user-feat-grant-armor-medium");
     await page.check("#user-feat-grant-weapon-martial");
     await page.fill("#user-feat-grant-weaponMastery", "7");
     await save();
-    assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-grant-weaponMastery")], Array(2).fill("武器精通請填 0～6 個。"));
+    assert.equal(await fieldMessage("user-feat-grant-weaponMastery"), "武器精通請填 0～6。");
     await page.fill("#user-feat-grant-weaponMastery", "1");
     assert.equal(await page.evaluate(() => {
       const surface = document.querySelector('.app-dialog[data-variant="user-feat-editor"] .app-dialog__body') || document.querySelector('.app-dialog[data-variant="user-feat-editor"] .app-dialog__surface');
@@ -8508,6 +8509,10 @@ async function verifyUserFeatDialogs(browser, url) {
   }, id);
   const activeId = () => page.evaluate(() => document.activeElement?.id || "");
   const save = () => editor.locator(".app-dialog__button--primary").click();
+  // 出錯的欄位（aria-invalid）與某個區塊下方顯示中的錯誤訊息。
+  const invalidIds = () => page.evaluate(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-feat-editor"] [aria-invalid="true"]'), node => node.id));
+  const shownMessage = locator => locator.locator('.user-content-field-message[data-kind="error"]:not([hidden])')
+    .evaluateAll(nodes => nodes[0]?.textContent ?? "");
   const discardPrompt = page.getByRole("alertdialog").filter({ hasText: "放棄這次的修改？" });
   try {
     await page.goto(url);
@@ -8530,17 +8535,32 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator(".user-content-add").click();
     await editor.waitFor();
 
-    // 錯誤：寫在出錯欄位正下方，儲存按鈕上方另有一行摘要；焦點到第一個錯的欄位。
+    // 錯誤：每個欄位各自標示，摘要只寫「有 N 個欄位要修正」（點了跳到第一個）；焦點到第一個錯的欄位。
+    // 空白的必填欄位：計數看得出原因，只標紅框與警示色的計數（aria-describedby 指到計數），不另寫一行。
     await save();
-    assert.equal(await error.textContent(), "請填寫 1～12 字的專長名稱。");
-    assert.equal(await fieldMessage("user-feat-name"), "請填寫 1～12 字的專長名稱。", "the error sits under its field");
+    assert.equal(await error.textContent(), "有 3 個欄位要修正", "every invalid field is counted at once");
+    assert.equal((await invalidIds()).length, 3);
+    assert.equal(await fieldMessage("user-feat-name"), "", "an empty required name gets no extra line");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("user-feat-name-counter").classList.contains("user-content-counter--invalid"),
+      document.getElementById("user-feat-name").getAttribute("aria-describedby").split(" ").includes("user-feat-name-counter")]), [true, true],
+      "the counter turns to a warning and describes the field");
     assert.equal(await error.evaluate(summary => summary.nextElementSibling?.classList.contains("app-dialog__actions")), true, "the summary sits right above the buttons");
     assert.deepEqual([await activeId(), await page.getAttribute("#user-feat-name", "aria-invalid")], ["user-feat-name", "true"], "the first invalid field takes focus");
-    assert.match(await page.getAttribute("#user-feat-name", "aria-describedby"), /user-feat-name-message/u);
+    await editor.locator(".app-dialog__button--secondary").focus();
+    await error.getByRole("button", { name: "有 3 個欄位要修正" }).click();
+    assert.equal(await activeId(), "user-feat-name", "the summary jumps to the first invalid field");
+    await page.fill("#user-feat-name", "x");
+    assert.deepEqual([await page.getAttribute("#user-feat-name", "aria-invalid"),
+      await page.evaluate(() => document.getElementById("user-feat-name-counter").classList.contains("user-content-counter--invalid"))], [null, false],
+      "typing in the field clears its mark");
+    // 只有空白：計數看不出原因，欄位下方寫一行。
+    await page.fill("#user-feat-name", "   ");
+    await save();
+    assert.equal(await fieldMessage("user-feat-name"), "名稱不能只有空白。");
     // 名稱不可和內建專長相同（前後空白不算）。
     await page.fill("#user-feat-name", " 警覺 ");
     await save();
-    assert.equal(await error.textContent(), "已有同名的專長。", "a built-in feat name is refused in the editor");
+    assert.equal(await fieldMessage("user-feat-name"), "已有同名的專長。", "a built-in feat name is refused in the editor");
     // 貼上超過 12 字：截掉並在欄位下方說明。
     await page.evaluate(() => {
       const input = document.getElementById("user-feat-name");
@@ -8555,11 +8575,12 @@ async function verifyUserFeatDialogs(browser, url) {
     await page.fill("#user-feat-name", "雙持防禦");
     assert.equal(await fieldMessage("user-feat-name"), "", "the truncation note clears on the next edit");
     await save();
-    assert.equal(await error.textContent(), "第 1 項效果的名稱不能空白。");
     const firstEffect = editor.locator(".user-content-item").first();
+    assert.deepEqual([await error.textContent(), (await invalidIds()).map(id => id.replace(/-\d+$/u, ""))], ["有 2 個欄位要修正", ["user-feat-effect-name", "user-feat-effect-text"]],
+      "an empty effect name and text are marked");
     await firstEffect.locator("input").fill("格擋");
     await save();
-    assert.equal(await error.textContent(), "第 1 項效果的說明不能空白。");
+    assert.deepEqual([await error.textContent(), (await invalidIds()).map(id => id.replace(/-\d+$/u, ""))], ["有 1 個欄位要修正", ["user-feat-effect-text"]]);
     // 合計：每項 1000 字且不超過整個專長剩下的字數；用完時不能再新增效果，儲存時講合計。
     const addEffect = editor.locator(".user-content-section").first().locator(".user-content-add");
     await addEffect.click();
@@ -8570,13 +8591,13 @@ async function verifyUserFeatDialogs(browser, url) {
       await addEffect.isDisabled(), await editor.locator(".user-content-section .user-content-tools").first().textContent()],
       [0, "合計 1000／1000", true, "＋新增效果說明合計已達 1000 字"], "the feat total caps every effect and stops new effects");
     await save();
-    assert.equal(await error.textContent(), "說明合計已達 1000 字，請縮短其他效果的說明，或刪掉這一項。", "an empty effect after the total is used up is explained by the total");
+    assert.equal(await shownMessage(secondEffect), "說明合計已達 1000 字，請縮短其他效果的說明，或刪掉這一項。", "an empty effect after the total is used up is explained by the total");
     await firstEffect.locator("textarea").fill("雙持武器時 AC +1。");
     assert.equal(await secondEffect.locator("textarea").evaluate(input => input.maxLength), 1000 - "雙持武器時 AC +1。".length, "room comes back when the first effect shrinks");
     await secondEffect.locator("input").fill("格擋");
     await secondEffect.locator("textarea").fill("**反應**：再 +1。");
     await save();
-    assert.equal(await error.textContent(), "第 2 項效果的名稱和前面的效果重複。");
+    assert.equal(await shownMessage(secondEffect), "和前面的效果同名（第 2 項）。");
     await secondEffect.locator("input").fill("追擊");
     // 先決條件：「＋新增條件」加一列（預設屬性 13+），沒勾屬性就存，錯誤寫在那一列下面。
     const prerequisite = editor.locator(".user-content-prerequisite");
@@ -8584,9 +8605,9 @@ async function verifyUserFeatDialogs(browser, url) {
       "a new feat starts without conditions and without the all/any switch");
     await prerequisite.getByRole("button", { name: "＋新增條件" }).click();
     await save();
-    assert.equal(await error.textContent(), "第 1 個條件請至少勾一項屬性。");
-    assert.equal(await prerequisite.locator(".user-content-condition .user-content-field-message").textContent(), "第 1 個條件請至少勾一項屬性。", "the error sits under the condition");
+    assert.equal(await shownMessage(prerequisite.locator(".user-content-condition")), "請至少勾一項屬性。", "the error sits under the condition");
     await prerequisite.locator('.user-content-condition input[value="dex"]').check();
+    assert.equal(await prerequisite.locator('.user-content-condition [aria-invalid="true"]').count(), 0, "ticking an ability clears the condition's mark");
     await editor.locator(".user-content-section").nth(1).locator(".user-content-add").click();
     const action = editor.locator(".user-content-item--action");
     await action.locator("select").selectOption("reaction");
@@ -8595,7 +8616,8 @@ async function verifyUserFeatDialogs(browser, url) {
     const dicePreview = action.locator(".user-content-dice-preview");
     await actionLabel.fill("");
     await save();
-    assert.equal(await error.textContent(), "第 1 個跑團按鈕的名稱不能空白。");
+    assert.deepEqual([await error.textContent(), await actionLabel.getAttribute("aria-invalid"), await shownMessage(action)], ["有 1 個欄位要修正", "true", ""],
+      "an empty button name is marked by its counter only");
     await actionLabel.fill("格擋");
     // 骰式：不截斷（超過 40 字照打、由檢查擋），錯誤訊息依狀況說明，只點名不認得的名稱；全形自動轉半形。
     assert.deepEqual([await dice.getAttribute("maxlength"), await dicePreview.textContent()], [null, "不擲骰。"]);
@@ -8608,7 +8630,7 @@ async function verifyUserFeatDialogs(browser, url) {
     }
     await dice.fill("1d7");
     await save();
-    assert.equal(await error.textContent(), "第 1 個跑團按鈕：骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。");
+    assert.equal(await shownMessage(action), "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。");
     assert.equal(await page.evaluate(() => document.activeElement?.id.startsWith("user-feat-action-dice-")), true, "the invalid dice field takes focus");
     await dice.fill("１ｄ８＋２");
     assert.equal(await dicePreview.textContent(), "目前會擲：1d8+2", "full-width digits and signs are read as half-width");
@@ -8691,7 +8713,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"])').selectOption("armor");
     await conditions.nth(1).locator('select[id$="-armor"]').selectOption("shield");
     await save();
-    assert.equal(await error.textContent(), "第 2 個條件和第 1 個重複，請改掉或移除。");
+    assert.equal(await shownMessage(conditions.nth(1)), "和第 1 個條件重複，請改掉或移除。");
     await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"])').selectOption("ability");
     await conditions.nth(1).locator('input[value="str"]').check();
     await page.selectOption("#user-feat-prerequisite-mode", "any");
@@ -8720,8 +8742,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await page.check("#user-feat-resource-enabled");
     await page.fill("#user-feat-resource-count", "25");
     await save();
-    assert.equal(await error.textContent(), "固定次數請填 1～20。");
-    assert.equal(await fieldMessage("user-feat-resource-count"), "固定次數請填 1～20。");
+    assert.deepEqual([await error.textContent(), await fieldMessage("user-feat-resource-count")], ["有 1 個欄位要修正", "固定次數請填 1～20。"]);
     await page.fill("#user-feat-resource-count", "2");
     await page.selectOption("#user-feat-resource-short", "all");
     await page.check('input[id^="user-feat-action-use-"]');
