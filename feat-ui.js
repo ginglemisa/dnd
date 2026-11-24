@@ -86,8 +86,8 @@ let manualFeatSetDisplayed = false;
 let manualFeatRowEntries = [];
 // 自動那套來源列的魔法學徒子選項（不在畫面上時）：控制項 ID → 值。來源列的專長本身以 feat-choice-* 為準。
 let automaticFeatMagicValues = {};
-// 也包含自訂專長列下方的選擇與武器精通下拉（-user-choice-<組 ID>-N、-user-mastery-N），存法相同。
-const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-choice-g[a-z0-9]{4}-[1-9][0-9]?|user-mastery-[1-9])$/u;
+// 也包含自訂專長方框裡玩家選的給予與武器精通下拉（-user-pick-<項目>-N、-user-mastery-N），存法相同。
+const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-pick-(?:saves|resistances|advantage)-[1-9][0-9]?|user-mastery-[1-9])$/u;
 const MAGIC_INITIATE_FIELDS = ["class", "cantrip1", "cantrip2", "level1"];
 // 自行管理列的分類：專長類別（character-rules.js 的 getFeatTypes），另有只放存檔裡不認得的舊專長名稱的「其他」。
 const OTHER_FEAT_CATEGORY = "other";
@@ -178,8 +178,8 @@ function normalizeManagedFeatEntries(entries) {
       type: getManualFeatCategory(value, entry.type),
       value,
       magic: Object.fromEntries(MAGIC_INITIATE_FIELDS.map(field => [field, entry.magic?.[field] == null ? "" : String(entry.magic[field])])),
-      // 自訂專長列下方選的值（有選才有）。
-      ...(normalizeUserFeatChoiceValues(entry.userChoices) ? { userChoices: normalizeUserFeatChoiceValues(entry.userChoices) } : {}),
+      // 自訂專長方框裡選的值（有選才有）。
+      ...(normalizeUserFeatPickValues(entry.userPicks) ? { userPicks: normalizeUserFeatPickValues(entry.userPicks) } : {}),
       ...(Array.isArray(entry.userMasteries) && entry.userMasteries.length
         ? { userMasteries: entry.userMasteries.slice(0, 9).map(name => typeof name === "string" ? name : "") } : {})
     };
@@ -984,15 +984,28 @@ function updateFeatDesc(selectId, descId) {
   const warningId = `${descId}-warning`;
   if (unmet) select.setAttribute("aria-describedby", warningId);
   else select.removeAttribute("aria-describedby");
-  setCharacterHtml(el,
-    (unmet ? getFeatEligibilityWarningHtml(warningId, unmet) : "") +
-    getFeatDescriptionHtml(select.value, select.closest("#feats-area > .form-row")));
-  syncFeatRowDisclosure(select.closest("#feats-area .form-row"));
+  const row = select.closest("#feats-area > .form-row");
+  const html = (unmet ? getFeatEligibilityWarningHtml(warningId, unmet) : "") + getFeatDescriptionHtml(select.value, row);
+  // 自訂專長玩家選的下拉放在方框內部、說明下方：說明另放一層，只換那一層，下拉不重建（焦點與選的值不受影響）。
+  const controls = row ? getUserFeatControls(row) : null;
+  if (controls) {
+    let content = el.querySelector(":scope > .feat-desc-content");
+    if (!content) {
+      content = document.createElement("div");
+      content.className = "feat-desc-content";
+      el.replaceChildren(content);
+    }
+    setCharacterHtml(content, html);
+    if (controls.parentNode !== el) el.appendChild(controls);
+  } else {
+    setCharacterHtml(el, html);
+  }
+  syncFeatRowDisclosure(row || select.closest("#feats-area .form-row"));
 }
 
 // 專長說明：featText.html 是建置組好的標題、副標與效果；提示框（span）換成鍵盤可操作的說明按鈕，小標不連結。
 // 沒有選擇或不認得的專長（例如舊資料）只顯示「—」。
-// row：專長列；自訂專長的說明代入這一格選的值（{組名} 與「給予」），沒有時寫「［組名］」。
+// row：專長列；自訂專長的說明代入這一格選的值（{豁免}、{抗性}、{優勢} 與「給予」），還沒選時寫「［豁免］」。
 function getFeatDescriptionHtml(featId, row = null) {
   const userHtml = row && window.getFeatRules?.(featId)?.source === "user"
     ? window.UserContent?.renderFeatDescription?.(featId, [getUserFeatRowChoice(row).picks]) : null;
@@ -1241,18 +1254,19 @@ function refreshFeatMenusForContentChange() {
   syncDerivedFeatRows();
 }
 
-// ── 自訂專長在專長列下方的選擇（user-content.js 的 choices 與 grants.weaponMastery） ──
-// 每組一行「組名：［下拉］［下拉］…」（選幾項就幾個下拉），武器精通一行；每一格各自選。
-// 下拉 ID：「<專長選單 ID>-user-choice-<組 ID>-<N>」「<專長選單 ID>-user-mastery-N」，放在專長選單下方、說明上方。
+// ── 自訂專長方框裡玩家選的給予（user-content.js 的 grants：豁免、抗性、優勢是 { choose } 時）與武器精通（grants.weaponMastery） ──
+// 放在專長方框內部、說明文字下方：每項一行「豁免：［下拉］［下拉］…」（選幾項就幾個下拉），武器精通一行；每一格各自選。
+// 下拉 ID：「<專長選單 ID>-user-pick-<項目>-<N>」「<專長選單 ID>-user-mastery-N」。
 // 自動那套的來源列（derived-feat-*）照魔法學徒子選項的方式存：控制項 ID 進存檔，自行管理時記在 automaticFeatMagicValues；
-// 自行管理的「專長N」列存在 __managedFeatRows 的 userChoices（{ 組 ID: [值…] }）、userMasteries（有選才寫），控制項本身不進存檔。
-// 選的值不在清單上（改了組的清單、熟練的武器變了）時保留並標示，不清掉；這時不算選好（不給熟練、提醒重選）。
-// 同一組不能選重複的值：同一格的幾個下拉之間、同一個可重複專長的各格之間都擋（已被選的選項停用）。
-const USER_FEAT_STALE_SUFFIX = Object.freeze({ choice: "（已不在清單）", mastery: "（舊資料）" });
-const USER_FEAT_CHOICE_ID_PATTERN = /^g[a-z0-9]{4}$/u;
+// 自行管理的「專長N」列存在 __managedFeatRows 的 userPicks（{ 項目: [值…] }）、userMasteries（有選才寫），控制項本身不進存檔。
+// 選的值不在清單上（改了可選範圍、熟練的武器變了）時保留並標示，不清掉；這時不算選好（不給、提醒重選）。
+// 項數變少時多出來的下拉隱藏但保留選擇，提醒那一格不再生效。
+// 同一項不能選重複的值：同一格的幾個下拉之間、同一個可重複專長的各格之間都擋（已被選的選項停用）。
+const USER_FEAT_STALE_SUFFIX = Object.freeze({ pick: "（已不在清單）", mastery: "（舊資料）" });
+const USER_FEAT_PICK_KEYS = Object.freeze(["saves", "resistances", "advantage"]);
 
 function getUserFeatControls(row) {
-  return row?.querySelector?.(":scope > [data-user-feat-controls]") || null;
+  return row?.querySelector?.("[data-user-feat-controls]") || null;
 }
 
 function createUserFeatControls() {
@@ -1263,12 +1277,14 @@ function createUserFeatControls() {
   return wrap;
 }
 
-// field：choice（每次取得時選；group 是組 ID）或 mastery（武器精通）。
+// field：pick（玩家選的給予；group 是項目 saves／resistances／advantage）或 mastery（武器精通）。
 function getUserFeatFields(row, field, group = null) {
   return Array.from(getUserFeatControls(row)?.querySelectorAll(`select[data-user-feat-field="${field}"]${group ? `[data-user-feat-group="${group}"]` : ""}`) || []);
 }
 
-const isUserFeatSelectShown = select => !select.hidden && !select.closest("[data-user-feat-line]")?.hidden;
+// 生效中的下拉：顯示中、不是項數變少後多出來的那幾格。
+const isUserFeatSelectShown = select => !select.hidden && select.dataset.userFeatExtra !== "true" && !select.closest("[data-user-feat-line]")?.hidden;
+const isUserFeatSelectExtra = select => select.dataset.userFeatExtra === "true" && Boolean(select.value);
 
 // 選單的值不在選項裡時補一個標示的選項（和 restoreFeatSelectValue 同一做法）。
 function restoreUserFeatControlValue(select, value) {
@@ -1323,15 +1339,17 @@ function createUserFeatSelect(line, field, group = "") {
   select.dataset.userFeatField = field;
   if (group) select.dataset.userFeatGroup = group;
   select.addEventListener("change", () => {
-    // 改選之後，標示「已不在清單／舊資料」的值就拿掉，不能再選回去。
+    // 改選之後，標示「已不在清單／舊資料」的值就拿掉，不能再選回去；多出來的那格改回「請選擇」後就收起。
     Array.from(select.options).filter(option => option.dataset.restoredUnknown === "true" && option.value !== select.value).forEach(option => option.remove());
+    if (select.dataset.userFeatExtra === "true" && !select.value) select.hidden = true;
     handleUserFeatControlChange(line.closest("#feats-area > .form-row"));
   });
   line.querySelector(".user-feat-line__body").appendChild(select);
   return select;
 }
 
-// 一行的下拉補到 count 個；多出來的隱藏但保留選擇（名額變少時，同職業的武器精通選單）。
+// 一行的下拉補到 count 個；名額變少時多出來的下拉保留選擇、不算數（同職業的武器精通選單）：
+// 沒有值的收起，有值的照樣顯示並標示「不再生效」，提醒玩家改回「請選擇」。
 function syncUserFeatLineSelects(line, field, count, { group = "", idPrefix, options, placeholder, label, transient }) {
   let selects = Array.from(line.querySelectorAll(".user-feat-line__body > select"));
   while (selects.length < count) selects = [...selects, createUserFeatSelect(line, field, group)];
@@ -1340,8 +1358,11 @@ function syncUserFeatLineSelects(line, field, count, { group = "", idPrefix, opt
     if (transient) select.dataset.stateTransient = "true";
     else delete select.dataset.stateTransient;
     setUserFeatSelectOptions(select, options, placeholder);
-    select.hidden = index >= count;
-    select.setAttribute("aria-label", count > 1 ? `${label} ${index + 1}` : label);
+    const extra = index >= count;
+    select.dataset.userFeatExtra = extra ? "true" : "";
+    select.classList.toggle("user-feat-select--extra", extra);
+    select.hidden = extra && !select.value;
+    select.setAttribute("aria-label", extra ? `${label} 第 ${index + 1} 格（不再生效）` : count > 1 ? `${label} ${index + 1}` : label);
   });
 }
 
@@ -1362,12 +1383,12 @@ function syncUserFeatControls(row) {
   }
   // 自行管理的列由 __managedFeatRows 存，控制項不進存檔。
   const transient = !isDerivedFeatRow(row);
-  const groups = userRule?.choices || [];
-  const keep = new Set([...groups.map(group => group.id), "mastery"]);
+  const groups = userRule?.picks || [];
+  const keep = new Set([...groups.map(group => group.key), "mastery"]);
   controls.querySelectorAll(":scope > [data-user-feat-line]").forEach(line => { if (!keep.has(line.dataset.userFeatLine)) line.remove(); });
   groups.forEach(group => {
-    const line = getUserFeatLine(controls, group.id, group.label);
-    syncUserFeatLineSelects(line, "choice", group.count, { group: group.id, idPrefix: `${select.id}-user-choice-${group.id}`, options: group.options,
+    const line = getUserFeatLine(controls, group.key, group.label);
+    syncUserFeatLineSelects(line, "pick", group.count, { group: group.key, idPrefix: `${select.id}-user-pick-${group.key}`, options: group.options,
       placeholder: "請選擇", label: group.label, transient });
   });
   const count = userRule?.grants?.weaponMastery || 0;
@@ -1376,19 +1397,19 @@ function syncUserFeatControls(row) {
     const line = getUserFeatLine(controls, "mastery", "武器精通");
     const weapons = getUserFeatMasteryWeapons().map(weapon => ({ value: weapon.名稱, label: `${weapon.名稱}（${weapon.精通}）` }));
     syncUserFeatLineSelects(line, "mastery", count, { idPrefix: `${select.id}-user-mastery`, options: weapons, placeholder: "請選擇武器", label: "武器精通", transient });
-    line.hidden = !count;
-    // 精通行排在選擇組後面。
+    line.hidden = !count && !getUserFeatFields(row, "mastery").some(isUserFeatSelectExtra);
+    // 精通行排在玩家選的給予後面。
     controls.appendChild(line);
   }
-  controls.hidden = !groups.length && !count;
+  controls.hidden = !groups.length && (!count && !getUserFeatFields(row, "mastery").some(isUserFeatSelectExtra));
   syncUserFeatChoiceExclusion();
   syncUserFeatMasteryExclusion();
 }
 
-// 同一組不能選重複的值：同一個專長每一格、同一組的下拉，已被其他下拉選走的選項停用（自己選的那個照常可選）。
+// 同一項不能選重複的值：同一個專長每一格、同一項的下拉，已被其他下拉選走的選項停用（自己選的那個照常可選）。
 function syncUserFeatChoiceExclusion() {
   const buckets = new Map();
-  document.querySelectorAll("#feats-area > .form-row > [data-user-feat-controls] select[data-user-feat-field=\"choice\"]").forEach(select => {
+  document.querySelectorAll("#feats-area > .form-row [data-user-feat-controls] select[data-user-feat-field=\"pick\"]").forEach(select => {
     if (!isUserFeatSelectShown(select)) return;
     const key = `${select.closest("[data-user-feat-controls]").dataset.featId}|${select.dataset.userFeatGroup}`;
     buckets.set(key, [...(buckets.get(key) || []), select]);
@@ -1403,7 +1424,7 @@ function syncUserFeatChoiceExclusion() {
 function syncUserFeatMasteryExclusion() {
   const classPicks = typeof getWeaponMasteryPickControls === "function"
     ? getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)) : [];
-  const userPicks = Array.from(document.querySelectorAll("#feats-area > .form-row > [data-user-feat-controls] select[data-user-feat-field=\"mastery\"]"))
+  const userPicks = Array.from(document.querySelectorAll("#feats-area > .form-row [data-user-feat-controls] select[data-user-feat-field=\"mastery\"]"))
     .filter(isUserFeatSelectShown);
   userPicks.forEach(select => {
     const taken = new Set([...classPicks, ...userPicks].filter(other => other !== select).map(other => other.value).filter(Boolean));
@@ -1412,12 +1433,12 @@ function syncUserFeatMasteryExclusion() {
 }
 
 /**
- * 這一列專長下方選的值（UserContent.getActiveGrantEntries 讀）：
- * picks（{ 組 ID: [值…] }，只算顯示中、不是「已不在清單」的值）與顯示中的精通武器。
+ * 這一列專長方框裡選的值（UserContent.getActiveGrantEntries 讀）：
+ * picks（{ saves|resistances|advantage: [值…] }，只算顯示中、不是「已不在清單」的值）與顯示中的精通武器。
  */
 function getUserFeatRowChoice(row) {
   const picks = {};
-  getUserFeatFields(row, "choice").filter(select => isUserFeatSelectShown(select) && select.value && !isUserFeatValueStale(select)).forEach(select => {
+  getUserFeatFields(row, "pick").filter(select => isUserFeatSelectShown(select) && select.value && !isUserFeatValueStale(select)).forEach(select => {
     (picks[select.dataset.userFeatGroup] ||= []).push(select.value);
   });
   return {
@@ -1434,36 +1455,36 @@ function readUserFeatRowValues(row) {
     while (copy.length && !copy[copy.length - 1]) copy.pop();
     return copy;
   };
-  const choices = {};
-  getUserFeatFields(row, "choice").forEach(select => { (choices[select.dataset.userFeatGroup] ||= []).push(select.value); });
-  Object.keys(choices).forEach(group => {
-    choices[group] = trimEnd(choices[group]);
-    if (!choices[group].length) delete choices[group];
+  const picks = {};
+  getUserFeatFields(row, "pick").forEach(select => { (picks[select.dataset.userFeatGroup] ||= []).push(select.value); });
+  Object.keys(picks).forEach(group => {
+    picks[group] = trimEnd(picks[group]);
+    if (!picks[group].length) delete picks[group];
   });
   const masteries = trimEnd(getUserFeatFields(row, "mastery").map(select => select.value));
-  return { ...(Object.keys(choices).length ? { userChoices: choices } : {}), ...(masteries.length ? { userMasteries: masteries } : {}) };
+  return { ...(Object.keys(picks).length ? { userPicks: picks } : {}), ...(masteries.length ? { userMasteries: masteries } : {}) };
 }
 
-// 存檔的 userChoices：{ 組 ID: [字串…] }（最多 9 組、每組 18 個），其他形狀丟掉。
-function normalizeUserFeatChoiceValues(value) {
+// 存檔的 userPicks：{ saves|resistances|advantage: [字串…] }（每項最多 30 個），其他形狀丟掉。
+function normalizeUserFeatPickValues(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const entries = Object.entries(value).filter(([group, list]) => USER_FEAT_CHOICE_ID_PATTERN.test(group) && Array.isArray(list) && list.length)
-    .slice(0, 9).map(([group, list]) => [group, list.slice(0, 18).map(item => typeof item === "string" ? item : "")]);
+  const entries = Object.entries(value).filter(([key, list]) => USER_FEAT_PICK_KEYS.includes(key) && Array.isArray(list) && list.length)
+    .map(([key, list]) => [key, list.slice(0, 30).map(item => typeof item === "string" ? item : "")]);
   return entries.length ? Object.fromEntries(entries) : null;
 }
 
 function applyUserFeatRowValues(row, values = {}) {
   syncUserFeatControls(row);
-  const choices = normalizeUserFeatChoiceValues(values.userChoices) || {};
-  const groups = new Set(getUserFeatFields(row, "choice").map(select => select.dataset.userFeatGroup));
-  groups.forEach(group => getUserFeatFields(row, "choice", group).forEach((select, index) => restoreUserFeatControlValue(select, choices[group]?.[index])));
+  const picks = normalizeUserFeatPickValues(values.userPicks) || {};
+  const groups = new Set(getUserFeatFields(row, "pick").map(select => select.dataset.userFeatGroup));
+  groups.forEach(group => getUserFeatFields(row, "pick", group).forEach((select, index) => restoreUserFeatControlValue(select, picks[group]?.[index])));
   getUserFeatFields(row, "mastery").forEach((select, index) => restoreUserFeatControlValue(select, values.userMasteries?.[index]));
   syncUserFeatChoiceExclusion();
   syncUserFeatMasteryExclusion();
   updateUserFeatRowDescription(row);
 }
 
-// 專長說明的 {組名} 與「給予」代入這一格選的值。
+// 專長說明的 {豁免}、{抗性}、{優勢} 與「給予」代入這一格選的值。
 function updateUserFeatRowDescription(row) {
   const select = getFeatSelectFromRow(row);
   const desc = row?.querySelector?.(":scope > .output");
@@ -1484,7 +1505,8 @@ function handleUserFeatControlChange(row) {
 }
 
 /**
- * 缺項提醒：可用的自訂專長列，選擇還沒選完（或選的值已不在清單、和其他格重複）、武器精通沒選完或和其他精通重複。
+ * 缺項提醒：可用的自訂專長列，玩家選的給予還沒選完（或選的值已不在清單、和其他格重複、項數變少後多出來的那格還有值）、
+ * 武器精通沒選完或和其他精通重複。
  * 開頭寫專長列的位置（「４級專長的多才多藝：…」，字樣是專長列的標題，由 getDerivedFeatRowLabel／「專長N」產生），
  * 同一個可重複專長在兩格時分得出是哪一格。
  */
@@ -1494,33 +1516,46 @@ function getUserFeatChoiceIssues() {
     ? getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)).map(select => select.value).filter(Boolean) : [];
   const entries = getFeatUsageEntries().filter(entry => entry.usable && window.getFeatRules?.(entry.value)?.source === "user");
   const userMasteries = entries.flatMap(entry => getUserFeatRowChoice(entry.row).masteries);
-  // 同一個專長、同一組在各格選的值（找重複用）。
+  // 同一個專長、同一項在各格選的值（找重複用）：[{ value, select, place }]，place 是專長列的標題（「８級專長」）。
+  const placeOf = row => row.querySelector(".feat-row-head label")?.textContent.trim() || "";
   const groupValues = new Map();
-  entries.forEach(entry => getUserFeatFields(entry.row, "choice").filter(isUserFeatSelectShown).forEach(select => {
+  entries.forEach(entry => getUserFeatFields(entry.row, "pick").filter(isUserFeatSelectShown).forEach(select => {
     if (!select.value) return;
     const key = `${entry.value}|${select.dataset.userFeatGroup}`;
-    groupValues.set(key, [...(groupValues.get(key) || []), select.value]);
+    groupValues.set(key, [...(groupValues.get(key) || []), { value: select.value, select, place: placeOf(entry.row), row: entry.row }]);
   }));
   entries.forEach(entry => {
     const rule = window.getFeatRules(entry.value);
     const place = entry.row.querySelector(".feat-row-head label")?.textContent.trim() || "";
     const lead = `${place ? `${place}的` : ""}${window.getFeatName(entry.value)}：`;
     const base = { tab: "basic", selector: "#feats-area", expandFeatSelector: `#${entry.select.id}` };
-    (rule.choices || []).forEach(group => {
-      const selects = getUserFeatFields(entry.row, "choice", group.id).filter(isUserFeatSelectShown);
+    const target = select => ({ highlightSelector: `#${select.id}`, focusSelector: `#${select.id}` });
+    // 項數變少後多出來、還有值的那格：不算數，提醒改回「請選擇」。
+    const extraIssues = (fields, label, count) => fields.filter(isUserFeatSelectExtra).forEach(select => issues.push({ ...base, ...target(select),
+      message: `${lead}${label}只選 ${count} 項，第 ${fields.indexOf(select) + 1} 格的「${select.selectedOptions[0].textContent}」不再生效，請改回「請選擇」。` }));
+    (rule.picks || []).forEach(group => {
+      const all = getUserFeatFields(entry.row, "pick", group.key);
+      const selects = all.filter(isUserFeatSelectShown);
       const stale = selects.find(isUserFeatValueStale);
       const missing = selects.filter(select => !select.value);
-      const target = select => ({ highlightSelector: `#${select.id}`, focusSelector: `#${select.id}` });
-      if (stale) issues.push({ ...base, message: `${lead}選的${group.label}「${stale.selectedOptions[0].textContent.replace(USER_FEAT_STALE_SUFFIX.choice, "")}」已不在清單，請重選。`, ...target(stale) });
+      if (stale) issues.push({ ...base, message: `${lead}選的${group.label}「${stale.selectedOptions[0].textContent.replace(USER_FEAT_STALE_SUFFIX.pick, "")}」已不在清單，請重選。`, ...target(stale) });
       else if (missing.length) {
         const done = selects.length - missing.length;
         issues.push({ ...base, message: selects.length > 1 ? `${lead}${group.label}尚未選完（${done}/${selects.length}）。` : `${lead}${group.label}尚未選擇。`,
           highlightSelector: missing.map(select => `#${select.id}`).join(", "), focusSelector: `#${missing[0].id}` });
       }
       // 既有資料選了重複的值：保留，提醒改選。
-      const duplicate = selects.find(select => select.value && groupValues.get(`${entry.value}|${group.id}`).filter(value => value === select.value).length > 1);
-      if (duplicate) issues.push({ ...base, message: `${lead}${group.label}「${duplicate.selectedOptions[0].textContent}」和其他格重複，請改選。`, ...target(duplicate) });
+      // 寫出是和哪一格重複（同一格的兩個下拉選了一樣的值時寫「同一格」）。
+      const others = select => (groupValues.get(`${entry.value}|${group.key}`) || []).filter(item => item.value === select.value && item.select !== select);
+      const duplicate = selects.find(select => select.value && others(select).length);
+      if (duplicate) {
+        const other = others(duplicate)[0];
+        const where = other.row === entry.row ? "同一格的另一個下拉" : other.place || "其他格";
+        issues.push({ ...base, message: `${lead}${group.label}「${duplicate.selectedOptions[0].textContent}」和${where}重複，請改選。`, ...target(duplicate) });
+      }
+      extraIssues(all, group.label, group.count);
     });
+    // 整項改成固定或拿掉了：方框裡已經沒有那一行，不提醒（值留在存檔裡，之後改回玩家選時帶回）。
     const count = rule.grants?.weaponMastery || 0;
     const masteries = getUserFeatFields(entry.row, "mastery").slice(0, count);
     const missing = masteries.find(select => !select.value || isUserFeatValueStale(select));
@@ -1532,6 +1567,7 @@ function getUserFeatChoiceIssues() {
       || userMasteries.filter(name => name === select.value).length > 1));
     if (duplicate) issues.push({ ...base, message: `${lead}武器精通「${duplicate.value}」和其他精通重複，請改選。`,
       highlightSelector: `#${duplicate.id}`, focusSelector: `#${duplicate.id}` });
+    extraIssues(getUserFeatFields(entry.row, "mastery"), "武器精通", count);
   });
   return issues;
 }

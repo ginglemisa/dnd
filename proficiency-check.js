@@ -162,10 +162,18 @@
     });
     // 角色卡自訂內容的給予（共用底層）：選的技能給的熟練與專精（指名的技能，每項一個名額），以及工具熟練的名額（只提醒，不替玩家勾）。
     // 同一個專長拿了好幾次合成一條提醒（featGroup 以來源 ID 分組）。
+    // 固定給的技能是指名的名額；「技能頁勾 N 項」比照內建專長的 skillChoice（「已熟練改專精」同尋物好手，熟練或專精擇一）。
     (globalScope.UserContent?.getActiveGrantEntries?.() || []).forEach(({ source, grants }) => {
-      (Array.isArray(grants.skills) ? grants.skills : []).forEach(skill => addSlots(skillSlots, featGroup("featNamedSkill", source.id), 1, { skills: new Set([skill]) }));
+      const skills = grants.skills;
+      if (Array.isArray(skills)) skills.forEach(skill => addSlots(skillSlots, featGroup("featNamedSkill", source.id), 1, { skills: new Set([skill]) }));
+      else if (skills?.expertiseIfProficient) {
+        const group = featGroup("eitherFeat", source.id);
+        for (let index = 0; index < skills.choose; index += 1) eitherFeats.push({ group, skills: toSkillSet(skills.from) });
+      } else if (skills?.choose) addSlots(skillSlots, featGroup("feat", source.id), skills.choose, { skills: toSkillSet(skills.from) });
       if (Number.isInteger(grants.tools)) addSlots(skillSlots, featGroup("featTool", source.id), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
-      (Array.isArray(grants.expertise) ? grants.expertise : []).forEach(skill => addSlots(expertiseSlots, featGroup("featNamedExpertise", source.id), 1, { skills: new Set([skill]) }));
+      const expertise = grants.expertise;
+      if (Array.isArray(expertise)) expertise.forEach(skill => addSlots(expertiseSlots, featGroup("featNamedExpertise", source.id), 1, { skills: new Set([skill]) }));
+      else if (expertise?.choose) addSlots(expertiseSlots, featGroup("featExpertise", source.id), expertise.choose, { skills: toSkillSet(expertise.from) });
     });
 
     const flexibleCount = skillSlots.filter(slot => slot.orTool).length;

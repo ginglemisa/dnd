@@ -1426,7 +1426,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   align-items: end;
 }
 
-/* 「每次取得時選」與「給予」（.user-content-compact）：下拉與數字框是和文字差不多高的小型控制項（仍是原生 select），
+/* 「給予」與「選擇」（.user-content-compact）：下拉與數字框是和文字差不多高的小型控制項（仍是原生 select），
    標籤和控制項同一行、放不下時換行；勾選框也縮小。觸控裝置的控制項略高，仍點得到。 */
 .user-content-compact {
   --user-content-compact-height: 1.85rem;
@@ -1494,9 +1494,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 }
 
 .user-content-line__body,
-.user-content-ticks,
-.user-content-links,
-.user-content-multi__panel {
+.user-content-ticks {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1511,8 +1509,7 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
 }
 
 .user-content-ticks[hidden],
-.user-content-line__body > [hidden],
-.user-content-links:empty {
+.user-content-line__body > [hidden] {
   display: none;
 }
 
@@ -1537,50 +1534,90 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   margin: 0;
 }
 
-/* 接選擇組的勾選（「☐屬性（組1）」）：和固定項目之間空一點，用強調色區分。 */
-.user-content-links {
-  padding-left: 0.5rem;
-  border-left: 2px solid var(--border);
+/* 「＋新增給予」「＋新增選擇」：小型原生下拉，寬度依文字；已經加過的項目由程式停用（變灰）。 */
+.user-content-form .user-content-compact .user-content-add-select {
+  justify-self: start;
+  font-weight: 700;
 }
 
-.user-content-links .user-content-tick {
-  color: var(--accent);
-}
-
-/* 多選的收合清單（檢定優勢的技能、豁免）：摘要看起來像小型下拉，展開後勾選框自動換行。 */
-.user-content-multi {
+/* 給予：一項一行「名稱｜摘要｜✎ ✕」，按 ✎ 展開勾選清單；行與行之間一條虛線。 */
+.user-content-grant-list {
+  display: grid;
   min-width: 0;
 }
 
-.user-content-multi[open] {
-  flex: 1 0 100%;
+.user-content-grant-list:empty {
+  display: none;
 }
 
-.user-content-multi__summary {
-  display: inline-flex;
+.user-content-grant {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px dashed var(--border);
+}
+
+.user-content-grant:first-child {
+  padding-top: 0;
+}
+
+.user-content-grant__head {
+  display: flex;
   align-items: center;
-  box-sizing: border-box;
-  max-width: 100%;
-  min-height: var(--user-content-compact-height);
-  padding: 0 0.5rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--input-bg);
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.user-content-grant__title {
+  flex: 0 0 4.6em;
   color: var(--text);
   font-size: var(--fs-sm);
+  font-weight: 850;
+}
+
+.user-content-grant__summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-body);
+  font-size: var(--fs-sm);
   font-weight: 600;
-  line-height: 1.2;
-  cursor: pointer;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
-.user-content-multi__panel {
-  margin: 0.2rem 0 0.1rem;
-  padding: 0.15rem 0.5rem;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-md);
+.user-content-grant__panel {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.15rem 0 0.2rem;
 }
 
-/* 每次取得時選：一組兩行（組號、組名、種類、選 N 項、移除｜從：…），組與組之間一條虛線。 */
+.user-content-grant__panel[hidden] {
+  display: none;
+}
+
+.user-content-line[hidden] {
+  display: none;
+}
+
+/* ✎／✕：和小型控制項同高的方形按鈕。 */
+.user-content-icon-button {
+  flex: 0 0 auto;
+  width: var(--user-content-compact-height, 1.85rem);
+  min-width: 0;
+  height: var(--user-content-compact-height, 1.85rem);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+  line-height: 1;
+}
+
+.user-content-grant.is-open .user-content-icon-button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* 選擇：一組兩行（組號、名稱、種類、選 N 項、✕｜從：…），組與組之間一條虛線。 */
 .user-content-groups {
   display: grid;
   min-width: 0;

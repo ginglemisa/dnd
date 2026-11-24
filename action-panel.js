@@ -233,9 +233,9 @@
           description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));
         }
         // 角色卡上的自訂專長（user-content.js）：說明的 {名稱} 在角色卡換成文字，跑團由 UserContent 代入數值並顯示骰式按鈕。
-        // 按鈕名稱與說明的 {組名} 先換成每一格選的值（可重複取得時合在一起）。
+        // 按鈕名稱與說明的 {豁免}、{抗性}、{優勢} 先換成每一格選的值（可重複取得時合在一起）。
         if (rules.source === "user") {
-          const fill = text => globalScope.UserContent?.fillFeatChoiceText?.(feat, text) ?? text;
+          const fill = text => globalScope.UserContent?.fillFeatGrantText?.(feat, text) ?? text;
           description = fill(description);
           return [{ key: action.key, label: fill(action.label), source: FEATURE_SOURCE_LABELS.feat, dynamic: true,
             description: globalScope.UserContent?.describeUserText?.(description) ?? description,

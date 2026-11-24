@@ -2290,8 +2290,8 @@ function updateExpertiseVisibility({ refresh = true } = {}) {
   const classValue = document.getElementById("class")?.value || "";
   const classGrantsExpertise = classHasExpertisePick(classValue);
   const hasSearchExpertFeat = hasSelectedFeat("尋物好手");
-  // 角色卡上的自訂內容給的技能專精（user-content.js 的 grants.fromChoices.expertise：那一組選的技能）：那幾個技能能勾專精。
-  const customExpertiseSkills = new Set(window.UserContent?.getActiveGrants?.().expertise || []);
+  // 角色卡上的自訂內容給的技能專精（user-content.js 的 grants.expertise，以及技能熟練的「已熟練改專精」）：那幾個技能能勾專精。
+  const customExpertiseSkills = new Set(window.UserContent?.getActiveGrants?.().expertiseSkills || []);
   let clearedUnavailableExpertise = false;
 
   document.querySelectorAll(".circle-checkbox").forEach(checkbox => {

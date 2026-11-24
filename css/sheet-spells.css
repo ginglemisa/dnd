@@ -1464,7 +1464,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   display: none !important;
 }
 
-/* 自訂專長列下方的選擇與武器精通（feat-ui.js）：每組一行「組名：［下拉］［下拉］…」，下拉是和文字差不多高的小型原生 select，
+/* 自訂專長方框裡、說明下方玩家選的給予與武器精通（feat-ui.js）：每項一行「豁免：［下拉］［下拉］…」，下拉是和文字差不多高的小型原生 select，
    放不下時換行並對齊第一個下拉；標籤欄依最長的標籤（最多 8 字寬），各行的第一個下拉左緣對齊（桌機與手機相同）。
    觸控裝置的下拉略高，仍點得到。 */
 .user-feat-controls {
@@ -1475,7 +1475,9 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   align-items: start;
   width: 100%;
   gap: 0.3rem 0.4rem;
-  margin: 0.4rem 0 0.3rem;
+  margin: 0.55rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border);
 }
 
 @media (pointer: coarse) {
@@ -1509,6 +1511,13 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   align-items: center;
   gap: 0.25rem 0.4rem;
   min-width: 0;
+}
+
+/* 項數變少後多出來、還有值的那格：不算數，虛線框、淡色，提醒列寫「不再生效」。 */
+.user-feat-line__body > select.user-feat-select--extra {
+  border-style: dashed;
+  color: var(--text-muted);
+  text-decoration: line-through;
 }
 
 .user-feat-line__body > select {
