@@ -1314,13 +1314,13 @@ async function validateInventory(page) {
       "gear-notes": "購買物品：繩索 ×2、箭矢(20)、神祕卷宗\n初始裝備：長劍、探索套組\n自由備註" });
   });
   await page.locator('[aria-controls="tab-equipment"]').click();
-  assert.deepEqual(await page.locator("#mainHand option").allTextContents(), ["-- 請選擇 --", "徒手", "臨時武器（近）", "臨時武器（遠）", "（物品欄沒有武器）"],
+  assert.deepEqual(await page.locator("#mainHand option").allTextContents(), ["-- 請選擇 --", "徒手", "臨時武器", "（物品欄沒有武器）"],
     "an empty inventory offers only the fixed choices, followed by the empty hint");
   // 徒手、臨時武器不是物品：選了也不從物品欄拿、不補上物品。
-  await page.selectOption("#mainHand", "臨時武器（近）");
+  await page.selectOption("#mainHand", "臨時武器");
   await page.selectOption("#offHand", "徒手");
   assert.deepEqual(await page.evaluate(() => [Inventory.entries().length, document.getElementById("mainHand").value, document.getElementById("offHand").value]),
-    [0, "臨時武器（近）", "徒手"], "fixed hand choices are not inventory items");
+    [0, "臨時武器", "徒手"], "fixed hand choices are not inventory items");
   await page.selectOption("#offHand", "");
   await page.selectOption("#mainHand", "");
   // With convertible text lines, 整理成標籤 waits in the ⋯ menu (a dot marks it) and the contradictory "empty" note stays hidden.
@@ -1367,7 +1367,7 @@ async function validateInventory(page) {
   assert.equal(await page.locator("#inventory-over").isHidden(), true);
 
   // Equipment selects list only owned items; the same weapon in both hands needs two.
-  assert.deepEqual(await page.locator("#mainHand option").allTextContents(), ["-- 請選擇 --", "徒手", "臨時武器（近）", "臨時武器（遠）", "-- 軍用近戰 --", "長劍"]);
+  assert.deepEqual(await page.locator("#mainHand option").allTextContents(), ["-- 請選擇 --", "徒手", "臨時武器", "-- 軍用近戰 --", "長劍"]);
   assert.deepEqual(await page.locator("#armor option").allTextContents(), ["-- 請選擇 --", "（物品欄沒有護甲）"]);
   await page.locator("#mainHand").selectOption("長劍");
   assert.equal(await page.locator("#offHand option").allTextContents().then(options => options.includes("長劍")), false, "one longsword cannot fill both hands");

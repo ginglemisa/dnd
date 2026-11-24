@@ -1236,6 +1236,7 @@
         <label for="mainHand">主手</label>
         <label class="weapon-hand-toggle" for="mainHandPactWeapon" data-pact-weapon-hand="main" hidden><input type="checkbox" id="mainHandPactWeapon" aria-label="主手為契約武器">契約</label>
         <label class="weapon-hand-toggle" for="mainHandShillelagh" data-shillelagh-hand="main" hidden><input type="checkbox" id="mainHandShillelagh" data-state-transient="true" aria-label="主手以橡棍術計算">橡棍</label>
+        <label class="weapon-hand-toggle" for="mainHandImprovisedThrown" data-improvised-thrown-hand="main" hidden><input type="checkbox" id="mainHandImprovisedThrown" aria-label="主手的臨時武器用投擲">投擲</label>
       </div>
 <select id="mainHand"><option value="">-- 請選擇 --</option><option value="短棒">短棒</option><option value="匕首">匕首</option><option value="巨棒">巨棒</option><option value="手斧">手斧</option><option value="標槍">標槍</option><option value="輕錘">輕錘</option><option value="硬頭錘">硬頭錘</option><option value="長棍">長棍</option><option value="鐮刀">鐮刀</option><option value="短矛">短矛</option><option value="飛鏢">飛鏢</option><option value="輕弩">輕弩</option><option value="短弓">短弓</option><option value="投石索">投石索</option><option value="戰斧">戰斧</option><option value="連枷">連枷</option><option value="長柄刀">長柄刀</option><option value="巨斧">巨斧</option><option value="巨劍">巨劍</option><option value="長戟">長戟</option><option value="騎槍">騎槍</option><option value="長劍">長劍</option><option value="巨錘">巨錘</option><option value="釘頭錘">釘頭錘</option><option value="長矛">長矛</option><option value="刺劍">刺劍</option><option value="彎刀">彎刀</option><option value="短劍">短劍</option><option value="三叉戟">三叉戟</option><option value="戰錘">戰錘</option><option value="戰鎬">戰鎬</option><option value="鞭">鞭</option><option value="吹箭筒">吹箭筒</option><option value="手弩">手弩</option><option value="重弩">重弩</option><option value="長弓">長弓</option><option value="火繩槍">火繩槍</option><option value="手槍">手槍</option></select>
     </div>
@@ -1244,6 +1245,7 @@
         <label id="offHandLabel" for="offHand">副手</label>
         <label class="weapon-hand-toggle" for="offHandPactWeapon" data-pact-weapon-hand="off" hidden><input type="checkbox" id="offHandPactWeapon" aria-label="副手為契約武器">契約</label>
         <label class="weapon-hand-toggle" for="offHandShillelagh" data-shillelagh-hand="off" hidden><input type="checkbox" id="offHandShillelagh" data-state-transient="true" aria-label="副手以橡棍術計算">橡棍</label>
+        <label class="weapon-hand-toggle" for="offHandImprovisedThrown" data-improvised-thrown-hand="off" hidden><input type="checkbox" id="offHandImprovisedThrown" aria-label="副手的臨時武器用投擲">投擲</label>
       </div>
       <select id="offHand" disabled=""><option disabled="">(雙手佔用)</option></select>
     </div>
@@ -3944,33 +3946,47 @@ function getMonkMartialArtsWeapon() {
   };
 }
 
-// 主手／副手下拉一律有的固定選項（不需要物品欄有東西）：徒手（武僧看到的是「武藝」）與臨時武器的近戰、投擲。
+// 主手／副手下拉一律有的固定選項（不需要物品欄有東西）：徒手（武僧看到的是「武藝」）與臨時武器。
 // 這是「裝備下拉只列物品欄有的物品」的例外（AGENTS.md）。徒手與武藝都表示這隻手空著，不算物品、不會掉落；臨時武器是手上的雜物。
+// 臨時武器旁的「投擲」勾選（每手一個，比照契約、橡棍術）決定近戰（力量）或投擲（敏捷），勾了時名稱顯示「臨時武器（投擲）」。
 const UNARMED_STRIKE_NAME = "徒手";
 const MONK_UNARMED_NAME = "武藝";
-const IMPROVISED_MELEE_NAME = "臨時武器（近）";
-const IMPROVISED_THROWN_NAME = "臨時武器（遠）";
+const IMPROVISED_WEAPON_NAME = "臨時武器";
+const IMPROVISED_THROWN_LABEL = "臨時武器（投擲）";
 const IMPROVISED_THROWN_RANGE = "20/60";
+const IMPROVISED_THROWN_TOGGLES = Object.freeze({ main: "mainHandImprovisedThrown", off: "offHandImprovisedThrown" });
 
-// 沒有武器精通（精通寫 "-"，hasMeaningfulEquipmentValue 不算），屬性只有投擲的射程。
+// 沒有武器精通（精通寫 "-"，hasMeaningfulEquipmentValue 不算），也沒有武器屬性。
 function getFixedHandChoiceWeapons() {
-  const fixed = (名稱, 傷害, 屬性1 = null) => ({ 名稱, 傷害, 精通: "-", 重量: "-", 價格: "-", 屬性1, 屬性2: null, 屬性3: null, 屬性4: null });
-  return [
-    fixed(UNARMED_STRIKE_NAME, "1 鈍擊"),
-    fixed(IMPROVISED_MELEE_NAME, "1d4 鈍擊"),
-    fixed(IMPROVISED_THROWN_NAME, "1d4 鈍擊", `投擲 (射程 ${IMPROVISED_THROWN_RANGE})`)
-  ];
+  const fixed = (名稱, 傷害) => ({ 名稱, 傷害, 精通: "-", 重量: "-", 價格: "-", 屬性1: null, 屬性2: null, 屬性3: null, 屬性4: null });
+  return [fixed(UNARMED_STRIKE_NAME, "1 鈍擊"), fixed(IMPROVISED_WEAPON_NAME, "1d4 鈍擊")];
 }
 
 // 固定選項（徒手、武藝、臨時武器）：不是物品欄的物品，也沒有武器精通。
 function isFixedHandChoice(name) {
-  return [UNARMED_STRIKE_NAME, MONK_UNARMED_NAME, IMPROVISED_MELEE_NAME, IMPROVISED_THROWN_NAME].includes(name);
+  return [UNARMED_STRIKE_NAME, MONK_UNARMED_NAME, IMPROVISED_WEAPON_NAME].includes(name);
 }
 function isUnarmedHandChoice(name) {
   return name === UNARMED_STRIKE_NAME || name === MONK_UNARMED_NAME;
 }
 function isImprovisedWeaponName(name) {
-  return name === IMPROVISED_MELEE_NAME || name === IMPROVISED_THROWN_NAME;
+  return name === IMPROVISED_WEAPON_NAME;
+}
+// 這一手拿臨時武器而且勾了「投擲」：換成別的武器時勾選保留但不影響計算（比照契約勾選），勾選框隱藏。
+function isImprovisedThrownHand(hand) {
+  const select = document.getElementById(hand === "main" ? "mainHand" : "offHand");
+  return Boolean(select) && !select.disabled && select.value === IMPROVISED_WEAPON_NAME
+    && document.getElementById(IMPROVISED_THROWN_TOGGLES[hand])?.checked === true;
+}
+// 投擲的臨時武器：名稱「臨時武器（投擲）」、屬性寫射程，基本款仍是臨時武器（判斷規則用 getEquipmentRuleName）。
+function withImprovisedThrow(weapon, hand) {
+  return weapon && isImprovisedThrownHand(hand)
+    ? { ...weapon, 名稱: IMPROVISED_THROWN_LABEL, 基本款: IMPROVISED_WEAPON_NAME, 屬性1: `投擲 (射程 ${IMPROVISED_THROWN_RANGE})` }
+    : weapon;
+}
+// 攻擊列、裝備摘要顯示的名稱：投擲的臨時武器寫「臨時武器（投擲）」，其他照裝備欄位的值。
+function getHandDisplayName(hand, name) {
+  return isImprovisedThrownHand(hand) ? IMPROVISED_THROWN_LABEL : name;
 }
 // 這隻手是不是空著：沒選、徒手或武藝。
 function isEmptyHandChoice(name) {
@@ -4901,6 +4917,10 @@ function syncWeaponDamageTypeControls() {
     const shillelaghInput = document.getElementById(SHILLELAGH_HAND_TOGGLES[hand]);
     if (shillelaghControl) shillelaghControl.hidden = !(shillelaghPrepared && getShillelaghEligibleHand(hand) === hand);
     if (shillelaghInput) shillelaghInput.checked = sheetShillelaghHand === hand;
+    // 臨時武器的「投擲」：那一手選了臨時武器才出現；換成別的武器時隱藏，勾選保留但不影響計算。
+    const thrownControl = document.querySelector(`[data-improvised-thrown-hand="${hand}"]`);
+    const handSelect = document.getElementById(config.selectId);
+    if (thrownControl) thrownControl.hidden = !(handSelect && !handSelect.disabled && handSelect.value === IMPROVISED_WEAPON_NAME);
   });
   const blade = document.querySelector('#eldritch-invocations-output input[data-invocation-name="刃之魔契"]');
   mountWeaponDamageTypePicker(blade?.closest(".feature-choice-card"), "pact", pactAvailable);
@@ -4986,7 +5006,7 @@ function getSummaryWeaponType(weapon) {
     ...getEquipmentList("weapons_simple_ranged").map(item => item.名稱),
     ...getEquipmentList("weapons_martial_ranged").map(item => item.名稱)
   ]);
-  return rangedWeaponNames.has(getEquipmentRuleName(weapon)) || getEquipmentRuleName(weapon) === IMPROVISED_THROWN_NAME ? "遠程" : "近戰";
+  return rangedWeaponNames.has(getEquipmentRuleName(weapon)) || weapon?.名稱 === IMPROVISED_THROWN_LABEL ? "遠程" : "近戰";
 }
 
 function hasMeaningfulEquipmentValue(value) {
@@ -5240,7 +5260,7 @@ function updateEquipmentLoadoutSummary() {
     if (held) return [window.MagicItemCatalog.getCategories().find(category => category.id === window.MagicItemCatalog.get(held.id)?.category)?.label || "魔法物品"];
     if (!weapon) return [];
     if (getEquipmentRuleName(weapon) === "盾牌") return shieldDetails();
-    weapon = withMagicWeaponEffects(weapon, magicHandOf(hand));
+    weapon = withImprovisedThrow(withMagicWeaponEffects(weapon, magicHandOf(hand)), hand);
     const details = [
       getSummaryWeaponType(weapon),
       weaponDamageDetail(weapon, hand),
@@ -5282,8 +5302,8 @@ function updateEquipmentLoadoutSummary() {
   const armorWarning = armor && !isArmorProficient(armor) ? "護甲未熟練" : "";
 
   const summaryRows = [
-    mainName && buildEquipmentSummaryRow("主手", mainName, weaponDetails(mainWeapon, "main", mainName), { warningKey: mainWeaponWarning }),
-    offName && buildEquipmentSummaryRow(isOffHandAlternateMain() ? "主手2" : "副手", offName, weaponDetails(offWeapon, "off", offName), { warningKey: offWeaponWarning }),
+    mainName && buildEquipmentSummaryRow("主手", getHandDisplayName("main", mainName), weaponDetails(mainWeapon, "main", mainName), { warningKey: mainWeaponWarning }),
+    offName && buildEquipmentSummaryRow(isOffHandAlternateMain() ? "主手2" : "副手", getHandDisplayName("off", offName), weaponDetails(offWeapon, "off", offName), { warningKey: offWeaponWarning }),
     isOffHandAlternateMain() && isEffectiveEquippedShield() && buildEquipmentSummaryRow("盾牌", getMain2ShieldLabel(), shieldDetails()),
     armorName && buildEquipmentSummaryRow("護甲", armorName, armorDetails, { warningKey: armorWarning }),
     magic.sources.length && buildEquipmentSummaryRow("魔法物品", "魔法物品", magic.sources.map(source => [
@@ -5326,8 +5346,8 @@ function calculateHandAttacks(options = {}) {
     const weaponName = document.getElementById(hand.selectId).value;
     // 魔法加值跟著那一手的武器（荒野形態時那一手選了持用才有，見 options.magicEffects）。
     const magicHand = options.ignoreMagicEffects ? null : magicHands[hand.selectId];
-    // 魔法武器改變的傷害類型、靈巧、投擲與徒手打擊直接換進武器資料，下面的判斷都讀換過的資料。
-    const weapon = withMagicWeaponEffects(getWeaponOrShieldByName(weaponName), magicHand);
+    // 魔法武器改變的傷害類型、靈巧、投擲與徒手打擊直接換進武器資料，下面的判斷都讀換過的資料；投擲的臨時武器換成「臨時武器（投擲）」。
+    const weapon = withImprovisedThrow(withMagicWeaponEffects(getWeaponOrShieldByName(weaponName), magicHand), hand.key);
     // 手持的非武器魔法物品（魔杖等）沒有攻擊列。
     if (getHeldMagicItem(weaponName)) return { ...hand, name: "", hit: "", damage: "", details: null };
     if (!weapon || getEquipmentRuleName(weapon) === "盾牌") {
@@ -5344,7 +5364,7 @@ function calculateHandAttacks(options = {}) {
     const isDexEligible = weaponHasProp(weapon, "靈巧");
     // 臨時武器：近戰用力量，投擲用敏捷（使用者決定）；熟練只有被給予臨時武器熟練才算（isWeaponProficient）。
     const improvised = isImprovisedWeaponName(getEquipmentRuleName(weapon));
-    const improvisedThrown = getEquipmentRuleName(weapon) === IMPROVISED_THROWN_NAME;
+    const improvisedThrown = weapon.名稱 === IMPROVISED_THROWN_LABEL;
     const pb = getProficiencyBonus(magicEffects);
     const pactWeapon = isPactWeaponHand(hand.key);
     const originalDamageType = getWeaponOwnDamageType(weapon);
@@ -5422,7 +5442,7 @@ function calculateHandAttacks(options = {}) {
       : (isRanged || improvisedThrown ? "敏捷" : (isDexEligible && dexMod > strMod ? "敏捷" : "力量"));
     return {
       ...hand,
-      name: weaponName,
+      name: improvisedThrown ? IMPROVISED_THROWN_LABEL : weaponName,
       hit,
       damage,
       details: {
@@ -6559,6 +6579,10 @@ function isShareFieldRelevant(id, data) {
   if (id === "sorcerer-elemental-affinity-damage-type" || id.startsWith("metamagic-option-")) return classValue === "sorcerer";
   if (id === "pactWeaponDamageType" || Object.values(PACT_WEAPON_HANDS).some(config => id === config.checkboxId)) return classValue === "warlock";
   if (id === "monkUnarmedDamageType") return classValue === "monk";
+  // 臨時武器的投擲勾選與傷害類型：那一手（任一手）拿臨時武器時才分享。
+  if (id === IMPROVISED_THROWN_TOGGLES.main) return data.mainHand === IMPROVISED_WEAPON_NAME;
+  if (id === IMPROVISED_THROWN_TOGGLES.off) return data.offHand === IMPROVISED_WEAPON_NAME;
+  if (id === "improvisedDamageType") return [data.mainHand, data.offHand].includes(IMPROVISED_WEAPON_NAME);
   if (id.startsWith("eldritch-invocation-") || id.startsWith("bard-instrument-")) {
     return id.startsWith("eldritch-invocation-") ? classValue === "warlock" : classValue === "bard";
   }
@@ -8021,6 +8045,7 @@ window.addEventListener("DOMContentLoaded", async function() {
       refreshEquipmentEffects();
     });
   });
+  Object.values(IMPROVISED_THROWN_TOGGLES).forEach(id => document.getElementById(id)?.addEventListener("change", refreshEquipmentEffects));
   // 角色卡的橡棍術同樣只有一把：勾選寫回 shillelaghWeaponHand，另一手的勾選由 syncWeaponDamageTypeControls 取消。
   Object.entries(SHILLELAGH_HAND_TOGGLES).forEach(([hand, id]) => {
     document.getElementById(id)?.addEventListener("change", event => {

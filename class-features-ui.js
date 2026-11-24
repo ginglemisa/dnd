@@ -445,6 +445,8 @@ function getClassOptionAttackNote(id, level = document.getElementById("level")?.
 // 這一手是不是遠程武器（能力攻擊備註的 attackNoteWeapons: melee 用）：自動計算時看裝備下拉，
 // 手動填寫時看攻擊名稱能不能對到遠程武器；對不到的（自訂名稱）當作近戰，由玩家自行刪改備註。
 function isRangedWeaponAttack(hand) {
+  // 投擲的臨時武器是遠程攻擊（index.html 的 isImprovisedThrownHand）。
+  if (isWeaponAttackAutomationEnabled() && window.isImprovisedThrownHand?.(hand)) return true;
   const name = isWeaponAttackAutomationEnabled()
     ? document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || ""
     : document.getElementById(`atk-${hand}-name`)?.value.trim() || "";

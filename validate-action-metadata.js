@@ -2260,12 +2260,12 @@ async function verifyEquipmentLoadout(browser, url) {
       return [!select.closest("[data-weapon-damage-type-picker]").hidden, select.value, Array.from(select.options, option => option.textContent)];
     }, bladeCardSelect), [true, "necrotic", ["原類型", "黯蝕", "心靈", "光耀"]], "the Pact of the Blade card offers the damage types, defaulting to necrotic");
     const handOptions = hand => page.locator(`#${hand}Hand option:not([disabled])`).allTextContents();
-    assert.deepEqual(await handOptions("main"), ["-- 請選擇 --", "徒手", "臨時武器（近）", "臨時武器（遠）", "匕首", "長劍"], "without the pact the main hand lists the fixed choices and the inventory");
+    assert.deepEqual(await handOptions("main"), ["-- 請選擇 --", "徒手", "臨時武器", "匕首", "長劍"], "without the pact the main hand lists the fixed choices and the inventory");
     await page.check("#mainHandPactWeapon");
     assert.deepEqual(await pact(), { controls: [true, true], hit: "+5", damage: "1d10+3黯蝕", warnings: [] }, "pact weapon is proficient, uses charisma and defaults to necrotic");
     // 勾選「契約」的那一手列全部近戰武器、不看物品欄；遠程武器不列。
     const pactMainOptions = await handOptions("main");
-    assert.deepEqual([["巨劍", "刺劍", "短棒", "長劍"].every(name => pactMainOptions.includes(name)), ["長弓", "輕弩", "手弩", "武藝", "徒手", "臨時武器（近）"].some(name => pactMainOptions.includes(name)),
+    assert.deepEqual([["巨劍", "刺劍", "短棒", "長劍"].every(name => pactMainOptions.includes(name)), ["長弓", "輕弩", "手弩", "武藝", "徒手", "臨時武器"].some(name => pactMainOptions.includes(name)),
       pactMainOptions.some(text => text.includes("物品欄"))], [true, false, false], "the pact hand lists every melee weapon regardless of the inventory");
     await page.selectOption("#mainHand", "巨劍");
     assert.deepEqual([(await pact()).damage, await page.isDisabled("#offHand"), await page.isDisabled("#offHandPactWeapon"), await page.evaluate(() => Inventory.entries().map(entry => entry.itemId))],
@@ -4641,7 +4641,7 @@ async function verifyUnarmedStrikes(browser, url) {
   page.on("pageerror", error => errors.push(String(error)));
   const base = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "4", race: "human", background: "soldier",
     str: "16", dex: "14", armor: "", mainHand: "徒手", offHand: "", offHandAsMain: false, main2Shield: false, "weapon-attack-automation": true,
-    improvisedDamageType: "", __inventory: { version: 1, items: [] } };
+    improvisedDamageType: "", mainHandImprovisedThrown: false, offHandImprovisedThrown: false, __inventory: { version: 1, items: [] } };
   const rows = async (state = {}) => {
     await page.evaluate(state => applyStateObject(state), { ...base, ...state });
     return page.evaluate(() => ["main", "off"].map(hand => ["name", "hit", "dmg"].map(key => document.getElementById(`atk-${hand}-${key}`).value)));
@@ -4654,9 +4654,9 @@ async function verifyUnarmedStrikes(browser, url) {
     await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode && !!window.UserContent);
     await rows();
     const options = id => page.evaluate(id => [...document.getElementById(id).options].map(option => option.textContent), id);
-    assert.deepEqual(await options("mainHand"), ["-- 請選擇 --", "徒手", "臨時武器（近）", "臨時武器（遠）", "（物品欄沒有武器）"],
+    assert.deepEqual(await options("mainHand"), ["-- 請選擇 --", "徒手", "臨時武器", "（物品欄沒有武器）"],
       "the hands always offer unarmed and improvised choices, even with no weapons in the inventory");
-    assert.deepEqual(await options("offHand"), ["-- 請選擇 --", "徒手", "臨時武器（近）", "臨時武器（遠）", "（物品欄沒有武器）"]);
+    assert.deepEqual(await options("offHand"), ["-- 請選擇 --", "徒手", "臨時武器", "（物品欄沒有武器）"]);
 
     // 徒手：命中＝力量＋熟練，傷害＝1＋力量；副手照一般副手武器不加調整值；力量太低時最低 0。
     assert.deepEqual(await rows(), [["徒手", "+5", "4鈍擊"], ["", "", ""]], "an unarmed strike hits with Str + PB for 1 + Str bludgeoning");
@@ -4676,9 +4676,9 @@ async function verifyUnarmedStrikes(browser, url) {
     // 徒手骰：自訂專長給的一般骰、雙手都空時的骰；雙手是否空著看主手、副手與主手 2 的盾牌。
     assert.deepEqual(await rows(brawler({ unarmedStrike: { dice: "1d4", freeHandsDice: "1d8" } })), [["徒手", "+5", "1d8+3鈍擊"], ["", "", ""]], "both hands empty use the larger die");
     assert.match(await tip("main", "damage"), /徒手傷害（拳手，雙手都空）.*1d8/su);
-    assert.deepEqual(await rows(brawler({ unarmedStrike: { dice: "1d4", freeHandsDice: "1d8" } }, { offHand: "臨時武器（近）" })),
-      [["徒手", "+5", "1d4+3鈍擊"], ["臨時武器（近）", "+3", "1d4鈍擊"]], "an improvised weapon in the other hand keeps the ordinary die");
-    assert.deepEqual(await rows(brawler({ unarmedStrike: { freeHandsDice: "1d8" } }, { offHand: "臨時武器（近）" }))
+    assert.deepEqual(await rows(brawler({ unarmedStrike: { dice: "1d4", freeHandsDice: "1d8" } }, { offHand: "臨時武器" })),
+      [["徒手", "+5", "1d4+3鈍擊"], ["臨時武器", "+3", "1d4鈍擊"]], "an improvised weapon in the other hand keeps the ordinary die");
+    assert.deepEqual(await rows(brawler({ unarmedStrike: { freeHandsDice: "1d8" } }, { offHand: "臨時武器" }))
       .then(result => result[0]), ["徒手", "+5", "4鈍擊"], "only a both-hands die falls back to 1 + Str");
     // 內建專長（內容檔 grants）也是同一個來源。
     assert.deepEqual(await page.evaluate(state => {
@@ -4689,20 +4689,35 @@ async function verifyUnarmedStrikes(browser, url) {
       } finally { delete featRules["擒抱者"].grants; }
     }, { ...base, str: "13", "feat-choice-fighter-level-4": "擒抱者" }), ["1d6+1鈍擊", true], "a built-in feat's grants feed the same unarmed die and improvised proficiency");
 
-    // 臨時武器：近戰用力量、投擲用敏捷，1d4＋調整值；有臨時武器熟練才加熟練加值；傷害類型由玩家選。
-    assert.deepEqual(await rows({ mainHand: "臨時武器（近）" }).then(result => result[0]), ["臨時武器（近）", "+3", "1d4+3鈍擊"], "an improvised melee weapon uses Str without proficiency");
+    // 臨時武器：近戰用力量；旁邊的「投擲」勾選改用敏捷、名稱「臨時武器（投擲）」；1d4＋調整值；有臨時武器熟練才加熟練加值；傷害類型由玩家選。
+    const thrownToggle = hand => page.evaluate(hand => [document.querySelector(`[data-improvised-thrown-hand="${hand}"]`).hidden, document.getElementById(`${hand}HandImprovisedThrown`).checked], hand);
+    assert.deepEqual(await rows({ mainHand: "臨時武器" }).then(result => result[0]), ["臨時武器", "+3", "1d4+3鈍擊"], "an improvised melee weapon uses Str without proficiency");
+    assert.deepEqual(await thrownToggle("main"), [false, false], "the throw toggle appears next to an improvised weapon");
     assert.match(await tip("main", "hit"), /臨時武器熟練.*沒有/su);
     assert.equal(await page.locator("#equipment-loadout-summary-content").innerText().then(text => text.includes("未熟練")), false, "no proficiency warning for improvised weapons");
-    assert.deepEqual(await rows({ mainHand: "臨時武器（遠）" }).then(result => result[0]), ["臨時武器（遠）", "+2", "1d4+2鈍擊"], "a thrown improvised weapon uses Dex");
+    await page.check("#mainHandImprovisedThrown");
+    assert.deepEqual(await page.evaluate(() => ["name", "hit", "dmg"].map(key => document.getElementById(`atk-main-${key}`).value)), ["臨時武器（投擲）", "+2", "1d4+2鈍擊"],
+      "ticking 投擲 uses Dex and renames the attack");
     assert.match(await tip("main", "damage"), /投擲射程.*20\/60/su);
-    assert.deepEqual(await rows(brawler({ improvisedWeapons: true }, { mainHand: "臨時武器（近）" })).then(result => result[0]), ["臨時武器（近）", "+5", "1d4+3鈍擊"],
+    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /臨時武器（投擲）：\s*遠程/u);
+    assert.deepEqual(await rows({ mainHand: "徒手", offHand: "臨時武器", offHandImprovisedThrown: true }).then(result => result[1]), ["臨時武器（投擲）", "+2", "1d4鈍擊"],
+      "a thrown improvised weapon in the off hand drops the modifier");
+    assert.deepEqual(await rows({ mainHand: "徒手", offHand: "臨時武器", offHandAsMain: true, offHandImprovisedThrown: true }).then(result => result[1]), ["臨時武器（投擲）", "+2", "1d4+2鈍擊"],
+      "main hand 2 throws with the modifier");
+    // 換成別的武器：勾選隱藏，保留但不影響計算（比照契約勾選）；換回臨時武器時又生效。
+    assert.deepEqual(await rows({ mainHand: "長劍", mainHandImprovisedThrown: true, __inventory: { version: 1, items: [{ uid: "sword", itemId: "長劍", quantity: 1 }] } }).then(result => result[0]),
+      ["長劍", "+5", "1d10+3揮砍"], "a leftover throw tick does nothing for another weapon");
+    assert.deepEqual(await thrownToggle("main"), [true, true], "the toggle hides but keeps its value");
+    await page.selectOption("#mainHand", "臨時武器");
+    assert.equal(await page.inputValue("#atk-main-name"), "臨時武器（投擲）");
+    assert.deepEqual(await rows(brawler({ improvisedWeapons: true }, { mainHand: "臨時武器" })).then(result => result[0]), ["臨時武器", "+5", "1d4+3鈍擊"],
       "improvised weapon proficiency adds the proficiency bonus");
-    assert.deepEqual(await rows({ mainHand: "臨時武器（近）", improvisedDamageType: "slashing" }).then(result => result[0][2]), "1d4+3揮砍", "the player picks the improvised damage type");
+    assert.deepEqual(await rows({ mainHand: "臨時武器", improvisedDamageType: "slashing" }).then(result => result[0][2]), "1d4+3揮砍", "the player picks the improvised damage type");
     assert.equal(await page.evaluate(() => getWeaponDamageTypePdfNotes().main), "可選鈍/刺/砍");
 
     // 武僧：「武藝」取代「徒手」；穿了護甲時武藝不生效，照一般徒手算；惡魔護甲加在徒手上。換職業時徒手與武藝對換。
     assert.deepEqual(await rows({ class: "monk", mainHand: "武藝" }).then(result => result[0]), ["武藝", "+5", "1d6+3鈍擊"]);
-    assert.deepEqual(await options("mainHand").then(list => list.slice(1, 4)), ["武藝", "臨時武器（近）", "臨時武器（遠）"], "a monk sees 武藝 instead of 徒手");
+    assert.deepEqual(await options("mainHand").then(list => list.slice(1, 3)), ["武藝", "臨時武器"], "a monk sees 武藝 instead of 徒手");
     assert.deepEqual(await rows({ class: "monk", mainHand: "武藝", armor: "皮甲", __inventory: { version: 1, items: [{ uid: "leather", itemId: "皮甲", quantity: 1 }] } })
       .then(result => result[0]), ["武藝", "+5", "4鈍擊"], "an armored monk punches like anyone else");
     await page.selectOption("#class", "fighter");

@@ -6733,15 +6733,24 @@ async function verifyInventoryPersistence(browser, url) {
     const emptyShare = await page.evaluate(() => { applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); return collectShareState().__inventory; });
     assert.deepEqual(emptyShare, { version: 1, items: [] });
 
-    // 主手／副手的固定選項（徒手、臨時武器）與臨時武器的傷害類型：autosave、JSON 與分享都還原，不補進物品欄。舊存檔武僧的「武藝」照舊。
+    // 主手／副手的固定選項（徒手、臨時武器）、臨時武器的「投擲」勾選與傷害類型：autosave、JSON 與分享都還原，不補進物品欄。舊存檔武僧的「武藝」照舊。
     const fixedSnapshot = target => target.evaluate(() => [Inventory.entries().length, document.getElementById("mainHand").value,
-      document.getElementById("offHand").value, document.getElementById("improvisedDamageType").value, document.getElementById("atk-main-dmg").value]);
-    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", str: "12", dex: "16", mainHand: "臨時武器（遠）", offHand: "徒手", improvisedDamageType: "piercing",
-      __inventory: { version: 1, items: [] } }); saveAllFields(); });
-    const fixedExpected = [0, "臨時武器（遠）", "徒手", "piercing", "1d4+3穿刺"];
+      document.getElementById("offHand").value, document.getElementById("mainHandImprovisedThrown").checked, document.getElementById("improvisedDamageType").value,
+      document.getElementById("atk-main-name").value, document.getElementById("atk-main-dmg").value]);
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", str: "12", dex: "16", mainHand: "臨時武器", mainHandImprovisedThrown: true, offHand: "徒手",
+      improvisedDamageType: "piercing", __inventory: { version: 1, items: [] } }); saveAllFields(); });
+    const fixedExpected = [0, "臨時武器", "徒手", true, "piercing", "臨時武器（投擲）", "1d4+3穿刺"];
     assert.deepEqual(await fixedSnapshot(page), fixedExpected);
     const fixedExport = await page.evaluate(() => collectStateObject());
-    assert.deepEqual([fixedExport.mainHand, fixedExport.offHand, fixedExport.improvisedDamageType], ["臨時武器（遠）", "徒手", "piercing"], "JSON export carries the fixed hand choices");
+    assert.deepEqual([fixedExport.mainHand, fixedExport.offHand, fixedExport.mainHandImprovisedThrown, fixedExport.improvisedDamageType], ["臨時武器", "徒手", true, "piercing"],
+      "JSON export carries the fixed hand choices");
+    // 分享只帶拿著臨時武器那一手的勾選；沒有這個欄位的舊資料等於沒勾。
+    assert.deepEqual(await page.evaluate(() => { const shared = collectShareState(); return [shared.mainHandImprovisedThrown, Object.hasOwn(shared, "offHandImprovisedThrown")]; }),
+      [true, false], "share carries only the throw tick of the hand holding an improvised weapon");
+    assert.deepEqual(await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", str: "12", dex: "16", mainHand: "臨時武器", __inventory: { version: 1, items: [] } });
+      return [document.getElementById("mainHandImprovisedThrown").checked, document.getElementById("atk-main-name").value]; }), [false, "臨時武器"], "no field means not thrown");
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", str: "12", dex: "16", mainHand: "臨時武器", mainHandImprovisedThrown: true, offHand: "徒手",
+      improvisedDamageType: "piercing", __inventory: { version: 1, items: [] } }); saveAllFields(); });
     await page.goto(url);
     assert.deepEqual(await fixedSnapshot(page), fixedExpected, "autosave restores the fixed hand choices");
     const fixedHash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
