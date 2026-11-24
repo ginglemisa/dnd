@@ -4737,7 +4737,9 @@ async function verifyUserFeatEligibility(browser, url) {
     // 具有戰鬥風格：讀目前生效的職業能力（feat: style，或勾選中帶 featChoice 的選項），聖騎士與遊俠要勾戰鬥風格選項才算。
     const styleContent = { version: 1, feats: [feat("fstyle01", "架式大師", "general", { prerequisite: { fightingStyle: true } })] };
     const styleEligible = state => page.evaluate(([state, content, base]) => {
-      applyStateObject({ ...base, level: "4", __userContent: content, ...state });
+      // applyStateObject 只改有寫的欄位：每個案例都明寫戰鬥風格相關選項。
+      applyStateObject({ ...base, level: "4", __userContent: content, "paladin-fighting-style": false, "paladin-blessed-warrior": false,
+        "ranger-fighting-style": false, "ranger-druidic-warrior": false, ...state });
       return isFeatChoiceEligible("user-feat-fstyle01", getFeatChoiceSpecs().find(item => item.type === "level"));
     }, [state, styleContent, base]);
     for (const [state, expected] of [
