@@ -765,7 +765,7 @@
     return duration ? `持續:${duration}` : '';
   }
 
-  // 法術列備註欄開頭的免費施放標示，讀角色法術清單已算好的 castMode／freeUses／freeUsesRecover（spell-sources.js），
+  // 法術列備註欄最後的免費施放標示（接在學派、持續時間之後），讀角色法術清單已算好的 castMode／freeUses／freeUsesRecover（spell-sources.js），
   // 不另推規則：隨意施放寫「隨意」（升環才耗法術位的寫「隨意(升環耗位)」），有免費次數寫「免費N/長休」或「免費N/短休」。
   function getSpellFreeUseLabel(entry, state) {
     const castMode = String(entry?.castMode || '');
@@ -1436,9 +1436,9 @@ function isWeaponRowEmpty(payload, slot) {
         // widths and chooses either the comfortable or smaller single-line
         // style for the selected template.
         payload[`note${xx}`] = [
-          row.freeLabel || '',
           convertSpellSchoolForNote(header.school),
-          convertDurationForNote(header.duration)
+          convertDurationForNote(header.duration),
+          row.freeLabel || ''
         ].filter(Boolean).join(' | ');
       });
     }
