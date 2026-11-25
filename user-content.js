@@ -2174,10 +2174,10 @@
     }
     const locations = selectionLocations(feat.id);
     // 作品從這台裝置的內容庫拿掉，之後就選不到；選擇只清目前角色的。之前匯出的 JSON 檔還有它，可以從那裡加回來。
-    const restore = "刪除後就不能再選它。這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
     const message = locations.length
-      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇。${restore}`
-      : `刪除「${feat.name}」？${restore}`;
+      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇，之後也不能再選它。${restore}`
+      : `刪除「${feat.name}」？刪除後就不能再選它。${restore}`;
     const decision = await globalScope.AppDialog.requestDecision({
       title: "刪除自訂專長", message, trigger,
       actions: [{ label: "取消", value: false }, { label: "刪除專長", intent: "danger", value: true }]

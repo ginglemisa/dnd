@@ -10166,8 +10166,8 @@ async function verifyUserFeatDialogs(browser, url) {
     // 刪除使用中的專長：列出使用位置（和專長列同一個字樣），取消不刪；確認後清掉選擇。
     await editor.locator(".user-content-delete").click();
     const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
-    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇。`
-      + "刪除後就不能再選它。這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。", "u"),
+    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇，之後也不能再選它。`
+      + "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。", "u"),
       "the confirmation lists where the feat is used, that it can no longer be picked and how to add it back");
     await decision.getByRole("button", { name: "取消" }).click();
     assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");

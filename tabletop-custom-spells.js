@@ -293,9 +293,10 @@
       const parts = [];
       if (removed.length) parts.push(`${removed.map(item => item.label).join("、")}裡的會移除`);
       if (kept.length) parts.push(`${kept.map(item => item.key === "scroll" ? "卷軸" : item.label).join("、")}會留著，改顯示「找不到的自創法術（舊資料）」，可以自己移除`);
-      body.appendChild(element("p", "user-library-lead", `刪除後，${parts.join("；")}。`));
-    }
-    body.append(element("p", "user-library-lead", "刪除後就不能再選它。"),
+      // 「不能再選」接在同一句，不重複寫「刪除後」。
+      body.appendChild(element("p", "user-library-lead", `刪除後，${parts.join("；")}，之後也不能再選它。`));
+    } else body.appendChild(element("p", "user-library-lead", "刪除後就不能再選它。"));
+    body.append(
       element("p", "user-library-group__note", "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。"));
     return globalScope.AppDialog.showContent({ title: `刪除自創法術「${spell.nameZh}」`, content: body, trigger, allowNested: true,
       actions: [{ label: "取消", value: false }, { label: "刪除法術", intent: "danger", value: true }] });

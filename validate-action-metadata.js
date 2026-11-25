@@ -5527,6 +5527,28 @@ async function verifyUserGrantDisplays(browser, url) {
       skills: [["運動", "優勢", "優勢：運動健將（勇士 3 級）"]],
       saves: ["優勢：侏儒狡黠（侏儒）", "優勢：侏儒狡黠（侏儒）", "優勢：侏儒狡黠（侏儒）"],
       initiative: "優勢：運動健將（勇士 3 級）" }, "tabletop tags the class feature and racial trait advantages, but not the armor's stealth disadvantage");
+    // 跑團也拿護甲的劣勢來抵銷（和角色卡一致），但不顯示它自己的劣勢標籤。戰士受過所有護甲訓練，這裡用 7 級野蠻人
+    //（「野性直覺」先攻優勢）穿沒受過訓練的全身板甲：先攻兩邊抵銷、都不標；力量與敏捷技能只有護甲劣勢，角色卡標 D、跑團不標。
+    await page.evaluate(state => { applyCharacterWithLibrary({ ...state, class: "barbarian", level: "7", race: "human", armor: "全身板甲", hp: "",
+      "derived-feat-fighter-level-4": "", __inventory: { version: 1, items: [] } }); TabletopMode.setMode("sheet"); }, base);
+    await page.waitForFunction(() => document.querySelector("#tab-skills .skill-cell:has(#prof-運動) .skill-name > .roll-mode-badge"));
+    assert.deepEqual([await badge("#tab-skills .skill-cell:has(#prof-運動) .skill-name"),
+      await page.evaluate(() => document.querySelector('#tab-basic .basic-combat-field .roll-mode-badge[data-skill="先攻"]')?.dataset.tipText || "")],
+    ["劣勢：未受訓的護甲（全身板甲）", ""], "on the sheet the untrained armor marks athletics with D and cancels the barbarian's initiative advantage");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
+    await page.waitForFunction(() => document.getElementById("tabletop-initiative")?.querySelector("button"));
+    assert.deepEqual(await page.evaluate(() => ({
+      skills: Array.from(document.querySelectorAll("#tabletop-skill-values .magic-advantage-tag"), tag => tag.title),
+      saves: Array.from(document.querySelectorAll("#tabletop-saving-throw-values .magic-advantage-tag"), tag => tag.title),
+      initiative: Array.from(document.querySelectorAll("#tabletop-initiative .magic-advantage-tag"), tag => tag.title),
+      initiativeMarked: /優勢|劣勢/u.test(document.querySelector("#tabletop-initiative button").getAttribute("aria-label")) })), {
+      skills: [], saves: [], initiative: [], initiativeMarked: false },
+    "tabletop cancels initiative with the armor too, and shows no tag for the armor's own disadvantage");
+    // 脫掉護甲：先攻的「野性直覺」優勢回到跑團。
+    await page.evaluate(() => { const armor = document.getElementById("armor"); armor.value = ""; armor.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForFunction(() => document.querySelector("#tabletop-initiative .magic-advantage-tag"));
+    assert.equal(await page.evaluate(() => document.querySelector("#tabletop-initiative .magic-advantage-tag").title), "優勢：野性直覺（野蠻人 7 級）",
+      "without the armor the barbarian's initiative advantage shows in tabletop mode");
     await page.evaluate(() => TabletopMode.setMode("sheet"));
     assert.deepEqual(errors, [], "user grant display errors");
   } finally {
