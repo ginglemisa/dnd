@@ -1,19 +1,21 @@
 # 角色卡上的自訂子職與自訂專長：規劃
 
-> 狀態：規劃稿（2026-11-24），**未實作、未提交**。建立在 `feat/level-20`（`49d2edb..HEAD` 共 25 個提交）的格式上。
-> UI 部分照慣例先給文字版 mockup，**使用者核准後才實作**。第 9 節是需要使用者決定的問題。
-> **2026-11-25 存放重新設計**：自訂內容改存在裝置上的「自訂內容庫」，角色只記選了哪個（第 15 節）；自創法術改成可以選的法術（第 16 節）；待決問題在第 18 節。下文 3.1、3.4、3.7、第 9 節 Q2、第 10 節 Q2 代決、12.2 與存放有關的部分，以第 15 節為準。
+> 狀態：**自訂專長已實作**，合進本機 main（`user-content.js`，未推送到 origin）；子職、種族、內容庫、自創法術改版**未實作**。
+> UI 部分照慣例先給文字版 mockup，**使用者核准後才實作**。
+> **2026-11-25 存放重新設計**：自訂內容改存在裝置上的「自訂內容庫」，角色只記選了哪個（第 15 節）；自創法術改成可以選的法術（第 16 節）；待決問題在第 18 節。
+> **2026-11-25 審查後修訂**：依審查報告 `content/USER-CUSTOM-PLAN-REVIEW-2026-11-25.md` 與使用者對審查問題的決定（第 21 節）改寫全文：前面寫「每張角色自己帶一份」的地方都已改成內容庫的說法或加註；給予與效果的共用底層在第 20 節。各節與第 15、16、20、21 節衝突時，以後者為準。
+> **2026-11-25 第二輪審查後修訂**：依 `content/USER-CUSTOM-PLAN-REVIEW-2-2026-11-25.md` 第 1–4 節改寫各節，第 5 節六個問題由使用者以卡片決定，記在 21.2。
 
 ## 0. 一句話
 
-讓玩家在角色卡上自己寫一個子職或專長，存在**這張角色的資料**裡（autosave、JSON、分享網址都帶）。網站載入角色時，把它轉成和內容檔建置產物**同一個形狀**的規則與文字，暫時掛進 `classRules`／`classFeatures`／`classTabletopText`／`featRules`／`featText`。這樣 `getClassRules`、`getClassFeatureRules`、`hasClassFeature`、`getCharacterResourceSpecs`、`getFeatRules`、`getFeatText`、`isFeatChoiceEligible`、PDF 等既有讀取路徑都不用另寫一套規則。
+讓玩家在角色卡上自己寫一個子職或專長，存在**這台裝置的自訂內容庫**裡，每個角色都能選用；角色資料只記選了哪個（第 15 節）。JSON 匯出是完整備份，帶整個內容庫；分享網址只帶這個角色用到的作品。網站啟動時，把內容庫裡的作品轉成和內容檔建置產物**同一個形狀**的規則與文字，暫時掛進 `classRules`／`classFeatures`／`classTabletopText`／`featRules`／`featText`。這樣 `getClassRules`、`getClassFeatureRules`、`hasClassFeature`、`getCharacterResourceSpecs`、`getFeatRules`、`getFeatText`、`isFeatChoiceEligible`、PDF 等既有讀取路徑都不用另寫一套規則。
 
 ## 1. 現況整理（規劃依據）
 
 | 既有機制 | 存在哪裡 | 可借用的做法 |
 | --- | --- | --- |
-| 自訂背景 `custom-background.js` | 角色資料 `__customBackground`（中文欄位），`getBackgroundRules("custom")` 轉成內建背景同形狀 | **最接近的範本**：每張角色一份、`normalize()` 驗證、`toRules()` 轉成內建形狀、選單多一個「自訂」值、`AppDialog.showContent` + `resolveConfirm` 驗證、分享模式改成唯讀「查看」 |
-| 自創法術 `tabletop-custom-spells.js` | `__tabletopActionPreferences.customSpells`（裝置偏好，JSON 與分享會帶，不進 autosave） | `version: 1`、ID 前綴 `custom-spell-`、欄位長度上限、`normalizeCustomTabletopSpells()` 回傳筆數不同就拒絕匯入（`validateCharacterState`） |
+| 自訂背景 `custom-background.js` | 角色資料 `__customBackground`（中文欄位），`getBackgroundRules("custom")` 轉成內建背景同形狀 | **最接近的範本**（存法除外：自訂背景每張角色一份，本規劃的作品改存內容庫，見第 15 節）：`normalize()` 驗證、`toRules()` 轉成內建形狀、選單多一個「自訂」值、`AppDialog.showContent` + `resolveConfirm` 驗證、分享模式改成唯讀「查看」 |
+| 自創法術 `tabletop-custom-spells.js` | `__tabletopActionPreferences.customSpells`（裝置偏好，JSON 與分享會帶，不進 autosave）；2026-11-25 起改成內容庫裡的法術（第 16 節） | `version: 1`、ID 前綴 `custom-spell-`、欄位長度上限、`normalizeCustomTabletopSpells()` 回傳筆數不同就拒絕匯入（`validateCharacterState`） |
 | 自訂動作／自訂資源 `tabletop-mode.js` | 動作在跑團偏好；資源在跑團狀態 `customResources`（分享時省略） | `crypto.randomUUID()` 產生 ID、退回 `Date.now()+hash`；`normalize*` 去重、截長度 |
 | 自行管理專長 `feat-ui.js` | `__managedFeatRows` | 不認得的專長值放「其他」並標「（舊資料）」，不清掉 |
 | 私人內容包 `class-content.private.generated.js` | 本機建置產物 | 已經是「在公開資料載入後，`Object.assign` 補進 `classFeatures`／`classTabletopText`／`classRules`」的先例 |
@@ -40,7 +42,7 @@
 | 能力／效果 | 每項：等級、名稱、說明文字；可加無名補充段落 | 每項效果：名稱、說明文字 | `features[]` 的 `level`／`name`／`text`；`effects[]` 的 `name`／`text` |
 | 跑團摘要 | 一句話（選填）＋顯示在哪個頁籤（總覽／技能／法術／武器） | — | `summary`、`hint.panels` |
 | 先決條件 | — | 無／屬性 13+（可多選）／重甲訓練／具施法能力；可重複取得 | `prerequisite`（`abilities`／`heavyArmor`／`spellcasting`）、`repeatable` |
-| 次數資源 | 第 2 階段：固定次數／熟練加值／某屬性調整值（至少 1）；短休恢復幾次或全部、長休恢復全部 | 第 4 階段 | `resource.uses`／`recover` |
+| 次數資源 | 第 2 階段：固定次數／熟練加值／某屬性調整值（至少 1）；短休恢復幾次或全部、長休恢復全部 | 已實作（專長階段提前做，`FEAT_KEYS` 的 `resource`，`getCharacterResourceSpecs` 讀 `getFeatRules(id).resource`） | `resource.uses`／`recover` |
 | 跑團按鈕 | 第 2 階段：動作／附贈／反應／移動，可扣上面的資源 | 動作／附贈／反應／移動＋出現等級（第 1 階段就做，沿用專長 `actions`） | `actions[].mode`／`resource`；專長 `actions[].mode`／`label`／`level` |
 
 **理由**：這些都是「網站本來就會讀、而且只是讀」的欄位。資源、休息恢復、跑團按鈕、隱藏偏好、PDF 特性欄、職業頁段落、等級跳轉列，全部經由既有程式取得，不必新增規則判斷。
@@ -49,9 +51,9 @@
 
 | 項目 | 為什麼延後 |
 | --- | --- |
-| `advantage`（固定優勢）、`resistances`（固定抗性） | 讀取端已存在（`getClassResistances`、優勢標記），只要多一組勾選欄位；但會改變角色卡數字旁的 A 標記，等前面穩定再開 |
+| ~~`advantage`（固定優勢）、`resistances`（固定抗性）~~ | 2026-11-25：已由共用的給予涵蓋（14.6，專長已實作），子職能力跟著能力等級生效；讀取經第 20 節的效果來源 |
 | 子職法術（`spells`，始終準備＋`freeUses`） | 走 `spell-sources.js` 的子職法術；來源識別碼現在用子職**名稱**組成，自訂子職要改用固定 ID（`spellSourceKey`），法術清單、職業記憶、PDF 都要驗 |
-| 專長的次數資源 | 專長資源目前寫死在 `getCharacterResourceSpecs`，沒有內容檔欄位；要先替內建專長開一條「讀 `featRules[].resource`」的路，再讓自訂專長用 |
+| ~~專長的次數資源~~ | 已實作（第 10 節「專長次數資源提前做」，`character-rules.js:748-751`） |
 | 隨等級變化的次數表（例如 3 級 2 次、10 級 3 次） | 等同在子職裡塞一個隱藏的特性表欄位；第一版用「熟練加值」「屬性調整值」已涵蓋大部分自創寫法 |
 
 ### 2.3 不做（或另案）
@@ -59,8 +61,9 @@
 | 項目 | 理由 |
 | --- | --- |
 | `values` 自由公式、`{名稱\|頁面文字}` 數值標記 | 公式解析是建置工具的工作；開放給使用者等於在瀏覽器裡跑一個公式語言，錯誤訊息與安全檢查成本高 |
-| 自動計算（HP、AC、速度、攻擊加值、傷害骰、額外攻擊次數） | 這些都是程式用 `hasClassFeature(職業, 能力 ID…)` 寫死的判斷，自訂能力沒有對應的程式。只給說明與提示 |
-| `options`／`choose`／`select`／`picks`／`grants`（勾選選項、下拉、技能／語言／精通選擇） | 每一種都有存檔欄位、缺項提醒、職業選項記憶要接；自訂內容的 ID 是動態的，牽動範圍大 |
+| 自動計算（HP、AC、速度、攻擊加值、傷害骰、額外攻擊次數） | 這些都是程式用 `hasClassFeature(職業, 能力 ID…)` 寫死的判斷，自訂能力沒有對應的程式。只給說明與提示。**例外**（2026-11-25）：第 20 節 A 層的給予接既有讀取端、自動生效；B 層固定加值先給使用者看 mockup，再逐項決定 |
+| 施法進度（例如自訂的奧法騎士型子職的 1/3 施法） | 施法進度寫在職業規則，牽動法術位、準備數與施法屬性；另案（第 20 節 D 層） |
+| 內建形狀的 `options`／`choose`／`select`／`picks`（勾選選項、下拉） | 每一種都有存檔欄位、缺項提醒、職業選項記憶要接；自訂內容的 ID 是動態的，牽動範圍大。**例外**（第二輪審查）：給予（`grants`）與「玩家選」照 14.6、第 20 節做，子職能力、種族特質都有，不在「不做」之列 |
 | `attackNote`／`attackNoteByLevel` | 字串會**寫進角色的攻擊備註**、靠相同字串移除；讓使用者改字就會留下移不掉的舊字 |
 | `spellChoices`、`extraSpellLists`、`freeCast`、`masteryOptions` | 動到法術管理、準備數與施法視窗，應另案 |
 | `append`（把高等級能力接到舊按鈕）、`parts`、`collapsible`、`tables`、`mount`、`behavior`、`srd` | 排版與結構工具，使用者寫純文字就夠 |
@@ -71,7 +74,9 @@
 
 ## 3. 資料模型與存放
 
-### 3.1 位置：角色資料頂層 `__userContent`
+### 3.1 作品的內容形狀（存放位置已改，見第 15 節）
+
+> 2026-11-25：下面原本是角色資料頂層 `__userContent` 的形狀。現在每一筆作品存在內容庫 `dnd.userContentLibrary.v1`（15.2），角色只記 ID；JSON 匯出的 `__userContent` 是整個內容庫，分享的 `__userContent` 只帶用到的作品。每一筆的欄位不變。專長目前的完整欄位以 `user-content.js` 的 `FEAT_KEYS` 為準（含 `choices`、`grants`、`resource`、`actionSeq`）。
 
 ```jsonc
 "__userContent": {
@@ -101,7 +106,9 @@
       "id": "user-feat-3n8p1v6c",
       "name": "雙持防禦",
       "type": "general",                 // origin / general / style / epic
-      "prerequisite": { "abilities": ["dex"] },   // 或 { heavyArmor: true } / { spellcasting: true } / 省略
+      "prerequisite": { "mode": "all", "conditions": [ { "kind": "ability", "abilities": ["dex"] } ] },
+      // 條件清單＋全部／任一（第 10 節）；kind：ability／armor（armor: light|medium|heavy|shield）／fightingStyle／spellcasting；
+      // 舊的 { abilities: [...] } 單一條件寫法讀進來時自動升級
       "repeatable": false,
       "effects": [ { "name": "屬性提升", "text": "敏捷 +1（最高 20）。" },
                    { "name": "格擋", "text": "雙持武器時……" } ],
@@ -111,7 +118,7 @@
 }
 ```
 
-- **（2026-11-25 已由第 15 節取代：作品存在裝置上的內容庫，角色只記 ID；分享與 JSON 才附帶作品）** **為什麼放角色資料、不放裝置偏好**：子職是 `subclass` 欄位的值、專長是專長選單的值，規則必須跟著角色走，分享出去看的人才看得到同樣的內容；這和自訂背景（`__customBackground`）同一個理由。自創法術放跑團偏好是歷史做法，不沿用。
+- ~~為什麼放角色資料、不放裝置偏好~~（2026-11-25 已由第 15 節取代：作品存在裝置上的內容庫，角色只記 ID；JSON 帶整個內容庫，分享帶用到的作品，所以分享出去看的人仍看得到同樣的內容）。
 - `uses.kind`：`fixed`（`n`）／`proficiency`（熟練加值）／`ability`（`ability`＋至少 `min: 1`）。執行時轉成內建形狀時，產生**只屬於這個子職的 `values` 名稱**（例如 `user_7k2m9q4x_f1_uses`），掛在職業 `values` 的一份複本上，不改內建的那份。
 - 文字欄位只存使用者打的純文字（見 3.5），不存 HTML。
 - 動作的 `key` 不存，由 ID 推出（`user-sc-7k2m9q4x-f1-a1`），所以不會有「改名就讓隱藏偏好失效」的問題。
@@ -126,25 +133,25 @@
 | 動作 key | `<子職 ID>-f<序號>-a<序號>` | 隱藏偏好存 `official:<頁>:<key>`，長度遠低於 280 |
 | 專長 | `user-feat-` + 8 碼 | 內建專長 ID 是中文名，不會撞 |
 
-- **建置加一條檢查**：所有內建 ID（子職、能力、資源、動作 key、專長）不得以 `user-` 開頭。這是唯一要動到 `tools/` 的地方，保證以後的內容檔不會佔用這個前綴。
-- **執行時檢查**：`normalize()` 拒絕不是 `user-` 開頭、格式不對、或在同一份 `__userContent` 裡重複的 ID；一個能力 ID 不能出現在別的自訂子職。
-- 匯入別人的角色時，對方的 `user-sc-…` 和自己的不會互相影響，因為每張角色只看自己那份。
+- **建置檢查**：所有內建 ID（子職、能力、資源、動作 key、專長、背景、種族）不得以 `user-` 開頭，已實作（`tools/build.js` 的 `checkReservedUserPrefix`，第 103 行呼叫）。之後還要動 `tools/` 的地方：內建法術 ID 不得以 `custom-spell-` 開頭（15.2）；`checkReservedUserPrefix` 加上魔法物品，品名與魔法物品的所有可能名稱不得含「(自訂)」（22.3）。
+- **執行時檢查**：`normalize()` 拒絕不是 `user-` 開頭、格式不對、或在同一份內容庫（或同一份 `__userContent`）裡重複的 ID；一個能力 ID 不能出現在別的自訂子職。
+- ~~匯入別人的角色時，對方的 `user-sc-…` 和自己的不會互相影響~~（2026-11-25 改）：JSON 匯入整塊取代內容庫，不會有編號衝突；只有「從 JSON 檔加入作品」會碰到同編號，處理見 15.4。分享頁只用連結帶來的作品，不碰看的人的內容庫。
+- 由作品 ID 推出的 key（資源 `-r`、動作 key 與隱藏偏好 `official:<模式>:<key>`、跑團 `builtInResourceUsage`、自創法術的 `sourceKey` 與 `free-spell-use-…`）都以作品 ID 開頭。設計上**不改寫角色資料裡的編號**（15.4 只改「加入」的那一筆作品，它還沒有任何引用），所以不必追這些 key。
 
 ### 3.3 `__saveVersion` 要不要加
 
-**建議不加**。AGENTS.md：「單純新增欄位不用加」。沒有 `__userContent` 的舊資料讀起來就是「沒有自訂內容」，不需要轉換。
+**專長、子職、種族不加**：`__userContent` 還沒推送上線（只在本機 main），沒有玩家存檔要轉換；沒有 `__userContent` 的資料就是「沒有附帶作品」。**自創法術改版要加到第 5 版**（16.5），因為已上線的 `customSpells` 要轉換。
 
-要知道的副作用：還停在舊版程式（例如 PWA 尚未換上新版）的人打開帶自訂內容的分享連結時，`subclass` 會被當成「無法辨識的子職」改回預設子職並提示，自訂專長會落到「其他（舊資料）」。PWA 會在下載完新版後自動換上，所以這個時間窗很短。若使用者希望舊版直接拒讀，見問題 Q5。
+要知道的副作用：還停在舊版程式（例如 PWA 尚未換上新版）的人打開帶自訂內容的分享連結時，`subclass` 會被當成「無法辨識的子職」改回預設子職並提示，自訂專長會落到「其他（舊資料）」；第 5 版之後的存檔與連結，舊版程式照現有規則整份不讀、不覆寫。PWA 會在下載完新版後自動換上，所以這個時間窗很短。
 
 ### 3.4 autosave／JSON／分享
 
+> 2026-11-25：本表已由 15.3 取代（autosave 只存角色；JSON 匯出帶整個內容庫、匯入整塊取代；分享只帶用到的）。保留仍成立的兩列：
+
 | 路徑 | 做法 |
 | --- | --- |
-| 收集 | `collectStateObject()` 在 `__customBackground` 旁加 `data.__userContent = UserContent.getState()`；內容是空的就不寫 |
-| autosave、JSON 匯出 | 跟著角色資料走，不另寫 |
-| 分享 | `collectShareState()` 照帶；`isShareFieldRelevant` 不需改。**只帶被用到的那一部分**：目前職業的、已選的那個自訂子職，以及目前被任一專長選單選中的自訂專長；其餘不帶，縮短網址 |
-| 長度 | 分享走 `#s2=` 壓縮。完整資料網址的上限是現有的 `CHARACTER_DATA_LIMITS.bytes`；短網址的 `hash.length ≤ 10000` 不變，太長時照現有訊息「角色資料過長，無法建立短網址；請使用永久網址」，不自動改走別的路 |
-| 清除紀錄 | 自訂內容在角色資料內，`APP_STORAGE_KEYS` 不用動 |
+| 分享 | **只帶被用到的那一部分**（`UserContent.getShareState()`，掃描分享資料裡剛好等於作品 ID 的值）：目前職業的、已選的那個自訂子職，被任一專長選單選中的自訂專長，選中的自訂種族，角色選了的自創法術；其餘不帶 |
+| 長度 | 分享走 `#s2=` 壓縮。完整資料網址的上限是現有的 `CHARACTER_DATA_LIMITS.bytes`；短網址的 `hash.length ≤ 10000` 不變，太長時照現有訊息「角色資料過長，無法建立短網址；請使用永久網址」，不自動改走別的路。不另設自訂內容的字數總量上限（第 21 節 4.9） |
 
 ### 3.5 文字格式（安全）
 
@@ -154,16 +161,18 @@
 
 ### 3.6 匯入的安全預檢與上限
 
-在 `validateCharacterState()` 比照 `customSpells` 的寫法加一段：`__userContent` 存在時，`UserContent.normalize()` 處理後的筆數或內容與原本不同（有被丟掉的項目）就整份拒絕，**不覆寫原存檔**。
+在 `validateCharacterState()` 比照 `customSpells` 的寫法加一段：`__userContent` 存在時，`UserContent.normalize()` 處理後的筆數或內容與原本不同（有被丟掉的項目）就整份拒絕，**不覆寫原存檔**。（專長已照此實作，`index.html` 的 `validateCharacterState`。）
+
+作品數量上限改成內容庫層級，見 15.7；下表其餘的「每一筆」上限照舊。
 
 | 上限 | 建議值 | 對照 |
 | --- | --- | --- |
-| 自訂子職數 | 每張角色 6 個（同一職業最多 3 個） | — |
+| ~~自訂子職數~~ | ~~每張角色 6 個~~ → 內容庫 24 個、同一職業 6 個（15.7） | — |
 | 每個子職的能力數 | 20（含無名補充） | 內建子職最多約 10 項 |
-| 自訂專長數 | 12 | 專長列上限 `rows: 100` |
+| ~~自訂專長數~~ | ~~12~~ → 內容庫 30 個（15.7；程式現在是 `LIMITS.feats: 12`，內容庫階段要改） | 專長列上限 `rows: 100` |
 | 每個專長的效果數 | 8 | — |
 | 名稱 | 子職、專長、能力、效果 ≤ 12 字；簡稱 ≤ 4 字 | 自訂背景名稱 ≤ 4 字 |
-| 說明文字（2026-11-24 使用者定案） | 每項能力或效果 ≤ 1000 字；一個子職全部文字 ≤ 3000 字；一個專長全部效果合計 ≤ 1000 字；一張角色全部自訂文字 ≤ 10000 字 | 內建最長能力約 916 字（荒野形態），內建子職全部文字 221～951 字；自訂背景說明 500 字、自創法術 6000 字 |
+| 說明文字（2026-11-24 使用者定案） | 每項能力或效果 ≤ 1000 字；一個子職全部文字 ≤ 3000 字；一個專長全部效果合計 ≤ 1000 字；~~一張角色全部自訂文字 ≤ 10000 字~~（2026-11-25 拿掉，第 21 節 4.9） | 內建最長能力約 916 字（荒野形態），內建子職全部文字 221～951 字；自訂背景說明 500 字、自創法術 6000 字 |
 | 跑團摘要 | ≤ 120 字 | — |
 | 每項能力的按鈕 | ≤ 2；資源 ≤ 1 | — |
 | 等級 | 子職能力只能落在該職業的子職能力等級（見 4.1）；專長按鈕 1–20 | — |
@@ -176,10 +185,10 @@
 | 情況 | 處理 |
 | --- | --- |
 | 舊資料沒有 `__userContent` | ~~視為沒有自訂內容，並清掉上一張角色留在記憶體的自訂內容~~（2026-11-25 取消：這會讓快速創角刪掉自訂內容；改由內容庫掛上，見第 15 節） |
-| `subclass` 指到不存在的自訂子職 | 照現有 `restoreSubclassSelection`：改預設子職並提示 |
+| `subclass` 指到不存在的自訂子職 | ~~照現有 `restoreSubclassSelection`：改預設子職並提示~~ → **保留原值**（第 21 節 4.6，細節 15.5）：選單多一個停用的「找不到的自訂子職」，規則當成沒有子職 |
 | 專長值指到不存在的自訂專長 | 照現有：放「其他」並標「（舊資料）」，不清掉 |
-| 自訂子職的職業和角色目前職業不同 | 保留在 `__userContent`（換回那個職業時還在），選單只列目前職業的 |
-| 職業選項記憶（`dnd.classOptionMemories.v1`）記得某個自訂子職 ID、但角色已刪掉它 | 還原時找不到就用預設子職，不提示（記憶本來就是靜默還原） |
+| 自訂子職的職業和角色目前職業不同 | 作品留在內容庫，選單只列目前職業的 |
+| 職業選項記憶（`dnd.classOptionMemories.v1`）記得某個自訂子職 ID、但內容庫已刪掉它 | 記憶本來就是靜默還原：找不到就用預設子職，不提示（記憶不是玩家存的角色值，不適用 4.6） |
 
 ## 4. 和既有系統的接點
 
@@ -187,42 +196,42 @@
 
 ### 4.1 掛上與拿下（overlay）
 
-- `apply(state)`：先把上一次掛上的東西全部拿掉（還原保存的原始值），再依新的 `state`：
+- `apply(library)`（2026-11-25：參數改成內容庫，不再是角色的 `__userContent`）：先把上一次掛上的東西全部拿掉（還原保存的原始值），再依內容庫：
   - `classRules[職業].subclasses` 換成「內建子職＋自訂子職」的新陣列（不改內建陣列本身）；`values` 換成加了自訂次數名稱的複本。
   - `classFeatures[職業]`：用 `<template>` 解析原始 HTML，把自訂能力的 `<section class="<職業>-feature class-feature-section" data-feature-level data-subclass data-feature-id>` 插到該等級「選擇子職」段落之後（沒有時接在該等級最後），和 `getClassFeatureRules` 的排序一致。
   - `classTabletopText[職業].tabletop[能力 ID]`、`.summaries[能力 ID]`。
   - `featRules[專長 ID]`、`featText[專長 ID]`（`label`、`html`、`plain`、`pdf`、`actions`）。專長選單順序：自訂專長排在同類別最後。
-- **快取失效**：`class-features-ui.js` 有兩個以 `classRules` 物件本身當鍵的快取（`missionCantripChoicesCache`、`classOptionRulesCache`），改內容後物件沒換、快取不會更新。做法：`character-rules.js` 加一個內容版本號 `getClassContentRevision()`，`apply` 時加 1，這兩個快取改看版本號。動手前先 `rg "source ===|=== source|Cache"` 把所有類似快取找齊。
+- **快取失效**：`class-features-ui.js` 有兩個以 `classRules` 物件本身當鍵的快取（`missionCantripChoicesCache`、`classOptionRulesCache`）。`character-rules.js` 的 `getClassContentRevision()` 已經存在，兩個快取也已改看它（`class-features-ui.js:91-105`）；子職 `apply` 時把版本號加 1。動手前先 `rg "source ===|=== source|Cache"` 把其他類似快取找齊。
 - **子職能力的等級**：限制在該職業「子職能力等級」（`subclassLevel` 加上預設子職各能力的等級，例如戰士 3／7／10／15／18）。這樣特性表「子職特性」那幾格、等級跳轉列都不用重算。（見問題 Q4。）
-- **時機**：`applyStateObjectNow()` 一開始、設任何欄位之前就呼叫 `UserContent.apply(data.__userContent)`。AGENTS.md 11.2：「下拉選項必須在設值前存在」，子職選單與專長選單要先有自訂選項，`subclass` 與專長值才還原得回來。
+- **時機**（2026-11-25 改）：頁面啟動時讀內容庫、`apply` 一次，排在還原角色（`restoreAllFields()`、分享頁的 `applyStateObject`）之前；內容庫改變（編輯儲存、刪除、JSON 匯入、從 JSON 檔加入、其他分頁改了）後重掛。分享頁與 JSON 匯入的先後順序見 15.3。原則不變：下拉選項必須在設值前存在，子職、專長、種族選單要先有自訂選項，角色的值才還原得回來。
 
 ### 4.2 逐項接點
 
 | 系統 | 讀取路徑 | 自訂內容需要的處理 |
 | --- | --- | --- |
-| 子職選單 | `syncSubclassOptions()` 讀 `classRules[職業].subclasses` | 自動列出。選單文字加「（自訂）」標籤（`formatContentSourceName`）。旁邊加「＋自訂」與「編輯」按鈕（見 mockup A） |
+| 子職選單 | `syncSubclassOptions()` 讀 `classRules[職業].subclasses`；`restoreSubclassSelection()`（`class-features-ui.js:75-87`）遇到不認得的值會改預設並觸發 change | 自動列出。選單文字加「（自訂）」標籤（`formatContentSourceName`）。旁邊加「＋自訂」與「編輯」按鈕（見 mockup A）。值是 `user-sc-` 開頭但內容庫找不到時，改成保留原值、加停用的「找不到的自訂子職」選項、不觸發 change（15.5） |
 | 職業頁（網站版） | `classFeatures` → `getClassFeatureHtmlBeforeLevel` 依 `data-subclass`／`data-feature-level` 篩選 | 由 overlay 插入的段落自動被篩選；標題「等級 3：符文刻印（符文子職）」與內建同樣式，標題後加小標「自訂」 |
 | 職業頁（SRD 版） | `class-srd.generated.js` | 自訂子職沒有 SRD 版。選了自訂子職時，SRD 版子職位置顯示一行「自訂子職只有網站版。」（比照 BEHAVIOR.md「自創法術沒有 SRD 版」） |
 | 特性表跳轉 | `data-feature-jump`（能力 ID）、「子職特性」跳到目前子職該等級第一個能力 | 等級限制在子職能力等級時不用改。某等級沒寫能力時，跳轉目標不存在，照現有 toast 說明（文字改成「這個自訂子職在此等級沒有能力」） |
 | 等級跳轉列、子職篩選 | `data-feature-level`／`data-subclass` | 不用改 |
-| 專長選單與資格 | `getFeatMenuOptions`／`getFeatChoiceOptions` 依 `type` 過濾；`isFeatChoiceEligible` 讀 `abilities`／`heavyArmor`／`spellcasting`；傳奇恩惠 19 級門檻 `getFeatTypeMinLevel` | 自訂專長進 `featRules` 就自動出現在對的選單、資格照常判斷。自行管理專長的分類選單也自動有 |
+| 專長選單與資格 | `getFeatMenuOptions`／`getFeatChoiceOptions` 依 `type` 過濾；`isFeatChoiceEligible` 讀先決條件（自訂專長已是條件清單＋全部／任一，`user-content.js:187-260`）；傳奇恩惠 19 級門檻 `getFeatTypeMinLevel` | 自訂專長進 `featRules` 就自動出現在對的選單、資格照常判斷。自行管理專長的分類選單也自動有 |
 | 專長說明 | `getFeatText(id).html`／`plain` | overlay 產生；副標「通用專長（4 級以上；敏捷 13+）」用和建置相同的規則組出（建置用的字樣函式本來就在 `character-rules.js`） |
 | 跑團動作 | `action-panel.js` 依 `classRules` 的 `actions` 與 `classTabletopText`；專長 `featRules[].actions` 與 `featText.actions` | 自動出現；按鈕預設文字「等級 N：名稱（簡稱）」照現有規則產生。隱藏偏好 key 是固定 ID 推出的，不受改名影響 |
 | 跑團資源與休息 | `getCharacterResourceSpecs` → `getClassFeatureRules(…).resource`；`getRestContext`／`commitRest` | 自動；`recover.short` 數字或 `all`、長休全回 |
 | 衍生法術 | `spell-sources.js` 子職 `spells` | 第一版不給；第 4 階段若做，來源識別碼用子職 ID（`spellSourceKey`），不用名稱 |
-| 缺項提醒 | 職業選項（`options`）、專長選單、法術 | 第一版自訂子職沒有選項，所以不產生缺項。專長選單本身的缺項照舊 |
-| 分享模式唯讀 | `share-readonly.js` 預設全鎖＋白名單；子職選單在 `IDENTITY_SELECTS`（`disabled`） | 「＋自訂」不顯示；「編輯」改成「查看」，開唯讀視窗（比照自訂背景 `readOnly`）。分享頁的 `apply` 只改頁面記憶體，不寫看的人的本機 |
-| PDF | `pdf-field-map.js` 讀 `classRules` 的子職 `shortName` 與能力名稱；專長欄讀 `featText.pdf` | 自動。專長 PDF 只印一行「名稱(類別)」；子職名稱照長度截斷規則 |
-| 快速創角 | — | 不加入 |
+| 缺項提醒 | 職業選項（`options`）、專長選單、法術、`proficiency-check.js` | 自訂子職沒有內建形狀的 `options`，不產生那一種缺項。子職能力的給予（技能頁勾 N 項、工具名額等）照專長的做法進 `proficiency-check.js` 的缺項與多勾計算（第二輪審查 1.4）。專長選單本身的缺項照舊 |
+| 分享模式唯讀 | `share-readonly.js` 預設全鎖＋白名單；子職選單在 `IDENTITY_SELECTS`（`disabled`） | 「＋自訂」不顯示；「編輯」改成「查看」，開唯讀視窗（比照自訂背景 `readOnly`）。分享頁的內容庫只在頁面記憶體（`dndStorage` 分享模式本來就這樣），只有連結帶來的作品，不讀不寫看的人的本機 |
+| PDF | `pdf-field-map.js` 讀 `classRules` 的子職 `shortName` 與能力名稱；專長欄讀 `featText.pdf` | 自動。自訂專長的 PDF 只印一行「名稱（自訂）」（14.5，`user-content.js:1028-1029`）；子職名稱照長度截斷規則 |
+| 快速創角 | 專長清單已過濾 `source !== "user"`（`quick-build.js:110-118`）；種族清單讀 `getAllRaceRules()`（`quick-build.js:850`），法術讀 `SpellCatalog.getSpells`／`getAllSpells` | 不加入。自訂種族要同樣過濾（`raceIds()`），否則會出現在種族卡片，名稱還會未經跳脫放進 `innerHTML`（`:1922`）；自創法術由 16.2 的「預設不含」排除 |
 | 職業選項記憶 | `ClassOptionMemory` 記 `subclass` 值 | 不用改；找不到時退回預設子職 |
 | 導覽、角色能力視窗入口教學 | — | 不受影響；導覽不示範自訂 |
 | GA4 | — | 不送任何自訂內容；不新增事件（要不要記「用了自訂功能」見 Q8） |
 | 搜尋 `search.js` | — | 第一版不收錄自訂內容 |
-| 離線版、PWA | `index.html` 載入順序、`build-offline-nopdf.ps1`、`tools/pwa-release.js` 核心清單 | 新檔 `user-content.js` 三處都要加；跑 `npm run build:offline` |
+| 離線版、PWA | `index.html` 載入順序、`build-offline-nopdf.ps1`、`tools/pwa-release.js` 核心清單 | `user-content.js` 已加（專長階段）；之後若新增檔案三處都要加。每個階段做完照慣例跑一次完整 `npm test`＋`npm run build:offline` |
 
 ### 4.3 載入順序
 
-`user-content.js` 用 `defer`？**不行**：`applyStateObjectNow` 在頁面初始化就會呼叫它。建議放在 `character-rules.js` 與 `class-content.generated.js`、`feat-content.generated.js`（以及私人產物）之後、`class-features-ui.js` 之前，同步載入；頂層只宣告，不碰 DOM。編輯視窗的 UI 在使用者點按鈕時才建立。
+（2026-11-25 依實作更新）`user-content.js` 以 `defer` 載入（`index.html:152`），排在產生檔、`character-rules.js`、`custom-background.js` 之後。這樣可行，因為還原角色在 DOMContentLoaded 之後才做（`index.html:7952`、`:8146`），那時 defer 模組都已執行。頂層只宣告，不碰 DOM；編輯視窗的 UI 在使用者點按鈕時才建立。內容庫不新增檔案時，載入順序、PWA 核心清單（已含 `user-content`）、離線建置都不用動；若拆出新檔，三處都要加。
 
 ## 5. UI mockup（文字版，待核准）
 
@@ -250,8 +259,9 @@
 
 ```
 ╔══ 自訂子職（戰士）═════════════════════════════╗
-║ 自訂子職只存在這張角色裡，跟著存檔、JSON 與     ║
-║ 分享連結走。網站不會替自訂能力自動計算數值。   ║
+║ 自訂子職存在這台裝置的自訂內容庫，每個角色都能 ║
+║ 選用；匯出 JSON 會一起帶走，分享只帶角色用到的。║
+║ 網站不會替自訂能力自動計算數值。               ║
 ║                                                ║
 ║ 子職名稱  [符文騎士        ]（最多 12 字）      ║
 ║ 簡稱      [符文]（最多 4 字，顯示在能力標題後） ║
@@ -268,6 +278,7 @@
 ║        空一行分段；行首「- 」是清單；**粗體**  ║
 ║   跑團摘要（選填）[                      ]     ║
 ║   顯示在 □總覽 □技能 □法術 □武器            ║
+║   ▸ 給予（和專長同一塊，14.6、第 20 節）       ║
 ║   ▸ 次數資源（第 2 階段）                     ║
 ║   ▸ 跑團按鈕（第 2 階段）                     ║
 ║ ▸ 等級 7：符文護盾                    [↑][↓][刪除] ║
@@ -283,7 +294,8 @@
 - 每項能力是原生 `<details>`，新建的那項展開，其他收合；標題即時顯示「等級 N：名稱」。
 - 排序只用 ↑／↓ 按鈕，不做拖曳；同一等級內照清單順序。
 - 「儲存子職」時才驗證（`resolveConfirm`）：錯誤寫在底部 `role="alert"` 的區塊，第一個錯的欄位加 `aria-invalid` 並取得焦點，所在的 `<details>` 自動展開（比照自訂背景）。
-- 「取消」與 Esc 放棄所有修改。視窗內的輸入框都標 `data-state-transient="true"`，不進存檔。
+- 「取消」與 Esc 放棄所有修改。視窗內的輸入框都標 `data-state-transient="true"`，不進存檔。**所有新視窗都一樣**（AGENTS.md：有 `id` 的控制項預設進存檔）：專長、子職、種族、自創法術的編輯視窗（含職業清單勾選）、內容庫總覽、匯入確認視窗、清除紀錄的「同時刪除自訂內容」、自訂物品的編輯視窗與物品欄的「從內容庫選」（第 22 節）。
+- 儲存寫入內容庫失敗（例如容量滿）時，視窗保持開著、修改不丟，提示照 G 表；選單不出現還沒寫進去的作品。
 - 窄螢幕（≤520px）：沿用底部抽屜；↑↓刪除三顆按鈕移到能力標題下一行；等級選單與名稱各佔一行。
 
 ### C. 次數資源與跑團按鈕（第 2 階段，展開後）
@@ -304,8 +316,10 @@
 
 ### D. 專長：選單與管理入口
 
+> 2026-11-25 依實作更新：「管理自訂專長」只在專長自行管理打開時出現（c6fee69，BEHAVIOR.md「自訂專長」），自動模式不顯示；內容庫上線後，自動模式的玩家從選單的「自訂內容」總覽（15.8）管理。
+
 ```
-專長                         [管理自訂專長] [專長自行管理 ◯]
+專長                         [管理自訂專長] [專長自行管理 ●]
   等級 4 專長 ┌──────────────────────────┐
              │ 雙持防禦(通用・自訂)    ▾ │  ← 自訂專長排在同類別最後
              └──────────────────────────┘
@@ -373,19 +387,22 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 | 能力說明空白 | 「第 N 項能力的說明不能空白。」 |
 | 數量到上限 | 按鈕停用，旁邊寫「最多 20 項能力」 |
 | 匯入的自訂內容不合格 | 照匯入既有失敗訊息，加一句「自訂子職或專長的資料不正確」 |
-| 讀到不存在的自訂子職 | 照現有「無法辨識的子職，已改為預設子職」 |
+| 讀到不存在的自訂子職 | 選單顯示停用的「找不到的自訂子職」，提示「這個角色選的自訂子職不在這台裝置的自訂內容庫，已保留選擇；規則先當成沒有子職。」（15.5） |
 | 儲存失敗（例如 LocalStorage 滿） | AppDialog 錯誤 toast，「無法儲存，原設定已保留，請重試。」 |
 
 ## 6. 分階段實作（每階段可單獨上線）
+
+> 2026-11-25：本節的「階段」是舊編號（階段 0、1 已完成）。之後的順序以第 19 節的「步驟」為準：子職是第 19 節第 3 步，自創法術第 4 步，種族第 5 步；本節的「階段 4」是選做，和第 19 節的第 4 步不同。
 
 先做專長還是先做子職見 Q1；以下依建議的順序（**專長先**：範圍小、全部接點都已存在，能先把 overlay、存檔、匯入、分享這條路打通）。
 
 ### 階段 0：基礎（畫面沒有變化）
 
 - 新增 `user-content.js`：`normalize`、`apply`、`getState`、`getShareState`、上限常數；`character-rules.js` 加 `getClassContentRevision()`，兩個快取改看版本號。
-- `index.html`：`collectStateObject`／`collectShareState`／`applyStateObjectNow`（最前面 `apply`，沒有欄位時清空）／`validateCharacterState`（比照 `customSpells`）；載入順序加 `<script>`；`build-offline-nopdf.ps1`、`tools/pwa-release.js` 同步。
+- `index.html`：`collectStateObject`／`collectShareState`／`applyStateObjectNow`（最前面 `apply`，沒有欄位時清空；內容庫階段取消「清空」，15.9）／`validateCharacterState`（比照 `customSpells`）；載入順序加 `<script>`；`build-offline-nopdf.ps1`、`tools/pwa-release.js` 同步。
 - 建置：內建 ID 不得以 `user-` 開頭。
-- 驗證：`node --check`；`npm run build`；`validate-ui.js --data-only`（新增案例：用頁面 API 塞一份自訂子職與專長 → autosave 重整 → JSON 匯出到乾淨頁匯入 → 分享網址開啟 → 不合格資料（超量、ID 前綴錯、`__proto__`、和內建 ID 相同、重複 ID）被拒且原存檔沒被覆寫 → 換成沒有 `__userContent` 的舊角色時自訂內容被清掉）；`npm run build:offline`。
+- 驗證：`node --check`；`npm run build`；`validate-ui.js --data-only`（新增案例：用頁面 API 塞一份自訂子職與專長 → autosave 重整 → JSON 匯出到乾淨頁匯入 → 分享網址開啟 → 不合格資料（超量、ID 前綴錯、`__proto__`、和內建 ID 相同、重複 ID）被拒且原存檔沒被覆寫）；`npm run build:offline`。
+- （2026-11-25）階段 0 已隨專長完成。原本最後一個案例「換成沒有 `__userContent` 的舊角色時自訂內容被清掉」作廢；內容庫階段改測相反的行為：換角色、快速創角後作品還在（15.9）。
 
 ### 階段 1：自訂專長
 
@@ -396,8 +413,9 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 ### 階段 2：自訂子職（文字與提示）
 
-- 子職編輯視窗（名稱、簡稱、能力的等級／名稱／說明、無名補充段落、跑團摘要與頁籤）、子職選單旁的按鈕、職業頁段落與「自訂」標籤、SRD 版提示一行。
-- 驗證：`validate-ui.js --data-only`（`subclass` 還原、換職業再換回、職業選項記憶）、`--dialogs-only`（職業頁段落、等級跳轉列、子職篩選、特性表跳轉、SRD 版提示）、`--share-only`、`--pdf-only`（職業特性欄「等級 N：名稱（簡稱）」）；`validate-action-metadata.js` 的 `verifyCoverage` 要確認**不受影響**（它逐級比對內建按鈕，自訂內容只在注入後出現）。
+- 子職編輯視窗（名稱、簡稱、能力的等級／名稱／說明、無名補充段落、跑團摘要與頁籤、**給予與玩家選**，14.6、第 20 節）、子職選單旁的按鈕、職業頁段落與「自訂」標籤、SRD 版提示一行。
+- 找不到的自訂子職（15.5）：`syncSubclassOptions()`、`restoreSubclassSelection()`、`getSelectedSubclassId()` 三處一起改，並檢查 `getSelectedSubclass(`／`getSelectedSubclassId(` 的呼叫端。
+- 驗證：`validate-ui.js --data-only`（`subclass` 還原、換職業再換回、職業選項記憶、找不到的自訂子職換等級後仍保留、子職能力玩家選的值經三條存檔路還原）、`--dialogs-only` 的缺項提醒（子職給予的技能頁勾 N 項）、`--dialogs-only`（職業頁段落、等級跳轉列、子職篩選、特性表跳轉、SRD 版提示）、`--share-only`、`--pdf-only`（職業特性欄「等級 N：名稱（簡稱）」）；`validate-action-metadata.js` 的 `verifyCoverage` 要確認**不受影響**（它逐級比對內建按鈕，自訂內容只在注入後出現）。
 - 版面：角色卡數值頁與視窗的桌機、窄螢幕。
 
 ### 階段 3：子職的次數資源與跑團按鈕
@@ -408,11 +426,11 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 ### 階段 4（選做，個別核准）
 
-固定優勢與抗性、子職始終準備法術、專長次數資源、隨等級的次數表。每一項各自上線，驗證依接點選（法術用 `validate-spellbook.js`、`validate-tabletop-spellcasting.js`）。
+子職始終準備法術、隨等級的次數表。（~~固定優勢與抗性~~ 已由給予涵蓋；~~專長次數資源~~ 已實作。）每一項各自上線，驗證依接點選（法術用 `validate-spellbook.js`、`validate-tabletop-spellcasting.js`）。
 
 ### 階段 5、6：自訂種族（排在子職之後，見第 12 節）
 
-第 12.7 節有細節：階段 5 是第一版（名稱、類型、體型、速度、黑暗視覺、特質、抗性、資源與按鈕＋骰式），階段 6 是第二版（種族法術、語言、技能、起源專長）。
+第 12.7 節有細節：階段 5 是第一版（名稱、類型、體型、速度、黑暗視覺、特質與特質的給予、種族法術、資源與按鈕＋骰式），階段 6 是第二版（語言、技能、起源專長；Q18 先不做）。
 
 ### 每階段共通
 
@@ -424,11 +442,16 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 | 風險 | 影響 | 對策 |
 | --- | --- | --- |
-| 掛上的內容殘留到下一張角色 | 別的角色看到不屬於它的子職 | `apply` 一律先拿下再掛；`applyStateObjectNow` 每次都呼叫（沒有欄位時傳空） |
+| ~~掛上的內容殘留到下一張角色~~ | 2026-11-25 起作品本來就給每個角色選用，不算風險 | `apply` 仍一律先拿下再掛，但依內容庫，不依角色（4.1） |
+| 多個分頁同時編輯內容庫 | 後存的分頁用舊的記憶體內容蓋掉別的分頁新增的作品 | 15.2「寫入規則」：每次寫入先重讀、只改那一筆；監聽 `storage` 事件重掛 |
+| 內容庫與角色分開存 | 角色指到找不到的作品時，舊行為會把選擇改掉並被 autosave 永久蓋過 | 15.5：子職、種族也保留原值（第 21 節 4.6） |
+| JSON 備份太大 | 匯出的檔案超過 2 MiB，匯入一律拒絕，備份匯不回來 | 15.7：匯出前量大小，超過就拒絕匯出並說明 |
 | 以 `classRules` 物件當鍵的快取沒更新 | 選項或戲法選單用到舊資料 | 內容版本號；開工前搜尋所有快取 |
 | 還原順序 | 子職、專長值設不回去 | 在設任何欄位之前 `apply`（11.2） |
 | XSS | 使用者文字透過分享連結在別人瀏覽器執行 | 只用 DOM API 組 HTML；匯入前 `normalize`；回歸測試放 `<img onerror>` 之類的字串確認顯示為文字 |
-| 分享網址過長 | 短網址失敗 | 只帶用到的自訂內容；文字總量上限；沿用現有錯誤訊息 |
+| 分享網址過長 | 短網址失敗 | 只帶用到的自訂內容；沿用現有錯誤訊息（~~文字總量上限~~，第 21 節 4.9 拿掉） |
+| 舊分頁讀到新版的內容庫 | 舊程式驗證失敗後當成空的寫回，蓋掉新版作品 | 15.2「讀不懂就不寫」；內容庫第一版就留好所有種類的位置 |
+| 分享頁收到別的分頁改內容庫的 `storage` 事件 | 看的人自己的作品混進分享頁 | 15.2：分享模式不掛 `storage` 事件；重掛一律經 `dndStorage` 重讀 |
 | 玩家以為自訂能力會自動算數值 | 誤會網站壞了 | 編輯視窗開頭明說；能力段落的「自訂」標籤 |
 | 和內建子職能力 ID 同名的程式判斷 | 自訂能力誤觸發內建自動計算 | ID 有 `user-` 前綴，`hasClassFeature` 的內建判斷永遠對不到 |
 | 測試寫死數量 | `validate-action-metadata`、`--dialogs-only` 的子職數量或 HTML 逐字比對 | 自訂內容只在注入後存在，預設測試狀態不受影響；新增案例自己注入、自己清 |
@@ -438,14 +461,14 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 ## 8. 不在範圍、但值得記下的事
 
 - 跑團的「自訂動作」「自訂資源」仍然存在，給不想建子職、只想加一個按鈕的人用；兩者並存，說明文字指向彼此。
-- 自訂背景的來源標籤目前是「擴充」（`CONTENT_SOURCE_LABELS.custom`），和本規劃建議的「自訂」不一致，見 Q3。
+- ~~自訂背景的來源標籤目前是「擴充」~~：Q3 已完成，`CONTENT_SOURCE_LABELS` 的 `custom`、`user` 都是「自訂」（`character-rules.js:23`）。
 
 ## 9. 需要使用者決定的問題
 
 | # | 問題 | 選項 | 建議 |
 | --- | --- | --- | --- |
 | Q1 | 先做哪一個？ | (a) 先專長、再子職 (b) 先子職 | **(a)**：專長的接點全部已存在，範圍小，能先把存檔／匯入／分享這條路做穩 |
-| Q2 | 自訂內容存在哪？ | (a) 每張角色自己帶一份 (b) 裝置上的自訂內容庫，角色只記 ID (c) 兩者：角色帶一份，另可「從其他角色複製」 | **(a) 第一版**，之後視需要加 (c)。(b) 分享出去別人看不到內容 |
+| Q2 | 自訂內容存在哪？ | (a) 每張角色自己帶一份 (b) 裝置上的自訂內容庫，角色只記 ID (c) 兩者：角色帶一份，另可「從其他角色複製」 | ~~(a) 第一版~~ → 2026-11-25 改為 **(b) 內容庫**，分享時附帶用到的作品，所以別人看得到（第 15 節） |
 | Q3 | 選單與職業頁的標籤字樣 | (a) 新內容用「自訂」，自訂背景維持「擴充」 (b) 都改「自訂」 (c) 都用「擴充」 | **(b)**：「擴充」是本站寫的內容，使用者自己寫的應該分開；但改自訂背景的字樣會動到既有畫面，需要你同意 |
 | Q4 | 自訂子職能力可以放哪些等級？ | (a) 只限該職業的子職能力等級（戰士 3／7／10／15／18） (b) 1～20 任意等級（但不能低於子職等級） | **(a)**：特性表「子職特性」與跳轉不用重算；(b) 要在執行時重組特性表 |
 | Q5 | 要不要加 `__saveVersion`？ | (a) 不加（舊版程式把自訂子職當無法辨識） (b) 加 1（舊版程式整份拒讀、不覆寫） | **(a)**，符合「單純新增欄位不加」；(b) 會讓所有存檔都變新版本，代價是沒用自訂功能的人也讀不回舊版 |
@@ -460,7 +483,7 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 - 字數上限照 3.6 表（使用者定案）；輸入框直接限制字數並顯示「已輸入／上限」，匯入超過上限整份拒絕、不覆寫原存檔。
 - Q1：先專長（階段 0＋1），完成後另開 session 做子職（階段 2＋3）（使用者定案）。
-- 其餘問題使用者沒有逐題回覆，主 session 依規劃建議代決，可隨時改：Q2 (a) 每張角色自己帶一份；Q3 **(b)** 新內容與自訂背景都標「自訂」（使用者定案；內容檔 extended 仍是「擴充」）；Q4 (a)；Q5 (a) 不加 `__saveVersion`；Q6 (a) 確認後清掉選擇；Q7 (a) 不開放提示框；Q8 (a) GA4 不記；Q9 (a) 分享只帶用到的；Q10 照上表；Q11 (a) 延後。
+- 其餘問題使用者沒有逐題回覆，主 session 依規劃建議代決，可隨時改：Q2 ~~(a) 每張角色自己帶一份~~（2026-11-25 改為內容庫，第 15 節）；Q3 **(b)** 新內容與自訂背景都標「自訂」（使用者定案；內容檔 extended 仍是「擴充」）；Q4 (a)；Q5 (a) 不加 `__saveVersion`；Q6 (a) 確認後清掉選擇（2026-11-25：只限目前角色，見 15.5）；Q7 (a) 不開放提示框；Q8 (a) GA4 不記；Q9 (a) 分享只帶用到的；Q10 照上表；Q11 (a) 延後。
 - mockup：使用者已同意開工，實作照第 5 節；做完附截圖給使用者確認。
 
 - Q12–Q18（2026-11-24 使用者定案，全部照第 13 節建議）：Q12 自訂種族併進 `__userContent.race`；Q13 說明文字支援名稱代入；Q14 兩邊骰式都含 d3、只改文件；Q15 骰數代入後 0 或負的那組不擲並提示；Q16 速度 25～40、黑暗視覺 0／60／120；Q17 種族特質只能 1 或 5 級生效；Q18 自訂種族第二版先不做。
@@ -469,9 +492,9 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 - 已併入專長階段（2026-11-24 使用者決定）：專長先決條件加「具有戰鬥風格」（角色有戰鬥風格能力：戰士、聖騎士、遊俠等的戰鬥風格節點，判斷照內容檔 `feat: style`／`featChoice` 而非職業 ID）。注意：先決條件是新的列舉值，晚於專長階段上線時，舊版程式匯入帶這個值的存檔會整份拒絕；要嘛併進專長階段，要嘛讓 `normalize` 先對未知先決條件「保留並視為不符合」。
 
-- 併入專長階段（2026-11-24 使用者決定）：(1) 熟練給予「N 個技能／專精／工具／語言（自選）」只供缺項與多勾提醒計算；(2) 自訂專長名稱不可與內建專長或同角色其他自訂專長同名；(3) 專長次數資源提前做（開一條讀 `featRules[].resource` 的路，只給自訂專長用）。
+- 併入專長階段（2026-11-24 使用者決定）：(1) 熟練給予「N 個技能／專精／工具／語言（自選）」只供缺項與多勾提醒計算；(2) 自訂專長名稱不可與內建專長或同角色其他自訂專長同名（2026-11-25：改成同一個內容庫，15.4）；(3) 專長次數資源提前做（開一條讀 `featRules[].resource` 的路，只給自訂專長用）。
 - 待做（使用者決定要做，排在子職之後的小階段）：從其他角色（JSON 檔）複製自訂專長／子職到目前角色，不必整個角色匯入。（2026-11-25：由內容庫管理視窗的「從 JSON 檔加入」涵蓋，見 15.3、15.8）
-- 待考慮（使用者晚點決定）：常見固定加值欄位（每級 HP、先攻＋熟練、速度）讓網站自動計算。
+- 待考慮（使用者晚點決定）：常見固定加值欄位（每級 HP、先攻＋熟練、速度）讓網站自動計算。（2026-11-25：歸入第 20 節 B 層，先給使用者看 mockup，再逐項決定。）
 
 - 自訂種族：種族法術改列**第一版**（使用者 2026-11-24：很常見）。其餘第二版項目（額外語言、技能選擇、起源專長選擇）仍照 Q18 先不做。
 
@@ -485,7 +508,7 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
   6. **熟練給予做成共用底層**（使用者：子職也會給熟練，現在就是打底）：資料形狀對齊內容檔的 `grants`（`armor: [light, medium, heavy, shield]`、`weapons: { categories: [martial] }`，另加 `saves`、`weaponMastery`、技能／專精／工具提醒名額），放在 `user-content.js` 一個共用函式，讓專長、之後的子職能力、種族特質都用同一份；讀取端（`getArmorTrainingProficiencies()`、武器熟練、豁免熟練、`proficiency-check.js`）只接一個「自訂內容的有效 grants」來源，不為專長寫死。`normalize` 先接受子職能力上的 `grants`（子職清單仍空）。
   5. **`normalize` 保留不認得的欄位**（原樣保存、不使用，仍受大小與字數上限），之後再加欄位不會被舊版拒絕。
 - 排在自訂種族一起做：專長給予法術（和種族法術共用：選法術、長休免費 1 次、選施法屬性）。
-- 之後再說：屬性提升 +1 的提醒、固定加值（每級 HP、先攻、速度）、語言。
+- 之後再說：屬性提升 +1 的提醒、固定加值（每級 HP、先攻、速度）、語言。（2026-11-25：固定加值歸第 20 節 B 層，語言歸 C 層只顯示。）
 
 - **徒手打擊階段**（2026-11-24 使用者決定；專長修正與追加審查完後，另開新 session 從專長分支接著做，排在子職之前）：參考武僧「武藝」。(1) 主手／副手下拉一律有兩個固定選項「徒手」與「臨時武器」，即使物品欄沒有武器也有（這是 AGENTS.md「裝備下拉只列物品欄有的物品」的明確例外，要寫進 AGENTS／BEHAVIOR）；武僧的「徒手」以既有的「武藝」取代（舊存檔的「武藝」值不變）；徒手 1＋力量 鈍擊，臨時武器的數值與熟練照書核對（熟練來自熟練給予，例如酒館拳王）；(2) 新的給予欄位「徒手打擊傷害骰」：一般骰與雙手都空時的骰，多來源取最大（和武藝、魔法物品比大小），雙手空依主手／副手／盾牌欄位自動判斷；攻擊列、跑團、PDF 都算對；(3) 專長內容檔與自訂專長共用這個欄位（使用者之後可自寫擴充專長：酒館拳王＝起源、徒手戰鬥＝戰鬥風格）；(4) 其他效果照原則：擒抱 1d4 用按鈕＋骰式，擲 1 重擲、推開 5 呎用提示，**臨時武器**熟練併進熟練給予。用語：improvised weapon 一律寫「臨時武器」（使用者正名，不用「即興武器」）。數值實作前請使用者用手上的書核對。
 
@@ -604,6 +627,8 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 ### 11.7 實作位置（專長、子職、種族共用）
 
+> 2026-11-25 依實作更新：下表是當初的規劃名稱。專長階段實作時的名稱是 `parseDiceTemplate`、`resolveDiceTemplate`、`getUserTextValues`（讀角色卡數值）、`rollUserDice`（擲骰）、`describeActionDice`、`renderUserActionDescription`（跑團說明與使用按鈕），都在 `user-content.js:539-1366`。子職、種族沿用實作的名稱。
+
 | 函式 | 放哪 | 做什麼 |
 | --- | --- | --- |
 | `parseDiceTemplate(text)` | `user-content.js` 的純函式段（不碰 DOM，Node 可以直接測） | 驗證語法，回傳 `{ ok, error, terms }`；編輯視窗與 `normalize` 共用 |
@@ -640,36 +665,40 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 | 種族資料的使用端 | 共 40 多處呼叫 `getRaceRules`／`getAllRaceRules`／`getRaceText`（`index.html`、`tabletop-mode.js`、`tabletop-resources.js`、`action-panel.js`、`spell-sources.js`、`proficiency-check.js`、`feat-ui.js`、`pdf-*.js`）。只在 `getRaceRules` 加分支時，`getAllRaceRules` 的使用端（種族專長、勾選框資源、PDF 的血統定義）看不到自訂種族，要逐一檢查 | 全部自動看得到 |
 | 匯入檢查、分享瘦身、ID 規則、文字上限、掛上與拿下 | 要另寫一套 | 階段 0 已經做好，直接用 |
 
-（2026-11-25：選單值改用作品 ID、內容庫可有多個自訂種族，見 15.6；以下的固定值 `custom` 以 15.6 為準。）
+**定案（2026-11-25 依 15.6 改寫）**：作品放內容庫的 `races` 陣列；種族選單的值用作品 ID（`user-race-<8 碼>`），overlay 掛成 `raceRules[作品 ID]`、`raceText[作品 ID]`。
 
-**建議 (b) 的存法＋(a) 的選單**：資料放 `__userContent.race`（單一物件，不是陣列），種族選單值用固定的 `custom`（和背景同一個字），overlay 把它掛成 `raceRules.custom`、`raceText.custom`。
-
-- 選單值固定是 `custom`，所以種族改名不影響存檔，也不需要每張角色不同的選單值。
-- 建置的種族選單比對要加白名單（比照 `tools/background-content/load.js` 的 `NON_CONTENT_OPTIONS = ["", "custom"]`），另檢查內建種族 ID 不得是 `custom`、不得以 `user-` 開頭。
-- 舊版程式讀到 `race: "custom"` 時，選單沒有這個值，種族會變成「待選」。和 3.3 一樣不加 `__saveVersion`（見 Q12）。
+- 選單值是作品 ID，所以種族改名不影響存檔；同時有多個自訂種族也分得出來。
+- 選單裡**不放**「自訂」選項；入口是選單旁的「＋自訂」「編輯」按鈕（同子職 mockup A）。自訂種族的選項在執行時加到選單最後，文字「鴉人(自訂)」。
+- 建置不用改白名單：種族選單比對只讀 `index.html` 的固定選項（`tools/race-content/load.js:169-178`），自訂種族是執行時才加的。`user-` 前綴檢查已經涵蓋種族（`tools/build.js:103`）。
+- 舊版程式讀到 `race: "user-race-…"` 時，選單沒有這個值，種族會變成「待選」。和 3.3 一樣不加 `__saveVersion`。
+- ~~原建議：資料放 `__userContent.race`（單一物件）、選單值固定 `custom`、建置白名單~~（15.6 取代）。
 
 ### 12.3 範圍分層
 
 | 層 | 內容 | 對應的種族欄位（`raceRules` 形狀） |
 | --- | --- | --- |
 | **第一版（階段 5）** | 名稱（≤4 字，同內建種族與自訂背景）、生物類型（文字，預設「人型生物」，只供顯示）、體型（中型／小型／兩者可選；兩者都勾時角色卡出現體型選單，預設第一項）、速度（25～40，以 5 為單位）、黑暗視覺（無／60／120 呎）、種族介紹 | `name`、`creatureType`、`sizes`、`speed`、`darkvision` |
-| | 特質：名稱、說明、跑團提示（總覽／技能頁＋一句摘要）、固定抗性（勾選傷害類型）、固定優勢（技能／豁免／先攻，同職業的 `advantage`） | `traits[]` 的 `name`、`hint`、`resistances`、`advantage`（建置會把特質抗性彙總到種族的 `resistances`，overlay 照做） |
+| | 特質：名稱、說明、跑團提示（總覽／技能頁＋一句摘要）、給予（抗性、優勢、熟練等，和專長同一塊，第 14.6、20 節） | `traits[]` 的 `name`、`hint`、`grants`（2026-11-25：不再用內建種族的 `resistances`／`advantage` 欄位，改由 `getActiveEffectSources()` 讀，見第 20 節） |
 | | 次數資源：固定次數或熟練加值；短休全回或不恢復；長休全回 | `traits[].resource`（`uses`：數字或 `proficiencyBonus`；`recover.short: all`） |
 | | 跑團按鈕（動作／附贈／反應／移動，可扣資源、可填骰式 `dice`）、出現等級（1 或 5，同內建特質的 `level`） | `actions[]`（`trait`、`mode`、`resource`、`level`） |
-| **第一版（階段 5，2026-11-24 使用者改列第一版）** | 種族法術：從角色可用的法術（`spell-id-baseline.json`）選，設定取得等級與免費次數（長休恢復）；種族因此算有施法來源 | `spells[]`（`spell`、`level`、`freeUses`）、`spellcasting: true` |
-| **第二版（階段 6）** | 額外語言：開放幾個稀有語言可選（語言選單的 value） | `languageOptions` |
-| | 技能熟練選擇：選一項（任選或指定清單），只供缺項提醒，玩家自己勾 | `traits[].skillChoice` |
-| | 起源專長選擇（比照人類的靈活人才），可選自訂起源專長 | `traits[].feat`（`key` 固定 `custom-race`，存檔欄位 `feat-choice-custom-race`） |
-| **不做** | 血統選擇（`choice`：需要 `index.html` 的固定選單）、依數值計算的說明（龍裔吐息的 DC 與傷害，`behavior`）、每級 HP（`hpPerLevel`）、負重倍數（`carryMultiplier`）、角色卡上的勾選框資源（`kind: checkboxes`）、長休視窗文字（`longRest`）、英雄激勵資源（`kind: inspiration`）、飛行（`flight`，寫進說明即可）、快速創角 | — |
+| **第一版（階段 5，2026-11-24 使用者改列第一版）** | 種族法術：從角色可用的法術（`spell-id-baseline.json`）選，設定取得等級與免費次數（長休恢復）、施法屬性；種族因此算有施法來源。和專長「給予法術」共用（第 10 節、第 20 節 D 層）；能不能指定自創法術，到時再決定（第一版能力自選不含自創法術，第 21 節 4.3） | `spells[]`（`spell`、`level`、`freeUses`）、`spellcasting: true` |
+| ~~第二版（階段 6）~~ 已改由給予涵蓋（第二輪審查） | ~~額外語言~~：第 20.5 節 A 層的語言給予（使用者要先做），第一版的特質給予就能寫 | ~~`languageOptions`~~ |
+| | ~~技能熟練選擇~~：14.6 的「技能熟練：技能頁勾 N 項」，第一版的特質給予就能寫 | ~~`traits[].skillChoice`~~ |
+| **第二版（階段 6）** | （剩下這一項） | |
+| | 起源專長選擇（比照人類的靈活人才），可選自訂起源專長 | `traits[].feat`（`key` 用作品 ID 推出，存檔欄位 `feat-choice-<作品 ID>`；~~固定 `custom-race`~~） |
+| **不做** | 血統選擇（`choice`：需要 `index.html` 的固定選單）、依數值計算的說明（龍裔吐息的 DC 與傷害，`behavior`）、負重倍數（`carryMultiplier`）、角色卡上的勾選框資源（`kind: checkboxes`）、長休視窗文字（`longRest`）、英雄激勵資源（`kind: inspiration`）、快速創角 | — |
+| **改由給予處理（第 20 節）** | 游泳、攀爬、飛行速度與死亡豁免最低值等（A 層，自動生效）；每級 HP、速度加值（B 層，看 mockup 再決定） | 特質的 `grants`（和專長、子職能力同一份） |
 
-照 12.1 的原則，「每級 HP」「負重倍數」屬於網站自動計算，所以不做；玩家可以在 HP 欄自己加，並寫在特質說明裡。
+~~照 12.1 的原則，「每級 HP」「負重倍數」屬於網站自動計算，所以不做~~（2026-11-25：每級 HP 歸第 20 節 B 層，待使用者看 mockup；負重倍數仍不做）。
 
 ### 12.4 資料模型與上限
 
+> 2026-11-25：每一筆存在內容庫的 `races` 陣列（15.6），以下是一筆的形狀；`id` 是作品 ID，特質 ID 是 `<作品 ID>-t<序號>`。
+
 ```jsonc
-"__userContent": {
-  "version": 1,
-  "race": {
+// dnd.userContentLibrary.v1 的 races[] 其中一筆
+{
+    "id": "user-race-5h2k8w1d",
     "name": "鴉人",
     "creatureType": "人型生物",
     "sizes": ["中型", "小型"],
@@ -677,50 +706,49 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
     "darkvision": 60,
     "description": "……",
     "traits": [
-      { "id": "user-race-t1", "name": "銳眼", "text": "……", "level": 1,
+      { "id": "user-race-5h2k8w1d-t1", "name": "銳眼", "text": "……", "level": 1,
         "hint": { "panels": ["skills"], "summary": "察覺檢定有優勢。" },
-        "advantage": ["察覺"], "resistances": [],
+        "grants": { "advantage": ["察覺"] },          // 抗性、優勢等一律走共用的給予（第 14.6、20 節）
         "resource": { "uses": { "kind": "proficiency" }, "recover": { "short": "none" } },
         "actions": [ { "mode": "bonus", "useResource": true, "level": 1, "dice": "1d8+{感知}" } ] }
     ]
-  }
 }
 ```
 
 | 項目 | 上限 |
 | --- | --- |
-| 自訂種族 | 每張角色 1 個 |
+| 自訂種族 | ~~每張角色 1 個~~ → 內容庫 12 個（15.7） |
 | 名稱 | ≤ 4 字（PDF 種族欄、角色能力視窗快選） |
 | 生物類型 | ≤ 6 字 |
 | 介紹 | ≤ 500 字（同自訂背景描述） |
 | 特質 | ≤ 8 項；名稱 ≤ 12 字；說明每項 ≤ 1000 字；全部特質文字合計 ≤ 2000 字 |
 | 跑團摘要 | ≤ 120 字 |
 | 每項特質 | 資源 ≤ 1、按鈕 ≤ 2 |
-| 全角色自訂文字 | ≤ 10000 字，和子職、專長共用（第 10 節已定） |
+| ~~全角色自訂文字~~ | ~~≤ 10000 字~~（2026-11-25 拿掉，第 21 節 4.9） |
 
-- ID：特質 `user-race-t<序號>`、資源 key `user-race-t<序號>-r`、動作 key `user-race-t<序號>-a<序號>`；序號只增不減。每張角色只有一個自訂種族，所以不需要隨機碼。
-- 列舉值：體型只收「中型」「小型」；速度只收 25／30／35／40；黑暗視覺只收 0／60／120；`advantage` 只收 `CharacterSkillAbilities` 的技能 ID、`先攻` 與六種豁免；`resistances` 只收 `getDamageTypeLabel` 認得的傷害類型 ID。
+- ID：作品 `user-race-<8 碼>`（同 `user-sc-`、`user-feat-` 的產生方式）；特質 `<作品 ID>-t<序號>`、資源 key `<作品 ID>-t<序號>-r`、動作 key `<作品 ID>-t<序號>-a<序號>`；序號只增不減。最長的動作 key 約 30 字元，符合跑團資源與隱藏偏好的長度。
+- 列舉值：體型只收「中型」「小型」；速度只收 25／30／35／40；黑暗視覺只收 0／60／120（另見第 20 節：專長、子職給的黑暗視覺與種族取最大）；給予的列舉照第 14.6 節。
 - 匯入：不合格就整份拒絕（同 3.6、11.4）。
-- 分享：選了自訂種族才帶 `race`。
+- 分享：角色選了這個自訂種族才帶這一筆。
 
 ### 12.5 接點：種族資料在哪裡被讀
 
 | 系統 | 讀法 | 自訂種族的處理 |
 | --- | --- | --- |
-| 種族選單 | `index.html` 固定選項 | 加 `<option value="custom">自訂</option>`（最後一項）；比照背景，選中後選項文字換成種族名稱、旁邊出現「編輯」按鈕；建置白名單 |
+| 種族選單 | `index.html` 固定選項 | 執行時把內容庫的自訂種族加到最後（值是作品 ID，文字「鴉人(自訂)」）；旁邊「＋自訂」「編輯」按鈕（15.6）。值是 `user-race-` 開頭但內容庫找不到時，保留原值、加停用的「找不到的自訂種族」選項（15.5）。不放「自訂」選項、不改建置 |
 | 種族頁（角色能力視窗「種族」頁籤） | `getRaceText(race).html` | overlay 用 DOM 組出和建置相同的結構（類型、體型、速度三行、介紹、各特質小節），名稱後加「(自訂)」 |
 | 角色能力視窗的種族快選 | `CHARACTER_FEATURE_PICKER_RACE_LABELS`，預設取選項文字的第一個字 | 自訂種族固定用「自」，不取名稱第一字（避免和內建種族撞字） |
 | 速度 | `character-rules.js` 讀 `raceRules.speed`（血統速度優先） | 自動 |
 | 體型 | `getRaceRules(race).sizes`，兩項以上時顯示 `#character-size-select`，存在 `characterSize` | 自動；改成只剩一種體型時，已存的體型不合就改回第一項（比照內建種族切換） |
-| 黑暗視覺、抗性 | `tabletop-mode.js` 讀 `darkvision`、`resistances` | 自動（overlay 把特質抗性彙總到種族層） |
+| 黑暗視覺、抗性 | `tabletop-mode.js` 讀 `darkvision`（`getDarkvisionEntry`）、`resistances` | 黑暗視覺：overlay 寫進 `raceRules[作品 ID].darkvision`，自動。抗性：特質的給予經第 20 節的效果來源列出，不彙總到種族層 |
 | 跑團提示 | `raceText.hints[特質 ID]`＋`traits[].hint.panels` | 自動 |
-| 優勢標記 | 特質的 `advantage` | 自動 |
+| 優勢標記 | 特質的給予 `advantage` | 經第 20 節的效果來源，來源標「（種族）」 |
 | 資源與休息 | `getCharacterResourceSpecs` 讀 `traits[].resource` | 自動 |
 | 跑團按鈕 | `action-panel.js` 讀 `raceRules.actions` 與 `raceText.actions[key].text` | 按鈕自動出現；說明的骰式可點與使用按鈕的擲骰走 `UserContent` 的 `renderUserText`／`useUserAction`（和專長、子職同一套，見 11.7） |
-| 種族法術（第二版） | `spell-sources.js` 讀 `raceRules.spells`；施法來源看 `spellcasting` | 第二版自動；來源識別碼用 `custom` 組成，不用種族名稱 |
+| 種族法術（**第一版**，12.3） | `spell-sources.js` 讀 `raceRules.spells`；施法來源看 `spellcasting` | 自動；來源識別碼用作品 ID 組成，不用種族名稱 |
 | 語言（第二版） | `languageOptions`，選單選項要帶 `data-race-language` | 實作時核對稀有語言選項都帶這個屬性 |
 | 技能缺項（第二版） | `proficiency-check.js` 讀 `traits[].skillChoice` | 自動 |
-| 起源專長（第二版） | `feat-ui.js` 的 `getRaceFeatChoiceTraits` 讀 `traits[].feat` | 自動；欄位 `feat-choice-custom-race` 進存檔，換種族時比照人類的處理 |
+| 起源專長（第二版） | `feat-ui.js` 的 `getRaceFeatChoiceTraits` 讀 `traits[].feat` | 自動；欄位 `feat-choice-<作品 ID>` 進存檔，換種族時比照人類的處理 |
 | 分享欄位篩選 | `isShareFieldRelevant` 用 `getAllRaceRules()` 找血統選單 | 自訂種族沒有血統，不受影響 |
 | PDF 種族名稱 | `pdf-field-map.js` 的 `Specie1` 讀 `getRaceRules(race).name` | 自動 |
 | PDF 種族特質欄 | `raceText.pdf.lines` | overlay 產生：「黑暗視覺60呎」、各抗性、每個特質名稱一行，有資源的加「限用{proficiency}次」或「限用N次」；放不下照現有截斷規則 |
@@ -741,23 +769,24 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 ```
 ┌ 種族 ›──────────────┐
-│ 鴉人(自訂)        ▾ │ [編輯]
+│ 鴉人(自訂)        ▾ │ [編輯] [＋自訂]
 └─────────────────────┘
-  選項：待選／龍裔／……／提夫林／自訂
+  選項：待選／龍裔／……／提夫林／鴉人(自訂)
   ┌ 體型 ┐
   │中型 ▾│    ← 兩種體型都勾時才出現
   └──────┘
 ```
 
-選「自訂」而且還沒有資料時，直接開編輯視窗；取消就回到原本的種族（和自訂背景相同）。
+（2026-11-25 依 15.6 改）選單裡沒有「自訂」選項。按「＋自訂」開空白編輯視窗；儲存後作品進內容庫，選單多一個「名稱(自訂)」，**不自動幫角色選**（角色卡選擇不代填），玩家自己在選單選它。「編輯」只在選中自訂種族時顯示。
 
 **自訂種族編輯視窗**（`AppDialog.showContent`，variant `user-race`）
 
 ```
 ╔══ 自訂種族 ═══════════════════════════════════╗
-║ 自訂種族只存在這張角色裡。網站只會套用下面的  ║
-║ 速度、體型、黑暗視覺、抗性與優勢；其他效果寫  ║
-║ 在特質說明，需要時加次數與按鈕自己操作。      ║
+║ 自訂種族存在這台裝置的自訂內容庫，每個角色都能║
+║ 選用。網站只會套用速度、體型、黑暗視覺與特質的║
+║ 給予；其他效果寫在特質說明，需要時加次數與按鈕║
+║ 自己操作。                                    ║
 ║                                               ║
 ║ 名稱     [鴉人  ] 2/4                          ║
 ║ 生物類型 [人型生物] 4/6                         ║
@@ -770,7 +799,7 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 ║   名稱 [銳眼  ]   取得等級 [1 ▾]（1 或 5）      ║
 ║   說明 [你的眼睛能……                  ] 86/1000║
 ║   跑團提示 □總覽 □技能頁  摘要 [         ]     ║
-║   ▸ 抗性與優勢                                ║
+║   ▸ 給予（和專長同一塊，第 14.6、20 節）       ║
 ║   ▸ 次數資源                                  ║
 ║   ▸ 跑團按鈕（可填骰式）                      ║
 ║ [＋新增特質]（最多 8 項）                      ║
@@ -816,24 +845,24 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 | 階段 | 內容 | 驗證 |
 | --- | --- | --- |
-| **5：自訂種族第一版**（子職階段 3 之後） | 選單「自訂」與建置白名單、編輯視窗、overlay（`raceRules.custom`／`raceText.custom`）、種族頁、速度／體型／黑暗視覺／抗性／優勢／提示、資源與按鈕＋骰式、PDF 種族名稱與特質欄、分享唯讀 | `npm run build`（白名單與 ID 檢查）；`validate-ui.js --data-only`（`race: "custom"` 與 `characterSize` 經 autosave／JSON／分享還原；換內建種族再換回；沒有 `__userContent.race` 時種族變待選並提示；不合格匯入被拒）、`--dialogs-only`（種族頁、快選、編輯視窗）、`--share-only`、`--pdf-only`（Specie1 與特質欄）；`validate-tabletop-rest.js`（自訂種族資源的短休／長休）；`validate-action-metadata.js`（按鈕、擲骰、資源）；`validate-onboarding.js --imports-only`（快速創角與匯入不受影響）；`npm run build:offline` |
-| **6：自訂種族第二版** | 種族法術與免費次數、額外語言、技能選擇、起源專長選擇 | `validate-spellbook.js`、`validate-tabletop-spellcasting.js`（種族法術、免費次數）；`validate-ui.js --data-only`（`feat-choice-custom-race`、語言欄還原）；`proficiency-check` 的缺項提醒走 `--dialogs-only` |
+| **5：自訂種族第一版**（子職之後，建在內容庫上） | 選單旁「＋自訂」「編輯」、執行時加入的選項、編輯視窗、overlay（`raceRules[作品 ID]`／`raceText[作品 ID]`）、種族頁、速度／體型／黑暗視覺／特質給予／提示、種族法術與免費次數（12.3 第一版）、資源與按鈕＋骰式、PDF 種族名稱與特質欄、分享唯讀；快速創角的 `raceIds()` 過濾自訂種族 | `npm run build`（ID 檢查）；`validate-ui.js --data-only`（`race: "user-race-…"` 與 `characterSize` 經 autosave／JSON／分享還原；換內建種族再換回；內容庫找不到作品時保留原值、選單顯示「找不到的自訂種族」；不合格匯入被拒）、`--dialogs-only`（種族頁、快選、編輯視窗）、`--share-only`、`--pdf-only`（Specie1 與特質欄）；`validate-tabletop-rest.js`（自訂種族資源的短休／長休）；`validate-action-metadata.js`（按鈕、擲骰、資源）；`validate-onboarding.js --imports-only`（快速創角不出現自訂種族、匯入不受影響）；`validate-spellbook.js`、`validate-tabletop-spellcasting.js`（種族法術、免費次數）；完整 `npm test`＋`npm run build:offline` |
+| **6：自訂種族第二版**（Q18：先不做） | 起源專長選擇（額外語言、技能選擇已由第一版的特質給予涵蓋，12.3） | `validate-ui.js --data-only`（`feat-choice-<作品 ID>` 還原） |
 
 ### 12.8 風險
 
 | 風險 | 對策 |
 | --- | --- |
-| `custom` 選單值與內建種族撞名 | 建置檢查內建種族 ID 不得是 `custom` |
-| 種族選單的建置比對失敗 | 加白名單（比照背景） |
+| ~~`custom` 選單值與內建種族撞名~~ | 2026-11-25 改用作品 ID；建置已檢查內建種族 ID 不得以 `user-` 開頭 |
+| ~~種族選單的建置比對失敗~~ | 自訂種族的選項是執行時加的，建置只比對 `index.html` 的固定選項，不受影響 |
 | 換種族時自訂種族的資源用量、體型、種族專長欄位殘留 | 沿用內建種族切換的清理流程；回歸測「自訂 → 矮人 → 自訂」 |
 | 玩家期待「每級 HP」「飛行」等自動生效 | 編輯視窗開頭寫明只套用哪幾項 |
-| 快速創角混進自訂種族 | 實作時確認快速創角的種族清單來源 |
+| 快速創角混進自訂種族 | 已確認會混進：`raceIds()` 讀 `getAllRaceRules()`（`quick-build.js:850`），名稱還未經跳脫放進 `innerHTML`（`:1922`）。比照專長過濾 `source === "user"` |
 
 ## 13. 新的待決問題（骰式與自訂種族）
 
 | # | 問題 | 選項 | 建議 |
 | --- | --- | --- | --- |
-| Q12 | 自訂種族怎麼存 | (a) 比照自訂背景，另開 `__customRace` (b) 併進 `__userContent.race`，選單值固定 `custom` | **(b)**：匯入檢查、分享、上限、overlay 都和專長、子職共用；`getAllRaceRules` 的使用端自動看得到 |
+| Q12 | 自訂種族怎麼存 | (a) 比照自訂背景，另開 `__customRace` (b) 併進 `__userContent.race`，選單值固定 `custom` | **(b)**：匯入檢查、分享、上限、overlay 都和專長、子職共用；`getAllRaceRules` 的使用端自動看得到。（2026-11-25：存法改成內容庫的 `races` 陣列、選單值用作品 ID，見 15.6） |
 | ~~Q13–Q15（舊）~~ | 骰式做到哪一層、按下要不要自動擲、要不要「豁免 DC」欄位 | — | **使用者已定案**（第 11 節開頭）：說明裡的骰式可點＋按鈕選填骰式欄位，按使用按鈕就擲（有資源時一起扣 1 次）；豁免 DC 不做成骰式 |
 | Q13 | 說明文字要不要支援名稱代入（11.6：`{感知}`、`{熟練}`、`{法術DC}`、`{DC感知}` 等，跑團顯示數字、職業頁顯示文字） | (a) 支援 (b) 不支援，說明只是純文字 | **(a)**：DC 讓玩家自己算容易錯；跑團說明代入後，`1d8+{感知}` 也會變成可點的骰式，和按鈕一致 |
 | Q14 | 自訂內容的骰式支援 d3，但跑團「自訂按鈕」的骰面說明（BEHAVIOR.md）是 4～100 | (a) 兩邊都含 d3（`parseExpression` 本來就支援，只改文件與自訂動作說明） (b) 自訂內容也不收 d3 | **(a)**：使用者定案的骰面清單含 d3，兩邊一致比較不困惑 |
@@ -931,11 +960,14 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 **審查小項**：匯入時選的值不在清單→保留並標示（維持現狀）；「選 N 項」改少後被藏起來的選擇要有提醒。
 
 **14.6 補充（2026-11-25 使用者定案）**
-- 可重複專長：玩家選的值各格不可重複（擋下）；可重複＋有固定給予時，給予區小字提醒「重複取得時固定給予不疊加」。
+- 可重複專長：玩家選的值各格不可重複（擋下）；可重複＋有固定給予時，給予區小字提醒「固定給予不疊加；名額每次都算」（2026-11-25 使用者定案，第 21 節 4.8；程式現況就是名額相加，`user-content.js:1151`、`:1165`）。疊加規則的完整表在 20.3。
 - 屬性+1 上限依類別：傳奇恩惠「最高 30」，其他「最高 20」。
 - 豁免、抗性、優勢一行可同時「固定＋玩家選」，玩家選清單不含固定已給的值。
 - 「選擇」區的說明文字：等法術接上再想。
 - 子職能力的「玩家選」下拉：放在**職業頁該能力說明下方**；子職能力的給予跟著能力等級生效。
+  - 存法（第二輪審查 4.7）：職業頁只畫到目前等級，角色資料又是掃描畫面上的控制項收集的，等級調低時高等級能力的下拉不在畫面上，選的值會遺失。所以子職能力、種族特質的玩家選**不靠畫面上的控制項存檔**，比照自行管理專長列的 `userPicks`，存在一個結構化的角色欄位（例如 `__userContentPicks: { <能力或特質 ID>: { saves: [...], ... } }`）；畫面上的下拉是鏡像、標 `data-state-transient="true"`。autosave、JSON、分享都帶；14.7 的「多出來的值保留並標示」照樣成立。
+  - `isValidPickState()` 目前只認專長的控制項格式（`user-content.js:1211`），要擴充到這個欄位：格號上限、非字串值、重複值一樣整份拒絕。
+  - 分享模式：下拉照預設全鎖（`share-readonly.js`），不加進白名單。
 - 「給予法術」之後當成「＋新增給予」的一項加入，不改結構。
 - 順序（使用者定案）：專長全部收尾 → 開子職之前，把所有分支（level-20 鏈、自訂專長、七項追加、徒手打擊、給予改版、跑團換武器視窗、feat/level-20 的卷軸 9 環提交）合併、跑完整 npm test＋build:offline，合進**本機 main**（不 push 到 origin）→ 才開子職。
 
@@ -957,7 +989,7 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 - 使用者：辛苦寫的子職、專長不該因為換角色就消失。
 - **自創法術剛好相反**：作品存在裝置上（跑團偏好 `dnd.tabletopActionPreferences.v1` 的 `customSpells`），快速創角不動；但「出現在法術清單」「列為準備」「跑團隱藏」三個**角色的選擇**存在法術本身，換角色會跟著過去。
 - 結論：分成兩層。**作品**存在裝置上的內容庫，誰都可以選；**選了哪個**才是角色的資料。
-- 時機：`__userContent` 只在本機 main（領先 origin 69 個提交、未推送），沒有玩家存檔，格式可以直接改、不做舊資料轉換。自創法術已經上線，要轉換（第 16.5 節）。**內容庫要在 main 推送前完成**，不然帶 `__userContent` 的 autosave 一上線就要處理相容。
+- 時機：`__userContent` 只在本機 main（未推送到 origin），沒有玩家存檔，格式可以直接改、不做舊資料轉換。自創法術已經上線，要轉換（第 16.5 節）。**內容庫要在 main 推送前完成**。2026-11-25 使用者定案**不先推送**（第 21 節 4.5）：「安全第一，現在的內容我要全部確認沒問題之後才會上線。」
 
 ### 15.2 兩層
 
@@ -981,45 +1013,62 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 - 自創法術沿用已上線的 ID 前綴 `custom-spell-`（已存在玩家的資料裡），不改成 `user-`。建置加一條：內建法術 ID 不得以 `custom-spell-` 開頭。
 - **掛上**：`UserContent.apply()` 改成依**內容庫**掛上（頁面啟動時、還原角色之前掛一次；編輯儲存後重掛），不再依角色資料。所以內容庫裡的自訂專長出現在每個角色的專長選單、自訂子職出現在該職業的子職選單，和內建內容一樣。
 - 角色資料不再存整份 `__userContent`；只在 JSON 與分享時附帶（15.3）。
+- **寫入規則**（多個分頁）：內容庫是一格存整份 JSON。每次寫入都**先重讀、只改這一筆、再寫回**，不拿記憶體裡的舊內容整份覆蓋。監聽 `storage` 事件：其他分頁改了內容庫就重掛 overlay；正在編輯同一筆時，提示「這筆內容已在其他分頁改變」，讓玩家選擇放棄或覆蓋。寫入失敗（容量滿）時編輯視窗保持開著（5B）。
+- **容量**：內容庫、autosave、頭像（最多 1 MiB）和法術管理備份都在同一個網站的 LocalStorage 額度裡（多數瀏覽器約 5 MB）。實作時用滿載內容庫實測。
+- **版本與「讀不懂就不寫」**（第二輪審查 4.1）：內容庫比照 `__saveVersion` 的規則。
+  1. 內容庫那一格驗證失敗，或 `version` 比程式認得的新時，**不寫入、不重掛**（頁面照舊用目前記憶體裡的內容），提示「自訂內容是較新版本的網站存的，請重新整理頁面」，各編輯視窗與「從 JSON 檔加入」停用。絕不把它當成空的再寫回：還沒換上新版的舊分頁（PWA 換版前）、離線版都可能碰到新版寫的內容庫。
+  2. **第 1 步就把頂層的種類全部定下來**：`feats`、`subclasses`、`races`、`spells`、`items`（背景之後若要做，先保留 `backgrounds`）。還沒實作的種類「原樣保存、不使用」，而且不算進現在「不認得的欄位合計 4000 字」的上限（`user-content.js:17-27`、`:784`），由各自的數量與字數上限把關。這樣之後每一步上線時，舊程式不會因為新種類而拒絕整份。現在的 `normalize()` 要求 `subclasses` 是空陣列（`:790`），第 1 步要改掉。
+  3. 回歸案例：用較新版本的內容庫字串開頁、試著改一個專長，確認那一格沒被改。
+- **`storage` 事件**（第二輪審查 4.3）：只在一般模式監聽；分享模式不掛（分享頁的 `dndStorage` 對內容庫只讀寫頁面記憶體，`index.html:20-34`，但瀏覽器仍會送 `storage` 事件）。重掛一律經 `dndStorage` 重讀並驗證，不直接用 `event.newValue`。
 
 ### 15.3 各條路
 
 | 路 | 做法 |
 | --- | --- |
 | autosave | 只存角色（引用 ID）。內容庫另外存，不進 autosave |
-| 匯出 JSON | 角色資料＋`__userContent`＝**整個內容庫**（Q20），當作作品的備份；仍受 `CHARACTER_DATA_LIMITS.bytes`（2 MB）限制，上限見 15.7 |
-| 匯入 JSON | 照現有流程先完整驗證（含 `__userContent`），通過才套用：把 `__userContent` **併進**本機內容庫（不刪本機原有的作品，衝突見 15.4），再還原角色。匯入失敗的復原快照要含內容庫那一格（它不在 `APP_STORAGE_KEYS` 的清除範圍，但要在 `previous` 快照裡） |
-| 分享 | 只帶這個角色**用到的**作品（Q9 延伸到種族、法術）。分享頁把它們放進頁面記憶體的內容庫（分享模式的 `dndStorage` 本來就只讀寫頁面記憶體），**不讀、不寫看的人的本機內容庫**；看的人在分享頁的選單裡只會看到連結帶來的作品 |
-| 分享頁匯出 JSON | 帶連結帶來的作品；看的人之後匯入，作品就併進自己的內容庫。這是「把別人的作品留下來」的路 |
-| 快速創角 | 只重置角色，內容庫不動，不用改 `resetMobileCardForImport()`（空白資料不再碰內容庫）。快速創角本身照舊不列自訂內容 |
-| 清除紀錄 | 見 Q22 |
-| 只加入作品、不換角色 | 內容庫管理視窗的「從 JSON 檔加入」（15.8）：讀檔、驗證，只把 `__userContent` 併進內容庫，角色不動。取代第 10 節待做的「從其他角色（JSON 檔）複製自訂專長／子職」 |
+| 匯出 JSON | **完整備份**（第 21 節 4.2）：角色資料＋`__userContent`＝**整個內容庫**（Q20）。匯出前量整份大小（含縮排），超過 `CHARACTER_DATA_LIMITS.bytes`（2 MiB）時先照現有做法拿掉頭像；還是超過就**拒絕匯出**，說明是哪一類作品太多，不做出匯不回來的檔案（15.7） |
+| 匯入 JSON | **整塊取代本機內容庫**（第 21 節 4.2），匯入後和備份一模一樣。順序：<br>1. 選檔後照現有流程完整預檢（含 `__userContent`）。<br>2. 預檢通過後先開**確認視窗**，列出「本機有、備份沒有、匯入後會被移除」的作品（依類別），按鈕「取消」「先匯出目前的備份」「確認匯入」；沒有會被移除的作品時照現有流程。比對用**轉換後**的資料（`migrateCharacterState(validateCharacterState(data))`）：第 4 版的檔案把自創法術放在 `__tabletopActionPreferences.customSpells`，拿原始檔案比對會把本機所有自創法術都誤列成「會被移除」。<br>3. 確認後才寫暫存、重新整理。暫存資料加一個標記 `libraryConfirmed: true`（只有新版的確認視窗會寫）：新版頁面遇到沒有這個標記的暫存（舊版頁面發起、重新整理時正好換上新版程式），內容庫改成**併入**（照 15.4），不整塊取代，因為使用者沒看過「會被移除」的清單。<br>4. 新頁面依序：預檢 → 存檔版本轉換（1.2 的順序問題，見 16.5）→ 寫入內容庫 → `apply` → 還原角色 → 還原跑團偏好（用轉換後的資料）。<br>拒絕或失敗時不動原內容庫：匯入的 `previous` 快照另外備份內容庫那一格，失敗時寫回（它**不在** `APP_STORAGE_KEYS`，否則清除紀錄與匯入都會清掉它；所以快照格式檢查、寫回迴圈都要另外處理這一格，`index.html:7341`、`:7446-7447`、`:7480-7484`）。舊版頁面暫存的 `previous` 沒有內容庫那一格：這時照「不動原內容庫」處理，不判定暫存格式錯誤。暫存要多放舊內容庫，sessionStorage 容量要實測。檔案沒有 `__userContent`（舊備份）時，內容庫變成空的，確認視窗照樣列出會被移除的作品 |
+| 分享 | 只帶這個角色**用到的**作品（Q9 延伸到種族、法術）。分享頁把它們放進頁面記憶體的內容庫（分享模式的 `dndStorage` 本來就只讀寫頁面記憶體），**不讀、不寫看的人的本機內容庫**；看的人在分享頁的選單裡只會看到連結帶來的作品。順序：預檢 → 轉換 → 放進頁面記憶體的內容庫 → `apply` → 還原角色 → 還原跑團偏好（現在 `index.html:8119` 的跑團偏好在轉換前、套用角色前還原，要改）。和 JSON 匯入的順序一致；自創法術改由內容庫提供之後，跑團偏好不必再搶在角色之前（實作時確認自訂動作、隱藏按鈕沒有依賴舊順序；有的話兩條路都改成先還原跑團偏好，仍要一致） |
+| 分享頁匯出 JSON | 帶連結帶來的作品（分享頁的內容庫只有這些）。看的人要把作品留下來，用「從 JSON 檔加入」；如果用一般的匯入，內容庫會被整塊取代成只剩這些作品（確認視窗會列出） |
+| 快速創角 | 只重置角色，內容庫不動，不用改 `resetMobileCardForImport()`（空白資料不再碰內容庫）。快速創角本身照舊不列自訂內容（專長已過濾；種族、法術見 4.2 表與 16.2） |
+| 清除紀錄 | Q22：確認視窗多一個「同時刪除自訂內容」，預設不勾。注意行為變化：現在清除紀錄會清掉跑團偏好，等於會刪自創法術（`index.html:6338`、`:6377`）；改版後預設會留下來，BEHAVIOR.md 要寫 |
+| 只加入作品、不換角色 | 內容庫管理視窗的「從 JSON 檔加入」（15.8）：讀檔、驗證，只把 `__userContent` **併進**內容庫，角色不動，同編號、同名照 15.4。取代第 10 節待做的「從其他角色（JSON 檔）複製自訂專長／子職」 |
 
-### 15.4 匯入時的衝突
+### 15.4 「從 JSON 檔加入」的衝突
+
+> 2026-11-25：JSON 匯入改成整塊取代內容庫（15.3），不會有衝突；本節只用在「從 JSON 檔加入」（15.8）與本機搬家（16.5）。這條路角色不動，加入的作品還沒有任何引用，所以**只改加入的那一筆**，不改寫任何角色資料（第 21 節 4.1）。
 
 | 情況 | 處理 |
 | --- | --- |
-| 同 ID、內容完全相同 | 略過（同一份檔案匯入兩次不會多出東西） |
-| 同 ID、內容不同（例如匯出後在本機又改過） | **兩筆都留**（Q21）：匯入的那筆換新 ID，名稱後加「(2)」（超過字數上限就截短前面的名稱），匯入角色裡指到舊 ID 的地方一起換成新 ID。完成的 toast 寫出「已另存為『符文騎士(2)』」。不覆蓋本機作品 |
-| 不同 ID、名稱和本機某一筆相同 | 同上，名稱加「(2)」，不換 ID。同類作品名稱不重複的規則從「同一張角色」改成「同一個內容庫」 |
-| 併進去會超過內容庫上限 | 整份拒絕、不覆寫（同 3.6），訊息寫出哪一類超過、要先刪幾筆 |
+| 同 ID、內容完全相同 | 略過（同一份檔案加入兩次不會多出東西） |
+| 同 ID、內容不同（例如備份後在本機又改過） | **兩筆都留**（Q21）：加入的那筆換新 ID，名稱加編號。完成的 toast 寫出「已另存為『符文騎士(2)』」。不覆蓋本機作品 |
+| 不同 ID、名稱和本機某一筆相同 | 同上，名稱加編號，不換 ID。同類作品名稱不重複的規則從「同一張角色」改成「同一個內容庫」 |
+| 加進去會超過內容庫上限 | 整份拒絕、不寫入（同 3.6），訊息寫出哪一類超過、要先刪幾筆 |
 
-比對「內容相同」用 `normalize()` 之後的資料（鍵排序後比較），不靠時間戳記。
+- 名稱編號用遞增的「(2)」「(3)」，不疊成「(2)(2)」；編號那一段不算進名稱字數上限（自訂種族名稱只有 4 字，「鴉人(2)」才放得下；`normalize()` 的名稱檢查要允許結尾的「(數字)」）。
+- 比對「內容相同」用 `normalize()` 之後的資料（鍵排序後比較），不靠時間戳記。
 
 ### 15.5 角色指到內容庫沒有的作品
 
-照現有的舊資料處理，**不清掉角色的值**：
+**不清掉角色的值**（第 21 節 4.6，使用者定案）：
 
 | 地方 | 處理 |
 | --- | --- |
-| 子職 | 照 3.7：改預設子職並提示 |
+| 子職 | 保留原值。選單多一個停用的「找不到的自訂子職」並選著它，不觸發 change；規則當成沒有子職；提示一次。要改三處（第二輪審查 1.1）：<br>1. `restoreSubclassSelection()`（`class-features-ui.js:75-87`）：現在會改預設並觸發 change。<br>2. `syncSubclassOptions()`（`:42-55`）：每次換職業、換等級、換子職都會依 `classRules` 重建選項，`:53` 遇到不在清單的值就改預設；值是 `user-sc-` 開頭、內容庫找不到時，要保留那個停用選項與值。<br>3. `getSelectedSubclassId()`（`character-rules.js:177-183`）：現在不認得的值一律退回 `defaultSubclass`，規則就會套用預設子職（例如勇士）的能力；同樣情況改成回傳空字串（沒有子職），`getClassFeatureRules()` 的 `subclass?.features \|\| []` 已能處理。<br>實作前搜尋 `getSelectedSubclass(`、`getSelectedSubclassId(` 的呼叫端（含 PDF、`spell-sources.js`、同調上限），確認拿到 null 或空字串不會壞 |
 | 專長 | 照 3.7：放「其他」並標「（舊資料）」 |
-| 種族 | 種族變「待選」並提示（比照現在不認得的種族值） |
+| 種族 | 保留原值。選單多一個停用的「找不到的自訂種族」；規則當成沒有種族；提示一次（種族選單是固定選項，現在設不上去就會變待選，要另外處理） |
 | 法術 | 法術清單保留那一筆，顯示「找不到的自創法術（舊資料）」，可以移除；不算施法、不進 PDF |
 
-這是防呆，正常情況碰不到：刪除作品時會一起清掉目前角色的選擇（下一段），JSON 與分享都會帶作品。
+- 這幾個值照樣進 autosave、JSON 與分享（原值不變），作品之後回到內容庫（例如從 JSON 檔加入），重新整理就恢復。
+- 玩家在選單改選別的，才換掉原值。
+- 這是防呆，正常情況少見：刪除作品時會一起清掉目前角色的選擇（下一段），JSON 與分享都會帶作品。會碰到的情況：另一個分頁刪了作品、內容庫寫入失敗、清除紀錄只勾了刪除自訂內容。
 
-**刪除作品**：Q6 (a) 照舊（確認後清掉選擇），但範圍只有「目前角色」——確認視窗列出目前角色使用中的位置，並說明「其他角色的 JSON 檔不受影響，匯入時作品會再加回內容庫」。
+**刪除作品**：Q6 (a) 照舊（確認後清掉選擇），但範圍只有「目前角色」——確認視窗列出目前角色使用中的位置，並說明「其他角色的 JSON 檔不受影響；要把作品加回來，用『從 JSON 檔加入』」。
+
+**改了作品之後，角色已有的選擇**：
+- 自創法術改了環階，或取消了某個職業：已準備的那一筆在自動管理變成「不可用」，保留、標示、不占名額（和內建法術變不可用時一樣）。
+- 子職刪掉某項能力：跑團用量的 key 留在存檔裡，不影響計算。
+- 「選 N 項」改少：照 14.7。
 
 ### 15.6 自訂種族改成內容庫裡的多筆（取代 12.2 的選單值）
 
@@ -1027,7 +1076,7 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 - 種族選單的值用作品 ID（`user-race-<8 碼>`），不用固定的 `custom`：同時有兩個自訂種族時，固定值分不出是哪一個。選項文字「鴉人(自訂)」排在最後。
 - 入口改成和子職 mockup A 一樣：選單旁「＋自訂」「編輯」按鈕；不在選單裡放「自訂」選項（選單只放可以選的東西）。
 - 特質 ID 改成 `<種族 ID>-t<序號>`（12.4 原本是 `user-race-t<序號>`，一張角色一個種族才不會撞）。
-- 建置白名單：種族選單比對改成接受 `user-` 開頭的值（只在執行時出現），內建種族 ID 不得以 `user-` 開頭。12.2 其餘（overlay 掛到 `raceRules`／`raceText`、`getAllRaceRules` 的使用端自動看得到）不變。
+- ~~建置白名單：種族選單比對改成接受 `user-` 開頭的值~~（審查後刪除：建置只比對 `index.html` 的固定選項，自訂種族是執行時加的，不用改；內建種族不得以 `user-` 開頭已由 `tools/build.js:103` 檢查）。12.2 其餘（overlay 掛到 `raceRules`／`raceText`、`getAllRaceRules` 的使用端自動看得到）不變；快速創角的 `raceIds()` 要過濾自訂種族（4.2 表）。
 
 ### 15.7 上限改成內容庫層級
 
@@ -1040,19 +1089,22 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 | 自訂種族 | 內容庫 12 個 |
 | 自創法術 | 內容庫 50 個（現有上限） |
 | 每一筆內部的字數、能力數、效果數 | 照 3.6、12.4、第 10 節定案，不變 |
-| 文字總量 | 「一張角色全部自訂文字 ≤ 10000 字」改成「一個角色**用到的**自訂內容 ≤ 10000 字」（分享時檢查，影響網址長度）；自創法術不算在內（每筆本來就可到 6000 字，分享太長時照現有訊息改用永久網址） |
+| ~~文字總量~~ | ~~一個角色用到的自訂內容 ≤ 10000 字~~（第 21 節 4.9 拿掉）：不另設總量，網址長度交給既有規則（永久網址 2 MiB、短網址 `hash.length ≤ 10000` 與既有訊息） |
 
-內容庫整份最大估算：法術 50 × 約 7000 字＋其他作品，UTF-8 約 1.3 MB，在 JSON 的 2 MB 以內，但和角色資料、頭像加起來可能接近；實作時先量真實的最大值，超過時調整數量上限，不調高 `CHARACTER_DATA_LIMITS`。
+內容庫整份最大估算：法術 50 × 約 7000 字＋其他作品；中文在 UTF-8 是 3 位元組，加上 JSON 匯出的縮排，滿載時加上角色資料可能超過 2 MiB。**匯出時超過 2 MiB 一律拒絕**（先照現有做法拿掉頭像，還是超過就拒絕並說明），因為匯入拒絕超過 2 MiB 的檔案（`index.html:7334`、`assertCharacterJsonSize`），匯出的檔案一定要匯得回來。實作時用滿載內容庫實測，超過就調低數量上限，不調高 `CHARACTER_DATA_LIMITS`。拒絕匯出等於做不出備份，所以上限要定到「正常使用下永遠不會被拒絕」：加一條回歸案例「內容庫全滿＋最大角色資料仍能匯出、再匯入」，拒絕訊息只當最後防線。
 
 ### 15.8 管理入口（Q23）
+
+> 第二輪審查：本節排在第 19 節**第 1 步**。「從 JSON 檔加入」是「JSON 匯入整塊取代」之外唯一能保留別人作品的路（15.3「分享頁匯出 JSON」），第 4 步的本機搬家也要用它的 `mergeLibrary`。
 
 各類作品保留自己的入口（專長、子職、種族、法術的按鈕，位置照各自的 mockup），另外在選單加一個總覽：
 
 ```
 ╔══ 自訂內容（這台裝置） ══════════════════════╗
 ║ 寫好的內容存在這台裝置上，每個角色都能選用；  ║
-║ 快速創角和換角色都不會刪掉。匯出 JSON 會一起  ║
-║ 帶走，分享只帶角色用到的。                    ║
+║ 快速創角和換角色都不會刪掉。匯出 JSON 是完整  ║
+║ 備份，會一起帶走；匯入 JSON 會整個換成備份裡  ║
+║ 的內容。分享只帶角色用到的。                  ║
 ║                                              ║
 ║ 專長 3   子職 1   種族 0   法術 5            ║
 ║                                              ║
@@ -1067,7 +1119,8 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 ```
 
 - 「這個角色：…」只是狀態文字，不是勾選；要選用就到原本選內建內容的地方選。
-- 「從 JSON 檔加入」：只併內容庫（15.3），衝突照 15.4，完成後列出加入了幾筆。
+- 「從 JSON 檔加入」：只併內容庫（15.3），衝突照 15.4，完成後列出加入了幾筆。這是把別人分享頁匯出的作品留下來的路。
+- 視窗裡的控制項都標 `data-state-transient="true"`（5B）。
 - 分享模式不顯示這個入口。
 - 窄螢幕：沿用底部抽屜，每筆兩行（名稱＋類別一行，狀態與按鈕一行）。
 
@@ -1075,12 +1128,15 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 | 地方 | 改什麼 |
 | --- | --- |
-| `user-content.js` | 內容庫的讀寫（`dndStorage`）、`normalizeLibrary()`、`mergeLibrary(incoming)`（回傳新 ID 對照表）、`getUsedSubset(characterData)`（分享用）；`apply()` 改讀內容庫 |
-| `index.html` | `collectStateObject()` 不再寫 `__userContent`；JSON 匯出加整個內容庫；`collectShareState()` 加用到的部分；`applyStateObjectNow()` 不再「沒有欄位時清空」，改成：分享頁先放進頁面記憶體的內容庫，JSON 匯入在驗證通過後先合併、再依 ID 對照表改寫角色值；`validateCharacterState()` 驗 `__userContent` 的內容庫形狀；匯入失敗的 `previous` 快照加內容庫那一格；清除紀錄照 Q22 |
-| `quick-build.js` | 不用改（確認空白資料不碰內容庫） |
+| `user-content.js` | 內容庫的讀寫（`dndStorage`，寫入規則見 15.2）、`normalizeLibrary()`、`replaceLibrary(incoming)`（JSON 匯入）、`mergeLibrary(incoming)`（從 JSON 檔加入、本機搬家，回傳加入了哪些、哪些改了編號）、`getShareState(data)` 擴充到子職、種族、法術、物品；`apply()` 改讀內容庫；`LIMITS` 改成內容庫上限（15.7）；拿掉 `totalText`（`user-content.js:24`）、`normalize` 的總量檢查（`:802`）與編輯視窗「這張角色的自訂說明合計已達…」（`:1574-1577`）（第 21 節 4.9）；15.2 的版本規則與「讀不懂就不寫」；頂層種類全部定下來（15.2） |
+| `index.html` | `collectStateObject()` 不再寫 `__userContent`；JSON 匯出加整個內容庫與大小檢查（15.7）；`collectShareState()` 加用到的部分；`applyStateObjectNow()` 不再「沒有欄位時清空」；JSON 匯入加確認視窗，新頁面照 15.3 的順序（轉換提到入口，見 16.5）；分享頁照 15.3 的順序；`validateCharacterState()` 驗 `__userContent` 的內容庫形狀；匯入的 `previous` 快照與失敗寫回另外處理內容庫那一格；清除紀錄照 Q22 |
+| `class-features-ui.js`、`character-rules.js` | 找不到的自訂子職保留原值、規則當成沒有子職：`restoreSubclassSelection()`、`syncSubclassOptions()`、`getSelectedSubclassId()` 三處（15.5）。子職第一次出現在第 19 節第 3 步，這部分跟子職一起做 |
+| 開發中的本機資料 | 本機 main 的 autosave 現在就有 `__userContent`（使用者自己測試寫的專長）。內容庫版本不讀它的話會消失：內容庫是空的、而 autosave 有 `__userContent` 時，併入一次（照 15.4） |
+| `quick-build.js` | 空白資料不碰內容庫，不用改；`raceIds()` 過濾自訂種族（種族階段） |
 | `share-readonly.js` | 內容庫的寫入 API 在分享模式擋下（照「預設全鎖、寫入 API 也要擋」） |
 | 存檔版本 | 專長、子職、種族不用加（`__userContent` 還沒上線）。自創法術要加，見 16.5 |
-| 驗證 | `validate-ui.js --data-only`：內容庫經 autosave 重整還在；快速創角後專長、子職還在；JSON 匯出→乾淨頁匯入→併進內容庫；衝突兩筆都留且角色指到新 ID；分享只帶用到的、不寫看的人的內容庫；分享頁匯出再匯入；不合格內容整份拒絕且原內容庫、原存檔都沒被覆寫；清除紀錄兩種選擇 |
+| 文件 | BEHAVIOR.md「自訂專長」（現在寫「換角色時會清掉上一張角色的」）改成內容庫；AGENTS.md 的專長列（寫「存在角色資料 `__userContent`」）與「匯出：…不是完整備份」都要改；清除紀錄的行為變化（15.3）；離線單檔版 `twd20.html` 在 `file://` 開，內容庫和網站分開、不互通（BEHAVIOR.md 寫一句，總覽視窗的說明也提）。第 20 節做完時 AGENTS.md 還有兩句要改：專長列「給予一律經 `UserContent.getActiveGrantEntries()`」與物品欄段「固定加值的唯一入口是 `getActiveMagicEffects()`」（20.2）；第 22 節做完時，「所有魔法物品的可能名稱…由建置檢查」加上自訂物品的執行時檢查（22.3） |
+| 驗證 | `validate-ui.js --data-only`：內容庫經 autosave 重整還在；JSON 匯出→乾淨頁匯入→內容庫整塊換成備份；確認視窗列出會被移除的作品、取消時什麼都沒動；從 JSON 檔加入：同編號內容不同時兩筆都留、加入的那筆換編號；分享只帶用到的、不寫看的人的內容庫；分享頁匯出再「從 JSON 檔加入」；不合格內容整份拒絕且原內容庫、原存檔都沒被覆寫；匯入中途失敗時內容庫寫回原樣；找不到的自訂子職、種族保留原值；匯出超過 2 MiB 時拒絕；內容庫全滿仍能匯出再匯入；清除紀錄兩種選擇；較新版本或驗證不過的內容庫不被寫入；沒有 `libraryConfirmed` 標記的匯入暫存改成併入；確認視窗用轉換後的資料比對；分享頁不受其他分頁改內容庫影響。`validate-onboarding.js --imports-only`：快速創角後專長、子職還在，快速創角的種族卡片與法術清單沒有自訂內容。`validate-spell-search.js`：搜尋不出現自創法術。最後完整 `npm test`＋`npm run build:offline` |
 
 ## 16. 自創法術改版：變成可以選的法術（2026-11-25）
 
@@ -1090,7 +1146,7 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 | --- | --- |
 | 存在哪 | 跑團偏好 `dnd.tabletopActionPreferences.v1` 的 `customSpells`（上限 50 筆，`normalizeCustomTabletopSpells()`，`tabletop-mode.js`）；JSON、分享都帶，autosave 不帶 |
 | 欄位 | 名稱、環階（到 `SpellCatalog.getMaxLevel()`）、學派（中文標籤）、施法時間、儀式、射程、成分、材料、持續時間、專注、敘述（6000 字）；另有三個角色選擇：`showOnSheet`（出現在法術清單）、`countsAsPrepared`（列為準備，占名額、不受職業法表與環階限制）、`hidden`（跑團隱藏） |
-| 讀取 | `TabletopCustomSpells`（`tabletop-custom-spells.js`）：`getEntries()` 給跑團（沒隱藏的全部）、`getSheetEntries()` 給法術管理（`spell-management.js` 的 `getCustomEntries`）、法術書（`spellbook.js` 分「不占名額」與「占名額」兩種）、`getPdfSpells()` 給 PDF。`SpellCatalog` 不認得自創法術，各處寫 `SpellCatalog.getSpell(id) \|\| TabletopCustomSpells.getSpell(id)` |
+| 讀取 | `TabletopCustomSpells`（`tabletop-custom-spells.js`）：`getEntries()` 給跑團（沒隱藏的全部）、`getSheetEntries()` 給法術管理（`spell-management.js` 的 `getCustomEntries`）、法術書（`spellbook.js` 分「不占名額」與「占名額」兩種）、`getPdfSpells()` 給 PDF（`pdf-launcher.js:288`、`:637`）。`SpellCatalog` 不認得自創法術：`SpellCatalog.getSpell(id) \|\| TabletopCustomSpells.getSpell(id)` 只有 `tabletop-spells.js:446` 一處，其餘地方都用 `customSpell` 分支判斷（16.2 列出） |
 | 入口 | 跑團法術頁的齒輪 →「新增自創法術」「管理自創法術」；分享模式不能編輯 |
 | 已知的錯字 | 管理視窗說明「自創法術只存在這台裝置上，分享網址不包含自訂內容。」（`tabletop-custom-spells.js`）是舊的：分享模式唯讀化（PR #134）之後分享網址就會帶 |
 
@@ -1103,16 +1159,17 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 | 項目 | 做法 |
 | --- | --- |
 | 作品 | 進內容庫 `spells`。欄位照舊，**拿掉** `showOnSheet`、`countsAsPrepared`、`hidden`；**新增**「職業清單」`classes`（吟遊詩人、牧師、德魯伊、聖騎士、遊俠、術士、契術師、法師，多選，Q25） |
-| `SpellCatalog` | 加一層 overlay（由 `UserContent.apply()` 掛上）：`getSpell`、`getSpells(職業, 環)`、`getSpellIds`、`getClassIds`、`getSpellHeader`、`getDisplayName`、`getSchool` 都看得到自創法術。`resolveSpellId`（中文名→ID）不收，避免和內建法術同名時對錯。學派存中文標籤，overlay 對照成內容檔的學派 ID，塑能師等依學派的規則照常判斷 |
-| 選法術 | 自動管理的準備視窗與已知法術選擇、手動管理、法師法術書，都依職業清單與環階列出自創法術，排在該環最後，名稱後加「(自創)」。名額、環階、職業限制和內建法術完全相同 |
-| 角色存法 | 和內建法術一樣：`__spellManagement.entries`（`spellId` 是 `custom-spell-…`）、職業法術記憶、`__wizardSpellbook.spellIds`。**不新增角色欄位** |
+| `SpellCatalog` | `SpellCatalog` 是 `Object.freeze` 的物件，索引在載入時建好（`spell-list.js:442`），**從外面掛不上**。改成在 `spell-list.js` 裡加一層可以替換的使用者法術：`SpellCatalog.setUserSpells(list)`，由 `UserContent.apply()` 呼叫。`getSpell`、`getDisplayName`、`getSpellHeader`、`getSchool`、`getClassIds`、`getCastingTimes`、`isConcentration` 認得自創法術；**列清單的函式預設不含**，只有下一列的地方明確帶 `{ includeUser: true }`。對外 API（`spell-list.js:442-475`）逐一定下（第二輪審查 1.2）：<br>・不含：`getSpells`、`getAllSpells`、`getSpellIds`、`getAllReferenceSpells`、`compatSpellList`（凍結的舊清單，維持只有內建）<br>・`getReferenceSpell(id)`：不認得自創法術（它是 SRD 查閱用的）<br>理由：以下地方都讀這些函式，預設包含會讓自創法術跑進去：<br>・快速創角（`quick-build.js:903`、`:1378-1380`、`:1937`、`:2007`）<br>・搜尋：實際用 `getAllReferenceSpells`（`search.js:96`、`:211`），`search.js:7` 只是註解<br>・魔法商店的法術卷軸清單（`magic-item-shop.js:252`）、物品欄依名稱找回卷軸法術（`inventory.js:853`）：自創法術不能做成卷軸<br>・能力自選法術（`spell-sources.js:687-689`）、痛苦衝擊（`class-features-ui.js:577`）`resolveSpellId`（中文名→ID）不收，避免和內建法術同名時對錯。學派存中文標籤，overlay 對照成內容檔的學派 ID，塑能師等依學派的規則照常判斷。施法時間的選項（`action`／`bonus`／`reaction`／`custom`）對照成內容檔的形狀 |
+| 選法術 | 自動管理的準備視窗與已知法術選擇、手動管理、法師法術書，都依職業清單與環階列出自創法術，排在該環最後，名稱後加「(自創)」。名額、環階、職業限制和內建法術完全相同。**能力自選法術第一版不能選自創法術**（第 21 節 4.3）：魔法學徒、爐火純青、招牌法術、魔法發現、書之魔契儀式、種族與職業能力的戲法選擇，都不帶 `includeUser` |
+| 角色存法 | 和內建法術一樣：`__spellManagement.entries`（`spellId` 是 `custom-spell-…`）、職業法術記憶、`__wizardSpellbook.spellIds`。唯一新增的角色欄位是舊資料轉換用的 `__spellManagement.legacyCustomSpellIds`（16.5，第 21 節 4.4；~~原寫「不新增角色欄位」~~） |
+| 現有的 `customSpell` 分支 | overlay 物件用 `source: "user"` 表示來源；`customSpell` 只留給「施法流程走自創法術」這一個意思。要逐處改寫的分支：準備視窗把自創法術鎖住（`spellbook.js:700-701`、`:781`、`:794`）、`spellbook.js:405`、`:695`、`:752`；`tabletop-spells.js:291-321`、`:1347`、`:1488`、`:1520`；`sheet-spells.js:506`；`pdf-field-map.js:723`、`:1411-1468`；`spell-management.js:105-109`（`getCustomEntries`） |
 | 跑團 | 只顯示角色選了的法術（和內建一樣），不再有「跑團隱藏」。施法沿用現在自創法術的流程（選法術位、專注、說明裡的骰式可點，不自動擲骰） |
 | PDF | 從角色選的法術讀，拿掉 `getPdfSpells()` 這條特別路；`pdf-field-map.js` 的 `row.customSpell` header 讀法保留 |
 | 分享模式換法術 | 照 `share-readonly.js` 的 `SPELL_CHANGE`，自創法術和內建法術同一套 |
-| 搜尋 | 不列（Q27，和自訂專長一致） |
-| 免費施放、始終準備 | 這次不做；之後「給予法術」（14.6 最後一項、種族法術）可以指定自創法術 |
+| 搜尋 | 不列（Q27，和自訂專長一致；`search.js` 用預設不含的 `getAllReferenceSpells`） |
+| 免費施放、始終準備 | 這次不做；之後「給予法術」（14.6 最後一項、種族法術）要不要能指定自創法術，到時再決定 |
 
-**實作前要先查**：所有 `SpellCatalog` 的讀取點（尤其跑團施法讀 `spellRules` 的施法時間陣列、升環、攻擊／豁免、自動擲骰的地方），確認拿到自創法術時缺欄位不會壞掉；現在的 `|| TabletopCustomSpells.getSpell(id)` 寫法在 overlay 後可以拿掉，但要逐處確認。
+**實作前要先查**：所有 `SpellCatalog` 的讀取點（尤其跑團施法讀 `spellRules` 的施法時間陣列、升環、攻擊／豁免、`getCastMetadata`、自動擲骰的地方），確認拿到自創法術時缺欄位不會壞掉；`tabletop-spells.js:446` 的 `|| TabletopCustomSpells.getSpell(id)` 在 overlay 後可以拿掉。
 
 ### 16.3 畫面
 
@@ -1144,13 +1201,15 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 - 角色卡法術頁：「準備法術」旁加「自創法術」小按鈕，開管理視窗（15.8 總覽的法術那一類，或單獨的法術清單）。
 - 跑團法術頁的齒輪：保留「新增自創法術」「管理自創法術」，開同一個視窗。
 - 新增完成的 toast：「已新增「星火彈」。到「準備法術」選它。」不自動幫角色選（照「角色卡選擇不代填」）。
-- 管理視窗的說明改成：「自創法術存在這台裝置的自訂內容庫，換角色、快速創角都還在；匯出 JSON 會帶全部，分享只帶這個角色選到的。」
+- 管理視窗的說明改成：「自創法術存在這台裝置的自訂內容庫，換角色、快速創角都還在；匯出 JSON 是完整備份會帶全部，分享只帶這個角色選到的。」（取代現在過時的「分享網址不包含自訂內容」，`tabletop-custom-spells.js:448`）
+- 編輯視窗的職業清單勾選標 `data-state-transient="true"`（5B）。
 - 分享模式：沒有新增與管理；法術詳情照常可看。
 
 ### 16.4 刪除與找不到
 
 - 刪除：確認視窗列出目前角色的使用位置（已準備、法術書），確認後一起移除（Q6 (a)）。
 - 角色指到不存在的自創法術：照 15.5，保留並標「（舊資料）」，可以移除。
+- 法師：自創法術和內建法術走同一套法術書與準備規則（實作時核對自動管理對法師法術書的限制，照內建法術的行為）；16.5 轉成「已準備」的舊法術，若那套規則要求在法術書裡，轉換時一併加進 `__wizardSpellbook`。
 
 ### 16.5 舊資料轉換
 
@@ -1160,20 +1219,34 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 | --- | --- |
 | 所有舊自創法術 | 進內容庫，職業清單設成**全部施法職業**（舊法術沒有這個資訊；玩家之後自己刪減） |
 | `countsAsPrepared: true` | 這個角色已準備（`__spellManagement` 加一筆，`spellClass` 是角色目前職業）；目前職業不能施法時照下一列處理 |
-| `showOnSheet: true`、不占名額 | 角色的「額外法術（舊資料）」：沿用法術管理現有的 `spellSource: "custom-permanent"` 一筆，照舊不占名額，只能移除、不能新增（Q26） |
+| `showOnSheet: true`、不占名額（`hidden` 不論） | 角色的「額外法術（舊資料）」：寫進新欄位 `__spellManagement.legacyCustomSpellIds`（第 21 節 4.4），照舊不占名額，只能移除、不能新增（Q26）。原本 `hidden: true` 的在跑團是藏起來的，轉換後會出現在跑團（16.2 拿掉跑團隱藏），這是看得到的變化，BEHAVIOR.md 要寫 |
 | `showOnSheet: false`、`hidden: false`（只在跑團顯示） | 同上一列（Q26）；轉換後也會出現在角色卡法術清單與 PDF，這是看得到的變化 |
-| `hidden: true` | 只進內容庫，角色不選 |
+| `showOnSheet: false`、`hidden: true` | 只進內容庫，角色不選 |
+
+判斷順序由上往下，第一個符合的就用（`hidden` 原本只影響跑團，`showOnSheet: true` 的法術不論 `hidden` 都算角色有選）。
+
+**為什麼要新欄位**：現在的 `custom-permanent` 不是存檔裡的項目，是 `tabletop-custom-spells.js:59-65` 每次從跑團偏好臨時組出來的；而且自動管理讀檔時會丟掉所有帶 `spellSource` 的項目（`spell-management.js:380`、`:412`，職業記憶 `:124`）。寫成 `entries` 裡的一筆，自動管理的角色重新整理就不見了。
+
+`legacyCustomSpellIds`：
+- 不重複的 `custom-spell-…` 字串陣列，上限 50；空的時候不寫。
+- autosave、JSON、分享都帶（分享照 `__spellManagement` 的規則）；`validateCharacterState` 驗格式，不合格整份拒絕。
+- 角色卡法術清單、跑團、PDF 讀它，不占名額；只能移除。移除到空陣列就刪掉這個鍵。
 
 **怎麼轉**：
 
 - 存檔版本 `CHARACTER_STATE_VERSION` 4 → 5，`CHARACTER_STATE_MIGRATIONS` 補 4→5：把資料裡的 `__tabletopActionPreferences.customSpells` 照上表轉成 `__userContent.spells`＋角色的法術選擇，並從跑團偏好拿掉 `customSpells`（回傳新物件）。JSON、分享（整份資料都有 `__saveVersion`）走這條。
-- 本機 autosave 不含跑團偏好，所以另外做一次**本機搬家**：啟動時發現跑團偏好那一格還有 `customSpells`，就照上表併進內容庫、寫進目前角色的法術選擇，**兩邊都寫成功才**從跑團偏好拿掉；任一步失敗就全部不動、下次再試，不丟資料。沒有角色存檔時只併進內容庫。
+- **轉換要提到入口先做**：現在轉換在 `applyStateObject()` 裡面（`index.html:6749`），而且不回傳結果；JSON 匯入在套用後用**轉換前**的資料還原跑團偏好（`index.html:7466-7468`），分享頁在套用**前**就用原始資料還原跑團偏好（`:8119`）。照舊做，舊自創法術會被寫回裝置偏好或在跑團出現兩份。改成在入口算一次 `const migrated = migrateCharacterState(validateCharacterState(data))`，之後寫內容庫、`apply`、還原跑團偏好、套用角色都只用 `migrated`（15.3 的順序）。
+- `validateCharacterState` 對第 5 版以前的資料仍接受並檢查 `customSpells`（`index.html:6281-6286`）；第 5 版資料帶 `customSpells` 時整份拒絕。
+- 本機 autosave 不含跑團偏好，所以另外做一次**本機搬家**：啟動時（分享頁不做）發現跑團偏好那一格還有 `customSpells`，就照上表併進內容庫（15.4 的 `mergeLibrary`）、寫進目前角色的法術選擇，最後才從跑團偏好拿掉。三步不是一次寫完，所以設計成**重做也沒關係**，不求「全部不動」：重跑時同 ID、同內容的作品略過，角色的法術選擇用 `entryKey` 去重。沒有角色存檔時只併進內容庫。
+- **「寫進目前角色」的做法**（第二輪審查 4.9）：搬家在還原角色之前（`restoreAllFields()`，`index.html:8146`），所以直接改 autosave 的字串：解析、照上表加項目、`validateCharacterState`、寫回；任一步失敗就整步跳過，下次開頁重做。這樣搬家完成時，還原出來的角色本來就有新選擇，不必再存一次。
+- 本機搬家排在「處理待匯入的 JSON」之前；不過 JSON 匯入本來就整塊取代內容庫，確認視窗會列出會被移除的作品。
+- 還沒換上新版的舊分頁可能把 `customSpells` 寫回跑團偏好：內容沒變就是略過；內容改過會多一筆「(2)」，接受這個邊緣情況。
 - 舊版程式（PWA 還沒換上新版）讀到第 5 版存檔會照現有規則不載入、不覆寫。
 - `normalizeTabletopActionPreferences()` 之後不再接受 `customSpells`；轉換期間讀到時交給上面的搬家，不直接丟掉。
 
 ### 16.6 驗證
 
-`validate-spellbook.js`（準備視窗與名額、手動管理、法術書、職業記憶、舊資料轉換的五種狀態）、`validate-tabletop-spellcasting.js`（施法、法術位、專注）、`validate-action-metadata.js`（現有自創法術案例改寫）、`validate-ui.js --data-only`（本機搬家成功與失敗、第 4 版 JSON 與舊分享連結轉換、autosave／JSON／分享還原）、`--share-only`（分享模式只看連結帶來的、可照職業表換法術）、`--pdf-only`（PDF 法術欄）。沒有新增檔案就不跑 `build:offline`。
+`validate-spellbook.js`（準備視窗與名額、手動管理、法術書、職業記憶、舊資料轉換的五種狀態）、`validate-tabletop-spellcasting.js`（施法、法術位、專注）、`validate-action-metadata.js`（現有自創法術案例改寫）、`validate-ui.js --data-only`（本機搬家成功與失敗、第 4 版 JSON 與舊分享連結轉換、autosave／JSON／分享還原）、`--share-only`（分享模式只看連結帶來的、可照職業表換法術）、`--pdf-only`（PDF 法術欄）；`validate-spell-search.js`（搜尋不列自創法術）；`validate-onboarding.js --imports-only`（快速創角的法術清單不列自創法術）。做完照慣例跑一次完整 `npm test`＋`npm run build:offline`。
 
 ## 17. 跑團偏好的其他部分
 
@@ -1188,6 +1261,8 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 ## 18. 待決問題（內容庫與自創法術）
 
 > **已定案（2026-11-25 使用者：照建議定案）**：Q19 (a) 先做專長、子職、種族、法術，背景之後另排；Q20 (a) JSON 帶整個內容庫；Q21 (a) 兩筆都留、匯入的加「(2)」；Q22 (a) 清除紀錄多一個「同時刪除自訂內容」、預設不勾；Q23 (a) 各類入口＋選單「自訂內容」總覽（含「從 JSON 檔加入」）；Q24 照 15.7 表；Q25 (a) 至少勾一個職業；Q26 (a) 轉成「額外法術（舊資料）」；Q27 (a) 不進搜尋；Q28 跑團偏好其他部分這次不動。第 15、16 節據此實作，順序照第 19 節。
+>
+> **2026-11-25 審查後補充**（使用者決定，第 21 節）：Q20 的 JSON 是完整備份，**匯入時整塊取代內容庫**（不是合併）；Q21 因此只用在「從 JSON 檔加入」，改的是加入的那一筆；Q26 (a) 用新欄位 `legacyCustomSpellIds` 實作。
 
 | # | 問題 | 選項 | 建議 |
 | --- | --- | --- | --- |
@@ -1204,8 +1279,196 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 
 ## 19. 建議順序（內容庫與自創法術）
 
-1. **內容庫（專長）**：在 main 推送前做。只改存放（15.2–15.5、15.7、15.9），專長的內容不動；做完快速創角就不會刪自訂專長。
-2. **子職**：直接建在內容庫上（不再經過「存在角色資料」那一版）。
-3. **自創法術改版**（第 16 節）：需要存檔版本 5 與本機搬家，單獨一個階段。
-4. **自訂種族**：建在內容庫上，選單值用 ID（15.6）。
-5. 背景、跑團偏好其他部分：看 Q19、Q28。
+> main 不先推送（第 21 節 4.5，使用者：「安全第一，現在的內容我要全部確認沒問題之後才會上線。」）。**第 1–5 步**（內容庫、給予底層、子職、自創法術、種族）全部做完、使用者確認後才推送；第 6、7 步（背景、B 層固定加值、自訂物品）不必等，之後各自確認後再推送（21.2 的 5.1，使用者以卡片決定）。
+
+1. **內容庫（專長）**：只改存放（15.2–15.5、15.7、15.8、15.9），專長的內容不動；做完快速創角就不會刪自訂專長。包含：
+   - JSON 匯入整塊取代與確認視窗（比對用轉換後的資料；`libraryConfirmed` 標記）、匯出大小檢查、找不到的作品保留原值、多分頁寫入規則
+   - 15.2 的版本規則與「讀不懂就不寫」，頂層種類（`feats`、`subclasses`、`races`、`spells`、`items`）一次定好
+   - **§15.8 的內容庫總覽與「從 JSON 檔加入」**（`mergeLibrary`）：它是整塊取代之外唯一能保留別人作品的路，第 4 步的本機搬家也要用
+2. **效果來源與 A 層給予**（第 20 節）：先定詞彙對照表（20.2）、加 `getActiveEffectSources()`（先只出非物品的來源，`getActiveMagicEffects()` 內部不動），把專長的給予接上；A 層新增的給予（黑暗視覺含魔法物品的提示、移動、免疫、死亡豁免最低值、徒手骰的傷害類型與選擇、語言）跟著做。B 層先給使用者看 mockup，不在這一步實作。
+3. **子職**：直接建在內容庫與效果來源上（不再經過「存在角色資料」那一版）。含給予與玩家選（14.6，存在結構化欄位）、找不到的自訂子職三處修改（15.5）。
+4. **自創法術改版**（第 16 節）：需要存檔版本 5、轉換提到入口、`legacyCustomSpellIds`、`SpellCatalog` 內部的使用者法術層與本機搬家（用第 1 步的 `mergeLibrary`），單獨一個階段。
+5. **自訂種族**：建在內容庫上，選單值用 ID（15.6）；特質的給予走效果來源；種族法術在這一步和專長的「給予法術」一起做（20.5 D 層的「某級學會法術」）。
+6. 背景、跑團偏好其他部分：看 Q19、Q28。B 層固定加值：使用者看過 mockup 後逐項排入。
+7. 自訂物品（第 22 節）：
+   - **前置：使用者物品層**（22.3 第 4 點，`MagicItemCatalog` 認得自訂物品）。A、B 兩類都要：穿戴、同調、使用方式都讀目錄的物品規則（`inventory.js:312`、`:314`，`character-rules.js:1034-1037`），不是「只需要效果來源」。
+   - A 類穿戴／攜帶奇物：前置做完、第 2 步之後就可以做；先只開不改數字的效果（抗性、黑暗視覺、移動、優勢、語言）。AC、豁免這類加值等 B 層 mockup（21.2 的 5.3）。
+   - B 類有基本款的武器、護甲、盾牌：前置做完之後。
+   - 有次數池或施放法術的物品：和「給予法術」一起。
+   - C 類完全自由的普通武器、護甲：不排。
+
+## 20. 給予與效果的共用底層（2026-11-25 審查後）
+
+> 使用者想把「給予」做成專長、子職能力、種族特質共用的大規模底層。本節定下效果寫法、讀取的入口、疊加規則、條件與分層；第 14.6 節的編輯畫面與「玩家選」不變。分層的決定：**先做 A 層；B 層先給使用者看 mockup，再逐項決定**（第 21 節 4.7）。
+
+### 20.1 現況
+
+- 自訂內容的給予是自己一套寫法（`user-content.js:348-460`），只有專長接上（`getActiveGrantEntries()` 只讀專長格）。
+- 魔法物品的效果在 `getActiveMagicEffects()`（`character-rules.js:994-1155`）逐件讀物品欄算出來，自訂內容不能「當成另一件物品」直接掛進去。
+- 讀取端各自彙總，彼此不一致：
+  - 抗性：種族、職業、自訂內容各列各的（`tabletop-mode.js:2481-2510`），同一種抗性有兩個來源時會出現兩行。
+  - 黑暗視覺：寫死成「種族、魔鬼視界取最大」（`tabletop-mode.js:2448-2468`），魔法物品提示的 `darkvision` 只是文字，沒有算進去。
+  - 優勢：自訂內容的來源寫死「（專長）」（`user-content.js:1182`），之後子職、種族會標錯。
+  - 徒手骰：給予是 `{ dice, freeHandsDice }`，沒有傷害類型；魔法物品是 `{ dice, type, attack, damage }`。
+
+### 20.2 詞彙表與 `getActiveEffectSources()`
+
+- **詞彙**：形狀盡量照魔法物品 schema（`content/schema/magic-item.schema.json` 的 `effects` 與 `hint`），但**同一個鍵在兩邊意思不同的地方不能照搬**（第二輪審查 2.1）：魔法物品的 `saves` 是豁免**加值**、`skills` 是 `{ 技能: 加值 }`、`proficiencies` 是武器品名；自訂內容的 `saves`、`skills` 是**熟練**，`proficiencies` 是第一版名額的舊寫法（`user-content.js:30-31`、`:349-361`）。對照表（實作時照這張補齊，`__userContent` 還沒上線，現在定名不用轉換）：
+
+  | 自訂內容的鍵 | 意思 | 魔法物品對應 |
+  | --- | --- | --- |
+  | `saves`、`skills`、`expertise` | 熟練、專精（現有） | 無（魔法物品同名鍵是加值，不共用） |
+  | `armor`、`weapons`、`improvisedWeapons`、`tools`、`weaponMastery` | 熟練與名額（現有） | 無 |
+  | `resistances`、`advantage` | 抗性、優勢（現有；優勢目標比魔法物品多「力量豁免」等，`:345-346`） | `hint.resistances`、`hint.advantage` |
+  | `unarmedStrike` | `{ dice, freeHandsDice }`，新增選填 `type`（揮砍、穿刺、鈍擊…）；`type` 以「不認得的欄位」加在裡面，舊程式會保留 | `effects.unarmedStrike`（`type` 必填） |
+  | `darkvision`（數字）、`immunities`、`languages` | A 層新增 | `hint.darkvision`、`hint.immunities`、`hint.languages` |
+  | `movement`（`swim`／`climb`／`fly`、`hover`、`minimum`）、`deathSaveMinimum` | A 層新增 | 同名、同形狀 |
+  | `saveBonus`、`skillBonus`、`checkBonus`、`acBonus`、`attackBonus`、`damageBonus`、`hitPointsPerLevel`、`speedBonus`、`initiativeBonus` | B 層（待 mockup），**用新名字**（名稱暫定），不用 `saves`、`skills`、`ac` | 魔法物品的 `saves`、`skills`、`checks`、`ac`、`attack`／`damage`、`hitPoints.perLevel` |
+  | 玩家選（14.6） | 現有 | 無 |
+- **入口**：新增 `getActiveEffectSources()`（`character-rules.js`），回傳 `[{ source: { kind: "feat"|"subclass"|"race"（之後可能有 "item"）, id, label }, effects }]`。
+- **`getActiveMagicEffects()` 內部第 2 步不動**（第二輪審查 4.2）：它有 48 個呼叫點，依物品所在的手、護甲或盾牌位置分 AC（`character-rules.js:1143-1150`）、彈藥對武器（`:1089-1094`）、防禦者轉移加值（`:1080-1084`）、荒野形態的格子（`:1033`）來算，一份通用的 `effects` 清單裝不下。`getActiveEffectSources()` 先只出非物品的來源；需要合併的讀取端（抗性、免疫、優勢、黑暗視覺、移動、死亡豁免、徒手骰）同時讀 `getActiveEffectSources()` 與 `getActiveMagicEffects()`。物品要不要也拆成來源，到第 19 節第 7 步再評估。
+- 各讀取端：同一種值去重；計算說明（`getCalculationTip()`）與跑團標籤列出來源名稱與種類（「（專長）」「（子職）」「（種族）」「（物品）」），取代 `user-content.js:1182` 寫死的「（專長）」。
+- **黑暗視覺含魔法物品**（21.2 的 5.4，使用者決定）：現有魔法物品的 `hint.darkvision`（矮人腰帶、眾目長袍）也算進「取最大」，跑團黑暗視覺顯示正確距離；原本的提示文字照留。BEHAVIOR.md 待改清單加一條：「黑暗視覺取種族、魔鬼視界、給予與魔法物品的最大值」。
+- 不一次全改：先改詞彙表與 A 層，B 層等使用者決定後逐項接。
+- AGENTS.md 要改兩句（15.9 文件列）：「自訂內容的給予一律經 `UserContent.getActiveGrantEntries()`」與「固定加值的唯一入口是 `getActiveMagicEffects()`」，改成以 `getActiveEffectSources()`＋`getActiveMagicEffects()` 為準。
+
+### 20.3 疊加規則
+
+| 規則 | 項目 |
+| --- | --- |
+| 取最大 | 黑暗視覺與其他感官的距離（含魔法物品，5.4）、游泳／攀爬／飛行速度、步行速度下限（`minimum`）、徒手骰（骰子；傷害類型見下）、死亡豁免最低值、無甲 AC 公式（擇優） |
+| 玩家選 | 徒手打擊的傷害類型（21.2 的 5.5，見 20.6） |
+| 取聯集（不疊加） | 護甲、武器、豁免與臨時武器熟練、抗性、免疫、優勢、語言 |
+| 相加 | 固定加值（命中、傷害、AC、豁免、檢定、速度、先攻、每級 HP；B 層），**同一個來源重複取得時只算一次** |
+| 名額每次取得都算 | 工具、武器精通（第 21 節 4.8；程式現況，`user-content.js:1151`、`:1165`） |
+
+- 可重複專長的給予區小字：「固定給予不疊加；名額每次都算」（14.6 補充）。
+- 「已有黑暗視覺就再加 N 呎」這類寫法，第一版不支援，寫在說明裡；要做時再決定。
+
+### 20.4 條件：只開一組小而固定的選項
+
+| 條件 | 說明 |
+| --- | --- |
+| 角色等級 ≥ N | 子職能力跟著能力等級（14.6 已定）；專長、種族特質可選 |
+| `noArmor`：沒穿護甲（可以拿盾牌） | 例如野蠻人型的無甲防禦 |
+| `noShield`：沒拿盾牌 | — |
+| `unarmored`：沒穿護甲而且沒拿盾牌 | 和魔法物品的 `condition: "unarmored"` 同義（schema 定義是「未穿戴護甲且未使用盾牌」，`character-rules.js:1086`），例如武僧型的無甲防禦 |
+| 只顯示、不計算 | 其餘條件（狂怒中、荒野形態中、持特定武器、對某種生物）一律寫在說明，網站只顯示，不自動判斷 |
+
+不開放自由條件或公式（和 §2.3 不做公式的理由相同）。第二輪審查 2.2：原本寫「沒穿護甲對應 `unarmored`」是錯的，`unarmored` 拿盾牌就失效。另外，魔法物品的 `unarmoredAc` 是「一個數字＋敏捷」，寫不出「10＋敏捷＋感知」這種公式；B 層若要做「無甲 AC 公式」，要另訂寫法（等 mockup）。
+
+### 20.5 分層（A／B／C／D）
+
+| 層 | 意思 | 項目 |
+| --- | --- | --- |
+| **A：自動生效**（先做） | 有現成讀取端或和魔法物品同一套 | 已有：護甲、武器、豁免熟練、抗性、優勢、徒手骰、臨時武器、技能與專精提醒、名額。新增：黑暗視覺（取最大，和種族、魔鬼視界、魔法物品的提示一起算，5.4）、游泳／攀爬／飛行（含「等於步行速度」）、傷害免疫（顯示在跑團「抗性」旁）、狀態免疫（顯示）、死亡豁免最低值、徒手骰的傷害類型（天生武器；兩種以上類型時玩家選，20.6）、**語言**（使用者 2026-11-25：「語言給予我決定先做」；固定＋玩家選，玩家選的下拉在專長方框內，技能頁語言區只列一行文字「來源（種類）：精靈語、深淵語」，PDF 語言欄加入；選到已會的語言保留並提醒；第一版不開放自由輸入語言名稱） |
+| **B：固定加值**（先看 mockup，逐項決定） | 會改動角色卡上的數字，要接計算浮層 | 速度＋N、先攻＋N、每級 HP＋N、AC＋N、無甲 AC 公式、豁免＋N、檢定＋N、命中／傷害＋N（無條件的）、屬性設定值與上限 |
+| **C：只顯示或提醒** | 寫在說明或跑團總覽，網站不計算 | 盲視、震顫感知、真視（和黑暗視覺放同一個「感官」列）、掘地速度、條件式的命中與傷害、額外傷害骰（用按鈕骰式，第 11 節）、改用其他屬性攻擊 |
+| **D：另外排程** | 牽動法術或職業規則 | 某級學會法術（免費次數、施法屬性）：**在第 19 節第 5 步和種族法術一起做**（12.3 種族法術是第一版），不是另案；常備法術、擴充法表、1/3 施法進度、負重倍數：另案 |
+
+體型維持種族欄位（12.3），不做成給予。
+
+### 20.6 徒手打擊的傷害類型由玩家選（21.2 的 5.5，使用者決定）
+
+現況：骰子取最大（`getUnarmedStrikeDieOptions()`，`index.html:5496-5508`），但類型只看魔法物品（`:5525`），兩者可能來自不同來源。改成：
+
+- **骰子照舊取最大；類型由玩家選**，兩者可以來自不同來源。
+- **候選**：目前生效的徒手來源各自的類型：給予的 `unarmedStrike.type`（沒寫算鈍擊）、魔法物品的 `unarmedStrike.type`、武藝（鈍擊）、沒有任何骰子來源時的一般徒手（鈍擊）。去重後**只有一種時不出選單**。
+- **武僧的真力駐拳**維持現有的選擇（`WEAPON_DAMAGE_TYPE_CHOICES.monk`，`index.html:4779`）：新選單決定「原本的類型」，真力駐拳選「力場」時照舊蓋過它。
+- **存檔**：沿用現有武器傷害類型選擇的做法（`index.html:4774-4800`）。新增一種 `unarmed`，值存在隱藏欄位（例如 `unarmedDamageType`，放在 `index.html:1267-1271` 那一組），**照 AGENTS.md「新控制項預設進存檔」走 autosave／JSON／分享**；攻擊列旁、裝備摘要、跑團武器卡的下拉都是 `createWeaponDamageTypeSelect` 產生的鏡像，不存檔。和其他種類不同的是候選是動態的（依目前的來源），`getWeaponDamageTypeChoice()` 要改成讀動態清單。
+- **分享**：`isShareFieldRelevant()`（`index.html:6615-6619` 那一組）加一條：主手或副手是徒手（武藝）時才帶。分享模式的鎖定照現有的 `.weapon-damage-type-select` 白名單（`share-readonly.js:26`），和契約武器、臨時武器的類型一樣可以切換、只留在頁面記憶體。
+- **選的類型來源消失時**（例如卸下魔法物品、換掉專長）：**隱藏欄位的值保留不改**（照「仍對不上的選擇保留並標示，不自動清掉」）；計算改用骰子最大的那個來源的類型；選單照樣顯示，原本的值標「（來源已不在）」。來源回來時自動恢復。
+- **同一個值**：攻擊列、跑團攻擊、PDF 攻擊欄都讀 `getWeaponDamageTypeChoice("unarmed")` 的結果，不各自判斷。
+- **mockup**：攻擊列旁的選單位置與「（來源已不在）」的樣子，列進 21.1，給使用者看過再做。
+- **驗證**：`validate-action-metadata.js`（兩種以上類型時出選單、只有一種時不出、來源消失時改用最大骰的類型、跑團與攻擊列一致）、`validate-ui.js --data-only`／`--share-only`（三條存檔路還原、分享模式可切換不寫本機）、`--pdf-only`（PDF 攻擊欄的類型）。
+
+## 21. 2026-11-25 審查後定案
+
+> 依審查報告 `content/USER-CUSTOM-PLAN-REVIEW-2026-11-25.md` 第 4 節，**全部由使用者以卡片決定**（2026-11-25）。各節已照這些決定改寫。
+
+| # | 問題 | 使用者決定 | 寫進哪裡 |
+| --- | --- | --- | --- |
+| 4.1 | 同編號、內容不同時誰換編號 | 照建議 (b)：看匯入方式換編號。因為 4.2，完整匯入不會再衝突，只剩「從 JSON 檔加入」用得到：改加入那一筆的編號，兩筆都留 | 15.4、3.2 |
+| 4.2 | 匯入 JSON 時內容庫怎麼處理 | JSON 是**完整備份**，要給別人看用分享連結。匯入時**整塊取代本機內容庫**，匯入後和備份一模一樣。匯入前有確認視窗，列出「本機有、備份沒有、匯入後會被移除」的作品，可以取消、先另外匯出一份。拒絕或失敗時不動原內容庫。分享連結只帶用到的作品，看的人的內容庫不讀不寫 | 15.3、15.8、Q20 |
+| 4.3 | 自創法術能不能被能力自選 | (a) 第一版不能 | 16.2 |
+| 4.4 | 舊自創法術「不占名額、只在跑團」怎麼存 | (a) 新增角色欄位 `__spellManagement.legacyCustomSpellIds`，同時改掉 §16.2「不新增角色欄位」 | 16.2、16.5 |
+| 4.5 | main 要不要先推送 | **不先推送**。「安全第一，現在的內容我要全部確認沒問題之後才會上線。」範圍由第二輪 5.1 定為第 19 節第 1–5 步（21.2） | 15.1、第 19 節 |
+| 4.6 | 角色指到找不到的自訂子職、種族 | (b) 保留原值，選單顯示停用的「找不到的自訂子職（種族）」，規則當成沒有 | 15.5、3.7、4.2 表、12.5 |
+| 4.7 | 固定加值要不要自動計算 | (c) 先做 A 層；B 層先給使用者看 mockup，再逐項決定 | 第 20 節、§2.3 |
+| 4.8 | 可重複專長的名額 | (a) 每次取得都算；小字改成「固定給予不疊加；名額每次都算」 | 14.6、20.3 |
+| 4.9 | 「一個角色用到的自訂內容 ≤ 10000 字」 | (b) 拿掉，網址長度交給既有規則 | 15.7、3.4、3.6、12.4 |
+
+### 21.1 還沒決定、實作前要問的
+
+- **B 層固定加值**：哪幾項要做、計算浮層怎麼寫，先出 mockup（第 20.5 節）。
+- **「給予法術」能不能指定自創法術**（16.2 最後一列、12.3）：排在種族法術時一起決定。
+- **「已有黑暗視覺再加 N 呎」**這類寫法要不要支援（20.3）。
+- **多分頁同時編輯同一筆**時的提示文字與「放棄／覆蓋」按鈕（15.2），做內容庫時給 mockup。
+- **JSON 匯入確認視窗**的文字與版面（15.3），做內容庫時給 mockup。
+- **內容庫讀不懂時的提示**（15.2「讀不懂就不寫」）：提示文字與編輯視窗停用的樣子，做內容庫時給 mockup。
+- **徒手打擊的傷害類型選單**（20.6）：攻擊列旁的位置、「（來源已不在）」的樣子，做第 2 步時給 mockup。
+- **子職能力、種族特質的玩家選**（14.6）：職業頁能力說明下方的下拉，做子職時給 mockup。
+- **自訂物品**（第 22 節）：編輯視窗、物品欄「從內容庫選」、找不到作品時的顯示，做第 7 步時給 mockup。
+
+### 21.2 第二輪審查後定案（2026-11-25）
+
+> 依第二輪審查報告 `content/USER-CUSTOM-PLAN-REVIEW-2-2026-11-25.md` 第 5 節，**全部由使用者以卡片決定**。各節已照這些決定改寫。
+
+| # | 問題 | 使用者決定 | 寫進哪裡 |
+| --- | --- | --- | --- |
+| 5.1 | 要等哪些做完才上線 | **(b) 第 1–5 步**（內容庫、給予底層、子職、自創法術、種族）都做完才上線；第 6、7 步（背景、B 層固定加值、自訂物品）不必等。內容庫第一版仍要留好所有種類的位置、舊版讀不懂就不寫（15.2） | 第 19 節開頭、4.5、15.2 |
+| 5.2 | 自訂物品改名後，其他角色身上已裝備的那件 | (a) 網站記住舊名字（`formerNames`），舊名稱也查得到 | 22.3 第 3 點 |
+| 5.3 | 物品的 AC、豁免這類會改數字的效果 | (a) 先不做，等固定加值的 mockup；A 類先只開不改數字的效果 | 22.1、22.4、第 19 節第 7 步 |
+| 5.4 | 現有魔法物品的黑暗視覺要不要算進最大值 | (a) 一起算，寫進 BEHAVIOR.md 待改清單 | 20.2、20.3、20.5 |
+| 5.5 | 徒手打擊有多種傷害類型來源時用哪一個 | **(b) 讓玩家選**：兩種以上類型時攻擊列旁出選單，只有一種不出 | 20.3、20.5、20.6、21.1 |
+| 5.6 | 自訂魔法武器能不能改傷害骰 | (a) 只能改傷害類型，骰子照基本款 | 22.3 第 2 點 |
+
+## 22. 自訂物品：武器、護甲、魔法物品（2026-11-25 主 session 提案；第二輪審查後修訂，決定見 21.2）
+
+> 使用者問「把武器、防具、魔法物品也列入自訂項目會不會太貪心」。結論：效果的部分在第 20 節的效果來源做好之後很便宜；真正的成本在**裝備欄位的名稱管線**。以下分三類，難度差很多。
+
+### 22.1 三類
+
+| 類 | 例子 | 碰不碰裝備欄位 | 難度 | 建議 |
+| --- | --- | --- | --- | --- |
+| **A：穿戴或攜帶的奇物** | 戒指給抗性、護身符給黑暗視覺、靴子給攀爬速度（~~斗篷 AC +1~~：會改數字，等 B 層 mockup，5.3） | 不碰，只用物品欄的「穿戴中」（`worn`）或帶在身上 | 低到中：效果本身是多一個來源，但穿戴、同調、使用方式都要目錄認得這件物品，先要有使用者物品層（22.3 第 4 點） | 使用者物品層做完、第 20 節之後 |
+| **B：選一個內建基本款的魔法武器、護甲、盾牌** | 「霜嚙」＝長劍＋說明裡的冷凍傷害 | 碰：放進主手、副手、護甲欄位 | 中 | 使用者物品層做完之後 |
+| **C：完全自由的普通武器、護甲** | 自創「鏈刃」，自己填骰子與屬性 | 碰，而且規則判斷全部要認得它 | 高 | **不做**；用 B 類的「改名＋限定範圍改傷害骰或類型」代替 |
+
+### 22.2 現況（定案的依據）
+
+- 物品欄的魔法物品是 `magic: { id, <選項 id>: 值 }`，顯示名稱由 `MagicItemCatalog.getDisplayName()` 算（`magic-items.js:71`），不存名稱與說明；自訂物品（`isCustomEntry()`，`inventory.js:414`）只有名稱與文字，沒有效果。
+- 主手、副手、護甲欄位存的是**顯示名稱**，載入時依名稱到物品欄拿同名那一件（AGENTS.md「物品欄」）。名稱彼此唯一、不與普通品名相撞，目前靠建置檢查（`tools/magic-item-content/load.js`）。
+- 名稱查回魔法款用 `resolveEquipmentName()`（`magic-items.js:120`），索引第一次查詢時建好就不再更新（`equipmentIndex ||= …`）。
+- 熟練、精通、武僧武器、雙手、靈巧、盾牌等規則判斷都經基本款：`getEquipmentBaseName()`、`getEquipmentRuleName()`、`getWeaponByName()`、`getArmorByName()`、`isShieldItem()`（`index.html:4010-4228`）。
+
+### 22.3 B 類的管線決定（第二輪審查後修訂）
+
+1. **名稱一律帶「(自訂)」**：顯示名稱與裝備欄位的值是「霜嚙(自訂)」，和專長選單同一種寫法。建置檢查（新增）禁止內建品名與魔法物品的所有可能名稱出現「(自訂)」，內建與自訂因此不可能撞名。自訂之間的撞名：編輯視窗擋；**內容庫的 `normalize` 也擋**（顯示名稱或 `formerNames` 重複就整份拒絕），因為 `resolveEquipmentName()` 用 `Map`，同名時後面的蓋掉前面的（`magic-items.js:121`），手改過的 JSON 或兩台裝置各自建立的同名物品會讓裝備欄位配錯（第二輪審查 4.6）。「從 JSON 檔加入」照 15.4 加編號。
+2. **規則一律看基本款**：B 類必選一個內建武器、護甲或盾牌當基本款（**不收彈藥**：`getEquipmentVariants()` 本來就不收彈藥基本款，`magic-items.js:109`）；`getEquipmentBaseName()` 經 `resolveEquipmentName()` 對自訂物品回傳基本款，熟練、精通、盾牌等判斷不用改。**只能改傷害類型，骰子與屬性照基本款**（21.2 的 5.6）；類型用魔法物品既有的 `damageType`（`character-rules.js` 的 `hand.damageType`）。
+3. **改名：網站記住舊名字**（21.2 的 5.2；第二輪審查 2.3）：裝備欄位只存顯示名稱，舊名稱裡沒有物品 ID，所以不能「依 ID 推測」。
+   - 作品存 `formerNames`（改名時把舊的顯示名稱加進去，比照法術的 `formerNames`；上限與字數照名稱規則，不重複）。
+   - `resolveEquipmentName()` 對舊名稱也回傳這件物品；`matchesEquipment()`（`inventory.js:1050-1057`）對自訂物品改比 `magic.id`，不比顯示名稱，舊角色載入時就能拿回同一件。
+   - 改名時三步在同一批（`withCharacterUpdateBatch`）裡依序做：更新目前角色的裝備欄位（主手、副手、護甲、`main2ShieldItem`）→ 重建索引 → `Inventory.syncEquipped()`。順序反過來的話，`syncEquipped()` 會先因名稱比不上把物品卸下（`inventory.js:1100-1104`），並清掉防禦者轉移的加值。
+   - 其他角色的裝備欄位保留舊名稱、照常認得，不在載入時改寫（照「仍對不上的選擇保留並標示，不自動清掉」）；玩家重新選一次才換成新名稱。不加存檔版本。
+4. **可替換的使用者物品層**（A、B 兩類共同的前置；第二輪審查 2.4、2.5）：`MagicItemCatalog` 加一層使用者物品（比照第 16 節 `SpellCatalog` 的使用者法術層），`get()`、`getUse()`、`isWearable()`、`getEffects()`、`getHints()`、`getDisplayName()`、`resolveEquipmentName()` 認得自訂物品。要處理的不只名稱索引：
+   - 「列清單」與「查一件」分開：`getAll()`（`magic-items.js:29-31`）同時供魔法商店、`getCategories()`、`getByEquipmentName()`、`getEquipmentVariants()` 使用；比照 §16.2 的 `includeUser`，商店、快速創角、搜尋**預設不列**，`getEquipmentVariants()`／`resolveEquipmentName()` 要列。
+   - 內容庫一變，所有快取一起清：`views`（`:8`、`:15-18`）、`equipmentIndex`（`:119-121`）、`ammunitionIndex`（`:125`）、魔法商店的 `sortedItems`（`magic-item-shop.js:44`）。開工前搜尋其他以魔法物品目錄為來源的快取。
+   - 說明不走 `getText()`：`renderDetail()` 直接 `text.innerHTML = result?.html`（`magic-item-shop.js:173-174`），使用者文字經這裡會變成分享連結的 XSS（違反 §3.5）。自訂物品的說明由 DOM 組成元素交給 `renderDetail()`。
+   - 建置用 Node 載入 `magic-items.js` 做名稱檢查（`tools/magic-item-content/load.js:264`），使用者物品層只在函式被呼叫時讀資料，頂層不碰 `window`、`dndStorage`。
+5. **找不到作品**：物品欄那一筆照「目錄找不到 id 時保留」的現行規則，顯示「找不到的自訂物品」（`user-item-` 開頭時取代「未知魔法物品」），效果不算；裝備欄位的值保留並標示（比照第 21 節 4.6）。現行的 `ensureEquipped()` 遇到對不上的名稱不會亂補物品（`inventory.js:1025-1030`），這一點照現在的程式就成立。
+
+### 22.4 其他
+
+- **存放**：內容庫的一種作品（第 15 節，頂層 `items` 在第 1 步就留好位置），ID 前綴 `user-item-`；分享只帶角色物品欄用到的；JSON 是完整備份、整塊取代（第 21 節 4.2）。建置檢查（新增）：`checkReservedUserPrefix()` 現在只查職業、專長、背景、種族（`tools/build.js:103`），要加上魔法物品，內建物品 ID 才不會佔用 `user-`。
+- **效果**：自訂物品在目錄裡就是一筆魔法物品規則，效果寫成魔法物品 schema 的 `effects`／`hints`，由 `getActiveMagicEffects()` 照現有規則算（穿戴、手持、同調才生效），不必另開一條路；和專長、子職、種族的合併照 20.2（讀取端同時讀兩邊）與 20.3 的疊加規則。物品依 `use`（穿戴、手持、攜帶）生效，條件另用魔法物品既有的 `held`、`unarmored`（`worn` 是 `use` 的值，不是條件）。**第一版只開不改數字的效果**（抗性、免疫、黑暗視覺、移動、優勢、語言、B 類的傷害類型）；`ac`、`saves`、`attack`／`damage` 等加值等 B 層 mockup（21.2 的 5.3）。
+- **不存檔**：自訂物品的編輯視窗與物品欄「從內容庫選」的控制項標 `data-state-transient="true"`（5B）。
+- **同調**：「需要同調」勾選，算進現有的同調上限與超過上限警示。
+- **取得**：物品欄「＋新增」裡從內容庫選；不進商店（魔法商店）。
+- **次數池與施放法術**（法杖、魔杖、卷軸類）：屬於 D 層，和「給予法術」一起做。
+- **驗證**：`validate-spell-search.js`（物品欄、裝備下拉、魔法物品、商店不列自訂物品、同名物品被拒）、`validate-action-metadata.js`（攻擊列、熟練與精通看基本款、傷害類型）、`validate-ui.js --data-only`／`--share-only`（三條存檔路、分享只帶用到的、改名後舊角色仍拿得回同一件、說明的 `<img onerror>` 顯示為文字）、`--pdf-only`（攻擊列名稱）；`npm run build`（`user-` 前綴與「(自訂)」檢查）。
+
+### 22.5 ~~待使用者決定~~（2026-11-25 已定，21.2）
+
+- ~~B 類能不能改傷害骰~~ → 只能改傷害類型（5.6）。
+- ~~A 類要不要提早到第 2 步之後就做~~ → 使用者物品層是 A、B 共同前置；A 類先只開不改數字的效果（5.3），排程見第 19 節第 7 步。
