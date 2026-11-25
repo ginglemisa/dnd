@@ -2070,6 +2070,9 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
         localStorage.setItem("dnd.classOptionMemories.v1", JSON.stringify({ version: 1, classes: { druid: { level: 3, values: { "druid-land": "arid" }, lists: {} } } }));
         localStorage.setItem("dnd.spellManagementMemories.v1", JSON.stringify({ version: 1, classes: { wizard: { level: 3, entries: [{ spellId: "light", spellClass: "wizard" }] } }, manual: null }));
         localStorage.setItem("dnd.spellManagementBackup.v1", "{\"kept\":true}");
+        // 自訂內容庫：快速創角只重置角色，不動作品。
+        localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: [{ id: "user-feat-quickbld", name: "快速創角前寫的", type: "general",
+          effects: [{ name: "效果", text: "說明" }] }] }));
       });
       await page.goto(url);
       await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
@@ -2107,6 +2110,9 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
       assert.equal(storage.options, null, "quick build clears class option memory");
       assert.equal(Object.hasOwn(storage.spells, "wizard"), false, "quick build clears other-class spell memory");
       assert.deepEqual([storage.backup, storage.notice], ['{"kept":true}', "true"], "legacy backup and notice preference are kept");
+      assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("dnd.userContentLibrary.v1")).feats.map(feat => feat.id),
+        UserContent.getState()?.feats.map(feat => feat.id), Boolean(getFeatRules("user-feat-quickbld"))]),
+      [["user-feat-quickbld"], ["user-feat-quickbld"], true], "quick build keeps the custom feats in the device library");
       // Quick build ticks exactly the class saves and fills every calculated save and skill.
       assert.deepEqual(await page.evaluate(() => {
         const expected = new Set(getClassSaveProficiencies(document.getElementById("class").value));

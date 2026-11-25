@@ -95,9 +95,12 @@ async function main() {
         check(document.getElementById("hp").value === "0", "short rest does not heal automatically");
       }
       // 角色卡上的自訂專長（user-content.js）的次數資源：選了才出現；短休不恢復／恢復 1 次／全部恢復，長休全部恢復。
-      const customFeat = (resource, extra = {}) => applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", hp: "0", con: "14", wis: "8",
-        "feat-choice-fighter-level-4": "user-feat-restfeat", ...extra,
-        __userContent: { version: 1, feats: [{ id: "user-feat-restfeat", name: "耐力", type: "general", effects: [{ name: "耐力", text: "說明" }], resource }] } });
+      // 作品存在裝置上的內容庫：先寫進內容庫，再套用選了它的角色。
+      const customFeat = (resource, extra = {}) => {
+        UserContent.replaceLibrary({ version: 1, feats: [{ id: "user-feat-restfeat", name: "耐力", type: "general", effects: [{ name: "耐力", text: "說明" }], resource }] });
+        return applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", hp: "0", con: "14", wis: "8",
+          "feat-choice-fighter-level-4": "user-feat-restfeat", ...extra });
+      };
       const customKey = "user-feat-restfeat-r";
       const customSpec = () => context().specs.find(spec => spec.key === customKey);
       for (const [short, expected] of [[0, 3], [1, 2], ["all", 0]]) {
@@ -115,6 +118,7 @@ async function main() {
       check(customSpec()?.maximum === 3 && customSpec().label === "耐力點", "custom feat resource: wisdom modifier and label");
       customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short: "all" } }, { "feat-choice-fighter-level-4": "" });
       check(!customSpec(), "an unselected custom feat has no resource");
+      UserContent.replaceLibrary(undefined);
       // 契術師 17 級起 4 個五環契約法術位，短休全部恢復。
       prepare("warlock", 17);
       spendSlots();

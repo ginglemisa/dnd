@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261125-grants-choice">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261125-grants-choice">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261125-user-library">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261125-grants-choice">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -147,9 +147,9 @@
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261125-grants-choice" defer></script>
   <script src="character-rules.js?v=20261125-grants-choice" defer></script>
-  <script src="app-dialog.js?v=20261124-custom-feats-review" defer></script>
+  <script src="app-dialog.js?v=20261125-user-library" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261125-feat-label" defer></script>
+  <script src="user-content.js?v=20261125-user-library" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261125-grants-choice" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
@@ -162,7 +162,7 @@
   <script src="quick-build.js?v=20261124-custom-feats" defer></script>
   <script src="spellbook.js?v=20261124-level-20" defer></script>
   <script src="spell-management.js?v=20261124-level-20" defer></script>
-  <script src="share-readonly.js?v=20261116-calculation-tips" defer></script>
+  <script src="share-readonly.js?v=20261125-user-library" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261125-grants-choice" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
@@ -6284,9 +6284,16 @@ function validateCharacterState(data) {
       || window.TabletopMode.logic.normalizeCustomTabletopSpells(customSpells).length !== customSpells.length)) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
-  // 自訂專長：任何一項不合格（格式、ID、字數或數量超過上限）就整份拒絕，不覆寫原存檔。
+  // 自訂內容（JSON 是整個內容庫、分享是用到的作品）：任何一項不合格（格式、ID、字數或數量超過上限）就整份拒絕，不覆寫原存檔；
+  // 內容庫版本比這個頁面認得的新時，照存檔版本較新的方式提示。
   // 專長方框裡玩家選的值也一樣：不是字串、格號超過那一種給予的最大數量、自行管理列的 userPicks 形狀不對，都整份拒絕。
-  if ((Object.hasOwn(data, "__userContent") && !window.UserContent?.normalize(data.__userContent))
+  const userContentStatus = Object.hasOwn(data, "__userContent") ? window.UserContent?.inspectLibrary(data.__userContent).status : "ok";
+  if (userContentStatus === "newer") {
+    const error = new RangeError("自訂內容來自較新版本的網站");
+    error.newerCharacterState = true;
+    throw error;
+  }
+  if (userContentStatus !== "ok"
     || (Object.hasOwn(data, USER_TICKED_SAVES_STATE_KEY) && !window.UserContent?.normalizeTickedSaves(data[USER_TICKED_SAVES_STATE_KEY]))
     || (window.UserContent && !window.UserContent.isValidPickState(data))) {
     const error = new TypeError("自訂子職或專長的資料不正確或超過上限");
@@ -6349,6 +6356,9 @@ const APP_STORAGE_KEYS = Object.freeze([
   "dnd.classOptionMemories.v1",
   ...LEGACY_LEGAL_DISMISS_KEYS
 ]);
+// 自訂內容庫那一格（user-content.js 的 UserContent.LIBRARY_KEY，兩邊要一致）：刻意不在 APP_STORAGE_KEYS，
+// 清除紀錄預設留下、匯入時另外備份與寫回。
+const USER_CONTENT_LIBRARY_KEY = "dnd.userContentLibrary.v1";
 let SHARE_MODE = false;
 window.SHARE_MODE = SHARE_MODE;
 
@@ -6356,7 +6366,8 @@ const PENDING_JSON_IMPORT_KEY = "dnd.pendingJsonImport.v1";
 const COMPLETED_JSON_IMPORT_KEY = "dnd.completedJsonImport.v1";
 const JSON_IMPORT_RELOAD_URL = `${location.pathname}${location.search}`;
 let jsonImportInProgress = false;
-function clearAppStateAndReload() {
+// removeLibrary：清除紀錄的確認視窗勾了「同時刪除自訂內容」（預設不勾，內容庫留下）。
+function clearAppStateAndReload({ removeLibrary = false } = {}) {
   let pendingCanceled = false;
   try { sessionStorage.removeItem(PENDING_JSON_IMPORT_KEY); }
   catch (_error) {
@@ -6375,6 +6386,7 @@ function clearAppStateAndReload() {
   window.SpellManagement?.clearMemories();
   window.ClassOptionMemory?.clearMemories();
   APP_STORAGE_KEYS.forEach((key) => window.dndStorage.removeItem(key));
+  if (removeLibrary) window.UserContent?.clearLibrary();
   location.replace(`${location.pathname}${location.search}`);
 }
 
@@ -6511,9 +6523,8 @@ function collectStateObject(options = {}) {
   if (derivedChecksStateKnown) data[DERIVED_CHECKS_STATE_KEY] = true;
   const customBackground = window.CustomBackground?.getState();
   if (customBackground) data.__customBackground = customBackground;
-  // 角色卡上的自訂專長（user-content.js）；沒有自訂內容時不寫。
-  const userContent = window.UserContent?.getState();
-  if (userContent) data.__userContent = userContent;
+  // 自訂內容的作品存在裝置上的內容庫（user-content.js），角色只記選了哪個：autosave 不寫 __userContent，
+  // JSON 匯出（collectJsonExportText）帶整個內容庫、分享（collectShareState）只帶用到的。
   // 自訂內容自動勾上的豁免（syncUserGrantedSaves）；沒有時不寫。
   if (userTickedSaves.size) data[USER_TICKED_SAVES_STATE_KEY] = SAVE_ABILITY_IDS.filter(ability => userTickedSaves.has(ability));
   // 自動與自行管理兩套專長都存：自行管理那套不論模式都寫入；自行管理時另存自動那套來源列的魔法學徒子選項。
@@ -6783,9 +6794,9 @@ function applyStateObjectNow(data) {
   window.ClassOptionMemory?.clearBackgroundChoices?.();
 
   try {
-    // 自訂專長要在設任何欄位之前掛上，專長選單與自訂背景的起源專長才有選項可還原；
-    // 沒有 __userContent 的角色會清掉上一張角色的自訂內容。
-    window.UserContent?.apply(data.__userContent);
+    // 自訂內容依裝置上的內容庫掛上（頁面啟動時、JSON 匯入與分享頁寫好內容庫之後），換角色、快速創角都不動它；
+    // 角色資料裡的 __userContent 由匯入與分享的流程先處理，這裡不讀。給予的快取跟著角色重算。
+    window.UserContent?.invalidateGrants();
     userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
@@ -7277,24 +7288,49 @@ async function showShareLinkDialog(shareUrl, { renderQr = null } = {}) {
   await closed;
 }
 
+// JSON 匯出是完整備份：角色、整個自訂內容庫（__userContent，空的也寫）、跑團動作偏好與頭像。
+// 大小照匯入的上限（2 MiB，含縮排）：超過時先拿掉頭像；還是超過就不匯出（tooLarge 帶各類作品的大小），不做出匯不回來的檔案。
+// 內容庫讀不懂時不寫 __userContent（libraryOmitted）：之後匯入這個檔案是「只加入」，不會把內容庫清空。
 function collectJsonExportText() {
   const data = collectStateObject();
   // 分享模式帶當頁的跑團資料（連結帶來的加上看的人的修改），這是把分享角色留下來的唯一辦法；頭像不分享，所以不帶。
   const actionPreferences = window.TabletopMode?.getTabletopActionPreferences?.();
   if (actionPreferences) data.__tabletopActionPreferences = actionPreferences;
+  // 分享頁的內容庫只有連結帶來的作品。
+  const library = window.UserContent?.getExportState() || null;
+  const libraryOmitted = Boolean(window.UserContent) && !library;
+  if (library) data.__userContent = library;
   if (!SHARE_MODE) {
     const avatar = window.dndStorage.getItem(TABLETOP_AVATAR_STORAGE_KEY);
     if (isValidTabletopAvatar(avatar)) data.__tabletopAvatar = avatar;
   }
+  const fits = json => new TextEncoder().encode(json).byteLength <= CHARACTER_DATA_LIMITS.bytes;
   let text = JSON.stringify(data, null, 2);
   let avatarOmitted = false;
   // Keep the file importable: drop the avatar before exceeding the character size ceiling.
-  if (data.__tabletopAvatar && new TextEncoder().encode(text).byteLength > CHARACTER_DATA_LIMITS.bytes) {
+  if (data.__tabletopAvatar && !fits(text)) {
     delete data.__tabletopAvatar;
     text = JSON.stringify(data, null, 2);
     avatarOmitted = true;
   }
-  return { text, avatarOmitted };
+  if (!fits(text)) return { text: null, avatarOmitted, libraryOmitted, tooLarge: { sizes: window.UserContent?.librarySizes(library) || [] } };
+  return { text, avatarOmitted, libraryOmitted };
+}
+
+function formatMiB(bytes) {
+  const mib = bytes / (1024 * 1024);
+  return mib < 0.1 ? "不到 0.1 MiB" : `約 ${mib.toFixed(1)} MiB`;
+}
+
+// 匯出超過 2 MiB：不下載，列出各類作品的數量與大小，請玩家先刪用不到的作品。
+function showJsonExportTooLarge({ sizes }, avatarOmitted) {
+  const lines = sizes.map(size => `• ${size.label} ${size.count} 個：${formatMiB(size.bytes)}`);
+  return window.AppDialog.showMessage({
+    title: "無法匯出 JSON",
+    message: `角色資料加上自訂內容超過 2 MiB；這麼大的檔案會匯不回來，所以這次沒有匯出。${avatarOmitted ? "（已經先拿掉角色圖片，還是太大。）" : ""}\n\n`
+      + (lines.length ? `自訂內容各類大小：\n${lines.join("\n")}\n\n請先刪掉一些用不到的作品，再匯出一次。` : "請先減少過多的角色資料，再匯出一次。"),
+    confirmLabel: "知道了"
+  });
 }
 
 function restoreImportedTabletopSettings(data) {
@@ -7309,8 +7345,13 @@ function restoreImportedTabletopSettings(data) {
   }
 }
 
+// 回傳是否已開始下載（太大而沒有匯出時回傳 false）。
 function downloadStateAsJson() {
-  const { text, avatarOmitted } = collectJsonExportText();
+  const { text, avatarOmitted, libraryOmitted, tooLarge } = collectJsonExportText();
+  if (tooLarge) {
+    void showJsonExportTooLarge(tooLarge, avatarOmitted);
+    return false;
+  }
   const blob = new Blob([text], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const ts = new Date().toISOString().replace(/[:.]/g, "-");
@@ -7324,21 +7365,142 @@ function downloadStateAsJson() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (SHARE_MODE) window.AppDialog.notify("分享模式匯出的檔案不含角色圖片。", { tone: "info" });
   else if (avatarOmitted) window.AppDialog.notify("角色資料加上角色圖片會超過 2 MiB，這次匯出未包含角色圖片。", { tone: "warning" });
+  if (libraryOmitted) window.AppDialog.notify("自訂內容讀不懂，這次匯出的檔案沒有帶自訂內容；請重新整理頁面後再匯出一次。", { tone: "warning" });
   window.twAnalytics?.track?.("character_json_export");
+  return true;
+}
+
+function showJsonImportFailure(e) {
+  return window.AppDialog.showMessage({
+    title: "JSON 匯入失敗",
+    message: e?.newerCharacterState ? `${NEWER_CHARACTER_STATE_HINT}原角色尚未清除。`
+      : e?.userLibraryUnreadable ? `${window.UserContent?.getStatus().message || ""}重新整理之前不能匯入 JSON。原角色尚未清除。`
+      : `${e?.userContentInvalid ? "自訂子職或專長的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
+    confirmLabel: "關閉"
+  });
+}
+
+// 匯入確認：新版檔案會把這台裝置的自訂內容整塊換成檔案裡的。本機有、檔案沒有的作品（會被刪除）與同編號但內容不同的作品
+// （會變回檔案裡的版本）依類別列出；要先按「先匯出目前的備份」（匯出成功）或勾「我不需要備份」，「確認匯入」才按得下。
+function confirmUserLibraryReplacement({ removed, changed }) {
+  const labels = window.UserContent.KIND_LABELS;
+  const element = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const group = (title, entries, note, showKind) => {
+    const section = element("section", "user-library-group");
+    section.appendChild(element("h3", "user-library-group__title", title));
+    if (note) section.appendChild(element("p", "user-library-group__note", note));
+    const list = element("ul", "user-library-list");
+    entries.forEach(entry => {
+      const item = element("li", "", entry.name);
+      if (showKind) item.appendChild(element("small", "", `（${labels[entry.kind]}）`));
+      list.appendChild(item);
+    });
+    section.appendChild(list);
+    return section;
+  };
+  return window.AppDialog.requestDecision({
+    title: removed.length ? "匯入後會移除自訂內容" : "匯入後會改變自訂內容",
+    variant: "user-library-import",
+    // 「先匯出目前的備份」超過 2 MiB 時，說明視窗疊在這個視窗上面，不取消匯入。
+    allowNested: true,
+    confirmDisabled: true,
+    renderContent(body, dialog) {
+      body.appendChild(element("p", "user-library-lead", removed.length
+        ? "這個檔案是完整備份：匯入後，這台裝置上的自訂內容會整個換成檔案裡的內容。下面這些作品檔案裡沒有，匯入後會被刪除："
+        : "這個檔案是完整備份：匯入後，這台裝置上的自訂內容會整個換成檔案裡的內容。"));
+      window.UserContent.KINDS.forEach(kind => {
+        const entries = removed.filter(entry => entry.kind === kind);
+        if (entries.length) body.appendChild(group(`${labels[kind]}（${entries.length}）`, entries));
+      });
+      if (changed.length) {
+        body.appendChild(group(`會換成檔案裡的版本（${changed.length}）`, changed,
+          "檔案裡也有，但內容和這台裝置上的不一樣（例如備份之後又改過），匯入後會變回檔案裡的內容：", true));
+      }
+      const backup = element("div", "user-library-backup");
+      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份。"));
+      const row = element("div", "user-library-backup__row");
+      const exportButton = element("button", "app-dialog__button app-dialog__button--secondary", "先匯出目前的備份");
+      exportButton.type = "button";
+      const skipLabel = element("label", "user-library-check");
+      const skip = document.createElement("input");
+      skip.type = "checkbox";
+      skip.id = "user-library-skip-backup";
+      skip.dataset.stateTransient = "true";
+      skipLabel.append(skip, element("span", "", "我不需要備份"));
+      const done = element("span", "user-library-done", "✓ 已匯出備份");
+      done.hidden = true;
+      done.setAttribute("role", "status");
+      exportButton.addEventListener("click", () => {
+        if (!downloadStateAsJson()) return;
+        done.hidden = false;
+        skipLabel.hidden = true;
+        dialog.setConfirmDisabled(false);
+      });
+      skip.addEventListener("change", () => dialog.setConfirmDisabled(!skip.checked && done.hidden));
+      row.append(exportButton, skipLabel, done);
+      backup.appendChild(row);
+      body.appendChild(backup);
+    },
+    cancelLabel: "取消", confirmLabel: "確認匯入", intent: "danger",
+    trigger: document.getElementById("utility-menu-toggle")
+  });
+}
+
+// 舊版網站的檔案（沒有 __userContent）：內容庫只加不減。這台裝置有作品時才說明。
+function confirmLegacyUserLibraryMerge() {
+  return window.AppDialog.requestDecision({
+    title: "這是舊版網站的檔案",
+    message: "這是舊版網站的檔案，你的自訂內容會保留，只加入檔案裡的。\n\n角色資料照樣會換成檔案裡的角色。",
+    cancelLabel: "取消", confirmLabel: "確認匯入",
+    trigger: document.getElementById("utility-menu-toggle")
+  });
 }
 
 async function importStateFromJsonFile(file) {
   if (SHARE_MODE) return;
   if (!file) return;
+  let data;
+  let migrated;
   try {
     if (file.size > CHARACTER_DATA_LIMITS.bytes) throw new RangeError("角色檔案超過 2 MiB 安全限制");
     const text = await file.text();
-    const data = parseCharacterStateJson(text);
+    data = parseCharacterStateJson(text);
     if (!data || typeof data !== "object" || Array.isArray(data) || data.kind === "twd20-adventure-journal") {
       throw new Error("invalid json shape");
     }
-    const staged = JSON.stringify({ version: 1, id: crypto.randomUUID(), data,
-      previous: Object.fromEntries(APP_STORAGE_KEYS.map(key => [key, window.dndStorage.getItem(key)])) });
+    // 轉換提到入口：確認視窗的比對與之後的匯入都用轉換後的資料。
+    migrated = migrateCharacterState(data);
+    // 內容庫讀不懂時不能比對、也不能寫（讀不懂就不寫）。
+    if (window.UserContent && !window.UserContent.getExportState()) {
+      const error = new Error("自訂內容讀不懂");
+      error.userLibraryUnreadable = true;
+      throw error;
+    }
+  } catch (e) {
+    await showJsonImportFailure(e);
+    console.warn("JSON 匯入失敗：", e);
+    return;
+  }
+  // 新版檔案（有 __userContent）整塊取代內容庫，有作品會被移除或改變時先確認；沒有 __userContent 的舊版檔案只加入。
+  const replacesLibrary = Object.hasOwn(migrated, "__userContent");
+  if (window.UserContent) {
+    if (replacesLibrary) {
+      const diff = window.UserContent.compareLibrary(migrated.__userContent);
+      if (diff && (diff.removed.length || diff.changed.length) && await confirmUserLibraryReplacement(diff) !== true) return;
+    } else if (Object.keys(window.UserContent.countLibrary(window.UserContent.getExportState() || undefined)).length
+      && await confirmLegacyUserLibraryMerge() !== true) return;
+  }
+  try {
+    // libraryConfirmed：這一頁已比對過內容庫（有會被移除的作品時玩家已確認），新頁面才整塊取代；沒有這個標記的暫存（舊版頁面發起的）改成只加入。
+    // previous 另外備份內容庫那一格（它不在 APP_STORAGE_KEYS），失敗時寫回。
+    const staged = JSON.stringify({ version: 1, id: crypto.randomUUID(), data, ...(replacesLibrary ? { libraryConfirmed: true } : {}),
+      previous: { ...Object.fromEntries(APP_STORAGE_KEYS.map(key => [key, window.dndStorage.getItem(key)])),
+        [USER_CONTENT_LIBRARY_KEY]: window.dndStorage.getItem(USER_CONTENT_LIBRARY_KEY) } });
     // Keep local records intact until the next page can read the staging copy.
     // Failure here leaves the current character and unsaved edits untouched.
     sessionStorage.setItem(PENDING_JSON_IMPORT_KEY, staged);
@@ -7346,12 +7508,7 @@ async function importStateFromJsonFile(file) {
     cancelPendingAutosaveForClear();
     location.replace(`${location.pathname}${location.search}`);
   } catch (e) {
-    await window.AppDialog.showMessage({
-      title: "JSON 匯入失敗",
-      message: e?.newerCharacterState ? `${NEWER_CHARACTER_STATE_HINT}原角色尚未清除。`
-        : `${e?.userContentInvalid ? "自訂子職或專長的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
-      confirmLabel: "關閉"
-    });
+    await showJsonImportFailure(e);
     console.warn("JSON 匯入失敗：", e);
   }
 }
@@ -7430,6 +7587,17 @@ function cancelPendingAutosaveForClear() {
   structureSaveDebounceTimer = null;
 }
 
+// 內容庫上線前，本機 autosave 帶著整份 __userContent（只在開發中的本機 main 出現過）：內容庫是空的時併入一次，
+// 之後存檔就不再寫這個欄位。讀不了的存檔交給 restoreAllFields 處理。
+function mergeLegacyAutosaveUserContent() {
+  const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
+  if (!raw || !raw.includes('"__userContent"') || !window.UserContent) return;
+  try {
+    const legacy = JSON.parse(raw)?.__userContent;
+    if (legacy !== undefined) window.UserContent.mergeLegacyState(legacy);
+  } catch (_error) { /* 損壞的存檔照原本的流程停止還原。 */ }
+}
+
 function restoreAllFields() {
   if (SHARE_MODE) return;
   let completedImportData = null;
@@ -7439,12 +7607,17 @@ function restoreAllFields() {
   if (pending !== null) {
     let staged;
     let clearingStarted = false;
+    let libraryTouched = false;
+    let libraryBackup = null;
     try {
       staged = JSON.parse(pending);
       if (staged?.version !== 1 || typeof staged.id !== "string" || !staged.id
         || !staged.previous || typeof staged.previous !== "object" || Array.isArray(staged.previous)
         || APP_STORAGE_KEYS.some(key => !Object.hasOwn(staged.previous, key)
-          || !(staged.previous[key] === null || typeof staged.previous[key] === "string"))) throw new Error("匯入暫存格式不正確");
+          || !(staged.previous[key] === null || typeof staged.previous[key] === "string"))
+        // 內容庫那一格只有新版頁面的暫存才有；舊版頁面的暫存沒有這一格時不算格式錯誤。
+        || (Object.hasOwn(staged.previous, USER_CONTENT_LIBRARY_KEY)
+          && !(staged.previous[USER_CONTENT_LIBRARY_KEY] === null || typeof staged.previous[USER_CONTENT_LIBRARY_KEY] === "string"))) throw new Error("匯入暫存格式不正確");
       const completion = window.dndStorage.getItem(COMPLETED_JSON_IMPORT_KEY);
       if (completion === `canceled:${staged.id}`) {
         try { sessionStorage.removeItem(PENDING_JSON_IMPORT_KEY); } catch (_error) { /* Clear takes precedence over stale staging. */ }
@@ -7454,18 +7627,33 @@ function restoreAllFields() {
         window.AppDialog.notify("JSON 匯入成功，已清除舊角色紀錄並儲存新角色。", { tone: "success" });
         completedImportData = staged.data;
       } else {
-        const imported = parseCharacterStateJson(JSON.stringify(staged.data));
+        // 預檢 → 存檔版本轉換，之後寫內容庫、還原跑團偏好、還原角色都用轉換後的資料。
+        const imported = migrateCharacterState(parseCharacterStateJson(JSON.stringify(staged.data)));
         autosaveRestoreBlocked = false;
+        // 失敗時寫回的內容庫：暫存帶的那一份；舊版頁面的暫存沒有這一格時，用這一頁寫入前讀到的（原內容庫不動）。
+        libraryBackup = Object.hasOwn(staged.previous, USER_CONTENT_LIBRARY_KEY) ? staged.previous[USER_CONTENT_LIBRARY_KEY]
+          : window.dndStorage.getItem(USER_CONTENT_LIBRARY_KEY);
         clearingStarted = true;
         for (const key of APP_STORAGE_KEYS) {
           if (!window.dndStorage.removeItem(key)) throw new Error("無法清理舊角色紀錄");
         }
         window.SpellManagement?.clearMemories();
         window.ClassOptionMemory?.clearMemories();
+        // 內容庫：新版檔案整塊取代（新版頁面確認過才有 libraryConfirmed；沒有標記的暫存改成只加入）；
+        // 沒有 __userContent 的舊版檔案只加入，這一步沒有要加的（自創法術的轉換在之後的版本）。
+        if (window.UserContent && Object.hasOwn(imported, "__userContent")) {
+          const written = staged.libraryConfirmed === true ? window.UserContent.replaceLibrary(imported.__userContent)
+            : window.UserContent.mergeLibrary(imported.__userContent);
+          // 寫不進去（含內容庫讀不懂）時內容庫沒有變，失敗處理不寫回它。
+          if (!written.ok) throw new Error(`無法寫入自訂內容：${written.reason}`);
+          libraryTouched = true;
+        }
+        window.UserContent?.load();
+        // 自創法術還在跑團偏好裡，要在還原角色前就緒：跑團偏好先還原（和分享頁的順序一致）。
+        restoreImportedTabletopSettings(imported);
         jsonImportInProgress = true;
         applyStateObject(imported);
         if (!saveAllFields()) throw new Error("新角色儲存失敗");
-        restoreImportedTabletopSettings(imported);
         if (!window.dndStorage.setItem(COMPLETED_JSON_IMPORT_KEY, staged.id)) throw new Error("無法確認匯入完成");
         window.twAnalytics?.track?.("character_json_import");
         // Modules may already hold old avatar/action/draft preferences in memory.
@@ -7482,6 +7670,12 @@ function restoreAllFields() {
         if (value === null) window.dndStorage.removeItem(key);
         else window.dndStorage.setItem(key, value);
       });
+      // 內容庫寫回原樣（它不在 APP_STORAGE_KEYS），再依原內容庫重掛。
+      if (libraryTouched) {
+        if (libraryBackup === null) window.dndStorage.removeItem(USER_CONTENT_LIBRARY_KEY);
+        else window.dndStorage.setItem(USER_CONTENT_LIBRARY_KEY, libraryBackup);
+        window.UserContent?.load();
+      }
       autosaveRestoreBlocked = true;
       window.AppDialog.notify("JSON 匯入未完成，已停止自動儲存；匯入檔與舊紀錄副本仍保留在本分頁。請保持分頁開啟，排除儲存問題後重新整理重試。", { tone: "warning" });
       console.warn("JSON 匯入還原失敗：", error);
@@ -8115,9 +8309,14 @@ window.addEventListener("DOMContentLoaded", async function() {
     control.title = "分享模式不提供此功能";
   });
   closeShareModeGuideEntries();
-  // 自創法術會進法術清單，要在還原角色前就緒；沒帶這些資料的舊連結從空白開始。
-  window.TabletopMode?.restoreSharedActionPreferences?.(sharedData.__tabletopActionPreferences);
-  applyStateObject(sharedData);
+  // 預檢（decodeStateFromHash）→ 存檔版本轉換，之後放內容庫、還原跑團偏好、還原角色都用轉換後的資料（和 JSON 匯入同一個順序）。
+  const sharedState = migrateCharacterState(sharedData);
+  // 分享頁的內容庫只在頁面記憶體（dndStorage），放進連結帶來的作品；看的人本機的內容庫不讀不寫。鎖定後（ShareReadonly）不能再寫。
+  window.UserContent?.replaceLibrary(sharedState.__userContent);
+  window.UserContent?.load();
+  // 自創法術還在跑團偏好裡、會進法術清單，要在還原角色前就緒；沒帶這些資料的舊連結從空白開始。
+  window.TabletopMode?.restoreSharedActionPreferences?.(sharedState.__tabletopActionPreferences);
+  applyStateObject(sharedState);
   lockShareModeIdentitySelects();
   window.twAnalytics?.track?.("shared_character_opened");
   const shareModeTip = document.getElementById("share-mode-tip");
@@ -8143,6 +8342,10 @@ window.addEventListener("DOMContentLoaded", async function() {
       console.warn("分享還原失敗：", sharedError);
     }
   } else {
+    // 自訂內容依裝置上的內容庫掛上（還原角色之前）；開發中的本機 autosave 帶著舊 __userContent 時，內容庫是空的就併入一次。
+    window.UserContent?.load();
+    mergeLegacyAutosaveUserContent();
+    window.UserContent?.watchStorage();
     restoreAllFields();
   }
 }
@@ -8188,6 +8391,12 @@ window.addEventListener("DOMContentLoaded", async function() {
         window.AppDialog.notify("分享模式下不會操作本機儲存。", { tone: "info" });
         return;
       }
+      // 自訂內容（裝置上的內容庫）預設留下；有作品、或內容庫讀不懂時（這是唯一的救法）多一個「同時刪除自訂內容」，預設不勾。
+      const library = window.UserContent?.getExportState() || null;
+      const libraryUnreadable = Boolean(window.UserContent) && !library;
+      const libraryCounts = Object.entries(library ? window.UserContent.countLibrary(library) : {})
+        .map(([kind, count]) => `${window.UserContent.KIND_LABELS[kind]} ${count} 個`).join("、");
+      let removeLibraryInput = null;
       const confirmed = await window.AppDialog.requestDecision({
         title: "清除本機角色紀錄",
         message: "將會清除角色資料，包括：\n\n"
@@ -8195,14 +8404,31 @@ window.addEventListener("DOMContentLoaded", async function() {
           + "• 各職業的選項與法術記憶（含手動法術）\n"
           + "• 快速創角進度與購點紀錄\n"
           + "• 跑團模式的按鈕顯示設定與介面狀態\n\n"
-          + "冒險日誌、擲骰紀錄會保留。\n"
+          + "冒險日誌、擲骰紀錄會保留。自訂專長預設保留，下一個角色還能選用。\n"
           + "此操作無法復原，建議先匯出 JSON 備份。",
+        renderContent: libraryCounts || libraryUnreadable ? body => {
+          const box = document.createElement("div");
+          box.className = "user-library-clear";
+          const label = document.createElement("label");
+          label.className = "user-library-check";
+          removeLibraryInput = document.createElement("input");
+          removeLibraryInput.type = "checkbox";
+          removeLibraryInput.id = "clear-user-library";
+          removeLibraryInput.dataset.stateTransient = "true";
+          const text = document.createElement("span");
+          text.textContent = `同時刪除自訂內容（${libraryUnreadable ? "目前讀不懂" : libraryCounts}）`;
+          label.append(removeLibraryInput, text);
+          const note = document.createElement("small");
+          note.textContent = "勾了以後，這台裝置上寫好的自訂內容也會刪掉；沒有匯出過的作品就找不回來。";
+          box.append(label, note);
+          body.appendChild(box);
+        } : undefined,
         cancelLabel: "保留紀錄",
         confirmLabel: "清除紀錄",
         intent: "danger"
       });
       if (confirmed) {
-        clearAppStateAndReload();
+        clearAppStateAndReload({ removeLibrary: removeLibraryInput?.checked === true });
       }
     });
   }
@@ -8235,7 +8461,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     importJsonBtn.addEventListener("click", async () => {
       const confirmed = await window.AppDialog.requestDecision({
         title: "匯入 JSON 將取代目前角色",
-        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。請先匯出 JSON 備份目前角色，再繼續匯入。",
+        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。自訂內容也會換成檔案裡的內容（舊版網站的檔案只加入）；有作品會被移除時，選好檔案後會先列出來讓你確認。請先匯出 JSON 備份目前角色，再繼續匯入。",
         cancelLabel: "取消",
         confirmLabel: "選擇 JSON 檔案",
         intent: "danger",

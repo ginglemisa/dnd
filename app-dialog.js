@@ -338,8 +338,13 @@
       confirmButton.type = "button";
       confirmButton.className = `app-dialog__button app-dialog__button--${options.intent === "danger" ? "danger" : "primary"}`;
       confirmButton.textContent = String(options.confirmLabel || "知道了");
+      // confirmDisabled：一開始停用，內容用 dialog.setConfirmDisabled(false) 打開（例如匯入確認要先備份或勾選）。
+      confirmButton.disabled = options.confirmDisabled === true;
       actions.appendChild(confirmButton);
     }
+    contentControls.setConfirmDisabled = disabled => {
+      if (confirmButton) confirmButton.disabled = Boolean(disabled);
+    };
 
     surface.append(header, body);
     // A dialog whose content holds every control (for example the share link) has no footer.
