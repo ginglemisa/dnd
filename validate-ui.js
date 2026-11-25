@@ -8284,7 +8284,7 @@ function fullUserLibrary(content = {}) {
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
-// 不合格的匯入整份拒絕、不覆寫原存檔與原內容庫；使用者文字只當文字顯示；換角色（含沒有 __userContent 的資料）不動內容庫。
+// 不合格的匯入整份拒絕、不覆寫原存檔與原內容庫；使用者文字只當文字顯示；套用另一份角色資料（含沒有 __userContent 的資料）不動內容庫。
 async function verifyUserFeatPersistence(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   const autoKey = "dndchar_autosave_v1";
@@ -9394,11 +9394,9 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await openOverview();
     assert.equal(await overview.locator("h2").textContent(), "自訂內容（這台裝置）");
     assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
-      "存在這台裝置，每個角色都能選用；快速創角、換角色不會刪。",
-      "匯出 JSON 會一起帶走；匯入 JSON 會整個換成檔案裡的（舊版網站的檔案只加入）。",
-      "分享只帶角色用到的。",
-      "「從 JSON 檔加入」只加入作品，角色不換。",
-      "離線單檔版和網站分開存、不互通。"], "the overview explains where the works live");
+      "存在這台裝置上。匯出 JSON 會一起帶走，匯入 JSON 會整個換成檔案裡的。",
+      "分享只帶角色用到的；「從 JSON 檔加入」只加作品，不換角色。",
+      "離線單檔版分開存。"], "the overview explains where the works live");
     assert.deepEqual(await overview.locator(".app-dialog__actions button").allTextContents(), ["從 JSON 檔加入", "關閉"]);
     assert.equal(await page.evaluate(() => document.getElementById("user-library-merge-file").dataset.stateTransient), "true", "the merge file input never enters the save");
     assert.equal(await page.evaluate(() => document.querySelector('.app-dialog[data-variant="user-library-overview"]').contains(document.activeElement)), true, "focus starts inside the overview");
@@ -9558,6 +9556,131 @@ async function verifyUserGrantA3bDialogs(browser, url) {
     const narrow = await layout(8);
     assert.equal(narrow.lines.every(line => Math.abs(line.labelTop - line.selectTop) <= 6), true, "labels stay beside their selects at 375px");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll at 375px");
+  } finally {
+    await page.close();
+  }
+}
+
+// 21.11「在角色卡顯示『給予』那一行」：作品的 hideGrantLine 只收布林（false 不寫，其他型別整份拒絕）；不顯示時角色卡專長說明
+// 沒有「給予：」那一行，玩家選的下拉與給予的效果照舊；存與不存兩種狀態都經 autosave、JSON、分享三條路還原，分享頁照作品設定。
+async function verifyUserFeatGrantLine(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const grantFeat = hide => ({ id: "user-feat-gline001", name: "堅忍", type: "general", grants: { saves: { choose: 1, from: ["dex", "wis"] } },
+    ...(hide ? { hideGrantLine: true } : {}), effects: [{ name: "堅忍", text: "選了{豁免}。" }] });
+  const character = (hide, marker) => ({ class: "fighter", level: "4", race: "human", background: "soldier", "gear-extra": marker,
+    "feat-choice-fighter-level-4": "user-feat-gline001", __userContent: { version: 1, feats: [grantFeat(hide)] } });
+  const ready = () => page.waitForFunction(() => window.UserContent?.getState && window.SpellManagement?.getEntries && typeof encodeStateToHash === "function");
+  const pickWis = () => page.evaluate(() => {
+    const select = document.querySelector('#feats-area select[data-user-feat-field="pick"]');
+    select.value = "wis";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  // 角色卡的樣子：說明有沒有「給予：」那一行、玩家選的下拉與選的值、給予的豁免是否生效、內容庫的作品有沒有 hideGrantLine。
+  const sheet = () => page.evaluate(() => {
+    const desc = document.getElementById("derived-feat-fighter-level-4-desc");
+    const pick = document.querySelector('#feats-area select[data-user-feat-field="pick"]');
+    return { grantLine: desc.querySelector(".feat-desc-grants")?.textContent ?? null, effect: desc.textContent.includes("選了感知。"),
+      pick: pick && !pick.hidden ? pick.value : null, saves: getActiveEffectSummary().saves, hide: UserContent.getState().feats[0]?.hideGrantLine ?? false };
+  });
+  const shown = { grantLine: "給予：豁免熟練：感知", effect: true, pick: "wis", saves: ["wis"], hide: false };
+  const hidden = { ...shown, grantLine: null, hide: true };
+  try {
+    await page.goto(url);
+    await ready();
+    // 只收布林：true 留著、false 不寫；字串、數字、null 整份拒絕（照 repeatable）。
+    assert.deepEqual(await page.evaluate(feat => {
+      const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: { version: 1, feats: [{ ...feat, hideGrantLine: value }] } }); return true; } catch (_error) { return false; } };
+      const kept = value => UserContent.inspectLibrary({ version: 1, feats: [{ ...feat, hideGrantLine: value }] }).library?.feats[0].hideGrantLine;
+      return { accepted: [true, false].map(accepts), rejected: ["true", 1, null, {}].map(accepts), kept: [kept(true), kept(false)],
+        replace: UserContent.replaceLibrary({ version: 1, feats: [{ ...feat, hideGrantLine: "yes" }] }) };
+    }, grantFeat(false)), { accepted: [true, true], rejected: [false, false, false, false], kept: [true, undefined], replace: { ok: false, reason: "invalid" } },
+    "hideGrantLine only takes a boolean, keeps true and drops false");
+
+    for (const hide of [false, true]) {
+      const expected = hide ? hidden : shown;
+      const label = hide ? "hidden" : "shown";
+      await page.goto(url);
+      await ready();
+      await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, character(hide, `GrantLine-${label}`));
+      await pickWis();
+      await page.evaluate(() => saveAllFields());
+      assert.deepEqual(await sheet(), expected, `the grant line is ${label} on the character sheet; picks and effects are unchanged`);
+      // autosave：重新整理後照作品設定。
+      await page.goto(url);
+      await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+      await ready();
+      assert.deepEqual(await sheet(), expected, `autosave restores the ${label} grant line`);
+      // JSON：匯出後清掉內容庫與角色，再匯入（內容庫是空的，不跳確認視窗）。
+      const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
+      assert.equal(Object.hasOwn(exported.__userContent.feats[0], "hideGrantLine"), hide, "the JSON export writes hideGrantLine only when the line is hidden");
+      await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "wizard", level: "1", "gear-extra": "Blank" }); saveAllFields(); });
+      await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "grant-line.json", mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(exported)) })]);
+      await page.waitForFunction(marker => document.getElementById("gear-extra")?.value === marker && !autosaveRestoreBlocked && !autosaveClearing, exported["gear-extra"]);
+      await ready();
+      assert.deepEqual(await sheet(), expected, `JSON import restores the ${label} grant line`);
+      // 分享：分享頁照作品設定。
+      const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+      assert.equal(await page.evaluate(() => collectShareState().__userContent.feats[0].hideGrantLine ?? false), hide, "the share link carries the setting");
+      await page.goto("about:blank");
+      await page.goto(url + hash);
+      await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+      await page.locator("#legal-ack-btn").click();
+      assert.deepEqual(await sheet(), expected, `the share page shows the grant line as the work says (${label})`);
+      await page.goto("about:blank");
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+// 編輯視窗「給予」區塊最下面的「在角色卡顯示『給予』那一行」：預設勾著；取消勾選存檔寫 hideGrantLine: true，角色卡說明拿掉那一行，
+// 編輯視窗內的摘要照舊；再勾回去存檔，欄位拿掉。
+async function verifyUserFeatGrantLineEditor(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+  const feat = { id: "user-feat-gline002", name: "沉著", type: "general", grants: { saves: ["wis"] }, effects: [{ name: "沉著", text: "感知豁免熟練。" }] };
+  const openEditor = async () => {
+    await page.evaluate(() => { void UserContent.openLibraryOverview(); });
+    await overview.waitFor();
+    await overview.getByRole("button", { name: "編輯沉著", exact: true }).click();
+    await editor.waitFor();
+  };
+  const saveEditor = async () => {
+    await editor.locator(".app-dialog__button--primary").click();
+    await overview.waitFor();
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    await overview.waitFor({ state: "detached" });
+  };
+  const grantLine = () => page.evaluate(() => document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-grants")?.textContent ?? null);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(feat => applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier",
+      "feat-choice-fighter-level-4": feat.id, __userContent: { version: 1, feats: [feat] } }), feat);
+    assert.equal(await grantLine(), "給予：豁免熟練：感知", "an old work without the field shows the grant line");
+    await openEditor();
+    // 勾選框在「給予」區塊最後一個，預設勾著，不進角色資料。
+    assert.deepEqual(await editor.evaluate(dialog => {
+      const box = dialog.querySelector(".user-content-grants");
+      const input = dialog.querySelector("#user-feat-show-grant-line");
+      return { last: box.lastElementChild.contains(input), checked: input.checked, transient: input.dataset.stateTransient,
+        label: input.closest("label").textContent, summary: Array.from(box.querySelectorAll(".user-content-grant"), row => row.textContent).join("").includes("感知") };
+    }), { last: true, checked: true, transient: "true", label: "在角色卡顯示「給予」那一行", summary: true }, "the show-grant-line box sits at the bottom of the grants and starts checked");
+    await editor.locator("#user-feat-show-grant-line").uncheck();
+    await saveEditor();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].hideGrantLine, getActiveEffectSummary().saves]), [true, ["wis"]],
+      "unchecking saves hideGrantLine and the grant still applies");
+    assert.equal(await grantLine(), null, "the character sheet drops the grant line");
+    await openEditor();
+    assert.deepEqual(await editor.evaluate(dialog => [dialog.querySelector("#user-feat-show-grant-line").checked,
+      Array.from(dialog.querySelectorAll(".user-content-grants .user-content-grant"), row => row.textContent).join("").includes("感知")]), [false, true],
+    "the editor remembers the setting and still summarizes the grant");
+    await editor.locator("#user-feat-show-grant-line").check();
+    await saveEditor();
+    assert.deepEqual(await page.evaluate(() => Object.hasOwn(UserContent.getState().feats[0], "hideGrantLine")), false, "checking it again removes the field");
+    assert.equal(await grantLine(), "給予：豁免熟練：感知");
   } finally {
     await page.close();
   }
@@ -9784,7 +9907,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator('[data-kind="feats"] .user-content-add').click();
     await editor.waitFor();
     assert.equal(await activeId(), "user-feat-name", "the editor opens on the name field");
-    assert.equal(await editor.locator(".user-content-intro").textContent(), "自訂專長存在這台裝置上，每個角色都能選用；網站不會自動計算效果或改屬性。");
+    assert.equal(await editor.locator(".user-content-intro").textContent(), "只有「給予」會自動套用，說明文字裡的效果網站不會計算。");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("user-feat-name").maxLength, document.querySelector(".user-content-item textarea").maxLength,
       document.querySelector(".user-content-field__head .user-content-counter").textContent]), [12, 1000, "0／12"], "inputs limit their length and show 已輸入／上限");
     assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-feat-editor"] input, .app-dialog[data-variant="user-feat-editor"] select, .app-dialog[data-variant="user-feat-editor"] textarea'))
@@ -10043,9 +10166,9 @@ async function verifyUserFeatDialogs(browser, url) {
     // 刪除使用中的專長：列出使用位置（和專長列同一個字樣），取消不刪；確認後清掉選擇。
     await editor.locator(".user-content-delete").click();
     const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
-    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇，這台裝置上的每個角色都不能再選它。`
-      + "這台裝置上刪了就沒有了；之前匯出的 JSON 檔不受影響，要加回來，用選單「自訂內容」的「從 JSON 檔加入」。", "u"),
-      "the confirmation lists where the feat is used, that every character on this device loses it and how to add it back");
+    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇，之後也不能再選它。`
+      + "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。", "u"),
+      "the confirmation lists where the feat is used, that it can no longer be picked and how to add it back");
     await decision.getByRole("button", { name: "取消" }).click();
     assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");
     await editor.locator(".user-content-delete").click();
@@ -10143,7 +10266,7 @@ async function verifyUserFeatProficiencyGrants(browser, url) {
     assert.deepEqual(await page.evaluate(() => [document.getElementById("exp-察覺").disabled, document.getElementById("exp-運動").disabled]), [false, true],
       "the either-or grant opens expertise for its skills");
     // 沒有這個專長時戰士沒有專精來源：專精格不顯示，已勾的專精照既有規則退回熟練。
-    // （作品留在內容庫，換角色不會拿下；這裡明確取消選擇。）
+    // （作品留在內容庫，套用角色資料不會拿下；這裡明確取消選擇。）
     assert.deepEqual(await check({ "feat-choice-fighter-level-4": "", "exp-運動": true, debugExpertise: true }), { issues: [], extras: [], expertise: [] },
       "without the feat the expertise box goes away and the skill falls back to proficiency");
     assert.equal(await page.evaluate(() => [document.getElementById("exp-運動").disabled, document.getElementById("prof-運動").checked].join("/")), "true/true");
@@ -11149,7 +11272,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }
@@ -11169,6 +11292,7 @@ async function main() {
       await verifyUserFeatDialogs(browser, url);
       await verifyUserLibraryOverviewLayout(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
+      await verifyUserFeatGrantLineEditor(browser, url);
       await verifyUserGrantA3bDialogs(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);

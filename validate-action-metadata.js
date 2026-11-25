@@ -1620,7 +1620,9 @@ async function verifyEquipmentLoadout(browser, url) {
     // 無條件優勢：跑團技能按鈕加「優勢」標籤（先攻格放在數值旁），報讀與滑鼠提示寫出來源；
     // 角色卡不放標籤，改在技能名稱旁放圓框 A（✦ 只留數值類效果），aria-label 與浮層寫「優勢：精靈之靴」。
     await page.evaluate(() => TabletopMode.setPanel("skills"));
-    await page.waitForFunction(() => document.querySelector("#tabletop-skill-values .magic-advantage-tag"));
+    // 基準角色是 5 級戰士（勇士）：跑團的運動另有「運動健將」的優勢標籤（和角色卡同一份來源），這裡等隱匿的標籤出現。
+    await page.waitForFunction(() => Array.from(document.querySelectorAll("#tabletop-skill-values .tabletop-skill-value"))
+      .some(item => item.querySelector(".tabletop-skill-value__label")?.textContent === "隱匿" && item.querySelector(".magic-advantage-tag")));
     assert.deepEqual(await page.evaluate(() => {
       const tagged = selector => [...document.querySelectorAll(selector)].filter(item => item.querySelector(".magic-advantage-tag"));
       const tabletop = tagged("#tabletop-skill-values .tabletop-skill-value");
@@ -1631,15 +1633,16 @@ async function verifyEquipmentLoadout(browser, url) {
         // 基準角色是 5 級戰士（勇士），運動另有「運動健將」的 A，這裡只看隱匿。
         sheet: [...document.querySelectorAll("#tab-skills .skill-cell:has(#prof-隱匿) .roll-mode-badge")].map(badge => [badge.closest(".skill-cell")?.querySelector(".skill-tip").textContent, badge.getAttribute("aria-label"), badge.textContent])
       };
-    }), { tabletop: [["隱匿", true]], sheetTags: 0, sheetEffectTips: 0, sheet: [["隱匿", "隱匿，優勢：精靈之靴", "A"]] }, "worn boots tag stealth in tabletop mode and mark it with A on the sheet");
+    }), { tabletop: [["運動", false], ["隱匿", true]], sheetTags: 0, sheetEffectTips: 0, sheet: [["隱匿", "隱匿，優勢：精靈之靴", "A"]] }, "worn boots tag stealth in tabletop mode and mark it with A on the sheet");
     await hints(inventoryOf({ uid: "boots", quantity: 1, magic: { id: "boots-of-elvenkind" } }));
-    await page.waitForFunction(() => document.querySelectorAll("#tab-skills .skill-effect-tip, #tab-skills .skill-cell:has(#prof-隱匿) .roll-mode-badge, #tabletop-skill-values .magic-advantage-tag").length === 0);
+    await page.waitForFunction(() => document.querySelectorAll("#tab-skills .skill-effect-tip, #tab-skills .skill-cell:has(#prof-隱匿) .roll-mode-badge").length === 0
+      && Array.from(document.querySelectorAll("#tabletop-skill-values .magic-advantage-tag"), tag => tag.title).join("|") === "優勢：運動健將（勇士 3 級）");
     await hints({ offHand: "警戒之盾", ...inventoryOf({ uid: "sentinel", itemId: "盾牌", quantity: 1, magic: { id: "sentinel-shield" } }) });
     await page.evaluate(() => TabletopMode.setPanel("overview"));
-    await page.waitForFunction(() => document.querySelector("#tabletop-initiative .magic-advantage-tag"));
-    assert.deepEqual(await page.evaluate(() => [document.querySelector("#tabletop-initiative .magic-advantage-tag").title, document.querySelector("#tabletop-initiative button").getAttribute("aria-label").endsWith("；優勢（警戒之盾）"), document.querySelector('#tab-skills .skill-cell:has(#prof-察覺) .roll-mode-badge')?.dataset.tipText,
+    await page.waitForFunction(() => document.querySelector("#tabletop-initiative .magic-advantage-tag")?.title.includes("警戒之盾"));
+    assert.deepEqual(await page.evaluate(() => [document.querySelector("#tabletop-initiative .magic-advantage-tag").title, document.querySelector("#tabletop-initiative button").getAttribute("aria-label").endsWith("；優勢（運動健將（勇士 3 級）、警戒之盾）"), document.querySelector('#tab-skills .skill-cell:has(#prof-察覺) .roll-mode-badge')?.dataset.tipText,
       document.querySelector('#tab-basic .basic-combat-field .roll-mode-badge[data-skill="先攻"]')?.dataset.tipText]),
-      ["優勢：警戒之盾", true, "優勢：警戒之盾", "優勢：運動健將（勇士 3 級）、警戒之盾"], "the Sentinel Shield tags initiative and perception, and joins the champion's A on the sheet's initiative title");
+      ["優勢：運動健將（勇士 3 級）、警戒之盾", true, "優勢：警戒之盾", "優勢：運動健將（勇士 3 級）、警戒之盾"], "the Sentinel Shield tags initiative and perception, and joins the champion's advantage on initiative in both modes");
     await hints(inventoryOf({ uid: "boots", quantity: 1, worn: true, magic: { id: "boots-of-elvenkind" } }));
     await hints(inventoryOf({ uid: "belt", quantity: 1, attuned: true, worn: true, magic: { id: "belt-of-dwarvenkind" } }));
     await page.evaluate(() => TabletopMode.setPanel("skills"));
@@ -5384,7 +5387,8 @@ async function verifyUserFeatChoiceGrants(browser, url) {
       saves: Array.from(document.querySelectorAll(".tabletop-saving-throw--advantage .tabletop-saving-throw__label"), label => label.textContent),
       initiative: document.querySelector(".tabletop-key-stat .magic-advantage-tag")?.title || ""
     }));
-    assert.deepEqual(tags, { skills: ["隱匿"], saves: ["感知"], initiative: "優勢：多才多藝（專長）" }, "the tabletop shows the advantage tags");
+    assert.deepEqual(tags, { skills: ["運動", "隱匿"], saves: ["感知"], initiative: "優勢：運動健將（勇士 3 級）、多才多藝（專長）" },
+      "the tabletop shows the advantage tags, the champion's own included");
     await page.evaluate(() => TabletopMode.setPanel("overview"));
     const resistances = () => page.evaluate(() => Array.from(document.getElementById("tabletop-mode").innerText.matchAll(/抗性：\s*([^。\n]*?傷害減半。)/gu), match => match[1]).sort());
     const sorted = list => [...list].sort();
@@ -5420,7 +5424,7 @@ async function verifyUserFeatChoiceGrants(browser, url) {
       assert.equal((await marks()).stealth, "優勢：多才多藝（專長）、警覺之心（專長）", "the same advantage from two feats is one mark listing both sources");
       await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
       assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll(".tabletop-skill-value--advantage .tabletop-skill-value__label"), label => label.textContent)),
-        ["隱匿"], "the tabletop shows one advantage tag for the shared target");
+        ["運動", "隱匿"], "the tabletop shows one advantage tag for the shared target (運動 is the champion's own)");
       await page.evaluate(() => TabletopMode.setPanel("overview"));
       assert.deepEqual(await resistances(), ["火焰傷害減半。"], "the same resistance from two feats is listed once");
     } finally {
@@ -5495,7 +5499,8 @@ async function verifyUserGrantDisplays(browser, url) {
     assert.ok(skills.includes("專注：維持專注的體質豁免有優勢。 夜行者（專長）"), "a concentration advantage is listed");
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-skill-values .magic-advantage-tag"), tag => [
       tag.closest(".tabletop-skill-value").querySelector(".tabletop-skill-value__label").textContent, tag.firstChild.textContent, tag.title])),
-    [["運動", "優勢", "優勢：夜行者（專長），力量檢定"], ["察覺", "劣勢", "劣勢：夜行者（專長）"]], "skill tags: derived from a strength check, a disadvantage, and stealth cancelled");
+    [["運動", "優勢", "優勢：運動健將（勇士 3 級）、夜行者（專長），力量檢定"], ["察覺", "劣勢", "劣勢：夜行者（專長）"]],
+    "skill tags: the champion's own advantage, one derived from a strength check, a disadvantage, and stealth cancelled");
     // 死亡豁免：最低值和魔法物品一起取最大（這裡只有給予），優勢寫在說明與標題旁。
     await page.evaluate(() => { applyStateObject({ hp: "0" }); TabletopMode.applyState({ activeConditions: ["unconscious", "prone", "incapacitated"] }); TabletopMode.setPanel("overview"); });
     await page.locator("#tabletop-death-saves .tabletop-death-roll").waitFor();
@@ -5506,6 +5511,44 @@ async function verifyUserGrantDisplays(browser, url) {
     // 脫下腰帶、改成沒有黑暗視覺的種族：只剩給予的 60 呎，只寫一個來源。
     await page.evaluate(state => { applyCharacterWithLibrary({ ...state, race: "human", hp: "", __inventory: { version: 1, items: [] } }); TabletopMode.applyState({ activeConditions: [] }); TabletopMode.setPanel("skills"); }, base);
     assert.equal((await lines("skills")).find(line => line.startsWith("黑暗視覺")), "黑暗視覺：60 呎 夜行者（專長）", "one source is just named");
+    // 內容檔職業能力與種族特質的優勢在跑團也標（和角色卡圓框 A 同一份來源，寫法相同）；護甲的劣勢只在角色卡。
+    // 勇士 3 級「運動健將」（運動、先攻）、侏儒「侏儒狡黠」（智力、感知、魅力豁免）；全身板甲的隱匿劣勢。
+    await page.evaluate(state => { applyCharacterWithLibrary({ ...state, race: "gnome", armor: "全身板甲", hp: "", "derived-feat-fighter-level-4": "",
+      __inventory: { version: 1, items: [] } }); TabletopMode.setMode("sheet"); }, base);
+    await page.waitForFunction(() => document.querySelector("#tab-skills .skill-cell:has(#prof-隱匿) .skill-name > .roll-mode-badge"));
+    assert.deepEqual([await badge("#tab-skills .skill-cell:has(#prof-運動) .skill-name"), await badge("#tab-skills .skill-cell:has(#prof-隱匿) .skill-name")],
+      ["優勢：運動健將（勇士 3 級）", "劣勢：隱匿劣勢（全身板甲）"], "the sheet marks the champion's advantage and the armor's stealth disadvantage");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
+    assert.deepEqual(await page.evaluate(() => ({
+      skills: Array.from(document.querySelectorAll("#tabletop-skill-values .magic-advantage-tag, #tabletop-skill-values .roll-disadvantage-tag"), tag => [
+        tag.closest(".tabletop-skill-value").querySelector(".tabletop-skill-value__label").textContent, tag.firstChild.textContent, tag.title]),
+      saves: Array.from(document.querySelectorAll("#tabletop-saving-throw-values .magic-advantage-tag"), tag => tag.title),
+      initiative: document.querySelector("#tabletop-initiative .magic-advantage-tag")?.title || "" })), {
+      skills: [["運動", "優勢", "優勢：運動健將（勇士 3 級）"]],
+      saves: ["優勢：侏儒狡黠（侏儒）", "優勢：侏儒狡黠（侏儒）", "優勢：侏儒狡黠（侏儒）"],
+      initiative: "優勢：運動健將（勇士 3 級）" }, "tabletop tags the class feature and racial trait advantages, but not the armor's stealth disadvantage");
+    // 跑團也拿護甲的劣勢來抵銷（和角色卡一致），但不顯示它自己的劣勢標籤。戰士受過所有護甲訓練，這裡用 7 級野蠻人
+    //（「野性直覺」先攻優勢）穿沒受過訓練的全身板甲：先攻兩邊抵銷、都不標；力量與敏捷技能只有護甲劣勢，角色卡標 D、跑團不標。
+    await page.evaluate(state => { applyCharacterWithLibrary({ ...state, class: "barbarian", level: "7", race: "human", armor: "全身板甲", hp: "",
+      "derived-feat-fighter-level-4": "", __inventory: { version: 1, items: [] } }); TabletopMode.setMode("sheet"); }, base);
+    await page.waitForFunction(() => document.querySelector("#tab-skills .skill-cell:has(#prof-運動) .skill-name > .roll-mode-badge"));
+    assert.deepEqual([await badge("#tab-skills .skill-cell:has(#prof-運動) .skill-name"),
+      await page.evaluate(() => document.querySelector('#tab-basic .basic-combat-field .roll-mode-badge[data-skill="先攻"]')?.dataset.tipText || "")],
+    ["劣勢：未受訓的護甲（全身板甲）", ""], "on the sheet the untrained armor marks athletics with D and cancels the barbarian's initiative advantage");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
+    await page.waitForFunction(() => document.getElementById("tabletop-initiative")?.querySelector("button"));
+    assert.deepEqual(await page.evaluate(() => ({
+      skills: Array.from(document.querySelectorAll("#tabletop-skill-values .magic-advantage-tag"), tag => tag.title),
+      saves: Array.from(document.querySelectorAll("#tabletop-saving-throw-values .magic-advantage-tag"), tag => tag.title),
+      initiative: Array.from(document.querySelectorAll("#tabletop-initiative .magic-advantage-tag"), tag => tag.title),
+      initiativeMarked: /優勢|劣勢/u.test(document.querySelector("#tabletop-initiative button").getAttribute("aria-label")) })), {
+      skills: [], saves: [], initiative: [], initiativeMarked: false },
+    "tabletop cancels initiative with the armor too, and shows no tag for the armor's own disadvantage");
+    // 脫掉護甲：先攻的「野性直覺」優勢回到跑團。
+    await page.evaluate(() => { const armor = document.getElementById("armor"); armor.value = ""; armor.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForFunction(() => document.querySelector("#tabletop-initiative .magic-advantage-tag"));
+    assert.equal(await page.evaluate(() => document.querySelector("#tabletop-initiative .magic-advantage-tag").title), "優勢：野性直覺（野蠻人 7 級）",
+      "without the armor the barbarian's initiative advantage shows in tabletop mode");
     await page.evaluate(() => TabletopMode.setMode("sheet"));
     assert.deepEqual(errors, [], "user grant display errors");
   } finally {

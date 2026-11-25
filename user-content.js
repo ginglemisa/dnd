@@ -1,9 +1,9 @@
 /**
  * 自訂內容（全域 UserContent）：玩家自己寫的專長與自創法術，之後的自訂子職、種族、物品、背景也接在同一份資料。
  *
- * - 作品存在裝置上的內容庫（LocalStorage 的 dnd.userContentLibrary.v1，一律經 window.dndStorage），每個角色都能選用；
+ * - 作品存在裝置上的內容庫（LocalStorage 的 dnd.userContentLibrary.v1，一律經 window.dndStorage），不跟著角色資料；
  *   角色資料只記選了哪個（專長選單的 user-feat-…；法術選擇裡的 custom-spell-…）。內容庫不進 autosave；JSON 匯出帶整個內容庫（__userContent），
- *   分享只帶角色用到的作品（getShareState）。快速創角、換角色都不動內容庫。
+ *   分享只帶角色用到的作品（getShareState）。快速創角不動內容庫；網站沒有多角色系統，換角色就是匯入 JSON，整個換成檔案裡的內容庫。
  * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds, classOptions }：頂層種類一次定好（目前實作 feats、spells），還沒實作的種類原樣保存、不使用；
  *   頂層不認得的種類（之後的版本新增的）也原樣保存。舊版本先經 LIBRARY_MIGRATIONS 轉換再驗證。
  *   version 比程式認得的新、或驗證不過時「讀不懂就不寫」：不寫入、不重掛，各編輯視窗停用，提示重新整理頁面。
@@ -53,7 +53,8 @@
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
   // proficiencies 是第一版的給予名額（只有 skills／expertise／tools），讀進來時併進 grants。
-  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
+  // hideGrantLine：角色卡專長說明不顯示「給予：」那一行（只在不顯示時寫 true；21.11）。
+  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "hideGrantLine", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
   // 不認得的欄位（之後的版本新增的）原樣保存、不使用：鍵名要像識別字、不能是危險鍵，
   // 值只能是 JSON 的基本型別、陣列與一般物件，每一筆作品合計不超過 EXTRA_LIMIT 字（JSON 長度）、最深 EXTRA_MAX_DEPTH 層。
   const EXTRA_LIMIT = LIMITS.extra;
@@ -864,6 +865,9 @@
       if (!grants) return null;
       feat.grants = grants;
     }
+    // 只收布林，照 repeatable：false 不寫，其他型別整份拒絕。
+    if (value.hideGrantLine !== undefined && typeof value.hideGrantLine !== "boolean") return null;
+    if (value.hideGrantLine) feat.hideGrantLine = true;
     if (!Array.isArray(value.effects) || !value.effects.length || value.effects.length > LIMITS.effects) return null;
     feat.effects = [];
     let textLength = 0;
@@ -1233,8 +1237,8 @@
     };
     const body = div("feat-desc-body");
     // 「選擇」「給予」各一行，放在效果前面。
-    // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）。
-    [["給予", grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })]].filter(([, text]) => text).forEach(([label, text]) => {
+    // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）；作品設了 hideGrantLine 時不顯示這一行（效果、玩家選的下拉照舊）。
+    [["給予", feat.hideGrantLine ? "" : grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = div("feat-desc-grants");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -2169,11 +2173,11 @@
       return false;
     }
     const locations = selectionLocations(feat.id);
-    // 作品在這台裝置的內容庫裡，每個角色都會少掉它；選擇只清目前角色的。之前匯出的 JSON 檔還有它，可以從那裡加回來。
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔不受影響，要加回來，用選單「自訂內容」的「從 JSON 檔加入」。";
+    // 作品從這台裝置的內容庫拿掉，之後就選不到；選擇只清目前角色的。之前匯出的 JSON 檔還有它，可以從那裡加回來。
+    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
     const message = locations.length
-      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇，這台裝置上的每個角色都不能再選它。${restore}`
-      : `刪除「${feat.name}」？這台裝置上的每個角色都不能再選它。${restore}`;
+      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇，之後也不能再選它。${restore}`
+      : `刪除「${feat.name}」？刪除後就不能再選它。${restore}`;
     const decision = await globalScope.AppDialog.requestDecision({
       title: "刪除自訂專長", message, trigger,
       actions: [{ label: "取消", value: false }, { label: "刪除專長", intent: "danger", value: true }]
@@ -2338,7 +2342,7 @@
     notice.id = "user-feat-library-notice";
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, element("p", "user-content-intro", "自訂專長存在這台裝置上，每個角色都能選用；網站不會自動計算效果或改屬性。"));
+    content.append(notice, element("p", "user-content-intro", "只有「給予」會自動套用，說明文字裡的效果網站不會計算。"));
 
     // 名稱（寬）與類別（窄）同一列，比例同數值頁的「職業｜等級」；「可以重複取得」在下一行。
     // 從 JSON 檔加入時同名加的編號「(2)」不算字數：既有名稱帶編號時輸入框放寬那幾個字。
@@ -2509,8 +2513,12 @@
     fields.repeatable.addEventListener("change", syncRepeatNote);
     // 換類別：屬性+1 的上限（傳奇恩惠 30）跟著變。
     fields.type.addEventListener("change", () => grantRows.forEach(row => row.refreshSummary()));
+    // 角色卡專長說明要不要顯示「給予：」那一行（預設顯示；不顯示時作品寫 hideGrantLine: true）。編輯視窗內的摘要不受影響。
+    const showGrantLine = choice("checkbox", { id: "user-feat-show-grant-line", checked: draft.hideGrantLine !== true, text: "在角色卡顯示「給予」那一行" });
+    fields.showGrantLine = showGrantLine.input;
     grantBox.append(grantList, repeatNote, grantMenu,
-      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢} 會換成給的值。"));
+      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢} 會換成給的值。"),
+      showGrantLine.row);
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
     const grantOptions = key => key === "armor" ? Object.entries(ARMOR_TRAINING)
@@ -3296,6 +3304,7 @@
       const grants = extrasOf(existing?.grants, GRANT_KEYS);
       grantRows.forEach(row => Object.assign(grants, readGrantRow(row, flag)));
       if (Object.keys(grants).length) feat.grants = grants;
+      if (!fields.showGrantLine.checked) feat.hideGrantLine = true;
       const effectNames = new Set();
       feat.effects = [];
       const budgetFull = featTextUsed() >= featBudget();
@@ -3473,11 +3482,9 @@
   const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", spells: "＋新增自創法術" });
   const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", spells: "還沒有自創法術。" });
   const OVERVIEW_NOTES = Object.freeze([
-    "存在這台裝置，每個角色都能選用；快速創角、換角色不會刪。",
-    "匯出 JSON 會一起帶走；匯入 JSON 會整個換成檔案裡的（舊版網站的檔案只加入）。",
-    "分享只帶角色用到的。",
-    "「從 JSON 檔加入」只加入作品，角色不換。",
-    "離線單檔版和網站分開存、不互通。"
+    "存在這台裝置上。匯出 JSON 會一起帶走，匯入 JSON 會整個換成檔案裡的。",
+    "分享只帶角色用到的；「從 JSON 檔加入」只加作品，不換角色。",
+    "離線單檔版分開存。"
   ]);
   // 底部按鈕列的「從 JSON 檔加入」（AppDialog 的 actions 第 0 個）。
   const MERGE_ACTION_INDEX = 0;

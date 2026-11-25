@@ -146,16 +146,16 @@
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="character-rules.js?v=20261126-a-layer-grants" defer></script>
+  <script src="character-rules.js?v=20261126-equipment-cancel" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261126-a-layer-grants" defer></script>
+  <script src="user-content.js?v=20261126-small-fixes-2" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261126-a-layer-grants-2" defer></script>
+  <script src="tabletop-mode.js?v=20261126-equipment-cancel" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
   <script src="tabletop-actions.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261125-custom-spells" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261126-small-fixes-2" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
@@ -5154,17 +5154,23 @@ function buildStealthPenaltyDetail(penalty) {
   return fragment;
 }
 
-// 魔法物品與效果來源（getActiveEffectAdvantages()／getActiveEffectDisadvantages()）給的無條件優勢與劣勢（getTabletopRollModes()）：
+// 內容檔職業能力與種族特質（getContentAdvantages()，和角色卡圓框 A 同一份）、魔法物品與效果來源（getActiveEffectAdvantages()／getActiveEffectDisadvantages()）
+// 給的無條件優勢與劣勢（getTabletopRollModes()）：
 // 跑團技能按鈕、豁免、屬性、先攻格、死亡豁免與專注的「優勢」「劣勢」小標籤，滑鼠提示與報讀寫出來源。
 // 同一項同時有優勢與劣勢時互相抵銷、都不標；屬性檢定連那個屬性的技能（敏捷含先攻），來源寫「大力士（專長），力量檢定」。
-// 護甲造成的劣勢只在角色卡（圓框 D）。只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A／D（updateRollModeMarks）。
+// 護甲與重型武器造成的劣勢（getEquipmentRollModeDisadvantages()，和角色卡圓框 D 同一份）只拿來抵銷同一項的優勢，跑團不顯示它們自己的「劣勢」標籤
+// （使用者決定）；荒野形態期間不算（用野獸的數值）。只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A／D（updateRollModeMarks）。
 // 回傳 { 標記鍵（技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration）: { mode, sources } }。
-function getTabletopRollModes(magic = getActiveMagicEffects()) {
+function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = false } = {}) {
   const advantages = {};
-  [getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
+  // 職業與等級經 getCharacterClassEntries()／getCharacterTotalLevel()（兼職預備），不直接讀 #class／#level。
+  const contentAdvantages = window.getContentAdvantages?.({ classes: window.getCharacterClassEntries?.() || [],
+    totalLevel: window.getCharacterTotalLevel?.() || 0, race: document.getElementById("race")?.value || "" }) || {};
+  [contentAdvantages, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
     advantages[target] = [...new Set([...(advantages[target] || []), ...labels])];
   }));
-  return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.() || {});
+  const equipmentDisadvantages = wildShape ? {} : window.getEquipmentRollModeDisadvantages?.(getEquipmentRollModeContext(magic)) || {};
+  return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.() || {}, equipmentDisadvantages);
 }
 
 // 「優勢」「劣勢」小標籤：mode 是 advantage 或 disadvantage；滑鼠提示「優勢：來源、來源」，報讀接在後面。
@@ -5231,7 +5237,8 @@ function updateSkillEffectTips(magic = getActiveMagicEffects()) {
 const ROLL_MODE_LETTERS = Object.freeze({ advantage: "A", disadvantage: "D" });
 const ROLL_MODE_LABELS = Object.freeze({ advantage: "優勢", disadvantage: "劣勢" });
 
-function getRollModeContext(magic = getActiveMagicEffects()) {
+// 護甲與重型武器的劣勢要讀的裝備與數值（角色卡的圓框 D 與跑團的抵銷共用）。
+function getEquipmentRollModeContext(magic = getActiveMagicEffects()) {
   const abilityIdsByLabel = Object.fromEntries(Object.entries(CharacterAbilityLabels).map(([id, label]) => [label, id]));
   const armorName = document.getElementById("armor")?.value || "";
   const armor = getArmorByName(armorName);
@@ -5243,10 +5250,6 @@ function getRollModeContext(magic = getActiveMagicEffects()) {
     attackAbility: abilityIdsByLabel[result.details.abilityLabel] || ""
   }));
   return {
-    className: document.getElementById("class")?.value || "",
-    level: document.getElementById("level")?.value || "",
-    subclassId: document.getElementById("subclass")?.value || "",
-    race: document.getElementById("race")?.value || "",
     armor: armor ? {
       name: armorName,
       trained: isArmorProficient(armor),
@@ -5255,7 +5258,17 @@ function getRollModeContext(magic = getActiveMagicEffects()) {
     } : null,
     hands,
     abilityScores: { str: getEffectiveAbilityScore("str", magic).score, dex: getEffectiveAbilityScore("dex", magic).score },
-    weaponAutomation: isWeaponAttackAutomationEnabled(),
+    weaponAutomation: isWeaponAttackAutomationEnabled()
+  };
+}
+
+function getRollModeContext(magic = getActiveMagicEffects()) {
+  return {
+    className: document.getElementById("class")?.value || "",
+    level: document.getElementById("level")?.value || "",
+    subclassId: document.getElementById("subclass")?.value || "",
+    race: document.getElementById("race")?.value || "",
+    ...getEquipmentRollModeContext(magic),
     magicAdvantages: getMagicItemAdvantages(magic),
     userAdvantages: window.getActiveEffectAdvantages?.() || {},
     userDisadvantages: window.getActiveEffectDisadvantages?.() || {}
@@ -7013,7 +7026,7 @@ function applyStateObjectNow(data) {
   window.ClassOptionMemory?.clearBackgroundChoices?.();
 
   try {
-    // 自訂內容依裝置上的內容庫掛上（頁面啟動時、JSON 匯入與分享頁寫好內容庫之後），換角色、快速創角都不動它；
+    // 自訂內容依裝置上的內容庫掛上（頁面啟動時、JSON 匯入與分享頁寫好內容庫之後），套用角色資料、快速創角都不動它；
     // 角色資料裡的 __userContent 由匯入與分享的流程先處理，這裡不讀。給予的快取跟著角色重算。
     window.UserContent?.invalidateGrants();
     userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);

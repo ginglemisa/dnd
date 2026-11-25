@@ -1312,8 +1312,69 @@
   }
 
   /**
+   * 內容檔職業能力與種族特質的無條件優勢（advantage）：{ 目標: [來源…] }，來源寫「運動健將（勇士 3 級）」「侏儒狡黠（侏儒）」。
+   * 角色卡的圓框 A（getRollModeMarks）與跑團的優勢標籤（index.html 的 getTabletopRollModes）都讀這裡，不另寫一份。
+   * classes：[{ classId, level, subclassId }]（getCharacterClassEntries() 的形狀；職業能力看那個職業的等級）；
+   * totalLevel：角色等級（種族特質看總等級）；race：種族 ID。目標同 expandRollModeTarget。
+   */
+  function getContentAdvantages({ classes = [], totalLevel = 0, race = "" } = {}) {
+    const result = {};
+    const add = (target, label) => {
+      result[target] ||= [];
+      if (!result[target].includes(label)) result[target].push(label);
+    };
+    classes.forEach(({ classId, level = 0, subclassId = "" }) => {
+      const classRules = getClassRules(classId);
+      if (!classRules) return;
+      getClassFeatureRules(classId, subclassId).filter(feature => feature.advantage && level >= feature.level).forEach((feature) => {
+        const subclass = feature.subclass ? classRules.subclasses.find(item => item.id === feature.subclass) : null;
+        const owner = subclass ? subclass.shortName || subclass.name : classRules.name;
+        feature.advantage.forEach(target => add(target, `${feature.name}（${owner} ${feature.level} 級）`));
+      });
+    });
+    const raceRules = getRaceRules(race);
+    (raceRules?.traits || []).filter(trait => trait.advantage && totalLevel >= trait.level)
+      .forEach(trait => trait.advantage.forEach(target => add(target, `${trait.name}（${raceRules.name}）`)));
+    return result;
+  }
+
+  /**
+   * 護甲與重型武器的劣勢（純計算）：{ 標記鍵: [來源…] }（已是標記鍵，不再展開）。角色卡的圓框 D（getRollModeMarks）與
+   * 跑團的抵銷（index.html 的 getTabletopRollModes：只拿來抵銷優勢，不顯示自己的劣勢標籤）都讀這裡。
+   * context：{ armor, hands, abilityScores, weaponAutomation }（同 getRollModeMarks）。
+   */
+  function getEquipmentRollModeDisadvantages(context = {}) {
+    const result = {};
+    const add = (key, label) => {
+      result[key] ||= [];
+      if (!result[key].includes(label)) result[key].push(label);
+    };
+    const armor = context.armor;
+    if (armor?.stealthDisadvantage) add("隱匿", `隱匿劣勢（${armor.name}）`);
+    const hands = context.hands || [];
+    if (armor && !armor.trained) {
+      const label = `未受訓的護甲（${armor.name}）`;
+      ["str", "dex"].forEach((ability) => {
+        add(`check:${ability}`, label);
+        add(`save:${ability}`, label);
+      });
+      Object.entries(CharacterSkillAbilities).filter(([, ability]) => ability === "str" || ability === "dex").forEach(([skill]) => add(skill, label));
+      add("先攻", label);
+      hands.filter(hand => hand.attackAbility === "str" || hand.attackAbility === "dex").forEach(hand => add(`attack:${hand.key}`, label));
+    }
+    const scores = context.abilityScores || {};
+    if (context.weaponAutomation !== false && Number.isFinite(scores.str) && Number.isFinite(scores.dex)) {
+      hands.filter(hand => hand.heavy).forEach((hand) => {
+        const ability = hand.ranged ? "dex" : "str";
+        if (scores[ability] < 13) add(`attack:${hand.key}`, `重型武器（${hand.weaponName}），${CharacterAbilityLabels[ability]}未達 13`);
+      });
+    }
+    return result;
+  }
+
+  /**
    * 永久、無條件的優勢與劣勢（角色卡文字右側的圓框 A／D），純計算：畫面上的裝備與數值由呼叫端整理成 context。
-   * 來源：職業能力與種族特質的 advantage（內容檔）、魔法物品的無條件優勢（getMagicItemAdvantages）、自訂專長給的優勢、
+   * 來源：職業能力與種族特質的 advantage（內容檔，getContentAdvantages）、魔法物品的無條件優勢（getMagicItemAdvantages）、自訂專長給的優勢、
    * 穿著的護甲（隱匿劣勢、未受過訓練時力量與敏捷的 D20 檢定）、重型武器（近戰力量、遠程敏捷未達 13）。
    * context：{ className, level, subclassId, race,
    *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與祕銀護甲），
@@ -1334,41 +1395,14 @@
     // 目標換成標記鍵（豁免、屬性檢定、死亡豁免、專注；屬性檢定連那個屬性的技能，見 expandRollModeTarget）。
     const addTarget = (target, kind, label) => expandRollModeTarget(target, label).forEach(({ key, label: text }) => add(key, kind, text));
     const level = Number.parseInt(context.level, 10) || 0;
-    const classRules = getClassRules(context.className);
-    if (classRules) {
-      getClassFeatureRules(context.className, context.subclassId).filter(feature => feature.advantage && level >= feature.level).forEach((feature) => {
-        const subclass = feature.subclass ? classRules.subclasses.find(item => item.id === feature.subclass) : null;
-        const owner = subclass ? subclass.shortName || subclass.name : classRules.name;
-        feature.advantage.forEach(target => addTarget(target, "advantage", `${feature.name}（${owner} ${feature.level} 級）`));
-      });
-    }
-    const raceRules = getRaceRules(context.race);
-    (raceRules?.traits || []).filter(trait => trait.advantage && level >= trait.level)
-      .forEach(trait => trait.advantage.forEach(target => addTarget(target, "advantage", `${trait.name}（${raceRules.name}）`)));
+    const contentAdvantages = getContentAdvantages({ classes: context.className ? [{ classId: context.className, level, subclassId: context.subclassId }] : [],
+      totalLevel: level, race: context.race });
+    Object.entries(contentAdvantages).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
     Object.entries(context.magicAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
     // 效果來源給的優勢與劣勢（getActiveEffectAdvantages()／getActiveEffectDisadvantages()：目標同內容檔的 advantage，來源已寫成「名稱（種類）」）。
     Object.entries(context.userAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
     Object.entries(context.userDisadvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "disadvantage", label)));
-    const armor = context.armor;
-    if (armor?.stealthDisadvantage) add("隱匿", "disadvantage", `隱匿劣勢（${armor.name}）`);
-    const hands = context.hands || [];
-    if (armor && !armor.trained) {
-      const label = `未受訓的護甲（${armor.name}）`;
-      ["str", "dex"].forEach((ability) => {
-        add(`check:${ability}`, "disadvantage", label);
-        add(`save:${ability}`, "disadvantage", label);
-      });
-      Object.entries(CharacterSkillAbilities).filter(([, ability]) => ability === "str" || ability === "dex").forEach(([skill]) => add(skill, "disadvantage", label));
-      add("先攻", "disadvantage", label);
-      hands.filter(hand => hand.attackAbility === "str" || hand.attackAbility === "dex").forEach(hand => add(`attack:${hand.key}`, "disadvantage", label));
-    }
-    const scores = context.abilityScores || {};
-    if (context.weaponAutomation !== false && Number.isFinite(scores.str) && Number.isFinite(scores.dex)) {
-      hands.filter(hand => hand.heavy).forEach((hand) => {
-        const ability = hand.ranged ? "dex" : "str";
-        if (scores[ability] < 13) add(`attack:${hand.key}`, "disadvantage", `重型武器（${hand.weaponName}），${CharacterAbilityLabels[ability]}未達 13`);
-      });
-    }
+    Object.entries(getEquipmentRollModeDisadvantages(context)).forEach(([key, labels]) => labels.forEach(label => add(key, "disadvantage", label)));
     return Object.fromEntries(Object.entries(marks)
       .filter(([, mark]) => !mark.advantage.length !== !mark.disadvantage.length)
       .map(([target, mark]) => [target, { mode: mark.advantage.length ? "advantage" : "disadvantage", ...mark }]));
@@ -1685,9 +1719,10 @@
 
   /**
    * 無條件的優勢與劣勢合起來（純函式）：advantages／disadvantages 是 { 目標: [來源…] }（目標同 expandRollModeTarget）。
+   * cancelOnly 是 { 標記鍵: [來源…] }（已展開，例如 getEquipmentRollModeDisadvantages() 的結果）：只拿來抵銷同一鍵的優勢，自己不列。
    * 回傳 { 標記鍵: { mode, sources } }：同一個鍵同時有優勢與劣勢時互相抵銷、不列。跑團的優勢／劣勢標籤讀這裡。
    */
-  function combineRollModes(advantages = {}, disadvantages = {}) {
+  function combineRollModes(advantages = {}, disadvantages = {}, cancelOnly = {}) {
     const collect = map => {
       const result = {};
       Object.entries(map).forEach(([target, labels]) => labels.forEach(label => expandRollModeTarget(target, label).forEach(({ key, label: text }) => {
@@ -1700,7 +1735,7 @@
     const disadvantage = collect(disadvantages);
     const result = {};
     [...new Set([...Object.keys(advantage), ...Object.keys(disadvantage)])].forEach((key) => {
-      if (advantage[key] && disadvantage[key]) return;
+      if (advantage[key] && (disadvantage[key] || cancelOnly?.[key]?.length)) return;
       result[key] = advantage[key] ? { mode: "advantage", sources: advantage[key] } : { mode: "disadvantage", sources: disadvantage[key] };
     });
     return result;
@@ -1739,6 +1774,8 @@
     getArmorClassFormula,
     getActiveMagicEffects,
     getMagicItemAdvantages,
+    getContentAdvantages,
+    getEquipmentRollModeDisadvantages,
     getRollModeMarks,
     calculateEffectiveAbilityScore,
     getEffectiveAbilityScore,
