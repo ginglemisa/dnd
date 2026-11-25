@@ -354,7 +354,7 @@ async function verifyCoverage(page) {
     function unique(mode) {
       const entries = options(mode);
       check(new Set(entries.map(e => e.key)).size === entries.length, `${mode}: duplicate keys`);
-      check(new Set(entries.map(e => `${e.source}|${e.label}|${e.spellSourceKey || ""}`)).size === entries.length, `${mode}: duplicate abilities`);
+      check(new Set(entries.map(e => `${e.source}|${e.label}`)).size === entries.length, `${mode}: duplicate abilities`);
       check(entries.every(e => e.description.trim()), `${mode}: missing description`);
     }
     function setClass(name, level) {
@@ -734,19 +734,18 @@ async function verifyCoverage(page) {
     el("level").value = "2"; el("class").value = "bard";
     check(options("bonus", "超魔法").length === 0, "stale metamagic selections leaked to other class");
     setClass("", 8);
-    // Selected-spell timing stays independent of non-spell metadata.
-    const spellCases = [["fire-bolt", "action"], ["healing-word", "bonus"], ["shield", "reaction"]];
+    // 法術不放進任何動作按鈕（只在跑團法術頁施放）：已選法術不論施法時間都不會變成動作選項。
+    const spellCases = [["fire-bolt", "action"], ["produce-flame", "bonus"], ["healing-word", "bonus"], ["shield", "reaction"]];
     const spellEntries = spellCases.flatMap(([spellId]) => ["class", "feat"].map(source => ({
       spellId, spellClass: SpellCatalog.getClassIds(spellId)[0], level: SpellCatalog.getSpell(spellId).level,
       sourceKey: `${source}-${spellId}`, sourceLabel: `來源：${source}`
     })));
+    const spellNames = new Set(spellCases.map(([spellId]) => SpellCatalog.getSpell(spellId).nameZh));
     const originalSpellManagement = window.SpellManagement;
-    window.SpellManagement = { ...originalSpellManagement, getEntries: () => spellEntries };
+    window.SpellManagement = { ...originalSpellManagement, getEntries: () => spellEntries, getLegacyEntries: () => spellEntries };
     for (const mode of modes) {
-      const expectedId = spellCases.find(([, timing]) => timing === mode)?.[0];
-      const actual = options(mode, "法術");
-      check(actual.length === (expectedId ? 2 : 0), `spell timing ${mode}`);
-      check(actual.every(e => e.spellId === expectedId), `wrong spell in ${mode}`);
+      const actual = options(mode);
+      check(!actual.some(e => e.spellId || e.source === "法術" || spellNames.has(e.label) || /-spell-/.test(e.key)), `no spell options in ${mode}`);
       unique(mode);
     }
     window.SpellManagement = originalSpellManagement;
@@ -4244,11 +4243,30 @@ async function verifyMergedActionUi(browser, url) {
       for (const [spellId, spellClass] of spells) if (!SpellManagement.addPlayerSpell(spellId, { spellClass })) throw new Error(`Unable to prepare timing fixture: ${spellId}`);
       document.dispatchEvent(new Event("change", { bubbles: true }));
     }, spells);
+    // 法術不放進任何動作按鈕：已準備的內建與自創法術（含附贈、反應施法）都不出現在跑團動作選項。
+    const customTimingIds = await page.evaluate(() => ["bonus", "reaction"].map(castingTime => {
+      const result = UserContent.saveSpell({ nameZh: `動作測試自創${castingTime}`, level: 1, school: "塑能", castingTime, castingTimeText: "", ritual: false,
+        rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
+        concentration: false, description: "測試用", classes: ["wizard"] });
+      if (!result.ok || !SpellManagement.addPlayerSpell(result.spell.spellId, { spellClass: "wizard" })) throw new Error(`Unable to prepare custom timing fixture: ${castingTime}`);
+      return result.spell.spellId;
+    }));
+    const spellInActions = await page.evaluate(ids => {
+      const prepared = SpellManagement.getEntries({ availableOnly: true });
+      if (!ids.every(id => prepared.some(entry => entry.spellId === id))) return "custom spells not prepared";
+      if (!["healing-word", "shield"].every(id => prepared.some(entry => entry.spellId === id))) return "built-in spells not prepared";
+      const names = new Set(prepared.map(entry => SpellCatalog.getSpell(entry.spellId)?.nameZh).filter(Boolean));
+      return ["action", "bonus", "reaction"].flatMap(mode => ActionPanel.getTabletopOptions(mode)
+        .filter(option => option.spellId || option.source === "法術" || names.has(option.label) || /-spell-/.test(option.key))
+        .map(option => `${mode}:${option.key}`)).join(", ");
+    }, customTimingIds);
+    assert.equal(spellInActions, "", "prepared built-in and custom spells never become action options");
     for (const mode of ["action", "bonus", "movement", "reaction"]) {
       await page.locator(`#tabletop-action-tab-${mode}`).click();
       assert.equal(await page.locator(`#tabletop-action-panel-${mode} [data-spell-id]`).count(), 0);
       assert.equal(await page.locator(`#tabletop-action-panel-${mode} .tabletop-action-spell-toggle`).count(), 0);
     }
+    await page.evaluate(ids => ids.forEach(id => { if (!UserContent.removeSpell(id).ok) throw new Error(`Unable to remove ${id}`); }), customTimingIds);
     await page.locator("#tabletop-tab-spells").click();
     for (const [id, , , labels] of spells) {
       const button = page.locator(`.tabletop-spell-button[data-spell-id="${id}"]`).first();
@@ -4290,7 +4308,7 @@ async function verifyMergedActionUi(browser, url) {
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     assert.equal(await toggle.getAttribute("aria-expanded"), "false", "clear records resets disclosure");
     assert.deepEqual(errors, []);
-    console.log("Merged actions: disclosure, keyboard, narrow layout, legacy preferences, clearing, spell timing and sole spell entry passed.");
+    console.log("Merged actions: disclosure, keyboard, narrow layout, legacy preferences, clearing, no spells in actions and sole spell entry passed.");
   } finally {
     await context.close();
   }

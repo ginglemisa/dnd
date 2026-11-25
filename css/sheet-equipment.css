@@ -3081,6 +3081,11 @@ button.inventory-arrange-done {
   width: min(100%, 40rem);
 }
 
+/* 「刪除」「取消」「完成」排同一行：手機的按鈕列是兩欄格線（tabletop.css），三個按鈕都顯示時改三欄。 */
+.app-dialog[data-variant="inventory-item"] .app-dialog__actions:has(> button:not([hidden]) ~ button:not([hidden]) ~ button:not([hidden])) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .inventory-holding.has-detail {
   margin-top: 1rem;
   padding-top: 0.85rem;

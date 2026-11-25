@@ -884,9 +884,11 @@ async function main() {
 
     const flameModes = await page.evaluate(() => {
       if (!SpellManagement.addPlayerSpell("produce-flame", { spellClass: "druid" })) throw new Error("Produce Flame must prepare through the shared spell API");
-      return ["action", "bonus", "reaction"].map(mode => ActionPanel.getTabletopOptions(mode).filter(option => option.spellId === "produce-flame").length);
+      const name = SpellCatalog.getSpell("produce-flame").nameZh;
+      return ["action", "bonus", "reaction"].map(mode => ActionPanel.getTabletopOptions(mode).filter(option => option.spellId === "produce-flame" || option.label === name).length);
     });
-    assert.deepEqual(flameModes, [1, 1, 0], "produce flame appears in special and bonus, once per source");
+    // 法術不放進任何動作按鈕，燃火術只在跑團法術頁施放。
+    assert.deepEqual(flameModes, [0, 0, 0], "produce flame stays out of action buttons");
     await page.evaluate(() => {
       TabletopMode.commitDruidOperation("shape", { key: "wolf" });
       saveAllFields();
