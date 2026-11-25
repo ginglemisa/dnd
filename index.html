@@ -146,7 +146,7 @@
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="character-rules.js?v=20261126-a-layer-grants" defer></script>
+  <script src="character-rules.js?v=20261126-content-advantages" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
   <script src="user-content.js?v=20261126-grant-line" defer></script>
@@ -5154,14 +5154,18 @@ function buildStealthPenaltyDetail(penalty) {
   return fragment;
 }
 
-// 魔法物品與效果來源（getActiveEffectAdvantages()／getActiveEffectDisadvantages()）給的無條件優勢與劣勢（getTabletopRollModes()）：
+// 內容檔職業能力與種族特質（getContentAdvantages()，和角色卡圓框 A 同一份）、魔法物品與效果來源（getActiveEffectAdvantages()／getActiveEffectDisadvantages()）
+// 給的無條件優勢與劣勢（getTabletopRollModes()）：
 // 跑團技能按鈕、豁免、屬性、先攻格、死亡豁免與專注的「優勢」「劣勢」小標籤，滑鼠提示與報讀寫出來源。
 // 同一項同時有優勢與劣勢時互相抵銷、都不標；屬性檢定連那個屬性的技能（敏捷含先攻），來源寫「大力士（專長），力量檢定」。
-// 護甲造成的劣勢只在角色卡（圓框 D）。只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A／D（updateRollModeMarks）。
+// 護甲與重型武器造成的劣勢只在角色卡（圓框 D，使用者決定）。只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A／D（updateRollModeMarks）。
 // 回傳 { 標記鍵（技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration）: { mode, sources } }。
 function getTabletopRollModes(magic = getActiveMagicEffects()) {
   const advantages = {};
-  [getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
+  // 職業與等級經 getCharacterClassEntries()／getCharacterTotalLevel()（兼職預備），不直接讀 #class／#level。
+  const contentAdvantages = window.getContentAdvantages?.({ classes: window.getCharacterClassEntries?.() || [],
+    totalLevel: window.getCharacterTotalLevel?.() || 0, race: document.getElementById("race")?.value || "" }) || {};
+  [contentAdvantages, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
     advantages[target] = [...new Set([...(advantages[target] || []), ...labels])];
   }));
   return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.() || {});
