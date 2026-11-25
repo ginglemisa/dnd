@@ -115,15 +115,15 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261122-system-menu">
+  <link rel="stylesheet" href="css/base.css?v=20261125-library-overview">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261125-feat-manage-toggle">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261125-library-overview">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261125-grants-choice">
-  <link rel="stylesheet" href="css/utility.css?v=20261124-custom-feats">
+  <link rel="stylesheet" href="css/utility.css?v=20261125-library-overview">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261125-grants-choice">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261125-user-library">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261125-library-overview">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261125-grants-choice">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -147,9 +147,9 @@
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261125-grants-choice" defer></script>
   <script src="character-rules.js?v=20261125-grants-choice" defer></script>
-  <script src="app-dialog.js?v=20261125-user-library" defer></script>
+  <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261125-user-library-toast" defer></script>
+  <script src="user-content.js?v=20261125-library-overview" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261125-grants-choice" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
@@ -284,11 +284,15 @@
         <h2 id="utility-menu-system-title" class="utility-menu__section-title">系統</h2>
         <div class="utility-menu__grid">
           <button type="button" id="pwa-menu-btn" class="utility-menu__button" aria-haspopup="dialog" hidden>加入主畫面</button>
+          <!-- 「自訂內容」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口；分享模式不顯示。 -->
+          <button type="button" id="user-library-btn" class="utility-menu__button" aria-haspopup="dialog">自訂內容</button>
           <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">清除紀錄</button>
         </div>
       </section>
 
       <input type="file" id="import-json-file" accept="application/json" class="is-hidden">
+      <!-- 總覽的「從 JSON 檔加入」選檔（addUserLibraryFromJsonFile）。 -->
+      <input type="file" id="user-library-merge-file" accept="application/json" class="is-hidden" data-state-transient="true">
     </div>
     <div id="spell-tab-toolbar" class="spell-toolbar is-hidden" aria-label="法術搜尋工具列">
       <div class="spell-toolbar-row">
@@ -938,7 +942,6 @@
 <div class="section" id="feat-management-section">
   <div class="feat-section-heading">
     <h3 class="mini-stat-label section-mini-title">專長</h3>
-    <button type="button" id="user-feat-manage" class="user-feat-manage" aria-haspopup="dialog">管理自訂專長</button>
     <label class="weapon-automation-toggle feat-management-toggle" for="manual-feat-management">
       <span>專長自行管理</span>
       <input type="checkbox" id="manual-feat-management" role="switch">
@@ -1708,7 +1711,6 @@ function bindCoreCharacterEvents() {
   bindEventById("background", "change", event => { beginBackgroundChoiceTransition(event); window.CustomBackground?.handleSelection(autosaveSuspended); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition(); });
   bindEventById("custom-background-edit", "click", event => { void window.CustomBackground?.open(event.currentTarget); });
   bindEventById("manual-feat-management", "change", updateFeatManagementMode);
-  bindEventById("user-feat-manage", "click", event => { void window.UserContent?.openFeatManager(event.currentTarget); });
   bindEventById("feat-add-empty", "click", () => {
     if (!isManualFeatManagementEnabled()) return;
     const row = createSingleFeatRow(null, { freshDisclosure: true });
@@ -7383,7 +7385,7 @@ function showJsonImportFailure(e) {
 // 匯入確認：新版檔案會把這台裝置的自訂內容整塊換成檔案裡的。本機有、檔案沒有的作品（會被刪除）與同編號但內容不同的作品
 // （會變回檔案裡的版本）依類別列出；要先按「先匯出目前的備份」（匯出成功）或勾「我不需要備份」，「確認匯入」才按得下。
 function confirmUserLibraryReplacement({ removed, changed }) {
-  const labels = window.UserContent.KIND_LABELS;
+  const kindLabel = kind => window.UserContent.kindLabel(kind);
   const element = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -7397,7 +7399,7 @@ function confirmUserLibraryReplacement({ removed, changed }) {
     const list = element("ul", "user-library-list");
     entries.forEach(entry => {
       const item = element("li", "", entry.name);
-      if (showKind) item.appendChild(element("small", "", `（${labels[entry.kind]}）`));
+      if (showKind) item.appendChild(element("small", "", `（${kindLabel(entry.kind)}）`));
       list.appendChild(item);
     });
     section.appendChild(list);
@@ -7413,16 +7415,17 @@ function confirmUserLibraryReplacement({ removed, changed }) {
       body.appendChild(element("p", "user-library-lead", removed.length
         ? "這個檔案是完整備份：匯入後，這台裝置上的自訂內容會整個換成檔案裡的內容。下面這些作品檔案裡沒有，匯入後會被刪除："
         : "這個檔案是完整備份：匯入後，這台裝置上的自訂內容會整個換成檔案裡的內容。"));
-      window.UserContent.KINDS.forEach(kind => {
+      // 依類別（compareLibrary 的順序，含之後的版本新增、這一版不認得的種類）。
+      [...new Set(removed.map(entry => entry.kind))].forEach(kind => {
         const entries = removed.filter(entry => entry.kind === kind);
-        if (entries.length) body.appendChild(group(`${labels[kind]}（${entries.length}）`, entries));
+        body.appendChild(group(`${kindLabel(kind)}（${entries.length}）`, entries));
       });
       if (changed.length) {
         body.appendChild(group(`會換成檔案裡的版本（${changed.length}）`, changed,
           "檔案裡也有，但內容和這台裝置上的不一樣（例如備份之後又改過），匯入後會變回檔案裡的內容：", true));
       }
       const backup = element("div", "user-library-backup");
-      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份。"));
+      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自訂內容」的「從 JSON 檔加入」把作品加回來。"));
       const row = element("div", "user-library-backup__row");
       const exportButton = element("button", "app-dialog__button app-dialog__button--secondary", "先匯出目前的備份");
       exportButton.type = "button";
@@ -7511,6 +7514,27 @@ async function importStateFromJsonFile(file) {
     await showJsonImportFailure(e);
     console.warn("JSON 匯入失敗：", e);
   }
+}
+
+// 「自訂內容」總覽的「從 JSON 檔加入」：預檢照 JSON 匯入（2 MiB、validateCharacterState、存檔版本轉換），
+// 只把轉換後的 __userContent 併進內容庫（UserContent.mergeLibrary，同編號、同名、上限照 15.4）；角色、autosave 都不動，不重新整理頁面。
+// 結果與失敗的說明由 UserContent.showMergeOutcome 顯示（疊在總覽上面）。
+async function addUserLibraryFromJsonFile(file) {
+  if (SHARE_MODE || !file || !window.UserContent) return;
+  let migrated;
+  try {
+    if (file.size > CHARACTER_DATA_LIMITS.bytes) throw new RangeError("角色檔案超過 2 MiB 安全限制");
+    migrated = migrateCharacterState(parseCharacterStateJson(await file.text()));
+  } catch (e) {
+    console.warn("從 JSON 檔加入失敗：", e);
+    await window.UserContent.showMergeOutcome({ reason: e?.newerCharacterState ? "newerFile" : "invalidFile" });
+    return;
+  }
+  if (!Object.hasOwn(migrated, "__userContent")) {
+    await window.UserContent.showMergeOutcome({ reason: "noLibrary" });
+    return;
+  }
+  await window.UserContent.showMergeOutcome(window.UserContent.mergeLibrary(migrated.__userContent));
 }
 
 const INPUT_AUTOSAVE_DEBOUNCE_MS = 10000;
@@ -8395,7 +8419,7 @@ window.addEventListener("DOMContentLoaded", async function() {
       const library = window.UserContent?.getExportState() || null;
       const libraryUnreadable = Boolean(window.UserContent) && !library;
       const libraryCounts = Object.entries(library ? window.UserContent.countLibrary(library) : {})
-        .map(([kind, count]) => `${window.UserContent.KIND_LABELS[kind]} ${count} 個`).join("、");
+        .map(([kind, count]) => `${window.UserContent.kindLabel(kind)} ${count} 個`).join("、");
       let removeLibraryInput = null;
       const confirmed = await window.AppDialog.requestDecision({
         title: "清除本機角色紀錄",
@@ -8473,6 +8497,23 @@ window.addEventListener("DOMContentLoaded", async function() {
       const file = event.target.files && event.target.files[0];
       await importStateFromJsonFile(file);
       event.target.value = "";
+    });
+  }
+
+  // 「自訂內容」總覽（選單「系統」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
+  const userLibraryBtn = document.getElementById("user-library-btn");
+  if (userLibraryBtn) {
+    userLibraryBtn.addEventListener("click", () => {
+      if (SHARE_MODE) return;
+      void window.UserContent?.openLibraryOverview(document.getElementById("utility-menu-toggle") || userLibraryBtn);
+    });
+  }
+  const userLibraryMergeFile = document.getElementById("user-library-merge-file");
+  if (userLibraryMergeFile) {
+    userLibraryMergeFile.addEventListener("change", async (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      await addUserLibraryFromJsonFile(file);
     });
   }
 

@@ -4,8 +4,10 @@
  * - 作品存在裝置上的內容庫（LocalStorage 的 dnd.userContentLibrary.v1，一律經 window.dndStorage），每個角色都能選用；
  *   角色資料只記選了哪個（專長選單的 user-feat-…）。內容庫不進 autosave；JSON 匯出帶整個內容庫（__userContent），
  *   分享只帶角色用到的作品（getShareState）。快速創角、換角色都不動內容庫。
- * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds }：頂層種類一次定好，還沒實作的種類原樣保存、不使用。
+ * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds, classOptions }：頂層種類一次定好，還沒實作的種類原樣保存、不使用；
+ *   頂層不認得的種類（之後的版本新增的）也原樣保存。舊版本先經 LIBRARY_MIGRATIONS 轉換再驗證。
  *   version 比程式認得的新、或驗證不過時「讀不懂就不寫」：不寫入、不重掛，各編輯視窗停用，提示重新整理頁面。
+ * - 選單「系統」區的「自訂內容」總覽（openLibraryOverview）是所有自訂內容的唯一入口：各類的新增、編輯，以及「從 JSON 檔加入」。
  * - 寫入一律「先重讀、只改要改的、再寫回」（writeLibrary），不拿記憶體裡的舊內容整份覆蓋；其他分頁改了內容庫時（storage 事件，
  *   只在一般模式監聽）經 dndStorage 重讀、驗證後重掛。分享頁的 dndStorage 對內容庫只讀寫頁面記憶體，分享模式鎖定後不能寫。
  * - apply()／load() 把內容庫轉成和內容檔建置產物相同的形狀，掛進 featRules／featText（先拿下上一次掛的，再掛新的），
@@ -19,10 +21,14 @@
   "use strict";
 
   const VERSION = 1;
+  // 內容庫的版本轉換（比照 index.html 的 CHARACTER_STATE_MIGRATIONS）：LIBRARY_MIGRATIONS[n] 把第 n 版轉成第 n+1 版，
+  // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
+  const LIBRARY_MIGRATIONS = Object.freeze({});
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
   // 內容庫的頂層種類（一次定好）：目前只有 feats 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
-  const KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds"]);
-  const KIND_LABELS = Object.freeze({ feats: "專長", subclasses: "子職", races: "種族", spells: "法術", items: "物品", backgrounds: "背景" });
+  // classOptions 是之後的自訂職業選項（魔能祈喚、超魔法）。
+  const KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds", "classOptions"]);
+  const KIND_LABELS = Object.freeze({ feats: "專長", subclasses: "子職", races: "種族", spells: "法術", items: "物品", backgrounds: "背景", classOptions: "職業選項" });
   // 上限（2026-11-24 使用者定案；2026-11-25 改成內容庫層級）：名稱同時是效果名稱與跑團按鈕名稱的上限；文字上限只算說明文字（不含名稱）。
   const LIMITS = Object.freeze({
     feats: 30,
@@ -31,21 +37,25 @@
     name: 12,
     effectText: 1000,
     featText: 1000,
-    // 不認得的欄位合計（JSON 長度）。還沒實作的種類不算在這裡。
-    extra: 4000
+    // 不認得的欄位（JSON 長度）：每一筆作品各自一份（頂層不認得的欄位另一份）。還沒實作或不認得的種類不算在這裡。
+    extra: 8000
   });
   // 還沒實作的種類：每種最多幾筆、每一筆的 JSON 長度與結構上限（寬鬆，只為了不收到怪資料；實作那一種時換成正式的檢查）。
-  const RAW_KIND_LIMITS = Object.freeze({ subclasses: 24, races: 12, spells: 50, items: 60, backgrounds: 12 });
+  const RAW_KIND_LIMITS = Object.freeze({ subclasses: 24, races: 12, spells: 50, items: 60, backgrounds: 12, classOptions: 60 });
   const RAW_ITEM_LIMITS = Object.freeze({ length: 64000, depth: 10, items: 200, text: 20000 });
+  // 頂層不認得的種類（之後的版本新增的、這一版不認得的）：頂層由一般物件組成的陣列都算一種，原樣保存、不使用；
+  // 每種最多 UNKNOWN_KIND_ITEMS 筆（每筆照 RAW_ITEM_LIMITS），最多 UNKNOWN_KIND_MAX 種。
+  const UNKNOWN_KIND_ITEMS = 60;
+  const UNKNOWN_KIND_MAX = 12;
   const RAW_KEY_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$/u;
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
   // proficiencies 是第一版的給予名額（只有 skills／expertise／tools），讀進來時併進 grants。
   const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
   // 不認得的欄位（之後的版本新增的）原樣保存、不使用：鍵名要像識別字、不能是危險鍵，
-  // 值只能是 JSON 的基本型別、陣列與一般物件，整份資料合計不超過 EXTRA_LIMIT 字（JSON 長度）。
+  // 值只能是 JSON 的基本型別、陣列與一般物件，每一筆作品合計不超過 EXTRA_LIMIT 字（JSON 長度）、最深 EXTRA_MAX_DEPTH 層。
   const EXTRA_LIMIT = LIMITS.extra;
-  const EXTRA_MAX_DEPTH = 6;
+  const EXTRA_MAX_DEPTH = 10;
   const EXTRA_MAX_ITEMS = 50;
   const EXTRA_KEY_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,39}$/u;
   const DANGEROUS_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -104,12 +114,12 @@
   // 分享模式鎖定後（ShareReadonly.activate），內容庫的寫入 API 一律拒絕。
   let writesLocked = false;
   let watchingStorage = false;
-  // 目前開著的編輯視窗與清單視窗（其他分頁改了內容庫、或內容庫變成讀不懂時通知它們）。
+  // 目前開著的編輯視窗與「自訂內容」總覽（其他分頁改了內容庫、或內容庫變成讀不懂時通知它們）。
   let activeEditor = null;
-  let activeManager = null;
+  let activeOverview = null;
   // 目前掛在 featRules／featText 上的自訂專長 ID（拿下時用）。
   let appliedFeatIds = [];
-  let managing = false;
+  let overviewOpen = false;
 
   // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
   const isPlainObject = value => {
@@ -811,9 +821,13 @@
 
   const featTextLength = feat => feat.effects.reduce((total, effect) => total + effect.text.length, 0);
 
-  // 還沒實作的種類：一筆是一個一般物件，原樣複製（危險鍵、控制字元、過深、過大都整份拒絕）。
+  // 頂層由一般物件組成的陣列：還沒實作或不認得的種類（空陣列也算）。
+  const isKindList = value => Array.isArray(value) && value.every(isPlainObject);
+  const rawKindLimit = kind => RAW_KIND_LIMITS[kind] ?? UNKNOWN_KIND_ITEMS;
+
+  // 還沒實作或不認得的種類：一筆是一個一般物件，原樣複製（危險鍵、控制字元、過深、過大都整份拒絕）。
   function normalizeRawKind(kind, list) {
-    if (!Array.isArray(list) || list.length > RAW_KIND_LIMITS[kind]) return null;
+    if (!Array.isArray(list) || list.length > rawKindLimit(kind)) return null;
     const result = [];
     for (const item of list) {
       if (!isPlainObject(item)) return null;
@@ -824,33 +838,53 @@
     return result;
   }
 
+  // 舊版本的內容庫逐版轉換到 VERSION（轉換回傳新物件）；少了某一版的轉換或轉出來不是物件時回傳 null。
+  function migrateLibrary(value) {
+    let current = value;
+    for (let version = value.version; version < VERSION; version += 1) {
+      const migrate = LIBRARY_MIGRATIONS[version];
+      if (typeof migrate !== "function") return null;
+      let next;
+      try { next = migrate(current); } catch (_error) { return null; }
+      if (!isPlainObject(next)) return null;
+      current = { ...next, version: version + 1 };
+    }
+    return current;
+  }
+
   /**
-   * 驗證整份內容庫並回傳 { status, library }：status 是 ok（library 是整理過的複本，六個種類都有）、
+   * 驗證整份內容庫並回傳 { status, library }：status 是 ok（library 是整理過的複本，KINDS 的種類都有）、
    * newer（version 比程式認得的新）或 invalid（任何一處不合格；匯入時整份拒絕、不覆寫原存檔）。
-   * 不認得的欄位（任何一層）原樣保存、不使用，合計不超過 EXTRA_LIMIT 字，不能有 __proto__ 等危險鍵；還沒實作的種類另外把關。
+   * 舊版本（1 ≤ version < VERSION）先經 LIBRARY_MIGRATIONS 轉換再驗證。
+   * 不認得的欄位（任何一層）原樣保存、不使用，每一筆作品各自不超過 EXTRA_LIMIT 字，不能有 __proto__ 等危險鍵；
+   * 還沒實作的種類與頂層不認得的種類（頂層由一般物件組成的陣列）各自套數量與大小上限，接在 KINDS 後面。
    */
   function inspectLibrary(value) {
-    if (!isPlainObject(value)) return { status: "invalid", library: null };
-    if (Number.isInteger(value.version) && value.version > VERSION) return { status: "newer", library: null };
-    if (value.version !== VERSION) return { status: "invalid", library: null };
-    const budget = { left: EXTRA_LIMIT };
-    const extras = takeExtras(value, ["version", ...KINDS], budget);
-    if (!extras) return { status: "invalid", library: null };
-    const feats = value.feats === undefined ? [] : value.feats;
-    if (!Array.isArray(feats) || feats.length > LIMITS.feats) return { status: "invalid", library: null };
+    const invalid = { status: "invalid", library: null };
+    if (!isPlainObject(value) || !Number.isInteger(value.version) || value.version < 1) return invalid;
+    if (value.version > VERSION) return { status: "newer", library: null };
+    const source = migrateLibrary(value);
+    if (!source) return invalid;
+    const unknownKinds = Object.keys(source).filter(key => key !== "version" && !KINDS.includes(key) && isKindList(source[key]));
+    if (unknownKinds.length > UNKNOWN_KIND_MAX || unknownKinds.some(key => DANGEROUS_KEYS.has(key) || !EXTRA_KEY_PATTERN.test(key))) return invalid;
+    // 頂層其他不認得的欄位：自己一份額度。
+    const extras = takeExtras(source, ["version", ...KINDS, ...unknownKinds], { left: EXTRA_LIMIT });
+    if (!extras) return invalid;
+    const feats = source.feats === undefined ? [] : source.feats;
+    if (!Array.isArray(feats) || feats.length > LIMITS.feats) return invalid;
     const ids = new Set();
     const result = [];
     for (const item of feats) {
-      const feat = normalizeFeat(item, budget);
+      const feat = normalizeFeat(item, { left: EXTRA_LIMIT });
       // 同名只在編輯視窗擋：存檔與匯入照常接受（ID 是 user-feat-…，不會撞；網站日後新增同名的內建專長時舊存檔仍讀得進來）。
-      if (!feat || ids.has(feat.id)) return { status: "invalid", library: null };
+      if (!feat || ids.has(feat.id)) return invalid;
       ids.add(feat.id);
       result.push(feat);
     }
     const library = { version: VERSION, feats: result };
-    for (const kind of KINDS.slice(1)) {
-      const list = normalizeRawKind(kind, value[kind] === undefined ? [] : value[kind]);
-      if (!list) return { status: "invalid", library: null };
+    for (const kind of [...KINDS.slice(1), ...unknownKinds]) {
+      const list = normalizeRawKind(kind, source[kind] === undefined ? [] : source[kind]);
+      if (!list) return invalid;
       library[kind] = list;
     }
     return { status: "ok", library: { ...library, ...extras } };
@@ -1122,9 +1156,17 @@
 
   // ── 內容庫：讀、寫、合併 ──
 
+  // 整理過的內容庫裡的種類：KINDS，再接頂層不認得的種類（頂層由一般物件組成的陣列）。
+  const libraryKinds = library => [...KINDS,
+    ...Object.keys(library || {}).filter(key => key !== "version" && !KINDS.includes(key) && isKindList(library[key]))];
+  // 種類的名稱；不認得的種類寫「其他（鍵名）」。
+  const kindLabel = kind => Object.hasOwn(KIND_LABELS, kind) ? KIND_LABELS[kind] : `其他（${kind}）`;
   // 頂層除了 version 與各種類以外的欄位（之後的版本新增的、這一版不認得的）。
-  const topLevelExtrasOf = library => Object.fromEntries(Object.entries(library).filter(([key]) => key !== "version" && !KINDS.includes(key)));
-  const hasContent = library => KINDS.some(kind => library[kind]?.length) || Object.keys(topLevelExtrasOf(library)).length > 0;
+  const topLevelExtrasOf = library => {
+    const kinds = libraryKinds(library);
+    return Object.fromEntries(Object.entries(library).filter(([key]) => key !== "version" && !kinds.includes(key)));
+  };
+  const hasContent = library => libraryKinds(library).some(kind => library[kind]?.length) || Object.keys(topLevelExtrasOf(library)).length > 0;
   // 比較兩份資料是否相同：鍵排序後的 JSON（不靠時間戳記）。
   function stableJson(value) {
     if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
@@ -1134,7 +1176,7 @@
   // 還沒實作的種類，一筆的編號：id 或 spellId（自創法術沿用 custom-spell-）；都沒有時是空字串。
   const rawItemId = item => typeof item?.id === "string" ? item.id : typeof item?.spellId === "string" ? item.spellId : "";
   const itemId = (kind, item) => kind === "feats" ? item.id : rawItemId(item);
-  const itemName = (kind, item) => typeof item?.name === "string" && item.name ? item.name : itemId(kind, item) || KIND_LABELS[kind];
+  const itemName = (kind, item) => typeof item?.name === "string" && item.name ? item.name : itemId(kind, item) || kindLabel(kind);
 
   const STATUS_TEXT = Object.freeze({
     newer: Object.freeze({ title: "自訂內容是較新版本的網站存的", toast: "自訂內容是較新版本的網站存的，請重新整理頁面。" }),
@@ -1165,20 +1207,20 @@
   const dismissStatusToast = () => globalScope.AppDialog?.dismissToasts?.({ variant: STATUS_TOAST_VARIANT });
 
   // 讀不懂（newer／invalid）時提示一次，並通知開著的清單與編輯視窗停用；之後讀得懂了再恢復。
-  // 自訂專長清單或編輯視窗開著時，視窗上方的黃框已經說明，不另外跳 toast（toast 會蓋住視窗底部的按鈕）。
+  // 總覽或編輯視窗開著時，視窗上方的黃框已經說明，不另外跳 toast（toast 會蓋住視窗底部的按鈕）。
   function setStatus(status) {
     const changed = status !== libraryStatus;
     libraryStatus = status;
     if (status === "ok") statusNotified = false;
     else if (!statusNotified && globalScope.SHARE_MODE !== true) {
       statusNotified = true;
-      if (!activeManager && !activeEditor) {
+      if (!activeOverview && !activeEditor) {
         dismissStatusToast();
         globalScope.AppDialog?.notify(STATUS_TEXT[status].toast, { tone: "warning", variant: STATUS_TOAST_VARIANT });
       }
     }
     if (changed) {
-      activeManager?.refresh();
+      activeOverview?.refresh();
       activeEditor?.onStatus();
     }
   }
@@ -1236,14 +1278,19 @@
   }
 
   // 把 source 併進 current（15.4）：同 ID 同內容略過；同 ID 不同內容換新 ID（兩筆都留）；名稱和既有的相同時加編號；超過上限整份拒絕。
-  // 還沒實作的種類：相同的略過，其他加在後面；編號相同、內容不同時這一版不知道怎麼改，整份拒絕（unsupported）。
+  // 還沒實作或不認得的種類：相同的略過，其他加在後面；編號相同、內容不同時這一版不知道怎麼改，整份拒絕（unsupported）。
+  // 超過上限的失敗帶 { kind, limit, over（超過幾筆）, current（本機原有幾筆） }。
+  // 同一份檔案加入兩次不多東西：上一次另存的那筆（換了編號或名稱加了「(2)」，其他都一樣）也算已經有了。
+  // 只在檔案這一筆的編號已經被本機另一筆用掉時才這樣比（否則它照原編號加入，角色的引用才對得上）。
+  const sameWorkExceptCopy = (existing, incoming) => nameBase(existing.name) === nameBase(incoming.name)
+    && stableJson({ ...existing, id: incoming.id, name: incoming.name }) === stableJson(incoming);
   function mergeInto(current, source, report) {
     const next = copyState(current);
     const ids = new Set(next.feats.map(feat => feat.id));
     const names = new Set(next.feats.map(feat => feat.name));
     for (const feat of source.feats) {
       const existing = next.feats.find(item => item.id === feat.id);
-      if (existing && stableJson(existing) === stableJson(feat)) {
+      if (existing && (stableJson(existing) === stableJson(feat) || next.feats.some(item => sameWorkExceptCopy(item, feat)))) {
         report.skipped += 1;
         continue;
       }
@@ -1257,8 +1304,11 @@
       report.added.push({ kind: "feats", id: copy.id, name: copy.name });
       if (copy.id !== feat.id || copy.name !== feat.name) report.renamed.push({ kind: "feats", id: copy.id, sourceId: feat.id, from: feat.name, to: copy.name });
     }
-    if (next.feats.length > LIMITS.feats) return { fail: { reason: "limit", kind: "feats", limit: LIMITS.feats, over: next.feats.length - LIMITS.feats } };
-    for (const kind of KINDS.slice(1)) {
+    if (next.feats.length > LIMITS.feats) {
+      return { fail: { reason: "limit", kind: "feats", limit: LIMITS.feats, over: next.feats.length - LIMITS.feats, current: current.feats.length } };
+    }
+    for (const kind of libraryKinds(source).slice(1)) {
+      if (!Array.isArray(next[kind])) next[kind] = [];
       for (const item of source[kind]) {
         const json = stableJson(item);
         if (next[kind].some(existing => stableJson(existing) === json)) {
@@ -1270,8 +1320,8 @@
         next[kind].push(copyState(item));
         report.added.push({ kind, id, name: itemName(kind, item) });
       }
-      if (next[kind].length > RAW_KIND_LIMITS[kind]) {
-        return { fail: { reason: "limit", kind, limit: RAW_KIND_LIMITS[kind], over: next[kind].length - RAW_KIND_LIMITS[kind] } };
+      if (next[kind].length > rawKindLimit(kind)) {
+        return { fail: { reason: "limit", kind, limit: rawKindLimit(kind), over: next[kind].length - rawKindLimit(kind), current: current[kind]?.length || 0 } };
       }
     }
     // 頂層不認得的欄位：本機已有的照留，沒有的才加。
@@ -1302,11 +1352,12 @@
     if (!source || current.status !== "ok") return null;
     const removed = [];
     const changed = [];
-    KINDS.forEach(kind => {
+    libraryKinds(current.library).forEach(kind => {
+      const incomingList = source[kind] || [];
       current.library[kind].forEach(item => {
         const id = itemId(kind, item);
         const json = stableJson(item);
-        const match = id ? source[kind].find(other => itemId(kind, other) === id) : source[kind].find(other => stableJson(other) === json);
+        const match = id ? incomingList.find(other => itemId(kind, other) === id) : incomingList.find(other => stableJson(other) === json);
         const entry = { kind, id, name: itemName(kind, item) };
         if (!match) removed.push(entry);
         else if (stableJson(match) !== json) changed.push(entry);
@@ -1339,13 +1390,13 @@
     return current.library;
   }
 
-  /** 各種類的筆數（{ feats: 3, … }，只列有作品的），清除紀錄與匯出太大的說明用。 */
-  const countLibrary = (library = state) => Object.fromEntries(KINDS.filter(kind => library?.[kind]?.length).map(kind => [kind, library[kind].length]));
+  /** 各種類的筆數（{ feats: 3, … }，只列有作品的，含不認得的種類），清除紀錄與匯出太大的說明用。 */
+  const countLibrary = (library = state) => Object.fromEntries(libraryKinds(library).filter(kind => library?.[kind]?.length).map(kind => [kind, library[kind].length]));
   /** 各種類在 JSON 匯出（含縮排）裡的大約位元組數，由大到小。 */
   function librarySizes(library) {
     const encoder = new TextEncoder();
-    return KINDS.filter(kind => library?.[kind]?.length)
-      .map(kind => ({ kind, label: KIND_LABELS[kind], count: library[kind].length, bytes: encoder.encode(JSON.stringify(library[kind], null, 2)).byteLength }))
+    return libraryKinds(library).filter(kind => library?.[kind]?.length)
+      .map(kind => ({ kind, label: kindLabel(kind), count: library[kind].length, bytes: encoder.encode(JSON.stringify(library[kind], null, 2)).byteLength }))
       .sort((a, b) => b.bytes - a.bytes);
   }
 
@@ -1362,7 +1413,7 @@
       if (globalScope.SHARE_MODE === true || (event.key !== null && event.key !== LIBRARY_KEY)) return;
       if (load() !== "ok") return;
       refreshSheet();
-      activeManager?.refresh();
+      activeOverview?.refresh();
       activeEditor?.onExternalChange();
     });
   }
@@ -1546,14 +1597,13 @@
   }
 
   /**
-   * 分享用：只帶分享資料（data，已去掉不分享的欄位）裡有被選到的自訂專長（和頂層不認得的欄位）；都沒用到時回傳 null。
-   * 還沒實作的種類不會被角色選到，不帶。
+   * 分享用：只帶分享資料（data，已去掉不分享的欄位）裡有被選到的自訂專長；都沒用到時回傳 null。
+   * 還沒實作、不認得的種類與頂層不認得的欄位不帶（這一版不知道角色用了哪些）。
    */
   function getShareState(data) {
     const used = collectUsedIds(data, new Set(state.feats.map(feat => feat.id)));
     const feats = state.feats.filter(feat => used.has(feat.id));
-    const extras = topLevelExtrasOf(state);
-    return feats.length || Object.keys(extras).length ? copyState({ version: VERSION, feats, ...extras }) : null;
+    return feats.length ? copyState({ version: VERSION, feats }) : null;
   }
 
   // ── 跑團：讀角色卡的數值、擲骰、顯示說明 ──
@@ -1850,10 +1900,11 @@
       return false;
     }
     const locations = selectionLocations(feat.id);
-    // 作品在這台裝置的內容庫裡，每個角色都會少掉它；選擇只清目前角色的。
+    // 作品在這台裝置的內容庫裡，每個角色都會少掉它；選擇只清目前角色的。之前匯出的 JSON 檔還有它，可以從那裡加回來。
+    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔不受影響，要加回來，用選單「自訂內容」的「從 JSON 檔加入」。";
     const message = locations.length
-      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇，這台裝置上的每個角色都不能再選它；其他角色的 JSON 檔不受影響。刪除後無法復原。`
-      : `刪除「${feat.name}」？這台裝置上的每個角色都不能再選它；其他角色的 JSON 檔不受影響。刪除後無法復原。`;
+      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇，這台裝置上的每個角色都不能再選它。${restore}`
+      : `刪除「${feat.name}」？這台裝置上的每個角色都不能再選它。${restore}`;
     const decision = await globalScope.AppDialog.requestDecision({
       title: "刪除自訂專長", message, trigger,
       actions: [{ label: "取消", value: false }, { label: "刪除專長", intent: "danger", value: true }]
@@ -3042,23 +3093,80 @@
     return result;
   }
 
-  // 自訂專長清單：名稱、類別、使用中的位置與「編輯」；回傳 { edit: 專長 ID }、"new" 或 false（關閉）。
-  // 其他分頁改了內容庫時重畫；內容庫讀不懂時最上面一個黃框，「編輯」「＋新增」停用。
-  function showManager(trigger) {
+  // ── 「自訂內容」總覽（選單「系統」區）：所有自訂內容的唯一入口 ──
+
+  // 這一版能新增、編輯的種類（一律列出）；其他種類（還沒實作、不認得的）只在內容庫有資料時列出名稱，原樣保留。
+  const EDITABLE_KINDS = Object.freeze(["feats"]);
+  const OVERVIEW_NOTES = Object.freeze([
+    "存在這台裝置，每個角色都能選用；快速創角、換角色不會刪。",
+    "匯出 JSON 會一起帶走；匯入 JSON 會整個換成檔案裡的（舊版網站的檔案只加入）。",
+    "分享只帶角色用到的。",
+    "「從 JSON 檔加入」只加入作品，角色不換。",
+    "離線單檔版和網站分開存、不互通。"
+  ]);
+  // 底部按鈕列的「從 JSON 檔加入」（AppDialog 的 actions 第 0 個）。
+  const MERGE_ACTION_INDEX = 0;
+  // index.html 的隱藏檔案欄位（選了檔案後由 index.html 讀檔、預檢，再呼叫 showMergeOutcome）。
+  const MERGE_FILE_INPUT_ID = "user-library-merge-file";
+  const featInUse = featId => selectionLocations(featId).length > 0 || usedByCustomBackground(featId);
+
+  function pickMergeFile() {
+    if (libraryStatus !== "ok" || writesLocked || typeof document === "undefined") return;
+    const input = document.getElementById(MERGE_FILE_INPUT_ID);
+    if (!input) return;
+    // 同一個檔案再選一次也要觸發 change。
+    input.value = "";
+    input.click();
+  }
+
+  // 一筆作品：專長是「名稱｜類別｜這個角色：使用中｜編輯」；其他種類只有名稱。
+  function overviewItem(kind, item, { unreadable, close }) {
+    const editable = EDITABLE_KINDS.includes(kind);
+    const row = element("li", editable ? "user-library-item" : "user-library-item user-library-item--raw");
+    const title = element("div", "user-library-item__title");
+    title.appendChild(element("span", "user-library-item__name", itemName(kind, item)));
+    row.appendChild(title);
+    if (!editable) return row;
+    row.dataset.featId = item.id;
+    title.appendChild(element("span", "user-library-item__type", featTypeShort(item.type)));
+    // 只是狀態文字，不是勾選；沒用到時不寫。
+    row.appendChild(element("span", "user-library-item__usage", featInUse(item.id) ? "這個角色：使用中" : ""));
+    const edit = element("button", "user-library-item__edit", "編輯");
+    edit.type = "button";
+    edit.disabled = unreadable;
+    edit.setAttribute("aria-label", `編輯${item.name}`);
+    edit.addEventListener("click", () => close({ edit: item.id }));
+    row.appendChild(edit);
+    return row;
+  }
+
+  // 總覽：說明、各類一組（可收合，標題寫數量）、底部「從 JSON 檔加入」「關閉」。回傳 { edit: 專長 ID }、"new" 或 false（關閉）。
+  // 其他分頁改了內容庫、或從 JSON 檔加入之後重畫；內容庫讀不懂時最上面一個黃框，「編輯」「＋新增」「從 JSON 檔加入」停用。
+  function showOverview(trigger) {
     return globalScope.AppDialog.showContent({
-      title: "自訂專長", variant: "user-feats", trigger, initialFocus: "content",
-      message: "選單裡名稱後面標「(自訂)」，排在同類別最後。",
-      // 連點「儲存專長」時，多出來的那一下會落在剛重新打開的清單外圍：清單不因點背景而關閉。
-      showActions: false, dismissOnBackdrop: false,
-      onClose: () => { activeManager = null; },
+      title: "自訂內容（這台裝置）", variant: "user-library-overview", trigger, initialFocus: "content",
+      // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
+      allowNested: true, dismissOnBackdrop: false,
+      onClose: () => { activeOverview = null; },
+      actions: [
+        { label: "從 JSON 檔加入", disabled: libraryStatus !== "ok", resolve: () => { pickMergeFile(); return false; } },
+        { label: "關閉", value: false }
+      ],
       renderContent(body, dialog) {
         const banner = element("div", "user-library-banner");
         banner.setAttribute("role", "status");
-        const list = element("ul", "user-content-manager");
-        const tools = element("div", "user-content-manager__tools");
+        const notes = element("ul", "user-library-notes");
+        OVERVIEW_NOTES.forEach(text => notes.appendChild(element("li", "", text)));
+        const groups = element("div", "user-library-kinds");
+        // 收合狀態在重畫之間保留（不存檔）：重畫前直接讀目前每一組開著沒有（toggle 事件是非同步的，剛點完就重畫會漏掉）。
+        const collapsed = new Set();
         function render() {
           const unreadable = libraryStatus !== "ok";
           const focusedId = document.activeElement?.closest?.("[data-feat-id]")?.dataset.featId;
+          groups.querySelectorAll(":scope > .user-library-kind").forEach(group => {
+            if (group.open) collapsed.delete(group.dataset.kind);
+            else collapsed.add(group.dataset.kind);
+          });
           banner.hidden = !unreadable;
           banner.replaceChildren();
           if (unreadable) {
@@ -3066,65 +3174,155 @@
             dismissStatusToast();
             banner.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`),
               element("span", "", libraryStatus === "newer"
-                ? "這個頁面讀不了，請重新整理頁面。重新整理之前，不能新增、修改或刪除自訂內容（已經選好的專長照常顯示）。"
-                : "請重新整理頁面；若仍出現，可在清除紀錄時勾選「同時刪除自訂內容」。在那之前不能新增、修改或刪除自訂內容。"));
+                ? "這個頁面讀不了，請重新整理頁面。重新整理之前，不能新增、修改、刪除或從 JSON 檔加入自訂內容（已經選好的專長照常顯示）。"
+                : "請重新整理頁面；若仍出現，可在清除紀錄時勾選「同時刪除自訂內容」。在那之前不能新增、修改、刪除或從 JSON 檔加入自訂內容。"));
           }
-          list.replaceChildren();
-          if (!state.feats.length) list.appendChild(element("li", "user-content-manager__empty", "還沒有自訂專長。"));
-          state.feats.forEach(feat => {
-            const item = element("li", "user-content-manager__item");
-            item.dataset.featId = feat.id;
-            const info = element("div", "user-content-manager__info");
-            const locations = selectionLocations(feat.id);
-            if (usedByCustomBackground(feat.id)) locations.unshift("自訂背景");
-            info.append(
-              element("strong", "user-content-manager__name", feat.name),
-              element("span", "user-content-manager__type", featTypeShort(feat.type)),
-              element("span", "user-content-manager__usage", locations.length ? `使用中：${locations.join("、")}` : "未使用")
-            );
-            const edit = element("button", "user-content-manager__edit", "編輯");
-            edit.type = "button";
-            edit.disabled = unreadable;
-            edit.setAttribute("aria-label", `編輯${feat.name}`);
-            edit.addEventListener("click", () => dialog.close({ edit: feat.id }));
-            item.append(info, edit);
-            list.appendChild(item);
-            if (feat.id === focusedId && !edit.disabled) edit.focus();
+          groups.replaceChildren();
+          libraryKinds(state).forEach(kind => {
+            const items = state[kind] || [];
+            const editable = EDITABLE_KINDS.includes(kind);
+            if (!editable && !items.length) return;
+            const group = element("details", "user-library-kind");
+            group.dataset.kind = kind;
+            group.open = !collapsed.has(kind);
+            const summary = element("summary");
+            summary.append(element("span", "user-library-kind__label", kindLabel(kind)),
+              element("span", "user-library-kind__count", editable ? `${items.length} 個（上限 ${LIMITS.feats}）` : `${items.length} 個`));
+            const inner = element("div", "user-library-kind__body");
+            if (!editable) inner.appendChild(element("p", "user-library-kind__note", `這一版的網站還不能使用或編輯${kindLabel(kind)}，會原樣保留；換上新版網站就能用。`));
+            if (!items.length) {
+              // 讀不懂時記憶體裡可能是空的（剛開頁），但裝置上其實有作品：不說「還沒有」。
+              inner.appendChild(element("p", "user-library-empty", unreadable ? "讀不懂，先不列出。" : "還沒有自訂專長。"));
+            } else {
+              const list = element("ul", "user-library-items");
+              // dialog.close 在第一次畫的時候還是 AppDialog 的暫時函式：按下時才去拿。
+              items.forEach(item => list.appendChild(overviewItem(kind, item, { unreadable, close: result => dialog.close(result) })));
+              inner.appendChild(list);
+            }
+            if (kind === "feats") {
+              const tools = element("div", "user-library-kind__tools");
+              const add = element("button", "user-content-add", "＋新增自訂專長");
+              add.type = "button";
+              add.disabled = unreadable || items.length >= LIMITS.feats;
+              add.addEventListener("click", () => dialog.close("new"));
+              tools.appendChild(add);
+              if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", `最多 ${LIMITS.feats} 個自訂專長`));
+              inner.appendChild(tools);
+            }
+            group.append(summary, inner);
+            groups.appendChild(group);
           });
-          tools.replaceChildren();
-          const add = element("button", "user-content-add", "＋新增自訂專長");
-          add.type = "button";
-          add.disabled = unreadable || state.feats.length >= LIMITS.feats;
-          add.addEventListener("click", () => dialog.close("new"));
-          tools.appendChild(add);
-          if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", `最多 ${LIMITS.feats} 個自訂專長`));
-          const close = element("button", "app-dialog__button app-dialog__button--secondary user-content-manager__close", "關閉");
-          close.type = "button";
-          close.addEventListener("click", () => dialog.close(false));
-          tools.appendChild(close);
+          const focusTarget = focusedId && groups.querySelector(`[data-feat-id="${CSS.escape(focusedId)}"] .user-library-item__edit:not(:disabled)`);
+          focusTarget?.focus();
+          // 第一次畫時按鈕列還沒建好，由 actions 的 disabled 決定。
+          dialog.setActionDisabled?.(MERGE_ACTION_INDEX, unreadable);
         }
         render();
-        activeManager = { refresh: render };
-        body.prepend(banner);
-        body.append(list, tools);
+        activeOverview = { refresh: render };
+        body.append(banner, notes, groups);
       }
     });
   }
 
-  /** 數值頁「管理自訂專長」：清單 → 編輯 → 回到清單，直到玩家關閉清單。分享模式沒有這個入口。 */
-  async function openFeatManager(trigger = document.getElementById("user-feat-manage")) {
-    if (managing || globalScope.SHARE_MODE === true) return;
-    managing = true;
+  /** 選單「系統」區的「自訂內容」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
+  async function openLibraryOverview(trigger = document.getElementById("utility-menu-toggle")) {
+    if (overviewOpen || globalScope.SHARE_MODE === true) return;
+    overviewOpen = true;
     try {
       for (;;) {
-        const choice = await showManager(trigger);
+        const choice = await showOverview(trigger);
         if (choice === "new") await openFeatEditor(null, trigger);
         else if (choice?.edit) await openFeatEditor(choice.edit, trigger);
         else break;
       }
     } finally {
-      managing = false;
+      overviewOpen = false;
     }
+  }
+
+  // 「從 JSON 檔加入」失敗的說明（都沒有加入任何東西）。
+  function mergeFailureMessage(outcome) {
+    const nothing = "這次沒有加入任何東西。";
+    switch (outcome?.reason) {
+      case "noLibrary":
+        return { title: "這個檔案沒有自訂內容",
+          message: `這個檔案裡沒有可以加入的自訂內容（舊版網站匯出的檔案，或自訂內容讀不懂時匯出的檔案都會這樣）。${nothing}\n\n「從 JSON 檔加入」只加入作品、不換角色；要換成檔案裡的角色，請用選單「角色資料」的「匯入JSON」。` };
+      case "newerFile":
+        return { title: "無法從這個檔案加入", message: `這個檔案是較新版本的網站存的，這個頁面讀不了；請重新整理頁面，或改用最新的網站／離線檔。${nothing}` };
+      case "limit": {
+        const label = kindLabel(outcome.kind);
+        const total = outcome.limit + outcome.over;
+        return { title: `無法加入：自訂${label}會超過上限`,
+          message: `這台裝置已經有 ${outcome.current} 個自訂${label}，檔案裡有 ${total - outcome.current} 個新的；全部加入會有 ${total} 個，超過上限 ${outcome.limit} 個。\n\n請先刪掉 ${outcome.over} 個用不到的自訂${label}，再加入一次。${nothing}` };
+      }
+      case "storage":
+        return { title: "無法加入", message: `瀏覽器的儲存空間可能已滿。${nothing}請先刪掉用不到的資料後再試。` };
+      case "unsupported":
+        return { title: "無法加入", message: `這個檔案裡有這一版網站還不能處理的${kindLabel(outcome.kind)}（和這台裝置上的編號相同、內容不同）。${nothing}請換上最新的網站再加入。` };
+      case "newer":
+      case "invalid":
+        if (libraryStatus !== "ok") return { title: "無法加入", message: `${STATUS_TEXT[libraryStatus].toast}${nothing}` };
+        break;
+      default:
+        break;
+    }
+    if (outcome?.reason === "invalidFile") {
+      return { title: "無法從這個檔案加入", message: `這不是角色卡匯出的 JSON 檔，或檔案已損壞、超過 2 MiB、裡面的自訂內容格式不正確。${nothing}` };
+    }
+    return { title: "無法加入", message: `原本的自訂內容沒有改變，請重試。${nothing}` };
+  }
+
+  // 加入的結果：加入了哪些（另存成新名稱的標出來）、略過幾個一模一樣的；角色沒有改變。
+  function showMergeResult(report) {
+    const renamed = new Map(report.renamed.filter(entry => entry.from !== entry.to).map(entry => [entry.id, entry]));
+    const added = report.added.length;
+    return globalScope.AppDialog.showContent({
+      title: added ? `已加入 ${added} 個自訂內容` : "沒有新的作品",
+      variant: "user-library-merge",
+      renderContent(body) {
+        if (added) {
+          const section = element("section", "user-library-result");
+          section.appendChild(element("h3", "user-library-result__title", "加入了這些作品："));
+          const list = element("ul", "user-library-list");
+          report.added.forEach(entry => {
+            const item = element("li");
+            const rename = renamed.get(entry.id);
+            if (rename) {
+              // 「夜行者 → 另存成 夜行者(2)」：一般的行內文字（複製或朗讀時中間有空格）。
+              item.append(document.createTextNode(`${rename.from} `), element("span", "user-library-renamed__arrow", "→ 另存成"),
+                document.createTextNode(" "), element("strong", "", rename.to));
+            } else {
+              item.appendChild(document.createTextNode(entry.name));
+            }
+            item.appendChild(element("small", "", `（${kindLabel(entry.kind)}）`));
+            list.appendChild(item);
+          });
+          section.appendChild(list);
+          if (renamed.size) section.appendChild(element("p", "user-library-group__note", "「另存成」：這台裝置已經有同名、內容不一樣的作品，兩個都留著，檔案裡的那個名稱後面加上編號。"));
+          body.appendChild(section);
+        }
+        if (report.skipped || !added) {
+          body.appendChild(element("p", "user-library-result__skipped", added ? `另外 ${report.skipped} 個和這台裝置上的一模一樣，略過。`
+            : report.skipped ? `檔案裡的 ${report.skipped} 個作品和這台裝置上的一模一樣，沒有加入任何東西。` : "這個檔案的自訂內容是空的，沒有可以加入的作品。"));
+        }
+        if (added) body.appendChild(element("p", "user-library-group__note", "角色沒有改變。要使用加入的作品，到原本選專長的地方選。"));
+      },
+      confirmLabel: "知道了"
+    });
+  }
+
+  /**
+   * 「從 JSON 檔加入」的結果（index.html 讀檔、照匯入預檢之後呼叫）：outcome 是 mergeLibrary() 的回傳，
+   * 或 { reason: "invalidFile" | "newerFile" | "noLibrary" }。成功時重列選單、總覽重畫；角色資料與 autosave 不動。
+   */
+  function showMergeOutcome(outcome) {
+    if (outcome?.ok) {
+      refreshSheet();
+      activeOverview?.refresh();
+      return showMergeResult(outcome);
+    }
+    const { title, message } = mergeFailureMessage(outcome);
+    return globalScope.AppDialog.showMessage({ title, message, confirmLabel: "知道了" });
   }
 
   globalScope.UserContent = Object.freeze({
@@ -3150,6 +3348,8 @@
     compareLibrary,
     clearLibrary,
     countLibrary,
+    libraryKinds,
+    kindLabel,
     librarySizes,
     watchStorage,
     lockWrites,
@@ -3163,7 +3363,8 @@
     rollUserDice,
     describeActionDice,
     renderUserActionDescription,
-    openFeatManager,
+    openLibraryOverview,
+    showMergeOutcome,
     openFeatEditor,
     // 給予與選擇的共用底層（專長；之後的子職能力、種族特質沿用）：
     // normalizeChoices／normalizeGrants／resolveGrants／summarizeGrants／cleanPicks／fillGrantNames／grantItemText 是純函式。
