@@ -225,11 +225,84 @@ async function main() {
     await validateEquipmentSearch(page);
     await validateArtificerCatalog(browser);
     await validateReferenceOnlySpells(browser, `http://127.0.0.1:${server.address().port}/?analytics=owner`);
+    await validateCustomSpellSearchAndScrolls(browser, `http://127.0.0.1:${server.address().port}/?analytics=owner`);
     assert.deepEqual(errors, [], "no browser errors");
     console.log("Search passed: search.js and inline syntax, compatibility APIs, class aliases including Warlock variants and Artificer (absent and fixture data), levels, ordering, full-text fallback, empty/clear, keyboard, narrow viewport, spell detail/focus, equipment catalogs/details/rule links/shop checkout and tour state restoration.");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
+  }
+}
+
+// 自創法術（16.2a）：搜尋與查閱列出（只有網站版，名稱加「(自創)」、排在同一環最後）；一般商店與魔法商店的法術卷軸可以買，
+// 卷軸存 spellId、環階照法術、施法資格照職業清單；卷軸算這個角色用到（分享帶這個法術）；刪除作品後卷軸留著。
+async function validateCustomSpellSearchAndScrolls(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await page.goto(url);
+    await page.locator("#legal-ack-btn").click();
+    const spellId = await page.evaluate(() => {
+      applyStateObject({ class: "wizard", level: "3", race: "human", background: "sage", "spellcasting-ability": "int" });
+      return UserContent.saveSpell({ nameZh: "星火彈", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
+        rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
+        concentration: false, description: "星火造成 1d6 光耀傷害", classes: ["sorcerer", "wizard"] }).spell.spellId;
+    });
+    await page.locator('[aria-controls="tab-spells"]').click();
+    await page.locator("#spell-search-fab").click();
+    const search = async query => {
+      await page.locator("#spell-search").fill(query);
+      await page.locator("#spell-search").press("Enter");
+      return page.locator("#spell-search-result-list > div").allInnerTexts();
+    };
+    assert.deepEqual(await search("星火"), ["(術法)一環-星火彈(自創)"], "keyword search lists the custom spell");
+    assert.equal(await page.locator("#spell-search-summary").textContent(), "找到 1 筆結果");
+    const firstRing = (await search("法師一環")).filter(text => text.includes("一環-"));
+    assert.equal(firstRing.at(-1), "(術法)一環-星火彈(自創)", "class search puts custom spells last in their ring");
+    // 查閱：照職業清單列在法師一環最後，只有網站版。
+    await page.locator("#spell-browse-button").click();
+    const dialog = page.getByRole("dialog", { name: "查閱法術", exact: true });
+    await dialog.locator("#spell-browse-class").selectOption("wizard");
+    await dialog.locator("#spell-browse-ring").selectOption("1");
+    assert.equal(await dialog.locator("#spell-browse-name option").last().innerText(), "星火彈(自創)");
+    await dialog.locator("#spell-browse-name").selectOption(spellId);
+    assert.match(await dialog.locator(".spell-browser-detail").innerText(), /星火造成 1d6 光耀傷害/);
+    assert.equal(await dialog.locator(".spell-browser-detail .spell-version__tab").count(), 0, "custom spells have no SRD version");
+    await dialog.locator("#spell-browse-class").selectOption("cleric");
+    assert.equal(await dialog.locator(`#spell-browse-name option[value="${spellId}"]`).count(), 0, "the class list decides where it appears");
+    await page.keyboard.press("Escape");
+    // 一般商店：卷軸的法術清單有它（排在最後，價格照環階）。
+    assert.deepEqual(await page.evaluate(() => { const options = EquipmentShop.getSpellOptions(1); return [options.at(-1).spellId, options.at(-1).nameZh]; }), [spellId, "星火彈"]);
+    // 魔法商店：選 1 環、選這個法術、獲得；物品欄存 spellId。
+    await page.evaluate(() => { const box = document.getElementById("magic-item-acquire"); box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true })); EquipmentShop.open({}); });
+    await page.locator(".equipment-shop__magic-toggle").click();
+    await page.locator('[data-magic-item-id="spell-scroll"] button').click();
+    const grant = page.locator('.app-dialog[data-variant="magic-item-grant"]');
+    await grant.locator("select").first().selectOption({ label: "1環" });
+    await grant.locator("select").nth(1).selectOption({ label: "星火彈(自創)" });
+    await grant.getByRole("button", { name: "獲得", exact: true }).click();
+    await grant.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    const scrollView = await page.evaluate(id => {
+      const entry = Inventory.getState().items.find(item => item.spellId === id);
+      return { entry: entry && { itemId: entry.itemId, name: entry.name, quantity: entry.quantity }, level: Inventory.getScrollSpellLevel(entry), scrollId: Inventory.getScrollSpellId(entry),
+        wizard: getSpellScrollAccess(id).allowed, usage: TabletopCustomSpells.getUsageLabels(id),
+        shared: (collectShareState().__userContent?.spells || []).map(spell => spell.spellId) };
+    }, spellId);
+    assert.deepEqual(scrollView, { entry: { itemId: "法術卷軸", name: "星火彈法術卷軸", quantity: 1 }, level: 1, scrollId: spellId, wizard: true,
+      usage: ["卷軸 1 張"], shared: [spellId] }, "custom spell scrolls keep the spellId, level, class access and count as used");
+    assert.equal(await page.evaluate(id => { applyStateObject({ ...collectStateObject(), class: "cleric" }); return getSpellScrollAccess(id).allowed; }, spellId), false,
+      "scroll access follows the class list");
+    // 刪除作品：卷軸留著（名稱照舊），對不到法術。
+    await page.evaluate(id => UserContent.removeSpell(id), spellId);
+    assert.deepEqual(await page.evaluate(id => { const entry = Inventory.getState().items.find(item => item.spellId === id); return [Boolean(entry), Inventory.getScrollSpellId(entry)]; }, spellId),
+      [true, ""], "deleting the work keeps the scroll");
+    assert.deepEqual(errors, []);
+    console.log("Custom spells in search, lookup and scroll shops: keyword/class search, lookup by class list, normal and magic shop scrolls, scroll level and access, share and deletion passed.");
+  } finally {
+    await page.close();
   }
 }
 

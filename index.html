@@ -123,8 +123,8 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261125-grants-choice">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261125-library-overview">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261125-grants-choice">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261125-custom-spells">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261125-custom-spells">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
@@ -143,25 +143,25 @@
   <script src="feat-content.generated.js?v=472eb42de3f0" defer></script>
   <script src="equipment-notes.js?v=20261124-spell-names" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261125-grants-choice" defer></script>
+  <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
-  <script src="action-panel.js?v=20261125-grants-choice" defer></script>
-  <script src="character-rules.js?v=20261125-grants-choice" defer></script>
+  <script src="action-panel.js?v=20261125-custom-spells" defer></script>
+  <script src="character-rules.js?v=20261125-custom-spells" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261125-library-overview" defer></script>
+  <script src="user-content.js?v=20261125-custom-spells" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261125-grants-choice" defer></script>
+  <script src="tabletop-mode.js?v=20261125-custom-spells" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
   <script src="tabletop-actions.js?v=20261125-weapon-switch" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261124-level-20-b3" defer></script>
-  <script src="tabletop-spells.js?v=20261124-attune4" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261125-custom-spells" defer></script>
+  <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261124-custom-feats" defer></script>
-  <script src="spellbook.js?v=20261124-level-20" defer></script>
-  <script src="spell-management.js?v=20261124-level-20" defer></script>
+  <script src="quick-build.js?v=20261125-custom-spells" defer></script>
+  <script src="spellbook.js?v=20261125-custom-spells" defer></script>
+  <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261125-user-library" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261125-grants-choice" defer></script>
@@ -566,17 +566,8 @@
           <div id="tabletop-spell-slots" class="spell-slot-grid tabletop-spell-slot-grid"></div>
         </section>
         <section class="tabletop-section" aria-labelledby="tabletop-selected-spells-title">
-          <div class="tabletop-section-heading tabletop-custom-spell-heading">
+          <div class="tabletop-section-heading">
             <h3 id="tabletop-selected-spells-title">已選法術</h3>
-            <div id="tabletop-custom-spells-tools" class="tabletop-custom-spell-tools">
-              <div id="tabletop-custom-spells-actions" class="tabletop-action-manager__toolbar-actions" hidden>
-                <button type="button" id="tabletop-custom-spells-add" class="tabletop-compact-button" aria-haspopup="dialog">新增自創法術</button>
-                <button type="button" id="tabletop-custom-spells-manage" class="tabletop-compact-button" aria-haspopup="dialog">管理自創法術</button>
-              </div>
-              <button type="button" id="tabletop-custom-spells-toggle" class="tabletop-custom-spell-gear" aria-expanded="false" aria-controls="tabletop-custom-spells-actions" aria-label="顯示自創法術選項">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-              </button>
-            </div>
           </div>
           <div id="tabletop-selected-spells" class="tabletop-spell-levels"></div>
         </section>
@@ -2384,7 +2375,8 @@ function getSpellNameIndex() {
       && spellNameIndex.getAllSpells === catalog.getAllSpells
       && spellNameIndex.getDisplayName === catalog.getDisplayName) return spellNameIndex;
   const aliases = new Map();
-  catalog.getAllSpells().forEach(spell => {
+  // 只有內建法術：自創法術的名稱不在職業頁的文字裡標成法術連結。
+  catalog.getAllSpells({ includeUser: false }).forEach(spell => {
     [spell.nameZh, spell.nameEn, catalog.getDisplayName(spell.spellId)].forEach(alias => {
       if (alias && !aliases.has(alias)) aliases.set(alias, spell.spellId);
     });
@@ -3279,11 +3271,11 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   globalThis.shield = globalThis.shield || [];
 </script>
 <script src="equipment-data.js?v=20261109-item-actions" defer></script>
-<script src="search.js?v=20261124-high-spells" defer></script>
-<script src="equipment-shop.js?v=20261111-magic-toggle" defer></script>
-<script src="inventory.js?v=20261124-attune4" defer></script>
+<script src="search.js?v=20261125-custom-spells" defer></script>
+<script src="equipment-shop.js?v=20261125-custom-spells" defer></script>
+<script src="inventory.js?v=20261125-custom-spells" defer></script>
 <script src="inventory-ui.js?v=20261124-unarmed" defer></script>
-<script src="magic-item-shop.js?v=20261124-scrolls-9" defer></script>
+<script src="magic-item-shop.js?v=20261125-custom-spells" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -3901,7 +3893,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261124-unarmed"></script>
+<script src="pdf-launcher.js?v=20261125-custom-spells"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -5782,7 +5774,7 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261124-level-20-b5"></script>
+<script src="sheet-spells.js?v=20261125-custom-spells"></script>
 <script src="rule-tips.js?v=20261124-spell-names"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
@@ -6027,7 +6019,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入，避免舊版網頁讀錯後覆寫存檔。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 4;
+const CHARACTER_STATE_VERSION = 5;
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
@@ -6102,6 +6094,110 @@ function migrateSecretCharacter(data) {
   }
   return result;
 }
+// 第 4 版以前自創法術放在跑團偏好（__tabletopActionPreferences.customSpells），作品和角色的選擇（出現在法術清單、列為準備、
+// 跑團隱藏）存在一起；第 5 版起作品在自訂內容庫（__userContent.spells，職業清單先設成全部施法職業），選擇存在角色的法術資料。
+// 轉換表（規劃第 16.5 節，由上往下第一個符合的就用）：列為準備 → 這個角色已準備（目前職業不能準備那一環時改成下一列）；
+// 出現在法術清單，或沒出現但跑團沒隱藏 → 額外法術（舊資料，__spellManagement.legacyCustomSpellIds，不占名額、只能移除）；
+// 沒出現也隱藏 → 只進內容庫。法師準備的一環以上法術一併寫進法術書。存檔版本轉換（JSON、分享）與本機搬家共用這幾個函式。
+const LEGACY_CUSTOM_SPELL_CLASSES = Object.freeze(["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"]);
+const LEGACY_CUSTOM_SPELL_DROPPED_KEYS = Object.freeze(["version", "hidden", "showOnSheet", "countsAsPrepared"]);
+const LEGACY_CUSTOM_SPELL_SHORT_TEXT = Object.freeze(["nameZh", "castingTimeText", "rangeText", "materials", "durationText"]);
+const LEGACY_CUSTOM_SPELL_LIMIT = 50;
+// 舊的跑團偏好自創法術（已通過舊格式的檢查）→ 內容庫的一筆：拿掉角色的選擇，職業清單是全部施法職業；
+// 舊格式沒擋控制字元，這裡拿掉（短欄位的換行換成空格），內容庫的檢查才收得下。
+function legacyCustomSpellToLibraryRecord(spell) {
+  const record = {};
+  Object.entries(spell).forEach(([key, value]) => {
+    if (LEGACY_CUSTOM_SPELL_DROPPED_KEYS.includes(key)) return;
+    if (typeof value === "string") {
+      const text = value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
+      record[key] = LEGACY_CUSTOM_SPELL_SHORT_TEXT.includes(key) ? text.replace(/[\n\t]+/g, " ").trim() : text.trim();
+    } else record[key] = value;
+  });
+  record.classes = [...LEGACY_CUSTOM_SPELL_CLASSES];
+  return record;
+}
+// 名稱撞到時加遞增的「(2)」「(3)」（同內容庫的規則）。
+function numberLegacyCustomSpellName(name, taken) {
+  const base = name.replace(/\((\d{1,3})\)$/, "");
+  for (let number = 2; number < 1000; number += 1) if (!taken.has(`${base}(${number})`)) return `${base}(${number})`;
+  return name;
+}
+// 把轉好的作品併進資料裡的內容庫（沒有就建一份）：同編號的已經有了就用內容庫那一筆；名稱和內建法術或其他自創法術相同時加編號。
+function mergeLegacyCustomSpellsIntoLibrary(library, records) {
+  const base = library && typeof library === "object" && !Array.isArray(library) ? library : { version: 1 };
+  const spells = Array.isArray(base.spells) ? [...base.spells] : [];
+  const ids = new Set(spells.map(spell => spell?.spellId));
+  const names = new Set(spells.map(spell => spell?.nameZh));
+  records.forEach(record => {
+    if (ids.has(record.spellId) || spells.length >= LEGACY_CUSTOM_SPELL_LIMIT) return;
+    const copy = { ...record };
+    if (names.has(copy.nameZh) || window.SpellCatalog?.resolveSpellId?.(copy.nameZh)) copy.nameZh = numberLegacyCustomSpellName(copy.nameZh, names);
+    ids.add(copy.spellId);
+    names.add(copy.nameZh);
+    spells.push(copy);
+  });
+  return { ...base, version: Number.isInteger(base.version) ? base.version : 1, spells };
+}
+// 列為準備的舊法術能不能照一般法術準備：目前職業有法表，且這個等級開放那一環（戲法要有戲法名額）；手動管理不限。
+function canPrepareLegacyCustomSpell(classEntry, spellLevel, manual) {
+  if (!classEntry || !LEGACY_CUSTOM_SPELL_CLASSES.includes(classEntry.classId)) return false;
+  if (manual) return true;
+  return spellLevel === 0 ? (window.getClassCantripLimit?.(classEntry.classId, classEntry.level) || 0) > 0
+    : window.classCanAccessSpellLevel?.(classEntry.classId, classEntry.level, spellLevel) === true;
+}
+// 角色的選擇（照上面的轉換表）：重做也沒關係，已經有的項目不重複加。法術資料不是第 2 版（很舊的存檔）時角色不動，作品照樣進內容庫。
+// idMap：作品編號在內容庫被換掉時（本機搬家，同編號不同內容）的對照。
+function applyLegacyCustomSpellSelections(data, legacySpells, idMap = new Map()) {
+  const management = data.__spellManagement;
+  if (!management || typeof management !== "object" || Array.isArray(management) || Number(management.version) < 2) return data;
+  const manual = management.manual === true;
+  const entries = Array.isArray(management.entries) ? [...management.entries] : [];
+  const legacyIds = Array.isArray(management.legacyCustomSpellIds) ? [...management.legacyCustomSpellIds] : [];
+  // 兼職預備：職業與等級經共用函式（character-rules.js）取得，現在清單只有一筆。
+  const [classEntry] = window.getCharacterClassEntries?.(data) || [];
+  let book = data.__wizardSpellbook && typeof data.__wizardSpellbook === "object" && !Array.isArray(data.__wizardSpellbook)
+    ? { ...data.__wizardSpellbook } : null;
+  let bookChanged = false;
+  const addToBook = spellId => {
+    book ||= { version: 2, spellIds: [], wizardSpellIds: [], manualSpellIds: [] };
+    const key = Number(book.version) >= 2 ? (manual ? "manualSpellIds" : "wizardSpellIds") : "spellIds";
+    const ids = Array.isArray(book[key]) ? [...book[key]] : [];
+    if (ids.includes(spellId)) return;
+    book[key] = [...ids, spellId];
+    bookChanged = true;
+  };
+  const seen = new Set();
+  legacySpells.forEach(spell => {
+    const spellId = idMap.get(spell.spellId) || spell.spellId;
+    if (seen.has(spellId)) return;
+    seen.add(spellId);
+    if (spell.showOnSheet === true && spell.countsAsPrepared === true && canPrepareLegacyCustomSpell(classEntry, spell.level, manual)) {
+      const spellClass = classEntry.classId;
+      if (!entries.some(entry => entry?.spellId === spellId && !entry?.spellSource && String(entry?.spellClass || "") === spellClass)) {
+        entries.push({ spellId, level: spell.level, spellClass });
+      }
+      if (spellClass === "wizard" && spell.level >= 1) addToBook(spellId);
+    } else if (spell.showOnSheet === true || spell.hidden !== true) {
+      if (!legacyIds.includes(spellId) && legacyIds.length < LEGACY_CUSTOM_SPELL_LIMIT) legacyIds.push(spellId);
+    }
+  });
+  const result = { ...data, __spellManagement: { ...management, entries, ...(legacyIds.length ? { legacyCustomSpellIds: legacyIds } : {}) } };
+  if (bookChanged) result.__wizardSpellbook = book;
+  return result;
+}
+// 4 → 5：資料裡（JSON、分享連結）的 __tabletopActionPreferences.customSpells 轉進 __userContent.spells 與角色的法術選擇，
+// 並從跑團偏好拿掉。沒有這個欄位的資料（autosave 不帶跑團偏好）只換版本號。
+function migrateLegacyCustomSpells(data) {
+  const preferences = data.__tabletopActionPreferences;
+  if (!preferences || typeof preferences !== "object" || Array.isArray(preferences) || !Object.hasOwn(preferences, "customSpells")) return data;
+  const { customSpells, ...restPreferences } = preferences;
+  const result = { ...data, __tabletopActionPreferences: restPreferences };
+  const legacy = window.TabletopMode?.logic?.normalizeCustomTabletopSpells?.(customSpells) || [];
+  if (!legacy.length) return result;
+  result.__userContent = mergeLegacyCustomSpellsIntoLibrary(result.__userContent, legacy.map(legacyCustomSpellToLibraryRecord));
+  return applyLegacyCustomSpellSelections(result, legacy);
+}
 // 第 n 項把第 n 版轉成第 n+1 版：回傳新物件，不改傳入的資料。
 const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 0 → 1：只多了版本號，內容不變。
@@ -6112,7 +6208,9 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 號碼保留，因為已有存檔與分享連結寫了第 3 版，退回 2 會被當成較新版本而讀不到。
   data => data,
   // 3 → 4：「秘」統一寫作「祕」，技能「奧祕」的欄位 id、自訂背景技能與祕銀護甲、探祕魔杖的裝備值換成新字。
-  migrateSecretCharacter
+  migrateSecretCharacter,
+  // 4 → 5：自創法術從跑團偏好搬進自訂內容庫與角色的法術選擇（規劃第 16.5 節）。
+  migrateLegacyCustomSpells
 ]);
 function isUsedCountCheckbox(el) {
   return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
@@ -6280,11 +6378,19 @@ function validateCharacterState(data) {
       throw new TypeError("角色資料包含無效值");
     }
   }
+  // 自創法術：第 5 版以前在跑團偏好（照舊格式檢查，轉換時搬進內容庫）；第 5 版起在內容庫，資料還帶 customSpells 就整份拒絕。
   const customSpells = data.__tabletopActionPreferences?.customSpells;
-  if (customSpells !== undefined && (!Array.isArray(customSpells)
+  if (customSpells !== undefined && (getCharacterStateVersion(data) >= 5 || !Array.isArray(customSpells)
       || !window.TabletopMode?.logic?.normalizeCustomTabletopSpells
       || window.TabletopMode.logic.normalizeCustomTabletopSpells(customSpells).length !== customSpells.length)) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
+  }
+  // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
+  const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
+  if (legacyCustomSpellIds !== undefined && (!Array.isArray(legacyCustomSpellIds) || legacyCustomSpellIds.length > LEGACY_CUSTOM_SPELL_LIMIT
+      || new Set(legacyCustomSpellIds).size !== legacyCustomSpellIds.length
+      || !legacyCustomSpellIds.every(id => typeof id === "string" && /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/.test(id)))) {
+    throw new TypeError("額外法術（舊資料）格式不正確");
   }
   // 自訂內容（JSON 是整個內容庫、分享是用到的作品）：任何一項不合格（格式、ID、字數或數量超過上限）就整份拒絕，不覆寫原存檔；
   // 內容庫版本比這個頁面認得的新時，照存檔版本較新的方式提示。
@@ -6645,9 +6751,9 @@ function collectShareState() {
   if (data.class === "druid" && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
   else delete data.druid;
   data.__shareStateVersion = SHARE_STATE_VERSION;
-  // 跑團自訂動作、隱藏按鈕、戰鬥筆記與自創法術隨連結分享；全空時省略，不讓網址變長。頭像不分享。
+  // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享；全空時省略，不讓網址變長。頭像不分享。自創法術在內容庫（__userContent，只帶用到的）。
   const actionPreferences = window.TabletopMode?.getTabletopActionPreferences?.();
-  const hasActionPreferences = Boolean(actionPreferences && (actionPreferences.customActions.length || actionPreferences.customSpells?.length
+  const hasActionPreferences = Boolean(actionPreferences && (actionPreferences.customActions.length
     || actionPreferences.hiddenKeys.length || actionPreferences.notes));
 
   Object.keys(data).forEach((id) => {
@@ -7490,7 +7596,8 @@ async function importStateFromJsonFile(file) {
     return;
   }
   // 新版檔案（有 __userContent）整塊取代內容庫，有作品會被移除或改變時先確認；沒有 __userContent 的舊版檔案只加入。
-  const replacesLibrary = Object.hasOwn(migrated, "__userContent");
+  // 看轉換前的檔案：第 4 版以前的自創法術轉換後也放在 __userContent，但那是舊版檔案，只加入。比對內容用轉換後的資料。
+  const replacesLibrary = Object.hasOwn(data, "__userContent");
   if (window.UserContent) {
     if (replacesLibrary) {
       const diff = window.UserContent.compareLibrary(migrated.__userContent);
@@ -7622,6 +7729,48 @@ function mergeLegacyAutosaveUserContent() {
   } catch (_error) { /* 損壞的存檔照原本的流程停止還原。 */ }
 }
 
+// 本機搬家（規劃 16.5）：autosave 不帶跑團偏好，所以本機那一格的舊自創法術另外搬：
+// 1. 併進內容庫（mergeLibrary：同編號同內容略過，同編號不同內容另存新編號）；2. 寫進目前角色（直接改 autosave 的字串：
+// 解析、轉到目前版本、照轉換表加項目、驗證、寫回，還原角色時就有新選擇）；3. 最後才從跑團偏好拿掉 customSpells。
+// 三步不是一次寫完，所以設計成重做也沒關係（同內容略過、已有的項目不重複加）；任一步失敗就停在那裡，下次開頁重做。分享頁不做。
+function migrateLocalLegacyCustomSpells() {
+  if (SHARE_MODE || !window.UserContent || !window.TabletopMode?.logic?.normalizeCustomTabletopSpells) return false;
+  let preferences;
+  try {
+    const raw = window.dndStorage.getItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY);
+    preferences = raw ? JSON.parse(raw) : null;
+  } catch (_error) { return false; }
+  if (!preferences || typeof preferences !== "object" || Array.isArray(preferences) || !Object.hasOwn(preferences, "customSpells")) return false;
+  const legacy = window.TabletopMode.logic.normalizeCustomTabletopSpells(preferences.customSpells);
+  const idMap = new Map();
+  if (legacy.length) {
+    const merged = window.UserContent.mergeLibrary({ version: 1, spells: legacy.map(legacyCustomSpellToLibraryRecord) });
+    if (!merged.ok) {
+      console.warn("自創法術搬進自訂內容失敗，下次開頁再試：", merged.reason);
+      return false;
+    }
+    merged.renamed.filter(entry => entry.kind === "spells" && entry.sourceId !== entry.id).forEach(entry => idMap.set(entry.sourceId, entry.id));
+    const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
+    if (raw) {
+      try {
+        const current = migrateCharacterState(parseCharacterStateJson(raw));
+        const next = applyLegacyCustomSpellSelections(current, legacy, idMap);
+        validateCharacterState(next);
+        if (next !== current && !window.dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
+      } catch (error) {
+        console.warn("自創法術寫進目前角色失敗，下次開頁再試：", error);
+        return false;
+      }
+    }
+  }
+  const { customSpells: _moved, ...rest } = preferences;
+  if (!window.dndStorage.setItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY, JSON.stringify(rest))) {
+    console.warn("無法從跑團偏好拿掉已搬走的自創法術，下次開頁再試。");
+    return false;
+  }
+  return true;
+}
+
 function restoreAllFields() {
   if (SHARE_MODE) return;
   let completedImportData = null;
@@ -7664,7 +7813,7 @@ function restoreAllFields() {
         window.SpellManagement?.clearMemories();
         window.ClassOptionMemory?.clearMemories();
         // 內容庫：新版檔案整塊取代（新版頁面確認過才有 libraryConfirmed；沒有標記的暫存改成只加入）；
-        // 沒有 __userContent 的舊版檔案只加入，這一步沒有要加的（自創法術的轉換在之後的版本）。
+        // 沒有 __userContent 的舊版檔案只加入：第 4 版以前的自創法術經存檔版本轉換變成 __userContent.spells，在這裡併進來。
         if (window.UserContent && Object.hasOwn(imported, "__userContent")) {
           const written = staged.libraryConfirmed === true ? window.UserContent.replaceLibrary(imported.__userContent)
             : window.UserContent.mergeLibrary(imported.__userContent);
@@ -7673,7 +7822,8 @@ function restoreAllFields() {
           libraryTouched = true;
         }
         window.UserContent?.load();
-        // 自創法術還在跑團偏好裡，要在還原角色前就緒：跑團偏好先還原（和分享頁的順序一致）。
+        // 跑團偏好（自訂按鈕、隱藏按鈕、戰鬥筆記）先還原、再還原角色，和分享頁一致（規劃 21.5：自創法術搬進內容庫後，
+        // 兩者互不依賴，維持原本的順序；匯入完成後整頁重新載入）。
         restoreImportedTabletopSettings(imported);
         jsonImportInProgress = true;
         applyStateObject(imported);
@@ -8338,7 +8488,8 @@ window.addEventListener("DOMContentLoaded", async function() {
   // 分享頁的內容庫只在頁面記憶體（dndStorage），放進連結帶來的作品；看的人本機的內容庫不讀不寫。鎖定後（ShareReadonly）不能再寫。
   window.UserContent?.replaceLibrary(sharedState.__userContent);
   window.UserContent?.load();
-  // 自創法術還在跑團偏好裡、會進法術清單，要在還原角色前就緒；沒帶這些資料的舊連結從空白開始。
+  // 跑團偏好先還原、再還原角色（和 JSON 匯入一致，規劃 21.5）；沒帶這些資料的舊連結從空白開始。
+  // 舊連結的自創法術已在轉換時變成 __userContent.spells，上面放進頁面記憶體的內容庫。
   window.TabletopMode?.restoreSharedActionPreferences?.(sharedState.__tabletopActionPreferences);
   applyStateObject(sharedState);
   lockShareModeIdentitySelects();
@@ -8369,6 +8520,8 @@ window.addEventListener("DOMContentLoaded", async function() {
     // 自訂內容依裝置上的內容庫掛上（還原角色之前）；開發中的本機 autosave 帶著舊 __userContent 時，內容庫是空的就併入一次。
     window.UserContent?.load();
     mergeLegacyAutosaveUserContent();
+    // 本機搬家：跑團偏好裡舊的自創法術搬進內容庫與目前角色（排在處理待匯入的 JSON 與還原角色之前）。
+    migrateLocalLegacyCustomSpells();
     window.UserContent?.watchStorage();
     restoreAllFields();
   }
@@ -8428,7 +8581,7 @@ window.addEventListener("DOMContentLoaded", async function() {
           + "• 各職業的選項與法術記憶（含手動法術）\n"
           + "• 快速創角進度與購點紀錄\n"
           + "• 跑團模式的按鈕顯示設定與介面狀態\n\n"
-          + "冒險日誌、擲骰紀錄會保留。自訂專長預設保留，下一個角色還能選用。\n"
+          + "冒險日誌、擲骰紀錄會保留。自訂內容（自訂專長、自創法術）預設保留，下一個角色還能選用。\n"
           + "此操作無法復原，建議先匯出 JSON 備份。",
         renderContent: libraryCounts || libraryUnreadable ? body => {
           const box = document.createElement("div");

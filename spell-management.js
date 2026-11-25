@@ -5,6 +5,14 @@
   const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
   const CLASS_IDS = new Set(["barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"]);
   let manual = false, players = [], sources = [], freeUses = {}, memories = null;
+  // 舊資料的「額外法術」（__spellManagement.legacyCustomSpellIds）：跑團偏好時代不占名額的自創法術，存檔第 5 版轉換時寫進來。
+  // 不占名額、只能移除不能新增；不進職業記憶，換職業、切換手動管理都保留。
+  let legacy = [];
+  const LEGACY_LIMIT = 50;
+  const LEGACY_SOURCE = "legacy-custom";
+  const LEGACY_ID_PATTERN = /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/;
+  const normalizeLegacyIds = value => [...new Set((Array.isArray(value) ? value : [])
+    .filter(id => typeof id === "string" && LEGACY_ID_PATTERN.test(id)))].slice(0, LEGACY_LIMIT);
   let ownerClass = "", activeClass = "", activeLevel = "", activeBackground = "", activeRace = "";
   let switching = false, replaying = false, restoring = false, batchDepth = 0;
   let pendingData = null, migrationPending = false, migrationNotice = false, hooks = {};
@@ -100,15 +108,30 @@
     return clone(options.availableOnly ? entries.filter(entry => isEntryAvailable(entry, options)) : entries);
   }
 
-  // Local custom spells are a projection, never part of players/sources or the
-  // character state serialized by getState(), class memories or sharing.
-  const getCustomEntries = () => globalScope.TabletopCustomSpells?.getSheetEntries() || [];
-  const getSheetEntries = (options = {}) => [...getEntries(options), ...getCustomEntries()];
+  // 額外法術（舊資料）的項目：和來源法術同形狀（spellSource、sourceKey、sourceLabel、sourceTag），不占名額。
+  // availableOnly 時只列內容庫還找得到的（找不到的只在準備法術視窗顯示，可以移除；不算施法、不進 PDF）。
+  function getLegacyEntries(options = {}) {
+    return legacy.flatMap(spellId => {
+      const spell = catalog()?.getSpell(spellId);
+      if (options.availableOnly && !spell) return [];
+      return [{ spellId, level: spell?.level ?? 0, spellClass: "", spellSource: LEGACY_SOURCE, sourceKey: `${LEGACY_SOURCE}:${spellId}`,
+        sourceLabel: "額外法術（舊資料）", sourceTag: "額外法術（舊資料）", legacyCustomSpell: true }];
+    });
+  }
+  const getSheetEntries = (options = {}) => [...getEntries(options), ...getLegacyEntries(options)];
   function getPreparationCounts(entries = players, options = {}) {
-    const available = entries.filter(entry => !entry.spellSource && isEntryAvailable(entry, options));
-    const counted = [...available, ...getCustomEntries().filter(entry => entry.countsAsPrepared)];
+    const counted = entries.filter(entry => !entry.spellSource && isEntryAvailable(entry, options));
     return { cantrips: counted.filter(entry => Number(entry.level) === 0).length,
       prepared: counted.filter(entry => Number(entry.level) > 0).length };
+  }
+  // 移除額外法術（準備法術視窗取消勾選後儲存、刪除自創法術時）：ids 是要留下的；分享模式照職業表不能換時擋下。
+  function setLegacySpellIds(ids, options = {}) {
+    const next = normalizeLegacyIds(ids).filter(id => legacy.includes(id));
+    if (next.length === legacy.length) return true;
+    if (shareBlocksSpellChange(1)) return false;
+    legacy = next;
+    if (options.sync !== false) changed({ players: true });
+    return true;
   }
 
   function readMemories() {
@@ -382,6 +405,7 @@
     sources = []; freeUses = saved?.freeUses && typeof saved.freeUses === "object" ? Object.fromEntries(Object.entries(saved.freeUses)
       .map(([key, uses]) => [key, Array.isArray(uses) ? clone(uses) : Array.from({ length: Math.max(0, Math.min(64, Number(uses) || 0)) }, () => true)])) : {};
     applyClassFeatureChoices(saved?.classFeatureCantrips || data.__classFeatureCantrips || {});
+    legacy = normalizeLegacyIds(saved?.legacyCustomSpellIds);
     (Array.isArray(data.__retainedSpells) ? data.__retainedSpells : []).forEach(item => {
       const input = getClassFeatureCantripControl(item?.key);
       if (input && !input.value && Number.isInteger(item.index)) input.value = String(data[`${item.areaId}-spell-${item.index}`] || "");
@@ -472,7 +496,9 @@
     return { version: VERSION, manual, entries: getEntries().map(entry => ({ ...entry, unavailable: !isEntryAvailable(entry) })),
       // 已用次數（0 省略）；頁面上與本機職業記憶仍是逐格的勾選狀態。
       freeUses: Object.fromEntries(Object.entries(currentFreeUses()).map(([key, uses]) => [key, uses.filter(used => used === true).length]).filter(([, used]) => used > 0)),
-      classFeatureCantrips: collectClassFeatureCantrips() };
+      classFeatureCantrips: collectClassFeatureCantrips(),
+      // 空的時候不寫。
+      ...(legacy.length ? { legacyCustomSpellIds: [...legacy] } : {}) };
   }
   function refreshVisibility() {
     globalScope.syncManualSpellSourceControls?.();
@@ -499,21 +525,19 @@
   }
   globalScope.SpellManagement = Object.freeze({ version: VERSION, storageKeys: Object.freeze([MEMORY_KEY, NOTICE_KEY]),
     configure(options = {}) { hooks = { ...hooks, ...options }; }, isManual: () => manual, isSwitching: () => switching, canManage, getLimits,
-    normalizeEntry, normalizeEntries, entryKey, getEntries, getCustomEntries, getSheetEntries, getPreparationCounts,
+    normalizeEntry, normalizeEntries, entryKey, getEntries, getLegacyEntries, getSheetEntries, getPreparationCounts,
+    getLegacySpellIds: () => [...legacy], setLegacySpellIds, legacySource: LEGACY_SOURCE,
+    // 法術目錄的自創法術換了（內容庫寫入、其他分頁改了內容庫）：法術頁、準備視窗、跑團等聽 spellmanagementchange 重畫。
+    notifyCatalogChange() {
+      hooks.onChange?.({ customSpells: true });
+      globalScope.dispatchEvent(new CustomEvent("spellmanagementchange", { detail: { customSpells: true } }));
+    },
     getPlayerEntries: () => clone(players), getSourceEntries: () => manual ? [] : clone(sources),
     setPlayerEntries, replaceSources, addPlayerSpell, removePlayerSpell, getAvailabilityReason, isEntryAvailable, getFreeUse, setFreeUse, getFreeUseFlags: () => currentFreeUses(),
     getState, beforeApplyState, restoreState, finishRestore, clearMemories, setManual, confirmManual, previewMode, showMigrationNotice,
     canPersistCurrentState: () => !migrationPending,
     beginRestoreBatch, endRestoreBatch, withRestoreBatch, collectClassFeatureCantrips, getClassFeatureCantripControl, refreshVisibility });
   document.addEventListener("change", changeCharacterSelection, true);
-  let customSignature = "";
-  globalScope.addEventListener("tabletopactionpreferenceschange", event => {
-    const signature = JSON.stringify(event.detail?.customSpells || []);
-    if (signature === customSignature) return;
-    customSignature = signature;
-    hooks.onChange?.({ customSpells: true });
-    globalScope.dispatchEvent(new CustomEvent("spellmanagementchange", { detail: { customSpells: true } }));
-  });
   document.addEventListener("DOMContentLoaded", () => {
     syncActiveSelection(); if (!ownerClass && CLASS_IDS.has(activeClass)) ownerClass = activeClass;
     refreshVisibility();

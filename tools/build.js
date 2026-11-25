@@ -86,6 +86,15 @@ function checkReservedUserPrefix(collections) {
   if (problems.length) throw new ContentError(`內建內容使用了保留前綴：\n- ${problems.join("\n- ")}`);
 }
 
+// 角色卡上的自創法術（內容庫，user-content.js）沿用已上線的 custom-spell- 前綴；內建法術的 ID 不得佔用。
+const USER_SPELL_PREFIX = "custom-spell-";
+
+function checkReservedUserSpellPrefix(spells) {
+  const problems = [...spells.values()].filter(spell => String(spell.id || "").startsWith(USER_SPELL_PREFIX))
+    .map(spell => `${spell.file || spell.id}：法術 ID「${spell.id}」不可以 ${USER_SPELL_PREFIX} 開頭（保留給角色卡上的自創法術）`);
+  if (problems.length) throw new ContentError(`內建法術使用了保留前綴：\n- ${problems.join("\n- ")}`);
+}
+
 function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
   // 怪物先載入：職業頁的 [[野獸名]] 提示框與「查看其他動物」清單讀取建置中的怪物內容（不讀舊的產生檔）。
@@ -101,6 +110,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const backgrounds = loadBackgrounds(classes, feats);
   const races = loadRaces();
   checkReservedUserPrefix({ classes, feats, backgrounds, races });
+  checkReservedUserSpellPrefix(spells);
   const idProblems = [
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),
     ...checkMonsterIdBaseline(monsters, { update: updateIdBaseline }),

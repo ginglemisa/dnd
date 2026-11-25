@@ -89,15 +89,29 @@
     "奇械": "artificer"
   };
   let spellSearchIndex = null;
+  let spellSearchRevision = -1;
+
+  // 自創法術（內容庫的使用者法術，16.2a：搜尋與查閱都列）：查閱用的形狀，classIds 是職業清單。只有網站版，沒有 SRD 版。
+  function getUserReferenceSpells() {
+    // 其他專案整合的目錄可能沒有 getAllSpells（只有查閱 API）：那時沒有自創法術。
+    return (SpellCatalog.getAllSpells?.() || []).filter(spell => spell.source === "user").map(spell => ({
+      spellId: spell.spellId, nameZh: spell.nameZh, nameEn: "", level: spell.level, playable: true,
+      classIds: SpellCatalog.getClassIds(spell.spellId), source: "user"
+    }));
+  }
+  const isUserReference = spell => spell?.source === "user";
 
   function initializeSpellSearchIndex() {
-    if (spellSearchIndex) return;
-    // 搜尋全部 SRD 法術：角色可用的法術也搜尋網站版說明；只供查閱的法術（沒有網站版；目前沒有）只搜尋名稱。
-    spellSearchIndex = SpellCatalog.getAllReferenceSpells().map(reference => {
+    const revision = SpellCatalog.getUserSpellRevision?.() ?? 0;
+    if (spellSearchIndex && revision === spellSearchRevision) return;
+    spellSearchRevision = revision;
+    // 搜尋全部 SRD 法術：角色可用的法術也搜尋網站版說明；只供查閱的法術（沒有網站版；目前沒有）只搜尋名稱。自創法術接在最後。
+    spellSearchIndex = [...SpellCatalog.getAllReferenceSpells(), ...getUserReferenceSpells()].map(reference => {
       const spell = SpellCatalog.getSpell(reference.spellId);
       return {
         spellId: reference.spellId,
         spell: spell || reference,
+        user: isUserReference(reference),
         levelKey: reference.level === 0 ? "cantrips" : String(reference.level),
         classKeys: [...reference.classIds],
         searchText: `${reference.nameZh}\n${reference.nameEn}\n${reference.nameZh} ${reference.nameEn}\n${spell?.desc || ""}`.toLowerCase()
@@ -144,16 +158,18 @@
     const matches = (spellSearchIndex || []).filter(match => classSearch
       ? match.classKeys.includes(classSearch.classId) && (!classSearch.levelKey || match.levelKey === classSearch.levelKey)
       : match.searchText.includes(keyword.toLowerCase()));
-    if (classSearch) matches.sort((a, b) => a.spell.level - b.spell.level || a.spell.nameEn.localeCompare(b.spell.nameEn, "en"));
+    // 自創法術排在同一環最後。
+    if (classSearch) matches.sort((a, b) => a.spell.level - b.spell.level || Number(a.user) - Number(b.user)
+      || (a.user && b.user ? 0 : a.spell.nameEn.localeCompare(b.spell.nameEn, "en")));
     const groupedMatches = new Map();
     matches.forEach(match => {
       const groupKey = `${match.levelKey}\u0000${match.spellId}`;
       const group = groupedMatches.get(groupKey);
       if (group) group.classKeys.push(...match.classKeys);
-      else groupedMatches.set(groupKey, { spellId: match.spellId, spell: match.spell, levelKey: match.levelKey, classKeys: [...match.classKeys] });
+      else groupedMatches.set(groupKey, { spellId: match.spellId, spell: match.spell, user: match.user, levelKey: match.levelKey, classKeys: [...match.classKeys] });
     });
     const fragment = document.createDocumentFragment();
-    groupedMatches.forEach(({ spellId, levelKey, classKeys }) => {
+    groupedMatches.forEach(({ spellId, user, levelKey, classKeys }) => {
       const row = document.createElement("div");
       row.className = "spell-search-result-item";
       row.setAttribute("role", "listitem");
@@ -163,10 +179,11 @@
       button.type = "button";
       button.className = "spell-search-result-name";
       const reference = SpellCatalog.getReferenceSpell(spellId);
+      // 名稱一律當文字顯示（自創法術的名稱是玩家寫的，getDisplayName 已加「(自創)」）。
       button.textContent = SpellCatalog.getDisplayName(spellId) || (reference ? `${reference.nameZh} ${reference.nameEn}` : "");
       button.setAttribute("aria-label", `查看${button.textContent}的法術詳情`);
-      // 只供查閱的法術只開詳情（SRD 版），不詢問是否準備。
-      button.addEventListener("click", () => reference?.playable
+      // 只供查閱的法術只開詳情（SRD 版），不詢問是否準備；自創法術和角色可用的內建法術一樣問要不要準備。
+      button.addEventListener("click", () => user || reference?.playable
         ? globalScope.autoPrepareSpellFromFeature(spellId, button)
         : globalScope.quickBuild?.openSpellDetail?.(reference, button));
       row.appendChild(button);
@@ -207,8 +224,8 @@
     const classSelect = createSelect("class", "職業");
     const ringSelect = createSelect("ring", "環位");
     const nameSelect = createSelect("name", "法術名稱");
-    // 全部 SRD 法術（戲法至九環）；只供查閱的法術只有 SRD 版詳情。
-    const allSpells = SpellCatalog.getAllReferenceSpells();
+    // 全部 SRD 法術（戲法至九環）；只供查閱的法術只有 SRD 版詳情。自創法術接在最後（只有網站版）。
+    const allSpells = [...SpellCatalog.getAllReferenceSpells(), ...getUserReferenceSpells()];
     const classes = new Set(allSpells.flatMap(spell => spell.classIds));
     classSelect.append(option("", "全部職業"), ...Object.entries(SPELL_SEARCH_CLASS_LABELS)
       .filter(([id]) => classes.has(id)).map(([id, label]) => option(id, label)));
@@ -241,9 +258,9 @@
       const previous = nameSelect.value;
       const spells = allSpells.filter(spell => (!classSelect.value || spell.classIds.includes(classSelect.value))
         && (!ringSelect.value || spell.level === Number(ringSelect.value)))
-        .sort((a, b) => a.level - b.level || a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
+        .sort((a, b) => a.level - b.level || Number(isUserReference(a)) - Number(isUserReference(b)) || a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
       nameSelect.replaceChildren(option("", spells.length ? "請選擇法術" : "此職業沒有該環位法術"),
-        ...spells.map(spell => option(spell.spellId, `${spell.nameZh} ${spell.nameEn}`)));
+        ...spells.map(spell => option(spell.spellId, isUserReference(spell) ? `${spell.nameZh}(自創)` : `${spell.nameZh} ${spell.nameEn}`)));
       nameSelect.disabled = spells.length === 0;
       nameSelect.value = spells.some(spell => spell.spellId === previous) ? previous : "";
       showDetail();

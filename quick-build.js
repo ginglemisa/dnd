@@ -2,6 +2,9 @@
   "use strict";
 
   const STORAGE_KEY = "dnd.quickBuildDraft.v1";
+  // 快速創角不列自創法術（內容庫的使用者法術；第 16.2a 節唯一的例外）：列清單一律帶這個選項。
+  // 放在最前面：載入草稿時（模組初始化）就會用到。
+  const NO_USER_SPELLS = Object.freeze({ includeUser: false });
   const DRAFT_VERSION = 12;
   const storage = window.dndStorage || {
     getItem(key) { try { return localStorage.getItem(key); } catch (_error) { return null; } },
@@ -900,8 +903,8 @@
       const spellClass = MAGIC_INITIATE_SPELL_CLASSES.has(savedFeatOptions.spellClass) && savedFeatOptions.spellClass !== blockedSpellClass
         ? savedFeatOptions.spellClass
         : "";
-      const cantrips = spellClass ? validSpellIds(SpellCatalog.getSpells(spellClass, "cantrips"), savedFeatOptions.cantrips, 2) : [];
-      const levelOneSpells = spellClass ? validSpellIds(SpellCatalog.getSpells(spellClass, "1"), savedFeatOptions.levelOneSpells, 1) : [];
+      const cantrips = spellClass ? validSpellIds(SpellCatalog.getSpells(spellClass, "cantrips", NO_USER_SPELLS), savedFeatOptions.cantrips, 2) : [];
+      const levelOneSpells = spellClass ? validSpellIds(SpellCatalog.getSpells(spellClass, "1", NO_USER_SPELLS), savedFeatOptions.levelOneSpells, 1) : [];
       const featOptions = { spellClass, cantrips, levelOneSpells };
       options = { ...options, featOptions };
       target.choices.raceOptions = options;
@@ -909,7 +912,7 @@
     const lineageOption = raceChoiceOption(key, options);
     const cantripChoice = lineageOption?.cantripChoice;
     if (cantripChoice) {
-      const validCantrip = canonicalSpell(options.cantrip)?.level === 0 && SpellCatalog.getSpells(cantripChoice.spellList, "cantrips").some(spell => spell.spellId === options.cantrip);
+      const validCantrip = canonicalSpell(options.cantrip)?.level === 0 && SpellCatalog.getSpells(cantripChoice.spellList, "cantrips", NO_USER_SPELLS).some(spell => spell.spellId === options.cantrip);
       if (!validCantrip) options = { ...options, cantrip: "" };
       target.choices.raceOptions = options;
     }
@@ -1057,7 +1060,7 @@
     addDerivedAcquisition(target, "spells", { id, spellId, name: record.nameZh, sourceType: "race", sourceId: key, source, content: { ...content, spellId } });
   }
 
-  function spellOptionsForBackground(key, level) { return SpellCatalog.getSpells(spellSourceForBackground(key), level); }
+  function spellOptionsForBackground(key, level) { return SpellCatalog.getSpells(spellSourceForBackground(key), level, NO_USER_SPELLS); }
   function selectedSpellForBackground(key, spellId, level) { return spellOptionsForBackground(key, level).find(spell => spell.spellId === spellId) || null; }
   function validSpellIds(entries, spellIds, limit) {
     const allowed = new Set((Array.isArray(entries) ? entries : []).map(spell => spell.spellId));
@@ -1375,9 +1378,9 @@
     ].filter(weapon => !meleeOnly || meleeNames.has(weapon.名稱)).map(weapon => [weapon.名稱, weapon.精通]);
   }
 
-  function levelOneSpellOptions(classId, level) { return SpellCatalog.getSpells(classId, level); }
+  function levelOneSpellOptions(classId, level) { return SpellCatalog.getSpells(classId, level, NO_USER_SPELLS); }
   function allSpellOptions(level, predicate = null) {
-    return SpellCatalog.getAllSpells().filter(spell => spell.level === (level === "cantrips" ? 0 : Number(level)) && SpellCatalog.getClassIds(spell.spellId).length && (!predicate || predicate(spell))).sort((a, b) => a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
+    return SpellCatalog.getAllSpells(NO_USER_SPELLS).filter(spell => spell.level === (level === "cantrips" ? 0 : Number(level)) && SpellCatalog.getClassIds(spell.spellId).length && (!predicate || predicate(spell))).sort((a, b) => a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
   }
   // 魔能祈喚的內文與可選等級取自契術師內容檔的附錄（class-features-ui.js 的 eldritchInvocations）。
   function getEldritchInvocation(label) {
@@ -1741,7 +1744,7 @@
     return spellSourceForBackground(draft.choices.background);
   }
 
-  function spellOptions(level) { return SpellCatalog.getSpells(spellSource(), level); }
+  function spellOptions(level) { return SpellCatalog.getSpells(spellSource(), level, NO_USER_SPELLS); }
 
   function selectedSpell(name, level) {
     return spellOptions(level).find(spell => spell.spellId === name) || null;
@@ -1934,8 +1937,8 @@
     const featOptions = isPlainObject(draft.choices.raceOptions.featOptions) ? draft.choices.raceOptions.featOptions : {};
     const spellClass = featOptions.spellClass || "";
     const blockedSpellClass = backgroundSpellList(draft.choices.background);
-    const cantrips = MAGIC_INITIATE_SPELL_CLASSES.has(spellClass) ? SpellCatalog.getSpells(spellClass, "cantrips") : [];
-    const levelOne = MAGIC_INITIATE_SPELL_CLASSES.has(spellClass) ? SpellCatalog.getSpells(spellClass, "1") : [];
+    const cantrips = MAGIC_INITIATE_SPELL_CLASSES.has(spellClass) ? SpellCatalog.getSpells(spellClass, "cantrips", NO_USER_SPELLS) : [];
+    const levelOne = MAGIC_INITIATE_SPELL_CLASSES.has(spellClass) ? SpellCatalog.getSpells(spellClass, "1", NO_USER_SPELLS) : [];
     const selectedCantrips = Array.isArray(featOptions.cantrips) ? featOptions.cantrips : ["", ""];
     return `<section class="quick-build-choice-panel"><h4>魔法學徒選項</h4><p class="quick-build-option-note">選一個職業的法術列表，從中學 2 個戲法和 1 個一環法術。</p><div class="quick-build-spell-fields"><div class="quick-build-field"><label for="quick-build-human-spell-class">法術列表</label><select id="quick-build-human-spell-class" data-human-spell-class><option value="">請選擇</option><option value="cleric"${spellClass === "cleric" ? " selected" : ""}${blockedSpellClass === "cleric" ? " disabled" : ""}>牧師${blockedSpellClass === "cleric" ? "（背景已選）" : ""}</option><option value="druid"${spellClass === "druid" ? " selected" : ""}>德魯伊</option><option value="wizard"${spellClass === "wizard" ? " selected" : ""}${blockedSpellClass === "wizard" ? " disabled" : ""}>法師${blockedSpellClass === "wizard" ? "（背景已選）" : ""}</option></select></div>${humanMagicSpellSelect("quick-build-human-cantrip-1", "戲法 1", cantrips, selectedCantrips[0], selectedCantrips[1])}${humanMagicSpellSelect("quick-build-human-cantrip-2", "戲法 2", cantrips, selectedCantrips[1], selectedCantrips[0])}${humanMagicSpellSelect("quick-build-human-level-one", "一環法術", levelOne, featOptions.levelOneSpells?.[0] || "")}</div></section>`;
   }
@@ -2004,7 +2007,7 @@
       fields.push(choiceSelect({ note: raceLineageNote(options.lineage) }));
       fields.push(raceSelect("skill", `${raceSkillTrait(key).name}：多熟練 1 項技能`, raceSkillChoices(key), { disabled: backgroundSkills, note: KNOWN_PROFICIENCY_NOTE }));
       const cantripChoice = raceChoiceOption(key, options)?.cantripChoice;
-      if (cantripChoice) fields.push(raceSelectWithDetail("cantrip", `${raceChoiceOption(key, options)?.label}：自選 1 個${CLASS_LABELS[cantripChoice.spellList]}戲法`, SpellCatalog.getSpells(cantripChoice.spellList, "cantrips").map(spell => spell.spellId), { showSpellView: true, formatOption: spellNameZh, note: `戲法是小型法術，想用幾次就用幾次。每次長休後，可以換成別的${CLASS_LABELS[cantripChoice.spellList]}戲法。` }));
+      if (cantripChoice) fields.push(raceSelectWithDetail("cantrip", `${raceChoiceOption(key, options)?.label}：自選 1 個${CLASS_LABELS[cantripChoice.spellList]}戲法`, SpellCatalog.getSpells(cantripChoice.spellList, "cantrips", NO_USER_SPELLS).map(spell => spell.spellId), { showSpellView: true, formatOption: spellNameZh, note: `戲法是小型法術，想用幾次就用幾次。每次長休後，可以換成別的${CLASS_LABELS[cantripChoice.spellList]}戲法。` }));
     }
     if (key === "gnome") {
       fields.push(choiceSelect({ note: raceLineageNote(options.lineage) }));
@@ -3065,7 +3068,7 @@
     return true;
   }
 
-  function fullMobileSpellName(classId, level, spellId) { return SpellCatalog.getSpells(classId, level).some(spell => spell.spellId === spellId) ? spellDisplayName(spellId) : ""; }
+  function fullMobileSpellName(classId, level, spellId) { return SpellCatalog.getSpells(classId, level, NO_USER_SPELLS).some(spell => spell.spellId === spellId) ? spellDisplayName(spellId) : ""; }
   function chooseMobileSpellClass(level, spellId, preferredClass = "") {
     const allowed = level === "cantrips" ? CLASS_ORDER.filter(id => !["barbarian", "fighter", "monk", "paladin", "ranger", "rogue"].includes(id)) : [...SPELLCASTER_CLASS_IDS];
     return [preferredClass, ...allowed].find((classId, index, values) => classId && values.indexOf(classId) === index && fullMobileSpellName(classId, level, spellId)) || "";
@@ -4020,7 +4023,7 @@
 
   function showRaceSpellDescription(field, trigger) {
     const select = ensureWizard().querySelector(`#quick-build-race-${field}`);
-    const spell = select?.value ? SpellCatalog.getSpells("wizard", "cantrips").find(entry => entry.spellId === select.value) || null : null;
+    const spell = select?.value ? SpellCatalog.getSpells("wizard", "cantrips", NO_USER_SPELLS).find(entry => entry.spellId === select.value) || null : null;
     openSpellDetail(spell, trigger);
   }
 

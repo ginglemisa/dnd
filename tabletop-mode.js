@@ -14,7 +14,8 @@
   const CUSTOM_TABLETOP_ACTION_DESCRIPTION_MAX = 600;
   const TABLETOP_ACTION_NOTES_MAX = 50000;
   const HIDDEN_TABLETOP_ACTION_LIMIT = 500;
-  const CUSTOM_SPELL_OPTIONS = Object.freeze({
+  // 自創法術的欄位選項：和內容庫（user-content.js，先載入）同一份；舊的跑團偏好自創法術（存檔第 5 版以前）也照這份檢查。
+  const CUSTOM_SPELL_OPTIONS = globalScope.UserContent?.SPELL_OPTIONS || Object.freeze({
     schools: Object.freeze(["防護", "咒法", "預言", "惑控", "塑能", "幻術", "死靈", "變化"]),
     castingTimes: Object.freeze({ action: "動作", bonus: "附贈動作", reaction: "反應", custom: "自訂" }),
     ranges: Object.freeze({ self: "自身", touch: "觸及", "30": "30 呎", "60": "60 呎", "120": "120 呎", emanation: "發散", custom: "自訂" }),
@@ -125,18 +126,17 @@
       return createDefaultTabletopActionPreferences();
     }
     const customActions = normalizeCustomTabletopActions(value.customActions);
-    const customSpells = normalizeCustomTabletopSpells(value.customSpells);
+    // 自創法術不再放在跑團偏好（存檔第 5 版起在自訂內容庫）：舊資料的 customSpells 由存檔版本轉換與本機搬家處理，這裡不收。
     return {
       version: TABLETOP_ACTION_PREFERENCES_VERSION,
       customActions,
-      ...(customSpells.length ? { customSpells } : {}),
       hiddenKeys: normalizeHiddenTabletopActionKeys(value.hiddenKeys, customActions),
       notes: String(value.notes ?? "").slice(0, TABLETOP_ACTION_NOTES_MAX)
     };
   }
 
-  // Separate, versioned records reserve stable references and explicit casting
-  // fields for future automation. They never enter the built-in SpellCatalog.
+  // 存檔第 5 版以前放在跑團偏好的自創法術（validateCharacterState 檢查舊資料、存檔版本轉換與本機搬家讀）。
+  // 第 5 版起作品在自訂內容庫（user-content.js 的 normalizeSpell），這裡只認舊格式。
   function normalizeCustomTabletopSpells(value) {
     if (!Array.isArray(value)) return [];
     const ids = new Set();
@@ -748,13 +748,25 @@
     }));
   }
 
+  // 本機那一格還留著舊的 customSpells（本機搬家還沒成功）時原樣帶著寫回，搬家之前改了別的偏好也不會弄丟；搬家成功後由搬家拿掉。
+  function readStoredLegacyCustomSpells() {
+    try {
+      const stored = globalScope.dndStorage?.getItem(TABLETOP_ACTION_PREFERENCES_KEY);
+      const parsed = stored ? JSON.parse(stored) : null;
+      return Array.isArray(parsed?.customSpells) && parsed.customSpells.length ? parsed.customSpells : null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
   function persistTabletopActionPreferences(value) {
     const normalized = normalizeTabletopActionPreferences(value);
     try {
       if (!globalScope.dndStorage?.setItem) return false;
+      const legacyCustomSpells = readStoredLegacyCustomSpells();
       const stored = globalScope.dndStorage.setItem(
         TABLETOP_ACTION_PREFERENCES_KEY,
-        JSON.stringify(normalized)
+        JSON.stringify(legacyCustomSpells ? { ...normalized, customSpells: legacyCustomSpells } : normalized)
       );
       if (stored === false) return false;
     } catch (_error) {
@@ -778,7 +790,6 @@
       customActions: Object.freeze(
         preferences.customActions.map(action => Object.freeze({ ...action }))
       ),
-      ...(preferences.customSpells?.length ? { customSpells: Object.freeze(preferences.customSpells.map(spell => Object.freeze({ ...spell }))) } : {}),
       hiddenKeys: Object.freeze([...preferences.hiddenKeys]),
       notes: preferences.notes
     });
@@ -789,30 +800,6 @@
     const normalizedNotes = String(notes ?? "").slice(0, TABLETOP_ACTION_NOTES_MAX);
     if (normalizedNotes === current.notes) return true;
     return persistTabletopActionPreferences({ ...current, notes: normalizedNotes });
-  }
-
-  function saveCustomTabletopSpell(spellId, values) {
-    if (globalScope.SHARE_MODE) return { ok: false, reason: "share" };
-    const current = getTabletopActionPreferencesState();
-    const spells = current.customSpells || [];
-    if (spellId && !spells.some(spell => spell.spellId === spellId)) return { ok: false, reason: "not-found" };
-    if (!spellId && spells.length >= 50) return { ok: false, reason: "limit" };
-    const id = spellId || createCustomTabletopActionId().replace(/^custom-action-/, "custom-spell-");
-    const record = { ...values, version: 1, spellId: id };
-    const next = spellId ? spells.map(spell => spell.spellId === spellId ? record : spell) : [...spells, record];
-    const customSpells = normalizeCustomTabletopSpells(next);
-    if (customSpells.length !== next.length) return { ok: false, reason: "invalid" };
-    if (!persistTabletopActionPreferences({ ...current, customSpells })) return { ok: false, reason: "storage" };
-    return { ok: true, spell: Object.freeze({ ...customSpells.find(spell => spell.spellId === id) }) };
-  }
-
-  function removeCustomTabletopSpell(spellId) {
-    if (globalScope.SHARE_MODE) return { ok: false, reason: "share" };
-    const current = getTabletopActionPreferencesState();
-    const spells = current.customSpells || [];
-    if (!spells.some(spell => spell.spellId === spellId)) return { ok: false, reason: "not-found" };
-    if (!persistTabletopActionPreferences({ ...current, customSpells: spells.filter(spell => spell.spellId !== spellId) })) return { ok: false, reason: "storage" };
-    return { ok: true };
   }
 
   function addCustomTabletopAction(action = {}) {
@@ -5883,8 +5870,6 @@
     setTabletopActionNotes,
     addCustomTabletopAction,
     customSpellOptions: CUSTOM_SPELL_OPTIONS,
-    saveCustomTabletopSpell,
-    removeCustomTabletopSpell,
     appendCustomDiceText,
     updateCustomTabletopAction,
     removeCustomTabletopAction,

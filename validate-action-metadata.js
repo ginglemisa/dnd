@@ -4460,89 +4460,121 @@ async function verifyTabletopSpellPanelLayout(browser, url) {
 async function verifyCustomSpellUi(browser, url) {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const page = await context.newPage();
-  await page.addInitScript(() => { try { if (localStorage.getItem("dnd.diceSystemEnabled.v1") === null) localStorage.setItem("dnd.diceSystemEnabled.v1", "false"); } catch {} });
+  await page.addInitScript(() => { try {
+    if (localStorage.getItem("dnd.diceSystemEnabled.v1") === null) localStorage.setItem("dnd.diceSystemEnabled.v1", "false");
+    localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
+  } catch {} });
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
+  // 自創法術（第 2 步）：作品在自訂內容庫，唯一入口是選單「自訂內容」總覽；和內建法術一樣準備後才出現在跑團。
+  const wizard = { class: "wizard", level: "5", race: "human", background: "sage", "spellcasting-ability": "int", int: "16",
+    __spellManagement: { version: 2, manual: false, entries: [] } };
   try {
     await page.goto(url);
     await page.locator("#legal-ack-btn").click();
-    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
-    const dialog = page.locator(".app-dialog");
+    await page.evaluate(state => applyStateObject(state), wizard);
+    const editor = page.locator('.app-dialog[data-variant="action-editor"]');
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    const dialog = page.locator(".app-dialog").last();
     const field = key => page.locator(`#tabletop-custom-spell-${key}`);
     const customCards = page.locator('#tabletop-selected-spells button[data-spell-id^="custom-spell-"]');
-    const gear = page.locator("#tabletop-custom-spells-toggle");
-    // Entry buttons stay collapsed behind the borderless gear on every load.
-    assert.equal(await page.locator("#tabletop-custom-spells-add").isVisible(), false);
-    assert.equal(await gear.getAttribute("aria-expanded"), "false");
-    assert.equal(await gear.evaluate(node => getComputedStyle(node).borderTopStyle === "none" || getComputedStyle(node).borderTopWidth === "0px"), true);
-    await gear.click();
-    assert.equal(await gear.getAttribute("aria-expanded"), "true");
-    await gear.click();
-    assert.equal(await page.locator("#tabletop-custom-spells-manage").isVisible(), false);
-    await gear.click();
-    await page.locator("#tabletop-custom-spells-add").click();
-    await dialog.getByRole("button", { name: "新增法術", exact: true }).click();
+    // 跑團法術頁的齒輪（新增／管理自創法術）已經拿掉。
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+    assert.equal(await page.locator("#tabletop-custom-spells-tools, #tabletop-custom-spells-toggle").count(), 0, "tabletop gear removed");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    const openOverview = async () => {
+      await page.evaluate(() => { UserContent.openLibraryOverview(); });
+      await overview.waitFor();
+    };
+    await openOverview();
+    const spellGroup = overview.locator('.user-library-kind[data-kind="spells"]');
+    assert.match(await spellGroup.locator("summary").innerText(), /法術\s*0 個（上限 50）/);
+    assert.match(await spellGroup.innerText(), /還沒有自創法術/);
+    await spellGroup.getByRole("button", { name: "＋新增自創法術", exact: true }).click();
+    await editor.waitFor();
+    // 新增時職業清單不預先勾。
+    assert.equal(await editor.locator('.tabletop-custom-spell-classes input:checked').count(), 0, "classes start unchecked");
+    assert.equal(await editor.locator('.tabletop-custom-spell-classes input[data-state-transient="true"]').count(), 8);
+    await editor.getByRole("button", { name: "新增法術", exact: true }).click();
     assert.equal(await field("nameZh").getAttribute("aria-invalid"), "true");
     assert.equal(await field("nameZh").evaluate(node => document.activeElement === node), true);
+    // 和內建法術同名擋下。
+    await field("nameZh").fill("魔法飛彈");
+    await field("description").fill("說明");
+    await editor.getByLabel("法師", { exact: true }).check();
+    await editor.getByRole("button", { name: "新增法術", exact: true }).click();
+    assert.match(await field("error").innerText(), /同名的內建法術/);
     await field("nameZh").fill("自創霜火 <img src=x>");
     await field("level").selectOption("2");
     await field("school").selectOption("塑能");
     await field("castingTime").selectOption("custom");
     await field("castingTimeText").fill("1 分鐘");
-    await dialog.getByLabel("儀式", { exact: true }).check();
+    await editor.getByLabel("儀式", { exact: true }).check();
     await field("rangeType").selectOption("emanation");
     await field("rangeFeet").fill("15");
     await field("duration").selectOption("custom");
     await field("durationText").fill("直到解除");
-    await dialog.getByLabel("需要專注", { exact: true }).check();
-    await dialog.getByLabel("M 材料", { exact: true }).check();
+    await editor.getByLabel("需要專注", { exact: true }).check();
+    await editor.getByLabel("M 材料", { exact: true }).check();
     await field("materials").fill("一塊冰晶 <script>alert(1)</script>");
     await field("description").fill("造成2D6+3火焰傷害");
     await field("description").press("Enter");
     await field("description").pressSequentially("1d2 1d200 0d6 101d6 1d7 1d6foo");
     await field("description").press("Enter");
     await field("description").pressSequentially("1d4 1d8 1d10 1d12 1d20 1d100");
-    assert.equal(await dialog.count(), 1, "Enter edits description without saving");
-    assert.equal(await customCards.count(), 0);
-    assert.equal(await field("countsAsPrepared").isVisible(), false);
-    await field("showOnSheet").check();
-    await field("countsAsPrepared").check();
-    await field("showOnSheet").uncheck();
-    assert.equal(await field("countsAsPrepared").isVisible(), false);
-    assert.equal(await field("countsAsPrepared").isChecked(), false);
-    await field("showOnSheet").check();
-    assert.equal(await field("countsAsPrepared").isChecked(), false);
-    await field("showOnSheet").uncheck();
+    assert.equal(await editor.count(), 1, "Enter edits description without saving");
+    // 沒勾職業不能存。
+    await editor.getByRole("button", { name: "全不選", exact: true }).click();
+    await editor.getByRole("button", { name: "新增法術", exact: true }).click();
+    assert.equal(await editor.locator(".tabletop-custom-spell-classes").getAttribute("aria-invalid"), "true");
+    assert.match(await field("error").innerText(), /至少勾一個職業/);
+    await editor.getByLabel("法師", { exact: true }).check();
+    await editor.getByLabel("術士", { exact: true }).check();
+    assert.equal(await editor.locator(".tabletop-custom-spell-classes").getAttribute("aria-invalid"), null);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
-      assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `editor fits ${width}`);
-      assert.equal(await dialog.locator(".tabletop-custom-spell-component-options").evaluate(node =>
+      assert.equal(await editor.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `editor fits ${width}`);
+      assert.equal(await editor.locator(".tabletop-custom-spell-component-options").evaluate(node =>
         new Set([...node.children].map(child => Math.round(child.getBoundingClientRect().top))).size), 1, `V/S/M share one row at ${width}`);
-      if (process.env.DND_SCREENSHOT_DIR) await dialog.screenshot({ path: path.join(process.env.DND_SCREENSHOT_DIR, `custom-spell-editor-${width}.png`) });
+      if (process.env.DND_SCREENSHOT_DIR) await editor.screenshot({ path: path.join(process.env.DND_SCREENSHOT_DIR, `custom-spell-editor-${width}.png`) });
     }
-    await dialog.getByRole("button", { name: "新增法術", exact: true }).click();
-    await customCards.waitFor();
-    const spell = await page.evaluate(() => TabletopMode.getTabletopActionPreferences().customSpells[0]);
+    await editor.getByRole("button", { name: "新增法術", exact: true }).click();
+    await overview.waitFor();
+    const spell = await page.evaluate(() => UserContent.getSpells()[0]);
     assert.equal(spell.rangeFeet, 15);
     assert.equal(spell.concentration, true);
-    assert.equal(spell.version, 1);
+    assert.deepEqual(spell.classes, ["sorcerer", "wizard"]);
+    assert.equal(Object.hasOwn(spell, "showOnSheet") || Object.hasOwn(spell, "hidden") || Object.hasOwn(spell, "countsAsPrepared"), false);
+    assert.match(spell.spellId, /^custom-spell-/);
+    assert.match(await spellGroup.locator(".user-library-item").innerText(), /二環・術士、法師/);
+    assert.equal(await spellGroup.locator("img, script").count(), 0, "overview shows user text as text");
+    // 存好後不自動幫角色選（角色卡選擇不代填）。
+    assert.equal(await page.evaluate(() => SpellManagement.getPlayerEntries().length), 0, "saving does not prepare the spell");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    // 法術目錄認得它：法師與術士二環的清單最後、名稱加「(自創)」；快速創角不列。
+    const catalogView = await page.evaluate(id => ({
+      wizard: SpellCatalog.getSpells("wizard", 2).at(-1)?.spellId, cleric: SpellCatalog.getSpells("cleric", 2).some(item => item.spellId === id),
+      quick: SpellCatalog.getSpells("wizard", 2, { includeUser: false }).some(item => item.spellId === id),
+      name: SpellCatalog.getDisplayName(id), times: SpellCatalog.getCastingTimes(id), ritual: SpellCatalog.isRitual(id),
+      concentration: SpellCatalog.isConcentration(id), reference: SpellCatalog.getReferenceSpell(id) ?? null,
+      resolve: SpellCatalog.resolveSpellId(SpellCatalog.getSpell(id).nameZh) ?? null
+    }), spell.spellId);
+    assert.deepEqual(catalogView, { wizard: spell.spellId, cleric: false, quick: false, name: `${spell.nameZh}(自創)`, times: [], ritual: true,
+      concentration: true, reference: null, resolve: null });
+    // 準備（和內建法術同一條路），跑團才出現。
+    assert.equal(await page.evaluate(id => SpellManagement.addPlayerSpell(id), spell.spellId), true);
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+    await customCards.waitFor();
     assert.equal(await customCards.locator(".tabletop-spell-button__timing").innerText(), "1 分鐘\n儀式");
     assert.equal(await customCards.locator("xpath=ancestor::section[1]").locator("h4").innerText(), "二環");
-    const normalization = await page.evaluate(spell => {
-      const normalize = TabletopMode.logic.normalizeCustomTabletopSpells;
-      return [normalize([spell, spell]).length, normalize([{ ...spell, spellId: "fireball" }]).length,
-        normalize([{ ...spell, version: 2 }]).length, normalize([{ ...spell, description: "x".repeat(6001) }]).length];
-    }, spell);
-    assert.deepEqual(normalization, [1, 0, 0, 0], "stable custom namespace, schema version, duplicates and bounds");
-    await page.evaluate(spell => TabletopMode.saveCustomTabletopSpell(spell.spellId, {
-      ...spell, nameZh: "LongCustomSpellName".repeat(4), castingTimeText: "CustomCastingTime".repeat(6)
-    }), spell);
+    await page.evaluate(([id, values]) => UserContent.saveSpell({ ...values, nameZh: "LongCustomSpellName".repeat(4), castingTimeText: "CustomCastingTime".repeat(6) }, id),
+      [spell.spellId, spell]);
     await page.waitForFunction(() => document.querySelector('.tabletop-spell-button--custom')?.textContent.includes("LongCustomSpellName"));
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       assert.equal(await customCards.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, `long custom text fits ${width}`);
     }
-    await page.evaluate(spell => TabletopMode.saveCustomTabletopSpell(spell.spellId, spell), spell);
+    await page.evaluate(([id, values]) => UserContent.saveSpell(values, id), [spell.spellId, spell]);
     await page.waitForFunction(name => document.querySelector('.tabletop-spell-button--custom')?.textContent.includes(name), spell.nameZh);
     await customCards.click();
     assert.equal(await dialog.locator("li").count(), 3);
@@ -4562,15 +4594,7 @@ async function verifyCustomSpellUi(browser, url) {
     assert.equal(await page.evaluate(() => JSON.stringify(TabletopMode.collectState())), combatBefore, "custom rolls do not spend slots or alter combat");
     await page.keyboard.press("Escape");
     // Casting offers higher slots and ritual, then replaces concentration once.
-    await page.evaluate(() => {
-      SpellManagement.withRestoreBatch(() => {
-        document.getElementById("class").value = "wizard";
-        document.getElementById("level").value = "5";
-        document.getElementById("class").dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      TabletopMode.setConcentrationSpellId("detect-magic");
-      TabletopMode.setPanel("spells");
-    });
+    await page.evaluate(() => { TabletopMode.setConcentrationSpellId("detect-magic"); TabletopMode.setPanel("spells"); });
     const slotsChecked = () => page.evaluate(() => [2, 3].map(level => document.querySelectorAll(`#spellslot${level}-row input:checked`).length));
     const castDialog = page.getByRole("dialog", { name: `施放${spell.nameZh}`, exact: true });
     await customCards.click();
@@ -4598,64 +4622,83 @@ async function verifyCustomSpellUi(browser, url) {
     await customCards.click();
     await dialog.getByRole("button", { name: "停止專注", exact: true }).click();
     assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "");
-    await page.evaluate(() => TabletopMode.applyState({}));
-    await page.locator("#tabletop-custom-spells-manage").click();
-    await dialog.getByRole("button", { name: "編輯", exact: true }).click();
+    await page.evaluate(() => { TabletopMode.applyState({}); TabletopMode.setMode("sheet"); });
+    // 編輯：取消不改；寫不進去時視窗保持開著、打好的字還在、內容庫沒變。
+    await openOverview();
+    assert.match(await spellGroup.locator(".user-library-item__usage").innerText(), /這個角色：已準備/);
+    await spellGroup.getByRole("button", { name: `編輯${spell.nameZh}`, exact: true }).click();
+    await editor.waitFor();
     await field("nameZh").fill("取消的名稱");
-    await page.keyboard.press("Escape");
-    await dialog.getByRole("button", { name: "編輯", exact: true }).click();
+    await editor.getByRole("button", { name: "取消", exact: true }).click();
+    await overview.waitFor();
+    await spellGroup.getByRole("button", { name: `編輯${spell.nameZh}`, exact: true }).click();
+    await editor.waitFor();
     assert.equal(await field("nameZh").inputValue(), spell.nameZh);
+    assert.equal(await editor.getByLabel("法師", { exact: true }).isChecked(), true);
     await field("nameZh").fill("自創霜火改名");
     await page.evaluate(() => {
       window.customSpellOriginalStorage = dndStorage;
-      window.dndStorage = { ...dndStorage, setItem: (key, value) => key === "dnd.tabletopActionPreferences.v1" ? false : customSpellOriginalStorage.setItem(key, value) };
+      window.dndStorage = { ...dndStorage, setItem: (key, value) => key === "dnd.userContentLibrary.v1" ? false : customSpellOriginalStorage.setItem(key, value) };
     });
-    await dialog.getByRole("button", { name: "儲存變更", exact: true }).click();
+    await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
     assert.match(await field("error").innerText(), /編輯內容已保留/);
     assert.equal(await field("nameZh").inputValue(), "自創霜火改名");
-    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().customSpells[0].nameZh), spell.nameZh);
+    assert.equal(await page.evaluate(() => UserContent.getSpells()[0].nameZh), spell.nameZh);
     await page.evaluate(() => { window.dndStorage = customSpellOriginalStorage; delete window.customSpellOriginalStorage; });
-    await dialog.getByRole("button", { name: "儲存變更", exact: true }).click();
-    await dialog.getByRole("checkbox").uncheck();
-    await customCards.waitFor({ state: "detached" });
-    await dialog.getByRole("button", { name: "完成", exact: true }).click();
-    await page.goto(url);
-    await page.locator("#legal-ack-btn").click();
-    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
-    assert.equal(await gear.getAttribute("aria-expanded"), "false", "gear state is not remembered");
-    await gear.click();
-    await page.locator("#tabletop-custom-spells-manage").click();
-    assert.equal(await dialog.getByRole("checkbox").isChecked(), false);
-    await dialog.getByRole("checkbox").check();
-    await dialog.getByRole("button", { name: "刪除", exact: true }).click();
-    await dialog.getByRole("button", { name: "取消", exact: true }).click();
-    await dialog.getByRole("button", { name: "完成", exact: true }).click();
+    await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
+    await overview.waitFor();
+    // 多分頁：編輯期間另一個分頁存過這一筆，儲存時先問；放棄就用另一個分頁的版本。
+    await spellGroup.getByRole("button", { name: "編輯自創霜火改名", exact: true }).click();
+    await editor.waitFor();
+    await field("nameZh").fill("這裡的修改");
+    await page.evaluate(() => { const current = UserContent.getSpells()[0]; UserContent.saveSpell({ ...current, description: `${current.description}
+另一個分頁加的` }, current.spellId); });
+    await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
+    const conflict = page.locator(".app-dialog", { hasText: "這筆內容已在其他分頁改變" }).last();
+    await conflict.getByRole("button", { name: "放棄我的修改", exact: true }).click();
+    await overview.waitFor();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getSpells()[0].nameZh, UserContent.getSpells()[0].description.endsWith("另一個分頁加的")]), ["自創霜火改名", true],
+      "a conflicting save can discard this tab's edits");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    // 路徑：autosave 只記選擇（spellId），作品不進角色資料；JSON 帶整個內容庫；分享只帶用到的。
     const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
-    const saved = exported.__tabletopActionPreferences.customSpells[0];
+    const saved = exported.__userContent.spells[0];
     assert.equal(saved.spellId, spell.spellId, "editing preserves stable ID");
     assert.equal(saved.nameZh, "自創霜火改名");
-    assert.equal(await page.evaluate(() => JSON.stringify(collectShareState()).includes("custom-spell-")), true, "custom spells travel with the share link");
-    assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject()).includes("custom-spell-")), false);
-    assert.equal(await page.evaluate(() => TabletopSpells.getSelectedSpellEntries().some(entry => entry.spellId.startsWith("custom-spell-"))), false, "no automatic casting or spellbook entry");
-    // Invalid imports are rejected before changing local records.
+    assert.equal(exported.__tabletopActionPreferences.customSpells, undefined, "custom spells no longer travel in tabletop preferences");
+    assert.equal(exported.__saveVersion, 5);
+    const autosaveView = await page.evaluate(() => { const state = collectStateObject(); return { hasLibrary: Object.hasOwn(state, "__userContent"), text: JSON.stringify(state) }; });
+    assert.equal(autosaveView.hasLibrary, false);
+    assert.equal(autosaveView.text.includes(spell.spellId), true, "the character keeps the selection");
+    assert.equal(autosaveView.text.includes("自創霜火改名"), false, "the work stays in the library");
+    assert.deepEqual(await page.evaluate(() => collectShareState().__userContent?.spells?.map(item => item.nameZh)), ["自創霜火改名"], "share carries the used spell");
+    // 不合格的內容庫整份拒絕，不動原紀錄。
     await page.setInputFiles("#import-json-file", { name: "invalid-custom-spell.json", mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify({ ...exported, __tabletopActionPreferences: { ...exported.__tabletopActionPreferences, customSpells: [{ ...saved, level: 99 }] } })) });
+      buffer: Buffer.from(JSON.stringify({ ...exported, __userContent: { ...exported.__userContent, spells: [{ ...saved, level: 99 }] } })) });
     await page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().customSpells[0]), saved);
+    assert.deepEqual(await page.evaluate(() => UserContent.getSpells()[0]), saved);
+    // 第 5 版的資料還帶跑團偏好的 customSpells：整份拒絕。
+    await page.setInputFiles("#import-json-file", { name: "v5-legacy-field.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ ...exported, __tabletopActionPreferences: { ...exported.__tabletopActionPreferences,
+        customSpells: [{ ...saved, version: 1, hidden: false, classes: undefined }] } })) });
+    await page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
+    // 刪除：確認視窗列出使用位置；準備的一起移除。
+    await openOverview();
+    await spellGroup.getByRole("button", { name: "編輯自創霜火改名", exact: true }).click();
+    await editor.getByRole("button", { name: "刪除這個法術", exact: true }).click();
+    const deleteDialog = page.getByRole("dialog", { name: "刪除自創法術「自創霜火改名」", exact: true });
+    assert.match(await deleteDialog.innerText(), /這個角色用在：[\s\S]*準備法術的清單/);
+    await deleteDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await editor.getByRole("button", { name: "刪除這個法術", exact: true }).click();
+    await deleteDialog.getByRole("button", { name: "刪除法術", exact: true }).click();
+    await overview.waitFor();
+    assert.equal(await page.evaluate(() => UserContent.getSpells().length), 0);
+    assert.equal(await page.evaluate(id => SpellManagement.getPlayerEntries().some(entry => entry.spellId === id), spell.spellId), false, "deleting clears the current character's selection");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    // 新版 JSON 匯入整塊取代內容庫（有確認視窗），作品回來、選擇照檔案。
     await importCharacterJson(page, "custom-spell.json", exported);
-    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().customSpells[0]), saved);
-    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
-    await customCards.waitFor();
-    await gear.click();
-    await page.locator("#tabletop-custom-spells-manage").click();
-    await dialog.getByRole("button", { name: "刪除", exact: true }).click();
-    await dialog.getByRole("button", { name: "刪除法術", exact: true }).click();
-    await dialog.getByRole("button", { name: "完成", exact: true }).click();
-    assert.equal(await customCards.count(), 0);
-    await importCharacterJson(page, "custom-spell.json", exported);
-    const { __tabletopActionPreferences: omitted, ...legacy } = exported;
-    await importCharacterJson(page, "legacy.json", legacy);
-    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().customSpells?.length || 0), 0, "legacy import clears custom spells");
+    assert.deepEqual(await page.evaluate(() => UserContent.getSpells()[0]), saved);
+    assert.equal(await page.evaluate(id => SpellManagement.getPlayerEntries().some(entry => entry.spellId === id), spell.spellId), true);
     // Custom actions share the exact same expression reader and roll history.
     const action = await page.evaluate(() => {
       TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); DiceRoller.setEnabled(true);
@@ -4667,8 +4710,10 @@ async function verifyCustomSpellUi(browser, url) {
     await dice.last().click();
     assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "1d4");
     assert.deepEqual(errors, []);
-    console.log("Custom actions/spells: gear entry, dice boundaries, editor, slot/ritual casting and concentration, persistence, failures, JSON isolation, deletion and responsive layout passed.");
-  } finally { await context.close(); }
+    console.log("Custom actions/spells: library overview entry, class list, same-name guard, catalog layer, preparation, dice, slot/ritual casting and concentration, editing failures, JSON/autosave/share paths, v5 legacy rejection, deletion and responsive layout passed.");
+  } finally {
+    await context.close();
+  }
 }
 
 // 角色卡上的自訂專長（user-content.js）：跑團按鈕出現在指定分頁、依等級出現；key 由專長 ID 推出，改名不影響隱藏偏好。

@@ -233,7 +233,7 @@ function renderFreeSpellUseChecks(spec, checkedState) {
 
 // 法術頁卡片上的來源標籤只顯示一個字，完整來源放在 title；動作頁與跑團仍用完整的標籤。
 // 對照表以外的標籤（例如存檔帶來的自訂文字）照原樣顯示。
-const SPELL_SOURCE_TAG_SHORT = Object.freeze({ "職業": "職", "子職": "子", "種族": "族", "專長": "專", "背景": "背", "隨意": "隨", "書契": "書", "自創": "創" });
+const SPELL_SOURCE_TAG_SHORT = Object.freeze({ "職業": "職", "子職": "子", "種族": "族", "專長": "專", "背景": "背", "隨意": "隨", "書契": "書", "額外法術（舊資料）": "舊" });
 function renderPickedSpellSourceTag(sourceTag) {
   if (!sourceTag) return "";
   const short = Object.hasOwn(SPELL_SOURCE_TAG_SHORT, sourceTag) ? SPELL_SOURCE_TAG_SHORT[sourceTag] : "";
@@ -503,14 +503,14 @@ function renderPickedSpellBoxes() {
       return;
     }
     target.innerHTML = spells.map(entry => {
-      const spell = entry.customSpell ? window.TabletopCustomSpells.getSpell(entry.spellId) : SpellCatalog.getSpell(entry.spellId);
+      const spell = SpellCatalog.getSpell(entry.spellId);
       const spec = getFreeSpellUseSpec(entry);
       if (spec) for (let index = 0; index < spec.count; index += 1) {
         const id = getFreeSpellUseInputId(spec, index);
         if (!checkedState.has(id)) checkedState.set(id, window.SpellManagement.getFreeUse(entry.sourceKey, index));
       }
       const sourceTag = getPickedSpellSourceTag(entry);
-      return `<span class="spell-picked-item"><button type="button" class="spell-picked-jump" data-spell-read="${escapeHtml(entry.spellId)}">${escapeHtml(spell?.nameZh || `未知法術（${entry.spellId}）`)}</button>${renderPickedSpellSourceTag(sourceTag)}${spec ? renderFreeSpellUseChecks(spec, checkedState) : ""}</span>`;
+      return `<span class="spell-picked-item"><button type="button" class="spell-picked-jump" data-spell-read="${escapeHtml(entry.spellId)}">${escapeHtml(spell?.nameZh || SpellCatalog.getMissingSpellLabel(entry.spellId))}</button>${renderPickedSpellSourceTag(sourceTag)}${spec ? renderFreeSpellUseChecks(spec, checkedState) : ""}</span>`;
     }).join("\n");
     target.querySelectorAll(".free-spell-use-check").forEach(input => input.addEventListener("change", () => {
       const entry = spells.find(item => getFreeSpellUseSpec(item) && Array.from({ length: getFreeSpellUseSpec(item).count }, (_, i) => getFreeSpellUseInputId(getFreeSpellUseSpec(item), i)).includes(input.id));

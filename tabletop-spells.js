@@ -34,13 +34,17 @@
     return element;
   }
 
+  // 角色選了的法術（含舊資料的額外法術）。自創法術帶 customSpell（內容庫那一筆）：施法走自創法術的流程（法術位、儀式、專注，不自動擲骰）。
   function getSelectedSpellEntries() {
     if (!globalScope.SpellCatalog) return [];
-    return (globalScope.SpellManagement?.getEntries({ availableOnly: true }) || [])
+    const management = globalScope.SpellManagement;
+    return [...(management?.getEntries({ availableOnly: true }) || []), ...(management?.getLegacyEntries?.({ availableOnly: true }) || [])]
       .flatMap(entry => {
         const spellId = entry.spellId || "";
         const spell = globalScope.SpellCatalog.getSpell(spellId);
         if (!spell) return [];
+        const customSpell = spell.source === "user" ? globalScope.TabletopCustomSpells?.getRecord(spellId) : null;
+        if (spell.source === "user" && !customSpell) return [];
         const source = typeof globalScope.getPickedSpellSourceTag === "function"
           ? globalScope.getPickedSpellSourceTag(entry)
           : "";
@@ -59,7 +63,8 @@
           spellUse: entry.spellUse || entry.castMode || (spell.level === 0 ? "cantrip" : "slot"),
           fixedCastLevel: Number.parseInt(entry.fixedCastLevel || "", 10) || spell.level,
           ritualAllowed: entry.ritualAllowed === true || entry.ritualAllowed === "true" || spellSource === "manual",
-          freeUseControls
+          freeUseControls,
+          ...(customSpell ? { customSpell } : {})
         }];
       }).concat(globalScope.Spellbook?.getRitualEntries() || []);
   }
@@ -441,14 +446,14 @@
     });
   }
 
-  // Concentration records may point at a local custom spell instead of the catalog.
+  // 專注紀錄指向的法術（自創法術也在法術目錄裡）。
   function getConcentrationSpell(spellId) {
-    return globalScope.SpellCatalog?.getSpell(spellId) || globalScope.TabletopCustomSpells?.getSpell(spellId) || null;
+    return globalScope.SpellCatalog?.getSpell(spellId) || null;
   }
 
   function getConcentrationName(spellId) {
     const spell = getConcentrationSpell(spellId);
-    return spell?.nameZh || `未知法術（${spellId}）`;
+    return spell?.nameZh || globalScope.SpellCatalog?.getMissingSpellLabel?.(spellId) || `未知法術（${spellId}）`;
   }
 
   function restoreStableFocus(spellId = "", preferredTarget = null, sourceKey = "") {
@@ -1290,6 +1295,8 @@
     }
     const spell = globalScope.SpellCatalog.getSpell(spellId);
     if (!spell || !scroll || typeof commit !== "function") return false;
+    // 自創法術的卷軸走自創法術的施法流程（只處理專注與卷軸，不自動擲骰）。
+    if (spell.source === "user") return globalScope.TabletopCustomSpells?.castFromScroll?.(spellId, { scroll, trigger, commit }) === true;
     const entry = Object.freeze({ spellId, spell, sourceKey: `spell-scroll:${spellId}`, sourceLabel: "法術卷軸", spellClass: "" });
     const castResult = await requestCastConfiguration(entry, trigger, false, scroll);
     if (!castResult?.ok) return false;
@@ -1304,7 +1311,7 @@
       ? entryOrSpellId
       : null;
     const spellId = entry?.spellId || String(entryOrSpellId || "");
-    if (!entry && globalScope.TabletopCustomSpells?.getSpell(spellId)) {
+    if (!entry && globalScope.TabletopCustomSpells && (globalScope.SpellCatalog?.isUserSpell?.(spellId) || /^custom-spell-/.test(spellId))) {
       return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { castable: true });
     }
     // 用 ID 開啟時沒有施法按鈕；只有 SRD 版的法術（物品法術、藥水的法術效果）也能查看。
@@ -1344,7 +1351,7 @@
     if (!spell) {
       return `匯入的 spellId「${spellId}」不在目前法術目錄中；記錄未被清除，可手動停止專注。`;
     }
-    if (spell.customSpell) return "";
+    if (spell.source === "user") return "";
     if (!globalScope.SpellCatalog.isConcentration(spell)) {
       return "這筆匯入記錄的來源法術不是專注法術；記錄未被清除，可手動停止專注。";
     }
@@ -1515,9 +1522,7 @@
       renderConcentrationSummaries();
       return;
     }
-    const customTools = document.getElementById("tabletop-custom-spells-tools");
-    if (customTools) customTools.hidden = globalScope.SHARE_MODE === true;
-    const entries = getSelectedSpellEntries().concat(globalScope.TabletopCustomSpells?.getEntries() || []);
+    const entries = getSelectedSpellEntries();
     const itemEntries = getItemSpellEntries();
     const emptyMessage = getEmptyMessage(entries.concat(itemEntries));
     elements.empty.hidden = !emptyMessage;

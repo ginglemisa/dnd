@@ -261,7 +261,7 @@
     const spells = () => getScrollSpells(choices[Number(level.select.value)].value);
     const spell = createSelectField("法術", "選擇法術…", [], "請先選擇法術。");
     const renderSpells = () => {
-      spell.select.replaceChildren(new Option("選擇法術…", ""), ...spells().map(candidate => new Option(candidate.nameZh, candidate.spellId)));
+      spell.select.replaceChildren(new Option("選擇法術…", ""), ...spells().map(candidate => new Option(candidate.source === "user" ? `${candidate.nameZh}(自創)` : candidate.nameZh, candidate.spellId)));
     };
     level.select.addEventListener("change", () => {
       renderSpells();

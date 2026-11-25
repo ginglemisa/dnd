@@ -1095,69 +1095,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .magic-advantage-tag
   font-weight: 750;
 }
 
-.tabletop-custom-spell-heading {
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.tabletop-custom-spell-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.35rem;
-  margin-left: auto;
-}
-
-/* Borderless gear: muted per theme, accent only on interaction. */
-button.tabletop-custom-spell-gear {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-muted);
-  box-shadow: none;
-  opacity: 0.72;
-  transition: color 150ms ease, opacity 150ms ease;
-}
-
-button.tabletop-custom-spell-gear svg {
-  width: 22px;
-  height: 22px;
-  transition: transform 200ms ease;
-}
-
-button.tabletop-custom-spell-gear:is(:hover, :focus-visible, :active, [aria-expanded="true"]) {
-  background: transparent;
-  color: var(--accent-strong);
-  box-shadow: none;
-  opacity: 1;
-  transform: none;
-  translate: none;
-}
-
-button.tabletop-custom-spell-gear:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-
-button.tabletop-custom-spell-gear[aria-expanded="true"] svg {
-  transform: rotate(60deg);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  button.tabletop-custom-spell-gear,
-  button.tabletop-custom-spell-gear svg { transition: none; }
-}
-
 .tabletop-custom-spell-editor {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -1227,30 +1164,48 @@ button.tabletop-custom-spell-gear[aria-expanded="true"] svg {
 .tabletop-custom-spell-description li + li { margin-top: 0.4rem; }
 .tabletop-custom-spell-editor [hidden] { display: none; }
 
-.tabletop-custom-spell-integration {
+/* 自創法術編輯視窗的職業清單（user-content 的內容庫欄位 classes）：桌機 4 欄、窄螢幕 2 欄；沒勾時整框標紅。 */
+.tabletop-custom-spell-classes {
   min-width: 0;
   margin: 0;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--accent-strong);
+  padding: 0.5rem 0.75rem 0.6rem;
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-soft);
-  color: var(--accent-strong);
 }
 
-.tabletop-custom-spell-integration legend,
-.tabletop-custom-spell-integration .tabletop-custom-spell-check {
-  color: var(--accent-strong);
+.tabletop-custom-spell-classes legend {
+  padding: 0 0.25rem;
+  font-size: var(--fs-sm);
   font-weight: 750;
 }
 
-.tabletop-custom-spell-integration .tabletop-custom-spell-check input {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
-  accent-color: var(--accent-strong);
+.tabletop-custom-spell-classes[aria-invalid="true"] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
 }
 
-.tabletop-custom-spell-integration__hint {
+.tabletop-custom-spell-classes__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 0.75rem;
+}
+
+.tabletop-custom-spell-classes__grid .tabletop-custom-spell-check {
+  min-height: 40px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tabletop-custom-spell-classes__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+.tabletop-custom-spell-classes__hint {
   margin: 0.4rem 0 0;
   color: var(--text-muted);
   font-size: var(--fs-sm);
@@ -1258,6 +1213,7 @@ button.tabletop-custom-spell-gear[aria-expanded="true"] svg {
 
 @media (max-width: 480px) {
   .tabletop-custom-spell-editor { grid-template-columns: minmax(0, 1fr); }
+  .tabletop-custom-spell-classes__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .tabletop-action-options__empty {

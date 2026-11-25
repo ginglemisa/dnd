@@ -1532,7 +1532,6 @@
       englishName,
       ...raceChoiceOptions,
       includeSpellbook: exportOptions.includeSpellbook !== false,
-      customSpells: exportOptions.customSpells || [],
       weaponDamageTypeNotes: exportOptions.weaponDamageTypeNotes || {},
       userGrants: exportOptions.userGrants || null,
       hasSpeedyFeat: exportOptions.hasSpeedyFeat === true,

@@ -718,9 +718,8 @@
   }
 
   // 法術標頭（學派、施法時間、射程、持續時間、專注、儀式、材料）讀結構化資料：
-  // 目錄法術用 SpellCatalog.getSpellHeader，自創法術用其 header（同形狀），不解析說明文字。
+  // 一律用 SpellCatalog.getSpellHeader（自創法術也在目錄裡，header 同形狀），不解析說明文字。
   function getSpellRowHeader(row) {
-    if (row.customSpell) return row.customSpell.header || {};
     const catalog = getSpellCatalog();
     try {
       return catalog?.getSpellHeader?.(row.spellId) || {};
@@ -786,6 +785,16 @@
     return `免費${count}/${entry.freeUsesRecover === 'short' ? '短休' : '長休'}`;
   }
 
+  // 舊資料的額外法術（__spellManagement.legacyCustomSpellIds，不占名額）：內容庫找得到的才列，排在同環最後。
+  function buildLegacyCustomSpellRows(state, offset) {
+    const ids = state.__spellManagement?.legacyCustomSpellIds;
+    if (!Array.isArray(ids)) return [];
+    return ids.flatMap((spellId, index) => {
+      const spell = typeof spellId === 'string' && /^custom-spell-/.test(spellId) ? getCanonicalSpell(spellId) : null;
+      return spell ? [{ idx: offset + index, level: spell.level, classKey: '', spellId }] : [];
+    });
+  }
+
   function buildSpellRows(state) {
     if (state.__spellManagement?.version === 2 && Array.isArray(state.__spellManagement.entries)) {
       return state.__spellManagement.entries.flatMap((entry, idx) => {
@@ -795,7 +804,8 @@
         if (typeof globalScope.SpellManagement?.isEntryAvailable === 'function'
           && !globalScope.SpellManagement.isEntryAvailable(entry, { state })) return [];
         return [{ idx, level: spell.level, classKey: entry.spellClass || state.class || '', spellId, freeLabel: getSpellFreeUseLabel(entry, state) }];
-      }).sort((a, b) => a.level - b.level || a.idx - b.idx);
+      }).concat(buildLegacyCustomSpellRows(state, state.__spellManagement.entries.length))
+        .sort((a, b) => a.level - b.level || a.idx - b.idx);
     }
     // Legacy saved characters remain readable by the standalone PDF mapper.
     const rows = [];
@@ -1406,12 +1416,8 @@ function isWeaponRowEmpty(payload, slot) {
     }
 
     const maxSpellRows = official ? OFFICIAL_MAX_PDF_SPELL_ROWS : MAX_PDF_SPELL_ROWS;
-    // Explicit export-only snapshots keep local custom definitions out of the
-    // serialized character and prevent the mapper reading another local sheet.
-    const customRows = (Array.isArray(options.customSpells) ? options.customSpells : []).slice(0, 50)
-      .filter(spell => spell && /^custom-spell-/.test(spell.spellId) && Number.isInteger(spell.level) && spell.level >= 0 && spell.level <= 9)
-      .map((spell, idx) => ({ idx, spellId: spell.spellId, level: spell.level, customSpell: spell }));
-    const sortedSpellRows = [...buildSpellRows(state), ...customRows].sort((a, b) => a.level - b.level);
+    // 自創法術和內建法術一樣從角色選的法術讀（法術目錄有它們）；舊資料的額外法術在 buildSpellRows 接上。
+    const sortedSpellRows = buildSpellRows(state);
     // A damage cantrip written into a page-1 attack row is left out of the
     // page-2 spell list (matched by spellId); ones that did not fit stay there.
     const cantripsOnAttackRows = fillDamageCantripsToWeaponRows(
@@ -1429,10 +1435,11 @@ function isWeaponRowEmpty(payload, slot) {
         const header = getSpellRowHeader(row);
 
         payload[`sp-level-${xx}`] = String(row.level);
-        const spellName = row.customSpell?.nameZh || getCanonicalSpell(row.spellId)?.nameZh || '';
+        const spellName = getCanonicalSpell(row.spellId)?.nameZh || '';
         // Spell-name fields on both sheets are single-line and fit by width.
         payload[`sp-name-${xx}`] = normalizeText(spellName);
-        payload[`sp-cast-time-${xx}`] = header.castingTimes
+        // 自創法術的「自訂」施法時間沒有結構化形狀（castingTimes 是空的），改讀顯示文字。
+        payload[`sp-cast-time-${xx}`] = header.castingTimes?.length
           ? formatPdfCastTimes(header.castingTimes)
           : convertCastTimeText(header.castingTime || '');
         payload[`sp-range-${xx}`] = row.spellId === 'spare-the-dying'
@@ -1465,7 +1472,7 @@ function isWeaponRowEmpty(payload, slot) {
     if (remainingSpellRows.length > 0) {
       const remainingSpellText = remainingSpellRows
         // 可免費或隨意施放的法術在名稱後加「*」，次數見角色卡。
-        .map((row) => `${row.customSpell?.nameZh || getCanonicalSpell(row.spellId)?.nameZh || ''}(${row.level})${row.freeLabel ? '*' : ''}`)
+        .map((row) => `${getCanonicalSpell(row.spellId)?.nameZh || ''}(${row.level})${row.freeLabel ? '*' : ''}`)
         .join('、');
       extraNotes.push(`其他準備法術：${remainingSpellText}。`);
     }

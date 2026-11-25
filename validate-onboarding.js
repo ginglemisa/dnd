@@ -2071,8 +2071,12 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
         localStorage.setItem("dnd.spellManagementMemories.v1", JSON.stringify({ version: 1, classes: { wizard: { level: 3, entries: [{ spellId: "light", spellClass: "wizard" }] } }, manual: null }));
         localStorage.setItem("dnd.spellManagementBackup.v1", "{\"kept\":true}");
         // 自訂內容庫：快速創角只重置角色，不動作品。
+        // 自創法術（全部施法職業、戲法與一環）：快速創角的法術清單不列（第 16.2a 節唯一的例外），作品照樣留著。
+        const customSpell = (spellId, nameZh, level) => ({ spellId, nameZh, level, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
+          rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
+          concentration: false, description: "快速創角不列", classes: ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"] });
         localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: [{ id: "user-feat-quickbld", name: "快速創角前寫的", type: "general",
-          effects: [{ name: "效果", text: "說明" }] }] }));
+          effects: [{ name: "效果", text: "說明" }] }], spells: [customSpell("custom-spell-qbcantrip", "快創戲法", 0), customSpell("custom-spell-qblevel1", "快創一環", 1)] }));
       });
       await page.goto(url);
       await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
@@ -2113,6 +2117,10 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
       assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("dnd.userContentLibrary.v1")).feats.map(feat => feat.id),
         UserContent.getState()?.feats.map(feat => feat.id), Boolean(getFeatRules("user-feat-quickbld"))]),
       [["user-feat-quickbld"], ["user-feat-quickbld"], true], "quick build keeps the custom feats in the device library");
+      assert.deepEqual(await page.evaluate(() => [UserContent.getSpells().map(spell => spell.spellId),
+        JSON.stringify(SpellManagement.getEntries()).includes("custom-spell-"),
+        document.querySelectorAll('#quick-build-wizard option[value^="custom-spell-"]').length]),
+      [["custom-spell-qbcantrip", "custom-spell-qblevel1"], false, 0], "quick build never lists or picks custom spells, and keeps them in the library");
       // Quick build ticks exactly the class saves and fills every calculated save and skill.
       assert.deepEqual(await page.evaluate(() => {
         const expected = new Set(getClassSaveProficiencies(document.getElementById("class").value));

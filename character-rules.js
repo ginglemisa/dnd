@@ -182,6 +182,31 @@
     return rules.subclasses.some(item => item.id === selected) ? selected : rules.defaultSubclass;
   }
 
+  /**
+   * 兼職預備：角色所有職業的清單，每筆 { classId, level, subclassId }（職業等級；子職照 getSelectedSubclassId 的判斷）。
+   * 目前角色只有一個職業，清單最多一筆；沒選職業時是空陣列。自訂內容的新程式一律經這裡與 getCharacterTotalLevel() 取得職業與等級，
+   * 不直接讀 #class／#level。state 省略時讀角色卡目前的欄位；給角色資料物件（存檔、匯入、存檔版本轉換）時讀它的 class、level、subclass。
+   */
+  function getCharacterClassEntries(state) {
+    const doc = globalScope.document;
+    const fromState = state && typeof state === "object";
+    const classId = String((fromState ? state.class : doc?.getElementById?.("class")?.value) || "");
+    if (!classId || !getClassRules(classId)) return [];
+    const rawLevel = fromState ? state.level : doc?.getElementById?.("level")?.value;
+    const level = Math.min(20, Math.max(1, Number.parseInt(rawLevel, 10) || 1));
+    let subclassId = getSelectedSubclassId(classId);
+    if (fromState) {
+      const rules = getClassRules(classId);
+      subclassId = rules.subclasses.some(item => item.id === state.subclass) ? state.subclass : rules.defaultSubclass;
+    }
+    return [{ classId, level, subclassId }];
+  }
+
+  /** 兼職預備：總等級（角色等級）＝所有職業等級的加總；沒選職業時為 0。state 同 getCharacterClassEntries。 */
+  function getCharacterTotalLevel(state) {
+    return getCharacterClassEntries(state).reduce((total, entry) => total + entry.level, 0);
+  }
+
   /** 目前選擇的子職資料（id、name、shortName、features）；沒有職業資料時回傳 null。 */
   function getSelectedSubclass(className) {
     const id = getSelectedSubclassId(className);
@@ -1588,6 +1613,8 @@
     getClassProgressionValue,
     getClassFeatureRules,
     getSelectedSubclassId,
+    getCharacterClassEntries,
+    getCharacterTotalLevel,
     getSelectedSubclass,
     hasClassFeature,
     ATTUNEMENT_LIMIT_MAX,

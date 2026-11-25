@@ -848,8 +848,9 @@
   function getScrollSpellLevel(entry) {
     if (entry?.itemId !== SPELL_SCROLL_ID) return null;
     const catalogApi = globalScope.SpellCatalog;
+    // 自創法術（custom-spell-…）不在查閱用的清單，改從法術目錄找；舊資料（沒有 spellId）照名稱只對內建法術。
     const spell = entry.spellId
-      ? catalogApi?.getReferenceSpell(entry.spellId)
+      ? catalogApi?.getReferenceSpell(entry.spellId) || catalogApi?.getSpell(entry.spellId)
       : catalogApi?.getAllReferenceSpells().find(candidate => `${candidate.nameZh}${SPELL_SCROLL_ID}` === entry.name);
     return spell ? spell.level : null;
   }
@@ -859,7 +860,7 @@
     if (entry?.itemId !== SPELL_SCROLL_ID) return "";
     const catalogApi = globalScope.SpellCatalog;
     if (entry.spellId) return catalogApi?.getSpell(entry.spellId) ? entry.spellId : "";
-    return catalogApi?.getAllSpells().find(spell => `${spell.nameZh}${SPELL_SCROLL_ID}` === entry.name)?.spellId || "";
+    return catalogApi?.getAllSpells({ includeUser: false }).find(spell => `${spell.nameZh}${SPELL_SCROLL_ID}` === entry.name)?.spellId || "";
   }
 
   /** 物品剩餘次數：{ left, max }（left 是目前這件的剩餘次數）；沒有使用次數的物品回傳 null。 */
