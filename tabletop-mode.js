@@ -2454,6 +2454,11 @@
     return choiceId ? document.getElementById(choiceId)?.value || "" : "";
   }
 
+  // 來源的顯示文字「名稱（種類）」：種類名稱只在 character-rules.js 決定（formatEffectSourceLabel）；純 Node 驗證沒有那個函式時只寫名稱。
+  function formatSourceLabel(kind, label) {
+    return globalScope.formatEffectSourceLabel ? globalScope.formatEffectSourceLabel({ kind, label }) : String(label ?? "");
+  }
+
   // 黑暗視覺取種族、魔鬼視界、給予與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；來源寫在後面：
   // 只有一個來源時寫名稱，多個時寫「取最大：矮人（種族）120 呎、夜行者（專長）60 呎」。
   function getDarkvisionEntry() {
@@ -2464,15 +2469,15 @@
     const race = getSelectedRace();
     const racialRange = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice())?.darkvision
       ?? globalScope.getRaceRules?.(race)?.darkvision ?? 0;
-    if (racialRange) sources.push({ value: racialRange, label: `${globalScope.getRaceRules?.(race)?.name || race}（種族）` });
+    if (racialRange) sources.push({ value: racialRange, label: formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race) });
     const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
     const hasDevilsSight = document.getElementById("class")?.value === "warlock"
       && characterLevel >= 2
       && Boolean(globalScope.hasWarlockInvocation?.("魔鬼視界"));
     if (hasDevilsSight) sources.push({ value: 120, label: "魔鬼視界（魔能祈喚）" });
     sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision") || []));
-    (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === `${hint.label}（物品）`))
-      .forEach(hint => sources.push({ value: hint.darkvision, label: `${hint.label}（物品）` }));
+    (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === formatSourceLabel("item", hint.label)))
+      .forEach(hint => sources.push({ value: hint.darkvision, label: formatSourceLabel("item", hint.label) }));
     if (!sources.length) return null;
     const range = Math.max(...sources.map(item => item.value));
     const ordered = [...sources].sort((a, b) => b.value - a.value);
@@ -2500,7 +2505,7 @@
   function getRaceResistanceSources() {
     const race = getSelectedRace();
     const option = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice());
-    const label = `${globalScope.getRaceRules?.(race)?.name || race}（種族）`;
+    const label = formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race);
     return [...(globalScope.getRaceRules?.(race)?.resistances || []), ...(option?.resistance ? [option.resistance] : [])].map(type => ({ type, label }));
   }
 
@@ -2523,11 +2528,11 @@
       getClassEntries().forEach(({ classId, level, subclassId }) => {
         (globalScope.getClassResistanceSources?.(classId, level, subclassId) || []).forEach(item => add(item.type, item.label));
         const affinity = getSorcererElementalAffinityType(classId, level);
-        if (affinity) add(affinity, `${globalScope.getClassFeatureRules?.("sorcerer")?.find(feature => feature.id === "sorcerer-elemental-affinity")?.name || "元素親和"}（子職）`);
+        if (affinity) add(affinity, formatSourceLabel("subclass", globalScope.getClassFeatureRules?.("sorcerer")?.find(feature => feature.id === "sorcerer-elemental-affinity")?.name || "元素親和"));
       });
     }
     (globalScope.getActiveEffectValues?.(kind) || []).forEach(item => item.sources.forEach(label => add(item.value, label)));
-    (getMagicEffects()?.hints || []).forEach(hint => (hint[kind] || []).forEach(type => add(type, `${hint.label}（物品）`)));
+    (getMagicEffects()?.hints || []).forEach(hint => (hint[kind] || []).forEach(type => add(type, formatSourceLabel("item", hint.label))));
     return [...byType].map(([type, labels]) => [globalScope.getDamageTypeLabel?.(type), labels]).filter(([label]) => label)
       .map(([label, labels]) => kind === "resistances"
         ? { label: "抗性", detail: `${label}傷害減半。`, source: labels.join("、") }
