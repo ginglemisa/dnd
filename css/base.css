@@ -3063,6 +3063,24 @@ button:disabled {
   display: none;
 }
 
+/* 技能頁語言區：效果來源給的語言，每個來源一行，重複時下面一行提醒。 */
+.language-granted {
+  margin-top: 0.6rem;
+  padding-top: 0.5rem;
+  border-top: 1px dashed var(--border);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+.language-granted[hidden] {
+  display: none;
+}
+
+.language-granted__conflict {
+  color: var(--warning);
+  font-weight: 700;
+}
+
 .language-section,
 .language-base-grid,
 .language-extra-container,

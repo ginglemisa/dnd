@@ -210,7 +210,7 @@
   // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
   // 魔法物品不在這裡，照舊經 getActiveMagicEffects()；要合併的讀取端兩邊都讀。
   // 來源種類的顯示名稱只在這裡決定（計算說明、圓框 A、跑團標籤的「（專長）」）；subclass、race、item 先預留。
-  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品" });
+  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品", class: "職業" });
 
   /** 來源種類的顯示名稱（不含括號），例如 feat →「專長」；不認得時為空字串。 */
   function getEffectSourceKindLabel(kind) {
@@ -248,12 +248,63 @@
    * 同一個來源（可重複取得的專長拿兩次）只列一次。
    */
   function getActiveEffectAdvantages(sources = getActiveEffectSources()) {
+    return collectEffectTargets(sources, "advantage");
+  }
+
+  /** 無條件的檢定劣勢與來源（形狀同 getActiveEffectAdvantages）：給予的 disadvantage（只有固定）。 */
+  function getActiveEffectDisadvantages(sources = getActiveEffectSources()) {
+    return collectEffectTargets(sources, "disadvantage");
+  }
+
+  // { 值: [「名稱（種類）」…] }：每個來源 effects[key] 清單裡的值，同一個來源只列一次。
+  function collectEffectTargets(sources, key) {
     const result = {};
-    sources.forEach(entry => (Array.isArray(entry.effects?.advantage) ? entry.effects.advantage : []).forEach(target => {
+    sources.forEach(entry => (Array.isArray(entry.effects?.[key]) ? entry.effects[key] : []).forEach(target => {
       result[target] ||= [];
       const label = formatEffectSourceLabel(entry.source);
       if (!result[target].includes(label)) result[target].push(label);
     }));
+    return result;
+  }
+
+  /**
+   * 取聯集的清單給予（resistances、immunities、conditionImmunities、languages）合起來，附上來源：
+   * [{ value, sources: [「名稱（種類）」…] }]，依各來源出現的順序；同一個值只列一次。跑團的抗性、免疫與技能頁的語言讀這裡。
+   */
+  function getActiveEffectValues(key, sources = getActiveEffectSources()) {
+    return Object.entries(collectEffectTargets(sources, key)).map(([value, labels]) => ({ value, sources: labels }));
+  }
+
+  /**
+   * 取最大的數字給予（darkvision、deathSaveMinimum）：[{ value, label }]（每個來源一筆，大的在前）。沒有時是空陣列。
+   * 和種族、魔法物品等其他來源一起取最大的由讀取端合併（跑團的黑暗視覺、死亡豁免）。
+   */
+  function getActiveEffectNumbers(key, sources = getActiveEffectSources()) {
+    const result = [];
+    sources.forEach((entry) => {
+      const value = entry.effects?.[key];
+      const label = formatEffectSourceLabel(entry.source);
+      if (Number.isInteger(value) && !result.some(item => item.label === label && item.value === value)) result.push({ value, label });
+    });
+    return result.sort((a, b) => b.value - a.value);
+  }
+
+  /**
+   * 給予的移動方式，形狀同 getActiveMagicEffects().movement：{ swim, climb, fly: [{ value（呎數或 "speed"）, label }], hover: [來源…],
+   * minimum: [{ value, label }] }；讀取端和魔法物品的合併後同一種取最大。
+   */
+  function getActiveEffectMovement(sources = getActiveEffectSources()) {
+    const result = { swim: [], climb: [], fly: [], hover: [], minimum: [] };
+    sources.forEach((entry) => {
+      const movement = entry.effects?.movement;
+      if (!movement) return;
+      const label = formatEffectSourceLabel(entry.source);
+      ["swim", "climb", "fly"].forEach((mode) => {
+        if (movement[mode] !== undefined && !result[mode].some(item => item.label === label)) result[mode].push({ value: movement[mode], label });
+      });
+      if (movement.hover && !result.hover.includes(label)) result.hover.push(label);
+      if (movement.minimum && !result.minimum.some(item => item.label === label)) result.minimum.push({ value: movement.minimum, label });
+    });
     return result;
   }
 
@@ -340,15 +391,25 @@
    * 回傳傷害類型 ID，不重複。選項與選單讀角色卡目前的勾選與值。
    */
   function getClassResistances(className, level, subclassId) {
+    return [...new Set(getClassResistanceSources(className, level, subclassId).map(entry => entry.type))];
+  }
+
+  /**
+   * 職業與子職能力給的傷害抗性和來源：[{ type, label }]，label 是「能力名稱（職業）」或「能力名稱（子職）」（跑團抗性列出來源用）。
+   * 範圍同 getClassResistances（固定、勾選的選項、依下拉選的）。
+   */
+  function getClassResistanceSources(className, level, subclassId) {
     const numericLevel = Number.parseInt(level, 10) || 0;
     const doc = globalScope.document;
-    const types = getClassFeatureRules(className, subclassId).filter(feature => numericLevel >= feature.level).flatMap(feature => [
-      ...(feature.resistances || []),
-      ...(feature.options || []).filter(option => option.resistances && doc?.getElementById?.(option.id)?.checked).flatMap(option => option.resistances),
-      ...(feature.resistancesByChoice ? feature.resistancesByChoice.choices
-        .find(choice => choice.value === doc?.getElementById?.(feature.resistancesByChoice.control)?.value)?.resistances || [] : [])
-    ]);
-    return [...new Set(types)];
+    return getClassFeatureRules(className, subclassId).filter(feature => numericLevel >= feature.level).flatMap((feature) => {
+      const label = `${feature.name}（${getEffectSourceKindLabel(feature.subclass ? "subclass" : "class")}）`;
+      return [
+        ...(feature.resistances || []),
+        ...(feature.options || []).filter(option => option.resistances && doc?.getElementById?.(option.id)?.checked).flatMap(option => option.resistances),
+        ...(feature.resistancesByChoice ? feature.resistancesByChoice.choices
+          .find(choice => choice.value === doc?.getElementById?.(feature.resistancesByChoice.control)?.value)?.resistances || [] : [])
+      ].map(type => ({ type, label }));
+    });
   }
 
   /**
@@ -1050,7 +1111,8 @@
    *   weapons（射手護腕等）與 unarmedStrike 來自裝備著的物品，依那一手的基本款（context.handBases）套用。
    * - abilities：屬性效果 { str: [{ label, itemId, set }｜{ label, itemId, bonus, max }｜{ label, itemId, setBonus, max, from }], … }，
    *   物品生效（已同調；有基本款的要裝備著，沒有基本款的依使用方式；效果寫 when: owned 時持有就算）才列；有效值由 getEffectiveAbilityScore() 計算。
-   * - hints：提示 [{ uid, label, panel, detail, advantage }]，同一件物品在同一處合成一筆；panel 為 overview 或 skills。
+   * - hints：提示 [{ uid, label, panel, detail, advantage, resistances, immunities, darkvision }]，同一件物品在同一處合成一筆；panel 為 overview 或 skills。
+   *   resistances、immunities（傷害類型 ID）與 darkvision（呎，沒有是 0）是提示的原值，給跑團合併用，文字照 detail。
    *   有基本款的物品要裝備著（拿在手上或穿著），沒有基本款的依使用方式；hint.when 為 owned 時持有就算。
    * - skills（技能 ID → 加值）、checks（所有屬性檢定）、proficiencyBonus、hitPointsPerLevel：條件同 saves 以外的一般效果
    *   （hitPoints.when 為 owned 時持有就算）；來源也列在 sources（skills、checks、proficiencyBonus、hitPointsPerLevel 欄位）。
@@ -1126,8 +1188,13 @@
         if (existing) {
           existing.detail += detail;
           existing.advantage.push(...(hint.advantage || []));
+          existing.resistances.push(...(hint.resistances || []));
+          existing.immunities.push(...(hint.immunities || []));
+          existing.darkvision = Math.max(existing.darkvision, hint.darkvision || 0);
         } else {
-          result.hints.push({ uid: entry.uid, label, panel, detail, advantage: [...(hint.advantage || [])] });
+          // 結構化的原值（不另外計算，給要合併的讀取端：跑團的抗性、免疫、黑暗視覺取最大）。
+          result.hints.push({ uid: entry.uid, label, panel, detail, advantage: [...(hint.advantage || [])],
+            resistances: [...(hint.resistances || [])], immunities: [...(hint.immunities || [])], darkvision: hint.darkvision || 0 });
         }
       });
       // 能力（跑團按鈕與物品法術）：生效條件同提示；寫了 option 的只在選了那個選項時才有；同一種物品同一個能力只列第一件。
@@ -1252,9 +1319,11 @@
    *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與祕銀護甲），
    *   hands: [{ key: "main"|"off", weaponName, heavy, ranged, attackAbility }]（attackAbility 為命中用的屬性 ID，橡棍術、契約武器可能是 wis、cha），
    *   abilityScores: { str, dex }（有效值數字，屬性欄空白時為 null）, weaponAutomation（武器攻擊自動化；關閉時不判斷重型武器）,
-   *   magicAdvantages（getMagicItemAdvantages() 的結果）, userAdvantages（getActiveEffectAdvantages() 的結果） }。
+   *   magicAdvantages（getMagicItemAdvantages() 的結果）, userAdvantages（getActiveEffectAdvantages() 的結果）,
+   *   userDisadvantages（getActiveEffectDisadvantages() 的結果） }。
    * 回傳 { 目標: { mode, advantage: [來源…], disadvantage: [來源…] } }，只列有淨結果的目標：同時有優勢與劣勢時互相抵銷，不列。
-   * 目標：技能 ID、「先攻」、save:<屬性 ID>（豁免）、check:<屬性 ID>（屬性檢定）、attack:<main|off>（那一手的命中）。
+   * 目標：技能 ID、「先攻」、save:<屬性 ID>（豁免）、check:<屬性 ID>（屬性檢定）、attack:<main|off>（那一手的命中）、
+   * deathSave（死亡豁免）、concentration（維持專注的體質豁免）；後兩個角色卡沒有位置，只有跑團讀。
    */
   function getRollModeMarks(context = {}) {
     const marks = {};
@@ -1262,22 +1331,24 @@
       const mark = marks[target] ||= { advantage: [], disadvantage: [] };
       if (!mark[kind].includes(label)) mark[kind].push(label);
     };
-    const contentTarget = target => Object.hasOwn(SAVE_ROLL_TARGETS, target) ? `save:${SAVE_ROLL_TARGETS[target]}` : target;
+    // 目標換成標記鍵（豁免、屬性檢定、死亡豁免、專注；屬性檢定連那個屬性的技能，見 expandRollModeTarget）。
+    const addTarget = (target, kind, label) => expandRollModeTarget(target, label).forEach(({ key, label: text }) => add(key, kind, text));
     const level = Number.parseInt(context.level, 10) || 0;
     const classRules = getClassRules(context.className);
     if (classRules) {
       getClassFeatureRules(context.className, context.subclassId).filter(feature => feature.advantage && level >= feature.level).forEach((feature) => {
         const subclass = feature.subclass ? classRules.subclasses.find(item => item.id === feature.subclass) : null;
         const owner = subclass ? subclass.shortName || subclass.name : classRules.name;
-        feature.advantage.forEach(target => add(contentTarget(target), "advantage", `${feature.name}（${owner} ${feature.level} 級）`));
+        feature.advantage.forEach(target => addTarget(target, "advantage", `${feature.name}（${owner} ${feature.level} 級）`));
       });
     }
     const raceRules = getRaceRules(context.race);
     (raceRules?.traits || []).filter(trait => trait.advantage && level >= trait.level)
-      .forEach(trait => trait.advantage.forEach(target => add(contentTarget(target), "advantage", `${trait.name}（${raceRules.name}）`)));
-    Object.entries(context.magicAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => add(contentTarget(target), "advantage", label)));
-    // 效果來源給的優勢（getActiveEffectAdvantages()：目標同內容檔的 advantage，來源已寫成「名稱（種類）」）。
-    Object.entries(context.userAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => add(contentTarget(target), "advantage", label)));
+      .forEach(trait => trait.advantage.forEach(target => addTarget(target, "advantage", `${trait.name}（${raceRules.name}）`)));
+    Object.entries(context.magicAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
+    // 效果來源給的優勢與劣勢（getActiveEffectAdvantages()／getActiveEffectDisadvantages()：目標同內容檔的 advantage，來源已寫成「名稱（種類）」）。
+    Object.entries(context.userAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
+    Object.entries(context.userDisadvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "disadvantage", label)));
     const armor = context.armor;
     if (armor?.stealthDisadvantage) add("隱匿", "disadvantage", `隱匿劣勢（${armor.name}）`);
     const hands = context.hands || [];
@@ -1587,7 +1658,53 @@
 
   // 內容檔 advantage 寫豁免時的名稱（「智力豁免」）與屬性 ID；可寫的擲骰另有技能 ID 與「先攻」（getRollModeMarks）。
   const SAVE_ROLL_TARGETS = Object.freeze({ 力量豁免: "str", 敏捷豁免: "dex", 體質豁免: "con", 智力豁免: "int", 感知豁免: "wis", 魅力豁免: "cha" });
-  const CharacterRollModeTargets = Object.freeze(["先攻", ...Object.keys(CharacterSkillAbilities), ...Object.keys(SAVE_ROLL_TARGETS)]);
+  // 屬性檢定（「力量檢定」）：check:<屬性 ID>；標記時連那個屬性的技能一起標，敏捷另含先攻（同未受訓護甲的劣勢）。
+  const CHECK_ROLL_TARGETS = Object.freeze({ 力量檢定: "str", 敏捷檢定: "dex", 體質檢定: "con", 智力檢定: "int", 感知檢定: "wis", 魅力檢定: "cha" });
+  // 死亡豁免與維持專注的體質豁免：角色卡沒有位置，只在跑團顯示（死亡豁免區、技能頁的提示）。
+  const SPECIAL_ROLL_TARGETS = Object.freeze({ 死亡豁免: "deathSave", 專注: "concentration" });
+  const CharacterRollModeTargets = Object.freeze(["先攻", ...Object.keys(CharacterSkillAbilities), ...Object.keys(SAVE_ROLL_TARGETS),
+    ...Object.keys(SPECIAL_ROLL_TARGETS), ...Object.keys(CHECK_ROLL_TARGETS)]);
+
+  /**
+   * 優勢／劣勢的目標（內容檔與給予的寫法：技能 ID、「先攻」「力量豁免」「力量檢定」「死亡豁免」「專注」）換成標記的鍵，
+   * 回傳 [{ key, label }]：技能 ID、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration。
+   * 屬性檢定另外展開成那個屬性的技能（敏捷另含先攻），來源寫成「來源，力量檢定」（跑團標籤的滑鼠提示看得出是由屬性檢定帶出的）。
+   */
+  function expandRollModeTarget(target, label) {
+    if (Object.hasOwn(SAVE_ROLL_TARGETS, target)) return [{ key: `save:${SAVE_ROLL_TARGETS[target]}`, label }];
+    if (Object.hasOwn(SPECIAL_ROLL_TARGETS, target)) return [{ key: SPECIAL_ROLL_TARGETS[target], label }];
+    if (Object.hasOwn(CHECK_ROLL_TARGETS, target)) {
+      const ability = CHECK_ROLL_TARGETS[target];
+      const derived = `${label}，${target}`;
+      return [{ key: `check:${ability}`, label },
+        ...Object.entries(CharacterSkillAbilities).filter(([, id]) => id === ability).map(([skill]) => ({ key: skill, label: derived })),
+        ...(ability === "dex" ? [{ key: "先攻", label: derived }] : [])];
+    }
+    return [{ key: target, label }];
+  }
+
+  /**
+   * 無條件的優勢與劣勢合起來（純函式）：advantages／disadvantages 是 { 目標: [來源…] }（目標同 expandRollModeTarget）。
+   * 回傳 { 標記鍵: { mode, sources } }：同一個鍵同時有優勢與劣勢時互相抵銷、不列。跑團的優勢／劣勢標籤讀這裡。
+   */
+  function combineRollModes(advantages = {}, disadvantages = {}) {
+    const collect = map => {
+      const result = {};
+      Object.entries(map).forEach(([target, labels]) => labels.forEach(label => expandRollModeTarget(target, label).forEach(({ key, label: text }) => {
+        result[key] ||= [];
+        if (!result[key].includes(text)) result[key].push(text);
+      })));
+      return result;
+    };
+    const advantage = collect(advantages);
+    const disadvantage = collect(disadvantages);
+    const result = {};
+    [...new Set([...Object.keys(advantage), ...Object.keys(disadvantage)])].forEach((key) => {
+      if (advantage[key] && disadvantage[key]) return;
+      result[key] = advantage[key] ? { mode: "advantage", sources: advantage[key] } : { mode: "disadvantage", sources: disadvantage[key] };
+    });
+    return result;
+  }
 
   function isDruidBeastAllowed(form, level) {
     if (!form) return false;
@@ -1670,6 +1787,11 @@
     getActiveEffectSources,
     getActiveEffectSummary,
     getActiveEffectAdvantages,
+    getActiveEffectDisadvantages,
+    getActiveEffectValues,
+    getActiveEffectNumbers,
+    getActiveEffectMovement,
+    combineRollModes,
     getSelectedSubclass,
     hasClassFeature,
     ATTUNEMENT_LIMIT_MAX,
@@ -1679,6 +1801,7 @@
     getClassMasteryOptions,
     getClassFreeCastFeatures,
     getClassResistances,
+    getClassResistanceSources,
     getClassShortRestExhaustionRecovery,
     getClassProficiencies,
     getClassPickCount,

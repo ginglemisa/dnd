@@ -1851,14 +1851,19 @@ async function verifyEquipmentLoadout(browser, url) {
       syncAutomaticKeyStatsMode();
       return manual;
     }, [magicBase, inventoryOf(luckstone)]), "+0", "a manual initiative stays when automatic calculation is off");
-    // 跑團：速度格寫出游泳、攀爬、飛行（多來源取最大，等於速度的跟著目前速度），屬性檢定按鈕加上幸運石。
+    // 跑團：速度格第二行小字寫出游泳、攀爬、飛行（多來源取最大，等於速度的跟著目前速度；第一行是步行），屬性檢定按鈕加上幸運石。
+    // 回傳「第一行｜第二行」（沒有第二行時只有第一行）。
     const tabletopSpeed = async extra => {
       await page.evaluate(([base, extra]) => { applyStateObject({ ...base, "speed-input": "30", ...extra }); TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); }, [magicBase, extra]);
-      return page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(() => resolve(document.getElementById("tabletop-speed").textContent.trim()), 50))));
+      return page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(() => {
+        const speed = document.getElementById("tabletop-speed");
+        const extraLine = speed.querySelector(".tabletop-speed-extra")?.textContent || "";
+        resolve([speed.textContent.replace(extraLine, "").trim(), extraLine].filter(Boolean).join("｜"));
+      }, 50))));
     };
     assert.equal(await tabletopSpeed(inventoryOf(worn("gloves", "gloves-of-swimming-and-climbing"), worn("manta", "cloak-of-the-manta-ray"), { uid: "ring", quantity: 1, worn: true, magic: { id: "ring-of-swimming" } })),
-      "30 呎，游泳 60、攀爬 30", "tabletop speed lists swim and climb speeds, the largest source wins");
-    assert.equal(await tabletopSpeed(inventoryOf(worn("ring", "ring-of-elemental-command", { element: "air" }))), "30 呎，飛行 30（懸停）", "the Ring of Air Elemental Command flies at the walking speed and hovers");
+      "30 呎｜游泳 60・攀爬 30", "tabletop speed lists swim and climb speeds on a second line, the largest source wins");
+    assert.equal(await tabletopSpeed(inventoryOf(worn("ring", "ring-of-elemental-command", { element: "air" }))), "30 呎｜飛行 30（懸停）", "the Ring of Air Elemental Command flies at the walking speed and hovers");
     assert.equal(await tabletopSpeed(inventoryOf({ ...worn("gloves", "gloves-of-swimming-and-climbing"), worn: false })), "30 呎", "unworn items add no movement");
     await tabletopSpeed(inventoryOf({ uid: "luck", quantity: 1, attuned: true, magic: { id: "stone-of-good-luck" } }));
     await page.waitForFunction(() => document.querySelector("#tabletop-ability-modifiers .tabletop-ability-modifier__source")?.textContent === "(幸運石)");
@@ -5147,8 +5152,10 @@ function verifyUserGrantShapes() {
   const skills = { 運動: "str", 體操: "dex", 隱匿: "dex", 奧祕: "int", 察覺: "wis", 欺瞞: "cha" };
   const damageTypes = ["acid", "cold", "fire", "lightning", "thunder"];
   const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"], CharacterSkillAbilities: skills,
-    CharacterRollModeTargets: ["先攻", ...Object.keys(skills), "力量豁免", "敏捷豁免", "體質豁免", "智力豁免", "感知豁免", "魅力豁免"],
-    getDamageTypes: () => damageTypes, getDamageTypeLabel: id => ({ acid: "強酸", cold: "冷凍", fire: "火焰", lightning: "閃電", thunder: "雷鳴" })[id] || "" }, console };
+    CharacterRollModeTargets: ["先攻", ...Object.keys(skills), "力量豁免", "敏捷豁免", "體質豁免", "智力豁免", "感知豁免", "魅力豁免", "死亡豁免", "專注", "力量檢定"],
+    getDamageTypes: () => damageTypes, getDamageTypeLabel: id => ({ acid: "強酸", cold: "冷凍", fire: "火焰", lightning: "閃電", thunder: "雷鳴" })[id] || "",
+    getGrantLanguageOptions: () => [{ value: "dwarvish", label: "矮人語" }, { value: "elvish", label: "精靈語" }, { value: "abyssal", label: "深淵語" }],
+    DND_CONDITIONS: [{ key: "charmed", zh: "魅惑" }, { key: "frightened", zh: "恐慌" }, { key: "poisoned", zh: "中毒" }] }, console };
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
   const { normalizeChoices, normalizeGrants, resolveGrants, summarizeGrants, cleanPicks, fillGrantNames, grantItemText } = context.window.UserContent;
@@ -5249,6 +5256,36 @@ function verifyUserGrantShapes() {
   }
   assert.deepEqual(plain(summarizeGrants([{ effects: { unarmedStrike: { dice: "1d6" } } }, { effects: { improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d10" } } }])).unarmedStrike,
     { dice: "1d6", freeHandsDice: "1d10" }, "each unarmed die takes the largest source");
+
+  // A 層新給予（3b）：語言（固定＋玩家選，存語言代號）、傷害免疫、狀態免疫、檢定劣勢（只有固定）、黑暗視覺、移動、死亡豁免最低值；
+  // 優勢目標多了死亡豁免、專注、屬性檢定。形狀對齊魔法物品的 hint／effects，依固定順序，不認得的鍵（含 movement 裡的）原樣保存。
+  assert.deepEqual(plain(normalizeGrants({ deathSaveMinimum: 10, movement: { fly: 30, hover: true, swim: "speed", minimum: 35, note: 1 }, darkvision: 60,
+    disadvantage: ["隱匿"], conditionImmunities: ["poisoned", "charmed"], immunities: ["fire"], advantage: ["力量檢定", "死亡豁免", "專注"],
+    languages: { fixed: ["elvish"], choose: 1, from: ["abyssal", "dwarvish"] } })),
+  { languages: { fixed: ["elvish"], choose: 1, from: ["dwarvish", "abyssal"] }, advantage: ["死亡豁免", "專注", "力量檢定"], immunities: ["fire"],
+    conditionImmunities: ["charmed", "poisoned"], disadvantage: ["隱匿"], darkvision: 60, deathSaveMinimum: 10,
+    movement: { swim: "speed", fly: 30, hover: true, minimum: 35, note: 1 } }, "the new grants keep a fixed order, and unknown keys inside movement are kept");
+  for (const [label, value] of [
+    ["a free-text language", { languages: ["矮人語"] }], ["an excluded language", { languages: ["thieves-cant"] }], ["a chosen immunity", { immunities: { choose: 1 } }],
+    ["a chosen disadvantage", { disadvantage: { choose: 1 } }], ["an unknown condition", { conditionImmunities: ["burning"] }], ["an empty immunity list", { immunities: [] }],
+    ["darkvision 0", { darkvision: 0 }], ["darkvision 62", { darkvision: 62 }], ["darkvision as text", { darkvision: "60" }], ["darkvision 305", { darkvision: 305 }],
+    ["an empty movement", { movement: {} }], ["hover alone", { movement: { hover: true } }], ["hover without fly", { movement: { swim: 30, hover: true } }],
+    ["a walk speed mode", { movement: { walk: 30 } }], ["a speed of 7", { movement: { climb: 7 } }], ["a false hover", { movement: { fly: 30, hover: false } }],
+    ["death save minimum 1", { deathSaveMinimum: 1 }], ["death save minimum 20", { deathSaveMinimum: 20 }], ["a dangerous movement key", { movement: JSON.parse('{"swim":30,"__proto__":{"x":1}}') }],
+    ["an unknown advantage target", { advantage: ["智力檢定"] }]
+  ]) assert.equal(normalizeGrants(value), null, `${label} is rejected`);
+  // 語言的玩家選：說明的 {語言}、角色卡與編輯視窗的文字；固定的給予寫在「給予：」一行。
+  const languageGrant = { languages: { fixed: ["elvish"], choose: 1 } };
+  assert.deepEqual(plain(resolveGrants(languageGrant, { languages: ["abyssal"] })), { languages: ["elvish", "abyssal"] }, "a picked language adds to the fixed one");
+  assert.deepEqual([fillGrantNames("你學會{語言}。", languageGrant), fillGrantNames("你學會{語言}。", languageGrant, [{ languages: ["dwarvish"] }]),
+    grantItemText("languages", languageGrant), grantItemText("languages", languageGrant, [], { compact: true }),
+    grantItemText("darkvision", { darkvision: 60 }), grantItemText("deathSaveMinimum", { deathSaveMinimum: 10 }),
+    grantItemText("movement", { movement: { swim: "speed", climb: 30, fly: 60, hover: true, minimum: 35 } }),
+    grantItemText("conditionImmunities", { conditionImmunities: ["charmed", "poisoned"] }), grantItemText("immunities", { immunities: ["fire"] }),
+    grantItemText("disadvantage", { disadvantage: ["隱匿"] })],
+  ["你學會精靈語、［語言］。", "你學會精靈語、矮人語。", "語言：精靈語，另外任選一種", "語言：精靈語，另外選 1 項", "黑暗視覺：60 呎", "死亡豁免：原骰 9 以下算 10",
+    "移動：游泳＝步行速度、攀爬 30 呎、飛行 60 呎（懸停），步行至少 35 呎", "狀態免疫：魅惑、中毒", "傷害免疫：火焰", "檢定劣勢：隱匿"],
+  "texts for the new grants");
 }
 
 // 自訂按鈕的骰式與說明的名稱代入（user-content.js 的純函式）：Node 直接載入檢查，不開瀏覽器。
@@ -5390,6 +5427,87 @@ async function verifyUserFeatChoiceGrants(browser, url) {
       await page.evaluate(() => { delete featRules["擒抱者"].grants; });
     }
     assert.deepEqual(errors, [], "user feat choice grant errors");
+  } finally {
+    await page.close();
+  }
+}
+
+// A 層新給予（3b）在角色卡與跑團的顯示：抗性同一種一行並列出來源（種族、專長、魔法物品）、傷害免疫與狀態免疫、
+// 黑暗視覺取種族、給予與魔法物品的最大值並寫出來源、速度格第二行的游泳／攀爬、步行速度至少、速度計算說明的「其他移動方式」、
+// 死亡豁免最低值與優勢、專注的優勢、屬性檢定的優勢（連那個屬性的技能，敏捷含先攻）與劣勢標籤（優勢與劣勢互相抵銷）。
+async function verifyUserGrantDisplays(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const feat = { id: "user-feat-nightowl", name: "夜行者", type: "general",
+    grants: { resistances: ["poison", "fire"], immunities: ["lightning"], conditionImmunities: ["frightened", "charmed"], darkvision: 60,
+      movement: { swim: "speed", climb: 20, minimum: 35 }, deathSaveMinimum: 8, advantage: ["力量檢定", "死亡豁免", "專注", "隱匿"], disadvantage: ["隱匿", "察覺"] },
+    effects: [{ name: "夜行", text: "你在黑暗中如魚得水。" }] };
+  const belt = { uid: "belt", quantity: 1, attuned: true, worn: true, magic: { id: "belt-of-dwarvenkind" } };
+  const base = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "4", race: "dwarf", background: "soldier",
+    str: "14", dex: "12", con: "14", wis: "12", "auto-calculate-key-stats-toggle": true, mainHand: "", offHand: "", armor: "",
+    "derived-feat-fighter-level-4": "user-feat-nightowl", __inventory: { version: 1, items: [belt] }, __userContent: { version: 1, feats: [feat] } };
+  const lines = panel => page.evaluate(panel => Array.from(document.querySelectorAll(`#tabletop-panel-${panel} .tabletop-defense-summary__item`), item => item.innerText.replace(/\s+/gu, " ").trim()), panel);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.UserContent && !!window.TabletopMode && !!window.MagicItemCatalog);
+    await page.evaluate(state => applyCharacterWithLibrary(state), base);
+    // 角色卡：步行速度至少 35（矮人 30），計算說明那一列寫出來源；「其他移動方式」列出每個來源。
+    assert.equal(await page.inputValue("#speed-display"), "35", "the granted minimum walking speed raises the sheet speed");
+    await page.click("#speed-display");
+    const dialog = page.locator('.app-dialog[data-variant="calculation"]');
+    await dialog.waitFor();
+    assert.deepEqual(await dialog.locator("tr").evaluateAll(rows => rows.map(row => row.innerText.replace(/\s+/gu, " ").trim())),
+      ["基礎速度 種族：矮人 30 呎", "夜行者（專長） 速度至少 35 呎，取較高 至少 35 呎", "速度 35 呎", "游泳 夜行者（專長）：等於步行速度 35 呎", "攀爬 夜行者（專長） 20 呎 20 呎"],
+      "the speed explanation names the minimum's source and lists the other movement modes");
+    assert.equal(await dialog.locator(".calculation-dialog-subhead").innerText(), "其他移動方式（跑團總覽顯示；同一種取最大）");
+    await dialog.locator(".app-dialog__button--primary").click();
+    // 角色卡圓框：力量檢定的 A 在力量標題與運動旁；隱匿的優勢與劣勢抵銷；察覺的 D。
+    const badge = selector => page.evaluate(selector => document.querySelector(selector)?.querySelector(":scope > .roll-mode-badge")?.dataset.tipText || "", selector);
+    await page.waitForFunction(() => document.querySelector("#str")?.closest(".ability")?.querySelector(".ability-title .roll-mode-badge"));
+    assert.deepEqual([await badge("#tab-basic .ability:has(#str) .ability-title"), await badge("#tab-skills .skill-cell:has(#prof-運動) .skill-name"),
+      await badge("#tab-skills .skill-cell:has(#prof-隱匿) .skill-name"), await badge("#tab-skills .skill-cell:has(#prof-察覺) .skill-name")],
+    ["優勢：夜行者（專長）", "優勢：運動健將（勇士 3 級）、夜行者（專長），力量檢定", "", "劣勢：夜行者（專長）"],
+    "an ability-check advantage marks the ability and its skills; advantage and disadvantage on stealth cancel out");
+
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
+    // 抗性：毒素由矮人、專長與矮人腰帶給，只列一行並寫出三個來源；免疫、狀態免疫接在抗性後面。
+    const overview = await lines("overview");
+    assert.deepEqual(overview.filter(line => /^(抗性|免疫|狀態免疫)：/u.test(line)), [
+      "抗性：毒素傷害減半。 矮人（種族）、夜行者（專長）、矮人腰帶（物品）",
+      "抗性：火焰傷害減半。 夜行者（專長）",
+      "免疫：閃電傷害無效。 夜行者（專長）",
+      "狀態免疫：不會陷入魅惑、恐慌。 夜行者（專長）"
+    ], "resistances are deduplicated with their sources, immunities follow");
+    assert.ok(overview.some(line => line.startsWith("矮人腰帶：毒素傷害抗性；黑暗視覺 60 呎")), "the item's own hint stays");
+    // 速度：第一行步行，第二行小字游泳（等於步行速度）、攀爬。
+    assert.deepEqual(await page.evaluate(() => [document.querySelector("#tabletop-speed").firstChild.textContent, document.querySelector("#tabletop-speed .tabletop-speed-extra")?.textContent]),
+      ["35 呎", "游泳 35・攀爬 20"], "other movement modes sit on a second line of the speed box");
+    // 屬性檢定的優勢：標籤接在屬性名稱後面。
+    assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-ability-modifiers .tabletop-ability-modifier"))
+      .find(item => item.querySelector(".magic-advantage-tag"))?.querySelector(".tabletop-ability-modifier__label + .magic-advantage-tag")?.title), "優勢：夜行者（專長）");
+    // 技能頁：黑暗視覺取最大並寫出各來源；專注的優勢；技能的優勢與劣勢標籤（由力量檢定帶出的寫在滑鼠提示）。
+    await page.evaluate(() => TabletopMode.setPanel("skills"));
+    const skills = await lines("skills");
+    assert.equal(skills.find(line => line.startsWith("黑暗視覺")), "黑暗視覺：120 呎 取最大：矮人（種族）120 呎、夜行者（專長）60 呎、矮人腰帶（物品）60 呎",
+      "darkvision takes the largest of race, grants and magic items and lists them");
+    assert.ok(skills.includes("專注：維持專注的體質豁免有優勢。 夜行者（專長）"), "a concentration advantage is listed");
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-skill-values .magic-advantage-tag"), tag => [
+      tag.closest(".tabletop-skill-value").querySelector(".tabletop-skill-value__label").textContent, tag.firstChild.textContent, tag.title])),
+    [["運動", "優勢", "優勢：夜行者（專長），力量檢定"], ["察覺", "劣勢", "劣勢：夜行者（專長）"]], "skill tags: derived from a strength check, a disadvantage, and stealth cancelled");
+    // 死亡豁免：最低值和魔法物品一起取最大（這裡只有給予），優勢寫在說明與標題旁。
+    await page.evaluate(() => { applyStateObject({ hp: "0" }); TabletopMode.applyState({ activeConditions: ["unconscious", "prone", "incapacitated"] }); TabletopMode.setPanel("overview"); });
+    await page.locator("#tabletop-death-saves .tabletop-death-roll").waitFor();
+    assert.match(await page.locator("#tabletop-death-saves .tabletop-field-help").first().innerText(),
+      /夜行者（專長）：原骰 7 以下改為 8；有優勢：夜行者（專長）（只顯示，不會自動擲兩次）。$/u, "the death save minimum and advantage come from the grant");
+    assert.equal(await page.locator("#tabletop-death-title .magic-advantage-tag").getAttribute("title"), "優勢：夜行者（專長）");
+    assert.equal(await page.evaluate(() => TabletopMode.logic.evaluateDeathSaveRoll(3, { minimum: 8 }).die), 8);
+    // 脫下腰帶、改成沒有黑暗視覺的種族：只剩給予的 60 呎，只寫一個來源。
+    await page.evaluate(state => { applyCharacterWithLibrary({ ...state, race: "human", hp: "", __inventory: { version: 1, items: [] } }); TabletopMode.applyState({ activeConditions: [] }); TabletopMode.setPanel("skills"); }, base);
+    assert.equal((await lines("skills")).find(line => line.startsWith("黑暗視覺")), "黑暗視覺：60 呎 夜行者（專長）", "one source is just named");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.deepEqual(errors, [], "user grant display errors");
   } finally {
     await page.close();
   }
@@ -5592,6 +5710,7 @@ async function main() {
     await verifyUserFeatDice(browser, url);
     await verifyUserFeatResourceUse(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
+    await verifyUserGrantDisplays(browser, url);
     await verifyUnarmedStrikes(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");

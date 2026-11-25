@@ -57,7 +57,7 @@
 | 職業／子職 | `content/srd/`（建置產物見上）；德魯伊荒野形態清單 `druid-wild-shape-beasts.js`（label／cr／hasFlight 須與怪物內容檔一致） |
 | 背景 | `content/srd/backgrounds/`（建置產物見上）；自訂背景 `custom-background.js` |
 | 種族 | `content/srd/races/`（建置產物見上） |
-| 專長 | `content/srd/feats/`（建置產物見上）；自訂專長 `user-content.js`（`UserContent`，新增與編輯只從「自訂內容」總覽進去），作品存在裝置上的自訂內容庫（`dnd.userContentLibrary.v1`，經 `dndStorage`），角色只記選了哪個；`__userContent` 只在 JSON（整個內容庫）與分享（用到的）出現（見上方「內容庫」與 BEHAVIOR.md「自訂專長」「自訂內容庫」）；自訂內容的給予（屬性+1、豁免、技能熟練與專精提醒、工具名額、傷害抗性、檢定優勢、護甲、武器與精通、徒手傷害）一律經 `getActiveEffectSources()`（`character-rules.js`；現在是專長，之後是子職、種族；物品照舊在 `getActiveMagicEffects()`；玩家選的已換成那一格選的值，彙總與優勢用同檔的 `getActiveEffectSummary()`、`getActiveEffectAdvantages()`），「選擇」目前只存資料，之後的自訂子職、種族沿用 |
+| 專長 | `content/srd/feats/`（建置產物見上）；自訂專長 `user-content.js`（`UserContent`，新增與編輯只從「自訂內容」總覽進去），作品存在裝置上的自訂內容庫（`dnd.userContentLibrary.v1`，經 `dndStorage`），角色只記選了哪個；`__userContent` 只在 JSON（整個內容庫）與分享（用到的）出現（見上方「內容庫」與 BEHAVIOR.md「自訂專長」「自訂內容庫」）；自訂內容的給予（屬性+1、豁免、技能熟練與專精提醒、工具名額、語言、傷害抗性與免疫、狀態免疫、檢定優勢與劣勢、黑暗視覺、移動、死亡豁免最低值、護甲、武器與精通、徒手傷害）一律經 `getActiveEffectSources()`（`character-rules.js`；現在是專長，之後是子職、種族；物品照舊在 `getActiveMagicEffects()`，要合併的讀取端兩邊都讀；玩家選的已換成那一格選的值，彙總與優勢、劣勢用同檔的 `getActiveEffectSummary()`、`getActiveEffectAdvantages()`、`getActiveEffectDisadvantages()`，附來源的清單、取最大的數字與移動用 `getActiveEffectValues()`、`getActiveEffectNumbers()`、`getActiveEffectMovement()`），「選擇」目前只存資料，之後的自訂子職、種族沿用 |
 | 工具 | `tool-data.js` |
 | 怪物（野獸、召喚物） | `content/srd/monsters/`（建置產物見上），`monster.js`（`BeastCatalog`、`createBeastCard`） |
 | 法術 | `content/srd/spells/`（建置產物見上），`spell-list.js`（`SpellCatalog`）建立索引與 API；SRD 譯文檢查 `tools/spell-reference/`；自創法術的作品在內容庫（`user-content.js` 的 `saveSpell`／`removeSpell`），詳情、跑團施法、編輯視窗與刪除確認在 `tabletop-custom-spells.js`（`TabletopCustomSpells`，入口只有「自訂內容」總覽） |

@@ -1687,17 +1687,39 @@
     return globalScope.BeastCatalog?.get(form.key) || null;
   }
 
-  // 魔法物品給的其他移動方式（getActiveMagicEffects().movement），例如「，游泳 60、攀爬 30」：多個來源取最大，
+  // 其他移動方式的來源：生效中魔法物品（getActiveMagicEffects().movement）與效果來源給的（getActiveEffectMovement()），
+  // { swim, climb, fly: [{ value（呎數或 "speed"）, label }], hover: [來源…] }。荒野形態不算給予（只看魔法物品，見 getDruidSpeedText）。
+  function getMovementSources() {
+    const magic = getMagicEffects()?.movement;
+    const granted = globalScope.getActiveEffectMovement?.() || null;
+    const result = { swim: [], climb: [], fly: [], hover: [] };
+    ["swim", "climb", "fly", "hover"].forEach((mode) => {
+      result[mode] = [...(magic?.[mode] || []), ...(granted?.[mode] || [])];
+    });
+    return result;
+  }
+
+  // 其他移動方式（魔法物品與給予），例如「游泳 60・攀爬 30」：多個來源取最大，
   // 「等於速度」（speed）跟著 walk（目前的步行速度，含大步奔行）；walk 不是數字時略過等於速度的來源。沒有時為空字串。
+  // 速度格的第二行小字（規劃 21.10）。
   function getMagicMovementText(walk) {
-    const movement = getMagicEffects()?.movement;
-    if (!movement) return "";
+    const movement = getMovementSources();
     const parts = [["swim", "游泳"], ["climb", "攀爬"], ["fly", "飛行"]].flatMap(([mode, label]) => {
       const values = movement[mode].map(source => source.value === "speed" ? walk : source.value).filter(Number.isFinite);
       if (!values.length) return [];
       return [`${label} ${Math.max(...values)}${mode === "fly" && movement.hover.length ? "（懸停）" : ""}`];
     });
-    return parts.length ? `，${parts.join("、")}` : "";
+    return parts.join("・");
+  }
+
+  // 速度格：第一行步行速度，有其他移動方式時第二行小字。
+  function appendMovementLine(element, walk) {
+    const text = getMagicMovementText(walk);
+    if (!text) return;
+    const line = document.createElement("span");
+    line.className = "tabletop-speed-extra";
+    line.textContent = text;
+    element.appendChild(line);
   }
 
   // 荒野形態的速度：野獸的速度（迅捷步法 +10、extra 是大步奔行的 +10），加上生效中魔法物品的移動方式（同一種取最大，
@@ -2432,26 +2454,41 @@
     return choiceId ? document.getElementById(choiceId)?.value || "" : "";
   }
 
+  // 來源的顯示文字「名稱（種類）」：種類名稱只在 character-rules.js 決定（formatEffectSourceLabel）；純 Node 驗證沒有那個函式時只寫名稱。
+  function formatSourceLabel(kind, label) {
+    return globalScope.formatEffectSourceLabel ? globalScope.formatEffectSourceLabel({ kind, label }) : String(label ?? "");
+  }
+
+  // 黑暗視覺取種族、魔鬼視界、給予與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；來源寫在後面：
+  // 只有一個來源時寫名稱，多個時寫「取最大：矮人（種族）120 呎、夜行者（專長）60 呎」。
   function getDarkvisionEntry() {
     const beast = getDruidForm();
     if (beast) return { label: "形態感官", detail: `${beast.senses}（被動察覺以總覽重算值為準）` };
+    const sources = [];
     // 種族黑暗視覺（種族內容檔；所選血統有 darkvision 時以血統為準，例如卓爾 120 呎）。
     const race = getSelectedRace();
     const racialRange = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice())?.darkvision
       ?? globalScope.getRaceRules?.(race)?.darkvision ?? 0;
+    if (racialRange) sources.push({ value: racialRange, label: formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race) });
     const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
     const hasDevilsSight = document.getElementById("class")?.value === "warlock"
       && characterLevel >= 2
       && Boolean(globalScope.hasWarlockInvocation?.("魔鬼視界"));
-    const range = Math.max(racialRange, hasDevilsSight ? 120 : 0);
-    if (!range) return null;
+    if (hasDevilsSight) sources.push({ value: 120, label: "魔鬼視界（魔能祈喚）" });
+    sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision") || []));
+    (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === formatSourceLabel("item", hint.label)))
+      .forEach(hint => sources.push({ value: hint.darkvision, label: formatSourceLabel("item", hint.label) }));
+    if (!sources.length) return null;
+    const range = Math.max(...sources.map(item => item.value));
+    const ordered = [...sources].sort((a, b) => b.value - a.value);
 
     return {
       label: "黑暗視覺",
       value: `${range} 呎`,
       detail: hasDevilsSight
         ? "可在魔法黑暗、非魔法黑暗與微光中正常視物。"
-        : ""
+        : "",
+      source: ordered.length > 1 ? `取最大：${ordered.map(item => `${item.label}${item.value} 呎`).join("、")}` : ordered[0].label
     };
   }
 
@@ -2464,21 +2501,50 @@
     return hasWitchSight ? { label: "真實視覺", value: "30 呎", detail: "來源：魔能祈喚（洞幽燭微）。" } : null;
   }
 
-  // 種族的傷害抗性（種族內容檔：特質的 resistances 與所選血統的 resistance，例如龍族血統、邪魔遺贈）。
-  function getRaceResistanceEntries() {
+  // 種族的傷害抗性（種族內容檔：特質的 resistances 與所選血統的 resistance，例如龍族血統、邪魔遺贈）：[{ type, label: 「矮人（種族）」 }]。
+  function getRaceResistanceSources() {
     const race = getSelectedRace();
     const option = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice());
-    const types = [...(globalScope.getRaceRules?.(race)?.resistances || []), ...(option?.resistance ? [option.resistance] : [])];
-    return types.map(type => globalScope.getDamageTypeLabel?.(type)).filter(Boolean).map(label => ({
-      label: "抗性",
-      detail: `${label}傷害減半。`
-    }));
+    const label = formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race);
+    return [...(globalScope.getRaceRules?.(race)?.resistances || []), ...(option?.resistance ? [option.resistance] : [])].map(type => ({ type, label }));
   }
 
-  // 效果來源給的傷害抗性（getActiveEffectSummary().resistances：自訂專長勾的與選的傷害類型，同一種只算一次）；和種族、職業抗性一樣列為「抗性」。
-  function getUserResistanceEntries() {
-    return (globalScope.getActiveEffectSummary?.()?.resistances || []).map(type => globalScope.getDamageTypeLabel?.(type)).filter(Boolean)
-      .map(label => ({ label: "抗性", detail: `${label}傷害減半。` }));
+  /**
+   * 「抗性」「免疫」：同一種傷害類型只列一行，來源寫在後面（規劃 20.2；3b 起去重並列出來源）。
+   * 抗性來自種族、職業與子職能力（getClassResistanceSources）、元素親和、效果來源（getActiveEffectValues）與生效中魔法物品的提示；
+   * 免疫來自效果來源與魔法物品提示。物品原本的提示照留。
+   */
+  function getDamageDefenseEntries(kind) {
+    const byType = new Map();
+    const add = (type, label) => {
+      if (!type) return;
+      const labels = byType.get(type) || [];
+      if (label && !labels.includes(label)) labels.push(label);
+      byType.set(type, labels);
+    };
+    if (kind === "resistances") {
+      getRaceResistanceSources().forEach(item => add(item.type, item.label));
+      // 兼職預備：職業與等級經 getCharacterClassEntries()（現在只有一筆），每個職業各自看自己的等級與子職。
+      getClassEntries().forEach(({ classId, level, subclassId }) => {
+        (globalScope.getClassResistanceSources?.(classId, level, subclassId) || []).forEach(item => add(item.type, item.label));
+        const affinity = getSorcererElementalAffinityType(classId, level);
+        if (affinity) add(affinity, formatSourceLabel("subclass", globalScope.getClassFeatureRules?.("sorcerer")?.find(feature => feature.id === "sorcerer-elemental-affinity")?.name || "元素親和"));
+      });
+    }
+    (globalScope.getActiveEffectValues?.(kind) || []).forEach(item => item.sources.forEach(label => add(item.value, label)));
+    (getMagicEffects()?.hints || []).forEach(hint => (hint[kind] || []).forEach(type => add(type, formatSourceLabel("item", hint.label))));
+    return [...byType].map(([type, labels]) => [globalScope.getDamageTypeLabel?.(type), labels]).filter(([label]) => label)
+      .map(([label, labels]) => kind === "resistances"
+        ? { label: "抗性", detail: `${label}傷害減半。`, source: labels.join("、") }
+        : { label: "免疫", detail: `${label}傷害無效。`, source: labels.join("、") });
+  }
+
+  // 狀態免疫（效果來源的 conditionImmunities）：一行列出全部，來源寫在後面。
+  function getConditionImmunityEntry() {
+    const values = globalScope.getActiveEffectValues?.("conditionImmunities") || [];
+    if (!values.length) return null;
+    const names = values.map(item => getConditionData().find(condition => condition.key === item.value)?.zh || item.value);
+    return { label: "狀態免疫", detail: `不會陷入${names.join("、")}。`, source: [...new Set(values.flatMap(item => item.sources))].join("、") };
   }
 
   // 子職能力依目前子職判斷（character-rules.js 的 hasClassFeature，以內容檔的能力 ID）；
@@ -2488,12 +2554,17 @@
     return className === defaultClass && level >= minimumLevel;
   }
 
-  // 職業與子職能力的傷害抗性（內容檔的 resistances，例如自然守護、邪魔淬體）；和種族抗性一樣列為「抗性」。
-  function getClassResistanceEntries() {
-    const className = document.getElementById("class")?.value || "";
-    const level = document.getElementById("level")?.value || "";
-    return (globalScope.getClassResistances?.(className, level) || []).map(type => globalScope.getDamageTypeLabel?.(type)).filter(Boolean)
-      .map(label => ({ label: "抗性", detail: `${label}傷害減半。` }));
+  // 元素親和（術士）選的傷害類型：能力生效而且選了時回傳類型 ID，否則空字串（跑團「抗性」併進同一種的那一行）。
+  function getSorcererElementalAffinityType(className, level) {
+    const damageType = document.getElementById("sorcerer-elemental-affinity-damage-type")?.value || "";
+    return damageType && hasSubclassFeature(className, "sorcerer-elemental-affinity", level, "sorcerer", 6) ? damageType : "";
+  }
+
+  // 角色的職業與等級（character-rules.js 的 getCharacterClassEntries()；純 Node 驗證沒有那個函式時讀角色卡欄位）。
+  function getClassEntries() {
+    if (typeof globalScope.getCharacterClassEntries === "function") return globalScope.getCharacterClassEntries();
+    const classId = document.getElementById("class")?.value || "";
+    return classId ? [{ classId, level: Number.parseInt(document.getElementById("level")?.value || "", 10) || 0, subclassId: "" }] : [];
   }
 
   function buildSorcererElementalAffinityEntry({ className, characterLevel, damageType }) {
@@ -2504,14 +2575,6 @@
       label: "抗性",
       detail: `${damageTypeLabel}傷害減半。`
     };
-  }
-
-  function getSorcererElementalAffinityEntry() {
-    return buildSorcererElementalAffinityEntry({
-      className: document.getElementById("class")?.value || "",
-      characterLevel: document.getElementById("level")?.value || "",
-      damageType: document.getElementById("sorcerer-elemental-affinity-damage-type")?.value || ""
-    });
   }
 
   function hasSelectedFeat(featName) {
@@ -2619,12 +2682,10 @@
     const entries = [
       inPanel(getDarkvisionEntry(), "skills"),
       inPanel(getWitchSightEntry(), "skills"),
-      ...getRaceResistanceEntries().map(entry => inPanel(entry, "overview")),
-      ...getClassResistanceEntries().map(entry => inPanel(entry, "overview")),
-      // 自訂專長給的抗性：種族、職業已經有的同一種不重複列。
-      ...getUserResistanceEntries().filter(entry => ![...getRaceResistanceEntries(), ...getClassResistanceEntries()].some(other => other.detail === entry.detail))
-        .map(entry => inPanel(entry, "overview")),
-      inPanel(getSorcererElementalAffinityEntry(), "overview")
+      // 抗性（種族、職業、元素親和、給予、魔法物品）同一種一行；免疫、狀態免疫放在抗性後面。
+      ...getDamageDefenseEntries("resistances").map(entry => inPanel(entry, "overview")),
+      ...getDamageDefenseEntries("immunities").map(entry => inPanel(entry, "overview")),
+      inPanel(getConditionImmunityEntry(), "overview")
     ].filter(Boolean);
     // 種族特質的跑團提示（種族內容檔的 hint）：標題為特質名稱，文字為 raceText 的 hints，頁籤為 hint.panels。
     const raceHints = globalScope.getRaceText?.(race)?.hints || {};
@@ -2677,6 +2738,8 @@
     if (hasSelectedFeat("臨陣施法")) {
       entries.push({ label: "穩住專注", detail: "維持專注的體質豁免有優勢。" });
     }
+    const concentration = getConcentrationRollModeEntry();
+    if (concentration) entries.push(concentration);
     return withoutIncapacitatedEntries(entries).concat(getConditionRuleEntries("skills"));
   }
 
@@ -2727,6 +2790,8 @@
     if (hasSelectedFeat("臨陣施法")) {
       entries.push({ label: "穩住專注", detail: "維持專注的體質豁免有優勢。" });
     }
+    const concentration = getConcentrationRollModeEntry();
+    if (concentration) entries.push(concentration);
     if (hasSelectedFeat("醫療兵")) {
       entries.push({ label: "醫療兵", detail: "以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。" });
     }
@@ -2786,6 +2851,13 @@
     if (text) {
       copy.appendChild(document.createTextNode(text));
     }
+    // 來源（「矮人（種族）、元素專精（專長）」）：行尾小字。
+    if (entry.source) {
+      const source = document.createElement("span");
+      source.className = "tabletop-effect-source";
+      source.textContent = entry.source;
+      copy.append(" ", source);
+    }
     if (entry.choiceTarget) {
       const action = document.createElement("span");
       action.className = "tabletop-class-choice-alert__action";
@@ -2822,6 +2894,7 @@
     const formMarks = getDruidFormMarks();
     const checkEffects = getMagicEffects();
     const checkSources = (checkEffects?.sources || []).filter(source => source.checks).map(source => source.label);
+    const checkModes = checkEffects ? getTabletopRollModes(checkEffects) : {};
     const values = ABILITY_KEYS.map(ability => {
       const label = getAbilityLabel(ability);
       // 只讀調整值本身（.modifier-main），不含角色卡的 ✦ 標記。
@@ -2836,6 +2909,9 @@
         "",
         `${label}檢定`
       );
+      // 屬性檢定的優勢、劣勢（給予的「力量檢定」）：標籤接在屬性名稱後面。
+      attachRollModeTag(item.querySelector(".tabletop-inline-roll"), checkModes[`check:${ability}`],
+        tag => item.querySelector(".tabletop-ability-modifier__label")?.after(tag));
       // 荒野形態只換力量、敏捷、體質；心智屬性保留角色原值，不加形態標記。
       // 魔法物品改變的屬性比照形態標記寫出物品「+5 (巨人之力腰帶（山丘）)」，名稱長時在格內換行。
       // 物品名稱放在擲骰按鈕外，窄螢幕時換到數值下方整行。
@@ -2858,14 +2934,34 @@
     elements.abilityModifiers.replaceChildren(...values);
   }
 
-  // 無條件的優勢（魔法物品與自訂專長，index.html 的 getTabletopAdvantages）：{ 目標: [來源…] }；沒有那個函式時只看魔法物品。
-  function getTabletopAdvantages(magicEffects) {
-    return (globalScope.getTabletopAdvantages || globalScope.getMagicItemAdvantages)?.(magicEffects) || {};
+  // 無條件的優勢與劣勢（魔法物品與效果來源，index.html 的 getTabletopRollModes）：{ 標記鍵: { mode, sources } }，
+  // 標記鍵是技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration；沒有那個函式時只看魔法物品的優勢。
+  function getTabletopRollModes(magicEffects) {
+    if (globalScope.getTabletopRollModes) return globalScope.getTabletopRollModes(magicEffects) || {};
+    return Object.fromEntries(Object.entries(globalScope.getMagicItemAdvantages?.(magicEffects) || {})
+      .map(([target, sources]) => [target, { mode: "advantage", sources }]));
+  }
+
+  const ROLL_MODE_WORDS = Object.freeze({ advantage: "優勢", disadvantage: "劣勢" });
+  // 「優勢」「劣勢」小標籤（index.html 的 createRollModeTag）；報讀接在按鈕的 aria-label 後面。
+  function attachRollModeTag(button, mark, place) {
+    if (!mark || !globalScope.createMagicAdvantageTag) return false;
+    const tag = globalScope.createRollModeTag ? globalScope.createRollModeTag(mark.mode, mark.sources) : globalScope.createMagicAdvantageTag(mark.sources);
+    place(tag);
+    button?.setAttribute("aria-label", `${button.getAttribute("aria-label")}；${ROLL_MODE_WORDS[mark.mode]}（${mark.sources.join("、")}）`);
+    return true;
+  }
+
+  // 專注（維持專注的體質豁免）的優勢、劣勢：技能頁與法術頁的提示一行，來源寫在後面。
+  function getConcentrationRollModeEntry() {
+    const effects = getMagicEffects();
+    const mark = effects ? getTabletopRollModes(effects).concentration : null;
+    return mark ? { label: "專注", detail: `維持專注的體質豁免有${ROLL_MODE_WORDS[mark.mode]}。`, source: mark.sources.join("、") } : null;
   }
 
   function renderSkills() {
     if (elements.savingThrows) {
-      const saveAdvantages = onboardingSkillPreview || !getMagicEffects() ? {} : getTabletopAdvantages(getMagicEffects());
+      const saveModes = onboardingSkillPreview || !getMagicEffects() ? {} : getTabletopRollModes(getMagicEffects());
       const saves = ABILITY_KEYS.map(ability => {
         const label = getAbilityLabel(ability);
         const item = createReadOnlyValue(
@@ -2875,13 +2971,10 @@
           "",
           `${label}豁免`
         );
-        // 「優勢」標籤接在豁免名稱後面（同技能）。
-        const sources = saveAdvantages[`${label}豁免`] || [];
-        if (sources.length && globalScope.createMagicAdvantageTag) {
+        // 「優勢」「劣勢」標籤接在豁免名稱後面（同技能）。
+        if (attachRollModeTag(item.querySelector(".tabletop-inline-roll"), saveModes[`save:${ability}`],
+          tag => item.querySelector(".tabletop-saving-throw__label")?.after(tag))) {
           item.classList.add("tabletop-saving-throw--advantage");
-          const button = item.querySelector(".tabletop-inline-roll");
-          item.querySelector(".tabletop-saving-throw__label")?.after(globalScope.createMagicAdvantageTag(sources));
-          button?.setAttribute("aria-label", `${button.getAttribute("aria-label")}；優勢（${sources.join("、")}）`);
         }
         return item;
       });
@@ -2894,7 +2987,7 @@
 
     // 魔法物品的無條件優勢：技能名稱下方的「優勢」標籤（index.html 的 createMagicAdvantageTag，角色卡技能格共用）。
     const magicEffects = getMagicEffects();
-    const advantages = onboardingSkillPreview || !magicEffects ? {} : getTabletopAdvantages(magicEffects);
+    const rollModes = onboardingSkillPreview || !magicEffects ? {} : getTabletopRollModes(magicEffects);
     const skills = Array.from(
       document.querySelectorAll("#tab-skills .skill-grid .skill-cell")
     ).flatMap(cell => {
@@ -2938,17 +3031,16 @@
       const button = item.querySelector(".tabletop-inline-roll");
       button.insertBefore(marker, item.querySelector(".tabletop-skill-value__label"));
       button.setAttribute("aria-label", `${button.getAttribute("aria-label")}；${rankLabel}`);
-      // 「優勢」標籤和技能名稱包在同一格：放得下時接在名稱右邊，放不下時由 CSS 換到名稱下方。
-      const advantageSources = advantages[skillKey] || [];
-      if (advantageSources.length && globalScope.createMagicAdvantageTag) {
+      // 「優勢」「劣勢」標籤和技能名稱包在同一格：放得下時接在名稱右邊，放不下時由 CSS 換到名稱下方。
+      // 由屬性檢定帶出的（「力量檢定」），來源只寫在滑鼠提示（「優勢：大力士（專長），力量檢定」）。
+      attachRollModeTag(button, rollModes[skillKey], (tag) => {
         item.classList.add("tabletop-skill-value--advantage");
         const label = item.querySelector(".tabletop-skill-value__label");
         const nameGroup = document.createElement("span");
         nameGroup.className = "tabletop-skill-value__name";
         button.insertBefore(nameGroup, label);
-        nameGroup.append(label, globalScope.createMagicAdvantageTag(advantageSources));
-        button.setAttribute("aria-label", `${button.getAttribute("aria-label")}；優勢（${advantageSources.join("、")}）`);
-      }
+        nameGroup.append(label, tag);
+      });
       return [item];
     });
 
@@ -3055,32 +3147,31 @@
       }
     );
     elements.initiative.replaceChildren(initiativeButton);
-    // 魔法物品給的先攻優勢：「優勢」標籤放在數值右邊（上下排會讓整排關鍵數值卡片長高）。
+    // 先攻的優勢、劣勢：標籤放在數值右邊（上下排會讓整排關鍵數值卡片長高）。
     const magicEffects = getMagicEffects();
-    const initiativeAdvantage = onboardingKeyStatPreview || !magicEffects ? [] : getTabletopAdvantages(magicEffects)["先攻"] || [];
-    if (initiativeAdvantage.length && globalScope.createMagicAdvantageTag) {
-      elements.initiative.appendChild(globalScope.createMagicAdvantageTag(initiativeAdvantage));
-      initiativeButton.setAttribute("aria-label", `${initiativeButton.getAttribute("aria-label")}；優勢（${initiativeAdvantage.join("、")}）`);
-    }
+    const initiativeMode = onboardingKeyStatPreview || !magicEffects ? null : getTabletopRollModes(magicEffects)["先攻"];
+    attachRollModeTag(initiativeButton, initiativeMode, tag => elements.initiative.appendChild(tag));
 
     elements.speed.textContent = getDruidEffectiveValue("speed-display",
       getDisplayValue(
         "speed-display",
         " 呎"
       ));
-    // 魔法物品的游泳、攀爬、飛行接在步行速度後面（荒野形態用野獸的速度，不算）。
+    // 魔法物品與給予的游泳、攀爬、飛行放在步行速度下面一行小字（荒野形態用野獸的速度，不算）。
     const baseSpeedText = document.getElementById("speed-display")?.value.trim() || "";
     const walkSpeed = baseSpeedText && Number.isFinite(Number(baseSpeedText)) ? Number(baseSpeedText) : null;
-    if (!getDruidForm() && !combatState.longstriderActive) elements.speed.textContent += getMagicMovementText(walkSpeed);
 
     if (combatState.longstriderActive) {
       const beast = getDruidForm();
       const speed = beast
         ? getDruidSpeedText(beast, 10)
-        : walkSpeed !== null ? `${walkSpeed + 10} 呎${getMagicMovementText(walkSpeed + 10)}` : "—";
+        : walkSpeed !== null ? `${walkSpeed + 10} 呎` : "—";
       renderEffectStat(elements.speed, speed, [...formMarks, "(大步)"]);
+      if (!beast && walkSpeed !== null) appendMovementLine(elements.speed, walkSpeed + 10);
     } else if (formMarks.length) {
       renderEffectStat(elements.speed, elements.speed.textContent, formMarks);
+    } else if (!getDruidForm()) {
+      appendMovementLine(elements.speed, walkSpeed);
     }
     if (onboardingKeyStatPreview && !/\d/.test(elements.speed.textContent)) {
       elements.speed.textContent = "30 呎";
@@ -3335,6 +3426,8 @@
         result => recordDeathSaveRoll(result.values[0], modifiers)
       );
       elements.deathTitle.replaceChildren(button);
+      // 死亡豁免的優勢、劣勢：標籤接在標題後面。
+      attachRollModeTag(button, canRoll ? modifiers.rollMode : null, tag => elements.deathTitle.appendChild(tag));
     }
 
     if (elements.deathHelp) {
@@ -3350,7 +3443,8 @@
     const modifiers = getDeathSaveModifiers();
     const notes = [
       modifiers.bonus ? `豁免加值 ${globalScope.formatSignedValue(modifiers.bonus)}（${modifiers.bonusSources.join("、")}）` : "",
-      modifiers.minimum ? `${modifiers.minimumSources.join("、")}：原骰 ${modifiers.minimum - 1} 以下改為 ${modifiers.minimum}` : ""
+      modifiers.minimum ? `${modifiers.minimumSources.join("、")}：原骰 ${modifiers.minimum - 1} 以下改為 ${modifiers.minimum}` : "",
+      modifiers.rollMode ? `有${ROLL_MODE_WORDS[modifiers.rollMode.mode]}：${modifiers.rollMode.sources.join("、")}（只顯示，不會自動擲兩次）` : ""
     ].filter(Boolean);
     elements.deathHelp.textContent =
       `目前為昏迷；死亡豁免 10+ 成功，1＝2 次失敗，20＝恢復 1 HP。${notes.length ? `${notes.join("；")}。` : ""}`;
@@ -4094,15 +4188,22 @@
   }
 
   // 死亡豁免目前的豁免加值與原骰下限（跑團用的魔法物品效果，荒野形態沿用 getMagicEffects 的過濾）。
+  // 原骰下限另外合併效果來源的 deathSaveMinimum（getActiveEffectNumbers()），取最大；來源寫最大的那幾個。
+  // rollMode：死亡豁免的優勢或劣勢（只顯示，不自動擲兩次）。
   function getDeathSaveModifiers() {
     const effects = getMagicEffects();
     const bonus = Number.isSafeInteger(effects?.saves) ? effects.saves : 0;
-    const minimum = effects?.deathSave?.minimum || 0;
+    const candidates = [
+      ...(effects?.deathSave?.minimum ? [{ value: effects.deathSave.minimum, sources: [...effects.deathSave.sources] }] : []),
+      ...(globalScope.getActiveEffectNumbers?.("deathSaveMinimum") || []).map(item => ({ value: item.value, sources: [item.label] }))
+    ];
+    const minimum = candidates.reduce((best, item) => Math.max(best, item.value), 0);
     return {
       bonus,
       bonusSources: (effects?.sources || []).filter(source => source.saves).map(source => source.label),
       minimum,
-      minimumSources: minimum ? [...effects.deathSave.sources] : []
+      minimumSources: [...new Set(candidates.filter(item => item.value === minimum).flatMap(item => item.sources))],
+      rollMode: effects ? getTabletopRollModes(effects).deathSave || null : null
     };
   }
 

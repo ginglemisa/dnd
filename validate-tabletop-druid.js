@@ -284,7 +284,7 @@ async function checkMagicEffectsInWildShape(page) {
   assert.deepEqual(sheet, ["+4", "+5", "+9", "+3", "+3"], "the sheet counts the headband, luckstone (initiative too) and Ioun Stone of Mastery");
   const normal = await read();
   assert.deepEqual([normal.checks, normal.sources.includes("(頭冠：智力頭帶)") || normal.sources.some(text => text.includes("智力頭帶")), normal.tags, normal.initiative, normal.hints, normal.speed],
-    [["+4", "+5", "+9", "+3", "+3"], true, ["優勢：精靈之靴", "優勢：警戒之盾"], "優勢：警戒之盾", ["精靈之靴", "警戒之盾"], "30 呎，游泳 40"], "outside wild shape every active item counts");
+    [["+4", "+5", "+9", "+3", "+3"], true, ["優勢：精靈之靴", "優勢：警戒之盾"], "優勢：警戒之盾", ["精靈之靴", "警戒之盾"], "30 呎\n游泳 40"], "outside wild shape every active item counts (other movement on the speed box's second line)");
   const shape = off => page.evaluate((off) => {
     const c = () => TabletopMode.getDruidContext();
     TabletopMode.commitDruidOperation("end", {}, c().token);

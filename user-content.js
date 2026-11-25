@@ -332,6 +332,13 @@
   const damageLabel = id => globalScope.getDamageTypeLabel?.(id) || id;
   const classLabel = id => globalScope.getClassRules?.(id)?.name || id;
   const abilityIds = () => ABILITIES.map(([id]) => id);
+  // 語言（給予的可選清單）：index.html 的標準＋稀有語言（同遊俠額外語言，不含盜賊黑話、德魯伊語），存語言代號。
+  const languageOptions = () => globalScope.getGrantLanguageOptions?.() || [];
+  const languageIds = () => languageOptions().map(option => option.value);
+  const languageLabel = id => languageOptions().find(option => option.value === id)?.label || id;
+  // 狀態（condition.js 的 15 種狀態，不含燃燒、墜落等環境危害）：存狀態 key。
+  const conditionIds = () => (globalScope.DND_CONDITIONS || []).map(condition => condition.key);
+  const conditionLabel = id => (globalScope.DND_CONDITIONS || []).find(condition => condition.key === id)?.zh || id;
   // 組名不能有大括號，也不能和說明的名稱（{熟練}、{力量}、{豁免}…）相同。
   const isChoiceLabelAllowed = label => !/[{}]/u.test(label) && !Object.hasOwn(TEXT_NAMES, label) && !Object.hasOwn(GRANT_TEXT_NAMES, label);
 
@@ -416,6 +423,12 @@
    *   armor: [light, medium, heavy, shield]（護甲訓練，實際生效）
    *   weapons: { categories: [martial] }、improvisedWeapons: true、weaponMastery: N（武器：熟練實際生效，精通在專長列下方選）
    *   unarmedStrike: { dice, freeHandsDice }（徒手打擊傷害骰，1d4～1d12，至少一個；攻擊列和武藝骰、魔法物品比，用最大的；內建專長的 YAML 也是這個形狀）
+   *   languages: [elvish…] 或 { fixed?, choose: N, from? }——語言（語言代號；技能頁語言區列一行、PDF 語言欄，玩家選的在專長方框裡選）
+   *   immunities: [poison…]——傷害免疫；conditionImmunities: [charmed…]——狀態免疫（condition.js 的 key）；都只有固定，跑團總覽列出
+   *   disadvantage: ["隱匿"…]——檢定劣勢（目標同 advantage，只有固定），只顯示
+   *   darkvision: N（呎，5～300，5 的倍數）——黑暗視覺，和種族、魔鬼視界、魔法物品取最大
+   *   movement: { swim?, climb?, fly?（呎數或 "speed"＝等於步行速度）, hover?: true（要有 fly）, minimum?（步行至少幾呎） }——同魔法物品，各來源同一種取最大
+   *   deathSaveMinimum: N（2～19）——死亡豁免原骰低於 N 時算 N，和魔法物品取最大
    * 不認得的鍵原樣保存。空的 grants 不合格。
    */
   const advantageTargets = () => globalScope.CharacterRollModeTargets
@@ -427,18 +440,33 @@
     skills: { label: "技能熟練", modes: ["fixed", "sheet"], universe: skillNames },
     expertise: { label: "技能專精", modes: ["fixed", "sheet"], universe: skillNames },
     tools: { label: "工具熟練", modes: [] },
+    languages: { label: "語言", modes: ["mixed"], universe: languageIds },
     resistances: { label: "傷害抗性", modes: ["mixed"], universe: damageTypes },
+    immunities: { label: "傷害免疫", modes: ["fixed"], universe: damageTypes },
+    conditionImmunities: { label: "狀態免疫", modes: ["fixed"], universe: conditionIds },
     advantage: { label: "檢定優勢", modes: ["mixed"], universe: advantageTargets },
+    disadvantage: { label: "檢定劣勢", modes: ["fixed"], universe: advantageTargets },
+    darkvision: { label: "黑暗視覺", modes: [] },
+    movement: { label: "移動", modes: [] },
+    deathSaveMinimum: { label: "死亡豁免", modes: [] },
     armor: { label: "護甲", modes: [] },
     weapons: { label: "武器", modes: [] },
     unarmedStrike: { label: "徒手傷害", modes: [] }
   });
-  // 角色卡專長列下方出下拉的項目（玩家選）；說明裡用 {豁免}、{抗性}、{優勢} 代入選的值。
-  const PICK_KEYS = Object.freeze(["saves", "resistances", "advantage"]);
-  const GRANT_TEXT_NAMES = Object.freeze({ 豁免: "saves", 抗性: "resistances", 優勢: "advantage" });
-  const PICK_LABELS = Object.freeze({ saves: "豁免", resistances: "抗性", advantage: "優勢" });
+  // 角色卡專長列下方出下拉的項目（玩家選）；說明裡用 {豁免}、{語言}、{抗性}、{優勢} 代入選的值。
+  const PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
+  const GRANT_TEXT_NAMES = Object.freeze({ 豁免: "saves", 語言: "languages", 抗性: "resistances", 優勢: "advantage" });
+  const PICK_LABELS = Object.freeze({ saves: "豁免", languages: "語言", resistances: "抗性", advantage: "優勢" });
   const grantValueLabel = (key, value) => ["abilityIncrease", "saves"].includes(key) ? ABILITY_LABELS[value] || value
-    : key === "resistances" ? damageLabel(value) : value;
+    : ["resistances", "immunities"].includes(key) ? damageLabel(value) : key === "languages" ? languageLabel(value)
+      : key === "conditionImmunities" ? conditionLabel(value) : value;
+  // 黑暗視覺、移動速度：呎數 5～300、5 的倍數；死亡豁免最低值 2～19（同魔法物品 deathSaveMinimum）。
+  const FEET_MIN = 5;
+  const FEET_MAX = 300;
+  const isFeet = value => Number.isInteger(value) && value >= FEET_MIN && value <= FEET_MAX && value % 5 === 0;
+  const DEATH_SAVE_MINIMUM = Object.freeze({ min: 2, max: 19 });
+  const MOVEMENT_MODES = Object.freeze({ swim: "游泳", climb: "攀爬", fly: "飛行" });
+  const MOVEMENT_KEYS = Object.freeze([...Object.keys(MOVEMENT_MODES), "hover", "minimum"]);
 
   // 固定的清單，或 { choose, from? }（choose 1～可選的項數；from 省略是全部）。
   // 豁免、抗性、優勢（mixed）的物件另可有 fixed（固定給的部分）：玩家選的範圍不含固定已給的值，fixed 與 choose 至少一個；
@@ -482,11 +510,48 @@
     const extras = takeExtras(value, GRANT_KEYS, budget);
     if (!extras) return null;
     const grants = {};
-    for (const key of ["abilityIncrease", "saves", "skills", "expertise", "resistances", "advantage"]) {
+    for (const key of ["abilityIncrease", "saves", "skills", "expertise", "languages", "resistances", "advantage"]) {
       if (value[key] === undefined) continue;
       const normalized = normalizeListOrChoose(value[key], key, budget);
       if (!normalized) return null;
       grants[key] = normalized;
+    }
+    // 只有固定的清單（傷害免疫、狀態免疫、檢定劣勢）。
+    for (const key of ["immunities", "conditionImmunities", "disadvantage"]) {
+      if (value[key] === undefined) continue;
+      const list = normalizeIdList(value[key], GRANT_ITEMS[key].universe());
+      if (!list) return null;
+      grants[key] = list;
+    }
+    if (value.darkvision !== undefined) {
+      if (!isFeet(value.darkvision)) return null;
+      grants.darkvision = value.darkvision;
+    }
+    if (value.deathSaveMinimum !== undefined) {
+      const minimum = value.deathSaveMinimum;
+      if (!Number.isInteger(minimum) || minimum < DEATH_SAVE_MINIMUM.min || minimum > DEATH_SAVE_MINIMUM.max) return null;
+      grants.deathSaveMinimum = minimum;
+    }
+    if (value.movement !== undefined) {
+      const movement = value.movement;
+      const movementExtras = takeExtras(movement, MOVEMENT_KEYS, budget);
+      if (!movementExtras) return null;
+      const result = {};
+      for (const mode of Object.keys(MOVEMENT_MODES)) {
+        if (movement[mode] === undefined) continue;
+        if (movement[mode] !== "speed" && !isFeet(movement[mode])) return null;
+        result[mode] = movement[mode];
+      }
+      if (movement.hover !== undefined) {
+        if (movement.hover !== true || result.fly === undefined) return null;
+        result.hover = true;
+      }
+      if (movement.minimum !== undefined) {
+        if (!isFeet(movement.minimum)) return null;
+        result.minimum = movement.minimum;
+      }
+      if (!Object.keys(result).some(key => key !== "hover")) return null;
+      grants.movement = { ...result, ...movementExtras };
     }
     if (value.armor !== undefined) {
       const armor = normalizeIdList(value.armor, Object.keys(ARMOR_TRAINING));
@@ -520,7 +585,8 @@
   }
 
   // grants 認得的鍵；其他鍵原樣保存。
-  const GRANT_KEYS = Object.freeze(["abilityIncrease", "saves", "skills", "expertise", "tools", "resistances", "advantage", "armor", "weapons",
+  const GRANT_KEYS = Object.freeze(["abilityIncrease", "saves", "skills", "expertise", "tools", "languages", "resistances", "immunities",
+    "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "armor", "weapons",
     "improvisedWeapons", "weaponMastery", "unarmedStrike"]);
 
   /** 玩家選的那幾項（{ fixed?, choose, from? }）可選的值：[值…]（不含固定已給的）。 */
@@ -557,8 +623,8 @@
     return resolved;
   }
 
-  // 說明裡的 {豁免}、{抗性}、{優勢}：固定的值或選的值用頓號連接（多格合在一起）；還沒選時寫「［豁免］」。沒有這一項時照原文。
-  const GRANT_NAME_PATTERN = /\{(豁免|抗性|優勢)\}/gu;
+  // 說明裡的 {豁免}、{語言}、{抗性}、{優勢}：固定的值或選的值用頓號連接（多格合在一起）；還沒選時寫「［豁免］」。沒有這一項時照原文。
+  const GRANT_NAME_PATTERN = /\{(豁免|語言|抗性|優勢)\}/gu;
 
   function fillGrantNames(text, grants, picksList = []) {
     return String(text ?? "").replace(GRANT_NAME_PATTERN, (whole, name) => {
@@ -1108,6 +1174,9 @@
       return `${label}：${all ? `任選${countWord(value.choose)}項` : chooseText(key, value)}（${value.choose > 1 ? "各 +1，" : ""}最高 ${abilityMax}）`;
     }
     if (key === "tools") return `${label}：任選${countWord(value)}項（自己填）`;
+    if (key === "darkvision") return `${label}：${value} 呎`;
+    if (key === "deathSaveMinimum") return `${label}：原骰 ${value - 1} 以下算 ${value}`;
+    if (key === "movement") return `${label}：${movementText(value)}`;
     if (key === "armor") return `${label}：${value.map(id => ARMOR_TRAINING[id]).join("、")}`;
     if (key === "unarmedStrike") {
       return `${label}：${[value.dice, value.freeHandsDice ? `雙手都空 ${value.freeHandsDice}` : ""].filter(Boolean).join("，")}`;
@@ -1125,8 +1194,15 @@
       const more = remaining > 0 ? `${values.length ? "，另外" : ""}選 ${remaining} 項` : "";
       return `${label}：${names(values)}${more}`;
     }
-    const choose = chooseText(key, value, key === "resistances" ? "種" : "項");
+    const choose = chooseText(key, value, ["resistances", "languages"].includes(key) ? "種" : "項");
     return `${label}：${fixed.length ? `${names(fixed)}，另外${choose}` : choose}`;
+  }
+
+  // 移動的文字：「游泳＝步行速度、攀爬 30 呎、飛行 30 呎（懸停），步行至少 35 呎」。
+  function movementText(movement) {
+    const speeds = Object.entries(MOVEMENT_MODES).filter(([mode]) => movement[mode] !== undefined)
+      .map(([mode, label]) => `${label}${movement[mode] === "speed" ? "＝步行速度" : ` ${movement[mode]} 呎`}${mode === "fly" && movement.hover ? "（懸停）" : ""}`);
+    return [speeds.join("、"), movement.minimum ? `步行至少 ${movement.minimum} 呎` : ""].filter(Boolean).join("，");
   }
 
   // 屬性+1 的上限：傳奇恩惠 30，其他類別 20（使用者決定）。
@@ -1683,14 +1759,14 @@
     return fillGrantNames(text, feat.grants, picksList);
   }
 
-  // 每一種玩家選的給予最多幾格：那一種可能的值的總數（豁免 6、抗性 13、優勢＝可選目標的總數）。
+  // 每一種玩家選的給予最多幾格：那一種可能的值的總數（豁免 6、語言 16、抗性 13、優勢＝可選目標的總數）。
   // 「選 N 項」改少後多出來的格子仍保留在存檔裡，所以不照目前的 N 擋。
   const pickSlotLimit = key => GRANT_ITEMS[key].universe().length;
-  const PICK_CONTROL_PATTERN = /^derived-feat-.+-user-pick-(saves|resistances|advantage)-(\d+)$/u;
+  const PICK_CONTROL_PATTERN = /^derived-feat-.+-user-pick-(saves|languages|resistances|advantage)-(\d+)$/u;
 
   /**
    * 匯入檢查：專長方框裡玩家選的值（自動那套的控制項 derived-feat-…-user-pick-<項目>-<N>，自行管理列的 __managedFeatRows[].userPicks）。
-   * 值一律是字串、格號 1～上限；userPicks 是 { saves|resistances|advantage: [不重複的字串…] }（空字串是中間沒選的格子）。
+   * 值一律是字串、格號 1～上限；userPicks 是 { saves|languages|resistances|advantage: [不重複的字串…] }（空字串是中間沒選的格子）。
    * 不合格回傳 false（整份拒絕、不悄悄清理）。
    */
   function isValidPickState(data) {
@@ -2420,7 +2496,7 @@
     const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
-      if (["armor", "unarmedStrike"].includes(row.key)) return true;
+      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum"].includes(row.key)) return true;
       if (row.key === "weapons") return row.extra.martial.input.checked || row.extra.improvised.input.checked;
       if (["abilityIncrease", "tools"].includes(row.key)) return false;
       const mode = row.mode?.value || GRANT_ITEMS[row.key].modes[0];
@@ -2434,7 +2510,7 @@
     // 換類別：屬性+1 的上限（傳奇恩惠 30）跟著變。
     fields.type.addEventListener("change", () => grantRows.forEach(row => row.refreshSummary()));
     grantBox.append(grantList, repeatNote, grantMenu,
-      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{抗性}、{優勢} 會換成給的值。"));
+      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢} 會換成給的值。"));
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
     const grantOptions = key => key === "armor" ? Object.entries(ARMOR_TRAINING)
@@ -2460,7 +2536,7 @@
       panel.id = `user-feat-grant-panel-${index}`;
       edit.setAttribute("aria-controls", panel.id);
       const row = { key, element: element_, summary, panel, edit, mode: null, count: null, checks: [], extra: {},
-        extras: isPlainObject(value) && !["weapons", "unarmedStrike"].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
+        extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement"].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
       const message = element("p", "user-content-field-message");
       message.id = `user-feat-grant-${index}-message`;
       message.hidden = true;
@@ -2583,6 +2659,56 @@
         row.extra.dice.setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.extra.dice, message);
       }
+      // 黑暗視覺：一個呎數（和其他來源取最大，不相加；「已有就再加 N 呎」第一版不支援，21.10）。
+      if (key === "darkvision") {
+        const line = compactLine("距離");
+        row.extra.feet = numberInput(`user-feat-grant-darkvision-${index}`, Number.isInteger(value) ? value : 60, FEET_MIN, FEET_MAX);
+        row.extra.feet.step = "5";
+        row.extra.feet.setAttribute("aria-label", "黑暗視覺幾呎");
+        line.body.append(row.extra.feet, element("span", "user-content-choice-text", "呎（和種族、魔法物品等取最大，不相加）"));
+        panel.append(line.line, fieldMessages.get(row.extra.feet));
+      }
+      // 死亡豁免：原骰低於 N 時算 N（同魔法物品的癒合護墜）。
+      if (key === "deathSaveMinimum") {
+        const line = compactLine("最低值");
+        row.extra.minimum = numberInput(`user-feat-grant-death-save-${index}`, Number.isInteger(value) ? value : 10, DEATH_SAVE_MINIMUM.min, DEATH_SAVE_MINIMUM.max);
+        row.extra.minimum.setAttribute("aria-label", "死亡豁免原骰的最低值");
+        line.body.append(element("span", "user-content-choice-text", "原骰低於"), row.extra.minimum, element("span", "user-content-choice-text", "時算這個數字"));
+        panel.append(line.line, fieldMessages.get(row.extra.minimum));
+      }
+      // 移動：游泳、攀爬、飛行各選「無／等於步行速度／指定呎數」，飛行可勾懸停；步行至少幾呎（選填）。
+      if (key === "movement") {
+        const movement = isPlainObject(value) ? value : {};
+        row.extra.modes = {};
+        Object.entries(MOVEMENT_MODES).forEach(([mode, label]) => {
+          const current = movement[mode];
+          const kind = current === undefined ? "" : current === "speed" ? "speed" : "feet";
+          const line = compactLine(label);
+          const select = selectInput(`user-feat-grant-movement-${mode}-${index}`, [["", "無"], ["speed", "等於步行速度"], ["feet", "指定呎數"]], kind);
+          select.setAttribute("aria-label", `${label}速度`);
+          const feet = numberInput(`user-feat-grant-movement-${mode}-feet-${index}`, Number.isInteger(current) ? current : 30, FEET_MIN, FEET_MAX);
+          feet.step = "5";
+          feet.setAttribute("aria-label", `${label}速度幾呎`);
+          const unit = element("span", "user-content-choice-text", "呎");
+          line.body.append(select, feet, unit);
+          const entry = { select, feet, unit };
+          if (mode === "fly") {
+            entry.hover = compactCheck(`user-feat-grant-movement-hover-${index}`, "hover", movement.hover === true, "可以懸停");
+            line.body.append(entry.hover.label);
+          }
+          panel.append(line.line, fieldMessages.get(feet));
+          select.addEventListener("change", () => row.syncMode());
+          row.extra.modes[mode] = entry;
+        });
+        const minimumLine = compactLine("步行至少");
+        row.extra.walkMinimum = numberInput(`user-feat-grant-movement-minimum-${index}`, Number.isInteger(movement.minimum) ? movement.minimum : "", FEET_MIN, FEET_MAX);
+        row.extra.walkMinimum.step = "5";
+        row.extra.walkMinimum.setAttribute("aria-label", "步行速度至少幾呎");
+        minimumLine.body.append(row.extra.walkMinimum, element("span", "user-content-choice-text", "呎（選填；原本較快時用原本的）"));
+        panel.append(minimumLine.line, fieldMessages.get(row.extra.walkMinimum));
+        row.extra.modes.swim.select.setAttribute("aria-describedby", message.id);
+        fieldMessages.set(row.extra.modes.swim.select, message);
+      }
       if (row.count) panel.append(fieldMessages.get(row.count));
       panel.append(message);
       element_.append(head, panel);
@@ -2594,6 +2720,15 @@
         if (row.fromLine) row.fromLine.line.hidden = Number(row.count.value || 0) === 0;
         syncRepeatNote();
         if (row.extra.either) row.extra.either.label.closest(".user-content-line").hidden = mode !== "sheet";
+        // 移動：選「指定呎數」才出呎數框；飛行選了才能勾懸停。
+        Object.entries(row.extra.modes || {}).forEach(([mode, entry]) => {
+          entry.feet.hidden = entry.select.value !== "feet";
+          entry.unit.hidden = entry.feet.hidden;
+          if (entry.hover) {
+            entry.hover.input.disabled = !entry.select.value;
+            if (!entry.select.value) entry.hover.input.checked = false;
+          }
+        });
         if (row.extra.note) {
           const [dice, freeHands] = [row.extra.dice, row.extra.freeHands].map(select => UNARMED_STRIKE_DICE.indexOf(select.value));
           row.extra.note.hidden = !(dice >= 0 && freeHands >= 0 && freeHands <= dice);
@@ -2668,6 +2803,49 @@
         else if (mastery) result.weaponMastery = mastery;
         if (!Object.keys(result).length) flag?.("請至少勾一項或填精通幾種。", row.extra.martial.input);
         return result;
+      }
+      const feetValue = (input, required) => {
+        const text = String(input.value).trim();
+        if (!text && !required) return undefined;
+        const feet = Number(text);
+        if (!isFeet(feet)) {
+          flag?.(`請填 ${FEET_MIN}～${FEET_MAX}，5 的倍數。`, input);
+          return null;
+        }
+        return feet;
+      };
+      if (key === "darkvision") {
+        const feet = feetValue(row.extra.feet, true);
+        return Number.isInteger(feet) ? { darkvision: feet } : {};
+      }
+      if (key === "deathSaveMinimum") {
+        const minimum = Number(row.extra.minimum.value);
+        if (!Number.isInteger(minimum) || minimum < DEATH_SAVE_MINIMUM.min || minimum > DEATH_SAVE_MINIMUM.max) {
+          flag?.(`請填 ${DEATH_SAVE_MINIMUM.min}～${DEATH_SAVE_MINIMUM.max}。`, row.extra.minimum);
+          return {};
+        }
+        return { deathSaveMinimum: minimum };
+      }
+      if (key === "movement") {
+        const movement = extrasOf(grants0.movement, MOVEMENT_KEYS);
+        Object.entries(row.extra.modes).forEach(([mode, entry]) => {
+          if (entry.select.value === "speed") movement[mode] = "speed";
+          else if (entry.select.value === "feet") {
+            const feet = feetValue(entry.feet, true);
+            if (Number.isInteger(feet)) movement[mode] = feet;
+          }
+          if (entry.hover?.input.checked && movement[mode] !== undefined) movement.hover = true;
+        });
+        const minimum = feetValue(row.extra.walkMinimum, false);
+        if (Number.isInteger(minimum)) movement.minimum = minimum;
+        const set = Object.keys(movement).filter(name => MOVEMENT_KEYS.includes(name) && name !== "hover");
+        if (!set.length) {
+          if (Object.values(row.extra.modes).every(entry => !entry.select.value) && !String(row.extra.walkMinimum.value).trim()) {
+            flag?.("請至少設定一種移動方式。", row.extra.modes.swim.select);
+          }
+          return {};
+        }
+        return { movement };
       }
       if (key === "unarmedStrike") {
         const [dice, freeHandsDice] = [row.extra.dice.value, row.extra.freeHands.value];
