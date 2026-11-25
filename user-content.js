@@ -53,7 +53,8 @@
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
   // proficiencies 是第一版的給予名額（只有 skills／expertise／tools），讀進來時併進 grants。
-  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
+  // hideGrantLine：角色卡專長說明不顯示「給予：」那一行（只在不顯示時寫 true；21.11）。
+  const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "hideGrantLine", "proficiencies", "resource", "effects", "actions", "actionSeq"]);
   // 不認得的欄位（之後的版本新增的）原樣保存、不使用：鍵名要像識別字、不能是危險鍵，
   // 值只能是 JSON 的基本型別、陣列與一般物件，每一筆作品合計不超過 EXTRA_LIMIT 字（JSON 長度）、最深 EXTRA_MAX_DEPTH 層。
   const EXTRA_LIMIT = LIMITS.extra;
@@ -864,6 +865,9 @@
       if (!grants) return null;
       feat.grants = grants;
     }
+    // 只收布林，照 repeatable：false 不寫，其他型別整份拒絕。
+    if (value.hideGrantLine !== undefined && typeof value.hideGrantLine !== "boolean") return null;
+    if (value.hideGrantLine) feat.hideGrantLine = true;
     if (!Array.isArray(value.effects) || !value.effects.length || value.effects.length > LIMITS.effects) return null;
     feat.effects = [];
     let textLength = 0;
@@ -1233,8 +1237,8 @@
     };
     const body = div("feat-desc-body");
     // 「選擇」「給予」各一行，放在效果前面。
-    // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）。
-    [["給予", grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })]].filter(([, text]) => text).forEach(([label, text]) => {
+    // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）；作品設了 hideGrantLine 時不顯示這一行（效果、玩家選的下拉照舊）。
+    [["給予", feat.hideGrantLine ? "" : grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = div("feat-desc-grants");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -2509,8 +2513,12 @@
     fields.repeatable.addEventListener("change", syncRepeatNote);
     // 換類別：屬性+1 的上限（傳奇恩惠 30）跟著變。
     fields.type.addEventListener("change", () => grantRows.forEach(row => row.refreshSummary()));
+    // 角色卡專長說明要不要顯示「給予：」那一行（預設顯示；不顯示時作品寫 hideGrantLine: true）。編輯視窗內的摘要不受影響。
+    const showGrantLine = choice("checkbox", { id: "user-feat-show-grant-line", checked: draft.hideGrantLine !== true, text: "在角色卡顯示「給予」那一行" });
+    fields.showGrantLine = showGrantLine.input;
     grantBox.append(grantList, repeatNote, grantMenu,
-      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢} 會換成給的值。"));
+      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢} 會換成給的值。"),
+      showGrantLine.row);
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
     const grantOptions = key => key === "armor" ? Object.entries(ARMOR_TRAINING)
@@ -3296,6 +3304,7 @@
       const grants = extrasOf(existing?.grants, GRANT_KEYS);
       grantRows.forEach(row => Object.assign(grants, readGrantRow(row, flag)));
       if (Object.keys(grants).length) feat.grants = grants;
+      if (!fields.showGrantLine.checked) feat.hideGrantLine = true;
       const effectNames = new Set();
       feat.effects = [];
       const budgetFull = featTextUsed() >= featBudget();
