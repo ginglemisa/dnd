@@ -299,6 +299,19 @@ async function validateCustomSpellSearchAndScrolls(browser, url) {
     await page.evaluate(id => UserContent.removeSpell(id), spellId);
     assert.deepEqual(await page.evaluate(id => { const entry = Inventory.getState().items.find(item => item.spellId === id); return [Boolean(entry), Inventory.getScrollSpellId(entry)]; }, spellId),
       [true, ""], "deleting the work keeps the scroll");
+    // 卷軸的名稱與詳情顯示「找不到的自創法術（舊資料）」；存檔的名稱、spellId、數量不變。
+    assert.deepEqual(await page.evaluate(id => { const entry = Inventory.getState().items.find(item => item.spellId === id);
+      return [Inventory.getLabel(entry), entry.name, entry.spellId, entry.quantity]; }, spellId),
+      ["法術卷軸（找不到的自創法術（舊資料））", "星火彈法術卷軸", spellId, 1], "a scroll whose custom spell is gone says so");
+    await page.locator('[aria-controls="tab-equipment"]').click();
+    const tag = page.locator("#inventory-tags .inventory-tag", { hasText: "找不到的自創法術（舊資料）" }).first();
+    await tag.waitFor();
+    await tag.click();
+    const item = page.locator('.app-dialog[data-variant="inventory-item"]');
+    await item.waitFor();
+    assert.match(await item.locator(".inventory-item-note").first().innerText(), /找不到的自創法術（舊資料）.*不能施放/u);
+    assert.equal(await item.getByRole("button", { name: /^施展/ }).count(), 0, "a scroll of a missing custom spell cannot be cast");
+    await page.keyboard.press("Escape");
     assert.deepEqual(errors, []);
     console.log("Custom spells in search, lookup and scroll shops: keyword/class search, lookup by class list, normal and magic shop scrolls, scroll level and access, share and deletion passed.");
   } finally {

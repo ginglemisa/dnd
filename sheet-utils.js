@@ -38,6 +38,29 @@ function setCharacterHtml(element, html) {
   characterHtmlWrites.set(element, { html, rendered: element.innerHTML });
 }
 
+// 找不到的自創法術（custom-spell-…，內容庫裡沒有這個作品：刪掉了、其他分頁刪了、清除紀錄只刪了內容庫）：
+// 能力自選、戲法選擇等法術選單重畫時保留原值，多一個停用的「找不到的自創法術（舊資料）」選項並選著它；不觸發 change，
+// 玩家改選別的才換掉（規劃 15.5、16.2a）。回傳有沒有這樣處理（value 不是找不到的自創法術時回傳 false、不動選單）。
+const MISSING_CUSTOM_SPELL_PATTERN = /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/;
+function isMissingCustomSpellValue(value) {
+  return typeof value === "string" && MISSING_CUSTOM_SPELL_PATTERN.test(value) && !window.SpellCatalog?.getSpell?.(value);
+}
+function keepMissingCustomSpellOption(select, value) {
+  if (!select || select.tagName !== "SELECT" || !isMissingCustomSpellValue(value)) return false;
+  let option = Array.from(select.options).find(item => item.value === value);
+  if (!option) {
+    option = new Option(window.SpellCatalog?.getMissingSpellLabel?.(value) || "找不到的自創法術（舊資料）", value);
+    select.add(option);
+  } else {
+    option.textContent = window.SpellCatalog?.getMissingSpellLabel?.(value) || "找不到的自創法術（舊資料）";
+  }
+  option.disabled = true;
+  option.dataset.missingCustomSpell = "true";
+  option.dataset.restoredUnknown = "true";
+  select.value = value;
+  return true;
+}
+
 // ✅ 簡單防 XSS：把純文字安全地放進 innerHTML
 function escapeHtml(s) {
   return String(s)

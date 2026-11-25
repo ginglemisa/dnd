@@ -130,6 +130,7 @@ function updateBardMagicalDiscoverySpellOptions(row, preferredSpellId = "") {
     `<option value="${escapeHtml(spell.spellId)}">${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
   )).join("");
   spellSelect.value = spells.some(spell => spell.spellId === previousValue) ? previousValue : "";
+  keepMissingCustomSpellOption(spellSelect, previousValue);
   spellSelect.disabled = !classValue || !ringValue;
   syncBardMagicalDiscoveryDetailButton(row);
   markPreparedSpellOptions(spellSelect);
@@ -429,7 +430,9 @@ function updateMagicInitiateSpellOptions(row) {
       previousValue
     );
     select.innerHTML = rendered.html;
-    if (preserveUnknown) restoreFeatSelectValue(select, previousValue);
+    // 找不到的自創法術（刪除、其他分頁改了內容庫之後重畫）保留原值；其他舊資料照舊。
+    if (keepMissingCustomSpellOption(select, previousValue)) { /* 保留 */ }
+    else if (preserveUnknown) restoreFeatSelectValue(select, previousValue);
     else select.value = rendered.value;
     syncMagicInitiateSpellDetailButton(select);
     markPreparedSpellOptions(select, preparedIds);

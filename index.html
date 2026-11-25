@@ -1454,10 +1454,10 @@
 
   </div>
 
-  <script src="sheet-utils.js?v=20261024-index-split"></script>
-  <script src="feat-ui.js?v=20261125-feat-label"></script>
-  <script src="spell-sources.js?v=20261124-attune4"></script>
-  <script src="class-features-ui.js?v=20261124-unarmed"></script>
+  <script src="sheet-utils.js?v=20261125-custom-spells"></script>
+  <script src="feat-ui.js?v=20261125-custom-spells"></script>
+  <script src="spell-sources.js?v=20261125-custom-spells"></script>
+  <script src="class-features-ui.js?v=20261125-custom-spells"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1792,11 +1792,19 @@ function getRaceCantripChoices() {
     .flatMap(option => option.cantripChoice ? [{ race, choiceId: rules.choice.id, value: option.value, ...option.cantripChoice }] : []));
 }
 function populateHighElfCantripOptions() {
+  // 自創法術換了（法術目錄的 revision 變了）時重建選項：保留目前的值，找不到的自創法術顯示舊資料選項。
+  const revision = String(SpellCatalog.getUserSpellRevision?.() ?? 0);
   getRaceCantripChoices().forEach(choice => {
     const select = document.getElementById(choice.field);
-    if (!select || select.options.length > 1) return;
+    if (!select) return;
+    const built = select.options.length > 1;
+    if (built && select.dataset.spellRevision === revision) return;
+    const previous = select.value;
+    if (built) Array.from(select.options).slice(1).forEach(option => option.remove());
+    select.dataset.spellRevision = revision;
     SpellCatalog.getSpells(choice.spellList, "cantrips").forEach(spell => { const option = document.createElement("option"); option.value = spell.spellId; option.textContent = spell.nameZh; select.appendChild(option); });
-    if (select.querySelector(`option[value="${choice.default}"]`)) select.value = choice.default;
+    if (built) { if (!keepMissingCustomSpellOption(select, previous)) select.value = previous; }
+    else if (select.querySelector(`option[value="${choice.default}"]`)) select.value = choice.default;
   });
 }
 // 目前種族所選的血統選項值（種族內容檔 choice 的選單）；種族沒有血統選擇時為空字串。
@@ -3274,7 +3282,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="search.js?v=20261125-custom-spells" defer></script>
 <script src="equipment-shop.js?v=20261125-custom-spells" defer></script>
 <script src="inventory.js?v=20261125-custom-spells" defer></script>
-<script src="inventory-ui.js?v=20261124-unarmed" defer></script>
+<script src="inventory-ui.js?v=20261125-custom-spells" defer></script>
 <script src="magic-item-shop.js?v=20261125-custom-spells" defer></script>
 
 <script>
@@ -6952,7 +6960,8 @@ function applyStateObjectNow(data) {
         el.checked = !!data[id];
       } else {
         if (el.tagName === "SELECT" && el.closest("#feats-area")) restoreFeatSelectValue(el, data[id]);
-        else el.value = data[id];
+        // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項。
+        else if (!keepMissingCustomSpellOption(el, data[id])) el.value = data[id];
       }
       el.dispatchEvent(new Event('change'));
     }

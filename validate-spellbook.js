@@ -2613,6 +2613,64 @@ async function verifyPdfSpellbookOptions(page) {
   console.log("PDF spellbook option: yes/no in both formats, exporter/notes mapping, and quick-build default passed.");
 }
 
+// 刪除自創法術後，能力自選（魔法學徒）的選擇照留：選單多一個停用的「找不到的自創法術（舊資料）」選著它，不清值、不觸發 change；
+// autosave、重新整理、換等級都還在；作品回來（例如從 JSON 檔加入）就恢復成原本的名稱。
+async function verifyMissingCustomSpellChoices(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 850 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const FIELD = "derived-feat-background-magic-initiate-level-1";
+  const work = { spellId: "custom-spell-lost", nameZh: "會被刪的法術", level: 1, school: "防護", castingTime: "action", castingTimeText: "", ritual: false,
+    rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: false, material: false, materials: "", duration: "instant", durationText: "",
+    concentration: false, description: "說明", classes: ["cleric"] };
+  try {
+    await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+    await page.goto(url);
+    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
+    await page.evaluate(spell => UserContent.replaceLibrary({ version: 1, feats: [], spells: [spell] }), work);
+    await apply(page, modern({ class: "wizard", level: "1", int: "16", background: "acolyte" }));
+    const select = page.locator(`#${FIELD}`);
+    await page.evaluate(([field, id]) => { const node = document.getElementById(field); node.value = id; node.dispatchEvent(new Event("change", { bubbles: true })); }, [FIELD, work.spellId]);
+    await page.waitForFunction(id => SpellManagement.getSourceEntries().some(entry => entry.spellId === id), work.spellId);
+    const view = () => page.evaluate(field => {
+      const node = document.getElementById(field);
+      const option = node.selectedOptions[0];
+      return { value: node.value, text: option?.textContent || "", disabled: option?.disabled === true, saved: collectStateObject()[field] };
+    }, FIELD);
+    const kept = { value: work.spellId, text: "找不到的自創法術（舊資料）", disabled: true, saved: work.spellId };
+    let changes = 0;
+    await select.evaluate(node => node.addEventListener("change", () => { window.missingChoiceChanges = (window.missingChoiceChanges || 0) + 1; }));
+    // 刪除（和總覽刪除一樣經 UserContent.removeSpell，選單隨法術目錄重畫）。
+    await page.evaluate(id => UserContent.removeSpell(id), work.spellId);
+    await page.waitForFunction(field => document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell === "true", FIELD);
+    assert.deepEqual(await view(), kept, "deleting the work keeps the ability choice as an old-data option");
+    changes = await page.evaluate(() => window.missingChoiceChanges || 0);
+    assert.equal(changes, 0, "keeping the missing value fires no change");
+    assert.equal(await page.evaluate(id => SpellManagement.getSheetEntries({ availableOnly: true }).some(entry => entry.spellId === id), work.spellId), false,
+      "a missing custom spell is not castable");
+    await page.evaluate(() => saveAllFields());
+    assert.equal(await page.evaluate(field => JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))[field], FIELD), work.spellId, "autosave keeps the value");
+    await page.reload();
+    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && !autosaveRestoreBlocked);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); showTab("spells"); });
+    assert.deepEqual(await view(), kept, "a reload keeps the old-data option");
+    // 換等級（選單重算）也還在。
+    await page.evaluate(() => { const level = document.getElementById("level"); level.value = "3"; level.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(200);
+    assert.deepEqual(await view(), kept, "changing level keeps the old-data option");
+    // 作品回來就恢復名稱；玩家改選別的才換掉。
+    // 「存回去」（另一個分頁刪了時）同樣寫回原編號、重畫選單。
+    await page.evaluate(spell => UserContent.saveSpell(spell, spell.spellId, { restore: true }), work);
+    await page.waitForFunction(field => !document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell, FIELD);
+    assert.match((await view()).text, /^會被刪的法術\(自創\)/u, "the original name comes back with the work");
+    await page.evaluate(field => { const node = document.getElementById(field); node.value = "bless"; node.dispatchEvent(new Event("change", { bubbles: true })); }, FIELD);
+    assert.equal((await view()).value, "bless");
+    assert.deepEqual(errors, []);
+    console.log("Missing custom spells in ability choices: delete keeps the value as a disabled old-data option, no change event, autosave/reload/level change, restored work and player re-pick passed.");
+  } finally { await context.close(); }
+}
+
 // 自創法術（第 2 步）：舊的跑團偏好自創法術本機搬家（成功、失敗、重做）、轉換表五種狀態、準備視窗與名額、額外法術（舊資料）的移除、
 // 手動管理、法師法術書、能力自選（魔法學徒）與免費次數、PDF、JSON 與分享。
 async function verifyCustomSpellPreparation(browser, url) {
@@ -2791,6 +2849,7 @@ async function main() {
     const restoreUrl = new URL(`http://127.0.0.1:${server.address().port}/index.html`);
     restoreUrl.searchParams.set("analytics", "owner");
     await verifyCustomSpellPreparation(browser, restoreUrl.href);
+    await verifyMissingCustomSpellChoices(browser, restoreUrl.href);
     await verifyMigrationRules(browser, restoreUrl.href);
     await verifyManualSourceIsolation(browser, restoreUrl.href);
     await verifySynchronousRestore(browser, restoreUrl.href);

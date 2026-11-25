@@ -441,8 +441,17 @@
     return true;
   }
 
+  // 卷軸記載的自創法術在內容庫找不到（刪掉了等）：名稱改成舊資料字樣，存檔的名稱與 spellId 不動，作品回來就恢復。
+  function getMissingScrollSpellLabel(entry) {
+    if (entry?.itemId !== SPELL_SCROLL_ID || typeof entry.spellId !== "string" || !/^custom-spell-/.test(entry.spellId)) return "";
+    const catalogApi = globalScope.SpellCatalog;
+    return catalogApi?.getSpell?.(entry.spellId) ? "" : catalogApi?.getMissingSpellLabel?.(entry.spellId) || "找不到的自創法術（舊資料）";
+  }
+
   function getLabel(entry) {
     if (!entry) return "";
+    const missingScrollSpell = getMissingScrollSpellLabel(entry);
+    if (missingScrollSpell) return `法術卷軸（${missingScrollSpell}）`;
     if (entry.magic) return magicRule(entry) ? globalScope.MagicItemCatalog.getDisplayName(entry.magic.id, getMagicSelection(entry)) : UNKNOWN_MAGIC_LABEL;
     return entry.name || getCatalogItem(entry.itemId)?.label || SHORT_NAMES[entry.itemId] || entry.itemId || "";
   }
@@ -1515,6 +1524,7 @@
     recoverRestCharges,
     getScrollSpellId,
     getScrollSpellLevel,
+    getMissingScrollSpellLabel,
     ensureEquipped,
     setTextOnly,
     isTextOnly: () => textOnly,
