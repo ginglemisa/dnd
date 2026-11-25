@@ -146,9 +146,8 @@ function getManualFeatOptionsHtml(category, keepValue = "") {
   if (!category) return '<option value="">請先選擇分類</option>';
   return '<option value="">-- 請選擇 --</option>' + Object.entries(window.getAllFeatRules?.() || {})
     .filter(([id, rule]) => rule.type === category && !isFeatHiddenFromMenu(id, keepValue))
-    // 角色卡上的自訂專長把「［自訂］」放在名稱前面（手機的下拉常把結尾截掉）。
-    .map(([id, rule]) => `<option value="${escapeHtml(id)}">${escapeHtml(rule.source === "user" ? `［自訂］${window.getFeatName(id)}`
-      : window.formatContentSourceName(window.getFeatName(id), rule.source))}</option>`).join("");
+    // 擴充與角色卡上的自訂專長都在名稱後面標來源：「名稱(擴充)」「名稱(自訂)」。
+    .map(([id, rule]) => `<option value="${escapeHtml(id)}">${escapeHtml(window.formatContentSourceName(window.getFeatName(id), rule.source))}</option>`).join("");
 }
 
 function collectFeatRowEntries(rows) {

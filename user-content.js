@@ -1014,14 +1014,14 @@
 
   function toFeatText(feat) {
     const type = globalScope.getFeatTypeLabel?.(feat.type);
-    const format = globalScope.formatContentSourceName || ((name, source, tags) => `${name}(${tags.join("・")})`);
+    const format = globalScope.formatContentSourceName || ((name, source, tags) => `${name}(${[...tags, "自訂"].join("・")})`);
     // 角色卡顯示的純文字（describe）先代入固定的值、玩家選的寫「［豁免］」；跑團按鈕的說明保留，顯示時才代入選的值（action-panel.js）。
     const effectsPlain = (options = {}) => feat.effects.map(effect => `${effect.name}：${effectPlain(options.describe
       ? { text: fillFeatGrants(feat, effect.text) } : effect, options)}`).join("\n\n");
     return {
       name: feat.name,
-      // 選單文字「［自訂］名稱(類別)」：自訂標記放前面，手機的下拉常把結尾截掉。
-      label: `［${globalScope.getContentSourceLabel?.("user") || "自訂"}］${format(feat.name, "", [type?.short].filter(Boolean))}`,
+      // 選單文字「名稱(類別・自訂)」，和擴充專長「名稱(類別・擴充)」同一種寫法（使用者決定）。
+      label: format(feat.name, "user", [type?.short].filter(Boolean)),
       html: renderFeatHtml(feat),
       plain: [feat.name, featSubtitle(feat), "", ...[["給予", grantsText(feat.grants, [], { abilityMax: abilityMaxForType(feat.type), compact: true })]]
         .filter(([, text]) => text).map(([label, text]) => `${label}：${text}`), effectsPlain({ describe: true })].join("\n"),
@@ -2650,7 +2650,7 @@
   function showManager(trigger) {
     return globalScope.AppDialog.showContent({
       title: "自訂專長", variant: "user-feats", trigger, initialFocus: "content",
-      message: "選單裡標「［自訂］」，排在同類別最後。",
+      message: "選單裡名稱後面標「(自訂)」，排在同類別最後。",
       // 連點「儲存專長」時，多出來的那一下會落在剛重新打開的清單外圍：清單不因點背景而關閉。
       showActions: false, dismissOnBackdrop: false,
       renderContent(body, dialog) {

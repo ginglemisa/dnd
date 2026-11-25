@@ -5024,15 +5024,15 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.equal((await menu("feat-choice-fighter-level-16")).some(([value]) => value === "user-feat-epicboon"), false, "a custom epic boon is not listed below level 19");
     await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "19", __userContent: content }), [base, content]);
     assert.deepEqual(await menu("feat-choice-fighter-level-19"), [
-      ["user-feat-origin01", "［自訂］夜行者(起源)"], ["user-feat-dexterty", "［自訂］雙持防禦(通用)"], ["user-feat-heavyarm", "［自訂］鐵壁(通用)"], ["user-feat-casterxx", "［自訂］法術專注(通用)"],
-      ["user-feat-epicboon", "［自訂］命運之賜(傳奇恩惠)"], ["user-feat-repeat01", "［自訂］百鍊(通用)"]
-    ], "level 19 lists every custom feat except the style feat (origin feats included, like built-ins), labelled ［自訂］名稱(類別)");
+      ["user-feat-origin01", "夜行者(起源・自訂)"], ["user-feat-dexterty", "雙持防禦(通用・自訂)"], ["user-feat-heavyarm", "鐵壁(通用・自訂)"], ["user-feat-casterxx", "法術專注(通用・自訂)"],
+      ["user-feat-epicboon", "命運之賜(傳奇恩惠・自訂)"], ["user-feat-repeat01", "百鍊(通用・自訂)"]
+    ], "level 19 lists every custom feat except the style feat (origin feats included, like built-ins), labelled 名稱(類別・自訂)");
     assert.equal(await page.evaluate(() => {
       const values = Array.from(document.getElementById("feat-choice-fighter-level-19").options, option => option.value).filter(Boolean);
       return values.findIndex(value => value.startsWith("user-")) === values.length - 6;
     }), true, "custom feats come after every built-in feat");
-    assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "［自訂］旋風架式(戰鬥風格)"]], "custom style feats join the fighting style menu");
-    assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "［自訂］夜行者(起源)"]], "custom origin feats join the human origin menu");
+    assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "旋風架式(戰鬥風格・自訂)"]], "custom style feats join the fighting style menu");
+    assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "夜行者(起源・自訂)"]], "custom origin feats join the human origin menu");
     // 可重複：不可重複的專長選兩次會警示，可重複的不會。
     const duplicates = picks => page.evaluate(([base, content, picks]) => {
       applyStateObject({ ...base, class: "fighter", level: "8", __userContent: content, "feat-choice-fighter-level-4": picks[0], "feat-choice-fighter-level-6": picks[1] });
@@ -5043,7 +5043,7 @@ async function verifyUserFeatEligibility(browser, url) {
     // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
     await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
       __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);
-    assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "［自訂］夜行者"]], "manual rows put the 自訂 tag in front of the name");
+    assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "夜行者(自訂)"]], "manual rows tag the name with (自訂)");
     assert.equal(await page.locator("#feat-0-desc .feat-desc-title").textContent(), "夜行者");
     // 自訂背景：起源專長清單也列出自訂起源專長，背景說明顯示名稱。
     await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", background: "custom", __userContent: content,
@@ -5053,7 +5053,7 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：夜行者/u, "the background panel names the custom feat");
     await page.evaluate(() => { void CustomBackground.open(); });
     assert.deepEqual(await page.locator("#custom-background-feat option").evaluateAll(options => options.filter(option => option.value.startsWith("user-")).map(option => option.textContent)),
-      ["［自訂］夜行者(起源)"], "the custom background origin feat list includes custom origin feats");
+      ["夜行者(起源・自訂)"], "the custom background origin feat list includes custom origin feats");
     await page.locator('.app-dialog[data-variant="custom-background"] .app-dialog__button--secondary').click();
     assert.deepEqual(errors, [], "user feat eligibility errors");
   } finally {

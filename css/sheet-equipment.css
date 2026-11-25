@@ -705,6 +705,11 @@
   flex-wrap: wrap;
 }
 
+/* 只在「專長自行管理」打開時出現，新手不會直接按到（使用者決定）。 */
+.feat-section-heading:not(:has(#manual-feat-management:checked)) .user-feat-manage {
+  display: none;
+}
+
 #tab-basic .feat-section-heading .user-feat-manage {
   width: auto;
   min-height: 2.25rem;
