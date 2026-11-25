@@ -1306,9 +1306,9 @@ function isWeaponRowEmpty(payload, slot) {
       payload[skill.modField] = formatSkillModifierForPdf(state[skill.modId]);
     });
 
-    payload.language1 = [state.language1, state.language2]
-      .map(getBaseLanguageLabelForPdf)
-      .filter(Boolean)
+    // 效果來源（自訂專長等）給的語言（options.grantedLanguages：匯出當下由頁面算好的中文名稱）接在後面，重複的只列一次。
+    const grantedLanguages = Array.isArray(options.grantedLanguages) ? options.grantedLanguages.filter(item => typeof item === 'string' && item) : [];
+    payload.language1 = [...new Set([...[state.language1, state.language2].map(getBaseLanguageLabelForPdf), ...grantedLanguages].filter(Boolean))]
       .join(', ');
 
     const mergedClassFeatureLines = mergeClassFeatureHeadings(
@@ -1328,7 +1328,8 @@ function isWeaponRowEmpty(payload, slot) {
       payload.language1 = [...new Set([
         '通用語',
         ...[state.language1, state.language2].map(getBaseLanguageLabelForPdf),
-        ...getClassLanguageLabels(mergedClassFeatureLines, classKey, state)
+        ...getClassLanguageLabels(mergedClassFeatureLines, classKey, state),
+        ...grantedLanguages
       ].filter(Boolean))].join('、');
     }
     const classFeatureResult1 = wrapTextForPdfWithOverflow(

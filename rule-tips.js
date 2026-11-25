@@ -336,10 +336,14 @@ function renderCalculationDialogHtml(tip) {
     ? `<span class="calculation-dialog-detail">${escapeHtml(row.detail)}</span>` : ""}</th>${hasExpression
     ? cell("calculation-dialog-expression", row.expression) : ""}${cell("calculation-dialog-value", row.value)}</tr>`).join("");
   const notes = (tip.notes || []).map(note => `<p class="calculation-dialog-note">${String(note).split("\n").map(escapeHtml).join("<br>")}</p>`).join("");
+  // 另外一段（速度的「其他移動方式」）：小標題＋一張沒有合計的表。
+  const sections = (tip.sections || []).map(section => `<p class="calculation-dialog-subhead">${escapeHtml(section.title)}</p>
+    <table class="calculation-dialog-table calculation-dialog-table--section"><tbody>${section.rows.map(row => `<tr><th scope="row">${escapeHtml(row.label)}${row.detail
+      ? `<span class="calculation-dialog-detail">${escapeHtml(row.detail)}</span>` : ""}</th>${cell("calculation-dialog-value", row.value)}</tr>`).join("")}</tbody></table>`).join("");
   return `${tip.summary ? `<p class="calculation-dialog-summary">${escapeHtml(tip.summary)}</p>` : ""}
     <table class="calculation-dialog-table"><tbody>${rows}</tbody>
       <tfoot><tr><th scope="row">${escapeHtml(tip.total.label)}</th>${hasExpression ? "<td></td>" : ""}${cell("calculation-dialog-value", tip.total.value)}</tr></tfoot>
-    </table>${notes}`;
+    </table>${sections}${notes}`;
 }
 
 // 有內容可顯示時回傳 true。

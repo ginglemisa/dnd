@@ -115,16 +115,16 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261125-library-overview">
+  <link rel="stylesheet" href="css/base.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261125-item-dialog-actions">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261125-grants-choice">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/utility.css?v=20261125-library-overview">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261125-grants-choice">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261125-custom-spells">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261125-custom-spells">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
@@ -146,12 +146,12 @@
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="character-rules.js?v=20261125-effect-sources" defer></script>
+  <script src="character-rules.js?v=20261126-a-layer-grants" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261125-effect-sources" defer></script>
+  <script src="user-content.js?v=20261126-a-layer-grants" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261125-effect-sources" defer></script>
+  <script src="tabletop-mode.js?v=20261126-a-layer-grants" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
   <script src="tabletop-actions.js?v=20261125-action-spell-cleanup" defer></script>
@@ -1125,6 +1125,7 @@
         </div>
   
         <div id="extra-language-container" class="language-extra-container"></div>
+        <div id="granted-language-list" class="language-granted" hidden></div>
       </div>
     </div>
 
@@ -1455,7 +1456,7 @@
   </div>
 
   <script src="sheet-utils.js?v=20261125-custom-spells"></script>
-  <script src="feat-ui.js?v=20261125-effect-sources"></script>
+  <script src="feat-ui.js?v=20261126-a-layer-grants"></script>
   <script src="spell-sources.js?v=20261125-custom-spells"></script>
   <script src="class-features-ui.js?v=20261125-effect-sources"></script>
   <script>
@@ -1902,9 +1903,17 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
 
 // 魔法物品給 calculateCharacterSpeed 的選項：速度至少（跑跳之靴）、不因護甲力量需求降速（跑跳之靴；祕銀護甲沒有力量需求，效果相同）。
 // 角色卡速度欄與 PDF 速度欄共用（pdf-launcher.js 帶進匯出選項）。
+// 速度至少：魔法物品與效果來源的 movement.minimum（getActiveEffectMovement()）取最大；計算說明的那一列寫出來源
+// （給予的寫「疾行者（專長）」，魔法物品照舊寫「魔法物品」）。
 function getMagicSpeedOptions(magic = getActiveMagicEffects()) {
+  const granted = window.getActiveEffectMovement?.()?.minimum || [];
+  const grantedMinimum = granted.reduce((best, item) => Math.max(best, item.value), 0);
+  const minimumSpeed = Math.max(magic.movement.minimum || 0, grantedMinimum);
+  const winners = grantedMinimum && grantedMinimum >= (magic.movement.minimum || 0)
+    ? granted.filter(item => item.value === grantedMinimum).map(item => item.label) : [];
   return {
-    minimumSpeed: magic.movement.minimum,
+    minimumSpeed,
+    ...(winners.length ? { minimumSpeedLabel: winners.join("、") } : {}),
     ignoreArmorStrength: magic.movement.ignoreArmorStrength.length > 0 || magic.armor.noStrengthRequirement
   };
 }
@@ -1933,6 +1942,69 @@ const EXTRA_LANGUAGE_OPTIONS = [
   { value: "thieves-cant", label: "盜賊黑話" },
   { value: "undercommon", label: "地底通用語" }
 ];
+
+// 給予（自訂內容的「語言」）可選的語言：標準＋稀有語言（同遊俠的額外語言），不含盜賊黑話、德魯伊語（規劃 21.10）。存語言代號。
+const GRANT_LANGUAGE_EXCLUDED = new Set(["thieves-cant", "druidic"]);
+window.getGrantLanguageOptions = () => [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS]
+  .filter(option => option.value && !GRANT_LANGUAGE_EXCLUDED.has(option.value)).map(({ value, label }) => ({ value, label }));
+const getLanguageLabel = id => [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS].find(option => option.value === id)?.label || id;
+
+// 角色卡上選的語言：語言 1、2 與職業的額外語言（固定的也算）。[{ value, place }]，place 是欄位標題（「語言 2」「額外語言 1」）。
+// 給予的語言和這些重複時提醒（技能頁語言區、專長方框、缺項提醒）。
+function getSheetLanguageEntries() {
+  const entries = [];
+  ["language1", "language2"].forEach((id, index) => {
+    const value = document.getElementById(id)?.value || "";
+    if (value) entries.push({ value, place: `語言 ${index + 1}` });
+  });
+  document.querySelectorAll("#extra-language-container select").forEach((select) => {
+    if (select.value) entries.push({ value: select.value, place: document.querySelector(`label[for="${select.id}"]`)?.textContent.trim() || "額外語言" });
+  });
+  return entries;
+}
+window.getSheetLanguageEntries = getSheetLanguageEntries;
+
+// 效果來源（getActiveEffectSources()）給的語言：[{ label（「名稱（種類）」）, languages: [{ value, conflict }] }]，依來源順序；
+// conflict 是重複的地方（角色卡的語言欄位，或排在前面的另一個來源），沒有重複是空字串。
+function getGrantedLanguageGroups() {
+  const sheet = getSheetLanguageEntries();
+  const seen = [];
+  return (window.getActiveEffectSources?.() || []).flatMap((entry) => {
+    const languages = Array.isArray(entry.effects?.languages) ? entry.effects.languages : [];
+    if (!languages.length) return [];
+    const label = window.formatEffectSourceLabel(entry.source);
+    const group = { label, languages: languages.map(value => ({ value,
+      conflict: sheet.find(item => item.value === value)?.place || seen.find(item => item.value === value && item.label !== label)?.label || "" })) };
+    languages.forEach(value => seen.push({ value, label }));
+    return [group];
+  });
+}
+
+// PDF 語言欄：效果來源給的語言（中文名稱，依來源順序，同一種只列一次）。
+window.getGrantedLanguageLabels = () => [...new Set(getGrantedLanguageGroups().flatMap(group => group.languages.map(item => getLanguageLabel(item.value))))];
+
+// 技能頁語言區的給予語言：每個來源一行「通曉語言（專長）：精靈語、深淵語」，和其他語言重複時下面一行提醒（只提醒，不擋、不改）。
+function updateGrantedLanguages() {
+  const list = document.getElementById("granted-language-list");
+  if (!list) return;
+  const groups = getGrantedLanguageGroups();
+  list.replaceChildren(...groups.map((group) => {
+    const line = document.createElement("div");
+    line.className = "language-granted__line";
+    const name = document.createElement("strong");
+    name.textContent = `${group.label}：`;
+    line.append(name, group.languages.map(item => getLanguageLabel(item.value)).join("、"));
+    group.languages.filter(item => item.conflict).forEach((item) => {
+      const note = document.createElement("div");
+      note.className = "language-granted__conflict";
+      note.textContent = `⚠ ${getLanguageLabel(item.value)}和「${item.conflict}」重複，請改選其中一個。`;
+      line.appendChild(note);
+    });
+    return line;
+  }));
+  list.hidden = !groups.length;
+  if (typeof syncUserFeatLanguageWarnings === "function") syncUserFeatLanguageWarnings();
+}
 
 function createLanguageOptionsHtml(options) {
   return options.map(opt => {
@@ -3780,13 +3852,30 @@ function getArmorClassCalculationTip() {
 function getSpeedCalculationTip() {
   const breakdown = getCharacterSpeedBreakdown(getSpeedCalculationOptions());
   if (!breakdown) return null;
+  const movement = getSpeedMovementRows(breakdown.total);
   return {
     kind: "dialog",
     title: "速度",
     rows: breakdown.rows.map((row, index) => ({ label: row.label, detail: row.detail,
       value: `${row.display ?? (index === 0 ? row.value : formatSigned(row.value))} 呎` })),
-    total: { label: "速度", value: `${breakdown.total} 呎` }
+    total: { label: "速度", value: `${breakdown.total} 呎` },
+    ...(movement.length ? { sections: [{ title: "其他移動方式（跑團總覽顯示；同一種取最大）", rows: movement }] } : {})
   };
+}
+
+// 速度計算說明的「其他移動方式」：游泳、攀爬、飛行各一列，值是各來源取最大，說明寫出每個來源
+// （「水棲（專長）：等於步行速度」「攀爬手套 30 呎、壁虎（專長）20 呎」），可以懸停時接「；可以懸停」。
+// 來源：生效中魔法物品（getActiveMagicEffects().movement）與效果來源（getActiveEffectMovement()）；walk 是角色卡的速度。
+function getSpeedMovementRows(walk, magic = getActiveMagicEffects()) {
+  const granted = window.getActiveEffectMovement?.() || {};
+  const hover = [...(magic.movement.hover || []), ...(granted.hover || [])];
+  return [["swim", "游泳"], ["climb", "攀爬"], ["fly", "飛行"]].flatMap(([mode, label]) => {
+    const sources = [...(magic.movement[mode] || []), ...(granted[mode] || [])];
+    const values = sources.map(source => source.value === "speed" ? walk : source.value).filter(Number.isFinite);
+    if (!values.length) return [];
+    const detail = sources.map(source => source.value === "speed" ? `${source.label}：等於步行速度` : `${source.label} ${source.value} 呎`).join("、");
+    return [{ label, detail: `${detail}${mode === "fly" && hover.length ? "；可以懸停" : ""}`, value: `${Math.max(...values)} 呎` }];
+  });
 }
 
 function getNextSkillTexts() {
@@ -3901,7 +3990,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261125-effect-sources"></script>
+<script src="pdf-launcher.js?v=20261126-a-layer-grants"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -5065,27 +5154,36 @@ function buildStealthPenaltyDetail(penalty) {
   return fragment;
 }
 
-// 魔法物品與效果來源（getActiveEffectAdvantages()）給的無條件優勢（getTabletopAdvantages()）：跑團技能按鈕、豁免與先攻格的「優勢」小標籤，滑鼠提示與報讀寫出來源。
-// 只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A（updateRollModeMarks）。
-// 回傳 { 目標（技能名稱、「先攻」、「力量豁免」…）: [來源…] }。
-function getTabletopAdvantages(magic = getActiveMagicEffects()) {
-  const result = {};
+// 魔法物品與效果來源（getActiveEffectAdvantages()／getActiveEffectDisadvantages()）給的無條件優勢與劣勢（getTabletopRollModes()）：
+// 跑團技能按鈕、豁免、屬性、先攻格、死亡豁免與專注的「優勢」「劣勢」小標籤，滑鼠提示與報讀寫出來源。
+// 同一項同時有優勢與劣勢時互相抵銷、都不標；屬性檢定連那個屬性的技能（敏捷含先攻），來源寫「大力士（專長），力量檢定」。
+// 護甲造成的劣勢只在角色卡（圓框 D）。只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A／D（updateRollModeMarks）。
+// 回傳 { 標記鍵（技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration）: { mode, sources } }。
+function getTabletopRollModes(magic = getActiveMagicEffects()) {
+  const advantages = {};
   [getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
-    result[target] = [...new Set([...(result[target] || []), ...labels])];
+    advantages[target] = [...new Set([...(advantages[target] || []), ...labels])];
   }));
-  return result;
+  return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.() || {});
 }
 
-function createMagicAdvantageTag(sources) {
+// 「優勢」「劣勢」小標籤：mode 是 advantage 或 disadvantage；滑鼠提示「優勢：來源、來源」，報讀接在後面。
+function createRollModeTag(mode, sources) {
   const tag = document.createElement("span");
-  tag.className = "magic-advantage-tag";
-  tag.textContent = "優勢";
-  tag.title = `優勢：${sources.join("、")}`;
+  tag.className = mode === "disadvantage" ? "magic-advantage-tag roll-disadvantage-tag" : "magic-advantage-tag";
+  tag.dataset.rollMode = mode;
+  const label = ROLL_MODE_LABELS[mode];
+  tag.textContent = label;
+  tag.title = `${label}：${sources.join("、")}`;
   const hidden = document.createElement("span");
   hidden.className = "sr-only";
   hidden.textContent = `（${sources.join("、")}）`;
   tag.appendChild(hidden);
   return tag;
+}
+
+function createMagicAdvantageTag(sources) {
+  return createRollModeTag("advantage", sources);
 }
 
 // 角色卡技能頁的 ✦（和屬性格同一種 .skill-tip.ability-effect-tip，點了在規則說明浮層 #skillPopup 顯示內容）：
@@ -5159,7 +5257,8 @@ function getRollModeContext(magic = getActiveMagicEffects()) {
     abilityScores: { str: getEffectiveAbilityScore("str", magic).score, dex: getEffectiveAbilityScore("dex", magic).score },
     weaponAutomation: isWeaponAttackAutomationEnabled(),
     magicAdvantages: getMagicItemAdvantages(magic),
-    userAdvantages: window.getActiveEffectAdvantages?.() || {}
+    userAdvantages: window.getActiveEffectAdvantages?.() || {},
+    userDisadvantages: window.getActiveEffectDisadvantages?.() || {}
   };
 }
 
@@ -5201,7 +5300,8 @@ function updateRollModeMarks(magic = getActiveMagicEffects()) {
     syncRollModeBadge(document.getElementById(`prof-${ability}`)?.closest(".save-name"), `${CharacterAbilityLabels[ability]}豁免`, marks[`save:${ability}`]);
   });
   syncRollModeBadge(document.getElementById("initiative-input")?.closest(".basic-combat-field")?.querySelector(".mini-stat-label"), "先攻", marks["先攻"]);
-  ["str", "dex"].forEach((ability) => {
+  // 屬性檢定：未受訓護甲（力量、敏捷）與給予的「力量檢定」等優勢、劣勢。
+  SAVE_ABILITY_IDS.forEach((ability) => {
     const title = document.getElementById(ability)?.closest(".ability")?.querySelector(".ability-title");
     syncRollModeBadge(title, `${CharacterAbilityLabels[ability]}檢定`, marks[`check:${ability}`], title?.querySelector(":scope > .ability-effect-tip"));
   });
@@ -5218,6 +5318,8 @@ function scheduleRollModeMarks() {
   Promise.resolve().then(() => {
     rollModeMarksQueued = false;
     updateRollModeMarks();
+    // 技能頁語言區的給予語言與重複提醒（語言欄位、專長方框的選擇或專長本身變動都會經過這裡）。
+    updateGrantedLanguages();
   });
 }
 
@@ -5784,7 +5886,7 @@ function updateArmorInfo() {
 }
 </script>
 <script src="sheet-spells.js?v=20261125-custom-spells"></script>
-<script src="rule-tips.js?v=20261124-spell-names"></script>
+<script src="rule-tips.js?v=20261126-a-layer-grants"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
 

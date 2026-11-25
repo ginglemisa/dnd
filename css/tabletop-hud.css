@@ -422,6 +422,38 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .magic-advantage-tag
   color: var(--warning);
 }
 
+/* 劣勢標籤（給予的檢定劣勢）：形狀同優勢標籤，顏色用危險色系，和優勢分得出來。 */
+.magic-advantage-tag.roll-disadvantage-tag {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--danger);
+}
+
+/* 屬性檢定、死亡豁免的標籤：接在名稱後面、同一行。 */
+.tabletop-ability-modifier .magic-advantage-tag,
+.tabletop-death-saves .magic-advantage-tag {
+  display: inline-block;
+  align-self: center;
+  margin: 0 0.25rem;
+  vertical-align: middle;
+}
+
+/* 跑團提示行尾的來源（「矮人（種族）、元素專精（專長）」）。 */
+.tabletop-effect-source {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+}
+
+/* 速度格第二行：游泳、攀爬、飛行（魔法物品與給予）。 */
+.tabletop-speed-extra {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
 .tabletop-skill-value__name .magic-advantage-tag {
   margin-top: 0;
 }

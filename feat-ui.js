@@ -87,7 +87,7 @@ let manualFeatRowEntries = [];
 // 自動那套來源列的魔法學徒子選項（不在畫面上時）：控制項 ID → 值。來源列的專長本身以 feat-choice-* 為準。
 let automaticFeatMagicValues = {};
 // 也包含自訂專長方框裡玩家選的給予與武器精通下拉（-user-pick-<項目>-N、-user-mastery-N），存法相同。
-const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-pick-(?:saves|resistances|advantage)-[1-9][0-9]?|user-mastery-[1-9])$/u;
+const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-pick-(?:saves|languages|resistances|advantage)-[1-9][0-9]?|user-mastery-[1-9])$/u;
 const MAGIC_INITIATE_FIELDS = ["class", "cantrip1", "cantrip2", "level1"];
 // 自行管理列的分類：專長類別（character-rules.js 的 getFeatTypes），另有只放存檔裡不認得的舊專長名稱的「其他」。
 const OTHER_FEAT_CATEGORY = "other";
@@ -1278,9 +1278,9 @@ function refreshFeatMenusForContentChange() {
 // 項數變少時多出來的下拉隱藏但保留選擇，提醒那一格不再生效。
 // 同一項不能選重複的值：同一格的幾個下拉之間、同一個可重複專長的各格之間都擋（已被選的選項停用）。
 const USER_FEAT_STALE_SUFFIX = Object.freeze({ pick: "（已不在清單）", mastery: "（舊資料）" });
-const USER_FEAT_PICK_KEYS = Object.freeze(["saves", "resistances", "advantage"]);
-// 下拉 ID → [, 專長選單 ID, saves|resistances|advantage|mastery, 第幾格]。
-const USER_FEAT_CONTROL_ID_PATTERN = /^(.+)-user-(?:pick-(saves|resistances|advantage)|(mastery))-(\d+)$/u;
+const USER_FEAT_PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
+// 下拉 ID → [, 專長選單 ID, saves|languages|resistances|advantage|mastery, 第幾格]。
+const USER_FEAT_CONTROL_ID_PATTERN = /^(.+)-user-(?:pick-(saves|languages|resistances|advantage)|(mastery))-(\d+)$/u;
 
 function getUserFeatControls(row) {
   return row?.querySelector?.("[data-user-feat-controls]") || null;
@@ -1310,6 +1310,7 @@ function restoreUserFeatControlValue(select, value) {
   Array.from(select.options).filter(option => option.dataset.restoredUnknown === "true" && option.value !== saved).forEach(option => option.remove());
   if (saved && !Array.from(select.options).some(option => option.value === saved)) {
     const label = (typeof CharacterAbilityLabels !== "undefined" && CharacterAbilityLabels[saved]) || window.getDamageTypeLabel?.(saved)
+      || window.getGrantLanguageOptions?.().find(option => option.value === saved)?.label
       || window.getClassRules?.(saved)?.name || window.SpellCatalog?.getSpell?.(saved)?.nameZh || saved;
     const option = new Option(`${label}${USER_FEAT_STALE_SUFFIX[select.dataset.userFeatField] || "（舊資料）"}`, saved);
     option.dataset.restoredUnknown = "true";
@@ -1467,6 +1468,41 @@ function syncUserFeatMasteryExclusion() {
   });
 }
 
+// 玩家選的語言和已經會的語言重複：角色卡的語言欄位（語言 1、2、職業的額外語言，index.html 的 getSheetLanguageEntries），
+// 或其他效果來源給的語言（同一個專長的其他格由「和…重複」的提醒處理，這裡不算）。回傳重複的地方（「語言 2」「通曉語言（專長）」），沒有是空字串。
+function getUserFeatLanguageConflict(row, value) {
+  if (!value) return "";
+  const sheet = (window.getSheetLanguageEntries?.() || []).find(entry => entry.value === value);
+  if (sheet) return sheet.place;
+  const featId = getFeatSelectFromRow(row)?.value || "";
+  const other = (window.getActiveEffectSources?.() || []).find(entry => entry.row !== row && entry.source?.id !== featId
+    && Array.isArray(entry.effects?.languages) && entry.effects.languages.includes(value));
+  return other ? window.formatEffectSourceLabel(other.source) : "";
+}
+
+// 專長方框裡、整排下拉下面的提醒（只提醒，不擋、不改）：玩家選的語言已經會了。
+function syncUserFeatLanguageWarnings() {
+  document.querySelectorAll("#feats-area > .form-row").forEach((row) => {
+    const controls = getUserFeatControls(row);
+    if (!controls) return;
+    const messages = getUserFeatFields(row, "pick", "languages").filter(select => isUserFeatSelectShown(select) && select.value && !isUserFeatValueStale(select))
+      .map(select => [select, getUserFeatLanguageConflict(row, select.value)]).filter(([, place]) => place)
+      .map(([select, place]) => `⚠ ${select.selectedOptions[0].textContent}已經會了（${place}），請改選。`);
+    let warning = controls.querySelector(":scope > .user-feat-controls__warn");
+    if (!messages.length) {
+      warning?.remove();
+      return;
+    }
+    if (!warning) {
+      warning = document.createElement("p");
+      warning.className = "user-feat-controls__warn";
+      warning.setAttribute("role", "status");
+    }
+    warning.textContent = messages.join("\n");
+    controls.appendChild(warning);
+  });
+}
+
 /**
  * 這一列專長方框裡選的值（user-content.js 的 getActiveFeatEffectSources 讀，經 getActiveEffectSources() 給讀取端）：
  * picks（{ saves|resistances|advantage: [值…] }，只算顯示中、不是「已不在清單」的值）與顯示中的精通武器。
@@ -1500,7 +1536,7 @@ function readUserFeatRowValues(row) {
   return { ...(Object.keys(picks).length ? { userPicks: picks } : {}), ...(masteries.length ? { userMasteries: masteries } : {}) };
 }
 
-// 存檔的 userPicks：{ saves|resistances|advantage: [字串…] }（每項最多 30 個），其他形狀丟掉。
+// 存檔的 userPicks：{ saves|languages|resistances|advantage: [字串…] }（每項最多 30 個），其他形狀丟掉。
 function normalizeUserFeatPickValues(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const entries = Object.entries(value).filter(([key, list]) => USER_FEAT_PICK_KEYS.includes(key) && Array.isArray(list) && list.length)
@@ -1589,6 +1625,14 @@ function getUserFeatChoiceIssues() {
         const other = others(duplicate)[0];
         const where = other.row === entry.row ? "同一格的另一個下拉" : other.place || "其他格";
         issues.push({ ...base, message: `${lead}${group.label}「${duplicate.selectedOptions[0].textContent}」和${where}重複，請改選。`, ...target(duplicate) });
+      }
+      // 選的語言已經會了（角色卡的語言欄位或其他來源）：保留，提醒改選。
+      if (group.key === "languages") {
+        const known = selects.find(select => select.value && !isUserFeatValueStale(select) && getUserFeatLanguageConflict(entry.row, select.value));
+        if (known) {
+          issues.push({ ...base, ...target(known),
+            message: `${lead}選的語言「${known.selectedOptions[0].textContent}」已經會了（${getUserFeatLanguageConflict(entry.row, known.value)}），請改選。` });
+        }
       }
       extraIssues(all, group.label, group.count);
     });

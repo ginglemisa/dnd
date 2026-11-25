@@ -1416,6 +1416,16 @@ async function verifyPdf(page, fieldsOnly) {
       if (official.Lang !== languages || (classLine && officialFeatures.includes(classLine))) throw new Error(`Official PDF languages: ${state.class}/${state.level}`);
       if (classLine && !`${shared.classFeatures1}\n${shared.classFeatures2}`.split("\n").includes(classLine)) throw new Error(`Third-party class languages unchanged: ${state.class}`);
     }
+    // Languages granted by custom feats (export option grantedLanguages, labels
+    // worked out by the page) follow the others; duplicates are listed once.
+    {
+      const state = { class: "rogue", level: "1", language1: "elvish" };
+      const official = buildPdfFieldPayload(state, { sheetTemplate: "official", grantedLanguages: ["深淵語", "精靈語"] });
+      const shared = buildPdfFieldPayload(state, { grantedLanguages: ["深淵語", "精靈語"] });
+      if (official.Lang !== "通用語、精靈語、盜賊黑話、深淵語") throw new Error(`Official PDF granted languages: ${official.Lang}`);
+      if (shared.language1 !== "精靈語, 深淵語") throw new Error(`PDF granted languages: ${shared.language1}`);
+      if (buildPdfFieldPayload(state).language1 !== "精靈語") throw new Error("PDF languages without grants are unchanged");
+    }
     // A bare shield attack row is dropped on the official sheet only, and
     // attack cantrips (or a following weapon) move up into it.
     const shieldState = {
@@ -9429,6 +9439,130 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
 // 管理與編輯視窗：驗證錯誤與焦點、字數上限、改名更新選單、使用中鎖類別、取消不改、刪除確認並清掉選擇、自訂背景使用中不能刪、儲存失敗保留原設定。
 // 編輯視窗的「給予」（＋新增給予、一項一行、✎ 展開／收起）與「選擇」（只存資料）：錯誤寫在欄位下方、存成 grants／choices；
 // 編輯既有專長時這一版不認得的欄位與條件原樣留著；窄螢幕不出現橫向捲動。
+// A 層新給予（3b）的編輯視窗：語言（固定＋玩家選）、傷害免疫、狀態免疫、檢定劣勢、黑暗視覺、移動、死亡豁免各是「＋新增給予」的一行，
+// 儲存時檢查數值；角色卡專長方框裡玩家選的每一項是一塊，放得下就並排、放不下才換行，提醒放在整排下面。
+async function verifyUserGrantA3bDialogs(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const grant = key => editor.locator(`.user-content-grant[data-grant="${key}"]`);
+  const addGrant = key => page.selectOption("#user-feat-grant-add", key);
+  const save = () => editor.locator(".app-dialog__button--primary").click();
+  const messageOf = locator => locator.evaluate(element => {
+    const id = (element.getAttribute("aria-describedby") || "").split(" ").find(item => item.endsWith("-message"));
+    const message = id ? document.getElementById(id) : null;
+    return message && !message.hidden ? message.textContent : "";
+  });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier" }));
+    await page.evaluate(() => { void UserContent.openFeatEditor(); });
+    await editor.waitFor();
+    await page.fill("#user-feat-name", "夜行者");
+    await editor.locator(".user-content-item input").first().fill("夜行");
+    await editor.locator(".user-content-item textarea").first().fill("你學會{語言}。");
+    // 選單順序：語言接在工具後面，免疫接在抗性後面，劣勢接在優勢後面，黑暗視覺、移動、死亡豁免接在護甲前面。
+    assert.deepEqual(await page.locator("#user-feat-grant-add option").evaluateAll(options => options.slice(1).map(option => option.textContent)),
+      ["屬性+1", "豁免熟練", "技能熟練", "技能專精", "工具熟練", "語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免",
+        "護甲", "武器", "徒手傷害"], "the add menu lists the new grants in order");
+    // 語言：清單是標準＋稀有語言 16 種（不含盜賊黑話、德魯伊語），固定＋玩家選。
+    await addGrant("languages");
+    const languageValues = await grant("languages").locator('[id^="user-feat-grant-languages-fixed-"]').evaluateAll(inputs => inputs.map(input => input.value));
+    assert.equal(languageValues.length, 16, "16 languages can be granted");
+    assert.equal(languageValues.some(value => ["thieves-cant", "druidic"].includes(value)), false, "thieves' cant and Druidic are not grantable");
+    await grant("languages").locator('[id^="user-feat-grant-languages-fixed-"][value="elvish"]').check();
+    await grant("languages").locator("input[type=number]").fill("1");
+    // 只有固定的清單：傷害免疫、狀態免疫、檢定劣勢。
+    await addGrant("immunities");
+    await grant("immunities").locator('input[value="lightning"]').check();
+    await addGrant("conditionImmunities");
+    assert.equal(await grant("conditionImmunities").locator("input[type=checkbox]").count(), 15, "15 conditions, no hazards");
+    await grant("conditionImmunities").locator('input[value="frightened"]').check();
+    await grant("conditionImmunities").locator('input[value="charmed"]').check();
+    await addGrant("disadvantage");
+    await grant("disadvantage").locator('input[value="隱匿"]').check();
+    // 檢定優勢多了死亡豁免、專注與屬性檢定。
+    await addGrant("advantage");
+    assert.deepEqual(await grant("advantage").locator('[id^="user-feat-grant-advantage-fixed-"]').evaluateAll(inputs => inputs.slice(-8).map(input => input.value)),
+      ["死亡豁免", "專注", "力量檢定", "敏捷檢定", "體質檢定", "智力檢定", "感知檢定", "魅力檢定"], "advantage targets include death saves, concentration and ability checks");
+    await grant("advantage").locator('[id^="user-feat-grant-advantage-fixed-"][value="死亡豁免"]').check();
+    await grant("advantage").locator("input[type=number]").fill("0");
+    // 黑暗視覺、移動、死亡豁免：數字檢查。
+    await addGrant("darkvision");
+    const darkvision = grant("darkvision").locator("input[type=number]");
+    assert.equal(await darkvision.inputValue(), "60", "darkvision starts at 60 feet");
+    await darkvision.fill("62");
+    await addGrant("movement");
+    await addGrant("deathSaveMinimum");
+    const deathSave = grant("deathSaveMinimum").locator("input[type=number]");
+    await deathSave.fill("1");
+    await save();
+    assert.deepEqual([await messageOf(darkvision), await messageOf(grant("movement").locator("select").first()), await messageOf(deathSave)],
+      ["請填 5～300，5 的倍數。", "請至少設定一種移動方式。", "請填 2～19。"], "bad numbers and an empty movement are flagged");
+    await darkvision.fill("60");
+    await deathSave.fill("10");
+    const movement = grant("movement");
+    // 飛行沒選時不能勾懸停；選「指定呎數」才出呎數框。
+    assert.equal(await movement.getByLabel("可以懸停").isDisabled(), true, "hover needs a fly speed");
+    await movement.locator("select").nth(0).selectOption("speed");
+    await movement.locator("select").nth(1).selectOption("feet");
+    assert.equal(await movement.locator('input[aria-label="攀爬速度幾呎"]').isVisible(), true);
+    await movement.locator('input[aria-label="攀爬速度幾呎"]').fill("20");
+    await movement.locator("select").nth(2).selectOption("feet");
+    await movement.getByLabel("可以懸停").check();
+    await movement.locator('input[aria-label="步行速度至少幾呎"]').fill("35");
+    await save();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats[0].grants), {
+      languages: { fixed: ["elvish"], choose: 1 }, immunities: ["lightning"], conditionImmunities: ["charmed", "frightened"], advantage: ["死亡豁免"],
+      disadvantage: ["隱匿"], darkvision: 60, movement: { swim: "speed", climb: 20, fly: 30, hover: true, minimum: 35 }, deathSaveMinimum: 10 },
+    "the new grants are saved in the shared shape");
+    await page.evaluate(() => { void UserContent.openFeatEditor(UserContent.getState().feats[0].id); });
+    await editor.waitFor();
+    assert.deepEqual(await editor.locator(".user-content-grant").evaluateAll(rows => rows.map(row => [row.querySelector(".user-content-grant__title").textContent,
+      row.querySelector(".user-content-grant__summary").textContent])),
+    [["語言", "精靈語，另外任選一種"], ["傷害免疫", "閃電"], ["狀態免疫", "魅惑、恐慌"], ["檢定優勢", "死亡豁免"], ["檢定劣勢", "隱匿"], ["黑暗視覺", "60 呎"],
+      ["移動", "游泳＝步行速度、攀爬 20 呎、飛行 30 呎（懸停），步行至少 35 呎"], ["死亡豁免", "原骰 9 以下算 10"]], "reopening shows one summary line per new grant");
+    await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "detached" });
+
+    // 專長方框的玩家選：每一項是一塊（標籤和下拉同一行），放得下就並排，放不下才換行；提醒在整排下面、橫跨整行。
+    const featId = await page.evaluate(() => UserContent.getState().feats[0].id);
+    await page.evaluate(id => {
+      const feats = UserContent.getState().feats;
+      UserContent.replaceLibrary({ version: 1, feats: [...feats, { id: "user-feat-manypick", name: "萬象通", type: "general",
+        grants: { saves: { choose: 1 }, languages: { choose: 1 }, resistances: { choose: 2 }, advantage: { choose: 1 }, weaponMastery: 1 },
+        effects: [{ name: "萬象", text: "說明。" }] }] });
+      applyStateObject({ class: "fighter", level: "8", race: "human", background: "soldier", language1: "giant",
+        "derived-feat-fighter-level-4": id, "derived-feat-fighter-level-8": "user-feat-manypick",
+        "derived-feat-fighter-level-4-user-pick-languages-1": "giant", "derived-feat-fighter-level-8-user-pick-resistances-1": "fire" });
+    }, featId);
+    const layout = row => page.evaluate(row => {
+      const controls = document.querySelector(`#derived-feat-fighter-level-${row}-desc .user-feat-controls`);
+      const box = element => element.getBoundingClientRect();
+      return { lines: Array.from(controls.querySelectorAll(".user-feat-line:not([hidden])"), line => ({ key: line.dataset.userFeatLine, top: Math.round(box(line).top),
+        labelTop: Math.round(box(line.querySelector(".user-feat-line__label")).top), selectTop: Math.round(box(line.querySelector("select")).top) })),
+        warn: controls.querySelector(".user-feat-controls__warn") ? [Math.round(box(controls.querySelector(".user-feat-controls__warn")).width), Math.round(box(controls).width)] : null };
+    }, row);
+    await page.waitForFunction(() => document.querySelector("#derived-feat-fighter-level-4-desc .user-feat-controls__warn"));
+    const four = await layout(4);
+    assert.equal(four.lines.length, 1);
+    assert.deepEqual(four.warn && four.warn[0] === four.warn[1], true, "the warning spans the whole row");
+    assert.equal(await page.locator("#derived-feat-fighter-level-4-desc .user-feat-controls__warn").innerText(), "⚠ 巨人語已經會了（語言 1），請改選。");
+    const eight = await layout(8);
+    assert.deepEqual(eight.lines.map(line => line.key), ["saves", "languages", "resistances", "advantage", "mastery"]);
+    assert.equal(eight.lines.every(line => Math.abs(line.labelTop - line.selectTop) <= 6), true, "each label stays beside its selects");
+    assert.equal(eight.lines[0].top, eight.lines[1].top, "two short items sit side by side");
+    assert.equal(new Set(eight.lines.map(line => line.top)).size > 1, true, "items that do not fit wrap to the next line");
+    await page.setViewportSize({ width: 375, height: 800 });
+    const narrow = await layout(8);
+    assert.equal(narrow.lines.every(line => Math.abs(line.labelTop - line.selectTop) <= 6), true, "labels stay beside their selects at 375px");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll at 375px");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyUserFeatGrantDialogs(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
   const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
@@ -10304,6 +10438,96 @@ async function verifyUserFeatGrantEffects(browser, url) {
   }
 }
 
+// 語言給予（3b）的玩家選：專長方框裡的下拉（自動那套的控制項、自行管理列的 userPicks.languages）經 autosave、JSON、分享三條路還原；
+// 選到已經會的語言保留並提醒（專長方框、缺項提醒、技能頁語言區）；匯入時值不是字串、格號超過語言清單（16）或 userPicks 重複，整份拒絕。
+async function verifyUserFeatLanguagePersistence(browser, url) {
+  const page = await newUiPage(browser);
+  const content = { version: 1, feats: [{ id: "user-feat-lingua01", name: "通曉語言", type: "general", repeatable: true,
+    grants: { languages: { fixed: ["elvish"], choose: 1 } }, effects: [{ name: "耳濡目染", text: "你學會{語言}。" }] }] };
+  const auto = { class: "fighter", level: "4", race: "human", background: "soldier", language1: "giant", language2: "",
+    "derived-feat-fighter-level-4": "user-feat-lingua01", "derived-feat-fighter-level-4-user-pick-languages-1": "abyssal", __userContent: content };
+  const read = () => page.evaluate(() => ({
+    pick: document.getElementById("derived-feat-fighter-level-4-user-pick-languages-1")?.value,
+    granted: document.getElementById("granted-language-list").innerText.replace(/\s+/gu, " ").trim(),
+    pdf: getGrantedLanguageLabels()
+  }));
+  const expected = { pick: "abyssal", granted: "通曉語言（專長）：精靈語、深淵語", pdf: ["精靈語", "深淵語"] };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(state => applyCharacterWithLibrary(state), auto);
+    await page.waitForFunction(() => !document.getElementById("granted-language-list").hidden);
+    assert.deepEqual(await read(), expected, "the picked language shows on the skills page and in the PDF language list");
+    // 選到已經會的語言：保留，專長方框、缺項提醒與語言區都提醒。
+    await page.evaluate(() => {
+      const select = document.getElementById("derived-feat-fighter-level-4-user-pick-languages-1");
+      select.value = "giant";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await page.waitForFunction(() => document.querySelector("#derived-feat-fighter-level-4-desc .user-feat-controls__warn"));
+    assert.deepEqual(await page.evaluate(() => [document.querySelector("#derived-feat-fighter-level-4-desc .user-feat-controls__warn").textContent,
+      document.querySelector("#granted-language-list .language-granted__conflict")?.textContent,
+      getUserFeatChoiceIssues().map(issue => issue.message).filter(message => message.includes("通曉語言")),
+      document.getElementById("derived-feat-fighter-level-4-user-pick-languages-1").value]),
+    ["⚠ 巨人語已經會了（語言 1），請改選。", "⚠ 巨人語和「語言 1」重複，請改選其中一個。", ["４級專長的通曉語言：選的語言「巨人語」已經會了（語言 1），請改選。"], "giant"],
+    "a language the character already knows is kept and reminded");
+    await page.evaluate(state => applyCharacterWithLibrary(state), auto);
+    // autosave → 重新整理。
+    await page.evaluate(() => saveAllFields());
+    await page.reload();
+    await page.waitForFunction(() => window.UserContent?.getState() && document.getElementById("derived-feat-fighter-level-4-user-pick-languages-1"));
+    await page.waitForFunction(() => !document.getElementById("granted-language-list").hidden);
+    assert.deepEqual(await read(), expected, "autosave restores the language pick");
+    // JSON 匯出 → 匯入。
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1" }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), json);
+    await page.waitForFunction(() => !document.getElementById("granted-language-list").hidden);
+    assert.deepEqual(await read(), expected, "JSON import restores the language pick");
+    // 分享連結。
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.waitForFunction(() => !document.getElementById("granted-language-list").hidden);
+    assert.deepEqual(await read(), expected, "the share link restores the language pick");
+    await page.goto("about:blank");
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    // 自行管理的列：userPicks.languages 經 JSON 與分享還原。
+    const managed = { class: "fighter", level: "4", race: "human", background: "soldier", "manual-feat-management": true,
+      __managedFeatRows: [{ type: "general", value: "user-feat-lingua01", userPicks: { languages: ["dwarvish"] } }], __userContent: content };
+    await page.evaluate(state => applyCharacterWithLibrary(state), managed);
+    const rows = () => page.evaluate(() => collectManagedFeatRows().map(({ value, userPicks }) => [value, userPicks]));
+    assert.deepEqual(await rows(), [["user-feat-lingua01", { languages: ["dwarvish"] }]], "a manual row keeps its language pick");
+    const managedJson = await page.evaluate(() => collectJsonExportText().text);
+    const managedHash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1", "manual-feat-management": false, __managedFeatRows: [] }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), managedJson);
+    assert.deepEqual(await rows(), [["user-feat-lingua01", { languages: ["dwarvish"] }]], "JSON import restores a manual row's language pick");
+    await page.goto("about:blank");
+    await page.goto(url + managedHash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual([await rows(), await page.evaluate(() => document.getElementById("feat-0-user-pick-languages-1")?.value)],
+      [[["user-feat-lingua01", { languages: ["dwarvish"] }]], "dwarvish"], "the share link restores a manual row's language pick");
+    await page.goto("about:blank");
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    // 匯入檢查：語言的格號上限是語言清單的數量（16）。
+    assert.deepEqual(await page.evaluate(() => [
+      { "derived-feat-fighter-level-4-user-pick-languages-1": 3 },
+      { "derived-feat-fighter-level-4-user-pick-languages-17": "elvish" },
+      { __managedFeatRows: [{ value: "x", userPicks: { languages: ["elvish", "elvish"] } }] },
+      { __managedFeatRows: [{ value: "x", userPicks: { languages: [null] } }] },
+      { "derived-feat-fighter-level-4-user-pick-languages-16": "elvish", __managedFeatRows: [{ value: "x", userPicks: { languages: ["elvish", "", "dwarvish"] } }] }
+    ].map(state => {
+      try { validateCharacterState({ class: "fighter", ...state }); return "accepted"; } catch (error) { return error.userContentInvalid ? "rejected" : error.message; }
+    })), [...Array(4).fill("rejected"), "accepted"], "malformed language picks reject the whole import");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyJsonImportTransaction(browser, url) {
   const page = await newUiPage(browser);
   await page.addInitScript(() => {
@@ -10924,7 +11148,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
@@ -10945,6 +11169,7 @@ async function main() {
       await verifyUserFeatDialogs(browser, url);
       await verifyUserLibraryOverviewLayout(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
+      await verifyUserGrantA3bDialogs(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);

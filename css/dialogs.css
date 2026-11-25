@@ -2053,6 +2053,12 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   font-weight: 900;
 }
 
+/* 計算說明的另一段（速度的「其他移動方式」）：小標題接一張沒有合計的表。 */
+.app-dialog__body .calculation-dialog-subhead {
+  margin: 0.9rem 0 0.25rem;
+  font-weight: 900;
+}
+
 .app-dialog__body .calculation-dialog-note {
   margin-top: 0.75rem;
   color: var(--text-muted);

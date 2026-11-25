@@ -1464,17 +1464,17 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   display: none !important;
 }
 
-/* 自訂專長方框裡、說明下方玩家選的給予與武器精通（feat-ui.js）：每項一行「豁免：［下拉］［下拉］…」，下拉是和文字差不多高的小型原生 select，
-   放不下時換行並對齊第一個下拉；標籤欄依最長的標籤（最多 8 字寬），各行的第一個下拉左緣對齊（桌機與手機相同）。
-   觸控裝置的下拉略高，仍點得到。 */
+/* 自訂專長方框裡、說明下方玩家選的給予與武器精通（feat-ui.js）：每一項「豁免：［下拉］［下拉］…」是一塊，放得下就並排，
+   放不下才整塊換到下一行（標籤和它的下拉不拆開；一項比整行還寬時只有它的下拉在塊內換行）；下拉是和文字差不多高的小型原生 select。
+   提醒（.user-feat-controls__warn）放在整排下面、橫跨整行。桌機與手機相同；觸控裝置的下拉略高，仍點得到。 */
 .user-feat-controls {
   --user-feat-control-height: 1.85rem;
-  display: grid;
+  display: flex;
   flex: 1 0 100%;
-  grid-template-columns: fit-content(8em) minmax(0, 1fr);
-  align-items: start;
+  flex-wrap: wrap;
+  align-items: flex-start;
   width: 100%;
-  gap: 0.3rem 0.4rem;
+  gap: 0.35rem 1.1rem;
   margin: 0.55rem 0 0;
   padding-top: 0.5rem;
   border-top: 1px dashed var(--border);
@@ -1492,25 +1492,42 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   display: none;
 }
 
-/* 每一行不自成一格：標籤與下拉落在外層的兩欄裡，所有行的第一個下拉左緣對齊。 */
+/* 一項一塊：標籤不換行，下拉接在標籤右邊。 */
 .user-feat-line {
-  display: contents;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .user-feat-line__label {
+  flex: none;
   padding-top: calc((var(--user-feat-control-height) - 1.4em) / 2);
   font-size: var(--fs-sm);
   font-weight: 700;
   line-height: 1.4;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
 .user-feat-line__body {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 0.4rem;
   min-width: 0;
+}
+
+/* 整排下面的提醒（選的語言已經會了）：只提醒，不擋。 */
+.user-feat-controls__warn {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-line;
 }
 
 /* 項數變少後多出來、還有值的那格：不算數，虛線框、淡色，提醒列寫「不再生效」。 */
