@@ -207,6 +207,8 @@
   function activate() {
     if (active || !inShareMode()) return;
     active = true;
+    // 寫入 API 也要擋：分享頁已把連結帶來的作品放進頁面記憶體的內容庫，之後不能新增、修改、刪除或清掉（user-content.js）。
+    globalScope.UserContent?.lockWrites();
     document.addEventListener("click", blockLockedClick, true);
     new MutationObserver(queueApply).observe(document.body, { childList: true, subtree: true });
     bindTipToggle();

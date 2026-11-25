@@ -4675,15 +4675,27 @@ async function verifyCustomSpellUi(browser, url) {
 // 徒手與臨時武器：主手／副手的固定選項、攻擊列（徒手 1＋力量、副手不加調整值、最低 0）、徒手骰（自訂專長、內建專長、武藝、惡魔護甲取最大，
 // 雙手都空時的骰）、臨時武器（近戰力量、投擲敏捷、熟練給予、傷害類型）、武僧穿甲時武藝照一般徒手算、換職業時徒手與武藝對換、
 // 動作面板「徒手」說明的目前數值、跑團武器卡的固定傷害不是擲骰按鈕、內建專長按鈕的骰式。
+// 自訂內容存在裝置上的內容庫，套用角色不會讀資料裡的 __userContent：測試準備資料時先把它寫進內容庫（像 JSON 匯入），再套用角色。
+// 沒有 __userContent 時內容庫不動。
+function addUserLibraryHelper(page) {
+  return page.addInitScript(() => {
+    window.applyCharacterWithLibrary = data => {
+      if (data && Object.hasOwn(data, "__userContent")) window.UserContent.replaceLibrary(data.__userContent);
+      return window.applyStateObject(data);
+    };
+  });
+}
+
 async function verifyUnarmedStrikes(browser, url) {
   const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   page.on("pageerror", error => errors.push(String(error)));
   const base = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "4", race: "human", background: "soldier",
     str: "16", dex: "14", armor: "", mainHand: "徒手", offHand: "", offHandAsMain: false, main2Shield: false, "weapon-attack-automation": true,
     improvisedDamageType: "", mainHandImprovisedThrown: false, offHandImprovisedThrown: false, __inventory: { version: 1, items: [] } };
   const rows = async (state = {}) => {
-    await page.evaluate(state => applyStateObject(state), { ...base, ...state });
+    await page.evaluate(state => applyCharacterWithLibrary(state), { ...base, ...state });
     return page.evaluate(() => ["main", "off"].map(hand => ["name", "hit", "dmg"].map(key => document.getElementById(`atk-${hand}-${key}`).value)));
   };
   const tip = (hand, type) => page.evaluate(([hand, type]) => renderCalculationPopupHtml(buildAttackCalculationTip(attackCalculationDetails[hand], type)), [hand, type]);
@@ -4724,7 +4736,7 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.deepEqual(await page.evaluate(state => {
       featRules["擒抱者"].grants = { unarmedStrike: { dice: "1d6" }, improvisedWeapons: true };
       try {
-        applyStateObject(state);
+        applyCharacterWithLibrary(state);
         return [document.getElementById("atk-main-dmg").value, UserContent.getActiveGrants().improvisedWeapons];
       } finally { delete featRules["擒抱者"].grants; }
     }, { ...base, str: "13", "feat-choice-fighter-level-4": "擒抱者" }), ["1d6+1鈍擊", true], "a built-in feat's grants feed the same unarmed die and improvised proficiency");
@@ -4817,7 +4829,7 @@ async function verifyUnarmedStrikes(browser, url) {
       const action = featRules["擒抱者"].actions[0];
       action.dice = "1d4";
       try {
-        applyStateObject(state);
+        applyCharacterWithLibrary(state);
         const option = ActionPanel.getTabletopOptions(action.mode).find(item => item.key === action.key);
         return [option.userContent, option.dice];
       } finally { delete action.dice; }
@@ -4833,7 +4845,7 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.equal(await page.evaluate(() => Boolean(window.__improvised) || Boolean(document.querySelector("#equipment-loadout-summary-content img"))), false);
 
     // 契約那一手：徒手、臨時武器是近戰攻擊，只是不能當契約武器。
-    await page.evaluate(state => applyStateObject(state), { ...base, class: "warlock", level: "3", cha: "16", "eldritch-invocation-0-1": true, mainHandPactWeapon: true, mainHand: "徒手" });
+    await page.evaluate(state => applyCharacterWithLibrary(state), { ...base, class: "warlock", level: "3", cha: "16", "eldritch-invocation-0-1": true, mainHandPactWeapon: true, mainHand: "徒手" });
     assert.equal(await page.evaluate(() => document.getElementById("mainHand").selectedOptions[0].textContent), "徒手（不能當契約武器）");
 
     // 副手徒手的裝備摘要和攻擊列一致：不加力量時只寫 1。
@@ -4852,7 +4864,7 @@ async function verifyUnarmedStrikes(browser, url) {
 
     // 荒野形態的進階裝備欄：投擲的臨時武器標「（投擲）」，徒手不列。
     await page.evaluate(state => {
-      applyStateObject(state);
+      applyCharacterWithLibrary(state);
       TabletopMode.setMode("tabletop");
       TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 2);
       TabletopMode.commitDruidOperation("known", { keys: ["wolf"] }, TabletopMode.getDruidContext().token);
@@ -4867,7 +4879,7 @@ async function verifyUnarmedStrikes(browser, url) {
 
     // 荒野形態：跑團的「徒手」說明照武器卡用野獸的屬性（德魯伊力量 16，狼力量 14），角色卡仍用角色的力量。
     const wolf = await page.evaluate(async state => {
-      applyStateObject(state);
+      applyCharacterWithLibrary(state);
       TabletopMode.setMode("tabletop");
       const context = () => TabletopMode.getDruidContext();
       TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 2);
@@ -4896,11 +4908,12 @@ function userFeatFixture(name = "雙持防禦") {
 
 async function verifyUserFeatActions(browser, url) {
   const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   page.on("pageerror", error => errors.push(String(error)));
   const read = () => page.evaluate(() => ["reaction", "bonus"].map(mode => ActionPanel.getTabletopOptions(mode)
     .filter(option => option.key.startsWith("user-feat-")).map(option => [option.key, option.label, option.source, option.description])));
-  const load = (level, content, extra = {}) => page.evaluate(([level, content, extra]) => applyStateObject({ class: "fighter", level: String(level), race: "human", background: "soldier",
+  const load = (level, content, extra = {}) => page.evaluate(([level, content, extra]) => applyCharacterWithLibrary({ class: "fighter", level: String(level), race: "human", background: "soldier",
     "feat-choice-fighter-level-4": "user-feat-act0test", __userContent: content, ...extra }), [level, content, extra]);
   try {
     await page.goto(url);
@@ -4928,8 +4941,11 @@ async function verifyUserFeatActions(browser, url) {
     await page.evaluate(id => TabletopMode.setTabletopActionHidden(`official:bonus:${id}-a2`, false), id);
     await load(6, userFeatFixture(), { "feat-choice-fighter-level-4": "" });
     assert.deepEqual(await read(), [[], []], "an unselected custom feat adds no buttons");
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "6", race: "human", background: "soldier", "feat-choice-fighter-level-4": "user-feat-act0test" }));
-    assert.deepEqual(await read(), [[], []], "a character without __userContent drops the previous character's buttons");
+    // 作品存在內容庫：換到沒有 __userContent 的角色，選了它就照樣有按鈕；從內容庫刪掉後才沒有。
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "6", race: "human", background: "soldier", "feat-choice-fighter-level-4": "user-feat-act0test" }));
+    assert.deepEqual((await read()).map(list => list.map(([key]) => key)), [[`${id}-a1`], [`${id}-a2`]], "switching characters keeps the library's buttons");
+    await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "fighter", level: "6", race: "human", background: "soldier", "feat-choice-fighter-level-4": "user-feat-act0test" }); });
+    assert.deepEqual(await read(), [[], []], "a feat removed from the library drops its buttons");
     assert.equal(await page.evaluate(() => Object.keys(getAllFeatRules()).some(id => id.startsWith("user-"))), false, "nothing custom stays in featRules");
     assert.deepEqual(errors, [], "user feat action errors");
   } finally {
@@ -4940,6 +4956,7 @@ async function verifyUserFeatActions(browser, url) {
 // 自訂專長的資格（屬性 13、重甲、施法、19 級傳奇恩惠）、可重複，以及起源專長出現在種族／自訂背景的選單；選單文字是「名稱(類別・自訂)」。
 async function verifyUserFeatEligibility(browser, url) {
   const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
   await page.addInitScript(() => {
     try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {}
   });
@@ -4956,7 +4973,7 @@ async function verifyUserFeatEligibility(browser, url) {
   ] };
   const base = { race: "human", background: "soldier", str: "10", dex: "10", con: "10", int: "10", wis: "10", cha: "10", "manual-feat-management": false };
   const eligible = (state, featId, key) => page.evaluate(([state, featId, key]) => {
-    applyStateObject(state);
+    applyCharacterWithLibrary(state);
     const spec = getFeatChoiceSpecs().find(item => item.key === key);
     return isFeatChoiceEligible(featId, spec);
   }, [{ ...base, __userContent: content, ...state }, featId, key]);
@@ -4975,7 +4992,7 @@ async function verifyUserFeatEligibility(browser, url) {
     const armorTypes = ["light", "medium", "heavy", "shield"];
     const armorContent = { version: 1, feats: armorTypes.map(armor => feat(`armor${armor.slice(0, 3)}`, `${armor}訓練`, "general", { prerequisite: { armor } })) };
     const armorEligibility = state => page.evaluate(([state, content, base]) => {
-      applyStateObject({ ...base, level: "4", __userContent: content, ...state });
+      applyCharacterWithLibrary({ ...base, level: "4", __userContent: content, ...state });
       const spec = getFeatChoiceSpecs().find(item => item.type === "level");
       return ["light", "medium", "heavy", "shield"].map(armor => isFeatChoiceEligible(`user-feat-armor${armor.slice(0, 3)}`, spec));
     }, [state, armorContent, base]);
@@ -4991,7 +5008,7 @@ async function verifyUserFeatEligibility(browser, url) {
     ]) assert.deepEqual(await armorEligibility(state), expected, `armor training prerequisites for ${JSON.stringify(state)}`);
     // 內建專長的 heavyArmor 改用同一個判斷：每個職業（牧師含守護者）結果和原本寫死的「戰士、聖騎士、守護者牧師」相同。
     const heavyArmorMismatches = await page.evaluate(base => Object.keys(classRules).flatMap(cls => [false, true].flatMap(guardian => {
-      applyStateObject({ ...base, class: cls, level: "4", "cleric-guardian": guardian });
+      applyCharacterWithLibrary({ ...base, class: cls, level: "4", "cleric-guardian": guardian });
       const spec = getFeatChoiceSpecs().find(item => item.type === "level");
       const before = ["fighter", "paladin"].includes(cls) || (cls === "cleric" && guardian);
       return isFeatChoiceEligible("重甲減傷", spec) === before ? [] : [`${cls}${guardian ? "+guardian" : ""}`];
@@ -5001,7 +5018,7 @@ async function verifyUserFeatEligibility(browser, url) {
     const styleContent = { version: 1, feats: [feat("fstyle01", "架式大師", "general", { prerequisite: { fightingStyle: true } })] };
     const styleEligible = state => page.evaluate(([state, content, base]) => {
       // applyStateObject 只改有寫的欄位：每個案例都明寫戰鬥風格相關選項。
-      applyStateObject({ ...base, level: "4", __userContent: content, "paladin-fighting-style": false, "paladin-blessed-warrior": false,
+      applyCharacterWithLibrary({ ...base, level: "4", __userContent: content, "paladin-fighting-style": false, "paladin-blessed-warrior": false,
         "ranger-fighting-style": false, "ranger-druidic-warrior": false, ...state });
       return isFeatChoiceEligible("user-feat-fstyle01", getFeatChoiceSpecs().find(item => item.type === "level"));
     }, [state, styleContent, base]);
@@ -5020,9 +5037,9 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-origin01", "human-origin"), true, "a custom origin feat fits the human origin slot");
     assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-style001", "fighter-level-4"), false, "a style feat never fits a level feat slot");
     // 傳奇恩惠：19 級才列出。
-    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "18", __userContent: content }), [base, content]);
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "18", __userContent: content }), [base, content]);
     assert.equal((await menu("feat-choice-fighter-level-16")).some(([value]) => value === "user-feat-epicboon"), false, "a custom epic boon is not listed below level 19");
-    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "19", __userContent: content }), [base, content]);
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "19", __userContent: content }), [base, content]);
     assert.deepEqual(await menu("feat-choice-fighter-level-19"), [
       ["user-feat-origin01", "夜行者(起源・自訂)"], ["user-feat-dexterty", "雙持防禦(通用・自訂)"], ["user-feat-heavyarm", "鐵壁(通用・自訂)"], ["user-feat-casterxx", "法術專注(通用・自訂)"],
       ["user-feat-epicboon", "命運之賜(傳奇恩惠・自訂)"], ["user-feat-repeat01", "百鍊(通用・自訂)"]
@@ -5035,18 +5052,18 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "夜行者(起源・自訂)"]], "custom origin feats join the human origin menu");
     // 可重複：不可重複的專長選兩次會警示，可重複的不會。
     const duplicates = picks => page.evaluate(([base, content, picks]) => {
-      applyStateObject({ ...base, class: "fighter", level: "8", __userContent: content, "feat-choice-fighter-level-4": picks[0], "feat-choice-fighter-level-6": picks[1] });
+      applyCharacterWithLibrary({ ...base, class: "fighter", level: "8", __userContent: content, "feat-choice-fighter-level-4": picks[0], "feat-choice-fighter-level-6": picks[1] });
       return getFeatUsageEntries().filter(entry => entry.value && !entry.usable).map(entry => [entry.value, entry.unusableReasons.duplicate]);
     }, [base, content, picks]);
     assert.deepEqual(await duplicates(["user-feat-heavyarm", "user-feat-heavyarm"]), [["user-feat-heavyarm", true]], "a non-repeatable custom feat taken twice is a duplicate");
     assert.deepEqual(await duplicates(["user-feat-repeat01", "user-feat-repeat01"]), [], "a repeatable custom feat can be taken twice");
     // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
-    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
       __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);
     assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "夜行者(自訂)"]], "manual rows tag the name with (自訂)");
     assert.equal(await page.locator("#feat-0-desc .feat-desc-title").textContent(), "夜行者");
     // 自訂背景：起源專長清單也列出自訂起源專長，背景說明顯示名稱。
-    await page.evaluate(([base, content]) => applyStateObject({ ...base, class: "fighter", level: "4", background: "custom", __userContent: content,
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", background: "custom", __userContent: content,
       __customBackground: { 名稱: "夜巡人", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "user-feat-origin01", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴",
         裝備: "A、B 二擇一", 裝備A: "長棍", 裝備B: "50 金幣", 描述: "" } }), [base, content]);
     assert.equal(await page.evaluate(() => CustomBackground.getState()?.專長), "user-feat-origin01", "a custom background keeps its custom origin feat");
@@ -5236,6 +5253,7 @@ function verifyUserDiceTemplates() {
 // 玩家選的抗性在專長方框裡選；跑團按鈕的名稱與說明的 {抗性}、{優勢} 代入固定或選的值（可重複取得時合在一起）。
 async function verifyUserFeatChoiceGrants(browser, url) {
   const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   page.on("pageerror", error => errors.push(String(error)));
   const content = { version: 1, feats: [{ id: "user-feat-choiceg1", name: "多才多藝", type: "general", repeatable: true,
@@ -5255,7 +5273,7 @@ async function verifyUserFeatChoiceGrants(browser, url) {
   try {
     await page.goto(url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode);
-    await page.evaluate(state => applyStateObject(state), state);
+    await page.evaluate(state => applyCharacterWithLibrary(state), state);
     // 先攻另有勇士的運動健將（6 級戰士的預設子職），兩個來源寫在同一個圓框。
     assert.deepEqual(await marks(), { stealth: "優勢：多才多藝（專長）", wisSave: "優勢：多才多藝（專長）", initiative: "優勢：運動健將（勇士 3 級）、多才多藝（專長）" },
       "fixed advantage on a skill, a save and initiative shows as the A mark");
@@ -5276,7 +5294,7 @@ async function verifyUserFeatChoiceGrants(browser, url) {
       .map(option => [option.label, option.description])), [["火焰、冷凍爆發", "元素抗性：你對火焰、冷凍傷害有抗性，先攻、隱匿、感知豁免有優勢。"]],
     "button names and descriptions fill in the fixed and picked values");
     // 換選擇：抗性跟著換，沒選的那格不給；同一種抗性種族也有時不重複列（矮人的毒素）。
-    await page.evaluate(state => applyStateObject({ ...state, race: "dwarf",
+    await page.evaluate(state => applyCharacterWithLibrary({ ...state, race: "dwarf",
       "derived-feat-fighter-level-4-user-pick-resistances-1": "", "derived-feat-fighter-level-6-user-pick-resistances-1": "acid" }), state);
     assert.deepEqual(await resistances(), sorted(["毒素傷害減半。", "強酸傷害減半。"]), "changing the pick changes the resistance; race resistances stay");
     assert.deepEqual(errors, [], "user feat choice grant errors");
@@ -5288,6 +5306,7 @@ async function verifyUserFeatChoiceGrants(browser, url) {
 // 跑團說明區的自訂專長按鈕：說明的名稱代入目前數值、說明裡的骰式可點、「擲骰」按鈕的紀錄名稱，以及擲不了時的提示。
 async function verifyUserFeatDice(browser, url) {
   const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
   await page.addInitScript(() => {
     try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
     window.__userDiceRolls = [];
@@ -5309,7 +5328,7 @@ async function verifyUserFeatDice(browser, url) {
     await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode && !!window.DiceRoller);
     await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
     await page.evaluate(content => {
-      applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", str: "8", wis: "16",
+      applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier", str: "8", wis: "16",
         "feat-choice-fighter-level-4": "user-feat-dicefeat", __userContent: content });
       DiceRoller.setEnabled(true);
       TabletopMode.setMode("tabletop");
@@ -5354,6 +5373,7 @@ async function verifyUserFeatDice(browser, url) {
 // 自訂專長的次數資源與「使用能力」：確認文字寫出骰式；先扣 1 次、扣成功才擲；扣失敗不擲；擲不了或擲骰關閉時次數照扣並提示。
 async function verifyUserFeatResourceUse(browser, url) {
   const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
   await page.addInitScript(() => {
     try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
     window.__userResourceRolls = [];
@@ -5386,7 +5406,7 @@ async function verifyUserFeatResourceUse(browser, url) {
     await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode && !!window.DiceRoller);
     await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
     await page.evaluate(content => {
-      applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", str: "8", wis: "16",
+      applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier", str: "8", wis: "16",
         "feat-choice-fighter-level-4": "user-feat-usefeat1", __userContent: content });
       DiceRoller.setEnabled(true);
       TabletopMode.setMode("tabletop");

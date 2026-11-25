@@ -115,14 +115,32 @@ function verifyAnalyticsIsolation(html) {
   console.log("Analytics isolation: hosts, owner persistence, query/share URL exclusion, sanitized location/referrer, display mode and both event paths passed (no network).");
 }
 
-async function newUiPage(browser, { fieldDetailsIntro = false, ...options } = {}) {
-  const page = await browser.newPage(options);
+async function prepareUiPage(page, fieldDetailsIntro) {
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   // 第一次選定職業等會自動打開角色能力視窗（入口教學），會打斷其他測試的玩家選擇；只有入口教學自己的測試保留。
   if (!fieldDetailsIntro) await page.addInitScript(() => { try { localStorage.setItem("dnd.fieldDetailsIntroSeen.v1", "1"); } catch {} });
+  // 測試用：自訂內容存在裝置上的內容庫，套用角色不會讀資料裡的 __userContent。準備資料時先把它寫進內容庫（像 JSON 匯入），再套用角色；
+  // 沒有 __userContent 時內容庫不動。
+  await page.addInitScript(() => {
+    window.applyCharacterWithLibrary = data => {
+      if (data && Object.hasOwn(data, "__userContent")) window.UserContent.replaceLibrary(data.__userContent);
+      return window.applyStateObject(data);
+    };
+  });
   page.setDefaultTimeout(10000);
   page.on("pageerror", error => browserErrors.push(String(error)));
   return page;
+}
+
+async function newUiPage(browser, { fieldDetailsIntro = false, ...options } = {}) {
+  return prepareUiPage(await browser.newPage(options), fieldDetailsIntro);
+}
+
+// 要在同一個瀏覽器環境開第二個分頁時（storage 事件）：回傳 { context, page }，第二個分頁用 newTab()；用完關掉 context。
+async function newUiContext(browser, { fieldDetailsIntro = false, ...options } = {}) {
+  const context = await browser.newContext(options);
+  const page = await prepareUiPage(await context.newPage(), fieldDetailsIntro);
+  return { context, page, newTab: async () => prepareUiPage(await context.newPage(), fieldDetailsIntro) };
 }
 
 async function verifyUtilityMenuLayout(page) {
@@ -1087,14 +1105,14 @@ async function verifyPdf(page, fieldsOnly) {
   }), [["+3", "15"], ["+4", "30"], ["+3", "15"]], "PDF proficiency bonus and speed use the magic item options and reset afterwards");
   // 自訂專長（user-content.js）：專長欄只印一行「名稱（自訂）」，職業特性的戰鬥風格印名稱，不印 user-feat- ID。
   assert.deepEqual(await page.evaluate(() => {
-    UserContent.apply({ version: 1, feats: [
+    UserContent.replaceLibrary({ version: 1, feats: [
       { id: "user-feat-pdfgen01", name: "雙持防禦", type: "general", effects: [{ name: "格擋", text: "雙持武器時 AC +1，另有很長的說明。" }] },
       { id: "user-feat-pdfsty01", name: "旋風架式", type: "style", effects: [{ name: "旋風", text: "說明。" }] }] });
     try {
       const payload = buildPdfFieldPayload({ class: "fighter", level: "4", "derived-feat-fighter-level-4": "user-feat-pdfgen01", "derived-feat-fighting-style-fighter": "user-feat-pdfsty01" });
       return [payload.feats1.replace(/\n/gu, ""), `${payload.classFeatures1}\n${payload.classFeatures2}`.split("\n").find(line => line.startsWith("等級 1：戰鬥風格"))];
     } finally {
-      UserContent.apply(undefined);
+      UserContent.replaceLibrary(undefined);
     }
   }), ["雙持防禦（自訂）旋風架式（自訂）", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name with 自訂 and names the custom fighting style");
   await page.evaluate(() => {
@@ -8230,29 +8248,41 @@ function userFeatCharacter(extra = {}) {
     "feat-choice-fighter-level-4": "user-feat-guard001", "feat-choice-human-origin": "user-feat-nightow1", __userContent: userFeatContent(), ...extra };
 }
 
-// autosave、JSON、分享三條路；不合格的匯入整份拒絕、不覆寫原存檔；使用者文字只當文字顯示；換到沒有 __userContent 的角色會清掉。
+// 內容庫裡的整份資料（六個種類都在，沒有作品的是空陣列）。
+function fullUserLibrary(content = {}) {
+  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], ...content };
+}
+
+// 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
+// 不合格的匯入整份拒絕、不覆寫原存檔與原內容庫；使用者文字只當文字顯示；換角色（含沒有 __userContent 的資料）不動內容庫。
 async function verifyUserFeatPersistence(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   const autoKey = "dndchar_autosave_v1";
+  const libraryKey = "dnd.userContentLibrary.v1";
   const content = userFeatContent();
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter());
-    assert.deepEqual(await page.evaluate(key => JSON.parse(dndStorage.getItem(key)).__userContent, autoKey), content, "autosave keeps every custom feat");
-    assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent), content, "JSON export keeps every custom feat, used or not");
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userFeatCharacter());
+    assert.deepEqual(await page.evaluate(([autoKey, libraryKey]) => [Object.hasOwn(JSON.parse(dndStorage.getItem(autoKey)), "__userContent"), JSON.parse(dndStorage.getItem(libraryKey))],
+      [autoKey, libraryKey]), [false, fullUserLibrary(content)], "the custom feats live in the device library, not in the autosave");
+    assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent), fullUserLibrary(content), "JSON export carries the whole library, used or not");
     assert.deepEqual(await page.evaluate(() => collectShareState().__userContent.feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"],
       "share carries only the custom feats a menu selects");
     assert.equal(await page.evaluate(state => {
       applyStateObject(state);
       return Object.hasOwn(collectShareState(), "__userContent");
     }, userFeatCharacter({ "feat-choice-fighter-level-4": "", "feat-choice-human-origin": "" })), false, "share omits __userContent when nothing selects a custom feat");
+    // 空的內容庫也寫進 JSON（新版檔案一律整塊取代）。
+    assert.deepEqual(await page.evaluate(() => { const saved = UserContent.getLibrary(); UserContent.replaceLibrary(undefined);
+      const exported = JSON.parse(collectJsonExportText().text).__userContent; UserContent.replaceLibrary(saved); return exported; }), fullUserLibrary(),
+    "an empty library still exports __userContent");
 
-    // autosave：重新整理後選擇與說明都回來。
+    // 重新整理後內容庫與選擇都回來。
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter());
     await page.goto(url);
     await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
-    assert.deepEqual(await page.evaluate(() => UserContent.getState()), content, "autosave restores the custom feats");
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(content), "the library survives a reload");
     // 專長資源用掉的次數照職業資源：autosave 保留，分享不帶。
     await page.evaluate(() => { TabletopMode.setBuiltInResourceSpent("user-feat-guard001-r", 1, 2); saveAllFields(); });
     await page.goto(url);
@@ -8283,11 +8313,18 @@ async function verifyUserFeatPersistence(browser, url) {
       const feat = (id, extra = {}) => ({ id: `user-feat-${id}`, name: `專長${id}`, type: "general", effects: [{ name: "效果", text: "說明" }], ...extra });
       const long = length => "字".repeat(length);
       const cases = {
-        tooManyFeats: { version: 1, feats: Array.from({ length: 13 }, (_, index) => feat(`toomany${index.toString(36)}`)) },
+        tooManyFeats: { version: 1, feats: Array.from({ length: 31 }, (_, index) => feat(`toomany${index.toString(36)}`)) },
         effectText: { version: 1, feats: [feat("longtext", { effects: [{ name: "效果", text: long(1001) }] })] },
         featTotal: { version: 1, feats: [feat("feattotl", { effects: [{ name: "甲", text: long(600) }, { name: "乙", text: long(401) }] })] },
-        characterTotal: { version: 1, feats: Array.from({ length: 11 }, (_, index) => feat(`totalxx${index.toString(36)}`, { effects: [{ name: "效果", text: long(950) }] })) },
         longName: { version: 1, feats: [feat("longname", { name: long(13) })] },
+        // 名稱結尾的編號「(2)」不算字數，但編號前面的名稱仍然最多 12 字。
+        longNameWithNumber: { version: 1, feats: [feat("longnum1", { name: `${long(13)}(2)` })] },
+        // 還沒實作的種類原樣保存，但要擋怪資料與超量。
+        rawNotObject: { version: 1, feats: [], subclasses: ["user-sc-aaaaaaaa"] },
+        rawDangerousKey: { version: 1, feats: [], races: [JSON.parse('{"id":"user-race-aaaaaaaa","x":{"__proto__":{"polluted":true}}}')] },
+        rawTooMany: { version: 1, feats: [], subclasses: Array.from({ length: 25 }, (_, index) => ({ id: `user-sc-${String(index).padStart(8, "0")}` })) },
+        rawTooLarge: { version: 1, feats: [], spells: [{ spellId: "custom-spell-big", a: "x".repeat(20000), b: "x".repeat(20000), c: "x".repeat(20000), d: "x".repeat(5000) }] },
+        rawNotArray: { version: 1, feats: [], items: {} },
         tooManyEffects: { version: 1, feats: [feat("effects9", { effects: Array.from({ length: 9 }, (_, index) => ({ name: `效果${index}`, text: "說明" })) })] },
         badPrefix: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "custom-feat-aaaaaaaa" }] },
         upperCaseId: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "user-feat-AAAAAAAA" }] },
@@ -8364,16 +8401,18 @@ async function verifyUserFeatPersistence(browser, url) {
         diceTooLong: { version: 1, feats: [feat("dicelong", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: "1d8+1".padEnd(41, "1") }] })] },
         diceNotString: { version: 1, feats: [feat("dicenums", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "擲", level: 1, dice: 8 }] })] },
         emptyEffects: { version: 1, feats: [feat("emptyeff", { effects: [] })] },
-        newerVersion: { version: 2, feats: [] },
-        subclasses: { version: 1, feats: [], subclasses: [{ id: "user-sc-aaaaaaaa" }] },
+        badVersion: { version: "1", feats: [] },
         notObject: [],
         prototypeKey: JSON.parse('{"version":1,"feats":[],"__proto__":{"polluted":true}}')
       };
       const result = {};
       for (const [name, value] of Object.entries(cases)) {
         try { validateCharacterState({ class: "fighter", __userContent: value }); result[name] = "accepted"; }
-        catch (error) { result[name] = error.userContentInvalid === true || ["prototypeKey", "unknownTopLevelProto", "unknownDangerousKey"].includes(name) ? "rejected" : `other: ${error.message}`; }
+        catch (error) { result[name] = error.userContentInvalid === true || ["prototypeKey", "unknownTopLevelProto", "unknownDangerousKey", "rawDangerousKey"].includes(name) ? "rejected" : `other: ${error.message}`; }
       }
+      // 內容庫版本比這個頁面認得的新：照存檔版本較新的方式拒絕（提示重新整理）。
+      try { validateCharacterState({ class: "fighter", __userContent: { version: 2, feats: [] } }); result.newerVersion = "accepted"; }
+      catch (error) { result.newerVersion = error.newerCharacterState === true ? "newer" : `other: ${error.message}`; }
       const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: value }); return true; } catch (_error) { return false; } };
       result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: `${long(11)}${index}`,
         effects: [{ name: long(12), text: long(500) }, { name: "乙", text: long(500) }], actionSeq: 999, actions: Array.from({ length: 4 }, (_, index) => ({ n: 996 + index, mode: "bonus", label: long(12), level: 20 })) })) });
@@ -8386,10 +8425,20 @@ async function verifyUserFeatPersistence(browser, url) {
         effects: [{ name: "效果", text: "說明", tone: "warm" }], grants: { tools: 1, unarmed: { die: 6 } },
         prerequisite: { mode: "all", note: "x", conditions: [{ kind: "spellcasting", why: 1 }, { kind: "toolProficiency", tool: "盜賊工具" }] } })] });
       result.unknownAtLimit = accepts({ version: 1, feats: [feat("limitext", { future: "字".repeat(4000 - '{"future":""}'.length) })] });
+      // 內容庫上限：自訂專長 30 個；拿掉了「一個角色的說明合計 10000 字」。
+      result.thirtyFeats = accepts({ version: 1, feats: Array.from({ length: 30 }, (_, index) => feat(`thirty${String(index).padStart(2, "0")}`, { effects: [{ name: "效果", text: long(950) }] })) });
+      result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
+      // 還沒實作的種類原樣保存，不算進「不認得的欄位 4000 字」。
+      result.rawKindsKept = (() => {
+        const value = { version: 1, feats: [], subclasses: [{ id: "user-sc-aaaaaaaa", class: "fighter", note: long(5000) }], races: [{ id: "user-race-aaaaaaaa" }],
+          spells: [{ spellId: "custom-spell-aaaa", classes: ["wizard"] }], items: [{ id: "user-item-aaaaaaaa" }], backgrounds: [{ id: "user-bg-aaaaaaaa" }] };
+        return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value });
+      })();
       return result;
     });
     for (const [name, outcome] of Object.entries(rejected)) {
-      if (["exactLimits", "empty", "sameNamesAccepted", "unknownFields", "unknownAtLimit"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
+      if (["exactLimits", "empty", "sameNamesAccepted", "unknownFields", "unknownAtLimit", "thirtyFeats", "numberedName", "rawKindsKept"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
+      else if (name === "newerVersion") assert.equal(outcome, "newer", "a newer library version is rejected as newer data");
       else assert.equal(outcome, "rejected", `${name}: invalid custom content is rejected`);
     }
     // 專長方框裡玩家選的值：不是字串、格號超過那一種給予的最大數量（豁免 6、抗性 13）、自行管理列的 userPicks 形狀不對，都整份拒絕。
@@ -8408,8 +8457,9 @@ async function verifyUserFeatPersistence(browser, url) {
       try { validateCharacterState({ class: "fighter", ...state }); return "accepted"; } catch (error) { return error.userContentInvalid ? "rejected" : error.message; }
     })), [...Array(8).fill("rejected"), "accepted"], "malformed picks reject the whole import; extra slots within the limit are kept");
 
-    // 從畫面匯入不合格的 JSON：顯示自訂內容不正確，原存檔與畫面上的自訂專長不變。
+    // 從畫面匯入不合格的 JSON：顯示自訂內容不正確，原存檔、原內容庫與畫面上的自訂專長不變。
     const before = await page.evaluate(key => dndStorage.getItem(key), autoKey);
+    const libraryBefore = await page.evaluate(key => dndStorage.getItem(key), libraryKey);
     const bad = { ...userFeatCharacter(), __userContent: { version: 1, feats: [{ ...content.feats[1], effects: [{ name: "格擋", text: "字".repeat(1001) }] }] } };
     await page.locator("#import-json-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
     const failure = page.locator(".app-dialog").filter({ hasText: "JSON 匯入失敗" });
@@ -8417,21 +8467,22 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.match(await failure.textContent(), /自訂子職或專長的資料不正確。.*原角色尚未清除/u, "the import failure names the custom content");
     await failure.locator(".app-dialog__button--primary").click();
     assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before, "a rejected import leaves the autosave untouched");
-    assert.deepEqual(await page.evaluate(() => UserContent.getState()), content, "a rejected import leaves the custom feats untouched");
+    assert.equal(await page.evaluate(key => dndStorage.getItem(key), libraryKey), libraryBefore, "a rejected import leaves the library untouched");
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(content), "a rejected import leaves the custom feats untouched");
 
-    // 和內建專長同名的自訂專長：匯入（解析＋套用）照常成功，和內建的「警覺」並列，選單標「(通用・自訂)」。
+    // 和內建專長同名的自訂專長：匯入（解析＋寫進內容庫＋套用）照常成功，和內建的「警覺」並列，選單標「(通用・自訂)」。
     assert.deepEqual(await page.evaluate(() => {
       const state = parseCharacterStateJson(JSON.stringify({ class: "fighter", level: "4", race: "human", background: "soldier",
         "feat-choice-fighter-level-4": "user-feat-alertdup",
         __userContent: { version: 1, feats: [{ id: "user-feat-alertdup", name: "警覺", type: "general", effects: [{ name: "效果", text: "說明" }] }] } }));
-      applyStateObject(state);
+      applyCharacterWithLibrary(state);
       return [document.getElementById("feat-choice-fighter-level-4").value,
         document.querySelector('#derived-feat-fighter-level-4 option[value="user-feat-alertdup"]').textContent,
         document.querySelector('#derived-feat-fighter-level-4 option[value="警覺"]').textContent];
     }), ["user-feat-alertdup", "警覺(通用・自訂)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
 
     // 兩套專長：自行管理那套選了自訂專長，存檔後兩套都帶得回。
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
       __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }, { type: "origin", value: "user-feat-nightow1" }] }));
     await page.goto(url);
     await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
@@ -8439,30 +8490,40 @@ async function verifyUserFeatPersistence(browser, url) {
       document.querySelector('#feat-0 option:checked').textContent]),
       [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦(自訂)"], "both feat sets keep their custom feats");
 
-    // 換到沒有 __userContent 的角色：自訂專長全部拿下；指向不存在自訂專長的舊值放「其他」並標（舊資料），不清掉。
-    const cleared = await page.evaluate(() => {
+    // 換到沒有 __userContent 的角色（例如快速創角的空白資料）：內容庫不動，自訂專長照樣在選單裡。
+    const switched = await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", "manual-feat-management": true,
+        __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }] });
+      return { feats: UserContent.getState()?.feats.map(feat => feat.id), option: document.querySelector("#feat-0 option:checked").textContent,
+        hasContent: Object.hasOwn(collectStateObject(), "__userContent") };
+    });
+    assert.deepEqual(switched, { feats: content.feats.map(feat => feat.id), option: "雙持防禦(自訂)", hasContent: false },
+      "switching characters keeps the library");
+    // 內容庫裡沒有的自訂專長（例如另一個分頁刪了）：舊值放「其他」並標（舊資料），不清掉。
+    const missing = await page.evaluate(() => {
+      UserContent.replaceLibrary(undefined);
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", "manual-feat-management": true,
         __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }] });
       return { state: UserContent.getState(), rules: Object.keys(getAllFeatRules()).filter(id => id.startsWith("user-")),
         category: document.getElementById("feat-0-category").value, option: document.querySelector("#feat-0 option:checked").textContent,
-        saved: collectStateObject().__managedFeatRows[0].value, hasContent: Object.hasOwn(collectStateObject(), "__userContent") };
+        saved: collectStateObject().__managedFeatRows[0].value };
     });
-    assert.deepEqual(cleared, { state: null, rules: [], category: "other", option: "user-feat-guard001（舊資料）", saved: "user-feat-guard001", hasContent: false },
-      "another character's custom feats do not linger; unknown custom values stay as legacy entries");
+    assert.deepEqual(missing, { state: null, rules: [], category: "other", option: "user-feat-guard001（舊資料）", saved: "user-feat-guard001" },
+      "a custom value missing from the library stays as a legacy entry");
   } finally {
     await page.close();
   }
 }
 
-// 分享連結：只看得到分享的自訂專長，沒有管理入口；看的人本機的角色與自訂專長不讀不寫，離開後原樣回來。
+// 分享連結：只看得到分享的自訂專長，沒有管理入口；看的人本機的角色與內容庫不讀不寫（其他分頁改內容庫也不影響），寫入 API 鎖住，離開後原樣回來。
 async function verifyUserFeatShare(browser, url) {
-  const page = await newUiPage(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   const local = { version: 1, feats: [{ id: "user-feat-local001", name: "本機專長", type: "origin", effects: [{ name: "效果", text: "看的人自己的。" }] }] };
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
-    const hash = await page.evaluate(state => { applyStateObject(state); return encodeStateToHash(collectShareState()); }, userFeatCharacter());
-    await page.evaluate(local => { applyStateObject({ class: "wizard", level: "1", race: "human", background: "sage", "feat-choice-human-origin": "user-feat-local001", __userContent: local }); saveAllFields(); }, local);
+    const hash = await page.evaluate(state => { applyCharacterWithLibrary(state); return encodeStateToHash(collectShareState()); }, userFeatCharacter());
+    await page.evaluate(local => { applyCharacterWithLibrary({ class: "wizard", level: "1", race: "human", background: "sage", "feat-choice-human-origin": "user-feat-local001", __userContent: local }); saveAllFields(); }, local);
     const snapshot = () => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])));
     const before = await snapshot();
     await page.goto("about:blank");
@@ -8470,6 +8531,10 @@ async function verifyUserFeatShare(browser, url) {
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
     await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"], "the share link brings only the used custom feats");
+    // 分享頁匯出 JSON 帶連結帶來的作品；內容庫的寫入 API 在分享模式鎖住。
+    assert.deepEqual(await page.evaluate(() => [JSON.parse(collectJsonExportText().text).__userContent.feats.map(feat => feat.id),
+      UserContent.replaceLibrary({ version: 1, feats: [] }).reason, UserContent.mergeLibrary({ version: 1, feats: [] }).reason, UserContent.clearLibrary(), UserContent.getState().feats.length]),
+    [["user-feat-nightow1", "user-feat-guard001"], "locked", "locked", false, 2], "share mode exports the shared feats and blocks library writes");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("derived-feat-fighter-level-4").value,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-title").textContent]), ["user-feat-guard001", "雙持防禦"], "the shared selection shows the custom feat");
     assert.equal(await page.locator("#user-feat-manage").isVisible(), false, "share mode has no custom feat manager");
@@ -8481,12 +8546,362 @@ async function verifyUserFeatShare(browser, url) {
     assert.equal(await detail.locator(".feat-desc-title").textContent(), "<i>夜行者</i>", "share mode can still view a custom feat");
     await detail.locator(".app-dialog__button--primary").click();
     assert.equal(await snapshot(), before, "viewing a shared character never touches the viewer's storage");
+    // 另一個分頁改了看的人本機的內容庫：分享頁不受影響（不監聽 storage 事件、只讀頁面記憶體）。
+    const otherTab = await newTab();
+    await otherTab.goto(url);
+    await otherTab.waitForFunction(() => window.UserContent?.getStatus);
+    await otherTab.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [{ id: "user-feat-othertab", name: "別的分頁", type: "general", effects: [{ name: "效果", text: "說明" }] }] }));
+    await page.waitForTimeout(200);
+    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"],
+      "another tab changing the device library does not reach the share page");
+    // 還原看的人本機的內容庫（離開分享模式後要讀回原本那一份）。
+    await otherTab.evaluate(local => UserContent.replaceLibrary(local), local);
+    await otherTab.close();
     await page.goto("about:blank");
     await page.goto(url);
     await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
-    assert.deepEqual(await page.evaluate(() => UserContent.getState()), local, "leaving share mode restores the viewer's own custom feats");
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(local), "leaving share mode restores the viewer's own custom feats");
+  } finally {
+    await context.close();
+  }
+}
+
+// 自訂內容庫的匯入與匯出：新版檔案整塊取代（確認視窗列出會被移除與會變回檔案版本的作品、取消不動、要先備份或勾選才按得下）；
+// 沒有會被移除的作品時不跳視窗；舊版檔案（沒有 __userContent）只加入、這台裝置有作品時才說明；沒有確認標記的暫存改成只加入；
+// 匯入中途失敗時內容庫寫回原樣（舊版暫存沒有內容庫那一格時也不動原內容庫）；確認視窗與匯入都用轉換後的資料；匯出超過 2 MiB 拒絕。
+async function verifyUserLibraryImport(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const libraryKey = "dnd.userContentLibrary.v1", autoKey = "dndchar_autosave_v1", pendingKey = "dnd.pendingJsonImport.v1";
+  const feat = (id, name, text = "說明") => ({ id: `user-feat-${id}`, name, type: "general", effects: [{ name: "效果", text }] });
+  const keep = feat("keep0001", "留著"), gone = feat("gone0001", "會刪掉"), edited = feat("edit0001", "改過的", "本機改過"), fresh = feat("new00001", "檔案帶來");
+  const migratedFeat = feat("migrate1", "轉換加的");
+  const fileFeats = [keep, { ...edited, effects: [{ name: "效果", text: "備份時的" }] }, fresh];
+  const file = (marker, extra = {}) => ({ class: "wizard", level: "3", race: "human", background: "sage", "gear-extra": marker, ...extra });
+  // 匯入途中套用角色失敗（gear-extra 是 Boom）；第 3 版、gear-extra 是 Migrate 的檔案，轉換時在 __userContent 加一個專長。
+  await page.addInitScript(migrated => {
+    window.addEventListener("DOMContentLoaded", () => {
+      const apply = window.applyStateObject;
+      window.applyStateObject = data => { if (data?.["gear-extra"] === "Boom") throw new Error("import apply blocked"); return apply(data); };
+      const migrate = window.migrateCharacterState;
+      window.migrateCharacterState = data => {
+        const result = migrate(data);
+        return data?.__saveVersion === 3 && data["gear-extra"] === "Migrate" && result.__userContent
+          ? { ...result, __userContent: { ...result.__userContent, feats: [...result.__userContent.feats, migrated] } } : result;
+      };
+    });
+  }, migratedFeat);
+  const seed = async (feats, marker = "Original") => {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(([feats, marker]) => {
+      sessionStorage.removeItem("dnd.pendingJsonImport.v1");
+      autosaveRestoreBlocked = false;
+      UserContent.replaceLibrary(feats === null ? undefined : { version: 1, feats });
+      applyStateObject({ class: "fighter", level: "4", "gear-extra": marker });
+      saveAllFields();
+    }, [feats, marker]);
+  };
+  const stored = key => page.evaluate(key => dndStorage.getItem(key), key);
+  const storedLibrary = async () => JSON.parse(await stored(libraryKey) || "null");
+  const upload = data => page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
+  const waitImported = marker => page.waitForFunction(marker => document.getElementById("gear-extra")?.value === marker && !autosaveRestoreBlocked && !autosaveClearing, marker);
+  const importDirectly = async data => { await Promise.all([page.waitForEvent("load"), upload(data)]); await waitImported(data["gear-extra"]); };
+  const confirmDialog = page.locator('.app-dialog[data-variant="user-library-import"]');
+  const confirmButton = confirmDialog.locator(".app-dialog__button--danger");
+  try {
+    // 有作品會被移除：依類別列出，同編號但內容不同的另列「會換成檔案裡的版本」；「確認匯入」一開始停用。
+    await seed([keep, gone, edited]);
+    const before = { library: await stored(libraryKey), autosave: await stored(autoKey) };
+    const incoming = file("Imported-A", { __userContent: { version: 1, feats: fileFeats } });
+    await upload(incoming);
+    await confirmDialog.waitFor();
+    assert.deepEqual(await confirmDialog.evaluate(dialog => ({
+      title: dialog.querySelector("h2").textContent,
+      groups: Array.from(dialog.querySelectorAll(".user-library-group"), group => [group.querySelector(".user-library-group__title").textContent,
+        Array.from(group.querySelectorAll("li"), item => item.textContent)]),
+      confirmDisabled: dialog.querySelector(".app-dialog__button--danger").disabled,
+      transient: dialog.querySelector("#user-library-skip-backup").dataset.stateTransient,
+      focus: document.activeElement?.textContent })),
+    { title: "匯入後會移除自訂內容", groups: [["專長（1）", ["會刪掉"]], ["會換成檔案裡的版本（1）", ["改過的（專長）"]]], confirmDisabled: true, transient: "true", focus: "取消" },
+    "the confirmation lists removed and changed works and starts with the import button disabled");
+    // 取消：什麼都沒動。
+    await confirmDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await confirmDialog.waitFor({ state: "detached" });
+    assert.deepEqual([await stored(libraryKey), await stored(autoKey), await page.evaluate(key => sessionStorage.getItem(key), pendingKey), await page.locator("#gear-extra").inputValue()],
+      [before.library, before.autosave, null, "Original"], "cancelling the confirmation leaves the library, the character and the staging untouched");
+    // 勾「我不需要備份」才按得下；取消勾選又停用。
+    await upload(incoming);
+    await confirmDialog.waitFor();
+    await confirmDialog.locator("#user-library-skip-backup").check();
+    assert.equal(await confirmButton.isDisabled(), false, "skipping the backup enables the import");
+    await confirmDialog.locator("#user-library-skip-backup").uncheck();
+    assert.equal(await confirmButton.isDisabled(), true, "unticking disables it again");
+    // 先匯出目前的備份：下載完整備份（含整個內容庫）之後才按得下。
+    const [download] = await Promise.all([page.waitForEvent("download"), confirmDialog.getByRole("button", { name: "先匯出目前的備份", exact: true }).click()]);
+    const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
+    assert.deepEqual(backup.__userContent.feats.map(item => item.id), [keep.id, gone.id, edited.id], "the backup button exports the whole current library");
+    assert.deepEqual([await confirmButton.isDisabled(), await confirmDialog.locator(".user-library-done").isVisible(), await confirmDialog.locator("#user-library-skip-backup").isVisible()],
+      [false, true, false], "after the backup the import is enabled");
+    await Promise.all([page.waitForEvent("load"), confirmButton.click()]);
+    await waitImported("Imported-A");
+    assert.deepEqual(await storedLibrary(), fullUserLibrary({ feats: fileFeats }), "a new file replaces the whole library");
+    assert.equal(Object.hasOwn(JSON.parse(await stored(autoKey)), "__userContent"), false, "the imported autosave still holds no library");
+
+    // 沒有會被移除或改變的作品：不跳視窗，照現有流程匯入，內容庫換成檔案裡的。
+    const more = [...fileFeats, feat("more0001", "再多一個")];
+    await importDirectly(file("Imported-B", { __userContent: { version: 1, feats: more } }));
+    assert.deepEqual((await storedLibrary()).feats.map(item => item.id), more.map(item => item.id), "a file that only adds works imports without the confirmation");
+
+    // 舊版網站的檔案（沒有 __userContent）：這台裝置有作品時先說明，內容庫只加不減，角色照換。
+    const legacyNotice = page.getByRole("alertdialog", { name: "這是舊版網站的檔案", exact: true });
+    const libraryBeforeLegacy = await stored(libraryKey);
+    await upload(file("Imported-C"));
+    await legacyNotice.waitFor();
+    assert.match(await legacyNotice.innerText(), /你的自訂內容會保留，只加入檔案裡的/u);
+    await Promise.all([page.waitForEvent("load"), legacyNotice.getByRole("button", { name: "確認匯入", exact: true }).click()]);
+    await waitImported("Imported-C");
+    assert.equal(await stored(libraryKey), libraryBeforeLegacy, "a legacy file keeps the library as it was");
+    // 第 3 版的舊檔、內容庫是空的：不說明，直接匯入。
+    await page.evaluate(() => UserContent.replaceLibrary(undefined));
+    await importDirectly(file("Imported-D", { __saveVersion: 3 }));
+    assert.deepEqual(await storedLibrary(), fullUserLibrary(), "a legacy file into an empty library needs no notice");
+
+    // 空的內容庫匯出的檔案：一樣整塊取代，本機的作品全部列出；匯入後內容庫是空的。
+    await seed([keep]);
+    await upload(file("Imported-E", { __userContent: { version: 1 } }));
+    await confirmDialog.waitFor();
+    assert.deepEqual(await confirmDialog.locator(".user-library-group li").allTextContents(), ["留著"]);
+    await confirmDialog.locator("#user-library-skip-backup").check();
+    await Promise.all([page.waitForEvent("load"), confirmButton.click()]);
+    await waitImported("Imported-E");
+    assert.deepEqual(await storedLibrary(), fullUserLibrary(), "importing a file with an empty library empties it");
+
+    // 沒有 libraryConfirmed 標記的暫存（舊版頁面發起的）：內容庫改成只加入。
+    await seed([keep]);
+    await page.evaluate(([key, data]) => sessionStorage.setItem(key, JSON.stringify({ version: 1, id: "old-page-staging", data,
+      previous: Object.fromEntries(APP_STORAGE_KEYS.map(name => [name, dndStorage.getItem(name)])) })), [pendingKey, file("Imported-F", { __userContent: { version: 1, feats: [fresh] } })]);
+    await page.goto(url);
+    await waitImported("Imported-F");
+    assert.deepEqual((await storedLibrary()).feats.map(item => item.id), [keep.id, fresh.id], "staging without the confirmation marker merges instead of replacing");
+
+    // 匯入中途失敗：內容庫寫回原樣（新版暫存帶著內容庫那一格）。
+    await seed([keep, gone]);
+    const libraryBeforeFailure = await stored(libraryKey);
+    await upload(file("Boom", { __userContent: { version: 1, feats: [fresh] } }));
+    await confirmDialog.waitFor();
+    await confirmDialog.locator("#user-library-skip-backup").check();
+    await Promise.all([page.waitForEvent("load"), confirmButton.click()]);
+    await page.waitForFunction(() => autosaveRestoreBlocked === true);
+    assert.deepEqual([await stored(libraryKey), JSON.parse(await page.evaluate(key => sessionStorage.getItem(key), pendingKey)).previous[libraryKey],
+      await page.evaluate(() => UserContent.getState().feats.length)],
+    [libraryBeforeFailure, libraryBeforeFailure, 2], "a failed import writes the library back and keeps its copy in the staging");
+    // 舊版頁面的暫存沒有內容庫那一格：失敗時原內容庫照樣不變，也不算暫存格式錯誤。
+    await page.evaluate(([key, data]) => sessionStorage.setItem(key, JSON.stringify({ version: 1, id: "old-page-failure", data,
+      previous: Object.fromEntries(APP_STORAGE_KEYS.map(name => [name, dndStorage.getItem(name)])) })), [pendingKey, file("Boom", { __userContent: { version: 1, feats: [fresh] } })]);
+    await page.goto(url);
+    await page.waitForFunction(() => autosaveRestoreBlocked === true);
+    assert.equal(await stored(libraryKey), libraryBeforeFailure, "an old staging copy without the library slot never damages the library");
+
+    // 確認視窗與匯入都用轉換後的資料：轉換加進來的專長不算「會被移除」，匯入後也在內容庫裡。
+    await seed([keep, migratedFeat]);
+    await importDirectly(file("Migrate", { __saveVersion: 3, __userContent: { version: 1, feats: [keep] } }));
+    assert.deepEqual((await storedLibrary()).feats.map(item => item.id), [keep.id, migratedFeat.id], "the confirmation and the import compare the migrated data");
+
+    // 匯出超過 2 MiB：不下載，說明是哪一類太多。
+    await seed([keep]);
+    const exportTooLarge = await page.evaluate(() => {
+      const spells = Array.from({ length: 40 }, (_, index) => ({ spellId: `custom-spell-big${index}`, text: "字".repeat(18500) }));
+      dndStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: UserContent.getState().feats, spells }));
+      UserContent.load();
+      const result = collectJsonExportText();
+      return { text: result.text, sizes: result.tooLarge?.sizes.map(size => [size.kind, size.count]), downloaded: downloadStateAsJson() };
+    });
+    assert.deepEqual(exportTooLarge, { text: null, sizes: [["spells", 40], ["feats", 1]], downloaded: false }, "an export over 2 MiB is refused");
+    const tooLarge = page.getByRole("dialog", { name: "無法匯出 JSON", exact: true });
+    assert.match(await tooLarge.innerText(), /法術 40 個：約 2\.\d MiB[\s\S]*請先刪掉一些用不到的作品/u, "the refusal names the kind that is too large");
+    await tooLarge.getByRole("button", { name: "知道了", exact: true }).click();
+    await page.evaluate(() => UserContent.replaceLibrary(undefined));
   } finally {
     await page.close();
+  }
+}
+
+// 內容庫的版本與多分頁：較新版本或驗證不過的內容庫不寫入（編輯停用、匯入擋下、匯出不帶）；其他分頁改了內容庫時重掛，
+// 編輯中的那一筆被存過或刪了時先提示、儲存時問放棄或覆蓋；清除紀錄預設留下內容庫；開發中的舊 autosave 只在內容庫是空的時併入一次。
+async function verifyUserLibraryTabs(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const libraryKey = "dnd.userContentLibrary.v1", autoKey = "dndchar_autosave_v1";
+  const feat = (id, name, text = "說明") => ({ id: `user-feat-${id}`, name, type: "general", effects: [{ name: "效果", text }] });
+  const keep = feat("tabs0001", "雙持防禦");
+  const stored = key => page.evaluate(key => dndStorage.getItem(key), key);
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const manager = page.locator('.app-dialog[data-variant="user-feats"]');
+  const notice = editor.locator("#user-feat-library-notice");
+  const ready = () => page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && document.getElementById("class").value === "fighter");
+  const openEditor = async id => {
+    await page.evaluate(id => { void UserContent.openFeatEditor(id); }, id);
+    await editor.waitFor();
+  };
+  const changed = page.getByRole("alertdialog", { name: "這筆內容已在其他分頁改變", exact: true });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(keep => { UserContent.replaceLibrary({ version: 1, feats: [keep] }); applyStateObject({ class: "fighter", level: "4", "manual-feat-management": true }); saveAllFields(); }, keep);
+    await page.goto(url);
+    await ready();
+    const other = await newTab();
+    await other.goto(url);
+    await other.waitForFunction(() => window.UserContent?.getStatus);
+
+    // 其他分頁新增專長：這一頁不必重新整理就掛上。
+    await other.evaluate(([keep, added]) => UserContent.replaceLibrary({ version: 1, feats: [keep, added] }), [keep, feat("tabs0002", "別頁新增")]);
+    await page.waitForFunction(() => Boolean(getFeatRules("user-feat-tabs0002")));
+    // 編輯中的那一筆在其他分頁存過：上方灰框提示；儲存時問，選「覆蓋」寫入這裡的內容（只改這一筆，別頁新增的照留）。
+    await openEditor(keep.id);
+    await other.evaluate(keep => UserContent.replaceLibrary({ version: 1, feats: [{ ...keep, name: "別頁改名" }, ...UserContent.getState().feats.slice(1)] }), keep);
+    await notice.waitFor();
+    assert.match(await notice.textContent(), /這個專長剛在其他分頁儲存過/u, "an edit saved in another tab shows a notice");
+    assert.equal(await notice.evaluate(node => node.classList.contains("user-library-banner--info")), true);
+    await page.fill("#user-feat-name", "這頁的名字");
+    await editor.locator(".app-dialog__button--primary").click();
+    await changed.waitFor();
+    await changed.getByRole("button", { name: "覆蓋", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(JSON.parse(await stored(libraryKey)).feats.map(item => item.name), ["這頁的名字", "別頁新增"], "overwrite keeps this tab's edit and only that feat");
+    // 再一次，選「放棄我的修改」：視窗關掉，用另一個分頁存的內容。
+    await openEditor(keep.id);
+    await other.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [{ ...UserContent.getState().feats[0], name: "別頁再改" }, UserContent.getState().feats[1]] }));
+    await notice.waitFor();
+    await page.fill("#user-feat-name", "不要了");
+    await editor.locator(".app-dialog__button--primary").click();
+    await changed.waitFor();
+    await changed.getByRole("button", { name: "放棄我的修改", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual([JSON.parse(await stored(libraryKey)).feats[0].name, await page.evaluate(id => getFeatName(id), keep.id)], ["別頁再改", "別頁再改"],
+      "discarding keeps the other tab's version");
+    // 另一個分頁刪了它：提示「刪除了」，儲存時可以「存回去」。
+    await openEditor(keep.id);
+    await other.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: UserContent.getState().feats.slice(1) }));
+    await notice.waitFor();
+    assert.match(await notice.textContent(), /這個專長剛在其他分頁刪除了/u);
+    await editor.locator(".app-dialog__button--primary").click();
+    const deleted = page.getByRole("alertdialog", { name: "這筆內容已在其他分頁刪除", exact: true });
+    await deleted.waitFor();
+    await deleted.getByRole("button", { name: "存回去", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(JSON.parse(await stored(libraryKey)).feats.map(item => [item.id, item.name]), [["user-feat-tabs0002", "別頁新增"], [keep.id, "別頁再改"]], "keeping it saves it back");
+    // 沒收到 storage 事件也不會蓋掉別人的版本：儲存時重讀那一格比對。
+    await openEditor(keep.id);
+    await page.evaluate(([key, keep]) => {
+      const library = JSON.parse(dndStorage.getItem(key));
+      library.feats = library.feats.map(item => item.id === keep.id ? { ...item, name: "悄悄改" } : item);
+      dndStorage.setItem(key, JSON.stringify(library));
+    }, [libraryKey, keep]);
+    await editor.locator(".app-dialog__button--primary").click();
+    await changed.waitFor();
+    await changed.getByRole("button", { name: "放棄我的修改", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.equal(JSON.parse(await stored(libraryKey)).feats.find(item => item.id === keep.id).name, "悄悄改", "the save re-reads the library even without a storage event");
+
+    // 另一個分頁（新版網站）寫了較新版本的內容庫：這一頁不寫入、不重掛；編輯視窗黃框、儲存與刪除停用。
+    // 視窗開著時黃框已經說明，不另外跳 toast（會蓋住視窗底部的按鈕）。
+    const statusToasts = () => page.evaluate(() => Array.from(document.querySelectorAll('#app-toast .app-toast[data-variant="user-library-status"]'), toast => toast.textContent));
+    await openEditor(keep.id);
+    const newer = JSON.stringify({ version: 2, feats: "新版的格式" });
+    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
+    await page.waitForFunction(() => !document.getElementById("user-feat-library-notice")?.hidden
+      && document.getElementById("user-feat-library-notice").textContent.includes("較新版本"));
+    assert.deepEqual([await editor.locator(".app-dialog__button--primary").isDisabled(), await editor.locator(".user-content-delete").isDisabled(),
+      await page.evaluate(() => UserContent.getState().feats.length), (await statusToasts()).length],
+    [true, true, 2, 0], "a newer library disables saving, keeps the loaded content and shows no toast over the open editor");
+    await page.keyboard.press("Escape");
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => [UserContent.replaceLibrary({ version: 1, feats: [] }).reason, UserContent.mergeLibrary({ version: 1, feats: [] }).reason,
+      collectJsonExportText().libraryOmitted, Object.hasOwn(JSON.parse(collectJsonExportText().text), "__userContent")]),
+    ["newer", "newer", true, false], "writes are refused and the export leaves the library out");
+    assert.equal(await stored(libraryKey), newer, "the newer library is never overwritten");
+    // 沒有視窗開著時在背景偵測到（先讀得懂、再變成較新版本）：跳一次 toast。
+    const valid = JSON.stringify({ version: 1, feats: [keep] });
+    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, valid]);
+    await page.waitForFunction(() => UserContent.getStatus().readable);
+    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
+    await page.waitForFunction(() => UserContent.getStatus().reason === "newer");
+    await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
+    assert.deepEqual(await statusToasts(), ["自訂內容是較新版本的網站存的，請重新整理頁面。"], "detected in the background with no dialog open, the toast shows once");
+    // 重新開頁也一樣：開頁時跳一次 toast；打開清單後黃框說明、toast 收掉，按鈕停用、編輯視窗開不了；匯入 JSON 擋下。
+    await page.goto(url);
+    await ready();
+    await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
+    assert.deepEqual(await statusToasts(), ["自訂內容是較新版本的網站存的，請重新整理頁面。"], "opening the page with a newer library shows the toast once");
+    await page.locator("#user-feat-manage").click();
+    await manager.waitFor();
+    assert.deepEqual(await statusToasts(), [], "opening the manager clears the toast so it does not cover the buttons");
+    assert.deepEqual(await manager.evaluate(dialog => [dialog.querySelector(".user-library-banner").hidden, dialog.querySelector(".user-library-banner").textContent.includes("較新版本"),
+      Array.from(dialog.querySelectorAll(".user-content-manager__edit, .user-content-add"), button => button.disabled).every(Boolean)]), [false, true, true],
+    "the manager shows the notice and disables editing");
+    await manager.locator(".user-content-manager__close").click();
+    assert.equal(await page.evaluate(() => UserContent.openFeatEditor()), false);
+    await page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ class: "wizard", __userContent: { version: 1, feats: [] } })) });
+    const failure = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
+    await failure.waitFor();
+    assert.match(await failure.innerText(), /較新版本的網站存的.*重新整理之前不能匯入 JSON。原角色尚未清除/su, "importing is blocked while the library is unreadable");
+    await failure.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.equal(await stored(libraryKey), newer);
+    // 驗證不過（壞掉）的內容庫：同一套處理；清除紀錄勾「同時刪除自訂內容」才刪。
+    await page.evaluate(key => dndStorage.setItem(key, "{壞掉"), libraryKey);
+    await page.goto(url);
+    await ready();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getStatus().reason, UserContent.replaceLibrary(undefined).reason]), ["invalid", "invalid"]);
+    assert.equal(await stored(libraryKey), "{壞掉", "an invalid library is never overwritten");
+    const clearDialog = page.getByRole("alertdialog", { name: "清除本機角色紀錄", exact: true });
+    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
+    await clearDialog.waitFor();
+    assert.equal(await clearDialog.locator(".user-library-clear label").textContent(), "同時刪除自訂內容（目前讀不懂）");
+    await clearDialog.locator("#clear-user-library").check();
+    await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
+    await page.waitForFunction(() => window.UserContent?.getStatus);
+    assert.deepEqual([await stored(libraryKey), await page.evaluate(() => UserContent.getStatus().reason)], [null, null], "clearing with the box ticked removes an unreadable library");
+
+    // 清除紀錄：預設不勾，內容庫留下；勾了才刪；沒有作品時不顯示這個勾選框。
+    await page.evaluate(keep => { UserContent.replaceLibrary({ version: 1, feats: [keep] }); applyStateObject({ class: "fighter", level: "4" }); saveAllFields(); }, keep);
+    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
+    await clearDialog.waitFor();
+    assert.deepEqual([await clearDialog.locator(".user-library-clear label").textContent(), await clearDialog.locator("#clear-user-library").isChecked(),
+      await clearDialog.locator("#clear-user-library").getAttribute("data-state-transient"), (await clearDialog.innerText()).includes("自訂專長預設保留")],
+    ["同時刪除自訂內容（專長 1 個）", false, "true", true], "clear records offers deleting the library, unticked by default");
+    await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
+    await page.waitForFunction(() => window.UserContent?.getStatus);
+    assert.deepEqual([await stored(autoKey), JSON.parse(await stored(libraryKey)).feats.map(item => item.id)], [null, [keep.id]], "clear records keeps the library by default");
+    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
+    await clearDialog.waitFor();
+    await clearDialog.locator("#clear-user-library").check();
+    await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
+    await page.waitForFunction(() => window.UserContent?.getStatus);
+    assert.equal(await stored(libraryKey), null, "ticking the box removes the library too");
+    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
+    await clearDialog.waitFor();
+    assert.equal(await clearDialog.locator(".user-library-clear").count(), 0, "an empty library needs no checkbox");
+    await clearDialog.getByRole("button", { name: "保留紀錄", exact: true }).click();
+
+    // 開發中的本機 autosave 帶著舊 __userContent：內容庫是空的時併入一次，之後存檔就不再寫這個欄位；內容庫已有作品時不併入。
+    const legacy = { version: 1, feats: [feat("legacy01", "舊存檔的")] };
+    // 先停掉離開頁面時的自動儲存，手寫的舊存檔才不會被蓋掉。
+    await page.evaluate(([key, legacy]) => { cancelPendingAutosaveForClear(); dndStorage.setItem(key, JSON.stringify({ class: "fighter", level: "4", __saveVersion: 4, __userContent: legacy })); }, [autoKey, legacy]);
+    await page.goto(url);
+    await ready();
+    assert.deepEqual(await page.evaluate(() => { saveAllFields(); return [UserContent.getState().feats.map(item => item.id), Object.hasOwn(JSON.parse(dndStorage.getItem("dndchar_autosave_v1")), "__userContent")]; }),
+      [["user-feat-legacy01"], false], "an old autosave's custom feats move into an empty library once");
+    await page.evaluate(([key, keep, legacy]) => {
+      cancelPendingAutosaveForClear();
+      UserContent.replaceLibrary({ version: 1, feats: [keep] });
+      dndStorage.setItem(key, JSON.stringify({ class: "fighter", level: "4", __saveVersion: 4, __userContent: { version: 1, feats: [{ ...legacy.feats[0], id: "user-feat-legacy02" }] } }));
+    }, [autoKey, keep, legacy]);
+    await page.goto(url);
+    await ready();
+    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(item => item.id)), [keep.id], "an old autosave never merges into a library that has works");
+  } finally {
+    await context.close();
   }
 }
 
@@ -8651,7 +9066,7 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     await editor.waitFor({ state: "detached" });
 
     // 不認得的欄位與條件（之後的版本新增的）：編輯視窗看不懂的條件只能移除，其餘原樣留著；存檔後還在。
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", __userContent: { version: 1, future: 1, feats: [{ id: "user-feat-future01", name: "未來", type: "general",
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "4", __userContent: { version: 1, future: 1, feats: [{ id: "user-feat-future01", name: "未來", type: "general",
       prerequisite: { mode: "any", conditions: [{ kind: "toolProficiency", tool: "盜賊工具" }, { kind: "ability", abilities: ["str"], note: "n" }] },
       grants: { tools: 1, unarmed: { die: 6 } }, effects: [{ name: "效果", text: "說明", tone: "warm" }], hint: "之後才用" }] } }));
     await page.evaluate(() => { void UserContent.openFeatEditor("user-feat-future01"); });
@@ -8661,9 +9076,9 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     await page.fill("#user-feat-name", "未來二");
     await save();
     await editor.waitFor({ state: "detached" });
-    assert.deepEqual(await page.evaluate(() => UserContent.getState()), { version: 1, future: 1, feats: [{ id: "user-feat-future01", name: "未來二", type: "general",
+    assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary({ future: 1, feats: [{ id: "user-feat-future01", name: "未來二", type: "general",
       prerequisite: { mode: "any", conditions: [{ kind: "toolProficiency", tool: "盜賊工具" }, { kind: "ability", abilities: ["str"], note: "n" }] },
-      grants: { tools: 1, unarmed: { die: 6 } }, effects: [{ name: "效果", text: "說明", tone: "warm" }], hint: "之後才用" }] }, "editing keeps every unknown field");
+      grants: { tools: 1, unarmed: { die: 6 } }, effects: [{ name: "效果", text: "說明", tone: "warm" }], hint: "之後才用" }] }), "editing keeps every unknown field");
     assert.equal(await page.evaluate(() => {
       applyStateObject({ class: "fighter", level: "4", str: "18", "feat-choice-fighter-level-4": "user-feat-future01", __userContent: UserContent.getState() });
       return getFeatUsageEntries().find(entry => entry.value === "user-feat-future01").usable;
@@ -8714,7 +9129,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator(".user-content-add").click();
     await editor.waitFor();
     assert.equal(await activeId(), "user-feat-name", "the editor opens on the name field");
-    assert.equal(await editor.locator(".user-content-intro").textContent(), "自訂專長只存在這張角色裡；網站不會自動計算效果或改屬性。");
+    assert.equal(await editor.locator(".user-content-intro").textContent(), "自訂專長存在這台裝置上，每個角色都能選用；網站不會自動計算效果或改屬性。");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("user-feat-name").maxLength, document.querySelector(".user-content-item textarea").maxLength,
       document.querySelector(".user-content-field__head .user-content-counter").textContent]), [12, 1000, "0／12"], "inputs limit their length and show 已輸入／上限");
     assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-feat-editor"] input, .app-dialog[data-variant="user-feat-editor"] select, .app-dialog[data-variant="user-feat-editor"] textarea'))
@@ -8843,7 +9258,8 @@ async function verifyUserFeatDialogs(browser, url) {
       prerequisite: { mode: "all", conditions: [{ kind: "ability", abilities: ["dex"] }] },
       effects: [{ name: "格擋", text: "雙持武器時 AC +1。" }, { name: "追擊", text: "**反應**：再 +1。" }],
       actions: [{ n: 1, mode: "reaction", label: "格擋", level: 4, dice: "1d8+{感知}" }], actionSeq: 1 });
-    assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__userContent.feats[0].name), "雙持防禦", "saving the editor saves the character");
+    assert.deepEqual(await page.evaluate(() => [JSON.parse(dndStorage.getItem("dnd.userContentLibrary.v1")).feats[0].name, Object.hasOwn(JSON.parse(dndStorage.getItem("dndchar_autosave_v1")), "__userContent")]),
+      ["雙持防禦", false], "saving the editor writes the device library, not the character");
     await closeManager();
 
     // 選單：自訂專長排在通用專長最後，「名稱(類別・自訂)」；選了之後清單顯示使用位置（和專長列同一個字樣）、類別鎖住。
@@ -8949,20 +9365,29 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.deepEqual(await page.evaluate(() => { const feat = UserContent.getState().feats[0]; return [feat.resource, feat.actions.map(action => [action.n, action.label]), feat.actionSeq]; }),
       [{ uses: { kind: "fixed", count: 2 }, recover: { short: "all" } }, [[2, "追擊"], [3, "格擋"]], 3], "the resource saves and button numbers are never reused");
 
-    // 儲存失敗（例如 LocalStorage 滿）：視窗留著、顯示錯誤，原設定保留。
+    // 儲存失敗（內容庫寫不進 LocalStorage，例如容量滿）：視窗留著、顯示錯誤，原設定保留。
     await openManager();
     await manager.locator(".user-content-manager__edit").click();
-    await page.evaluate(() => { window.__realSaveAllFields = window.saveAllFields; window.saveAllFields = () => false; });
+    await page.evaluate(() => {
+      window.__realSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "dnd.userContentLibrary.v1") throw new DOMException("full", "QuotaExceededError");
+        return window.__realSetItem.call(this, key, value);
+      };
+    });
     await page.fill("#user-feat-name", "存不了");
     await save();
-    assert.equal(await error.textContent(), "無法儲存，原設定已保留，請重試。");
-    assert.equal(await page.evaluate(id => [UserContent.getState().feats[0].name, getFeatName(id)].join("/"), featId), "雙持守護/雙持守護", "a failed save keeps the previous feat");
-    await page.evaluate(() => { window.saveAllFields = window.__realSaveAllFields; });
+    assert.equal(await error.textContent(), "無法儲存：瀏覽器的儲存空間可能已滿，原設定已保留。請先匯出 JSON 備份，再刪掉用不到的資料後重試。");
+    assert.equal(await editor.isVisible(), true, "a failed save keeps the editor open");
+    assert.equal(await page.evaluate(id => [UserContent.getState().feats[0].name, getFeatName(id), JSON.parse(dndStorage.getItem("dnd.userContentLibrary.v1")).feats[0].name].join("/"), featId),
+      "雙持守護/雙持守護/雙持守護", "a failed save keeps the previous feat");
+    await page.evaluate(() => { Storage.prototype.setItem = window.__realSetItem; });
 
     // 刪除使用中的專長：列出使用位置（和專長列同一個字樣），取消不刪；確認後清掉選擇。
     await editor.locator(".user-content-delete").click();
     const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
-    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇`, "u"), "the confirmation lists where the feat is used");
+    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇，這台裝置上的每個角色都不能再選它；其他角色的 JSON 檔不受影響`, "u"),
+      "the confirmation lists where the feat is used and that every character on this device loses it");
     await decision.getByRole("button", { name: "取消" }).click();
     assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");
     await editor.locator(".user-content-delete").click();
@@ -8975,7 +9400,7 @@ async function verifyUserFeatDialogs(browser, url) {
       [null, "", "", null, false], "deleting clears the selection, the rules and the saved custom content");
 
     // 自訂背景使用中的起源專長不能刪（自訂背景必須有起源專長）。
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", race: "human", background: "custom",
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "custom",
       __userContent: { version: 1, feats: [{ id: "user-feat-bgorigin", name: "夜行者", type: "origin", effects: [{ name: "夜視", text: "黑暗中看得見。" }] }] },
       __customBackground: { 名稱: "夜巡人", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "user-feat-bgorigin", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴",
         裝備: "A、B 二擇一", 裝備A: "長棍", 裝備B: "50 金幣", 描述: "" } }));
@@ -8991,13 +9416,13 @@ async function verifyUserFeatDialogs(browser, url) {
     await closeManager();
     assert.equal(await page.evaluate(() => [UserContent.getState().feats.length, CustomBackground.getState().專長].join("/")), "1/user-feat-bgorigin", "the custom background keeps its feat");
 
-    // 上限：12 個自訂專長時不能再新增；名稱太長用省略號，「編輯」不換行。
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier",
-      __userContent: { version: 1, feats: Array.from({ length: 12 }, (_, index) => ({ id: `user-feat-limit${String(index).padStart(3, "0")}`, name: `專長${index + 1}長長長長長長長`, type: "general",
+    // 上限：內容庫 30 個自訂專長時不能再新增；名稱太長用省略號，「編輯」不換行。
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier",
+      __userContent: { version: 1, feats: Array.from({ length: 30 }, (_, index) => ({ id: `user-feat-limit${String(index).padStart(3, "0")}`, name: `專長${index + 1}長長長長長長長`, type: "general",
         effects: [{ name: "效果", text: "說明" }] })) } }));
     await openManager();
-    assert.deepEqual([await manager.locator(".user-content-add").isDisabled(), (await manager.locator(".user-content-manager__tools").textContent()).includes("最多 12 個自訂專長")],
-      [true, true], "the add button stops at 12 custom feats");
+    assert.deepEqual([await manager.locator(".user-content-add").isDisabled(), (await manager.locator(".user-content-manager__tools").textContent()).includes("最多 30 個自訂專長")],
+      [true, true], "the add button stops at 30 custom feats");
     await closeManager();
 
     // 窄螢幕：視窗不橫向捲動，「編輯」一行。
@@ -9028,7 +9453,7 @@ async function verifyUserFeatProficiencyGrants(browser, url) {
   const check = state => page.evaluate(state => {
     // 每個案例從全部沒勾、只有背景工具列開始（applyStateObject 只改有寫的欄位）。
     const cleared = Object.fromEntries(Array.from(document.querySelectorAll('#tab-skills input[id^="prof-"], #tab-skills input[id^="exp-"]'), input => [input.id, false]));
-    applyStateObject({ ...cleared, "tool-proficiency-list-count": 1, ...state });
+    applyCharacterWithLibrary({ ...cleared, "tool-proficiency-list-count": 1, ...state });
     return { issues: ProficiencyCheck.getIssues()?.map(issue => issue.message) ?? null, extras: ProficiencyCheck.getExtraIssues().map(issue => issue.message),
       expertise: Array.from(document.querySelectorAll('#tab-skills input[id^="exp-"]:checked'), input => input.id) };
   }, { ...base, ...state }).then(({ expertise, ...result }) => (state.debugExpertise ? { ...result, expertise } : result));
@@ -9060,7 +9485,8 @@ async function verifyUserFeatProficiencyGrants(browser, url) {
     assert.deepEqual(await page.evaluate(() => [document.getElementById("exp-察覺").disabled, document.getElementById("exp-運動").disabled]), [false, true],
       "the either-or grant opens expertise for its skills");
     // 沒有這個專長時戰士沒有專精來源：專精格不顯示，已勾的專精照既有規則退回熟練。
-    assert.deepEqual(await check({ "exp-運動": true, debugExpertise: true }), { issues: [], extras: [], expertise: [] },
+    // （作品留在內容庫，換角色不會拿下；這裡明確取消選擇。）
+    assert.deepEqual(await check({ "feat-choice-fighter-level-4": "", "exp-運動": true, debugExpertise: true }), { issues: [], extras: [], expertise: [] },
       "without the feat the expertise box goes away and the skill falls back to proficiency");
     assert.equal(await page.evaluate(() => [document.getElementById("exp-運動").disabled, document.getElementById("prof-運動").checked].join("/")), "true/true");
     assert.equal(await page.evaluate(() => Object.hasOwn(collectStateObject(), "__proficiencyGrants")), false, "grants add no saved state of their own");
@@ -9104,7 +9530,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && typeof syncUserGrantedSaves === "function");
-    await page.evaluate(state => applyStateObject(state), base);
+    await page.evaluate(state => applyCharacterWithLibrary(state), base);
     // 沒選專長：法師不熟練長劍（命中只有力量 +2）、盾牌與中甲都警示。
     assert.deepEqual(await sheet(), { hit: "+2", warnings: ["武器未熟練", "盾牌未熟練", "護甲未熟練"], saves: ["wis"], con: "+1", badge: "" },
       "a wizard without the feat is untrained in a longsword, a shield and medium armor");
@@ -9167,21 +9593,21 @@ async function verifyUserFeatGrantEffects(browser, url) {
     assert.deepEqual(await page.evaluate(() => [["con", "con"], ["luck"], [], "con"].map(value => {
       try { validateCharacterState({ class: "wizard", __userGrantedSaves: value }); return "accepted"; } catch (error) { return error.userContentInvalid ? "rejected" : error.message; }
     })), ["rejected", "rejected", "rejected", "rejected"], "a malformed ticked-save list rejects the import");
-    await page.evaluate(state => applyStateObject(state), base);
+    await page.evaluate(state => applyCharacterWithLibrary(state), base);
 
     // 武器精通雙向不重複：專長列選了巨劍，職業的精通選單不能選巨劍；職業選了長劍，專長列不能選長劍。
     // 既有資料兩邊都選了同一把：兩邊的值都保留，提醒改選。
     const fighter = { ...base, class: "fighter", level: "4", "feat-choice-fighter-level-4": "user-feat-armored1", "derived-feat-fighter-level-4-user-pick-saves-1": "str",
       "fighter-weapon-mastery-pick-1": "", "fighter-weapon-mastery-pick-2": "", "fighter-weapon-mastery-pick-3": "" };
-    await page.evaluate(state => applyStateObject(state), fighter);
+    await page.evaluate(state => applyCharacterWithLibrary(state), fighter);
     await select("derived-feat-fighter-level-4-user-mastery-1", "巨劍");
     await select("fighter-weapon-mastery-pick-1", "長劍");
     assert.deepEqual(await page.evaluate(() => [document.querySelector('#fighter-weapon-mastery-pick-2 option[value="巨劍"]').disabled,
       document.querySelector('#derived-feat-fighter-level-4-user-mastery-1 option[value="長劍"]').disabled]), [true, true], "class and feat masteries exclude each other");
-    await page.evaluate(state => applyStateObject(state), { ...fighter, "fighter-weapon-mastery-pick-1": "巨劍", "derived-feat-fighter-level-4-user-mastery-1": "巨劍" });
+    await page.evaluate(state => applyCharacterWithLibrary(state), { ...fighter, "fighter-weapon-mastery-pick-1": "巨劍", "derived-feat-fighter-level-4-user-mastery-1": "巨劍" });
     assert.deepEqual([await page.evaluate(() => [document.getElementById("fighter-weapon-mastery-pick-1").value, document.getElementById("derived-feat-fighter-level-4-user-mastery-1").value]),
       await issues()], [["巨劍", "巨劍"], ["４級專長的披甲：武器精通「巨劍」和其他精通重複，請改選。"]], "a duplicate from old data is kept on both sides and reminded");
-    await page.evaluate(state => applyStateObject(state), base);
+    await page.evaluate(state => applyCharacterWithLibrary(state), base);
 
     // 先決條件可以由前面的自訂專長滿足（「披甲」給中甲，8 級的專長要求力量 13 且中甲訓練）；自己給的不算自己的條件。
     const chain = await page.evaluate(state => {
@@ -9191,11 +9617,11 @@ async function verifyUserFeatGrantEffects(browser, url) {
       content.feats.push({ id: "user-feat-selfarmr", name: "自給", type: "general", grants: { armor: ["medium"] },
         prerequisite: { mode: "all", conditions: [{ kind: "armor", armor: "medium" }] }, effects: [{ name: "自給", text: "自己給自己。" }] });
       const usable = picks => {
-        applyStateObject({ ...state, "feat-choice-wizard-level-4": picks[0], "feat-choice-wizard-level-8": picks[1] });
+        applyCharacterWithLibrary({ ...state, "feat-choice-wizard-level-4": picks[0], "feat-choice-wizard-level-8": picks[1] });
         return getFeatUsageEntries().filter(entry => entry.value.startsWith("user-")).map(entry => [entry.value, entry.usable]);
       };
       return { granted: usable(["user-feat-armored1", "user-feat-heavyyy1"]), alone: usable(["", "user-feat-heavyyy1"]), self: usable(["user-feat-selfarmr", ""]),
-        heavy: (applyStateObject({ ...state, "feat-choice-wizard-level-4": "user-feat-armored1", "feat-choice-wizard-level-8": "user-feat-heavyyy1" }), getArmorTrainingProficiencies().has("重甲")) };
+        heavy: (applyCharacterWithLibrary({ ...state, "feat-choice-wizard-level-4": "user-feat-armored1", "feat-choice-wizard-level-8": "user-feat-heavyyy1" }), getArmorTrainingProficiencies().has("重甲")) };
     }, base);
     assert.deepEqual(chain, { granted: [["user-feat-armored1", true], ["user-feat-heavyyy1", true]], alone: [["user-feat-heavyyy1", false]],
       self: [["user-feat-selfarmr", false]], heavy: true }, "a granted armor training meets a later feat's prerequisite but never its own");
@@ -9204,7 +9630,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     const repeated = { ...base, "feat-choice-wizard-level-4": "user-feat-element1", "feat-choice-wizard-level-8": "user-feat-element1",
       "derived-feat-wizard-level-4-user-pick-resistances-1": "cold", "derived-feat-wizard-level-8-user-pick-resistances-1": "fire" };
     const options = () => page.evaluate(() => ["derived-feat-wizard-level-4-user-pick-resistances-1", "derived-feat-wizard-level-8-user-pick-resistances-1"].map(id => document.getElementById(id)?.value));
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, repeated);
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, repeated);
     assert.deepEqual(await options(), ["cold", "fire"], "each slot keeps its own option");
     // 同一個可重複專長的各格，同一項不能選一樣的值：另一格已選的選項停用；說明的 {抗性} 代入這一格選的值。
     assert.deepEqual(await page.evaluate(() => [document.querySelector('#derived-feat-wizard-level-8-user-pick-resistances-1 option[value="cold"]').disabled,
@@ -9213,10 +9639,10 @@ async function verifyUserFeatGrantEffects(browser, url) {
       document.getElementById("derived-feat-wizard-level-8-desc").textContent.includes("選了火焰。")]), [true, false, true, true],
     "a value picked in one slot is blocked in the other slot, and each description uses its own pick");
     // 既有資料兩格選了同一個值：兩邊都保留，提醒寫出是和哪一格重複。
-    await page.evaluate(state => applyStateObject({ ...state, "derived-feat-wizard-level-8-user-pick-resistances-1": "cold" }), repeated);
+    await page.evaluate(state => applyCharacterWithLibrary({ ...state, "derived-feat-wizard-level-8-user-pick-resistances-1": "cold" }), repeated);
     assert.deepEqual(await issues(), ["４級專長的元素專精：抗性「冷凍」和８級專長重複，請改選。", "８級專長的元素專精：抗性「冷凍」和４級專長重複，請改選。"],
       "a duplicate pick names the other slot");
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, repeated);
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, repeated);
     const json = await page.evaluate(() => collectJsonExportText().text);
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     assert.equal(JSON.parse(json).__userContent.feats[0].future.note, "之後的版本才用", "JSON export keeps unknown fields");
@@ -9224,8 +9650,8 @@ async function verifyUserFeatGrantEffects(browser, url) {
     await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
     assert.deepEqual([await options(), await page.evaluate(() => UserContent.getState().feats[0].future)], [["cold", "fire"], { note: "之後的版本才用" }],
       "autosave restores each slot's option and the unknown field");
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
-    await page.evaluate(text => applyStateObject(parseCharacterStateJson(text)), json);
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), json);
     assert.deepEqual(await options(), ["cold", "fire"], "JSON import restores each slot's option");
     await page.goto("about:blank");
     await page.goto(url + hash);
@@ -9239,7 +9665,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     // 改了可選範圍（冷凍拿掉）：已選的值保留並標示，不算選好，提醒重選；另一格的火焰不受影響。
     const stale = await page.evaluate(state => {
       state.__userContent.feats[1].grants.resistances.from = ["acid", "fire", "thunder"];
-      applyStateObject(state);
+      applyCharacterWithLibrary(state);
       const select = document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-1");
       return [select.value, select.selectedOptions[0].textContent, getUserFeatRowChoice(select.closest(".form-row")).picks.resistances?.length ?? 0,
         document.getElementById("derived-feat-wizard-level-8-user-pick-resistances-1").value, collectStateObject()["derived-feat-wizard-level-4-user-pick-resistances-1"]];
@@ -9251,14 +9677,14 @@ async function verifyUserFeatGrantEffects(browser, url) {
     assert.deepEqual(await page.evaluate(() => Array.from(document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-1").options, option => option.value)),
       ["", "acid", "fire", "thunder"], "the marked old value goes away once another value is picked");
     // 兩格都還沒選：提醒寫出是哪一格。
-    await page.evaluate(state => applyStateObject({ ...state, "derived-feat-wizard-level-4-user-pick-resistances-1": "", "derived-feat-wizard-level-8-user-pick-resistances-1": "" }), repeated);
+    await page.evaluate(state => applyCharacterWithLibrary({ ...state, "derived-feat-wizard-level-4-user-pick-resistances-1": "", "derived-feat-wizard-level-8-user-pick-resistances-1": "" }), repeated);
     assert.deepEqual(await issues(), ["４級專長的元素專精：抗性尚未選擇。", "８級專長的元素專精：抗性尚未選擇。"], "two slots of the same feat are told apart");
     // 「選 N 項」改少（在編輯視窗改了專長）：多出來、還有值的那格照樣看得到但不算數，提醒改回「請選擇」；改回後收起。
     const shrunk = await page.evaluate(state => {
       const two = JSON.parse(JSON.stringify(state));
       two.__userContent.feats[1].grants.resistances.choose = 2;
-      applyStateObject({ ...two, "derived-feat-wizard-level-4-user-pick-resistances-2": "fire", "derived-feat-wizard-level-8-user-pick-resistances-1": "" });
-      UserContent.apply(state.__userContent);
+      applyCharacterWithLibrary({ ...two, "derived-feat-wizard-level-4-user-pick-resistances-2": "fire", "derived-feat-wizard-level-8-user-pick-resistances-1": "" });
+      UserContent.replaceLibrary(state.__userContent);
       refreshFeatMenusForContentChange();
       const extra = document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-2");
       return [extra.hidden, extra.classList.contains("user-feat-select--extra"), UserContent.getActiveGrants().resistances];
@@ -9277,14 +9703,14 @@ async function verifyUserFeatGrantEffects(browser, url) {
     await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
     assert.deepEqual([await extraState(), (await issues()).filter(message => message.includes("不再生效")).length], [["fire", false, true, ["cold"]], 1],
       "reloading keeps the extra pick, marked and not counted");
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
-    await page.evaluate(text => applyStateObject(parseCharacterStateJson(text)), extraJson);
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), extraJson);
     assert.deepEqual(await extraState(), ["fire", false, true, ["cold"]], "JSON import keeps the extra pick");
     await select("derived-feat-wizard-level-4-user-pick-resistances-2", "");
     assert.deepEqual([await page.evaluate(() => document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-2").hidden),
       (await issues()).some(message => message.includes("不再生效"))], [true, false], "clearing the extra pick hides it and clears the reminder");
     // 在編輯視窗改可選範圍並儲存：提醒立刻重算，不必重新整理。
-    await page.evaluate(state => { applyStateObject(state); void UserContent.openFeatEditor("user-feat-element1"); }, repeated);
+    await page.evaluate(state => { applyCharacterWithLibrary(state); void UserContent.openFeatEditor("user-feat-element1"); }, repeated);
     const elementEditor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
     await elementEditor.waitFor();
     await elementEditor.getByRole("button", { name: "編輯傷害抗性" }).click();
@@ -9298,7 +9724,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     const managed = { ...base, "manual-feat-management": true, __managedFeatRows: [
       { type: "general", value: "user-feat-armored1", userPicks: { saves: ["str"] }, userMasteries: ["長劍"] }, { type: "general", value: "user-feat-element1", userPicks: { resistances: ["acid", "fire"] } },
       { type: "origin", value: "警覺" }] };
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, managed);
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, managed);
     await page.goto(url);
     await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
     const manual = await page.evaluate(() => {
@@ -9326,11 +9752,11 @@ async function verifyUserFeatGrantEffects(browser, url) {
     // 自行管理的列：JSON 與分享也帶回 userPicks、userMasteries。
     const managedRows = () => page.evaluate(() => collectManagedFeatRows().map(({ value, userPicks, userMasteries }) => [value, userPicks, userMasteries]));
     const expectedRows = [["user-feat-armored1", { saves: ["str"] }, ["長劍"]], ["user-feat-element1", { resistances: ["acid", "fire"] }, undefined], ["警覺", undefined, undefined]];
-    await page.evaluate(state => applyStateObject(state), managed);
+    await page.evaluate(state => applyCharacterWithLibrary(state), managed);
     const managedJson = await page.evaluate(() => collectJsonExportText().text);
     const managedHash = await page.evaluate(() => encodeStateToHash(collectShareState()));
-    await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", "manual-feat-management": false, __managedFeatRows: [] }));
-    await page.evaluate(text => applyStateObject(parseCharacterStateJson(text)), managedJson);
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1", "manual-feat-management": false, __managedFeatRows: [] }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), managedJson);
     assert.deepEqual(await managedRows(), expectedRows, "JSON import restores the manual rows' picks");
     await page.goto("about:blank");
     await page.goto(url + managedHash);
@@ -9343,7 +9769,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
 
     // 舊格式（一次一種的先決條件、proficiencies）讀進來時轉成新格式。
     assert.deepEqual(await page.evaluate(() => {
-      applyStateObject({ class: "fighter", level: "4", __userContent: { version: 1, feats: [{ id: "user-feat-legacy01", name: "舊格式", type: "general",
+      applyCharacterWithLibrary({ class: "fighter", level: "4", __userContent: { version: 1, feats: [{ id: "user-feat-legacy01", name: "舊格式", type: "general",
         prerequisite: { abilities: ["dex", "str"] }, proficiencies: { skills: 2, expertise: 1 }, effects: [{ name: "效果", text: "說明" }] }] } });
       const feat = UserContent.getState().feats[0];
       return [feat.prerequisite, feat.grants, Object.hasOwn(feat, "proficiencies")];
@@ -9974,7 +10400,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
