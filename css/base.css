@@ -1160,10 +1160,15 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .adventure-journal .journa
   border: 2px solid var(--ink);
 }
 
-.utility-menu__system .utility-menu__grid {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+/* 「系統」區：第一排「加入主畫面」＋「自訂內容」，第二排「清除紀錄」橫跨兩欄；
+   沒有「加入主畫面」時（電腦版、本機；離線單檔版連按鈕都拿掉）「自訂內容」也橫跨兩欄，「清除紀錄」一直自己一排。 */
+.utility-menu__system .utility-menu__clear-button,
+.utility-menu__system #user-library-btn {
+  grid-column: 1 / -1;
+}
+
+.utility-menu__system #pwa-menu-btn:not([hidden]) + #user-library-btn {
+  grid-column: auto;
 }
 
 .utility-menu__clear-button,

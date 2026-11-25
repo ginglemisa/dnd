@@ -345,6 +345,14 @@
     contentControls.setConfirmDisabled = disabled => {
       if (confirmButton) confirmButton.disabled = Boolean(disabled);
     };
+    // 自訂按鈕的停用狀態寫在 actions[i].disabled（按鈕的 resolve 跑完後會重讀，呼叫端也可以直接改它）：
+    // 內容用 dialog.setActionDisabled(i, true/false) 立刻套用（例如內容庫讀不懂時停用「從 JSON 檔加入」）；有按鈕正在處理時只記下，處理完再套用。
+    contentControls.setActionDisabled = (index, disabled) => {
+      const action = customActions?.[index];
+      if (!action || !actionButtons[index]) return;
+      action.disabled = Boolean(disabled);
+      if (!actionButtons.some(button => button.hasAttribute("aria-busy"))) actionButtons[index].disabled = action.disabled;
+    };
 
     surface.append(header, body);
     // A dialog whose content holds every control (for example the share link) has no footer.
