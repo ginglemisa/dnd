@@ -2475,9 +2475,9 @@
     }));
   }
 
-  // 角色卡自訂內容給的傷害抗性（UserContent.getActiveGrants().resistances：自訂專長勾的與選的傷害類型）；和種族、職業抗性一樣列為「抗性」。
+  // 效果來源給的傷害抗性（getActiveEffectSummary().resistances：自訂專長勾的與選的傷害類型，同一種只算一次）；和種族、職業抗性一樣列為「抗性」。
   function getUserResistanceEntries() {
-    return (globalScope.UserContent?.getActiveGrants?.().resistances || []).map(type => globalScope.getDamageTypeLabel?.(type)).filter(Boolean)
+    return (globalScope.getActiveEffectSummary?.()?.resistances || []).map(type => globalScope.getDamageTypeLabel?.(type)).filter(Boolean)
       .map(label => ({ label: "抗性", detail: `${label}傷害減半。` }));
   }
 

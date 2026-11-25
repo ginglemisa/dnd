@@ -208,11 +208,11 @@ function syncClassPickChoices() {
   });
 }
 
-// 目前等級已選的精通武器（顯示中的選單），加上角色卡自訂內容給的精通名額選的武器（user-content.js 的 grants.weaponMastery）；
+// 目前等級已選的精通武器（顯示中的選單），加上效果來源給的精通名額選的武器（getActiveEffectSources() 每筆的 masteries）；
 // 沒有武器精通選擇時為空集合。
 function getSelectedWeaponMasteries() {
   return new Set([...getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)).map(select => select.value),
-    ...(window.UserContent?.getActiveGrantEntries?.() || []).flatMap(entry => entry.masteries || [])].filter(Boolean));
+    ...(window.getActiveEffectSources?.() || []).flatMap(entry => entry.masteries || [])].filter(Boolean));
 }
 
 // 超過目前等級數量的選單（欄位本身 hidden；職業頁所在的視窗關閉時不算）。

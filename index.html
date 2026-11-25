@@ -146,12 +146,12 @@
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="character-rules.js?v=20261125-custom-spells" defer></script>
+  <script src="character-rules.js?v=20261125-effect-sources" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261125-custom-spells" defer></script>
+  <script src="user-content.js?v=20261125-effect-sources" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261125-custom-spells" defer></script>
+  <script src="tabletop-mode.js?v=20261125-effect-sources" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
   <script src="tabletop-actions.js?v=20261125-action-spell-cleanup" defer></script>
@@ -164,7 +164,7 @@
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261125-user-library" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
-  <script src="proficiency-check.js?v=20261125-grants-choice" defer></script>
+  <script src="proficiency-check.js?v=20261125-effect-sources" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261122-al-return" defer></script>
@@ -1455,9 +1455,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261125-custom-spells"></script>
-  <script src="feat-ui.js?v=20261125-custom-spells"></script>
+  <script src="feat-ui.js?v=20261125-effect-sources"></script>
   <script src="spell-sources.js?v=20261125-custom-spells"></script>
-  <script src="class-features-ui.js?v=20261125-custom-spells"></script>
+  <script src="class-features-ui.js?v=20261125-effect-sources"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2291,8 +2291,8 @@ function updateExpertiseVisibility({ refresh = true } = {}) {
   const classValue = document.getElementById("class")?.value || "";
   const classGrantsExpertise = classHasExpertisePick(classValue);
   const hasSearchExpertFeat = hasSelectedFeat("尋物好手");
-  // 角色卡上的自訂內容給的技能專精（user-content.js 的 grants.expertise，以及技能熟練的「已熟練改專精」）：那幾個技能能勾專精。
-  const customExpertiseSkills = new Set(window.UserContent?.getActiveGrants?.().expertiseSkills || []);
+  // 效果來源（getActiveEffectSources()）給的技能專精（grants.expertise，以及技能熟練的「已熟練改專精」）：那幾個技能能勾專精。
+  const customExpertiseSkills = new Set(window.getActiveEffectSummary?.()?.expertiseSkills || []);
   let clearedUnavailableExpertise = false;
 
   document.querySelectorAll(".circle-checkbox").forEach(checkbox => {
@@ -3481,7 +3481,7 @@ function syncClassSaveProficiencies() {
 // 角色卡自訂內容（user-content.js 的 grants.saves）給的豁免熟練：照職業豁免的做法，來源出現時勾上、來源消失時取消。
 // 只取消程式勾上的（userTickedSaves，存在角色資料）：來源出現前玩家已經勾著的、職業也給的都不動；玩家自己點過那一格後也不再算程式勾的。
 // 載入角色時不動勾選框，只記下目前的來源（finishDerivedChecksLoad）。
-const getUserContentSaves = () => new Set(window.UserContent?.getActiveGrants?.().saves || []);
+const getUserContentSaves = () => new Set(window.getActiveEffectSummary?.()?.saves || []);
 const USER_TICKED_SAVES_STATE_KEY = "__userGrantedSaves";
 
 function syncUserGrantedSaves() {
@@ -3901,7 +3901,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261125-custom-spells"></script>
+<script src="pdf-launcher.js?v=20261125-effect-sources"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4634,12 +4634,12 @@ function getActiveClassGrants() {
   return window.getClassGrants?.(cls, getClassRulesLevel(), id => document.getElementById(id)?.checked === true) || [];
 }
 
-// 護甲訓練（護甲資料的分類名稱）：職業、生效中選項的 grants，加上角色卡自訂內容目前生效的 grants（user-content.js）。
+// 護甲訓練（護甲資料的分類名稱）：職業、生效中選項的 grants，加上效果來源（getActiveEffectSources()：自訂專長與專長）目前生效的 grants。
 // includeUserContent: false 只算職業的（專長資格判斷自己依順序加上自訂專長給的，見 feat-ui.js 的 getFeatUsageEntries）。
 function getArmorTrainingProficiencies({ includeUserContent = true } = {}) {
   const cls = document.getElementById("class")?.value || "";
   const armor = [...(window.getClassProficiencies?.(cls)?.armor || []), ...getActiveClassGrants().flatMap(item => item.grants.armor || []),
-    ...(includeUserContent ? window.UserContent?.getActiveGrants?.().armor || [] : [])];
+    ...(includeUserContent ? window.getActiveEffectSummary?.()?.armor || [] : [])];
   return new Set(armor.map(id => ARMOR_TRAINING_LABELS[id]));
 }
 
@@ -4667,12 +4667,13 @@ function isWeaponProficient(weapon) {
     ...weapons_martial_ranged.map(w => w.名稱),
   ]).has(weaponName);
 
-  // 武器熟練讀職業內容檔的 proficiencies.weapons 與選項 grants（守護者、哨衛的軍用武器），以及角色卡自訂內容的 grants（user-content.js）；
+  // 武器熟練讀職業內容檔的 proficiencies.weapons 與選項 grants（守護者、哨衛的軍用武器），以及效果來源的 grants（getActiveEffectSummary()）；
   // 武僧的武藝不在內容檔的熟練欄位，由此處補上。契術師刃之魔契只熟練標記為契約武器的那一把（isPactWeaponHand）。
   // 徒手打擊一律加熟練加值；臨時武器只有自訂內容或專長給了「臨時武器」熟練才算（不看職業的武器類別）。
   if (weaponName === UNARMED_STRIKE_NAME) return true;
-  if (isImprovisedWeaponName(weaponName)) return window.UserContent?.getActiveGrants?.().improvisedWeapons === true;
-  const userCategories = window.UserContent?.getActiveGrants?.().weaponCategories || [];
+  const effectSummary = window.getActiveEffectSummary?.();
+  if (isImprovisedWeaponName(weaponName)) return effectSummary?.improvisedWeapons === true;
+  const userCategories = effectSummary?.weaponCategories || [];
   const proficiencies = window.getClassProficiencies?.(cls)?.weapons || (userCategories.length ? {} : null);
   if (!proficiencies) return false;
   if (cls === "monk" && weaponName === "武藝") return true;
@@ -4960,11 +4961,11 @@ function hasDefenseFightingStyleFeat() {
 const attackCalculationDetails = { main: null, off: null };
 
 // 有武器精通選擇（內容檔 picks 的 weaponMastery）的職業才顯示武器的精通標籤。
-// 角色卡自訂內容給了武器精通名額（user-content.js 的 grants.weaponMastery）也算。
+// 效果來源給了武器精通名額（getActiveEffectSummary() 的 weaponMastery）也算。
 function hasWeaponMasteryFeature() {
   const cls = document.getElementById("class")?.value || "";
   return (window.getClassPicks?.(cls, getClassRulesLevel(), { kind: "weaponMastery" }) || []).length > 0
-    || (window.UserContent?.getActiveGrants?.().weaponMastery || 0) > 0;
+    || (window.getActiveEffectSummary?.()?.weaponMastery || 0) > 0;
 }
 
 function normalizeWeaponRuleName(value) {
@@ -5064,12 +5065,12 @@ function buildStealthPenaltyDetail(penalty) {
   return fragment;
 }
 
-// 魔法物品與自訂專長給的無條件優勢（getTabletopAdvantages()）：跑團技能按鈕、豁免與先攻格的「優勢」小標籤，滑鼠提示與報讀寫出來源。
+// 魔法物品與效果來源（getActiveEffectAdvantages()）給的無條件優勢（getTabletopAdvantages()）：跑團技能按鈕、豁免與先攻格的「優勢」小標籤，滑鼠提示與報讀寫出來源。
 // 只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A（updateRollModeMarks）。
 // 回傳 { 目標（技能名稱、「先攻」、「力量豁免」…）: [來源…] }。
 function getTabletopAdvantages(magic = getActiveMagicEffects()) {
   const result = {};
-  [getMagicItemAdvantages(magic), window.UserContent?.getActiveAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
+  [getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
     result[target] = [...new Set([...(result[target] || []), ...labels])];
   }));
   return result;
@@ -5158,7 +5159,7 @@ function getRollModeContext(magic = getActiveMagicEffects()) {
     abilityScores: { str: getEffectiveAbilityScore("str", magic).score, dex: getEffectiveAbilityScore("dex", magic).score },
     weaponAutomation: isWeaponAttackAutomationEnabled(),
     magicAdvantages: getMagicItemAdvantages(magic),
-    userAdvantages: window.UserContent?.getActiveAdvantages?.() || {}
+    userAdvantages: window.getActiveEffectAdvantages?.() || {}
   };
 }
 
@@ -5494,15 +5495,15 @@ function calculateHandAttacks(options = {}) {
   });
 }
 
-// 徒手打擊的傷害骰候選 [{ dice, label }]：專長與自訂內容給的（UserContent.getActiveGrantEntries() 的 grants.unarmedStrike：
+// 徒手打擊的傷害骰候選 [{ dice, label }]：效果來源給的（getActiveEffectSources() 的 effects.unarmedStrike：
 // 一般骰，雙手都空時另一顆）、武僧的武藝骰（武藝生效時）、魔法物品（惡魔護甲）。label 是計算浮層的來源說明。
 function getUnarmedStrikeDieOptions({ martialArtsDie = "", magicUnarmed = null } = {}) {
   const options = [];
   const bothEmpty = areBothHandsEmpty();
-  (window.UserContent?.getActiveGrantEntries?.() || []).forEach(entry => {
-    const strike = entry.grants.unarmedStrike;
-    if (strike?.dice) options.push({ dice: strike.dice, label: entry.source.name });
-    if (strike?.freeHandsDice && bothEmpty) options.push({ dice: strike.freeHandsDice, label: `${entry.source.name}，雙手都空` });
+  (window.getActiveEffectSources?.() || []).forEach(entry => {
+    const strike = entry.effects.unarmedStrike;
+    if (strike?.dice) options.push({ dice: strike.dice, label: entry.source.label });
+    if (strike?.freeHandsDice && bothEmpty) options.push({ dice: strike.freeHandsDice, label: `${entry.source.label}，雙手都空` });
   });
   if (martialArtsDie) options.push({ dice: martialArtsDie, label: "武藝骰" });
   if (magicUnarmed?.dice) options.push({ dice: magicUnarmed.dice, label: magicUnarmed.label });

@@ -56,7 +56,7 @@
       "type": "object",
       "additionalProperties": false,
       "minProperties": 1,
-      "description": "選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 grants（user-content.js 的 normalizeGrants），讀取端一律經 UserContent.getActiveGrantEntries()。說明文字仍寫在 effects，兩邊要一致。",
+      "description": "選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 grants（user-content.js 的 normalizeGrants），讀取端一律經 character-rules.js 的 getActiveEffectSources()。說明文字仍寫在 effects，兩邊要一致。",
       "properties": {
         "improvisedWeapons": { "const": true, "description": "臨時武器熟練：臨時武器的命中加熟練加值。" },
         "unarmedStrike": {

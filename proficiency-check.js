@@ -6,7 +6,7 @@
  *   職業缺項提醒與 PDF 匯出前檢查會退回原本的「技能熟練未滿 4 項」「專精總數」「吟遊詩人樂器」三條。
  * - 來源一律讀內容檔的規則：背景 skills／tool、職業 skills 與 proficiencies.tools、職業與子職能力 picks 的
  *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡自訂內容目前生效的 grants
- *   （UserContent.getActiveGrantEntries()：選的技能給的熟練與專精是指名的名額、工具熟練是幾個名額；之後的子職能力、種族特質也從這裡來）。不從顯示文字反推。
+ *   （character-rules.js 的 getActiveEffectSources()：選的技能給的熟練與專精是指名的名額、工具熟練是幾個名額；之後的子職能力、種族特質也從這裡來）。不從顯示文字反推。
  * - 技能分不出是哪個來源給的，所以用配對：每個來源拆成名額，已勾的技能分配進名額，配不到技能的名額就是缺項。
  *   先填限制嚴的名額（背景固定項 → 清單短的 → 任選 → 技能或工具都可以），缺口因此落在範圍最寬的來源上；
  *   再怎麼勾都填不了的名額（清單內的技能全被別的名額用掉）不算缺。
@@ -165,7 +165,7 @@
     // 固定給的技能是指名的名額；「技能頁勾 N 項」比照內建專長的 skillChoice（「已熟練改專精」同尋物好手，熟練或專精擇一）。
     // 自訂內容的提醒標 user，句型另寫（一句只有一個冒號：「技藝：技能頁還要勾熟練 2 項（可選：…）。」）。
     const userGroup = (kind, id) => featGroup(kind, id, { user: true });
-    (globalScope.UserContent?.getActiveGrantEntries?.() || []).forEach(({ source, grants }) => {
+    (globalScope.getActiveEffectSources?.() || []).forEach(({ source, effects: grants }) => {
       const skills = grants.skills;
       if (Array.isArray(skills)) skills.forEach(skill => addSlots(skillSlots, userGroup("featNamedSkill", source.id), 1, { skills: new Set([skill]) }));
       else if (skills?.expertiseIfProficient) {

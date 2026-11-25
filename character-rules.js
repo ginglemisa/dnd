@@ -207,6 +207,56 @@
     return getCharacterClassEntries(state).reduce((total, entry) => total + entry.level, 0);
   }
 
+  // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
+  // 魔法物品不在這裡，照舊經 getActiveMagicEffects()；要合併的讀取端兩邊都讀。
+  // 來源種類的顯示名稱只在這裡決定（計算說明、圓框 A、跑團標籤的「（專長）」）；subclass、race、item 先預留。
+  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品" });
+
+  /** 來源種類的顯示名稱（不含括號），例如 feat →「專長」；不認得時為空字串。 */
+  function getEffectSourceKindLabel(kind) {
+    return Object.hasOwn(EFFECT_SOURCE_KIND_LABELS, kind) ? EFFECT_SOURCE_KIND_LABELS[kind] : "";
+  }
+
+  /** 來源的顯示文字：「名稱（種類）」，例如「多才多藝（專長）」；不認得的種類只寫名稱。 */
+  function formatEffectSourceLabel(source) {
+    const kind = getEffectSourceKindLabel(source?.kind);
+    const label = String(source?.label ?? "");
+    return kind ? `${label}（${kind}）` : label;
+  }
+
+  /**
+   * 目前生效的每一個效果來源：[{ source: { kind, id, label }, effects, … }]。
+   * kind 現在只有 "feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆，由 user-content.js 算），之後加 "subclass"、"race"。
+   * effects 用 20.2 詞彙表的鍵（形狀同 user-content.js 的 normalizeGrants），玩家選的已換成那一格選的值。
+   * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
+   * 回傳新的陣列（每筆物件與快取共用，不要改它）。
+   */
+  function getActiveEffectSources() {
+    return [...(globalScope.UserContent?.getActiveFeatEffectSources?.() || [])];
+  }
+
+  /**
+   * 所有效果來源合起來的結果（user-content.js 的 summarizeGrants：取聯集的去重、名額相加、徒手骰取最大）；
+   * 沒有載入自訂內容時回傳 null。sources 省略時讀 getActiveEffectSources()。
+   */
+  function getActiveEffectSummary(sources = getActiveEffectSources()) {
+    return globalScope.UserContent?.summarizeGrants?.(sources) || null;
+  }
+
+  /**
+   * 無條件的檢定優勢與來源：{ 目標（技能名稱、「先攻」、「力量豁免」…）: [「名稱（種類）」…] }（角色卡的圓框 A、跑團的「優勢」標籤讀）。
+   * 同一個來源（可重複取得的專長拿兩次）只列一次。
+   */
+  function getActiveEffectAdvantages(sources = getActiveEffectSources()) {
+    const result = {};
+    sources.forEach(entry => (Array.isArray(entry.effects?.advantage) ? entry.effects.advantage : []).forEach(target => {
+      result[target] ||= [];
+      const label = formatEffectSourceLabel(entry.source);
+      if (!result[target].includes(label)) result[target].push(label);
+    }));
+    return result;
+  }
+
   /** 目前選擇的子職資料（id、name、shortName、features）；沒有職業資料時回傳 null。 */
   function getSelectedSubclass(className) {
     const id = getSelectedSubclassId(className);
@@ -1202,7 +1252,7 @@
    *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與祕銀護甲），
    *   hands: [{ key: "main"|"off", weaponName, heavy, ranged, attackAbility }]（attackAbility 為命中用的屬性 ID，橡棍術、契約武器可能是 wis、cha），
    *   abilityScores: { str, dex }（有效值數字，屬性欄空白時為 null）, weaponAutomation（武器攻擊自動化；關閉時不判斷重型武器）,
-   *   magicAdvantages（getMagicItemAdvantages() 的結果）, userAdvantages（UserContent.getActiveAdvantages() 的結果） }。
+   *   magicAdvantages（getMagicItemAdvantages() 的結果）, userAdvantages（getActiveEffectAdvantages() 的結果） }。
    * 回傳 { 目標: { mode, advantage: [來源…], disadvantage: [來源…] } }，只列有淨結果的目標：同時有優勢與劣勢時互相抵銷，不列。
    * 目標：技能 ID、「先攻」、save:<屬性 ID>（豁免）、check:<屬性 ID>（屬性檢定）、attack:<main|off>（那一手的命中）。
    */
@@ -1226,7 +1276,7 @@
     (raceRules?.traits || []).filter(trait => trait.advantage && level >= trait.level)
       .forEach(trait => trait.advantage.forEach(target => add(contentTarget(target), "advantage", `${trait.name}（${raceRules.name}）`)));
     Object.entries(context.magicAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => add(contentTarget(target), "advantage", label)));
-    // 角色卡自訂內容給的優勢（UserContent.getActiveAdvantages()：目標同內容檔的 advantage）。
+    // 效果來源給的優勢（getActiveEffectAdvantages()：目標同內容檔的 advantage，來源已寫成「名稱（種類）」）。
     Object.entries(context.userAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => add(contentTarget(target), "advantage", label)));
     const armor = context.armor;
     if (armor?.stealthDisadvantage) add("隱匿", "disadvantage", `隱匿劣勢（${armor.name}）`);
@@ -1615,6 +1665,11 @@
     getSelectedSubclassId,
     getCharacterClassEntries,
     getCharacterTotalLevel,
+    getEffectSourceKindLabel,
+    formatEffectSourceLabel,
+    getActiveEffectSources,
+    getActiveEffectSummary,
+    getActiveEffectAdvantages,
     getSelectedSubclass,
     hasClassFeature,
     ATTUNEMENT_LIMIT_MAX,

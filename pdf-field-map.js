@@ -404,7 +404,7 @@
     return getClassGrants(classKey, level, (id) => state?.[id] === true);
   }
 
-  // 角色卡自訂內容與專長給的熟練（UserContent.getActiveGrants() 的結果）：匯出當下由頁面算好，以 options.userGrants 傳入，
+  // 效果來源（自訂專長與專長）給的熟練（character-rules.js 的 getActiveEffectSummary() 的結果）：匯出當下由頁面算好，以 options.userGrants 傳入，
   // buildPdfFieldPayload 執行期間放在這裡（同 pdfMagicProficiencyBonus）。網站的護甲訓練、武器熟練讀的是同一個來源。
   let pdfUserGrants = null;
 
