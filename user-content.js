@@ -1160,14 +1160,22 @@
     invalidateGrants();
   }
 
+  // 讀不懂的提示 toast（同一時間最多一個）。
+  const STATUS_TOAST_VARIANT = "user-library-status";
+  const dismissStatusToast = () => globalScope.AppDialog?.dismissToasts?.({ variant: STATUS_TOAST_VARIANT });
+
   // 讀不懂（newer／invalid）時提示一次，並通知開著的清單與編輯視窗停用；之後讀得懂了再恢復。
+  // 自訂專長清單或編輯視窗開著時，視窗上方的黃框已經說明，不另外跳 toast（toast 會蓋住視窗底部的按鈕）。
   function setStatus(status) {
     const changed = status !== libraryStatus;
     libraryStatus = status;
     if (status === "ok") statusNotified = false;
     else if (!statusNotified && globalScope.SHARE_MODE !== true) {
       statusNotified = true;
-      globalScope.AppDialog?.notify(STATUS_TEXT[status].toast, { tone: "warning" });
+      if (!activeManager && !activeEditor) {
+        dismissStatusToast();
+        globalScope.AppDialog?.notify(STATUS_TEXT[status].toast, { tone: "warning", variant: STATUS_TOAST_VARIANT });
+      }
     }
     if (changed) {
       activeManager?.refresh();
@@ -2930,6 +2938,8 @@
       notice.replaceChildren();
       notice.classList.toggle("user-library-banner--info", !unreadable);
       if (unreadable) {
+        // 黃框已經說明：還在的讀不懂提示收掉，不蓋住儲存與取消。
+        dismissStatusToast();
         notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", libraryStatus === "newer"
           ? "這個頁面讀不了新的內容，所以不能儲存。打好的文字還在：需要的話先複製下來，再重新整理頁面。"
           : "所以不能儲存。打好的文字還在：需要的話先複製下來，再重新整理頁面；若仍出現，可在清除紀錄時勾選「同時刪除自訂內容」。"));
@@ -3052,6 +3062,8 @@
           banner.hidden = !unreadable;
           banner.replaceChildren();
           if (unreadable) {
+            // 黃框已經說明：開頁時跳的提示還在的話收掉，不蓋住視窗底部的按鈕。
+            dismissStatusToast();
             banner.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`),
               element("span", "", libraryStatus === "newer"
                 ? "這個頁面讀不了，請重新整理頁面。重新整理之前，不能新增、修改或刪除自訂內容（已經選好的專長照常顯示）。"

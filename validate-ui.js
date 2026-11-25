@@ -8804,25 +8804,38 @@ async function verifyUserLibraryTabs(browser, url) {
     assert.equal(JSON.parse(await stored(libraryKey)).feats.find(item => item.id === keep.id).name, "悄悄改", "the save re-reads the library even without a storage event");
 
     // 另一個分頁（新版網站）寫了較新版本的內容庫：這一頁不寫入、不重掛；編輯視窗黃框、儲存與刪除停用。
+    // 視窗開著時黃框已經說明，不另外跳 toast（會蓋住視窗底部的按鈕）。
+    const statusToasts = () => page.evaluate(() => Array.from(document.querySelectorAll('#app-toast .app-toast[data-variant="user-library-status"]'), toast => toast.textContent));
     await openEditor(keep.id);
     const newer = JSON.stringify({ version: 2, feats: "新版的格式" });
     await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
     await page.waitForFunction(() => !document.getElementById("user-feat-library-notice")?.hidden
       && document.getElementById("user-feat-library-notice").textContent.includes("較新版本"));
     assert.deepEqual([await editor.locator(".app-dialog__button--primary").isDisabled(), await editor.locator(".user-content-delete").isDisabled(),
-      await page.evaluate(() => UserContent.getState().feats.length), (await page.locator("#app-toast").innerText()).includes("自訂內容是較新版本的網站存的，請重新整理頁面。")],
-    [true, true, 2, true], "a newer library disables saving and keeps the loaded content");
+      await page.evaluate(() => UserContent.getState().feats.length), (await statusToasts()).length],
+    [true, true, 2, 0], "a newer library disables saving, keeps the loaded content and shows no toast over the open editor");
     await page.keyboard.press("Escape");
     await editor.waitFor({ state: "detached" });
     assert.deepEqual(await page.evaluate(() => [UserContent.replaceLibrary({ version: 1, feats: [] }).reason, UserContent.mergeLibrary({ version: 1, feats: [] }).reason,
       collectJsonExportText().libraryOmitted, Object.hasOwn(JSON.parse(collectJsonExportText().text), "__userContent")]),
     ["newer", "newer", true, false], "writes are refused and the export leaves the library out");
     assert.equal(await stored(libraryKey), newer, "the newer library is never overwritten");
-    // 重新開頁也一樣：清單黃框、按鈕停用、編輯視窗開不了；匯入 JSON 擋下。
+    // 沒有視窗開著時在背景偵測到（先讀得懂、再變成較新版本）：跳一次 toast。
+    const valid = JSON.stringify({ version: 1, feats: [keep] });
+    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, valid]);
+    await page.waitForFunction(() => UserContent.getStatus().readable);
+    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
+    await page.waitForFunction(() => UserContent.getStatus().reason === "newer");
+    await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
+    assert.deepEqual(await statusToasts(), ["自訂內容是較新版本的網站存的，請重新整理頁面。"], "detected in the background with no dialog open, the toast shows once");
+    // 重新開頁也一樣：開頁時跳一次 toast；打開清單後黃框說明、toast 收掉，按鈕停用、編輯視窗開不了；匯入 JSON 擋下。
     await page.goto(url);
     await ready();
+    await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
+    assert.deepEqual(await statusToasts(), ["自訂內容是較新版本的網站存的，請重新整理頁面。"], "opening the page with a newer library shows the toast once");
     await page.locator("#user-feat-manage").click();
     await manager.waitFor();
+    assert.deepEqual(await statusToasts(), [], "opening the manager clears the toast so it does not cover the buttons");
     assert.deepEqual(await manager.evaluate(dialog => [dialog.querySelector(".user-library-banner").hidden, dialog.querySelector(".user-library-banner").textContent.includes("較新版本"),
       Array.from(dialog.querySelectorAll(".user-content-manager__edit, .user-content-add"), button => button.disabled).every(Boolean)]), [false, true, true],
     "the manager shows the notice and disables editing");
