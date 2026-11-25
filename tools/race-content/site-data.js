@@ -96,7 +96,8 @@ function raceRules(race) {
       level: trait.level || 1,
       // 每級 HP 上限加值的來源特性（計算說明視窗顯示特性名稱；總和在種族的 hpPerLevel）。
       ...(trait.hpPerLevel ? { hpPerLevel: trait.hpPerLevel } : {}),
-      ...(trait.hint ? { hint: { panels: [...trait.hint.panels] } } : {}),
+      // 跑團提示的頁籤與分組（group 省略＝能力提醒，tabletop-mode.js 讀）。
+      ...(trait.hint ? { hint: { panels: [...trait.hint.panels], ...(trait.hint.group ? { group: trait.hint.group } : {}) } } : {}),
       // 永久、無條件的優勢（角色卡的圓框 A，character-rules.js 的 getRollModeMarks）。
       ...(trait.advantage ? { advantage: [...trait.advantage] } : {}),
       ...(trait.resource ? { resource: { ...trait.resource, label: trait.resource.label || trait.name } } : {}),

@@ -10,6 +10,7 @@ base: { any: [ simple-weapon, martial-weapon ], label: 任意簡易或軍用武�
 effects: { attack: 3, damage: 3 }
 hints:
   - text: 你與 10 呎內（聖騎士 17 級以上為 30 呎）對你友善的生物，對法術與其他魔法效果的豁免有優勢。
+    group: defense
   - panel: weapon
     text: 命中邪魔或不死生物時額外造成 2d10 光耀傷害。
 text: |-

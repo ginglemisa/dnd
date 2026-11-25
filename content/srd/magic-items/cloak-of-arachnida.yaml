@@ -11,6 +11,7 @@ use: worn
 effects: { movement: { climb: speed } }
 hints:
   - resistances: [ poison ]
+    group: defense
 pools:
   - { id: web, label: 蛛網術, max: 1, recover: dawn }
 actions:

@@ -101,7 +101,7 @@ features:
   - id: barbarian-danger-sense
     level: 2
     name: 險境感知
-    hint: {panels: [skills], hideWhenIncapacitated: true}
+    hint: {panels: [skills], hideWhenIncapacitated: true, group: defense}
     summary: 你的敏捷豁免有優勢。
     pdfMerge: true
     text: |

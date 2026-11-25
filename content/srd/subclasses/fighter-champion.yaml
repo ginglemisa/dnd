@@ -46,7 +46,7 @@ features:
   - id: fighter-survivor
     level: 18
     name: 屹立不倒
-    hint: {panels: [overview]}
+    hint: {panels: [overview], group: defense}
     text: |
       - **抗拒死亡：**你的死亡豁免具有優勢。死亡豁免擲出 **18 至 20** 時，獲得擲出 20 的效果。
       - **英勇重振：**你的每個回合開始時，若你處於受創且至少有 1 點生命值，恢復 **{heroicRallyHealing|5 + 體質調整值}** 點生命值。

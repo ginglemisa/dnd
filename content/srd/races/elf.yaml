@@ -60,7 +60,7 @@ traits:
   - id: fey-ancestry
     name: 精類血統
     text: 對抗[[魅惑]]狀態的豁免具有優勢。
-    hint: { panels: [skills], summary: 對魅惑狀態的豁免有優勢。 }
+    hint: { panels: [skills], group: defense, summary: 對魅惑狀態的豁免有優勢。 }
   - id: keen-senses
     name: 敏銳感官
     text: 從[[洞悉]]、[[察覺]]、[[求生]]中選擇一項獲得熟練。

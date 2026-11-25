@@ -11,19 +11,20 @@ options:
   - id: dragon
     label: 龍種
     choices:
-      - { value: black, label: 黑龍, hints: [ { resistances: [ acid ] } ] }
-      - { value: blue, label: 藍龍, hints: [ { resistances: [ lightning ] } ] }
-      - { value: brass, label: 黃銅龍, hints: [ { resistances: [ fire ] } ] }
-      - { value: bronze, label: 青銅龍, hints: [ { resistances: [ lightning ] } ] }
-      - { value: copper, label: 赤銅龍, hints: [ { resistances: [ acid ] } ] }
-      - { value: gold, label: 金龍, hints: [ { resistances: [ fire ] } ] }
-      - { value: green, label: 綠龍, hints: [ { resistances: [ poison ] } ] }
-      - { value: red, label: 紅龍, hints: [ { resistances: [ fire ] } ] }
-      - { value: silver, label: 銀龍, hints: [ { resistances: [ cold ] } ] }
-      - { value: white, label: 白龍, hints: [ { resistances: [ cold ] } ] }
+      - { value: black, label: 黑龍, hints: [ { resistances: [ acid ], group: defense } ] }
+      - { value: blue, label: 藍龍, hints: [ { resistances: [ lightning ], group: defense } ] }
+      - { value: brass, label: 黃銅龍, hints: [ { resistances: [ fire ], group: defense } ] }
+      - { value: bronze, label: 青銅龍, hints: [ { resistances: [ lightning ], group: defense } ] }
+      - { value: copper, label: 赤銅龍, hints: [ { resistances: [ acid ], group: defense } ] }
+      - { value: gold, label: 金龍, hints: [ { resistances: [ fire ], group: defense } ] }
+      - { value: green, label: 綠龍, hints: [ { resistances: [ poison ], group: defense } ] }
+      - { value: red, label: 紅龍, hints: [ { resistances: [ fire ], group: defense } ] }
+      - { value: silver, label: 銀龍, hints: [ { resistances: [ cold ], group: defense } ] }
+      - { value: white, label: 白龍, hints: [ { resistances: [ cold ], group: defense } ] }
 effects: { ac: 1 }
 hints:
   - panel: skills
+    group: defense
     text: 對抗龍類吐息武器的豁免有優勢。
 pools:
   - { id: sense, label: 感應同類龍, max: 1, recover: dawn }

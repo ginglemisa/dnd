@@ -45,7 +45,7 @@ traits:
     name: 侏儒狡黠
     text: 智力、感知、魅力豁免具有優勢。
     advantage: [智力豁免, 感知豁免, 魅力豁免]
-    hint: { panels: [skills], summary: 智力、感知、魅力豁免有優勢。 }
+    hint: { panels: [skills], group: defense, summary: 智力、感知、魅力豁免有優勢。 }
   - id: gnomish-lineage
     name: 侏儒血統
     text: 血統賦予你超自然的能力，從下列兩種選擇一種。施法屬性在選擇血統時從智力、感知、魅力中選定。

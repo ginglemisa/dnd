@@ -12,7 +12,7 @@ traits:
   - id: brave
     name: 勇氣
     text: 避免或終止[[恐慌]]狀態的豁免具有優勢。
-    hint: { panels: [skills], summary: 避免或終止恐慌狀態的豁免有優勢。 }
+    hint: { panels: [skills], group: defense, summary: 避免或終止恐慌狀態的豁免有優勢。 }
   - id: halfling-nimbleness
     name: 半身人靈巧
     text: 移動時可穿過體型比你大的生物，但不能停留在其所在的格子。

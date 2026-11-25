@@ -124,7 +124,7 @@
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261125-custom-spells">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261126-a-layer-grants">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261126-hint-groups">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
@@ -146,12 +146,12 @@
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="character-rules.js?v=20261126-equipment-cancel" defer></script>
+  <script src="character-rules.js?v=20261126-hint-groups" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
   <script src="user-content.js?v=20261126-small-fixes-2" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261126-equipment-cancel" defer></script>
+  <script src="tabletop-mode.js?v=20261126-hint-groups" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
   <script src="tabletop-actions.js?v=20261125-action-spell-cleanup" defer></script>
@@ -370,7 +370,7 @@
     </dl>
 
     <section id="tabletop-overview-rule-summary-section" class="tabletop-section tabletop-defense-summary" aria-label="戰鬥規則提示" hidden>
-      <div id="tabletop-overview-rule-summary" class="tabletop-defense-summary__list"></div>
+      <div id="tabletop-overview-rule-summary" class="tabletop-hint-groups"></div>
     </section>
 
     <div id="tabletop-concentration-overview" class="tabletop-concentration-list tabletop-concentration-list--overview" aria-live="polite" hidden></div>
@@ -487,7 +487,7 @@
         <div id="tabletop-saving-throw-values" class="tabletop-saving-throw-values" aria-label="屬性豁免數值"></div>
       </section>
       <section id="tabletop-defense-summary-section" class="tabletop-section tabletop-defense-summary" aria-label="角色防禦資訊" hidden>
-        <div id="tabletop-defense-summary" class="tabletop-defense-summary__list"></div>
+        <div id="tabletop-defense-summary" class="tabletop-hint-groups"></div>
       </section>
       <section class="tabletop-section tabletop-skills" aria-labelledby="tabletop-skills-title">
         <div class="tabletop-section-heading">
@@ -6570,6 +6570,7 @@ const APP_STORAGE_KEYS = Object.freeze([
   FEAT_DISCLOSURE_STATE_KEY,
   SPELL_OVERVIEW_DISCLOSURE_STATE_KEY,
   "dnd.tabletopSpellGroupDisclosure.v1",
+  "dnd.tabletopHintGroupDisclosure.v1",
   CLASS_FEATURE_PROMPT_DISABLED_KEY,
   "dnd.quickBuildDraft.v1",
   POINT_BUY_LAST_APPLIED_KEY,

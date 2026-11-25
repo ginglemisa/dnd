@@ -10,6 +10,7 @@ attunement: true
 use: worn
 hints:
   - panel: skills
+    group: defense
     text: 對法術的豁免有優勢。
 text: |-
   你穿戴這件披肩時，對法術的豁免具有優勢。
