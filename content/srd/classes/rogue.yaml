@@ -133,7 +133,7 @@ features:
   - id: rogue-uncanny-dodge
     level: 5
     name: 直覺閃避
-    hint: {panels: [overview]}
+    hint: {panels: [overview], group: defense}
     pdfMerge: true
     actions:
       - mode: reaction
@@ -150,7 +150,7 @@ features:
   - id: rogue-evasion
     level: 7
     name: 反射閃避
-    hint: {panels: [skills], hideWhenIncapacitated: true}
+    hint: {panels: [skills], hideWhenIncapacitated: true, group: defense}
     summary: 敏捷豁免原可使傷害減半時，成功則不受傷害，失敗則傷害減半。
     pdfMerge: true
     text: |
@@ -208,7 +208,7 @@ features:
   - id: rogue-slippery-mind
     level: 15
     name: 滑溜心智
-    hint: {panels: [skills]}
+    hint: {panels: [skills], group: defense}
     text: |
       獲得**感知豁免**與**魅力豁免**的熟練。
   - level: 15
@@ -226,7 +226,7 @@ features:
   - id: rogue-elusive
     level: 18
     name: 飄忽不定
-    hint: {panels: [overview], hideWhenIncapacitated: true}
+    hint: {panels: [overview], hideWhenIncapacitated: true, group: defense}
     text: |
       除非你陷入[[失能]]，否則任何對你的攻擊檢定都無法具有優勢。
   - id: rogue-epic-boon

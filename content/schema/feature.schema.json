@@ -345,7 +345,8 @@
           "items": { "enum": ["overview", "skills", "spells", "weapons"] },
           "description": "顯示的頁籤：overview 總覽、skills 技能（豁免與檢定）、spells 法術、weapons 動作頁的武器提示。"
         },
-        "hideWhenIncapacitated": { "const": true, "description": "失能時隱藏（例如險境感知、反射閃避）。只影響總覽與技能頁籤。" }
+        "hideWhenIncapacitated": { "const": true, "description": "失能時隱藏（例如險境感知、反射閃避）。只影響總覽與技能頁籤。" },
+        "group": { "enum": ["defense", "ability"], "description": "跑團總覽與技能頁的分組：defense 防禦（豁免優勢、閃避、減傷、免疫這類），ability 能力提醒（省略時）。只影響總覽與技能頁籤，panels 要含 overview 或 skills。" }
       }
     },
     "tableFrame": {

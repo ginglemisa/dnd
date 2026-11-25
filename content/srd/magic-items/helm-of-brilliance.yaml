@@ -10,6 +10,7 @@ attunement: true
 use: worn
 hints:
   - text: 頭盔至少有一顆紅寶石時，火焰傷害抗性。
+    group: defense
 actions:
   - { id: flame, name: 點燃武器, type: magic, text: 頭盔至少有一顆火蛋白石時，讓你手持的一件武器爆出火焰（半徑 10 呎明亮光照、再向外 10 呎微光光照），命中時額外造成 1d6 火焰傷害；附贈動作熄滅。 }
   - { id: daylight, spell: daylight, pool: opals, saveDc: 18 }

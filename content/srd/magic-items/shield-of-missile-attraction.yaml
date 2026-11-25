@@ -9,6 +9,7 @@ attunement: true
 base: { fixed: 盾牌 }
 hints:
   - text: 遠程武器攻擊造成的傷害有抗性。
+    group: defense
   - when: owned
     text: 詛咒：遠程武器攻擊以你 10 呎內的生物為目標時，改以你為目標；移除盾牌也不會結束。
 text: |-

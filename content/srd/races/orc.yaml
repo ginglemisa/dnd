@@ -21,7 +21,7 @@ traits:
     name: 堅韌不屈
     text: HP 降至 0 但未立即死亡時，可改為降至 1 HP。長休後才能再次使用。
     resource: { key: orc-relentless-endurance, uses: 1 }
-    hint: { panels: [overview], summary: 若 HP 被傷害至 0 且沒有即死，可強制 HP=1。 }
+    hint: { panels: [overview], group: defense, summary: 若 HP 被傷害至 0 且沒有即死，可強制 HP=1。 }
 pdf:
   lines:
     - 黑暗視覺120呎

@@ -205,7 +205,7 @@ features:
   - id: monk-evasion
     level: 7
     name: 反射閃避
-    hint: {panels: [skills], hideWhenIncapacitated: true}
+    hint: {panels: [skills], hideWhenIncapacitated: true, group: defense}
     summary: 敏捷豁免原可使傷害減半時，成功則不受傷害，失敗則傷害減半。
     text: |
       你受到允許進行**敏捷豁免**使傷害減半的效應影響時，豁免成功則不受傷害，豁免失敗則只受一半傷害。
@@ -273,7 +273,7 @@ features:
   - id: monk-disciplined-survivor
     level: 14
     name: 千錘百鍊
-    hint: {panels: [skills]}
+    hint: {panels: [skills], group: defense}
     text: |
       你獲得**所有豁免**的熟練。豁免失敗時，可消耗 **1 點專注點**重擲該次豁免，且必須採用新結果。
   - level: 14

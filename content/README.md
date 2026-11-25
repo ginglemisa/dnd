@@ -82,6 +82,7 @@ summary: 你的敏捷豁免有優勢。
 
 - `panels`：`overview`（總覽）、`skills`（技能頁的豁免與檢定）、`spells`（法術頁）、`weapons`（動作頁的武器提示），可寫多個。
 - `hideWhenIncapacitated: true`：失能時隱藏（只影響總覽與技能頁籤）。
+- `group: defense`：總覽與技能頁的分組放「防禦」（豁免優勢、閃避、減傷、免疫這類，例如險境感知、不屈、反射閃避）；沒寫算「能力提醒」。只用於 `panels` 含 `overview` 或 `skills` 的提示（建置檢查）。
 - 選項也可寫 `hint`：勾選該選項時才顯示，標題為選項名稱（例如防守戰術的衝出重圍、多重防禦）。
 - 會依角色數值計算的提示（守護靈氣的豁免加值、黑暗之賜的臨時生命值、元素親和）仍由網站程式產生。
 
@@ -550,7 +551,7 @@ pdf:
 | `choice: true`、`afterChoice` | 在此特質的文字之後顯示血統選擇（表格或各選項小節）；`afterChoice` 是接在表格後的文字。 |
 | `resource` | 跑團資源。`key` 進存檔（列在基準檔）；`uses` 是數字或 `proficiencyBonus`；`recover: { short: all }` 表示短休也全部恢復。`kind: checkboxes` 是角色卡上的勾選框（`container` 為外框 ID，`checkbox` 為勾選框 ID 前綴，`requiresChoice` 表示選了血統才出現）；`kind: inspiration` 是長休獲得英雄激勵。 |
 | `actions` | 跑團按鈕：`key` 進跑團隱藏偏好（列在基準檔，不可改字）、`mode`、`label`、`resource`（資源 `key` 或勾選框的 `container`）、`level`、`className`、`tabletopOnly`、`proficiencyValue`。說明和特質文字不同時寫 `tabletop`；`tabletopSuffix` 空一行接在說明後；需依角色數值計算的說明寫 `behavior`（由 `action-panel.js` 的同名函式產生）。 |
-| `hint` | 跑團提示：`panels`（`overview`／`skills`）與 `summary`，標題為特質名稱。 |
+| `hint` | 跑團提示：`panels`（`overview`／`skills`）與 `summary`，標題為特質名稱。豁免優勢、減傷這類寫 `group: defense`（放「防禦」組，例如矮人體魄），沒寫算「能力提醒」。 |
 | `advantage` | 達到特質等級後永久、無條件有優勢的擲骰（例如侏儒狡黠的 `[智力豁免, 感知豁免, 魅力豁免]`），寫法同職業能力的 `advantage`；只對特定狀態或來源的優勢不寫。 |
 | `spells` | 種族特質給予的法術（例如提夫林的奇術）：`spell` 是法術 ID，`level` 是取得等級，`freeUses` 是免費施展次數；戲法或環階由法術目錄決定。 |
 | `resistances` | 固定的傷害抗性（傷害類型 ID，例如 `poison`），名稱由 `character-rules.js` 的 `getDamageTypeLabel` 決定。 |
@@ -867,6 +868,7 @@ text: |-
 | --- | --- |
 | `panel` | 顯示位置：`overview` 跑團總覽（預設）、`skills` 跑團技能頁籤（有條件的技能加值與優勢、豁免優勢）、`weapon` 武器說明（裝備摘要的那一手、跑團武器卡的備註框；看目標、擲 20、命中後選用或豁免的效果；只用於武器類）。 |
 | `when` | `owned`：持有就顯示（需同調的要已同調），不看裝備位置與穿戴，例如狂戰斧的詛咒。省略時依上面的生效條件。武器說明不寫。 |
+| `group` | 跑團總覽與技能頁的分組：`defense` 放「防禦」（抗性、免疫、豁免優勢這類，例如抗性戒指、法術抗性披肩），沒寫算「能力提醒」。結構化詞和其他內容混在一起的提示（例如矮人腰帶的語言＋黑暗視覺＋抗性）不寫。武器說明不寫（建置檢查）。 |
 | `resistances`、`immunities` | 傷害類型 ID 的清單，顯示為「火焰傷害抗性」「免疫毒素傷害」。 |
 | `darkvision` | 呎數，顯示為「黑暗視覺 60 呎」。 |
 | `languages` | 語言名稱的清單，顯示為「懂矮人語」；不改角色卡的語言欄。 |

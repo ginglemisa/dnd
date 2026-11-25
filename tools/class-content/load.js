@@ -285,6 +285,9 @@ function checkClass(classDef, errors) {
       if (feature.id) claim(featureIds, feature.id, where, "能力 ID");
       (feature.advantage || []).filter(target => !loadRollModeTargets().includes(target))
         .forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID、「先攻」或「力量豁免」等豁免`));
+      // 跑團提示的分組只影響總覽與技能頁（tabletop-mode.js）。
+      [feature, ...(feature.options || [])].filter(item => item.hint?.group && !item.hint.panels.some(panel => panel === "overview" || panel === "skills"))
+        .forEach(item => errors.push(`${where}${item === feature ? "" : ` 選項 ${item.id}`}：hint.group 只用於 panels 含 overview 或 skills 的提示`));
       if (feature.options && !feature.choose) errors.push(`${where}：有 options 時須寫 choose`);
       if (feature.choose && (!feature.options || feature.choose > feature.options.length)) errors.push(`${where}：choose 超過選項數`);
       if ((feature.changeOn || feature.choiceGroup || feature.optionStyle) && !feature.options) errors.push(`${where}：changeOn／choiceGroup／optionStyle 只用於有 options 的能力`);

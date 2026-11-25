@@ -9,6 +9,7 @@ attunement: true
 use: worn
 hints:
   - panel: skills
+    group: defense
     text: 對法術的豁免有優勢。
 actions:
   - { id: turn, name: 反彈法術, type: reaction, text: 你對只以你為目標、沒有效果區域的 7 環以下法術豁免成功時，把法術反彈回施法者，施法者用自己的法術豁免 DC 豁免。 }

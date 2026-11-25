@@ -10,6 +10,7 @@ base: { from: [ 長柄刀, 巨劍, 長劍, 刺劍, 彎刀, 短劍 ] }
 effects: { extraDamage: [ { dice: 1d6, type: cold } ] }
 hints:
   - resistances: [ fire ]
+    group: defense
   - panel: weapon
     text: 冰點以下的溫度中發光；拔出時可熄滅周圍 30 呎內非魔法的火焰（1 小時一次）。
 pools:

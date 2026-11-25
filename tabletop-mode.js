@@ -2498,7 +2498,28 @@
     const hasWitchSight = document.getElementById("class")?.value === "warlock"
       && characterLevel >= 15
       && Boolean(globalScope.hasWarlockInvocation?.("洞幽燭微"));
-    return hasWitchSight ? { label: "真實視覺", value: "30 呎", detail: "來源：魔能祈喚（洞幽燭微）。" } : null;
+    return hasWitchSight ? { label: "真實視覺", value: "30 呎" } : null;
+  }
+
+  // 技能頁「感官」一行（規劃 21.12）：黑暗視覺（取最大）與真實視覺合成「感官：黑暗視覺 120 呎、真實視覺 30 呎。」，
+  // 來源點那一行展開；荒野形態的「形態感官」照舊自己一行。都在「能力提醒」組。
+  function getSensesEntries() {
+    const darkvision = getDarkvisionEntry();
+    const witchSight = getWitchSightEntry();
+    const entries = [];
+    const parts = [];
+    const sources = [];
+    if (darkvision?.label === "形態感官") entries.push(darkvision);
+    else if (darkvision) {
+      parts.push(`黑暗視覺 ${darkvision.value}${darkvision.detail ? `（${darkvision.detail.replace(/。$/u, "")}）` : ""}`);
+      sources.push({ name: "黑暗視覺", text: darkvision.source });
+    }
+    if (witchSight) {
+      parts.push(`真實視覺 ${witchSight.value}`);
+      sources.push({ name: "真實視覺", text: "洞幽燭微（魔能祈喚）" });
+    }
+    if (parts.length) entries.push({ label: "感官", detail: `${parts.join("、")}。`, sources });
+    return entries.map(entry => ({ ...entry, group: "ability" }));
   }
 
   // 種族的傷害抗性（種族內容檔：特質的 resistances 與所選血統的 resistance，例如龍族血統、邪魔遺贈）：[{ type, label: 「矮人（種族）」 }]。
@@ -2510,7 +2531,8 @@
   }
 
   /**
-   * 「抗性」「免疫」：同一種傷害類型只列一行，來源寫在後面（規劃 20.2；3b 起去重並列出來源）。
+   * 「抗性」「免疫」：所有傷害類型合成一行（「抗性：毒素、冷凍、火焰，傷害減半。」），每一種的來源放在 sources，
+   * 點那一行展開（規劃 20.2、21.12）；沒有時回傳 null。
    * 抗性來自種族、職業與子職能力（getClassResistanceSources）、元素親和、效果來源（getActiveEffectValues）與生效中魔法物品的提示；
    * 免疫來自效果來源與魔法物品提示。物品原本的提示照留。
    */
@@ -2533,18 +2555,22 @@
     }
     (globalScope.getActiveEffectValues?.(kind) || []).forEach(item => item.sources.forEach(label => add(item.value, label)));
     (getMagicEffects()?.hints || []).forEach(hint => (hint[kind] || []).forEach(type => add(type, formatSourceLabel("item", hint.label))));
-    return [...byType].map(([type, labels]) => [globalScope.getDamageTypeLabel?.(type), labels]).filter(([label]) => label)
-      .map(([label, labels]) => kind === "resistances"
-        ? { label: "抗性", detail: `${label}傷害減半。`, source: labels.join("、") }
-        : { label: "免疫", detail: `${label}傷害無效。`, source: labels.join("、") });
+    const types = [...byType].map(([type, labels]) => ({ name: globalScope.getDamageTypeLabel?.(type), text: labels.join("、") })).filter(item => item.name);
+    if (!types.length) return null;
+    return {
+      label: kind === "resistances" ? "抗性" : "免疫",
+      detail: `${types.map(item => item.name).join("、")}，${kind === "resistances" ? "傷害減半" : "傷害無效"}。`,
+      sources: types.filter(item => item.text),
+      group: "defense"
+    };
   }
 
-  // 狀態免疫（效果來源的 conditionImmunities）：一行列出全部，來源寫在後面。
+  // 狀態免疫（效果來源的 conditionImmunities）：一行列出全部，每一種的來源放在 sources。
   function getConditionImmunityEntry() {
     const values = globalScope.getActiveEffectValues?.("conditionImmunities") || [];
     if (!values.length) return null;
-    const names = values.map(item => getConditionData().find(condition => condition.key === item.value)?.zh || item.value);
-    return { label: "狀態免疫", detail: `不會陷入${names.join("、")}。`, source: [...new Set(values.flatMap(item => item.sources))].join("、") };
+    const items = values.map(item => ({ name: getConditionData().find(condition => condition.key === item.value)?.zh || item.value, text: item.sources.join("、") }));
+    return { label: "狀態免疫", detail: `${items.map(item => item.name).join("、")}。`, sources: items.filter(item => item.text), group: "defense" };
   }
 
   // 子職能力依目前子職判斷（character-rules.js 的 hasClassFeature，以內容檔的能力 ID）；
@@ -2605,6 +2631,7 @@
 
   // 職業能力的跑團提示：職業內容檔能力（與勾選中的選項）的 hint，panel 為 overview／skills／spells／weapons。
   // 文字取自 summary（沒有時為職業頁段落），依職業頁順序；hideWhenIncapacitated 的提示在失能時隱藏。
+  // 總覽與技能頁的分組看 hint.group（defense 防禦，省略＝能力提醒）。
   function getClassHintEntries(panel) {
     const selectedClass = document.getElementById("class")?.value || "";
     const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
@@ -2616,7 +2643,7 @@
         hints.push({ label: option.name, descriptionId: `${selectedClass}-${option.id.slice(feature.id.length + 1)}`, hint: option.hint });
       });
       return hints.map(({ label, descriptionId, hint }) => getClassOverviewEntry(label, selectedClass, descriptionId,
-        hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}));
+        { group: getHintGroupKey(hint.group), ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) }));
     }).filter(Boolean);
   }
 
@@ -2680,19 +2707,18 @@
     // 每個條目明確指定頁籤（總覽或技能），不依文字內容推斷。
     const inPanel = (entry, summaryPanel) => entry ? { ...entry, summaryPanel } : null;
     const entries = [
-      inPanel(getDarkvisionEntry(), "skills"),
-      inPanel(getWitchSightEntry(), "skills"),
-      // 抗性（種族、職業、元素親和、給予、魔法物品）同一種一行；免疫、狀態免疫放在抗性後面。
-      ...getDamageDefenseEntries("resistances").map(entry => inPanel(entry, "overview")),
-      ...getDamageDefenseEntries("immunities").map(entry => inPanel(entry, "overview")),
+      ...getSensesEntries().map(entry => inPanel(entry, "skills")),
+      // 抗性（種族、職業、元素親和、給予、魔法物品）合成一行；免疫、狀態免疫放在抗性後面。
+      inPanel(getDamageDefenseEntries("resistances"), "overview"),
+      inPanel(getDamageDefenseEntries("immunities"), "overview"),
       inPanel(getConditionImmunityEntry(), "overview")
     ].filter(Boolean);
-    // 種族特質的跑團提示（種族內容檔的 hint）：標題為特質名稱，文字為 raceText 的 hints，頁籤為 hint.panels。
+    // 種族特質的跑團提示（種族內容檔的 hint）：標題為特質名稱，文字為 raceText 的 hints，頁籤為 hint.panels，分組為 hint.group。
     const raceHints = globalScope.getRaceText?.(race)?.hints || {};
     const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
     const racialDefenses = (globalScope.getRaceRules?.(race)?.traits || [])
       .filter(trait => trait.hint && Math.max(level, 1) >= trait.level)
-      .flatMap(trait => trait.hint.panels.map(summaryPanel => ({ label: trait.name, detail: raceHints[trait.id], summaryPanel })));
+      .flatMap(trait => trait.hint.panels.map(summaryPanel => ({ label: trait.name, detail: raceHints[trait.id], summaryPanel, group: getHintGroupKey(trait.hint.group) })));
     return entries.concat(racialDefenses);
   }
 
@@ -2720,23 +2746,24 @@
     return globalScope.formatSignedValue(modifier + auraBonus);
   }
 
-  // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，panel 為 overview 或 skills。
+  // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，panel 為 overview 或 skills，分組為 hint.group。
   // 荒野形態只列穿戴中的魔法護甲與盾牌的提示（getMagicEffects）。
   function getMagicItemHintEntries(panel) {
     return (getMagicEffects()?.hints || [])
       .filter(hint => hint.panel === panel)
-      .map(hint => ({ label: hint.label, detail: hint.detail }));
+      .map(hint => ({ label: hint.label, detail: hint.detail, group: getHintGroupKey(hint.group) }));
   }
 
+  // 技能頁的提示（規劃 21.12 的分組：寫死專長名稱的條目這次不搬，只決定放哪一組）。
   function getDefenseEntries() {
     const entries = getCharacterDefenseEntries().filter(entry => entry.summaryPanel === "skills");
     entries.push(...getClassHintEntries("skills"));
     entries.push(...getMagicItemHintEntries("skills"));
     if (hasCurrentClassFeature("paladin-aura-of-protection")) {
-      entries.push({ label: "守護靈氣", detail: "額外豁免加值已自動計算。", hiddenWhenIncapacitated: true });
+      entries.push({ label: "守護靈氣", detail: "額外豁免加值已自動計算。", hiddenWhenIncapacitated: true, group: "defense" });
     }
     if (hasSelectedFeat("臨陣施法")) {
-      entries.push({ label: "穩住專注", detail: "維持專注的體質豁免有優勢。" });
+      entries.push({ label: "穩住專注", detail: "維持專注的體質豁免有優勢。", group: "defense" });
     }
     const concentration = getConcentrationRollModeEntry();
     if (concentration) entries.push(concentration);
@@ -2757,29 +2784,30 @@
       .map(entry => ({ label: "職業選項", detail: entry.message, warning: true, choiceTarget: entry }));
   }
 
+  // 總覽的提示（規劃 21.12 的分組；職業選項缺項不分組，放在所有組上面）。
   function getOverviewRuleEntries() {
     const entries = getCharacterDefenseEntries().filter(entry => entry.summaryPanel === "overview");
     entries.push(...getClassChoiceAlerts());
     entries.push(...getClassHintEntries("overview"));
     entries.push(...getMagicItemHintEntries("overview"));
     if (hasSelectedFeat("警覺")) {
-      entries.push({ label: "警覺", detail: "擲先攻後，可與指定隊友互換順序。", hiddenWhenIncapacitated: true });
+      entries.push({ label: "警覺", detail: "擲先攻後，可與指定隊友互換順序。", hiddenWhenIncapacitated: true, group: "ability" });
     }
     if (hasSelectedFeat("重甲減傷") && isWearingHeavyArmor()) {
       const proficiencyBonus = getCharacterProficiencyBonus();
       const reduction = proficiencyBonus === null ? "「熟練加值」" : `${proficiencyBonus} 點`;
-      entries.push({ label: "裝甲吸收", detail: `穿重甲被攻擊命中時，受到的揮砍、穿刺、鈍擊傷害減少 ${reduction}。` });
+      entries.push({ label: "裝甲吸收", detail: `穿重甲被攻擊命中時，受到的揮砍、穿刺、鈍擊傷害減少 ${reduction}。`, group: "defense" });
     }
     if (hasSelectedFeat("迅捷步法")) {
-      entries.push({ label: "閃避反擊", detail: "針對你的藉機攻擊有劣勢。" });
+      entries.push({ label: "閃避反擊", detail: "針對你的藉機攻擊有劣勢。", group: "defense" });
     }
     if (hasSelectedFeat("醫療兵")) {
-      entries.push({ label: "醫療兵", detail: "以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。" });
+      entries.push({ label: "醫療兵", detail: "以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。", group: "ability" });
     }
     const warlockDarkOnesBlessing = getWarlockDarkOnesBlessingOverviewEntry();
-    if (warlockDarkOnesBlessing) entries.push(warlockDarkOnesBlessing);
+    if (warlockDarkOnesBlessing) entries.push({ ...warlockDarkOnesBlessing, group: "ability" });
     const paladinAura = getPaladinAuraOverviewEntry();
-    if (paladinAura) entries.push(paladinAura);
+    if (paladinAura) entries.push({ ...paladinAura, group: "defense" });
     return withoutIncapacitatedEntries(entries.filter(Boolean)).concat(getConditionRuleEntries("overview"));
   }
 
@@ -2806,13 +2834,19 @@
       return indexes.map(index => {
         // 提醒前已有狀態名，略去原文開頭的小標；完整原文仍由狀態說明顯示。
         let detail = String(condition.effects[index] || "").replace(/^[^：]{1,16}：/u, "");
+        // 總覽與技能頁把同一個狀態合成一行（mergeConditionEntries）：力竭的標題寫等級，第一句就不再寫「目前力竭 N 級」。
+        const merge = {};
         if (condition.key === "exhaustion") {
           const effects = getExhaustionEffects(combatState.exhaustionLevel);
-          if (index === 0) detail = `目前力竭 ${effects.level} 級；達到 6 級時，你死亡。`;
+          merge.mergedLabel = `${condition.zh} ${effects.level} 級`;
+          if (index === 0) {
+            detail = `目前力竭 ${effects.level} 級；達到 6 級時，你死亡。`;
+            merge.mergedDetail = "達到 6 級時，你死亡。";
+          }
           if (index === 1) detail = `所有 D20 檢定的結果減去 ${effects.d20Penalty}。`;
           if (index === 2) detail = `速度減少 ${effects.speedPenaltyFeet} 呎。`;
         }
-        return { label: condition.zh, detail, negative: true, conditionKey: condition.key };
+        return { label: condition.zh, detail, negative: true, conditionKey: condition.key, ...merge };
       });
     });
   }
@@ -2869,11 +2903,191 @@
     return item;
   }
 
+  // ===== 總覽與技能頁的提示分組（規劃 21.12） =====
+  // 職業選項缺項不分組、放最上面；「狀態警告」固定展開、排第一；「防禦」「能力提醒」可以收合。
+  // 每筆提示的 group 是 "defense" 或 "ability"（沒寫算能力提醒；狀態一律是狀態警告）。內容檔的 hint.group、
+  // 之後自訂專長與子職的跑團提示都直接帶這個欄位接進來。
+  // 收合狀態是裝置偏好（dndStorage，只記收合的組，總覽與技能頁分開記；不進 autosave、JSON、分享，清除紀錄時重置）。
+  const HINT_GROUP_DISCLOSURE_STATE_KEY = "dnd.tabletopHintGroupDisclosure.v1";
+  const HINT_GROUPS = Object.freeze([
+    Object.freeze({ key: "warning", label: "狀態警告", collapsible: false }),
+    Object.freeze({ key: "defense", label: "防禦", collapsible: true }),
+    Object.freeze({ key: "ability", label: "能力提醒", collapsible: true })
+  ]);
+  let hintGroupDisclosure = null;
+  // 合併行的來源展開到哪幾行：只在記憶體（重畫時保留，重新載入就收起）。
+  const expandedHintSources = new Set();
+
+  function getHintGroupKey(group) {
+    return group === "defense" ? "defense" : "ability";
+  }
+
+  function getHintGroupDisclosure() {
+    if (!hintGroupDisclosure) {
+      let saved = null;
+      try { saved = JSON.parse(globalScope.dndStorage?.getItem(HINT_GROUP_DISCLOSURE_STATE_KEY) || "{}"); } catch (_error) {}
+      hintGroupDisclosure = saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+    }
+    return hintGroupDisclosure;
+  }
+
+  function setHintGroupExpanded(key, expanded) {
+    const state = getHintGroupDisclosure();
+    if (expanded) delete state[key];
+    else state[key] = false;
+    try { globalScope.dndStorage?.setItem(HINT_GROUP_DISCLOSURE_STATE_KEY, JSON.stringify(state)); } catch (_error) {}
+  }
+
+  // 同一個狀態的幾行合成一行（「力竭 1 級：達到 6 級時，你死亡；速度減少 5 呎。」）。
+  function mergeConditionEntries(entries) {
+    const merged = [];
+    entries.forEach(entry => {
+      const detail = entry.mergedDetail || entry.detail;
+      const existing = merged.find(item => item.conditionKey === entry.conditionKey);
+      if (existing) existing.details.push(detail);
+      else merged.push({ ...entry, label: entry.mergedLabel || entry.label, details: [detail] });
+    });
+    return merged.map(({ details, ...entry }) => ({
+      ...entry,
+      detail: details.map((text, index) => index < details.length - 1 ? text.replace(/。$/u, "") : text).join("；")
+    }));
+  }
+
+  // 有 sources 的合併行（抗性、免疫、狀態免疫、感官、專注）：整行是按鈕，按了在下面展開每一種的來源；
+  // 行尾是圓框 i，桌機另有滑鼠提示（title）。這幾行原本不能點，沒有其他點擊行為。
+  function createHintSourceRow(entry, page, index) {
+    const rowKey = `${page}:${entry.label}`;
+    const item = document.createElement("div");
+    item.className = "tabletop-defense-summary__item tabletop-hint-row";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "tabletop-hint-row__toggle";
+    button.dataset.hintRow = rowKey;
+    const text = [entry.value, entry.detail].filter(Boolean).join("，");
+    const title = document.createElement("strong");
+    title.textContent = `${entry.label}：`;
+    const icon = document.createElement("span");
+    icon.className = "info-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "i";
+    button.append(title, text, icon);
+    button.title = entry.sources.map(source => `${source.name}：${source.text}`).join("\n");
+    button.setAttribute("aria-label", `${entry.label}：${text}（來源）`);
+
+    const list = document.createElement("dl");
+    list.className = "tabletop-hint-sources";
+    list.id = `tabletop-hint-sources-${page}-${index}`;
+    entry.sources.forEach(source => {
+      const name = document.createElement("dt");
+      name.textContent = source.name;
+      const value = document.createElement("dd");
+      value.textContent = source.text;
+      list.append(name, value);
+    });
+    button.setAttribute("aria-controls", list.id);
+    const applyExpanded = expanded => {
+      button.setAttribute("aria-expanded", String(expanded));
+      list.hidden = !expanded;
+    };
+    applyExpanded(expandedHintSources.has(rowKey));
+    button.addEventListener("click", () => {
+      const expanded = button.getAttribute("aria-expanded") !== "true";
+      applyExpanded(expanded);
+      if (expanded) expandedHintSources.add(rowKey);
+      else expandedHintSources.delete(rowKey);
+    });
+    item.append(button, list);
+    return item;
+  }
+
+  function renderHintGroups(page, section, output, entries) {
+    if (!section || !output) return;
+    section.hidden = entries.length === 0;
+    const focused = output.contains(document.activeElement) ? document.activeElement : null;
+    const focusedGroupKey = focused?.dataset.hintGroupToggle;
+    const focusedRowKey = focused?.dataset.hintRow;
+    const alerts = entries.filter(entry => entry.choiceTarget);
+    const rest = entries.filter(entry => !entry.choiceTarget);
+    const groups = {
+      warning: mergeConditionEntries(rest.filter(entry => entry.negative)),
+      defense: rest.filter(entry => !entry.negative && getHintGroupKey(entry.group) === "defense"),
+      ability: rest.filter(entry => !entry.negative && getHintGroupKey(entry.group) === "ability")
+    };
+    const children = [];
+    if (alerts.length) {
+      const list = document.createElement("div");
+      list.className = "tabletop-defense-summary__list tabletop-hint-alerts";
+      list.append(...alerts.map(createDefenseSummaryItem));
+      children.push(list);
+    }
+    const disclosure = getHintGroupDisclosure();
+    let rowIndex = 0;
+    HINT_GROUPS.forEach(group => {
+      const items = groups[group.key];
+      if (!items.length) return;
+      const wrap = document.createElement("div");
+      wrap.className = `tabletop-hint-group tabletop-hint-group--${group.key}`;
+      wrap.dataset.hintGroup = group.key;
+      const heading = document.createElement("h3");
+      heading.className = "tabletop-hint-group__heading";
+      const list = document.createElement("div");
+      list.className = "tabletop-defense-summary__list";
+      list.id = `tabletop-hint-group-${page}-${group.key}`;
+      list.append(...items.map(entry => entry.sources?.length ? createHintSourceRow(entry, page, rowIndex++) : createDefenseSummaryItem(entry)));
+      // 組名不換行、不被摘要擠壓（窄螢幕收合時摘要用省略號）。
+      const name = document.createElement("span");
+      name.className = "tabletop-hint-group__name";
+      name.textContent = group.label;
+      const count = document.createElement("span");
+      count.className = "tabletop-hint-group__count";
+      count.textContent = String(items.length);
+      if (!group.collapsible) {
+        const label = document.createElement("span");
+        label.className = "tabletop-hint-group__static";
+        label.append(name, count);
+        heading.appendChild(label);
+      } else {
+        const stateKey = `${page}:${group.key}`;
+        const labels = items.map(entry => entry.label);
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "spell-overview-toggle tabletop-hint-group__toggle";
+        toggle.dataset.hintGroupToggle = stateKey;
+        toggle.setAttribute("aria-controls", list.id);
+        const arrow = document.createElement("span");
+        arrow.className = "spell-overview-arrow";
+        arrow.setAttribute("aria-hidden", "true");
+        // 收合時標題接各行標題的摘要（放不下用省略號）。
+        const preview = document.createElement("span");
+        preview.className = "tabletop-hint-group__preview";
+        preview.textContent = labels.join("・");
+        toggle.append(arrow, name, count, preview);
+        const applyExpanded = expanded => {
+          toggle.setAttribute("aria-expanded", String(expanded));
+          toggle.setAttribute("aria-label", expanded ? `${group.label}，${items.length} 項` : `${group.label}，${items.length} 項：${labels.join("、")}`);
+          list.hidden = !expanded;
+        };
+        applyExpanded(disclosure[stateKey] !== false);
+        toggle.addEventListener("click", () => {
+          const expanded = toggle.getAttribute("aria-expanded") !== "true";
+          applyExpanded(expanded);
+          setHintGroupExpanded(stateKey, expanded);
+        });
+        heading.appendChild(toggle);
+      }
+      wrap.append(heading, list);
+      children.push(wrap);
+    });
+    output.replaceChildren(...children);
+    // 重畫後焦點回到原本的收合鈕或合併行。
+    const focusKey = focusedGroupKey ? ["hintGroupToggle", focusedGroupKey] : focusedRowKey ? ["hintRow", focusedRowKey] : null;
+    if (focusKey) {
+      Array.from(output.querySelectorAll("button")).find(button => button.dataset[focusKey[0]] === focusKey[1])?.focus({ preventScroll: true });
+    }
+  }
+
   function renderDefenseSummary() {
-    if (!elements.defenseSummary || !elements.defenseSection) return;
-    const entries = getDefenseEntries();
-    elements.defenseSection.hidden = entries.length === 0;
-    elements.defenseSummary.replaceChildren(...entries.map(createDefenseSummaryItem));
+    renderHintGroups("skills", elements.defenseSection, elements.defenseSummary, getDefenseEntries());
   }
 
   function renderRuleSummary(section, output, entries) {
@@ -2883,7 +3097,7 @@
   }
 
   function renderRuleSummaries() {
-    renderRuleSummary(elements.overviewRuleSection, elements.overviewRuleSummary, getOverviewRuleEntries());
+    renderHintGroups("overview", elements.overviewRuleSection, elements.overviewRuleSummary, getOverviewRuleEntries());
     renderRuleSummary(elements.spellRuleSection, elements.spellRuleSummary, getSpellRuleEntries());
     renderRuleSummary(elements.resourceRuleSection, elements.resourceRuleSummary, getConditionRuleEntries("resources"));
   }
@@ -2953,11 +3167,14 @@
     return true;
   }
 
-  // 專注（維持專注的體質豁免）的優勢、劣勢：技能頁與法術頁的提示一行，來源寫在後面。
+  // 專注（維持專注的體質豁免）的優勢、劣勢：技能頁與法術頁的提示一行。技能頁（分組）點那一行看來源（sources），
+  // 法術頁照舊把來源寫在行尾（source）。
   function getConcentrationRollModeEntry() {
     const effects = getMagicEffects();
     const mark = effects ? getTabletopRollModes(effects).concentration : null;
-    return mark ? { label: "專注", detail: `維持專注的體質豁免有${ROLL_MODE_WORDS[mark.mode]}。`, source: mark.sources.join("、") } : null;
+    if (!mark) return null;
+    const word = ROLL_MODE_WORDS[mark.mode];
+    return { label: "專注", detail: `維持專注的體質豁免有${word}。`, source: mark.sources.join("、"), sources: [{ name: word, text: mark.sources.join("、") }], group: "defense" };
   }
 
   function renderSkills() {

@@ -1111,7 +1111,8 @@
    *   weapons（射手護腕等）與 unarmedStrike 來自裝備著的物品，依那一手的基本款（context.handBases）套用。
    * - abilities：屬性效果 { str: [{ label, itemId, set }｜{ label, itemId, bonus, max }｜{ label, itemId, setBonus, max, from }], … }，
    *   物品生效（已同調；有基本款的要裝備著，沒有基本款的依使用方式；效果寫 when: owned 時持有就算）才列；有效值由 getEffectiveAbilityScore() 計算。
-   * - hints：提示 [{ uid, label, panel, detail, advantage, resistances, immunities, darkvision }]，同一件物品在同一處合成一筆；panel 為 overview 或 skills。
+   * - hints：提示 [{ uid, label, panel, group, detail, advantage, resistances, immunities, darkvision }]，同一件物品在同一處、同一組合成一筆；panel 為 overview 或 skills，
+   *   group 是跑團的分組（內容檔 hint.group：defense 防禦，空字串＝能力提醒）。
    *   resistances、immunities（傷害類型 ID）與 darkvision（呎，沒有是 0）是提示的原值，給跑團合併用，文字照 detail。
    *   有基本款的物品要裝備著（拿在手上或穿著），沒有基本款的依使用方式；hint.when 為 owned 時持有就算。
    * - skills（技能 ID → 加值）、checks（所有屬性檢定）、proficiencyBonus、hitPointsPerLevel：條件同 saves 以外的一般效果
@@ -1184,7 +1185,8 @@
           if (hand) hand.notes.push(detail);
           return;
         }
-        const existing = result.hints.find(item => item.uid === entry.uid && item.panel === panel);
+        const group = hint.group || "";
+        const existing = result.hints.find(item => item.uid === entry.uid && item.panel === panel && item.group === group);
         if (existing) {
           existing.detail += detail;
           existing.advantage.push(...(hint.advantage || []));
@@ -1193,7 +1195,7 @@
           existing.darkvision = Math.max(existing.darkvision, hint.darkvision || 0);
         } else {
           // 結構化的原值（不另外計算，給要合併的讀取端：跑團的抗性、免疫、黑暗視覺取最大）。
-          result.hints.push({ uid: entry.uid, label, panel, detail, advantage: [...(hint.advantage || [])],
+          result.hints.push({ uid: entry.uid, label, panel, group, detail, advantage: [...(hint.advantage || [])],
             resistances: [...(hint.resistances || [])], immunities: [...(hint.immunities || [])], darkvision: hint.darkvision || 0 });
         }
       });

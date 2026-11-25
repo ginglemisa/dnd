@@ -15,7 +15,7 @@ traits:
     name: 矮人體魄
     text: 對抗[[中毒]]狀態的豁免具有優勢，受到的毒素傷害減半。
     resistances: [poison]
-    hint: { panels: [skills], summary: 對中毒狀態的豁免有優勢。 }
+    hint: { panels: [skills], group: defense, summary: 對中毒狀態的豁免有優勢。 }
   - id: dwarven-toughness
     name: 矮人剛毅
     text: HP 上限 +1，之後每升 1 級再 +1。

@@ -99,6 +99,7 @@ function checkHints(hints, at, { item, skills }, errors) {
     if (structured.length && (hint.panel || "overview") !== "overview") errors.push(`${where}：${structured.join("、")} 只放在跑團總覽（panel 省略或 overview）`);
     if (hint.panel === "weapon" && !isWeaponLike(item)) errors.push(`${where}：panel: weapon 只用於武器類`);
     if (hint.panel === "weapon" && hint.when) errors.push(`${where}：武器說明跟著拿在手上的武器，不寫 when`);
+    if (hint.panel === "weapon" && hint.group) errors.push(`${where}：group 只用於跑團總覽與技能頁（panel 省略、overview 或 skills）`);
     (hint.advantage || []).filter(target => target !== "先攻" && !Object.hasOwn(skills, target)).forEach(target => errors.push(`${where}：advantage 的「${target}」不是技能 ID 或「先攻」`));
     if (hint.text && !/[。！？）]$/.test(hint.text)) errors.push(`${where}：text 以句號結尾`);
   });

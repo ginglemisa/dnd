@@ -171,7 +171,8 @@
         "darkvision": { "type": "integer", "minimum": 1, "description": "黑暗視覺呎數（「黑暗視覺 60 呎」）。" },
         "languages": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "懂的語言（「懂矮人語」）；不改角色卡的語言欄。" },
         "advantage": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "無條件有優勢的檢定：技能 ID（character-rules.js 的 CharacterSkillAbilities）或「先攻」。有條件的優勢寫 text。" },
-        "text": { "type": "string", "minLength": 1, "description": "自由文字，以句號結尾。" }
+        "text": { "type": "string", "minLength": 1, "description": "自由文字，以句號結尾。" },
+        "group": { "enum": ["defense", "ability"], "description": "跑團總覽與技能頁的分組：defense 防禦（抗性、免疫、豁免優勢這類），ability 能力提醒（省略時）。panel: weapon 不寫。" }
       }
     },
     "hints": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/hint" } },

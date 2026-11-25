@@ -104,7 +104,7 @@ features:
   - id: druid-natures-ward
     level: 10
     name: 自然守護
-    hint: {panels: [overview]}
+    hint: {panels: [overview], group: defense}
     summary: 你免疫[[中毒]]狀態；依「大地結社法術」目前地貌獲得的傷害抗性列在「抗性」。
     resistancesByChoice:
       control: druid-land

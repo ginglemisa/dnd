@@ -177,7 +177,7 @@ features:
     name: 不屈
     tableName: 不屈（一次使用）
     pdfMerge: true
-    hint: {panels: [skills]}
+    hint: {panels: [skills], group: defense}
     summary: 豁免失敗時，可消耗 1 次不屈重擲這次豁免，並加上等同戰士等級的加值{indomitableBonusText|}；必須採用新的結果。
     resource:
       key: fighter-indomitable

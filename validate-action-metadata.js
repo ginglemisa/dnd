@@ -1646,7 +1646,7 @@ async function verifyEquipmentLoadout(browser, url) {
     await hints(inventoryOf({ uid: "boots", quantity: 1, worn: true, magic: { id: "boots-of-elvenkind" } }));
     await hints(inventoryOf({ uid: "belt", quantity: 1, attuned: true, worn: true, magic: { id: "belt-of-dwarvenkind" } }));
     await page.evaluate(() => TabletopMode.setPanel("skills"));
-    await page.waitForFunction(() => document.querySelector("#tabletop-panel-skills .tabletop-defense-summary__list")?.textContent.includes("矮人腰帶：與矮人、灰矮人互動"));
+    await page.waitForFunction(() => document.getElementById("tabletop-defense-summary")?.textContent.includes("矮人腰帶：與矮人、灰矮人互動"));
     await page.evaluate(() => { TabletopMode.setPanel("overview"); TabletopMode.setMode("sheet"); });
     // 屬性有效值的算法：原值 → 加值（各自夾上限、不會降低）→ 與設定值比（setBonus 加在 from 物品的設定值上）→ 取最高。
     assert.deepEqual(await page.evaluate(() => {
@@ -3790,7 +3790,7 @@ async function verifyConditionEffects(browser, url) {
       document.querySelectorAll("#tabletop-panel-skills .tabletop-saving-throw__value"), item => item.textContent));
     const sheetSaves = () => page.evaluate(() => ["str", "dex", "con", "int", "wis", "cha"].map(key => document.getElementById(`save-${key}`).value));
     const auraHints = () => page.evaluate(() => Array.from(
-      document.querySelectorAll("#tabletop-overview-rule-summary, #tabletop-panel-skills .tabletop-defense-summary__list"),
+      document.querySelectorAll("#tabletop-overview-rule-summary, #tabletop-defense-summary"),
       list => list.textContent.includes("守護靈氣")));
     await page.evaluate(() => { fillSaves(); TabletopMode.applyState({ activeConditions: [] }); TabletopMode.setPanel("skills"); });
     const sheetBase = await sheetSaves();
@@ -5390,9 +5390,10 @@ async function verifyUserFeatChoiceGrants(browser, url) {
     assert.deepEqual(tags, { skills: ["運動", "隱匿"], saves: ["感知"], initiative: "優勢：運動健將（勇士 3 級）、多才多藝（專長）" },
       "the tabletop shows the advantage tags, the champion's own included");
     await page.evaluate(() => TabletopMode.setPanel("overview"));
-    const resistances = () => page.evaluate(() => Array.from(document.getElementById("tabletop-mode").innerText.matchAll(/抗性：\s*([^。\n]*?傷害減半。)/gu), match => match[1]).sort());
+    // 跑團「抗性」合成一行（「抗性：火焰、冷凍，傷害減半。」，規劃 21.12）：拆出每一種傷害類型。
+    const resistances = () => page.evaluate(() => Array.from(document.getElementById("tabletop-mode").innerText.matchAll(/抗性：\s*([^，\n]*)，傷害減半。/gu), match => match[1].split("、")).flat().sort());
     const sorted = list => [...list].sort();
-    assert.deepEqual(await resistances(), sorted(["火焰傷害減半。", "冷凍傷害減半。"]), "each slot's picked damage type is a resistance in the overview");
+    assert.deepEqual(await resistances(), sorted(["火焰", "冷凍"]), "each slot's picked damage type is a resistance in the overview");
     // 跑團按鈕：名稱與說明的 {元素} 代入兩格選的值。
     assert.deepEqual(await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").filter(option => option.key.startsWith("user-feat-"))
       .map(option => [option.label, option.description])), [["火焰、冷凍爆發", "元素抗性：你對火焰、冷凍傷害有抗性，先攻、隱匿、感知豁免有優勢。"]],
@@ -5400,7 +5401,7 @@ async function verifyUserFeatChoiceGrants(browser, url) {
     // 換選擇：抗性跟著換，沒選的那格不給；同一種抗性種族也有時不重複列（矮人的毒素）。
     await page.evaluate(state => applyCharacterWithLibrary({ ...state, race: "dwarf",
       "derived-feat-fighter-level-4-user-pick-resistances-1": "", "derived-feat-fighter-level-6-user-pick-resistances-1": "acid" }), state);
-    assert.deepEqual(await resistances(), sorted(["毒素傷害減半。", "強酸傷害減半。"]), "changing the pick changes the resistance; race resistances stay");
+    assert.deepEqual(await resistances(), sorted(["毒素", "強酸"]), "changing the pick changes the resistance; race resistances stay");
 
     // 效果來源（character-rules.js 的 getActiveEffectSources()）：自訂專長、內容檔專長各一筆，source 的 kind／id／label；
     // 同一種抗性、優勢由兩個專長給時只出現一次（優勢的來源寫在同一個標籤裡）。
@@ -5426,7 +5427,7 @@ async function verifyUserFeatChoiceGrants(browser, url) {
       assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll(".tabletop-skill-value--advantage .tabletop-skill-value__label"), label => label.textContent)),
         ["運動", "隱匿"], "the tabletop shows one advantage tag for the shared target (運動 is the champion's own)");
       await page.evaluate(() => TabletopMode.setPanel("overview"));
-      assert.deepEqual(await resistances(), ["火焰傷害減半。"], "the same resistance from two feats is listed once");
+      assert.deepEqual(await resistances(), ["火焰"], "the same resistance from two feats is listed once");
     } finally {
       await page.evaluate(() => { delete featRules["擒抱者"].grants; });
     }
@@ -5476,15 +5477,51 @@ async function verifyUserGrantDisplays(browser, url) {
     "an ability-check advantage marks the ability and its skills; advantage and disadvantage on stealth cancel out");
 
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
-    // 抗性：毒素由矮人、專長與矮人腰帶給，只列一行並寫出三個來源；免疫、狀態免疫接在抗性後面。
+    // 分組（規劃 21.12）：抗性合成一行（毒素由矮人、專長與矮人腰帶給，只列一次），每一種的來源點那一行展開，
+    // 桌機另有滑鼠提示；免疫、狀態免疫接在抗性後面，都在「防禦」組。
+    const sourceRows = panel => page.evaluate(panel => Array.from(document.querySelectorAll(`#tabletop-panel-${panel} .tabletop-hint-row__toggle`), button => ({
+      group: button.closest(".tabletop-hint-group").dataset.hintGroup, label: button.getAttribute("aria-label"), expanded: button.getAttribute("aria-expanded"),
+      sources: Array.from(button.nextElementSibling.querySelectorAll("dt"), name => `${name.textContent}：${name.nextElementSibling.textContent}`),
+      title: button.title })), panel);
+    assert.deepEqual(await sourceRows("overview"), [
+      { group: "defense", label: "抗性：毒素、火焰，傷害減半。（來源）", expanded: "false",
+        sources: ["毒素：矮人（種族）、夜行者（專長）、矮人腰帶（物品）", "火焰：夜行者（專長）"], title: "毒素：矮人（種族）、夜行者（專長）、矮人腰帶（物品）\n火焰：夜行者（專長）" },
+      { group: "defense", label: "免疫：閃電，傷害無效。（來源）", expanded: "false", sources: ["閃電：夜行者（專長）"], title: "閃電：夜行者（專長）" },
+      { group: "defense", label: "狀態免疫：魅惑、恐慌。（來源）", expanded: "false", sources: ["魅惑：夜行者（專長）", "恐慌：夜行者（專長）"],
+        title: "魅惑：夜行者（專長）\n恐慌：夜行者（專長）" }
+    ], "resistances, immunities and condition immunities are one line each in the defense group, with sources per type");
     const overview = await lines("overview");
-    assert.deepEqual(overview.filter(line => /^(抗性|免疫|狀態免疫)：/u.test(line)), [
-      "抗性：毒素傷害減半。 矮人（種族）、夜行者（專長）、矮人腰帶（物品）",
-      "抗性：火焰傷害減半。 夜行者（專長）",
-      "免疫：閃電傷害無效。 夜行者（專長）",
-      "狀態免疫：不會陷入魅惑、恐慌。 夜行者（專長）"
-    ], "resistances are deduplicated with their sources, immunities follow");
     assert.ok(overview.some(line => line.startsWith("矮人腰帶：毒素傷害抗性；黑暗視覺 60 呎")), "the item's own hint stays");
+    // 組的順序與歸屬：沒寫 group 的提示（勇士「運動健將」、矮人腰帶）在能力提醒；標題寫數量。
+    const groupSummary = panel => page.evaluate(panel => Array.from(document.querySelectorAll(`#tabletop-panel-${panel} .tabletop-hint-group`), group => [
+      group.dataset.hintGroup, group.querySelector(".tabletop-hint-group__count").textContent,
+      Array.from(group.querySelectorAll(":scope > .tabletop-defense-summary__list > .tabletop-defense-summary__item"), item => item.querySelector("strong")?.textContent.replace(/：$/u, ""))]), panel);
+    const overviewGroups = await groupSummary("overview");
+    assert.deepEqual(overviewGroups.map(([key, count]) => [key, count]), [["defense", "3"], ["ability", String(overviewGroups[1]?.[2].length)]], "overview groups: defense then ability");
+    assert.ok(["運動健將", "矮人腰帶"].every(label => overviewGroups[1][2].includes(label)), "hints without a group sit in the ability group");
+    // 點合併行展開來源（真的按鈕：滑鼠與鍵盤都能開關），重畫後保留展開；再按一次收起。
+    const resistanceRow = page.locator("#tabletop-panel-overview .tabletop-hint-row__toggle").first();
+    await resistanceRow.click();
+    assert.deepEqual(await resistanceRow.evaluate(button => [button.getAttribute("aria-expanded"), button.nextElementSibling.hidden, button.nextElementSibling.id === button.getAttribute("aria-controls")]),
+      ["true", false, true], "clicking the merged line shows its sources");
+    await page.evaluate(() => TabletopMode.refresh());
+    assert.equal(await page.locator("#tabletop-panel-overview .tabletop-hint-row__toggle").first().getAttribute("aria-expanded"), "true", "a re-render keeps the sources open");
+    await page.locator("#tabletop-panel-overview .tabletop-hint-row__toggle").first().focus();
+    await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#tabletop-panel-overview .tabletop-hint-row__toggle").first().getAttribute("aria-expanded"), "false", "the keyboard closes the sources");
+    // 收合「防禦」：清單隱藏、標題接摘要；收合狀態記在裝置偏好（只記收合的組，總覽與技能頁分開；清除紀錄會重置），重畫後照舊。
+    const HINT_KEY = "dnd.tabletopHintGroupDisclosure.v1";
+    const defenseToggle = () => page.locator('#tabletop-panel-overview [data-hint-group-toggle="overview:defense"]');
+    await defenseToggle().click();
+    await page.evaluate(() => TabletopMode.refresh());
+    assert.deepEqual(await defenseToggle().evaluate(button => [button.getAttribute("aria-expanded"), button.getAttribute("aria-label"),
+      document.getElementById(button.getAttribute("aria-controls")).hidden, getComputedStyle(button.querySelector(".tabletop-hint-group__preview")).display !== "none",
+      document.activeElement === button]),
+    ["false", "防禦，3 項：抗性、免疫、狀態免疫", true, true, true], "a collapsed group shows a summary, survives a re-render and keeps focus");
+    assert.deepEqual(await page.evaluate(key => [dndStorage.getItem(key), APP_STORAGE_KEYS.includes(key)], HINT_KEY), ['{"overview:defense":false}', true],
+      "only the collapsed group is stored, and clearing records resets it");
+    await defenseToggle().click();
+    assert.equal(await page.evaluate(key => dndStorage.getItem(key), HINT_KEY), "{}", "expanding removes the entry");
     // 速度：第一行步行，第二行小字游泳（等於步行速度）、攀爬。
     assert.deepEqual(await page.evaluate(() => [document.querySelector("#tabletop-speed").firstChild.textContent, document.querySelector("#tabletop-speed .tabletop-speed-extra")?.textContent]),
       ["35 呎", "游泳 35・攀爬 20"], "other movement modes sit on a second line of the speed box");
@@ -5493,10 +5530,15 @@ async function verifyUserGrantDisplays(browser, url) {
       .find(item => item.querySelector(".magic-advantage-tag"))?.querySelector(".tabletop-ability-modifier__label + .magic-advantage-tag")?.title), "優勢：夜行者（專長）");
     // 技能頁：黑暗視覺取最大並寫出各來源；專注的優勢；技能的優勢與劣勢標籤（由力量檢定帶出的寫在滑鼠提示）。
     await page.evaluate(() => TabletopMode.setPanel("skills"));
-    const skills = await lines("skills");
-    assert.equal(skills.find(line => line.startsWith("黑暗視覺")), "黑暗視覺：120 呎 取最大：矮人（種族）120 呎、夜行者（專長）60 呎、矮人腰帶（物品）60 呎",
-      "darkvision takes the largest of race, grants and magic items and lists them");
-    assert.ok(skills.includes("專注：維持專注的體質豁免有優勢。 夜行者（專長）"), "a concentration advantage is listed");
+    // 技能頁：專注（防禦）與「感官」（能力提醒）是合併行，來源點開看；矮人體魄（內容檔 group: defense）在防禦組。
+    assert.deepEqual(await sourceRows("skills"), [
+      { group: "defense", label: "專注：維持專注的體質豁免有優勢。（來源）", expanded: "false", sources: ["優勢：夜行者（專長）"], title: "優勢：夜行者（專長）" },
+      { group: "ability", label: "感官：黑暗視覺 120 呎。（來源）", expanded: "false",
+        sources: ["黑暗視覺：取最大：矮人（種族）120 呎、夜行者（專長）60 呎、矮人腰帶（物品）60 呎"], title: "黑暗視覺：取最大：矮人（種族）120 呎、夜行者（專長）60 呎、矮人腰帶（物品）60 呎" }
+    ], "darkvision takes the largest of race, grants and magic items; a concentration advantage is listed");
+    const skillGroups = await groupSummary("skills");
+    assert.ok(skillGroups.find(([key]) => key === "defense")?.[2].includes("矮人體魄"), "a racial trait tagged defense sits in the defense group");
+    assert.equal(await page.locator('#tabletop-panel-skills [data-hint-group-toggle="skills:defense"]').getAttribute("aria-expanded"), "true", "the skills page keeps its own disclosure state");
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-skill-values .magic-advantage-tag"), tag => [
       tag.closest(".tabletop-skill-value").querySelector(".tabletop-skill-value__label").textContent, tag.firstChild.textContent, tag.title])),
     [["運動", "優勢", "優勢：運動健將（勇士 3 級）、夜行者（專長），力量檢定"], ["察覺", "劣勢", "劣勢：夜行者（專長）"]],
@@ -5510,7 +5552,7 @@ async function verifyUserGrantDisplays(browser, url) {
     assert.equal(await page.evaluate(() => TabletopMode.logic.evaluateDeathSaveRoll(3, { minimum: 8 }).die), 8);
     // 脫下腰帶、改成沒有黑暗視覺的種族：只剩給予的 60 呎，只寫一個來源。
     await page.evaluate(state => { applyCharacterWithLibrary({ ...state, race: "human", hp: "", __inventory: { version: 1, items: [] } }); TabletopMode.applyState({ activeConditions: [] }); TabletopMode.setPanel("skills"); }, base);
-    assert.equal((await lines("skills")).find(line => line.startsWith("黑暗視覺")), "黑暗視覺：60 呎 夜行者（專長）", "one source is just named");
+    assert.deepEqual((await sourceRows("skills")).find(row => row.label.startsWith("感官"))?.sources, ["黑暗視覺：夜行者（專長）"], "one source is just named");
     // 內容檔職業能力與種族特質的優勢在跑團也標（和角色卡圓框 A 同一份來源，寫法相同）；護甲的劣勢只在角色卡。
     // 勇士 3 級「運動健將」（運動、先攻）、侏儒「侏儒狡黠」（智力、感知、魅力豁免）；全身板甲的隱匿劣勢。
     await page.evaluate(state => { applyCharacterWithLibrary({ ...state, race: "gnome", armor: "全身板甲", hp: "", "derived-feat-fighter-level-4": "",

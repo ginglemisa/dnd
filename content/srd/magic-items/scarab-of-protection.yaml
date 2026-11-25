@@ -11,6 +11,7 @@ use: carried
 effects: { ac: 1 }
 hints:
   - panel: skills
+    group: defense
     text: 對法術的豁免有優勢。
 pools:
   - { id: charges, label: 充能, max: 12 }
