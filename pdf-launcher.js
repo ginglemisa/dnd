@@ -49,7 +49,7 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261125-custom-spells");
+      await loadScriptOnce("pdf-field-map.js?v=20261125-effect-sources");
       await loadScriptOnce("pdf-export.js?v=20261125-custom-spells");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
@@ -285,7 +285,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       try {
         await ensurePdfExportReady();
         const {includeAvatar,...chosen}=result;
-        const exportOptions={...chosen,outputMode,avatarDataUrl:result.sheetTemplate==='official'&&includeAvatar?savedAvatar:'',weaponDamageTypeNotes:window.getWeaponDamageTypePdfNotes?.() || {},userGrants:window.UserContent?.getActiveGrants?.() || null,hasSpeedyFeat:window.hasSelectedFeat?.("迅捷步法") === true,abilityScores:getPdfAbilityScores(),...getPdfMagicOptions()};
+        const exportOptions={...chosen,outputMode,avatarDataUrl:result.sheetTemplate==='official'&&includeAvatar?savedAvatar:'',weaponDamageTypeNotes:window.getWeaponDamageTypePdfNotes?.() || {},userGrants:window.getActiveEffectSummary?.() || null,hasSpeedyFeat:window.hasSelectedFeat?.("迅捷步法") === true,abilityScores:getPdfAbilityScores(),...getPdfMagicOptions()};
         await window.preloadPdfExportAssets?.(exportOptions);
         render('progress',nameMeasurement?.shrinks
           ? `角色名稱將以 ${nameMeasurement.fontSize.toFixed(1)} pt 輸出，製作中…`
@@ -635,7 +635,7 @@ async function downloadQuickBuildCompactPdf() {
       englishName: "",
       includeSpellbook: true,
       weaponDamageTypeNotes: window.getWeaponDamageTypePdfNotes?.() || {},
-      userGrants: window.UserContent?.getActiveGrants?.() || null,
+      userGrants: window.getActiveEffectSummary?.() || null,
       hasSpeedyFeat: window.hasSelectedFeat?.("迅捷步法") === true,
       abilityScores: getPdfAbilityScores(),
       ...getPdfMagicOptions(),

@@ -1211,7 +1211,7 @@
       ...(feat.grants && PICK_KEYS.some(key => isPickGrant(feat.grants[key])) ? { picks: PICK_KEYS.filter(key => isPickGrant(feat.grants[key]))
         .map(key => ({ key, label: PICK_LABELS[key], count: feat.grants[key].choose,
           options: pickOptions(feat.grants, key).map(value => ({ value, label: grantValueLabel(key, value) })) })) } : {}),
-      // 熟練給予：讀取端一律經 UserContent.getActiveGrantEntries()，這裡只給專長列判斷要不要顯示武器精通下拉。
+      // 熟練給予：讀取端一律經 character-rules.js 的 getActiveEffectSources()，這裡只給專長列判斷要不要顯示武器精通下拉。
       ...(feat.grants ? { grants: copyState(feat.grants) } : {}),
       // 次數資源：character-rules.js 的 getCharacterResourceSpecs 讀這裡（選了而且可用的專長才出現），休息恢復、資源區與「使用能力」照職業資源。
       ...(feat.resource ? { resource: { key: `${feat.id}-r`, label: feat.resource.label || feat.name, uses: { ...feat.resource.uses },
@@ -1576,8 +1576,8 @@
     return hasContent(state) ? copyState(state) : null;
   }
 
-  // ── 熟練給予：自訂內容目前生效的 grants（專長；之後的子職能力、種族特質也接在這裡） ──
-  // 讀取端（index.html 的護甲訓練、武器熟練、豁免熟練、武器精通，proficiency-check.js 的提醒名額）只讀這一個來源。
+  // ── 專長這個效果來源：自訂專長與內容檔專長目前生效的 grants（character-rules.js 的 getActiveEffectSources() 讀） ──
+  // 讀取端一律經 getActiveEffectSources()／getActiveEffectSummary()／getActiveEffectAdvantages()，不直接讀這裡。
   // 同一個同步流程裡重複讀取時用快取；專長選擇、專長列的選項或自訂內容改變時由呼叫端 invalidateGrants()，下一個 microtask 也會清掉。
   let grantCache = null;
   let computingGrants = false;
@@ -1594,12 +1594,14 @@
   const hasBuiltinFeatGrants = () => Object.keys(globalScope.getAllFeatRules?.() || {}).some(getBuiltinFeatGrants);
 
   /**
-   * 目前生效的每一個來源：[{ source: { kind: "feat", id, name, builtin? }, grants（玩家選的豁免、抗性、優勢已換成選的值，見 resolveGrants）,
+   * 專長這一種效果來源（只給 character-rules.js 的 getActiveEffectSources() 用）：
+   * [{ source: { kind: "feat", id, label, builtin? }, effects（玩家選的豁免、抗性、優勢已換成選的值，見 resolveGrants）,
    *   picks（這一格選的值，{ saves|resistances|advantage: [值…] }，已去掉不在清單上的）, masteries, row }]。
    * 專長只算「選了而且可用」的那幾格（feat-ui.js 的 getFeatUsageEntries），每一格各算一次（可重複取得的專長拿兩次就有兩筆）。
    * 自訂專長的 picks／masteries 是那一格專長方框裡選的值（feat-ui.js 的 getUserFeatRowChoice）；內建專長（內容檔的 grants）標 builtin。
+   * getFeatUsageEntries 判斷資格時會讀護甲訓練而繞回這裡：計算中重入時回傳空陣列（feat-ui.js 的 isFeatChoiceEligible 自己依順序加上）。
    */
-  function getActiveGrantEntries() {
+  function getActiveFeatEffectSources() {
     if (computingGrants) return [];
     if (grantCache) return grantCache;
     if (!state.feats.some(feat => feat.grants) && !hasBuiltinFeatGrants()) return [];
@@ -1610,13 +1612,13 @@
         const feat = byId.get(entry.value);
         if (!feat) {
           const builtin = getBuiltinFeatGrants(entry.value);
-          return builtin ? [{ source: { kind: "feat", id: entry.value, name: entry.value, builtin: true }, grants: copyState(builtin),
+          return builtin ? [{ source: { kind: "feat", id: entry.value, label: entry.value, builtin: true }, effects: copyState(builtin),
             picks: {}, masteries: [], row: entry.row }] : [];
         }
         if (!feat.grants) return [];
         const picked = globalScope.getUserFeatRowChoice?.(entry.row) || { picks: {}, masteries: [] };
         const picks = cleanPicks(feat.grants, picked.picks);
-        return [{ source: { kind: "feat", id: feat.id, name: feat.name }, grants: resolveGrants(feat.grants, picks),
+        return [{ source: { kind: "feat", id: feat.id, label: feat.name }, effects: resolveGrants(feat.grants, picks),
           picks, masteries: picked.masteries, row: entry.row }];
       });
       Promise.resolve().then(invalidateGrants);
@@ -1630,20 +1632,20 @@
   const largerDie = (current, next) => !next ? current : !current || UNARMED_STRIKE_DICE.indexOf(next) > UNARMED_STRIKE_DICE.indexOf(current) ? next : current;
 
   /**
-   * 合併多個來源的 grants（純函式，grants 是 resolveGrants 之後的）：護甲、武器類別、豁免、優勢、抗性取聯集（固定順序），名額相加；
+   * 合併多個效果來源（純函式，entries 是 getActiveEffectSources() 的形狀，只讀 effects；effects 是 resolveGrants 之後的）：護甲、武器類別、豁免、優勢、抗性取聯集（固定順序），名額相加；
    * skills／expertise 只算固定給的技能名稱（技能頁勾 N 項的由 proficiency-check.js 逐來源讀）；
    * expertiseSkills 是可以勾專精的技能（固定給的專精、「技能頁勾」專精的可選範圍、「已熟練改專精」的可選範圍）。
    * 臨時武器熟練任一來源有就有；徒手打擊骰兩種各取最大（unarmedStrike: { dice, freeHandsDice }，沒有時是 null；攻擊列另依來源逐一比較，見 index.html）。
    */
   function summarizeGrants(entries) {
-    const fixed = (entry, key) => Array.isArray(entry.grants[key]) ? entry.grants[key] : [];
+    const fixed = (entry, key) => Array.isArray(entry.effects[key]) ? entry.effects[key] : [];
     const union = (key, universe) => universe.filter(id => entries.some(entry => key === "weapons"
-      ? entry.grants.weapons?.categories?.includes(id) : fixed(entry, key).includes(id)));
-    const total = key => entries.reduce((sum, entry) => sum + (Number.isInteger(entry.grants[key]) ? entry.grants[key] : 0), 0);
+      ? entry.effects.weapons?.categories?.includes(id) : fixed(entry, key).includes(id)));
+    const total = key => entries.reduce((sum, entry) => sum + (Number.isInteger(entry.effects[key]) ? entry.effects[key] : 0), 0);
     const skills = skillNames();
     const sheetRange = value => isPlainObject(value) ? value.from || skills : [];
-    const expertiseSkills = new Set(entries.flatMap(entry => [...fixed(entry, "expertise"), ...sheetRange(entry.grants.expertise),
-      ...(entry.grants.skills?.expertiseIfProficient ? sheetRange(entry.grants.skills) : [])]));
+    const expertiseSkills = new Set(entries.flatMap(entry => [...fixed(entry, "expertise"), ...sheetRange(entry.effects.expertise),
+      ...(entry.effects.skills?.expertiseIfProficient ? sheetRange(entry.effects.skills) : [])]));
     return {
       armor: union("armor", Object.keys(ARMOR_TRAINING)),
       weaponCategories: union("weapons", Object.keys(WEAPON_CATEGORIES)),
@@ -1654,26 +1656,13 @@
       expertise: union("expertise", skills),
       expertiseSkills: skills.filter(skill => expertiseSkills.has(skill)),
       ...Object.fromEntries(Object.keys(COUNT_GRANTS).map(key => [key, total(key)])),
-      improvisedWeapons: entries.some(entry => entry.grants.improvisedWeapons === true),
+      improvisedWeapons: entries.some(entry => entry.effects.improvisedWeapons === true),
       unarmedStrike: entries.reduce((best, entry) => {
-        const strike = entry.grants.unarmedStrike;
+        const strike = entry.effects.unarmedStrike;
         if (!strike) return best;
         return { dice: largerDie(best?.dice || "", strike.dice || ""), freeHandsDice: largerDie(best?.freeHandsDice || "", strike.freeHandsDice || "") };
       }, null)
     };
-  }
-
-  /**
-   * 無條件的檢定優勢與來源：{ 目標（技能名稱、「先攻」、「力量豁免」…）: [來源名稱…] }（角色卡的圓框 A、跑團的「優勢」標籤讀）。
-   */
-  function getActiveAdvantages() {
-    const result = {};
-    getActiveGrantEntries().forEach(entry => (Array.isArray(entry.grants.advantage) ? entry.grants.advantage : []).forEach(target => {
-      result[target] ||= [];
-      const label = `${entry.source.name}（專長）`;
-      if (!result[target].includes(label)) result[target].push(label);
-    }));
-    return result;
   }
 
   /** 自訂專長某一格（或這個專長每一格）選的值代入後的專長說明 HTML；不是自訂專長時回傳 null。 */
@@ -1693,8 +1682,6 @@
       .map(entry => globalScope.getUserFeatRowChoice?.(entry.row)?.picks || {});
     return fillGrantNames(text, feat.grants, picksList);
   }
-
-  const getActiveGrants = () => summarizeGrants(getActiveGrantEntries());
 
   // 每一種玩家選的給予最多幾格：那一種可能的值的總數（豁免 6、抗性 13、優勢＝可選目標的總數）。
   // 「選 N 項」改少後多出來的格子仍保留在存檔裡，所以不照目前的 N 擋。
@@ -3620,9 +3607,7 @@
     fillGrantNames,
     grantItemText,
     GRANT_ITEMS,
-    getActiveGrantEntries,
-    getActiveGrants,
-    getActiveAdvantages,
+    getActiveFeatEffectSources,
     renderFeatDescription,
     fillFeatGrantText,
     invalidateGrants,

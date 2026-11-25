@@ -571,7 +571,7 @@ function meetsUserFeatCondition(condition, armorTraining) {
 }
 
 // context.armorTraining（getFeatUsageEntries 傳入）：判斷到這一格時的護甲訓練，包含排在前面、已可用的自訂專長給的護甲訓練，
-// 不經 UserContent.getActiveGrantEntries()（它本身要讀 getFeatUsageEntries，會繞回來）。省略時讀角色卡目前的護甲訓練。
+// 不經 getActiveEffectSources()（專長來源本身要讀 getFeatUsageEntries，會繞回來）。省略時讀角色卡目前的護甲訓練。
 function isFeatChoiceEligible(value, spec, context = null) {
   const rule = window.getFeatRules?.(value);
   if (!rule) return false;
@@ -1468,7 +1468,7 @@ function syncUserFeatMasteryExclusion() {
 }
 
 /**
- * 這一列專長方框裡選的值（UserContent.getActiveGrantEntries 讀）：
+ * 這一列專長方框裡選的值（user-content.js 的 getActiveFeatEffectSources 讀，經 getActiveEffectSources() 給讀取端）：
  * picks（{ saves|resistances|advantage: [值…] }，只算顯示中、不是「已不在清單」的值）與顯示中的精通武器。
  */
 function getUserFeatRowChoice(row) {

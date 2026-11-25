@@ -4800,7 +4800,7 @@ async function verifyUnarmedStrikes(browser, url) {
       featRules["擒抱者"].grants = { unarmedStrike: { dice: "1d6" }, improvisedWeapons: true };
       try {
         applyCharacterWithLibrary(state);
-        return [document.getElementById("atk-main-dmg").value, UserContent.getActiveGrants().improvisedWeapons];
+        return [document.getElementById("atk-main-dmg").value, getActiveEffectSummary().improvisedWeapons];
       } finally { delete featRules["擒抱者"].grants; }
     }, { ...base, str: "13", "feat-choice-fighter-level-4": "擒抱者" }), ["1d6+1鈍擊", true], "a built-in feat's grants feed the same unarmed die and improvised proficiency");
 
@@ -5220,8 +5220,8 @@ function verifyUserGrantShapes() {
     "a row's picks resolve into the grants");
   assert.deepEqual(plain(resolveGrants(grants, {})), { advantage: ["先攻"], skills: { choose: 2 }, expertise: ["察覺"] }, "nothing picked gives only the fixed grants");
   const summary = plain(summarizeGrants([
-    { grants: { armor: ["heavy"], saves: ["con"], weaponMastery: 1, skills: ["隱匿"], resistances: ["fire"], advantage: ["先攻"] } },
-    { grants: { armor: ["light", "heavy"], weapons: { categories: ["martial"] }, weaponMastery: 2, expertise: ["察覺"], resistances: ["acid", "fire"],
+    { effects: { armor: ["heavy"], saves: ["con"], weaponMastery: 1, skills: ["隱匿"], resistances: ["fire"], advantage: ["先攻"] } },
+    { effects: { armor: ["light", "heavy"], weapons: { categories: ["martial"] }, weaponMastery: 2, expertise: ["察覺"], resistances: ["acid", "fire"],
       skills: { choose: 1, from: ["運動", "體操"], expertiseIfProficient: true } } }
   ]));
   assert.deepEqual(summary, { armor: ["light", "heavy"], weaponCategories: ["martial"], saves: ["con"], advantage: ["先攻"], resistances: ["acid", "fire"],
@@ -5247,7 +5247,7 @@ function verifyUserGrantShapes() {
     ["a 1d7 unarmed die", { unarmedStrike: { dice: "1d7" } }], ["two dice", { unarmedStrike: { dice: "2d4" } }], ["an unarmed number", { unarmedStrike: 6 }]]) {
     assert.equal(normalizeGrants(value), null, `${label} is rejected`);
   }
-  assert.deepEqual(plain(summarizeGrants([{ grants: { unarmedStrike: { dice: "1d6" } } }, { grants: { improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d10" } } }])).unarmedStrike,
+  assert.deepEqual(plain(summarizeGrants([{ effects: { unarmedStrike: { dice: "1d6" } } }, { effects: { improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d10" } } }])).unarmedStrike,
     { dice: "1d6", freeHandsDice: "1d10" }, "each unarmed die takes the largest source");
 }
 
@@ -5360,6 +5360,35 @@ async function verifyUserFeatChoiceGrants(browser, url) {
     await page.evaluate(state => applyCharacterWithLibrary({ ...state, race: "dwarf",
       "derived-feat-fighter-level-4-user-pick-resistances-1": "", "derived-feat-fighter-level-6-user-pick-resistances-1": "acid" }), state);
     assert.deepEqual(await resistances(), sorted(["毒素傷害減半。", "強酸傷害減半。"]), "changing the pick changes the resistance; race resistances stay");
+
+    // 效果來源（character-rules.js 的 getActiveEffectSources()）：自訂專長、內容檔專長各一筆，source 的 kind／id／label；
+    // 同一種抗性、優勢由兩個專長給時只出現一次（優勢的來源寫在同一個標籤裡）。
+    const second = { id: "user-feat-choiceg2", name: "警覺之心", type: "general", grants: { advantage: ["隱匿"], resistances: ["fire"] },
+      effects: [{ name: "警覺", text: "你對火焰傷害有抗性，隱匿有優勢。" }] };
+    await page.evaluate(state => {
+      featRules["擒抱者"].grants = { unarmedStrike: { dice: "1d6" } };
+      applyCharacterWithLibrary(state);
+      TabletopMode.setMode("sheet");
+    }, { class: "fighter", level: "8", race: "human", background: "soldier", str: "13", dex: "14", wis: "12",
+      "feat-choice-fighter-level-4": "user-feat-choiceg1", "feat-choice-fighter-level-6": "擒抱者", "feat-choice-fighter-level-8": "user-feat-choiceg2",
+      "derived-feat-fighter-level-4-user-pick-resistances-1": "fire", __userContent: { ...content, feats: [...content.feats, second] } });
+    try {
+      assert.deepEqual(await page.evaluate(() => getActiveEffectSources().map(({ source, effects }) => [source, Object.keys(effects).sort()])),
+        [[{ kind: "feat", id: "user-feat-choiceg1", label: "多才多藝" }, ["advantage", "resistances"]],
+          [{ kind: "feat", id: "擒抱者", label: "擒抱者", builtin: true }, ["unarmedStrike"]],
+          [{ kind: "feat", id: "user-feat-choiceg2", label: "警覺之心" }, ["advantage", "resistances"]]],
+        "a custom feat and a content feat are each one feat source with their id and label");
+      assert.deepEqual(await page.evaluate(() => getActiveEffectSources().filter(entry => entry.effects.resistances?.length).map(entry => formatEffectSourceLabel(entry.source))),
+        ["多才多藝（專長）", "警覺之心（專長）"], "resistance sources are labelled as feats");
+      assert.equal((await marks()).stealth, "優勢：多才多藝（專長）、警覺之心（專長）", "the same advantage from two feats is one mark listing both sources");
+      await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
+      assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll(".tabletop-skill-value--advantage .tabletop-skill-value__label"), label => label.textContent)),
+        ["隱匿"], "the tabletop shows one advantage tag for the shared target");
+      await page.evaluate(() => TabletopMode.setPanel("overview"));
+      assert.deepEqual(await resistances(), ["火焰傷害減半。"], "the same resistance from two feats is listed once");
+    } finally {
+      await page.evaluate(() => { delete featRules["擒抱者"].grants; });
+    }
     assert.deepEqual(errors, [], "user feat choice grant errors");
   } finally {
     await page.close();

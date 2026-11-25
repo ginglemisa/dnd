@@ -1228,7 +1228,7 @@ async function verifyPdf(page, fieldsOnly) {
         if (training(plain) !== JSON.stringify({ ...armor, [cls === "cleric" ? "heavy" : "medium"]: false }) || plain.weaponsProficiency1 !== "簡易武器") throw new Error(`PDF class option training: ${other} level ${level || "blank"}`);
       }
     }
-    // 自訂專長與專長給的熟練（UserContent.getActiveGrants() 的結果，匯出時以 options.userGrants 傳入）：護甲勾選、盾牌與武器熟練文字，最後接臨時武器。
+    // 自訂專長與專長給的熟練（getActiveEffectSummary() 的結果，匯出時以 options.userGrants 傳入）：護甲勾選、盾牌與武器熟練文字，最後接臨時武器。
     {
       const userGrants = { armor: ["heavy", "shield"], weaponCategories: ["martial"], improvisedWeapons: true };
       const granted = buildPdfFieldPayload({ class: "wizard", level: "4" }, { userGrants });
@@ -10062,7 +10062,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     await select("feat-choice-wizard-level-4", "user-feat-armored1");
     assert.deepEqual(await sheet(), { hit: "+5", warnings: [], saves: ["wis"], con: "+1", badge: "削弱" },
       "the granted martial weapon, medium armor and shield proficiencies count; mastery badges show until one is picked");
-    assert.deepEqual(await page.evaluate(() => [getArmorTrainingProficiencies().has("中甲"), UserContent.getActiveGrants()]),
+    assert.deepEqual(await page.evaluate(() => [getArmorTrainingProficiencies().has("中甲"), getActiveEffectSummary()]),
       [true, { armor: ["medium", "shield"], weaponCategories: ["martial"], saves: [], advantage: [], resistances: [], skills: [], expertise: [], expertiseSkills: [],
         weaponMastery: 1, tools: 0, improvisedWeapons: false, unarmedStrike: null }]);
     assert.deepEqual(await issues(), ["４級專長的披甲：豁免尚未選擇。", "４級專長的披甲：武器精通尚未選完（0/1）。"], "unpicked save and mastery are reminded with the row's place");
@@ -10211,7 +10211,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
       UserContent.replaceLibrary(state.__userContent);
       refreshFeatMenusForContentChange();
       const extra = document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-2");
-      return [extra.hidden, extra.classList.contains("user-feat-select--extra"), UserContent.getActiveGrants().resistances];
+      return [extra.hidden, extra.classList.contains("user-feat-select--extra"), getActiveEffectSummary().resistances];
     }, repeated);
     assert.deepEqual(shrunk, [false, true, ["cold"]], "the extra pick shows as no longer counting and grants nothing");
     assert.deepEqual((await issues()).filter(message => message.includes("不再生效")),
@@ -10219,7 +10219,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     // 多出來的那格要跟著存檔：autosave 重新整理後、JSON 匯入後都還在，照樣標示、不算數、提醒。
     const extraState = () => page.evaluate(() => {
       const extra = document.getElementById("derived-feat-wizard-level-4-user-pick-resistances-2");
-      return extra ? [extra.value, extra.hidden, extra.classList.contains("user-feat-select--extra"), UserContent.getActiveGrants().resistances] : null;
+      return extra ? [extra.value, extra.hidden, extra.classList.contains("user-feat-select--extra"), getActiveEffectSummary().resistances] : null;
     });
     await page.evaluate(() => saveAllFields());
     const extraJson = await page.evaluate(() => collectJsonExportText().text);
