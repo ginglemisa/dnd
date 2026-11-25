@@ -114,14 +114,21 @@
     return Boolean(globalScope.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   }
 
-  // 法術卷軸可記載任一職業清單上的戲法或 1 環法術。
+  // 法術卷軸可記載任一職業清單上的戲法或 1 環法術（含自創法術，排在最後）。自創法術換了就重算。
+  let spellOptionsRevision = -1;
   function getSpellOptions(level) {
+    const revision = globalScope.SpellCatalog?.getUserSpellRevision?.() ?? 0;
+    if (revision !== spellOptionsRevision) {
+      spellOptionsRevision = revision;
+      spellOptionsByLevel = null;
+    }
     spellOptionsByLevel ??= new Map();
     if (!spellOptionsByLevel.has(level)) {
       const catalog = globalScope.SpellCatalog;
+      const isUser = spell => spell.source === "user";
       const spells = (catalog?.getAllSpells?.() || [])
         .filter(spell => spell.level === level && catalog.getClassIds(spell.spellId).length)
-        .sort((a, b) => a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
+        .sort((a, b) => Number(isUser(a)) - Number(isUser(b)) || a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
       spellOptionsByLevel.set(level, spells);
     }
     return spellOptionsByLevel.get(level);
@@ -296,7 +303,7 @@
       const placeholder = createElement("option", "", "選擇法術…");
       placeholder.value = "";
       spellSelect.replaceChildren(placeholder, ...getSpellOptions(item.spellLevel).map(spell => {
-        const option = createElement("option", "", spell.nameZh);
+        const option = createElement("option", "", spell.source === "user" ? `${spell.nameZh}(自創)` : spell.nameZh);
         option.value = spell.spellId;
         return option;
       }));

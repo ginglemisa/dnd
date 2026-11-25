@@ -2613,128 +2613,221 @@ async function verifyPdfSpellbookOptions(page) {
   console.log("PDF spellbook option: yes/no in both formats, exporter/notes mapping, and quick-build default passed.");
 }
 
+// 刪除自創法術後，能力自選（魔法學徒）的選擇照留：選單多一個停用的「找不到的自創法術（舊資料）」選著它，不清值、不觸發 change；
+// autosave、重新整理、換等級都還在；作品回來（例如從 JSON 檔加入）就恢復成原本的名稱。
+async function verifyMissingCustomSpellChoices(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1100, height: 850 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  const FIELD = "derived-feat-background-magic-initiate-level-1";
+  const work = { spellId: "custom-spell-lost", nameZh: "會被刪的法術", level: 1, school: "防護", castingTime: "action", castingTimeText: "", ritual: false,
+    rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: false, material: false, materials: "", duration: "instant", durationText: "",
+    concentration: false, description: "說明", classes: ["cleric"] };
+  try {
+    await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+    await page.goto(url);
+    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
+    await page.evaluate(spell => UserContent.replaceLibrary({ version: 1, feats: [], spells: [spell] }), work);
+    await apply(page, modern({ class: "wizard", level: "1", int: "16", background: "acolyte" }));
+    const select = page.locator(`#${FIELD}`);
+    await page.evaluate(([field, id]) => { const node = document.getElementById(field); node.value = id; node.dispatchEvent(new Event("change", { bubbles: true })); }, [FIELD, work.spellId]);
+    await page.waitForFunction(id => SpellManagement.getSourceEntries().some(entry => entry.spellId === id), work.spellId);
+    const view = () => page.evaluate(field => {
+      const node = document.getElementById(field);
+      const option = node.selectedOptions[0];
+      return { value: node.value, text: option?.textContent || "", disabled: option?.disabled === true, saved: collectStateObject()[field] };
+    }, FIELD);
+    const kept = { value: work.spellId, text: "找不到的自創法術（舊資料）", disabled: true, saved: work.spellId };
+    let changes = 0;
+    await select.evaluate(node => node.addEventListener("change", () => { window.missingChoiceChanges = (window.missingChoiceChanges || 0) + 1; }));
+    // 刪除（和總覽刪除一樣經 UserContent.removeSpell，選單隨法術目錄重畫）。
+    await page.evaluate(id => UserContent.removeSpell(id), work.spellId);
+    await page.waitForFunction(field => document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell === "true", FIELD);
+    assert.deepEqual(await view(), kept, "deleting the work keeps the ability choice as an old-data option");
+    changes = await page.evaluate(() => window.missingChoiceChanges || 0);
+    assert.equal(changes, 0, "keeping the missing value fires no change");
+    assert.equal(await page.evaluate(id => SpellManagement.getSheetEntries({ availableOnly: true }).some(entry => entry.spellId === id), work.spellId), false,
+      "a missing custom spell is not castable");
+    await page.evaluate(() => saveAllFields());
+    assert.equal(await page.evaluate(field => JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))[field], FIELD), work.spellId, "autosave keeps the value");
+    await page.reload();
+    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && !autosaveRestoreBlocked);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); showTab("spells"); });
+    assert.deepEqual(await view(), kept, "a reload keeps the old-data option");
+    // 換等級（選單重算）也還在。
+    await page.evaluate(() => { const level = document.getElementById("level"); level.value = "3"; level.dispatchEvent(new Event("change", { bubbles: true })); });
+    await page.waitForTimeout(200);
+    assert.deepEqual(await view(), kept, "changing level keeps the old-data option");
+    // 作品回來就恢復名稱；玩家改選別的才換掉。
+    // 「存回去」（另一個分頁刪了時）同樣寫回原編號、重畫選單。
+    await page.evaluate(spell => UserContent.saveSpell(spell, spell.spellId, { restore: true }), work);
+    await page.waitForFunction(field => !document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell, FIELD);
+    assert.match((await view()).text, /^會被刪的法術\(自創\)/u, "the original name comes back with the work");
+    await page.evaluate(field => { const node = document.getElementById(field); node.value = "bless"; node.dispatchEvent(new Event("change", { bubbles: true })); }, FIELD);
+    assert.equal((await view()).value, "bless");
+    assert.deepEqual(errors, []);
+    console.log("Missing custom spells in ability choices: delete keeps the value as a disabled old-data option, no change event, autosave/reload/level change, restored work and player re-pick passed.");
+  } finally { await context.close(); }
+}
+
+// 自創法術（第 2 步）：舊的跑團偏好自創法術本機搬家（成功、失敗、重做）、轉換表五種狀態、準備視窗與名額、額外法術（舊資料）的移除、
+// 手動管理、法師法術書、能力自選（魔法學徒）與免費次數、PDF、JSON 與分享。
 async function verifyCustomSpellPreparation(browser, url) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 850 }, reducedMotion: "reduce" });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
+  const PREFS = "dnd.tabletopActionPreferences.v1";
+  const base = { version: 1, level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: true,
+    rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: true, materials: "水晶",
+    duration: "minute", durationText: "", concentration: true, description: "造成 2d6 傷害", hidden: false };
+  const legacySpells = [
+    { ...base, spellId: "custom-spell-tt", nameZh: "僅跑團" },
+    { ...base, spellId: "custom-spell-perm", nameZh: "永久自創", level: 4, showOnSheet: true, hidden: true },
+    { ...base, spellId: "custom-spell-count", nameZh: "計數自創", showOnSheet: true, countsAsPrepared: true },
+    { ...base, spellId: "custom-spell-cantrip", nameZh: "計數戲法", level: 0, showOnSheet: true, countsAsPrepared: true },
+    { ...base, spellId: "custom-spell-hidden", nameZh: "藏起來", hidden: true },
+    { ...base, spellId: "custom-spell-same", nameZh: "護盾術", showOnSheet: true }];
+  const autosave = { ...modern({ class: "wizard", level: "1", int: "16" }), __saveVersion: 4,
+    __wizardSpellbook: { version: 2, spellIds: [], wizardSpellIds: [], manualSpellIds: [] } };
   try {
+    // 第一次開頁：內容庫寫不進去（搬家失敗），跑團偏好與角色存檔都不動，下次開頁重做。
+    await page.addInitScript(({ prefsKey, prefs, save }) => {
+      if (!sessionStorage.getItem("custom-move-seeded")) {
+        sessionStorage.setItem("custom-move-seeded", "1");
+        localStorage.setItem(prefsKey, JSON.stringify(prefs));
+        localStorage.setItem("dndchar_autosave_v1", JSON.stringify(save));
+        localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
+        sessionStorage.setItem("custom-move-fail", "1");
+      }
+      if (sessionStorage.getItem("custom-move-fail")) {
+        const original = Storage.prototype.setItem;
+        Storage.prototype.setItem = function setItem(key, value) {
+          if (key === "dnd.userContentLibrary.v1") throw new Error("quota");
+          return original.call(this, key, value);
+        };
+      }
+    }, { prefsKey: PREFS, prefs: { version: 1, customActions: [], hiddenKeys: [], notes: "", customSpells: legacySpells }, save: autosave });
     await page.goto(url);
-    await apply(page, modern({ class: "wizard", level: "1" }));
-    const records = await page.evaluate(() => {
-      const base = { nameZh: "僅跑團", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: true,
-        rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: true, materials: "水晶",
-        duration: "minute", durationText: "", concentration: true, description: "造成 2d6 傷害", hidden: false };
-      return [base, { ...base, nameZh: "永久自創", level: 4, showOnSheet: true },
-        { ...base, nameZh: "計數自創", showOnSheet: true, countsAsPrepared: true },
-        { ...base, nameZh: "計數戲法", level: 0, showOnSheet: true, countsAsPrepared: true }]
-        .map(values => TabletopMode.saveCustomTabletopSpell("", values).spell);
-    });
-    const [local, permanent, prepared, cantrip] = records;
-    const sheetName = record => page.locator(`[data-spell-read="${record.spellId}"]`);
-    await sheetName(permanent).waitFor();
-    assert.equal(await sheetName(local).count(), 0);
-    assert.deepEqual(await page.evaluate(() => SpellManagement.getPreparationCounts()), { cantrips: 1, prepared: 1 });
-    await sheetName(permanent).click();
-    await page.getByRole("dialog", { name: permanent.nameZh, exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
-    assert.equal(await sheetName(permanent).evaluate(node => document.activeElement === node), true);
+    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
+    const failed = await page.evaluate(key => ({ prefs: JSON.parse(localStorage.getItem(key)).customSpells?.length,
+      library: UserContent.getSpells().length, save: JSON.parse(localStorage.getItem("dndchar_autosave_v1")).__saveVersion }), PREFS);
+    assert.deepEqual(failed, { prefs: legacySpells.length, library: 0, save: 4 }, "a failed move leaves preferences and autosave untouched");
+    await page.evaluate(() => sessionStorage.removeItem("custom-move-fail"));
+    await page.reload();
+    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
+    const moved = await page.evaluate(key => {
+      const save = JSON.parse(localStorage.getItem("dndchar_autosave_v1"));
+      return { prefs: Object.hasOwn(JSON.parse(localStorage.getItem(key)), "customSpells"),
+        library: UserContent.getSpells().map(spell => [spell.spellId, spell.nameZh, spell.classes.length]),
+        entries: save.__spellManagement.entries.map(entry => [entry.spellId, entry.spellClass]),
+        legacy: save.__spellManagement.legacyCustomSpellIds, book: save.__wizardSpellbook.wizardSpellIds, version: save.__saveVersion,
+        counts: SpellManagement.getPreparationCounts() };
+    }, PREFS);
+    assert.deepEqual(moved, {
+      prefs: false,
+      library: legacySpells.map(spell => [spell.spellId, spell.nameZh === "護盾術" ? "護盾術(2)" : spell.nameZh, 8]),
+      entries: [["custom-spell-count", "wizard"], ["custom-spell-cantrip", "wizard"]],
+      legacy: ["custom-spell-tt", "custom-spell-perm", "custom-spell-same"],
+      book: ["custom-spell-count"], version: 5, counts: { cantrips: 1, prepared: 1 }
+    }, "local move: library (all casting classes, built-in name numbered), prepared, legacy extras and wizard book");
+    // 重做也沒關係：再搬一次（例如舊分頁把 customSpells 寫回跑團偏好）不會多出作品或選擇。
+    await page.evaluate(([key, spells]) => { const prefs = JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify({ ...prefs, customSpells: spells })); },
+      [PREFS, legacySpells]);
+    await page.reload();
+    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
+    assert.deepEqual(await page.evaluate(() => [UserContent.getSpells().length, SpellManagement.getPlayerEntries().length,
+      SpellManagement.getLegacySpellIds().length, Spellbook.getState().wizardSpellIds.length]), [legacySpells.length, 2, 3, 1], "the move is idempotent");
+    await page.evaluate(() => { document.getElementById("legal-modal").style.display = "none"; TabletopMode.setMode("sheet"); showTab("spells"); });
+    const sheetName = id => page.locator(`[data-spell-read="${id}"]`);
+    await sheetName("custom-spell-perm").waitFor();
+    assert.equal(await sheetName("custom-spell-hidden").count(), 0, "hidden-only spells only enter the library");
+    assert.match(await sheetName("custom-spell-perm").locator("xpath=..").innerText(), /永久自創\s*\[舊\]/);
+    await sheetName("custom-spell-perm").click();
+    await page.getByRole("dialog", { name: "永久自創", exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
+    assert.equal(await sheetName("custom-spell-perm").evaluate(node => document.activeElement === node), true);
+    // 準備視窗：自創法術排在該環最後、名稱加「(自創)」，和內建法術一樣勾選、算名額；額外法術（舊資料）在最上面，取消勾選後儲存就移除。
     await page.locator("#spell-prepare").click();
     const picker = pickerDialog(page);
-    const source = picker.locator(".spell-prepared-source").filter({ has: page.locator(`[data-spell-id="${permanent.spellId}"]`) });
-    assert.equal(await source.locator("input").isChecked(), true);
-    assert.equal(await source.locator("input").isDisabled(), true);
-    assert.equal(await picker.locator(`.spell-prepared-source [data-spell-id="${prepared.spellId}"]`).count(), 0);
     await picker.getByRole("combobox", { name: "篩選環階" }).selectOption("1");
-    const preparedCheck = picker.locator(`.spell-picker-option input[value="${prepared.spellId}"]`);
-    assert.equal(await preparedCheck.isChecked(), true);
-    assert.equal(await preparedCheck.isDisabled(), true);
-    assert.equal(await picker.locator(".spell-picker-option").last().locator("input").inputValue(), prepared.spellId);
-    await picker.locator(`[data-spell-id="${prepared.spellId}"]`).click();
-    await page.getByRole("dialog", { name: prepared.nameZh, exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
-    assert.equal(await picker.isVisible(), true, "nested custom reader preserves picker");
-    assert.equal(await picker.getByRole("combobox", { name: "篩選環階" }).inputValue(), "1");
-    await picker.getByRole("button", { name: "取消", exact: true }).click();
-    const added = await page.evaluate(() => {
-      const ids = ["light", "mage-hand", "magic-missile", "shield", "mage-armor"];
-      return ids.map(id => SpellManagement.addPlayerSpell(id));
-    });
-    assert.deepEqual(added, [true, true, true, true, true]);
-    assert.deepEqual(await page.evaluate(() => SpellManagement.getPreparationCounts()), { cantrips: 3, prepared: 4 });
-    assert.equal(await page.evaluate(() => SpellManagement.addPlayerSpell("sleep")), false, "custom spell reserves a real preparation slot");
-    assert.equal(await page.evaluate(() => SpellManagement.addPlayerSpell("ray-of-frost")), false, "custom cantrip reserves a cantrip slot");
-    await page.locator("#spell-prepare").click();
-    assert.match(await picker.locator(".spell-prepared-draft-counts").innerText(), /戲法 3／3.*4／4/);
-    await picker.getByRole("button", { name: "清空準備", exact: true }).click();
-    assert.match(await picker.locator(".spell-prepared-draft-counts").innerText(), /戲法 3／3.*1／4/);
+    assert.equal(await picker.locator(".spell-picker-option").last().locator("input").inputValue(), "custom-spell-same");
+    assert.equal(await picker.locator('.spell-picker-option input[value="custom-spell-count"]').isChecked(), true);
+    assert.equal(await picker.locator('.spell-picker-option input[value="custom-spell-count"]').isDisabled(), false, "custom spells are ordinary choices");
+    assert.match(await picker.locator('.spell-picker-option', { has: page.locator('input[value="custom-spell-count"]') }).innerText(), /計數自創\(自創\)/);
+    const legacyRow = id => picker.locator(".spell-prepared-source").filter({ has: page.locator(`[data-spell-id="${id}"]`) });
+    assert.match(await picker.locator(".spell-prepared-sources").innerText(), /額外法術（舊資料）/);
+    assert.equal(await legacyRow("custom-spell-perm").locator("input").isDisabled(), false);
+    await legacyRow("custom-spell-perm").locator("input").uncheck();
     await picker.getByRole("button", { name: "儲存", exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => SpellManagement.getPreparationCounts()), { cantrips: 3, prepared: 1 });
-    await page.evaluate(id => {
-      const record = TabletopMode.getTabletopActionPreferences().customSpells.find(item => item.spellId === id);
-      TabletopMode.saveCustomTabletopSpell(id, { ...record, countsAsPrepared: true, hidden: true });
-    }, permanent.spellId);
-    assert.equal(await sheetName(permanent).isVisible(), true, "tabletop hiding does not hide sheet spell");
-    assert.equal(await page.evaluate(() => SpellManagement.getPreparationCounts().prepared), 2, "higher-level custom spell counts regardless of class access");
+    assert.deepEqual(await page.evaluate(() => SpellManagement.getLegacySpellIds()), ["custom-spell-tt", "custom-spell-same"]);
+    assert.equal(await sheetName("custom-spell-perm").count(), 0);
+    // 名額：自創法術占一個準備名額；不在職業清單（只給牧師）的法術不能準備。
+    await page.evaluate(() => UserContent.saveSpell({ nameZh: "牧師專用", level: 1, school: "防護", castingTime: "action", castingTimeText: "", ritual: false,
+      rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: false, material: false, materials: "", duration: "instant", durationText: "",
+      concentration: false, description: "只有牧師能準備", classes: ["cleric"] }));
+    const clericOnly = await page.evaluate(() => UserContent.getSpells().find(spell => spell.nameZh === "牧師專用").spellId);
+    assert.equal(await page.evaluate(id => SpellManagement.addPlayerSpell(id), clericOnly), false, "class list limits automatic preparation");
+    assert.equal(await page.evaluate(id => SpellManagement.getAvailabilityReason({ spellId: id, spellClass: "wizard" }), clericOnly), "目前職業法表不包含此法術。");
+    // 手動管理：照職業清單列出所有環階的自創法術。
     await page.evaluate(() => SpellManagement.setManual(true, { confirm: false }));
     await page.locator("#spell-prepare").click();
-    assert.equal(await picker.locator("#manual-spell-management").isChecked(), true);
-    assert.equal(await picker.locator(".spell-prepared-count-summary").isHidden(), true, "manual mode hides automatic counts");
     await picker.getByRole("combobox", { name: "篩選環階" }).selectOption("4");
-    assert.equal(await picker.locator(`input[value="${permanent.spellId}"]`).isDisabled(), true);
-    await picker.getByRole("button", { name: "儲存", exact: true }).click();
-    assert.equal(await page.evaluate(() => JSON.stringify(SpellManagement.getState()).includes("custom-spell-")), false, "manual conversion does not absorb custom records");
+    assert.equal(await picker.locator('.spell-picker-option input[value="custom-spell-perm"]').isDisabled(), false, "manual mode lists every ring");
+    await picker.getByRole("button", { name: "取消", exact: true }).click();
     await page.evaluate(() => SpellManagement.setManual(false, { confirm: false }));
+    // 法師法術書：法師法表上的一環以上自創法術能寫進法術書。
+    assert.equal(await page.evaluate(() => Spellbook.canWriteSpell("custom-spell-tt")), true);
+    assert.equal(await page.evaluate(id => Spellbook.canWriteSpell(id), clericOnly), false);
+    const preparedState = await page.evaluate(() => collectStateObject());
+    // 能力自選（魔法學徒，牧師法表）：選得到自創法術，免費次數照算。
+    await apply(page, { ...modern({ class: "wizard", level: "1", int: "16", background: "acolyte" }) });
+    const magicInitiate = page.locator("#derived-feat-background-magic-initiate-level-1");
+    assert.equal(await magicInitiate.locator(`option[value="${clericOnly}"]`).count(), 1, "ability choices list custom spells");
+    assert.equal(await magicInitiate.locator(`option[value="${clericOnly}"]`).innerText(), "牧師專用(自創)");
+    await page.evaluate(id => {
+      const select = document.getElementById("derived-feat-background-magic-initiate-level-1");
+      select.value = id; select.dispatchEvent(new Event("change", { bubbles: true }));
+    }, clericOnly);
+    await page.waitForFunction(id => SpellManagement.getSourceEntries().some(entry => entry.spellId === id), clericOnly);
+    const sourceView = await page.evaluate(id => {
+      const entry = SpellManagement.getSourceEntries().find(item => item.spellId === id);
+      return { free: getFreeSpellUseSpec(entry)?.count || 0, usage: TabletopCustomSpells.getUsageLabels(id),
+        tabletop: TabletopSpells.getSelectedSpellEntries().some(item => item.spellId === id && item.customSpell) };
+    }, clericOnly);
+    assert.deepEqual(sourceView, { free: 1, usage: ["魔法學徒"], tabletop: true }, "free uses and tabletop entry for an ability-chosen custom spell");
+    // PDF：從角色選的法術讀（額外法術也列），作品不進存檔。
+    await apply(page, preparedState);
+    await page.addScriptTag({ url: new URL("pdf-field-map.js", url).href });
+    const pdf = await page.evaluate(() => JSON.stringify(buildPdfFieldPayload(collectStateObject())));
+    assert.match(pdf, /計數自創/);
+    assert.match(pdf, /計數戲法/);
+    assert.match(pdf, /僅跑團/);
+    assert.doesNotMatch(pdf, /藏起來|牧師專用/);
+    // JSON：完整備份帶整個內容庫；autosave 與法術記憶不帶作品（只記編號）。
     await page.evaluate(() => saveAllFields());
     const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
-    assert.equal(exported.__tabletopActionPreferences.customSpells.length, 4);
-    assert.equal(await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1").includes("custom-spell-")), false);
-    assert.equal(await page.evaluate(() => (dndStorage.getItem("dnd.spellManagementMemories.v1") || "").includes("custom-spell-")), false);
-    await page.goto(url);
-    await page.evaluate(() => { document.getElementById("legal-modal").style.display = "none"; TabletopMode.setMode("sheet"); showTab("spells"); });
-    await sheetName(permanent).waitFor();
-    assert.deepEqual(await page.evaluate(() => SpellManagement.getPreparationCounts()), { cantrips: 3, prepared: 2 });
-    await page.addScriptTag({ url: new URL("pdf-field-map.js", url).href });
-    const pdf = await page.evaluate(() => {
-      const state = collectStateObject();
-      const spells = TabletopCustomSpells.getPdfSpells();
-      return { custom: spells, plain: buildPdfFieldPayload(state),
-        official: buildPdfFieldPayload(state, { sheetTemplate: "official", customSpells: spells }),
-        shared: buildPdfFieldPayload(state, { customSpells: spells }) };
-    });
-    assert.equal(pdf.custom.length, 3);
-    for (const payload of [pdf.official, pdf.shared]) {
-      assert.match(JSON.stringify(payload), /永久自創/);
-      assert.match(JSON.stringify(payload), /計數自創/);
-      assert.doesNotMatch(JSON.stringify(payload), /僅跑團/);
-    }
-    assert.doesNotMatch(JSON.stringify(pdf.plain), /永久自創|計數自創/, "PDF mapping never implicitly reads local spells");
-    // A real JSON import clears the previous character before restoring these definitions.
-    await page.evaluate(id => TabletopMode.removeCustomTabletopSpell(id), prepared.spellId);
-    const owner = new URL(url); owner.searchParams.set("analytics", "owner");
-    await page.evaluate(url => history.replaceState(null, "", url), owner.href);
-    await Promise.all([page.waitForEvent("load"), page.setInputFiles("#import-json-file", {
-      name: "custom-preparation.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported))
-    })]);
-    await page.waitForFunction(() => !autosaveClearing && !sessionStorage.getItem("dnd.pendingJsonImport.v1"));
-    assert.equal(await page.evaluate(() => SpellManagement.getPreparationCounts().prepared), 2);
-    const localView = await page.evaluate(() => ({ counts: SpellManagement.getPreparationCounts(), pdf: TabletopCustomSpells.getPdfSpells().length,
-      sheet: document.querySelectorAll('[data-spell-read^="custom-spell-"]').length }));
+    assert.equal(exported.__userContent.spells.length, legacySpells.length + 1);
+    assert.equal(await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1").includes("造成 2d6 傷害")), false);
+    assert.equal(await page.evaluate(() => (dndStorage.getItem("dnd.spellManagementMemories.v1") || "").includes("造成 2d6 傷害")), false);
+    // 分享：只帶用到的作品；看的人看得到、能用，但不能新增、修改或刪除，也不寫自己的內容庫。
+    const localView = await page.evaluate(() => ({ counts: SpellManagement.getPreparationCounts(),
+      sheet: document.querySelectorAll('[data-spell-read^="custom-spell-"]').length, shared: collectShareState().__userContent.spells.map(spell => spell.spellId).sort() }));
+    assert.deepEqual(localView.shared, ["custom-spell-cantrip", "custom-spell-count", "custom-spell-same", "custom-spell-tt"], "share carries only used spells");
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     await page.goto(`${url}${hash}`);
     await page.waitForFunction(() => window.SHARE_MODE === true && !autosaveSuspended);
-    // 自創法術隨分享連結帶入：看的人能看能用，但不能新增、修改或刪除。
     assert.equal(await page.locator('[data-spell-read^="custom-spell-"]').count(), localView.sheet, "shared custom spells show on the sheet");
     assert.deepEqual(await page.evaluate(() => SpellManagement.getPreparationCounts()), localView.counts);
-    assert.equal(await page.evaluate(() => TabletopCustomSpells.getPdfSpells().length), localView.pdf);
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
-    assert.equal(await page.locator("#tabletop-custom-spells-add").isVisible(), false);
     assert.notEqual(await page.locator('#tabletop-selected-spells [data-spell-id^="custom-spell-"]').count(), 0, "shared custom spells can be used in tabletop mode");
     assert.equal(await page.evaluate(() => TabletopCustomSpells.openEditor()), false);
-    assert.equal(await page.evaluate(id => TabletopMode.removeCustomTabletopSpell(id).ok, prepared.spellId), false);
+    assert.equal(await page.evaluate(() => UserContent.removeSpell("custom-spell-tt").ok), false);
     await page.goto(url);
-    await page.waitForFunction(() => !autosaveSuspended);
-    assert.equal(await page.evaluate(() => SpellManagement.getPreparationCounts().prepared), 2, "share mode never overwrites local flags");
+    await page.waitForFunction(() => !autosaveSuspended && window.UserContent);
+    assert.equal(await page.evaluate(() => UserContent.getSpells().length), legacySpells.length + 1, "share mode never touches the local library");
     assert.deepEqual(errors, []);
-    console.log("Custom spell preparation: permanent/counted UI, limits, cantrips, manual/level behavior, local restore, JSON, autosave/share isolation and PDF passed.");
+    console.log("Custom spell preparation: local move (fail/succeed/redo), conversion table, picker and limits, legacy extras, manual mode, wizard book, Magic Initiate free use, PDF, JSON and share passed.");
   } finally { await context.close(); }
 }
 
@@ -2756,6 +2849,7 @@ async function main() {
     const restoreUrl = new URL(`http://127.0.0.1:${server.address().port}/index.html`);
     restoreUrl.searchParams.set("analytics", "owner");
     await verifyCustomSpellPreparation(browser, restoreUrl.href);
+    await verifyMissingCustomSpellChoices(browser, restoreUrl.href);
     await verifyMigrationRules(browser, restoreUrl.href);
     await verifyManualSourceIsolation(browser, restoreUrl.href);
     await verifySynchronousRestore(browser, restoreUrl.href);

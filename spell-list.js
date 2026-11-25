@@ -1,6 +1,10 @@
 // 法術目錄（SpellCatalog）：法術資料來自 content/srd/spells 的內容檔，npm run build 產生 spell-content.generated.js
 // （spellRules、spellText，須在本檔之前載入）。本檔只建立索引與公開 API，不另存規則資料。
 // 只有角色可用的法術（spellRules 的 playable，有網站版）進入 getSpell／getAllSpells／職業法表等 API；只供查閱的 SRD 法術不在其中。
+// 使用者法術層（自創法術，user-content.js 由內容庫呼叫 setUserSpells）：getSpell、getClassIds、getDisplayName、getSchool、
+// getSpellHeader、getCastingTimes、isRitual、isConcentration、getTabletopText 認得自創法術；列清單的 getAllSpells／getSpells／getSpellIds
+// 預設也含（排在每一環最後），只有快速創角帶 { includeUser: false }。SRD 查閱用的 getReferenceSpell／getAllReferenceSpells／
+// compatSpellList、名稱轉 ID 的 resolveSpellId、物品施法的 getItemSpell、施法自動化的 getCastMetadata 等只有內建法術。
 globalThis.SpellCatalog = (() => {
   if (typeof spellRules === "undefined" || typeof spellText === "undefined") {
     throw new Error("法術資料（spell-content.generated.js）尚未載入：請先執行 npm run build");
@@ -30,6 +34,15 @@ globalThis.SpellCatalog = (() => {
       classIdsBySpellId.get(spellId).push(classId);
     }
   }
+
+  // ── 使用者法術層（自創法術）──
+  // 每一筆：{ spellId, nameZh, level, school（學派 ID）, classes, header, spell }；由 setUserSpells 整份換掉。
+  let userSpellsById = new Map();
+  let userRevision = 0;
+  const USER_SPELL_ID_PATTERN = /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/;
+  const isUserSpell = spellId => typeof spellId === "string" && userSpellsById.has(spellId);
+  const userRecord = spellId => isUserSpell(spellId) ? userSpellsById.get(spellId) : undefined;
+  const includesUser = options => options?.includeUser !== false;
 
   const DAMAGE_TYPE_LABELS = Object.freeze({
     acid: "強酸",
@@ -207,6 +220,7 @@ globalThis.SpellCatalog = (() => {
 
   function isRitual(spellOrId) {
     const spellId = typeof spellOrId === "string" ? spellOrId : spellOrId?.spellId;
+    if (isUserSpell(spellId)) return userRecord(spellId).header.ritual;
     return Boolean(getCastMetadata(spellId)?.ritual);
   }
 
@@ -260,14 +274,28 @@ globalThis.SpellCatalog = (() => {
   }
 
   function getSpell(spellId) {
-    return typeof spellId === "string" && Object.hasOwn(spellsById, spellId) ? spellsById[spellId] : undefined;
+    if (typeof spellId !== "string") return undefined;
+    return Object.hasOwn(spellsById, spellId) ? spellsById[spellId] : userRecord(spellId)?.spell;
   }
 
   // 全部法術依環階、再依 spellId 排序（與職業法表相同規則）。
   const allSpells = Object.freeze(Object.values(spellsById));
 
-  function getAllSpells() {
-    return [...allSpells];
+  // 內建法術接上自創法術：自創法術排在同一環的內建法術之後（同一環內照內容庫順序）。
+  function withUserSpells(builtIn, userSpells) {
+    if (!userSpells.length) return [...builtIn];
+    const result = [];
+    let cursor = 0;
+    const sortedUser = [...userSpells].sort((a, b) => a.level - b.level);
+    builtIn.forEach(spell => {
+      while (cursor < sortedUser.length && sortedUser[cursor].level < spell.level) result.push(sortedUser[cursor++]);
+      result.push(spell);
+    });
+    return result.concat(sortedUser.slice(cursor));
+  }
+
+  function getAllSpells(options) {
+    return includesUser(options) ? withUserSpells(allSpells, [...userSpellsById.values()].map(record => record.spell)) : [...allSpells];
   }
 
   // 角色可用法術的最高環階（有網站版的法術裡最高的那一環）。法術書、準備法術與手動管理的環階範圍都讀這個數字，
@@ -280,28 +308,40 @@ globalThis.SpellCatalog = (() => {
   // 學派 ID（內容檔的 school，例如 evocation）；塑能師「強效塑能」等依學派判斷的規則讀這個，不讀顯示文字。
   function getSchool(spellOrId) {
     const spellId = spellIdOf(spellOrId);
-    return typeof spellId === "string" && Object.hasOwn(spellRules, spellId) ? spellRules[spellId].school : "";
+    if (typeof spellId !== "string") return "";
+    return Object.hasOwn(spellRules, spellId) ? spellRules[spellId].school : userRecord(spellId)?.school || "";
   }
 
-  function getSpellIds(classId, level) {
+  function getSpellIds(classId, level, options) {
     const normalizedLevel = normalizeLevel(level);
     const classSpellIds = typeof classId === "string" && Object.hasOwn(fullSpellIdsByClass, classId) ? fullSpellIdsByClass[classId] : undefined;
     if (!classSpellIds || normalizedLevel === undefined) return [];
-    return classSpellIds.filter(spellId => spellsById[spellId].level === normalizedLevel);
+    const builtIn = classSpellIds.filter(spellId => spellsById[spellId].level === normalizedLevel);
+    if (!includesUser(options)) return builtIn;
+    return builtIn.concat([...userSpellsById.values()]
+      .filter(record => record.level === normalizedLevel && record.classes.includes(classId)).map(record => record.spellId));
   }
 
-  function getSpells(classId, level) {
-    return getSpellIds(classId, level).map(spellId => spellsById[spellId]);
+  function getSpells(classId, level, options) {
+    return getSpellIds(classId, level, options).map(spellId => getSpell(spellId));
   }
 
   function getClassIds(spellId) {
+    if (isUserSpell(spellId)) return [...userRecord(spellId).classes];
     if (!getSpell(spellId)) return [];
     return (classIdsBySpellId.get(spellId) || []).slice();
   }
 
   function getDisplayName(spellId) {
     const spell = getSpell(spellId);
-    return spell ? `${spell.nameZh} ${spell.nameEn}` : undefined;
+    if (!spell) return undefined;
+    // 自創法術沒有英文名，名稱後加「(自創)」（選單、能力自選、搜尋都讀這個）。
+    return spell.source === "user" ? `${spell.nameZh}(自創)` : `${spell.nameZh} ${spell.nameEn}`;
+  }
+
+  // 找不到的法術在畫面上的名稱：自創法術（custom-spell-…，作品被刪除或不在內容庫）與其他未知編號分開說。
+  function getMissingSpellLabel(spellId) {
+    return USER_SPELL_ID_PATTERN.test(String(spellId || "")) ? "找不到的自創法術（舊資料）" : `未知法術（${spellId}）`;
   }
 
   function resolveSpellId(exactName) {
@@ -325,7 +365,8 @@ globalThis.SpellCatalog = (() => {
 
   function getSpellHeader(spellOrId) {
     const spellId = spellIdOf(spellOrId);
-    return typeof spellId === "string" && Object.hasOwn(headersBySpellId, spellId) ? headersBySpellId[spellId] : undefined;
+    if (typeof spellId !== "string") return undefined;
+    return Object.hasOwn(headersBySpellId, spellId) ? headersBySpellId[spellId] : userRecord(spellId)?.header;
   }
 
   // 施法時間（"action"、"bonus-action"、"reaction"、{ minutes }、{ hours }），可有多個。
@@ -336,6 +377,7 @@ globalThis.SpellCatalog = (() => {
   // 跑團版說明（內容檔的 site.tabletop，含標頭）；沒寫時用網站版說明。
   function getTabletopText(spellOrId) {
     const spellId = spellIdOf(spellOrId);
+    if (isUserSpell(spellId)) return userRecord(spellId).spell.desc;
     if (!getSpell(spellId)) return undefined;
     return spellText[spellId].tabletop || spellsById[spellId].desc;
   }
@@ -426,6 +468,29 @@ globalThis.SpellCatalog = (() => {
     return typeof spellOrId === "object" && spellOrId !== null && spellOrId.concentration === true;
   }
 
+  /**
+   * 換上整份使用者法術（自創法術）：每一筆 { spellId, nameZh, level, school（學派 ID）, classes, header, desc }，
+   * 由 user-content.js 從內容庫轉成（header 和 getSpellHeader 同形狀）。編號不是 custom-spell-、和內建法術撞編號、
+   * 環階超過 getMaxLevel() 的略過。每次換上 revision 加 1，依法術清單做快取的地方比對 getUserSpellRevision()。
+   */
+  function setUserSpells(list) {
+    const next = new Map();
+    (Array.isArray(list) ? list : []).forEach(item => {
+      const spellId = item?.spellId;
+      if (!USER_SPELL_ID_PATTERN.test(String(spellId || "")) || Object.hasOwn(spellRules, spellId) || next.has(spellId)) return;
+      const level = Number(item.level);
+      if (!Number.isInteger(level) || level < 0 || level > maxPlayableLevel || typeof item.nameZh !== "string" || !item.nameZh) return;
+      const classes = Object.freeze(CLASS_IDS.filter(classId => Array.isArray(item.classes) && item.classes.includes(classId)));
+      const spell = Object.freeze({ spellId, nameZh: item.nameZh, nameEn: "", name: item.nameZh, desc: String(item.desc || ""), level, source: "user" });
+      const header = Object.freeze({ ...(item.header || {}),
+        castingTimes: Object.freeze((item.header?.castingTimes || []).filter(time => typeof time === "string")),
+        concentration: item.header?.concentration === true, ritual: item.header?.ritual === true, hasMaterial: item.header?.hasMaterial === true });
+      next.set(spellId, Object.freeze({ spellId, nameZh: item.nameZh, level, school: String(item.school || ""), classes, header, spell }));
+    });
+    userSpellsById = next;
+    userRevision += 1;
+  }
+
   const compatSpellList = {};
   for (const [classId, spellIds] of Object.entries(fullSpellIdsByClass)) {
     const levels = {};
@@ -443,6 +508,10 @@ globalThis.SpellCatalog = (() => {
     schemaVersion: 3,
     getSpell,
     getAllSpells,
+    setUserSpells,
+    isUserSpell,
+    getUserSpellRevision: () => userRevision,
+    getMissingSpellLabel,
     getMaxLevel,
     getSchool,
     getSpellIds,

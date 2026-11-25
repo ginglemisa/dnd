@@ -211,7 +211,8 @@ function collectDerivedFeatMagicValues(sources = null) {
 }
 
 // 還原自動那套來源列的魔法學徒子選項（先職業再法術）；自行管理時存回自動那套，切回自動時再套用。
-function restoreDerivedFeatMagicValues(values, setValue = (control, value) => { control.value = value; return true; }) {
+// 找不到的自創法術（作品不在內容庫）保留原值、顯示舊資料選項（keepMissingCustomSpellOption，sheet-utils.js）。
+function restoreDerivedFeatMagicValues(values, setValue = (control, value) => { if (!keepMissingCustomSpellOption(control, value)) control.value = value; return true; }) {
   const entries = Object.entries(values || {}).filter(([id, value]) => DERIVED_FEAT_MAGIC_ID_PATTERN.test(id) && typeof value === "string")
     .sort(([a], [b]) => Number(!a.endsWith("-class")) - Number(!b.endsWith("-class")));
   if (manualFeatSetDisplayed) {
@@ -252,6 +253,8 @@ function getStoredAutomaticFeatMagicValues() {
 function restoreFeatSelectValue(select, value) {
   if (!select) return;
   const savedValue = value == null ? "" : String(value);
+  // 找不到的自創法術：停用的「找不到的自創法術（舊資料）」選項（sheet-utils.js）。
+  if (keepMissingCustomSpellOption(select, savedValue)) return;
   if (savedValue && !Array.from(select.options).some(option => option.value === savedValue)) {
     const option = new Option(`${savedValue}（舊資料）`, savedValue);
     option.dataset.restoredUnknown = "true";

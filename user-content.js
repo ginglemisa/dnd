@@ -1,15 +1,17 @@
 /**
- * 自訂內容（全域 UserContent）：玩家自己寫的專長，之後的自訂子職、種族、法術、物品、背景也接在同一份資料。
+ * 自訂內容（全域 UserContent）：玩家自己寫的專長與自創法術，之後的自訂子職、種族、物品、背景也接在同一份資料。
  *
  * - 作品存在裝置上的內容庫（LocalStorage 的 dnd.userContentLibrary.v1，一律經 window.dndStorage），每個角色都能選用；
- *   角色資料只記選了哪個（專長選單的 user-feat-…）。內容庫不進 autosave；JSON 匯出帶整個內容庫（__userContent），
+ *   角色資料只記選了哪個（專長選單的 user-feat-…；法術選擇裡的 custom-spell-…）。內容庫不進 autosave；JSON 匯出帶整個內容庫（__userContent），
  *   分享只帶角色用到的作品（getShareState）。快速創角、換角色都不動內容庫。
- * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds, classOptions }：頂層種類一次定好，還沒實作的種類原樣保存、不使用；
+ * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds, classOptions }：頂層種類一次定好（目前實作 feats、spells），還沒實作的種類原樣保存、不使用；
  *   頂層不認得的種類（之後的版本新增的）也原樣保存。舊版本先經 LIBRARY_MIGRATIONS 轉換再驗證。
  *   version 比程式認得的新、或驗證不過時「讀不懂就不寫」：不寫入、不重掛，各編輯視窗停用，提示重新整理頁面。
  * - 選單「系統」區的「自訂內容」總覽（openLibraryOverview）是所有自訂內容的唯一入口：各類的新增、編輯，以及「從 JSON 檔加入」。
  * - 寫入一律「先重讀、只改要改的、再寫回」（writeLibrary），不拿記憶體裡的舊內容整份覆蓋；其他分頁改了內容庫時（storage 事件，
  *   只在一般模式監聽）經 dndStorage 重讀、驗證後重掛。分享頁的 dndStorage 對內容庫只讀寫頁面記憶體，分享模式鎖定後不能寫。
+ * - 自創法術（spells，沿用已上線的 ID 前綴 custom-spell-）經 SpellCatalog.setUserSpells() 掛進法術目錄，和內建法術走同一條選擇路；
+ *   編輯視窗與刪除確認在 tabletop-custom-spells.js（TabletopCustomSpells），寫入經這裡的 saveSpell()／removeSpell()。
  * - apply()／load() 把內容庫轉成和內容檔建置產物相同的形狀，掛進 featRules／featText（先拿下上一次掛的，再掛新的），
  *   選單、資格、跑團按鈕、PDF 等既有讀取路徑都不用另寫一套。自訂專長的 ID 是 user-feat- 加 8 碼，
  *   內建內容不得使用 user- 開頭的 ID（建置檢查，見 tools/build.js）。
@@ -25,7 +27,7 @@
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({});
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
-  // 內容庫的頂層種類（一次定好）：目前只有 feats 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
+  // 內容庫的頂層種類（一次定好）：目前 feats、spells 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
   // classOptions 是之後的自訂職業選項（魔能祈喚、超魔法）。
   const KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds", "classOptions"]);
   const KIND_LABELS = Object.freeze({ feats: "專長", subclasses: "子職", races: "種族", spells: "法術", items: "物品", backgrounds: "背景", classOptions: "職業選項" });
@@ -41,7 +43,7 @@
     extra: 8000
   });
   // 還沒實作的種類：每種最多幾筆、每一筆的 JSON 長度與結構上限（寬鬆，只為了不收到怪資料；實作那一種時換成正式的檢查）。
-  const RAW_KIND_LIMITS = Object.freeze({ subclasses: 24, races: 12, spells: 50, items: 60, backgrounds: 12, classOptions: 60 });
+  const RAW_KIND_LIMITS = Object.freeze({ subclasses: 24, races: 12, items: 60, backgrounds: 12, classOptions: 60 });
   const RAW_ITEM_LIMITS = Object.freeze({ length: 64000, depth: 10, items: 200, text: 20000 });
   // 頂層不認得的種類（之後的版本新增的、這一版不認得的）：頂層由一般物件組成的陣列都算一種，原樣保存、不使用；
   // 每種最多 UNKNOWN_KIND_ITEMS 筆（每筆照 RAW_ITEM_LIMITS），最多 UNKNOWN_KIND_MAX 種。
@@ -104,6 +106,33 @@
   const ABILITY_LABELS = Object.freeze(Object.fromEntries(ABILITIES));
   const ACTION_MODES = Object.freeze({ action: "動作", bonus: "附贈動作", reaction: "反應", movement: "移動" });
   const CONTROL_CHARS = /[\u0000-\u001f\u007f]/u;
+  // ── 自創法術（spells）──
+  // 欄位沿用跑團偏好時代的自創法術（文字上限、選項、custom-spell- 編號都不變，舊資料轉進來不會被拒），
+  // 拿掉 showOnSheet、countsAsPrepared、hidden（角色的選擇，改成和內建法術一樣存在角色的法術選擇），新增職業清單 classes（至少一個）。
+  const SPELL_LIMITS = Object.freeze({ spells: 50, name: 80, castingTimeText: 120, rangeText: 120, materials: 600, durationText: 120, description: 6000 });
+  const SPELL_ID_PATTERN = /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/u;
+  const SPELL_CLASS_LABELS = Object.freeze({ bard: "吟遊詩人", cleric: "牧師", druid: "德魯伊", paladin: "聖騎士",
+    ranger: "遊俠", sorcerer: "術士", warlock: "契術師", wizard: "法師" });
+  const SPELL_CLASS_IDS = Object.freeze(Object.keys(SPELL_CLASS_LABELS));
+  const SPELL_LEVEL_LABELS = Object.freeze(["戲法", "一環", "二環", "三環", "四環", "五環", "六環", "七環", "八環", "九環"]);
+  // 學派存中文標籤（舊資料就是這樣存的），掛進法術目錄時對照成內容檔的學派 ID（塑能師等依學派的規則照常判斷）。
+  const SPELL_SCHOOL_IDS = Object.freeze({ 防護: "abjuration", 咒法: "conjuration", 預言: "divination", 惑控: "enchantment",
+    塑能: "evocation", 幻術: "illusion", 死靈: "necromancy", 變化: "transmutation" });
+  const SPELL_OPTIONS = Object.freeze({
+    schools: Object.freeze(Object.keys(SPELL_SCHOOL_IDS)),
+    castingTimes: Object.freeze({ action: "動作", bonus: "附贈動作", reaction: "反應", custom: "自訂" }),
+    ranges: Object.freeze({ self: "自身", touch: "觸及", "30": "30 呎", "60": "60 呎", "120": "120 呎", emanation: "發散", custom: "自訂" }),
+    durations: Object.freeze({ instant: "立即", round: "1 輪", minute: "1 分鐘", tenMinutes: "10 分鐘", hour: "1 小時", eightHours: "8 小時", custom: "自訂" })
+  });
+  // 施法時間對照內容檔的形狀（動作頁、跑團依這個分組）；「自訂」施法時間沒有對應，當成沒有。
+  const SPELL_CASTING_TIME_IDS = Object.freeze({ action: "action", bonus: "bonus-action", reaction: "reaction" });
+  const SPELL_KEYS = Object.freeze(["spellId", "nameZh", "level", "school", "castingTime", "castingTimeText", "ritual", "rangeType", "rangeFeet",
+    "rangeText", "verbal", "somatic", "material", "materials", "duration", "durationText", "concentration", "description", "classes"]);
+  // 跑團偏好時代的欄位：讀進來時直接拿掉（角色的選擇已經在轉換時搬到角色資料）。
+  const SPELL_LEGACY_KEYS = Object.freeze(["version", "hidden", "showOnSheet", "countsAsPrepared"]);
+  const SPELL_BOOLEAN_KEYS = Object.freeze(["ritual", "verbal", "somatic", "material", "concentration"]);
+  const SPELL_SHORT_TEXT_KEYS = Object.freeze(["castingTimeText", "rangeText", "materials", "durationText"]);
+
   const emptyLibrary = () => ({ version: VERSION, ...Object.fromEntries(KINDS.map(kind => [kind, []])) });
   const EMPTY_LIBRARY = Object.freeze({ version: VERSION, ...Object.fromEntries(KINDS.map(kind => [kind, Object.freeze([])])) });
 
@@ -821,6 +850,82 @@
 
   const featTextLength = feat => feat.effects.reduce((total, effect) => total + effect.text.length, 0);
 
+  // 自創法術名稱：1～80 字（結尾的「(2)」編號不算），不能有換行與控制字元。
+  function cleanSpellName(value) {
+    if (typeof value !== "string") return null;
+    const name = value.trim();
+    const base = nameBase(name).trim();
+    return name && base && base.length <= SPELL_LIMITS.name && !CONTROL_CHARS.test(name) ? name : null;
+  }
+
+  // 內建法術的名稱（中文、英文、「中文 英文」、改名前的舊名）：自創法術不能取一樣的名字（編輯視窗擋；從 JSON 檔加入、
+  // 舊資料轉換時加「(2)」）。內容庫驗證不擋：網站日後新增同名的內建法術時，舊內容庫仍要讀得進來（讀不懂就不寫）。
+  const isBuiltInSpellName = name => Boolean(globalScope.SpellCatalog?.resolveSpellId?.(String(name || "").trim()));
+
+  /** 一個自創法術：整理過的複本；不合格回傳 null（整份拒絕）。不認得的欄位原樣保存（每一筆 EXTRA_LIMIT）。 */
+  function normalizeSpell(value, budget = { left: EXTRA_LIMIT }) {
+    if (!isPlainObject(value)) return null;
+    const extras = takeExtras(value, [...SPELL_KEYS, ...SPELL_LEGACY_KEYS], budget);
+    if (!extras || typeof value.spellId !== "string" || !SPELL_ID_PATTERN.test(value.spellId)) return null;
+    const nameZh = cleanSpellName(value.nameZh);
+    const description = cleanText(value.description, SPELL_LIMITS.description);
+    if (!nameZh || !description) return null;
+    const text = {};
+    for (const key of SPELL_SHORT_TEXT_KEYS) {
+      const raw = value[key] === undefined ? "" : value[key];
+      if (typeof raw !== "string") return null;
+      const trimmed = raw.trim();
+      if (trimmed.length > SPELL_LIMITS[key] || TEXT_CONTROL_CHARS.test(trimmed) || trimmed.includes("\n")) return null;
+      text[key] = trimmed;
+    }
+    if (!Number.isInteger(value.level) || value.level < 0 || value.level > 9
+      || !SPELL_OPTIONS.schools.includes(value.school)
+      || !Object.hasOwn(SPELL_OPTIONS.castingTimes, value.castingTime)
+      || !Object.hasOwn(SPELL_OPTIONS.ranges, value.rangeType)
+      || !Object.hasOwn(SPELL_OPTIONS.durations, value.duration)
+      || SPELL_BOOLEAN_KEYS.some(key => typeof value[key] !== "boolean")
+      || !Number.isInteger(value.rangeFeet) || value.rangeFeet < 1 || value.rangeFeet > 9999) return null;
+    if ((value.castingTime === "custom" && !text.castingTimeText) || (value.rangeType === "custom" && !text.rangeText)
+      || (value.duration === "custom" && !text.durationText)) return null;
+    const classes = value.classes;
+    if (!Array.isArray(classes) || !classes.length || new Set(classes).size !== classes.length
+      || !classes.every(id => SPELL_CLASS_IDS.includes(id))) return null;
+    return { spellId: value.spellId, nameZh, level: value.level, school: value.school,
+      castingTime: value.castingTime, castingTimeText: text.castingTimeText, ritual: value.ritual,
+      rangeType: value.rangeType, rangeFeet: value.rangeFeet, rangeText: text.rangeText,
+      verbal: value.verbal, somatic: value.somatic, material: value.material, materials: text.materials,
+      duration: value.duration, durationText: text.durationText, concentration: value.concentration,
+      description, classes: SPELL_CLASS_IDS.filter(id => classes.includes(id)), ...extras };
+  }
+
+  // 自創法術的標頭各項顯示字串（法術詳情、PDF 的 header 讀法和內建法術相同）。
+  function spellHeaderText(spell) {
+    const castingTime = spell.castingTime === "custom" ? spell.castingTimeText : SPELL_OPTIONS.castingTimes[spell.castingTime];
+    const range = spell.rangeType === "custom" ? spell.rangeText : spell.rangeType === "emanation"
+      ? `自身（半徑 ${spell.rangeFeet} 呎發散）` : SPELL_OPTIONS.ranges[spell.rangeType];
+    const duration = spell.duration === "custom" ? spell.durationText : SPELL_OPTIONS.durations[spell.duration];
+    const components = [["verbal", "V"], ["somatic", "S"], ["material", "M"]].filter(([key]) => spell[key]).map(([, label]) => label).join("、") || "無";
+    return { school: spell.school, castingTime: [castingTime, ...(spell.ritual ? ["儀式"] : [])].join("／"), range, components,
+      ...(spell.material ? { material: spell.materials } : {}), duration: `${spell.concentration ? "專注，" : ""}${duration}` };
+  }
+
+  // 掛進法術目錄的形狀（SpellCatalog.setUserSpells）：desc 是標頭加條列的純文字（和內建法術的網站版同形狀，顯示時一律當文字）。
+  function toCatalogSpell(spell) {
+    const header = spellHeaderText(spell);
+    return {
+      spellId: spell.spellId, nameZh: spell.nameZh, level: spell.level, school: SPELL_SCHOOL_IDS[spell.school], classes: [...spell.classes],
+      header: { ...header, castingTimes: SPELL_CASTING_TIME_IDS[spell.castingTime] ? [SPELL_CASTING_TIME_IDS[spell.castingTime]] : [],
+        concentration: spell.concentration, ritual: spell.ritual, hasMaterial: spell.material },
+      desc: [`學派: ${header.school}`, `施法時間: ${header.castingTime}`, `射程: ${header.range}`, `成分: ${header.components}`,
+        ...(spell.material ? [`材料: ${spell.materials}`] : []), `持續時間: ${header.duration}`, "",
+        ...spell.description.split("\n").filter(line => line.trim()).map(line => `- ${line}`)].join("\n")
+    };
+  }
+
+  // 職業清單的顯示：8 個全勾寫「全部施法職業」。
+  const spellClassText = classes => classes.length === SPELL_CLASS_IDS.length ? "全部施法職業"
+    : classes.map(id => SPELL_CLASS_LABELS[id] || id).join("、");
+
   // 頂層由一般物件組成的陣列：還沒實作或不認得的種類（空陣列也算）。
   const isKindList = value => Array.isArray(value) && value.every(isPlainObject);
   const rawKindLimit = kind => RAW_KIND_LIMITS[kind] ?? UNKNOWN_KIND_ITEMS;
@@ -881,11 +986,25 @@
       ids.add(feat.id);
       result.push(feat);
     }
-    const library = { version: VERSION, feats: result };
-    for (const kind of [...KINDS.slice(1), ...unknownKinds]) {
-      const list = normalizeRawKind(kind, source[kind] === undefined ? [] : source[kind]);
-      if (!list) return invalid;
-      library[kind] = list;
+    const spellSource = source.spells === undefined ? [] : source.spells;
+    if (!Array.isArray(spellSource) || spellSource.length > SPELL_LIMITS.spells) return invalid;
+    const spellIds = new Set();
+    const spells = [];
+    for (const item of spellSource) {
+      const spell = normalizeSpell(item, { left: EXTRA_LIMIT });
+      if (!spell || spellIds.has(spell.spellId)) return invalid;
+      spellIds.add(spell.spellId);
+      spells.push(spell);
+    }
+    const library = { version: VERSION };
+    for (const kind of [...KINDS, ...unknownKinds]) {
+      if (kind === "feats") library.feats = result;
+      else if (kind === "spells") library.spells = spells;
+      else {
+        const list = normalizeRawKind(kind, source[kind] === undefined ? [] : source[kind]);
+        if (!list) return invalid;
+        library[kind] = list;
+      }
     }
     return { status: "ok", library: { ...library, ...extras } };
   }
@@ -1144,6 +1263,8 @@
   }
 
   function attach() {
+    // 自創法術：整份換上（列清單、選法術、跑團與 PDF 都經法術目錄讀）。
+    globalScope.SpellCatalog?.setUserSpells?.((state.spells || []).map(toCatalogSpell));
     const { rules, text } = featStores();
     if (!rules || !text) return;
     // 接在內建專長之後：選單依類別篩選，自訂專長排在同類別最後。
@@ -1175,8 +1296,11 @@
   }
   // 還沒實作的種類，一筆的編號：id 或 spellId（自創法術沿用 custom-spell-）；都沒有時是空字串。
   const rawItemId = item => typeof item?.id === "string" ? item.id : typeof item?.spellId === "string" ? item.spellId : "";
-  const itemId = (kind, item) => kind === "feats" ? item.id : rawItemId(item);
-  const itemName = (kind, item) => typeof item?.name === "string" && item.name ? item.name : itemId(kind, item) || kindLabel(kind);
+  const itemId = (kind, item) => kind === "feats" ? item.id : kind === "spells" ? item.spellId : rawItemId(item);
+  const itemName = (kind, item) => kind === "spells" && typeof item?.nameZh === "string" && item.nameZh ? item.nameZh
+    : typeof item?.name === "string" && item.name ? item.name : itemId(kind, item) || kindLabel(kind);
+  // 這一版有正式實作（驗證、合併、總覽可編輯）的種類；其他種類原樣保存。
+  const IMPLEMENTED_KINDS = Object.freeze(["feats", "spells"]);
 
   const STATUS_TEXT = Object.freeze({
     newer: Object.freeze({ title: "自訂內容是較新版本的網站存的", toast: "自訂內容是較新版本的網站存的，請重新整理頁面。" }),
@@ -1284,6 +1408,8 @@
   // 只在檔案這一筆的編號已經被本機另一筆用掉時才這樣比（否則它照原編號加入，角色的引用才對得上）。
   const sameWorkExceptCopy = (existing, incoming) => nameBase(existing.name) === nameBase(incoming.name)
     && stableJson({ ...existing, id: incoming.id, name: incoming.name }) === stableJson(incoming);
+  const sameSpellExceptCopy = (existing, incoming) => nameBase(existing.nameZh) === nameBase(incoming.nameZh)
+    && stableJson({ ...existing, spellId: incoming.spellId, nameZh: incoming.nameZh }) === stableJson(incoming);
   function mergeInto(current, source, report) {
     const next = copyState(current);
     const ids = new Set(next.feats.map(feat => feat.id));
@@ -1307,7 +1433,29 @@
     if (next.feats.length > LIMITS.feats) {
       return { fail: { reason: "limit", kind: "feats", limit: LIMITS.feats, over: next.feats.length - LIMITS.feats, current: current.feats.length } };
     }
-    for (const kind of libraryKinds(source).slice(1)) {
+    // 自創法術：同上；名稱和內建法術相同時也加編號（依名稱找法術的地方才不會對錯）。
+    const spellIds = new Set(next.spells.map(spell => spell.spellId));
+    const spellNames = new Set(next.spells.map(spell => spell.nameZh));
+    for (const spell of source.spells) {
+      const existing = next.spells.find(item => item.spellId === spell.spellId);
+      if (existing && (stableJson(existing) === stableJson(spell) || next.spells.some(item => sameSpellExceptCopy(item, spell)))) {
+        report.skipped += 1;
+        continue;
+      }
+      const copy = copyState(spell);
+      if (existing) copy.spellId = createSpellId(spellIds);
+      if (spellNames.has(copy.nameZh) || isBuiltInSpellName(copy.nameZh)) copy.nameZh = numberedName(copy.nameZh, spellNames);
+      if (!copy.nameZh) return { fail: { reason: "invalid" } };
+      spellIds.add(copy.spellId);
+      spellNames.add(copy.nameZh);
+      next.spells.push(copy);
+      report.added.push({ kind: "spells", id: copy.spellId, name: copy.nameZh });
+      if (copy.spellId !== spell.spellId || copy.nameZh !== spell.nameZh) report.renamed.push({ kind: "spells", id: copy.spellId, sourceId: spell.spellId, from: spell.nameZh, to: copy.nameZh });
+    }
+    if (next.spells.length > SPELL_LIMITS.spells) {
+      return { fail: { reason: "limit", kind: "spells", limit: SPELL_LIMITS.spells, over: next.spells.length - SPELL_LIMITS.spells, current: current.spells.length } };
+    }
+    for (const kind of libraryKinds(source).filter(item => !IMPLEMENTED_KINDS.includes(item))) {
       if (!Array.isArray(next[kind])) next[kind] = [];
       for (const item of source[kind]) {
         const json = stableJson(item);
@@ -1579,7 +1727,8 @@
   /** 角色資料 __userGrantedSaves（自訂內容自動勾上的豁免）：1～6 個不重複的屬性 ID；不合格回傳 null（匯入整份拒絕）。 */
   const normalizeTickedSaves = value => isAbilityList(value) ? sortedAbilities(value) : null;
 
-  // 資料裡用到的自訂專長 ID：任何一個字串值剛好是自訂專長 ID（專長選單、自行管理列、自訂背景的起源專長）。
+  // 資料裡用到的自訂作品 ID：任何一個字串值剛好是作品 ID（專長選單、自行管理列、自訂背景的起源專長；法術選擇、卷軸）。
+  // 只看值、不看鍵（免費次數的鍵是格子，不帶法術 ID）。
   function collectUsedIds(data, ids) {
     const used = new Set();
     const pending = [data];
@@ -1601,9 +1750,11 @@
    * 還沒實作、不認得的種類與頂層不認得的欄位不帶（這一版不知道角色用了哪些）。
    */
   function getShareState(data) {
-    const used = collectUsedIds(data, new Set(state.feats.map(feat => feat.id)));
+    const used = collectUsedIds(data, new Set([...state.feats.map(feat => feat.id), ...(state.spells || []).map(spell => spell.spellId)]));
     const feats = state.feats.filter(feat => used.has(feat.id));
-    return feats.length ? copyState({ version: VERSION, feats }) : null;
+    // 自創法術：準備與法術書（entries、法術書的編號）、能力自選的欄位、物品欄的卷軸、舊資料的額外法術，都是資料裡的字串值。
+    const spells = (state.spells || []).filter(spell => used.has(spell.spellId));
+    return feats.length || spells.length ? copyState({ version: VERSION, feats, ...(spells.length ? { spells } : {}) }) : null;
   }
 
   // ── 跑團：讀角色卡的數值、擲骰、顯示說明 ──
@@ -1727,6 +1878,17 @@
     throw new Error("無法產生自訂專長 ID");
   }
 
+  // 自創法術的編號：沿用已上線的 custom-spell- 前綴（跑團偏好時代的編號照留）；taken 同 createFeatId。
+  function createSpellId(taken = new Set((state.spells || []).map(spell => spell.spellId))) {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const token = globalScope.crypto?.randomUUID?.()
+        || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      const id = `custom-spell-${token}`;
+      if (SPELL_ID_PATTERN.test(id) && !taken.has(id) && !globalScope.SpellCatalog?.getReferenceSpell?.(id)) return id;
+    }
+    throw new Error("無法產生自創法術 ID");
+  }
+
   const featTypeShort = type => globalScope.getFeatTypeLabel?.(type)?.short || type;
   const usedByCustomBackground = featId => globalScope.CustomBackground?.getState()?.專長 === featId;
   const selectionLocations = featId => globalScope.getFeatSelectionLocations?.(featId) || [];
@@ -1737,6 +1899,8 @@
     if (document.getElementById("background")?.value === "custom") globalScope.updateBackgroundFeature?.();
     // 依自訂內容的提醒（選項不在清單、精通、技能名額）立刻重算，不必重新整理。
     globalScope.updateClassFeatureChoiceReminder?.();
+    // 自創法術：法術頁、準備視窗、跑團、商店與搜尋的清單重畫（SpellManagement 轉發 spellmanagementchange）。
+    globalScope.SpellManagement?.notifyCatalogChange?.();
   }
 
   /**
@@ -1754,6 +1918,48 @@
     if (result.ok) {
       refreshSheet();
       globalScope.saveAllFields?.();
+    }
+    return result;
+  }
+
+  /**
+   * 自創法術的編輯視窗（tabletop-custom-spells.js）：把 values 寫進內容庫（spellId 省略是新增，給的話取代同編號那一筆）。
+   * 名稱不能和內建法術或內容庫裡其他自創法術相同。回傳 { ok: true, spell } 或 { ok: false, reason }；
+   * reason：duplicate（同名自創法術）、builtin（和內建法術同名）、not-found、invalid，與 writeLibrary 的原因。
+   */
+  // restore：另一個分頁剛刪了這一筆、玩家選「存回去」時，用原編號加回去。
+  function saveSpell(values, spellId = "", { restore = false } = {}) {
+    if (writesLocked || globalScope.SHARE_MODE === true) return { ok: false, reason: "locked" };
+    let saved = null;
+    const result = writeLibrary(current => {
+      const exists = current.spells.some(spell => spell.spellId === spellId);
+      if (spellId && !exists && !restore) return { fail: { reason: "not-found" } };
+      if (!exists && current.spells.length >= SPELL_LIMITS.spells) return { fail: { reason: "limit", kind: "spells", limit: SPELL_LIMITS.spells, over: 1 } };
+      const previous = current.spells.find(spell => spell.spellId === spellId);
+      const id = spellId || createSpellId(new Set(current.spells.map(spell => spell.spellId)));
+      // 編輯時保留這一版不認得的欄位（之後的版本新增的）。
+      const spell = normalizeSpell({ ...extrasOf(previous, SPELL_KEYS), ...values, spellId: id });
+      if (!spell) return { fail: { reason: "invalid" } };
+      if (isBuiltInSpellName(spell.nameZh)) return { fail: { reason: "builtin" } };
+      if (current.spells.some(item => item.spellId !== id && item.nameZh === spell.nameZh)) return { fail: { reason: "duplicate" } };
+      saved = spell;
+      return { next: { ...current, spells: exists ? current.spells.map(item => item.spellId === id ? spell : item) : [...current.spells, spell] } };
+    });
+    if (!result.ok) return result;
+    refreshSheet();
+    activeOverview?.refresh();
+    return { ok: true, spell: copyState(saved) };
+  }
+
+  /** 刪除自創法術（確認視窗與清掉目前角色的選擇在 tabletop-custom-spells.js）：只改內容庫那一筆。 */
+  function removeSpell(spellId) {
+    if (writesLocked || globalScope.SHARE_MODE === true) return { ok: false, reason: "locked" };
+    const result = writeLibrary(current => current.spells.some(spell => spell.spellId === spellId)
+      ? { next: { ...current, spells: current.spells.filter(spell => spell.spellId !== spellId) } }
+      : { fail: { reason: "not-found" } });
+    if (result.ok) {
+      refreshSheet();
+      activeOverview?.refresh();
     }
     return result;
   }
@@ -3096,7 +3302,11 @@
   // ── 「自訂內容」總覽（選單「系統」區）：所有自訂內容的唯一入口 ──
 
   // 這一版能新增、編輯的種類（一律列出）；其他種類（還沒實作、不認得的）只在內容庫有資料時列出名稱，原樣保留。
-  const EDITABLE_KINDS = Object.freeze(["feats"]);
+  const EDITABLE_KINDS = IMPLEMENTED_KINDS;
+  // 各類的上限與「＋新增」按鈕文字。
+  const KIND_LIMITS = Object.freeze({ feats: LIMITS.feats, spells: SPELL_LIMITS.spells });
+  const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", spells: "＋新增自創法術" });
+  const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", spells: "還沒有自創法術。" });
   const OVERVIEW_NOTES = Object.freeze([
     "存在這台裝置，每個角色都能選用；快速創角、換角色不會刪。",
     "匯出 JSON 會一起帶走；匯入 JSON 會整個換成檔案裡的（舊版網站的檔案只加入）。",
@@ -3119,14 +3329,30 @@
     input.click();
   }
 
-  // 一筆作品：專長是「名稱｜類別｜這個角色：使用中｜編輯」；其他種類只有名稱。
+  // 一筆作品：專長是「名稱｜類別｜這個角色：使用中｜編輯」；自創法術是「名稱／環階・職業清單｜這個角色：…｜編輯」；其他種類只有名稱。
   function overviewItem(kind, item, { unreadable, close }) {
     const editable = EDITABLE_KINDS.includes(kind);
-    const row = element("li", editable ? "user-library-item" : "user-library-item user-library-item--raw");
+    const row = element("li", editable ? `user-library-item${kind === "spells" ? " user-library-item--spell" : ""}` : "user-library-item user-library-item--raw");
     const title = element("div", "user-library-item__title");
     title.appendChild(element("span", "user-library-item__name", itemName(kind, item)));
     row.appendChild(title);
     if (!editable) return row;
+    if (kind === "spells") {
+      row.dataset.spellId = item.spellId;
+      title.appendChild(element("span", "user-library-item__type", `${SPELL_LEVEL_LABELS[item.level] || `${item.level} 環`}・${spellClassText(item.classes)}`));
+      // 只是狀態文字（tabletop-custom-spells.js 依目前角色算），不是勾選；沒用到時不寫。
+      const usage = globalScope.TabletopCustomSpells?.getUsageLabels?.(item.spellId) || [];
+      const legacyOnly = usage.length === 1 && usage[0] === "額外法術（舊資料）";
+      row.appendChild(element("span", `user-library-item__usage${legacyOnly ? " user-library-item__usage--legacy" : ""}`,
+        usage.length ? `這個角色：${usage.join("、")}` : ""));
+      const edit = element("button", "user-library-item__edit", "編輯");
+      edit.type = "button";
+      edit.disabled = unreadable;
+      edit.setAttribute("aria-label", `編輯${item.nameZh}`);
+      edit.addEventListener("click", () => close({ editSpell: item.spellId }));
+      row.appendChild(edit);
+      return row;
+    }
     row.dataset.featId = item.id;
     title.appendChild(element("span", "user-library-item__type", featTypeShort(item.type)));
     // 只是狀態文字，不是勾選；沒用到時不寫。
@@ -3162,7 +3388,9 @@
         const collapsed = new Set();
         function render() {
           const unreadable = libraryStatus !== "ok";
-          const focusedId = document.activeElement?.closest?.("[data-feat-id]")?.dataset.featId;
+          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-spell-id]");
+          const focusedSelector = focusedRow?.dataset.featId ? `[data-feat-id="${CSS.escape(focusedRow.dataset.featId)}"]`
+            : focusedRow?.dataset.spellId ? `[data-spell-id="${CSS.escape(focusedRow.dataset.spellId)}"]` : "";
           groups.querySelectorAll(":scope > .user-library-kind").forEach(group => {
             if (group.open) collapsed.delete(group.dataset.kind);
             else collapsed.add(group.dataset.kind);
@@ -3187,32 +3415,32 @@
             group.open = !collapsed.has(kind);
             const summary = element("summary");
             summary.append(element("span", "user-library-kind__label", kindLabel(kind)),
-              element("span", "user-library-kind__count", editable ? `${items.length} 個（上限 ${LIMITS.feats}）` : `${items.length} 個`));
+              element("span", "user-library-kind__count", editable ? `${items.length} 個（上限 ${KIND_LIMITS[kind]}）` : `${items.length} 個`));
             const inner = element("div", "user-library-kind__body");
             if (!editable) inner.appendChild(element("p", "user-library-kind__note", `這一版的網站還不能使用或編輯${kindLabel(kind)}，會原樣保留；換上新版網站就能用。`));
             if (!items.length) {
               // 讀不懂時記憶體裡可能是空的（剛開頁），但裝置上其實有作品：不說「還沒有」。
-              inner.appendChild(element("p", "user-library-empty", unreadable ? "讀不懂，先不列出。" : "還沒有自訂專長。"));
+              inner.appendChild(element("p", "user-library-empty", unreadable ? "讀不懂，先不列出。" : KIND_EMPTY_TEXT[kind] || `還沒有自訂${kindLabel(kind)}。`));
             } else {
               const list = element("ul", "user-library-items");
               // dialog.close 在第一次畫的時候還是 AppDialog 的暫時函式：按下時才去拿。
               items.forEach(item => list.appendChild(overviewItem(kind, item, { unreadable, close: result => dialog.close(result) })));
               inner.appendChild(list);
             }
-            if (kind === "feats") {
+            if (editable) {
               const tools = element("div", "user-library-kind__tools");
-              const add = element("button", "user-content-add", "＋新增自訂專長");
+              const add = element("button", "user-content-add", KIND_ADD_LABELS[kind]);
               add.type = "button";
-              add.disabled = unreadable || items.length >= LIMITS.feats;
-              add.addEventListener("click", () => dialog.close("new"));
+              add.disabled = unreadable || items.length >= KIND_LIMITS[kind];
+              add.addEventListener("click", () => dialog.close(kind === "spells" ? "newSpell" : "new"));
               tools.appendChild(add);
-              if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", `最多 ${LIMITS.feats} 個自訂專長`));
+              if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", `最多 ${KIND_LIMITS[kind]} 個${kind === "spells" ? "自創法術" : "自訂專長"}`));
               inner.appendChild(tools);
             }
             group.append(summary, inner);
             groups.appendChild(group);
           });
-          const focusTarget = focusedId && groups.querySelector(`[data-feat-id="${CSS.escape(focusedId)}"] .user-library-item__edit:not(:disabled)`);
+          const focusTarget = focusedSelector ? groups.querySelector(`${focusedSelector} .user-library-item__edit:not(:disabled)`) : null;
           focusTarget?.focus();
           // 第一次畫時按鈕列還沒建好，由 actions 的 disabled 決定。
           dialog.setActionDisabled?.(MERGE_ACTION_INDEX, unreadable);
@@ -3233,6 +3461,8 @@
         const choice = await showOverview(trigger);
         if (choice === "new") await openFeatEditor(null, trigger);
         else if (choice?.edit) await openFeatEditor(choice.edit, trigger);
+        else if (choice === "newSpell") await globalScope.TabletopCustomSpells?.openEditor(null, trigger);
+        else if (choice?.editSpell) await globalScope.TabletopCustomSpells?.openEditor(choice.editSpell, trigger);
         else break;
       }
     } finally {
@@ -3305,7 +3535,7 @@
           body.appendChild(element("p", "user-library-result__skipped", added ? `另外 ${report.skipped} 個和這台裝置上的一模一樣，略過。`
             : report.skipped ? `檔案裡的 ${report.skipped} 個作品和這台裝置上的一模一樣，沒有加入任何東西。` : "這個檔案的自訂內容是空的，沒有可以加入的作品。"));
         }
-        if (added) body.appendChild(element("p", "user-library-group__note", "角色沒有改變。要使用加入的作品，到原本選專長的地方選。"));
+        if (added) body.appendChild(element("p", "user-library-group__note", "角色沒有改變。要使用加入的作品，到原本選專長、準備法術的地方選。"));
       },
       confirmLabel: "知道了"
     });
@@ -3354,6 +3584,18 @@
     watchStorage,
     lockWrites,
     getFeats: () => copyState(state.feats),
+    // 自創法術：內容庫裡的整份（編輯、刪除用）、欄位選項與職業清單；寫入經 saveSpell／removeSpell。
+    SPELL_LIMITS,
+    SPELL_OPTIONS,
+    SPELL_CLASS_LABELS,
+    SPELL_LEVEL_LABELS,
+    getSpells: () => copyState(state.spells || []),
+    getSpellRecord: spellId => { const spell = (state.spells || []).find(item => item.spellId === spellId); return spell ? copyState(spell) : null; },
+    normalizeSpell,
+    isBuiltInSpellName,
+    spellClassText,
+    saveSpell,
+    removeSpell,
     // 骰式與名稱代入：純函式（Node 可測）與跑團用的讀值、擲骰、說明顯示；子職與種族沿用。
     parseDiceTemplate,
     resolveDiceTemplate,

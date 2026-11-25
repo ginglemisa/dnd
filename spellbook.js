@@ -34,8 +34,7 @@
   // The shared preparation limit only covers rings the class can use now.
   function preparedRingLabel(className, level, shared = false) {
     if (typeof globalScope.classCanAccessSpellLevel !== "function") return `一至${levels[maxRing]}${shared ? "共用" : ""}`;
-    const highest = Math.max(bookRings.slice(1).reverse().find(ring => globalScope.classCanAccessSpellLevel(className, Number(level), ring)) || 1,
-      ...(management()?.getCustomEntries() || []).filter(entry => entry.countsAsPrepared).map(entry => entry.level));
+    const highest = bookRings.slice(1).reverse().find(ring => globalScope.classCanAccessSpellLevel(className, Number(level), ring)) || 1;
     return highest > 1 ? `一至${levels[highest]}${shared ? "共用" : ""}` : levels[1];
   }
 
@@ -86,10 +85,10 @@
   }
 
   // The card mirrors the preparation dialog's 1st-4th count: sources and
-  // permanent custom spells do not use player slots.
+  // legacy extra spells (舊資料的額外法術) do not use player slots.
   function preparedTotals() {
     const api = management();
-    const fixed = new Set([...(api.getSourceEntries?.() || []), ...api.getCustomEntries().filter(entry => !entry.countsAsPrepared)]
+    const fixed = new Set([...(api.getSourceEntries?.() || []), ...(api.getLegacyEntries?.() || [])]
       .map(entry => entry.spellId));
     return { count: api.getPreparationCounts(playerEntries().filter(entry => !fixed.has(entry.spellId))).prepared,
       limit: api.getLimits().prepared ?? 0 };
@@ -201,7 +200,7 @@
       const group = node("section", "spellbook-ring output");
       group.appendChild(node("h4", "", "保留的法術紀錄"));
       unknown.forEach(id => {
-        const button = node("button", "spellbook-spell", `未知法術（${id}）`);
+        const button = node("button", "spellbook-spell", catalog().getMissingSpellLabel(id));
         button.type = "button";
         button.dataset.spellId = id;
         button.addEventListener("click", () => openReadOnly(id, button));
@@ -287,8 +286,22 @@
     return wizardSpells().filter(spell => spell.level === 1 && names.includes(spell.nameZh)).map(spell => spell.spellId);
   }
 
+  // 自創法術（含內容庫找不到的 custom-spell-…）由 TabletopCustomSpells 顯示詳情（說明當文字顯示、骰式可點）。
+  const isCustomSpellId = spellId => catalog()?.isUserSpell?.(spellId) || /^custom-spell-/.test(String(spellId || ""));
+
+  // 從法術書移除（刪除自創法術時）：法師與手動兩本都拿掉。
+  function removeSpell(spellId) {
+    if (inShareMode()) return false;
+    const before = books.wizard.length + books.manual.length;
+    books.wizard = books.wizard.filter(id => id !== spellId);
+    books.manual = books.manual.filter(id => id !== spellId);
+    if (books.wizard.length + books.manual.length === before) return false;
+    changed();
+    return true;
+  }
+
   function openReadOnly(spellId, trigger, options = {}) {
-    if (globalScope.TabletopCustomSpells?.getSpell(spellId)) {
+    if (globalScope.TabletopCustomSpells && isCustomSpellId(spellId)) {
       return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { allowNested: true });
     }
     const spell = catalog()?.getSpell(spellId);
@@ -402,8 +415,10 @@
           && (selectedRings.includes(spell.level) || (spell.level === -1 && selectedRings.length === ringInputs.length)))
         && (selectedOnly.getAttribute("aria-pressed") !== "true" || options.getState(spell).checked)
         && `${spell.nameZh || spell.spellId} ${spell.nameEn || ""}`.toLowerCase().includes(search.value.trim().toLowerCase()));
-      spells.sort((a, b) => a.level - b.level || Number(Boolean(a.customSpell)) - Number(Boolean(b.customSpell))
-        || (a.customSpell && b.customSpell ? 0 : (a.nameEn || a.spellId).localeCompare(b.nameEn || b.spellId, "en")));
+      // 自創法術排在同一環最後（照內容庫順序）。
+      const isUser = spell => spell.source === "user";
+      spells.sort((a, b) => a.level - b.level || Number(isUser(a)) - Number(isUser(b))
+        || (isUser(a) && isUser(b) ? 0 : (a.nameEn || a.spellId).localeCompare(b.nameEn || b.spellId, "en")));
       count.textContent = `${spells.length} 個法術，已顯示 ${Math.min(visibleCount, spells.length)} 個${options.getCountSuffix?.() || ""}`;
       list.replaceChildren();
       spells.slice(0, visibleCount).forEach(spell => {
@@ -431,7 +446,7 @@
         const name = node("button", "spell-picker-name");
         name.type = "button";
         name.dataset.spellId = spell.spellId;
-        name.append(node("span", "", `${spell.nameZh || `未知法術（${spell.spellId}）`}${catalog().isRitual(spell) ? "*" : ""}`));
+        name.append(node("span", "", `${spell.nameZh || catalog().getMissingSpellLabel(spell.spellId)}${spell.source === "user" ? "(自創)" : ""}${catalog().isRitual(spell) ? "*" : ""}`));
         if (spell.nameEn) name.appendChild(node("small", "", spell.nameEn));
         name.setAttribute("aria-label", `閱讀${spell.nameZh || spell.spellId}`);
         name.addEventListener("click", () => openReadOnly(spell.spellId, name));
@@ -553,9 +568,9 @@
     let manual = savedManual;
     const currentClass = document.getElementById("class").value;
     const currentLevel = document.getElementById("level").value;
-    const customEntries = api.getCustomEntries();
-    const permanent = customEntries.filter(entry => !entry.countsAsPrepared);
-    const counted = customEntries.filter(entry => entry.countsAsPrepared);
+    // 舊資料的額外法術（不占名額、只能移除）：草稿裡勾著的才留下，儲存時寫回。
+    const legacyEntries = api.getLegacyEntries?.() || [];
+    const legacyKeep = new Set(legacyEntries.map(entry => entry.spellId));
     const modes = {};
     // Class option cantrips (Blessed Warrior, Druidic Warrior) are edited in the
     // picker below as drafts of the option's cantrip fields, saved with the list.
@@ -620,12 +635,12 @@
     function refreshDraftSnapshot() {
       const editable = draft.filter(entry => !entry.spellSource);
       const labels = new Map();
-      [...(manual ? retained.filter(entry => draft.includes(entry)) : sources), ...permanent].forEach(entry => {
+      [...(manual ? retained.filter(entry => draft.includes(entry)) : sources), ...legacyEntries.filter(entry => legacyKeep.has(entry.spellId))].forEach(entry => {
         if (!labels.has(entry.spellId)) labels.set(entry.spellId, new Set());
         labels.get(entry.spellId).add(entry.sourceLabel || entry.source || entry.spellSource || "來源能力");
       });
       const ringCounts = levels.map(() => 0);
-      [...editable, ...counted].forEach(entry => {
+      editable.forEach(entry => {
         const level = Number(entry.level);
         if (level === 0 || isBookRing(level)) ringCounts[level] += 1;
       });
@@ -655,7 +670,7 @@
       ? (cantrip ? limits.cantrips : limits.prepared) : Infinity;
     function drawSources() {
       sourceList.replaceChildren();
-      const entries = [...(manual ? retained : sources), ...permanent];
+      const entries = [...(manual ? retained : sources), ...legacyEntries];
       sourceList.hidden = !entries.length;
       if (!entries.length) return;
       const heading = node("div", "spell-overview-card-heading");
@@ -665,7 +680,8 @@
       toggle.setAttribute("aria-controls", "spell-prepared-source-options");
       const arrow = node("span", "spell-overview-arrow", "▶");
       arrow.setAttribute("aria-hidden", "true");
-      toggle.append(arrow, node("span", "", manual && retained.length ? (permanent.length ? "保留的來源法術／永久準備" : "保留的來源法術") : "永久準備"));
+      const sourceTitle = manual ? (retained.length ? "保留的來源法術" : "") : (sources.length ? "永久準備" : "");
+      toggle.append(arrow, node("span", "", [sourceTitle, legacyEntries.length ? "額外法術（舊資料）" : ""].filter(Boolean).join("／")));
       heading.appendChild(toggle);
       const sourceVisibility = node("label", "spell-picker-level spell-prepared-source-visibility");
       const sourceVisibilityInput = node("input");
@@ -692,24 +708,29 @@
         globalScope.schedulePickedSpellLayout?.();
       });
       entries.forEach((entry, index) => {
-        const spell = entry.customSpell ? globalScope.TabletopCustomSpells.getSpell(entry.spellId) : catalog().getSpell(entry.spellId);
+        const spell = catalog().getSpell(entry.spellId);
+        const legacy = entry.legacyCustomSpell === true;
         const row = node("div", "spell-picked-item spell-prepared-source");
         const check = node("label", "spell-picker-check");
         const input = node("input");
         input.type = "checkbox";
-        input.checked = entry.customSpell || !manual || draft.includes(entry);
-        input.disabled = entry.customSpell || !manual || share;
+        // 額外法術（舊資料）：取消勾選再儲存就移除；分享模式照職業表鎖定。
+        input.checked = legacy ? legacyKeep.has(entry.spellId) : !manual || draft.includes(entry);
+        input.disabled = legacy ? share : !manual || share;
         input.dataset.stateTransient = "true";
         input.dataset.sourceKey = entry.sourceKey || entry.key || "";
         input.dataset.sourceIndex = String(index);
-        input.setAttribute("aria-label", `${manual ? "保留" : "自動準備"}${spell?.nameZh || entry.spellId}，${entry.sourceLabel || entry.spellSource}`);
+        input.setAttribute("aria-label", `${manual || legacy ? "保留" : "自動準備"}${spell?.nameZh || catalog().getMissingSpellLabel(entry.spellId)}，${entry.sourceLabel || entry.spellSource}`);
         input.addEventListener("change", () => {
-          if (input.checked) { if (!draft.includes(entry)) draft.push(entry); }
+          if (legacy) {
+            if (input.checked) legacyKeep.add(entry.spellId);
+            else legacyKeep.delete(entry.spellId);
+          } else if (input.checked) { if (!draft.includes(entry)) draft.push(entry); }
           else draft = draft.filter(item => item !== entry);
           refresh(true, true);
           sourceList.querySelector(`[data-source-index="${index}"]`)?.focus({ preventScroll: true });
         });
-        const name = node("button", "spell-picker-name", spell?.nameZh || `未知法術（${entry.spellId}）`);
+        const name = node("button", "spell-picker-name", spell?.nameZh || catalog().getMissingSpellLabel(entry.spellId));
         name.type = "button";
         name.dataset.spellId = entry.spellId;
         name.addEventListener("click", () => openReadOnly(entry.spellId, name));
@@ -723,6 +744,13 @@
         list.appendChild(row);
       });
       sourceList.appendChild(list);
+      if (legacyEntries.length) {
+        const note = node("p", "spell-note-muted spell-prepared-legacy-note",
+          "額外法術（舊資料）：以前的自創法術轉過來的，照舊不占準備名額；取消勾選再按「儲存」就移除，移除後不能加回（要用請在下面照一般法術準備）。");
+        note.hidden = list.hidden;
+        toggle.addEventListener("click", () => { note.hidden = list.hidden; });
+        sourceList.appendChild(note);
+      }
       globalScope.schedulePickedSpellLayout?.();
     }
     let candidateContext = "", baseCandidates = new Map();
@@ -749,7 +777,6 @@
       // Preserve unknown imported IDs and selections that became unavailable.
       draftSnapshot.editable.forEach(entry => candidates.set(entry.spellId, catalog().getSpell(entry.spellId)
         || { spellId: entry.spellId, level: Number(entry.level), nameZh: "", nameEn: "" }));
-      counted.forEach(entry => candidates.set(entry.spellId, globalScope.TabletopCustomSpells.getSpell(entry.spellId)));
       return [...candidates.values()];
     }
     const picker = createSpellPicker({ mode: "prepared", getSpells: candidateSpells,
@@ -778,7 +805,6 @@
         return ring === 0 ? "此職業沒有職業戲法。" : `目前職業等級尚未開放${levels[ring]}法術。`;
       },
       getState(spell) {
-        if (spell.customSpell) return { checked: true, disabled: true, note: "自創法術：占準備名額，請到自創法術編輯區更改。" };
         const selected = draftSnapshot.selected.has(spell.spellId);
         if (grantSlotOf(spell.spellId)) return { checked: true, disabled: share };
         if (sourceLabels(spell.spellId)) return { checked: true, disabled: true };
@@ -791,7 +817,6 @@
           note: reason === "目前等級尚未開放此法術環階。" ? `目前不可用：${reason}` : "" };
       },
       onToggle(spell, checked) {
-        if (spell.customSpell) return;
         refreshAvailableCounts();
         const grantSlot = grantSlotOf(checked ? "" : spell.spellId);
         if (grantSlot && (!checked || (isGrantCantrip(spell) && !sourceLabels(spell.spellId)))) {
@@ -820,13 +845,12 @@
       limitWarning.hidden = !cantripExcess && !preparedExcess;
       limitWarning.textContent = [cantripExcess ? `戲法超過上限 ${cantripExcess} 個` : "",
         preparedExcess ? `${preparedRingLabel(currentClass, currentLevel, true)}準備超過上限 ${preparedExcess} 個` : ""].filter(Boolean).join("；")
-        + (limitWarning.hidden ? "" : "。仍可取消選取或儲存目前清單；新增前請先減少選取。")
-        + (counted.length && !limitWarning.hidden ? "自創法術的名額請到自創法術編輯區調整。" : "");
+        + (limitWarning.hidden ? "" : "。仍可取消選取或儲存目前清單；新增前請先減少選取。");
       clear.disabled = !draft.some(canClear);
       // Non-casters only see their permanent list; leftover choices (such as after
       // lowering a level) keep the picker so they can still be removed.
       const pickable = manual || limits.cantrips > 0 || limits.prepared > 0 || draftSnapshot.grantSlots.length > 0
-        || counted.length > 0 || draftSnapshot.editable.length > 0;
+        || draftSnapshot.editable.length > 0;
       picker.body.hidden = !pickable;
       clear.hidden = !pickable;
       noPreparation.hidden = pickable;
@@ -852,6 +876,7 @@
           }
           if (manual !== savedManual && !await api.setManual(manual, { confirm: false })) return false;
           api.setPlayerEntries(draft);
+          api.setLegacySpellIds?.([...legacyKeep]);
           if (!manual) (globalScope.getClassFeatureCantripGrant?.()?.slots || []).forEach(slot => {
             if (grantDraft.has(slot.key)) globalScope.setClassFeatureCantripChoice(slot.key, grantDraft.get(slot.key));
           });
@@ -917,7 +942,7 @@
     render();
   }
 
-  globalScope.Spellbook = Object.freeze({ getState, setState, addWizardSpell, canWriteSpell, restoreState, render, getRitualEntries,
+  globalScope.Spellbook = Object.freeze({ getState, setState, addWizardSpell, removeSpell, canWriteSpell, restoreState, render, getRitualEntries,
     openTomeSelection, openReadOnly, openPreparedManager, getPreparedRingLabel: preparedRingLabel });
   document.addEventListener("DOMContentLoaded", init);
 })(window);

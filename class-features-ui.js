@@ -1652,6 +1652,8 @@ function appendClassFeatureLinkedSelect(container, labelText, getSource, links, 
     const html = getOptions ? getOptions() : source?.innerHTML;
     if (typeof html === "string" && select.innerHTML !== html) select.innerHTML = html;
     select.value = source?.value || "";
+    // 來源存的是找不到的自創法術時，這個鏡像選單也顯示舊資料選項（來源的值不動）。
+    if (source?.value && select.value !== source.value) keepMissingCustomSpellOption(select, source.value);
     select.disabled = !source || source.disabled;
     view.hidden = !showView || labelText === "魔法學徒法表";
     view.disabled = !SpellCatalog.getSpell(select.value);
@@ -2414,6 +2416,7 @@ function setClassOptionControlValue(control, value) {
     control.checked = value === true;
     return true;
   }
+  if (control.tagName === "SELECT" && keepMissingCustomSpellOption(control, value)) return true;
   if (typeof value !== "string" || !Array.from(control.options || []).some(option => option.value === value)) return false;
   control.value = value;
   return true;

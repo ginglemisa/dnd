@@ -1143,6 +1143,9 @@
             ? Boolean(globalScope.MagicItemShop.renderDetail(body, srdOnlyScroll.id, { selection: { spellLevel: scrollLevel } }))
             : Boolean(item && !item.generic && globalScope.renderEquipmentDetailInto?.(body, entry.itemId));
         if (entry.magic && !hasDetail) body.appendChild(el("p", "inventory-item-note", "網站找不到這件魔法物品的資料，可能來自較新的版本或內容已移除；這一筆會保留在物品欄。"));
+        // 卷軸記載的自創法術已經不在自訂內容裡：說明放在最上面（下面照舊是卷軸的通用說明）。
+        const missingScrollSpell = api().getMissingScrollSpellLabel?.(entry);
+        if (missingScrollSpell) body.prepend(el("p", "inventory-item-note", `這張卷軸記載的法術是「${missingScrollSpell}」：這台裝置的自訂內容裡已經沒有這個自創法術，卷軸照樣保留，不能施放。作品回到自訂內容（例如用「從 JSON 檔加入」）後就會恢復。`));
         const holding = el("section", "inventory-holding");
         holding.classList.toggle("has-detail", hasDetail);
         holding.setAttribute("aria-label", "持有");
@@ -2121,6 +2124,8 @@
     });
     // 存檔還原只觸發 change，手動輸入觸發 input。
     ["input", "change"].forEach(eventName => document.getElementById("gear-notes")?.addEventListener(eventName, syncTidy));
+    // 自創法術換了（刪除、其他分頁改了內容庫）：卷軸的名稱跟著變（找不到的自創法術顯示舊資料字樣）。
+    globalScope.addEventListener("spellmanagementchange", event => { if (event.detail?.customSpells) render(); });
     render();
   }
 

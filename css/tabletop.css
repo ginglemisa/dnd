@@ -2042,6 +2042,27 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   gap: 0.4rem 0.8rem;
 }
 
+/* 自創法術：左邊「名稱／環階・職業清單」兩行，中間「這個角色：…」狀態（可換行），右邊「編輯」。 */
+.user-library-item--spell {
+  grid-template-columns: minmax(0, 1fr) 12em auto;
+}
+
+.user-library-item--spell .user-library-item__title {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.user-library-item--spell .user-library-item__type,
+.user-library-item--spell .user-library-item__usage {
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.user-library-item__usage--legacy {
+  color: var(--text-muted);
+}
+
 /* 手機：左邊「名稱＋類別」一行、「這個角色：使用中」一行（沒用到就不佔這一行），「編輯」在右邊垂直置中。 */
 @media (max-width: 520px) {
   .user-library-item {
@@ -2067,6 +2088,15 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   .user-library-item__edit {
     grid-column: 2;
     grid-row: 1 / span 2;
+  }
+
+  /* 自創法術：名稱、環階・職業、狀態三行。 */
+  .user-library-item--spell {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .user-library-item--spell .user-library-item__title {
+    display: grid;
   }
 }
 

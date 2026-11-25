@@ -321,7 +321,9 @@
     if (typeof SpellCatalog === "undefined") return [];
     // 施法時間讀法術目錄的結構化欄位（可有多種，例如植物滋長的動作或 8 小時）。
     const castingTime = mode === "action" ? "action" : mode === "bonus" ? "bonus-action" : "reaction";
-    return (globalScope.SpellManagement?.getEntries({ availableOnly: true }) || []).flatMap(entry => {
+    // 含舊資料的額外法術（自創法術和內建法術一樣依施法時間分組；「自訂」施法時間不列）。
+    const management = globalScope.SpellManagement;
+    return [...(management?.getEntries({ availableOnly: true }) || []), ...(management?.getLegacyEntries?.({ availableOnly: true }) || [])].flatMap(entry => {
       const spellId = entry.spellId || "";
       const spell = SpellCatalog.getSpell(spellId);
       // 燃火術以附贈動作施法，也能以魔法動作投擲現有火焰。
