@@ -85,9 +85,8 @@
         preferenceKey: getCustomHiddenKey(action.id),
         customActionId: action.id
       }));
-    const spellSource = api?.getSourceLabels?.().spell || "法術";
-    const all = [...officialOptions, ...(globalScope.TabletopDruid?.getActionOptions?.(mode) || []), ...getMagicItemActionOptions(mode), ...customOptions]
-      .filter(option => option.source !== spellSource && !option.spellId);
+    // 法術不放進動作按鈕，只在跑團法術頁施放；ActionPanel 不產生法術選項，這裡不必再過濾。
+    const all = [...officialOptions, ...(globalScope.TabletopDruid?.getActionOptions?.(mode) || []), ...getMagicItemActionOptions(mode), ...customOptions];
     return {
       all,
       visible: all.filter(option => !hiddenKeys.has(option.preferenceKey)

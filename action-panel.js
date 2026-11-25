@@ -94,7 +94,6 @@
     class: "職業",
     race: "種族",
     feat: "專長",
-    spell: "法術",
     invocation: "魔能祈喚",
     metamagic: "超魔法"
   });
@@ -315,40 +314,6 @@
         return description && suffix ? `${description}\n\n${suffix}` : description;
       }
     }));
-  }
-
-  function getSelectedSpellEntries(mode) {
-    if (typeof SpellCatalog === "undefined") return [];
-    // 施法時間讀法術目錄的結構化欄位（可有多種，例如植物滋長的動作或 8 小時）。
-    const castingTime = mode === "action" ? "action" : mode === "bonus" ? "bonus-action" : "reaction";
-    // 含舊資料的額外法術（自創法術和內建法術一樣依施法時間分組；「自訂」施法時間不列）。
-    const management = globalScope.SpellManagement;
-    return [...(management?.getEntries({ availableOnly: true }) || []), ...(management?.getLegacyEntries?.({ availableOnly: true }) || [])].flatMap(entry => {
-      const spellId = entry.spellId || "";
-      const spell = SpellCatalog.getSpell(spellId);
-      // 燃火術以附贈動作施法，也能以魔法動作投擲現有火焰。
-      const isProduceFlameAction = spellId === "produce-flame" && mode === "action";
-      if (!spell || (!isProduceFlameAction && !SpellCatalog.getCastingTimes(spellId).includes(castingTime))) return [];
-      const sourceTag = typeof globalScope.getPickedSpellSourceTag === "function"
-        ? globalScope.getPickedSpellSourceTag(entry)
-        : "";
-      const sourceKey = entry.sourceKey;
-      const sourceLabel = entry.sourceLabel || "來源：職業法表";
-      const levelTag = spell.level === 0
-        ? "戲法"
-        : `${["", "一", "二", "三", "四", "五", "六", "七", "八", "九"][spell.level] || spell.level}環`;
-      const shortSourceLabel = sourceTag || sourceLabel.replace(/^來源[：:]\s*/u, "");
-      return [{
-        key: `dynamic-${mode}-spell-${spellId}-${stableKeyHash(sourceKey)}`,
-        spellId,
-        spellSourceKey: sourceKey,
-        label: spell.nameZh,
-        source: FEATURE_SOURCE_LABELS.spell,
-        buttonTag: shortSourceLabel ? `${levelTag} · ${shortSourceLabel}` : levelTag,
-        description: SpellCatalog.getTabletopText(spellId),
-        dynamic: true
-      }];
-    });
   }
 
   // 魔能祈喚本身的按鈕（內容檔附錄小節的 source: invocation 動作）：說明為整段祈喚文字。
@@ -607,12 +572,11 @@
       ...getExplicitRaceEntries(mode),
       ...getTabletopFeatRuleEntries(mode),
       ...getSelectedInvocationEntries(mode),
-      ...getSelectedMetamagicEntries(mode),
-      ...((mode === "action" || mode === "bonus" || mode === "reaction") ? getSelectedSpellEntries(mode) : [])
+      ...getSelectedMetamagicEntries(mode)
     ];
     const seen = new Set();
     return entries.filter(entry => {
-      const fingerprint = `${entry.source}|${entry.label}|${entry.description}|${entry.spellSourceKey || ""}`.replace(/\s+/g, " ");
+      const fingerprint = `${entry.source}|${entry.label}|${entry.description}`.replace(/\s+/g, " ");
       if (seen.has(fingerprint)) return false;
       seen.add(fingerprint);
       return true;
@@ -651,11 +615,7 @@
 
     const copy = document.createElement("div");
     copy.className = "action-description-copy";
-    if (option.spellId && typeof globalScope.appendSpellDescription === "function") {
-      globalScope.appendSpellDescription(copy, option.spellId, option.description, (node, text) => node.append(text));
-    } else {
-      copy.textContent = option.description;
-    }
+    copy.textContent = option.description;
     description.append(heading, copy);
   }
 
