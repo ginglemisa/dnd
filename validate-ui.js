@@ -8284,7 +8284,7 @@ function fullUserLibrary(content = {}) {
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
-// 不合格的匯入整份拒絕、不覆寫原存檔與原內容庫；使用者文字只當文字顯示；換角色（含沒有 __userContent 的資料）不動內容庫。
+// 不合格的匯入整份拒絕、不覆寫原存檔與原內容庫；使用者文字只當文字顯示；套用另一份角色資料（含沒有 __userContent 的資料）不動內容庫。
 async function verifyUserFeatPersistence(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   const autoKey = "dndchar_autosave_v1";
@@ -9394,11 +9394,9 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await openOverview();
     assert.equal(await overview.locator("h2").textContent(), "自訂內容（這台裝置）");
     assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
-      "存在這台裝置，每個角色都能選用；快速創角、換角色不會刪。",
-      "匯出 JSON 會一起帶走；匯入 JSON 會整個換成檔案裡的（舊版網站的檔案只加入）。",
-      "分享只帶角色用到的。",
-      "「從 JSON 檔加入」只加入作品，角色不換。",
-      "離線單檔版和網站分開存、不互通。"], "the overview explains where the works live");
+      "存在這台裝置上。匯出 JSON 會一起帶走，匯入 JSON 會整個換成檔案裡的。",
+      "分享只帶角色用到的；「從 JSON 檔加入」只加作品，不換角色。",
+      "離線單檔版分開存。"], "the overview explains where the works live");
     assert.deepEqual(await overview.locator(".app-dialog__actions button").allTextContents(), ["從 JSON 檔加入", "關閉"]);
     assert.equal(await page.evaluate(() => document.getElementById("user-library-merge-file").dataset.stateTransient), "true", "the merge file input never enters the save");
     assert.equal(await page.evaluate(() => document.querySelector('.app-dialog[data-variant="user-library-overview"]').contains(document.activeElement)), true, "focus starts inside the overview");
@@ -9784,7 +9782,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator('[data-kind="feats"] .user-content-add').click();
     await editor.waitFor();
     assert.equal(await activeId(), "user-feat-name", "the editor opens on the name field");
-    assert.equal(await editor.locator(".user-content-intro").textContent(), "自訂專長存在這台裝置上，每個角色都能選用；網站不會自動計算效果或改屬性。");
+    assert.equal(await editor.locator(".user-content-intro").textContent(), "只有「給予」會自動套用，說明文字裡的效果網站不會計算。");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("user-feat-name").maxLength, document.querySelector(".user-content-item textarea").maxLength,
       document.querySelector(".user-content-field__head .user-content-counter").textContent]), [12, 1000, "0／12"], "inputs limit their length and show 已輸入／上限");
     assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-feat-editor"] input, .app-dialog[data-variant="user-feat-editor"] select, .app-dialog[data-variant="user-feat-editor"] textarea'))
@@ -10043,9 +10041,9 @@ async function verifyUserFeatDialogs(browser, url) {
     // 刪除使用中的專長：列出使用位置（和專長列同一個字樣），取消不刪；確認後清掉選擇。
     await editor.locator(".user-content-delete").click();
     const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
-    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇，這台裝置上的每個角色都不能再選它。`
-      + "這台裝置上刪了就沒有了；之前匯出的 JSON 檔不受影響，要加回來，用選單「自訂內容」的「從 JSON 檔加入」。", "u"),
-      "the confirmation lists where the feat is used, that every character on this device loses it and how to add it back");
+    assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇。`
+      + "刪除後就不能再選它。這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。", "u"),
+      "the confirmation lists where the feat is used, that it can no longer be picked and how to add it back");
     await decision.getByRole("button", { name: "取消" }).click();
     assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");
     await editor.locator(".user-content-delete").click();
@@ -10143,7 +10141,7 @@ async function verifyUserFeatProficiencyGrants(browser, url) {
     assert.deepEqual(await page.evaluate(() => [document.getElementById("exp-察覺").disabled, document.getElementById("exp-運動").disabled]), [false, true],
       "the either-or grant opens expertise for its skills");
     // 沒有這個專長時戰士沒有專精來源：專精格不顯示，已勾的專精照既有規則退回熟練。
-    // （作品留在內容庫，換角色不會拿下；這裡明確取消選擇。）
+    // （作品留在內容庫，套用角色資料不會拿下；這裡明確取消選擇。）
     assert.deepEqual(await check({ "feat-choice-fighter-level-4": "", "exp-運動": true, debugExpertise: true }), { issues: [], extras: [], expertise: [] },
       "without the feat the expertise box goes away and the skill falls back to proficiency");
     assert.equal(await page.evaluate(() => [document.getElementById("exp-運動").disabled, document.getElementById("prof-運動").checked].join("/")), "true/true");

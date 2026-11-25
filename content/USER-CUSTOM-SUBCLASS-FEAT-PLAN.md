@@ -7,7 +7,7 @@
 
 ## 0. 一句話
 
-讓玩家自己寫子職、專長、種族、法術、物品、背景，存在**這台裝置的自訂內容庫**裡，每個角色都能選用；角色資料只記選了哪個（第 15 節）。JSON 匯出是完整備份，帶整個內容庫；分享網址只帶這個角色用到的作品。網站啟動時，把內容庫裡的作品轉成和內容檔建置產物**同一個形狀**的規則與文字，暫時掛進 `classRules`／`classFeatures`／`classTabletopText`／`featRules`／`featText`（之後 `raceRules`／`raceText`、魔法物品目錄）。這樣 `getClassRules`、`getClassFeatureRules`、`hasClassFeature`、`getCharacterResourceSpecs`、`getFeatRules`、`getFeatText`、`isFeatChoiceEligible`、PDF 等既有讀取路徑都不用另寫一套規則。
+讓玩家自己寫子職、專長、種族、法術、物品、背景，存在**這台裝置的自訂內容庫**裡，不跟著角色資料；角色資料只記選了哪個（第 15 節）。網站沒有多角色系統，換角色就是匯入 JSON，整塊換成檔案裡的內容庫（21.3）。JSON 匯出是完整備份，帶整個內容庫；分享網址只帶這個角色用到的作品。網站啟動時，把內容庫裡的作品轉成和內容檔建置產物**同一個形狀**的規則與文字，暫時掛進 `classRules`／`classFeatures`／`classTabletopText`／`featRules`／`featText`（之後 `raceRules`／`raceText`、魔法物品目錄）。這樣 `getClassRules`、`getClassFeatureRules`、`hasClassFeature`、`getCharacterResourceSpecs`、`getFeatRules`、`getFeatText`、`isFeatChoiceEligible`、PDF 等既有讀取路徑都不用另寫一套規則。
 
 ## 1. 現況整理（規劃依據）
 

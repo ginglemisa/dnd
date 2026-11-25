@@ -149,13 +149,13 @@
   <script src="character-rules.js?v=20261126-a-layer-grants" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261126-a-layer-grants" defer></script>
+  <script src="user-content.js?v=20261126-small-fixes" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261126-a-layer-grants-2" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
   <script src="tabletop-actions.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261125-custom-spells" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261126-small-fixes" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
@@ -7013,7 +7013,7 @@ function applyStateObjectNow(data) {
   window.ClassOptionMemory?.clearBackgroundChoices?.();
 
   try {
-    // 自訂內容依裝置上的內容庫掛上（頁面啟動時、JSON 匯入與分享頁寫好內容庫之後），換角色、快速創角都不動它；
+    // 自訂內容依裝置上的內容庫掛上（頁面啟動時、JSON 匯入與分享頁寫好內容庫之後），套用角色資料、快速創角都不動它；
     // 角色資料裡的 __userContent 由匯入與分享的流程先處理，這裡不讀。給予的快取跟著角色重算。
     window.UserContent?.invalidateGrants();
     userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);
