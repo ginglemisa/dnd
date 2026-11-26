@@ -4,7 +4,7 @@
  * - 掛在攜帶物品區的 #inventory-panel 與標題列的 #inventory-heading-tools（跑團模式時隨攜帶物品文字框一起搬移，見 tabletop-mode.js）。
  * - 標籤：[匕首 ×2]；容器標籤可展開，內容物排在下一層。點標籤開啟 `inventory-item` 視窗：目錄物品先顯示與商店相同的說明
  *   （search.js 的 renderEquipmentDetailInto()），下方「持有」區調整數量、位置或刪除。
- *   持有區標題行下方是互動列（buildItemActions()，資料取自 equipment-data.js 的 EQUIPMENT_ITEM_ACTIONS）：武器／護甲／盾牌的裝備、換手與卸除
+ *   持有區標題行下方是互動列（buildItemActions()，資料取自 equipment-content.generated.js 的 EQUIPMENT_ITEM_ACTIONS）：武器／護甲／盾牌的裝備、換手與卸除
  *   （寫回裝備頁下拉，按下後視窗立即關閉）、工具與撬棍的檢定、醫療包的使用次數、治療藥水飲用回復生命值、投擲物、毒藥與法術卷軸的施法；檢定骰只在擲骰功能開啟時顯示。
  *   魔法物品：視窗上方是與魔法商店相同的副標與說明（magic-item-shop.js 的 renderDetail()）；consumable 物品有「使用」（數量 −1），藥水有 getHeal() 時是「飲用」。
  *   目錄找不到的魔法物品保留這一筆，顯示「未知魔法物品」。
@@ -272,7 +272,7 @@
     return entry?.magic ? catalog.get(entry.magic.id) : catalog.getByEquipmentName(entry?.itemId);
   }
 
-  // ===== 物品互動（持有區的按鈕；資料取自 equipment-data.js 的 EQUIPMENT_ITEM_ACTIONS）=====
+  // ===== 物品互動（持有區的按鈕；資料取自 equipment-content.generated.js 的 EQUIPMENT_ITEM_ACTIONS）=====
   const ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
 
   // 「多種」底下的具體品項（例如魯特琴）沿用通稱（樂器）的互動。

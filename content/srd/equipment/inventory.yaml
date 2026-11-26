@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../../schema/equipment.schema.json
+# 物品欄用的資料：網站的 EQUIPMENT_PACK_CONTENTS、EQUIPMENT_CONTAINER_ITEMS、EQUIPMENT_WIELDED_AS、EQUIPMENT_ITEM_ACTIONS（equipment-content.generated.js）。
+# 重量、價格與分類仍取自裝備說明（notes.yaml），這裡不另存。
+
+# 套組內容物，依裝備說明「冒險用品」各套組的「包含」清單；第一項是裝其餘物品的容器。
+packs:
+  竊賊套組: [[背包, 1], [滾珠, 1], [鈴鐺, 1], [蠟燭, 10], [撬棍, 1], [附蓋提燈, 1], [油, 7], [口糧, 5], [繩索, 1], [火絨盒, 1], [水袋, 1]]
+  大使套組: [[箱子, 1], [高檔服裝, 1], [墨水, 1], [墨水筆, 5], [油燈, 1], [地圖或捲軸盒, 2], [油, 4], [紙, 5], [羊皮紙, 5], [香水, 1], [火絨盒, 1]]
+  地城套組: [[背包, 1], [鐵蒺藜, 1], [撬棍, 1], [油, 2], [口糧, 10], [繩索, 1], [火絨盒, 1], [火把, 10], [水袋, 1]]
+  藝人套組: [[背包, 1], [睡袋, 1], [鈴鐺, 1], [牛眼提燈, 1], [戲服, 3], [鏡子, 1], [油, 8], [口糧, 9], [火絨盒, 1], [水袋, 1]]
+  探索套組: [[背包, 1], [睡袋, 1], [油, 2], [口糧, 10], [繩索, 1], [火絨盒, 1], [火把, 10], [水袋, 1]]
+  祭司套組: [[背包, 1], [毯子, 1], [聖水, 1], [油燈, 1], [口糧, 7], [祭袍, 1], [火絨盒, 1]]
+  學者套組: [[背包, 1], [書籍, 1], [墨水, 1], [墨水筆, 1], [油燈, 1], [油, 10], [羊皮紙, 10], [火絨盒, 1]]
+# 物品欄裡可以放入其他物品的容器（裝液體的水袋、瓶罐不列入）。
+containers: [背包, 小包, 麻袋, 籃子, 箱子, 木桶, 手提桶, 箭袋, 弩矢匣, 地圖或捲軸盒]
+# 品名標明可當武器持用的法器，對應的武器名稱（裝備下拉用）。
+wieldedAs:
+  法杖（長棍）: 長棍
+  木製法杖（長棍）: 長棍
+# 物品欄物品視窗的互動，鍵是品名；「多種」的品項（賭具、樂器）也適用於其下的具體品項。各欄位見 schema。
+itemActions:
+  煉金師工具: {check: {ability: int}}
+  釀酒師工具: {check: {ability: int}}
+  書法工具: {check: {ability: dex}}
+  木匠工具: {check: {ability: str}}
+  製圖師工具: {check: {ability: wis}}
+  鞋匠工具: {check: {ability: dex}}
+  廚師工具: {check: {ability: wis}}
+  玻璃匠工具: {check: {ability: int}}
+  珠寶匠工具: {check: {ability: int}}
+  皮匠工具: {check: {ability: dex}}
+  石匠工具: {check: {ability: str}}
+  畫家工具: {check: {ability: wis}}
+  陶匠工具: {check: {ability: wis}}
+  鐵匠工具: {check: {ability: str}}
+  修補匠工具: {check: {ability: dex}}
+  裁縫工具: {check: {ability: dex}}
+  木雕師工具: {check: {ability: dex}}
+  易容工具: {check: {ability: cha}}
+  文書偽造工具: {check: {ability: dex}}
+  賭具: {check: {ability: wis}}
+  草藥工具: {check: {ability: wis}}
+  樂器: {check: {ability: cha}}
+  領航員工具: {check: {ability: wis}}
+  製毒師工具: {check: {ability: int}}
+  盜賊工具: {check: {ability: dex}}
+  撬棍: {check: {ability: str, advantage: true}}
+  醫療包: {uses: 10}
+  治療藥水: {heal: 2d4+2}
+  強酸: {thrown: {damage: 2d6, damageType: 強酸}}
+  煉金火焰: {thrown: {damage: 1d4, damageType: 火焰, note: 並開始燃燒}}
+  聖水: {thrown: {damage: 2d8, damageType: 光耀, note: 只對邪魔或不死生物}}
+  基礎毒藥: {coating: {damage: 1d4, damageType: 毒素}}
+  法術卷軸: {scroll: {saveDc: 13, attackBonus: 5}}

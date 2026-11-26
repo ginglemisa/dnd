@@ -13,7 +13,7 @@
 
 * 原生 HTML／CSS／JavaScript 靜態網站，`index.html` 以傳統 `<script>` 依序載入全域模組。未經使用者同意，不新增前端框架、runtime dependency 或測試框架；開發依賴僅 `yaml`、`ajv`、Playwright。
 * 載入順序與每個標籤是否 `defer` 屬於契約：部分自 `index.html` 搬出的模組（如 `sheet-spells.js`、`rule-tips.js`）為同步載入，留在原本行內程式的位置：頂層可綁定在它之前已解析的 DOM、建立浮層並註冊事件，時機與順序和原本相同；`defer` 模組的 API 只在事件或呼叫時使用。驗證腳本與離線建置都依賴這個配置。變更全域 API、DOM ID、data attribute、檔名或載入順序時，搜尋並同步所有 JS、CSS、驗證腳本與 `build-offline-nopdf.ps1`。
-* 唯一的建置是內容檔：職業、子職、專長、背景、種族、法術、怪物與魔法物品都寫在 `content/` 的 YAML，`npm run build` 驗證後產生下列檔案。寫法見 [content/README.md](content/README.md)。產物不提交、不手改；網站只經讀取 API 使用，不從顯示文字反推規則。
+* 唯一的建置是內容檔：職業、子職、專長、背景、種族、法術、怪物、魔法物品與裝備（含工具）都寫在 `content/` 的 YAML，`npm run build` 驗證後產生下列檔案。寫法見 [content/README.md](content/README.md)。產物不提交、不手改；網站只經讀取 API 使用，不從顯示文字反推規則。
   * `class-content.generated.js`：`classFeatures`（職業頁 HTML）、`classTabletopText`、`classRules`，經 `character-rules.js` 的 `getClassRules()` 等讀取。
   * `feat-content.generated.js`：`featRules`、`featText`，經 `getFeatRules()`、`getFeatText()`、`getAllFeatRules()` 讀取。
   * `background-content.generated.js`：`backgroundRules`、`backgroundText`，經 `getBackgroundRules()`、`getBackgroundText()`、`getBackgroundSource()` 讀取。
@@ -24,9 +24,10 @@
   * `monster-srd.generated.js`：野獸資料卡「SRD 版」的 HTML，網頁版延遲載入、離線版內嵌。怪物 YAML 的英文原文不進任何產物。
   * `magic-item-content.generated.js`：`magicItemRules`、`magicItemLabels`、`magicItemBaseLists`，經 `magic-items.js` 的 `MagicItemCatalog` 讀取；魔法物品一件一檔，放在 `content/srd/magic-items/`，獨立於裝備資料。
   * `magic-item-text.generated.js`：魔法物品說明的 HTML，網頁版延遲載入（`MagicItemCatalog.loadText()`／`getText()`）、離線版內嵌。內容檔只放中文和 `nameEn`。
+  * `tool-content.generated.js`、`equipment-text.generated.js`、`equipment-content.generated.js`：裝備與工具（`content/srd/equipment/` 的七個檔），取代原本手寫的 `tool-data.js`、`equipment-data.js` 與 `equipment-notes.js`、`equipment-shop.js` 裡的資料，全域名稱與內容不變，index.html 照原本的位置同步 `defer` 載入（不延遲載入）：`ToolProficiencyCatalog`；`WEAPON_RULE_DESCRIPTIONS` 與裝備頁三段說明原文 `EQUIPMENT_NOTE_SECTIONS`（在 `equipment-notes.js` 之前）；`weapons_simple_melee` 等武器清單、`armors`、`shield`、`EQUIPMENT_*` 物品欄資料與商店分類 `EQUIPMENT_SHOP_LAYOUT`。商店品項 `EQUIPMENT_SHOP_ITEMS` 仍由 `equipment-notes.js` 在開頁時從說明原文整理，建置照同樣的算法比對物品欄基準檔。
   * `class-srd.generated.js`：職業頁「SRD 版」的 HTML（職業／子職 YAML 的 `srd` 區塊，十二個職業都有），網頁版延遲載入、離線版內嵌；`class-content.generated.js` 的 `classSrdClasses` 決定哪些職業顯示「網站版｜SRD 版」切換。SRD 段落只供顯示，沒有 `data-feature-id`，規則仍以 `classRules` 為準。
 * `content/private/` 是私人內容包（gitignore），目前只有職業類會被建置讀取（私人職業、子職、`class-extensions/`、`rules/multiclass.yaml`），寫進只在本機使用的 `class-content.private.generated.js`。私人法術只訂了格式、建置不讀；私人專長、背景、種族不支援（資料夾存在時建置失敗）。私人內容不得提交或複製到公開檔案，公開建置不得依賴它。
-* 持久化 ID 以基準檔把關：職業／子職／選項／動作 key／資源 key 用 `class-id-baseline.json`，專長（含專長選擇欄位、快速創角草稿的專長名稱、跑團動作 key）用 `feat-id-baseline.json`，背景用 `background-id-baseline.json`，種族（含血統選單值、快速創角草稿值、跑團動作與資源 key）用 `race-id-baseline.json`，法術用 `spell-id-baseline.json`（只列有網站版、角色可用的法術；自創法術的 `custom-spell-` 前綴保留給內容庫，內建法術不得使用，由建置檢查），怪物（野獸 key 與「key:動作 id」，寫進德魯伊已知形態、`beastUsed` 與跑團動作 key）用 `monster-id-baseline.json`，魔法物品（物品 id 與「物品 id:選項 id:選項值」，寫進物品欄存檔）用 `magic-item-id-baseline.json`，物品欄品項（裝備說明的中文品名）用 `equipment-id-baseline.json`（不在建置內，由 `validate-spell-search.js --equipment-only` 比對，需手動更新）。只在確認刻意新增，或已處理舊資料相容的移除／改名後，才更新基準檔（`npm run build -- --update-id-baseline`）；不得用基準檔掩蓋意外遺失。`spellId` 不隨顯示名稱改動。
+* 持久化 ID 以基準檔把關：職業／子職／選項／動作 key／資源 key 用 `class-id-baseline.json`，專長（含專長選擇欄位、快速創角草稿的專長名稱、跑團動作 key）用 `feat-id-baseline.json`，背景用 `background-id-baseline.json`，種族（含血統選單值、快速創角草稿值、跑團動作與資源 key）用 `race-id-baseline.json`，法術用 `spell-id-baseline.json`（只列有網站版、角色可用的法術；自創法術的 `custom-spell-` 前綴保留給內容庫，內建法術不得使用，由建置檢查），怪物（野獸 key 與「key:動作 id」，寫進德魯伊已知形態、`beastUsed` 與跑團動作 key）用 `monster-id-baseline.json`，魔法物品（物品 id 與「物品 id:選項 id:選項值」，寫進物品欄存檔）用 `magic-item-id-baseline.json`，物品欄品項（裝備說明的中文品名，建置照網站的算法從裝備內容檔算出物品欄目錄）用 `equipment-id-baseline.json`。只在確認刻意新增，或已處理舊資料相容的移除／改名後，才更新基準檔（`npm run build -- --update-id-baseline`）；不得用基準檔掩蓋意外遺失。`spellId` 不隨顯示名稱改動。
 * UI 模組讀取主要資料與公開 API，不複製平行規則、狀態、亂數或擲骰歷史。表單控制項可作為角色目前選擇的 canonical state；純顯示文字不作為規則資料來源。既有錯誤行為不是規格。
 * 「規則以內容檔為準」的唯一例外是分享模式換法術的職業表：只有分享模式用得到，寫在 `share-readonly.js` 的 `SPELL_CHANGE`，不進內容檔；只有分享模式的法術頁、準備視窗與寫入防護讀這張表，一般角色卡的規則不得引用它。
 * 職業機制以 `classRules` 為準，`classFeatures` HTML 與能力名稱、標題只供顯示：程式不得從中反推規則，判斷特定能力時用能力 id。職業頁上找能力的位置用 `data-feature-id`；建置工具不以正則解析產生後的 HTML 或網站原始碼。
@@ -58,13 +59,13 @@
 | 背景 | `content/srd/backgrounds/`（建置產物見上）；自訂背景 `custom-background.js` |
 | 種族 | `content/srd/races/`（建置產物見上） |
 | 專長 | `content/srd/feats/`（建置產物見上）；自訂專長 `user-content.js`（`UserContent`，新增與編輯只從「自訂內容」總覽進去），作品存在裝置上的自訂內容庫（`dnd.userContentLibrary.v1`，經 `dndStorage`），角色只記選了哪個；`__userContent` 只在 JSON（整個內容庫）與分享（用到的）出現（見上方「內容庫」與 BEHAVIOR.md「自訂專長」「自訂內容庫」）；自訂內容的給予（屬性+1、豁免、技能熟練與專精提醒、工具名額、語言、傷害抗性與免疫、狀態免疫、檢定優勢與劣勢、黑暗視覺、移動、死亡豁免最低值、護甲、武器與精通、徒手傷害）一律經 `getActiveEffectSources()`（`character-rules.js`；現在是專長，之後是子職、種族；物品照舊在 `getActiveMagicEffects()`，要合併的讀取端兩邊都讀；玩家選的已換成那一格選的值，彙總與優勢、劣勢用同檔的 `getActiveEffectSummary()`、`getActiveEffectAdvantages()`、`getActiveEffectDisadvantages()`，附來源的清單、取最大的數字與移動用 `getActiveEffectValues()`、`getActiveEffectNumbers()`、`getActiveEffectMovement()`），「選擇」目前只存資料，之後的自訂子職、種族沿用 |
-| 工具 | `tool-data.js` |
+| 工具 | `content/srd/equipment/tools.yaml`（建置產物 `tool-content.generated.js` 的 `ToolProficiencyCatalog`，見上） |
 | 怪物（野獸、召喚物） | `content/srd/monsters/`（建置產物見上），`monster.js`（`BeastCatalog`、`createBeastCard`） |
 | 法術 | `content/srd/spells/`（建置產物見上），`spell-list.js`（`SpellCatalog`）建立索引與 API；SRD 譯文檢查 `tools/spell-reference/`；自創法術的作品在內容庫（`user-content.js` 的 `saveSpell`／`removeSpell`），詳情、跑團施法、編輯視窗與刪除確認在 `tabletop-custom-spells.js`（`TabletopCustomSpells`，入口只有「自訂內容」總覽） |
 | 狀態、神祇 | `condition.js`、`deity-info.js` |
 | 規則說明提示框（技能／規則詞表、技能／狀態／野獸浮層、數字的計算浮層與計算說明視窗） | `rule-tips.js`（計算內容由 `index.html` 的 `getCalculationTip()` 提供）；野獸資料卡 `monster.js` 的 `createBeastCard`（網站版／SRD 版切換共用 `sheet-spells.js` 的 `createContentVersionView`） |
 | 魔法物品 | `content/srd/magic-items/`（建置產物見上），`magic-items.js`（`MagicItemCatalog`）；魔法商店模式與取得視窗 `magic-item-shop.js`（`MagicItemShop`） |
-| 裝備與商店 | `equipment-data.js`、`equipment-notes.js`、`equipment-shop.js`；物品欄資料 `inventory.js`（`Inventory`）、標籤介面 `inventory-ui.js` |
+| 裝備與商店 | 資料在 `content/srd/equipment/`（建置產物見上）；裝備頁、商店品項整理與武器規則浮層 `equipment-notes.js`，商店視窗 `equipment-shop.js`；物品欄資料 `inventory.js`（`Inventory`）、標籤介面 `inventory-ui.js` |
 | 自訂內容總覽（選單「系統」區的「自訂內容」，所有自訂內容的唯一入口）與「從 JSON 檔加入」 | `user-content.js`（`openLibraryOverview()`、結果視窗 `showMergeOutcome()`、合併 `mergeLibrary()`）；入口按鈕、選檔與預檢（照 JSON 匯入）在 `index.html`（`addUserLibraryFromJsonFile()`） |
 | 角色卡 DOM、初始化、持久化、分享 | `index.html` |
 | 分享模式的鎖定、換法術職業表、AC 提示 | `share-readonly.js` |
@@ -115,7 +116,7 @@
 | `validate-action-metadata.js` | 動作定義與摘要、跑團操作與偏好、專長來源與資格、武器／AC、自創法術與自訂骰式 |
 | `validate-tabletop-druid.js` | 荒野形態、野獸攻擊、德魯伊資源；持續法術對 AC／速度的影響 |
 | `validate-spellbook.js` | 法術書、準備與來源、職業／手動記憶、舊資料遷移、法術頁版面 |
-| `validate-spell-search.js` | 法術／裝備搜尋、商店、工具、物品欄與裝備下拉（`--equipment-only`）、魔法物品目錄與 `MagicItemCatalog`、魔法商店與魔法物品的物品欄行為 |
+| `validate-spell-search.js` | 法術／裝備搜尋、商店、工具、物品欄與裝備下拉（`--equipment-only`；含網站執行時的物品欄目錄與 `equipment-id-baseline.json` 相同）、魔法物品目錄與 `MagicItemCatalog`、魔法商店與魔法物品的物品欄行為 |
 | `validate-ability-roll.js` | 屬性產生、購點、擲骰（`--point-buy-only`／`--dice-only`） |
 | `validate-onboarding.js` | 導覽、創角匯入、PDF 載入取消（`--touch-only`／`--imports-only`） |
 | `validate-tabletop-rest.js` | 短休／長休、資源恢復、休息後選項 |

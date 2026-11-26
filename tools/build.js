@@ -1,5 +1,5 @@
-// npm run build：讀取 content/ 的魔法物品、怪物、法術、職業、專長、背景與種族內容檔，做格式與跨檔檢查、持久化 ID 基準檔比對，
-// 再由公開內容包產生網站讀取的 magic-item-content.generated.js、magic-item-text.generated.js、monster-content.generated.js、spell-content.generated.js、spell-srd.generated.js、class-content.generated.js、class-srd.generated.js、feat-content.generated.js、
+// npm run build：讀取 content/ 的裝備與工具、魔法物品、怪物、法術、職業、專長、背景與種族內容檔，做格式與跨檔檢查、持久化 ID 基準檔比對，
+// 再由公開內容包產生網站讀取的 tool-content.generated.js、equipment-text.generated.js、equipment-content.generated.js、magic-item-content.generated.js、magic-item-text.generated.js、monster-content.generated.js、spell-content.generated.js、spell-srd.generated.js、class-content.generated.js、class-srd.generated.js、feat-content.generated.js、
 // background-content.generated.js 與 race-content.generated.js（不提交進 repo）。
 // 本機有私人內容包（content/private）時另寫進 class-content.private.generated.js（同樣不提交），否則該檔為空檔。
 // npm run build -- --stamp-version：上線建置用，一併把 index.html 的快取版本改成各產生檔的雜湊；私人資料檔一律為空檔。
@@ -10,7 +10,10 @@
 const fs = require("fs");
 const path = require("path");
 const { ContentError } = require("./content/errors");
-const { useSpellContent, useMonsterContent } = require("./content/site-sources");
+const { useSpellContent, useMonsterContent, useEquipmentContent } = require("./content/site-sources");
+const { loadEquipment } = require("./equipment-content/load");
+const { checkEquipmentIdBaseline } = require("./equipment-content/id-baseline");
+const { writeEquipmentData } = require("./equipment-content/site-data");
 const { loadMonsters } = require("./monster-content/load");
 const { checkMonsterIdBaseline } = require("./monster-content/id-baseline");
 const { writeMonsterData } = require("./monster-content/site-data");
@@ -97,6 +100,9 @@ function checkReservedUserSpellPrefix(spells) {
 
 function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
+  // 裝備與工具最先載入：魔法物品的基本款、職業與背景的工具與套組，都讀取建置中的裝備內容（不讀舊的產生檔）。
+  const equipment = loadEquipment();
+  useEquipmentContent(equipment.sources);
   // 怪物先載入：職業頁的 [[野獸名]] 提示框與「查看其他動物」清單讀取建置中的怪物內容（不讀舊的產生檔）。
   const monsters = loadMonsters();
   useMonsterContent(monsters);
@@ -112,6 +118,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   checkReservedUserPrefix({ classes, feats, backgrounds, races });
   checkReservedUserSpellPrefix(spells);
   const idProblems = [
+    ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),
     ...checkMonsterIdBaseline(monsters, { update: updateIdBaseline }),
     ...checkSpellIdBaseline(spells, { update: updateIdBaseline }),
@@ -129,6 +136,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const privateClasses = packs.includes("private") && !publicOnly ? classes : null;
   const publicClasses = loadContent({ packs: ["srd"] }).classes;
   const changed = [
+    ...writeEquipmentData(equipment, { stampIndex: stampVersion }),
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),
     ...writeMonsterData(monsters, { stampIndex: stampVersion }),
     ...writeSpellData(spells, { stampIndex: stampVersion }),
@@ -138,7 +146,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeRaceData(races, { stampIndex: stampVersion })
   ];
   const playableCount = [...spells.values()].filter(spell => spell.site).length;
-  log(`內容檢查通過：${playableCount} 個可用法術（另 ${spells.size - playableCount} 個只供查閱）、${classes.size} 個職業、${[...classes.values()].reduce((sum, classDef) => sum + classDef.subclasses.length, 0)} 個子職、${feats.size} 個專長、${backgrounds.size} 個背景、${races.size} 個種族、${monsters.size} 個怪物、${magicItems.items.size} 件魔法物品（內容包：${packs.join("、")}${multiclassRules ? "，含兼職規則" : ""}）。`);
+  log(`內容檢查通過：${playableCount} 個可用法術（另 ${spells.size - playableCount} 個只供查閱）、${classes.size} 個職業、${[...classes.values()].reduce((sum, classDef) => sum + classDef.subclasses.length, 0)} 個子職、${feats.size} 個專長、${backgrounds.size} 個背景、${races.size} 個種族、${monsters.size} 個怪物、${magicItems.items.size} 件魔法物品、${equipment.catalogIds.length} 種物品欄品項（內容包：${packs.join("、")}${multiclassRules ? "，含兼職規則" : ""}）。`);
   log(changed.length ? `已更新：${[...new Set(changed)].join("、")}。` : "網站資料沒有變動。");
   return changed;
 }

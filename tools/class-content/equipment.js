@@ -19,7 +19,7 @@ function equipmentRules(classDef) {
 const goldText = gold => `${gold} 金幣`;
 const itemName = item => typeof item === "string" ? item : item.name ?? item.choose;
 
-// 套組名稱加上提示框（內容物取自 equipment-data.js，網站點擊時才組文字）。
+// 套組名稱加上提示框（內容物取自 content/srd/equipment/inventory.yaml，網站點擊時才組文字）。
 function itemHtml(item) {
   const name = itemName(item);
   const base = name.replace(/\s*×\s*\d+$/u, "");

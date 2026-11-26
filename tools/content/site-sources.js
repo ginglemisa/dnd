@@ -1,4 +1,4 @@
-// 建置讀取的既有網站資料：專案根目錄、提示框詞表（[[名稱]]，野獸名取自建置中的怪物內容）、德魯伊野獸清單，以及背景檢查用的技能、內容來源標籤、工具與 index.html 選單。
+// 建置讀取的既有網站資料：專案根目錄、提示框詞表（[[名稱]]，野獸名取自建置中的怪物內容）、德魯伊野獸清單，以及背景檢查用的技能、內容來源標籤、工具（取自建置中的裝備內容）與 index.html 選單。
 // 網站資料檔照網站載入方式整份執行（獨立的 vm 沙箱，沒有 document），再讀取頂層常數或檔案公開的全域；不截取原始碼。
 "use strict";
 const fs = require("fs");
@@ -141,17 +141,34 @@ function loadSpellCatalog() {
   return spellCatalog;
 }
 
-// 套組名稱（equipment-data.js 的 EQUIPMENT_PACK_CONTENTS）：職業起始裝備的套組加上內容物提示框。
-let packNames = null;
-function loadPackNames() {
-  packNames ||= new Set(Object.keys(runSiteScript("equipment-data.js").globals.EQUIPMENT_PACK_CONTENTS));
-  return packNames;
+// 裝備與工具（content/srd/equipment）：建置先載入裝備內容檔，再以 useEquipmentContent 指定產物的原始碼（不讀舊的產生檔）。
+// 建置以外的呼叫（例如回歸測試直接產生職業頁）沒有指定時，自行讀取內容檔。
+let equipmentSources = null;
+let equipmentData = null;
+let toolCatalog = null;
+function useEquipmentContent(sources) {
+  equipmentSources = sources;
+  equipmentData = null;
+  toolCatalog = null;
+}
+function loadEquipmentSources() {
+  if (!equipmentSources) useEquipmentContent(require("../equipment-content/load").loadEquipment().sources);
+  return equipmentSources;
+}
+// 執行產物原始碼（獨立的 vm 沙箱），回傳指派到全域的值。
+function runGeneratedSource(source, filename) {
+  const globals = {};
+  globals.window = globals;
+  vm.runInNewContext(source, globals, { filename });
+  return globals;
 }
 
-// 工具目錄（tool-data.js 的 ToolProficiencyCatalog：工具名稱與工具組）。
-let toolCatalog = null;
+// 套組名稱（equipment-content.generated.js 的 EQUIPMENT_PACK_CONTENTS）：職業起始裝備的套組加上內容物提示框。
+const loadPackNames = () => new Set(Object.keys(loadEquipmentData().EQUIPMENT_PACK_CONTENTS));
+
+// 工具目錄（tool-content.generated.js 的 ToolProficiencyCatalog：工具名稱與工具組）。
 function loadToolCatalog() {
-  toolCatalog ||= runSiteScript("tool-data.js").globals.ToolProficiencyCatalog;
+  toolCatalog ||= runGeneratedSource(loadEquipmentSources().tools, "tool-content.generated.js").ToolProficiencyCatalog;
   return toolCatalog;
 }
 
@@ -164,11 +181,19 @@ function readIndexSelectOptions(id) {
   return select ? [...select[1].matchAll(/<option value="([^"]*)"[^>]*>([^<]*)<\/option>/g)].map(match => ({ value: match[1], label: match[2] })) : null;
 }
 
-// equipment-data.js 的裝備清單（魔法物品檢查基本款用）；只讀不複製。
-let equipmentData = null;
+// equipment-content.generated.js 的裝備清單（魔法物品檢查基本款用）；只讀不複製。
 function loadEquipmentData() {
-  equipmentData ||= runSiteScript("equipment-data.js").globals;
+  equipmentData ||= runGeneratedSource(loadEquipmentSources().content.source, "equipment-content.generated.js");
   return equipmentData;
+}
+
+// 物品欄目錄（inventory.js 的 Inventory.getCatalog()）：globals 是裝備資料的全域加上 EQUIPMENT_SHOP_ITEMS，
+// 目錄 ID 照網站的算法（品名、「多種」群組）產生，建置用來比對 equipment-id-baseline.json。
+function loadInventoryCatalog(globals) {
+  const context = { ...globals };
+  context.window = context;
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, "inventory.js"), "utf8"), context, { filename: "inventory.js" });
+  return context.Inventory.getCatalog();
 }
 
 // 魔法物品目錄（magic-items.js 的 MagicItemCatalog）：檢查裝備欄位的魔法款名稱用，規則來自建置中的內容檔。
@@ -179,4 +204,4 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadDiceTemplateParser, loadMagicItemCatalog, loadEquipmentData, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, readIndexSelectOptions };
+module.exports = { ROOT, loadDiceTemplateParser, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, readIndexSelectOptions };

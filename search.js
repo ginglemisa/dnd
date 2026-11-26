@@ -7,14 +7,14 @@
  * - 法術來源：SpellCatalog.getAllSpells/getClassIds/getDisplayName；
  *   結果點擊交給 window.autoPrepareSpellFromFeature(spellId, trigger)，
  *   由宿主負責詳情、準備法術與角色資料保存。
- * - 裝備來源：equipment-data.js 的 globalThis 陣列，及 equipment-notes.js
+ * - 裝備來源：equipment-content.generated.js 的 globalThis 陣列，及 equipment-notes.js
  *   產生的 #equipment-notes-section（summary、小文字區、品名連結結構需相容）。
  *   索引於首次搜尋建立；務必等資料與說明 DOM 就緒再開放操作。
  * - 詳情的「加入購物清單」讀取 equipment-notes.js 的 EQUIPMENT_SHOP_ITEMS，
  *   交給 equipment-shop.js 的 window.EquipmentShop；商店內改用
  *   openEquipmentDetailDialog() 以 AppDialog 疊在商店視窗上；物品欄的物品視窗以
  *   renderEquipmentDetailInto() 把同一份內容畫進自己的視窗。
- * - 此檔放在 equipment-data.js 之後，以帶版本的 <script defer src> 載入。
+ * - 此檔放在 equipment-content.generated.js 之後，以帶版本的 <script defer src> 載入。
  *   HTML 與 CSS 不由此檔產生；搜尋開關／切頁由 scroll-to-top.js 負責。
  * - 保留 window.searchAllSpells、clearSpellSearchResults、applyEquipmentFilter，
  *   供浮動工具列與 onboarding-tour.js 還原狀態使用。

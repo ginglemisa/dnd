@@ -131,7 +131,7 @@
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
-  <script src="magic-items.js?v=20261112-magic-effects-8c" defer></script>
+  <script src="magic-items.js?v=20261126-equipment-yaml" defer></script>
   <script src="monster-content.generated.js?v=0" defer></script>
   <script src="monster.js?v=20261108-wild-shape-ux" defer></script>
   <script src="druid-wild-shape-beasts.js?v=20261108-new-forms" defer></script>
@@ -139,9 +139,10 @@
   <script src="class-content.private.generated.js" defer></script>
   <script src="race-content.generated.js?v=1f805d54bcfe" defer></script>
   <script src="background-content.generated.js?v=c9f6c95f6ead" defer></script>
-  <script src="tool-data.js?v=20261104-class-picks" defer></script>
+  <script src="tool-content.generated.js?v=0" defer></script>
   <script src="feat-content.generated.js?v=472eb42de3f0" defer></script>
-  <script src="equipment-notes.js?v=20261124-spell-names" defer></script>
+  <script src="equipment-text.generated.js?v=0" defer></script>
+  <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
@@ -159,7 +160,7 @@
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261126-original-expansions" defer></script>
+  <script src="quick-build.js?v=20261126-equipment-yaml" defer></script>
   <script src="spellbook.js?v=20261125-custom-spells" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261125-user-library" defer></script>
@@ -3352,12 +3353,12 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   globalThis.armors = globalThis.armors || [];
   globalThis.shield = globalThis.shield || [];
 </script>
-<script src="equipment-data.js?v=20261109-item-actions" defer></script>
-<script src="search.js?v=20261125-custom-spells" defer></script>
-<script src="equipment-shop.js?v=20261125-custom-spells" defer></script>
-<script src="inventory.js?v=20261125-custom-spells" defer></script>
-<script src="inventory-ui.js?v=20261125-custom-spells" defer></script>
-<script src="magic-item-shop.js?v=20261125-custom-spells" defer></script>
+<script src="equipment-content.generated.js?v=0" defer></script>
+<script src="search.js?v=20261126-equipment-yaml" defer></script>
+<script src="equipment-shop.js?v=20261126-equipment-yaml" defer></script>
+<script src="inventory.js?v=20261126-equipment-yaml" defer></script>
+<script src="inventory-ui.js?v=20261126-equipment-yaml" defer></script>
+<script src="magic-item-shop.js?v=20261126-equipment-yaml" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -5911,7 +5912,7 @@ function updateArmorInfo() {
 }
 </script>
 <script src="sheet-spells.js?v=20261125-custom-spells"></script>
-<script src="rule-tips.js?v=20261126-a-layer-grants"></script>
+<script src="rule-tips.js?v=20261126-equipment-yaml"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
 

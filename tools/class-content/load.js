@@ -172,7 +172,7 @@ function checkPicks(classDef, feature, where, errors, claimField) {
   if (feature.grants && Object.keys(feature.grants).some(key => key !== "languages")) errors.push(`${where}：能力的 grants 目前只支援 languages（其他項目寫在選項）`);
 }
 
-// 職業層的熟練機制資料：工具須存在於 tool-data.js 的工具目錄。
+// 職業層的熟練機制資料：工具須存在於 content/srd/equipment/tools.yaml 的工具目錄。
 function checkProficiencies(classDef, errors, claimField) {
   const tools = classDef.proficiencies?.tools;
   if (!tools) return;

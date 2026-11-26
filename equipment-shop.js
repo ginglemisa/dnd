@@ -1,7 +1,7 @@
 /**
  * 商店視窗（傳統 defer script，無額外 runtime dependency）。
  *
- * - 品項：equipment-notes.js 依說明原文整理的 EQUIPMENT_SHOP_ITEMS；不另存價格或分類。
+ * - 品項：equipment-notes.js 依說明原文（equipment-text.generated.js）整理的 EQUIPMENT_SHOP_ITEMS；不另存價格或分類。
  * - 結帳：index.html 的 window.MoneyTracker.purchaseItems() 記一筆交易並寫入攜帶物品。
  * - 詳情：search.js 的 openEquipmentDetailDialog()，以 AppDialog 疊在商店上。
  * - 分類：武器、護甲、工具、法器與套組沿用說明原文的區塊；冒險用品、照明、容器、服裝、彈藥與藥水卷軸
@@ -20,30 +20,10 @@
 (function (globalScope) {
   "use strict";
 
-  const CATEGORIES = Object.freeze([
-    ["all", "全部"], ["weapon", "武器"], ["armor", "護甲"], ["tool", "工具"], ["gear", "冒險用品"],
-    ["light", "照明"], ["container", "容器"], ["clothing", "服裝"], ["ammo", "彈藥"],
-    ["focus", "法器"], ["magic", "藥水卷軸"], ["pack", "套組"]
-  ]);
-  // 冒險用品依用途分組，其餘類別依此順序列出；品名對應 equipment-notes.js 的說明原文。
-  const CURATED_CATEGORIES = Object.freeze({
-    gear: [
-      ["野營與生活", ["口糧", "睡袋", "毯子", "帳篷", "火絨盒", "油", "香水"]],
-      ["醫療與藥劑", ["醫療包", "抗毒劑", "治療藥水"]],
-      ["攀爬與探索", ["繩索", "弦線", "抓鉤", "攀爬工具", "爬梯", "長桿", "長鐵釘", "滑輪組", "撬棍", "鏟子", "便攜式攻城錘"]],
-      ["戰鬥與陷阱", ["強酸", "煉金火焰", "聖水", "基礎毒藥", "捕網", "鐵蒺藜", "滾珠", "捕獸夾"]],
-      ["束縛與上鎖", ["鏈條", "鐐銬", "鎖"]],
-      ["觀察與信號", ["放大鏡", "望遠鏡", "鏡子", "信號笛", "鈴鐺"]],
-      ["書寫與學識", ["紙", "羊皮紙", "墨水", "墨水筆", "書籍", "地圖"]]
-    ],
-    light: [["", ["火把", "蠟燭", "油燈", "附蓋提燈", "牛眼提燈", "油", "火絨盒"]]],
-    container: [["", ["背包", "小包", "麻袋", "籃子", "箱子", "木桶", "手提桶", "鐵鍋", "壺", "水袋", "玻璃瓶", "扁瓶", "藥瓶", "地圖或捲軸盒"]]],
-    clothing: [["", ["旅行者服裝", "高檔服裝", "戲服", "祭袍"]]],
-    ammo: [["", ["箭矢", "箭袋", "弩矢", "弩矢匣", "子彈，火器", "彈丸，投石索", "針", "小包"]]],
-    magic: [["", ["法術卷軸", "治療藥水"]]]
-  });
-  // 列在多個類別的品項，在「全部」只出現在這裡指定的類別。
-  const ALL_VIEW_HOMES = Object.freeze({ 小包: "container", 油: "light", 火絨盒: "light", 治療藥水: "magic" });
+  // 分類、冒險用品的排列與「全部」裡的位置是品項資料：content/srd/equipment/shop.yaml，由 npm run build 產生在
+  // equipment-content.generated.js 的 EQUIPMENT_SHOP_LAYOUT（本檔之前載入）。
+  // categories：分類頁籤 [id, 名稱]；curated：冒險用品依用途分組，其餘類別依此順序列出；allViewHomes：列在多個類別的品項，在「全部」只出現在指定的類別。
+  const { categories: CATEGORIES, curated: CURATED_CATEGORIES, allViewHomes: ALL_VIEW_HOMES } = globalScope.EQUIPMENT_SHOP_LAYOUT;
   const BACK_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M9 14 4 9l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const CART_ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg>';
   const QUANTITY_MAX = 999;

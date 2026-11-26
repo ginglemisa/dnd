@@ -1354,7 +1354,7 @@
     return { type: "level-one", id: key, label: CLASS_LABELS[key], level: 1, dataFile: "class-features.js" };
   }
 
-  // 武器資料（equipment-data.js）的 [武器名稱, 精通]；簡易與軍用武器分開。
+  // 武器資料（equipment-content.generated.js）的 [武器名稱, 精通]；簡易與軍用武器分開。
   function weaponMasteryCatalog() {
     const list = name => (Array.isArray(globalThis[name]) ? globalThis[name] : []);
     return {

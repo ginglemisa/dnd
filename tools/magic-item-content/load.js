@@ -7,7 +7,7 @@ const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYam
 
 const DIR = path.join(CONTENT_DIR, "srd", "magic-items");
 const WHERE = path.relative(ROOT, DIR).replace(/\\/g, "/");
-// 彈藥在 equipment-data.js 只有名稱對照，沒有獨立清單；這裡列出物品欄使用的品名。
+// 彈藥在裝備內容檔（content/srd/equipment）只有名稱對照，沒有獨立清單；這裡列出物品欄使用的品名。
 const AMMUNITION = Object.freeze(["箭矢", "弩矢", "子彈，火器", "彈丸，投石索", "針"]);
 // id、base 是 magic 物件的欄位；form、pool、action 是基準檔「物品 id:form|pool|action:…」用的，不可當選項 id。
 const RESERVED_OPTION_IDS = new Set(["id", "base", "form", "pool", "action"]);
@@ -18,13 +18,13 @@ const ARMOR_EFFECT_KEYS = Object.freeze(["trained", "noStrengthRequirement", "no
 // 提示裡產生固定說法的詞，只放在跑團總覽（panel 省略或 overview）。
 const STRUCTURED_HINT_KEYS = Object.freeze(["resistances", "immunities", "darkvision", "languages", "advantage"]);
 
-// 「任意某類」的展開清單：品名與 equipment-data.js 相同。
+// 「任意某類」的展開清單：品名與裝備內容檔（content/srd/equipment）相同。
 function loadBaseLists() {
   const data = loadEquipmentData();
   const names = list => list.map(entry => entry["名稱"]);
   const armor = category => data.armors.filter(entry => entry["分類"] === category).map(entry => entry["名稱"]);
   const missing = AMMUNITION.filter(name => !Object.hasOwn(data.EQUIPMENT_ENGLISH_NAMES, name));
-  if (missing.length) throw new ContentError(`${WHERE}：equipment-data.js 沒有彈藥品名 ${missing.join("、")}`);
+  if (missing.length) throw new ContentError(`${WHERE}：content/srd/equipment/names.yaml 沒有彈藥品名 ${missing.join("、")}`);
   return {
     "simple-weapon": [...names(data.weapons_simple_melee), ...names(data.weapons_simple_ranged)],
     "martial-weapon": [...names(data.weapons_martial_melee), ...names(data.weapons_martial_ranged)],
@@ -63,7 +63,7 @@ function checkBase(item, at, lists, known, errors) {
     return;
   }
   if (base.label || base.except) errors.push(`${at}：label、except 只用於 base.any`);
-  [base.fixed, ...(base.from || [])].filter(Boolean).filter(name => !known.has(name)).forEach(name => errors.push(`${at}：基本款「${name}」不是 equipment-data.js 的武器、護甲或盾牌`));
+  [base.fixed, ...(base.from || [])].filter(Boolean).filter(name => !known.has(name)).forEach(name => errors.push(`${at}：基本款「${name}」不是 content/srd/equipment 的武器、護甲或盾牌`));
 }
 
 // 武器類：有基本款且不是護甲類別（武器、法杖、權杖）。效果加在拿著它的那一手。
@@ -86,7 +86,7 @@ function checkWeaponEffects(effects, at, { item, weaponNames }, errors) {
   if (added.length && item.base?.fixed === undefined) errors.push(`${at}：${added.join("、")} 只用於固定基本款的物品`);
   if (added.length && item.base?.fixed !== undefined && propertySlots(item.base.fixed) < added.length) errors.push(`${at}：基本款「${item.base.fixed}」的屬性欄位不夠放 ${added.join("、")}`);
   if (effects.thrown && effects.thrown[0] > effects.thrown[1]) errors.push(`${at}：thrown 的一般射程不可大於遠射程`);
-  [...(effects.proficiencyAs || []), ...(effects.weapons?.names || []), ...(effects.proficiencies || [])].filter(name => !weaponNames.has(name)).forEach(name => errors.push(`${at}：「${name}」不是 equipment-data.js 的武器`));
+  [...(effects.proficiencyAs || []), ...(effects.weapons?.names || []), ...(effects.proficiencies || [])].filter(name => !weaponNames.has(name)).forEach(name => errors.push(`${at}：「${name}」不是 content/srd/equipment 的武器`));
   const armorKeys = ARMOR_EFFECT_KEYS.filter(key => effects[key] !== undefined);
   if (armorKeys.length && item.category !== "armor") errors.push(`${at}：${armorKeys.join("、")} 只用於護甲類`);
 }
@@ -144,7 +144,7 @@ function checkOptions(item, at, context, errors) {
 function checkItem(item, context, errors) {
   const { lists, known, equipmentNames } = context;
   const at = item.file;
-  if (item.equipmentName && !equipmentNames.has(item.equipmentName)) errors.push(`${at}：equipmentName「${item.equipmentName}」不是 equipment-data.js 的品名`);
+  if (item.equipmentName && !equipmentNames.has(item.equipmentName)) errors.push(`${at}：equipmentName「${item.equipmentName}」不是 content/srd/equipment 的品名`);
   if (item.id !== expectedId(item.nameEn)) errors.push(`${at}：id 應為 ${expectedId(item.nameEn)}（由 nameEn 轉成）`);
   if (item.category === "wondrous" && !item.group) errors.push(`${at}：奇物須有 group`);
   if (item.category !== "wondrous" && item.group) errors.push(`${at}：只有奇物寫 group`);
@@ -175,7 +175,7 @@ function checkItem(item, context, errors) {
   const formIds = (item.forms || []).map(form => form.id);
   if (new Set(formIds).size !== formIds.length) errors.push(`${at}：forms 的 id 重複`);
   if (item.forms && item.base?.fixed === undefined) errors.push(`${at}：forms 只用於固定基本款的物品`);
-  (item.forms || []).filter(form => form.base && !known.has(form.base)).forEach(form => errors.push(`${at}：形態 ${form.id} 的基本款「${form.base}」不是 equipment-data.js 的武器、護甲或盾牌`));
+  (item.forms || []).filter(form => form.base && !known.has(form.base)).forEach(form => errors.push(`${at}：形態 ${form.id} 的基本款「${form.base}」不是 content/srd/equipment 的武器、護甲或盾牌`));
   if (item.bonusTransfer && !item.effects?.attack) errors.push(`${at}：bonusTransfer 要有 effects.attack`);
   if ((item.siteText || item.sitePrice) && !item.equipmentName) errors.push(`${at}：siteText、sitePrice 只用於寫了 equipmentName 的物品`);
   if (Boolean(item.siteText) !== Boolean(item.sitePrice)) errors.push(`${at}：siteText 與 sitePrice 要一起寫`);
