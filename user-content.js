@@ -2153,7 +2153,7 @@
     return /^[+-]?\d+$/u.test(text) ? Number(text) : null;
   }
 
-  /** 名稱代入用的角色數值：熟練加值、六項屬性調整值與屬性值、等級、法術命中加值與豁免難度（沒有時為 null）、各屬性的 8＋熟練＋調整值。 */
+  /** 數值填空用的角色數值：熟練加值、六項屬性調整值與屬性值、等級、法術命中加值與豁免難度（沒有時為 null）、各屬性的 8＋熟練＋調整值。 */
   function getUserTextValues() {
     const levelValue = Number.parseInt(document.getElementById("level")?.value || "", 10);
     const level = Number.isInteger(levelValue) && levelValue > 0 ? levelValue : 1;
@@ -2453,7 +2453,7 @@
     return wrap;
   }
 
-  // ── (i) 名稱提示（規劃 21.16）：能寫名稱的欄位標籤旁一個圓框 i，點開在標籤下方展開一塊，只列這個欄位能用的名稱；
+  // ── (i) 名稱提示（規劃 21.16；說明與骰式的名稱跑團時填上數字，這個功能叫「數值填空」）：能寫名稱的欄位標籤旁一個圓框 i，點開在標籤下方展開一塊，只列這個欄位能用的名稱；
   // 點名稱插在游標位置。再點一次、點外面或按 Esc 收起（Esc 只收提示，不關視窗：編輯視窗的 onEscape 先問 closeNameTips()）。
   // kind：text（說明：屬性調整值、屬性值、熟練與等級、法術、給予選的值）、dice（骰式）、label（按鈕名稱：只有給予選的值）。
   // grantKeys()：這個作品（或這項能力）目前加了哪些給予；給予選的值只列這幾項。自訂專長、子職共用，之後種族、物品沿用。
@@ -2533,7 +2533,7 @@
       return chip;
     };
     const render = () => {
-      panel.replaceChildren(element("p", "user-name-tips__lead", "點名稱插在游標位置。灰字是這個角色目前的值（跑團會顯示的數字）。"));
+      panel.replaceChildren(element("p", "user-name-tips__lead", "數值填空：說明和骰式裡可以寫 {熟練}、{感知}、{等級}、{法術DC}…，跑團時會填上目前的數字。點名稱插在游標位置，灰字是這個角色目前的值。"));
       nameTipGroups(kind, grantKeys).forEach(group => {
         if (group.foot) {
           panel.appendChild(element("p", "user-name-tips__foot", group.foot));
@@ -4342,7 +4342,7 @@
 
   /**
    * 跑團顯示子職能力的說明或摘要（action-panel.js 讀 classTabletopText 時遇到 data-user-text）：
-   * 給予選的值代入這項能力選的值，{感知} 這類名稱代入角色目前的數值；回傳純文字（清單項目以「- 」開頭，段落換行）。
+   * 給予選的值填入這項能力選的值，{感知} 這類名稱數值填空（角色目前的數值）；回傳純文字（清單項目以「- 」開頭，段落換行）。
    */
   function renderUserFeatureTabletopText(featureId, text) {
     const found = findSubclassFeature(featureId);
@@ -4431,7 +4431,7 @@
 
   /**
    * 自訂專長每項效果的跑團提示（tabletop-mode.js、tabletop-actions.js 讀）：選了而且可用的自訂專長，效果的 hint 含這一頁時一筆
-   * { label: 效果名稱, detail, group? }；文字是摘要（沒有時整段說明），給予選的值與 {感知} 這類名稱代入目前的值。
+   * { label: 效果名稱, detail, group? }；文字是摘要（沒有時整段說明），給予選的值與 {感知} 這類名稱數值填空（目前的值）。
    * 同一個專長拿兩次只列一次（給予選的值合在一起）。
    */
   function getUserFeatHintEntries(panel) {
@@ -5489,7 +5489,7 @@
     spellClassText,
     saveSpell,
     removeSpell,
-    // 骰式與名稱代入：純函式（Node 可測）與跑團用的讀值、擲骰、說明顯示；子職與種族沿用。
+    // 骰式與數值填空：純函式（Node 可測）與跑團用的讀值、擲骰、說明顯示；子職與種族沿用。
     parseDiceTemplate,
     resolveDiceTemplate,
     describeUserText,

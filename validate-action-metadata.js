@@ -5449,7 +5449,7 @@ function verifyUserGrantShapes() {
   "texts for the new grants");
 }
 
-// 自訂按鈕的骰式與說明的名稱代入（user-content.js 的純函式）：Node 直接載入檢查，不開瀏覽器。
+// 自訂按鈕的骰式與說明的數值填空（user-content.js 的純函式）：Node 直接載入檢查，不開瀏覽器。
 function verifyUserDiceTemplates() {
   const context = { window: { getFeatTypes: () => ["origin", "general", "style", "epic"] }, console };
   vm.createContext(context);
@@ -5769,7 +5769,7 @@ async function verifyUserGrantDisplays(browser, url) {
   }
 }
 
-// 跑團說明區的自訂專長按鈕：說明的名稱代入目前數值、說明裡的骰式可點、「擲骰」按鈕的紀錄名稱，以及擲不了時的提示。
+// 跑團說明區的自訂專長按鈕：說明的數值填空（目前數值）、說明裡的骰式可點、「擲骰」按鈕的紀錄名稱，以及擲不了時的提示。
 async function verifyUserFeatDice(browser, url) {
   const page = await browser.newPage(), errors = [];
   await addUserLibraryHelper(page);
