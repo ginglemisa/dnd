@@ -3164,7 +3164,7 @@ async function verifyCharacterFeatures(browser, url) {
     await pickerOptions("class").filter({ hasText: "盜" }).click();
     assert.equal(await page.locator("#class").inputValue(), "rogue");
     await modal.getByRole("tab", { name: "背景", exact: true }).click();
-    assert.deepEqual(await pickerOptions("background").allTextContents(), ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "自訂"]);
+    assert.deepEqual(await pickerOptions("background").allTextContents(), ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人", "自訂"]);
     const previousBackground = await page.locator("#background").inputValue();
     await picker.locator('[data-feature-picker="background"] [data-picker-value="seeker"]').click();
     assert.equal(await modal.locator('[data-feature-title="background"]').textContent(), "孤芳Seeker", "background panel title follows the picked background");
@@ -4697,7 +4697,7 @@ async function verifyFeatureReferences(browser, url) {
         const raw = getFeatText(name).plain;
         const template = document.createElement("template");
         template.innerHTML = getFeatDescriptionHtml(name);
-        const expected = name === "警覺" ? 1 : name === "擒抱者" ? 3 : name === "暗夜精魂恩惠" ? 1 : 0;
+        const expected = name === "警覺" ? 1 : name === "擒抱者" ? 3 : name === "暗夜精魂恩惠" ? 1 : name === "跑酷高手" ? 1 : name === "生死之交" ? 1 : 0;
         if (template.content.querySelectorAll("button.condition-tip").length !== expected) failures.push(`${name}: feat condition coverage`);
         if (template.content.querySelector("strong .feature-rule-tip, .feat-desc-title .feature-rule-tip, .feat-desc-subtitle .feature-rule-tip")) failures.push(`${name}: linked feat heading`);
         if (/<[^>]+>/.test(raw)) failures.push(`${name}: feat source must remain plain text`);
