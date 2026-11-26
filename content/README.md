@@ -442,13 +442,14 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | `repeatable` | `true` 時可多次選擇。 |
 | `grantsSpellcasting` | `true`：此專長提供施法來源（例如魔法學徒）。自訂背景選了這個起源專長時，角色視為有施法來源（顯示施法屬性欄、可選須具施法能力的專長）。 |
 | `skillChoice` | 此專長給的技能熟練選擇，只供技能／工具缺項提醒計算（玩家仍在技能頁自己勾，沒有新的存檔欄位）：`count`（項數）、`from`（`any` 或技能 ID 清單）；`orTool: true` 表示每一項也可以改選工具（熟習）；`expertiseIfProficient: true` 表示所選技能若已熟練就改為專精（尋物好手，只能用在 `count: 1`、`from` 是清單時）。說明文字仍寫在 `effects`，兩邊要一致。 |
-| `effects` | 效果，依說明順序，顯示為粗體「名稱：內容」。`text` 是一行文字，可用 `[[提示]]`（技能、規則或狀態名稱，例如 `[[優勢]]`、`[[擒抱]]`）；`list` 是接在後面的「·」清單；`after` 是清單之後空一行的補充段落。 |
-| `actions` | 跑團按鈕：`mode`（`action`／`bonus`／`reaction`／`movement`）、`label`、`key`（進跑團隱藏偏好，不可改字，列在基準檔）、`level`（達到才出現，省略為 1）。說明預設是與 `label` 同名的效果內容，`effects` 可改列多個效果；需要另寫時用 `tabletop`（純文字，可換行）。`proficiencyValue: true` 時，已選等級就把說明中的「熟練加值」換成數值。`dice`（選填）是說明區「擲骰」按鈕的骰式，寫法同角色卡自訂專長按鈕的骰式（`1d4`、`1d8+{力量}`、`{熟練}d6`），建置用 `user-content.js` 的 `parseDiceTemplate` 檢查。 |
-| `grants` | 選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 `grants`，讀取端一律經 `character-rules.js` 的 `getActiveEffectSources()`：`improvisedWeapons: true`（臨時武器熟練，臨時武器的命中加熟練加值）、`unarmedStrike: { dice, freeHandsDice }`（徒手打擊傷害骰 1d4～1d12，`freeHandsDice` 是雙手都空時的骰；攻擊列和武藝骰、魔法物品取最大）。說明文字仍寫在 `effects`，兩邊要一致。 |
+| `effects` | 效果，依說明順序，顯示為粗體「名稱：內容」。`text` 是一行文字，可用 `[[提示]]`（技能、規則或狀態名稱，例如 `[[優勢]]`、`[[擒抱]]`）；`list` 是接在後面的「·」清單；`after` 是空一行的補充段落（有 `list` 時接在清單之後），多段寫成清單、每段之間空一行。 |
+| `actions` | 跑團按鈕：`mode`（`action`／`bonus`／`reaction`／`movement`）、`label`、`key`（進跑團隱藏偏好，不可改字，列在基準檔）、`level`（達到才出現，省略為 1）。說明預設是與 `label` 同名的效果內容，`effects` 可改列多個效果（每段寫「名稱：內容」，段落之間空一行）；需要另寫時用 `tabletop`（純文字，可換行）。`proficiencyValue: true` 時，已選等級就把說明中的「熟練加值」換成數值。`useResource: true` 時，說明區的「使用能力」扣此專長的次數資源 1 次（專長要有 `resource`，建置檢查）。`dice`（選填）是說明區「擲骰」按鈕的骰式，寫法同角色卡自訂專長按鈕的骰式（`1d4`、`1d8+{力量}`、`{熟練}d6`），建置用 `user-content.js` 的 `parseDiceTemplate` 檢查。 |
+| `grants` | 選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 `grants`，讀取端一律經 `character-rules.js` 的 `getActiveEffectSources()`：`improvisedWeapons: true`（臨時武器熟練，臨時武器的命中加熟練加值）、`unarmedStrike: { dice, freeHandsDice }`（徒手打擊傷害骰 1d4～1d12，`freeHandsDice` 是雙手都空時的骰；攻擊列和武藝骰、魔法物品取最大）、`tools: N`（工具熟練名額，技能頁提醒「還要填工具 N 項」，不限定種類，例如苦中作樂）、`movement: { swim, climb, fly, hover, minimum }`（呎數或 `speed`＝等於步行速度；跑團速度格第二行與速度的計算說明列出，各來源同一種取最大，例如跑酷高手的 `climb: speed`）。其他給予（豁免、抗性等）的鍵還沒開放（規劃 21.10）。說明文字仍寫在 `effects`，兩邊要一致。 |
+| `resource` | 次數資源（一個專長最多一個），形狀同角色卡自訂專長：`key`（`feat-` 開頭，跑團記住用了幾次，不可改字，列在基準檔）、`label`（資源名稱，省略時是專長名稱）、`uses`（`{ kind: fixed, count }`、`{ kind: proficiency }` 熟練加值、`{ kind: ability, ability }` 屬性調整值至少 1）、`recover.short`（短休 `0` 不恢復、`1` 恢復 1 次、`all` 全部；長休一律全部恢復）。選了而且可用時出現在跑團資源區，休息恢復照職業資源（`character-rules.js` 的 `getCharacterResourceSpecs`）。 |
 | `pdf` | PDF 專長欄的各行，第一行是空間不夠時只列的標題。省略時只有一行「名稱(類別)」。魔法學徒選了法表後，PDF 改列「法師表2戲1環」這樣的一行，這裡的行是還沒選法表時的提示。 |
 
 - 建置檢查檔名與 `feat-order.yaml`、只有通用專長與傳奇恩惠可寫 `prerequisite`、`skillChoice` 的技能 ID、效果名稱不重複、動作的效果存在、動作 key 的分頁與 `mode` 相同且不重複、`[[提示]]` 是已知名稱；背景的起源專長須是 `type: origin`。
-- `feat-id-baseline.json` 列出專長 ID、專長選擇的存檔欄位（`feat-choice-<來源>`、`derived-feat-<來源>`）、快速創角草稿的專長名稱（含背景的「魔法學徒（牧師）」）與跑團動作 key。
+- `feat-id-baseline.json` 列出專長 ID、專長選擇的存檔欄位（`feat-choice-<來源>`、`derived-feat-<來源>`）、快速創角草稿的專長名稱（含背景的「魔法學徒（牧師）」）、跑團動作 key 與次數資源 key。
 - `npm run build` 產生根目錄的 `feat-content.generated.js`：`featRules` 是結構化規則（類別、來源、可否重複、先決條件、跑團動作），`featText` 是組好的顯示文字（選單文字、說明 HTML、純文字說明、PDF 行、跑團說明）。網站經 `character-rules.js` 的 `getFeatRules`、`getFeatText`、`getAllFeatRules` 讀取，不從顯示文字反推規則。
 - 跑團提示（例如警覺、醫療兵在總覽與法術頁的提醒）與依專長計算的數值（強韌體魄的 HP、迅捷步法的速度等）仍寫在網站程式，以專長 ID 判斷。
 
@@ -491,7 +492,7 @@ description: |
 - 建置檢查技能、工具與工具組、專長（須是起源專長）、法術列表的職業是否存在。
 - `npm run build` 產生根目錄的 `background-content.generated.js`：`backgroundRules` 是結構化規則（含 `source`），`backgroundText` 是組好的顯示文字。網站經 `character-rules.js` 的 `getBackgroundRules`、`getBackgroundText`、`getBackgroundSource` 讀取，不從顯示文字反推規則。
 - 自訂背景（`custom-background.js`）不是內容檔，存檔格式另訂；`getBackgroundRules("custom")` 會轉成同樣的規則結構，來源為 `custom`，來源標籤是「自訂」（和角色卡上的自訂專長相同；內容檔的 `extended` 才是「擴充」）。
-- 快速創角的背景卡片有自己的順序（`quick-build.js` 的 `BACKGROUND_ORDER`），新增背景時要加進去（回歸測試會檢查）。
+- 快速創角的背景卡片有自己的順序（`quick-build.js` 的 `BACKGROUND_ORDER`），新增背景時要加進去，也要在 `DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND` 補每個職業的預設屬性（回歸測試會檢查）；背景的起源專長要在 `ORIGIN_FEAT_BLURBS` 有一句簡介。
 
 ## 種族
 

@@ -64,7 +64,6 @@ function checkFeat(feat, errors) {
   feat.effects.forEach(effect => {
     if (names.has(effect.name)) errors.push(`${where}：效果名稱「${effect.name}」重複`);
     names.add(effect.name);
-    if (effect.after && !effect.list) errors.push(`${where}：效果「${effect.name}」的 after 只能接在 list 之後`);
   });
   const skillChoice = feat.skillChoice;
   if (skillChoice) {
@@ -75,7 +74,9 @@ function checkFeat(feat, errors) {
       errors.push(`${where}：skillChoice 的 expertiseIfProficient 只能用在 count 為 1、from 是技能清單時，且不可與 orTool 並用`);
     }
   }
+  if (feat.grants?.movement?.hover && feat.grants.movement.fly === undefined) errors.push(`${where}：grants.movement 的 hover 要和 fly 一起寫`);
   (feat.actions || []).forEach(action => {
+    if (action.useResource && !feat.resource) errors.push(`${where}：動作「${action.label}」寫了 useResource，但專長沒有 resource`);
     if (!action.key.startsWith(`dynamic-${action.mode}-feat-`)) errors.push(`${where}：動作「${action.label}」的 key 應以 dynamic-${action.mode}-feat- 開頭（與 mode 相同）`);
     if (action.tabletop && action.effects) errors.push(`${where}：動作「${action.label}」寫了 tabletop，不需要 effects`);
     if (!action.tabletop) actionEffectNames(action).filter(name => !names.has(name)).forEach(name => errors.push(`${where}：動作「${action.label}」的效果「${name}」不存在`));
@@ -93,6 +94,14 @@ function checkActionKeys(feats, errors) {
     if (owners.has(action.key)) errors.push(`${feat.file}：動作 key「${action.key}」與 ${owners.get(action.key)} 重複`);
     owners.set(action.key, feat.file);
   }));
+  // 次數資源 key（跑團記住用了幾次）：專長之間不可重複；以 feat- 開頭（schema），不和職業、種族的資源 key 相撞。
+  const resourceOwners = new Map();
+  feats.forEach(feat => {
+    const key = feat.resource?.key;
+    if (!key) return;
+    if (resourceOwners.has(key)) errors.push(`${feat.file}：資源 key「${key}」與 ${resourceOwners.get(key)} 重複`);
+    resourceOwners.set(key, feat.file);
+  });
 }
 
 module.exports = { loadFeats, actionEffectNames };

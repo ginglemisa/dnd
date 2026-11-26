@@ -880,7 +880,8 @@
       else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext),
         Number.isInteger(recover.long) ? recover.long : "all");
     }
-    // 專長資源：專長規則的 resource（目前只有角色卡上的自訂專長寫，user-content.js；內建專長的資源仍在下面另外處理），
+    // 專長資源：專長規則的 resource（角色卡上的自訂專長，user-content.js；內容檔專長的 resource，feat-content.generated.js；
+    // 最佳旅伴這類休息時的選擇仍在下面另外處理），
     // 選了而且可用的專長才出現。featIds 省略時讀角色卡的專長選擇（feat-ui.js 的 getFeatUsageEntries）。
     const featIds = options.featIds ?? (globalScope.getFeatUsageEntries?.() || []).filter(entry => entry.value && entry.usable).map(entry => entry.value);
     [...new Set(featIds)].forEach(featId => {
