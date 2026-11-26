@@ -562,29 +562,55 @@ function meetsSpellcastingPrerequisite() {
 const meetsAbilityPrerequisite = abilities => abilities.some(id => Number(document.getElementById(id)?.value || 0) >= 13);
 
 // 自訂專長的一個先決條件（user-content.js 的 prerequisite.conditions）；不認得的條件（之後的版本新增的）當成不符合。
-function meetsUserFeatCondition(condition, armorTraining) {
+// 已有某專長：context.feats() 是排在這一格前面、已可用的專長（可重複的有一次就算）；
+// 軍用武器熟練：context.weaponCategories() 含 martial（全部軍用武器；盜賊、武僧那種只熟練部分的不算）。
+function meetsUserFeatCondition(condition, context) {
   if (condition.kind === "ability") return meetsAbilityPrerequisite(condition.abilities || []);
-  if (condition.kind === "armor") return armorTraining().has(ARMOR_TRAINING_LABELS[condition.armor]);
+  if (condition.kind === "armor") return context.armorTraining().has(ARMOR_TRAINING_LABELS[condition.armor]);
   if (condition.kind === "fightingStyle") return hasFightingStyleFeature();
   if (condition.kind === "spellcasting") return meetsSpellcastingPrerequisite();
+  if (condition.kind === "feat") return context.feats().has(condition.feat);
+  if (condition.kind === "martialWeapons") return context.weaponCategories().has("martial");
   return false;
 }
 
-// context.armorTraining（getFeatUsageEntries 傳入）：判斷到這一格時的護甲訓練，包含排在前面、已可用的自訂專長給的護甲訓練，
-// 不經 getActiveEffectSources()（專長來源本身要讀 getFeatUsageEntries，會繞回來）。省略時讀角色卡目前的護甲訓練。
-function isFeatChoiceEligible(value, spec, context = null) {
-  const rule = window.getFeatRules?.(value);
-  if (!rule) return false;
+// 省略的部分讀角色卡目前的護甲訓練與武器熟練，「已有某專長」當成沒有。
+function normalizeFeatEligibilityContext(context) {
+  return {
+    armorTraining: () => context?.armorTraining?.() || getArmorTrainingProficiencies(),
+    feats: () => context?.feats?.() || new Set(),
+    weaponCategories: () => context?.weaponCategories?.() || getWeaponCategoryProficiencies()
+  };
+}
+
+function isFeatChoiceTypeAndLevelEligible(rule, spec) {
   if (spec.type === "level") {
     if (rule.type === "style") return false;
   } else if (rule.type !== spec.type) return false;
-  if (Number(document.getElementById("level")?.value || 0) < window.getFeatTypeMinLevel(rule.type)) return false;
-  const armorTraining = () => context?.armorTraining?.() || getArmorTrainingProficiencies();
+  return Number(document.getElementById("level")?.value || 0) >= window.getFeatTypeMinLevel(rule.type);
+}
+
+// 自訂專長沒達到的先決條件（類別與等級都符合、只差條件時）；其他情況回傳空陣列。
+function getUnmetUserFeatConditions(value, spec, context) {
+  const rule = window.getFeatRules?.(value);
+  if (rule?.source !== "user" || !rule.prerequisite?.conditions?.length || !isFeatChoiceTypeAndLevelEligible(rule, spec)) return [];
+  const conditionContext = normalizeFeatEligibilityContext(context);
+  return rule.prerequisite.conditions.filter(condition => !meetsUserFeatCondition(condition, conditionContext));
+}
+
+// context（getFeatUsageEntries 傳入）：判斷到這一格時的護甲訓練與武器類別熟練（包含排在前面、已可用的專長給的），
+// 以及排在前面、已可用的專長（feats）；不經 getActiveEffectSources()（專長來源本身要讀 getFeatUsageEntries，會繞回來）。
+function isFeatChoiceEligible(value, spec, context = null) {
+  const rule = window.getFeatRules?.(value);
+  if (!rule) return false;
+  if (!isFeatChoiceTypeAndLevelEligible(rule, spec)) return false;
+  const conditionContext = normalizeFeatEligibilityContext(context);
+  const armorTraining = conditionContext.armorTraining;
   // 自訂專長：條件清單，全部符合（all）或任一符合（any）。
   if (rule.source === "user") {
     const prerequisite = rule.prerequisite;
     if (!prerequisite?.conditions?.length) return true;
-    const met = condition => meetsUserFeatCondition(condition, armorTraining);
+    const met = condition => meetsUserFeatCondition(condition, conditionContext);
     return prerequisite.mode === "any" ? prerequisite.conditions.some(met) : prerequisite.conditions.every(met);
   }
   if (rule.abilities && !meetsAbilityPrerequisite(rule.abilities)) return false;
@@ -831,10 +857,17 @@ function getFeatUsageEntries(changedSelect = null, overrideValue = "") {
   const claimed = new Set();
   const lessons = new Set();
   let magicFeatCount = 0;
-  // 護甲訓練的先決條件：職業給的，加上排在前面、已可用的自訂專長給的（自己給的不算自己的條件）。
+  // 護甲訓練、武器類別熟練的先決條件：職業給的，加上排在前面、已可用的專長給的（自己給的不算自己的條件）；
+  // 「已有某專長」看排在前面、已可用的專長（claimed）。
   let armorBase = null;
+  let weaponBase = null;
   const grantedArmor = new Set();
-  const context = { armorTraining: () => new Set([...(armorBase ||= getArmorTrainingProficiencies({ includeUserContent: false })), ...grantedArmor]) };
+  const grantedWeapons = new Set();
+  const context = {
+    armorTraining: () => new Set([...(armorBase ||= getArmorTrainingProficiencies({ includeUserContent: false })), ...grantedArmor]),
+    weaponCategories: () => new Set([...(weaponBase ||= getWeaponCategoryProficiencies({ includeUserContent: false })), ...grantedWeapons]),
+    feats: () => claimed
+  };
   entries.sort((a, b) => priority(a) - priority(b)).forEach(entry => {
     const { value, spec } = entry;
     const duplicate = (!window.getFeatRules?.(value)?.repeatable && claimed.has(value))
@@ -843,11 +876,15 @@ function getFeatUsageEntries(changedSelect = null, overrideValue = "") {
     const eligible = Boolean(spec.active && isFeatChoiceEligible(value, spec, context));
     entry.usable = Boolean(value && eligible && !duplicate);
     if (!entry.usable) {
-      if (value) entry.unusableReasons = { ineligible: !eligible, duplicate };
+      // 自訂專長只差先決條件時記下沒達到的條件（警示寫出是哪幾項）；laterFeats 是整輪結束後全部可用的專長（判斷「要在這一格之前取得」）。
+      const conditions = value && spec.active && !eligible ? getUnmetUserFeatConditions(value, spec, context) : [];
+      if (value) entry.unusableReasons = { ineligible: !eligible, duplicate,
+        ...(conditions.length ? { conditions, conditionMode: window.getFeatRules(value).prerequisite.mode, laterFeats: claimed } : {}) };
       return;
     }
     (window.getFeatRules?.(value)?.source === "user" ? window.getFeatRules(value).grants?.armor || [] : [])
       .forEach(id => grantedArmor.add(ARMOR_TRAINING_LABELS[id]));
+    (window.getFeatRules?.(value)?.grants?.weapons?.categories || []).forEach(id => grantedWeapons.add(id));
     claimed.add(value);
     if (spec.source === "invocation") lessons.add(value);
     if (value === MAGIC_INITIATE_FEAT_NAME) magicFeatCount += 1;
@@ -896,13 +933,33 @@ function syncInitiativeAfterFeatSelectionChange(changedSelect, previousValue = "
   changedSelect.dataset.previousValue = currentValue;
 }
 
-// 依不可用原因組合警示；未標明原因時沿用資格警示。
-function getFeatUnusableMessage(entry) {
+// 依不可用原因組合警示；未標明原因時沿用資格警示。自訂專長只差先決條件時寫出沒達到哪幾項（options.brief 只要一句，PDF 匯出前的提醒用）。
+function getFeatUnusableMessage(entry, options = {}) {
   const reasons = entry?.unusableReasons || {};
   const messages = [];
   if (reasons.ineligible || !reasons.duplicate) messages.push("角色未達專長使用條件");
   if (reasons.duplicate) messages.push("專長不可重複選擇");
-  return messages.join("；");
+  const detail = !options.brief && reasons.conditions?.length ? getUnmetConditionText(reasons) : "";
+  return detail ? `${messages.join("；")}：${detail}` : messages.join("；");
+}
+
+// 「還沒有專長「擒抱者」；沒有軍用武器熟練。」；任一符合時前面加「以下任一項都沒有達到——」。
+function getUnmetConditionText(reasons) {
+  const featName = id => window.getFeatName?.(id) || id;
+  const parts = reasons.conditions.map(condition => {
+    if (condition.kind === "ability") return `${(condition.abilities || []).map(id => window.CharacterAbilityLabels?.[id] || id).join("或")}未達 13`;
+    if (condition.kind === "armor") return `沒有${ARMOR_TRAINING_LABELS[condition.armor] || ""}訓練`;
+    if (condition.kind === "fightingStyle") return "沒有職業特性「戰鬥風格」";
+    if (condition.kind === "spellcasting") return "沒有施法能力";
+    if (condition.kind === "martialWeapons") return "沒有軍用武器熟練";
+    if (condition.kind === "feat") {
+      if (!window.getFeatRules?.(condition.feat)) return "先決條件的自訂專長已經刪除";
+      return reasons.laterFeats?.has(condition.feat) ? `專長「${featName(condition.feat)}」要在這一格之前取得` : `還沒有專長「${featName(condition.feat)}」`;
+    }
+    return "有此版本無法辨識的條件";
+  });
+  const text = `${parts.join("；")}。`;
+  return reasons.conditionMode === "any" && parts.length > 1 ? `以下任一項都沒有達到——${text}` : text;
 }
 
 function getFeatEligibilityWarningHtml(warningId, entry) {

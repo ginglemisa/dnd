@@ -5128,6 +5128,48 @@ async function verifyUserFeatEligibility(browser, url) {
     }, [base, content, picks]);
     assert.deepEqual(await duplicates(["user-feat-heavyarm", "user-feat-heavyarm"]), [["user-feat-heavyarm", true]], "a non-repeatable custom feat taken twice is a duplicate");
     assert.deepEqual(await duplicates(["user-feat-repeat01", "user-feat-repeat01"]), [], "a repeatable custom feat can be taken twice");
+    // 已有某專長（排在這一格前面、而且可用的才算）、軍用武器熟練（全部軍用武器；盜賊那種部分的不算，前面的專長給的算）；警示寫出沒達到哪幾項。
+    const refContent = { version: 1, feats: [
+      feat("origin01", "夜行者", "origin"),
+      feat("chain001", "鎖鏈專家", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "擒抱者" }, { kind: "martialWeapons" }] } }),
+      feat("eitherxx", "二擇一", "general", { prerequisite: { mode: "any", conditions: [{ kind: "feat", feat: "擒抱者" }, { kind: "martialWeapons" }] } }),
+      feat("refuser1", "夜巡", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "user-feat-origin01" }] } }),
+      feat("refgone1", "遺緒", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "user-feat-gone0000" }] } }),
+      feat("martonly", "軍械通", "general", { prerequisite: { mode: "all", conditions: [{ kind: "martialWeapons" }] } }),
+      feat("martgive", "兵器訓練", "general", { grants: { weapons: { categories: ["martial"] } } })
+    ] };
+    const usage = state => page.evaluate(([base, content, state]) => {
+      applyCharacterWithLibrary({ ...base, str: "13", __userContent: content, ...state });
+      return getFeatUsageEntries().filter(entry => entry.value).map(entry => [entry.value, entry.usable, entry.usable ? "" : getFeatUnusableMessage(entry)]);
+    }, [base, refContent, state]);
+    const unusable = async state => (await usage(state)).filter(([, usable]) => !usable).map(([value, , message]) => [value, message]);
+    assert.deepEqual(await unusable({ class: "fighter", level: "8", "feat-choice-fighter-level-4": "擒抱者", "feat-choice-fighter-level-6": "user-feat-chain001" }), [],
+      "a feat taken in an earlier row and a fighter's martial weapons meet both conditions");
+    assert.deepEqual(await unusable({ class: "fighter", level: "8", "feat-choice-fighter-level-4": "user-feat-chain001", "feat-choice-fighter-level-6": "擒抱者" }),
+      [["user-feat-chain001", "角色未達專長使用條件：專長「擒抱者」要在這一格之前取得。"]], "a feat taken in a later row does not count");
+    assert.deepEqual(await unusable({ class: "wizard", level: "8", "feat-choice-wizard-level-4": "擒抱者", "feat-choice-wizard-level-8": "user-feat-chain001" }),
+      [["user-feat-chain001", "角色未達專長使用條件：沒有軍用武器熟練。"]], "a wizard lacks martial weapons");
+    assert.deepEqual(await unusable({ class: "rogue", level: "8", "feat-choice-rogue-level-4": "擒抱者", "feat-choice-rogue-level-8": "user-feat-chain001" }),
+      [["user-feat-chain001", "角色未達專長使用條件：沒有軍用武器熟練。"]], "a rogue's partial martial proficiency does not count");
+    assert.deepEqual(await unusable({ class: "wizard", level: "8", "feat-choice-wizard-level-4": "user-feat-martgive", "feat-choice-wizard-level-8": "user-feat-martonly" }), [],
+      "martial weapons granted by an earlier feat count");
+    assert.deepEqual(await unusable({ class: "wizard", level: "8", "feat-choice-wizard-level-4": "user-feat-martonly", "feat-choice-wizard-level-8": "user-feat-martgive" }),
+      [["user-feat-martonly", "角色未達專長使用條件：沒有軍用武器熟練。"]], "martial weapons granted by a later feat do not count");
+    assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-human-origin": "user-feat-origin01", "feat-choice-fighter-level-4": "user-feat-refuser1" }), [],
+      "a custom origin feat from the human origin row counts for a later row");
+    assert.deepEqual(await unusable({ class: "wizard", level: "4", "feat-choice-wizard-level-4": "user-feat-eitherxx" }),
+      [["user-feat-eitherxx", "角色未達專長使用條件：以下任一項都沒有達到——還沒有專長「擒抱者」；沒有軍用武器熟練。"]], "an any-mode prerequisite lists every unmet condition");
+    assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-wizard-level-4": "", "feat-choice-fighter-level-4": "user-feat-eitherxx" }), [],
+      "any-mode passes with one condition met");
+    assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-fighter-level-4": "user-feat-refgone1" }),
+      [["user-feat-refgone1", "角色未達專長使用條件：先決條件的自訂專長已經刪除。"]], "a deleted feat reference never qualifies");
+    assert.match(await page.evaluate(() => getFeatText("user-feat-refgone1").html), /具專長「找不到的自訂專長」/u, "the subtitle names the missing feat");
+    assert.match(await page.evaluate(() => getFeatText("user-feat-chain001").html), /4 級以上；具專長「擒抱者」 且 具軍用武器熟練/u, "the subtitle lists both new conditions");
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, str: "13", class: "wizard", level: "8", __userContent: content,
+      "feat-choice-wizard-level-4": "擒抱者", "feat-choice-wizard-level-8": "user-feat-chain001" }), [base, refContent]);
+    assert.ok((await page.locator(".feat-eligibility-warning").allTextContents()).includes("角色未達專長使用條件：沒有軍用武器熟練。"), "the sheet warning spells out the unmet condition");
+    assert.equal(await page.evaluate(() => getFeatUnusableMessage(getFeatUsageEntries().find(entry => entry.value === "user-feat-chain001"), { brief: true })),
+      "角色未達專長使用條件", "the PDF reminder keeps one sentence");
     // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
       __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);

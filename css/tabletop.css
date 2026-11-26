@@ -1395,6 +1395,18 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   flex: 1 0 100%;
 }
 
+/* 「已有某專長」「軍用武器熟練」的說明、選的專長找不到的提示：換到下一行。 */
+.user-content-condition > .user-content-condition__note,
+.user-content-condition > .user-content-condition__missing {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.user-content-condition > .user-content-condition__note[hidden],
+.user-content-condition > .user-content-condition__missing[hidden] {
+  display: none;
+}
+
 .user-content-form .user-content-choice-row > input[type="text"] {
   flex: 1 1 12rem;
   width: auto;

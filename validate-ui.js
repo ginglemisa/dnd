@@ -8509,13 +8509,43 @@ async function verifyUserFeatPersistence(browser, url) {
           classOptions: [{ id: "user-opt-aaaaaaaa", class: "warlock", name: "魔能祈喚" }] };
         return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value });
       })();
+      // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
+      result.featConditions = accepts({ version: 1, feats: [feat("featcond", { prerequisite: { mode: "any", conditions: [{ kind: "feat", feat: "擒抱者" },
+        { kind: "feat", feat: "user-feat-gone0000" }, { kind: "martialWeapons" }] } })] });
+      const badFeatRef = feat => accepts({ version: 1, feats: [{ id: "user-feat-badrefxx", name: "壞", type: "general", effects: [{ name: "效果", text: "說明" }],
+        prerequisite: { mode: "all", conditions: [{ kind: "feat", feat }] } }] }) ? "accepted" : "rejected";
+      result.featRefEmpty = badFeatRef("");
+      result.featRefNumber = badFeatRef(7);
+      result.featRefLong = badFeatRef("長".repeat(65));
+      result.featRefControl = badFeatRef("擒\u0000抱者");
+      result.martialWithValue = accepts({ version: 1, feats: [feat("martialv", { prerequisite: { mode: "all", conditions: [{ kind: "martialWeapons", weapons: "x" }] } })] })
+        && JSON.stringify(UserContent.normalizeLibrary({ version: 1, feats: [feat("martialv", { prerequisite: { mode: "all", conditions: [{ kind: "martialWeapons", weapons: "x" }] } })] })
+          .feats[0].prerequisite.conditions[0]) === JSON.stringify({ kind: "martialWeapons", weapons: "x" }) ? "accepted" : "rejected";
       return result;
     });
     for (const [name, outcome] of Object.entries(rejected)) {
-      if (["exactLimits", "empty", "sameNamesAccepted", "unknownFields", "unknownAtLimit", "unknownDepthTen", "unknownPerItem", "unknownKindsKept", "thirtyFeats", "numberedName", "rawKindsKept"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
+      if (name === "martialWithValue") assert.equal(outcome, "accepted", "an unknown field on a martial weapons condition is kept");
+      else if (["exactLimits", "empty", "sameNamesAccepted", "unknownFields", "unknownAtLimit", "unknownDepthTen", "unknownPerItem", "unknownKindsKept", "thirtyFeats", "numberedName", "rawKindsKept", "featConditions"].includes(name)) assert.equal(outcome, true, `${name} is accepted`);
       else if (name === "newerVersion") assert.equal(outcome, "newer", "a newer library version is rejected as newer data");
       else assert.equal(outcome, "rejected", `${name}: invalid custom content is rejected`);
     }
+    // 「從 JSON 檔加入」：加入的作品換了 ID 時，同一份檔案裡指到它的先決條件跟著換；指到本機已有、一模一樣而略過的作品時不變。
+    assert.deepEqual(await page.evaluate(() => {
+      const before = UserContent.getState();
+      const make = (id, name, extra = {}) => ({ id, name, type: "general", effects: [{ name: "效果", text: `${name}。` }], ...extra });
+      const local = make("user-feat-mrgref01", "本機版");
+      const same = make("user-feat-mrgref02", "相同");
+      UserContent.replaceLibrary({ version: 1, feats: [local, same] });
+      const needs = id => ({ prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: id }] } });
+      const report = UserContent.mergeLibrary({ version: 1, feats: [make("user-feat-mrgref01", "朋友版"), same,
+        make("user-feat-mrgref03", "接續", needs("user-feat-mrgref01")), make("user-feat-mrgref04", "接相同", needs("user-feat-mrgref02"))] });
+      const feats = UserContent.getState().feats;
+      const friend = feats.find(item => item.name === "朋友版");
+      const result = [report.ok, friend.id !== "user-feat-mrgref01", feats.find(item => item.name === "接續").prerequisite.conditions[0].feat === friend.id,
+        feats.find(item => item.name === "接相同").prerequisite.conditions[0].feat];
+      UserContent.replaceLibrary(before || undefined);
+      return result;
+    }), [true, true, true, "user-feat-mrgref02"], "merging remaps feat references to the new id of a renumbered work");
     // 專長方框裡玩家選的值：不是字串、格號超過那一種給予的最大數量（豁免 6、抗性 13）、自行管理列的 userPicks 形狀不對，都整份拒絕。
     assert.deepEqual(await page.evaluate(() => [
       { "derived-feat-fighter-level-4-user-pick-saves-1": { x: 1 } },
@@ -10062,7 +10092,7 @@ async function verifyUserFeatDialogs(browser, url) {
     const featId = saved.id;
     assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "雙持防禦(通用・自訂)");
     await page.selectOption("#derived-feat-fighter-level-4", featId);
-    assert.equal(await page.locator("#derived-feat-fighter-level-4-desc .feat-eligibility-warning").textContent(), "角色未達專長使用條件", "the dex prerequisite is checked");
+    assert.equal(await page.locator("#derived-feat-fighter-level-4-desc .feat-eligibility-warning").textContent(), "角色未達專長使用條件：敏捷未達 13。", "the dex prerequisite is checked and the warning names it");
     const rowLabel = await page.locator('#feats-area label[for="derived-feat-fighter-level-4"]').textContent();
     await openManager();
     assert.equal(await manager.locator('[data-kind="feats"] .user-library-item__usage').textContent(), "這個角色：使用中", "the overview says this character uses the feat");
@@ -10093,7 +10123,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await openManager();
     await manager.locator(".user-library-item__edit").click();
     const condition = editor.locator(".user-content-condition").first();
-    const conditionKind = condition.locator('select[id^="user-feat-condition-"]:not([id$="-armor"])');
+    const conditionKind = condition.locator('select[id^="user-feat-condition-"]:not([id$="-armor"]):not([id$="-feat"])');
     const conditionArmor = condition.locator('select[id$="-armor"]');
     assert.equal(await conditionArmor.isVisible(), false, "the armor dropdown waits for its condition kind");
     await conditionKind.selectOption("armor");
@@ -10113,11 +10143,11 @@ async function verifyUserFeatDialogs(browser, url) {
     const conditions = editor.locator(".user-content-condition");
     await editor.getByRole("button", { name: "＋新增條件" }).click();
     assert.equal(await page.locator("#user-feat-prerequisite-mode").isVisible(), true, "two conditions show the all/any switch");
-    await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"])').selectOption("armor");
+    await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"]):not([id$="-feat"])').selectOption("armor");
     await conditions.nth(1).locator('select[id$="-armor"]').selectOption("shield");
     await save();
     assert.equal(await shownMessage(conditions.nth(1)), "和第 1 個條件重複，請改掉或移除。");
-    await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"])').selectOption("ability");
+    await conditions.nth(1).locator('select[id^="user-feat-condition-"]:not([id$="-armor"]):not([id$="-feat"])').selectOption("ability");
     await conditions.nth(1).locator('input[value="str"]').check();
     await page.selectOption("#user-feat-prerequisite-mode", "any");
     await save();
@@ -10137,6 +10167,75 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.waitFor();
     await closeManager();
     assert.deepEqual(await page.evaluate(() => UserContent.getState().feats[0].prerequisite), shieldCondition, "one condition is stored as all");
+
+    // 已有某專長、軍用武器熟練（21.7）：專長下拉依類別分組、自訂排最後、不列自己；沒選專長擋下；條件列下方各有一句說明。
+    const kindOf = row => row.locator('select[id^="user-feat-condition-"]:not([id$="-armor"]):not([id$="-feat"])');
+    const shownNote = row => row.locator(".user-content-condition__note:not([hidden])").evaluateAll(nodes => nodes[0]?.textContent ?? "");
+    await openManager();
+    await manager.locator(".user-library-item__edit").click();
+    await editor.getByRole("button", { name: "＋新增條件" }).click();
+    await kindOf(conditions.nth(1)).selectOption("feat");
+    const featRef = conditions.nth(1).locator('select[id$="-feat"]');
+    assert.deepEqual(await featRef.evaluate((select, id) => [select.options[0].textContent, Array.from(select.querySelectorAll("optgroup"), group => group.label),
+      Array.from(select.options).some(option => option.value === id), Array.from(select.options).some(option => option.textContent === "擒抱者(通用)")], featId),
+    ["請選擇專長", ["起源專長", "通用專長", "戰鬥風格專長", "傳奇恩惠專長"], false, true], "the feat list groups built-in feats by category and leaves out the feat being edited");
+    assert.equal(await shownNote(conditions.nth(1)), "排在這一格前面、而且可用的專長才算；可重複的專長有一次就算。");
+    await save();
+    assert.equal(await shownMessage(conditions.nth(1)), "請選一個專長。");
+    await featRef.selectOption("擒抱者");
+    await editor.getByRole("button", { name: "＋新增條件" }).click();
+    await kindOf(conditions.nth(2)).selectOption("martialWeapons");
+    assert.deepEqual([await conditions.nth(2).locator('select[id$="-feat"]').isVisible(), await shownNote(conditions.nth(2))],
+      [false, "要熟練「全部軍用武器」；只熟練部分軍用武器（例如盜賊、武僧）不算。"]);
+    await save();
+    await manager.waitFor();
+    await closeManager();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite,
+      document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
+    [{ mode: "all", conditions: [{ kind: "armor", armor: "shield" }, { kind: "feat", feat: "擒抱者" }, { kind: "martialWeapons" }] },
+      "通用專長・自訂（4 級以上；具盾牌訓練 且 具專長「擒抱者」 且 具軍用武器熟練）"], "both new conditions save and read in the subtitle");
+    // 選的自訂專長被刪掉：條件照留，下拉第一項寫「找不到的自訂專長（已刪除）」、紅框與提示；不改也能儲存。
+    const libraryBefore = await page.evaluate(() => UserContent.getState());
+    await page.evaluate(() => {
+      const library = UserContent.getState();
+      library.feats[0].prerequisite = { mode: "all", conditions: [{ kind: "feat", feat: "user-feat-gone0000" }] };
+      UserContent.replaceLibrary(library);
+    });
+    await openManager();
+    await manager.locator(".user-library-item__edit").click();
+    const goneRef = conditions.first().locator('select[id$="-feat"]');
+    assert.deepEqual([await goneRef.evaluate(select => select.selectedOptions[0].textContent), await goneRef.getAttribute("aria-invalid"),
+      await conditions.first().locator(".user-content-condition__missing").isVisible()], ["找不到的自訂專長（已刪除）", "true", true], "a deleted feat reference is kept and flagged");
+    await save();
+    await manager.waitFor();
+    await closeManager();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite.conditions,
+      document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
+    [[{ kind: "feat", feat: "user-feat-gone0000" }], "通用專長・自訂（4 級以上；具專長「找不到的自訂專長」）"], "saving keeps the missing reference");
+    // 刪除被別的自訂專長當先決條件的專長：確認視窗多一句是誰在用它。
+    await page.evaluate(id => {
+      const library = UserContent.getState();
+      library.feats[0].prerequisite = { mode: "all", conditions: [{ kind: "ability", abilities: ["str"] }] };
+      library.feats.push({ id: "user-feat-needsref", name: "傳承", type: "general", effects: [{ name: "效果", text: "說明。" }],
+        prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: id }] } });
+      UserContent.replaceLibrary(library);
+    }, featId);
+    await openManager();
+    await manager.locator(".user-library-item__edit").first().click();
+    await editor.locator(".user-content-delete").click();
+    const refDecision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
+    assert.match(await refDecision.textContent(), /有 1 個自訂專長把它當先決條件：傳承。刪除後那個條件會變成找不到。/u, "the confirmation names the feats that depend on it");
+    await refDecision.getByRole("button", { name: "取消" }).click();
+    await editor.locator(".app-dialog__button--secondary").click();
+    await manager.waitFor();
+    await closeManager();
+    await page.evaluate(library => UserContent.replaceLibrary(library), libraryBefore);
+    await page.evaluate(id => {
+      const library = UserContent.getState();
+      library.feats[0].prerequisite = { mode: "all", conditions: [{ kind: "armor", armor: "shield" }] };
+      UserContent.replaceLibrary(library);
+      return id;
+    }, featId);
 
     // 次數資源：勾了才填；固定次數 1～20；跑團按鈕可以「使用時扣 1 次」。
     await openManager();
