@@ -59,7 +59,7 @@
         "隱匿懲罰": { "type": "string", "minLength": 1, "description": "「劣勢」或「--」。" },
         "重量": { "type": "string", "minLength": 1 },
         "價格": { "type": "string", "minLength": 1 },
-        "分類": { "enum": ["輕甲", "中甲", "重甲", "盾牌"] }
+        "分類": { "enum": ["輕甲", "中甲", "重甲", "盾牌", "特殊"], "description": "特殊護甲只有明確給予訓練（護甲含 special 或指定這件）才受過訓練，也只在受過訓練時出現在護甲下拉（內建沒有）。" }
       }
     },
     "damage": { "type": "string", "pattern": "^\\d+d\\d+$", "description": "骰式，例如 2d6。" },

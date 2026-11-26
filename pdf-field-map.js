@@ -418,9 +418,10 @@
     ])];
   }
 
-  // 武器熟練：職業內容檔的純文字，再接上選項 grants.weapons 與自訂內容給的、職業本身沒有的類別（例如守護者的軍用武器），
-  // 最後是臨時武器熟練（專長或自訂內容的 improvisedWeapons）。
-  const WEAPON_CATEGORY_LABELS = Object.freeze({ simple: '簡易武器', martial: '軍用武器' });
+  // 武器熟練：職業內容檔的純文字，再接上選項 grants.weapons 與自訂內容給的、職業本身沒有的類別（例如守護者的軍用武器、特殊武器），
+  // 指定武器（鐵索使的鏈條（武器）；自訂物品用目前的名稱）與有某些屬性的某分類武器，最後是臨時武器熟練（專長或自訂內容的 improvised）。
+  const WEAPON_CATEGORY_LABELS = Object.freeze({ simple: '簡易武器', martial: '軍用武器', special: '特殊武器' });
+  const WEAPON_GROUP_CATEGORY_LABELS = Object.freeze({ simple: '簡易', martial: '軍用' });
 
   function getWeaponProficiencyTextForPdf(state) {
     const classKey = normalizeText(state?.class);
@@ -428,7 +429,11 @@
     const extra = [...new Set([...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])])]
       .filter((category) => !categories.includes(category) && WEAPON_CATEGORY_LABELS[category])
       .map((category) => WEAPON_CATEGORY_LABELS[category]);
-    return [getClassProfileText(classKey, 'weapons'), ...extra, pdfUserGrants?.improvisedWeapons ? '臨時武器' : ''].filter(Boolean).join('和');
+    const propertyLabel = id => (globalScope.EQUIPMENT_WEAPON_PROPERTIES || []).find(property => property.id === id)?.label || id;
+    const items = (pdfUserGrants?.weaponItems || []).map(item => /^user-item-/u.test(item)
+      ? (globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getDisplayName(item, {}) : '') : item);
+    const groups = (pdfUserGrants?.weaponWithProperty || []).map(group => `${(group.categories || []).map(id => WEAPON_GROUP_CATEGORY_LABELS[id] || id).join('或')}武器中有${(group.properties || []).map(propertyLabel).join('或')}的`);
+    return [getClassProfileText(classKey, 'weapons'), ...extra, ...items, ...groups, pdfUserGrants?.improvisedWeapons ? '臨時武器' : ''].filter(Boolean).join('和');
   }
 
   function hasShieldProficiencyForPdf(state) {

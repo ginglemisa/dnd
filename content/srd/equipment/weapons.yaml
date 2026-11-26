@@ -311,3 +311,10 @@ weapons:
     mastery: 侵擾
     weight: 3 磅
     price: 250金幣
+  # 特殊武器：只有明確給予熟練（分類含 special 或指定這把）才熟練，也只在熟練時出現在主手、副手下拉；不進商店。
+  # 物品欄裡是冒險用品「鏈條」（inventory.yaml 的 wieldedAs），數值照原創擴充專長「鐵索使」的鏈條武藝（沒有精通）。
+  - name: 鏈條（武器）
+    category: special
+    kind: melee
+    damage: { dice: 1d8, type: bludgeoning }
+    properties: [finesse, reach, twoHanded]

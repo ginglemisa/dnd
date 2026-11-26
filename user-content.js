@@ -99,10 +99,26 @@
   const PROFICIENCY_GRANT_MAX = 6;
   // 第一版的給予名額 proficiencies 認得的鍵（讀進來時併進 grants；skills、expertise 現在是不認得的欄位，原樣保存）。
   const LEGACY_PROFICIENCY_KEYS = Object.freeze(["skills", "expertise", "tools"]);
-  // 武器熟練的類別：目前只開放軍用武器（簡易武器每個職業都有）。
-  const WEAPON_CATEGORIES = Object.freeze({ martial: "軍用武器" });
+  // 武器熟練的分類（grants.weapons.categories，規劃 20.2）：臨時武器取代舊的 improvisedWeapons: true；特殊武器只有這裡勾或指定才熟練。
+  const WEAPON_CATEGORIES = Object.freeze({ simple: "簡易武器", martial: "軍用武器", improvised: "臨時武器", special: "特殊武器" });
+  // grants.weapons 認得的鍵；withProperty 的分類（簡易、軍用，可以兩個都選）與組數上限；指定武器、護甲最多幾項。
+  const WEAPON_GRANT_KEYS = Object.freeze(["categories", "items", "withProperty"]);
+  const WITH_PROPERTY_CATEGORIES = Object.freeze({ simple: "簡易", martial: "軍用" });
+  const WITH_PROPERTY_MAX = 4;
+  const EQUIPMENT_ITEM_MAX = 20;
+  // 自訂物品的作品 ID（第 6 步的內容庫 items；指定武器、護甲可以指到它，改名不受影響）。
+  const USER_ITEM_ID_PATTERN = /^user-item-[a-z0-9]{8}$/u;
+  // 武器屬性的 id 與名稱（裝備內容檔的 EQUIPMENT_WEAPON_PROPERTIES；沒載入時用同一份固定清單）。
+  const WEAPON_PROPERTY_FALLBACK = Object.freeze([["finesse", "靈巧"], ["light", "輕型"], ["heavy", "重型"], ["twoHanded", "雙手"], ["reach", "觸及"],
+    ["thrown", "投擲"], ["versatile", "兩用"], ["ammunition", "彈藥"], ["loading", "裝填"]]);
+  const weaponProperties = () => (Array.isArray(globalScope.EQUIPMENT_WEAPON_PROPERTIES)
+    ? globalScope.EQUIPMENT_WEAPON_PROPERTIES.map(property => [property.id, property.label]) : WEAPON_PROPERTY_FALLBACK);
   // 徒手打擊傷害骰（grants.unarmedStrike 的 dice／freeHandsDice）可選的骰子，由小到大。
   const UNARMED_STRIKE_DICE = Object.freeze(["1d4", "1d6", "1d8", "1d10", "1d12"]);
+  // 徒手打擊的傷害類型（沒寫是鈍擊）與攻擊用的屬性（沒寫是力量；strOrDex 是力量、敏捷取高），規劃 20.6、21.7。
+  const UNARMED_DAMAGE_TYPES = Object.freeze(["bludgeoning", "piercing", "slashing"]);
+  const UNARMED_DAMAGE_LABELS = Object.freeze({ bludgeoning: "鈍擊", piercing: "穿刺", slashing: "揮砍" });
+  const UNARMED_ABILITIES = Object.freeze({ str: "力量", dex: "敏捷", strOrDex: "力量、敏捷取高" });
   const ABILITIES = Object.freeze([["str", "力量"], ["dex", "敏捷"], ["con", "體質"], ["int", "智力"], ["wis", "感知"], ["cha", "魅力"]]);
   const ABILITY_LABELS = Object.freeze(Object.fromEntries(ABILITIES));
   const ACTION_MODES = Object.freeze({ action: "動作", bonus: "附贈動作", reaction: "反應", movement: "移動" });
@@ -187,8 +203,10 @@
     return text && text.length <= limit && !TEXT_CONTROL_CHARS.test(text) ? text : null;
   }
 
-  // 護甲訓練的類別（和角色卡的護甲訓練 ARMOR_TRAINING_LABELS 同一組 ID）。
+  // 護甲訓練的類別（和角色卡的護甲訓練 ARMOR_TRAINING_LABELS 同一組 ID；先決條件「具某護甲訓練」用這一組）。
   const ARMOR_TRAINING = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌" });
+  // 給予的護甲訓練多一個「特殊」（規劃 20.2、22.3）：特殊護甲只有明確給予才受過訓練；指定護甲（armorItems）只列特殊護甲（21.1）。
+  const ARMOR_GRANTS = Object.freeze({ ...ARMOR_TRAINING, special: "特殊護甲" });
   // ── 不認得的欄位：原樣保存、不使用 ──
   // budget：{ left }，整份 normalize 共用；回傳 INVALID 表示不合格（整份拒絕）。
   const INVALID = Symbol("invalid");
@@ -358,6 +376,42 @@
     return universe.filter(item => list.includes(item));
   }
 
+  // 指定武器、護甲（grants.weapons.items、grants.armorItems）：內建用品名（known；裝備資料還沒載入時只看名稱格式），
+  // 自訂物品用作品 ID（user-item-…）。順序照寫的順序，不可重複，最多 EQUIPMENT_ITEM_MAX 項。
+  function normalizeEquipmentItems(list, known) {
+    if (!Array.isArray(list) || !list.length || list.length > EQUIPMENT_ITEM_MAX || new Set(list).size !== list.length) return null;
+    // user-item- 開頭的一律要是作品 ID 的格式，不當成品名。
+    const valid = item => typeof item === "string"
+      && (item.startsWith("user-item-") ? USER_ITEM_ID_PATTERN.test(item) : known ? known.includes(item) : cleanName(item) === item);
+    return list.every(valid) ? [...list] : null;
+  }
+  // 內建武器名稱（含特殊武器）；裝備資料還沒載入時是 null。
+  const weaponDefinitionNames = () => Array.isArray(globalScope.EQUIPMENT_WEAPON_DEFINITIONS)
+    ? globalScope.EQUIPMENT_WEAPON_DEFINITIONS.map(weapon => weapon.name) : null;
+  // 內建的特殊護甲（目前沒有）。
+  const specialArmorNames = () => Array.isArray(globalScope.armors)
+    ? globalScope.armors.filter(armor => armor.分類 === "特殊").map(armor => armor.名稱) : null;
+
+  // 有某些屬性的某分類武器：[{ categories: [simple|martial…], properties: [屬性 id…] }]，最多 WITH_PROPERTY_MAX 組。
+  function normalizeWithProperty(list, budget) {
+    if (!Array.isArray(list) || !list.length || list.length > WITH_PROPERTY_MAX) return null;
+    const result = [];
+    for (const group of list) {
+      const extras = takeExtras(group, ["categories", "properties"], budget);
+      const categories = normalizeIdList(group?.categories, Object.keys(WITH_PROPERTY_CATEGORIES));
+      const properties = normalizeIdList(group?.properties, weaponProperties().map(([id]) => id));
+      if (!extras || !categories || !properties) return null;
+      result.push({ categories, properties, ...extras });
+    }
+    return result;
+  }
+
+  // 指定武器、護甲的顯示名稱：自訂物品查使用者物品層（找不到時寫「找不到的自訂物品」），內建的就是品名。
+  function equipmentItemLabel(item) {
+    if (!USER_ITEM_ID_PATTERN.test(item)) return item;
+    return globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getDisplayName(item, {}) : "找不到的自訂物品";
+  }
+
   function normalizeChoice(value, budget) {
     const extras = takeExtras(value, ["id", "label", "kind", "count", "from", "items", "spellClass", "spellLevel"], budget);
     const label = cleanName(value?.label);
@@ -431,9 +485,11 @@
    *   tools: N（工具熟練名額，只提醒）
    *   resistances: [fire…] 或 { choose: N, from? }——傷害抗性，實際生效（跑團總覽）
    *   advantage: ["隱匿", "先攻", "敏捷豁免"…] 或 { choose: N, from? }——檢定優勢（同內容檔 advantage），只顯示，不自動擲兩次
-   *   armor: [light, medium, heavy, shield]（護甲訓練，實際生效）
-   *   weapons: { categories: [martial] }、improvisedWeapons: true、weaponMastery: N（武器：熟練實際生效，精通在專長列下方選）
-   *   unarmedStrike: { dice, freeHandsDice }（徒手打擊傷害骰，1d4～1d12，至少一個；攻擊列和武藝骰、魔法物品比，用最大的；內建專長的 YAML 也是這個形狀）
+   *   armor: [light, medium, heavy, shield, special]（護甲訓練，實際生效；special 是特殊護甲）、armorItems: [品名或 user-item-…]（指定的特殊護甲）
+   *   weapons: { categories?: [simple, martial, improvised, special], items?: [武器名稱或 user-item-…], withProperty?: [{ categories, properties }] }
+   *     （三種寫法取聯集；舊的 improvisedWeapons: true 讀進來時併進 categories 的 improvised）、weaponMastery: N（武器：熟練實際生效，精通在專長列下方選）
+   *   unarmedStrike: { dice?, freeHandsDice?, type?（bludgeoning／piercing／slashing，沒寫是鈍擊）, ability?（str／dex／strOrDex，沒寫是力量） }
+   *     （每個有 unarmedStrike 的來源是一種徒手攻擊，攻擊列旁選用哪一種，預設骰子最大的；內建專長的 YAML 也是這個形狀）
    *   languages: [elvish…] 或 { fixed?, choose: N, from? }——語言（語言代號；技能頁語言區列一行、PDF 語言欄，玩家選的在專長方框裡選）
    *   immunities: [poison…]——傷害免疫；conditionImmunities: [charmed…]——狀態免疫（condition.js 的 key）；都只有固定，跑團總覽列出
    *   disadvantage: ["隱匿"…]——檢定劣勢（目標同 advantage，只有固定），只顯示
@@ -565,31 +621,58 @@
       grants.movement = { ...result, ...movementExtras };
     }
     if (value.armor !== undefined) {
-      const armor = normalizeIdList(value.armor, Object.keys(ARMOR_TRAINING));
+      const armor = normalizeIdList(value.armor, Object.keys(ARMOR_GRANTS));
       if (!armor) return null;
       grants.armor = armor;
     }
-    if (value.weapons !== undefined) {
-      const weaponExtras = takeExtras(value.weapons, ["categories"], budget);
-      const categories = normalizeIdList(value.weapons?.categories, Object.keys(WEAPON_CATEGORIES));
-      if (!weaponExtras || !categories) return null;
-      grants.weapons = { categories, ...weaponExtras };
+    if (value.armorItems !== undefined) {
+      const items = normalizeEquipmentItems(value.armorItems, specialArmorNames());
+      if (!items) return null;
+      grants.armorItems = items;
+    }
+    // 武器（規劃 20.2）：分類、指定武器、有某些屬性的某分類武器，三種寫法可以一起寫；舊寫法 improvisedWeapons: true 併進分類的 improvised。
+    if (value.weapons !== undefined || value.improvisedWeapons !== undefined) {
+      if (value.improvisedWeapons !== undefined && value.improvisedWeapons !== true) return null;
+      const weapons = value.weapons === undefined ? {} : value.weapons;
+      const weaponExtras = takeExtras(weapons, WEAPON_GRANT_KEYS, budget);
+      if (!weaponExtras) return null;
+      const result = {};
+      let categories = null;
+      if (weapons.categories !== undefined) {
+        categories = normalizeIdList(weapons.categories, Object.keys(WEAPON_CATEGORIES));
+        if (!categories) return null;
+      }
+      if (value.improvisedWeapons === true) categories = Object.keys(WEAPON_CATEGORIES).filter(id => id === "improvised" || categories?.includes(id));
+      if (categories) result.categories = categories;
+      if (weapons.items !== undefined) {
+        const items = normalizeEquipmentItems(weapons.items, weaponDefinitionNames());
+        if (!items) return null;
+        result.items = items;
+      }
+      if (weapons.withProperty !== undefined) {
+        const groups = normalizeWithProperty(weapons.withProperty, budget);
+        if (!groups) return null;
+        result.withProperty = groups;
+      }
+      if (!Object.keys(result).length) return null;
+      grants.weapons = { ...result, ...weaponExtras };
     }
     for (const key of Object.keys(COUNT_GRANTS)) {
       if (value[key] === undefined) continue;
       if (!Number.isInteger(value[key]) || value[key] < 1 || value[key] > PROFICIENCY_GRANT_MAX) return null;
       grants[key] = value[key];
     }
-    if (value.improvisedWeapons !== undefined) {
-      if (value.improvisedWeapons !== true) return null;
-      grants.improvisedWeapons = true;
-    }
+    // 徒手打擊（規劃 20.6、21.7）：骰子（一般、雙手都空）、傷害類型、攻擊屬性至少一項；只寫類型或屬性時傷害照舊 1＋屬性。
     if (value.unarmedStrike !== undefined) {
       const strike = value.unarmedStrike;
-      const strikeExtras = takeExtras(strike, ["dice", "freeHandsDice"], budget);
-      if (!strikeExtras || (strike.dice === undefined && strike.freeHandsDice === undefined)) return null;
+      const keys = ["dice", "freeHandsDice", "type", "ability"];
+      const strikeExtras = takeExtras(strike, keys, budget);
+      if (!strikeExtras || keys.every(key => strike[key] === undefined)) return null;
       if ([strike.dice, strike.freeHandsDice].some(dice => dice !== undefined && !UNARMED_STRIKE_DICE.includes(dice))) return null;
-      grants.unarmedStrike = { ...(strike.dice ? { dice: strike.dice } : {}), ...(strike.freeHandsDice ? { freeHandsDice: strike.freeHandsDice } : {}), ...strikeExtras };
+      if (strike.type !== undefined && !UNARMED_DAMAGE_TYPES.includes(strike.type)) return null;
+      if (strike.ability !== undefined && !Object.hasOwn(UNARMED_ABILITIES, strike.ability)) return null;
+      grants.unarmedStrike = { ...(strike.dice ? { dice: strike.dice } : {}), ...(strike.freeHandsDice ? { freeHandsDice: strike.freeHandsDice } : {}),
+        ...(strike.type ? { type: strike.type } : {}), ...(strike.ability ? { ability: strike.ability } : {}), ...strikeExtras };
     }
     const result = { ...grants, ...extras };
     return Object.keys(result).length ? result : null;
@@ -597,7 +680,7 @@
 
   // grants 認得的鍵；其他鍵原樣保存。
   const GRANT_KEYS = Object.freeze(["abilityIncrease", "saves", "skills", "expertise", "tools", "languages", "resistances", "immunities",
-    "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "armor", "weapons",
+    "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "armor", "armorItems", "weapons",
     "improvisedWeapons", "weaponMastery", "unarmedStrike"]);
 
   /** 玩家選的那幾項（{ fixed?, choose, from? }）可選的值：[值…]（不含固定已給的）。 */
@@ -1190,8 +1273,17 @@
     const picked = () => [...new Set(picksList.flatMap(picks => cleanPicks(grants, picks)[key] || []))];
     const label = GRANT_ITEMS[key].label;
     if (key === "weapons") {
-      const parts = [...(grants?.weapons?.categories || []).map(id => WEAPON_CATEGORIES[id]), ...(grants?.improvisedWeapons ? ["臨時武器"] : [])];
+      const weapons = grants?.weapons || {};
+      const parts = [...(weapons.categories || []).map(id => WEAPON_CATEGORIES[id]),
+        ...(grants?.improvisedWeapons && !weapons.categories?.includes("improvised") ? ["臨時武器"] : []),
+        ...(weapons.items || []).map(equipmentItemLabel),
+        ...(weapons.withProperty || []).map(group => `${group.categories.map(id => WITH_PROPERTY_CATEGORIES[id]).join("或")}武器中有${group.properties
+          .map(id => weaponProperties().find(([property]) => property === id)?.[1] || id).join("或")}的`)];
       if (grants?.weaponMastery) parts.push(`精通 ${grants.weaponMastery} 種`);
+      return parts.length ? `${label}：${parts.join("、")}` : "";
+    }
+    if (key === "armor") {
+      const parts = [...(grants?.armor || []).map(id => ARMOR_GRANTS[id]), ...(grants?.armorItems || []).map(equipmentItemLabel)];
       return parts.length ? `${label}：${parts.join("、")}` : "";
     }
     if (value === undefined) return "";
@@ -1203,9 +1295,13 @@
     if (key === "darkvision") return `${label}：${value} 呎`;
     if (key === "deathSaveMinimum") return `${label}：原骰 ${value - 1} 以下算 ${value}`;
     if (key === "movement") return `${label}：${movementText(value)}`;
-    if (key === "armor") return `${label}：${value.map(id => ARMOR_TRAINING[id]).join("、")}`;
     if (key === "unarmedStrike") {
-      return `${label}：${[value.dice, value.freeHandsDice ? `雙手都空 ${value.freeHandsDice}` : ""].filter(Boolean).join("，")}`;
+      const typeText = value.type ? UNARMED_DAMAGE_LABELS[value.type] || damageLabel(value.type) : "";
+      const parts = value.dice ? [`${value.dice}${typeText ? ` ${typeText}` : ""}`]
+        : [...(value.freeHandsDice ? [] : ["不改骰子"]), ...(typeText ? [typeText] : [])];
+      if (value.freeHandsDice) parts.push(`雙手都空 ${value.freeHandsDice}`);
+      if (value.ability) parts.push(UNARMED_ABILITIES[value.ability]);
+      return `${label}：${parts.join("，")}`;
     }
     if (key === "skills" || key === "expertise") {
       if (Array.isArray(value)) return `${label}：${names(value)}（技能頁勾）`;
@@ -1750,6 +1846,8 @@
    * 合併多個效果來源（純函式，entries 是 getActiveEffectSources() 的形狀，只讀 effects；effects 是 resolveGrants 之後的）：護甲、武器類別、豁免、優勢、抗性取聯集（固定順序），名額相加；
    * skills／expertise 只算固定給的技能名稱（技能頁勾 N 項的由 proficiency-check.js 逐來源讀）；
    * expertiseSkills 是可以勾專精的技能（固定給的專精、「技能頁勾」專精的可選範圍、「已熟練改專精」的可選範圍）。
+   * 武器：分類取聯集（weaponCategories，含 improvised、special）、指定武器取聯集（weaponItems）、有屬性的組合起來（weaponWithProperty）；
+   * 護甲：訓練取聯集（armor，含 special）、指定護甲取聯集（armorItems）。
    * 臨時武器熟練任一來源有就有；徒手打擊骰兩種各取最大（unarmedStrike: { dice, freeHandsDice }，沒有時是 null；攻擊列另依來源逐一比較，見 index.html）。
    */
   function summarizeGrants(entries) {
@@ -1762,8 +1860,11 @@
     const expertiseSkills = new Set(entries.flatMap(entry => [...fixed(entry, "expertise"), ...sheetRange(entry.effects.expertise),
       ...(entry.effects.skills?.expertiseIfProficient ? sheetRange(entry.effects.skills) : [])]));
     return {
-      armor: union("armor", Object.keys(ARMOR_TRAINING)),
+      armor: union("armor", Object.keys(ARMOR_GRANTS)),
+      armorItems: [...new Set(entries.flatMap(entry => Array.isArray(entry.effects.armorItems) ? entry.effects.armorItems : []))],
       weaponCategories: union("weapons", Object.keys(WEAPON_CATEGORIES)),
+      weaponItems: [...new Set(entries.flatMap(entry => Array.isArray(entry.effects.weapons?.items) ? entry.effects.weapons.items : []))],
+      weaponWithProperty: entries.flatMap(entry => Array.isArray(entry.effects.weapons?.withProperty) ? entry.effects.weapons.withProperty : []),
       saves: union("saves", abilityIds()),
       advantage: union("advantage", advantageTargets()),
       resistances: union("resistances", damageTypes()),
@@ -1771,7 +1872,7 @@
       expertise: union("expertise", skills),
       expertiseSkills: skills.filter(skill => expertiseSkills.has(skill)),
       ...Object.fromEntries(Object.keys(COUNT_GRANTS).map(key => [key, total(key)])),
-      improvisedWeapons: entries.some(entry => entry.effects.improvisedWeapons === true),
+      improvisedWeapons: entries.some(entry => entry.effects.improvisedWeapons === true || entry.effects.weapons?.categories?.includes("improvised") === true),
       unarmedStrike: entries.reduce((best, entry) => {
         const strike = entry.effects.unarmedStrike;
         if (!strike) return best;
@@ -2591,7 +2692,8 @@
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
       if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum"].includes(row.key)) return true;
-      if (row.key === "weapons") return row.extra.martial.input.checked || row.extra.improvised.input.checked;
+      if (row.key === "weapons") return row.extra.categories.some(check => check.checked) || row.extra.items.values.length > 0
+        || row.extra.propertyGroups.length > 0;
       if (["abilityIncrease", "tools"].includes(row.key)) return false;
       const mode = row.mode?.value || GRANT_ITEMS[row.key].modes[0];
       return (mode === "fixed" || mode === "mixed") && row.checks.some(check => check.checked);
@@ -2611,11 +2713,78 @@
       showGrantLine.row);
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
-    const grantOptions = key => key === "armor" ? Object.entries(ARMOR_TRAINING)
+    const grantOptions = key => key === "armor" ? Object.entries(ARMOR_GRANTS)
       : GRANT_ITEMS[key].universe ? GRANT_ITEMS[key].universe().map(value => [value, key === "advantage" ? value : grantValueLabel(key, value)]) : [];
 
-    // value：既有的設定（grants 的那一項；武器是 { weapons, improvisedWeapons, weaponMastery }）；null 為新加的。
+    // 「指定武器／護甲」：已選的是小方塊（✕ 移除），「＋ 加入…」下拉加一項（已選的停用）；值另存在一個隱藏欄位，有沒有改過的比對讀它。
+    // groups：[[分組名稱, [[值, 文字]…]]…]；沒有可選的時下拉停用並寫 emptyText。
+    function itemPicker(id, placeholder, groups, values, emptyText, ariaLabel) {
+      const list = element("span", "user-content-pick-list");
+      const store = document.createElement("input");
+      store.type = "hidden";
+      store.id = id;
+      store.dataset.stateTransient = "true";
+      const select = document.createElement("select");
+      select.id = `${id}-add`;
+      select.dataset.stateTransient = "true";
+      select.className = "user-content-add-select";
+      select.setAttribute("aria-label", ariaLabel);
+      const entries = groups.flatMap(([, options]) => options);
+      select.appendChild(new Option(entries.length ? placeholder : emptyText, ""));
+      groups.forEach(([label, options]) => {
+        const group = document.createElement("optgroup");
+        group.label = label;
+        options.forEach(([optionValue, text]) => group.appendChild(new Option(text, optionValue)));
+        select.appendChild(group);
+      });
+      select.disabled = !entries.length;
+      const labelOf = item => entries.find(([optionValue]) => optionValue === item)?.[1] || equipmentItemLabel(item);
+      let current = [...values];
+      const render = () => {
+        store.value = JSON.stringify(current);
+        list.replaceChildren(...current.map(item => {
+          const chip = element("span", "user-content-pick-chip", labelOf(item));
+          const remove = element("button", "", "✕");
+          remove.type = "button";
+          remove.setAttribute("aria-label", `移除${labelOf(item)}`);
+          remove.addEventListener("click", () => {
+            current = current.filter(other => other !== item);
+            render();
+            select.focus();
+          });
+          chip.appendChild(remove);
+          return chip;
+        }));
+        Array.from(select.options).forEach(option => { if (option.value) option.disabled = current.includes(option.value); });
+      };
+      select.addEventListener("change", () => {
+        if (select.value && !current.includes(select.value) && current.length < EQUIPMENT_ITEM_MAX) current.push(select.value);
+        select.value = "";
+        render();
+      });
+      render();
+      return { nodes: [list, select, store], select, get values() { return [...current]; } };
+    }
+
+    // 指定武器的選項：內建武器依分類與近戰／遠程分組（含特殊武器）；自訂武器第 6 步接上。
+    const WEAPON_PICK_GROUPS = Object.freeze([["simple", "melee", "簡易近戰"], ["simple", "ranged", "簡易遠程"], ["martial", "melee", "軍用近戰"],
+      ["martial", "ranged", "軍用遠程"], ["special", "melee", "特殊"], ["special", "ranged", "特殊（遠程）"]]);
+    const weaponPickGroups = () => {
+      const definitions = Array.isArray(globalScope.EQUIPMENT_WEAPON_DEFINITIONS) ? globalScope.EQUIPMENT_WEAPON_DEFINITIONS : [];
+      return WEAPON_PICK_GROUPS.map(([category, kind, label]) => [label, definitions
+        .filter(weapon => weapon.category === category && weapon.kind === kind).map(weapon => [weapon.name, weapon.name])])
+        .filter(([, options]) => options.length);
+    };
+    // 指定護甲的選項：只列特殊護甲（規劃 21.1；內建沒有，第 6 步的自訂特殊護甲接上）。
+    const armorPickGroups = () => {
+      const names = specialArmorNames() || [];
+      return names.length ? [["特殊護甲", names.map(name => [name, name])]] : [];
+    };
+
+    // value：既有的設定（grants 的那一項；武器是 { weapons, improvisedWeapons, weaponMastery }，護甲是 { armor, armorItems }）；null 為新加的。
     function addGrantRow(key, value = null, expanded = false) {
+      const armorItems0 = key === "armor" && isPlainObject(value) ? value.armorItems || [] : [];
+      if (key === "armor" && isPlainObject(value)) value = value.armor || [];
       const index = ++fieldSequence;
       const item = GRANT_ITEMS[key];
       const element_ = element("div", "user-content-grant");
@@ -2730,19 +2899,71 @@
         row.extra.either = compactCheck(`user-feat-grant-either-${index}`, "either", value?.expertiseIfProficient === true, "已熟練改專精");
         panel.append(compactLine("", row.extra.either.label).line);
       }
+      // 武器（規劃 20.2）：分類多選、指定武器、有某些屬性的某分類武器（可以加好幾組），三種寫法取聯集；精通 N 種。
       if (key === "weapons") {
-        const weapons = value || {};
-        const line = compactLine("熟練");
-        row.extra.martial = compactCheck(`user-feat-grant-weapon-martial-${index}`, "martial", Boolean(weapons.weapons?.categories?.includes("martial")), "軍用武器");
-        row.extra.improvised = compactCheck(`user-feat-grant-improvised-${index}`, "improvised", weapons.improvisedWeapons === true, "臨時武器");
-        line.body.append(row.extra.martial.label, row.extra.improvised.label);
-        row.extra.mastery = numberInput(`user-feat-grant-weaponMastery-${index}`, weapons.weaponMastery || 0, 0, PROFICIENCY_GRANT_MAX);
+        const weapons = value?.weapons || {};
+        const categories = new Set([...(weapons.categories || []), ...(value?.improvisedWeapons ? ["improvised"] : [])]);
+        const categoryLine = compactLine("分類");
+        row.extra.categories = Object.entries(WEAPON_CATEGORIES).map(([id, text]) => {
+          const check = compactCheck(id === "improvised" ? `user-feat-grant-improvised-${index}` : `user-feat-grant-weapon-${id}-${index}`, id, categories.has(id), text);
+          categoryLine.body.appendChild(check.label);
+          check.input.addEventListener("change", () => syncRepeatNote());
+          return check.input;
+        });
+        row.extra.items = itemPicker(`user-feat-grant-weapon-items-${index}`, "＋ 加入武器", weaponPickGroups(), weapons.items || [], "（沒有武器資料）", "加入指定武器");
+        const itemLine = compactLine("指定武器", ...row.extra.items.nodes);
+        // 有屬性的：每組「［簡易｜軍用｜簡易或軍用］武器中有［屬性…］（任一即可）✕」，「＋ 再加一組」最多 WITH_PROPERTY_MAX 組。
+        const propertyLine = compactLine("有屬性的");
+        const groupsWrap = element("div", "user-content-prop-groups");
+        const addGroupButton = element("button", "user-content-add", "＋ 再加一組");
+        addGroupButton.type = "button";
+        row.extra.propertyGroups = [];
+        const syncGroupButton = () => { addGroupButton.hidden = row.extra.propertyGroups.length >= WITH_PROPERTY_MAX; };
+        const addPropertyGroup = (group = null) => {
+          const n = ++fieldSequence;
+          const box = element("div", "user-content-prop-group");
+          const categoryValue = group ? (group.categories.length > 1 ? "both" : group.categories[0]) : "martial";
+          const category = selectInput(`user-feat-grant-weapon-prop-category-${n}`, [["simple", "簡易"], ["martial", "軍用"], ["both", "簡易或軍用"]], categoryValue);
+          category.setAttribute("aria-label", "武器分類");
+          const checks = weaponProperties().map(([id, text]) => compactCheck(`user-feat-grant-weapon-prop-${n}-${id}`, id, Boolean(group?.properties?.includes(id)), text));
+          const removeGroup = element("button", "user-content-icon-button", "✕");
+          removeGroup.type = "button";
+          removeGroup.setAttribute("aria-label", "刪除這一組屬性");
+          box.append(category, element("span", "user-content-choice-text", "武器中有"), ...checks.map(check => check.label),
+            element("span", "user-content-choice-text", "（任一即可）"), removeGroup, attachFieldMessage(checks[0].input));
+          const entry = { box, category, checks: checks.map(check => check.input) };
+          removeGroup.addEventListener("click", () => {
+            row.extra.propertyGroups = row.extra.propertyGroups.filter(other => other !== entry);
+            box.remove();
+            syncGroupButton();
+            syncRepeatNote();
+            addGroupButton.focus();
+          });
+          groupsWrap.appendChild(box);
+          row.extra.propertyGroups.push(entry);
+          syncGroupButton();
+          syncRepeatNote();
+          return entry;
+        };
+        (weapons.withProperty || []).forEach(group => addPropertyGroup(group));
+        addGroupButton.addEventListener("click", () => addPropertyGroup().category.focus());
+        propertyLine.body.append(groupsWrap, addGroupButton);
+        row.extra.mastery = numberInput(`user-feat-grant-weaponMastery-${index}`, value?.weaponMastery || 0, 0, PROFICIENCY_GRANT_MAX);
         row.extra.mastery.setAttribute("aria-label", "精通幾種武器");
         const masteryLine = compactLine("精通");
         masteryLine.body.append(row.extra.mastery, element("span", "user-content-choice-text", "種（角色卡上選武器）"));
-        panel.append(line.line, masteryLine.line, fieldMessages.get(row.extra.mastery));
-        row.extra.martial.input.setAttribute("aria-describedby", message.id);
-        fieldMessages.set(row.extra.martial.input, message);
+        const note = element("p", "user-content-note", "三種寫法可以一起用，合起來算。特殊武器只有勾「特殊武器」或指定時才熟練，也只有熟練才會出現在主手、副手下拉；職業的軍用熟練不包含特殊。");
+        panel.append(categoryLine.line, itemLine.line, propertyLine.line, masteryLine.line, fieldMessages.get(row.extra.mastery), note);
+        row.extra.categories[0].setAttribute("aria-describedby", message.id);
+        fieldMessages.set(row.extra.categories[0], message);
+      }
+      // 護甲：勾選清單（含特殊護甲）之外，指定護甲只列特殊護甲（規劃 21.1）；內建沒有特殊護甲時下拉停用並說明。
+      if (key === "armor") {
+        const groups = armorPickGroups();
+        row.extra.armorItems = itemPicker(`user-feat-grant-armor-items-${index}`, "＋ 加入護甲", groups, armorItems0, "（還沒有特殊護甲）", "加入指定護甲");
+        const line = compactLine("指定護甲", ...row.extra.armorItems.nodes);
+        if (!groups.length) line.body.append(element("span", "user-content-choice-text user-content-pick-note", "內建沒有特殊護甲；在「自訂內容」做了特殊護甲之後，可以在這裡指定。"));
+        panel.append(line.line);
       }
       if (key === "unarmedStrike") {
         const options = [["", "無"], ...UNARMED_STRIKE_DICE.map(dice => [dice, dice])];
@@ -2753,7 +2974,17 @@
         row.extra.freeHands.setAttribute("aria-label", "雙手都空時的徒手打擊傷害骰");
         line.body.append(element("span", "user-content-choice-text", "一般"), row.extra.dice, element("span", "user-content-choice-text", "雙手都空"), row.extra.freeHands);
         row.extra.note = element("p", "user-content-note", "雙手都空時的骰沒有比一般的大，網站會用比較大的那顆。");
-        panel.append(line.line, row.extra.note);
+        // 傷害類型（沒改就是鈍擊）與攻擊用的屬性（規劃 20.6、21.7）。
+        const typeLine = compactLine("類型");
+        row.extra.type = selectInput(`user-feat-grant-unarmed-type-${index}`, UNARMED_DAMAGE_TYPES.map(id => [id, UNARMED_DAMAGE_LABELS[id]]), value?.type || "bludgeoning");
+        row.extra.type.setAttribute("aria-label", "徒手打擊傷害類型");
+        typeLine.body.append(row.extra.type, element("span", "user-content-choice-text", "（沒改就是鈍擊）"));
+        const abilityLine = compactLine("屬性");
+        row.extra.ability = selectInput(`user-feat-grant-unarmed-ability-${index}`, Object.entries(UNARMED_ABILITIES), value?.ability || "str");
+        row.extra.ability.setAttribute("aria-label", "徒手打擊用的屬性");
+        abilityLine.body.append(row.extra.ability);
+        const howTo = element("p", "user-content-note", "角色卡用這個專長的名稱加骰子與類型顯示，例如「天生利爪（1d6 揮砍）」。骰子選「無」就是只改類型或屬性（傷害照舊 1＋屬性）。有兩種以上的徒手攻擊時，玩家在裝備頁選用哪一種。");
+        panel.append(line.line, row.extra.note, typeLine.line, abilityLine.line, howTo);
         row.extra.dice.setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.extra.dice, message);
       }
@@ -2895,12 +3126,33 @@
       if (key === "weapons") {
         const mastery = Number(row.extra.mastery.value || 0);
         const result = {};
-        if (row.extra.martial.input.checked) result.weapons = { ...extrasOf(grants0.weapons, ["categories"]), categories: ["martial"] };
-        if (row.extra.improvised.input.checked) result.improvisedWeapons = true;
+        const weapons = extrasOf(grants0.weapons, WEAPON_GRANT_KEYS);
+        const categories = row.extra.categories.filter(check => check.checked).map(check => check.value);
+        const items = row.extra.items.values;
+        const groups = row.extra.propertyGroups.flatMap(entry => {
+          const properties = entry.checks.filter(check => check.checked).map(check => check.value);
+          if (!properties.length) {
+            flag?.("每一組至少勾一種屬性（不要的那組按 ✕ 刪掉）。", entry.checks[0]);
+            return [];
+          }
+          return [{ categories: entry.category.value === "both" ? ["simple", "martial"] : [entry.category.value], properties }];
+        });
+        if (categories.length) weapons.categories = categories;
+        if (items.length) weapons.items = items;
+        if (groups.length) weapons.withProperty = groups;
+        if (WEAPON_GRANT_KEYS.some(name => weapons[name])) result.weapons = weapons;
         if (!Number.isInteger(mastery) || mastery < 0 || mastery > PROFICIENCY_GRANT_MAX) flag?.(`武器精通請填 0～${PROFICIENCY_GRANT_MAX}。`, row.extra.mastery);
         else if (mastery) result.weaponMastery = mastery;
-        if (!Object.keys(result).length) flag?.("請至少勾一項或填精通幾種。", row.extra.martial.input);
+        if (!Object.keys(result).length && !row.extra.propertyGroups.length) flag?.("請至少勾一項、指定武器或填精通幾種。", row.extra.categories[0]);
         return result;
+      }
+      if (key === "armor") {
+        const items = row.extra.armorItems.values;
+        if (!checked.length && !items.length) {
+          flag?.("請至少勾一項或指定一件護甲。", row.checks[0]);
+          return {};
+        }
+        return { ...(checked.length ? { armor: checked } : {}), ...(items.length ? { armorItems: items } : {}) };
       }
       const feetValue = (input, required) => {
         const text = String(input.value).trim();
@@ -2947,11 +3199,14 @@
       }
       if (key === "unarmedStrike") {
         const [dice, freeHandsDice] = [row.extra.dice.value, row.extra.freeHands.value];
-        if (!dice && !freeHandsDice) {
-          flag?.("請至少選一顆骰子。", row.extra.dice);
+        const type = row.extra.type.value === "bludgeoning" ? "" : row.extra.type.value;
+        const ability = row.extra.ability.value === "str" ? "" : row.extra.ability.value;
+        if (!dice && !freeHandsDice && !type && !ability) {
+          flag?.("請選骰子，或改類型、屬性。", row.extra.dice);
           return {};
         }
-        return { unarmedStrike: { ...extrasOf(grants0.unarmedStrike, ["dice", "freeHandsDice"]), ...(dice ? { dice } : {}), ...(freeHandsDice ? { freeHandsDice } : {}) } };
+        return { unarmedStrike: { ...extrasOf(grants0.unarmedStrike, ["dice", "freeHandsDice", "type", "ability"]), ...(dice ? { dice } : {}),
+          ...(freeHandsDice ? { freeHandsDice } : {}), ...(type ? { type } : {}), ...(ability ? { ability } : {}) } };
       }
       if (mode === "mixed") {
         const fromChecked = row.fromChecks.filter(check => check.checked && !check.disabled).map(check => check.value);
@@ -3227,6 +3482,8 @@
         if (["weapons", "improvisedWeapons", "weaponMastery"].some(name => grants0[name] !== undefined)) {
           addGrantRow(key, { weapons: grants0.weapons, improvisedWeapons: grants0.improvisedWeapons, weaponMastery: grants0.weaponMastery });
         }
+      } else if (key === "armor") {
+        if (grants0.armor !== undefined || grants0.armorItems !== undefined) addGrantRow(key, { armor: grants0.armor || [], armorItems: grants0.armorItems || [] });
       } else if (grants0[key] !== undefined) addGrantRow(key, grants0[key]);
     });
     (draft.choices || []).forEach(group => addGroupRow(group));

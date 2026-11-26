@@ -117,13 +117,13 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261125-item-dialog-actions">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261126-weapon-definitions">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/utility.css?v=20261125-library-overview">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261126-feat-prerequisites">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261126-weapon-definitions">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261126-hp-tween">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -131,7 +131,7 @@
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
-  <script src="magic-items.js?v=20261126-equipment-yaml" defer></script>
+  <script src="magic-items.js?v=20261126-weapon-definitions" defer></script>
   <script src="monster-content.generated.js?v=0" defer></script>
   <script src="monster.js?v=20261108-wild-shape-ux" defer></script>
   <script src="druid-wild-shape-beasts.js?v=20261108-new-forms" defer></script>
@@ -147,23 +147,23 @@
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
   <script src="action-panel.js?v=20261126-original-expansions" defer></script>
-  <script src="character-rules.js?v=20261126-original-expansions" defer></script>
+  <script src="character-rules.js?v=20261126-weapon-definitions" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261126-feat-prerequisites" defer></script>
+  <script src="user-content.js?v=20261126-weapon-definitions" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261126-hp-tween" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
-  <script src="tabletop-actions.js?v=20261125-action-spell-cleanup" defer></script>
+  <script src="tabletop-actions.js?v=20261126-weapon-definitions" defer></script>
   <script src="tabletop-custom-spells.js?v=20261126-small-fixes-2" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261126-equipment-yaml" defer></script>
+  <script src="quick-build.js?v=20261126-weapon-definitions" defer></script>
   <script src="spellbook.js?v=20261125-custom-spells" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
-  <script src="share-readonly.js?v=20261125-user-library" defer></script>
+  <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261125-effect-sources" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
@@ -1251,6 +1251,11 @@
       <label for="armor">護甲</label>
       <select id="armor"><option value="">-- 請選擇 --</option><option value="布甲">布甲</option><option value="皮甲">皮甲</option><option value="鑲釘皮甲">鑲釘皮甲</option><option value="獸皮甲">獸皮甲</option><option value="半身鎖甲">半身鎖甲</option><option value="鱗甲">鱗甲</option><option value="胸甲">胸甲</option><option value="半身板甲">半身板甲</option><option value="環甲">環甲</option><option value="鎖子甲">鎖子甲</option><option value="條板甲">條板甲</option><option value="全身板甲">全身板甲</option></select>
     </div>
+    <!-- 徒手打擊的來源（規劃 20.6）：主手或副手是徒手（武藝）而且有兩種以上的徒手攻擊時出現，兩手共用；值存在下方的 #unarmedStrikeSource，下拉不存檔。 -->
+    <div id="unarmed-source-row" class="unarmed-source-row" hidden>
+      <label class="unarmed-source-picker" for="unarmed-source-select"><span>徒手攻擊來源</span><select id="unarmed-source-select" class="unarmed-source-select" data-unarmed-source-select data-state-transient="true"></select></label>
+      <p id="unarmed-source-missing" class="unarmed-source-missing" hidden></p>
+    </div>
     <div class="equipment-mode-options">
       <label class="equipment-alternate-main-option" for="offHandAsMain">
         <input type="checkbox" id="offHandAsMain">
@@ -1268,6 +1273,7 @@
     <input type="text" id="shillelaghDamageType" value="" hidden>
     <input type="text" id="improvisedDamageType" value="" hidden>
     <input type="text" id="shillelaghWeaponHand" value="none" hidden>
+    <input type="text" id="unarmedStrikeSource" value="" hidden>
     </div>
     <section class="equipment-loadout-summary" aria-labelledby="equipment-loadout-summary-title">
       <h4 id="equipment-loadout-summary-title">目前裝備摘要</h4>
@@ -1461,7 +1467,7 @@
   <script src="sheet-utils.js?v=20261125-custom-spells"></script>
   <script src="feat-ui.js?v=20261126-feat-prerequisites-2"></script>
   <script src="spell-sources.js?v=20261125-custom-spells"></script>
-  <script src="class-features-ui.js?v=20261125-effect-sources"></script>
+  <script src="class-features-ui.js?v=20261126-weapon-definitions"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3993,7 +3999,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261126-feat-prerequisites"></script>
+<script src="pdf-launcher.js?v=20261126-weapon-definitions"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4015,7 +4021,9 @@ function getAllWeapons(includeShield = false) {
     .concat(getEquipmentList("weapons_simple_melee"))
     .concat(getEquipmentList("weapons_simple_ranged"))
     .concat(getEquipmentList("weapons_martial_melee"))
-    .concat(getEquipmentList("weapons_martial_ranged"));
+    .concat(getEquipmentList("weapons_martial_ranged"))
+    // 特殊武器（鏈條（武器））：getWeaponByName 查得到；下拉只在熟練時列出（filterSpecialWeaponSections）。
+    .concat(getEquipmentList("weapons_special"));
   return list;
 }
 function isMonkClassSelected() {
@@ -4175,7 +4183,8 @@ function filterEquipmentSectionsByInventory(sections, slot, keepValue) {
       });
       if (isFixedHandChoice(name) || owned(name) >= needed(name)) return [item, ...magic];
       if (!keepValue || name !== keepValue) return magic;
-      return [{ ...item, 選項文字: notOwnedText(name) }, ...magic];
+      // 已標「（沒有熟練）」的特殊武器沿用那個標示。
+      return [{ ...item, 選項文字: item.選項文字 || notOwnedText(name) }, ...magic];
     })
   })).filter(section => section.items.length > 0);
 }
@@ -4208,8 +4217,33 @@ function filterPactWeaponSections(sections, keepValue) {
   })).filter(section => section.items.length > 0);
 }
 
+// 特殊武器與特殊護甲（規劃 22.3）只在角色熟練（受過訓練）時列出；目前選的（例如之後失去熟練）保留並標「（沒有熟練）」，不替玩家清掉。
+// 物品欄與契約武器的篩選在這之後（filterEquipmentSectionsByInventory）。
+function filterSpecialWeaponSections(sections, keepValue, isProficient = isWeaponProficient) {
+  return sections.map(section => !section.special ? section : {
+    ...section,
+    items: section.items.flatMap(item => {
+      if (isProficient(item)) return [item];
+      return keepValue && item.名稱 === keepValue ? [{ ...item, 選項文字: getSpecialWeaponUnproficientLabel(item.名稱) }] : [];
+    })
+  }).filter(section => section.items.length > 0);
+}
+
+// 沒有熟練的特殊武器在下拉的文字：「鏈條（武器）」寫成「鏈條（沒有熟練）」。
+function getSpecialWeaponUnproficientLabel(name) {
+  return `${String(name).replace(/（武器）$/u, "")}（沒有熟練）`;
+}
+
+// 熟練的特殊武器名稱（逗號相連）；改變時（得到或失去熟練）由 syncWeaponDamageTypeControls 重建裝備下拉。
+let specialWeaponListKey = null;
+function getSpecialWeaponListKey() {
+  return getEquipmentList("weapons_special").filter(isWeaponProficient).map(weapon => weapon.名稱).join(",");
+}
+
 function populateSelectWithSections(selectEl, sections, { slot = "", keepValue = "" } = {}) {
-  const shownSections = slot ? filterEquipmentSectionsByInventory(sections, slot, keepValue) : sections;
+  const visibleSections = slot === "mainHand" || slot === "offHand" ? filterSpecialWeaponSections(sections, keepValue)
+    : slot === "armor" ? filterSpecialWeaponSections(sections, keepValue, isArmorProficient) : sections;
+  const shownSections = slot ? filterEquipmentSectionsByInventory(visibleSections, slot, keepValue) : visibleSections;
   selectEl.innerHTML = "";
   const emptyOption = document.createElement("option");
   emptyOption.value = "";
@@ -4274,6 +4308,9 @@ function getWeaponSections(includeShield = false, excludeTwoHanded = false) {
     sections.push({ label: "盾牌", items: shield });
   }
 
+  // 特殊武器一組：只列熟練的（目前選的保留並標示），由 filterSpecialWeaponSections 篩。
+  if (getEquipmentList("weapons_special").length) sections.push({ label: "特殊", special: true, items: getEquipmentList("weapons_special") });
+
   if (!excludeTwoHanded) return sections;
 
   return sections
@@ -4290,6 +4327,9 @@ function getArmorSections(includeShield = false) {
     { label: "中甲", items: armors.filter(a => a.分類 === "中甲") },
     { label: "重甲", items: armors.filter(a => a.分類 === "重甲") }
   ];
+  // 特殊護甲（內建沒有；第 6 步的自訂特殊護甲）：只列受過訓練的，由 filterSpecialWeaponSections 篩。
+  const specialArmor = armors.filter(a => a.分類 === "特殊");
+  if (specialArmor.length) sections.push({ label: "特殊", special: true, items: specialArmor });
 
   if (includeShield) {
     sections.push({ label: "盾牌", items: shield });
@@ -4531,26 +4571,28 @@ function getAllWeaponsWithoutShield() {
 function getAllWeaponsWithShield() {
   return getAllWeapons(true);
 }
-// === 武器分類查表（用名稱判斷簡易/軍用）===
-const SIMPLE_WEAPON_NAMES = new Set([
-  ...weapons_simple_melee.map(w => w.名稱),
-  ...weapons_simple_ranged.map(w => w.名稱),
-]);
+// === 武器定義層（規劃 22.4）===
+// 規則判斷（近戰／遠程、簡易／軍用／特殊、武僧武器、熟練、精通）看定義的欄位，不看名稱清單或屬性文字：
+// 內建武器（含特殊武器）來自 EQUIPMENT_WEAPON_DEFINITIONS（content/srd/equipment/weapons.yaml）；魔法款與選基材的自訂物品經基本款
+// （getEquipmentRuleName）查；從零定義的自訂武器由 MagicItemCatalog 的使用者物品層提供（getUserWeaponDefinition，第 6 步接上）。
+// 固定選項（徒手、武藝、臨時武器）、盾牌與手持的非武器魔法物品沒有定義（null）。
+// 定義：{ name, category: simple|martial|special, kind: melee|ranged, damage: { dice, type }, properties: [屬性 id…], mastery,
+//   thrownRange?, ammunition?: { range, ammo }, versatileDice?, twoHandedUnlessMounted? }。
+let weaponDefinitionIndex = null;
+function getWeaponDefinition(weapon) {
+  const name = typeof weapon === "string" ? getEquipmentBaseName(weapon) : getEquipmentRuleName(weapon);
+  if (!name) return null;
+  weaponDefinitionIndex ||= new Map(getEquipmentList("EQUIPMENT_WEAPON_DEFINITIONS").map(definition => [definition.name, definition]));
+  return weaponDefinitionIndex.get(name) || window.MagicItemCatalog?.getUserWeaponDefinition?.(name) || null;
+}
 
-const MARTIAL_WEAPON_NAMES = new Set([
-  ...weapons_martial_melee.map(w => w.名稱),
-  ...weapons_martial_ranged.map(w => w.名稱),
-]);
-const RANGED_WEAPON_NAMES = new Set([
-  ...weapons_simple_ranged.map(w => w.名稱),
-  ...weapons_martial_ranged.map(w => w.名稱),
-]);
+// 武器屬性的中文名 → 屬性 id（內容檔職業的 martialWithProperty 寫中文名）。
+function getWeaponPropertyId(label) {
+  return getEquipmentList("EQUIPMENT_WEAPON_PROPERTIES").find(property => property.label === label)?.id || label;
+}
 
 function isRangedWeapon(weapon) {
-  return !!weapon && new Set([
-    ...weapons_simple_ranged.map(w => w.名稱),
-    ...weapons_martial_ranged.map(w => w.名稱),
-  ]).has(getEquipmentRuleName(weapon));
+  return getWeaponDefinition(weapon)?.kind === "ranged";
 }
 
 function weaponHasProp(weapon, keyword) {
@@ -4582,10 +4624,8 @@ function withMagicWeaponEffects(weapon, magicHand) {
   if (!weapon || !magicHand || getEquipmentRuleName(weapon) === "盾牌") return weapon;
   const changes = {};
   const [die, ...typeParts] = String(weapon.傷害 || "").split(/\s+/u);
-  if (magicHand.unarmed && getEquipmentRuleName(weapon) === "武藝") {
-    // 徒手打擊的傷害骰；武僧的武藝骰較大時用武藝骰。
-    changes.傷害 = `${getHighestDiceExpression([magicHand.unarmed.dice, die]) || die} ${getDamageTypeLabel(magicHand.unarmed.type)}`;
-  } else if (magicHand.damageType && typeParts.length) {
+  // 徒手打擊（武藝）的骰子與類型由 getUnarmedStrikeChoice() 決定（選來源），這裡不改。
+  if (magicHand.damageType && typeParts.length && !isUnarmedHandChoice(getEquipmentRuleName(weapon))) {
     changes.傷害 = `${die} ${getDamageTypeLabel(magicHand.damageType)}`;
   }
   const properties = [weapon.屬性1, weapon.屬性2, weapon.屬性3, weapon.屬性4].filter(hasMeaningfulEquipmentValue).map(String);
@@ -4678,13 +4718,14 @@ function getPreparedShillelaghEffect(weaponName, strengthModifier, damageType) {
   });
 }
 
+// 武僧武器：簡易近戰武器，以及有輕型屬性的軍用近戰武器（看定義的分類、近戰／遠程與屬性）。
 function isMonkWeapon(weapon) {
   const name = getEquipmentRuleName(weapon);
   if (!weapon || name === "盾牌") return false;
   if (name === "武藝") return true;
-  const isSimpleMelee = weapons_simple_melee.some(w => w.名稱 === name);
-  const isLightMartialMelee = weapons_martial_melee.some(w => w.名稱 === name) && weaponHasProp(weapon, "輕型");
-  return isSimpleMelee || isLightMartialMelee;
+  const definition = getWeaponDefinition(weapon);
+  if (definition?.kind !== "melee") return false;
+  return definition.category === "simple" || (definition.category === "martial" && definition.properties.includes("light"));
 }
 
 function isMonkMartialArtsActive(weaponName = "") {
@@ -4712,8 +4753,8 @@ function isMonkMartialArtsActive(weaponName = "") {
   return mainIsValid && offIsValid;
 }
 
-// 護甲訓練的內容檔 ID → 護甲資料的分類名稱。
-const ARMOR_TRAINING_LABELS = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌" });
+// 護甲訓練的內容檔 ID → 護甲資料的分類名稱（special 只有給予有：特殊護甲只有明確給予才受過訓練）。
+const ARMOR_TRAINING_LABELS = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌", special: "特殊" });
 
 // 職業熟練與選擇依內容檔判斷時的等級：等級未填時視為 1 級（1 級能力與選項照常生效）。
 function getClassRulesLevel() {
@@ -4745,46 +4786,56 @@ function getWeaponCategoryProficiencies({ includeUserContent = true } = {}) {
     ...(includeUserContent ? window.getActiveEffectSummary?.()?.weaponCategories || [] : [])]);
 }
 
-// 穿著的魔法護甲寫了 trained（精靈鏈甲）時，未受過該類別訓練也算受過訓練。
+// 穿著的魔法護甲寫了 trained（精靈鏈甲）時，未受過該類別訓練也算受過訓練。指定護甲（給予的 armorItems，只能是特殊護甲）也算。
 function isArmorProficient(armor) {
   if (!armor?.分類) return false;
+  if (isEquipmentItemGranted(window.getActiveEffectSummary?.()?.armorItems, armor)) return true;
   return getArmorTrainingProficiencies().has(armor.分類) || getActiveMagicEffects().armor.trained;
+}
+
+// 給予指定的武器、護甲（weapons.items、armorItems）有沒有這一件：內建比基本款品名，自訂物品比作品 ID（改名不受影響）。
+function isEquipmentItemGranted(items, item) {
+  if (!items?.length || !item) return false;
+  if (items.includes(getEquipmentRuleName(item))) return true;
+  const id = window.MagicItemCatalog?.resolveEquipmentName?.(item.名稱)?.id;
+  return Boolean(id) && items.includes(id);
 }
 
 function isShieldProficient() {
   return getArmorTrainingProficiencies().has("盾牌");
 }
 
+// 武器熟練（規劃 20.2、22.3）看武器定義的分類與屬性：
+// - 職業內容檔的 proficiencies.weapons（categories、martialWithProperty）與選項 grants（守護者、哨衛的軍用武器）；
+// - 效果來源的 grants（getActiveEffectSummary()）：分類（weaponCategories，含 improvised、special）、指定武器（weaponItems）、
+//   有某些屬性的某分類武器（weaponWithProperty），三種寫法取聯集。
+// 特殊武器只有分類含 special 或指定這把才熟練；職業的「簡易＋軍用」不涵蓋特殊。
+// 武僧的武藝不在內容檔的熟練欄位，由此處補上。契術師刃之魔契只熟練標記為契約武器的那一把（isPactWeaponHand）。
+// 徒手打擊一律加熟練加值；臨時武器只有自訂內容或專長給了「臨時武器」熟練才算（不看職業的武器類別）。
 function isWeaponProficient(weapon) {
   const weaponName = getEquipmentRuleName(weapon);
   if (!weapon || weaponName === "盾牌") return false;
-
-  const cls = document.getElementById("class")?.value || "";
-  const isSimple = new Set([
-    ...weapons_simple_melee.map(w => w.名稱),
-    ...weapons_simple_ranged.map(w => w.名稱),
-  ]).has(weaponName);
-  const isMartial = new Set([
-    ...weapons_martial_melee.map(w => w.名稱),
-    ...weapons_martial_ranged.map(w => w.名稱),
-  ]).has(weaponName);
-
-  // 武器熟練讀職業內容檔的 proficiencies.weapons 與選項 grants（守護者、哨衛的軍用武器），以及效果來源的 grants（getActiveEffectSummary()）；
-  // 武僧的武藝不在內容檔的熟練欄位，由此處補上。契術師刃之魔契只熟練標記為契約武器的那一把（isPactWeaponHand）。
-  // 徒手打擊一律加熟練加值；臨時武器只有自訂內容或專長給了「臨時武器」熟練才算（不看職業的武器類別）。
   if (weaponName === UNARMED_STRIKE_NAME) return true;
+  const cls = document.getElementById("class")?.value || "";
   const effectSummary = window.getActiveEffectSummary?.();
   if (isImprovisedWeaponName(weaponName)) return effectSummary?.improvisedWeapons === true;
-  const userCategories = effectSummary?.weaponCategories || [];
-  const proficiencies = window.getClassProficiencies?.(cls)?.weapons || (userCategories.length ? {} : null);
-  if (!proficiencies) return false;
   if (cls === "monk" && weaponName === "武藝") return true;
-  // 職業本身熟練全部武器類別（野蠻人、戰士等）時對任何武器都熟練。
-  if (["simple", "martial"].every(category => (proficiencies.categories || []).includes(category))) return true;
-  const categories = new Set([...(proficiencies.categories || []), ...getActiveClassGrants().flatMap(item => item.grants.weapons || []), ...userCategories]);
-  if (isSimple) return categories.has("simple");
-  if (!isMartial) return false;
-  return categories.has("martial") || (proficiencies.martialWithProperty || []).some(property => weaponHasProp(weapon, property));
+  const definition = getWeaponDefinition(weapon);
+  if (!definition) return false;
+  if (isEquipmentItemGranted(effectSummary?.weaponItems, weapon)) return true;
+  const proficiencies = window.getClassProficiencies?.(cls)?.weapons || {};
+  const categories = new Set([...(proficiencies.categories || []), ...getActiveClassGrants().flatMap(item => item.grants.weapons || []),
+    ...(effectSummary?.weaponCategories || [])]);
+  if (categories.has(definition.category)) return true;
+  const classGroups = proficiencies.martialWithProperty?.length
+    ? [{ categories: ["martial"], properties: proficiencies.martialWithProperty.map(getWeaponPropertyId) }] : [];
+  return [...classGroups, ...(effectSummary?.weaponWithProperty || [])].some(group => isWeaponInPropertyGroup(definition, group));
+}
+
+// 「有某些屬性的某分類武器」（{ categories: [simple|martial…], properties: [屬性 id…] }，屬性符合任一即可）；特殊武器不算。
+function isWeaponInPropertyGroup(definition, group) {
+  return Boolean(definition) && (group.categories || []).includes(definition.category)
+    && (group.properties || []).some(property => definition.properties.includes(property));
 }
 
 // 刃之魔契：主手或副手可標記為契約武器（同時只有一把，兩把都勾時以主手為準）。
@@ -5013,7 +5064,7 @@ function syncWeaponDamageTypeControls() {
   const pactAvailable = canUsePactWeapon();
   const shillelaghPrepared = hasPreparedSpell("shillelagh");
   const sheetShillelaghHand = getSheetShillelaghHand();
-  if (getPactWeaponListKey() !== pactWeaponListKey) refreshWeaponSelections();
+  if (getPactWeaponListKey() !== pactWeaponListKey || getSpecialWeaponListKey() !== specialWeaponListKey) refreshWeaponSelections();
   Object.entries(PACT_WEAPON_HANDS).forEach(([hand, config]) => {
     const pactControl = document.querySelector(`[data-pact-weapon-hand="${hand}"]`);
     if (pactControl) pactControl.hidden = !pactAvailable;
@@ -5033,6 +5084,7 @@ function syncWeaponDamageTypeControls() {
   mountWeaponDamageTypePicker(blade?.closest(".feature-choice-card"), "pact", pactAvailable);
   mountWeaponDamageTypePicker(document.querySelector('#classFeatures [data-feature-id="monk-empowered-strikes"]'), "monk", isMonkUnarmedDamageChoiceAvailable());
   document.querySelectorAll("select[data-weapon-damage-type-choice]").forEach(syncWeaponDamageTypeSelect);
+  syncUnarmedStrikeSourceControls();
 }
 
 // 裝備摘要的傷害文字：可改類型時是按鈕，點了開啟選擇視窗。
@@ -5109,11 +5161,7 @@ function getSummaryWeaponProperties(weapon) {
 }
 
 function getSummaryWeaponType(weapon) {
-  const rangedWeaponNames = new Set([
-    ...getEquipmentList("weapons_simple_ranged").map(item => item.名稱),
-    ...getEquipmentList("weapons_martial_ranged").map(item => item.名稱)
-  ]);
-  return rangedWeaponNames.has(getEquipmentRuleName(weapon)) || weapon?.名稱 === IMPROVISED_THROWN_LABEL ? "遠程" : "近戰";
+  return isRangedWeapon(weapon) || weapon?.名稱 === IMPROVISED_THROWN_LABEL ? "遠程" : "近戰";
 }
 
 function hasMeaningfulEquipmentValue(value) {
@@ -5382,6 +5430,20 @@ function updateEquipmentLoadoutSummary() {
     // 沒有徒手骰時寫「1＋力量」；副手不加調整值時只寫「1」，和攻擊列一致。
     const handDie = unarmed ? (unarmed.baseDamage === "1" ? (unarmed.damageModifier === null ? "1" : `1＋${unarmed.abilityLabel}`) : unarmed.baseDamage)
       : getHandVersatileDie(weapon, hand) || weapon.傷害.split(/\s+/u)[0];
+    // 兩種以上的徒手攻擊：傷害後面寫來源，按了開「徒手攻擊」視窗（選來源，武僧再選真力駐拳的類型）。
+    if (unarmed?.unarmedSource) {
+      const typeLabel = kind ? getWeaponDamageTypeLabel(kind, ownType) : ownType;
+      const text = `${handDie} ${typeLabel}${extraDamageText(hand, typeLabel)}（${unarmed.unarmedSource.label}）`;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "weapon-damage-type-link";
+      button.textContent = text;
+      button.dataset.weaponDamageTypeHand = hand;
+      button.setAttribute("aria-haspopup", "dialog");
+      button.setAttribute("aria-label", `${text}，選擇徒手攻擊來源`);
+      button.addEventListener("click", () => openUnarmedStrikeDialog(kind, button));
+      return button;
+    }
     if (!kind) return `${handDie} ${ownType}${extraDamageText(hand, ownType)}`;
     const die = kind === "shillelagh"
       ? getPreparedShillelaghEffect(weapon.名稱, 0)?.damageDie
@@ -5623,19 +5685,169 @@ function calculateHandAttacks(options = {}) {
   });
 }
 
-// 徒手打擊的傷害骰候選 [{ dice, label }]：效果來源給的（getActiveEffectSources() 的 effects.unarmedStrike：
-// 一般骰，雙手都空時另一顆）、武僧的武藝骰（武藝生效時）、魔法物品（惡魔護甲）。label 是計算浮層的來源說明。
-function getUnarmedStrikeDieOptions({ martialArtsDie = "", magicUnarmed = null } = {}) {
-  const options = [];
+// 徒手打擊選「用哪一種攻擊」（規劃 20.6）：每一個生效中、帶徒手效果的來源是一種徒手攻擊，骰子、傷害類型、屬性一起換。
+// 候選依顯示順序：武僧的武藝（武藝生效時，鍵 martial-arts）、效果來源的給予（getActiveEffectSources() 的 effects.unarmedStrike，
+// 鍵「種類:ID」，例如 feat:user-feat-…；一般骰，雙手都空時用比較大的那顆）、魔法物品（惡魔護甲，鍵 item:<物品 id>）。
+// 骰子、類型、屬性都相同的合併成一項（記住被併掉的鍵）。預設是骰子最大的（沒有骰子的算最小），一樣大時依魔法物品、給予、武藝的順序。
+// 選的來源存在 #unarmedStrikeSource（空值＝預設）；不在候選裡時保留原值、計算改用預設，選單把原值標「（來源已不在）」，來源回來時自動恢復。
+// 攻擊列、裝備摘要、跑團武器卡、PDF 都讀 getUnarmedStrikeChoice()。魔法物品的徒手命中、傷害加值屬於物品，選了別的來源照算（規劃 21.1）。
+const UNARMED_STRIKE_SOURCE_FIELD = "unarmedStrikeSource";
+const UNARMED_STRIKE_ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", strOrDex: "力量、敏捷取高" });
+const UNARMED_STRIKE_PRIORITY = Object.freeze({ item: 0, effect: 1, "martial-arts": 2 });
+
+function pickHighestDice(list) {
+  const best = getHighestDiceExpression(list.filter(Boolean));
+  return best ? list.find(dice => parseDiceExpression(dice)?.text === best) || "" : "";
+}
+
+function getUnarmedStrikeCandidates({ martialArtsDie = "", magicUnarmed = null } = {}) {
   const bothEmpty = areBothHandsEmpty();
+  const candidates = [];
+  if (martialArtsDie) {
+    candidates.push({ key: "martial-arts", label: MONK_UNARMED_NAME, dice: martialArtsDie, diceLabel: "武藝骰", type: "bludgeoning", ability: "strOrDex", priority: UNARMED_STRIKE_PRIORITY["martial-arts"] });
+  }
   (window.getActiveEffectSources?.() || []).forEach(entry => {
-    const strike = entry.effects.unarmedStrike;
-    if (strike?.dice) options.push({ dice: strike.dice, label: entry.source.label });
-    if (strike?.freeHandsDice && bothEmpty) options.push({ dice: strike.freeHandsDice, label: `${entry.source.label}，雙手都空` });
+    const strike = entry.effects?.unarmedStrike;
+    if (!strike) return;
+    const freeHands = bothEmpty ? strike.freeHandsDice || "" : "";
+    const dice = pickHighestDice([strike.dice || "", freeHands]);
+    const key = `${entry.source.kind}:${entry.source.id}`;
+    if (candidates.some(candidate => candidate.key === key)) return;
+    candidates.push({ key, label: entry.source.label, dice, diceLabel: dice && dice === freeHands && dice !== strike.dice ? `${entry.source.label}，雙手都空` : entry.source.label,
+      type: strike.type || "bludgeoning", ability: strike.ability || "str", priority: UNARMED_STRIKE_PRIORITY.effect });
   });
-  if (martialArtsDie) options.push({ dice: martialArtsDie, label: "武藝骰" });
-  if (magicUnarmed?.dice) options.push({ dice: magicUnarmed.dice, label: magicUnarmed.label });
-  return options;
+  if (magicUnarmed?.dice) {
+    // 選項寫物品名稱（「惡魔護甲」，不寫基本款），計算說明照舊寫顯示名稱。
+    const itemName = window.MagicItemCatalog?.get?.(magicUnarmed.itemId)?.name || magicUnarmed.label;
+    candidates.push({ key: `item:${magicUnarmed.itemId || magicUnarmed.label}`, label: itemName, dice: magicUnarmed.dice, diceLabel: magicUnarmed.label,
+      type: magicUnarmed.type || "bludgeoning", ability: "str", priority: UNARMED_STRIKE_PRIORITY.item });
+  }
+  // 骰子、類型、屬性都相同的合併成一項（留第一個，被併掉的鍵記在 aliases）。
+  return candidates.reduce((merged, candidate) => {
+    const same = merged.find(other => (other.dice || "") === (candidate.dice || "") && other.type === candidate.type && other.ability === candidate.ability);
+    if (same) {
+      same.aliases.push(candidate.key);
+      same.priority = Math.min(same.priority, candidate.priority);
+    } else merged.push({ ...candidate, aliases: [candidate.key] });
+    return merged;
+  }, []);
+}
+
+// { candidates, selected（用來計算的那一項；沒有候選時 null）, saved（#unarmedStrikeSource 的值）, missing（存的來源不在候選裡）, showPicker }。
+// showPicker：兩種以上，或存的來源不在、而且還有別的可用時，攻擊列旁（裝備頁）、摘要視窗與跑團的更換武器視窗出選單。
+function getUnarmedStrikeChoice(params = {}) {
+  const candidates = getUnarmedStrikeCandidates(params);
+  const saved = document.getElementById(UNARMED_STRIKE_SOURCE_FIELD)?.value || "";
+  const score = candidate => parseDiceExpression(candidate.dice)?.score ?? -1;
+  const fallback = [...candidates].sort((a, b) => score(b) - score(a) || a.priority - b.priority)[0] || null;
+  const chosen = saved ? candidates.find(candidate => candidate.aliases.includes(saved)) || null : null;
+  const missing = Boolean(saved) && !chosen;
+  return { candidates, saved, missing, selected: chosen || fallback, showPicker: candidates.length >= 2 || (missing && candidates.length >= 1) };
+}
+
+// 選項文字：「巨熊之掌（1d10 鈍擊）」；沒有骰子時只寫類型，屬性不是力量時加在後面。
+function formatUnarmedStrikeCandidate(candidate) {
+  const parts = [`${candidate.dice ? `${candidate.dice} ` : ""}${getDamageTypeLabel(candidate.type)}`];
+  if (candidate.ability !== "str" && candidate.key !== "martial-arts") parts.push(UNARMED_STRIKE_ABILITY_LABELS[candidate.ability]);
+  return `${candidate.label}（${parts.join("，")}）`;
+}
+
+// 存的來源不在時的名稱：專長查名稱（自訂專長在內容庫），魔法物品查目錄，其他寫「找不到的來源」。
+function getMissingUnarmedStrikeSourceLabel(key) {
+  const [kind, ...rest] = String(key).split(":");
+  const id = rest.join(":");
+  if (key === "martial-arts") return MONK_UNARMED_NAME;
+  if (kind === "feat") return (window.UserContent?.getFeats?.() || []).find(feat => feat.id === id)?.name || (window.getFeatRules?.(id) ? id : "找不到的來源");
+  if (kind === "item") return window.MagicItemCatalog?.get?.(id)?.name || id || "找不到的來源";
+  return "找不到的來源";
+}
+
+// 選單用的參數：主手是徒手（武藝）時看主手，否則看副手；兩手都不是時回傳 null（不出選單）。
+function getUnarmedStrikePickerParams() {
+  const magic = getActiveMagicEffects();
+  for (const [hand, slot] of [["main", "mainHand"], ["off", "offHand"]]) {
+    const select = document.getElementById(slot);
+    const name = select && !select.disabled ? select.value : "";
+    if (!isUnarmedHandChoice(name)) continue;
+    const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
+    return { hand, martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magic.hands[slot]?.unarmed || null };
+  }
+  return null;
+}
+
+function setUnarmedStrikeSource(value) {
+  const field = document.getElementById(UNARMED_STRIKE_SOURCE_FIELD);
+  if (!field || field.value === value) return;
+  field.value = value;
+  populateHandAttacks();
+  // 隱藏欄位的 change 事件讓自動存檔與跑團頁跟著更新。
+  field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+// 來源下拉（裝備頁那一個在 HTML，摘要視窗與跑團更換武器視窗的是這裡產生的鏡像）：都寫回 #unarmedStrikeSource，不存檔。
+function createUnarmedStrikeSourceSelect() {
+  const select = document.createElement("select");
+  select.className = "unarmed-source-select";
+  select.dataset.unarmedSourceSelect = "";
+  select.dataset.stateTransient = "true";
+  select.setAttribute("aria-label", "徒手攻擊來源");
+  bindUnarmedStrikeSourceSelect(select);
+  syncUnarmedStrikeSourceSelect(select);
+  return select;
+}
+
+function bindUnarmedStrikeSourceSelect(select) {
+  if (select.dataset.unarmedSourceBound === "true") return;
+  select.dataset.unarmedSourceBound = "true";
+  select.addEventListener("change", () => setUnarmedStrikeSource(select.value));
+}
+
+function syncUnarmedStrikeSourceSelect(select, params = getUnarmedStrikePickerParams()) {
+  const choice = params ? getUnarmedStrikeChoice(params) : null;
+  const options = choice ? choice.candidates.map(candidate => new Option(formatUnarmedStrikeCandidate(candidate), candidate.key)) : [];
+  if (choice?.missing) options.unshift(new Option(`${getMissingUnarmedStrikeSourceLabel(choice.saved)}（來源已不在）`, choice.saved));
+  select.replaceChildren(...options);
+  select.value = choice ? (choice.missing ? choice.saved : choice.selected?.key || "") : "";
+  return choice;
+}
+
+// 裝備頁的來源列與所有鏡像下拉（由 syncWeaponDamageTypeControls 呼叫）。
+function syncUnarmedStrikeSourceControls() {
+  const params = getUnarmedStrikePickerParams();
+  const row = document.getElementById("unarmed-source-row");
+  const select = document.getElementById("unarmed-source-select");
+  if (select) bindUnarmedStrikeSourceSelect(select);
+  let rowChoice = null;
+  document.querySelectorAll("select[data-unarmed-source-select]").forEach(target => {
+    const choice = syncUnarmedStrikeSourceSelect(target, params);
+    if (target === select) rowChoice = choice;
+  });
+  if (row) row.hidden = !rowChoice?.showPicker;
+  const missing = document.getElementById("unarmed-source-missing");
+  if (missing) {
+    missing.hidden = !(rowChoice?.showPicker && rowChoice.missing && rowChoice.selected);
+    missing.textContent = rowChoice?.selected ? `目前改用：${formatUnarmedStrikeCandidate(rowChoice.selected)}` : "";
+  }
+}
+
+// 裝備摘要的徒手傷害按鈕：視窗裡先選來源，武僧的真力駐拳再選類型（kind 是 WEAPON_DAMAGE_TYPE_CHOICES 的鍵，沒有時不出）。
+function openUnarmedStrikeDialog(kind, trigger) {
+  const content = document.createElement("div");
+  content.className = "unarmed-source-dialog";
+  const picker = document.createElement("label");
+  picker.className = "unarmed-source-picker";
+  const text = document.createElement("span");
+  text.textContent = "來源";
+  picker.append(text, createUnarmedStrikeSourceSelect());
+  content.appendChild(picker);
+  if (kind) content.appendChild(createWeaponDamageTypePicker(kind, "weapon-damage-type-dialog"));
+  window.AppDialog.showContent({
+    title: "徒手攻擊",
+    content,
+    confirmLabel: "完成",
+    initialFocus: "content",
+    trigger
+  });
 }
 
 /**
@@ -5648,12 +5860,15 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
   const name = weapon.名稱;
   const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
   const pb = getProficiencyBonus(magicEffects);
-  const abilityModifier = monk ? Math.max(strMod, dexMod) : strMod;
-  const abilityLabel = monk && dexMod > strMod ? "敏捷" : "力量";
-  const dieOptions = getUnarmedStrikeDieOptions({ martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magicHand?.unarmed });
-  const best = getHighestDiceExpression(dieOptions.map(option => option.dice));
-  const dieOption = best ? dieOptions.find(option => parseDiceExpression(option.dice)?.text === best) : null;
-  const originalDamageType = magicHand?.unarmed ? getDamageTypeLabel(magicHand.unarmed.type) : "鈍擊";
+  // 用哪一種徒手攻擊（骰子、類型、屬性一起換）：getUnarmedStrikeChoice()。武藝生效時一律可用力量或敏捷較高者。
+  const choice = getUnarmedStrikeChoice({ martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magicHand?.unarmed });
+  const option = choice.selected;
+  const ability = monk ? "strOrDex" : option?.ability || "str";
+  const useDex = ability === "dex" || (ability === "strOrDex" && dexMod > strMod);
+  const abilityModifier = useDex ? dexMod : strMod;
+  const abilityLabel = useDex ? "敏捷" : "力量";
+  const dieOption = option?.dice ? { dice: option.dice, label: option.diceLabel } : null;
+  const originalDamageType = getDamageTypeLabel(option?.type || "bludgeoning");
   const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
   const applyMod = monk || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
   const magicAttack = magicHand?.attack || 0;
@@ -5693,6 +5908,8 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
       damageType,
       damageTypeChoice,
       originalDamageType,
+      // 兩種以上的徒手攻擊時，選的是哪一種（裝備摘要、計算說明、跑團武器卡的備註寫出來；攻擊列名稱照舊）。
+      unarmedSource: choice.showPicker && option ? { key: option.key, label: option.label } : null,
       hit,
       damage
     }
@@ -5726,7 +5943,7 @@ function getUnarmedStrikeSummary({ tabletop = false } = {}) {
   const magicHand = strike ? {
     attack: strike.attack, damage: strike.damage, label: strike.label,
     sources: strike.attack || strike.damage ? [{ label: strike.label, attack: strike.attack, damage: strike.damage }] : [],
-    extraDamage: [], notes: [], unarmed: { dice: strike.dice, type: strike.type, label: strike.label }
+    extraDamage: [], notes: [], unarmed: { dice: strike.dice, type: strike.type, label: strike.label, itemId: strike.itemId }
   } : null;
   const monk = isMonkClassSelected();
   const weapon = monk ? getMonkMartialArtsWeapon() : getFixedHandChoiceWeapons()[0];
@@ -5893,6 +6110,7 @@ function refreshWeaponSelections() {
   const previousMain = convert(mainHandSelect.value);
   const previousOff = convert(offHandSelect.value);
   pactWeaponListKey = getPactWeaponListKey();
+  specialWeaponListKey = getSpecialWeaponListKey();
   populateSelectWithSections(mainHandSelect, getWeaponSections(false, false), { slot: "mainHand", keepValue: getEquipmentKeepValue(mainHandSelect, "mainHand") });
   mainHandSelect.value = previousMain;
   if (mainHandSelect.value !== previousMain) mainHandSelect.value = "";
@@ -6874,6 +7092,8 @@ function isShareFieldRelevant(id, data) {
   if (id === IMPROVISED_THROWN_TOGGLES.main) return data.mainHand === IMPROVISED_WEAPON_NAME;
   if (id === IMPROVISED_THROWN_TOGGLES.off) return data.offHand === IMPROVISED_WEAPON_NAME;
   if (id === "improvisedDamageType") return [data.mainHand, data.offHand].includes(IMPROVISED_WEAPON_NAME);
+  // 徒手打擊的來源（規劃 20.6）：主手或副手是徒手（武藝）時才帶。
+  if (id === UNARMED_STRIKE_SOURCE_FIELD) return [data.mainHand, data.offHand].some(isUnarmedHandChoice);
   if (id.startsWith("eldritch-invocation-") || id.startsWith("bard-instrument-")) {
     return id.startsWith("eldritch-invocation-") ? classValue === "warlock" : classValue === "bard";
   }

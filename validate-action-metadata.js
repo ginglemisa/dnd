@@ -1534,11 +1534,19 @@ async function verifyEquipmentLoadout(browser, url) {
     const monk = { class: "monk", str: "10", dex: "16", wis: "14", mainHand: "武藝" };
     assert.deepEqual(await magicNumbers({ ...monk, level: "1", armor: "惡魔護甲（皮甲）", ...inventoryOf(demon) }).then(result => result.main), ["+3", "1d8+1揮砍"], "Demon Armor turns unarmed strikes into 1d8 slashing with +1");
     assert.deepEqual(await magicNumbers({ ...monk, level: "5", armor: "惡魔護甲（皮甲）", ...inventoryOf(demon) }).then(result => result.main), ["+4", "1d8+1揮砍"], "Demon Armor and a 1d8 Martial Arts die give 1d8");
-    // 網站等級上限 8，武藝骰最大 1d8；直接以較大的骰子確認取較大的那個。
-    assert.deepEqual(await page.evaluate(() => [
-      withMagicWeaponEffects({ 名稱: "武藝", 傷害: "1d10 鈍擊" }, { unarmed: { dice: "1d8", type: "slashing" } }).傷害,
-      withMagicWeaponEffects({ 名稱: "武藝", 傷害: "1d6 鈍擊" }, { unarmed: { dice: "1d8", type: "slashing" } }).傷害
-    ]), ["1d10 揮砍", "1d8 揮砍"], "a larger Martial Arts die wins");
+    // 骰子與類型由 getUnarmedStrikeChoice() 選（規劃 20.6；withMagicWeaponEffects 不再改武藝）。網站等級上限 8，武藝骰最大 1d8，
+    // 直接以較大的骰子確認：武藝骰較大時預設武藝（鈍擊），一樣大時預設魔法物品。
+    assert.deepEqual(await page.evaluate(() => {
+      const field = document.getElementById("unarmedStrikeSource");
+      const saved = field.value;
+      field.value = "";
+      const demonUnarmed = { dice: "1d8", type: "slashing", label: "惡魔護甲（皮甲）", itemId: "demon-armor" };
+      try {
+        return [getUnarmedStrikeChoice({ martialArtsDie: "1d10", magicUnarmed: demonUnarmed }).selected.key,
+          getUnarmedStrikeChoice({ martialArtsDie: "1d8", magicUnarmed: demonUnarmed }).selected.key,
+          withMagicWeaponEffects({ 名稱: "武藝", 傷害: "1d6 鈍擊" }, { unarmed: demonUnarmed }).傷害];
+      } finally { field.value = saved; }
+    }), ["martial-arts", "item:demon-armor", "1d6 鈍擊"], "a larger Martial Arts die wins; on a tie the magic item is the default");
     assert.deepEqual(await magicNumbers({ ...monk, level: "1", ...inventoryOf(demon) }).then(result => result.main), ["+5", "1d6+3鈍擊"], "Demon Armor in the pack changes nothing");
     // 跑團武器卡：額外傷害可以擲（略過類型文字），武器說明接在備註框；提示依同調與裝備位置出現在跑團總覽與技能頁籤。
     await magicNumbers({ mainHand: "霜銘（長劍）", ...inventoryOf(frost) });
@@ -4853,6 +4861,78 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.deepEqual(await rows({ armor: "惡魔護甲（皮甲）", __inventory: { version: 1, items: [demon] } }).then(result => result[0]), ["徒手", "+6", "1d8+4揮砍"],
       "Demon Armor also applies to a non-monk's unarmed strike");
 
+    // 徒手打擊選來源（規劃 20.6）：每個帶徒手效果的來源是一種徒手攻擊，骰子、類型、屬性一起換；兩種以上才出選單（兩手共用），預設骰子最大的；
+    // 魔法物品的徒手加值選了別的來源照算（21.1）；存的來源不在時值保留、改用預設，選單標「（來源已不在）」；真力駐拳的力場照舊蓋過；跑團武器卡備註寫來源。
+    const clawLibrary = { version: 1, feats: [{ id: "user-feat-clawsaa1", name: "天生利爪", type: "general",
+      grants: { unarmedStrike: { dice: "1d6", type: "slashing", ability: "dex" } }, effects: [{ name: "利爪", text: "爪子。" }] }] };
+    const claws = extra => ({ "feat-choice-fighter-level-4": "user-feat-clawsaa1", __userContent: clawLibrary, unarmedStrikeSource: "", ...extra });
+    const sourcePicker = () => page.evaluate(() => [document.getElementById("unarmed-source-row").hidden,
+      [...document.getElementById("unarmed-source-select").options].map(option => option.textContent), document.getElementById("unarmed-source-select").value,
+      document.getElementById("unarmed-source-missing").hidden ? "" : document.getElementById("unarmed-source-missing").textContent]);
+    const pickSource = value => page.evaluate(value => {
+      const select = document.getElementById("unarmed-source-select");
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return [document.getElementById("unarmedStrikeSource").value, ...["name", "hit", "dmg"].map(key => document.getElementById(`atk-main-${key}`).value)];
+    }, value);
+    assert.deepEqual(await rows(claws()).then(result => result[0]), ["徒手", "+4", "1d6+2揮砍"], "a single source applies its die, type and ability (Dex) without a menu");
+    assert.equal((await sourcePicker())[0], true, "one source shows no menu");
+    const withDemon = claws({ armor: "惡魔護甲（皮甲）", __inventory: { version: 1, items: [demon] } });
+    assert.deepEqual(await rows(withDemon).then(result => result[0]), ["徒手", "+6", "1d8+4揮砍"], "the larger die is the default");
+    assert.deepEqual(await sourcePicker(), [false, ["天生利爪（1d6 揮砍，敏捷）", "惡魔護甲（1d8 揮砍）"], "item:demon-armor", ""],
+      "two sources show the menu under the hands, named by source");
+    assert.deepEqual(await pickSource("feat:user-feat-clawsaa1"), ["feat:user-feat-clawsaa1", "徒手", "+5", "1d6+3揮砍"],
+      "picking the claws swaps the die, type and ability; the armor's +1 still counts");
+    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /1d6 揮砍（天生利爪）/u, "the summary names the chosen source");
+    assert.match(await tip("main", "damage"), /徒手傷害（天生利爪）/u, "the damage tip names the chosen source");
+    assert.deepEqual(await rows({ ...withDemon, mainHand: "徒手", offHand: "徒手", unarmedStrikeSource: "feat:user-feat-clawsaa1" }).then(result => result.map(row => row[2])),
+      ["1d6+3揮砍", "1d6+1揮砍"], "both unarmed hands share the one choice");
+    // 跑團武器卡：名稱照舊「徒手」，備註寫用的是哪一種。
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    await page.waitForFunction(() => document.querySelector("#tabletop-weapon-summary .tabletop-weapon-unarmed-source")?.textContent === "徒手攻擊：天生利爪", null, { timeout: 5000 });
+    assert.equal(await page.locator("#tabletop-weapon-summary [data-weapon-switch]").first().textContent(), "徒手", "the tabletop card keeps the name");
+    await page.locator("#tabletop-weapon-summary [data-weapon-switch]").first().click();
+    const sourceDialog = page.locator(".app-dialog", { hasText: "更換武器" });
+    await sourceDialog.waitFor();
+    assert.deepEqual(await sourceDialog.locator(".tabletop-weapon-switch__unarmed").evaluateAll(rows => rows.map(row => row.hidden)), [false, true],
+      "the switch dialog mirrors the source menu under the first unarmed hand");
+    await sourceDialog.locator(".tabletop-weapon-switch__unarmed select").first().selectOption("item:demon-armor");
+    assert.equal(await page.inputValue("#unarmedStrikeSource"), "item:demon-armor", "the dialog menu writes the same field");
+    await sourceDialog.getByRole("button", { name: "完成" }).click();
+    await sourceDialog.waitFor({ state: "detached" });
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    // 來源不在（脫下惡魔護甲）：值保留、改用預設，選單標示；穿回來自動恢復。
+    assert.deepEqual(await rows(claws({ unarmedStrikeSource: "item:demon-armor" })).then(result => result[0]), ["徒手", "+4", "1d6+2揮砍"], "a missing source falls back to the default");
+    assert.deepEqual(await sourcePicker(), [false, ["惡魔護甲（來源已不在）", "天生利爪（1d6 揮砍，敏捷）"], "item:demon-armor", "目前改用：天生利爪（1d6 揮砍，敏捷）"],
+      "the kept value is marked as gone");
+    assert.equal(await page.inputValue("#unarmedStrikeSource"), "item:demon-armor", "the saved source is not cleared");
+    assert.deepEqual(await rows({ ...withDemon, unarmedStrikeSource: "item:demon-armor" }).then(result => result[0][2]), "1d8+4揮砍", "the source comes back by itself");
+    // 武僧：武藝與利爪兩種；真力駐拳選力場時蓋過所選來源的類型。
+    const monkClaws = { class: "monk", level: "6", mainHand: "武藝", "feat-choice-monk-level-4": "user-feat-clawsaa1", __userContent: clawLibrary, monkUnarmedDamageType: "force" };
+    assert.deepEqual(await rows({ ...monkClaws, unarmedStrikeSource: "" }).then(result => result[0]), ["武藝", "+6", "1d8+3力場"], "a monk defaults to the bigger martial arts die, made force");
+    assert.deepEqual(await sourcePicker().then(result => result.slice(0, 3)), [false, ["武藝（1d8 鈍擊）", "天生利爪（1d6 揮砍，敏捷）"], "martial-arts"]);
+    assert.deepEqual(await rows({ ...monkClaws, unarmedStrikeSource: "feat:user-feat-clawsaa1" }).then(result => result[0]), ["武藝", "+6", "1d6+3力場"],
+      "Empowered Strikes still turns the claws into force");
+    assert.deepEqual(await rows({ ...monkClaws, monkUnarmedDamageType: "normal", unarmedStrikeSource: "feat:user-feat-clawsaa1" }).then(result => result[0][2]), "1d6+3揮砍",
+      "without force the claws keep slashing");
+
+    // 武器熟練三種寫法（規劃 20.2、22.3）看武器定義：法師拿到「軍用武器中有靈巧的」熟練刺劍、短劍，不熟練長劍；指定武器只熟練那一把；
+    // 特殊武器只有「特殊」分類或指定才熟練，職業的簡易＋軍用不涵蓋。
+    const proficientWith = (grants, names, cls = "wizard") => page.evaluate(([state, names]) => {
+      applyCharacterWithLibrary(state);
+      return names.map(name => isWeaponProficient(getWeaponByName(name)));
+    }, [{ ...base, class: cls, [`feat-choice-${cls}-level-4`]: "user-feat-weapons1", __userContent: { version: 1, feats: [{ id: "user-feat-weapons1", name: "武器訓練",
+      type: "general", grants, effects: [{ name: "訓練", text: "武器訓練。" }] }] } }, names]);
+    assert.deepEqual(await proficientWith({ weapons: { withProperty: [{ categories: ["martial"], properties: ["finesse"] }] } }, ["刺劍", "短劍", "長劍", "匕首"]),
+      [true, true, false, true], "martial weapons with finesse");
+    assert.deepEqual(await proficientWith({ weapons: { items: ["長劍"] } }, ["長劍", "長劍+1", "刺劍", "鏈條（武器）"]), [true, true, false, false],
+      "one named weapon (its magic versions too)");
+    assert.deepEqual(await proficientWith({ weapons: { categories: ["special"] } }, ["鏈條（武器）", "長劍"]), [true, false], "the special category");
+    assert.deepEqual(await proficientWith({ tools: 1 }, ["鏈條（武器）", "長劍", "長弓"], "fighter"), [false, true, true], "simple + martial does not cover special weapons");
+    assert.deepEqual(await page.evaluate(() => [isRangedWeapon(getWeaponByName("長弓")), isRangedWeapon(getWeaponByName("標槍")), isMonkWeapon(getWeaponByName("短劍")),
+      isMonkWeapon(getWeaponByName("長劍")), getWeaponDefinition("長弓+1")?.name]), [true, false, true, false, "長弓"], "melee/ranged and monk weapons come from the definitions");
+    await rows();
+
     // 跑團武器卡：固定傷害只顯示數字，不是擲骰按鈕；昏迷不會「掉落」徒手。
     await rows();
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
@@ -5248,7 +5328,7 @@ function verifyUserGrantShapes() {
     advantage: ["先攻", "隱匿", "敏捷豁免"] }, "chosen grants keep choose, from and the flag");
   for (const [label, value] of [
     ["saves from a choice (old format)", { saves: "choice" }], ["an empty grant", {}], ["an unknown armor", { armor: ["plate"] }],
-    ["a duplicate armor", { armor: ["light", "light"] }], ["simple weapons", { weapons: { categories: ["simple"] } }], ["zero tools", { tools: 0 }],
+    ["a duplicate armor", { armor: ["light", "light"] }], ["an exotic weapon category", { weapons: { categories: ["exotic"] } }], ["zero tools", { tools: 0 }],
     ["seven masteries", { weaponMastery: 7 }], ["a dangerous key", JSON.parse('{"tools":1,"__proto__":{"x":1}}')], ["a weapon list", { weapons: ["martial"] }],
     ["an unknown advantage", { advantage: ["攻擊"] }], ["an unknown resistance", { resistances: ["radiant"] }], ["a skill count (old format)", { skills: 2 }],
     ["choose over from", { saves: { choose: 2, from: ["str"] } }], ["choose zero", { resistances: { choose: 0 } }], ["a fixed ability increase", { abilityIncrease: ["str"] }],
@@ -5288,10 +5368,10 @@ function verifyUserGrantShapes() {
     { effects: { armor: ["light", "heavy"], weapons: { categories: ["martial"] }, weaponMastery: 2, expertise: ["察覺"], resistances: ["acid", "fire"],
       skills: { choose: 1, from: ["運動", "體操"], expertiseIfProficient: true } } }
   ]));
-  assert.deepEqual(summary, { armor: ["light", "heavy"], weaponCategories: ["martial"], saves: ["con"], advantage: ["先攻"], resistances: ["acid", "fire"],
+  assert.deepEqual(summary, { armor: ["light", "heavy"], armorItems: [], weaponCategories: ["martial"], weaponItems: [], weaponWithProperty: [], saves: ["con"], advantage: ["先攻"], resistances: ["acid", "fire"],
     skills: ["隱匿"], expertise: ["察覺"], expertiseSkills: ["運動", "體操", "察覺"], weaponMastery: 3, tools: 0, improvisedWeapons: false, unarmedStrike: null },
   "several sources merge: lists are unions, slot counts add up, expertise opens for the fixed and either-or skills");
-  assert.deepEqual(plain(summarizeGrants([])), { armor: [], weaponCategories: [], saves: [], advantage: [], resistances: [], skills: [], expertise: [], expertiseSkills: [],
+  assert.deepEqual(plain(summarizeGrants([])), { armor: [], armorItems: [], weaponCategories: [], weaponItems: [], weaponWithProperty: [], saves: [], advantage: [], resistances: [], skills: [], expertise: [], expertiseSkills: [],
     weaponMastery: 0, tools: 0, improvisedWeapons: false, unarmedStrike: null });
   // 說明的 {豁免}、{抗性}、{優勢}：固定的或選的值用頓號連接（多格合在一起），沒選時「［豁免］」；沒有這一項時照原文。
   assert.equal(fillGrantNames("{豁免}豁免；{抗性}抗性；{優勢}；{熟練}；{屬性}", { saves: { choose: 1 }, resistances: { choose: 1 }, advantage: ["先攻", "隱匿"] },
@@ -5304,15 +5384,39 @@ function verifyUserGrantShapes() {
     grantItemText("weapons", { weapons: { categories: ["martial"] }, improvisedWeapons: true, weaponMastery: 1 }), grantItemText("tools", { tools: 2 })],
   ["屬性+1：智力或感知擇一（最高 20）", "屬性+1：任選二項（各 +1，最高 20）", "豁免熟練：智力、感知、魅力擇一", "豁免熟練：感知",
     "技能熟練：隱匿或察覺擇一（技能頁勾；已熟練改專精）", "技能專精：隱匿（技能頁勾）", "武器：軍用武器、臨時武器、精通 1 種", "工具熟練：任選二項（自己填）"]);
-  // 臨時武器熟練與徒手打擊傷害骰：骰子只能 1d4～1d12，兩種骰各取最大。
+  // 臨時武器熟練與徒手打擊傷害骰：骰子只能 1d4～1d12，兩種骰各取最大。舊寫法 improvisedWeapons: true 讀進來時併進 weapons.categories（規劃 20.2）。
   assert.deepEqual(plain(normalizeGrants({ improvisedWeapons: true, unarmedStrike: { freeHandsDice: "1d8", dice: "1d4", note: "x" } })),
-    { improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d8", note: "x" } }, "unarmed dice and improvised proficiency are kept, unknown keys too");
+    { weapons: { categories: ["improvised"] }, unarmedStrike: { dice: "1d4", freeHandsDice: "1d8", note: "x" } }, "unarmed dice are kept with unknown keys; old improvised proficiency folds into the categories");
   for (const [label, value] of [["false improvised", { improvisedWeapons: false }], ["an empty unarmed strike", { unarmedStrike: {} }],
     ["a 1d7 unarmed die", { unarmedStrike: { dice: "1d7" } }], ["two dice", { unarmedStrike: { dice: "2d4" } }], ["an unarmed number", { unarmedStrike: 6 }]]) {
     assert.equal(normalizeGrants(value), null, `${label} is rejected`);
   }
   assert.deepEqual(plain(summarizeGrants([{ effects: { unarmedStrike: { dice: "1d6" } } }, { effects: { improvisedWeapons: true, unarmedStrike: { dice: "1d4", freeHandsDice: "1d10" } } }])).unarmedStrike,
     { dice: "1d6", freeHandsDice: "1d10" }, "each unarmed die takes the largest source");
+  // 武器熟練三種寫法與護甲的特殊、指定護甲（規劃 20.2、21.1）：分類（含臨時、特殊）、指定武器（內建品名或 user-item- 作品 ID）、
+  // 有某些屬性的某分類武器（屬性符合任一即可），依固定順序；徒手打擊可以只改類型或屬性（21.7）。不合格的整份拒絕。
+  assert.deepEqual(plain(normalizeGrants({ armor: ["special", "light"], armorItems: ["user-item-efgh5678"],
+    weapons: { categories: ["special", "simple"], items: ["鏈條（武器）", "user-item-abcd1234"], withProperty: [{ categories: ["martial", "simple"], properties: ["light", "finesse"] }] },
+    unarmedStrike: { type: "slashing", ability: "strOrDex" } })),
+  { armor: ["light", "special"], armorItems: ["user-item-efgh5678"], unarmedStrike: { type: "slashing", ability: "strOrDex" },
+    weapons: { categories: ["simple", "special"], items: ["鏈條（武器）", "user-item-abcd1234"], withProperty: [{ categories: ["simple", "martial"], properties: ["finesse", "light"] }] } },
+  "the three weapon forms, special armor and a type-only unarmed strike are kept in order");
+  for (const [label, value] of [["an unknown category", { weapons: { categories: ["exotic"] } }], ["empty weapons", { weapons: {} }],
+    ["a property group without properties", { weapons: { withProperty: [{ categories: ["martial"], properties: [] }] } }],
+    ["a special property group", { weapons: { withProperty: [{ categories: ["special"], properties: ["light"] }] } }],
+    ["five property groups", { weapons: { withProperty: Array.from({ length: 5 }, () => ({ categories: ["martial"], properties: ["light"] })) } }],
+    ["a bad item id", { weapons: { items: ["user-item-x"] } }], ["duplicate items", { weapons: { items: ["長劍", "長劍"] } }],
+    ["an unknown armor", { armor: ["exotic"] }], ["a fire unarmed strike", { unarmedStrike: { type: "fire" } }], ["a Wis unarmed strike", { unarmedStrike: { ability: "wis" } }]]) {
+    assert.equal(normalizeGrants(value), null, `${label} is rejected`);
+  }
+  assert.deepEqual([grantItemText("weapons", { weapons: { categories: ["simple", "special"], items: ["鏈條（武器）"], withProperty: [{ categories: ["martial"], properties: ["finesse", "light"] }] }, weaponMastery: 1 }),
+    grantItemText("armor", { armor: ["medium", "special"] }), grantItemText("unarmedStrike", { unarmedStrike: { dice: "1d6", type: "slashing", ability: "dex" } }),
+    grantItemText("unarmedStrike", { unarmedStrike: { type: "piercing" } })],
+  ["武器：簡易武器、特殊武器、鏈條（武器）、軍用武器中有靈巧或輕型的、精通 1 種", "護甲：中甲、特殊護甲", "徒手傷害：1d6 揮砍，敏捷", "徒手傷害：不改骰子，穿刺"]);
+  assert.deepEqual(plain(summarizeGrants([{ effects: { weapons: { categories: ["improvised"], items: ["長劍"], withProperty: [{ categories: ["martial"], properties: ["light"] }] }, armorItems: ["user-item-efgh5678"] } },
+    { effects: { weapons: { items: ["長劍", "鏈條（武器）"] }, armor: ["special"] } }])), { armor: ["special"], armorItems: ["user-item-efgh5678"], weaponCategories: ["improvised"],
+    weaponItems: ["長劍", "鏈條（武器）"], weaponWithProperty: [{ categories: ["martial"], properties: ["light"] }], saves: [], advantage: [], resistances: [], skills: [], expertise: [],
+    expertiseSkills: [], weaponMastery: 0, tools: 0, improvisedWeapons: true, unarmedStrike: null }, "weapon items and property groups merge; improvised comes from the category");
 
   // A 層新給予（3b）：語言（固定＋玩家選，存語言代號）、傷害免疫、狀態免疫、檢定劣勢（只有固定）、黑暗視覺、移動、死亡豁免最低值；
   // 優勢目標多了死亡豁免、專注、屬性檢定。形狀對齊魔法物品的 hint／effects，依固定順序，不認得的鍵（含 movement 裡的）原樣保存。

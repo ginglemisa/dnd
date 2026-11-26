@@ -23,7 +23,7 @@
     "#hp", "#ac-display", "#lifedicen", "#heroic-inspiration", "#druid-natural-recovery-used",
     "#alignment",
     ".spell-overview-slot-checks input", ".free-spell-use-check", ".dragonborn-breath-uses input", ".proficiency-use-checks input",
-    ".equipment-loadout-controls input", ".equipment-loadout-controls select", ".weapon-damage-type-select",
+    ".equipment-loadout-controls input", ".equipment-loadout-controls select", ".weapon-damage-type-select", ".unarmed-source-select",
     "#weapon-attack-automation", ".weapon-attack-fields input",
     ".money-section input", ".money-section select",
     "select[data-rest-change]"

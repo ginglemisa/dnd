@@ -164,10 +164,11 @@ function renderClassPickChoices() {
   const className = document.getElementById("class")?.value || "";
   const meleeOnly = new Set((window.getClassPicks?.(className, 20, { kind: "weaponMastery" }) || [])
     .filter(({ pick }) => pick.weapons === "melee").map(({ feature }) => feature.id));
-  const meleeNames = new Set([...(globalThis.weapons_simple_melee || []), ...(globalThis.weapons_martial_melee || [])].map(weapon => weapon.名稱));
+  // 近戰看武器定義（index.html 的 getWeaponDefinition()）。
+  const isMelee = weapon => getWeaponDefinition(weapon)?.kind === "melee";
   getWeaponMasteryPickControls().forEach(select => {
     const current = select.value;
-    const weapons = meleeOnly.has(select.dataset.classPick) ? allWeapons.filter(weapon => meleeNames.has(weapon.名稱)) : allWeapons;
+    const weapons = meleeOnly.has(select.dataset.classPick) ? allWeapons.filter(isMelee) : allWeapons;
     select.replaceChildren(new Option("-- 請選擇武器 --", ""), ...weapons.map(weapon => new Option(`${weapon.名稱}（${weapon.精通}）`, weapon.名稱)));
     if (weapons.some(weapon => weapon.名稱 === current)) select.value = current;
     if (select.dataset.classPickBound === "true") return;
