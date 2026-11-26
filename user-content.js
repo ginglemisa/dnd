@@ -943,7 +943,9 @@
       const raw = values?.[canonicalName(name)];
       const value = raw === null || raw === undefined || !Number.isFinite(Number(raw)) ? null : Math.trunc(Number(raw));
       if (value === null) return `${sign}${space}—${die || ""}`;
-      if (die) return `${sign}${space}${value}${die}`;
+      // 骰數 0 以下（例如感知 −1 的 {感知}d8）：顯示「−1d8」但不能變成可點的骰式（DiceRoller.findExpressions 會從「−」後面掃到 1d8）。
+      // 數字和 d 之間放一個看不見的 U+2060（字連接符），掃描就接不起來；正數照舊。
+      if (die) return value > 0 ? `${sign}${space}${value}${die}` : `${sign}${space}${plainNumber(value)}\u2060${die}`;
       if (sign) {
         const signed = /[-−－]/u.test(sign) ? -value : value;
         return `${signed < 0 ? "-" : "+"}${Math.abs(signed)}`;

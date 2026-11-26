@@ -4568,18 +4568,18 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     assert.equal(await page.evaluate(id => UserContent.getSpellRecord(id).description.startsWith("最多"), spellId), true, "cancel keeps the stored text");
     // 跑團自訂按鈕：說明先填數字再找骰式，可以擲。
     const created = await page.evaluate(() => TabletopMode.addCustomTabletopAction({ mode: "bonus", label: "鏽紋回息",
-      description: "恢復 1d10+{等級}；{熟練}d10+{體質}；最多 {感知} 名；{不認得}。" }));
+      description: "恢復 1d10+{等級}；{熟練}d10+{體質}；{感知}d8+{熟練}；最多 {感知} 名；{不認得}。" }));
     assert.equal(created.ok, true);
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.click("#tabletop-action-tab-bonus");
     await page.locator(`#tabletop-action-panel-bonus [data-action-option-key="custom:${created.action.id}"]`).click();
     const copy = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
-    assert.match(await copy.innerText(), /恢復 1d10\+5；3d10\+2；最多 3 名；\{不認得\}。/u, "custom button text fills in the current numbers");
-    assert.deepEqual(await copy.locator(".tabletop-dice-expression").allTextContents(), ["1d10+5", "3d10+2"]);
+    assert.match(await copy.innerText(), /恢復 1d10\+5；3d10\+2；3d8\+3；最多 3 名；\{不認得\}。/u, "custom button text fills in the current numbers");
+    assert.deepEqual(await copy.locator(".tabletop-dice-expression").allTextContents(), ["1d10+5", "3d10+2", "3d8+3"]);
     await copy.locator(".tabletop-dice-expression").nth(1).click();
     assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "3d10+2");
     assert.equal(await page.evaluate(id => TabletopMode.getTabletopActionPreferences().customActions.find(action => action.id === id).description, created.action.id),
-      "恢復 1d10+{等級}；{熟練}d10+{體質}；最多 {感知} 名；{不認得}。", "the stored text keeps the names");
+      "恢復 1d10+{等級}；{熟練}d10+{體質}；{感知}d8+{熟練}；最多 {感知} 名；{不認得}。", "the stored text keeps the names");
     // 自訂按鈕編輯視窗：「說明」旁的 (i)；Esc 只收提示。
     await page.click("#tabletop-action-manage");
     await dialog.getByRole("button", { name: "編輯", exact: true }).first().click();
@@ -4590,6 +4590,33 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     await page.keyboard.press("Escape");
     assert.deepEqual([await actionEditor.locator(".user-name-tips").isVisible(), await actionEditor.isVisible()], [false, true], "Esc closes the tips, not the editor");
     await actionEditor.getByRole("button", { name: "取消", exact: true }).click();
+    await actionEditor.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    // 骰數 0 以下：{感知}d8 顯示「−1d8」「0d8」，不變成可點的骰式（後面的 +3 也不會自己變成按鈕）；正數照舊可點。
+    // 自創法術、自訂按鈕與自訂專長的說明（renderUserActionDescription）走同一個 substituteUserText()。
+    const featDice = () => page.evaluate(() => {
+      const target = document.createElement("div");
+      UserContent.renderUserActionDescription(target, { userText: "{感知}d8 與 {感知}d8+{熟練}", label: "銳眼" });
+      return [target.textContent.replace(/\u2060/gu, ""), Array.from(target.querySelectorAll(".tabletop-dice-expression"), button => button.textContent)];
+    });
+    assert.deepEqual(await featDice(), ["3d8 與 3d8+3", ["3d8", "3d8+3"]], "a positive dice count stays clickable in custom feat text");
+    for (const [wis, shown] of [["8", "−1"], ["10", "0"]]) {
+      await page.evaluate(([state, score]) => { TabletopMode.setMode("sheet"); applyStateObject({ ...state, wis: score }); }, [cleric, wis]);
+      assert.deepEqual(await featDice(), [`${shown}d8 與 ${shown}d8+3`, []], `custom feat text: a dice count of ${shown} is plain text`);
+      await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+      await page.evaluate(id => { TabletopCustomSpells.showDetail({ spellId: id }, null, { castable: true }); }, spellId);
+      await dialog.locator(".tabletop-custom-spell-description").waitFor();
+      const [first] = await detailOf();
+      assert.deepEqual([first.text.replace(/\u2060/gu, ""), first.dice], [`最多 ${shown} 名盟友恢復 ${shown}d8+3。`, []], `custom spell: a dice count of ${shown} is plain text`);
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "detached" });
+      await page.evaluate(() => TabletopMode.setPanel("actions"));
+      await page.click("#tabletop-action-tab-bonus");
+      await page.locator(`#tabletop-action-panel-bonus [data-action-option-key="custom:${created.action.id}"]`).click();
+      assert.equal((await copy.innerText()).replace(/\u2060/gu, "").includes(`；${shown}d8+3；`), true, `custom button: shows ${shown}d8+3`);
+      assert.deepEqual(await copy.locator(".tabletop-dice-expression").allTextContents(), ["1d10+5", "3d10+2"], `custom button: a dice count of ${shown} is plain text`);
+    }
     assert.equal(await page.evaluate(() => window.__xss), undefined);
     assert.deepEqual(errors, []);
     console.log("Fill values in custom spells and custom buttons: passed.");
@@ -5621,6 +5648,8 @@ function verifyUserDiceTemplates() {
   // 21.17：單獨寫的調整值不帶正號（負數照樣寫「−」），作者自己寫 ＋ 才帶；{法術命中} 照舊帶 ＋。
   assert.equal(substituteUserText("最多 {感知} 名；{力量}；+{感知}、+{力量}；{法術命中}", { ...values, 法術命中: 5 }), "最多 3 名；−1；+3、-1；+5",
     "a lone modifier shows no plus sign, a written + keeps it");
+  // 骰數 0 以下：顯示「−1d8」，但數字和 d 之間有 U+2060，DiceRoller.findExpressions 不會從「−」後面掃到 1d8。
+  assert.equal(substituteUserText("{力量}d8+{熟練}、{體質}d6、{感知}d8", values), "−1\u2060d8+3、0\u2060d6、3d8", "a dice count of 0 or less cannot form a dice expression");
   assert.equal(describeUserText("{力量DC}、{法術命中}、{力量值}、{DC力量}"), "8＋熟練加值＋力量調整值、法術命中加值、力量值、8＋熟練加值＋力量調整值");
   assert.equal(describeUserText(text), "DC 8+熟練加值+感知調整值，1d8+力量調整值、熟練加值d6；感知調整值、法術豁免難度、8＋熟練加值＋感知調整值、{未知}");
   // 存檔：按鈕的 dice 用同一個解析檢查，不合格整份拒絕；合格的照存。
