@@ -852,6 +852,8 @@
   }
 
   const signedNumber = value => `${value < 0 ? "−" : "+"}${Math.abs(value)}`;
+  // 不帶正號的數字（負數照樣寫「−」）：說明裡單獨寫的調整值、屬性值、等級等。
+  const plainNumber = value => `${value < 0 ? "−" : ""}${Math.abs(value)}`;
 
   /**
    * 代入角色數值（values：名稱 → 數字，沒有值為 null），回傳
@@ -911,9 +913,10 @@
   // ── 說明文字裡的名稱：骰式的名稱，另加只用在說明裡的 {法術DC}、{力量DC}…{魅力DC} 與屬性值 {力量值}…{魅力值} ──
   // 跑團顯示目前的數值（例如「1d8+{感知}」→「1d8+3」，之後可以點來擲），角色卡（專長說明、動作頁）顯示文字。
   // 舊名稱（{法術攻擊}、{DC力量}…）經 NAME_ALIASES 照樣認得。
+  // signed：跑團單獨寫時要不要帶正號。六項調整值不帶（「最多 {感知} 名」→「最多 3 名」，負數照樣寫「−1」；作者要正負號就自己在前面寫 ＋，21.17），法術命中帶。
   const TEXT_NAMES = Object.freeze({
     熟練: { word: "熟練加值", signed: false },
-    ...Object.fromEntries(DICE_ABILITY_NAMES.map(name => [name, { word: `${name}調整值`, signed: true }])),
+    ...Object.fromEntries(DICE_ABILITY_NAMES.map(name => [name, { word: `${name}調整值`, signed: false }])),
     ...Object.fromEntries(DICE_ABILITY_NAMES.map(name => [`${name}值`, { word: `${name}值`, signed: false }])),
     等級: { word: "角色等級", signed: false },
     法術命中: { word: "法術命中加值", signed: true },
@@ -940,12 +943,14 @@
       const raw = values?.[canonicalName(name)];
       const value = raw === null || raw === undefined || !Number.isFinite(Number(raw)) ? null : Math.trunc(Number(raw));
       if (value === null) return `${sign}${space}—${die || ""}`;
-      if (die) return `${sign}${space}${value}${die}`;
+      // 骰數 0 以下（例如感知 −1 的 {感知}d8）：顯示「−1d8」但不能變成可點的骰式（DiceRoller.findExpressions 會從「−」後面掃到 1d8）。
+      // 數字和 d 之間放一個看不見的 U+2060（字連接符），掃描就接不起來；正數照舊。
+      if (die) return value > 0 ? `${sign}${space}${value}${die}` : `${sign}${space}${plainNumber(value)}\u2060${die}`;
       if (sign) {
         const signed = /[-−－]/u.test(sign) ? -value : value;
         return `${signed < 0 ? "-" : "+"}${Math.abs(signed)}`;
       }
-      return `${space}${textNameInfo(name).signed ? signedNumber(value) : value}`;
+      return `${space}${textNameInfo(name).signed ? signedNumber(value) : plainNumber(value)}`;
     });
   }
 
@@ -1194,6 +1199,7 @@
   }
 
   // 掛進法術目錄的形狀（SpellCatalog.setUserSpells）：desc 是標頭加條列的純文字（和內建法術的網站版同形狀，顯示時一律當文字）。
+  // 敘述裡的數值填空名稱換成角色卡的文字（「感知調整值」）：搜尋、全職業法術查詢等只讀目錄的地方和角色卡一致；跑團的詳情讀作品本身、另外填數字。
   function toCatalogSpell(spell) {
     const header = spellHeaderText(spell);
     return {
@@ -1202,7 +1208,7 @@
         concentration: spell.concentration, ritual: spell.ritual, hasMaterial: spell.material },
       desc: [`學派: ${header.school}`, `施法時間: ${header.castingTime}`, `射程: ${header.range}`, `成分: ${header.components}`,
         ...(spell.material ? [`材料: ${spell.materials}`] : []), `持續時間: ${header.duration}`, "",
-        ...spell.description.split("\n").filter(line => line.trim()).map(line => `- ${line}`)].join("\n")
+        ...spell.description.split("\n").filter(line => line.trim()).map(line => `- ${describeUserText(line)}`)].join("\n")
     };
   }
 
@@ -2453,10 +2459,11 @@
     return wrap;
   }
 
-  // ── (i) 名稱提示（規劃 21.16；說明與骰式的名稱跑團時填上數字，這個功能叫「數值填空」）：能寫名稱的欄位標籤旁一個圓框 i，點開在標籤下方展開一塊，只列這個欄位能用的名稱；
+  // ── (i) 名稱提示（規劃 21.16、21.17；說明與骰式的名稱跑團時填上數字，這個功能叫「數值填空」）：能寫名稱的欄位標籤旁一個圓框 i，點開在標籤下方展開一塊，只列這個欄位能用的名稱；
   // 點名稱插在游標位置。再點一次、點外面或按 Esc 收起（Esc 只收提示，不關視窗：編輯視窗的 onEscape 先問 closeNameTips()）。
-  // kind：text（說明：屬性調整值、屬性值、熟練與等級、法術、給予選的值）、dice（骰式）、label（按鈕名稱：只有給予選的值）。
-  // grantKeys()：這個作品（或這項能力）目前加了哪些給予；給予選的值只列這幾項。自訂專長、子職共用，之後種族、物品沿用。
+  // 面板只放一句說明、一個用目前數值算的例子、分組標題與名稱按鈕（按鈕上的灰字是目前的值）；角色卡與跑團各顯示什麼寫在 BEHAVIOR.md（21.17）。
+  // kind：text（說明：屬性調整值、屬性值、熟練／等級／法術、屬性 DC、給予選的值）、dice（骰式）、label（按鈕名稱：只有給予選的值）。
+  // grantKeys()：這個作品（或這項能力）目前加了哪些給予；給予選的值只列這幾項。自訂專長、子職、自創法術、跑團自訂按鈕共用，之後種族、物品沿用。
   let openNameTip = null;
   function closeNameTips() {
     if (!openNameTip) return false;
@@ -2464,38 +2471,33 @@
     return true;
   }
   const NAME_TIP_GRANT_NAMES = Object.freeze({ saves: "豁免", languages: "語言", resistances: "抗性", advantage: "優勢", disadvantage: "劣勢" });
-  function nameTipGroups(kind, grantKeys) {
-    const values = (() => { try { return getUserTextValues(); } catch { return {}; } })();
-    const shown = (name, signed) => {
+  // 灰字：說明照跑團顯示的樣子（textNameInfo 的 signed），骰式照骰式說明（DICE_TEMPLATE_NAMES 的 signed）。
+  function nameTipGroups(kind, grantKeys, values) {
+    const shown = name => {
       const value = values[name];
       if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
-      return signed ? signedNumber(Math.trunc(Number(value))) : String(Math.trunc(Number(value)));
+      const signed = kind === "dice" ? DICE_TEMPLATE_NAMES[name]?.signed : textNameInfo(name)?.signed;
+      return signed ? signedNumber(Math.trunc(Number(value))) : plainNumber(Math.trunc(Number(value)));
     };
-    const chips = (names, signed) => names.map(name => ({ name, value: shown(name, signed) }));
+    const chips = names => names.map(name => ({ name, value: shown(name) }));
     const grants = Object.entries(NAME_TIP_GRANT_NAMES).filter(([key]) => grantKeys().includes(key)).map(([, name]) => ({ name }));
-    const grantGroup = grants.length ? [{ title: "給予選的值", desc: "只列這裡已經加的給予。角色卡與跑團都寫給的值；玩家還沒選時寫「［抗性］」這樣的空格。", chips: grants }] : [];
-    if (kind === "label") {
-      return grantGroup.length ? grantGroup : [{ title: "給予選的值", desc: "按鈕名稱只能用給予選的值（{豁免}、{語言}、{抗性}、{優勢}、{劣勢}）；這裡還沒加這類給予。", chips: [] }];
-    }
-    const abilityMods = { title: "屬性調整值", chips: chips(DICE_ABILITY_NAMES, true) };
-    if (kind === "dice") {
-      return [
-        { ...abilityMods, desc: "加在骰子後面（1d8+{感知}），也可以當骰數（{感知}d6，0 或負數時那組不擲）。" },
-        { title: "熟練與等級", rows: [{ name: "熟練", value: shown("熟練"), desc: "熟練加值；常當骰數，例如 {熟練}d6。" }, { name: "等級", value: shown("等級"), desc: "角色等級。" }] },
-        { title: "法術", rows: [{ name: "法術命中", value: shown("法術命中", true), desc: "法術命中加值；沒有施法能力時按鈕會請你手動擲。" }] },
-        { foot: "骰式不能用屬性值、難度（DC）和給予的值；這些寫在說明裡。" }
-      ];
-    }
+    const grantGroup = grants.length ? [{ title: "給予選的值", chips: grants }] : [];
+    if (kind === "label") return grantGroup;
+    const abilityMods = { title: "屬性調整值", chips: chips(DICE_ABILITY_NAMES) };
+    if (kind === "dice") return [abilityMods, { title: "熟練／等級／法術", chips: chips(["熟練", "等級", "法術命中"]) }];
     return [
-      { ...abilityMods, desc: "角色卡寫「力量調整值」；跑團顯示目前的值，帶正負號。" },
-      { title: "屬性值", desc: "角色卡寫「力量值」；跑團顯示屬性值本身（例如 16），不是調整值。", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}值`), false) },
-      { title: "熟練與等級", rows: [{ name: "熟練", value: shown("熟練"), desc: "角色卡寫「熟練加值」；跑團顯示數字。" },
-        { name: "等級", value: shown("等級"), desc: "角色卡寫「角色等級」；跑團顯示數字。" }] },
-      { title: "法術", rows: [{ name: "法術命中", value: shown("法術命中", true), desc: "角色卡寫「法術命中加值」；跑團顯示目前的值，沒有施法能力時顯示「—」。" },
-        { name: "法術DC", value: shown("法術DC"), desc: "角色卡寫「法術豁免難度」；跑團顯示數字，沒有施法能力時顯示「—」。" }],
-      desc2: "指定屬性的難度：角色卡寫「8＋熟練加值＋力量調整值」；跑團顯示數字。", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}DC`), false) },
+      abilityMods,
+      { title: "屬性值", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}值`)) },
+      { title: "熟練／等級／法術", chips: chips(["熟練", "等級", "法術命中", "法術DC"]) },
+      { title: "屬性 DC", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}DC`)) },
       ...grantGroup
     ];
+  }
+  // 開頭的例子：「例：{感知}d8 → 3d8」；感知調整值 0 以下時改用熟練加值，不寫出擲不了的 0d8。
+  function nameTipExample(values) {
+    const wisdom = Math.trunc(Number(values.感知));
+    if (Number.isFinite(wisdom) && wisdom > 0) return `例：{感知}d8 → ${wisdom}d8`;
+    return `例：{熟練}d6 → ${Math.trunc(Number(values.熟練)) || 2}d6`;
   }
   function attachNameTips(field, input, { kind = "text", grantKeys = () => [], label = "" } = {}) {
     const head = field.querySelector(".user-content-field__head");
@@ -2533,26 +2535,16 @@
       return chip;
     };
     const render = () => {
-      panel.replaceChildren(element("p", "user-name-tips__lead", "數值填空：說明和骰式裡可以寫 {熟練}、{感知}、{等級}、{法術DC}…，跑團時會填上目前的數字。點名稱插在游標位置，灰字是這個角色目前的值。"));
-      nameTipGroups(kind, grantKeys).forEach(group => {
-        if (group.foot) {
-          panel.appendChild(element("p", "user-name-tips__foot", group.foot));
-          return;
-        }
+      const values = (() => { try { return getUserTextValues(); } catch { return {}; } })();
+      panel.replaceChildren(element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
+      if (kind !== "label") panel.appendChild(element("p", "user-name-tips__example", nameTipExample(values)));
+      const groups = nameTipGroups(kind, grantKeys, values);
+      if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "這裡還沒加給予，按鈕名稱沒有可以用的名稱。"));
+      groups.forEach(group => {
         const box = element("div", "user-name-tips__group");
-        box.appendChild(element("p", "user-name-tips__group-title", group.title));
-        if (group.desc) box.appendChild(element("p", "user-name-tips__desc", group.desc));
-        (group.rows || []).forEach(row => {
-          const line = element("div", "user-name-tips__row");
-          line.append(chipButton(row), element("span", "user-name-tips__desc", row.desc));
-          box.appendChild(line);
-        });
-        if (group.desc2) box.appendChild(element("p", "user-name-tips__desc", group.desc2));
-        if (group.chips?.length) {
-          const list = element("div", "user-name-tips__chips");
-          list.append(...group.chips.map(chipButton));
-          box.appendChild(list);
-        }
+        const list = element("div", "user-name-tips__chips");
+        list.append(...group.chips.map(chipButton));
+        box.append(element("p", "user-name-tips__group-title", group.title), list);
         panel.appendChild(box);
       });
     };
@@ -5517,6 +5509,7 @@
     setContentPicksState,
     MISSING_SUBCLASS_TEXT,
     closeNameTips,
+    attachNameTips,
     // 給予與選擇的共用底層（專長；之後的子職能力、種族特質沿用）：
     // normalizeChoices／normalizeGrants／resolveGrants／summarizeGrants／cleanPicks／fillGrantNames／grantItemText 是純函式。
     CHOICE_KINDS,

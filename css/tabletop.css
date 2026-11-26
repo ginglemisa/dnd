@@ -1880,9 +1880,9 @@ button.user-name-tip-button {
   max-height: 22rem;
   overflow: auto;
   padding: 0.6rem 0.7rem;
-  border: 1px solid var(--accent-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--surface-muted);
   overscroll-behavior: contain;
 }
 
@@ -1890,14 +1890,20 @@ button.user-name-tip-button {
   display: none;
 }
 
-.user-name-tips__lead,
-.user-name-tips__desc,
-.user-name-tips__foot {
+.user-name-tips__lead {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1.5;
+}
+
+/* 開頭的例子（「例：{感知}d8 → 3d8」）。 */
+.user-name-tips__example {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 800;
 }
 
 .user-name-tips__group {
@@ -1916,18 +1922,6 @@ button.user-name-tip-button {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 0.35rem;
-}
-
-.user-name-tips__row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: 0.15rem 0.55rem;
-}
-
-.user-name-tips__foot {
-  padding-top: 0.35rem;
-  border-top: 1px dashed var(--border);
 }
 
 button.user-name-chip {
