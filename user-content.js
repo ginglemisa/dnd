@@ -2360,6 +2360,647 @@
   }
 
   // 編輯（featId 省略為新增）；回傳 "saved"、"deleted" 或 false（取消）。
+  // ── 給予與選擇：「＋新增給予」「＋新增選擇」逐項加，畫面只出現加過的項目；小型控制項（.user-content-compact），子職能力、種族特質沿用同一套 ──
+  const compactCheck = (id, value, checked, text) => {
+    const label = element("label", "user-content-tick");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.id = id;
+    input.value = value;
+    input.checked = checked;
+    input.dataset.stateTransient = "true";
+    label.append(input, document.createTextNode(text));
+    return { label, input };
+  };
+  // 「標籤｜控制項」一行；控制項放不下時換行。
+  const compactLine = (labelText, ...items) => {
+    const line = element("div", "user-content-line");
+    const head = element("span", "user-content-line__label", labelText);
+    const body = element("div", "user-content-line__body");
+    body.append(...items);
+    line.append(head, body);
+    return { line, body, head };
+  };
+  function stripText(text) {
+    return String(text).replace(TEXT_CONTROL_CHARS_GLOBAL, "");
+  }
+  // 「＋新增…」下拉：第一項是提示，已經加過的項目停用（變灰）；選了就加一行，下拉回到提示。
+  const addSelect = (id, placeholder, entries, onPick) => {
+    const select = selectInput(id, [["", placeholder], ...entries], "");
+    select.classList.add("user-content-add-select");
+    select.addEventListener("change", () => {
+      const value = select.value;
+      select.value = "";
+      if (value) onPick(value);
+    });
+    return select;
+  };
+
+  // 錯誤時把那一行展開（勾選清單收起時看不到錯誤欄位）：給予的一行 → 展開函式。
+  const grantExpanders = new WeakMap();
+
+  /**
+   * 「給予」編輯區塊（自訂專長；子職能力、之後的種族特質共用）。
+   * prefix：控制項 ID 的開頭（專長是 user-feat）；nextIndex：同一個視窗共用的流水號；grants0：既有的給予；
+   * isRepeatable／abilityMax：專長才有的「可重複」提醒與屬性+1 上限。
+   */
+  function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
+    grantLineText = "在角色卡顯示「給予」那一行",
+    noteText = "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢} 會換成給的值。" }) {
+    // ── 給予 ──
+    const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
+    grantBox.appendChild(element("legend", "", "給予（選填）"));
+    const grantList = element("div", "user-content-grant-list");
+    let grantRows = [];
+    const grantMenu = addSelect(`${prefix}-grant-add`, "＋ 新增給予", Object.entries(GRANT_ITEMS).map(([key, item]) => [key, item.label]),
+      key => addGrantRow(key, null, true));
+    const syncGrantMenu = () => Array.from(grantMenu.options).forEach(option => {
+      option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
+    });
+    // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
+    const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
+    repeatNote.hidden = true;
+    const hasFixedGrant = row => {
+      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum"].includes(row.key)) return true;
+      if (row.key === "weapons") return row.extra.categories.some(check => check.checked) || row.extra.items.values.length > 0
+        || row.extra.propertyGroups.length > 0;
+      if (["abilityIncrease", "tools"].includes(row.key)) return false;
+      const mode = row.mode?.value || GRANT_ITEMS[row.key].modes[0];
+      return (mode === "fixed" || mode === "mixed") && row.checks.some(check => check.checked);
+    };
+    function syncRepeatNote() {
+      repeatNote.hidden = !(isRepeatable() && grantRows.some(hasFixedGrant));
+    }
+    grantBox.addEventListener("change", syncRepeatNote);
+    // 角色卡專長說明要不要顯示「給予：」那一行（預設顯示；不顯示時作品寫 hideGrantLine: true）。編輯視窗內的摘要不受影響。
+    const showGrantLine = choice("checkbox", { id: `${prefix}-show-grant-line`, checked: hideGrantLine !== true, text: grantLineText });
+    grantBox.append(grantList, repeatNote, grantMenu,
+      element("p", "user-content-note", noteText),
+      showGrantLine.row);
+    const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
+    // 每一項勾選清單的選項：[[值, 文字]]。
+    const grantOptions = key => key === "armor" ? Object.entries(ARMOR_GRANTS)
+      : GRANT_ITEMS[key].universe ? GRANT_ITEMS[key].universe().map(value => [value, key === "advantage" ? value : grantValueLabel(key, value)]) : [];
+
+    // 「指定武器／護甲」：已選的是小方塊（✕ 移除），「＋ 加入…」下拉加一項（已選的停用）；值另存在一個隱藏欄位，有沒有改過的比對讀它。
+    // groups：[[分組名稱, [[值, 文字]…]]…]；沒有可選的時下拉停用並寫 emptyText。
+    function itemPicker(id, placeholder, groups, values, emptyText, ariaLabel) {
+      const list = element("span", "user-content-pick-list");
+      const store = document.createElement("input");
+      store.type = "hidden";
+      store.id = id;
+      store.dataset.stateTransient = "true";
+      const select = document.createElement("select");
+      select.id = `${id}-add`;
+      select.dataset.stateTransient = "true";
+      select.className = "user-content-add-select";
+      select.setAttribute("aria-label", ariaLabel);
+      const entries = groups.flatMap(([, options]) => options);
+      select.appendChild(new Option(entries.length ? placeholder : emptyText, ""));
+      groups.forEach(([label, options]) => {
+        const group = document.createElement("optgroup");
+        group.label = label;
+        options.forEach(([optionValue, text]) => group.appendChild(new Option(text, optionValue)));
+        select.appendChild(group);
+      });
+      select.disabled = !entries.length;
+      const labelOf = item => entries.find(([optionValue]) => optionValue === item)?.[1] || equipmentItemLabel(item);
+      let current = [...values];
+      const render = () => {
+        store.value = JSON.stringify(current);
+        list.replaceChildren(...current.map(item => {
+          const chip = element("span", "user-content-pick-chip", labelOf(item));
+          const remove = element("button", "", "✕");
+          remove.type = "button";
+          remove.setAttribute("aria-label", `移除${labelOf(item)}`);
+          remove.addEventListener("click", () => {
+            current = current.filter(other => other !== item);
+            render();
+            select.focus();
+          });
+          chip.appendChild(remove);
+          return chip;
+        }));
+        Array.from(select.options).forEach(option => { if (option.value) option.disabled = current.includes(option.value); });
+      };
+      select.addEventListener("change", () => {
+        if (select.value && !current.includes(select.value) && current.length < EQUIPMENT_ITEM_MAX) current.push(select.value);
+        select.value = "";
+        render();
+      });
+      render();
+      return { nodes: [list, select, store], select, get values() { return [...current]; } };
+    }
+
+    // 指定武器的選項：內建武器依分類與近戰／遠程分組（含特殊武器）；自訂武器第 6 步接上。
+    const WEAPON_PICK_GROUPS = Object.freeze([["simple", "melee", "簡易近戰"], ["simple", "ranged", "簡易遠程"], ["martial", "melee", "軍用近戰"],
+      ["martial", "ranged", "軍用遠程"], ["special", "melee", "特殊"], ["special", "ranged", "特殊（遠程）"]]);
+    const weaponPickGroups = () => {
+      const definitions = Array.isArray(globalScope.EQUIPMENT_WEAPON_DEFINITIONS) ? globalScope.EQUIPMENT_WEAPON_DEFINITIONS : [];
+      return WEAPON_PICK_GROUPS.map(([category, kind, label]) => [label, definitions
+        .filter(weapon => weapon.category === category && weapon.kind === kind).map(weapon => [weapon.name, weapon.name])])
+        .filter(([, options]) => options.length);
+    };
+    // 指定護甲的選項：只列特殊護甲（規劃 21.1；內建沒有，第 6 步的自訂特殊護甲接上）。
+    const armorPickGroups = () => {
+      const names = specialArmorNames() || [];
+      return names.length ? [["特殊護甲", names.map(name => [name, name])]] : [];
+    };
+
+    // value：既有的設定（grants 的那一項；武器是 { weapons, improvisedWeapons, weaponMastery }，護甲是 { armor, armorItems }）；null 為新加的。
+    function addGrantRow(key, value = null, expanded = false) {
+      const armorItems0 = key === "armor" && isPlainObject(value) ? value.armorItems || [] : [];
+      if (key === "armor" && isPlainObject(value)) value = value.armor || [];
+      const index = nextIndex();
+      const item = GRANT_ITEMS[key];
+      const element_ = element("div", "user-content-grant");
+      element_.dataset.grant = key;
+      const head = element("div", "user-content-grant__head");
+      const title = element("span", "user-content-grant__title", item.label);
+      const summary = element("span", "user-content-grant__summary");
+      const edit = element("button", "user-content-icon-button", "✎");
+      edit.type = "button";
+      edit.setAttribute("aria-label", `編輯${item.label}`);
+      const remove = element("button", "user-content-icon-button", "✕");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `刪除${item.label}`);
+      head.append(title, summary, edit, remove);
+      const panel = element("div", "user-content-grant__panel");
+      panel.id = `${prefix}-grant-panel-${index}`;
+      edit.setAttribute("aria-controls", panel.id);
+      const row = { key, element: element_, summary, panel, edit, mode: null, count: null, checks: [], extra: {},
+        extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement"].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
+      const message = element("p", "user-content-field-message");
+      message.id = `${prefix}-grant-${index}-message`;
+      message.hidden = true;
+      // 模式（只列這一項能用的）與「選［N］項」。
+      const modes = item.modes;
+      const initialMode = Array.isArray(value) ? "fixed" : isPlainObject(value) && modes.includes("choose") ? "choose"
+        : isPlainObject(value) && modes.includes("sheet") ? "sheet" : modes.includes("fixed") || !modes.length ? "fixed" : modes[0];
+      if (modes.length > 1) {
+        row.mode = selectInput(`${prefix}-grant-mode-${index}`, modes.map(mode => [mode, MODE_LABELS[mode]]), initialMode);
+        row.mode.setAttribute("aria-label", `${item.label}的方式`);
+      }
+      // 豁免、抗性、優勢（mixed）：一行裡可以同時有「固定」與「玩家選 N 項」（0 是不選），玩家選的範圍不含固定已勾的。
+      const mixed = modes.includes("mixed");
+      const countValue = key === "tools" ? value || 1 : mixed ? (Array.isArray(value) ? 0 : value?.choose ?? 1) : isPlainObject(value) ? value.choose || 1 : 1;
+      if (modes.some(mode => mode !== "fixed") || key === "tools") {
+        row.count = numberInput(`${prefix}-grant-count-${index}`, countValue, mixed ? 0 : 1, 18);
+        row.count.setAttribute("aria-label", key === "tools" ? "幾項工具" : mixed ? "玩家選幾項（0 是不選）" : "選幾項");
+      }
+      const countWrap = element("span", "user-content-group__count");
+      if (row.count) {
+        countWrap.append(element("span", "user-content-choice-text", key === "tools" ? "任選" : "擇"), row.count,
+          element("span", "user-content-choice-text", mixed ? "項（0 是不選）" : "項"));
+      }
+      const modeLine = compactLine(mixed ? "玩家選" : "方式");
+      if (row.mode) modeLine.body.append(row.mode);
+      if (row.count) modeLine.body.append(countWrap);
+      const options = grantOptions(key);
+      if (mixed) {
+        const fixed = fixedPart(value);
+        const from = isPlainObject(value) && value.from ? value.from : null;
+        const list = (prefix, isChecked) => {
+          const wrap = element("div", "user-content-ticks");
+          const inputs = options.map(([optionValue, text]) => {
+            const check = compactCheck(`${prefix}-grant-${key}-${prefix}-${index}-${optionValue}`, optionValue, isChecked(optionValue), text);
+            wrap.appendChild(check.label);
+            return check.input;
+          });
+          return { wrap, inputs };
+        };
+        const fixedList = list("fixed", optionValue => fixed.includes(optionValue));
+        const fromList = list("from", optionValue => !fixed.includes(optionValue) && (from ? from.includes(optionValue) : true));
+        row.checks = fixedList.inputs;
+        row.fromChecks = fromList.inputs;
+        const fixedLine = compactLine("固定", fixedList.wrap);
+        row.fromLine = compactLine("從", fromList.wrap);
+        panel.append(fixedLine.line, modeLine.line, row.fromLine.line);
+        row.checks[0].setAttribute("aria-describedby", message.id);
+        fieldMessages.set(row.checks[0], message);
+        const fromMessage = element("p", "user-content-field-message");
+        fromMessage.id = `${prefix}-grant-${index}-from-message`;
+        fromMessage.hidden = true;
+        row.fromChecks[0].setAttribute("aria-describedby", fromMessage.id);
+        fieldMessages.set(row.fromChecks[0], fromMessage);
+        panel.append(fromMessage);
+        // 固定已勾的值不能再給玩家選：那一格停用並取消勾選；取消固定時，因為被固定佔用才拿掉的放回可選範圍
+        // （原本是「全部可選」的話就回到全部）。讀進來時固定的值，在可選範圍是「全部」時也算被佔用的。
+        row.fromChecks.forEach((target, optionIndex) => {
+          if (row.checks[optionIndex].checked && !from) target.dataset.heldByFixed = "true";
+        });
+        row.syncFixed = () => row.checks.forEach((check, optionIndex) => {
+          const target = row.fromChecks[optionIndex];
+          if (check.checked && !target.disabled) {
+            if (target.checked) target.dataset.heldByFixed = "true";
+            target.checked = false;
+          } else if (!check.checked && target.disabled && target.dataset.heldByFixed === "true") {
+            target.checked = true;
+            delete target.dataset.heldByFixed;
+          }
+          target.disabled = check.checked;
+        });
+        row.checks.forEach(check => check.addEventListener("change", () => { row.syncFixed(); row.syncMode(); }));
+        row.count.addEventListener("input", () => row.syncMode());
+        row.syncFixed();
+      } else if (row.mode || row.count) panel.append(modeLine.line);
+      // 勾選清單：固定時是給的項目，玩家選／技能頁勾時是「從哪些」。
+      if (options.length && !mixed) {
+        const selected = Array.isArray(value) ? value : isPlainObject(value) ? value.from || options.map(([option]) => option) : null;
+        const checksLine = compactLine("");
+        row.checksHead = checksLine.head;
+        const wrap = element("div", "user-content-ticks");
+        row.checks = options.map(([optionValue, text]) => {
+          const check = compactCheck(`${prefix}-grant-${key}-${index}-${optionValue}`, optionValue,
+            selected ? selected.includes(optionValue) : initialMode !== "fixed", text);
+          wrap.appendChild(check.label);
+          return check.input;
+        });
+        checksLine.body.appendChild(wrap);
+        panel.append(checksLine.line);
+        row.checks[0].setAttribute("aria-describedby", message.id);
+        fieldMessages.set(row.checks[0], message);
+      }
+      if (key === "skills") {
+        row.extra.either = compactCheck(`${prefix}-grant-either-${index}`, "either", value?.expertiseIfProficient === true, "已熟練改專精");
+        panel.append(compactLine("", row.extra.either.label).line);
+      }
+      // 武器（規劃 20.2）：分類多選、指定武器、有某些屬性的某分類武器（可以加好幾組），三種寫法取聯集；精通 N 種。
+      if (key === "weapons") {
+        const weapons = value?.weapons || {};
+        const categories = new Set([...(weapons.categories || []), ...(value?.improvisedWeapons ? ["improvised"] : [])]);
+        const categoryLine = compactLine("分類");
+        row.extra.categories = Object.entries(WEAPON_CATEGORIES).map(([id, text]) => {
+          const check = compactCheck(id === "improvised" ? `${prefix}-grant-improvised-${index}` : `${prefix}-grant-weapon-${id}-${index}`, id, categories.has(id), text);
+          categoryLine.body.appendChild(check.label);
+          check.input.addEventListener("change", () => syncRepeatNote());
+          return check.input;
+        });
+        row.extra.items = itemPicker(`${prefix}-grant-weapon-items-${index}`, "＋ 加入武器", weaponPickGroups(), weapons.items || [], "（沒有武器資料）", "加入指定武器");
+        const itemLine = compactLine("指定武器", ...row.extra.items.nodes);
+        // 有屬性的：每組「［簡易｜軍用｜簡易或軍用］武器中有［屬性…］（任一即可）✕」，「＋ 再加一組」最多 WITH_PROPERTY_MAX 組。
+        const propertyLine = compactLine("有屬性的");
+        const groupsWrap = element("div", "user-content-prop-groups");
+        const addGroupButton = element("button", "user-content-add", "＋ 再加一組");
+        addGroupButton.type = "button";
+        row.extra.propertyGroups = [];
+        const syncGroupButton = () => { addGroupButton.hidden = row.extra.propertyGroups.length >= WITH_PROPERTY_MAX; };
+        const addPropertyGroup = (group = null) => {
+          const n = nextIndex();
+          const box = element("div", "user-content-prop-group");
+          const categoryValue = group ? (group.categories.length > 1 ? "both" : group.categories[0]) : "martial";
+          const category = selectInput(`${prefix}-grant-weapon-prop-category-${n}`, [["simple", "簡易"], ["martial", "軍用"], ["both", "簡易或軍用"]], categoryValue);
+          category.setAttribute("aria-label", "武器分類");
+          const checks = weaponProperties().map(([id, text]) => compactCheck(`${prefix}-grant-weapon-prop-${n}-${id}`, id, Boolean(group?.properties?.includes(id)), text));
+          const removeGroup = element("button", "user-content-icon-button", "✕");
+          removeGroup.type = "button";
+          removeGroup.setAttribute("aria-label", "刪除這一組屬性");
+          box.append(category, element("span", "user-content-choice-text", "武器中有"), ...checks.map(check => check.label),
+            element("span", "user-content-choice-text", "（任一即可）"), removeGroup, attachFieldMessage(checks[0].input));
+          const entry = { box, category, checks: checks.map(check => check.input) };
+          removeGroup.addEventListener("click", () => {
+            row.extra.propertyGroups = row.extra.propertyGroups.filter(other => other !== entry);
+            box.remove();
+            syncGroupButton();
+            syncRepeatNote();
+            addGroupButton.focus();
+          });
+          groupsWrap.appendChild(box);
+          row.extra.propertyGroups.push(entry);
+          syncGroupButton();
+          syncRepeatNote();
+          return entry;
+        };
+        (weapons.withProperty || []).forEach(group => addPropertyGroup(group));
+        addGroupButton.addEventListener("click", () => addPropertyGroup().category.focus());
+        propertyLine.body.append(groupsWrap, addGroupButton);
+        row.extra.mastery = numberInput(`${prefix}-grant-weaponMastery-${index}`, value?.weaponMastery || 0, 0, PROFICIENCY_GRANT_MAX);
+        row.extra.mastery.setAttribute("aria-label", "精通幾種武器");
+        const masteryLine = compactLine("精通");
+        masteryLine.body.append(row.extra.mastery, element("span", "user-content-choice-text", "種（角色卡上選武器）"));
+        const note = element("p", "user-content-note", "三種寫法可以一起用，合起來算。特殊武器只有勾「特殊武器」或指定時才熟練，也只有熟練才會出現在主手、副手下拉；職業的軍用熟練不包含特殊。");
+        panel.append(categoryLine.line, itemLine.line, propertyLine.line, masteryLine.line, fieldMessages.get(row.extra.mastery), note);
+        row.extra.categories[0].setAttribute("aria-describedby", message.id);
+        fieldMessages.set(row.extra.categories[0], message);
+      }
+      // 護甲：勾選清單（含特殊護甲）之外，指定護甲只列特殊護甲（規劃 21.1）；內建沒有特殊護甲時下拉停用並說明。
+      if (key === "armor") {
+        const groups = armorPickGroups();
+        row.extra.armorItems = itemPicker(`${prefix}-grant-armor-items-${index}`, "＋ 加入護甲", groups, armorItems0, "（還沒有特殊護甲）", "加入指定護甲");
+        const line = compactLine("指定護甲", ...row.extra.armorItems.nodes);
+        if (!groups.length) line.body.append(element("span", "user-content-choice-text user-content-pick-note", "內建沒有特殊護甲；在「自訂內容」做了特殊護甲之後，可以在這裡指定。"));
+        panel.append(line.line);
+      }
+      if (key === "unarmedStrike") {
+        const options = [["", "無"], ...UNARMED_STRIKE_DICE.map(dice => [dice, dice])];
+        const line = compactLine("傷害骰");
+        row.extra.dice = selectInput(`${prefix}-grant-unarmed-dice-${index}`, options, value?.dice || (value ? "" : "1d4"));
+        row.extra.dice.setAttribute("aria-label", "徒手打擊傷害骰");
+        row.extra.freeHands = selectInput(`${prefix}-grant-unarmed-free-hands-${index}`, options, value?.freeHandsDice || "");
+        row.extra.freeHands.setAttribute("aria-label", "雙手都空時的徒手打擊傷害骰");
+        line.body.append(element("span", "user-content-choice-text", "一般"), row.extra.dice, element("span", "user-content-choice-text", "雙手都空"), row.extra.freeHands);
+        row.extra.note = element("p", "user-content-note", "雙手都空時的骰沒有比一般的大，網站會用比較大的那顆。");
+        // 傷害類型（沒改就是鈍擊）與攻擊用的屬性（規劃 20.6、21.7）。
+        const typeLine = compactLine("類型");
+        row.extra.type = selectInput(`${prefix}-grant-unarmed-type-${index}`, UNARMED_DAMAGE_TYPES.map(id => [id, UNARMED_DAMAGE_LABELS[id]]), value?.type || "bludgeoning");
+        row.extra.type.setAttribute("aria-label", "徒手打擊傷害類型");
+        typeLine.body.append(row.extra.type, element("span", "user-content-choice-text", "（沒改就是鈍擊）"));
+        const abilityLine = compactLine("屬性");
+        row.extra.ability = selectInput(`${prefix}-grant-unarmed-ability-${index}`, Object.entries(UNARMED_ABILITIES), value?.ability || "str");
+        row.extra.ability.setAttribute("aria-label", "徒手打擊用的屬性");
+        abilityLine.body.append(row.extra.ability);
+        const howTo = element("p", "user-content-note", "角色卡用這個專長的名稱加骰子與類型顯示，例如「天生利爪（1d6 揮砍）」。骰子選「無」就是只改類型或屬性（傷害照舊 1＋屬性）。有兩種以上的徒手攻擊時，玩家在裝備頁選用哪一種。");
+        panel.append(line.line, row.extra.note, typeLine.line, abilityLine.line, howTo);
+        row.extra.dice.setAttribute("aria-describedby", message.id);
+        fieldMessages.set(row.extra.dice, message);
+      }
+      // 黑暗視覺：一個呎數（和其他來源取最大，不相加；「已有就再加 N 呎」第一版不支援，21.10）。
+      if (key === "darkvision") {
+        const line = compactLine("距離");
+        row.extra.feet = numberInput(`${prefix}-grant-darkvision-${index}`, Number.isInteger(value) ? value : 60, FEET_MIN, FEET_MAX);
+        row.extra.feet.step = "5";
+        row.extra.feet.setAttribute("aria-label", "黑暗視覺幾呎");
+        line.body.append(row.extra.feet, element("span", "user-content-choice-text", "呎（和種族、魔法物品等取最大，不相加）"));
+        panel.append(line.line, fieldMessages.get(row.extra.feet));
+      }
+      // 死亡豁免：原骰低於 N 時算 N（同魔法物品的癒合護墜）。
+      if (key === "deathSaveMinimum") {
+        const line = compactLine("最低值");
+        row.extra.minimum = numberInput(`${prefix}-grant-death-save-${index}`, Number.isInteger(value) ? value : 10, DEATH_SAVE_MINIMUM.min, DEATH_SAVE_MINIMUM.max);
+        row.extra.minimum.setAttribute("aria-label", "死亡豁免原骰的最低值");
+        line.body.append(element("span", "user-content-choice-text", "原骰低於"), row.extra.minimum, element("span", "user-content-choice-text", "時算這個數字"));
+        panel.append(line.line, fieldMessages.get(row.extra.minimum));
+      }
+      // 移動：游泳、攀爬、飛行各選「無／等於步行速度／指定呎數」，飛行可勾懸停；步行至少幾呎（選填）。
+      if (key === "movement") {
+        const movement = isPlainObject(value) ? value : {};
+        row.extra.modes = {};
+        Object.entries(MOVEMENT_MODES).forEach(([mode, label]) => {
+          const current = movement[mode];
+          const kind = current === undefined ? "" : current === "speed" ? "speed" : "feet";
+          const line = compactLine(label);
+          const select = selectInput(`${prefix}-grant-movement-${mode}-${index}`, [["", "無"], ["speed", "等於步行速度"], ["feet", "指定呎數"]], kind);
+          select.setAttribute("aria-label", `${label}速度`);
+          const feet = numberInput(`${prefix}-grant-movement-${mode}-feet-${index}`, Number.isInteger(current) ? current : 30, FEET_MIN, FEET_MAX);
+          feet.step = "5";
+          feet.setAttribute("aria-label", `${label}速度幾呎`);
+          const unit = element("span", "user-content-choice-text", "呎");
+          line.body.append(select, feet, unit);
+          const entry = { select, feet, unit };
+          if (mode === "fly") {
+            entry.hover = compactCheck(`${prefix}-grant-movement-hover-${index}`, "hover", movement.hover === true, "可以懸停");
+            line.body.append(entry.hover.label);
+          }
+          panel.append(line.line, fieldMessages.get(feet));
+          select.addEventListener("change", () => row.syncMode());
+          row.extra.modes[mode] = entry;
+        });
+        const minimumLine = compactLine("步行至少");
+        row.extra.walkMinimum = numberInput(`${prefix}-grant-movement-minimum-${index}`, Number.isInteger(movement.minimum) ? movement.minimum : "", FEET_MIN, FEET_MAX);
+        row.extra.walkMinimum.step = "5";
+        row.extra.walkMinimum.setAttribute("aria-label", "步行速度至少幾呎");
+        minimumLine.body.append(row.extra.walkMinimum, element("span", "user-content-choice-text", "呎（選填；原本較快時用原本的）"));
+        panel.append(minimumLine.line, fieldMessages.get(row.extra.walkMinimum));
+        row.extra.modes.swim.select.setAttribute("aria-describedby", message.id);
+        fieldMessages.set(row.extra.modes.swim.select, message);
+      }
+      if (row.count) panel.append(fieldMessages.get(row.count));
+      panel.append(message);
+      element_.append(head, panel);
+      row.syncMode = () => {
+        const mode = row.mode?.value || modes[0] || "";
+        if (row.checksHead) row.checksHead.textContent = mode === "fixed" || !modes.length ? "項目" : "從";
+        if (row.count && key !== "tools" && !mixed) countWrap.hidden = mode === "fixed";
+        // 玩家選 0 項時，「從」那一行收起。
+        if (row.fromLine) row.fromLine.line.hidden = Number(row.count.value || 0) === 0;
+        syncRepeatNote();
+        if (row.extra.either) row.extra.either.label.closest(".user-content-line").hidden = mode !== "sheet";
+        // 移動：選「指定呎數」才出呎數框；飛行選了才能勾懸停。
+        Object.entries(row.extra.modes || {}).forEach(([mode, entry]) => {
+          entry.feet.hidden = entry.select.value !== "feet";
+          entry.unit.hidden = entry.feet.hidden;
+          if (entry.hover) {
+            entry.hover.input.disabled = !entry.select.value;
+            if (!entry.select.value) entry.hover.input.checked = false;
+          }
+        });
+        if (row.extra.note) {
+          const [dice, freeHands] = [row.extra.dice, row.extra.freeHands].map(select => UNARMED_STRIKE_DICE.indexOf(select.value));
+          row.extra.note.hidden = !(dice >= 0 && freeHands >= 0 && freeHands <= dice);
+        }
+      };
+      row.mode?.addEventListener("change", () => {
+        // 換到玩家選／技能頁勾時，什麼都沒勾就先全部勾上（預設全部）；換回固定時全部勾著就清空。
+        const checked = row.checks.filter(check => check.checked).length;
+        if (row.mode.value !== "fixed" && !checked) row.checks.forEach(check => { check.checked = true; });
+        else if (row.mode.value === "fixed" && checked === row.checks.length) row.checks.forEach(check => { check.checked = false; });
+        row.syncMode();
+      });
+      [row.extra.dice, row.extra.freeHands].filter(Boolean).forEach(select => select.addEventListener("change", row.syncMode));
+      // 摘要；還沒設定時寫「還沒設定」（不用全形括號，開頭才會和其他行的摘要對齊）。
+      function refreshSummary() {
+        const text = describeGrantRow(row);
+        summary.textContent = text || "還沒設定";
+        summary.classList.toggle("user-content-grant__summary--empty", !text);
+      }
+      const setExpanded = open => {
+        panel.hidden = !open;
+        edit.setAttribute("aria-expanded", String(open));
+        element_.classList.toggle("is-open", open);
+        refreshSummary();
+      };
+      edit.addEventListener("click", () => {
+        setExpanded(panel.hidden);
+        if (!panel.hidden) (row.mode || row.count || row.checks[0] || panel.querySelector("input, select"))?.focus();
+      });
+      grantExpanders.set(element_, () => setExpanded(true));
+      row.refreshSummary = () => refreshSummary();
+      remove.addEventListener("click", () => {
+        grantRows = grantRows.filter(other => other !== row);
+        element_.remove();
+        syncGrantMenu();
+        syncRepeatNote();
+        grantMenu.focus();
+      });
+      // 依「新增給予」選單的順序排。
+      const order = Object.keys(GRANT_ITEMS);
+      const next = grantRows.find(other => order.indexOf(other.key) > order.indexOf(key));
+      grantList.insertBefore(element_, next?.element || null);
+      grantRows.push(row);
+      row.syncMode();
+      setExpanded(expanded);
+      syncGrantMenu();
+      if (expanded) (row.mode || row.count || row.checks[0] || panel.querySelector("input, select"))?.focus();
+    }
+
+    /**
+     * 讀一行給予，回傳 grants 的那幾個鍵（{ saves: [...] }、{ weapons, improvisedWeapons, weaponMastery } 等）；
+     * flag 有給時檢查並標出錯誤（儲存時），沒給時寬鬆讀（收起時的摘要）。
+     */
+    function readGrantRow(row, flag = null) {
+      const key = row.key;
+      const mode = row.mode?.value || GRANT_ITEMS[key].modes[0] || "fixed";
+      const checked = row.checks.filter(check => check.checked).map(check => check.value);
+      const count = row.count ? Number(row.count.value) : 0;
+      if (key === "tools") {
+        if (!Number.isInteger(count) || count < 1 || count > PROFICIENCY_GRANT_MAX) {
+          flag?.(`請填 1～${PROFICIENCY_GRANT_MAX}。`, row.count);
+          return {};
+        }
+        return { tools: count };
+      }
+      if (key === "weapons") {
+        const mastery = Number(row.extra.mastery.value || 0);
+        const result = {};
+        const weapons = extrasOf(grants0.weapons, WEAPON_GRANT_KEYS);
+        const categories = row.extra.categories.filter(check => check.checked).map(check => check.value);
+        const items = row.extra.items.values;
+        const groups = row.extra.propertyGroups.flatMap(entry => {
+          const properties = entry.checks.filter(check => check.checked).map(check => check.value);
+          if (!properties.length) {
+            flag?.("每一組至少勾一種屬性（不要的那組按 ✕ 刪掉）。", entry.checks[0]);
+            return [];
+          }
+          return [{ categories: entry.category.value === "both" ? ["simple", "martial"] : [entry.category.value], properties }];
+        });
+        if (categories.length) weapons.categories = categories;
+        if (items.length) weapons.items = items;
+        if (groups.length) weapons.withProperty = groups;
+        if (WEAPON_GRANT_KEYS.some(name => weapons[name])) result.weapons = weapons;
+        if (!Number.isInteger(mastery) || mastery < 0 || mastery > PROFICIENCY_GRANT_MAX) flag?.(`武器精通請填 0～${PROFICIENCY_GRANT_MAX}。`, row.extra.mastery);
+        else if (mastery) result.weaponMastery = mastery;
+        if (!Object.keys(result).length && !row.extra.propertyGroups.length) flag?.("請至少勾一項、指定武器或填精通幾種。", row.extra.categories[0]);
+        return result;
+      }
+      if (key === "armor") {
+        const items = row.extra.armorItems.values;
+        if (!checked.length && !items.length) {
+          flag?.("請至少勾一項或指定一件護甲。", row.checks[0]);
+          return {};
+        }
+        return { ...(checked.length ? { armor: checked } : {}), ...(items.length ? { armorItems: items } : {}) };
+      }
+      const feetValue = (input, required) => {
+        const text = String(input.value).trim();
+        if (!text && !required) return undefined;
+        const feet = Number(text);
+        if (!isFeet(feet)) {
+          flag?.(`請填 ${FEET_MIN}～${FEET_MAX}，5 的倍數。`, input);
+          return null;
+        }
+        return feet;
+      };
+      if (key === "darkvision") {
+        const feet = feetValue(row.extra.feet, true);
+        return Number.isInteger(feet) ? { darkvision: feet } : {};
+      }
+      if (key === "deathSaveMinimum") {
+        const minimum = Number(row.extra.minimum.value);
+        if (!Number.isInteger(minimum) || minimum < DEATH_SAVE_MINIMUM.min || minimum > DEATH_SAVE_MINIMUM.max) {
+          flag?.(`請填 ${DEATH_SAVE_MINIMUM.min}～${DEATH_SAVE_MINIMUM.max}。`, row.extra.minimum);
+          return {};
+        }
+        return { deathSaveMinimum: minimum };
+      }
+      if (key === "movement") {
+        const movement = extrasOf(grants0.movement, MOVEMENT_KEYS);
+        Object.entries(row.extra.modes).forEach(([mode, entry]) => {
+          if (entry.select.value === "speed") movement[mode] = "speed";
+          else if (entry.select.value === "feet") {
+            const feet = feetValue(entry.feet, true);
+            if (Number.isInteger(feet)) movement[mode] = feet;
+          }
+          if (entry.hover?.input.checked && movement[mode] !== undefined) movement.hover = true;
+        });
+        const minimum = feetValue(row.extra.walkMinimum, false);
+        if (Number.isInteger(minimum)) movement.minimum = minimum;
+        const set = Object.keys(movement).filter(name => MOVEMENT_KEYS.includes(name) && name !== "hover");
+        if (!set.length) {
+          if (Object.values(row.extra.modes).every(entry => !entry.select.value) && !String(row.extra.walkMinimum.value).trim()) {
+            flag?.("請至少設定一種移動方式。", row.extra.modes.swim.select);
+          }
+          return {};
+        }
+        return { movement };
+      }
+      if (key === "unarmedStrike") {
+        const [dice, freeHandsDice] = [row.extra.dice.value, row.extra.freeHands.value];
+        const type = row.extra.type.value === "bludgeoning" ? "" : row.extra.type.value;
+        const ability = row.extra.ability.value === "str" ? "" : row.extra.ability.value;
+        if (!dice && !freeHandsDice && !type && !ability) {
+          flag?.("請選骰子，或改類型、屬性。", row.extra.dice);
+          return {};
+        }
+        return { unarmedStrike: { ...extrasOf(grants0.unarmedStrike, ["dice", "freeHandsDice", "type", "ability"]), ...(dice ? { dice } : {}),
+          ...(freeHandsDice ? { freeHandsDice } : {}), ...(type ? { type } : {}), ...(ability ? { ability } : {}) } };
+      }
+      if (mode === "mixed") {
+        const fromChecked = row.fromChecks.filter(check => check.checked && !check.disabled).map(check => check.value);
+        if (!Number.isInteger(count) || count < 0 || count > 18) {
+          flag?.("請填 0～18。", row.count);
+          return checked.length ? { [key]: checked } : {};
+        }
+        if (!count) {
+          if (!checked.length) flag?.("固定或玩家選，至少要填一個。", row.checks[0]);
+          return checked.length ? { [key]: checked } : {};
+        }
+        if (!fromChecked.length) {
+          flag?.("請至少勾一項給玩家選。", row.fromChecks[0]);
+          return checked.length ? { [key]: checked } : {};
+        }
+        if (count > fromChecked.length) {
+          flag?.(fromChecked.length > 1 ? `請填 0～${fromChecked.length}。` : "請填 0 或 1。", row.count);
+          if (!flag) return checked.length ? { [key]: checked } : {};
+        }
+        const range = row.fromChecks.filter(check => !check.disabled).length;
+        return { [key]: { ...extrasOf(row.extras, ["fixed"]), ...(checked.length ? { fixed: checked } : {}), choose: count,
+          ...(fromChecked.length < range ? { from: fromChecked } : {}) } };
+      }
+      if (!checked.length) {
+        flag?.("請至少勾一項。", row.checks[0]);
+        return {};
+      }
+      if (mode === "fixed") return { [key]: checked };
+      const size = checked.length;
+      if (!Number.isInteger(count) || count < 1 || count > size) {
+        flag?.(size > 1 ? `請填 1～${size}。` : "請填 1。", row.count);
+        if (!flag) return {};
+      }
+      return { [key]: { ...row.extras, choose: count, ...(size < row.checks.length ? { from: checked } : {}),
+        ...(mode === "sheet" && row.extra.either?.input.checked ? { expertiseIfProficient: true } : {}) } };
+    }
+    // 收起時的一行摘要（和角色卡「給予：」同一套文字）。
+    const describeGrantRow = row => {
+      const value = readGrantRow(row);
+      // 左邊已經寫了項目名稱，摘要拿掉開頭的「豁免熟練：」這類字頭。
+      return Object.keys(value).length ? grantItemText(row.key, value, [], { abilityMax: abilityMax() }).replace(/^[^：（]+：/u, "") : "";
+    };
+
+    // 既有的給予各一行（收起）。
+    Object.keys(GRANT_ITEMS).forEach(key => {
+      if (key === "weapons") {
+        if (["weapons", "improvisedWeapons", "weaponMastery"].some(name => grants0[name] !== undefined)) {
+          addGrantRow(key, { weapons: grants0.weapons, improvisedWeapons: grants0.improvisedWeapons, weaponMastery: grants0.weaponMastery });
+        }
+      } else if (key === "armor") {
+        if (grants0.armor !== undefined || grants0.armorItems !== undefined) addGrantRow(key, { armor: grants0.armor || [], armorItems: grants0.armorItems || [] });
+      } else if (grants0[key] !== undefined) addGrantRow(key, grants0[key]);
+    });
+    return {
+      box: grantBox,
+      showGrantLine: showGrantLine.input,
+      syncRepeatNote,
+      refreshSummaries: () => grantRows.forEach(row => row.refreshSummary()),
+      keys: () => grantRows.map(row => row.key),
+      // 只讀畫面上有的那幾行；這一版不認得的鍵原樣留著（existing 是原本的 grants）。
+      read(flag, existing) {
+        const grants = extrasOf(existing, GRANT_KEYS);
+        grantRows.forEach(row => Object.assign(grants, readGrantRow(row, flag)));
+        return grants;
+      }
+    };
+  }
+
   async function openFeatEditor(featId = null, trigger = null) {
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = featId ? state.feats.find(feat => feat.id === featId) || null : null;
@@ -2638,617 +3279,14 @@
       prerequisiteNote.hidden = allowed;
     }
 
-    // ── 給予與選擇：「＋新增給予」「＋新增選擇」逐項加，畫面只出現加過的項目；小型控制項（.user-content-compact），子職能力、種族特質沿用同一套 ──
-    const compactCheck = (id, value, checked, text) => {
-      const label = element("label", "user-content-tick");
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.id = id;
-      input.value = value;
-      input.checked = checked;
-      input.dataset.stateTransient = "true";
-      label.append(input, document.createTextNode(text));
-      return { label, input };
-    };
-    // 「標籤｜控制項」一行；控制項放不下時換行。
-    const compactLine = (labelText, ...items) => {
-      const line = element("div", "user-content-line");
-      const head = element("span", "user-content-line__label", labelText);
-      const body = element("div", "user-content-line__body");
-      body.append(...items);
-      line.append(head, body);
-      return { line, body, head };
-    };
-    function stripText(text) {
-      return String(text).replace(TEXT_CONTROL_CHARS_GLOBAL, "");
-    }
-    // 「＋新增…」下拉：第一項是提示，已經加過的項目停用（變灰）；選了就加一行，下拉回到提示。
-    const addSelect = (id, placeholder, entries, onPick) => {
-      const select = selectInput(id, [["", placeholder], ...entries], "");
-      select.classList.add("user-content-add-select");
-      select.addEventListener("change", () => {
-        const value = select.value;
-        select.value = "";
-        if (value) onPick(value);
-      });
-      return select;
-    };
-    // 錯誤時把那一行展開（勾選清單收起時看不到錯誤欄位）。
-    const expanders = new WeakMap();
-
-    // ── 給予 ──
-    const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
-    grantBox.appendChild(element("legend", "", "給予（選填）"));
-    const grantList = element("div", "user-content-grant-list");
-    const grants0 = draft.grants || {};
-    let grantRows = [];
-    const grantMenu = addSelect("user-feat-grant-add", "＋ 新增給予", Object.entries(GRANT_ITEMS).map(([key, item]) => [key, item.label]),
-      key => addGrantRow(key, null, true));
-    const syncGrantMenu = () => Array.from(grantMenu.options).forEach(option => {
-      option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
-    });
-    // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
-    const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
-    repeatNote.hidden = true;
-    const hasFixedGrant = row => {
-      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum"].includes(row.key)) return true;
-      if (row.key === "weapons") return row.extra.categories.some(check => check.checked) || row.extra.items.values.length > 0
-        || row.extra.propertyGroups.length > 0;
-      if (["abilityIncrease", "tools"].includes(row.key)) return false;
-      const mode = row.mode?.value || GRANT_ITEMS[row.key].modes[0];
-      return (mode === "fixed" || mode === "mixed") && row.checks.some(check => check.checked);
-    };
-    function syncRepeatNote() {
-      repeatNote.hidden = !(fields.repeatable.checked && grantRows.some(hasFixedGrant));
-    }
-    grantBox.addEventListener("change", syncRepeatNote);
-    fields.repeatable.addEventListener("change", syncRepeatNote);
+    // ── 給予（共用元件 createGrantEditor）──
+    const grantEditor = createGrantEditor({ prefix: "user-feat", nextIndex: () => ++fieldSequence, grants0: draft.grants || {}, hideGrantLine: draft.hideGrantLine === true,
+      isRepeatable: () => fields.repeatable.checked, abilityMax: () => abilityMaxForType(fields.type.value) });
+    const grantBox = grantEditor.box;
+    fields.showGrantLine = grantEditor.showGrantLine;
+    fields.repeatable.addEventListener("change", grantEditor.syncRepeatNote);
     // 換類別：屬性+1 的上限（傳奇恩惠 30）跟著變。
-    fields.type.addEventListener("change", () => grantRows.forEach(row => row.refreshSummary()));
-    // 角色卡專長說明要不要顯示「給予：」那一行（預設顯示；不顯示時作品寫 hideGrantLine: true）。編輯視窗內的摘要不受影響。
-    const showGrantLine = choice("checkbox", { id: "user-feat-show-grant-line", checked: draft.hideGrantLine !== true, text: "在角色卡顯示「給予」那一行" });
-    fields.showGrantLine = showGrantLine.input;
-    grantBox.append(grantList, repeatNote, grantMenu,
-      element("p", "user-content-note", "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢} 會換成給的值。"),
-      showGrantLine.row);
-    const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
-    // 每一項勾選清單的選項：[[值, 文字]]。
-    const grantOptions = key => key === "armor" ? Object.entries(ARMOR_GRANTS)
-      : GRANT_ITEMS[key].universe ? GRANT_ITEMS[key].universe().map(value => [value, key === "advantage" ? value : grantValueLabel(key, value)]) : [];
-
-    // 「指定武器／護甲」：已選的是小方塊（✕ 移除），「＋ 加入…」下拉加一項（已選的停用）；值另存在一個隱藏欄位，有沒有改過的比對讀它。
-    // groups：[[分組名稱, [[值, 文字]…]]…]；沒有可選的時下拉停用並寫 emptyText。
-    function itemPicker(id, placeholder, groups, values, emptyText, ariaLabel) {
-      const list = element("span", "user-content-pick-list");
-      const store = document.createElement("input");
-      store.type = "hidden";
-      store.id = id;
-      store.dataset.stateTransient = "true";
-      const select = document.createElement("select");
-      select.id = `${id}-add`;
-      select.dataset.stateTransient = "true";
-      select.className = "user-content-add-select";
-      select.setAttribute("aria-label", ariaLabel);
-      const entries = groups.flatMap(([, options]) => options);
-      select.appendChild(new Option(entries.length ? placeholder : emptyText, ""));
-      groups.forEach(([label, options]) => {
-        const group = document.createElement("optgroup");
-        group.label = label;
-        options.forEach(([optionValue, text]) => group.appendChild(new Option(text, optionValue)));
-        select.appendChild(group);
-      });
-      select.disabled = !entries.length;
-      const labelOf = item => entries.find(([optionValue]) => optionValue === item)?.[1] || equipmentItemLabel(item);
-      let current = [...values];
-      const render = () => {
-        store.value = JSON.stringify(current);
-        list.replaceChildren(...current.map(item => {
-          const chip = element("span", "user-content-pick-chip", labelOf(item));
-          const remove = element("button", "", "✕");
-          remove.type = "button";
-          remove.setAttribute("aria-label", `移除${labelOf(item)}`);
-          remove.addEventListener("click", () => {
-            current = current.filter(other => other !== item);
-            render();
-            select.focus();
-          });
-          chip.appendChild(remove);
-          return chip;
-        }));
-        Array.from(select.options).forEach(option => { if (option.value) option.disabled = current.includes(option.value); });
-      };
-      select.addEventListener("change", () => {
-        if (select.value && !current.includes(select.value) && current.length < EQUIPMENT_ITEM_MAX) current.push(select.value);
-        select.value = "";
-        render();
-      });
-      render();
-      return { nodes: [list, select, store], select, get values() { return [...current]; } };
-    }
-
-    // 指定武器的選項：內建武器依分類與近戰／遠程分組（含特殊武器）；自訂武器第 6 步接上。
-    const WEAPON_PICK_GROUPS = Object.freeze([["simple", "melee", "簡易近戰"], ["simple", "ranged", "簡易遠程"], ["martial", "melee", "軍用近戰"],
-      ["martial", "ranged", "軍用遠程"], ["special", "melee", "特殊"], ["special", "ranged", "特殊（遠程）"]]);
-    const weaponPickGroups = () => {
-      const definitions = Array.isArray(globalScope.EQUIPMENT_WEAPON_DEFINITIONS) ? globalScope.EQUIPMENT_WEAPON_DEFINITIONS : [];
-      return WEAPON_PICK_GROUPS.map(([category, kind, label]) => [label, definitions
-        .filter(weapon => weapon.category === category && weapon.kind === kind).map(weapon => [weapon.name, weapon.name])])
-        .filter(([, options]) => options.length);
-    };
-    // 指定護甲的選項：只列特殊護甲（規劃 21.1；內建沒有，第 6 步的自訂特殊護甲接上）。
-    const armorPickGroups = () => {
-      const names = specialArmorNames() || [];
-      return names.length ? [["特殊護甲", names.map(name => [name, name])]] : [];
-    };
-
-    // value：既有的設定（grants 的那一項；武器是 { weapons, improvisedWeapons, weaponMastery }，護甲是 { armor, armorItems }）；null 為新加的。
-    function addGrantRow(key, value = null, expanded = false) {
-      const armorItems0 = key === "armor" && isPlainObject(value) ? value.armorItems || [] : [];
-      if (key === "armor" && isPlainObject(value)) value = value.armor || [];
-      const index = ++fieldSequence;
-      const item = GRANT_ITEMS[key];
-      const element_ = element("div", "user-content-grant");
-      element_.dataset.grant = key;
-      const head = element("div", "user-content-grant__head");
-      const title = element("span", "user-content-grant__title", item.label);
-      const summary = element("span", "user-content-grant__summary");
-      const edit = element("button", "user-content-icon-button", "✎");
-      edit.type = "button";
-      edit.setAttribute("aria-label", `編輯${item.label}`);
-      const remove = element("button", "user-content-icon-button", "✕");
-      remove.type = "button";
-      remove.setAttribute("aria-label", `刪除${item.label}`);
-      head.append(title, summary, edit, remove);
-      const panel = element("div", "user-content-grant__panel");
-      panel.id = `user-feat-grant-panel-${index}`;
-      edit.setAttribute("aria-controls", panel.id);
-      const row = { key, element: element_, summary, panel, edit, mode: null, count: null, checks: [], extra: {},
-        extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement"].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
-      const message = element("p", "user-content-field-message");
-      message.id = `user-feat-grant-${index}-message`;
-      message.hidden = true;
-      // 模式（只列這一項能用的）與「選［N］項」。
-      const modes = item.modes;
-      const initialMode = Array.isArray(value) ? "fixed" : isPlainObject(value) && modes.includes("choose") ? "choose"
-        : isPlainObject(value) && modes.includes("sheet") ? "sheet" : modes.includes("fixed") || !modes.length ? "fixed" : modes[0];
-      if (modes.length > 1) {
-        row.mode = selectInput(`user-feat-grant-mode-${index}`, modes.map(mode => [mode, MODE_LABELS[mode]]), initialMode);
-        row.mode.setAttribute("aria-label", `${item.label}的方式`);
-      }
-      // 豁免、抗性、優勢（mixed）：一行裡可以同時有「固定」與「玩家選 N 項」（0 是不選），玩家選的範圍不含固定已勾的。
-      const mixed = modes.includes("mixed");
-      const countValue = key === "tools" ? value || 1 : mixed ? (Array.isArray(value) ? 0 : value?.choose ?? 1) : isPlainObject(value) ? value.choose || 1 : 1;
-      if (modes.some(mode => mode !== "fixed") || key === "tools") {
-        row.count = numberInput(`user-feat-grant-count-${index}`, countValue, mixed ? 0 : 1, 18);
-        row.count.setAttribute("aria-label", key === "tools" ? "幾項工具" : mixed ? "玩家選幾項（0 是不選）" : "選幾項");
-      }
-      const countWrap = element("span", "user-content-group__count");
-      if (row.count) {
-        countWrap.append(element("span", "user-content-choice-text", key === "tools" ? "任選" : "擇"), row.count,
-          element("span", "user-content-choice-text", mixed ? "項（0 是不選）" : "項"));
-      }
-      const modeLine = compactLine(mixed ? "玩家選" : "方式");
-      if (row.mode) modeLine.body.append(row.mode);
-      if (row.count) modeLine.body.append(countWrap);
-      const options = grantOptions(key);
-      if (mixed) {
-        const fixed = fixedPart(value);
-        const from = isPlainObject(value) && value.from ? value.from : null;
-        const list = (prefix, isChecked) => {
-          const wrap = element("div", "user-content-ticks");
-          const inputs = options.map(([optionValue, text]) => {
-            const check = compactCheck(`user-feat-grant-${key}-${prefix}-${index}-${optionValue}`, optionValue, isChecked(optionValue), text);
-            wrap.appendChild(check.label);
-            return check.input;
-          });
-          return { wrap, inputs };
-        };
-        const fixedList = list("fixed", optionValue => fixed.includes(optionValue));
-        const fromList = list("from", optionValue => !fixed.includes(optionValue) && (from ? from.includes(optionValue) : true));
-        row.checks = fixedList.inputs;
-        row.fromChecks = fromList.inputs;
-        const fixedLine = compactLine("固定", fixedList.wrap);
-        row.fromLine = compactLine("從", fromList.wrap);
-        panel.append(fixedLine.line, modeLine.line, row.fromLine.line);
-        row.checks[0].setAttribute("aria-describedby", message.id);
-        fieldMessages.set(row.checks[0], message);
-        const fromMessage = element("p", "user-content-field-message");
-        fromMessage.id = `user-feat-grant-${index}-from-message`;
-        fromMessage.hidden = true;
-        row.fromChecks[0].setAttribute("aria-describedby", fromMessage.id);
-        fieldMessages.set(row.fromChecks[0], fromMessage);
-        panel.append(fromMessage);
-        // 固定已勾的值不能再給玩家選：那一格停用並取消勾選；取消固定時，因為被固定佔用才拿掉的放回可選範圍
-        // （原本是「全部可選」的話就回到全部）。讀進來時固定的值，在可選範圍是「全部」時也算被佔用的。
-        row.fromChecks.forEach((target, optionIndex) => {
-          if (row.checks[optionIndex].checked && !from) target.dataset.heldByFixed = "true";
-        });
-        row.syncFixed = () => row.checks.forEach((check, optionIndex) => {
-          const target = row.fromChecks[optionIndex];
-          if (check.checked && !target.disabled) {
-            if (target.checked) target.dataset.heldByFixed = "true";
-            target.checked = false;
-          } else if (!check.checked && target.disabled && target.dataset.heldByFixed === "true") {
-            target.checked = true;
-            delete target.dataset.heldByFixed;
-          }
-          target.disabled = check.checked;
-        });
-        row.checks.forEach(check => check.addEventListener("change", () => { row.syncFixed(); row.syncMode(); }));
-        row.count.addEventListener("input", () => row.syncMode());
-        row.syncFixed();
-      } else if (row.mode || row.count) panel.append(modeLine.line);
-      // 勾選清單：固定時是給的項目，玩家選／技能頁勾時是「從哪些」。
-      if (options.length && !mixed) {
-        const selected = Array.isArray(value) ? value : isPlainObject(value) ? value.from || options.map(([option]) => option) : null;
-        const checksLine = compactLine("");
-        row.checksHead = checksLine.head;
-        const wrap = element("div", "user-content-ticks");
-        row.checks = options.map(([optionValue, text]) => {
-          const check = compactCheck(`user-feat-grant-${key}-${index}-${optionValue}`, optionValue,
-            selected ? selected.includes(optionValue) : initialMode !== "fixed", text);
-          wrap.appendChild(check.label);
-          return check.input;
-        });
-        checksLine.body.appendChild(wrap);
-        panel.append(checksLine.line);
-        row.checks[0].setAttribute("aria-describedby", message.id);
-        fieldMessages.set(row.checks[0], message);
-      }
-      if (key === "skills") {
-        row.extra.either = compactCheck(`user-feat-grant-either-${index}`, "either", value?.expertiseIfProficient === true, "已熟練改專精");
-        panel.append(compactLine("", row.extra.either.label).line);
-      }
-      // 武器（規劃 20.2）：分類多選、指定武器、有某些屬性的某分類武器（可以加好幾組），三種寫法取聯集；精通 N 種。
-      if (key === "weapons") {
-        const weapons = value?.weapons || {};
-        const categories = new Set([...(weapons.categories || []), ...(value?.improvisedWeapons ? ["improvised"] : [])]);
-        const categoryLine = compactLine("分類");
-        row.extra.categories = Object.entries(WEAPON_CATEGORIES).map(([id, text]) => {
-          const check = compactCheck(id === "improvised" ? `user-feat-grant-improvised-${index}` : `user-feat-grant-weapon-${id}-${index}`, id, categories.has(id), text);
-          categoryLine.body.appendChild(check.label);
-          check.input.addEventListener("change", () => syncRepeatNote());
-          return check.input;
-        });
-        row.extra.items = itemPicker(`user-feat-grant-weapon-items-${index}`, "＋ 加入武器", weaponPickGroups(), weapons.items || [], "（沒有武器資料）", "加入指定武器");
-        const itemLine = compactLine("指定武器", ...row.extra.items.nodes);
-        // 有屬性的：每組「［簡易｜軍用｜簡易或軍用］武器中有［屬性…］（任一即可）✕」，「＋ 再加一組」最多 WITH_PROPERTY_MAX 組。
-        const propertyLine = compactLine("有屬性的");
-        const groupsWrap = element("div", "user-content-prop-groups");
-        const addGroupButton = element("button", "user-content-add", "＋ 再加一組");
-        addGroupButton.type = "button";
-        row.extra.propertyGroups = [];
-        const syncGroupButton = () => { addGroupButton.hidden = row.extra.propertyGroups.length >= WITH_PROPERTY_MAX; };
-        const addPropertyGroup = (group = null) => {
-          const n = ++fieldSequence;
-          const box = element("div", "user-content-prop-group");
-          const categoryValue = group ? (group.categories.length > 1 ? "both" : group.categories[0]) : "martial";
-          const category = selectInput(`user-feat-grant-weapon-prop-category-${n}`, [["simple", "簡易"], ["martial", "軍用"], ["both", "簡易或軍用"]], categoryValue);
-          category.setAttribute("aria-label", "武器分類");
-          const checks = weaponProperties().map(([id, text]) => compactCheck(`user-feat-grant-weapon-prop-${n}-${id}`, id, Boolean(group?.properties?.includes(id)), text));
-          const removeGroup = element("button", "user-content-icon-button", "✕");
-          removeGroup.type = "button";
-          removeGroup.setAttribute("aria-label", "刪除這一組屬性");
-          box.append(category, element("span", "user-content-choice-text", "武器中有"), ...checks.map(check => check.label),
-            element("span", "user-content-choice-text", "（任一即可）"), removeGroup, attachFieldMessage(checks[0].input));
-          const entry = { box, category, checks: checks.map(check => check.input) };
-          removeGroup.addEventListener("click", () => {
-            row.extra.propertyGroups = row.extra.propertyGroups.filter(other => other !== entry);
-            box.remove();
-            syncGroupButton();
-            syncRepeatNote();
-            addGroupButton.focus();
-          });
-          groupsWrap.appendChild(box);
-          row.extra.propertyGroups.push(entry);
-          syncGroupButton();
-          syncRepeatNote();
-          return entry;
-        };
-        (weapons.withProperty || []).forEach(group => addPropertyGroup(group));
-        addGroupButton.addEventListener("click", () => addPropertyGroup().category.focus());
-        propertyLine.body.append(groupsWrap, addGroupButton);
-        row.extra.mastery = numberInput(`user-feat-grant-weaponMastery-${index}`, value?.weaponMastery || 0, 0, PROFICIENCY_GRANT_MAX);
-        row.extra.mastery.setAttribute("aria-label", "精通幾種武器");
-        const masteryLine = compactLine("精通");
-        masteryLine.body.append(row.extra.mastery, element("span", "user-content-choice-text", "種（角色卡上選武器）"));
-        const note = element("p", "user-content-note", "三種寫法可以一起用，合起來算。特殊武器只有勾「特殊武器」或指定時才熟練，也只有熟練才會出現在主手、副手下拉；職業的軍用熟練不包含特殊。");
-        panel.append(categoryLine.line, itemLine.line, propertyLine.line, masteryLine.line, fieldMessages.get(row.extra.mastery), note);
-        row.extra.categories[0].setAttribute("aria-describedby", message.id);
-        fieldMessages.set(row.extra.categories[0], message);
-      }
-      // 護甲：勾選清單（含特殊護甲）之外，指定護甲只列特殊護甲（規劃 21.1）；內建沒有特殊護甲時下拉停用並說明。
-      if (key === "armor") {
-        const groups = armorPickGroups();
-        row.extra.armorItems = itemPicker(`user-feat-grant-armor-items-${index}`, "＋ 加入護甲", groups, armorItems0, "（還沒有特殊護甲）", "加入指定護甲");
-        const line = compactLine("指定護甲", ...row.extra.armorItems.nodes);
-        if (!groups.length) line.body.append(element("span", "user-content-choice-text user-content-pick-note", "內建沒有特殊護甲；在「自訂內容」做了特殊護甲之後，可以在這裡指定。"));
-        panel.append(line.line);
-      }
-      if (key === "unarmedStrike") {
-        const options = [["", "無"], ...UNARMED_STRIKE_DICE.map(dice => [dice, dice])];
-        const line = compactLine("傷害骰");
-        row.extra.dice = selectInput(`user-feat-grant-unarmed-dice-${index}`, options, value?.dice || (value ? "" : "1d4"));
-        row.extra.dice.setAttribute("aria-label", "徒手打擊傷害骰");
-        row.extra.freeHands = selectInput(`user-feat-grant-unarmed-free-hands-${index}`, options, value?.freeHandsDice || "");
-        row.extra.freeHands.setAttribute("aria-label", "雙手都空時的徒手打擊傷害骰");
-        line.body.append(element("span", "user-content-choice-text", "一般"), row.extra.dice, element("span", "user-content-choice-text", "雙手都空"), row.extra.freeHands);
-        row.extra.note = element("p", "user-content-note", "雙手都空時的骰沒有比一般的大，網站會用比較大的那顆。");
-        // 傷害類型（沒改就是鈍擊）與攻擊用的屬性（規劃 20.6、21.7）。
-        const typeLine = compactLine("類型");
-        row.extra.type = selectInput(`user-feat-grant-unarmed-type-${index}`, UNARMED_DAMAGE_TYPES.map(id => [id, UNARMED_DAMAGE_LABELS[id]]), value?.type || "bludgeoning");
-        row.extra.type.setAttribute("aria-label", "徒手打擊傷害類型");
-        typeLine.body.append(row.extra.type, element("span", "user-content-choice-text", "（沒改就是鈍擊）"));
-        const abilityLine = compactLine("屬性");
-        row.extra.ability = selectInput(`user-feat-grant-unarmed-ability-${index}`, Object.entries(UNARMED_ABILITIES), value?.ability || "str");
-        row.extra.ability.setAttribute("aria-label", "徒手打擊用的屬性");
-        abilityLine.body.append(row.extra.ability);
-        const howTo = element("p", "user-content-note", "角色卡用這個專長的名稱加骰子與類型顯示，例如「天生利爪（1d6 揮砍）」。骰子選「無」就是只改類型或屬性（傷害照舊 1＋屬性）。有兩種以上的徒手攻擊時，玩家在裝備頁選用哪一種。");
-        panel.append(line.line, row.extra.note, typeLine.line, abilityLine.line, howTo);
-        row.extra.dice.setAttribute("aria-describedby", message.id);
-        fieldMessages.set(row.extra.dice, message);
-      }
-      // 黑暗視覺：一個呎數（和其他來源取最大，不相加；「已有就再加 N 呎」第一版不支援，21.10）。
-      if (key === "darkvision") {
-        const line = compactLine("距離");
-        row.extra.feet = numberInput(`user-feat-grant-darkvision-${index}`, Number.isInteger(value) ? value : 60, FEET_MIN, FEET_MAX);
-        row.extra.feet.step = "5";
-        row.extra.feet.setAttribute("aria-label", "黑暗視覺幾呎");
-        line.body.append(row.extra.feet, element("span", "user-content-choice-text", "呎（和種族、魔法物品等取最大，不相加）"));
-        panel.append(line.line, fieldMessages.get(row.extra.feet));
-      }
-      // 死亡豁免：原骰低於 N 時算 N（同魔法物品的癒合護墜）。
-      if (key === "deathSaveMinimum") {
-        const line = compactLine("最低值");
-        row.extra.minimum = numberInput(`user-feat-grant-death-save-${index}`, Number.isInteger(value) ? value : 10, DEATH_SAVE_MINIMUM.min, DEATH_SAVE_MINIMUM.max);
-        row.extra.minimum.setAttribute("aria-label", "死亡豁免原骰的最低值");
-        line.body.append(element("span", "user-content-choice-text", "原骰低於"), row.extra.minimum, element("span", "user-content-choice-text", "時算這個數字"));
-        panel.append(line.line, fieldMessages.get(row.extra.minimum));
-      }
-      // 移動：游泳、攀爬、飛行各選「無／等於步行速度／指定呎數」，飛行可勾懸停；步行至少幾呎（選填）。
-      if (key === "movement") {
-        const movement = isPlainObject(value) ? value : {};
-        row.extra.modes = {};
-        Object.entries(MOVEMENT_MODES).forEach(([mode, label]) => {
-          const current = movement[mode];
-          const kind = current === undefined ? "" : current === "speed" ? "speed" : "feet";
-          const line = compactLine(label);
-          const select = selectInput(`user-feat-grant-movement-${mode}-${index}`, [["", "無"], ["speed", "等於步行速度"], ["feet", "指定呎數"]], kind);
-          select.setAttribute("aria-label", `${label}速度`);
-          const feet = numberInput(`user-feat-grant-movement-${mode}-feet-${index}`, Number.isInteger(current) ? current : 30, FEET_MIN, FEET_MAX);
-          feet.step = "5";
-          feet.setAttribute("aria-label", `${label}速度幾呎`);
-          const unit = element("span", "user-content-choice-text", "呎");
-          line.body.append(select, feet, unit);
-          const entry = { select, feet, unit };
-          if (mode === "fly") {
-            entry.hover = compactCheck(`user-feat-grant-movement-hover-${index}`, "hover", movement.hover === true, "可以懸停");
-            line.body.append(entry.hover.label);
-          }
-          panel.append(line.line, fieldMessages.get(feet));
-          select.addEventListener("change", () => row.syncMode());
-          row.extra.modes[mode] = entry;
-        });
-        const minimumLine = compactLine("步行至少");
-        row.extra.walkMinimum = numberInput(`user-feat-grant-movement-minimum-${index}`, Number.isInteger(movement.minimum) ? movement.minimum : "", FEET_MIN, FEET_MAX);
-        row.extra.walkMinimum.step = "5";
-        row.extra.walkMinimum.setAttribute("aria-label", "步行速度至少幾呎");
-        minimumLine.body.append(row.extra.walkMinimum, element("span", "user-content-choice-text", "呎（選填；原本較快時用原本的）"));
-        panel.append(minimumLine.line, fieldMessages.get(row.extra.walkMinimum));
-        row.extra.modes.swim.select.setAttribute("aria-describedby", message.id);
-        fieldMessages.set(row.extra.modes.swim.select, message);
-      }
-      if (row.count) panel.append(fieldMessages.get(row.count));
-      panel.append(message);
-      element_.append(head, panel);
-      row.syncMode = () => {
-        const mode = row.mode?.value || modes[0] || "";
-        if (row.checksHead) row.checksHead.textContent = mode === "fixed" || !modes.length ? "項目" : "從";
-        if (row.count && key !== "tools" && !mixed) countWrap.hidden = mode === "fixed";
-        // 玩家選 0 項時，「從」那一行收起。
-        if (row.fromLine) row.fromLine.line.hidden = Number(row.count.value || 0) === 0;
-        syncRepeatNote();
-        if (row.extra.either) row.extra.either.label.closest(".user-content-line").hidden = mode !== "sheet";
-        // 移動：選「指定呎數」才出呎數框；飛行選了才能勾懸停。
-        Object.entries(row.extra.modes || {}).forEach(([mode, entry]) => {
-          entry.feet.hidden = entry.select.value !== "feet";
-          entry.unit.hidden = entry.feet.hidden;
-          if (entry.hover) {
-            entry.hover.input.disabled = !entry.select.value;
-            if (!entry.select.value) entry.hover.input.checked = false;
-          }
-        });
-        if (row.extra.note) {
-          const [dice, freeHands] = [row.extra.dice, row.extra.freeHands].map(select => UNARMED_STRIKE_DICE.indexOf(select.value));
-          row.extra.note.hidden = !(dice >= 0 && freeHands >= 0 && freeHands <= dice);
-        }
-      };
-      row.mode?.addEventListener("change", () => {
-        // 換到玩家選／技能頁勾時，什麼都沒勾就先全部勾上（預設全部）；換回固定時全部勾著就清空。
-        const checked = row.checks.filter(check => check.checked).length;
-        if (row.mode.value !== "fixed" && !checked) row.checks.forEach(check => { check.checked = true; });
-        else if (row.mode.value === "fixed" && checked === row.checks.length) row.checks.forEach(check => { check.checked = false; });
-        row.syncMode();
-      });
-      [row.extra.dice, row.extra.freeHands].filter(Boolean).forEach(select => select.addEventListener("change", row.syncMode));
-      // 摘要；還沒設定時寫「還沒設定」（不用全形括號，開頭才會和其他行的摘要對齊）。
-      function refreshSummary() {
-        const text = describeGrantRow(row);
-        summary.textContent = text || "還沒設定";
-        summary.classList.toggle("user-content-grant__summary--empty", !text);
-      }
-      const setExpanded = open => {
-        panel.hidden = !open;
-        edit.setAttribute("aria-expanded", String(open));
-        element_.classList.toggle("is-open", open);
-        refreshSummary();
-      };
-      edit.addEventListener("click", () => {
-        setExpanded(panel.hidden);
-        if (!panel.hidden) (row.mode || row.count || row.checks[0] || panel.querySelector("input, select"))?.focus();
-      });
-      expanders.set(element_, () => setExpanded(true));
-      row.refreshSummary = () => refreshSummary();
-      remove.addEventListener("click", () => {
-        grantRows = grantRows.filter(other => other !== row);
-        element_.remove();
-        syncGrantMenu();
-        syncRepeatNote();
-        grantMenu.focus();
-      });
-      // 依「新增給予」選單的順序排。
-      const order = Object.keys(GRANT_ITEMS);
-      const next = grantRows.find(other => order.indexOf(other.key) > order.indexOf(key));
-      grantList.insertBefore(element_, next?.element || null);
-      grantRows.push(row);
-      row.syncMode();
-      setExpanded(expanded);
-      syncGrantMenu();
-      if (expanded) (row.mode || row.count || row.checks[0] || panel.querySelector("input, select"))?.focus();
-    }
-
-    /**
-     * 讀一行給予，回傳 grants 的那幾個鍵（{ saves: [...] }、{ weapons, improvisedWeapons, weaponMastery } 等）；
-     * flag 有給時檢查並標出錯誤（儲存時），沒給時寬鬆讀（收起時的摘要）。
-     */
-    function readGrantRow(row, flag = null) {
-      const key = row.key;
-      const mode = row.mode?.value || GRANT_ITEMS[key].modes[0] || "fixed";
-      const checked = row.checks.filter(check => check.checked).map(check => check.value);
-      const count = row.count ? Number(row.count.value) : 0;
-      if (key === "tools") {
-        if (!Number.isInteger(count) || count < 1 || count > PROFICIENCY_GRANT_MAX) {
-          flag?.(`請填 1～${PROFICIENCY_GRANT_MAX}。`, row.count);
-          return {};
-        }
-        return { tools: count };
-      }
-      if (key === "weapons") {
-        const mastery = Number(row.extra.mastery.value || 0);
-        const result = {};
-        const weapons = extrasOf(grants0.weapons, WEAPON_GRANT_KEYS);
-        const categories = row.extra.categories.filter(check => check.checked).map(check => check.value);
-        const items = row.extra.items.values;
-        const groups = row.extra.propertyGroups.flatMap(entry => {
-          const properties = entry.checks.filter(check => check.checked).map(check => check.value);
-          if (!properties.length) {
-            flag?.("每一組至少勾一種屬性（不要的那組按 ✕ 刪掉）。", entry.checks[0]);
-            return [];
-          }
-          return [{ categories: entry.category.value === "both" ? ["simple", "martial"] : [entry.category.value], properties }];
-        });
-        if (categories.length) weapons.categories = categories;
-        if (items.length) weapons.items = items;
-        if (groups.length) weapons.withProperty = groups;
-        if (WEAPON_GRANT_KEYS.some(name => weapons[name])) result.weapons = weapons;
-        if (!Number.isInteger(mastery) || mastery < 0 || mastery > PROFICIENCY_GRANT_MAX) flag?.(`武器精通請填 0～${PROFICIENCY_GRANT_MAX}。`, row.extra.mastery);
-        else if (mastery) result.weaponMastery = mastery;
-        if (!Object.keys(result).length && !row.extra.propertyGroups.length) flag?.("請至少勾一項、指定武器或填精通幾種。", row.extra.categories[0]);
-        return result;
-      }
-      if (key === "armor") {
-        const items = row.extra.armorItems.values;
-        if (!checked.length && !items.length) {
-          flag?.("請至少勾一項或指定一件護甲。", row.checks[0]);
-          return {};
-        }
-        return { ...(checked.length ? { armor: checked } : {}), ...(items.length ? { armorItems: items } : {}) };
-      }
-      const feetValue = (input, required) => {
-        const text = String(input.value).trim();
-        if (!text && !required) return undefined;
-        const feet = Number(text);
-        if (!isFeet(feet)) {
-          flag?.(`請填 ${FEET_MIN}～${FEET_MAX}，5 的倍數。`, input);
-          return null;
-        }
-        return feet;
-      };
-      if (key === "darkvision") {
-        const feet = feetValue(row.extra.feet, true);
-        return Number.isInteger(feet) ? { darkvision: feet } : {};
-      }
-      if (key === "deathSaveMinimum") {
-        const minimum = Number(row.extra.minimum.value);
-        if (!Number.isInteger(minimum) || minimum < DEATH_SAVE_MINIMUM.min || minimum > DEATH_SAVE_MINIMUM.max) {
-          flag?.(`請填 ${DEATH_SAVE_MINIMUM.min}～${DEATH_SAVE_MINIMUM.max}。`, row.extra.minimum);
-          return {};
-        }
-        return { deathSaveMinimum: minimum };
-      }
-      if (key === "movement") {
-        const movement = extrasOf(grants0.movement, MOVEMENT_KEYS);
-        Object.entries(row.extra.modes).forEach(([mode, entry]) => {
-          if (entry.select.value === "speed") movement[mode] = "speed";
-          else if (entry.select.value === "feet") {
-            const feet = feetValue(entry.feet, true);
-            if (Number.isInteger(feet)) movement[mode] = feet;
-          }
-          if (entry.hover?.input.checked && movement[mode] !== undefined) movement.hover = true;
-        });
-        const minimum = feetValue(row.extra.walkMinimum, false);
-        if (Number.isInteger(minimum)) movement.minimum = minimum;
-        const set = Object.keys(movement).filter(name => MOVEMENT_KEYS.includes(name) && name !== "hover");
-        if (!set.length) {
-          if (Object.values(row.extra.modes).every(entry => !entry.select.value) && !String(row.extra.walkMinimum.value).trim()) {
-            flag?.("請至少設定一種移動方式。", row.extra.modes.swim.select);
-          }
-          return {};
-        }
-        return { movement };
-      }
-      if (key === "unarmedStrike") {
-        const [dice, freeHandsDice] = [row.extra.dice.value, row.extra.freeHands.value];
-        const type = row.extra.type.value === "bludgeoning" ? "" : row.extra.type.value;
-        const ability = row.extra.ability.value === "str" ? "" : row.extra.ability.value;
-        if (!dice && !freeHandsDice && !type && !ability) {
-          flag?.("請選骰子，或改類型、屬性。", row.extra.dice);
-          return {};
-        }
-        return { unarmedStrike: { ...extrasOf(grants0.unarmedStrike, ["dice", "freeHandsDice", "type", "ability"]), ...(dice ? { dice } : {}),
-          ...(freeHandsDice ? { freeHandsDice } : {}), ...(type ? { type } : {}), ...(ability ? { ability } : {}) } };
-      }
-      if (mode === "mixed") {
-        const fromChecked = row.fromChecks.filter(check => check.checked && !check.disabled).map(check => check.value);
-        if (!Number.isInteger(count) || count < 0 || count > 18) {
-          flag?.("請填 0～18。", row.count);
-          return checked.length ? { [key]: checked } : {};
-        }
-        if (!count) {
-          if (!checked.length) flag?.("固定或玩家選，至少要填一個。", row.checks[0]);
-          return checked.length ? { [key]: checked } : {};
-        }
-        if (!fromChecked.length) {
-          flag?.("請至少勾一項給玩家選。", row.fromChecks[0]);
-          return checked.length ? { [key]: checked } : {};
-        }
-        if (count > fromChecked.length) {
-          flag?.(fromChecked.length > 1 ? `請填 0～${fromChecked.length}。` : "請填 0 或 1。", row.count);
-          if (!flag) return checked.length ? { [key]: checked } : {};
-        }
-        const range = row.fromChecks.filter(check => !check.disabled).length;
-        return { [key]: { ...extrasOf(row.extras, ["fixed"]), ...(checked.length ? { fixed: checked } : {}), choose: count,
-          ...(fromChecked.length < range ? { from: fromChecked } : {}) } };
-      }
-      if (!checked.length) {
-        flag?.("請至少勾一項。", row.checks[0]);
-        return {};
-      }
-      if (mode === "fixed") return { [key]: checked };
-      const size = checked.length;
-      if (!Number.isInteger(count) || count < 1 || count > size) {
-        flag?.(size > 1 ? `請填 1～${size}。` : "請填 1。", row.count);
-        if (!flag) return {};
-      }
-      return { [key]: { ...row.extras, choose: count, ...(size < row.checks.length ? { from: checked } : {}),
-        ...(mode === "sheet" && row.extra.either?.input.checked ? { expertiseIfProficient: true } : {}) } };
-    }
-    // 收起時的一行摘要（和角色卡「給予：」同一套文字）。
-    const describeGrantRow = row => {
-      const value = readGrantRow(row);
-      // 左邊已經寫了項目名稱，摘要拿掉開頭的「豁免熟練：」這類字頭。
-      return Object.keys(value).length ? grantItemText(row.key, value, [], { abilityMax: abilityMaxForType(fields.type.value) }).replace(/^[^：（]+：/u, "") : "";
-    };
+    fields.type.addEventListener("change", grantEditor.refreshSummaries);
 
     // ── 選擇（只存資料，角色卡先不顯示） ──
     const choiceBox = element("fieldset", "user-content-box user-content-compact user-content-choice-box");
@@ -3476,16 +3514,7 @@
     fields.type.addEventListener("change", syncPrerequisite);
     syncPrerequisite();
     syncConditions();
-    // 既有的給予各一行（收起），選擇各一組。
-    Object.keys(GRANT_ITEMS).forEach(key => {
-      if (key === "weapons") {
-        if (["weapons", "improvisedWeapons", "weaponMastery"].some(name => grants0[name] !== undefined)) {
-          addGrantRow(key, { weapons: grants0.weapons, improvisedWeapons: grants0.improvisedWeapons, weaponMastery: grants0.weaponMastery });
-        }
-      } else if (key === "armor") {
-        if (grants0.armor !== undefined || grants0.armorItems !== undefined) addGrantRow(key, { armor: grants0.armor || [], armorItems: grants0.armorItems || [] });
-      } else if (grants0[key] !== undefined) addGrantRow(key, grants0[key]);
-    });
+    // 既有的選擇各一組（既有的給予由 createGrantEditor 加好）。
     (draft.choices || []).forEach(group => addGroupRow(group));
     syncResourceControls();
     syncLimits();
@@ -3652,8 +3681,7 @@
         });
       }
       // 給予：只讀畫面上有的那幾行；這一版不認得的鍵原樣留著。
-      const grants = extrasOf(existing?.grants, GRANT_KEYS);
-      grantRows.forEach(row => Object.assign(grants, readGrantRow(row, flag)));
+      const grants = grantEditor.read(flag, existing?.grants);
       if (Object.keys(grants).length) feat.grants = grants;
       if (!fields.showGrantLine.checked) feat.hideGrantLine = true;
       const effectNames = new Set();
@@ -3699,7 +3727,7 @@
           ...(diceText ? { dice: diceText } : {}), ...row.extras });
       }
       // 出錯的欄位在收起的給予裡：先展開那一行，錯誤才看得到、焦點才進得去。
-      errors.forEach(error => { const row = error.input?.closest?.(".user-content-grant"); if (row) expanders.get(row)?.(); });
+      errors.forEach(error => { const row = error.input?.closest?.(".user-content-grant"); if (row) grantExpanders.get(row)?.(); });
       if (errors.length) return showErrors(errors);
       if (actions.length) feat.actions = actions;
       if (actionSeq > 0) feat.actionSeq = actionSeq;
