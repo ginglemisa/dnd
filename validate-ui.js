@@ -10290,14 +10290,14 @@ async function verifyUserFeatDialogs(browser, url) {
     const firstEffect = editor.locator(".user-content-item").first();
     assert.deepEqual([await error.textContent(), (await invalidIds()).map(id => id.replace(/-\d+$/u, ""))], ["有 2 個欄位要修正", ["user-feat-effect-name", "user-feat-effect-text"]],
       "an empty effect name and text are marked");
-    await firstEffect.locator("input").fill("格擋");
+    await firstEffect.locator('input[id^="user-feat-effect-name-"]').fill("格擋");
     await save();
     assert.deepEqual([await error.textContent(), (await invalidIds()).map(id => id.replace(/-\d+$/u, ""))], ["有 1 個欄位要修正", ["user-feat-effect-text"]]);
     // 合計：每項 1000 字且不超過整個專長剩下的字數；用完時不能再新增效果，儲存時講合計。
     const addEffect = editor.locator(".user-content-section").first().locator(".user-content-add");
     await addEffect.click();
     const secondEffect = editor.locator(".user-content-item").nth(1);
-    await secondEffect.locator("input").fill("追擊");
+    await secondEffect.locator('input[id^="user-feat-effect-name-"]').fill("追擊");
     await firstEffect.locator("textarea").fill("字".repeat(1000));
     assert.deepEqual([await secondEffect.locator("textarea").evaluate(input => input.maxLength), await editor.locator(".user-content-totals").textContent(),
       await addEffect.isDisabled(), await editor.locator(".user-content-section .user-content-tools").first().textContent()],
@@ -10306,11 +10306,11 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.equal(await shownMessage(secondEffect), "說明合計已達 1000 字，請縮短其他效果的說明，或刪掉這一項。", "an empty effect after the total is used up is explained by the total");
     await firstEffect.locator("textarea").fill("雙持武器時 AC +1。");
     assert.equal(await secondEffect.locator("textarea").evaluate(input => input.maxLength), 1000 - "雙持武器時 AC +1。".length, "room comes back when the first effect shrinks");
-    await secondEffect.locator("input").fill("格擋");
+    await secondEffect.locator('input[id^="user-feat-effect-name-"]').fill("格擋");
     await secondEffect.locator("textarea").fill("**反應**：再 +1。");
     await save();
     assert.equal(await shownMessage(secondEffect), "和前面的效果同名（第 2 項）。");
-    await secondEffect.locator("input").fill("追擊");
+    await secondEffect.locator('input[id^="user-feat-effect-name-"]').fill("追擊");
     // 先決條件：「＋新增條件」加一列（預設屬性 13+），沒勾屬性就存，錯誤寫在那一列下面。
     const prerequisite = editor.locator(".user-content-prerequisite");
     assert.deepEqual([await prerequisite.locator(".user-content-condition").count(), await page.locator("#user-feat-prerequisite-mode").isVisible()], [0, false],

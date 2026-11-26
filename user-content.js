@@ -2848,10 +2848,10 @@
       if (mixed) {
         const fixed = fixedPart(value);
         const from = isPlainObject(value) && value.from ? value.from : null;
-        const list = (prefix, isChecked) => {
+        const list = (part, isChecked) => {
           const wrap = element("div", "user-content-ticks");
           const inputs = options.map(([optionValue, text]) => {
-            const check = compactCheck(`${prefix}-grant-${key}-${prefix}-${index}-${optionValue}`, optionValue, isChecked(optionValue), text);
+            const check = compactCheck(`${prefix}-grant-${key}-${part}-${index}-${optionValue}`, optionValue, isChecked(optionValue), text);
             wrap.appendChild(check.label);
             return check.input;
           });
