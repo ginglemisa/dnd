@@ -745,9 +745,18 @@
   const DICE_TOTAL_LIMIT = 100;
   const DICE_CONSTANT_LIMIT = 999;
   // 可用的名稱；signed：來源說明寫正負號（調整值、命中加值），熟練與等級不寫。
+  // max：儲存時試擲用的上限（這個名稱實際可能到的最大值）：熟練加值 7、調整值 10（屬性值 30）、等級 20、法術命中 30。
+  // 之後新增的名稱（4b 的 {職業等級} 20、{激勵骰} 等）照同一個欄位各自定。
   const DICE_TEMPLATE_NAMES = Object.freeze({
-    熟練: { signed: false }, 力量: { signed: true }, 敏捷: { signed: true }, 體質: { signed: true },
-    智力: { signed: true }, 感知: { signed: true }, 魅力: { signed: true }, 等級: { signed: false }, 法術命中: { signed: true }
+    熟練: { signed: false, max: 7 }, 力量: { signed: true, max: 10 }, 敏捷: { signed: true, max: 10 }, 體質: { signed: true, max: 10 },
+    智力: { signed: true, max: 10 }, 感知: { signed: true, max: 10 }, 魅力: { signed: true, max: 10 }, 等級: { signed: false, max: 20 },
+    法術命中: { signed: true, max: 30 }
+  });
+  // 說明可以用、骰式還不收的名稱的試擲上限（之後開放到骰式時直接用）：屬性值 30（傳奇恩惠）、法術DC 與各屬性的 DC 30。
+  const NAME_TRIAL_MAX = Object.freeze({
+    ...Object.fromEntries(Object.entries(DICE_TEMPLATE_NAMES).map(([name, info]) => [name, info.max])),
+    ...Object.fromEntries(["力量", "敏捷", "體質", "智力", "感知", "魅力"].flatMap(name => [[`${name}值`, 30], [`${name}DC`, 30]])),
+    法術DC: 30
   });
   const DICE_ABILITY_NAMES = Object.freeze(["力量", "敏捷", "體質", "智力", "感知", "魅力"]);
   // 舊名稱（2026-11-26 改名，規劃 21.16）：照樣認得、代入同一個值，編輯視窗、錯誤訊息與 (i) 只列新名稱；已存的作品不轉換。
@@ -765,6 +774,10 @@
     size: `骰式最多 ${DICE_TEMPLATE_MAX_TERMS} 項、${DICE_TEMPLATE_MAX_NAMES} 個名稱。`,
     tooMany: `這個骰式在某些等級會擲不了（超過 ${DICE_TOTAL_LIMIT} 顆骰子），請改小骰數。`
   });
+  // 點名是哪個名稱到最高時超過總骰數（幾個名稱一起到最高才超過時全部列出）。
+  const tooManyNamesMessage = names => names.length === 1
+    ? `「{${names[0]}}」最高 ${NAME_TRIAL_MAX[names[0]]} 時，這個骰式會超過 ${DICE_TOTAL_LIMIT} 顆骰子，請改小骰數。`
+    : `${names.map(name => `「{${name}}」`).join("")}都到最高（${names.map(name => NAME_TRIAL_MAX[name]).join("、")}）時，這個骰式會超過 ${DICE_TOTAL_LIMIT} 顆骰子，請改小骰數。`;
   // 說明可以用、骰式不能用的名稱（屬性值、難度、給予選的值）另外說明。
   const unknownNameMessage = name => textNameInfo(name) || Object.hasOwn(GRANT_TEXT_NAMES, name)
     ? `「{${name}}」只能寫在說明裡，骰式不能用。` : `不認得「{${name}}」。`;
@@ -826,10 +839,14 @@
     if (cursor !== source.length || !terms.length) return fail(DICE_MESSAGES.characters);
     if (terms.length > DICE_TEMPLATE_MAX_TERMS || names > DICE_TEMPLATE_MAX_NAMES) return fail(DICE_MESSAGES.size);
     if (terms[0].kind !== "dice") return fail(DICE_MESSAGES.firstTerm);
-    // 每個名稱代入 1 和 20 都要擲得了（骰數上限是 parseExpression 的總骰數 100）。
-    for (const trial of [1, 20]) {
-      const values = Object.fromEntries(Object.keys(DICE_TEMPLATE_NAMES).map(name => [name, trial]));
-      if (!resolveDiceTemplate(terms, values).ok) return fail(DICE_MESSAGES.tooMany);
+    // 每個名稱填入 1 和自己的上限（NAME_TRIAL_MAX）都要擲得了（骰數上限是 parseExpression 的總骰數 100）；
+    // 到最高時擲不了，點名是哪個名稱（一個一個到最高都擲得了、一起到最高才不行時列出用到的全部名稱）。
+    const trialValues = pick => Object.fromEntries(Object.keys(DICE_TEMPLATE_NAMES).map(name => [name, pick(name)]));
+    if (!resolveDiceTemplate(terms, trialValues(() => 1)).ok) return fail(DICE_MESSAGES.tooMany);
+    if (!resolveDiceTemplate(terms, trialValues(name => NAME_TRIAL_MAX[name])).ok) {
+      const used = [...new Set(terms.flatMap(term => term.countName ? [term.countName] : term.kind === "name" ? [term.name] : []))];
+      const alone = used.filter(name => !resolveDiceTemplate(terms, trialValues(other => other === name ? NAME_TRIAL_MAX[other] : 1)).ok);
+      return fail(tooManyNamesMessage(alone.length ? alone : used));
     }
     return { ok: true, error: "", terms };
   }

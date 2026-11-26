@@ -5456,6 +5456,8 @@ function verifyUserDiceTemplates() {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
   const { parseDiceTemplate, resolveDiceTemplate, substituteUserText, describeUserText, normalize } = context.window.UserContent;
   const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d100+{法術命中}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6", "１ｄ８＋｛感知｝", "1d8－2"];
+  // 調整值最高 10、熟練加值最高 7：四個調整值當骰數再加 40 顆是 80 顆，存得了（用 20 試擲時會被誤擋）。
+  accepted.push("{力量}d6+{敏捷}d6+{體質}d6+{智力}d6+20d6+20d6", "{熟練}d6+{熟練}d6+{熟練}d6+{熟練}d6+20d6+20d6");
   for (const template of accepted) assert.equal(parseDiceTemplate(template).ok, true, `${template} parses`);
   const rejected = {
     "1d7": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
@@ -5478,8 +5480,13 @@ function verifyUserDiceTemplates() {
     "1d8+100": "骰式裡的數字請填 0～99。",
     "1d4+1d4+1d4+1d4+1d4+1d4+1d4": "骰式最多 6 項、4 個名稱。",
     "1d4+{熟練}+{熟練}+{熟練}+{熟練}+{熟練}": "骰式最多 6 項、4 個名稱。",
-    "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6+20d6": "這個骰式在某些等級會擲不了（超過 100 顆骰子），請改小骰數。",
-    "{等級}d8+{等級}d8+{等級}d8+{等級}d8+20d8+1d8":"這個骰式在某些等級會擲不了（超過 100 顆骰子），請改小骰數。",
+    "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6+20d6": "「{等級}」最高 20 時，這個骰式會超過 100 顆骰子，請改小骰數。",
+    "{等級}d8+{等級}d8+{等級}d8+{等級}d8+20d8+1d8":"「{等級}」最高 20 時，這個骰式會超過 100 顆骰子，請改小骰數。",
+    // 每個名稱用自己的上限試擲：法術命中最高 30（20 時 80 顆、30 時 120 顆）；舊名 {法術攻擊} 也一樣，訊息寫新名稱。
+    "{法術命中}d20+{法術命中}d20+{法術命中}d20+{法術命中}d20": "「{法術命中}」最高 30 時，這個骰式會超過 100 顆骰子，請改小骰數。",
+    "{法術攻擊}d6+{法術攻擊}d6+{法術攻擊}d6+{法術攻擊}d6": "「{法術命中}」最高 30 時，這個骰式會超過 100 顆骰子，請改小骰數。",
+    // 一個一個到最高都擲得了、一起到最高才超過：列出全部（熟練 7＋等級 20＋法術命中 30＋調整值 10＝67，再加 20d6＋20d6）。
+    "{熟練}d6+{等級}d6+{法術命中}d6+{力量}d6+20d6+20d6": "「{熟練}」「{等級}」「{法術命中}」「{力量}」都到最高（7、20、30、10）時，這個骰式會超過 100 顆骰子，請改小骰數。",
     ["x".repeat(41)]: "骰式最多 40 字。"
   };
   for (const [template, error] of Object.entries(rejected)) assert.equal(parseDiceTemplate(template).error, error, `${template} is rejected`);
