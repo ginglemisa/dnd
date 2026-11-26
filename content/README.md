@@ -1,6 +1,6 @@
 # 內容檔
 
-網站的職業、子職、專長、背景、種族、法術、怪物與魔法物品資料寫在 `content/` 的 YAML 內容檔，每個職業、子職、專長、背景、種族、法術、怪物各一個檔，魔法物品全部在同一個檔。`npm run build` 檢查格式與跨檔關係後，產生網站讀取的資料檔。本文件大部分在說明職業與子職的寫法；專長、背景、種族、法術、怪物與魔法物品見下方「專長」「背景」「種族」「法術」「怪物」「魔法物品」。
+網站的職業、子職、專長、背景、種族、法術、怪物、魔法物品與裝備（含工具）資料寫在 `content/` 的 YAML 內容檔，每個職業、子職、專長、背景、種族、法術、怪物、魔法物品各一個檔，裝備與工具依資料種類分成七個檔。`npm run build` 檢查格式與跨檔關係後，產生網站讀取的資料檔。本文件大部分在說明職業與子職的寫法；專長、背景、種族、法術、怪物、魔法物品與裝備見下方「專長」「背景」「種族」「法術」「怪物」「魔法物品」「裝備與工具」。
 
 職業與子職的說明文字和機制（特性表、選項、跑團按鈕、資源）寫在同一份檔案。
 
@@ -18,6 +18,7 @@
 | 公開法術 | `content/srd/spells/<法術 ID>.yaml` |
 | 公開怪物（野獸、召喚物） | `content/srd/monsters/<key>.yaml` |
 | 公開魔法物品（一件一檔） | `content/srd/magic-items/<id>.yaml` |
+| 裝備與工具（七個固定檔名） | `content/srd/equipment/weapons.yaml` 等，見「裝備與工具」 |
 | 私人內容包（不進公開 repo） | `content/private/classes/`、`content/private/subclasses/` |
 | 私人法術（格式已訂、尚未啟用） | `content/private/spells/<法術 ID>.yaml` |
 | 私人內容包補充既有職業（例如兼職） | `content/private/class-extensions/<職業 ID>.yaml` |
@@ -304,11 +305,11 @@ srd:
 - `weapons`、`armor`、`tools` 是創角頁的顯示文字；機制資料寫在 `proficiencies`，改其中一邊時另一邊要一併修改：
   - `weapons`：`{ categories: [simple, martial], martialWithProperty: [靈巧, 輕型] }`，`martialWithProperty` 是另外熟練的軍用武器屬性（武器資料的屬性名稱）。
   - `armor`：`[light, medium, heavy, shield]`，沒有時寫 `[]`。
-  - `tools`：`{ fixed: 盜賊工具, field: 欄位 ID }`，或 `{ chooseFrom: [instrument], count: 3, field: 欄位 ID 前綴 }`（工具組 ID 見 `tool-data.js`，欄位為前綴加序號）。
+  - `tools`：`{ fixed: 盜賊工具, field: 欄位 ID }`，或 `{ chooseFrom: [instrument], count: 3, field: 欄位 ID 前綴 }`（工具組 ID 見 `content/srd/equipment/tools.yaml`，欄位為前綴加序號）。
   - 網站依此判斷武器與護甲熟練、武器精通可選的武器與職業工具欄位；守護者、哨衛等選項的額外熟練寫在選項的 `grants`。契術師刃之魔契的軍用武器與武僧的武藝仍由網站程式處理。
-- `equipment`：起始裝備，A、B 二擇一。職業頁的（A）列由建置依 `items` 組成（以「、」連接，最後接「N 金幣」），套組名稱自動加上內容物提示框（內容物取自 `equipment-data.js` 的 `EQUIPMENT_PACK_CONTENTS`）；職業頁點（A）（B）與快速創角都依此把物品加進物品欄。
+- `equipment`：起始裝備，A、B 二擇一。職業頁的（A）列由建置依 `items` 組成（以「、」連接，最後接「N 金幣」），套組名稱自動加上內容物提示框（內容物取自 `content/srd/equipment/inventory.yaml` 的 `packs`）；職業頁點（A）（B）與快速創角都依此把物品加進物品欄。
   - `A`：`{ items: [...], gold: 15 }`；有兩種以上組合時寫 `options: [{ id, label, items, gold }]`（例如戰士的力量型、敏捷型；`id` 會寫進快速創角草稿，不可改名，列在 `class-id-baseline.json` 的 `equipmentOptions`）。
-  - `items` 的每一項：裝備說明的品名，數量寫成「名稱 ×n」（例如「箭矢 ×20」）；裝備說明沒有的物品寫 `{ name: 法術書, weight: 3 }`（每件磅數）；擇一的物品寫 `{ choose: 樂器擇一, tools: [instrument] }`（從工具組選，工具組 ID 見 `tool-data.js`）或 `{ choose: 聖徽, from: [聖物匣, 徽章, 護身符] }`（從列出的品名選），`choose` 是顯示文字。
+  - `items` 的每一項：裝備說明的品名，數量寫成「名稱 ×n」（例如「箭矢 ×20」）；裝備說明沒有的物品寫 `{ name: 法術書, weight: 3 }`（每件磅數）；擇一的物品寫 `{ choose: 樂器擇一, tools: [instrument] }`（從工具組選，工具組 ID 見 `content/srd/equipment/tools.yaml`）或 `{ choose: 聖徽, from: [聖物匣, 徽章, 護身符] }`（從列出的品名選），`choose` 是顯示文字。
   - `B`：`{ gold: 75 }`。
   - 品名須對得到物品欄的目錄（裝備說明的品名或 `inventory.js` 的別名），`validate-spell-search.js` 會在網頁中逐項檢查。
 - `values`：公式只能用數字、`d`、四則運算、`max()`／`min()`／`floor()`（無條件捨去，例如 `floor({level} / 2)`）／`ceil()`（無條件進位）與 `{數值}`，例如 `"{rageDamage}d6"`、`"max(1, {chaModifier})"`。公式中另可引用屬性調整值 `{strModifier}`、`{dexModifier}`、`{conModifier}`、`{intModifier}`、`{wisModifier}`、`{chaModifier}`（沒有屬性值時視為 0；文字中不可直接引用）。
@@ -321,7 +322,7 @@ srd:
 
 選項的 `id`、起始裝備組合的 `id`、下拉選單的 `select.id` 與選項值、動作的 `key`／`legacyKeys`、`resource.key`、子職 `id` 會寫進存檔、分享網址或跑團偏好；選項的 `attackNote` 會寫進角色的攻擊備註；子職法術的來源識別碼（見「能力給予的法術」）會寫進角色的法術清單。改顯示文字沒關係，這些 ID 不可改。
 
-這些 ID 都列在根目錄的 `class-id-baseline.json`（私人內容包另有 `content/private/class-id-baseline.json`）；專長、背景、種族、法術、怪物與魔法物品各有 `feat-id-baseline.json`、`background-id-baseline.json`、`race-id-baseline.json`、`spell-id-baseline.json`、`monster-id-baseline.json`、`magic-item-id-baseline.json`（見各節）。ID 不見、改名或新增而基準檔沒更新時，建置會失敗。確定是刻意新增時執行：
+這些 ID 都列在根目錄的 `class-id-baseline.json`（私人內容包另有 `content/private/class-id-baseline.json`）；專長、背景、種族、法術、怪物、魔法物品與物品欄品項（裝備品名）各有 `feat-id-baseline.json`、`background-id-baseline.json`、`race-id-baseline.json`、`spell-id-baseline.json`、`monster-id-baseline.json`、`magic-item-id-baseline.json`、`equipment-id-baseline.json`（見各節）。ID 不見、改名或新增而基準檔沒更新時，建置會失敗。確定是刻意新增時執行：
 
 ```bash
 npm run build -- --update-id-baseline
@@ -483,7 +484,7 @@ description: |
 | `abilities` | 可調整的三項屬性 ID（`str`、`dex`、`con`、`int`、`wis`、`cha`），購點與快速創角依此限制背景加值。畫面顯示為「智力、感知、魅力」。 |
 | `feat` | 起源專長，寫專長 ID（`content/srd/feats` 的起源專長，ID 是中文名）。魔法學徒寫成 `{ id: 魔法學徒, spellList: 職業 ID }`，`spellList` 是法術列表（`cleric`、`druid`、`wizard`），畫面顯示為「魔法學徒（牧師）」。起源專長有 `grantsSpellcasting`（例如魔法學徒）時，背景也讓角色具有施法能力。 |
 | `skills` | 兩項技能 ID（`character-rules.js` 的 `CharacterSkillAbilities`，目前是中文名），畫面自動加上提示框。 |
-| `tool` | 工具熟練：工具 ID（`tool-data.js` 的工具名稱），或 `{ chooseFrom: 工具組 ID }` 從該組擇一（例如士兵的 `gaming`，畫面顯示「擇一賭具：……」，依工具目錄順序）。 |
+| `tool` | 工具熟練：工具 ID（`content/srd/equipment/tools.yaml` 的工具名稱），或 `{ chooseFrom: 工具組 ID }` 從該組擇一（例如士兵的 `gaming`，畫面顯示「擇一賭具：……」，依工具目錄順序）。 |
 | `equipment.A` | 預設裝備：`items` 是各項物品的純文字（例如「羊皮紙 ×10」），`gold` 是金幣數（顯示在最後，例如「8 金幣」）。擇一的工具寫 `{ toolChoice: true }`（只能用在 `tool` 為 `chooseFrom` 的背景），顯示為「賭具擇一」，快速創角換成玩家選的工具。擇一的物品寫 `{ choose: 聖徽, from: [聖物匣, 徽章, 護身符] }`，顯示為 `choose` 的文字，點按（A）時在視窗選；快速創角直接給 `choose` 這個通稱品項。 |
 | `equipment.B` | 只有 `gold`（目前都是 50 金幣）。 |
 | `description` | 背景描述，一段文字。可用 `**粗體**` 與 `[[提示]]`，不可有 HTML、數值標記或換行。 |
@@ -787,7 +788,7 @@ en:
 
 ## 魔法物品
 
-SRD 5.2.1「魔法物品 A–Z」共 258 件，一件一個檔案：`content/srd/magic-items/<id>.yaml`（檔名等於 `id`，開頭是 `$schema` 註解），建置時依 SRD 的英文名順序排列，格式定義是 `content/schema/magic-item.schema.json`。魔法物品獨立於 `equipment-data.js`、`equipment-notes.js`、`equipment-shop.js`；基本款只引用裝備的中文品名。說明文字逐字取自繁中譯文，只放中文和 `nameEn`，英文內文不進內容檔與產物。
+SRD 5.2.1「魔法物品 A–Z」共 258 件，一件一個檔案：`content/srd/magic-items/<id>.yaml`（檔名等於 `id`，開頭是 `$schema` 註解），建置時依 SRD 的英文名順序排列，格式定義是 `content/schema/magic-item.schema.json`。魔法物品獨立於裝備內容檔（`content/srd/equipment/`）與 `equipment-notes.js`、`equipment-shop.js`；基本款只引用裝備的中文品名。說明文字逐字取自繁中譯文，只放中文和 `nameEn`，英文內文不進內容檔與產物。
 
 ```yaml
 # yaml-language-server: $schema=../../schema/magic-item.schema.json
@@ -812,7 +813,7 @@ text: |-
 | `rarity`、`rarityText` | `common`、`uncommon`、`rare`、`very-rare`、`legendary`、`artifact`。隨選項變動時寫 `varies`，並在剛好一組選項的每個 choice 寫 `rarity`；副標不是「稀有度不定」時另寫 `rarityText`（例如「非常見（+1）、稀有（+2）或極稀有（+3）」）。 |
 | `attunement` | `false`、`true`，或限定條件文字（以「由」開頭，例如「由法師」，顯示為「需由法師同調」）。 |
 | `use` | 使用方式，沒有 `base` 的物品才寫，依說明文字判斷：`worn`（寫「穿戴…時」，艾恩石的「視為你所穿戴」也算）、`held`（寫「手持…時」）、`wornOrHeld`（寫「穿戴或手持」）、`carried`（寫「帶在身上」「在你身上」）。效果只在符合時生效：穿戴要在物品詳情按「裝備」、手持要放在主手或副手、帶在身上持有就算，需要同調的仍要同調。有 `effects`（含選項的 `effects`）或 `hints`（`when: owned` 的除外）的物品必寫；說明只講啟動方式、看不出有沒有持續效果的物品（例如火球項鍊、支配權杖）可以不寫。有 `base` 的武器、護甲、盾牌、法杖用裝備欄位，不寫這欄。 |
-| `base` | 基本款，擇一：`{ fixed: 長劍 }`（固定一種）、`{ from: [長弓, 短弓] }`（列出品名）、`{ any: [melee-weapon], label: 任意近戰武器 }`（裝備分類：`simple-weapon`、`martial-weapon`、`melee-weapon`、`light-armor`、`medium-armor`、`heavy-armor`、`ammunition`；可加 `except` 排除品名）。品名須對得上 `equipment-data.js`。武器與護甲必寫，法杖、權杖可寫（可當作長棍或硬頭錘揮舞時），其他類別不寫。 |
+| `base` | 基本款，擇一：`{ fixed: 長劍 }`（固定一種）、`{ from: [長弓, 短弓] }`（列出品名）、`{ any: [melee-weapon], label: 任意近戰武器 }`（裝備分類：`simple-weapon`、`martial-weapon`、`melee-weapon`、`light-armor`、`medium-armor`、`heavy-armor`、`ammunition`；可加 `except` 排除品名）。品名須對得上裝備內容檔（`content/srd/equipment/` 的武器、護甲與盾牌）。武器與護甲必寫，法杖、權杖可寫（可當作長棍或硬頭錘揮舞時），其他類別不寫。 |
 | `options` | 取得時要選的項目：`[{ id, label, choices: [{ value, label, ... }] }]`。`id` 與 `value` 會寫進物品欄存檔的 `magic` 物件，不可改名（列在基準檔），`id` 不可用 `id`、`base`、`form`、`pool`、`action`。`id: bonus` 是 +N 加值，`id: damageType` 的值須是法術的傷害類型 ID。`choices` 可寫 `rarity`、`effects`（選了才有的自動計算，不可寫 `condition`）、`hints`（選了才有的提示，例如抗性戒指每種傷害類型的抗性）、`heal`（治療藥水骰式，例如 `4d4 + 4`）、`score`（巨人之力藥水的力量值，只是資料、不計算；穿戴類物品寫 `effects.abilities`）、`saveDc`／`attackBonus`（法術卷軸）、`omitInName: true`（顯示名稱不加這個選項）。 |
 | `effects` | 只放角色卡會自動計算的恆定效果，用下方「效果與提示的詞」描述。對特定目標才有的加值、擲 20 才有的效果、命中後選用或要豁免的效果、只對遠程的 AC 等條件式效果不寫，改寫 `hints`（武器說明）或留在說明文字。 |
 | `hints` | 提示：只顯示、不計算的效果，例如常駐抗性、優勢、詛咒、看目標的額外傷害。見下方「效果與提示的詞」。 |
@@ -824,7 +825,7 @@ text: |-
 | `forms` | 可切換的形態（王者權杖）：`[{ id, label, base?, noEffects?, effects?, hints? }]`，物品視窗有「目前形態」下拉，存在這一筆的 `magic.form`（第一個是原本形態，不寫進存檔），`id` 列在基準檔。`base` 是這個形態當作哪一件武器；省略時沿用物品的基本款。`noEffects: true` 表示沒有物品的 `effects`；形態自己的 `effects`（例如火焰之刃的額外火焰傷害）與 `hints` 只在這個形態時加上。裝備欄位的值不隨形態改變。只用於固定基本款的物品。 |
 | `bonusTransfer` | `true`：武器的攻擊與傷害加值可以部分或全部轉移到 AC（防禦者），物品視窗與跑團武器卡有步進器，不存檔；要有 `effects.attack`。 |
 | `manualEffect` | `true`：這件物品會改變角色卡的數值或武器資料（命中、傷害、AC、豁免、屬性、速度、技能、熟練、生命值），或有之後才做的能力（例如從物品施法），但目前還有部分沒有自動計算。商店視窗與物品欄視窗的說明下方會多一行提示（有自動計算的 `effects` 時是「部分效果會自動計算，其餘請依說明處理」）。效果全部已自動計算、已寫成 `hints`（抗性、優勢、詛咒、武器說明等）或 `actions`（跑團按鈕）時不寫。 |
-| `equipmentName` | 一般商店也賣的同一件物品（治療藥水、法術卷軸）的裝備品名，須是 `equipment-data.js` 的品名。裝備詳情、商店名稱連結與物品欄視窗改顯示這件的說明。 |
+| `equipmentName` | 一般商店也賣的同一件物品（治療藥水、法術卷軸）的裝備品名，須是裝備內容檔（`content/srd/equipment/`）的品名。裝備詳情、商店名稱連結與物品欄視窗改顯示這件的說明。 |
 | `sitePrice`、`siteText` | 只有寫了 `equipmentName` 的物品才寫：詳情多「網站版｜SRD 版」頁籤，網站版是這段價格與說明（純文字、保留換行），SRD 版是 `text`。兩個欄位要一起寫。這段只描述一般款：選到其他選項（`omitInName` 以外，例如高等以上的治療藥水）或 2 環以上的法術卷軸時沒有頁籤，只顯示 `text`。 |
 | `weight` | 每件磅數，只有譯文明寫時才填。 |
 | `text` | 說明本文，不含類別與稀有度的副標（副標由上面的欄位組成）。段落之間空一行，支援 `_斜體_`、`**粗體**`、「- 」清單、`####` 小標與 GFM 表格；不可有 HTML。註腳的星號寫成 `*`。 |
@@ -943,14 +944,33 @@ hints:
 - `npm run build` 產生根目錄的 `magic-item-content.generated.js`（規則與名稱，網頁一開始就載入）與 `magic-item-text.generated.js`（說明本文的 HTML，第一次需要時才載入，離線版內嵌）。Markdown 在建置時轉成 HTML，執行時不解析。
 - 網站經 `magic-items.js` 的 `MagicItemCatalog` 讀取，不從顯示文字反推規則：`getAll()`、`get(id)`、`getByEquipmentName(name)`、`getCategories()`、`getBaseChoices(id)`、`getDisplayName(id, selection)`、`getEquipmentVariants()`、`resolveEquipmentName(name)`（裝備欄位的魔法款名稱查回 `{ name, id, selection, base }`；手持類物品的 `base` 是空字串）、`getEffects(id, selection)`（物品、形態、選項的 `effects` 合併）、`getHints(id, selection)`（物品、形態、選項的 `hints`）、`getForm(id, selection)`、`getRarity(id, selection)`、`getRarityLabel(rarity)`、`getSubtitle(id)`、`getHeal(id, selection)`、`loadText()`、`getText(id)`（回傳 `{ html }` 的 Promise）。`selection` 是 `{ base: 基本款品名, <選項 id>: 選項值 }`。
 
+## 裝備與工具
+
+武器、護甲、盾牌、冒險用品、工具與商店的資料寫在 `content/srd/equipment/` 的七個檔案（檔名固定，多出或缺少檔案時建置失敗），開頭是 `$schema` 註解，格式定義在 `content/schema/equipment.schema.json`（每個檔案對應其中一個 `definitions`）。目前是把原本手寫的資料檔照原樣搬過來：欄位名稱、顯示文字與順序都和網站原本的一樣（例如武器的 `屬性1`～`屬性4`、價格與重量是顯示文字），之後才會把欄位結構化。
+
+| 檔案 | 內容 | 網站的全域（產物） |
+| --- | --- | --- |
+| `weapons.yaml` | 簡易／軍用的近戰／遠程武器：`名稱`、`傷害`、`精通`、`重量`、`價格`、`屬性1`～`屬性4`（沒有寫 `null`） | `weapons_simple_melee`、`weapons_simple_ranged`、`weapons_martial_melee`、`weapons_martial_ranged` |
+| `armor.yaml` | `armor`（輕甲、中甲、重甲）、`shield`：`名稱`、`AC`、`力量需求`、`隱匿懲罰`、`重量`、`價格`、`分類` | `armors`、`shield` |
+| `names.yaml` | `english`：中文品名 → SRD 英文名（詳情標題與搜尋用）；`masteryEnglish`：精通的英文名 | `EQUIPMENT_ENGLISH_NAMES`、`WEAPON_MASTERY_ENGLISH_NAMES` |
+| `inventory.yaml` | `packs`（套組內容物 `[品名, 數量]`，第一項是容器）、`containers`（可放物品的容器）、`wieldedAs`（可當武器拿的法器 → 武器名稱）、`itemActions`（物品視窗的檢定、使用次數、治療、投擲、塗抹、卷軸） | `EQUIPMENT_PACK_CONTENTS`、`EQUIPMENT_CONTAINER_ITEMS`、`EQUIPMENT_WIELDED_AS`、`EQUIPMENT_ITEM_ACTIONS` |
+| `tools.yaml` | 工具組 `groups`（`id`、`label`、`options`）；職業、背景的工具熟練寫這裡的工具名稱或工具組 `id` | `ToolProficiencyCatalog` |
+| `notes.yaml` | `weaponRules`（武器屬性、精通、防具規則的說明）；`sections`（裝備頁「工匠工具」「其他工具」「冒險用品」三段說明原文） | `WEAPON_RULE_DESCRIPTIONS`、`EQUIPMENT_NOTE_SECTIONS` |
+| `shop.yaml` | 商店分類頁籤、冒險用品的分組排列、「全部」裡的位置、裝備頁區塊與「多種」群組對應的商店分類 | `EQUIPMENT_SHOP_LAYOUT` |
+
+- **說明原文就是商店與物品欄的資料來源**：`notes.yaml` 的 `sections` 照舊是 HTML 片段（文字以外只能有 `<table>`），網站在開頁時從這段文字整理商店品項（`EQUIPMENT_SHOP_ITEMS`）：「品名（價格）」開始一個品項，「重量：」行是重量，「X（多種）」之後的「變體：」行與表格屬於 X 這一組，表格的最後一欄是價格、「數量」「重量」欄是每份發數與重量。改品名、價格或排版會改到商店與物品欄。
+- **物品欄品項的 ID 是品名**：存檔的物品（`itemId`）、攜帶物品文字整理成標籤，都用這些中文品名。建置照網站的算法（`tools/equipment-content/shop-items.js` 整理商店品項，再由 `inventory.js` 算出目錄）比對 `equipment-id-baseline.json`；品名不見、改名或新增都會讓建置失敗，確認是刻意的（改名、移除要先處理舊資料相容）才執行 `npm run build -- --update-id-baseline`。`validate-spell-search.js --equipment-only` 另外確認網站執行時整理出的目錄和基準檔一樣。
+- 建置另外檢查：武器與護甲品名不重複、盾牌只放在 `shield`、每把武器的精通在 `weaponRules.mastery` 有說明、工具與工具組 `id` 不重複、`shop.yaml` 用到的分類 id 都在 `categories`，以及套組內容物、容器、`wieldedAs`、`itemActions`、`curated`、`allViewHomes` 的品名都是物品欄目錄的品名、`wieldedAs` 指到的是武器。
+- `npm run build` 產生根目錄的三個檔案，index.html 照原本的位置以 `defer` 載入：`tool-content.generated.js`（工具目錄，最先載入）、`equipment-text.generated.js`（說明，在 `equipment-notes.js` 之前）、`equipment-content.generated.js`（其餘資料，在 `search.js`、`equipment-shop.js` 之前）。畫面程式不變：裝備頁與商店品項整理在 `equipment-notes.js`，商店視窗在 `equipment-shop.js`，物品欄在 `inventory.js`、`inventory-ui.js`。
+
 ## 檢查與預覽
 
 | 指令 | 用途 |
 | --- | --- |
 | `npm run dev` | 開本機預覽，存檔後自動重新建置，重新整理瀏覽器即可看到；畫面網址會顯示在終端機 |
-| `npm run build` | 檢查全部內容檔並產生 `magic-item-content.generated.js`、`magic-item-text.generated.js`、`monster-content.generated.js`、`monster-srd.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`class-content.private.generated.js`、`feat-content.generated.js`、`background-content.generated.js` 與 `race-content.generated.js`，有錯就列出檔案與位置 |
+| `npm run build` | 檢查全部內容檔並產生 `tool-content.generated.js`、`equipment-text.generated.js`、`equipment-content.generated.js`、`magic-item-content.generated.js`、`magic-item-text.generated.js`、`monster-content.generated.js`、`monster-srd.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`class-content.private.generated.js`、`feat-content.generated.js`、`background-content.generated.js` 與 `race-content.generated.js`，有錯就列出檔案與位置 |
 | `npm run build -- --public-only` | 同上，但私人資料檔為空檔（只看公開內容） |
 | `npm run build -- --update-id-baseline` | 確定是刻意新增 ID 時更新各基準檔（見「不可改名的 ID」） |
 | `node tools/spell-reference/validate.js` | 檢查法術的 SRD 譯文（見 [tools/spell-reference/README.md](../tools/spell-reference/README.md)） |
 
-改完內容檔只要提交內容檔本身。`magic-item-content.generated.js`、`magic-item-text.generated.js`、`monster-content.generated.js`、`monster-srd.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`feat-content.generated.js`、`background-content.generated.js`、`race-content.generated.js` 是產生的檔案，不放進 repo、不可手改：本機用 `npm run dev` 或 `npm run build` 產生，上線時由 GitHub Actions 產生。這些檔案只含公開內容包；私人內容只寫進 `class-content.private.generated.js`（同樣不提交），上線建置與離線角色卡的這個檔一律是空檔。
+改完內容檔只要提交內容檔本身。`tool-content.generated.js`、`equipment-text.generated.js`、`equipment-content.generated.js`、`magic-item-content.generated.js`、`magic-item-text.generated.js`、`monster-content.generated.js`、`monster-srd.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`feat-content.generated.js`、`background-content.generated.js`、`race-content.generated.js` 是產生的檔案，不放進 repo、不可手改：本機用 `npm run dev` 或 `npm run build` 產生，上線時由 GitHub Actions 產生。這些檔案只含公開內容包；私人內容只寫進 `class-content.private.generated.js`（同樣不提交），上線建置與離線角色卡的這個檔一律是空檔。

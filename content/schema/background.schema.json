@@ -45,7 +45,7 @@
       "description": "技能熟練（技能 ID，即 character-rules.js CharacterSkillAbilities 的中文名）；顯示時自動加上提示框。"
     },
     "tool": {
-      "description": "工具熟練：工具 ID（tool-data.js 的工具名稱），或 { chooseFrom: 工具組 ID } 從該組擇一（顯示為「擇一賭具：骰子、龍棋、紙牌、三龍牌」）。",
+      "description": "工具熟練：工具 ID（content/srd/equipment/tools.yaml 的工具名稱），或 { chooseFrom: 工具組 ID } 從該組擇一（顯示為「擇一賭具：骰子、龍棋、紙牌、三龍牌」）。",
       "oneOf": [
         { "type": "string", "minLength": 1 },
         {

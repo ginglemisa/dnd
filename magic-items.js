@@ -49,7 +49,7 @@
     }).filter(category => category.count);
   }
 
-  // 可選的基本款（中文品名，與 equipment-data.js 相同）；沒有基本款時為空陣列，固定一種時只有一項。
+  // 可選的基本款（中文品名，與 equipment-content.generated.js 相同）；沒有基本款時為空陣列，固定一種時只有一項。
   function getBaseChoices(id) {
     const base = rule(id)?.base;
     if (!base) return [];

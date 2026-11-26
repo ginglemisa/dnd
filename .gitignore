@@ -19,6 +19,9 @@ node_modules/
 /magic-item-text.generated.js
 /spell-content.generated.js
 /spell-srd.generated.js
+/tool-content.generated.js
+/equipment-text.generated.js
+/equipment-content.generated.js
 /twd20.html
 # Official sheet template and font: fetched from the private repo at deploy time (locally: npm run assets:private)
 /5e_char_sheet_of.pdf

@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../../schema/equipment.schema.json
+# 工具目錄：網站的 ToolProficiencyCatalog（tool-content.generated.js）。
+# 職業、背景內容檔的工具熟練寫工具名稱或工具組 id（chooseFrom）。
+
+groups:
+  - id: artisan
+    label: 工匠工具
+    options: [煉金師工具, 釀酒師工具, 書法工具, 木匠工具, 製圖師工具, 鞋匠工具, 廚師工具, 玻璃匠工具, 珠寶匠工具, 皮匠工具, 石匠工具, 畫家工具, 陶匠工具, 鐵匠工具, 修補匠工具, 裁縫工具, 木雕師工具]
+  - id: other
+    label: 其他工具
+    options: [易容工具, 文書偽造工具, 草藥工具, 領航員工具, 製毒師工具, 盜賊工具]
+  - id: instrument
+    label: 樂器
+    options: [風笛, 鼓, 揚琴, 長笛, 角號, 魯特琴, 里拉琴, 排簫, 蘆笛, 提琴]
+  - id: gaming
+    label: 賭具
+    options: [骰子, 龍棋, 紙牌, 三龍牌]

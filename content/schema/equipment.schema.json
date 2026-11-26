@@ -1,0 +1,216 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "equipment.schema.json",
+  "title": "twD20 裝備與工具內容檔",
+  "description": "content/srd/equipment/ 的七個檔案：weapons、armor、names、inventory、tools、notes、shop（.yaml）。欄位照網站原本的資料（中文欄位名、顯示文字），建置會依檔名用下方對應的定義檢查。寫法見 content/README.md 的「裝備與工具」。",
+  "oneOf": [
+    { "$ref": "#/definitions/weaponsFile" },
+    { "$ref": "#/definitions/armorFile" },
+    { "$ref": "#/definitions/namesFile" },
+    { "$ref": "#/definitions/inventoryFile" },
+    { "$ref": "#/definitions/toolsFile" },
+    { "$ref": "#/definitions/notesFile" },
+    { "$ref": "#/definitions/shopFile" }
+  ],
+  "definitions": {
+    "name": { "type": "string", "minLength": 1, "description": "裝備說明的中文品名；物品欄用品名當物品 id（列在 equipment-id-baseline.json，不可改名）。" },
+    "names": { "type": "array", "items": { "$ref": "#/definitions/name" }, "uniqueItems": true },
+    "nameMap": { "type": "object", "propertyNames": { "minLength": 1 }, "additionalProperties": { "type": "string", "minLength": 1 } },
+    "property": { "type": ["string", "null"], "description": "武器屬性的顯示文字，例如「投擲 (射程 20/60)」「彈藥 (射程 80/320；弩矢)」；沒有時寫 null 或「--」。" },
+    "weapon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["名稱", "傷害", "精通", "重量", "價格", "屬性1", "屬性2", "屬性3"],
+      "properties": {
+        "名稱": { "$ref": "#/definitions/name" },
+        "傷害": { "type": "string", "minLength": 1, "description": "傷害骰與類型，例如「1d8 揮砍」。" },
+        "精通": { "type": "string", "minLength": 1, "description": "武器精通的名稱（notes.yaml 的 weaponRules.mastery）。" },
+        "重量": { "type": "string", "minLength": 1, "description": "顯示文字，例如「2 磅」「1/4 磅」。" },
+        "價格": { "type": "string", "minLength": 1, "description": "顯示文字，例如「1 銀幣」「25金幣」；商店依此計價。" },
+        "屬性1": { "$ref": "#/definitions/property" },
+        "屬性2": { "$ref": "#/definitions/property" },
+        "屬性3": { "$ref": "#/definitions/property" },
+        "屬性4": { "$ref": "#/definitions/property" }
+      }
+    },
+    "armor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["名稱", "AC", "力量需求", "隱匿懲罰", "重量", "價格", "分類"],
+      "properties": {
+        "名稱": { "$ref": "#/definitions/name" },
+        "AC": { "type": "string", "minLength": 1, "description": "護甲等級的顯示文字，例如「11」「13 + 敏捷調整值（最高 2）」。" },
+        "力量需求": { "type": "string", "minLength": 1, "description": "例如「力量 13」；沒有時寫「--」。" },
+        "隱匿懲罰": { "type": "string", "minLength": 1, "description": "「劣勢」或「--」。" },
+        "重量": { "type": "string", "minLength": 1 },
+        "價格": { "type": "string", "minLength": 1 },
+        "分類": { "enum": ["輕甲", "中甲", "重甲", "盾牌"] }
+      }
+    },
+    "damage": { "type": "string", "pattern": "^\\d+d\\d+$", "description": "骰式，例如 2d6。" },
+    "weaponsFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["simpleMelee", "simpleRanged", "martialMelee", "martialRanged"],
+      "properties": {
+        "simpleMelee": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "簡易近戰武器（weapons_simple_melee）。" },
+        "simpleRanged": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "簡易遠程武器（weapons_simple_ranged）。" },
+        "martialMelee": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "軍用近戰武器（weapons_martial_melee）。" },
+        "martialRanged": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "軍用遠程武器（weapons_martial_ranged）。" }
+      }
+    },
+    "armorFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["armor", "shield"],
+      "properties": {
+        "armor": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/armor" }, "description": "輕甲、中甲、重甲（armors）。" },
+        "shield": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/armor" }, "description": "盾牌（shield）。" }
+      }
+    },
+    "namesFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["english", "masteryEnglish"],
+      "properties": {
+        "english": { "$ref": "#/definitions/nameMap", "description": "中文品名 → SRD 英文名（EQUIPMENT_ENGLISH_NAMES），只供詳情標題與搜尋，不寫入角色資料。" },
+        "masteryEnglish": { "$ref": "#/definitions/nameMap", "description": "武器精通中文名 → 英文名（WEAPON_MASTERY_ENGLISH_NAMES）。" }
+      }
+    },
+    "inventoryFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["packs", "containers", "wieldedAs", "itemActions"],
+      "properties": {
+        "packs": {
+          "type": "object",
+          "description": "套組品名 → 內容物 [品名, 數量]（EQUIPMENT_PACK_CONTENTS）；第一項是裝其餘物品的容器。",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "array", "items": [{ "$ref": "#/definitions/name" }, { "type": "integer", "minimum": 1 }], "minItems": 2, "maxItems": 2, "additionalItems": false }
+          }
+        },
+        "containers": { "$ref": "#/definitions/names", "description": "物品欄裡可以放入其他物品的容器（EQUIPMENT_CONTAINER_ITEMS）。" },
+        "wieldedAs": { "$ref": "#/definitions/nameMap", "description": "可當武器持用的法器 → 武器名稱（EQUIPMENT_WIELDED_AS，裝備下拉用）。" },
+        "itemActions": {
+          "type": "object",
+          "description": "物品欄物品視窗的互動（EQUIPMENT_ITEM_ACTIONS），鍵是品名；「多種」的品項（賭具、樂器）也適用於其下的具體品項。",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "properties": {
+              "check": {
+                "type": "object", "additionalProperties": false, "required": ["ability"],
+                "description": "檢定按鈕；ability 取自工具說明的「屬性：」行，advantage 只在按鈕旁標示「有優勢」，由玩家自行處理。",
+                "properties": { "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] }, "advantage": { "const": true } }
+              },
+              "uses": { "type": "integer", "minimum": 1, "description": "每件的使用次數（物品欄記在 uses 欄位）。" },
+              "heal": { "type": "string", "minLength": 1, "description": "飲用後恢復的生命值骰式。" },
+              "thrown": {
+                "type": "object", "additionalProperties": false, "required": ["damage", "damageType"],
+                "description": "攻擊動作中投擲，目標進行敏捷豁免（DC = 8 + 敏捷調整值 + 熟練加值）；damage 是豁免失敗的傷害，note 是額外條件。",
+                "properties": { "damage": { "$ref": "#/definitions/damage" }, "damageType": { "type": "string", "minLength": 1 }, "note": { "type": "string", "minLength": 1 } }
+              },
+              "coating": {
+                "type": "object", "additionalProperties": false, "required": ["damage", "damageType"],
+                "description": "塗在武器上，damage 是命中時的額外傷害。",
+                "properties": { "damage": { "$ref": "#/definitions/damage" }, "damageType": { "type": "string", "minLength": 1 } }
+              },
+              "scroll": {
+                "type": "object", "additionalProperties": false, "required": ["saveDc", "attackBonus"],
+                "description": "法術卷軸的豁免 DC 與攻擊加值。",
+                "properties": { "saveDc": { "type": "integer" }, "attackBonus": { "type": "integer" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "toolsFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groups"],
+      "properties": {
+        "groups": {
+          "type": "array",
+          "minItems": 1,
+          "description": "工具組（ToolProficiencyCatalog.groups），依此順序；工具組 id 寫在職業、背景內容檔的 chooseFrom。artisan、other、instrument、gaming 四組另有 artisanTools、otherTools、instruments、gamingSets 的名稱。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "options"],
+            "properties": {
+              "id": { "enum": ["artisan", "other", "instrument", "gaming"] },
+              "label": { "type": "string", "minLength": 1, "description": "工具組名稱，例如「工匠工具」。" },
+              "options": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/name" }, "description": "工具名稱（也是工具熟練存的值）。" }
+            }
+          }
+        }
+      }
+    },
+    "notesFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["weaponRules", "sections"],
+      "properties": {
+        "weaponRules": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["property", "mastery", "armor"],
+          "description": "武器屬性、精通與防具規則的說明（WEAPON_RULE_DESCRIPTIONS）。",
+          "properties": {
+            "property": { "$ref": "#/definitions/nameMap" },
+            "mastery": { "$ref": "#/definitions/nameMap" },
+            "armor": { "$ref": "#/definitions/nameMap" }
+          }
+        },
+        "sections": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["工匠工具", "其他工具", "冒險用品"],
+          "description": "裝備頁三個區塊的內文（HTML 片段，只有表格）。網站從這段文字整理商店品項、價格、重量與「多種」群組。",
+          "properties": {
+            "工匠工具": { "type": "string", "minLength": 1 },
+            "其他工具": { "type": "string", "minLength": 1 },
+            "冒險用品": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "shopFile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["categories", "curated", "allViewHomes", "noteSections", "groupCategories", "itemCategories"],
+      "properties": {
+        "categories": {
+          "type": "array",
+          "minItems": 2,
+          "description": "商店分類頁籤 [id, 名稱]，依此順序；第一個是「全部」（all）。",
+          "items": { "type": "array", "items": [{ "type": "string", "pattern": "^[a-z]+$" }, { "type": "string", "minLength": 1 }], "minItems": 2, "maxItems": 2, "additionalItems": false }
+        },
+        "curated": {
+          "type": "object",
+          "description": "分類 id → [小標, [品名…]]：冒險用品依用途分組，其餘類別依此順序列出；小標空字串表示不分組。",
+          "additionalProperties": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "array", "items": [{ "type": "string" }, { "$ref": "#/definitions/names" }], "minItems": 2, "maxItems": 2, "additionalItems": false }
+          }
+        },
+        "allViewHomes": { "$ref": "#/definitions/nameMap", "description": "列在多個類別的品項 → 在「全部」出現的分類 id。" },
+        "noteSections": {
+          "type": "object",
+          "description": "裝備頁區塊標題 → 商店分類 id 與區段名稱。",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["category", "section"],
+            "properties": { "category": { "type": "string", "minLength": 1 }, "section": { "type": "string", "minLength": 1 } }
+          }
+        },
+        "groupCategories": { "$ref": "#/definitions/nameMap", "description": "「多種」群組 → 商店分類 id。" },
+        "itemCategories": { "$ref": "#/definitions/nameMap", "description": "不屬於「多種」群組、但列在指定分類的品項 → 商店分類 id。" }
+      }
+    }
+  }
+}

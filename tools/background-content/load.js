@@ -43,9 +43,9 @@ function checkBackground(background, classes, feats, errors) {
   const catalog = loadToolCatalog();
   const group = typeof background.tool === "string" ? null : catalog.groups.find(item => item.id === background.tool.chooseFrom);
   if (typeof background.tool === "string") {
-    if (!catalog.isTool(background.tool)) errors.push(`${where}：工具「${background.tool}」不在 tool-data.js 的工具目錄`);
+    if (!catalog.isTool(background.tool)) errors.push(`${where}：工具「${background.tool}」不在 content/srd/equipment/tools.yaml 的工具目錄`);
   } else if (!group) {
-    errors.push(`${where}：工具組「${background.tool.chooseFrom}」不在 tool-data.js（可用：${catalog.groups.map(item => item.id).join("、")}）`);
+    errors.push(`${where}：工具組「${background.tool.chooseFrom}」不在 content/srd/equipment/tools.yaml（可用：${catalog.groups.map(item => item.id).join("、")}）`);
   }
   if (!group && background.equipment.A.items.some(item => item.toolChoice)) errors.push(`${where}：裝備的 toolChoice 只能用在 tool 為 chooseFrom 的背景`);
   const featId = typeof background.feat === "string" ? background.feat : background.feat.id;

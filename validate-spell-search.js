@@ -1286,7 +1286,8 @@ async function validateInventory(page) {
     wielded: Object.entries(EQUIPMENT_WIELDED_AS).filter(([id, weapon]) => !Inventory.getCatalogItem(id) || Inventory.getCatalogItem(weapon)?.kind !== "weapon")
   }));
   assert.deepEqual(baseline.filter(id => !catalog.ids.includes(id)), [], "persisted inventory item IDs stay in the catalog");
-  assert.deepEqual(catalog.ids.filter(id => !baseline.includes(id)), [], "new catalog items are added to equipment-id-baseline.json on purpose");
+  // 建置（tools/equipment-content）從內容檔算出同一份目錄 ID 比對基準檔；這裡確認網站執行時整理出的目錄和建置算的一樣。
+  assert.deepEqual(catalog.ids.filter(id => !baseline.includes(id)), [], "new catalog items are added to equipment-id-baseline.json on purpose (npm run build -- --update-id-baseline)");
   for (const [pack, listed, sum] of catalog.packs) assert.equal(Math.round(sum * 100) / 100, listed, `${pack} contents weigh what the pack lists`);
   assert.deepEqual([catalog.containers, catalog.wielded], [[], []], "containers and wieldable focuses exist in the catalog");
   // 舊文字寫法：法器寫法對到目錄品名，書名保留成顯示名稱。改過名的品項（祭袍、槲寄生枝條、捕獸夾）不轉換舊名。

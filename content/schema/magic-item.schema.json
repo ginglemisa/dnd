@@ -79,7 +79,7 @@
         "damageType": { "$ref": "#/definitions/damageType", "description": "這件武器造成的傷害類型（取代基本款的類型）。只用於武器類。" },
         "finesse": { "const": true, "description": "這件武器具有靈巧屬性。只用於固定基本款的武器類。" },
         "thrown": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "integer", "minimum": 5 }, "description": "這件武器具有投擲屬性：[一般射程, 遠射程]（呎）。只用於固定基本款的武器類。" },
-        "proficiencyAs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "熟練其中任一件武器（equipment-data.js 的品名）時，也熟練這件武器。只用於武器類。" },
+        "proficiencyAs": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "熟練其中任一件武器（content/srd/equipment 的品名）時，也熟練這件武器。只用於武器類。" },
         "weapons": {
           "type": "object",
           "additionalProperties": false,
@@ -124,7 +124,7 @@
           },
           "description": "生命值上限加值（只在自動計算開啟時寫進生命值上限）。"
         },
-        "proficiencies": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "擁有這些武器的熟練（equipment-data.js 的品名，魔法款依基本款），例如射手護腕的長弓、短弓。只影響攻擊列與裝備摘要，不改職業的武器熟練與精通選項。" },
+        "proficiencies": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "擁有這些武器的熟練（content/srd/equipment 的品名，魔法款依基本款），例如射手護腕的長弓、短弓。只影響攻擊列與裝備摘要，不改職業的武器熟練與精通選項。" },
         "trained": { "const": true, "description": "未受過這件護甲所屬類別的訓練時，也視為受過訓練（精靈鏈甲）。只用於護甲類。" },
         "deathSaveMinimum": { "type": "integer", "minimum": 2, "maximum": 19, "description": "死亡豁免的原骰低於這個數字時改成這個數字（癒合護墜 10）。擲出 20 仍恢復 1 HP。" },
         "unarmoredAc": { "type": "integer", "minimum": 10, "description": "沒穿護甲時的基礎 AC＝這個值＋敏捷調整值（大法師法袍；可以用盾牌）。和無甲防禦等其他算法取最高。" },
@@ -243,7 +243,7 @@
     "base": {
       "type": "object",
       "additionalProperties": false,
-      "description": "基本款，擇一：fixed（固定一種）、from（列出可選品名）、any（裝備分類）。品名須對得上 equipment-data.js。",
+      "description": "基本款，擇一：fixed（固定一種）、from（列出可選品名）、any（裝備分類）。品名須對得上 content/srd/equipment 的武器、護甲與盾牌。",
       "properties": {
         "fixed": { "type": "string", "minLength": 1 },
         "from": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
@@ -336,7 +336,7 @@
         "forms": { "type": "array", "minItems": 2, "items": { "$ref": "#/definitions/form" }, "description": "可切換的形態（王者權杖）：物品視窗的「目前形態」下拉，存在這一筆的 magic.form。裝備欄位的值不變。" },
         "bonusTransfer": { "const": true, "description": "武器的攻擊與傷害加值可以部分或全部轉移到 AC（防禦者）。物品視窗與跑團武器卡有步進器，不存檔；要有 effects.attack。" },
         "manualEffect": { "const": true, "description": "這件物品會改變角色卡的數值或武器資料（命中、傷害、AC、豁免、屬性、速度、技能、熟練、生命值），但還有部分沒有自動計算：商店與物品欄的說明下方會提示玩家依說明處理。只做成提示的效果（抗性、優勢、詛咒等）不算自動計算。" },
-        "equipmentName": { "type": "string", "minLength": 1, "description": "一般商店也賣的同一件物品的裝備品名（須是 equipment-data.js 的品名）：裝備詳情改顯示這件的說明。" },
+        "equipmentName": { "type": "string", "minLength": 1, "description": "一般商店也賣的同一件物品的裝備品名（須是 content/srd/equipment 的品名）：裝備詳情改顯示這件的說明。" },
         "sitePrice": { "type": "string", "minLength": 1, "description": "網站版的價格文字（只有寫 siteText 的物品才寫），放在網站版內文上方。" },
         "siteText": { "type": "string", "minLength": 1, "description": "網站版說明（純文字，保留換行）。有寫時詳情顯示「網站版｜SRD 版」頁籤，text 是 SRD 版。只用於寫了 equipmentName 的物品。" },
         "weight": { "type": "number", "exclusiveMinimum": 0, "description": "每件磅數，只在譯文明寫時填。" },

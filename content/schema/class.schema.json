@@ -72,7 +72,7 @@
         },
         "armor": { "type": "array", "uniqueItems": true, "items": { "enum": ["light", "medium", "heavy", "shield"] }, "description": "護甲訓練；沒有時寫 []。" },
         "tools": {
-          "description": "職業工具熟練。fixed：固定的工具；chooseFrom：從工具組（tool-data.js 的工具組 ID）選 count 種。field 是存檔欄位 ID（選擇時為前綴，後接序號）：不可改名。",
+          "description": "職業工具熟練。fixed：固定的工具；chooseFrom：從工具組（content/srd/equipment/tools.yaml 的工具組 ID）選 count 種。field 是存檔欄位 ID（選擇時為前綴，後接序號）：不可改名。",
           "oneOf": [
             {
               "type": "object", "additionalProperties": false, "required": ["fixed", "field"],
@@ -276,7 +276,7 @@
           },
           {
             "type": "object", "additionalProperties": false, "required": ["choose"],
-            "description": "擇一的物品：tools 從工具組（tool-data.js 的工具組 ID）選，from 從列出的品名選；兩者擇一寫。",
+            "description": "擇一的物品：tools 從工具組（content/srd/equipment/tools.yaml 的工具組 ID）選，from 從列出的品名選；兩者擇一寫。",
             "properties": {
               "choose": { "type": "string", "minLength": 1, "description": "顯示文字，例如「樂器擇一」「聖徽」。" },
               "tools": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "feature.schema.json#/definitions/id" } },

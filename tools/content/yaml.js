@@ -10,11 +10,15 @@ const { ContentError } = require("./errors");
 const CONTENT_DIR = path.join(ROOT, "content");
 const SCHEMA_DIR = path.join(CONTENT_DIR, "schema");
 
-// names 為 content/schema 下的檔名（不含 .schema.json）；全部載入同一個 Ajv，彼此可用 $ref 引用。回傳 名稱 → 驗證函式。
+// names 為 content/schema 下的檔名（不含 .schema.json），可帶「#/definitions/…」只取其中一個定義（例如裝備的各個檔案）；
+// 全部載入同一個 Ajv，彼此可用 $ref 引用。回傳 名稱 → 驗證函式。
 function createSchemaValidators(names) {
   const ajv = new Ajv({ allErrors: true, strict: true, strictRequired: false, allowUnionTypes: true });
-  names.forEach(name => ajv.addSchema(JSON.parse(fs.readFileSync(path.join(SCHEMA_DIR, `${name}.schema.json`), "utf8"))));
-  return Object.fromEntries(names.map(name => [name, ajv.getSchema(`${name}.schema.json`)]));
+  [...new Set(names.map(name => name.split("#")[0]))].forEach(name => ajv.addSchema(JSON.parse(fs.readFileSync(path.join(SCHEMA_DIR, `${name}.schema.json`), "utf8"))));
+  return Object.fromEntries(names.map(name => {
+    const [file, pointer] = name.split("#");
+    return [name, ajv.getSchema(`${file}.schema.json${pointer === undefined ? "" : `#${pointer}`}`)];
+  }));
 }
 
 // 驗證失敗時的訊息（每項一行，前綴檔案位置）。
