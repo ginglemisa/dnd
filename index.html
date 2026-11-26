@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261125-custom-spells">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261126-feat-prerequisites">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261126-hp-tween">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -145,11 +145,11 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
-  <script src="action-panel.js?v=20261125-action-spell-cleanup" defer></script>
-  <script src="character-rules.js?v=20261126-hint-groups" defer></script>
+  <script src="action-panel.js?v=20261126-original-expansions" defer></script>
+  <script src="character-rules.js?v=20261126-original-expansions" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261126-small-fixes-2" defer></script>
+  <script src="user-content.js?v=20261126-feat-prerequisites" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261126-hp-tween" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
@@ -159,7 +159,7 @@
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261125-custom-spells" defer></script>
+  <script src="quick-build.js?v=20261126-original-expansions" defer></script>
   <script src="spellbook.js?v=20261125-custom-spells" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261125-user-library" defer></script>
@@ -724,6 +724,8 @@
           <option value="soldier">士兵</option>
           <option value="fieldhand">耕者(擴充)</option>
           <option value="seeker">孤芳(擴充)</option>
+          <option value="salvager">拾荒客(擴充)</option>
+          <option value="storyteller">說書人(擴充)</option>
           <option value="custom">自訂</option>
         </select>
       </div>
@@ -1456,7 +1458,7 @@
   </div>
 
   <script src="sheet-utils.js?v=20261125-custom-spells"></script>
-  <script src="feat-ui.js?v=20261126-a-layer-grants"></script>
+  <script src="feat-ui.js?v=20261126-feat-prerequisites-2"></script>
   <script src="spell-sources.js?v=20261125-custom-spells"></script>
   <script src="class-features-ui.js?v=20261125-effect-sources"></script>
   <script>
@@ -3990,7 +3992,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261126-a-layer-grants"></script>
+<script src="pdf-launcher.js?v=20261126-feat-prerequisites"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4730,6 +4732,16 @@ function getArmorTrainingProficiencies({ includeUserContent = true } = {}) {
   const armor = [...(window.getClassProficiencies?.(cls)?.armor || []), ...getActiveClassGrants().flatMap(item => item.grants.armor || []),
     ...(includeUserContent ? window.getActiveEffectSummary?.()?.armor || [] : [])];
   return new Set(armor.map(id => ARMOR_TRAINING_LABELS[id]));
+}
+
+// 整個類別的武器熟練（simple、martial；自訂專長的先決條件「軍用武器熟練」讀）：職業的武器類別、生效中選項的 grants（守護者、哨衛），
+// 以及效果來源的 grants（getActiveEffectSummary()）；盜賊、武僧那種只熟練部分軍用武器（martialWithProperty）不算。
+// includeUserContent: false 只算職業的（專長資格判斷自己依順序加上專長給的，見 feat-ui.js 的 getFeatUsageEntries）。
+// 兼職預備：職業一律經 getCharacterClassEntries()。
+function getWeaponCategoryProficiencies({ includeUserContent = true } = {}) {
+  const classCategories = (window.getCharacterClassEntries?.() || []).flatMap(entry => window.getClassProficiencies?.(entry.classId)?.weapons?.categories || []);
+  return new Set([...classCategories, ...getActiveClassGrants().flatMap(item => item.grants.weapons || []),
+    ...(includeUserContent ? window.getActiveEffectSummary?.()?.weaponCategories || [] : [])]);
 }
 
 // 穿著的魔法護甲寫了 trained（精靈鏈甲）時，未受過該類別訓練也算受過訓練。

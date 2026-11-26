@@ -119,6 +119,17 @@ async function main() {
       customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short: "all" } }, { "feat-choice-fighter-level-4": "" });
       check(!customSpec(), "an unselected custom feat has no resource");
       UserContent.replaceLibrary(undefined);
+      // 內容檔專長的次數資源：道聽塗說（背景的起源專長，熟練加值次、短休不恢復）、生死之交（1 次、短休或長休都恢復）。
+      applyStateObject({ class: "fighter", level: "4", race: "human", background: "storyteller", hp: "0", con: "14",
+        "feat-choice-fighter-level-4": "生死之交" });
+      const featSpent = () => ["feat-hearsay", "feat-life-bond"].map(key => TabletopMode.getBuiltInResourceSpent(key)).join();
+      check(JSON.stringify(["feat-hearsay", "feat-life-bond"].map(key => context().specs.find(spec => spec.key === key)?.maximum)) === "[2,1]",
+        "content feat resources are listed");
+      TabletopMode.setBuiltInResourceSpent("feat-hearsay", 2, 2);
+      TabletopMode.setBuiltInResourceSpent("feat-life-bond", 1, 1);
+      check(rest("shortRest").ok && featSpent() === "2,0", "content feat resources: short rest");
+      TabletopMode.setBuiltInResourceSpent("feat-life-bond", 1, 1);
+      check(rest("longRest").ok && featSpent() === "0,0", "content feat resources: long rest");
       // 契術師 17 級起 4 個五環契約法術位，短休全部恢復。
       prepare("warlock", 17);
       spendSlots();

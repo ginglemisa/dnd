@@ -1,4 +1,4 @@
-// 專長的持久化 ID 基準檔（根目錄 feat-id-baseline.json）：專長 ID、專長選擇欄位、快速創角草稿的專長名稱與跑團動作 key
+// 專長的持久化 ID 基準檔（根目錄 feat-id-baseline.json）：專長 ID、專長選擇欄位、快速創角草稿的專長名稱、跑團動作 key 與次數資源 key
 // 會寫進存檔、分享網址、快速創角草稿或跑團偏好，不見或改名就讓建置失敗。
 "use strict";
 const path = require("path");
@@ -11,7 +11,8 @@ const CATEGORIES = Object.freeze({
   feats: "專長 ID（專長選單值；存檔、分享網址與快速創角草稿的專長值）",
   featFields: "專長選擇的存檔欄位（feat-choice-<來源>、derived-feat-<來源>；<次數> 為第幾次選擇遠古者的教誨）",
   draftNames: "快速創角草稿的專長取得名稱（背景專長、人類起源專長、戰鬥風格）",
-  actionKeys: "跑團動作 key"
+  actionKeys: "跑團動作 key",
+  resourceKeys: "次數資源 key（跑團記住用了幾次）"
 });
 
 // 專長選擇的來源 key，與 feat-ui.js 的 getFeatChoiceSpecs 相同：種族特質的 feat.key、職業的屬性值提升（職業-level-等級）、
@@ -42,7 +43,8 @@ function checkFeatIdBaseline(feats, { classes, races, backgrounds }, { update = 
     feats: [...feats.keys()].sort(),
     featFields: [...fields].sort(),
     draftNames: [...draftNames].sort(),
-    actionKeys: [...feats.values()].flatMap(feat => (feat.actions || []).map(action => action.key)).sort()
+    actionKeys: [...feats.values()].flatMap(feat => (feat.actions || []).map(action => action.key)).sort(),
+    resourceKeys: [...feats.values()].flatMap(feat => feat.resource ? [feat.resource.key] : []).sort()
   };
   return compareBaseline(BASELINE_FILE, current, CATEGORIES, { update });
 }

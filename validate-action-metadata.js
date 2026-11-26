@@ -5128,6 +5128,60 @@ async function verifyUserFeatEligibility(browser, url) {
     }, [base, content, picks]);
     assert.deepEqual(await duplicates(["user-feat-heavyarm", "user-feat-heavyarm"]), [["user-feat-heavyarm", true]], "a non-repeatable custom feat taken twice is a duplicate");
     assert.deepEqual(await duplicates(["user-feat-repeat01", "user-feat-repeat01"]), [], "a repeatable custom feat can be taken twice");
+    // 已有某專長（排在這一格前面、而且可用的才算）、軍用武器熟練（全部軍用武器；盜賊那種部分的不算，前面的專長給的算）；警示寫出沒達到哪幾項。
+    const refContent = { version: 1, feats: [
+      feat("origin01", "夜行者", "origin"),
+      feat("chain001", "鎖鏈專家", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "擒抱者" }, { kind: "martialWeapons" }] } }),
+      feat("eitherxx", "二擇一", "general", { prerequisite: { mode: "any", conditions: [{ kind: "feat", feat: "擒抱者" }, { kind: "martialWeapons" }] } }),
+      feat("refuser1", "夜巡", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "user-feat-origin01" }] } }),
+      feat("refgone1", "遺緒", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "user-feat-gone0000" }] } }),
+      feat("martonly", "軍械通", "general", { prerequisite: { mode: "all", conditions: [{ kind: "martialWeapons" }] } }),
+      feat("martgive", "兵器訓練", "general", { grants: { weapons: { categories: ["martial"] } } })
+    ] };
+    const usage = state => page.evaluate(([base, content, state]) => {
+      applyCharacterWithLibrary({ ...base, str: "13", __userContent: content, ...state });
+      return getFeatUsageEntries().filter(entry => entry.value).map(entry => [entry.value, entry.usable, entry.usable ? "" : getFeatUnusableMessage(entry)]);
+    }, [base, refContent, state]);
+    const unusable = async state => (await usage(state)).filter(([, usable]) => !usable).map(([value, , message]) => [value, message]);
+    assert.deepEqual(await unusable({ class: "fighter", level: "8", "feat-choice-fighter-level-4": "擒抱者", "feat-choice-fighter-level-6": "user-feat-chain001" }), [],
+      "a feat taken in an earlier row and a fighter's martial weapons meet both conditions");
+    assert.deepEqual(await unusable({ class: "fighter", level: "8", "feat-choice-fighter-level-4": "user-feat-chain001", "feat-choice-fighter-level-6": "擒抱者" }),
+      [["user-feat-chain001", "角色未達專長使用條件：專長「擒抱者」要在這一格之前取得。"]], "a feat taken in a later row does not count");
+    assert.deepEqual(await unusable({ class: "wizard", level: "8", "feat-choice-wizard-level-4": "擒抱者", "feat-choice-wizard-level-8": "user-feat-chain001" }),
+      [["user-feat-chain001", "角色未達專長使用條件：沒有軍用武器熟練。"]], "a wizard lacks martial weapons");
+    assert.deepEqual(await unusable({ class: "rogue", level: "8", "feat-choice-rogue-level-4": "擒抱者", "feat-choice-rogue-level-8": "user-feat-chain001" }),
+      [["user-feat-chain001", "角色未達專長使用條件：沒有軍用武器熟練。"]], "a rogue's partial martial proficiency does not count");
+    assert.deepEqual(await unusable({ class: "wizard", level: "8", "feat-choice-wizard-level-4": "user-feat-martgive", "feat-choice-wizard-level-8": "user-feat-martonly" }), [],
+      "martial weapons granted by an earlier feat count");
+    assert.deepEqual(await unusable({ class: "wizard", level: "8", "feat-choice-wizard-level-4": "user-feat-martonly", "feat-choice-wizard-level-8": "user-feat-martgive" }),
+      [["user-feat-martonly", "角色未達專長使用條件：沒有軍用武器熟練。"]], "martial weapons granted by a later feat do not count");
+    assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-human-origin": "user-feat-origin01", "feat-choice-fighter-level-4": "user-feat-refuser1" }), [],
+      "a custom origin feat from the human origin row counts for a later row");
+    assert.deepEqual(await unusable({ class: "wizard", level: "4", "feat-choice-wizard-level-4": "user-feat-eitherxx" }),
+      [["user-feat-eitherxx", "角色未達專長使用條件：以下任一項都沒有達到——還沒有專長「擒抱者」；沒有軍用武器熟練。"]], "an any-mode prerequisite lists every unmet condition");
+    assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-wizard-level-4": "", "feat-choice-fighter-level-4": "user-feat-eitherxx" }), [],
+      "any-mode passes with one condition met");
+    assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-fighter-level-4": "user-feat-refgone1" }),
+      [["user-feat-refgone1", "角色未達專長使用條件：先決條件的自訂專長已經刪除。"]], "a deleted feat reference never qualifies");
+    assert.match(await page.evaluate(() => getFeatText("user-feat-refgone1").html), /具專長「找不到的自訂專長」/u, "the subtitle names the missing feat");
+    assert.match(await page.evaluate(() => getFeatText("user-feat-chain001").html), /4 級以上；具專長「擒抱者」 且 具軍用武器熟練/u, "the subtitle lists both new conditions");
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, str: "13", class: "wizard", level: "8", __userContent: content,
+      "feat-choice-wizard-level-4": "擒抱者", "feat-choice-wizard-level-8": "user-feat-chain001" }), [base, refContent]);
+    assert.ok((await page.locator(".feat-eligibility-warning").allTextContents()).includes("角色未達專長使用條件：沒有軍用武器熟練。"), "the sheet warning spells out the unmet condition");
+    assert.equal(await page.evaluate(() => getFeatUnusableMessage(getFeatUsageEntries().find(entry => entry.value === "user-feat-chain001"), { brief: true })),
+      "角色未達專長使用條件", "the PDF reminder keeps one sentence");
+    // 警示裡的自訂專長名稱只當文字：名稱含 HTML 不會變成元素（兩個警示位置都看）。
+    const xssContent = { version: 1, feats: [feat("xssimg01", "<img src=x>", "general"),
+      feat("xssbold1", "<b>粗體</b>", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "user-feat-xssimg01" }] } })] };
+    const xssWarnings = await page.evaluate(([base, content]) => {
+      applyCharacterWithLibrary({ ...base, str: "13", class: "fighter", level: "8", __userContent: content,
+        "feat-choice-fighter-level-4": "user-feat-xssbold1", "feat-choice-fighter-level-6": "user-feat-xssimg01" });
+      return { warnings: Array.from(document.querySelectorAll("#feats-area .feat-eligibility-warning"), node => [node.id, node.textContent, node.children.length]),
+        injected: document.querySelectorAll("#feats-area .feat-eligibility-warning img, #feats-area .feat-eligibility-warning b").length };
+    }, [base, xssContent]);
+    assert.equal(xssWarnings.injected, 0, "feat names in the prerequisite warning never become elements");
+    assert.ok(xssWarnings.warnings.some(([id, text, children]) => id === "derived-feat-fighter-level-4-desc-warning"
+      && text === "角色未達專長使用條件：專長「<img src=x>」要在這一格之前取得。" && children === 0), `the description warning shows the name as text: ${JSON.stringify(xssWarnings.warnings)}`);
     // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
       __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);
@@ -5747,6 +5801,62 @@ async function verifyUserFeatResourceUse(browser, url) {
   }
 }
 
+// 原創擴充的內容檔專長（source: extended）：次數資源與「使用能力」扣次數（useResource）、跑酷高手的攀爬速度（grants.movement）、
+// 苦中作樂的工具名額（grants.tools）與道聽塗說的技能選擇提醒；背景給的起源專長也算。
+async function verifyOriginalExpansionFeats(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
+  const open = async (mode, optionKey) => {
+    await page.click(`#tabletop-action-tab-${mode}`);
+    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
+  };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode && !!window.ProficiencyCheck);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "6", race: "human", background: "storyteller", str: "13", dex: "14", con: "14", hp: "",
+        "feat-choice-human-origin": "苦中作樂", "feat-choice-fighter-level-4": "跑酷高手", "feat-choice-fighter-level-6": "生死之交" });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    });
+    assert.deepEqual(await page.evaluate(() => ["feat-hearsay", "feat-life-bond", "feat-trace-reader"].map(key => {
+      const spec = getCharacterResourceSpecs({ className: "fighter", level: "6", race: "human" }).find(item => item.key === key);
+      return spec && [spec.label, spec.maximum, spec.recoveryNote];
+    })), [["江湖見聞", 3, "長休後全回復。"], ["赴險相救", 1, "短休或長休後回復。"], undefined],
+    "content feat resources appear for selected feats (the background's origin feat too) and not for others");
+    // 按鈕：道聽塗說（背景）、苦中作樂（人類起源）、跑酷高手、生死之交；條件式的優勢寫在按鈕說明。
+    await open("action", "dynamic-action-feat-hearsay");
+    assert.match(await description("action").textContent(), /魅力（遊說）檢定具有優勢/u, "江湖見聞 lists 廣結人脈 in its description");
+    assert.equal(await description("action").locator(".tabletop-action-resource-status").textContent(), "消耗 1 次江湖見聞 · 剩餘 3/3");
+    await open("action", "dynamic-action-feat-good-cheer");
+    assert.match(await description("action").textContent(), /英雄激勵/u);
+    await open("movement", "dynamic-movement-feat-freerunner");
+    assert.match(await description("movement").textContent(), /最多 15 呎[\s\S]*維持平衡/u, "踏壁而行 includes 險地立足");
+    await open("reaction", "dynamic-reaction-feat-life-bond");
+    assert.match(await description("reaction").textContent(), /死亡豁免具有優勢/u, "赴險相救 includes 生死一線");
+    await description("reaction").locator(".tabletop-action-resource-use").click();
+    const dialog = page.getByRole("alertdialog").filter({ hasText: "確認後會消耗 1 次赴險相救" });
+    await dialog.waitFor();
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("feat-life-bond") === 1);
+    // 跑酷高手：攀爬速度等於步行速度，跑團速度格第二行與計算說明列出來源。
+    assert.equal(await page.evaluate(() => document.querySelector("#tabletop-speed .tabletop-speed-extra")?.textContent), "攀爬 30");
+    assert.deepEqual(await page.evaluate(() => getActiveEffectMovement().climb), [{ value: "speed", label: "跑酷高手（專長）" }]);
+    // 苦中作樂的工具名額、道聽塗說的技能選擇：技能頁提醒。
+    const issues = await page.evaluate(() => ProficiencyCheck.getIssues().map(issue => issue.message));
+    assert.ok(issues.includes("苦中作樂：還要填工具 1 項。"), `tool slot reminder: ${issues.join(" / ")}`);
+    assert.ok(issues.some(message => message.startsWith("道聽塗說的技能")), `skill choice reminder: ${issues.join(" / ")}`);
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.deepEqual(errors, [], "original expansion feat errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Original expansion feats: resources, buttons, climb speed and reminders passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -5794,6 +5904,7 @@ async function main() {
     await verifyUserFeatEligibility(browser, url);
     await verifyUserFeatDice(browser, url);
     await verifyUserFeatResourceUse(browser, url);
+    await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);
     await verifyUnarmedStrikes(browser, url);

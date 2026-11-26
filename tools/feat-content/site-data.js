@@ -27,6 +27,9 @@ function featRules(feat) {
     ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
     ...(feat.grantsSpellcasting ? { grantsSpellcasting: true } : {}),
     ...(feat.grants ? { grants: JSON.parse(JSON.stringify(feat.grants)) } : {}),
+    // 次數資源：形狀同角色卡自訂專長（user-content.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
+    ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.id, uses: { ...feat.resource.uses },
+      recover: { short: feat.resource.recover.short } } } : {}),
     ...(feat.skillChoice ? { skillChoice: {
       count: feat.skillChoice.count,
       from: Array.isArray(feat.skillChoice.from) ? [...feat.skillChoice.from] : feat.skillChoice.from,
@@ -39,6 +42,7 @@ function featRules(feat) {
       label: action.label,
       level: action.level || 1,
       ...(action.proficiencyValue ? { proficiencyValue: true } : {}),
+      ...(action.useResource ? { useResource: true } : {}),
       ...(action.dice ? { dice: action.dice } : {})
     }))
   };
@@ -58,8 +62,10 @@ function prerequisiteText(feat) {
 const escapeHtml = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const inline = (text, where) => renderInline(text, { resolveValue: () => { throw new ContentError(`${where}：專長文字不可使用數值標記`); } }, where);
 const plain = text => text.replace(/\[\[([^\]]+)\]\]/g, "$1");
+// 補充段落：一段或多段（清單）。
+const afterParagraphs = effect => effect.after === undefined ? [] : [].concat(effect.after);
 // 效果的純文字（跑團動作說明、快速創角草稿）：內容、「·」清單、空一行的補充段落。
-const effectPlain = effect => plain(`${effect.text}${(effect.list || []).map(item => `\n·${item}`).join("")}${effect.after ? `\n\n${effect.after}` : ""}`);
+const effectPlain = effect => plain(`${effect.text}${(effect.list || []).map(item => `\n·${item}`).join("")}${afterParagraphs(effect).map(paragraph => `\n\n${paragraph}`).join("")}`);
 
 function featText(feat) {
   const where = feat.file;
@@ -76,7 +82,7 @@ function featText(feat) {
     const at = `${where} effects[${index}]`;
     return spacer + `<div><strong>${escapeHtml(effect.name)}</strong>：${inline(effect.text, at)}</div>`
       + (effect.list || []).map(item => `<div>${inline(`·${item}`, at)}</div>`).join("")
-      + (effect.after ? spacer + `<div>${inline(effect.after, at)}</div>` : "");
+      + afterParagraphs(effect).map(paragraph => spacer + `<div>${inline(paragraph, at)}</div>`).join("");
   }).join("") + (notice ? spacer + `<div class="feat-expansion-notice">${escapeHtml(notice)}</div>` : "");
   const effects = new Map(feat.effects.map(effect => [effect.name, effect]));
   return {
@@ -85,7 +91,12 @@ function featText(feat) {
     plain: [feat.id, subtitle, "", feat.effects.map(effect => `${effect.name}：${effectPlain(effect)}`).join("\n\n"), ...(notice ? ["", notice] : [])].join("\n"),
     // PDF 不列來源標籤。
     pdf: feat.pdf ? [...feat.pdf] : [contentSourceName(feat.id, "", [type.short])],
-    actions: Object.fromEntries((feat.actions || []).map(action => [action.key, action.tabletop || actionEffectNames(action).map(name => effectPlain(effects.get(name))).join(" ")]))
+    // 跑團說明：一個效果時只有內容；列多個效果時每段寫「名稱：內容」，段落之間空一行。
+    actions: Object.fromEntries((feat.actions || []).map(action => {
+      const names = actionEffectNames(action);
+      return [action.key, action.tabletop || (names.length === 1 ? effectPlain(effects.get(names[0]))
+        : names.map(name => `${name}：${effectPlain(effects.get(name))}`).join("\n\n"))];
+    }))
   };
 }
 
@@ -95,7 +106,7 @@ function renderFeatData(feats) {
   const text = Object.fromEntries(ids.map(id => [id, featText(feats.get(id))]));
   const entries = map => ids.map(id => `  ${JSON.stringify(id)}: ${JSON.stringify(map[id])}`).join(",\n");
   const source = `// ${OUTPUT_NAME}：由 npm run build 從 content/srd/feats 的專長內容檔產生，請勿手動修改。
-// featRules：各專長的結構化規則（類別、來源、可否重複、先決條件、技能熟練選擇、給予（grants）、跑團動作的 key／分頁／名稱／等級／骰式），依專長選單順序。
+// featRules：各專長的結構化規則（類別、來源、可否重複、先決條件、技能熟練選擇、給予（grants）、次數資源、跑團動作的 key／分頁／名稱／等級／扣次數／骰式），依專長選單順序。
 // featText：建置組好的顯示文字（label 選單文字、html 說明、plain 純文字說明、pdf PDF 專長欄各行、actions 跑團動作說明）。
 const featRules = {
 ${entries(rules)}

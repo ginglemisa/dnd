@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../../schema/feat.schema.json
+id: 苦中作樂
+source: extended
+type: origin
+grants: { tools: 1 }
+effects:
+  - name: 消遣
+    text: 你獲得一種賭具或樂器的熟練，由你選擇。
+  - name: 共享歡樂
+    text: 短休或長休期間，你可以透過遊戲、笑話、故事或其他娛樂活動陪伴盟友。休息結束時，選擇最多等同你熟練加值數量、參與其中的自願盟友，使其各獲得[[英雄激勵]]。每次休息限使用一次。
+  - name: 博戲好手
+    text: 使用你具有熟練的賭具與其他生物進行遊戲或賭局時，為了贏得該遊戲或賭局而進行的屬性檢定具有[[優勢]]。此效果不會改變純粹由隨機結果決定勝負的遊戲，也不適用於作弊或識破作弊的檢定。
+actions:
+  - mode: action
+    label: 共享歡樂
+    key: dynamic-action-feat-good-cheer
+  - mode: action
+    label: 博戲好手
+    key: dynamic-action-feat-good-cheer-gaming
+pdf: [苦中作樂(起源), 休後隊友得激勵, 賭局檢定優勢]

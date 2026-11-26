@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../schema/background.schema.json
+id: salvager
+name: 拾荒客
+source: extended
+abilities: [dex, con, int]
+feat: 廢物新生
+skills: [調查, 求生]
+tool: 皮匠工具
+equipment:
+  A:
+    items: [皮匠工具, 撬棍, 背包, 繩索, 旅行者服裝]
+    gold: 38
+  B: { gold: 50 }
+description: |
+  你習慣在人群離開後開始工作。封閉的礦坑、荒廢的村莊、戰場遺址。你在這些地方討生活，挖掘、拆卸、修補，再把有用的東西帶到下一個城鎮。這些年來，你學會了辨認各種材料的質地，也練就了一雙靈巧的手。只要還有些零碎的材料，你總能設法湊出一件堪用的東西。

@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../schema/feat.schema.json
+id: 廢物新生
+source: extended
+type: origin
+effects:
+  - name: 廢料利用
+    text: 完成長休時，你可以利用撿拾來的零件與廢料，製作最多 2 件（或組）非魔法冒險用品，總價不得超過你的熟練加值 × 10 金幣。你可以製作彈藥及其他非魔法消耗品；按組出售的物品以商店所列的一組為單位計算數量與價格。
+  - name: 臨時用品
+    text: 你不能藉此製作武器（彈藥除外）、護甲或工匠工具。製成的物品可以正常使用或消耗，但沒有交易價值，也不能充當標明價值的法術材料，並於下次長休結束時失去作用。你不能將這些物品重新用作本專長的製作材料。
+actions:
+  - mode: action
+    label: 廢料利用
+    key: dynamic-action-feat-second-life
+    effects: [廢料利用, 臨時用品]
+pdf: [廢物新生(起源), 長休造2件用品, 價至多熟×10金]

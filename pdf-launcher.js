@@ -119,7 +119,7 @@ function buildPdfPrecheckMessages() {
 
   getFeatUsageEntries().filter(entry => entry.value && !entry.usable).forEach(entry => {
     reminders.push({
-      message: `${entry.value}：${getFeatUnusableMessage(entry)}（不套用自動計算加值）。`,
+      message: `${entry.value}：${getFeatUnusableMessage(entry, { brief: true })}（不套用自動計算加值）。`,
       tab: "basic",
       selector: `#${entry.select.id}`,
       focusSelector: `#${entry.select.id}`

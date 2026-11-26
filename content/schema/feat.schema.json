@@ -7,7 +7,9 @@
   "required": ["id", "source", "type", "effects"],
   "definitions": {
     "text": { "type": "string", "minLength": 1, "pattern": "^[^\\n]+$", "description": "一行文字，可用 [[提示]]（技能、規則或狀態名稱）；不可有 HTML、數值標記或換行。" },
-    "mode": { "enum": ["action", "bonus", "reaction", "movement"] }
+    "mode": { "enum": ["action", "bonus", "reaction", "movement"] },
+    "feet": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5 },
+    "movementSpeed": { "oneOf": [{ "const": "speed" }, { "$ref": "#/definitions/feet" }], "description": "呎數，或 speed（等於步行速度）。" }
   },
   "properties": {
     "$schema": { "type": "string" },
@@ -59,6 +61,20 @@
       "description": "選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 grants（user-content.js 的 normalizeGrants），讀取端一律經 character-rules.js 的 getActiveEffectSources()。說明文字仍寫在 effects，兩邊要一致。",
       "properties": {
         "improvisedWeapons": { "const": true, "description": "臨時武器熟練：臨時武器的命中加熟練加值。" },
+        "tools": { "type": "integer", "minimum": 1, "maximum": 6, "description": "工具熟練的名額（玩家在技能頁自己新增工具列；proficiency-check.js 只提醒缺幾項，不限定是哪一類工具，限定寫在說明）。" },
+        "movement": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "移動方式，形狀同角色卡自訂專長的給予：跑團速度那一格的第二行與速度的計算說明列出游泳、攀爬、飛行（各來源同一種取最大）；角色卡速度欄只算步行。",
+          "properties": {
+            "swim": { "$ref": "#/definitions/movementSpeed", "description": "游泳速度。" },
+            "climb": { "$ref": "#/definitions/movementSpeed", "description": "攀爬速度。" },
+            "fly": { "$ref": "#/definitions/movementSpeed", "description": "飛行速度。" },
+            "hover": { "const": true, "description": "飛行時可以懸停（要和 fly 一起寫）。" },
+            "minimum": { "$ref": "#/definitions/feet", "description": "步行速度至少為這個值（原本較高時用原本的）。" }
+          }
+        },
         "unarmedStrike": {
           "type": "object",
           "additionalProperties": false,
@@ -68,6 +84,30 @@
             "dice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "一般的徒手打擊傷害骰。" },
             "freeHandsDice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "雙手都空時的骰（主手、副手都空著或選徒手、武藝，主手 2 沒拿盾牌）。" }
           }
+        }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "uses", "recover"],
+      "description": "次數資源（一個專長最多一個），形狀同角色卡自訂專長的 resource：選了而且可用時出現在跑團資源區，休息恢復照職業資源（character-rules.js 的 getCharacterResourceSpecs）。",
+      "properties": {
+        "key": { "type": "string", "pattern": "^feat-[a-z0-9]+(-[a-z0-9]+)*$", "description": "資源 key（跑團記住用了幾次），以 feat- 開頭，不可改字（列在 feat-id-baseline.json）。" },
+        "label": { "type": "string", "minLength": 1, "description": "資源名稱（省略時為專長名稱）。" },
+        "uses": {
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["kind", "count"], "properties": { "kind": { "const": "fixed" }, "count": { "type": "integer", "minimum": 1, "maximum": 20 } } },
+            { "type": "object", "additionalProperties": false, "required": ["kind"], "properties": { "kind": { "const": "proficiency" } } },
+            { "type": "object", "additionalProperties": false, "required": ["kind", "ability"], "properties": { "kind": { "const": "ability" }, "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] } } }
+          ],
+          "description": "次數：{ kind: fixed, count }（固定）、{ kind: proficiency }（熟練加值）、{ kind: ability, ability }（屬性調整值，至少 1）。"
+        },
+        "recover": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["short"],
+          "properties": { "short": { "enum": [0, 1, "all"], "description": "短休恢復：0 不恢復、1 恢復 1 次、all 全部恢復；長休一律全部恢復。" } }
         }
       }
     },
@@ -83,7 +123,13 @@
           "name": { "type": "string", "minLength": 1, "pattern": "^[^：:\\n]+$", "description": "效果名稱（粗體小標）。同一專長內不可重複。" },
           "text": { "$ref": "#/definitions/text", "description": "效果內容（接在「名稱：」之後）。" },
           "list": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/text" }, "description": "接在內容之後的清單，每項一行，顯示為「·項目」。" },
-          "after": { "$ref": "#/definitions/text", "description": "清單之後空一行的補充段落。" }
+          "after": {
+            "oneOf": [
+              { "$ref": "#/definitions/text" },
+              { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/text" } }
+            ],
+            "description": "空一行的補充段落（有 list 時接在清單之後）；多段寫成清單，每段之間空一行。"
+          }
         }
       }
     },
@@ -100,8 +146,9 @@
           "label": { "type": "string", "minLength": 1, "description": "按鈕名稱。" },
           "key": { "type": "string", "pattern": "^dynamic-(action|bonus|reaction|movement)-feat-[a-z0-9-]+$", "description": "跑團偏好記住的按鈕識別（隱藏的按鈕），不可改字（列在 feat-id-baseline.json）。中間的分頁須與 mode 相同。" },
           "level": { "type": "integer", "minimum": 1, "maximum": 20, "description": "角色等級達到此值才出現（省略為 1）。" },
-          "effects": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "說明由哪些效果的內容組成（以空格連接）；省略時為與 label 同名的效果。" },
+          "effects": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "說明由哪些效果組成；省略時為與 label 同名的效果。列多個效果時每段寫「名稱：內容」，段落之間空一行。" },
           "proficiencyValue": { "const": true, "description": "已選等級時，說明中的「熟練加值」換成數值。" },
+          "useResource": { "const": true, "description": "使用時扣此專長的次數資源 1 次（說明區的「使用能力」，同角色卡自訂專長）；專長要有 resource。" },
           "dice": { "type": "string", "minLength": 1, "maxLength": 40, "description": "跑團說明區的「擲骰」按鈕骰式（選填），寫法同角色卡自訂專長按鈕的骰式（例如 1d4、1d8+{力量}、{熟練}d6）；建置用 user-content.js 的 parseDiceTemplate 檢查。" },
           "tabletop": { "type": "string", "minLength": 1, "description": "另寫的跑團說明（純文字，可換行），取代 effects 組成的說明。" }
         }

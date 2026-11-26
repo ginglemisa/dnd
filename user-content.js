@@ -254,7 +254,13 @@
   // 只有通用專長與傳奇恩惠能寫（同內容檔）。條件：屬性 13+（可多選屬性，條件內是「或」）、護甲訓練（輕甲／中甲／重甲／盾牌）、
   // 具有戰鬥風格（職業能力給的戰鬥風格專長選擇）、具施法能力。
   // 不認得的條件種類（之後的版本新增的）原樣保存，判斷時當成不符合。
-  const PREREQUISITE_KINDS = Object.freeze({ ability: "屬性 13+", armor: "護甲訓練", fightingStyle: "具有戰鬥風格", spellcasting: "具施法能力" });
+  // 已有某專長（feat：專長 ID，內建是中文名、自訂是 user-feat-…；排在這一格前面、而且可用的專長才算，可重複的有一次就算）、
+  // 軍用武器熟練（全部軍用武器；只熟練部分軍用武器不算）。判斷在 feat-ui.js 的 meetsUserFeatCondition。
+  const PREREQUISITE_KINDS = Object.freeze({ ability: "屬性 13+", armor: "護甲訓練", fightingStyle: "具有戰鬥風格", spellcasting: "具施法能力",
+    feat: "已有某專長", martialWeapons: "軍用武器熟練" });
+  const FEAT_REFERENCE_MAX = 64;
+  const isFeatReference = value => typeof value === "string" && value.length > 0 && value.length <= FEAT_REFERENCE_MAX
+    && !/[\u0000-\u001f\u007f]/u.test(value) && !DANGEROUS_KEYS.has(value);
   const PREREQUISITE_MODES = Object.freeze({ all: "全部符合（且）", any: "任一符合（或）" });
   const PREREQUISITE_MAX = 6;
   const CONDITION_KIND_PATTERN = /^[A-Za-z][A-Za-z0-9]{0,23}$/u;
@@ -282,7 +288,11 @@
       const extras = takeExtras(value, ["kind", "armor"], budget);
       return extras && typeof value.armor === "string" && Object.hasOwn(ARMOR_TRAINING, value.armor) ? { kind, armor: value.armor, ...extras } : null;
     }
-    if (kind === "fightingStyle" || kind === "spellcasting") {
+    if (kind === "feat") {
+      const extras = takeExtras(value, ["kind", "feat"], budget);
+      return extras && isFeatReference(value.feat) ? { kind, feat: value.feat, ...extras } : null;
+    }
+    if (kind === "fightingStyle" || kind === "spellcasting" || kind === "martialWeapons") {
       const extras = takeExtras(value, ["kind"], budget);
       return extras ? { kind, ...extras } : null;
     }
@@ -1131,8 +1141,20 @@
     if (condition.kind === "armor") return `具${ARMOR_TRAINING[condition.armor]}訓練`;
     if (condition.kind === "fightingStyle") return "具職業特性「戰鬥風格」";
     if (condition.kind === "spellcasting") return "具施法或契約魔法能力";
+    if (condition.kind === "feat") return `具專長「${featReferenceName(condition.feat)}」`;
+    if (condition.kind === "martialWeapons") return "具軍用武器熟練";
     return "此版本無法辨識的條件";
   }
+
+  // 先決條件「已有某專長」指到的專長名稱：自訂專長看內容庫、內建專長是 ID 本身；找不到時寫「找不到的自訂專長」。
+  function featReferenceName(id) {
+    const own = state.feats.find(feat => feat.id === id);
+    if (own) return own.name;
+    const rules = globalScope.getFeatRules?.(id);
+    if (rules && rules.source !== "user") return id;
+    return MISSING_FEAT_REFERENCE;
+  }
+  const MISSING_FEAT_REFERENCE = "找不到的自訂專長";
 
   function prerequisiteText(feat) {
     if (feat.type === "style") return "需具備職業特性「戰鬥風格」";
@@ -1285,7 +1307,8 @@
       // 不認得的條件只留 kind，判斷時當成不符合。
       ...(feat.prerequisite ? { prerequisite: { mode: feat.prerequisite.mode, conditions: feat.prerequisite.conditions.map(condition =>
         Object.hasOwn(PREREQUISITE_KINDS, condition.kind)
-          ? { kind: condition.kind, ...(condition.abilities ? { abilities: [...condition.abilities] } : {}), ...(condition.armor ? { armor: condition.armor } : {}) }
+          ? { kind: condition.kind, ...(condition.abilities ? { abilities: [...condition.abilities] } : {}), ...(condition.armor ? { armor: condition.armor } : {}),
+            ...(condition.feat ? { feat: condition.feat } : {}) }
           : { kind: condition.kind, unknown: true }) } } : {}),
       // 玩家選的給予（豁免、抗性、優勢）：專長方框裡、說明下方每項一行，選幾項就幾個下拉（feat-ui.js）。「選擇」只存資料，不給角色卡。
       ...(feat.grants && PICK_KEYS.some(key => isPickGrant(feat.grants[key])) ? { picks: PICK_KEYS.filter(key => isPickGrant(feat.grants[key]))
@@ -1494,14 +1517,23 @@
     const next = copyState(current);
     const ids = new Set(next.feats.map(feat => feat.id));
     const names = new Set(next.feats.map(feat => feat.name));
+    // 加入的作品換了 ID（或和本機另存的那一筆相同而略過）時，同一份檔案裡其他作品的先決條件「已有某專長」跟著指到新的 ID。
+    const movedIds = new Map();
+    const addedFeats = [];
     for (const feat of source.feats) {
       const existing = next.feats.find(item => item.id === feat.id);
       if (existing && (stableJson(existing) === stableJson(feat) || next.feats.some(item => sameWorkExceptCopy(item, feat)))) {
+        const same = stableJson(existing) === stableJson(feat) ? existing : next.feats.find(item => sameWorkExceptCopy(item, feat));
+        if (same.id !== feat.id) movedIds.set(feat.id, same.id);
         report.skipped += 1;
         continue;
       }
       const copy = copyState(feat);
-      if (existing) copy.id = createFeatId(ids);
+      if (existing) {
+        copy.id = createFeatId(ids);
+        movedIds.set(feat.id, copy.id);
+      }
+      addedFeats.push(copy);
       if (names.has(copy.name)) copy.name = numberedName(copy.name, names);
       if (!copy.name) return { fail: { reason: "invalid" } };
       ids.add(copy.id);
@@ -1513,6 +1545,9 @@
     if (next.feats.length > LIMITS.feats) {
       return { fail: { reason: "limit", kind: "feats", limit: LIMITS.feats, over: next.feats.length - LIMITS.feats, current: current.feats.length } };
     }
+    addedFeats.forEach(feat => (feat.prerequisite?.conditions || []).forEach(condition => {
+      if (condition.kind === "feat" && movedIds.has(condition.feat)) condition.feat = movedIds.get(condition.feat);
+    }));
     // 自創法術：同上；名稱和內建法術相同時也加編號（依名稱找法術的地方才不會對錯）。
     const spellIds = new Set(next.spells.map(spell => spell.spellId));
     const spellNames = new Set(next.spells.map(spell => spell.nameZh));
@@ -2164,6 +2199,40 @@
     return { row, input };
   }
 
+  // 先決條件每一種的說明（編輯視窗條件列下方）；沒有說明的種類不顯示。
+  const CONDITION_NOTES = Object.freeze({
+    feat: "排在這一格前面、而且可用的專長才算；可重複的專長有一次就算。",
+    martialWeapons: "要熟練「全部軍用武器」；只熟練部分軍用武器（例如盜賊、武僧）不算。"
+  });
+  const featReferenceExists = (id, exceptId) => state.feats.some(feat => feat.id === id && feat.id !== exceptId)
+    || (globalScope.getFeatRules?.(id) && globalScope.getFeatRules(id).source !== "user");
+
+  // 先決條件「已有某專長」的下拉：內建專長依類別分組（選單順序），自訂專長排最後；不列 exceptId（正在編輯的這個）。
+  // value 找不到時（自訂專長已刪除）保留成第一項，存檔照留原本的 ID。
+  function featReferenceSelect(id, exceptId, value) {
+    const select = document.createElement("select");
+    select.id = id;
+    select.dataset.stateTransient = "true";
+    select.setAttribute("aria-label", "需要哪一個專長");
+    select.appendChild(new Option("請選擇專長", ""));
+    if (value && !featReferenceExists(value, exceptId)) {
+      select.appendChild(new Option(value.startsWith("user-") ? `${MISSING_FEAT_REFERENCE}（已刪除）` : `找不到的專長「${value}」`, value));
+    }
+    const builtin = Object.entries(globalScope.getAllFeatRules?.() || {}).filter(([, rules]) => rules.source !== "user");
+    const groups = featTypes().map(type => [globalScope.getFeatTypeLabel?.(type)?.full || type,
+      builtin.filter(([, rules]) => rules.type === type).map(([featId]) => [featId, globalScope.getFeatText?.(featId)?.label || featId])]);
+    groups.push(["自訂專長", state.feats.filter(feat => feat.id !== exceptId)
+      .map(feat => [feat.id, globalScope.getFeatText?.(feat.id)?.label || globalScope.formatContentSourceName?.(feat.name, "custom", [featTypeShort(feat.type)]) || feat.name])]);
+    groups.filter(([, options]) => options.length).forEach(([label, options]) => {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      options.forEach(([optionValue, text]) => group.appendChild(new Option(text, optionValue)));
+      select.appendChild(group);
+    });
+    select.value = value || "";
+    return select;
+  }
+
   async function confirmDelete(feat, trigger) {
     if (usedByCustomBackground(feat.id)) {
       await globalScope.AppDialog.showMessage({
@@ -2175,9 +2244,13 @@
     const locations = selectionLocations(feat.id);
     // 作品從這台裝置的內容庫拿掉，之後就選不到；選擇只清目前角色的。之前匯出的 JSON 檔還有它，可以從那裡加回來。
     const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    // 其他自訂專長的先決條件「已有某專長」選了它：條件照留，刪除後變成找不到（角色卡當成不符合）。
+    const dependents = state.feats.filter(other => other.id !== feat.id
+      && (other.prerequisite?.conditions || []).some(condition => condition.kind === "feat" && condition.feat === feat.id)).map(other => other.name);
+    const dependentText = dependents.length ? `有 ${dependents.length} 個自訂專長把它當先決條件：${dependents.join("、")}。刪除後那個條件會變成找不到。` : "";
     const message = locations.length
-      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇，之後也不能再選它。${restore}`
-      : `刪除「${feat.name}」？刪除後就不能再選它。${restore}`;
+      ? `「${feat.name}」目前用在：${locations.join("、")}。刪除後這些位置會改回未選擇，之後也不能再選它。${dependentText}${restore}`
+      : `刪除「${feat.name}」？刪除後就不能再選它。${dependentText}${restore}`;
     const decision = await globalScope.AppDialog.requestDecision({
       title: "刪除自訂專長", message, trigger,
       actions: [{ label: "取消", value: false }, { label: "刪除專長", intent: "danger", value: true }]
@@ -2399,6 +2472,14 @@
         const kind = row.kind.value;
         row.abilityGroup.hidden = kind !== "ability";
         row.armor.hidden = kind !== "armor";
+        row.feat.hidden = kind !== "feat";
+        row.note.textContent = CONDITION_NOTES[kind] || "";
+        row.note.hidden = !CONDITION_NOTES[kind];
+        // 選的專長找不到（自訂專長已刪除）：選單第一項是原本的 ID，下方說明；改選後就收起來。
+        const missing = kind === "feat" && Boolean(row.missingFeat) && row.feat.value === row.missingFeat;
+        row.missing.hidden = !missing;
+        if (missing) row.feat.setAttribute("aria-invalid", "true");
+        else row.feat.removeAttribute("aria-invalid");
       });
     }
 
@@ -2409,8 +2490,8 @@
       const known = !condition || Object.hasOwn(PREREQUISITE_KINDS, condition.kind);
       const remove = element("button", "user-content-item__remove user-content-condition__remove", "移除");
       remove.type = "button";
-      const row = { element: rowElement, kind: null, abilities: [], abilityGroup: null, armor: null, remove,
-        raw: known ? null : condition, extras: condition && known ? extrasOf(condition, ["kind", "abilities", "armor"]) : {} };
+      const row = { element: rowElement, kind: null, abilities: [], abilityGroup: null, armor: null, feat: null, note: null, missing: null, missingFeat: "", remove,
+        raw: known ? null : condition, extras: condition && known ? extrasOf(condition, ["kind", "abilities", "armor", "feat"]) : {} };
       remove.addEventListener("click", () => {
         conditionRows = conditionRows.filter(item => item !== row);
         rowElement.remove();
@@ -2428,9 +2509,18 @@
         });
         row.armor = selectInput(`user-feat-condition-${index}-armor`, Object.entries(ARMOR_TRAINING), condition?.armor || "medium");
         row.armor.setAttribute("aria-label", "需要哪一種護甲訓練");
+        // 已有某專長：內建依類別分組、自訂排最後，不列正在編輯的這個專長；選的專長找不到時保留原本的 ID 當第一項。
+        row.feat = featReferenceSelect(`user-feat-condition-${index}-feat`, featId, condition?.kind === "feat" ? condition.feat : "");
+        row.missingFeat = condition?.kind === "feat" && !featReferenceExists(condition.feat, featId) ? condition.feat : "";
+        attachFieldMessage(row.feat);
+        row.note = element("p", "user-content-note user-content-condition__note");
+        row.missing = element("p", "user-content-field-message user-content-condition__missing",
+          "這個自訂專長已經刪除。請改選或移除這個條件；不改也能儲存，角色卡會當成不符合。");
         row.kind.addEventListener("change", syncConditions);
-        // 種類、護甲下拉與移除鈕在第一行，屬性勾選框換到下一行（桌機也放不下一行）。
-        rowElement.append(row.kind, row.armor, remove, row.abilityGroup, fieldMessages.get(row.kind));
+        row.feat.addEventListener("change", syncConditions);
+        // 種類、護甲或專長下拉與移除鈕在第一行，屬性勾選框、說明換到下一行（桌機也放不下一行）。
+        rowElement.append(row.kind, row.armor, row.feat, remove, row.abilityGroup, row.note, row.missing,
+          fieldMessages.get(row.kind), fieldMessages.get(row.feat));
       } else {
         // 之後的版本新增的條件：看不懂內容，原樣保留（判斷時當成不符合）。
         rowElement.append(element("span", "user-content-choice-text", "此版本無法辨識的條件（保留原樣）"), remove);
@@ -3252,7 +3342,11 @@
             condition.abilities = row.abilities.filter(check => check.checked).map(check => check.value);
             if (!condition.abilities.length) flag("請至少勾一項屬性。", row.kind);
           } else if (kind === "armor") condition.armor = row.armor.value;
-          const key = JSON.stringify([kind, condition.abilities || [], condition.armor || ""]);
+          else if (kind === "feat") {
+            condition.feat = row.feat.value;
+            if (!condition.feat) flag("請選一個專長。", row.feat);
+          }
+          const key = JSON.stringify([kind, condition.abilities || [], condition.armor || "", condition.feat || ""]);
           if (seen.has(key)) flag(`和第 ${seen.get(key) + 1} 個條件重複，請改掉或移除。`, row.kind);
           else seen.set(key, index);
           conditions.push(condition);

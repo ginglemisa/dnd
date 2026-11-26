@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schema/feat.schema.json
+id: 跑酷高手
+source: extended
+type: general
+prerequisite: { abilities: [str, dex] }
+grants: { movement: { climb: speed } }
+effects:
+  - name: 屬性提升
+    text: 力量或敏捷擇一 +1（最高 20）。
+  - name: 攀援自如
+    text: 攀爬不需消耗額外移動力。
+  - name: 踏壁而行
+    text: 每回合一次，若你在本回合已於地面上直線移動至少 10 呎，可接著沿牆面、天花板或陡峭表面移動最多 15 呎，不需用手，也不需進行攀爬檢定。這段移動必須一次連續完成，期間不能執行動作或附贈；若這段移動因任何原因中斷，或結束時未抵達可供你正常立足的位置，你會墜落。
+  - name: 翻身落地
+    text: 你墜落時，可以使用「反應」進行一次 DC 10 的敏捷（[[體操]]）檢定。成功時，此次墜落傷害減半，且你落地時不會陷入[[倒地]]狀態。
+  - name: 險地立足
+    text: 你為了在狹窄、不穩定或傾斜的表面維持平衡而進行的敏捷（[[體操]]）檢定具有[[優勢]]。
+actions:
+  - mode: movement
+    label: 踏壁而行
+    key: dynamic-movement-feat-freerunner
+    level: 4
+    effects: [踏壁而行, 險地立足]
+  - mode: reaction
+    label: 翻身落地
+    key: dynamic-reaction-feat-freerunner
+    level: 4
+pdf: [跑酷高手(通用), 攀爬速度同步行, 踏壁15/摔減半]
