@@ -2764,7 +2764,10 @@
         const detail = hint.text.split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus));
         return { label: hint.label, detail, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
           ...(panel === "spells" ? {} : { group: getHintGroupKey(hint.group) }) };
-      })));
+      }))).concat((globalScope.UserContent?.getUserFeatHintEntries?.(panel) || []).filter(filter).map(entry => ({
+      // 自訂專長每項效果的跑團提示（user-content.js）：同一個專長拿兩次只列一次。
+      label: entry.label, detail: entry.detail, ...(panel === "spells" ? {} : { group: getHintGroupKey(entry.group) })
+    })));
   }
 
   // 技能頁的提示（規劃 21.12 的分組）。

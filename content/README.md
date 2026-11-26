@@ -414,7 +414,7 @@ spellsByChoice:
 
 每個專長一個檔：`content/srd/feats/<英文檔名>.yaml`（例如 `grappler.yaml`），格式定義是 `content/schema/feat.schema.json`。專長選單的順序寫在 `content/srd/feat-order.yaml`（須剛好列出全部專長）。角色卡的專長選單與說明、自訂背景與快速創角的起源專長、跑團動作、PDF 專長欄都由這裡產生。
 
-玩家在角色卡上自己寫的專長（選單「自訂內容」總覽，`user-content.js`）是另一條路：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。行為見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂專長」。
+玩家在角色卡上自己寫的專長與子職（選單「自訂內容」總覽，`user-content.js`）是另一條路（自訂子職見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂子職」）：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。行為見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂專長」。
 
 ```yaml
 # yaml-language-server: $schema=../../schema/feat.schema.json

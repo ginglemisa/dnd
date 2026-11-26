@@ -37,21 +37,46 @@ function syncLevelOptions() {
   rebuild(document.getElementById("lifedicen"), 0);
 }
 
-// 子職選單（#subclass，存進角色資料）：選項為目前職業內容檔的子職（預設子職在前）；目前值不屬於此職業時改為預設子職。
-// 只有一個子職時鎖定（選單照常顯示，見 updateClassFeatureOptionVisibility）；分享模式由 lockShareModeIdentitySelects() 鎖定（data-share-locked）。
+// 子職選單（#subclass，存進角色資料）：選項為目前職業內容檔的子職（預設子職在前，自訂子職接在後面、文字「名稱(自訂)」）；
+// 目前值不屬於此職業時改為預設子職。只有一個子職時鎖定（選單照常顯示，見 updateClassFeatureOptionVisibility）；
+// 分享模式由 lockShareModeIdentitySelects() 鎖定（data-share-locked）。
+// 找不到的自訂子職（規劃 15.5）：值是 user-sc-…、這台裝置的內容庫沒有它時保留原值，多一個停用的「找不到的自訂子職」選項並選著它
+// （data-missing-subclass 記著原值與當時的職業；換職業才改回預設，換等級、換其他選項都留著；玩家改選別的子職才換掉）。
+const MISSING_SUBCLASS_LABEL = "找不到的自訂子職";
 function syncSubclassOptions() {
   const select = document.getElementById("subclass");
   if (!select) return;
-  const rules = window.getClassRules?.(document.getElementById("class")?.value || "");
+  const classValue = document.getElementById("class")?.value || "";
+  const rules = window.getClassRules?.(classValue);
   const subclasses = rules?.subclasses || [];
   const ids = subclasses.map(subclass => subclass.id);
-  if (Array.from(select.options, option => option.value).join(" ") !== ids.join(" ")) {
-    const previous = select.value;
-    select.replaceChildren(...subclasses.map(subclass => new Option(subclass.name, subclass.id)));
-    select.value = previous;
+  const current = select.value || select.dataset.missingSubclass || "";
+  // 玩家改選了別的子職、或換了職業：找不到的那個值不再保留。
+  if (select.dataset.missingSubclass && (select.dataset.missingClass !== classValue
+    || (select.value && select.value !== select.dataset.missingSubclass))) {
+    delete select.dataset.missingSubclass;
+    delete select.dataset.missingClass;
   }
-  if (!ids.includes(select.value)) select.value = rules?.defaultSubclass || "";
-  select.disabled = ids.length <= 1 || select.dataset.shareLocked === "true";
+  const missing = select.dataset.missingSubclass && !ids.includes(select.dataset.missingSubclass) ? select.dataset.missingSubclass : "";
+  const optionText = subclass => subclass.source === "user" ? window.formatContentSourceName?.(subclass.name, "user") || `${subclass.name}(自訂)` : subclass.name;
+  const wanted = [...subclasses.map(subclass => [subclass.id, optionText(subclass)]), ...(missing ? [[missing, MISSING_SUBCLASS_LABEL]] : [])];
+  if (Array.from(select.options, option => `${option.value}\u0000${option.textContent}`).join("\u0001") !== wanted.map(([value, text]) => `${value}\u0000${text}`).join("\u0001")) {
+    select.replaceChildren(...wanted.map(([value, text]) => {
+      const option = new Option(text, value);
+      if (value === missing) option.disabled = true;
+      return option;
+    }));
+  }
+  if (missing) select.value = missing;
+  else {
+    select.value = current;
+    if (!ids.includes(select.value)) select.value = rules?.defaultSubclass || "";
+  }
+  if (!missing) {
+    delete select.dataset.missingSubclass;
+    delete select.dataset.missingClass;
+  }
+  select.disabled = wanted.length <= 1 || select.dataset.shareLocked === "true";
 }
 
 // 子職改變：重算職業詳情、選項可用性、數值、動作、資源與衍生法術（同職業／等級改變）。
@@ -71,13 +96,25 @@ function applySubclassChange() {
 }
 
 // 載入資料後確定子職（選單選項依職業建立，欄位順序不影響結果）。沒有子職欄位的舊資料為預設子職；
-// 無法辨識的子職改為預設子職，回傳 true 讓呼叫端提示。
+// 無法辨識的子職改為預設子職，回傳 true 讓呼叫端提示。找不到的自訂子職（user-sc-…）保留原值、規則當成沒有子職，
+// 回傳 "missing" 讓呼叫端提示一次（規劃 15.5）。
 function restoreSubclassSelection(data) {
   const select = document.getElementById("subclass");
   if (!select) return false;
-  syncSubclassOptions();
   const saved = typeof data.subclass === "string" ? data.subclass : "";
-  const known = Array.from(select.options).some(option => option.value === saved);
+  const classValue = document.getElementById("class")?.value || "";
+  const rules = window.getClassRules?.(classValue);
+  if (window.UserContent?.isUserSubclassId?.(saved) && rules && !rules.subclasses.some(subclass => subclass.id === saved)) {
+    select.dataset.missingSubclass = saved;
+    select.dataset.missingClass = classValue;
+    select.value = "";
+    syncSubclassOptions();
+    // 不觸發 change（不改值、不寫選項記憶），只重算規則與畫面。
+    applySubclassChange();
+    return "missing";
+  }
+  syncSubclassOptions();
+  const known = Array.from(select.options).some(option => option.value === saved && !option.disabled);
   const next = known ? saved : window.getClassRules?.(document.getElementById("class")?.value || "")?.defaultSubclass || "";
   if (select.value !== next) {
     select.value = next;
@@ -2002,7 +2039,8 @@ async function renderClassSrdView() {
   }
   const level = document.getElementById("level")?.value || "";
   const template = document.createElement("template");
-  template.innerHTML = getClassFeatureHtmlBeforeLevel(raw, level && !isNaN(level) ? parseInt(level) + 1 : Infinity, window.getSelectedSubclassId?.(className) || "");
+  const subclassId = window.getSelectedSubclassId?.(className) || "";
+  template.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(raw, subclassId), level && !isNaN(level) ? parseInt(level) + 1 : Infinity, subclassId);
   // SRD 版內文的規則說明提示框（內容檔的 [[名稱]]，例如傳奇恩惠）：換成和網站版相同、鍵盤可操作的按鈕。
   template.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill, tip.textContent)));
   containers.forEach(({ panel, appendix, element }) => {
@@ -2017,6 +2055,25 @@ async function renderClassSrdView() {
     }));
   });
   syncCharacterFeatureLevelNav();
+}
+
+// SRD 版選了自訂子職：在子職段落的位置寫一行「自訂子職只有網站版。」（比照自創法術沒有 SRD 版）。
+function withUserSubclassSrdNote(raw, subclassId) {
+  if (!window.UserContent?.isUserSubclassId?.(subclassId)) return raw;
+  const template = document.createElement("template");
+  template.innerHTML = raw;
+  const first = template.content.querySelector("section[data-subclass]");
+  if (!first) return raw;
+  const note = document.createElement("section");
+  note.className = "class-feature-section class-srd-user-subclass";
+  note.dataset.subclass = subclassId;
+  if (first.dataset.featureLevel) note.dataset.featureLevel = first.dataset.featureLevel;
+  const text = document.createElement("p");
+  text.className = "class-srd-user-subclass__note";
+  text.textContent = "自訂子職只有網站版。";
+  note.appendChild(text);
+  first.before(note);
+  return template.innerHTML;
 }
 
 // 職業能力頁籤：只列到目前等級與目前子職（data-subclass 為子職 ID，特性表的「子職特性」另有 data-subclass-except）；
@@ -2076,6 +2133,8 @@ function updateClassFeature() {
   renderMissionCantripChoices();
   renderLevelUpCantripChoice();
   renderClassPickChoices();
+  // 自訂子職的段落：照目前選的值重畫，加上玩家選的下拉；找不到的自訂子職寫一句說明（user-content.js）。
+  window.UserContent?.decorateSubclassFeatures?.(output);
   preservedControlStates.forEach((value, id) => {
     const control = document.getElementById(id);
     if (!control) return;

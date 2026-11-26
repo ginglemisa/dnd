@@ -5455,13 +5455,15 @@ function verifyUserDiceTemplates() {
   vm.createContext(context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8"), context, { filename: "user-content.js" });
   const { parseDiceTemplate, resolveDiceTemplate, substituteUserText, describeUserText, normalize } = context.window.UserContent;
-  const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6", "１ｄ８＋｛感知｝", "1d8－2"];
+  const accepted = ["1d8+{感知}", "{熟練}d6", "2d6+{力量}+1d4", "1D8 ＋ {感知}", "1d3-1", "1d100+{法術攻擊}", "1d100+{法術命中}", "1d8+0", "{等級}d6+{等級}d6+{等級}d6+{等級}d6+20d6", "１ｄ８＋｛感知｝", "1d8－2"];
   for (const template of accepted) assert.equal(parseDiceTemplate(template).ok, true, `${template} parses`);
   const rejected = {
     "1d7": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
     "1d{感知}": "骰面只能是 d3、d4、d6、d8、d10、d12、d20、d100。",
     "{foo}": "不認得「{foo}」。",
-    "1d8+{法術DC}": "不認得「{法術DC}」。",
+    "1d8+{法術DC}": "「{法術DC}」只能寫在說明裡，骰式不能用。",
+    "{力量值}d6": "「{力量值}」只能寫在說明裡，骰式不能用。",
+    "1d8+{劣勢}": "「{劣勢}」只能寫在說明裡，骰式不能用。",
     "d6": "骰子前面要寫骰數，例如 1d6。",
     "1d8+d4": "骰子前面要寫骰數，例如 1d6。",
     "1d8+": "＋、－ 後面要接數字或骰子。",
@@ -5498,7 +5500,11 @@ function verifyUserDiceTemplates() {
   assert.equal(resolveDiceTemplate(parseDiceTemplate("{等級}d20+{等級}d20").terms, { 等級: 60 }).reason, "tooMany", "more than 100 dice cannot be rolled");
   // 說明文字：跑團代入數值（正負號合併、骰數只寫數字、沒有值寫「—」），角色卡換成文字；不認得的名稱照原文。
   const text = "DC 8+{熟練}+{感知}，1d8+{力量}、{熟練}d6；{感知}、{法術DC}、{DC感知}、{未知}";
-  assert.equal(substituteUserText(text, { ...values, 法術DC: null, DC感知: 14 }), "DC 8+3+3，1d8-1、3d6；+3、—、14、{未知}");
+  assert.equal(substituteUserText(text, { ...values, 法術DC: null, 感知DC: 14 }), "DC 8+3+3，1d8-1、3d6；+3、—、14、{未知}",
+    "the old name {DC感知} still reads the {感知DC} value");
+  // 新名稱（規劃 21.16）：{感知DC}、{法術命中}（舊名 {法術攻擊} 照樣認得）、屬性值 {感知值}。
+  assert.equal(substituteUserText("{感知DC}／{法術命中}／{法術攻擊}／{感知值}", { ...values, 感知DC: 14, 法術命中: 5, 感知值: 16 }), "14／+5／+5／16");
+  assert.equal(describeUserText("{力量DC}、{法術命中}、{力量值}、{DC力量}"), "8＋熟練加值＋力量調整值、法術命中加值、力量值、8＋熟練加值＋力量調整值");
   assert.equal(describeUserText(text), "DC 8+熟練加值+感知調整值，1d8+力量調整值、熟練加值d6；感知調整值、法術豁免難度、8＋熟練加值＋感知調整值、{未知}");
   // 存檔：按鈕的 dice 用同一個解析檢查，不合格整份拒絕；合格的照存。
   const withDice = dice => ({ version: 1, feats: [{ id: "user-feat-dicetest", name: "擲骰", type: "general", effects: [{ name: "效果", text: "說明" }],

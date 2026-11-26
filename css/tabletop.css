@@ -1835,28 +1835,234 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   gap: 0.6rem;
 }
 
-/* 跑團按鈕的骰式：可用名稱是一排小按鈕（點了插入），下面是即時預覽。 */
-.user-content-dice-names {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.user-content-dice-name {
-  width: auto;
-  min-height: 2.25rem;
-  margin: 0;
-  padding: 0.2rem 0.55rem;
-  font-size: var(--fs-xs);
-}
-
+/* 跑團按鈕的骰式：下面是即時預覽（可用的名稱在標籤旁的 (i) 裡）。 */
 .user-content-dice-preview {
   overflow-wrap: anywhere;
 }
 
 .user-content-dice-preview--error {
   color: var(--danger);
+}
+
+/* (i) 名稱提示（user-content.js 的 attachNameTips；自訂專長、子職共用）：標籤旁的圓框 i，點開在標籤下方展開一塊（推開下面的內容），
+   只列這個欄位能用的名稱；名稱是小按鈕（點了插在游標位置），灰字是角色目前的值。 */
+.user-content-field__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+button.user-name-tip-button {
+  display: inline-grid;
+  place-items: center;
+  width: auto;
+  min-width: 1.9rem;
+  min-height: 1.9rem;
+  margin: -0.3rem 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent-strong);
+  font-size: var(--fs-sm);
+}
+
+.user-name-tip-button[aria-expanded="true"] .info-icon {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--surface);
+}
+
+.user-name-tips {
+  display: grid;
+  gap: 0.55rem;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--accent-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overscroll-behavior: contain;
+}
+
+.user-name-tips[hidden] {
+  display: none;
+}
+
+.user-name-tips__lead,
+.user-name-tips__desc,
+.user-name-tips__foot {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.user-name-tips__group {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.user-name-tips__group-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 850;
+}
+
+.user-name-tips__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.35rem;
+}
+
+.user-name-tips__row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.15rem 0.55rem;
+}
+
+.user-name-tips__foot {
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--border);
+}
+
+button.user-name-chip {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  width: auto;
+  min-width: 0;
+  min-height: 1.85rem;
+  margin: 0;
+  padding: 0.1rem 0.5rem;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.user-name-chip small {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+/* 跑團提示區塊（自訂專長的每項效果、子職的每項能力）。 */
+.user-content-form select.user-content-hint-group {
+  width: auto;
+}
+
+/* 自訂子職編輯視窗 user-subclass-editor：每項能力一個 <details>，標題列右邊是 ↑↓刪除；窄螢幕時三顆按鈕移到標題下一行。 */
+.user-subclass-feature {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.user-subclass-feature + .user-subclass-feature {
+  margin-top: 0.5rem;
+}
+
+.user-subclass-feature[data-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.user-subclass-feature > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.user-subclass-feature__title {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.user-subclass-feature__title small {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.user-subclass-feature__tools {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.user-subclass-feature__tools .user-content-item__remove {
+  width: auto;
+  min-height: var(--user-content-compact-height, 1.85rem);
+  margin: 0;
+  padding: 0 0.6rem;
+}
+
+.user-subclass-feature__body {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem 0.7rem;
+  border-top: 1px dashed var(--border);
+}
+
+.user-subclass-level-row {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, 7rem) minmax(0, 1fr);
+  align-items: end;
+  gap: 0.6rem;
+}
+
+@media (max-width: 520px) {
+  .user-subclass-feature__tools {
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
+
+  .user-subclass-level-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 職業頁的自訂子職段落：標題後的「自訂」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。 */
+.content-user-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.45rem;
+  padding: 0 0.45rem;
+  border: 1px solid var(--accent-strong);
+  border-radius: 999px;
+  color: var(--accent-strong);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.5;
+  vertical-align: 0.12em;
+  white-space: nowrap;
+}
+
+.class-feature-section .user-grant-line {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.user-subclass-missing {
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.class-srd-user-subclass__note {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
 }
 
 /* 跑團說明區：自訂專長按鈕的「擲骰：…」。 */
