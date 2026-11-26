@@ -447,12 +447,13 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | `actions` | 跑團按鈕：`mode`（`action`／`bonus`／`reaction`／`movement`）、`label`、`key`（進跑團隱藏偏好，不可改字，列在基準檔）、`level`（達到才出現，省略為 1）。說明預設是與 `label` 同名的效果內容，`effects` 可改列多個效果（每段寫「名稱：內容」，段落之間空一行）；需要另寫時用 `tabletop`（純文字，可換行）。`proficiencyValue: true` 時，已選等級就把說明中的「熟練加值」換成數值。`useResource: true` 時，說明區的「使用能力」扣此專長的次數資源 1 次（專長要有 `resource`，建置檢查）。`dice`（選填）是說明區「擲骰」按鈕的骰式，寫法同角色卡自訂專長按鈕的骰式（`1d4`、`1d8+{力量}`、`{熟練}d6`），建置用 `user-content.js` 的 `parseDiceTemplate` 檢查。 |
 | `grants` | 選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 `grants`，讀取端一律經 `character-rules.js` 的 `getActiveEffectSources()`：`weapons: { categories, items, withProperty }`（武器熟練，三種寫法取聯集：`categories` 是 `simple`／`martial`／`improvised`（臨時武器，命中加熟練加值）／`special`；`items` 是 `weapons.yaml` 的武器名稱，建置檢查，例如鐵索使的 `[鏈條（武器）]`；`withProperty` 是 `[{ categories: [simple, martial], properties: [finesse, light…] }]`，屬性符合任一即可；特殊武器只有 `categories` 含 `special` 或 `items` 指名才熟練）、`unarmedStrike: { dice, freeHandsDice, type, ability }`（徒手打擊：骰子 1d4～1d12，`freeHandsDice` 是雙手都空時的骰，`type` 是 `bludgeoning`／`piercing`／`slashing`（省略為鈍擊），`ability` 是 `str`／`dex`／`strOrDex`（省略為力量），至少寫一項；每個來源是一種徒手攻擊，和武藝、魔法物品有兩種以上時玩家在裝備頁選，預設骰子最大的）、`tools: N`（工具熟練名額，技能頁提醒「還要填工具 N 項」，不限定種類，例如苦中作樂）、`movement: { swim, climb, fly, hover, minimum }`（呎數或 `speed`＝等於步行速度；跑團速度格第二行與速度的計算說明列出，各來源同一種取最大，例如跑酷高手的 `climb: speed`）。其他給予（豁免、抗性等）的鍵還沒開放（規劃 21.10）。說明文字仍寫在 `effects`，兩邊要一致。 |
 | `resource` | 次數資源（一個專長最多一個），形狀同角色卡自訂專長：`key`（`feat-` 開頭，跑團記住用了幾次，不可改字，列在基準檔）、`label`（資源名稱，省略時是專長名稱）、`uses`（`{ kind: fixed, count }`、`{ kind: proficiency }` 熟練加值、`{ kind: ability, ability }` 屬性調整值至少 1）、`recover.short`（短休 `0` 不恢復、`1` 恢復 1 次、`all` 全部；長休一律全部恢復）。選了而且可用時出現在跑團資源區，休息恢復照職業資源（`character-rules.js` 的 `getCharacterResourceSpecs`）。 |
+| `hints` | 跑團提示（選了而且可用時出現）：`label`（粗體標題）、`text`（`{熟練}` 換成目前的熟練加值）、`panels`（`overview` 總覽、`skills` 技能、`spells` 法術）、`group`（總覽與技能頁的分組：`defense` 防禦、省略是能力提醒；法術頁不分組，防禦類排在專注提示前面、其他排在後面）、`hideWhenIncapacitated: true`（失能時隱藏）、`when: heavyArmor`（只在穿重甲時出現）。例如警覺、醫療兵、重甲減傷的「裝甲吸收」。角色卡上自訂專長的跑團提示是同一種東西，寫在每項效果裡。 |
 | `pdf` | PDF 專長欄的各行，第一行是空間不夠時只列的標題。省略時只有一行「名稱(類別)」。魔法學徒選了法表後，PDF 改列「法師表2戲1環」這樣的一行，這裡的行是還沒選法表時的提示。 |
 
 - 建置檢查檔名與 `feat-order.yaml`、只有通用專長與傳奇恩惠可寫 `prerequisite`、`skillChoice` 的技能 ID、效果名稱不重複、動作的效果存在、動作 key 的分頁與 `mode` 相同且不重複、`[[提示]]` 是已知名稱；背景的起源專長須是 `type: origin`。
 - `feat-id-baseline.json` 列出專長 ID、專長選擇的存檔欄位（`feat-choice-<來源>`、`derived-feat-<來源>`）、快速創角草稿的專長名稱（含背景的「魔法學徒（牧師）」）、跑團動作 key 與次數資源 key。
 - `npm run build` 產生根目錄的 `feat-content.generated.js`：`featRules` 是結構化規則（類別、來源、可否重複、先決條件、跑團動作），`featText` 是組好的顯示文字（選單文字、說明 HTML、純文字說明、PDF 行、跑團說明）。網站經 `character-rules.js` 的 `getFeatRules`、`getFeatText`、`getAllFeatRules` 讀取，不從顯示文字反推規則。
-- 跑團提示（例如警覺、醫療兵在總覽與法術頁的提醒）與依專長計算的數值（強韌體魄的 HP、迅捷步法的速度等）仍寫在網站程式，以專長 ID 判斷。
+- 依專長計算的數值（強韌體魄的 HP、迅捷步法的速度等）仍寫在網站程式，以專長 ID 判斷；跑團提示寫在 `hints`。
 
 ## 背景
 

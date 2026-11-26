@@ -4,18 +4,71 @@
   "title": "twD20 專長內容檔",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "source", "type", "effects"],
+  "required": [
+    "id",
+    "source",
+    "type",
+    "effects"
+  ],
   "definitions": {
-    "text": { "type": "string", "minLength": 1, "pattern": "^[^\\n]+$", "description": "一行文字，可用 [[提示]]（技能、規則或狀態名稱）；不可有 HTML、數值標記或換行。" },
-    "mode": { "enum": ["action", "bonus", "reaction", "movement"] },
-    "feet": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5 },
-    "movementSpeed": { "oneOf": [{ "const": "speed" }, { "$ref": "#/definitions/feet" }], "description": "呎數，或 speed（等於步行速度）。" }
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\n]+$",
+      "description": "一行文字，可用 [[提示]]（技能、規則或狀態名稱）；不可有 HTML、數值標記或換行。"
+    },
+    "mode": {
+      "enum": [
+        "action",
+        "bonus",
+        "reaction",
+        "movement"
+      ]
+    },
+    "feet": {
+      "type": "integer",
+      "minimum": 5,
+      "maximum": 300,
+      "multipleOf": 5
+    },
+    "movementSpeed": {
+      "oneOf": [
+        {
+          "const": "speed"
+        },
+        {
+          "$ref": "#/definitions/feet"
+        }
+      ],
+      "description": "呎數，或 speed（等於步行速度）。"
+    }
   },
   "properties": {
-    "$schema": { "type": "string" },
-    "id": { "type": "string", "minLength": 1, "pattern": "^[^\\s/\\\\]+$", "description": "專長 ID（中文名，與檔名無關；檔名是小寫英文）。也是專長名稱，會寫進存檔、分享網址與快速創角草稿（選單值），不可改字（列在 feat-id-baseline.json）。" },
-    "source": { "enum": ["srd", "extended"], "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫（選單與副標加上來源標籤，說明最後顯示來源說明）。" },
-    "type": { "enum": ["origin", "general", "style", "epic"], "description": "專長類別：origin 起源專長、general 通用專長（4 級以上）、style 戰鬥風格專長、epic 傳奇恩惠（19 級以上，未達等級時不列在選單上，已選的照常列出）。決定哪些專長選單列出此專長，選單與副標的類別字樣由此產生。" },
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\s/\\\\]+$",
+      "description": "專長 ID（中文名，與檔名無關；檔名是小寫英文）。也是專長名稱，會寫進存檔、分享網址與快速創角草稿（選單值），不可改字（列在 feat-id-baseline.json）。"
+    },
+    "source": {
+      "enum": [
+        "srd",
+        "extended"
+      ],
+      "description": "內容來源。srd：出自 SRD 5.2.1；extended：本站另外撰寫（選單與副標加上來源標籤，說明最後顯示來源說明）。"
+    },
+    "type": {
+      "enum": [
+        "origin",
+        "general",
+        "style",
+        "epic"
+      ],
+      "description": "專長類別：origin 起源專長、general 通用專長（4 級以上）、style 戰鬥風格專長、epic 傳奇恩惠（19 級以上，未達等級時不列在選單上，已選的照常列出）。決定哪些專長選單列出此專長，選單與副標的類別字樣由此產生。"
+    },
     "prerequisite": {
       "type": "object",
       "additionalProperties": false,
@@ -27,31 +80,76 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "items": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+          "items": {
+            "enum": [
+              "str",
+              "dex",
+              "con",
+              "int",
+              "wis",
+              "cha"
+            ]
+          },
           "description": "其中一項屬性值須達 13，例如 [str, dex]。"
         },
-        "heavyArmor": { "const": true, "description": "須具重甲訓練。" },
-        "spellcasting": { "const": true, "description": "須具施法或契約魔法能力。" }
+        "heavyArmor": {
+          "const": true,
+          "description": "須具重甲訓練。"
+        },
+        "spellcasting": {
+          "const": true,
+          "description": "須具施法或契約魔法能力。"
+        }
       }
     },
-    "repeatable": { "const": true, "description": "可多次選擇（省略時同一角色不可重複取得）。" },
-    "grantsSpellcasting": { "const": true, "description": "此專長提供施法來源（例如魔法學徒）；自訂背景以此判斷角色是否有施法來源。" },
+    "repeatable": {
+      "const": true,
+      "description": "可多次選擇（省略時同一角色不可重複取得）。"
+    },
+    "grantsSpellcasting": {
+      "const": true,
+      "description": "此專長提供施法來源（例如魔法學徒）；自訂背景以此判斷角色是否有施法來源。"
+    },
     "skillChoice": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["count", "from"],
+      "required": [
+        "count",
+        "from"
+      ],
       "description": "此專長給的技能熟練選擇，供技能／工具缺項提醒（proficiency-check.js）計算；玩家仍在技能頁自己勾選，沒有新的存檔欄位。",
       "properties": {
-        "count": { "type": "integer", "minimum": 1, "maximum": 6, "description": "可選的項數。" },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "description": "可選的項數。"
+        },
         "from": {
           "oneOf": [
-            { "const": "any" },
-            { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+            {
+              "const": "any"
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
           ],
           "description": "可選範圍：any（全部技能）或技能 ID 清單。"
         },
-        "orTool": { "const": true, "description": "每一項也可以改選工具熟練（例如熟習的「技能或工具，任意組合」）；工具算玩家在技能頁自己新增的工具列。" },
-        "expertiseIfProficient": { "const": true, "description": "所選技能若已熟練，改為獲得專精（例如尋物好手）。只能用在 count 為 1、from 是清單時，不可與 orTool 並用。" }
+        "orTool": {
+          "const": true,
+          "description": "每一項也可以改選工具熟練（例如熟習的「技能或工具，任意組合」）；工具算玩家在技能頁自己新增的工具列。"
+        },
+        "expertiseIfProficient": {
+          "const": true,
+          "description": "所選技能若已熟練，改為獲得專精（例如尋物好手）。只能用在 count 為 1、from 是清單時，不可與 orTool 並用。"
+        }
       }
     },
     "grants": {
@@ -66,33 +164,110 @@
           "minProperties": 1,
           "description": "武器熟練（形狀同角色卡自訂專長的給予，三種寫法取聯集）：categories 分類、items 指定武器、withProperty 有某些屬性的某分類武器。特殊武器只有 categories 含 special 或 items 指名時才熟練。",
           "properties": {
-            "categories": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["simple", "martial", "improvised", "special"] }, "description": "簡易、軍用、臨時武器（臨時武器的命中加熟練加值）、特殊。" },
-            "items": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "指定武器：content/srd/equipment/weapons.yaml 的武器名稱（建置檢查），例如鐵索使的「鏈條（武器）」。" },
-            "withProperty": {
-              "type": "array", "minItems": 1, "maxItems": 4,
+            "categories": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
               "items": {
-                "type": "object", "additionalProperties": false, "required": ["categories", "properties"],
+                "enum": [
+                  "simple",
+                  "martial",
+                  "improvised",
+                  "special"
+                ]
+              },
+              "description": "簡易、軍用、臨時武器（臨時武器的命中加熟練加值）、特殊。"
+            },
+            "items": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "指定武器：content/srd/equipment/weapons.yaml 的武器名稱（建置檢查），例如鐵索使的「鏈條（武器）」。"
+            },
+            "withProperty": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "categories",
+                  "properties"
+                ],
                 "properties": {
-                  "categories": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["simple", "martial"] } },
-                  "properties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["finesse", "light", "heavy", "twoHanded", "reach", "thrown", "versatile", "ammunition", "loading"] }, "description": "屬性符合任一即可。" }
+                  "categories": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "simple",
+                        "martial"
+                      ]
+                    }
+                  },
+                  "properties": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "finesse",
+                        "light",
+                        "heavy",
+                        "twoHanded",
+                        "reach",
+                        "thrown",
+                        "versatile",
+                        "ammunition",
+                        "loading"
+                      ]
+                    },
+                    "description": "屬性符合任一即可。"
+                  }
                 }
               },
               "description": "有某些屬性的某分類武器，例如 { categories: [martial], properties: [finesse, light] }。"
             }
           }
         },
-        "tools": { "type": "integer", "minimum": 1, "maximum": 6, "description": "工具熟練的名額（玩家在技能頁自己新增工具列；proficiency-check.js 只提醒缺幾項，不限定是哪一類工具，限定寫在說明）。" },
+        "tools": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "description": "工具熟練的名額（玩家在技能頁自己新增工具列；proficiency-check.js 只提醒缺幾項，不限定是哪一類工具，限定寫在說明）。"
+        },
         "movement": {
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
           "description": "移動方式，形狀同角色卡自訂專長的給予：跑團速度那一格的第二行與速度的計算說明列出游泳、攀爬、飛行（各來源同一種取最大）；角色卡速度欄只算步行。",
           "properties": {
-            "swim": { "$ref": "#/definitions/movementSpeed", "description": "游泳速度。" },
-            "climb": { "$ref": "#/definitions/movementSpeed", "description": "攀爬速度。" },
-            "fly": { "$ref": "#/definitions/movementSpeed", "description": "飛行速度。" },
-            "hover": { "const": true, "description": "飛行時可以懸停（要和 fly 一起寫）。" },
-            "minimum": { "$ref": "#/definitions/feet", "description": "步行速度至少為這個值（原本較高時用原本的）。" }
+            "swim": {
+              "$ref": "#/definitions/movementSpeed",
+              "description": "游泳速度。"
+            },
+            "climb": {
+              "$ref": "#/definitions/movementSpeed",
+              "description": "攀爬速度。"
+            },
+            "fly": {
+              "$ref": "#/definitions/movementSpeed",
+              "description": "飛行速度。"
+            },
+            "hover": {
+              "const": true,
+              "description": "飛行時可以懸停（要和 fly 一起寫）。"
+            },
+            "minimum": {
+              "$ref": "#/definitions/feet",
+              "description": "步行速度至少為這個值（原本較高時用原本的）。"
+            }
           }
         },
         "unarmedStrike": {
@@ -101,10 +276,42 @@
           "minProperties": 1,
           "description": "徒手打擊（取代 1＋力量的 1、鈍擊、力量）：骰子、傷害類型、攻擊屬性至少一項。每個有 unarmedStrike 的來源是一種徒手攻擊，和武僧的武藝、魔法物品（惡魔護甲）有兩種以上時，玩家在裝備頁選用哪一種（預設骰子最大的）。",
           "properties": {
-            "dice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "一般的徒手打擊傷害骰。" },
-            "freeHandsDice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "雙手都空時的骰（主手、副手都空著或選徒手、武藝，主手 2 沒拿盾牌）。" },
-            "type": { "enum": ["bludgeoning", "piercing", "slashing"], "description": "傷害類型（省略為鈍擊）。" },
-            "ability": { "enum": ["str", "dex", "strOrDex"], "description": "攻擊用的屬性（省略為力量；strOrDex 是力量、敏捷取高）。" }
+            "dice": {
+              "enum": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "1d10",
+                "1d12"
+              ],
+              "description": "一般的徒手打擊傷害骰。"
+            },
+            "freeHandsDice": {
+              "enum": [
+                "1d4",
+                "1d6",
+                "1d8",
+                "1d10",
+                "1d12"
+              ],
+              "description": "雙手都空時的骰（主手、副手都空著或選徒手、武藝，主手 2 沒拿盾牌）。"
+            },
+            "type": {
+              "enum": [
+                "bludgeoning",
+                "piercing",
+                "slashing"
+              ],
+              "description": "傷害類型（省略為鈍擊）。"
+            },
+            "ability": {
+              "enum": [
+                "str",
+                "dex",
+                "strOrDex"
+              ],
+              "description": "攻擊用的屬性（省略為力量；strOrDex 是力量、敏捷取高）。"
+            }
           }
         }
       }
@@ -112,24 +319,97 @@
     "resource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["key", "uses", "recover"],
+      "required": [
+        "key",
+        "uses",
+        "recover"
+      ],
       "description": "次數資源（一個專長最多一個），形狀同角色卡自訂專長的 resource：選了而且可用時出現在跑團資源區，休息恢復照職業資源（character-rules.js 的 getCharacterResourceSpecs）。",
       "properties": {
-        "key": { "type": "string", "pattern": "^feat-[a-z0-9]+(-[a-z0-9]+)*$", "description": "資源 key（跑團記住用了幾次），以 feat- 開頭，不可改字（列在 feat-id-baseline.json）。" },
-        "label": { "type": "string", "minLength": 1, "description": "資源名稱（省略時為專長名稱）。" },
+        "key": {
+          "type": "string",
+          "pattern": "^feat-[a-z0-9]+(-[a-z0-9]+)*$",
+          "description": "資源 key（跑團記住用了幾次），以 feat- 開頭，不可改字（列在 feat-id-baseline.json）。"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "資源名稱（省略時為專長名稱）。"
+        },
         "uses": {
           "oneOf": [
-            { "type": "object", "additionalProperties": false, "required": ["kind", "count"], "properties": { "kind": { "const": "fixed" }, "count": { "type": "integer", "minimum": 1, "maximum": 20 } } },
-            { "type": "object", "additionalProperties": false, "required": ["kind"], "properties": { "kind": { "const": "proficiency" } } },
-            { "type": "object", "additionalProperties": false, "required": ["kind", "ability"], "properties": { "kind": { "const": "ability" }, "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] } } }
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "count"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "fixed"
+                },
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "proficiency"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "ability"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "ability"
+                },
+                "ability": {
+                  "enum": [
+                    "str",
+                    "dex",
+                    "con",
+                    "int",
+                    "wis",
+                    "cha"
+                  ]
+                }
+              }
+            }
           ],
           "description": "次數：{ kind: fixed, count }（固定）、{ kind: proficiency }（熟練加值）、{ kind: ability, ability }（屬性調整值，至少 1）。"
         },
         "recover": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["short"],
-          "properties": { "short": { "enum": [0, 1, "all"], "description": "短休恢復：0 不恢復、1 恢復 1 次、all 全部恢復；長休一律全部恢復。" } }
+          "required": [
+            "short"
+          ],
+          "properties": {
+            "short": {
+              "enum": [
+                0,
+                1,
+                "all"
+              ],
+              "description": "短休恢復：0 不恢復、1 恢復 1 次、all 全部恢復；長休一律全部恢復。"
+            }
+          }
         }
       }
     },
@@ -140,15 +420,41 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["name", "text"],
+        "required": [
+          "name",
+          "text"
+        ],
         "properties": {
-          "name": { "type": "string", "minLength": 1, "pattern": "^[^：:\\n]+$", "description": "效果名稱（粗體小標）。同一專長內不可重複。" },
-          "text": { "$ref": "#/definitions/text", "description": "效果內容（接在「名稱：」之後）。" },
-          "list": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/text" }, "description": "接在內容之後的清單，每項一行，顯示為「·項目」。" },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^：:\\n]+$",
+            "description": "效果名稱（粗體小標）。同一專長內不可重複。"
+          },
+          "text": {
+            "$ref": "#/definitions/text",
+            "description": "效果內容（接在「名稱：」之後）。"
+          },
+          "list": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/definitions/text"
+            },
+            "description": "接在內容之後的清單，每項一行，顯示為「·項目」。"
+          },
           "after": {
             "oneOf": [
-              { "$ref": "#/definitions/text" },
-              { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/text" } }
+              {
+                "$ref": "#/definitions/text"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/definitions/text"
+                }
+              }
             ],
             "description": "空一行的補充段落（有 list 時接在清單之後）；多段寫成清單，每段之間空一行。"
           }
@@ -162,24 +468,126 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["mode", "label", "key"],
+        "required": [
+          "mode",
+          "label",
+          "key"
+        ],
         "properties": {
-          "mode": { "$ref": "#/definitions/mode", "description": "出現在哪一個分頁：action 動作、bonus 附贈、reaction 反應、movement 移動。" },
-          "label": { "type": "string", "minLength": 1, "description": "按鈕名稱。" },
-          "key": { "type": "string", "pattern": "^dynamic-(action|bonus|reaction|movement)-feat-[a-z0-9-]+$", "description": "跑團偏好記住的按鈕識別（隱藏的按鈕），不可改字（列在 feat-id-baseline.json）。中間的分頁須與 mode 相同。" },
-          "level": { "type": "integer", "minimum": 1, "maximum": 20, "description": "角色等級達到此值才出現（省略為 1）。" },
-          "effects": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "說明由哪些效果組成；省略時為與 label 同名的效果。列多個效果時每段寫「名稱：內容」，段落之間空一行。" },
-          "proficiencyValue": { "const": true, "description": "已選等級時，說明中的「熟練加值」換成數值。" },
-          "useResource": { "const": true, "description": "使用時扣此專長的次數資源 1 次（說明區的「使用能力」，同角色卡自訂專長）；專長要有 resource。" },
-          "dice": { "type": "string", "minLength": 1, "maxLength": 40, "description": "跑團說明區的「擲骰」按鈕骰式（選填），寫法同角色卡自訂專長按鈕的骰式（例如 1d4、1d8+{力量}、{熟練}d6）；建置用 user-content.js 的 parseDiceTemplate 檢查。" },
-          "tabletop": { "type": "string", "minLength": 1, "description": "另寫的跑團說明（純文字，可換行），取代 effects 組成的說明。" }
+          "mode": {
+            "$ref": "#/definitions/mode",
+            "description": "出現在哪一個分頁：action 動作、bonus 附贈、reaction 反應、movement 移動。"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "按鈕名稱。"
+          },
+          "key": {
+            "type": "string",
+            "pattern": "^dynamic-(action|bonus|reaction|movement)-feat-[a-z0-9-]+$",
+            "description": "跑團偏好記住的按鈕識別（隱藏的按鈕），不可改字（列在 feat-id-baseline.json）。中間的分頁須與 mode 相同。"
+          },
+          "level": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "description": "角色等級達到此值才出現（省略為 1）。"
+          },
+          "effects": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "說明由哪些效果組成；省略時為與 label 同名的效果。列多個效果時每段寫「名稱：內容」，段落之間空一行。"
+          },
+          "proficiencyValue": {
+            "const": true,
+            "description": "已選等級時，說明中的「熟練加值」換成數值。"
+          },
+          "useResource": {
+            "const": true,
+            "description": "使用時扣此專長的次數資源 1 次（說明區的「使用能力」，同角色卡自訂專長）；專長要有 resource。"
+          },
+          "dice": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "跑團說明區的「擲骰」按鈕骰式（選填），寫法同角色卡自訂專長按鈕的骰式（例如 1d4、1d8+{力量}、{熟練}d6）；建置用 user-content.js 的 parseDiceTemplate 檢查。"
+          },
+          "tabletop": {
+            "type": "string",
+            "minLength": 1,
+            "description": "另寫的跑團說明（純文字，可換行），取代 effects 組成的說明。"
+          }
+        }
+      }
+    },
+    "hints": {
+      "type": "array",
+      "minItems": 1,
+      "description": "跑團模式的提示（選了而且可用時出現在總覽、技能、法術頁）；角色卡上自訂專長的跑團提示是同一種東西（每項效果的 hint）。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "text",
+          "panels"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "提示的標題（粗體），例如「穩住專注」。"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "提示的文字；{熟練} 換成目前的熟練加值。"
+          },
+          "panels": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "overview",
+                "skills",
+                "spells"
+              ]
+            },
+            "description": "顯示的頁籤：overview 總覽、skills 技能、spells 法術。"
+          },
+          "group": {
+            "enum": [
+              "defense",
+              "ability"
+            ],
+            "description": "總覽與技能頁的分組：defense 防禦，ability 能力提醒（省略時）；法術頁不分組，防禦類排在專注提示之前、其他排在之後。"
+          },
+          "hideWhenIncapacitated": {
+            "const": true,
+            "description": "失能時隱藏（只影響總覽與技能頁籤）。"
+          },
+          "when": {
+            "enum": [
+              "heavyArmor"
+            ],
+            "description": "只在這個情況出現：heavyArmor 穿著重甲。"
+          }
         }
       }
     },
     "pdf": {
       "type": "array",
       "minItems": 1,
-      "items": { "type": "string", "minLength": 1 },
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
       "description": "PDF 專長欄的各行（第一行是空間不夠時只列的標題）。省略時只有一行「名稱(類別)」。"
     }
   }

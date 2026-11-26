@@ -36,6 +36,8 @@ function featRules(feat) {
       ...(feat.skillChoice.orTool ? { orTool: true } : {}),
       ...(feat.skillChoice.expertiseIfProficient ? { expertiseIfProficient: true } : {})
     } } : {}),
+    // 跑團提示（tabletop-mode.js 的 getContentFeatHintEntries 讀）。
+    ...(feat.hints ? { hints: feat.hints.map(hint => ({ ...hint, panels: [...hint.panels] })) } : {}),
     actions: (feat.actions || []).map(action => ({
       key: action.key,
       mode: action.mode,

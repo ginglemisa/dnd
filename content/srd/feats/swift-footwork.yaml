@@ -21,4 +21,9 @@ actions:
     label: 跨越險地
     key: dynamic-movement-feat-curated-mvkxkp
     level: 4
+hints:
+  - label: 閃避反擊
+    text: 針對你的藉機攻擊有劣勢。
+    panels: [overview]
+    group: defense
 pdf: [迅捷步法(通用), 衝困若平藉機劣]

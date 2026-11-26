@@ -15,4 +15,9 @@ actions:
   - mode: action
     label: 穩定療效
     key: dynamic-action-feat-curated-1g8q2rg
+hints:
+  - label: 醫療兵
+    text: 以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。
+    panels: [overview, spells]
+    group: ability
 pdf: [醫療兵(起源), 醫療包耗生命骰, "+熟/療1可重擲"]
