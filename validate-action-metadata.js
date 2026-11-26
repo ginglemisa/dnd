@@ -5170,6 +5170,18 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.ok((await page.locator(".feat-eligibility-warning").allTextContents()).includes("角色未達專長使用條件：沒有軍用武器熟練。"), "the sheet warning spells out the unmet condition");
     assert.equal(await page.evaluate(() => getFeatUnusableMessage(getFeatUsageEntries().find(entry => entry.value === "user-feat-chain001"), { brief: true })),
       "角色未達專長使用條件", "the PDF reminder keeps one sentence");
+    // 警示裡的自訂專長名稱只當文字：名稱含 HTML 不會變成元素（兩個警示位置都看）。
+    const xssContent = { version: 1, feats: [feat("xssimg01", "<img src=x>", "general"),
+      feat("xssbold1", "<b>粗體</b>", "general", { prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: "user-feat-xssimg01" }] } })] };
+    const xssWarnings = await page.evaluate(([base, content]) => {
+      applyCharacterWithLibrary({ ...base, str: "13", class: "fighter", level: "8", __userContent: content,
+        "feat-choice-fighter-level-4": "user-feat-xssbold1", "feat-choice-fighter-level-6": "user-feat-xssimg01" });
+      return { warnings: Array.from(document.querySelectorAll("#feats-area .feat-eligibility-warning"), node => [node.id, node.textContent, node.children.length]),
+        injected: document.querySelectorAll("#feats-area .feat-eligibility-warning img, #feats-area .feat-eligibility-warning b").length };
+    }, [base, xssContent]);
+    assert.equal(xssWarnings.injected, 0, "feat names in the prerequisite warning never become elements");
+    assert.ok(xssWarnings.warnings.some(([id, text, children]) => id === "derived-feat-fighter-level-4-desc-warning"
+      && text === "角色未達專長使用條件：專長「<img src=x>」要在這一格之前取得。" && children === 0), `the description warning shows the name as text: ${JSON.stringify(xssWarnings.warnings)}`);
     // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
       __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);

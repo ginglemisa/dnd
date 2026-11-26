@@ -963,7 +963,8 @@ function getUnmetConditionText(reasons) {
 }
 
 function getFeatEligibilityWarningHtml(warningId, entry) {
-  return `<div id="${warningId}" class="feat-eligibility-warning" role="status">${getFeatUnusableMessage(entry)}</div>`;
+  // 訊息可能含自訂專長名稱（先決條件「已有某專長」），一律跳脫：使用者的字不會變成 HTML。
+  return `<div id="${escapeHtml(warningId)}" class="feat-eligibility-warning" role="status">${escapeHtml(getFeatUnusableMessage(entry))}</div>`;
 }
 
 const FEAT_DISCLOSURE_STATE_KEY = "dnd.featDisclosure.v1";
