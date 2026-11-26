@@ -6,6 +6,8 @@
  *   角色只記選了哪個（__spellManagement、法術書、卷軸的 spellId、能力自選的欄位）。
  * - 唯一入口是選單「自訂內容」總覽（openEditor 由總覽呼叫）；分享模式不能新增、編輯、刪除，詳情照常可看。
  * - 施法只處理法術位、儀式與專注，效果與骰式由玩家點擊擲骰；不自動擲骰、升環不改骰式。
+ * - 數值填空（user-content.js 的名稱，規劃 4a-1）：跑團的詳情先把 {感知} 等名稱填上目前的數字再找骰式（{感知}d8 → 3d8 可點），
+ *   角色卡與查閱換成文字（「感知調整值d8」）；{法術DC}／{法術命中} 用角色卡施法摘要的值（同自訂專長，21.17）。
  * - 使用者的文字只用 DOM API 顯示（textContent），不放進 innerHTML。
  */
 (function attachTabletopCustomSpells(globalScope) {
@@ -92,9 +94,12 @@
       ["持續時間", `${spell.concentration ? "專注，" : ""}${duration}`], ["職業清單", content().spellClassText(spell.classes)]];
     rows.forEach(([label, value]) => meta.append(element("dt", "", label), element("dd", "", value)));
     const list = element("ul", "tabletop-custom-spell-description");
+    // 跑團填上目前的數字，角色卡（法術頁、法術書的閱讀）換成文字；骰式照舊可點。
+    const tabletop = globalScope.TabletopMode?.getMode?.() === "tabletop";
+    const values = tabletop ? content().getUserTextValues() : null;
     spell.description.split(/\r?\n/).filter(line => line.trim()).forEach(line => {
       const item = element("li");
-      globalScope.TabletopMode.appendCustomDiceText(item, line, spell.nameZh);
+      globalScope.TabletopMode.appendCustomDiceText(item, tabletop ? content().substituteUserText(line, values) : content().describeUserText(line), spell.nameZh);
       list.appendChild(item);
     });
     body.append(meta, list, element("p", "tabletop-spell-detail__source", "自創法術：點擊骰式可擲骰；施法只處理法術位與專注，效果請手動處理。"));
@@ -347,12 +352,14 @@
     // 開視窗時的這一筆（儲存時重讀內容庫比對：其他分頁改了或刪了時先問）。
     const base = record ? JSON.stringify(record) : "";
     const field = (parent, key, label, choices = null, limit = 120) => {
-      const wrap = element("label", "tabletop-action-editor__field");
+      // 敘述：標籤和輸入框分開，標籤旁放 (i) 名稱提示（提示不在 <label> 裡）。
+      const described = key === "description";
+      const wrap = element(described ? "div" : "label", described ? "tabletop-action-editor__field user-content-field" : "tabletop-action-editor__field");
       const input = document.createElement(choices ? "select" : key === "description" ? "textarea" : "input");
       input.id = `tabletop-custom-spell-${key}`;
       input.dataset.stateTransient = "true";
       input.setAttribute("aria-describedby", "tabletop-custom-spell-error");
-      wrap.htmlFor = input.id;
+      if (!described) wrap.htmlFor = input.id;
       if (choices) {
         Object.entries(choices).forEach(([value, text]) => {
           const option = element("option", "", text);
@@ -366,6 +373,16 @@
       }
       input.value = String(values[key]);
       fields[key] = input;
+      if (described) {
+        const head = element("div", "user-content-field__head");
+        const labelElement = element("label", "", label);
+        labelElement.htmlFor = input.id;
+        head.appendChild(labelElement);
+        wrap.append(head, input);
+        parent.appendChild(wrap);
+        content().attachNameTips(wrap, input, { kind: "text", label: "敘述" });
+        return wrap;
+      }
       wrap.append(element("span", "", label), input);
       parent.appendChild(wrap);
       return wrap;
@@ -385,9 +402,11 @@
     const limits = content().SPELL_LIMITS;
     const outcome = await globalScope.AppDialog.showContent({
       title: record ? "編輯自創法術" : "新增自創法術",
-      message: "每行敘述會顯示為一個條列；骰式如 2d6、1D8+3 可點擊擲骰。",
+      message: "每行敘述會顯示為一個條列。骰式（2d6、1d8+3）可以點來擲；敘述可以寫 {感知}、{法術DC} 這類名稱，跑團時填上目前的數字（見敘述旁的 i）。",
       variant: "action-editor", cancelLabel: "取消", confirmLabel: record ? "儲存變更" : "新增法術",
       initialFocus: "content", dismissOnBackdrop: false, trigger, allowNested: true,
+      // Esc 先收起 (i) 名稱提示，不關視窗。
+      onEscape: () => !content().closeNameTips(),
       renderContent(body, dialog) {
         dialogControls = dialog;
         const form = element("div", "tabletop-action-editor tabletop-custom-spell-editor");
@@ -559,6 +578,7 @@
         return saved.spell;
       }
     });
+    content().closeNameTips();
     if (outcome === "delete" && deleteRequested && record) {
       const latest = getRecord(record.spellId) || record;
       const removed = removeSpell(latest);

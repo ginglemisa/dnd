@@ -8700,7 +8700,7 @@ async function verifyUserSubclass(browser, url) {
     }));
     assert(text.body.includes("DC 8＋熟練加值＋力量調整值") && text.body.includes("你對冷凍傷害有抗性") && text.body.includes("給予：") && !text.xss,
       `the class page describes names, fills the pick and never turns user text into HTML: ${text.body}`);
-    assert.equal(text.tabletop, "灼鏽 +1d6（+3），對冷凍有抗性。", "the tabletop summary substitutes the current values and the pick");
+    assert.equal(text.tabletop, "灼鏽 +1d6（3），對冷凍有抗性。", "the tabletop summary substitutes the current values and the pick (a lone modifier has no plus sign)");
     assert.deepEqual(text.entries, [{ classId: "fighter", level: 7, subclassId: "user-sc-rustblad" }]);
     assert.deepEqual(text.saveAdvantage, ["鏽紋護壁（子職）"], "the advantage lists the subclass feature as its source");
     assert.deepEqual(text.reminders, ["鏽紋刻印：技能頁還要勾熟練 1 項（可選：運動、威嚇）。"], "the skill reminder names the subclass feature");
@@ -8843,7 +8843,7 @@ async function verifyUserSubclassEditor(browser, url) {
     const tipButton = editor.getByRole("button", { name: "說明可以用的名稱" });
     await tipButton.click();
     const groups = () => editor.locator(".user-name-tips:not([hidden]) .user-name-tips__group-title").allTextContents();
-    assert.deepEqual(await groups(), ["屬性調整值", "屬性值", "熟練與等級", "法術"], "the description (i) lists its name groups");
+    assert.deepEqual(await groups(), ["屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC"], "the description (i) lists its name groups");
     await editor.locator(".user-name-tips:not([hidden])").getByRole("button", { name: "插入 {力量DC}" }).click();
     assert.equal(await editor.locator('textarea[id^="user-sc-feature-text-"]').inputValue(), "刻下鏽紋。{力量DC}", "a name inserts at the cursor");
     await page.keyboard.press("Escape");
@@ -10349,10 +10349,10 @@ async function verifyUserFeatDialogs(browser, url) {
     await dice.fill("{力量}d6");
     assert.equal(await action.locator(".user-content-note", { hasText: "屬性調整值可能是 0 或負數" }).isVisible(), true, "an ability used as a dice count shows a reminder");
     await dice.fill("1d8+");
-    // 骰式能用的名稱收在標籤旁的 (i)：只列骰式能用的（屬性調整值、熟練與等級、法術命中），點了插在游標位置。
+    // 骰式能用的名稱收在標籤旁的 (i)：只列骰式能用的（屬性調整值、熟練、等級、法術命中），點了插在游標位置。
     await action.getByRole("button", { name: "骰式（選填）可以用的名稱" }).click();
     const diceTips = action.locator('[id^="user-feat-action-dice-"][id$="-name-tips"]');
-    assert.deepEqual(await diceTips.locator(".user-name-tips__group-title").allTextContents(), ["屬性調整值", "熟練與等級", "法術"],
+    assert.deepEqual(await diceTips.locator(".user-name-tips__group-title").allTextContents(), ["屬性調整值", "熟練／等級／法術"],
       "the dice (i) lists only the names a dice template accepts");
     await diceTips.getByRole("button", { name: "插入 {感知}" }).click();
     assert.equal(await dice.inputValue(), "1d8+{感知}", "name buttons insert at the cursor");

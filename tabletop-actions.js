@@ -681,7 +681,10 @@
         copy.textContent = description;
       }
     } else if (option.customActionId) {
-      globalScope.TabletopMode.appendCustomDiceText(copy, option.description, option.label);
+      // 自訂按鈕：說明的 {感知} 等名稱先填上目前的數字（數值填空，user-content.js），再把骰式變成可點的按鈕。
+      const content = globalScope.UserContent;
+      const text = content ? content.substituteUserText(option.description, content.getUserTextValues()) : option.description;
+      globalScope.TabletopMode.appendCustomDiceText(copy, text, option.label);
     } else if (option.userContent && globalScope.UserContent) {
       // 角色卡上的自訂專長：數值填空（目前數值）、說明的骰式可點、有骰式時加「擲骰」按鈕（user-content.js）。
       globalScope.UserContent.renderUserActionDescription(copy, option);
@@ -986,13 +989,15 @@
 
     const result = await globalScope.AppDialog.showContent({
       title: action ? "編輯自訂按鈕" : "新增自訂按鈕",
-      message: "說明中的骰式（例如 2d6、1D8+3）可點擊擲骰；請先開啟擲骰功能。資源與生命值仍由你手動調整。",
+      message: "說明中的骰式（2d6、1d8+{感知}）可以點來擲，名稱跑團時填上目前的數字（見說明旁的 i）；請先開啟擲骰功能。資源與生命值仍由你手動調整。",
       variant: "action-editor",
       cancelLabel: "取消",
       confirmLabel: action ? "儲存變更" : "新增按鈕",
       initialFocus: "content",
       dismissOnBackdrop: false,
       trigger,
+      // Esc 先收起 (i) 名稱提示，不關視窗。
+      onEscape: () => !globalScope.UserContent?.closeNameTips?.(),
       renderContent(body) {
         const form = createElement("form", "tabletop-action-editor");
         form.noValidate = true;
@@ -1032,9 +1037,13 @@
         modeSelect.setAttribute("aria-describedby", errorId);
         modeField.appendChild(modeSelect);
 
-        const descriptionField = createElement("label", "tabletop-action-editor__field");
-        descriptionField.htmlFor = descriptionId;
-        descriptionField.appendChild(createElement("span", "", "說明"));
+        // 說明：標籤和輸入框分開，標籤旁放 (i) 名稱提示（user-content.js 的共用元件，提示不在 <label> 裡）。
+        const descriptionField = createElement("div", "tabletop-action-editor__field user-content-field");
+        const descriptionHead = createElement("div", "user-content-field__head");
+        const descriptionLabel = createElement("label", "", "說明");
+        descriptionLabel.htmlFor = descriptionId;
+        descriptionHead.appendChild(descriptionLabel);
+        descriptionField.appendChild(descriptionHead);
         descriptionInput = document.createElement("textarea");
         descriptionInput.id = descriptionId;
         descriptionInput.maxLength = CUSTOM_ACTION_DESCRIPTION_MAX;
@@ -1043,6 +1052,7 @@
         descriptionInput.dataset.stateTransient = "true";
         descriptionInput.setAttribute("aria-describedby", errorId);
         descriptionField.appendChild(descriptionInput);
+        globalScope.UserContent?.attachNameTips?.(descriptionField, descriptionInput, { kind: "text", label: "說明" });
 
         error = createElement("p", "tabletop-action-editor__error");
         error.id = errorId;
@@ -1115,6 +1125,7 @@
         return saved.action;
       }
     });
+    globalScope.UserContent?.closeNameTips?.();
 
     if (!result || typeof result !== "object") return false;
     render();
