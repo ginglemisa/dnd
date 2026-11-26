@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../schema/background.schema.json
+id: storyteller
+name: 說書人
+source: extended
+abilities: [int, wis, cha]
+feat: 道聽塗說
+skills: [歷史, 表演]
+tool: 長笛
+equipment:
+  A:
+    items: [長笛, 書籍（民間故事）, 戲服, 旅行者服裝]
+    gold: 16
+  B: { gold: 50 }
+description: |
+  你早年以講故事為生，在市集、旅店和富裕人家的宴席間輾轉，憑聽眾的慷慨程度決定當晚的食宿。長年的旅行使你熟悉各地的風土民情、歷史掌故與鄉野傳聞，有時也能從酒客的閒談中聽見一些不為人知的往事。你熟悉人們談論英雄、君王與死者時的神情，知道該在何處停頓，又該在什麼時候添上一段從未發生過的情節。

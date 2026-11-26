@@ -5747,6 +5747,62 @@ async function verifyUserFeatResourceUse(browser, url) {
   }
 }
 
+// 原創擴充的內容檔專長（source: extended）：次數資源與「使用能力」扣次數（useResource）、跑酷高手的攀爬速度（grants.movement）、
+// 苦中作樂的工具名額（grants.tools）與道聽塗說的技能選擇提醒；背景給的起源專長也算。
+async function verifyOriginalExpansionFeats(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
+  const open = async (mode, optionKey) => {
+    await page.click(`#tabletop-action-tab-${mode}`);
+    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
+  };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode && !!window.ProficiencyCheck);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "6", race: "human", background: "storyteller", str: "13", dex: "14", con: "14", hp: "",
+        "feat-choice-human-origin": "苦中作樂", "feat-choice-fighter-level-4": "跑酷高手", "feat-choice-fighter-level-6": "生死之交" });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    });
+    assert.deepEqual(await page.evaluate(() => ["feat-hearsay", "feat-life-bond", "feat-trace-reader"].map(key => {
+      const spec = getCharacterResourceSpecs({ className: "fighter", level: "6", race: "human" }).find(item => item.key === key);
+      return spec && [spec.label, spec.maximum, spec.recoveryNote];
+    })), [["江湖見聞", 3, "長休後全回復。"], ["赴險相救", 1, "短休或長休後回復。"], undefined],
+    "content feat resources appear for selected feats (the background's origin feat too) and not for others");
+    // 按鈕：道聽塗說（背景）、苦中作樂（人類起源）、跑酷高手、生死之交；條件式的優勢寫在按鈕說明。
+    await open("action", "dynamic-action-feat-hearsay");
+    assert.match(await description("action").textContent(), /魅力（遊說）檢定具有優勢/u, "江湖見聞 lists 廣結人脈 in its description");
+    assert.equal(await description("action").locator(".tabletop-action-resource-status").textContent(), "消耗 1 次江湖見聞 · 剩餘 3/3");
+    await open("action", "dynamic-action-feat-good-cheer");
+    assert.match(await description("action").textContent(), /英雄激勵/u);
+    await open("movement", "dynamic-movement-feat-freerunner");
+    assert.match(await description("movement").textContent(), /最多 15 呎[\s\S]*維持平衡/u, "踏壁而行 includes 險地立足");
+    await open("reaction", "dynamic-reaction-feat-life-bond");
+    assert.match(await description("reaction").textContent(), /死亡豁免具有優勢/u, "赴險相救 includes 生死一線");
+    await description("reaction").locator(".tabletop-action-resource-use").click();
+    const dialog = page.getByRole("alertdialog").filter({ hasText: "確認後會消耗 1 次赴險相救" });
+    await dialog.waitFor();
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("feat-life-bond") === 1);
+    // 跑酷高手：攀爬速度等於步行速度，跑團速度格第二行與計算說明列出來源。
+    assert.equal(await page.evaluate(() => document.querySelector("#tabletop-speed .tabletop-speed-extra")?.textContent), "攀爬 30");
+    assert.deepEqual(await page.evaluate(() => getActiveEffectMovement().climb), [{ value: "speed", label: "跑酷高手（專長）" }]);
+    // 苦中作樂的工具名額、道聽塗說的技能選擇：技能頁提醒。
+    const issues = await page.evaluate(() => ProficiencyCheck.getIssues().map(issue => issue.message));
+    assert.ok(issues.includes("苦中作樂：還要填工具 1 項。"), `tool slot reminder: ${issues.join(" / ")}`);
+    assert.ok(issues.some(message => message.startsWith("道聽塗說的技能")), `skill choice reminder: ${issues.join(" / ")}`);
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.deepEqual(errors, [], "original expansion feat errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Original expansion feats: resources, buttons, climb speed and reminders passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -5794,6 +5850,7 @@ async function main() {
     await verifyUserFeatEligibility(browser, url);
     await verifyUserFeatDice(browser, url);
     await verifyUserFeatResourceUse(browser, url);
+    await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);
     await verifyUnarmedStrikes(browser, url);

@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../../schema/feat.schema.json
+id: 道聽塗說
+source: extended
+type: origin
+skillChoice: { count: 1, from: [洞悉, 遊說, 歷史] }
+resource: { key: feat-hearsay, label: 江湖見聞, uses: { kind: proficiency }, recover: { short: 0 } }
+effects:
+  - name: 江湖見聞
+    text: 當你身處有人居住的聚落時，可花費 10 分鐘與當地居民交談，並指定一名人物、一處地點、一個組織或一件事件，向 DM 詢問與其相關的傳聞。若當地存在相關傳聞，DM 會提供至少一項你能透過交談得知的消息。消息不一定完整或正確。若當地沒有相關傳聞，DM 會告知你，且本次不消耗使用次數。
+    after: 此效果的使用次數等於你的熟練加值，完成長休時恢復所有已消耗的次數。
+  - name: 見多識廣
+    text: 從[[洞悉]]、[[遊說]]、[[歷史]]中選擇一項技能獲得熟練。
+  - name: 廣結人脈
+    text: 你為了蒐集當地傳聞而進行的魅力（[[遊說]]）檢定具有[[優勢]]。
+actions:
+  - mode: action
+    label: 江湖見聞
+    key: dynamic-action-feat-hearsay
+    effects: [江湖見聞, 廣結人脈]
+    useResource: true
+pdf: [道聽塗說(起源), 10分打聽傳聞, 熟練次/長休]

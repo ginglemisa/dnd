@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schema/feat.schema.json
+id: 蛛絲馬跡
+source: extended
+type: general
+prerequisite: { abilities: [int, wis] }
+skillChoice: { count: 1, from: [調查, 求生], expertiseIfProficient: true }
+resource: { key: feat-trace-reader, label: 現場重建, uses: { kind: proficiency }, recover: { short: 0 } }
+effects:
+  - name: 屬性提升
+    text: 智力或感知擇一 +1（最高 20）。
+  - name: 追蹤訓練
+    text: 從[[調查]]、[[求生]]中選擇一項技能獲得熟練；若已熟練，則改為獲得專精。
+  - name: 現場重建
+    text: 你可以花費 10 分鐘仔細調查一處範圍不超過邊長 30 呎立方體的現場，並針對過去 24 小時內留下的痕跡，依序向 DM 提出最多三個問題。問題可以涉及生物的種類、數量、特徵、行蹤、活動、事件發生的時間與順序，或現場的其他異常跡象。
+    after:
+      - DM 必須依據現場留下的痕跡如實回答，不得提供虛假或刻意誤導的資訊。回答可以不完整，但必須如實反映痕跡所能支持的資訊。若現場沒有足夠的痕跡回答某個問題，DM 必須告知你無法判斷，你可以改問另一個尚未提出的問題。若所有問題皆無法回答，本次調查不消耗使用次數。
+      - 此效果不需要進行屬性檢定，也不會揭露現場痕跡無法支持的資訊。你可以使用此效果等同你熟練加值的次數，並在完成長休時恢復所有已消耗的次數。
+actions:
+  - mode: action
+    label: 現場重建
+    key: dynamic-action-feat-trace-reader
+    level: 4
+    useResource: true
+pdf: [蛛絲馬跡(通用), 10分問現場3題, 熟練次/長休]

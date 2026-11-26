@@ -1202,6 +1202,22 @@ async function verifyPdf(page, fieldsOnly) {
       if (buildPdfFieldPayload({ background }, { sheetTemplate: "official" }).bg !== officialName) throw new Error(`Official sheet background name: ${background}`);
       if (buildPdfFieldPayload({ background }).Background2 !== siteName) throw new Error(`Other sheets keep the background name: ${background}`);
     }
+    // 原創擴充（本站自己寫的，不在對照表）：兩種角色紙都用網站名稱；專長欄用內容檔的 pdf 行。
+    for (const [background, siteName] of [["salvager", "拾荒客"], ["storyteller", "說書人"]]) {
+      if (buildPdfFieldPayload({ background }, { sheetTemplate: "official" }).bg !== siteName) throw new Error(`Official sheet original background name: ${background}`);
+      if (buildPdfFieldPayload({ background }).Background2 !== siteName) throw new Error(`Other sheets original background name: ${background}`);
+    }
+    for (const [feat, title] of [["廢物新生", "廢物新生(起源)"], ["道聽塗說", "道聽塗說(起源)"], ["苦中作樂", "苦中作樂(起源)"],
+      ["蛛絲馬跡", "蛛絲馬跡(通用)"], ["跑酷高手", "跑酷高手(通用)"], ["生死之交", "生死之交(通用)"]]) {
+      for (const sheetTemplate of ["official", undefined]) {
+        const payload = buildPdfFieldPayload({ "feat-0": feat }, sheetTemplate ? { sheetTemplate } : {});
+        const lines = payload[sheetTemplate ? "feat-trat" : "feats1"];
+        // 每一行都完整（沒有被折成兩行）。
+        if (!lines.startsWith(`${title}\n`) || !getFeatText(feat).pdf.every(line => lines.split("\n").includes(line))) {
+          throw new Error(`PDF original feat lines (${sheetTemplate || "default"}): ${feat}: ${lines}`);
+        }
+      }
+    }
     const combined = buildPdfFieldPayload({ "derived-feat-background": "強韌體魄", "derived-feat-human-origin": "熟習", "derived-feat-fighting-style-fighter": "防禦", "feat-choice-human-origin": "熟習" }).feats1;
     if (!combined.includes("強韌體魄") || !combined.includes("熟習") || !combined.includes("防禦") || (combined.match(/熟習\(/gu) || []).length !== 1) throw new Error("PDF combined automatic feat sources");
     for (const [cls, id, name] of [
