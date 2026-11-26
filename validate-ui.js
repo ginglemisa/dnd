@@ -10351,7 +10351,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await dice.fill("1d8+");
     // 骰式能用的名稱收在標籤旁的 (i)：只列骰式能用的（屬性調整值、熟練與等級、法術命中），點了插在游標位置。
     await action.getByRole("button", { name: "骰式（選填）可以用的名稱" }).click();
-    const diceTips = action.locator(".user-name-tips");
+    const diceTips = action.locator('[id^="user-feat-action-dice-"][id$="-name-tips"]');
     assert.deepEqual(await diceTips.locator(".user-name-tips__group-title").allTextContents(), ["屬性調整值", "熟練與等級", "法術"],
       "the dice (i) lists only the names a dice template accepts");
     await diceTips.getByRole("button", { name: "插入 {感知}" }).click();
