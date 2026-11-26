@@ -1373,8 +1373,8 @@
       .some(property => [weapon.屬性1, weapon.屬性2, weapon.屬性3, weapon.屬性4].some(value => value?.includes(property)));
     // picks 的 weapons: melee（例如野蠻人）只列近戰武器。
     const meleeOnly = (window.getClassPicks?.(key, 1, { kind: "weaponMastery" }) || []).some(({ pick }) => pick.weapons === "melee");
-    const list = name => (Array.isArray(globalThis[name]) ? globalThis[name] : []);
-    const meleeNames = new Set([...list("weapons_simple_melee"), ...list("weapons_martial_melee")].map(weapon => weapon.名稱));
+    // 近戰看武器定義（equipment-content.generated.js 的 EQUIPMENT_WEAPON_DEFINITIONS）。
+    const meleeNames = new Set((globalThis.EQUIPMENT_WEAPON_DEFINITIONS || []).filter(weapon => weapon.kind === "melee").map(weapon => weapon.name));
     return [
       ...(categories.includes("simple") ? simple : []),
       ...martial.filter(weapon => categories.includes("martial") || hasProperty(weapon))

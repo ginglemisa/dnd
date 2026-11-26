@@ -1684,6 +1684,59 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .weapon-mastery-badg
   cursor: pointer;
 }
 
+/* 徒手打擊的來源（規劃 20.6）：主手、副手、護甲三格下方一整行，兩手共用；摘要的「徒手攻擊」視窗與跑團的更換武器視窗用同一個樣子。 */
+.unarmed-source-row {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 0.25rem;
+}
+
+.unarmed-source-row[hidden],
+.unarmed-source-picker[hidden],
+.unarmed-source-missing[hidden] {
+  display: none;
+}
+
+.unarmed-source-picker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 28rem;
+  margin: 0;
+  font-weight: 800;
+}
+
+.unarmed-source-picker > span {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.unarmed-source-picker select {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.unarmed-source-missing {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.tabletop-weapon-switch__unarmed {
+  margin-top: 0.45rem;
+}
+
+.unarmed-source-dialog {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.unarmed-source-dialog .weapon-damage-type-dialog {
+  margin: 0;
+}
+
 .equipment-mode-options {
   grid-column: 1 / -1;
   display: flex;

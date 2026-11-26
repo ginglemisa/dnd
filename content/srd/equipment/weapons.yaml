@@ -1,332 +1,320 @@
 # yaml-language-server: $schema=../../schema/equipment.schema.json
-# 武器：網站的 weapons_simple_melee、weapons_simple_ranged、weapons_martial_melee、weapons_martial_ranged（equipment-content.generated.js）。
-# 欄位照舊（屬性1～屬性4、價格與重量是顯示文字）；順序就是網站的順序。
+# 武器（content/README.md 的「裝備與工具」）。每把武器一筆，順序就是網站的順序。
+# 建置照分類（category）與近戰／遠程（kind）分成網站的 weapons_simple_melee 等四個清單（商店、搜尋、PDF 讀），
+# 屬性的顯示文字（屬性1～屬性4，例如「投擲 (射程 20/60)」）由 properties 組回；規則判斷讀 EQUIPMENT_WEAPON_DEFINITIONS。
+# properties：light 輕型、finesse 靈巧、heavy 重型、twoHanded 雙手（騎槍是 { twoHanded: unlessMounted }）、reach 觸及、loading 裝填、
+#   { thrown: [近, 遠] } 投擲、{ versatile: 骰 } 兩用、{ ammunition: { range: [近, 遠], ammo: 彈藥 } } 彈藥。
+# damage.type：bludgeoning 鈍擊、piercing 穿刺、slashing 揮砍。weight、price 是顯示文字（商店依 price 計價）。
 
-simpleMelee:
-  - 名稱: 短棒
-    傷害: 1d4 鈍擊
-    精通: 緩速
-    重量: 2 磅
-    價格: 1 銀幣
-    屬性1: 輕型
-    屬性2: null
-    屬性3: null
-    屬性4: null
-  - 名稱: 匕首
-    傷害: 1d4 穿刺
-    精通: 迅切
-    重量: 1 磅
-    價格: 2 金幣
-    屬性1: 靈巧
-    屬性2: 輕型
-    屬性3: 投擲 (射程 20/60)
-    屬性4: null
-  - 名稱: 巨棒
-    傷害: 1d8 鈍擊
-    精通: 推離
-    重量: 10 磅
-    價格: 2 銀幣
-    屬性1: 雙手
-    屬性2: null
-    屬性3: null
-    屬性4: null
-  - 名稱: 手斧
-    傷害: 1d6 揮砍
-    精通: 侵擾
-    重量: 2 磅
-    價格: 5 金幣
-    屬性1: 輕型
-    屬性2: 投擲 (射程 20/60)
-    屬性3: null
-    屬性4: null
-  - 名稱: 標槍
-    傷害: 1d6 穿刺
-    精通: 緩速
-    重量: 2 磅
-    價格: 5 銀幣
-    屬性1: 投擲 (射程 30/120)
-    屬性2: null
-    屬性3: null
-    屬性4: null
-  - 名稱: 輕錘
-    傷害: 1d4 鈍擊
-    精通: 迅切
-    重量: 2 磅
-    價格: 2 金幣
-    屬性1: 輕型
-    屬性2: 投擲 (射程 20/60)
-    屬性3: null
-    屬性4: null
-  - 名稱: 硬頭錘
-    傷害: 1d6 鈍擊
-    精通: 削弱
-    重量: 4 磅
-    價格: 5 金幣
-    屬性1: --
-    屬性2: null
-    屬性3: null
-    屬性4: null
-  - 名稱: 長棍
-    傷害: 1d6 鈍擊
-    精通: 失衡
-    重量: 4 磅
-    價格: 2 銀幣
-    屬性1: 兩用 (1d8)
-    屬性2: null
-    屬性3: null
-    屬性4: null
-  - 名稱: 鐮刀
-    傷害: 1d4 揮砍
-    精通: 迅切
-    重量: 2 磅
-    價格: 1 金幣
-    屬性1: 輕型
-    屬性2: null
-    屬性3: null
-    屬性4: null
-  - 名稱: 短矛
-    傷害: 1d6 穿刺
-    精通: 削弱
-    重量: 3 磅
-    價格: 1 金幣
-    屬性1: 投擲 (射程 20/60)
-    屬性2: 兩用 (1d8)
-    屬性3: null
-    屬性4: null
-simpleRanged:
-  - 名稱: 飛鏢
-    傷害: 1d4 穿刺
-    精通: 侵擾
-    重量: 1/4 磅
-    價格: 5 銅幣
-    屬性1: 靈巧
-    屬性2: 投擲 (射程 20/60)
-    屬性3: null
-    屬性4: null
-  - 名稱: 輕弩
-    傷害: 1d8 穿刺
-    精通: 緩速
-    重量: 5 磅
-    價格: 25金幣
-    屬性1: 彈藥 (射程 80/320；弩矢)
-    屬性2: 裝填
-    屬性3: 雙手
-    屬性4: null
-  - 名稱: 短弓
-    傷害: 1d6 穿刺
-    精通: 侵擾
-    重量: 2 磅
-    價格: 25金幣
-    屬性1: 彈藥 (射程 80/320；箭矢)
-    屬性2: 雙手
-    屬性3: null
-    屬性4: null
-  - 名稱: 投石索
-    傷害: 1d4 鈍擊
-    精通: 緩速
-    重量: --
-    價格: 1 銀幣
-    屬性1: 彈藥 (射程 30/120；彈丸)
-    屬性2: null
-    屬性3: null
-    屬性4: null
-martialMelee:
-  - 名稱: 戰斧
-    傷害: 1d8 揮砍
-    精通: 失衡
-    重量: 4 磅
-    價格: 10金幣
-    屬性1: 兩用 (1d10)
-    屬性2: null
-    屬性3: null
-  - 名稱: 連枷
-    傷害: 1d8 鈍擊
-    精通: 削弱
-    重量: 2 磅
-    價格: 10金幣
-    屬性1: --
-    屬性2: null
-    屬性3: null
-  - 名稱: 長柄刀
-    傷害: 1d10 揮砍
-    精通: 劃傷
-    重量: 6 磅
-    價格: 20金幣
-    屬性1: 重型
-    屬性2: 觸及
-    屬性3: 雙手
-  - 名稱: 巨斧
-    傷害: 1d12 揮砍
-    精通: 順劈
-    重量: 7 磅
-    價格: 30金幣
-    屬性1: 重型
-    屬性2: 雙手
-    屬性3: null
-  - 名稱: 巨劍
-    傷害: 2d6 揮砍
-    精通: 劃傷
-    重量: 6 磅
-    價格: 50金幣
-    屬性1: 重型
-    屬性2: 雙手
-    屬性3: null
-  - 名稱: 長戟
-    傷害: 1d10 揮砍
-    精通: 順劈
-    重量: 6 磅
-    價格: 20金幣
-    屬性1: 重型
-    屬性2: 觸及
-    屬性3: 雙手
-  - 名稱: 騎槍
-    傷害: 1d10 穿刺
-    精通: 失衡
-    重量: 6 磅
-    價格: 10金幣
-    屬性1: 重型
-    屬性2: 觸及
-    屬性3: 雙手（除非騎乘）
-  - 名稱: 長劍
-    傷害: 1d8 揮砍
-    精通: 削弱
-    重量: 3 磅
-    價格: 15金幣
-    屬性1: 兩用 (1d10)
-    屬性2: null
-    屬性3: null
-  - 名稱: 巨錘
-    傷害: 2d6 鈍擊
-    精通: 失衡
-    重量: 10 磅
-    價格: 10金幣
-    屬性1: 重型
-    屬性2: 雙手
-    屬性3: null
-  - 名稱: 釘頭錘
-    傷害: 1d8 穿刺
-    精通: 削弱
-    重量: 4 磅
-    價格: 15金幣
-    屬性1: --
-    屬性2: null
-    屬性3: null
-  - 名稱: 長矛
-    傷害: 1d10 穿刺
-    精通: 推離
-    重量: 18 磅
-    價格: 5 金幣
-    屬性1: 重型
-    屬性2: 觸及
-    屬性3: 雙手
-  - 名稱: 刺劍
-    傷害: 1d8 穿刺
-    精通: 侵擾
-    重量: 2 磅
-    價格: 25金幣
-    屬性1: 靈巧
-    屬性2: null
-    屬性3: null
-  - 名稱: 彎刀
-    傷害: 1d6 揮砍
-    精通: 迅切
-    重量: 3 磅
-    價格: 25金幣
-    屬性1: 靈巧
-    屬性2: 輕型
-    屬性3: null
-  - 名稱: 短劍
-    傷害: 1d6 穿刺
-    精通: 侵擾
-    重量: 2 磅
-    價格: 10金幣
-    屬性1: 靈巧
-    屬性2: 輕型
-    屬性3: null
-  - 名稱: 三叉戟
-    傷害: 1d8 穿刺
-    精通: 失衡
-    重量: 4 磅
-    價格: 5 金幣
-    屬性1: 投擲 (射程 20/60)
-    屬性2: 兩用 (1d10)
-    屬性3: null
-  - 名稱: 戰錘
-    傷害: 1d8 鈍擊
-    精通: 推離
-    重量: 5 磅
-    價格: 15金幣
-    屬性1: 兩用 (1d10)
-    屬性2: null
-    屬性3: null
-  - 名稱: 戰鎬
-    傷害: 1d8 穿刺
-    精通: 削弱
-    重量: 2 磅
-    價格: 5 金幣
-    屬性1: 兩用 (1d10)
-    屬性2: null
-    屬性3: null
-  - 名稱: 鞭
-    傷害: 1d4 揮砍
-    精通: 緩速
-    重量: 3 磅
-    價格: 2 金幣
-    屬性1: 靈巧
-    屬性2: 觸及
-    屬性3: null
-martialRanged:
-  - 名稱: 吹箭筒
-    傷害: 1 穿刺
-    精通: 侵擾
-    重量: 1 磅
-    價格: 10金幣
-    屬性1: 彈藥 (射程 25/100；針)
-    屬性2: 裝填
-    屬性3: null
-    屬性4: null
-  - 名稱: 手弩
-    傷害: 1d6 穿刺
-    精通: 侵擾
-    重量: 3 磅
-    價格: 75金幣
-    屬性1: 彈藥 (射程 30/120；弩矢)
-    屬性2: 輕型
-    屬性3: 裝填
-    屬性4: null
-  - 名稱: 重弩
-    傷害: 1d10 穿刺
-    精通: 推離
-    重量: 18 磅
-    價格: 50金幣
-    屬性1: 彈藥 (射程 100/400；弩矢)
-    屬性2: 重型
-    屬性3: 裝填
-    屬性4: 雙手
-  - 名稱: 長弓
-    傷害: 1d8 穿刺
-    精通: 緩速
-    重量: 2 磅
-    價格: 50金幣
-    屬性1: 彈藥 (射程 150/600；箭矢)
-    屬性2: 重型
-    屬性3: 雙手
-    屬性4: null
-  - 名稱: 火繩槍
-    傷害: 1d12 穿刺
-    精通: 緩速
-    重量: 10 磅
-    價格: 500金幣
-    屬性1: 彈藥 (射程 40/120；子彈)
-    屬性2: 裝填
-    屬性3: 雙手
-    屬性4: null
-  - 名稱: 手槍
-    傷害: 1d10 穿刺
-    精通: 侵擾
-    重量: 3 磅
-    價格: 250金幣
-    屬性1: 彈藥 (射程 30/90；子彈)
-    屬性2: 裝填
-    屬性3: null
-    屬性4: null
+weapons:
+  - name: 短棒
+    category: simple
+    kind: melee
+    damage: { dice: 1d4, type: bludgeoning }
+    properties: [light]
+    mastery: 緩速
+    weight: 2 磅
+    price: 1 銀幣
+  - name: 匕首
+    category: simple
+    kind: melee
+    damage: { dice: 1d4, type: piercing }
+    properties: [finesse, light, { thrown: [20, 60] }]
+    mastery: 迅切
+    weight: 1 磅
+    price: 2 金幣
+  - name: 巨棒
+    category: simple
+    kind: melee
+    damage: { dice: 1d8, type: bludgeoning }
+    properties: [twoHanded]
+    mastery: 推離
+    weight: 10 磅
+    price: 2 銀幣
+  - name: 手斧
+    category: simple
+    kind: melee
+    damage: { dice: 1d6, type: slashing }
+    properties: [light, { thrown: [20, 60] }]
+    mastery: 侵擾
+    weight: 2 磅
+    price: 5 金幣
+  - name: 標槍
+    category: simple
+    kind: melee
+    damage: { dice: 1d6, type: piercing }
+    properties: [{ thrown: [30, 120] }]
+    mastery: 緩速
+    weight: 2 磅
+    price: 5 銀幣
+  - name: 輕錘
+    category: simple
+    kind: melee
+    damage: { dice: 1d4, type: bludgeoning }
+    properties: [light, { thrown: [20, 60] }]
+    mastery: 迅切
+    weight: 2 磅
+    price: 2 金幣
+  - name: 硬頭錘
+    category: simple
+    kind: melee
+    damage: { dice: 1d6, type: bludgeoning }
+    properties: []
+    mastery: 削弱
+    weight: 4 磅
+    price: 5 金幣
+  - name: 長棍
+    category: simple
+    kind: melee
+    damage: { dice: 1d6, type: bludgeoning }
+    properties: [{ versatile: 1d8 }]
+    mastery: 失衡
+    weight: 4 磅
+    price: 2 銀幣
+  - name: 鐮刀
+    category: simple
+    kind: melee
+    damage: { dice: 1d4, type: slashing }
+    properties: [light]
+    mastery: 迅切
+    weight: 2 磅
+    price: 1 金幣
+  - name: 短矛
+    category: simple
+    kind: melee
+    damage: { dice: 1d6, type: piercing }
+    properties: [{ thrown: [20, 60] }, { versatile: 1d8 }]
+    mastery: 削弱
+    weight: 3 磅
+    price: 1 金幣
+  - name: 飛鏢
+    category: simple
+    kind: ranged
+    damage: { dice: 1d4, type: piercing }
+    properties: [finesse, { thrown: [20, 60] }]
+    mastery: 侵擾
+    weight: 1/4 磅
+    price: 5 銅幣
+  - name: 輕弩
+    category: simple
+    kind: ranged
+    damage: { dice: 1d8, type: piercing }
+    properties: [{ ammunition: { range: [80, 320], ammo: 弩矢 } }, loading, twoHanded]
+    mastery: 緩速
+    weight: 5 磅
+    price: 25金幣
+  - name: 短弓
+    category: simple
+    kind: ranged
+    damage: { dice: 1d6, type: piercing }
+    properties: [{ ammunition: { range: [80, 320], ammo: 箭矢 } }, twoHanded]
+    mastery: 侵擾
+    weight: 2 磅
+    price: 25金幣
+  - name: 投石索
+    category: simple
+    kind: ranged
+    damage: { dice: 1d4, type: bludgeoning }
+    properties: [{ ammunition: { range: [30, 120], ammo: 彈丸 } }]
+    mastery: 緩速
+    weight: --
+    price: 1 銀幣
+  - name: 戰斧
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: slashing }
+    properties: [{ versatile: 1d10 }]
+    mastery: 失衡
+    weight: 4 磅
+    price: 10金幣
+  - name: 連枷
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: bludgeoning }
+    properties: []
+    mastery: 削弱
+    weight: 2 磅
+    price: 10金幣
+  - name: 長柄刀
+    category: martial
+    kind: melee
+    damage: { dice: 1d10, type: slashing }
+    properties: [heavy, reach, twoHanded]
+    mastery: 劃傷
+    weight: 6 磅
+    price: 20金幣
+  - name: 巨斧
+    category: martial
+    kind: melee
+    damage: { dice: 1d12, type: slashing }
+    properties: [heavy, twoHanded]
+    mastery: 順劈
+    weight: 7 磅
+    price: 30金幣
+  - name: 巨劍
+    category: martial
+    kind: melee
+    damage: { dice: 2d6, type: slashing }
+    properties: [heavy, twoHanded]
+    mastery: 劃傷
+    weight: 6 磅
+    price: 50金幣
+  - name: 長戟
+    category: martial
+    kind: melee
+    damage: { dice: 1d10, type: slashing }
+    properties: [heavy, reach, twoHanded]
+    mastery: 順劈
+    weight: 6 磅
+    price: 20金幣
+  - name: 騎槍
+    category: martial
+    kind: melee
+    damage: { dice: 1d10, type: piercing }
+    properties: [heavy, reach, { twoHanded: unlessMounted }]
+    mastery: 失衡
+    weight: 6 磅
+    price: 10金幣
+  - name: 長劍
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: slashing }
+    properties: [{ versatile: 1d10 }]
+    mastery: 削弱
+    weight: 3 磅
+    price: 15金幣
+  - name: 巨錘
+    category: martial
+    kind: melee
+    damage: { dice: 2d6, type: bludgeoning }
+    properties: [heavy, twoHanded]
+    mastery: 失衡
+    weight: 10 磅
+    price: 10金幣
+  - name: 釘頭錘
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: piercing }
+    properties: []
+    mastery: 削弱
+    weight: 4 磅
+    price: 15金幣
+  - name: 長矛
+    category: martial
+    kind: melee
+    damage: { dice: 1d10, type: piercing }
+    properties: [heavy, reach, twoHanded]
+    mastery: 推離
+    weight: 18 磅
+    price: 5 金幣
+  - name: 刺劍
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: piercing }
+    properties: [finesse]
+    mastery: 侵擾
+    weight: 2 磅
+    price: 25金幣
+  - name: 彎刀
+    category: martial
+    kind: melee
+    damage: { dice: 1d6, type: slashing }
+    properties: [finesse, light]
+    mastery: 迅切
+    weight: 3 磅
+    price: 25金幣
+  - name: 短劍
+    category: martial
+    kind: melee
+    damage: { dice: 1d6, type: piercing }
+    properties: [finesse, light]
+    mastery: 侵擾
+    weight: 2 磅
+    price: 10金幣
+  - name: 三叉戟
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: piercing }
+    properties: [{ thrown: [20, 60] }, { versatile: 1d10 }]
+    mastery: 失衡
+    weight: 4 磅
+    price: 5 金幣
+  - name: 戰錘
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: bludgeoning }
+    properties: [{ versatile: 1d10 }]
+    mastery: 推離
+    weight: 5 磅
+    price: 15金幣
+  - name: 戰鎬
+    category: martial
+    kind: melee
+    damage: { dice: 1d8, type: piercing }
+    properties: [{ versatile: 1d10 }]
+    mastery: 削弱
+    weight: 2 磅
+    price: 5 金幣
+  - name: 鞭
+    category: martial
+    kind: melee
+    damage: { dice: 1d4, type: slashing }
+    properties: [finesse, reach]
+    mastery: 緩速
+    weight: 3 磅
+    price: 2 金幣
+  - name: 吹箭筒
+    category: martial
+    kind: ranged
+    damage: { dice: "1", type: piercing }
+    properties: [{ ammunition: { range: [25, 100], ammo: 針 } }, loading]
+    mastery: 侵擾
+    weight: 1 磅
+    price: 10金幣
+  - name: 手弩
+    category: martial
+    kind: ranged
+    damage: { dice: 1d6, type: piercing }
+    properties: [{ ammunition: { range: [30, 120], ammo: 弩矢 } }, light, loading]
+    mastery: 侵擾
+    weight: 3 磅
+    price: 75金幣
+  - name: 重弩
+    category: martial
+    kind: ranged
+    damage: { dice: 1d10, type: piercing }
+    properties: [{ ammunition: { range: [100, 400], ammo: 弩矢 } }, heavy, loading, twoHanded]
+    mastery: 推離
+    weight: 18 磅
+    price: 50金幣
+  - name: 長弓
+    category: martial
+    kind: ranged
+    damage: { dice: 1d8, type: piercing }
+    properties: [{ ammunition: { range: [150, 600], ammo: 箭矢 } }, heavy, twoHanded]
+    mastery: 緩速
+    weight: 2 磅
+    price: 50金幣
+  - name: 火繩槍
+    category: martial
+    kind: ranged
+    damage: { dice: 1d12, type: piercing }
+    properties: [{ ammunition: { range: [40, 120], ammo: 子彈 } }, loading, twoHanded]
+    mastery: 緩速
+    weight: 10 磅
+    price: 500金幣
+  - name: 手槍
+    category: martial
+    kind: ranged
+    damage: { dice: 1d10, type: piercing }
+    properties: [{ ammunition: { range: [30, 90], ammo: 子彈 } }, loading]
+    mastery: 侵擾
+    weight: 3 磅
+    price: 250金幣
+  # 特殊武器：只有明確給予熟練（分類含 special 或指定這把）才熟練，也只在熟練時出現在主手、副手下拉；不進商店。
+  # 物品欄裡是冒險用品「鏈條」（inventory.yaml 的 wieldedAs），數值照原創擴充專長「鐵索使」的鏈條武藝（沒有精通）。
+  - name: 鏈條（武器）
+    category: special
+    kind: melee
+    damage: { dice: 1d8, type: bludgeoning }
+    properties: [finesse, reach, twoHanded]

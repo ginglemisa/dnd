@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadDiceTemplateParser } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadDiceTemplateParser, loadEquipmentData } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
@@ -75,6 +75,10 @@ function checkFeat(feat, errors) {
     }
   }
   if (feat.grants?.movement?.hover && feat.grants.movement.fly === undefined) errors.push(`${where}：grants.movement 的 hover 要和 fly 一起寫`);
+  // 指定武器寫武器名稱（weapons.yaml，含特殊武器）。
+  const weaponNames = new Set((loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS || []).map(weapon => weapon.name));
+  (feat.grants?.weapons?.items || []).filter(name => !weaponNames.has(name))
+    .forEach(name => errors.push(`${where}：grants.weapons.items 的「${name}」不是 content/srd/equipment/weapons.yaml 的武器`));
   (feat.actions || []).forEach(action => {
     if (action.useResource && !feat.resource) errors.push(`${where}：動作「${action.label}」寫了 useResource，但專長沒有 resource`);
     if (!action.key.startsWith(`dynamic-${action.mode}-feat-`)) errors.push(`${where}：動作「${action.label}」的 key 應以 dynamic-${action.mode}-feat- 開頭（與 mode 相同）`);

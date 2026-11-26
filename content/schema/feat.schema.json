@@ -60,7 +60,27 @@
       "minProperties": 1,
       "description": "選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 grants（user-content.js 的 normalizeGrants），讀取端一律經 character-rules.js 的 getActiveEffectSources()。說明文字仍寫在 effects，兩邊要一致。",
       "properties": {
-        "improvisedWeapons": { "const": true, "description": "臨時武器熟練：臨時武器的命中加熟練加值。" },
+        "weapons": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "武器熟練（形狀同角色卡自訂專長的給予，三種寫法取聯集）：categories 分類、items 指定武器、withProperty 有某些屬性的某分類武器。特殊武器只有 categories 含 special 或 items 指名時才熟練。",
+          "properties": {
+            "categories": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["simple", "martial", "improvised", "special"] }, "description": "簡易、軍用、臨時武器（臨時武器的命中加熟練加值）、特殊。" },
+            "items": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 }, "description": "指定武器：content/srd/equipment/weapons.yaml 的武器名稱（建置檢查），例如鐵索使的「鏈條（武器）」。" },
+            "withProperty": {
+              "type": "array", "minItems": 1, "maxItems": 4,
+              "items": {
+                "type": "object", "additionalProperties": false, "required": ["categories", "properties"],
+                "properties": {
+                  "categories": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["simple", "martial"] } },
+                  "properties": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["finesse", "light", "heavy", "twoHanded", "reach", "thrown", "versatile", "ammunition", "loading"] }, "description": "屬性符合任一即可。" }
+                }
+              },
+              "description": "有某些屬性的某分類武器，例如 { categories: [martial], properties: [finesse, light] }。"
+            }
+          }
+        },
         "tools": { "type": "integer", "minimum": 1, "maximum": 6, "description": "工具熟練的名額（玩家在技能頁自己新增工具列；proficiency-check.js 只提醒缺幾項，不限定是哪一類工具，限定寫在說明）。" },
         "movement": {
           "type": "object",
@@ -79,10 +99,12 @@
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
-          "description": "徒手打擊傷害骰（取代 1＋力量的 1）。攻擊列和武僧武藝骰、魔法物品（惡魔護甲）比，用最大的。",
+          "description": "徒手打擊（取代 1＋力量的 1、鈍擊、力量）：骰子、傷害類型、攻擊屬性至少一項。每個有 unarmedStrike 的來源是一種徒手攻擊，和武僧的武藝、魔法物品（惡魔護甲）有兩種以上時，玩家在裝備頁選用哪一種（預設骰子最大的）。",
           "properties": {
             "dice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "一般的徒手打擊傷害骰。" },
-            "freeHandsDice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "雙手都空時的骰（主手、副手都空著或選徒手、武藝，主手 2 沒拿盾牌）。" }
+            "freeHandsDice": { "enum": ["1d4", "1d6", "1d8", "1d10", "1d12"], "description": "雙手都空時的骰（主手、副手都空著或選徒手、武藝，主手 2 沒拿盾牌）。" },
+            "type": { "enum": ["bludgeoning", "piercing", "slashing"], "description": "傷害類型（省略為鈍擊）。" },
+            "ability": { "enum": ["str", "dex", "strOrDex"], "description": "攻擊用的屬性（省略為力量；strOrDex 是力量、敏捷取高）。" }
           }
         }
       }

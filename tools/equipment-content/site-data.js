@@ -3,7 +3,8 @@
 // - tool-content.generated.js（原 tool-data.js 的位置）：ToolProficiencyCatalog（工具名稱、工具組與 isTool()）。
 // - equipment-text.generated.js（equipment-notes.js 之前）：WEAPON_RULE_DESCRIPTIONS（武器屬性、精通與防具規則的說明）、
 //   EQUIPMENT_NOTE_SECTIONS（裝備頁三段說明原文，equipment-notes.js 放進版面並從中整理商店品項）。
-// - equipment-content.generated.js（原 equipment-data.js 的位置）：weapons_simple_melee 等武器清單、armors、shield、
+// - equipment-content.generated.js（原 equipment-data.js 的位置）：weapons_simple_melee 等武器清單、特殊武器 weapons_special、
+//   武器定義 EQUIPMENT_WEAPON_DEFINITIONS 與屬性名稱 EQUIPMENT_WEAPON_PROPERTIES（weapons.js）、armors、shield、
 //   EQUIPMENT_ENGLISH_NAMES、WEAPON_MASTERY_ENGLISH_NAMES、EQUIPMENT_PACK_CONTENTS、EQUIPMENT_CONTAINER_ITEMS、EQUIPMENT_WIELDED_AS、
 //   EQUIPMENT_ITEM_ACTIONS，以及 EQUIPMENT_SHOP_LAYOUT（商店分類、冒險用品排列、整理商店品項用的區塊與群組分類；
 //   equipment-shop.js 與 equipment-notes.js 讀取）。
@@ -96,12 +97,16 @@ ${sections}
 }
 
 // 原本 equipment-data.js 的全域（名稱、順序與凍結層數相同），加上商店的分類與排列。
-function contentGlobals({ weapons, armor, names, inventory, shop }) {
+// weapons_special、EQUIPMENT_WEAPON_DEFINITIONS、EQUIPMENT_WEAPON_PROPERTIES 是 3d-乙 新增（weapons.js）。
+function contentGlobals({ weapons, weaponData, armor, names, inventory, shop }) {
   return [
     ["weapons_simple_melee", weapons.simpleMelee, 0],
     ["weapons_simple_ranged", weapons.simpleRanged, 0],
     ["weapons_martial_melee", weapons.martialMelee, 0],
     ["weapons_martial_ranged", weapons.martialRanged, 0],
+    ["weapons_special", weaponData.special, 0],
+    ["EQUIPMENT_WEAPON_DEFINITIONS", weaponData.definitions, 4],
+    ["EQUIPMENT_WEAPON_PROPERTIES", weaponData.properties, 2],
     ["armors", armor.armor, 0],
     ["shield", armor.shield, 0],
     ["EQUIPMENT_ENGLISH_NAMES", names.english, 1],

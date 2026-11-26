@@ -1256,6 +1256,10 @@ async function verifyPdf(page, fieldsOnly) {
       if (JSON.stringify(training(plain)) !== JSON.stringify([false, false, false, false])) throw new Error("PDF user grants leak into the next export");
       const fighter = buildPdfFieldPayload({ class: "fighter", level: "1" }, { userGrants: { armor: ["light"], weaponCategories: ["martial"], improvisedWeapons: false } });
       if (fighter.weaponsProficiency1 !== "簡易武器和軍用武器") throw new Error(`PDF user grants repeat class weapons: ${fighter.weaponsProficiency1}`);
+      // 武器熟練的另外兩種寫法與特殊分類（規劃 20.2）：指定武器寫品名，有屬性的寫「軍用武器中有靈巧的」。
+      const named = buildPdfFieldPayload({ class: "wizard", level: "4" }, { userGrants: { armor: [], weaponCategories: ["special"], weaponItems: ["鏈條（武器）"],
+        weaponWithProperty: [{ categories: ["martial"], properties: ["finesse"] }], improvisedWeapons: false } });
+      if (named.weaponsProficiency1 !== `${plain.weaponsProficiency1}和特殊武器和鏈條（武器）和軍用武器中有靈巧的`) throw new Error(`PDF named weapons: ${named.weaponsProficiency1}`);
       // 傷害抗性與檢定優勢不印在 PDF（使用者決定）。
       const defenses = buildPdfFieldPayload({ class: "wizard", level: "4" }, { userGrants: { armor: [], weaponCategories: [], improvisedWeapons: false,
         resistances: ["fire"], advantage: ["隱匿", "先攻", "敏捷豁免"] } });
@@ -4697,7 +4701,7 @@ async function verifyFeatureReferences(browser, url) {
         const raw = getFeatText(name).plain;
         const template = document.createElement("template");
         template.innerHTML = getFeatDescriptionHtml(name);
-        const expected = name === "警覺" ? 1 : name === "擒抱者" ? 3 : name === "暗夜精魂恩惠" ? 1 : name === "跑酷高手" ? 1 : name === "生死之交" ? 1 : 0;
+        const expected = name === "警覺" ? 1 : name === "擒抱者" ? 3 : name === "暗夜精魂恩惠" ? 1 : name === "跑酷高手" ? 1 : name === "生死之交" ? 1 : name === "鐵索使" ? 2 : 0;
         if (template.content.querySelectorAll("button.condition-tip").length !== expected) failures.push(`${name}: feat condition coverage`);
         if (template.content.querySelector("strong .feature-rule-tip, .feat-desc-title .feature-rule-tip, .feat-desc-subtitle .feature-rule-tip")) failures.push(`${name}: linked feat heading`);
         if (/<[^>]+>/.test(raw)) failures.push(`${name}: feat source must remain plain text`);
@@ -6823,6 +6827,27 @@ async function verifyInventoryPersistence(browser, url) {
       await fixedShared.waitForFunction(() => window.SHARE_MODE === true);
       assert.deepEqual(await fixedSnapshot(fixedShared), fixedExpected, "share restores the fixed hand choices");
     } finally { await fixedShared.close(); }
+    // 徒手打擊的來源（#unarmedStrikeSource，規劃 20.6）：autosave、JSON、分享都還原（來源不在時照樣保留）；分享只在主手或副手是徒手時帶。
+    const sourceState = { class: "fighter", level: "4", str: "16", dex: "14", mainHand: "徒手", offHand: "", unarmedStrikeSource: "item:demon-armor", __inventory: { version: 1, items: [] } };
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, sourceState);
+    assert.equal(await page.evaluate(() => collectStateObject().unarmedStrikeSource), "item:demon-armor", "JSON export carries the unarmed source");
+    assert.equal(await page.evaluate(() => collectShareState().unarmedStrikeSource), "item:demon-armor", "share carries the unarmed source while a hand is unarmed");
+    assert.equal(await page.evaluate(() => { applyStateObject({ class: "fighter", level: "4", mainHand: "長劍", unarmedStrikeSource: "item:demon-armor",
+      __inventory: { version: 1, items: [{ uid: "sword", itemId: "長劍", quantity: 1 }] } }); return Object.hasOwn(collectShareState(), "unarmedStrikeSource"); }), false,
+    "share leaves the unarmed source out when no hand is unarmed");
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, sourceState);
+    await page.goto(url);
+    assert.equal(await page.inputValue("#unarmedStrikeSource"), "item:demon-armor", "autosave restores the unarmed source");
+    const sourceHash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
+    const sourceShared = await newUiPage(browser);
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = sourceHash;
+      await sourceShared.goto(sharedUrl.href);
+      await sourceShared.waitForFunction(() => window.SHARE_MODE === true);
+      assert.equal(await sourceShared.inputValue("#unarmedStrikeSource"), "item:demon-armor", "share restores the unarmed source");
+      assert.deepEqual(await sourceShared.evaluate(() => { const select = document.getElementById("unarmed-source-select"); return [select.inert, select.dataset.shareLocked || ""]; }), [false, ""],
+        "the unarmed source menu stays switchable in share mode");
+    } finally { await sourceShared.close(); }
     // 先寫完排著的自動存檔，換頁時才不會蓋掉這份舊存檔。
     await page.evaluate(() => { flushPendingAutosave(); dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "monk", level: "1", dex: "16", mainHand: "武藝", offHand: "武藝" })); });
     await page.goto(url);
@@ -8414,7 +8439,7 @@ async function verifyUserFeatPersistence(browser, url) {
         choiceBadId: { version: 1, feats: [feat("choiceid", { choices: [{ id: "choice", label: "元素", kind: "damage", count: 1 }] })] },
         choiceOldShape: { version: 1, feats: [feat("choiceol", { choices: { label: "屬性", abilities: ["str", "dex"] } })] },
         grantArmor: { version: 1, feats: [feat("grantarm", { grants: { armor: ["plate"] } })] },
-        grantSimpleWeapons: { version: 1, feats: [feat("grantsim", { grants: { weapons: { categories: ["simple"] } } })] },
+        grantExoticWeapons: { version: 1, feats: [feat("grantsim", { grants: { weapons: { categories: ["exotic"] } } })] },
         grantSaveChoiceOldFormat: { version: 1, feats: [feat("grantsav", { grants: { saves: "choice" } })] },
         grantChooseOverFrom: { version: 1, feats: [feat("grantcho", { grants: { saves: { choose: 2, from: ["str"] } } })] },
         grantSkillCountOldFormat: { version: 1, feats: [feat("grantskl", { grants: { skills: 2 } })] },
@@ -9838,6 +9863,24 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     await save();
     assert.equal(await fieldMessage(await grant("weapons").locator("input[type=number]").getAttribute("id")), "武器精通請填 0～6。");
     await grant("weapons").locator("input[type=number]").fill("1");
+    // 武器的另外兩種寫法（規劃 20.2）：指定武器是可移除的小方塊（已選的在下拉停用）；「有屬性的」每組至少勾一種屬性，空的那組擋下。
+    const weaponPicker = grant("weapons").locator('select[aria-label="加入指定武器"]');
+    await weaponPicker.selectOption("鏈條（武器）");
+    assert.deepEqual([await grant("weapons").locator(".user-content-pick-chip").allTextContents(), await weaponPicker.locator('option[value="鏈條（武器）"]').evaluate(option => option.disabled)],
+      [["鏈條（武器）✕"], true], "a picked weapon becomes a chip and is greyed out in the menu");
+    await grant("weapons").getByRole("button", { name: "＋ 再加一組" }).click();
+    const propertyGroup = grant("weapons").locator(".user-content-prop-group");
+    await save();
+    assert.equal(await fieldMessage(await propertyGroup.locator("input[type=checkbox]").first().getAttribute("id")), "每一組至少勾一種屬性（不要的那組按 ✕ 刪掉）。",
+      "an empty property group is rejected");
+    await propertyGroup.getByLabel("靈巧").check();
+    await grant("weapons").getByRole("button", { name: "編輯武器" }).click();
+    assert.equal(await grant("weapons").locator(".user-content-grant__summary").textContent(), "軍用武器、臨時武器、鏈條（武器）、軍用武器中有靈巧的、精通 1 種",
+      "the summary lists categories, named weapons and property groups");
+    await grant("weapons").getByRole("button", { name: "編輯武器" }).click();
+    await propertyGroup.getByRole("button", { name: "刪除這一組屬性" }).click();
+    await grant("weapons").getByRole("button", { name: "移除鏈條（武器）" }).click();
+    assert.equal(await grant("weapons").locator(".user-content-pick-chip").count(), 0, "removing the chip drops the named weapon");
     // 徒手傷害：一般與雙手都空；雙手都空的骰沒有比較大時只提醒、不擋。
     await addGrant("unarmedStrike");
     const unarmed = grant("unarmedStrike").locator("select");
@@ -9847,12 +9890,17 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     assert.equal(await unarmedNote.isVisible(), true, "a smaller both-hands die is only a reminder");
     await unarmed.nth(0).selectOption("1d4");
     assert.equal(await unarmedNote.isVisible(), false);
+    // 類型、屬性（規劃 20.6、21.7）：預設鈍擊、力量，沒改就不存。
+    assert.deepEqual(await unarmed.evaluateAll(selects => selects.map(select => select.value)), ["1d4", "1d6", "bludgeoning", "str"], "the unarmed row adds a damage type and an ability");
     // ✕ 刪掉：選單裡又可以選。
     await addGrant("armor");
     await grant("armor").getByRole("button", { name: "刪除護甲" }).click();
     assert.equal((await menuDisabled()).includes("armor"), false, "a removed grant can be added again");
     await addGrant("armor");
     await setChecks("armor", ["medium"]);
+    // 護甲：多了「特殊護甲」；指定護甲只列特殊護甲，內建沒有時下拉停用並說明。
+    assert.deepEqual([await grant("armor").locator(".user-content-ticks label").allTextContents(), await grant("armor").locator('select[aria-label="加入指定護甲"]').isDisabled(),
+      await grant("armor").getByText("內建沒有特殊護甲").isVisible()], [["輕甲", "中甲", "重甲", "盾牌", "特殊護甲"], true, true], "armor offers special training; named armor waits for custom special armor");
     // 選擇：「＋新增選擇」選種類，只存資料；名稱不能和 {豁免} 這類名稱相同。
     await page.selectOption("#user-feat-choice-add", "list");
     const choiceRow = editor.locator(".user-content-group").first();
@@ -9875,7 +9923,7 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     assert.equal(/^g[a-z0-9]{4}$/u.test(saved.choices[0].id), true, "a choice gets its own id");
     assert.deepEqual([saved.choices.map(({ id, ...choice }) => choice), saved.grants], [[{ label: "風格", kind: "list", count: 1, items: ["迅捷", "沉穩"] }],
       { abilityIncrease: { choose: 1, from: ["int", "wis"] }, saves: { fixed: ["con"], choose: 1, from: ["int", "wis"] }, skills: { choose: 2, expertiseIfProficient: true },
-        resistances: ["fire"], advantage: ["先攻", "隱匿"], armor: ["medium"], weapons: { categories: ["martial"] }, improvisedWeapons: true, weaponMastery: 1,
+        resistances: ["fire"], advantage: ["先攻", "隱匿"], armor: ["medium"], weapons: { categories: ["martial", "improvised"] }, weaponMastery: 1,
         unarmedStrike: { dice: "1d4", freeHandsDice: "1d6" } }],
     "grants and choices are saved in the shared shape");
     // 重新打開：每一項一行、收起，順序同選單。
@@ -10435,7 +10483,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     assert.deepEqual(await sheet(), { hit: "+5", warnings: [], saves: ["wis"], con: "+1", badge: "削弱" },
       "the granted martial weapon, medium armor and shield proficiencies count; mastery badges show until one is picked");
     assert.deepEqual(await page.evaluate(() => [getArmorTrainingProficiencies().has("中甲"), getActiveEffectSummary()]),
-      [true, { armor: ["medium", "shield"], weaponCategories: ["martial"], saves: [], advantage: [], resistances: [], skills: [], expertise: [], expertiseSkills: [],
+      [true, { armor: ["medium", "shield"], armorItems: [], weaponCategories: ["martial"], weaponItems: [], weaponWithProperty: [], saves: [], advantage: [], resistances: [], skills: [], expertise: [], expertiseSkills: [],
         weaponMastery: 1, tools: 0, improvisedWeapons: false, unarmedStrike: null }]);
     assert.deepEqual(await issues(), ["４級專長的披甲：豁免尚未選擇。", "４級專長的披甲：武器精通尚未選完（0/1）。"], "unpicked save and mastery are reminded with the row's place");
     // 玩家選的豁免：下拉在專長方框裡、說明下方；選體質就勾體質豁免（數值加熟練），改成敏捷時體質取消、敏捷勾上；職業本來就有的感知不動。

@@ -267,6 +267,8 @@
       damage: projected?.damage ?? (beast ? "" : readField(`${prefix}-dmg`)),
       // 魔法武器的武器說明（內容檔 hints 的 panel: weapon），只在自動計算時有。
       magicNotes: projected?.details?.magicNotes || [],
+      // 兩種以上的徒手攻擊時選的是哪一種（index.html 的 getUnarmedStrikeChoice()；攻擊列名稱照舊）。
+      unarmedSource: projected?.details?.unarmedSource?.label || "",
       note: readField(`${prefix}-note`),
       mastery: masteryName,
       masteryRule: mastery && !mastery.hidden ? String(mastery.dataset.weaponRule || "").trim() : ""
@@ -428,8 +430,19 @@
       const damageSlot = createElement("span", "tabletop-weapon-switch__damage");
       head.appendChild(damageSlot);
       field.append(head, select);
+      // 徒手打擊的來源（index.html 的 createUnarmedStrikeSourceSelect，寫回 #unarmedStrikeSource）：這一手是徒手而且有兩種以上時出現。
+      const unarmedSelect = globalScope.createUnarmedStrikeSourceSelect?.() || null;
+      let unarmed = null;
+      if (unarmedSelect) {
+        const row = createElement("label", "unarmed-source-picker tabletop-weapon-switch__unarmed");
+        row.append(createElement("span", "", "來源"), unarmedSelect);
+        row.hidden = true;
+        unarmedSelect.addEventListener("change", () => sync());
+        field.appendChild(row);
+        unarmed = { row, select: unarmedSelect };
+      }
       content.appendChild(field);
-      return { hand, caption, select, toggles, damageSlot };
+      return { hand, caption, select, toggles, damageSlot, unarmed };
     });
     const note = createElement("p", "tabletop-panel-intro");
     content.appendChild(note);
@@ -450,8 +463,13 @@
       damageSlot.replaceChildren(createElement("span", "", "傷害"), select);
     }
     function sync() {
+      const unarmedParams = globalScope.getUnarmedStrikePickerParams?.() || null;
       fields.forEach(field => {
         const { hand, caption, select, toggles } = field;
+        if (field.unarmed) {
+          const choice = unarmedParams?.hand === hand.key ? globalScope.syncUnarmedStrikeSourceSelect?.(field.unarmed.select, unarmedParams) : null;
+          field.unarmed.row.hidden = !choice?.showPicker;
+        }
         const source = document.getElementById(hand.id);
         caption.textContent = hand.label();
         toggles.forEach(({ config, sourceId, row, input }) => {
@@ -551,6 +569,7 @@
     }
     // 魔法武器的武器說明與裝備中的彈藥接在備註框裡的下一行；沒有備註也沒有精通時取代「—」。
     const extraNotes = [
+      weapon.unarmedSource ? createElement("span", "tabletop-weapon-magic-note tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`) : null,
       weapon.magicNotes.length ? createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")) : null,
       weapon.ammo ? createElement("span", "tabletop-weapon-magic-note tabletop-weapon-ammo", `彈藥：${weapon.ammo.label} 剩 ${weapon.ammo.quantity}`) : null
     ].filter(Boolean);

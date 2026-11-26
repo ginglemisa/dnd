@@ -1,19 +1,33 @@
 // magic-items.js：魔法物品的讀取入口（window.MagicItemCatalog）。
 // 資料來自 magic-item-content.generated.js；說明本文 magic-item-text.generated.js 第一次需要時才載入（離線版內嵌）。
 // 物品的選擇（selection）是 { base: 基本款中文品名, <選項 id>: 選項值 }，與物品欄存檔 magic 物件的選項同名；對不上的值視為沒選。
+// 使用者物品層（規劃 22.6 第 4 點，比照 SpellCatalog 的使用者法術層）：setUserItems() 掛上內容庫的自訂物品（id 以 user-item- 開頭，
+// 規則形狀同內建物品），「查一件」的 get()、getUse()、isWearable()、getEffects()、getHints()、getDisplayName()、resolveEquipmentName()
+// 與裝備欄位的枚舉 getEquipmentVariants() 認得它們；「列清單」的 getAll()、getCategories()、getByEquipmentName()（魔法商店、快速創角、搜尋）
+// 預設只有內建物品。掛上或換掉時清掉所有依目錄算的快取。說明不走 getText()（自訂物品的說明由呼叫端用 DOM 組成，見規劃 22.6）。
+// 從零定義的自訂武器的定義（分類、近戰／遠程、傷害、屬性）由 getUserWeaponDefinition() 交給 index.html 的 getWeaponDefinition()。
+// 頂層不碰 window 以外的頁面狀態：建置用 Node 載入這個檔做名稱檢查（tools/magic-item-content/load.js）。
 "use strict";
 
 (function () {
   const CATEGORY_ORDER = Object.keys(magicItemLabels.category);
   const views = new Map();
+  const USER_ITEM_PREFIX = "user-item-";
+  // 使用者物品層：id → 規則（setUserItems 換整份）。
+  let userRules = new Map();
+  const userListeners = new Set();
 
   function rule(id) {
-    return Object.hasOwn(magicItemRules, id) ? magicItemRules[id] : null;
+    if (Object.hasOwn(magicItemRules, id)) return magicItemRules[id];
+    return userRules.get(id) || null;
   }
 
   // 目錄的一筆：規則加上 id，options 一定是陣列。回傳同一個物件，呼叫端不要修改。
   function viewOf(id) {
-    if (!views.has(id)) views.set(id, Object.freeze({ id, ...magicItemRules[id], options: magicItemRules[id].options || [] }));
+    if (!views.has(id)) {
+      const item = rule(id);
+      views.set(id, Object.freeze({ id, ...item, options: item.options || [] }));
+    }
     return views.get(id);
   }
 
@@ -26,8 +40,39 @@
     return getAll().find(item => item.equipmentName === name) || null;
   }
 
-  function getAll() {
-    return Object.keys(magicItemRules).map(viewOf);
+  // 列清單：預設只有內建物品（魔法商店、類別、快速創角、搜尋）；includeUser 時接上使用者物品（裝備欄位的枚舉）。
+  function getAll({ includeUser = false } = {}) {
+    return [...Object.keys(magicItemRules), ...(includeUser ? userRules.keys() : [])].map(viewOf);
+  }
+
+  function isUserItemId(id) {
+    return typeof id === "string" && id.startsWith(USER_ITEM_PREFIX);
+  }
+
+  // 掛上（或換掉）使用者物品：[{ id: "user-item-…", ...規則 }]，id 不是 user-item- 開頭或和內建重複的略過。
+  // 換掉時清掉依目錄算的快取（views、equipmentIndex、ammunitionIndex），並通知 onUserItemsChange 的監聽者（例如 index.html 重建裝備下拉）。
+  function setUserItems(items = []) {
+    userRules = new Map((Array.isArray(items) ? items : [])
+      .filter(item => isUserItemId(item?.id) && !Object.hasOwn(magicItemRules, item.id))
+      .map(item => [item.id, Object.freeze({ ...item })]));
+    views.clear();
+    equipmentIndex = null;
+    ammunitionIndex = null;
+    userListeners.forEach(listener => listener());
+  }
+
+  function onUserItemsChange(listener) {
+    userListeners.add(listener);
+    return () => userListeners.delete(listener);
+  }
+
+  // 從零定義的自訂武器：裝備欄位的值（顯示名稱）→ 武器定義（形狀同 EQUIPMENT_WEAPON_DEFINITIONS 的一筆）；沒有時為 null。
+  // 自訂物品的規則在 weapon 欄位寫定義（第 6 步定格式）；選基材的自訂物品沒有 weapon，規則照基本款。
+  function getUserWeaponDefinition(name) {
+    for (const [id, item] of userRules) {
+      if (item.weapon && getDisplayName(id, {}) === name) return item.weapon;
+    }
+    return null;
   }
 
   // 類別依固定順序，只列有物品的類別；奇物另有小標（groups）。
@@ -105,7 +150,7 @@
   // 武器、護甲與盾牌（彈藥不算）的 base 是基本款品名；手持類的非武器物品（魔杖等，isHandHeld）沒有基本款，base 是空字串，只放主手或副手。
   // 由目錄枚舉，不解析名稱字串、不依賴物品欄；建置檢查 name 彼此唯一、也不與普通品名相撞（tools/magic-item-content/load.js）。
   function getEquipmentVariants() {
-    return getAll().flatMap((item) => {
+    return getAll({ includeUser: true }).flatMap((item) => {
       const bases = item.base ? getBaseChoices(item.id).filter(base => !magicItemBaseLists.ammunition.includes(base)) : isHandHeld(item.id) ? [""] : [];
       const choices = item.options.reduce((selections, option) => selections.flatMap(selection => option.choices.map(choice => ({ ...selection, [option.id]: choice.value }))), [{}]);
       return bases.flatMap(base => choices.map((choice) => {
@@ -268,13 +313,17 @@
 
   // 回傳 { html }（建置產生的 HTML）；沒有這件物品時為 null，載入失敗時 reject（之後可再試）。
   async function getText(id) {
-    if (!rule(id)) return null;
+    if (!rule(id) || isUserItemId(id)) return null;
     const text = await loadText();
     return Object.hasOwn(text, id) ? text[id] : null;
   }
 
   window.MagicItemCatalog = Object.freeze({
     getAll,
+    isUserItemId,
+    setUserItems,
+    onUserItemsChange,
+    getUserWeaponDefinition,
     get,
     getByEquipmentName,
     getCategories,

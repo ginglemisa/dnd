@@ -764,6 +764,38 @@ async function validateEquipmentSearch(page) {
   await validateEquipmentShop(page);
   await validateInventory(page);
   await validateMagicItemShop(page);
+  await validateSpecialWeapons(page);
+}
+
+// 特殊武器（規劃 22.3、22.5）：鏈條（武器）只在熟練（鐵索使）時列在主手、副手下拉，裝備時拿物品欄那條冒險用品「鏈條」；
+// 沒熟練時不列（鏈條照舊只能當臨時武器），物品欄照常顯示鏈條；已裝備後失去熟練時保留並標「鏈條（沒有熟練）」、不卸下；商店不賣「鏈條（武器）」。
+async function validateSpecialWeapons(page) {
+  await page.evaluate(() => { TabletopMode.setMode("sheet"); });
+  const base = { class: "fighter", level: "4", race: "human", background: "soldier", str: "16", dex: "14", mainHand: "", offHand: "", armor: "",
+    "weapon-attack-automation": true, __inventory: { version: 1, items: [{ uid: "chain", itemId: "鏈條", quantity: 1 }] } };
+  const sheet = extra => page.evaluate(state => {
+    applyStateObject(state);
+    return { options: [...document.getElementById("mainHand").options].map(option => option.textContent), value: document.getElementById("mainHand").value,
+      attack: ["name", "hit", "dmg"].map(key => document.getElementById(`atk-main-${key}`).value),
+      held: Inventory.entries().map(entry => [entry.itemId, entry.slot || ""]), summary: document.getElementById("equipment-loadout-summary-content").textContent };
+  }, { ...base, ...extra });
+  const untrained = await sheet({});
+  assert.deepEqual(untrained.options, ["-- 請選擇 --", "徒手", "臨時武器", "（物品欄沒有武器）"], "without proficiency the chain is not offered as a weapon");
+  assert.deepEqual(untrained.held, [["鏈條", ""]], "the inventory still shows the chain");
+  const trained = await sheet({ "feat-choice-fighter-level-4": "鐵索使" });
+  assert.deepEqual(trained.options, ["-- 請選擇 --", "徒手", "臨時武器", "-- 特殊 --", "鏈條（武器）"], "Chain Handler lists the chain as a special weapon");
+  const wielded = await sheet({ "feat-choice-fighter-level-4": "鐵索使", mainHand: "鏈條（武器）" });
+  assert.deepEqual([wielded.attack, wielded.held], [["鏈條（武器）", "+5", "1d8+3鈍擊"], [["鏈條", "mainHand"]]],
+    "the chain is finesse, proficient, and takes the adventuring-gear chain from the inventory");
+  assert.match(wielded.summary, /鏈條（武器）：近戰、1d8 鈍擊、靈巧、觸及、雙手/u);
+  const lost = await sheet({ "feat-choice-fighter-level-4": "強韌體魄", mainHand: "鏈條（武器）" });
+  assert.deepEqual([lost.options.at(-1), lost.value, lost.attack[1], lost.held], ["鏈條（沒有熟練）", "鏈條（武器）", "+3", [["鏈條", "mainHand"]]],
+    "losing the feat keeps the chain equipped, marked, without the proficiency bonus");
+  assert.match(lost.summary, /警告：未熟練/u);
+  assert.equal(await page.evaluate(() => EQUIPMENT_SHOP_ITEMS.some(item => item.name === "鏈條（武器）")), false, "the shop does not sell the special weapon");
+  assert.equal(await page.evaluate(() => [getWeaponDefinition("鏈條（武器）")?.category, isRangedWeapon(getWeaponByName("鏈條（武器）")), isMonkWeapon(getWeaponByName("鏈條（武器）"))].join()),
+    "special,false,false", "the definition layer knows the special weapon");
+  await page.evaluate(state => applyStateObject(state), base);
 }
 
 // 魔法商店：切換按鈕與模式、分類與清單、取得視窗的基本款與選項、寫入物品欄的形狀，以及物品視窗的說明與使用。
@@ -1283,7 +1315,9 @@ async function validateInventory(page) {
     packs: Object.entries(EQUIPMENT_PACK_CONTENTS).map(([pack, contents]) => [pack, Inventory.getCatalogItem(pack)?.weight,
       contents.reduce((sum, [id, count]) => sum + (Inventory.getCatalogItem(id)?.weight ?? Number.NaN) * count, 0)]),
     containers: EQUIPMENT_CONTAINER_ITEMS.filter(id => !Inventory.getCatalogItem(id)?.container),
-    wielded: Object.entries(EQUIPMENT_WIELDED_AS).filter(([id, weapon]) => !Inventory.getCatalogItem(id) || Inventory.getCatalogItem(weapon)?.kind !== "weapon")
+    // 「物品當武器拿」指到的是武器定義（法杖 → 長棍；鏈條 → 特殊武器「鏈條（武器）」，不是物品）。
+    wielded: Object.entries(EQUIPMENT_WIELDED_AS).filter(([id, weapon]) => !Inventory.getCatalogItem(id) || !getWeaponDefinition(weapon)
+      || (Inventory.getCatalogItem(weapon) && Inventory.getCatalogItem(weapon).kind !== "weapon"))
   }));
   assert.deepEqual(baseline.filter(id => !catalog.ids.includes(id)), [], "persisted inventory item IDs stay in the catalog");
   // 建置（tools/equipment-content）從內容檔算出同一份目錄 ID 比對基準檔；這裡確認網站執行時整理出的目錄和建置算的一樣。
