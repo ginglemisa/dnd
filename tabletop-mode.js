@@ -3405,6 +3405,122 @@
     renderRuleSummaries();
   }
 
+  // 受傷、治療、臨時 HP 等按鈕改變 HP 時，數字從畫面上的舊值數到新值。動畫只是畫面：
+  // 原本的元素（程式、測試與報讀讀的）立刻寫入新值，動畫期間視覺隱藏；看得到的是緊接在後、
+  // aria-hidden 的數字層。只有經 withHpTween() 包起來的操作會播，其他改動（載入、匯入、
+  // 休息、直接填數字）直接顯示並停掉進行中的動畫。
+  const HP_TWEEN_FADE_MS = 450;
+  const hpTweens = new Map();
+  let hpTweenRequests = 0;
+
+  function withHpTween(handler) {
+    return function hpTweenHandler(...args) {
+      hpTweenRequests += 1;
+      try {
+        return handler.apply(this, args);
+      } finally {
+        hpTweenRequests -= 1;
+      }
+    };
+  }
+
+  function canPlayHpTween() {
+    return typeof globalScope.requestAnimationFrame === "function"
+      && !globalScope.document?.hidden
+      && !globalScope.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  }
+
+  // 1 點約 0.3 秒，變化越大越久（開根號），最多 1 秒。
+  function getHpTweenDuration(distance) {
+    return Math.min(1000, 300 + 130 * Math.sqrt(Math.max(0, distance - 1)));
+  }
+
+  function finishHpTween(element) {
+    const tween = hpTweens.get(element);
+    if (!tween?.active) return;
+    if (tween.frame) globalScope.cancelAnimationFrame(tween.frame);
+    if (tween.fadeTimer) globalScope.clearTimeout(tween.fadeTimer);
+    tween.frame = 0;
+    tween.fadeTimer = 0;
+    tween.active = false;
+    tween.display.hidden = true;
+    tween.display.classList.remove("tabletop-hp-tween--down", "tabletop-hp-tween--up");
+    element.classList.remove("tabletop-hp-value--tweening");
+  }
+
+  function stepHpTween(element, now) {
+    const tween = hpTweens.get(element);
+    if (!tween?.active) return;
+    const progress = Math.min(1, Math.max(0, (now - tween.start) / tween.duration));
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const shown = progress >= 1
+      ? tween.target
+      : Math.round(tween.from + (tween.target - tween.from) * eased);
+    if (shown !== tween.shown) {
+      tween.shown = shown;
+      tween.display.textContent = String(shown);
+    }
+    if (progress < 1) {
+      tween.frame = globalScope.requestAnimationFrame((time) => stepHpTween(element, time));
+      return;
+    }
+    // 數到新值後顏色淡回原色，再換回原本的元素。
+    tween.frame = 0;
+    tween.display.classList.remove("tabletop-hp-tween--down", "tabletop-hp-tween--up");
+    tween.fadeTimer = globalScope.setTimeout(() => finishHpTween(element), HP_TWEEN_FADE_MS);
+  }
+
+  function startHpTween(element, from, to) {
+    let tween = hpTweens.get(element);
+    if (!tween) {
+      const display = globalScope.document.createElement(element.tagName.toLowerCase());
+      display.className = "tabletop-hp-tween";
+      display.setAttribute("aria-hidden", "true");
+      display.hidden = true;
+      element.insertAdjacentElement("afterend", display);
+      tween = { display, active: false, frame: 0, fadeTimer: 0, from, target: to, shown: from, start: 0, duration: 0 };
+      hpTweens.set(element, tween);
+    }
+    if (tween.frame) globalScope.cancelAnimationFrame(tween.frame);
+    if (tween.fadeTimer) globalScope.clearTimeout(tween.fadeTimer);
+    tween.fadeTimer = 0;
+    tween.active = true;
+    tween.from = from;
+    tween.target = to;
+    tween.shown = from;
+    tween.start = globalScope.performance?.now?.() ?? Date.now();
+    tween.duration = getHpTweenDuration(Math.abs(to - from));
+    tween.display.textContent = String(from);
+    tween.display.classList.toggle("tabletop-hp-tween--down", to < from);
+    tween.display.classList.toggle("tabletop-hp-tween--up", to > from);
+    tween.display.hidden = false;
+    element.classList.add("tabletop-hp-value--tweening");
+    tween.frame = globalScope.requestAnimationFrame((time) => stepHpTween(element, time));
+  }
+
+  function renderHpNumber(element, value) {
+    if (!element) return;
+    const tween = hpTweens.get(element);
+    const tweening = Boolean(tween?.active);
+    const previousText = element.textContent.trim();
+    const shown = tweening
+      ? tween.shown
+      : (/^\d+$/.test(previousText) ? Number(previousText) : null);
+    element.textContent = value === null ? "—" : String(value);
+    if (tweening && tween.target === value) return;
+    if (
+      hpTweenRequests > 0
+      && Number.isSafeInteger(value)
+      && shown !== null
+      && shown !== value
+      && canPlayHpTween()
+    ) {
+      startHpTween(element, shown, value);
+      return;
+    }
+    finishHpTween(element);
+  }
+
   function renderHealth() {
     if (!elements.currentHp) {
       return;
@@ -3416,20 +3532,14 @@
     const maximumHp =
       readMaximumHp();
 
-    elements.currentHp.textContent =
-      currentHp === null
-        ? "—"
-        : String(currentHp);
+    renderHpNumber(elements.currentHp, currentHp);
 
     elements.maximumHp.textContent =
       maximumHp === null
         ? "—"
         : String(maximumHp);
 
-    elements.temporaryHp.textContent =
-      String(
-        combatState.temporaryHp
-      );
+    renderHpNumber(elements.temporaryHp, combatState.temporaryHp);
 
     if (elements.undo) {
       elements.undo.disabled =
@@ -5944,7 +6054,7 @@
     elements.lifeForm
       ?.addEventListener(
         "submit",
-        handleLifeOperation
+        withHpTween(handleLifeOperation)
       );
 
     elements.temporaryHpForm
@@ -5962,7 +6072,7 @@
     elements.undo
       ?.addEventListener(
         "click",
-        handleUndo
+        withHpTween(handleUndo)
       );
 
     elements.currentHpSource
@@ -6196,8 +6306,8 @@
     restoreTabletopActionCategory,
     getCharacterName,
     setCharacterName,
-    restoreHitPoints,
-    grantTemporaryHitPoints,
+    restoreHitPoints: withHpTween(restoreHitPoints),
+    grantTemporaryHitPoints: withHpTween(grantTemporaryHitPoints),
     getSpellCastOptions,
     getBlessedHealerEntry,
     getClassHintEntries,

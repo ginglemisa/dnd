@@ -2153,3 +2153,40 @@ button.tabletop-hint-row__toggle:focus-visible {
   }
 }
 
+/* 跑團 HP 數字動畫（tabletop-mode.js 的 renderHpNumber）：原本的數字元素立刻是新值、動畫期間視覺隱藏，
+   看得到的是 aria-hidden 的數字層；受傷帶危險色、增加帶成功色，數完後淡回原色。 */
+.tabletop-hp-value--tweening {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tabletop-hp-tween[hidden] {
+  display: none !important;
+}
+
+.tabletop-hp-tween {
+  transition: color 450ms ease-out;
+}
+
+.tabletop-hp-tween.tabletop-hp-tween--down {
+  color: var(--danger);
+  transition: none;
+}
+
+.tabletop-hp-tween.tabletop-hp-tween--up {
+  color: var(--success);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tabletop-hp-tween {
+    transition: none;
+  }
+}
