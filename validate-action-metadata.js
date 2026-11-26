@@ -5922,6 +5922,12 @@ async function verifyUserFeatDice(browser, url) {
     effects: [{ name: "銳眼之擊", text: "額外造成 1d6+{感知} 傷害，DC {DC感知}。" }, { name: "蠻力", text: "力量擲骰。" }, { name: "法擊", text: "法術攻擊。" }],
     actionSeq: 3, actions: [{ n: 1, mode: "bonus", label: "銳眼之擊", level: 1, dice: "1d8+{感知}" }, { n: 2, mode: "action", label: "蠻力", level: 1, dice: "{力量}d6+2" },
       { n: 3, mode: "reaction", label: "法擊", level: 1, dice: "1d20+{法術攻擊}" }] }] };
+  // toast 的文字在下一個 requestAnimationFrame 才填入，等它出現再檢查（點完馬上讀，機器忙時會讀到空白）。
+  const toastWith = async (text, message) => {
+    const read = () => page.locator(".app-toast").allTextContents();
+    await page.locator(".app-toast", { hasText: text }).first().waitFor({ timeout: 5000 }).catch(() => {});
+    assert((await read()).some(item => item.includes(text)), `${message}: ${JSON.stringify(await read())}`);
+  };
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
   const open = async (mode, key) => {
     await page.click(`#tabletop-action-tab-${mode}`);
@@ -5957,11 +5963,11 @@ async function verifyUserFeatDice(browser, url) {
     // 名稱當骰數、代入後是負數：那組不擲；全部都不擲時只有提示。
     await open("action", "user-feat-dicefeat-a2");
     await description("action").locator(".tabletop-user-dice__roll").click();
-    assert(( await toasts()).some(text => text.includes("骰數是 −1（力量），這次沒有骰子可擲。")), "a negative dice count explains why nothing was rolled");
+    await toastWith("骰數是 −1（力量），這次沒有骰子可擲。", "a negative dice count explains why nothing was rolled");
     // 沒有法術命中加值：不擲並提示手動擲。
     await open("reaction", "user-feat-dicefeat-a3");
     await description("reaction").locator(".tabletop-user-dice__roll").click();
-    assert((await toasts()).some(text => text.includes("角色卡沒有法術命中加值，請手動擲 1d20+{法術攻擊}。")), "a missing spell attack bonus is not rolled as 0");
+    await toastWith("角色卡沒有法術命中加值，請手動擲 1d20+{法術攻擊}。", "a missing spell attack bonus is not rolled as 0");
     assert.equal(await page.evaluate(() => window.__userDiceRolls.length), 3, "neither failure reaches the dice roller");
     // 擲骰功能關閉：擲骰按鈕停用並說明。
     await page.evaluate(() => DiceRoller.setEnabled(false));
