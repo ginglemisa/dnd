@@ -6,6 +6,7 @@ const { ROOT, loadInventoryCatalog } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 const { deriveShopItems } = require("./shop-items");
+const { deriveWeaponData } = require("./weapons");
 const { renderEquipmentSources } = require("./site-data");
 
 const DIR = path.join(CONTENT_DIR, "srd", "equipment");
@@ -35,16 +36,25 @@ function readFiles() {
 const duplicates = values => [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
 
 // 跨檔檢查：都是網站原本就依賴的關係（品名對得上物品欄目錄、分類 id 存在等），不新增規則。
-function checkRelations(data, catalogIds) {
-  const { weapons, armor, names, inventory, tools, notes, shop } = data;
+function checkRelations(data, catalogIds, weaponFile) {
+  const { armor, names, inventory, tools, notes, shop } = data;
   const errors = [];
-  const weaponNames = Object.values(weapons).flat().map(weapon => weapon.名稱);
+  const known = new Set(catalogIds);
+  const weaponNames = weaponFile.weapons.map(weapon => weapon.name);
   const armorNames = [...armor.armor, ...armor.shield].map(entry => entry.名稱);
   duplicates([...weaponNames, ...armorNames]).forEach(name => errors.push(`weapons.yaml／armor.yaml：品名「${name}」重複`));
   armor.shield.filter(entry => entry.分類 !== "盾牌").forEach(entry => errors.push(`armor.yaml shield：「${entry.名稱}」的分類須是盾牌`));
   armor.armor.filter(entry => entry.分類 === "盾牌").forEach(entry => errors.push(`armor.yaml armor：「${entry.名稱}」的分類是盾牌，請放在 shield`));
-  Object.values(weapons).flat().filter(weapon => !Object.hasOwn(notes.weaponRules.mastery, weapon.精通))
-    .forEach(weapon => errors.push(`weapons.yaml：「${weapon.名稱}」的精通「${weapon.精通}」不在 notes.yaml 的 weaponRules.mastery`));
+  weaponFile.weapons.filter(weapon => weapon.mastery && !Object.hasOwn(notes.weaponRules.mastery, weapon.mastery))
+    .forEach(weapon => errors.push(`weapons.yaml：「${weapon.name}」的精通「${weapon.mastery}」不在 notes.yaml 的 weaponRules.mastery`));
+  // 簡易、軍用武器是商品（商店與物品欄目錄用重量、價格），要有精通；特殊武器只供手持，重量與價格算物品欄那一件，不寫。
+  weaponFile.weapons.forEach(weapon => {
+    const special = weapon.category === "special";
+    ["weight", "price", "mastery"].filter(key => !special && !weapon[key]).forEach(key => errors.push(`weapons.yaml：「${weapon.name}」缺少 ${key}`));
+    ["weight", "price"].filter(key => special && weapon[key]).forEach(key => errors.push(`weapons.yaml：特殊武器「${weapon.name}」不寫 ${key}（不是商品）`));
+    if (special && known.has(weapon.name)) errors.push(`weapons.yaml：特殊武器「${weapon.name}」和物品欄目錄的品名相同（特殊武器的名稱不能是物品）`);
+    if (special && !Object.values(inventory.wieldedAs).includes(weapon.name)) errors.push(`weapons.yaml：特殊武器「${weapon.name}」沒有物品指到它（inventory.yaml 的 wieldedAs）`);
+  });
 
   const groupIds = tools.groups.map(group => group.id);
   duplicates(groupIds).forEach(id => errors.push(`tools.yaml：工具組 id「${id}」重複`));
@@ -60,7 +70,6 @@ function checkRelations(data, catalogIds) {
   Object.entries(shop.itemCategories).forEach(([name, id]) => checkCategory(`itemCategories.${name}`, id));
   Object.keys(notes.sections).filter(title => !shop.noteSections[title]).forEach(title => errors.push(`notes.yaml sections：「${title}」不在 shop.yaml 的 noteSections`));
 
-  const known = new Set(catalogIds);
   const checkItem = (where, name) => { if (!known.has(name)) errors.push(`${where}：「${name}」不是物品欄目錄的品名（裝備說明整理出的商店品項）`); };
   Object.entries(inventory.packs).forEach(([pack, contents]) => { checkItem("inventory.yaml packs", pack); contents.forEach(([name]) => checkItem(`inventory.yaml packs.${pack}`, name)); });
   inventory.containers.forEach(name => checkItem("inventory.yaml containers", name));
@@ -76,13 +85,16 @@ function checkRelations(data, catalogIds) {
 }
 
 // 回傳 { data, shopItems, catalogIds, sources }：data 是七個檔案的內容（鍵為檔名），sources 是三個產物的原始碼。
+// data.weapons 換成舊形狀的四個清單（shop-items、site-data 照舊讀），結構化的原檔在 weaponFile、算好的定義在 weaponData。
 function loadEquipment() {
-  const data = readFiles();
+  const files = readFiles();
+  const weaponData = deriveWeaponData(files.weapons);
+  const data = { ...files, weapons: weaponData.lists, weaponData };
   const shopItems = deriveShopItems(data);
   const sources = renderEquipmentSources(data);
   const catalogIds = loadInventoryCatalog({ ...sources.content.globals, EQUIPMENT_SHOP_ITEMS: shopItems }).map(item => item.id);
-  checkRelations(data, catalogIds);
-  return { data, shopItems, catalogIds, sources };
+  checkRelations(data, catalogIds, files.weapons);
+  return { data, weaponFile: files.weapons, shopItems, catalogIds, sources };
 }
 
 module.exports = { loadEquipment };

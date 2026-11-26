@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "equipment.schema.json",
   "title": "twD20 裝備與工具內容檔",
-  "description": "content/srd/equipment/ 的七個檔案：weapons、armor、names、inventory、tools、notes、shop（.yaml）。欄位照網站原本的資料（中文欄位名、顯示文字），建置會依檔名用下方對應的定義檢查。寫法見 content/README.md 的「裝備與工具」。",
+  "description": "content/srd/equipment/ 的七個檔案：weapons、armor、names、inventory、tools、notes、shop（.yaml）。武器是結構化欄位（分類、近戰或遠程、傷害、屬性、精通），其他檔案的欄位照網站原本的資料（中文欄位名、顯示文字），建置會依檔名用下方對應的定義檢查。寫法見 content/README.md 的「裝備與工具」。",
   "oneOf": [
     { "$ref": "#/definitions/weaponsFile" },
     { "$ref": "#/definitions/armorFile" },
@@ -16,21 +16,36 @@
     "name": { "type": "string", "minLength": 1, "description": "裝備說明的中文品名；物品欄用品名當物品 id（列在 equipment-id-baseline.json，不可改名）。" },
     "names": { "type": "array", "items": { "$ref": "#/definitions/name" }, "uniqueItems": true },
     "nameMap": { "type": "object", "propertyNames": { "minLength": 1 }, "additionalProperties": { "type": "string", "minLength": 1 } },
-    "property": { "type": ["string", "null"], "description": "武器屬性的顯示文字，例如「投擲 (射程 20/60)」「彈藥 (射程 80/320；弩矢)」；沒有時寫 null 或「--」。" },
+    "range": { "type": "array", "items": { "type": "integer", "minimum": 5, "multipleOf": 5 }, "minItems": 2, "maxItems": 2, "description": "射程（呎）：[一般, 最遠]。" },
+    "weaponProperty": {
+      "description": "武器屬性：light 輕型、finesse 靈巧、heavy 重型、twoHanded 雙手、reach 觸及、loading 裝填；帶數值的寫成物件：{ thrown: [20, 60] } 投擲、{ versatile: 1d10 } 兩用、{ ammunition: { range: [80, 320], ammo: 箭矢 } } 彈藥、{ twoHanded: unlessMounted } 雙手（除非騎乘）。",
+      "oneOf": [
+        { "enum": ["light", "finesse", "heavy", "twoHanded", "reach", "loading"] },
+        { "type": "object", "additionalProperties": false, "required": ["thrown"], "properties": { "thrown": { "$ref": "#/definitions/range" } } },
+        { "type": "object", "additionalProperties": false, "required": ["versatile"], "properties": { "versatile": { "$ref": "#/definitions/damage" } } },
+        { "type": "object", "additionalProperties": false, "required": ["ammunition"], "properties": { "ammunition": {
+          "type": "object", "additionalProperties": false, "required": ["range", "ammo"],
+          "properties": { "range": { "$ref": "#/definitions/range" }, "ammo": { "type": "string", "minLength": 1, "description": "彈藥種類的顯示文字，例如「箭矢」「弩矢」。" } }
+        } } },
+        { "type": "object", "additionalProperties": false, "required": ["twoHanded"], "properties": { "twoHanded": { "const": "unlessMounted" } } }
+      ]
+    },
     "weapon": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["名稱", "傷害", "精通", "重量", "價格", "屬性1", "屬性2", "屬性3"],
+      "required": ["name", "category", "kind", "damage", "properties"],
       "properties": {
-        "名稱": { "$ref": "#/definitions/name" },
-        "傷害": { "type": "string", "minLength": 1, "description": "傷害骰與類型，例如「1d8 揮砍」。" },
-        "精通": { "type": "string", "minLength": 1, "description": "武器精通的名稱（notes.yaml 的 weaponRules.mastery）。" },
-        "重量": { "type": "string", "minLength": 1, "description": "顯示文字，例如「2 磅」「1/4 磅」。" },
-        "價格": { "type": "string", "minLength": 1, "description": "顯示文字，例如「1 銀幣」「25金幣」；商店依此計價。" },
-        "屬性1": { "$ref": "#/definitions/property" },
-        "屬性2": { "$ref": "#/definitions/property" },
-        "屬性3": { "$ref": "#/definitions/property" },
-        "屬性4": { "$ref": "#/definitions/property" }
+        "name": { "$ref": "#/definitions/name" },
+        "category": { "enum": ["simple", "martial", "special"], "description": "簡易、軍用、特殊。特殊武器只有明確給予熟練（分類含 special 或指定這把）才熟練，也只在熟練時出現在主手、副手下拉；不進商店，物品欄用 inventory.yaml 的 wieldedAs 指到它。" },
+        "kind": { "enum": ["melee", "ranged"], "description": "近戰或遠程。" },
+        "damage": {
+          "type": "object", "additionalProperties": false, "required": ["dice", "type"],
+          "properties": { "dice": { "type": "string", "pattern": "^\\d+(d\\d+)?$", "description": "骰式（例如 1d8），固定傷害寫數字字串（吹箭筒是 \"1\"）。" }, "type": { "enum": ["bludgeoning", "piercing", "slashing"] } }
+        },
+        "properties": { "type": "array", "items": { "$ref": "#/definitions/weaponProperty" }, "maxItems": 4, "description": "依顯示順序；網站的屬性1～屬性4 照這個順序組出顯示文字，沒有屬性時是「--」。" },
+        "mastery": { "type": "string", "minLength": 1, "description": "武器精通的名稱（notes.yaml 的 weaponRules.mastery）；特殊武器可以沒有。" },
+        "weight": { "type": "string", "minLength": 1, "description": "顯示文字，例如「2 磅」「1/4 磅」；特殊武器不寫（重量算物品欄那一件）。" },
+        "price": { "type": "string", "minLength": 1, "description": "顯示文字，例如「1 銀幣」「25金幣」；商店依此計價。特殊武器不寫。" }
       }
     },
     "armor": {
@@ -51,12 +66,9 @@
     "weaponsFile": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["simpleMelee", "simpleRanged", "martialMelee", "martialRanged"],
+      "required": ["weapons"],
       "properties": {
-        "simpleMelee": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "簡易近戰武器（weapons_simple_melee）。" },
-        "simpleRanged": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "簡易遠程武器（weapons_simple_ranged）。" },
-        "martialMelee": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "軍用近戰武器（weapons_martial_melee）。" },
-        "martialRanged": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "軍用遠程武器（weapons_martial_ranged）。" }
+        "weapons": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/weapon" }, "description": "所有武器，順序就是網站的順序；建置依 category＋kind 分成 weapons_simple_melee 等四個清單（特殊武器不進這四個），另產生 EQUIPMENT_WEAPON_DEFINITIONS。" }
       }
     },
     "armorFile": {

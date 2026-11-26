@@ -946,11 +946,11 @@ hints:
 
 ## 裝備與工具
 
-武器、護甲、盾牌、冒險用品、工具與商店的資料寫在 `content/srd/equipment/` 的七個檔案（檔名固定，多出或缺少檔案時建置失敗），開頭是 `$schema` 註解，格式定義在 `content/schema/equipment.schema.json`（每個檔案對應其中一個 `definitions`）。目前是把原本手寫的資料檔照原樣搬過來：欄位名稱、顯示文字與順序都和網站原本的一樣（例如武器的 `屬性1`～`屬性4`、價格與重量是顯示文字），之後才會把欄位結構化。
+武器、護甲、盾牌、冒險用品、工具與商店的資料寫在 `content/srd/equipment/` 的七個檔案（檔名固定，多出或缺少檔案時建置失敗），開頭是 `$schema` 註解，格式定義在 `content/schema/equipment.schema.json`（每個檔案對應其中一個 `definitions`）。武器是結構化欄位（見下方「武器」）；其他檔案照原本手寫的資料搬過來，欄位名稱、顯示文字與順序都和網站原本的一樣（例如價格與重量是顯示文字）。
 
 | 檔案 | 內容 | 網站的全域（產物） |
 | --- | --- | --- |
-| `weapons.yaml` | 簡易／軍用的近戰／遠程武器：`名稱`、`傷害`、`精通`、`重量`、`價格`、`屬性1`～`屬性4`（沒有寫 `null`） | `weapons_simple_melee`、`weapons_simple_ranged`、`weapons_martial_melee`、`weapons_martial_ranged` |
+| `weapons.yaml` | `weapons`：每把武器一筆（見下方「武器」） | `weapons_simple_melee`、`weapons_simple_ranged`、`weapons_martial_melee`、`weapons_martial_ranged`、`weapons_special`、`EQUIPMENT_WEAPON_DEFINITIONS`、`EQUIPMENT_WEAPON_PROPERTIES` |
 | `armor.yaml` | `armor`（輕甲、中甲、重甲）、`shield`：`名稱`、`AC`、`力量需求`、`隱匿懲罰`、`重量`、`價格`、`分類` | `armors`、`shield` |
 | `names.yaml` | `english`：中文品名 → SRD 英文名（詳情標題與搜尋用）；`masteryEnglish`：精通的英文名 | `EQUIPMENT_ENGLISH_NAMES`、`WEAPON_MASTERY_ENGLISH_NAMES` |
 | `inventory.yaml` | `packs`（套組內容物 `[品名, 數量]`，第一項是容器）、`containers`（可放物品的容器）、`wieldedAs`（可當武器拿的法器 → 武器名稱）、`itemActions`（物品視窗的檢定、使用次數、治療、投擲、塗抹、卷軸） | `EQUIPMENT_PACK_CONTENTS`、`EQUIPMENT_CONTAINER_ITEMS`、`EQUIPMENT_WIELDED_AS`、`EQUIPMENT_ITEM_ACTIONS` |
@@ -958,6 +958,7 @@ hints:
 | `notes.yaml` | `weaponRules`（武器屬性、精通、防具規則的說明）；`sections`（裝備頁「工匠工具」「其他工具」「冒險用品」三段說明原文） | `WEAPON_RULE_DESCRIPTIONS`、`EQUIPMENT_NOTE_SECTIONS` |
 | `shop.yaml` | 商店分類頁籤、冒險用品的分組排列、「全部」裡的位置、裝備頁區塊與「多種」群組對應的商店分類 | `EQUIPMENT_SHOP_LAYOUT` |
 
+- **武器**：`name`、`category`（`simple` 簡易、`martial` 軍用、`special` 特殊）、`kind`（`melee` 近戰、`ranged` 遠程）、`damage: { dice, type }`（`type` 是 `bludgeoning`／`piercing`／`slashing`；吹箭筒的固定傷害寫 `dice: "1"`）、`properties`（依顯示順序：`light` 輕型、`finesse` 靈巧、`heavy` 重型、`twoHanded` 雙手、`reach` 觸及、`loading` 裝填，帶數值的寫成 `{ thrown: [20, 60] }` 投擲、`{ versatile: 1d10 }` 兩用、`{ ammunition: { range: [80, 320], ammo: 箭矢 } }` 彈藥、`{ twoHanded: unlessMounted }` 雙手（除非騎乘））、`mastery`、`weight`、`price`（顯示文字）。建置把簡易、軍用武器依 `category`＋`kind` 分成網站原本的四個清單（中文欄位，屬性文字 `屬性1`～`屬性4` 由 `properties` 組回；商店、搜尋、PDF、裝備摘要照舊讀），另產生 `EQUIPMENT_WEAPON_DEFINITIONS`（每把武器的分類、近戰／遠程、傷害、屬性 id 與射程、兩用骰、彈藥、精通），規則判斷讀這份（`index.html` 的 `getWeaponDefinition()`），不從名稱清單或屬性文字判斷。
 - **說明原文就是商店與物品欄的資料來源**：`notes.yaml` 的 `sections` 照舊是 HTML 片段（文字以外只能有 `<table>`），網站在開頁時從這段文字整理商店品項（`EQUIPMENT_SHOP_ITEMS`）：「品名（價格）」開始一個品項，「重量：」行是重量，「X（多種）」之後的「變體：」行與表格屬於 X 這一組，表格的最後一欄是價格、「數量」「重量」欄是每份發數與重量。改品名、價格或排版會改到商店與物品欄。
 - **物品欄品項的 ID 是品名**：存檔的物品（`itemId`）、攜帶物品文字整理成標籤，都用這些中文品名。建置照網站的算法（`tools/equipment-content/shop-items.js` 整理商店品項，再由 `inventory.js` 算出目錄）比對 `equipment-id-baseline.json`；品名不見、改名或新增都會讓建置失敗，確認是刻意的（改名、移除要先處理舊資料相容）才執行 `npm run build -- --update-id-baseline`。`validate-spell-search.js --equipment-only` 另外確認網站執行時整理出的目錄和基準檔一樣。
 - 建置另外檢查：武器與護甲品名不重複、盾牌只放在 `shield`、每把武器的精通在 `weaponRules.mastery` 有說明、工具與工具組 `id` 不重複、`shop.yaml` 用到的分類 id 都在 `categories`，以及套組內容物、容器、`wieldedAs`、`itemActions`、`curated`、`allViewHomes` 的品名都是物品欄目錄的品名、`wieldedAs` 指到的是武器。
