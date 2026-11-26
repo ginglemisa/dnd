@@ -234,17 +234,19 @@ async function main() {
       check(rest("shortRest").ok && state().exhaustionLevel === 0, "exhaustion never drops below zero");
       // 職業能力的傷害抗性（內容檔的 resistances）：自然守護依地貌、邪魔淬體依勾選，列進跑團總覽的「抗性」。
       const overviewText = () => { TabletopMode.setMode("tabletop"); TabletopMode.refresh(); const text = document.getElementById("tabletop-overview-rule-summary")?.textContent || ""; TabletopMode.setMode("sheet"); return text; };
+      // 跑團總覽的抗性合成一行（「抗性：毒素、冷凍，傷害減半。」，4a-0 起，規劃 21.12）：拆出每一種傷害類型。
+      const overviewResistances = () => Array.from(overviewText().matchAll(/抗性：\s*([^，\n]*)，傷害減半。/gu), match => match[1].split("、")).flat();
       prepare("druid", 10); field("druid-land", "polar");
       check(JSON.stringify(getClassResistances("druid", 10)) === JSON.stringify(["cold"]), "Nature's Ward resists the terrain's damage type");
       field("druid-land", "tropical");
       check(JSON.stringify(getClassResistances("druid", 10)) === JSON.stringify(["poison"]), "changing terrain changes the resistance");
       check(getClassResistances("druid", 9).length === 0, "Nature's Ward starts at level 10");
-      check(overviewText().includes("毒素傷害減半"), "the tabletop overview lists the terrain resistance");
+      check(overviewResistances().includes("毒素"), "the tabletop overview lists the terrain resistance");
       prepare("warlock", 10);
       check(getClassResistances("warlock", 10).length === 0, "Fiendish Resilience needs a chosen type");
       field("warlock-fiendish-resilience-damage-type", "thunder");
       check(JSON.stringify(getClassResistances("warlock", 10)) === JSON.stringify(["thunder"]), "Fiendish Resilience resists the chosen type");
-      check(overviewText().includes("雷鳴傷害減半"), "the tabletop overview lists the chosen resistance");
+      check(overviewResistances().includes("雷鳴"), "the tabletop overview lists the chosen resistance");
       // 邪魔淬體是下拉選單，短休或長休都可改選（data-rest-change="either"）。
       check(context().optionGroups.some(group => group.key === "warlock-fiendish-resilience-damage-type" && group.when === "either" && group.choices.length === 13),
         "Fiendish Resilience is offered on rests");
