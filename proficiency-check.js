@@ -22,7 +22,9 @@
 
   const TOOL_PREFIX = "tool:";
   const SKILL_TARGET = Object.freeze({ tab: "skills", selector: "#skill-bonus-section" });
-  const GROUP_ORDER = Object.freeze(["background", "classSkills", "feature", "race", "feat", "featNamedSkill", "eitherFeat", "featTool", "expertise", "featExpertise", "featNamedExpertise"]);
+  // user*：自訂內容與專長 grants 的給予（getActiveEffectSources()，依來源分組，不分專長或子職）。
+  const GROUP_ORDER = Object.freeze(["background", "classSkills", "feature", "race", "feat", "userSkill", "userNamedSkill", "eitherFeat", "userEither", "userTool",
+    "expertise", "featExpertise", "userExpertise", "userNamedExpertise"]);
   const MAX_LISTED_OPTIONS = 4;
   const TOOL_TARGET = Object.freeze({ tab: "skills", selector: "#tool-proficiency-list" });
 
@@ -160,22 +162,28 @@
         addSlots(skillSlots, featGroup("feat", featId, { orTool: choice.orTool === true }), choice.count, { skills: toSkillSet(choice.from), orTool: choice.orTool === true });
       }
     });
-    // 角色卡自訂內容的給予（共用底層）：選的技能給的熟練與專精（指名的技能，每項一個名額），以及工具熟練的名額（只提醒，不替玩家勾）。
-    // 同一個專長拿了好幾次合成一條提醒（featGroup 以來源 ID 分組）。
+    // 效果來源的給予（共用底層：專長、之後的子職能力、種族特質，getActiveEffectSources()）：選的技能給的熟練與專精
+    // （指名的技能，每項一個名額），以及工具熟練的名額（只提醒，不替玩家勾）。
+    // 依來源（source.kind＋source.id）分組：同一個專長拿了好幾次合成一條提醒；提醒寫來源的名稱（source.label）。
     // 固定給的技能是指名的名額；「技能頁勾 N 項」比照內建專長的 skillChoice（「已熟練改專精」同尋物好手，熟練或專精擇一）。
-    // 自訂內容的提醒標 user，句型另寫（一句只有一個冒號：「技藝：技能頁還要勾熟練 2 項（可選：…）。」）。
-    const userGroup = (kind, id) => featGroup(kind, id, { user: true });
+    // 句型另寫（一句只有一個冒號：「技藝：技能頁還要勾熟練 2 項（可選：…）。」）。
+    const sourceGroups = new Map();
+    const userGroup = (kind, source) => {
+      const key = `${kind}:${source.kind}:${source.id}`;
+      if (!sourceGroups.has(key)) sourceGroups.set(key, { kind, name: source.label || source.id, sourceKind: source.kind, user: true });
+      return sourceGroups.get(key);
+    };
     (globalScope.getActiveEffectSources?.() || []).forEach(({ source, effects: grants }) => {
       const skills = grants.skills;
-      if (Array.isArray(skills)) skills.forEach(skill => addSlots(skillSlots, userGroup("featNamedSkill", source.id), 1, { skills: new Set([skill]) }));
+      if (Array.isArray(skills)) skills.forEach(skill => addSlots(skillSlots, userGroup("userNamedSkill", source), 1, { skills: new Set([skill]) }));
       else if (skills?.expertiseIfProficient) {
-        const group = userGroup("eitherFeat", source.id);
+        const group = userGroup("userEither", source);
         for (let index = 0; index < skills.choose; index += 1) eitherFeats.push({ group, skills: toSkillSet(skills.from) });
-      } else if (skills?.choose) addSlots(skillSlots, userGroup("feat", source.id), skills.choose, { skills: toSkillSet(skills.from) });
-      if (Number.isInteger(grants.tools)) addSlots(skillSlots, userGroup("featTool", source.id), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
+      } else if (skills?.choose) addSlots(skillSlots, userGroup("userSkill", source), skills.choose, { skills: toSkillSet(skills.from) });
+      if (Number.isInteger(grants.tools)) addSlots(skillSlots, userGroup("userTool", source), grants.tools, { skills: new Set(), orTool: true, toolOnly: true });
       const expertise = grants.expertise;
-      if (Array.isArray(expertise)) expertise.forEach(skill => addSlots(expertiseSlots, userGroup("featNamedExpertise", source.id), 1, { skills: new Set([skill]) }));
-      else if (expertise?.choose) addSlots(expertiseSlots, userGroup("featExpertise", source.id), expertise.choose, { skills: toSkillSet(expertise.from) });
+      if (Array.isArray(expertise)) expertise.forEach(skill => addSlots(expertiseSlots, userGroup("userNamedExpertise", source), 1, { skills: new Set([skill]) }));
+      else if (expertise?.choose) addSlots(expertiseSlots, userGroup("userExpertise", source), expertise.choose, { skills: toSkillSet(expertise.from) });
     });
 
     const flexibleCount = skillSlots.filter(slot => slot.orTool).length;
@@ -211,7 +219,7 @@
       });
     });
     // 指名的技能（自訂內容選的技能）：還沒勾的那幾項。
-    const isNamed = group => group.kind === "featNamedSkill" || group.kind === "featNamedExpertise";
+    const isNamed = group => group.kind === "userNamedSkill" || group.kind === "userNamedExpertise";
     const namedSkills = group => {
       const names = new Set((missingSlots.get(group) || []).flatMap(slot => [...slot.skills]));
       return skills.all.filter(skill => names.has(skill));
@@ -224,8 +232,8 @@
       if (isNamed(group)) return namedSkills(group);
       const lists = (missingSlots.get(group) || []).map(slot => slot.skills);
       if (!lists.length || lists.some(list => list === null)) return [];
-      return [...new Set(lists.flatMap(list => [...list]))].filter(skill => group.kind === "expertise" || group.kind === "featExpertise" ? proficientSet.has(skill) && !expertiseSet.has(skill)
-        : group.kind === "eitherFeat" ? !expertiseSet.has(skill) : !proficientSet.has(skill));
+      return [...new Set(lists.flatMap(list => [...list]))].filter(skill => ["expertise", "featExpertise", "userExpertise"].includes(group.kind) ? proficientSet.has(skill) && !expertiseSet.has(skill)
+        : group.kind === "eitherFeat" || group.kind === "userEither" ? !expertiseSet.has(skill) : !proficientSet.has(skill));
     };
     // 可選的技能在 MAX_LISTED_OPTIONS 個以內才寫進提醒文字；不論幾個，「前往」時都在技能頁標出來。
     const listed = (group, lead = "") => {
@@ -236,10 +244,10 @@
     const sourceLabel = group => group.kind === "classSkills" ? `${classRules.name}技能`
       : group.kind === "feature" ? `${classRules.name}${group.name}的技能`
       : group.kind === "expertise" ? `${classRules.name}專精`
-      : group.kind === "featExpertise" ? `${group.name}的專精`
-      : group.kind === "featTool" ? `${group.name}的工具`
-      : group.kind === "featNamedSkill" ? `${group.name}的技能熟練`
-      : group.kind === "featNamedExpertise" ? `${group.name}的技能專精`
+      : group.kind === "featExpertise" || group.kind === "userExpertise" ? `${group.name}的專精`
+      : group.kind === "userTool" ? `${group.name}的工具`
+      : group.kind === "userNamedSkill" ? `${group.name}的技能熟練`
+      : group.kind === "userNamedExpertise" ? `${group.name}的技能專精`
       : `${group.name}的技能`;
     const highlight = group => {
       // 技能或工具都可以的專長不標技能（什麼都能選）。
@@ -275,15 +283,15 @@
     const userIssue = group => {
       const count = missing.get(group);
       const options = listed(group) ? `（${listed(group)}）` : "";
-      if (group.kind === "featTool") return issues.push({ ...TOOL_TARGET, message: `${group.name}：還要填工具 ${count} 項。`, focusSelector: "#add-tool-proficiency" });
+      if (group.kind === "userTool") return issues.push({ ...TOOL_TARGET, message: `${group.name}：還要填工具 ${count} 項。`, focusSelector: "#add-tool-proficiency" });
       if (isNamed(group)) {
-        const rank = group.kind === "featNamedSkill" ? "熟練" : "專精";
+        const rank = group.kind === "userNamedSkill" ? "熟練" : "專精";
         return skillIssue(group, `${group.name}：技能頁還要勾${rank} ${namedSkills(group).join("、")}。`,
-          { focusSelector: `[id="${group.kind === "featNamedSkill" ? "prof" : "exp"}-${namedSkills(group)[0]}"]` });
+          { focusSelector: `[id="${group.kind === "userNamedSkill" ? "prof" : "exp"}-${namedSkills(group)[0]}"]` });
       }
-      const rank = group.kind === "featExpertise" ? "專精" : group.kind === "eitherFeat" ? "熟練或專精" : "熟練";
+      const rank = group.kind === "userExpertise" ? "專精" : group.kind === "userEither" ? "熟練或專精" : "熟練";
       return skillIssue(group, `${group.name}：技能頁還要勾${rank} ${count} 項${options}。`,
-        group.kind === "featExpertise" ? { focusSelector: ".circle-checkbox:not(:checked):not(:disabled)" } : {});
+        group.kind === "userExpertise" ? { focusSelector: ".circle-checkbox:not(:checked):not(:disabled)" } : {});
     };
     groups.filter(group => group.kind !== "background").forEach(group => {
       if (group.user) userIssue(group);

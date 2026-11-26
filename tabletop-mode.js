@@ -2754,7 +2754,23 @@
       .map(hint => ({ label: hint.label, detail: hint.detail, group: getHintGroupKey(hint.group) }));
   }
 
-  // 技能頁的提示（規劃 21.12 的分組：寫死專長名稱的條目這次不搬，只決定放哪一組）。
+  // 專長的跑團提示（內容檔專長的 hints，依專長選單順序；選了而且可用才出現）：{熟練} 換成目前的熟練加值，
+  // when: heavyArmor 只在穿重甲時出現。只列 group 符合 filter 的（法術頁把防禦類排在專注提示前面）。
+  function getContentFeatHintEntries(panel, filter = () => true) {
+    const rules = globalScope.getAllFeatRules?.() || {};
+    return Object.entries(rules).flatMap(([featId, rule]) => (rule.source === "user" || !Array.isArray(rule.hints) || !hasSelectedFeat(featId) ? []
+      : rule.hints.filter(hint => hint.panels.includes(panel) && filter(hint) && (hint.when !== "heavyArmor" || isWearingHeavyArmor())).map(hint => {
+        const proficiencyBonus = getCharacterProficiencyBonus();
+        const detail = hint.text.split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus));
+        return { label: hint.label, detail, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
+          ...(panel === "spells" ? {} : { group: getHintGroupKey(hint.group) }) };
+      }))).concat((globalScope.UserContent?.getUserFeatHintEntries?.(panel) || []).filter(filter).map(entry => ({
+      // 自訂專長每項效果的跑團提示（user-content.js）：同一個專長拿兩次只列一次。
+      label: entry.label, detail: entry.detail, ...(panel === "spells" ? {} : { group: getHintGroupKey(entry.group) })
+    })));
+  }
+
+  // 技能頁的提示（規劃 21.12 的分組）。
   function getDefenseEntries() {
     const entries = getCharacterDefenseEntries().filter(entry => entry.summaryPanel === "skills");
     entries.push(...getClassHintEntries("skills"));
@@ -2762,9 +2778,7 @@
     if (hasCurrentClassFeature("paladin-aura-of-protection")) {
       entries.push({ label: "守護靈氣", detail: "額外豁免加值已自動計算。", hiddenWhenIncapacitated: true, group: "defense" });
     }
-    if (hasSelectedFeat("臨陣施法")) {
-      entries.push({ label: "穩住專注", detail: "維持專注的體質豁免有優勢。", group: "defense" });
-    }
+    entries.push(...getContentFeatHintEntries("skills"));
     const concentration = getConcentrationRollModeEntry();
     if (concentration) entries.push(concentration);
     return withoutIncapacitatedEntries(entries).concat(getConditionRuleEntries("skills"));
@@ -2790,20 +2804,7 @@
     entries.push(...getClassChoiceAlerts());
     entries.push(...getClassHintEntries("overview"));
     entries.push(...getMagicItemHintEntries("overview"));
-    if (hasSelectedFeat("警覺")) {
-      entries.push({ label: "警覺", detail: "擲先攻後，可與指定隊友互換順序。", hiddenWhenIncapacitated: true, group: "ability" });
-    }
-    if (hasSelectedFeat("重甲減傷") && isWearingHeavyArmor()) {
-      const proficiencyBonus = getCharacterProficiencyBonus();
-      const reduction = proficiencyBonus === null ? "「熟練加值」" : `${proficiencyBonus} 點`;
-      entries.push({ label: "裝甲吸收", detail: `穿重甲被攻擊命中時，受到的揮砍、穿刺、鈍擊傷害減少 ${reduction}。`, group: "defense" });
-    }
-    if (hasSelectedFeat("迅捷步法")) {
-      entries.push({ label: "閃避反擊", detail: "針對你的藉機攻擊有劣勢。", group: "defense" });
-    }
-    if (hasSelectedFeat("醫療兵")) {
-      entries.push({ label: "醫療兵", detail: "以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。", group: "ability" });
-    }
+    entries.push(...getContentFeatHintEntries("overview"));
     const warlockDarkOnesBlessing = getWarlockDarkOnesBlessingOverviewEntry();
     if (warlockDarkOnesBlessing) entries.push({ ...warlockDarkOnesBlessing, group: "ability" });
     const paladinAura = getPaladinAuraOverviewEntry();
@@ -2815,14 +2816,10 @@
     const entries = getClassHintEntries("spells");
     const sorcererElementalAffinity = getSorcererElementalAffinitySpellEntry();
     if (sorcererElementalAffinity) entries.push(sorcererElementalAffinity);
-    if (hasSelectedFeat("臨陣施法")) {
-      entries.push({ label: "穩住專注", detail: "維持專注的體質豁免有優勢。" });
-    }
+    entries.push(...getContentFeatHintEntries("spells", hint => hint.group === "defense"));
     const concentration = getConcentrationRollModeEntry();
     if (concentration) entries.push(concentration);
-    if (hasSelectedFeat("醫療兵")) {
-      entries.push({ label: "醫療兵", detail: "以法術或照護恢復 HP 時，恢復骰擲出 1 可重擲一次。" });
-    }
+    entries.push(...getContentFeatHintEntries("spells", hint => hint.group !== "defense"));
     return entries.concat(getConditionRuleEntries("spells"));
   }
 

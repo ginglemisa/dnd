@@ -170,15 +170,19 @@
     return value ?? null;
   }
 
+  // 自訂子職的值（user-sc-…）：這台裝置的內容庫找不到它時規則當成沒有子職（規劃 15.5），不退回預設子職。
+  const isMissingUserSubclass = (rules, value) => /^user-sc-[a-z0-9]{8}$/u.test(String(value || "")) && !rules.subclasses.some(item => item.id === value);
+
   /**
    * 目前選擇的子職 ID：角色卡的 #subclass（目前職業的有效子職）優先，否則為職業內容檔的 defaultSubclass。
-   * 沒有職業資料時回傳空字串；不在瀏覽器（純 Node.js 驗證）時為預設子職。
+   * 角色選的自訂子職找不到時回傳空字串（沒有子職）。沒有職業資料時回傳空字串；不在瀏覽器（純 Node.js 驗證）時為預設子職。
    */
   function getSelectedSubclassId(className) {
     const rules = getClassRules(className);
     if (!rules) return "";
     const doc = globalScope.document;
     const selected = doc?.getElementById?.("class")?.value === className ? doc.getElementById("subclass")?.value || "" : "";
+    if (isMissingUserSubclass(rules, selected)) return "";
     return rules.subclasses.some(item => item.id === selected) ? selected : rules.defaultSubclass;
   }
 
@@ -197,7 +201,8 @@
     let subclassId = getSelectedSubclassId(classId);
     if (fromState) {
       const rules = getClassRules(classId);
-      subclassId = rules.subclasses.some(item => item.id === state.subclass) ? state.subclass : rules.defaultSubclass;
+      subclassId = isMissingUserSubclass(rules, state.subclass) ? ""
+        : rules.subclasses.some(item => item.id === state.subclass) ? state.subclass : rules.defaultSubclass;
     }
     return [{ classId, level, subclassId }];
   }
@@ -226,13 +231,14 @@
 
   /**
    * 目前生效的每一個效果來源：[{ source: { kind, id, label }, effects, … }]。
-   * kind 現在只有 "feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆，由 user-content.js 算），之後加 "subclass"、"race"。
+   * kind："feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆）、"subclass"（自訂子職能力的 grants，達到能力等級＝職業等級的每一項各一筆），
+   * 都由 user-content.js 算；之後加 "race"。
    * effects 用 20.2 詞彙表的鍵（形狀同 user-content.js 的 normalizeGrants），玩家選的已換成那一格選的值。
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
    */
   function getActiveEffectSources() {
-    return [...(globalScope.UserContent?.getActiveFeatEffectSources?.() || [])];
+    return [...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || [])];
   }
 
   /**

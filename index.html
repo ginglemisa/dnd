@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261126-weapon-definitions">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261126-user-subclass">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261126-hp-tween">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -146,16 +146,16 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261120-hazard-wide-table" defer></script>
-  <script src="action-panel.js?v=20261126-original-expansions" defer></script>
-  <script src="character-rules.js?v=20261126-weapon-definitions" defer></script>
+  <script src="action-panel.js?v=20261126-user-subclass" defer></script>
+  <script src="character-rules.js?v=20261126-user-subclass" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261126-weapon-definitions" defer></script>
+  <script src="user-content.js?v=20261126-user-subclass" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261126-hp-tween" defer></script>
+  <script src="tabletop-mode.js?v=20261126-user-subclass" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261124-level-20-b3" defer></script>
-  <script src="tabletop-actions.js?v=20261126-weapon-definitions" defer></script>
+  <script src="tabletop-actions.js?v=20261126-user-subclass" defer></script>
   <script src="tabletop-custom-spells.js?v=20261126-small-fixes-2" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
@@ -165,7 +165,7 @@
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
-  <script src="proficiency-check.js?v=20261125-effect-sources" defer></script>
+  <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261122-al-return" defer></script>
@@ -1467,7 +1467,7 @@
   <script src="sheet-utils.js?v=20261125-custom-spells"></script>
   <script src="feat-ui.js?v=20261126-feat-prerequisites-2"></script>
   <script src="spell-sources.js?v=20261125-custom-spells"></script>
-  <script src="class-features-ui.js?v=20261126-weapon-definitions"></script>
+  <script src="class-features-ui.js?v=20261126-user-subclass"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3564,6 +3564,8 @@ function syncClassSaveProficiencies() {
 // 載入角色時不動勾選框，只記下目前的來源（finishDerivedChecksLoad）。
 const getUserContentSaves = () => new Set(window.getActiveEffectSummary?.()?.saves || []);
 const USER_TICKED_SAVES_STATE_KEY = "__userGrantedSaves";
+// 自訂子職能力（之後種族特質）玩家選的值：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…] } }（user-content.js）。
+const USER_CONTENT_PICKS_STATE_KEY = "__userContentPicks";
 
 function syncUserGrantedSaves() {
   if (!derivedChecksReady || characterStateLoadDepth) return;
@@ -6991,6 +6993,9 @@ function collectStateObject(options = {}) {
   // JSON 匯出（collectJsonExportText）帶整個內容庫、分享（collectShareState）只帶用到的。
   // 自訂內容自動勾上的豁免（syncUserGrantedSaves）；沒有時不寫。
   if (userTickedSaves.size) data[USER_TICKED_SAVES_STATE_KEY] = SAVE_ABILITY_IDS.filter(ability => userTickedSaves.has(ability));
+  // 自訂子職能力（之後種族特質）玩家選的值：結構化欄位，不靠畫面上的下拉（等級調低時下拉不在畫面上）；沒有時不寫。
+  const contentPicks = window.UserContent?.getContentPicksState?.() || {};
+  if (Object.keys(contentPicks).length) data[USER_CONTENT_PICKS_STATE_KEY] = contentPicks;
   // 自動與自行管理兩套專長都存：自行管理那套不論模式都寫入；自行管理時另存自動那套來源列的魔法學徒子選項。
   data.__managedFeatRows = collectManagedFeatRows();
   Object.assign(data, getStoredAutomaticFeatMagicValues());
@@ -7264,6 +7269,8 @@ function applyStateObjectNow(data) {
     // 角色資料裡的 __userContent 由匯入與分享的流程先處理，這裡不讀。給予的快取跟著角色重算。
     window.UserContent?.invalidateGrants();
     userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);
+    // 沒有這個欄位（舊資料、沒選過）時清空，不留上一張角色選的值。
+    window.UserContent?.setContentPicksState?.(data[USER_CONTENT_PICKS_STATE_KEY]);
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);
@@ -7420,7 +7427,9 @@ function applyStateObjectNow(data) {
   updateSpeedDisplay();
   syncProficiencyUseChecks();
   updateClassFeatureChoiceReminder();
-  if (subclassReplaced) {
+  if (subclassReplaced === "missing") {
+    window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自訂子職不在這台裝置的自訂內容庫。", { tone: "warning" });
+  } else if (subclassReplaced) {
     window.AppDialog?.notify(`無法辨識存檔中的子職，已改為「${window.getSelectedSubclass?.(data.class)?.name || ""}」。`, { tone: "warning" });
   }
   // 載入資料優先：不從職業選項記憶套用，只搬走舊存檔裡其他職業的殘留值。
@@ -8940,7 +8949,7 @@ window.addEventListener("DOMContentLoaded", async function() {
           + "• 各職業的選項與法術記憶（含手動法術）\n"
           + "• 快速創角進度與購點紀錄\n"
           + "• 跑團模式的按鈕顯示設定與介面狀態\n\n"
-          + "冒險日誌、擲骰紀錄會保留。自訂內容（自訂專長、自創法術）預設保留，下一個角色還能選用。\n"
+          + "冒險日誌、擲骰紀錄會保留。自訂內容（自訂專長、子職、自創法術）預設保留，下一個角色還能選用。\n"
           + "此操作無法復原，建議先匯出 JSON 備份。",
         renderContent: libraryCounts || libraryUnreadable ? body => {
           const box = document.createElement("div");

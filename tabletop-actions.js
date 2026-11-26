@@ -610,7 +610,8 @@
 
   function getWeaponRuleEntries() {
     // 職業能力的武器提示（職業內容檔的 hint，例如強化重擊、真力駐拳）。
-    const entries = (globalScope.TabletopMode?.getClassHintEntries?.("weapons") || []).map(entry => [entry.label, entry.detail]);
+    const entries = [...(globalScope.TabletopMode?.getClassHintEntries?.("weapons") || []),
+      ...(globalScope.UserContent?.getUserFeatHintEntries?.("weapons") || [])].map(entry => [entry.label, entry.detail]);
     const form = globalScope.TabletopMode?.getDruidForm?.();
     const equipment = globalScope.TabletopMode?.getDruidContext?.().druid.equipment;
     const equippedWeapons = ["main", "off"].filter(hand => !form || equipment?.[hand] === "wear").map(getEquippedWeapon).filter(Boolean);
@@ -682,7 +683,7 @@
     } else if (option.customActionId) {
       globalScope.TabletopMode.appendCustomDiceText(copy, option.description, option.label);
     } else if (option.userContent && globalScope.UserContent) {
-      // 角色卡上的自訂專長：名稱代入目前數值、說明的骰式可點、有骰式時加「擲骰」按鈕（user-content.js）。
+      // 角色卡上的自訂專長：數值填空（目前數值）、說明的骰式可點、有骰式時加「擲骰」按鈕（user-content.js）。
       globalScope.UserContent.renderUserActionDescription(copy, option);
     } else if (option.druidOperation === "shape" && globalScope.TabletopDruid) {
       globalScope.TabletopDruid.renderShapeDescription(copy, option.description);

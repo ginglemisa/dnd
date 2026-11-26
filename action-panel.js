@@ -467,6 +467,11 @@
   }
 
   function getTabletopBlockText(block, className) {
+    // 自訂子職能力的段落（user-content.js 掛上，data-user-text 是原文）：名稱與給予選的值在這時才代入。
+    const userText = block.querySelector?.("[data-user-text]");
+    if (userText && globalScope.UserContent?.renderUserFeatureTabletopText) {
+      return globalScope.UserContent.renderUserFeatureTabletopText(userText.dataset.userFeature, userText.dataset.userText);
+    }
     const copy = block.cloneNode(true);
     const context = getClassValueContext();
     copy.querySelectorAll("[data-tabletop-value]").forEach(element => resolveTabletopValue(element, className, context));
