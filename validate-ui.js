@@ -8937,7 +8937,7 @@ async function verifyUserSubclassOptions(browser, url) {
         accepts({ ...base, intro: "長".repeat(301) }), accepts({ ...base, intro: 3 }), accepts(set(0, { items: items(2).map(item => ({ ...item, n: 1 })), itemSeq: 2 }))];
     }, userSubclassOptionContent()),
     [true, [{ id: "future-5b" }], "把鏽蝕刻進武器的劍士。", false, false, false, false, true, false, false, false, false, false, false, false, false, false, false],
-    "option lists follow the format: single 2-4 without count, learn with a count or a table column that has a value at the feature level and fits the list, fixed grants only, 500/15000 characters, no list on a supplement, a 300-character intro");
+    "option lists follow the format: single 2-4 without count, learn with a count or a table column that has a value at the feature level and fits the list, fixed grants only, 500/6000 characters, no list on a supplement, a 300-character intro");
     assert.deepEqual(await page.evaluate(() => [
       UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f1-o2"] } } }),
       UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f2-o2"] } } }),
@@ -9072,7 +9072,7 @@ async function verifyUserSubclassOptionEditor(browser, url) {
     const set = firstFeature.locator(".user-subclass-optionset");
     const counts = () => set.locator(".user-content-section__head .user-content-counter").textContent();
     assert.deepEqual([await counts(), await set.locator('select[id^="user-sc-optionset-change-"]').inputValue(), await set.locator(".user-subclass-optionset__kind + .user-content-line").isVisible()],
-      ["2／4 項・共 0／15000 字", "rest", true], "a new list starts as a single choice with two empty options");
+      ["2／4 項・共 0／6000 字", "rest", true], "a new list starts as a single choice with two empty options");
     // 選項的給予只有固定：抗性沒有「玩家選」那一行，也沒有「顯示給予那一行」的開關。
     const items = set.locator(".user-subclass-option-item");
     await items.nth(0).locator('input[id^="user-sc-option-name-"]').fill("灼鏽");
@@ -9085,12 +9085,12 @@ async function verifyUserSubclassOptionEditor(browser, url) {
       item.querySelector('[id$="-show-grant-line"]').closest(".user-content-choice-row").hidden, item.querySelector('[data-grant-note="base"]').textContent]),
     [["固定"], true, "選了這個選項、而且達到能力等級才生效。只能給固定的值（不能再讓玩家選）。"], "option grants only offer fixed values");
     await items.nth(1).locator('input[id*="-grant-resistances-fixed-"][value="cold"]').check();
-    assert.equal(await counts(), "2／4 項・共 23／15000 字", "the counter adds up the option text of the whole subclass");
+    assert.equal(await counts(), "2／4 項・共 23／6000 字", "the counter adds up the option text of the whole subclass");
     // 改成從清單選 N 項、數量照等級表：等級表的數字欄最大 3、選項只有 2 個時擋下。
     await set.locator('input[value="learn"]').check();
     await set.locator('select[id^="user-sc-optionset-count-kind-"]').selectOption("table");
     assert.deepEqual([await counts(), await set.locator(".user-subclass-optionset__levels").textContent(), await set.evaluate(box => box.querySelector(":scope > p.user-content-note").textContent)],
-      ["2／30 項・共 23／15000 字", "3 級 2 項、10 級 3 項", "角色在職業頁勾選。數量變多時會提醒補選；升級時可以換掉一項。"], "learn mode counts against 30 and lists the table values");
+      ["2／30 項・共 23／6000 字", "3 級 2 項、10 級 3 項", "角色在職業頁勾選。數量變多時會提醒補選；升級時可以換掉一項。"], "learn mode counts against 30 and lists the table values");
     await editor.locator(".app-dialog__button--primary").click();
     assert.equal(await set.locator('select[id^="user-sc-optionset-column-"]').evaluate(select => document.getElementById(select.getAttribute("aria-describedby")).textContent),
       "「鏽紋次數」最多是 3，選項只有 2 個。", "a table column larger than the list is refused");

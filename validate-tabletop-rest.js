@@ -643,8 +643,28 @@ async function main() {
 
     // 休息後改選的選項（內建的狩獵目標與自訂子職的單選組共用）：名稱與說明是同一個 label，說明緊接在名稱下面（約 2px）、對齊名稱的文字、
     // 小一號灰字；選項之間約 8～10px；點說明也會勾。量桌機與 360 寬（等動畫結束、位置穩定）。
+    const restOptionLayout = () => dialog.evaluate(root => {
+      const labels = Array.from(root.querySelectorAll(".tabletop-rest-option--detail"));
+      return labels.map((label, index) => {
+        const rect = node => node.getBoundingClientRect();
+        const name = rect(label.querySelector(".tabletop-rest-option__name"));
+        const detailNode = label.querySelector(".tabletop-rest-option-detail");
+        const detail = rect(detailNode);
+        const box = rect(label);
+        const next = labels[index + 1] && labels[index + 1].parentElement === label.parentElement ? rect(labels[index + 1]) : null;
+        return { gap: Math.round(detail.top - name.bottom), align: Math.round(detail.left - name.left), inside: detail.bottom <= box.bottom + 0.5,
+          smaller: parseFloat(getComputedStyle(detailNode).fontSize) < parseFloat(getComputedStyle(label.querySelector(".tabletop-rest-option__name")).fontSize),
+          spacing: next ? Math.round(next.top - box.bottom) : null };
+      });
+    });
+    const checkRestOptionLayout = (layout, count, label) => {
+      assert.equal(layout.length, count, `${label}: the option groups are in the long rest dialog`);
+      assert(layout.every(item => item.gap >= 1 && item.gap <= 3 && item.align === 0 && item.inside && item.smaller), `${label}: detail sits right under the name text: ${JSON.stringify(layout)}`);
+      assert(layout.filter(item => item.spacing !== null).every(item => item.spacing >= 7 && item.spacing <= 11), `${label}: options are 8-10px apart: ${JSON.stringify(layout)}`);
+    };
     for (const [width, height] of [[1280, 900], [360, 800]]) {
       await page.setViewportSize({ width, height });
+      // 自訂子職的單選組。
       await page.evaluate(() => {
         UserContent.replaceLibrary({ version: 1, subclasses: [{ id: "user-sc-restopt2", class: "ranger", name: "鏽紋遊俠", shortName: "鏽紋", featureSeq: 1,
           features: [{ n: 1, level: 3, name: "鏽紋刻印", text: "說明", optionSet: { mode: "single", changeOn: "rest", itemSeq: 2,
@@ -654,28 +674,27 @@ async function main() {
       });
       await page.locator('[data-rest="longRest"]').click();
       await stableRects(dialog);
-      const layout = await dialog.evaluate(root => {
-        const labels = Array.from(root.querySelectorAll(".tabletop-rest-option--detail"));
-        return labels.map((label, index) => {
-          const rect = node => node.getBoundingClientRect();
-          const name = rect(label.querySelector(".tabletop-rest-option__name"));
-          const detailNode = label.querySelector(".tabletop-rest-option-detail");
-          const detail = rect(detailNode);
-          const box = rect(label);
-          const next = labels[index + 1] && labels[index + 1].parentElement === label.parentElement ? rect(labels[index + 1]) : null;
-          return { gap: Math.round(detail.top - name.bottom), align: Math.round(detail.left - name.left), inside: detail.bottom <= box.bottom + 0.5,
-            smaller: parseFloat(getComputedStyle(detailNode).fontSize) < parseFloat(getComputedStyle(label.querySelector(".tabletop-rest-option__name")).fontSize),
-            spacing: next ? Math.round(next.top - box.bottom) : null };
-        });
-      });
-      assert.equal(layout.length, 2, `${width}: the custom option group is in the long rest dialog`);
-      assert(layout.every(item => item.gap >= 1 && item.gap <= 3 && item.align === 0 && item.inside && item.smaller), `${width}: detail sits right under the name text: ${JSON.stringify(layout)}`);
-      assert(layout[0].spacing >= 7 && layout[0].spacing <= 11, `${width}: options are 8-10px apart: ${JSON.stringify(layout)}`);
+      checkRestOptionLayout(await restOptionLayout(), 2, `${width} custom`);
       await dialog.locator(".tabletop-rest-option-detail", { hasText: "冰。" }).click();
       assert.equal(await dialog.getByLabel("寒鏽", { exact: true }).isChecked(), true, `${width}: clicking the description ticks the option`);
       await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
       assert.deepEqual(await page.evaluate(() => collectStateObject().__userContentPicks), { "user-sc-restopt2-f1": { options: ["user-sc-restopt2-f1-o2"] } }, `${width}: the rest saves the option`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}: no sideways scroll`);
+      // 內建獵人的狩獵目標與防守戰術：同一套樣式。
+      await page.evaluate(() => {
+        UserContent.replaceLibrary(undefined);
+        applyStateObject({ class: "ranger", level: "7", race: "human", background: "soldier", hp: "1", con: "14", subclass: "hunter", "ranger-hunters-prey-colossus-slayer": true });
+        TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
+      });
+      await page.locator('[data-rest="longRest"]').click();
+      await stableRects(dialog);
+      checkRestOptionLayout(await restOptionLayout(), 4, `${width} hunter`);
+      await dialog.locator(".tabletop-rest-option-detail", { hasText: "藉機攻擊" }).click();
+      assert.equal(await dialog.getByLabel("衝出重圍", { exact: true }).isChecked(), true, `${width}: clicking a built-in description ticks the option`);
+      await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
+      assert.deepEqual(await page.evaluate(() => ["ranger-hunters-prey-colossus-slayer", "ranger-defensive-tactics-escape-the-horde"].map(id => document.getElementById(id).checked)),
+        [true, true], `${width}: the built-in rest choice is applied`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}: no sideways scroll (hunter)`);
     }
     await page.evaluate(() => UserContent.replaceLibrary(undefined));
 

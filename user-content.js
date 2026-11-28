@@ -1023,7 +1023,7 @@
   // 按鈕扣法術位（spellSlot）是另案（規劃 21.7），這一版讀到就整份拒絕；之後要做時內容庫 VERSION 加 1（舊版網站讀不懂就不寫）。
   // 4c 加上子職介紹與選項清單（規劃 21.19）：
   //   intro?: 純文字（≤300，可以換行；不做數值填空，不算進 4000 字；空的不存）
-  //   features[].optionSet?: 一項能力最多一份，補充段落不能有；選項文字不算進 4000 字，整個子職的選項文字合計 ≤15000。
+  //   features[].optionSet?: 一項能力最多一份，補充段落不能有；選項文字不算進 4000 字，整個子職的選項文字合計 ≤6000。
   //     單選組 { mode: "single", changeOn: "rest"|"never"|"longRest", itemSeq, items }（2～4 項，固定選 1 個，所以沒有 count）
   //     從清單選 N 項 { mode: "learn", count: 1～30 或 { column: 等級表數字欄的 n }, itemSeq, items }（2～30 項；換法固定是升級時，所以沒有 changeOn）
   //     items: [{ n（itemSeq 只增不減）, name（≤12）, text（≤500，數值填空同子職說明）, grants?（只能給固定的值，不能再讓玩家選） }]
@@ -1032,7 +1032,7 @@
   //   features[].spells: [{ id, level?, freeUses? }]、選項的 spells（5b）；spellcasting（三分之一施法，只留名稱）。
   const SUBCLASS_LIMITS = Object.freeze({ subclasses: 24, perClass: 6, features: 20, name: 12, shortName: 4, featureText: 1000, subclassText: 4000, summary: 120, featureSeq: 999,
     tableColumns: 3, tableLabel: 6, tableNumber: 99, tableDiceCount: 20, tableSeq: 999, actionsPerFeature: 3, actionsPerSubclass: 30, actionSeq: 999, recoverStages: 3, poolCost: 5,
-    intro: 300, optionText: 500, optionTextTotal: 15000, singleOptions: [2, 4], learnOptions: [2, 30], itemSeq: 999 });
+    intro: 300, optionText: 500, optionTextTotal: 6000, singleOptions: [2, 4], learnOptions: [2, 30], itemSeq: 999 });
   const SUBCLASS_ID_PATTERN = /^user-sc-[a-z0-9]{8}$/u;
   const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "shortName", "intro", "featureSeq", "features", "table", "tableSeq"]);
   const SUBCLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet"]);
@@ -6014,7 +6014,7 @@
 
 
     // ── 能力的選項清單（4c，規劃 21.19）：單選組（2～4 選 1，三種換法）或從清單選 N 項（固定數量或等級表數字欄）。
-    // 選項文字不算進 4000 字，整個子職的選項文字合計 15000 字（計數「5／30 項・共 112／15000 字」）。
+    // 選項文字不算進 4000 字，整個子職的選項文字合計 6000 字（計數「5／30 項・共 112／6000 字」）。
     const optionTextUsed = () => featureRows.reduce((total, row) => total + (row.supplement.checked ? 0 : row.optionEditor?.textLength() || 0), 0);
     const syncOptionCounts = () => featureRows.forEach(row => row.optionEditor?.syncCounts());
     function createFeatureOptionEditor(row, value, index) {
