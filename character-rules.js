@@ -232,14 +232,15 @@
   /**
    * 目前生效的每一個效果來源：[{ source: { kind, id, label }, effects, … }]。
    * kind："feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆）、"subclass"（自訂子職能力的 grants，達到能力等級＝職業等級的每一項各一筆）、
-   * "invocation"（勾了而且生效的自訂魔能祈喚的 grants，4d），
+   * "invocation"（勾了而且生效的內建魔能祈喚（source.builtin）與自訂魔能祈喚（4d）的 grants），
    * 都由 user-content.js 算；之後加 "race"。
    * effects 用 20.2 詞彙表的鍵（形狀同 user-content.js 的 normalizeGrants），玩家選的已換成那一格選的值。
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
    */
   function getActiveEffectSources() {
-    return [...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || []),
+    // 內建魔能祈喚（內容檔小節的 grants，勾著而且生效；class-features-ui.js）排最前面：黑暗視覺等的來源順序同以前寫死的魔鬼視界。
+    return [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || []),
       ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || [])];
   }
 

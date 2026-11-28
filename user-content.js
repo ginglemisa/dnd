@@ -6899,6 +6899,8 @@
   // 內建勾了幾格（魔能祈喚含可重複的每一格；只算可以用的）：讀職業頁的內建勾選框（存檔契約，canonical）。
   function builtinClassOptionCount(listKey) {
     if (typeof document === "undefined") return 0;
+    // 內建祈喚只算生效的（先決條件不符的保留、不算數量；class-features-ui.js）。
+    if (listKey === "invocations" && typeof globalScope.getEffectiveWarlockInvocationInputs === "function") return globalScope.getEffectiveWarlockInvocationInputs().length;
     const selector = listKey === "invocations" ? "#eldritch-invocations-output input[data-invocation-name]:checked:not(:disabled)"
       : "#metamagicOptions input[data-metamagic-name]:checked:not(:disabled)";
     return document.querySelectorAll(selector).length;

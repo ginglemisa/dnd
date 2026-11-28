@@ -413,12 +413,10 @@
   }
 
 
-  // invocationId：魔能祈喚小節的 ID（內容檔動作的 invocation／requiresInvocation）。
+  // invocationId：魔能祈喚小節的 ID（內容檔動作的 invocation／requiresInvocation）；勾著而且生效（先決條件符合）才算。
   function hasSelectedEldritchInvocation(invocationId) {
     if (!invocationId) return true;
-    return Array.from(
-      document.querySelectorAll("#eldritch-invocations-output input[data-invocation-id]:checked")
-    ).some(input => input.dataset.invocationId === invocationId);
+    return globalScope.hasWarlockInvocation?.(invocationId) === true;
   }
 
 

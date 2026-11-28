@@ -247,6 +247,8 @@ function renderAppendix(item, context) {
 function addAppendixBlocks(item, context) {
   (item.parts || []).filter(part => part.id).forEach(part => {
     addBlock(context, part.id, `<h4>${escapeHtml(part.name)}${appendixPartHeadingSuffix(part)}</h4>${renderAppendixPartBody(item, part, context)}`);
+    // 魔能祈喚的跑團提示一句話（summary）：跑團總覽與提示讀 summaries。
+    if (part.summary && context.summaries) context.summaries[part.id] = renderInline(part.summary, context, `${context.classDef.file} 附錄 ${item.name} 附錄小節 ${part.name} summary`);
   });
 }
 

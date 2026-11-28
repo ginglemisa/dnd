@@ -565,7 +565,11 @@ function loadEldritchInvocationOptions() {
     body,
     ...(part.spell ? { spellId: part.spell.id, spellUse: part.spell.use } : {}),
     ...(part.repeatable ? { repeatable: true } : {}),
-    ...(part.level > 1 ? { minWarlockLevel: part.level } : {})
+    ...(part.level > 1 ? { minWarlockLevel: part.level } : {}),
+    // 先決祈喚（小節 ID）、給予（效果來源）與跑團提示（tabletop-mode.js 的 getClassHintEntries），見 syncWarlockInvocationStates。
+    ...(part.requires ? { requires: part.requires } : {}),
+    ...(part.grants ? { grants: part.grants } : {}),
+    ...(part.hint ? { hint: part.hint } : {})
   })));
 }
 
@@ -606,7 +610,7 @@ function getAgonizingBlastSelects() {
 function getAgonizingBlastSelections() {
   return getAgonizingBlastSelects().flatMap(select => {
     const checkbox = document.getElementById(select.dataset.checkboxId || "");
-    return checkbox?.checked && select.value ? [select.value] : [];
+    return isEffectiveInvocationInput(checkbox) && select.value ? [select.value] : [];
   });
 }
 
@@ -632,10 +636,12 @@ function syncAgonizingBlastSelections(options = {}) {
 
   selects.forEach(select => {
     const checkbox = document.getElementById(select.dataset.checkboxId || "");
-    const active = Boolean(checkbox?.checked && !checkbox.disabled);
+    const active = isEffectiveInvocationInput(checkbox);
+    // 勾著但先決條件不符（不生效）：戲法選擇照留、不檢查，恢復生效時再檢查。
+    const retained = Boolean(checkbox?.checked) && !active;
     const previous = select.value || "";
     const valid = active && eligibleIds.has(previous) && !accepted.has(previous);
-    const nextValue = valid ? previous : "";
+    const nextValue = valid || retained ? previous : "";
     if (previous && !valid) clearedInvalid = true;
     if (nextValue) accepted.add(nextValue);
     select.disabled = !active;
@@ -643,6 +649,9 @@ function syncAgonizingBlastSelections(options = {}) {
     select.innerHTML = `<option value="">--選擇契術師傷害戲法--</option>${eligible.map(spell => (
       `<option value="${escapeHtml(spell.spellId)}">${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
     )).join("")}`;
+    if (retained && nextValue && !Array.from(select.options).some(option => option.value === nextValue)) {
+      select.appendChild(new Option(SpellCatalog.getDisplayName?.(nextValue) || nextValue, nextValue));
+    }
     select.value = nextValue;
   });
 
@@ -675,7 +684,7 @@ window.getAgonizingBlastSelections = getAgonizingBlastSelections;
 async function openAgonizingBlastModal(invocationIndex, trigger) {
   if (window.SpellManagement?.isManual()) return;
   const activeSlots = getInvocationCheckboxInputs(invocationIndex)
-    .filter(input => input.checked && !input.disabled)
+    .filter(isEffectiveInvocationInput)
     .map(input => ({
       slot: Number.parseInt(input.dataset.invocationSlot || "0", 10),
       select: document.getElementById(getAgonizingBlastSelectId(invocationIndex, input.dataset.invocationSlot))
@@ -753,10 +762,9 @@ function formatFeatureChoiceText(option) {
   return `${detailHtml}${option.body ? highlightSpellNamesInClassFeature(option.body) : ""}`;
 }
 
-// invocationId：魔能祈喚小節的 ID（例如 warlock-pact-of-the-blade）。
+// invocationId：魔能祈喚小節的 ID（例如 warlock-pact-of-the-blade）。勾著而且生效（先決條件符合）才算。
 function hasWarlockInvocation(invocationId) {
-  const picks = document.querySelectorAll("#eldritch-invocations-output input[data-invocation-id]");
-  return Array.from(picks).some(input => input.dataset.invocationId === invocationId && input.checked);
+  return isWarlockInvocationIdEffective(invocationId);
 }
 
 function renderSelectedFeatureSummary(summaryEl, items, emptyText, formatOption) {
@@ -803,20 +811,78 @@ function isWarlockInvocationAvailable(invocation) {
     && (!invocation.minWarlockLevel || level >= invocation.minWarlockLevel);
 }
 
-function syncWarlockInvocationAvailability() {
-  eldritchInvocations.forEach((invocation, index) => {
-    const available = isWarlockInvocationAvailable(invocation);
-    getInvocationCheckboxInputs(index).forEach(input => {
-      input.disabled = !available;
-      if (!available && input.checked) {
-        input.checked = false;
-      }
-    });
+// 先決條件（規劃 21.21，和自訂魔能祈喚一致）：契術師、等級夠、先決祈喚（內容檔的 requires）勾著而且生效。
+// 不符合時不能勾；已勾的保留、標「先決條件不符・不生效」，不給法術、按鈕、專長格、效果與提示，不算數量，取消勾選就移除。
+function isWarlockInvocationPrereqMet(invocation, depth = 0) {
+  if (!isWarlockInvocationAvailable(invocation)) return false;
+  if (!invocation.requires) return true;
+  return depth < 4 && isWarlockInvocationIdEffective(invocation.requires, depth + 1);
+}
 
-    const card = document.getElementById(getInvocationCheckboxId(index, 1))?.closest(".feature-choice-card");
-    card?.classList.toggle("is-unavailable", !available);
-    if (card) card.setAttribute("aria-disabled", String(!available));
+function isWarlockInvocationIdEffective(invocationId, depth = 0) {
+  const index = eldritchInvocations.findIndex(option => option.id === invocationId);
+  if (index < 0 || !getInvocationCheckboxInputs(index).some(input => input.checked)) return false;
+  return isWarlockInvocationPrereqMet(eldritchInvocations[index], depth);
+}
+
+// 勾選框（含可重複祈喚的第 2 次以後）是否勾著而且生效。
+function isEffectiveInvocationInput(input) {
+  const invocation = eldritchInvocations[Number.parseInt(input?.dataset.invocationIndex ?? "", 10)];
+  return Boolean(input?.checked && invocation && isWarlockInvocationPrereqMet(invocation));
+}
+
+function getEffectiveWarlockInvocationInputs() {
+  return Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-id]")).filter(isEffectiveInvocationInput);
+}
+
+// 勾著而且生效的內建祈喚（跑團提示等讀；每個祈喚一筆，可重複的也只一筆）。
+function getEffectiveBuiltinInvocations() {
+  if (document.getElementById("class")?.value !== "warlock") return [];
+  return eldritchInvocations.filter((invocation, index) => getInvocationCheckboxInputs(index).some(isEffectiveInvocationInput));
+}
+
+// 內建祈喚的給予（內容檔的 grants）當成效果來源，character-rules.js 的 getActiveEffectSources() 讀（照內容檔專長的 builtin）。
+function getActiveBuiltinInvocationEffectSources() {
+  return getEffectiveBuiltinInvocations().filter(invocation => invocation.grants).map(invocation => ({
+    source: { kind: "invocation", id: invocation.id, label: invocation.name, builtin: true },
+    effects: JSON.parse(JSON.stringify(invocation.grants)), picks: {}, masteries: []
+  }));
+}
+
+const INVOCATION_PREREQ_TAG = "先決條件不符・不生效";
+
+// 卡片狀態：沒勾而且條件不符的停用；勾著但條件不符的保持可按（才能取消）並標示。不是契術師時取消勾選（換職業）。
+function syncWarlockInvocationStates() {
+  const isWarlock = document.getElementById("class")?.value === "warlock";
+  eldritchInvocations.forEach((invocation, index) => {
+    const inputs = getInvocationCheckboxInputs(index);
+    if (!isWarlock) inputs.forEach(input => { input.checked = false; });
   });
+  eldritchInvocations.forEach((invocation, index) => {
+    const inputs = getInvocationCheckboxInputs(index);
+    const met = isWarlockInvocationPrereqMet(invocation);
+    inputs.forEach(input => { input.disabled = !met && !input.checked; });
+    const retained = !met && inputs.some(input => input.checked);
+    const card = document.getElementById(getInvocationCheckboxId(index, 1))?.closest(".feature-choice-card");
+    if (!card) return;
+    const unavailable = !met && !retained;
+    card.classList.toggle("is-unavailable", unavailable);
+    card.setAttribute("aria-disabled", String(unavailable));
+    let tag = card.querySelector("[data-invocation-status]");
+    if (retained && !tag) {
+      tag = document.createElement("span");
+      tag.className = "user-subclass-option__tag";
+      tag.dataset.invocationStatus = "prereq";
+      tag.textContent = INVOCATION_PREREQ_TAG;
+      card.querySelector(".feature-choice-card__heading strong")?.after(tag);
+    } else if (!retained) tag?.remove();
+    const settings = card.querySelector("[data-agonizing-blast-settings]");
+    if (settings) settings.disabled = !inputs.some(isEffectiveInvocationInput);
+  });
+}
+
+function syncWarlockInvocationAvailability() {
+  syncWarlockInvocationStates();
   syncAgonizingBlastSelections({ notify: false });
   updateWarlockInvocationSummary();
 }
@@ -856,7 +922,8 @@ function syncMetamagicSelectionLimit() {
 function syncWarlockInvocationSelectionLimit() {
   const inputs = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]"));
   if (!inputs.length) return true;
-  return enforceCheckboxSelectionLimit(inputs, getWarlockInvocationSelectionLimit(), null, "魔能祈喚勾選數量超過目前等級上限。", false);
+  // 先決條件不符的勾選保留、不算數量。
+  return enforceCheckboxSelectionLimit(inputs.filter(isEffectiveInvocationInput), getWarlockInvocationSelectionLimit(), null, "魔能祈喚勾選數量超過目前等級上限。", false);
 }
 
 function getMetamagicCheckboxId(index) {
@@ -977,8 +1044,10 @@ window.renderUserClassOptionViews = renderUserClassOptionViews;
 
 async function handleEldritchInvocationChange(el, event, output) {
   const invocation = eldritchInvocations.find(option => option.id === el.dataset.invocationId);
-  if (!isWarlockInvocationAvailable(invocation)) {
+  // 先決條件不符時不能勾；已勾著但不符的可以取消（往下照一般流程）。
+  if (el.checked && (!invocation || !isWarlockInvocationPrereqMet(invocation))) {
     el.checked = false;
+    syncWarlockInvocationStates();
     syncAgonizingBlastSelections();
     updateWarlockInvocationSummary();
     syncOriginAndSubclassDerivedSpellRows();
@@ -987,8 +1056,9 @@ async function handleEldritchInvocationChange(el, event, output) {
   }
 
   if (el.checked) {
+    // 只算生效的勾選（剛勾的這個會讓依賴它的祈喚恢復生效，一起算）。
     const allowed = enforceCheckboxSelectionLimit(
-      Array.from(output.querySelectorAll("input[data-invocation-name]")),
+      Array.from(output.querySelectorAll("input[data-invocation-id]")).filter(input => input === el || isEffectiveInvocationInput(input)),
       Math.max(0, getWarlockInvocationSelectionLimit() - (event.isTrusted ? getUserClassOptionCountedCount("invocations") : 0)),
       el,
       "目前等級的魔能祈喚數量已達上限。",
@@ -1015,6 +1085,9 @@ async function handleEldritchInvocationChange(el, event, output) {
   if (el.dataset.invocationId === PACT_OF_THE_TOME_INVOCATION_ID) pactTomeInvocationRemembered = el.checked;
 
   if (invocation?.repeatable) renderEldritchInvocations();
+  // 先決祈喚勾選改了：依賴它的祈喚的停用、標示跟著更新（連鎖）。
+  syncWarlockInvocationStates();
+  syncDerivedFeatRows();
 
   updateWarlockInvocationSummary();
   updateACDisplay();
@@ -1060,15 +1133,16 @@ function renderEldritchInvocations(options = {}) {
   else if (previousChecked.has(getInvocationCheckboxId(tomeIndex, 1))) pactTomeInvocationRemembered = true;
   const previousFeats = new Map(Array.from(output.querySelectorAll("[data-feat-choice] select"), select => [select.id, select.value]));
 
+  // 勾選照存檔與畫面還原（等級不夠、先決祈喚沒勾的也保留）；停用與「先決條件不符」的標示由 syncWarlockInvocationStates() 補上。
+  const isWarlock = document.getElementById("class")?.value === "warlock";
   output.innerHTML = eldritchInvocations.map((invocation, index) => {
-    const available = isWarlockInvocationAvailable(invocation);
     const checkCount = invocation.repeatable ? getRepeatableInvocationSlotCount(index, previousChecked) : 1;
     const checks = Array.from({ length: checkCount }, (_, slotIndex) => {
       const checkboxId = getInvocationCheckboxId(index, slotIndex + 1);
       const slotLabel = checkCount > 1 ? `選擇 ${invocation.name}（第 ${slotIndex + 1} 次）` : `選擇 ${invocation.name}`;
-      const checked = available && (invocation.id === PACT_OF_THE_TOME_INVOCATION_ID
+      const checked = isWarlock && (invocation.id === PACT_OF_THE_TOME_INVOCATION_ID
         ? pactTomeInvocationRemembered : previousChecked.has(checkboxId)) ? " checked" : "";
-      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-id="${escapeHtml(invocation.id)}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked}${available ? "" : " disabled"}></label></span>`;
+      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-id="${escapeHtml(invocation.id)}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked}></label></span>`;
     }).join("");
     const repeatableChecks = invocation.repeatable ? checks.split(/(?=<span class="feature-choice-card__invocation-pick">)/u) : [];
     const primaryCheck = invocation.repeatable ? repeatableChecks.shift() : checks;
@@ -1085,7 +1159,7 @@ function renderEldritchInvocations(options = {}) {
       ? `<button type="button" class="feature-choice-card__settings-button" data-agonizing-blast-settings="${index}"${hasAgonizingSelection ? "" : " disabled"}>戲法設定</button>`
       : "";
 
-    return `<article class="feature-choice-card feature-choice-card--invocation${available ? "" : " is-unavailable"}" aria-disabled="${String(!available)}">
+    return `<article class="feature-choice-card feature-choice-card--invocation">
       <div class="feature-choice-card__heading">
         <span class="feature-choice-card__checks">${primaryCheck}</span>
         <strong>${escapeHtml(invocation.name)}</strong>
@@ -1099,6 +1173,7 @@ function renderEldritchInvocations(options = {}) {
   output.querySelectorAll("input[type='checkbox']").forEach(el => {
     el.addEventListener("change", event => { void handleEldritchInvocationChange(el, event, output); });
   });
+  syncWarlockInvocationStates();
   renderInvocationFeatChoices(previousFeats);
   syncDerivedFeatRows();
   syncAgonizingBlastSelections({ notify: false });
@@ -1119,9 +1194,10 @@ function updateWarlockInvocationSummary() {
   if (!summaryEl) return;
 
   const picks = [];
+  // 只列生效的（先決條件不符的保留在清單上標示，不進摘要；同自訂祈喚）。
   eldritchInvocations.forEach((invocation, index) => {
     getInvocationCheckboxInputs(index).forEach(input => {
-      if (input?.checked) {
+      if (isEffectiveInvocationInput(input)) {
         const slot = Number.parseInt(input.dataset.invocationSlot || "0", 10);
         const targetId = getAgonizingBlastSelectId(index, slot);
         const targetSpellId = document.getElementById(targetId)?.value || "";
@@ -3053,7 +3129,7 @@ function getClassFeatureChoiceIssues() {
 
   if (selectedClass === "warlock" && selectedLevel >= 1) {
     const invocationInputs = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]"));
-    const invocationCount = invocationInputs.filter(input => input.checked).length + (window.UserContent?.getClassOptionCount?.("invocations")?.effective || 0);
+    const invocationCount = invocationInputs.filter(isEffectiveInvocationInput).length + (window.UserContent?.getClassOptionCount?.("invocations")?.effective || 0);
     const invocationLimit = getWarlockInvocationSelectionLimit();
     if (invocationInputs.length && invocationCount < invocationLimit) issues.push({
       reminderType: "invocations",

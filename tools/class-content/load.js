@@ -30,7 +30,8 @@ function getIndexSelectValues(id) {
 
 function createValidators() {
   const kinds = { class: "class", subclass: "subclass", extension: "class-extension", multiclassRules: "multiclass-rules" };
-  const validators = createSchemaValidators(["feature", ...Object.values(kinds)]);
+  // feat：魔能祈喚的 grants.movement 引用專長 schema 的移動速度定義。
+  const validators = createSchemaValidators(["feature", "feat", ...Object.values(kinds)]);
   return Object.fromEntries(Object.entries(kinds).map(([kind, name]) => [kind, validators[name]]));
 }
 
@@ -413,7 +414,19 @@ function checkClass(classDef, errors) {
       if (item.kind === "metamagic" && part.cost !== undefined && part.detail !== `－消耗：${part.cost} 術法點`) errors.push(`${where} 附錄小節 ${part.name}：detail 須寫成「－消耗：${part.cost} 術法點」（與 cost 一致）`);
       if (part.level > classDef.maxLevel) errors.push(`${where} 附錄小節 ${part.name}：level 超過 maxLevel`);
       if (part.spell && !getSpellIds().has(part.spell.id)) errors.push(`${where} 附錄小節 ${part.name}：法術 ID「${part.spell.id}」不存在於 spell-id-baseline.json`);
-      for (const match of part.text.matchAll(/\{([A-Za-z][A-Za-z0-9]*)\|/g)) {
+      // 魔能祈喚的先決祈喚、給予與跑團提示（只用於 kind: invocations）。
+      ["requires", "grants", "summary", "hint"].filter(field => part[field] !== undefined && item.kind !== "invocations")
+        .forEach(field => errors.push(`${where} 附錄小節 ${part.name}：${field} 只用於 kind: invocations 的附錄`));
+      if (part.requires !== undefined) {
+        const required = (item.parts || []).find(other => other.id === part.requires);
+        if (!required || required === part) errors.push(`${where} 附錄小節 ${part.name}：requires「${part.requires}」須是同一份附錄另一個小節的 id`);
+        else if (!(part.prerequisite || "").includes(`「${required.name}」`)) errors.push(`${where} 附錄小節 ${part.name}：prerequisite 須寫出先決祈喚「${required.name}」`);
+      }
+      (part.grants?.advantage || []).filter(target => !loadRollModeTargets().includes(target))
+        .forEach(target => errors.push(`${where} 附錄小節 ${part.name}：grants.advantage 的「${target}」不是技能 ID、「先攻」、豁免或「專注」等目標`));
+      if (part.hint?.group && !part.hint.panels.some(panel => panel === "overview" || panel === "skills")) errors.push(`${where} 附錄小節 ${part.name}：hint.group 只用於 panels 含 overview 或 skills 的提示`);
+      if (part.summary && !part.hint) errors.push(`${where} 附錄小節 ${part.name}：summary 只給跑團提示用，須同時寫 hint`);
+      for (const match of [part.text, part.summary || ""].join("\n").matchAll(/\{([A-Za-z][A-Za-z0-9]*)\|/g)) {
         if (!valueNames.has(match[1])) errors.push(`${where} 附錄小節 ${part.name}：文字引用了不存在的數值 {${match[1]}|…}`);
       }
       for (const action of part.actions || []) {

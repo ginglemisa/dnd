@@ -287,6 +287,7 @@ appendix:
           你可隨意對自己施放法師護甲，且不消耗法術位。
       - id: warlock-eldritch-mind
         name: 魔能意志
+        grants: { advantage: [專注] }
         text: |
           你進行維持專注的體質豁免時具有優勢。
       - id: warlock-fiendish-vigor
@@ -323,6 +324,7 @@ appendix:
         name: 魔鬼視界
         prerequisite: 2 級以上契術師
         level: 2
+        grants: { darkvision: 120 }
         text: |
           可在 120 呎內的魔法黑暗、非魔法黑暗與微光光照中正常視物。
       - id: warlock-lessons-of-the-first-ones
@@ -352,6 +354,8 @@ appendix:
         prerequisite: 2 級以上契術師、一個能造成傷害的契術師戲法
         level: 2
         repeatable: true
+        summary: 所選戲法的射程額外增加「契術師等級 × 30 呎」。
+        hint: { panels: [spells] }
         text: |
           選 1 個你已知、射程至少 10 呎且可造成傷害的契術師戲法。施放時，該法術射程額外增加「契術師等級 × 30 呎」。
 
@@ -363,6 +367,8 @@ appendix:
         prerequisite: 2 級以上契術師、一個透過攻擊檢定造成傷害的契術師戲法
         level: 2
         repeatable: true
+        summary: 所選戲法命中大型或更小生物時，可把它往遠離你的方向推開最多 10 呎。
+        hint: { panels: [spells] }
         text: |
           選 1 個你已知、需要攻擊檢定的契術師戲法。當你用該戲法命中大型或更小生物時，可將其往遠離你的方向推開最多 10 呎。
 
@@ -395,6 +401,9 @@ appendix:
         prerequisite: 5 級以上契術師
         level: 5
         spell: {id: water-breathing, use: once}
+        grants: { movement: { swim: speed } }
+        summary: 你可在水中呼吸。
+        hint: { panels: [overview] }
         text: |
           你可在水中呼吸，並獲得等同自身速度的游泳速度。
 
@@ -413,6 +422,7 @@ appendix:
         name: 魔能斬擊
         prerequisite: 5 級以上契術師、「刃之魔契」祈喚
         level: 5
+        requires: warlock-pact-of-the-blade
         actions:
           - mode: action
             key: dynamic-action-warlock-curated-eldritch-smite
@@ -425,6 +435,7 @@ appendix:
         name: 饑渴魔刃
         prerequisite: 5 級以上契術師、「刃之魔契」祈喚
         level: 5
+        requires: warlock-pact-of-the-blade
         actions:
           - mode: action
             key: dynamic-action-warlock-curated-thirsting-blade
@@ -437,6 +448,7 @@ appendix:
         name: 鏈主賦能
         prerequisite: 5 級以上契術師、「鏈之魔契」祈喚
         level: 5
+        requires: warlock-pact-of-the-chain
         actions:
           - {mode: bonus, key: dynamic-bonus-invocation-remlxd, level: 5, source: invocation, requiresInvocation: warlock-pact-of-the-chain}
           - {mode: reaction, key: dynamic-reaction-invocation-remlxd, level: 5, source: invocation, requiresInvocation: warlock-pact-of-the-chain}
@@ -459,12 +471,16 @@ appendix:
         name: 庇佑饋贈
         prerequisite: 9 級以上契術師、「書之魔契」祈喚
         level: 9
+        requires: warlock-pact-of-the-tome
+        summary: 影之書頁上有名字的生物 HP 降到 0 而沒有當場死亡時，改為降到 1；觸發 1 次後要等你長休才能再觸發。
+        hint: { panels: [overview] }
         text: |
           你召喚**影之書**時，書中多出一頁：經你允許，生物可用一個動作在這頁簽名，最多可簽等同你魅力調整值的人數（至少 1 人）。名字在頁上的生物生命值降至 0 而沒有當場死亡時，改為降至 1；觸發 1 次後，要等你完成長休才能再觸發。你可用魔法動作觸碰頁上的 1 個名字將它擦去。
       - id: warlock-lifedrinker
         name: 啜飲生機
         prerequisite: 9 級以上契術師、「刃之魔契」祈喚
         level: 9
+        requires: warlock-pact-of-the-blade
         actions:
           - mode: action
             key: dynamic-action-warlock-curated-lifedrinker
@@ -484,6 +500,7 @@ appendix:
         name: 饕餮魔刃
         prerequisite: 12 級以上契術師、「饑渴魔刃」祈喚
         level: 12
+        requires: warlock-thirsting-blade
         actions:
           - mode: action
             key: dynamic-action-warlock-curated-devouring-blade

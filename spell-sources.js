@@ -936,7 +936,7 @@ function getSubclassSpellGrantSpecs() {
 function getEldritchInvocationDerivedSpellSpecs() {
   if (document.getElementById("class")?.value !== "warlock") return [];
   const specs = eldritchInvocations.flatMap((invocation, index) => {
-    if (!isWarlockInvocationAvailable(invocation) || !invocation.spellId || !document.getElementById(getInvocationCheckboxId(index, 1))?.checked) return [];
+    if (!invocation.spellId || !isEffectiveInvocationInput(document.getElementById(getInvocationCheckboxId(index, 1)))) return [];
     const spell = SpellCatalog.getSpell(invocation.spellId);
     if (!spell) return [];
     const ring = spell.level === 0 ? "cantrips" : spell.level;
