@@ -459,8 +459,8 @@
         "tabletopHidden": { "const": true, "description": "跑團模式不顯示此按鈕（例如本能飛撲已併入狂暴說明，只保留 key 給舊偏好）。" },
         "tabletopAlso": { "enum": ["action", "bonus", "reaction", "movement"], "description": "跑團模式另外在此分頁顯示同一個按鈕（例如吟遊詩人激勵也列在動作分頁）。" },
         "druidOperation": { "enum": ["shape", "companion", "aid"], "description": "由 tabletop-druid.js 操作的按鈕：shape 荒野形態變形、companion 荒野夥伴、aid 大地之援。" },
-        "invocation": { "type": "string", "minLength": 1, "description": "須已選擇此魔能祈喚才出現，例如「饑渴魔刃」。" },
-        "requiresInvocation": { "type": "string", "minLength": 1, "description": "另須已選擇此魔能祈喚才出現（先決祈喚），例如「刃之魔契」。" },
+        "invocation": { "type": "string", "minLength": 1, "description": "須已選擇此魔能祈喚才出現：契術師魔能祈喚附錄小節的 id，例如 warlock-thirsting-blade（饑渴魔刃）。" },
+        "requiresInvocation": { "type": "string", "minLength": 1, "description": "另須已選擇此魔能祈喚才出現（先決祈喚）：魔能祈喚小節的 id，例如 warlock-pact-of-the-blade（刃之魔契）。" },
         "append": {
           "type": "array",
           "items": { "$ref": "#/definitions/id" },

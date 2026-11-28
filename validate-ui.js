@@ -1291,9 +1291,13 @@ async function verifyPdf(page, fieldsOnly) {
       [{ class: "sorcerer", "sorcerer-elemental-affinity-damage-type": "acid" }, ["等級 2：魔力泉湧、超魔法", "等級 6：元素親和（龍族）／強酸"]],
       [{ class: "warlock", "eldritch-invocation-10-1": true, "eldritch-invocation-10-2": true, "eldritch-invocation-10-3": true, "eldritch-invocation-0-1": true },
         ["等級 1：魔能祈喚、契約魔法", "魔能祈喚：刃之魔契,遠古者的教誨×3"]],
-      // 祈喚名稱讀內容檔附錄：寫死清單以外的祈喚（含 12、15 級的饕餮魔刃、洞幽燭微）也要印出。
-      [{ class: "warlock", level: "20", "eldritch-invocation-22-1": true, "eldritch-invocation-26-1": true, "eldritch-invocation-27-1": true },
-        ["魔能祈喚：墳墓低語,饕餮魔刃,洞幽燭微"]],
+      // 祈喚名稱讀內容檔附錄：寫死清單以外的祈喚（含 12、15 級的饕餮魔刃、洞幽燭微）也要印出（饕餮魔刃的先決祈喚饑渴魔刃、刃之魔契也勾著）。
+      [{ class: "warlock", level: "20", "eldritch-invocation-0-1": true, "eldritch-invocation-20-1": true, "eldritch-invocation-22-1": true,
+        "eldritch-invocation-26-1": true, "eldritch-invocation-27-1": true },
+        ["魔能祈喚：刃之魔契,饑渴魔刃,墳墓低語,饕餮魔刃,洞幽燭微"]],
+      // 先決條件不符的祈喚（4 級的共視感官、沒有刃之魔契的魔能斬擊）保留在存檔但不印（規劃 21.21）。
+      [{ class: "warlock", level: "4", "eldritch-invocation-4-1": true, "eldritch-invocation-18-1": true, "eldritch-invocation-19-1": true },
+        ["魔能祈喚：魔能意志"], ["共視感官", "魔能斬擊"]],
       [{ class: "wizard" }, ["等級 1：施法、儀式精通"]]
     ]) {
       const lines = classFeatureLines(state);
@@ -9123,6 +9127,95 @@ function userClassOptionContent() {
 // 資料：作品格式與上限（40 個、種類專屬欄位、只收固定給予、先決條件、給予法術、消耗 1～5）；勾選存在 __userClassOptions（autosave、JSON、分享都帶，
 // 分享只帶用到的作品與先決條件指到的）；職業頁的卡片是鏡像（data-state-transient）、接在內建後面、和內建一起算上限；先決條件不符不能勾；
 // 找不到的作品保留並提醒；數量變少時最後勾的標「超過數量」；「從 JSON 檔加入」和內建同名時加編號；刪除作品清掉目前角色的勾選；PDF 印名稱。
+// 內建魔能祈喚（4d-1，規劃 21.21）：先決條件和自訂祈喚一致（等級不夠、先決祈喚沒勾都不能勾；已勾但不符的保留並標示、不生效、不算數量，
+// 連鎖照算，autosave 讀回照樣保留），內容檔的給予接進效果來源（魔鬼視界黑暗視覺、魔能意志專注優勢、深海饋贈游泳）與跑團提示。
+async function verifyBuiltinInvocationPrereqs(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => typeof eldritchInvocations !== "undefined" && eldritchInvocations.length === 28 && window.TabletopMode);
+    await page.selectOption("#class", "warlock");
+    await page.selectOption("#level", "5");
+    await page.selectOption("#race", "human");
+    const modal = page.locator("#character-features-modal");
+    const openInvocations = async () => {
+      await page.locator('button[data-character-features-tab="class"]').click();
+      await modal.getByRole("tab", { name: "魔祈", exact: true }).click();
+    };
+    const pick = id => modal.locator(`input[data-invocation-id="${id}"]`).first();
+    const status = id => page.evaluate(invocationId => {
+      const input = document.querySelector(`#eldritch-invocations-output input[data-invocation-id="${invocationId}"]`);
+      const card = input.closest("article");
+      return { checked: input.checked, disabled: input.disabled, tag: card.querySelector("[data-invocation-status]")?.textContent || "",
+        unavailable: card.classList.contains("is-unavailable"), effective: hasWarlockInvocation(invocationId) };
+    }, id);
+    const count = () => page.locator("#invocation-choice-count").textContent();
+    await openInvocations();
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
+      "an invocation needing Pact of the Blade cannot be picked without it");
+    await pick("warlock-pact-of-the-blade").check();
+    assert.equal(await pick("warlock-eldritch-smite").isEnabled(), true, "picking Pact of the Blade unlocks Eldritch Smite");
+    for (const id of ["warlock-eldritch-smite", "warlock-devils-sight", "warlock-eldritch-mind", "warlock-gift-of-the-depths"]) await pick(id).check();
+    assert.match(await count(), /已選 5／5/);
+    await pick("warlock-pact-of-the-blade").uncheck();
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
+      "a picked invocation whose prerequisite is lost stays checked, marked and ineffective");
+    assert.deepEqual(await status("warlock-thirsting-blade"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false });
+    assert.match(await count(), /已選 3／5/, "an ineffective invocation does not count toward the limit");
+    assert.equal(await modal.locator("#warlock-invocation-summary").textContent().then(text => text.includes("魔能斬擊")), false,
+      "the picked summary lists only effective invocations");
+    await pick("warlock-eldritch-smite").uncheck();
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
+      "unchecking an ineffective invocation removes it");
+    // 連鎖：取消饑渴魔刃 → 饕餮魔刃不生效。
+    await page.keyboard.press("Escape");
+    await page.selectOption("#level", "12");
+    await openInvocations();
+    for (const id of ["warlock-pact-of-the-blade", "warlock-thirsting-blade", "warlock-devouring-blade"]) await pick(id).check();
+    await pick("warlock-pact-of-the-blade").uncheck();
+    assert.deepEqual([await status("warlock-thirsting-blade"), await status("warlock-devouring-blade")].map(item => [item.checked, item.tag, item.effective]),
+      [[true, "先決條件不符・不生效", false], [true, "先決條件不符・不生效", false]], "losing a prerequisite chains to invocations that depend on it");
+    for (const id of ["warlock-thirsting-blade", "warlock-devouring-blade"]) await pick(id).uncheck();
+    await pick("warlock-gaze-of-two-minds").check();
+    await page.keyboard.press("Escape");
+    // 降級：等級不夠的祈喚保留並標示（以前會自動取消），autosave 讀回照樣保留。
+    await page.selectOption("#level", "4");
+    assert.deepEqual(await status("warlock-gaze-of-two-minds"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
+      "lowering the level keeps a higher-level invocation checked but ineffective");
+    assert.deepEqual(await page.evaluate(() => getActiveEffectSources().filter(entry => entry.source.kind === "invocation").map(entry => [entry.source.label, entry.source.builtin, entry.effects])),
+      [["魔能意志", true, { advantage: ["專注"] }], ["魔鬼視界", true, { darkvision: 120 }]], "only effective built-in invocations give their grants");
+    // PDF 不印不生效的祈喚：見 --pdf-only 的職業特性欄案例（PDF 程式延遲載入，這裡不載）。
+    await page.evaluate(() => saveAllFields());
+    await page.reload();
+    await page.waitForFunction(() => typeof eldritchInvocations !== "undefined" && eldritchInvocations.length === 28 && window.TabletopMode);
+    assert.deepEqual(await status("warlock-gaze-of-two-minds"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
+      "autosave keeps the ineffective pick");
+    assert.equal(await page.evaluate(() => collectStateObject()["eldritch-invocation-17-1"]), true, "Gift of the Depths stays saved at level 4");
+    // 跑團：魔鬼視界黑暗視覺（來源文字同以前）、魔能意志的專注優勢、深海饋贈的游泳與提示（5 級才生效）。
+    await page.selectOption("#level", "5");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
+    const panelText = () => page.evaluate(() => document.getElementById("tabletop-mode-panel")?.innerText || document.body.innerText);
+    await page.waitForFunction(() => document.body.innerText.includes("維持專注的體質豁免有優勢"));
+    const skills = await panelText();
+    assert(skills.includes("感官：黑暗視覺 120 呎（可在魔法黑暗、非魔法黑暗與微光中正常視物）。"), "Devil's Sight darkvision still shows with its note");
+    assert(skills.includes("專注：維持專注的體質豁免有優勢。"), "Eldritch Mind gives advantage on concentration saves");
+    assert.equal(await page.evaluate(() => getActiveEffectNumbers("darkvision").map(item => item.label).join("、")), "魔鬼視界（魔能祈喚）");
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    await page.waitForFunction(() => document.body.innerText.includes("深海饋贈：你可在水中呼吸。"));
+    assert.match(await panelText(), /游泳 30/, "Gift of the Depths gives a swim speed equal to walking speed");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    // 法術頁提示：斥力魔爆（勾了而且生效才出現）。
+    await openInvocations();
+    await pick("warlock-repelling-blast").check();
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+    await page.waitForFunction(() => document.body.innerText.includes("斥力魔爆："));
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyUserClassOptions(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
@@ -12360,7 +12453,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

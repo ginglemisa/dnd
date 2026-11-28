@@ -258,5 +258,35 @@
   "equipmentOptions": [
     "fighter/dexterity-default",
     "fighter/strength-default"
+  ],
+  "invocations": [
+    "0=warlock-pact-of-the-blade",
+    "10=warlock-lessons-of-the-first-ones",
+    "11=warlock-agonizing-blast",
+    "12=warlock-eldritch-spear",
+    "13=warlock-repelling-blast",
+    "14=warlock-ascendant-step",
+    "15=warlock-master-of-myriad-forms",
+    "16=warlock-one-with-shadows",
+    "17=warlock-gift-of-the-depths",
+    "18=warlock-gaze-of-two-minds",
+    "19=warlock-eldritch-smite",
+    "1=warlock-pact-of-the-chain",
+    "20=warlock-thirsting-blade",
+    "21=warlock-investment-of-the-chain-master",
+    "22=warlock-whispers-of-the-grave",
+    "23=warlock-gift-of-the-protectors",
+    "24=warlock-lifedrinker",
+    "25=warlock-visions-of-distant-realms",
+    "26=warlock-devouring-blade",
+    "27=warlock-witch-sight",
+    "2=warlock-pact-of-the-tome",
+    "3=warlock-armor-of-shadows",
+    "4=warlock-eldritch-mind",
+    "5=warlock-fiendish-vigor",
+    "6=warlock-mask-of-many-faces",
+    "7=warlock-misty-visions",
+    "8=warlock-otherworldly-leap",
+    "9=warlock-devils-sight"
   ]
 }

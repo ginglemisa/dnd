@@ -293,7 +293,7 @@
       "additionalProperties": false,
       "required": ["name", "text"],
       "properties": {
-        "id": { "$ref": "feature.schema.json#/definitions/id", "description": "小節 ID（與能力 ID 共用、全職業唯一），有 actions 時必填；舊版已有的照抄。" },
+        "id": { "$ref": "feature.schema.json#/definitions/id", "description": "小節 ID（與能力 ID 共用、全職業唯一），有 actions 時必填；魔能祈喚（kind: invocations）的小節一律要寫，網站判斷特定祈喚用它（建置檢查），序號與 ID 的對應記在 class-id-baseline.json。舊版已有的照抄。" },
         "name": { "type": "string", "minLength": 1, "description": "小節名稱，例如「刃之魔契」。超魔法與魔能祈喚的名稱會寫進存檔（已選清單）與跑團偏好，不可改字。" },
         "prerequisite": { "type": "string", "minLength": 1, "description": "先決條件，顯示為標題後的「（先決條件：…）」，例如「契術師等級 5+，刃之魔契祈喚」。" },
         "detail": { "type": "string", "minLength": 1, "description": "接在名稱後的標題文字（沒有先決條件時），例如超魔法的「－消耗：1 術法點」。" },
@@ -310,6 +310,28 @@
             "use": { "enum": ["at-will", "once"], "description": "at-will：隨意施放，不耗法術位；once：每次長休可免費施放 1 次。" }
           }
         },
+        "requires": { "$ref": "feature.schema.json#/definitions/id", "description": "魔能祈喚（kind: invocations）的先決祈喚：同一份附錄另一個小節的 id。網站依此判斷能不能勾、勾了是否生效（沒勾那個祈喚時不能勾；已勾的保留並標「先決條件不符・不生效」）。prerequisite 文字須含「「那個祈喚的名稱」」（建置檢查）。" },
+        "grants": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "description": "魔能祈喚（kind: invocations）勾了而且生效時固定獲得的效果，鍵與形狀照自訂內容的給予（規劃第 20.2 節），網站當成「名稱（魔能祈喚）」的效果來源（getActiveEffectSources()）。",
+          "properties": {
+            "darkvision": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5, "description": "黑暗視覺（呎），和種族、給予、魔法物品取最大。" },
+            "advantage": { "$ref": "feature.schema.json#/definitions/advantage" },
+            "movement": {
+              "type": "object", "additionalProperties": false, "minProperties": 1,
+              "description": "移動方式（同專長 grants 的 movement）：跑團速度那一格的第二行與速度的計算說明。",
+              "properties": {
+                "swim": { "$ref": "feat.schema.json#/definitions/movementSpeed" },
+                "climb": { "$ref": "feat.schema.json#/definitions/movementSpeed" },
+                "fly": { "$ref": "feat.schema.json#/definitions/movementSpeed" }
+              }
+            }
+          }
+        },
+        "summary": { "type": "string", "minLength": 1, "description": "跑團提示的一句話（魔能祈喚有 hint 時用；省略時用 text）。只顯示在跑團。" },
+        "hint": { "$ref": "feature.schema.json#/definitions/hint", "description": "魔能祈喚（kind: invocations）勾了而且生效時的跑團提示，標題為祈喚名稱，文字為 summary（沒有時為小節內文）。" },
         "text": { "$ref": "feature.schema.json#/definitions/text", "description": "內文（不可有表格）；「#### 標題」只輸出標題，不另包小節。" },
         "actions": {
           "type": "array",

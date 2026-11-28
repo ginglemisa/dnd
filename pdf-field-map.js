@@ -886,11 +886,12 @@
     return false;
   }
 
-  // 勾選中的苦痛魔爆（eldritch-invocation-<序號>-<次數>）與它套用的戲法（同 ID 加 -cantrip）。
+  // 勾選中而且生效的苦痛魔爆（eldritch-invocation-<序號>-<次數>）與它套用的戲法（同 ID 加 -cantrip）。
   function getAgonizingBlastCantripIds(state) {
+    const isEffective = getPdfInvocationEffectiveness(state);
     return new Set(Object.keys(state).flatMap((key) => {
-      const matched = key.match(/^(eldritch-invocation-\d+-\d+)-cantrip$/);
-      const spellId = matched && state[matched[1]] ? normalizeText(state[key]) : '';
+      const matched = key.match(/^(eldritch-invocation-(\d+)-\d+)-cantrip$/);
+      const spellId = matched && state[matched[1]] && isEffective(Number(matched[2])) ? normalizeText(state[key]) : '';
       return spellId ? [spellId] : [];
     }));
   }
@@ -1172,10 +1173,27 @@ function isWeaponRowEmpty(payload, slot) {
 
   // 魔能祈喚的名稱與順序讀契術師內容檔的附錄（kind: invocations）；勾選框 eldritch-invocation-<小節序號>-<第幾次>
   // 依小節順序編號（class-features-ui.js），可重複的祈喚沒有固定次數，數存檔裡勾了幾格。
+  // 內建祈喚是否生效（同角色卡 class-features-ui.js 的先決條件，規劃 21.21）：勾著、等級夠、先決祈喚（requires）也生效。
+  // 回傳 (序號) => boolean；先決條件不符的勾選保留在存檔，但 PDF 不印。
+  function getPdfInvocationEffectiveness(state) {
+    const parts = (getClassRules('warlock')?.appendix || []).find((item) => item.kind === 'invocations')?.parts || [];
+    const level = getSelectedLevelNumber(state?.level) || 0;
+    const isChecked = (index) => Object.keys(state).some((key) => new RegExp(`^eldritch-invocation-${index}-\\d+$`).test(key) && Boolean(state[key]));
+    const isEffective = (index, depth = 0) => {
+      const part = parts[index];
+      if (!part || !isChecked(index) || level < (part.level || 1)) return false;
+      if (!part.requires) return true;
+      return depth < 4 && isEffective(parts.findIndex((other) => other.id === part.requires), depth + 1);
+    };
+    return isEffective;
+  }
+
   function getSelectedEldritchInvocationNames(state) {
     const appendix = (getClassRules('warlock')?.appendix || []).find((item) => item.kind === 'invocations');
+    const isEffective = getPdfInvocationEffectiveness(state);
     const picks = [];
     (appendix?.parts || []).forEach((part, index) => {
+      if (!isEffective(index)) return;
       const slotPattern = new RegExp(`^eldritch-invocation-${index}-\\d+$`);
       const count = Object.keys(state).filter((key) => slotPattern.test(key) && Boolean(state[key])).length;
       if (count) picks.push(count > 1 ? `${part.name}×${count}` : part.name);

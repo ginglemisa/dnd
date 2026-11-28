@@ -12,7 +12,7 @@
   const isManual = () => globalScope.SpellManagement?.isManual() === true;
   const isWizard = () => document.getElementById("class")?.value === "wizard";
   const isTome = () => !isManual() && document.getElementById("class")?.value === "warlock"
-    && globalScope.hasWarlockInvocation?.("書之魔契");
+    && globalScope.hasWarlockInvocation?.("warlock-pact-of-the-tome");
   const wizardSpells = () => catalog().getAllSpells().filter(spell => isBookRing(spell.level)
     && catalog().getClassIds(spell.spellId).includes("wizard"));
   const management = () => globalScope.SpellManagement;

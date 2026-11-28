@@ -210,7 +210,7 @@
       name: part.name,
       descriptionId: part.id,
       plainLabel: true,
-      extra: action.source === "invocation" ? { invocation: part.name } : {}
+      extra: action.source === "invocation" ? { invocation: part.id } : {}
     }))));
     classActionRuleCache.set(className, { rules, subclassId, list });
     return list;
@@ -366,7 +366,7 @@
     return getClassActionRules("warlock").filter(rule => rule.source === "invocation" && rule.mode === mode).flatMap(rule => {
       if (getCharacterLevel() < rule.level || !hasSelectedEldritchInvocation(rule.invocation)) return [];
       if (rule.requiresInvocation && !hasSelectedEldritchInvocation(rule.requiresInvocation)) return [];
-      const invocation = eldritchInvocations.find(entry => entry.name === rule.invocation);
+      const invocation = eldritchInvocations.find(entry => entry.id === rule.invocation);
       if (!invocation) return [];
       return [{
         key: rule.key,
@@ -413,11 +413,10 @@
   }
 
 
-  function hasSelectedEldritchInvocation(invocationName) {
-    if (!invocationName) return true;
-    return Array.from(
-      document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]:checked")
-    ).some(input => input.dataset.invocationName === invocationName);
+  // invocationId：魔能祈喚小節的 ID（內容檔動作的 invocation／requiresInvocation）；勾著而且生效（先決條件符合）才算。
+  function hasSelectedEldritchInvocation(invocationId) {
+    if (!invocationId) return true;
+    return globalScope.hasWarlockInvocation?.(invocationId) === true;
   }
 
 

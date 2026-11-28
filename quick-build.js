@@ -1386,12 +1386,17 @@
     return SpellCatalog.getAllSpells(NO_USER_SPELLS).filter(spell => spell.level === (level === "cantrips" ? 0 : Number(level)) && SpellCatalog.getClassIds(spell.spellId).length && (!predicate || predicate(spell))).sort((a, b) => a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
   }
   // 魔能祈喚的內文與可選等級取自契術師內容檔的附錄（class-features-ui.js 的 eldritchInvocations）。
-  function getEldritchInvocation(label) {
-    return (typeof eldritchInvocations === "undefined" ? [] : eldritchInvocations).find(item => item.name === label) || null;
+  // 快速創角的選項 id（草稿記的值）加上「warlock-」就是職業內容檔的祈喚小節 ID。
+  function getInvocationContentId(optionId) {
+    return optionId ? `warlock-${optionId}` : "";
+  }
+  function getEldritchInvocation(optionId) {
+    const contentId = getInvocationContentId(optionId);
+    return (typeof eldritchInvocations === "undefined" ? [] : eldritchInvocations).find(item => item.id === contentId) || null;
   }
   function levelOneInvocationOptions() {
     return ELDRITCH_INVOCATION_OPTIONS.filter(option => {
-      const invocation = getEldritchInvocation(option.label);
+      const invocation = getEldritchInvocation(option.id);
       return Boolean(invocation) && !(invocation.minWarlockLevel > 1);
     });
   }
@@ -3233,8 +3238,8 @@
     }
     (levelOneContent.invocations || []).forEach(id => {
       const label = ELDRITCH_INVOCATION_OPTIONS.find(option => option.id === id)?.label || id;
-      const checkbox = [...document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]")]
-        .find(input => input.dataset.invocationName === label);
+      const checkbox = [...document.querySelectorAll("#eldritch-invocations-output input[data-invocation-id]")]
+        .find(input => input.dataset.invocationId === getInvocationContentId(id));
       if (!checkbox) mobileImportWarning(`魔能祈喚「${label}」：找不到角色卡選項`, warnings);
       else { checkbox.checked = true; dispatchMobileField(checkbox); }
     });
@@ -4235,7 +4240,7 @@
   }
 
   function invocationDetailFromClassFeatures(option) {
-    const invocation = getEldritchInvocation(option?.label);
+    const invocation = getEldritchInvocation(option?.id);
     return invocation ? classFeaturePlainText(`${invocation.name}\n${getFeatureChoiceSourceHtml(invocation)}`) : "";
   }
 

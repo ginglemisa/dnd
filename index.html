@@ -146,13 +146,13 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261128-class-options" defer></script>
-  <script src="character-rules.js?v=20261128-class-options" defer></script>
+  <script src="action-panel.js?v=20261128-invocation-structure" defer></script>
+  <script src="character-rules.js?v=20261128-invocation-structure" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261128-class-options" defer></script>
+  <script src="user-content.js?v=20261128-invocation-structure" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261128-subclass-options" defer></script>
+  <script src="tabletop-mode.js?v=20261128-invocation-structure" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261128-subclass-options" defer></script>
   <script src="tabletop-actions.js?v=20261128-class-options-2" defer></script>
@@ -160,8 +160,8 @@
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261126-weapon-definitions" defer></script>
-  <script src="spellbook.js?v=20261125-custom-spells" defer></script>
+  <script src="quick-build.js?v=20261128-invocation-ids" defer></script>
+  <script src="spellbook.js?v=20261128-invocation-ids" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
@@ -1614,9 +1614,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261125-custom-spells"></script>
-  <script src="feat-ui.js?v=20261126-feat-prerequisites-2"></script>
-  <script src="spell-sources.js?v=20261128-class-options"></script>
-  <script src="class-features-ui.js?v=20261128-class-options"></script>
+  <script src="feat-ui.js?v=20261128-invocation-structure"></script>
+  <script src="spell-sources.js?v=20261128-invocation-structure"></script>
+  <script src="class-features-ui.js?v=20261128-invocation-structure"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -4152,7 +4152,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261128-class-options"></script>
+<script src="pdf-launcher.js?v=20261128-invocation-structure"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -5003,7 +5003,7 @@ const LEGACY_PACT_DAMAGE_IDS = Object.freeze({ main: "mainHandPactDamage", off: 
 const LEGACY_PACT_DAMAGE_VALUES = Object.freeze({ "": "normal", 黯蝕: "necrotic", 心靈: "psychic", 光耀: "radiant" });
 
 function canUsePactWeapon() {
-  return document.getElementById("class")?.value === "warlock" && hasWarlockInvocation("刃之魔契");
+  return document.getElementById("class")?.value === "warlock" && hasWarlockInvocation("warlock-pact-of-the-blade");
 }
 
 function getPactWeaponHandWeapon(hand) {
@@ -5233,7 +5233,7 @@ function syncWeaponDamageTypeControls() {
     const handSelect = document.getElementById(config.selectId);
     if (thrownControl) thrownControl.hidden = !(handSelect && !handSelect.disabled && handSelect.value === IMPROVISED_WEAPON_NAME);
   });
-  const blade = document.querySelector('#eldritch-invocations-output input[data-invocation-name="刃之魔契"]');
+  const blade = document.querySelector('#eldritch-invocations-output input[data-invocation-id="warlock-pact-of-the-blade"]');
   mountWeaponDamageTypePicker(blade?.closest(".feature-choice-card"), "pact", pactAvailable);
   mountWeaponDamageTypePicker(document.querySelector('#classFeatures [data-feature-id="monk-empowered-strikes"]'), "monk", isMonkUnarmedDamageChoiceAvailable());
   document.querySelectorAll("select[data-weapon-damage-type-choice]").forEach(syncWeaponDamageTypeSelect);
@@ -7161,7 +7161,7 @@ function collectStateObject(options = {}) {
     data[`${area.key}-count`] = area.getCount();
   });
   data.__pactTomeSpellSelection = getPactTomeSpellSelection();
-  data.__pactTomeInvocationSelected = pactTomeInvocationRemembered || hasWarlockInvocation("書之魔契");
+  data.__pactTomeInvocationSelected = pactTomeInvocationRemembered || hasWarlockInvocation("warlock-pact-of-the-tome");
   data.__wizardSpellbook = window.Spellbook?.getState() || { version: 1, spellIds: [] };
   data.__bardMagicalDiscoverySelection = getBardMagicalDiscoverySelection();
   data.__classFeatureCantrips = window.SpellManagement?.collectClassFeatureCantrips() || {};

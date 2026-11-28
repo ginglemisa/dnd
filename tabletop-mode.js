@@ -391,7 +391,7 @@
       spellId: entry.spellId,
       className: typeof document !== "undefined" ? document.getElementById("class")?.value : "",
       characterLevel: typeof document !== "undefined" ? Number(document.getElementById("level")?.value) : 0,
-      selected: globalScope.hasWarlockInvocation?.("邪魔活力")
+      selected: globalScope.hasWarlockInvocation?.("warlock-fiendish-vigor")
     });
   }
 
@@ -2465,7 +2465,7 @@
     return globalScope.formatEffectSourceLabel ? globalScope.formatEffectSourceLabel({ kind, label }) : String(label ?? "");
   }
 
-  // 黑暗視覺取種族、魔鬼視界、給予與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；來源寫在後面：
+  // 黑暗視覺取種族、給予（含魔鬼視界等內建祈喚）與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；來源寫在後面：
   // 只有一個來源時寫名稱，多個時寫「取最大：矮人（種族）120 呎、夜行者（專長）60 呎」。
   function getDarkvisionEntry() {
     const beast = getDruidForm();
@@ -2476,11 +2476,8 @@
     const racialRange = globalScope.getRaceChoiceOption?.(race, getSelectedRaceChoice())?.darkvision
       ?? globalScope.getRaceRules?.(race)?.darkvision ?? 0;
     if (racialRange) sources.push({ value: racialRange, label: formatSourceLabel("race", globalScope.getRaceRules?.(race)?.name || race) });
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-    const hasDevilsSight = document.getElementById("class")?.value === "warlock"
-      && characterLevel >= 2
-      && Boolean(globalScope.hasWarlockInvocation?.("魔鬼視界"));
-    if (hasDevilsSight) sources.push({ value: 120, label: "魔鬼視界（魔能祈喚）" });
+    // 魔鬼視界的 120 呎是內容檔祈喚的 grants（效果來源「魔鬼視界（魔能祈喚）」）；「魔法黑暗」那句詞彙表沒有，看祈喚 ID。
+    const hasDevilsSight = Boolean(globalScope.hasWarlockInvocation?.("warlock-devils-sight"));
     sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision") || []));
     (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === formatSourceLabel("item", hint.label)))
       .forEach(hint => sources.push({ value: hint.darkvision, label: formatSourceLabel("item", hint.label) }));
@@ -2503,7 +2500,7 @@
     const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
     const hasWitchSight = document.getElementById("class")?.value === "warlock"
       && characterLevel >= 15
-      && Boolean(globalScope.hasWarlockInvocation?.("洞幽燭微"));
+      && Boolean(globalScope.hasWarlockInvocation?.("warlock-witch-sight"));
     return hasWitchSight ? { label: "真實視覺", value: "30 呎" } : null;
   }
 
@@ -2653,7 +2650,11 @@
       });
       return hints.map(({ label, descriptionId, hint }) => getClassOverviewEntry(label, selectedClass, descriptionId,
         { group: getHintGroupKey(hint.group), ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) }));
-    }).filter(Boolean);
+    }).concat((globalScope.getEffectiveBuiltinInvocations?.() || []).filter(invocation => invocation.hint?.panels.includes(panel))
+      // 內建魔能祈喚（勾著而且生效）的 hint：標題為祈喚名稱，文字為小節的 summary（class-features-ui.js）。
+      .map(invocation => getClassOverviewEntry(invocation.name, "warlock", invocation.id,
+        { group: getHintGroupKey(invocation.hint.group), ...(invocation.hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) })))
+      .filter(Boolean);
   }
 
   // 角色目前職業（含子職）在此等級已取得的能力，依職業內容檔的能力 ID 判斷，不讀職業頁標題。
