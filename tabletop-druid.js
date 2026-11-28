@@ -880,13 +880,14 @@
     scheduled = requestAnimationFrame(() => { scheduled = 0; render(); });
   }
 
-  // 行動頁「荒野形態」選項的規則說明（職業內容檔的跑團段落）：條列轉成清單，「變形規則」加粗。
+  // 行動頁「荒野形態」選項的規則說明（職業內容檔的跑團段落）：條列（ActionPanel.LIST_BULLET 開頭）轉成清單，「變形規則」加粗。
   function renderShapeDescription(target, description) {
     target.classList.add("druid-shape-description");
+    const bullet = globalScope.ActionPanel.LIST_BULLET;
     for (const block of String(description).split(/\n\n+/)) {
-      if (block.startsWith("- ")) {
+      if (block.startsWith(bullet)) {
         const list = el("ul");
-        block.split("\n").forEach(line => list.appendChild(el("li", line.replace(/^- /, ""))));
+        block.split("\n").forEach(line => list.appendChild(el("li", line.startsWith(bullet) ? line.slice(bullet.length) : line)));
         target.appendChild(list);
       } else {
         const paragraph = el("p");

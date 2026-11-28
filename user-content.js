@@ -5013,7 +5013,7 @@
 
   /**
    * 跑團顯示子職能力的說明或摘要（action-panel.js 讀 classTabletopText 時遇到 data-user-text）：
-   * 給予選的值填入這項能力選的值，{感知} 這類名稱數值填空（角色目前的數值）；回傳純文字（清單項目以「- 」開頭，段落換行）。
+   * 給予選的值填入這項能力選的值，{感知} 這類名稱數值填空（角色目前的數值）；回傳純文字（清單項目以 ActionPanel.LIST_BULLET 開頭，段落換行）。
    */
   // 選項清單（4c）：說明後面接生效的選項。總覽（overview: true，一句話提醒）：單選組接選項說明（標題由 getSubclassFeatureLabel 接選項名稱），
   // 從清單選 N 項只接名稱；按鈕說明：「已選：」清單列出每個選項的名稱與說明。
@@ -5023,13 +5023,14 @@
     const context = contextForSubclass(found?.subclass);
     const values = getUserTextValues(context);
     const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), values, context);
-    const lines = textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? "- " : ""}${plainInline(block.text)}`);
+    const bullet = globalScope.ActionPanel.LIST_BULLET;
+    const lines = textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? bullet : ""}${plainInline(block.text)}`);
     const chosen = found?.feature.optionSet
       ? effectiveSubclassOptions(subclassOptionState(found.subclass, found.feature, featureId, characterClassLevel(found.subclass.class))) : [];
     if (chosen.length) {
       if (overview && found.feature.optionSet.mode === "single") lines.push(plainTextOf(optionFillText(chosen[0].item, values, context)));
       else if (overview) lines.push(`已選：${chosen.map(entry => entry.item.name).join("、")}。`);
-      else lines.push("", "已選：", ...chosen.map(entry => `- ${entry.item.name}：${plainTextOf(optionFillText(entry.item, values, context))}`));
+      else lines.push("", "已選：", ...chosen.map(entry => `${bullet}${entry.item.name}：${plainTextOf(optionFillText(entry.item, values, context))}`));
     }
     return lines.join("\n");
   }
