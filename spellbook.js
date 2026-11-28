@@ -446,7 +446,7 @@
         const name = node("button", "spell-picker-name");
         name.type = "button";
         name.dataset.spellId = spell.spellId;
-        name.append(node("span", "", `${spell.nameZh || catalog().getMissingSpellLabel(spell.spellId)}${spell.source === "user" ? "(自創)" : ""}${catalog().isRitual(spell) ? "*" : ""}`));
+        name.append(node("span", "", `${spell.source === "user" ? globalScope.formatUserContentName(spell.nameZh) : spell.nameZh || catalog().getMissingSpellLabel(spell.spellId)}${catalog().isRitual(spell) ? "*" : ""}`));
         if (spell.nameEn) name.appendChild(node("small", "", spell.nameEn));
         name.setAttribute("aria-label", `閱讀${spell.nameZh || spell.spellId}`);
         name.addEventListener("click", () => openReadOnly(spell.spellId, name));
@@ -900,12 +900,8 @@
       const empty = node("option", "", "請選擇法術");
       empty.value = "";
       select.appendChild(empty);
-      catalog().getAllSpells().filter(spell => spell.level === level && catalog().getClassIds(spell.spellId).length
-        && (!level || catalog().isRitual(spell))).forEach(spell => {
-        const option = node("option", "", catalog().getDisplayName(spell.spellId));
-        option.value = spell.spellId;
-        select.appendChild(option);
-      });
+      select.insertAdjacentHTML("beforeend", globalScope.spellOptionsHtml(catalog().getAllSpells().filter(spell => spell.level === level
+        && catalog().getClassIds(spell.spellId).length && (!level || catalog().isRitual(spell)))));
       select.value = (level ? initial.rituals?.[index - 3] : initial.cantrips?.[index]) || "";
       label.appendChild(select);
       body.appendChild(label);

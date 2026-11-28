@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261128-font-of-magic">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261128-user-tag">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -144,24 +144,24 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261125-custom-spells" defer></script>
+  <script src="spell-list.js?v=20261128-user-tag" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-font-of-magic" defer></script>
-  <script src="character-rules.js?v=20261128-invocation-structure" defer></script>
+  <script src="character-rules.js?v=20261128-user-tag" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261128-list-bullet" defer></script>
+  <script src="custom-background.js?v=20261128-user-tag" defer></script>
+  <script src="user-content.js?v=20261128-user-tag" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-druid.js?v=20261128-list-bullet" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
-  <script src="tabletop-actions.js?v=20261128-font-of-magic-3" defer></script>
+  <script src="tabletop-actions.js?v=20261128-user-tag" defer></script>
   <script src="tabletop-custom-spells.js?v=20261126-fill-values" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
   <script src="quick-build.js?v=20261128-language-list" defer></script>
-  <script src="spellbook.js?v=20261128-invocation-ids" defer></script>
+  <script src="spellbook.js?v=20261128-user-tag" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
@@ -735,7 +735,7 @@
           <option value="seeker">孤芳(擴充)</option>
           <option value="salvager">拾荒客(擴充)</option>
           <option value="storyteller">說書人(擴充)</option>
-          <option value="custom">自訂</option>
+          <optgroup label="自創背景"><option value="custom">自訂</option></optgroup>
         </select>
       </div>
       <button type="button" id="custom-background-edit" class="custom-background-edit" aria-haspopup="dialog" hidden>修改背景</button>
@@ -1589,10 +1589,10 @@
 
   </div>
 
-  <script src="sheet-utils.js?v=20261128-language-list"></script>
-  <script src="feat-ui.js?v=20261128-invocation-structure"></script>
-  <script src="spell-sources.js?v=20261128-invocation-structure"></script>
-  <script src="class-features-ui.js?v=20261128-invocation-prereq"></script>
+  <script src="sheet-utils.js?v=20261128-user-tag"></script>
+  <script src="feat-ui.js?v=20261128-user-tag"></script>
+  <script src="spell-sources.js?v=20261128-user-tag"></script>
+  <script src="class-features-ui.js?v=20261128-user-tag"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3482,11 +3482,11 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   globalThis.shield = globalThis.shield || [];
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
-<script src="search.js?v=20261126-equipment-yaml" defer></script>
-<script src="equipment-shop.js?v=20261126-equipment-yaml" defer></script>
+<script src="search.js?v=20261128-user-tag" defer></script>
+<script src="equipment-shop.js?v=20261128-user-tag" defer></script>
 <script src="inventory.js?v=20261126-equipment-yaml" defer></script>
 <script src="inventory-ui.js?v=20261126-equipment-yaml" defer></script>
-<script src="magic-item-shop.js?v=20261126-equipment-yaml" defer></script>
+<script src="magic-item-shop.js?v=20261128-user-tag" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。

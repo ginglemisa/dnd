@@ -2163,7 +2163,12 @@ button.user-name-chip {
   display: contents;
 }
 
-/* 職業頁的自訂子職段落：標題後的「自訂」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。 */
+/* 職業頁的自訂子職段落：標題後的「自創」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。
+   「自創」小標（職業頁段落、祈喚／超魔法卡片與摘要、跑團超魔法）只在分享頁顯示（規劃 21.24），一般頁面只寫名稱。 */
+:root:not(.is-share-mode) .content-user-tag {
+  display: none;
+}
+
 .content-user-tag {
   display: inline-flex;
   align-items: center;

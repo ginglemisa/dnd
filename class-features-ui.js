@@ -37,7 +37,7 @@ function syncLevelOptions() {
   rebuild(document.getElementById("lifedicen"), 0);
 }
 
-// 子職選單（#subclass，存進角色資料）：選項為目前職業內容檔的子職（預設子職在前，自訂子職接在後面、文字「名稱(自訂)」）；
+// 子職選單（#subclass，存進角色資料）：選項為目前職業內容檔的子職（預設子職在前，自創子職收進最後一組「自創子職」、只寫名稱）；
 // 目前值不屬於此職業時改為預設子職。只有一個子職時鎖定（選單照常顯示，見 updateClassFeatureOptionVisibility）；
 // 分享模式由 lockShareModeIdentitySelects() 鎖定（data-share-locked）。
 // 找不到的自訂子職（規劃 15.5）：值是 user-sc-…、這台裝置的內容庫沒有它時保留原值，多一個停用的「找不到的自訂子職」選項並選著它
@@ -58,14 +58,15 @@ function syncSubclassOptions() {
     delete select.dataset.missingClass;
   }
   const missing = select.dataset.missingSubclass && !ids.includes(select.dataset.missingSubclass) ? select.dataset.missingSubclass : "";
-  const optionText = subclass => subclass.source === "user" ? window.formatContentSourceName?.(subclass.name, "user") || `${subclass.name}(自訂)` : subclass.name;
-  const wanted = [...subclasses.map(subclass => [subclass.id, optionText(subclass)]), ...(missing ? [[missing, MISSING_SUBCLASS_LABEL]] : [])];
-  if (Array.from(select.options, option => `${option.value}\u0000${option.textContent}`).join("\u0001") !== wanted.map(([value, text]) => `${value}\u0000${text}`).join("\u0001")) {
-    select.replaceChildren(...wanted.map(([value, text]) => {
-      const option = new Option(text, value);
-      if (value === missing) option.disabled = true;
-      return option;
-    }));
+  // 自創子職收進最後一組「自創子職」、只寫名稱（分享頁加「(自創)」）；找不到的那個接在最後。
+  const wanted = [...subclasses.map(subclass => subclass.source === "user"
+    ? { value: subclass.id, label: window.formatUserContentName?.(subclass.name) || subclass.name, user: true }
+    : { value: subclass.id, label: subclass.name }), ...(missing ? [{ value: missing, label: MISSING_SUBCLASS_LABEL, disabled: true }] : [])];
+  const optionKey = option => `${option.value}\u0000${option.label}\u0000${option.user ? 1 : 0}`;
+  const currentKeys = Array.from(select.options, option => optionKey({ value: option.value, label: option.textContent, user: option.parentElement?.tagName === "OPTGROUP" }));
+  if (currentKeys.join("\u0001") !== wanted.map(optionKey).join("\u0001")) {
+    select.replaceChildren();
+    appendUserGroupedOptions(select, wanted, "subclass");
   }
   if (missing) select.value = missing;
   else {
@@ -623,8 +624,7 @@ function syncAgonizingBlastSelections(options = {}) {
       && SpellCatalog.getCastMetadata(spell.spellId)?.outcomes?.some(outcome => outcome.kind === "damage"));
     selects.forEach(select => {
       const previous = select.value;
-      select.innerHTML = '<option value="">--選擇契術師傷害戲法--</option>' + spells.map(spell =>
-        `<option value="${escapeHtml(spell.spellId)}">${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`).join("");
+      select.innerHTML = '<option value="">--選擇契術師傷害戲法--</option>' + spellOptionsHtml(spells);
       select.value = previous;
     });
     return;
@@ -646,9 +646,7 @@ function syncAgonizingBlastSelections(options = {}) {
     if (nextValue) accepted.add(nextValue);
     select.disabled = !active;
     select.setAttribute("aria-disabled", String(!active));
-    select.innerHTML = `<option value="">--選擇契術師傷害戲法--</option>${eligible.map(spell => (
-      `<option value="${escapeHtml(spell.spellId)}">${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
-    )).join("")}`;
+    select.innerHTML = `<option value="">--選擇契術師傷害戲法--</option>${spellOptionsHtml(eligible)}`;
     if (retained && nextValue && !Array.from(select.options).some(option => option.value === nextValue)) {
       select.appendChild(new Option(SpellCatalog.getDisplayName?.(nextValue) || nextValue, nextValue));
     }
@@ -1876,9 +1874,7 @@ function createClassFeatureAdditionalChoices(content) {
             getOptions: () => {
               const chosen = window.SpellManagement.collectClassFeatureCantrips();
               const others = new Set(keys.filter(other => other !== key).map(other => chosen[other]).filter(Boolean));
-              return '<option value="">-- 請選擇戲法 --</option>' + getClassSpells(spellClass, "cantrips").map(spell =>
-                `<option value="${escapeHtml(spell.spellId)}"${others.has(spell.spellId) ? " disabled" : ""}>${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
-              ).join("");
+              return '<option value="">-- 請選擇戲法 --</option>' + spellOptionsHtml(getClassSpells(spellClass, "cantrips"), spell => others.has(spell.spellId));
             }
           };
         }));
@@ -1903,9 +1899,7 @@ function createClassFeatureAdditionalChoices(content) {
             const stale = current && !candidates.some(spell => spell.spellId === current) && SpellCatalog.getSpell(current)
               ? `<option value="${escapeHtml(current)}">${escapeHtml(SpellCatalog.getDisplayName(current))}（不符合條件）</option>` : "";
             const placeholder = candidates.length ? "-- 請選擇法術 --" : choice.from === "spellbook" ? "-- 法術書沒有符合的法術 --" : "-- 沒有符合的法術 --";
-            return `<option value="">${placeholder}</option>${stale}` + candidates.map(spell =>
-              `<option value="${escapeHtml(spell.spellId)}"${others.has(spell.spellId) ? " disabled" : ""}>${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
-            ).join("");
+            return `<option value="">${placeholder}</option>${stale}` + spellOptionsHtml(candidates, spell => others.has(spell.spellId));
           }
         };
       }));

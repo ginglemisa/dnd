@@ -88,6 +88,44 @@ function keepMissingCustomSpellOption(select, value) {
   return true;
 }
 
+// 下拉選單裡的自創作品（規劃 21.24）：options 是 [{ value, label, user?, disabled? }]，user 為 true 的照原順序收進最後一組
+// 原生 <optgroup>（組名 getUserContentGroupLabel(kind)，例如「自創專長」），其他照原順序在前面；選好後欄位只顯示選項文字。
+// HTML 版給用字串重畫的選單，appendUserGroupedOptions 給用元素加的選單；clearSelectOptions 連空的 optgroup 一起拿掉。
+function userGroupedOptionsHtml(options, kind) {
+  const optionHtml = option => `<option value="${escapeHtml(option.value)}"${option.disabled ? " disabled" : ""}>${escapeHtml(option.label)}</option>`;
+  const builtIn = options.filter(option => !option.user).map(optionHtml).join("");
+  const user = options.filter(option => option.user);
+  if (!user.length) return builtIn;
+  const label = window.getUserContentGroupLabel?.(kind) || "自創";
+  return `${builtIn}<optgroup label="${escapeHtml(label)}" data-user-content-group="${escapeHtml(kind)}">${user.map(optionHtml).join("")}</optgroup>`;
+}
+function appendUserGroupedOptions(select, options, kind) {
+  const create = option => {
+    const element = new Option(option.label, option.value);
+    if (option.disabled) element.disabled = true;
+    return element;
+  };
+  options.filter(option => !option.user).forEach(option => select.appendChild(create(option)));
+  const user = options.filter(option => option.user);
+  if (!user.length) return;
+  const group = document.createElement("optgroup");
+  group.label = window.getUserContentGroupLabel?.(kind) || "自創";
+  group.dataset.userContentGroup = kind;
+  user.forEach(option => group.appendChild(create(option)));
+  select.appendChild(group);
+}
+// 法術選單的選項（SpellCatalog 的法術物件）：名稱用 getDisplayName，自創法術收進最後一組「自創法術」；isDisabled(spell) 為 true 的停用。
+function spellOptionsHtml(spells, isDisabled = () => false) {
+  return userGroupedOptionsHtml(spells.map(spell => ({
+    value: spell.spellId, label: window.SpellCatalog?.getDisplayName?.(spell.spellId) || spell.nameZh || spell.spellId,
+    ...(spell.source === "user" ? { user: true } : {}), ...(isDisabled(spell) ? { disabled: true } : {})
+  })), "spell");
+}
+function clearSelectOptions(select, keep = 0) {
+  Array.from(select.options).slice(keep).forEach(option => option.remove());
+  select.querySelectorAll("optgroup").forEach(group => { if (!group.children.length) group.remove(); });
+}
+
 // ✅ 簡單防 XSS：把純文字安全地放進 innerHTML
 function escapeHtml(s) {
   return String(s)

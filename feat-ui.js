@@ -7,9 +7,10 @@
  * - 魔法學徒子選項與衍生法術在 spell-sources.js。
  * - 只放函式與狀態宣告，不在頂層執行任何初始化。
  */
-// 專長選單的選項（專長 ID 與選單文字），依專長選單順序；filter 以專長規則篩選。
+// 專長選單的選項（專長 ID 與選單文字），依專長選單順序；filter 以專長規則篩選。自創專長帶 user，畫選單時收進最後一組「自創專長」。
 function getFeatMenuOptions(filter = () => true) {
-  return Object.entries(window.getAllFeatRules?.() || {}).filter(([, rule]) => filter(rule)).map(([id]) => ({ value: id, label: window.getFeatText(id).label }));
+  return Object.entries(window.getAllFeatRules?.() || {}).filter(([, rule]) => filter(rule))
+    .map(([id, rule]) => ({ value: id, label: window.getFeatText(id).label, ...(rule.source === "user" ? { user: true } : {}) }));
 }
 
 // 傳奇恩惠（type: epic）角色等級未達門檻（19 級）時，不列在自動與自行管理的專長選單上（自行管理連「傳奇恩惠」分類也不列）；
@@ -28,8 +29,7 @@ const isFeatHiddenFromMenu = (featId, keepValue = "") => featId !== keepValue &&
 
 function getFeatOptionsHtml(keepValue = "") {
   return `<option value="">-- 請選擇 --</option>` +
-    getFeatMenuOptions().filter(opt => !isFeatHiddenFromMenu(opt.value, keepValue))
-      .map(opt => `<option value="${escapeHtml(opt.value)}">${escapeHtml(opt.label)}</option>`).join("");
+    userGroupedOptionsHtml(getFeatMenuOptions().filter(opt => !isFeatHiddenFromMenu(opt.value, keepValue)), "feat");
 }
 
 function isManualFeatManagementEnabled() {
@@ -144,10 +144,10 @@ function syncManualFeatCategoryOptions(row) {
 // 自行管理的專長選單只列該分類的專長，選項不加類別字樣；「其他」只有列上的舊專長名稱（由 restoreFeatSelectValue 加入）。
 function getManualFeatOptionsHtml(category, keepValue = "") {
   if (!category) return '<option value="">請先選擇分類</option>';
-  return '<option value="">-- 請選擇 --</option>' + Object.entries(window.getAllFeatRules?.() || {})
+  return '<option value="">-- 請選擇 --</option>' + userGroupedOptionsHtml(Object.entries(window.getAllFeatRules?.() || {})
     .filter(([id, rule]) => rule.type === category && !isFeatHiddenFromMenu(id, keepValue))
-    // 擴充與角色卡上的自訂專長都在名稱後面標來源：「名稱(擴充)」「名稱(自訂)」。
-    .map(([id, rule]) => `<option value="${escapeHtml(id)}">${escapeHtml(window.formatContentSourceName(window.getFeatName(id), rule.source))}</option>`).join("");
+    // 擴充專長在名稱後面標「(擴充)」；自創專長收進最後一組「自創專長」，只寫名稱（分享頁才加「(自創)」）。
+    .map(([id, rule]) => ({ value: id, label: window.formatContentSourceName(window.getFeatName(id), rule.source), ...(rule.source === "user" ? { user: true } : {}) })), "feat");
 }
 
 function collectFeatRowEntries(rows) {
@@ -478,8 +478,8 @@ function syncFeatChoiceSelectOptions(select, keepValue = select?.value || "", sp
   const desired = getFeatChoiceOptions(spec).filter(option => !isFeatHiddenFromMenu(option.value, keepValue));
   const current = Array.from(select.options).slice(1).map(option => option.value);
   if (current.length === desired.length && current.every((id, index) => id === desired[index].value)) return;
-  while (select.options.length > 1) select.remove(1);
-  desired.forEach(option => select.add(new Option(option.label, option.value)));
+  clearSelectOptions(select, 1);
+  appendUserGroupedOptions(select, desired, "feat");
   select.value = value;
 }
 

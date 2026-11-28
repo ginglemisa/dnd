@@ -1988,11 +1988,12 @@
   // 效果文字的 {豁免}、{抗性}、{優勢}（picksList 是空陣列時，玩家選的寫「［豁免］」）。
   const fillFeatGrants = (feat, text, picksList = []) => fillGrantNames(text, feat.grants, picksList);
 
+  // 副標「起源專長（先決條件）」；分享頁照舊在類別後標「・自創」（規劃 21.24：只有分享頁、選單分組與總覽標來源）。
   function featSubtitle(feat) {
     const type = globalScope.getFeatTypeLabel?.(feat.type);
-    const sourceLabel = globalScope.getContentSourceLabel?.("user") || "自訂";
+    const sourceLabel = globalScope.SHARE_MODE === true ? `・${globalScope.getContentSourceLabel?.("user") || "自創"}` : "";
     const prerequisite = prerequisiteText(feat);
-    return `${type?.full || ""}・${sourceLabel}${prerequisite ? `（${prerequisite}）` : ""}`;
+    return `${type?.full || ""}${sourceLabel}${prerequisite ? `（${prerequisite}）` : ""}`;
   }
 
   // 說明 HTML 與內容檔建置的結構相同（標題、副標，每個效果前空一段），由 DOM 序列化產生。
@@ -2074,19 +2075,19 @@
 
   function toFeatText(feat) {
     const type = globalScope.getFeatTypeLabel?.(feat.type);
-    const format = globalScope.formatContentSourceName || ((name, source, tags) => `${name}(${[...tags, "自訂"].join("・")})`);
+    const format = globalScope.formatContentSourceName || ((name, source, tags) => tags.length ? `${name}(${tags.join("・")})` : name);
     // 角色卡顯示的純文字（describe）先代入固定的值、玩家選的寫「［豁免］」；跑團按鈕的說明保留，顯示時才代入選的值（action-panel.js）。
     const effectsPlain = (options = {}) => feat.effects.map(effect => `${effect.name}：${effectPlain(options.describe
       ? { text: fillFeatGrants(feat, effect.text) } : effect, options)}`).join("\n\n");
     return {
       name: feat.name,
-      // 選單文字「名稱(類別・自訂)」，和擴充專長「名稱(類別・擴充)」同一種寫法（使用者決定）。
+      // 選單文字「名稱(類別)」（選單收進最後一組「自創專長」；分享頁是「名稱(類別・自創)」，規劃 21.24）。
       label: format(feat.name, "user", [type?.short].filter(Boolean)),
       html: renderFeatHtml(feat),
       plain: [feat.name, featSubtitle(feat), "", ...[["給予", grantsText(feat.grants, [], { abilityMax: abilityMaxForType(feat.type), compact: true })]]
         .filter(([, text]) => text).map(([label, text]) => `${label}：${text}`), effectsPlain({ describe: true })].join("\n"),
-      // PDF 專長欄只印「名稱（自訂）」（使用者決定）。
-      pdf: [`${feat.name}（${globalScope.getContentSourceLabel?.("user") || "自訂"}）`],
+      // PDF 專長欄只印名稱（規劃 21.24 推翻舊決定「名稱（自訂）」）。
+      pdf: [feat.name],
       // 跑團按鈕的說明：同名效果的內容；沒有同名效果時是全部效果。保留 {名稱}，跑團顯示時才代入（renderUserActionDescription）。
       actions: Object.fromEntries((feat.actions || []).map(action => {
         const effect = feat.effects.find(item => item.name === action.label);
@@ -3214,8 +3215,8 @@
     const builtin = Object.entries(globalScope.getAllFeatRules?.() || {}).filter(([, rules]) => rules.source !== "user");
     const groups = featTypes().map(type => [globalScope.getFeatTypeLabel?.(type)?.full || type,
       builtin.filter(([, rules]) => rules.type === type).map(([featId]) => [featId, globalScope.getFeatText?.(featId)?.label || featId])]);
-    groups.push(["自訂專長", state.feats.filter(feat => feat.id !== exceptId)
-      .map(feat => [feat.id, globalScope.getFeatText?.(feat.id)?.label || globalScope.formatContentSourceName?.(feat.name, "custom", [featTypeShort(feat.type)]) || feat.name])]);
+    groups.push([globalScope.getUserContentGroupLabel?.("feat") || "自創專長", state.feats.filter(feat => feat.id !== exceptId)
+      .map(feat => [feat.id, globalScope.getFeatText?.(feat.id)?.label || globalScope.formatContentSourceName?.(feat.name, "user", [featTypeShort(feat.type)]) || feat.name])]);
     groups.filter(([, options]) => options.length).forEach(([label, options]) => {
       const group = document.createElement("optgroup");
       group.label = label;
@@ -4859,7 +4860,7 @@
       section.dataset.userFeature = id;
       const title = document.createElement("h3");
       title.append(document.createTextNode(`等級 ${feature.level}：${feature.name}（${subclass.shortName}子職）`),
-        element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自訂"));
+        element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
       section.appendChild(title);
     }
     appendSubclassFeatureBody(section, feature, null, contextForSubclass(subclass, null));
@@ -7095,7 +7096,7 @@
       } else {
         heading.append(input, name);
       }
-      if (option) heading.appendChild(element("span", "content-user-tag", "自訂"));
+      if (option) heading.appendChild(element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
       if (entry && CLASS_OPTION_STATUS_TAGS[entry.status]) heading.appendChild(element("span", "user-subclass-option__tag", CLASS_OPTION_STATUS_TAGS[entry.status]));
       if (option && kind === "metamagic") heading.appendChild(element("span", "feature-choice-card__meta", `－消耗：${option.cost} 術法點`));
       const body = element("div", "feature-choice-card__body");
@@ -7133,7 +7134,7 @@
     options.forEach(option => {
       const article = element("article", "selection-summary-card user-class-option-summary");
       const head = element("div", "selection-summary-head");
-      head.append(element("strong", "selection-summary-title", option.name), element("span", "content-user-tag", "自訂"));
+      head.append(element("strong", "selection-summary-title", option.name), element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
       const body = element("div", "selection-summary-body");
       appendClassOptionBody(body, option, { summary: true });
       article.append(head, body);
@@ -7284,14 +7285,15 @@
     const catalog = globalScope.SpellCatalog;
     const spells = catalog?.getAllSpells?.() || [];
     const ringLabel = level => level === 0 ? "戲法" : `${level} 環`;
-    for (let level = 0; level <= 9; level += 1) {
-      const items = spells.filter(spell => spell.level === level);
-      if (!items.length) continue;
+    // 內建法術依環階分組，自創法術收進最後一組「自創法術」（規劃 21.24）。
+    const groups = Array.from({ length: 10 }, (_, level) => [ringLabel(level), spells.filter(spell => spell.level === level && spell.source !== "user")]);
+    groups.push([globalScope.getUserContentGroupLabel?.("spell") || "自創法術", spells.filter(spell => spell.source === "user")]);
+    groups.filter(([, items]) => items.length).forEach(([label, items]) => {
       const group = document.createElement("optgroup");
-      group.label = ringLabel(level);
-      items.forEach(spell => group.appendChild(new Option(`${catalog.getDisplayName?.(spell.spellId) || spell.nameZh}${spell.source === "user" ? "（自創）" : ""}`, spell.spellId)));
+      group.label = label;
+      items.forEach(spell => group.appendChild(new Option(catalog.getDisplayName?.(spell.spellId) || spell.nameZh, spell.spellId)));
       select.appendChild(group);
-    }
+    });
     if (value && !Array.from(select.options).some(option => option.value === value)) select.appendChild(new Option(isUserSpellId(value) ? "找不到的自創法術" : `找不到的法術「${value}」`, value));
     select.value = value || "";
     return select;
@@ -7344,10 +7346,15 @@
         draft.prereq?.level ? String(draft.prereq.level) : "");
       fields.prereqLevel.setAttribute("aria-label", "契術師等級");
       const reference = draft.prereq?.invocation || "";
-      const references = [["", "（不需要）"], ...builtinClassOptionNames("invocation").map(name => [name, name]),
-        ...classOptionsOfKind("invocation").filter(other => other.id !== existing?.id).map(other => [other.id, `${other.name}（自訂）`])];
-      if (reference && !references.some(([value]) => value === reference)) references.push([reference, isUserClassOptionId(reference) ? "找不到的自訂祈喚" : `找不到的祈喚「${reference}」`]);
+      // 其他自創祈喚收進最後一組「自創魔能祈喚」（規劃 21.24）；找不到的接在內建後面。
+      const references = [["", "（不需要）"], ...builtinClassOptionNames("invocation").map(name => [name, name])];
+      const userReferences = classOptionsOfKind("invocation").filter(other => other.id !== existing?.id).map(other => ({ value: other.id, label: other.name, user: true }));
+      if (reference && !references.some(([value]) => value === reference) && !userReferences.some(option => option.value === reference)) {
+        references.push([reference, isUserClassOptionId(reference) ? "找不到的自訂祈喚" : `找不到的祈喚「${reference}」`]);
+      }
       fields.prereqInvocation = selectInput("user-co-prereq-invocation", references, reference);
+      globalScope.appendUserGroupedOptions(fields.prereqInvocation, userReferences, "invocation");
+      fields.prereqInvocation.value = reference;
       fields.prereqInvocation.setAttribute("aria-label", "需要的祈喚");
       box.append(compactLine("契術師等級", fields.prereqLevel).line, compactLine("需要的祈喚", fields.prereqInvocation).line,
         element("p", "user-content-note", "不符合時職業頁不能勾；已經勾的保留，但標「不生效」。其他條件（例如「一個傷害戲法」）寫在說明裡。"));

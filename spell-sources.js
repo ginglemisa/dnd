@@ -126,9 +126,7 @@ function updateBardMagicalDiscoverySpellOptions(row, preferredSpellId = "") {
     ? getClassSpells(classValue, ringValue === "cantrips" ? "cantrips" : Number(ringValue))
     : [];
   const previousValue = preferredSpellId || spellSelect.value;
-  spellSelect.innerHTML = '<option value="">--法術名稱--</option>' + spells.map(spell => (
-    `<option value="${escapeHtml(spell.spellId)}">${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
-  )).join("");
+  spellSelect.innerHTML = '<option value="">--法術名稱--</option>' + spellOptionsHtml(spells);
   spellSelect.value = spells.some(spell => spell.spellId === previousValue) ? previousValue : "";
   keepMissingCustomSpellOption(spellSelect, previousValue);
   spellSelect.disabled = !classValue || !ringValue;
@@ -409,7 +407,7 @@ function getMagicInitiateSpellPlaceholder(field) {
   return "--法術--";
 }
 
-function renderSpellOptionsForMagicInitiate(classValue, level, placeholder, previousValue = "") { const spells=classValue?getClassSpells(classValue,level):[];return {html:'<option value="">'+escapeHtml(placeholder)+'</option>'+spells.map(spell=>'<option value="'+escapeHtml(spell.spellId)+'">'+escapeHtml(SpellCatalog.getDisplayName(spell.spellId))+'</option>').join(''),value:spells.some(spell=>spell.spellId===previousValue)?previousValue:""}; }
+function renderSpellOptionsForMagicInitiate(classValue, level, placeholder, previousValue = "") { const spells=classValue?getClassSpells(classValue,level):[];return {html:'<option value="">'+escapeHtml(placeholder)+'</option>'+spellOptionsHtml(spells),value:spells.some(spell=>spell.spellId===previousValue)?previousValue:""}; }
 
 function updateMagicInitiateSpellOptions(row) {
   const classValue = getMagicInitiateSelect(row, "class")?.value || "";

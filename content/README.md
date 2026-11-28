@@ -498,7 +498,7 @@ description: |
 - 背景選單是 `index.html` 的固定選項：新增或改名時須一併修改，選項文字為 `name`，有來源標籤時加「(標籤)」（例如「耕者(擴充)」）。選單與內容檔對不上時建置會失敗。
 - 建置檢查技能、工具與工具組、專長（須是起源專長）、法術列表的職業是否存在。
 - `npm run build` 產生根目錄的 `background-content.generated.js`：`backgroundRules` 是結構化規則（含 `source`），`backgroundText` 是組好的顯示文字。網站經 `character-rules.js` 的 `getBackgroundRules`、`getBackgroundText`、`getBackgroundSource` 讀取，不從顯示文字反推規則。
-- 自訂背景（`custom-background.js`）不是內容檔，存檔格式另訂；`getBackgroundRules("custom")` 會轉成同樣的規則結構，來源為 `custom`，來源標籤是「自訂」（和角色卡上的自訂專長相同；內容檔的 `extended` 才是「擴充」）。
+- 自訂背景（`custom-background.js`）不是內容檔，存檔格式另訂；`getBackgroundRules("custom")` 會轉成同樣的規則結構，來源為 `custom`，來源標籤是「自創」（和內容庫的作品相同，只在選單分組、分享頁與總覽出現；內容檔的 `extended` 才是「擴充」）。
 - 快速創角的背景卡片有自己的順序（`quick-build.js` 的 `BACKGROUND_ORDER`），新增背景時要加進去，也要在 `DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND` 補每個職業的預設屬性（回歸測試會檢查）；背景的起源專長要在 `ORIGIN_FEAT_BLURBS` 有一句簡介。
 
 ## 種族

@@ -1108,7 +1108,7 @@ async function verifyPdf(page, fieldsOnly) {
       pick(buildPdfFieldPayload(state))
     ];
   }), [["+3", "15"], ["+4", "30"], ["+3", "15"]], "PDF proficiency bonus and speed use the magic item options and reset afterwards");
-  // 自訂專長（user-content.js）：專長欄只印一行「名稱（自訂）」，職業特性的戰鬥風格印名稱，不印 user-feat- ID。
+  // 自訂專長（user-content.js）：專長欄只印一行名稱（規劃 21.24 起不加「自訂」），職業特性的戰鬥風格印名稱，不印 user-feat- ID。
   assert.deepEqual(await page.evaluate(() => {
     UserContent.replaceLibrary({ version: 1, feats: [
       { id: "user-feat-pdfgen01", name: "雙持防禦", type: "general", effects: [{ name: "格擋", text: "雙持武器時 AC +1，另有很長的說明。" }] },
@@ -1119,7 +1119,7 @@ async function verifyPdf(page, fieldsOnly) {
     } finally {
       UserContent.replaceLibrary(undefined);
     }
-  }), ["雙持防禦（自訂）旋風架式（自訂）", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name with 自訂 and names the custom fighting style");
+  }), ["雙持防禦旋風架式", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name and names the custom fighting style");
   await page.evaluate(() => {
     for (const key of ["derived-feat-human-origin", "derived-feat-lessons-1", "derived-feat-lessons-2", "derived-feat-fighter-level-4", "derived-feat-warlock-level-8", "feat-0"]) {
       if (!buildPdfFieldPayload({ [key]: "強韌體魄" }).feats1.includes("HP上限+等級×2")) throw new Error(`PDF feat source: ${key}`);
@@ -2752,9 +2752,10 @@ async function verifyCustomBackground(browser, url) {
     assert.equal(await page.locator('#point-buy-background option[value="custom"]').count(), 0);
     assert.equal(await editButton.isVisible(), true);
     assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂冒險");
-    assert.match(await page.locator("#backgroundFeatures").textContent(), /背景：自訂冒險\(自訂\)/u, "the custom background is tagged 自訂, like other player-written content");
-    assert.deepEqual(await page.evaluate(() => [formatContentSourceName("自訂冒險", "custom"), formatContentSourceName("耕者", "extended"), getContentSourceNotice("custom")]),
-      ["自訂冒險(自訂)", "耕者(擴充)", ""], "only built-in extended content keeps the 擴充 tag and notice");
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /背景：自訂冒險(?!\()/u, "the custom background shows only its name (規劃 21.24)");
+    assert.equal(await page.locator('#background option[value="custom"]').evaluate(option => option.parentElement.label), "自創背景", "the custom background sits in the last 自創背景 group");
+    assert.deepEqual(await page.evaluate(() => [formatContentSourceName("自訂冒險", "custom"), formatContentSourceName("耕者", "extended"), getContentSourceNotice("custom"), getContentSourceLabel("custom")]),
+      ["自訂冒險", "耕者(擴充)", "", "自創"], "only built-in extended content keeps the 擴充 tag and notice; player-written content is labelled 自創 only in menus' groups, share pages and the overview");
     assert.match(await page.locator("#backgroundFeatures").textContent(), /屬性：力量、敏捷、體質.*技能熟練：運動、隱匿/, "custom background lists use 、 while the saved format keeps commas");
     assert.equal(await page.locator('[data-feature-title="background"]').textContent(), "自訂冒險自訂背景", "custom background title uses its name and a fixed subtitle");
     assert.equal(await page.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${equipmentA}(B) 50 金幣`);
@@ -2833,7 +2834,7 @@ async function verifyCustomBackground(browser, url) {
       assert.equal(await shared.inputValue("#derived-feat-background"), "強韌體魄");
       assert.equal(await shared.inputValue("#tool-proficiency-0"), "里拉琴");
       assert.equal(await shared.locator('[data-variant="custom-background"]').count(), 0);
-      assert.equal(await shared.locator('#background option[value="custom"]').textContent(), "自訂冒險");
+      assert.equal(await shared.locator('#background option[value="custom"]').textContent(), "自訂冒險(自創)", "share pages write 自創 after the name (規劃 21.24)");
       assert.equal(await shared.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${equipmentA}(B) 50 金幣`);
       // Share mode opens the definition read-only: inspect, but never change it.
       assert.equal(await shared.locator("#custom-background-edit").textContent(), "查看背景");
@@ -8199,6 +8200,7 @@ async function verifyShareReadonlyMode(browser, url) {
       return [prefs.customActions.map(action => action.label), prefs.notes, Object.hasOwn(prefs, "customSpells"), UserContent.getSpells().map(spell => spell.nameZh)]; }),
       [["分享者動作"], "分享者筆記", false, ["分享自創"]], "the link's tabletop data and used custom spells replace local data on this page");
     assert.equal(await page.locator(`[data-spell-read="${shared.spellId}"]`).count() > 0, true, "shared custom spells show on the sheet");
+    assert.equal(await page.evaluate(id => SpellCatalog.getDisplayName(id), shared.spellId), "分享自創(自創)", "share pages write 自創 after custom names");
     // 自創法術能用不能改；自訂動作與筆記可改，但只留當頁。
     assert.deepEqual(await page.evaluate(id => [UserContent.saveSpell({}).reason, UserContent.removeSpell(id).reason], shared.spellId), ["locked", "locked"]);
     assert.equal(await page.evaluate(() => TabletopCustomSpells.openEditor()), false);
@@ -8378,10 +8380,10 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.deepEqual([rendered.title, rendered.titleChildren, rendered.images, rendered.xss], ["<i>夜行者</i>", 0, 0, undefined], "custom names and text never become markup");
     assert(rendered.text.includes(`·${USER_FEAT_XSS}`), "the HTML-looking line shows as a list item");
     assert.deepEqual(rendered.bold, ["夜視", "粗體"], "effect names and **bold** become <strong>");
-    assert.equal(rendered.subtitle, "起源專長・自訂");
+    assert.equal(rendered.subtitle, "起源專長");
     assert.match(await page.locator("#derived-feat-fighter-level-4-desc").textContent(), /雙持武器時 AC \+1，DC 8＋熟練加值＋敏捷調整值。/u,
       "names in a custom feat's text read as words on the sheet");
-    assert.equal(rendered.option, "<i>夜行者</i>(起源・自訂)");
+    assert.equal(rendered.option, "<i>夜行者</i>(起源)");
 
     // 不合格的自訂內容：任何一處超過上限或格式不對就整份拒絕。
     const rejected = await page.evaluate(() => {
@@ -8604,7 +8606,7 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.equal(await page.evaluate(key => dndStorage.getItem(key), libraryKey), libraryBefore, "a rejected import leaves the library untouched");
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(content), "a rejected import leaves the custom feats untouched");
 
-    // 和內建專長同名的自訂專長：匯入（解析＋寫進內容庫＋套用）照常成功，和內建的「警覺」並列，選單標「(通用・自訂)」。
+    // 和內建專長同名的自訂專長：匯入（解析＋寫進內容庫＋套用）照常成功，和內建的「警覺」並列，選單標「(通用)」、收在最後一組「自創專長」。
     assert.deepEqual(await page.evaluate(() => {
       const state = parseCharacterStateJson(JSON.stringify({ class: "fighter", level: "4", race: "human", background: "soldier",
         "feat-choice-fighter-level-4": "user-feat-alertdup",
@@ -8613,7 +8615,7 @@ async function verifyUserFeatPersistence(browser, url) {
       return [document.getElementById("feat-choice-fighter-level-4").value,
         document.querySelector('#derived-feat-fighter-level-4 option[value="user-feat-alertdup"]').textContent,
         document.querySelector('#derived-feat-fighter-level-4 option[value="警覺"]').textContent];
-    }), ["user-feat-alertdup", "警覺(通用・自訂)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
+    }), ["user-feat-alertdup", "警覺(通用)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
 
     // 兩套專長：自行管理那套選了自訂專長，存檔後兩套都帶得回。
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
@@ -8622,7 +8624,7 @@ async function verifyUserFeatPersistence(browser, url) {
     await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => [collectManagedFeatRows().map(row => row.value), document.getElementById("feat-choice-fighter-level-4").value,
       document.querySelector('#feat-0 option:checked').textContent]),
-      [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦(自訂)"], "both feat sets keep their custom feats");
+      [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦"], "both feat sets keep their custom feats");
 
     // 換到沒有 __userContent 的角色（例如快速創角的空白資料）：內容庫不動，自訂專長照樣在選單裡。
     const switched = await page.evaluate(() => {
@@ -8631,7 +8633,7 @@ async function verifyUserFeatPersistence(browser, url) {
       return { feats: UserContent.getState()?.feats.map(feat => feat.id), option: document.querySelector("#feat-0 option:checked").textContent,
         hasContent: Object.hasOwn(collectStateObject(), "__userContent") };
     });
-    assert.deepEqual(switched, { feats: content.feats.map(feat => feat.id), option: "雙持防禦(自訂)", hasContent: false },
+    assert.deepEqual(switched, { feats: content.feats.map(feat => feat.id), option: "雙持防禦", hasContent: false },
       "switching characters keeps the library");
     // 內容庫裡沒有的自訂專長（例如另一個分頁刪了）：舊值放「其他」並標（舊資料），不清掉。
     const missing = await page.evaluate(() => {
@@ -8687,7 +8689,7 @@ async function verifyUserSubclass(browser, url) {
     }));
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userSubclassCharacter());
     const first = await sheet();
-    assert.deepEqual([first.value, first.options, first.selectDisabled], ["user-sc-rustblad", [["champion", "勇士", false], ["user-sc-rustblad", "鏽紋劍士(自訂)", false]], false],
+    assert.deepEqual([first.value, first.options, first.selectDisabled], ["user-sc-rustblad", [["champion", "勇士", false], ["user-sc-rustblad", "鏽紋劍士", false]], false],
       "a custom subclass joins the select after the built-in one and unlocks it");
     assert.deepEqual(first.sections, ["等級 3：鏽紋刻印（鏽紋子職）自訂", "等級 7：鏽紋護壁（鏽紋子職）自訂"], "the class page shows the custom features up to the class level with the tag");
     assert.deepEqual(first.picks, [["user-sc-rustblad-f1-pick-resistances-1", "cold", "true"]], "the player pick is a transient mirror of __userContentPicks");
@@ -11221,9 +11223,9 @@ async function verifyUserFeatDialogs(browser, url) {
       ["雙持防禦", false], "saving the editor writes the device library, not the character");
     await closeManager();
 
-    // 選單：自訂專長排在通用專長最後，「名稱(類別・自訂)」；選了之後總覽寫「這個角色：使用中」、類別鎖住（使用位置的字樣在刪除確認檢查）。
+    // 選單：自訂專長排在通用專長最後，「名稱(類別)」（最後一組「自創專長」）；選了之後總覽寫「這個角色：使用中」、類別鎖住（使用位置的字樣在刪除確認檢查）。
     const featId = saved.id;
-    assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "雙持防禦(通用・自訂)");
+    assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "雙持防禦(通用)");
     await page.selectOption("#derived-feat-fighter-level-4", featId);
     assert.equal(await page.locator("#derived-feat-fighter-level-4-desc .feat-eligibility-warning").textContent(), "角色未達專長使用條件：敏捷未達 13。", "the dex prerequisite is checked and the warning names it");
     const rowLabel = await page.locator('#feats-area label[for="derived-feat-fighter-level-4"]').textContent();
@@ -11250,7 +11252,7 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.deepEqual(await page.evaluate(id => [document.getElementById("derived-feat-fighter-level-4").value,
       document.querySelector(`#derived-feat-fighter-level-4 option[value="${id}"]`).textContent,
       document.querySelector(`#feat-choice-fighter-level-4 option[value="${id}"]`).textContent], featId),
-      [featId, "雙持守護(通用・自訂)", "雙持守護(通用・自訂)"], "renaming refreshes every menu and keeps the selection");
+      [featId, "雙持守護(通用)", "雙持守護(通用)"], "renaming refreshes every menu and keeps the selection");
 
     // 條件改成護甲訓練（同一列換種類）：護甲下拉只在選了護甲訓練時顯示，屬性勾選框收起；說明副標跟著改。
     await openManager();
@@ -11268,7 +11270,7 @@ async function verifyUserFeatDialogs(browser, url) {
     const shieldCondition = { mode: "all", conditions: [{ kind: "armor", armor: "shield" }] };
     assert.deepEqual(await page.evaluate(id => [UserContent.getState().feats[0].prerequisite, getFeatRules(id).prerequisite,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent], featId),
-      [shieldCondition, shieldCondition, "通用專長・自訂（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
+      [shieldCondition, shieldCondition, "通用專長（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
 
     // 兩個以上條件：上方出現「全部符合／任一符合」；重複的條件擋下；移除到剩一個時切換收起（存成 all）。
     await openManager();
@@ -11288,7 +11290,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await closeManager();
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
-      [{ mode: "any", conditions: [{ kind: "armor", armor: "shield" }, { kind: "ability", abilities: ["str"] }] }, "通用專長・自訂（4 級以上；具盾牌訓練 或 力量 13+）"],
+      [{ mode: "any", conditions: [{ kind: "armor", armor: "shield" }, { kind: "ability", abilities: ["str"] }] }, "通用專長（4 級以上；具盾牌訓練 或 力量 13+）"],
       "an any-of prerequisite saves and reads with 或");
     await openManager();
     await manager.locator(".user-library-item__edit").click();
@@ -11326,7 +11328,7 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
     [{ mode: "all", conditions: [{ kind: "armor", armor: "shield" }, { kind: "feat", feat: "擒抱者" }, { kind: "martialWeapons" }] },
-      "通用專長・自訂（4 級以上；具盾牌訓練 且 具專長「擒抱者」 且 具軍用武器熟練）"], "both new conditions save and read in the subtitle");
+      "通用專長（4 級以上；具盾牌訓練 且 具專長「擒抱者」 且 具軍用武器熟練）"], "both new conditions save and read in the subtitle");
     // 選的自訂專長被刪掉：條件照留，下拉第一項寫「找不到的自訂專長（已刪除）」、紅框與提示；不改也能儲存。
     const libraryBefore = await page.evaluate(() => UserContent.getState());
     await page.evaluate(() => {
@@ -11344,7 +11346,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await closeManager();
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite.conditions,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
-    [[{ kind: "feat", feat: "user-feat-gone0000" }], "通用專長・自訂（4 級以上；具專長「找不到的自訂專長」）"], "saving keeps the missing reference");
+    [[{ kind: "feat", feat: "user-feat-gone0000" }], "通用專長（4 級以上；具專長「找不到的自訂專長」）"], "saving keeps the missing reference");
     // 刪除被別的自訂專長當先決條件的專長：確認視窗多一句是誰在用它。
     await page.evaluate(id => {
       const library = UserContent.getState();

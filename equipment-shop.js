@@ -282,11 +282,10 @@
       const item = items[Number(levelSelect.value)];
       const placeholder = createElement("option", "", "選擇法術…");
       placeholder.value = "";
-      spellSelect.replaceChildren(placeholder, ...getSpellOptions(item.spellLevel).map(spell => {
-        const option = createElement("option", "", spell.source === "user" ? `${spell.nameZh}(自創)` : spell.nameZh);
-        option.value = spell.spellId;
-        return option;
-      }));
+      // 自創法術收進最後一組「自創法術」（規劃 21.24）。
+      spellSelect.replaceChildren(placeholder);
+      window.appendUserGroupedOptions(spellSelect, getSpellOptions(item.spellLevel).map(spell => ({ value: spell.spellId,
+        label: spell.source === "user" ? window.formatUserContentName(spell.nameZh) : spell.nameZh, ...(spell.source === "user" ? { user: true } : {}) })), "spell");
       add.disabled = true;
     };
     levelSelect.addEventListener("change", renderSpellOptions);
