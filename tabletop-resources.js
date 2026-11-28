@@ -296,6 +296,30 @@
     return input;
   }
 
+  // 休息後改選的一個選項：勾選框＋名稱，說明在名稱下面（同一個 label，整塊都能點）。無障礙名稱只有選項名稱，說明接在 aria-describedby。
+  let restOptionSequence = 0;
+  function restOption(target, name, detail) {
+    const label = createElement("label", `tabletop-rest-check tabletop-rest-option${detail ? " tabletop-rest-option--detail" : ""}`);
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.dataset.stateTransient = "true";
+    const id = `tabletop-rest-option-${++restOptionSequence}`;
+    const text = createElement("span", "tabletop-rest-option__text");
+    const nameNode = createElement("span", "tabletop-rest-option__name", name);
+    nameNode.id = `${id}-name`;
+    input.setAttribute("aria-labelledby", nameNode.id);
+    text.appendChild(nameNode);
+    if (detail) {
+      const detailNode = createElement("span", "tabletop-rest-option-detail", detail);
+      detailNode.id = `${id}-detail`;
+      input.setAttribute("aria-describedby", detailNode.id);
+      text.appendChild(detailNode);
+    }
+    label.append(input, text);
+    target.appendChild(label);
+    return input;
+  }
+
   function restNumber(target, labelText, minimum) {
     const label = createElement("label", "app-dialog__number-field", labelText);
     const input = document.createElement("input");
@@ -368,11 +392,12 @@
           section.appendChild(select);
           return { key: group.key, read: () => select.value };
         }
+        // 選項：名稱與說明整塊是一個點擊範圍（說明對齊名稱、小一號灰字）。內建選項的說明以選項名稱開頭（跑團段落），先拿掉。
         const boxes = group.choices.map(choice => {
-          const input = restCheck(section, choice.label);
+          const detail = choice.detail.startsWith(choice.label)
+            ? choice.detail.slice(choice.label.length).replace(/^\s*[：:]\s*/, "") : choice.detail.trim();
+          const input = restOption(section, choice.label, detail);
           input.checked = choice.checked;
-          const detail = choice.detail.slice(choice.label.length).replace(/^\s*[：:]\s*/, "");
-          if (detail) section.appendChild(createElement("p", "tabletop-rest-option-detail", detail));
           return { id: choice.id, input };
         });
         for (const box of boxes) box.input.addEventListener("change", () => {

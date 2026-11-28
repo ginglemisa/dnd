@@ -503,11 +503,12 @@
     if (value !== null && String(value).trim()) element.textContent = String(value);
   }
 
-  function getTabletopBlockText(block, className) {
-    // 自訂子職能力的段落（user-content.js 掛上，data-user-text 是原文）：名稱與給予選的值在這時才代入。
+  function getTabletopBlockText(block, className, { overview = false } = {}) {
+    // 自訂子職能力的段落（user-content.js 掛上，data-user-text 是原文）：名稱與給予選的值在這時才代入；
+    // 有選項清單時接上選的選項（總覽是一句話提醒，按鈕說明列出每個選項）。
     const userText = block.querySelector?.("[data-user-text]");
     if (userText && globalScope.UserContent?.renderUserFeatureTabletopText) {
-      return globalScope.UserContent.renderUserFeatureTabletopText(userText.dataset.userFeature, userText.dataset.userText);
+      return globalScope.UserContent.renderUserFeatureTabletopText(userText.dataset.userFeature, userText.dataset.userText, { overview });
     }
     const copy = block.cloneNode(true);
     const context = getClassValueContext();
@@ -536,7 +537,7 @@
   function getClassOverviewDescription(className, descriptionId) {
     const block = getClassTextBlock(className, "summaries", descriptionId) || getClassTextBlock(className, "tabletop", descriptionId);
     if (!block) return "";
-    return getTabletopBlockText(block, className)
+    return getTabletopBlockText(block, className, { overview: true })
       .split("\n")
       .map(line => line.replace(/^- /u, "").trim())
       .filter(Boolean)

@@ -75,6 +75,12 @@ async function main() {
         toggle.checked = false;
         toggle.dispatchEvent(new Event("change", { bubbles: true }));
       };
+      const restOptionLibrary = () => ({ version: 1, subclasses: [{ id: "user-sc-restopt1", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 3,
+        features: [
+          { n: 1, level: 3, name: "鏽紋刻印", text: "說明", optionSet: { mode: "single", changeOn: "rest", itemSeq: 2, items: [{ n: 1, name: "灼鏽", text: "火。" }, { n: 2, name: "寒鏽", text: "冰。" }] } },
+          { n: 2, level: 3, name: "鏽紋冥想", text: "說明", optionSet: { mode: "single", changeOn: "longRest", itemSeq: 2,
+            items: [{ n: 1, name: "靜鏽", text: "靜。" }, { n: 2, name: "流鏽", text: "流。", grants: { advantage: ["運動"] } }] } },
+          { n: 3, level: 3, name: "鏽紋誓約", text: "說明", optionSet: { mode: "single", changeOn: "never", itemSeq: 2, items: [{ n: 1, name: "守護", text: "守。" }, { n: 2, name: "復仇", text: "仇。" }] } }] }] });
       const state = () => TabletopMode.collectState();
       const context = () => TabletopMode.getRestContext();
       const rest = (kind, choices = {}) => TabletopMode.commitRest(kind, choices, context().token);
@@ -171,6 +177,21 @@ async function main() {
       check(rest("shortRest").ok && TabletopMode.getBuiltInResourceSpent("user-sc-restsub1-f2-r") === 0, "custom subclass point pool: short rest restores all");
       subclassResources(7, { uses: { kind: "proficiency" }, recover: { short: 1 } }, { subclass: "champion" });
       check(!subclassSpec(), "another subclass has no custom subclass resource");
+      // 自訂子職的選項清單（4c）：「短休或長休後」兩種休息都能換、「長休後」只在長休、「選了就固定」不出現；換了存回 __userContentPicks。
+      UserContent.replaceLibrary(restOptionLibrary());
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", hp: "0", con: "14", subclass: "user-sc-restopt1",
+        __userContentPicks: { "user-sc-restopt1-f1": { options: ["user-sc-restopt1-f1-o1"] } } });
+      const userGroups = () => JSON.stringify(context().optionGroups.filter(group => group.type === "userOptions")
+        .map(group => [group.key.slice(-2), group.when, group.choices.map(choice => `${choice.label}${choice.checked ? "*" : ""}：${choice.detail}`).join("／")]));
+      check(userGroups() === JSON.stringify([["f1", "either", "灼鏽*：火。／寒鏽：冰。"], ["f2", "longRest", "靜鏽：靜。／流鏽：流。"]]), `custom subclass options join the rest choices: ${userGroups()}`);
+      const userPicks = () => JSON.stringify(collectStateObject().__userContentPicks);
+      check(!rest("shortRest", { options: { "user-sc-restopt1-f2": ["user-sc-restopt1-f2-o1"] } }).ok, "a long-rest option cannot change on a short rest");
+      check(!rest("shortRest", { options: { "user-sc-restopt1-f1": ["user-sc-restopt1-f1-o1", "user-sc-restopt1-f1-o2"] } }).ok, "one custom option per feature");
+      check(!rest("longRest", { options: { "user-sc-restopt1-f3": ["user-sc-restopt1-f3-o2"] } }).ok, "a fixed choice is not offered on a rest");
+      check(rest("shortRest", { options: { "user-sc-restopt1-f1": ["user-sc-restopt1-f1-o2"] } }).ok
+        && userPicks() === JSON.stringify({ "user-sc-restopt1-f1": { options: ["user-sc-restopt1-f1-o2"] } }), `a short rest replaces the custom option: ${userPicks()}`);
+      check(rest("longRest", { options: { "user-sc-restopt1-f2": ["user-sc-restopt1-f2-o2"] } }).ok && userPicks().includes("user-sc-restopt1-f2-o2")
+        && getActiveEffectSources().some(entry => entry.source.id === "user-sc-restopt1-f2-o2"), "a long rest picks the long-rest option and its grant applies");
       UserContent.replaceLibrary(undefined);
       // 內容檔專長的次數資源：道聽塗說（背景的起源專長，熟練加值次、短休不恢復）、生死之交（1 次、短休或長休都恢復）。
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "storyteller", hp: "0", con: "14",
@@ -619,6 +640,44 @@ async function main() {
     await page.keyboard.press("Escape");
     assert.equal(await page.locator("#lifedicen").inputValue(), "0", "closing after a roll retains committed dice");
     assert.equal(await page.locator('[data-rest="shortRest"]').evaluate(el => el === document.activeElement), true, "focus returns after dice dialogs");
+
+    // 休息後改選的選項（內建的狩獵目標與自訂子職的單選組共用）：名稱與說明是同一個 label，說明緊接在名稱下面（約 2px）、對齊名稱的文字、
+    // 小一號灰字；選項之間約 8～10px；點說明也會勾。量桌機與 360 寬（等動畫結束、位置穩定）。
+    for (const [width, height] of [[1280, 900], [360, 800]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => {
+        UserContent.replaceLibrary({ version: 1, subclasses: [{ id: "user-sc-restopt2", class: "ranger", name: "鏽紋遊俠", shortName: "鏽紋", featureSeq: 1,
+          features: [{ n: 1, level: 3, name: "鏽紋刻印", text: "說明", optionSet: { mode: "single", changeOn: "rest", itemSeq: 2,
+            items: [{ n: 1, name: "灼鏽", text: "武器命中時額外造成 1d6 火焰傷害，每回合 1 次；這段說明寫長一點，讓窄螢幕折成兩行。" }, { n: 2, name: "寒鏽", text: "冰。" }] } }] }] });
+        applyStateObject({ class: "ranger", level: "3", race: "human", background: "soldier", hp: "1", con: "14", subclass: "user-sc-restopt2" });
+        TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
+      });
+      await page.locator('[data-rest="longRest"]').click();
+      await stableRects(dialog);
+      const layout = await dialog.evaluate(root => {
+        const labels = Array.from(root.querySelectorAll(".tabletop-rest-option--detail"));
+        return labels.map((label, index) => {
+          const rect = node => node.getBoundingClientRect();
+          const name = rect(label.querySelector(".tabletop-rest-option__name"));
+          const detailNode = label.querySelector(".tabletop-rest-option-detail");
+          const detail = rect(detailNode);
+          const box = rect(label);
+          const next = labels[index + 1] && labels[index + 1].parentElement === label.parentElement ? rect(labels[index + 1]) : null;
+          return { gap: Math.round(detail.top - name.bottom), align: Math.round(detail.left - name.left), inside: detail.bottom <= box.bottom + 0.5,
+            smaller: parseFloat(getComputedStyle(detailNode).fontSize) < parseFloat(getComputedStyle(label.querySelector(".tabletop-rest-option__name")).fontSize),
+            spacing: next ? Math.round(next.top - box.bottom) : null };
+        });
+      });
+      assert.equal(layout.length, 2, `${width}: the custom option group is in the long rest dialog`);
+      assert(layout.every(item => item.gap >= 1 && item.gap <= 3 && item.align === 0 && item.inside && item.smaller), `${width}: detail sits right under the name text: ${JSON.stringify(layout)}`);
+      assert(layout[0].spacing >= 7 && layout[0].spacing <= 11, `${width}: options are 8-10px apart: ${JSON.stringify(layout)}`);
+      await dialog.locator(".tabletop-rest-option-detail", { hasText: "冰。" }).click();
+      assert.equal(await dialog.getByLabel("寒鏽", { exact: true }).isChecked(), true, `${width}: clicking the description ticks the option`);
+      await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
+      assert.deepEqual(await page.evaluate(() => collectStateObject().__userContentPicks), { "user-sc-restopt2-f1": { options: ["user-sc-restopt2-f1-o2"] } }, `${width}: the rest saves the option`);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}: no sideways scroll`);
+    }
+    await page.evaluate(() => UserContent.replaceLibrary(undefined));
 
     // 從角色卡按「進入跑團模式」：當前 HP 空白就帶入最大 HP，已有數字不動。
     const enterFromSheet = currentHp => page.evaluate(value => {

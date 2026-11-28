@@ -6319,6 +6319,61 @@ async function verifyOriginalExpansionFeats(browser, url) {
   console.log("Original expansion feats: resources, buttons, climb speed and reminders passed.");
 }
 
+// 自訂子職的選項清單（規劃第 19 節 4c）：跑團總覽的提示標題接單選組選的選項、內容接選項說明（從清單選 N 項只接名稱）；
+// 按鈕說明列出「已選：」每個選項的名稱與說明（數值填空填數字）；選項的給予（抗性）出現在跑團、來源寫「能力・選項（子職）」。
+async function verifyUserSubclassOptionsTabletop(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const SC = "user-sc-rustopt2";
+  const content = { version: 1, feats: [], subclasses: [{
+    id: SC, class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 2,
+    features: [
+      { n: 1, level: 3, name: "鏽紋刻印", text: "你在武器上刻下鏽紋。", summary: "刻在武器上的鏽紋。", hint: { panels: ["overview"] },
+        optionSet: { mode: "single", changeOn: "rest", itemSeq: 2, items: [
+          { n: 1, name: "灼鏽", text: "命中時 +{力量} 火焰傷害。" }, { n: 2, name: "寒鏽", text: "你對冷凍傷害有抗性。", grants: { resistances: ["cold"] } }] } },
+      { n: 2, level: 3, name: "鏽紋戰技", text: "每回合用 1 種戰技。", hint: { panels: ["overview"] }, actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "鏽紋戰技", level: 3 }],
+        optionSet: { mode: "learn", count: 2, itemSeq: 3, items: [
+          { n: 1, name: "擊退斬", text: "推開 10 呎（DC {力量DC}）。" }, { n: 2, name: "絆腿", text: "目標倒地。" }, { n: 3, name: "佯攻", text: "優勢。" }] } }
+    ] }] };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(({ content, SC }) => {
+      applyCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier", str: "16", subclass: SC, __userContent: content,
+        __userContentPicks: { [`${SC}-f1`]: { options: [`${SC}-f1-o2`] }, [`${SC}-f2`]: { options: [`${SC}-f2-o1`, `${SC}-f2-o2`] } } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    }, { content, SC });
+    await page.waitForFunction(() => document.getElementById("tabletop-overview-rule-summary").textContent.includes("鏽紋刻印（寒鏽）"));
+    const summary = await page.locator("#tabletop-overview-rule-summary").innerText();
+    assert.match(summary, /鏽紋刻印（寒鏽）：刻在武器上的鏽紋。你對冷凍傷害有抗性。/u, "the overview hint names the chosen option and adds its text");
+    assert.match(summary, /鏽紋戰技：每回合用 1 種戰技。已選：擊退斬、絆腿。/u, "a learned list only adds the names in the overview");
+    assert.deepEqual(await page.evaluate(() => getActiveEffectSources().filter(entry => entry.source.kind === "subclass").map(entry => formatEffectSourceLabel(entry.source))),
+      ["鏽紋刻印・寒鏽（子職）"], "the chosen option's grant is an effect source");
+    assert.match(await page.locator("#tabletop-mode").innerText(), /冷凍/u, "the option's resistance shows on the tabletop");
+    await page.evaluate(() => TabletopMode.setPanel("actions"));
+    await page.click("#tabletop-action-tab-bonus");
+    await page.locator(`#tabletop-action-panel-bonus [data-action-option-key="${SC}-f2-a1"]`).click();
+    const description = await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText();
+    assert.match(description, /每回合用 1 種戰技。[\s\S]*已選：[\s\S]*擊退斬：推開 10 呎（DC 13）。[\s\S]*絆腿：目標倒地。/u,
+      `the button lists the chosen options with filled numbers: ${description}`);
+    assert.doesNotMatch(description, /佯攻/u, "options that are not chosen stay out");
+    // 換選項：跑團文字跟著換（不用重新整理）。
+    await page.evaluate(SC => { const input = document.getElementById(`${SC}-f1-o1`); input.checked = true; input.dispatchEvent(new Event("change")); }, SC);
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    await page.waitForFunction(() => document.getElementById("tabletop-overview-rule-summary").textContent.includes("鏽紋刻印（灼鏽）"));
+    assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /鏽紋刻印（灼鏽）：刻在武器上的鏽紋。命中時 \+3 火焰傷害。/u);
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.deepEqual(errors, [], "subclass option tabletop errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Custom subclass options: tabletop hints, button descriptions and option grants passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -6368,6 +6423,7 @@ async function main() {
     await verifyUserFeatDice(browser, url);
     await verifyUserFeatResourceUse(browser, url);
     await verifyUserSubclassResourceButtons(browser, url);
+    await verifyUserSubclassOptionsTabletop(browser, url);
     await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);
