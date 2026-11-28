@@ -878,7 +878,7 @@
           details: row.wasted
             ? [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點，` }, { text: `浪費 ${row.wasted} 點`, strong: true }]
             : [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點` }],
-          warning: row.wasted ? "⚠ 點數滿了能不能轉，請問 DM" : "",
+          warning: row.wasted ? "⚠ 點數溢出能否轉換，請問DM" : "",
           onClick: button => run(button, async () => {
             // 只有會浪費點數時先確認：前兩行是變化，空一行後整段警示（規則的兩種讀法，請先問 DM）。
             if (row.wasted) {
