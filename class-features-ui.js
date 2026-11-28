@@ -1317,8 +1317,10 @@ function renderCharacterFeaturePicker() {
     };
     // 自創種族（選單最後一組）放第二列，空間夠時寫全名、不夠時只寫第一個字（syncCharacterFeaturePickerUserLabels）；找不到的自訂種族不列。
     const options = Array.from(select.options).filter(option => option.value && !option.disabled);
-    const builtIn = options.filter(option => option.parentElement?.tagName !== "OPTGROUP").map(button).join("");
-    const user = options.filter(option => option.parentElement?.tagName === "OPTGROUP").map(option => button(option).replace(
+    // 只有種族分兩列；背景的「自創背景」（自訂背景）照舊接在同一列最後。
+    const isUserRow = option => field === "race" && option.parentElement?.tagName === "OPTGROUP";
+    const builtIn = options.filter(option => !isUserRow(option)).map(button).join("");
+    const user = options.filter(isUserRow).map(option => button(option).replace(
       /<span class="character-features-picker__label">[^<]*<\/span>/u,
       `<span class="character-features-picker__label character-features-picker__label--full">${escapeHtml(option.text)}</span><span class="character-features-picker__label character-features-picker__label--short" aria-hidden="true">${escapeHtml(Array.from(option.text)[0] || "")}</span>`)).join("");
     group.innerHTML = user ? `${builtIn}<div class="character-features-picker__user-row">${user}</div>` : builtIn;
@@ -1326,15 +1328,14 @@ function renderCharacterFeaturePicker() {
   });
 }
 
-// 快選第二列的自創種族：放得下全名就寫全名，放不下（第二列換行或超出）時全部只寫第一個字；提示文字與無障礙名稱一律是全名。
+// 快選第二列的自創種族：按鈕平均撐滿整列，用撐開後的實際寬度判斷——每一格都放得下全名就寫全名，
+// 有一格放不下時全部只寫第一個字；提示文字與無障礙名稱一律是全名（21.24 #13）。沒有自創種族時沒有這一列。
 function syncCharacterFeaturePickerUserLabels(group) {
   const row = group?.querySelector(".character-features-picker__user-row");
   if (!row) return;
   row.classList.remove("is-short");
   if (!row.offsetParent) return;
-  const buttons = Array.from(row.children);
-  const wrapped = buttons.some(button => button.offsetTop !== buttons[0].offsetTop);
-  if (wrapped || row.scrollWidth > row.clientWidth + 1) row.classList.add("is-short");
+  if (Array.from(row.children).some(button => button.scrollWidth > button.clientWidth + 1)) row.classList.add("is-short");
 }
 
 function syncCharacterFeaturePicker(tab = document.querySelector('.character-features-tabs [aria-selected="true"]')?.dataset.featureTab) {

@@ -2694,7 +2694,10 @@
     globalScope.addEventListener("storage", event => {
       if (globalScope.SHARE_MODE === true || (event.key !== null && event.key !== LIBRARY_KEY)) return;
       const subclassesBefore = stableJson(state.subclasses || []);
+      const racesBefore = stableJson(state.races || []);
       if (load() !== "ok") return;
+      // 種族改了（5a）：選單、體型、種族頁重算（角色選的被刪掉時選單換成停用的「找不到的自訂種族」，保留原值）。
+      if (stableJson(state.races || []) !== racesBefore) refreshRaceSheet();
       if (stableJson(state.subclasses || []) !== subclassesBefore) {
         // 子職改了（4a 留下）：角色選的自訂子職被其他分頁刪掉時，選單立刻換成停用的「找不到的自訂子職」（保留原值，規則當成沒有子職），
         // 不必等重新套用角色；加回來時 syncSubclassOptions 會換回來。
