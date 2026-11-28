@@ -356,8 +356,13 @@
   }
 
   // 魔能祈喚本身的按鈕（內容檔附錄小節的 source: invocation 動作）：說明為整段祈喚文字。
+  // 自訂魔能祈喚（4d）的按鈕接在內建後面：說明照自訂內容（數值填空、骰式可點），不扣資源。
   function getSelectedInvocationEntries(mode) {
     if (typeof eldritchInvocations === "undefined" || document.getElementById("class")?.value !== "warlock") return [];
+    return [...getBuiltinInvocationEntries(mode), ...(globalScope.UserContent?.getClassOptionActionEntries?.(mode, FEATURE_SOURCE_LABELS.invocation) || [])];
+  }
+
+  function getBuiltinInvocationEntries(mode) {
     return getClassActionRules("warlock").filter(rule => rule.source === "invocation" && rule.mode === mode).flatMap(rule => {
       if (getCharacterLevel() < rule.level || !hasSelectedEldritchInvocation(rule.invocation)) return [];
       if (rule.requiresInvocation && !hasSelectedEldritchInvocation(rule.requiresInvocation)) return [];

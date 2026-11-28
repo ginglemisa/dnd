@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261128-subclass-options">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261128-class-options-2">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-subclass-options">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -146,16 +146,16 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261128-subclass-options" defer></script>
-  <script src="character-rules.js?v=20261128-subclass-resources" defer></script>
+  <script src="action-panel.js?v=20261128-class-options" defer></script>
+  <script src="character-rules.js?v=20261128-class-options" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261128-subclass-options" defer></script>
+  <script src="user-content.js?v=20261128-class-options" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261128-subclass-options" defer></script>
   <script src="tabletop-druid.js?v=20261124-unarmed" defer></script>
   <script src="tabletop-resources.js?v=20261128-subclass-options" defer></script>
-  <script src="tabletop-actions.js?v=20261128-subclass-resources" defer></script>
+  <script src="tabletop-actions.js?v=20261128-class-options-2" defer></script>
   <script src="tabletop-custom-spells.js?v=20261126-fill-values" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
@@ -998,7 +998,7 @@
   <h3 class="character-feature-title" data-feature-title="class" hidden></h3>
   <div id="metamagic-summary" class="selection-summary">尚未勾選超魔法</div>
   <details id="metamagic-options-disclosure" class="feature-choice-disclosure" data-feature-choice-disclosure="metamagic" open>
-    <summary tabindex="0">超魔法選項</summary>
+    <summary tabindex="0">超魔法選項<span class="feature-choice-count" id="metamagic-choice-count" aria-live="polite"></span></summary>
     <div class="output" id="metamagicOptions">無資料</div>
   </details>
   <div class="output class-srd-output" id="metamagicSrd" hidden></div>
@@ -1008,7 +1008,7 @@
   <h3 class="character-feature-title" data-feature-title="class" hidden></h3>
   <div id="warlock-invocation-summary" class="selection-summary">尚未勾選魔能祈喚</div>
   <details id="invocation-options-disclosure" class="feature-choice-disclosure" data-feature-choice-disclosure="invocations" open>
-    <summary tabindex="0">魔能祈喚選項</summary>
+    <summary tabindex="0">魔能祈喚選項<span class="feature-choice-count" id="invocation-choice-count" aria-live="polite"></span></summary>
     <div class="output" id="eldritch-invocations-output">無資料</div>
   </details>
   <div class="output class-srd-output" id="invocationsSrd" hidden></div>
@@ -1615,8 +1615,8 @@
 
   <script src="sheet-utils.js?v=20261125-custom-spells"></script>
   <script src="feat-ui.js?v=20261126-feat-prerequisites-2"></script>
-  <script src="spell-sources.js?v=20261125-custom-spells"></script>
-  <script src="class-features-ui.js?v=20261126-user-subclass"></script>
+  <script src="spell-sources.js?v=20261128-class-options"></script>
+  <script src="class-features-ui.js?v=20261128-class-options"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3715,6 +3715,8 @@ const getUserContentSaves = () => new Set(window.getActiveEffectSummary?.()?.sav
 const USER_TICKED_SAVES_STATE_KEY = "__userGrantedSaves";
 // 自訂子職能力（之後種族特質）玩家選的值：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…] } }（user-content.js）。
 const USER_CONTENT_PICKS_STATE_KEY = "__userContentPicks";
+// 自訂魔能祈喚、超魔法（4d）勾的作品 ID：{ invocations?: [...], metamagic?: [...] }，職業頁的勾選框只是鏡像。
+const USER_CLASS_OPTIONS_STATE_KEY = "__userClassOptions";
 
 function syncUserGrantedSaves() {
   if (!derivedChecksReady || characterStateLoadDepth) return;
@@ -4150,7 +4152,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261128-subclass-options"></script>
+<script src="pdf-launcher.js?v=20261128-class-options"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -7145,6 +7147,9 @@ function collectStateObject(options = {}) {
   // 自訂子職能力（之後種族特質）玩家選的值：結構化欄位，不靠畫面上的下拉（等級調低時下拉不在畫面上）；沒有時不寫。
   const contentPicks = window.UserContent?.getContentPicksState?.() || {};
   if (Object.keys(contentPicks).length) data[USER_CONTENT_PICKS_STATE_KEY] = contentPicks;
+  // 自訂魔能祈喚、超魔法勾的作品（找不到的也照存）；沒有時不寫。
+  const classOptionPicks = window.UserContent?.getClassOptionPicksState?.() || {};
+  if (Object.keys(classOptionPicks).length) data[USER_CLASS_OPTIONS_STATE_KEY] = classOptionPicks;
   // 自動與自行管理兩套專長都存：自行管理那套不論模式都寫入；自行管理時另存自動那套來源列的魔法學徒子選項。
   data.__managedFeatRows = collectManagedFeatRows();
   Object.assign(data, getStoredAutomaticFeatMagicValues());
@@ -7420,6 +7425,7 @@ function applyStateObjectNow(data) {
     userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);
     // 沒有這個欄位（舊資料、沒選過）時清空，不留上一張角色選的值。
     window.UserContent?.setContentPicksState?.(data[USER_CONTENT_PICKS_STATE_KEY]);
+    window.UserContent?.setClassOptionPicksState?.(data[USER_CLASS_OPTIONS_STATE_KEY]);
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);

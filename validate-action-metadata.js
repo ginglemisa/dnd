@@ -6374,6 +6374,86 @@ async function verifyUserSubclassOptionsTabletop(browser, url) {
   console.log("Custom subclass options: tabletop hints, button descriptions and option grants passed.");
 }
 
+// 自訂魔能祈喚、超魔法（4d）：祈喚的給予經效果來源、給予法術進法術清單、跑團按鈕（來源「魔能祈喚」、數值填空、擲骰）、跑團提示；
+// 超魔法在跑團「超魔法」區多一個「使用」按鈕，照「使用能力」的確認視窗扣術法點、有骰式再擲；術法點不夠時停用。範例一律用自創名稱。
+async function verifyUserClassOptionsTabletop(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => {
+    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
+    window.__classOptionRolls = [];
+    addEventListener("diceroll", event => window.__classOptionRolls.push(event.detail.label));
+  });
+  page.on("pageerror", error => errors.push(String(error)));
+  const content = { version: 1, feats: [], classOptions: [
+    { id: "user-co-rustgaze", kind: "invocation", name: "鏽紋凝視", text: "對一個生物留下鏽痕，傷害 +{魅力}。", prereq: { level: 5 },
+      summary: "鏽痕：傷害 +{魅力}。", hint: { panels: ["overview"] }, grants: { darkvision: 60, resistances: ["acid"] }, spell: { id: "detect-magic", use: "at-will" },
+      actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "鏽痕標記", dice: "1d6+{魅力}" }] },
+    { id: "user-co-rustcorr", kind: "metamagic", name: "鏽蝕法術", text: "目標 AC 減 1（{魅力} 輪）。", cost: 2, dice: "1d4" }
+  ] };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(content => {
+      applyCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: content,
+        __userClassOptions: { invocations: ["user-co-rustgaze"] } });
+    }, content);
+    assert.deepEqual(await page.evaluate(() => [getActiveEffectSources().filter(entry => entry.source.kind === "invocation").map(entry => [formatEffectSourceLabel(entry.source), entry.effects]),
+      SpellManagement.getEntries().filter(entry => entry.spellId === "detect-magic").map(entry => [entry.spellSource, entry.sourceLabel, entry.castMode])]),
+    [[["鏽紋凝視（魔能祈喚）", { resistances: ["acid"], darkvision: 60 }]], [["eldritch-invocation", "來源：魔能祈喚（鏽紋凝視）", "at-will"]]],
+    "a chosen custom invocation grants its effects and its spell through the invocation source");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
+    await page.waitForFunction(() => document.getElementById("tabletop-overview-rule-summary")?.textContent.includes("鏽紋凝視"));
+    assert.match(await page.locator("#tabletop-overview-rule-summary").innerText(), /鏽紋凝視：鏽痕：傷害 \+?3。/u, "the invocation hint fills numbers on the overview");
+    assert.match(await page.locator("#tabletop-mode").innerText(), /強酸/u, "the granted resistance shows on the tabletop");
+    await page.evaluate(() => TabletopMode.setPanel("actions"));
+    await page.click("#tabletop-action-tab-bonus");
+    const button = page.locator('#tabletop-action-panel-bonus [data-action-option-key="user-co-rustgaze-a1"]');
+    assert.equal((await button.innerText()).replace(/\s+/gu, ""), "鏽痕標記魔能祈喚", "the invocation button is tagged like built-in invocations");
+    await button.click();
+    const description = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
+    assert.match(await description.innerText(), /對一個生物留下鏽痕，傷害 \+3。/u, "the button description is the invocation text with filled numbers");
+    await description.locator(".tabletop-user-dice__roll").click();
+    await page.waitForFunction(() => window.__classOptionRolls.length === 1);
+    assert.equal(await page.evaluate(() => window.__classOptionRolls[0]), "鏽痕標記 1d6+3（魅力 +3）", "the button rolls with the warlock's numbers");
+    // 超魔法：術士 5 級，術法點 5；「使用」扣 2 點並擲 1d4。
+    await page.evaluate(() => {
+      TabletopMode.setMode("sheet");
+      applyCharacterWithLibrary({ class: "sorcerer", level: "5", race: "human", background: "soldier", cha: "16", "metamagic-option-1": true,
+        __userClassOptions: { metamagic: ["user-co-rustcorr"] } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("spells");
+    });
+    const card = page.locator("#tabletop-metamagic-options .tabletop-metamagic-option--custom");
+    await card.waitFor();
+    assert.deepEqual(await card.evaluate(node => [node.querySelector("strong").textContent, node.querySelector(".content-user-tag").textContent,
+      node.querySelector(".tabletop-metamagic-option__text").textContent, node.querySelector(".tabletop-action-resource-status").textContent]),
+    ["鏽蝕法術", "自訂", "目標 AC 減 1（3 輪）。", "消耗 2 點術法點 · 剩餘 5/5"], "the custom metamagic card fills numbers and shows the cost");
+    // 內建超魔法也有「使用」（內容檔的 cost）：謹慎法術扣 1 點。
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-metamagic-options .tabletop-metamagic-option:not(.tabletop-metamagic-option--custom)"),
+      node => [node.querySelector("strong").textContent, node.querySelector(".tabletop-action-resource-status")?.textContent || ""])),
+    [["謹慎法術", "消耗 1 點術法點 · 剩餘 5/5"]], "built-in metamagic has a use button with the content-file cost");
+    await card.getByRole("button", { name: /^使用鏽蝕法術/u }).click();
+    const dialog = page.locator('.app-dialog[aria-hidden="false"]').last();
+    await dialog.waitFor();
+    assert.equal((await dialog.locator(".app-dialog__body").textContent()).trim(), "消耗 2 點術法點（5 → 3），擲 1d4。", "the confirmation uses the short form");
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("sorcerer-sorcery-points") === 2 && window.__classOptionRolls.length === 2);
+    assert.equal(await page.evaluate(() => window.__classOptionRolls[1]), "鏽蝕法術 1d4", "the dice roll after spending");
+    await page.waitForFunction(() => document.querySelector("#tabletop-metamagic-options .tabletop-metamagic-option--custom .tabletop-action-resource-status")?.textContent === "消耗 2 點術法點 · 剩餘 3/5");
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 4, 5));
+    await page.evaluate(() => { TabletopMode.setPanel("actions"); TabletopMode.setPanel("spells"); });
+    await page.waitForFunction(() => document.querySelector("#tabletop-metamagic-options .tabletop-metamagic-option--custom button")?.disabled === true, null, { timeout: 3000 })
+      .catch(() => assert.fail("too few points disable the button"));
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.deepEqual(errors, [], "custom class option tabletop errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Custom invocations and metamagic: grants, spells, buttons, hints and sorcery point use passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -6424,6 +6504,7 @@ async function main() {
     await verifyUserFeatResourceUse(browser, url);
     await verifyUserSubclassResourceButtons(browser, url);
     await verifyUserSubclassOptionsTabletop(browser, url);
+    await verifyUserClassOptionsTabletop(browser, url);
     await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);

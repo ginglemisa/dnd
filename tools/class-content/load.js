@@ -405,6 +405,10 @@ function checkClass(classDef, errors) {
       if (partNames.has(part.name)) errors.push(`${where}：附錄小節名稱「${part.name}」重複`);
       partNames.add(part.name);
       if (part.detail && part.prerequisite) errors.push(`${where} 附錄小節 ${part.name}：detail 與 prerequisite 只能擇一`);
+      // 超魔法的消耗（跑團「使用」扣術法點）：只有 kind: metamagic 的小節寫，每個都要寫，標題文字 detail 要和它一致。
+      if (part.cost !== undefined && item.kind !== "metamagic") errors.push(`${where} 附錄小節 ${part.name}：cost 只用於 kind: metamagic 的附錄`);
+      if (item.kind === "metamagic" && part.cost === undefined) errors.push(`${where} 附錄小節 ${part.name}：超魔法須寫 cost（消耗的術法點）`);
+      if (item.kind === "metamagic" && part.cost !== undefined && part.detail !== `－消耗：${part.cost} 術法點`) errors.push(`${where} 附錄小節 ${part.name}：detail 須寫成「－消耗：${part.cost} 術法點」（與 cost 一致）`);
       if (part.level > classDef.maxLevel) errors.push(`${where} 附錄小節 ${part.name}：level 超過 maxLevel`);
       if (part.spell && !getSpellIds().has(part.spell.id)) errors.push(`${where} 附錄小節 ${part.name}：法術 ID「${part.spell.id}」不存在於 spell-id-baseline.json`);
       for (const match of part.text.matchAll(/\{([A-Za-z][A-Za-z0-9]*)\|/g)) {
