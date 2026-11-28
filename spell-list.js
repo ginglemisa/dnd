@@ -337,7 +337,7 @@ globalThis.SpellCatalog = (() => {
     if (!spell) return undefined;
     // 自創法術沒有英文名，只寫名稱（選單由 spellOptionsHtml 收進最後一組「自創法術」；分享頁名稱後加「(自創)」，規劃 21.24）。
     if (spell.source !== "user") return `${spell.nameZh} ${spell.nameEn}`;
-    return globalScope.formatUserContentName?.(spell.nameZh) || spell.nameZh;
+    return globalThis.formatUserContentName?.(spell.nameZh) || spell.nameZh;
   }
 
   // 找不到的法術在畫面上的名稱：自創法術（custom-spell-…，作品被刪除或不在內容庫）與其他未知編號分開說。
