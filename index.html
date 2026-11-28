@@ -4869,10 +4869,24 @@ function formatWeaponDamage(baseDamage, modifier, extraDamage = []) {
   return `${damageRoll}${sameType}${modifierText}${damageType}${otherTypes}`;
 }
 
-// 魔法物品改變的武器資料（getActiveMagicEffects() 的 hands 其中一手）：傷害類型、靈巧、投擲射程，以及武藝的徒手打擊（惡魔護甲）。
+// 魔法物品改變的武器資料（getActiveMagicEffects() 的 hands 其中一手）：傷害類型、靈巧、投擲射程（也接內容檔專長的 meleeThrown），以及武藝的徒手打擊（惡魔護甲）。
 // 回傳換過的定義副本，傷害類型、屬性判斷與屬性列表都讀它；沒有要改的時回傳原物件。
+// 內容檔專長給的「近戰武器獲得投擲」（grants.meleeThrown：[一般, 遠]，例如活俠忘形）：只認內容檔專長（source.builtin），
+// 自訂內容的給予沒有這一項。看武器定義的 kind（近戰），徒手、武藝、臨時武器不套用（臨時武器本來就有「投擲」勾選）。
+function getFeatMeleeThrownRange(weapon) {
+  const name = getEquipmentRuleName(weapon);
+  if (!name || isUnarmedHandChoice(name) || isImprovisedWeaponName(name) || getWeaponDefinition(weapon)?.kind !== "melee") return null;
+  const entry = (window.getActiveEffectSources?.() || []).find(source => source.source?.kind === "feat" && source.source.builtin
+    && Array.isArray(source.effects?.meleeThrown) && source.effects.meleeThrown.length === 2);
+  return entry ? entry.effects.meleeThrown : null;
+}
+
 function withMagicWeaponEffects(weapon, magicHand) {
-  if (!weapon || !magicHand || getEquipmentRuleName(weapon) === "盾牌") return weapon;
+  if (!weapon || getEquipmentRuleName(weapon) === "盾牌") return weapon;
+  // 專長給的投擲射程和魔法物品的投擲走同一條顯示路（魔法物品的射程優先）。
+  const featThrown = magicHand?.thrown ? null : getFeatMeleeThrownRange(weapon);
+  if (!magicHand && !featThrown) return weapon;
+  magicHand = featThrown ? { ...(magicHand || {}), thrown: featThrown } : magicHand;
   const changes = {};
   const [die, ...typeParts] = String(weapon.傷害 || "").split(/\s+/u);
   // 徒手打擊（武藝）的骰子與類型由 getUnarmedStrikeChoice() 決定（選來源），這裡不改。

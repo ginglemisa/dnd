@@ -1120,6 +1120,13 @@ async function verifyPdf(page, fieldsOnly) {
       UserContent.replaceLibrary(undefined);
     }
   }), ["雙持防禦旋風架式", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name and names the custom fighting style");
+  // 原創擴充的戰鬥風格專長（活俠忘形）：專長欄兩行，職業特性的戰鬥風格寫專長名稱。
+  assert.deepEqual(await page.evaluate(() => {
+    const payload = buildPdfFieldPayload({ class: "fighter", level: "1", "derived-feat-fighting-style-fighter": "活俠忘形" });
+    // 專長欄照欄寬折行（名稱長的戰鬥風格專長都會折），比對前先拿掉換行。
+    return [payload.feats1.replace(/\n/gu, "").includes("活俠忘形(戰鬥風格)近戰武器可投擲"),
+      [payload.classFeatures1, payload.classFeatures2].join("|").split(/\n|\|/u).find(line => line.startsWith("等級 1：戰鬥風格"))];
+  }), [true, "等級 1：戰鬥風格／活俠忘形"], "PDF prints the fighting style feat's two lines");
   await page.evaluate(() => {
     for (const key of ["derived-feat-human-origin", "derived-feat-lessons-1", "derived-feat-lessons-2", "derived-feat-fighter-level-4", "derived-feat-warlock-level-8", "feat-0"]) {
       if (!buildPdfFieldPayload({ [key]: "強韌體魄" }).feats1.includes("HP上限+等級×2")) throw new Error(`PDF feat source: ${key}`);

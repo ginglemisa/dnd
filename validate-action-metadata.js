@@ -1591,6 +1591,19 @@ async function verifyEquipmentLoadout(browser, url) {
       const details = calculateHandAttacks()[0].details;
       return [document.getElementById("equipment-loadout-summary-content").textContent.includes("投擲 (射程 20/60)"), details.thrownDie, document.getElementById("atk-main-dmg").value];
     }), [true, "1d8", "1d10+6鈍擊"], "the Dwarven Thrower gains the thrown property");
+    // 活俠忘形（內容檔戰鬥風格專長，grants.meleeThrown）：持用的近戰武器沒有投擲時屬性多「投擲 (射程 20/60)」，命中與傷害不變；
+    // 本來有投擲的手斧不重複；沒有專長時沒有；徒手不套用。
+    const formless = { "feat-choice-fighting-style-fighter": "活俠忘形" };
+    const formlessNumbers = await magicNumbers({ ...formless, mainHand: "長劍", offHand: "手斧", ...inventoryOf({ uid: "sword", itemId: "長劍", quantity: 1 }, { uid: "axe", itemId: "手斧", quantity: 1 }) });
+    assert.deepEqual([formlessNumbers.main, await page.evaluate(() => [getActiveEffectSources().some(entry => entry.source.label === "活俠忘形"),
+      calculateHandAttacks().map(attack => [attack.details.weapon?.名稱, [attack.details.weapon?.屬性1, attack.details.weapon?.屬性2, attack.details.weapon?.屬性3, attack.details.weapon?.屬性4].filter(Boolean).filter(text => text.startsWith("投擲")).length])])],
+    [["+6", "1d8+3揮砍"], [true, [["長劍", 1], ["手斧", 1]]]], "the fighting style gives a melee weapon without thrown one thrown property and leaves weapons that already have it alone");
+    assert.match(await page.evaluate(() => document.getElementById("equipment-loadout-summary-content").textContent), /長劍[\s\S]*投擲 \(射程 20\/60\)/u, "the loadout summary lists the thrown range for the longsword");
+    await magicNumbers({ "feat-choice-fighting-style-fighter": "", mainHand: "長劍", ...inventoryOf({ uid: "sword", itemId: "長劍", quantity: 1 }) });
+    assert.equal(await page.evaluate(() => [calculateHandAttacks()[0].details.weapon?.屬性1, calculateHandAttacks()[0].details.weapon?.屬性2, calculateHandAttacks()[0].details.weapon?.屬性3].some(text => String(text || "").startsWith("投擲"))), false,
+      "without the feat the longsword has no thrown property");
+    await magicNumbers({ ...formless, mainHand: "徒手" });
+    assert.equal(await page.evaluate(() => JSON.stringify(calculateHandAttacks()[0]?.details.weapon || {}).includes("投擲")), false, "unarmed strikes do not gain thrown");
     // 射手護腕：穿著時長弓、短弓傷害 +2，其他武器不變。
     const bracersOn = { uid: "archery", quantity: 1, attuned: true, worn: true, magic: { id: "bracers-of-archery" } };
     assert.deepEqual(await magicNumbers({ mainHand: "長弓", ...inventoryOf({ uid: "bow", itemId: "長弓", quantity: 1 }, bracersOn) }).then(result => result.main), ["+5", "1d8+4穿刺"], "Bracers of Archery add damage to longbows");

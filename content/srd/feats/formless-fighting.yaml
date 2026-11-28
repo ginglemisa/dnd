@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../schema/feat.schema.json
+id: 活俠忘形
+source: extended
+type: style
+grants: { meleeThrown: [20, 60] }
+effects:
+  - name: 飛擲百兵
+    text: 持用的近戰武器沒有「投擲」屬性時，獲得「投擲」屬性（射程 20/60 呎）。
+pdf: [活俠忘形(戰鬥風格), 近戰武器可投擲]
