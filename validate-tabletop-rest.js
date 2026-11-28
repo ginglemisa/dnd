@@ -7,6 +7,29 @@ const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 
+// 手機底部抽屜滑入、或視窗換成下一步的內容時，位置還在動：先等有限的動畫跑完、再等連續兩幀的位置都相同，
+// 然後在同一幀量完所有元素（root 本身，或 root 底下符合 selector 的元素），回傳 [{ x, y, width, height }]。
+function stableRects(locator, selector = "") {
+  return locator.evaluate(async (root, selector) => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const finite = root.getAnimations({ subtree: true })
+      .filter(animation => Number.isFinite(animation.effect?.getComputedTiming?.().endTime));
+    await Promise.all(finite.map(animation => animation.finished.catch(() => {})));
+    const read = () => JSON.stringify([...(selector ? root.querySelectorAll(selector) : [root])].map(element => {
+      const box = element.getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    }));
+    let previous = read();
+    for (let index = 0; index < 120; index += 1) {
+      await frame();
+      const current = read();
+      if (current === previous) return JSON.parse(current);
+      previous = current;
+    }
+    return JSON.parse(previous);
+  }, selector);
+}
+
 async function main() {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -548,7 +571,7 @@ async function main() {
     await dialog.getByLabel("套用最佳旅伴").check();
     await dialog.getByLabel("此專長提升的屬性").selectOption("cha");
     await dialog.getByLabel("臨時 HP（等級＋屬性調整值，可修改）").fill("14");
-    const bounds = await dialog.boundingBox();
+    const [bounds] = await stableRects(dialog);
     assert(bounds.x >= 0 && bounds.x + bounds.width <= 360 && bounds.y >= 0 && bounds.y + bounds.height <= 800, "mobile dialog fits");
     await dialog.getByRole("button", { name: "完成長休", exact: true }).click();
     assert.equal(await page.locator("#high-elf-cantrip").inputValue(), "mage-hand");
@@ -574,7 +597,7 @@ async function main() {
     await page.getByRole("heading", { name: "短休：生命骰", exact: true }).waitFor();
     const buttons = dialog.locator(".app-dialog__actions button");
     assert.deepEqual(await buttons.allTextContents(), ["擲骰", "用盡生命骰", "結束"]);
-    const buttonBounds = await Promise.all([buttons.nth(0).boundingBox(), buttons.nth(1).boundingBox(), buttons.nth(2).boundingBox()]);
+    const buttonBounds = await stableRects(dialog, ".app-dialog__actions button");
     assert(buttonBounds.every(box => Math.abs(box.y - buttonBounds[0].y) < 1) && buttonBounds[0].x < buttonBounds[1].x && buttonBounds[1].x < buttonBounds[2].x, "mobile buttons stay on one row");
     await dialog.evaluate(el => { window.restHitDiceDialog = el; });
     await dialog.getByRole("button", { name: "擲骰", exact: true }).click();
