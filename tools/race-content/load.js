@@ -3,7 +3,7 @@
 "use strict";
 const fs = require("fs");
 const path = require("path");
-const { ROOT, loadSkillAbilities, loadRollModeTargets, contentSourceName, loadSpellCatalog, readIndexSelectOptions } = require("../content/site-sources");
+const { ROOT, loadSkillAbilities, loadRollModeTargets, contentSourceName, loadSpellCatalog, loadLanguageOptions, readIndexSelectOptions } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
@@ -124,9 +124,11 @@ function checkRace(race, errors) {
   if (/\n\n\n/.test(race.description)) errors.push(`${where}：description 的段落之間只空一行`);
   if (/[<>]|\*\*|\[\[/.test(race.description)) errors.push(`${where}：description 只能是純文字`);
 
+  // 語言 1、2 下拉由 sheet-utils.js 的語言清單產生：標準語言，加上標了 raceOption 的稀有語言。
+  const { base, rare } = loadLanguageOptions();
+  const listed = [...base, ...rare.filter(option => option.raceOption)];
   (race.languageOptions || []).forEach(language => {
-    const listed = readIndexSelectOptions("language1") || [];
-    if (!listed.some(option => option.value === language)) errors.push(`${where}：語言「${language}」不在 index.html 的語言選單`);
+    if (!listed.some(option => option.value === language)) errors.push(`${where}：語言「${language}」不在語言 1、2 的選單（sheet-utils.js 的標準語言或標了 raceOption 的稀有語言）`);
   });
 }
 

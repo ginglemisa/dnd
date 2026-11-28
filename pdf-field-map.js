@@ -546,16 +546,9 @@
       .join('\n');
   }
 
+  // 語言 1、2 印在 PDF 時只有通用手語改寫成「手語」，其他照語言清單（sheet-utils.js）的名稱。
   const PDF_BASE_LANGUAGE_LABELS = Object.freeze({
-    'common-sign': '手語',
-    draconic: '龍語',
-    dwarvish: '矮人語',
-    elvish: '精靈語',
-    giant: '巨人語',
-    gnomish: '侏儒語',
-    goblin: '哥布林語',
-    halfling: '半身人語',
-    orc: '獸人語'
+    'common-sign': '手語'
   });
 
   function getBaseLanguageLabelForPdf(value) {

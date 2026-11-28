@@ -543,7 +543,7 @@ pdf:
 | `creatureType`、`sizes`、`speed` | 種族頁開頭的三行。`sizes` 有兩項時（人類、提夫林）角色卡顯示體型選單，預設第一項；只有一項時體型固定。 |
 | `speed` | 速度（呎）。角色卡的基礎速度欄預設 30；種族或所選血統的速度不是 30 時（歌利亞、木精靈 35）以內容檔為準。 |
 | `darkvision` | 黑暗視覺（呎），跑團技能頁顯示。`id: darkvision` 且沒寫 `text` 的特質，文字自動產生「你擁有 N 呎黑暗視覺。」。 |
-| `languageOptions` | 額外開放選擇的語言（語言選單的 value，例如提夫林的 `infernal`）；選單中該選項須帶 `data-race-language`。 |
+| `languageOptions` | 額外開放選擇的語言（語言代號，例如提夫林的 `infernal`）；須是 `sheet-utils.js` 語言清單的標準語言，或標了 `raceOption` 的稀有語言（語言 1、2 下拉裡平時隱藏停用）。 |
 | `description` | 種族介紹，純文字，段落之間空一行。 |
 | `choice` | 血統等下拉選擇（每個種族最多一個，見下方「血統選擇」）。 |
 | `traits` | 特質，依種族頁順序（見下方「特質」）。 |

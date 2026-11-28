@@ -160,7 +160,7 @@
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261128-invocation-ids" defer></script>
+  <script src="quick-build.js?v=20261128-language-list" defer></script>
   <script src="spellbook.js?v=20261128-invocation-ids" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
@@ -1102,36 +1102,12 @@
         <div class="language-base-grid">
           <div class="language-field">
             <label for="language1">語言 1</label>
-            <select id="language1" class="language-select">
-              <option value="">-- 請選擇 --</option>
-              <option value="common-sign">通用手語</option>
-              <option value="draconic">龍語</option>
-              <option value="dwarvish">矮人語</option>
-              <option value="elvish">精靈語</option>
-              <option value="giant">巨人語</option>
-              <option value="gnomish">侏儒語</option>
-              <option value="goblin">哥布林語</option>
-              <option value="halfling">半身人語</option>
-              <option value="orc">獸人語</option>
-              <option value="infernal" data-race-language hidden disabled>煉獄語</option>
-            </select>
+            <select id="language1" class="language-select"></select>
           </div>
   
           <div class="language-field">
             <label for="language2">語言 2</label>
-            <select id="language2" class="language-select">
-              <option value="">-- 請選擇 --</option>
-              <option value="common-sign">通用手語</option>
-              <option value="draconic">龍語</option>
-              <option value="dwarvish">矮人語</option>
-              <option value="elvish">精靈語</option>
-              <option value="giant">巨人語</option>
-              <option value="gnomish">侏儒語</option>
-              <option value="goblin">哥布林語</option>
-              <option value="halfling">半身人語</option>
-              <option value="orc">獸人語</option>
-              <option value="infernal" data-race-language hidden disabled>煉獄語</option>
-            </select>
+            <select id="language2" class="language-select"></select>
           </div>
         </div>
   
@@ -1613,7 +1589,7 @@
 
   </div>
 
-  <script src="sheet-utils.js?v=20261125-custom-spells"></script>
+  <script src="sheet-utils.js?v=20261128-language-list"></script>
   <script src="feat-ui.js?v=20261128-invocation-structure"></script>
   <script src="spell-sources.js?v=20261128-invocation-structure"></script>
   <script src="class-features-ui.js?v=20261128-invocation-prereq"></script>
@@ -2077,29 +2053,26 @@ function getMagicSpeedOptions(magic = getActiveMagicEffects()) {
 }
 
 const SEARCH_EXPERT_SKILLS = new Set(["洞悉", "調查", "察覺"]);
-const BASE_LANGUAGE_OPTIONS = [
-  { value: "common-sign", label: "通用手語" },
-  { value: "draconic", label: "龍語" },
-  { value: "dwarvish", label: "矮人語" },
-  { value: "elvish", label: "精靈語" },
-  { value: "giant", label: "巨人語" },
-  { value: "gnomish", label: "侏儒語" },
-  { value: "goblin", label: "哥布林語" },
-  { value: "halfling", label: "半身人語" },
-  { value: "orc", label: "獸人語" }
-];
+// 語言清單在 sheet-utils.js（BASE_LANGUAGE_OPTIONS、RARE_LANGUAGE_OPTIONS）；職業額外語言的選單在稀有語言前加一行標題。
 const EXTRA_LANGUAGE_OPTIONS = [
   { value: "", label: "↓稀有語言↓", disabled: true },
-  { value: "abyssal", label: "深淵語" },
-  { value: "celestial", label: "天界語" },
-  { value: "deep-speech", label: "深潛語" },
-  { value: "druidic", label: "德魯伊語" },
-  { value: "infernal", label: "煉獄語" },
-  { value: "primordial", label: "原初語" },
-  { value: "sylvan", label: "木族語" },
-  { value: "thieves-cant", label: "盜賊黑話" },
-  { value: "undercommon", label: "地底通用語" }
+  ...RARE_LANGUAGE_OPTIONS.map(({ value, label }) => ({ value, label }))
 ];
+
+// 語言 1、2 下拉：標準語言，加上種族可以開放的稀有語言（平時隱藏停用，見 updateBaseLanguageOptions()）。在讀檔套用之前產生。
+["language1", "language2"].forEach((id) => {
+  const select = document.getElementById(id);
+  if (!select) return;
+  select.add(new Option("-- 請選擇 --", ""));
+  BASE_LANGUAGE_OPTIONS.forEach(({ value, label }) => select.add(new Option(label, value)));
+  RARE_LANGUAGE_OPTIONS.filter(option => option.raceOption).forEach(({ value, label }) => {
+    const option = new Option(label, value);
+    option.dataset.raceLanguage = "";
+    option.hidden = true;
+    option.disabled = true;
+    select.add(option);
+  });
+});
 
 // 給予（自訂內容的「語言」）可選的語言：標準＋稀有語言（同遊俠的額外語言），不含盜賊黑話、德魯伊語（規劃 21.10）。存語言代號。
 const GRANT_LANGUAGE_EXCLUDED = new Set(["thieves-cant", "druidic"]);
@@ -4152,7 +4125,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261128-invocation-structure"></script>
+<script src="pdf-launcher.js?v=20261128-language-list"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======

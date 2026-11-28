@@ -172,6 +172,12 @@ function loadToolCatalog() {
   return toolCatalog;
 }
 
+// 網站的語言清單（sheet-utils.js 的 BASE_LANGUAGE_OPTIONS、RARE_LANGUAGE_OPTIONS）；只讀不複製。
+function loadLanguageOptions() {
+  const { BASE_LANGUAGE_OPTIONS: base, RARE_LANGUAGE_OPTIONS: rare } = runSiteScript("sheet-utils.js", ["BASE_LANGUAGE_OPTIONS", "RARE_LANGUAGE_OPTIONS"]);
+  return { base, rare };
+}
+
 // index.html 中 <select id="…"> 的選項（value 與顯示文字）；找不到選單時回傳 null。
 // 每次重讀（npm run dev 在同一個程序中重複建置）。
 function readIndexSelectOptions(id) {
@@ -204,4 +210,4 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadDiceTemplateParser, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, readIndexSelectOptions };
+module.exports = { ROOT, loadDiceTemplateParser, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };

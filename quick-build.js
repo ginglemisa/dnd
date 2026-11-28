@@ -331,16 +331,7 @@
     return defaults.length ? { gold: rules.equipment.B.gold, defaults } : null;
   }
 
-  const BASE_LANGUAGE_OPTIONS = [
-    { value: "common-sign", label: "通用手語" }, { value: "draconic", label: "龍語" }, { value: "dwarvish", label: "矮人語" },
-    { value: "elvish", label: "精靈語" }, { value: "giant", label: "巨人語" }, { value: "gnomish", label: "侏儒語" },
-    { value: "goblin", label: "哥布林語" }, { value: "halfling", label: "半身人語" }, { value: "orc", label: "獸人語" }
-  ];
-  const RARE_LANGUAGE_OPTIONS = [
-    { value: "abyssal", label: "深淵語" }, { value: "celestial", label: "天界語" }, { value: "deep-speech", label: "深潛語" },
-    { value: "druidic", label: "德魯伊語" }, { value: "infernal", label: "煉獄語" }, { value: "primordial", label: "原初語" },
-    { value: "sylvan", label: "木族語" }, { value: "thieves-cant", label: "盜賊黑話" }, { value: "undercommon", label: "地底通用語" }
-  ];
+  // 語言清單在 sheet-utils.js（BASE_LANGUAGE_OPTIONS、RARE_LANGUAGE_OPTIONS）。
   const LANGUAGE_OPTIONS = BASE_LANGUAGE_OPTIONS.concat(RARE_LANGUAGE_OPTIONS);
   // 1 級的武器精通、專精數量與職業額外語言數取自職業內容檔的 picks（見 withLevelOneRules）；
   // 這裡只留快速創角自己的固定能力摘要、預設選擇與職業選項。

@@ -3,8 +3,35 @@
  *
  * - 自 index.html 原封搬出，於第一段內嵌角色卡 script 之前同步載入，
  *   維持全域函式名稱供 index.html 與其他模組呼叫。
- * - 只放函式與狀態宣告，不在頂層執行任何初始化。
+ * - 只放函式、狀態與共用資料宣告，不在頂層執行任何初始化（建置也會在沒有 document 的沙箱執行本檔讀語言清單）。
  */
+
+// 語言清單（全站唯一一份）：標準語言 BASE_LANGUAGE_OPTIONS、稀有語言 RARE_LANGUAGE_OPTIONS，value 是存檔用的語言代號。
+// 技能頁「語言 1、2」下拉（index.html 在讀檔前產生）、職業額外語言、給予的語言、快速創角與 PDF 都讀這裡。
+// raceOption：種族內容檔 languageOptions 可以開放的稀有語言（例如提夫林的煉獄語），在語言 1、2 下拉裡平時隱藏停用；
+// 建置檢查種族的 languageOptions 都在標準語言或有這個標記的稀有語言裡。
+const BASE_LANGUAGE_OPTIONS = [
+  { value: "common-sign", label: "通用手語" },
+  { value: "draconic", label: "龍語" },
+  { value: "dwarvish", label: "矮人語" },
+  { value: "elvish", label: "精靈語" },
+  { value: "giant", label: "巨人語" },
+  { value: "gnomish", label: "侏儒語" },
+  { value: "goblin", label: "哥布林語" },
+  { value: "halfling", label: "半身人語" },
+  { value: "orc", label: "獸人語" }
+];
+const RARE_LANGUAGE_OPTIONS = [
+  { value: "abyssal", label: "深淵語" },
+  { value: "celestial", label: "天界語" },
+  { value: "deep-speech", label: "深潛語" },
+  { value: "druidic", label: "德魯伊語" },
+  { value: "infernal", label: "煉獄語", raceOption: true },
+  { value: "primordial", label: "原初語" },
+  { value: "sylvan", label: "木族語" },
+  { value: "thieves-cant", label: "盜賊黑話" },
+  { value: "undercommon", label: "地底通用語" }
+];
 function bindEventById(id, eventName, handler) {
   const el = document.getElementById(id);
   if (!el) return;
