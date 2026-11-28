@@ -391,7 +391,7 @@
       spellId: entry.spellId,
       className: typeof document !== "undefined" ? document.getElementById("class")?.value : "",
       characterLevel: typeof document !== "undefined" ? Number(document.getElementById("level")?.value) : 0,
-      selected: globalScope.hasWarlockInvocation?.("邪魔活力")
+      selected: globalScope.hasWarlockInvocation?.("warlock-fiendish-vigor")
     });
   }
 
@@ -2479,7 +2479,7 @@
     const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
     const hasDevilsSight = document.getElementById("class")?.value === "warlock"
       && characterLevel >= 2
-      && Boolean(globalScope.hasWarlockInvocation?.("魔鬼視界"));
+      && Boolean(globalScope.hasWarlockInvocation?.("warlock-devils-sight"));
     if (hasDevilsSight) sources.push({ value: 120, label: "魔鬼視界（魔能祈喚）" });
     sources.push(...(globalScope.getActiveEffectNumbers?.("darkvision") || []));
     (getMagicEffects()?.hints || []).filter(hint => hint.darkvision > 0 && !sources.some(item => item.label === formatSourceLabel("item", hint.label)))
@@ -2503,7 +2503,7 @@
     const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
     const hasWitchSight = document.getElementById("class")?.value === "warlock"
       && characterLevel >= 15
-      && Boolean(globalScope.hasWarlockInvocation?.("洞幽燭微"));
+      && Boolean(globalScope.hasWarlockInvocation?.("warlock-witch-sight"));
     return hasWitchSight ? { label: "真實視覺", value: "30 呎" } : null;
   }
 

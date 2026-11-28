@@ -402,6 +402,8 @@ function checkClass(classDef, errors) {
     const partNames = new Set();
     for (const part of item.parts || []) {
       if (part.id) claim(featureIds, part.id, where, "附錄小節 ID");
+      // 魔能祈喚的小節都要有 ID：網站判斷特定祈喚一律用 ID（勾選框 ID 是小節序號，見 class-id-baseline.json 的 invocations）。
+      if (item.kind === "invocations" && !part.id) errors.push(`${where} 附錄小節 ${part.name}：魔能祈喚須寫 id`);
       if (partNames.has(part.name)) errors.push(`${where}：附錄小節名稱「${part.name}」重複`);
       partNames.add(part.name);
       if (part.detail && part.prerequisite) errors.push(`${where} 附錄小節 ${part.name}：detail 與 prerequisite 只能擇一`);
@@ -426,6 +428,11 @@ function checkClass(classDef, errors) {
       }
     }
   });
+  // 動作的 invocation／requiresInvocation 須是本職業魔能祈喚附錄的小節 ID。
+  const invocationIds = new Set((classDef.appendix || []).filter(item => item.kind === "invocations").flatMap(item => (item.parts || []).map(part => part.id).filter(Boolean)));
+  [...sources.flatMap(({ features }) => features.flatMap(getActions)), ...getAppendixActions(classDef)].forEach(action => ["invocation", "requiresInvocation"]
+    .filter(field => action[field] !== undefined && !invocationIds.has(action[field]))
+    .forEach(field => errors.push(`${classDef.file}：動作 ${action.key} 的 ${field}「${action[field]}」不是魔能祈喚的小節 ID`)));
   // 動作的 append 與 resource 須指向本職業的能力與資源。
   const resourceKeys = new Set(sources.flatMap(({ features }) => features.map(feature => feature.resource?.key).filter(Boolean)));
   getAppendixActions(classDef).filter(action => action.resource && !resourceKeys.has(action.resource))

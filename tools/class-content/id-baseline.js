@@ -23,7 +23,8 @@ const CATEGORIES = Object.freeze({
   attackNotes: "選項與能力的攻擊備註（存進角色攻擊備註欄，取消勾選或不適用時以相同字串移除）",
   spellSourceKeys: "子職法術的來源識別碼（存進角色法術清單）",
   fields: "職業選擇的存檔欄位 ID（武器精通、職業額外語言、職業工具、選項戲法、能力自選法術）",
-  equipmentOptions: "起始裝備組合 ID（職業/組合，快速創角草稿記錄所選組合）"
+  equipmentOptions: "起始裝備組合 ID（職業/組合，快速創角草稿記錄所選組合）",
+  invocations: "魔能祈喚的勾選框序號與小節 ID（序號=ID；勾選框 eldritch-invocation-<序號>-<次數> 寫進存檔，祈喚只能接在最後、不可換順序或改 ID）"
 });
 
 function collectPersistedIds(classes) {
@@ -68,6 +69,8 @@ function collectPersistedIds(classes) {
     else if (tools) Array.from({ length: tools.count }, (_, index) => add(classDef.pack, "fields", `${tools.field}${index + 1}`));
     addFeatures(classDef.pack, classDef.features, classDef, null);
     getAppendixActions(classDef).forEach(action => [action.key, ...(action.legacyKeys || [])].forEach(key => add(classDef.pack, "actionKeys", key)));
+    (classDef.appendix || []).filter(item => item.kind === "invocations")
+      .forEach(item => (item.parts || []).forEach((part, index) => add(classDef.pack, "invocations", `${index}=${part.id}`)));
     for (const subclass of classDef.subclasses) {
       add(subclass.pack, "subclasses", `${classDef.id}/${subclass.id}`);
       addFeatures(subclass.pack, subclass.features, classDef, subclass);

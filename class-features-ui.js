@@ -558,6 +558,7 @@ function getClassAppendixOptions(className, kind) {
 
 function loadEldritchInvocationOptions() {
   eldritchInvocations.splice(0, eldritchInvocations.length, ...getClassAppendixOptions("warlock", "invocations").map(({ part, prerequisite, detail, body }) => ({
+    id: part.id,
     name: part.name,
     prerequisite,
     detail,
@@ -572,7 +573,9 @@ function getInvocationCheckboxId(index, slot = 1) {
   return `eldritch-invocation-${index}-${slot}`;
 }
 
-const AGONIZING_BLAST_INVOCATION_NAME = "苦痛魔爆";
+// 判斷特定祈喚一律用內容檔小節的 ID（勾選框的 data-invocation-id），不用名稱。
+const AGONIZING_BLAST_INVOCATION_ID = "warlock-agonizing-blast";
+const PACT_OF_THE_TOME_INVOCATION_ID = "warlock-pact-of-the-tome";
 
 function getAgonizingBlastSelectId(index, slot = 1) {
   return `eldritch-invocation-${index}-${slot}-cantrip`;
@@ -750,9 +753,10 @@ function formatFeatureChoiceText(option) {
   return `${detailHtml}${option.body ? highlightSpellNamesInClassFeature(option.body) : ""}`;
 }
 
-function hasWarlockInvocation(invocationName) {
-  const picks = document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]");
-  return Array.from(picks).some(input => input.dataset.invocationName === invocationName && input.checked);
+// invocationId：魔能祈喚小節的 ID（例如 warlock-pact-of-the-blade）。
+function hasWarlockInvocation(invocationId) {
+  const picks = document.querySelectorAll("#eldritch-invocations-output input[data-invocation-id]");
+  return Array.from(picks).some(input => input.dataset.invocationId === invocationId && input.checked);
 }
 
 function renderSelectedFeatureSummary(summaryEl, items, emptyText, formatOption) {
@@ -972,7 +976,7 @@ function renderUserClassOptionViews() {
 window.renderUserClassOptionViews = renderUserClassOptionViews;
 
 async function handleEldritchInvocationChange(el, event, output) {
-  const invocation = eldritchInvocations.find(option => option.name === el.dataset.invocationName);
+  const invocation = eldritchInvocations.find(option => option.id === el.dataset.invocationId);
   if (!isWarlockInvocationAvailable(invocation)) {
     el.checked = false;
     syncAgonizingBlastSelections();
@@ -1000,7 +1004,7 @@ async function handleEldritchInvocationChange(el, event, output) {
     }
   }
 
-  if (el.checked && el.dataset.invocationName === "書之魔契" && event.isTrusted && !window.SpellManagement?.isManual()) {
+  if (el.checked && el.dataset.invocationId === PACT_OF_THE_TOME_INVOCATION_ID && event.isTrusted && !window.SpellManagement?.isManual()) {
     const selection = await window.Spellbook?.openTomeSelection?.({
       initial: getPactTomeSpellSelection(),
       knownSpellIds: getNonPactTomeSelectedSpellIds()
@@ -1008,7 +1012,7 @@ async function handleEldritchInvocationChange(el, event, output) {
     if (!selection) el.checked = false;
     else setPactTomeSpellSelection(selection, { sync: false });
   }
-  if (el.dataset.invocationName === "書之魔契") pactTomeInvocationRemembered = el.checked;
+  if (el.dataset.invocationId === PACT_OF_THE_TOME_INVOCATION_ID) pactTomeInvocationRemembered = el.checked;
 
   if (invocation?.repeatable) renderEldritchInvocations();
 
@@ -1051,7 +1055,7 @@ function renderEldritchInvocations(options = {}) {
       .map(([id]) => id)
   ]);
   const previousTargets = new Map(Array.from(output.querySelectorAll("select[data-agonizing-blast-slot]"), select => [select.id, select.value]));
-  const tomeIndex = eldritchInvocations.findIndex(option => option.name === "書之魔契");
+  const tomeIndex = eldritchInvocations.findIndex(option => option.id === PACT_OF_THE_TOME_INVOCATION_ID);
   if (options.state) restorePactTomeInvocationSelection(options.state);
   else if (previousChecked.has(getInvocationCheckboxId(tomeIndex, 1))) pactTomeInvocationRemembered = true;
   const previousFeats = new Map(Array.from(output.querySelectorAll("[data-feat-choice] select"), select => [select.id, select.value]));
@@ -1062,22 +1066,22 @@ function renderEldritchInvocations(options = {}) {
     const checks = Array.from({ length: checkCount }, (_, slotIndex) => {
       const checkboxId = getInvocationCheckboxId(index, slotIndex + 1);
       const slotLabel = checkCount > 1 ? `選擇 ${invocation.name}（第 ${slotIndex + 1} 次）` : `選擇 ${invocation.name}`;
-      const checked = available && (invocation.name === "書之魔契"
+      const checked = available && (invocation.id === PACT_OF_THE_TOME_INVOCATION_ID
         ? pactTomeInvocationRemembered : previousChecked.has(checkboxId)) ? " checked" : "";
-      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked}${available ? "" : " disabled"}></label></span>`;
+      return `<span class="feature-choice-card__invocation-pick"><label class="inline-check-label"><input type="checkbox" id="${checkboxId}" data-invocation-index="${index}" data-invocation-slot="${slotIndex + 1}" data-invocation-id="${escapeHtml(invocation.id)}" data-invocation-name="${escapeHtml(invocation.name)}" aria-label="${escapeHtml(slotLabel)}"${checked}${available ? "" : " disabled"}></label></span>`;
     }).join("");
     const repeatableChecks = invocation.repeatable ? checks.split(/(?=<span class="feature-choice-card__invocation-pick">)/u) : [];
     const primaryCheck = invocation.repeatable ? repeatableChecks.shift() : checks;
     const bodyHtml = appendRepeatableInvocationChecks(formatFeatureChoiceText(invocation), repeatableChecks.join(""));
-    const agonizingTargets = invocation.name === AGONIZING_BLAST_INVOCATION_NAME
+    const agonizingTargets = invocation.id === AGONIZING_BLAST_INVOCATION_ID
       ? Array.from({ length: checkCount }, (_, slotIndex) => {
         const checkboxId = getInvocationCheckboxId(index, slotIndex + 1);
         return `<select id="${getAgonizingBlastSelectId(index, slotIndex + 1)}" data-agonizing-blast-slot="${slotIndex + 1}" data-checkbox-id="${checkboxId}" hidden><option value="">--選擇契術師傷害戲法--</option></select>`;
       }).join("")
       : "";
-    const hasAgonizingSelection = invocation.name === AGONIZING_BLAST_INVOCATION_NAME
+    const hasAgonizingSelection = invocation.id === AGONIZING_BLAST_INVOCATION_ID
       && Array.from({ length: checkCount }, (_, slotIndex) => previousChecked.has(getInvocationCheckboxId(index, slotIndex + 1))).some(Boolean);
-    const settingsButton = invocation.name === AGONIZING_BLAST_INVOCATION_NAME
+    const settingsButton = invocation.id === AGONIZING_BLAST_INVOCATION_ID
       ? `<button type="button" class="feature-choice-card__settings-button" data-agonizing-blast-settings="${index}"${hasAgonizingSelection ? "" : " disabled"}>戲法設定</button>`
       : "";
 

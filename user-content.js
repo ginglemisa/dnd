@@ -1085,7 +1085,7 @@
   const CLASS_OPTION_SPELL_USES = Object.freeze({ "at-will": "隨意施放", once: "每長休免費 1 次" });
   // 給予法術的法術 ID：內建法術（小寫英數與 -）或自創法術（custom-spell-…）。
   const CLASS_OPTION_SPELL_ID_PATTERN = /^(?:[a-z0-9][a-z0-9-]{0,79}|custom-spell-[A-Za-z0-9_.:-]{1,80})$/u;
-  // 先決條件「需要另一個祈喚」寫內建祈喚的名稱（網站有幾處用名稱判斷內建祈喚，所以自訂不能和內建同名）。
+  // 先決條件「需要另一個祈喚」寫內建祈喚的名稱（內容庫格式；判斷時換成小節 ID，見 builtinInvocationIdByName），所以自訂不能和內建同名。
   const BUILTIN_REFERENCE_MAX = 40;
   // 數值填空的名稱：{職業等級}＝契術師或術士等級，加上那個職業的特性表欄位（照自訂子職）。
   const classOptionNameContext = (kind, classLevel) => CLASS_OPTION_KINDS[kind] ? subclassNameContext(CLASS_OPTION_KINDS[kind].classId, [], classLevel) : null;
@@ -6860,11 +6860,18 @@
   }
 
   // 內建的名稱（職業內容檔附錄 kind: invocations／metamagic 的小節名稱，讀 classRules，不讀畫面）。
-  function builtinClassOptionNames(kind) {
+  function builtinClassOptionParts(kind) {
     const definition = CLASS_OPTION_KINDS[kind];
     if (!definition) return [];
     const appendix = (globalScope.getClassRules?.(definition.classId)?.appendix || []).find(item => item.kind === definition.list);
-    return (appendix?.parts || []).map(part => part.name);
+    return appendix?.parts || [];
+  }
+  function builtinClassOptionNames(kind) {
+    return builtinClassOptionParts(kind).map(part => part.name);
+  }
+  // 先決條件存的是內建祈喚的名稱（內容庫格式）；判斷時換成小節 ID。找不到時空字串。
+  function builtinInvocationIdByName(name) {
+    return builtinClassOptionParts("invocation").find(part => part.name === name)?.id || "";
   }
 
   /** 存檔用（autosave、JSON、分享）：只寫有勾的清單；都沒有時空物件（index.html 就不寫這個欄位）。 */
@@ -6914,7 +6921,8 @@
       return Boolean(other) && other.kind === "invocation" && depth < 4 && classOptionPicks.invocations.includes(other.id)
         && classOptionPrereqMet(other, level, depth + 1);
     }
-    return globalScope.hasWarlockInvocation?.(prereq.invocation) === true;
+    const builtinId = builtinInvocationIdByName(prereq.invocation);
+    return Boolean(builtinId) && globalScope.hasWarlockInvocation?.(builtinId) === true;
   }
   // 先決條件的文字：「5 級以上契術師、「刃之魔契」祈喚」；沒有時空字串。
   function classOptionPrereqText(option) {

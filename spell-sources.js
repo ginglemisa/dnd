@@ -15,7 +15,7 @@ const PACT_TOME_SPELL_SOURCE = "pact-tome";
 let pactTomeSpellSelection = { cantrips: [], rituals: [] };
 let pactTomeInvocationRemembered = false;
 function restorePactTomeInvocationSelection(data) {
-  const index = eldritchInvocations.findIndex(option => option.name === "書之魔契");
+  const index = eldritchInvocations.findIndex(option => option.id === "warlock-pact-of-the-tome");
   const id = getInvocationCheckboxId(index, 1);
   pactTomeInvocationRemembered = Object.hasOwn(data, "__pactTomeInvocationSelected")
     ? data.__pactTomeInvocationSelected === true
@@ -943,6 +943,7 @@ function getEldritchInvocationDerivedSpellSpecs() {
     return [{
       ring,
       spellId: invocation.spellId,
+      // 來源 key 用祈喚名稱（免費次數 __spellManagement.freeUses 以此記錄，不可改成 ID）。
       key: `invocation-${invocation.name}-${invocation.spellId}`,
       source: ELDRITCH_INVOCATION_SPELL_SOURCE,
       sourceName: "契術師",
@@ -981,7 +982,7 @@ function getEldritchInvocationDerivedSpellSpecs() {
     });
   });
 
-  if (!hasWarlockInvocation("書之魔契") || !hasCompletePactTomeSpellSelection()) return specs;
+  if (!hasWarlockInvocation("warlock-pact-of-the-tome") || !hasCompletePactTomeSpellSelection()) return specs;
   const tomeSpells = [
     ...pactTomeSpellSelection.cantrips.map(spellId => ({ ring: "cantrips", spellId })),
     ...pactTomeSpellSelection.rituals.map(spellId => ({ ring: 1, spellId }))

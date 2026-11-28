@@ -264,7 +264,8 @@ appendix:
           ---
 
           當你攻擊，可放棄其中 1 次攻擊，改讓魔寵用反應動作發動 1 次攻擊。
-      - name: 書之魔契
+      - id: warlock-pact-of-the-tome
+        name: 書之魔契
         text: |
           你短休或長休結束時可召喚**影之書**。
 
@@ -279,14 +280,17 @@ appendix:
           - 等同你已準備，且視為契術師法術。
 
           你可用這本書作為施法法器。
-      - name: 幽影護甲
+      - id: warlock-armor-of-shadows
+        name: 幽影護甲
         spell: {id: mage-armor, use: at-will}
         text: |
           你可隨意對自己施放法師護甲，且不消耗法術位。
-      - name: 魔能意志
+      - id: warlock-eldritch-mind
+        name: 魔能意志
         text: |
           你進行維持專注的體質豁免時具有優勢。
-      - name: 邪魔活力
+      - id: warlock-fiendish-vigor
+        name: 邪魔活力
         prerequisite: 2 級以上契術師
         level: 2
         spell: {id: false-life, use: at-will}
@@ -294,30 +298,35 @@ appendix:
           你可隨意施放虛假生命，且不消耗法術位；
 
           不擲臨時生命骰，視為擲滿。
-      - name: 千面之臉
+      - id: warlock-mask-of-many-faces
+        name: 千面之臉
         prerequisite: 2 級以上契術師
         level: 2
         spell: {id: disguise-self, use: at-will}
         text: |
           你可隨意施放易容術，且不消耗法術位。
-      - name: 幻象迷蹤
+      - id: warlock-misty-visions
+        name: 幻象迷蹤
         prerequisite: 2 級以上契術師
         level: 2
         spell: {id: silent-image, use: at-will}
         text: |
           你可隨意施放無聲幻影，且不消耗法術位。
-      - name: 超凡跳躍
+      - id: warlock-otherworldly-leap
+        name: 超凡跳躍
         prerequisite: 2 級以上契術師
         level: 2
         spell: {id: jump, use: at-will}
         text: |
           你可隨意對自己施放跳躍術，且不消耗法術位。
-      - name: 魔鬼視界
+      - id: warlock-devils-sight
+        name: 魔鬼視界
         prerequisite: 2 級以上契術師
         level: 2
         text: |
           可在 120 呎內的魔法黑暗、非魔法黑暗與微光光照中正常視物。
-      - name: 遠古者的教誨
+      - id: warlock-lessons-of-the-first-ones
+        name: 遠古者的教誨
         prerequisite: 2 級以上契術師
         level: 2
         repeatable: true
@@ -327,7 +336,8 @@ appendix:
           ---
 
           可重複：可多次選此祈喚，但每次必須選不同的起源專長。
-      - name: 苦痛魔爆
+      - id: warlock-agonizing-blast
+        name: 苦痛魔爆
         prerequisite: 2 級以上契術師、一個能造成傷害的契術師戲法
         level: 2
         repeatable: true
@@ -337,7 +347,8 @@ appendix:
           ---
 
           可重複：可多次選此祈喚，但每次要選不同戲法。
-      - name: 魔能長槍
+      - id: warlock-eldritch-spear
+        name: 魔能長槍
         prerequisite: 2 級以上契術師、一個能造成傷害的契術師戲法
         level: 2
         repeatable: true
@@ -347,7 +358,8 @@ appendix:
           ---
 
           可重複：可多次選此祈喚，但每次要選不同戲法。
-      - name: 斥力魔爆
+      - id: warlock-repelling-blast
+        name: 斥力魔爆
         prerequisite: 2 級以上契術師、一個透過攻擊檢定造成傷害的契術師戲法
         level: 2
         repeatable: true
@@ -357,25 +369,29 @@ appendix:
           ---
 
           可重複：可多次選此祈喚，但每次要選不同戲法。
-      - name: 星移步法
+      - id: warlock-ascendant-step
+        name: 星移步法
         prerequisite: 5 級以上契術師
         level: 5
         spell: {id: levitate, use: at-will}
         text: |
           你可隨意對自己施放浮空術，且不消耗法術位。
-      - name: 萬形之主
+      - id: warlock-master-of-myriad-forms
+        name: 萬形之主
         prerequisite: 5 級以上契術師
         level: 5
         spell: {id: alter-self, use: at-will}
         text: |
           你可隨意施放變造自身，且不消耗法術位。
-      - name: 融身入影
+      - id: warlock-one-with-shadows
+        name: 融身入影
         prerequisite: 5 級以上契術師
         level: 5
         spell: {id: invisibility, use: at-will}
         text: |
           當你在微光光照或黑暗中時，可隨意對自己施放隱形術，且不消耗法術位。
-      - name: 深海饋贈
+      - id: warlock-gift-of-the-depths
+        name: 深海饋贈
         prerequisite: 5 級以上契術師
         level: 5
         spell: {id: water-breathing, use: once}
@@ -401,8 +417,8 @@ appendix:
           - mode: action
             key: dynamic-action-warlock-curated-eldritch-smite
             level: 5
-            invocation: 魔能斬擊
-            requiresInvocation: 刃之魔契
+            invocation: warlock-eldritch-smite
+            requiresInvocation: warlock-pact-of-the-blade
         text: |
           每回合一次，當你用契約武器命中生物時，可消耗 1 個契術師法術位，造成額外力場傷害：1d8＋該法術位每環階再加 1d8，並可使巨型或更小目標[[倒地]]。
       - id: warlock-thirsting-blade
@@ -413,8 +429,8 @@ appendix:
           - mode: action
             key: dynamic-action-warlock-curated-thirsting-blade
             level: 5
-            invocation: 饑渴魔刃
-            requiresInvocation: 刃之魔契
+            invocation: warlock-thirsting-blade
+            requiresInvocation: warlock-pact-of-the-blade
         text: |
           你在使用契約武器時獲得額外攻擊：在你回合以該武器執行攻擊動作時，可攻擊 2 次而非 1 次。
       - id: warlock-investment-of-the-chain-master
@@ -422,8 +438,8 @@ appendix:
         prerequisite: 5 級以上契術師、「鏈之魔契」祈喚
         level: 5
         actions:
-          - {mode: bonus, key: dynamic-bonus-invocation-remlxd, level: 5, source: invocation, requiresInvocation: 鏈之魔契}
-          - {mode: reaction, key: dynamic-reaction-invocation-remlxd, level: 5, source: invocation, requiresInvocation: 鏈之魔契}
+          - {mode: bonus, key: dynamic-bonus-invocation-remlxd, level: 5, source: invocation, requiresInvocation: warlock-pact-of-the-chain}
+          - {mode: reaction, key: dynamic-reaction-invocation-remlxd, level: 5, source: invocation, requiresInvocation: warlock-pact-of-the-chain}
         text: |
           你施放獲得魔寵時，可對魔寵灌注魔能，獲得以下增益：
 
@@ -432,13 +448,15 @@ appendix:
           - 傷害轉換：魔寵造成鈍擊／穿刺／揮砍傷害時，你可改為黯蝕或光耀傷害。
           - 豁免：若魔寵要求目標做豁免，使用你的法術豁免 DC。
           - 抗性：當魔寵受傷時，你可用反應動作讓該次傷害有[[抗性]]。
-      - name: 墳墓低語
+      - id: warlock-whispers-of-the-grave
+        name: 墳墓低語
         prerequisite: 7 級以上契術師
         level: 7
         spell: {id: speak-with-dead, use: at-will}
         text: |
           你可以隨意施放死者交談，且不消耗法術位。
-      - name: 庇佑饋贈
+      - id: warlock-gift-of-the-protectors
+        name: 庇佑饋贈
         prerequisite: 9 級以上契術師、「書之魔契」祈喚
         level: 9
         text: |
@@ -451,11 +469,12 @@ appendix:
           - mode: action
             key: dynamic-action-warlock-curated-lifedrinker
             level: 9
-            invocation: 啜飲生機
-            requiresInvocation: 刃之魔契
+            invocation: warlock-lifedrinker
+            requiresInvocation: warlock-pact-of-the-blade
         text: |
           每回合一次，你用契約武器命中生物時，可以額外造成 1d6 黯蝕、心靈或光耀傷害（由你選擇），並可同時消耗 1 顆生命骰，恢復「擲骰結果＋體質調整值」的生命值（至少 1 點）。
-      - name: 神遊遠域
+      - id: warlock-visions-of-distant-realms
+        name: 神遊遠域
         prerequisite: 9 級以上契術師
         level: 9
         spell: {id: arcane-eye, use: at-will}
@@ -469,11 +488,12 @@ appendix:
           - mode: action
             key: dynamic-action-warlock-curated-devouring-blade
             level: 12
-            invocation: 饕餮魔刃
-            requiresInvocation: 饑渴魔刃
+            invocation: warlock-devouring-blade
+            requiresInvocation: warlock-thirsting-blade
         text: |
           「饑渴魔刃」給予的額外攻擊從 1 次增為 2 次。
-      - name: 洞幽燭微
+      - id: warlock-witch-sight
+        name: 洞幽燭微
         prerequisite: 15 級以上契術師
         level: 15
         text: |
