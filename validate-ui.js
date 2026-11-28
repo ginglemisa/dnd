@@ -8804,9 +8804,10 @@ async function verifyUserSubclassShare(browser, url) {
     assert.deepEqual(await page.evaluate(() => {
       const select = document.getElementById("subclass");
       const pick = document.getElementById("user-sc-rustblad-f1-pick-resistances-1");
-      return [select.value, select.disabled, Boolean(pick), pick?.value, Boolean(pick?.disabled || pick?.closest("[inert]") || pick?.dataset.shareLocked === "true"),
+      // 玩家選的下拉照 AGENTS 用 inert 鎖（不用 disabled，程式把 disabled 當成未生效）。
+      return [select.value, select.disabled, Boolean(pick), pick?.value, pick?.disabled, Boolean(pick?.inert || pick?.closest("[inert]")), pick?.dataset.shareLocked,
         document.querySelectorAll('#classFeatures section[data-subclass="user-sc-rustblad"]').length, (UserContent.getSubclasses()).map(item => item.id)];
-    }), ["user-sc-rustblad", true, true, "cold", true, 2, ["user-sc-rustblad"]], "the share page shows the custom subclass with the select and picks locked");
+    }), ["user-sc-rustblad", true, true, "cold", false, true, "true", 2, ["user-sc-rustblad"]], "the share page shows the custom subclass with the select disabled and the picks inert");
   } finally {
     await context.close();
   }
@@ -8843,7 +8844,8 @@ async function verifyUserSubclassEditor(browser, url) {
     const tipButton = editor.getByRole("button", { name: "說明可以用的名稱" });
     await tipButton.click();
     const groups = () => editor.locator(".user-name-tips:not([hidden]) .user-name-tips__group-title").allTextContents();
-    assert.deepEqual(await groups(), ["屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC"], "the description (i) lists its name groups");
+    // 子職多一組所屬職業（{職業等級}，4b）；還沒有等級表時沒有「等級表」那一組。
+    assert.deepEqual(await groups(), ["屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC", "戰士"], "the description (i) lists its name groups");
     await editor.locator(".user-name-tips:not([hidden])").getByRole("button", { name: "插入 {力量DC}" }).click();
     assert.equal(await editor.locator('textarea[id^="user-sc-feature-text-"]').inputValue(), "刻下鏽紋。{力量DC}", "a name inserts at the cursor");
     await page.keyboard.press("Escape");
@@ -8874,6 +8876,187 @@ async function verifyUserSubclassEditor(browser, url) {
     await editor.getByRole("button", { name: "取消" }).click();
     await editor.waitFor({ state: "detached" });
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
+  } finally {
+    await page.close();
+  }
+}
+
+// ── 自訂子職的等級表、次數資源與跑團按鈕（規劃第 19 節 4b、21.18）：範例一律用自創名稱 ──
+function userSubclassResourceContent() {
+  return { version: 1, feats: [], subclasses: [{
+    id: "user-sc-rustres1", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 3, tableSeq: 1,
+    table: [{ n: 1, label: "鏽紋次數", kind: "number", values: [{ level: 3, value: 2 }, { level: 10, value: 3 }] }],
+    features: [
+      { n: 1, level: 3, name: "鏽紋刻印", text: "每次休息恢復，共 {鏽紋次數} 次。",
+        resource: { uses: { kind: "table", column: 1 }, recover: { short: 0, byLevel: [{ level: 7, short: 1 }] } },
+        actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "刻印", level: 3, dice: "1d6+{職業等級}", use: { from: "self" } }] },
+      { n: 2, level: 7, name: "鏽紋護壁", text: "盟友被攻擊時用反應。", actionSeq: 2,
+        actions: [{ n: 1, mode: "reaction", label: "護壁", level: 7, use: { from: "feature", n: 1 } },
+          { n: 2, mode: "bonus", label: "鏽息", level: 7, use: { from: "class", key: "fighter-second-wind" } }] },
+      { n: 3, level: 10, name: "", text: "補充。" }
+    ] }] };
+}
+
+// 資料：驗證規則（等級表、次數資源、按鈕扣的資源、上限）；用掉的次數隨 autosave 保留、分享不帶；
+// 其他分頁刪了角色選的自訂子職時，這一頁的選單立刻換成停用的「找不到的自訂子職」（4a 留下），加回來時換回來。
+async function verifyUserSubclassResources(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { reducedMotion: "reduce" });
+  const autoKey = "dndchar_autosave_v1";
+  const resourceKey = "user-sc-rustres1-f1-r";
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.SpellManagement?.getEntries);
+    assert.deepEqual(await page.evaluate(content => {
+      const base = content.subclasses[0];
+      const feature = (index, patch) => ({ ...base, features: base.features.map((item, at) => at === index ? { ...item, ...patch } : item) });
+      const action = (index, patch) => feature(index, { actions: base.features[index].actions.map((item, at) => at === 0 ? { ...item, ...patch } : item) });
+      const column = patch => ({ ...base, table: [{ ...base.table[0], ...patch }] });
+      const accepts = subclass => Boolean(UserContent.normalizeLibrary({ version: 1, subclasses: [subclass] }));
+      const resource = base.features[0].resource;
+      return [
+        accepts(base),
+        accepts(column({ label: "熟練" })), accepts(column({ label: "激勵骰" })), accepts(column({ label: "鏽 紋" })), accepts(column({ label: "d8骰" })),
+        accepts({ ...base, table: [base.table[0], { ...base.table[0], n: 2 }], tableSeq: 2 }),
+        accepts(column({ values: [{ level: 3, value: 2 }, { level: 10, value: "d8" }] })), accepts(column({ kind: "dice" })), accepts(column({ values: [] })),
+        accepts(column({ values: [{ level: 3, value: 100 }] })),
+        accepts({ ...base, tableSeq: undefined }),
+        accepts(feature(0, { resource: { ...resource, recover: { short: 0, byLevel: [{ level: 3, short: 1 }] } } })),
+        accepts(feature(0, { resource: { ...resource, recover: { short: 1, byLevel: [{ level: 7, short: 1 }] } } })),
+        accepts(feature(0, { resource: { ...resource, uses: { kind: "table", column: 2 } } })),
+        accepts(action(1, { use: { from: "spellSlot" } })),
+        accepts(action(1, { use: { from: "feature", n: 1, cost: 2 } })),
+        accepts(action(1, { use: { from: "class", key: "fighter-indomitable" } })),
+        accepts(action(0, { use: { from: "feature", n: 2 } })),
+        accepts(action(0, { dice: "{不存在}d6" })),
+        accepts(feature(0, { actionSeq: 4, actions: [1, 2, 3, 4].map(n => ({ ...base.features[0].actions[0], n })) })),
+        accepts(feature(2, { resource })),
+        accepts(feature(0, { resource: { ...resource, pool: true } })) && accepts(action(0, { use: { from: "self", cost: 3 } })) === false
+      ];
+    }, userSubclassResourceContent()), [true, false, false, false, false, false, false, false, false, false, false, false, false, false,
+      false, false, false, false, false, false, false, true], "the table, resource and button rules reject what the editor would not save");
+    // 用掉的次數：autosave 保留，分享不帶（同職業資源與自訂專長）。
+    await page.evaluate(content => { applyCharacterWithLibrary({ class: "fighter", level: "7", race: "human", background: "soldier", subclass: "user-sc-rustres1", __userContent: content }); }, userSubclassResourceContent());
+    assert.deepEqual(await page.evaluate(key => { const spec = getCharacterResourceSpecs({ className: "fighter", level: "7", race: "human" }).find(item => item.key === key);
+      return [spec?.label, spec?.maximum, spec?.recoveryNote]; }, resourceKey), ["鏽紋刻印", 2, "短休回 1 次，長休全回。"], "the subclass resource is listed like a class resource");
+    await page.evaluate(key => { TabletopMode.setBuiltInResourceSpent(key, 1, 2); saveAllFields(); }, resourceKey);
+    await page.reload();
+    // 跑團狀態在角色欄位之後才套回來：等用掉的次數出現（一直沒出現就逾時失敗）。
+    await page.waitForFunction(key => document.getElementById("class").value === "fighter" && window.UserContent?.getState()
+      && TabletopMode.getBuiltInResourceSpent(key) === 1, resourceKey);
+    assert.deepEqual(await page.evaluate(key => [TabletopMode.getBuiltInResourceSpent(key), Object.hasOwn(collectShareState(), "builtInResourceUsage"),
+      JSON.stringify(collectShareState()).includes(key), collectShareState().__userContent.subclasses[0].table[0].label], resourceKey),
+    [1, false, false, "鏽紋次數"], "used subclass uses survive autosave and stay out of the share link; the share link carries the table");
+    // 其他分頁刪掉子職：這一頁的選單立刻換成停用的「找不到的自訂子職」，規則當成沒有子職；加回來時換回來。
+    const other = await newTab();
+    await other.goto(url);
+    await other.waitForFunction(() => window.UserContent?.getState());
+    const library = await other.evaluate(() => UserContent.getLibrary());
+    await other.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    await page.waitForFunction(() => Array.from(document.getElementById("subclass").options).some(option => option.disabled && option.textContent === "找不到的自訂子職"));
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("subclass").value, getSelectedSubclassId("fighter"),
+      document.querySelectorAll('#classFeatures section[data-subclass="user-sc-rustres1"]').length]), ["user-sc-rustres1", "", 0],
+    "the missing subclass shows at once in this tab and counts as no subclass");
+    await other.evaluate(library => UserContent.replaceLibrary(library), library);
+    await page.waitForFunction(() => getSelectedSubclassId("fighter") === "user-sc-rustres1");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("subclass").value, Array.from(document.getElementById("subclass").options).some(option => option.disabled)]),
+      ["user-sc-rustres1", false], "restoring the subclass in the other tab brings it back");
+    await other.close();
+  } finally {
+    await context.close();
+  }
+}
+
+// 編輯視窗（4b）：等級表（灰字沿用、種類提示、欄名規則與混用的錯誤）、能力的次數資源（等於等級表、隨等級恢復的摘要）、
+// 按鈕的「使用時扣」（這項能力、同子職另一項、職業資源；點數池才有扣幾點）、骰式的子職名稱、給予說明跟著項目出現、「顯示在」一行排下。
+async function verifyUserSubclassResourceEditor(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(content => { applyCharacterWithLibrary({ class: "fighter", level: "7", race: "human", background: "soldier", subclass: "user-sc-rustres1", __userContent: content }); },
+      userSubclassResourceContent());
+    await page.evaluate(() => { void UserContent.openSubclassEditor("user-sc-rustres1"); });
+    const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
+    await editor.waitFor();
+    await editor.evaluate(dialog => dialog.querySelectorAll(".user-subclass-feature").forEach(details => { details.open = true; }));
+    const table = () => editor.evaluate(dialog => ({
+      columns: Array.from(dialog.querySelectorAll(".user-subclass-table__column"), column => [column.querySelector("input").value, column.querySelector(".user-subclass-table__kind").textContent]),
+      head: Array.from(dialog.querySelectorAll(".user-subclass-table__grid thead th"), cell => cell.textContent),
+      placeholders: Array.from(dialog.querySelectorAll(".user-subclass-table__grid tbody tr"), row => Array.from(row.querySelectorAll("input"), input => input.value || `(${input.placeholder})`).join("/")).slice(0, 11)
+    }));
+    assert.deepEqual(await table(), { columns: [["鏽紋次數", "（數字）"]], head: ["等級", "鏽紋次數"],
+      placeholders: ["(—)", "(—)", "2", "(2)", "(2)", "(2)", "(2)", "(2)", "(2)", "3", "(3)"] }, "the table shows carried values as placeholders and the column kind");
+    assert.equal(await editor.locator(".user-subclass-table .user-content-note").first().textContent(), "像職業特性表：只在數值改變的那一級填，之後的等級會沿用（灰字）。");
+    const firstFeature = editor.locator(".user-subclass-feature").nth(0);
+    assert.deepEqual(await firstFeature.evaluate(details => [details.querySelector('input[id^="user-sc-resource-uses-table-"]').checked,
+      details.querySelector('select[id^="user-sc-resource-column-"]').selectedOptions[0].textContent, details.querySelector(".user-subclass-recovery-summary").textContent]),
+    [true, "鏽紋次數", "3～6 級短休不恢復；7 級起短休恢復 1 次。長休全部恢復。"], "the resource reads the table column and summarises the recovery by level");
+    // 「使用時扣」：同子職另一項能力與開放的職業資源；次數類寫「1 次」、沒有扣幾點。
+    const secondFeature = editor.locator(".user-subclass-feature").nth(1);
+    assert.deepEqual(await secondFeature.evaluate(details => Array.from(details.querySelectorAll('select[id^="user-sc-action-use-"]'), select => [select.value,
+      Array.from(select.options, option => option.textContent), select.parentElement.querySelector('select[id^="user-sc-action-cost-"]').hidden])), [
+      ["f:1", ["不扣", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true],
+      ["c:fighter-second-wind", ["不扣", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true]], "buttons can spend another feature's uses or an allowed class resource");
+    // 給予說明：預設一句；加了玩家選的抗性、技能熟練才多一句。
+    const notes = () => firstFeature.evaluate(details => Array.from(details.querySelectorAll(".user-content-grant-notes [data-grant-note]")).filter(line => !line.hidden).map(line => line.textContent));
+    assert.deepEqual(await notes(), ["達到這項能力的等級才生效。"], "the grant note starts with one line");
+    await firstFeature.locator('select[id$="-grant-add"]').selectOption("resistances");
+    await firstFeature.locator('input[id*="-grant-count-"]').fill("1");
+    await firstFeature.locator('select[id$="-grant-add"]').selectOption("skills");
+    assert.deepEqual(await notes(), ["達到這項能力的等級才生效。", "角色在職業頁這項能力下方選。", "在技能頁勾，網站只提醒。"], "the grant notes follow the added items");
+    await firstFeature.locator(".user-content-grant").filter({ hasText: "技能熟練" }).getByRole("button", { name: "刪除技能熟練" }).click();
+    await firstFeature.locator(".user-content-grant").filter({ hasText: "傷害抗性" }).getByRole("button", { name: "刪除傷害抗性" }).click();
+    // 骰式的 (i) 有職業與等級表兩組；預覽用子職的名稱。
+    await firstFeature.getByRole("button", { name: "骰式（選填）可以用的名稱" }).click();
+    assert.deepEqual(await editor.locator(".user-name-tips:not([hidden]) .user-name-tips__group-title").allTextContents(), ["屬性調整值", "熟練／等級／法術", "戰士", "等級表"]);
+    assert.deepEqual(await editor.locator(".user-name-tips:not([hidden]) .user-name-chip").evaluateAll(chips => chips.slice(-2).map(chip => chip.textContent)), ["{職業等級}7", "{鏽紋次數}2"]);
+    await page.keyboard.press("Escape");
+    assert.equal(await firstFeature.locator(".user-content-dice-preview").textContent(), "目前會擲：1d6+7（職業等級 7）");
+    // 等級表加一欄：內建名稱擋下；數字與骰子混用擋下；改好後存得進去，骰子欄的名稱可以當一項骰子。
+    await editor.getByRole("button", { name: "＋新增一欄" }).click();
+    const column = editor.locator(".user-subclass-table__column").nth(1);
+    await column.locator("input").fill("熟練");
+    await editor.locator('input[id$="-3"].user-subclass-table__cell').nth(1).fill("d8");
+    await editor.locator('input[id$="-5"].user-subclass-table__cell').nth(1).fill("3");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.deepEqual(await editor.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-content-field-message:not([hidden])"), message => message.textContent)),
+      ["「熟練」是網站本來就有的名稱，請換一個欄名。", "「熟練」這一欄有數字也有骰子，請統一寫法。"], "a built-in name and a mixed column are refused");
+    await column.locator("input").fill("鏽紋骰");
+    await editor.locator('input[id$="-5"].user-subclass-table__cell').nth(1).fill("2d6");
+    assert.equal(await column.locator(".user-subclass-table__kind").textContent(), "（骰子）");
+    await firstFeature.locator('input[id^="user-sc-action-dice-"]').fill("{鏽紋骰}+{職業等級}");
+    assert.equal(await firstFeature.locator(".user-content-dice-preview").textContent(), "目前會擲：2d6+7（鏽紋骰 2d6、職業等級 7）");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    const saved = await page.evaluate(() => UserContent.getSubclass("user-sc-rustres1"));
+    assert.deepEqual([saved.tableSeq, saved.table.map(item => [item.n, item.label, item.kind, item.values]), saved.features[0].actions[0].dice, saved.features[0].resource, saved.features[0].grants],
+      [2, [[1, "鏽紋次數", "number", [{ level: 3, value: 2 }, { level: 10, value: 3 }]], [2, "鏽紋骰", "dice", [{ level: 3, value: "d8" }, { level: 5, value: "2d6" }]]],
+        "{鏽紋骰}+{職業等級}", { uses: { kind: "table", column: 1 }, recover: { short: 0, byLevel: [{ level: 7, short: 1 }] } }, undefined],
+      "the editor saves the table, resource and buttons");
+    // 手機：「顯示在」與四個勾選框排在同一行。
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(() => { void UserContent.openSubclassEditor("user-sc-rustres1"); });
+    await editor.waitFor();
+    await editor.evaluate(dialog => { dialog.querySelector(".user-subclass-feature").open = true; });
+    assert.deepEqual(await editor.evaluate(dialog => {
+      const line = dialog.querySelector(".user-content-line--inline");
+      // 標籤比勾選框矮：比垂直中線，同一行的中線一樣。
+      const tops = [line.querySelector(".user-content-line__label"), ...line.querySelectorAll(".user-content-tick")].map(node => {
+        const rect = node.getBoundingClientRect();
+        return Math.round((rect.top + rect.bottom) / 2);
+      });
+      // 長的勾選標籤（「這是補充段落…」「點數池：…」）在標籤裡折行，視窗內容不橫向捲動；勾選框對齊第一行。
+      const body = dialog.querySelector(".app-dialog__body");
+      const pool = dialog.querySelector('input[id^="user-sc-resource-pool-"]').closest(".user-content-choice");
+      const poolBox = pool.querySelector("input").getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(pool);
+      const firstLine = Array.from(range.getClientRects()).find(rect => rect.left >= poolBox.right - 1 && rect.width > 2);
+      return [tops.length, new Set(tops).size, document.documentElement.scrollWidth <= window.innerWidth, body.scrollWidth <= body.clientWidth,
+        Math.abs((poolBox.top + poolBox.bottom) / 2 - (firstLine.top + firstLine.bottom) / 2) <= 2];
+    }), [5, 1, true, true, true], "on a phone the hint panels fit on one line and long labels wrap inside the dialog");
+    await editor.getByRole("button", { name: "取消" }).click();
+    await editor.waitFor({ state: "detached" });
   } finally {
     await page.close();
   }
@@ -11676,7 +11859,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
@@ -11700,6 +11883,7 @@ async function main() {
       await verifyUserFeatGrantLineEditor(browser, url);
       await verifyUserGrantA3bDialogs(browser, url);
       await verifyUserSubclassEditor(browser, url);
+      await verifyUserSubclassResourceEditor(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);

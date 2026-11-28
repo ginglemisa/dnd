@@ -759,6 +759,20 @@
     法術DC: 30
   });
   const DICE_ABILITY_NAMES = Object.freeze(["力量", "敏捷", "體質", "智力", "感知", "魅力"]);
+  // ── 自訂子職的名稱（4b，規劃 21.18）：{職業等級}、所屬職業的特性表欄位與子職等級表的欄名，只在子職的說明、跑團摘要與骰式認得 ──
+  // 由 context（subclassNameContext）帶進解析與數值填空：context.names[名稱] = { word（角色卡的文字）, kind: number|dice, max（試擲上限：數字或 { count, sides }） }，
+  // context.values[名稱] = 數字、骰子 { count, sides } 或 null（角色不是那個職業、等級表那一級還沒有值）。
+  // 骰子類（dice）自己就是一項骰子（{鏽紋骰}+{感知} → 1d8+3），不能再當骰數；數字類可以當骰數或加值，跑團單獨寫時不帶正號。
+  // 職業欄位一律讀 classRules 的特性表欄位（不從顯示文字反推）；kind：die＝欄位值是骰面（1 顆），count＝欄位值是骰數（骰面是規則固定的 sides），number＝數字。
+  const CLASS_LEVEL_NAME = "職業等級";
+  const CLASS_TEXT_FIELDS = Object.freeze({
+    bard: Object.freeze([Object.freeze({ name: "激勵骰", column: "inspirationDie", kind: "die" })]),
+    monk: Object.freeze([Object.freeze({ name: "武藝骰", column: "martialArtsDie", kind: "die" })]),
+    rogue: Object.freeze([Object.freeze({ name: "偷襲骰", column: "sneakAttackDice", kind: "count", sides: 6 })]),
+    barbarian: Object.freeze([Object.freeze({ name: "狂暴傷害", column: "rageDamage", kind: "number" })])
+  });
+  const isDiceValue = value => Boolean(value) && typeof value === "object" && Number.isInteger(value.count) && Number.isInteger(value.sides);
+  const diceValueText = value => `${value.count}d${value.sides}`;
   // 舊名稱（2026-11-26 改名，規劃 21.16）：照樣認得、代入同一個值，編輯視窗、錯誤訊息與 (i) 只列新名稱；已存的作品不轉換。
   const NAME_ALIASES = Object.freeze({ 法術攻擊: "法術命中", ...Object.fromEntries(DICE_ABILITY_NAMES.map(name => [`DC${name}`, `${name}DC`])) });
   const canonicalName = name => NAME_ALIASES[name] || name;
@@ -774,10 +788,11 @@
     size: `骰式最多 ${DICE_TEMPLATE_MAX_TERMS} 項、${DICE_TEMPLATE_MAX_NAMES} 個名稱。`,
     tooMany: `這個骰式在某些等級會擲不了（超過 ${DICE_TOTAL_LIMIT} 顆骰子），請改小骰數。`
   });
-  // 點名是哪個名稱到最高時超過總骰數（幾個名稱一起到最高才超過時全部列出）。
-  const tooManyNamesMessage = names => names.length === 1
-    ? `「{${names[0]}}」最高 ${NAME_TRIAL_MAX[names[0]]} 時，這個骰式會超過 ${DICE_TOTAL_LIMIT} 顆骰子，請改小骰數。`
-    : `${names.map(name => `「{${name}}」`).join("")}都到最高（${names.map(name => NAME_TRIAL_MAX[name]).join("、")}）時，這個骰式會超過 ${DICE_TOTAL_LIMIT} 顆骰子，請改小骰數。`;
+  // 點名是哪個名稱到最高時超過總骰數（幾個名稱一起到最高才超過時全部列出）。trialMax：名稱 → 上限（數字或骰子）。
+  const trialMaxText = value => isDiceValue(value) ? diceValueText(value) : String(value);
+  const tooManyNamesMessage = (names, trialMax) => names.length === 1
+    ? `「{${names[0]}}」最高 ${trialMaxText(trialMax(names[0]))} 時，這個骰式會超過 ${DICE_TOTAL_LIMIT} 顆骰子，請改小骰數。`
+    : `${names.map(name => `「{${name}}」`).join("")}都到最高（${names.map(name => trialMaxText(trialMax(name))).join("、")}）時，這個骰式會超過 ${DICE_TOTAL_LIMIT} 顆骰子，請改小骰數。`;
   // 說明可以用、骰式不能用的名稱（屬性值、難度、給予選的值）另外說明。
   const unknownNameMessage = name => textNameInfo(name) || Object.hasOwn(GRANT_TEXT_NAMES, name)
     ? `「{${name}}」只能寫在說明裡，骰式不能用。` : `不認得「{${name}}」。`;
@@ -788,10 +803,13 @@
   /**
    * 檢查骰式模板，回傳 { ok, error, terms }。terms 每項是
    * { sign: 1|-1, kind: "dice", count（數字）或 countName（名稱）, sides } 、{ sign, kind: "number", value } 或 { sign, kind: "name", name }。
+   * 自訂子職的骰式另外認得 context.names 的名稱（4b）：骰子類單獨一項是 { sign, kind: "diceName", name }。
    * 編輯視窗與 normalize 共用；全形＋、−、－先換成半形，空白忽略，d 大小寫都可以。
    */
-  function parseDiceTemplate(text) {
+  function parseDiceTemplate(text, context = null) {
     const fail = error => ({ ok: false, error, terms: [] });
+    const extra = isPlainObject(context?.names) ? context.names : {};
+    const extraInfo = name => Object.hasOwn(extra, name) ? extra[name] : null;
     if (typeof text !== "string") return fail(DICE_MESSAGES.characters);
     if (text.length > DICE_TEMPLATE_MAX_LENGTH) return fail(DICE_MESSAGES.tooLong);
     const source = toHalfWidth(text).replace(/\s+/gu, "");
@@ -799,7 +817,7 @@
     if (/[+-]$/u.test(source) || /[+-]{2,}/u.test(source)) return fail(DICE_MESSAGES.danglingSign);
     if (/(^|[+-])[dD]/u.test(source)) return fail(DICE_MESSAGES.missingCount);
     for (const match of source.matchAll(/\{([^{}]*)\}/gu)) {
-      if (!Object.hasOwn(DICE_TEMPLATE_NAMES, canonicalName(match[1]))) return fail(unknownNameMessage(match[1]));
+      if (!Object.hasOwn(DICE_TEMPLATE_NAMES, canonicalName(match[1])) && !extraInfo(match[1])) return fail(unknownNameMessage(match[1]));
     }
     if (!/^(?:[0-9dD+-]|\{[^{}]+\})+$/u.test(source)) return fail(DICE_MESSAGES.characters);
     const terms = [];
@@ -819,7 +837,9 @@
         const sides = Number(dice[2]);
         if (dice[1].startsWith("{")) {
           names += 1;
-          terms.push({ sign, kind: "dice", countName: canonicalName(dice[1].slice(1, -1)), sides });
+          const countName = canonicalName(dice[1].slice(1, -1));
+          if (extraInfo(countName)?.kind === "dice") return fail(`「{${countName}}」是骰子，不能當骰數。`);
+          terms.push({ sign, kind: "dice", countName, sides });
         } else {
           const count = Number(dice[1]);
           if (!Number.isInteger(count) || count < 1 || count > DICE_TEMPLATE_MAX_COUNT) return fail(DICE_MESSAGES.count);
@@ -827,7 +847,8 @@
         }
       } else if (/^\{[^{}]+\}$/u.test(body)) {
         names += 1;
-        terms.push({ sign, kind: "name", name: canonicalName(body.slice(1, -1)) });
+        const name = canonicalName(body.slice(1, -1));
+        terms.push({ sign, kind: extraInfo(name)?.kind === "dice" ? "diceName" : "name", name });
       } else if (/^\d+$/u.test(body)) {
         const value = Number(body);
         if (value > DICE_TEMPLATE_MAX_NUMBER) return fail(DICE_MESSAGES.number);
@@ -838,15 +859,17 @@
     }
     if (cursor !== source.length || !terms.length) return fail(DICE_MESSAGES.characters);
     if (terms.length > DICE_TEMPLATE_MAX_TERMS || names > DICE_TEMPLATE_MAX_NAMES) return fail(DICE_MESSAGES.size);
-    if (terms[0].kind !== "dice") return fail(DICE_MESSAGES.firstTerm);
-    // 每個名稱填入 1 和自己的上限（NAME_TRIAL_MAX）都要擲得了（骰數上限是 parseExpression 的總骰數 100）；
-    // 到最高時擲不了，點名是哪個名稱（一個一個到最高都擲得了、一起到最高才不行時列出用到的全部名稱）。
-    const trialValues = pick => Object.fromEntries(Object.keys(DICE_TEMPLATE_NAMES).map(name => [name, pick(name)]));
-    if (!resolveDiceTemplate(terms, trialValues(() => 1)).ok) return fail(DICE_MESSAGES.tooMany);
-    if (!resolveDiceTemplate(terms, trialValues(name => NAME_TRIAL_MAX[name])).ok) {
-      const used = [...new Set(terms.flatMap(term => term.countName ? [term.countName] : term.kind === "name" ? [term.name] : []))];
-      const alone = used.filter(name => !resolveDiceTemplate(terms, trialValues(other => other === name ? NAME_TRIAL_MAX[other] : 1)).ok);
-      return fail(tooManyNamesMessage(alone.length ? alone : used));
+    if (terms[0].kind !== "dice" && terms[0].kind !== "diceName") return fail(DICE_MESSAGES.firstTerm);
+    // 每個名稱填入 1 和自己的上限（NAME_TRIAL_MAX；子職的名稱是 context.names 的 max）都要擲得了（骰數上限是 parseExpression 的總骰數 100）；
+    // 到最高時擲不了，點名是哪個名稱（一個一個到最高都擲得了、一起到最高才不行時列出用到的全部名稱）。骰子類名稱的「1」是 1 顆。
+    const trialMax = name => Object.hasOwn(NAME_TRIAL_MAX, name) ? NAME_TRIAL_MAX[name] : extraInfo(name)?.max;
+    const trialLow = name => { const max = trialMax(name); return isDiceValue(max) ? { count: 1, sides: max.sides } : 1; };
+    const trialValues = pick => Object.fromEntries([...Object.keys(DICE_TEMPLATE_NAMES), ...Object.keys(extra)].map(name => [name, pick(name)]));
+    if (!resolveDiceTemplate(terms, trialValues(trialLow)).ok) return fail(DICE_MESSAGES.tooMany);
+    if (!resolveDiceTemplate(terms, trialValues(trialMax)).ok) {
+      const used = [...new Set(terms.flatMap(term => term.countName ? [term.countName] : term.kind === "name" || term.kind === "diceName" ? [term.name] : []))];
+      const alone = used.filter(name => !resolveDiceTemplate(terms, trialValues(other => other === name ? trialMax(other) : trialLow(other))).ok);
+      return fail(tooManyNamesMessage(alone.length ? alone : used, trialMax));
     }
     return { ok: true, error: "", terms };
   }
@@ -887,6 +910,12 @@
           }
         }
         dice.push({ sign: term.sign, count, sides: term.sides });
+      } else if (term.kind === "diceName") {
+        // 子職的骰子類名稱（{鏽紋骰}、{武藝骰}）：自己就是一組骰子。
+        const value = values?.[term.name];
+        if (!isDiceValue(value)) return { ok: false, reason: "missing", name: term.name, expression: "", note: "", skipped };
+        if (!notes.has(term.name)) notes.set(term.name, `${term.name} ${diceValueText(value)}`);
+        dice.push({ sign: term.sign, count: value.count, sides: value.sides });
       } else if (term.kind === "name") {
         const value = read(term.name);
         if (value === null) return { ok: false, reason: "missing", name: term.name, expression: "", note: "", skipped };
@@ -930,16 +959,30 @@
   // 名稱前面緊接的正負號一起處理（「+{力量}」在力量 −1 時是「-1」）；名稱後面緊接「d數字」時是骰數，只寫數字。
   const TEXT_NAME_PATTERN = /([+＋\-−－]?)([ \t]*)\{([^{}\n]{1,12})\}([dD](?=\d))?/gu;
 
-  /** 角色卡顯示：名稱換成文字（「感知調整值」），不認得的照原文。 */
-  function describeUserText(text) {
-    return String(text ?? "").replace(TEXT_NAME_PATTERN, (whole, sign, space, name, die) => textNameInfo(name)
-      ? `${sign}${space}${textNameInfo(name).word}${die || ""}` : whole);
+  // 名稱的說明（共通名稱，或 context 帶的子職名稱）；不認得時 null。
+  function nameInfo(name, context) {
+    return textNameInfo(name) || (isPlainObject(context?.names) && Object.hasOwn(context.names, name) ? context.names[name] : null);
   }
 
-  /** 跑團顯示：名稱換成目前的數值（values：名稱 → 數字，沒有值為 null，顯示「—」），不認得的照原文。 */
-  function substituteUserText(text, values) {
+  /** 角色卡顯示：名稱換成文字（「感知調整值」），不認得的照原文。context：子職的名稱（subclassNameContext）。 */
+  function describeUserText(text, context = null) {
+    return String(text ?? "").replace(TEXT_NAME_PATTERN, (whole, sign, space, name, die) => nameInfo(name, context)
+      ? `${sign}${space}${nameInfo(name, context).word}${die || ""}` : whole);
+  }
+
+  /**
+   * 跑團顯示：名稱換成目前的數值（values：名稱 → 數字，沒有值為 null，顯示「—」），不認得的照原文。
+   * 子職的骰子類名稱（context）寫成「1d8」，跑團可以點來擲；緊接 d數字（拿骰子當骰數）時照原文。
+   */
+  function substituteUserText(text, values, context = null) {
     return String(text ?? "").replace(TEXT_NAME_PATTERN, (whole, sign, space, name, die) => {
-      if (!textNameInfo(name)) return whole;
+      const info = nameInfo(name, context);
+      if (!info) return whole;
+      if (info.kind === "dice") {
+        const dice = values?.[name];
+        if (die) return whole;
+        return `${sign}${space}${isDiceValue(dice) ? diceValueText(dice) : "—"}`;
+      }
       const raw = values?.[canonicalName(name)];
       const value = raw === null || raw === undefined || !Number.isFinite(Number(raw)) ? null : Math.trunc(Number(raw));
       if (value === null) return `${sign}${space}—${die || ""}`;
@@ -950,7 +993,7 @@
         const signed = /[-−－]/u.test(sign) ? -value : value;
         return `${signed < 0 ? "-" : "+"}${Math.abs(signed)}`;
       }
-      return `${space}${textNameInfo(name).signed ? signedNumber(value) : plainNumber(value)}`;
+      return `${space}${info.signed ? signedNumber(value) : plainNumber(value)}`;
     });
   }
 
@@ -964,21 +1007,257 @@
     return { ...upgraded, ...(value.grants || {}) };
   }
 
-  // ── 自訂子職的驗證（4a）──
-  // 一筆的形狀（4a 一次定完整；4b、4c、5b 的欄位這一版當成不認得的欄位原樣保存，到那一步才換成正式檢查）：
+  // ── 自訂子職的驗證（4a；4b 加上等級表、次數資源與跑團按鈕）──
+  // 一筆的形狀：
   // { id: "user-sc-<8 碼>", class（建立時決定，不能改）, name（≤12）, shortName（≤4）, featureSeq（能力序號只增不減）,
+  //   table?: [{ n, label（欄名 1～6 字）, kind: "number"|"die"|"dice"（由值算出、照存）, values: [{ level（1～20）, value（數字 0～99 或 "d8"／"2d6"） }] }]（最多 3 欄，稀疏、往後沿用，依等級排）,
+  //   tableSeq?（欄的序號只增不減；次數資源記欄的 n）,
   //   features: [{ n, level（只能是該職業的子職能力等級）, name（空字串＝補充段落）, text（≤1000，全部合計 ≤4000）,
-  //     summary?（跑團摘要 ≤120）, hint?: { panels: [overview|skills|spells|weapons], group?: "defense" }, grants?, hideGrantLine? }] }
-  // 之後的步驟加的欄位（規劃 21.16 與 4b、4c、5b）：
-  //   table（4b 等級表）: [{ n, label, kind: "number"|"die"|"dice", values: { "<1～20 級>": 值 } }]（稀疏、往後沿用，最多 3 欄），執行時名稱 user_<8 碼>_c<n>；
-  //   features[].resource: { uses: { kind: fixed（count）|proficiency|ability（ability）|table（column） }, recover: { short: 0|1|"all", byLevel? }, label?, pool? }（4b）；
-  //   features[].actionSeq、features[].actions: [{ n, mode, label, level?, dice?, use?: { from: "self"|"feature"|"class"|"spellSlot", n?, key?, cost: 1～5 } }]（4b）；
+  //     summary?（跑團摘要 ≤120）, hint?: { panels: [overview|skills|spells|weapons], group?: "defense" }, grants?, hideGrantLine?,
+  //     resource?: { uses: { kind: fixed（count 1～20）|proficiency|ability（ability）|table（column：等級表數字欄的 n） },
+  //       recover: { short: 0|1|"all", byLevel?: [{ level（比能力等級高）, short: 0|1|"all" }]（最多 3 段，依等級排） }, label?, pool?: true（點數池） },
+  //     actionSeq?（按鈕序號只增不減）, actions?: [{ n, mode, label, level（不低於能力等級）, dice?,
+  //       use?: { from: "self"|"feature"|"class", n?（feature：同子職哪一項能力）, key?（class：職業資源 key）, cost?（1～5，只有點數池） } }] }] }
+  // 等級表與分段恢復用陣列、不用「等級 → 值」的物件：舊版網站把不認得的欄位原樣保存時，物件的鍵只收英文字母開頭的（cloneExtra），數字鍵會讓整份被拒。
+  // 補充段落沒有提示、給予、資源與按鈕。共用資源池＝別項能力的按鈕扣「擁有它的那一項」的資源（from: "feature"），資源 key 只有 <能力 ID>-r 一種。
+  // 按鈕扣法術位（spellSlot）是另案（規劃 21.7），這一版讀到就整份拒絕；之後要做時內容庫 VERSION 加 1（舊版網站讀不懂就不寫）。
+  // 之後的步驟加的欄位（4c、5b）這一版當成不認得的欄位原樣保存：
   //   features[].optionSet: { mode: "single"|"learn", count: 整數或 { column }, changeOn: "rest"|"never"|"longRest", itemSeq, items: [{ n, name, text（≤500）, grants?, spells? }] }（4c，每份 ≤30 項，文字不佔 4000）；
   //   features[].spells: [{ id, level?, freeUses? }]（5b）；spellcasting（三分之一施法，只留名稱）。
-  const SUBCLASS_LIMITS = Object.freeze({ subclasses: 24, perClass: 6, features: 20, name: 12, shortName: 4, featureText: 1000, subclassText: 4000, summary: 120, featureSeq: 999 });
+  const SUBCLASS_LIMITS = Object.freeze({ subclasses: 24, perClass: 6, features: 20, name: 12, shortName: 4, featureText: 1000, subclassText: 4000, summary: 120, featureSeq: 999,
+    tableColumns: 3, tableLabel: 6, tableNumber: 99, tableDiceCount: 20, tableSeq: 999, actionsPerFeature: 3, actionsPerSubclass: 30, actionSeq: 999, recoverStages: 3, poolCost: 5 });
   const SUBCLASS_ID_PATTERN = /^user-sc-[a-z0-9]{8}$/u;
-  const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "shortName", "featureSeq", "features"]);
-  const SUBCLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine"]);
+  const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "shortName", "featureSeq", "features", "table", "tableSeq"]);
+  const SUBCLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions"]);
+  // 子職按鈕可以扣的職業資源（規劃 21.18 使用者決定）：key 是職業內容檔的資源 key；次數類一次扣 1，點數池（kind: points）一次扣 1～5。
+  // 名稱與種類一律讀職業內容檔（classSubclassResource），這裡只列開放哪幾個。
+  const SUBCLASS_CLASS_RESOURCES = Object.freeze({
+    barbarian: Object.freeze(["barbarian-rage"]),
+    bard: Object.freeze(["bard-inspiration"]),
+    cleric: Object.freeze(["cleric-channel-divinity"]),
+    druid: Object.freeze(["druid-wild-shape"]),
+    fighter: Object.freeze(["fighter-second-wind", "fighter-action-surge"]),
+    monk: Object.freeze(["monk-focus-points"]),
+    paladin: Object.freeze(["paladin-channel-divinity", "paladin-lay-on-hands"]),
+    sorcerer: Object.freeze(["sorcerer-sorcery-points", "sorcerer-innate-sorcery"])
+  });
+  // 等級表欄名：1～6 字的中文、英文字母與數字，不能數字開頭，不能像骰子（d8）。和內建名稱同名在 tableLabelProblem() 擋。
+  const TABLE_LABEL_PATTERN = /^[\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z0-9]{0,5}$/u;
+
+  /** 職業內容檔裡可以給子職按鈕扣的職業資源：{ key, label, points, level }；不開放或找不到時 null。 */
+  function classSubclassResource(classId, key) {
+    if (!(SUBCLASS_CLASS_RESOURCES[classId] || []).includes(key)) return null;
+    const feature = (globalScope.getClassRules?.(classId)?.features || []).find(item => item.resource?.key === key);
+    return feature ? { key, label: feature.resource.label || feature.name, points: feature.resource.kind === "points", level: feature.level } : null;
+  }
+  const classSubclassResources = classId => (SUBCLASS_CLASS_RESOURCES[classId] || []).map(key => classSubclassResource(classId, key)).filter(Boolean);
+
+  // 等級表的一格：數字 0～99、一顆骰「d8」或幾顆骰「2d6」（骰面照骰式）；回傳 { kind: number, value } 或 { kind: die|dice, count, sides }，不合格 null。
+  function parseTableCell(value) {
+    if (Number.isInteger(value)) return value >= 0 && value <= SUBCLASS_LIMITS.tableNumber ? { kind: "number", value } : null;
+    if (typeof value !== "string") return null;
+    const match = /^([1-9][0-9]?)?d([1-9][0-9]{0,2})$/u.exec(value);
+    if (!match || !DICE_TEMPLATE_SIDES.includes(Number(match[2]))) return null;
+    const count = match[1] ? Number(match[1]) : 1;
+    if (count > SUBCLASS_LIMITS.tableDiceCount) return null;
+    return { kind: match[1] ? "dice" : "die", count, sides: Number(match[2]) };
+  }
+  // 編輯視窗打的字 → 存的值（全形先換半形、D 換成 d、骰數的 0 開頭拿掉）；空白是 ""，看不懂回傳 null。
+  function tableCellFromInput(text) {
+    const source = toHalfWidth(String(text ?? "")).replace(/\s+/gu, "").toLowerCase();
+    if (!source) return "";
+    if (/^[0-9]{1,3}$/u.test(source)) return Number(source);
+    const match = /^([0-9]{0,3})d([0-9]{1,3})$/u.exec(source);
+    if (!match) return null;
+    return match[1] ? `${Number(match[1])}d${Number(match[2])}` : `d${Number(match[2])}`;
+  }
+  // 一欄的種類：全部數字 number；全部骰子時有幾顆骰就是 dice、都是一顆骰就是 die；數字和骰子混用 null。
+  function tableColumnKind(cells) {
+    if (!cells.length) return null;
+    if (cells.every(cell => cell.kind === "number")) return "number";
+    if (cells.some(cell => cell.kind === "number")) return null;
+    return cells.some(cell => cell.kind === "dice") ? "dice" : "die";
+  }
+  const tableCellValue = cell => cell.kind === "number" ? cell.value : { count: cell.count, sides: cell.sides };
+  /** 等級表一欄在某一級的值（往後沿用）：數字、骰子 { count, sides }，那一級還沒有值時 null。 */
+  function tableValueAt(column, level) {
+    let found = null;
+    column.values.forEach(entry => { if (entry.level <= level) found = entry.value; });
+    const cell = found === null ? null : parseTableCell(found);
+    return cell ? tableCellValue(cell) : null;
+  }
+  // 試擲上限：數字欄是最大的數字；骰子欄是骰數最多的（同骰數時骰面最大）。
+  function tableColumnMax(column) {
+    const cells = column.values.map(entry => parseTableCell(entry.value)).filter(Boolean);
+    if (column.kind === "number") return Math.max(...cells.map(cell => cell.value));
+    return cells.map(tableCellValue).reduce((best, value) => !best || value.count > best.count || (value.count === best.count && value.sides > best.sides) ? value : best, null);
+  }
+  // 欄名不能和這些名稱同名：共通名稱（含舊別名）、給予選的值、{職業等級} 與所有職業欄位。
+  function reservedTableLabels() {
+    return new Set([...Object.keys(TEXT_NAMES), ...Object.keys(NAME_ALIASES), ...Object.keys(GRANT_TEXT_NAMES), CLASS_LEVEL_NAME,
+      ...Object.values(CLASS_TEXT_FIELDS).flat().map(field => field.name)]);
+  }
+  /** 欄名的問題（編輯視窗與驗證共用）；沒問題時空字串。 */
+  function tableLabelProblem(label) {
+    if (!label) return "欄名不能空白。";
+    if (label.length > SUBCLASS_LIMITS.tableLabel) return `欄名最多 ${SUBCLASS_LIMITS.tableLabel} 字。`;
+    if (!TABLE_LABEL_PATTERN.test(label) || /^d[0-9]/iu.test(label)) return "欄名只能用中文、英文字母與數字，不能數字開頭，也不能像骰子（d8）。";
+    if (reservedTableLabels().has(label)) return `「${label}」是網站本來就有的名稱，請換一個欄名。`;
+    return "";
+  }
+
+  // 角色在這個職業的等級（兼職預備：經 getCharacterClassEntries，不讀 #level）；角色不是這個職業時 null。
+  const characterClassLevel = classId => (globalScope.getCharacterClassEntries?.() || []).find(entry => entry.classId === classId)?.level ?? null;
+
+  /**
+   * 子職的數值填空名稱（見 CLASS_TEXT_FIELDS 上面的說明）：{ names, values }。table 是子職的等級表（編輯視窗傳編輯中的那一份），
+   * classLevel 省略時讀角色目前在這個職業的等級（不是這個職業時各名稱沒有值）。
+   */
+  function subclassNameContext(classId, table = [], classLevel) {
+    const level = classLevel === undefined ? characterClassLevel(classId) : classLevel;
+    const names = { [CLASS_LEVEL_NAME]: { word: `${classLabel(classId)}等級`, kind: "number", max: MAX_LEVEL, group: "class" } };
+    const values = { [CLASS_LEVEL_NAME]: level ?? null };
+    const rules = globalScope.getClassRules?.(classId);
+    (CLASS_TEXT_FIELDS[classId] || []).forEach(field => {
+      const column = rules?.progression?.[field.column];
+      if (!column) return;
+      const toValue = raw => !Number.isInteger(raw) ? null : field.kind === "die" ? { count: 1, sides: raw }
+        : field.kind === "count" ? { count: raw, sides: field.sides } : raw;
+      const highest = Math.max(...Object.values(column.byLevel).filter(Number.isInteger));
+      names[field.name] = { word: field.name, kind: field.kind === "number" ? "number" : "dice", max: toValue(highest), group: "class" };
+      values[field.name] = level ? toValue(globalScope.getClassProgressionValue?.(classId, field.column, level)) : null;
+    });
+    (Array.isArray(table) ? table : []).forEach(column => {
+      if (!column?.label || !Array.isArray(column.values) || !column.values.length || !column.kind) return;
+      names[column.label] = { word: column.label, kind: column.kind === "number" ? "number" : "dice", max: tableColumnMax(column), group: "table" };
+      values[column.label] = level ? tableValueAt(column, level) : null;
+    });
+    return { names, values, classTitle: classLabel(classId) };
+  }
+  const contextForSubclass = (subclass, classLevel) => subclass ? subclassNameContext(subclass.class, subclass.table || [], classLevel) : null;
+
+  // 一份等級表；不合格回傳 null。
+  function normalizeSubclassTable(value, tableSeq, budget) {
+    if (!Array.isArray(value) || !value.length || value.length > SUBCLASS_LIMITS.tableColumns) return null;
+    const numbers = new Set();
+    const labels = new Set();
+    const table = [];
+    for (const column of value) {
+      const extras = takeExtras(column, ["n", "label", "kind", "values"], budget);
+      if (!extras || !Number.isInteger(column.n) || column.n < 1 || column.n > tableSeq || numbers.has(column.n)) return null;
+      numbers.add(column.n);
+      if (typeof column.label !== "string" || tableLabelProblem(column.label) || labels.has(column.label)) return null;
+      labels.add(column.label);
+      if (!Array.isArray(column.values) || !column.values.length || column.values.length > MAX_LEVEL) return null;
+      const levels = new Set();
+      const values = [];
+      for (const entry of column.values) {
+        const entryExtras = takeExtras(entry, ["level", "value"], budget);
+        if (!entryExtras || !Number.isInteger(entry.level) || entry.level < 1 || entry.level > MAX_LEVEL || levels.has(entry.level) || !parseTableCell(entry.value)) return null;
+        levels.add(entry.level);
+        values.push({ level: entry.level, value: entry.value, ...entryExtras });
+      }
+      values.sort((a, b) => a.level - b.level);
+      const kind = tableColumnKind(values.map(entry => parseTableCell(entry.value)));
+      if (!kind || column.kind !== kind) return null;
+      table.push({ n: column.n, label: column.label, kind, values, ...extras });
+    }
+    return table;
+  }
+
+  // 一項能力的次數資源；不合格回傳 null。table 是整理過的等級表（等於某一欄時要是數字欄）。
+  function normalizeSubclassResource(value, feature, table, budget) {
+    const extras = takeExtras(value, ["uses", "recover", "label", "pool"], budget);
+    if (!extras || !isPlainObject(value.uses) || !isPlainObject(value.recover)) return null;
+    const uses = value.uses;
+    let normalizedUses = null;
+    if (uses.kind === "table") {
+      if (Object.keys(uses).length === 2 && table.some(column => column.n === uses.column && column.kind === "number")) normalizedUses = { kind: "table", column: uses.column };
+    } else {
+      normalizedUses = normalizeResource({ uses, recover: { short: 0 } }, { left: 0 })?.uses || null;
+    }
+    if (!normalizedUses) return null;
+    const recover = value.recover;
+    if (Object.keys(recover).some(key => !["short", "byLevel"].includes(key)) || ![0, 1, "all"].includes(recover.short)) return null;
+    const result = { uses: normalizedUses, recover: { short: recover.short } };
+    if (recover.byLevel !== undefined) {
+      if (!Array.isArray(recover.byLevel) || !recover.byLevel.length || recover.byLevel.length > SUBCLASS_LIMITS.recoverStages) return null;
+      const stages = [];
+      for (const stage of recover.byLevel) {
+        const stageExtras = takeExtras(stage, ["level", "short"], budget);
+        if (!stageExtras || !Number.isInteger(stage.level) || stage.level <= feature.level || stage.level > MAX_LEVEL || ![0, 1, "all"].includes(stage.short)) return null;
+        if (stages.some(other => other.level === stage.level)) return null;
+        stages.push({ level: stage.level, short: stage.short, ...stageExtras });
+      }
+      stages.sort((a, b) => a.level - b.level);
+      let previous = recover.short;
+      for (const stage of stages) {
+        if (stage.short === previous) return null;
+        previous = stage.short;
+      }
+      result.recover.byLevel = stages;
+    }
+    if (value.label !== undefined) {
+      const label = cleanName(value.label);
+      if (!label) return null;
+      result.label = label;
+    }
+    if (value.pool !== undefined && value.pool !== true) return null;
+    if (value.pool) result.pool = true;
+    return { ...result, ...extras };
+  }
+
+  // 一項能力的跑團按鈕（扣資源的對照在 normalizeSubclass 整份看完後再查）；不合格回傳 null。
+  function normalizeSubclassActions(item, context, budget) {
+    if (item.actionSeq !== undefined && (!Number.isInteger(item.actionSeq) || item.actionSeq < 1 || item.actionSeq > SUBCLASS_LIMITS.actionSeq)) return null;
+    if (!Array.isArray(item.actions) || !item.actions.length || item.actions.length > SUBCLASS_LIMITS.actionsPerFeature) return null;
+    const numbers = new Set();
+    const actions = [];
+    for (const action of item.actions) {
+      const extras = takeExtras(action, ["n", "mode", "label", "level", "dice", "use"], budget);
+      if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (item.actionSeq ?? 0) || numbers.has(action.n)) return null;
+      numbers.add(action.n);
+      const label = cleanName(action.label);
+      if (!label || !Object.hasOwn(ACTION_MODES, action.mode) || !Number.isInteger(action.level) || action.level < item.level || action.level > MAX_LEVEL) return null;
+      const normalized = { n: action.n, mode: action.mode, label, level: action.level };
+      if (action.dice !== undefined) {
+        if (typeof action.dice !== "string" || !parseDiceTemplate(action.dice.trim(), context).ok) return null;
+        normalized.dice = action.dice.trim();
+      }
+      if (action.use !== undefined) {
+        const use = action.use;
+        const useExtras = takeExtras(use, ["from", "n", "key", "cost"], budget);
+        if (!useExtras || !["self", "feature", "class"].includes(use.from)) return null;
+        if ((use.from === "feature") !== (use.n !== undefined) || (use.from === "class") !== (use.key !== undefined)) return null;
+        if (use.n !== undefined && (!Number.isInteger(use.n) || use.n === item.n)) return null;
+        if (use.key !== undefined && typeof use.key !== "string") return null;
+        if (use.cost !== undefined && (!Number.isInteger(use.cost) || use.cost < 1 || use.cost > SUBCLASS_LIMITS.poolCost)) return null;
+        normalized.use = { from: use.from, ...(use.n !== undefined ? { n: use.n } : {}), ...(use.key !== undefined ? { key: use.key } : {}),
+          ...(use.cost !== undefined ? { cost: use.cost } : {}), ...useExtras };
+      }
+      actions.push({ ...normalized, ...extras });
+    }
+    return actions;
+  }
+
+  // 按鈕扣的資源：{ key, label, points, level } 或 null（self：這項能力；feature：同子職另一項有資源的能力；class：開放的職業資源）。
+  function subclassActionTarget(subclass, feature, use) {
+    if (!use) return null;
+    const ownerResource = owner => owner?.name && owner.resource
+      ? { key: `${subclass.id}-f${owner.n}-r`, label: owner.resource.label || owner.name, points: owner.resource.pool === true, level: owner.level } : null;
+    if (use.from === "self") return ownerResource(feature);
+    if (use.from === "feature") return ownerResource(subclass.features.find(item => item.n === use.n));
+    if (use.from === "class") return classSubclassResource(subclass.class, use.key);
+    return null;
+  }
+  // 按鈕扣資源的對照：目標要存在、取得的等級不高於按鈕出現的等級、cost 只用在點數池。
+  const subclassActionUseValid = (subclass, feature, action) => {
+    if (!action.use) return true;
+    const target = subclassActionTarget(subclass, feature, action.use);
+    if (!target || target.level > action.level) return false;
+    return action.use.cost === undefined || target.points;
+  };
+
   // 跑團提示顯示在哪幾頁（同職業內容檔的 hint.panels）。
   const HINT_PANELS = Object.freeze({ overview: "總覽", skills: "技能", spells: "法術", weapons: "武器" });
   const USER_PICK_STALE_SUFFIX = Object.freeze({ pick: "（已不在清單）", mastery: "（舊資料）" });
@@ -1021,6 +1300,14 @@
     if (!name || !shortName) return null;
     if (!Number.isInteger(value.featureSeq) || value.featureSeq < 1 || value.featureSeq > SUBCLASS_LIMITS.featureSeq) return null;
     if (!Array.isArray(value.features) || !value.features.length || value.features.length > SUBCLASS_LIMITS.features) return null;
+    // 等級表（4b）：欄的序號只增不減，次數資源與名稱照欄的 n／欄名查。
+    if (value.tableSeq !== undefined && (!Number.isInteger(value.tableSeq) || value.tableSeq < 1 || value.tableSeq > SUBCLASS_LIMITS.tableSeq)) return null;
+    let table = [];
+    if (value.table !== undefined) {
+      table = normalizeSubclassTable(value.table, value.tableSeq ?? 0, budget);
+      if (!table) return null;
+    }
+    const context = subclassNameContext(value.class, table, null);
     const numbers = new Set();
     const features = [];
     let total = 0;
@@ -1048,10 +1335,29 @@
       }
       if (item.hideGrantLine !== undefined && typeof item.hideGrantLine !== "boolean") return null;
       if (item.hideGrantLine) feature.hideGrantLine = true;
+      // 次數資源與跑團按鈕（4b）：補充段落不能有。
+      if (supplement && (item.resource !== undefined || item.actions !== undefined || item.actionSeq !== undefined)) return null;
+      if (item.resource !== undefined) {
+        const resource = normalizeSubclassResource(item.resource, item, table, budget);
+        if (!resource) return null;
+        feature.resource = resource;
+      }
+      if (item.actionSeq !== undefined && item.actions === undefined && (!Number.isInteger(item.actionSeq) || item.actionSeq < 1 || item.actionSeq > SUBCLASS_LIMITS.actionSeq)) return null;
+      if (item.actions !== undefined) {
+        const actions = normalizeSubclassActions(item, context, budget);
+        if (!actions) return null;
+        feature.actions = actions;
+      }
+      if (item.actionSeq !== undefined) feature.actionSeq = item.actionSeq;
       features.push({ ...feature, ...featureExtras });
     }
     if (total > SUBCLASS_LIMITS.subclassText) return null;
-    return { id: value.id, class: value.class, name, shortName, featureSeq: value.featureSeq, features, ...extras };
+    const subclass = { id: value.id, class: value.class, name, shortName, featureSeq: value.featureSeq, features,
+      ...(table.length ? { table } : {}), ...(value.tableSeq !== undefined ? { tableSeq: value.tableSeq } : {}), ...extras };
+    // 按鈕扣的資源要對得上（同子職的另一項能力、開放的職業資源），整份看完才查；合計最多 30 個按鈕。
+    if (features.reduce((count, feature) => count + (feature.actions?.length || 0), 0) > SUBCLASS_LIMITS.actionsPerSubclass) return null;
+    if (features.some(feature => (feature.actions || []).some(action => !subclassActionUseValid(subclass, feature, action)))) return null;
+    return subclass;
   }
 
   // 一個自訂專長；已知欄位不合格就回傳 null，由 normalize 整份拒絕。不認得的欄位原樣保存（budget 是整份共用的上限）。
@@ -1942,8 +2248,18 @@
     watchingStorage = true;
     globalScope.addEventListener("storage", event => {
       if (globalScope.SHARE_MODE === true || (event.key !== null && event.key !== LIBRARY_KEY)) return;
+      const subclassesBefore = stableJson(state.subclasses || []);
       if (load() !== "ok") return;
-      refreshSheet();
+      if (stableJson(state.subclasses || []) !== subclassesBefore) {
+        // 子職改了（4a 留下）：角色選的自訂子職被其他分頁刪掉時，選單立刻換成停用的「找不到的自訂子職」（保留原值，規則當成沒有子職），
+        // 不必等重新套用角色；加回來時 syncSubclassOptions 會換回來。
+        const select = typeof document === "undefined" ? null : document.getElementById("subclass");
+        if (select && isUserSubclassId(select.value) && !subclassById(select.value)) {
+          select.dataset.missingSubclass = select.value;
+          select.dataset.missingClass = document.getElementById("class")?.value || "";
+        }
+        refreshSubclassSheet();
+      } else refreshSheet();
       activeOverview?.refresh();
       activeEditor?.onExternalChange();
     });
@@ -2159,8 +2475,11 @@
     return /^[+-]?\d+$/u.test(text) ? Number(text) : null;
   }
 
-  /** 數值填空用的角色數值：熟練加值、六項屬性調整值與屬性值、等級、法術命中加值與豁免難度（沒有時為 null）、各屬性的 8＋熟練＋調整值。 */
-  function getUserTextValues() {
+  /**
+   * 數值填空用的角色數值：熟練加值、六項屬性調整值與屬性值、等級、法術命中加值與豁免難度（沒有時為 null）、各屬性的 8＋熟練＋調整值。
+   * context（子職的名稱，subclassNameContext）：另外加上 {職業等級}、職業欄位與等級表的值。
+   */
+  function getUserTextValues(context = null) {
     const levelValue = Number.parseInt(document.getElementById("level")?.value || "", 10);
     const level = Number.isInteger(levelValue) && levelValue > 0 ? levelValue : 1;
     const proficiency = Number(globalScope.getProficiencyBonus?.() ?? globalScope.calculateProficiencyBonus?.(level) ?? 2);
@@ -2171,8 +2490,13 @@
       values[`${label}值`] = abilityScore(id);
       values[`${label}DC`] = 8 + values.熟練 + values[label];
     });
-    return values;
+    return isPlainObject(context?.values) ? { ...values, ...context.values } : values;
   }
+
+  // 跑團選項的名稱：自訂子職的按鈕（option.userFeature）用那個子職的名稱，其他沒有。
+  const contextForOption = option => option?.userFeature ? contextForSubclass(findSubclassFeature(option.userFeature)?.subclass) : null;
+  // 名稱的文字（「角色卡沒有…」「沒有…」用）。
+  const nameWord = (name, context) => nameInfo(name, context)?.word || name;
 
   const diceRollerEnabled = () => globalScope.DiceRoller?.isEnabled?.() === true;
   const skippedCountText = item => `骰數是 ${item.count < 0 ? "−" : ""}${Math.abs(item.count)}（${item.name}）`;
@@ -2181,13 +2505,14 @@
    * 擲按鈕的骰式：按下時才讀角色卡的值，代入後交給 DiceRoller.rollExpression()。紀錄名稱「按鈕名稱 代入後骰式（代入來源；不擲的那組）」。
    * 擲不了時只用 toast 說明原因、不擲。回傳 DiceRoller 的結果或 null。
    */
-  function rollUserDice(template, label) {
-    const parsed = parseDiceTemplate(String(template || "").trim());
+  function rollUserDice(template, label, option = null) {
+    const context = contextForOption(option);
+    const parsed = parseDiceTemplate(String(template || "").trim(), context);
     if (!parsed.ok) return null;
     const notify = message => globalScope.AppDialog?.notify(message, { tone: "warning" });
-    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues());
+    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues(context));
     if (!resolved.ok) {
-      if (resolved.reason === "missing") notify(`角色卡沒有${textNameInfo(resolved.name)?.word || resolved.name}，請手動擲 ${template}。`);
+      if (resolved.reason === "missing") notify(`角色卡沒有${nameWord(resolved.name, context)}，請手動擲 ${template}。`);
       else if (resolved.reason === "noDice") notify(`${resolved.skipped.map(skippedCountText).join("、")}，這次沒有骰子可擲。`);
       else notify(`骰子太多（超過 ${DICE_TOTAL_LIMIT} 顆），請手動擲。`);
       return null;
@@ -2205,15 +2530,24 @@
     return globalScope.DiceRoller.rollExpression(resolved.expression, { label: `${label} ${resolved.expression}${detail ? `（${detail}）` : ""}` });
   }
 
-  /** 「使用能力」確認視窗的骰式說明（「並擲 1d8+3（感知 +3）」）；擲不了時寫出原因，次數仍會扣。 */
+  /**
+   * 「使用能力」確認視窗的骰式那一段（規劃 21.18 的精簡寫法，不列代入來源）：{ ok, text }。
+   * 擲得了是「擲 1d8+3」；擲不了時寫出原因（次數仍會扣）：「沒有法術命中加值，不會擲骰」「骰數是 −1（力量），不會擲骰」
+   * 「擲骰功能已關閉，請手動擲 1d8+3」「骰子太多，請手動擲」。沒有骰式時 null。
+   */
   function describeActionDice(option) {
-    const parsed = parseDiceTemplate(String(option?.dice || "").trim());
-    if (!parsed.ok) return "";
-    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues());
-    if (resolved.ok) return `並擲 ${resolved.expression}${resolved.note ? `（${resolved.note}）` : ""}`;
-    if (resolved.reason === "missing") return `角色卡沒有${textNameInfo(resolved.name)?.word || resolved.name}，不會擲骰`;
-    if (resolved.reason === "noDice") return `${resolved.skipped.map(skippedCountText).join("、")}，這次沒有骰子可擲`;
-    return "骰子太多，不會擲骰";
+    const context = contextForOption(option);
+    const parsed = parseDiceTemplate(String(option?.dice || "").trim(), context);
+    if (!parsed.ok) return null;
+    const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues(context));
+    if (resolved.ok) {
+      if (!diceRollerEnabled()) return { ok: false, text: `擲骰功能已關閉，請手動擲 ${resolved.expression}` };
+      if (!globalScope.DiceRoller?.canRollExpression?.(resolved.expression)) return { ok: false, text: "骰子太多，請手動擲" };
+      return { ok: true, text: `擲 ${resolved.expression}` };
+    }
+    if (resolved.reason === "missing") return { ok: false, text: `沒有${nameWord(resolved.name, context)}，不會擲骰` };
+    if (resolved.reason === "noDice") return { ok: false, text: `${resolved.skipped.map(skippedCountText).join("、")}，不會擲骰` };
+    return { ok: false, text: "骰子太多，請手動擲" };
   }
 
   /**
@@ -2221,12 +2555,13 @@
    * 有骰式時下面多一個「擲骰：…」按鈕，按下直接擲（自訂專長沒有次數資源，沒有其他副作用）。
    */
   function renderUserActionDescription(target, option) {
-    const values = getUserTextValues();
-    const text = substituteUserText(option.userText ?? option.description, values);
+    const context = contextForOption(option);
+    const values = getUserTextValues(context);
+    const text = substituteUserText(option.userText ?? option.description, values, context);
     if (globalScope.TabletopMode?.appendCustomDiceText) globalScope.TabletopMode.appendCustomDiceText(target, text, option.label);
     else target.textContent = text;
     // 有次數資源的按鈕由「使用能力」先扣次數再擲（tabletop-actions.js），這裡不另外放擲骰按鈕。
-    const parsed = option.dice && !option.resourceKey ? parseDiceTemplate(option.dice) : null;
+    const parsed = option.dice && !option.resourceKey ? parseDiceTemplate(option.dice, context) : null;
     if (!parsed?.ok) return;
     const resolved = resolveDiceTemplate(parsed.terms, values);
     const row = element("div", "tabletop-user-dice");
@@ -2235,7 +2570,7 @@
     button.disabled = !diceRollerEnabled();
     button.setAttribute("aria-label", button.disabled ? `${button.textContent}；請先開啟擲骰系統`
       : `擲 ${option.label} ${resolved.ok ? resolved.expression : option.dice}${resolved.note ? `（${resolved.note}）` : ""}`);
-    button.addEventListener("click", () => rollUserDice(option.dice, option.label));
+    button.addEventListener("click", () => rollUserDice(option.dice, option.label, option));
     row.appendChild(button);
     target.appendChild(row);
   }
@@ -2472,9 +2807,11 @@
   }
   const NAME_TIP_GRANT_NAMES = Object.freeze({ saves: "豁免", languages: "語言", resistances: "抗性", advantage: "優勢", disadvantage: "劣勢" });
   // 灰字：說明照跑團顯示的樣子（textNameInfo 的 signed），骰式照骰式說明（DICE_TEMPLATE_NAMES 的 signed）。
-  function nameTipGroups(kind, grantKeys, values) {
+  // context（自訂子職，4b）：多兩組，「〔職業名〕」（{職業等級}＋這個職業的特性表欄位）與「等級表」（編輯中的欄名）；按鈕名稱沒有。
+  function nameTipGroups(kind, grantKeys, values, context = null) {
     const shown = name => {
       const value = values[name];
+      if (isDiceValue(value)) return diceValueText(value);
       if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
       const signed = kind === "dice" ? DICE_TEMPLATE_NAMES[name]?.signed : textNameInfo(name)?.signed;
       return signed ? signedNumber(Math.trunc(Number(value))) : plainNumber(Math.trunc(Number(value)));
@@ -2483,13 +2820,19 @@
     const grants = Object.entries(NAME_TIP_GRANT_NAMES).filter(([key]) => grantKeys().includes(key)).map(([, name]) => ({ name }));
     const grantGroup = grants.length ? [{ title: "給予選的值", chips: grants }] : [];
     if (kind === "label") return grantGroup;
+    const extraNames = group => Object.entries(context?.names || {}).filter(([, info]) => info.group === group).map(([name]) => name);
+    const subclassGroups = [
+      ...(extraNames("class").length ? [{ title: context.classTitle || "職業", chips: chips(extraNames("class")) }] : []),
+      ...(extraNames("table").length ? [{ title: "等級表", chips: chips(extraNames("table")) }] : [])
+    ];
     const abilityMods = { title: "屬性調整值", chips: chips(DICE_ABILITY_NAMES) };
-    if (kind === "dice") return [abilityMods, { title: "熟練／等級／法術", chips: chips(["熟練", "等級", "法術命中"]) }];
+    if (kind === "dice") return [abilityMods, { title: "熟練／等級／法術", chips: chips(["熟練", "等級", "法術命中"]) }, ...subclassGroups];
     return [
       abilityMods,
       { title: "屬性值", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}值`)) },
       { title: "熟練／等級／法術", chips: chips(["熟練", "等級", "法術命中", "法術DC"]) },
       { title: "屬性 DC", chips: chips(DICE_ABILITY_NAMES.map(name => `${name}DC`)) },
+      ...subclassGroups,
       ...grantGroup
     ];
   }
@@ -2499,7 +2842,8 @@
     if (Number.isFinite(wisdom) && wisdom > 0) return `例：{感知}d8 → ${wisdom}d8`;
     return `例：{熟練}d6 → ${Math.trunc(Number(values.熟練)) || 2}d6`;
   }
-  function attachNameTips(field, input, { kind = "text", grantKeys = () => [], label = "" } = {}) {
+  // context()：自訂子職的名稱（subclassNameContext；編輯中的等級表與職業），其他作品沒有。
+  function attachNameTips(field, input, { kind = "text", grantKeys = () => [], label = "", context = () => null } = {}) {
     const head = field.querySelector(".user-content-field__head");
     const labelElement = head?.querySelector("label");
     if (!head || !labelElement) return null;
@@ -2535,10 +2879,11 @@
       return chip;
     };
     const render = () => {
-      const values = (() => { try { return getUserTextValues(); } catch { return {}; } })();
+      const extra = (() => { try { return context(); } catch { return null; } })();
+      const values = (() => { try { return getUserTextValues(extra); } catch { return {}; } })();
       panel.replaceChildren(element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
       if (kind !== "label") panel.appendChild(element("p", "user-name-tips__example", nameTipExample(values)));
-      const groups = nameTipGroups(kind, grantKeys, values);
+      const groups = nameTipGroups(kind, grantKeys, values, extra);
       if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "這裡還沒加給予，按鈕名稱沒有可以用的名稱。"));
       groups.forEach(group => {
         const box = element("div", "user-name-tips__group");
@@ -2703,7 +3048,7 @@
    */
   function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
     grantLineText = "在角色卡顯示「給予」那一行",
-    noteText = "技能熟練、專精在技能頁勾，工具自己填，網站只提醒；其他會直接生效。說明寫 {豁免}、{語言}、{抗性}、{優勢}、{劣勢} 會換成給的值。" }) {
+    baseNote = "", pickNote = "角色在專長列下方選。" }) {
     // ── 給予 ──
     const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
     grantBox.appendChild(element("legend", "", "給予（選填）"));
@@ -2711,9 +3056,12 @@
     let grantRows = [];
     const grantMenu = addSelect(`${prefix}-grant-add`, "＋ 新增給予", Object.entries(GRANT_ITEMS).map(([key, item]) => [key, item.label]),
       key => addGrantRow(key, null, true));
-    const syncGrantMenu = () => Array.from(grantMenu.options).forEach(option => {
-      option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
-    });
+    const syncGrantMenu = () => {
+      Array.from(grantMenu.options).forEach(option => {
+        option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
+      });
+      if (typeof syncGrantNotes === "function") syncGrantNotes();
+    };
     // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
     const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
@@ -2731,9 +3079,26 @@
     grantBox.addEventListener("change", syncRepeatNote);
     // 角色卡專長說明要不要顯示「給予：」那一行（預設顯示；不顯示時作品寫 hideGrantLine: true）。編輯視窗內的摘要不受影響。
     const showGrantLine = choice("checkbox", { id: `${prefix}-show-grant-line`, checked: hideGrantLine !== true, text: grantLineText });
-    grantBox.append(grantList, repeatNote, grantMenu,
-      element("p", "user-content-note", noteText),
-      showGrantLine.row);
+    // 說明（規劃 21.18）：預設只有一句（子職「達到這項能力的等級才生效。」；專長沒有），其他依加了的項目出現在下面：
+    // 有玩家選（或武器精通）、有技能熟練或專精、有工具熟練。{豁免} 這類名稱只放在 (i)。
+    const notes = element("div", "user-content-grant-notes");
+    const noteLine = (text, kind) => {
+      const line = element("p", "user-content-note", text);
+      line.dataset.grantNote = kind;
+      return line;
+    };
+    const noteLines = { pick: noteLine(pickNote, "pick"), skills: noteLine("在技能頁勾，網站只提醒。", "skills"), tools: noteLine("自己填工具名稱，網站只提醒。", "tools") };
+    if (baseNote) notes.appendChild(noteLine(baseNote, "base"));
+    notes.append(noteLines.pick, noteLines.skills, noteLines.tools);
+    function syncGrantNotes() {
+      const values = grantRows.map(row => [row.key, readGrantRow(row)]);
+      noteLines.pick.hidden = !values.some(([key, value]) => (PICK_KEYS.includes(key) && isPickGrant(value[key])) || (key === "weapons" && value.weaponMastery > 0));
+      noteLines.skills.hidden = !values.some(([key]) => key === "skills" || key === "expertise");
+      noteLines.tools.hidden = !values.some(([key]) => key === "tools");
+      notes.hidden = Array.from(notes.children).every(line => line.hidden);
+    }
+    ["change", "input"].forEach(type => grantBox.addEventListener(type, () => syncGrantNotes()));
+    grantBox.append(grantList, repeatNote, grantMenu, notes, showGrantLine.row);
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
     const grantOptions = key => key === "armor" ? Object.entries(ARMOR_GRANTS)
@@ -3283,6 +3648,7 @@
         if (grants0.armor !== undefined || grants0.armorItems !== undefined) addGrantRow(key, { armor: grants0.armor || [], armorItems: grants0.armorItems || [] });
       } else if (grants0[key] !== undefined) addGrantRow(key, grants0[key]);
     });
+    syncGrantNotes();
     return {
       box: grantBox,
       showGrantLine: showGrantLine.input,
@@ -4207,9 +4573,9 @@
   }
 
   // 一項能力的說明與「給予：」一行（picks：這項能力選的值；沒有時「［抗性］」）。名稱換成文字（角色卡顯示）。
-  function appendSubclassFeatureBody(parent, feature, picks = null) {
+  function appendSubclassFeatureBody(parent, feature, picks = null, context = null) {
     const picksList = picks ? [picks] : [];
-    appendClassText(parent, describeUserText(fillGrantNames(feature.text, feature.grants, picksList)));
+    appendClassText(parent, describeUserText(fillGrantNames(feature.text, feature.grants, picksList), context));
     const grantLine = feature.grants && !feature.hideGrantLine ? grantsText(feature.grants, picksList, { compact: true }) : "";
     if (grantLine) {
       const line = element("p", "user-grant-line");
@@ -4235,7 +4601,7 @@
         element("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自訂"));
       section.appendChild(title);
     }
-    appendSubclassFeatureBody(section, feature);
+    appendSubclassFeatureBody(section, feature, null, contextForSubclass(subclass, null));
     return section;
   }
 
@@ -4268,12 +4634,39 @@
 
   // 跑團用的段落（classTabletopText）：data-user-text 存原文（名稱、給予選的值在跑團顯示時才代入，action-panel.js 經
   // renderUserFeatureTabletopText 讀），內容是角色卡的文字版（沒載入跑團代入時的備用）。
-  function tabletopBlockHtml(featureId, feature, text) {
+  function tabletopBlockHtml(featureId, feature, text, context = null) {
     const block = document.createElement("div");
     block.dataset.userText = text;
     block.dataset.userFeature = featureId;
-    appendClassText(block, describeUserText(fillGrantNames(text, feature.grants, [])));
+    appendClassText(block, describeUserText(fillGrantNames(text, feature.grants, []), context));
     return block.outerHTML;
+  }
+
+  // 次數資源 → 職業內容檔的資源形狀（character-rules.js 的 getCharacterResourceSpecs 照職業資源畫資源列、休息恢復）：
+  // key 是 <能力 ID>-r（兼職預備：用能力自己的編號）；點數池是 kind: points；短休不恢復＝沒有 short；隨等級改的恢復方式是 recoverByLevel。
+  // 次數寫在 userUses（fixed／proficiency／ability，等級表欄展開成 { kind: "table", byLevel }），由 character-rules.js 照職業等級算。
+  function subclassResourceRule(subclass, feature) {
+    const resource = feature.resource;
+    const recovery = short => short === 0 ? {} : { short };
+    const uses = resource.uses.kind === "table"
+      ? { kind: "table", byLevel: Object.fromEntries(((subclass.table || []).find(column => column.n === resource.uses.column)?.values || []).map(entry => [String(entry.level), entry.value])) }
+      : { ...resource.uses };
+    return {
+      key: `${subclassFeatureId(subclass, feature)}-r`, label: resource.label || feature.name, ...(resource.pool ? { kind: "points" } : {}),
+      userUses: uses, recover: recovery(resource.recover.short),
+      ...(resource.recover.byLevel ? { recoverByLevel: Object.fromEntries(resource.recover.byLevel.map(stage => [String(stage.level), recovery(stage.short)])) } : {})
+    };
+  }
+
+  // 跑團按鈕 → 職業內容檔的按鈕形狀（action-panel.js 的 getClassActionRules 照內建子職按鈕的流程）：key 是 <能力 ID>-a<n>；
+  // 扣的資源 resource（＋名稱 resourceLabel、點數 resourceCost），骰式 dice，userFeature 讓跑團知道要用這個子職的名稱填數字。
+  function subclassActionRule(subclass, feature, action) {
+    const target = subclassActionTarget(subclass, feature, action.use);
+    return {
+      mode: action.mode, key: `${subclassFeatureId(subclass, feature)}-a${action.n}`, label: action.label, level: action.level,
+      userFeature: subclassFeatureId(subclass, feature), ...(action.dice ? { dice: action.dice } : {}),
+      ...(target ? { resource: target.key, resourceLabel: target.label, ...(target.points ? { resourceCost: action.use.cost || 1 } : {}) } : {})
+    };
   }
 
   // classRules 的子職形狀：補充段落（沒有名稱）只在職業頁顯示，不是能力（同內建子職的補充段落）。
@@ -4282,7 +4675,9 @@
       id: subclass.id, name: subclass.name, shortName: subclass.shortName, source: "user",
       features: sortedSubclassFeatures(subclass).filter(feature => feature.name).map(feature => ({
         id: subclassFeatureId(subclass, feature), level: feature.level, name: feature.name,
-        ...(feature.hint ? { hint: { panels: [...feature.hint.panels], ...(feature.hint.group ? { group: feature.hint.group } : {}) } } : {})
+        ...(feature.hint ? { hint: { panels: [...feature.hint.panels], ...(feature.hint.group ? { group: feature.hint.group } : {}) } } : {}),
+        ...(feature.resource ? { resource: subclassResourceRule(subclass, feature) } : {}),
+        ...(feature.actions?.length ? { actions: feature.actions.map(action => subclassActionRule(subclass, feature, action)) } : {})
       }))
     };
   }
@@ -4322,8 +4717,9 @@
         if (!text.summaries) text.summaries = {};
         list.forEach(subclass => subclass.features.filter(feature => feature.name).forEach(feature => {
           const id = subclassFeatureId(subclass, feature);
-          text.tabletop[id] = tabletopBlockHtml(id, feature, feature.text);
-          if (feature.summary) text.summaries[id] = tabletopBlockHtml(id, feature, feature.summary);
+          const context = contextForSubclass(subclass, null);
+          text.tabletop[id] = tabletopBlockHtml(id, feature, feature.text, context);
+          if (feature.summary) text.summaries[id] = tabletopBlockHtml(id, feature, feature.summary, context);
           original.textIds.push(id);
         }));
       }
@@ -4339,7 +4735,8 @@
   function renderUserFeatureTabletopText(featureId, text) {
     const found = findSubclassFeature(featureId);
     const picks = subclassPicks[featureId] || {};
-    const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), getUserTextValues());
+    const context = contextForSubclass(found?.subclass);
+    const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), getUserTextValues(context), context);
     return textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? "- " : ""}${plainInline(block.text)}`).join("\n");
   }
 
@@ -4488,7 +4885,7 @@
     const picks = subclassPicks[featureId] || {};
     const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
-    appendSubclassFeatureBody(section, feature, picks);
+    appendSubclassFeatureBody(section, feature, picks, contextForSubclass(found.subclass, null));
     const groups = subclassPickGroups(feature).map(group => ({ ...group, staleSuffix: USER_PICK_STALE_SUFFIX.pick }));
     const masteryCount = feature.grants?.weaponMastery || 0;
     if (masteryCount || (picks.mastery || []).some(Boolean)) {
@@ -4677,18 +5074,20 @@
   }
 
   // 「跑團提示」區塊（自訂專長的每項效果、子職的每項能力共用）：一句話摘要、顯示在哪幾頁、分組（只有總覽或技能才有分組）。
-  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [] }) {
+  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null }) {
     const index = nextIndex();
     const box = element("fieldset", "user-content-box user-content-compact user-content-hint");
     box.appendChild(element("legend", "", "跑團提示（選填）"));
     const summary = textInput(`${prefix}-summary-${index}`, value.summary || "", SUBCLASS_LIMITS.summary);
     const summaryCounter = counter(summary, () => SUBCLASS_LIMITS.summary);
     const summaryField = labeled("一句話摘要（選填，沒填時用整段說明）", summary, summaryCounter.output);
-    attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys });
+    attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys, context: tipsContext });
     const panels = Object.entries(HINT_PANELS).map(([panel, text]) => compactCheck(`${prefix}-panel-${index}-${panel}`, panel, Boolean(value.hint?.panels.includes(panel)), text));
     const panelWrap = element("div", "user-content-ticks");
     panelWrap.append(...panels.map(check => check.label));
     const panelLine = compactLine("顯示在", panelWrap);
+    // 「顯示在」與四個勾選框同一個小間距，放不下才換行（規劃 21.18）。
+    panelLine.line.classList.add("user-content-line--inline");
     const group = selectInput(`${prefix}-group-${index}`, [["ability", "能力提醒"], ["defense", "防禦"]], value.hint?.group === "defense" ? "defense" : "ability");
     group.classList.add("user-content-hint-group");
     group.setAttribute("aria-label", "跑團提示的分組");
@@ -4773,6 +5172,132 @@
     };
     content.append(nameRow, shortNote, labeled("所屬職業", fields.class), classNote);
 
+    // ── 等級表（4b，規劃 21.16、21.18）：最多 3 欄；1～20 級只填數值改變的那一級，之後沿用（空格的灰字是沿用的值）。
+    // 欄名可以寫進說明與骰式（{鏽紋骰}），數字欄可以當次數資源；種類由填的值判斷，欄名旁寫「（骰子）」「（數字）」。
+    let tableSeq = Math.max(draft.tableSeq || 0, ...(draft.table || []).map(column => column.n));
+    let tableColumns = [];
+    const tableSection = element("section", "user-content-section user-subclass-table");
+    const tableHead = element("div", "user-content-section__head");
+    const tableCount = element("span", "user-content-counter");
+    tableHead.append(element("h3", "user-content-section__title", "等級表（選填）"), tableCount);
+    const tableColumnList = element("div", "user-subclass-table__columns");
+    const addColumn = element("button", "user-content-add", "＋新增一欄");
+    addColumn.type = "button";
+    const columnLimitNote = element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.tableColumns} 欄`);
+    const tableTools = element("div", "user-content-tools");
+    tableTools.append(addColumn, columnLimitNote);
+    const tableGrid = element("table", "user-subclass-table__grid");
+    tableGrid.hidden = true;
+    tableSection.append(tableHead, element("p", "user-content-note", "像職業特性表：只在數值改變的那一級填，之後的等級會沿用（灰字）。"),
+      tableColumnList, tableTools, tableGrid);
+    content.appendChild(tableSection);
+
+    // 一欄目前填的格：[{ level, input, raw（存的值）或 null（看不懂）}]（空格不列）。
+    const columnCells = column => column.cells.map((input, index) => ({ level: index + 1, input, raw: tableCellFromInput(input.value) }))
+      .filter(cell => cell.raw !== "");
+    // 寬鬆讀一欄（編輯中的名稱、(i)、次數資源的下拉用）：欄名、種類都對才算；不合格回傳 null。
+    function lenientColumn(column) {
+      const label = column.label.value.trim();
+      const cells = columnCells(column);
+      if (tableLabelProblem(label) || !cells.length || cells.some(cell => cell.raw === null)) return null;
+      const parsed = cells.map(cell => parseTableCell(cell.raw));
+      const kind = parsed.every(Boolean) ? tableColumnKind(parsed) : null;
+      return kind ? { n: column.n, label, kind, values: cells.map(cell => ({ level: cell.level, value: cell.raw })) } : null;
+    }
+    const editorTable = () => {
+      const labels = new Set();
+      return tableColumns.map(lenientColumn).filter(column => column && !labels.has(column.label) && labels.add(column.label));
+    };
+    // 編輯中的子職名稱（(i)、骰式預覽與檢查用）：所屬職業＋編輯中的等級表，值照角色目前在這個職業的等級。
+    const editorContext = () => subclassNameContext(fields.class.value, editorTable());
+
+    function renderTableGrid() {
+      tableGrid.hidden = !tableColumns.length;
+      const head = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      headRow.appendChild(element("th", "", "等級"));
+      tableColumns.forEach(column => headRow.appendChild(element("th", "", column.label.value.trim() || `欄 ${tableColumns.indexOf(column) + 1}`)));
+      head.appendChild(headRow);
+      const body = document.createElement("tbody");
+      for (let level = 1; level <= MAX_LEVEL; level += 1) {
+        const row = document.createElement("tr");
+        row.appendChild(element("th", "", String(level)));
+        tableColumns.forEach(column => {
+          const cell = document.createElement("td");
+          cell.appendChild(column.cells[level - 1]);
+          row.appendChild(cell);
+        });
+        body.appendChild(row);
+      }
+      tableGrid.replaceChildren(head, body);
+    }
+    // 空格的灰字：沿用的值（前面都沒填是「—」）；欄名旁的種類。
+    function syncTableColumn(column) {
+      let carried = "";
+      column.cells.forEach(input => {
+        const raw = tableCellFromInput(input.value);
+        if (raw !== "" && raw !== null) carried = String(raw);
+        input.placeholder = input.value.trim() ? "" : carried || "—";
+      });
+      const cells = columnCells(column).map(cell => cell.raw === null ? null : parseTableCell(cell.raw));
+      const kind = cells.length && cells.every(Boolean) ? tableColumnKind(cells) : null;
+      column.kindNote.textContent = kind === "number" ? "（數字）" : kind ? "（骰子）" : "";
+      column.cells.forEach((input, index) => input.setAttribute("aria-label", `${column.label.value.trim() || `欄 ${tableColumns.indexOf(column) + 1}`} ${index + 1} 級`));
+    }
+    function syncTable() {
+      tableColumns.forEach((column, index) => {
+        column.legend.textContent = `欄 ${index + 1}`;
+        syncTableColumn(column);
+      });
+      tableCount.textContent = `${tableColumns.length}／${SUBCLASS_LIMITS.tableColumns} 欄`;
+      addColumn.disabled = tableColumns.length >= SUBCLASS_LIMITS.tableColumns;
+      columnLimitNote.hidden = !addColumn.disabled;
+      renderTableGrid();
+      // 等級表改了：次數資源的「等於等級表」下拉、骰式預覽跟著換。
+      featureRows.forEach(row => row.onTableChange?.());
+    }
+    function addTableColumn(column = null, focus = false) {
+      const index = nextIndex();
+      const value = column || { n: ++tableSeq, label: "", values: [] };
+      const wrap = element("div", "user-subclass-table__column");
+      const legend = element("span", "user-subclass-table__legend");
+      const label = textInput(`user-sc-table-label-${index}`, value.label, SUBCLASS_LIMITS.tableLabel);
+      label.setAttribute("aria-label", "欄名");
+      label.placeholder = "欄名，例如 鏽紋骰";
+      const kindNote = element("span", "user-subclass-table__kind");
+      const remove = element("button", "user-content-item__remove", "刪除這欄");
+      remove.type = "button";
+      const cells = Array.from({ length: MAX_LEVEL }, (_, levelIndex) => {
+        const stored = (value.values || []).find(entry => entry.level === levelIndex + 1);
+        const input = textInput(`user-sc-table-${index}-${levelIndex + 1}`, stored ? String(stored.value) : "", 6, { truncate: false });
+        input.spellcheck = false;
+        input.classList.add("user-subclass-table__cell");
+        return input;
+      });
+      const entry = { n: value.n, label, legend, kindNote, cells, wrap, extras: extrasOf(column, ["n", "label", "kind", "values"]) };
+      wrap.append(legend, label, kindNote, remove);
+      // 欄名與這一欄各格的錯誤訊息接在這一欄下面（格子在下面的表裡，訊息放這裡才看得到是哪一欄）。
+      [label, ...cells].forEach(input => { const message = fieldMessages.get(input); if (message) wrap.appendChild(message); });
+      label.addEventListener("input", syncTable);
+      cells.forEach(input => input.addEventListener("input", () => {
+        syncTableColumn(entry);
+        featureRows.forEach(row => row.onTableChange?.());
+      }));
+      remove.addEventListener("click", () => {
+        tableColumns = tableColumns.filter(item => item !== entry);
+        wrap.remove();
+        syncTable();
+        addColumn.focus();
+      });
+      tableColumnList.appendChild(wrap);
+      tableColumns.push(entry);
+      syncTable();
+      if (focus) label.focus();
+    }
+    addColumn.addEventListener("click", () => addTableColumn(null, true));
+    (draft.table || []).forEach(column => addTableColumn(column));
+    syncTable();
+
     // 能力清單：每項一個 <details>（新加的展開、其他收合），標題即時顯示「等級 N：名稱」；↑↓ 排序、不拖曳。
     const featureSection = element("section", "user-content-section");
     const sectionHead = element("div", "user-content-section__head");
@@ -4805,6 +5330,368 @@
       addFeature.disabled = featureRows.length >= SUBCLASS_LIMITS.features || remaining <= 0;
       featureLimitNote.textContent = remaining <= 0 ? `說明合計已達 ${SUBCLASS_LIMITS.subclassText} 字` : `最多 ${SUBCLASS_LIMITS.features} 項能力`;
       featureLimitNote.hidden = !addFeature.disabled;
+    }
+
+    // ── 能力的次數資源與跑團按鈕（4b，規劃 21.18）──
+    const SHORT_RECOVERY_OPTIONS = Object.entries(RESOURCE_SHORT_RECOVERY);
+    const shortValue = text => text === "all" ? "all" : Number(text);
+    const shortText = value => RESOURCE_SHORT_RECOVERY[String(value)];
+    // 恢復方式的摘要：「3～5 級短休不恢復；6 級起短休恢復 1 次。長休全部恢復。」（沒有分段時「短休不恢復，長休全部恢復。」）
+    function recoverySummary(featureLevel, short, stages) {
+      if (!stages.length) return `${shortText(short)}，長休全部恢復。`;
+      const parts = [];
+      let from = featureLevel;
+      let current = short;
+      stages.forEach(stage => {
+        parts.push(`${from === stage.level - 1 ? `${from} 級` : `${from}～${stage.level - 1} 級`}${shortText(current)}`);
+        from = stage.level;
+        current = stage.short;
+      });
+      parts.push(`${from} 級起${shortText(current)}`);
+      return `${parts.join("；")}。長休全部恢復。`;
+    }
+
+    function createFeatureResourceEditor(row, value, index) {
+      const resource = value.resource || null;
+      const box = element("fieldset", "user-content-box user-content-resource user-subclass-resource");
+      box.appendChild(element("legend", "", "次數資源（選填）"));
+      const enabled = choice("checkbox", { id: `user-sc-resource-enabled-${index}`, checked: Boolean(resource), text: "這項能力有使用次數" });
+      const fieldsBox = element("div", "user-content-resource-fields");
+      const usesKind = resource?.uses.kind || "fixed";
+      const count = numberInput(`user-sc-resource-count-${index}`, resource?.uses.count || 1, 1, RESOURCE_MAX_USES);
+      count.setAttribute("aria-label", "固定次數");
+      const ability = selectInput(`user-sc-resource-ability-${index}`, ABILITIES, resource?.uses.ability || "wis");
+      ability.setAttribute("aria-label", "等於哪一項屬性的調整值");
+      const tableColumn = selectInput(`user-sc-resource-column-${index}`, [], "");
+      tableColumn.setAttribute("aria-label", "等於等級表的哪一欄");
+      attachFieldMessage(tableColumn);
+      const usesRadio = (kind, text, extra) => choice("radio", { name: `user-sc-resource-uses-${index}`, id: `user-sc-resource-uses-${kind}-${index}`,
+        value: kind, checked: kind === usesKind, text, extra });
+      const tableNote = element("span", "user-content-choice-text");
+      const usesRows = [
+        usesRadio("fixed", "固定", [count, "次"]),
+        usesRadio("proficiency", "等於熟練加值"),
+        usesRadio("ability", "等於", [ability, "調整值（至少 1）"]),
+        usesRadio("table", "等於等級表", [tableColumn, tableNote])
+      ];
+      const tableRadio = usesRows[3].input;
+      const short = selectInput(`user-sc-resource-short-${index}`, SHORT_RECOVERY_OPTIONS, String(resource?.recover.short ?? 0));
+      short.setAttribute("aria-label", "短休");
+      const recoveryRow = element("div", "user-content-choice-row");
+      recoveryRow.append(short, element("span", "user-content-choice-text", "長休全部恢復"));
+      const stageList = element("div", "user-subclass-stage-list");
+      const addStage = element("button", "user-content-add", "＋之後的等級改恢復方式");
+      addStage.type = "button";
+      const stageLimit = element("span", "user-content-note", `最多 ${SUBCLASS_LIMITS.recoverStages} 段`);
+      const stageTools = element("div", "user-content-tools");
+      stageTools.append(addStage, stageLimit);
+      const summaryLine = element("p", "user-content-note user-subclass-recovery-summary");
+      summaryLine.setAttribute("aria-live", "polite");
+      const pool = choice("checkbox", { id: `user-sc-resource-pool-${index}`, checked: resource?.pool === true, text: "點數池：跑團顯示剩餘點數，按鈕一次可以扣 1～5 點" });
+      const label = textInput(`user-sc-resource-label-${index}`, resource?.label || "", LIMITS.name);
+      const labelCounter = counter(label, () => LIMITS.name);
+      fieldsBox.append(...usesRows.map(item => item.row), recoveryRow, stageList, stageTools, summaryLine, pool.row,
+        labeled("資源名稱（選填，預設是能力名稱）", label, labelCounter.output));
+      box.append(enabled.row, fieldsBox);
+      let stages = [];
+      const stageLevelOptions = () => {
+        const from = Number(row.level.value) || 1;
+        return Array.from({ length: MAX_LEVEL - from }, (_, offset) => String(from + offset + 1));
+      };
+      function syncSummary() {
+        const featureLevel = Number(row.level.value) || 1;
+        const list = stages.map(stage => ({ level: Number(stage.level.value), short: shortValue(stage.short.value) }))
+          .filter(stage => Number.isInteger(stage.level)).sort((a, b) => a.level - b.level);
+        summaryLine.textContent = recoverySummary(featureLevel, shortValue(short.value), list);
+      }
+      function addStageRow(stage = null, focus = false) {
+        const stageIndex = nextIndex();
+        const options = stageLevelOptions();
+        if (!options.length) return;
+        const used = new Set(stages.map(item => item.level.value));
+        const initialLevel = stage ? String(stage.level) : options.find(option => !used.has(option)) || options[0];
+        const line = element("div", "user-content-choice-row user-subclass-stage");
+        const levelSelect = selectInput(`user-sc-resource-stage-level-${stageIndex}`, options.map(option => [option, option]), initialLevel);
+        if (stage && !options.includes(initialLevel)) {
+          levelSelect.appendChild(new Option(initialLevel, initialLevel));
+          levelSelect.value = initialLevel;
+        }
+        levelSelect.setAttribute("aria-label", "從幾級起");
+        const shortSelect = selectInput(`user-sc-resource-stage-short-${stageIndex}`, SHORT_RECOVERY_OPTIONS,
+          String(stage ? stage.short : (shortValue(short.value) === 0 ? 1 : "all")));
+        shortSelect.setAttribute("aria-label", "那一級起的短休");
+        const shortMessage = attachFieldMessage(shortSelect);
+        const removeStage = element("button", "user-content-item__remove", "移除");
+        removeStage.type = "button";
+        const entry = { level: levelSelect, short: shortSelect, line };
+        line.append(element("span", "user-content-choice-text", "從"), levelSelect, element("span", "user-content-choice-text", "級起"), shortSelect, removeStage);
+        const message = attachFieldMessage(levelSelect);
+        line.append(message, shortMessage);
+        [levelSelect, shortSelect].forEach(select => select.addEventListener("change", syncSummary));
+        removeStage.addEventListener("click", () => {
+          stages = stages.filter(item => item !== entry);
+          line.remove();
+          syncControls();
+          addStage.focus();
+        });
+        stageList.appendChild(line);
+        stages.push(entry);
+        syncControls();
+        if (focus) levelSelect.focus();
+      }
+      addStage.addEventListener("click", () => addStageRow(null, true));
+      (resource?.recover.byLevel || []).forEach(stage => addStageRow(stage));
+      // 「等於等級表」的下拉：等級表的數字欄（欄名照編輯中的；存的是欄的 n）。
+      function syncTableOptions() {
+        const previous = tableColumn.value || (resource?.uses.kind === "table" ? String(resource.uses.column) : "");
+        const numberColumns = editorTable().filter(column => column.kind === "number");
+        tableColumn.replaceChildren(...(numberColumns.length ? numberColumns.map(column => new Option(column.label, String(column.n)))
+          : [new Option("等級表沒有數字欄", "")]));
+        if (previous && !numberColumns.some(column => String(column.n) === previous)) {
+          const stale = new Option("（這一欄已不在或不是數字）", previous);
+          tableColumn.appendChild(stale);
+        }
+        tableColumn.value = previous && Array.from(tableColumn.options).some(option => option.value === previous) ? previous : tableColumn.options[0]?.value || "";
+        const column = numberColumns.find(item => String(item.n) === tableColumn.value);
+        const level = characterClassLevel(fields.class.value);
+        const current = column && level ? tableValueAt(column, level) : null;
+        tableNote.textContent = column ? (Number.isInteger(current) ? `（目前 ${current} 次）` : "（那一級還沒有值時不出現）") : "";
+        tableRadio.disabled = !numberColumns.length && !(resource?.uses.kind === "table");
+      }
+      function syncControls() {
+        const on = enabled.input.checked;
+        fieldsBox.hidden = !on;
+        const kind = fieldsBox.querySelector(`input[name="user-sc-resource-uses-${index}"]:checked`)?.value || "fixed";
+        count.disabled = kind !== "fixed";
+        ability.disabled = kind !== "ability";
+        tableColumn.disabled = kind !== "table";
+        addStage.disabled = stages.length >= SUBCLASS_LIMITS.recoverStages || !stageLevelOptions().length;
+        stageLimit.hidden = stages.length < SUBCLASS_LIMITS.recoverStages;
+        syncSummary();
+        syncUseOptions();
+      }
+      enabled.input.addEventListener("change", syncControls);
+      usesRows.forEach(({ input }) => input.addEventListener("change", syncControls));
+      short.addEventListener("change", syncSummary);
+      pool.input.addEventListener("change", syncUseOptions);
+      label.addEventListener("input", syncUseOptions);
+      syncTableOptions();
+      return {
+        box,
+        enabled: enabled.input,
+        isPool: () => enabled.input.checked && pool.input.checked,
+        label: () => label.value.trim(),
+        // 能力等級改了：分段的等級只能比能力等級高。
+        onLevelChange() {
+          const options = stageLevelOptions();
+          stages.forEach(stage => {
+            const previous = stage.level.value;
+            stage.level.replaceChildren(...options.map(option => new Option(option, option)));
+            if (options.includes(previous)) stage.level.value = previous;
+            else {
+              stage.level.appendChild(new Option(previous, previous));
+              stage.level.value = previous;
+            }
+          });
+          syncControls();
+        },
+        onTableChange: syncTableOptions,
+        sync: syncControls,
+        read(flag) {
+          if (!enabled.input.checked) return null;
+          const kind = fieldsBox.querySelector(`input[name="user-sc-resource-uses-${index}"]:checked`)?.value || "fixed";
+          const fixed = Number(count.value);
+          if (kind === "fixed" && (!Number.isInteger(fixed) || fixed < 1 || fixed > RESOURCE_MAX_USES)) flag(`固定次數請填 1～${RESOURCE_MAX_USES}。`, count);
+          if (kind === "table" && !editorTable().some(column => column.kind === "number" && String(column.n) === tableColumn.value)) {
+            flag("請在等級表加一個數字欄，或改用其他次數。", tableColumn);
+          }
+          const featureLevel = Number(row.level.value) || 1;
+          const byLevel = [];
+          let previous = shortValue(short.value);
+          stages.map(stage => ({ stage, level: Number(stage.level.value), short: shortValue(stage.short.value) })).sort((a, b) => a.level - b.level)
+            .forEach(({ stage, level, short: stageShort }) => {
+              if (!Number.isInteger(level) || level <= featureLevel) flag(`要比這項能力的等級（${featureLevel}）高。`, stage.level);
+              else if (byLevel.some(item => item.level === level)) flag(`${level} 級寫了兩次。`, stage.level);
+              else if (stageShort === previous) flag("和前一段的恢復方式一樣，不用另外寫。", stage.short);
+              byLevel.push({ level, short: stageShort });
+              previous = stageShort;
+            });
+          const resourceName = label.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
+          if (!resourceName && label.value.length) flag("資源名稱不能只有空白；不填就用能力名稱。", label);
+          return {
+            uses: kind === "fixed" ? { kind, count: fixed } : kind === "ability" ? { kind, ability: ability.value }
+              : kind === "table" ? { kind, column: Number(tableColumn.value) } : { kind: "proficiency" },
+            recover: { short: shortValue(short.value), ...(byLevel.length ? { byLevel } : {}) },
+            ...(resourceName ? { label: resourceName } : {}),
+            ...(pool.input.checked ? { pool: true } : {}),
+            ...extrasOf(resource, ["uses", "recover", "label", "pool"])
+          };
+        }
+      };
+    }
+
+    // 「使用時扣」的選項（全部能力的按鈕一起重列：能力的資源開關、名稱、點數池改了都要換）。值：""（不扣）、self、f:<能力 n>、c:<職業資源 key>。
+    function useTargets(row) {
+      const targets = [];
+      if (row.resourceEditor?.enabled.checked && !row.supplement.checked) {
+        targets.push({ value: "self", text: `這項能力的次數（${row.resourceEditor.label() || row.name.value.trim() || "這項能力"}）`, points: row.resourceEditor.isPool() });
+      }
+      featureRows.forEach(other => {
+        if (other === row || other.supplement.checked || !other.resourceEditor?.enabled.checked) return;
+        const otherName = other.resourceEditor.label() || other.name.value.trim() || `等級 ${other.level.value} 的能力`;
+        targets.push({ value: `f:${other.n}`, text: `「${otherName}」的次數`, points: other.resourceEditor.isPool(), level: Number(other.level.value) });
+      });
+      classSubclassResources(fields.class.value).forEach(target => targets.push({ value: `c:${target.key}`, text: `職業資源：${target.label}`, points: target.points, level: target.level }));
+      return targets;
+    }
+    function syncUseOptions() {
+      featureRows.forEach(row => (row.actionRows || []).forEach(action => action.syncUse()));
+    }
+    const actionTotal = () => featureRows.reduce((total, row) => total + (row.supplement.checked ? 0 : (row.actionRows || []).length), 0);
+    function syncActionLimits() {
+      const total = actionTotal();
+      featureRows.forEach(row => {
+        if (!row.actionTools) return;
+        (row.actionRows || []).forEach((action, actionIndex) => { action.legend.textContent = `跑團按鈕 ${actionIndex + 1}`; });
+        const full = row.actionRows.length >= SUBCLASS_LIMITS.actionsPerFeature;
+        row.addAction.disabled = full || total >= SUBCLASS_LIMITS.actionsPerSubclass;
+        row.actionLimitNote.textContent = full ? `最多 ${SUBCLASS_LIMITS.actionsPerFeature} 個按鈕` : `一個子職最多 ${SUBCLASS_LIMITS.actionsPerSubclass} 個按鈕`;
+        row.actionLimitNote.hidden = !row.addAction.disabled;
+      });
+    }
+
+    function createFeatureActionsEditor(row, value) {
+      let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
+      row.actionRows = [];
+      const section = element("section", "user-content-section user-subclass-actions");
+      section.append(element("h3", "user-content-section__title", "跑團按鈕（選填）"),
+        element("p", "user-content-note", `每項能力最多 ${SUBCLASS_LIMITS.actionsPerFeature} 個。填了骰式，跑團說明會多一個擲骰按鈕；有扣資源時改成「使用能力」，先扣再擲。`));
+      const list = element("div", "user-content-list");
+      const addAction = element("button", "user-content-add", "＋新增跑團按鈕");
+      addAction.type = "button";
+      const actionLimitNote = element("span", "user-content-note");
+      const actionTools = element("div", "user-content-tools");
+      actionTools.append(addAction, actionLimitNote);
+      section.append(list, actionTools);
+      Object.assign(row, { addAction, actionLimitNote, actionTools });
+
+      function addActionRow(action = null, focus = false) {
+        const index = nextIndex();
+        const featureLevel = Number(row.level.value) || 1;
+        const current = action || { n: ++actionSeq, mode: "action", label: row.name.value.trim().slice(0, LIMITS.name), level: featureLevel };
+        const fieldset = element("fieldset", "user-content-item user-content-item--action");
+        const legend = element("legend", "user-content-item__legend");
+        const mode = selectInput(`user-sc-action-mode-${index}`, Object.entries(ACTION_MODES), current.mode);
+        const label = textInput(`user-sc-action-label-${index}`, current.label, LIMITS.name);
+        const labelCounter = counter(label, () => LIMITS.name);
+        const level = numberInput(`user-sc-action-level-${index}`, current.level, 1, MAX_LEVEL);
+        const grid = element("div", "user-content-action-grid");
+        grid.append(labeled("分頁", mode), labeled("按鈕名稱", label, labelCounter.output), labeled("幾級起出現", level));
+        // 使用時扣：不扣／這項能力／同子職另一項能力／職業資源；點數池多一個 1～5 點。
+        const initialUse = current.use ? current.use.from === "self" ? "self" : current.use.from === "feature" ? `f:${current.use.n}` : `c:${current.use.key}` : "";
+        const use = selectInput(`user-sc-action-use-${index}`, [["", "不扣"]], "");
+        use.setAttribute("aria-label", "使用時扣");
+        attachFieldMessage(use);
+        const cost = selectInput(`user-sc-action-cost-${index}`, Array.from({ length: SUBCLASS_LIMITS.poolCost }, (_, offset) => [String(offset + 1), String(offset + 1)]),
+          String(current.use?.cost || 1));
+        cost.setAttribute("aria-label", "扣幾點");
+        const unit = element("span", "user-content-choice-text");
+        const useRow = element("div", "user-content-choice-row user-subclass-action-use");
+        useRow.append(element("span", "user-content-choice-text", "使用時扣"), use, cost, unit);
+        const useMessage = fieldMessages.get(use);
+        if (useMessage) useRow.appendChild(useMessage);
+        let chosen = initialUse;
+        use.addEventListener("change", () => { chosen = use.value; syncUse(); });
+        function syncUse() {
+          const targets = useTargets(row);
+          use.replaceChildren(new Option("不扣", ""), ...targets.map(target => new Option(target.text, target.value)));
+          if (chosen && !targets.some(target => target.value === chosen)) use.appendChild(new Option("（這項資源已不在，請改選）", chosen));
+          use.value = chosen;
+          const target = targets.find(item => item.value === chosen);
+          cost.hidden = !target?.points;
+          unit.textContent = !chosen ? "" : target?.points ? "點" : "1 次";
+          updateDicePreview();
+        }
+        // 骰式：照自訂專長（不截斷、即時預覽、(i)），另外認得這個子職的名稱（編輯中的等級表與職業）。
+        const dice = textInput(`user-sc-action-dice-${index}`, current.dice || "", DICE_TEMPLATE_MAX_LENGTH, { truncate: false });
+        dice.spellcheck = false;
+        dice.placeholder = "例如 1d8+{感知}";
+        const diceCounter = counter(dice, () => DICE_TEMPLATE_MAX_LENGTH);
+        const dicePreview = element("p", "user-content-note user-content-dice-preview");
+        dicePreview.id = `user-sc-action-dice-preview-${index}`;
+        dicePreview.setAttribute("aria-live", "polite");
+        dice.setAttribute("aria-describedby", `${dicePreview.id} ${dice.getAttribute("aria-describedby")}`);
+        const diceReminder = element("p", "user-content-note", "屬性調整值可能是 0 或負數，那時這組骰子不會擲。");
+        function updateDicePreview() {
+          const template = dice.value.trim();
+          const context = editorContext();
+          const parsed = template ? parseDiceTemplate(template, context) : null;
+          dicePreview.classList.toggle("user-content-dice-preview--error", Boolean(parsed && !parsed.ok));
+          diceReminder.hidden = !parsed?.ok || !parsed.terms.some(term => DICE_ABILITY_NAMES.includes(term.countName));
+          if (!parsed) {
+            dicePreview.textContent = "不擲骰。";
+            return;
+          }
+          if (!parsed.ok) {
+            dicePreview.textContent = parsed.error;
+            return;
+          }
+          const resolved = resolveDiceTemplate(parsed.terms, getUserTextValues(context));
+          const skipped = describeSkippedDice(resolved.skipped);
+          dicePreview.textContent = resolved.ok ? `目前會擲：${resolved.expression}${resolved.note ? `（${resolved.note}）` : ""}${skipped ? `；${skipped}` : ""}`
+            : resolved.reason === "missing" ? `目前會擲：角色卡沒有${nameWord(resolved.name, context)}，按下時不擲骰。`
+              : resolved.reason === "noDice" ? `目前會擲：沒有骰子（${skipped}）。` : DICE_MESSAGES.tooMany;
+        }
+        dice.addEventListener("input", updateDicePreview);
+        const diceField = labeled("骰式（選填）", dice, diceCounter.output);
+        attachNameTips(diceField, dice, { kind: "dice", context: editorContext });
+        diceField.append(dicePreview, diceReminder);
+        const remove = element("button", "user-content-item__remove", "移除這個按鈕");
+        remove.type = "button";
+        const entry = { n: current.n, fieldset, legend, mode, label, level, use, cost, dice, syncUse, updateDicePreview, chosen: () => chosen,
+          extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "use"]), useExtras: extrasOf(action?.use, ["from", "n", "key", "cost"]) };
+        remove.addEventListener("click", () => {
+          row.actionRows = row.actionRows.filter(item => item !== entry);
+          fieldset.remove();
+          syncActionLimits();
+          addAction.focus();
+        });
+        fieldset.append(legend, grid, useRow, diceField, remove);
+        list.appendChild(fieldset);
+        row.actionRows.push(entry);
+        syncUse();
+        syncActionLimits();
+        if (focus) mode.focus();
+      }
+      addAction.addEventListener("click", () => addActionRow(null, true));
+      (value.actions || []).forEach(action => addActionRow(action));
+      return {
+        box: section,
+        nextSeq: () => actionSeq,
+        read(flag, context) {
+          const featureLevel = Number(row.level.value) || 1;
+          return row.actionRows.map(entry => {
+            const label = entry.label.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
+            if (!label) flag("按鈕名稱不能只有空白。", entry.label, !entry.label.value.length);
+            const level = Number(entry.level.value);
+            if (!Number.isInteger(level) || level < featureLevel || level > MAX_LEVEL) flag(`請填 ${featureLevel}～${MAX_LEVEL} 級（不能比這項能力早出現）。`, entry.level);
+            const diceText = entry.dice.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
+            if (diceText) {
+              const parsed = parseDiceTemplate(diceText, context);
+              if (!parsed.ok) flag(parsed.error, entry.dice);
+            }
+            const chosen = entry.chosen();
+            const target = chosen ? useTargets(row).find(item => item.value === chosen) : null;
+            if (chosen && !target) flag("這項資源已不在，請改選。", entry.use);
+            else if (target?.level && Number.isInteger(level) && target.level > level) flag(`這項資源要到 ${target.level} 級才有，按鈕要從 ${target.level} 級起出現。`, entry.level);
+            const use = !chosen ? null : chosen === "self" ? { from: "self" } : chosen.startsWith("f:") ? { from: "feature", n: Number(chosen.slice(2)) }
+              : { from: "class", key: chosen.slice(2) };
+            if (use && target?.points) use.cost = Number(entry.cost.value);
+            return { n: entry.n, mode: entry.mode.value, label, level, ...(diceText ? { dice: diceText } : {}),
+              ...(use ? { use: { ...use, ...entry.useExtras } } : {}), ...entry.extras };
+          });
+        }
+      };
     }
 
     const levelOptions = () => subclassFeatureLevels(fields.class.value).map(level => [String(level), String(level)]);
@@ -4844,11 +5731,17 @@
       row.textCounter = counter(text, () => text.maxLength);
       textField.querySelector(".user-content-field__head").appendChild(row.textCounter.output);
       const grantKeysOf = () => row.grantEditor?.keys() || [];
-      attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf });
-      row.hintEditor = createHintEditor({ prefix: "user-sc-feature-hint", nextIndex, value, tipsGrantKeys: grantKeysOf });
+      attachNameTips(textField, text, { kind: "text", grantKeys: grantKeysOf, context: editorContext });
+      row.hintEditor = createHintEditor({ prefix: "user-sc-feature-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, tipsContext: editorContext });
       row.grantEditor = createGrantEditor({ prefix: `user-sc-f${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         grantLineText: "在職業頁顯示「給予」那一行",
-        noteText: "達到這項能力的等級才生效。「玩家選」的下拉在職業頁這項能力的說明下方；技能熟練、專精在技能頁勾，工具自己填，網站只提醒。說明寫 {豁免}、{語言}、{抗性}、{優勢}、{劣勢} 會換成給的值。" });
+        baseNote: "達到這項能力的等級才生效。", pickNote: "角色在職業頁這項能力下方選。" });
+      row.resourceEditor = createFeatureResourceEditor(row, value, index);
+      row.actionsEditor = createFeatureActionsEditor(row, value);
+      row.onTableChange = () => {
+        row.resourceEditor.onTableChange();
+        row.actionRows.forEach(action => action.updateDicePreview());
+      };
       row.syncTitle = () => {
         const supplementOn = row.supplement.checked;
         const nameText = name.value.trim();
@@ -4862,11 +5755,18 @@
         name.disabled = on;
         row.hintEditor.setDisabled(on);
         row.grantEditor.box.hidden = on;
+        // 補充段落沒有次數資源與跑團按鈕。
+        row.resourceEditor.box.hidden = on;
+        row.actionsEditor.box.hidden = on;
         row.syncTitle();
+        syncUseOptions();
+        syncActionLimits();
       };
       row.supplement.addEventListener("change", syncSupplement);
       [level, name].forEach(control => control.addEventListener("input", row.syncTitle));
       level.addEventListener("change", row.syncTitle);
+      level.addEventListener("change", () => row.resourceEditor.onLevelChange());
+      name.addEventListener("input", syncUseOptions);
       text.addEventListener("input", syncLimits);
       up.addEventListener("click", event => {
         event.preventDefault();
@@ -4893,12 +5793,15 @@
         featureRows = featureRows.filter(item => item !== row);
         details.remove();
         syncLimits();
+        syncUseOptions();
+        syncActionLimits();
         (featureRows[0]?.details.querySelector("summary") || addFeature).focus();
       });
-      body.append(levelRow, supplement.row, textField, row.hintEditor.box, row.grantEditor.box);
+      body.append(levelRow, supplement.row, textField, row.hintEditor.box, row.grantEditor.box, row.resourceEditor.box, row.actionsEditor.box);
       details.append(summary, body);
       featureList.appendChild(details);
       featureRows.push(row);
+      row.resourceEditor.sync();
       syncSupplement();
       syncLimits();
       if (open) name.focus();
@@ -4915,6 +5818,8 @@
       });
       syncClassNote();
       syncLimits();
+      featureRows.forEach(row => row.onTableChange?.());
+      syncUseOptions();
     });
     syncClassNote();
 
@@ -5027,6 +5932,27 @@
       const shortName = stripControls(fields.shortName.value).trim();
       if (requireText(fields.shortName, shortName, "簡稱不能只有空白。") && !cleanShortName(shortName)) flag(`簡稱請填 1～${SUBCLASS_LIMITS.shortName} 字。`, fields.shortName);
       if (!existing && subclassCountForClass(classId) >= SUBCLASS_LIMITS.perClass) flag(`這個職業已有 ${SUBCLASS_LIMITS.perClass} 個自訂子職。`, fields.class);
+      // 等級表：欄名規則、同一欄要同一種、至少填一格；看不懂的格點名。
+      const table = [];
+      const tableLabels = new Map();
+      tableColumns.forEach((column, columnIndex) => {
+        const label = column.label.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
+        const problem = tableLabelProblem(label);
+        if (problem) flag(problem, column.label, !column.label.value.length);
+        else if (tableLabels.has(label)) flag(`和欄 ${tableLabels.get(label) + 1} 同名。`, column.label);
+        tableLabels.set(label, columnIndex);
+        const cells = columnCells(column);
+        const unreadable = cells.find(cell => cell.raw === null);
+        if (unreadable) flag("請寫數字（3）、一顆骰（d8）或幾顆骰（2d6）。", unreadable.input);
+        const parsed = cells.map(cell => cell.raw === null ? null : parseTableCell(cell.raw));
+        const badIndex = parsed.findIndex((cell, index) => !cell && cells[index].raw !== null);
+        if (badIndex >= 0) flag(`數字請填 0～${SUBCLASS_LIMITS.tableNumber}；骰子最多 ${SUBCLASS_LIMITS.tableDiceCount} 顆、骰面 d3～d100。`, cells[badIndex].input);
+        if (!cells.length) flag(`「${label || `欄 ${columnIndex + 1}`}」這一欄還沒填任何值；不要的話按「刪除這欄」。`, column.cells[0]);
+        const kind = parsed.length && parsed.every(Boolean) ? tableColumnKind(parsed) : null;
+        if (parsed.length && parsed.every(Boolean) && !kind) flag(`「${label || `欄 ${columnIndex + 1}`}」這一欄有數字也有骰子，請統一寫法。`, cells[0].input);
+        if (kind) table.push({ n: column.n, label, kind, values: cells.map(cell => ({ level: cell.level, value: cell.raw })), ...column.extras });
+      });
+      const nameContext = subclassNameContext(classId, table);
       const used = textUsed();
       const full = used >= SUBCLASS_LIMITS.subclassText;
       const features = featureRows.map(row => {
@@ -5042,13 +5968,19 @@
           const grants = row.grantEditor.read(flag, base?.features.find(item => item.n === row.n)?.grants);
           if (Object.keys(grants).length) feature.grants = grants;
           if (!row.grantEditor.showGrantLine.checked) feature.hideGrantLine = true;
+          const resource = row.resourceEditor.read(flag);
+          if (resource) feature.resource = resource;
+          const actions = row.actionsEditor.read(flag, nameContext);
+          if (actions.length) feature.actions = actions;
+          if (row.actionsEditor.nextSeq() > 0) feature.actionSeq = row.actionsEditor.nextSeq();
         }
         return feature;
       });
+      if (actionTotal() > SUBCLASS_LIMITS.actionsPerSubclass) flag(`一個子職最多 ${SUBCLASS_LIMITS.actionsPerSubclass} 個跑團按鈕。`, featureRows.find(row => row.actionRows.length)?.actionRows[0].label);
       if (used > SUBCLASS_LIMITS.subclassText && featureRows[0]) flag(`說明合計已達 ${SUBCLASS_LIMITS.subclassText} 字（目前 ${used} 字），請縮短說明。`, featureRows[0].text);
       if (errors.length) return showErrors(errors);
       const subclass = normalizeSubclass({ ...extrasOf(existing, SUBCLASS_KEYS), id: existing?.id || createSubclassId(), class: classId, name, shortName,
-        featureSeq, features });
+        featureSeq, features, ...(table.length ? { table } : {}), ...(tableSeq > 0 ? { tableSeq } : {}) });
       return subclass || fail("子職資料不正確，請檢查各欄位。");
     }
 

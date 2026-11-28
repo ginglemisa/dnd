@@ -708,12 +708,22 @@
       return description;
     }
     const resource = getActionResourceState(option);
+    // 自訂子職的按鈕扣的資源還沒有（例如職業資源要更高等級才有）：照樣寫出來，但不能用。
+    if (!resource && option.userFeature && option.resourceKey) {
+      const control = createElement("div", "tabletop-action-resource-control");
+      const useButton = createElement("button", "tabletop-compact-button tabletop-action-resource-use", "使用能力");
+      useButton.type = "button";
+      useButton.disabled = true;
+      control.append(createElement("span", "tabletop-action-resource-status", `還沒有${option.resourceLabel || "這項資源"}`), useButton);
+      description.appendChild(control);
+      return description;
+    }
     if (resource) {
       const control = createElement("div", "tabletop-action-resource-control");
       const status = createElement(
         "span",
         "tabletop-action-resource-status",
-        `消耗 1 次${resource.label} · 剩餘 ${resource.remaining}/${resource.maximum}`
+        `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`
       );
       const useButton = createElement(
         "button",
@@ -721,12 +731,12 @@
         "使用能力"
       );
       useButton.type = "button";
-      useButton.disabled = resource.remaining < 1;
+      useButton.disabled = resource.remaining < resource.cost;
       useButton.setAttribute(
         "aria-label",
-        resource.remaining < 1
-          ? `${option.label}；${resource.label}已耗盡`
-          : `使用${option.label}；將消耗 1 次${resource.label}，剩餘 ${resource.remaining}/${resource.maximum}`
+        resource.remaining < resource.cost
+          ? `${option.label}；${resource.label}${resource.remaining < 1 ? "已耗盡" : "不夠"}`
+          : `使用${option.label}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`
       );
       useButton.addEventListener("click", () => requestActionResourceUse(option, useButton));
       control.appendChild(status);
@@ -767,6 +777,12 @@
     });
   }
 
+  // 「1 次引導神力」「2 點專注點」（點數池一次可以扣好幾點，次數一律 1 次）。
+  function formatResourceCost(resource) {
+    return `${resource.cost} ${resource.points ? "點" : "次"}${resource.label}`;
+  }
+
+  // 按鈕扣的資源：{ kind, key, label, maximum, remaining, cost（這次扣幾，點數池才可能大於 1）, points（點數池） }；沒有時 null。
   function getActionResourceState(option) {
     const key = String(option?.resourceKey || "").trim();
     if (!key) return null;
@@ -781,12 +797,15 @@
         key,
         label: canonicalContainer.getAttribute("aria-label") || option.label,
         maximum: inputs.length,
-        remaining: inputs.filter(input => !input.checked).length
+        remaining: inputs.filter(input => !input.checked).length,
+        cost: 1,
+        points: false
       };
     }
 
     const spec = getCharacterResourceSpecs().find(candidate => candidate.key === key);
-    if (!spec || spec.kind !== "uses" || !Number.isInteger(spec.maximum) || spec.maximum < 1) return null;
+    if (!spec || (spec.kind !== "uses" && spec.kind !== "points") || !Number.isInteger(spec.maximum) || spec.maximum < 1) return null;
+    const points = spec.kind === "points";
     const spent = Math.min(
       spec.maximum,
       Math.max(0, globalScope.TabletopMode?.getBuiltInResourceSpent?.(key) || 0)
@@ -796,13 +815,16 @@
       key,
       label: spec.label,
       maximum: spec.maximum,
-      remaining: spec.maximum - spent
+      remaining: spec.maximum - spent,
+      // 點數池（自訂子職按鈕扣專注點、術法點…）一次扣 resourceCost 點（1～5）；次數類一律 1。
+      cost: points ? Math.min(5, Math.max(1, Number.parseInt(option.resourceCost, 10) || 1)) : 1,
+      points
     };
   }
 
   function consumeActionResource(option) {
     const resource = getActionResourceState(option);
-    if (!resource || resource.remaining < 1) return null;
+    if (!resource || resource.remaining < resource.cost) return null;
 
     if (resource.kind === "canonical") {
       const input = Array.from(document.querySelectorAll(`#${resource.key} input[type="checkbox"]`))
@@ -811,7 +833,7 @@
       globalScope.TabletopResources.setCanonicalCheckbox(input, true);
     } else if (!globalScope.TabletopMode?.setBuiltInResourceSpent?.(
       resource.key,
-      resource.maximum - resource.remaining + 1,
+      resource.maximum - resource.remaining + resource.cost,
       resource.maximum
     )) {
       return null;
@@ -884,12 +906,14 @@
 
   async function requestActionResourceUse(option, trigger) {
     const resource = getActionResourceState(option);
-    if (!resource || resource.remaining < 1 || typeof globalScope.AppDialog?.requestDecision !== "function") return;
-    // 角色卡上的自訂專長按鈕有骰式時，確認文字先寫出會擲什麼；扣成功之後才擲。
-    const userDice = option.userContent && option.dice ? globalScope.UserContent?.describeActionDice?.(option) || "" : "";
+    if (!resource || resource.remaining < resource.cost || typeof globalScope.AppDialog?.requestDecision !== "function") return;
+    // 自訂內容的按鈕有骰式時，確認文字先寫出會擲什麼；扣成功之後才擲。
+    // 精簡寫法（規劃 21.18，全站的「使用能力」一致）：「消耗 2 點專注點（6 → 4），擲 1d8+6。」；擲不了時「…；沒有法術命中加值，不會擲骰。」
+    const userDice = option.userContent && option.dice ? globalScope.UserContent?.describeActionDice?.(option) || null : null;
+    const spend = `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `使用${option.label}`,
-      message: `確認後會消耗 1 次${resource.label}（目前剩餘 ${resource.remaining}/${resource.maximum}）${userDice ? `，${userDice}` : ""}。`,
+      message: `${spend}${userDice ? `${userDice.ok ? "，" : "；"}${userDice.text}` : ""}。`,
       cancelLabel: "取消",
       confirmLabel: "使用能力",
       dismissOnBackdrop: false,
@@ -907,7 +931,7 @@
       `已使用${option.label}；${remainingResource.label}剩餘 ${remainingResource.remaining}/${remainingResource.maximum}。`,
       { tone: "success" }
     );
-    if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label);
+    if (userDice) globalScope.UserContent.rollUserDice(option.dice, option.label, option);
     if (option.resourceKey === "monk-uncanny-metabolism") {
       const focus = getCharacterResourceSpecs().find(spec => spec.key === "monk-focus-points");
       if (focus) globalScope.TabletopMode.setBuiltInResourceSpent(focus.key, 0, focus.maximum);

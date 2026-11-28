@@ -1221,21 +1221,27 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   font-weight: 850;
 }
 
+/* 長標籤在窄螢幕折行時，勾選框對齊第一行：上下留白把一行字放在 2rem 的正中間、勾選框對齊那一行的中線，
+   所以單行時和原本置中的樣子一樣。 */
 .user-content-choice {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.4rem;
+  box-sizing: border-box;
   min-height: 2rem;
+  padding-block: max(0px, calc((2rem - 1.4em) / 2));
   color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 700;
+  line-height: 1.4;
 }
 
 .user-content-choice input {
   flex: 0 0 auto;
   width: 1.15rem;
   height: 1.15rem;
-  margin: 0;
+  margin: calc((1.4em - 1.15rem) / 2) 0 0;
+  font-size: inherit;
 }
 
 /* 單選鈕或勾選框後面接同一行的附屬控制項（「護甲訓練：［下拉］」「固定［數字］次」），放不下時換到下一行。 */
@@ -1247,9 +1253,11 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   min-width: 0;
 }
 
+/* 標籤不縮（同一行的下拉、數字框放不下時照舊換到下一行），但最寬是整行：比整行長的標籤在標籤裡折行，不撐開視窗。 */
 .user-content-choice-row > .user-content-choice {
   flex: 0 0 auto;
   width: auto;
+  max-width: 100%;
   margin: 0;
 }
 
@@ -2019,6 +2027,116 @@ button.user-name-chip {
   .user-subclass-level-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* 子職的等級表（4b）：欄名一列一欄（欄名、種類、刪除），下面是 1～20 級的格子表；空格的灰字是沿用的值。 */
+.user-subclass-table__columns {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.user-subclass-table__column {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.user-subclass-table__column > .user-content-field-message {
+  flex: 1 0 100%;
+}
+
+.user-subclass-table__legend,
+.user-subclass-table__kind {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}
+
+.user-content-form .user-subclass-table__column input[type="text"] {
+  flex: 0 1 9rem;
+  width: 9rem;
+  min-width: 0;
+  min-height: var(--user-content-compact-height);
+  padding: 0.15rem 0.5rem;
+}
+
+.user-subclass-table__column .user-content-item__remove {
+  min-height: var(--user-content-compact-height);
+  padding: 0 0.7rem;
+}
+
+.user-subclass-table__grid {
+  width: auto;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.user-subclass-table__grid th,
+.user-subclass-table__grid td {
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.user-subclass-table__grid thead th {
+  background: var(--surface-muted);
+  font-weight: 800;
+}
+
+.user-subclass-table__grid tbody th {
+  width: 2.6rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.user-content-form .user-subclass-table__grid input.user-subclass-table__cell {
+  width: 5.2rem;
+  min-height: 0;
+  height: 1.75rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.user-subclass-table__cell::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+/* 次數資源的「從 N 級起」分段與恢復方式摘要；按鈕的「使用時扣」。 */
+.user-subclass-stage-list {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.user-subclass-stage > .user-content-field-message,
+.user-subclass-action-use > .user-content-field-message {
+  flex: 1 0 100%;
+}
+
+/* 給予的說明：預設一句，其他依加了的項目一句一行（規劃 21.18）。 */
+.user-content-grant-notes {
+  display: grid;
+  gap: 0.1rem;
+}
+
+/* 跑團提示的「顯示在」：標籤與勾選框、勾選框彼此同一個小間距，手機上盡量一行（規劃 21.18）。 */
+.user-content-line--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+}
+
+.user-content-line--inline > .user-content-line__label {
+  padding-top: 0;
+}
+
+.user-content-line--inline > .user-content-line__body,
+.user-content-line--inline .user-content-ticks {
+  display: contents;
 }
 
 /* 職業頁的自訂子職段落：標題後的「自訂」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。 */
