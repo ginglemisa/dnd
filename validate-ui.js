@@ -9125,9 +9125,9 @@ function userClassOptionContent() {
 }
 
 // 資料：作品格式與上限（40 個、種類專屬欄位、只收固定給予、先決條件、給予法術、消耗 1～5）；勾選存在 __userClassOptions（autosave、JSON、分享都帶，
-// 分享只帶用到的作品與先決條件指到的）；職業頁的卡片是鏡像（data-state-transient）、接在內建後面、和內建一起算上限；先決條件不符不能勾；
+// 分享只帶用到的作品與先決條件指到的）；職業頁的卡片是鏡像（data-state-transient）、接在內建後面、和內建一起算上限；等級不夠不能勾、需要的祈喚沒勾可以先勾（不生效）；
 // 找不到的作品保留並提醒；數量變少時最後勾的標「超過數量」；「從 JSON 檔加入」和內建同名時加編號；刪除作品清掉目前角色的勾選；PDF 印名稱。
-// 內建魔能祈喚（4d-1，規劃 21.21）：先決條件和自訂祈喚一致（等級不夠、先決祈喚沒勾都不能勾；已勾但不符的保留並標示、不生效、不算數量，
+// 內建魔能祈喚（4d-1，規劃 21.21）：先決條件和自訂祈喚一致（等級不夠不能勾、先決祈喚沒勾可以先勾（2026-11-28 修訂）；勾著但不符的保留並標示、不生效、不算數量，
 // 連鎖照算，autosave 讀回照樣保留），內容檔的給予接進效果來源（魔鬼視界黑暗視覺、魔能意志專注優勢、深海饋贈游泳）與跑團提示。
 async function verifyBuiltinInvocationPrereqs(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
@@ -9151,21 +9151,28 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     }, id);
     const count = () => page.locator("#invocation-choice-count").textContent();
     await openInvocations();
-    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
-      "an invocation needing Pact of the Blade cannot be picked without it");
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: false, tag: "", unavailable: false, effective: false },
+      "an invocation needing Pact of the Blade can be picked before it");
+    assert.deepEqual(await status("warlock-devouring-blade"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
+      "an invocation above the warlock level still cannot be picked");
+    await pick("warlock-eldritch-smite").check();
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
+      "picked before Pact of the Blade it is marked and not in effect");
+    assert.match(await count(), /已選 0／5/, "an invocation picked before its prerequisite does not count");
     await pick("warlock-pact-of-the-blade").check();
-    assert.equal(await pick("warlock-eldritch-smite").isEnabled(), true, "picking Pact of the Blade unlocks Eldritch Smite");
-    for (const id of ["warlock-eldritch-smite", "warlock-devils-sight", "warlock-eldritch-mind", "warlock-gift-of-the-depths"]) await pick(id).check();
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: true, disabled: false, tag: "", unavailable: false, effective: true },
+      "picking Pact of the Blade afterwards puts Eldritch Smite in effect");
+    for (const id of ["warlock-devils-sight", "warlock-eldritch-mind", "warlock-gift-of-the-depths"]) await pick(id).check();
     assert.match(await count(), /已選 5／5/);
     await pick("warlock-pact-of-the-blade").uncheck();
     assert.deepEqual(await status("warlock-eldritch-smite"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
       "a picked invocation whose prerequisite is lost stays checked, marked and ineffective");
-    assert.deepEqual(await status("warlock-thirsting-blade"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false });
+    assert.deepEqual(await status("warlock-thirsting-blade"), { checked: false, disabled: false, tag: "", unavailable: false, effective: false });
     assert.match(await count(), /已選 3／5/, "an ineffective invocation does not count toward the limit");
     assert.equal(await modal.locator("#warlock-invocation-summary").textContent().then(text => text.includes("魔能斬擊")), false,
       "the picked summary lists only effective invocations");
     await pick("warlock-eldritch-smite").uncheck();
-    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: false, tag: "", unavailable: false, effective: false },
       "unchecking an ineffective invocation removes it");
     // 連鎖：取消饑渴魔刃 → 饕餮魔刃不生效。
     await page.keyboard.press("Escape");
@@ -9314,8 +9321,13 @@ async function verifyUserClassOptions(browser, url) {
     const deleted = await sheet();
     assert.deepEqual([deleted.saved, deleted.cards.find(card => card[0] === "鏽痕連鎖")], [{ invocations: ["user-co-rustlink"] }, ["鏽痕連鎖", true, false, "true"]],
       "deleting a work clears the current pick and leaves dependents unmet");
-    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card] .user-subclass-option__tag"), tag => tag.textContent)),
-      ["先決條件不符・不生效"], "the dependent is marked as not in effect");
+    const customTags = () => page.evaluate(() => Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card] .user-subclass-option__tag"), tag => tag.textContent));
+    assert.deepEqual(await customTags(), ["先決條件不符・不生效"], "the dependent is marked as not in effect");
+    // 需要的祈喚沒勾時也可以勾（2026-11-28 修訂）：勾了標示、不生效。
+    await toggle("user-co-rustlink");
+    await toggle("user-co-rustlink");
+    assert.deepEqual([(await sheet()).saved, await customTags()], [{ invocations: ["user-co-rustlink"] }, ["先決條件不符・不生效"]],
+      "a custom invocation whose required invocation is not picked can still be picked, marked as not in effect");
     // 超過數量：術士 5 級上限 2，內建已勾 2 個（內建排在前面），自訂的保留並標「超過數量・不生效」、提醒取消。
     await page.evaluate(() => { applyStateObject({ class: "sorcerer", level: "5", race: "human", background: "soldier", cha: "16",
       "metamagic-option-1": true, "metamagic-option-6": true, __userClassOptions: { metamagic: ["user-co-rustcorr"] } }); });

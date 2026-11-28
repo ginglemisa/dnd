@@ -6912,11 +6912,15 @@
     return level >= CLASS_OPTION_KINDS.metamagic.minLevel ? globalScope.getMetamagicSelectionLimit?.(level) || 0 : 0;
   }
 
+  // 先決條件的等級：不夠時不能勾（需要的祈喚沒勾可以先勾，勾了不生效；2026-11-28 修訂）。
+  function classOptionLevelMet(option, level) {
+    return !option.prereq?.level || (level || 0) >= option.prereq.level;
+  }
   // 先決條件：契術師等級、需要另一個祈喚（內建看職業頁的勾選；自訂看是否勾著而且它自己的條件也成立，最多往下看 4 層）。
   function classOptionPrereqMet(option, level, depth = 0) {
     const prereq = option.prereq;
     if (!prereq) return true;
-    if (prereq.level && (level || 0) < prereq.level) return false;
+    if (!classOptionLevelMet(option, level)) return false;
     if (!prereq.invocation) return true;
     if (isUserClassOptionId(prereq.invocation)) {
       const other = classOptionById(prereq.invocation);
@@ -6980,7 +6984,8 @@
     return { selected: listState.builtin + listState.counted, limit: listState.limit, user: listState.counted, effective: listState.effective.length };
   }
 
-  // 勾選或取消一個自訂選項（職業頁的勾選框）；勾的時候檢查職業等級、先決條件與數量（內建＋自訂）。回傳是否接受。
+  // 勾選或取消一個自訂選項（職業頁的勾選框）；勾的時候檢查職業等級、先決條件的等級與數量（內建＋自訂）。
+  // 需要的祈喚沒勾時可以勾（不生效、不算數量，所以不檢查上限）。回傳是否接受。
   function setClassOptionChecked(listKey, id, checked, { notify = true } = {}) {
     const list = classOptionPicks[listKey] || [];
     if (!checked) {
@@ -6992,8 +6997,8 @@
     const option = classOptionById(id);
     const kind = CLASS_OPTION_LISTS[listKey];
     const listState = classOptionListState(listKey);
-    if (!option || option.kind !== kind || listState.level < CLASS_OPTION_KINDS[kind].minLevel || !classOptionPrereqMet(option, listState.level)) return false;
-    if (listState.builtin + listState.effective.length >= listState.limit) {
+    if (!option || option.kind !== kind || listState.level < CLASS_OPTION_KINDS[kind].minLevel || !classOptionLevelMet(option, listState.level)) return false;
+    if (classOptionPrereqMet(option, listState.level) && listState.builtin + listState.effective.length >= listState.limit) {
       if (notify) globalScope.AppDialog?.notify(listKey === "invocations" ? "目前等級的魔能祈喚數量已達上限。" : `超魔法目前最多只能勾選 ${listState.limit} 個喔！`, { tone: "info" });
       return false;
     }
@@ -7068,9 +7073,9 @@
       const article = element("article", `feature-choice-card feature-choice-card--${kind === "invocation" ? "invocation" : "metamagic"} user-class-option-card`);
       article.dataset.userClassOptionCard = entry?.id || option.id;
       const checked = Boolean(entry);
-      const available = option ? listState.level >= CLASS_OPTION_KINDS[kind].minLevel && classOptionPrereqMet(option, listState.level) : true;
+      const available = option ? listState.level >= CLASS_OPTION_KINDS[kind].minLevel && classOptionLevelMet(option, listState.level) : true;
       const input = checkbox(entry?.id || option.id, checked, option ? `選擇 ${option.name}` : `找不到的自訂${label}`);
-      // 勾著的不停用（可以取消）；沒勾的在條件不符或數量已滿時停用（數量滿了照內建：可以先取消一個再勾）。
+      // 勾著的不停用（可以取消）；沒勾的在職業等級或先決條件的等級不夠時停用（需要的祈喚沒勾可以先勾；數量滿了照內建：勾的時候擋）。
       input.disabled = !checked && !available;
       if (!checked && !available) {
         article.classList.add("is-unavailable");
