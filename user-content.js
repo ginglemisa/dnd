@@ -7800,7 +7800,21 @@
 
   // 總覽：說明、各類一組（可收合，標題寫數量）、底部「從 JSON 檔加入」「關閉」。回傳 { edit: 專長 ID }、"new" 或 false（關閉）。
   // 其他分頁改了內容庫、或從 JSON 檔加入之後重畫；內容庫讀不懂時最上面一個黃框，「編輯」「＋新增」「從 JSON 檔加入」停用。
-  function showOverview(trigger) {
+  // reopened：從編輯視窗回來時重新打開。這時連點「儲存」的第二下（click 的 detail ≥ 2）可能落在總覽的按鈕上
+  // （總覽變高後「關閉」剛好在「儲存」的位置），打開後 OVERVIEW_SETTLE_MS 內這種點擊不理會；單獨的一下照常。
+  const OVERVIEW_SETTLE_MS = 600;
+  function showOverview(trigger, { reopened = false } = {}) {
+    const openedAt = typeof performance === "undefined" ? 0 : performance.now();
+    const swallowRepeatClick = event => {
+      if (!reopened || event.detail < 2 || performance.now() - openedAt >= OVERVIEW_SETTLE_MS) return;
+      if (!event.target?.closest?.('.app-dialog[data-variant="user-library-overview"] button, .app-dialog[data-variant="user-library-overview"] summary')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    if (reopened && typeof document !== "undefined") {
+      document.addEventListener("click", swallowRepeatClick, true);
+      globalScope.setTimeout(() => document.removeEventListener("click", swallowRepeatClick, true), OVERVIEW_SETTLE_MS);
+    }
     return globalScope.AppDialog.showContent({
       title: "自訂內容（這台裝置）", variant: "user-library-overview", trigger, initialFocus: "content",
       // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
@@ -7907,8 +7921,8 @@
     if (overviewOpen || globalScope.SHARE_MODE === true) return;
     overviewOpen = true;
     try {
-      for (;;) {
-        const choice = await showOverview(trigger);
+      for (let reopened = false; ; reopened = true) {
+        const choice = await showOverview(trigger, { reopened });
         if (choice === "new") await openFeatEditor(null, trigger);
         else if (choice?.edit) await openFeatEditor(choice.edit, trigger);
         else if (choice === "newSubclass") await openSubclassEditor(null, trigger);
