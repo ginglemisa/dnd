@@ -9184,8 +9184,7 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
       "lowering the level keeps a higher-level invocation checked but ineffective");
     assert.deepEqual(await page.evaluate(() => getActiveEffectSources().filter(entry => entry.source.kind === "invocation").map(entry => [entry.source.label, entry.source.builtin, entry.effects])),
       [["魔能意志", true, { advantage: ["專注"] }], ["魔鬼視界", true, { darkvision: 120 }]], "only effective built-in invocations give their grants");
-    assert.deepEqual(await page.evaluate(() => buildPdfFieldPayload(collectStateObject()).classFeatures2.split("\n").find(line => line.startsWith("魔能祈喚：")) || ""),
-      "魔能祈喚：魔能意志,魔鬼視界", "the PDF prints only effective invocations");
+    // PDF 不印不生效的祈喚：見 --pdf-only 的職業特性欄案例（PDF 程式延遲載入，這裡不載）。
     await page.evaluate(() => saveAllFields());
     await page.reload();
     await page.waitForFunction(() => typeof eldritchInvocations !== "undefined" && eldritchInvocations.length === 28 && window.TabletopMode);
