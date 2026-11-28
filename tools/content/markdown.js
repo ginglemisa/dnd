@@ -244,4 +244,22 @@ function tableValueText(features, spec, where) {
   return table.rows.map(cells => spec.row.replace(/\{(\d+)\}/g, (all, column) => cells[Number(column) - 1])).join(spec.join ?? "") + (spec.end ?? "");
 }
 
-module.exports = { escapeHtml, renderInline, renderMarkdown, parseBlocks, tableValueText };
+// 能力的 slotCreation：文字中的生成法術位表（法術位環階、術法點消耗、最低術士等級三欄，都是整數）轉成
+// [{ slotLevel, cost, minLevel }]；環階 1～9 由小到大、不重複。
+function slotCreationRows(feature, where) {
+  const index = feature.slotCreation.table || 1;
+  const table = parseBlocks(feature.text, where).filter(block => block.type === "table")[index - 1];
+  if (!table) throw new ContentError(`${where}：slotCreation 的第 ${index} 個表格不存在`);
+  if (table.header.length !== 3) throw new ContentError(`${where}：slotCreation 的表格須是三欄（法術位環階、術法點消耗、最低術士等級）`);
+  const rows = table.rows.map(cells => {
+    const [slotLevel, cost, minLevel] = cells.map(cell => (/^\d+$/.test(String(cell).trim()) ? Number(cell) : NaN));
+    if (![slotLevel, cost, minLevel].every(Number.isInteger) || slotLevel < 1 || slotLevel > 9 || cost < 1 || minLevel < 1 || minLevel > 20) {
+      throw new ContentError(`${where}：slotCreation 的表格每格須是整數（環階 1～9、消耗 1 以上、等級 1～20）：${cells.join("｜")}`);
+    }
+    return { slotLevel, cost, minLevel };
+  });
+  if (!rows.length || rows.some((row, i) => i && row.slotLevel <= rows[i - 1].slotLevel)) throw new ContentError(`${where}：slotCreation 的環階須由小到大、不重複`);
+  return rows;
+}
+
+module.exports = { escapeHtml, renderInline, renderMarkdown, parseBlocks, tableValueText, slotCreationRows };

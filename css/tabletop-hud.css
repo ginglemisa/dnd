@@ -2224,3 +2224,133 @@ button.tabletop-hint-row__toggle:focus-visible {
     transition: none;
   }
 }
+
+/* 魔力泉湧的轉換視窗（tabletop-actions.js 的 openFontOfMagic）：上方剩餘點數與三行說明，下方兩區，一環一列。 */
+.tabletop-font-of-magic {
+  display: grid;
+  gap: 14px;
+}
+
+.tabletop-font-of-magic__points {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.tabletop-font-of-magic__points b {
+  color: var(--accent-strong);
+  font-size: 1.4rem;
+}
+
+.tabletop-font-of-magic__points small,
+.tabletop-font-of-magic__intro {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.tabletop-font-of-magic__intro {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding-left: 1.2em;
+  line-height: 1.5;
+}
+
+.tabletop-font-of-magic__section {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.tabletop-font-of-magic__section h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0 0 2px;
+  font-size: 1rem;
+}
+
+.tabletop-font-of-magic__action {
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent-strong);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.tabletop-font-of-magic__row {
+  display: grid;
+  grid-template-columns: 2.6em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.tabletop-font-of-magic__ring {
+  font-weight: 700;
+}
+
+.tabletop-font-of-magic__main {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.tabletop-font-of-magic__main span {
+  overflow-wrap: anywhere;
+}
+
+.tabletop-font-of-magic__main small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.tabletop-font-of-magic__main small strong {
+  color: var(--text);
+}
+
+.tabletop-font-of-magic__row.is-disabled .tabletop-font-of-magic__ring,
+.tabletop-font-of-magic__row.is-disabled .tabletop-font-of-magic__main span {
+  color: var(--text-muted);
+}
+
+.tabletop-font-of-magic__main .tabletop-font-of-magic__reason {
+  color: var(--danger);
+}
+
+.tabletop-font-of-magic__main .tabletop-font-of-magic__warning {
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.tabletop-font-of-magic__button {
+  min-width: 4.5em;
+}
+
+.tabletop-font-of-magic__note {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.tabletop-font-of-magic__status {
+  margin: 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--success);
+  background: var(--surface-soft);
+  font-size: var(--fs-sm);
+}
+
+.tabletop-font-of-magic__status.is-error {
+  border-left-color: var(--danger);
+}

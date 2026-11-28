@@ -9223,6 +9223,60 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
   }
 }
 
+// 魔力泉湧的臨時法術位（4d-2，規劃 21.22）：跑團狀態 createdSpellSlots，autosave、JSON 帶，分享不帶；沒有時省略；
+// 匯入預檢只收 1～5 環、整數、count 1～20、used 0～count，不合格整份拒絕。分享頁照樣可以轉換，只在頁面記憶體。
+async function verifyFontOfMagicSaves(browser, url) {
+  const page = await newUiPage(browser);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.TabletopMode && typeof applyStateObject === "function");
+    assert.equal(await page.evaluate(() => {
+      applyStateObject({ class: "sorcerer", level: "7", race: "human", background: "soldier", cha: "16" });
+      return Object.hasOwn(collectStateObject(), "createdSpellSlots");
+    }), false, "without temporary slots the field is omitted");
+    await page.evaluate(() => {
+      TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 0, 7);
+      TabletopMode.createSpellSlotFromPoints(3);
+      saveAllFields();
+    });
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "sorcerer" && window.TabletopMode);
+    assert.deepEqual(await page.evaluate(() => collectStateObject().createdSpellSlots), { "3": { count: 1, used: 0 } }, "autosave keeps the temporary slots");
+    assert.deepEqual(await page.evaluate(() => {
+      const json = JSON.parse(collectJsonExportText().text);
+      const data = migrateCharacterState(validateCharacterState(json));
+      TabletopMode.applyState({});
+      applyStateObject(data);
+      return [json.createdSpellSlots, collectStateObject().createdSpellSlots, json.__saveVersion];
+    }), [{ "3": { count: 1, used: 0 } }, { "3": { count: 1, used: 0 } }, 5], "JSON carries the temporary slots without a new save version");
+    assert.deepEqual(await page.evaluate(() => [
+      "x", [], { "6": { count: 1, used: 0 } }, { "0": { count: 1, used: 0 } }, { "3": { count: 0, used: 0 } }, { "3": { count: 21, used: 0 } },
+      { "3": { count: 1, used: 2 } }, { "3": { count: 1.5, used: 0 } }, { "3": { count: 1, used: 0, extra: 1 } }, { "3": [1] }
+    ].map(value => {
+      try { validateCharacterState({ class: "sorcerer", createdSpellSlots: value }); return "accepted"; } catch (error) { return error.message; }
+    })), Array(10).fill("魔力泉湧的臨時法術位格式不正確"), "the import precheck rejects malformed temporary slots");
+    assert.equal(await page.evaluate(() => { validateCharacterState({ class: "sorcerer", createdSpellSlots: {} }); validateCharacterState({ class: "sorcerer", createdSpellSlots: { "5": { count: 20, used: 20 } } }); return true; }), true);
+    const hash = await page.evaluate(async () => {
+      if (Object.hasOwn(collectShareState(), "createdSpellSlots")) throw new Error("share state carries temporary slots");
+      return encodeStateToHash(collectShareState());
+    });
+    const shared = await newUiPage(browser);
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
+      await shared.goto(sharedUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "sorcerer");
+      assert.deepEqual(await shared.evaluate(() => {
+        const before = Object.hasOwn(collectStateObject(), "createdSpellSlots");
+        TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 0, 7);
+        const result = TabletopMode.createSpellSlotFromPoints(2);
+        return [before, result.ok, collectStateObject().createdSpellSlots, JSON.parse(localStorage.getItem("dndchar_autosave_v1") || "{}").createdSpellSlots];
+      }), [false, true, { "2": { count: 1, used: 0 } }, undefined], "the share page converts in page memory and never writes the viewer's save");
+    } finally { await shared.close(); }
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyUserClassOptions(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
@@ -12465,7 +12519,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

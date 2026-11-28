@@ -123,8 +123,8 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261128-class-options-2">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-subclass-options">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261128-font-of-magic">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
@@ -146,16 +146,16 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261125-custom-spells" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261128-list-bullet" defer></script>
+  <script src="action-panel.js?v=20261128-font-of-magic" defer></script>
   <script src="character-rules.js?v=20261128-invocation-structure" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261124-custom-feats" defer></script>
   <script src="user-content.js?v=20261128-list-bullet" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261128-invocation-structure" defer></script>
+  <script src="tabletop-mode.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-druid.js?v=20261128-list-bullet" defer></script>
-  <script src="tabletop-resources.js?v=20261128-subclass-options" defer></script>
-  <script src="tabletop-actions.js?v=20261128-class-options-2" defer></script>
+  <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
+  <script src="tabletop-actions.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-custom-spells.js?v=20261126-fill-values" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
@@ -6826,6 +6826,17 @@ function isValidDroppedHands(value) {
     && (value.main2Shield === undefined || typeof value.main2Shield === "boolean");
 }
 
+// 跑團狀態的魔力泉湧臨時法術位（tabletop-mode.js 的 createdSpellSlots，規劃 21.22）：{ 環: { count, used } }，
+// 只收 1～5 環、整數、count 1～20、used 0～count，沒有其他欄位；不合格整份拒絕。
+function isValidCreatedSpellSlots(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value).every(([level, entry]) => /^[1-5]$/.test(level)
+    && entry && typeof entry === "object" && !Array.isArray(entry)
+    && Object.keys(entry).every(key => key === "count" || key === "used")
+    && Number.isInteger(entry.count) && entry.count >= 1 && entry.count <= 20
+    && Number.isInteger(entry.used) && entry.used >= 0 && entry.used <= entry.count);
+}
+
 function validateCharacterState(data) {
   if (!data || typeof data !== "object" || Array.isArray(data) || data.kind === "twd20-adventure-journal") {
     throw new TypeError("角色資料格式不正確");
@@ -6858,6 +6869,7 @@ function validateCharacterState(data) {
         if (depth === 0 && key === "__inventory" && !isValidInventoryState(child)) throw new TypeError("物品欄格式不正確或物品過多");
         if (depth === 0 && key === "magic-item-acquire" && typeof child !== "boolean") throw new TypeError("魔法物品開關格式不正確");
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
+        if (depth === 0 && key === "createdSpellSlots" && !isValidCreatedSpellSlots(child)) throw new TypeError("魔力泉湧的臨時法術位格式不正確");
         if (depth === 0 && (key === SPELL_SLOTS_USED_STATE_KEY || key === RACE_RESOURCES_USED_STATE_KEY) && !isUsedCountMap(child)) throw new TypeError("已用次數格式不正確");
         if (key === "sourceTag" && (typeof child !== "string" || child.length > 256)) throw new TypeError("法術來源標籤格式不正確");
         if (key === "entries" && Array.isArray(child)) {
@@ -7206,6 +7218,7 @@ const SHARE_TABLETOP_STATE_KEYS = new Set([
   "concentrationSpellId",
   "endedConcentrations",
   "builtInResourceUsage",
+  "createdSpellSlots",
   "customResources"
 ]);
 const SHARE_AUTOMATIC_ATTACK_IDS = new Set([

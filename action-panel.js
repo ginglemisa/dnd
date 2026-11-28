@@ -508,7 +508,13 @@
     } catch (error) {
       value = null;
     }
-    if (value !== null && String(value).trim()) element.textContent = String(value);
+    if (value === null || !String(value).trim()) return;
+    // 數值文字裡的換行（例如術士生成法術位一環一行，fromTable 的 join 是換行）換成 <br>，轉純文字時才留得住。
+    element.replaceChildren();
+    String(value).split("\n").forEach((line, index) => {
+      if (index) element.appendChild(document.createElement("br"));
+      element.appendChild(document.createTextNode(line));
+    });
   }
 
   function getTabletopBlockText(block, className, { overview = false } = {}) {

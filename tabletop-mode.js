@@ -39,6 +39,7 @@
     droppedHands: null,
     endedConcentrations: Object.freeze([]),
     builtInResourceUsage: Object.freeze({}),
+    createdSpellSlots: Object.freeze({}),
     customResources: Object.freeze([])
   });
 
@@ -429,7 +430,7 @@
       ritualAllowed: true,
       ritualExtraTime: "額外 10 分鐘",
       hasUpcastEffect: true,
-      slotGroups: getCanonicalSpellSlotGroups()
+      slotGroups: getCastSlotGroups()
     });
     const spell = entry.spell || globalScope.SpellCatalog?.getSpell?.(entry.spellId);
     const metadata = globalScope.SpellCatalog?.getCastMetadata?.(spell?.spellId);
@@ -455,7 +456,7 @@
         disabled: Boolean(control.canonical?.disabled),
         label: control.label || control.title || "免費施法次數"
       })),
-      slotGroups: getCanonicalSpellSlotGroups()
+      slotGroups: getCastSlotGroups()
     });
   }
 
@@ -510,6 +511,10 @@
       const spent = getBuiltInResourceSpent(key);
       if (!spec || spent >= spec.maximum) return Object.freeze({ ok: false, reason: "resource-changed" });
       setBuiltInResourceSpent(key, spent + 1, spec.maximum);
+    } else if (validated.resourceId.startsWith(CREATED_SPELL_SLOT_PREFIX)) {
+      // 魔力泉湧生成的臨時法術位（先扣臨時的）。
+      if (!useCreatedSpellSlot(Number(validated.resourceId.slice(CREATED_SPELL_SLOT_PREFIX.length)))) return Object.freeze({ ok: false, reason: "resource-changed" });
+      markStateChanged();
     } else if (validated.resourceId) {
       const resourceId = validated.resourceId;
       const canonical = typeof document !== "undefined" ? document.getElementById(resourceId) : null;
@@ -524,6 +529,165 @@
     }
 
     return Object.freeze({ ...validated, fiendishVigor: Boolean(getCurrentFiendishVigorCastLevel(entry)) });
+  }
+
+  // ── 魔力泉湧（術士）：法術位與術法點互換、生成的臨時法術位（規劃 21.22）──
+  // 規則照職業內容檔：有 slotCreation（生成法術位表）與點數池資源的能力。生成的法術位：那一環有用掉的格子時補回一格
+  // （取消勾選角色卡的法術位）；那一環全都沒用才多一格臨時的，記在 combatState.createdSpellSlots（{ 環: { count, used } }，
+  // 只記數量、都是 0 時省略；autosave、JSON 帶，分享不帶），長休清掉。施法與轉成術法點都先用臨時的。
+  // 那一環沒有法術位列（換職業、降級）時臨時的不顯示、不能用，留到長休清掉。
+  const CREATED_SPELL_SLOT_MAX_LEVEL = 5;
+  const CREATED_SPELL_SLOT_LIMIT = 20;
+  const CREATED_SPELL_SLOT_PREFIX = "created-slot:";
+  const SPELL_LEVEL_NAMES = Object.freeze(["", "一環", "二環", "三環", "四環", "五環", "六環", "七環", "八環", "九環"]);
+
+  function normalizeCreatedSpellSlots(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).flatMap(([key, entry]) => {
+      if (!/^[1-9]$/.test(key) || Number(key) > CREATED_SPELL_SLOT_MAX_LEVEL || !entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+      const count = toBoundedInteger(entry.count, 0, CREATED_SPELL_SLOT_LIMIT, 0);
+      const used = toBoundedInteger(entry.used, 0, count, 0);
+      return count > 0 ? [[key, { count, used }]] : [];
+    }).sort(([left], [right]) => Number(left) - Number(right)));
+  }
+
+  function getCreatedSpellSlots() {
+    return Object.freeze(Object.entries(combatState.createdSpellSlots)
+      .map(([level, entry]) => Object.freeze({ level: Number(level), count: entry.count, used: entry.used })));
+  }
+
+  function setCreatedSpellSlot(level, entry) {
+    const next = { ...combatState.createdSpellSlots };
+    if (entry && entry.count > 0) next[level] = { count: entry.count, used: Math.min(entry.used, entry.count) };
+    else delete next[level];
+    combatState.createdSpellSlots = normalizeCreatedSpellSlots(next);
+  }
+
+  // 施法用的法術位：角色卡那一環的法術位前面接臨時的（先扣臨時的；resourceId 是「created-slot:環」）。
+  function getCastSlotGroups() {
+    return getCanonicalSpellSlotGroups().map(group => {
+      const created = combatState.createdSpellSlots[group.level];
+      if (!created) return group;
+      const extra = Array.from({ length: created.count }, (_, index) => ({
+        id: `${CREATED_SPELL_SLOT_PREFIX}${group.level}`, checked: index < created.used, disabled: false, created: true }));
+      return { ...group, controls: [...extra, ...group.controls] };
+    });
+  }
+
+  // 用掉一格臨時法術位；那一環沒有法術位列或沒有剩的時回傳 false。
+  function useCreatedSpellSlot(level) {
+    const created = combatState.createdSpellSlots[level];
+    if (!created || created.used >= created.count || !getCanonicalSpellSlotGroups().some(group => group.level === level)) return false;
+    setCreatedSpellSlot(level, { count: created.count, used: created.used + 1 });
+    return true;
+  }
+
+  /** 跑團法術頁的臨時法術位勾選（勾了幾格；那一環沒有法術位列時不能改）。 */
+  function setCreatedSpellSlotUsed(level, used) {
+    const created = combatState.createdSpellSlots[level];
+    if (!created || !getCanonicalSpellSlotGroups().some(group => group.level === level)) return false;
+    const next = toBoundedInteger(used, 0, created.count, created.used);
+    if (next === created.used) return true;
+    setCreatedSpellSlot(level, { count: created.count, used: next });
+    markStateChanged();
+    return true;
+  }
+
+  /**
+   * 魔力泉湧視窗的資料（沒有這項能力時 { available: false }）：
+   * { featureId, key, label, maximum, remaining, level（職業等級）, maxCreateLevel,
+   *   toPoints: [{ level, remaining, total（含臨時的）, slotRemaining, slotTotal（角色卡的）, createdRemaining, after, wasted }]（角色有法術位的每一環）,
+   *   toSlots: [{ level, cost, minLevel, levelMet, affordable, hasRow, fillsUsed, full }]（照生成表） }。
+   */
+  function getFontOfMagicContext() {
+    const entry = globalScope.getCharacterClassEntries?.()?.[0];
+    const rules = entry ? globalScope.getClassRules?.(entry.classId) : null;
+    const feature = (rules?.features || []).find(item => Array.isArray(item.slotCreation) && item.resource?.kind === "points"
+      && item.resource.key && (Number(item.level) || 1) <= entry.level);
+    const spec = feature && getRestContext().specs.find(item => item.key === feature.resource.key && item.target?.type === "builtIn");
+    if (!spec || !(spec.maximum > 0)) return Object.freeze({ available: false });
+    const remaining = spec.maximum - Math.min(spec.maximum, getBuiltInResourceSpent(spec.key));
+    const groups = getCastSlotGroups();
+    const toPoints = groups.map(group => {
+      const controls = group.controls.filter(control => !control.disabled);
+      const canonical = controls.filter(control => !control.created);
+      const after = Math.min(spec.maximum, remaining + group.level);
+      return Object.freeze({ level: group.level, remaining: controls.filter(control => !control.checked).length,
+        total: controls.length, slotRemaining: canonical.filter(control => !control.checked).length, slotTotal: canonical.length,
+        createdRemaining: controls.filter(control => control.created && !control.checked).length,
+        after, wasted: remaining + group.level - after });
+    });
+    const toSlots = feature.slotCreation.map(row => {
+      const group = groups.find(item => item.level === row.slotLevel);
+      const created = combatState.createdSpellSlots[row.slotLevel];
+      return Object.freeze({ level: row.slotLevel, cost: row.cost, minLevel: row.minLevel, levelMet: entry.level >= row.minLevel,
+        affordable: remaining >= row.cost, hasRow: Boolean(group),
+        fillsUsed: Boolean(group?.controls.some(control => !control.created && !control.disabled && control.checked)),
+        full: (created?.count || 0) >= CREATED_SPELL_SLOT_LIMIT });
+    });
+    return Object.freeze({ available: true, featureId: feature.id, className: rules.name || "", key: spec.key, label: spec.label || feature.resource.label || "術法點",
+      maximum: spec.maximum, remaining, level: entry.level, maxCreateLevel: feature.slotCreation[feature.slotCreation.length - 1].slotLevel,
+      toPoints: Object.freeze(toPoints), toSlots: Object.freeze(toSlots) });
+  }
+
+  function setPoolRemaining(context, remaining) {
+    const spent = context.maximum - Math.max(0, Math.min(context.maximum, remaining));
+    combatState.builtInResourceUsage = { ...combatState.builtInResourceUsage };
+    if (spent > 0) combatState.builtInResourceUsage[context.key] = spent;
+    else delete combatState.builtInResourceUsage[context.key];
+  }
+
+  /** 法術位轉為術法點（無需動作）：消耗 1 個 level 環法術位（先用臨時的），得到 level 點；超過上限的部分作廢。 */
+  function convertSpellSlotToPoints(level) {
+    const context = getFontOfMagicContext();
+    const fail = reason => Object.freeze({ ok: false, reason });
+    if (!context.available) return fail("目前沒有魔力泉湧。");
+    const row = context.toPoints.find(item => item.level === level);
+    if (!row) return fail("沒有這一環的法術位。");
+    if (!row.remaining) return fail(`${SPELL_LEVEL_NAMES[level]}法術位都用完了。`);
+    const control = getCastSlotGroups().find(group => group.level === level).controls.find(item => !item.checked && !item.disabled);
+    if (control.created) {
+      if (!useCreatedSpellSlot(level)) return fail("法術位已變更，請再試一次。");
+    } else {
+      const canonical = document.getElementById(control.id);
+      if (!(canonical instanceof HTMLInputElement) || canonical.type !== "checkbox" || canonical.checked || canonical.disabled) return fail("法術位已變更，請再試一次。");
+      canonical.checked = true;
+      dispatchCanonicalCastUpdate(canonical);
+    }
+    setPoolRemaining(context, row.after);
+    markStateChanged();
+    const message = `用 1 個${SPELL_LEVEL_NAMES[level]}法術位換 ${level} 點${context.label}（${context.remaining} → ${row.after}${row.wasted ? "，上限" : ""}）`
+      + `${row.wasted ? `，浪費 ${row.wasted} 點` : ""}。無需動作。`;
+    return Object.freeze({ ok: true, before: context.remaining, after: row.after, wasted: row.wasted, usedCreated: Boolean(control.created), message });
+  }
+
+  /** 生成法術位（附贈動作）：照生成表扣點；那一環有用掉的格子就補回一格，全滿才多一格臨時的（長休後消散）。 */
+  function createSpellSlotFromPoints(level) {
+    const context = getFontOfMagicContext();
+    const fail = reason => Object.freeze({ ok: false, reason });
+    if (!context.available) return fail("目前沒有魔力泉湧。");
+    const row = context.toSlots.find(item => item.level === level);
+    if (!row) return fail(`最高生成 ${context.maxCreateLevel} 環法術位。`);
+    if (!row.levelMet) return fail(`${context.className} ${row.minLevel} 級起才能生成${SPELL_LEVEL_NAMES[level]}法術位。`);
+    if (!row.affordable) return fail(`${context.label}不夠（要 ${row.cost} 點，剩 ${context.remaining} 點）。`);
+    if (!row.hasRow) return fail(`角色沒有${SPELL_LEVEL_NAMES[level]}法術位。`);
+    if (row.fillsUsed) {
+      const used = getCanonicalSpellSlotGroups().find(group => group.level === level).controls.filter(item => item.checked && !item.disabled);
+      const canonical = document.getElementById(used[used.length - 1].id);
+      if (!(canonical instanceof HTMLInputElement) || canonical.type !== "checkbox" || !canonical.checked || canonical.disabled) return fail("法術位已變更，請再試一次。");
+      canonical.checked = false;
+      dispatchCanonicalCastUpdate(canonical);
+    } else {
+      if (row.full) return fail(`${SPELL_LEVEL_NAMES[level]}的臨時法術位已達 ${CREATED_SPELL_SLOT_LIMIT} 個。`);
+      const created = combatState.createdSpellSlots[level] || { count: 0, used: 0 };
+      setCreatedSpellSlot(level, { count: created.count + 1, used: created.used });
+    }
+    const after = context.remaining - row.cost;
+    setPoolRemaining(context, after);
+    markStateChanged();
+    const message = `花 ${row.cost} 點${context.label}（${context.remaining} → ${after}），`
+      + `${row.fillsUsed ? `補回 1 個已用的${SPELL_LEVEL_NAMES[level]}法術位` : `生成 1 個${SPELL_LEVEL_NAMES[level]}法術位（臨時，長休後消散）`}。這是附贈動作。`;
+    return Object.freeze({ ok: true, before: context.remaining, after, filled: row.fillsUsed, message });
   }
 
   function createCustomResourceId() {
@@ -680,6 +844,7 @@
     droppedHands: DEFAULT_COMBAT_STATE.droppedHands,
     endedConcentrations: [],
     builtInResourceUsage: {},
+    createdSpellSlots: {},
     customResources: [],
     druid: normalizeDruidState()
   };
@@ -1040,6 +1205,7 @@
       droppedHands: normalizeDroppedHands(data.droppedHands),
       endedConcentrations: normalizeEndedConcentrations(data.endedConcentrations),
       builtInResourceUsage: normalizeBuiltInResourceUsage(data.builtInResourceUsage),
+      createdSpellSlots: normalizeCreatedSpellSlots(data.createdSpellSlots),
       customResources: normalizeCustomResources(data.customResources),
       druid: normalizeDruidState(data.druid)
     };
@@ -1076,6 +1242,9 @@
       },
       customResources:
         combatState.customResources.map(resource => ({ ...resource })),
+      // 魔力泉湧生成的臨時法術位：沒有時省略，舊資料與一般存檔的格式不變。
+      ...(Object.keys(combatState.createdSpellSlots).length ? { createdSpellSlots: Object.fromEntries(
+        Object.entries(combatState.createdSpellSlots).map(([level, entry]) => [level, { ...entry }])) } : {}),
       // 沒有掉落的東西時省略，舊資料與一般存檔的格式不變。
       ...(combatState.droppedHands ? { droppedHands: { ...combatState.droppedHands } } : {})
     };
@@ -1459,6 +1628,8 @@
     }
     if (kind === "longRest") {
       combatState.concentrationSpellId = "";
+      // 魔力泉湧生成的臨時法術位長休後消散。
+      combatState.createdSpellSlots = {};
       combatState.exhaustionLevel = Math.max(0, combatState.exhaustionLevel - 1);
       if (combatState.druid) {
         combatState.druid.formKey = "";
@@ -6321,6 +6492,11 @@
     getConditionRuleEntries,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
+    getCreatedSpellSlots,
+    setCreatedSpellSlotUsed,
+    getFontOfMagicContext,
+    convertSpellSlotToPoints,
+    createSpellSlotFromPoints,
     getDruidContext,
     getDruidForm,
     getMagicEffects,

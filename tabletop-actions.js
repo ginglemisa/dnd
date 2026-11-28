@@ -707,6 +707,7 @@
       appendMagicItemActionControl(description, option);
       return description;
     }
+    if (option.featureId) appendFontOfMagicControl(description, option);
     const resource = getActionResourceState(option);
     // 自訂子職的按鈕扣的資源還沒有（例如職業資源要更高等級才有）：照樣寫出來，但不能用。
     if (!resource && option.userFeature && option.resourceKey) {
@@ -762,6 +763,151 @@
       description.appendChild(control);
     }
     return description;
+  }
+
+  // ── 魔力泉湧（術士）的轉換視窗（規劃 21.22）：說明下方「術法點 剩餘 4/7［轉換］」，視窗分兩區——
+  // 法術位 → 術法點（無需動作）、術法點 → 法術位（附贈動作）；按下去就扣、就加，訊息只留在視窗最下面一行。
+  // 規則與狀態都在 TabletopMode（getFontOfMagicContext、convertSpellSlotToPoints、createSpellSlotFromPoints）。
+  const FONT_OF_MAGIC_RING_NAMES = Object.freeze(["", "一環", "二環", "三環", "四環", "五環", "六環", "七環", "八環", "九環"]);
+  let fontOfMagicOpen = false;
+
+  function appendFontOfMagicControl(description, option) {
+    const context = globalScope.TabletopMode?.getFontOfMagicContext?.();
+    if (!context?.available || context.featureId !== option.featureId) return;
+    const control = createElement("div", "tabletop-action-resource-control tabletop-font-of-magic-control");
+    control.appendChild(createElement("span", "tabletop-action-resource-status", `${context.label} 剩餘 ${context.remaining}/${context.maximum}`));
+    const button = createElement("button", "tabletop-compact-button tabletop-action-resource-use", "轉換");
+    button.type = "button";
+    button.setAttribute("aria-label", `開啟${option.label}的轉換視窗；${context.label}剩餘 ${context.remaining}/${context.maximum}`);
+    button.addEventListener("click", () => openFontOfMagic(option.label, button));
+    control.appendChild(button);
+    description.appendChild(control);
+  }
+
+  function createFontOfMagicRow({ key, ring, text, details, warning = "", reason = "", verb, onClick }) {
+    const row = createElement("div", `tabletop-font-of-magic__row${reason ? " is-disabled" : ""}`);
+    const main = createElement("div", "tabletop-font-of-magic__main");
+    main.appendChild(createElement("span", "", text));
+    const detail = createElement("small", reason ? "tabletop-font-of-magic__reason" : "");
+    if (reason) detail.textContent = reason;
+    else details.forEach(part => detail.appendChild(part.strong ? createElement("strong", "", part.text) : document.createTextNode(part.text)));
+    main.appendChild(detail);
+    if (warning && !reason) main.appendChild(createElement("small", "tabletop-font-of-magic__warning", warning));
+    const button = createElement("button", "tabletop-compact-button tabletop-font-of-magic__button", verb);
+    button.type = "button";
+    button.disabled = Boolean(reason);
+    button.dataset.fontOfMagic = key;
+    button.setAttribute("aria-label", `${text}${reason ? `；${reason}` : ""}`);
+    button.addEventListener("click", () => onClick(button));
+    row.append(createElement("span", "tabletop-font-of-magic__ring", ring), main, button);
+    return row;
+  }
+
+  function createFontOfMagicSection(title, actionLabel) {
+    const section = createElement("section", "tabletop-font-of-magic__section");
+    const heading = createElement("h3", "", title);
+    heading.appendChild(createElement("span", "tabletop-font-of-magic__action", actionLabel));
+    section.appendChild(heading);
+    return section;
+  }
+
+  async function openFontOfMagic(title, trigger) {
+    const mode = globalScope.TabletopMode;
+    if (fontOfMagicOpen || !mode?.getFontOfMagicContext?.().available) return;
+    fontOfMagicOpen = true;
+    const content = createElement("div", "tabletop-font-of-magic");
+    const status = createElement("p", "tabletop-font-of-magic__status");
+    status.setAttribute("role", "status");
+    status.hidden = true;
+    let busy = false;
+    const show = (text, tone) => {
+      status.textContent = text;
+      status.classList.toggle("is-error", tone === "error");
+      status.hidden = false;
+    };
+    const run = async (button, action) => {
+      if (busy) return;
+      busy = true;
+      try {
+        const result = await action();
+        if (result) show(result.ok ? result.message : result.reason, result.ok ? "success" : "error");
+      } finally {
+        busy = false;
+        render(button.dataset.fontOfMagic);
+      }
+    };
+    const render = focusKey => {
+      const context = mode.getFontOfMagicContext();
+      if (!context.available) {
+        content.replaceChildren(createElement("p", "", "目前沒有魔力泉湧。"), status);
+        return;
+      }
+      const points = createElement("p", "tabletop-font-of-magic__points");
+      points.append(createElement("span", "", context.label), createElement("b", "", `${context.remaining}／${context.maximum}`),
+        createElement("small", "", `上限 ${context.maximum} 點（${context.className} ${context.level} 級）`));
+      const intro = createElement("ul", "tabletop-font-of-magic__intro");
+      intro.append(
+        createElement("li", "", `${context.label}：持有點數不能超過上限，長休後全部恢復。`),
+        createElement("li", "", `法術位 → ${context.label}（無需動作）：消耗 1 個法術位，得到等於環階的點數；超過上限的部分作廢（能不能轉請問 DM）。`),
+        createElement("li", "", `${context.label} → 法術位（附贈動作）：照下表扣點，最高 ${context.maxCreateLevel} 環；生成的法術位長休後消散，那一環都還沒用時多一格虛線的臨時法術位。`));
+
+      const toPoints = createFontOfMagicSection(`法術位 → ${context.label}`, "無需動作");
+      context.toPoints.forEach(row => {
+        const ring = FONT_OF_MAGIC_RING_NAMES[row.level];
+        const slots = `法術位剩 ${row.slotRemaining}/${row.slotTotal}${row.createdRemaining ? `＋臨時 ${row.createdRemaining}・先用臨時的` : ""}`;
+        toPoints.appendChild(createFontOfMagicRow({
+          key: `points-${row.level}`, ring, verb: "轉換",
+          text: `用 1 個${ring}法術位 → +${row.level} 點`,
+          reason: row.remaining ? "" : `${ring}法術位都用完了`,
+          details: row.wasted
+            ? [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點，` }, { text: `浪費 ${row.wasted} 點`, strong: true }]
+            : [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點` }],
+          warning: row.wasted ? "⚠ 點數滿了能不能轉，請問 DM" : "",
+          onClick: button => run(button, async () => {
+            if (row.wasted) {
+              const confirmed = await globalScope.AppDialog.showContent({
+                title: "轉換法術位", trigger: button, cancelLabel: "取消", confirmLabel: "轉換",
+                message: `消耗 1 個${ring}法術位，${context.label} ${context.remaining} → ${row.after}（上限），浪費 ${row.wasted} 點。⚠ 規則沒寫滿了能不能轉，請先問 DM。`
+              });
+              if (!confirmed) return null;
+            }
+            return mode.convertSpellSlotToPoints(row.level);
+          })
+        }));
+      });
+      if (!context.toPoints.length) toPoints.appendChild(createElement("p", "tabletop-font-of-magic__note", "角色目前沒有法術位。"));
+
+      const toSlots = createFontOfMagicSection(`${context.label} → 法術位`, "附贈動作");
+      context.toSlots.forEach(row => {
+        const ring = FONT_OF_MAGIC_RING_NAMES[row.level];
+        const reason = !row.levelMet ? `${context.className} ${row.minLevel} 級起（目前 ${context.level} 級）`
+          : !row.affordable ? `${context.label}不夠（要 ${row.cost} 點，剩 ${context.remaining} 點）`
+            : !row.hasRow ? `角色沒有${ring}法術位`
+              : !row.fillsUsed && row.full ? "臨時法術位已達上限" : "";
+        toSlots.appendChild(createFontOfMagicRow({
+          key: `slot-${row.level}`, ring, verb: "生成", reason,
+          text: `花 ${row.cost} 點 → 1 個${ring}法術位`,
+          details: [{ text: `${context.className} ${row.minLevel} 級起・換後剩 ${context.remaining - row.cost}/${context.maximum} 點・${row.fillsUsed ? "補回 1 格已用的" : "多 1 格臨時的"}` }],
+          onClick: button => run(button, async () => mode.createSpellSlotFromPoints(row.level))
+        }));
+      });
+      content.replaceChildren(points, intro, toPoints, toSlots, status);
+      if (focusKey) {
+        const target = content.querySelector(`[data-font-of-magic="${focusKey}"]`);
+        if (target && !target.disabled) target.focus({ preventScroll: true });
+        else content.closest(".app-dialog__surface")?.querySelector(".app-dialog__button--primary")?.focus({ preventScroll: true });
+      }
+    };
+    render();
+    try {
+      await globalScope.AppDialog.showContent({ title, content, confirmLabel: "完成", trigger, allowNested: true, variant: "font-of-magic" });
+    } finally {
+      fontOfMagicOpen = false;
+    }
+    // 轉換後行動頁重畫過，原本的按鈕已換新：焦點回到新的「轉換」。
+    if (!trigger.isConnected) requestAnimationFrame(() => {
+      if (!document.querySelector(".app-dialog")) document.querySelector(".tabletop-font-of-magic-control .tabletop-action-resource-use")?.focus({ preventScroll: true });
+    });
   }
 
   function getCharacterResourceSpecs() {
