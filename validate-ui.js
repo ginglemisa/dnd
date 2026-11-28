@@ -8401,9 +8401,9 @@ async function verifyUserFeatPersistence(browser, url) {
         // 名稱結尾的編號「(2)」不算字數，但編號前面的名稱仍然最多 12 字。
         longNameWithNumber: { version: 1, feats: [feat("longnum1", { name: `${long(13)}(2)` })] },
         // 還沒實作的種類原樣保存，但要擋怪資料與超量。
-        rawNotObject: { version: 1, feats: [], races: ["user-race-aaaaaaaa"] },
-        rawDangerousKey: { version: 1, feats: [], races: [JSON.parse('{"id":"user-race-aaaaaaaa","x":{"__proto__":{"polluted":true}}}')] },
-        rawTooMany: { version: 1, feats: [], races: Array.from({ length: 13 }, (_, index) => ({ id: `user-race-${String(index).padStart(8, "0")}` })) },
+        rawNotObject: { version: 1, feats: [], backgrounds: ["user-bg-aaaaaaaa"] },
+        rawDangerousKey: { version: 1, feats: [], backgrounds: [JSON.parse('{"id":"user-bg-aaaaaaaa","x":{"__proto__":{"polluted":true}}}')] },
+        rawTooMany: { version: 1, feats: [], backgrounds: Array.from({ length: 13 }, (_, index) => ({ id: `user-bg-${String(index).padStart(8, "0")}` })) },
         rawTooLarge: { version: 1, feats: [], items: [{ id: "user-item-big", a: "x".repeat(20000), b: "x".repeat(20000), c: "x".repeat(20000), d: "x".repeat(5000) }] },
         rawNotArray: { version: 1, feats: [], items: {} },
         tooManyEffects: { version: 1, feats: [feat("effects9", { effects: Array.from({ length: 9 }, (_, index) => ({ name: `效果${index}`, text: "說明" })) })] },
@@ -8538,10 +8538,10 @@ async function verifyUserFeatPersistence(browser, url) {
       // 內容庫上限：自訂專長 30 個；拿掉了「一個角色的說明合計 10000 字」。
       result.thirtyFeats = accepts({ version: 1, feats: Array.from({ length: 30 }, (_, index) => feat(`thirty${String(index).padStart(2, "0")}`, { effects: [{ name: "效果", text: long(950) }] })) });
       result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
-      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d 改成正式檢查）。
+      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d、種族 races 在 5a 改成正式檢查）。
       result.rawKindsKept = (() => {
-        const value = { version: 1, feats: [], subclasses: [], races: [{ id: "user-race-aaaaaaaa", note: long(9000) }],
-          spells: [], items: [{ id: "user-item-aaaaaaaa" }], backgrounds: [{ id: "user-bg-aaaaaaaa" }], classOptions: [] };
+        const value = { version: 1, feats: [], subclasses: [], races: [],
+          spells: [], items: [{ id: "user-item-aaaaaaaa", note: long(9000) }], backgrounds: [{ id: "user-bg-aaaaaaaa" }], classOptions: [] };
         return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value });
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
@@ -8695,7 +8695,7 @@ async function verifyUserSubclass(browser, url) {
     const first = await sheet();
     assert.deepEqual([first.value, first.options, first.selectDisabled], ["user-sc-rustblad", [["champion", "勇士", false], ["user-sc-rustblad", "鏽紋劍士", false]], false],
       "a custom subclass joins the select after the built-in one and unlocks it");
-    assert.deepEqual(first.sections, ["等級 3：鏽紋刻印（鏽紋子職）自訂", "等級 7：鏽紋護壁（鏽紋子職）自訂"], "the class page shows the custom features up to the class level with the tag");
+    assert.deepEqual(first.sections, ["等級 3：鏽紋刻印（鏽紋子職）自創", "等級 7：鏽紋護壁（鏽紋子職）自創"], "the class page shows the custom features up to the class level with the tag (hidden outside share pages)");
     assert.deepEqual(first.picks, [["user-sc-rustblad-f1-pick-resistances-1", "cold", "true"]], "the player pick is a transient mirror of __userContentPicks");
     assert.deepEqual(first.sources, [
       ["user-sc-rustblad-f1", "鏽紋刻印", { skills: { choose: 1, from: ["運動", "威嚇"] }, resistances: ["cold"] }],
@@ -9332,7 +9332,7 @@ async function verifyUserClassOptions(browser, url) {
       "custom cards follow the built-in list: chosen, prerequisite not met, available, missing");
     assert.deepEqual([first.count, first.xss, first.sources, first.issues], ["已選 3／5", false, ["鏽紋凝視（魔能祈喚）"], ["有 1 個自訂魔能祈喚已不在自訂內容，請取消勾選。"]],
       "built-in and custom picks share the limit; user text stays text; missing works are reminded and not counted");
-    assert(first.summary[0].startsWith("鏽紋凝視自訂先決條件：5級以上契術師雙眼浮現鏽紋，傷害+魅力調整值。") && first.summary[0].includes("法術：偵測魔法（隨意施放）"),
+    assert(first.summary[0].startsWith("鏽紋凝視自創先決條件：5級以上契術師雙眼浮現鏽紋，傷害+魅力調整值。") && first.summary[0].includes("法術：偵測魔法（隨意施放）"),
       `the chosen summary describes names and lists the spell: ${first.summary[0]}`);
     // 勾到上限：內建 2＋自訂 3＝5，再勾內建或自訂都會被擋。
     const toggle = id => page.evaluate(id => { const input = document.querySelector(`input[data-user-class-option="${id}"]`); input.checked = !input.checked; input.dispatchEvent(new Event("change")); }, id);
@@ -9467,7 +9467,8 @@ async function verifyUserClassOptionCardLayout(browser, url) {
       if (width < 500) {
         for (const id of ["user-co-longzhzh", "user-co-longenen"]) {
           const [box, ...parts] = await stableRects(card(id), ".feature-choice-card__heading, .feature-choice-card__heading > *, .feature-choice-card__body, .feature-choice-card__body p");
-          assert(parts.every(part => part.right <= box.right + 0.5 && part.left >= box.left - 0.5),
+          // 「自創」小標只在分享頁顯示（規劃 21.24），一般頁面沒有大小，不算。
+          assert(parts.filter(part => part.right > part.left).every(part => part.right <= box.right + 0.5 && part.left >= box.left - 0.5),
             `${width}px: a long-named custom metamagic card keeps its heading and body inside the card (${id}: card ${box.left}-${box.right}, parts up to ${Math.max(...parts.map(part => part.right))})`);
         }
       } else {
@@ -10448,24 +10449,25 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.equal(await stored(libraryKey), unchanged, "an over-limit file leaves the library byte for byte");
 
     // 不認得的種類（之後的版本新增的）：照樣加入，總覽列一組（只有名稱、原樣保留）；匯入確認與清除紀錄的數量都算進去；分享不帶。
-    await addFile({ __userContent: { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼" }], races: [{ id: "user-race-aaaaaaaa", name: "鴉人" }] } });
+    await addFile({ __userContent: { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼" }], backgrounds: [{ id: "user-bg-aaaaaaaa", name: "鴉人" }] } });
     await result.waitFor();
-    assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["鴉人（種族）", "影狼（其他（companions））"]);
+    assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["鴉人（背景）", "影狼（其他（companions））"]);
     await result.getByRole("button", { name: "知道了", exact: true }).click();
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind,
       group.querySelector(".user-library-kind__count").textContent, Array.from(group.querySelectorAll(".user-library-item__name"), node => node.textContent),
       group.querySelectorAll(".user-library-item__edit").length, group.querySelector(".user-library-kind__note")?.textContent || ""])),
     [["feats", `${local} 個（上限 30）`, JSON.parse(unchanged).feats.map(item => item.name), local, ""],
       ["subclasses", "0 個（上限 24）", [], 0, ""],
-      ["races", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯種族，會原樣保留；換上新版網站就能用。"],
+      ["races", "0 個（上限 12）", [], 0, ""],
       ["spells", "0 個（上限 50）", [], 0, ""],
+      ["backgrounds", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯背景，會原樣保留；換上新版網站就能用。"],
       ["classOptions", "0 個（上限 40）", [], 0, ""],
       ["companions", "1 個", ["影狼"], 0, "這一版的網站還不能使用或編輯其他（companions），會原樣保留；換上新版網站就能用。"]],
     "the overview lists every kind with its count; kinds this version cannot edit show names only");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
     assert.deepEqual(await page.evaluate(() => [UserContent.countLibrary(), UserContent.compareLibrary({ version: 1, feats: [] }).removed.filter(entry => entry.kind !== "feats"),
       Object.keys(collectShareState().__userContent).sort(), collectShareState().__userContent.feats.map(item => item.id)]),
-    [{ feats: local, races: 1, companions: 1 }, [{ kind: "races", id: "user-race-aaaaaaaa", name: "鴉人" }, { kind: "companions", id: "user-pet-aaaaaaaa", name: "影狼" }],
+    [{ feats: local, backgrounds: 1, companions: 1 }, [{ kind: "backgrounds", id: "user-bg-aaaaaaaa", name: "鴉人" }, { kind: "companions", id: "user-pet-aaaaaaaa", name: "影狼" }],
       ["feats", "version"], [guard.id]], "unknown kinds are counted and compared like kinds, and the share link leaves them out");
     // 頂層不認得的欄位也不進分享。
     await page.evaluate(key => { const library = JSON.parse(dndStorage.getItem(key)); library.memo = { note: "之後的版本" }; dndStorage.setItem(key, JSON.stringify(library)); UserContent.load(); }, libraryKey);
@@ -10505,8 +10507,8 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["分享來的（專長）"], "a share page export adds its works");
     await result.getByRole("button", { name: "知道了", exact: true }).click();
     const afterShared = JSON.parse(await stored(libraryKey));
-    assert.deepEqual([afterShared.feats.at(-1), afterShared.companions, afterShared.races, afterShared.memo],
-      [sharedFeat, [{ id: "user-pet-aaaaaaaa", name: "影狼" }], [{ id: "user-race-aaaaaaaa", name: "鴉人" }], { note: "之後的版本" }],
+    assert.deepEqual([afterShared.feats.at(-1), afterShared.companions, afterShared.backgrounds, afterShared.memo],
+      [sharedFeat, [{ id: "user-pet-aaaaaaaa", name: "影狼" }], [{ id: "user-bg-aaaaaaaa", name: "鴉人" }], { note: "之後的版本" }],
       "writing the library keeps unknown kinds, kinds this version cannot edit and top-level unknown fields as they were");
     assert.equal(await stored(autoKey), autosave, "adding the share export keeps this page's character");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
@@ -10566,7 +10568,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["spells", true], ["classOptions", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["classOptions", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 
