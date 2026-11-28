@@ -368,6 +368,19 @@
   const languageOptions = () => globalScope.getGrantLanguageOptions?.() || [];
   const languageIds = () => languageOptions().map(option => option.value);
   const languageLabel = id => languageOptions().find(option => option.value === id)?.label || id;
+  // 自己寫的語言名稱（grants.languageNames，規劃 21.23、21.24）：1～2 個、每個 1～8 字的純文字、不重複；
+  // 和清單語言同名只在編輯視窗擋（清單之後可能變長，舊作品照樣讀得進來）。
+  const LANGUAGE_NAME_LIMITS = Object.freeze({ count: 2, length: 8 });
+  function normalizeLanguageNames(value) {
+    if (!Array.isArray(value) || !value.length || value.length > LANGUAGE_NAME_LIMITS.count) return null;
+    const names = value.map(item => (typeof item === "string" ? item.trim() : ""));
+    if (names.some(name => !name || Array.from(name).length > LANGUAGE_NAME_LIMITS.length || CONTROL_CHARS.test(name))) return null;
+    return new Set(names).size === names.length ? names : null;
+  }
+  // 清單裡的語言（含給予不能選的盜賊黑話、德魯伊語）中文名稱相同時的代號；自己寫的名稱不能和它們同名。
+  // 語言清單是 sheet-utils.js 的全域 const（不在 window 上），直接用名稱讀。
+  const listLanguageForName = name => (typeof BASE_LANGUAGE_OPTIONS === "undefined" ? [] : [...BASE_LANGUAGE_OPTIONS, ...RARE_LANGUAGE_OPTIONS])
+    .find(option => option.label === name) || null;
   // 狀態（condition.js 的 15 種狀態，不含燃燒、墜落等環境危害）：存狀態 key。
   const conditionIds = () => (globalScope.DND_CONDITIONS || []).map(condition => condition.key);
   const conditionLabel = id => (globalScope.DND_CONDITIONS || []).find(condition => condition.key === id)?.zh || id;
@@ -494,6 +507,7 @@
    *   unarmedStrike: { dice?, freeHandsDice?, type?（bludgeoning／piercing／slashing，沒寫是鈍擊）, ability?（str／dex／strOrDex，沒寫是力量） }
    *     （每個有 unarmedStrike 的來源是一種徒手攻擊，攻擊列旁選用哪一種，預設骰子最大的；內建專長的 YAML 也是這個形狀）
    *   languages: [elvish…] 或 { fixed?, choose: N, from? }——語言（語言代號；技能頁語言區列一行、PDF 語言欄，玩家選的在專長方框裡選）
+   *   languageNames: ["鴉語"…]——自己寫的語言名稱（1～2 個、每個 ≤8 字，編輯視窗「語言」一項的「自己寫」；技能頁、PDF 語言欄、{語言} 接在固定的語言後面）
    *   immunities: [poison…]——傷害免疫；conditionImmunities: [charmed…]——狀態免疫（condition.js 的 key）；都只有固定，跑團總覽列出
    *   disadvantage: ["隱匿"…]——檢定劣勢（目標同 advantage，只有固定），只顯示
    *   darkvision: N（呎，5～300，5 的倍數）——黑暗視覺，和種族、魔鬼視界、魔法物品取最大
@@ -585,6 +599,11 @@
       const normalized = normalizeListOrChoose(value[key], key, budget);
       if (!normalized) return null;
       grants[key] = normalized;
+    }
+    if (value.languageNames !== undefined) {
+      const names = normalizeLanguageNames(value.languageNames);
+      if (!names) return null;
+      grants.languageNames = names;
     }
     // 只有固定的清單（傷害免疫、狀態免疫、檢定劣勢）。
     for (const key of ["immunities", "conditionImmunities", "disadvantage"]) {
@@ -682,7 +701,7 @@
   }
 
   // grants 認得的鍵；其他鍵原樣保存。
-  const GRANT_KEYS = Object.freeze(["abilityIncrease", "saves", "skills", "expertise", "tools", "languages", "resistances", "immunities",
+  const GRANT_KEYS = Object.freeze(["abilityIncrease", "saves", "skills", "expertise", "tools", "languages", "languageNames", "resistances", "immunities",
     "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "armor", "armorItems", "weapons",
     "improvisedWeapons", "weaponMastery", "unarmedStrike"]);
 
@@ -727,10 +746,12 @@
     return String(text ?? "").replace(GRANT_NAME_PATTERN, (whole, name) => {
       const key = GRANT_TEXT_NAMES[name];
       const value = grants?.[key];
+      const extraNames = key === "languages" && Array.isArray(grants?.languageNames) ? grants.languageNames : [];
+      if (value === undefined && extraNames.length) return extraNames.join("、");
       if (value === undefined) return whole;
       // 固定的接在前面；玩家選的還沒選時寫「［豁免］」。
       const picked = isPickGrant(value) ? [...new Set(picksList.flatMap(picks => cleanPicks(grants, picks)[key] || []))] : [];
-      const labels = [...fixedPart(value), ...picked].map(item => grantValueLabel(key, item));
+      const labels = [...[...fixedPart(value), ...picked].map(item => grantValueLabel(key, item)), ...extraNames];
       if (isPickGrant(value) && !picked.length) labels.push(`［${name}］`);
       return labels.join("、");
     });
@@ -1922,6 +1943,9 @@
   function grantItemText(key, grants, picksList = [], { abilityMax = 20, compact = false } = {}) {
     const value = grants?.[key];
     const names = list => list.map(item => grantValueLabel(key, item)).join("、");
+    // 語言：自己寫的名稱（languageNames）接在固定的語言後面。
+    const extra = key === "languages" && Array.isArray(grants?.languageNames) ? grants.languageNames : [];
+    const namesWithExtra = list => [...list.map(item => grantValueLabel(key, item)), ...extra].join("、");
     const picked = () => [...new Set(picksList.flatMap(picks => cleanPicks(grants, picks)[key] || []))];
     const label = GRANT_ITEMS[key].label;
     if (key === "weapons") {
@@ -1938,7 +1962,7 @@
       const parts = [...(grants?.armor || []).map(id => ARMOR_GRANTS[id]), ...(grants?.armorItems || []).map(equipmentItemLabel)];
       return parts.length ? `${label}：${parts.join("、")}` : "";
     }
-    if (value === undefined) return "";
+    if (value === undefined) return extra.length ? `${label}：${extra.join("、")}` : "";
     if (key === "abilityIncrease") {
       const all = !value.from || value.from.length === ABILITIES.length;
       return `${label}：${all ? `任選${countWord(value.choose)}項` : chooseText(key, value)}（${value.choose > 1 ? "各 +1，" : ""}最高 ${abilityMax}）`;
@@ -1961,15 +1985,15 @@
     }
     // 豁免、抗性、優勢：固定的部分與玩家選的部分。
     const fixed = fixedPart(value);
-    if (!isPickGrant(value)) return `${label}：${names(fixed)}`;
+    if (!isPickGrant(value)) return `${label}：${namesWithExtra(fixed)}`;
     if (compact) {
       const values = [...fixed, ...picked()];
       const remaining = value.choose - (values.length - fixed.length);
-      const more = remaining > 0 ? `${values.length ? "，另外" : ""}選 ${remaining} 項` : "";
-      return `${label}：${names(values)}${more}`;
+      const more = remaining > 0 ? `${values.length || extra.length ? "，另外" : ""}選 ${remaining} 項` : "";
+      return `${label}：${namesWithExtra(values)}${more}`;
     }
     const choose = chooseText(key, value, ["resistances", "languages"].includes(key) ? "種" : "項");
-    return `${label}：${fixed.length ? `${names(fixed)}，另外${choose}` : choose}`;
+    return `${label}：${fixed.length || extra.length ? `${namesWithExtra(fixed)}，另外${choose}` : choose}`;
   }
 
   // 移動的文字：「游泳＝步行速度、攀爬 30 呎、飛行 30 呎（懸停），步行至少 35 呎」。
@@ -3491,7 +3515,27 @@
         row.fromChecks = fromList.inputs;
         const fixedLine = compactLine("固定", fixedList.wrap);
         row.fromLine = compactLine("從", fromList.wrap);
-        panel.append(fixedLine.line, modeLine.line, row.fromLine.line);
+        panel.append(fixedLine.line);
+        // 語言：清單沒有的語言「自己寫」兩格（grants.languageNames，每個 ≤8 字），接在固定的語言後面；玩家選照舊只從清單選。
+        if (key === "languages") {
+          const initialNames = expanded ? [] : grants0.languageNames || [];
+          row.extra.names = ["例：鴉語", "第 2 種"].map((placeholder, nameIndex) => {
+            const input = textInput(`${prefix}-grant-language-name-${index}-${nameIndex + 1}`, initialNames[nameIndex] || "", LANGUAGE_NAME_LIMITS.length);
+            input.placeholder = placeholder;
+            input.className = "user-content-language-name";
+            input.setAttribute("aria-label", `自己寫的語言 ${nameIndex + 1}`);
+            return input;
+          });
+          const namesLine = compactLine("自己寫", ...row.extra.names);
+          const namesNote = element("p", "user-content-note", "清單沒有的語言寫在這裡（最多 2 種、每種 8 字），和清單裡的語言同名時請直接勾清單。");
+          const namesMessage = element("p", "user-content-field-message");
+          namesMessage.id = `${prefix}-grant-${index}-names-message`;
+          namesMessage.hidden = true;
+          row.extra.names[0].setAttribute("aria-describedby", namesMessage.id);
+          fieldMessages.set(row.extra.names[0], namesMessage);
+          panel.append(namesLine.line, namesNote, namesMessage);
+        }
+        panel.append(modeLine.line, row.fromLine.line);
         if (fixedOnly) {
           row.count.value = "0";
           modeLine.line.hidden = true;
@@ -3859,26 +3903,40 @@
           ...(freeHandsDice ? { freeHandsDice } : {}), ...(type ? { type } : {}), ...(ability ? { ability } : {}) } };
       }
       if (mode === "mixed") {
+        // 語言的「自己寫」：和清單語言同名、兩格同名時擋下；寫了就算這一項有填。
+        const nameInputs = key === "languages" ? row.extra.names || [] : [];
+        const languageNames = [];
+        nameInputs.forEach(input => {
+          const name = input.value.trim();
+          if (!name) return;
+          const listed = listLanguageForName(name);
+          if (listed) flag?.(`請直接勾清單裡的${listed.label}。`, input);
+          else if (languageNames.includes(name)) flag?.("兩格寫了同一種語言。", input);
+          else if (CONTROL_CHARS.test(name)) flag?.("語言名稱不能有換行或控制字元。", input);
+          else languageNames.push(name);
+        });
+        const withNames = result => (languageNames.length ? { ...result, languageNames } : result);
         const fromChecked = row.fromChecks.filter(check => check.checked && !check.disabled).map(check => check.value);
+        if (languageNames.length && !count && !checked.length) return { languageNames };
         if (!Number.isInteger(count) || count < 0 || count > 18) {
           flag?.("請填 0～18。", row.count);
-          return checked.length ? { [key]: checked } : {};
+          return withNames(checked.length ? { [key]: checked } : {});
         }
         if (!count) {
-          if (!checked.length) flag?.(fixedOnly ? "請至少勾一項。" : "固定或玩家選，至少要填一個。", row.checks[0]);
-          return checked.length ? { [key]: checked } : {};
+          if (!checked.length) flag?.(fixedOnly ? "請至少勾一項。" : `固定${key === "languages" ? "、自己寫" : ""}或玩家選，至少要填一個。`, row.checks[0]);
+          return withNames(checked.length ? { [key]: checked } : {});
         }
         if (!fromChecked.length) {
           flag?.("請至少勾一項給玩家選。", row.fromChecks[0]);
-          return checked.length ? { [key]: checked } : {};
+          return withNames(checked.length ? { [key]: checked } : {});
         }
         if (count > fromChecked.length) {
           flag?.(fromChecked.length > 1 ? `請填 0～${fromChecked.length}。` : "請填 0 或 1。", row.count);
-          if (!flag) return checked.length ? { [key]: checked } : {};
+          if (!flag) return withNames(checked.length ? { [key]: checked } : {});
         }
         const range = row.fromChecks.filter(check => !check.disabled).length;
-        return { [key]: { ...extrasOf(row.extras, ["fixed"]), ...(checked.length ? { fixed: checked } : {}), choose: count,
-          ...(fromChecked.length < range ? { from: fromChecked } : {}) } };
+        return withNames({ [key]: { ...extrasOf(row.extras, ["fixed"]), ...(checked.length ? { fixed: checked } : {}), choose: count,
+          ...(fromChecked.length < range ? { from: fromChecked } : {}) } });
       }
       if (!checked.length) {
         flag?.("請至少勾一項。", row.checks[0]);
@@ -3908,7 +3966,8 @@
         }
       } else if (key === "armor") {
         if (grants0.armor !== undefined || grants0.armorItems !== undefined) addGrantRow(key, { armor: grants0.armor || [], armorItems: grants0.armorItems || [] });
-      } else if (grants0[key] !== undefined) addGrantRow(key, grants0[key]);
+      } else if (key === "languages" && grants0.languages === undefined && grants0.languageNames !== undefined) addGrantRow(key, []);
+      else if (grants0[key] !== undefined) addGrantRow(key, grants0[key]);
     });
     syncGrantNotes();
     return {

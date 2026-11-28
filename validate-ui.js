@@ -1449,6 +1449,10 @@ async function verifyPdf(page, fieldsOnly) {
       if (official.Lang !== "通用語、精靈語、盜賊黑話、深淵語") throw new Error(`Official PDF granted languages: ${official.Lang}`);
       if (shared.language1 !== "精靈語, 深淵語") throw new Error(`PDF granted languages: ${shared.language1}`);
       if (buildPdfFieldPayload(state).language1 !== "精靈語") throw new Error("PDF languages without grants are unchanged");
+      // 自填語言（語言 1、2 選「自填…」）照打的字印；沒打字不印。
+      const custom = { class: "rogue", level: "1", language1: "custom", "language1-custom": " 鴉語 ", language2: "custom", "language2-custom": "" };
+      if (buildPdfFieldPayload(custom, { grantedLanguages: ["風語"] }).language1 !== "鴉語, 風語") throw new Error(`PDF custom languages: ${buildPdfFieldPayload(custom).language1}`);
+      if (buildPdfFieldPayload(custom, { sheetTemplate: "official" }).Lang !== "通用語、鴉語、盜賊黑話") throw new Error("Official PDF custom languages");
     }
     // A bare shield attack row is dropped on the official sheet only, and
     // attack cantrips (or a following weapon) move up into it.
@@ -11813,18 +11817,23 @@ async function verifyUserFeatGrantEffects(browser, url) {
 
 // 語言給予（3b）的玩家選：專長方框裡的下拉（自動那套的控制項、自行管理列的 userPicks.languages）經 autosave、JSON、分享三條路還原；
 // 選到已經會的語言保留並提醒（專長方框、缺項提醒、技能頁語言區）；匯入時值不是字串、格號超過語言清單（16）或 userPicks 重複，整份拒絕。
+// 5a 自填語言：語言 2 選「自填…」寫「風語」（A），給予多一個自己寫的「鴉語」（B，languageNames），三條路都還原。
 async function verifyUserFeatLanguagePersistence(browser, url) {
   const page = await newUiPage(browser);
   const content = { version: 1, feats: [{ id: "user-feat-lingua01", name: "通曉語言", type: "general", repeatable: true,
-    grants: { languages: { fixed: ["elvish"], choose: 1 } }, effects: [{ name: "耳濡目染", text: "你學會{語言}。" }] }] };
-  const auto = { class: "fighter", level: "4", race: "human", background: "soldier", language1: "giant", language2: "",
+    grants: { languages: { fixed: ["elvish"], choose: 1 }, languageNames: ["鴉語"] }, effects: [{ name: "耳濡目染", text: "你學會{語言}。" }] }] };
+  const auto = { class: "fighter", level: "4", race: "human", background: "soldier", language1: "giant", language2: "custom", "language2-custom": "風語",
     "derived-feat-fighter-level-4": "user-feat-lingua01", "derived-feat-fighter-level-4-user-pick-languages-1": "abyssal", __userContent: content };
   const read = () => page.evaluate(() => ({
     pick: document.getElementById("derived-feat-fighter-level-4-user-pick-languages-1")?.value,
     granted: document.getElementById("granted-language-list").innerText.replace(/\s+/gu, " ").trim(),
-    pdf: getGrantedLanguageLabels()
+    pdf: getGrantedLanguageLabels(),
+    custom: [document.getElementById("language2").value, document.getElementById("language2-custom").value, document.querySelectorAll(".language-custom")[1].hidden,
+      getSheetLanguageEntries().map(entry => entry.value).join(",")],
+    text: document.querySelector("#derived-feat-fighter-level-4-desc")?.textContent.includes("你學會精靈語、深淵語、鴉語。")
   }));
-  const expected = { pick: "abyssal", granted: "通曉語言（專長）：精靈語、深淵語", pdf: ["精靈語", "深淵語"] };
+  const expected = { pick: "abyssal", granted: "通曉語言（專長）：精靈語、深淵語、鴉語", pdf: ["精靈語", "深淵語", "鴉語"],
+    custom: ["custom", "風語", false, "giant,name:風語"], text: true };
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
@@ -11896,6 +11905,11 @@ async function verifyUserFeatLanguagePersistence(browser, url) {
     ].map(state => {
       try { validateCharacterState({ class: "fighter", ...state }); return "accepted"; } catch (error) { return error.userContentInvalid ? "rejected" : error.message; }
     })), [...Array(4).fill("rejected"), "accepted"], "malformed language picks reject the whole import");
+    // 自己寫的語言（languageNames）：1～2 個、每個 1～8 字、不重複；不合格整份拒絕。和清單同名只在編輯視窗擋，讀得進來。
+    assert.deepEqual(await page.evaluate(() => [["鴉語"], ["鴉語", "風語"], ["精靈語"], [], ["一", "二", "三"], ["九個字的語言名稱啊"], ["鴉語", "鴉語"], [" "], [3]]
+      .map(languageNames => UserContent.inspectLibrary({ version: 1, feats: [{ id: "user-feat-namecheck", name: "測", type: "general",
+        grants: { languageNames }, effects: [{ name: "測", text: "測" }] }] }).status)),
+    ["ok", "ok", "ok", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid"], "custom language names are checked on import");
   } finally {
     await page.close();
   }

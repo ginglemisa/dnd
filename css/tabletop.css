@@ -1533,6 +1533,15 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   display: none;
 }
 
+/* 給予「語言」的「自己寫」兩格（自填語言 B）：窄的文字框並排，放不下時換行。 */
+.user-content-line__body > .user-content-language-name {
+  flex: 0 1 8.5em;
+  width: 8.5em;
+  min-width: 6em;
+  min-height: var(--user-content-compact-height);
+  margin: 0;
+}
+
 .user-content-tick {
   display: inline-flex;
   align-items: center;
