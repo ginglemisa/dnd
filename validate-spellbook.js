@@ -2663,7 +2663,7 @@ async function verifyMissingCustomSpellChoices(browser, url) {
     // 「存回去」（另一個分頁刪了時）同樣寫回原編號、重畫選單。
     await page.evaluate(spell => UserContent.saveSpell(spell, spell.spellId, { restore: true }), work);
     await page.waitForFunction(field => !document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell, FIELD);
-    assert.match((await view()).text, /^會被刪的法術\(自創\)/u, "the original name comes back with the work");
+    assert.match((await view()).text, /^會被刪的法術(?!\(自創\))/u, "the original name comes back with the work");
     await page.evaluate(field => { const node = document.getElementById(field); node.value = "bless"; node.dispatchEvent(new Event("change", { bubbles: true })); }, FIELD);
     assert.equal((await view()).value, "bless");
     assert.deepEqual(errors, []);
