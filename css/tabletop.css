@@ -2105,6 +2105,26 @@ button.user-name-chip {
   opacity: 0.6;
 }
 
+/* 選項清單的編輯（4c）：每個選項一個框，↑↓刪除靠右；「選項」標題與計數同一行。 */
+.user-subclass-optionset__title {
+  font-weight: 800;
+}
+
+.user-subclass-option-item__tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.3rem;
+}
+
+.user-subclass-optionset__items {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.user-subclass-optionset__levels {
+  overflow-wrap: anywhere;
+}
+
 /* 次數資源的「從 N 級起」分段與恢復方式摘要；按鈕的「使用時扣」。 */
 .user-subclass-stage-list {
   display: grid;
@@ -2123,19 +2143,23 @@ button.user-name-chip {
 }
 
 /* 跑團提示的「顯示在」：標籤與勾選框、勾選框彼此同一個小間距，手機上盡量一行（規劃 21.18）。 */
-.user-content-line--inline {
+.user-content-line--inline,
+.user-subclass-optionset__kind {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.15rem 0.5rem;
 }
 
-.user-content-line--inline > .user-content-line__label {
+.user-content-line--inline > .user-content-line__label,
+.user-subclass-optionset__kind > .user-content-line__label {
   padding-top: 0;
 }
 
 .user-content-line--inline > .user-content-line__body,
-.user-content-line--inline .user-content-ticks {
+.user-content-line--inline .user-content-ticks,
+.user-subclass-optionset__kind > .user-content-line__body,
+.user-subclass-optionset__kind .user-content-ticks {
   display: contents;
 }
 
@@ -2157,6 +2181,61 @@ button.user-name-chip {
 
 .class-feature-section .user-grant-line {
   color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+/* 子職介紹（4c）：這個子職第一項能力上方的斜體小段（比照 SRD 版子職介紹）。 */
+.class-feature-section.user-subclass-intro p {
+  margin: 0 0 0.35em;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-style: italic;
+  line-height: 1.6;
+}
+
+.class-feature-section.user-subclass-intro p:last-child {
+  margin-bottom: 0;
+}
+
+/* 選項清單（4c）：一行灰字（選幾項、什麼時候可以換），下面照內建選項的勾選清單。 */
+.user-subclass-options__lead {
+  margin: 0.4rem 0 0.2rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.user-subclass-options__lead strong {
+  color: inherit;
+}
+
+.user-subclass-option__grant {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.user-subclass-option__tag {
+  display: inline-block;
+  margin-left: 0.3em;
+  padding: 0 0.35em;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-sm);
+  color: var(--warning);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.user-subclass-option--missing {
+  color: var(--text-muted);
+}
+
+.user-subclass-options__warning {
+  margin: 0.3rem 0 0;
+  color: var(--warning);
   font-size: var(--fs-sm);
   font-weight: 700;
 }
@@ -2431,6 +2510,18 @@ button.user-name-chip {
 
 .user-library-item__edit {
   justify-self: end;
+  white-space: nowrap;
+}
+
+/* 子職介紹的第一行（4c）：整列寬，太長用省略號。 */
+.user-library-item__intro {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-style: italic;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 

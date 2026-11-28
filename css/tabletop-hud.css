@@ -1770,10 +1770,44 @@ button.tabletop-hint-row__toggle:focus-visible {
   min-width: 0;
 }
 
+/* 休息後改選的選項：名稱與說明整塊是一個點擊範圍，說明緊接在名稱下面、對齊名稱的文字（不是勾選框），小一號灰字；
+   有說明時不靠 min-height 撐高，選項之間的距離是 fieldset 的 gap。 */
+.tabletop-rest-option {
+  align-items: flex-start;
+  margin: 0;
+}
+
+.tabletop-rest-option input {
+  margin-top: 0.3em;
+}
+
+.tabletop-rest-option--detail {
+  min-height: 0;
+}
+
+.tabletop-rest-option__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tabletop-rest-option--detail .tabletop-rest-option__text {
+  padding-block: 0.1rem;
+}
+
+.tabletop-rest-option:not(.tabletop-rest-option--detail) {
+  align-items: center;
+}
+
+.tabletop-rest-option:not(.tabletop-rest-option--detail) input {
+  margin-top: 0;
+}
+
 .tabletop-rest-option-detail {
-  padding-left: 1.5rem;
   color: var(--text-muted);
   font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.45;
 }
 
 .tabletop-rest-hit-dice-status {

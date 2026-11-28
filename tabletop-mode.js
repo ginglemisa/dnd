@@ -1269,7 +1269,8 @@
     return true;
   }
 
-  // 休息後可改選的選項：index.html 帶 data-rest-change 的下拉選單，以及職業內容檔寫 changeOn 的能力（classRules）。
+  // 休息後可改選的選項：index.html 帶 data-rest-change 的下拉選單、職業內容檔寫 changeOn 的能力（classRules），
+  // 以及自訂子職可以換的單選組（type: userOptions，選擇存在 __userContentPicks，由 UserContent 讀寫）。
   // 職業選項的勾選狀態讀取選項 ID 對應的勾選框；選項說明只供顯示，取自該選項的跑團段落（段落 ID 規則同 action-panel.js）。
   function getRestOptionGroups() {
     const className = document.getElementById("class")?.value || "";
@@ -1293,7 +1294,7 @@
         choices: feature.options.map((option, index) => ({ id: option.id, checked: inputs[index].checked, label: option.name,
           detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
     });
-    return [...selects, ...features];
+    return [...selects, ...features, ...(globalScope.UserContent?.getRestOptionGroups?.() || [])];
   }
 
   function getRestContext() {
@@ -1387,10 +1388,14 @@
     const usage = { ...combatState.builtInResourceUsage };
     const updates = new Map();
     const optionUpdates = [];
+    const userOptionUpdates = [];
     for (const [key, chosen] of Object.entries(selection.options || {})) {
       const group = context.optionGroups.find(item => item.key === key && [kind, "either"].includes(item.when));
       if (!group) return fail("這項選擇無法在本次休息更換。");
-      if (group.type === "select") {
+      if (group.type === "userOptions") {
+        if (!Array.isArray(chosen) || chosen.length > 1 || chosen.some(id => !group.choices.some(option => option.id === id))) return fail("每項能力只能選擇一個選項。");
+        userOptionUpdates.push({ key, ids: [...chosen] });
+      } else if (group.type === "select") {
         if (!group.choices.some(option => option.value === chosen)) return fail("請選擇有效的休息後選項。");
         optionUpdates.push({ control: document.getElementById(key), value: chosen });
       } else {
@@ -1470,6 +1475,7 @@
       else control.checked = checked;
     });
     optionUpdates.forEach(({ control }) => dispatchCanonicalCastUpdate(control));
+    userOptionUpdates.forEach(({ key, ids }) => globalScope.UserContent?.setRestOptionChoice?.(key, ids));
     // 魔法物品寫明短休或長休恢復的次數池（速度之靴、透視戒指等）隨休息恢復；黎明、黃昏與冷卻由玩家在物品詳情按。
     const itemCharges = globalScope.Inventory?.recoverRestCharges?.(kind) || [];
     const itemNames = [...new Set(itemCharges.map(item => item.label))];
@@ -2637,7 +2643,10 @@
     const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
     return (globalScope.getClassFeatureRules?.(selectedClass) || []).filter(feature => feature.level <= characterLevel).flatMap(feature => {
       const hints = [];
-      if (feature.hint?.panels.includes(panel)) hints.push({ label: feature.name, descriptionId: feature.id, hint: feature.hint });
+      // 自訂子職能力的單選組選了選項時，標題接選項名稱（「鏽紋刻印（寒鏽）」，user-content.js）。
+      if (feature.hint?.panels.includes(panel)) {
+        hints.push({ label: globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name, descriptionId: feature.id, hint: feature.hint });
+      }
       (feature.options || []).forEach(option => {
         if (!option.hint?.panels.includes(panel) || !document.getElementById(option.id)?.checked) return;
         hints.push({ label: option.name, descriptionId: `${selectedClass}-${option.id.slice(feature.id.length + 1)}`, hint: option.hint });

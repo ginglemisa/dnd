@@ -8881,6 +8881,233 @@ async function verifyUserSubclassEditor(browser, url) {
   }
 }
 
+// ── 自訂子職的選項清單與子職介紹（規劃第 19 節 4c、21.19）：範例一律用自創名稱 ──
+function userSubclassOptionContent() {
+  return { version: 1, feats: [], subclasses: [{
+    id: "user-sc-rustopt1", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 4, tableSeq: 1,
+    intro: `把鏽蝕刻進武器的劍士。\n{感知} ${USER_FEAT_XSS}`,
+    table: [{ n: 1, label: "戰技數", kind: "number", values: [{ level: 3, value: 2 }, { level: 7, value: 3 }] }],
+    features: [
+      { n: 1, level: 3, name: "鏽紋刻印", text: "你在武器上刻下一道鏽紋。", summary: "刻在武器上的鏽紋。", hint: { panels: ["overview"] },
+        optionSet: { mode: "single", changeOn: "rest", itemSeq: 3, items: [
+          { n: 1, name: "灼鏽", text: `命中時 DC {力量DC}。${USER_FEAT_XSS}` },
+          { n: 2, name: "寒鏽", text: "你對冷凍傷害有抗性。", grants: { resistances: ["cold"] } },
+          { n: 3, name: "雷鏽", text: "你的攀爬速度等於步行速度。", grants: { movement: { climb: "speed" } } }] } },
+      { n: 2, level: 3, name: "鏽紋戰技", text: "你學會 {戰技數} 種戰技。",
+        optionSet: { mode: "learn", count: { column: 1 }, itemSeq: 4, items: [
+          { n: 1, name: "擊退斬", text: "推開 10 呎。" }, { n: 2, name: "絆腿", text: "目標倒地。" },
+          { n: 3, name: "裂甲", text: "AC 減 1。", spells: [{ id: "future-5b" }] }, { n: 4, name: "佯攻", text: "優勢。", grants: { advantage: ["運動"] } }] } },
+      { n: 3, level: 7, name: "鏽紋誓約", text: "你立下一個誓約。",
+        optionSet: { mode: "single", changeOn: "never", itemSeq: 2, items: [{ n: 1, name: "守護之誓", text: "豁免 +1。" }, { n: 2, name: "復仇之誓", text: "優勢。" }] } },
+      { n: 4, level: 7, name: "鏽紋冥想", text: "你在冥想中感受鏽的流向。",
+        optionSet: { mode: "single", changeOn: "longRest", itemSeq: 2, items: [{ n: 1, name: "靜鏽", text: "專注。" }, { n: 2, name: "流鏽", text: "運動。" }] } }
+    ] }] };
+}
+
+function userSubclassOptionCharacter(extra = {}) {
+  const sc = "user-sc-rustopt1";
+  return { class: "fighter", level: "7", race: "human", background: "soldier", str: "16", wis: "14", subclass: sc,
+    __userContentPicks: { [`${sc}-f1`]: { options: [`${sc}-f1-o2`] }, [`${sc}-f2`]: { options: [`${sc}-f2-o1`, `${sc}-f2-o4`] }, [`${sc}-f3`]: { options: [`${sc}-f3-o1`] } },
+    __userContent: userSubclassOptionContent(), ...extra };
+}
+
+// 資料：作品格式（單選組、從清單選 N 項、子職介紹、選項的給予只收固定值、5b 的 spells 原樣保存）；選擇存在 __userContentPicks 的 options（autosave、JSON、分享都帶）；
+// 職業頁的勾選框是鏡像、勾了才生效（給予經效果來源）；數量變少與選項被刪時保留並標示；子職介紹是純文字、不做數值填空；總覽卡片只露第一行；PDF 接「選了就固定」的選項。
+async function verifyUserSubclassOptions(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const sc = "user-sc-rustopt1";
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    assert.deepEqual(await page.evaluate(content => {
+      const base = content.subclasses[0];
+      const accepts = subclass => Boolean(UserContent.normalizeLibrary({ version: 1, subclasses: [subclass] }));
+      const set = (index, patch) => ({ ...base, features: base.features.map((item, at) => at === index ? { ...item, optionSet: { ...item.optionSet, ...patch } } : item) });
+      const items = count => Array.from({ length: count }, (_, index) => ({ n: index + 1, name: `選項${index + 1}`, text: "說明。" }));
+      const normalized = UserContent.normalizeLibrary({ version: 1, subclasses: [base] }).subclasses[0];
+      return [accepts(base), normalized.features[1].optionSet.items[2].spells, normalized.intro.split("\n")[0],
+        accepts(set(0, { items: items(5), itemSeq: 5 })), accepts(set(0, { count: 1 })), accepts(set(0, { changeOn: "levelUp" })),
+        accepts(set(1, { count: 5 })), accepts(set(1, { count: 2 })), accepts(set(1, { changeOn: "rest" })),
+        accepts({ ...base, table: [{ ...base.table[0], values: [{ level: 7, value: 2 }] }] }),
+        accepts({ ...base, table: [{ ...base.table[0], values: [{ level: 3, value: 2 }, { level: 7, value: 5 }] }] }),
+        accepts(set(0, { items: [{ ...base.features[0].optionSet.items[0], grants: { resistances: { choose: 1 } } }, ...base.features[0].optionSet.items.slice(1)] })),
+        accepts(set(0, { items: [{ ...base.features[0].optionSet.items[0], text: "長".repeat(501) }, ...base.features[0].optionSet.items.slice(1)] })),
+        accepts(set(1, { items: Array.from({ length: 30 }, (_, index) => ({ n: index + 1, name: `選項${index + 1}`, text: "長".repeat(500) })), itemSeq: 30, count: 2 })),
+        accepts({ ...base, features: [...base.features, { n: 5, level: 10, name: "", text: "補充。", optionSet: base.features[2].optionSet }], featureSeq: 5 }),
+        accepts({ ...base, intro: "長".repeat(301) }), accepts({ ...base, intro: 3 }), accepts(set(0, { items: items(2).map(item => ({ ...item, n: 1 })), itemSeq: 2 }))];
+    }, userSubclassOptionContent()),
+    [true, [{ id: "future-5b" }], "把鏽蝕刻進武器的劍士。", false, false, false, false, true, false, false, false, false, false, false, false, false, false, false],
+    "option lists follow the format: single 2-4 without count, learn with a count or a table column that has a value at the feature level and fits the list, fixed grants only, 500/6000 characters, no list on a supplement, a 300-character intro");
+    assert.deepEqual(await page.evaluate(() => [
+      UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f1-o2"] } } }),
+      UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f2-o2"] } } }),
+      UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f1-o2", "user-sc-rustopt1-f1-o2"] } } }),
+      UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: [""] } } }),
+      UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f1-o0"] } } }),
+      UserContent.isValidPickState({ __userContentPicks: { "user-sc-rustopt1-f1": { options: ["user-sc-rustopt1-f1-o9"] } } })]),
+    [true, false, false, false, false, true], "option picks must be option IDs of that feature; options that are gone are kept");
+
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userSubclassOptionCharacter());
+    const sheet = () => page.evaluate(sc => ({
+      intro: Array.from(document.querySelectorAll(`#classFeatures section[data-user-subclass-intro="${sc}"] p`), p => p.textContent),
+      introStyle: (() => { const p = document.querySelector(`#classFeatures section[data-user-subclass-intro="${sc}"] p`); return p ? getComputedStyle(p).fontStyle : ""; })(),
+      xss: Boolean(document.querySelector(`#classFeatures section[data-subclass="${sc}"] img`)) || Boolean(window.__userFeatXss),
+      leads: Array.from(document.querySelectorAll(`#classFeatures section[data-subclass="${sc}"] .user-subclass-options__lead`), lead => lead.textContent),
+      boxes: Array.from(document.querySelectorAll(`#classFeatures section[data-subclass="${sc}"] input[data-user-option]`), input => [input.id.replace(`${sc}-`, ""), input.checked, input.disabled, input.dataset.stateTransient]),
+      tags: Array.from(document.querySelectorAll(`#classFeatures .user-subclass-option__tag, #classFeatures .user-subclass-options__warning`), node => node.textContent),
+      missing: Array.from(document.querySelectorAll("#classFeatures .user-subclass-option--missing"), node => node.textContent.trim()),
+      first: document.querySelector(`#classFeatures section[data-feature-id="${sc}-f1"]`).textContent,
+      sources: getActiveEffectSources().filter(entry => entry.source.kind === "subclass").map(entry => [entry.source.id.replace(`${sc}-`, ""), formatEffectSourceLabel(entry.source), entry.effects]),
+      issues: UserContent.getSubclassPickIssues().map(issue => issue.message),
+      saved: collectStateObject().__userContentPicks
+    }), sc);
+    const first = await sheet();
+    assert.deepEqual([first.intro, first.introStyle, first.xss], [["把鏽蝕刻進武器的劍士。", `{感知} ${USER_FEAT_XSS}`], "italic", false],
+      "the intro sits above the first feature as italic plain text: no number filling, no HTML");
+    assert.deepEqual(first.leads, ["選 1 項・短休或長休後可以換", "選 3 項（已選 2／3）・升級時可以換", "選 1 項・選了就固定", "選 1 項・長休後可以換"], "each list says how many and when it changes");
+    assert.deepEqual(first.boxes, [["f1-o1", false, false, "true"], ["f1-o2", true, false, "true"], ["f1-o3", false, false, "true"],
+      ["f2-o1", true, false, "true"], ["f2-o2", false, false, "true"], ["f2-o3", false, false, "true"], ["f2-o4", true, false, "true"],
+      ["f3-o1", true, false, "true"], ["f3-o2", false, false, "true"], ["f4-o1", false, false, "true"], ["f4-o2", false, false, "true"]], "the checkboxes mirror __userContentPicks");
+    assert(first.first.includes("DC 8＋熟練加值＋力量調整值") && first.first.includes("給予：傷害抗性：冷凍"), `option text describes names and shows the grant line: ${first.first}`);
+    assert.deepEqual(first.sources, [["f1-o2", "鏽紋刻印・寒鏽（子職）", { resistances: ["cold"] }], ["f2-o4", "鏽紋戰技・佯攻（子職）", { advantage: ["運動"] }]],
+      "only chosen options grant their effects, labelled with the feature and option names");
+    assert.deepEqual(first.issues, ["鏽紋戰技（鏽紋子職）：選項尚未選完（2/3）。", "鏽紋冥想（鏽紋子職）：選項尚未選擇。"], "missing picks are reminded");
+    // 勾選：單選組只留一個；從清單選 N 項勾滿時其他停用；存回結構化欄位。
+    const click = id => page.evaluate(id => { const input = document.getElementById(id); input.checked = !input.checked; input.dispatchEvent(new Event("change")); }, `${sc}-${id}`);
+    await click("f1-o3");
+    await click("f2-o2");
+    const second = await sheet();
+    assert.deepEqual([second.saved[`${sc}-f1`], second.saved[`${sc}-f2`], second.boxes.find(box => box[0] === "f2-o3")[2], second.sources.map(source => source[0])],
+      [{ options: [`${sc}-f1-o3`] }, { options: [`${sc}-f2-o1`, `${sc}-f2-o4`, `${sc}-f2-o2`] }, true, ["f1-o3", "f2-o4"]],
+      "a single pick replaces the old one; a full list disables the rest; the saved field follows the check order");
+    // 等級降到 3：戰技數 2，存檔的 3 個都留著，最後勾的標「超過數量・不生效」；7 級的能力不在畫面上但選擇還在。
+    await page.evaluate(() => { document.getElementById("level").value = "3"; document.getElementById("level").dispatchEvent(new Event("change")); });
+    const lower = await sheet();
+    assert.deepEqual([lower.tags, lower.issues, lower.saved[`${sc}-f3`]], [["超過數量・不生效", "選了 3 項、現在只能 2 項：最後勾的「絆腿」不生效，請取消 1 項。"],
+      ["鏽紋戰技（鏽紋子職）：選了 3 項、只能 2 項，請取消 1 項。"], { options: [`${sc}-f3-o1`] }], "fewer slots keep every pick and mark the extra one");
+    await page.evaluate(() => { document.getElementById("level").value = "7"; document.getElementById("level").dispatchEvent(new Event("change")); saveAllFields(); });
+    // autosave、JSON、分享都帶 options。
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    assert.deepEqual((await sheet()).saved, { [`${sc}-f1`]: { options: [`${sc}-f1-o3`] }, [`${sc}-f2`]: { options: [`${sc}-f2-o1`, `${sc}-f2-o4`, `${sc}-f2-o2`] }, [`${sc}-f3`]: { options: [`${sc}-f3-o1`] } },
+      "the autosave restores the option picks");
+    assert.deepEqual(await page.evaluate(sc => { const json = JSON.parse(collectJsonExportText().text); const share = collectShareState();
+      return [json.__userContentPicks[`${sc}-f1`], share.__userContentPicks[`${sc}-f2`], share.__userContent.subclasses[0].intro.startsWith("把鏽蝕"), share.__userContent.subclasses[0].features[0].optionSet.items.length]; }, sc),
+    [{ options: [`${sc}-f1-o3`] }, { options: [`${sc}-f2-o1`, `${sc}-f2-o4`, `${sc}-f2-o2`] }, true, 3], "JSON and share carry the picks, the intro and the option lists");
+    // PDF：只有「選了就固定」的單選組接在標題後。
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.deepEqual(await page.evaluate(() => { const payload = buildPdfFieldPayload(collectStateObject()); const text = `${payload.classFeatures1}${payload.classFeatures2}`.replace(/\n/gu, "");
+      return [text.includes("等級 7：鏽紋誓約（鏽紋）／守護之誓"), text.includes("鏽紋刻印（鏽紋）／")]; }), [true, false], "the PDF appends only the fixed single choice");
+    // 作品改了：刪掉選的選項、整份清單拿掉——選擇照樣存著，職業頁標「找不到的選項」並提醒；改勾別的就換掉。
+    await page.evaluate(content => {
+      const base = content.subclasses[0];
+      const features = base.features.map(item => item.n === 1 ? { ...item, optionSet: { ...item.optionSet, items: item.optionSet.items.filter(option => option.n !== 3) } }
+        : item.n === 3 ? (({ optionSet, ...rest }) => rest)(item) : item);
+      // 像從 JSON 檔換掉內容庫後重新套用角色（編輯視窗存檔時由 refreshSubclassSheet 重畫）。
+      UserContent.replaceLibrary({ ...content, subclasses: [{ ...base, features }] });
+      applyStateObject(collectStateObject());
+    }, userSubclassOptionContent());
+    const changed = await sheet();
+    assert.deepEqual([changed.missing.length, changed.missing[0], changed.issues.filter(message => message.includes("已不在清單")), changed.saved[`${sc}-f1`], changed.saved[`${sc}-f3`]],
+      [2, "找不到的選項（已刪除）：這個選項已從子職刪除，不生效；改選其他選項，或取消勾選。",
+        ["鏽紋刻印（鏽紋子職）：選的選項已不在清單，請重選。", "鏽紋誓約（鏽紋子職）：選的選項已不在清單，請重選。"], { options: [`${sc}-f1-o3`] }, { options: [`${sc}-f3-o1`] }],
+      "picks of deleted options stay saved and are marked");
+    await click("f1-o1");
+    assert.deepEqual((await sheet()).saved[`${sc}-f1`], { options: [`${sc}-f1-o1`] }, "picking another option replaces the missing one");
+    // 總覽卡片：介紹只露第一行。
+    await page.evaluate(() => { void UserContent.openLibraryOverview(); });
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    await overview.waitFor();
+    assert.deepEqual(await overview.locator(`[data-subclass-id="${sc}"] .user-library-item__intro`).evaluate(node => [node.textContent, getComputedStyle(node).textOverflow, getComputedStyle(node).whiteSpace]),
+      ["把鏽蝕刻進武器的劍士。", "ellipsis", "nowrap"], "the overview card shows the first intro line with an ellipsis");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+  } finally {
+    await page.close();
+  }
+}
+
+// 分享：職業頁看得到子職介紹與選項，選項的勾選框由分享模式的共用鎖用 inert 鎖住（不用 disabled）。
+async function verifyUserSubclassOptionsShare(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
+    const hash = await page.evaluate(state => { applyCharacterWithLibrary(state); return encodeStateToHash(collectShareState()); }, userSubclassOptionCharacter());
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await page.evaluate(() => {
+      const box = document.getElementById("user-sc-rustopt1-f1-o2");
+      return [document.querySelector('#classFeatures section[data-user-subclass-intro="user-sc-rustopt1"] p')?.textContent, box?.checked, box?.disabled,
+        Boolean(box?.inert || box?.closest("[inert]")), collectStateObject().__userContentPicks["user-sc-rustopt1-f2"]];
+    }), ["把鏽蝕刻進武器的劍士。", true, false, true, { options: ["user-sc-rustopt1-f2-o1", "user-sc-rustopt1-f2-o4"] }],
+    "the share page shows the intro and the chosen options, locked with inert");
+  } finally {
+    await context.close();
+  }
+}
+
+// 編輯視窗：子職介紹（300 字、不顯示 (i)）；選項清單的單選組與從清單選 N 項（計數、數量照等級表的檢查、選項的給予沒有玩家選），存回內容庫。
+async function verifyUserSubclassOptionEditor(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(content => { applyCharacterWithLibrary({ class: "fighter", level: "7", race: "human", background: "soldier", subclass: "user-sc-rustres1", __userContent: content }); },
+      userSubclassResourceContent());
+    await page.evaluate(() => { void UserContent.openSubclassEditor("user-sc-rustres1"); });
+    const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
+    await editor.waitFor();
+    const introField = editor.locator("#user-sc-intro").locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' user-content-field ')][1]");
+    assert.deepEqual(await introField.evaluate(field => [field.querySelector("label").textContent, field.querySelector(".user-content-counter").textContent,
+      field.querySelector(".user-content-note").textContent, Boolean(field.querySelector(".user-name-tip-button"))]),
+    ["子職介紹（選填）", "0／300", "顯示在職業頁這個子職最前面，總覽只顯示第一行。可以換行，不算進 4000 字；{感知} 這類名稱不會換成數字。", false],
+    "the intro field has its own counter and no name tips");
+    await editor.locator("#user-sc-intro").fill("鏽與鐵的劍士。\n第二行。");
+    const firstFeature = editor.locator(".user-subclass-feature").nth(0);
+    await firstFeature.evaluate(details => { details.open = true; });
+    await firstFeature.getByRole("button", { name: "＋ 加上選項清單（單選組或從清單選 N 項）" }).click();
+    const set = firstFeature.locator(".user-subclass-optionset");
+    const counts = () => set.locator(".user-content-section__head .user-content-counter").textContent();
+    assert.deepEqual([await counts(), await set.locator('select[id^="user-sc-optionset-change-"]').inputValue(), await set.locator(".user-subclass-optionset__kind + .user-content-line").isVisible()],
+      ["2／4 項・共 0／6000 字", "rest", true], "a new list starts as a single choice with two empty options");
+    // 選項的給予只有固定：抗性沒有「玩家選」那一行，也沒有「顯示給予那一行」的開關。
+    const items = set.locator(".user-subclass-option-item");
+    await items.nth(0).locator('input[id^="user-sc-option-name-"]').fill("灼鏽");
+    await items.nth(0).locator('textarea[id^="user-sc-option-text-"]').fill("命中時 +1d6 火焰（{力量}）。");
+    await items.nth(1).locator('input[id^="user-sc-option-name-"]').fill("寒鏽");
+    await items.nth(1).locator('textarea[id^="user-sc-option-text-"]').fill("冷凍抗性。");
+    await items.nth(1).getByRole("button", { name: "＋ 給予（選填）" }).click();
+    await items.nth(1).locator('select[id$="-grant-add"]').selectOption("resistances");
+    assert.deepEqual(await items.nth(1).evaluate(item => [Array.from(item.querySelectorAll(".user-content-line"), line => line.hidden ? "" : line.querySelector(".user-content-line__label").textContent).filter(Boolean),
+      item.querySelector('[id$="-show-grant-line"]').closest(".user-content-choice-row").hidden, item.querySelector('[data-grant-note="base"]').textContent]),
+    [["固定"], true, "選了這個選項、而且達到能力等級才生效。只能給固定的值（不能再讓玩家選）。"], "option grants only offer fixed values");
+    await items.nth(1).locator('input[id*="-grant-resistances-fixed-"][value="cold"]').check();
+    assert.equal(await counts(), "2／4 項・共 23／6000 字", "the counter adds up the option text of the whole subclass");
+    // 改成從清單選 N 項、數量照等級表：等級表的數字欄最大 3、選項只有 2 個時擋下。
+    await set.locator('input[value="learn"]').check();
+    await set.locator('select[id^="user-sc-optionset-count-kind-"]').selectOption("table");
+    assert.deepEqual([await counts(), await set.locator(".user-subclass-optionset__levels").textContent(), await set.evaluate(box => box.querySelector(":scope > p.user-content-note").textContent)],
+      ["2／30 項・共 23／6000 字", "3 級 2 項、10 級 3 項", "角色在職業頁勾選。數量變多時會提醒補選；升級時可以換掉一項。"], "learn mode counts against 30 and lists the table values");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.equal(await set.locator('select[id^="user-sc-optionset-column-"]').evaluate(select => document.getElementById(select.getAttribute("aria-describedby")).textContent),
+      "「鏽紋次數」最多是 3，選項只有 2 個。", "a table column larger than the list is refused");
+    await set.getByRole("button", { name: "＋ 新增選項" }).click();
+    await items.nth(2).locator('input[id^="user-sc-option-name-"]').fill("雷鏽");
+    await items.nth(2).locator('textarea[id^="user-sc-option-text-"]').fill("速度 +10 呎。");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    const saved = await page.evaluate(() => UserContent.getSubclass("user-sc-rustres1"));
+    assert.deepEqual([saved.intro, saved.features[0].optionSet], ["鏽與鐵的劍士。\n第二行。", { mode: "learn", count: { column: 1 }, itemSeq: 3, items: [
+      { n: 1, name: "灼鏽", text: "命中時 +1d6 火焰（{力量}）。" }, { n: 2, name: "寒鏽", text: "冷凍抗性。", grants: { resistances: ["cold"] } }, { n: 3, name: "雷鏽", text: "速度 +10 呎。" }] }],
+    "the editor saves the intro and the option list");
+  } finally {
+    await page.close();
+  }
+}
+
 // ── 自訂子職的等級表、次數資源與跑團按鈕（規劃第 19 節 4b、21.18）：範例一律用自創名稱 ──
 function userSubclassResourceContent() {
   return { version: 1, feats: [], subclasses: [{
@@ -11859,8 +12086,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }
@@ -11884,6 +12111,7 @@ async function main() {
       await verifyUserGrantA3bDialogs(browser, url);
       await verifyUserSubclassEditor(browser, url);
       await verifyUserSubclassResourceEditor(browser, url);
+      await verifyUserSubclassOptionEditor(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);

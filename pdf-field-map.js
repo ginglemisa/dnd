@@ -193,6 +193,10 @@
       if (feature.select) {
         return [{ heading, selectStateKey: feature.select.id, labels: Object.fromEntries(feature.select.choices.map((choice) => [choice.value, choice.name])) }];
       }
+      // 自訂子職的選項清單（user-content.js 掛上的 userOptionSet）：只有「選了就固定」的單選組，選擇在 __userContentPicks。
+      if (feature.userOptionSet?.mode === 'single' && feature.userOptionSet.changeOn === 'never') {
+        return [{ heading, userPicksKey: feature.id, labels: Object.fromEntries(feature.userOptionSet.items.map((item) => [item.id, item.name])) }];
+      }
       if (!feature.options || feature.changeOn || feature.options.some((option) => option.featChoice)) return [];
       return [{ heading, choices: feature.options.map((option) => ({ stateKey: option.id, label: option.name })) }];
     });
@@ -638,6 +642,10 @@
       // 自訂專長（user-content.js）的值是 user-feat-…，印名稱。
       const featId = normalizeText(state[spec.featStateKey]);
       return featId ? normalizeText(globalScope.getFeatName?.(featId) || featId) : '';
+    }
+    if (spec.userPicksKey) {
+      const chosen = state.__userContentPicks?.[spec.userPicksKey]?.options;
+      return (Array.isArray(chosen) ? chosen : []).map((id) => spec.labels[id]).find(Boolean) || '';
     }
     return spec.choices?.find((choice) => Boolean(state[choice.stateKey]))?.label || '';
   }

@@ -1021,14 +1021,23 @@
   // 等級表與分段恢復用陣列、不用「等級 → 值」的物件：舊版網站把不認得的欄位原樣保存時，物件的鍵只收英文字母開頭的（cloneExtra），數字鍵會讓整份被拒。
   // 補充段落沒有提示、給予、資源與按鈕。共用資源池＝別項能力的按鈕扣「擁有它的那一項」的資源（from: "feature"），資源 key 只有 <能力 ID>-r 一種。
   // 按鈕扣法術位（spellSlot）是另案（規劃 21.7），這一版讀到就整份拒絕；之後要做時內容庫 VERSION 加 1（舊版網站讀不懂就不寫）。
-  // 之後的步驟加的欄位（4c、5b）這一版當成不認得的欄位原樣保存：
-  //   features[].optionSet: { mode: "single"|"learn", count: 整數或 { column }, changeOn: "rest"|"never"|"longRest", itemSeq, items: [{ n, name, text（≤500）, grants?, spells? }] }（4c，每份 ≤30 項，文字不佔 4000）；
-  //   features[].spells: [{ id, level?, freeUses? }]（5b）；spellcasting（三分之一施法，只留名稱）。
+  // 4c 加上子職介紹與選項清單（規劃 21.19）：
+  //   intro?: 純文字（≤300，可以換行；不做數值填空，不算進 4000 字；空的不存）
+  //   features[].optionSet?: 一項能力最多一份，補充段落不能有；選項文字不算進 4000 字，整個子職的選項文字合計 ≤6000。
+  //     單選組 { mode: "single", changeOn: "rest"|"never"|"longRest", itemSeq, items }（2～4 項，固定選 1 個，所以沒有 count）
+  //     從清單選 N 項 { mode: "learn", count: 1～30 或 { column: 等級表數字欄的 n }, itemSeq, items }（2～30 項；換法固定是升級時，所以沒有 changeOn）
+  //     items: [{ n（itemSeq 只增不減）, name（≤12）, text（≤500，數值填空同子職說明）, grants?（只能給固定的值，不能再讓玩家選） }]
+  //     選項 ID 是 <能力 ID>-o<n>；角色選的存在 __userContentPicks[能力 ID].options（照勾選先後）。
+  // 之後的步驟加的欄位（5b）這一版當成不認得的欄位原樣保存：
+  //   features[].spells: [{ id, level?, freeUses? }]、選項的 spells（5b）；spellcasting（三分之一施法，只留名稱）。
   const SUBCLASS_LIMITS = Object.freeze({ subclasses: 24, perClass: 6, features: 20, name: 12, shortName: 4, featureText: 1000, subclassText: 4000, summary: 120, featureSeq: 999,
-    tableColumns: 3, tableLabel: 6, tableNumber: 99, tableDiceCount: 20, tableSeq: 999, actionsPerFeature: 3, actionsPerSubclass: 30, actionSeq: 999, recoverStages: 3, poolCost: 5 });
+    tableColumns: 3, tableLabel: 6, tableNumber: 99, tableDiceCount: 20, tableSeq: 999, actionsPerFeature: 3, actionsPerSubclass: 30, actionSeq: 999, recoverStages: 3, poolCost: 5,
+    intro: 300, optionText: 500, optionTextTotal: 6000, singleOptions: [2, 4], learnOptions: [2, 30], itemSeq: 999 });
   const SUBCLASS_ID_PATTERN = /^user-sc-[a-z0-9]{8}$/u;
-  const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "shortName", "featureSeq", "features", "table", "tableSeq"]);
-  const SUBCLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions"]);
+  const SUBCLASS_KEYS = Object.freeze(["id", "class", "name", "shortName", "intro", "featureSeq", "features", "table", "tableSeq"]);
+  const SUBCLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet"]);
+  // 選項清單的換法（單選組）：rest 短休或長休後、never 不能換、longRest 長休後。
+  const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "不能換（選了就固定）", longRest: "長休後" });
   // 子職按鈕可以扣的職業資源（規劃 21.18 使用者決定）：key 是職業內容檔的資源 key；次數類一次扣 1，點數池（kind: points）一次扣 1～5。
   // 名稱與種類一律讀職業內容檔（classSubclassResource），這裡只列開放哪幾個。
   const SUBCLASS_CLASS_RESOURCES = Object.freeze({
@@ -1288,6 +1297,64 @@
     return result;
   }
 
+  // 選項的給予只能給固定的值：玩家選（豁免、語言、抗性、優勢）與武器精通名額不收（選項本身已經是選擇）。
+  const hasPlayerPickGrant = grants => PICK_KEYS.some(key => isPickGrant(grants?.[key])) || Boolean(grants?.weaponMastery);
+  // 從清單選 N 項的數量：固定的數字，或照等級表數字欄（那一級的值，往後沿用）；level 是職業等級。還沒有值時 0。
+  function optionSetCount(optionSet, table, level) {
+    if (optionSet.mode === "single") return 1;
+    if (Number.isInteger(optionSet.count)) return optionSet.count;
+    const column = (table || []).find(item => item.n === optionSet.count?.column);
+    const value = column && level ? tableValueAt(column, level) : null;
+    return Number.isInteger(value) ? value : 0;
+  }
+
+  // 一項能力的選項清單；不合格回傳 null。table 是整理過的等級表（數量照數字欄時，能力等級那一級要有 ≥1 的值、最大值不超過項數）。
+  function normalizeSubclassOptionSet(value, feature, table, budget) {
+    const single = value?.mode === "single";
+    const extras = takeExtras(value, ["mode", "changeOn", "count", "itemSeq", "items"], budget);
+    if (!extras || !["single", "learn"].includes(value.mode)) return null;
+    // 單選組固定選 1 個、從清單選 N 項固定升級時換：寫了另一種的欄位整份拒絕，不當成不認得的欄位收下。
+    if (single ? value.count !== undefined : value.changeOn !== undefined) return null;
+    if (!Number.isInteger(value.itemSeq) || value.itemSeq < 1 || value.itemSeq > SUBCLASS_LIMITS.itemSeq) return null;
+    const [min, max] = single ? SUBCLASS_LIMITS.singleOptions : SUBCLASS_LIMITS.learnOptions;
+    if (!Array.isArray(value.items) || value.items.length < min || value.items.length > max) return null;
+    const result = { mode: value.mode };
+    if (single) {
+      if (!Object.hasOwn(OPTION_CHANGE_LABELS, value.changeOn)) return null;
+      result.changeOn = value.changeOn;
+    } else if (Number.isInteger(value.count)) {
+      if (value.count < 1 || value.count > value.items.length) return null;
+      result.count = value.count;
+    } else {
+      const count = value.count;
+      if (!isPlainObject(count) || Object.keys(count).length !== 1) return null;
+      const column = table.find(item => item.n === count.column && item.kind === "number");
+      const atLevel = column ? tableValueAt(column, feature.level) : null;
+      if (!column || !Number.isInteger(atLevel) || atLevel < 1 || tableColumnMax(column) > value.items.length) return null;
+      result.count = { column: count.column };
+    }
+    result.itemSeq = value.itemSeq;
+    const numbers = new Set();
+    result.items = [];
+    for (const item of value.items) {
+      const itemExtras = takeExtras(item, ["n", "name", "text", "grants"], budget);
+      if (!itemExtras || !Number.isInteger(item.n) || item.n < 1 || item.n > value.itemSeq || numbers.has(item.n)) return null;
+      numbers.add(item.n);
+      const name = cleanName(item.name);
+      const text = cleanText(item.text, SUBCLASS_LIMITS.optionText);
+      if (!name || !text) return null;
+      const option = { n: item.n, name, text };
+      if (item.grants !== undefined) {
+        const grants = normalizeGrants(item.grants, budget);
+        if (!grants || hasPlayerPickGrant(grants)) return null;
+        option.grants = grants;
+      }
+      result.items.push({ ...option, ...itemExtras });
+    }
+    return { ...result, ...extras };
+  }
+  const optionSetTextLength = optionSet => (optionSet?.items || []).reduce((total, item) => total + item.text.length, 0);
+
   // 一個自訂子職；已知欄位不合格就回傳 null（匯入整份拒絕）。職業要存在、能力等級要是那個職業的子職能力等級。
   function normalizeSubclass(value, budget = { left: EXTRA_LIMIT }) {
     if (!isPlainObject(value)) return null;
@@ -1311,6 +1378,7 @@
     const numbers = new Set();
     const features = [];
     let total = 0;
+    let optionTotal = 0;
     for (const item of value.features) {
       if (!isPlainObject(item)) return null;
       const featureExtras = takeExtras(item, [...SUBCLASS_FEATURE_KEYS], budget);
@@ -1349,10 +1417,23 @@
         feature.actions = actions;
       }
       if (item.actionSeq !== undefined) feature.actionSeq = item.actionSeq;
+      // 選項清單（4c）：補充段落不能有。
+      if (item.optionSet !== undefined) {
+        if (supplement) return null;
+        const optionSet = normalizeSubclassOptionSet(item.optionSet, item, table, budget);
+        if (!optionSet) return null;
+        optionTotal += optionSetTextLength(optionSet);
+        feature.optionSet = optionSet;
+      }
       features.push({ ...feature, ...featureExtras });
     }
-    if (total > SUBCLASS_LIMITS.subclassText) return null;
-    const subclass = { id: value.id, class: value.class, name, shortName, featureSeq: value.featureSeq, features,
+    if (total > SUBCLASS_LIMITS.subclassText || optionTotal > SUBCLASS_LIMITS.optionTextTotal) return null;
+    let intro = "";
+    if (value.intro !== undefined) {
+      intro = cleanText(value.intro, SUBCLASS_LIMITS.intro);
+      if (!intro) return null;
+    }
+    const subclass = { id: value.id, class: value.class, name, shortName, ...(intro ? { intro } : {}), featureSeq: value.featureSeq, features,
       ...(table.length ? { table } : {}), ...(value.tableSeq !== undefined ? { tableSeq: value.tableSeq } : {}), ...extras };
     // 按鈕扣的資源要對得上（同子職的另一項能力、開放的職業資源），整份看完才查；合計最多 30 個按鈕。
     if (features.reduce((count, feature) => count + (feature.actions?.length || 0), 0) > SUBCLASS_LIMITS.actionsPerSubclass) return null;
@@ -3045,10 +3126,11 @@
    * 「給予」編輯區塊（自訂專長；子職能力、之後的種族特質共用）。
    * prefix：控制項 ID 的開頭（專長是 user-feat）；nextIndex：同一個視窗共用的流水號；grants0：既有的給予；
    * isRepeatable／abilityMax：專長才有的「可重複」提醒與屬性+1 上限。
+   * fixedOnly：子職選項清單的選項（4c）只能給固定的值：豁免、語言、抗性、優勢不出「玩家選」，武器不出精通，也沒有「顯示給予那一行」的開關（跟著能力）。
    */
   function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
     grantLineText = "在角色卡顯示「給予」那一行",
-    baseNote = "", pickNote = "角色在專長列下方選。" }) {
+    baseNote = "", pickNote = "角色在專長列下方選。", fixedOnly = false }) {
     // ── 給予 ──
     const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
     grantBox.appendChild(element("legend", "", "給予（選填）"));
@@ -3099,6 +3181,7 @@
     }
     ["change", "input"].forEach(type => grantBox.addEventListener(type, () => syncGrantNotes()));
     grantBox.append(grantList, repeatNote, grantMenu, notes, showGrantLine.row);
+    showGrantLine.row.hidden = fixedOnly;
     const MODE_LABELS = Object.freeze({ fixed: "固定", choose: "玩家選", sheet: "技能頁勾" });
     // 每一項勾選清單的選項：[[值, 文字]]。
     const grantOptions = key => key === "armor" ? Object.entries(ARMOR_GRANTS)
@@ -3238,6 +3321,10 @@
         const fixedLine = compactLine("固定", fixedList.wrap);
         row.fromLine = compactLine("從", fromList.wrap);
         panel.append(fixedLine.line, modeLine.line, row.fromLine.line);
+        if (fixedOnly) {
+          row.count.value = "0";
+          modeLine.line.hidden = true;
+        }
         row.checks[0].setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.checks[0], message);
         const fromMessage = element("p", "user-content-field-message");
@@ -3340,6 +3427,10 @@
         row.extra.mastery.setAttribute("aria-label", "精通幾種武器");
         const masteryLine = compactLine("精通");
         masteryLine.body.append(row.extra.mastery, element("span", "user-content-choice-text", "種（角色卡上選武器）"));
+        if (fixedOnly) {
+          row.extra.mastery.value = "0";
+          masteryLine.line.hidden = true;
+        }
         const note = element("p", "user-content-note", "三種寫法可以一起用，合起來算。特殊武器只有勾「特殊武器」或指定時才熟練，也只有熟練才會出現在主手、副手下拉；職業的軍用熟練不包含特殊。");
         panel.append(categoryLine.line, itemLine.line, propertyLine.line, masteryLine.line, fieldMessages.get(row.extra.mastery), note);
         row.extra.categories[0].setAttribute("aria-describedby", message.id);
@@ -3603,7 +3694,7 @@
           return checked.length ? { [key]: checked } : {};
         }
         if (!count) {
-          if (!checked.length) flag?.("固定或玩家選，至少要填一個。", row.checks[0]);
+          if (!checked.length) flag?.(fixedOnly ? "請至少勾一項。" : "固定或玩家選，至少要填一個。", row.checks[0]);
           return checked.length ? { [key]: checked } : {};
         }
         if (!fromChecked.length) {
@@ -4612,24 +4703,43 @@
     template.innerHTML = raw;
     const container = template.content.querySelector('[data-class-feature-panel="class"]') || template.content;
     const entryId = globalScope.getClassRules?.(classId)?.features.find(feature => feature.type === "subclass")?.id || "";
-    subclasses.forEach(subclass => sortedSubclassFeatures(subclass).forEach(feature => {
-      const section = subclassSectionElement(classId, subclass, feature);
-      const sections = Array.from(container.querySelectorAll("section[data-feature-level]"));
-      const sameLevel = sections.filter(item => Number(item.dataset.featureLevel) === feature.level);
-      let anchor = sameLevel.find(item => item.dataset.featureId === entryId) || null;
-      if (anchor) {
-        while (anchor.nextElementSibling?.matches("section[data-subclass]") && Number(anchor.nextElementSibling.dataset.featureLevel) === feature.level) {
-          anchor = anchor.nextElementSibling;
-        }
-      } else if (sameLevel.length) anchor = sameLevel[sameLevel.length - 1];
-      if (anchor) anchor.after(section);
-      else {
-        const later = sections.find(item => Number(item.dataset.featureLevel) > feature.level);
-        if (later) later.before(section);
-        else container.appendChild(section);
-      }
-    }));
+    subclasses.forEach(subclass => {
+      sortedSubclassFeatures(subclass).forEach(feature => insertSubclassSection(container, classId, subclass, feature, entryId));
+      if (subclass.intro) insertSubclassIntro(container, classId, subclass);
+    });
     return template.innerHTML;
+  }
+
+  // 子職介紹（4c）：一段斜體小字，放在這個子職第一項能力的上方（同一個等級，跟著能力的等級顯示）；每一行一段，純文字、不做數值填空。
+  function insertSubclassIntro(container, classId, subclass) {
+    const first = container.querySelector(`section[data-subclass="${CSS.escape(subclass.id)}"]`);
+    if (!first) return;
+    const intro = document.createElement("section");
+    intro.className = `${classId}-feature class-feature-section user-subclass-intro`;
+    intro.dataset.featureLevel = first.dataset.featureLevel;
+    intro.dataset.subclass = subclass.id;
+    intro.dataset.userSubclassIntro = subclass.id;
+    subclass.intro.split("\n").map(line => line.trim()).filter(Boolean).forEach(line => intro.appendChild(element("p", "", line)));
+    first.before(intro);
+  }
+
+  // 一項能力的段落插進職業頁：該等級有「選擇子職」段落時接在它（與後面內建子職的段落）之後，沒有時接在該等級最後。
+  function insertSubclassSection(container, classId, subclass, feature, entryId) {
+    const section = subclassSectionElement(classId, subclass, feature);
+    const sections = Array.from(container.querySelectorAll("section[data-feature-level]"));
+    const sameLevel = sections.filter(item => Number(item.dataset.featureLevel) === feature.level);
+    let anchor = sameLevel.find(item => item.dataset.featureId === entryId) || null;
+    if (anchor) {
+      while (anchor.nextElementSibling?.matches("section[data-subclass]") && Number(anchor.nextElementSibling.dataset.featureLevel) === feature.level) {
+        anchor = anchor.nextElementSibling;
+      }
+    } else if (sameLevel.length) anchor = sameLevel[sameLevel.length - 1];
+    if (anchor) anchor.after(section);
+    else {
+      const later = sections.find(item => Number(item.dataset.featureLevel) > feature.level);
+      if (later) later.before(section);
+      else container.appendChild(section);
+    }
   }
 
   // 跑團用的段落（classTabletopText）：data-user-text 存原文（名稱、給予選的值在跑團顯示時才代入，action-panel.js 經
@@ -4677,7 +4787,10 @@
         id: subclassFeatureId(subclass, feature), level: feature.level, name: feature.name,
         ...(feature.hint ? { hint: { panels: [...feature.hint.panels], ...(feature.hint.group ? { group: feature.hint.group } : {}) } } : {}),
         ...(feature.resource ? { resource: subclassResourceRule(subclass, feature) } : {}),
-        ...(feature.actions?.length ? { actions: feature.actions.map(action => subclassActionRule(subclass, feature, action)) } : {})
+        ...(feature.actions?.length ? { actions: feature.actions.map(action => subclassActionRule(subclass, feature, action)) } : {}),
+        // 選項清單（4c）：PDF 職業特性欄照內建規則，只有「選了就固定」的單選組把選的選項接在標題後（pdf-field-map.js）。
+        ...(feature.optionSet ? { userOptionSet: { mode: feature.optionSet.mode, ...(feature.optionSet.changeOn ? { changeOn: feature.optionSet.changeOn } : {}),
+          items: feature.optionSet.items.map(item => ({ id: subclassOptionId(subclassFeatureId(subclass, feature), item), name: item.name })) } } : {})
       }))
     };
   }
@@ -4732,21 +4845,76 @@
    * 跑團顯示子職能力的說明或摘要（action-panel.js 讀 classTabletopText 時遇到 data-user-text）：
    * 給予選的值填入這項能力選的值，{感知} 這類名稱數值填空（角色目前的數值）；回傳純文字（清單項目以「- 」開頭，段落換行）。
    */
-  function renderUserFeatureTabletopText(featureId, text) {
+  // 選項清單（4c）：說明後面接生效的選項。總覽（overview: true，一句話提醒）：單選組接選項說明（標題由 getSubclassFeatureLabel 接選項名稱），
+  // 從清單選 N 項只接名稱；按鈕說明：「已選：」清單列出每個選項的名稱與說明。
+  function renderUserFeatureTabletopText(featureId, text, { overview = false } = {}) {
     const found = findSubclassFeature(featureId);
     const picks = subclassPicks[featureId] || {};
     const context = contextForSubclass(found?.subclass);
-    const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), getUserTextValues(context), context);
-    return textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? "- " : ""}${plainInline(block.text)}`).join("\n");
+    const values = getUserTextValues(context);
+    const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), values, context);
+    const lines = textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? "- " : ""}${plainInline(block.text)}`);
+    const chosen = found?.feature.optionSet
+      ? effectiveSubclassOptions(subclassOptionState(found.subclass, found.feature, featureId, characterClassLevel(found.subclass.class))) : [];
+    if (chosen.length) {
+      if (overview && found.feature.optionSet.mode === "single") lines.push(plainTextOf(optionFillText(chosen[0].item, values, context)));
+      else if (overview) lines.push(`已選：${chosen.map(entry => entry.item.name).join("、")}。`);
+      else lines.push("", "已選：", ...chosen.map(entry => `- ${entry.item.name}：${plainTextOf(optionFillText(entry.item, values, context))}`));
+    }
+    return lines.join("\n");
   }
 
-  // ── 子職能力的玩家選（角色資料 __userContentPicks：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…] } }） ──
+  /** 跑團提示的標題：單選組選了選項時「鏽紋刻印（寒鏽）」；不是自訂子職能力或沒選時 null（用能力名稱）。 */
+  function getSubclassFeatureLabel(featureId) {
+    const found = findSubclassFeature(featureId);
+    if (found?.feature.optionSet?.mode !== "single") return null;
+    const [chosen] = effectiveSubclassOptions(subclassOptionState(found.subclass, found.feature, featureId, characterClassLevel(found.subclass.class)));
+    return chosen ? `${found.feature.name}（${chosen.item.name}）` : null;
+  }
+
+  /**
+   * 休息視窗的選項（tabletop-mode.js 的 getRestOptionGroups 讀）：已取得、可以換的單選組，「短休或長休後」兩種休息都列（when: either），
+   * 「長休後」只在長休列；說明填目前的數值。[{ key: 能力 ID, when, type: "userOptions", label, choices: [{ id, checked, label, detail }] }]
+   */
+  function getRestOptionGroups() {
+    if (typeof document === "undefined") return [];
+    return activeSubclassFeatures().flatMap(({ subclass, feature, id, level }) => {
+      const set = feature.optionSet;
+      if (set?.mode !== "single" || set.changeOn === "never") return [];
+      const optionState = subclassOptionState(subclass, feature, id, level);
+      const context = contextForSubclass(subclass, level);
+      const values = getUserTextValues(context);
+      return [{ key: id, when: set.changeOn === "longRest" ? "longRest" : "either", type: "userOptions",
+        label: `等級 ${feature.level}：${feature.name}（${subclass.shortName}子職）`,
+        choices: optionState.items.map(({ item, id: optionId }) => ({ id: optionId, checked: optionState.effective.includes(optionId), label: item.name,
+          detail: plainTextOf(optionFillText(item, values, context)) })) }];
+    });
+  }
+
+  /** 休息時換選項（tabletop-mode.js 的 commitRest 檢查過後呼叫）：ids 是這項能力要勾的選項（0～1 個）。 */
+  function setRestOptionChoice(featureId, ids) {
+    const found = findSubclassFeature(featureId);
+    if (!found?.feature.optionSet) return false;
+    const picks = { ...(subclassPicks[featureId] || {}) };
+    if (ids.length) picks.options = [...ids];
+    else delete picks.options;
+    if (Object.keys(picks).length) subclassPicks[featureId] = picks;
+    else delete subclassPicks[featureId];
+    afterSubclassChoiceChange(null);
+    return true;
+  }
+
+  // ── 子職能力的玩家選（角色資料 __userContentPicks：{ 能力 ID: { saves|languages|resistances|advantage|mastery: [值…], options: [選項 ID…] } }） ──
   // 存的是每一格選的值（空字串是那一格還沒選），作品改了或刪了照樣保留（作品回來就恢復；14.7 多出來的值保留並標示）。
+  // options（4c）是選項清單勾的選項 ID（<能力 ID>-o<n>，照勾選先後，沒有空字串）。
   let subclassPicks = {};
-  const CONTENT_PICK_KEYS = Object.freeze([...PICK_KEYS, "mastery"]);
+  const CONTENT_PICK_KEYS = Object.freeze([...PICK_KEYS, "mastery", "options"]);
   const CONTENT_PICKS_MAX = 200;
   const CONTENT_PICK_ID_PATTERN = /^user-(?:sc|race)-[a-z0-9]{8}-[ft][1-9][0-9]{0,2}$/u;
-  const contentPickSlotLimit = key => key === "mastery" ? PROFICIENCY_GRANT_MAX : pickSlotLimit(key);
+  const contentPickSlotLimit = key => key === "mastery" ? PROFICIENCY_GRANT_MAX : key === "options" ? SUBCLASS_LIMITS.learnOptions[1] : pickSlotLimit(key);
+  // 選項 ID 要是這項能力的（能力 ID 只有小寫英數與 -，已由 CONTENT_PICK_ID_PATTERN 檢查）。
+  const isOptionIdOf = (featureId, value) => typeof value === "string" && value.startsWith(`${featureId}-o`)
+    && /^[1-9][0-9]{0,2}$/u.test(value.slice(featureId.length + 2));
 
   /** 存檔用（autosave、JSON、分享）：只寫有選值的。 */
   function getContentPicksState() {
@@ -4777,7 +4945,8 @@
     if (entries.length > CONTENT_PICKS_MAX) return false;
     return entries.every(([id, picks]) => CONTENT_PICK_ID_PATTERN.test(id) && isPlainObject(picks)
       && Object.entries(picks).every(([key, list]) => CONTENT_PICK_KEYS.includes(key) && Array.isArray(list) && list.length <= contentPickSlotLimit(key)
-        && list.every(item => typeof item === "string" && item.length <= 80) && new Set(list.filter(Boolean)).size === list.filter(Boolean).length));
+        && list.every(item => typeof item === "string" && item.length <= 80) && new Set(list.filter(Boolean)).size === list.filter(Boolean).length
+        && (key !== "options" || list.every(item => isOptionIdOf(id, item)))));
   }
 
   // 一項能力的玩家選：[{ key, label, count, options: [{ value, label }] }]（豁免、語言、抗性、優勢；武器精通另外算）。
@@ -4789,15 +4958,45 @@
   }
   const masteryWeaponOptions = () => (globalScope.getUserFeatMasteryWeapons?.() || []).map(weapon => ({ value: weapon.名稱, label: `${weapon.名稱}（${weapon.精通}）` }));
 
-  // 目前職業、等級已取得的自訂子職能力（兼職預備：經 getCharacterClassEntries，看職業等級）：[{ subclass, feature, id, classId }]。
+  // 目前職業、等級已取得的自訂子職能力（兼職預備：經 getCharacterClassEntries，看職業等級）：[{ subclass, feature, id, classId, level（職業等級） }]。
   function activeSubclassFeatures() {
     return (globalScope.getCharacterClassEntries?.() || []).flatMap(entry => {
       const subclass = subclassById(entry.subclassId);
       if (!subclass || subclass.class !== entry.classId) return [];
       return sortedSubclassFeatures(subclass).filter(feature => feature.name && feature.level <= entry.level)
-        .map(feature => ({ subclass, feature, id: subclassFeatureId(subclass, feature), classId: entry.classId }));
+        .map(feature => ({ subclass, feature, id: subclassFeatureId(subclass, feature), classId: entry.classId, level: entry.level }));
     });
   }
+
+  // ── 子職能力的選項清單（4c，規劃 21.19）：角色勾的選項 ID 存在 __userContentPicks[能力 ID].options（照勾選先後） ──
+  const subclassOptionId = (featureId, item) => `${featureId}-o${item.n}`;
+  /**
+   * 一項能力的選項狀態（level 是職業等級）：count 能選幾項；stored 存檔裡的值（照勾選先後）；valid 還在清單上的；
+   * effective 生效的（valid 的前 count 個）；over 超過數量的；missing 找不到的（選項被刪、整份清單被拿掉）。
+   */
+  function subclassOptionState(subclass, feature, featureId, level) {
+    const set = feature.optionSet || null;
+    const stored = Array.isArray(subclassPicks[featureId]?.options) ? subclassPicks[featureId].options : [];
+    const items = set ? set.items.map(item => ({ item, id: subclassOptionId(featureId, item) })) : [];
+    const known = new Set(items.map(entry => entry.id));
+    const count = set ? optionSetCount(set, subclass.table, Math.max(level || 0, feature.level)) : 0;
+    const valid = stored.filter(id => known.has(id));
+    return { set, items, stored, count, valid, effective: valid.slice(0, count), over: valid.slice(count), missing: stored.filter(id => !known.has(id)) };
+  }
+  // 生效的選項（照清單順序）：[{ item, id }]。
+  const effectiveSubclassOptions = optionState => optionState.items.filter(entry => optionState.effective.includes(entry.id));
+  // 職業頁那行灰字：「選 1 項・短休或長休後可以換」「選 4 項（已選 3／4）・升級時可以換」。回傳 [前段, 粗體, 後段]。
+  function optionLeadParts(optionState) {
+    const { set, count, valid } = optionState;
+    if (set.mode === "learn") return [`選 ${count} 項（已選 ${valid.length}／${count}）・`, "升級時", "可以換"];
+    if (set.changeOn === "never") return ["選 1 項・", "選了就固定", ""];
+    return ["選 1 項・", set.changeOn === "longRest" ? "長休後" : "短休或長休後", "可以換"];
+  }
+  // 選項說明的數值填空（跑團填數字；context 省略時是角色卡的文字版）。
+  const optionFillText = (item, values, context) => values
+    ? substituteUserText(fillGrantNames(item.text, item.grants, []), values, context)
+    : describeUserText(fillGrantNames(item.text, item.grants, []), context);
+  const plainTextOf = text => textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("");
 
   let subclassGrantCache = null;
   /**
@@ -4807,12 +5006,22 @@
   function getActiveSubclassEffectSources() {
     if (subclassGrantCache) return subclassGrantCache;
     if (!(state.subclasses || []).length) return [];
-    subclassGrantCache = activeSubclassFeatures().filter(({ feature }) => feature.grants).map(({ feature, id }) => {
-      const stored = subclassPicks[id] || {};
-      const picks = cleanPicks(feature.grants, stored);
-      const count = feature.grants.weaponMastery || 0;
-      const masteries = (Array.isArray(stored.mastery) ? stored.mastery : []).slice(0, count).filter(Boolean);
-      return { source: { kind: "subclass", id, label: feature.name }, effects: resolveGrants(feature.grants, picks), picks, masteries };
+    // 能力自己的給予，接著是生效選項的給予（4c：選了才生效；來源 id 是選項 ID，名稱「能力名稱・選項名稱」）。
+    subclassGrantCache = activeSubclassFeatures().flatMap(({ subclass, feature, id, level }) => {
+      const sources = [];
+      if (feature.grants) {
+        const stored = subclassPicks[id] || {};
+        const picks = cleanPicks(feature.grants, stored);
+        const count = feature.grants.weaponMastery || 0;
+        const masteries = (Array.isArray(stored.mastery) ? stored.mastery : []).slice(0, count).filter(Boolean);
+        sources.push({ source: { kind: "subclass", id, label: feature.name }, effects: resolveGrants(feature.grants, picks), picks, masteries });
+      }
+      if (feature.optionSet) {
+        effectiveSubclassOptions(subclassOptionState(subclass, feature, id, level)).filter(entry => entry.item.grants).forEach(({ item, id: optionId }) => {
+          sources.push({ source: { kind: "subclass", id: optionId, label: `${feature.name}・${item.name}` }, effects: resolveGrants(item.grants, {}), picks: {}, masteries: [] });
+        });
+      }
+      return sources;
     });
     Promise.resolve().then(() => { subclassGrantCache = null; });
     return subclassGrantCache;
@@ -4866,13 +5075,37 @@
     if (list.length) picks[key] = list;
     else delete picks[key];
     if (!Object.keys(picks).length) delete subclassPicks[featureId];
+    afterSubclassChoiceChange(section);
+  }
+
+  // 勾了或取消一個選項（4c）：單選組只留這一個；從清單選 N 項照勾選先後加在後面（勾滿時其他沒勾的已停用）。
+  function onSubclassOptionChange(section, featureId, optionId, checked, single) {
+    const picks = { ...(subclassPicks[featureId] || {}) };
+    let list = Array.isArray(picks.options) ? picks.options.filter(id => id !== optionId) : [];
+    if (checked) list = single ? [optionId] : [...list, optionId];
+    // 找不到的選項太多時（作品刪了很多項），先拿掉最早的那些，存檔照樣在上限內。
+    const found = findSubclassFeature(featureId);
+    const known = new Set((found?.feature.optionSet?.items || []).map(item => subclassOptionId(featureId, item)));
+    while (list.length > SUBCLASS_LIMITS.learnOptions[1] && list.some(id => !known.has(id))) list.splice(list.findIndex(id => !known.has(id)), 1);
+    if (list.length) picks.options = list;
+    else delete picks.options;
+    if (Object.keys(picks).length) subclassPicks[featureId] = picks;
+    else delete subclassPicks[featureId];
+    afterSubclassChoiceChange(section);
+  }
+
+  // 玩家選或選項改了：重畫這段（section 是 null 時重畫職業頁所有自訂子職段落），重算給予（豁免自動勾、精通、提醒）並存檔。
+  function afterSubclassChoiceChange(section) {
     invalidateGrants();
-    renderSubclassFeatureSection(section);
+    if (section) renderSubclassFeatureSection(section);
+    else if (typeof document !== "undefined") document.querySelectorAll("#classFeatures section[data-user-feature]").forEach(renderSubclassFeatureSection);
     globalScope.refreshFeatDerivedEffects?.();
     globalScope.updateWeaponMasteryBadges?.();
     globalScope.syncClassPickChoices?.();
     globalScope.updateClassFeatureChoiceReminder?.();
     globalScope.scheduleSaveAllFields?.();
+    // 勾選框與下拉標 data-state-transient，跑團不會因為它們的 change 事件重畫：跑團開著時直接重畫（提示標題、抗性跟著換）。
+    if (globalScope.TabletopMode?.getMode?.() === "tabletop") globalScope.TabletopMode.refresh?.();
   }
 
   // 職業頁上一段自訂子職能力：說明與「給予：」照目前選的值重畫，說明下方是玩家選的下拉（小型原生 select，同專長方框）。
@@ -4886,6 +5119,7 @@
     const focusedId = section.contains(document.activeElement) ? document.activeElement.id : "";
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
     appendSubclassFeatureBody(section, feature, picks, contextForSubclass(found.subclass, null));
+    appendSubclassOptions(section, found.subclass, feature, featureId);
     const groups = subclassPickGroups(feature).map(group => ({ ...group, staleSuffix: USER_PICK_STALE_SUFFIX.pick }));
     const masteryCount = feature.grants?.weaponMastery || 0;
     if (masteryCount || (picks.mastery || []).some(Boolean)) {
@@ -4936,6 +5170,73 @@
     if (focusedId) document.getElementById(focusedId)?.focus();
   }
 
+  const MISSING_OPTION_TEXT = "這個選項已從子職刪除，不生效；改選其他選項，或取消勾選。";
+  /**
+   * 職業頁上這項能力的選項清單（4c；勾選框是 __userContentPicks 的鏡像，標 data-state-transient）：一行灰字（選幾項、什麼時候可以換），
+   * 每個選項「☐ 名稱：說明」（有給予時下面一行「給予：…」，跟著能力的開關）。超過數量的標「超過數量・不生效」、
+   * 找不到的保留勾著並說明；從清單選 N 項勾滿時其他沒勾的停用。
+   */
+  function appendSubclassOptions(section, subclass, feature, featureId) {
+    const optionState = subclassOptionState(subclass, feature, featureId, characterClassLevel(subclass.class));
+    const { set } = optionState;
+    if (!set && !optionState.missing.length) return;
+    const box = element("div", "user-subclass-options");
+    if (set) {
+      const [before, strong, after] = optionLeadParts(optionState);
+      const lead = element("p", "user-subclass-options__lead", before);
+      lead.append(element("strong", "", strong), document.createTextNode(after));
+      box.appendChild(lead);
+    }
+    const list = element("ul", "class-rule-list user-subclass-options__list");
+    const single = set?.mode === "single";
+    const full = set?.mode === "learn" && optionState.valid.length >= optionState.count;
+    const context = contextForSubclass(subclass, null);
+    const checkbox = (id, checked, labelText) => {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = id;
+      input.checked = checked;
+      input.dataset.stateTransient = "true";
+      input.dataset.userOption = featureId;
+      input.setAttribute("aria-label", `${feature.name}：${labelText}`);
+      input.addEventListener("change", () => onSubclassOptionChange(section, featureId, id, input.checked, single));
+      return input;
+    };
+    optionState.missing.forEach(id => {
+      const item = element("li", "user-subclass-option user-subclass-option--missing");
+      const label = document.createElement("label");
+      label.append(checkbox(id, true, "找不到的選項"), document.createTextNode(" 找不到的選項（已刪除）"));
+      item.append(label, document.createTextNode(`：${MISSING_OPTION_TEXT}`));
+      list.appendChild(item);
+    });
+    optionState.items.forEach(({ item: option, id }) => {
+      const checked = optionState.valid.includes(id);
+      const item = element("li", "user-subclass-option");
+      const input = checkbox(id, checked, option.name);
+      input.disabled = full && !checked;
+      const label = document.createElement("label");
+      label.append(input, document.createTextNode(` ${option.name}`));
+      item.appendChild(label);
+      if (optionState.over.includes(id)) item.appendChild(element("span", "user-subclass-option__tag", "超過數量・不生效"));
+      item.appendChild(document.createTextNode("："));
+      const blocks = textBlocks(optionFillText(option, null, context)).filter(block => block.kind !== "spacer");
+      blocks.forEach((block, index) => {
+        if (index) item.appendChild(document.createElement("br"));
+        appendInline(item, `${block.kind === "item" ? "·" : ""}${block.text}`);
+      });
+      const grantLine = option.grants && !feature.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
+      if (grantLine) item.appendChild(element("span", "user-subclass-option__grant", `給予：${grantLine}`));
+      list.appendChild(item);
+    });
+    box.appendChild(list);
+    if (optionState.over.length) {
+      const names = optionState.items.filter(entry => optionState.over.includes(entry.id)).map(entry => `「${entry.item.name}」`).join("");
+      box.appendChild(element("p", "user-subclass-options__warning",
+        `選了 ${optionState.valid.length} 項、現在只能 ${optionState.count} 項：最後勾的${names}不生效，請取消 ${optionState.over.length} 項。`));
+    }
+    section.appendChild(box);
+  }
+
   const MISSING_SUBCLASS_TEXT = "這個角色選的自訂子職不在這台裝置的自訂內容庫，已保留選擇；規則先當成沒有子職。";
 
   /**
@@ -4969,10 +5270,22 @@
   function getSubclassPickIssues() {
     if (typeof document === "undefined") return [];
     const issues = [];
-    activeSubclassFeatures().forEach(({ subclass, feature, id }) => {
+    activeSubclassFeatures().forEach(({ subclass, feature, id, level }) => {
+      const lead = `${feature.name}（${subclass.shortName}子職）：`;
+      // 選項清單（4c）：找不到的、超過數量的、還沒選完的。
+      const optionState = subclassOptionState(subclass, feature, id, level);
+      const optionTarget = optionId => ({ tab: "basic", selector: `#${CSS.escape(optionId)}`, focusSelector: `#${CSS.escape(optionId)}` });
+      if (optionState.missing.length) issues.push({ ...optionTarget(optionState.missing[0]), message: `${lead}選的選項已不在清單，請重選。` });
+      else if (optionState.over.length) {
+        issues.push({ ...optionTarget(optionState.over[optionState.over.length - 1]),
+          message: `${lead}選了 ${optionState.valid.length} 項、只能 ${optionState.count} 項，請取消 ${optionState.over.length} 項。` });
+      } else if (optionState.set && optionState.valid.length < optionState.count) {
+        const next = optionState.items.find(entry => !optionState.valid.includes(entry.id));
+        issues.push({ ...optionTarget(next.id), message: optionState.count > 1
+          ? `${lead}選項尚未選完（${optionState.valid.length}/${optionState.count}）。` : `${lead}選項尚未選擇。` });
+      }
       if (!feature.grants) return;
       const picks = subclassPicks[id] || {};
-      const lead = `${feature.name}（${subclass.shortName}子職）：`;
       const target = index => ({ tab: "basic", selector: `#${CSS.escape(`${id}-pick-${index}`)}`, focusSelector: `#${CSS.escape(`${id}-pick-${index}`)}` });
       const check = (key, label, count, options) => {
         const stored = Array.isArray(picks[key]) ? picks[key] : [];
@@ -5158,6 +5471,11 @@
     };
     fields.shortName.addEventListener("input", syncShortNote);
     syncShortNote();
+    // 子職介紹（4c，規劃 21.19）：選填、純文字、可以換行；不做數值填空、沒有 (i)，不算進 4000 字。
+    fields.intro = textInput("user-sc-intro", draft.intro || "", SUBCLASS_LIMITS.intro, { multiline: true });
+    const introCounter = counter(fields.intro, () => SUBCLASS_LIMITS.intro);
+    const introField = labeled("子職介紹（選填）", fields.intro, introCounter.output);
+    introField.appendChild(element("p", "user-content-note", "顯示在職業頁這個子職最前面，總覽只顯示第一行。可以換行，不算進 4000 字；{感知} 這類名稱不會換成數字。"));
     fields.class = selectInput("user-sc-class", classIds.map(id => {
       const full = !existing && subclassCountForClass(id) >= SUBCLASS_LIMITS.perClass;
       return [id, `${classLabel(id)}${full ? `（已滿 ${SUBCLASS_LIMITS.perClass} 個）` : ""}`];
@@ -5170,7 +5488,7 @@
     const syncClassNote = () => {
       classNote.textContent = `${existing ? "建立後不能改職業。" : "存了之後就不能改。"}能力等級只能選${classLabel(fields.class.value)}的子職能力等級：${subclassFeatureLevels(fields.class.value).join("、")}。`;
     };
-    content.append(nameRow, shortNote, labeled("所屬職業", fields.class), classNote);
+    content.append(nameRow, shortNote, introField, labeled("所屬職業", fields.class), classNote);
 
     // ── 等級表（4b，規劃 21.16、21.18）：最多 3 欄；1～20 級只填數值改變的那一級，之後沿用（空格的灰字是沿用的值）。
     // 欄名可以寫進說明與骰式（{鏽紋骰}），數字欄可以當次數資源；種類由填的值判斷，欄名旁寫「（骰子）」「（數字）」。
@@ -5694,6 +6012,236 @@
       };
     }
 
+
+    // ── 能力的選項清單（4c，規劃 21.19）：單選組（2～4 選 1，三種換法）或從清單選 N 項（固定數量或等級表數字欄）。
+    // 選項文字不算進 4000 字，整個子職的選項文字合計 6000 字（計數「5／30 項・共 112／6000 字」）。
+    const optionTextUsed = () => featureRows.reduce((total, row) => total + (row.supplement.checked ? 0 : row.optionEditor?.textLength() || 0), 0);
+    const syncOptionCounts = () => featureRows.forEach(row => row.optionEditor?.syncCounts());
+    function createFeatureOptionEditor(row, value, index) {
+      const set0 = value.optionSet || null;
+      let itemSeq = Math.max(set0?.itemSeq || 0, ...(set0?.items || []).map(item => item.n));
+      let items = [];
+      let enabled = Boolean(set0);
+      const wrap = element("div", "user-subclass-optionset-wrap");
+      const addSet = element("button", "user-content-add user-subclass-optionset__add", "＋ 加上選項清單（單選組或從清單選 N 項）");
+      addSet.type = "button";
+      const box = element("fieldset", "user-content-box user-content-compact user-subclass-optionset");
+      box.appendChild(element("legend", "", "選項清單（選填）"));
+      const radio = (mode, text) => {
+        const label = element("label", "user-content-tick");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = `user-sc-optionset-mode-${index}`;
+        input.id = `user-sc-optionset-mode-${index}-${mode}`;
+        input.value = mode;
+        input.checked = (set0?.mode || "single") === mode;
+        input.dataset.stateTransient = "true";
+        label.append(input, document.createTextNode(text));
+        return { label, input };
+      };
+      const singleRadio = radio("single", "單選組（2～4 選 1）");
+      const learnRadio = radio("learn", "從清單選 N 項");
+      const ticks = element("div", "user-content-ticks");
+      ticks.append(singleRadio.label, learnRadio.label);
+      const kindLine = compactLine("種類", ticks);
+      kindLine.line.classList.add("user-subclass-optionset__kind");
+      const changeOn = selectInput(`user-sc-optionset-change-${index}`, Object.entries(OPTION_CHANGE_LABELS), set0?.changeOn || "rest");
+      changeOn.setAttribute("aria-label", "什麼時候可以換");
+      const changeLine = compactLine("可以換", changeOn);
+      const countKind = selectInput(`user-sc-optionset-count-kind-${index}`, [["fixed", "固定"], ["table", "等於等級表"]],
+        isPlainObject(set0?.count) ? "table" : "fixed");
+      countKind.setAttribute("aria-label", "數量怎麼算");
+      const countNumber = numberInput(`user-sc-optionset-count-${index}`, Number.isInteger(set0?.count) ? set0.count : 1, 1, SUBCLASS_LIMITS.learnOptions[1]);
+      countNumber.setAttribute("aria-label", "選幾項");
+      const countColumn = selectInput(`user-sc-optionset-column-${index}`, [], "");
+      countColumn.setAttribute("aria-label", "等於等級表的哪一欄");
+      attachFieldMessage(countColumn);
+      const countUnit = element("span", "user-content-choice-text", "項");
+      const countNote = element("span", "user-content-note user-subclass-optionset__levels");
+      const countLine = compactLine("選幾項", countKind, countNumber, countUnit, countColumn, countNote);
+      [countNumber, countColumn].forEach(input => countLine.line.appendChild(fieldMessages.get(input)));
+      const modeNote = element("p", "user-content-note");
+      const listHead = element("div", "user-content-section__head");
+      const listCount = element("span", "user-content-counter");
+      listHead.append(element("span", "user-subclass-optionset__title", "選項"), listCount);
+      const list = element("div", "user-content-list user-subclass-optionset__items");
+      const addItem = element("button", "user-content-add", "＋ 新增選項");
+      addItem.type = "button";
+      const removeSet = element("button", "user-content-item__remove", "移除選項清單");
+      removeSet.type = "button";
+      const tools = element("div", "user-content-tools");
+      tools.append(addItem, removeSet);
+      box.append(kindLine.line, changeLine.line, countLine.line, modeNote, listHead, list, tools);
+      wrap.append(addSet, box);
+      const mode = () => learnRadio.input.checked ? "learn" : "single";
+      const limits = () => mode() === "learn" ? SUBCLASS_LIMITS.learnOptions : SUBCLASS_LIMITS.singleOptions;
+      // 「等於等級表」的下拉：等級表的數字欄；旁邊灰字列出各級數量（只列數值改變的等級）。
+      function syncColumnOptions() {
+        const previous = countColumn.value || (isPlainObject(set0?.count) ? String(set0.count.column) : "");
+        const numberColumns = editorTable().filter(column => column.kind === "number");
+        countColumn.replaceChildren(...(numberColumns.length ? numberColumns.map(column => new Option(column.label, String(column.n)))
+          : [new Option("等級表沒有數字欄", "")]));
+        if (previous && !numberColumns.some(column => String(column.n) === previous)) countColumn.appendChild(new Option("（這一欄已不在或不是數字）", previous));
+        countColumn.value = previous && Array.from(countColumn.options).some(option => option.value === previous) ? previous : countColumn.options[0]?.value || "";
+        const column = numberColumns.find(item => String(item.n) === countColumn.value);
+        countNote.textContent = column && countKind.value === "table" ? column.values.map(entry => `${entry.level} 級 ${entry.value} 項`).join("、") : "";
+      }
+      function syncCounts() {
+        const [, max] = limits();
+        listCount.textContent = `${items.length}／${max} 項・共 ${optionTextUsed()}／${SUBCLASS_LIMITS.optionTextTotal} 字`;
+        listCount.classList.toggle("user-content-counter--full", optionTextUsed() >= SUBCLASS_LIMITS.optionTextTotal);
+        addItem.disabled = items.length >= max;
+        items.forEach((item, itemIndex) => {
+          item.up.disabled = itemIndex === 0;
+          item.down.disabled = itemIndex === items.length - 1;
+          item.syncTitle(itemIndex);
+        });
+      }
+      function syncMode() {
+        const learnMode = mode() === "learn";
+        changeLine.line.hidden = learnMode;
+        countLine.line.hidden = !learnMode;
+        const table = countKind.value === "table";
+        countNumber.hidden = table;
+        countUnit.hidden = table;
+        countColumn.hidden = !table;
+        syncColumnOptions();
+        modeNote.textContent = learnMode ? "角色在職業頁勾選。數量變多時會提醒補選；升級時可以換掉一項。"
+          : "角色在職業頁這項能力下方選；可以換的時候，休息視窗會列出來讓玩家重選。";
+        syncCounts();
+      }
+      function setEnabled(on, focus = false) {
+        enabled = on;
+        box.hidden = !on;
+        addSet.hidden = on;
+        if (on && !items.length) {
+          addOptionItem(null);
+          addOptionItem(null);
+        }
+        syncOptionCounts();
+        if (focus) (on ? singleRadio.input : addSet).focus();
+      }
+      function addOptionItem(item = null, focus = false) {
+        const itemIndex = nextIndex();
+        const current = item || { n: ++itemSeq, name: "", text: "" };
+        const fieldset = element("fieldset", "user-content-item user-subclass-option-item");
+        const legend = element("legend", "user-content-item__legend");
+        const head = element("div", "user-subclass-option-item__tools");
+        const iconButton = (text, label) => {
+          const button = element("button", "user-content-icon-button", text);
+          button.type = "button";
+          button.setAttribute("aria-label", label);
+          return button;
+        };
+        const up = iconButton("↑", "上移這個選項");
+        const down = iconButton("↓", "下移這個選項");
+        const remove = element("button", "user-content-item__remove", "刪除");
+        remove.type = "button";
+        remove.setAttribute("aria-label", "刪除這個選項");
+        head.append(up, down, remove);
+        const name = textInput(`user-sc-option-name-${itemIndex}`, current.name, LIMITS.name);
+        const nameCounter = counter(name, () => LIMITS.name);
+        const text = textInput(`user-sc-option-text-${itemIndex}`, current.text, SUBCLASS_LIMITS.optionText, { multiline: true });
+        text.rows = 2;
+        const textCounter = counter(text, () => SUBCLASS_LIMITS.optionText);
+        const textField = labeled("說明", text, textCounter.output);
+        let grantEditor = null;
+        const grantBox = element("div", "user-subclass-option-item__grants");
+        const addGrant = element("button", "user-content-add", "＋ 給予（選填）");
+        addGrant.type = "button";
+        const showGrants = () => {
+          if (!grantEditor) {
+            grantEditor = createGrantEditor({ prefix: `user-sc-o${itemIndex}`, nextIndex, grants0: current.grants || {}, fixedOnly: true,
+              baseNote: "選了這個選項、而且達到能力等級才生效。只能給固定的值（不能再讓玩家選）。" });
+            grantBox.appendChild(grantEditor.box);
+          }
+          addGrant.hidden = true;
+        };
+        grantBox.appendChild(addGrant);
+        addGrant.addEventListener("click", () => { showGrants(); grantEditor.box.querySelector("select")?.focus(); });
+        attachNameTips(textField, text, { kind: "text", grantKeys: () => grantEditor?.keys() || [], context: editorContext });
+        const entry = { n: current.n, fieldset, up, down, name, text, extras: extrasOf(item, ["n", "name", "text", "grants"]),
+          grants: () => grantEditor, original: item,
+          syncTitle(position) {
+            legend.textContent = `選項 ${position + 1}${name.value.trim() ? `：${name.value.trim()}` : ""}`;
+          } };
+        if (current.grants) showGrants();
+        name.addEventListener("input", () => syncCounts());
+        text.addEventListener("input", syncOptionCounts);
+        const move = offset => {
+          const position = items.indexOf(entry);
+          const target = position + offset;
+          if (target < 0 || target >= items.length) return;
+          items.splice(position, 1);
+          items.splice(target, 0, entry);
+          if (offset < 0) list.insertBefore(fieldset, items[target + 1].fieldset);
+          else list.insertBefore(fieldset, items[target - 1].fieldset.nextSibling);
+          syncCounts();
+          (offset < 0 ? up : down).focus();
+        };
+        up.addEventListener("click", () => move(-1));
+        down.addEventListener("click", () => move(1));
+        remove.addEventListener("click", () => {
+          items = items.filter(other => other !== entry);
+          fieldset.remove();
+          syncOptionCounts();
+          addItem.focus();
+        });
+        fieldset.append(legend, head, labeled("選項名稱", name, nameCounter.output), textField, grantBox);
+        list.appendChild(fieldset);
+        items.push(entry);
+        syncOptionCounts();
+        if (focus) name.focus();
+      }
+      addSet.addEventListener("click", () => setEnabled(true, true));
+      removeSet.addEventListener("click", () => setEnabled(false, true));
+      [singleRadio.input, learnRadio.input].forEach(input => input.addEventListener("change", syncMode));
+      countKind.addEventListener("change", syncMode);
+      countColumn.addEventListener("change", syncColumnOptions);
+      addItem.addEventListener("click", () => addOptionItem(null, true));
+      (set0?.items || []).forEach(item => addOptionItem(item));
+      box.hidden = !enabled;
+      addSet.hidden = enabled;
+      syncMode();
+      return {
+        box: wrap,
+        textLength: () => enabled ? items.reduce((total, item) => total + item.text.value.length, 0) : 0,
+        syncCounts,
+        onTableChange: syncMode,
+        read(flag, table) {
+          if (!enabled) return null;
+          const featureLevel = Number(row.level.value) || 1;
+          const [min, max] = limits();
+          if (items.length < min) flag(`選項至少要 ${min} 個。`, addItem);
+          else if (items.length > max) flag(`${mode() === "single" ? "單選組" : "這份清單"}最多 ${max} 個選項。`, items[max].name);
+          const result = { mode: mode() };
+          if (mode() === "single") result.changeOn = changeOn.value;
+          else if (countKind.value === "fixed") {
+            const count = Number(countNumber.value);
+            if (!Number.isInteger(count) || count < 1 || count > Math.max(1, items.length)) flag(`請填 1～${Math.max(1, items.length)}（不能比選項多）。`, countNumber);
+            result.count = count;
+          } else {
+            const column = table.find(item => item.kind === "number" && String(item.n) === countColumn.value);
+            if (!column) flag("請在等級表加一個數字欄，或改用固定數量。", countColumn);
+            else if (!(tableValueAt(column, featureLevel) >= 1)) flag(`「${column.label}」在 ${featureLevel} 級還沒有值（至少要 1）。`, countColumn);
+            else if (tableColumnMax(column) > items.length) flag(`「${column.label}」最多是 ${tableColumnMax(column)}，選項只有 ${items.length} 個。`, countColumn);
+            result.count = { column: Number(countColumn.value) };
+          }
+          result.itemSeq = itemSeq;
+          result.items = items.map(item => {
+            const name = item.name.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
+            if (!name) flag("名稱不能只有空白。", item.name, !item.name.value.length);
+            const text = item.text.value.replace(/\r\n?/gu, "\n").replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim();
+            if (!text) flag("說明不能只有空白。", item.text, !item.text.value.length);
+            const grants = item.grants()?.read(flag, item.original?.grants) || extrasOf(item.original?.grants, GRANT_KEYS);
+            return { n: item.n, name, text, ...(Object.keys(grants).length ? { grants } : {}), ...item.extras };
+          });
+          return { ...result, ...extrasOf(set0, ["mode", "changeOn", "count", "itemSeq", "items"]) };
+        },
+        setDisabled(on) { wrap.hidden = on; }
+      };
+    }
+
     const levelOptions = () => subclassFeatureLevels(fields.class.value).map(level => [String(level), String(level)]);
     function addFeatureRow(feature = null, open = false) {
       const index = nextIndex();
@@ -5736,9 +6284,11 @@
       row.grantEditor = createGrantEditor({ prefix: `user-sc-f${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         grantLineText: "在職業頁顯示「給予」那一行",
         baseNote: "達到這項能力的等級才生效。", pickNote: "角色在職業頁這項能力下方選。" });
+      row.optionEditor = createFeatureOptionEditor(row, value, index);
       row.resourceEditor = createFeatureResourceEditor(row, value, index);
       row.actionsEditor = createFeatureActionsEditor(row, value);
       row.onTableChange = () => {
+        row.optionEditor.onTableChange();
         row.resourceEditor.onTableChange();
         row.actionRows.forEach(action => action.updateDicePreview());
       };
@@ -5755,7 +6305,9 @@
         name.disabled = on;
         row.hintEditor.setDisabled(on);
         row.grantEditor.box.hidden = on;
-        // 補充段落沒有次數資源與跑團按鈕。
+        // 補充段落沒有選項清單、次數資源與跑團按鈕。
+        row.optionEditor.setDisabled(on);
+        syncOptionCounts();
         row.resourceEditor.box.hidden = on;
         row.actionsEditor.box.hidden = on;
         row.syncTitle();
@@ -5793,11 +6345,12 @@
         featureRows = featureRows.filter(item => item !== row);
         details.remove();
         syncLimits();
+        syncOptionCounts();
         syncUseOptions();
         syncActionLimits();
         (featureRows[0]?.details.querySelector("summary") || addFeature).focus();
       });
-      body.append(levelRow, supplement.row, textField, row.hintEditor.box, row.grantEditor.box, row.resourceEditor.box, row.actionsEditor.box);
+      body.append(levelRow, supplement.row, textField, row.optionEditor.box, row.hintEditor.box, row.grantEditor.box, row.resourceEditor.box, row.actionsEditor.box);
       details.append(summary, body);
       featureList.appendChild(details);
       featureRows.push(row);
@@ -5931,6 +6484,8 @@
       }
       const shortName = stripControls(fields.shortName.value).trim();
       if (requireText(fields.shortName, shortName, "簡稱不能只有空白。") && !cleanShortName(shortName)) flag(`簡稱請填 1～${SUBCLASS_LIMITS.shortName} 字。`, fields.shortName);
+      const intro = stripControls(fields.intro.value.replace(/\r\n?/gu, "\n")).trim();
+      if (intro.length > SUBCLASS_LIMITS.intro) flag(`介紹最多 ${SUBCLASS_LIMITS.intro} 字。`, fields.intro);
       if (!existing && subclassCountForClass(classId) >= SUBCLASS_LIMITS.perClass) flag(`這個職業已有 ${SUBCLASS_LIMITS.perClass} 個自訂子職。`, fields.class);
       // 等級表：欄名規則、同一欄要同一種、至少填一格；看不懂的格點名。
       const table = [];
@@ -5973,14 +6528,21 @@
           const actions = row.actionsEditor.read(flag, nameContext);
           if (actions.length) feature.actions = actions;
           if (row.actionsEditor.nextSeq() > 0) feature.actionSeq = row.actionsEditor.nextSeq();
+          const optionSet = row.optionEditor.read(flag, table);
+          if (optionSet) feature.optionSet = optionSet;
         }
         return feature;
       });
+      const optionUsed = optionTextUsed();
+      if (optionUsed > SUBCLASS_LIMITS.optionTextTotal) {
+        const firstText = featureRows.map(row => row.details.querySelector(".user-subclass-option-item textarea")).find(Boolean);
+        if (firstText) flag(`選項的說明合計最多 ${SUBCLASS_LIMITS.optionTextTotal} 字（目前 ${optionUsed} 字），請縮短。`, firstText);
+      }
       if (actionTotal() > SUBCLASS_LIMITS.actionsPerSubclass) flag(`一個子職最多 ${SUBCLASS_LIMITS.actionsPerSubclass} 個跑團按鈕。`, featureRows.find(row => row.actionRows.length)?.actionRows[0].label);
       if (used > SUBCLASS_LIMITS.subclassText && featureRows[0]) flag(`說明合計已達 ${SUBCLASS_LIMITS.subclassText} 字（目前 ${used} 字），請縮短說明。`, featureRows[0].text);
       if (errors.length) return showErrors(errors);
       const subclass = normalizeSubclass({ ...extrasOf(existing, SUBCLASS_KEYS), id: existing?.id || createSubclassId(), class: classId, name, shortName,
-        featureSeq, features, ...(table.length ? { table } : {}), ...(tableSeq > 0 ? { tableSeq } : {}) });
+        ...(intro ? { intro } : {}), featureSeq, features, ...(table.length ? { table } : {}), ...(tableSeq > 0 ? { tableSeq } : {}) });
       return subclass || fail("子職資料不正確，請檢查各欄位。");
     }
 
@@ -6161,6 +6723,13 @@
       edit.setAttribute("aria-label", `編輯${item.name}`);
       edit.addEventListener("click", () => close({ editSubclass: item.id }));
       row.appendChild(edit);
+      // 子職介紹（4c）：只露第一行，太長用省略號（CSS）。
+      const introLine = typeof item.intro === "string" ? item.intro.split("\n").map(line => line.trim()).find(Boolean) : "";
+      if (introLine) {
+        const intro = element("span", "user-library-item__intro", introLine);
+        intro.title = introLine;
+        row.appendChild(intro);
+      }
       return row;
     }
     row.dataset.featId = item.id;
@@ -6435,6 +7004,9 @@
     getActiveSubclassEffectSources,
     decorateSubclassFeatures,
     renderUserFeatureTabletopText,
+    getSubclassFeatureLabel,
+    getRestOptionGroups,
+    setRestOptionChoice,
     getSubclassPickIssues,
     getUserFeatHintEntries,
     getContentPicksState,
