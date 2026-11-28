@@ -860,7 +860,9 @@ function getMetamagicCheckboxId(index) {
 }
 
 function loadMetamagicOptions() {
-  metamagicOptions.splice(0, metamagicOptions.length, ...getClassAppendixOptions("sorcerer", "metamagic").map(({ part, prerequisite, detail, body }) => ({ name: part.name, prerequisite, detail, body })));
+  // cost：消耗的術法點（內容檔小節的 cost），跑團超魔法區的「使用」按鈕照這個數扣點。
+  metamagicOptions.splice(0, metamagicOptions.length, ...getClassAppendixOptions("sorcerer", "metamagic").map(({ part, prerequisite, detail, body }) => ({
+    name: part.name, prerequisite, detail, body, ...(Number.isInteger(part.cost) ? { cost: part.cost } : {}) })));
 }
 
 function getCheckedMetamagicNames() {

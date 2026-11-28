@@ -6430,6 +6430,10 @@ async function verifyUserClassOptionsTabletop(browser, url) {
     assert.deepEqual(await card.evaluate(node => [node.querySelector("strong").textContent, node.querySelector(".content-user-tag").textContent,
       node.querySelector(".tabletop-metamagic-option__text").textContent, node.querySelector(".tabletop-action-resource-status").textContent]),
     ["鏽蝕法術", "自訂", "目標 AC 減 1（3 輪）。", "消耗 2 點術法點 · 剩餘 5/5"], "the custom metamagic card fills numbers and shows the cost");
+    // 內建超魔法也有「使用」（內容檔的 cost）：謹慎法術扣 1 點。
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-metamagic-options .tabletop-metamagic-option:not(.tabletop-metamagic-option--custom)"),
+      node => [node.querySelector("strong").textContent, node.querySelector(".tabletop-action-resource-status")?.textContent || ""])),
+    [["謹慎法術", "消耗 1 點術法點 · 剩餘 5/5"]], "built-in metamagic has a use button with the content-file cost");
     await card.getByRole("button", { name: /^使用鏽蝕法術/u }).click();
     const dialog = page.locator('.app-dialog[aria-hidden="false"]').last();
     await dialog.waitFor();
