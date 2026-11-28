@@ -384,6 +384,44 @@ async function main() {
       check(rest("shortRest", { recovery: { "sorcerer-sorcerous-restoration": true } }).ok, "sorcerous restoration selected");
       check(TabletopMode.getBuiltInResourceSpent("sorcerer-sorcery-points") === 3, "restoration restores four points");
       check(TabletopMode.getBuiltInResourceSpent("sorcerer-sorcerous-restoration") === 1, "restoration daily use spent");
+      // 魔力泉湧（4d-2，規劃 21.22）：生成表照內容檔；生成先補回用掉的格子，那一環全滿才記臨時的；施法、轉換先扣臨時的；
+      // 超過上限照樣可以轉（多的作廢）；那一環沒有法術位列時臨時的不能用；長休清掉、短休不動；讀檔照規則修正。
+      prepare("sorcerer", 7);
+      const fom = () => TabletopMode.getFontOfMagicContext();
+      const slotBox = (level, index) => document.getElementById(`spellslot${level}-${index}`);
+      check(fom().available && fom().maximum === 7 && fom().remaining === 7 && fom().maxCreateLevel === 5, "font of magic: 7 points at level 7");
+      check(JSON.stringify(fom().toSlots.map(row => [row.level, row.cost, row.minLevel])) === "[[1,2,2],[2,3,3],[3,5,5],[4,6,7],[5,7,9]]", "font of magic: slot table from the class content");
+      TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 3, 7);
+      const toPoints = TabletopMode.convertSpellSlotToPoints(1);
+      check(toPoints.ok && toPoints.after === 5 && !toPoints.wasted && slotBox(1, 1).checked && fom().remaining === 5, "font of magic: a first-level slot becomes 1 point");
+      const overflow = TabletopMode.convertSpellSlotToPoints(4);
+      check(overflow.ok && overflow.after === 7 && overflow.wasted === 2 && slotBox(4, 1).checked, "font of magic: converting past the maximum wastes the rest");
+      check(!TabletopMode.convertSpellSlotToPoints(4).ok && fom().remaining === 7, "font of magic: a used-up ring cannot convert");
+      const createdTwo = TabletopMode.createSpellSlotFromPoints(2);
+      check(createdTwo.ok && !createdTwo.filled && fom().remaining === 4 && JSON.stringify(state().createdSpellSlots) === '{"2":{"count":1,"used":0}}', "font of magic: a full ring gets a temporary slot");
+      const filled = TabletopMode.createSpellSlotFromPoints(1);
+      check(filled.ok && filled.filled && !slotBox(1, 1).checked && fom().remaining === 2 && !state().createdSpellSlots["1"], "font of magic: a ring with used slots gets one back");
+      const tooHigh = TabletopMode.createSpellSlotFromPoints(5), tooPoor = TabletopMode.createSpellSlotFromPoints(3);
+      check(!tooHigh.ok && tooHigh.reason === "術士 9 級起才能生成五環法術位。" && !tooPoor.ok && tooPoor.reason === "術法點不夠（要 5 點，剩 2 點）。"
+        && !TabletopMode.createSpellSlotFromPoints(6).ok && fom().remaining === 2, "font of magic: level, points and the fifth-level cap are checked");
+      const castEntry = { customSpell: { level: 2, ritual: false } };
+      const castSlot = TabletopMode.getSpellCastOptions(castEntry).slots.find(slot => slot.level === 2);
+      check(castSlot.resourceId === "created-slot:2" && castSlot.available === 4, "font of magic: casting offers the temporary slot first");
+      check(TabletopMode.commitSpellCastResource(castEntry, { method: "slot", slotLevel: 2, resourceId: castSlot.resourceId }).ok
+        && JSON.stringify(state().createdSpellSlots) === '{"2":{"count":1,"used":1}}' && !slotBox(2, 1).checked, "font of magic: casting uses the temporary slot");
+      check(TabletopMode.convertSpellSlotToPoints(2).ok && slotBox(2, 1).checked, "font of magic: with the temporary slot used, conversion takes a normal slot");
+      check(TabletopMode.setCreatedSpellSlotUsed(2, 0) && state().createdSpellSlots["2"].used === 0, "font of magic: the temporary slot can be unticked");
+      check(rest("shortRest").ok && state().createdSpellSlots["2"].count === 1, "font of magic: short rest keeps temporary slots");
+      check(TabletopMode.getCreatedSpellSlots().length === 1, "font of magic: temporary slots listed for the long rest");
+      check(rest("longRest").ok && !Object.hasOwn(state(), "createdSpellSlots"), "font of magic: long rest clears temporary slots");
+      TabletopMode.applyState({ createdSpellSlots: { "3": { count: 2, used: 5 }, "6": { count: 1, used: 0 }, "x": 1, "2": { count: 0, used: 0 } } });
+      check(JSON.stringify(state().createdSpellSlots) === '{"3":{"count":2,"used":2}}', "font of magic: loading keeps only valid temporary slots");
+      field("level", 4);
+      check(!TabletopMode.getCanonicalSpellSlotGroups().some(group => group.level === 3) && !TabletopMode.setCreatedSpellSlotUsed(3, 1)
+        && !TabletopMode.getSpellCastOptions({ customSpell: { level: 3, ritual: false } }).slots.some(slot => slot.level === 3) && state().createdSpellSlots["3"].count === 2,
+      "font of magic: without that ring the temporary slots stay hidden until the long rest");
+      field("level", 1);
+      check(!fom().available, "font of magic: not before sorcerer level 2");
       const stale = context().token;
       field("hp", 2);
       const unchanged = JSON.stringify(collectStateObject());

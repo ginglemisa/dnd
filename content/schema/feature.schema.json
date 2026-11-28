@@ -183,6 +183,14 @@
         "grants": { "$ref": "#/definitions/grants", "description": "取得此能力就固定獲得的項目（例如盜賊黑話的語言）。" },
         "spellChoices": { "$ref": "#/definitions/spellChoices" },
         "advantage": { "$ref": "#/definitions/advantage" },
+        "slotCreation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "table": { "type": "integer", "minimum": 1, "description": "這個能力文字中的第幾個表格，預設 1。" }
+          },
+          "description": "術法點生成法術位的換算表（術士的魔力泉湧）：建置時從這個能力文字中的表格讀出「法術位環階、術法點消耗、最低術士等級」三欄（都是整數、環階 1～9 由小到大），網站的跑團轉換視窗照這張表扣點與判斷等級。表格只寫一次，跑團文字另用 values 的 fromTable。"
+        },
         "spellSourceKey": {
           "type": "string",
           "minLength": 1,
@@ -195,7 +203,7 @@
           "anyOf": [
             { "required": ["id"] }, { "required": ["type"] },{ "required": ["tabletop"] }, { "required": ["summary"] }, { "required": ["choose"] },
             { "required": ["changeOn"] }, { "required": ["choiceGroup"] }, { "required": ["optionStyle"] }, { "required": ["options"] },
-            { "required": ["actions"] }, { "required": ["resource"] }, { "required": ["spells"] }, { "required": ["spellsByChoice"] }, { "required": ["spellSourceKey"] }, { "required": ["afterFeatChoice"] }, { "required": ["behavior"] }, { "required": ["parts"] }, { "required": ["select"] }, { "required": ["mount"] }, { "required": ["picks"] }, { "required": ["grants"] }, { "required": ["advantage"] }, { "required": ["spellChoices"] }
+            { "required": ["actions"] }, { "required": ["resource"] }, { "required": ["spells"] }, { "required": ["spellsByChoice"] }, { "required": ["spellSourceKey"] }, { "required": ["afterFeatChoice"] }, { "required": ["behavior"] }, { "required": ["parts"] }, { "required": ["select"] }, { "required": ["mount"] }, { "required": ["picks"] }, { "required": ["grants"] }, { "required": ["advantage"] }, { "required": ["spellChoices"] }, { "required": ["slotCreation"] }
           ]
         }
       },

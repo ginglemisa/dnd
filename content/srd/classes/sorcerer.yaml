@@ -68,7 +68,7 @@ values:
   sorceryPointsText: {formula: "{sorceryPoints}", format: "目前上限 {} 點"}
   metamagicKnown: 2 + 2 * min(1, floor({level} / 10)) + 2 * min(1, floor({level} / 17))
   slotCreationCosts:
-    fromTable: {feature: sorcerer-font-of-magic, row: "{1} 環消耗 {2} 點（術士等級 {3} 起）", join: "；", end: "。"}
+    fromTable: {feature: sorcerer-font-of-magic, row: "{1} 環：{2} 點（{3} 級起）", join: "\n"}
 features:
   - id: sorcerer-spellcasting
     level: 1
@@ -118,6 +118,7 @@ features:
       - mode: bonus
         key: dynamic-bonus-class-i5lemn
         label: 魔力泉湧
+    slotCreation: {table: 1}
     text: |
       你可消耗術法點啟動魔法效果，也能在術法點與法術位之間轉換。
 

@@ -587,7 +587,8 @@ async function verifyCoverage(page) {
       setClass("sorcerer", level);
       const fontOfMagic = classOption("bonus", "魔力泉湧").description;
       check(fontOfMagic.includes(`術法點：目前上限 ${points} 點`), "Font of Magic shows current sorcery point maximum");
-      check(fontOfMagic.includes("1 環消耗 2 點（術士等級 2 起）") && fontOfMagic.includes("4 環消耗 6 點（術士等級 7 起）"), "Font of Magic keeps slot creation costs without the table");
+      check(fontOfMagic.includes("生成法術位\n\n1 環：2 點（2 級起）\n2 環：3 點（3 級起）\n3 環：5 點（5 級起）\n4 環：6 點（7 級起）\n5 環：7 點（9 級起）"),
+        "Font of Magic lists slot creation costs one ring per line without the table");
     }
     setClass("cleric", 7);
     check(!classOption("action", "神聖打擊"), "Divine Strike requires a selection");
@@ -918,7 +919,7 @@ async function verifyUiAndPersistence(page, url) {
   assert.match(stoneCopy, /使用次數＝熟練加值，長休後恢復/);
   await page.click("#tabletop-action-tab-movement");
   await page.locator('[data-action-option-key="dynamic-movement-ranger-bulhou"]').click();
-  assert.match(await page.locator("#tabletop-action-panel-movement .tabletop-action-description").innerText(), /獲得攀爬速度與游泳速度，數值等於你的速度。\s+- 速度加值：未穿重甲時，你的速度增加 10 呎。/);
+  assert.match(await page.locator("#tabletop-action-panel-movement .tabletop-action-description").innerText(), /獲得攀爬速度與游泳速度，數值等於你的速度。\s+• 速度加值：未穿重甲時，你的速度增加 10 呎。/);
   if (process.env.DND_SCREENSHOT_DIR) {
     await page.screenshot({path:path.join(process.env.DND_SCREENSHOT_DIR,"actions-desktop.png")});
     await page.setViewportSize({width:390,height:844});
@@ -6454,6 +6455,94 @@ async function verifyUserClassOptionsTabletop(browser, url) {
   console.log("Custom invocations and metamagic: grants, spells, buttons, hints and sorcery point use passed.");
 }
 
+// 魔力泉湧的轉換視窗（4d-2，規劃 21.22）：說明下方「術法點 剩餘 N/M［轉換］」；兩區一環一列、停用原因；
+// 轉成術法點會超過上限時照樣可以按，列表寫浪費幾點與「請問 DM」，按下去先跳確認視窗；訊息在視窗最下面一行。
+async function verifyFontOfMagicDialog(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(() => {
+      applyStateObject({ class: "sorcerer", level: "7", race: "human", background: "soldier", cha: "16", __spellSlotsUsed: { "1": 2, "2": 3 } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 3, 7);
+      TabletopMode.setPanel("actions");
+    });
+    await page.click("#tabletop-action-tab-bonus");
+    await page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-class-i5lemn"]').click();
+    const control = page.locator("#tabletop-action-panel-bonus .tabletop-font-of-magic-control");
+    assert.equal(await control.locator(".tabletop-action-resource-status").textContent(), "術法點 剩餘 4/7", "the control shows the points left");
+    await control.getByRole("button", { name: /^開啟魔力泉湧的轉換視窗/u }).click();
+    const dialog = page.locator('.app-dialog[data-variant="font-of-magic"]');
+    await dialog.waitFor();
+    const rows = () => dialog.locator(".tabletop-font-of-magic__row").evaluateAll(items => items.map(item =>
+      [item.querySelector(".tabletop-font-of-magic__ring").textContent, Array.from(item.querySelectorAll(".tabletop-font-of-magic__main small"), small => small.textContent).join("｜"),
+        item.querySelector("button").disabled]));
+    assert.deepEqual(await rows(), [
+      ["一環", "法術位剩 2/4・換後 5/7 點", false],
+      ["二環", "二環法術位都用完了", true],
+      ["三環", "法術位剩 3/3・換後 7/7 點", false],
+      ["四環", "法術位剩 1/1・換後 7/7 點，浪費 1 點｜⚠ 點數滿了能不能轉，請問 DM", false],
+      ["一環", "術士 2 級起・換後剩 2/7 點・補回 1 格已用的", false],
+      ["二環", "術士 3 級起・換後剩 1/7 點・補回 1 格已用的", false],
+      ["三環", "術法點不夠（要 5 點，剩 4 點）", true],
+      ["四環", "術法點不夠（要 6 點，剩 4 點）", true],
+      ["五環", "術士 9 級起（目前 7 級）", true]], "each ring is one row with its reason when disabled");
+    assert.deepEqual(await dialog.locator(".tabletop-font-of-magic__intro li").allTextContents(), ["術法點最多 7 點，長休後回滿。",
+      "法術位換點數：幾環換幾點，不用動作。", "點數換法術位：用附贈動作，照下表扣點，最高 5 環；換來的法術位長休後消失。"], "three short lines explain the rules");
+    assert.equal(await dialog.locator(".tabletop-font-of-magic__main strong").textContent(), "浪費 1 點", "the wasted points are bold");
+    await dialog.locator('[data-font-of-magic="points-1"]').click();
+    assert.equal(await dialog.locator(".tabletop-font-of-magic__status").textContent(), "用 1 個一環法術位換 1 點術法點（4 → 5）。無需動作。");
+    await dialog.locator('[data-font-of-magic="slot-3"]').click();
+    assert.equal(await dialog.locator(".tabletop-font-of-magic__status").textContent(), "花 5 點術法點（5 → 0），生成 1 個三環法術位（臨時，長休後消散）。這是附贈動作。");
+    assert.deepEqual(await page.evaluate(() => [collectStateObject().createdSpellSlots, collectStateObject().__spellSlotsUsed]),
+      [{ "3": { count: 1, used: 0 } }, { "1": 3, "2": 3 }], "converting checks a slot; creating for a full ring adds a temporary slot");
+    assert.equal((await rows())[2][1], "法術位剩 3/3＋臨時 1・先用臨時的・換後 3/7 點", "the temporary slot is listed and used first");
+    // 會超過上限：確認視窗，取消就不動。
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 2, 7));
+    await dialog.getByRole("button", { name: "完成" }).click();
+    await page.waitForFunction(() => document.querySelector(".tabletop-font-of-magic-control .tabletop-action-resource-status")?.textContent === "術法點 剩餘 5/7");
+    await page.waitForFunction(() => document.activeElement?.textContent === "轉換", null, { timeout: 3000 }).catch(() => assert.fail("focus returns to the convert button"));
+    await control.locator("button").click();
+    await dialog.waitFor();
+    await dialog.locator('[data-font-of-magic="points-3"]').click();
+    const confirm = page.locator('.app-dialog[aria-hidden="false"]').last();
+    await confirm.getByRole("button", { name: "取消" }).waitFor();
+    assert.deepEqual([await confirm.locator(".app-dialog__header h2").textContent(),
+      await confirm.locator(".tabletop-font-of-magic-confirm > p").allTextContents(),
+      (await confirm.locator(".tabletop-font-of-magic-confirm__warning").innerText()).split("\n").map(line => line.trim()).filter(Boolean)],
+    ["三環法術位換點數", ["三環法術位 −1", "術法點 5 → 7（滿了，浪費 1 點）"],
+      ["⚠ 規則寫『術法點不能超過上限』，這句有兩種讀法：", "可以轉，多的點數作廢", "不能轉", "每一桌的判法都不同，按鈕轉換之前，先詢問你的 DM。"]],
+    "the confirmation lists the change on two lines, then the two readings of the rule");
+    await confirm.getByRole("button", { name: "取消" }).click();
+    assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("sorcerer-sorcery-points")), 2, "cancelling changes nothing");
+    await dialog.locator('[data-font-of-magic="points-3"]').click();
+    await page.locator('.app-dialog[aria-hidden="false"]').last().getByRole("button", { name: "轉換" }).click();
+    await page.waitForFunction(() => document.querySelector(".tabletop-font-of-magic__status")?.textContent.startsWith("用 1 個三環"));
+    assert.equal(await dialog.locator(".tabletop-font-of-magic__status").textContent(), "用 1 個三環法術位換 3 點術法點（5 → 7，上限），浪費 1 點。無需動作。");
+    assert.deepEqual(await page.evaluate(() => [collectStateObject().createdSpellSlots, TabletopMode.getBuiltInResourceSpent("sorcerer-sorcery-points")]),
+      [{ "3": { count: 1, used: 1 } }, 0], "the confirmed conversion uses the temporary slot and fills the pool");
+    await dialog.getByRole("button", { name: "完成" }).click();
+    // 跑團法術頁：虛線的臨時格與說明；勾選改的是臨時格的數量。
+    await page.evaluate(() => TabletopMode.setPanel("spells"));
+    const created = page.locator("#tabletop-spell-slots .tabletop-created-slot");
+    await created.waitFor();
+    assert.deepEqual([await created.count(), await created.isChecked(), await page.locator(".tabletop-created-slot-note").isVisible()], [1, true, true]);
+    await created.uncheck();
+    assert.deepEqual(await page.evaluate(() => collectStateObject().createdSpellSlots), { "3": { count: 1, used: 0 } }, "unticking the temporary slot frees it");
+    // 不是術士就沒有。
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); applyStateObject({ class: "wizard", level: "7", race: "human", background: "soldier" }); });
+    assert.equal(await page.evaluate(() => TabletopMode.getFontOfMagicContext().available), false, "other classes have no Font of Magic");
+    assert.deepEqual(errors, [], "font of magic dialog errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Font of Magic dialog: rows, reasons, overflow confirmation, temporary slots and messages passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -6505,6 +6594,7 @@ async function main() {
     await verifyUserSubclassResourceButtons(browser, url);
     await verifyUserSubclassOptionsTabletop(browser, url);
     await verifyUserClassOptionsTabletop(browser, url);
+    await verifyFontOfMagicDialog(browser, url);
     await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);

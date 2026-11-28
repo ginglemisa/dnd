@@ -812,7 +812,8 @@ function isWarlockInvocationAvailable(invocation) {
 }
 
 // 先決條件（規劃 21.21，和自訂魔能祈喚一致）：契術師、等級夠、先決祈喚（內容檔的 requires）勾著而且生效。
-// 不符合時不能勾；已勾的保留、標「先決條件不符・不生效」，不給法術、按鈕、專長格、效果與提示，不算數量，取消勾選就移除。
+// 等級不夠（含不是契術師）時不能勾；先決祈喚沒勾可以先勾（2026-11-28 修訂）。勾著但不符的保留、標「先決條件不符・不生效」，
+// 不給法術、按鈕、專長格、效果與提示，不算數量，取消勾選就移除；先決祈喚勾上就生效。
 function isWarlockInvocationPrereqMet(invocation, depth = 0) {
   if (!isWarlockInvocationAvailable(invocation)) return false;
   if (!invocation.requires) return true;
@@ -851,7 +852,7 @@ function getActiveBuiltinInvocationEffectSources() {
 
 const INVOCATION_PREREQ_TAG = "先決條件不符・不生效";
 
-// 卡片狀態：沒勾而且條件不符的停用；勾著但條件不符的保持可按（才能取消）並標示。不是契術師時取消勾選（換職業）。
+// 卡片狀態：沒勾而且等級不夠的停用；勾著但條件不符的保持可按（才能取消）並標示。不是契術師時取消勾選（換職業）。
 function syncWarlockInvocationStates() {
   const isWarlock = document.getElementById("class")?.value === "warlock";
   eldritchInvocations.forEach((invocation, index) => {
@@ -861,11 +862,13 @@ function syncWarlockInvocationStates() {
   eldritchInvocations.forEach((invocation, index) => {
     const inputs = getInvocationCheckboxInputs(index);
     const met = isWarlockInvocationPrereqMet(invocation);
-    inputs.forEach(input => { input.disabled = !met && !input.checked; });
+    // 可以勾＝職業與等級夠（先決祈喚沒勾也可以先勾）。
+    const checkable = isWarlockInvocationAvailable(invocation);
+    inputs.forEach(input => { input.disabled = !checkable && !input.checked; });
     const retained = !met && inputs.some(input => input.checked);
     const card = document.getElementById(getInvocationCheckboxId(index, 1))?.closest(".feature-choice-card");
     if (!card) return;
-    const unavailable = !met && !retained;
+    const unavailable = !checkable && !retained;
     card.classList.toggle("is-unavailable", unavailable);
     card.setAttribute("aria-disabled", String(unavailable));
     let tag = card.querySelector("[data-invocation-status]");
@@ -1044,8 +1047,8 @@ window.renderUserClassOptionViews = renderUserClassOptionViews;
 
 async function handleEldritchInvocationChange(el, event, output) {
   const invocation = eldritchInvocations.find(option => option.id === el.dataset.invocationId);
-  // 先決條件不符時不能勾；已勾著但不符的可以取消（往下照一般流程）。
-  if (el.checked && (!invocation || !isWarlockInvocationPrereqMet(invocation))) {
+  // 等級不夠時不能勾（先決祈喚沒勾可以先勾，勾了不生效）；已勾著但不符的可以取消（往下照一般流程）。
+  if (el.checked && (!invocation || !isWarlockInvocationAvailable(invocation))) {
     el.checked = false;
     syncWarlockInvocationStates();
     syncAgonizingBlastSelections();
@@ -1055,10 +1058,11 @@ async function handleEldritchInvocationChange(el, event, output) {
     return;
   }
 
-  if (el.checked) {
+  // 剛勾的這個不生效（先決祈喚沒勾）時不算數量、不檢查上限。
+  if (el.checked && isEffectiveInvocationInput(el)) {
     // 只算生效的勾選（剛勾的這個會讓依賴它的祈喚恢復生效，一起算）。
     const allowed = enforceCheckboxSelectionLimit(
-      Array.from(output.querySelectorAll("input[data-invocation-id]")).filter(input => input === el || isEffectiveInvocationInput(input)),
+      Array.from(output.querySelectorAll("input[data-invocation-id]")).filter(isEffectiveInvocationInput),
       Math.max(0, getWarlockInvocationSelectionLimit() - (event.isTrusted ? getUserClassOptionCountedCount("invocations") : 0)),
       el,
       "目前等級的魔能祈喚數量已達上限。",

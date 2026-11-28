@@ -1,7 +1,7 @@
 // 網站讀取的職業機制資料（class-content.generated.js 的 classRules）：內容檔去掉說明文字後的結構化資料，
 // 由 character-rules.js 等網站程式計算資源次數、法術位、特性表數值、跑團數值、選項與動作。
 "use strict";
-const { renderInline, tableValueText } = require("../content/markdown");
+const { renderInline, tableValueText, slotCreationRows } = require("../content/markdown");
 const { orderedSubclasses } = require("./render");
 const { getPickFields, getSpellChoiceKeys } = require("./load");
 const { equipmentRules } = require("./equipment");
@@ -26,6 +26,8 @@ function featureRules(feature, classDef) {
   if (rules.select) rules.select = { id: feature.select.id, choices: feature.select.choices };
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));
   if (rules.spellChoices) rules.spellChoices = { recover: "long", ...rules.spellChoices, keys: getSpellChoiceKeys(feature) };
+  // 生成法術位表：網站拿到結構化的列（tabletop-mode.js 的 getFontOfMagicContext 讀），表格本身只寫在能力文字。
+  if (rules.slotCreation) rules.slotCreation = slotCreationRows(feature, `${classDef.file} ${feature.id}`);
   return rules;
 }
 

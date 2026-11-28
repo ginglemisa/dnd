@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { ROOT, loadSkillAbilities, loadRollModeTargets, loadToolCatalog } = require("../content/site-sources");
 const { ContentError } = require("../content/errors");
-const { tableValueText } = require("../content/markdown");
+const { tableValueText, slotCreationRows } = require("../content/markdown");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
 // 公開內容包在前；私人內容包（gitignore）存在時一併載入。
@@ -256,6 +256,9 @@ function checkClass(classDef, errors) {
   // 依等級的文字值（values 的 byLevel）只能用在文字的 {名稱|…}，不可用於公式、次數。
   const textValues = new Set(Object.entries(classDef.values || {}).filter(([, value]) => value.byLevel || value.fromTable).map(([name]) => name));
   const allFeatures = [classDef, ...classDef.subclasses].flatMap(owner => owner.features);
+  allFeatures.filter(feature => feature.slotCreation).forEach(feature => {
+    try { slotCreationRows(feature, `${classDef.file} ${feature.id}`); } catch (error) { errors.push(error.message); }
+  });
   for (const [name, value] of Object.entries(classDef.values || {})) {
     if (value.fromTable) {
       try { tableValueText(allFeatures, value.fromTable, `${classDef.file} values.${name}`); } catch (error) { errors.push(error.message); }

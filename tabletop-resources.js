@@ -211,7 +211,7 @@
     return row;
   }
 
-  function createSpellSlotMirrors(label, canonicalInputs) {
+  function createSpellSlotMirrors(label, canonicalInputs, created = null) {
     const column = createElement(
       "div",
       "spell-slot-column tabletop-spell-slot-column"
@@ -219,7 +219,7 @@
     column.setAttribute("role", "group");
     column.setAttribute("aria-label", `${label}法術位，勾選表示已消耗`);
     // 直排時勾選框一列排幾個，由樣式依數量決定（css/tabletop.css）。
-    column.dataset.slotBoxes = String(canonicalInputs.length);
+    column.dataset.slotBoxes = String(canonicalInputs.length + (created?.count || 0));
     column.appendChild(createElement("span", "spell-slot-label", label));
 
     canonicalInputs.forEach((canonical, index) => {
@@ -235,6 +235,23 @@
       });
       column.appendChild(mirror);
     });
+
+    // 魔力泉湧生成的臨時法術位（虛線框，接在原本的格子後面；勾了幾格存在跑團狀態，長休後消散）。
+    if (created) {
+      const boxes = Array.from({ length: created.count }, (_, index) => {
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.className = "tabletop-created-slot";
+        box.checked = index < created.used;
+        box.dataset.stateTransient = "true";
+        box.setAttribute("aria-label", `${label}臨時法術位 ${index + 1}/${created.count}（魔力泉湧生成，長休後消散），勾選表示已消耗`);
+        box.addEventListener("change", () => {
+          globalScope.TabletopMode?.setCreatedSpellSlotUsed?.(created.level, boxes.filter(item => item.checked).length);
+        });
+        column.appendChild(box);
+        return box;
+      });
+    }
 
     return column;
   }
@@ -356,6 +373,11 @@
         summary.appendChild(createElement("li", "", "清空臨時 HP，結束法術專注。"));
         if (context.specs.some(spec => spec.key === "druid-wild-shape")) {
           summary.appendChild(createElement("li", "", "結束荒野形態與荒野夥伴。"));
+        }
+        const createdSlots = globalScope.TabletopMode?.getCreatedSpellSlots?.() || [];
+        if (createdSlots.length) {
+          const ringNames = ["", "一環", "二環", "三環", "四環", "五環"];
+          summary.appendChild(createElement("li", "", `魔力泉湧生成的臨時法術位消散（${createdSlots.map(entry => `${ringNames[entry.level]} ${entry.count} 個`).join("、")}）。`));
         }
         const divineLockout = globalScope.TabletopMode?.getDivineInterventionLockout?.() || 0;
         if (divineLockout > 1) summary.appendChild(createElement("li", "", `神聖干預：高等神聖干預還要等 ${divineLockout} 次長休，這次長休不恢復（之後剩 ${divineLockout - 1} 次）。`));
@@ -742,17 +764,30 @@
       const canonicalInputs = Array.from(row.querySelectorAll('input[type="checkbox"][id]'))
         .filter(input => !input.disabled && !input.hidden && input.style.display !== "none");
       return canonicalInputs.length ? [{
+        ring,
         label: `${name}環`,
         note: "勾選表示已消耗。",
         canonicalInputs
       }] : [];
     });
+    // 魔力泉湧生成的臨時法術位：只在那一環有法術位列時顯示（沒有時留到長休清掉）。
+    const created = new Map((globalScope.TabletopMode?.getCreatedSpellSlots?.() || []).map(entry => [entry.level, entry]));
     // 欄數由樣式依環數決定（css/tabletop.css 的 data-slot-count）。
     target.dataset.slotCount = String(groups.length);
     target.replaceChildren(...groups.map(group => createSpellSlotMirrors(
       group.label,
-      group.canonicalInputs
+      group.canonicalInputs,
+      created.get(group.ring) || null
     )));
+    let note = target.parentElement?.querySelector(".tabletop-created-slot-note");
+    const hasCreated = groups.some(group => created.has(group.ring));
+    if (hasCreated && !note && target.parentElement) {
+      note = createElement("p", "tabletop-created-slot-note");
+      note.append(createElement("span", "tabletop-created-slot-note__sample"), "虛線格是魔力泉湧生成的臨時法術位，勾選表示已消耗，長休後消散。");
+      note.firstChild.setAttribute("aria-hidden", "true");
+      target.after(note);
+    }
+    if (note) note.hidden = !hasCreated;
     return groups.length;
   }
 

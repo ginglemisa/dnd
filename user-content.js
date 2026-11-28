@@ -5013,7 +5013,7 @@
 
   /**
    * 跑團顯示子職能力的說明或摘要（action-panel.js 讀 classTabletopText 時遇到 data-user-text）：
-   * 給予選的值填入這項能力選的值，{感知} 這類名稱數值填空（角色目前的數值）；回傳純文字（清單項目以「- 」開頭，段落換行）。
+   * 給予選的值填入這項能力選的值，{感知} 這類名稱數值填空（角色目前的數值）；回傳純文字（清單項目以 ActionPanel.LIST_BULLET 開頭，段落換行）。
    */
   // 選項清單（4c）：說明後面接生效的選項。總覽（overview: true，一句話提醒）：單選組接選項說明（標題由 getSubclassFeatureLabel 接選項名稱），
   // 從清單選 N 項只接名稱；按鈕說明：「已選：」清單列出每個選項的名稱與說明。
@@ -5023,13 +5023,14 @@
     const context = contextForSubclass(found?.subclass);
     const values = getUserTextValues(context);
     const filled = substituteUserText(fillGrantNames(String(text ?? ""), found?.feature.grants, [picks]), values, context);
-    const lines = textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? "- " : ""}${plainInline(block.text)}`);
+    const bullet = globalScope.ActionPanel.LIST_BULLET;
+    const lines = textBlocks(filled).filter(block => block.kind !== "spacer").map(block => `${block.kind === "item" ? bullet : ""}${plainInline(block.text)}`);
     const chosen = found?.feature.optionSet
       ? effectiveSubclassOptions(subclassOptionState(found.subclass, found.feature, featureId, characterClassLevel(found.subclass.class))) : [];
     if (chosen.length) {
       if (overview && found.feature.optionSet.mode === "single") lines.push(plainTextOf(optionFillText(chosen[0].item, values, context)));
       else if (overview) lines.push(`已選：${chosen.map(entry => entry.item.name).join("、")}。`);
-      else lines.push("", "已選：", ...chosen.map(entry => `- ${entry.item.name}：${plainTextOf(optionFillText(entry.item, values, context))}`));
+      else lines.push("", "已選：", ...chosen.map(entry => `${bullet}${entry.item.name}：${plainTextOf(optionFillText(entry.item, values, context))}`));
     }
     return lines.join("\n");
   }
@@ -6912,11 +6913,15 @@
     return level >= CLASS_OPTION_KINDS.metamagic.minLevel ? globalScope.getMetamagicSelectionLimit?.(level) || 0 : 0;
   }
 
+  // 先決條件的等級：不夠時不能勾（需要的祈喚沒勾可以先勾，勾了不生效；2026-11-28 修訂）。
+  function classOptionLevelMet(option, level) {
+    return !option.prereq?.level || (level || 0) >= option.prereq.level;
+  }
   // 先決條件：契術師等級、需要另一個祈喚（內建看職業頁的勾選；自訂看是否勾著而且它自己的條件也成立，最多往下看 4 層）。
   function classOptionPrereqMet(option, level, depth = 0) {
     const prereq = option.prereq;
     if (!prereq) return true;
-    if (prereq.level && (level || 0) < prereq.level) return false;
+    if (!classOptionLevelMet(option, level)) return false;
     if (!prereq.invocation) return true;
     if (isUserClassOptionId(prereq.invocation)) {
       const other = classOptionById(prereq.invocation);
@@ -6980,7 +6985,8 @@
     return { selected: listState.builtin + listState.counted, limit: listState.limit, user: listState.counted, effective: listState.effective.length };
   }
 
-  // 勾選或取消一個自訂選項（職業頁的勾選框）；勾的時候檢查職業等級、先決條件與數量（內建＋自訂）。回傳是否接受。
+  // 勾選或取消一個自訂選項（職業頁的勾選框）；勾的時候檢查職業等級、先決條件的等級與數量（內建＋自訂）。
+  // 需要的祈喚沒勾時可以勾（不生效、不算數量，所以不檢查上限）。回傳是否接受。
   function setClassOptionChecked(listKey, id, checked, { notify = true } = {}) {
     const list = classOptionPicks[listKey] || [];
     if (!checked) {
@@ -6992,8 +6998,8 @@
     const option = classOptionById(id);
     const kind = CLASS_OPTION_LISTS[listKey];
     const listState = classOptionListState(listKey);
-    if (!option || option.kind !== kind || listState.level < CLASS_OPTION_KINDS[kind].minLevel || !classOptionPrereqMet(option, listState.level)) return false;
-    if (listState.builtin + listState.effective.length >= listState.limit) {
+    if (!option || option.kind !== kind || listState.level < CLASS_OPTION_KINDS[kind].minLevel || !classOptionLevelMet(option, listState.level)) return false;
+    if (classOptionPrereqMet(option, listState.level) && listState.builtin + listState.effective.length >= listState.limit) {
       if (notify) globalScope.AppDialog?.notify(listKey === "invocations" ? "目前等級的魔能祈喚數量已達上限。" : `超魔法目前最多只能勾選 ${listState.limit} 個喔！`, { tone: "info" });
       return false;
     }
@@ -7068,9 +7074,9 @@
       const article = element("article", `feature-choice-card feature-choice-card--${kind === "invocation" ? "invocation" : "metamagic"} user-class-option-card`);
       article.dataset.userClassOptionCard = entry?.id || option.id;
       const checked = Boolean(entry);
-      const available = option ? listState.level >= CLASS_OPTION_KINDS[kind].minLevel && classOptionPrereqMet(option, listState.level) : true;
+      const available = option ? listState.level >= CLASS_OPTION_KINDS[kind].minLevel && classOptionLevelMet(option, listState.level) : true;
       const input = checkbox(entry?.id || option.id, checked, option ? `選擇 ${option.name}` : `找不到的自訂${label}`);
-      // 勾著的不停用（可以取消）；沒勾的在條件不符或數量已滿時停用（數量滿了照內建：可以先取消一個再勾）。
+      // 勾著的不停用（可以取消）；沒勾的在職業等級或先決條件的等級不夠時停用（需要的祈喚沒勾可以先勾；數量滿了照內建：勾的時候擋）。
       input.disabled = !checked && !available;
       if (!checked && !available) {
         article.classList.add("is-unavailable");

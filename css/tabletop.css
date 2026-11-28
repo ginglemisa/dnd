@@ -4472,3 +4472,25 @@ html.app-dialog-open {
   }
 }
 
+
+/* 魔力泉湧生成的臨時法術位：虛線框，接在那一環原本的格子後面；有臨時格時法術位下方多一行說明。 */
+.tabletop-spell-slot-grid input.tabletop-created-slot {
+  outline: 2px dashed var(--accent);
+  outline-offset: 1px;
+}
+
+.tabletop-created-slot-note {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.tabletop-created-slot-note__sample {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  border: 2px dashed var(--accent);
+  border-radius: 3px;
+  vertical-align: -1px;
+}

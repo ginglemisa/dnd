@@ -434,7 +434,11 @@
     };
   }
 
-  // 職業描述段落轉為跑團純文字：忽略原始碼縮排，區塊之間空一行，清單項目以「- 」開頭並連續排列。
+  // 跑團純文字說明的清單符號（全站共用一個：ActionPanel.LIST_BULLET；user-content.js 的子職說明產生、tabletop-druid.js 讀回排成清單）。
+  // 使用者在編輯視窗輸入的「- 」寫法不變，只改顯示。不用「・」（同一張卡片裡是分隔符號）。
+  const LIST_BULLET = "• ";
+
+  // 職業描述段落轉為跑團純文字：忽略原始碼縮排，區塊之間空一行，清單項目以清單符號開頭並連續排列。
   const CLASS_DESCRIPTION_SKIPPED = "table, input, button, select, label, [hidden], .is-hidden, script, style";
   const CLASS_DESCRIPTION_BLOCKS = new Set(["P", "DIV", "SECTION", "UL", "OL", "H4", "H5", "H6", "BLOCKQUOTE", "DETAILS", "SUMMARY"]);
 
@@ -444,7 +448,7 @@
     let inListItem = false;
     const flush = () => {
       const line = text.replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").trim();
-      if (line) lines.push({ line: inListItem ? `- ${line}` : line, listItem: inListItem });
+      if (line) lines.push({ line: inListItem ? `${LIST_BULLET}${line}` : line, listItem: inListItem });
       text = "";
     };
     const walk = node => {
@@ -504,7 +508,13 @@
     } catch (error) {
       value = null;
     }
-    if (value !== null && String(value).trim()) element.textContent = String(value);
+    if (value === null || !String(value).trim()) return;
+    // 數值文字裡的換行（例如術士生成法術位一環一行，fromTable 的 join 是換行）換成 <br>，轉純文字時才留得住。
+    element.replaceChildren();
+    String(value).split("\n").forEach((line, index) => {
+      if (index) element.appendChild(document.createElement("br"));
+      element.appendChild(document.createTextNode(line));
+    });
   }
 
   function getTabletopBlockText(block, className, { overview = false } = {}) {
@@ -543,7 +553,7 @@
     if (!block) return "";
     return getTabletopBlockText(block, className, { overview: true })
       .split("\n")
-      .map(line => line.replace(/^- /u, "").trim())
+      .map(line => (line.startsWith(LIST_BULLET) ? line.slice(LIST_BULLET.length) : line).trim())
       .filter(Boolean)
       .join("");
   }
@@ -929,6 +939,7 @@ function getModeOptions(mode) {
       return Object.freeze({ ...FEATURE_SOURCE_LABELS });
     },
     getButtonLabel,
+    LIST_BULLET,
     getClassDescription: getClassActionDescription,
     getClassOverviewDescription,
     getClassDescriptionIssues,

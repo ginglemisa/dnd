@@ -9125,9 +9125,9 @@ function userClassOptionContent() {
 }
 
 // 資料：作品格式與上限（40 個、種類專屬欄位、只收固定給予、先決條件、給予法術、消耗 1～5）；勾選存在 __userClassOptions（autosave、JSON、分享都帶，
-// 分享只帶用到的作品與先決條件指到的）；職業頁的卡片是鏡像（data-state-transient）、接在內建後面、和內建一起算上限；先決條件不符不能勾；
+// 分享只帶用到的作品與先決條件指到的）；職業頁的卡片是鏡像（data-state-transient）、接在內建後面、和內建一起算上限；等級不夠不能勾、需要的祈喚沒勾可以先勾（不生效）；
 // 找不到的作品保留並提醒；數量變少時最後勾的標「超過數量」；「從 JSON 檔加入」和內建同名時加編號；刪除作品清掉目前角色的勾選；PDF 印名稱。
-// 內建魔能祈喚（4d-1，規劃 21.21）：先決條件和自訂祈喚一致（等級不夠、先決祈喚沒勾都不能勾；已勾但不符的保留並標示、不生效、不算數量，
+// 內建魔能祈喚（4d-1，規劃 21.21）：先決條件和自訂祈喚一致（等級不夠不能勾、先決祈喚沒勾可以先勾（2026-11-28 修訂）；勾著但不符的保留並標示、不生效、不算數量，
 // 連鎖照算，autosave 讀回照樣保留），內容檔的給予接進效果來源（魔鬼視界黑暗視覺、魔能意志專注優勢、深海饋贈游泳）與跑團提示。
 async function verifyBuiltinInvocationPrereqs(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
@@ -9151,21 +9151,28 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     }, id);
     const count = () => page.locator("#invocation-choice-count").textContent();
     await openInvocations();
-    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
-      "an invocation needing Pact of the Blade cannot be picked without it");
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: false, tag: "", unavailable: false, effective: false },
+      "an invocation needing Pact of the Blade can be picked before it");
+    assert.deepEqual(await status("warlock-devouring-blade"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
+      "an invocation above the warlock level still cannot be picked");
+    await pick("warlock-eldritch-smite").check();
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
+      "picked before Pact of the Blade it is marked and not in effect");
+    assert.match(await count(), /已選 0／5/, "an invocation picked before its prerequisite does not count");
     await pick("warlock-pact-of-the-blade").check();
-    assert.equal(await pick("warlock-eldritch-smite").isEnabled(), true, "picking Pact of the Blade unlocks Eldritch Smite");
-    for (const id of ["warlock-eldritch-smite", "warlock-devils-sight", "warlock-eldritch-mind", "warlock-gift-of-the-depths"]) await pick(id).check();
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: true, disabled: false, tag: "", unavailable: false, effective: true },
+      "picking Pact of the Blade afterwards puts Eldritch Smite in effect");
+    for (const id of ["warlock-devils-sight", "warlock-eldritch-mind", "warlock-gift-of-the-depths"]) await pick(id).check();
     assert.match(await count(), /已選 5／5/);
     await pick("warlock-pact-of-the-blade").uncheck();
     assert.deepEqual(await status("warlock-eldritch-smite"), { checked: true, disabled: false, tag: "先決條件不符・不生效", unavailable: false, effective: false },
       "a picked invocation whose prerequisite is lost stays checked, marked and ineffective");
-    assert.deepEqual(await status("warlock-thirsting-blade"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false });
+    assert.deepEqual(await status("warlock-thirsting-blade"), { checked: false, disabled: false, tag: "", unavailable: false, effective: false });
     assert.match(await count(), /已選 3／5/, "an ineffective invocation does not count toward the limit");
     assert.equal(await modal.locator("#warlock-invocation-summary").textContent().then(text => text.includes("魔能斬擊")), false,
       "the picked summary lists only effective invocations");
     await pick("warlock-eldritch-smite").uncheck();
-    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: true, tag: "", unavailable: true, effective: false },
+    assert.deepEqual(await status("warlock-eldritch-smite"), { checked: false, disabled: false, tag: "", unavailable: false, effective: false },
       "unchecking an ineffective invocation removes it");
     // 連鎖：取消饑渴魔刃 → 饕餮魔刃不生效。
     await page.keyboard.press("Escape");
@@ -9211,6 +9218,60 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
     await page.waitForFunction(() => document.body.innerText.includes("斥力魔爆："));
     await page.evaluate(() => TabletopMode.setMode("sheet"));
+  } finally {
+    await page.close();
+  }
+}
+
+// 魔力泉湧的臨時法術位（4d-2，規劃 21.22）：跑團狀態 createdSpellSlots，autosave、JSON 帶，分享不帶；沒有時省略；
+// 匯入預檢只收 1～5 環、整數、count 1～20、used 0～count，不合格整份拒絕。分享頁照樣可以轉換，只在頁面記憶體。
+async function verifyFontOfMagicSaves(browser, url) {
+  const page = await newUiPage(browser);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.TabletopMode && typeof applyStateObject === "function");
+    assert.equal(await page.evaluate(() => {
+      applyStateObject({ class: "sorcerer", level: "7", race: "human", background: "soldier", cha: "16" });
+      return Object.hasOwn(collectStateObject(), "createdSpellSlots");
+    }), false, "without temporary slots the field is omitted");
+    await page.evaluate(() => {
+      TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 0, 7);
+      TabletopMode.createSpellSlotFromPoints(3);
+      saveAllFields();
+    });
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "sorcerer" && window.TabletopMode);
+    assert.deepEqual(await page.evaluate(() => collectStateObject().createdSpellSlots), { "3": { count: 1, used: 0 } }, "autosave keeps the temporary slots");
+    assert.deepEqual(await page.evaluate(() => {
+      const json = JSON.parse(collectJsonExportText().text);
+      const data = migrateCharacterState(validateCharacterState(json));
+      TabletopMode.applyState({});
+      applyStateObject(data);
+      return [json.createdSpellSlots, collectStateObject().createdSpellSlots, json.__saveVersion];
+    }), [{ "3": { count: 1, used: 0 } }, { "3": { count: 1, used: 0 } }, 5], "JSON carries the temporary slots without a new save version");
+    assert.deepEqual(await page.evaluate(() => [
+      "x", [], { "6": { count: 1, used: 0 } }, { "0": { count: 1, used: 0 } }, { "3": { count: 0, used: 0 } }, { "3": { count: 21, used: 0 } },
+      { "3": { count: 1, used: 2 } }, { "3": { count: 1.5, used: 0 } }, { "3": { count: 1, used: 0, extra: 1 } }, { "3": [1] }
+    ].map(value => {
+      try { validateCharacterState({ class: "sorcerer", createdSpellSlots: value }); return "accepted"; } catch (error) { return error.message; }
+    })), Array(10).fill("魔力泉湧的臨時法術位格式不正確"), "the import precheck rejects malformed temporary slots");
+    assert.equal(await page.evaluate(() => { validateCharacterState({ class: "sorcerer", createdSpellSlots: {} }); validateCharacterState({ class: "sorcerer", createdSpellSlots: { "5": { count: 20, used: 20 } } }); return true; }), true);
+    const hash = await page.evaluate(async () => {
+      if (Object.hasOwn(collectShareState(), "createdSpellSlots")) throw new Error("share state carries temporary slots");
+      return encodeStateToHash(collectShareState());
+    });
+    const shared = await newUiPage(browser);
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
+      await shared.goto(sharedUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "sorcerer");
+      assert.deepEqual(await shared.evaluate(() => {
+        const before = Object.hasOwn(collectStateObject(), "createdSpellSlots");
+        TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 0, 7);
+        const result = TabletopMode.createSpellSlotFromPoints(2);
+        return [before, result.ok, collectStateObject().createdSpellSlots, JSON.parse(localStorage.getItem("dndchar_autosave_v1") || "{}").createdSpellSlots];
+      }), [false, true, { "2": { count: 1, used: 0 } }, undefined], "the share page converts in page memory and never writes the viewer's save");
+    } finally { await shared.close(); }
   } finally {
     await page.close();
   }
@@ -9314,8 +9375,13 @@ async function verifyUserClassOptions(browser, url) {
     const deleted = await sheet();
     assert.deepEqual([deleted.saved, deleted.cards.find(card => card[0] === "鏽痕連鎖")], [{ invocations: ["user-co-rustlink"] }, ["鏽痕連鎖", true, false, "true"]],
       "deleting a work clears the current pick and leaves dependents unmet");
-    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card] .user-subclass-option__tag"), tag => tag.textContent)),
-      ["先決條件不符・不生效"], "the dependent is marked as not in effect");
+    const customTags = () => page.evaluate(() => Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card] .user-subclass-option__tag"), tag => tag.textContent));
+    assert.deepEqual(await customTags(), ["先決條件不符・不生效"], "the dependent is marked as not in effect");
+    // 需要的祈喚沒勾時也可以勾（2026-11-28 修訂）：勾了標示、不生效。
+    await toggle("user-co-rustlink");
+    await toggle("user-co-rustlink");
+    assert.deepEqual([(await sheet()).saved, await customTags()], [{ invocations: ["user-co-rustlink"] }, ["先決條件不符・不生效"]],
+      "a custom invocation whose required invocation is not picked can still be picked, marked as not in effect");
     // 超過數量：術士 5 級上限 2，內建已勾 2 個（內建排在前面），自訂的保留並標「超過數量・不生效」、提醒取消。
     await page.evaluate(() => { applyStateObject({ class: "sorcerer", level: "5", race: "human", background: "soldier", cha: "16",
       "metamagic-option-1": true, "metamagic-option-6": true, __userClassOptions: { metamagic: ["user-co-rustcorr"] } }); });
@@ -12453,7 +12519,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
