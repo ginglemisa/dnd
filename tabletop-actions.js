@@ -1514,8 +1514,14 @@
 
     output.replaceChildren(...items.map(item => {
       const article = createElement("article", `tabletop-metamagic-option${item.custom ? " tabletop-metamagic-option--custom" : ""}`);
-      article.appendChild(createElement("strong", "", item.name));
-      if (item.custom) article.appendChild(createElement("span", "content-user-tag", "自訂"));
+      if (item.custom) {
+        // 名稱和「自訂」同一行（放不下時換行）。
+        const title = createElement("div", "tabletop-metamagic-option__title");
+        title.append(createElement("strong", "", item.name), createElement("span", "content-user-tag", "自訂"));
+        article.appendChild(title);
+      } else {
+        article.appendChild(createElement("strong", "", item.name));
+      }
       article.appendChild(item.body);
       if (item.cost) article.appendChild(createMetamagicUseControl(item));
       return article;

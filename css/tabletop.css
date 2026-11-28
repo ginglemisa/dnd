@@ -2251,8 +2251,7 @@ button.user-name-chip {
 }
 
 .feature-choice-card__heading .content-user-tag,
-.selection-summary-head .content-user-tag,
-.tabletop-metamagic-option .content-user-tag {
+.selection-summary-head .content-user-tag {
   margin-left: 0.4rem;
 }
 
@@ -3619,6 +3618,24 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   display: block;
   margin-bottom: 0.3rem;
   color: var(--text-heading);
+}
+
+.tabletop-metamagic-option__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.4rem;
+  margin-bottom: 0.3rem;
+}
+
+.tabletop-metamagic-option__title strong {
+  min-width: 0;
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-metamagic-option__title .content-user-tag {
+  margin-left: 0;
 }
 
 .tabletop-metamagic-option p {
