@@ -9262,6 +9262,60 @@ async function verifyUserClassOptionsShare(browser, url) {
   }
 }
 
+// 版面：手機 375 的角色能力「超魔」頁，長名稱（12 個中文字、12 個英文字母）的自訂超魔法卡不超出卡片（標題列換行，消耗換到下一行）；
+// 桌機 1280 時短名稱的自訂卡和內建卡一樣是一行標題。量之前先等位置穩定（動畫跑完、連續兩幀相同）。
+async function verifyUserClassOptionCardLayout(browser, url) {
+  const stableRects = (locator, selector) => locator.evaluate(async (root, selector) => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    await Promise.all(root.getAnimations({ subtree: true }).filter(animation => Number.isFinite(animation.effect?.getComputedTiming?.().endTime))
+      .map(animation => animation.finished.catch(() => {})));
+    const read = () => JSON.stringify([root, ...root.querySelectorAll(selector)].map(element => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, right: box.right, height: box.height };
+    }));
+    let previous = read();
+    for (let index = 0; index < 120; index += 1) {
+      await frame();
+      const current = read();
+      if (current === previous) return JSON.parse(current);
+      previous = current;
+    }
+    return JSON.parse(previous);
+  }, selector);
+  const content = { version: 1, feats: [], classOptions: [
+    { id: "user-co-longzhzh", kind: "metamagic", name: "鏽蝕鏽蝕鏽蝕鏽蝕鏽蝕鏽", text: "目標 AC 減 1。", cost: 2 },
+    { id: "user-co-longenen", kind: "metamagic", name: "ABCDEFGHIJKL", text: "Long name.", cost: 1 },
+    { id: "user-co-shortmm1", kind: "metamagic", name: "鏽蝕法術", text: "短名稱。", cost: 1 }
+  ] };
+  for (const width of [375, 1280]) {
+    const page = await newUiPage(browser, { viewport: { width, height: width < 500 ? 812 : 900 }, reducedMotion: "reduce" });
+    try {
+      await page.goto(url);
+      await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+      await page.evaluate(content => {
+        applyCharacterWithLibrary({ class: "sorcerer", level: "5", race: "human", background: "soldier", cha: "16", __userContent: content,
+          __userClassOptions: { metamagic: ["user-co-longzhzh"] } });
+        openCharacterFeatures("metamagic");
+      }, content);
+      const card = id => page.locator(`#metamagicOptions [data-user-class-option-card="${id}"]`);
+      await card("user-co-longzhzh").scrollIntoViewIfNeeded();
+      if (width < 500) {
+        for (const id of ["user-co-longzhzh", "user-co-longenen"]) {
+          const [box, ...parts] = await stableRects(card(id), ".feature-choice-card__heading, .feature-choice-card__heading > *, .feature-choice-card__body, .feature-choice-card__body p");
+          assert(parts.every(part => part.right <= box.right + 0.5 && part.left >= box.left - 0.5),
+            `${width}px: a long-named custom metamagic card keeps its heading and body inside the card (${id}: card ${box.left}-${box.right}, parts up to ${Math.max(...parts.map(part => part.right))})`);
+        }
+      } else {
+        const [, builtinHeading] = await stableRects(page.locator("#metamagicOptions .feature-choice-card--metamagic:not(.user-class-option-card)").first(), ".feature-choice-card__heading");
+        const [, customHeading] = await stableRects(card("user-co-shortmm1"), ".feature-choice-card__heading");
+        assert(Math.abs(customHeading.height - builtinHeading.height) < 1, `${width}px: a short custom card has a one-line heading like the built-in cards (${customHeading.height} vs ${builtinHeading.height})`);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+}
+
 // 編輯視窗：總覽的職業選項組（兩個「＋新增」）；魔能祈喚（先決條件、給予法術、只收固定給予、跑團按鈕）與超魔法（消耗、骰式）存回內容庫；
 // 和內建同名時擋下；所有控制項標 data-state-transient。
 async function verifyUserClassOptionEditor(browser, url) {
@@ -12333,6 +12387,7 @@ async function main() {
       await verifyUserSubclassResourceEditor(browser, url);
       await verifyUserSubclassOptionEditor(browser, url);
       await verifyUserClassOptionEditor(browser, url);
+      await verifyUserClassOptionCardLayout(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);

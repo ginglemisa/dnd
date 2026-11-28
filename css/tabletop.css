@@ -2260,6 +2260,20 @@ button.user-name-chip {
   margin-left: 0.4rem;
 }
 
+/* 自訂卡片的名稱可以到 12 字（內建的短）：標題列放不下時名稱折行、「自訂」與狀態小標、超魔法的消耗換到下一行，
+   不撐出卡片（手機 375 的超魔法卡）；放得下時外觀同內建。內建卡片不受影響。 */
+.user-class-option-card .feature-choice-card__heading {
+  flex-wrap: wrap;
+  row-gap: 0.2rem;
+  min-width: 0;
+}
+
+.user-class-option-card .feature-choice-card__heading > strong {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .feature-choice-count {
   margin-left: 0.6rem;
   color: var(--text-muted);
