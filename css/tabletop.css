@@ -1221,21 +1221,27 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   font-weight: 850;
 }
 
+/* 長標籤在窄螢幕折行時，勾選框對齊第一行：上下留白把一行字放在 2rem 的正中間、勾選框對齊那一行的中線，
+   所以單行時和原本置中的樣子一樣。 */
 .user-content-choice {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.4rem;
+  box-sizing: border-box;
   min-height: 2rem;
+  padding-block: max(0px, calc((2rem - 1.4em) / 2));
   color: var(--text);
   font-size: var(--fs-sm);
   font-weight: 700;
+  line-height: 1.4;
 }
 
 .user-content-choice input {
   flex: 0 0 auto;
   width: 1.15rem;
   height: 1.15rem;
-  margin: 0;
+  margin: calc((1.4em - 1.15rem) / 2) 0 0;
+  font-size: inherit;
 }
 
 /* 單選鈕或勾選框後面接同一行的附屬控制項（「護甲訓練：［下拉］」「固定［數字］次」），放不下時換到下一行。 */
@@ -1247,9 +1253,11 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   min-width: 0;
 }
 
+/* 標籤不縮（同一行的下拉、數字框放不下時照舊換到下一行），但最寬是整行：比整行長的標籤在標籤裡折行，不撐開視窗。 */
 .user-content-choice-row > .user-content-choice {
   flex: 0 0 auto;
   width: auto;
+  max-width: 100%;
   margin: 0;
 }
 

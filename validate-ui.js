@@ -9045,8 +9045,16 @@ async function verifyUserSubclassResourceEditor(browser, url) {
         const rect = node.getBoundingClientRect();
         return Math.round((rect.top + rect.bottom) / 2);
       });
-      return [tops.length, new Set(tops).size, document.documentElement.scrollWidth <= window.innerWidth];
-    }), [5, 1, true], "on a phone the hint panels fit on one line");
+      // 長的勾選標籤（「這是補充段落…」「點數池：…」）在標籤裡折行，視窗內容不橫向捲動；勾選框對齊第一行。
+      const body = dialog.querySelector(".app-dialog__body");
+      const pool = dialog.querySelector('input[id^="user-sc-resource-pool-"]').closest(".user-content-choice");
+      const poolBox = pool.querySelector("input").getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(pool);
+      const firstLine = Array.from(range.getClientRects()).find(rect => rect.left >= poolBox.right - 1 && rect.width > 2);
+      return [tops.length, new Set(tops).size, document.documentElement.scrollWidth <= window.innerWidth, body.scrollWidth <= body.clientWidth,
+        Math.abs((poolBox.top + poolBox.bottom) / 2 - (firstLine.top + firstLine.bottom) / 2) <= 2];
+    }), [5, 1, true, true, true], "on a phone the hint panels fit on one line and long labels wrap inside the dialog");
     await editor.getByRole("button", { name: "取消" }).click();
     await editor.waitFor({ state: "detached" });
   } finally {
