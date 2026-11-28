@@ -803,6 +803,22 @@
     return row;
   }
 
+  // 轉換確認視窗的內文：「三環法術位 −1」／「術法點 5 → 7（滿了，浪費 1 點）」，會浪費時再接警示段落。
+  function createFontOfMagicConfirm(ring, context, row) {
+    const body = createElement("div", "tabletop-font-of-magic-confirm");
+    body.append(createElement("p", "", `${ring}法術位 −1`),
+      createElement("p", "", `${context.label} ${context.remaining} → ${row.after}${row.wasted ? `（滿了，浪費 ${row.wasted} 點）` : ""}`));
+    if (row.wasted) {
+      const warning = createElement("div", "tabletop-font-of-magic-confirm__warning");
+      const readings = createElement("ul");
+      readings.append(createElement("li", "", "可以轉，多的點數作廢"), createElement("li", "", "不能轉"));
+      warning.append(createElement("p", "", `⚠ 規則寫『${context.label}不能超過上限』，這句有兩種讀法：`), readings,
+        createElement("p", "", "每一桌的判法都不同，按鈕轉換之前，先詢問你的 DM。"));
+      body.appendChild(warning);
+    }
+    return body;
+  }
+
   function createFontOfMagicSection(title, actionLabel) {
     const section = createElement("section", "tabletop-font-of-magic__section");
     const heading = createElement("h3", "", title);
@@ -847,9 +863,9 @@
         createElement("small", "", `上限 ${context.maximum} 點（${context.className} ${context.level} 級）`));
       const intro = createElement("ul", "tabletop-font-of-magic__intro");
       intro.append(
-        createElement("li", "", `${context.label}：持有點數不能超過上限，長休後全部恢復。`),
-        createElement("li", "", `法術位 → ${context.label}（無需動作）：消耗 1 個法術位，得到等於環階的點數；超過上限的部分作廢（能不能轉請問 DM）。`),
-        createElement("li", "", `${context.label} → 法術位（附贈動作）：照下表扣點，最高 ${context.maxCreateLevel} 環；生成的法術位長休後消散，那一環都還沒用時多一格虛線的臨時法術位。`));
+        createElement("li", "", `${context.label}最多 ${context.maximum} 點，長休後回滿。`),
+        createElement("li", "", "法術位換點數：幾環換幾點，不用動作。"),
+        createElement("li", "", `點數換法術位：用附贈動作，照下表扣點，最高 ${context.maxCreateLevel} 環；換來的法術位長休後消失。`));
 
       const toPoints = createFontOfMagicSection(`法術位 → ${context.label}`, "無需動作");
       context.toPoints.forEach(row => {
@@ -864,10 +880,11 @@
             : [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點` }],
           warning: row.wasted ? "⚠ 點數滿了能不能轉，請問 DM" : "",
           onClick: button => run(button, async () => {
+            // 只有會浪費點數時先確認：前兩行是變化，空一行後整段警示（規則的兩種讀法，請先問 DM）。
             if (row.wasted) {
               const confirmed = await globalScope.AppDialog.showContent({
-                title: "轉換法術位", trigger: button, cancelLabel: "取消", confirmLabel: "轉換",
-                message: `消耗 1 個${ring}法術位，${context.label} ${context.remaining} → ${row.after}（上限），浪費 ${row.wasted} 點。⚠ 規則沒寫滿了能不能轉，請先問 DM。`
+                title: `${ring}法術位換點數`, trigger: button, cancelLabel: "取消", confirmLabel: "轉換",
+                content: createFontOfMagicConfirm(ring, context, row)
               });
               if (!confirmed) return null;
             }

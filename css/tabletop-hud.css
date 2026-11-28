@@ -2354,3 +2354,19 @@ button.tabletop-hint-row__toggle:focus-visible {
 .tabletop-font-of-magic__status.is-error {
   border-left-color: var(--danger);
 }
+
+/* 魔力泉湧的轉換確認視窗：前兩行是變化；會浪費點數時空一行接整段警示色。 */
+.tabletop-font-of-magic-confirm p {
+  margin: 0;
+}
+
+.tabletop-font-of-magic-confirm__warning {
+  margin-top: 1em;
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.tabletop-font-of-magic-confirm__warning ul {
+  margin: 2px 0;
+  padding-left: 1.4em;
+}

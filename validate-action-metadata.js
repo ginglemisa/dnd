@@ -6491,8 +6491,8 @@ async function verifyFontOfMagicDialog(browser, url) {
       ["三環", "術法點不夠（要 5 點，剩 4 點）", true],
       ["四環", "術法點不夠（要 6 點，剩 4 點）", true],
       ["五環", "術士 9 級起（目前 7 級）", true]], "each ring is one row with its reason when disabled");
-    assert.equal(await dialog.locator(".tabletop-font-of-magic__intro li").count(), 3, "three lines explain the rules");
-    assert.match(await dialog.locator(".tabletop-font-of-magic__intro").innerText(), /超過上限的部分作廢（能不能轉請問 DM）/u);
+    assert.deepEqual(await dialog.locator(".tabletop-font-of-magic__intro li").allTextContents(), ["術法點最多 7 點，長休後回滿。",
+      "法術位換點數：幾環換幾點，不用動作。", "點數換法術位：用附贈動作，照下表扣點，最高 5 環；換來的法術位長休後消失。"], "three short lines explain the rules");
     assert.equal(await dialog.locator(".tabletop-font-of-magic__main strong").textContent(), "浪費 1 點", "the wasted points are bold");
     await dialog.locator('[data-font-of-magic="points-1"]').click();
     assert.equal(await dialog.locator(".tabletop-font-of-magic__status").textContent(), "用 1 個一環法術位換 1 點術法點（4 → 5）。無需動作。");
@@ -6511,7 +6511,12 @@ async function verifyFontOfMagicDialog(browser, url) {
     await dialog.locator('[data-font-of-magic="points-3"]').click();
     const confirm = page.locator('.app-dialog[aria-hidden="false"]').last();
     await confirm.getByRole("button", { name: "取消" }).waitFor();
-    assert.equal((await confirm.locator(".app-dialog__body").textContent()).trim(), "消耗 1 個三環法術位，術法點 5 → 7（上限），浪費 1 點。⚠ 規則沒寫滿了能不能轉，請先問 DM。");
+    assert.deepEqual([await confirm.locator(".app-dialog__header h2").textContent(),
+      await confirm.locator(".tabletop-font-of-magic-confirm > p").allTextContents(),
+      (await confirm.locator(".tabletop-font-of-magic-confirm__warning").innerText()).split("\n").map(line => line.trim()).filter(Boolean)],
+    ["三環法術位換點數", ["三環法術位 −1", "術法點 5 → 7（滿了，浪費 1 點）"],
+      ["⚠ 規則寫『術法點不能超過上限』，這句有兩種讀法：", "可以轉，多的點數作廢", "不能轉", "每一桌的判法都不同，按鈕轉換之前，先詢問你的 DM。"]],
+    "the confirmation lists the change on two lines, then the two readings of the rule");
     await confirm.getByRole("button", { name: "取消" }).click();
     assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("sorcerer-sorcery-points")), 2, "cancelling changes nothing");
     await dialog.locator('[data-font-of-magic="points-3"]').click();
