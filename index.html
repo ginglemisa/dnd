@@ -117,7 +117,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261128-custom-language">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261128-merge-197">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261128-custom-race">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -146,13 +146,13 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261128-user-tag" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261128-font-of-magic" defer></script>
-  <script src="character-rules.js?v=20261128-user-tag" defer></script>
+  <script src="action-panel.js?v=20261128-custom-race" defer></script>
+  <script src="character-rules.js?v=20261128-custom-race" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261128-language-names" defer></script>
+  <script src="user-content.js?v=20261128-custom-race" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261128-font-of-magic" defer></script>
+  <script src="tabletop-mode.js?v=20261128-custom-race" defer></script>
   <script src="tabletop-druid.js?v=20261128-list-bullet" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-actions.js?v=20261128-user-tag" defer></script>
@@ -160,7 +160,7 @@
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261128-language-list" defer></script>
+  <script src="quick-build.js?v=20261128-custom-race" defer></script>
   <script src="spellbook.js?v=20261128-user-tag" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
@@ -1602,7 +1602,7 @@
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
   <script src="feat-ui.js?v=20261128-user-tag"></script>
   <script src="spell-sources.js?v=20261128-user-tag"></script>
-  <script src="class-features-ui.js?v=20261128-custom-language"></script>
+  <script src="class-features-ui.js?v=20261128-custom-race"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1840,9 +1840,64 @@ function syncCharacterSizeFromRace(savedSize = "") {
 window.setCharacterSize = setCharacterSize;
 window.getCharacterSize = () => characterSize;
 
+// 種族選單最後一組「自創種族」（自訂內容庫的種族，user-content.js 掛上後呼叫）：值是作品 ID（user-race-…），文字只寫名稱（分享頁加「(自創)」）。
+// 角色選的自訂種族找不到時保留原值，多一個停用的「找不到的自訂種族」並選著（規劃 15.5、21.24）；規則當成沒有種族（getRaceRules 是 null），
+// 改選別的種族時拿掉。固定選項（內建種族）照舊寫在 HTML，建置的種族選單檢查只讀它們。
+const MISSING_USER_RACE_LABEL = "找不到的自訂種族";
+function syncUserRaceOptions() {
+  const select = document.getElementById("race");
+  if (!select) return;
+  const value = select.value;
+  select.querySelectorAll('optgroup[data-user-content-group="race"], option[data-missing-race]').forEach(node => node.remove());
+  appendUserGroupedOptions(select, window.UserContent?.getRaceSelectOptions?.() || [], "race");
+  if (window.UserContent?.isUserRaceId?.(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserRaceOption(select, value);
+  select.value = value;
+  if (typeof renderCharacterFeaturePicker === "function") {
+    renderCharacterFeaturePicker();
+    syncCharacterFeaturePicker();
+  }
+}
+window.syncUserRaceOptions = syncUserRaceOptions;
+
+function addMissingUserRaceOption(select, value) {
+  const option = new Option(MISSING_USER_RACE_LABEL, value);
+  option.disabled = true;
+  option.dataset.missingRace = "true";
+  select.add(option);
+  return option;
+}
+
+// 讀檔時種族是找不到的自訂種族：保留原值（停用的選項選著），回傳 true；之後由呼叫端提示一次。
+let userRaceMissingOnRestore = false;
+function keepMissingUserRaceOption(select, value) {
+  if (select?.id !== "race" || !window.UserContent?.isUserRaceId?.(value) || Array.from(select.options).some(option => option.value === value && !option.dataset.missingRace)) return false;
+  if (!select.querySelector(`option[data-missing-race][value="${CSS.escape(value)}"]`)) addMissingUserRaceOption(select, value);
+  select.value = value;
+  userRaceMissingOnRestore = true;
+  return true;
+}
+
+// 自訂種族改了（新增、編輯、刪除、其他分頁）：選單、體型、種族頁、速度與提醒重算（同換種族，不觸發 change、不清次數用量）。
+function applyUserRaceChange() {
+  syncUserRaceOptions();
+  syncCharacterSizeFromRace();
+  updateRaceFeature();
+  updateRaceOptionVisibility();
+  updateSpeedDisplay();
+  updateSpellCastingStatsVisibility();
+  updateClassFeatureChoiceReminder();
+  window.TabletopMode?.refresh?.();
+}
+window.applyUserRaceChange = applyUserRaceChange;
+
 function bindCoreCharacterEvents() {
   bindEventById("class", "change", updateAutomaticInitiative);
-  bindEventById("race", "change", () => { syncCharacterSizeFromRace(); updateRaceFeature(); syncDerivedFeatRows(); updateRaceOptionVisibility(); updateSpeedDisplay(); syncOriginAndSubclassDerivedSpellRows(); updateSpellsByClassLevel(); updateBaseLanguageOptions(); });
+  bindEventById("race", "change", () => {
+    // 改選別的種族時拿掉「找不到的自訂種族」；換掉的自訂種族的次數用量清掉（21.24：自訂 → 矮人 → 自訂不殘留，玩家選照留）。
+    if (document.querySelector('#race option[data-missing-race]') && !document.getElementById("race").selectedOptions[0]?.dataset.missingRace) syncUserRaceOptions();
+    window.TabletopMode?.clearUserRaceResourceUsage?.(document.getElementById("race").value);
+    syncCharacterSizeFromRace(); updateRaceFeature(); syncDerivedFeatRows(); updateRaceOptionVisibility(); updateSpeedDisplay(); syncOriginAndSubclassDerivedSpellRows(); updateSpellsByClassLevel(); updateBaseLanguageOptions();
+  });
   bindEventById("character-size-select", "change", event => setCharacterSize(event.target.value));
   bindEventById("background", "change", event => { beginBackgroundChoiceTransition(event); window.CustomBackground?.handleSelection(autosaveSuspended); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition(); });
   bindEventById("custom-background-edit", "click", event => { void window.CustomBackground?.open(event.currentTarget); });
@@ -1893,7 +1948,8 @@ function updateRaceOptionVisibility() {
     row.classList.toggle("is-hidden", !isVisible);
     hasVisibleOptions ||= isVisible;
   });
-  document.getElementById("race-options-control")?.classList.toggle("is-hidden", !hasVisibleOptions);
+  // 體型選單（兩種體型可選的種族，例如自訂種族）也在這一列，沒有血統選單時也要打開。
+  document.getElementById("race-options-control")?.classList.toggle("is-hidden", !hasVisibleOptions && !canChooseCharacterSize(selectedRace));
   updateHighElfCantripVisibility();
 }
 
@@ -2017,8 +2073,9 @@ function updateSpeedDisplay() {
   const speedDisplay = document.getElementById("speed-display");
   if (!speedDisplay || !isAutomaticKeyStatsEnabled() || typeof window.calculateCharacterSpeed !== "function") return;
 
-  // 還沒選種族時留空（不是算不出來的「--」）。
-  if (!document.getElementById("race")?.value) {
+  // 還沒選種族時留空（不是算不出來的「--」）；找不到的自訂種族同「待選」。
+  const raceValue = document.getElementById("race")?.value || "";
+  if (!raceValue || !getRaceRules(raceValue)) {
     speedDisplay.value = "";
     return;
   }
@@ -2820,10 +2877,14 @@ function updateRaceFeature() {
   const value = document.getElementById("race").value;
   const output = document.getElementById("raceFeatures");
   const html = getRaceText(value)?.html;
-  output.innerHTML = html ? highlightSpellNamesInClassFeature(html, { skipClickableNames: ["黑暗視覺"] }) : '<div class="race-feature-line">請先選擇種族</div>';
+  // 自訂種族是玩家寫的文字：不把裡面的法術名稱變成連結（特質名稱可能和法術同名）。
+  const userRace = window.UserContent?.isUserRaceId?.(value) === true;
+  output.innerHTML = html ? (userRace ? html : highlightSpellNamesInClassFeature(html, { skipClickableNames: ["黑暗視覺"] })) : '<div class="race-feature-line">請先選擇種族</div>';
   enhanceRaceFeatureTables(output);
   hideUnselectedRaceOptions(output, value);
   renderRaceFeatChoice(previousRaceFeat);
+  // 自訂種族的特質：玩家選的下拉、找不到作品時的說明（user-content.js）。
+  window.UserContent?.decorateRaceFeatures?.(output);
 }
 
 function updateBackgroundFeature() {
@@ -7522,8 +7583,8 @@ function applyStateObjectNow(data) {
         el.checked = !!data[id];
       } else {
         if (el.tagName === "SELECT" && el.closest("#feats-area")) restoreFeatSelectValue(el, data[id]);
-        // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項。
-        else if (!keepMissingCustomSpellOption(el, data[id])) el.value = data[id];
+        // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項；找不到的自訂種族同樣保留。
+        else if (!keepMissingCustomSpellOption(el, data[id]) && !keepMissingUserRaceOption(el, data[id])) el.value = data[id];
       }
       el.dispatchEvent(new Event('change'));
     }
@@ -7632,6 +7693,10 @@ function applyStateObjectNow(data) {
   updateSpeedDisplay();
   syncProficiencyUseChecks();
   updateClassFeatureChoiceReminder();
+  if (userRaceMissingOnRestore) {
+    userRaceMissingOnRestore = false;
+    window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這個角色選的自訂種族不在這台裝置的自訂內容庫。", { tone: "warning" });
+  }
   if (subclassReplaced === "missing") {
     window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自訂子職不在這台裝置的自訂內容庫。", { tone: "warning" });
   } else if (subclassReplaced) {

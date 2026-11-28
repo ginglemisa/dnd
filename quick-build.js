@@ -844,7 +844,8 @@
   // 種族規則與顯示文字（race-content.generated.js，經 character-rules.js 讀取），順序同角色卡種族選單。
   function raceRules(key) { return window.getRaceRules?.(key) || null; }
   function raceName(key) { return raceRules(key)?.name; }
-  function raceIds() { return Object.keys(window.getAllRaceRules?.() || {}); }
+  // 自訂種族（source: user，自訂內容庫）不在快速創角範圍。
+  function raceIds() { return Object.entries(window.getAllRaceRules?.() || {}).filter(([, rules]) => rules.source !== "user").map(([id]) => id); }
   function raceData(key) { return window.getRaceText?.(key)?.html || null; }
   // 血統選項：草稿以 choice.draftField 欄位存 draftValue（例如 ancestry:「黑龍-酸」）。
   function raceChoiceDraftValues(key) { return (raceRules(key)?.choice?.options || []).map(option => option.draftValue); }

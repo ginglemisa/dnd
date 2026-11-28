@@ -11815,6 +11815,103 @@ async function verifyUserFeatGrantEffects(browser, url) {
   }
 }
 
+// 自訂種族（5a）：作品掛成 raceRules／raceText，選單最後一組「自創種族」；種族與體型經 autosave、JSON、分享還原；
+// 換內建種族再換回不殘留次數用量；找不到作品時保留原值、停用的「找不到的自訂種族」、規則當成沒有種族；
+// 特質的給予經效果來源（種族）、玩家選存在 __userContentPicks；不合格匯入整份拒絕；分享頁名稱寫「(自創)」。
+const USER_RACE = Object.freeze({ id: "user-race-5h2k8w1d", name: "鴉人", creatureType: "人型生物", sizes: ["中型", "小型"], speed: 35, darkvision: 60,
+  intro: "黑羽的旅人。", traitSeq: 3, traits: [
+    { n: 1, level: 1, name: "銳眼", text: "察覺檢定有優勢。", hint: { panels: ["skills"] }, grants: { advantage: ["察覺"], resistances: { fixed: ["poison"], choose: 1, from: ["fire", "cold"] } } },
+    { n: 2, level: 3, name: "鴉羽之擊", text: "造成 1d8+{感知} 傷害。", resource: { uses: { kind: "proficiency" }, recover: { short: "all" } },
+      actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "鴉羽之擊", dice: "1d8+{感知}", use: { from: "self" } }] },
+    { n: 3, level: 5, name: "滑翔", text: "落下時可以滑翔。" }
+  ] });
+async function verifyUserRace(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const content = { version: 1, races: [USER_RACE] };
+  const character = { class: "fighter", level: "5", race: USER_RACE.id, "character-size": "小型", wis: "14", __userContent: content,
+    __userContentPicks: { [`${USER_RACE.id}-t1`]: { resistances: ["cold"] } } };
+  const read = () => page.evaluate(id => ({
+    race: document.getElementById("race").value,
+    option: [document.getElementById("race").selectedOptions[0]?.textContent, document.getElementById("race").selectedOptions[0]?.parentElement?.label],
+    size: [getCharacterSize(), !document.getElementById("character-size-select").classList.contains("is-hidden"), !document.getElementById("race-options-control").classList.contains("is-hidden")],
+    speed: document.getElementById("speed-display").value,
+    rules: [getRaceRules(id)?.darkvision, getRaceRules(id)?.traits.map(trait => trait.resource?.key || ""), getRaceRules(id)?.actions.map(action => [action.key, action.level, action.resource])],
+    sources: getActiveEffectSources().filter(entry => entry.source.kind === "race").map(entry => [formatEffectSourceLabel(entry.source), entry.effects.resistances]),
+    picks: collectStateObject().__userContentPicks
+  }), USER_RACE.id);
+  const expected = { race: USER_RACE.id, option: ["鴉人", "自創種族"], size: ["小型", true, true], speed: "35",
+    rules: [60, ["", `${USER_RACE.id}-t2-r`, ""], [[`${USER_RACE.id}-t2-a1`, 3, `${USER_RACE.id}-t2-r`]]],
+    sources: [["銳眼（種族）", ["cold", "poison"]]], picks: { [`${USER_RACE.id}-t1`]: { resistances: ["cold"] } } };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(state => applyCharacterWithLibrary(state), character);
+    assert.deepEqual(await read(), expected, "the custom race applies its speed, size, darkvision, resources, buttons and trait grants");
+    // 種族頁：三行、介紹、黑暗視覺、特質（3、5 級標示）、玩家選的下拉；標題旁沒有英文名；快選第二列。
+    await page.evaluate(() => { void openCharacterFeatures("race"); });
+    await page.waitForFunction(() => document.querySelector("#raceFeatures section[data-user-feature]"));
+    assert.deepEqual(await page.evaluate(id => [
+      Array.from(document.querySelectorAll("#raceFeatures .race-feature-line"), line => line.textContent),
+      Array.from(document.querySelectorAll("#raceFeatures section h3"), heading => heading.textContent),
+      document.getElementById(`${id}-t1-pick-resistances-1`)?.value,
+      document.querySelector('[data-feature-title="race"] .character-feature-title__en') === null,
+      Array.from(document.querySelectorAll('[data-feature-picker="race"] .character-features-picker__user-row [data-picker-value]'), button => [button.dataset.pickerValue, button.getAttribute("aria-label")])
+    ], USER_RACE.id), [["生物類型：人型生物", "體型：中型或小型（自選）", "速度：35 呎"], ["黑暗視覺", "銳眼", "鴉羽之擊（3 級）", "滑翔（5 級）"], "cold", true,
+      [[USER_RACE.id, "鴉人"]]], "the race page, its pick and the second picker row");
+    await page.keyboard.press("Escape");
+    // PDF 種族名稱與特質欄。
+    await page.evaluate(() => new Promise(resolve => { const script = document.createElement("script"); script.src = "pdf-field-map.js"; script.onload = resolve; document.head.append(script); }));
+    assert.deepEqual(await page.evaluate(() => { const payload = buildPdfFieldPayload(collectStateObject()); return [payload.Specie1, payload.specie_features1]; }),
+      ["鴉人", "黑暗視覺60呎\n毒素抗性\n銳眼\n鴉羽之擊\n限用3次\n滑翔"], "PDF prints the name and the generated trait lines");
+    // autosave → 重新整理、JSON、分享。
+    await page.evaluate(() => saveAllFields());
+    await page.reload();
+    await page.waitForFunction(() => window.UserContent?.getRaces().length === 1 && document.getElementById("race").value);
+    assert.deepEqual(await read(), expected, "autosave restores the custom race and size");
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1" }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), json);
+    assert.deepEqual(await read(), expected, "JSON import restores the custom race and size");
+    // 換矮人再換回：次數用量清掉，玩家選照留。
+    assert.deepEqual(await page.evaluate(id => {
+      TabletopMode.setBuiltInResourceSpent(`${id}-t2-r`, 2, 3);
+      const select = document.getElementById("race");
+      select.value = "dwarf";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const dwarf = [getCharacterSize(), getActiveEffectSources().filter(entry => entry.source.kind === "race").length, TabletopMode.getBuiltInResourceSpent(`${id}-t2-r`)];
+      select.value = id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return [dwarf, getCharacterSize(), collectStateObject().__userContentPicks?.[`${id}-t1`]];
+    }, USER_RACE.id), [["中型", 0, 0], "中型", { resistances: ["cold"] }], "switching to a built-in race and back leaves no spent uses behind and keeps the picks");
+    // 找不到作品：保留原值、停用選項選著、規則當成沒有種族、提示一次。
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
+    await page.evaluate(state => { const { __userContent, ...rest } = state; applyStateObject(rest); }, character);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("race").value, document.getElementById("race").selectedOptions[0]?.textContent,
+      document.getElementById("race").selectedOptions[0]?.disabled, getRaceRules(document.getElementById("race").value), document.getElementById("speed-display").value,
+      collectStateObject().race]), [USER_RACE.id, "找不到的自訂種族", true, null, "", USER_RACE.id], "a missing custom race keeps its value and counts as no race");
+    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自訂種族不在這台裝置的自訂內容庫"));
+    await page.evaluate(() => { const select = document.getElementById("race"); select.value = "elf"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.equal(await page.evaluate(() => document.querySelectorAll("#race option[data-missing-race]").length), 0, "choosing another race drops the missing option");
+    // 匯入檢查：形狀不對整份拒絕。
+    assert.deepEqual(await page.evaluate(race => [
+      race, { ...race, name: "五個字名稱" }, { ...race, sizes: [] }, { ...race, speed: 45 }, { ...race, darkvision: 90 }, { ...race, id: "user-race-short" },
+      { ...race, traits: [{ ...race.traits[0], level: 2 }] }, { ...race, traits: [...race.traits.slice(0, 1), { ...race.traits[1], actions: [{ ...race.traits[1].actions[0], use: { from: "trait", n: 3 } }] }] },
+      { ...race, traits: [...race.traits.slice(0, 1), { ...race.traits[1], resource: { uses: { kind: "ability", ability: "wis" }, recover: { short: 0 } } }] }
+    ].map(item => UserContent.inspectLibrary({ version: 1, races: [item] }).status), USER_RACE),
+    ["ok", ...Array(8).fill("invalid")], "malformed custom races reject the whole library");
+    // 分享頁：選項文字「鴉人(自創)」、標題寫名稱(自創)、沒有英文名。
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("race").value, document.getElementById("race").selectedOptions[0]?.textContent,
+      document.getElementById("race").disabled, getCharacterSize(), UserContent.getRaces().map(race => race.id)]),
+    [USER_RACE.id, "鴉人(自創)", true, "小型", [USER_RACE.id]], "the share link restores the custom race and writes 自創 after its name");
+  } finally {
+    await page.close();
+  }
+}
+
 // 語言給予（3b）的玩家選：專長方框裡的下拉（自動那套的控制項、自行管理列的 userPicks.languages）經 autosave、JSON、分享三條路還原；
 // 選到已經會的語言保留並提醒（專長方框、缺項提醒、技能頁語言區）；匯入時值不是字串、格號超過語言清單（16）或 userPicks 重複，整份拒絕。
 // 5a 自填語言：語言 2 選「自填…」寫「風語」（A），給予多一個自己寫的「鴉語」（B，languageNames），三條路都還原。
@@ -11907,7 +12004,7 @@ async function verifyUserFeatLanguagePersistence(browser, url) {
     })), [...Array(4).fill("rejected"), "accepted"], "malformed language picks reject the whole import");
     // 自己寫的語言（languageNames）：1～2 個、每個 1～8 字、不重複；不合格整份拒絕。和清單同名只在編輯視窗擋，讀得進來。
     assert.deepEqual(await page.evaluate(() => [["鴉語"], ["鴉語", "風語"], ["精靈語"], [], ["一", "二", "三"], ["九個字的語言名稱啊"], ["鴉語", "鴉語"], [" "], [3]]
-      .map(languageNames => UserContent.inspectLibrary({ version: 1, feats: [{ id: "user-feat-namecheck", name: "測", type: "general",
+      .map(languageNames => UserContent.inspectLibrary({ version: 1, feats: [{ id: "user-feat-namechck", name: "測", type: "general",
         grants: { languageNames }, effects: [{ name: "測", text: "測" }] }] }).status)),
     ["ok", "ok", "ok", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid"], "custom language names are checked on import");
   } finally {
@@ -12535,7 +12632,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

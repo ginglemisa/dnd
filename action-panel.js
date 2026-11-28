@@ -346,6 +346,9 @@
       ...(action.choiceValue ? { choiceId: rules.choice.id, choiceValue: action.choiceValue } : {}),
       ...(action.proficiencyValue ? { proficiencyValue: true } : {}),
       ...(action.tabletopOnly ? { tabletopOnly: true } : {}),
+      // 自訂種族的按鈕（user-content.js 掛上）：扣的資源名稱、骰式，跑團照自訂內容顯示（數值填空、骰式可點、「使用能力」先扣再擲）。
+      ...(action.userFeature ? { userFeature: action.userFeature, ...(action.dice ? { dice: action.dice } : {}),
+        ...(action.resourceLabel ? { resourceLabel: action.resourceLabel } : {}) } : {}),
       description: () => {
         const { text: base, suffix } = text.actions[action.key];
         const option = rules.choice ? globalScope.getRaceChoiceOption?.(race, document.getElementById(rules.choice.id)?.value || "") : null;
