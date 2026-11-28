@@ -919,7 +919,7 @@ async function verifyUiAndPersistence(page, url) {
   assert.match(stoneCopy, /使用次數＝熟練加值，長休後恢復/);
   await page.click("#tabletop-action-tab-movement");
   await page.locator('[data-action-option-key="dynamic-movement-ranger-bulhou"]').click();
-  assert.match(await page.locator("#tabletop-action-panel-movement .tabletop-action-description").innerText(), /獲得攀爬速度與游泳速度，數值等於你的速度。\s+- 速度加值：未穿重甲時，你的速度增加 10 呎。/);
+  assert.match(await page.locator("#tabletop-action-panel-movement .tabletop-action-description").innerText(), /獲得攀爬速度與游泳速度，數值等於你的速度。\s+• 速度加值：未穿重甲時，你的速度增加 10 呎。/);
   if (process.env.DND_SCREENSHOT_DIR) {
     await page.screenshot({path:path.join(process.env.DND_SCREENSHOT_DIR,"actions-desktop.png")});
     await page.setViewportSize({width:390,height:844});
