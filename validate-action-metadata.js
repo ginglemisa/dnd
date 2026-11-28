@@ -5659,6 +5659,24 @@ function verifyUserDiceTemplates() {
   for (const dice of ["1d7", "{foo}", "{感知}+1d8", "1d8*2", "1d8".padEnd(41, "+"), 3, "", null]) {
     assert.equal(normalize(withDice(dice)), null, `dice ${JSON.stringify(dice)} rejects the whole custom content`);
   }
+  // 自訂子職的名稱（4b）：只有帶子職的 context 才認得；骰子類自己就是一項骰子、不能當骰數；數字類可以當骰數；試擲用各名稱的上限。
+  const sub = { names: { 職業等級: { word: "武僧等級", kind: "number", max: 20 }, 武藝骰: { word: "武藝骰", kind: "dice", max: { count: 1, sides: 12 } },
+    偷襲骰: { word: "偷襲骰", kind: "dice", max: { count: 10, sides: 6 } }, 鏽紋次數: { word: "鏽紋次數", kind: "number", max: 5 } },
+  values: { 職業等級: 6, 武藝骰: { count: 1, sides: 8 }, 偷襲骰: null, 鏽紋次數: 3 } };
+  assert.equal(parseDiceTemplate("{武藝骰}+{職業等級}", sub).ok, true, "a dice name is a dice term");
+  assert.equal(parseDiceTemplate("{武藝骰}+{職業等級}").error, "不認得「{武藝骰}」。", "the subclass names need the subclass context");
+  assert.equal(parseDiceTemplate("{武藝骰}d6", sub).error, "「{武藝骰}」是骰子，不能當骰數。");
+  assert.equal(parseDiceTemplate("{職業等級}+{武藝骰}", sub).error, "骰式要從骰子開始，例如 1d8+{感知}。");
+  assert.equal(parseDiceTemplate("{鏽紋次數}d6+{偷襲骰}+{偷襲骰}", sub).ok, true);
+  assert.equal(parseDiceTemplate("{職業等級}d6+{職業等級}d6+{職業等級}d6+{職業等級}d6+20d6+1d6", sub).error,
+    "「{職業等級}」最高 20 時，這個骰式會超過 100 顆骰子，請改小骰數。", "{職業等級} is tried at 20");
+  let subResolved = resolveDiceTemplate(parseDiceTemplate("{武藝骰}+{職業等級}", sub).terms, sub.values);
+  assert.deepEqual([subResolved.expression, subResolved.note], ["1d8+6", "武藝骰 1d8、職業等級 6"]);
+  subResolved = resolveDiceTemplate(parseDiceTemplate("{偷襲骰}+1", sub).terms, sub.values);
+  assert.deepEqual([subResolved.ok, subResolved.reason, subResolved.name], [false, "missing", "偷襲骰"], "a dice name without a value is missing");
+  assert.equal(substituteUserText("{武藝骰}+{職業等級}；{偷襲骰}；+{鏽紋次數}；{武藝骰}d6", sub.values, sub), "1d8+6；—；+3；{武藝骰}d6");
+  assert.equal(describeUserText("{武藝骰}、{職業等級}、{鏽紋次數}", sub), "武藝骰、武僧等級、鏽紋次數");
+  assert.equal(describeUserText("{武藝骰}、{職業等級}"), "{武藝骰}、{職業等級}", "other content does not know the subclass names");
   console.log("User dice templates: parsing, substitution, skipped groups, missing values and saved-template checks passed.");
 }
 
@@ -6002,7 +6020,7 @@ async function verifyUserFeatResourceUse(browser, url) {
     await page.click(`#tabletop-action-tab-${mode}`);
     await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
   };
-  const decision = () => page.getByRole("alertdialog").filter({ hasText: "確認後會消耗 1 次" });
+  const decision = () => page.getByRole("alertdialog").filter({ hasText: "消耗 1 次銳眼" });
   const use = async mode => {
     await description(mode).locator(".tabletop-action-resource-use").click();
     const dialog = decision();
@@ -6031,7 +6049,9 @@ async function verifyUserFeatResourceUse(browser, url) {
     assert.equal(await description("bonus").locator(".tabletop-user-dice__roll").count(), 0, "a resource-backed button rolls through 使用能力 instead of its own button");
     assert.equal(await description("bonus").locator(".tabletop-action-resource-status").textContent(), "消耗 1 次銳眼 · 剩餘 3/3");
     let dialog = await use("bonus");
-    assert.match(await dialog.textContent(), /確認後會消耗 1 次銳眼（目前剩餘 3\/3），並擲 1d8\+3（感知 \+3）。/u, "the confirmation names the dice");
+    // 確認視窗的精簡寫法（規劃 21.18）：使用前 → 使用後，骰式不列代入來源。
+    assert.match(await dialog.textContent(), /消耗 1 次銳眼（3 → 2），擲 1d8\+3。/u, "the confirmation names the dice");
+    assert.doesNotMatch(await dialog.textContent(), /確認後會|目前剩餘|感知 \+3/u, "the confirmation is short");
     await dialog.getByRole("button", { name: "使用能力" }).click();
     await page.waitForFunction(() => window.__userResourceRolls.length === 1);
     assert.deepEqual(await rolls(), [["銳眼之擊 1d8+3（感知 +3）", 1]], "the roll happens after one use is spent");
@@ -6045,7 +6065,7 @@ async function verifyUserFeatResourceUse(browser, url) {
     await page.evaluate(key => TabletopMode.setBuiltInResourceSpent(key, 0, 3), key);
     await open("action", "user-feat-usefeat1-a2");
     dialog = await use("action");
-    assert.match(await dialog.textContent(), /，骰數是 −1（力量），這次沒有骰子可擲。/u);
+    assert.match(await dialog.textContent(), /消耗 1 次銳眼（3 → 2）；骰數是 −1（力量），不會擲骰。/u);
     await dialog.getByRole("button", { name: "使用能力" }).click();
     await page.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast"), toast => toast.textContent).some(text => text.includes("這次沒有骰子可擲。")));
     assert.deepEqual([await spent(), (await rolls()).length], [1, 1], "the use is spent but nothing is rolled");
@@ -6053,11 +6073,110 @@ async function verifyUserFeatResourceUse(browser, url) {
     await page.evaluate(() => DiceRoller.setEnabled(false));
     await open("bonus", "user-feat-usefeat1-a1");
     dialog = await use("bonus");
+    assert.match(await dialog.textContent(), /消耗 1 次銳眼（2 → 1）；擲骰功能已關閉，請手動擲 1d8\+3。/u, "with dice off the confirmation says to roll by hand");
     await dialog.getByRole("button", { name: "使用能力" }).click();
     await page.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast"), toast => toast.textContent).some(text => text.includes("擲骰功能已關閉，請手動擲 1d8+3（感知 +3）。")));
     assert.deepEqual([await spent(), (await rolls()).length], [2, 1], "with dice off the use is spent and the player rolls by hand");
     await page.evaluate(() => { DiceRoller.setEnabled(true); TabletopMode.setMode("sheet"); });
     assert.deepEqual(errors, [], "user feat resource errors");
+  } finally {
+    await page.close();
+  }
+}
+
+// 自訂子職的次數資源與跑團按鈕（規劃 4b、21.18）：資源照職業資源畫（等級表的次數）、按鈕扣這項能力／同子職另一項能力（共用）／職業資源（點數池扣 2 點）、
+// 確認視窗的精簡寫法、骰式用 {職業等級}、{武藝骰} 與等級表的欄名；不是那個職業時這些名稱沒有值；使用者文字只當文字。
+async function verifyUserSubclassResourceButtons(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => {
+    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
+    window.__subclassRolls = [];
+    addEventListener("diceroll", event => window.__subclassRolls.push(event.detail.label));
+  });
+  page.on("pageerror", error => errors.push(String(error)));
+  page.on("dialog", dialog => { errors.push(`native dialog: ${dialog.message()}`); void dialog.dismiss(); });
+  const SC = "user-sc-rustfist";
+  const content = { version: 1, feats: [], subclasses: [{
+    id: SC, class: "monk", name: "鏽紋拳士", shortName: "鏽紋", featureSeq: 3, tableSeq: 2,
+    table: [{ n: 1, label: "鏽紋骰", kind: "die", values: [{ level: 3, value: "d6" }, { level: 6, value: "d8" }, { level: 11, value: "d10" }] },
+      { n: 2, label: "鏽紋次數", kind: "number", values: [{ level: 3, value: 2 }, { level: 6, value: 3 }] }],
+    features: [
+      { n: 1, level: 3, name: "鏽紋刻印", text: "命中時額外造成 {鏽紋骰} 黯蝕傷害（{職業等級} 級）。<img src=x onerror=alert(1)>",
+        resource: { uses: { kind: "table", column: 2 }, recover: { short: 0, byLevel: [{ level: 6, short: 1 }] }, label: "<b>鏽紋</b>" },
+        actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "啟動鏽紋", level: 3, dice: "{鏽紋骰}", use: { from: "self" } }] },
+      { n: 2, level: 3, name: "鏽氣衝擊", text: "造成 {武藝骰}+{職業等級} 黯蝕傷害。",
+        actionSeq: 2, actions: [{ n: 2, mode: "action", label: "鏽氣衝擊", level: 3, dice: "{武藝骰}+{職業等級}", use: { from: "class", key: "monk-focus-points", cost: 2 } }] },
+      { n: 3, level: 6, name: "鏽紋護壁", text: "盟友被攻擊時用反應。", actionSeq: 1, actions: [{ n: 1, mode: "reaction", label: "鏽紋護壁", level: 6, use: { from: "feature", n: 1 } }] }
+    ] }] };
+  const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);
+  const open = async (mode, optionKey) => {
+    await page.click(`#tabletop-action-tab-${mode}`);
+    await page.locator(`#tabletop-action-panel-${mode} [data-action-option-key="${optionKey}"]`).click();
+  };
+  const use = async (mode, text) => {
+    await description(mode).locator(".tabletop-action-resource-use").click();
+    const dialog = page.getByRole("alertdialog").filter({ hasText: text });
+    await dialog.waitFor();
+    return dialog;
+  };
+  const spent = key => page.evaluate(resource => TabletopMode.getBuiltInResourceSpent(resource), key);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode && !!window.DiceRoller);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(content => {
+      applyCharacterWithLibrary({ class: "monk", level: "6", race: "human", background: "soldier", dex: "16", wis: "16", subclass: "user-sc-rustfist", __userContent: content });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, content);
+    assert.deepEqual(await page.evaluate(() => getCharacterResourceSpecs({ className: "monk", level: "6", race: "human" })
+      .filter(spec => spec.key.startsWith("user-sc-")).map(spec => [spec.key, spec.label, spec.kind, spec.maximum, spec.recoveryNote])),
+    [["user-sc-rustfist-f1-r", "<b>鏽紋</b>", "uses", 3, "短休回 1 次，長休全回。"]], "the subclass resource follows the table and the recovery for the class level");
+    // 扣這項能力的次數：說明的名稱填數字（骰子可以點），確認視窗精簡，先扣再擲。
+    await open("bonus", `${SC}-f1-a1`);
+    const bonus = await description("bonus").evaluate(node => ({ text: node.textContent, html: node.querySelector("img, b") !== null,
+      dice: Array.from(node.querySelectorAll(".tabletop-dice-expression"), button => button.textContent) }));
+    assert(bonus.text.includes("命中時額外造成 1d8 黯蝕傷害（6 級）。<img src=x onerror=alert(1)>") && !bonus.html,
+      `the subclass names are filled and user text stays text: ${bonus.text}`);
+    assert.deepEqual(bonus.dice, ["1d8"], "the table die in the description can be rolled");
+    assert.equal(await description("bonus").locator(".tabletop-action-resource-status").textContent(), "消耗 1 次<b>鏽紋</b> · 剩餘 3/3");
+    let dialog = await use("bonus", "消耗 1 次");
+    assert.equal((await dialog.locator(".app-dialog__body").textContent()).trim(), "消耗 1 次<b>鏽紋</b>（3 → 2），擲 1d8。", "the short confirmation");
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => window.__subclassRolls.length === 1);
+    assert.deepEqual([await spent(`${SC}-f1-r`), await page.evaluate(() => window.__subclassRolls)], [1, ["啟動鏽紋 1d8（鏽紋骰 1d8）"]],
+      "one use is spent before the roll, and the roll log keeps the source");
+    // 共用：別項能力的按鈕扣同一個資源。
+    await open("reaction", `${SC}-f3-a1`);
+    assert.equal(await description("reaction").locator(".tabletop-action-resource-status").textContent(), "消耗 1 次<b>鏽紋</b> · 剩餘 2/3");
+    dialog = await use("reaction", "消耗 1 次");
+    assert.equal((await dialog.locator(".app-dialog__body").textContent()).trim(), "消耗 1 次<b>鏽紋</b>（2 → 1）。", "no dice: only the spend");
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(key => TabletopMode.getBuiltInResourceSpent(key) === 2, `${SC}-f1-r`);
+    // 扣職業資源的點數：專注點一次扣 2 點；不夠時不能用。
+    await open("action", `${SC}-f2-a2`);
+    assert.equal(await description("action").locator(".tabletop-action-resource-status").textContent(), "消耗 2 點專注點 · 剩餘 6/6");
+    dialog = await use("action", "消耗 2 點專注點");
+    assert.equal((await dialog.locator(".app-dialog__body").textContent()).trim(), "消耗 2 點專注點（6 → 4），擲 1d8+6。", "a point pool spends 2 points");
+    await dialog.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => window.__subclassRolls.length === 2);
+    assert.deepEqual([await spent("monk-focus-points"), (await page.evaluate(() => window.__subclassRolls))[1]], [2, "鏽氣衝擊 1d8+6（武藝骰 1d8、職業等級 6）"]);
+    await page.evaluate(() => TabletopMode.setBuiltInResourceSpent("monk-focus-points", 5, 6));
+    await open("bonus", `${SC}-f1-a1`);
+    await open("action", `${SC}-f2-a2`);
+    assert.deepEqual(await description("action").locator(".tabletop-action-resource-use").evaluate(button => [button.disabled, button.getAttribute("aria-label")]),
+      [true, "鏽氣衝擊；專注點不夠"], "with 1 point left a 2-point button cannot be used");
+    // 職業資源還沒有（2 級以前沒有專注點）：照樣寫出來但不能用；3 級以前沒有子職按鈕。
+    await page.evaluate(() => { document.getElementById("level").value = "3"; document.getElementById("level").dispatchEvent(new Event("change")); });
+    assert.deepEqual(await page.evaluate(() => getCharacterResourceSpecs({ className: "monk", level: "3", race: "human" }).find(spec => spec.key === "user-sc-rustfist-f1-r")?.maximum), 2,
+      "at level 3 the table gives 2 uses");
+    // 不是那個職業時，{職業等級} 等名稱沒有值。
+    assert.equal(await page.evaluate(() => UserContent.substituteUserText("{武藝骰}+{職業等級}", UserContent.getUserTextValues(), null)), "{武藝骰}+{職業等級}",
+      "without the subclass context the names are left as written");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.deepEqual(errors, [], "custom subclass resource button errors");
   } finally {
     await page.close();
   }
@@ -6100,7 +6219,7 @@ async function verifyOriginalExpansionFeats(browser, url) {
     await open("reaction", "dynamic-reaction-feat-life-bond");
     assert.match(await description("reaction").textContent(), /死亡豁免具有優勢/u, "赴險相救 includes 生死一線");
     await description("reaction").locator(".tabletop-action-resource-use").click();
-    const dialog = page.getByRole("alertdialog").filter({ hasText: "確認後會消耗 1 次赴險相救" });
+    const dialog = page.getByRole("alertdialog").filter({ hasText: "消耗 1 次赴險相救（1 → 0）。" });
     await dialog.waitFor();
     await dialog.getByRole("button", { name: "使用能力" }).click();
     await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("feat-life-bond") === 1);
@@ -6167,6 +6286,7 @@ async function main() {
     await verifyUserFeatEligibility(browser, url);
     await verifyUserFeatDice(browser, url);
     await verifyUserFeatResourceUse(browser, url);
+    await verifyUserSubclassResourceButtons(browser, url);
     await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);

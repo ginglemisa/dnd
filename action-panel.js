@@ -137,6 +137,11 @@
         source: action.source === "invocation" ? "invocation" : "class",
         ...(action.legacyKeys ? { legacyKeys: Object.freeze([...action.legacyKeys]) } : {}),
         ...(action.resource ? { resourceKey: action.resource } : {}),
+        // 自訂子職的按鈕（user-content.js 掛上）：扣的資源名稱與點數、骰式，跑團用那個子職的名稱填數字（userFeature）。
+        ...(action.resourceLabel ? { resourceLabel: action.resourceLabel } : {}),
+        ...(action.resourceCost ? { resourceCost: action.resourceCost } : {}),
+        ...(action.dice ? { dice: action.dice } : {}),
+        ...(action.userFeature ? { userFeature: action.userFeature } : {}),
         ...(action.druidOperation ? { druidOperation: action.druidOperation } : {}),
         ...(action.invocation ? { invocation: action.invocation } : {}),
         ...(action.requiresInvocation ? { requiresInvocation: action.requiresInvocation } : {}),
@@ -553,6 +558,9 @@
         requiredLevel: rule.level,
         ...(rule.legacyKeys ? { legacyKeys: rule.legacyKeys } : {}),
         ...(rule.resourceKey ? { resourceKey: rule.resourceKey } : {}),
+        // 自訂子職的按鈕：說明區照自訂專長（數值填空、骰式可點、擲骰；有扣資源時「使用能力」先扣再擲）。
+        ...(rule.userFeature ? { userFeature: rule.userFeature, userContent: true, dice: rule.dice || "",
+          ...(rule.resourceLabel ? { resourceLabel: rule.resourceLabel } : {}), ...(rule.resourceCost ? { resourceCost: rule.resourceCost } : {}) } : {}),
         ...(rule.druidOperation ? { druidOperation: rule.druidOperation } : {}),
         ...(typeof rule.descriptionIds?.[0] === "string" ? { featureId: rule.descriptionIds[0] } : {}),
         ...(rule.tabletopOnly ? { tabletopOnly: true } : {}),

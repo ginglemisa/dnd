@@ -873,14 +873,29 @@
 
     // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現。
     const valueContext = { level, proficiencyBonus: proficiency, abilityScores: { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 } };
+    // 自訂子職能力的次數（user-content.js 的 userUses）：固定、熟練加值、屬性調整值（至少 1）、等級表數字欄在這一級的值（往後沿用，還沒有值時 0＝不出現）。
+    const userUses = uses => {
+      if (uses.kind === "fixed") return uses.count;
+      if (uses.kind === "proficiency") return proficiency;
+      if (uses.kind === "ability") {
+        const score = Number.parseInt(options.abilityScores?.[uses.ability] ?? getEffectiveAbilityValue(uses.ability), 10);
+        return Math.max(1, Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2));
+      }
+      let value = 0;
+      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= level && Number.isInteger(entry)) value = entry;
+      return value;
+    };
     for (const feature of getClassFeatureRules(className)) {
       const resource = feature.resource;
       if (!resource || level < feature.level) continue;
-      const maximum = typeof resource.uses === "number" ? resource.uses : evaluateClassValue(className, resource.uses, valueContext);
+      const maximum = resource.userUses ? userUses(resource.userUses)
+        : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(className, resource.uses, valueContext);
+      if (resource.userUses && !(maximum >= 1)) continue;
       let recover = resource.recover;
       for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= level) recover = entry;
       const shortRest = recover.short ?? null;
-      const recoveryNote = resource.note ? formatClassResourceNote(className, resource.note, valueContext) : recoveryNoteFor(resource.uses, shortRest);
+      const recoveryNote = resource.note ? formatClassResourceNote(className, resource.note, valueContext)
+        : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest);
       const label = resource.label || feature.name;
       if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
       else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext),

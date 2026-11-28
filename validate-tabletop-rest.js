@@ -119,6 +119,36 @@ async function main() {
       customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short: "all" } }, { "feat-choice-fighter-level-4": "" });
       check(!customSpec(), "an unselected custom feat has no resource");
       UserContent.replaceLibrary(undefined);
+      // 自訂子職能力的次數資源（4b）：照職業資源畫、恢復；次數可以是固定、熟練加值、屬性調整值或等級表的數字欄（照職業等級），
+      // 恢復方式可以隨等級改（3～5 級短休不恢復、6 級起短休恢復 1 次）；點數池短休全部恢復。
+      const subclassResources = (level, resource, extra = {}) => {
+        UserContent.replaceLibrary({ version: 1, subclasses: [{ id: "user-sc-restsub1", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 2, tableSeq: 1,
+          table: [{ n: 1, label: "鏽紋次數", kind: "number", values: [{ level: 3, value: 2 }, { level: 7, value: 4 }] }],
+          features: [{ n: 1, level: 3, name: "鏽紋刻印", text: "說明", resource },
+            { n: 2, level: 7, name: "鏽紋護壁", text: "說明", resource: { uses: { kind: "fixed", count: 5 }, recover: { short: "all" }, pool: true } }] }] });
+        return applyStateObject({ class: "fighter", level: String(level), race: "human", background: "soldier", hp: "0", con: "14", wis: "16", subclass: "user-sc-restsub1", ...extra });
+      };
+      const subclassKey = "user-sc-restsub1-f1-r";
+      const subclassSpec = (key = subclassKey) => context().specs.find(spec => spec.key === key);
+      const byLevel = { uses: { kind: "table", column: 1 }, recover: { short: 0, byLevel: [{ level: 6, short: 1 }] } };
+      for (const [level, maximum, expected] of [[5, 2, 2], [6, 2, 1], [7, 4, 3]]) {
+        subclassResources(level, byLevel);
+        check(subclassSpec()?.maximum === maximum && subclassSpec().label === "鏽紋刻印", `custom subclass resource at level ${level} follows the table (${subclassSpec()?.maximum})`);
+        TabletopMode.setBuiltInResourceSpent(subclassKey, maximum, maximum);
+        check(rest("shortRest").ok && TabletopMode.getBuiltInResourceSpent(subclassKey) === expected, `custom subclass resource: short rest at level ${level} (recovery by level)`);
+        check(rest("longRest").ok && TabletopMode.getBuiltInResourceSpent(subclassKey) === 0, `custom subclass resource: long rest at level ${level}`);
+      }
+      subclassResources(2, byLevel);
+      check(!subclassSpec(), "below the feature level the custom subclass resource is absent");
+      subclassResources(7, { uses: { kind: "ability", ability: "wis" }, recover: { short: "all" }, label: "鏽紋點" });
+      check(subclassSpec()?.maximum === 3 && subclassSpec().label === "鏽紋點" && subclassSpec().recoveryNote === "短休或長休後全回復。", "custom subclass resource: ability modifier, label and note");
+      const pool = subclassSpec("user-sc-restsub1-f2-r");
+      check(pool?.kind === "points" && pool.maximum === 5, "a custom subclass point pool is a points resource");
+      TabletopMode.setBuiltInResourceSpent("user-sc-restsub1-f2-r", 4, 5);
+      check(rest("shortRest").ok && TabletopMode.getBuiltInResourceSpent("user-sc-restsub1-f2-r") === 0, "custom subclass point pool: short rest restores all");
+      subclassResources(7, { uses: { kind: "proficiency" }, recover: { short: 1 } }, { subclass: "champion" });
+      check(!subclassSpec(), "another subclass has no custom subclass resource");
+      UserContent.replaceLibrary(undefined);
       // 內容檔專長的次數資源：道聽塗說（背景的起源專長，熟練加值次、短休不恢復）、生死之交（1 次、短休或長休都恢復）。
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "storyteller", hp: "0", con: "14",
         "feat-choice-fighter-level-4": "生死之交" });

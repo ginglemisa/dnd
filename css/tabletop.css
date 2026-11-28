@@ -2021,6 +2021,116 @@ button.user-name-chip {
   }
 }
 
+/* 子職的等級表（4b）：欄名一列一欄（欄名、種類、刪除），下面是 1～20 級的格子表；空格的灰字是沿用的值。 */
+.user-subclass-table__columns {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.user-subclass-table__column {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.user-subclass-table__column > .user-content-field-message {
+  flex: 1 0 100%;
+}
+
+.user-subclass-table__legend,
+.user-subclass-table__kind {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+}
+
+.user-content-form .user-subclass-table__column input[type="text"] {
+  flex: 0 1 9rem;
+  width: 9rem;
+  min-width: 0;
+  min-height: var(--user-content-compact-height);
+  padding: 0.15rem 0.5rem;
+}
+
+.user-subclass-table__column .user-content-item__remove {
+  min-height: var(--user-content-compact-height);
+  padding: 0 0.7rem;
+}
+
+.user-subclass-table__grid {
+  width: auto;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.user-subclass-table__grid th,
+.user-subclass-table__grid td {
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.user-subclass-table__grid thead th {
+  background: var(--surface-muted);
+  font-weight: 800;
+}
+
+.user-subclass-table__grid tbody th {
+  width: 2.6rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.user-content-form .user-subclass-table__grid input.user-subclass-table__cell {
+  width: 5.2rem;
+  min-height: 0;
+  height: 1.75rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.user-subclass-table__cell::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+/* 次數資源的「從 N 級起」分段與恢復方式摘要；按鈕的「使用時扣」。 */
+.user-subclass-stage-list {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.user-subclass-stage > .user-content-field-message,
+.user-subclass-action-use > .user-content-field-message {
+  flex: 1 0 100%;
+}
+
+/* 給予的說明：預設一句，其他依加了的項目一句一行（規劃 21.18）。 */
+.user-content-grant-notes {
+  display: grid;
+  gap: 0.1rem;
+}
+
+/* 跑團提示的「顯示在」：標籤與勾選框、勾選框彼此同一個小間距，手機上盡量一行（規劃 21.18）。 */
+.user-content-line--inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem 0.5rem;
+}
+
+.user-content-line--inline > .user-content-line__label {
+  padding-top: 0;
+}
+
+.user-content-line--inline > .user-content-line__body,
+.user-content-line--inline .user-content-ticks {
+  display: contents;
+}
+
 /* 職業頁的自訂子職段落：標題後的「自訂」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。 */
 .content-user-tag {
   display: inline-flex;
