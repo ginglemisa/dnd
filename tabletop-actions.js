@@ -1477,53 +1477,75 @@
     if (animate) animateDisclosure(optionList, before);
   }
 
+  // 跑團「超魔法」區：角色卡勾的超魔法（內建複製職業頁卡片的說明；自訂的照自訂內容數值填空，4d），
+  // 有消耗點數的（內建內容檔的 cost、自訂的 cost）多一個「使用」按鈕，照「使用能力」的確認視窗扣術法點（4b 的點數池），有骰式再擲。
   function renderMetamagic() {
     const section = document.getElementById("tabletop-metamagic-section");
-  const output = document.getElementById("tabletop-metamagic-options");
-  if (!section || !output) return;
+    const output = document.getElementById("tabletop-metamagic-options");
+    if (!section || !output) return;
 
-  const isSorcerer = document.getElementById("class")?.value === "sorcerer";
-  section.hidden = !isSorcerer;
+    const isSorcerer = document.getElementById("class")?.value === "sorcerer";
+    section.hidden = !isSorcerer;
 
-  if (!isSorcerer) {
-    output.replaceChildren();
-    return;
+    if (!isSorcerer) {
+      output.replaceChildren();
+      return;
+    }
+
+    const builtin = Array.from(document.querySelectorAll("#metamagicOptions input[data-metamagic-name]:checked")).flatMap(input => {
+      const name = input.dataset.metamagicName || "";
+      const card = input.closest(".feature-choice-card--metamagic");
+      const body = card?.querySelector(".feature-choice-card__body");
+      if (!name || !body) return [];
+      const option = typeof metamagicOptions === "undefined" ? null : metamagicOptions.find(entry => entry.name === name);
+      return [{ name, body: body.cloneNode(true), cost: option?.cost || 0 }];
+    });
+    const custom = (globalScope.UserContent?.getActiveMetamagicOptions?.() || []).map(option => {
+      const body = createElement("div", "feature-choice-card__body tabletop-metamagic-option__text");
+      globalScope.UserContent.renderClassOptionTabletopText(body, option.id);
+      return { name: option.name, body, cost: option.cost, dice: option.dice, userClassOption: option.id, custom: true };
+    });
+    const items = [...builtin, ...custom];
+
+    if (!items.length) {
+      output.textContent = "尚未選擇超魔法";
+      return;
+    }
+
+    output.replaceChildren(...items.map(item => {
+      const article = createElement("article", `tabletop-metamagic-option${item.custom ? " tabletop-metamagic-option--custom" : ""}`);
+      article.appendChild(createElement("strong", "", item.name));
+      if (item.custom) article.appendChild(createElement("span", "content-user-tag", "自訂"));
+      article.appendChild(item.body);
+      if (item.cost) article.appendChild(createMetamagicUseControl(item));
+      return article;
+    }));
   }
 
-  const inputs = Array.from(
-    document.querySelectorAll("#metamagicOptions input[data-metamagic-name]:checked")
-  );
-
-  if (!inputs.length) {
-    output.textContent = "尚未選擇超魔法";
-    return;
+  // 「使用」按鈕：扣 cost 點術法點（沒有術法點或不夠時停用並寫原因）。
+  function createMetamagicUseControl(item) {
+    const option = {
+      label: item.name, resourceKey: "sorcerer-sorcery-points", resourceCost: item.cost,
+      ...(item.custom ? { userContent: Boolean(item.dice), dice: item.dice || "", userClassOption: item.userClassOption } : {})
+    };
+    const control = createElement("div", "tabletop-action-resource-control tabletop-metamagic-use");
+    const resource = getActionResourceState(option);
+    const button = createElement("button", "tabletop-compact-button tabletop-action-resource-use", "使用");
+    button.type = "button";
+    if (!resource) {
+      button.disabled = true;
+      control.append(createElement("span", "tabletop-action-resource-status", `消耗 ${item.cost} 點術法點 · 還沒有術法點`), button);
+      return control;
+    }
+    button.disabled = resource.remaining < resource.cost;
+    button.setAttribute("aria-label", button.disabled ? `${item.name}；術法點不夠` : `使用${item.name}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`);
+    button.addEventListener("click", async () => {
+      await requestActionResourceUse(option, button);
+      renderMetamagic();
+    });
+    control.append(createElement("span", "tabletop-action-resource-status", `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`), button);
+    return control;
   }
-
-  const items = inputs.flatMap(input => {
-    const name = input.dataset.metamagicName || "";
-    const card = input.closest(".feature-choice-card--metamagic");
-    if (!name || !card) return [];
-
-const body = card.querySelector(".feature-choice-card__body");
-if (!body) return [];
-
-return [{
-  name,
-  body: body.cloneNode(true)
-}];
-  });
-
-  output.replaceChildren(
-    ...items.map(item => {
-  const article = createElement("article", "tabletop-metamagic-option");
-  article.appendChild(
-    createElement("strong", "", item.name)
-  );
-  article.appendChild(item.body);
-  return article;
-    })
-  );
-}
 
   function renderNotice() {
     if (!elements.notice) return;

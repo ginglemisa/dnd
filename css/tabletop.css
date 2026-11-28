@@ -2240,6 +2240,41 @@ button.user-name-chip {
   font-weight: 700;
 }
 
+/* 自訂魔能祈喚、超魔法（4d）：職業頁清單最後的卡片沿用內建 .feature-choice-card，標題接「自訂」小標與狀態小標；
+   給予與法術一行是灰字粗體小字；清單標題旁的「已選 N／M」是灰字小字。 */
+.feature-choice-card .user-grant-line,
+.selection-summary-body .user-grant-line {
+  margin: 0.25rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.feature-choice-card__heading .content-user-tag,
+.selection-summary-head .content-user-tag,
+.tabletop-metamagic-option .content-user-tag {
+  margin-left: 0.4rem;
+}
+
+.feature-choice-card__heading .user-subclass-option__tag {
+  margin-left: 0.4rem;
+}
+
+.feature-choice-count {
+  margin-left: 0.6rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.feature-choice-count:empty {
+  display: none;
+}
+
+.tabletop-metamagic-use {
+  margin-top: 0.4rem;
+}
+
 .user-subclass-missing {
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--warning);

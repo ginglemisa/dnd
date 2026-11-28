@@ -215,7 +215,7 @@
   // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
   // 魔法物品不在這裡，照舊經 getActiveMagicEffects()；要合併的讀取端兩邊都讀。
   // 來源種類的顯示名稱只在這裡決定（計算說明、圓框 A、跑團標籤的「（專長）」）；subclass、race、item 先預留。
-  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品", class: "職業" });
+  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品", class: "職業", invocation: "魔能祈喚" });
 
   /** 來源種類的顯示名稱（不含括號），例如 feat →「專長」；不認得時為空字串。 */
   function getEffectSourceKindLabel(kind) {
@@ -231,14 +231,16 @@
 
   /**
    * 目前生效的每一個效果來源：[{ source: { kind, id, label }, effects, … }]。
-   * kind："feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆）、"subclass"（自訂子職能力的 grants，達到能力等級＝職業等級的每一項各一筆），
+   * kind："feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆）、"subclass"（自訂子職能力的 grants，達到能力等級＝職業等級的每一項各一筆）、
+   * "invocation"（勾了而且生效的自訂魔能祈喚的 grants，4d），
    * 都由 user-content.js 算；之後加 "race"。
    * effects 用 20.2 詞彙表的鍵（形狀同 user-content.js 的 normalizeGrants），玩家選的已換成那一格選的值。
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
    */
   function getActiveEffectSources() {
-    return [...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || [])];
+    return [...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || []),
+      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || [])];
   }
 
   /**

@@ -1165,7 +1165,9 @@ function isWeaponRowEmpty(payload, slot) {
     return METAMAGIC_OPTION_NAMES
       .map((name, index) => ({ name, checked: Boolean(state[`metamagic-option-${index + 1}`]) }))
       .filter((item) => item.checked)
-      .map((item) => item.name);
+      .map((item) => item.name)
+      // 自訂超魔法（4d）：生效的照勾選先後接在內建後面，名稱照原文（不加「自訂」）。
+      .concat(globalScope.UserContent?.getActiveClassOptionNames?.('metamagic') || []);
   }
 
   // 魔能祈喚的名稱與順序讀契術師內容檔的附錄（kind: invocations）；勾選框 eldritch-invocation-<小節序號>-<第幾次>
@@ -1178,7 +1180,8 @@ function isWeaponRowEmpty(payload, slot) {
       const count = Object.keys(state).filter((key) => slotPattern.test(key) && Boolean(state[key])).length;
       if (count) picks.push(count > 1 ? `${part.name}×${count}` : part.name);
     });
-    return picks;
+    // 自訂魔能祈喚（4d）：生效的照勾選先後接在內建後面，名稱照原文。
+    return picks.concat(globalScope.UserContent?.getActiveClassOptionNames?.('invocations') || []);
   }
 
   // 種族所選的血統選項值：PDF 匯出選項（getRaceChoiceOptionKey，例如 elfLineage）優先，沒有時取角色資料。

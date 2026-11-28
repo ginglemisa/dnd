@@ -958,6 +958,29 @@ function getEldritchInvocationDerivedSpellSpecs() {
     }];
   });
 
+  // 自訂魔能祈喚的給予法術（4d，user-content.js）：同內建祈喚的兩種施放方式；來源 key 用作品 ID（改名不會掉免費次數）。
+  (window.UserContent?.getActiveClassOptionSpells?.() || []).forEach(entry => {
+    const spell = SpellCatalog.getSpell(entry.spellId);
+    if (!spell) return;
+    const ring = spell.level === 0 ? "cantrips" : spell.level;
+    specs.push({
+      ring,
+      spellId: entry.spellId,
+      key: `invocation-${entry.id}-${entry.spellId}`,
+      source: ELDRITCH_INVOCATION_SPELL_SOURCE,
+      sourceName: "契術師",
+      spellClass: "warlock",
+      sourceLabel: `來源：魔能祈喚（${entry.name}）`,
+      sourcePriority: 35,
+      sourceTag: entry.use === "at-will" ? "隨意" : "職業",
+      freeUses: entry.use === "once" ? 1 : "",
+      castMode: entry.use === "at-will" ? "at-will" : "free-or-slot",
+      fixedCastLevel: spell.level,
+      ritualAllowed: false,
+      areaId: getAreaIdForSpellRing(ring)
+    });
+  });
+
   if (!hasWarlockInvocation("書之魔契") || !hasCompletePactTomeSpellSelection()) return specs;
   const tomeSpells = [
     ...pactTomeSpellSelection.cantrips.map(spellId => ({ ring: "cantrips", spellId })),

@@ -8420,7 +8420,8 @@ async function verifyUserFeatPersistence(browser, url) {
         unknownKindProto: JSON.parse('{"version":1,"feats":[],"__proto__":[{"id":"x"}]}'),
         unknownKindBadKey: { version: 1, feats: [], "bad-kind": [{ id: "x" }] },
         unknownKindDangerousValue: { version: 1, feats: [], companions: [JSON.parse('{"id":"user-pet-aaaaaaaa","x":{"constructor":{"y":1}}}')] },
-        classOptionsTooMany: { version: 1, feats: [], classOptions: Array.from({ length: 61 }, (_, index) => ({ id: `user-opt-${String(index).padStart(8, "0")}` })) },
+        // 自訂職業選項（4d）：內容庫最多 40 個。
+        classOptionsTooMany: { version: 1, feats: [], classOptions: Array.from({ length: 41 }, (_, index) => ({ id: `user-co-${String(index).padStart(8, "0")}`, kind: "metamagic", name: `超魔${index}`, text: "說明。", cost: 1 })) },
         versionZero: { version: 0, feats: [] },
         conditionsEmpty: { version: 1, feats: [feat("condempt", { prerequisite: { mode: "all", conditions: [] } })] },
         conditionsTooMany: { version: 1, feats: [feat("condmany", { prerequisite: { mode: "any", conditions: Array.from({ length: 7 }, () => ({ kind: "spellcasting" })) } })] },
@@ -8527,11 +8528,10 @@ async function verifyUserFeatPersistence(browser, url) {
       // 內容庫上限：自訂專長 30 個；拿掉了「一個角色的說明合計 10000 字」。
       result.thirtyFeats = accepts({ version: 1, feats: Array.from({ length: 30 }, (_, index) => feat(`thirty${String(index).padStart(2, "0")}`, { effects: [{ name: "效果", text: long(950) }] })) });
       result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
-      // 還沒實作的種類（含職業選項 classOptions）原樣保存，不算進「不認得的欄位」額度。
+      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d 改成正式檢查）。
       result.rawKindsKept = (() => {
         const value = { version: 1, feats: [], subclasses: [], races: [{ id: "user-race-aaaaaaaa", note: long(9000) }],
-          spells: [], items: [{ id: "user-item-aaaaaaaa" }], backgrounds: [{ id: "user-bg-aaaaaaaa" }],
-          classOptions: [{ id: "user-opt-aaaaaaaa", class: "warlock", name: "魔能祈喚" }] };
+          spells: [], items: [{ id: "user-item-aaaaaaaa" }], backgrounds: [{ id: "user-bg-aaaaaaaa" }], classOptions: [] };
         return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value });
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
@@ -9103,6 +9103,225 @@ async function verifyUserSubclassOptionEditor(browser, url) {
     assert.deepEqual([saved.intro, saved.features[0].optionSet], ["鏽與鐵的劍士。\n第二行。", { mode: "learn", count: { column: 1 }, itemSeq: 3, items: [
       { n: 1, name: "灼鏽", text: "命中時 +1d6 火焰（{力量}）。" }, { n: 2, name: "寒鏽", text: "冷凍抗性。", grants: { resistances: ["cold"] } }, { n: 3, name: "雷鏽", text: "速度 +10 呎。" }] }],
     "the editor saves the intro and the option list");
+  } finally {
+    await page.close();
+  }
+}
+
+// ── 自訂魔能祈喚、超魔法（規劃第 19 節 4d、21.20）：範例一律用自創名稱 ──
+function userClassOptionContent() {
+  return { version: 1, feats: [], classOptions: [
+    { id: "user-co-rustgaze", kind: "invocation", name: "鏽紋凝視", text: `雙眼浮現鏽紋，傷害 +{魅力}。${USER_FEAT_XSS}`, prereq: { level: 5 },
+      grants: { darkvision: 60, resistances: ["acid"] }, spell: { id: "detect-magic", use: "at-will" },
+      actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "鏽痕標記", dice: "1d6+{魅力}" }] },
+    { id: "user-co-rustlock", kind: "invocation", name: "鏽鎖之契", text: "契約武器纏上鏽鏈。", prereq: { level: 7, invocation: "刃之魔契" } },
+    { id: "user-co-rustlink", kind: "invocation", name: "鏽痕連鎖", text: "鏽痕會傳到下一個目標。", prereq: { invocation: "user-co-rustgaze" } },
+    { id: "user-co-rustcorr", kind: "metamagic", name: "鏽蝕法術", text: "目標 AC 減 1。", cost: 2, dice: "1d4" }
+  ] };
+}
+
+// 資料：作品格式與上限（40 個、種類專屬欄位、只收固定給予、先決條件、給予法術、消耗 1～5）；勾選存在 __userClassOptions（autosave、JSON、分享都帶，
+// 分享只帶用到的作品與先決條件指到的）；職業頁的卡片是鏡像（data-state-transient）、接在內建後面、和內建一起算上限；先決條件不符不能勾；
+// 找不到的作品保留並提醒；數量變少時最後勾的標「超過數量」；「從 JSON 檔加入」和內建同名時加編號；刪除作品清掉目前角色的勾選；PDF 印名稱。
+async function verifyUserClassOptions(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    assert.deepEqual(await page.evaluate(content => {
+      const [gaze, , , corr] = content.classOptions;
+      const accepts = option => Boolean(UserContent.normalizeLibrary({ version: 1, classOptions: [option] }));
+      const many = count => Boolean(UserContent.normalizeLibrary({ version: 1, classOptions: Array.from({ length: count }, (_, index) => ({ ...corr, id: `user-co-${String(index).padStart(8, "0")}` })) }));
+      return [accepts(gaze), accepts(corr), Boolean(UserContent.normalizeLibrary(content)), many(40), many(41),
+        accepts({ ...corr, cost: 0 }), accepts({ ...corr, cost: 6 }), accepts({ ...corr, prereq: { level: 2 } }), accepts({ ...gaze, cost: 1 }),
+        accepts({ ...gaze, grants: { resistances: { choose: 1 } } }), accepts({ ...gaze, prereq: { invocation: "user-co-rustgaze" } }), accepts({ ...gaze, prereq: {} }),
+        accepts({ ...gaze, spell: { id: "detect-magic", use: "daily" } }), accepts({ ...gaze, spell: { id: "<b>", use: "once" } }),
+        accepts({ ...gaze, actions: [{ n: 1, mode: "bonus", label: "壞", dice: "1d6+{不存在}" }] }), accepts({ ...gaze, kind: "style" }),
+        accepts({ ...gaze, text: "長".repeat(1001) }), accepts({ ...gaze, name: "長".repeat(13) }), accepts({ ...gaze, id: "user-sc-aaaaaaaa" }),
+        accepts({ ...gaze, future: { kept: true } }) && UserContent.normalizeLibrary({ version: 1, classOptions: [{ ...gaze, future: { kept: true } }] }).classOptions[0].future.kept];
+    }, userClassOptionContent()),
+    [true, true, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true],
+    "class options follow the format: 40 at most, kind-only fields, fixed grants, prerequisites, a spell, a cost of 1-5; unknown fields are kept");
+    assert.deepEqual(await page.evaluate(() => [
+      UserContent.isValidPickState({ __userClassOptions: { invocations: ["user-co-rustgaze"], metamagic: [] } }),
+      UserContent.isValidPickState({ __userClassOptions: { invocations: ["user-co-rustgaze", "user-co-rustgaze"] } }),
+      UserContent.isValidPickState({ __userClassOptions: { styles: ["user-co-rustgaze"] } }),
+      UserContent.isValidPickState({ __userClassOptions: { invocations: ["刃之魔契"] } }),
+      UserContent.isValidPickState({ __userClassOptions: ["user-co-rustgaze"] })]),
+    [true, false, false, false, false], "the saved picks must be lists of class option IDs");
+
+    await page.evaluate(content => {
+      applyCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: content,
+        "eldritch-invocation-0-1": true, "eldritch-invocation-3-1": true, __userClassOptions: { invocations: ["user-co-rustgaze", "user-co-gone0000"] } });
+      saveAllFields();
+    }, userClassOptionContent());
+    const sheet = () => page.evaluate(() => ({
+      cards: Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card]"), card => {
+        const input = card.querySelector("input");
+        return input ? [card.querySelector("strong").textContent, input.checked, input.disabled, input.dataset.stateTransient] : [card.textContent];
+      }),
+      count: document.getElementById("invocation-choice-count").textContent,
+      summary: Array.from(document.querySelectorAll("#warlock-invocation-summary .user-class-option-summary"), card => card.textContent.replace(/\s+/gu, "")),
+      xss: Boolean(document.querySelector("#eldritch-invocations-output img, #warlock-invocation-summary img")) || Boolean(window.__userFeatXss),
+      sources: getActiveEffectSources().filter(entry => entry.source.kind === "invocation").map(entry => formatEffectSourceLabel(entry.source)),
+      issues: (UserContent.getClassOptionIssues() || []).map(issue => issue.message),
+      saved: collectStateObject().__userClassOptions
+    }));
+    const first = await sheet();
+    assert.deepEqual(first.cards, [["鏽紋凝視", true, false, "true"], ["鏽鎖之契", false, true, "true"], ["鏽痕連鎖", false, false, "true"], ["找不到的自訂魔能祈喚（已刪除）", true, false, "true"]],
+      "custom cards follow the built-in list: chosen, prerequisite not met, available, missing");
+    assert.deepEqual([first.count, first.xss, first.sources, first.issues], ["已選 3／5", false, ["鏽紋凝視（魔能祈喚）"], ["有 1 個自訂魔能祈喚已不在自訂內容，請取消勾選。"]],
+      "built-in and custom picks share the limit; user text stays text; missing works are reminded and not counted");
+    assert(first.summary[0].startsWith("鏽紋凝視自訂先決條件：5級以上契術師雙眼浮現鏽紋，傷害+魅力調整值。") && first.summary[0].includes("法術：偵測魔法（隨意施放）"),
+      `the chosen summary describes names and lists the spell: ${first.summary[0]}`);
+    // 勾到上限：內建 2＋自訂 3＝5，再勾內建或自訂都會被擋。
+    const toggle = id => page.evaluate(id => { const input = document.querySelector(`input[data-user-class-option="${id}"]`); input.checked = !input.checked; input.dispatchEvent(new Event("change")); }, id);
+    await toggle("user-co-rustlink");
+    await page.evaluate(() => ["eldritch-invocation-4-1", "eldritch-invocation-5-1"].forEach(id => document.getElementById(id).click()));
+    const full = await sheet();
+    assert.deepEqual([full.count, full.saved, await page.evaluate(() => [document.getElementById("eldritch-invocation-4-1").checked, document.getElementById("eldritch-invocation-5-1").checked])],
+      ["已選 5／5", { invocations: ["user-co-rustgaze", "user-co-gone0000", "user-co-rustlink"] }, [true, false]], "the shared limit refuses the sixth pick");
+    await toggle("user-co-gone0000");
+    assert.deepEqual((await sheet()).saved, { invocations: ["user-co-rustgaze", "user-co-rustlink"] }, "unchecking a missing work drops it");
+    // 降到 2 級：上限 3、內建 3 個優先；兩個自訂都保留，先決條件不到的標示、等級夠的標「超過數量」。
+    await page.evaluate(() => { document.getElementById("level").value = "2"; document.getElementById("level").dispatchEvent(new Event("change")); });
+    const lower = await page.evaluate(() => ({
+      tags: Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card] .user-subclass-option__tag"), tag => tag.textContent),
+      warning: document.querySelector("#eldritch-invocations-output .user-class-option__warning")?.textContent || "",
+      saved: collectStateObject().__userClassOptions
+    }));
+    assert.deepEqual(lower, { tags: ["先決條件不符・不生效", "先決條件不符・不生效"], warning: "", saved: { invocations: ["user-co-rustgaze", "user-co-rustlink"] } },
+      "a lower level keeps the custom picks and marks them as not in effect");
+    await page.evaluate(() => { document.getElementById("level").value = "5"; document.getElementById("level").dispatchEvent(new Event("change")); saveAllFields(); });
+    // autosave、JSON、分享。
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "warlock" && window.UserContent?.getState());
+    assert.deepEqual((await sheet()).saved, { invocations: ["user-co-rustgaze", "user-co-rustlink"] }, "the autosave restores the picks");
+    assert.deepEqual(await page.evaluate(() => { const json = JSON.parse(collectJsonExportText().text); const share = collectShareState();
+      return [json.__userClassOptions, json.__userContent.classOptions.length, share.__userClassOptions, share.__userContent.classOptions.map(option => option.id)]; }),
+    [{ invocations: ["user-co-rustgaze", "user-co-rustlink"] }, 4, { invocations: ["user-co-rustgaze", "user-co-rustlink"] }, ["user-co-rustgaze", "user-co-rustlink"]],
+    "JSON carries the whole library; share only the works in use");
+    // PDF：生效的照勾選先後接在內建後面，名稱照原文。
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.deepEqual(await page.evaluate(() => { const payload = buildPdfFieldPayload(collectStateObject()); const text = `${payload.classFeatures1}${payload.classFeatures2}`.replace(/\n/gu, "");
+      return text.match(/魔能祈喚：[^等]*/u)?.[0] || ""; }).then(text => text.split(/[,，]/u).map(name => name.replace(/^魔能祈喚：/u, "").trim()).filter(Boolean).slice(-2)),
+    ["鏽紋凝視", "鏽痕連鎖"], "the PDF prints the custom names after the built-in ones");
+    // 「從 JSON 檔加入」：和內建同名時加編號。
+    const merged = await page.evaluate(() => UserContent.mergeLibrary({ version: 1, classOptions: [{ id: "user-co-copyname", kind: "metamagic", name: "瞬發法術", text: "同名。", cost: 1 }] }));
+    assert.deepEqual([merged.ok, merged.renamed.map(item => [item.from, item.to])], [true, [["瞬發法術", "瞬發法術(2)"]]], "a merged work named like a built-in option gets a number");
+    // 刪除作品：清掉目前角色的勾選（照自訂專長、子職）；需要它的自訂祈喚變成先決條件不符。
+    await page.evaluate(() => { void UserContent.openClassOptionEditor("user-co-rustgaze"); });
+    const editor = page.locator('.app-dialog[data-variant="user-class-option-editor"]');
+    await editor.waitFor();
+    await editor.getByRole("button", { name: "刪除這個魔能祈喚" }).click();
+    const confirm = page.locator('.app-dialog[aria-hidden="false"]').last();
+    assert.match(await confirm.textContent(), /這個角色勾了「鏽紋凝視」。刪除後會取消勾選[\s\S]*有 1 個自訂魔能祈喚把它當先決條件：鏽痕連鎖/u, "the delete confirmation names the pick and the dependents");
+    await confirm.getByRole("button", { name: "刪除魔能祈喚" }).click();
+    await editor.waitFor({ state: "detached" });
+    const deleted = await sheet();
+    assert.deepEqual([deleted.saved, deleted.cards.find(card => card[0] === "鏽痕連鎖")], [{ invocations: ["user-co-rustlink"] }, ["鏽痕連鎖", true, false, "true"]],
+      "deleting a work clears the current pick and leaves dependents unmet");
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#eldritch-invocations-output [data-user-class-option-card] .user-subclass-option__tag"), tag => tag.textContent)),
+      ["先決條件不符・不生效"], "the dependent is marked as not in effect");
+    // 超過數量：術士 5 級上限 2，內建已勾 2 個（內建排在前面），自訂的保留並標「超過數量・不生效」、提醒取消。
+    await page.evaluate(() => { applyStateObject({ class: "sorcerer", level: "5", race: "human", background: "soldier", cha: "16",
+      "metamagic-option-1": true, "metamagic-option-6": true, __userClassOptions: { metamagic: ["user-co-rustcorr"] } }); });
+    assert.deepEqual(await page.evaluate(() => [
+      Array.from(document.querySelectorAll("#metamagicOptions [data-user-class-option-card] .user-subclass-option__tag"), tag => tag.textContent),
+      document.querySelector("#metamagicOptions .user-class-option__warning")?.textContent, document.getElementById("metamagic-choice-count").textContent,
+      UserContent.getClassOptionIssues().map(issue => issue.message), UserContent.getActiveClassOptionNames("metamagic"), collectStateObject().__userClassOptions]),
+    [["超過數量・不生效"], "選了 3 項、現在只能 2 項：最後勾的「鏽蝕法術」不生效，請取消 1 項。", "已選 3／2", ["超魔法選了 3 項、只能 2 項，請取消 1 項。"], [],
+      { metamagic: ["user-co-rustcorr"] }], "built-in picks come first; the extra custom pick is kept and marked");
+  } finally {
+    await page.close();
+  }
+}
+
+// 分享：角色能力的魔祈頁看得到自訂卡片與勾選，勾選框由分享模式的共用鎖用 inert 鎖住（不用 disabled）；分享頁的內容庫只有用到的作品。
+async function verifyUserClassOptionsShare(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
+    const hash = await page.evaluate(content => {
+      applyCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: content, __userClassOptions: { invocations: ["user-co-rustgaze"] } });
+      return encodeStateToHash(collectShareState());
+    }, userClassOptionContent());
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await page.evaluate(() => {
+      const box = document.querySelector('input[data-user-class-option="user-co-rustgaze"]');
+      return [box?.checked, box?.disabled, Boolean(box?.inert || box?.closest("[inert]")), UserContent.getClassOptions().map(option => option.id),
+        collectStateObject().__userClassOptions, getActiveEffectSources().filter(entry => entry.source.kind === "invocation").length];
+    }), [true, false, true, ["user-co-rustgaze"], { invocations: ["user-co-rustgaze"] }, 1], "the share page shows the chosen custom invocation, locked with inert");
+  } finally {
+    await context.close();
+  }
+}
+
+// 編輯視窗：總覽的職業選項組（兩個「＋新增」）；魔能祈喚（先決條件、給予法術、只收固定給予、跑團按鈕）與超魔法（消耗、骰式）存回內容庫；
+// 和內建同名時擋下；所有控制項標 data-state-transient。
+async function verifyUserClassOptionEditor(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(() => { applyCharacterWithLibrary({ class: "warlock", level: "7", race: "human", background: "soldier", cha: "16", __userContent: { version: 1, feats: [] } }); });
+    await page.evaluate(() => { void UserContent.openLibraryOverview(); });
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    await overview.waitFor();
+    const group = overview.locator('[data-kind="classOptions"]');
+    assert.deepEqual([await group.locator(".user-library-kind__count").textContent(), await group.locator(".user-library-empty").textContent(),
+      await group.locator(".user-library-kind__tools button").allTextContents()], ["0 個（上限 40）", "還沒有自訂魔能祈喚或超魔法。", ["＋新增魔能祈喚", "＋新增超魔法"]],
+    "the overview lists the class option group with two add buttons");
+    await group.getByRole("button", { name: "＋新增魔能祈喚" }).click();
+    const editor = page.locator('.app-dialog[data-variant="user-class-option-editor"]');
+    await editor.waitFor();
+    assert.equal(await editor.locator("h2").textContent(), "新增自訂魔能祈喚");
+    await editor.locator("#user-co-name").fill("刃之魔契");
+    await editor.locator("#user-co-text").fill("雙眼 {魅力}。");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.equal(await editor.locator("#user-co-name").evaluate(input => document.getElementById(input.getAttribute("aria-describedby")?.split(" ").pop() || "")?.textContent || ""),
+      "已有同名的內建魔能祈喚。", "a built-in name is refused");
+    await editor.locator("#user-co-name").fill("鏽紋凝視");
+    await editor.locator("#user-co-prereq-level").selectOption("5");
+    await editor.locator("#user-co-prereq-invocation").selectOption("刃之魔契");
+    await editor.locator("#user-co-spell").selectOption("detect-magic");
+    await editor.locator("#user-co-spell-use-once").check();
+    await editor.locator('select[id="user-co-grant-add"]').selectOption("resistances");
+    assert.deepEqual(await editor.locator(".user-content-grants").evaluate(box => [Array.from(box.querySelectorAll(".user-content-grant .user-content-line"), line => line.hidden ? "" : line.querySelector(".user-content-line__label").textContent).filter(Boolean),
+      box.querySelector('[id$="-show-grant-line"]').closest(".user-content-choice-row").hidden]), [["固定"], false], "grants are fixed-only but keep the grant-line toggle");
+    await editor.locator('input[id*="-grant-resistances-fixed-"][value="acid"]').check();
+    await editor.getByRole("button", { name: "＋新增跑團按鈕" }).click();
+    await editor.locator('select[id^="user-co-action-mode-"]').selectOption("bonus");
+    await editor.locator('input[id^="user-co-action-label-"]').fill("鏽痕標記");
+    await editor.locator('input[id^="user-co-action-dice-"]').fill("1d6+{魅力}");
+    assert.equal(await editor.locator(".user-content-dice-preview").textContent(), "目前會擲：1d6+3（魅力 +3）");
+    assert.equal(await editor.evaluate(dialog => Array.from(dialog.querySelectorAll(".app-dialog__body input, .app-dialog__body select, .app-dialog__body textarea")).every(control => control.dataset.stateTransient === "true")),
+      true, "every editor control is transient");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    const saved = await page.evaluate(() => UserContent.getClassOptions()[0]);
+    assert.deepEqual({ ...saved, id: saved.id.replace(/^user-co-[a-z0-9]{8}$/u, "ID") }, { id: "ID", kind: "invocation", name: "鏽紋凝視", text: "雙眼 {魅力}。",
+      prereq: { level: 5, invocation: "刃之魔契" }, spell: { id: "detect-magic", use: "once" }, grants: { resistances: ["acid"] },
+      actions: [{ n: 1, mode: "bonus", label: "鏽痕標記", dice: "1d6+{魅力}" }], actionSeq: 1 }, "the invocation editor saves every field");
+    await overview.waitFor();
+    await group.getByRole("button", { name: "＋新增超魔法" }).click();
+    await editor.waitFor();
+    await editor.locator("#user-co-name").fill("鏽蝕法術");
+    await editor.locator("#user-co-text").fill("目標 AC 減 1。");
+    await editor.locator("#user-co-cost").selectOption("3");
+    await editor.locator("#user-co-dice").fill("1d4");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => UserContent.getClassOptions().map(option => [option.kind, option.name, option.cost || null, option.dice || null])),
+      [["invocation", "鏽紋凝視", null, null], ["metamagic", "鏽蝕法術", 3, "1d4"]], "the metamagic editor saves the cost and the dice");
+    assert.deepEqual(await group.locator(".user-library-item").evaluateAll(items => items.map(item => [item.querySelector(".user-library-item__name").textContent, item.querySelector(".user-library-item__type").textContent])),
+      [["鏽紋凝視", "魔能祈喚"], ["鏽蝕法術", "超魔法"]], "the overview lists the works with their kind");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
   } finally {
     await page.close();
   }
@@ -12086,8 +12305,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }
@@ -12112,6 +12331,7 @@ async function main() {
       await verifyUserSubclassEditor(browser, url);
       await verifyUserSubclassResourceEditor(browser, url);
       await verifyUserSubclassOptionEditor(browser, url);
+      await verifyUserClassOptionEditor(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);

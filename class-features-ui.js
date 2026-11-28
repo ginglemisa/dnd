@@ -901,7 +901,8 @@ function renderMetamagicOptions() {
       if (el.checked) {
         const allowed = enforceCheckboxSelectionLimit(
           Array.from(output.querySelectorAll("input[data-metamagic-name]")),
-          getMetamagicSelectionLimit(),
+          // 玩家點的才把自訂的算進去（讀檔、職業記憶還原時內建優先，多的自訂由 user-content.js 標「超過數量」）。
+          Math.max(0, getMetamagicSelectionLimit() - (event.isTrusted ? getUserClassOptionCountedCount("metamagic") : 0)),
           el,
           `超魔法目前最多只能勾選 ${getMetamagicSelectionLimit()} 個喔！`,
           event.isTrusted
@@ -929,7 +930,44 @@ function updateMetamagicSummary() {
   });
 
   renderSelectedFeatureSummary(summaryEl, picks, "尚未勾選超魔法", formatFeatureChoiceText);
+  window.UserContent?.appendClassOptionSummary?.("metamagic", summaryEl);
+  renderUserClassOptionCards("metamagic");
 }
+
+// ── 自訂職業選項（4d，user-content.js）：內建清單最後的自訂魔能祈喚、超魔法卡片與「已選 N／M」 ──
+// 勾選存在 __userClassOptions（UserContent），卡片只是鏡像；和內建一起算數量上限（內建排在前面）。
+const USER_CLASS_OPTION_VIEWS = Object.freeze({
+  invocations: Object.freeze({ classId: "warlock", output: "eldritch-invocations-output", count: "invocation-choice-count" }),
+  metamagic: Object.freeze({ classId: "sorcerer", output: "metamagicOptions", count: "metamagic-choice-count" })
+});
+
+// 這份清單算進數量的自訂選項（生效的加超過數量的）：勾內建時要把它們算進上限。
+function getUserClassOptionCountedCount(listKey) {
+  return window.UserContent?.getClassOptionCount?.(listKey)?.user || 0;
+}
+
+function renderUserClassOptionCards(listKey) {
+  const view = USER_CLASS_OPTION_VIEWS[listKey];
+  const output = document.getElementById(view.output);
+  const countEl = document.getElementById(view.count);
+  const active = (document.getElementById("class")?.value || "") === view.classId;
+  if (!output) return;
+  if (!active || !window.UserContent?.renderClassOptionCards) {
+    output.querySelectorAll("[data-user-class-option-card]").forEach(item => item.remove());
+    if (countEl) countEl.textContent = "";
+    return;
+  }
+  window.UserContent.renderClassOptionCards(listKey, output);
+  const count = window.UserContent.getClassOptionCount(listKey);
+  if (countEl) countEl.textContent = count.limit ? `已選 ${count.selected}／${count.limit}` : "";
+}
+
+// 自訂職業選項或內容庫改了（user-content.js 呼叫）：兩份清單的摘要、卡片與計數重畫。
+function renderUserClassOptionViews() {
+  updateWarlockInvocationSummary();
+  updateMetamagicSummary();
+}
+window.renderUserClassOptionViews = renderUserClassOptionViews;
 
 async function handleEldritchInvocationChange(el, event, output) {
   const invocation = eldritchInvocations.find(option => option.name === el.dataset.invocationName);
@@ -945,7 +983,7 @@ async function handleEldritchInvocationChange(el, event, output) {
   if (el.checked) {
     const allowed = enforceCheckboxSelectionLimit(
       Array.from(output.querySelectorAll("input[data-invocation-name]")),
-      getWarlockInvocationSelectionLimit(),
+      Math.max(0, getWarlockInvocationSelectionLimit() - (event.isTrusted ? getUserClassOptionCountedCount("invocations") : 0)),
       el,
       "目前等級的魔能祈喚數量已達上限。",
       event.isTrusted
@@ -1096,6 +1134,8 @@ function updateWarlockInvocationSummary() {
     "尚未勾選魔能祈喚",
     formatFeatureChoiceText
   );
+  window.UserContent?.appendClassOptionSummary?.("invocations", summaryEl);
+  renderUserClassOptionCards("invocations");
 }
 
 function updateEldritchInvocationSectionVisibility() {
@@ -2412,6 +2452,9 @@ function collectClassOptionSnapshot(className, level) {
     lists["pact-tome-cantrips"] = tome.cantrips;
     lists["pact-tome-rituals"] = tome.rituals;
   }
+  // 自訂魔能祈喚、超魔法（4d）：這個職業勾的作品 ID。
+  const userClassOptions = window.UserContent?.getClassOptionPicksFor?.(className) || [];
+  if (userClassOptions.length) lists["user-class-options"] = userClassOptions;
   const metamagicInputs = Array.from(document.querySelectorAll("#metamagicOptions input[data-metamagic-name]"));
   if (className === "sorcerer" && metamagicInputs.some(input => !input.disabled)) {
     const checked = getCheckedMetamagicNames();
@@ -2425,6 +2468,8 @@ function collectClassOptionSnapshot(className, level) {
 
 // 離開職業時先存入記憶，再靜默清掉不在職業詳情內的殘留值，避免其他職業的選擇留在存檔、PDF 或跑團。
 function clearLeftClassOptionResidue(className) {
+  // 自訂魔能祈喚、超魔法（4d）：已記進職業記憶，離開職業時清掉，回來時由記憶還原。
+  window.UserContent?.setClassOptionPicksFor?.(className, []);
   if (className === "druid") {
     const land = document.getElementById("druid-land");
     if (land) land.value = "";
@@ -2535,6 +2580,10 @@ function restoreClassOptionMemory(className, record) {
       spellId: values[`bard-magical-discovery-${index + 1}-spell`] || ""
     })), { sync: false });
     renderBardMagicalDiscoveryControls();
+  }
+  if (Array.isArray(lists["user-class-options"]) && window.UserContent?.setClassOptionPicksFor) {
+    window.UserContent.setClassOptionPicksFor(className, lists["user-class-options"]);
+    renderUserClassOptionViews();
   }
   if (className === "sorcerer" && Array.isArray(lists.metamagic)) {
     const names = new Set(lists.metamagic);
@@ -2984,7 +3033,7 @@ function getClassFeatureChoiceIssues() {
   }
 
   if (selectedClass === "sorcerer" && selectedLevel >= 2) {
-    const metamagicCount = getCheckedMetamagicNames().length;
+    const metamagicCount = getCheckedMetamagicNames().length + (window.UserContent?.getClassOptionCount?.("metamagic")?.effective || 0);
     const metamagicLimit = getMetamagicSelectionLimit();
     if (metamagicCount < metamagicLimit) issues.push({
       reminderType: "metamagic",
@@ -2998,7 +3047,7 @@ function getClassFeatureChoiceIssues() {
 
   if (selectedClass === "warlock" && selectedLevel >= 1) {
     const invocationInputs = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]"));
-    const invocationCount = invocationInputs.filter(input => input.checked).length;
+    const invocationCount = invocationInputs.filter(input => input.checked).length + (window.UserContent?.getClassOptionCount?.("invocations")?.effective || 0);
     const invocationLimit = getWarlockInvocationSelectionLimit();
     if (invocationInputs.length && invocationCount < invocationLimit) issues.push({
       reminderType: "invocations",
@@ -3009,6 +3058,19 @@ function getClassFeatureChoiceIssues() {
       focusSelector: "#eldritch-invocations-output input[data-invocation-name]:not(:checked)"
     });
   }
+
+  // 自訂魔能祈喚、超魔法（4d）：作品找不到、超過數量。
+  (window.UserContent?.getClassOptionIssues?.() || []).forEach(issue => {
+    const view = USER_CLASS_OPTION_VIEWS[issue.listKey];
+    issues.push({
+      reminderType: `user-class-options-${issue.listKey}`,
+      message: issue.message,
+      tab: "basic",
+      selector: `#${view.output} input[data-user-class-option]:checked`,
+      highlightSelector: issue.listKey === "invocations" ? "#invocation-options-disclosure > summary" : "#metamagic-options-disclosure > summary",
+      focusSelector: `#${view.output} input[data-user-class-option]:checked`
+    });
+  });
 
   return issues;
 }
