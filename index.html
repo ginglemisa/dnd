@@ -115,7 +115,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261128-merge-197">
+  <link rel="stylesheet" href="css/base.css?v=20261128-custom-language">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261126-a-layer-grants">
@@ -1103,11 +1103,21 @@
           <div class="language-field">
             <label for="language1">語言 1</label>
             <select id="language1" class="language-select"></select>
+            <div class="language-custom" hidden>
+              <input type="text" id="language1-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 1 自填的語言名稱">
+              <span class="language-custom__count" aria-hidden="true">0／8</span>
+            </div>
+            <p class="language-custom__warning" role="status" hidden></p>
           </div>
   
           <div class="language-field">
             <label for="language2">語言 2</label>
             <select id="language2" class="language-select"></select>
+            <div class="language-custom" hidden>
+              <input type="text" id="language2-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 2 自填的語言名稱">
+              <span class="language-custom__count" aria-hidden="true">0／8</span>
+            </div>
+            <p class="language-custom__warning" role="status" hidden></p>
           </div>
         </div>
   
@@ -1592,7 +1602,7 @@
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
   <script src="feat-ui.js?v=20261128-user-tag"></script>
   <script src="spell-sources.js?v=20261128-user-tag"></script>
-  <script src="class-features-ui.js?v=20261128-user-tag"></script>
+  <script src="class-features-ui.js?v=20261128-custom-language"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2059,8 +2069,12 @@ const EXTRA_LANGUAGE_OPTIONS = [
   ...RARE_LANGUAGE_OPTIONS.map(({ value, label }) => ({ value, label }))
 ];
 
-// 語言 1、2 下拉：標準語言，加上種族可以開放的稀有語言（平時隱藏停用，見 updateBaseLanguageOptions()）。在讀檔套用之前產生。
-["language1", "language2"].forEach((id) => {
+// 語言 1、2 下拉：標準語言，加上種族可以開放的稀有語言（平時隱藏停用，見 updateBaseLanguageOptions()），最後是「自填…」。在讀檔套用之前產生。
+// 自填（規劃 21.23、21.24）：下拉值 custom，名稱寫在下面的 language1-custom／language2-custom（≤8 字，一般欄位，三條存檔路都帶）；
+// 換回清單語言時清掉文字；選了「自填…」沒打字＝還沒選。舊版網站讀到 custom 時下拉沒有這個值，變回「請選擇」。
+const CUSTOM_LANGUAGE_VALUE = "custom";
+const BASE_LANGUAGE_FIELD_IDS = Object.freeze(["language1", "language2"]);
+BASE_LANGUAGE_FIELD_IDS.forEach((id) => {
   const select = document.getElementById(id);
   if (!select) return;
   select.add(new Option("-- 請選擇 --", ""));
@@ -2072,20 +2086,67 @@ const EXTRA_LANGUAGE_OPTIONS = [
     option.disabled = true;
     select.add(option);
   });
+  select.add(new Option("自填…", CUSTOM_LANGUAGE_VALUE));
 });
 
 // 給予（自訂內容的「語言」）可選的語言：標準＋稀有語言（同遊俠的額外語言），不含盜賊黑話、德魯伊語（規劃 21.10）。存語言代號。
 const GRANT_LANGUAGE_EXCLUDED = new Set(["thieves-cant", "druidic"]);
 window.getGrantLanguageOptions = () => [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS]
   .filter(option => option.value && !GRANT_LANGUAGE_EXCLUDED.has(option.value)).map(({ value, label }) => ({ value, label }));
-const getLanguageLabel = id => [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS].find(option => option.value === id)?.label || id;
+// 自己寫的語言名稱（語言 1、2 的自填、給予的 languageNames）比對用的值：和清單語言的中文名稱相同時是那種語言的代號，
+// 否則是「name:名稱」（只在記憶體比對，不進存檔）；空字串是沒有。
+const CUSTOM_LANGUAGE_KEY_PREFIX = "name:";
+function getLanguageKeyForName(name) {
+  const text = String(name ?? "").trim();
+  if (!text) return "";
+  return [...BASE_LANGUAGE_OPTIONS, ...RARE_LANGUAGE_OPTIONS].find(option => option.label === text)?.value || `${CUSTOM_LANGUAGE_KEY_PREFIX}${text}`;
+}
+window.getLanguageKeyForName = getLanguageKeyForName;
+const getLanguageLabel = id => String(id).startsWith(CUSTOM_LANGUAGE_KEY_PREFIX) ? String(id).slice(CUSTOM_LANGUAGE_KEY_PREFIX.length)
+  : [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS].find(option => option.value === id)?.label || id;
+
+// 語言 1、2 目前的值（比對用）：清單語言是代號，「自填…」是 getLanguageKeyForName(打的字)；沒選或自填沒打字是空字串。
+function getBaseLanguageValue(id) {
+  const value = document.getElementById(id)?.value || "";
+  return value === CUSTOM_LANGUAGE_VALUE ? getLanguageKeyForName(document.getElementById(`${id}-custom`)?.value) : value;
+}
+
+// 自填的文字框：選了「自填…」才顯示（計數「N／8」），換回清單語言時清掉文字；名稱和其他語言欄位重複時下面一行提醒（只提醒，不擋）。
+function syncCustomLanguageFields({ clearHidden = false } = {}) {
+  const entries = getSheetLanguageEntries();
+  BASE_LANGUAGE_FIELD_IDS.forEach((id, index) => {
+    const select = document.getElementById(id);
+    const input = document.getElementById(`${id}-custom`);
+    const wrap = input?.closest(".language-custom");
+    if (!select || !input || !wrap) return;
+    const custom = select.value === CUSTOM_LANGUAGE_VALUE;
+    if (!custom && clearHidden && input.value) input.value = "";
+    wrap.hidden = !custom;
+    const count = wrap.querySelector(".language-custom__count");
+    if (count) count.textContent = `${Array.from(input.value).length}／${input.maxLength}`;
+    const warning = select.closest(".language-field")?.querySelector(".language-custom__warning");
+    if (!warning) return;
+    const key = custom ? getBaseLanguageValue(id) : "";
+    const place = `語言 ${index + 1}`;
+    const other = key ? entries.find(entry => entry.value === key && entry.place !== place) : null;
+    warning.textContent = other ? `⚠ ${getLanguageLabel(key)}和「${other.place}」重複，請改選其中一個。` : "";
+    warning.hidden = !other;
+  });
+}
+BASE_LANGUAGE_FIELD_IDS.forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", () => syncCustomLanguageFields({ clearHidden: true }));
+  document.getElementById(`${id}-custom`)?.addEventListener("input", () => {
+    syncCustomLanguageFields();
+    scheduleRollModeMarks();
+  });
+});
 
 // 角色卡上選的語言：語言 1、2 與職業的額外語言（固定的也算）。[{ value, place }]，place 是欄位標題（「語言 2」「額外語言 1」）。
 // 給予的語言和這些重複時提醒（技能頁語言區、專長方框、缺項提醒）。
 function getSheetLanguageEntries() {
   const entries = [];
-  ["language1", "language2"].forEach((id, index) => {
-    const value = document.getElementById(id)?.value || "";
+  BASE_LANGUAGE_FIELD_IDS.forEach((id, index) => {
+    const value = getBaseLanguageValue(id);
     if (value) entries.push({ value, place: `語言 ${index + 1}` });
   });
   document.querySelectorAll("#extra-language-container select").forEach((select) => {
@@ -2134,6 +2195,7 @@ function updateGrantedLanguages() {
     return line;
   }));
   list.hidden = !groups.length;
+  syncCustomLanguageFields();
   if (typeof syncUserFeatLanguageWarnings === "function") syncUserFeatLanguageWarnings();
 }
 
@@ -2147,7 +2209,7 @@ function createLanguageOptionsHtml(options) {
 function updateBaseLanguageOptions() {
   // 只有種族內容檔 languageOptions 列出的語言（例如提夫林的煉獄語）才可選。
   const raceLanguages = getRaceRules(document.getElementById("race")?.value || "")?.languageOptions || [];
-  ["language1", "language2"].forEach(id => {
+  BASE_LANGUAGE_FIELD_IDS.forEach(id => {
     const select = document.getElementById(id);
     if (!select) return;
     select.querySelectorAll("[data-race-language]").forEach(option => {
@@ -4125,7 +4187,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261128-language-list"></script>
+<script src="pdf-launcher.js?v=20261128-custom-language"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======

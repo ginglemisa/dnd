@@ -2967,13 +2967,15 @@ function getClassFeatureChoiceIssues() {
   }
   // 自訂專長列旁的選項與武器精通（feat-ui.js）。
   if (typeof getUserFeatChoiceIssues === "function") getUserFeatChoiceIssues().forEach(pushGeneral);
-  // 基本語言（語言 1、語言 2）每個角色都要選，不看職業；匯出前檢查也經這裡列出。
-  const missingBaseLanguage = ["language1", "language2"].find(id => !(document.getElementById(id)?.value || "").trim());
+  // 基本語言（語言 1、語言 2）每個角色都要選，不看職業；匯出前檢查也經這裡列出。選了「自填…」沒打字也算還沒選（跳到文字框）。
+  const baseLanguageValue = id => typeof getBaseLanguageValue === "function" ? getBaseLanguageValue(id) : (document.getElementById(id)?.value || "").trim();
+  const missingBaseLanguage = ["language1", "language2"].find(id => !baseLanguageValue(id));
+  const missingLanguageTarget = missingBaseLanguage && document.getElementById(missingBaseLanguage)?.value === "custom" ? `${missingBaseLanguage}-custom` : missingBaseLanguage;
   if (missingBaseLanguage) pushGeneral({
     message: "基本語言尚未選完。",
     tab: "skills",
-    selector: `#${missingBaseLanguage}`,
-    focusSelector: `#${missingBaseLanguage}`,
+    selector: `#${missingLanguageTarget}`,
+    focusSelector: `#${missingLanguageTarget}`,
     highlightSelector: "#tab-skills .language-card"
   });
   if (!selectedClass || !Number.isInteger(selectedLevel)) return issues;
