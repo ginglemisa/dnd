@@ -8940,9 +8940,11 @@ async function verifyUserSubclassResources(browser, url) {
       return [spec?.label, spec?.maximum, spec?.recoveryNote]; }, resourceKey), ["鏽紋刻印", 2, "短休回 1 次，長休全回。"], "the subclass resource is listed like a class resource");
     await page.evaluate(key => { TabletopMode.setBuiltInResourceSpent(key, 1, 2); saveAllFields(); }, resourceKey);
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    // 跑團狀態在角色欄位之後才套回來：等用掉的次數出現（一直沒出現就逾時失敗）。
+    await page.waitForFunction(key => document.getElementById("class").value === "fighter" && window.UserContent?.getState()
+      && TabletopMode.getBuiltInResourceSpent(key) === 1, resourceKey);
     assert.deepEqual(await page.evaluate(key => [TabletopMode.getBuiltInResourceSpent(key), Object.hasOwn(collectShareState(), "builtInResourceUsage"),
-      JSON.stringify(collectShareState()).includes(key), collectShareState().__userContent.subclasses[0].table[0].label]),
+      JSON.stringify(collectShareState()).includes(key), collectShareState().__userContent.subclasses[0].table[0].label], resourceKey),
     [1, false, false, "鏽紋次數"], "used subclass uses survive autosave and stay out of the share link; the share link carries the table");
     // 其他分頁刪掉子職：這一頁的選單立刻換成停用的「找不到的自訂子職」，規則當成沒有子職；加回來時換回來。
     const other = await newTab();

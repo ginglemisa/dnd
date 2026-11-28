@@ -5738,15 +5738,19 @@ function verifyUserDiceTemplates() {
   }
   // 自訂子職的名稱（4b）：只有帶子職的 context 才認得；骰子類自己就是一項骰子、不能當骰數；數字類可以當骰數；試擲用各名稱的上限。
   const sub = { names: { 職業等級: { word: "武僧等級", kind: "number", max: 20 }, 武藝骰: { word: "武藝骰", kind: "dice", max: { count: 1, sides: 12 } },
-    偷襲骰: { word: "偷襲骰", kind: "dice", max: { count: 10, sides: 6 } }, 鏽紋次數: { word: "鏽紋次數", kind: "number", max: 5 } },
-  values: { 職業等級: 6, 武藝骰: { count: 1, sides: 8 }, 偷襲骰: null, 鏽紋次數: 3 } };
+    偷襲骰: { word: "偷襲骰", kind: "dice", max: { count: 10, sides: 6 } }, 鏽紋次數: { word: "鏽紋次數", kind: "number", max: 5 },
+    大表: { word: "大表", kind: "number", max: 30 } },
+  values: { 職業等級: 6, 武藝骰: { count: 1, sides: 8 }, 偷襲骰: null, 鏽紋次數: 3, 大表: 3 } };
   assert.equal(parseDiceTemplate("{武藝骰}+{職業等級}", sub).ok, true, "a dice name is a dice term");
   assert.equal(parseDiceTemplate("{武藝骰}+{職業等級}").error, "不認得「{武藝骰}」。", "the subclass names need the subclass context");
   assert.equal(parseDiceTemplate("{武藝骰}d6", sub).error, "「{武藝骰}」是骰子，不能當骰數。");
   assert.equal(parseDiceTemplate("{職業等級}+{武藝骰}", sub).error, "骰式要從骰子開始，例如 1d8+{感知}。");
   assert.equal(parseDiceTemplate("{鏽紋次數}d6+{偷襲骰}+{偷襲骰}", sub).ok, true);
-  assert.equal(parseDiceTemplate("{職業等級}d6+{職業等級}d6+{職業等級}d6+{職業等級}d6+20d6+1d6", sub).error,
-    "「{職業等級}」最高 20 時，這個骰式會超過 100 顆骰子，請改小骰數。", "{職業等級} is tried at 20");
+  // 試擲上限各自：{職業等級} 20（四組 80 顆＋20 顆＝100 顆剛好可以）；等級表欄照表裡最大的值（30 × 4＝120 顆，擋下）。
+  assert.equal(parseDiceTemplate("{職業等級}d6+{職業等級}d6+{職業等級}d6+{職業等級}d6+20d6", sub).ok, true, "{職業等級} is tried at 20");
+  assert.equal(parseDiceTemplate("{大表}d6+{大表}d6+{大表}d6+{大表}d6", sub).error,
+    "「{大表}」最高 30 時，這個骰式會超過 100 顆骰子，請改小骰數。", "a table column is tried at its own maximum");
+  assert.equal(parseDiceTemplate("{偷襲骰}+{偷襲骰}+{偷襲骰}+20d6+20d6+20d6", sub).ok, true, "{偷襲骰} is tried at 10 dice (30 + 60)");
   let subResolved = resolveDiceTemplate(parseDiceTemplate("{武藝骰}+{職業等級}", sub).terms, sub.values);
   assert.deepEqual([subResolved.expression, subResolved.note], ["1d8+6", "武藝骰 1d8、職業等級 6"]);
   subResolved = resolveDiceTemplate(parseDiceTemplate("{偷襲骰}+1", sub).terms, sub.values);
