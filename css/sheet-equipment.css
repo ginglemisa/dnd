@@ -437,6 +437,37 @@
   }
 }
 
+/* 種族快選的第二列：自創種族（21.24 #13），按鈕平均撐滿整列、右邊不留白；每一格都放得下寫全名，放不下（.is-short，
+   class-features-ui.js 照撐開後的寬度量）全部只寫第一個字。沒有自創種族時不畫這一列。 */
+.character-features-picker__user-row {
+  grid-column: 1 / -1;
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+}
+
+.character-features-picker .character-features-picker__group .character-features-picker__user-row > .character-features-picker__option {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 0.45rem;
+  border-top: 0;
+}
+
+.character-features-picker .character-features-picker__group .character-features-picker__user-row > .character-features-picker__option:first-child {
+  border-left: 0;
+}
+
+.character-features-picker__user-row .character-features-picker__label--short,
+.character-features-picker__user-row.is-short .character-features-picker__label--full {
+  display: none;
+}
+
+.character-features-picker__user-row.is-short .character-features-picker__label--short {
+  display: inline;
+}
+
 /* 選擇列寬度低於 340px：背景 3＋4、種族 4＋5 兩列。 */
 @container (max-width: 339.98px) {
   .character-features-picker__group--background { --picker-columns: 12; }

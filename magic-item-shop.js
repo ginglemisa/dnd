@@ -261,7 +261,10 @@
     const spells = () => getScrollSpells(choices[Number(level.select.value)].value);
     const spell = createSelectField("法術", "選擇法術…", [], "請先選擇法術。");
     const renderSpells = () => {
-      spell.select.replaceChildren(new Option("選擇法術…", ""), ...spells().map(candidate => new Option(candidate.source === "user" ? `${candidate.nameZh}(自創)` : candidate.nameZh, candidate.spellId)));
+      // 自創法術收進最後一組「自創法術」（規劃 21.24）。
+      spell.select.replaceChildren(new Option("選擇法術…", ""));
+      globalScope.appendUserGroupedOptions(spell.select, spells().map(candidate => ({ value: candidate.spellId,
+        label: candidate.source === "user" ? globalScope.formatUserContentName(candidate.nameZh) : candidate.nameZh, ...(candidate.source === "user" ? { user: true } : {}) })), "spell");
     };
     level.select.addEventListener("change", () => {
       renderSpells();

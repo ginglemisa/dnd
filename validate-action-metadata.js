@@ -1591,6 +1591,19 @@ async function verifyEquipmentLoadout(browser, url) {
       const details = calculateHandAttacks()[0].details;
       return [document.getElementById("equipment-loadout-summary-content").textContent.includes("投擲 (射程 20/60)"), details.thrownDie, document.getElementById("atk-main-dmg").value];
     }), [true, "1d8", "1d10+6鈍擊"], "the Dwarven Thrower gains the thrown property");
+    // 活俠忘形（內容檔戰鬥風格專長，grants.meleeThrown）：持用的近戰武器沒有投擲時屬性多「投擲 (射程 20/60)」，命中與傷害不變；
+    // 本來有投擲的手斧不重複；沒有專長時沒有；徒手不套用。
+    const formless = { "feat-choice-fighting-style-fighter": "活俠忘形" };
+    const formlessNumbers = await magicNumbers({ ...formless, mainHand: "長劍", offHand: "手斧", ...inventoryOf({ uid: "sword", itemId: "長劍", quantity: 1 }, { uid: "axe", itemId: "手斧", quantity: 1 }) });
+    assert.deepEqual([formlessNumbers.main, await page.evaluate(() => [getActiveEffectSources().some(entry => entry.source.label === "活俠忘形"),
+      calculateHandAttacks().map(attack => [attack.details.weapon?.名稱, [attack.details.weapon?.屬性1, attack.details.weapon?.屬性2, attack.details.weapon?.屬性3, attack.details.weapon?.屬性4].filter(Boolean).filter(text => text.startsWith("投擲")).length])])],
+    [["+6", "1d8+3揮砍"], [true, [["長劍", 1], ["手斧", 1]]]], "the fighting style gives a melee weapon without thrown one thrown property and leaves weapons that already have it alone");
+    assert.match(await page.evaluate(() => document.getElementById("equipment-loadout-summary-content").textContent), /長劍[\s\S]*投擲 \(射程 20\/60\)/u, "the loadout summary lists the thrown range for the longsword");
+    await magicNumbers({ "feat-choice-fighting-style-fighter": "", mainHand: "長劍", ...inventoryOf({ uid: "sword", itemId: "長劍", quantity: 1 }) });
+    assert.equal(await page.evaluate(() => [calculateHandAttacks()[0].details.weapon?.屬性1, calculateHandAttacks()[0].details.weapon?.屬性2, calculateHandAttacks()[0].details.weapon?.屬性3].some(text => String(text || "").startsWith("投擲"))), false,
+      "without the feat the longsword has no thrown property");
+    await magicNumbers({ ...formless, mainHand: "徒手" });
+    assert.equal(await page.evaluate(() => JSON.stringify(calculateHandAttacks()[0]?.details.weapon || {}).includes("投擲")), false, "unarmed strikes do not gain thrown");
     // 射手護腕：穿著時長弓、短弓傷害 +2，其他武器不變。
     const bracersOn = { uid: "archery", quantity: 1, attuned: true, worn: true, magic: { id: "bracers-of-archery" } };
     assert.deepEqual(await magicNumbers({ mainHand: "長弓", ...inventoryOf({ uid: "bow", itemId: "長弓", quantity: 1 }, bracersOn) }).then(result => result.main), ["+5", "1d8+4穿刺"], "Bracers of Archery add damage to longbows");
@@ -4796,7 +4809,7 @@ async function verifyCustomSpellUi(browser, url) {
     // 存好後不自動幫角色選（角色卡選擇不代填）。
     assert.equal(await page.evaluate(() => SpellManagement.getPlayerEntries().length), 0, "saving does not prepare the spell");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
-    // 法術目錄認得它：法師與術士二環的清單最後、名稱加「(自創)」；快速創角不列。
+    // 法術目錄認得它：法師與術士二環的清單最後、只寫名稱（分享頁才加「(自創)」）；快速創角不列。
     const catalogView = await page.evaluate(id => ({
       wizard: SpellCatalog.getSpells("wizard", 2).at(-1)?.spellId, cleric: SpellCatalog.getSpells("cleric", 2).some(item => item.spellId === id),
       quick: SpellCatalog.getSpells("wizard", 2, { includeUser: false }).some(item => item.spellId === id),
@@ -4804,7 +4817,7 @@ async function verifyCustomSpellUi(browser, url) {
       concentration: SpellCatalog.isConcentration(id), reference: SpellCatalog.getReferenceSpell(id) ?? null,
       resolve: SpellCatalog.resolveSpellId(SpellCatalog.getSpell(id).nameZh) ?? null
     }), spell.spellId);
-    assert.deepEqual(catalogView, { wizard: spell.spellId, cleric: false, quick: false, name: `${spell.nameZh}(自創)`, times: [], ritual: true,
+    assert.deepEqual(catalogView, { wizard: spell.spellId, cleric: false, quick: false, name: spell.nameZh, times: [], ritual: true,
       concentration: true, reference: null, resolve: null });
     // 準備（和內建法術同一條路），跑團才出現。
     assert.equal(await page.evaluate(id => SpellManagement.addPlayerSpell(id), spell.spellId), true);
@@ -5316,7 +5329,7 @@ async function verifyUserFeatActions(browser, url) {
   }
 }
 
-// 自訂專長的資格（屬性 13、重甲、施法、19 級傳奇恩惠）、可重複，以及起源專長出現在種族／自訂背景的選單；選單文字是「名稱(類別・自訂)」。
+// 自訂專長的資格（屬性 13、重甲、施法、19 級傳奇恩惠）、可重複，以及起源專長出現在種族／自訂背景的選單；選單文字是「名稱(類別)」，收在最後一組「自創專長」。
 async function verifyUserFeatEligibility(browser, url) {
   const page = await browser.newPage(), errors = [];
   await addUserLibraryHelper(page);
@@ -5404,15 +5417,18 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.equal((await menu("feat-choice-fighter-level-16")).some(([value]) => value === "user-feat-epicboon"), false, "a custom epic boon is not listed below level 19");
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "19", __userContent: content }), [base, content]);
     assert.deepEqual(await menu("feat-choice-fighter-level-19"), [
-      ["user-feat-origin01", "夜行者(起源・自訂)"], ["user-feat-dexterty", "雙持防禦(通用・自訂)"], ["user-feat-heavyarm", "鐵壁(通用・自訂)"], ["user-feat-casterxx", "法術專注(通用・自訂)"],
-      ["user-feat-epicboon", "命運之賜(傳奇恩惠・自訂)"], ["user-feat-repeat01", "百鍊(通用・自訂)"]
-    ], "level 19 lists every custom feat except the style feat (origin feats included, like built-ins), labelled 名稱(類別・自訂)");
+      ["user-feat-origin01", "夜行者(起源)"], ["user-feat-dexterty", "雙持防禦(通用)"], ["user-feat-heavyarm", "鐵壁(通用)"], ["user-feat-casterxx", "法術專注(通用)"],
+      ["user-feat-epicboon", "命運之賜(傳奇恩惠)"], ["user-feat-repeat01", "百鍊(通用)"]
+    ], "level 19 lists every custom feat except the style feat (origin feats included, like built-ins), labelled 名稱(類別)");
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#feat-choice-fighter-level-19 optgroup"), group => [group.label, group.children.length,
+      Array.from(group.children).every(option => option.value.startsWith("user-")), group === group.parentElement.lastElementChild])),
+    [["自創專長", 6, true, true]], "custom feats sit in the last 自創專長 group");
     assert.equal(await page.evaluate(() => {
       const values = Array.from(document.getElementById("feat-choice-fighter-level-19").options, option => option.value).filter(Boolean);
       return values.findIndex(value => value.startsWith("user-")) === values.length - 6;
     }), true, "custom feats come after every built-in feat");
-    assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "旋風架式(戰鬥風格・自訂)"]], "custom style feats join the fighting style menu");
-    assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "夜行者(起源・自訂)"]], "custom origin feats join the human origin menu");
+    assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "旋風架式(戰鬥風格)"]], "custom style feats join the fighting style menu");
+    assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "夜行者(起源)"]], "custom origin feats join the human origin menu");
     // 可重複：不可重複的專長選兩次會警示，可重複的不會。
     const duplicates = picks => page.evaluate(([base, content, picks]) => {
       applyCharacterWithLibrary({ ...base, class: "fighter", level: "8", __userContent: content, "feat-choice-fighter-level-4": picks[0], "feat-choice-fighter-level-6": picks[1] });
@@ -5477,7 +5493,8 @@ async function verifyUserFeatEligibility(browser, url) {
     // 自行管理：分類選單的自訂專長顯示名稱，不顯示 ID。
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", __userContent: content, "manual-feat-management": true,
       __managedFeatRows: [{ type: "origin", value: "user-feat-origin01" }] }), [base, content]);
-    assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "夜行者(自訂)"]], "manual rows tag the name with (自訂)");
+    assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "夜行者"]], "manual rows show only the custom feat name");
+    assert.equal(await page.locator('#feat-0 optgroup').getAttribute("label"), "自創專長", "manual rows group custom feats last");
     assert.equal(await page.locator("#feat-0-desc .feat-desc-title").textContent(), "夜行者");
     // 自訂背景：起源專長清單也列出自訂起源專長，背景說明顯示名稱。
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", background: "custom", __userContent: content,
@@ -5487,7 +5504,7 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：夜行者/u, "the background panel names the custom feat");
     await page.evaluate(() => { void CustomBackground.open(); });
     assert.deepEqual(await page.locator("#custom-background-feat option").evaluateAll(options => options.filter(option => option.value.startsWith("user-")).map(option => option.textContent)),
-      ["夜行者(起源・自訂)"], "the custom background origin feat list includes custom origin feats");
+      ["夜行者(起源)"], "the custom background origin feat list includes custom origin feats");
     await page.locator('.app-dialog[data-variant="custom-background"] .app-dialog__button--secondary').click();
     assert.deepEqual(errors, [], "user feat eligibility errors");
   } finally {
@@ -6430,7 +6447,7 @@ async function verifyUserClassOptionsTabletop(browser, url) {
     await card.waitFor();
     assert.deepEqual(await card.evaluate(node => [node.querySelector("strong").textContent, node.querySelector(".content-user-tag").textContent,
       node.querySelector(".tabletop-metamagic-option__text").textContent, node.querySelector(".tabletop-action-resource-status").textContent]),
-    ["鏽蝕法術", "自訂", "目標 AC 減 1（3 輪）。", "消耗 2 點術法點 · 剩餘 5/5"], "the custom metamagic card fills numbers and shows the cost");
+    ["鏽蝕法術", "自創", "目標 AC 減 1（3 輪）。", "消耗 2 點術法點 · 剩餘 5/5"], "the custom metamagic card fills numbers and shows the cost");
     // 內建超魔法也有「使用」（內容檔的 cost）：謹慎法術扣 1 點。
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-metamagic-options .tabletop-metamagic-option:not(.tabletop-metamagic-option--custom)"),
       node => [node.querySelector("strong").textContent, node.querySelector(".tabletop-action-resource-status")?.textContent || ""])),

@@ -1678,9 +1678,9 @@
     output.replaceChildren(...items.map(item => {
       const article = createElement("article", `tabletop-metamagic-option${item.custom ? " tabletop-metamagic-option--custom" : ""}`);
       if (item.custom) {
-        // 名稱和「自訂」同一行（放不下時換行）。
+        // 名稱和「自創」小標同一行（放不下時換行；小標只在分享頁顯示）。
         const title = createElement("div", "tabletop-metamagic-option__title");
-        title.append(createElement("strong", "", item.name), createElement("span", "content-user-tag", "自訂"));
+        title.append(createElement("strong", "", item.name), createElement("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
         article.appendChild(title);
       } else {
         article.appendChild(createElement("strong", "", item.name));

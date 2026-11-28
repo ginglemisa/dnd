@@ -8,10 +8,10 @@
   let previousSelection = "";
   let editing = false;
 
-  // 起源專長（專長 ID 與選單文字），依專長選單順序。
+  // 起源專長（專長 ID 與選單文字），依專長選單順序；自創專長帶 user（選單收進最後一組「自創專長」）。
   function originFeats() {
     return Object.entries(globalScope.getAllFeatRules()).filter(([, rule]) => rule.type === "origin")
-      .map(([id]) => ({ value: id, label: globalScope.getFeatText(id).label }));
+      .map(([id, rule]) => ({ value: id, label: globalScope.getFeatText(id).label, ...(rule.source === "user" ? { user: true } : {}) }));
   }
 
   function normalize(value) {
@@ -53,7 +53,8 @@
 
   function syncControls() {
     const select = document.getElementById("background");
-    select.querySelector('option[value="custom"]').textContent = background?.名稱 || "自訂";
+    // 選單最後一組「自創背景」只有這一項：寫好後顯示名稱（分享頁加「(自創)」），還沒寫時是「自訂」。
+    select.querySelector('option[value="custom"]').textContent = background?.名稱 ? globalScope.formatUserContentName(background.名稱) : "自訂";
     const editButton = document.getElementById("custom-background-edit");
     editButton.hidden = select.value !== "custom" || !background;
     select.closest(".basic-pair-card").classList.toggle("basic-pair-card--custom-background", !editButton.hidden);
@@ -117,7 +118,7 @@
       input.setAttribute("aria-describedby", "custom-background-error");
       if (options) {
         input.appendChild(new Option("請選擇", ""));
-        options.forEach(option => input.appendChild(new Option(option.label || option, option.value || option)));
+        globalScope.appendUserGroupedOptions(input, options.map(option => typeof option === "string" ? { value: option, label: option } : option), "feat");
       } else if (id !== "name") {
         input.rows = id === "description" ? 4 : 3;
         input.maxLength = id === "description" ? 500 : 100;

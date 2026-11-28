@@ -546,21 +546,20 @@
       .join('\n');
   }
 
+  // 語言 1、2 印在 PDF 時只有通用手語改寫成「手語」，其他照語言清單（sheet-utils.js）的名稱。
   const PDF_BASE_LANGUAGE_LABELS = Object.freeze({
-    'common-sign': '手語',
-    draconic: '龍語',
-    dwarvish: '矮人語',
-    elvish: '精靈語',
-    giant: '巨人語',
-    gnomish: '侏儒語',
-    goblin: '哥布林語',
-    halfling: '半身人語',
-    orc: '獸人語'
+    'common-sign': '手語'
   });
 
   function getBaseLanguageLabelForPdf(value) {
     const normalizedValue = normalizeText(value);
     return PDF_BASE_LANGUAGE_LABELS[normalizedValue] || getLanguageLabelByValue(normalizedValue);
+  }
+
+  // 語言 1、2 印的名稱：選「自填…」（custom）時照打的字印（index.html 的 language1-custom／language2-custom），沒打字不印。
+  function getStateBaseLanguageLabelsForPdf(state) {
+    return ['language1', 'language2'].map((id) => (normalizeText(state[id]) === 'custom'
+      ? normalizeText(state[`${id}-custom`]) : getBaseLanguageLabelForPdf(state[id])));
   }
 
   function getSpareTheDyingRangeForPdf(level) {
@@ -1342,7 +1341,7 @@ function isWeaponRowEmpty(payload, slot) {
 
     // 效果來源（自訂專長等）給的語言（options.grantedLanguages：匯出當下由頁面算好的中文名稱）接在後面，重複的只列一次。
     const grantedLanguages = Array.isArray(options.grantedLanguages) ? options.grantedLanguages.filter(item => typeof item === 'string' && item) : [];
-    payload.language1 = [...new Set([...[state.language1, state.language2].map(getBaseLanguageLabelForPdf), ...grantedLanguages].filter(Boolean))]
+    payload.language1 = [...new Set([...getStateBaseLanguageLabelsForPdf(state), ...grantedLanguages].filter(Boolean))]
       .join(', ');
 
     const mergedClassFeatureLines = mergeClassFeatureHeadings(
@@ -1361,7 +1360,7 @@ function isWeaponRowEmpty(payload, slot) {
     if (official) {
       payload.language1 = [...new Set([
         '通用語',
-        ...[state.language1, state.language2].map(getBaseLanguageLabelForPdf),
+        ...getStateBaseLanguageLabelsForPdf(state),
         ...getClassLanguageLabels(mergedClassFeatureLines, classKey, state),
         ...grantedLanguages
       ].filter(Boolean))].join('、');

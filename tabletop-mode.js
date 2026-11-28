@@ -1364,6 +1364,17 @@
     return true;
   }
 
+  // 換種族時清掉其他自訂種族的次數用量（key「user-race-…-t<n>-r」，21.24：自訂 → 矮人 → 自訂不殘留）；目前選的那個種族的照留。
+  function clearUserRaceResourceUsage(currentRace = "") {
+    const keep = /^user-race-[a-z0-9]{8}$/u.test(String(currentRace)) ? `${currentRace}-` : null;
+    const stale = Object.keys(combatState.builtInResourceUsage).filter(key => key.startsWith("user-race-") && !(keep && key.startsWith(keep)));
+    if (!stale.length) return false;
+    combatState.builtInResourceUsage = { ...combatState.builtInResourceUsage };
+    stale.forEach(key => delete combatState.builtInResourceUsage[key]);
+    markStateChanged();
+    return true;
+  }
+
   function getCustomResources() {
     return combatState.customResources.map(resource => Object.freeze({ ...resource }));
   }
@@ -6518,6 +6529,7 @@
     dismissEndedConcentration,
     getBuiltInResourceSpent,
     setBuiltInResourceSpent,
+    clearUserRaceResourceUsage,
     getDivineInterventionLockout,
     isWildShapeCastingBlocked,
     getRestContext,

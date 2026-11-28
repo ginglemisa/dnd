@@ -450,7 +450,7 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | `skillChoice` | 此專長給的技能熟練選擇，只供技能／工具缺項提醒計算（玩家仍在技能頁自己勾，沒有新的存檔欄位）：`count`（項數）、`from`（`any` 或技能 ID 清單）；`orTool: true` 表示每一項也可以改選工具（熟習）；`expertiseIfProficient: true` 表示所選技能若已熟練就改為專精（尋物好手，只能用在 `count: 1`、`from` 是清單時）。說明文字仍寫在 `effects`，兩邊要一致。 |
 | `effects` | 效果，依說明順序，顯示為粗體「名稱：內容」。`text` 是一行文字，可用 `[[提示]]`（技能、規則或狀態名稱，例如 `[[優勢]]`、`[[擒抱]]`）；`list` 是接在後面的「·」清單；`after` 是空一行的補充段落（有 `list` 時接在清單之後），多段寫成清單、每段之間空一行。 |
 | `actions` | 跑團按鈕：`mode`（`action`／`bonus`／`reaction`／`movement`）、`label`、`key`（進跑團隱藏偏好，不可改字，列在基準檔）、`level`（達到才出現，省略為 1）。說明預設是與 `label` 同名的效果內容，`effects` 可改列多個效果（每段寫「名稱：內容」，段落之間空一行）；需要另寫時用 `tabletop`（純文字，可換行）。`proficiencyValue: true` 時，已選等級就把說明中的「熟練加值」換成數值。`useResource: true` 時，說明區的「使用能力」扣此專長的次數資源 1 次（專長要有 `resource`，建置檢查）。`dice`（選填）是說明區「擲骰」按鈕的骰式，寫法同角色卡自訂專長按鈕的骰式（`1d4`、`1d8+{力量}`、`{熟練}d6`），建置用 `user-content.js` 的 `parseDiceTemplate` 檢查。 |
-| `grants` | 選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 `grants`，讀取端一律經 `character-rules.js` 的 `getActiveEffectSources()`：`weapons: { categories, items, withProperty }`（武器熟練，三種寫法取聯集：`categories` 是 `simple`／`martial`／`improvised`（臨時武器，命中加熟練加值）／`special`；`items` 是 `weapons.yaml` 的武器名稱，建置檢查，例如鐵索使的 `[鏈條（武器）]`；`withProperty` 是 `[{ categories: [simple, martial], properties: [finesse, light…] }]`，屬性符合任一即可；特殊武器只有 `categories` 含 `special` 或 `items` 指名才熟練）、`unarmedStrike: { dice, freeHandsDice, type, ability }`（徒手打擊：骰子 1d4～1d12，`freeHandsDice` 是雙手都空時的骰，`type` 是 `bludgeoning`／`piercing`／`slashing`（省略為鈍擊），`ability` 是 `str`／`dex`／`strOrDex`（省略為力量），至少寫一項；每個來源是一種徒手攻擊，和武藝、魔法物品有兩種以上時玩家在裝備頁選，預設骰子最大的）、`tools: N`（工具熟練名額，技能頁提醒「還要填工具 N 項」，不限定種類，例如苦中作樂）、`movement: { swim, climb, fly, hover, minimum }`（呎數或 `speed`＝等於步行速度；跑團速度格第二行與速度的計算說明列出，各來源同一種取最大，例如跑酷高手的 `climb: speed`）。其他給予（豁免、抗性等）的鍵還沒開放（規劃 21.10）。說明文字仍寫在 `effects`，兩邊要一致。 |
+| `grants` | 選了此專長（而且可用）就實際生效的給予，形狀同角色卡自訂專長的 `grants`，讀取端一律經 `character-rules.js` 的 `getActiveEffectSources()`：`weapons: { categories, items, withProperty }`（武器熟練，三種寫法取聯集：`categories` 是 `simple`／`martial`／`improvised`（臨時武器，命中加熟練加值）／`special`；`items` 是 `weapons.yaml` 的武器名稱，建置檢查，例如鐵索使的 `[鏈條（武器）]`；`withProperty` 是 `[{ categories: [simple, martial], properties: [finesse, light…] }]`，屬性符合任一即可；特殊武器只有 `categories` 含 `special` 或 `items` 指名才熟練）、`unarmedStrike: { dice, freeHandsDice, type, ability }`（徒手打擊：骰子 1d4～1d12，`freeHandsDice` 是雙手都空時的骰，`type` 是 `bludgeoning`／`piercing`／`slashing`（省略為鈍擊），`ability` 是 `str`／`dex`／`strOrDex`（省略為力量），至少寫一項；每個來源是一種徒手攻擊，和武藝、魔法物品有兩種以上時玩家在裝備頁選，預設骰子最大的）、`tools: N`（工具熟練名額，技能頁提醒「還要填工具 N 項」，不限定種類，例如苦中作樂）、`movement: { swim, climb, fly, hover, minimum }`（呎數或 `speed`＝等於步行速度；跑團速度格第二行與速度的計算說明列出，各來源同一種取最大，例如跑酷高手的 `climb: speed`）、`meleeThrown: [一般, 遠]`（只給內容檔專長，自訂內容的給予沒有：持用的近戰武器沒有投擲時攻擊列多「投擲 (射程 20/60)」，命中傷害不變，徒手、武藝、臨時武器不套用，例如活俠忘形）。其他給予（豁免、抗性等）的鍵還沒開放（規劃 21.10）。說明文字仍寫在 `effects`，兩邊要一致。 |
 | `resource` | 次數資源（一個專長最多一個），形狀同角色卡自訂專長：`key`（`feat-` 開頭，跑團記住用了幾次，不可改字，列在基準檔）、`label`（資源名稱，省略時是專長名稱）、`uses`（`{ kind: fixed, count }`、`{ kind: proficiency }` 熟練加值、`{ kind: ability, ability }` 屬性調整值至少 1）、`recover.short`（短休 `0` 不恢復、`1` 恢復 1 次、`all` 全部；長休一律全部恢復）。選了而且可用時出現在跑團資源區，休息恢復照職業資源（`character-rules.js` 的 `getCharacterResourceSpecs`）。 |
 | `hints` | 跑團提示（選了而且可用時出現）：`label`（粗體標題）、`text`（`{熟練}` 換成目前的熟練加值）、`panels`（`overview` 總覽、`skills` 技能、`spells` 法術）、`group`（總覽與技能頁的分組：`defense` 防禦、省略是能力提醒；法術頁不分組，防禦類排在專注提示前面、其他排在後面）、`hideWhenIncapacitated: true`（失能時隱藏）、`when: heavyArmor`（只在穿重甲時出現）。例如警覺、醫療兵、重甲減傷的「裝甲吸收」。角色卡上自訂專長的跑團提示是同一種東西，寫在每項效果裡。 |
 | `pdf` | PDF 專長欄的各行，第一行是空間不夠時只列的標題。省略時只有一行「名稱(類別)」。魔法學徒選了法表後，PDF 改列「法師表2戲1環」這樣的一行，這裡的行是還沒選法表時的提示。 |
@@ -498,7 +498,7 @@ description: |
 - 背景選單是 `index.html` 的固定選項：新增或改名時須一併修改，選項文字為 `name`，有來源標籤時加「(標籤)」（例如「耕者(擴充)」）。選單與內容檔對不上時建置會失敗。
 - 建置檢查技能、工具與工具組、專長（須是起源專長）、法術列表的職業是否存在。
 - `npm run build` 產生根目錄的 `background-content.generated.js`：`backgroundRules` 是結構化規則（含 `source`），`backgroundText` 是組好的顯示文字。網站經 `character-rules.js` 的 `getBackgroundRules`、`getBackgroundText`、`getBackgroundSource` 讀取，不從顯示文字反推規則。
-- 自訂背景（`custom-background.js`）不是內容檔，存檔格式另訂；`getBackgroundRules("custom")` 會轉成同樣的規則結構，來源為 `custom`，來源標籤是「自訂」（和角色卡上的自訂專長相同；內容檔的 `extended` 才是「擴充」）。
+- 自訂背景（`custom-background.js`）不是內容檔，存檔格式另訂；`getBackgroundRules("custom")` 會轉成同樣的規則結構，來源為 `custom`，來源標籤是「自創」（和內容庫的作品相同，只在選單分組、分享頁與總覽出現；內容檔的 `extended` 才是「擴充」）。
 - 快速創角的背景卡片有自己的順序（`quick-build.js` 的 `BACKGROUND_ORDER`），新增背景時要加進去，也要在 `DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND` 補每個職業的預設屬性（回歸測試會檢查）；背景的起源專長要在 `ORIGIN_FEAT_BLURBS` 有一句簡介。
 
 ## 種族
@@ -543,7 +543,7 @@ pdf:
 | `creatureType`、`sizes`、`speed` | 種族頁開頭的三行。`sizes` 有兩項時（人類、提夫林）角色卡顯示體型選單，預設第一項；只有一項時體型固定。 |
 | `speed` | 速度（呎）。角色卡的基礎速度欄預設 30；種族或所選血統的速度不是 30 時（歌利亞、木精靈 35）以內容檔為準。 |
 | `darkvision` | 黑暗視覺（呎），跑團技能頁顯示。`id: darkvision` 且沒寫 `text` 的特質，文字自動產生「你擁有 N 呎黑暗視覺。」。 |
-| `languageOptions` | 額外開放選擇的語言（語言選單的 value，例如提夫林的 `infernal`）；選單中該選項須帶 `data-race-language`。 |
+| `languageOptions` | 額外開放選擇的語言（語言代號，例如提夫林的 `infernal`）；須是 `sheet-utils.js` 語言清單的標準語言，或標了 `raceOption` 的稀有語言（語言 1、2 下拉裡平時隱藏停用）。 |
 | `description` | 種族介紹，純文字，段落之間空一行。 |
 | `choice` | 血統等下拉選擇（每個種族最多一個，見下方「血統選擇」）。 |
 | `traits` | 特質，依種族頁順序（見下方「特質」）。 |

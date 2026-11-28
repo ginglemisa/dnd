@@ -1108,7 +1108,7 @@ async function verifyPdf(page, fieldsOnly) {
       pick(buildPdfFieldPayload(state))
     ];
   }), [["+3", "15"], ["+4", "30"], ["+3", "15"]], "PDF proficiency bonus and speed use the magic item options and reset afterwards");
-  // 自訂專長（user-content.js）：專長欄只印一行「名稱（自訂）」，職業特性的戰鬥風格印名稱，不印 user-feat- ID。
+  // 自訂專長（user-content.js）：專長欄只印一行名稱（規劃 21.24 起不加「自訂」），職業特性的戰鬥風格印名稱，不印 user-feat- ID。
   assert.deepEqual(await page.evaluate(() => {
     UserContent.replaceLibrary({ version: 1, feats: [
       { id: "user-feat-pdfgen01", name: "雙持防禦", type: "general", effects: [{ name: "格擋", text: "雙持武器時 AC +1，另有很長的說明。" }] },
@@ -1119,7 +1119,14 @@ async function verifyPdf(page, fieldsOnly) {
     } finally {
       UserContent.replaceLibrary(undefined);
     }
-  }), ["雙持防禦（自訂）旋風架式（自訂）", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name with 自訂 and names the custom fighting style");
+  }), ["雙持防禦旋風架式", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name and names the custom fighting style");
+  // 原創擴充的戰鬥風格專長（活俠忘形）：專長欄兩行，職業特性的戰鬥風格寫專長名稱。
+  assert.deepEqual(await page.evaluate(() => {
+    const payload = buildPdfFieldPayload({ class: "fighter", level: "1", "derived-feat-fighting-style-fighter": "活俠忘形" });
+    // 專長欄照欄寬折行（名稱長的戰鬥風格專長都會折），比對前先拿掉換行。
+    return [payload.feats1.replace(/\n/gu, "").includes("活俠忘形(戰鬥風格)近戰武器可投擲"),
+      [payload.classFeatures1, payload.classFeatures2].join("|").split(/\n|\|/u).find(line => line.startsWith("等級 1：戰鬥風格"))];
+  }), [true, "等級 1：戰鬥風格／活俠忘形"], "PDF prints the fighting style feat's two lines");
   await page.evaluate(() => {
     for (const key of ["derived-feat-human-origin", "derived-feat-lessons-1", "derived-feat-lessons-2", "derived-feat-fighter-level-4", "derived-feat-warlock-level-8", "feat-0"]) {
       if (!buildPdfFieldPayload({ [key]: "強韌體魄" }).feats1.includes("HP上限+等級×2")) throw new Error(`PDF feat source: ${key}`);
@@ -1449,6 +1456,10 @@ async function verifyPdf(page, fieldsOnly) {
       if (official.Lang !== "通用語、精靈語、盜賊黑話、深淵語") throw new Error(`Official PDF granted languages: ${official.Lang}`);
       if (shared.language1 !== "精靈語, 深淵語") throw new Error(`PDF granted languages: ${shared.language1}`);
       if (buildPdfFieldPayload(state).language1 !== "精靈語") throw new Error("PDF languages without grants are unchanged");
+      // 自填語言（語言 1、2 選「自填…」）照打的字印；沒打字不印。
+      const custom = { class: "rogue", level: "1", language1: "custom", "language1-custom": " 鴉語 ", language2: "custom", "language2-custom": "" };
+      if (buildPdfFieldPayload(custom, { grantedLanguages: ["風語"] }).language1 !== "鴉語, 風語") throw new Error(`PDF custom languages: ${buildPdfFieldPayload(custom).language1}`);
+      if (buildPdfFieldPayload(custom, { sheetTemplate: "official" }).Lang !== "通用語、鴉語、盜賊黑話") throw new Error("Official PDF custom languages");
     }
     // A bare shield attack row is dropped on the official sheet only, and
     // attack cantrips (or a following weapon) move up into it.
@@ -2752,9 +2763,10 @@ async function verifyCustomBackground(browser, url) {
     assert.equal(await page.locator('#point-buy-background option[value="custom"]').count(), 0);
     assert.equal(await editButton.isVisible(), true);
     assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂冒險");
-    assert.match(await page.locator("#backgroundFeatures").textContent(), /背景：自訂冒險\(自訂\)/u, "the custom background is tagged 自訂, like other player-written content");
-    assert.deepEqual(await page.evaluate(() => [formatContentSourceName("自訂冒險", "custom"), formatContentSourceName("耕者", "extended"), getContentSourceNotice("custom")]),
-      ["自訂冒險(自訂)", "耕者(擴充)", ""], "only built-in extended content keeps the 擴充 tag and notice");
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /背景：自訂冒險(?!\()/u, "the custom background shows only its name (規劃 21.24)");
+    assert.equal(await page.locator('#background option[value="custom"]').evaluate(option => option.parentElement.label), "自創背景", "the custom background sits in the last 自創背景 group");
+    assert.deepEqual(await page.evaluate(() => [formatContentSourceName("自訂冒險", "custom"), formatContentSourceName("耕者", "extended"), getContentSourceNotice("custom"), getContentSourceLabel("custom")]),
+      ["自訂冒險", "耕者(擴充)", "", "自創"], "only built-in extended content keeps the 擴充 tag and notice; player-written content is labelled 自創 only in menus' groups, share pages and the overview");
     assert.match(await page.locator("#backgroundFeatures").textContent(), /屬性：力量、敏捷、體質.*技能熟練：運動、隱匿/, "custom background lists use 、 while the saved format keeps commas");
     assert.equal(await page.locator('[data-feature-title="background"]').textContent(), "自訂冒險自訂背景", "custom background title uses its name and a fixed subtitle");
     assert.equal(await page.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${equipmentA}(B) 50 金幣`);
@@ -2833,7 +2845,7 @@ async function verifyCustomBackground(browser, url) {
       assert.equal(await shared.inputValue("#derived-feat-background"), "強韌體魄");
       assert.equal(await shared.inputValue("#tool-proficiency-0"), "里拉琴");
       assert.equal(await shared.locator('[data-variant="custom-background"]').count(), 0);
-      assert.equal(await shared.locator('#background option[value="custom"]').textContent(), "自訂冒險");
+      assert.equal(await shared.locator('#background option[value="custom"]').textContent(), "自訂冒險(自創)", "share pages write 自創 after the name (規劃 21.24)");
       assert.equal(await shared.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${equipmentA}(B) 50 金幣`);
       // Share mode opens the definition read-only: inspect, but never change it.
       assert.equal(await shared.locator("#custom-background-edit").textContent(), "查看背景");
@@ -8199,6 +8211,7 @@ async function verifyShareReadonlyMode(browser, url) {
       return [prefs.customActions.map(action => action.label), prefs.notes, Object.hasOwn(prefs, "customSpells"), UserContent.getSpells().map(spell => spell.nameZh)]; }),
       [["分享者動作"], "分享者筆記", false, ["分享自創"]], "the link's tabletop data and used custom spells replace local data on this page");
     assert.equal(await page.locator(`[data-spell-read="${shared.spellId}"]`).count() > 0, true, "shared custom spells show on the sheet");
+    assert.equal(await page.evaluate(id => SpellCatalog.getDisplayName(id), shared.spellId), "分享自創(自創)", "share pages write 自創 after custom names");
     // 自創法術能用不能改；自訂動作與筆記可改，但只留當頁。
     assert.deepEqual(await page.evaluate(id => [UserContent.saveSpell({}).reason, UserContent.removeSpell(id).reason], shared.spellId), ["locked", "locked"]);
     assert.equal(await page.evaluate(() => TabletopCustomSpells.openEditor()), false);
@@ -8378,10 +8391,10 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.deepEqual([rendered.title, rendered.titleChildren, rendered.images, rendered.xss], ["<i>夜行者</i>", 0, 0, undefined], "custom names and text never become markup");
     assert(rendered.text.includes(`·${USER_FEAT_XSS}`), "the HTML-looking line shows as a list item");
     assert.deepEqual(rendered.bold, ["夜視", "粗體"], "effect names and **bold** become <strong>");
-    assert.equal(rendered.subtitle, "起源專長・自訂");
+    assert.equal(rendered.subtitle, "起源專長");
     assert.match(await page.locator("#derived-feat-fighter-level-4-desc").textContent(), /雙持武器時 AC \+1，DC 8＋熟練加值＋敏捷調整值。/u,
       "names in a custom feat's text read as words on the sheet");
-    assert.equal(rendered.option, "<i>夜行者</i>(起源・自訂)");
+    assert.equal(rendered.option, "<i>夜行者</i>(起源)");
 
     // 不合格的自訂內容：任何一處超過上限或格式不對就整份拒絕。
     const rejected = await page.evaluate(() => {
@@ -8395,9 +8408,9 @@ async function verifyUserFeatPersistence(browser, url) {
         // 名稱結尾的編號「(2)」不算字數，但編號前面的名稱仍然最多 12 字。
         longNameWithNumber: { version: 1, feats: [feat("longnum1", { name: `${long(13)}(2)` })] },
         // 還沒實作的種類原樣保存，但要擋怪資料與超量。
-        rawNotObject: { version: 1, feats: [], races: ["user-race-aaaaaaaa"] },
-        rawDangerousKey: { version: 1, feats: [], races: [JSON.parse('{"id":"user-race-aaaaaaaa","x":{"__proto__":{"polluted":true}}}')] },
-        rawTooMany: { version: 1, feats: [], races: Array.from({ length: 13 }, (_, index) => ({ id: `user-race-${String(index).padStart(8, "0")}` })) },
+        rawNotObject: { version: 1, feats: [], backgrounds: ["user-bg-aaaaaaaa"] },
+        rawDangerousKey: { version: 1, feats: [], backgrounds: [JSON.parse('{"id":"user-bg-aaaaaaaa","x":{"__proto__":{"polluted":true}}}')] },
+        rawTooMany: { version: 1, feats: [], backgrounds: Array.from({ length: 13 }, (_, index) => ({ id: `user-bg-${String(index).padStart(8, "0")}` })) },
         rawTooLarge: { version: 1, feats: [], items: [{ id: "user-item-big", a: "x".repeat(20000), b: "x".repeat(20000), c: "x".repeat(20000), d: "x".repeat(5000) }] },
         rawNotArray: { version: 1, feats: [], items: {} },
         tooManyEffects: { version: 1, feats: [feat("effects9", { effects: Array.from({ length: 9 }, (_, index) => ({ name: `效果${index}`, text: "說明" })) })] },
@@ -8532,10 +8545,10 @@ async function verifyUserFeatPersistence(browser, url) {
       // 內容庫上限：自訂專長 30 個；拿掉了「一個角色的說明合計 10000 字」。
       result.thirtyFeats = accepts({ version: 1, feats: Array.from({ length: 30 }, (_, index) => feat(`thirty${String(index).padStart(2, "0")}`, { effects: [{ name: "效果", text: long(950) }] })) });
       result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
-      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d 改成正式檢查）。
+      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d、種族 races 在 5a 改成正式檢查）。
       result.rawKindsKept = (() => {
-        const value = { version: 1, feats: [], subclasses: [], races: [{ id: "user-race-aaaaaaaa", note: long(9000) }],
-          spells: [], items: [{ id: "user-item-aaaaaaaa" }], backgrounds: [{ id: "user-bg-aaaaaaaa" }], classOptions: [] };
+        const value = { version: 1, feats: [], subclasses: [], races: [],
+          spells: [], items: [{ id: "user-item-aaaaaaaa", note: long(9000) }], backgrounds: [{ id: "user-bg-aaaaaaaa" }], classOptions: [] };
         return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value });
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
@@ -8604,7 +8617,7 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.equal(await page.evaluate(key => dndStorage.getItem(key), libraryKey), libraryBefore, "a rejected import leaves the library untouched");
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(content), "a rejected import leaves the custom feats untouched");
 
-    // 和內建專長同名的自訂專長：匯入（解析＋寫進內容庫＋套用）照常成功，和內建的「警覺」並列，選單標「(通用・自訂)」。
+    // 和內建專長同名的自訂專長：匯入（解析＋寫進內容庫＋套用）照常成功，和內建的「警覺」並列，選單標「(通用)」、收在最後一組「自創專長」。
     assert.deepEqual(await page.evaluate(() => {
       const state = parseCharacterStateJson(JSON.stringify({ class: "fighter", level: "4", race: "human", background: "soldier",
         "feat-choice-fighter-level-4": "user-feat-alertdup",
@@ -8613,7 +8626,7 @@ async function verifyUserFeatPersistence(browser, url) {
       return [document.getElementById("feat-choice-fighter-level-4").value,
         document.querySelector('#derived-feat-fighter-level-4 option[value="user-feat-alertdup"]').textContent,
         document.querySelector('#derived-feat-fighter-level-4 option[value="警覺"]').textContent];
-    }), ["user-feat-alertdup", "警覺(通用・自訂)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
+    }), ["user-feat-alertdup", "警覺(通用)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
 
     // 兩套專長：自行管理那套選了自訂專長，存檔後兩套都帶得回。
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
@@ -8622,7 +8635,7 @@ async function verifyUserFeatPersistence(browser, url) {
     await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => [collectManagedFeatRows().map(row => row.value), document.getElementById("feat-choice-fighter-level-4").value,
       document.querySelector('#feat-0 option:checked').textContent]),
-      [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦(自訂)"], "both feat sets keep their custom feats");
+      [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦"], "both feat sets keep their custom feats");
 
     // 換到沒有 __userContent 的角色（例如快速創角的空白資料）：內容庫不動，自訂專長照樣在選單裡。
     const switched = await page.evaluate(() => {
@@ -8631,7 +8644,7 @@ async function verifyUserFeatPersistence(browser, url) {
       return { feats: UserContent.getState()?.feats.map(feat => feat.id), option: document.querySelector("#feat-0 option:checked").textContent,
         hasContent: Object.hasOwn(collectStateObject(), "__userContent") };
     });
-    assert.deepEqual(switched, { feats: content.feats.map(feat => feat.id), option: "雙持防禦(自訂)", hasContent: false },
+    assert.deepEqual(switched, { feats: content.feats.map(feat => feat.id), option: "雙持防禦", hasContent: false },
       "switching characters keeps the library");
     // 內容庫裡沒有的自訂專長（例如另一個分頁刪了）：舊值放「其他」並標（舊資料），不清掉。
     const missing = await page.evaluate(() => {
@@ -8687,9 +8700,9 @@ async function verifyUserSubclass(browser, url) {
     }));
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userSubclassCharacter());
     const first = await sheet();
-    assert.deepEqual([first.value, first.options, first.selectDisabled], ["user-sc-rustblad", [["champion", "勇士", false], ["user-sc-rustblad", "鏽紋劍士(自訂)", false]], false],
+    assert.deepEqual([first.value, first.options, first.selectDisabled], ["user-sc-rustblad", [["champion", "勇士", false], ["user-sc-rustblad", "鏽紋劍士", false]], false],
       "a custom subclass joins the select after the built-in one and unlocks it");
-    assert.deepEqual(first.sections, ["等級 3：鏽紋刻印（鏽紋子職）自訂", "等級 7：鏽紋護壁（鏽紋子職）自訂"], "the class page shows the custom features up to the class level with the tag");
+    assert.deepEqual(first.sections, ["等級 3：鏽紋刻印（鏽紋子職）自創", "等級 7：鏽紋護壁（鏽紋子職）自創"], "the class page shows the custom features up to the class level with the tag (hidden outside share pages)");
     assert.deepEqual(first.picks, [["user-sc-rustblad-f1-pick-resistances-1", "cold", "true"]], "the player pick is a transient mirror of __userContentPicks");
     assert.deepEqual(first.sources, [
       ["user-sc-rustblad-f1", "鏽紋刻印", { skills: { choose: 1, from: ["運動", "威嚇"] }, resistances: ["cold"] }],
@@ -9326,7 +9339,7 @@ async function verifyUserClassOptions(browser, url) {
       "custom cards follow the built-in list: chosen, prerequisite not met, available, missing");
     assert.deepEqual([first.count, first.xss, first.sources, first.issues], ["已選 3／5", false, ["鏽紋凝視（魔能祈喚）"], ["有 1 個自訂魔能祈喚已不在自訂內容，請取消勾選。"]],
       "built-in and custom picks share the limit; user text stays text; missing works are reminded and not counted");
-    assert(first.summary[0].startsWith("鏽紋凝視自訂先決條件：5級以上契術師雙眼浮現鏽紋，傷害+魅力調整值。") && first.summary[0].includes("法術：偵測魔法（隨意施放）"),
+    assert(first.summary[0].startsWith("鏽紋凝視自創先決條件：5級以上契術師雙眼浮現鏽紋，傷害+魅力調整值。") && first.summary[0].includes("法術：偵測魔法（隨意施放）"),
       `the chosen summary describes names and lists the spell: ${first.summary[0]}`);
     // 勾到上限：內建 2＋自訂 3＝5，再勾內建或自訂都會被擋。
     const toggle = id => page.evaluate(id => { const input = document.querySelector(`input[data-user-class-option="${id}"]`); input.checked = !input.checked; input.dispatchEvent(new Event("change")); }, id);
@@ -9461,7 +9474,8 @@ async function verifyUserClassOptionCardLayout(browser, url) {
       if (width < 500) {
         for (const id of ["user-co-longzhzh", "user-co-longenen"]) {
           const [box, ...parts] = await stableRects(card(id), ".feature-choice-card__heading, .feature-choice-card__heading > *, .feature-choice-card__body, .feature-choice-card__body p");
-          assert(parts.every(part => part.right <= box.right + 0.5 && part.left >= box.left - 0.5),
+          // 「自創」小標只在分享頁顯示（規劃 21.24），一般頁面沒有大小，不算。
+          assert(parts.filter(part => part.right > part.left).every(part => part.right <= box.right + 0.5 && part.left >= box.left - 0.5),
             `${width}px: a long-named custom metamagic card keeps its heading and body inside the card (${id}: card ${box.left}-${box.right}, parts up to ${Math.max(...parts.map(part => part.right))})`);
         }
       } else {
@@ -10442,24 +10456,25 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.equal(await stored(libraryKey), unchanged, "an over-limit file leaves the library byte for byte");
 
     // 不認得的種類（之後的版本新增的）：照樣加入，總覽列一組（只有名稱、原樣保留）；匯入確認與清除紀錄的數量都算進去；分享不帶。
-    await addFile({ __userContent: { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼" }], races: [{ id: "user-race-aaaaaaaa", name: "鴉人" }] } });
+    await addFile({ __userContent: { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼" }], backgrounds: [{ id: "user-bg-aaaaaaaa", name: "鴉人" }] } });
     await result.waitFor();
-    assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["鴉人（種族）", "影狼（其他（companions））"]);
+    assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["鴉人（背景）", "影狼（其他（companions））"]);
     await result.getByRole("button", { name: "知道了", exact: true }).click();
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind,
       group.querySelector(".user-library-kind__count").textContent, Array.from(group.querySelectorAll(".user-library-item__name"), node => node.textContent),
       group.querySelectorAll(".user-library-item__edit").length, group.querySelector(".user-library-kind__note")?.textContent || ""])),
     [["feats", `${local} 個（上限 30）`, JSON.parse(unchanged).feats.map(item => item.name), local, ""],
       ["subclasses", "0 個（上限 24）", [], 0, ""],
-      ["races", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯種族，會原樣保留；換上新版網站就能用。"],
+      ["races", "0 個（上限 12）", [], 0, ""],
       ["spells", "0 個（上限 50）", [], 0, ""],
+      ["backgrounds", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯背景，會原樣保留；換上新版網站就能用。"],
       ["classOptions", "0 個（上限 40）", [], 0, ""],
       ["companions", "1 個", ["影狼"], 0, "這一版的網站還不能使用或編輯其他（companions），會原樣保留；換上新版網站就能用。"]],
     "the overview lists every kind with its count; kinds this version cannot edit show names only");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
     assert.deepEqual(await page.evaluate(() => [UserContent.countLibrary(), UserContent.compareLibrary({ version: 1, feats: [] }).removed.filter(entry => entry.kind !== "feats"),
       Object.keys(collectShareState().__userContent).sort(), collectShareState().__userContent.feats.map(item => item.id)]),
-    [{ feats: local, races: 1, companions: 1 }, [{ kind: "races", id: "user-race-aaaaaaaa", name: "鴉人" }, { kind: "companions", id: "user-pet-aaaaaaaa", name: "影狼" }],
+    [{ feats: local, backgrounds: 1, companions: 1 }, [{ kind: "backgrounds", id: "user-bg-aaaaaaaa", name: "鴉人" }, { kind: "companions", id: "user-pet-aaaaaaaa", name: "影狼" }],
       ["feats", "version"], [guard.id]], "unknown kinds are counted and compared like kinds, and the share link leaves them out");
     // 頂層不認得的欄位也不進分享。
     await page.evaluate(key => { const library = JSON.parse(dndStorage.getItem(key)); library.memo = { note: "之後的版本" }; dndStorage.setItem(key, JSON.stringify(library)); UserContent.load(); }, libraryKey);
@@ -10499,8 +10514,8 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["分享來的（專長）"], "a share page export adds its works");
     await result.getByRole("button", { name: "知道了", exact: true }).click();
     const afterShared = JSON.parse(await stored(libraryKey));
-    assert.deepEqual([afterShared.feats.at(-1), afterShared.companions, afterShared.races, afterShared.memo],
-      [sharedFeat, [{ id: "user-pet-aaaaaaaa", name: "影狼" }], [{ id: "user-race-aaaaaaaa", name: "鴉人" }], { note: "之後的版本" }],
+    assert.deepEqual([afterShared.feats.at(-1), afterShared.companions, afterShared.backgrounds, afterShared.memo],
+      [sharedFeat, [{ id: "user-pet-aaaaaaaa", name: "影狼" }], [{ id: "user-bg-aaaaaaaa", name: "鴉人" }], { note: "之後的版本" }],
       "writing the library keeps unknown kinds, kinds this version cannot edit and top-level unknown fields as they were");
     assert.equal(await stored(autoKey), autosave, "adding the share export keeps this page's character");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
@@ -10560,7 +10575,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["spells", true], ["classOptions", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["classOptions", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 
@@ -11221,9 +11236,9 @@ async function verifyUserFeatDialogs(browser, url) {
       ["雙持防禦", false], "saving the editor writes the device library, not the character");
     await closeManager();
 
-    // 選單：自訂專長排在通用專長最後，「名稱(類別・自訂)」；選了之後總覽寫「這個角色：使用中」、類別鎖住（使用位置的字樣在刪除確認檢查）。
+    // 選單：自訂專長排在通用專長最後，「名稱(類別)」（最後一組「自創專長」）；選了之後總覽寫「這個角色：使用中」、類別鎖住（使用位置的字樣在刪除確認檢查）。
     const featId = saved.id;
-    assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "雙持防禦(通用・自訂)");
+    assert.equal(await page.locator(`#derived-feat-fighter-level-4 option[value="${featId}"]`).textContent(), "雙持防禦(通用)");
     await page.selectOption("#derived-feat-fighter-level-4", featId);
     assert.equal(await page.locator("#derived-feat-fighter-level-4-desc .feat-eligibility-warning").textContent(), "角色未達專長使用條件：敏捷未達 13。", "the dex prerequisite is checked and the warning names it");
     const rowLabel = await page.locator('#feats-area label[for="derived-feat-fighter-level-4"]').textContent();
@@ -11250,7 +11265,7 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.deepEqual(await page.evaluate(id => [document.getElementById("derived-feat-fighter-level-4").value,
       document.querySelector(`#derived-feat-fighter-level-4 option[value="${id}"]`).textContent,
       document.querySelector(`#feat-choice-fighter-level-4 option[value="${id}"]`).textContent], featId),
-      [featId, "雙持守護(通用・自訂)", "雙持守護(通用・自訂)"], "renaming refreshes every menu and keeps the selection");
+      [featId, "雙持守護(通用)", "雙持守護(通用)"], "renaming refreshes every menu and keeps the selection");
 
     // 條件改成護甲訓練（同一列換種類）：護甲下拉只在選了護甲訓練時顯示，屬性勾選框收起；說明副標跟著改。
     await openManager();
@@ -11268,7 +11283,7 @@ async function verifyUserFeatDialogs(browser, url) {
     const shieldCondition = { mode: "all", conditions: [{ kind: "armor", armor: "shield" }] };
     assert.deepEqual(await page.evaluate(id => [UserContent.getState().feats[0].prerequisite, getFeatRules(id).prerequisite,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent], featId),
-      [shieldCondition, shieldCondition, "通用專長・自訂（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
+      [shieldCondition, shieldCondition, "通用專長（4 級以上；具盾牌訓練）"], "an armor training prerequisite saves, applies and shows in the subtitle");
 
     // 兩個以上條件：上方出現「全部符合／任一符合」；重複的條件擋下；移除到剩一個時切換收起（存成 all）。
     await openManager();
@@ -11288,7 +11303,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await closeManager();
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
-      [{ mode: "any", conditions: [{ kind: "armor", armor: "shield" }, { kind: "ability", abilities: ["str"] }] }, "通用專長・自訂（4 級以上；具盾牌訓練 或 力量 13+）"],
+      [{ mode: "any", conditions: [{ kind: "armor", armor: "shield" }, { kind: "ability", abilities: ["str"] }] }, "通用專長（4 級以上；具盾牌訓練 或 力量 13+）"],
       "an any-of prerequisite saves and reads with 或");
     await openManager();
     await manager.locator(".user-library-item__edit").click();
@@ -11326,7 +11341,7 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
     [{ mode: "all", conditions: [{ kind: "armor", armor: "shield" }, { kind: "feat", feat: "擒抱者" }, { kind: "martialWeapons" }] },
-      "通用專長・自訂（4 級以上；具盾牌訓練 且 具專長「擒抱者」 且 具軍用武器熟練）"], "both new conditions save and read in the subtitle");
+      "通用專長（4 級以上；具盾牌訓練 且 具專長「擒抱者」 且 具軍用武器熟練）"], "both new conditions save and read in the subtitle");
     // 選的自訂專長被刪掉：條件照留，下拉第一項寫「找不到的自訂專長（已刪除）」、紅框與提示；不改也能儲存。
     const libraryBefore = await page.evaluate(() => UserContent.getState());
     await page.evaluate(() => {
@@ -11344,7 +11359,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await closeManager();
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite.conditions,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
-    [[{ kind: "feat", feat: "user-feat-gone0000" }], "通用專長・自訂（4 級以上；具專長「找不到的自訂專長」）"], "saving keeps the missing reference");
+    [[{ kind: "feat", feat: "user-feat-gone0000" }], "通用專長（4 級以上；具專長「找不到的自訂專長」）"], "saving keeps the missing reference");
     // 刪除被別的自訂專長當先決條件的專長：確認視窗多一句是誰在用它。
     await page.evaluate(id => {
       const library = UserContent.getState();
@@ -11809,20 +11824,122 @@ async function verifyUserFeatGrantEffects(browser, url) {
   }
 }
 
+// 自訂種族（5a）：作品掛成 raceRules／raceText，選單最後一組「自創種族」；種族與體型經 autosave、JSON、分享還原；
+// 換內建種族再換回不殘留次數用量；找不到作品時保留原值、停用的「找不到的自訂種族」、規則當成沒有種族；
+// 特質的給予經效果來源（種族）、玩家選存在 __userContentPicks；不合格匯入整份拒絕；分享頁名稱寫「(自創)」。
+const USER_RACE = Object.freeze({ id: "user-race-5h2k8w1d", name: "鴉人", creatureType: "人型生物", sizes: ["中型", "小型"], speed: 35, darkvision: 60,
+  intro: "黑羽的旅人。", traitSeq: 3, traits: [
+    { n: 1, level: 1, name: "銳眼", text: "察覺檢定有優勢。", hint: { panels: ["skills"] }, grants: { advantage: ["察覺"], resistances: { fixed: ["poison"], choose: 1, from: ["fire", "cold"] } } },
+    { n: 2, level: 3, name: "鴉羽之擊", text: "造成 1d8+{感知} 傷害。", resource: { uses: { kind: "proficiency" }, recover: { short: "all" } },
+      actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "鴉羽之擊", dice: "1d8+{感知}", use: { from: "self" } }] },
+    { n: 3, level: 5, name: "滑翔", text: "落下時可以滑翔。" }
+  ] });
+async function verifyUserRace(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const content = { version: 1, races: [USER_RACE] };
+  const character = { class: "fighter", level: "5", race: USER_RACE.id, "character-size": "小型", wis: "14", __userContent: content,
+    __userContentPicks: { [`${USER_RACE.id}-t1`]: { resistances: ["cold"] } } };
+  const read = () => page.evaluate(id => ({
+    race: document.getElementById("race").value,
+    option: [document.getElementById("race").selectedOptions[0]?.textContent, document.getElementById("race").selectedOptions[0]?.parentElement?.label],
+    size: [getCharacterSize(), !document.getElementById("character-size-select").classList.contains("is-hidden"), !document.getElementById("race-options-control").classList.contains("is-hidden")],
+    speed: document.getElementById("speed-display").value,
+    rules: [getRaceRules(id)?.darkvision, getRaceRules(id)?.traits.map(trait => trait.resource?.key || ""), getRaceRules(id)?.actions.map(action => [action.key, action.level, action.resource])],
+    sources: getActiveEffectSources().filter(entry => entry.source.kind === "race").map(entry => [formatEffectSourceLabel(entry.source), entry.effects.resistances]),
+    picks: collectStateObject().__userContentPicks
+  }), USER_RACE.id);
+  const expected = { race: USER_RACE.id, option: ["鴉人", "自創種族"], size: ["小型", true, true], speed: "35",
+    rules: [60, ["", `${USER_RACE.id}-t2-r`, ""], [[`${USER_RACE.id}-t2-a1`, 3, `${USER_RACE.id}-t2-r`]]],
+    sources: [["銳眼（種族）", ["cold", "poison"]]], picks: { [`${USER_RACE.id}-t1`]: { resistances: ["cold"] } } };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(state => applyCharacterWithLibrary(state), character);
+    assert.deepEqual(await read(), expected, "the custom race applies its speed, size, darkvision, resources, buttons and trait grants");
+    // 種族頁：三行、介紹、黑暗視覺、特質（3、5 級標示）、玩家選的下拉；標題旁沒有英文名；快選第二列。
+    await page.evaluate(() => { void openCharacterFeatures("race"); });
+    await page.waitForFunction(() => document.querySelector("#raceFeatures section[data-user-feature]"));
+    assert.deepEqual(await page.evaluate(id => [
+      Array.from(document.querySelectorAll("#raceFeatures .race-feature-line"), line => line.textContent),
+      Array.from(document.querySelectorAll("#raceFeatures section h3"), heading => heading.textContent),
+      document.getElementById(`${id}-t1-pick-resistances-1`)?.value,
+      document.querySelector('[data-feature-title="race"] .character-feature-title__en') === null,
+      Array.from(document.querySelectorAll('[data-feature-picker="race"] .character-features-picker__user-row [data-picker-value]'), button => [button.dataset.pickerValue, button.getAttribute("aria-label")])
+    ], USER_RACE.id), [["生物類型：人型生物", "體型：中型或小型（自選）", "速度：35 呎"], ["黑暗視覺", "銳眼", "鴉羽之擊（3 級）", "滑翔（5 級）"], "cold", true,
+      [[USER_RACE.id, "鴉人"]]], "the race page, its pick and the second picker row");
+    await page.keyboard.press("Escape");
+    // PDF 種族名稱與特質欄。
+    await page.evaluate(() => new Promise(resolve => { const script = document.createElement("script"); script.src = "pdf-field-map.js"; script.onload = resolve; document.head.append(script); }));
+    assert.deepEqual(await page.evaluate(() => { const payload = buildPdfFieldPayload(collectStateObject()); return [payload.Specie1, payload.specie_features1]; }),
+      ["鴉人", "黑暗視覺60呎\n毒素抗性\n銳眼\n鴉羽之擊\n限用3次\n滑翔"], "PDF prints the name and the generated trait lines");
+    // autosave → 重新整理、JSON、分享。
+    await page.evaluate(() => saveAllFields());
+    await page.reload();
+    await page.waitForFunction(() => window.UserContent?.getRaces().length === 1 && document.getElementById("race").value);
+    assert.deepEqual(await read(), expected, "autosave restores the custom race and size");
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1" }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), json);
+    assert.deepEqual(await read(), expected, "JSON import restores the custom race and size");
+    // 換矮人再換回：次數用量清掉，玩家選照留。
+    assert.deepEqual(await page.evaluate(id => {
+      TabletopMode.setBuiltInResourceSpent(`${id}-t2-r`, 2, 3);
+      const select = document.getElementById("race");
+      select.value = "dwarf";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const dwarf = [getCharacterSize(), getActiveEffectSources().filter(entry => entry.source.kind === "race").length, TabletopMode.getBuiltInResourceSpent(`${id}-t2-r`)];
+      select.value = id;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return [dwarf, getCharacterSize(), collectStateObject().__userContentPicks?.[`${id}-t1`]];
+    }, USER_RACE.id), [["中型", 0, 0], "中型", { resistances: ["cold"] }], "switching to a built-in race and back leaves no spent uses behind and keeps the picks");
+    // 找不到作品：保留原值、停用選項選著、規則當成沒有種族、提示一次。
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
+    await page.evaluate(state => { const { __userContent, ...rest } = state; applyStateObject(rest); }, character);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("race").value, document.getElementById("race").selectedOptions[0]?.textContent,
+      document.getElementById("race").selectedOptions[0]?.disabled, getRaceRules(document.getElementById("race").value), document.getElementById("speed-display").value,
+      collectStateObject().race]), [USER_RACE.id, "找不到的自訂種族", true, null, "", USER_RACE.id], "a missing custom race keeps its value and counts as no race");
+    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自訂種族不在這台裝置的自訂內容庫"));
+    await page.evaluate(() => { const select = document.getElementById("race"); select.value = "elf"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.equal(await page.evaluate(() => document.querySelectorAll("#race option[data-missing-race]").length), 0, "choosing another race drops the missing option");
+    // 匯入檢查：形狀不對整份拒絕。
+    assert.deepEqual(await page.evaluate(race => [
+      race, { ...race, name: "五個字名稱" }, { ...race, sizes: [] }, { ...race, speed: 45 }, { ...race, darkvision: 90 }, { ...race, id: "user-race-short" },
+      { ...race, traits: [{ ...race.traits[0], level: 2 }] }, { ...race, traits: [...race.traits.slice(0, 1), { ...race.traits[1], actions: [{ ...race.traits[1].actions[0], use: { from: "trait", n: 3 } }] }] },
+      { ...race, traits: [...race.traits.slice(0, 1), { ...race.traits[1], resource: { uses: { kind: "ability", ability: "wis" }, recover: { short: 0 } } }] }
+    ].map(item => UserContent.inspectLibrary({ version: 1, races: [item] }).status), USER_RACE),
+    ["ok", ...Array(8).fill("invalid")], "malformed custom races reject the whole library");
+    // 分享頁：選項文字「鴉人(自創)」、標題寫名稱(自創)、沒有英文名。
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("race").value, document.getElementById("race").selectedOptions[0]?.textContent,
+      document.getElementById("race").disabled, getCharacterSize(), UserContent.getRaces().map(race => race.id)]),
+    [USER_RACE.id, "鴉人(自創)", true, "小型", [USER_RACE.id]], "the share link restores the custom race and writes 自創 after its name");
+  } finally {
+    await page.close();
+  }
+}
+
 // 語言給予（3b）的玩家選：專長方框裡的下拉（自動那套的控制項、自行管理列的 userPicks.languages）經 autosave、JSON、分享三條路還原；
 // 選到已經會的語言保留並提醒（專長方框、缺項提醒、技能頁語言區）；匯入時值不是字串、格號超過語言清單（16）或 userPicks 重複，整份拒絕。
+// 5a 自填語言：語言 2 選「自填…」寫「風語」（A），給予多一個自己寫的「鴉語」（B，languageNames），三條路都還原。
 async function verifyUserFeatLanguagePersistence(browser, url) {
   const page = await newUiPage(browser);
   const content = { version: 1, feats: [{ id: "user-feat-lingua01", name: "通曉語言", type: "general", repeatable: true,
-    grants: { languages: { fixed: ["elvish"], choose: 1 } }, effects: [{ name: "耳濡目染", text: "你學會{語言}。" }] }] };
-  const auto = { class: "fighter", level: "4", race: "human", background: "soldier", language1: "giant", language2: "",
+    grants: { languages: { fixed: ["elvish"], choose: 1 }, languageNames: ["鴉語"] }, effects: [{ name: "耳濡目染", text: "你學會{語言}。" }] }] };
+  const auto = { class: "fighter", level: "4", race: "human", background: "soldier", language1: "giant", language2: "custom", "language2-custom": "風語",
     "derived-feat-fighter-level-4": "user-feat-lingua01", "derived-feat-fighter-level-4-user-pick-languages-1": "abyssal", __userContent: content };
   const read = () => page.evaluate(() => ({
     pick: document.getElementById("derived-feat-fighter-level-4-user-pick-languages-1")?.value,
     granted: document.getElementById("granted-language-list").innerText.replace(/\s+/gu, " ").trim(),
-    pdf: getGrantedLanguageLabels()
+    pdf: getGrantedLanguageLabels(),
+    custom: [document.getElementById("language2").value, document.getElementById("language2-custom").value, document.querySelectorAll(".language-custom")[1].hidden,
+      getSheetLanguageEntries().map(entry => entry.value).join(",")],
+    text: document.querySelector("#derived-feat-fighter-level-4-desc")?.textContent.includes("你學會精靈語、深淵語、鴉語。")
   }));
-  const expected = { pick: "abyssal", granted: "通曉語言（專長）：精靈語、深淵語", pdf: ["精靈語", "深淵語"] };
+  const expected = { pick: "abyssal", granted: "通曉語言（專長）：精靈語、深淵語、鴉語", pdf: ["精靈語", "深淵語", "鴉語"],
+    custom: ["custom", "風語", false, "giant,name:風語"], text: true };
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
@@ -11894,6 +12011,11 @@ async function verifyUserFeatLanguagePersistence(browser, url) {
     ].map(state => {
       try { validateCharacterState({ class: "fighter", ...state }); return "accepted"; } catch (error) { return error.userContentInvalid ? "rejected" : error.message; }
     })), [...Array(4).fill("rejected"), "accepted"], "malformed language picks reject the whole import");
+    // 自己寫的語言（languageNames）：1～2 個、每個 1～8 字、不重複；不合格整份拒絕。和清單同名只在編輯視窗擋，讀得進來。
+    assert.deepEqual(await page.evaluate(() => [["鴉語"], ["鴉語", "風語"], ["精靈語"], [], ["一", "二", "三"], ["九個字的語言名稱啊"], ["鴉語", "鴉語"], [" "], [3]]
+      .map(languageNames => UserContent.inspectLibrary({ version: 1, feats: [{ id: "user-feat-namechck", name: "測", type: "general",
+        grants: { languageNames }, effects: [{ name: "測", text: "測" }] }] }).status)),
+    ["ok", "ok", "ok", "invalid", "invalid", "invalid", "invalid", "invalid", "invalid"], "custom language names are checked on import");
   } finally {
     await page.close();
   }
@@ -12519,7 +12641,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

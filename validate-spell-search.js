@@ -234,7 +234,7 @@ async function main() {
   }
 }
 
-// 自創法術（16.2a）：搜尋與查閱列出（只有網站版，名稱加「(自創)」、排在同一環最後）；一般商店與魔法商店的法術卷軸可以買，
+// 自創法術（16.2a）：搜尋與查閱列出（只有網站版，只寫名稱；查閱選單收在最後一組「自創法術」，搜尋排在同一環最後）；一般商店與魔法商店的法術卷軸可以買，
 // 卷軸存 spellId、環階照法術、施法資格照職業清單；卷軸算這個角色用到（分享帶這個法術）；刪除作品後卷軸留著。
 async function validateCustomSpellSearchAndScrolls(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
@@ -257,16 +257,17 @@ async function validateCustomSpellSearchAndScrolls(browser, url) {
       await page.locator("#spell-search").press("Enter");
       return page.locator("#spell-search-result-list > div").allInnerTexts();
     };
-    assert.deepEqual(await search("星火"), ["(術法)一環-星火彈(自創)"], "keyword search lists the custom spell");
+    assert.deepEqual(await search("星火"), ["(術法)一環-星火彈"], "keyword search lists the custom spell");
     assert.equal(await page.locator("#spell-search-summary").textContent(), "找到 1 筆結果");
     const firstRing = (await search("法師一環")).filter(text => text.includes("一環-"));
-    assert.equal(firstRing.at(-1), "(術法)一環-星火彈(自創)", "class search puts custom spells last in their ring");
+    assert.equal(firstRing.at(-1), "(術法)一環-星火彈", "class search puts custom spells last in their ring");
     // 查閱：照職業清單列在法師一環最後，只有網站版。
     await page.locator("#spell-browse-button").click();
     const dialog = page.getByRole("dialog", { name: "查閱法術", exact: true });
     await dialog.locator("#spell-browse-class").selectOption("wizard");
     await dialog.locator("#spell-browse-ring").selectOption("1");
-    assert.equal(await dialog.locator("#spell-browse-name option").last().innerText(), "星火彈(自創)");
+    assert.deepEqual(await dialog.locator("#spell-browse-name option").last().evaluate(option => [option.textContent, option.parentElement.label]), ["星火彈", "自創法術"],
+      "the browse list groups custom spells last under 自創法術 and shows only the name");
     await dialog.locator("#spell-browse-name").selectOption(spellId);
     assert.match(await dialog.locator(".spell-browser-detail").innerText(), /星火造成 1d6 光耀傷害/);
     assert.equal(await dialog.locator(".spell-browser-detail .spell-version__tab").count(), 0, "custom spells have no SRD version");
@@ -281,7 +282,7 @@ async function validateCustomSpellSearchAndScrolls(browser, url) {
     await page.locator('[data-magic-item-id="spell-scroll"] button').click();
     const grant = page.locator('.app-dialog[data-variant="magic-item-grant"]');
     await grant.locator("select").first().selectOption({ label: "1環" });
-    await grant.locator("select").nth(1).selectOption({ label: "星火彈(自創)" });
+    await grant.locator("select").nth(1).selectOption({ label: "星火彈" });
     await grant.getByRole("button", { name: "獲得", exact: true }).click();
     await grant.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");

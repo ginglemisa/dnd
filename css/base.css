@@ -3131,6 +3131,42 @@ button:disabled {
   padding-inline-start: 0.4rem;
 }
 
+/* 自填語言（語言 1、2 選「自填…」）：文字框接在下拉下面、和下拉同一欄（窄時標籤自成一行也跟著），右邊灰字計數「N／8」；
+   名稱和其他語言欄位重複時整行提醒（同給予語言的重複提醒）。 */
+.language-custom {
+  grid-column: -2 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.language-custom[hidden],
+.language-custom__warning[hidden] {
+  display: none;
+}
+
+.language-custom__input {
+  width: 100%;
+  min-height: 2.75rem;
+  margin: 0;
+}
+
+.language-custom__count {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.language-custom__warning {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--warning);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 /* 鎖住：內容由背景或職業決定、玩家不能改。只看選單是否 disabled，可選的衍生列維持一般外觀。 */
 .language-field:has(select:disabled),
 .language-extra-row:has(select:disabled),

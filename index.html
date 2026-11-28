@@ -115,15 +115,15 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261128-merge-197">
+  <link rel="stylesheet" href="css/base.css?v=20261128-custom-language">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261128-merge-197">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261128-custom-race">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261128-font-of-magic">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261128-language-names">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -144,24 +144,24 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261125-custom-spells" defer></script>
+  <script src="spell-list.js?v=20261128-user-tag" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261128-font-of-magic" defer></script>
-  <script src="character-rules.js?v=20261128-invocation-structure" defer></script>
+  <script src="action-panel.js?v=20261128-custom-race" defer></script>
+  <script src="character-rules.js?v=20261128-custom-race" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="custom-background.js?v=20261124-custom-feats" defer></script>
-  <script src="user-content.js?v=20261128-list-bullet" defer></script>
+  <script src="custom-background.js?v=20261128-user-tag" defer></script>
+  <script src="user-content.js?v=20261128-custom-race" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261128-font-of-magic" defer></script>
+  <script src="tabletop-mode.js?v=20261128-custom-race" defer></script>
   <script src="tabletop-druid.js?v=20261128-list-bullet" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
-  <script src="tabletop-actions.js?v=20261128-font-of-magic-3" defer></script>
+  <script src="tabletop-actions.js?v=20261128-user-tag" defer></script>
   <script src="tabletop-custom-spells.js?v=20261126-fill-values" defer></script>
   <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261128-invocation-ids" defer></script>
-  <script src="spellbook.js?v=20261128-invocation-ids" defer></script>
+  <script src="quick-build.js?v=20261128-custom-race" defer></script>
+  <script src="spellbook.js?v=20261128-user-tag" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
@@ -735,7 +735,7 @@
           <option value="seeker">孤芳(擴充)</option>
           <option value="salvager">拾荒客(擴充)</option>
           <option value="storyteller">說書人(擴充)</option>
-          <option value="custom">自訂</option>
+          <optgroup label="自創背景"><option value="custom">自訂</option></optgroup>
         </select>
       </div>
       <button type="button" id="custom-background-edit" class="custom-background-edit" aria-haspopup="dialog" hidden>修改背景</button>
@@ -1102,36 +1102,22 @@
         <div class="language-base-grid">
           <div class="language-field">
             <label for="language1">語言 1</label>
-            <select id="language1" class="language-select">
-              <option value="">-- 請選擇 --</option>
-              <option value="common-sign">通用手語</option>
-              <option value="draconic">龍語</option>
-              <option value="dwarvish">矮人語</option>
-              <option value="elvish">精靈語</option>
-              <option value="giant">巨人語</option>
-              <option value="gnomish">侏儒語</option>
-              <option value="goblin">哥布林語</option>
-              <option value="halfling">半身人語</option>
-              <option value="orc">獸人語</option>
-              <option value="infernal" data-race-language hidden disabled>煉獄語</option>
-            </select>
+            <select id="language1" class="language-select"></select>
+            <div class="language-custom" hidden>
+              <input type="text" id="language1-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 1 自填的語言名稱">
+              <span class="language-custom__count" aria-hidden="true">0／8</span>
+            </div>
+            <p class="language-custom__warning" role="status" hidden></p>
           </div>
   
           <div class="language-field">
             <label for="language2">語言 2</label>
-            <select id="language2" class="language-select">
-              <option value="">-- 請選擇 --</option>
-              <option value="common-sign">通用手語</option>
-              <option value="draconic">龍語</option>
-              <option value="dwarvish">矮人語</option>
-              <option value="elvish">精靈語</option>
-              <option value="giant">巨人語</option>
-              <option value="gnomish">侏儒語</option>
-              <option value="goblin">哥布林語</option>
-              <option value="halfling">半身人語</option>
-              <option value="orc">獸人語</option>
-              <option value="infernal" data-race-language hidden disabled>煉獄語</option>
-            </select>
+            <select id="language2" class="language-select"></select>
+            <div class="language-custom" hidden>
+              <input type="text" id="language2-custom" class="language-custom__input" maxlength="8" autocomplete="off" placeholder="語言名稱" aria-label="語言 2 自填的語言名稱">
+              <span class="language-custom__count" aria-hidden="true">0／8</span>
+            </div>
+            <p class="language-custom__warning" role="status" hidden></p>
           </div>
         </div>
   
@@ -1613,10 +1599,10 @@
 
   </div>
 
-  <script src="sheet-utils.js?v=20261125-custom-spells"></script>
-  <script src="feat-ui.js?v=20261128-invocation-structure"></script>
-  <script src="spell-sources.js?v=20261128-invocation-structure"></script>
-  <script src="class-features-ui.js?v=20261128-invocation-prereq"></script>
+  <script src="sheet-utils.js?v=20261128-user-tag"></script>
+  <script src="feat-ui.js?v=20261128-user-tag"></script>
+  <script src="spell-sources.js?v=20261128-user-tag"></script>
+  <script src="class-features-ui.js?v=20261128-custom-race"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1854,9 +1840,64 @@ function syncCharacterSizeFromRace(savedSize = "") {
 window.setCharacterSize = setCharacterSize;
 window.getCharacterSize = () => characterSize;
 
+// 種族選單最後一組「自創種族」（自訂內容庫的種族，user-content.js 掛上後呼叫）：值是作品 ID（user-race-…），文字只寫名稱（分享頁加「(自創)」）。
+// 角色選的自訂種族找不到時保留原值，多一個停用的「找不到的自訂種族」並選著（規劃 15.5、21.24）；規則當成沒有種族（getRaceRules 是 null），
+// 改選別的種族時拿掉。固定選項（內建種族）照舊寫在 HTML，建置的種族選單檢查只讀它們。
+const MISSING_USER_RACE_LABEL = "找不到的自訂種族";
+function syncUserRaceOptions() {
+  const select = document.getElementById("race");
+  if (!select) return;
+  const value = select.value;
+  select.querySelectorAll('optgroup[data-user-content-group="race"], option[data-missing-race]').forEach(node => node.remove());
+  appendUserGroupedOptions(select, window.UserContent?.getRaceSelectOptions?.() || [], "race");
+  if (window.UserContent?.isUserRaceId?.(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserRaceOption(select, value);
+  select.value = value;
+  if (typeof renderCharacterFeaturePicker === "function") {
+    renderCharacterFeaturePicker();
+    syncCharacterFeaturePicker();
+  }
+}
+window.syncUserRaceOptions = syncUserRaceOptions;
+
+function addMissingUserRaceOption(select, value) {
+  const option = new Option(MISSING_USER_RACE_LABEL, value);
+  option.disabled = true;
+  option.dataset.missingRace = "true";
+  select.add(option);
+  return option;
+}
+
+// 讀檔時種族是找不到的自訂種族：保留原值（停用的選項選著），回傳 true；之後由呼叫端提示一次。
+let userRaceMissingOnRestore = false;
+function keepMissingUserRaceOption(select, value) {
+  if (select?.id !== "race" || !window.UserContent?.isUserRaceId?.(value) || Array.from(select.options).some(option => option.value === value && !option.dataset.missingRace)) return false;
+  if (!select.querySelector(`option[data-missing-race][value="${CSS.escape(value)}"]`)) addMissingUserRaceOption(select, value);
+  select.value = value;
+  userRaceMissingOnRestore = true;
+  return true;
+}
+
+// 自訂種族改了（新增、編輯、刪除、其他分頁）：選單、體型、種族頁、速度與提醒重算（同換種族，不觸發 change、不清次數用量）。
+function applyUserRaceChange() {
+  syncUserRaceOptions();
+  syncCharacterSizeFromRace();
+  updateRaceFeature();
+  updateRaceOptionVisibility();
+  updateSpeedDisplay();
+  updateSpellCastingStatsVisibility();
+  updateClassFeatureChoiceReminder();
+  window.TabletopMode?.refresh?.();
+}
+window.applyUserRaceChange = applyUserRaceChange;
+
 function bindCoreCharacterEvents() {
   bindEventById("class", "change", updateAutomaticInitiative);
-  bindEventById("race", "change", () => { syncCharacterSizeFromRace(); updateRaceFeature(); syncDerivedFeatRows(); updateRaceOptionVisibility(); updateSpeedDisplay(); syncOriginAndSubclassDerivedSpellRows(); updateSpellsByClassLevel(); updateBaseLanguageOptions(); });
+  bindEventById("race", "change", () => {
+    // 改選別的種族時拿掉「找不到的自訂種族」；換掉的自訂種族的次數用量清掉（21.24：自訂 → 矮人 → 自訂不殘留，玩家選照留）。
+    if (document.querySelector('#race option[data-missing-race]') && !document.getElementById("race").selectedOptions[0]?.dataset.missingRace) syncUserRaceOptions();
+    window.TabletopMode?.clearUserRaceResourceUsage?.(document.getElementById("race").value);
+    syncCharacterSizeFromRace(); updateRaceFeature(); syncDerivedFeatRows(); updateRaceOptionVisibility(); updateSpeedDisplay(); syncOriginAndSubclassDerivedSpellRows(); updateSpellsByClassLevel(); updateBaseLanguageOptions();
+  });
   bindEventById("character-size-select", "change", event => setCharacterSize(event.target.value));
   bindEventById("background", "change", event => { beginBackgroundChoiceTransition(event); window.CustomBackground?.handleSelection(autosaveSuspended); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition(); });
   bindEventById("custom-background-edit", "click", event => { void window.CustomBackground?.open(event.currentTarget); });
@@ -1907,7 +1948,8 @@ function updateRaceOptionVisibility() {
     row.classList.toggle("is-hidden", !isVisible);
     hasVisibleOptions ||= isVisible;
   });
-  document.getElementById("race-options-control")?.classList.toggle("is-hidden", !hasVisibleOptions);
+  // 體型選單（兩種體型可選的種族，例如自訂種族）也在這一列，沒有血統選單時也要打開。
+  document.getElementById("race-options-control")?.classList.toggle("is-hidden", !hasVisibleOptions && !canChooseCharacterSize(selectedRace));
   updateHighElfCantripVisibility();
 }
 
@@ -2031,8 +2073,9 @@ function updateSpeedDisplay() {
   const speedDisplay = document.getElementById("speed-display");
   if (!speedDisplay || !isAutomaticKeyStatsEnabled() || typeof window.calculateCharacterSpeed !== "function") return;
 
-  // 還沒選種族時留空（不是算不出來的「--」）。
-  if (!document.getElementById("race")?.value) {
+  // 還沒選種族時留空（不是算不出來的「--」）；找不到的自訂種族同「待選」。
+  const raceValue = document.getElementById("race")?.value || "";
+  if (!raceValue || !getRaceRules(raceValue)) {
     speedDisplay.value = "";
     return;
   }
@@ -2077,42 +2120,90 @@ function getMagicSpeedOptions(magic = getActiveMagicEffects()) {
 }
 
 const SEARCH_EXPERT_SKILLS = new Set(["洞悉", "調查", "察覺"]);
-const BASE_LANGUAGE_OPTIONS = [
-  { value: "common-sign", label: "通用手語" },
-  { value: "draconic", label: "龍語" },
-  { value: "dwarvish", label: "矮人語" },
-  { value: "elvish", label: "精靈語" },
-  { value: "giant", label: "巨人語" },
-  { value: "gnomish", label: "侏儒語" },
-  { value: "goblin", label: "哥布林語" },
-  { value: "halfling", label: "半身人語" },
-  { value: "orc", label: "獸人語" }
-];
+// 語言清單在 sheet-utils.js（BASE_LANGUAGE_OPTIONS、RARE_LANGUAGE_OPTIONS）；職業額外語言的選單在稀有語言前加一行標題。
 const EXTRA_LANGUAGE_OPTIONS = [
   { value: "", label: "↓稀有語言↓", disabled: true },
-  { value: "abyssal", label: "深淵語" },
-  { value: "celestial", label: "天界語" },
-  { value: "deep-speech", label: "深潛語" },
-  { value: "druidic", label: "德魯伊語" },
-  { value: "infernal", label: "煉獄語" },
-  { value: "primordial", label: "原初語" },
-  { value: "sylvan", label: "木族語" },
-  { value: "thieves-cant", label: "盜賊黑話" },
-  { value: "undercommon", label: "地底通用語" }
+  ...RARE_LANGUAGE_OPTIONS.map(({ value, label }) => ({ value, label }))
 ];
+
+// 語言 1、2 下拉：標準語言，加上種族可以開放的稀有語言（平時隱藏停用，見 updateBaseLanguageOptions()），最後是「自填…」。在讀檔套用之前產生。
+// 自填（規劃 21.23、21.24）：下拉值 custom，名稱寫在下面的 language1-custom／language2-custom（≤8 字，一般欄位，三條存檔路都帶）；
+// 換回清單語言時清掉文字；選了「自填…」沒打字＝還沒選。舊版網站讀到 custom 時下拉沒有這個值，變回「請選擇」。
+const CUSTOM_LANGUAGE_VALUE = "custom";
+const BASE_LANGUAGE_FIELD_IDS = Object.freeze(["language1", "language2"]);
+BASE_LANGUAGE_FIELD_IDS.forEach((id) => {
+  const select = document.getElementById(id);
+  if (!select) return;
+  select.add(new Option("-- 請選擇 --", ""));
+  BASE_LANGUAGE_OPTIONS.forEach(({ value, label }) => select.add(new Option(label, value)));
+  RARE_LANGUAGE_OPTIONS.filter(option => option.raceOption).forEach(({ value, label }) => {
+    const option = new Option(label, value);
+    option.dataset.raceLanguage = "";
+    option.hidden = true;
+    option.disabled = true;
+    select.add(option);
+  });
+  select.add(new Option("自填…", CUSTOM_LANGUAGE_VALUE));
+});
 
 // 給予（自訂內容的「語言」）可選的語言：標準＋稀有語言（同遊俠的額外語言），不含盜賊黑話、德魯伊語（規劃 21.10）。存語言代號。
 const GRANT_LANGUAGE_EXCLUDED = new Set(["thieves-cant", "druidic"]);
 window.getGrantLanguageOptions = () => [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS]
   .filter(option => option.value && !GRANT_LANGUAGE_EXCLUDED.has(option.value)).map(({ value, label }) => ({ value, label }));
-const getLanguageLabel = id => [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS].find(option => option.value === id)?.label || id;
+// 自己寫的語言名稱（語言 1、2 的自填、給予的 languageNames）比對用的值：和清單語言的中文名稱相同時是那種語言的代號，
+// 否則是「name:名稱」（只在記憶體比對，不進存檔）；空字串是沒有。
+const CUSTOM_LANGUAGE_KEY_PREFIX = "name:";
+function getLanguageKeyForName(name) {
+  const text = String(name ?? "").trim();
+  if (!text) return "";
+  return [...BASE_LANGUAGE_OPTIONS, ...RARE_LANGUAGE_OPTIONS].find(option => option.label === text)?.value || `${CUSTOM_LANGUAGE_KEY_PREFIX}${text}`;
+}
+window.getLanguageKeyForName = getLanguageKeyForName;
+const getLanguageLabel = id => String(id).startsWith(CUSTOM_LANGUAGE_KEY_PREFIX) ? String(id).slice(CUSTOM_LANGUAGE_KEY_PREFIX.length)
+  : [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS].find(option => option.value === id)?.label || id;
+
+// 語言 1、2 目前的值（比對用）：清單語言是代號，「自填…」是 getLanguageKeyForName(打的字)；沒選或自填沒打字是空字串。
+function getBaseLanguageValue(id) {
+  const value = document.getElementById(id)?.value || "";
+  return value === CUSTOM_LANGUAGE_VALUE ? getLanguageKeyForName(document.getElementById(`${id}-custom`)?.value) : value;
+}
+
+// 自填的文字框：選了「自填…」才顯示（計數「N／8」），換回清單語言時清掉文字；名稱和其他語言欄位重複時下面一行提醒（只提醒，不擋）。
+function syncCustomLanguageFields({ clearHidden = false } = {}) {
+  const entries = getSheetLanguageEntries();
+  BASE_LANGUAGE_FIELD_IDS.forEach((id, index) => {
+    const select = document.getElementById(id);
+    const input = document.getElementById(`${id}-custom`);
+    const wrap = input?.closest(".language-custom");
+    if (!select || !input || !wrap) return;
+    const custom = select.value === CUSTOM_LANGUAGE_VALUE;
+    if (!custom && clearHidden && input.value) input.value = "";
+    wrap.hidden = !custom;
+    const count = wrap.querySelector(".language-custom__count");
+    if (count) count.textContent = `${Array.from(input.value).length}／${input.maxLength}`;
+    const warning = select.closest(".language-field")?.querySelector(".language-custom__warning");
+    if (!warning) return;
+    const key = custom ? getBaseLanguageValue(id) : "";
+    const place = `語言 ${index + 1}`;
+    const other = key ? entries.find(entry => entry.value === key && entry.place !== place) : null;
+    warning.textContent = other ? `⚠ ${getLanguageLabel(key)}和「${other.place}」重複，請改選其中一個。` : "";
+    warning.hidden = !other;
+  });
+}
+BASE_LANGUAGE_FIELD_IDS.forEach((id) => {
+  document.getElementById(id)?.addEventListener("change", () => syncCustomLanguageFields({ clearHidden: true }));
+  document.getElementById(`${id}-custom`)?.addEventListener("input", () => {
+    syncCustomLanguageFields();
+    scheduleRollModeMarks();
+  });
+});
 
 // 角色卡上選的語言：語言 1、2 與職業的額外語言（固定的也算）。[{ value, place }]，place 是欄位標題（「語言 2」「額外語言 1」）。
 // 給予的語言和這些重複時提醒（技能頁語言區、專長方框、缺項提醒）。
 function getSheetLanguageEntries() {
   const entries = [];
-  ["language1", "language2"].forEach((id, index) => {
-    const value = document.getElementById(id)?.value || "";
+  BASE_LANGUAGE_FIELD_IDS.forEach((id, index) => {
+    const value = getBaseLanguageValue(id);
     if (value) entries.push({ value, place: `語言 ${index + 1}` });
   });
   document.querySelectorAll("#extra-language-container select").forEach((select) => {
@@ -2128,7 +2219,9 @@ function getGrantedLanguageGroups() {
   const sheet = getSheetLanguageEntries();
   const seen = [];
   return (window.getActiveEffectSources?.() || []).flatMap((entry) => {
-    const languages = Array.isArray(entry.effects?.languages) ? entry.effects.languages : [];
+    // 自己寫的語言名稱（languageNames）比對時和清單同名的當成那種語言，其他是「name:名稱」（getLanguageLabel 顯示原文）。
+    const languages = [...new Set([...(Array.isArray(entry.effects?.languages) ? entry.effects.languages : []),
+      ...(Array.isArray(entry.effects?.languageNames) ? entry.effects.languageNames.map(getLanguageKeyForName).filter(Boolean) : [])])];
     if (!languages.length) return [];
     const label = window.formatEffectSourceLabel(entry.source);
     const group = { label, languages: languages.map(value => ({ value,
@@ -2161,6 +2254,7 @@ function updateGrantedLanguages() {
     return line;
   }));
   list.hidden = !groups.length;
+  syncCustomLanguageFields();
   if (typeof syncUserFeatLanguageWarnings === "function") syncUserFeatLanguageWarnings();
 }
 
@@ -2174,7 +2268,7 @@ function createLanguageOptionsHtml(options) {
 function updateBaseLanguageOptions() {
   // 只有種族內容檔 languageOptions 列出的語言（例如提夫林的煉獄語）才可選。
   const raceLanguages = getRaceRules(document.getElementById("race")?.value || "")?.languageOptions || [];
-  ["language1", "language2"].forEach(id => {
+  BASE_LANGUAGE_FIELD_IDS.forEach(id => {
     const select = document.getElementById(id);
     if (!select) return;
     select.querySelectorAll("[data-race-language]").forEach(option => {
@@ -2783,10 +2877,14 @@ function updateRaceFeature() {
   const value = document.getElementById("race").value;
   const output = document.getElementById("raceFeatures");
   const html = getRaceText(value)?.html;
-  output.innerHTML = html ? highlightSpellNamesInClassFeature(html, { skipClickableNames: ["黑暗視覺"] }) : '<div class="race-feature-line">請先選擇種族</div>';
+  // 自訂種族是玩家寫的文字：不把裡面的法術名稱變成連結（特質名稱可能和法術同名）。
+  const userRace = window.UserContent?.isUserRaceId?.(value) === true;
+  output.innerHTML = html ? (userRace ? html : highlightSpellNamesInClassFeature(html, { skipClickableNames: ["黑暗視覺"] })) : '<div class="race-feature-line">請先選擇種族</div>';
   enhanceRaceFeatureTables(output);
   hideUnselectedRaceOptions(output, value);
   renderRaceFeatChoice(previousRaceFeat);
+  // 自訂種族的特質：玩家選的下拉、找不到作品時的說明（user-content.js）。
+  window.UserContent?.decorateRaceFeatures?.(output);
 }
 
 function updateBackgroundFeature() {
@@ -3509,11 +3607,11 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   globalThis.shield = globalThis.shield || [];
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
-<script src="search.js?v=20261126-equipment-yaml" defer></script>
-<script src="equipment-shop.js?v=20261126-equipment-yaml" defer></script>
+<script src="search.js?v=20261128-user-tag" defer></script>
+<script src="equipment-shop.js?v=20261128-user-tag" defer></script>
 <script src="inventory.js?v=20261126-equipment-yaml" defer></script>
 <script src="inventory-ui.js?v=20261126-equipment-yaml" defer></script>
-<script src="magic-item-shop.js?v=20261126-equipment-yaml" defer></script>
+<script src="magic-item-shop.js?v=20261128-user-tag" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -4152,7 +4250,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261128-invocation-structure"></script>
+<script src="pdf-launcher.js?v=20261128-custom-language"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4771,10 +4869,24 @@ function formatWeaponDamage(baseDamage, modifier, extraDamage = []) {
   return `${damageRoll}${sameType}${modifierText}${damageType}${otherTypes}`;
 }
 
-// 魔法物品改變的武器資料（getActiveMagicEffects() 的 hands 其中一手）：傷害類型、靈巧、投擲射程，以及武藝的徒手打擊（惡魔護甲）。
+// 魔法物品改變的武器資料（getActiveMagicEffects() 的 hands 其中一手）：傷害類型、靈巧、投擲射程（也接內容檔專長的 meleeThrown），以及武藝的徒手打擊（惡魔護甲）。
 // 回傳換過的定義副本，傷害類型、屬性判斷與屬性列表都讀它；沒有要改的時回傳原物件。
+// 內容檔專長給的「近戰武器獲得投擲」（grants.meleeThrown：[一般, 遠]，例如活俠忘形）：只認內容檔專長（source.builtin），
+// 自訂內容的給予沒有這一項。看武器定義的 kind（近戰），徒手、武藝、臨時武器不套用（臨時武器本來就有「投擲」勾選）。
+function getFeatMeleeThrownRange(weapon) {
+  const name = getEquipmentRuleName(weapon);
+  if (!name || isUnarmedHandChoice(name) || isImprovisedWeaponName(name) || getWeaponDefinition(weapon)?.kind !== "melee") return null;
+  const entry = (window.getActiveEffectSources?.() || []).find(source => source.source?.kind === "feat" && source.source.builtin
+    && Array.isArray(source.effects?.meleeThrown) && source.effects.meleeThrown.length === 2);
+  return entry ? entry.effects.meleeThrown : null;
+}
+
 function withMagicWeaponEffects(weapon, magicHand) {
-  if (!weapon || !magicHand || getEquipmentRuleName(weapon) === "盾牌") return weapon;
+  if (!weapon || getEquipmentRuleName(weapon) === "盾牌") return weapon;
+  // 專長給的投擲射程和魔法物品的投擲走同一條顯示路（魔法物品的射程優先）。
+  const featThrown = magicHand?.thrown ? null : getFeatMeleeThrownRange(weapon);
+  if (!magicHand && !featThrown) return weapon;
+  magicHand = featThrown ? { ...(magicHand || {}), thrown: featThrown } : magicHand;
   const changes = {};
   const [die, ...typeParts] = String(weapon.傷害 || "").split(/\s+/u);
   // 徒手打擊（武藝）的骰子與類型由 getUnarmedStrikeChoice() 決定（選來源），這裡不改。
@@ -7485,8 +7597,8 @@ function applyStateObjectNow(data) {
         el.checked = !!data[id];
       } else {
         if (el.tagName === "SELECT" && el.closest("#feats-area")) restoreFeatSelectValue(el, data[id]);
-        // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項。
-        else if (!keepMissingCustomSpellOption(el, data[id])) el.value = data[id];
+        // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項；找不到的自訂種族同樣保留。
+        else if (!keepMissingCustomSpellOption(el, data[id]) && !keepMissingUserRaceOption(el, data[id])) el.value = data[id];
       }
       el.dispatchEvent(new Event('change'));
     }
@@ -7595,6 +7707,10 @@ function applyStateObjectNow(data) {
   updateSpeedDisplay();
   syncProficiencyUseChecks();
   updateClassFeatureChoiceReminder();
+  if (userRaceMissingOnRestore) {
+    userRaceMissingOnRestore = false;
+    window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這個角色選的自訂種族不在這台裝置的自訂內容庫。", { tone: "warning" });
+  }
   if (subclassReplaced === "missing") {
     window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自訂子職不在這台裝置的自訂內容庫。", { tone: "warning" });
   } else if (subclassReplaced) {

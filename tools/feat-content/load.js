@@ -75,6 +75,7 @@ function checkFeat(feat, errors) {
     }
   }
   if (feat.grants?.movement?.hover && feat.grants.movement.fly === undefined) errors.push(`${where}：grants.movement 的 hover 要和 fly 一起寫`);
+  if (feat.grants?.meleeThrown && feat.grants.meleeThrown[1] < feat.grants.meleeThrown[0]) errors.push(`${where}：grants.meleeThrown 的遠射程不能比一般射程短`);
   // 指定武器寫武器名稱（weapons.yaml，含特殊武器）。
   const weaponNames = new Set((loadEquipmentData().EQUIPMENT_WEAPON_DEFINITIONS || []).map(weapon => weapon.name));
   (feat.grants?.weapons?.items || []).filter(name => !weaponNames.has(name))

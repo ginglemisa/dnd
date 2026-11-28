@@ -270,6 +270,13 @@
             }
           }
         },
+        "meleeThrown": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": 5, "maximum": 600, "multipleOf": 5 },
+          "description": "只給內容檔專長（自訂內容的給予沒有這一項）：主手、副手持用的近戰武器沒有「投擲」屬性時，攻擊列多「投擲 (射程 一般/遠)」，沿用魔法物品的投擲顯示；命中與傷害不變，徒手、武藝、臨時武器不套用。[一般射程, 遠射程]（呎）。"
+        },
         "unarmedStrike": {
           "type": "object",
           "additionalProperties": false,

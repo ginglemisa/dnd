@@ -2663,7 +2663,7 @@ async function verifyMissingCustomSpellChoices(browser, url) {
     // 「存回去」（另一個分頁刪了時）同樣寫回原編號、重畫選單。
     await page.evaluate(spell => UserContent.saveSpell(spell, spell.spellId, { restore: true }), work);
     await page.waitForFunction(field => !document.getElementById(field).selectedOptions[0]?.dataset.missingCustomSpell, FIELD);
-    assert.match((await view()).text, /^會被刪的法術\(自創\)/u, "the original name comes back with the work");
+    assert.match((await view()).text, /^會被刪的法術(?!\(自創\))/u, "the original name comes back with the work");
     await page.evaluate(field => { const node = document.getElementById(field); node.value = "bless"; node.dispatchEvent(new Event("change", { bubbles: true })); }, FIELD);
     assert.equal((await view()).value, "bless");
     assert.deepEqual(errors, []);
@@ -2747,14 +2747,14 @@ async function verifyCustomSpellPreparation(browser, url) {
     await sheetName("custom-spell-perm").click();
     await page.getByRole("dialog", { name: "永久自創", exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
     assert.equal(await sheetName("custom-spell-perm").evaluate(node => document.activeElement === node), true);
-    // 準備視窗：自創法術排在該環最後、名稱加「(自創)」，和內建法術一樣勾選、算名額；額外法術（舊資料）在最上面，取消勾選後儲存就移除。
+    // 準備視窗：自創法術排在該環最後、只寫名稱，和內建法術一樣勾選、算名額；額外法術（舊資料）在最上面，取消勾選後儲存就移除。
     await page.locator("#spell-prepare").click();
     const picker = pickerDialog(page);
     await picker.getByRole("combobox", { name: "篩選環階" }).selectOption("1");
     assert.equal(await picker.locator(".spell-picker-option").last().locator("input").inputValue(), "custom-spell-same");
     assert.equal(await picker.locator('.spell-picker-option input[value="custom-spell-count"]').isChecked(), true);
     assert.equal(await picker.locator('.spell-picker-option input[value="custom-spell-count"]').isDisabled(), false, "custom spells are ordinary choices");
-    assert.match(await picker.locator('.spell-picker-option', { has: page.locator('input[value="custom-spell-count"]') }).innerText(), /計數自創\(自創\)/);
+    assert.match(await picker.locator('.spell-picker-option', { has: page.locator('input[value="custom-spell-count"]') }).innerText(), /計數自創(?!\(自創\))/);
     const legacyRow = id => picker.locator(".spell-prepared-source").filter({ has: page.locator(`[data-spell-id="${id}"]`) });
     assert.match(await picker.locator(".spell-prepared-sources").innerText(), /額外法術（舊資料）/);
     assert.equal(await legacyRow("custom-spell-perm").locator("input").isDisabled(), false);
@@ -2784,7 +2784,8 @@ async function verifyCustomSpellPreparation(browser, url) {
     await apply(page, { ...modern({ class: "wizard", level: "1", int: "16", background: "acolyte" }) });
     const magicInitiate = page.locator("#derived-feat-background-magic-initiate-level-1");
     assert.equal(await magicInitiate.locator(`option[value="${clericOnly}"]`).count(), 1, "ability choices list custom spells");
-    assert.equal(await magicInitiate.locator(`option[value="${clericOnly}"]`).innerText(), "牧師專用(自創)");
+    assert.deepEqual(await magicInitiate.locator(`option[value="${clericOnly}"]`).evaluate(option => [option.textContent, option.parentElement.label]), ["牧師專用", "自創法術"],
+      "magic initiate groups custom spells last under 自創法術");
     await page.evaluate(id => {
       const select = document.getElementById("derived-feat-background-magic-initiate-level-1");
       select.value = id; select.dispatchEvent(new Event("change", { bubbles: true }));

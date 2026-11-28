@@ -19,8 +19,16 @@
   }
 
   // 內容來源標籤：內容檔（背景、專長等）source 為 extended（本站另外撰寫）標「擴充」；srd 不加標籤。
-  // 玩家在角色卡上自己寫的內容都標「自訂」：自訂背景（custom）與 user-content.js 的自訂專長等（user）。
-  const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "自訂", user: "自訂" });
+  // 玩家自己寫的內容（自訂背景 custom、user-content.js 的作品 user）標「自創」，但只在三處出現（規劃 21.24）：
+  // 下拉選單的最後一組（原生 <optgroup>，組名 getUserContentGroupLabel()，選項本身只寫名稱）、分享頁（名稱後加「(自創)」）
+  // 與「自訂內容」總覽。種族頁、職業頁、卡片、法術清單、跑團與 PDF 都只寫名稱。
+  const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "自創", user: "自創" });
+  const USER_CONTENT_SOURCES = new Set(["custom", "user"]);
+  const USER_CONTENT_GROUP_NOUNS = Object.freeze({
+    feat: "專長", subclass: "子職", spell: "法術", race: "種族", background: "背景", invocation: "魔能祈喚", metamagic: "超魔法"
+  });
+  // 分享頁（index.html 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
+  const showsUserContentTag = () => globalScope.SHARE_MODE === true;
 
   /** 背景來源：內建背景為內容檔的 source（srd／extended），自訂背景為 custom；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
   function getBackgroundSource(background) {
@@ -42,8 +50,19 @@
    * tags 是放在來源標籤前的其他標籤（例如專長類別）。選單、背景頁與快速創角的標籤寫法都由這裡產生（半形括號、以「・」連接）。
    */
   function formatContentSourceName(name, source, tags = []) {
-    const labels = [...tags, getContentSourceLabel(source)].filter(Boolean);
+    const sourceLabel = USER_CONTENT_SOURCES.has(source) && !showsUserContentTag() ? "" : getContentSourceLabel(source);
+    const labels = [...tags, sourceLabel].filter(Boolean);
     return labels.length ? `${name}(${labels.join("・")})` : String(name);
+  }
+
+  /** 自創作品在畫面上的名稱：一般頁面只有名稱，分享頁是「名稱(自創)」（PDF 一律只寫名稱，不經這裡）。 */
+  function formatUserContentName(name) {
+    return formatContentSourceName(name, "user");
+  }
+
+  /** 下拉選單裡自創作品那一組的組名，例如「自創種族」；kind 是 feat、subclass、spell、race、background、invocation、metamagic。 */
+  function getUserContentGroupLabel(kind) {
+    return `${CONTENT_SOURCE_LABELS.user}${USER_CONTENT_GROUP_NOUNS[kind] || ""}`;
   }
 
   // 專長規則：feat-content.generated.js 由 content/srd/feats 產生 featRules（類別、來源、可否重複、先決條件、跑團動作）；
@@ -233,7 +252,7 @@
    * 目前生效的每一個效果來源：[{ source: { kind, id, label }, effects, … }]。
    * kind："feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆）、"subclass"（自訂子職能力的 grants，達到能力等級＝職業等級的每一項各一筆）、
    * "invocation"（勾了而且生效的內建魔能祈喚（source.builtin）與自訂魔能祈喚（4d）的 grants），
-   * 都由 user-content.js 算；之後加 "race"。
+   * "race"（已取得的自訂種族特質的 grants，5a），都由 user-content.js 算。
    * effects 用 20.2 詞彙表的鍵（形狀同 user-content.js 的 normalizeGrants），玩家選的已換成那一格選的值。
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
@@ -241,7 +260,7 @@
   function getActiveEffectSources() {
     // 內建魔能祈喚（內容檔小節的 grants，勾著而且生效；class-features-ui.js）排最前面：黑暗視覺等的來源順序同以前寫死的魔鬼視界。
     return [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || []),
-      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || [])];
+      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || []), ...(globalScope.UserContent?.getActiveRaceEffectSources?.() || [])];
   }
 
   /**
@@ -1826,6 +1845,8 @@
     getBackgroundSource,
     getContentSourceLabel,
     formatContentSourceName,
+    formatUserContentName,
+    getUserContentGroupLabel,
     getContentSourceNotice,
     getFeatRules,
     getFeatText,

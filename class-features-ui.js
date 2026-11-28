@@ -37,7 +37,7 @@ function syncLevelOptions() {
   rebuild(document.getElementById("lifedicen"), 0);
 }
 
-// 子職選單（#subclass，存進角色資料）：選項為目前職業內容檔的子職（預設子職在前，自訂子職接在後面、文字「名稱(自訂)」）；
+// 子職選單（#subclass，存進角色資料）：選項為目前職業內容檔的子職（預設子職在前，自創子職收進最後一組「自創子職」、只寫名稱）；
 // 目前值不屬於此職業時改為預設子職。只有一個子職時鎖定（選單照常顯示，見 updateClassFeatureOptionVisibility）；
 // 分享模式由 lockShareModeIdentitySelects() 鎖定（data-share-locked）。
 // 找不到的自訂子職（規劃 15.5）：值是 user-sc-…、這台裝置的內容庫沒有它時保留原值，多一個停用的「找不到的自訂子職」選項並選著它
@@ -58,14 +58,15 @@ function syncSubclassOptions() {
     delete select.dataset.missingClass;
   }
   const missing = select.dataset.missingSubclass && !ids.includes(select.dataset.missingSubclass) ? select.dataset.missingSubclass : "";
-  const optionText = subclass => subclass.source === "user" ? window.formatContentSourceName?.(subclass.name, "user") || `${subclass.name}(自訂)` : subclass.name;
-  const wanted = [...subclasses.map(subclass => [subclass.id, optionText(subclass)]), ...(missing ? [[missing, MISSING_SUBCLASS_LABEL]] : [])];
-  if (Array.from(select.options, option => `${option.value}\u0000${option.textContent}`).join("\u0001") !== wanted.map(([value, text]) => `${value}\u0000${text}`).join("\u0001")) {
-    select.replaceChildren(...wanted.map(([value, text]) => {
-      const option = new Option(text, value);
-      if (value === missing) option.disabled = true;
-      return option;
-    }));
+  // 自創子職收進最後一組「自創子職」、只寫名稱（分享頁加「(自創)」）；找不到的那個接在最後。
+  const wanted = [...subclasses.map(subclass => subclass.source === "user"
+    ? { value: subclass.id, label: window.formatUserContentName?.(subclass.name) || subclass.name, user: true }
+    : { value: subclass.id, label: subclass.name }), ...(missing ? [{ value: missing, label: MISSING_SUBCLASS_LABEL, disabled: true }] : [])];
+  const optionKey = option => `${option.value}\u0000${option.label}\u0000${option.user ? 1 : 0}`;
+  const currentKeys = Array.from(select.options, option => optionKey({ value: option.value, label: option.textContent, user: option.parentElement?.tagName === "OPTGROUP" }));
+  if (currentKeys.join("\u0001") !== wanted.map(optionKey).join("\u0001")) {
+    select.replaceChildren();
+    appendUserGroupedOptions(select, wanted, "subclass");
   }
   if (missing) select.value = missing;
   else {
@@ -623,8 +624,7 @@ function syncAgonizingBlastSelections(options = {}) {
       && SpellCatalog.getCastMetadata(spell.spellId)?.outcomes?.some(outcome => outcome.kind === "damage"));
     selects.forEach(select => {
       const previous = select.value;
-      select.innerHTML = '<option value="">--選擇契術師傷害戲法--</option>' + spells.map(spell =>
-        `<option value="${escapeHtml(spell.spellId)}">${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`).join("");
+      select.innerHTML = '<option value="">--選擇契術師傷害戲法--</option>' + spellOptionsHtml(spells);
       select.value = previous;
     });
     return;
@@ -646,9 +646,7 @@ function syncAgonizingBlastSelections(options = {}) {
     if (nextValue) accepted.add(nextValue);
     select.disabled = !active;
     select.setAttribute("aria-disabled", String(!active));
-    select.innerHTML = `<option value="">--選擇契術師傷害戲法--</option>${eligible.map(spell => (
-      `<option value="${escapeHtml(spell.spellId)}">${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
-    )).join("")}`;
+    select.innerHTML = `<option value="">--選擇契術師傷害戲法--</option>${spellOptionsHtml(eligible)}`;
     if (retained && nextValue && !Array.from(select.options).some(option => option.value === nextValue)) {
       select.appendChild(new Option(SpellCatalog.getDisplayName?.(nextValue) || nextValue, nextValue));
     }
@@ -1286,6 +1284,8 @@ function syncCharacterFeatureTitles() {
     const value = option?.value || "";
     // Custom backgrounds have no English name, so their user-given name leads with a fixed subtitle.
     const custom = field === "background" && value === "custom";
+    // 自創種族（與找不到的自訂種族）沒有英文名：標題旁不寫任何字（21.24；分享頁的「(自創)」已在名稱後）。
+    const userRace = field === "race" && (option?.parentElement?.tagName === "OPTGROUP" || option?.dataset.missingRace === "true");
     const name = !value ? ""
       : custom ? window.CustomBackground?.getState()?.名稱 || ""
       : field === "background" ? getCharacterFeaturePickerLabel(field, option) : option.text;
@@ -1295,6 +1295,7 @@ function syncCharacterFeatureTitles() {
     title.dataset.titleValue = titleKey;
     const subtitle = custom
       ? `<span class="character-feature-title__en">自訂背景</span>`
+      : userRace ? ""
       : `<span class="character-feature-title__en" lang="en">${escapeHtml(value.charAt(0).toUpperCase() + value.slice(1))}</span>`;
     title.innerHTML = name
       ? `${field === "class" ? buildCharacterFeatureIcon(value, "character-feature-title__icon") : ""}<span class="character-feature-title__name">${escapeHtml(name)}</span>${subtitle}`
@@ -1309,12 +1310,32 @@ function renderCharacterFeaturePicker() {
     const field = group.dataset.featurePicker;
     const select = document.getElementById(field);
     if (!select) return;
-    group.innerHTML = Array.from(select.options).filter(option => option.value).map(option => {
+    const button = option => {
       const value = escapeHtml(option.value);
       const icon = field === "class" ? buildCharacterFeatureIcon(option.value, "character-features-picker__icon") : "";
       return `<button type="button" class="character-features-picker__option" data-picker-value="${value}" aria-pressed="false" aria-label="${escapeHtml(option.text)}" tabindex="-1">${icon}<span class="character-features-picker__label">${escapeHtml(getCharacterFeaturePickerLabel(field, option))}</span></button>`;
-    }).join("");
+    };
+    // 自創種族（選單最後一組）放第二列，空間夠時寫全名、不夠時只寫第一個字（syncCharacterFeaturePickerUserLabels）；找不到的自訂種族不列。
+    const options = Array.from(select.options).filter(option => option.value && !option.disabled);
+    // 只有種族分兩列；背景的「自創背景」（自訂背景）照舊接在同一列最後。
+    const isUserRow = option => field === "race" && option.parentElement?.tagName === "OPTGROUP";
+    const builtIn = options.filter(option => !isUserRow(option)).map(button).join("");
+    const user = options.filter(isUserRow).map(option => button(option).replace(
+      /<span class="character-features-picker__label">[^<]*<\/span>/u,
+      `<span class="character-features-picker__label character-features-picker__label--full">${escapeHtml(option.text)}</span><span class="character-features-picker__label character-features-picker__label--short" aria-hidden="true">${escapeHtml(Array.from(option.text)[0] || "")}</span>`)).join("");
+    group.innerHTML = user ? `${builtIn}<div class="character-features-picker__user-row">${user}</div>` : builtIn;
+    syncCharacterFeaturePickerUserLabels(group);
   });
+}
+
+// 快選第二列的自創種族：按鈕平均撐滿整列，用撐開後的實際寬度判斷——每一格都放得下全名就寫全名，
+// 有一格放不下時全部只寫第一個字；提示文字與無障礙名稱一律是全名（21.24 #13）。沒有自創種族時沒有這一列。
+function syncCharacterFeaturePickerUserLabels(group) {
+  const row = group?.querySelector(".character-features-picker__user-row");
+  if (!row) return;
+  row.classList.remove("is-short");
+  if (!row.offsetParent) return;
+  if (Array.from(row.children).some(button => button.scrollWidth > button.clientWidth + 1)) row.classList.add("is-short");
 }
 
 function syncCharacterFeaturePicker(tab = document.querySelector('.character-features-tabs [aria-selected="true"]')?.dataset.featureTab) {
@@ -1332,6 +1353,7 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
     const current = buttons.find(button => button.dataset.pickerValue === select?.value);
     const focusTarget = buttons.includes(document.activeElement) ? document.activeElement : current || buttons[0];
     group.hidden = group.dataset.featurePicker !== activeField;
+    if (!group.hidden) syncCharacterFeaturePickerUserLabels(group);
     group.title = select?.disabled ? select.title : "";
     buttons.forEach(button => {
       button.setAttribute("aria-pressed", String(button === current));
@@ -1876,9 +1898,7 @@ function createClassFeatureAdditionalChoices(content) {
             getOptions: () => {
               const chosen = window.SpellManagement.collectClassFeatureCantrips();
               const others = new Set(keys.filter(other => other !== key).map(other => chosen[other]).filter(Boolean));
-              return '<option value="">-- 請選擇戲法 --</option>' + getClassSpells(spellClass, "cantrips").map(spell =>
-                `<option value="${escapeHtml(spell.spellId)}"${others.has(spell.spellId) ? " disabled" : ""}>${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
-              ).join("");
+              return '<option value="">-- 請選擇戲法 --</option>' + spellOptionsHtml(getClassSpells(spellClass, "cantrips"), spell => others.has(spell.spellId));
             }
           };
         }));
@@ -1903,9 +1923,7 @@ function createClassFeatureAdditionalChoices(content) {
             const stale = current && !candidates.some(spell => spell.spellId === current) && SpellCatalog.getSpell(current)
               ? `<option value="${escapeHtml(current)}">${escapeHtml(SpellCatalog.getDisplayName(current))}（不符合條件）</option>` : "";
             const placeholder = candidates.length ? "-- 請選擇法術 --" : choice.from === "spellbook" ? "-- 法術書沒有符合的法術 --" : "-- 沒有符合的法術 --";
-            return `<option value="">${placeholder}</option>${stale}` + candidates.map(spell =>
-              `<option value="${escapeHtml(spell.spellId)}"${others.has(spell.spellId) ? " disabled" : ""}>${escapeHtml(SpellCatalog.getDisplayName(spell.spellId))}</option>`
-            ).join("");
+            return `<option value="">${placeholder}</option>${stale}` + spellOptionsHtml(candidates, spell => others.has(spell.spellId));
           }
         };
       }));
@@ -2973,13 +2991,15 @@ function getClassFeatureChoiceIssues() {
   }
   // 自訂專長列旁的選項與武器精通（feat-ui.js）。
   if (typeof getUserFeatChoiceIssues === "function") getUserFeatChoiceIssues().forEach(pushGeneral);
-  // 基本語言（語言 1、語言 2）每個角色都要選，不看職業；匯出前檢查也經這裡列出。
-  const missingBaseLanguage = ["language1", "language2"].find(id => !(document.getElementById(id)?.value || "").trim());
+  // 基本語言（語言 1、語言 2）每個角色都要選，不看職業；匯出前檢查也經這裡列出。選了「自填…」沒打字也算還沒選（跳到文字框）。
+  const baseLanguageValue = id => typeof getBaseLanguageValue === "function" ? getBaseLanguageValue(id) : (document.getElementById(id)?.value || "").trim();
+  const missingBaseLanguage = ["language1", "language2"].find(id => !baseLanguageValue(id));
+  const missingLanguageTarget = missingBaseLanguage && document.getElementById(missingBaseLanguage)?.value === "custom" ? `${missingBaseLanguage}-custom` : missingBaseLanguage;
   if (missingBaseLanguage) pushGeneral({
     message: "基本語言尚未選完。",
     tab: "skills",
-    selector: `#${missingBaseLanguage}`,
-    focusSelector: `#${missingBaseLanguage}`,
+    selector: `#${missingLanguageTarget}`,
+    focusSelector: `#${missingLanguageTarget}`,
     highlightSelector: "#tab-skills .language-card"
   });
   if (!selectedClass || !Number.isInteger(selectedLevel)) return issues;
@@ -3144,6 +3164,11 @@ function getClassFeatureChoiceIssues() {
       focusSelector: "#eldritch-invocations-output input[data-invocation-name]:not(:checked)"
     });
   }
+
+  // 自訂種族（5a）：已取得的特質的玩家選還沒選完、不在清單。前往數值頁的種族選單（下拉在角色能力的種族頁）。
+  (window.UserContent?.getRacePickIssues?.() || []).forEach(issue => issues.push({
+    reminderType: "general", message: issue.message, tab: "basic", selector: "#race", focusSelector: "#race", highlightSelector: "#race"
+  }));
 
   // 自訂魔能祈喚、超魔法（4d）：作品找不到、超過數量。
   (window.UserContent?.getClassOptionIssues?.() || []).forEach(issue => {

@@ -179,7 +179,7 @@
       button.type = "button";
       button.className = "spell-search-result-name";
       const reference = SpellCatalog.getReferenceSpell(spellId);
-      // 名稱一律當文字顯示（自創法術的名稱是玩家寫的，getDisplayName 已加「(自創)」）。
+      // 名稱一律當文字顯示（自創法術的名稱是玩家寫的；getDisplayName 只在分享頁加「(自創)」）。
       button.textContent = SpellCatalog.getDisplayName(spellId) || (reference ? `${reference.nameZh} ${reference.nameEn}` : "");
       button.setAttribute("aria-label", `查看${button.textContent}的法術詳情`);
       // 只供查閱的法術只開詳情（SRD 版），不詢問是否準備；自創法術和角色可用的內建法術一樣問要不要準備。
@@ -259,8 +259,11 @@
       const spells = allSpells.filter(spell => (!classSelect.value || spell.classIds.includes(classSelect.value))
         && (!ringSelect.value || spell.level === Number(ringSelect.value)))
         .sort((a, b) => a.level - b.level || Number(isUserReference(a)) - Number(isUserReference(b)) || a.nameZh.localeCompare(b.nameZh, "zh-Hant"));
-      nameSelect.replaceChildren(option("", spells.length ? "請選擇法術" : "此職業沒有該環位法術"),
-        ...spells.map(spell => option(spell.spellId, isUserReference(spell) ? `${spell.nameZh}(自創)` : `${spell.nameZh} ${spell.nameEn}`)));
+      // 自創法術收進最後一組「自創法術」、只寫名稱（規劃 21.24）。
+      nameSelect.replaceChildren(option("", spells.length ? "請選擇法術" : "此職業沒有該環位法術"));
+      window.appendUserGroupedOptions(nameSelect, spells.map(spell => isUserReference(spell)
+        ? { value: spell.spellId, label: window.formatUserContentName(spell.nameZh), user: true }
+        : { value: spell.spellId, label: `${spell.nameZh} ${spell.nameEn}` }), "spell");
       nameSelect.disabled = spells.length === 0;
       nameSelect.value = spells.some(spell => spell.spellId === previous) ? previous : "";
       showDetail();

@@ -1533,6 +1533,15 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   display: none;
 }
 
+/* 給予「語言」的「自己寫」兩格（自填語言 B）：窄的文字框並排，放不下時換行。 */
+.user-content-line__body > .user-content-language-name {
+  flex: 0 1 8.5em;
+  width: 8.5em;
+  min-width: 6em;
+  min-height: var(--user-content-compact-height);
+  margin: 0;
+}
+
 .user-content-tick {
   display: inline-flex;
   align-items: center;
@@ -2163,7 +2172,12 @@ button.user-name-chip {
   display: contents;
 }
 
-/* 職業頁的自訂子職段落：標題後的「自訂」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。 */
+/* 職業頁的自訂子職段落：標題後的「自創」小標、「給予：」一行、找不到的自訂子職的說明、SRD 版的一行提示。
+   「自創」小標（職業頁段落、祈喚／超魔法卡片與摘要、跑團超魔法）只在分享頁顯示（規劃 21.24），一般頁面只寫名稱。 */
+:root:not(.is-share-mode) .content-user-tag {
+  display: none;
+}
+
 .content-user-tag {
   display: inline-flex;
   align-items: center;
