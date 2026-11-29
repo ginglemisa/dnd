@@ -48,4 +48,4 @@ actions:
   - id: ice-wall
     name: 冰牆
     uses: { recharge: 6 }
-    text: "{self}施放{spell:wall-of-ice@8}，不需要法術成分，以智力作為施法屬性（法術豁免DC 17）。"
+    text: "{self}施放{spell:wall-of-ice@8}，不需要任何法術成分，以智力作為施法屬性（法術豁免DC 17）。"

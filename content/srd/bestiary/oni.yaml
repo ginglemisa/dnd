@@ -53,4 +53,4 @@ actions:
 bonusActions:
   - id: invisibility
     name: 隱形
-    text: "{self}對自身施放{spell:invisibility}，不需要法術成分，使用與「{entry:spellcasting}」相同的施法屬性。"
+    text: "{self}對自身施放{spell:invisibility}，不需要任何法術成分，使用與「{entry:spellcasting}」相同的施法屬性。"

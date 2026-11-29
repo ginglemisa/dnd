@@ -19,7 +19,7 @@ sentences:
   illumination: { text: "{self}發出半徑10呎的明亮光照，並在外圍再發出10呎的微光光照。" }
   immutable-form: { text: "{self}無法變形。" }
   incorporeal-movement: { text: "{self}能穿過其他生物與物體，如同它們是困難地形。若它在物體內結束回合，會受到{dice:1d10 force}。" }
-  invisibility: { text: "{self}對自身施放{spell:invisibility}，不需要法術成分，以魅力作為施法屬性。" }
+  invisibility: { text: "{self}對自身施放{spell:invisibility}，不需要任何法術成分，以魅力作為施法屬性。" }
   leap: { text: "{self}花費10呎移動力，跳躍最遠30呎。" }
   legendary-resistance: { text: "若{self}豁免失敗，它可以改為成功。" }
   lightning-absorption: { text: "每當{self}遭受閃電傷害時，它會恢復等同於該閃電傷害量的生命值。" }

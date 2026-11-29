@@ -34,7 +34,7 @@ actions:
     hit: [ { dice: 2d10+5, type: psychic } ]
   - id: charm
     name: 魅惑
-    text: "{self}施放_人型支配術_（8環版本），不需要法術成分，以魅力作為施法屬性（法術豁免DC 15）。"
+    text: "{self}施放_人型支配術_（8環版本），不需要任何法術成分，以魅力作為施法屬性（法術豁免DC 15）。"
   - id: draining-kiss
     name: 汲取之吻
     save:

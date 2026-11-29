@@ -35,7 +35,7 @@ actions:
     hit: [ { dice: 1d6+3, type: piercing }, { dice: 2d6, type: poison } ]
   - id: invisibility
     name: 隱形
-    text: "{self}對自身施放{spell:invisibility}，不需要法術成分，並以魅力作為施法屬性。"
+    text: "{self}對自身施放{spell:invisibility}，不需要任何法術成分，並以魅力作為施法屬性。"
   - id: shape-shift
     name: 變形
     text: "{self}變形成老鼠（速度20呎）、渡鴉（20呎，飛行60呎）或蜘蛛（20呎，攀爬20呎）的樣子，或恢復為其真實形態。除了速度之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"
