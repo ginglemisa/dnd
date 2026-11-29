@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: badger
+name: 獾
+nameEn: Badger
+self: 獾
+source: srd
+size: tiny
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 11
+initiative: 0
+hp: { average: 5, dice: 1d4+3 }
+speed: { walk: 20, burrow: 5 }
+abilities: { str: 10, dex: 11, con: 16, int: 2, wis: 12, cha: 5 }
+skills: { 察覺: 3 }
+damageResistances: [ poison ]
+senses: { darkvision: 30 }
+passivePerception: 13
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { fixed: 1, type: piercing } ]

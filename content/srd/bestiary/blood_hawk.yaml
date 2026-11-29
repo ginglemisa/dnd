@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: blood_hawk
+name: 血鷹
+nameEn: Blood Hawk
+self: 血鷹
+source: srd
+size: small
+type: beast
+alignment: unaligned
+cr: 1/8
+ac: 12
+initiative: 2
+hp: { average: 7, dice: 2d6 }
+speed: { walk: 10, fly: 60 }
+abilities: { str: 6, dex: 14, con: 10, int: 3, wis: 14, cha: 5 }
+skills: { 察覺: 6 }
+passivePerception: 16
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 喙擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: piercing } ]
+    hitAlt: [ { when: bloodied-target, mode: instead, damage: [ { dice: 1d8+2, type: piercing } ] } ]

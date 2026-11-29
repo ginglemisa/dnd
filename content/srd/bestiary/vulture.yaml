@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: vulture
+name: 禿鷹
+nameEn: Vulture
+self: 禿鷹
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 10
+initiative: 0
+hp: { average: 5, dice: 1d8+1 }
+speed: { walk: 10, fly: 50 }
+abilities: { str: 7, dex: 10, con: 13, int: 2, wis: 12, cha: 4 }
+skills: { 察覺: 3 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 喙擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { dice: 1d4, type: piercing } ]

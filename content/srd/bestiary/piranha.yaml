@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: piranha
+name: 食人魚
+nameEn: Piranha
+self: 食人魚
+source: srd
+size: tiny
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 13
+initiative: 3
+hp: { average: 1, dice: 1d4-1 }
+speed: { walk: 5, swim: 40 }
+abilities: { str: 2, dex: 16, con: 9, int: 1, wis: 7, cha: 2 }
+senses: { darkvision: 60 }
+passivePerception: 8
+languages: { none: true }
+
+traits:
+  - id: water-breathing
+    name: 水下呼吸
+    std: water-breathing
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5, advantage: 若目標的生命值未滿則具有優勢 }
+    hit: [ { fixed: 1, type: piercing } ]

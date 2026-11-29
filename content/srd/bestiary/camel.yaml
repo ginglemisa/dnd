@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: camel
+name: 駱駝
+nameEn: Camel
+self: 駱駝
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/8
+ac: 10
+initiative: -1
+hp: { average: 17, dice: 2d10+6 }
+speed: { walk: 50 }
+abilities: { str: 15, dex: 8, con: 17, int: 2, wis: 11, cha: 5 }
+saves: { con: 5 }
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: bludgeoning } ]

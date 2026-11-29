@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: reef_shark
+name: 礁鯊
+nameEn: Reef Shark
+self: 鯊魚
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/2
+ac: 12
+initiative: 2
+hp: { average: 22, dice: 4d8+4 }
+speed: { walk: 5, swim: 30 }
+abilities: { str: 14, dex: 15, con: 13, int: 1, wis: 10, cha: 4 }
+skills: { 察覺: 2 }
+senses: { blindsight: 30 }
+passivePerception: 12
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+  - id: water-breathing
+    name: 水下呼吸
+    std: water-breathing
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d4+2, type: piercing } ]

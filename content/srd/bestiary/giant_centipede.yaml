@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_centipede
+name: 巨蜈蚣
+nameEn: Giant Centipede
+self: 巨蜈蚣
+source: srd
+size: small
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 14
+initiative: 2
+hp: { average: 9, dice: 2d6+2 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 5, dex: 14, con: 12, int: 1, wis: 7, cha: 3 }
+senses: { blindsight: 30 }
+passivePerception: 8
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: piercing } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合開始

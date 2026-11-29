@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_hyena
+name: 巨鬣狗
+nameEn: Giant Hyena
+self: 鬣狗
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "1"
+ac: 12
+initiative: 2
+hp: { average: 45, dice: 6d10+12 }
+speed: { walk: 50 }
+abilities: { str: 16, dex: 14, con: 14, int: 2, wis: 12, cha: 7 }
+skills: { 察覺: 3 }
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: piercing } ]
+
+bonusActions:
+  - id: rampage
+    name: 暴走
+    uses: { perDay: 1 }
+    text: 對一個原本已處於受創的生物造成傷害後，{self}可以立即移動至多其速度的一半，並進行一次{entry:attack-0}。

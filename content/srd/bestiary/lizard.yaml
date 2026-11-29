@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: lizard
+name: 蜥蜴
+nameEn: Lizard
+self: 蜥蜴
+source: srd
+size: tiny
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 10
+initiative: 0
+hp: { average: 2, dice: 1d4 }
+speed: { walk: 20, climb: 20 }
+abilities: { str: 2, dex: 11, con: 10, int: 1, wis: 8, cha: 3 }
+senses: { darkvision: 30 }
+passivePerception: 9
+languages: { none: true }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { fixed: 1, type: piercing } ]

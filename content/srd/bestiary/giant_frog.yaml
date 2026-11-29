@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_frog
+name: 巨蛙
+nameEn: Giant Frog
+self: 巨蛙
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 11
+initiative: 1
+hp: { average: 18, dice: 4d8 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 12, dex: 13, con: 11, int: 2, wis: 10, cha: 3 }
+skills: { 察覺: 2, 隱匿: 4 }
+senses: { darkvision: 30 }
+passivePerception: 12
+languages: { none: true }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: standing-leap
+    name: 立定跳躍
+    std: standing-leap
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing } ]
+    onHit: [ { condition: grappled, maxSize: medium, escapeDc: 11 } ]
+  - id: swallow
+    name: 吞下
+    text: |-
+      {self}吞下一個它正在擒抱的小型或更小的目標。被吞下期間，目標不再陷入{cond:grappled}狀態，但陷入{cond:blinded}與{cond:restrained}狀態，並對{self}外部的攻擊與其他效果具有全掩蔽。{self}吞著目標時不能使用{entry:attack-0}；若{self}死亡，被吞下的目標不再陷入{cond:restrained}狀態，並能花費5呎移動力從屍體中逃出，離開時陷入{cond:prone}狀態。
+      在{self}的下個回合結束時，被吞下的目標受到{dice:2d4 acid}。若這些傷害沒有殺死它，{self}會把它吐出來，它離開時陷入{cond:prone}狀態。

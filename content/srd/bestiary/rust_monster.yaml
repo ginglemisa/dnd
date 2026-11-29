@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: rust_monster
+name: 鏽蝕怪
+nameEn: Rust Monster
+self: 鏽蝕怪
+source: srd
+size: medium
+type: monstrosity
+alignment: unaligned
+cr: 1/2
+ac: 14
+initiative: 1
+hp: { average: 33, dice: 6d8+6 }
+speed: { walk: 40 }
+abilities: { str: 13, dex: 12, con: 13, int: 2, wis: 13, cha: 6 }
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { none: true }
+
+traits:
+  - id: iron-scent
+    name: 嗅鐵
+    text: "{self}能精確定位自身30呎內含鐵金屬的位置。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}，並使用兩次{entry:antennae}。"
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d8+1, type: piercing } ]
+  - id: antennae
+    name: 觸角
+    lead: "{self}選擇自身5呎內一個生物穿戴或攜帶的一件非魔法金屬物體（護甲或武器）作為目標。"
+    save:
+      ability: dex
+      dc: 11
+      targetText: 由穿戴或攜帶該物體的生物進行豁免
+      failureText: 護甲提供的AC或武器的攻擊檢定承受-1減值。護甲的AC因減值降至10時，護甲被摧毀；武器的減值達到-5時，武器被摧毀。對護甲或武器施放{spell:mending}法術可以移除減值
+  - id: destroy-metal
+    name: 摧毀金屬
+    text: "{self}觸碰自身5呎內一件未被穿戴或攜帶的非魔法金屬物體，摧毀該物體上一塊1呎立方體大小的部分。"
+
+reactions:
+  - id: reflexive-antennae
+    name: 反射觸角
+    trigger: 一次攻擊檢定命中{self}
+    response: "{self}使用{entry:antennae}。"

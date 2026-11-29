@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_toad
+name: 巨蟾蜍
+nameEn: Giant Toad
+self: 蟾蜍
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "1"
+ac: 11
+initiative: 1
+hp: { average: 39, dice: 6d10+6 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 15, dex: 13, con: 13, int: 2, wis: 10, cha: 3 }
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: standing-leap
+    name: 立定跳躍
+    std: standing-leap
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing }, { dice: 2d4, type: poison } ]
+    onHit: [ { condition: grappled, maxSize: medium, escapeDc: 12 } ]
+  - id: swallow
+    name: 吞下
+    text: "{self}吞下一個它正在擒抱的中型或更小的目標。被吞下期間，目標不再陷入{cond:grappled}狀態，但陷入{cond:blinded}與{cond:restrained}狀態，並對{self}外部的攻擊與其他效果具有全掩蔽。此外，在{self}的每個回合結束時，目標受到{dice:3d6 acid}。它一次只能吞下一個目標，而且吞著目標時不能使用{entry:attack-0}。若{self}死亡，被吞下的生物不再陷入{cond:restrained}狀態，並能花費5呎移動力從屍體中逃出，離開時陷入{cond:prone}狀態。"

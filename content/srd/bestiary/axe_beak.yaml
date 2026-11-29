@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: axe_beak
+name: 斧喙鳥
+nameEn: Axe Beak
+self: 斧喙鳥
+source: srd
+size: large
+type: monstrosity
+alignment: unaligned
+cr: 1/4
+ac: 11
+initiative: 1
+hp: { average: 19, dice: 3d10+3 }
+speed: { walk: 50 }
+abilities: { str: 14, dex: 12, con: 12, int: 2, wis: 10, cha: 5 }
+passivePerception: 10
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 喙擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d8+2, type: slashing } ]

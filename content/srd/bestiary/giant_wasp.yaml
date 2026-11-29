@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_wasp
+name: 巨蜂
+nameEn: Giant Wasp
+self: 蜂
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/2
+ac: 13
+initiative: 2
+hp: { average: 22, dice: 5d8 }
+speed: { walk: 10, fly: 50 }
+abilities: { str: 10, dex: 14, con: 10, int: 1, wis: 10, cha: 3 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: flyby
+    name: 飛掠
+    std: flyby
+
+actions:
+  - id: attack-0
+    name: 螫刺
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing }, { dice: 2d4, type: poison } ]

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_rat
+name: 巨鼠
+nameEn: Giant Rat
+self: 巨鼠
+source: srd
+size: small
+type: beast
+alignment: unaligned
+cr: 1/8
+ac: 13
+initiative: 3
+hp: { average: 7, dice: 2d6 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 7, dex: 16, con: 11, int: 2, wis: 10, cha: 4 }
+saves: { dex: 5 }
+skills: { 察覺: 2 }
+senses: { darkvision: 60 }
+passivePerception: 12
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d4+3, type: piercing } ]

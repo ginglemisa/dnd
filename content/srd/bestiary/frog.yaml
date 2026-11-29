@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: frog
+name: 青蛙
+nameEn: Frog
+self: 青蛙
+source: srd
+size: tiny
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 11
+initiative: 1
+hp: { average: 1, dice: 1d4-1 }
+speed: { walk: 20, swim: 20 }
+abilities: { str: 1, dex: 13, con: 8, int: 1, wis: 8, cha: 3 }
+skills: { 察覺: 1, 隱匿: 3 }
+senses: { darkvision: 30 }
+passivePerception: 11
+languages: { none: true }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: standing-leap
+    name: 立定跳躍
+    text: 無論有無助跑，{self}的跳遠距離最遠10呎，跳高距離最高5呎。
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { fixed: 1, type: piercing } ]

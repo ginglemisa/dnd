@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: crab
+name: 螃蟹
+nameEn: Crab
+self: 螃蟹
+source: srd
+size: tiny
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 11
+initiative: 0
+hp: { average: 3, dice: 1d4+1 }
+speed: { walk: 20, swim: 20 }
+abilities: { str: 6, dex: 11, con: 12, int: 1, wis: 8, cha: 2 }
+skills: { 隱匿: 2 }
+senses: { blindsight: 30 }
+passivePerception: 9
+languages: { none: true }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: attack-0
+    name: 螯擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { fixed: 1, type: bludgeoning } ]
