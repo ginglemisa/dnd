@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: zombie
+name: 殭屍
+nameEn: Zombie
+self: 殭屍
+source: srd
+size: medium
+type: undead
+alignment: neutral-evil
+cr: 1/4
+ac: 8
+initiative: -2
+hp: { average: 15, dice: 2d8+6 }
+speed: { walk: 20 }
+abilities: { str: 13, dex: 6, con: 16, int: 3, wis: 6, cha: 5 }
+saves: { wis: 0 }
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 8
+languages: { understands: [ common ], plusAny: 1 }
+
+traits:
+  - id: undead-fortitude
+    name: 不死堅韌
+    std: undead-fortitude
+
+actions:
+  - id: attack-0
+    name: 猛擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d8+1, type: bludgeoning } ]

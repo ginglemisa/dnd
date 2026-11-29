@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: specter
+name: 怨靈
+nameEn: Specter
+self: 怨靈
+source: srd
+size: medium
+type: undead
+alignment: chaotic-evil
+cr: "1"
+ac: 12
+initiative: 2
+hp: { average: 22, dice: 5d8 }
+speed: { walk: 30, fly: 50, hover: true }
+abilities: { str: 1, dex: 14, con: 11, int: 10, wis: 10, cha: 11 }
+damageResistances: [ acid, bludgeoning, cold, fire, lightning, piercing, slashing, thunder ]
+damageImmunities: [ necrotic, poison ]
+conditionImmunities: [ charmed, exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { understands: [ common ], plusAny: 1 }
+
+traits:
+  - id: incorporeal-movement
+    name: 無實體移動
+    std: incorporeal-movement
+  - id: sunlight-sensitivity
+    name: 日光敏感
+    std: sunlight-sensitivity
+
+actions:
+  - id: attack-0
+    name: 生命汲取
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d6, type: necrotic } ]
+    text: 若目標是生物，目標的生命值上限減少，減少量等同於它受到的傷害。

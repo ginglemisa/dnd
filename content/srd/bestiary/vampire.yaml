@@ -1,0 +1,97 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: vampire
+name: 吸血鬼
+nameEn: Vampire
+self: 吸血鬼
+source: srd
+size: [ medium, small ]
+type: undead
+alignment: lawful-evil
+cr: "13"
+xpLair: 11500
+ac: 16
+initiative: 14
+hp: { average: 195, dice: 23d8+92 }
+speed: { walk: 40, climb: 40 }
+abilities: { str: 18, dex: 18, con: 18, int: 17, wis: 15, cha: 18 }
+saves: { dex: 9, con: 9, wis: 7, cha: 9 }
+skills: { 察覺: 7, 隱匿: 9 }
+damageResistances: [ necrotic ]
+senses: { darkvision: 120 }
+passivePerception: 17
+languages: { speaks: [ common ], plusAny: 2 }
+forms: { vampire: 吸血鬼, bat: 蝙蝠 }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+  - id: misty-escape
+    name: 霧化脫逃
+    text: |-
+      若{self}在安息之所以外降至0生命值，它會使用{entry:shape-shift}化為霧氣（不需要動作）。若它無法使用{entry:shape-shift}，就會被摧毀。
+      以霧氣形態處於0生命值期間，它無法變回吸血鬼形態，而且必須在2小時內抵達安息之所，否則就會被摧毀。抵達安息之所後，它會變回吸血鬼形態並陷入{cond:paralyzed}狀態，直到恢復任何生命值為止；在那裡待滿1小時後，它恢復1點生命值。
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+  - id: vampire-weakness
+    name: 吸血鬼弱點
+    std: vampire-weakness
+  - id: forbiddance
+    name: 禁入
+    std: forbiddance
+  - id: running-water
+    name: 流水
+    std: running-water
+  - id: stake-to-the-heart
+    name: 木樁穿心
+    text: "{self}在安息之所陷入{cond:incapacitated}狀態時，若有造成穿刺傷害的武器刺入它的心臟，{self}會陷入{cond:paralyzed}狀態，直到武器被拔出為止。"
+  - id: sunlight
+    name: 日光
+    std: sunlight
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    forms: [ vampire ]
+    text: "{self}進行兩次{entry:attack-0}，並使用{entry:bite}。"
+  - id: attack-0
+    name: 冥墓打擊
+    forms: [ vampire ]
+    attack: { kind: melee, bonus: 9, reach: 5 }
+    hit: [ { dice: 1d8+4, type: bludgeoning }, { dice: 2d6, type: necrotic } ]
+    text: 若目標是大型或更小的生物，目標被兩隻手的其中一隻擒抱，陷入{cond:grappled}狀態（掙脫DC 14）。
+  - id: bite
+    name: 咬擊
+    forms: [ bat, vampire ]
+    save:
+      ability: con
+      dc: 17
+      targetText: 目標為5呎內一個自願或陷入{cond:grappled}、{cond:incapacitated}或{cond:restrained}狀態的生物
+      failure: [ { dice: 1d4+4, type: piercing }, { dice: 3d8, type: necrotic } ]
+      failureText: 目標的生命值上限減少，減少量等同於它受到的黯蝕傷害，{self}則恢復等量的生命值。被這次傷害降至0生命值、之後被埋葬的人型生物，會在隔天日落時化為受{self}控制的{creature:vampire_spawn}爬起
+
+bonusActions:
+  - id: charm
+    name: 魅惑
+    uses: { recharge: 5 }
+    text: "{self}施放{spell:charm-person}，不需要任何法術成分，以魅力作為施法屬性（法術豁免DC 17），且持續時間為24小時。陷入{cond:charmed}狀態的目標會自願承受{self}的{entry:bite}，咬擊造成的傷害也不會結束這個法術。法術結束時，目標不會察覺自己曾被{self}{cond:charmed}。"
+  - id: shape-shift
+    name: 變形
+    text: |-
+      若{self}不在日光或流水中，它變形為一隻微型蝙蝠（速度5呎，飛行速度30呎）或一團中型霧雲（速度5呎，飛行速度20呎，可懸浮），或變回吸血鬼形態。它穿戴的任何物品都會隨它一起變形。
+      處於蝙蝠形態時，{self}無法說話；除了體型與速度之外，它的遊戲數值不變。
+      處於霧氣形態時，{self}無法採取任何動作、說話或操作物體。它沒有重量，可以進入敵人的空間並停留在那裡。空氣能穿過的空間，霧氣也能穿過，但霧氣無法穿過液體。它對所有傷害具有抗性，日光造成的傷害除外。
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: beguile
+      name: 蠱惑
+      oncePerTurn: true
+      text: "{self}施放{spell:command}，不需要任何法術成分，以魅力作為施法屬性（法術豁免DC 17）。"
+    - id: deathless-strike
+      name: 不死打擊
+      text: "{self}移動至多其速度的一半，並進行一次{entry:attack-0}。"

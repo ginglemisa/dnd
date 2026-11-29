@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ghost
+name: 鬼魂
+nameEn: Ghost
+self: 鬼魂
+source: srd
+size: medium
+type: undead
+alignment: neutral
+cr: "4"
+ac: 11
+initiative: 1
+hp: { average: 45, dice: 10d8 }
+speed: { walk: 5, fly: 40, hover: true }
+abilities: { str: 7, dex: 13, con: 10, int: 10, wis: 12, cha: 17 }
+damageResistances: [ acid, bludgeoning, cold, fire, lightning, piercing, slashing, thunder ]
+damageImmunities: [ necrotic, poison ]
+conditionImmunities: [ charmed, exhaustion, frightened, grappled, paralyzed, petrified, poisoned, prone, restrained ]
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { speaks: [ common ], plusAny: 1 }
+
+traits:
+  - id: ethereal-sight
+    name: 以太視覺
+    text: "{self}位於物質位面時，能看進以太位面60呎遠。"
+  - id: incorporeal-movement
+    name: 無實體移動
+    std: incorporeal-movement
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 凋萎之觸
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 3d10+3, type: necrotic } ]
+  - id: etherealness
+    name: 以太化
+    text: "{self}施放{spell:etherealness}，不需要任何法術成分，以魅力作為施法屬性。{self}位於邊緣以太時，在物質位面上仍然可見，反之亦然，但它無法影響另一個位面上的任何事物，另一個位面上的事物也無法影響它。"
+  - id: horrific-visage
+    name: 恐怖面容
+    save:
+      ability: wis
+      dc: 13
+      targetText: 60呎錐形區域內看得見{self}、且不是不死生物的每個生物
+      failure: [ { dice: 2d6+3, type: psychic } ]
+      onFail: [ { condition: frightened, until: "{self}的下個回合開始" } ]
+      successText: 目標在24小時內免疫這個鬼魂的{entry:horrific-visage}
+  - id: possession
+    name: 附身
+    uses: { recharge: 6 }
+    save:
+      ability: cha
+      dc: 13
+      targetText: 目標為{self}看得見、5呎內的一個人型生物
+      failureText: |-
+        目標被{self}附身；{self}消失，目標陷入{cond:incapacitated}狀態，並失去對身體的控制。{self}現在控制這具身體，但目標仍保有意識。{self}無法成為任何攻擊、法術或其他效果的目標，但專門以不死生物為目標的效果除外。{self}的遊戲數值不變，但改用被附身目標的速度，以及目標的力量、敏捷與體質調整值。
+        附身持續到這具身體的生命值降至0，或{self}以附贈動作離開為止。附身結束時，{self}出現在目標5呎內一個未被占據的空間，且目標在24小時內免疫這個鬼魂的{entry:possession}
+      successText: 目標在24小時內免疫這個鬼魂的{entry:possession}

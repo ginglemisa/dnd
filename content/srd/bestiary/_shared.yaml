@@ -13,25 +13,33 @@ sentences:
   diabolical-restoration: { text: "若{self}在九層地獄以外死亡，它的身體會化為硫磺煙霧消失，並立即獲得一具新的身體，在九層地獄的某處復活，恢復全部生命值。" }
   earth-glide: { text: "{self}能在非魔法、未經加工的泥土與岩石中挖掘穿行。{self}這樣移動時，不會擾動它所穿過的物質。" }
   flyby: { text: "{self}飛行離開敵人的觸及範圍時，不會引發藉機攻擊。" }
+  forbiddance: { text: "{self}未經住戶邀請，無法進入住宅。" }
   hold-breath: { text: "{self}能憋氣1小時。" }
   ice-walk: { text: "{self}能在冰面上移動與攀爬，無需進行屬性檢定。此外，由冰或雪構成的困難地形不會讓它花費額外的移動力。" }
   illumination: { text: "{self}發出半徑10呎的明亮光照，並在外圍再發出10呎的微光光照。" }
+  immutable-form: { text: "{self}無法變形。" }
+  incorporeal-movement: { text: "{self}能穿過其他生物與物體，如同它們是困難地形。若它在物體內結束回合，會受到{dice:1d10 force}。" }
   invisibility: { text: "{self}對自身施放{spell:invisibility}，不需要法術成分，以魅力作為施法屬性。" }
   leap: { text: "{self}花費10呎移動力，跳躍最遠30呎。" }
   legendary-resistance: { text: "若{self}豁免失敗，它可以改為成功。" }
+  lightning-absorption: { text: "每當{self}遭受閃電傷害時，它會恢復等同於該閃電傷害量的生命值。" }
   magic-resistance: { text: "{self}對抗法術與其他魔法效應的豁免具有優勢。" }
   nimble-escape: { text: "{self}執行撤離或躲藏動作。" }
   pack-tactics: { text: "若{self}至少有一名盟友位於某生物5呎內，且該盟友未陷入{cond:incapacitated}狀態，{self}對該生物的攻擊檢定具有優勢。" }
   pounce: { text: "{self}移動至多它速度的一半，並進行一次{attack}。", params: { attack: attack } }
   regeneration: { text: "若{self}至少有1點生命值，它在每個回合開始時恢復10點生命值。" }
   running-leap: { text: "若先助跑10呎，{self}的跳遠距離最遠可達25呎。" }
+  running-water: { text: "若{self}在流動的水中結束回合，會受到20點強酸傷害。" }
   siege-monster: { text: "{self}對物體與建築造成雙倍傷害。" }
   spider-climb: { text: "{self}能攀爬困難的表面，包括沿著天花板移動，無需進行屬性檢定。" }
   standing-leap: { text: "無論有無助跑，{self}的跳遠距離最遠20呎，跳高距離最高10呎。" }
+  sunlight: { text: "若{self}在日光下開始回合，會受到20點光耀傷害。它在日光下時，攻擊檢定與屬性檢定具有劣勢。" }
   sunlight-sensitivity: { text: "{self}在日光下時，屬性檢定與攻擊檢定具有劣勢。" }
   swarm: { text: "{self}可以占據其他生物的空間，反之亦然；{self}能穿過任何足以讓一隻{member}通過的開口。{self}無法恢復生命值，也無法獲得臨時生命值。", params: { member: text } }
   tail-swipe: { text: "{self}進行一次{attack}。", params: { attack: attack } }
   teleport: { text: "{self}傳送至多120呎，到達一個它看得見且未被占據的空間。" }
+  undead-fortitude: { text: "若傷害使{self}的生命值降至0，它進行一次體質豁免（DC等於5加上所受的傷害），除非該傷害是光耀傷害或來自重擊。豁免成功時，{self}的生命值改為降至1。" }
+  vampire-weakness: { text: "{self}具有下列弱點：" }
   water-breathing: { text: "{self}只能在水下呼吸。" }
   web-walker: { text: "{self}忽略蛛網造成的移動限制，並知道與同一張蛛網接觸的任何其他生物所在的位置。" }
   wishes: { text: "{self}有30%的機率知道{spell:wish}法術。若{self}知道這個法術，{self}只能代替非巨靈的生物施放它，而且該生物必須以{self}能理解的方式說出願望。{self}為該生物施放這個法術時，不會承受該法術的任何壓力。{self}施放這個法術三次後，365天內無法再施放。" }

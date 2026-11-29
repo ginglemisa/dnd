@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: flesh_golem
+name: 血肉魔像
+nameEn: Flesh Golem
+self: 魔像
+source: srd
+size: medium
+type: construct
+alignment: neutral
+cr: "5"
+ac: 9
+initiative: -1
+hp: { average: 127, dice: 15d8+60 }
+speed: { walk: 30 }
+abilities: { str: 19, dex: 9, con: 18, int: 6, wis: 10, cha: 5 }
+damageImmunities: [ lightning, poison ]
+conditionImmunities: [ charmed, exhaustion, frightened, paralyzed, petrified, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { understands: [ common ], plusAny: 1 }
+
+traits:
+  - id: aversion-to-fire
+    name: 畏火
+    text: 若{self}受到火焰傷害，它在下個回合結束前進行的攻擊檢定與屬性檢定都具有劣勢。
+  - id: berserk
+    name: 發狂
+    text: |-
+      每當{self}在受創狀態下開始回合時，擲1d6。擲出6時，{self}開始發狂。發狂期間，{self}在它的每個回合攻擊它看得見的最近生物；若沒有生物近到能讓它移動過去攻擊，它就攻擊一個物體。{self}一旦開始發狂，就會持續發狂，直到被摧毀或不再處於受創狀態。
+      若{self}的創造者位於發狂魔像60呎內，可以採取一個動作進行DC 15魅力（遊說）檢定，嘗試讓它平靜下來；{self}必須能聽見創造者的聲音。檢定成功時，{self}停止發狂，直到它的下個回合開始；屆時若它仍處於受創狀態，就再次為{entry:berserk}特性擲骰。
+  - id: immutable-form
+    name: 不變之軀
+    std: immutable-form
+  - id: lightning-absorption
+    name: 閃電吸收
+    std: lightning-absorption
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 猛擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d8+4, type: bludgeoning }, { dice: 1d8, type: lightning } ]
