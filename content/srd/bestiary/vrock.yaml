@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: vrock
+name: 鷲魔
+nameEn: Vrock
+self: 鷲魔
+source: srd
+size: large
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: "6"
+ac: 15
+initiative: 2
+hp: { average: 152, dice: 16d10+64 }
+speed: { walk: 40, fly: 60 }
+abilities: { str: 17, dex: 15, con: 18, int: 8, wis: 13, cha: 8 }
+saves: { dex: 5, wis: 4, cha: 2 }
+damageResistances: [ cold, fire, lightning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 120 }
+passivePerception: 11
+languages: { speaks: [ abyssal ], telepathy: 120 }
+
+traits:
+  - id: demonic-restoration
+    name: 惡魔重生
+    std: demonic-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕碎
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d6+3, type: piercing }, { dice: 3d6, type: poison } ]
+  - id: spores
+    name: 孢子
+    uses: { recharge: 6 }
+    save:
+      ability: con
+      dc: 15
+      area: { shape: emanation, size: 20 }
+      failureText: 目標陷入{cond:poisoned}狀態，並在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。在{cond:poisoned}期間，目標在它的每個回合開始時受到{dice:1d10 poison}。將一瓶聖水倒在目標身上可以提早結束這個效果
+  - id: stunning-screech
+    name: 震懾尖嘯
+    uses: { perDay: 1 }
+    save:
+      ability: con
+      dc: 15
+      targetText: 從{self}散發的20呎範圍內的每個生物（惡魔自動成功）
+      failure: [ { dice: 3d6, type: thunder } ]
+      onFail: [ { condition: stunned, until: "{self}的下個回合結束" } ]

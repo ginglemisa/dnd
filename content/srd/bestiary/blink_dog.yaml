@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: blink_dog
+name: 閃現犬
+nameEn: Blink Dog
+self: 狗
+source: srd
+size: medium
+type: fey
+alignment: lawful-good
+cr: 1/4
+ac: 13
+initiative: 3
+hp: { average: 22, dice: 4d8+4 }
+speed: { walk: 40 }
+abilities: { str: 12, dex: 17, con: 12, int: 10, wis: 13, cha: 11 }
+skills: { 察覺: 5, 隱匿: 5 }
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { speaks: [ blink-dog ], understands: [ elvish, sylvan ] }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d4+3, type: piercing } ]
+
+bonusActions:
+  - id: teleport
+    name: 傳送
+    uses: { recharge: 4 }
+    text: "{self}傳送至多40呎，到達一個它看得見且未被占據的空間。"

@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: behir
+name: 雷蛇獸
+nameEn: Behir
+self: 雷蛇獸
+source: srd
+size: huge
+type: monstrosity
+alignment: neutral-evil
+cr: "11"
+ac: 17
+initiative: 3
+hp: { average: 168, dice: 16d12+64 }
+speed: { walk: 50, climb: 50 }
+abilities: { str: 23, dex: 16, con: 18, int: 7, wis: 14, cha: 12 }
+skills: { 察覺: 6, 隱匿: 7 }
+damageImmunities: [ lightning ]
+senses: { darkvision: 90 }
+passivePerception: 16
+languages: { speaks: [ draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}並使用{entry:constrict}。"
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 2d12+6, type: piercing }, { dice: 2d10, type: lightning } ]
+  - id: constrict
+    name: 絞纏
+    save:
+      ability: str
+      dc: 18
+      target: { count: 1, see: true, within: 5, maxSize: large }
+      failure: [ { dice: 5d8+6, type: bludgeoning } ]
+      failureText: 目標陷入{cond:grappled}狀態（掙脫DC 16），並在擒抱結束前陷入{cond:restrained}狀態
+  - id: lightning-breath
+    name: 閃電吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 16
+      area: { shape: line, size: 90, width: 5 }
+      failure: [ { dice: 12d10, type: lightning } ]
+      success: half
+
+bonusActions:
+  - id: swallow
+    name: 吞下
+    save:
+      ability: dex
+      dc: 18
+      targetText: 目標為一個正被{self}{cond:grappled}的大型或更小的生物（{self}一次只能吞下一個生物）
+      failureText: |-
+        {self}吞下目標，目標不再陷入{cond:grappled}狀態。被吞下的生物陷入{cond:blinded}與{cond:restrained}狀態，對{self}外部的攻擊與其他效果具有全掩蔽，並在{self}的每個回合開始時受到{dice:6d6 acid}。
+        若{self}在單一回合內受到被吞下的生物造成的30點或更多傷害，{self}必須在那個回合結束時成功通過DC 14體質豁免，否則就把那個生物吐出來，讓它落在{self}10呎內的一個空間並陷入{cond:prone}狀態。若{self}死亡，被吞下的生物不再陷入{cond:restrained}狀態，並能花費15呎移動力從屍體中逃出，離開時陷入{cond:prone}狀態

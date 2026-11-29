@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: will_o_wisp
+name: 鬼火
+nameEn: Will-o'-Wisp
+self: 鬼火
+source: srd
+size: tiny
+type: undead
+alignment: chaotic-evil
+cr: "2"
+ac: 19
+initiative: 9
+hp: { average: 27, dice: 11d4 }
+speed: { walk: 5, fly: 50, hover: true }
+abilities: { str: 1, dex: 28, con: 10, int: 13, wis: 14, cha: 11 }
+damageResistances: [ acid, bludgeoning, cold, fire, necrotic, piercing, slashing ]
+damageImmunities: [ lightning, poison ]
+conditionImmunities: [ exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious ]
+senses: { darkvision: 120 }
+passivePerception: 12
+languages: { speaks: [ common ], plusAny: 1 }
+
+traits:
+  - id: ephemeral
+    name: 虛幻
+    text: "{self}無法穿戴或攜帶任何物品。"
+  - id: illumination
+    name: 發光
+    text: "{self}發出半徑20呎的明亮光照，並在外圍再發出20呎的微光光照。"
+  - id: incorporeal-movement
+    name: 無實體移動
+    std: incorporeal-movement
+
+actions:
+  - id: attack-0
+    name: 電擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d8+2, type: lightning } ]
+
+bonusActions:
+  - id: consume-life
+    name: 吞噬生命
+    save: { ability: con, dc: 10, targetText: "目標為{self}看得見、5呎內一個生命值為0的活生物", failureText: "目標死亡，{self}恢復10（3d6）點生命值" }
+  - id: vanish
+    name: 消失
+    text: "{self}與它發出的光陷入{cond:invisible}狀態，直到{self}對這個效果的專注結束為止；{self}進行攻擊檢定或使用{entry:consume-life}後，這個效果立即提早結束。"

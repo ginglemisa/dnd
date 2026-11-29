@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: sea_hag
+name: 海鬼婆
+nameEn: Sea Hag
+self: 鬼婆
+source: srd
+size: medium
+type: fey
+alignment: chaotic-evil
+cr: "2"
+ac: 14
+initiative: 1
+hp: { average: 52, dice: 7d8+21 }
+speed: { walk: 30, swim: 40 }
+abilities: { str: 16, dex: 13, con: 16, int: 12, wis: 12, cha: 13 }
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { speaks: [ common, giant, primordial-aquan ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: coven-magic
+    name: 集會魔法
+    text: "{self}位於至少兩個鬼婆盟友30呎內時，可以施放下列法術之一，不需要材料成分，使用法術本身的正常施法時間，並以智力作為施法屬性（法術豁免DC 11）：_卜筮術_、_獲得魔寵_、_鑑定術_、_物件定位術_、_探知術_或{spell:unseen-servant}。{self}必須完成長休，才能再次用這個特性施放同一個法術。"
+  - id: vile-appearance
+    name: 醜惡外貌
+    save:
+      ability: wis
+      dc: 11
+      targetText: 任何在{self}30呎內開始回合、且看得見{self}真實形態的野獸或人型生物
+      onFail: [ { condition: frightened, until: 它的下個回合開始 } ]
+      successText: 目標在24小時內免疫這個鬼婆的{entry:vile-appearance}
+
+actions:
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: slashing } ]
+  - id: death-glare
+    name: 死亡瞪視
+    uses: { recharge: 5 }
+    save:
+      ability: wis
+      dc: 11
+      targetText: 目標為{self}看得見、30呎內一個陷入{cond:frightened}狀態的生物
+      failureText: 若目標的生命值為20或更少，生命值直接降至0；否則，目標受到{dice:3d8 psychic}
+  - id: illusory-appearance
+    name: 幻象外貌
+    text: "{self}施放{spell:disguise-self}，以體質作為施法屬性（法術豁免DC 13），且法術的持續時間為24小時。"

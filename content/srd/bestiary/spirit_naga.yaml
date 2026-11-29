@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: spirit_naga
+name: 靈魂娜迦
+nameEn: Spirit Naga
+self: 娜迦
+source: srd
+size: large
+type: fiend
+alignment: chaotic-evil
+cr: "8"
+ac: 17
+initiative: 3
+hp: { average: 135, dice: 18d10+36 }
+speed: { walk: 40 }
+abilities: { str: 18, dex: 17, con: 14, int: 16, wis: 15, cha: 16 }
+saves: { dex: 6, con: 5, wis: 5, cha: 6 }
+damageImmunities: [ poison ]
+conditionImmunities: [ charmed, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 12
+languages: { speaks: [ abyssal, common ] }
+
+traits:
+  - id: fiendish-restoration
+    name: 邪魔重生
+    text: 若{self}死亡，它會在1d6天後復活並恢復全部生命值。只有{spell:wish}法術能阻止這個特性生效。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 1d6+4, type: piercing }, { dice: 4d6, type: poison } ]
+  - id: attack-1
+    name: 黯蝕射線
+    attack: { kind: ranged, bonus: 6, range: [ 60 ] }
+    hit: [ { dice: 6d6, type: necrotic } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: int
+      dc: 14
+      noComponents: [ S, M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, mage-hand, minor-illusion, water-breathing ] }
+        - use: { perDay: 2, each: true }
+          spells: [ detect-thoughts, dimension-door, { id: hold-person, level: 3 }, { id: lightning-bolt, level: 4 } ]

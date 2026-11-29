@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: pit_fiend
+name: 深獄魔
+nameEn: Pit Fiend
+self: 深獄魔
+source: srd
+size: large
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "20"
+ac: 21
+initiative: 14
+hp: { average: 337, dice: 27d10+189 }
+speed: { walk: 30, fly: 60 }
+abilities: { str: 26, dex: 14, con: 24, int: 22, wis: 18, cha: 24 }
+saves: { dex: 8, wis: 10 }
+skills: { 察覺: 10, 遊說: 19 }
+damageResistances: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ poisoned ]
+senses: { truesight: 120 }
+passivePerception: 20
+languages: { speaks: [ infernal ], telepathy: 120 }
+
+traits:
+  - id: diabolical-restoration
+    name: 魔鬼重生
+    std: diabolical-restoration
+  - id: fear-aura
+    name: 恐懼靈氣
+    lead: "{self}未陷入{cond:incapacitated}狀態時，會散發一個20呎發散區域的靈氣。"
+    save:
+      ability: wis
+      dc: 21
+      targetText: 任何在靈氣中開始回合的敵人
+      onFail: [ { condition: frightened, until: 它的下個回合開始 } ]
+      successText: 目標在24小時內免疫這個深獄魔的靈氣
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4 }
+    std: legendary-resistance
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 2 }, { ref: attack-2, count: 1 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 14, reach: 10 }
+    hit: [ { dice: 3d6+8, type: piercing } ]
+    text: 若目標是生物，它必須進行以下豁免。_體質豁免：_ DC 21。_失敗：_ 目標陷入{cond:poisoned}狀態。在{cond:poisoned}期間，目標無法恢復生命值，並在它的每個回合開始時受到{dice:6d6 poison}；目標也在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功。
+  - id: attack-1
+    name: 魔鬼爪擊
+    attack: { kind: melee, bonus: 14, reach: 10 }
+    hit: [ { dice: 4d8+8, type: necrotic } ]
+  - id: attack-2
+    name: 熾熱硬頭錘
+    attack: { kind: melee, bonus: 14, reach: 10 }
+    hit: [ { dice: 4d6+8, type: force }, { dice: 6d6, type: fire } ]
+  - id: hellfire-spellcasting
+    name: 獄火施法
+    uses: { recharge: 4 }
+    text: "{self}施放兩次{spell:fireball@5}，不需要材料成分，以魅力作為施法屬性（法術豁免DC 21）。它可以用{spell:hold-monster@7}或{spell:wall-of-fire}取代其中一次{spell:fireball}。"

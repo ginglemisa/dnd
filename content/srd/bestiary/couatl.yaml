@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: couatl
+name: 羽蛇
+nameEn: Couatl
+self: 羽蛇
+source: srd
+size: medium
+type: celestial
+alignment: lawful-good
+cr: "4"
+ac: 19
+initiative: 5
+hp: { average: 60, dice: 8d8+24 }
+speed: { walk: 30, fly: 90 }
+abilities: { str: 16, dex: 20, con: 17, int: 18, wis: 20, cha: 18 }
+saves: { con: 5, wis: 7 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+damageImmunities: [ psychic, radiant ]
+senses: { truesight: 120 }
+passivePerception: 15
+languages: { all: true, telepathy: 120 }
+
+traits:
+  - id: shielded-mind
+    name: 心靈防護
+    text: 任何方法都無法讀取{self}的思想；其他生物只有在它允許時，才能透過心靈感應與它交流。
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 1d12+5, type: piercing } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合結束
+  - id: constrict
+    name: 絞纏
+    save:
+      ability: str
+      dc: 15
+      target: { count: 1, see: true, within: 5, maxSize: medium }
+      failure: [ { dice: 1d6+5, type: bludgeoning } ]
+      failureText: 目標陷入{cond:grappled}狀態（掙脫DC 13），並在擒抱結束前陷入{cond:restrained}狀態
+  - id: spellcasting
+    name: 施法
+    text: |-
+      {self}施放下列法術之一，不需要任何法術成分，以感知作為施法屬性（法術豁免DC 15）：
+      **隨意：** {spell:detect-evil-and-good}、{spell:detect-magic}、{spell:detect-thoughts}、{spell:shapechange}（僅限野獸或人型生物形態，不會從這個法術獲得臨時生命值，維持這個法術也不需要專注或臨時生命值）
+      **每天各1次：** {spell:create-food-and-water}、{spell:dream}、{spell:greater-restoration}、{spell:scrying}、{spell:sleep}
+
+bonusActions:
+  - id: divine-aid
+    name: 神聖援助
+    uses: { perDay: 2 }
+    text: "{self}施放{spell:bless}、{spell:lesser-restoration}或{spell:sanctuary}，不需要任何法術成分，使用與「{entry:spellcasting}」相同的施法屬性。"

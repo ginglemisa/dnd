@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ettercap
+name: 蛛面怪
+nameEn: Ettercap
+self: 蛛面怪
+source: srd
+size: medium
+type: monstrosity
+alignment: neutral-evil
+cr: "2"
+ac: 13
+initiative: 2
+hp: { average: 44, dice: 8d8+8 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 14, dex: 15, con: 13, int: 7, wis: 12, cha: 8 }
+skills: { 察覺: 3, 隱匿: 4, 求生: 3 }
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+  - id: web-walker
+    name: 網行者
+    std: web-walker
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing }, { dice: 1d4, type: poison } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合開始
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d4+2, type: slashing } ]
+  - id: web-strand
+    name: 蛛絲
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 12
+      target: { count: 1, see: true, within: 30, maxSize: large }
+      onFail: [ { condition: restrained, until: 蛛網被摧毀（AC 10；生命值5；對火焰傷害易傷；對鈍擊、毒素與心靈傷害免疫） } ]
+
+bonusActions:
+  - id: reel
+    name: 拉回
+    text: "{self}把自己30呎內一個被它的{entry:web-strand}{cond:restrained}的生物，直線朝自己拉近至多25呎。"

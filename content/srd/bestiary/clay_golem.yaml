@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: clay_golem
+name: 黏土魔像
+nameEn: Clay Golem
+self: 魔像
+source: srd
+size: large
+type: construct
+alignment: unaligned
+cr: "9"
+ac: 14
+initiative: 3
+hp: { average: 123, dice: 13d10+52 }
+speed: { walk: 30 }
+abilities: { str: 20, dex: 9, con: 18, int: 3, wis: 8, cha: 1 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+damageImmunities: [ acid, poison, psychic ]
+conditionImmunities: [ charmed, exhaustion, frightened, paralyzed, petrified, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { speaks: [ common ], plusAny: 1 }
+
+traits:
+  - id: acid-absorption
+    name: 強酸吸收
+    text: 每當{self}遭受強酸傷害，它不會受到傷害，而是恢復與該強酸傷害等量的生命值。
+  - id: berserk
+    name: 發狂
+    text: 每當{self}在受創狀態下開始回合時，擲1d6。擲出6時，{self}開始發狂。發狂期間，{self}在它的每個回合攻擊它看得見的最近生物；若沒有生物近到能讓它移動過去攻擊，它就攻擊一個物體。{self}一旦開始發狂，就會持續發狂，直到被摧毀或不再處於受創狀態。
+  - id: immutable-form
+    name: 不變之軀
+    std: immutable-form
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}；若它在這個回合使用過{entry:hasten}，則改為進行三次{entry:attack-0}。"
+  - id: attack-0
+    name: 猛擊
+    attack: { kind: melee, bonus: 9, reach: 5 }
+    hit: [ { dice: 1d10+5, type: bludgeoning }, { dice: 1d12, type: acid } ]
+    hitText: 且目標的生命值上限減少，減少量等同於它受到的強酸傷害
+
+bonusActions:
+  - id: hasten
+    name: 加速
+    uses: { recharge: 5 }
+    text: "{self}執行疾走與撤離動作。"

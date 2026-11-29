@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: gorgon
+name: 鐵甲魔牛
+nameEn: Gorgon
+self: 鐵甲魔牛
+source: srd
+size: large
+type: construct
+alignment: unaligned
+cr: "5"
+ac: 19
+initiative: 0
+hp: { average: 114, dice: 12d10+48 }
+speed: { walk: 40 }
+abilities: { str: 20, dex: 11, con: 18, int: 2, wis: 12, cha: 7 }
+skills: { 察覺: 7 }
+conditionImmunities: [ exhaustion, petrified ]
+senses: { darkvision: 60 }
+passivePerception: 17
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 獠角
+    attack: { kind: melee, bonus: 8, reach: 5 }
+    hit: [ { dice: 2d12+5, type: piercing } ]
+    text: 若目標是大型或更小的生物，且{self}在命中前剛直線朝它移動至少20呎，目標陷入{cond:prone}狀態。
+  - id: petrifying-breath
+    name: 石化吐息
+    uses: { recharge: 5 }
+    save: { ability: con, dc: 15, area: { shape: cone, size: 30 } }
+    text: _第一次失敗：_ 目標陷入{cond:restrained}狀態。若目標在它的下個回合結束時仍陷入{cond:restrained}狀態，就重複這次豁免，成功時結束自身的這個效果。_第二次失敗：_ 目標陷入{cond:petrified}狀態，取代{cond:restrained}狀態。
+
+bonusActions:
+  - id: trample
+    name: 踐踏
+    save:
+      ability: dex
+      dc: 16
+      targetText: 目標為5呎內一個陷入{cond:prone}狀態的生物
+      failure: [ { dice: 2d10+5, type: bludgeoning } ]
+      success: half

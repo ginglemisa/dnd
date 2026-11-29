@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: vampire_spawn
+name: 吸血鬼衍體
+nameEn: Vampire Spawn
+self: 吸血鬼
+source: srd
+size: [ medium, small ]
+type: undead
+alignment: neutral-evil
+cr: "5"
+ac: 16
+initiative: 3
+hp: { average: 90, dice: 12d8+36 }
+speed: { walk: 30 }
+abilities: { str: 16, dex: 16, con: 16, int: 11, wis: 10, cha: 12 }
+saves: { dex: 6, wis: 3 }
+skills: { 察覺: 3, 隱匿: 6 }
+damageResistances: [ necrotic ]
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { speaks: [ common ], plusAny: 1 }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+  - id: vampire-weakness
+    name: 吸血鬼弱點
+    std: vampire-weakness
+  - id: forbiddance
+    name: 禁入
+    std: forbiddance
+  - id: running-water
+    name: 流水
+    std: running-water
+  - id: stake-to-the-heart
+    name: 木樁穿心
+    text: "{self}陷入{cond:incapacitated}狀態時，若有造成穿刺傷害的武器刺入它的心臟，{self}就會被摧毀。"
+  - id: sunlight
+    name: 日光
+    std: sunlight
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}，並使用{entry:bite}。"
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d4+3, type: slashing } ]
+    text: 若目標是中型或更小的生物，目標被兩隻爪的其中一隻擒抱，陷入{cond:grappled}狀態（掙脫DC 13）。
+  - id: bite
+    name: 咬擊
+    save:
+      ability: con
+      dc: 14
+      targetText: 目標為5呎內一個自願或陷入{cond:grappled}、{cond:incapacitated}或{cond:restrained}狀態的生物
+      failure: [ { dice: 1d4+3, type: piercing }, { dice: 3d6, type: necrotic } ]
+      failureText: 目標的生命值上限減少，減少量等同於它受到的黯蝕傷害，{self}則恢復等量的生命值
+
+bonusActions:
+  - id: deathless-agility
+    name: 不死靈巧
+    std: deathless-agility

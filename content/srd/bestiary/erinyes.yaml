@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: erinyes
+name: 復仇魔
+nameEn: Erinyes
+self: 復仇魔
+source: srd
+size: medium
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "12"
+ac: 18
+initiative: 7
+hp: { average: 178, dice: 21d8+84 }
+speed: { walk: 30, fly: 60 }
+abilities: { str: 18, dex: 16, con: 18, int: 14, wis: 14, cha: 18 }
+saves: { dex: 7, con: 8, cha: 8 }
+skills: { 察覺: 6, 遊說: 8 }
+damageResistances: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ poisoned ]
+senses: { truesight: 120 }
+passivePerception: 16
+languages: { speaks: [ infernal ], telepathy: 120 }
+
+traits:
+  - id: diabolical-restoration
+    name: 魔鬼重生
+    std: diabolical-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: magic-rope
+    name: 魔法繩索
+    text: "{self}擁有一條魔法繩索。帶著繩索時，{self}可以使用{entry:entangling-rope}動作。繩索的AC為20、生命值為90，並對毒素與心靈傷害免疫。若繩索的生命值降至0、距離{self}5呎以上達1小時或更久，或{self}死亡，繩索會化為塵土。繩索受損或被摧毀時，{self}可以在完成短休或長休時將它完全修復。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行三次{entry:attack-0}攻擊，並可以使用{entry:entangling-rope}。"
+  - id: attack-0
+    name: 凋萎之劍
+    attack: { kind: melee, bonus: 8, reach: 5 }
+    hit: [ { dice: 2d8+4, type: slashing }, { dice: 2d10, type: necrotic } ]
+  - id: entangling-rope
+    name: 纏縛繩索
+    requires: 需要魔法繩索
+    save:
+      ability: str
+      dc: 16
+      target: { count: 1, see: true, within: 120 }
+      failure: [ { dice: 4d6, type: force } ]
+      onFail: [ { condition: restrained, until: "繩索被摧毀、{self}用一個附贈動作釋放目標，或{self}再次使用{entry:entangling-rope}" } ]
+
+reactions:
+  - id: parry
+    name: 招架
+    trigger: "{self}手持武器時被近戰攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加4，可能因此使攻擊未命中。"

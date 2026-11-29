@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: treant
+name: 樹人
+nameEn: Treant
+self: 樹人
+source: srd
+size: huge
+type: plant
+alignment: chaotic-good
+cr: "9"
+ac: 16
+initiative: 3
+hp: { average: 138, dice: 12d12+60 }
+speed: { walk: 30 }
+abilities: { str: 23, dex: 8, con: 21, int: 12, wis: 16, cha: 12 }
+damageResistances: [ bludgeoning, piercing ]
+damageVulnerabilities: [ fire ]
+passivePerception: 13
+languages: { speaks: [ common, druidic, elvish, sylvan ] }
+
+traits:
+  - id: siege-monster
+    name: 攻城巨獸
+    std: siege-monster
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 猛擊
+    attack: { kind: melee, bonus: 10, reach: 5 }
+    hit: [ { dice: 3d6+6, type: bludgeoning } ]
+  - id: attack-1
+    name: 樹皮驟雨
+    attack: { kind: ranged, bonus: 10, range: [ 180 ] }
+    hit: [ { dice: 4d10+6, type: piercing } ]
+  - id: animate-trees
+    name: 活化樹木
+    uses: { perDay: 1 }
+    text: "{self}以魔法活化自身60呎內至多兩棵它看得見的樹。每棵樹都使用樹人的數據塊，但智力與魅力值都是1、不能說話，也沒有這個動作。樹在相同的先攻數值上緊接在{self}之後進行回合，並服從{self}。樹會保持活化1天，或直到樹死亡、{self}死亡，或樹與{self}相距超過120呎為止。之後，樹會在可能時扎根。"

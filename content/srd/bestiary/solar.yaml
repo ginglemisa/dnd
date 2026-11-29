@@ -1,0 +1,94 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: solar
+name: 熾天使
+nameEn: Solar
+self: 熾天使
+source: srd
+size: large
+type: celestial
+tags: [ angel ]
+alignment: lawful-good
+cr: "21"
+ac: 21
+initiative: 20
+hp: { average: 297, dice: 22d10+176 }
+speed: { walk: 50, fly: 150, hover: true }
+abilities: { str: 26, dex: 22, con: 26, int: 25, wis: 25, cha: 30 }
+skills: { 察覺: 14 }
+damageImmunities: [ poison, radiant ]
+conditionImmunities: [ charmed, exhaustion, frightened, poisoned ]
+senses: { truesight: 120 }
+passivePerception: 24
+languages: { all: true, telepathy: 120 }
+
+traits:
+  - id: divine-awareness
+    name: 神聖洞察
+    std: divine-awareness
+  - id: exalted-restoration
+    name: 崇高重生
+    std: exalted-restoration
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4 }
+    std: legendary-resistance
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+    text: 它可以用一次{entry:slaying-bow}取代其中一次攻擊。
+  - id: attack-0
+    name: 飛劍
+    attack: { kind: melee-or-ranged, bonus: 15, reach: 10, range: [ 120 ] }
+    hit: [ { dice: 4d6+8, type: slashing }, { dice: 8d8, type: radiant } ]
+    hitOrMiss: 每次遠程攻擊後，劍會立即以魔法回到{self}手中，或懸浮在{self}5呎內。
+  - id: slaying-bow
+    name: 殺戮之弓
+    save:
+      ability: dex
+      dc: 21
+      target: { count: 1, see: true, within: 600 }
+      failureText: 若目標的生命值為100或更少，目標死亡；否則，目標受到{dice:4d8+6 piercing}外加{dice:8d8 radiant}
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 25
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-evil-and-good ] }
+        - { use: { perDay: 1, each: true }, spells: [ commune, control-weather, dispel-evil-and-good, resurrection ] }
+
+bonusActions:
+  - id: divine-aid
+    name: 神聖援助
+    uses: { perDay: 3 }
+    cast:
+      via: same-ability
+      spells: [ { id: cure-wounds, level: 2 }, lesser-restoration, remove-curse ]
+      join: or
+
+legendary:
+  uses: 3
+  actions:
+    - id: blinding-gaze
+      name: 致盲凝視
+      oncePerTurn: true
+      save:
+        ability: con
+        dc: 25
+        target: { count: 1, see: true, within: 120 }
+        failureText: 目標陷入{cond:blinded}狀態，持續1分鐘
+    - id: radiant-teleport
+      name: 光耀傳送
+      lead: "{self}傳送至多60呎，到一個它看得見且未被占據的空間。"
+      save:
+        ability: dex
+        dc: 25
+        targetText: 從位於目的地空間的{self}散發的10呎範圍內的每個生物
+        failure: [ { dice: 2d10, type: radiant } ]
+        success: half

@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: goblin_minion
+name: 哥布林嘍囉
+nameEn: Goblin Minion
+self: 哥布林
+source: srd
+size: small
+type: fey
+tags: [ goblinoid ]
+alignment: chaotic-neutral
+cr: 1/8
+ac: 12
+initiative: 2
+hp: { average: 7, dice: 2d6 }
+speed: { walk: 30 }
+abilities: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }
+skills: { 隱匿: 6 }
+gear: [ { name: 匕首, count: 3 } ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { speaks: [ common, goblin ] }
+
+actions:
+  - id: attack-0
+    name: 匕首
+    attack: { kind: melee-or-ranged, bonus: 4, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 1d4+2, type: piercing } ]
+
+bonusActions:
+  - id: nimble-escape
+    name: 靈巧脫逃
+    std: nimble-escape

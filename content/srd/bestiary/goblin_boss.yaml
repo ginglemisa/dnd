@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: goblin_boss
+name: 哥布林首領
+nameEn: Goblin Boss
+self: 哥布林
+source: srd
+size: small
+type: fey
+tags: [ goblinoid ]
+alignment: chaotic-neutral
+cr: "1"
+ac: 17
+initiative: 2
+hp: { average: 21, dice: 6d6 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 15, con: 10, int: 10, wis: 8, cha: 10 }
+skills: { 隱匿: 6 }
+gear: [ 半身鎖甲, 彎刀, 盾牌, 短弓 ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { speaks: [ common, goblin ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 彎刀
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: slashing } ]
+    hitAlt: [ { when: advantage, mode: extra, damage: [ { dice: 1d4, type: slashing } ] } ]
+  - id: attack-1
+    name: 短弓
+    attack: { kind: ranged, bonus: 4, range: [ 80, 320 ] }
+    hit: [ { dice: 1d6+2, type: piercing } ]
+    hitAlt: [ { when: advantage, mode: extra, damage: [ { dice: 1d4, type: piercing } ] } ]
+
+bonusActions:
+  - id: nimble-escape
+    name: 靈巧脫逃
+    std: nimble-escape
+
+reactions:
+  - id: redirect-attack
+    name: 轉移攻擊
+    trigger: "{self}看得見的一個生物對它進行一次攻擊檢定"
+    response: "{self}選擇自己5呎內一個小型或中型盟友，與這名盟友交換位置，改由盟友成為這次攻擊的目標。"

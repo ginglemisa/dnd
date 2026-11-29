@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: centaur_trooper
+name: 半人馬突擊兵
+nameEn: Centaur Trooper
+self: 半人馬
+source: srd
+size: large
+type: fey
+alignment: neutral-good
+cr: "2"
+ac: 16
+initiative: 2
+hp: { average: 45, dice: 6d10+12 }
+speed: { walk: 50 }
+abilities: { str: 18, dex: 14, con: 14, int: 9, wis: 13, cha: 11 }
+skills: { 運動: 6, 察覺: 3 }
+gear: [ 胸甲, 長弓, 長矛 ]
+passivePerception: 13
+languages: { speaks: [ elvish, sylvan ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 長矛
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 1d10+4, type: piercing } ]
+  - id: attack-1
+    name: 長弓
+    attack: { kind: ranged, bonus: 4, range: [ 150, 600 ] }
+    hit: [ { dice: 1d8+2, type: piercing } ]
+
+bonusActions:
+  - id: trampling-charge
+    name: 踐踏衝鋒
+    uses: { recharge: 5 }
+    lead: "{self}移動至多其速度，不會引發藉機攻擊，且能穿過中型或更小生物的空間。它進入其空間的每個生物，都會成為下列效果的目標一次。"
+    save: { ability: str, dc: 14, failure: [ { dice: 1d6+4, type: bludgeoning } ], onFail: [ { condition: prone } ] }

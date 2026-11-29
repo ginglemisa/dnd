@@ -1,0 +1,96 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: sphinx_of_valor
+name: 勇氣斯芬克斯
+nameEn: Sphinx of Valor
+self: 斯芬克斯
+source: srd
+size: large
+type: celestial
+alignment: lawful-neutral
+cr: "17"
+xpLair: 20000
+ac: 17
+initiative: 12
+hp: { average: 199, dice: 19d10+95 }
+speed: { walk: 40, fly: 60 }
+abilities: { str: 22, dex: 10, con: 20, int: 16, wis: 23, cha: 18 }
+saves: { dex: 6, con: 11, int: 9, wis: 12 }
+skills: { 奧祕: 9, 察覺: 12, 宗教: 15 }
+damageResistances: [ necrotic, radiant ]
+damageImmunities: [ psychic ]
+conditionImmunities: [ charmed, frightened ]
+senses: { truesight: 120 }
+passivePerception: 22
+languages: { speaks: [ celestial, common ] }
+
+traits:
+  - id: inscrutable
+    name: 高深莫測
+    std: inscrutable
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}，並使用{entry:roar}。"
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 12, reach: 5 }
+    hit: [ { dice: 4d6+6, type: slashing } ]
+  - id: roar
+    name: 咆哮
+    uses: { perDay: 3 }
+    text: "{self}發出一聲魔法咆哮。它每次咆哮的效果都不同，詳見下方（它進行長休時，順序會重置）："
+  - id: first-roar
+    name: 第一聲咆哮
+    save:
+      ability: wis
+      dc: 20
+      area: { shape: emanation, size: 500, who: enemy }
+      failureText: 目標陷入{cond:frightened}狀態，持續1分鐘
+  - id: second-roar
+    name: 第二聲咆哮
+    save:
+      ability: wis
+      dc: 20
+      area: { shape: emanation, size: 500, who: enemy }
+      failureText: 目標陷入{cond:paralyzed}狀態，並在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功
+  - id: third-roar
+    name: 第三聲咆哮
+    save:
+      ability: con
+      dc: 20
+      area: { shape: emanation, size: 500, who: enemy }
+      failure: [ { dice: 8d10, type: thunder } ]
+      onFail: [ { condition: prone } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: wis
+      dc: 20
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-evil-and-good, thaumaturgy ] }
+        - use: { perDay: 1, each: true }
+          spells: [ detect-magic, dispel-magic, greater-restoration, heroes-feast, zone-of-truth ]
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: arcane-prowl
+      name: 奧術潛獵
+      std: arcane-prowl
+      params: { attack: attack-0 }
+    - id: weight-of-years
+      name: 歲月之重
+      oncePerTurn: true
+      save:
+        ability: con
+        dc: 16
+        target: { count: 1, see: true, within: 120 }
+        failureText: 目標獲得1級{cond:exhaustion}。只要目標還有任何{cond:exhaustion}等級，外表看起來就會老3d10歲

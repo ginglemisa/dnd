@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: satyr
+name: 半羊人
+nameEn: Satyr
+self: 半羊人
+source: srd
+size: medium
+type: fey
+alignment: chaotic-neutral
+cr: 1/2
+ac: 13
+initiative: 3
+hp: { average: 31, dice: 7d8 }
+speed: { walk: 40 }
+abilities: { str: 12, dex: 16, con: 11, int: 12, wis: 10, cha: 14 }
+skills: { 察覺: 2, 表演: 6, 隱匿: 5 }
+passivePerception: 12
+languages: { speaks: [ common, elvish, sylvan ] }
+
+traits:
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d4+3, type: bludgeoning } ]
+    text: 若目標是中型或更小的生物，{self}將目標直線推離自己至多10呎。
+  - id: mockery
+    name: 嘲弄
+    save:
+      ability: wis
+      dc: 12
+      target: { count: 1, see: true, within: 90 }
+      failure: [ { dice: 1d6+2, type: psychic } ]

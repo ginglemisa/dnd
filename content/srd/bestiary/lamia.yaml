@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: lamia
+name: 拉彌亞
+nameEn: Lamia
+self: 拉彌亞
+source: srd
+size: large
+type: fiend
+alignment: chaotic-evil
+cr: "4"
+ac: 13
+initiative: 1
+hp: { average: 97, dice: 13d10+26 }
+speed: { walk: 40 }
+abilities: { str: 16, dex: 13, con: 15, int: 14, wis: 15, cha: 16 }
+skills: { 欺瞞: 7, 洞悉: 4, 隱匿: 5 }
+senses: { darkvision: 60 }
+passivePerception: 12
+languages: { speaks: [ abyssal, common ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+    text: 它可以用一次{entry:corrupting-touch}取代其中一次攻擊。
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: slashing }, { dice: 2d6, type: psychic } ]
+  - id: corrupting-touch
+    name: 腐化之觸
+    save:
+      ability: wis
+      dc: 13
+      target: { count: 1, see: true, within: 5 }
+      failure: [ { dice: 3d8, type: psychic } ]
+      failureText: 目標也受到詛咒1小時。在詛咒結束前，目標陷入{cond:charmed}與{cond:poisoned}狀態
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 13
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ { id: disguise-self, note: 可以呈現為大型或中型的雙足生物 }, minor-illusion ] }
+        - { use: { perDay: 1, each: true }, spells: [ geas, major-image, scrying ] }
+
+bonusActions:
+  - id: leap
+    name: 跳躍
+    std: leap

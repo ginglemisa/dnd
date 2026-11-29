@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ankheg
+name: 掘地蟲
+nameEn: Ankheg
+self: 掘地蟲
+source: srd
+size: large
+type: monstrosity
+alignment: unaligned
+cr: "2"
+ac: 14
+initiative: 0
+hp: { average: 45, dice: 6d10+12 }
+speed: { walk: 30, burrow: 10 }
+abilities: { str: 17, dex: 11, con: 14, int: 1, wis: 13, cha: 6 }
+senses: { darkvision: 60, tremorsense: 60 }
+passivePerception: 11
+languages: { none: true }
+
+traits:
+  - id: tunneler
+    name: 隧道挖掘
+    std: tunneler
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5, advantage: "若目標正被{self}{cond:grappled}則具有優勢" }
+    hit: [ { dice: 2d6+3, type: slashing }, { dice: 1d6, type: acid } ]
+    onHit: [ { condition: grappled, maxSize: large, escapeDc: 13 } ]
+  - id: acid-spray
+    name: 強酸噴射
+    uses: { recharge: 6 }
+    save:
+      ability: dex
+      dc: 12
+      area: { shape: line, size: 30, width: 5 }
+      failure: [ { dice: 4d6, type: acid } ]
+      success: half

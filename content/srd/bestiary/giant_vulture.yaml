@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_vulture
+name: 巨禿鷹
+nameEn: Giant Vulture
+self: 禿鷹
+source: srd
+size: large
+type: monstrosity
+alignment: neutral-evil
+cr: "1"
+ac: 10
+initiative: 0
+hp: { average: 25, dice: 3d10+9 }
+speed: { walk: 10, fly: 60 }
+abilities: { str: 15, dex: 10, con: 16, int: 6, wis: 12, cha: 7 }
+skills: { 察覺: 3 }
+damageResistances: [ necrotic ]
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { understands: [ common ] }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 剜擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d6+2, type: piercing } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到它的下個回合結束

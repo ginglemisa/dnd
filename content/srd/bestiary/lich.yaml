@@ -1,0 +1,93 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: lich
+name: 巫妖
+nameEn: Lich
+self: 巫妖
+source: srd
+size: medium
+type: undead
+tags: [ wizard ]
+alignment: neutral-evil
+cr: "21"
+xpLair: 41000
+ac: 20
+initiative: 17
+hp: { average: 315, dice: 42d8+126 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 16, con: 16, int: 21, wis: 14, cha: 16 }
+saves: { dex: 10, con: 10, int: 12, wis: 9 }
+skills: { 奧祕: 19, 歷史: 12, 洞悉: 9, 察覺: 9 }
+damageResistances: [ cold, lightning ]
+damageImmunities: [ necrotic, poison ]
+conditionImmunities: [ charmed, exhaustion, frightened, paralyzed, poisoned ]
+gear: [ 材料包 ]
+senses: { truesight: 120 }
+passivePerception: 19
+languages: { all: true }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4, lair: 5 }
+    std: legendary-resistance
+  - id: spirit-jar
+    name: 靈魂罐
+    text: 若{self}被摧毀，只要擁有靈魂罐，它就會在1d10天後重新成形，並以全部生命值復活。新身體出現在{self}巢穴內一個未被占據的空間。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 魔能爆發
+    attack: { kind: melee-or-ranged, bonus: 12, reach: 5, range: [ 120 ] }
+    hit: [ { dice: 4d12+5, type: force } ]
+  - id: attack-1
+    name: 麻痺之觸
+    attack: { kind: melee, bonus: 12, reach: 5 }
+    hit: [ { dice: 3d6+5, type: cold } ]
+    hitText: 且目標陷入{cond:paralyzed}狀態，直到{self}的下個回合開始
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: int
+      dc: 20
+      lists:
+        - use: at-will
+          spells:
+            - detect-magic
+            - detect-thoughts
+            - dispel-magic
+            - { id: fireball, level: 5 }
+            - invisibility
+            - { id: lightning-bolt, level: 5 }
+            - mage-hand
+            - prestidigitation
+        - { use: { perDay: 2, each: true }, spells: [ animate-dead, dimension-door, plane-shift ] }
+        - { use: { perDay: 1, each: true }, spells: [ chain-lightning, finger-of-death, power-word-kill, scrying ] }
+
+reactions:
+  - id: protective-magic
+    name: 防護魔法
+    cast: { via: same-ability, spells: [ counterspell, shield ], join: or, inResponse: true }
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: deathly-teleport
+      name: 死亡傳送
+      text: "{self}傳送至多60呎，到一個它看得見且未被占據的空間；它原本所在空間10呎內的每個生物都受到{dice:2d10 necrotic}。"
+    - id: disrupt-life
+      name: 破壞生命
+      oncePerTurn: true
+      save:
+        ability: con
+        dc: 20
+        targetText: 從{self}散發的20呎範圍內不是不死生物的每個生物
+        failure: [ { dice: 9d6, type: necrotic } ]
+        success: half
+    - id: frightening-gaze
+      name: 恐懼凝視
+      oncePerTurn: true
+      cast: { via: same-ability, spells: [ fear ] }

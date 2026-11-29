@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: owlbear
+name: 梟熊
+nameEn: Owlbear
+self: 梟熊
+source: srd
+size: large
+type: monstrosity
+alignment: unaligned
+cr: "3"
+ac: 13
+initiative: 1
+hp: { average: 59, dice: 7d10+21 }
+speed: { walk: 40, climb: 40 }
+abilities: { str: 20, dex: 12, con: 17, int: 3, wis: 12, cha: 7 }
+skills: { 察覺: 5 }
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d8+5, type: slashing } ]

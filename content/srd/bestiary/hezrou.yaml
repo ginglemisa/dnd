@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hezrou
+name: 蟾魔
+nameEn: Hezrou
+self: 蟾魔
+source: srd
+size: large
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: "8"
+ac: 18
+initiative: 6
+hp: { average: 157, dice: 15d10+75 }
+speed: { walk: 30 }
+abilities: { str: 19, dex: 17, con: 20, int: 5, wis: 12, cha: 13 }
+saves: { str: 7, con: 8, wis: 4 }
+damageResistances: [ cold, fire, lightning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 120 }
+passivePerception: 11
+languages: { speaks: [ abyssal ], telepathy: 120 }
+
+traits:
+  - id: demonic-restoration
+    name: 惡魔重生
+    std: demonic-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: stench
+    name: 惡臭
+    save:
+      ability: con
+      dc: 16
+      targetText: 任何在{self}散發的10呎範圍內開始回合的生物
+      onFail: [ { condition: poisoned, until: 它的下個回合開始 } ]
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 1d4+4, type: slashing }, { dice: 2d8, type: poison } ]
+
+bonusActions:
+  - id: leap
+    name: 跳躍
+    std: leap

@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: otyugh
+name: 食腐獸
+nameEn: Otyugh
+self: 食腐獸
+source: srd
+size: large
+type: aberration
+alignment: neutral
+cr: "5"
+ac: 14
+initiative: 0
+hp: { average: 104, dice: 11d10+44 }
+speed: { walk: 30 }
+abilities: { str: 16, dex: 11, con: 19, int: 6, wis: 13, cha: 6 }
+saves: { con: 7 }
+senses: { darkvision: 120 }
+passivePerception: 11
+languages: { speaks: [ otyugh ], note: 心靈感應120呎（接收的生物無法用心靈感應回應） }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d8+3, type: piercing } ]
+    hitText: 且目標陷入{cond:poisoned}狀態
+    text: 每當處於{cond:poisoned}狀態的目標完成長休，就會承受下列效果。_體質豁免：_ DC 15。_失敗：_ 目標的生命值上限減少5（1d10），直到目標的{cond:poisoned}狀態結束才恢復正常。_成功：_ {cond:poisoned}狀態結束。
+  - id: attack-1
+    name: 觸手
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 2d8+3, type: piercing } ]
+    text: 若目標是中型或更小的生物，目標被兩條觸手的其中一條擒抱，陷入{cond:grappled}狀態（掙脫DC 13）。
+  - id: tentacle-slam
+    name: 觸手猛擊
+    save:
+      ability: con
+      dc: 14
+      targetText: 每個被{self}{cond:grappled}的生物
+      failure: [ { dice: 3d8+3, type: bludgeoning } ]
+      onFail: [ { condition: stunned, until: "{self}的下個回合開始" } ]
+      success: half

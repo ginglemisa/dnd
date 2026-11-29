@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: warhorse_skeleton
+name: 戰馬骷髏
+nameEn: Warhorse Skeleton
+self: 骷髏
+source: srd
+size: large
+type: undead
+alignment: lawful-evil
+cr: 1/2
+ac: 13
+initiative: 1
+hp: { average: 22, dice: 3d10+6 }
+speed: { walk: 60 }
+abilities: { str: 18, dex: 12, con: 15, int: 2, wis: 8, cha: 5 }
+damageVulnerabilities: [ bludgeoning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d6+4, type: bludgeoning } ]
+    text: 若目標是大型或更小的生物，且{self}在命中前剛直線朝它移動至少20呎，目標陷入{cond:prone}狀態。

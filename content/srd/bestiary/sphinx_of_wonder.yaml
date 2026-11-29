@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: sphinx_of_wonder
+name: 神奇斯芬克斯
+nameEn: Sphinx of Wonder
+self: 斯芬克斯
+source: srd
+size: tiny
+type: celestial
+alignment: lawful-good
+cr: "1"
+ac: 13
+initiative: 3
+hp: { average: 24, dice: 7d4+7 }
+speed: { walk: 20, fly: 40 }
+abilities: { str: 6, dex: 17, con: 13, int: 15, wis: 12, cha: 11 }
+skills: { 奧祕: 4, 宗教: 4, 隱匿: 5 }
+damageResistances: [ necrotic, psychic, radiant ]
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { speaks: [ celestial, common ] }
+
+traits:
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d4+3, type: slashing }, { dice: 2d6, type: radiant } ]
+
+reactions:
+  - id: burst-of-ingenuity
+    name: 巧思迸發
+    uses: { perDay: 2 }
+    trigger: "{self}或其30呎內的另一個生物進行一次屬性檢定或豁免"
+    response: "{self}為該擲骰加2。"

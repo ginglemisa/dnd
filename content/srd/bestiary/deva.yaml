@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: deva
+name: 聖天使
+nameEn: Deva
+self: 聖天使
+source: srd
+size: medium
+type: celestial
+tags: [ angel ]
+alignment: lawful-good
+cr: "10"
+ac: 17
+initiative: 4
+hp: { average: 229, dice: 27d8+108 }
+speed: { walk: 30, fly: 90, hover: true }
+abilities: { str: 18, dex: 18, con: 18, int: 17, wis: 20, cha: 20 }
+saves: { wis: 9, cha: 9 }
+skills: { 洞悉: 9, 察覺: 9 }
+damageResistances: [ radiant ]
+conditionImmunities: [ charmed, exhaustion, frightened ]
+senses: { darkvision: 120 }
+passivePerception: 19
+languages: { all: true, telepathy: 120 }
+
+traits:
+  - id: exalted-restoration
+    name: 崇高重生
+    std: exalted-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 神聖硬頭錘
+    attack: { kind: melee, bonus: 8, reach: 5 }
+    hit: [ { dice: 1d6+4, type: bludgeoning }, { dice: 4d8, type: radiant } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 17
+      noComponents: [ M ]
+      lists:
+        - use: at-will
+          spells: [ detect-evil-and-good, { id: shapechange, note: 僅限野獸或人型生物形態，不會從這個法術獲得臨時生命值，維持這個法術也不需要專注或臨時生命值 } ]
+        - { use: { perDay: 1, each: true }, spells: [ commune, raise-dead ] }
+
+bonusActions:
+  - id: divine-aid
+    name: 神聖援助
+    uses: { perDay: 2 }
+    cast: { via: same-ability, spells: [ cure-wounds, lesser-restoration, remove-curse ], join: or }

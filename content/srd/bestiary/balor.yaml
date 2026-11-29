@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: balor
+name: 炎魔
+nameEn: Balor
+self: 炎魔
+source: srd
+size: huge
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: "19"
+ac: 19
+initiative: 14
+hp: { average: 287, dice: 23d12+138 }
+speed: { walk: 40, fly: 80 }
+abilities: { str: 26, dex: 15, con: 22, int: 20, wis: 16, cha: 22 }
+saves: { con: 12, wis: 9 }
+skills: { 察覺: 9 }
+damageResistances: [ cold, lightning ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ charmed, frightened, poisoned ]
+senses: { truesight: 120 }
+passivePerception: 19
+languages: { speaks: [ abyssal ], telepathy: 120 }
+
+traits:
+  - id: death-throes
+    name: 垂死爆發
+    lead: "{self}死亡時會爆炸。"
+    save:
+      ability: dex
+      dc: 20
+      area: { shape: emanation, size: 30 }
+      failure: [ { dice: 9d6, type: fire }, { dice: 9d6, type: force } ]
+      success: half
+      either: 若{self}在深淵以外死亡，它會立即獲得一具新的身體，在深淵的某處復活，恢復全部生命值
+  - id: fire-aura
+    name: 火焰靈氣
+    text: 在{self}的每個回合結束時，從{self}發出的5呎發散區域內的每個生物受到{dice:3d8 fire}。
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3 }
+    std: legendary-resistance
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 火焰鞭
+    attack: { kind: melee, bonus: 14, reach: 30 }
+    hit: [ { dice: 3d6+8, type: force }, { dice: 5d6, type: fire } ]
+    text: 若目標是巨型或更小的生物，{self}將目標直線朝自身拉近至多25呎，且目標陷入{cond:prone}狀態。
+  - id: attack-1
+    name: 閃電之刃
+    attack: { kind: melee, bonus: 14, reach: 10 }
+    hit: [ { dice: 3d8+8, type: force }, { dice: 4d10, type: lightning } ]
+    hitText: 且目標直到{self}的下個回合開始前無法採取反應動作
+
+bonusActions:
+  - id: teleport
+    name: 傳送
+    text: "{self}將自身或它10呎內一個自願的惡魔傳送至多60呎，到一個{self}看得見且未被占據的空間。"

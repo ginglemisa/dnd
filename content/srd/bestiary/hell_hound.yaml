@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hell_hound
+name: 地獄犬
+nameEn: Hell Hound
+self: 地獄犬
+source: srd
+size: medium
+type: fiend
+alignment: lawful-evil
+cr: "3"
+ac: 15
+initiative: 1
+hp: { average: 58, dice: 9d8+18 }
+speed: { walk: 50 }
+abilities: { str: 17, dex: 12, con: 14, int: 6, wis: 13, cha: 6 }
+skills: { 察覺: 5 }
+damageImmunities: [ fire ]
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { understands: [ infernal ] }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: piercing }, { dice: 1d6, type: fire } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 12
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 5d6, type: fire } ]
+      success: half

@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: shambling_mound
+name: 蔓生怪
+nameEn: Shambling Mound
+self: 蔓生怪
+source: srd
+size: large
+type: plant
+alignment: unaligned
+cr: "5"
+ac: 15
+initiative: -1
+hp: { average: 110, dice: 13d10+39 }
+speed: { walk: 30, swim: 20 }
+abilities: { str: 18, dex: 8, con: 16, int: 5, wis: 10, cha: 5 }
+skills: { 隱匿: 3 }
+damageResistances: [ cold, fire ]
+damageImmunities: [ lightning ]
+conditionImmunities: [ deafened, exhaustion ]
+senses: { blindsight: 60 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: lightning-absorption
+    name: 閃電吸收
+    std: lightning-absorption
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:engulf}取代其中一次攻擊。
+  - id: attack-0
+    name: 帶電卷鬚
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 1d6+4, type: bludgeoning }, { dice: 2d4, type: lightning } ]
+    text: 若目標是中型或更小的生物，{self}將目標直線朝自己拉近5呎。
+  - id: engulf
+    name: 吞沒
+    save:
+      ability: str
+      dc: 15
+      target: { count: 1, within: 5, maxSize: medium }
+      failureText: 目標被拉進{self}的空間，並陷入{cond:grappled}狀態（掙脫DC 14）。擒抱結束前，目標陷入{cond:blinded}與{cond:restrained}狀態，並在它的每個回合開始時受到{dice:3d6 lightning}。{self}移動時，被{cond:grappled}的目標隨它一起移動，它不需為此花費額外的移動力。{self}一次只能用這個動作使一個生物陷入{cond:grappled}狀態
