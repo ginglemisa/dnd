@@ -4287,6 +4287,21 @@ button.inventory-arrange-done {
   .equipment-shop__remove { grid-area: remove; }
 }
 
+/* Narrow phones: the cart's three footer buttons share the full row with tighter padding instead of overflowing on the left. */
+@media (max-width: 370px) {
+  .app-dialog[data-variant="equipment-shop-cart"] .equipment-shop__footer-buttons {
+    flex: 1 1 100%;
+    gap: 0.45rem;
+    margin-left: 0;
+  }
+
+  .app-dialog[data-variant="equipment-shop-cart"] .app-dialog__actions button {
+    flex: 1 1 auto;
+    min-width: 4rem;
+    padding-inline: 0.5rem;
+  }
+}
+
 #tab-actions .form-row.small-text {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
