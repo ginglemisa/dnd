@@ -4,6 +4,7 @@
 # labels.tags：類型標籤（含職業標籤）；labels.languages：網站語言清單（sheet-utils.js）沒有的語言代號。
 
 sentences:
+  abduct: { text: "{self}移動正被它擒抱的生物時，不需額外花費移動力。" }
   agile: { text: "{self}移動離開敵人的觸及範圍時，不會引發藉機攻擊。" }
   amorphous: { text: "{self}能穿過最窄1吋寬的空間，且不需為此額外花費移動力。" }
   amphibious: { text: "{self}能在空氣中與水中呼吸。" }
@@ -47,4 +48,4 @@ sentences:
 
 labels:
   tags: { chromatic: 色彩龍, cleric: 牧師, demon: 惡魔, devil: 魔鬼, dinosaur: 恐龍, druid: 德魯伊, genie: 巨靈, goblinoid: 哥布林類, lycanthrope: 獸化人, metallic: 金屬龍, titan: 泰坦, wizard: 法師 }
-  languages: { common: 通用語, gnoll: 豺狼人語, primordial-aquan: 原初語（水族語）, primordial-auran: 原初語（風族語）, primordial-ignan: 原初語（火族語）, primordial-terran: 原初語（土族語）, sahuagin: 沙華魚人語 }
+  languages: { blink-dog: 閃現犬語, common: 通用語, gnoll: 豺狼人語, primordial-aquan: 原初語（水族語）, primordial-auran: 原初語（風族語）, primordial-ignan: 原初語（火族語）, primordial-terran: 原初語（土族語）, sahuagin: 沙華魚人語, worg: 座狼語 }

@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: bugbear_warrior
+name: 熊地精戰士
+nameEn: Bugbear Warrior
+self: 熊地精
+source: srd
+size: medium
+type: fey
+tags: [ goblinoid ]
+alignment: chaotic-evil
+cr: "1"
+ac: 14
+initiative: 2
+hp: { average: 33, dice: 6d8+6 }
+speed: { walk: 30 }
+abilities: { str: 15, dex: 14, con: 13, int: 8, wis: 11, cha: 9 }
+skills: { 隱匿: 6, 求生: 2 }
+gear: [ 獸皮甲, { name: 輕錘, count: 3 } ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ common, goblin ] }
+
+traits:
+  - id: abduct
+    name: 擄走
+    std: abduct
+
+actions:
+  - id: attack-0
+    name: 擒拿
+    attack: { kind: melee, bonus: 4, reach: 10 }
+    hit: [ { dice: 2d6+2, type: bludgeoning } ]
+    onHit: [ { condition: grappled, maxSize: medium, escapeDc: 12 } ]
+  - id: attack-1
+    name: 輕錘
+    attack: { kind: melee-or-ranged, bonus: 4, reach: 10, range: [ 20, 60 ], advantage: "若目標正被{self}{cond:grappled}則具有優勢" }
+    hit: [ { dice: 3d4+2, type: bludgeoning } ]

@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: dryad
+name: 樹精
+nameEn: Dryad
+self: 樹精
+source: srd
+size: medium
+type: fey
+alignment: neutral
+cr: "1"
+ac: 16
+initiative: 1
+hp: { average: 22, dice: 5d8 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 12, con: 11, int: 14, wis: 15, cha: 18 }
+skills: { 察覺: 4, 隱匿: 5 }
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ elvish, sylvan ] }
+
+traits:
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: speak-with-beasts-and-plants
+    name: 動植物交談
+    text: "{self}能與野獸和植物交流，如同彼此有共通語言。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}或{entry:attack-1}攻擊，並可以用「{entry:spellcasting}」施放{spell:charm-monster}。"
+  - id: attack-0
+    name: 藤鞭
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 1d8+4, type: slashing } ]
+  - id: attack-1
+    name: 荊棘爆發
+    attack: { kind: ranged, bonus: 6, range: [ 60 ] }
+    hit: [ { dice: 1d6+4, type: piercing } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 14
+      noComponents: [ M ]
+      lists:
+        - use: at-will
+          spells: [ animal-friendship, { id: charm-monster, note: "持續24小時；{self}再次施放這個法術時提早結束" }, druidcraft ]
+        - { use: { perDay: 1, each: true }, spells: [ entangle, pass-without-trace ] }
+
+bonusActions:
+  - id: tree-stride
+    name: 樹躍
+    text: 若{self}位於一棵大型或更大的樹5呎內，就傳送到第二棵大型或更大的樹5呎內一個未被占據的空間；第二棵樹必須在前一棵樹60呎內。
