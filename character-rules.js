@@ -992,6 +992,8 @@
     if (getFeatRules(backgroundRule?.feat.id)?.grantsSpellcasting) return true;
     if (raceRule?.spellcasting) return true;
     if (options.hasMagicInitiate) return true;
+    // 給予法術（5b）：自訂專長、子職能力、種族特質或內容檔專長給了法術（玩家還沒選法術也算）。
+    if (options.hasGrantedSpells) return true;
 
     return !(
       spellcasting === "none"

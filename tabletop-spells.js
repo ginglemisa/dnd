@@ -366,6 +366,20 @@
     )))];
   }
 
+  /**
+   * 給予法術的來源自己的施法屬性（entry.castAbility，spell-sources.js）和角色卡不同時：{ ability, label, modifier, saveDc, attackBonus, text }；
+   * 一樣或沒有時 null（用角色卡的數字）。魔法物品的法術加值照算（同角色卡，getSpellCastingBreakdown）。
+   */
+  function getEntryCastNumbers(entry) {
+    const ability = entry?.castAbility || "";
+    if (!ability || entry.itemSpell || ability === getFieldValue("spellcasting-ability")) return null;
+    const breakdown = globalScope.getSpellCastingBreakdown?.(ability);
+    if (!breakdown) return null;
+    const label = globalScope.CharacterAbilityLabels?.[ability] || ability;
+    const numbers = { saveDc: breakdown.saveDc.total, attackBonus: breakdown.attack.total };
+    return { ability, label, modifier: breakdown.modifier, ...numbers, text: `${label}・${formatCastNumbers(numbers)}` };
+  }
+
   function createSpellDetailContent(spell, entry = null) {
     const content = createElement("div", "tabletop-spell-detail");
     if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) content.appendChild(createElement("p", "druid-resource-note", "荒野形態期間不能施法；既有專注與法術效果保留。"));
@@ -377,6 +391,8 @@
       if (state.blocked) content.appendChild(createElement("p", "druid-resource-note", state.blocked));
     } else if (entry?.sourceLabel) {
       content.appendChild(createElement("p", "tabletop-spell-detail__source", entry.sourceLabel));
+      const castNumbers = getEntryCastNumbers(entry);
+      if (castNumbers) content.appendChild(createElement("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`));
     }
     content.appendChild(createSpellDescriptionView(spell, { wildCompanion: isWildCompanionEntry(entry) }));
     return content;
@@ -928,6 +944,7 @@
               : "不套用（本次沒有其他生物恢復生命值）"
         )] : []),
         ...(item?.numbersText ? [createSummaryRow("豁免 DC／攻擊", item.numbersText)] : []),
+        ...(!scroll && !item && getEntryCastNumbers(entry) ? [createSummaryRow("施法屬性", getEntryCastNumbers(entry).text)] : []),
         // 物盡其用（妙手 13 級）：以智力施放；2 環以上先通過智力（奧祕）檢定，只提示、不自動擲、不阻擋。
         ...(scroll?.ability === "int" ? [createSummaryRow(scroll.feature || "物盡其用", scroll.checkDc
           ? `以智力作為施法屬性；先通過智力（奧祕）檢定 DC ${scroll.checkDc}，失敗時卷軸瓦解，請取消施法並自行刪除卷軸。`
@@ -1077,13 +1094,16 @@
 
   // castResult.scroll（法術卷軸）或 castResult.numbers（魔法物品固定的數字）：{ saveDc?, attackBonus? }，取代角色的法術攻擊並寫在擲骰說明。
   function buildRollEntries(entry, castResult) {
+    // 給予法術的來源自己的施法屬性（和角色卡不同時）：攻擊與施法調整值用那一組。
+    const castNumbers = !castResult.scroll && !castResult.numbers ? getEntryCastNumbers(entry) : null;
     const numbers = castResult.scroll ? { ...castResult.scroll, label: "法術卷軸" }
-      : castResult.numbers ? { label: "物品", ...castResult.numbers } : null;
+      : castResult.numbers ? { label: "物品", ...castResult.numbers }
+        : castNumbers ? { label: `施法屬性${castNumbers.label}`, saveDc: castNumbers.saveDc, attackBonus: castNumbers.attackBonus } : null;
     const modifiers = getSpellOutcomeModifiers(entry, castResult);
-    // 物盡其用的卷軸以智力作為施法屬性；其他用角色卡的施法調整值。
+    // 物盡其用的卷軸以智力作為施法屬性；給予法術照來源的施法屬性；其他用角色卡的施法調整值。
     const spellcastingModifier = castResult.scroll?.ability
       ? globalScope.calculateAbilityModifier?.(globalScope.getEffectiveAbilityValue?.(castResult.scroll.ability) || 10) ?? 0
-      : parseModifier(getFieldValue("spell-adjustment")) ?? 0;
+      : castNumbers ? castNumbers.modifier : parseModifier(getFieldValue("spell-adjustment")) ?? 0;
     // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
     const supremeHealing = hasSubclassFeature(document.getElementById("class")?.value || "", "cleric-supreme-healing", getCharacterLevel(), "cleric", 17);
     return globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, {

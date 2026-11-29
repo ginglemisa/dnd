@@ -1468,7 +1468,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
    放不下才整塊換到下一行（標籤和它的下拉不拆開；一項比整行還寬時只有它的下拉在塊內換行）；下拉是和文字差不多高的小型原生 select。
    提醒（.user-feat-controls__warn）放在整排下面、橫跨整行。桌機與手機相同；觸控裝置的下拉略高，仍點得到。 */
 .user-feat-controls {
-  --user-feat-control-height: 1.85rem;
+  --user-feat-control-height: 2rem;
   display: flex;
   flex: 1 0 100%;
   flex-wrap: wrap;
@@ -1482,7 +1482,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
 
 @media (pointer: coarse) {
   .user-feat-controls {
-    --user-feat-control-height: 2.1rem;
+    --user-feat-control-height: 2.25rem;
   }
 }
 
@@ -1492,10 +1492,10 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   display: none;
 }
 
-/* 一項一塊：標籤不換行，下拉接在標籤右邊。 */
+/* 一項一塊：標籤不換行，下拉接在標籤右邊；標籤、下拉與「查看」同一高度、垂直置中（5b）。 */
 .user-feat-line {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.4rem;
   max-width: 100%;
   min-width: 0;
@@ -1503,6 +1503,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
 
 .user-feat-line__label {
   flex: none;
+  align-self: flex-start;
   padding-top: calc((var(--user-feat-control-height) - 1.4em) / 2);
   font-size: var(--fs-sm);
   font-weight: 700;
@@ -1550,6 +1551,39 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   font-size: max(var(--ios-control-font-floor), var(--fs-sm));
   font-weight: 600;
   line-height: 1.2;
+}
+
+/* 給予法術玩家選的「查看」（5b）：和下拉同高、同字級。 */
+.user-feat-line__body > .feat-choice-view {
+  box-sizing: border-box;
+  flex: none;
+  height: var(--user-feat-control-height);
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.7rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* 窄螢幕：每一項一行，標籤固定寬，只有一個下拉時撐滿，「查看」接在同一行右邊。 */
+@media (max-width: 600px) {
+  .user-feat-line {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: 5.2em minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .user-feat-line__label {
+    white-space: normal;
+  }
+
+  .user-feat-line__body > select:only-of-type {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+  }
 }
 
 .feat-row-head > select { flex: 1 1 0; min-width: 0; width: 0; margin: 0; }
