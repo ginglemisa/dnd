@@ -6513,8 +6513,13 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
     await page.waitForFunction(() => window.__grantedRolls.length >= 1);
     assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜戲法｜攻擊命中", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
     // 迷蹤步：施法屬性和角色卡一樣（感知），不多寫那一行；施法視窗照現有的免費次數。
-    await page.keyboard.press("Escape").catch(() => {});
-    await page.evaluate(() => document.querySelectorAll('.app-dialog[aria-hidden="false"] .app-dialog__close').forEach(button => button.click()));
+    // 施法後的擲骰結果視窗：等它出現再關掉（出現的時機不一定），再開下一個法術。
+    await page.locator("#dice-roller-modal.is-open").waitFor({ timeout: 3000 }).catch(() => {});
+    await page.evaluate(() => {
+      if (document.getElementById("dice-roller-modal")?.classList.contains("is-open")) document.getElementById("dice-roller-close")?.click();
+      document.querySelectorAll('.app-dialog[aria-hidden="false"] .app-dialog__close').forEach(button => button.click());
+    });
+    await page.waitForFunction(() => !document.getElementById("dice-roller-modal")?.classList.contains("is-open"));
     dialog = await detail("misty-step");
     assert.deepEqual(await dialog.locator(".tabletop-spell-detail__source").allTextContents(), ["來源：林語者（專長）"], "the same ability as the sheet adds no line");
     await dialog.locator(".app-dialog__button--primary").click();
