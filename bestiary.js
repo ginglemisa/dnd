@@ -195,7 +195,7 @@
       default: return problem(ctx, `不認得的範圍「${area.shape}」`);
     }
   }
-  function targetText(ctx, save) {
+  function targetText(ctx, save, lead) {
     if (save.area) return areaText(ctx, save.area);
     if (save.target) {
       const target = save.target;
@@ -203,12 +203,15 @@
       const size = target.maxSize ? `${label(ctx, SIZE, target.maxSize, "體型")}或更小的` : "";
       return `目標為${target.see ? `${ctx.self}看得見、` : ""}${target.within ? `${target.within}呎內的` : ""}${count}${size}生物`;
     }
-    return save.targetText ? fill(ctx, save.targetText) : problem(ctx, "豁免沒有寫範圍或目標");
+    if (save.targetText) return fill(ctx, save.targetText);
+    // 目標寫在前導句（lead，例如「它進入空間的每個生物都成為下列效果的目標一次」）時，DC 後面不再寫目標。
+    return lead ? "" : problem(ctx, "豁免沒有寫範圍或目標");
   }
 
   function saveText(ctx, entry, prefix = "") {
     const save = entry.save;
-    let text = `<em>${prefix}${label(ctx, ABILITY, save.ability, "屬性")}豁免：</em> DC ${save.dc}，${targetText(ctx, save)}。`;
+    const target = targetText(ctx, save, entry.lead);
+    let text = `<em>${prefix}${label(ctx, ABILITY, save.ability, "屬性")}豁免：</em> DC ${save.dc}${target ? `，${target}` : ""}。`;
     const failure = [save.failure ? damageList(ctx, save.failure) : "", save.onFail?.length ? conditionEffects(ctx, save.onFail) : ""].filter(Boolean);
     const failureText = [failure.join("，且"), save.failureText ? fill(ctx, save.failureText) : ""].filter(Boolean).join(failure.length ? "。" : "");
     if (failureText) text += `<em>失敗：</em> ${failureText}。`;

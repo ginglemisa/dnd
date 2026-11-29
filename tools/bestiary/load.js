@@ -107,7 +107,9 @@ function checkCreature(creature, where, context, errors) {
     if (uses && [uses.recharge, uses.perDay, uses.rest].filter(value => value !== undefined).length !== 1) errors.push(`${at}：uses 的 recharge、perDay、rest 擇一`);
     if (uses && (uses.each || uses.lair) && !uses.perDay) errors.push(`${at}：uses.each、uses.lair 只用於 perDay`);
     const save = entry.save;
-    if (save && [save.area, save.target, save.targetText].filter(Boolean).length !== 1) errors.push(`${at}：save 的 area、target、targetText 擇一`);
+    // 目標寫在前導句（lead）時可以三個都不寫。
+    const saveTargets = save ? [save.area, save.target, save.targetText].filter(Boolean).length : 0;
+    if (save && (saveTargets > 1 || (saveTargets === 0 && !entry.lead))) errors.push(`${at}：save 的 area、target、targetText 擇一（目標寫在 lead 時可以都不寫）`);
     if (save?.success === "half" && !save.failure) errors.push(`${at}：success: half 需要 failure 傷害`);
     if (save?.area?.shape === "line" && !save.area.width) errors.push(`${at}：線形範圍要寫 width`);
     if (save?.area?.shape === "cylinder" && !save.area.height) errors.push(`${at}：柱形範圍要寫 height`);
