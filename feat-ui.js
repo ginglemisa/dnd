@@ -1348,9 +1348,11 @@ const USER_FEAT_STALE_SUFFIX = Object.freeze({ pick: "（已不在清單）", ma
 const USER_FEAT_PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
 const isUserFeatPickKey = key => USER_FEAT_PICK_KEYS.includes(key) || /^spell[1-9][0-9]{0,2}$/u.test(key) || key === "spellAbility";
 // 這一格專長的玩家選下拉：自訂專長的給予（豁免、抗性…）接著給予法術的施法屬性與法術（自訂專長、內容檔專長都有，user-content.js）。
-function getUserFeatPickGroups(featId) {
+// row：那一格專長列（給的法術都用不到數字時，施法屬性那一組標 hidden，見 user-content.js 的 spellPickGroups）。
+function getUserFeatPickGroups(featId, row = null) {
   const rule = window.getFeatRules?.(featId);
-  return [...(rule?.source === "user" ? rule.picks || [] : []), ...(window.UserContent?.getFeatSpellPickGroups?.(featId) || [])];
+  return [...(rule?.source === "user" ? rule.picks || [] : []),
+    ...(window.UserContent?.getFeatSpellPickGroups?.(featId, row ? getUserFeatRowChoice(row).picks : {}) || [])];
 }
 // 下拉 ID → [, 專長選單 ID, saves|languages|resistances|advantage|mastery, 第幾格]。
 const USER_FEAT_CONTROL_ID_PATTERN = /^(.+)-user-(?:pick-(saves|languages|resistances|advantage|spell[1-9][0-9]{0,2}|spellAbility)|(mastery))-(\d+)$/u;
@@ -1486,7 +1488,7 @@ function syncUserFeatControls(row, slots = {}) {
   }
   // 自行管理的列由 __managedFeatRows 存，控制項不進存檔。
   const transient = !isDerivedFeatRow(row);
-  const groups = getUserFeatPickGroups(featId);
+  const groups = getUserFeatPickGroups(featId, row);
   const keep = new Set([...groups.map(group => group.key), "mastery"]);
   controls.querySelectorAll(":scope > [data-user-feat-line]").forEach(line => { if (!keep.has(line.dataset.userFeatLine)) line.remove(); });
   groups.forEach(group => {
@@ -1494,6 +1496,9 @@ function syncUserFeatControls(row, slots = {}) {
     syncUserFeatLineSelects(line, "pick", group.count, { group: group.key, idPrefix: `${select.id}-user-pick-${group.key}`, options: group.options,
       placeholder: "請選擇", label: group.label, transient, slots: slots[group.key] || 0 });
     if (/^spell\d+$/u.test(group.key)) syncUserFeatSpellView(line);
+    // 用不到數字的施法屬性：下拉留著（值照存），整行不顯示、不算選的值、不提醒。
+    if (group.hidden) line.dataset.userFeatHidden = "true";
+    else delete line.dataset.userFeatHidden;
   });
   const count = userRule?.grants?.weaponMastery || 0;
   const existingMastery = getUserFeatFields(row, "mastery").length;
@@ -1537,7 +1542,8 @@ function refreshUserFeatControlsVisibility(row) {
   const controls = getUserFeatControls(row);
   if (!controls) return;
   controls.querySelectorAll(":scope > [data-user-feat-line]").forEach(line => {
-    line.hidden = !Array.from(line.querySelectorAll(".user-feat-line__body > select")).some(select => select.dataset.userFeatExtra !== "true" || select.value);
+    line.hidden = line.dataset.userFeatHidden === "true"
+      || !Array.from(line.querySelectorAll(".user-feat-line__body > select")).some(select => select.dataset.userFeatExtra !== "true" || select.value);
   });
   controls.hidden = !controls.querySelector(":scope > [data-user-feat-line]:not([hidden])");
 }
@@ -1653,6 +1659,8 @@ function applyUserFeatRowValues(row, values = {}) {
   const groups = new Set(getUserFeatFields(row, "pick").map(select => select.dataset.userFeatGroup));
   groups.forEach(group => getUserFeatFields(row, "pick", group).forEach((select, index) => restoreUserFeatControlValue(select, picks[group]?.[index])));
   getUserFeatFields(row, "mastery").forEach((select, index) => restoreUserFeatControlValue(select, values.userMasteries?.[index]));
+  // 給予法術：選的法術讀進來後，施法屬性那一行要不要出現再算一次。
+  if (window.UserContent?.getFeatSpellPickGroups?.(getFeatSelectFromRow(row)?.value || "").length) syncUserFeatControls(row);
   syncUserFeatChoiceExclusion();
   syncUserFeatMasteryExclusion();
   updateUserFeatRowDescription(row);
@@ -1667,6 +1675,8 @@ function updateUserFeatRowDescription(row) {
 
 function handleUserFeatControlChange(row) {
   window.UserContent?.invalidateGrants?.();
+  // 選的法術改了：施法屬性那一行要不要出現跟著重算（給予法術，5b）。
+  if (window.UserContent?.getFeatSpellPickGroups?.(getFeatSelectFromRow(row)?.value || "").length) syncUserFeatControls(row);
   syncUserFeatChoiceExclusion();
   syncUserFeatMasteryExclusion();
   updateUserFeatRowDescription(row);
@@ -1689,7 +1699,7 @@ function getUserFeatChoiceIssues() {
   const classMasteries = typeof getWeaponMasteryPickControls === "function"
     ? getWeaponMasteryPickControls().filter(select => !isClassPickSlotHidden(select)).map(select => select.value).filter(Boolean) : [];
   // 自訂專長，加上有給予法術玩家選的內容檔專長（異獸之友的施法屬性）。
-  const entries = getFeatUsageEntries().filter(entry => entry.usable && (window.getFeatRules?.(entry.value)?.source === "user" || getUserFeatPickGroups(entry.value).length));
+  const entries = getFeatUsageEntries().filter(entry => entry.usable && (window.getFeatRules?.(entry.value)?.source === "user" || getUserFeatPickGroups(entry.value, entry.row).length));
   const characterLevel = Math.max(Number(window.getCharacterTotalLevel?.()) || 0, 1);
   const userMasteries = entries.flatMap(entry => getUserFeatRowChoice(entry.row).masteries);
   // 同一個專長、同一項在各格選的值（找重複用）：[{ value, select, place }]，place 是專長列的標題（「８級專長」）。
@@ -1710,7 +1720,7 @@ function getUserFeatChoiceIssues() {
     const extraIssues = (fields, label, count) => fields.filter(isUserFeatSelectExtra).forEach(select => issues.push({ ...base, ...target(select),
       message: `${lead}${label}只選 ${count} 項，第 ${fields.indexOf(select) + 1} 格的「${select.selectedOptions[0].textContent}」不再生效，請改回「請選擇」。` }));
     // 給予法術的列取得等級還沒到時不提醒（下拉照樣在，可以先選）。
-    getUserFeatPickGroups(entry.value).filter(group => (group.minLevel || 0) <= characterLevel).forEach(group => {
+    getUserFeatPickGroups(entry.value, entry.row).filter(group => !group.hidden && (group.minLevel || 0) <= characterLevel).forEach(group => {
       const all = getUserFeatFields(entry.row, "pick", group.key);
       const selects = all.filter(isUserFeatSelectShown);
       const stale = selects.find(isUserFeatValueStale);

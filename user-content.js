@@ -5691,7 +5691,7 @@
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
     appendSubclassFeatureBody(section, feature, picks, contextForSubclass(found.subclass, null), found.subclass ? "子職法術" : "給予法術");
     if (found.subclass) appendSubclassOptions(section, found.subclass, feature, featureId);
-    const groups = [...subclassPickGroups(feature), ...spellPickGroups(feature)].map(group => ({ ...group, staleSuffix: USER_PICK_STALE_SUFFIX.pick }));
+    const groups = [...subclassPickGroups(feature), ...spellPickGroups(feature, picks).filter(group => !group.hidden)].map(group => ({ ...group, staleSuffix: USER_PICK_STALE_SUFFIX.pick }));
     const masteryCount = feature.grants?.weaponMastery || 0;
     if (masteryCount || (picks.mastery || []).some(Boolean)) {
       groups.push({ key: "mastery", label: "武器精通", count: masteryCount, options: masteryWeaponOptions(), staleSuffix: USER_PICK_STALE_SUFFIX.mastery });
@@ -7715,11 +7715,31 @@
     return abilityText ? `${rows}。施法屬性：${abilityText}` : rows;
   }
 
+  // 法術用不用得到施法屬性的數字（豁免 DC、法術攻擊、加施法調整值）：內建法術看法術目錄（SpellCatalog.usesCastingNumbers），
+  // 自創法術看敘述有沒有 {法術DC}／{法術命中}（含舊名稱 {法術攻擊}）。
+  const CASTING_NUMBER_NAMES = /\{(法術DC|法術命中|法術攻擊)\}/u;
+  function spellUsesCastingNumbers(spellId) {
+    if (isUserSpellId(spellId)) return CASTING_NUMBER_NAMES.test((state.spells || []).find(spell => spell.spellId === spellId)?.description || "");
+    return globalScope.SpellCatalog?.usesCastingNumbers?.(spellId) === true;
+  }
+
   /**
-   * 一處的玩家選下拉（專長列、職業頁、種族頁共用）：[{ key, label, count: 1, options, minLevel? }]，施法屬性在前，接著每一列玩家選的法術。
-   * 標籤：「施法屬性」（只有一列、而且是指定的法術時「施法屬性（動物交談）」）、「一環法術」（同環有兩列時加序號；取得等級較高時接「（5 級起）」）。
+   * 這一處要不要問施法屬性（21.27 補充）：給的法術（指定的，加上玩家已經選、還在清單上的）至少有一個用得到數字時才要。
+   * 不要時施法屬性的下拉不出現、不提醒、跑團不另算數字；已經存的值照留。
    */
-  function spellPickGroups(holder) {
+  function holderNeedsCastingAbility(holder, picks) {
+    return (holder?.spells || []).some(row => {
+      const spellId = row.spell || resolveGrantedRow(row, picks);
+      return Boolean(spellId) && spellUsesCastingNumbers(spellId);
+    });
+  }
+
+  /**
+   * 一處的玩家選下拉（專長列、職業頁、種族頁共用）：[{ key, label, count: 1, options, minLevel?, hidden? }]，施法屬性在前，接著每一列玩家選的法術。
+   * 標籤：「施法屬性」（只有一列、而且是指定的法術時「施法屬性（動物交談）」）、「一環法術」（同環有兩列時加序號；取得等級較高時接「（5 級起）」）。
+   * picks 是那一處目前選的值：給的法術都用不到數字時，施法屬性那一組標 hidden（專長列留著下拉、只是不顯示，值照存；其他地方直接略過）。
+   */
+  function spellPickGroups(holder, picks = {}) {
     const spells = holder?.spells || [];
     if (!spells.length) return [];
     const groups = [];
@@ -7727,7 +7747,7 @@
     if (ability.kind === "choose") {
       const only = spells.length === 1 && spells[0].spell ? grantedSpellName(spells[0].spell) : "";
       groups.push({ key: SPELL_ABILITY_PICK_KEY, label: only ? `施法屬性（${only}）` : "施法屬性", count: 1,
-        options: ability.from.map(id => ({ value: id, label: ABILITY_LABELS[id] })) });
+        options: ability.from.map(id => ({ value: id, label: ABILITY_LABELS[id] })), ...(holderNeedsCastingAbility(holder, picks) ? {} : { hidden: true }) });
     }
     const rows = spells.filter(row => row.pick);
     const labels = rows.map(row => spellRingLabel(row.pick.ring));
@@ -7749,8 +7769,8 @@
     return rules && rules.source !== "user" && rules.spells?.length ? { id: featId, name: featId, spells: rules.spells, ...(rules.spellAbility ? { spellAbility: rules.spellAbility } : {}) } : null;
   }
 
-  /** 專長列下面給予法術的玩家選下拉（feat-ui.js 的 syncUserFeatControls、缺項提醒讀）；沒有時是空陣列。 */
-  const getFeatSpellPickGroups = featId => spellPickGroups(featSpellHolder(featId));
+  /** 專長列下面給予法術的玩家選下拉（feat-ui.js 的 syncUserFeatControls、缺項提醒讀；picks 是那一格選的值）；沒有時是空陣列。 */
+  const getFeatSpellPickGroups = (featId, picks = {}) => spellPickGroups(featSpellHolder(featId), picks);
 
   // 一列的法術：指定的（目錄找不到時不給）或玩家選的（還在清單上才給）。picks 是那一處選的值（{ spell<n>: [ID], spellAbility: [屬性] }）。
   function resolveGrantedRow(row, picks) {
@@ -7789,7 +7809,8 @@
       const collect = (holder, base, picks, level, suffix, info) => {
         const rows = (holder.spells || []).filter(row => (row.level || 0) <= level);
         if (rows.length) sources += 1;
-        const ability = resolveSpellAbility(holder, picks);
+        // 給的法術都用不到數字時不另算施法屬性（跑團不多寫那一行）。
+        const ability = holderNeedsCastingAbility(holder, picks) ? resolveSpellAbility(holder, picks) : "";
         rows.forEach(row => {
           const spellId = resolveGrantedRow(row, picks);
           if (spellId) entries.push({ key: `${base}-s${row.n}${suffix}`, spellId, use: row.use, ability, ...info });
@@ -7829,7 +7850,7 @@
    */
   function spellPickIssues(id, holder, lead, level) {
     const picks = subclassPicks[id] || {};
-    return spellPickGroups(holder).filter(group => (group.minLevel || 0) <= level).flatMap(group => {
+    return spellPickGroups(holder, picks).filter(group => !group.hidden && (group.minLevel || 0) <= level).flatMap(group => {
       const value = Array.isArray(picks[group.key]) ? picks[group.key][0] || "" : "";
       const selector = `#${CSS.escape(`${id}-pick-${group.key}-1`)}`;
       if (!value) return [{ tab: "basic", selector, focusSelector: selector, message: `${lead}${group.label}尚未選擇。` }];

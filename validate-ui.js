@@ -9132,6 +9132,7 @@ async function verifyUserGrantedSpells(browser, url) {
       featLine: Array.from(document.getElementById("derived-feat-ranger-level-4").closest(".form-row").querySelectorAll(".feat-desc-grants"), line => line.textContent),
       subclassLine: Array.from(document.querySelectorAll('#classFeatures section[data-feature-id="user-sc-grants01-f1"] .user-grant-line'), line => line.textContent),
       canCast: hasSpellcastingCapability(),
+      abilityHidden: document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1")?.closest("[data-user-feat-line]")?.hidden ?? null,
       saved: collectStateObject().__userContentPicks || {}
     }));
     const first = await sheet();
@@ -9142,8 +9143,9 @@ async function verifyUserGrantedSpells(browser, url) {
     "fixed spells join the spell list with their source key, tag and cast mode; picks wait for the player");
     assert.deepEqual(first.controls, [["derived-feat-ranger-level-4-user-pick-spellAbility-1", 4, ""], ["derived-feat-ranger-level-4-user-pick-spell3-1", 11, ""]],
       "the feat row has an ability pick and a spell pick filtered by ring, class list and school (the custom spell included)");
-    assert.deepEqual(first.reminders, ["４級專長的林語者：施法屬性尚未選擇。", "４級專長的林語者：一環法術尚未選擇。", "林語天賦（林語族）：戲法尚未選擇。"],
-      "unpicked abilities and spells are reminded");
+    // 給的法術（迷蹤步）用不到數字、一環法術還沒選：施法屬性先不出現、不提醒（21.27 補充）。
+    assert.deepEqual([first.reminders, first.abilityHidden], [["４級專長的林語者：一環法術尚未選擇。", "林語天賦（林語族）：戲法尚未選擇。"], true],
+      "unpicked spells are reminded; the ability waits until a spell needs it");
     assert.deepEqual(first.featLine, ["給予法術：迷蹤步（每長休免費 1 次，也能用法術位）；一環法術 1 個（德魯伊、法師法表；預言、惑控；每長休免費熟練加值次，也能用法術位）。施法屬性：智力、感知、魅力選一"],
       "the feat box has a granted-spells line");
     assert.deepEqual(first.subclassLine, ["子職法術：動物交談（始終準備）；林間私語（5 級起；隨意施放）"], "the class page has a subclass-spells line");
@@ -9155,11 +9157,11 @@ async function verifyUserGrantedSpells(browser, url) {
     assert.deepEqual(second.entries.map(entry => [entry[0], entry[1], entry[4], entry[5], entry[6]]), [
       ["misty-step", "user-feat-grants01-s1", "free-or-slot", 1, "cha"],
       ["charm-person", "user-feat-grants01-s3", "free-or-slot", "proficiency", "cha"],
-      ["druidcraft", "user-race-grants01-t1-s1", "cantrip", "", "int"],
+      ["druidcraft", "user-race-grants01-t1-s1", "cantrip", "", ""],
       ["speak-with-animals", "user-sc-grants01-f1-s1", "slot", "", ""],
       ["custom-spell-whisper01", "user-sc-grants01-f1-s2", "at-will", "", ""]],
-    "picked spells join with the picked or fixed casting ability; proficiency-bonus free uses");
-    assert.deepEqual(second.reminders, [], "nothing left to pick");
+    "picked spells join with the picked casting ability when the source needs numbers (人型魅惑術 has a save; 德魯伊伎倆 does not); proficiency-bonus free uses");
+    assert.deepEqual([second.reminders, second.abilityHidden], [[], false], "nothing left to pick; a picked spell with a save shows the ability");
     // 等級 4：5 級起的那一列不給；分享仍帶上那個指定的自創法術（作品裡的值）。
     await page.evaluate(() => { document.getElementById("level").value = "4"; document.getElementById("level").dispatchEvent(new Event("change")); saveAllFields(); });
     const lower = await sheet();
@@ -9172,7 +9174,7 @@ async function verifyUserGrantedSpells(browser, url) {
     await page.reload();
     await page.waitForFunction(() => document.getElementById("class").value === "ranger" && window.UserContent?.getState());
     const restored = await sheet();
-    assert.deepEqual([restored.entries.map(entry => [entry[0], entry[6]]), restored.saved], [[["misty-step", "cha"], ["charm-person", "cha"], ["druidcraft", "int"], ["speak-with-animals", ""]],
+    assert.deepEqual([restored.entries.map(entry => [entry[0], entry[6]]), restored.saved], [[["misty-step", "cha"], ["charm-person", "cha"], ["druidcraft", ""], ["speak-with-animals", ""]],
       { "user-race-grants01-t1": { spell1: ["druidcraft"] } }], "the autosave restores both kinds of picks");
     // 「有施法來源」：戰士只有這個專長也算（法術頁的施法屬性出現、須具施法能力的專長可選）。
     assert.deepEqual(await page.evaluate(content => {
@@ -9181,6 +9183,19 @@ async function verifyUserGrantedSpells(browser, url) {
       applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier", "feat-choice-fighter-level-4": "user-feat-grants01", __userContent: content });
       return [before, hasSpellcastingCapability()];
     }, userGrantedSpellContent()), [false, true], "a feat with granted spells is a spellcasting source");
+    // 只給用不到數字的法術時沒有施法屬性的下拉（舊存檔的值照讀、照存、不提醒）；換成要攻擊的法術就出現。
+    assert.deepEqual(await page.evaluate(content => {
+      const line = () => document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1")?.closest("[data-user-feat-line]");
+      const only = spells => ({ ...content, feats: [{ ...content.feats[0], spellSeq: 1, spells }] });
+      const state = { class: "ranger", level: "5", race: "human", background: "sage", "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "user-feat-grants01",
+        "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" };
+      applyCharacterWithLibrary({ ...state, __userContent: only([{ n: 1, spell: "misty-step", use: "longRest" }]) });
+      const quiet = [line()?.hidden, collectStateObject()["derived-feat-ranger-level-4-user-pick-spellAbility-1"],
+        getClassFeatureChoiceIssues().some(issue => /施法屬性/u.test(issue.message)), SpellManagement.getEntries().find(entry => entry.spellId === "misty-step")?.castAbility || ""];
+      applyCharacterWithLibrary({ ...state, __userContent: only([{ n: 1, spell: "fire-bolt", use: "prepared" }]) });
+      return [quiet, [line()?.hidden, SpellManagement.getEntries().find(entry => entry.spellId === "fire-bolt")?.castAbility || ""]];
+    }, userGrantedSpellContent()), [[true, "cha", false, ""], [false, "cha"]],
+    "spells without numbers hide the ability (the saved value is kept, not reminded, not used); a spell attack brings it back");
     // 作品刪掉玩家選的那一列：值留在存檔，沒有下拉、不給、不提醒；選的法術不在清單時標示並提醒。
     assert.deepEqual(await page.evaluate(content => {
       const feat = { ...content.feats[0], spells: [content.feats[0].spells[0], { n: 3, pick: { ring: 1, classes: ["cleric"] }, use: "prepared" }] };
@@ -9713,10 +9728,13 @@ async function verifyBeastFriend(browser, url) {
       SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => [entry.spellId, entry.sourceKey, entry.castMode, entry.castAbility || ""]),
       Array.from(document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").options, option => option.textContent)]),
     ["extended", [{ n: 1, spell: "speak-with-animals", use: "atWill" }], { kind: "choose", from: ["wis", "cha"] }, [["speak-with-animals", "異獸之友-s1", "at-will", ""]],
-      ["請選擇", "感知", "魅力"]], "the content feat grants speak with animals at will and lets the player pick wisdom or charisma");
+      ["請選擇", "感知", "魅力"]], "the content feat grants speak with animals at will (the ability pick stays in the row for old saves)");
+    // 動物交談用不到豁免 DC 與法術攻擊：施法屬性不出現、不提醒（21.27 補充）。
+    assert.equal(await page.evaluate(() => document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").closest("[data-user-feat-line]").hidden), true,
+      "speak with animals needs no numbers, so there is no ability menu");
     assert.deepEqual([await block(), await issues()], [{ current: "目前夥伴： 還沒有 挑選夥伴", warn: "", buttons: ["挑選夥伴"],
       condition: "從智力 4 以下、不是邪惡、不是集群、CR 1 以下的生物挑一隻（角色 13 級）。是否適合、是不是召喚出來的生物由 DM 決定；部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。" },
-      ["４級專長的異獸之友：施法屬性（動物交談）尚未選擇。"]], "the companion block sits in the feat box; no companion is not a reminder");
+      []], "the companion block sits in the feat box; no companion is not a reminder");
     // 挑選：只列符合條件的（智力、陣營、集群、CR），點名字展開資料卡（表頭「屬性值」），「選擇」寫進 beastCompanion。
     await page.locator("#feats-area [data-beast-companion-pick]").click();
     const picker = page.locator('.app-dialog[data-variant="beast-companion-picker"]');
@@ -9737,7 +9755,7 @@ async function verifyBeastFriend(browser, url) {
     // 等級 5：上限 CR 1/4，保留並標示、提醒。
     await page.evaluate(() => { const level = document.getElementById("level"); level.value = "5"; level.dispatchEvent(new Event("change", { bubbles: true })); });
     assert.deepEqual([(await block()).warn, await issues()], ["⚠ 巨蜘蛛是 CR 1，超過目前上限 CR 1/4（13 級起才能選）。照專長規則羈絆已結束：請改選，或和 DM 確認。",
-      ["４級專長的異獸之友：施法屬性（動物交談）尚未選擇。", "異獸之友：夥伴巨蜘蛛是 CR 1，超過目前上限 CR 1/4，請改選或和 DM 確認。"]], "a companion over the cap is kept, marked and reminded");
+      ["異獸之友：夥伴巨蜘蛛是 CR 1，超過目前上限 CR 1/4，請改選或和 DM 確認。"]], "a companion over the cap is kept, marked and reminded");
     await page.locator("#feats-area [data-beast-companion-pick]").click();
     await picker.waitFor();
     assert.deepEqual(await picker.evaluate(dialog => [Array.from(dialog.querySelectorAll(".beast-companion-picker__group"), group => group.textContent).pop(),
@@ -9758,8 +9776,9 @@ async function verifyBeastFriend(browser, url) {
     await page.reload();
     await page.waitForFunction(() => document.getElementById("class").value === "ranger" && document.getElementById("beastCompanion").value && window.SpellManagement?.getEntries);
     assert.deepEqual(await page.evaluate(() => [document.getElementById("beastCompanion").value, JSON.parse(collectJsonExportText().text).beastCompanion, collectShareState().beastCompanion,
-      SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => entry.castAbility)]), ["wolf", "wolf", "wolf", ["cha"]],
-    "autosave, JSON and share carry the companion");
+      SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => entry.castAbility || ""),
+      JSON.parse(collectJsonExportText().text)["derived-feat-ranger-level-4-user-pick-spellAbility-1"]]), ["wolf", "wolf", "wolf", [""], "cha"],
+    "autosave, JSON and share carry the companion; an old ability value is kept but not used");
     assert.deepEqual(await page.evaluate(() => {
       const select = document.getElementById("derived-feat-ranger-level-4");
       select.value = "";
