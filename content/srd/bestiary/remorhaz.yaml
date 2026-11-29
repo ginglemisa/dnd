@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: remorhaz
+name: 熔心百足蟲
+nameEn: Remorhaz
+self: 熔心百足蟲
+source: srd
+size: huge
+type: monstrosity
+alignment: unaligned
+cr: "11"
+ac: 17
+initiative: 5
+hp: { average: 195, dice: 17d12+85 }
+speed: { walk: 40, burrow: 30 }
+abilities: { str: 24, dex: 13, con: 21, int: 4, wis: 10, cha: 5 }
+damageImmunities: [ cold, fire ]
+senses: { darkvision: 60, tremorsense: 60 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: heat-aura
+    name: 高溫靈氣
+    text: 在{self}的每個回合結束時，從它發出的5呎發散區域內的每個生物都受到{dice:3d10 fire}。
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 11, reach: 10 }
+    hit: [ { dice: 2d10+7, type: piercing }, { dice: 4d6, type: fire } ]
+    text: 若目標是大型或更小的生物，目標陷入{cond:grappled}狀態（掙脫DC 17），並在擒抱結束前陷入{cond:restrained}狀態。
+
+bonusActions:
+  - id: swallow
+    name: 吞下
+    save:
+      ability: str
+      dc: 19
+      targetText: 目標為一個正被{self}{cond:grappled}的大型或更小的生物（它一次最多可以吞下兩個生物）
+      failureText: |-
+        目標被{self}吞下，{cond:grappled}狀態結束。被吞下的生物陷入{cond:blinded}與{cond:restrained}狀態，對{self}外部的攻擊與其他效果具有全掩蔽，並在{self}的每個回合開始時受到{dice:3d6 acid}外加{dice:3d6 fire}。
+        若{self}在單一回合內受到體內生物造成的30點或更多傷害，{self}必須在那個回合結束時成功通過DC 15體質豁免，否則就吐出所有被吞下的生物，讓每個生物都落在{self}5呎內的一個空間並陷入{cond:prone}狀態。若{self}死亡，任何被吞下的生物都不再陷入{cond:restrained}狀態，並能花費15呎移動力從屍體中逃出，離開時陷入{cond:prone}狀態

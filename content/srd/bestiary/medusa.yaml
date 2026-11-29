@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: medusa
+name: 梅杜莎
+nameEn: Medusa
+self: 梅杜莎
+source: srd
+size: medium
+type: monstrosity
+alignment: lawful-evil
+cr: "6"
+ac: 15
+initiative: 6
+hp: { average: 127, dice: 17d8+51 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 17, con: 16, int: 12, wis: 13, cha: 15 }
+saves: { wis: 4 }
+skills: { 欺瞞: 5, 察覺: 4, 隱匿: 6 }
+senses: { darkvision: 150 }
+passivePerception: 14
+languages: { speaks: [ common ], plusAny: 1 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}與一次{entry:attack-1}攻擊，或進行三次{entry:attack-2}攻擊。"
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d6+3, type: slashing } ]
+  - id: attack-1
+    name: 蛇髮
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d4+3, type: piercing }, { dice: 4d6, type: poison } ]
+  - id: attack-2
+    name: 毒素射線
+    attack: { kind: ranged, bonus: 5, range: [ 150 ] }
+    hit: [ { dice: 2d8+2, type: poison } ]
+  - id: petrifying-gaze
+    name: 石化凝視
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 13
+      targetText: 30呎錐形區域內的每個生物。若{self}在錐形區域內看見自己的倒影，{self}必須進行這次豁免
+    text: _第一次失敗：_ 目標陷入{cond:restrained}狀態。若目標在它的下個回合結束時仍陷入{cond:restrained}狀態，就重複這次豁免，成功時結束自身的這個效果。_第二次失敗：_ 目標陷入{cond:petrified}狀態，取代{cond:restrained}狀態。

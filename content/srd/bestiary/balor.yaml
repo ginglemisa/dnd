@@ -53,7 +53,7 @@ actions:
     name: 火焰鞭
     attack: { kind: melee, bonus: 14, reach: 30 }
     hit: [ { dice: 3d6+8, type: force }, { dice: 5d6, type: fire } ]
-    text: 若目標是超大型或更小的生物，{self}將目標直線朝自身拉近至多25呎，且目標陷入{cond:prone}狀態。
+    text: 若目標是巨型或更小的生物，{self}將目標直線朝自身拉近至多25呎，且目標陷入{cond:prone}狀態。
   - id: attack-1
     name: 閃電之刃
     attack: { kind: melee, bonus: 14, reach: 10 }

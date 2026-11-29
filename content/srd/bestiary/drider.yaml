@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: drider
+name: 蛛化精靈
+nameEn: Drider
+self: 蛛化精靈
+source: srd
+size: large
+type: monstrosity
+alignment: chaotic-evil
+cr: "6"
+ac: 19
+initiative: 4
+hp: { average: 123, dice: 13d10+52 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 16, dex: 19, con: 18, int: 13, wis: 16, cha: 12 }
+skills: { 察覺: 6, 隱匿: 10 }
+senses: { darkvision: 120 }
+passivePerception: 16
+languages: { speaks: [ elvish, undercommon ] }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+  - id: sunlight-sensitivity
+    name: 日光敏感
+    std: sunlight-sensitivity
+  - id: web-walker
+    name: 網行者
+    std: web-walker
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 前肢
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d8+4, type: piercing } ]
+  - id: attack-1
+    name: 毒素爆發
+    attack: { kind: ranged, bonus: 6, range: [ 120 ] }
+    hit: [ { dice: 3d6+3, type: poison } ]
+
+bonusActions:
+  - id: magic-of-the-spider-queen
+    name: 蛛后魔法
+    uses: { recharge: 5 }
+    text: "{self}施放{spell:darkness}、{spell:faerie-fire}或{spell:web}，不需要材料成分，以感知作為施法屬性（法術豁免DC 14）。"

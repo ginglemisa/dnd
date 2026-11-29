@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: merrow
+name: 海食人魔
+nameEn: Merrow
+self: 海食人魔
+source: srd
+size: large
+type: monstrosity
+alignment: chaotic-evil
+cr: "2"
+ac: 13
+initiative: 2
+hp: { average: 45, dice: 6d10+12 }
+speed: { walk: 10, swim: 40 }
+abilities: { str: 18, dex: 15, con: 15, int: 8, wis: 10, cha: 9 }
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ abyssal, primordial-aquan ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1, attack-2 ], count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d4+4, type: piercing } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合結束
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d4+4, type: slashing } ]
+  - id: attack-2
+    name: 魚叉
+    attack: { kind: melee-or-ranged, bonus: 6, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 2d6+4, type: piercing } ]
+    text: 若目標是大型或更小的生物，{self}將目標直線朝自己拉近至多15呎。

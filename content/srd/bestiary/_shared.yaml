@@ -38,6 +38,7 @@ sentences:
   swarm: { text: "{self}可以占據其他生物的空間，反之亦然；{self}能穿過任何足以讓一隻{member}通過的開口。{self}無法恢復生命值，也無法獲得臨時生命值。", params: { member: text } }
   tail-swipe: { text: "{self}進行一次{attack}。", params: { attack: attack } }
   teleport: { text: "{self}傳送至多120呎，到達一個它看得見且未被占據的空間。" }
+  tunneler: { text: "{self}能以挖掘速度的一半挖穿堅硬岩石，並在身後留下直徑10呎的隧道。" }
   undead-fortitude: { text: "若傷害使{self}的生命值降至0，它進行一次體質豁免（DC等於5加上所受的傷害），除非該傷害是光耀傷害或來自重擊。豁免成功時，{self}的生命值改為降至1。" }
   vampire-weakness: { text: "{self}具有下列弱點：" }
   water-breathing: { text: "{self}只能在水下呼吸。" }
@@ -45,5 +46,5 @@ sentences:
   wishes: { text: "{self}有30%的機率知道{spell:wish}法術。若{self}知道這個法術，{self}只能代替非巨靈的生物施放它，而且該生物必須以{self}能理解的方式說出願望。{self}為該生物施放這個法術時，不會承受該法術的任何壓力。{self}施放這個法術三次後，365天內無法再施放。" }
 
 labels:
-  tags: { chromatic: 色彩龍, cleric: 牧師, demon: 惡魔, devil: 魔鬼, dinosaur: 恐龍, druid: 德魯伊, genie: 巨靈, goblinoid: 哥布林類, metallic: 金屬龍, wizard: 法師 }
+  tags: { chromatic: 色彩龍, cleric: 牧師, demon: 惡魔, devil: 魔鬼, dinosaur: 恐龍, druid: 德魯伊, genie: 巨靈, goblinoid: 哥布林類, lycanthrope: 獸化人, metallic: 金屬龍, titan: 泰坦, wizard: 法師 }
   languages: { common: 通用語, gnoll: 豺狼人語, primordial-aquan: 原初語（水族語）, primordial-auran: 原初語（風族語）, primordial-ignan: 原初語（火族語）, primordial-terran: 原初語（土族語）, sahuagin: 沙華魚人語 }

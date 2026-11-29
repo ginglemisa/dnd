@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: werewolf
+name: 狼人
+nameEn: Werewolf
+self: 狼人
+source: srd
+size: [ medium, small ]
+type: monstrosity
+tags: [ lycanthrope ]
+alignment: chaotic-evil
+cr: "3"
+ac: 15
+initiative: 4
+hp: { average: 71, dice: 11d8+22 }
+speed: { walk: 30, forms: [ { mode: walk, feet: 40, forms: [ wolf ] } ] }
+abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 11, cha: 10 }
+skills: { 察覺: 4, 隱匿: 4 }
+gear: [ 長弓 ]
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ common ], note: 狼形態時無法說話 }
+forms: { wolf: 狼, hybrid: 混種, humanoid: 人型 }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-1, attack-2 ], count: 2 } ]
+    text: 它可以用一次{entry:attack-0}取代其中一次攻擊。
+  - id: attack-0
+    name: 咬擊
+    forms: [ wolf, hybrid ]
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d8+3, type: piercing } ]
+    text: 若目標是人型生物，它承受以下效果。_體質豁免：_ DC 12。_失敗：_ 目標受到詛咒。若受詛咒的目標生命值降至0，它會改為變成由DM控制的{creature:werewolf}，生命值為10。_成功：_ 目標在24小時內免疫這個狼人的詛咒。
+  - id: attack-1
+    name: 抓擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: slashing } ]
+  - id: attack-2
+    name: 長弓
+    forms: [ humanoid, hybrid ]
+    attack: { kind: ranged, bonus: 4, range: [ 150, 600 ] }
+    hit: [ { dice: 2d8+2, type: piercing } ]
+
+bonusActions:
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成大型的狼人混種或中型的狼，或恢復為其真實的人型生物形態。除了體型之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"

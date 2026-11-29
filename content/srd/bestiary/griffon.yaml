@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: griffon
+name: 獅鷲
+nameEn: Griffon
+self: 獅鷲
+source: srd
+size: large
+type: monstrosity
+alignment: unaligned
+cr: "2"
+ac: 12
+initiative: 2
+hp: { average: 59, dice: 7d10+21 }
+speed: { walk: 30, fly: 80 }
+abilities: { str: 18, dex: 15, con: 16, int: 2, wis: 13, cha: 8 }
+skills: { 察覺: 5 }
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d8+4, type: piercing } ]
+    text: 若目標是中型或更小的生物，目標被{self}的兩隻前爪擒抱，陷入{cond:grappled}狀態（掙脫DC 14）。

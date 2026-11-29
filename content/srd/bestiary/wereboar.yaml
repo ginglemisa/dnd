@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: wereboar
+name: 野豬人
+nameEn: Wereboar
+self: 野豬人
+source: srd
+size: [ medium, small ]
+type: monstrosity
+tags: [ lycanthrope ]
+alignment: neutral-evil
+cr: "4"
+ac: 15
+initiative: 2
+hp: { average: 97, dice: 15d8+30 }
+speed: { walk: 30, forms: [ { mode: walk, feet: 40, forms: [ boar ] } ] }
+abilities: { str: 17, dex: 10, con: 15, int: 10, wis: 11, cha: 8 }
+skills: { 察覺: 2 }
+gear: [ { name: 標槍, count: 6 } ]
+passivePerception: 12
+languages: { speaks: [ common ], note: 野豬形態時無法說話 }
+forms: { boar: 野豬, hybrid: 混種, humanoid: 人型 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-1, attack-2 ], count: 2 } ]
+    text: 它可以用一次{entry:attack-0}攻擊取代其中一次攻擊。
+  - id: attack-0
+    name: 獠牙
+    forms: [ boar, hybrid ]
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d8+3, type: piercing } ]
+    text: 若目標是人型生物，它承受以下效果。_體質豁免：_ DC 12。_失敗：_ 目標受到詛咒。若受詛咒的目標生命值降至0，它會改為變成由DM控制的{creature:wereboar}，生命值為10。_成功：_ 目標在24小時內免疫這個野豬人的詛咒。
+  - id: attack-1
+    name: 標槍
+    forms: [ humanoid, hybrid ]
+    attack: { kind: melee-or-ranged, bonus: 5, reach: 5, range: [ 30, 120 ] }
+    hit: [ { dice: 3d6+3, type: piercing } ]
+  - id: attack-2
+    name: 長牙
+    forms: [ boar, hybrid ]
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: piercing } ]
+    text: 若目標是中型或更小的生物，且{self}在命中前剛直線朝它移動至少20呎，目標額外受到{dice:2d6 piercing}，並陷入{cond:prone}狀態。
+
+bonusActions:
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成中型的野豬人混種或小型的野豬，或恢復為其真實的人型生物形態。除了體型之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"
