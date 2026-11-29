@@ -101,9 +101,17 @@
   }
   const damageList = (ctx, list) => (list || []).map((item, index) => `${index ? "外加" : ""}${damageItem(ctx, item)}`).join("");
 
-  // 中文句：代入 {self}、{spell:id}、{spell:id@環}、{dice:骰式 類型}、{cond:key}、{creature:id}、{entry:id} 與共用句的參數。
+  // 中文句：代入 {self}、{spell:id}、{spell:id@環}、{dice:骰式 類型}、{cond:key}、{creature:id}、{entry:id} 與共用句的參數；
+  // _斜體_、**粗體** 照 SRD 版的寫法（結構表達不了的「_第一次失敗：_」這類小標）。
+  // 記號先換成佔位（生物 id 有底線），排好斜體、粗體再換回代入的結果。
   function fill(ctx, text, params = {}, paramKinds = {}) {
-    const html = escapeHtml(text).replace(/\{([a-z]+)(?::([^{}]*))?\}/g, (whole, name, arg) => {
+    const tokens = [];
+    const marked = escapeHtml(text).replace(/\{[a-z]+(?::[^{}]*)?\}/g, token => `\u0000${tokens.push(token) - 1}\u0000`)
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/_([^_]+)_/g, "<em>$1</em>");
+    return marked.replace(/\u0000(\d+)\u0000/g, (_, index) => fillToken(ctx, tokens[Number(index)], params, paramKinds));
+  }
+  function fillToken(ctx, token, params, paramKinds) {
+    return token.replace(/^\{([a-z]+)(?::([^{}]*))?\}$/, (whole, name, arg) => {
       if (name === "self" && arg === undefined) return ctx.self;
       if (name === "spell") {
         const match = String(arg || "").match(/^([a-z0-9-]+)(?:@(\d))?$/);
@@ -123,17 +131,22 @@
       }
       return problem(ctx, `沒有代入的記號「${whole}」`);
     });
-    return html;
   }
 
-  const usesText = uses => {
+  const usesPart = uses => {
     if (!uses) return "";
-    if (uses.recharge) return `（充能${uses.recharge === 6 ? "6" : `${uses.recharge}–6`}）`;
-    if (uses.rest) return uses.rest === "short" ? "（短休或長休後恢復）" : "（長休後恢復）";
-    if (uses.perDay) return `（每天${uses.each ? "各" : ""}${uses.perDay}次${uses.lair ? `，在巢穴中為每天${uses.each ? "各" : ""}${uses.lair}次` : ""}）`;
+    if (uses.recharge) return `充能${uses.recharge === 6 ? "6" : `${uses.recharge}–6`}`;
+    if (uses.rest) return uses.rest === "short" ? "短休或長休後恢復" : "長休後恢復";
+    if (uses.perDay) return `每天${uses.each ? "各" : ""}${uses.perDay}次${uses.lair ? `，在巢穴中為每天${uses.each ? "各" : ""}${uses.lair}次` : ""}`;
     return "";
   };
-  const formsText = (ctx, forms) => forms?.length ? `（只限${forms.map(form => escapeHtml(formLabel(ctx, form))).join("或")}形態）` : "";
+  const formsPart = (ctx, forms) => forms?.length ? `只限${forms.map(form => escapeHtml(formLabel(ctx, form))).join("或")}形態` : "";
+  const formsText = (ctx, forms) => forms?.length ? `（${formsPart(ctx, forms)}）` : "";
+  // 名稱後的括號：「（每天1次；需要靈魂袋）」「（只限熊或混種形態）」。
+  const suffixText = (ctx, entry) => {
+    const parts = [usesPart(entry.uses), entry.requires ? fill(ctx, entry.requires) : "", formsPart(ctx, entry.forms)].filter(Boolean);
+    return parts.length ? `（${parts.join("；")}）` : "";
+  };
   const formLabel = (ctx, form) => hasOwn(ctx.creature.forms, form) ? ctx.creature.forms[form] : problem(ctx, `形態「${form}」不在 forms`);
 
   // 「若目標是中型或更小的生物，目標陷入擒抱狀態（掙脫DC 12）」。
@@ -154,13 +167,17 @@
     if (entry.hitText) text += `${text ? "，" : ""}${fill(ctx, entry.hitText)}`;
     return text ? `${text}。` : "";
   }
+  const hasHit = entry => Boolean(entry.hit || entry.hitAlt || entry.hitText || entry.onHit);
 
   function attackText(ctx, entry) {
     const attack = entry.attack;
     const where = [attack.reach ? `觸及${attack.reach}呎` : "", attack.range ? `射程${attack.range.join("/")}呎` : ""].filter(Boolean).join("或");
     const advantage = attack.advantage ? `（${fill(ctx, attack.advantage)}）` : "";
     const onHit = entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "";
-    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。<em>命中：</em> ${hitText(ctx, entry)}${onHit}`;
+    const hit = hasHit(entry) ? `<em>命中：</em> ${hitText(ctx, entry)}${onHit}` : "";
+    const miss = entry.miss ? `<em>未命中：</em> ${fill(ctx, entry.miss)}` : "";
+    const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${fill(ctx, entry.hitOrMiss)}` : "";
+    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。${hit}${miss}${either}`;
   }
 
   function areaText(ctx, area) {
@@ -237,7 +254,7 @@
 
   function entryBody(ctx, entry) {
     const parts = [];
-    if (entry.requires) parts.push(`${fill(ctx, entry.requires)}。`);
+    if (entry.lead) parts.push(fill(ctx, entry.lead));
     if (entry.std) parts.push(sharedText(ctx, entry));
     if (entry.multiattack) parts.push(multiattackText(ctx, entry.multiattack));
     if (entry.attack) parts.push(attackText(ctx, entry));
@@ -251,7 +268,7 @@
     if (!parts.length) problem(ctx, `條目「${entry.id}」沒有內容`);
     return parts.join("");
   }
-  const entryHtml = (ctx, entry) => `<p><strong><em>${escapeHtml(entry.name)}${usesText(entry.uses)}${formsText(ctx, entry.forms)}。</em></strong> ${entryBody(ctx, entry)}</p>`;
+  const entryHtml = (ctx, entry) => `<p><strong><em>${escapeHtml(entry.name)}${suffixText(ctx, entry)}。</em></strong> ${entryBody(ctx, entry)}</p>`;
 
   // ── 頭部 ──
   function typeLine(ctx) {
@@ -317,7 +334,8 @@
     const xp = xpOf(creature);
     if (xp === undefined) problem(ctx, `不認得的 CR「${creature.cr}」`);
     const cr = `${escapeHtml(creature.cr)}（XP ${thousands(xp)}${creature.xpLair ? `，在巢穴中為${thousands(creature.xpLair)}` : ""}；PB +${proficiencyBonus(creature.cr)}）`;
-    const gear = (creature.gear || []).map(name => `<button type="button" class="bestiary-link" data-bestiary-gear="${escapeHtml(name)}">${escapeHtml(name)}</button>`).join("、");
+    const gear = (creature.gear || []).map(item => typeof item === "string" ? { name: item } : item)
+      .map(item => `<button type="button" class="bestiary-link" data-bestiary-gear="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>${item.count ? `（${item.count}）` : ""}`).join("、");
     const notes = creature.defenseNotes || {};
     const immunities = [defenseText(ctx, creature.damageImmunities, "", "damage"), defenseText(ctx, creature.conditionImmunities, "", "condition"), notes.immunities ? fill(ctx, notes.immunities) : ""].filter(Boolean).join("；");
     const sections = SECTIONS.filter(([key]) => creature[key]?.length)
@@ -359,22 +377,29 @@
     const ctx = createContext(creature, shared);
     const damage = item => ({ type: `${damageLabel(ctx, item.type)}傷害`, expression: item.dice || "", fixed: item.dice ? averageOf(item.dice) : item.fixed });
     const conditional = entry => (entry.hitAlt || []).flatMap(alt => alt.damage.map(item => ({ name: HIT_ALT_LABEL[alt.when] || alt.when, expression: item.dice || String(item.fixed) })));
+    // 跑團按鈕的說明：攻擊只留傷害以外的效果（狀態、未命中、接在後面的句子），其他條目是整段。
     const extraText = entry => {
-      const rest = { ...entry, attack: undefined, hit: undefined, hitAlt: undefined };
-      const body = [rest.onHit?.length ? `${conditionEffects(ctx, rest.onHit)}。` : "", rest.hitText ? fill(ctx, rest.hitText) : ""].join("");
-      if (entry.attack) return plain(body);
-      return plain(entryBody(ctx, rest));
+      if (!entry.attack) return plain(entryBody(ctx, entry));
+      const rest = { ...entry, attack: undefined, hit: undefined, hitAlt: undefined, hitText: undefined, onHit: undefined, miss: undefined, hitOrMiss: undefined };
+      const hasRest = ["lead", "std", "save", "cast", "text", "oncePerTurn"].some(key => rest[key]);
+      return plain([
+        entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "",
+        entry.hitText ? `${fill(ctx, entry.hitText)}。` : "",
+        entry.miss ? `未命中：${fill(ctx, entry.miss)}` : "",
+        entry.hitOrMiss ? `命中或未命中：${fill(ctx, entry.hitOrMiss)}` : "",
+        hasRest ? entryBody(ctx, rest) : ""
+      ].join(""));
     };
     const sections = [...SECTIONS.slice(1).flatMap(([key]) => (creature[key] || []).map(entry => ({ entry, mode: MODE[key] }))),
       ...(creature.legendary?.actions || []).map(entry => ({ entry, mode: "legendary" }))];
     const statLines = [
-      ...(creature.traits || []).map(entry => `${entry.name}${usesText(entry.uses)}：${plain(entryBody(ctx, entry))}`),
+      ...(creature.traits || []).map(entry => `${entry.name}${plain(suffixText(ctx, entry))}：${plain(entryBody(ctx, entry))}`),
       ...[["抗性", defenseText(ctx, creature.damageResistances, creature.defenseNotes?.resistances, "damage")],
         ["易傷", defenseText(ctx, creature.damageVulnerabilities, creature.defenseNotes?.vulnerabilities, "damage")],
         ["免疫", [defenseText(ctx, creature.damageImmunities, "", "damage"), defenseText(ctx, creature.conditionImmunities, creature.defenseNotes?.immunities, "condition")].filter(Boolean).join("；")]]
         .filter(([, text]) => text).map(([title, text]) => `${title}：${plain(text)}`),
       `語言：${plain(languageText(ctx))}`,
-      ...(creature.gear?.length ? [`裝備：${creature.gear.join("、")}`] : [])
+      ...(creature.gear?.length ? [`裝備：${creature.gear.map(item => typeof item === "string" ? item : `${item.name}${item.count ? `（${item.count}）` : ""}`).join("、")}`] : [])
     ];
     const speeds = Object.fromEntries(Object.keys(SPEED_NAME).filter(mode => creature.speed?.[mode] !== undefined).map(mode => [SPEED_NAME[mode], creature.speed[mode]]));
     return {
@@ -387,7 +412,7 @@
       savingThrows: Object.entries(creature.saves || {}).map(([key, value]) => `${ABILITY[key]}${signed(value).replace("−", "-")}`).join("、") || "—",
       senses: plain(sensesText(ctx)).replace(/[，；]/g, "、"),
       traits: statLines.join("\n") || "—",
-      attacks: sections.map(({ entry }) => `${entry.name}${usesText(entry.uses)}：${plain(entryBody(ctx, entry))}`).join("\n"),
+      attacks: sections.map(({ entry }) => `${entry.name}${plain(suffixText(ctx, entry))}：${plain(entryBody(ctx, entry))}`).join("\n"),
       cr: creature.cr,
       abilities: { ...creature.abilities },
       ...(creature.saves ? { saves: { ...creature.saves } } : {}),
@@ -473,6 +498,11 @@
       return creature ? tabletopView(creature) : null;
     },
     checkCreature,
+    // 一條條目的 HTML（M3 翻譯工具的待翻清單用來附上產生的前半句）；沒有這個條目時 null。
+    renderEntry(creature, entryId) {
+      const ctx = createContext(creature);
+      return ctx.entries.has(entryId) ? entryHtml(ctx, ctx.entries.get(entryId)) : null;
+    },
     xpOf,
     proficiencyBonus,
     averageOf,

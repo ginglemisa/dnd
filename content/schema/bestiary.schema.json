@@ -8,7 +8,7 @@
   "required": ["id", "name", "nameEn", "self", "source", "size", "type", "alignment", "cr", "ac", "initiative", "hp", "speed", "abilities", "passivePerception", "languages"],
   "definitions": {
     "line": { "type": "string", "minLength": 1, "pattern": "^[^\\n]+$" },
-    "text": { "type": "string", "minLength": 1, "description": "中文句；可用 {self}、{spell:id}、{spell:id@環}、{dice:骰式 類型}、{cond:狀態}、{creature:id}、{entry:條目 id}。" },
+    "text": { "type": "string", "minLength": 1, "description": "中文句；可用 {self}、{spell:id}、{spell:id@環}、{dice:骰式 類型}、{cond:狀態}、{creature:id}、{entry:條目 id}，以及 _斜體_、**粗體**。" },
     "feet": { "type": "integer", "minimum": 0 },
     "dice": { "type": "string", "pattern": "^\\d+d(?:4|6|8|10|12|20|100)(?:[+-]\\d+)?$" },
     "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
@@ -137,7 +137,8 @@
         "name": { "$ref": "#/definitions/line" },
         "uses": { "$ref": "#/definitions/uses" },
         "forms": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" }, "description": "只限某形態（頂層 forms 的 key）。" },
-        "requires": { "$ref": "#/definitions/text", "description": "前提（「需要魔法繩」），放在句子最前面。" },
+        "requires": { "$ref": "#/definitions/text", "description": "前提（「需要魔法繩」），寫在名稱後的括號裡。" },
+        "lead": { "$ref": "#/definitions/text", "description": "機制句之前的中文（「巨人朝90呎內一個它看得見的點投擲巨石。」）。" },
         "oncePerTurn": { "type": "boolean", "description": "「{self}在它下個回合開始前不能再使用這個動作。」" },
         "std": { "$ref": "#/definitions/key", "description": "共用句 ID（_shared.yaml 的 sentences）。" },
         "params": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "description": "共用句的參數：entry 類寫條目 ID，text 類寫中文。" },
@@ -171,6 +172,8 @@
         },
         "hitText": { "$ref": "#/definitions/text", "description": "命中傷害後面接的中文（逗號接在同一句）。" },
         "onHit": { "$ref": "#/definitions/conditionEffects" },
+        "miss": { "$ref": "#/definitions/text", "description": "「_未命中：_」後面的中文。" },
+        "hitOrMiss": { "$ref": "#/definitions/text", "description": "「_命中或未命中：_」後面的中文。" },
         "save": { "$ref": "#/definitions/save" },
         "spellcasting": {
           "type": "object",
@@ -350,7 +353,18 @@
       "description": "少數結構表達不了的防禦附註（接在清單後面，以「；」分隔）。",
       "properties": { "resistances": { "$ref": "#/definitions/text" }, "vulnerabilities": { "$ref": "#/definitions/text" }, "immunities": { "$ref": "#/definitions/text" } }
     },
-    "gear": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/line" }, "description": "網站裝備品名（物品欄目錄的名稱）。" },
+    "gear": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "網站裝備品名；有數量時寫 { name, count }（「標槍（4）」）。",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/definitions/line" },
+          { "type": "object", "additionalProperties": false, "required": ["name", "count"], "properties": { "name": { "$ref": "#/definitions/line" }, "count": { "type": "integer", "minimum": 2 } } }
+        ]
+      }
+    },
     "senses": {
       "type": "object",
       "additionalProperties": false,

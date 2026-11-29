@@ -12,7 +12,7 @@ const BESTIARY_DIR = path.join(CONTENT_DIR, "srd", "bestiary");
 const SHARED_FILE = path.join(BESTIARY_DIR, "_shared.yaml");
 const ENTRY_SECTIONS = Object.freeze(["traits", "actions", "bonusActions", "reactions"]);
 // 中文欄位（翻譯的部分）：沒有 TODO、沒有沒翻的英文。
-const TEXT_KEYS = new Set(["name", "self", "text", "until", "trigger", "response", "note", "targetText", "failureText", "successText", "either", "hitText", "requires", "advantage"]);
+const TEXT_KEYS = new Set(["name", "self", "text", "until", "trigger", "response", "note", "targetText", "failureText", "successText", "either", "hitText", "requires", "advantage", "lead", "miss", "hitOrMiss"]);
 
 const crNumber = cr => String(cr).includes("/") ? String(cr).split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
 
@@ -48,7 +48,7 @@ function checkTexts(value, where, errors, key = "") {
     if (reason) errors.push(`${where}：${reason}：${value}`);
     return;
   }
-  if (Array.isArray(value)) return value.forEach((item, index) => checkTexts(item, `${where}[${index}]`, errors, key));
+  if (Array.isArray(value)) return value.forEach((item, index) => checkTexts(item, `${where}[${index}]`, errors, item && typeof item === "object" ? "" : key));
   if (value && typeof value === "object") {
     for (const [child, item] of Object.entries(value)) {
       // forms、defenseNotes、senseNotes 的值都是中文；params 只有 text 類是中文（在 checkCreature 檢查）。
@@ -80,7 +80,7 @@ function checkCreature(creature, where, context, errors) {
   Object.keys(creature.skills || {}).filter(skill => !skills[skill]).forEach(skill => errors.push(`${where}：skills 的「${skill}」不是網站的技能名稱`));
   Object.keys(creature.saves || {}).filter(ability => creature.saves[ability] === Math.floor((creature.abilities[ability] - 10) / 2)).forEach(ability => errors.push(`${where}：saves.${ability} 和調整值相同，不用寫`));
   (creature.conditionImmunities || []).filter(key => !conditions[key]).forEach(key => errors.push(`${where}：conditionImmunities 的「${key}」不是 condition.js 的狀態 key`));
-  (creature.gear || []).filter(name => !gearNames.has(name)).forEach(name => errors.push(`${where}：gear 的「${name}」不是網站的裝備品名`));
+  (creature.gear || []).map(item => typeof item === "string" ? item : item.name).filter(name => !gearNames.has(name)).forEach(name => errors.push(`${where}：gear 的「${name}」不是網站的裝備品名`));
   const forms = new Set(Object.keys(creature.forms || {}));
   (creature.speed.forms || []).flatMap(item => item.forms).filter(form => !forms.has(form)).forEach(form => errors.push(`${where}：speed.forms 的形態「${form}」不在 forms`));
   if (creature.speed.forms?.length && !creature.forms) errors.push(`${where}：speed.forms 需要頂層 forms`);
@@ -94,8 +94,10 @@ function checkCreature(creature, where, context, errors) {
     const at = `${where} ${section} ${entry.id}`;
     if (entry.attack ? entry.id !== `attack-${attackIndex++}` : /^attack-/.test(entry.id)) errors.push(`${at}：有攻擊檢定的條目依序為 attack-0、attack-1…，其他條目不可用 attack- 開頭`);
     if (entry.multiattack && entry.id !== "multi") errors.push(`${at}：多重攻擊的 ID 是 multi`);
-    if (entry.attack && !entry.hit && !entry.hitText && !entry.onHit) errors.push(`${at}：攻擊要有 hit、hitText 或 onHit`);
-    if (!entry.attack && (entry.hit || entry.hitAlt || entry.hitText || entry.onHit)) errors.push(`${at}：hit、hitAlt、hitText、onHit 只用於有 attack 的條目`);
+    const hitFields = ["hit", "hitAlt", "hitText", "onHit", "miss", "hitOrMiss"].filter(key => entry[key]);
+    if (entry.attack && !hitFields.length && !entry.text) errors.push(`${at}：攻擊要有命中效果（hit、hitText、onHit、miss、hitOrMiss）或 text`);
+    if (!entry.attack && hitFields.length) errors.push(`${at}：${hitFields.join("、")} 只用於有 attack 的條目`);
+    if (entry.hitAlt && !entry.hit) errors.push(`${at}：hitAlt 需要 hit`);
     if (entry.response && entry.save) errors.push(`${at}：反應的回應是豁免時寫 save，不寫 response`);
     if ((entry.trigger || entry.response) && section !== "reactions") errors.push(`${at}：trigger、response 只用於反應`);
     if (entry.trigger && !entry.response && !entry.save) errors.push(`${at}：有 trigger 的反應要寫 response 或 save`);
