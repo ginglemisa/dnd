@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ogre
+name: 食人魔
+nameEn: Ogre
+self: 食人魔
+source: srd
+size: large
+type: giant
+alignment: chaotic-evil
+cr: "2"
+ac: 11
+initiative: -1
+hp: { average: 68, dice: 8d10+24 }
+speed: { walk: 40 }
+abilities: { str: 19, dex: 8, con: 16, int: 5, wis: 7, cha: 7 }
+gear: [ 巨棒, { name: 標槍, count: 3 } ]
+senses: { darkvision: 60 }
+passivePerception: 8
+languages: { speaks: [ common, giant ] }
+
+actions:
+  - id: attack-0
+    name: 巨棒
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d8+4, type: bludgeoning } ]
+  - id: attack-1
+    name: 標槍
+    attack: { kind: melee-or-ranged, bonus: 6, reach: 5, range: [ 30, 120 ] }
+    hit: [ { dice: 2d6+4, type: piercing } ]

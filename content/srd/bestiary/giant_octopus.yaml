@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_octopus
+name: 巨章魚
+nameEn: Giant Octopus
+self: 章魚
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "1"
+ac: 11
+initiative: 1
+hp: { average: 45, dice: 7d10+7 }
+speed: { walk: 10, swim: 60 }
+abilities: { str: 17, dex: 13, con: 13, int: 5, wis: 10, cha: 4 }
+skills: { 察覺: 4, 隱匿: 5 }
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { none: true }
+
+traits:
+  - id: water-breathing
+    name: 水下呼吸
+    text: "{self}只能在水下呼吸。它在水外能憋氣1小時。"
+
+actions:
+  - id: attack-0
+    name: 觸手
+    attack: { kind: melee, bonus: 5, reach: 10 }
+    hit: [ { dice: 2d6+3, type: bludgeoning } ]
+    text: 若目標是中型或更小的生物，目標被全部八條觸手擒抱，陷入{cond:grappled}狀態（掙脫DC 13）。在{cond:grappled}期間，目標陷入{cond:restrained}狀態。
+
+reactions:
+  - id: ink
+    name: 墨雲
+    uses: { perDay: 1 }
+    trigger: "{self}在水下時受到傷害"
+    response: "{self}釋放墨汁，填滿以自身為中心的一個10呎立方體，然後移動至多其游泳速度。這個立方體重度遮蔽1分鐘，或直到強烈水流或類似效果將墨汁沖散為止。"

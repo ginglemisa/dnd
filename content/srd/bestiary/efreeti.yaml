@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: efreeti
+name: 火巨靈
+nameEn: Efreeti
+self: 火巨靈
+source: srd
+size: large
+type: elemental
+tags: [ genie ]
+alignment: neutral
+cr: "11"
+ac: 17
+initiative: 1
+hp: { average: 212, dice: 17d10+119 }
+speed: { walk: 40, fly: 60, hover: true }
+abilities: { str: 22, dex: 12, con: 24, int: 16, wis: 15, cha: 19 }
+saves: { wis: 6, cha: 8 }
+damageImmunities: [ fire ]
+senses: { darkvision: 120 }
+passivePerception: 12
+languages: { speaks: [ primordial-ignan ] }
+
+traits:
+  - id: elemental-restoration
+    name: 元素重生
+    text: 若{self}在火元素位面以外死亡，它的身體會化為灰燼消散；它會在1d4天後獲得新的身體，在火元素位面的某處以全部生命值復活。
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: wishes
+    name: 願望
+    std: wishes
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 熾熱之刃
+    attack: { kind: melee, bonus: 10, reach: 5 }
+    hit: [ { dice: 2d6+6, type: slashing }, { dice: 2d12, type: fire } ]
+  - id: attack-1
+    name: 投擲火焰
+    attack: { kind: ranged, bonus: 8, range: [ 120 ] }
+    hit: [ { dice: 7d6, type: fire } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 16
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, elementalism ] }
+        - use: { perDay: 1, each: true }
+          spells: [ gaseous-form, invisibility, major-image, plane-shift, tongues, { id: wall-of-fire, level: 7 } ]

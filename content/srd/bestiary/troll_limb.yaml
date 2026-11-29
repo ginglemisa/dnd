@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: troll_limb
+name: 巨魔斷肢
+nameEn: Troll Limb
+self: 斷肢
+source: srd
+size: small
+type: giant
+alignment: chaotic-evil
+cr: 1/2
+ac: 13
+initiative: 1
+hp: { average: 14, dice: 4d6 }
+speed: { walk: 20 }
+abilities: { str: 18, dex: 12, con: 10, int: 1, wis: 9, cha: 1 }
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { none: true }
+
+traits:
+  - id: regeneration
+    name: 再生
+    text: "{self}在它的每個回合開始時恢復5點生命值。若{self}受到強酸或火焰傷害，這項特性在它的下個回合不會運作。{self}只有在回合開始時生命值為0且沒有再生時才會死亡。"
+  - id: troll-spawn
+    name: 巨魔新生
+    text: "{self}不可思議地擁有和完整巨魔相同的感官。若{self}沒有在24小時內被摧毀，擲1d12：擲出12時，它變成一隻{creature:troll}；否則它會枯萎消逝。"
+
+actions:
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d4+4, type: slashing } ]

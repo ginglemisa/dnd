@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: commoner
+name: 平民
+nameEn: Commoner
+self: 平民
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "0"
+ac: 10
+initiative: 0
+hp: { average: 4, dice: 1d8 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }
+gear: [ 短棒 ]
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+traits:
+  - id: training
+    name: 訓練
+    text: "{self}具有一項由DM選擇的技能熟練，使用這項技能進行屬性檢定時具有優勢。"
+
+actions:
+  - id: attack-0
+    name: 短棒
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { dice: 1d4, type: bludgeoning } ]

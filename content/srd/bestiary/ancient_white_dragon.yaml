@@ -1,0 +1,72 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ancient_white_dragon
+name: 遠古白龍
+nameEn: Ancient White Dragon
+self: 龍
+source: srd
+size: gargantuan
+type: dragon
+tags: [ chromatic ]
+alignment: chaotic-evil
+cr: "20"
+xpLair: 33000
+ac: 20
+initiative: 12
+hp: { average: 333, dice: 18d20+144 }
+speed: { walk: 40, burrow: 40, fly: 80, swim: 40 }
+abilities: { str: 26, dex: 10, con: 26, int: 10, wis: 13, cha: 18 }
+saves: { dex: 6, wis: 7 }
+skills: { 察覺: 13, 隱匿: 6 }
+damageImmunities: [ cold ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 23
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: ice-walk
+    name: 冰上行走
+    std: ice-walk
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4, lair: 5 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 14, reach: 15 }
+    hit: [ { dice: 2d8+8, type: slashing }, { dice: 2d6, type: cold } ]
+  - id: cold-breath
+    name: 冷凍吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 22
+      area: { shape: cone, size: 90 }
+      failure: [ { dice: 14d8, type: cold } ]
+      success: half
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: freezing-burst
+      name: 冰凍爆發
+      oncePerTurn: true
+      save:
+        ability: con
+        dc: 20
+        area: { shape: sphere, size: 30, within: 120, see: true }
+        failure: [ { dice: 4d6, type: cold } ]
+        failureText: 目標的速度變為0，直到目標的下個回合結束
+    - id: frightful-presence
+      name: 駭人威儀
+      oncePerTurn: true
+      text: "{self}施放{spell:fear}，不需要材料成分，以魅力作為施法屬性（法術豁免DC 18）。"
+    - id: pounce
+      name: 撲擊
+      std: pounce
+      params: { attack: attack-0 }

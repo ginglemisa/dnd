@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: dust_mephit
+name: 塵土小妖
+nameEn: Dust Mephit
+self: 小妖
+source: srd
+size: small
+type: elemental
+alignment: neutral-evil
+cr: 1/2
+ac: 12
+initiative: 2
+hp: { average: 17, dice: 5d6 }
+speed: { walk: 30, fly: 30 }
+abilities: { str: 5, dex: 14, con: 10, int: 9, wis: 11, cha: 10 }
+skills: { 察覺: 2, 隱匿: 4 }
+damageVulnerabilities: [ fire ]
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 12
+languages: { speaks: [ primordial-auran, primordial-terran ] }
+
+traits:
+  - id: death-burst
+    name: 死亡爆裂
+    lead: "{self}死亡時會爆炸。"
+    save:
+      ability: dex
+      dc: 10
+      area: { shape: emanation, size: 5 }
+      failure: [ { dice: 2d4, type: bludgeoning } ]
+      success: half
+
+actions:
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: slashing } ]
+  - id: blinding-breath
+    name: 致盲吐息
+    uses: { recharge: 6 }
+    save:
+      ability: dex
+      dc: 10
+      area: { shape: cone, size: 15 }
+      onFail: [ { condition: blinded, until: "{self}的下個回合結束" } ]
+  - id: sleep
+    name: 睡眠術
+    uses: { perDay: 1 }
+    text: "{self}施放{spell:sleep}，不需要任何法術成分，以魅力作為施法屬性（法術豁免DC 10）。"

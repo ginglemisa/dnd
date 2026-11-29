@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: air_elemental
+name: 風元素
+nameEn: Air Elemental
+self: 風元素
+source: srd
+size: large
+type: elemental
+alignment: neutral
+cr: "5"
+ac: 15
+initiative: 5
+hp: { average: 90, dice: 12d10+24 }
+speed: { walk: 10, fly: 90, hover: true }
+abilities: { str: 14, dex: 20, con: 14, int: 6, wis: 10, cha: 6 }
+damageResistances: [ bludgeoning, lightning, piercing, slashing ]
+damageImmunities: [ poison, thunder ]
+conditionImmunities: [ exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ primordial-auran ] }
+
+traits:
+  - id: air-form
+    name: 風之軀
+    text: "{self}能進入其他生物的空間並停留在那裡。它能穿過最窄1吋寬的空間，且不需為此額外花費移動力。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 雷鳴猛擊
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 2d8+5, type: thunder } ]
+  - id: whirlwind
+    name: 旋風
+    uses: { recharge: 4 }
+    save:
+      ability: str
+      dc: 13
+      targetText: 目標為{self}空間中的一個中型或更小的生物
+      failure: [ { dice: 4d10+2, type: thunder } ]
+      failureText: 目標被直線推離{self}至多20呎，並陷入{cond:prone}狀態
+      success: half

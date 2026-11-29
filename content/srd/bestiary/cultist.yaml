@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: cultist
+name: 邪教徒
+nameEn: Cultist
+self: 邪教徒
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: 1/8
+ac: 12
+initiative: 1
+hp: { average: 9, dice: 2d8 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 12, con: 10, int: 10, wis: 11, cha: 10 }
+saves: { wis: 2 }
+skills: { 欺瞞: 2, 宗教: 2 }
+gear: [ 皮甲, 鐮刀 ]
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+actions:
+  - id: attack-0
+    name: 儀式鐮刀
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d4+1, type: slashing }, { fixed: 1, type: necrotic } ]

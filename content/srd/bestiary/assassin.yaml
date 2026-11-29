@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: assassin
+name: 刺客
+nameEn: Assassin
+self: 刺客
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "8"
+ac: 16
+initiative: 10
+hp: { average: 97, dice: 15d8+30 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 18, con: 14, int: 16, wis: 11, cha: 10 }
+saves: { dex: 7, int: 6 }
+skills: { 體操: 7, 察覺: 6, 隱匿: 10 }
+damageResistances: [ poison ]
+gear: [ 輕弩, 短劍, 鑲釘皮甲 ]
+passivePerception: 16
+languages: { speaks: [ common, thieves-cant ] }
+
+traits:
+  - id: evasion
+    name: 反射閃避
+    text: 當{self}受到某個效果影響，而這個效果允許它用敏捷豁免把傷害減為一半時，{self}改為在豁免成功時不受傷害，豁免失敗時只受一半傷害。{self}陷入{cond:incapacitated}狀態時，無法使用這項特性。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 短劍
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 1d6+4, type: piercing }, { dice: 5d6, type: poison } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合開始
+  - id: attack-1
+    name: 輕弩
+    attack: { kind: ranged, bonus: 7, range: [ 80, 320 ] }
+    hit: [ { dice: 1d8+4, type: piercing }, { dice: 6d6, type: poison } ]
+
+bonusActions:
+  - id: cunning-action
+    name: 靈巧動作
+    std: cunning-action

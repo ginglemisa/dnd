@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_bronze_dragon
+name: 青年青銅龍
+nameEn: Young Bronze Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ metallic ]
+alignment: lawful-good
+cr: "8"
+ac: 17
+initiative: 3
+hp: { average: 142, dice: 15d10+60 }
+speed: { walk: 40, fly: 80, swim: 40 }
+abilities: { str: 21, dex: 10, con: 19, int: 14, wis: 13, cha: 17 }
+saves: { dex: 3, wis: 4 }
+skills: { 洞悉: 4, 察覺: 7, 隱匿: 3 }
+damageImmunities: [ lightning ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 17
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:repulsion-breath}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 2d10+5, type: slashing } ]
+  - id: lightning-breath
+    name: 閃電吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 15
+      area: { shape: line, size: 60, width: 5 }
+      failure: [ { dice: 9d10, type: lightning } ]
+      success: half
+  - id: repulsion-breath
+    name: 推斥吐息
+    save:
+      ability: str
+      dc: 15
+      area: { shape: cone, size: 30 }
+      failureText: 目標被直線推離{self}至多40呎，並陷入{cond:prone}狀態

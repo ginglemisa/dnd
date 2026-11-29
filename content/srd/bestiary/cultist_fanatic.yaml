@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: cultist_fanatic
+name: 狂熱邪教徒
+nameEn: Cultist Fanatic
+self: 邪教徒
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "2"
+ac: 13
+initiative: 2
+hp: { average: 44, dice: 8d8+8 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 14, con: 12, int: 10, wis: 14, cha: 13 }
+saves: { wis: 4 }
+skills: { 欺瞞: 3, 遊說: 3, 宗教: 2 }
+gear: [ 聖徽, 皮甲 ]
+passivePerception: 12
+languages: { speaks: [ common ] }
+
+actions:
+  - id: attack-0
+    name: 魔契之刃
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d8+2, type: slashing }, { dice: 2d6, type: necrotic } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: wis
+      dc: 12
+      attack: 4
+      lists:
+        - { use: at-will, spells: [ light, thaumaturgy ] }
+        - { use: { perDay: 2 }, spells: [ command ] }
+        - { use: { perDay: 1 }, spells: [ hold-person ] }
+
+bonusActions:
+  - id: spiritual-weapon
+    name: 靈體武器
+    uses: { perDay: 2 }
+    text: "{self}施放{spell:spiritual-weapon}，使用與「{entry:spellcasting}」相同的施法屬性。"

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: noble
+name: 貴族
+nameEn: Noble
+self: 貴族
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: 1/8
+ac: 15
+initiative: 1
+hp: { average: 9, dice: 2d8 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 12, con: 11, int: 12, wis: 14, cha: 16 }
+skills: { 欺瞞: 5, 洞悉: 4, 遊說: 5 }
+gear: [ 胸甲, 刺劍 ]
+passivePerception: 12
+languages: { speaks: [ common ], plusAny: 2 }
+
+actions:
+  - id: attack-0
+    name: 刺劍
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d8+1, type: piercing } ]
+
+reactions:
+  - id: parry
+    name: 招架
+    trigger: "{self}手持武器時被近戰攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加2，可能因此使攻擊未命中。"

@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: red_dragon_wyrmling
+name: 幼雛紅龍
+nameEn: Red Dragon Wyrmling
+self: 龍
+source: srd
+size: medium
+type: dragon
+tags: [ chromatic ]
+alignment: chaotic-evil
+cr: "4"
+ac: 17
+initiative: 2
+hp: { average: 75, dice: 10d8+30 }
+speed: { walk: 30, climb: 30, fly: 60 }
+abilities: { str: 19, dex: 10, con: 17, int: 12, wis: 11, cha: 15 }
+saves: { dex: 2, wis: 2 }
+skills: { 察覺: 4, 隱匿: 2 }
+damageImmunities: [ fire ]
+senses: { blindsight: 10, darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d10+4, type: slashing }, { dice: 1d6, type: fire } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 13
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 7d6, type: fire } ]
+      success: half

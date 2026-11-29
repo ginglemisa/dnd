@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: swarm_of_piranhas
+name: 食人魚集群
+nameEn: Swarm of Piranhas
+self: 集群
+source: srd
+size: medium
+swarm: tiny
+type: beast
+alignment: unaligned
+cr: "1"
+ac: 13
+initiative: 3
+hp: { average: 28, dice: 8d8-8 }
+speed: { walk: 5, swim: 40 }
+abilities: { str: 13, dex: 16, con: 9, int: 1, wis: 7, cha: 2 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+conditionImmunities: [ charmed, frightened, grappled, paralyzed, petrified, prone, restrained, stunned ]
+senses: { darkvision: 60 }
+passivePerception: 8
+languages: { none: true }
+
+traits:
+  - id: swarm
+    name: 集群
+    std: swarm
+    params: { member: 微型食人魚 }
+  - id: water-breathing
+    name: 水下呼吸
+    std: water-breathing
+
+actions:
+  - id: attack-0
+    name: 啃咬
+    attack: { kind: melee, bonus: 5, reach: 5, advantage: 若目標的生命值未滿則具有優勢 }
+    hit: [ { dice: 2d4+3, type: piercing } ]
+    hitAlt: [ { when: bloodied-self, mode: instead, damage: [ { dice: 1d4+3, type: piercing } ] } ]

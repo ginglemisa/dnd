@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: mammoth
+name: 猛獁象
+nameEn: Mammoth
+self: 猛獁象
+source: srd
+size: huge
+type: beast
+alignment: unaligned
+cr: "6"
+ac: 13
+initiative: 2
+hp: { average: 126, dice: 11d12+55 }
+speed: { walk: 50 }
+abilities: { str: 24, dex: 9, con: 21, int: 3, wis: 11, cha: 6 }
+saves: { str: 10, con: 8 }
+passivePerception: 10
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 獠牙
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 2d10+7, type: piercing } ]
+    text: 若目標是巨型或更小的生物，且{self}在命中前剛直線朝它移動至少20呎，目標陷入{cond:prone}狀態。
+
+bonusActions:
+  - id: trample
+    name: 踐踏
+    save:
+      ability: dex
+      dc: 18
+      targetText: 目標為5呎內一個陷入{cond:prone}狀態的生物
+      failure: [ { dice: 4d10+7, type: bludgeoning } ]
+      success: half

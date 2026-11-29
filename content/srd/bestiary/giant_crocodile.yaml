@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_crocodile
+name: 巨鱷
+nameEn: Giant Crocodile
+self: 鱷魚
+source: srd
+size: huge
+type: beast
+alignment: unaligned
+cr: "5"
+ac: 14
+initiative: -1
+hp: { average: 85, dice: 9d12+27 }
+speed: { walk: 30, swim: 50 }
+abilities: { str: 21, dex: 9, con: 17, int: 2, wis: 10, cha: 7 }
+skills: { 隱匿: 5 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: hold-breath
+    name: 憋氣
+    std: hold-breath
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 8, reach: 5 }
+    hit: [ { dice: 3d10+5, type: piercing } ]
+    onHit: [ { condition: grappled, maxSize: large, escapeDc: 15 } ]
+    text: 在{cond:grappled}期間，目標陷入{cond:restrained}狀態，且不能成為{self}的{entry:attack-1}目標。
+  - id: attack-1
+    name: 尾擊
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 3d8+5, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: large } ]

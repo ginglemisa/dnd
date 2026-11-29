@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: tyrannosaurus_rex
+name: 暴龍
+nameEn: Tyrannosaurus Rex
+self: 暴龍
+source: srd
+size: huge
+type: beast
+tags: [ dinosaur ]
+alignment: unaligned
+cr: "8"
+ac: 13
+initiative: 3
+hp: { average: 136, dice: 13d12+52 }
+speed: { walk: 50 }
+abilities: { str: 25, dex: 10, con: 19, int: 2, wis: 12, cha: 9 }
+saves: { str: 10, wis: 4 }
+skills: { 察覺: 4 }
+passivePerception: 14
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 4d12+7, type: piercing } ]
+    onHit: [ { condition: grappled, maxSize: large, escapeDc: 17 } ]
+    text: 在{cond:grappled}期間，目標陷入{cond:restrained}狀態，且不能成為{self}的{entry:attack-1}目標。
+  - id: attack-1
+    name: 尾擊
+    attack: { kind: melee, bonus: 10, reach: 15 }
+    hit: [ { dice: 4d8+7, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: huge } ]

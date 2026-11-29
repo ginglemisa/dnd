@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: steam_mephit
+name: 蒸氣小妖
+nameEn: Steam Mephit
+self: 小妖
+source: srd
+size: small
+type: elemental
+alignment: neutral-evil
+cr: 1/4
+ac: 10
+initiative: 0
+hp: { average: 17, dice: 5d6 }
+speed: { walk: 30, fly: 30 }
+abilities: { str: 5, dex: 11, con: 10, int: 11, wis: 10, cha: 12 }
+skills: { 隱匿: 2 }
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ primordial-aquan, primordial-ignan ] }
+
+traits:
+  - id: blurred-form
+    name: 模糊之軀
+    text: 對{self}進行的攻擊檢定具有劣勢，除非它陷入{cond:incapacitated}狀態。
+  - id: death-burst
+    name: 死亡爆裂
+    lead: "{self}死亡時會爆炸。"
+    save:
+      ability: dex
+      dc: 10
+      area: { shape: emanation, size: 5 }
+      failure: [ { dice: 2d4, type: fire } ]
+      success: half
+
+actions:
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { dice: 1d4, type: slashing }, { dice: 1d4, type: fire } ]
+  - id: steam-breath
+    name: 蒸氣吐息
+    uses: { recharge: 6 }
+    save:
+      ability: con
+      dc: 10
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 2d4, type: fire } ]
+      failureText: 目標的速度減少10呎，直到{self}的下個回合結束
+      success: half
+      either: 身處水下不會讓目標對這次火焰傷害具有抗性

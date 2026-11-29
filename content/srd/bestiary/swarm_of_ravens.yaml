@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: swarm_of_ravens
+name: 渡鴉集群
+nameEn: Swarm of Ravens
+self: 集群
+source: srd
+size: medium
+swarm: tiny
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 12
+initiative: 2
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 10, fly: 50 }
+abilities: { str: 6, dex: 14, con: 12, int: 5, wis: 12, cha: 6 }
+skills: { 察覺: 5 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+conditionImmunities: [ charmed, frightened, grappled, paralyzed, petrified, prone, restrained, stunned ]
+passivePerception: 15
+languages: { none: true }
+
+traits:
+  - id: swarm
+    name: 集群
+    std: swarm
+    params: { member: 微型渡鴉 }
+
+actions:
+  - id: attack-0
+    name: 啄擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing } ]
+    hitAlt: [ { when: bloodied-self, mode: instead, damage: [ { dice: 1d4, type: piercing } ] } ]
+  - id: cacophony
+    name: 刺耳噪音
+    uses: { recharge: 6 }
+    save:
+      ability: wis
+      dc: 10
+      targetText: 目標為{self}空間內的一個生物
+      onFail: [ { condition: deafened, until: "{self}的下個回合開始" } ]
+      failureText: 在{cond:deafened}期間，目標的屬性檢定與攻擊檢定也具有劣勢

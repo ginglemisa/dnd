@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: plesiosaurus
+name: 蛇頸龍
+nameEn: Plesiosaurus
+self: 蛇頸龍
+source: srd
+size: large
+type: beast
+tags: [ dinosaur ]
+alignment: unaligned
+cr: "2"
+ac: 13
+initiative: 2
+hp: { average: 68, dice: 8d10+24 }
+speed: { walk: 20, swim: 40 }
+abilities: { str: 18, dex: 15, con: 16, int: 2, wis: 12, cha: 5 }
+skills: { 察覺: 3, 隱匿: 4 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: hold-breath
+    name: 憋氣
+    std: hold-breath
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 2d6+4, type: piercing } ]

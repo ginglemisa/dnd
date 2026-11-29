@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: green_dragon_wyrmling
+name: 幼雛綠龍
+nameEn: Green Dragon Wyrmling
+self: 龍
+source: srd
+size: medium
+type: dragon
+tags: [ chromatic ]
+alignment: lawful-evil
+cr: "2"
+ac: 17
+initiative: 3
+hp: { average: 38, dice: 7d8+7 }
+speed: { walk: 30, fly: 60, swim: 30 }
+abilities: { str: 15, dex: 12, con: 13, int: 14, wis: 11, cha: 13 }
+saves: { dex: 3, wis: 2 }
+skills: { 察覺: 4, 隱匿: 3 }
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { blindsight: 10, darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ draconic ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d10+2, type: slashing }, { dice: 1d6, type: poison } ]
+  - id: poison-breath
+    name: 毒素吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 11
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 6d6, type: poison } ]
+      success: half

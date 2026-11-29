@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: copper_dragon_wyrmling
+name: 幼雛赤銅龍
+nameEn: Copper Dragon Wyrmling
+self: 幼龍
+source: srd
+size: medium
+type: dragon
+tags: [ metallic ]
+alignment: chaotic-good
+cr: "1"
+ac: 16
+initiative: 3
+hp: { average: 22, dice: 4d8+4 }
+speed: { walk: 30, climb: 30, fly: 60 }
+abilities: { str: 15, dex: 12, con: 13, int: 14, wis: 11, cha: 13 }
+saves: { dex: 3, wis: 2 }
+skills: { 察覺: 4, 隱匿: 3 }
+damageImmunities: [ acid ]
+senses: { blindsight: 10, darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ draconic ] }
+
+actions:
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d10+2, type: slashing } ]
+  - id: acid-breath
+    name: 強酸吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 11
+      area: { shape: line, size: 20, width: 5 }
+      failure: [ { dice: 4d8, type: acid } ]
+      success: half
+  - id: slowing-breath
+    name: 緩速吐息
+    save:
+      ability: con
+      dc: 11
+      area: { shape: cone, size: 15 }
+      failureText: 目標無法採取反應動作，速度減半，而且在自己的回合只能採取一個動作或一個附贈動作，不能兩者都採取。這個效果持續到它的下個回合結束

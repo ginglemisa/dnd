@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: tough
+name: 打手
+nameEn: Tough
+self: 打手
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: 1/2
+ac: 12
+initiative: 1
+hp: { average: 32, dice: 5d8+10 }
+speed: { walk: 30 }
+abilities: { str: 15, dex: 12, con: 14, int: 10, wis: 10, cha: 11 }
+gear: [ 重弩, 皮甲, 硬頭錘 ]
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 硬頭錘
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: bludgeoning } ]
+  - id: attack-1
+    name: 重弩
+    attack: { kind: ranged, bonus: 3, range: [ 100, 400 ] }
+    hit: [ { dice: 1d10+1, type: piercing } ]

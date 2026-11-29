@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: guard
+name: 守衛
+nameEn: Guard
+self: 守衛
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: 1/8
+ac: 16
+initiative: 1
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 30 }
+abilities: { str: 13, dex: 12, con: 12, int: 10, wis: 11, cha: 10 }
+skills: { 察覺: 2 }
+gear: [ 半身鎖甲, 盾牌, 短矛 ]
+passivePerception: 12
+languages: { speaks: [ common ] }
+
+actions:
+  - id: attack-0
+    name: 短矛
+    attack: { kind: melee-or-ranged, bonus: 3, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 1d6+1, type: piercing } ]

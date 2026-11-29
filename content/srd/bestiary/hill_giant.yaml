@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hill_giant
+name: 山丘巨人
+nameEn: Hill Giant
+self: 巨人
+source: srd
+size: huge
+type: giant
+alignment: chaotic-evil
+cr: "5"
+ac: 13
+initiative: 2
+hp: { average: 105, dice: 10d12+40 }
+speed: { walk: 40 }
+abilities: { str: 21, dex: 8, con: 19, int: 5, wis: 9, cha: 6 }
+skills: { 察覺: 2 }
+passivePerception: 12
+languages: { speaks: [ giant ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 樹幹巨棒
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 3d8+5, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: large } ]
+  - id: attack-1
+    name: 拋擲穢物
+    attack: { kind: ranged, bonus: 8, range: [ 60, 240 ] }
+    hit: [ { dice: 2d10+5, type: bludgeoning } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到它的下個回合結束

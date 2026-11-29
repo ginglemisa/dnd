@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: blue_dragon_wyrmling
+name: 幼雛藍龍
+nameEn: Blue Dragon Wyrmling
+self: 龍
+source: srd
+size: medium
+type: dragon
+tags: [ chromatic ]
+alignment: lawful-evil
+cr: "3"
+ac: 17
+initiative: 2
+hp: { average: 65, dice: 10d8+20 }
+speed: { walk: 30, burrow: 15, fly: 60 }
+abilities: { str: 17, dex: 10, con: 15, int: 12, wis: 11, cha: 15 }
+saves: { dex: 2, wis: 2 }
+skills: { 察覺: 4, 隱匿: 2 }
+damageImmunities: [ lightning ]
+senses: { blindsight: 10, darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d10+3, type: slashing }, { dice: 1d6, type: lightning } ]
+  - id: lightning-breath
+    name: 閃電吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 12
+      area: { shape: line, size: 30, width: 5 }
+      failure: [ { dice: 6d6, type: lightning } ]
+      success: half

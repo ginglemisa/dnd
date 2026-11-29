@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_brass_dragon
+name: 青年黃銅龍
+nameEn: Young Brass Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ metallic ]
+alignment: chaotic-good
+cr: "6"
+ac: 17
+initiative: 3
+hp: { average: 110, dice: 13d10+39 }
+speed: { walk: 40, burrow: 20, fly: 80 }
+abilities: { str: 19, dex: 10, con: 17, int: 12, wis: 11, cha: 15 }
+saves: { dex: 3, wis: 3 }
+skills: { 察覺: 6, 遊說: 5, 隱匿: 3 }
+damageImmunities: [ fire ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 16
+languages: { speaks: [ common, draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:sleep-breath}取代其中兩次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d10+4, type: slashing } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 14
+      area: { shape: line, size: 40, width: 5 }
+      failure: [ { dice: 11d6, type: fire } ]
+      success: half
+  - id: sleep-breath
+    name: 睡眠吐息
+    save:
+      ability: con
+      dc: 14
+      area: { shape: cone, size: 30 }
+      onFail: [ { condition: incapacitated, until: 它的下個回合結束，屆時重複這次豁免 } ]
+    text: _第二次失敗：_ 目標陷入{cond:unconscious}狀態1分鐘。若目標受到傷害，或其5呎內的一個生物採取一個動作喚醒它，這個效果就對目標結束。

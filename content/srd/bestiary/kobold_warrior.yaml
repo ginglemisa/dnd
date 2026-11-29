@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: kobold_warrior
+name: 狗頭人戰士
+nameEn: Kobold Warrior
+self: 狗頭人
+source: srd
+size: small
+type: dragon
+alignment: neutral
+cr: 1/8
+ac: 14
+initiative: 2
+hp: { average: 7, dice: 3d6-3 }
+speed: { walk: 30 }
+abilities: { str: 7, dex: 15, con: 9, int: 8, wis: 7, cha: 8 }
+gear: [ { name: 匕首, count: 3 } ]
+senses: { darkvision: 60 }
+passivePerception: 8
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+  - id: sunlight-sensitivity
+    name: 日光敏感
+    std: sunlight-sensitivity
+
+actions:
+  - id: attack-0
+    name: 匕首
+    attack: { kind: melee-or-ranged, bonus: 4, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 1d4+2, type: piercing } ]
