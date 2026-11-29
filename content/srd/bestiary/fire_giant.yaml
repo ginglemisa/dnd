@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: fire_giant
+name: 火巨人
+nameEn: Fire Giant
+self: 巨人
+source: srd
+size: huge
+type: giant
+alignment: lawful-evil
+cr: "9"
+ac: 18
+initiative: 3
+hp: { average: 162, dice: 13d12+78 }
+speed: { walk: 30 }
+abilities: { str: 25, dex: 9, con: 23, int: 10, wis: 14, cha: 13 }
+saves: { dex: 3, con: 10, cha: 5 }
+skills: { 運動: 11, 察覺: 6 }
+damageImmunities: [ fire ]
+passivePerception: 16
+languages: { speaks: [ giant ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 火焰劍
+    attack: { kind: melee, bonus: 11, reach: 10 }
+    hit: [ { dice: 4d6+7, type: slashing }, { dice: 3d6, type: fire } ]
+  - id: attack-1
+    name: 擲錘
+    attack: { kind: ranged, bonus: 11, range: [ 60, 240 ] }
+    hit: [ { dice: 3d10+7, type: bludgeoning }, { dice: 1d8, type: fire } ]
+    hitText: 且目標被直線推離{self}至多15呎，並在它的下個回合結束前進行的下一次攻擊檢定具有劣勢

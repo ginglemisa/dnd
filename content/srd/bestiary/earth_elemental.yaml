@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: earth_elemental
+name: 土元素
+nameEn: Earth Elemental
+self: 土元素
+source: srd
+size: large
+type: elemental
+alignment: neutral
+cr: "5"
+ac: 17
+initiative: -1
+hp: { average: 147, dice: 14d10+70 }
+speed: { walk: 30, burrow: 30 }
+abilities: { str: 20, dex: 8, con: 20, int: 5, wis: 10, cha: 5 }
+damageVulnerabilities: [ thunder ]
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, paralyzed, petrified, poisoned, unconscious ]
+senses: { darkvision: 60, tremorsense: 60 }
+passivePerception: 10
+languages: { speaks: [ primordial-terran ] }
+
+traits:
+  - id: earth-glide
+    name: 穿土潛行
+    std: earth-glide
+  - id: siege-monster
+    name: 攻城巨獸
+    std: siege-monster
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 猛擊
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 2d8+5, type: bludgeoning } ]
+  - id: attack-1
+    name: 岩石投射
+    attack: { kind: ranged, bonus: 8, range: [ 60 ] }
+    hit: [ { dice: 1d6+5, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: large } ]

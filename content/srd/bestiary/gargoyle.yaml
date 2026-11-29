@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: gargoyle
+name: 石像鬼
+nameEn: Gargoyle
+self: 石像鬼
+source: srd
+size: medium
+type: elemental
+alignment: chaotic-evil
+cr: "2"
+ac: 15
+initiative: 2
+hp: { average: 67, dice: 9d8+27 }
+speed: { walk: 30, fly: 60 }
+abilities: { str: 15, dex: 11, con: 16, int: 6, wis: 11, cha: 7 }
+skills: { 隱匿: 4 }
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, petrified, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ primordial-terran ] }
+
+traits:
+  - id: flyby
+    name: 飛掠
+    std: flyby
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d4+2, type: slashing } ]

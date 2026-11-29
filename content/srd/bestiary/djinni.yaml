@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: djinni
+name: 風巨靈
+nameEn: Djinni
+self: 風巨靈
+source: srd
+size: large
+type: elemental
+tags: [ genie ]
+alignment: neutral
+cr: "11"
+ac: 17
+initiative: 2
+hp: { average: 218, dice: 19d10+114 }
+speed: { walk: 30, fly: 90, hover: true }
+abilities: { str: 21, dex: 15, con: 22, int: 15, wis: 16, cha: 20 }
+saves: { dex: 6, wis: 7 }
+damageImmunities: [ lightning, thunder ]
+senses: { darkvision: 120 }
+passivePerception: 13
+languages: { speaks: [ primordial-auran ] }
+
+traits:
+  - id: elemental-restoration
+    name: 元素重生
+    text: 若{self}在風元素位面以外死亡，它的身體會化為霧氣消散；它會在1d4天後獲得新的身體，在風元素位面的某處以全部生命值復活。
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: wishes
+    name: 願望
+    std: wishes
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 風暴之刃
+    attack: { kind: melee, bonus: 9, reach: 5 }
+    hit: [ { dice: 2d6+5, type: slashing }, { dice: 2d6, type: lightning } ]
+  - id: attack-1
+    name: 風暴箭
+    attack: { kind: ranged, bonus: 9, range: [ 120 ] }
+    hit: [ { dice: 3d8, type: thunder } ]
+    onHit: [ { condition: prone, maxSize: large } ]
+  - id: create-whirlwind
+    name: 創造旋風
+    lead: |-
+      {self}在120呎內一個它看得見的點召喚一道旋風，旋風填滿以該點為中心、半徑20呎、高60呎的圓柱形，持續到{self}對它的專注結束為止。{self}可以在它的每個回合開始時將旋風移動至多20呎。
+      每當旋風進入一個生物的空間，或有生物進入旋風時，該生物受到下列效果影響。
+    save:
+      ability: str
+      dc: 17
+      targetText: （每個生物每回合只會進行一次這個豁免；{self}不受影響）
+      failureText: 目標在旋風中時陷入{cond:restrained}狀態，並隨旋風移動。陷入{cond:restrained}狀態的目標在它的每個回合開始時受到{dice:6d6 thunder}，並在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 17
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-evil-and-good, detect-magic ] }
+        - use: { perDay: 2, each: true }
+          spells: [ { id: create-food-and-water, note: 可以造酒代替水 }, tongues, wind-walk ]
+        - use: { perDay: 1, each: true }
+          spells: [ creation, gaseous-form, invisibility, major-image, plane-shift ]

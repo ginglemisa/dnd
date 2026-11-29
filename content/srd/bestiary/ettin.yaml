@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ettin
+name: 雙頭巨人
+nameEn: Ettin
+self: 雙頭巨人
+source: srd
+size: large
+type: giant
+alignment: chaotic-evil
+cr: "4"
+ac: 12
+initiative: -1
+hp: { average: 85, dice: 10d10+30 }
+speed: { walk: 40 }
+abilities: { str: 21, dex: 8, con: 17, int: 6, wis: 10, cha: 8 }
+skills: { 察覺: 4 }
+conditionImmunities: [ blinded, charmed, deafened, frightened, stunned, unconscious ]
+gear: [ 戰斧, 釘頭錘 ]
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ giant ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 戰斧
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d8+5, type: slashing } ]
+    onHit: [ { condition: prone, maxSize: large } ]
+  - id: attack-1
+    name: 釘頭錘
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d8+5, type: piercing } ]
+    hitText: 且目標在它的下個回合結束前進行的下一次攻擊檢定具有劣勢

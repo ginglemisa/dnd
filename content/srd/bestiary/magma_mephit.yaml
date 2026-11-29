@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: magma_mephit
+name: 岩漿小妖
+nameEn: Magma Mephit
+self: 小妖
+source: srd
+size: small
+type: elemental
+alignment: neutral-evil
+cr: 1/2
+ac: 11
+initiative: 1
+hp: { average: 18, dice: 4d6+4 }
+speed: { walk: 30, fly: 30 }
+abilities: { str: 8, dex: 12, con: 12, int: 7, wis: 10, cha: 10 }
+skills: { 隱匿: 3 }
+damageVulnerabilities: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ primordial-ignan, primordial-terran ] }
+
+traits:
+  - id: death-burst
+    name: 死亡爆裂
+    lead: "{self}死亡時會爆炸。"
+    save:
+      ability: dex
+      dc: 11
+      area: { shape: emanation, size: 5 }
+      failure: [ { dice: 2d6, type: fire } ]
+      success: half
+
+actions:
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d4+1, type: slashing }, { dice: 1d6, type: fire } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 6 }
+    save:
+      ability: dex
+      dc: 11
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 2d6, type: fire } ]
+      success: half

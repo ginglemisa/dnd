@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ice_mephit
+name: 寒冰小妖
+nameEn: Ice Mephit
+self: 小妖
+source: srd
+size: small
+type: elemental
+alignment: neutral-evil
+cr: 1/2
+ac: 11
+initiative: 1
+hp: { average: 21, dice: 6d6 }
+speed: { walk: 30, fly: 30 }
+abilities: { str: 7, dex: 13, con: 10, int: 9, wis: 11, cha: 12 }
+skills: { 察覺: 2, 隱匿: 3 }
+damageVulnerabilities: [ fire ]
+damageImmunities: [ cold, poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 12
+languages: { speaks: [ primordial-aquan, primordial-auran ] }
+
+traits:
+  - id: death-burst
+    name: 死亡爆裂
+    lead: "{self}死亡時會爆炸。"
+    save:
+      ability: con
+      dc: 10
+      area: { shape: emanation, size: 5 }
+      failure: [ { dice: 2d4, type: cold } ]
+      success: half
+
+actions:
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d4+1, type: slashing }, { dice: 1d4, type: cold } ]
+  - id: fog-cloud
+    name: 雲霧術
+    uses: { perDay: 1 }
+    text: "{self}施放{spell:fog-cloud}，不需要任何法術成分，以魅力作為施法屬性。"
+  - id: frost-breath
+    name: 霜凍吐息
+    uses: { recharge: 6 }
+    save:
+      ability: con
+      dc: 10
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 3d4, type: cold } ]
+      success: half

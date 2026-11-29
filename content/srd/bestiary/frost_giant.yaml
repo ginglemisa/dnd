@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: frost_giant
+name: 霜巨人
+nameEn: Frost Giant
+self: 巨人
+source: srd
+size: huge
+type: giant
+alignment: neutral-evil
+cr: "8"
+ac: 15
+initiative: 2
+hp: { average: 149, dice: 13d12+65 }
+speed: { walk: 40 }
+abilities: { str: 23, dex: 9, con: 21, int: 9, wis: 10, cha: 12 }
+saves: { con: 8, wis: 3, cha: 4 }
+skills: { 運動: 9, 察覺: 3 }
+damageImmunities: [ cold ]
+passivePerception: 13
+languages: { speaks: [ giant ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 霜斧
+    attack: { kind: melee, bonus: 9, reach: 10 }
+    hit: [ { dice: 2d12+6, type: slashing }, { dice: 2d8, type: cold } ]
+  - id: attack-1
+    name: 巨弓
+    attack: { kind: ranged, bonus: 9, range: [ 150, 600 ] }
+    hit: [ { dice: 2d10+6, type: piercing }, { dice: 2d6, type: cold } ]
+    hitText: 且目標的速度減少10呎，直到它的下個回合結束
+
+bonusActions:
+  - id: war-cry
+    name: 戰吼
+    uses: { recharge: 5 }
+    text: "{self}或它選擇的一個能看見或聽見它的生物獲得16（2d10 + 5）點臨時生命值，且直到{self}的下個回合開始，攻擊檢定都具有優勢。"

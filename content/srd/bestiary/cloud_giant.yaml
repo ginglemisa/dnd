@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: cloud_giant
+name: 雲巨人
+nameEn: Cloud Giant
+self: 巨人
+source: srd
+size: huge
+type: giant
+alignment: neutral
+cr: "9"
+ac: 14
+initiative: 4
+hp: { average: 200, dice: 16d12+96 }
+speed: { walk: 40, fly: 20, hover: true }
+abilities: { str: 27, dex: 10, con: 22, int: 12, wis: 16, cha: 16 }
+saves: { con: 10, wis: 7 }
+skills: { 洞悉: 7, 察覺: 11 }
+passivePerception: 21
+languages: { speaks: [ common, giant ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+    text: 它可以用一次「{entry:spellcasting}」施放{spell:fog-cloud}取代其中一次攻擊。
+  - id: attack-0
+    name: 雷鳴硬頭錘
+    attack: { kind: melee, bonus: 12, reach: 10 }
+    hit: [ { dice: 3d8+8, type: bludgeoning }, { dice: 2d6, type: thunder } ]
+  - id: attack-1
+    name: 雷雲
+    attack: { kind: ranged, bonus: 12, range: [ 240 ] }
+    hit: [ { dice: 3d6+8, type: thunder } ]
+    hitText: 且目標陷入{cond:incapacitated}狀態，直到它的下個回合結束
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 15
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, fog-cloud, light ] }
+        - { use: { perDay: 1, each: true }, spells: [ control-weather, gaseous-form, telekinesis ] }
+
+bonusActions:
+  - id: misty-step
+    name: 迷蹤步
+    text: "{self}施放{spell:misty-step}，使用與「{entry:spellcasting}」相同的施法屬性。"

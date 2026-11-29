@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: storm_giant
+name: 風暴巨人
+nameEn: Storm Giant
+self: 巨人
+source: srd
+size: huge
+type: giant
+alignment: chaotic-good
+cr: "13"
+ac: 16
+initiative: 7
+hp: { average: 230, dice: 20d12+100 }
+speed: { walk: 50, fly: 25, hover: true, swim: 50 }
+abilities: { str: 29, dex: 14, con: 20, int: 16, wis: 20, cha: 18 }
+saves: { str: 14, con: 10, wis: 10, cha: 9 }
+skills: { 奧祕: 8, 運動: 14, 歷史: 8, 察覺: 10 }
+damageResistances: [ cold ]
+damageImmunities: [ lightning, thunder ]
+senses: { darkvision: 120, truesight: 30 }
+passivePerception: 20
+languages: { speaks: [ common, giant ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 風暴之劍
+    attack: { kind: melee, bonus: 14, reach: 10 }
+    hit: [ { dice: 4d6+9, type: slashing }, { dice: 3d8, type: lightning } ]
+  - id: attack-1
+    name: 霹靂
+    attack: { kind: ranged, bonus: 14, range: [ 500 ] }
+    hit: [ { dice: 2d12+9, type: lightning } ]
+    hitText: 且目標陷入{cond:blinded}與{cond:deafened}狀態，直到{self}的下個回合開始
+  - id: lightning-storm
+    name: 閃電風暴
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 18
+      targetText: 以500呎內一個{self}看得見的點為起點、半徑10呎、高40呎的圓柱形內的每個生物
+      failure: [ { dice: 10d10, type: lightning } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: wis
+      dc: 18
+      noComponents: [ M ]
+      lists: [ { use: at-will, spells: [ detect-magic, light ] }, { use: { perDay: 1 }, spells: [ control-weather ] } ]

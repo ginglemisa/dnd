@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: magmin
+name: 熔岩人
+nameEn: Magmin
+self: 熔岩人
+source: srd
+size: small
+type: elemental
+alignment: chaotic-neutral
+cr: 1/2
+ac: 14
+initiative: 2
+hp: { average: 13, dice: 3d6+3 }
+speed: { walk: 30 }
+abilities: { str: 7, dex: 15, con: 12, int: 8, wis: 11, cha: 10 }
+damageImmunities: [ fire ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ primordial-ignan ] }
+
+traits:
+  - id: death-burst
+    name: 死亡爆裂
+    lead: "{self}死亡時會爆炸。"
+    save:
+      ability: dex
+      dc: 11
+      area: { shape: emanation, size: 10 }
+      failure: [ { dice: 2d6, type: fire } ]
+      success: half
+
+actions:
+  - id: attack-0
+    name: 觸擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d4+2, type: fire } ]
+    text: 若目標是生物，或是未被穿戴或攜帶的易燃物體，目標開始燃燒。
+
+bonusActions:
+  - id: ignited-illumination
+    name: 燃燒發光
+    text: "{self}讓自己燃起火焰，或熄滅身上的火焰。燃燒期間，它發出半徑10呎的明亮光照，並在外圍再發出10呎的微光光照。"
