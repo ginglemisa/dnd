@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: mage
+name: 法師
+nameEn: Mage
+self: 法師
+source: srd
+size: [ medium, small ]
+type: humanoid
+tags: [ wizard ]
+alignment: neutral
+cr: "6"
+ac: 15
+initiative: 2
+hp: { average: 81, dice: 18d8 }
+speed: { walk: 30 }
+abilities: { str: 9, dex: 14, con: 11, int: 17, wis: 12, cha: 11 }
+saves: { int: 6, wis: 4 }
+skills: { 奧祕: 6, 歷史: 6, 察覺: 4 }
+gear: [ 魔杖 ]
+passivePerception: 14
+languages: { speaks: [ common ], plusAny: 3 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 奧術爆發
+    attack: { kind: melee-or-ranged, bonus: 6, reach: 5, range: [ 120 ] }
+    hit: [ { dice: 3d8+3, type: force } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: int
+      dc: 14
+      lists:
+        - use: at-will
+          spells: [ detect-magic, light, { id: mage-armor, note: 已計入AC }, mage-hand, prestidigitation ]
+        - use: { perDay: 2, each: true }
+          spells: [ { id: fireball, level: 4 }, invisibility ]
+        - use: { perDay: 1, each: true }
+          spells: [ cone-of-cold, fly ]
+
+bonusActions:
+  - id: misty-step
+    name: 迷蹤步
+    uses: { perDay: 3 }
+    cast: { via: same-ability, spells: [ misty-step ] }
+
+reactions:
+  - id: protective-magic
+    name: 防護魔法
+    uses: { perDay: 3 }
+    cast: { via: same-ability, spells: [ counterspell, shield ], join: or, inResponse: true }

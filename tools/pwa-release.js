@@ -16,6 +16,7 @@ const scriptNames = `
   pwa custom-background user-content background-content.generated class-content.generated
   class-content.private.generated class-srd.generated feat-content.generated magic-item-content.generated
   magic-item-text.generated monster-content.generated monster-srd.generated race-content.generated
+  bestiary-index.generated bestiary bestiary-data.generated
   spell-content.generated spell-srd.generated
   pdf-lib.custom.min fontkit.custom.min pdf-field-map pdf-export
 `.trim().split(/\s+/);

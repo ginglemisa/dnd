@@ -1,5 +1,5 @@
 // npm run build：讀取 content/ 的裝備與工具、魔法物品、怪物、法術、職業、專長、背景與種族內容檔，做格式與跨檔檢查、持久化 ID 基準檔比對，
-// 再由公開內容包產生網站讀取的 tool-content.generated.js、equipment-text.generated.js、equipment-content.generated.js、magic-item-content.generated.js、magic-item-text.generated.js、monster-content.generated.js、spell-content.generated.js、spell-srd.generated.js、class-content.generated.js、class-srd.generated.js、feat-content.generated.js、
+// 再由公開內容包產生網站讀取的 tool-content.generated.js、equipment-text.generated.js、equipment-content.generated.js、magic-item-content.generated.js、magic-item-text.generated.js、monster-content.generated.js、bestiary-index.generated.js、bestiary-data.generated.js、spell-content.generated.js、spell-srd.generated.js、class-content.generated.js、class-srd.generated.js、feat-content.generated.js、
 // background-content.generated.js 與 race-content.generated.js（不提交進 repo）。
 // 本機有私人內容包（content/private）時另寫進 class-content.private.generated.js（同樣不提交），否則該檔為空檔。
 // npm run build -- --stamp-version：上線建置用，一併把 index.html 的快取版本改成各產生檔的雜湊；私人資料檔一律為空檔。
@@ -17,6 +17,9 @@ const { writeEquipmentData } = require("./equipment-content/site-data");
 const { loadMonsters } = require("./monster-content/load");
 const { checkMonsterIdBaseline } = require("./monster-content/id-baseline");
 const { writeMonsterData } = require("./monster-content/site-data");
+const { loadBestiary } = require("./bestiary/load");
+const { checkBestiaryIdBaseline } = require("./bestiary/id-baseline");
+const { writeBestiaryData } = require("./bestiary/site-data");
 const { loadMagicItems } = require("./magic-item-content/load");
 const { checkMagicItemIdBaseline } = require("./magic-item-content/id-baseline");
 const { writeMagicItemData } = require("./magic-item-content/site-data");
@@ -109,6 +112,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   // 法術先載入：種族檢查與產生資料時讀取的法術目錄，用建置中的法術內容（不讀舊的產生檔）。
   const spells = loadSpells();
   useSpellContent(renderSpellSources(spells).source);
+  // 怪物資料庫（content/srd/bestiary）：檢查法術 ID、裝備品名與舊 91 隻的中文名、條目 ID，放在法術與怪物之後。
+  const bestiary = loadBestiary({ oldMonsters: monsters });
   // 魔法物品檢查傷害類型時讀取法術目錄，放在法術之後。
   const magicItems = loadMagicItems();
   const { classes, multiclassRules } = loadContent();
@@ -121,6 +126,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),
     ...checkMonsterIdBaseline(monsters, { update: updateIdBaseline }),
+    ...checkBestiaryIdBaseline(bestiary, { update: updateIdBaseline }),
     ...checkSpellIdBaseline(spells, { update: updateIdBaseline }),
     ...checkIdBaseline(classes, { update: updateIdBaseline }),
     ...checkFeatIdBaseline(feats, { classes, races, backgrounds }, { update: updateIdBaseline }),
@@ -130,6 +136,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   if (idProblems.length) throw new ContentError(`持久化 ID 與基準檔不符：\n- ${idProblems.join("\n- ")}`);
   checkSpellSlotRingsHaveSpells(classes, spells);
   if (updateIdBaseline) log("已更新持久化 ID 基準檔。");
+  bestiary.warnings.forEach(warning => log(`警告：${warning}`));
   // 公開資料只含公開內容包（另外載入一次）；私人內容包（子職、兼職補充）只寫進本機的私人資料檔，
   // 上線建置（--stamp-version）或 --public-only 時私人資料檔為空檔。
   const packs = ["srd", "private"].filter(pack => fs.existsSync(path.join(__dirname, "..", "content", pack)));
@@ -139,6 +146,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeEquipmentData(equipment, { stampIndex: stampVersion }),
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),
     ...writeMonsterData(monsters, { stampIndex: stampVersion }),
+    ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(spells, { stampIndex: stampVersion }),
     ...writeSiteData(publicClasses, { privateClasses, stampIndex: stampVersion }),
     ...writeFeatData(feats, { stampIndex: stampVersion }),
@@ -146,7 +154,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
     ...writeRaceData(races, { stampIndex: stampVersion })
   ];
   const playableCount = [...spells.values()].filter(spell => spell.site).length;
-  log(`內容檢查通過：${playableCount} 個可用法術（另 ${spells.size - playableCount} 個只供查閱）、${classes.size} 個職業、${[...classes.values()].reduce((sum, classDef) => sum + classDef.subclasses.length, 0)} 個子職、${feats.size} 個專長、${backgrounds.size} 個背景、${races.size} 個種族、${monsters.size} 個怪物、${magicItems.items.size} 件魔法物品、${equipment.catalogIds.length} 種物品欄品項（內容包：${packs.join("、")}${multiclassRules ? "，含兼職規則" : ""}）。`);
+  log(`內容檢查通過：${playableCount} 個可用法術（另 ${spells.size - playableCount} 個只供查閱）、${classes.size} 個職業、${[...classes.values()].reduce((sum, classDef) => sum + classDef.subclasses.length, 0)} 個子職、${feats.size} 個專長、${backgrounds.size} 個背景、${races.size} 個種族、${monsters.size} 個怪物、怪物資料庫 ${bestiary.creatures.size} 隻、${magicItems.items.size} 件魔法物品、${equipment.catalogIds.length} 種物品欄品項（內容包：${packs.join("、")}${multiclassRules ? "，含兼職規則" : ""}）。`);
   log(changed.length ? `已更新：${[...new Set(changed)].join("、")}。` : "網站資料沒有變動。");
   return changed;
 }

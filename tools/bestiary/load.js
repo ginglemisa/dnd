@@ -1,0 +1,217 @@
+// 讀取 content/srd/bestiary（怪物資料庫：一隻一檔＋_shared.yaml），做 schema 驗證與跨檔檢查，再用網站的 bestiary.js 把每隻都畫一次。
+// 任何錯誤都丟出 ContentError。現有 91 隻（content/srd/monsters）不讀這裡；同 id 的中文名與條目 ID 和舊檔比對。
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { ROOT, loadSkillAbilities, loadConditionLabels, loadSpellCatalog, loadEquipmentData, loadLanguageOptions, isUserTextName } = require("../content/site-sources");
+const { ContentError } = require("../content/errors");
+const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
+const { siteLabels, loadBestiaryCatalog } = require("./catalog");
+
+const BESTIARY_DIR = path.join(CONTENT_DIR, "srd", "bestiary");
+const SHARED_FILE = path.join(BESTIARY_DIR, "_shared.yaml");
+const ENTRY_SECTIONS = Object.freeze(["traits", "actions", "bonusActions", "reactions"]);
+// 中文欄位（翻譯的部分）：沒有 TODO、沒有沒翻的英文。
+const TEXT_KEYS = new Set(["name", "self", "text", "until", "trigger", "response", "note", "targetText", "failureText", "successText", "either", "hitText", "requires", "advantage"]);
+
+const crNumber = cr => String(cr).includes("/") ? String(cr).split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
+
+// 一隻的所有條目（依資料卡順序：特性、動作、附贈、反應、傳說動作），附上所在區塊。
+function creatureEntries(creature) {
+  return [
+    ...ENTRY_SECTIONS.flatMap(section => (creature[section] || []).map(entry => ({ section, entry }))),
+    ...(creature.legendary?.actions || []).map(entry => ({ section: "legendary", entry }))
+  ];
+}
+
+// 清單用的列（bestiary-index.generated.js）：查詢視窗、異獸之友的篩選讀這裡，不必載入完整資料。
+function indexRow(creature) {
+  return {
+    id: creature.id, name: creature.name, nameEn: creature.nameEn, size: creature.size, type: creature.type,
+    ...(creature.tags ? { tags: creature.tags } : {}), cr: creature.cr, alignment: creature.alignment, int: creature.abilities.int,
+    ...(creature.swarm ? { swarm: creature.swarm } : {}),
+    ...(creature.speed.fly !== undefined ? { fly: true } : {}), ...(creature.speed.swim !== undefined ? { swim: true } : {})
+  };
+}
+const sortRows = rows => rows.sort((a, b) => crNumber(a.cr) - crNumber(b.cr) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+// 中文欄位裡沒翻的部分：TODO、或記號以外連續 3 個以上的小寫英文字母（AC、DC、HP、GM 這類大寫縮寫可以）。
+function untranslated(text) {
+  if (/TODO/.test(text)) return "留有 TODO";
+  const rest = String(text).replace(/\{[^{}]*\}/g, "");
+  return /[a-z]{3,}/.test(rest) ? "有沒翻的英文" : "";
+}
+
+function checkTexts(value, where, errors, key = "") {
+  if (typeof value === "string") {
+    const reason = TEXT_KEYS.has(key) ? untranslated(value) : "";
+    if (reason) errors.push(`${where}：${reason}：${value}`);
+    return;
+  }
+  if (Array.isArray(value)) return value.forEach((item, index) => checkTexts(item, `${where}[${index}]`, errors, key));
+  if (value && typeof value === "object") {
+    for (const [child, item] of Object.entries(value)) {
+      // forms、defenseNotes、senseNotes 的值都是中文；params 只有 text 類是中文（在 checkCreature 檢查）。
+      if (child === "params") continue;
+      const textKey = ["forms", "defenseNotes", "senseNotes"].includes(key) && typeof item === "string" ? "text" : child;
+      checkTexts(item, `${where}.${child}`, errors, textKey);
+    }
+  }
+}
+
+function checkShared(shared, errors) {
+  const { base, rare } = loadLanguageOptions();
+  const siteCodes = new Set([...base, ...rare].map(option => option.value));
+  Object.keys(shared.labels.languages).filter(code => siteCodes.has(code)).forEach(code => errors.push(`content/srd/bestiary/_shared.yaml：labels.languages 的「${code}」是網站語言清單已有的代號，不用另外寫`));
+  checkTexts(shared.sentences, "content/srd/bestiary/_shared.yaml sentences", errors);
+  checkTexts(Object.fromEntries(Object.entries({ ...shared.labels.tags, ...shared.labels.languages }).map(([key, name]) => [key, name])), "content/srd/bestiary/_shared.yaml labels", errors, "forms");
+}
+
+function checkCreature(creature, where, context, errors) {
+  const { labels, skills, conditions, gearNames, spells, shared } = context;
+  if (creature.hp.average !== context.averageOf(creature.hp.dice)) errors.push(`${where}：hp.average 應為 ${context.averageOf(creature.hp.dice)}（${creature.hp.dice} 的平均）`);
+  if (creature.xp !== undefined && creature.cr !== "0") errors.push(`${where}：xp 只用於 CR 0 而 XP 是 0 的生物`);
+  if (creature.lair) errors.push(`${where}：source: srd 的生物不寫 lair（SRD 5.2.1 沒有巢穴動作與區域效應；這個欄位預留給自訂生物）`);
+  if (creature.legendary?.lair && creature.legendary.lair <= creature.legendary.uses) errors.push(`${where}：legendary.lair（巢穴中的次數）應大於 uses`);
+  (creature.tags || []).filter(tag => !labels.tag[tag]).forEach(tag => errors.push(`${where}：tags 的「${tag}」不在 _shared.yaml 的 labels.tags`));
+  const languages = creature.languages;
+  if (languages.none && Object.keys(languages).length > 1) errors.push(`${where}：languages.none 不和其他語言欄位一起寫`);
+  [...(languages.speaks || []), ...(languages.understands || [])].filter(code => !labels.language[code]).forEach(code => errors.push(`${where}：語言代號「${code}」不在網站語言清單，也不在 _shared.yaml 的 labels.languages`));
+  Object.keys(creature.skills || {}).filter(skill => !skills[skill]).forEach(skill => errors.push(`${where}：skills 的「${skill}」不是網站的技能名稱`));
+  Object.keys(creature.saves || {}).filter(ability => creature.saves[ability] === Math.floor((creature.abilities[ability] - 10) / 2)).forEach(ability => errors.push(`${where}：saves.${ability} 和調整值相同，不用寫`));
+  (creature.conditionImmunities || []).filter(key => !conditions[key]).forEach(key => errors.push(`${where}：conditionImmunities 的「${key}」不是 condition.js 的狀態 key`));
+  (creature.gear || []).filter(name => !gearNames.has(name)).forEach(name => errors.push(`${where}：gear 的「${name}」不是網站的裝備品名`));
+  const forms = new Set(Object.keys(creature.forms || {}));
+  (creature.speed.forms || []).flatMap(item => item.forms).filter(form => !forms.has(form)).forEach(form => errors.push(`${where}：speed.forms 的形態「${form}」不在 forms`));
+  if (creature.speed.forms?.length && !creature.forms) errors.push(`${where}：speed.forms 需要頂層 forms`);
+
+  // 條目：ID 不重複；有攻擊檢定的依序 attack-0、attack-1…（特性、動作、附贈、反應、傳說動作的順序），其他不用 attack- 開頭；多重攻擊是 multi。
+  const entries = creatureEntries(creature);
+  const ids = entries.map(({ entry }) => entry.id);
+  ids.filter((id, index) => ids.indexOf(id) !== index).forEach(id => errors.push(`${where}：條目 ID「${id}」重複`));
+  let attackIndex = 0;
+  for (const { section, entry } of entries) {
+    const at = `${where} ${section} ${entry.id}`;
+    if (entry.attack ? entry.id !== `attack-${attackIndex++}` : /^attack-/.test(entry.id)) errors.push(`${at}：有攻擊檢定的條目依序為 attack-0、attack-1…，其他條目不可用 attack- 開頭`);
+    if (entry.multiattack && entry.id !== "multi") errors.push(`${at}：多重攻擊的 ID 是 multi`);
+    if (entry.attack && !entry.hit && !entry.hitText && !entry.onHit) errors.push(`${at}：攻擊要有 hit、hitText 或 onHit`);
+    if (!entry.attack && (entry.hit || entry.hitAlt || entry.hitText || entry.onHit)) errors.push(`${at}：hit、hitAlt、hitText、onHit 只用於有 attack 的條目`);
+    if (entry.response && entry.save) errors.push(`${at}：反應的回應是豁免時寫 save，不寫 response`);
+    if ((entry.trigger || entry.response) && section !== "reactions") errors.push(`${at}：trigger、response 只用於反應`);
+    if (entry.trigger && !entry.response && !entry.save) errors.push(`${at}：有 trigger 的反應要寫 response 或 save`);
+    if (entry.params && !entry.std) errors.push(`${at}：params 只用於共用句（std）`);
+    (entry.forms || []).filter(form => !forms.has(form)).forEach(form => errors.push(`${at}：forms 的「${form}」不在頂層 forms`));
+    const uses = entry.uses;
+    if (uses && [uses.recharge, uses.perDay, uses.rest].filter(value => value !== undefined).length !== 1) errors.push(`${at}：uses 的 recharge、perDay、rest 擇一`);
+    if (uses && (uses.each || uses.lair) && !uses.perDay) errors.push(`${at}：uses.each、uses.lair 只用於 perDay`);
+    const save = entry.save;
+    if (save && [save.area, save.target, save.targetText].filter(Boolean).length !== 1) errors.push(`${at}：save 的 area、target、targetText 擇一`);
+    if (save?.success === "half" && !save.failure) errors.push(`${at}：success: half 需要 failure 傷害`);
+    if (save?.area?.shape === "line" && !save.area.width) errors.push(`${at}：線形範圍要寫 width`);
+    if (save?.area?.shape === "cylinder" && !save.area.height) errors.push(`${at}：柱形範圍要寫 height`);
+    [...(entry.hit || []), ...(save?.failure || []), ...(entry.hitAlt || []).flatMap(alt => alt.damage)]
+      .forEach(damage => { if ((damage.dice === undefined) === (damage.fixed === undefined)) errors.push(`${at}：傷害的 dice 與 fixed 擇一`); });
+    [...(entry.onHit || []), ...(save?.onFail || [])].filter(effect => !conditions[effect.condition]).forEach(effect => errors.push(`${at}：狀態「${effect.condition}」不是 condition.js 的狀態 key`));
+    (entry.multiattack || []).forEach(part => {
+      if (Boolean(part.ref) === Boolean(part.any)) errors.push(`${at}：multiattack 每項 ref 與 any 擇一`);
+    });
+    if (entry.std) {
+      const sentence = shared.sentences[entry.std];
+      if (!sentence) errors.push(`${at}：共用句「${entry.std}」不在 _shared.yaml`);
+      else Object.entries(sentence.params || {}).filter(([name]) => entry.params?.[name]).forEach(([name, kind]) => {
+        const reason = kind === "text" ? untranslated(entry.params[name]) : "";
+        if (reason) errors.push(`${at}：參數 ${name} ${reason}：${entry.params[name]}`);
+        if (kind !== "text" && !ids.includes(entry.params[name])) errors.push(`${at}：參數 ${name} 指的條目「${entry.params[name]}」不存在`);
+      });
+    }
+    const spellRefs = [...(entry.spellcasting?.lists || []).flatMap(list => list.spells), ...(entry.cast?.spells || [])];
+    for (const spell of spellRefs) {
+      const id = typeof spell === "string" ? spell : spell.id;
+      if (typeof spell === "object" && Boolean(spell.id) === Boolean(spell.name)) errors.push(`${at}：法術寫 id（網站法術）或 name（對不到網站的法術）擇一`);
+      else if (id && !spells(id)) errors.push(`${at}：法術 ID「${id}」不在網站法術目錄`);
+      else if (!id) context.warnings.push(`${at}：法術「${spell.name}」對不到網站法術（不連結）`);
+    }
+  }
+  checkTexts(creature, where, errors);
+}
+
+// 中文名：彼此不重複；和現有 91 隻同 id 的必須同名、舊的條目 ID 都要在；不得和自訂內容的數值名稱（{熟練}、{力量DC}…）相撞。
+function checkNames(creatures, oldMonsters, errors) {
+  const owners = new Map();
+  for (const creature of creatures) {
+    if (owners.has(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」與 ${owners.get(creature.name)} 重複`);
+    owners.set(creature.name, creature.id);
+    if (isUserTextName(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」和自訂內容說明的數值名稱相同（{${creature.name}}），請換一個`);
+    const old = oldMonsters.get(creature.id);
+    if (!old) continue;
+    if (old.name !== creature.name) errors.push(`${creature.file}：和現有 91 隻的 ${old.file} 同 id，中文名必須相同（現有「${old.name}」；要改時兩邊一起改）`);
+    const entries = new Map(creatureEntries(creature).map(({ entry }) => [entry.id, entry]));
+    old.actions.filter(action => !entries.has(action.id)).forEach(action => errors.push(`${creature.file}：和現有 91 隻同 id，條目 ID 要沿用 ${old.file} 的「${action.id}」`));
+  }
+  for (const [id, old] of oldMonsters) {
+    if (owners.has(old.name) && owners.get(old.name) !== id) errors.push(`content/srd/bestiary/${owners.get(old.name)}.yaml：中文名「${old.name}」和現有 91 隻的 ${old.file}（${id}）相同，但 id 不同`);
+  }
+}
+
+// 回傳 { creatures: Map（id → 內容，依 id 排序）, shared, rows（清單列）, labels, warnings }。
+function loadBestiary({ oldMonsters = require("../monster-content/load").loadMonsters() } = {}) {
+  const errors = [];
+  const warnings = [];
+  const validators = createSchemaValidators(["bestiary", "bestiary#/definitions/shared"]);
+  const validate = validators.bestiary;
+  const validateShared = validators["bestiary#/definitions/shared"];
+  let shared = { sentences: {}, labels: { tags: {}, languages: {} } };
+  if (!fs.existsSync(SHARED_FILE)) errors.push("content/srd/bestiary/_shared.yaml 不存在");
+  else {
+    try {
+      const data = readYamlFile(SHARED_FILE);
+      if (validateShared(data)) shared = data;
+      else errors.push(...schemaErrors(validateShared, "content/srd/bestiary/_shared.yaml"));
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+  if (errors.length) throw new ContentError(`怪物資料庫檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
+  checkShared(shared, errors);
+
+  const labels = siteLabels(shared);
+  const catalog = loadSpellCatalog();
+  const context = {
+    labels, shared, warnings,
+    skills: loadSkillAbilities(),
+    conditions: loadConditionLabels(),
+    gearNames: new Set(Object.keys(loadEquipmentData().EQUIPMENT_ENGLISH_NAMES)),
+    spells: id => Boolean(catalog.getReferenceSpell(id)),
+    averageOf: dice => {
+      const match = String(dice).match(/^(\d+)d(\d+)(?:([+-])(\d+))?$/);
+      return Math.floor(Number(match[1]) * (Number(match[2]) + 1) / 2 + (match[3] === "-" ? -1 : 1) * Number(match[4] || 0));
+    }
+  };
+  const creatures = [];
+  for (const file of listYaml(BESTIARY_DIR).filter(file => path.basename(file) !== "_shared.yaml")) {
+    const where = path.relative(ROOT, file).replace(/\\/g, "/");
+    let data;
+    try { data = readYamlFile(file); } catch (error) { errors.push(error.message); continue; }
+    if (!validate(data)) { errors.push(...schemaErrors(validate, where)); continue; }
+    if (path.basename(file).replace(/\.ya?ml$/, "") !== data.id) errors.push(`${where}：檔名應為 ${data.id}.yaml`);
+    checkCreature(data, where, context, errors);
+    creatures.push({ ...data, file: where });
+  }
+  checkNames(creatures, oldMonsters, errors);
+  creatures.sort((a, b) => (a.id < b.id ? -1 : 1));
+
+  // 用網站的產生器把每隻都畫一次：不認得的名稱、指不到的條目或生物、沒代入的記號都算錯。
+  const rows = sortRows(creatures.map(indexRow));
+  const data = { creatures: Object.fromEntries(creatures.map(({ file, ...creature }) => [creature.id, creature])), shared: { sentences: shared.sentences } };
+  if (!errors.length) {
+    const bestiary = loadBestiaryCatalog({ rows, labels, data });
+    for (const creature of creatures) {
+      const { problems } = bestiary.checkCreature(data.creatures[creature.id]);
+      problems.forEach(message => errors.push(`${creature.file}：資料卡 ${message}`));
+    }
+  }
+  if (errors.length) throw new ContentError(`怪物資料庫檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
+  return { creatures: new Map(creatures.map(creature => [creature.id, creature])), shared, rows, labels, data, warnings };
+}
+
+module.exports = { loadBestiary, creatureEntries, indexRow, sortRows, BESTIARY_DIR };

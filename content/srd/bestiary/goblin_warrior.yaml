@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: goblin_warrior
+name: 哥布林戰士
+nameEn: Goblin Warrior
+self: 哥布林
+source: srd
+size: small
+type: fey
+tags: [ goblinoid ]
+alignment: chaotic-neutral
+cr: "1/4"
+ac: 15
+initiative: 2
+hp: { average: 10, dice: 3d6 }
+speed: { walk: 30 }
+abilities: { str: 8, dex: 15, con: 10, int: 10, wis: 8, cha: 8 }
+skills: { 隱匿: 6 }
+gear: [ 皮甲, 彎刀, 盾牌, 短弓 ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { speaks: [ common, goblin ] }
+
+actions:
+  - id: attack-0
+    name: 彎刀
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: slashing } ]
+    hitAlt: [ { when: advantage, mode: extra, damage: [ { dice: 1d4, type: slashing } ] } ]
+  - id: attack-1
+    name: 短弓
+    attack: { kind: ranged, bonus: 4, range: [ 80, 320 ] }
+    hit: [ { dice: 1d6+2, type: piercing } ]
+    hitAlt: [ { when: advantage, mode: extra, damage: [ { dice: 1d4, type: piercing } ] } ]
+
+bonusActions:
+  - id: nimble-escape
+    name: 靈巧脫逃
+    std: nimble-escape
