@@ -175,9 +175,11 @@
     const advantage = attack.advantage ? `（${fill(ctx, attack.advantage)}）` : "";
     const onHit = entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "";
     const hit = hasHit(entry) ? `<em>命中：</em> ${hitText(ctx, entry)}${onHit}` : "";
+    // 攻擊的 text 是命中後接著的句子，排在「未命中」「命中或未命中」之前。
+    const after = entry.text ? fill(ctx, entry.text) : "";
     const miss = entry.miss ? `<em>未命中：</em> ${fill(ctx, entry.miss)}` : "";
     const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${fill(ctx, entry.hitOrMiss)}` : "";
-    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。${hit}${miss}${either}`;
+    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。${hit}${after}${miss}${either}`;
   }
 
   function areaText(ctx, area) {
@@ -263,7 +265,7 @@
     if (entry.response) parts.push(`<em>回應：</em> ${fill(ctx, entry.response)}`);
     if (entry.spellcasting) parts.push(spellcastingText(ctx, entry.spellcasting));
     if (entry.cast) parts.push(castText(ctx, entry.cast));
-    if (entry.text) parts.push(fill(ctx, entry.text));
+    if (entry.text && !entry.attack) parts.push(fill(ctx, entry.text));  // 攻擊的 text 由 attackText 排
     if (entry.oncePerTurn) parts.push(`${ctx.self}在它下個回合開始前不能再使用這個動作。`);
     if (!parts.length) problem(ctx, `條目「${entry.id}」沒有內容`);
     return parts.join("");
@@ -380,11 +382,12 @@
     // 跑團按鈕的說明：攻擊只留傷害以外的效果（狀態、未命中、接在後面的句子），其他條目是整段。
     const extraText = entry => {
       if (!entry.attack) return plain(entryBody(ctx, entry));
-      const rest = { ...entry, attack: undefined, hit: undefined, hitAlt: undefined, hitText: undefined, onHit: undefined, miss: undefined, hitOrMiss: undefined };
-      const hasRest = ["lead", "std", "save", "cast", "text", "oncePerTurn"].some(key => rest[key]);
+      const rest = { ...entry, attack: undefined, hit: undefined, hitAlt: undefined, hitText: undefined, onHit: undefined, text: undefined, miss: undefined, hitOrMiss: undefined };
+      const hasRest = ["lead", "std", "save", "cast", "oncePerTurn"].some(key => rest[key]);
       return plain([
         entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "",
         entry.hitText ? `${fill(ctx, entry.hitText)}。` : "",
+        entry.text ? fill(ctx, entry.text) : "",
         entry.miss ? `未命中：${fill(ctx, entry.miss)}` : "",
         entry.hitOrMiss ? `命中或未命中：${fill(ctx, entry.hitOrMiss)}` : "",
         hasRest ? entryBody(ctx, rest) : ""
