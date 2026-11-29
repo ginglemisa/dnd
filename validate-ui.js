@@ -256,8 +256,8 @@ async function verifyUtilityMenuLayout(page) {
     await page.screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, "menu.png") });
   }
   // 點遮罩關閉選單，點擊不穿透到底下的骰子按鈕。畫面拉高一點，讓骰子按鈕露在選單下方，點它的位置。
-  await page.setViewportSize({ width: 390, height: 980 });
-  await page.waitForFunction(() => innerWidth === 390 && innerHeight === 980 && getComputedStyle(document.querySelector(".site-header"), "::before").content !== "none");
+  await page.setViewportSize({ width: 390, height: 1060 });
+  await page.waitForFunction(() => innerWidth === 390 && innerHeight === 1060 && getComputedStyle(document.querySelector(".site-header"), "::before").content !== "none");
   const fabTap = await page.evaluate(() => {
     const fab = document.getElementById("dice-roller-fab").getBoundingClientRect();
     const menu = document.getElementById("utility-menu").getBoundingClientRect();
