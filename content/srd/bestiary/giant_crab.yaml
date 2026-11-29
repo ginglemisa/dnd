@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_crab
+name: 巨蟹
+nameEn: Giant Crab
+self: 螃蟹
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/8
+ac: 15
+initiative: 1
+hp: { average: 13, dice: 3d8 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 13, dex: 13, con: 11, int: 1, wis: 9, cha: 3 }
+skills: { 隱匿: 3 }
+senses: { blindsight: 30 }
+passivePerception: 9
+languages: { none: true }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: attack-0
+    name: 螯擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d6+1, type: bludgeoning } ]
+    text: 若目標是中型或更小的生物，目標被兩隻螯的其中一隻夾住，陷入{cond:grappled}狀態（掙脫DC 11）。

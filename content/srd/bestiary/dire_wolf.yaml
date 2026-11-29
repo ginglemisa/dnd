@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: dire_wolf
+name: 恐狼
+nameEn: Dire Wolf
+self: 恐狼
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "1"
+ac: 14
+initiative: 2
+hp: { average: 22, dice: 3d10+6 }
+speed: { walk: 50 }
+abilities: { str: 17, dex: 15, con: 15, int: 3, wis: 12, cha: 7 }
+skills: { 察覺: 5, 隱匿: 4 }
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d10+3, type: piercing } ]
+    onHit: [ { condition: prone, maxSize: large } ]

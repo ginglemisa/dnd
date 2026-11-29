@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: flying_snake
+name: 飛蛇
+nameEn: Flying Snake
+self: 蛇
+source: srd
+size: tiny
+type: monstrosity
+alignment: unaligned
+cr: 1/8
+ac: 14
+initiative: 2
+hp: { average: 5, dice: 2d4 }
+speed: { walk: 30, fly: 60, swim: 30 }
+abilities: { str: 4, dex: 15, con: 11, int: 2, wis: 12, cha: 5 }
+senses: { blindsight: 10 }
+passivePerception: 11
+languages: { none: true }
+
+traits:
+  - id: flyby
+    name: 飛掠
+    std: flyby
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { fixed: 1, type: piercing }, { dice: 2d4, type: poison } ]

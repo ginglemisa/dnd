@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: octopus
+name: 章魚
+nameEn: Octopus
+self: 章魚
+source: srd
+size: small
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 12
+initiative: 2
+hp: { average: 3, dice: 1d6 }
+speed: { walk: 5, swim: 30 }
+abilities: { str: 4, dex: 15, con: 11, int: 3, wis: 10, cha: 4 }
+skills: { 察覺: 2, 隱匿: 6 }
+senses: { darkvision: 30 }
+passivePerception: 12
+languages: { none: true }
+
+traits:
+  - id: compression
+    name: 壓縮
+    text: "{self}能穿過最窄1吋寬的空間，且不需為此額外花費移動力。"
+  - id: water-breathing
+    name: 水下呼吸
+    std: water-breathing
+
+actions:
+  - id: attack-0
+    name: 觸手
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { fixed: 1, type: bludgeoning } ]
+
+reactions:
+  - id: ink
+    name: 墨雲
+    uses: { perDay: 1 }
+    trigger: "{self}在水下時，有一個生物在它5呎內結束回合"
+    response: "{self}釋放墨汁，填滿以自身為中心的一個5呎立方體，然後移動至多其游泳速度。這個立方體重度遮蔽1分鐘，或直到強烈水流或類似效果將墨汁沖散為止。"

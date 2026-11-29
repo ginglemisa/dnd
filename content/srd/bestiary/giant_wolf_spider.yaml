@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_wolf_spider
+name: 巨狼蛛
+nameEn: Giant Wolf Spider
+self: 蜘蛛
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 13
+initiative: 3
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 40, climb: 40 }
+abilities: { str: 12, dex: 16, con: 13, int: 3, wis: 12, cha: 4 }
+skills: { 察覺: 3, 隱匿: 7 }
+senses: { blindsight: 10, darkvision: 60 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d4+3, type: piercing }, { dice: 2d4, type: poison } ]

@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_venomous_snake
+name: 巨毒蛇
+nameEn: Giant Venomous Snake
+self: 蛇
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 14
+initiative: 4
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 40, swim: 40 }
+abilities: { str: 10, dex: 18, con: 13, int: 2, wis: 10, cha: 3 }
+skills: { 察覺: 2 }
+senses: { blindsight: 10 }
+passivePerception: 12
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 1d4+4, type: piercing }, { dice: 1d8, type: poison } ]

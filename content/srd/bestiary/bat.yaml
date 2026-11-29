@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: bat
+name: 蝙蝠
+nameEn: Bat
+self: 蝙蝠
+source: srd
+size: tiny
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 12
+initiative: 2
+hp: { average: 1, dice: 1d4-1 }
+speed: { walk: 5, fly: 30 }
+abilities: { str: 2, dex: 15, con: 8, int: 2, wis: 12, cha: 4 }
+senses: { blindsight: 60 }
+passivePerception: 11
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { fixed: 1, type: piercing } ]

@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_goat
+name: 巨山羊
+nameEn: Giant Goat
+self: 山羊
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/2
+ac: 11
+initiative: 1
+hp: { average: 19, dice: 3d10+3 }
+speed: { walk: 40, climb: 30 }
+abilities: { str: 17, dex: 13, con: 12, int: 3, wis: 12, cha: 6 }
+saves: { str: 5 }
+skills: { 察覺: 3 }
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 頂撞
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d6+3, type: bludgeoning } ]
+    text: 若目標是大型或更小的生物，且{self}在命中前剛直線朝它移動至少20呎，目標額外受到{dice:2d4 bludgeoning}，並陷入{cond:prone}狀態。

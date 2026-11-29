@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: cockatrice
+name: 雞蛇獸
+nameEn: Cockatrice
+self: 雞蛇獸
+source: srd
+size: small
+type: monstrosity
+alignment: unaligned
+cr: 1/2
+ac: 11
+initiative: 1
+hp: { average: 22, dice: 5d6+5 }
+speed: { walk: 20, fly: 40 }
+abilities: { str: 6, dex: 12, con: 12, int: 2, wis: 13, cha: 5 }
+conditionImmunities: [ petrified ]
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 石化咬擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d4+1, type: piercing } ]
+    text: 若目標是生物，它承受以下效果。_體質豁免：_ DC 11。_第一次失敗：_ 目標陷入{cond:restrained}狀態。若目標在它的下個回合結束時仍陷入{cond:restrained}狀態，就重複這次豁免，成功時結束自身的這個效果。_第二次失敗：_ 目標陷入{cond:petrified}狀態24小時，取代{cond:restrained}狀態。

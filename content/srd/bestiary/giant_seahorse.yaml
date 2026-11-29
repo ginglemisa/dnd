@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_seahorse
+name: 巨海馬
+nameEn: Giant Seahorse
+self: 海馬
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/2
+ac: 14
+initiative: 1
+hp: { average: 16, dice: 3d10 }
+speed: { walk: 5, swim: 40 }
+abilities: { str: 15, dex: 12, con: 11, int: 2, wis: 12, cha: 5 }
+passivePerception: 11
+languages: { none: true }
+
+traits:
+  - id: water-breathing
+    name: 水下呼吸
+    std: water-breathing
+
+actions:
+  - id: attack-0
+    name: 頂撞
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d6+2, type: bludgeoning } ]
+    hitText: 若{self}在命中前剛直線朝目標移動至少20呎，改為{dice:2d8+2 bludgeoning}
+
+bonusActions:
+  - id: dash
+    name: 泡泡衝刺
+    text: 在水下時，{self}移動至多其游泳速度的一半，且不會引發藉機攻擊。

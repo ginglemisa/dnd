@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: lion
+name: 獅子
+nameEn: Lion
+self: 獅子
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "1"
+ac: 12
+initiative: 2
+hp: { average: 22, dice: 4d10 }
+speed: { walk: 50 }
+abilities: { str: 17, dex: 15, con: 11, int: 3, wis: 12, cha: 8 }
+skills: { 察覺: 3, 隱匿: 4 }
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+  - id: running-leap
+    name: 助跑跳躍
+    std: running-leap
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+    text: 它可以用一次{entry:roar}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: slashing } ]
+  - id: roar
+    name: 咆哮
+    save:
+      ability: wis
+      dc: 11
+      target: { count: 1, within: 15 }
+      onFail: [ { condition: frightened, until: "{self}的下個回合開始" } ]

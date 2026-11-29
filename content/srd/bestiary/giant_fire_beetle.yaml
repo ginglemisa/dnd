@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_fire_beetle
+name: 巨火甲蟲
+nameEn: Giant Fire Beetle
+self: 甲蟲
+source: srd
+size: small
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 13
+initiative: 0
+hp: { average: 4, dice: 1d6+1 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 8, dex: 10, con: 12, int: 1, wis: 7, cha: 3 }
+damageResistances: [ fire ]
+senses: { blindsight: 30 }
+passivePerception: 8
+languages: { none: true }
+
+traits:
+  - id: illumination
+    name: 發光
+    std: illumination
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 1, reach: 5 }
+    hit: [ { fixed: 1, type: fire } ]

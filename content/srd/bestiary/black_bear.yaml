@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: black_bear
+name: 黑熊
+nameEn: Black Bear
+self: 熊
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/2
+ac: 11
+initiative: 1
+hp: { average: 19, dice: 3d8+6 }
+speed: { walk: 30, climb: 30, swim: 30 }
+abilities: { str: 15, dex: 12, con: 14, int: 2, wis: 12, cha: 7 }
+skills: { 察覺: 5 }
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: slashing } ]

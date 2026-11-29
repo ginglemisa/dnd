@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: constrictor_snake
+name: 蟒蛇
+nameEn: Constrictor Snake
+self: 蛇
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 13
+initiative: 2
+hp: { average: 13, dice: 2d10+2 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 15, dex: 14, con: 12, int: 1, wis: 10, cha: 3 }
+skills: { 察覺: 2, 隱匿: 4 }
+senses: { blindsight: 10 }
+passivePerception: 12
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d8+2, type: piercing } ]
+  - id: constrict
+    name: 絞纏
+    save:
+      ability: str
+      dc: 12
+      target: { count: 1, see: true, within: 5, maxSize: medium }
+      failure: [ { dice: 3d4, type: bludgeoning } ]
+      onFail: [ { condition: grappled, escapeDc: 12 } ]

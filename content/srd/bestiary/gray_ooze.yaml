@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: gray_ooze
+name: 灰軟泥怪
+nameEn: Gray Ooze
+self: 軟泥怪
+source: srd
+size: medium
+type: ooze
+alignment: unaligned
+cr: 1/2
+ac: 9
+initiative: -2
+hp: { average: 22, dice: 3d8+9 }
+speed: { walk: 10, climb: 10 }
+abilities: { str: 12, dex: 6, con: 16, int: 1, wis: 6, cha: 2 }
+skills: { 隱匿: 2 }
+damageResistances: [ acid, cold, fire ]
+conditionImmunities: [ blinded, charmed, deafened, exhaustion, frightened, grappled, prone, restrained ]
+senses: { blindsight: 60 }
+passivePerception: 8
+languages: { none: true }
+
+traits:
+  - id: amorphous
+    name: 無定形
+    std: amorphous
+  - id: corrosive-form
+    name: 腐蝕之軀
+    text: |-
+      非魔法彈藥命中{self}並造成任何傷害後，會立即被摧毀。非魔法武器對{self}造成傷害並接觸到它之後，攻擊檢定會立即承受-1減值，而且可以累計；減值達到-5時，該武器被摧毀。對武器施放{spell:mending}法術可以移除減值。
+      {self}能在1輪內蝕穿2吋厚的非魔法金屬或木材。
+
+actions:
+  - id: attack-0
+    name: 偽足
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 2d8+1, type: acid } ]
+    text: 目標穿戴的非魔法護甲提供的AC承受-1減值；減值使護甲的AC降至10時，護甲被摧毀。對護甲施放{spell:mending}法術可以移除減值。

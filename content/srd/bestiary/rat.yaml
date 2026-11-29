@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: rat
+name: 老鼠
+nameEn: Rat
+self: 老鼠
+source: srd
+size: tiny
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 10
+initiative: 0
+hp: { average: 1, dice: 1d4-1 }
+speed: { walk: 20, climb: 20 }
+abilities: { str: 2, dex: 11, con: 9, int: 2, wis: 10, cha: 4 }
+skills: { 察覺: 2 }
+senses: { darkvision: 30 }
+passivePerception: 12
+languages: { none: true }
+
+traits:
+  - id: agile
+    name: 靈巧
+    std: agile
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { fixed: 1, type: piercing } ]

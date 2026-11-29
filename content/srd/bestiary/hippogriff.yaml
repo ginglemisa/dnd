@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hippogriff
+name: 鷹頭馬
+nameEn: Hippogriff
+self: 鷹頭馬
+source: srd
+size: large
+type: monstrosity
+alignment: unaligned
+cr: "1"
+ac: 11
+initiative: 1
+hp: { average: 26, dice: 4d10+4 }
+speed: { walk: 40, fly: 60 }
+abilities: { str: 17, dex: 13, con: 13, int: 2, wis: 12, cha: 8 }
+skills: { 察覺: 5 }
+passivePerception: 15
+languages: { none: true }
+
+traits:
+  - id: flyby
+    name: 飛掠
+    std: flyby
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: slashing } ]

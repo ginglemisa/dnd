@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: eagle
+name: 鷹
+nameEn: Eagle
+self: 鷹
+source: srd
+size: small
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 12
+initiative: 2
+hp: { average: 4, dice: 1d6+1 }
+speed: { walk: 10, fly: 60 }
+abilities: { str: 6, dex: 15, con: 12, int: 2, wis: 14, cha: 7 }
+skills: { 察覺: 6 }
+passivePerception: 16
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: slashing } ]

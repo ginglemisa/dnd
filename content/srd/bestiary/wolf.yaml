@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: wolf
+name: 狼
+nameEn: Wolf
+self: 狼
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 12
+initiative: 2
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 40 }
+abilities: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }
+skills: { 察覺: 5, 隱匿: 4 }
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    text: 若{self}至少有一名盟友位於某生物5呎內，且該盟友未陷入{cond:incapacitated}狀態，{self}對該生物的攻擊檢定具有優勢。
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing } ]
+    onHit: [ { condition: prone, maxSize: medium } ]

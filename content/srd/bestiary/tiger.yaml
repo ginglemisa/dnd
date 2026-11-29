@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: tiger
+name: 老虎
+nameEn: Tiger
+self: 老虎
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "1"
+ac: 13
+initiative: 3
+hp: { average: 30, dice: 4d10+8 }
+speed: { walk: 40 }
+abilities: { str: 17, dex: 16, con: 14, int: 3, wis: 12, cha: 8 }
+skills: { 察覺: 3, 隱匿: 7 }
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: slashing } ]
+    onHit: [ { condition: prone, maxSize: large } ]
+
+bonusActions:
+  - id: escape
+    name: 靈巧脫逃
+    std: nimble-escape
