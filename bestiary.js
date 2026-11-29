@@ -175,9 +175,11 @@
     const advantage = attack.advantage ? `（${fill(ctx, attack.advantage)}）` : "";
     const onHit = entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "";
     const hit = hasHit(entry) ? `<em>命中：</em> ${hitText(ctx, entry)}${onHit}` : "";
+    // 攻擊的 text 是命中後接著的句子，排在「未命中」「命中或未命中」之前。
+    const after = entry.text ? fill(ctx, entry.text) : "";
     const miss = entry.miss ? `<em>未命中：</em> ${fill(ctx, entry.miss)}` : "";
     const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${fill(ctx, entry.hitOrMiss)}` : "";
-    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。${hit}${miss}${either}`;
+    return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。${hit}${after}${miss}${either}`;
   }
 
   function areaText(ctx, area) {
@@ -193,7 +195,7 @@
       default: return problem(ctx, `不認得的範圍「${area.shape}」`);
     }
   }
-  function targetText(ctx, save) {
+  function targetText(ctx, save, lead) {
     if (save.area) return areaText(ctx, save.area);
     if (save.target) {
       const target = save.target;
@@ -201,12 +203,15 @@
       const size = target.maxSize ? `${label(ctx, SIZE, target.maxSize, "體型")}或更小的` : "";
       return `目標為${target.see ? `${ctx.self}看得見、` : ""}${target.within ? `${target.within}呎內的` : ""}${count}${size}生物`;
     }
-    return save.targetText ? fill(ctx, save.targetText) : problem(ctx, "豁免沒有寫範圍或目標");
+    if (save.targetText) return fill(ctx, save.targetText);
+    // 目標寫在前導句（lead，例如「它進入空間的每個生物都成為下列效果的目標一次」）時，DC 後面不再寫目標。
+    return lead ? "" : problem(ctx, "豁免沒有寫範圍或目標");
   }
 
   function saveText(ctx, entry, prefix = "") {
     const save = entry.save;
-    let text = `<em>${prefix}${label(ctx, ABILITY, save.ability, "屬性")}豁免：</em> DC ${save.dc}，${targetText(ctx, save)}。`;
+    const target = targetText(ctx, save, entry.lead);
+    let text = `<em>${prefix}${label(ctx, ABILITY, save.ability, "屬性")}豁免：</em> DC ${save.dc}${target ? `，${target}` : ""}。`;
     const failure = [save.failure ? damageList(ctx, save.failure) : "", save.onFail?.length ? conditionEffects(ctx, save.onFail) : ""].filter(Boolean);
     const failureText = [failure.join("，且"), save.failureText ? fill(ctx, save.failureText) : ""].filter(Boolean).join(failure.length ? "。" : "");
     if (failureText) text += `<em>失敗：</em> ${failureText}。`;
@@ -263,7 +268,7 @@
     if (entry.response) parts.push(`<em>回應：</em> ${fill(ctx, entry.response)}`);
     if (entry.spellcasting) parts.push(spellcastingText(ctx, entry.spellcasting));
     if (entry.cast) parts.push(castText(ctx, entry.cast));
-    if (entry.text) parts.push(fill(ctx, entry.text));
+    if (entry.text && !entry.attack) parts.push(fill(ctx, entry.text));  // 攻擊的 text 由 attackText 排
     if (entry.oncePerTurn) parts.push(`${ctx.self}在它下個回合開始前不能再使用這個動作。`);
     if (!parts.length) problem(ctx, `條目「${entry.id}」沒有內容`);
     return parts.join("");
@@ -380,11 +385,12 @@
     // 跑團按鈕的說明：攻擊只留傷害以外的效果（狀態、未命中、接在後面的句子），其他條目是整段。
     const extraText = entry => {
       if (!entry.attack) return plain(entryBody(ctx, entry));
-      const rest = { ...entry, attack: undefined, hit: undefined, hitAlt: undefined, hitText: undefined, onHit: undefined, miss: undefined, hitOrMiss: undefined };
-      const hasRest = ["lead", "std", "save", "cast", "text", "oncePerTurn"].some(key => rest[key]);
+      const rest = { ...entry, attack: undefined, hit: undefined, hitAlt: undefined, hitText: undefined, onHit: undefined, text: undefined, miss: undefined, hitOrMiss: undefined };
+      const hasRest = ["lead", "std", "save", "cast", "oncePerTurn"].some(key => rest[key]);
       return plain([
         entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "",
         entry.hitText ? `${fill(ctx, entry.hitText)}。` : "",
+        entry.text ? fill(ctx, entry.text) : "",
         entry.miss ? `未命中：${fill(ctx, entry.miss)}` : "",
         entry.hitOrMiss ? `命中或未命中：${fill(ctx, entry.hitOrMiss)}` : "",
         hasRest ? entryBody(ctx, rest) : ""
