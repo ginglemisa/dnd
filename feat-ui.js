@@ -1081,6 +1081,8 @@ function updateFeatDesc(selectId, descId) {
     setCharacterHtml(el, html);
   }
   syncFeatRowDisclosure(row || select.closest("#feats-area .form-row"));
+  // 異獸之友的夥伴區塊（方框重畫時可能被拿掉）。
+  syncBeastCompanionBlocks();
 }
 
 // 專長說明：featText.html 是建置組好的標題、副標與效果；提示框（span）換成鍵盤可操作的說明按鈕，小標不連結。
@@ -1752,5 +1754,280 @@ function getUserFeatChoiceIssues() {
       highlightSelector: `#${duplicate.id}`, focusSelector: `#${duplicate.id}` });
     extraIssues(getUserFeatFields(entry.row, "mastery"), "武器精通", count);
   });
+  // 異獸之友的夥伴：資料找不到、不符合條件、超過 CR 上限（5b）。
+  issues.push(...getBeastCompanionIssues());
   return issues;
 }
+
+// ── 異獸之友（5b，規劃 21.27 第 14～22 項）：專長列的「異獸夥伴」區塊與挑選視窗 ──
+// 夥伴存在 #beastCompanion（隱藏欄位，autosave／JSON／分享照一般欄位，分享只在有這個專長時帶）：值是通用的生物 ID，現在是怪物資料庫的 SRD slug，
+// 程式不寫死只能是 SRD 怪物（之後的自訂生物可以直接放作品 ID）。資料找不到這個 ID、等級降低超過 CR 上限、不再符合條件時保留原值並標示，不自動清掉。
+// 條件照定稿專長：智力 ≤4、不是邪惡、不是集群、CR 依角色等級（4–8 級 1/4、9–12 級 1/2、13 級起 1）；「不是召喚物」由 DM 判斷。
+const BEAST_FRIEND_FEAT_ID = "異獸之友";
+const BEAST_COMPANION_FIELD = "beastCompanion";
+const BEAST_COMPANION_CR_CAPS = Object.freeze([{ level: 1, cr: "1/4" }, { level: 9, cr: "1/2" }, { level: 13, cr: "1" }]);
+
+function beastCompanionCrValue(cr) {
+  const text = String(cr ?? "");
+  const [top, bottom] = text.split("/");
+  const value = bottom === undefined ? Number(top) : Number(top) / Number(bottom);
+  return Number.isFinite(value) ? value : Infinity;
+}
+
+// 目前的 CR 上限與之後的級距：{ level, cap, next: [{ level, cr }…] }。
+function getBeastCompanionCap(level = Number(window.getCharacterTotalLevel?.()) || 0) {
+  const reached = BEAST_COMPANION_CR_CAPS.filter(step => level >= step.level);
+  return { level, cap: (reached[reached.length - 1] || BEAST_COMPANION_CR_CAPS[0]).cr, next: BEAST_COMPANION_CR_CAPS.filter(step => step.level > level) };
+}
+
+// 一隻生物（怪物資料庫的清單列）符不符合除了 CR 以外的條件。
+// swarm 是集群成員的體型（有值就是集群）。
+const isBeastCompanionKind = row => Number(row?.int) <= 4 && !row?.swarm && !/evil/u.test(String(row?.alignment || ""));
+const getBeastCompanionRow = id => (id && window.BestiaryCatalog?.list?.().find(row => row.id === id)) || null;
+// 能升到這個 CR 的最低等級（「13 級起」）；超過所有級距時 null。
+const beastCompanionLevelFor = cr => BEAST_COMPANION_CR_CAPS.find(step => beastCompanionCrValue(cr) <= beastCompanionCrValue(step.cr))?.level ?? null;
+
+/**
+ * 夥伴的狀態：{ id, row（找不到時 null）, missing（有值但資料找不到）, over（超過目前的 CR 上限）, unfit（不符合智力、陣營、集群）, cap }。
+ * 沒有異獸之友（選了而且可用）時 active 是 false。
+ */
+function getBeastCompanionState() {
+  const id = String(document.getElementById(BEAST_COMPANION_FIELD)?.value || "").trim();
+  const active = getFeatUsageEntries().some(entry => entry.usable && entry.value === BEAST_FRIEND_FEAT_ID);
+  const cap = getBeastCompanionCap();
+  const row = getBeastCompanionRow(id);
+  return { id, active, row, cap, missing: Boolean(id) && !row, over: Boolean(row) && beastCompanionCrValue(row.cr) > beastCompanionCrValue(cap.cap),
+    unfit: Boolean(row) && !isBeastCompanionKind(row) };
+}
+
+function setBeastCompanion(id) {
+  const input = document.getElementById(BEAST_COMPANION_FIELD);
+  if (!input || window.SHARE_MODE === true || input.value === id) return;
+  input.value = id;
+  syncBeastCompanionBlocks();
+  if (typeof updateClassFeatureChoiceReminder === "function") updateClassFeatureChoiceReminder();
+  scheduleSaveAllFields();
+}
+
+const beastCompanionMeta = row => {
+  const labels = window.BestiaryCatalog?.labels || {};
+  return `CR ${row.cr}・${labels.SIZE?.[row.size] || row.size}${labels.TYPE?.[row.type] || row.type}`;
+};
+
+function createBeastCompanionElement(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+// 資料卡（怪物資料庫的 SRD 版資料卡，延遲載入）：放進 target，載入失敗時寫一句。
+async function fillBeastCompanionCard(target, id) {
+  target.replaceChildren(createBeastCompanionElement("p", "beast-companion__loading", "載入資料卡…"));
+  try {
+    await window.BestiaryCatalog.load();
+    const html = window.BestiaryCatalog.renderCard(id);
+    const body = createBeastCompanionElement("div", "spell-version__srd-body");
+    // 資料卡由怪物資料庫的結構產生（bestiary.js，文字已跳脫），不是使用者輸入。
+    if (html) body.innerHTML = html;
+    else body.textContent = "找不到這隻生物的資料。";
+    target.replaceChildren(body);
+  } catch (_error) {
+    target.replaceChildren(createBeastCompanionElement("p", "beast-companion__loading", "資料卡載入失敗，請檢查網路後再試一次。"));
+  }
+}
+
+// 名字按鈕：在原地展開／收起資料卡。
+function createBeastCompanionNameButton(row, card) {
+  const button = createBeastCompanionElement("button", "beast-companion__name", row.name);
+  button.type = "button";
+  button.setAttribute("aria-expanded", "false");
+  button.setAttribute("aria-label", `${row.name}的資料卡`);
+  button.addEventListener("click", () => {
+    const open = card.hidden;
+    card.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (open && !card.childElementCount) void fillBeastCompanionCard(card, row.id);
+  });
+  return button;
+}
+
+// 條件一句：「從智力 4 以下、不是邪惡、不是集群、CR 1/4 以下的生物挑一隻（角色 5 級；9 級起 CR 1/2、13 級起 CR 1）。」
+function beastCompanionConditionText(cap) {
+  const next = cap.next.map(step => `${step.level} 級起 CR ${step.cr}`).join("、");
+  return [`智力 4 以下、不是邪惡、不是集群、CR ${cap.cap} 以下`, `（角色 ${cap.level} 級${next ? `；${next}` : ""}）`];
+}
+
+const BEAST_COMPANION_RULES = Object.freeze([
+  ["建立羈絆", "經 DM 同意，花 8 小時與一隻對你友善的生物建立羈絆。牠會執行能力所及、不違背本能的指令；此專長不會強制改變生物的態度。"],
+  ["戰鬥中", "在你的回合結束後行動；自己只能移動與「閃避」，你用「附贈」指揮牠做其他動作（不含多重攻擊）。不能進行藉機攻擊；你陷入失能狀態時，牠自行決定行動。"],
+  ["同時一隻", "和新的生物建立羈絆，或夥伴不再符合條件時，原本的羈絆結束。"]
+]);
+
+// 專長列的「異獸夥伴」區塊（放在專長方框裡、玩家選的下拉下面）。只放在第一個選了而且可用的異獸之友那一格。
+function renderBeastCompanionBlock(row) {
+  const desc = row.querySelector(":scope > .output");
+  if (!desc) return;
+  const state = getBeastCompanionState();
+  const section = createBeastCompanionElement("section", "beast-companion");
+  section.dataset.beastCompanion = "true";
+  section.appendChild(createBeastCompanionElement("h4", "beast-companion__title", "異獸夥伴"));
+  const [condition, levels] = beastCompanionConditionText(state.cap);
+  const lead = createBeastCompanionElement("p", "beast-companion__condition", "從");
+  lead.append(createBeastCompanionElement("strong", "", condition), document.createTextNode(`的生物挑一隻${levels}。是否適合、是不是召喚出來的生物由 DM 決定；部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。`));
+  section.appendChild(lead);
+  const current = createBeastCompanionElement("div", "beast-companion__current");
+  current.appendChild(createBeastCompanionElement("span", "beast-companion__label", "目前夥伴："));
+  const card = createBeastCompanionElement("div", "beast-companion__card");
+  card.hidden = true;
+  if (state.row) current.append(createBeastCompanionNameButton(state.row, card), createBeastCompanionElement("span", "beast-companion__meta", beastCompanionMeta(state.row)));
+  else current.appendChild(createBeastCompanionElement("span", "beast-companion__meta", state.missing ? "找不到的生物" : "還沒有"));
+  const share = window.SHARE_MODE === true;
+  if (!share) {
+    const pick = createBeastCompanionElement("button", "beast-companion__button", state.id ? "換一隻" : "挑選夥伴");
+    pick.type = "button";
+    pick.dataset.beastCompanionPick = "true";
+    pick.addEventListener("click", () => openBeastCompanionPicker(pick));
+    current.appendChild(pick);
+    if (state.id) {
+      const clear = createBeastCompanionElement("button", "beast-companion__button", "解除");
+      clear.type = "button";
+      clear.dataset.beastCompanionClear = "true";
+      clear.addEventListener("click", () => setBeastCompanion(""));
+      current.appendChild(clear);
+    }
+  }
+  section.appendChild(current);
+  const warning = getBeastCompanionWarning(state);
+  if (warning) section.appendChild(createBeastCompanionElement("p", "beast-companion__warn", `⚠ ${warning}`));
+  section.appendChild(card);
+  const rules = createBeastCompanionElement("ul", "beast-companion__rules");
+  BEAST_COMPANION_RULES.forEach(([title, text]) => {
+    const item = createBeastCompanionElement("li");
+    item.append(createBeastCompanionElement("strong", "", `${title}：`), document.createTextNode(text));
+    rules.appendChild(item);
+  });
+  section.appendChild(rules);
+  desc.appendChild(section);
+}
+
+// 提示文字（區塊的黃色提示與缺項提醒共用）；沒有問題時空字串。
+function getBeastCompanionWarning(state) {
+  if (state.missing) return "這隻夥伴的資料不在網站的怪物資料裡（可能是之後才有的自訂生物），已保留選擇；要改的話按「換一隻」或「解除」。";
+  if (state.unfit) return `${state.row.name}不符合夥伴的條件（智力 4 以下、不是邪惡、不是集群）。照專長規則羈絆已結束：請改選，或和 DM 確認。`;
+  if (state.over) {
+    const level = beastCompanionLevelFor(state.row.cr);
+    return `${state.row.name}是 CR ${state.row.cr}，超過目前上限 CR ${state.cap.cap}${level ? `（${level} 級起才能選）` : ""}。照專長規則羈絆已結束：請改選，或和 DM 確認。`;
+  }
+  return "";
+}
+
+/** 專長列的異獸夥伴區塊：拿掉舊的，放在第一個選了而且可用的異獸之友那一格（updateFeatDesc 之後、讀檔之後、等級改變時重畫）。 */
+function syncBeastCompanionBlocks() {
+  document.querySelectorAll("#feats-area [data-beast-companion]").forEach(block => block.remove());
+  const entry = getFeatUsageEntries().find(item => item.usable && item.value === BEAST_FRIEND_FEAT_ID);
+  if (entry?.row) renderBeastCompanionBlock(entry.row);
+}
+window.syncBeastCompanionBlocks = syncBeastCompanionBlocks;
+
+/** 缺項提醒：夥伴的資料找不到、不符合條件或超過目前的 CR 上限（保留選擇，提醒改選）。沒有夥伴不提醒（要不要找夥伴由玩家與 DM 決定）。 */
+function getBeastCompanionIssues() {
+  const state = getBeastCompanionState();
+  const warning = state.active ? getBeastCompanionWarning(state) : "";
+  if (!warning) return [];
+  const entry = getFeatUsageEntries().find(item => item.usable && item.value === BEAST_FRIEND_FEAT_ID);
+  const message = state.missing ? "異獸之友：找不到夥伴的資料，已保留選擇；請換一隻或解除。"
+    : state.unfit ? `異獸之友：夥伴${state.row.name}不符合條件，請改選或和 DM 確認。`
+      : `異獸之友：夥伴${state.row.name}是 CR ${state.row.cr}，超過目前上限 CR ${state.cap.cap}，請改選或和 DM 確認。`;
+  return [{ tab: "basic", selector: "#feats-area", expandFeatSelector: entry ? `#${entry.select.id}` : "", highlightSelector: "#feats-area [data-beast-companion]",
+    focusSelector: "#feats-area [data-beast-companion-pick]", message }];
+}
+
+/**
+ * 挑選異獸夥伴（精簡版；M4 怪物資料視窗做好後換成它的挑選模式）：符合條件的生物依 CR 分組、搜尋中英文名、點名字展開資料卡、「選擇」。
+ * 目前的夥伴超過上限或不符合時列在最後、不能選。
+ */
+async function openBeastCompanionPicker(trigger = null) {
+  if (window.SHARE_MODE === true || !window.BestiaryCatalog) return;
+  const state = getBeastCompanionState();
+  const capValue = beastCompanionCrValue(state.cap.cap);
+  const all = window.BestiaryCatalog.list();
+  const eligible = all.filter(row => isBeastCompanionKind(row) && beastCompanionCrValue(row.cr) <= capValue);
+  let chosen = "";
+  const content = createBeastCompanionElement("div", "beast-companion-picker");
+  const count = createBeastCompanionElement("p", "beast-companion-picker__count", `符合條件 ${eligible.length} 隻`);
+  const search = document.createElement("input");
+  search.type = "search";
+  search.placeholder = "搜尋中文或英文名稱";
+  search.setAttribute("aria-label", "搜尋生物名稱");
+  search.dataset.stateTransient = "true";
+  const [condition, levels] = beastCompanionConditionText(state.cap);
+  const banner = createBeastCompanionElement("p", "beast-companion-picker__banner", "只列出符合「異獸夥伴」條件的生物：");
+  banner.append(createBeastCompanionElement("strong", "", condition), document.createTextNode(`${levels}。是否適合仍由 DM 決定。`));
+  const list = createBeastCompanionElement("div", "beast-companion-picker__list");
+  content.append(count, search, banner, list);
+  const rowElement = (row, { locked = false, note = "" } = {}) => {
+    const item = createBeastCompanionElement("div", "beast-companion-picker__row");
+    item.dataset.creatureId = row.id;
+    item.classList.toggle("is-current", row.id === state.id);
+    const card = createBeastCompanionElement("div", "beast-companion__card beast-companion-picker__card");
+    card.hidden = true;
+    const names = createBeastCompanionElement("span", "beast-companion-picker__names");
+    names.append(createBeastCompanionNameButton(row, card), createBeastCompanionElement("small", "", row.nameEn || ""));
+    const meta = createBeastCompanionElement("span", "beast-companion-picker__meta", beastCompanionMeta(row));
+    if (note) meta.append(document.createElement("br"), document.createTextNode(note));
+    const choose = createBeastCompanionElement("button", "beast-companion__button", row.id === state.id ? "目前夥伴" : "選擇");
+    choose.type = "button";
+    choose.disabled = locked || row.id === state.id;
+    choose.setAttribute("aria-label", `選擇${row.name}`);
+    choose.addEventListener("click", () => {
+      chosen = row.id;
+      content.closest(".app-dialog")?.querySelector(".app-dialog__button--primary")?.click();
+    });
+    item.append(names, meta, choose, card);
+    return item;
+  };
+  const draw = () => {
+    const query = search.value.trim().toLowerCase();
+    const match = row => !query || `${row.name} ${row.nameEn || ""}`.toLowerCase().includes(query);
+    const groups = new Map();
+    eligible.filter(match).forEach(row => groups.set(row.cr, [...(groups.get(row.cr) || []), row]));
+    list.replaceChildren();
+    [...groups.entries()].sort((a, b) => beastCompanionCrValue(a[0]) - beastCompanionCrValue(b[0])).forEach(([cr, rows]) => {
+      list.appendChild(createBeastCompanionElement("div", "beast-companion-picker__group", `CR ${cr}（${rows.length}）`));
+      rows.forEach(row => list.appendChild(rowElement(row)));
+    });
+    if (state.row && (state.over || state.unfit) && match(state.row)) {
+      list.appendChild(createBeastCompanionElement("div", "beast-companion-picker__group", state.over ? "目前的夥伴（超過上限）" : "目前的夥伴（不符合條件）"));
+      const level = state.over ? beastCompanionLevelFor(state.row.cr) : null;
+      list.appendChild(rowElement(state.row, { locked: true, note: level ? `${level} 級起` : state.unfit ? "不符合條件" : "" }));
+    }
+    if (!list.childElementCount) list.appendChild(createBeastCompanionElement("p", "beast-companion-picker__empty", "沒有符合的生物，請改搜尋文字。"));
+  };
+  let composing = false;
+  search.addEventListener("compositionstart", () => { composing = true; });
+  search.addEventListener("compositionend", () => { composing = false; draw(); });
+  search.addEventListener("input", () => { if (!composing) draw(); });
+  draw();
+  await window.AppDialog.showContent({ title: "挑選異獸夥伴", content, variant: "beast-companion-picker", confirmLabel: "關閉", trigger, allowNested: true });
+  if (chosen) setBeastCompanion(chosen);
+}
+
+/** 跑團「指揮夥伴」按鈕的說明下方：夥伴名稱與資料卡（tabletop-actions.js 讀）；沒有夥伴時一句提示。回傳元素。 */
+function createBeastCompanionTabletopCard() {
+  const state = getBeastCompanionState();
+  const wrap = createBeastCompanionElement("div", "beast-companion beast-companion--tabletop");
+  wrap.dataset.beastCompanionTabletop = "true";
+  if (!state.row) {
+    wrap.appendChild(createBeastCompanionElement("p", "beast-companion__meta", state.missing ? "找不到夥伴的資料（已保留選擇）。" : "還沒有夥伴，到角色卡的專長選。"));
+    return wrap;
+  }
+  const head = createBeastCompanionElement("p", "beast-companion__current");
+  head.append(createBeastCompanionElement("strong", "", `夥伴：${state.row.name}`), createBeastCompanionElement("span", "beast-companion__meta", beastCompanionMeta(state.row)));
+  const warning = getBeastCompanionWarning(state);
+  const card = createBeastCompanionElement("div", "beast-companion__card");
+  wrap.append(head, ...(warning ? [createBeastCompanionElement("p", "beast-companion__warn", `⚠ ${warning}`)] : []), card);
+  void fillBeastCompanionCard(card, state.row.id);
+  return wrap;
+}
+window.createBeastCompanionTabletopCard = createBeastCompanionTabletopCard;

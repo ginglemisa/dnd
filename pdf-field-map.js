@@ -1114,6 +1114,11 @@ function isWeaponRowEmpty(payload, slot) {
     if (entry.name === '魔法學徒') {
       return getMagicInitiateFeatLines(state, entry.key);
     }
+    // 異獸之友（5b）：有夥伴時第三行「夥伴:巨蜘蛛」（beastCompanion 是生物 ID；怪物資料庫找不到時不印）。
+    if (entry.name === '異獸之友') {
+      const companion = state.beastCompanion && globalScope.BestiaryCatalog?.list?.().find(row => row.id === state.beastCompanion);
+      return [...getFeatPdfLines(entry.name, options), ...(companion ? [`夥伴:${companion.name}`] : [])];
+    }
     return getFeatPdfLines(entry.name, options);
   }
 

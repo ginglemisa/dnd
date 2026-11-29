@@ -36,6 +36,10 @@ function featRules(feat) {
       ...(feat.skillChoice.orTool ? { orTool: true } : {}),
       ...(feat.skillChoice.expertiseIfProficient ? { expertiseIfProficient: true } : {})
     } } : {}),
+    // 給予法術（同角色卡自訂專長的形狀，user-content.js 的 getActiveGrantedSpells 讀）：序號照清單從 1 起算。
+    ...(feat.spells ? { spells: feat.spells.map((spell, index) => ({ n: index + 1, ...(spell.level ? { level: spell.level } : {}), spell: spell.spell, use: spell.use })) } : {}),
+    ...(feat.spellAbility ? { spellAbility: { kind: feat.spellAbility.kind, ...(feat.spellAbility.ability ? { ability: feat.spellAbility.ability } : {}),
+      ...(feat.spellAbility.from ? { from: ["str", "dex", "con", "int", "wis", "cha"].filter(id => feat.spellAbility.from.includes(id)) } : {}) } } : {}),
     // 跑團提示（tabletop-mode.js 的 getContentFeatHintEntries 讀）。
     ...(feat.hints ? { hints: feat.hints.map(hint => ({ ...hint, panels: [...hint.panels] })) } : {}),
     actions: (feat.actions || []).map(action => ({
@@ -108,7 +112,7 @@ function renderFeatData(feats) {
   const text = Object.fromEntries(ids.map(id => [id, featText(feats.get(id))]));
   const entries = map => ids.map(id => `  ${JSON.stringify(id)}: ${JSON.stringify(map[id])}`).join(",\n");
   const source = `// ${OUTPUT_NAME}：由 npm run build 從 content/srd/feats 的專長內容檔產生，請勿手動修改。
-// featRules：各專長的結構化規則（類別、來源、可否重複、先決條件、技能熟練選擇、給予（grants）、次數資源、跑團動作的 key／分頁／名稱／等級／扣次數／骰式），依專長選單順序。
+// featRules：各專長的結構化規則（類別、來源、可否重複、先決條件、技能熟練選擇、給予（grants）、給予法術（spells、spellAbility）、次數資源、跑團動作的 key／分頁／名稱／等級／扣次數／骰式），依專長選單順序。
 // featText：建置組好的顯示文字（label 選單文字、html 說明、plain 純文字說明、pdf PDF 專長欄各行、actions 跑團動作說明）。
 const featRules = {
 ${entries(rules)}

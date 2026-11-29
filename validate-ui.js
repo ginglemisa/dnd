@@ -9694,6 +9694,107 @@ async function verifyUserClassOptionEditor(browser, url) {
   }
 }
 
+// 異獸之友（5b，規劃 21.27 第 14～22 項）：內容檔專長的給予法術（動物交談、施法屬性玩家選）、專長列的「異獸夥伴」區塊與挑選視窗、
+// 資料卡（表頭「屬性值」）、超過 CR 上限與找不到的生物（保留並提醒）、解除；beastCompanion 經 autosave、JSON、分享（只在有這個專長時帶），PDF 第三行，跑團「指揮夥伴」。
+async function verifyBeastFriend(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const base = { class: "ranger", level: "13", race: "human", background: "sage", wis: "14", cha: "16", "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "異獸之友" };
+  const block = () => page.evaluate(() => {
+    const node = document.querySelector("#feats-area [data-beast-companion]");
+    return node ? { current: node.querySelector(".beast-companion__current").innerText.replace(/\s+/gu, " ").trim(), warn: node.querySelector(".beast-companion__warn")?.textContent || "",
+      condition: node.querySelector(".beast-companion__condition").textContent, buttons: Array.from(node.querySelectorAll("button.beast-companion__button"), button => button.textContent) } : null;
+  });
+  const issues = () => page.evaluate(() => getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => /夥伴|施法屬性/u.test(message)));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.BestiaryCatalog);
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, base);
+    assert.deepEqual(await page.evaluate(() => [featRules["異獸之友"].source, featRules["異獸之友"].spells, featRules["異獸之友"].spellAbility,
+      SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => [entry.spellId, entry.sourceKey, entry.castMode, entry.castAbility || ""]),
+      Array.from(document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").options, option => option.textContent)]),
+    ["extended", [{ n: 1, spell: "speak-with-animals", use: "atWill" }], { kind: "choose", from: ["wis", "cha"] }, [["speak-with-animals", "異獸之友-s1", "at-will", ""]],
+      ["請選擇", "感知", "魅力"]], "the content feat grants speak with animals at will and lets the player pick wisdom or charisma");
+    assert.deepEqual([await block(), await issues()], [{ current: "目前夥伴： 還沒有 挑選夥伴", warn: "", buttons: ["挑選夥伴"],
+      condition: "從智力 4 以下、不是邪惡、不是集群、CR 1 以下的生物挑一隻（角色 13 級）。是否適合、是不是召喚出來的生物由 DM 決定；部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。" },
+      ["４級專長的異獸之友：施法屬性（動物交談）尚未選擇。"]], "the companion block sits in the feat box; no companion is not a reminder");
+    // 挑選：只列符合條件的（智力、陣營、集群、CR），點名字展開資料卡（表頭「屬性值」），「選擇」寫進 beastCompanion。
+    await page.locator("#feats-area [data-beast-companion-pick]").click();
+    const picker = page.locator('.app-dialog[data-variant="beast-companion-picker"]');
+    await picker.waitFor();
+    const listed = await picker.evaluate(dialog => Array.from(dialog.querySelectorAll(".beast-companion-picker__row"), row => row.dataset.creatureId));
+    assert.deepEqual(await page.evaluate(ids => {
+      const rows = BestiaryCatalog.list().filter(row => ids.includes(row.id));
+      const value = cr => cr.includes("/") ? Number(cr.split("/")[0]) / Number(cr.split("/")[1]) : Number(cr);
+      return [rows.length === ids.length, rows.every(row => row.int <= 4 && !row.swarm && !/evil/u.test(row.alignment) && value(row.cr) <= 1), ids.includes("giant_spider"), ids.includes("wolf")];
+    }, listed), [true, true, true, true], "the picker lists only creatures that fit, up to CR 1 at level 13");
+    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .beast-companion__name').click();
+    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .monster-srd__abilities').waitFor();
+    assert.deepEqual(await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .monster-srd__abilities thead th').allTextContents(), ["", "屬性值", "調整值", "豁免"],
+      "the stat card heads the score column with 屬性值");
+    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] button.beast-companion__button').click();
+    await page.waitForFunction(() => document.getElementById("beastCompanion").value === "giant_spider");
+    assert.deepEqual((await block()).current, "目前夥伴： 巨蜘蛛 CR 1・大型野獸 換一隻 解除", "the chosen companion shows with its CR, size and type");
+    // 等級 5：上限 CR 1/4，保留並標示、提醒。
+    await page.evaluate(() => { const level = document.getElementById("level"); level.value = "5"; level.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.deepEqual([(await block()).warn, await issues()], ["⚠ 巨蜘蛛是 CR 1，超過目前上限 CR 1/4（13 級起才能選）。照專長規則羈絆已結束：請改選，或和 DM 確認。",
+      ["４級專長的異獸之友：施法屬性（動物交談）尚未選擇。", "異獸之友：夥伴巨蜘蛛是 CR 1，超過目前上限 CR 1/4，請改選或和 DM 確認。"]], "a companion over the cap is kept, marked and reminded");
+    await page.locator("#feats-area [data-beast-companion-pick]").click();
+    await picker.waitFor();
+    assert.deepEqual(await picker.evaluate(dialog => [Array.from(dialog.querySelectorAll(".beast-companion-picker__group"), group => group.textContent).pop(),
+      dialog.querySelector('.beast-companion-picker__row[data-creature-id="giant_spider"] button.beast-companion__button').disabled,
+      dialog.querySelector('.beast-companion-picker__row[data-creature-id="giant_spider"] .beast-companion-picker__meta').textContent]),
+    ["目前的夥伴（超過上限）", true, "CR 1・大型野獸13 級起"], "the over-cap companion is listed last and cannot be picked");
+    await picker.locator('.beast-companion-picker__row[data-creature-id="wolf"] button.beast-companion__button').click();
+    await page.waitForFunction(() => document.getElementById("beastCompanion").value === "wolf");
+    // 找不到的生物（之後的自訂生物、資料不在這個網站）：保留原值並標示。
+    await page.evaluate(state => applyStateObject({ ...state, level: "13", beastCompanion: "user-creature-a1b2c3d4", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
+    assert.deepEqual([(await block()).current, (await block()).warn, await issues(), await page.evaluate(() => collectStateObject().beastCompanion)],
+      ["目前夥伴： 找不到的生物 換一隻 解除", "⚠ 這隻夥伴的資料不在網站的怪物資料裡（可能是之後才有的自訂生物），已保留選擇；要改的話按「換一隻」或「解除」。",
+        ["異獸之友：找不到夥伴的資料，已保留選擇；請換一隻或解除。"], "user-creature-a1b2c3d4"], "a creature ID the data does not have is kept and marked");
+    await page.locator("#feats-area [data-beast-companion-clear]").click();
+    assert.deepEqual([await page.evaluate(() => document.getElementById("beastCompanion").value), (await block()).current], ["", "目前夥伴： 還沒有 挑選夥伴"], "解除 clears the companion");
+    // 存檔：autosave、JSON、分享（只在有異獸之友時帶）；拿掉專長時值保留。
+    await page.evaluate(state => { applyStateObject({ ...state, beastCompanion: "wolf", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }); saveAllFields(); }, base);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && document.getElementById("beastCompanion").value && window.SpellManagement?.getEntries);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("beastCompanion").value, JSON.parse(collectJsonExportText().text).beastCompanion, collectShareState().beastCompanion,
+      SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => entry.castAbility)]), ["wolf", "wolf", "wolf", ["cha"]],
+    "autosave, JSON and share carry the companion");
+    assert.deepEqual(await page.evaluate(() => {
+      const select = document.getElementById("derived-feat-ranger-level-4");
+      select.value = "";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return [collectStateObject().beastCompanion, Object.hasOwn(collectShareState(), "beastCompanion"), Boolean(document.querySelector("#feats-area [data-beast-companion]"))];
+    }), ["wolf", false, false], "removing the feat keeps the value but leaves it out of share links");
+    await page.evaluate(state => applyStateObject({ ...state, beastCompanion: "wolf", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
+    // PDF：專長欄第三行「夥伴:狼」。
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert(await page.evaluate(() => Object.values(buildPdfFieldPayload(collectStateObject())).some(value => typeof value === "string" && /異獸之友\(通用\)[\s\S]*隨意動物交談[\s\S]*夥伴:狼/u.test(value))),
+      "the PDF feat lines end with the companion");
+    // 跑團：附贈「指揮夥伴（專長）」的說明下面是夥伴與資料卡；技能頁的提示。
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    await page.click("#tabletop-action-tab-bonus");
+    await page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-feat-beast-friend"]').click();
+    const description = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
+    await description.locator("[data-beast-companion-tabletop] .monster-srd__abilities").waitFor();
+    assert.equal(await description.locator("[data-beast-companion-tabletop] .beast-companion__current strong").textContent(), "夥伴：狼", "the command button shows the companion card");
+    await page.evaluate(() => TabletopMode.setPanel("skills"));
+    assert.match(await page.locator("#tabletop-mode").innerText(), /野性親和[\s\S]{0,4}馴獸檢定可以用魅力取代感知/u, "the skills tab hints that Animal Handling may use charisma");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    // 分享頁：區塊照樣顯示，沒有「換一隻」「解除」。
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    await page.waitForFunction(() => document.querySelector("#feats-area [data-beast-companion]"));
+    assert.deepEqual(await block().then(value => [value.current, value.buttons]), ["目前夥伴： 狼 CR 1/4・中型野獸", []], "the share page shows the companion without change buttons");
+  } finally {
+    await context.close();
+  }
+  console.log("Beast friend: content-feat spell and ability pick, companion block, picker, over-cap and missing creatures, autosave/JSON/share, PDF and tabletop passed.");
+}
+
 // 編輯視窗的「給予法術」（5b）：一列一個法術（取得、指定或玩家選、篩選、施放）、「選擇法術」視窗（搜尋、環階篩選、圈選）、施法屬性、上限、錯誤，
 // 存回內容庫；子職能力的同一塊叫「子職法術」（預設角色卡的施法屬性、始終準備，取得等級不能早於能力）；窄螢幕不出現橫向捲動、刪除鈕是小的。
 async function verifyUserGrantedSpellEditor(browser, url) {
@@ -12885,7 +12986,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
