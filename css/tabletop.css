@@ -4207,6 +4207,34 @@ button.tabletop-spell-level__toggle {
   text-align: right;
 }
 
+/* 怪物資料卡裡的法術、狀態、裝備、生物（bestiary.js 的 .bestiary-link，點了的動作在 bestiary-viewer.js）：文字連結，不是按鈕。 */
+.spell-version__srd-body .bestiary-link {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent-strong);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.spell-version__srd-body .bestiary-link:hover,
+.spell-version__srd-body .bestiary-link:focus-visible {
+  background: none;
+  box-shadow: none;
+  transform: none;
+  color: var(--accent-strong);
+  text-decoration-style: solid;
+}
+
 /* 職業頁的浮層可拖移：SRD 版較長，在浮層內捲動（捲動區不觸發拖移，見 rule-tips.js）。 */
 #beastPopup .spell-version__srd {
   max-height: min(55vh, 26rem);

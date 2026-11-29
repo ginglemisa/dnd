@@ -12,7 +12,7 @@ const scriptNames = `
   tabletop-spells tabletop-custom-spells legal-modal legal-about onboarding-tour quick-build
   spellbook spell-management share-readonly class-option-memory proficiency-check page-swipe
   deity-info al-rules sheet-utils feat-ui spell-sources class-features-ui equipment-content.generated
-  search equipment-shop inventory inventory-ui magic-item-shop pdf-launcher sheet-spells rule-tips
+  search equipment-shop inventory inventory-ui magic-item-shop bestiary-viewer pdf-launcher sheet-spells rule-tips
   pwa custom-background user-content background-content.generated class-content.generated
   class-content.private.generated class-srd.generated feat-content.generated magic-item-content.generated
   magic-item-text.generated monster-content.generated monster-srd.generated race-content.generated

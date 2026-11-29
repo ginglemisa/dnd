@@ -15,10 +15,10 @@
 	      }
 	    });
 	    // 分享連結（含讀取失敗的）開的頁面不讀也不寫看的人裝置上的資料，這頁的設定只留在頁面記憶體。
-	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、冒險日誌（獨立於角色）的舊資料搬遷。
+	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、冒險日誌（獨立於角色）的舊資料搬遷、怪物資料的書籤（bestiary-viewer.js，看的人的裝置偏好）。
 	    // 開頁狀態：擲骰開啟、負重不顯示（dnd.inventoryWeightHidden.v1）、其他都用預設值。
 	    const isSharePage = location.hash.startsWith("#s=") || location.hash.startsWith("#s2=");
-	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.adventureJournal.v1"]);
+	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.adventureJournal.v1", "dnd.bestiaryBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"], ["dnd.inventoryWeightHidden.v1", "true"]]);
 	    const storage = !isSharePage ? local : Object.freeze({
 	      getItem(key) { return deviceKeys.has(key) ? local.getItem(key) : pageOnly.get(key) ?? null; },
@@ -115,15 +115,15 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261128-custom-language">
+  <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261129-size-only">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261129-shop-confirm">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261129-beast-friend">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261130-m4-bestiary">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261129-granted-spells">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261130-bestiary-link">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -270,7 +270,9 @@
       <section class="utility-menu__section" aria-labelledby="utility-menu-help-title">
         <h2 id="utility-menu-help-title" class="utility-menu__section-title">參考與教學</h2>
         <div class="utility-menu__grid">
-          <button type="button" id="al-rules-btn" class="utility-menu__button" aria-haspopup="dialog">冒險者聯盟規則</button>
+          <!-- 「冒險者聯盟規則」獨占一整列放最上面；「怪物資料」（bestiary-viewer.js）在它原本的位置（規劃 21.26）。 -->
+          <button type="button" id="al-rules-btn" class="utility-menu__button utility-menu__button--wide" aria-haspopup="dialog">冒險者聯盟規則</button>
+          <button type="button" id="bestiary-viewer-btn" class="utility-menu__button" aria-haspopup="dialog">怪物資料</button>
           <button type="button" id="reference-deities-btn" class="utility-menu__button">認識神祇</button>
           <button type="button" id="open-sheet-download-btn" class="utility-menu__button" aria-haspopup="dialog">
             <svg class="utility-menu__button-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -1604,7 +1606,7 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261129-ability-when-needed"></script>
+  <script src="feat-ui.js?v=20261130-m4-picker"></script>
   <script src="spell-sources.js?v=20261129-granted-spells"></script>
   <script src="class-features-ui.js?v=20261129-subclass-picks"></script>
   <script>
@@ -3615,11 +3617,12 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
   globalThis.shield = globalThis.shield || [];
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
-<script src="search.js?v=20261128-user-tag" defer></script>
+<script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
 <script src="inventory.js?v=20261126-equipment-yaml" defer></script>
 <script src="inventory-ui.js?v=20261126-equipment-yaml" defer></script>
 <script src="magic-item-shop.js?v=20261128-user-tag" defer></script>
+<script src="bestiary-viewer.js?v=20261130-m4" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。

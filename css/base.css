@@ -530,6 +530,11 @@ html[data-theme="dark"] .utility-menu {
   gap: 0.55rem;
 }
 
+/* 「參考與教學」的「冒險者聯盟規則」獨占一整列。 */
+.utility-menu__grid .utility-menu__button--wide {
+  grid-column: 1 / -1;
+}
+
 .utility-menu__settings {
   display: grid;
   min-width: 0;

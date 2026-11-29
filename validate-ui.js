@@ -173,8 +173,15 @@ async function verifyUtilityMenuLayout(page) {
         settings: [...document.querySelectorAll(".utility-menu__setting")].map(el => el.getBoundingClientRect().toJSON()),
         switches: [...document.querySelectorAll(".utility-menu__switch")].map(el => el.getBoundingClientRect().toJSON()),
         grids: [...menu.querySelectorAll(".utility-menu__grid")].map(grid => {
-          const buttons = [...grid.children].filter(el => el.getClientRects().length).map(el => el.getBoundingClientRect());
-          return { columns: new Set(buttons.map(button => Math.round(button.left))).size, ids: [...grid.children].map(el => el.id || el.className),
+          // 寬按鈕（「冒險者聯盟規則」）獨占一列，另外檢查；其他按鈕兩兩一列。
+          const isWide = el => el.classList.contains("utility-menu__button--wide");
+          const gridBox = grid.getBoundingClientRect();
+          const buttons = [...grid.children].filter(el => el.getClientRects().length && !isWide(el)).map(el => el.getBoundingClientRect());
+          const wide = [...grid.children].filter(el => el.getClientRects().length && isWide(el)).map(el => {
+            const box = el.getBoundingClientRect();
+            return { id: el.id, full: Math.abs(box.left - gridBox.left) < 1 && Math.abs(box.right - gridBox.right) < 1, above: buttons.every(button => button.top >= box.bottom - 1) };
+          });
+          return { columns: new Set(buttons.map(button => Math.round(button.left))).size, ids: [...grid.children].map(el => el.id || el.className), wide,
             rows: buttons.reduce((rows, button, index) => (index % 2 ? rows : [...rows, Math.abs(button.top - (buttons[index + 1] || button).top) < 1]), []),
             overflow: [...grid.children].some(el => el.scrollWidth > el.clientWidth + 1) };
         }),
@@ -223,7 +230,10 @@ async function verifyUtilityMenuLayout(page) {
     // 本機未啟用安裝入口：系統區是「自訂內容」與「清除紀錄」各橫跨一排（清除紀錄在下面）；其他區按鈕兩兩一列。
     assert.deepEqual(layout.grids.map(grid => grid.columns), [2, 2, 2, 1], `visible button columns at ${width}`);
     layout.grids.slice(0, 3).forEach(grid => assert(grid.rows.every(Boolean) && !grid.overflow, `button rows at ${width}: ${grid.ids}`));
-    assert.deepEqual(layout.grids[2].ids, ["al-rules-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "restart-onboarding-btn", "first-table-tour-btn"]);
+    assert.deepEqual(layout.grids[2].ids, ["al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "restart-onboarding-btn", "first-table-tour-btn"]);
+    // 「冒險者聯盟規則」獨占一整列放最上面，「怪物資料」在它原本的位置（規劃 21.26 第 6 項）。
+    assert.deepEqual(layout.grids[2].wide, [{ id: "al-rules-btn", full: true, above: true }], `AL rules takes the first full row at ${width}`);
+    assert.deepEqual(layout.grids.filter((grid, index) => index !== 2).map(grid => grid.wide.length), [0, 0, 0], `only the AL button is wide at ${width}`);
     assert.deepEqual(layout.grids[3].ids, ["pwa-menu-btn", "user-library-btn", "clear-storage-btn"]);
     assert(!layout.grids[3].overflow, `system buttons fit at ${width}`);
     assert(layout.library.top >= layout.systemTitle.bottom && layout.clear.top >= layout.library.bottom, `clear records sits below 自訂內容 at ${width}`);
@@ -8040,7 +8050,7 @@ async function verifyShareReadonlyMode(browser, url) {
       for (const selector of ["#help-quick-build-btn", "#set-default-abilities", "#restart-onboarding-btn", "#clear-storage-btn", ".utility-menu__system", ".utility-menu__setting--auto-calc", "#import-json-btn", ".share-url-btn"]) {
         assert.equal(await page.locator(selector).isVisible(), false, `${selector} is hidden at ${width}`);
       }
-      for (const selector of ["#tabletop-mode-toggle", "#adventure-journal-btn", "#export-json-btn", "#export-pdf-btn", "#open-sheet-download-btn", "#open-qr-btn", "#first-table-tour-btn", "#al-rules-btn", "#reference-deities-btn"]) {
+      for (const selector of ["#tabletop-mode-toggle", "#adventure-journal-btn", "#export-json-btn", "#export-pdf-btn", "#open-sheet-download-btn", "#open-qr-btn", "#first-table-tour-btn", "#al-rules-btn", "#bestiary-viewer-btn", "#reference-deities-btn"]) {
         assert.equal(await page.locator(selector).isVisible(), true, `${selector} stays at ${width}`);
       }
       // 沒有自動計算時，其餘開關依序補位：擲骰功能｜捲動按鈕，暗色模式在下一列左欄。
@@ -8053,16 +8063,19 @@ async function verifyShareReadonlyMode(browser, url) {
       // 隱藏的按鈕不佔格：每區照 DOM 順序兩兩一列，只有最後一格可能空著；畫面順序就是鍵盤焦點順序。
       assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#utility-menu .utility-menu__grid")].map(grid => {
         const box = grid.getBoundingClientRect();
-        const visible = [...grid.children].filter(button => button.getClientRects().length);
-        return visible.every((button, index) => {
+        // 「冒險者聯盟規則」獨占一整列（另外檢查是全寬），其他按鈕兩兩一列。
+        const wide = [...grid.children].filter(button => button.getClientRects().length && button.classList.contains("utility-menu__button--wide"));
+        if (!wide.every(button => { const rect = button.getBoundingClientRect(); return Math.abs(rect.left - box.left) < 1 && Math.abs(rect.right - box.right) < 1; })) return false;
+        const visible = [...grid.children].filter(button => button.getClientRects().length && !wide.includes(button));
+        return [...wide.map(button => button.id), ...(visible.every((button, index) => {
           const rect = button.getBoundingClientRect();
           const previous = visible[index - 1]?.getBoundingClientRect();
           const column = index % 2 === 0 ? Math.abs(rect.left - box.left) < 1 : Math.abs(rect.right - box.right) < 1;
           const row = !previous || (index % 2 ? Math.abs(rect.top - previous.top) < 1 : rect.top >= previous.bottom);
           return column && row;
-        }) && visible.map(button => button.id);
+        }) ? visible.map(button => button.id) : ["holes"])];
       })), [["tabletop-mode-toggle", "adventure-journal-btn"], ["export-json-btn", "export-pdf-btn"],
-        ["al-rules-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "first-table-tour-btn"], []], `menu rows leave no holes at ${width}`);
+        ["al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "first-table-tour-btn"], []], `menu rows leave no holes at ${width}`);
       await page.locator("#utility-menu-toggle").click();
     }
     await page.setViewportSize({ width: 1100, height: 900 });
@@ -9738,21 +9751,28 @@ async function verifyBeastFriend(browser, url) {
     assert.deepEqual([await block(), await issues()], [{ current: "目前夥伴： 還沒有 挑選夥伴", warn: "", buttons: ["挑選夥伴"],
       condition: "從智力 4 以下、不是邪惡、不是集群、CR 1 以下的生物挑一隻（角色 13 級）。是否適合、是不是召喚出來的生物由 DM 決定；部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。" },
       []], "the companion block sits in the feat box; no companion is not a reminder");
-    // 挑選：只列符合條件的（智力、陣營、集群、CR），點名字展開資料卡（表頭「屬性值」），「選擇」寫進 beastCompanion。
+    // 挑選：怪物資料查詢視窗的挑選模式（21.28）：只列符合條件的（智力、陣營、集群、CR），上方說明條件，點列開資料卡（表頭「屬性值」），「選擇」寫進 beastCompanion。
     await page.locator("#feats-area [data-beast-companion-pick]").click();
-    const picker = page.locator('.app-dialog[data-variant="beast-companion-picker"]');
+    const picker = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
     await picker.waitFor();
-    const listed = await picker.evaluate(dialog => Array.from(dialog.querySelectorAll(".beast-companion-picker__row"), row => row.dataset.creatureId));
+    const listed = await picker.evaluate(dialog => Array.from(dialog.querySelectorAll(".bestiary-viewer__item"), row => row.dataset.creatureId));
     assert.deepEqual(await page.evaluate(ids => {
       const rows = BestiaryCatalog.list().filter(row => ids.includes(row.id));
       const value = cr => cr.includes("/") ? Number(cr.split("/")[0]) / Number(cr.split("/")[1]) : Number(cr);
       return [rows.length === ids.length, rows.every(row => row.int <= 4 && !row.swarm && !/evil/u.test(row.alignment) && value(row.cr) <= 1), ids.includes("giant_spider"), ids.includes("wolf")];
     }, listed), [true, true, true, true], "the picker lists only creatures that fit, up to CR 1 at level 13");
-    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .beast-companion__name').click();
-    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .monster-srd__abilities').waitFor();
-    assert.deepEqual(await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .monster-srd__abilities thead th').allTextContents(), ["", "屬性值", "調整值", "豁免"],
+    assert.deepEqual(await picker.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".bestiary-viewer__banner").textContent,
+      dialog.querySelectorAll(".bestiary-viewer__star, .bestiary-viewer__bookmark-toggle").length, dialog.querySelectorAll(".bestiary-viewer__choose").length === dialog.querySelectorAll(".bestiary-viewer__item").length]),
+    ["挑選異獸夥伴", "只列出符合「異獸夥伴」條件的生物：智力 4 以下、不是邪惡、不是集群、CR 1 以下（角色 13 級）。是否適合仍由 DM 決定。", 0, true],
+    "the pick mode explains the rule, has 選擇 on every row and no bookmark stars");
+    await picker.locator('.bestiary-viewer__item[data-creature-id="giant_spider"] .bestiary-viewer__row').click();
+    const pickCard = page.locator('.app-dialog[data-variant="bestiary-card"]');
+    await pickCard.locator(".monster-srd__abilities").waitFor();
+    assert.deepEqual(await pickCard.locator(".monster-srd__abilities thead th").allTextContents(), ["", "屬性值", "調整值", "豁免"],
       "the stat card heads the score column with 屬性值");
-    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] button.beast-companion__button').click();
+    assert.equal(await pickCard.locator(".app-dialog__actions button").textContent(), "選擇這隻", "the card in pick mode offers 選擇這隻");
+    await pickCard.locator(".app-dialog__close").click();
+    await picker.locator('.bestiary-viewer__item[data-creature-id="giant_spider"] .bestiary-viewer__choose').click();
     await page.waitForFunction(() => document.getElementById("beastCompanion").value === "giant_spider");
     assert.deepEqual((await block()).current, "目前夥伴： 巨蜘蛛 CR 1・大型野獸 換一隻 解除", "the chosen companion shows with its CR, size and type");
     // 等級 5：上限 CR 1/4，保留並標示、提醒。
@@ -9761,11 +9781,16 @@ async function verifyBeastFriend(browser, url) {
       ["異獸之友：夥伴巨蜘蛛是 CR 1，超過目前上限 CR 1/4，請改選或和 DM 確認。"]], "a companion over the cap is kept, marked and reminded");
     await page.locator("#feats-area [data-beast-companion-pick]").click();
     await picker.waitFor();
-    assert.deepEqual(await picker.evaluate(dialog => [Array.from(dialog.querySelectorAll(".beast-companion-picker__group"), group => group.textContent).pop(),
-      dialog.querySelector('.beast-companion-picker__row[data-creature-id="giant_spider"] button.beast-companion__button').disabled,
-      dialog.querySelector('.beast-companion-picker__row[data-creature-id="giant_spider"] .beast-companion-picker__meta').textContent]),
-    ["目前的夥伴（超過上限）", true, "CR 1・大型野獸13 級起"], "the over-cap companion is listed last and cannot be picked");
-    await picker.locator('.beast-companion-picker__row[data-creature-id="wolf"] button.beast-companion__button').click();
+    assert.deepEqual(await picker.evaluate(dialog => [Array.from(dialog.querySelectorAll(".bestiary-viewer__group"), group => group.textContent).pop(),
+      dialog.querySelector('.bestiary-viewer__item[data-creature-id="giant_spider"] .bestiary-viewer__choose').disabled,
+      dialog.querySelector('.bestiary-viewer__item[data-creature-id="giant_spider"] .bestiary-viewer__meta').textContent]),
+    ["目前的夥伴（超過上限）", true, "CR 1大型野獸13 級起"], "the over-cap companion is listed last and cannot be picked");
+    // 挑選模式的篩選：CR 範圍只能選到上限。
+    await picker.locator(".bestiary-viewer__filter-toggle").click();
+    assert.equal(await picker.evaluate(dialog => Array.from(dialog.querySelector('select[aria-label="CR 上限"]').options, option => option.value).pop()), "1/4",
+      "the CR range in pick mode stops at the cap");
+    await picker.locator(".bestiary-viewer__filter-toggle").click();
+    await picker.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__choose').click();
     await page.waitForFunction(() => document.getElementById("beastCompanion").value === "wolf");
     // 找不到的生物（之後的自訂生物、資料不在這個網站）：保留原值並標示。
     await page.evaluate(state => applyStateObject({ ...state, level: "13", beastCompanion: "user-creature-a1b2c3d4", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
@@ -10103,6 +10128,171 @@ async function verifyUserSubclassResourceEditor(browser, url) {
   } finally {
     await page.close();
   }
+}
+
+// 怪物資料查詢視窗與書籤（bestiary-viewer.js，規劃 21.26、21.28）：入口、清單與分組、搜尋（含 XSS 字串）、篩選、排序、資料卡與連結、
+// 書籤存在裝置（不進角色存檔、JSON、分享；清除紀錄不刪；讀不懂不覆寫；其他分頁改了會跟著更新），分享模式可以查、可以加書籤。
+async function verifyBestiaryViewer(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const KEY = "dnd.bestiaryBookmarks.v1";
+  const viewer = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
+  const card = page.locator('.app-dialog[data-variant="bestiary-card"]');
+  const ids = () => viewer.evaluate(dialog => Array.from(dialog.querySelectorAll(".bestiary-viewer__item"), row => row.dataset.creatureId));
+  const openViewer = async target => {
+    await target.locator("#utility-menu-toggle").click();
+    await target.locator("#bestiary-viewer-btn").click();
+    await target.locator('.app-dialog[data-variant="bestiary-viewer"]').waitFor();
+  };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.BestiaryViewer && window.BestiaryCatalog && window.UserContent);
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier" }); saveAllFields(); });
+    await openViewer(page);
+    // 清單：同步索引、依 CR 低→高分組，組標題「CR 0」與「XP 10・N 隻」；一列＝中文名、英文名、CR、體型類型、☆。
+    const total = await page.evaluate(() => BestiaryCatalog.list().length);
+    assert.deepEqual(await viewer.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".bestiary-viewer__subtitle").textContent,
+      dialog.querySelector(".bestiary-viewer__group").textContent, dialog.querySelectorAll(".bestiary-viewer__item").length,
+      dialog.querySelector('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__row').textContent,
+      dialog.querySelector('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__star').textContent,
+      [...dialog.querySelectorAll("input, select")].every(control => control.dataset.stateTransient === "true" && !control.id),
+      document.activeElement === dialog.querySelector(".bestiary-viewer__filter-toggle")]),
+    ["怪物資料", `共 ${total} 隻`, `CR 0XP 10・${await page.evaluate(() => BestiaryCatalog.list().filter(row => row.cr === "0").length)} 隻`, total, "狼WolfCR 1/4中型野獸", "☆", true, true],
+    "the list shows every creature grouped by CR; controls are transient and the search box is not focused on open");
+    // 搜尋中文與英文名；XSS 字串只當文字。
+    await viewer.locator(".bestiary-viewer__search").fill("哥布林");
+    assert.deepEqual((await ids()).sort(), ["goblin_boss", "goblin_minion", "goblin_warrior", "hobgoblin_captain", "hobgoblin_warrior"], "search matches Chinese names");
+    await viewer.locator(".bestiary-viewer__search").fill("OWLBEAR");
+    assert.deepEqual(await ids(), ["owlbear"], "search matches English names regardless of case");
+    const xss = "<img src=x onerror=window.__bestiaryXss=1>";
+    await viewer.locator(".bestiary-viewer__search").fill(xss);
+    assert.deepEqual(await viewer.evaluate(dialog => [dialog.querySelector(".bestiary-viewer__empty strong").textContent, dialog.querySelectorAll(".bestiary-viewer__list img").length, window.__bestiaryXss === 1]),
+      [`找不到「${xss}」`, 0, false], "a search that finds nothing says so and stays plain text");
+    await viewer.locator(".bestiary-viewer__search").fill("");
+    // 篩選：類型＋CR 範圍；「篩選中：…　清除篩選」；篩選鈕的數字。
+    await viewer.locator(".bestiary-viewer__filter-toggle").click();
+    await viewer.locator('.bestiary-viewer__chip[data-filter-value="beast"]').click();
+    await viewer.locator('select[aria-label="CR 下限"]').selectOption("1");
+    await viewer.locator('select[aria-label="CR 上限"]').selectOption("3");
+    const filtered = await page.evaluate(() => BestiaryCatalog.list().filter(row => {
+      const value = cr => cr.includes("/") ? Number(cr.split("/")[0]) / Number(cr.split("/")[1]) : Number(cr);
+      return row.type === "beast" && value(row.cr) >= 1 && value(row.cr) <= 3;
+    }).map(row => row.id));
+    assert.deepEqual([(await ids()).sort(), await viewer.locator(".bestiary-viewer__filterbar").textContent(), await viewer.locator(".bestiary-viewer__filter-toggle .equipment-shop__badge").textContent(),
+      await viewer.locator(".bestiary-viewer__subtitle").textContent()],
+    [[...filtered].sort(), "篩選中：野獸、CR 1～3清除篩選", "2", `共 ${total} 隻・顯示 ${filtered.length} 隻`], "type and CR filters narrow the list and are summarised");
+    // 排序：CR 高→低、名稱（不分組）；同一次開頁內記住條件。
+    await viewer.locator(".bestiary-viewer__sort").selectOption("cr-desc");
+    assert.equal(await viewer.locator(".bestiary-viewer__group").first().textContent().then(text => text.startsWith("CR 3")), true, "CR high to low starts at the highest group");
+    await viewer.locator(".bestiary-viewer__sort").selectOption("name");
+    assert.equal(await viewer.locator(".bestiary-viewer__group").count(), 0, "name order has no CR groups");
+    await viewer.locator(".app-dialog__close").click();
+    await openViewer(page);
+    assert.deepEqual([await viewer.locator(".bestiary-viewer__sort").inputValue(), await viewer.locator(".bestiary-viewer__filterbar").textContent()], ["name", "篩選中：野獸、CR 1～3清除篩選"],
+      "search, sort and filters are kept while the page stays open");
+    await viewer.locator(".bestiary-viewer__link").click();
+    await viewer.locator(".bestiary-viewer__filter-toggle").click();
+    await viewer.locator(".bestiary-viewer__sort").selectOption("cr-asc");
+    assert.equal((await ids()).length, total, "清除篩選 shows every creature again");
+    // 書籤：☆ 寫進裝置那一格（新的在前），只看書籤用加入順序，空的時候有說明。
+    await viewer.locator(".bestiary-viewer__bookmark-toggle").click();
+    assert.match(await viewer.locator(".bestiary-viewer__empty").textContent(), /還沒有書籤.*書籤只存在這台裝置/u, "an empty bookmark list explains how to add one");
+    await viewer.locator(".bestiary-viewer__bookmark-toggle").click();
+    await viewer.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__star').click();
+    await viewer.locator('.bestiary-viewer__item[data-creature-id="mage"] .bestiary-viewer__star').click();
+    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY), { version: 1, ids: ["mage", "wolf"] }, "bookmarks are stored newest first");
+    await viewer.locator(".bestiary-viewer__bookmark-toggle").click();
+    assert.deepEqual([await ids(), await viewer.locator(".bestiary-viewer__sort").inputValue(), await viewer.locator(".bestiary-viewer__subtitle").textContent(),
+      await viewer.locator(".bestiary-viewer__bookmark-toggle").getAttribute("aria-pressed")], [["mage", "wolf"], "added", "書籤 2 隻", "true"], "only bookmarks, in the order they were added");
+    // 資料卡：疊在清單上，標題列 ★、英文名，頁尾「譯自 SRD 5.2.1」，沒有底部按鈕；法術連結開法術詳情，裝備對得到才是連結。
+    await viewer.locator('.bestiary-viewer__item[data-creature-id="mage"] .bestiary-viewer__row').click();
+    await card.locator(".monster-srd__abilities").waitFor();
+    assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".bestiary-card__name-en").textContent,
+      dialog.querySelector(".bestiary-card__star").textContent, dialog.querySelector(".bestiary-card__source").textContent, dialog.querySelectorAll(".app-dialog__actions").length,
+      getComputedStyle(dialog.querySelector(".bestiary-link")).borderTopWidth, getComputedStyle(dialog.querySelector(".bestiary-link")).minHeight]),
+    ["法師", "Mage", "★", "譯自 SRD 5.2.1（CC BY 4.0）", 0, "0px", "0px"], "the card has the bookmark star, the source line, no footer and text links");
+    await card.locator("[data-bestiary-spell]").first().click();
+    const spellDialog = page.locator(".app-dialog").last();
+    await page.waitForFunction(() => document.querySelectorAll(".app-dialog").length === 3);
+    assert.equal(await spellDialog.locator("h2").textContent(), await page.evaluate(() => SpellCatalog.getReferenceSpell(document.querySelector('.app-dialog[data-variant="bestiary-card"] [data-bestiary-spell]').dataset.bestiarySpell).nameZh),
+      "a spell link opens the spell detail on top of the card");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelectorAll(".app-dialog").length === 2);
+    // 卡片上取消書籤，清單跟著更新。
+    await card.locator(".bestiary-card__star").click();
+    await card.locator(".app-dialog__close").click();
+    assert.deepEqual(await ids(), ["wolf"], "removing the bookmark on the card updates the list behind it");
+    // 狀態連結開狀態說明浮層（在視窗裡、可以操作），關掉視窗後浮層回到 body。
+    await viewer.locator(".bestiary-viewer__bookmark-toggle").click();
+    await viewer.locator(".bestiary-viewer__search").fill("Aboleth");
+    await viewer.locator(".bestiary-viewer__row").first().click();
+    await card.locator("[data-bestiary-condition]").first().click();
+    assert.deepEqual(await page.evaluate(() => { const popup = document.getElementById("skillPopup"); return [popup.style.display, Boolean(popup.closest('.app-dialog[data-variant="bestiary-card"]')), popup.inert]; }),
+      ["block", true, false], "a condition link shows the condition popup inside the card");
+    await page.keyboard.press("Escape");
+    await card.locator(".app-dialog__close").click();
+    await page.waitForFunction(() => document.getElementById("skillPopup").parentElement === document.body);
+    // 對不到網站裝備的名稱是純文字（裝備連結只有對得到的）。
+    assert.deepEqual(await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.innerHTML = '<button type="button" class="bestiary-link" data-bestiary-gear="不存在的裝備">不存在的裝備</button>、<button type="button" class="bestiary-link" data-bestiary-gear="長劍">長劍</button>';
+      BestiaryViewer.decorateCard(box);
+      return [box.textContent, box.querySelectorAll("[data-bestiary-gear]").length];
+    }), ["不存在的裝備、長劍", 1], "gear links stay only for names the equipment data has");
+    await viewer.locator(".app-dialog__close").click();
+    // 書籤不進角色存檔、JSON、分享。
+    assert.deepEqual(await page.evaluate(key => {
+      saveAllFields();
+      const text = [localStorage.getItem("dndchar_autosave_v1"), collectJsonExportText().text, JSON.stringify(collectShareState())].join("\n");
+      return [text.includes("bestiaryBookmarks"), text.includes(key), APP_STORAGE_KEYS.includes(key)];
+    }, KEY), [false, false, false], "bookmarks stay out of the character save, JSON and share, and out of APP_STORAGE_KEYS");
+    // 其他分頁改了書籤：開著的視窗跟著更新。
+    const other = await newTab();
+    await other.goto(url);
+    await other.waitForFunction(() => window.BestiaryViewer);
+    await openViewer(page);
+    await viewer.locator(".bestiary-viewer__search").fill("");
+    await other.evaluate(() => BestiaryViewer.toggleBookmark("owlbear"));
+    await page.waitForFunction(() => document.querySelector('.bestiary-viewer__item[data-creature-id="owlbear"] .bestiary-viewer__star')?.textContent === "★");
+    await other.close();
+    // 讀不懂的書籤：☆ 停用並提示，不覆寫；找不到資料的 id 保留、不顯示。
+    await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 2, ids: ["wolf"] })), KEY);
+    await viewer.locator(".app-dialog__close").click();
+    await openViewer(page);
+    assert.deepEqual(await viewer.evaluate(dialog => [dialog.querySelector(".bestiary-viewer__warning")?.textContent || "",
+      dialog.querySelector('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__star').disabled]),
+    ["書籤資料讀不懂，先不寫入（已有的書籤資料保留不動）。", true], "unreadable bookmarks disable the stars and say so");
+    assert.equal(await page.evaluate(() => BestiaryViewer.toggleBookmark("wolf")), null, "toggling unreadable bookmarks writes nothing");
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), KEY), JSON.stringify({ version: 2, ids: ["wolf"] }), "unreadable bookmarks are never overwritten");
+    await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 1, ids: ["user-creature-a1b2c3d4", "wolf"] })), KEY);
+    await viewer.locator(".app-dialog__close").click();
+    await openViewer(page);
+    await viewer.locator(".bestiary-viewer__bookmark-toggle").click();
+    assert.deepEqual([await ids(), await viewer.locator(".bestiary-viewer__subtitle").textContent()], [["wolf"], "書籤 1 隻"], "bookmarks without data are kept but not shown");
+    await viewer.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__star').click();
+    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)).ids, KEY), ["user-creature-a1b2c3d4"], "removing one bookmark keeps the others");
+    await viewer.locator(".app-dialog__close").click();
+    // 清除紀錄不刪書籤。
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#clear-storage-btn").click();
+    await page.getByRole("button", { name: "清除紀錄", exact: true }).click();
+    await page.waitForFunction(() => typeof APP_STORAGE_KEYS !== "undefined" && window.BestiaryViewer && window.UserContent && localStorage.getItem("dndchar_autosave_v1") === null);
+    assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY), { version: 1, ids: ["user-creature-a1b2c3d4"] }, "clearing records keeps the bookmarks");
+    // 分享模式：可以查、可以加書籤（寫進看的人裝置上的那一格），角色資料不受影響。
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", "char-name": "分享角色" }); });
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const savedBefore = await page.evaluate(() => localStorage.getItem("dndchar_autosave_v1"));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true" && window.BestiaryViewer);
+    await openViewer(page);
+    await viewer.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__star').click();
+    assert.deepEqual(await page.evaluate(key => [JSON.parse(localStorage.getItem(key)).ids, localStorage.getItem("dndchar_autosave_v1"), JSON.stringify(collectShareState()).includes(key)], KEY),
+      [["wolf", "user-creature-a1b2c3d4"], savedBefore, false], "share mode can add bookmarks to the viewer's device without touching the character save");
+    await viewer.locator(".app-dialog__close").click();
+  } finally {
+    await context.close();
+  }
+  console.log("Bestiary viewer: menu entry, CR groups, search (incl. XSS text), filters, sort memory, card links, bookmarks (device only, unreadable kept, other tabs, clear records, share mode) passed.");
 }
 
 async function verifyUserFeatShare(browser, url) {
@@ -13031,6 +13221,7 @@ async function main() {
       await verifyCustomBackground(browser, url);
       await verifyUserFeatDialogs(browser, url);
       await verifyUserLibraryOverviewLayout(browser, url);
+      await verifyBestiaryViewer(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
       await verifyUserFeatGrantLineEditor(browser, url);
       await verifyUserGrantA3bDialogs(browser, url);
