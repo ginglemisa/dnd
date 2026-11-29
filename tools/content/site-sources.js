@@ -86,16 +86,21 @@ function loadCharacterRules() {
 }
 
 // 跑團按鈕骰式的檢查（user-content.js 的 parseDiceTemplate，純函式）：專長內容檔的 actions[].dice 和角色卡自訂專長用同一個。
-let diceTemplateParser = null;
-function loadDiceTemplateParser() {
-  if (!diceTemplateParser) {
+let userContentApi = null;
+function loadUserContentApi() {
+  if (!userContentApi) {
     const globals = { getFeatTypes: loadCharacterRules().getFeatTypes };
     globals.window = globals;
     vm.runInNewContext(fs.readFileSync(path.join(ROOT, "user-content.js"), "utf8"), globals, { filename: "user-content.js" });
-    diceTemplateParser = globals.UserContent.parseDiceTemplate;
+    userContentApi = globals.UserContent;
   }
-  return diceTemplateParser;
+  return userContentApi;
 }
+const loadDiceTemplateParser = () => loadUserContentApi().parseDiceTemplate;
+
+// 自訂內容說明的數值名稱（user-content.js 的 TEXT_NAMES 與舊名稱別名：{熟練}、{力量DC}…）：describeUserText 認得就換成文字。
+// 怪物資料庫的中文名（之後的 {生物名稱}）不得和這些名稱相撞。
+const isUserTextName = name => loadUserContentApi().describeUserText(`{${name}}`) !== `{${name}}`;
 
 // 狀態的顯示名稱（condition.js 的 DND_CONDITIONS：key → 中文名，例如 poisoned →「中毒」）。
 let conditionLabels = null;
@@ -210,4 +215,4 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadDiceTemplateParser, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
+module.exports = { ROOT, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };

@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json#/definitions/shared
+# 怪物資料庫的共用句與會翻譯的名稱（寫法見 content/README.md「怪物資料庫」）。
+# sentences：寫法完全一樣、只換主詞的句子，條目寫 std: <ID>（參數寫 params）；翻一次、全部一致。和共用句寫法不同的照樣寫 text。
+# labels.tags：類型標籤（含職業標籤）；labels.languages：網站語言清單（sheet-utils.js）沒有的語言代號。
+
+sentences:
+  legendary-resistance:
+    text: 若{self}的豁免檢定失敗，它可以改為成功。
+  magic-resistance:
+    text: '{self}對抗法術與其他魔法效應的豁免檢定具有優勢。'
+  amphibious:
+    text: '{self}能在空氣中與水中呼吸。'
+  spider-climb:
+    text: '{self}能攀爬困難的表面，包括沿著天花板移動，無需進行屬性檢定。'
+  web-walker:
+    text: '{self}忽略蛛網造成的移動限制，並知道與同一張蛛網接觸的任何其他生物所在的位置。'
+  swarm:
+    text: '{self}可以占據其他生物的空間，反之亦然；{self}能穿過任何足以讓一隻{member}通過的開口。{self}無法恢復生命值，也無法獲得臨時生命值。'
+    params: { member: text }
+  nimble-escape:
+    text: '{self}執行撤離或躲藏動作。'
+  pounce:
+    text: '{self}移動至多它速度的一半，並進行一次{attack}。'
+    params: { attack: attack }
+
+labels:
+  tags:
+    chromatic: 色彩龍
+    goblinoid: 哥布林類
+    wizard: 法師
+  languages:
+    common: 通用語

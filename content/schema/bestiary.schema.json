@@ -1,0 +1,424 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "bestiary.schema.json",
+  "title": "twD20 怪物資料庫內容檔",
+  "description": "content/srd/bestiary 一隻一檔（檔名＝id）。只有 SRD 版：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，資料卡的句子由 bestiary.js 產生；只寫結構表達不了的中文效果句（可用代入記號，見 content/README.md「怪物資料庫」）。英文原文不放進內容檔（nameEn 除外）。_shared.yaml 另用 #/definitions/shared。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "nameEn", "self", "source", "size", "type", "alignment", "cr", "ac", "initiative", "hp", "speed", "abilities", "passivePerception", "languages"],
+  "definitions": {
+    "line": { "type": "string", "minLength": 1, "pattern": "^[^\\n]+$" },
+    "text": { "type": "string", "minLength": 1, "description": "中文句；可用 {self}、{spell:id}、{spell:id@環}、{dice:骰式 類型}、{cond:狀態}、{creature:id}、{entry:條目 id}，以及 _斜體_、**粗體**。" },
+    "feet": { "type": "integer", "minimum": 0 },
+    "dice": { "type": "string", "pattern": "^\\d+d(?:4|6|8|10|12|20|100)(?:[+-]\\d+)?$" },
+    "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+    "size": { "enum": ["tiny", "small", "medium", "large", "huge", "gargantuan"] },
+    "damageType": { "enum": ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"] },
+    "damageTypes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/damageType" } },
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "creatureId": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "entryId": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "條目 ID：有攻擊檢定的依序 attack-0、attack-1…，多重攻擊 multi，其他用英文名 kebab（fire-breath）。和現有 91 隻同 id 的，條目 ID 由建置和舊檔比對。" },
+    "damage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "description": "一項傷害：dice（平均值由產生器計算）或 fixed（固定值）擇一。",
+      "properties": {
+        "type": { "$ref": "#/definitions/damageType" },
+        "dice": { "$ref": "#/definitions/dice" },
+        "fixed": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "damageList": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/damage" } },
+    "conditionEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["condition"],
+      "description": "「若目標是大型或更小的生物，目標陷入擒抱狀態（掙脫DC 14），直到……」。",
+      "properties": {
+        "condition": { "$ref": "#/definitions/key" },
+        "maxSize": { "$ref": "#/definitions/size" },
+        "escapeDc": { "type": "integer", "minimum": 1 },
+        "until": { "$ref": "#/definitions/text", "description": "「直到」後面的中文（不含「直到」）。" }
+      }
+    },
+    "conditionEffects": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/conditionEffect" } },
+    "uses": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "用途限制（名稱後的括號）：recharge（充能 4–6、5–6、6）、perDay（每天 N 次；each 是「各」、lair 是巢穴中的次數）、rest（short：短休或長休後恢復；long：長休後恢復）擇一。",
+      "properties": {
+        "recharge": { "enum": [4, 5, 6] },
+        "perDay": { "type": "integer", "minimum": 1 },
+        "each": { "type": "boolean" },
+        "lair": { "type": "integer", "minimum": 1 },
+        "rest": { "enum": ["short", "long"] }
+      }
+    },
+    "spellRef": {
+      "description": "網站法術 ID；升環寫 { id, level }，附註寫 { id, note }；對不到網站法術時寫 { name }（不連結，建置警告）。",
+      "oneOf": [
+        { "type": "string", "pattern": "^[a-z0-9-]+$" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+            "level": { "type": "integer", "minimum": 1, "maximum": 9 },
+            "note": { "$ref": "#/definitions/text" },
+            "name": { "$ref": "#/definitions/line" }
+          }
+        }
+      ]
+    },
+    "spellList": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/spellRef" } },
+    "area": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["shape", "size"],
+      "properties": {
+        "shape": { "enum": ["cone", "line", "sphere", "emanation", "cube", "cylinder"] },
+        "size": { "$ref": "#/definitions/feet", "description": "錐形長、線形長、球形與柱形半徑、散發距離、立方邊長。" },
+        "width": { "$ref": "#/definitions/feet", "description": "線形寬。" },
+        "height": { "$ref": "#/definitions/feet", "description": "柱形高。" },
+        "within": { "$ref": "#/definitions/feet", "description": "球形：以這個距離內的一點為中心。" },
+        "see": { "type": "boolean", "description": "球形的中心點要看得見。" },
+        "who": { "enum": ["creature", "enemy"], "description": "範圍內的每個生物（預設）或每個敵人。" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "「目標為{self}看得見、60呎內的一個中型或更小的生物」。",
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "see": { "type": "boolean" },
+        "within": { "$ref": "#/definitions/feet" },
+        "maxSize": { "$ref": "#/definitions/size" }
+      }
+    },
+    "save": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ability", "dc"],
+      "description": "豁免效果：_敏捷豁免：_ DC 21，範圍或目標。_失敗：_ 傷害、狀態、failureText。_成功：_ 傷害減半（success: half）或 successText。either 是「失敗或成功」。area、target、targetText 擇一。",
+      "properties": {
+        "ability": { "$ref": "#/definitions/ability" },
+        "dc": { "type": "integer", "minimum": 1 },
+        "area": { "$ref": "#/definitions/area" },
+        "target": { "$ref": "#/definitions/target" },
+        "targetText": { "$ref": "#/definitions/text" },
+        "failure": { "$ref": "#/definitions/damageList" },
+        "onFail": { "$ref": "#/definitions/conditionEffects" },
+        "failureText": { "$ref": "#/definitions/text" },
+        "success": { "enum": ["half"] },
+        "successText": { "$ref": "#/definitions/text" },
+        "either": { "$ref": "#/definitions/text" }
+      }
+    },
+    "multiattackPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["count"],
+      "description": "{ ref: attack-0, count: 3 }，或任意組合 { any: [attack-0, attack-1], count: 2 }。",
+      "properties": {
+        "ref": { "$ref": "#/definitions/entryId" },
+        "any": { "type": "array", "minItems": 2, "items": { "$ref": "#/definitions/entryId" } },
+        "count": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name"],
+      "description": "一條特性、動作、附贈動作、反應或傳說動作。機制欄位產生句子，text 接在後面。",
+      "properties": {
+        "id": { "$ref": "#/definitions/entryId" },
+        "name": { "$ref": "#/definitions/line" },
+        "uses": { "$ref": "#/definitions/uses" },
+        "forms": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" }, "description": "只限某形態（頂層 forms 的 key）。" },
+        "requires": { "$ref": "#/definitions/text", "description": "前提（「需要魔法繩」），寫在名稱後的括號裡。" },
+        "lead": { "$ref": "#/definitions/text", "description": "機制句之前的中文（「巨人朝90呎內一個它看得見的點投擲巨石。」）。" },
+        "oncePerTurn": { "type": "boolean", "description": "「{self}在它下個回合開始前不能再使用這個動作。」" },
+        "std": { "$ref": "#/definitions/key", "description": "共用句 ID（_shared.yaml 的 sentences）。" },
+        "params": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "description": "共用句的參數：entry 類寫條目 ID，text 類寫中文。" },
+        "multiattack": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/multiattackPart" } },
+        "attack": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "bonus"],
+          "properties": {
+            "kind": { "enum": ["melee", "ranged", "melee-or-ranged"] },
+            "bonus": { "type": "integer" },
+            "reach": { "$ref": "#/definitions/feet" },
+            "range": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/definitions/feet" } },
+            "advantage": { "$ref": "#/definitions/text", "description": "攻擊加值後的括號（「目標被擒抱時具有優勢」）。" }
+          }
+        },
+        "hit": { "$ref": "#/definitions/damageList" },
+        "hitAlt": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["when", "mode", "damage"],
+            "properties": {
+              "when": { "enum": ["advantage", "bloodied-self", "bloodied-target", "two-handed"] },
+              "mode": { "enum": ["extra", "instead"] },
+              "damage": { "$ref": "#/definitions/damageList" }
+            }
+          }
+        },
+        "hitText": { "$ref": "#/definitions/text", "description": "命中傷害後面接的中文（逗號接在同一句）。" },
+        "onHit": { "$ref": "#/definitions/conditionEffects" },
+        "miss": { "$ref": "#/definitions/text", "description": "「_未命中：_」後面的中文。" },
+        "hitOrMiss": { "$ref": "#/definitions/text", "description": "「_命中或未命中：_」後面的中文。" },
+        "save": { "$ref": "#/definitions/save" },
+        "spellcasting": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ability", "dc", "lists"],
+          "properties": {
+            "ability": { "$ref": "#/definitions/ability" },
+            "dc": { "type": "integer", "minimum": 1 },
+            "attack": { "type": "integer" },
+            "noComponents": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["V", "S", "M"] } },
+            "lists": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["use", "spells"],
+                "properties": {
+                  "use": {
+                    "oneOf": [
+                      { "const": "at-will" },
+                      { "type": "object", "additionalProperties": false, "required": ["perDay"], "properties": { "perDay": { "type": "integer", "minimum": 1 }, "each": { "type": "boolean" } } }
+                    ]
+                  },
+                  "spells": { "$ref": "#/definitions/spellList" }
+                }
+              }
+            }
+          }
+        },
+        "cast": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["via", "spells"],
+          "description": "via: spellcasting「使用「施法」施放X」；same-ability「施放X，使用與「施法」相同的施法屬性」。",
+          "properties": {
+            "via": { "enum": ["spellcasting", "same-ability"] },
+            "spells": { "$ref": "#/definitions/spellList" },
+            "join": { "enum": ["and", "or"] },
+            "inResponse": { "type": "boolean" }
+          }
+        },
+        "trigger": { "$ref": "#/definitions/text", "description": "反應的觸發（不含句號）。" },
+        "response": { "$ref": "#/definitions/text", "description": "反應的回應（含句號）；回應是豁免時改寫 save。" },
+        "text": { "$ref": "#/definitions/text" }
+      }
+    },
+    "entries": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/entry" } },
+    "lairList": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "text": { "$ref": "#/definitions/text" },
+        "list": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "text"],
+            "properties": { "id": { "$ref": "#/definitions/key" }, "name": { "$ref": "#/definitions/line" }, "text": { "$ref": "#/definitions/text" } }
+          }
+        }
+      }
+    },
+    "shared": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sentences", "labels"],
+      "description": "_shared.yaml：共用句（寫法完全一樣、只換主詞的句子）與會翻譯的名稱（類型標籤、網站沒有的語言）。",
+      "properties": {
+        "sentences": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["text"],
+            "properties": {
+              "text": { "$ref": "#/definitions/text" },
+              "params": { "type": "object", "additionalProperties": { "enum": ["entry", "attack", "text"] }, "description": "參數名 → entry（條目 ID，顯示條目名）、attack（條目 ID，顯示「撕裂攻擊」「咬擊」：名稱不是「擊」結尾時加「攻擊」）或 text（中文）。" }
+            }
+          }
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tags", "languages"],
+          "properties": {
+            "tags": { "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }, "additionalProperties": { "$ref": "#/definitions/line" }, "description": "類型標籤（含職業標籤）key → 中文。" },
+            "languages": { "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }, "additionalProperties": { "$ref": "#/definitions/line" }, "description": "網站語言清單（sheet-utils.js）沒有的語言代號 → 中文（通用語、原初語方言、閃現犬語…）；和網站同代號的不寫。" }
+          }
+        }
+      }
+    }
+  },
+  "properties": {
+    "id": { "$ref": "#/definitions/creatureId", "description": "SRD slug（英文名轉小寫、底線），和現有 91 隻同一套；寫進之後的存檔，由 bestiary-id-baseline.json 把關。" },
+    "name": { "$ref": "#/definitions/line", "description": "中文名（{生物名稱} 查表依據，不可重複；和現有 91 隻同 id 的必須同名）。" },
+    "nameEn": { "$ref": "#/definitions/line", "description": "SRD 英文名（只供搜尋與核對）。" },
+    "self": { "$ref": "#/definitions/line", "description": "資料卡句子裡的簡稱（the dragon → 龍），{self} 與產生的句子用它當主詞。" },
+    "source": { "const": "srd" },
+    "size": { "oneOf": [{ "$ref": "#/definitions/size" }, { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/definitions/size" } }], "description": "一個，或陣列（[medium, small] →「中型或小型」）。" },
+    "swarm": { "$ref": "#/definitions/size", "description": "集群的個體體型（「中型微型野獸集群」）。" },
+    "type": { "enum": ["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant", "humanoid", "monstrosity", "ooze", "plant", "undead"] },
+    "tags": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" }, "description": "類型標籤（_shared.yaml 的 labels.tags）。" },
+    "alignment": { "enum": ["unaligned", "lawful-good", "neutral-good", "chaotic-good", "lawful-neutral", "neutral", "chaotic-neutral", "lawful-evil", "neutral-evil", "chaotic-evil"] },
+    "cr": { "enum": ["0", "1/8", "1/4", "1/2", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30"], "description": "XP 與熟練加值由 CR 算。" },
+    "xp": { "const": 0, "description": "只用於 CR 0 而 XP 是 0 的（預設 10）。" },
+    "xpLair": { "type": "integer", "minimum": 1, "description": "在巢穴中的 XP。" },
+    "ac": { "type": "integer", "minimum": 0 },
+    "initiative": { "type": "integer" },
+    "hp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["average", "dice"],
+      "properties": { "average": { "type": "integer", "minimum": 1 }, "dice": { "$ref": "#/definitions/dice" } }
+    },
+    "speed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["walk"],
+      "properties": {
+        "walk": { "$ref": "#/definitions/feet" },
+        "burrow": { "$ref": "#/definitions/feet" },
+        "climb": { "$ref": "#/definitions/feet" },
+        "fly": { "$ref": "#/definitions/feet" },
+        "swim": { "$ref": "#/definitions/feet" },
+        "hover": { "type": "boolean" },
+        "oneOf": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["modes", "feet"],
+          "description": "「攀爬或飛行20呎（由GM選擇）」。",
+          "properties": {
+            "modes": { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "enum": ["burrow", "climb", "fly", "swim"] } },
+            "feet": { "$ref": "#/definitions/feet" },
+            "note": { "$ref": "#/definitions/text" }
+          }
+        },
+        "forms": {
+          "type": "array",
+          "minItems": 1,
+          "description": "只有某形態才有的速度（「攀爬30呎（只限熊形態）」）。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["mode", "feet", "forms"],
+            "properties": {
+              "mode": { "enum": ["walk", "burrow", "climb", "fly", "swim"] },
+              "feet": { "$ref": "#/definitions/feet" },
+              "forms": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" } }
+            }
+          }
+        }
+      }
+    },
+    "abilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["str", "dex", "con", "int", "wis", "cha"],
+      "properties": {
+        "str": { "type": "integer", "minimum": 1 }, "dex": { "type": "integer", "minimum": 1 }, "con": { "type": "integer", "minimum": 1 },
+        "int": { "type": "integer", "minimum": 1 }, "wis": { "type": "integer", "minimum": 1 }, "cha": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "saves": { "type": "object", "propertyNames": { "$ref": "#/definitions/ability" }, "additionalProperties": { "type": "integer" }, "minProperties": 1, "description": "只寫和調整值不同（有熟練）的。" },
+    "skills": { "type": "object", "additionalProperties": { "type": "integer" }, "minProperties": 1, "description": "網站技能名 → 加值。" },
+    "damageResistances": { "$ref": "#/definitions/damageTypes" },
+    "damageVulnerabilities": { "$ref": "#/definitions/damageTypes" },
+    "damageImmunities": { "$ref": "#/definitions/damageTypes" },
+    "conditionImmunities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" } },
+    "defenseNotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "少數結構表達不了的防禦附註（接在清單後面，以「；」分隔）。",
+      "properties": { "resistances": { "$ref": "#/definitions/text" }, "vulnerabilities": { "$ref": "#/definitions/text" }, "immunities": { "$ref": "#/definitions/text" } }
+    },
+    "gear": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "網站裝備品名；有數量時寫 { name, count }（「標槍（4）」）。",
+      "items": {
+        "oneOf": [
+          { "$ref": "#/definitions/line" },
+          { "type": "object", "additionalProperties": false, "required": ["name", "count"], "properties": { "name": { "$ref": "#/definitions/line" }, "count": { "type": "integer", "minimum": 2 } } }
+        ]
+      }
+    },
+    "senses": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": { "blindsight": { "$ref": "#/definitions/feet" }, "darkvision": { "$ref": "#/definitions/feet" }, "tremorsense": { "$ref": "#/definitions/feet" }, "truesight": { "$ref": "#/definitions/feet" } }
+    },
+    "senseNotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": { "blindsight": { "$ref": "#/definitions/text" }, "darkvision": { "$ref": "#/definitions/text" }, "tremorsense": { "$ref": "#/definitions/text" }, "truesight": { "$ref": "#/definitions/text" } }
+    },
+    "passivePerception": { "type": "integer", "minimum": 0 },
+    "languages": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "speaks（會說）、understands（聽得懂但不會說）、plusAny（另外 N 種）、all（所有語言）、telepathy（心靈感應呎數）、none（無）、note（其他附註）。語言代號用網站代號（sheet-utils.js），網站沒有的寫在 _shared.yaml 的 labels.languages。",
+      "properties": {
+        "speaks": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" } },
+        "understands": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" } },
+        "plusAny": { "type": "integer", "minimum": 1 },
+        "all": { "const": true },
+        "telepathy": { "$ref": "#/definitions/feet" },
+        "none": { "const": true },
+        "note": { "$ref": "#/definitions/text" }
+      }
+    },
+    "forms": { "type": "object", "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" }, "additionalProperties": { "$ref": "#/definitions/line" }, "minProperties": 1, "description": "形態 key → 中文（{ bear: 熊, hybrid: 混種 }）；條目與速度用 forms 標「只限某形態」。" },
+    "traits": { "$ref": "#/definitions/entries" },
+    "actions": { "$ref": "#/definitions/entries" },
+    "bonusActions": { "$ref": "#/definitions/entries" },
+    "reactions": { "$ref": "#/definitions/entries" },
+    "legendary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uses", "actions"],
+      "description": "傳說動作：開頭說明與次數由產生器寫；lair 是巢穴中的次數。",
+      "properties": {
+        "uses": { "type": "integer", "minimum": 1 },
+        "lair": { "type": "integer", "minimum": 1 },
+        "actions": { "$ref": "#/definitions/entries" }
+      }
+    },
+    "lair": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "預留給自訂生物（5c）：巢穴描述、巢穴動作、區域效應，都是中文段落，開頭說明不由程式產生。SRD 5.2.1 沒有這些內容，source: srd 的檔案寫了就建置失敗。",
+      "properties": {
+        "text": { "$ref": "#/definitions/text" },
+        "actions": { "$ref": "#/definitions/lairList" },
+        "effects": { "$ref": "#/definitions/lairList" }
+      }
+    }
+  }
+}

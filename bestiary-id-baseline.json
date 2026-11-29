@@ -1,0 +1,34 @@
+{
+  "creatures": [
+    "adult_red_dragon",
+    "giant_spider",
+    "goblin_warrior",
+    "mage",
+    "swarm_of_insects"
+  ],
+  "entries": [
+    "adult_red_dragon:attack-0",
+    "adult_red_dragon:commanding-presence",
+    "adult_red_dragon:fiery-rays",
+    "adult_red_dragon:fire-breath",
+    "adult_red_dragon:legendary-resistance",
+    "adult_red_dragon:multi",
+    "adult_red_dragon:pounce",
+    "adult_red_dragon:spellcasting",
+    "giant_spider:attack-0",
+    "giant_spider:spider-climb",
+    "giant_spider:web",
+    "giant_spider:web-walker",
+    "goblin_warrior:attack-0",
+    "goblin_warrior:attack-1",
+    "goblin_warrior:nimble-escape",
+    "mage:attack-0",
+    "mage:misty-step",
+    "mage:multi",
+    "mage:protective-magic",
+    "mage:spellcasting",
+    "swarm_of_insects:attack-0",
+    "swarm_of_insects:spider-climb",
+    "swarm_of_insects:swarm"
+  ]
+}

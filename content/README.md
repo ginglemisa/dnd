@@ -17,6 +17,7 @@
 | 公開種族 | `content/srd/races/<種族 ID>.yaml` |
 | 公開法術 | `content/srd/spells/<法術 ID>.yaml` |
 | 公開怪物（野獸、召喚物） | `content/srd/monsters/<key>.yaml` |
+| 怪物資料庫（SRD 5.2.1 全部怪物，新格式） | `content/srd/bestiary/<id>.yaml`、`content/srd/bestiary/_shared.yaml` |
 | 公開魔法物品（一件一檔） | `content/srd/magic-items/<id>.yaml` |
 | 裝備與工具（七個固定檔名） | `content/srd/equipment/weapons.yaml` 等，見「裝備與工具」 |
 | 私人內容包（不進公開 repo） | `content/private/classes/`、`content/private/subclasses/` |
@@ -791,6 +792,89 @@ en:
 - 存檔裡的已知形態與目前形態：有跑團數值的野獸 key 即使不在清單也保留（例如私人內容才能選的形態），只是不顯示、不能變形、不計入已知數量；目前形態不在清單時視為原形但不清掉，autosave、JSON 與分享都照原樣帶著。
 - 異界坐騎不在 SRD 的怪物章節，是尋獲坐騎法術內附的數據塊；`srd`、`en` 取自該法術的 SRD 譯文與原文。
 - 用語同法術譯文（見 [tools/spell-reference/glossary.md](../tools/spell-reference/glossary.md)）：傷害類型用 `SpellCatalog.damageTypeLabels`、狀態用 `condition.js` 的名稱，數字與單位之間不留空格。
+
+## 怪物資料庫
+
+SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入）用新格式重做：`content/srd/bestiary/<id>.yaml` 一隻一檔，格式定義是 `content/schema/bestiary.schema.json`。和上面的「怪物」並存：現有 91 隻、德魯伊與 `monster-id-baseline.json` 都不讀這裡。
+
+只有 SRD 版，而且**資料卡的句子由程式產生**：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，`bestiary.js` 在瀏覽器裡由結構畫資料卡（之後的自訂生物共用同一支產生器）；內容檔只寫結構表達不了的中文效果句。英文原文不放進內容檔（只有 `nameEn`），對英文的核對用 `tools/bestiary/verify.js`（見 [tools/bestiary/README.md](../tools/bestiary/README.md)）。
+
+```yaml
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_spider
+name: 巨蜘蛛
+nameEn: Giant Spider
+self: 蜘蛛                     # 句子裡的簡稱（the spider），{self} 與產生的句子用它當主詞
+source: srd
+size: large                    # 二選一寫 [ medium, small ]；集群另寫 swarm: tiny
+type: beast
+alignment: unaligned
+cr: "1"                        # XP 與熟練加值由 CR 算；巢穴中的 XP 寫 xpLair
+ac: 14
+initiative: 3
+hp: { average: 26, dice: 4d10+4 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 14, dex: 16, con: 12, int: 2, wis: 11, cha: 4 }
+skills: { 察覺: 4, 隱匿: 7 }      # saves 只寫和調整值不同的
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { none: true }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb          # 共用句（_shared.yaml）
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: piercing }, { dice: 2d6, type: poison } ]
+  - id: web
+    name: 蛛網
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 13
+      target: { count: 1, see: true, within: 60 }
+      onFail: [ { condition: restrained, until: 蛛網被摧毀（AC 10；HP 5；對火焰傷害易傷；對毒素與心靈傷害免疫） } ]
+```
+
+### 頂層欄位
+
+- 類型行：`size`、`swarm`、`type`、`tags`（類型標籤與職業標籤，中文在 `_shared.yaml` 的 `labels.tags`）、`alignment`。
+- 數值：`ac`、`initiative`、`hp`、`speed`（`hover`；由 GM 選的 `oneOf`；只有某形態才有的 `forms`）、`abilities`、`saves`、`skills`（網站技能名）。
+- 防禦：`damageResistances`、`damageVulnerabilities`、`damageImmunities`（傷害類型 ID）、`conditionImmunities`（`condition.js` 的狀態 key）；結構表達不了的寫 `defenseNotes`。
+- `gear`：網站裝備品名，有數量寫 `{ name: 標槍, count: 4 }`。`senses`、`senseNotes`、`passivePerception`。
+- `languages`：`speaks`、`understands`（聽得懂但不會說）、`plusAny`（另外 N 種）、`all`、`telepathy`、`none`、`note`；代號用網站語言代號（`sheet-utils.js`），網站沒有的（通用語、原初語方言、閃現犬語…）寫在 `_shared.yaml` 的 `labels.languages`。
+- `forms`：有形態的才寫（`{ bear: 熊, hybrid: 混種 }`），條目與速度用 `forms: [bear]` 標「只限某形態」。
+- `traits`、`actions`、`bonusActions`、`reactions`、`legendary`（`{ uses, lair, actions }`，開頭說明由程式產生）。
+- `lair`：**預留給自訂生物**（巢穴描述 `text`、巢穴動作 `actions`、區域效應 `effects`，都是中文段落）。SRD 5.2.1 沒有這些內容，`source: srd` 的檔案寫了就建置失敗。
+
+### 條目
+
+共通：`id`、`name`、`uses`（`{ recharge: 5 }`、`{ perDay: 3, each: true, lair: 4 }`、`{ rest: short }`）、`forms`、`requires`（「需要魔法繩」，和次數一起寫在名稱後的括號）、`oncePerTurn`、`lead`（機制句前面的中文）、`text`（接在產生的句子後面）。
+
+| 機制欄位 | 產生的句子 |
+| --- | --- |
+| `attack`＋`hit`（`hitAlt`、`hitText`、`onHit`、`miss`、`hitOrMiss`） | 「_近戰攻擊檢定：_ +5，觸及5呎。_命中：_ 7（1d8 + 3）穿刺傷害外加7（2d6）毒素傷害。」 |
+| `save`（`area`、`target` 或 `targetText`；`failure`、`onFail`、`failureText`；`success: half`、`successText`；`either`） | 「_敏捷豁免：_ DC 21，60呎錐形區域內的每個生物。_失敗：_ 59（17d6）火焰傷害。_成功：_ 傷害減半。」 |
+| `multiattack` | 「龍進行三次撕裂攻擊。」（名稱是「擊」結尾時不加「攻擊」） |
+| `spellcasting`、`cast` | 施法清單；「法師施放迷蹤步，使用與「施法」相同的施法屬性。」 |
+| `std`＋`params` | 共用句 |
+| `trigger`、`response`（回應是豁免時寫 `save`） | 「_觸發：_ ……_回應：_ ……」 |
+
+條目 ID：有攻擊檢定的依序 `attack-0`、`attack-1`…（特性、動作、附贈、反應、傳說動作的順序），多重攻擊 `multi`，其他用英文名 kebab；和現有 91 隻同 id 的沿用舊檔的條目 ID。
+
+### 中文句的代入記號
+
+`{self}`（簡稱）、`{spell:fireball}`／`{spell:command@2}`（法術名可點開，「（2環版本）」）、`{dice:1d12 acid}`（「6（1d12）強酸傷害」）、`{cond:grappled}`（狀態名）、`{creature:goblin_minion}`（另一隻的名稱）、`{entry:attack-0}`（這隻某條目的名稱）；另可用 `_斜體_`、`**粗體**`。其他 `{…}` 只有共用句的參數（`_shared.yaml` 的 `params`：`entry`、`attack`、`text`）。
+
+### 建置與讀取
+
+- 檢查：格式、檔名、HP 平均值、類型標籤與語言、技能、狀態、法術 ID、裝備品名、條目 ID 規則、共用句與參數、中文名不重複、和現有 91 隻同 id 的必須同名且條目 ID 都在、中文名不和自訂內容的數值名稱（`{熟練}`、`{力量DC}`…）相撞、中文欄位沒有 TODO 或沒翻的英文，最後用 `bestiary.js` 把每隻都畫一次（不認得的名稱、沒代入的記號都算錯）；`bestiary-id-baseline.json`（`creatures` 為 id，`entries` 為「id:條目 id」）。
+- 產生 `bestiary-index.generated.js`（`bestiaryIndex` 清單列與延遲載入檔名、`bestiaryLabels` 名稱，同步載入）與 `bestiary-data.generated.js`（`bestiaryData`，第一次需要時才載入，離線版內嵌）。網站經 `bestiary.js` 的 `BestiaryCatalog`（`list`、`findByName`、`load`、`get`、`renderCard`、`getTabletopView`）讀取。
+- 用詞同上面的「怪物」：傷害類型與狀態用網站名稱、數字與單位之間不留空格、次數寫「每天N次」、豁免成功「傷害減半」。
 
 ## 魔法物品
 
