@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: incubus
+name: 夢魔
+nameEn: Incubus
+self: 夢魔
+source: srd
+size: medium
+type: fiend
+alignment: neutral-evil
+cr: "4"
+ac: 15
+initiative: 3
+hp: { average: 66, dice: 12d8+12 }
+speed: { walk: 30, fly: 60 }
+abilities: { str: 8, dex: 17, con: 13, int: 15, wis: 12, cha: 20 }
+skills: { 欺瞞: 9, 洞悉: 5, 察覺: 5, 遊說: 9, 隱匿: 7 }
+damageResistances: [ cold, fire, poison, psychic ]
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { speaks: [ abyssal, common, infernal ], telepathy: 60 }
+
+traits:
+  - id: succubus-form
+    name: 魅魔形態
+    text: "{self}完成長休時，可以變形成{creature:succubus}，改用那份數據塊取代這份。它穿戴或攜帶的任何裝備都不會隨之變化。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 擾眠之觸
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 3d6+5, type: psychic } ]
+    hitText: 且目標受到詛咒，持續24小時或直到{self}死亡
+    text: 在詛咒結束前，目標完成短休時不會獲得任何好處。
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 15
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ disguise-self, etherealness ] }
+        - { use: { perDay: 1, each: true }, spells: [ dream, hypnotic-pattern ] }
+
+bonusActions:
+  - id: nightmare
+    name: 夢魘
+    uses: { recharge: 6 }
+    save:
+      ability: wis
+      dc: 15
+      target: { count: 1, see: true, within: 60 }
+      failureText: 若目標的生命值為20點或更低，它陷入{cond:unconscious}狀態1小時；若它受到傷害，或它5呎內的一個生物採取一個動作喚醒它，這個狀態提早結束。否則，目標受到{dice:4d8 psychic}

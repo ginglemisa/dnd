@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: dretch
+name: 怯魔
+nameEn: Dretch
+self: 怯魔
+source: srd
+size: small
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: 1/4
+ac: 11
+initiative: 0
+hp: { average: 18, dice: 4d6+4 }
+speed: { walk: 20 }
+abilities: { str: 12, dex: 11, con: 12, int: 5, wis: 8, cha: 3 }
+damageResistances: [ cold, fire, lightning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { speaks: [ abyssal ], note: 心靈感應60呎（僅對聽得懂深淵語的生物有效） }
+
+actions:
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d6+1, type: slashing } ]
+  - id: fetid-cloud
+    name: 腐臭雲
+    uses: { perDay: 1 }
+    save:
+      ability: con
+      dc: 11
+      area: { shape: emanation, size: 10 }
+      onFail: [ { condition: poisoned, until: 它的下個回合結束 } ]
+      failureText: 在{cond:poisoned}期間，目標在自己的回合只能採取一個動作或一個附贈動作，不能兩者都採取，而且無法採取反應動作

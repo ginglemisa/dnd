@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ice_devil
+name: 冰魔
+nameEn: Ice Devil
+self: 魔鬼
+source: srd
+size: large
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "14"
+ac: 18
+initiative: 7
+hp: { average: 228, dice: 24d10+96 }
+speed: { walk: 40 }
+abilities: { str: 21, dex: 14, con: 18, int: 18, wis: 15, cha: 18 }
+saves: { dex: 7, con: 9, wis: 7, cha: 9 }
+skills: { 洞悉: 7, 察覺: 7, 遊說: 9 }
+damageImmunities: [ cold, fire, poison ]
+conditionImmunities: [ poisoned ]
+senses: { blindsight: 120 }
+passivePerception: 17
+languages: { speaks: [ infernal ], telepathy: 120 }
+
+traits:
+  - id: diabolical-restoration
+    name: 魔鬼重生
+    std: diabolical-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:attack-1}取代其中一次攻擊。
+  - id: attack-0
+    name: 寒冰之矛
+    attack: { kind: melee-or-ranged, bonus: 10, reach: 5, range: [ 30, 120 ] }
+    hit: [ { dice: 2d8+5, type: piercing }, { dice: 3d6, type: cold } ]
+    text: 目標無法採取附贈動作或反應動作，速度減少10呎，而且在自己的回合只能移動或採取一個動作，不能兩者都做。這個效果持續到它的下個回合結束。
+    hitOrMiss: 進行遠程攻擊後，矛會立即以魔法飛回{self}手中。
+  - id: attack-1
+    name: 尾擊
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 3d6+5, type: bludgeoning }, { dice: 4d8, type: cold } ]
+  - id: ice-wall
+    name: 冰牆
+    uses: { recharge: 6 }
+    text: "{self}施放{spell:wall-of-ice@8}，不需要法術成分，以智力作為施法屬性（法術豁免DC 17）。"

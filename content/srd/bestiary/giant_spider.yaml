@@ -38,4 +38,4 @@ actions:
       ability: dex
       dc: 13
       target: { count: 1, see: true, within: 60 }
-      onFail: [ { condition: restrained, until: 蛛網被摧毀（AC 10；HP 5；對火焰傷害易傷；對毒素與心靈傷害免疫） } ]
+      onFail: [ { condition: restrained, until: 蛛網被摧毀（AC 10；生命值5；對火焰傷害易傷；對毒素與心靈傷害免疫） } ]

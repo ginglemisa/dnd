@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: bone_devil
+name: 骨魔
+nameEn: Bone Devil
+self: 魔鬼
+source: srd
+size: large
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "9"
+ac: 16
+initiative: 7
+hp: { average: 161, dice: 17d10+68 }
+speed: { walk: 40, fly: 40 }
+abilities: { str: 18, dex: 16, con: 18, int: 13, wis: 14, cha: 16 }
+saves: { str: 8, int: 5, wis: 6, cha: 7 }
+skills: { 欺瞞: 7, 洞悉: 6 }
+damageResistances: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 120 }
+senseNotes: { darkvision: 不受魔法黑暗阻礙 }
+passivePerception: 12
+languages: { speaks: [ infernal ], telepathy: 120 }
+
+traits:
+  - id: diabolical-restoration
+    name: 魔鬼重生
+    std: diabolical-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 2d8+4, type: slashing } ]
+  - id: attack-1
+    name: 煉獄螫刺
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 2d10+4, type: piercing }, { dice: 4d8, type: poison } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合開始
+    text: 在{cond:poisoned}期間，目標無法恢復生命值。

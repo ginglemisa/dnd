@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: quasit
+name: 誇賽魔
+nameEn: Quasit
+self: 誇賽魔
+source: srd
+size: tiny
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: "1"
+ac: 13
+initiative: 3
+hp: { average: 25, dice: 10d4 }
+speed: { walk: 40 }
+abilities: { str: 5, dex: 17, con: 10, int: 7, wis: 10, cha: 10 }
+skills: { 隱匿: 5 }
+damageResistances: [ cold, fire, lightning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 120 }
+passivePerception: 10
+languages: { speaks: [ abyssal, common ] }
+
+traits:
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d4+3, type: slashing } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合開始
+  - id: invisibility
+    name: 隱形
+    std: invisibility
+  - id: scare
+    name: 驚嚇
+    uses: { perDay: 1 }
+    save:
+      ability: wis
+      dc: 10
+      target: { count: 1, within: 20 }
+      onFail: [ { condition: frightened } ]
+      failureText: 在它的每個回合結束時，目標重複這次豁免，成功時結束自身的該效果。1分鐘後，它自動成功
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成蝙蝠（速度10呎，飛行40呎）、蜈蚣（40呎，攀爬40呎）或蟾蜍（40呎，游泳40呎）的樣子，或恢復為其真實形態。除了速度之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"

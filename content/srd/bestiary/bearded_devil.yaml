@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: bearded_devil
+name: 鬚魔
+nameEn: Bearded Devil
+self: 魔鬼
+source: srd
+size: medium
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "3"
+ac: 13
+initiative: 2
+hp: { average: 58, dice: 9d8+18 }
+speed: { walk: 30 }
+abilities: { str: 16, dex: 15, con: 15, int: 9, wis: 11, cha: 14 }
+saves: { str: 5, con: 4, cha: 4 }
+damageResistances: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ frightened, poisoned ]
+senses: { darkvision: 120 }
+senseNotes: { darkvision: 不受魔法黑暗阻礙 }
+passivePerception: 10
+languages: { speaks: [ infernal ], telepathy: 120 }
+
+traits:
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 鬍鬚
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: piercing } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合開始
+    text: 在這個中毒效果結束前，目標無法恢復生命值。
+  - id: attack-1
+    name: 煉獄長柄刀
+    attack: { kind: melee, bonus: 5, reach: 10 }
+    hit: [ { dice: 1d10+3, type: slashing } ]
+    text: 若目標是生物，且身上還沒有煉獄傷口，它承受以下效果。_體質豁免：_ DC 12。_失敗：_ 目標受到一道煉獄傷口。帶著傷口期間，目標在它的每個回合開始時失去5（1d10）點生命值。經過1分鐘、有法術為目標恢復生命值，或目標或它5呎內的一個生物採取一個動作並成功通過DC 12感知（醫藥）檢定為傷口止血後，傷口就會癒合。

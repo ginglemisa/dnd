@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: horned_devil
+name: 角魔
+nameEn: Horned Devil
+self: 魔鬼
+source: srd
+size: large
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "11"
+ac: 18
+initiative: 7
+hp: { average: 199, dice: 19d10+95 }
+speed: { walk: 30, fly: 60 }
+abilities: { str: 22, dex: 17, con: 21, int: 12, wis: 16, cha: 18 }
+saves: { str: 10, dex: 7, wis: 7, cha: 8 }
+damageResistances: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 150 }
+senseNotes: { darkvision: 不受魔法黑暗阻礙 }
+passivePerception: 13
+languages: { speaks: [ infernal ], telepathy: 120 }
+
+traits:
+  - id: diabolical-restoration
+    name: 魔鬼重生
+    std: diabolical-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+    text: 它可以用一次{entry:infernal-tail}取代其中一次攻擊。
+  - id: attack-0
+    name: 灼熱長叉
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 2d8+6, type: piercing }, { dice: 2d8, type: fire } ]
+  - id: attack-1
+    name: 投擲火焰
+    attack: { kind: ranged, bonus: 8, range: [ 150 ] }
+    hit: [ { dice: 5d8+4, type: fire } ]
+    text: 若目標是未被穿戴或攜帶的易燃物體，它會開始燃燒。
+  - id: infernal-tail
+    name: 煉獄尾擊
+    save:
+      ability: dex
+      dc: 17
+      target: { count: 1, see: true, within: 10 }
+      failure: [ { dice: 1d8+6, type: necrotic } ]
+      failureText: 若目標身上還沒有煉獄傷口，它也會受到一道煉獄傷口。帶著傷口期間，目標在它的每個回合開始時失去10（3d6）點生命值。經過1分鐘、有法術為目標恢復生命值，或目標或它5呎內的一個生物採取一個動作並成功通過DC 17感知（醫藥）檢定為傷口止血後，傷口就會癒合

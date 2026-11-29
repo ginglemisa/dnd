@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: sahuagin_warrior
+name: 沙華魚人戰士
+nameEn: Sahuagin Warrior
+self: 沙華魚人
+source: srd
+size: medium
+type: fiend
+alignment: lawful-evil
+cr: 1/2
+ac: 12
+initiative: 0
+hp: { average: 22, dice: 4d8+4 }
+speed: { walk: 30, swim: 40 }
+abilities: { str: 13, dex: 11, con: 12, int: 12, wis: 13, cha: 9 }
+skills: { 察覺: 5 }
+damageResistances: [ acid, cold ]
+senses: { darkvision: 120 }
+passivePerception: 15
+languages: { speaks: [ sahuagin ] }
+
+traits:
+  - id: blood-frenzy
+    name: 嗜血狂亂
+    text: "{self}對任何生命值未滿的生物進行攻擊檢定時具有優勢。"
+  - id: limited-amphibiousness
+    name: 有限兩棲
+    text: "{self}能在空氣中與水中呼吸，但每4小時至少要浸入水中一次，以免在水外窒息。"
+  - id: shark-telepathy
+    name: 鯊魚感應
+    text: "{self}能透過一種特殊的心靈感應，以魔法控制自身120呎內的鯊魚。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d6+1, type: slashing } ]
+
+bonusActions:
+  - id: aquatic-charge
+    name: 水中衝鋒
+    text: "{self}直線朝一個它看得見的敵人游動至多其游泳速度。"

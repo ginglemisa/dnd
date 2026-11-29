@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: succubus
+name: 魅魔
+nameEn: Succubus
+self: 魅魔
+source: srd
+size: medium
+type: fiend
+alignment: neutral-evil
+cr: "4"
+ac: 15
+initiative: 3
+hp: { average: 71, dice: 13d8+13 }
+speed: { walk: 30, fly: 60 }
+abilities: { str: 8, dex: 17, con: 13, int: 15, wis: 12, cha: 20 }
+skills: { 欺瞞: 9, 洞悉: 5, 察覺: 5, 遊說: 9, 隱匿: 7 }
+damageResistances: [ cold, fire, poison, psychic ]
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { speaks: [ abyssal, common, infernal ], telepathy: 60 }
+
+traits:
+  - id: incubus-form
+    name: 夢魔形態
+    text: "{self}完成長休時，可以變形成{creature:incubus}，改用那份數據塊取代這份。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}攻擊，並使用{entry:charm}或{entry:draining-kiss}。"
+  - id: attack-0
+    name: 邪魔之觸
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d10+5, type: psychic } ]
+  - id: charm
+    name: 魅惑
+    text: "{self}施放_人型支配術_（8環版本），不需要法術成分，以魅力作為施法屬性（法術豁免DC 15）。"
+  - id: draining-kiss
+    name: 汲取之吻
+    save:
+      ability: con
+      dc: 15
+      targetText: 目標為5呎內一個被{self}{cond:charmed}的生物
+      failure: [ { dice: 3d8, type: psychic } ]
+      success: half
+      either: 目標的生命值上限減少，減少量等同於它受到的傷害
+
+bonusActions:
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成中型或小型的人型生物，或恢復為其真實形態。它在各形態的遊戲數值都相同，但只有在真實形態時才能使用飛行速度。它穿戴或攜帶的任何裝備都不會隨之變化。"
