@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: grimlock
+name: 地底盲族
+nameEn: Grimlock
+self: 地底盲族
+source: srd
+size: medium
+type: aberration
+alignment: neutral-evil
+cr: 1/4
+ac: 11
+initiative: 1
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 16, dex: 12, con: 12, int: 9, wis: 8, cha: 6 }
+skills: { 運動: 5, 察覺: 3, 隱匿: 5 }
+senses: { blindsight: 30 }
+passivePerception: 13
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 骨棒
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d6+3, type: bludgeoning }, { dice: 1d4, type: psychic } ]

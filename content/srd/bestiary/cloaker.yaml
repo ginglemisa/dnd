@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: cloaker
+name: 斗篷怪
+nameEn: Cloaker
+self: 斗篷怪
+source: srd
+size: large
+type: aberration
+alignment: chaotic-neutral
+cr: "8"
+ac: 14
+initiative: 5
+hp: { average: 91, dice: 14d10+14 }
+speed: { walk: 10, fly: 40 }
+abilities: { str: 17, dex: 15, con: 12, int: 13, wis: 14, cha: 7 }
+skills: { 隱匿: 5 }
+conditionImmunities: [ frightened ]
+senses: { darkvision: 120 }
+passivePerception: 12
+languages: { speaks: [ deep-speech, undercommon ] }
+
+traits:
+  - id: light-sensitivity
+    name: 光線敏感
+    text: "{self}位於明亮光照中時，攻擊檢定具有劣勢。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 2 } ]
+  - id: attack-0
+    name: 附著
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 3d6+3, type: piercing } ]
+    text: |-
+      若目標是大型或更小的生物，{self}會附著在目標身上。{self}附著期間，目標陷入{cond:blinded}狀態，且{self}無法對其他目標進行{entry:attack-0}攻擊。此外，{self}受到的傷害減半（無條件捨去），目標則受到等量的傷害。
+      {self}可以花費5呎移動力自行脫離。目標或目標5呎內的一個生物可以採取一個動作，嘗試讓{self}脫離，成功通過DC 14力量（運動）檢定即可做到。
+  - id: attack-1
+    name: 尾擊
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 1d10+3, type: slashing } ]
+
+bonusActions:
+  - id: moan
+    name: 哀鳴
+    save:
+      ability: wis
+      dc: 13
+      area: { shape: emanation, size: 60 }
+      onFail: [ { condition: frightened, until: "{self}的下個回合結束" } ]
+      successText: 目標在接下來24小時內免疫這個斗篷怪的{entry:moan}
+  - id: phantasms
+    name: 幻影
+    uses: { rest: short }
+    text: "{self}施放{spell:mirror-image}，不需要任何法術成分，並以感知作為施法屬性。若{self}在明亮光照中開始或結束它的回合，這個法術會提前結束。"

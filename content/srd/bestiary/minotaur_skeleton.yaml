@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: minotaur_skeleton
+name: 牛頭人骷髏
+nameEn: Minotaur Skeleton
+self: 骷髏
+source: srd
+size: large
+type: undead
+alignment: lawful-evil
+cr: "2"
+ac: 12
+initiative: 0
+hp: { average: 45, dice: 6d10+12 }
+speed: { walk: 40 }
+abilities: { str: 18, dex: 11, con: 15, int: 6, wis: 8, cha: 5 }
+damageVulnerabilities: [ bludgeoning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { understands: [ abyssal ] }
+
+actions:
+  - id: attack-0
+    name: 獠角
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d6+4, type: piercing } ]
+    text: 若目標是大型或更小的生物，且{self}在命中前剛直線朝它移動至少20呎，目標額外受到{dice:2d8 piercing}，並陷入{cond:prone}狀態。
+  - id: attack-1
+    name: 猛擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d10+4, type: bludgeoning } ]

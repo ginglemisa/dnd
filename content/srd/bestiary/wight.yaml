@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: wight
+name: 屍妖
+nameEn: Wight
+self: 屍妖
+source: srd
+size: medium
+type: undead
+alignment: neutral-evil
+cr: "3"
+ac: 14
+initiative: 4
+hp: { average: 82, dice: 11d8+33 }
+speed: { walk: 30 }
+abilities: { str: 15, dex: 14, con: 16, int: 10, wis: 13, cha: 15 }
+skills: { 察覺: 3, 隱匿: 4 }
+damageResistances: [ necrotic ]
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+gear: [ 鑲釘皮甲 ]
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { speaks: [ common ], plusAny: 1 }
+
+traits:
+  - id: sunlight-sensitivity
+    name: 日光敏感
+    std: sunlight-sensitivity
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+    text: 它可以用一次{entry:life-drain}取代其中一次攻擊。
+  - id: attack-0
+    name: 黯蝕之劍
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d8+2, type: slashing }, { dice: 1d8, type: necrotic } ]
+  - id: attack-1
+    name: 黯蝕之弓
+    attack: { kind: ranged, bonus: 4, range: [ 150, 600 ] }
+    hit: [ { dice: 1d8+2, type: piercing }, { dice: 1d8, type: necrotic } ]
+  - id: life-drain
+    name: 生命汲取
+    save:
+      ability: con
+      dc: 13
+      target: { count: 1, within: 5 }
+      failure: [ { dice: 1d8+2, type: necrotic } ]
+      failureText: |-
+        目標的生命值上限也會減少，減少量等同於它受到的傷害。
+        被這次攻擊殺死的人型生物會在24小時後化為受{self}控制的{creature:zombie}爬起，除非這個人型生物被復活，或它的屍體被摧毀。{self}同一時間最多只能控制十二隻殭屍

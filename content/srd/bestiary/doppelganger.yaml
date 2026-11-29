@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: doppelganger
+name: 二重身
+nameEn: Doppelganger
+self: 二重身
+source: srd
+size: medium
+type: monstrosity
+alignment: neutral
+cr: "3"
+ac: 14
+initiative: 4
+hp: { average: 52, dice: 8d8+16 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 18, con: 14, int: 11, wis: 12, cha: 14 }
+skills: { 欺瞞: 6, 洞悉: 3 }
+conditionImmunities: [ charmed ]
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { speaks: [ common ], plusAny: 3 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}，並使用{entry:unsettling-visage}（若可用）。"
+  - id: attack-0
+    name: 猛擊
+    attack: { kind: melee, bonus: 6, reach: 5, advantage: 在每場戰鬥的第一輪具有優勢 }
+    hit: [ { dice: 2d6+4, type: bludgeoning } ]
+  - id: read-thoughts
+    name: 讀心
+    text: "{self}施放{spell:detect-thoughts}，不需要任何法術成分，以魅力作為施法屬性（法術豁免DC 12）。"
+  - id: unsettling-visage
+    name: 懾人面容
+    uses: { recharge: 6 }
+    save:
+      ability: wis
+      dc: 12
+      targetText: 從{self}散發的15呎範圍內，每個看得見{self}的生物
+      failureText: 目標陷入{cond:frightened}狀態，並在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功
+
+bonusActions:
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成中型或小型的人型生物，或恢復為其真實形態。除了體型之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"

@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: rakshasa
+name: 羅剎
+nameEn: Rakshasa
+self: 羅剎
+source: srd
+size: medium
+type: fiend
+alignment: lawful-evil
+cr: "13"
+ac: 17
+initiative: 8
+hp: { average: 221, dice: 26d8+104 }
+speed: { walk: 40 }
+abilities: { str: 14, dex: 17, con: 18, int: 13, wis: 16, cha: 20 }
+skills: { 欺瞞: 10, 洞悉: 8, 察覺: 8 }
+conditionImmunities: [ charmed, frightened ]
+defenseNotes: { vulnerabilities: "受{spell:bless}法術影響的生物所持武器造成的穿刺傷害" }
+senses: { truesight: 60 }
+passivePerception: 18
+languages: { speaks: [ common, infernal ] }
+
+traits:
+  - id: greater-magic-resistance
+    name: 高等魔法抗性
+    text: "{self}對抗法術與其他魔法效應的豁免自動成功，且法術的攻擊檢定對它自動未命中。未經{self}許可，任何法術都無法遠距觀察{self}，或偵測它的思想、生物類型或陣營。"
+  - id: fiendish-restoration
+    name: 邪魔重生
+    text: 若{self}在九層地獄以外死亡，它的身體會化為膿液，並立即獲得一具新的身體，在九層地獄的某處復活，恢復全部生命值。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 詛咒之觸
+    attack: { kind: melee, bonus: 10, reach: 5 }
+    hit: [ { dice: 2d6+5, type: slashing }, { dice: 3d12, type: necrotic } ]
+    text: 若目標是生物，它受到詛咒。受詛咒期間，目標完成短休或長休時不會獲得任何好處。
+  - id: baleful-command
+    name: 惡毒號令
+    uses: { recharge: 5 }
+    save:
+      ability: wis
+      dc: 18
+      area: { shape: emanation, size: 30, who: enemy }
+      failure: [ { dice: 8d6, type: psychic } ]
+      failureText: 目標也陷入{cond:frightened}與{cond:incapacitated}狀態，直到{self}的下個回合開始
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 18
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, detect-thoughts, disguise-self, mage-hand, minor-illusion ] }
+        - { use: { perDay: 1, each: true }, spells: [ fly, invisibility, major-image, plane-shift ] }

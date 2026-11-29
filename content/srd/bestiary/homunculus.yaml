@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: homunculus
+name: 人造生命
+nameEn: Homunculus
+self: 人造生命
+source: srd
+size: tiny
+type: construct
+alignment: neutral
+cr: "0"
+ac: 13
+initiative: 2
+hp: { average: 4, dice: 1d4+2 }
+speed: { walk: 20, fly: 40 }
+abilities: { str: 4, dex: 15, con: 14, int: 10, wis: 10, cha: 7 }
+saves: { wis: 2, cha: 0 }
+damageImmunities: [ poison ]
+conditionImmunities: [ charmed, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { understands: [ common ], plusAny: 1 }
+
+traits:
+  - id: telepathic-bond
+    name: 心靈聯結
+    text: "{self}與主人位於同一個位面時，雙方能透過心靈感應互相交流。"
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { fixed: 1, type: piercing } ]
+    hitText: 且目標承受以下效果
+    text: _體質豁免：_ DC 12。_失敗：_ 目標陷入{cond:poisoned}狀態，直到{self}的下個回合結束。_失敗5以上：_ 目標陷入{cond:poisoned}狀態1分鐘。在{cond:poisoned}期間，目標同時陷入{cond:unconscious}狀態；若目標受到任何傷害，這個狀態提早結束。

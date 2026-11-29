@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: harpy
+name: 鳥身女妖
+nameEn: Harpy
+self: 鳥身女妖
+source: srd
+size: medium
+type: monstrosity
+alignment: chaotic-evil
+cr: "1"
+ac: 11
+initiative: 1
+hp: { average: 38, dice: 7d8+7 }
+speed: { walk: 20, fly: 40 }
+abilities: { str: 12, dex: 13, con: 12, int: 7, wis: 10, cha: 13 }
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+actions:
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 2d4+1, type: slashing } ]
+  - id: luring-song
+    name: 誘惑之歌
+    lead: "{self}唱起一段魔法旋律，持續到{self}對它的專注結束為止。"
+    save:
+      ability: wis
+      dc: 11
+      targetText: 歌聲開始時，從{self}散發的300呎範圍內的每個人型生物與巨人
+      onFail: [ { condition: charmed, until: 歌聲結束，並在它的每個回合結束時重複這次豁免 } ]
+      failureText: 處於{cond:charmed}狀態期間，目標陷入{cond:incapacitated}狀態，並忽略其他鳥身女妖的{entry:luring-song}。若目標距離{self}超過5呎，會在自己的回合以最直接的路線朝{self}移動，試圖進入{self}5呎內。目標不會避開藉機攻擊；但在移入會造成傷害的地形（例如熔岩或坑洞）之前，以及每當受到{self}以外來源的傷害時，目標都會重複這次豁免
+      successText: 目標在24小時內免疫這個鳥身女妖的{entry:luring-song}

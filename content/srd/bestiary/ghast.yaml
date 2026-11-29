@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ghast
+name: 惡食屍鬼
+nameEn: Ghast
+self: 惡食屍鬼
+source: srd
+size: medium
+type: undead
+alignment: chaotic-evil
+cr: "2"
+ac: 13
+initiative: 3
+hp: { average: 36, dice: 8d8 }
+speed: { walk: 30 }
+abilities: { str: 16, dex: 17, con: 10, int: 11, wis: 10, cha: 8 }
+saves: { wis: 2 }
+damageResistances: [ necrotic ]
+damageImmunities: [ poison ]
+conditionImmunities: [ charmed, exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+traits:
+  - id: stench
+    name: 惡臭
+    save:
+      ability: con
+      dc: 10
+      targetText: 任何在{self}散發的5呎範圍內開始回合的生物
+      onFail: [ { condition: poisoned, until: 它的下個回合開始 } ]
+      successText: 目標在24小時內免疫這個惡食屍鬼的{entry:stench}
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: piercing }, { dice: 2d8, type: necrotic } ]
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: slashing } ]
+    text: 若目標是不死生物以外的生物，它承受以下效果。_體質豁免：_ DC 10。_失敗：_ 目標陷入{cond:paralyzed}狀態，直到它的下個回合結束。

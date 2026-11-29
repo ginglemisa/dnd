@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: phase_spider
+name: 相位蜘蛛
+nameEn: Phase Spider
+self: 蜘蛛
+source: srd
+size: large
+type: monstrosity
+alignment: unaligned
+cr: "3"
+ac: 14
+initiative: 3
+hp: { average: 45, dice: 7d10+7 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 15, dex: 16, con: 12, int: 6, wis: 10, cha: 6 }
+skills: { 隱匿: 7 }
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: ethereal-sight
+    name: 以太視覺
+    text: "{self}位於物質位面時，可以看進以太位面60呎遠；位於以太位面時，也能以同樣方式看進物質位面。"
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+  - id: web-walker
+    name: 網行者
+    std: web-walker
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d10+3, type: piercing }, { dice: 2d8, type: poison } ]
+    text: 若這些傷害使目標的生命值降至0，目標會陷入穩定狀態，並陷入{cond:poisoned}狀態1小時。處於{cond:poisoned}狀態期間，目標同時陷入{cond:paralyzed}狀態。
+
+bonusActions:
+  - id: ethereal-jaunt
+    name: 以太穿梭
+    text: "{self}從物質位面傳送到以太位面，或從以太位面傳送到物質位面。"

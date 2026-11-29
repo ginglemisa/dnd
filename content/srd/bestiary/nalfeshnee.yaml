@@ -1,0 +1,60 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: nalfeshnee
+name: 豬魔
+nameEn: Nalfeshnee
+self: 豬魔
+source: srd
+size: large
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: "13"
+ac: 18
+initiative: 5
+hp: { average: 184, dice: 16d10+96 }
+speed: { walk: 20, fly: 30 }
+abilities: { str: 21, dex: 10, con: 22, int: 19, wis: 12, cha: 15 }
+saves: { con: 11, int: 9, wis: 6, cha: 7 }
+damageResistances: [ cold, fire, lightning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ frightened, poisoned ]
+senses: { truesight: 120 }
+passivePerception: 11
+languages: { speaks: [ abyssal ], telepathy: 120 }
+
+traits:
+  - id: demonic-restoration
+    name: 惡魔重生
+    std: demonic-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 2d10+5, type: slashing }, { dice: 2d10, type: force } ]
+  - id: teleport
+    name: 傳送
+    std: teleport
+
+bonusActions:
+  - id: horror-nimbus
+    name: 恐怖光暈
+    uses: { recharge: 5 }
+    save:
+      ability: wis
+      dc: 15
+      area: { shape: emanation, size: 15 }
+      failure: [ { dice: 8d6, type: psychic } ]
+      failureText: 目標也陷入{cond:frightened}狀態1分鐘；若它受到傷害，或在{self}位於它視線之外時結束自己的回合，這個狀態提早結束
+      successText: 目標在24小時內免疫這個豬魔的{entry:horror-nimbus}
+
+reactions:
+  - id: pursuit
+    name: 追擊
+    text: _觸發：_ {self}看得見的另一個生物在{self}120呎內結束移動。_回應：_ {self}使用{entry:teleport}，但目的地空間必須位於觸發這項反應的生物10呎內。

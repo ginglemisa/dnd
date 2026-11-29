@@ -1,0 +1,59 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: glabrezu
+name: 鉗魔
+nameEn: Glabrezu
+self: 鉗魔
+source: srd
+size: large
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: "9"
+ac: 17
+initiative: 6
+hp: { average: 189, dice: 18d10+90 }
+speed: { walk: 40 }
+abilities: { str: 20, dex: 15, con: 21, int: 19, wis: 17, cha: 16 }
+saves: { str: 9, con: 9, wis: 7, cha: 7 }
+skills: { 欺瞞: 7, 察覺: 7 }
+damageResistances: [ cold, fire, lightning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { truesight: 120 }
+passivePerception: 17
+languages: { speaks: [ abyssal ], telepathy: 120 }
+
+traits:
+  - id: demonic-restoration
+    name: 惡魔重生
+    std: demonic-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}，並使用{entry:pummel}或「{entry:spellcasting}」。"
+  - id: attack-0
+    name: 鉗擊
+    attack: { kind: melee, bonus: 9, reach: 10 }
+    hit: [ { dice: 2d10+5, type: slashing } ]
+    text: 若目標是中型或更小的生物，它被兩隻鉗子的其中一隻夾住，陷入{cond:grappled}狀態（掙脫DC 15）。
+  - id: pummel
+    name: 痛毆
+    save:
+      ability: dex
+      dc: 17
+      targetText: 目標為一個被{self}{cond:grappled}的生物
+      failure: [ { dice: 3d6+5, type: bludgeoning } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: int
+      dc: 16
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ darkness, detect-magic, dispel-magic ] }
+        - { use: { perDay: 1, each: true }, spells: [ confusion, fly, power-word-stun ] }

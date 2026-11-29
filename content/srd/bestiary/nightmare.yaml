@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: nightmare
+name: 夢魘獸
+nameEn: Nightmare
+self: 夢魘獸
+source: srd
+size: large
+type: fiend
+alignment: neutral-evil
+cr: "3"
+ac: 13
+initiative: 2
+hp: { average: 68, dice: 8d10+24 }
+speed: { walk: 60, fly: 90, hover: true }
+abilities: { str: 18, dex: 15, con: 16, int: 10, wis: 13, cha: 15 }
+damageImmunities: [ fire ]
+passivePerception: 11
+languages: { understands: [ abyssal, common, infernal ] }
+
+traits:
+  - id: confer-fire-resistance
+    name: 賦予火焰抗性
+    text: "{self}可以讓騎在它身上的騎者對火焰傷害具有抗性。"
+  - id: illumination
+    name: 發光
+    std: illumination
+
+actions:
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d8+4, type: bludgeoning }, { dice: 3d6, type: fire } ]
+  - id: ethereal-stride
+    name: 以太漫步
+    text: "{self}與它5呎內至多三個自願的生物從物質位面傳送到以太位面，或從以太位面傳送到物質位面。"

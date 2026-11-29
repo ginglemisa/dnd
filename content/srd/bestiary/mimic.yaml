@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: mimic
+name: 寶箱怪
+nameEn: Mimic
+self: 寶箱怪
+source: srd
+size: medium
+type: monstrosity
+alignment: neutral
+cr: "2"
+ac: 12
+initiative: 3
+hp: { average: 58, dice: 9d8+18 }
+speed: { walk: 20 }
+abilities: { str: 17, dex: 12, con: 15, int: 5, wis: 13, cha: 8 }
+skills: { 隱匿: 5 }
+damageImmunities: [ acid ]
+conditionImmunities: [ prone ]
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { none: true }
+forms: { object: 物體 }
+
+traits:
+  - id: adhesive
+    name: 黏附
+    forms: [ object ]
+    text: "{self}會黏住任何碰觸它的東西。被{self}黏住的巨型或更小的生物陷入{cond:grappled}狀態（掙脫DC 13）。為掙脫這個擒抱而進行的屬性檢定具有劣勢。"
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 5, reach: 5, advantage: "若目標正被{self}{cond:grappled}則具有優勢" }
+    hit: [ { dice: 1d8+3, type: piercing } ]
+    hitText: 若目標正被{self}{cond:grappled}則改為{dice:2d8+3 piercing}；兩種情況都外加{dice:1d8 acid}
+  - id: attack-1
+    name: 偽足
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: bludgeoning }, { dice: 1d8, type: acid } ]
+    onHit: [ { condition: grappled, maxSize: large, escapeDc: 13 } ]
+    text: 為掙脫這個擒抱而進行的屬性檢定具有劣勢。
+
+bonusActions:
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成中型或小型物體的樣子並保留自己的遊戲數值，或恢復為其真實的團塊形態。它穿戴或攜帶的任何裝備都不會隨之變化。"

@@ -1,0 +1,54 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: green_hag
+name: 綠鬼婆
+nameEn: Green Hag
+self: 鬼婆
+source: srd
+size: medium
+type: fey
+alignment: neutral-evil
+cr: "3"
+ac: 17
+initiative: 1
+hp: { average: 82, dice: 11d8+33 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 18, dex: 12, con: 16, int: 13, wis: 14, cha: 14 }
+skills: { 奧祕: 5, 欺瞞: 4, 察覺: 4, 隱匿: 3 }
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ common, elvish, sylvan ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: coven-magic
+    name: 集會魔法
+    text: "{self}位於至少兩個鬼婆盟友30呎內時，可以施放下列法術之一，不需要材料成分，使用法術本身的正常施法時間，並以智力作為施法屬性（法術豁免DC 11）：{spell:augury}、{spell:find-familiar}、{spell:identify}、{spell:locate-object}、{spell:scrying}或{spell:unseen-servant}。{self}必須完成長休，才能再次用這個特性施放同一個法術。"
+  - id: mimicry
+    name: 擬聲
+    text: "{self}能模仿動物的叫聲與人型生物的嗓音。聽到這些聲音的生物必須成功通過DC 14感知（洞悉）檢定，才能分辨出那是模仿的聲音。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d8+4, type: slashing }, { dice: 1d6, type: poison } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: wis
+      dc: 12
+      attack: 4
+      noComponents: [ M ]
+      lists:
+        - use: at-will
+          spells:
+            - dancing-lights
+            - { id: disguise-self, note: 持續時間24小時 }
+            - { id: invisibility, note: "僅限自身，且{self}陷入{cond:invisible}狀態期間不會留下蹤跡" }
+            - minor-illusion
+            - { id: ray-of-sickness, level: 3 }

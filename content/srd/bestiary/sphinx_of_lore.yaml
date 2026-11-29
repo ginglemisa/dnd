@@ -1,0 +1,77 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: sphinx_of_lore
+name: 知識斯芬克斯
+nameEn: Sphinx of Lore
+self: 斯芬克斯
+source: srd
+size: large
+type: celestial
+alignment: lawful-neutral
+cr: "11"
+xpLair: 8400
+ac: 17
+initiative: 10
+hp: { average: 170, dice: 20d10+60 }
+speed: { walk: 40, fly: 60 }
+abilities: { str: 18, dex: 15, con: 16, int: 18, wis: 18, cha: 18 }
+skills: { 奧祕: 12, 歷史: 12, 察覺: 8, 宗教: 12 }
+damageResistances: [ necrotic, radiant ]
+damageImmunities: [ psychic ]
+conditionImmunities: [ charmed, frightened ]
+senses: { truesight: 120 }
+passivePerception: 18
+languages: { speaks: [ celestial, common ] }
+
+traits:
+  - id: inscrutable
+    name: 高深莫測
+    std: inscrutable
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 8, reach: 5 }
+    hit: [ { dice: 3d6+4, type: slashing } ]
+  - id: mind-rending-roar
+    name: 裂心咆哮
+    uses: { recharge: 5 }
+    save:
+      ability: wis
+      dc: 16
+      area: { shape: emanation, size: 300, who: enemy }
+      failure: [ { dice: 10d6, type: psychic } ]
+      onFail: [ { condition: incapacitated, until: "{self}的下個回合開始" } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: int
+      dc: 16
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, identify, mage-hand, minor-illusion, prestidigitation ] }
+        - use: { perDay: 1, each: true }
+          spells: [ dispel-magic, legend-lore, locate-object, plane-shift, remove-curse, tongues ]
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: arcane-prowl
+      name: 奧術潛獵
+      std: arcane-prowl
+      params: { attack: attack-0 }
+    - id: weight-of-years
+      name: 歲月之重
+      oncePerTurn: true
+      save:
+        ability: con
+        dc: 16
+        target: { count: 1, see: true, within: 120 }
+        failureText: 目標獲得1級{cond:exhaustion}。只要目標還有任何{cond:exhaustion}等級，外表看起來就會老3d10歲

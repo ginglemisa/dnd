@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hydra
+name: 九頭蛇
+nameEn: Hydra
+self: 九頭蛇
+source: srd
+size: huge
+type: monstrosity
+alignment: unaligned
+cr: "8"
+ac: 15
+initiative: 4
+hp: { average: 184, dice: 16d12+80 }
+speed: { walk: 40, swim: 40 }
+abilities: { str: 20, dex: 12, con: 20, int: 2, wis: 10, cha: 7 }
+skills: { 察覺: 6 }
+conditionImmunities: [ blinded, charmed, deafened, frightened, stunned, unconscious ]
+senses: { darkvision: 60 }
+passivePerception: 16
+languages: { none: true }
+
+traits:
+  - id: hold-breath
+    name: 憋氣
+    std: hold-breath
+  - id: multiple-heads
+    name: 多頭
+    text: "{self}有五個頭。每當{self}在單一回合內受到25點或更多傷害，它的一個頭就會死亡。所有頭都死亡時，{self}也會死亡。在它的每個回合結束時，若它至少還有一個活著的頭，{self}會為自它上個回合以來死亡的每個頭長出兩個頭，除非它自上個回合以來受過火焰傷害。{self}長出新頭時恢復20點生命值。"
+  - id: reactive-heads
+    name: 多頭反應
+    text: "{self}除了第一個頭以外，每多一個頭就多獲得一個只能用於藉機攻擊的反應動作。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}有幾個頭，就進行幾次{entry:attack-0}。"
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 1d10+5, type: piercing } ]

@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: winter_wolf
+name: 冬狼
+nameEn: Winter Wolf
+self: 狼
+source: srd
+size: large
+type: monstrosity
+alignment: neutral-evil
+cr: "3"
+ac: 13
+initiative: 1
+hp: { average: 75, dice: 10d10+20 }
+speed: { walk: 50 }
+abilities: { str: 18, dex: 13, con: 14, int: 7, wis: 12, cha: 8 }
+skills: { 察覺: 5, 隱匿: 5 }
+damageImmunities: [ cold ]
+passivePerception: 15
+languages: { speaks: [ common, giant ] }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d6+4, type: piercing } ]
+    onHit: [ { condition: prone, maxSize: large } ]
+  - id: cold-breath
+    name: 冷凍吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 12
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 4d8, type: cold } ]
+      success: half

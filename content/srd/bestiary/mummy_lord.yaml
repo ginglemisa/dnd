@@ -1,0 +1,91 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: mummy_lord
+name: 木乃伊領主
+nameEn: Mummy Lord
+self: 木乃伊
+source: srd
+size: [ medium, small ]
+type: undead
+tags: [ cleric ]
+alignment: lawful-evil
+cr: "15"
+xpLair: 15000
+ac: 17
+initiative: 10
+hp: { average: 187, dice: 25d8+75 }
+speed: { walk: 30 }
+abilities: { str: 18, dex: 10, con: 17, int: 11, wis: 19, cha: 16 }
+saves: { int: 5, wis: 9 }
+skills: { 歷史: 5, 察覺: 9, 宗教: 5 }
+damageVulnerabilities: [ fire ]
+damageImmunities: [ necrotic, poison ]
+conditionImmunities: [ charmed, exhaustion, frightened, paralyzed, poisoned ]
+senses: { truesight: 60 }
+passivePerception: 19
+languages: { speaks: [ common ], plusAny: 3 }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: undead-restoration
+    name: 不死重生
+    text: 若{self}被摧毀，只要心臟完好，它就會在24小時後獲得一具新的身體，並以全部生命值復活。新身體出現在{self}巢穴內一個未被占據的空間。心臟是微型物體，AC為17、生命值為10，對火焰以外的所有傷害免疫。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}或{entry:attack-1}攻擊，並使用{entry:dreadful-glare}。"
+  - id: attack-0
+    name: 腐爛之拳
+    attack: { kind: melee, bonus: 9, reach: 5 }
+    hit: [ { dice: 2d10+4, type: bludgeoning }, { dice: 3d6, type: necrotic } ]
+    text: 若目標是生物，它受到詛咒。受詛咒期間，目標無法恢復生命值，完成長休時不會獲得任何好處，而且每經過24小時，它的生命值上限就減少10（3d6）。被這次攻擊降至0生命值的生物會死亡並化為塵土。
+  - id: attack-1
+    name: 引導負能量
+    attack: { kind: ranged, bonus: 9, range: [ 60 ] }
+    hit: [ { dice: 6d6+4, type: necrotic } ]
+  - id: dreadful-glare
+    name: 可怖瞪視
+    save:
+      ability: wis
+      dc: 17
+      target: { count: 1, see: true, within: 60 }
+      failure: [ { dice: 6d6+4, type: psychic } ]
+      onFail: [ { condition: paralyzed, until: "{self}的下個回合結束" } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: wis
+      dc: 17
+      attack: 9
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ dispel-magic, thaumaturgy ] }
+        - { use: { perDay: 1, each: true }, spells: [ animate-dead, harm, { id: insect-plague, level: 7 } ] }
+
+reactions:
+  - id: whirlwind-of-sand
+    name: 沙塵旋風
+    trigger: "{self}被一次攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加2，可能因此使攻擊未命中，並傳送至多60呎，到一個它看得見且未被占據的空間。目的地空間5呎內，它看得見且選擇的每個生物陷入{cond:blinded}狀態，直到{self}的下個回合結束。"
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: dread-command
+      name: 可怖號令
+      oncePerTurn: true
+      cast: { via: same-ability, spells: [ { id: command, level: 2 } ] }
+    - id: glare
+      name: 瞪視
+      oncePerTurn: true
+      text: "{self}使用{entry:dreadful-glare}。"
+    - id: necrotic-strike
+      name: 黯蝕打擊
+      text: "{self}進行一次{entry:attack-0}或{entry:attack-1}攻擊。"

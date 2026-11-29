@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: wererat
+name: 鼠人
+nameEn: Wererat
+self: 鼠人
+source: srd
+size: [ medium, small ]
+type: monstrosity
+tags: [ lycanthrope ]
+alignment: lawful-evil
+cr: "2"
+ac: 13
+initiative: 3
+hp: { average: 60, dice: 11d8+11 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 10, dex: 16, con: 12, int: 11, wis: 10, cha: 8 }
+skills: { 察覺: 4, 隱匿: 5 }
+gear: [ 手弩 ]
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ common ], note: 鼠形態時無法說話 }
+forms: { rat: 鼠, hybrid: 混種, humanoid: 人型 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-1, attack-2 ], count: 2 } ]
+    text: 它可以用一次{entry:attack-0}取代其中一次攻擊。
+  - id: attack-0
+    name: 咬擊
+    forms: [ rat, hybrid ]
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d4+3, type: piercing } ]
+    text: 若目標是人型生物，它承受以下效果。_體質豁免：_ DC 11。_失敗：_ 目標受到詛咒。若受詛咒的目標生命值降至0，它會改為變成由DM控制的{creature:wererat}，生命值為10。_成功：_ 目標在24小時內免疫這個鼠人的詛咒。
+  - id: attack-1
+    name: 抓擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d6+3, type: slashing } ]
+  - id: attack-2
+    name: 手弩
+    forms: [ humanoid, hybrid ]
+    attack: { kind: ranged, bonus: 5, range: [ 30, 120 ] }
+    hit: [ { dice: 1d6+3, type: piercing } ]
+
+bonusActions:
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成中型的鼠人混種或小型的老鼠，或恢復為其真實的人型生物形態。除了體型之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"

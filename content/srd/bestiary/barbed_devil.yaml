@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: barbed_devil
+name: 刺魔
+nameEn: Barbed Devil
+self: 魔鬼
+source: srd
+size: medium
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "5"
+ac: 15
+initiative: 3
+hp: { average: 110, dice: 13d8+52 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 16, dex: 17, con: 18, int: 12, wis: 14, cha: 14 }
+saves: { str: 6, con: 7, wis: 5, cha: 5 }
+skills: { 欺瞞: 5, 洞悉: 5, 察覺: 8 }
+damageResistances: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 120 }
+senseNotes: { darkvision: 不受魔法黑暗阻礙 }
+passivePerception: 18
+languages: { speaks: [ infernal ], telepathy: 120 }
+
+traits:
+  - id: barbed-hide
+    name: 棘刺外皮
+    text: 在它的每個回合開始時，{self}對它正在擒抱的每個生物和正在擒抱它的每個生物各造成{dice:1d10 piercing}。
+  - id: diabolical-restoration
+    name: 魔鬼重生
+    std: diabolical-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}與一次{entry:attack-1}，或進行兩次{entry:attack-2}攻擊。"
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d6+3, type: piercing } ]
+    text: 若目標是大型或更小的生物，目標被兩隻爪子同時擒抱，陷入{cond:grappled}狀態（掙脫DC 13）。
+  - id: attack-1
+    name: 尾擊
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 2d10+3, type: slashing } ]
+  - id: attack-2
+    name: 投擲火焰
+    attack: { kind: ranged, bonus: 5, range: [ 150 ] }
+    hit: [ { dice: 5d6, type: fire } ]
+    text: 若目標是未被穿戴或攜帶的易燃物體，它會開始燃燒。

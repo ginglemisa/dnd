@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: weretiger
+name: 虎人
+nameEn: Weretiger
+self: 虎人
+source: srd
+size: [ medium, small ]
+type: monstrosity
+tags: [ lycanthrope ]
+alignment: neutral
+cr: "4"
+ac: 12
+initiative: 2
+hp: { average: 120, dice: 16d8+48 }
+speed: { walk: 30, forms: [ { mode: walk, feet: 40, forms: [ tiger ] } ] }
+abilities: { str: 17, dex: 15, con: 16, int: 10, wis: 13, cha: 11 }
+skills: { 察覺: 5, 隱匿: 4 }
+gear: [ 長弓 ]
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { speaks: [ common ], note: 虎形態時無法說話 }
+forms: { tiger: 虎, hybrid: 混種, humanoid: 人型 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-1, attack-2 ], count: 2 } ]
+    text: 它可以用一次{entry:attack-0}取代其中一次攻擊。
+  - id: attack-0
+    name: 咬擊
+    forms: [ tiger, hybrid ]
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d8+3, type: piercing } ]
+    text: 若目標是人型生物，它承受以下效果。_體質豁免：_ DC 13。_失敗：_ 目標受到詛咒。若受詛咒的目標生命值降至0，它會改為變成由DM控制的{creature:weretiger}，生命值為10。_成功：_ 目標在24小時內免疫這個虎人的詛咒。
+  - id: attack-1
+    name: 抓擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: slashing } ]
+  - id: attack-2
+    name: 長弓
+    forms: [ humanoid, hybrid ]
+    attack: { kind: ranged, bonus: 4, range: [ 150, 600 ] }
+    hit: [ { dice: 2d8+2, type: piercing } ]
+
+bonusActions:
+  - id: prowl
+    name: 潛獵
+    forms: [ tiger, hybrid ]
+    text: "{self}移動至多其速度，且不會引發藉機攻擊。在這次移動結束時，{self}可以執行躲藏動作。"
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成大型的虎人混種或大型的老虎，或恢復為其真實的人型生物形態。除了體型之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"

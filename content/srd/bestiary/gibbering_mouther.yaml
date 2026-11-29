@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: gibbering_mouther
+name: 囈語怪
+nameEn: Gibbering Mouther
+self: 囈語怪
+source: srd
+size: medium
+type: aberration
+alignment: chaotic-neutral
+cr: "2"
+ac: 9
+initiative: -1
+hp: { average: 52, dice: 7d8+21 }
+speed: { walk: 20, swim: 20 }
+abilities: { str: 10, dex: 8, con: 16, int: 3, wis: 10, cha: 6 }
+conditionImmunities: [ prone ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: aberrant-ground
+    name: 畸變地面
+    text: 從{self}發出的10呎發散區域內的地面是困難地形。
+  - id: gibbering
+    name: 胡言亂語
+    lead: "{self}未陷入{cond:incapacitated}狀態時，會語無倫次地胡言亂語。"
+    save:
+      ability: wis
+      dc: 10
+      targetText: "{self}胡言亂語期間，在它20呎內開始自己回合的任何生物"
+      failureText: |-
+        目標擲1d8，決定自己在這個回合做什麼：
+        **1–4：** 目標什麼都不做。
+        **5–6：** 目標不採取動作或附贈動作，並用掉所有移動力朝隨機方向移動。
+        **7–8：** 目標對觸及範圍內隨機決定的一個生物進行一次近戰攻擊；若無法進行這種攻擊，則什麼都不做
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { dice: 2d6, type: piercing } ]
+    onHit: [ { condition: prone, maxSize: medium } ]
+    text: 若目標因這次攻擊而生命值降至0，目標死亡，屍體隨後被{self}吸收，只留下裝備。
+  - id: blinding-spittle
+    name: 致盲唾液
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 10
+      area: { shape: sphere, size: 10, within: 30 }
+      failure: [ { dice: 2d6, type: radiant } ]
+      onFail: [ { condition: blinded, until: "{self}的下個回合結束" } ]

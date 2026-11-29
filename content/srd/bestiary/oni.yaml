@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: oni
+name: 鬼巨魔
+nameEn: Oni
+self: 鬼巨魔
+source: srd
+size: large
+type: fiend
+alignment: lawful-evil
+cr: "7"
+ac: 17
+initiative: 0
+hp: { average: 119, dice: 14d10+42 }
+speed: { walk: 30, fly: 30, hover: true }
+abilities: { str: 19, dex: 11, con: 16, int: 14, wis: 12, cha: 15 }
+saves: { dex: 3, con: 6, wis: 4, cha: 5 }
+skills: { 奧祕: 5, 欺瞞: 8, 察覺: 4 }
+damageResistances: [ cold ]
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ common, giant ] }
+
+traits:
+  - id: regeneration
+    name: 再生
+    std: regeneration
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次攻擊，可任意組合使用{entry:attack-0}或{entry:attack-1}。它可以用一次「{entry:spellcasting}」取代其中一次攻擊。"
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 1d12+4, type: slashing }, { dice: 2d8, type: necrotic } ]
+  - id: attack-1
+    name: 夢魘射線
+    attack: { kind: ranged, bonus: 5, range: [ 60 ] }
+    hit: [ { dice: 2d6+2, type: psychic } ]
+    hitText: 且目標陷入{cond:frightened}狀態，直到{self}的下個回合開始
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成小型或中型的人型生物或大型的巨人，或恢復為其真實形態。除了體型之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 13
+      noComponents: [ M ]
+      lists:
+        - { use: { perDay: 1, each: true }, spells: [ { id: charm-person, level: 2 }, darkness, gaseous-form, sleep ] }
+
+bonusActions:
+  - id: invisibility
+    name: 隱形
+    text: "{self}對自身施放{spell:invisibility}，不需要任何法術成分，使用與「{entry:spellcasting}」相同的施法屬性。"

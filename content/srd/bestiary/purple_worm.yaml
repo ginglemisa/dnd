@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: purple_worm
+name: 紫蟲
+nameEn: Purple Worm
+self: 紫蟲
+source: srd
+size: gargantuan
+type: monstrosity
+alignment: unaligned
+cr: "15"
+ac: 18
+initiative: 3
+hp: { average: 247, dice: 15d20+90 }
+speed: { walk: 50, burrow: 50 }
+abilities: { str: 28, dex: 7, con: 22, int: 1, wis: 8, cha: 4 }
+saves: { con: 11, wis: 4 }
+senses: { blindsight: 30, tremorsense: 60 }
+passivePerception: 9
+languages: { none: true }
+
+traits:
+  - id: tunneler
+    name: 隧道挖掘
+    std: tunneler
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 14, reach: 10 }
+    hit: [ { dice: 3d8+9, type: piercing } ]
+    text: 若目標是大型或更小的生物，目標陷入{cond:grappled}狀態（掙脫DC 19），並在擒抱結束前陷入{cond:restrained}狀態。
+  - id: attack-1
+    name: 尾螫
+    attack: { kind: melee, bonus: 14, reach: 10 }
+    hit: [ { dice: 2d6+9, type: piercing }, { dice: 10d6, type: poison } ]
+
+bonusActions:
+  - id: swallow
+    name: 吞下
+    save:
+      ability: str
+      dc: 19
+      targetText: 目標為一個正被{self}{cond:grappled}的大型或更小的生物（它一次最多可以吞下三個生物）
+      failureText: |-
+        目標被{self}吞下，{cond:grappled}狀態結束。被吞下的生物陷入{cond:blinded}與{cond:restrained}狀態，對{self}外部的攻擊與其他效果具有全掩蔽，並在{self}的每個回合開始時受到{dice:5d6 acid}。
+        若{self}在單一回合內受到體內生物造成的30點或更多傷害，{self}必須在那個回合結束時成功通過DC 21體質豁免，否則就吐出所有被吞下的生物，讓每個生物都落在{self}5呎內的一個空間並陷入{cond:prone}狀態。若{self}死亡，任何被吞下的生物都不再陷入{cond:restrained}狀態，並能花費20呎移動力從屍體中逃出，離開時陷入{cond:prone}狀態

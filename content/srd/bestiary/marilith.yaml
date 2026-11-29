@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: marilith
+name: 蛇魔
+nameEn: Marilith
+self: 蛇魔
+source: srd
+size: large
+type: fiend
+tags: [ demon ]
+alignment: chaotic-evil
+cr: "16"
+ac: 16
+initiative: 10
+hp: { average: 220, dice: 21d10+105 }
+speed: { walk: 40, climb: 40 }
+abilities: { str: 18, dex: 20, con: 20, int: 18, wis: 16, cha: 20 }
+saves: { str: 9, con: 10, wis: 8, cha: 10 }
+skills: { 察覺: 8 }
+damageResistances: [ cold, fire, lightning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { truesight: 120 }
+passivePerception: 18
+languages: { speaks: [ abyssal ], telepathy: 120 }
+
+traits:
+  - id: demonic-restoration
+    name: 惡魔重生
+    std: demonic-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: reactive
+    name: 反應靈敏
+    text: "{self}在戰鬥的每個回合都能採取一個反應動作。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行六次{entry:attack-0}攻擊，並使用{entry:constrict}。"
+  - id: attack-0
+    name: 魔契之刃
+    attack: { kind: melee, bonus: 10, reach: 5 }
+    hit: [ { dice: 1d10+5, type: slashing }, { dice: 2d6, type: necrotic } ]
+  - id: constrict
+    name: 絞纏
+    save:
+      ability: str
+      dc: 17
+      target: { count: 1, see: true, within: 5, maxSize: medium }
+      failure: [ { dice: 2d10+4, type: bludgeoning } ]
+      failureText: 目標陷入{cond:grappled}狀態（掙脫DC 14），並在擒抱結束前陷入{cond:restrained}狀態
+
+bonusActions:
+  - id: teleport
+    name: 傳送
+    uses: { recharge: 5 }
+    std: teleport
+
+reactions:
+  - id: parry
+    name: 招架
+    trigger: "{self}手持武器時被近戰攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加5，可能因此使攻擊未命中。"

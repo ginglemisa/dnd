@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: kraken
+name: 克拉肯
+nameEn: Kraken
+self: 克拉肯
+source: srd
+size: gargantuan
+type: monstrosity
+tags: [ titan ]
+alignment: chaotic-evil
+cr: "23"
+xpLair: 62000
+ac: 18
+initiative: 14
+hp: { average: 481, dice: 26d20+208 }
+speed: { walk: 30, swim: 120 }
+abilities: { str: 30, dex: 11, con: 26, int: 22, wis: 18, cha: 20 }
+saves: { str: 17, dex: 7, con: 15, wis: 11 }
+skills: { 歷史: 13, 察覺: 11 }
+damageImmunities: [ cold, lightning ]
+conditionImmunities: [ frightened, grappled, paralyzed, restrained ]
+senses: { truesight: 120 }
+passivePerception: 21
+languages: { understands: [ abyssal, celestial, infernal, primordial ], telepathy: 120 }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4, lair: 5 }
+    std: legendary-resistance
+  - id: siege-monster
+    name: 攻城巨獸
+    std: siege-monster
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}攻擊，並使用{entry:fling}、{entry:lightning-strike}或{entry:swallow}。"
+  - id: attack-0
+    name: 觸手
+    attack: { kind: melee, bonus: 17, reach: 30 }
+    hit: [ { dice: 4d6+10, type: bludgeoning } ]
+    text: 目標被十條觸手的其中一條擒抱，陷入{cond:grappled}狀態（掙脫DC 20），並在擒抱結束前陷入{cond:restrained}狀態。
+  - id: fling
+    name: 拋擲
+    lead: "{self}把一個正被它{cond:grappled}的大型或更小生物，投擲到自己60呎內一個看得見、不在空中的空間。"
+    save:
+      ability: dex
+      dc: 25
+      targetText: 被投擲的生物，以及目的地空間內的每個生物
+      failure: [ { dice: 4d8, type: bludgeoning } ]
+      onFail: [ { condition: prone } ]
+      success: half
+  - id: lightning-strike
+    name: 落雷
+    save:
+      ability: dex
+      dc: 23
+      target: { count: 1, see: true, within: 120 }
+      failure: [ { dice: 6d10, type: lightning } ]
+      success: half
+  - id: swallow
+    name: 吞下
+    save:
+      ability: dex
+      dc: 25
+      targetText: 目標為一個正被{self}{cond:grappled}的生物（它一次最多可以吞下四個生物）
+      failure: [ { dice: 3d8+10, type: piercing } ]
+      failureText: |-
+        若目標是大型或更小的生物，它會被吞下，且不再陷入{cond:grappled}狀態。被吞下的生物陷入{cond:restrained}狀態，對{self}外部的攻擊與其他效果具有全掩蔽，並在它的每個回合開始時受到{dice:7d6 acid}。
+        若{self}在單一回合內受到體內生物造成的50點或更多傷害，{self}必須在那個回合結束時成功通過DC 25體質豁免，否則就吐出所有被吞下的生物，讓每個生物都落在{self}10呎內的一個空間並陷入{cond:prone}狀態。若{self}死亡，任何被吞下的生物都不再陷入{cond:restrained}狀態，並能花費15呎移動力從屍體中逃出，離開時陷入{cond:prone}狀態
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: storm-bolt
+      name: 風暴箭
+      text: "{self}使用{entry:lightning-strike}。"
+    - id: toxic-ink
+      name: 毒墨
+      oncePerTurn: true
+      save:
+        ability: con
+        dc: 23
+        targetText: "{self}位於水下時，從它散發的15呎範圍內的每個生物"
+        failureText: 目標陷入{cond:blinded}與{cond:poisoned}狀態，直到{self}的下個回合結束。接著{self}移動至多其速度

@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: iron_golem
+name: 鐵魔像
+nameEn: Iron Golem
+self: 魔像
+source: srd
+size: large
+type: construct
+alignment: unaligned
+cr: "16"
+ac: 20
+initiative: 9
+hp: { average: 252, dice: 24d10+120 }
+speed: { walk: 30 }
+abilities: { str: 24, dex: 9, con: 20, int: 3, wis: 11, cha: 1 }
+damageImmunities: [ fire, poison, psychic ]
+conditionImmunities: [ charmed, exhaustion, frightened, paralyzed, petrified, poisoned ]
+senses: { darkvision: 120 }
+passivePerception: 10
+languages: { understands: [ common ], plusAny: 2 }
+
+traits:
+  - id: fire-absorption
+    name: 火焰吸收
+    text: 每當{self}遭受火焰傷害，它會恢復與該火焰傷害等量的生命值。
+  - id: immutable-form
+    name: 不變之軀
+    std: immutable-form
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 刃臂
+    attack: { kind: melee, bonus: 12, reach: 10 }
+    hit: [ { dice: 3d8+7, type: slashing }, { dice: 3d6, type: fire } ]
+  - id: attack-1
+    name: 熾熱之箭
+    attack: { kind: ranged, bonus: 10, range: [ 120 ] }
+    hit: [ { dice: 8d8, type: fire } ]
+  - id: poison-breath
+    name: 毒素吐息
+    uses: { recharge: 6 }
+    save:
+      ability: con
+      dc: 18
+      area: { shape: cone, size: 60 }
+      failure: [ { dice: 10d10, type: poison } ]
+      success: half

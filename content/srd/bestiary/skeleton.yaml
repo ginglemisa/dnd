@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: skeleton
+name: 骷髏
+nameEn: Skeleton
+self: 骷髏
+source: srd
+size: medium
+type: undead
+alignment: lawful-evil
+cr: 1/4
+ac: 14
+initiative: 3
+hp: { average: 13, dice: 2d8+4 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 16, con: 15, int: 6, wis: 8, cha: 5 }
+damageVulnerabilities: [ bludgeoning ]
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+gear: [ 短弓, 短劍 ]
+senses: { darkvision: 60 }
+passivePerception: 9
+languages: { understands: [ common ], plusAny: 1 }
+
+actions:
+  - id: attack-0
+    name: 短劍
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d6+3, type: piercing } ]
+  - id: attack-1
+    name: 短弓
+    attack: { kind: ranged, bonus: 5, range: [ 80, 320 ] }
+    hit: [ { dice: 1d6+3, type: piercing } ]

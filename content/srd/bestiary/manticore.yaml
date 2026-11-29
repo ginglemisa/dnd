@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: manticore
+name: 蠍尾獅
+nameEn: Manticore
+self: 蠍尾獅
+source: srd
+size: large
+type: monstrosity
+alignment: lawful-evil
+cr: "3"
+ac: 14
+initiative: 3
+hp: { average: 68, dice: 8d10+24 }
+speed: { walk: 30, fly: 50 }
+abilities: { str: 17, dex: 16, con: 17, int: 7, wis: 12, cha: 8 }
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { speaks: [ common ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: slashing } ]
+  - id: attack-1
+    name: 尾刺
+    attack: { kind: ranged, bonus: 5, range: [ 100, 200 ] }
+    hit: [ { dice: 1d8+3, type: piercing } ]

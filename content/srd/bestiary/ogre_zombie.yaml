@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ogre_zombie
+name: 食人魔殭屍
+nameEn: Ogre Zombie
+self: 殭屍
+source: srd
+size: large
+type: undead
+alignment: neutral-evil
+cr: "2"
+ac: 8
+initiative: -2
+hp: { average: 85, dice: 9d10+36 }
+speed: { walk: 30 }
+abilities: { str: 19, dex: 6, con: 18, int: 3, wis: 6, cha: 5 }
+saves: { wis: 0 }
+damageImmunities: [ poison ]
+conditionImmunities: [ exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 8
+languages: { understands: [ common, giant ] }
+
+traits:
+  - id: undead-fortitude
+    name: 不死堅韌
+    std: undead-fortitude
+
+actions:
+  - id: attack-0
+    name: 猛擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d8+4, type: bludgeoning } ]

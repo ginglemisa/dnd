@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: minotaur_of_baphomet
+name: 巴風特牛頭人
+nameEn: Minotaur of Baphomet
+self: 牛頭人
+source: srd
+size: large
+type: monstrosity
+alignment: chaotic-evil
+cr: "3"
+ac: 14
+initiative: 0
+hp: { average: 85, dice: 10d10+30 }
+speed: { walk: 40 }
+abilities: { str: 18, dex: 11, con: 16, int: 6, wis: 16, cha: 9 }
+skills: { 察覺: 7, 求生: 7 }
+senses: { darkvision: 60 }
+passivePerception: 17
+languages: { speaks: [ abyssal ] }
+
+actions:
+  - id: attack-0
+    name: 深淵長柄刀
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 1d12+4, type: slashing }, { dice: 3d6, type: necrotic } ]
+  - id: attack-1
+    name: 獠角
+    uses: { recharge: 5 }
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 4d6+4, type: piercing } ]
+    text: 若目標是大型或更小的生物，且{self}在命中前剛直線朝它移動至少10呎，目標額外受到{dice:3d6 piercing}，並陷入{cond:prone}狀態。

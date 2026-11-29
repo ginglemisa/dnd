@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: shadow
+name: 暗影
+nameEn: Shadow
+self: 暗影
+source: srd
+size: medium
+type: undead
+alignment: chaotic-evil
+cr: 1/2
+ac: 12
+initiative: 2
+hp: { average: 27, dice: 5d8+5 }
+speed: { walk: 40 }
+abilities: { str: 6, dex: 14, con: 13, int: 6, wis: 10, cha: 8 }
+skills: { 隱匿: 6 }
+damageResistances: [ acid, cold, fire, lightning, thunder ]
+damageVulnerabilities: [ radiant ]
+damageImmunities: [ necrotic, poison ]
+conditionImmunities: [ exhaustion, frightened, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: amorphous
+    name: 無定形
+    std: amorphous
+  - id: sunlight-weakness
+    name: 日光虛弱
+    text: "{self}位於日光下時，D20檢定具有劣勢。"
+
+actions:
+  - id: attack-0
+    name: 汲取揮擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: necrotic } ]
+    hitText: 且目標的力量值減少1d4
+    text: 若力量值因此降至0，目標死亡。被這次攻擊殺死的人型生物，會在1d4小時後從屍體中升起一隻{creature:shadow}。
+
+bonusActions:
+  - id: shadow-stealth
+    name: 暗影潛行
+    text: "{self}位於微光光照或黑暗中時，執行躲藏動作。"

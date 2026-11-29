@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: shield_guardian
+name: 護盾守衛
+nameEn: Shield Guardian
+self: 守衛
+source: srd
+size: large
+type: construct
+alignment: unaligned
+cr: "7"
+ac: 17
+initiative: -1
+hp: { average: 142, dice: 15d10+60 }
+speed: { walk: 30 }
+abilities: { str: 18, dex: 8, con: 18, int: 7, wis: 10, cha: 3 }
+damageImmunities: [ poison ]
+conditionImmunities: [ charmed, exhaustion, frightened, paralyzed, petrified, poisoned ]
+senses: { blindsight: 10, darkvision: 60 }
+passivePerception: 10
+languages: { note: 聽得懂以任何語言下達的命令，但不會說話 }
+
+traits:
+  - id: bound
+    name: 綁定
+    text: "{self}以魔法與一個護符綁定。{self}與護符位於同一個位面時，護符的佩戴者能透過心靈感應呼喚{self}前往自己身邊，{self}也知道護符所在的距離與方向。若{self}位於護符佩戴者60呎內，佩戴者受到的任何傷害有一半（無條件進位）會轉移給{self}。"
+  - id: regeneration
+    name: 再生
+    std: regeneration
+  - id: spell-storing
+    name: 法術儲存
+    text: 佩戴{self}護符的施法者可以讓{self}儲存一道4環或更低的法術。做法是佩戴者在{self}5呎內對它施放該法術；法術不會生效，而是儲存在{self}之中。儲存新法術時，先前儲存的任何法術都會遺失。{self}可以施放儲存的法術，沿用原施法者設定的所有參數，不需要任何法術成分，並使用原施法者的施法屬性。施放後，儲存的法術就會遺失。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 拳擊
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d6+4, type: bludgeoning }, { dice: 2d6, type: force } ]
+
+reactions:
+  - id: protection
+    name: 護衛
+    trigger: 一次攻擊檢定命中{self}護符的佩戴者，且佩戴者位於{self}5呎內
+    response: 佩戴者的AC獲得+5加值，直到{self}的下個回合開始；這個加值對觸發這項反應的攻擊也有效，可能因此使該攻擊未命中。

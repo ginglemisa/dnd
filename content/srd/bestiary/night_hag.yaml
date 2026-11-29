@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: night_hag
+name: 夜鬼婆
+nameEn: Night Hag
+self: 鬼婆
+source: srd
+size: medium
+type: fiend
+alignment: neutral-evil
+cr: "5"
+ac: 17
+initiative: 5
+hp: { average: 112, dice: 15d8+45 }
+speed: { walk: 30 }
+abilities: { str: 18, dex: 15, con: 16, int: 16, wis: 14, cha: 16 }
+skills: { 欺瞞: 6, 洞悉: 5, 察覺: 5, 隱匿: 5 }
+damageResistances: [ cold, fire ]
+conditionImmunities: [ charmed ]
+senses: { darkvision: 120 }
+passivePerception: 15
+languages: { speaks: [ abyssal, common, infernal, primordial ] }
+
+traits:
+  - id: coven-magic
+    name: 集會魔法
+    text: "{self}位於至少兩個鬼婆盟友30呎內時，可以施放下列法術之一，不需要材料成分，使用法術本身的正常施法時間，並以智力作為施法屬性（法術豁免DC 14）：{spell:augury}、{spell:find-familiar}、{spell:identify}、{spell:locate-object}、{spell:scrying}或{spell:unseen-servant}。{self}必須完成長休，才能再次用這個特性施放同一個法術。"
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: soul-bag
+    name: 靈魂袋
+    text: |-
+      {self}擁有一個靈魂袋。持有或攜帶靈魂袋時，{self}可以使用{entry:nightmare-haunting}動作。
+      靈魂袋的AC為15、生命值為20，並對所有傷害具有抗性。靈魂袋的生命值降至0時會化為塵土。靈魂袋被摧毀時，袋中困住的所有靈魂都會被釋放。{self}可以在7天後製作新的靈魂袋。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 爪擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d8+4, type: slashing } ]
+  - id: nightmare-haunting
+    name: 夢魘糾纏
+    uses: { perDay: 1 }
+    requires: 需要靈魂袋
+    text: |-
+      位於以太位面時，{self}施放{spell:dream}，使用與「{entry:spellcasting}」相同的施法屬性。只有{self}能擔任這個法術的信使，且目標必須是{self}在物質位面上看得見的生物。若目標正受到{spell:protection-from-evil-and-good}法術影響，或位於{spell:magic-circle}法術的範圍內，這個法術會失敗並被浪費。
+      若目標受到{spell:dream}法術造成的傷害，它的生命值上限會減少，減少量等於那些傷害。若這個法術殺死目標，目標的靈魂會被困在{self}的靈魂袋中，在靈魂被釋放之前，目標無法從死亡中復活。
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: int
+      dc: 14
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, etherealness, { id: magic-missile, level: 4 } ] }
+        - { use: { perDay: 2, each: true }, spells: [ phantasmal-killer, { id: plane-shift, note: 僅限自身 } ] }
+
+bonusActions:
+  - id: shape-shift
+    name: 變形
+    text: "{self}變形成小型或中型的人型生物，或恢復為其真實形態。除了體型之外，它在各形態的遊戲數值都相同。它穿戴或攜帶的任何裝備都不會隨之變化。"

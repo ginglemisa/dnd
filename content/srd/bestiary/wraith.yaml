@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: wraith
+name: 邪靈
+nameEn: Wraith
+self: 邪靈
+source: srd
+size: [ medium, small ]
+type: undead
+alignment: neutral-evil
+cr: "5"
+ac: 13
+initiative: 3
+hp: { average: 67, dice: 9d8+27 }
+speed: { walk: 5, fly: 60, hover: true }
+abilities: { str: 6, dex: 16, con: 16, int: 12, wis: 14, cha: 15 }
+damageResistances: [ acid, bludgeoning, cold, fire, piercing, slashing ]
+damageImmunities: [ necrotic, poison ]
+conditionImmunities: [ charmed, exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious ]
+senses: { darkvision: 60 }
+passivePerception: 12
+languages: { speaks: [ common ], plusAny: 2 }
+
+traits:
+  - id: incorporeal-movement
+    name: 無實體移動
+    std: incorporeal-movement
+  - id: sunlight-sensitivity
+    name: 日光敏感
+    std: sunlight-sensitivity
+
+actions:
+  - id: attack-0
+    name: 生命汲取
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 4d8+3, type: necrotic } ]
+    text: 若目標是生物，目標的生命值上限減少，減少量等同於它受到的傷害。
+  - id: create-specter
+    name: 創造怨靈
+    text: "{self}以自己10呎內一具死亡不超過1分鐘的人型生物屍體為目標。目標的靈魂在屍體所在的空間，或最近的未被占據空間，化為一隻{creature:specter}升起。這隻怨靈受{self}控制，{self}同一時間最多只能控制七隻怨靈。"

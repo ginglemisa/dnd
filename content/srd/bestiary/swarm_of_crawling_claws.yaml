@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: swarm_of_crawling_claws
+name: 爬行斷手集群
+nameEn: Swarm of Crawling Claws
+self: 集群
+source: srd
+size: medium
+swarm: tiny
+type: undead
+alignment: neutral-evil
+cr: "3"
+ac: 12
+initiative: 2
+hp: { average: 49, dice: 11d8 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 14, dex: 14, con: 11, int: 5, wis: 10, cha: 4 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+damageImmunities: [ necrotic, poison ]
+conditionImmunities:
+  - charmed
+  - exhaustion
+  - frightened
+  - grappled
+  - incapacitated
+  - paralyzed
+  - petrified
+  - poisoned
+  - prone
+  - restrained
+  - stunned
+senses: { blindsight: 30 }
+passivePerception: 10
+languages: { understands: [ common ] }
+
+traits:
+  - id: swarm
+    name: 集群
+    std: swarm
+    params: { member: 微型生物 }
+
+actions:
+  - id: attack-0
+    name: 群手抓握
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 4d8+2, type: necrotic } ]
+    hitAlt: [ { when: bloodied-self, mode: instead, damage: [ { dice: 2d8+2, type: necrotic } ] } ]
+    onHit: [ { condition: prone, maxSize: medium } ]

@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ochre_jelly
+name: 赭色凍怪
+nameEn: Ochre Jelly
+self: 凍怪
+source: srd
+size: large
+type: ooze
+alignment: unaligned
+cr: "2"
+ac: 8
+initiative: -2
+hp: { average: 52, dice: 7d10+14 }
+speed: { walk: 20, climb: 20 }
+abilities: { str: 15, dex: 6, con: 14, int: 2, wis: 6, cha: 1 }
+damageResistances: [ acid ]
+damageImmunities: [ lightning, slashing ]
+conditionImmunities: [ charmed, deafened, exhaustion, frightened, grappled, prone, restrained ]
+senses: { blindsight: 60 }
+passivePerception: 8
+languages: { none: true }
+
+traits:
+  - id: amorphous
+    name: 無定形
+    std: amorphous
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+
+actions:
+  - id: attack-0
+    name: 偽足
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 3d6+2, type: acid } ]
+
+reactions:
+  - id: split
+    name: 分裂
+    trigger: "{self}體型為大型或中型且生命值至少10點時，變為受創，或受到閃電或揮砍傷害"
+    response: "{self}分裂成兩隻新的**赭色凍怪**。每隻新凍怪的體型比原本的凍怪小一級，並在它的先攻順序行動。原本凍怪的生命值平均分給兩隻新凍怪（無條件捨去）。"

@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: death_dog
+name: 死亡犬
+nameEn: Death Dog
+self: 死亡犬
+source: srd
+size: medium
+type: monstrosity
+alignment: neutral-evil
+cr: "1"
+ac: 12
+initiative: 2
+hp: { average: 39, dice: 6d8+12 }
+speed: { walk: 40 }
+abilities: { str: 15, dex: 14, con: 14, int: 3, wis: 13, cha: 6 }
+skills: { 察覺: 5, 隱匿: 4 }
+conditionImmunities: [ blinded, charmed, deafened, frightened, stunned, unconscious ]
+senses: { darkvision: 120 }
+passivePerception: 15
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: piercing } ]
+    text: 若目標是生物，它承受以下效果。_體質豁免：_ DC 12。_第一次失敗：_ 目標陷入{cond:poisoned}狀態。處於{cond:poisoned}狀態期間，目標完成長休時生命值上限不會恢復正常，而且每經過24小時就重複這次豁免，成功時結束自身的這個效果。_後續失敗：_ 陷入{cond:poisoned}狀態的目標，生命值上限減少5（1d10）。

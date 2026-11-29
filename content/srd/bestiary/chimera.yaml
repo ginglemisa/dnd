@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: chimera
+name: 奇美拉
+nameEn: Chimera
+self: 奇美拉
+source: srd
+size: large
+type: monstrosity
+alignment: chaotic-evil
+cr: "6"
+ac: 14
+initiative: 0
+hp: { average: 114, dice: 12d10+48 }
+speed: { walk: 30, fly: 60 }
+abilities: { str: 19, dex: 11, con: 19, int: 3, wis: 14, cha: 10 }
+skills: { 察覺: 8 }
+senses: { darkvision: 60 }
+passivePerception: 18
+languages: { understands: [ draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-2, count: 1 }, { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+    text: 它可以用一次{entry:fire-breath}取代那次{entry:attack-1}（若可用）。
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d6+4, type: piercing } ]
+    hitText: 若{self}這次的攻擊檢定具有優勢，則改為{dice:4d6+4 piercing}
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 1d6+4, type: slashing } ]
+  - id: attack-2
+    name: 頂撞
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 1d12+4, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: medium } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 15
+      area: { shape: cone, size: 15 }
+      failure: [ { dice: 7d8, type: fire } ]
+      success: half

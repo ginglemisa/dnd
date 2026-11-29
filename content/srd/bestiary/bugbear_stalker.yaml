@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: bugbear_stalker
+name: 熊地精潛獵者
+nameEn: Bugbear Stalker
+self: 熊地精
+source: srd
+size: medium
+type: fey
+tags: [ goblinoid ]
+alignment: chaotic-evil
+cr: "3"
+ac: 15
+initiative: 2
+hp: { average: 65, dice: 10d8+20 }
+speed: { walk: 30 }
+abilities: { str: 17, dex: 14, con: 14, int: 11, wis: 12, cha: 11 }
+saves: { con: 4, wis: 3 }
+skills: { 隱匿: 6, 求生: 3 }
+gear: [ 半身鎖甲, { name: 標槍, count: 6 }, 釘頭錘 ]
+senses: { darkvision: 60 }
+passivePerception: 11
+languages: { speaks: [ common, goblin ] }
+
+traits:
+  - id: abduct
+    name: 擄走
+    std: abduct
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}或{entry:attack-1}攻擊。"
+  - id: attack-0
+    name: 標槍
+    attack: { kind: melee-or-ranged, bonus: 5, reach: 10, range: [ 30, 120 ] }
+    hit: [ { dice: 3d6+3, type: piercing } ]
+  - id: attack-1
+    name: 釘頭錘
+    attack: { kind: melee, bonus: 5, reach: 10, advantage: "若目標正被{self}{cond:grappled}則具有優勢" }
+    hit: [ { dice: 2d8+3, type: piercing } ]
+
+bonusActions:
+  - id: quick-grapple
+    name: 快速擒抱
+    save:
+      ability: dex
+      dc: 13
+      target: { count: 1, see: true, within: 10, maxSize: medium }
+      onFail: [ { condition: grappled, escapeDc: 13 } ]

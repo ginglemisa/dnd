@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: unicorn
+name: 獨角獸
+nameEn: Unicorn
+self: 獨角獸
+source: srd
+size: large
+type: celestial
+alignment: lawful-good
+cr: "5"
+ac: 12
+initiative: 8
+hp: { average: 97, dice: 13d10+26 }
+speed: { walk: 50 }
+abilities: { str: 18, dex: 14, con: 15, int: 11, wis: 17, cha: 16 }
+damageImmunities: [ poison ]
+conditionImmunities: [ charmed, paralyzed, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { speaks: [ celestial, elvish, sylvan ], telepathy: 120 }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3 }
+    std: legendary-resistance
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d6+4, type: bludgeoning } ]
+  - id: attack-1
+    name: 光耀之角
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 1d10+4, type: radiant } ]
+  - id: spellcasting
+    name: 施法
+    text: |-
+      {self}施放下列法術之一，不需要任何法術成分，以魅力作為施法屬性（法術豁免DC 14）：
+      **隨意：** {spell:detect-evil-and-good}、{spell:druidcraft}
+      **每天各1次：** {spell:calm-emotions}、{spell:dispel-evil-and-good}、{spell:entangle}、{spell:pass-without-trace}、{spell:word-of-recall}
+
+bonusActions:
+  - id: unicorns-blessing
+    name: 獨角獸祝福
+    uses: { perDay: 3 }
+    text: "{self}用角觸碰另一個生物，對它施放{spell:cure-wounds}或{spell:lesser-restoration}，使用與「{entry:spellcasting}」相同的施法屬性。"
+
+legendary:
+  uses: 3
+  actions:
+    - id: charging-horn
+      name: 衝鋒之角
+      text: "{self}移動至多其速度的一半，且不會引發藉機攻擊，並進行一次{entry:attack-1}攻擊。"
+    - id: shimmering-shield
+      name: 閃耀護盾
+      oncePerTurn: true
+      text: "{self}以自己，或自己60呎內一個它看得見的生物為目標。目標獲得10（3d6）點臨時生命值，且直到{self}的下個回合結束前，AC增加2。"

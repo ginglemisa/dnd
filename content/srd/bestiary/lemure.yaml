@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: lemure
+name: 劣魔
+nameEn: Lemure
+self: 劣魔
+source: srd
+size: medium
+type: fiend
+tags: [ devil ]
+alignment: lawful-evil
+cr: "0"
+ac: 9
+initiative: -3
+hp: { average: 9, dice: 2d8 }
+speed: { walk: 20 }
+abilities: { str: 10, dex: 5, con: 11, int: 1, wis: 11, cha: 3 }
+damageResistances: [ cold ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ charmed, frightened, poisoned ]
+senses: { darkvision: 120 }
+senseNotes: { darkvision: 不受魔法黑暗阻礙 }
+passivePerception: 10
+languages: { understands: [ infernal ] }
+
+traits:
+  - id: hellish-restoration
+    name: 煉獄重生
+    text: 若{self}在九層地獄中死亡，它會在1d10天後復活並恢復全部生命值；除非殺死它的生物正受到{spell:bless}法術影響，或它的遺骸被灑上聖水。
+
+actions:
+  - id: attack-0
+    name: 邪穢黏液
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { dice: 1d4, type: poison } ]

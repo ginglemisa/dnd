@@ -1,0 +1,91 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: tarrasque
+name: 泰拉斯奎巨獸
+nameEn: Tarrasque
+self: 泰拉斯奎巨獸
+source: srd
+size: gargantuan
+type: monstrosity
+tags: [ titan ]
+alignment: unaligned
+cr: "30"
+ac: 25
+initiative: 18
+hp: { average: 697, dice: 34d20+340 }
+speed: { walk: 60, burrow: 40, climb: 60 }
+abilities: { str: 30, dex: 11, con: 30, int: 3, wis: 11, cha: 11 }
+saves: { dex: 9, int: 5, wis: 9, cha: 9 }
+skills: { 察覺: 9 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ charmed, deafened, frightened, paralyzed, poisoned ]
+senses: { blindsight: 120 }
+passivePerception: 19
+languages: { none: true }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 6 }
+    std: legendary-resistance
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+  - id: reflective-carapace
+    name: 反射甲殼
+    text: 若{self}成為_魔法飛彈_或任何需要遠程攻擊檢定之法術的目標，擲1d6。擲出**1–5**時，{self}不受影響。擲出**6**時，{self}不受影響，並把法術反射回去，改以施法者為目標。
+  - id: siege-monster
+    name: 攻城巨獸
+    std: siege-monster
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}，以及另外三次攻擊，可任意組合使用{entry:attack-1}或{entry:attack-2}。"
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 19, reach: 15 }
+    hit: [ { dice: 4d12+10, type: piercing } ]
+    hitText: 且目標陷入{cond:grappled}狀態（掙脫DC 20）
+    text: 在擒抱結束前，目標陷入{cond:restrained}狀態且無法傳送。
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 19, reach: 15 }
+    hit: [ { dice: 4d8+10, type: slashing } ]
+  - id: attack-2
+    name: 尾擊
+    attack: { kind: melee, bonus: 19, reach: 30 }
+    hit: [ { dice: 3d8+10, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: huge } ]
+  - id: thunderous-bellow
+    name: 雷鳴怒吼
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 27
+      targetText: 150呎錐形區域內的每個生物，以及每個未被穿戴或攜帶的物體
+      failure: [ { dice: 12d12, type: thunder } ]
+      failureText: 目標也陷入{cond:deafened}與{cond:frightened}狀態，直到它的下個回合結束
+      success: half
+
+bonusActions:
+  - id: swallow
+    name: 吞下
+    save:
+      ability: str
+      dc: 27
+      targetText: 目標為一個正被{self}{cond:grappled}的大型或更小的生物（它一次最多可以吞下六個生物）
+      failureText: |-
+        目標被吞下，{cond:grappled}狀態結束。被吞下的生物陷入{cond:blinded}與{cond:restrained}狀態且無法傳送，對{self}外部的攻擊與其他效果具有全掩蔽，並在{self}的每個回合開始時受到{dice:16d6 acid}。
+        若{self}在單一回合內受到體內生物造成的60點或更多傷害，{self}必須在那個回合結束時成功通過DC 20體質豁免，否則就吐出所有被吞下的生物，讓每個生物都落在{self}10呎內的一個空間並陷入{cond:prone}狀態。若{self}死亡，任何被吞下的生物都不再陷入{cond:restrained}狀態，並能花費20呎移動力從屍體中逃出，離開時陷入{cond:prone}狀態
+
+legendary:
+  uses: 3
+  actions:
+    - id: onslaught
+      name: 猛攻
+      text: "{self}移動至多其速度的一半，並進行一次{entry:attack-1}或{entry:attack-2}。"
+    - id: world-shaking-movement
+      name: 撼地行進
+      oncePerTurn: true
+      text: "{self}移動至多其速度。在這次移動結束時，{self}在從自身發出的60呎發散區域內製造一道瞬間震波。區域內的生物失去專注；其中中型或更小的生物還會陷入{cond:prone}狀態。"

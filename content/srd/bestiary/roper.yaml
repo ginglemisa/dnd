@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: roper
+name: 石筍怪
+nameEn: Roper
+self: 石筍怪
+source: srd
+size: large
+type: aberration
+alignment: neutral-evil
+cr: "5"
+ac: 20
+initiative: 5
+hp: { average: 93, dice: 11d10+33 }
+speed: { walk: 10, climb: 20 }
+abilities: { str: 18, dex: 8, con: 17, int: 7, wis: 16, cha: 6 }
+skills: { 察覺: 6, 隱匿: 5 }
+senses: { darkvision: 60 }
+passivePerception: 16
+languages: { none: true }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-1}攻擊，使用{entry:reel}，再進行兩次{entry:attack-0}。"
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 3d8+4, type: piercing } ]
+  - id: attack-1
+    name: 觸手
+    attack: { kind: melee, bonus: 7, reach: 60 }
+    hitText: |-
+      目標被六條觸手的其中一條擒抱，陷入{cond:grappled}狀態（掙脫DC 14），並在擒抱結束前陷入{cond:poisoned}狀態。
+      觸手可以被破壞（AC 20；生命值10；對毒素與心靈傷害免疫），觸手被摧毀時，被它{cond:grappled}的生物隨即獲得釋放。破壞觸手不會對{self}造成傷害，被摧毀的觸手會在{self}的下個回合開始時重新長出
+  - id: reel
+    name: 拉回
+    text: "{self}將每個被它{cond:grappled}的生物直線朝自己拉近至多30呎。"

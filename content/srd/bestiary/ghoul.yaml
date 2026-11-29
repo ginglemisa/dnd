@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ghoul
+name: 食屍鬼
+nameEn: Ghoul
+self: 食屍鬼
+source: srd
+size: medium
+type: undead
+alignment: chaotic-evil
+cr: "1"
+ac: 12
+initiative: 2
+hp: { average: 22, dice: 5d8 }
+speed: { walk: 30 }
+abilities: { str: 13, dex: 15, con: 10, int: 7, wis: 10, cha: 6 }
+damageImmunities: [ poison ]
+conditionImmunities: [ charmed, exhaustion, poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing }, { dice: 1d6, type: necrotic } ]
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: slashing } ]
+    text: 若目標是不死生物或精靈以外的生物，它承受以下效果。_體質豁免：_ DC 10。_失敗：_ 目標陷入{cond:paralyzed}狀態，直到它的下個回合結束。
