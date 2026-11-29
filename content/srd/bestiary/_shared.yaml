@@ -9,6 +9,7 @@ sentences:
   amphibious: { text: "{self}能在空氣中與水中呼吸。" }
   flyby: { text: "{self}飛行離開敵人的觸及範圍時，不會引發藉機攻擊。" }
   hold-breath: { text: "{self}能憋氣1小時。" }
+  ice-walk: { text: "{self}能在冰面上移動與攀爬，無需進行屬性檢定。此外，由冰或雪構成的困難地形不會讓它花費額外的移動力。" }
   illumination: { text: "{self}發出半徑10呎的明亮光照，並在外圍再發出10呎的微光光照。" }
   legendary-resistance: { text: "若{self}豁免失敗，它可以改為成功。" }
   magic-resistance: { text: "{self}對抗法術與其他魔法效應的豁免具有優勢。" }
@@ -18,10 +19,11 @@ sentences:
   running-leap: { text: "若先助跑10呎，{self}的跳遠距離最遠可達25呎。" }
   spider-climb: { text: "{self}能攀爬困難的表面，包括沿著天花板移動，無需進行屬性檢定。" }
   standing-leap: { text: "無論有無助跑，{self}的跳遠距離最遠20呎，跳高距離最高10呎。" }
+  sunlight-sensitivity: { text: "{self}在日光下時，屬性檢定與攻擊檢定具有劣勢。" }
   swarm: { text: "{self}可以占據其他生物的空間，反之亦然；{self}能穿過任何足以讓一隻{member}通過的開口。{self}無法恢復生命值，也無法獲得臨時生命值。", params: { member: text } }
   water-breathing: { text: "{self}只能在水下呼吸。" }
   web-walker: { text: "{self}忽略蛛網造成的移動限制，並知道與同一張蛛網接觸的任何其他生物所在的位置。" }
 
 labels:
-  tags: { chromatic: 色彩龍, dinosaur: 恐龍, goblinoid: 哥布林類, wizard: 法師 }
+  tags: { chromatic: 色彩龍, dinosaur: 恐龍, goblinoid: 哥布林類, metallic: 金屬龍, wizard: 法師 }
   languages: { common: 通用語 }

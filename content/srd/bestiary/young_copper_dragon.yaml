@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_copper_dragon
+name: 青年赤銅龍
+nameEn: Young Copper Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ metallic ]
+alignment: chaotic-good
+cr: "7"
+ac: 17
+initiative: 4
+hp: { average: 119, dice: 14d10+42 }
+speed: { walk: 40, climb: 40, fly: 80 }
+abilities: { str: 19, dex: 12, con: 17, int: 16, wis: 13, cha: 15 }
+saves: { dex: 4, wis: 4 }
+skills: { 欺瞞: 5, 察覺: 7, 隱匿: 4 }
+damageImmunities: [ acid ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 17
+languages: { speaks: [ common, draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:slowing-breath}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d10+4, type: slashing } ]
+  - id: acid-breath
+    name: 強酸吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 14
+      area: { shape: line, size: 40, width: 5 }
+      failure: [ { dice: 9d8, type: acid } ]
+      success: half
+  - id: slowing-breath
+    name: 緩速吐息
+    save:
+      ability: con
+      dc: 14
+      area: { shape: cone, size: 30 }
+      failureText: 目標無法採取反應動作，速度減半，而且在自己的回合只能採取一個動作或一個附贈動作，不能兩者都採取。這個效果持續到它的下個回合結束

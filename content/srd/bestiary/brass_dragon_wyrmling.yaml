@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: brass_dragon_wyrmling
+name: 幼雛黃銅龍
+nameEn: Brass Dragon Wyrmling
+self: 幼龍
+source: srd
+size: medium
+type: dragon
+tags: [ metallic ]
+alignment: chaotic-good
+cr: "1"
+ac: 15
+initiative: 2
+hp: { average: 22, dice: 4d8+4 }
+speed: { walk: 30, burrow: 15, fly: 60 }
+abilities: { str: 15, dex: 10, con: 13, int: 10, wis: 11, cha: 13 }
+saves: { dex: 2, wis: 2 }
+skills: { 察覺: 4, 隱匿: 2 }
+damageImmunities: [ fire ]
+senses: { blindsight: 10, darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ draconic ] }
+
+actions:
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d10+2, type: slashing } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 11
+      area: { shape: line, size: 20, width: 5 }
+      failure: [ { dice: 4d6, type: fire } ]
+      success: half
+  - id: sleep-breath
+    name: 睡眠吐息
+    save:
+      ability: con
+      dc: 11
+      area: { shape: cone, size: 15 }
+      onFail: [ { condition: incapacitated, until: 它的下個回合結束，屆時重複這次豁免 } ]
+    text: _第二次失敗：_ 目標陷入{cond:unconscious}狀態1分鐘。若目標受到傷害，或其5呎內的一個生物採取一個動作喚醒它，這個效果就對目標結束。

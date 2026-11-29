@@ -32,7 +32,7 @@ actions:
   - id: multi
     name: 多重攻擊
     multiattack: [ { ref: attack-0, count: 3 } ]
-    text: 它可以用一次「{entry:spellcasting}」施放{spell:scorching-ray}來取代其中一次攻擊。
+    text: 它可以用一次「{entry:spellcasting}」施放{spell:scorching-ray}取代其中一次攻擊。
   - id: attack-0
     name: 撕裂
     attack: { kind: melee, bonus: 14, reach: 10 }

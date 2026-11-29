@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_green_dragon
+name: 青年綠龍
+nameEn: Young Green Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ chromatic ]
+alignment: lawful-evil
+cr: "8"
+ac: 18
+initiative: 4
+hp: { average: 136, dice: 16d10+48 }
+speed: { walk: 40, fly: 80, swim: 40 }
+abilities: { str: 19, dex: 12, con: 17, int: 16, wis: 13, cha: 15 }
+saves: { dex: 4, wis: 4 }
+skills: { 欺瞞: 5, 察覺: 7, 隱匿: 4 }
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 17
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d6+4, type: slashing }, { dice: 2d6, type: poison } ]
+  - id: poison-breath
+    name: 毒素吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 14
+      area: { shape: cone, size: 30 }
+      failure: [ { dice: 12d6, type: poison } ]
+      success: half

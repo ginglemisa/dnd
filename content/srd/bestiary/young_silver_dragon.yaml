@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_silver_dragon
+name: 青年銀龍
+nameEn: Young Silver Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ metallic ]
+alignment: lawful-good
+cr: "9"
+ac: 18
+initiative: 4
+hp: { average: 168, dice: 16d10+80 }
+speed: { walk: 40, fly: 80 }
+abilities: { str: 23, dex: 10, con: 21, int: 14, wis: 11, cha: 19 }
+saves: { dex: 4, wis: 4 }
+skills: { 歷史: 6, 察覺: 8, 隱匿: 4 }
+damageImmunities: [ cold ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 18
+languages: { speaks: [ common, draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:paralyzing-breath}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 2d8+6, type: slashing } ]
+  - id: cold-breath
+    name: 冷凍吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 17
+      area: { shape: cone, size: 30 }
+      failure: [ { dice: 11d8, type: cold } ]
+      success: half
+  - id: paralyzing-breath
+    name: 麻痺吐息
+    save: { ability: con, dc: 17, area: { shape: cone, size: 30 } }
+    text: _第一次失敗：_ 目標陷入{cond:incapacitated}狀態，直到它的下個回合結束，屆時重複這次豁免。_第二次失敗：_ 目標陷入{cond:paralyzed}狀態，並在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功。

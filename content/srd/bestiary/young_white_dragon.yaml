@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_white_dragon
+name: 青年白龍
+nameEn: Young White Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ chromatic ]
+alignment: chaotic-evil
+cr: "6"
+ac: 17
+initiative: 3
+hp: { average: 123, dice: 13d10+52 }
+speed: { walk: 40, burrow: 20, fly: 80, swim: 40 }
+abilities: { str: 18, dex: 10, con: 18, int: 6, wis: 11, cha: 12 }
+saves: { dex: 3, int: 2, wis: 3 }
+skills: { 察覺: 6, 隱匿: 3 }
+damageImmunities: [ cold ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 16
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: ice-walk
+    name: 冰上行走
+    std: ice-walk
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d4+4, type: slashing }, { dice: 1d4, type: cold } ]
+  - id: cold-breath
+    name: 冷凍吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 15
+      area: { shape: cone, size: 30 }
+      failure: [ { dice: 9d8, type: cold } ]
+      success: half
