@@ -1,0 +1,75 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ancient_red_dragon
+name: 遠古紅龍
+nameEn: Ancient Red Dragon
+self: 龍
+source: srd
+size: gargantuan
+type: dragon
+tags: [ chromatic ]
+alignment: chaotic-evil
+cr: "24"
+xpLair: 75000
+ac: 22
+initiative: 14
+hp: { average: 507, dice: 26d20+234 }
+speed: { walk: 40, climb: 40, fly: 80 }
+abilities: { str: 30, dex: 10, con: 29, int: 18, wis: 15, cha: 27 }
+saves: { dex: 7, wis: 9 }
+skills: { 察覺: 16, 隱匿: 7 }
+damageImmunities: [ fire ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 26
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4, lair: 5 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次「{entry:spellcasting}」施放{spell:scorching-ray@3}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 17, reach: 15 }
+    hit: [ { dice: 2d8+10, type: slashing }, { dice: 3d6, type: fire } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 24
+      area: { shape: cone, size: 90 }
+      failure: [ { dice: 26d6, type: fire } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 23
+      attack: 15
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ { id: command, level: 2 }, detect-magic, { id: scorching-ray, level: 3 } ] }
+        - { use: { perDay: 1, each: true }, spells: [ { id: fireball, level: 6 }, scrying ] }
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: commanding-presence
+      name: 威令之姿
+      oncePerTurn: true
+      cast: { via: spellcasting, spells: [ { id: command, level: 2 } ] }
+    - id: fiery-rays
+      name: 熾熱射線
+      oncePerTurn: true
+      cast: { via: spellcasting, spells: [ { id: scorching-ray, level: 3 } ] }
+    - id: pounce
+      name: 撲擊
+      std: pounce
+      params: { attack: attack-0 }

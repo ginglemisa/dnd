@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: adult_blue_dragon
+name: 成年藍龍
+nameEn: Adult Blue Dragon
+self: 龍
+source: srd
+size: huge
+type: dragon
+tags: [ chromatic ]
+alignment: lawful-evil
+cr: "16"
+xpLair: 18000
+ac: 19
+initiative: 10
+hp: { average: 212, dice: 17d12+102 }
+speed: { walk: 40, burrow: 30, fly: 80 }
+abilities: { str: 25, dex: 10, con: 23, int: 16, wis: 15, cha: 20 }
+saves: { dex: 5, wis: 7 }
+skills: { 察覺: 12, 隱匿: 5 }
+damageImmunities: [ lightning ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 22
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次「{entry:spellcasting}」施放{spell:shatter}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 12, reach: 10 }
+    hit: [ { dice: 2d8+7, type: slashing }, { dice: 1d10, type: lightning } ]
+  - id: lightning-breath
+    name: 閃電吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 19
+      area: { shape: line, size: 90, width: 5 }
+      failure: [ { dice: 11d10, type: lightning } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 18
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, invisibility, mage-hand, shatter ] }
+        - { use: { perDay: 1, each: true }, spells: [ scrying, sending ] }
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: cloaked-flight
+      name: 隱形飛行
+      oncePerTurn: true
+      text: "{self}使用「{entry:spellcasting}」對自己施放{spell:invisibility}，並可以飛行至多其飛行速度的一半。"
+    - id: sonic-boom
+      name: 音爆
+      oncePerTurn: true
+      cast: { via: spellcasting, spells: [ shatter ] }
+    - id: tail-swipe
+      name: 尾掃
+      std: tail-swipe
+      params: { attack: attack-0 }

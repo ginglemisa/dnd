@@ -1,0 +1,93 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ancient_brass_dragon
+name: 遠古黃銅龍
+nameEn: Ancient Brass Dragon
+self: 龍
+source: srd
+size: gargantuan
+type: dragon
+tags: [ metallic ]
+alignment: chaotic-good
+cr: "20"
+xpLair: 33000
+ac: 20
+initiative: 12
+hp: { average: 332, dice: 19d20+133 }
+speed: { walk: 40, burrow: 40, fly: 80 }
+abilities: { str: 27, dex: 10, con: 25, int: 16, wis: 15, cha: 22 }
+saves: { dex: 6, wis: 8 }
+skills: { 歷史: 9, 察覺: 14, 遊說: 12, 隱匿: 6 }
+damageImmunities: [ fire ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 24
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4, lair: 5 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:sleep-breath}，或用一次「{entry:spellcasting}」施放{spell:scorching-ray@3}，取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 14, reach: 15 }
+    hit: [ { dice: 2d10+8, type: slashing }, { dice: 2d6, type: fire } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 21
+      area: { shape: line, size: 90, width: 5 }
+      failure: [ { dice: 13d8, type: fire } ]
+      success: half
+  - id: sleep-breath
+    name: 睡眠吐息
+    save:
+      ability: con
+      dc: 21
+      area: { shape: cone, size: 90 }
+      onFail: [ { condition: incapacitated, until: 它的下個回合結束，屆時重複這次豁免 } ]
+    text: _第二次失敗：_ 目標陷入{cond:unconscious}狀態10分鐘。若目標受到傷害，或其5呎內的一個生物採取一個動作喚醒它，這個效果就對目標結束。
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 20
+      noComponents: [ M ]
+      lists:
+        - use: at-will
+          spells:
+            - detect-magic
+            - minor-illusion
+            - { id: scorching-ray, level: 3 }
+            - id: shapechange
+              note: 只限野獸或人型生物形態，不會從這個法術獲得臨時生命值，維持這個法術也不需要專注或臨時生命值
+            - speak-with-animals
+        - { use: { perDay: 1, each: true }, spells: [ control-weather, detect-thoughts ] }
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: blazing-light
+      name: 熾烈光芒
+      cast: { via: spellcasting, spells: [ { id: scorching-ray, level: 3 } ] }
+    - id: pounce
+      name: 撲擊
+      std: pounce
+      params: { attack: attack-0 }
+    - id: scorching-sands
+      name: 灼熱沙塵
+      oncePerTurn: true
+      save:
+        ability: dex
+        dc: 20
+        target: { count: 1, see: true, within: 120 }
+        failure: [ { dice: 8d8, type: fire } ]
+        failureText: 目標的速度減半，直到它的下個回合結束

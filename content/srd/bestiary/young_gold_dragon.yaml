@@ -1,0 +1,53 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_gold_dragon
+name: 青年金龍
+nameEn: Young Gold Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ metallic ]
+alignment: lawful-good
+cr: "10"
+ac: 18
+initiative: 6
+hp: { average: 178, dice: 17d10+85 }
+speed: { walk: 40, fly: 80, swim: 40 }
+abilities: { str: 23, dex: 14, con: 21, int: 16, wis: 13, cha: 20 }
+saves: { dex: 6, wis: 5 }
+skills: { 洞悉: 5, 察覺: 9, 遊說: 9, 隱匿: 6 }
+damageImmunities: [ fire ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 19
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:weakening-breath}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 2d10+6, type: slashing } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 17
+      area: { shape: cone, size: 30 }
+      failure: [ { dice: 10d10, type: fire } ]
+      success: half
+  - id: weakening-breath
+    name: 衰弱吐息
+    save:
+      ability: str
+      dc: 17
+      targetText: 30呎錐形區域內目前未受這個吐息影響的每個生物
+      failureText: 目標以力量為基礎的D20檢定具有劣勢，而且傷害擲骰要減去3（1d6）。目標在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功

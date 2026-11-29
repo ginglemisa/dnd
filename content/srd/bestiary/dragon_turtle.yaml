@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: dragon_turtle
+name: 龍龜
+nameEn: Dragon Turtle
+self: 龍龜
+source: srd
+size: gargantuan
+type: dragon
+alignment: neutral
+cr: "17"
+ac: 20
+initiative: 6
+hp: { average: 356, dice: 23d20+115 }
+speed: { walk: 20, swim: 50 }
+abilities: { str: 25, dex: 10, con: 20, int: 10, wis: 12, cha: 12 }
+saves: { con: 11, wis: 7 }
+damageResistances: [ fire ]
+senses: { darkvision: 120 }
+passivePerception: 11
+languages: { speaks: [ draconic, primordial-aquan ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:attack-1}取代其中一次攻擊。
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 13, reach: 15 }
+    hit: [ { dice: 3d10+7, type: piercing }, { dice: 2d6, type: fire } ]
+    text: 身處水下不會讓目標對這次火焰傷害具有抗性。
+  - id: attack-1
+    name: 尾擊
+    attack: { kind: melee, bonus: 13, reach: 15 }
+    hit: [ { dice: 2d10+7, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: huge } ]
+  - id: steam-breath
+    name: 蒸氣吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 19
+      area: { shape: cone, size: 60 }
+      failure: [ { dice: 16d6, type: fire } ]
+      success: half
+      either: 身處水下不會讓目標對這次火焰傷害具有抗性

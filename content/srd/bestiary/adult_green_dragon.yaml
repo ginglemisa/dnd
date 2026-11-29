@@ -1,0 +1,82 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: adult_green_dragon
+name: 成年綠龍
+nameEn: Adult Green Dragon
+self: 龍
+source: srd
+size: huge
+type: dragon
+tags: [ chromatic ]
+alignment: lawful-evil
+cr: "15"
+xpLair: 15000
+ac: 19
+initiative: 11
+hp: { average: 207, dice: 18d12+90 }
+speed: { walk: 40, fly: 80, swim: 40 }
+abilities: { str: 23, dex: 12, con: 21, int: 18, wis: 15, cha: 18 }
+saves: { dex: 6, wis: 7 }
+skills: { 欺瞞: 9, 察覺: 12, 遊說: 9, 隱匿: 6 }
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 22
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次「{entry:spellcasting}」施放{spell:mind-spike@3}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 11, reach: 10 }
+    hit: [ { dice: 2d8+6, type: slashing }, { dice: 2d6, type: poison } ]
+  - id: poison-breath
+    name: 毒素吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 18
+      area: { shape: cone, size: 60 }
+      failure: [ { dice: 16d6, type: poison } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 17
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, { id: mind-spike, level: 3 } ] }
+        - { use: { perDay: 1 }, spells: [ geas ] }
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: mind-invasion
+      name: 心靈入侵
+      cast: { via: spellcasting, spells: [ { id: mind-spike, level: 3 } ] }
+    - id: noxious-miasma
+      name: 毒瘴
+      oncePerTurn: true
+      save:
+        ability: con
+        dc: 17
+        area: { shape: sphere, size: 20, within: 90, see: true }
+        failure: [ { dice: 2d6, type: poison } ]
+        failureText: 目標的AC承受-2減值，直到它的下個回合結束
+    - id: pounce
+      name: 撲擊
+      std: pounce
+      params: { attack: attack-0 }
