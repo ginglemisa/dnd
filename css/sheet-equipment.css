@@ -3806,6 +3806,9 @@ button.inventory-arrange-done {
 /* Selected category, active filter and cart count share the primary action colour. */
 .equipment-shop .equipment-shop__category[aria-pressed="true"],
 .equipment-shop .equipment-shop__category-toggle.is-filtered,
+.bestiary-viewer__header-button.is-filtered,
+.bestiary-viewer__header-button[aria-pressed="true"],
+.bestiary-viewer__chip[aria-pressed="true"],
 .equipment-shop__magic-toggle[aria-pressed="true"],
 .magic-item-segmented__button[aria-pressed="true"],
 .equipment-shop__badge {
@@ -3814,6 +3817,12 @@ button.inventory-arrange-done {
 
 :where(html:not([data-ui-theme="warm"])) .equipment-shop .equipment-shop__category[aria-pressed="true"],
 :where(html:not([data-ui-theme="warm"])) .equipment-shop .equipment-shop__category-toggle.is-filtered,
+:where(html:not([data-ui-theme="warm"])) .bestiary-viewer__header-button.is-filtered,
+:where(html:not([data-ui-theme="warm"])) .bestiary-viewer__header-button[aria-pressed="true"],
+:where(html:not([data-ui-theme="warm"])) .bestiary-viewer__chip[aria-pressed="true"],
+:where(html:not([data-ui-theme="warm"])) .bestiary-viewer__header-button.is-filtered:not(:disabled):hover,
+:where(html:not([data-ui-theme="warm"])) .bestiary-viewer__header-button[aria-pressed="true"]:not(:disabled):hover,
+:where(html:not([data-ui-theme="warm"])) .bestiary-viewer__chip[aria-pressed="true"]:not(:disabled):hover,
 :where(html:not([data-ui-theme="warm"])) .equipment-shop__magic-toggle[aria-pressed="true"],
 :where(html:not([data-ui-theme="warm"])) .equipment-shop__magic-toggle[aria-pressed="true"]:not(:disabled):hover,
 :where(html:not([data-ui-theme="warm"])) .magic-item-segmented__button[aria-pressed="true"],
@@ -3825,6 +3834,12 @@ button.inventory-arrange-done {
 
 :where(html[data-ui-theme="warm"]) .equipment-shop .equipment-shop__category[aria-pressed="true"],
 :where(html[data-ui-theme="warm"]) .equipment-shop .equipment-shop__category-toggle.is-filtered,
+:where(html[data-ui-theme="warm"]) .bestiary-viewer__header-button.is-filtered,
+:where(html[data-ui-theme="warm"]) .bestiary-viewer__header-button[aria-pressed="true"],
+:where(html[data-ui-theme="warm"]) .bestiary-viewer__chip[aria-pressed="true"],
+:where(html[data-ui-theme="warm"]) .bestiary-viewer__header-button.is-filtered:not(:disabled):hover,
+:where(html[data-ui-theme="warm"]) .bestiary-viewer__header-button[aria-pressed="true"]:not(:disabled):hover,
+:where(html[data-ui-theme="warm"]) .bestiary-viewer__chip[aria-pressed="true"]:not(:disabled):hover,
 :where(html[data-ui-theme="warm"]) .equipment-shop__magic-toggle[aria-pressed="true"],
 :where(html[data-ui-theme="warm"]) .equipment-shop__magic-toggle[aria-pressed="true"]:not(:disabled):hover,
 :where(html[data-ui-theme="warm"]) .magic-item-segmented__button[aria-pressed="true"],
@@ -4161,6 +4176,360 @@ button.inventory-arrange-done {
   color: var(--accent-strong);
   font-size: var(--fs-xs);
   font-weight: 800;
+}
+
+/* 怪物資料查詢視窗（bestiary-viewer.js）：沿用商店的框（標題列、搜尋、清單捲動），沒有底部按鈕列；
+   一列＝名稱與英文名、CR 與體型類型、☆（挑選模式是「選擇」），依 CR 分組。 */
+.app-dialog[data-variant="bestiary-viewer"] .app-dialog__surface {
+  width: min(100%, 48.5rem);
+  height: min(90vh, 48rem);
+  height: min(90dvh, 48rem);
+}
+
+.app-dialog[data-variant="bestiary-viewer"] .app-dialog__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.bestiary-viewer__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem 0.6rem;
+}
+
+.bestiary-viewer__toolbar .bestiary-viewer__search {
+  flex: 1 1 12rem;
+}
+
+/* 排序與 CR 下拉和搜尋框同高（21.26 第 19 項）。 */
+.bestiary-viewer__select {
+  flex: 0 0 auto;
+  width: auto;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  margin: 0;
+  padding-block: 0.3rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+}
+
+.bestiary-viewer__header-button svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: currentColor;
+}
+
+.bestiary-viewer__bookmark-toggle {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.bestiary-viewer__banner {
+  margin: 0 1rem 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border-left: 4px solid var(--accent-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  font-size: var(--fs-sm);
+}
+
+.bestiary-viewer__panel {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 1rem 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.bestiary-viewer__panel[hidden],
+.bestiary-viewer__filterbar[hidden],
+.bestiary-card__source[hidden] {
+  display: none;
+}
+
+.bestiary-viewer__panel-row {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 1fr);
+  gap: 0.5rem;
+  align-items: start;
+}
+
+.bestiary-viewer__panel-label {
+  padding-top: 0.45rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+}
+
+.bestiary-viewer__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.bestiary-viewer__chip {
+  width: auto;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.2rem 0.55rem;
+  font-size: var(--fs-sm);
+}
+
+.bestiary-viewer__cr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.bestiary-viewer__panel-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+.bestiary-viewer__filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  padding: 0 1rem 0.55rem;
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+}
+
+.bestiary-viewer__filterbar strong {
+  color: var(--accent-strong);
+}
+
+.bestiary-viewer__link {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.bestiary-viewer__link:hover,
+.bestiary-viewer__link:focus-visible {
+  background: none;
+  box-shadow: none;
+  transform: none;
+  color: var(--accent-strong);
+}
+
+.bestiary-viewer__group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  margin: 0.8rem 0 0.15rem;
+  padding: 0.2rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--accent-strong);
+  font-size: var(--fs-base);
+}
+
+.bestiary-viewer__group small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.bestiary-viewer__items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bestiary-viewer__item {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.bestiary-viewer__item.is-current {
+  background: var(--surface-soft);
+}
+
+.bestiary-viewer__item .bestiary-viewer__row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.bestiary-viewer__names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bestiary-viewer__name-en {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bestiary-viewer__meta {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0 0.5rem;
+  max-width: 55%;
+  color: var(--text-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: right;
+}
+
+.bestiary-viewer__meta b {
+  color: var(--text);
+}
+
+.bestiary-viewer__note {
+  flex-basis: 100%;
+  color: var(--warning);
+}
+
+.bestiary-viewer__star {
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.bestiary-viewer__star[aria-pressed="true"] {
+  color: var(--accent-strong);
+}
+
+.bestiary-viewer__star:not(:disabled):hover,
+.bestiary-viewer__star:focus-visible {
+  background: var(--surface-soft);
+  box-shadow: none;
+  transform: none;
+}
+
+.bestiary-viewer__star:disabled {
+  opacity: 0.45;
+}
+
+.bestiary-viewer__choose {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 2.25rem;
+  margin: 0 0 0 0.25rem;
+  padding: 0.2rem 0.7rem;
+  font-size: var(--fs-sm);
+}
+
+.bestiary-viewer__empty {
+  margin: 1.5rem 0.5rem;
+  color: var(--text-body);
+  line-height: 1.7;
+}
+
+.bestiary-viewer__empty strong {
+  display: block;
+  margin-bottom: 0.3rem;
+  color: var(--text);
+}
+
+.bestiary-viewer__empty p {
+  margin: 0;
+}
+
+.bestiary-viewer__warning {
+  margin: 0.6rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-size: var(--fs-sm);
+}
+
+/* 資料卡：疊在清單上；標題列中文名、英文名、☆ 與關閉；沒有底部按鈕（挑選模式才有「選擇這隻」）。 */
+.app-dialog[data-variant="bestiary-card"] .app-dialog__surface {
+  width: min(100%, 40rem);
+}
+
+.bestiary-card__heading {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.app-dialog__header .bestiary-card__name-en {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.bestiary-card__status {
+  margin: 1.5rem 0 0.75rem;
+  color: var(--text-body);
+  text-align: center;
+}
+
+.bestiary-card__retry {
+  display: block;
+  width: auto;
+  margin: 0 auto;
+}
+
+.bestiary-card__source {
+  margin: 0.9rem 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+}
+
+@media (max-width: 520px) {
+  .app-dialog[data-variant="bestiary-viewer"] .app-dialog__surface {
+    height: 92vh;
+    height: 92dvh;
+  }
+
+  .bestiary-viewer__toolbar,
+  .bestiary-viewer__list {
+    padding-inline: 0.8rem;
+  }
+
+  .bestiary-viewer__panel,
+  .bestiary-viewer__banner {
+    margin-inline: 0.8rem;
+  }
+
+  .bestiary-viewer__filterbar {
+    padding-inline: 0.8rem;
+  }
 }
 
 /* 取得視窗：說明自己捲動，選項固定在下方，長說明也不必捲到底才看到要選什麼。 */
