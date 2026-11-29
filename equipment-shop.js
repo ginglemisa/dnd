@@ -7,7 +7,8 @@
  * - 分類：武器、護甲、工具、法器與套組沿用說明原文的區塊；冒險用品、照明、容器、服裝、彈藥與藥水卷軸
  *   依 CURATED_CATEGORIES 排列，同一品項可列在多個類別，「全部」只在 ALL_VIEW_HOMES 指定處出現一次。
  * - 購物清單：標題列購物車按鈕開啟的 AppDialog，與商店同尺寸疊放；返回與 Escape 只關閉清單，
- *   關閉鈕與結帳成立時連同商店一起關閉。
+ *   關閉鈕與結帳成立時連同商店一起關閉。「清空購物車」在底部按鈕列、結帳按鈕左邊。
+ * - 免費取得與錢夠的結帳先開確認視窗（confirmCheckout）；錢不夠的結帳交給 MoneyTracker 的欠款視窗。
  * - 法術卷軸：環階與法術取自 SpellCatalog，名稱寫成「法術名稱法術卷軸」。
  * - 魔法物品模式：標題列的切換按鈕把清單換成 magic-item-shop.js 的內容（MagicItemShop.mode 提供分類、清單與每一列），購物車停用、結帳列隱藏，
  *   購物清單不動；一般商店的分類與搜尋在切回時還原。模式只留在記憶體，關閉商店後恢復一般模式；暫存錢包與分享模式沒有這個按鈕。
@@ -448,6 +449,7 @@
     const lines = getCartLines();
     const purchaseItems = wallet ? wallet.purchaseItems : globalScope.MoneyTracker?.purchaseItems;
     if (isCheckoutBlocked() || (wallet && free) || typeof purchaseItems !== "function") return false;
+    if (!(await confirmCheckout(free, lines))) return false;
     const purchased = await purchaseItems(
       lines.map(({ name, gearName, spellId, amount, currency, quantity }) => ({ name, gearName, spellId, amount, currency, quantity })),
       { free }
@@ -462,17 +464,44 @@
     return true;
   }
 
+  // 免費取得與錢夠的結帳先確認；錢不夠的付款結帳由 MoneyTracker 的「目前財產不足」視窗（記錄欠款）處理，不再多問一次。
+  // 取消時回傳 false，購物清單與商店照留。
+  function confirmCheckout(free, lines) {
+    const total = getCartTotal();
+    const balance = readBalance();
+    if (!free && total > balance) return Promise.resolve(true);
+    const content = createElement("div", "equipment-shop__confirm");
+    const list = createElement("ul", "equipment-shop__confirm-list");
+    list.setAttribute("aria-label", "要取得的物品");
+    lines.forEach(line => list.appendChild(createElement("li", "", line.quantity === 1 ? line.label : `${line.label} ×${line.quantity}`)));
+    const summary = createElement("p", "equipment-shop__confirm-summary");
+    summary.append(
+      createElement("span", "", free ? `合計 ${formatCopper(total)}，免費取得不扣錢` : `合計 ${formatCopper(total)}`),
+      createElement("span", "", free ? `${wallet?.balanceLabel || "目前財產"}維持 ${formatCopper(balance)}` : `結帳後剩 ${formatCopper(balance - total)}`)
+    );
+    content.append(list, summary);
+    return globalScope.AppDialog.requestDecision({
+      title: free ? "免費取得這些物品？" : "確定結帳？",
+      variant: "equipment-shop-confirm",
+      content,
+      cancelLabel: "取消",
+      confirmLabel: free ? "免費取得" : "結帳"
+    });
+  }
+
   function createCheckoutActions() {
     const paid = { label: "結帳", intent: "primary", value: "paid", resolve: () => checkout(false) };
     return wallet ? [paid] : [{ label: "免費取得", value: "free", resolve: () => checkout(true) }, paid];
   }
 
-  // AppDialog 的動作列前方加入說明文字；兩顆結帳按鈕合為一組，換行時不被拆開，並在清單變動時停用。
-  function decorateActions(root, textElement) {
+  // AppDialog 的動作列前方加入說明文字；結帳按鈕合為一組，換行時不被拆開，並在清單變動時停用。
+  // leadingButtons（購物清單的「清空購物車」）排在結帳按鈕左邊、同一組裡，停用狀態自己管。
+  function decorateActions(root, textElement, leadingButtons = []) {
     const actions = root?.querySelector(".app-dialog__actions");
     if (!actions) return;
     const buttons = createElement("div", "equipment-shop__footer-buttons");
-    actions.querySelectorAll("button").forEach(button => {
+    buttons.append(...leadingButtons);
+    actions.querySelectorAll("button:not(.equipment-shop__clear)").forEach(button => {
       button.dataset.shopCheckout = "true";
       buttons.appendChild(button);
     });
@@ -491,10 +520,10 @@
   async function confirmClearCart() {
     if (!cart.size || !cartView) return;
     const confirmed = await globalScope.AppDialog.requestDecision({
-      title: "清空購物清單？",
+      title: "清空購物車？",
       message: "購物清單中的物品會全部移除。",
       cancelLabel: "取消",
-      confirmLabel: "清空",
+      confirmLabel: "清空購物車",
       intent: "danger",
       trigger: cartView.clear
     });
@@ -505,17 +534,14 @@
     cartView.back.focus();
   }
 
-  // 標題列：清空緊接在標題文字右側、下方為合計金額與總重；右側依序為返回與關閉。
+  // 標題列：標題文字、下方為合計金額與總重；右側依序為返回與關閉。「清空購物車」在底部按鈕列。
   function decorateCartHeader(closeShop) {
     const header = cartView.root.querySelector(".app-dialog__header");
     const title = header.querySelector("h2");
     const heading = createElement("div", "equipment-shop__heading");
     const titleRow = createElement("div", "equipment-shop__title-row");
     title.replaceWith(heading);
-    cartView.clear = createButton("equipment-shop__clear", "清空");
-    cartView.clear.setAttribute("aria-haspopup", "dialog");
-    cartView.clear.addEventListener("click", confirmClearCart);
-    titleRow.append(title, cartView.clear);
+    titleRow.append(title);
     cartView.total = createElement("p", "equipment-shop__balance");
     heading.append(titleRow, cartView.total);
     cartView.title = title;
@@ -570,7 +596,10 @@
     decorateCartHeader(() => { closeShopAfter = true; });
     cartView.summary = createElement("p", "equipment-shop__footer-text");
     cartView.summary.setAttribute("aria-live", "polite");
-    decorateActions(cartView.root, cartView.summary);
+    cartView.clear = createButton("app-dialog__button app-dialog__button--secondary equipment-shop__clear", "清空購物車");
+    cartView.clear.setAttribute("aria-haspopup", "dialog");
+    cartView.clear.addEventListener("click", confirmClearCart);
+    decorateActions(cartView.root, cartView.summary, [cartView.clear]);
     renderCartState();
     if (!cart.size) cartView.back.focus();
     // 購物清單關閉後，若是結帳成立或按下關閉鈕，再一併關閉商店，焦點回到開啟商店的按鈕。
