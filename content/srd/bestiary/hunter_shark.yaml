@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hunter_shark
+name: 獵鯊
+nameEn: Hunter Shark
+self: 鯊魚
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "2"
+ac: 12
+initiative: 2
+hp: { average: 45, dice: 6d10+12 }
+speed: { walk: 5, swim: 40 }
+abilities: { str: 18, dex: 14, con: 15, int: 1, wis: 10, cha: 4 }
+skills: { 察覺: 2 }
+senses: { blindsight: 60 }
+passivePerception: 12
+languages: { none: true }
+
+traits:
+  - id: water-breathing
+    name: 水下呼吸
+    std: water-breathing
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 5, advantage: 若目標的生命值未滿則具有優勢 }
+    hit: [ { dice: 3d6+4, type: piercing } ]

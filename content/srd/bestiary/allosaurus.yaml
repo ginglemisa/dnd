@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: allosaurus
+name: 異特龍
+nameEn: Allosaurus
+self: 異特龍
+source: srd
+size: large
+type: beast
+tags: [ dinosaur ]
+alignment: unaligned
+cr: "2"
+ac: 13
+initiative: 1
+hp: { average: 51, dice: 6d10+18 }
+speed: { walk: 60 }
+abilities: { str: 19, dex: 13, con: 17, int: 2, wis: 12, cha: 5 }
+skills: { 察覺: 5 }
+passivePerception: 15
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d10+4, type: piercing } ]
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d8+4, type: slashing } ]
+    text: 若目標是大型或更小的生物，且{self}在命中前剛直線朝它移動至少30呎，目標陷入{cond:prone}狀態，而且{self}可以對它進行一次{entry:attack-0}。

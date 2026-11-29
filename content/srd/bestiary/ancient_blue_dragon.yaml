@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ancient_blue_dragon
+name: 遠古藍龍
+nameEn: Ancient Blue Dragon
+self: 龍
+source: srd
+size: gargantuan
+type: dragon
+tags: [ chromatic ]
+alignment: lawful-evil
+cr: "23"
+xpLair: 62000
+ac: 22
+initiative: 14
+hp: { average: 481, dice: 26d20+208 }
+speed: { walk: 40, burrow: 40, fly: 80 }
+abilities: { str: 29, dex: 10, con: 27, int: 18, wis: 17, cha: 25 }
+saves: { dex: 7, wis: 10 }
+skills: { 察覺: 17, 隱匿: 7 }
+damageImmunities: [ lightning ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 27
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4, lair: 5 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次「{entry:spellcasting}」施放{spell:shatter@3}取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 16, reach: 15 }
+    hit: [ { dice: 2d8+9, type: slashing }, { dice: 2d10, type: lightning } ]
+  - id: lightning-breath
+    name: 閃電吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 23
+      area: { shape: line, size: 120, width: 10 }
+      failure: [ { dice: 16d10, type: lightning } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 22
+      noComponents: [ M ]
+      lists:
+        - { use: at-will, spells: [ detect-magic, invisibility, mage-hand, { id: shatter, level: 3 } ] }
+        - { use: { perDay: 1, each: true }, spells: [ scrying, sending ] }
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: cloaked-flight
+      name: 隱形飛行
+      oncePerTurn: true
+      text: "{self}使用「{entry:spellcasting}」對自己施放{spell:invisibility}，並可以飛行至多其飛行速度的一半。"
+    - id: sonic-boom
+      name: 音爆
+      oncePerTurn: true
+      cast: { via: spellcasting, spells: [ { id: shatter, level: 3 } ] }
+    - id: tail-swipe
+      name: 尾掃
+      std: tail-swipe
+      params: { attack: attack-0 }

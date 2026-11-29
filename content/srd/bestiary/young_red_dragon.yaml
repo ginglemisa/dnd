@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_red_dragon
+name: 青年紅龍
+nameEn: Young Red Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ chromatic ]
+alignment: chaotic-evil
+cr: "10"
+ac: 18
+initiative: 4
+hp: { average: 178, dice: 17d10+85 }
+speed: { walk: 40, climb: 40, fly: 80 }
+abilities: { str: 23, dex: 10, con: 21, int: 14, wis: 11, cha: 19 }
+saves: { dex: 4, wis: 4 }
+skills: { 察覺: 8, 隱匿: 4 }
+damageImmunities: [ fire ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 18
+languages: { speaks: [ common, draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 10, reach: 10 }
+    hit: [ { dice: 2d6+6, type: slashing }, { dice: 1d6, type: fire } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 17
+      area: { shape: cone, size: 30 }
+      failure: [ { dice: 16d6, type: fire } ]
+      success: half

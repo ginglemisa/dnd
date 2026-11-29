@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: xorn
+name: 索恩
+nameEn: Xorn
+self: 索恩
+source: srd
+size: medium
+type: elemental
+alignment: neutral
+cr: "5"
+ac: 19
+initiative: 0
+hp: { average: 84, dice: 8d8+48 }
+speed: { walk: 20, burrow: 20 }
+abilities: { str: 17, dex: 10, con: 22, int: 11, wis: 10, cha: 11 }
+skills: { 察覺: 6, 隱匿: 6 }
+damageImmunities: [ poison ]
+conditionImmunities: [ paralyzed, petrified, poisoned ]
+senses: { darkvision: 60, tremorsense: 60 }
+passivePerception: 16
+languages: { speaks: [ primordial-terran ] }
+
+traits:
+  - id: earth-glide
+    name: 穿土潛行
+    std: earth-glide
+  - id: treasure-sense
+    name: 寶藏感應
+    text: "{self}能精確找出自身60呎內貴重金屬與寶石的位置。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 3 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 4d6+3, type: piercing } ]
+  - id: attack-1
+    name: 爪擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d10+3, type: slashing } ]
+
+bonusActions:
+  - id: charge
+    name: 衝鋒
+    text: "{self}直線朝一個它能感知到的敵人移動至多其速度或挖掘速度。"

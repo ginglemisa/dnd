@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: bandit_captain
+name: 盜匪首領
+nameEn: Bandit Captain
+self: 盜匪
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "2"
+ac: 15
+initiative: 3
+hp: { average: 52, dice: 8d8+16 }
+speed: { walk: 30 }
+abilities: { str: 15, dex: 16, con: 14, int: 14, wis: 11, cha: 14 }
+saves: { str: 4, dex: 5, wis: 2 }
+skills: { 運動: 4, 欺瞞: 4 }
+gear: [ 手槍, 彎刀, 鑲釘皮甲 ]
+passivePerception: 10
+languages: { speaks: [ common, thieves-cant ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次攻擊，可任意組合使用{entry:attack-0}或{entry:attack-1}。"
+  - id: attack-0
+    name: 彎刀
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d6+3, type: slashing } ]
+  - id: attack-1
+    name: 手槍
+    attack: { kind: ranged, bonus: 5, range: [ 30, 90 ] }
+    hit: [ { dice: 1d10+3, type: piercing } ]
+
+reactions:
+  - id: parry
+    name: 招架
+    trigger: "{self}手持武器時被近戰攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加2，可能因此使攻擊未命中。"

@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_black_dragon
+name: 青年黑龍
+nameEn: Young Black Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ chromatic ]
+alignment: chaotic-evil
+cr: "7"
+ac: 18
+initiative: 5
+hp: { average: 127, dice: 15d10+45 }
+speed: { walk: 40, fly: 80, swim: 40 }
+abilities: { str: 19, dex: 14, con: 17, int: 12, wis: 11, cha: 15 }
+saves: { dex: 5, wis: 3 }
+skills: { 察覺: 6, 隱匿: 5 }
+damageImmunities: [ acid ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 16
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d4+4, type: slashing }, { dice: 1d6, type: acid } ]
+  - id: acid-breath
+    name: 強酸吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 14
+      area: { shape: line, size: 30, width: 5 }
+      failure: [ { dice: 14d6, type: acid } ]
+      success: half

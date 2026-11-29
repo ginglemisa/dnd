@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: knight
+name: 騎士
+nameEn: Knight
+self: 騎士
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "3"
+ac: 18
+initiative: 0
+hp: { average: 52, dice: 8d8+16 }
+speed: { walk: 30 }
+abilities: { str: 16, dex: 11, con: 14, int: 11, wis: 11, cha: 15 }
+saves: { con: 4, wis: 2 }
+conditionImmunities: [ frightened ]
+gear: [ 巨劍, 重弩, 全身板甲 ]
+passivePerception: 10
+languages: { speaks: [ common ], plusAny: 1 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 巨劍
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: slashing }, { dice: 1d8, type: radiant } ]
+  - id: attack-1
+    name: 重弩
+    attack: { kind: ranged, bonus: 2, range: [ 100, 400 ] }
+    hit: [ { dice: 2d10, type: piercing }, { dice: 1d8, type: radiant } ]
+
+reactions:
+  - id: parry
+    name: 招架
+    trigger: "{self}手持武器時被近戰攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加2，可能因此使攻擊未命中。"

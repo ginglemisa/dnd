@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: fire_elemental
+name: 火元素
+nameEn: Fire Elemental
+self: 火元素
+source: srd
+size: large
+type: elemental
+alignment: neutral
+cr: "5"
+ac: 13
+initiative: 3
+hp: { average: 93, dice: 11d10+33 }
+speed: { walk: 50 }
+abilities: { str: 10, dex: 17, con: 16, int: 6, wis: 10, cha: 7 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+damageImmunities: [ fire, poison ]
+conditionImmunities: [ exhaustion, grappled, paralyzed, petrified, poisoned, prone, restrained, unconscious ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ primordial-ignan ] }
+
+traits:
+  - id: fire-aura
+    name: 火焰靈氣
+    text: 在{self}的每個回合結束時，從它發出的10呎發散區域內的每個生物都受到{dice:1d10 fire}。發散區域內的生物與易燃物體開始燃燒。
+  - id: fire-form
+    name: 火之軀
+    text: "{self}能穿過最窄1吋寬的空間，且不需為此額外花費移動力；它也能進入其他生物的空間並停留在那裡。它在一個回合中首次進入某個生物的空間時，那個生物受到{dice:1d10 fire}。"
+  - id: illumination
+    name: 發光
+    text: "{self}發出半徑30呎的明亮光照，並在外圍再發出30呎的微光光照。"
+  - id: water-susceptibility
+    name: 畏水
+    text: "{self}在水中每移動5呎，或每有一加侖的水潑到它身上，就受到{dice:1d6 cold}。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 灼燒
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d6+3, type: fire } ]
+    text: 若目標是生物或易燃物體，目標開始燃燒。

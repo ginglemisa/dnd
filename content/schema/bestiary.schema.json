@@ -101,7 +101,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["ability", "dc"],
-      "description": "豁免效果：_敏捷豁免：_ DC 21，範圍或目標。_失敗：_ 傷害、狀態、failureText。_成功：_ 傷害減半（success: half）或 successText。either 是「失敗或成功」。area、target、targetText 擇一。",
+      "description": "豁免效果：_敏捷豁免：_ DC 21，範圍或目標。_失敗：_ 傷害、狀態、failureText。_成功：_ 傷害減半（success: half）或 successText。either 是「失敗或成功」。area、target、targetText 擇一；目標寫在條目的 lead 時可以都不寫。",
       "properties": {
         "ability": { "$ref": "#/definitions/ability" },
         "dc": { "type": "integer", "minimum": 1 },

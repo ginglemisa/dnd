@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_shark
+name: 巨鯊
+nameEn: Giant Shark
+self: 鯊魚
+source: srd
+size: huge
+type: beast
+alignment: unaligned
+cr: "5"
+ac: 13
+initiative: 3
+hp: { average: 92, dice: 8d12+40 }
+speed: { walk: 5, swim: 60 }
+abilities: { str: 23, dex: 11, con: 21, int: 1, wis: 10, cha: 5 }
+skills: { 察覺: 3 }
+senses: { blindsight: 60 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: water-breathing
+    name: 水下呼吸
+    std: water-breathing
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 9, reach: 5, advantage: 若目標的生命值未滿則具有優勢 }
+    hit: [ { dice: 3d10+6, type: piercing } ]

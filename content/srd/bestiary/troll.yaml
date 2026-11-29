@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: troll
+name: 巨魔
+nameEn: Troll
+self: 巨魔
+source: srd
+size: large
+type: giant
+alignment: chaotic-evil
+cr: "5"
+ac: 15
+initiative: 1
+hp: { average: 94, dice: 9d10+45 }
+speed: { walk: 30 }
+abilities: { str: 18, dex: 13, con: 20, int: 7, wis: 9, cha: 7 }
+skills: { 察覺: 5 }
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { speaks: [ giant ] }
+
+traits:
+  - id: loathsome-limbs
+    name: 可憎肢體
+    uses: { perDay: 4 }
+    text: 若{self}在任何回合結束時處於受創，且在該回合中受到至少15點揮砍傷害，它的一條肢體會被斬斷，掉落在它的空間中，並變成一隻{creature:troll_limb}。斷肢在{self}的回合結束後立即行動。{self}每缺少一條肢體就處於1級{cond:exhaustion}，並在下次恢復生命值時長出新的肢體。
+  - id: regeneration
+    name: 再生
+    text: "{self}在它的每個回合開始時恢復15點生命值。若{self}受到強酸或火焰傷害，這項特性在它的下個回合不會運作。{self}只有在回合開始時生命值為0且沒有再生時才會死亡。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d6+4, type: slashing } ]
+
+bonusActions:
+  - id: charge
+    name: 衝鋒
+    text: "{self}直線朝一個它看得見的敵人移動至多其速度的一半。"

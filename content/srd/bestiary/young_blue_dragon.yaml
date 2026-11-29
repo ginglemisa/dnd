@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: young_blue_dragon
+name: 青年藍龍
+nameEn: Young Blue Dragon
+self: 龍
+source: srd
+size: large
+type: dragon
+tags: [ chromatic ]
+alignment: lawful-evil
+cr: "9"
+ac: 18
+initiative: 4
+hp: { average: 152, dice: 16d10+64 }
+speed: { walk: 40, burrow: 20, fly: 80 }
+abilities: { str: 21, dex: 10, con: 19, int: 14, wis: 13, cha: 17 }
+saves: { dex: 4, wis: 5 }
+skills: { 察覺: 9, 隱匿: 4 }
+damageImmunities: [ lightning ]
+senses: { blindsight: 30, darkvision: 120 }
+passivePerception: 19
+languages: { speaks: [ common, draconic ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 9, reach: 10 }
+    hit: [ { dice: 2d6+5, type: slashing }, { dice: 1d10, type: lightning } ]
+  - id: lightning-breath
+    name: 閃電吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 16
+      area: { shape: line, size: 60, width: 5 }
+      failure: [ { dice: 10d10, type: lightning } ]
+      success: half

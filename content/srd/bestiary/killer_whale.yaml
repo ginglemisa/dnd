@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: killer_whale
+name: 虎鯨
+nameEn: Killer Whale
+self: 虎鯨
+source: srd
+size: huge
+type: beast
+alignment: unaligned
+cr: "3"
+ac: 12
+initiative: 2
+hp: { average: 90, dice: 12d12+12 }
+speed: { walk: 5, swim: 60 }
+abilities: { str: 19, dex: 14, con: 13, int: 3, wis: 12, cha: 7 }
+skills: { 察覺: 3, 隱匿: 4 }
+senses: { blindsight: 120 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: hold-breath
+    name: 憋氣
+    text: "{self}能憋氣30分鐘。"
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 5d6+4, type: piercing } ]

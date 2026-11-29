@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: warrior_infantry
+name: 步兵戰士
+nameEn: Warrior Infantry
+self: 戰士
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: 1/8
+ac: 13
+initiative: 0
+hp: { average: 9, dice: 2d8 }
+speed: { walk: 30 }
+abilities: { str: 13, dex: 11, con: 11, int: 8, wis: 11, cha: 8 }
+gear: [ 半身鎖甲, 短矛 ]
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 短矛
+    attack: { kind: melee-or-ranged, bonus: 3, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 1d6+1, type: piercing } ]

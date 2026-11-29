@@ -1,0 +1,94 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: ancient_gold_dragon
+name: 遠古金龍
+nameEn: Ancient Gold Dragon
+self: 龍
+source: srd
+size: gargantuan
+type: dragon
+tags: [ metallic ]
+alignment: lawful-good
+cr: "24"
+xpLair: 75000
+ac: 22
+initiative: 16
+hp: { average: 546, dice: 28d20+252 }
+speed: { walk: 40, fly: 80, swim: 40 }
+abilities: { str: 30, dex: 14, con: 29, int: 18, wis: 17, cha: 28 }
+saves: { dex: 9, wis: 10 }
+skills: { 洞悉: 10, 察覺: 17, 遊說: 16, 隱匿: 9 }
+damageImmunities: [ fire ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 27
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 4, lair: 5 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次「{entry:spellcasting}」施放{spell:guiding-bolt@4}，或用一次{entry:weakening-breath}，取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 17, reach: 15 }
+    hit: [ { dice: 2d8+10, type: slashing }, { dice: 2d8, type: fire } ]
+  - id: fire-breath
+    name: 火焰吐息
+    uses: { recharge: 5 }
+    save:
+      ability: dex
+      dc: 24
+      area: { shape: cone, size: 90 }
+      failure: [ { dice: 13d10, type: fire } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 24
+      attack: 16
+      noComponents: [ M ]
+      lists:
+        - use: at-will
+          spells:
+            - detect-magic
+            - { id: guiding-bolt, level: 4 }
+            - id: shapechange
+              note: 只限野獸或人型生物形態，不會從這個法術獲得臨時生命值，維持這個法術也不需要專注或臨時生命值
+        - { use: { perDay: 1, each: true }, spells: [ { id: flame-strike, level: 6 }, word-of-recall, zone-of-truth ] }
+  - id: weakening-breath
+    name: 衰弱吐息
+    save:
+      ability: str
+      dc: 24
+      targetText: 90呎錐形區域內目前未受這個吐息影響的每個生物
+      failureText: 目標以力量為基礎的D20檢定具有劣勢，而且傷害擲骰要減去5（1d10）。目標在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: banish
+      name: 放逐
+      oncePerTurn: true
+      save:
+        ability: cha
+        dc: 24
+        target: { count: 1, see: true, within: 120 }
+        failure: [ { dice: 7d6, type: force } ]
+        failureText: 目標陷入{cond:incapacitated}狀態，並被傳送到一個無害的半位面，直到{self}的下個回合開始。屆時{self}在自己120呎內選擇一個未被占據的空間，讓目標在那裡重新出現
+    - id: guiding-light
+      name: 指引之光
+      cast: { via: spellcasting, spells: [ { id: guiding-bolt, level: 4 } ] }
+    - id: pounce
+      name: 撲擊
+      std: pounce
+      params: { attack: attack-0 }

@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: polar_bear
+name: 北極熊
+nameEn: Polar Bear
+self: 熊
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "2"
+ac: 12
+initiative: 2
+hp: { average: 42, dice: 5d10+15 }
+speed: { walk: 40, swim: 40 }
+abilities: { str: 20, dex: 14, con: 16, int: 2, wis: 13, cha: 7 }
+skills: { 察覺: 5, 隱匿: 4 }
+damageResistances: [ cold ]
+senses: { darkvision: 60 }
+passivePerception: 15
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 1d8+5, type: slashing } ]

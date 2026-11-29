@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: pirate
+name: 海盜
+nameEn: Pirate
+self: 海盜
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "1"
+ac: 14
+initiative: 5
+hp: { average: 33, dice: 6d8+6 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 16, con: 12, int: 8, wis: 12, cha: 14 }
+saves: { dex: 5, cha: 4 }
+gear: [ { name: 匕首, count: 6 }, 皮甲 ]
+passivePerception: 11
+languages: { speaks: [ common ], plusAny: 1 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+    text: 它可以用一次{entry:enthralling-panache}取代其中一次攻擊。
+  - id: attack-0
+    name: 匕首
+    attack: { kind: melee-or-ranged, bonus: 5, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 1d4+3, type: piercing } ]
+  - id: enthralling-panache
+    name: 迷人風采
+    save:
+      ability: wis
+      dc: 12
+      target: { count: 1, see: true, within: 30 }
+      onFail: [ { condition: charmed, until: "{self}的下個回合開始" } ]

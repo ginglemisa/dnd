@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: swarm_of_bats
+name: 蝙蝠集群
+nameEn: Swarm of Bats
+self: 集群
+source: srd
+size: large
+swarm: tiny
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 12
+initiative: 2
+hp: { average: 11, dice: 2d10 }
+speed: { walk: 5, fly: 30 }
+abilities: { str: 5, dex: 15, con: 10, int: 2, wis: 12, cha: 4 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+conditionImmunities: [ charmed, frightened, grappled, paralyzed, petrified, prone, restrained, stunned ]
+senses: { blindsight: 60 }
+passivePerception: 11
+languages: { none: true }
+
+traits:
+  - id: swarm
+    name: 集群
+    std: swarm
+    params: { member: 微型蝙蝠 }
+
+actions:
+  - id: attack-0
+    name: 啃咬
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d4, type: piercing } ]
+    hitAlt: [ { when: bloodied-self, mode: instead, damage: [ { dice: 1d4, type: piercing } ] } ]

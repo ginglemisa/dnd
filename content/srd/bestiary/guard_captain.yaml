@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: guard_captain
+name: 守衛隊長
+nameEn: Guard Captain
+self: 守衛
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "4"
+ac: 18
+initiative: 4
+hp: { average: 75, dice: 10d8+30 }
+speed: { walk: 30 }
+abilities: { str: 18, dex: 14, con: 16, int: 12, wis: 14, cha: 13 }
+skills: { 運動: 6, 察覺: 4 }
+gear: [ 胸甲, { name: 標槍, count: 6 }, 長劍, 盾牌 ]
+passivePerception: 14
+languages: { speaks: [ common ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 標槍
+    attack: { kind: melee-or-ranged, bonus: 6, reach: 5, range: [ 30, 120 ] }
+    hit: [ { dice: 3d6+4, type: piercing } ]
+  - id: attack-1
+    name: 長劍
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d10+4, type: slashing } ]

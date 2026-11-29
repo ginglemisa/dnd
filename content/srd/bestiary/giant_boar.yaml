@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_boar
+name: 巨野豬
+nameEn: Giant Boar
+self: 巨野豬
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "2"
+ac: 13
+initiative: 0
+hp: { average: 42, dice: 5d10+15 }
+speed: { walk: 40 }
+abilities: { str: 17, dex: 10, con: 16, int: 2, wis: 7, cha: 5 }
+saves: { str: 5 }
+passivePerception: 8
+languages: { none: true }
+
+traits:
+  - id: bloodied-fury
+    name: 浴血之怒
+    text: "{self}處於受創時，近戰攻擊檢定具有優勢。"
+
+actions:
+  - id: attack-0
+    name: 獠牙
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 2d6+3, type: piercing } ]
+    text: 若目標是大型或更小的生物，且{self}在命中前剛直線朝它移動至少20呎，目標額外受到{dice:2d6 piercing}，並陷入{cond:prone}狀態。

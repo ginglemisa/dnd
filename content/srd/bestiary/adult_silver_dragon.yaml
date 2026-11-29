@@ -1,0 +1,91 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: adult_silver_dragon
+name: 成年銀龍
+nameEn: Adult Silver Dragon
+self: 龍
+source: srd
+size: huge
+type: dragon
+tags: [ metallic ]
+alignment: lawful-good
+cr: "16"
+xpLair: 18000
+ac: 19
+initiative: 10
+hp: { average: 216, dice: 16d12+112 }
+speed: { walk: 40, fly: 80 }
+abilities: { str: 27, dex: 10, con: 25, int: 16, wis: 13, cha: 22 }
+saves: { dex: 5, wis: 6 }
+skills: { 歷史: 8, 察覺: 11, 隱匿: 5 }
+damageImmunities: [ cold ]
+senses: { blindsight: 60, darkvision: 120 }
+passivePerception: 21
+languages: { speaks: [ common, draconic ] }
+
+traits:
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:paralyzing-breath}，或用一次「{entry:spellcasting}」施放{spell:ice-knife}，取代其中一次攻擊。
+  - id: attack-0
+    name: 撕裂
+    attack: { kind: melee, bonus: 13, reach: 10 }
+    hit: [ { dice: 2d8+8, type: slashing }, { dice: 1d8, type: cold } ]
+  - id: cold-breath
+    name: 冷凍吐息
+    uses: { recharge: 5 }
+    save:
+      ability: con
+      dc: 20
+      area: { shape: cone, size: 60 }
+      failure: [ { dice: 12d8, type: cold } ]
+      success: half
+  - id: paralyzing-breath
+    name: 麻痺吐息
+    save: { ability: con, dc: 20, area: { shape: cone, size: 60 } }
+    text: _第一次失敗：_ 目標陷入{cond:incapacitated}狀態，直到它的下個回合結束，屆時重複這次豁免。_第二次失敗：_ 目標陷入{cond:paralyzed}狀態，並在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功。
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: cha
+      dc: 19
+      attack: 11
+      noComponents: [ M ]
+      lists:
+        - use: at-will
+          spells:
+            - detect-magic
+            - hold-monster
+            - ice-knife
+            - id: shapechange
+              note: 只限野獸或人型生物形態，不會從這個法術獲得臨時生命值，維持這個法術也不需要專注或臨時生命值
+        - { use: { perDay: 1, each: true }, spells: [ { id: ice-storm, level: 5 }, zone-of-truth ] }
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: chill
+      name: 凍寒
+      oncePerTurn: true
+      cast: { via: spellcasting, spells: [ hold-monster ] }
+    - id: cold-gale
+      name: 寒風
+      oncePerTurn: true
+      save:
+        ability: dex
+        dc: 19
+        area: { shape: line, size: 60, width: 10 }
+        failure: [ { dice: 4d6, type: cold } ]
+        failureText: 目標被直線推離{self}至多30呎
+        success: half
+    - id: pounce
+      name: 撲擊
+      std: pounce
+      params: { attack: attack-0 }

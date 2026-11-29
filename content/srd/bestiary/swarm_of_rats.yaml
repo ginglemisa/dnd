@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: swarm_of_rats
+name: 老鼠集群
+nameEn: Swarm of Rats
+self: 集群
+source: srd
+size: medium
+swarm: tiny
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 10
+initiative: 0
+hp: { average: 14, dice: 4d8-4 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 9, dex: 11, con: 9, int: 2, wis: 10, cha: 3 }
+saves: { dex: 2 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+conditionImmunities: [ charmed, frightened, grappled, paralyzed, petrified, prone, restrained, stunned ]
+senses: { darkvision: 30 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: swarm
+    name: 集群
+    std: swarm
+    params: { member: 微型老鼠 }
+
+actions:
+  - id: attack-0
+    name: 啃咬
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { dice: 2d4, type: piercing } ]
+    hitAlt: [ { when: bloodied-self, mode: instead, damage: [ { dice: 1d4, type: piercing } ] } ]

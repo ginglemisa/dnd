@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: wyvern
+name: 飛龍
+nameEn: Wyvern
+self: 飛龍
+source: srd
+size: large
+type: dragon
+alignment: unaligned
+cr: "6"
+ac: 14
+initiative: 0
+hp: { average: 127, dice: 15d10+45 }
+speed: { walk: 30, fly: 80 }
+abilities: { str: 19, dex: 10, con: 16, int: 5, wis: 12, cha: 6 }
+skills: { 察覺: 4 }
+senses: { darkvision: 120 }
+passivePerception: 14
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 1 }, { ref: attack-1, count: 1 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d8+4, type: piercing } ]
+  - id: attack-1
+    name: 螫刺
+    attack: { kind: melee, bonus: 7, reach: 10 }
+    hit: [ { dice: 2d6+4, type: piercing }, { dice: 7d6, type: poison } ]
+    hitText: 且目標陷入{cond:poisoned}狀態，直到{self}的下個回合開始

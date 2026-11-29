@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: stone_giant
+name: 石巨人
+nameEn: Stone Giant
+self: 巨人
+source: srd
+size: huge
+type: giant
+alignment: neutral
+cr: "7"
+ac: 17
+initiative: 5
+hp: { average: 126, dice: 11d12+55 }
+speed: { walk: 40 }
+abilities: { str: 23, dex: 15, con: 20, int: 10, wis: 12, cha: 9 }
+saves: { dex: 5, con: 8, wis: 4 }
+skills: { 運動: 12, 察覺: 4, 隱匿: 5 }
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ giant ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 石棒
+    attack: { kind: melee, bonus: 9, reach: 15 }
+    hit: [ { dice: 3d10+6, type: bludgeoning } ]
+  - id: attack-1
+    name: 巨石
+    attack: { kind: ranged, bonus: 9, range: [ 60, 240 ] }
+    hit: [ { dice: 2d8+6, type: bludgeoning } ]
+    onHit: [ { condition: prone, maxSize: large } ]
+
+reactions:
+  - id: deflect-missile
+    name: 偏轉投射物
+    uses: { recharge: 5 }
+    trigger: "{self}被一次遠程攻擊檢定命中，並因此受到鈍擊、穿刺或揮砍傷害"
+    response: "{self}將這次攻擊對它造成的傷害減少11（1d10 + 6）；若傷害因此減為0，它可以把這次攻擊的部分力道轉向。_敏捷豁免：_ DC 17，目標為{self}看得見、60呎內的一個生物。_失敗：_ {dice:1d10+6 force}。"
