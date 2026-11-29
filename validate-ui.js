@@ -9766,6 +9766,9 @@ async function verifyBeastFriend(browser, url) {
       select.dispatchEvent(new Event("change", { bubbles: true }));
       return [collectStateObject().beastCompanion, Object.hasOwn(collectShareState(), "beastCompanion"), Boolean(document.querySelector("#feats-area [data-beast-companion]"))];
     }), ["wolf", false, false], "removing the feat keeps the value but leaves it out of share links");
+    // 同一頁換成沒有這個欄位的資料（舊資料、分享省略）：清成空的，不留著上一個角色的夥伴。
+    assert.deepEqual(await page.evaluate(state => { applyStateObject(state); return [document.getElementById("beastCompanion").value, Object.hasOwn(collectShareState(), "beastCompanion")]; }, base),
+      ["", false], "data without beastCompanion clears the field instead of keeping the previous character's companion");
     await page.evaluate(state => applyStateObject({ ...state, beastCompanion: "wolf", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
     // PDF：專長欄第三行「夥伴:狼」。
     await page.addScriptTag({ url: "/pdf-field-map.js" });

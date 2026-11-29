@@ -313,7 +313,7 @@
         button.setAttribute("aria-label", [entry.spell.nameZh, entry.spell.nameEn, ...timingLabels, entry.source].join(" "));
         button.append(names, timing);
         button.addEventListener("click", () => entry.customSpell
-          ? globalScope.TabletopCustomSpells.showDetail(entry.customSpell, button, { castable: true })
+          ? globalScope.TabletopCustomSpells.showDetail(entry.customSpell, button, { castable: true, castNumbers: getEntryCastNumbers(entry) })
           : showSpellDetail(entry, button));
         const source = createElement("div", "tabletop-spell-card__source tabletop-source-tag");
         source.appendChild(createElement("span", "tabletop-spell-card__source-label", entry.source));
@@ -1332,7 +1332,10 @@
       : null;
     const spellId = entry?.spellId || String(entryOrSpellId || "");
     if (!entry && globalScope.TabletopCustomSpells && (globalScope.SpellCatalog?.isUserSpell?.(spellId) || /^custom-spell-/.test(spellId))) {
-      return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { castable: true });
+      // 給予法術的來源施法屬性：這個法術的每一筆都是同一組數字時才用（同時也是職業法術等情況照角色卡）。
+      const numbers = getSelectedSpellEntries().filter(item => item.spellId === spellId).map(getEntryCastNumbers);
+      const castNumbers = numbers.length && numbers.every(item => item && item.text === numbers[0].text) ? numbers[0] : null;
+      return globalScope.TabletopCustomSpells.showDetail({ spellId }, trigger, { castable: true, castNumbers });
     }
     // 用 ID 開啟時沒有施法按鈕；只有 SRD 版的法術（物品法術、藥水的法術效果）也能查看。
     const spell = entry?.spell || globalScope.SpellCatalog?.getSpell(spellId) || globalScope.SpellCatalog?.getItemSpell?.(spellId);

@@ -158,8 +158,8 @@
   <script src="tabletop-druid.js?v=20261128-list-bullet" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-actions.js?v=20261129-beast-friend" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261126-fill-values" defer></script>
-  <script src="tabletop-spells.js?v=20261129-granted-spells" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261129-cast-ability" defer></script>
+  <script src="tabletop-spells.js?v=20261129-cast-ability" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
   <script src="quick-build.js?v=20261128-custom-race" defer></script>
@@ -7541,6 +7541,8 @@ function applyStateObjectNow(data) {
   data = normalizeLegacyPactWeaponDamage(data);
   // 舊資料沒有角色卡的橡棍術開關：維持舊版自動套用（auto）。
   if (!Object.hasOwn(data, "shillelaghWeaponHand")) data = { ...data, shillelaghWeaponHand: "auto" };
+  // 異獸之友的夥伴（5b）：舊資料、分享省略時沒有這個欄位，補成空的，不留著上一個角色的值。
+  if (!Object.hasOwn(data, "beastCompanion")) data = { ...data, beastCompanion: "" };
   // 徒手與武藝一一對應：讀檔時照職業對換（非武僧的「武藝」變「徒手」、武僧的「徒手」變「武藝」），是裝備欄位讀檔不轉換的唯一例外。
   const unarmedChoice = data.class === "monk" ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
   ["mainHand", "offHand"].forEach(id => {

@@ -6487,8 +6487,12 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
     feats: [{ id: "user-feat-grants02", name: "林語者", type: "general", effects: [{ name: "林中低語", text: "你學會迷蹤步。" }],
       spellSeq: 1, spells: [{ n: 1, spell: "misty-step", use: "longRest" }], spellAbility: { kind: "fixed", ability: "wis" } }],
     races: [{ id: "user-race-grants02", name: "林語族", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
-      traits: [{ n: 1, level: 1, name: "火花天賦", text: "你會一個法師戲法。", spellSeq: 1, spells: [{ n: 1, pick: { ring: 0, classes: ["wizard"] }, use: "prepared" }],
-        spellAbility: { kind: "fixed", ability: "int" } }] }] };
+      traits: [{ n: 1, level: 1, name: "火花天賦", text: "你會一個法師戲法。", spellSeq: 2,
+        spells: [{ n: 1, pick: { ring: 0, classes: ["wizard"] }, use: "prepared" }, { n: 2, spell: "custom-spell-ember001", use: "longRest" }],
+        spellAbility: { kind: "fixed", ability: "int" } }] }],
+    spells: [{ spellId: "custom-spell-ember001", nameZh: "餘燼之觸", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
+      rangeType: "touch", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
+      concentration: false, description: "目標進行敏捷豁免，DC {法術DC}。\n近戰法術攻擊 {法術命中}，命中造成 1d6+{法術命中} 火焰傷害。", classes: ["wizard"] }] };
   try {
     await page.goto(url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode && !!window.DiceRoller);
@@ -6528,6 +6532,15 @@ async function verifyUserGrantedSpellsTabletop(browser, url) {
     const summary = await cast.locator(".tabletop-cast-summary__row").allTextContents();
     assert(summary.includes("方式免費次數") && !summary.some(row => row.startsWith("施法屬性")), `free uses as before, no ability row: ${summary.join(" / ")}`);
     await cast.getByRole("button", { name: "取消" }).click();
+    // 經給予法術拿到的自創法術：詳情多一行施法屬性，敘述的 {法術DC}／{法術命中}（含骰式）也用來源的數字（角色卡是 DC 12、+4）。
+    await page.waitForFunction(() => !document.querySelector('.app-dialog[aria-hidden="false"]'));
+    dialog = await detail("custom-spell-ember001");
+    assert.deepEqual([await dialog.locator(".tabletop-spell-detail__ability").textContent(),
+      (await dialog.locator(".tabletop-custom-spell-description").innerText()).split("\n").map(line => line.trim()).filter(Boolean),
+      await dialog.locator(".tabletop-custom-spell-description button").allTextContents()],
+    ["施法屬性：智力・豁免 DC 14・攻擊 +6", ["目標進行敏捷豁免，DC 14。", "近戰法術攻擊 +6，命中造成 1d6+6 火焰傷害。"], ["1d6+6"]],
+    "a granted custom spell fills {法術DC} and {法術命中} with the source's ability");
+    await dialog.getByRole("button", { name: "關閉", exact: true }).click();
     await page.evaluate(() => TabletopMode.setMode("sheet"));
     assert.deepEqual(errors, [], "granted spell tabletop errors");
   } finally {
