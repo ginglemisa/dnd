@@ -11,6 +11,7 @@ range: self
 components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
+save: wis
 site:
   body: |-
     - 選擇一個你60呎內、你能看見的生物；它須進行感知豁免，失敗時受到你選擇的下列一種效果，直到法術結束：

@@ -11,6 +11,7 @@ range: { feet: 120 }
 components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
+save: dex
 site:
   material: 一塊花崗岩立方體
   body: |-

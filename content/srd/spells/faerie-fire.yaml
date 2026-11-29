@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V ]
 duration: { minutes: 1 }
 concentration: true
+save: dex
 site:
   body: |-
     - 射程內邊長20呎的立方體中，所有物體被你選擇的藍色、綠色或紫色光芒勾勒出輪廓

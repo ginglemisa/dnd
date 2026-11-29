@@ -11,6 +11,7 @@ range: { miles: 1 }
 components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
+save: [ dex, con ]
 site:
   outcomes:
     - { kind: damage, formula: 2d6, damageType: thunder, autoOnCast: true, context: 雲出現時，雲下方豁免失敗的生物受到此傷害；豁免成功不受傷害 }

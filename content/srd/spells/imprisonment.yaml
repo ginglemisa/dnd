@@ -10,6 +10,7 @@ castingTime: [ { minutes: 1 } ]
 range: { feet: 30 }
 components: [ V, S, M ]
 duration: until-dispelled
+save: wis
 site:
   material: 價值至少5,000 GP的目標雕像
   body: |-

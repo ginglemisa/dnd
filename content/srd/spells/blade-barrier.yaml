@@ -11,6 +11,7 @@ range: { feet: 90 }
 components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 6d10, damageType: force, autoOnCast: true, context: 牆所在空間內生物的傷害擲一次；豁免依規則處理 }

@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: self
 components: [ V, S ]
 duration: instantaneous
+save: [ dex, con, wis ]
 site:
   outcomes:
     - { kind: damage, formula: 12d6, autoOnCast: true, context: 每個目標擲1d8決定光線；紅、橙、黃、綠、藍分別是火焰、強酸、閃電、毒素、冷凍傷害（見說明）；豁免依規則處理 }

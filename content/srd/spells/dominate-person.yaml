@@ -13,6 +13,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   body: |-
     - 一個你能看見的人型生物須進行感知豁免，失敗時陷入魅惑狀態；若你或你的盟友正在與它戰鬥，它在此豁免具有優勢

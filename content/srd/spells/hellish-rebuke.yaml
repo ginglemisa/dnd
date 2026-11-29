@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S ]
 duration: instantaneous
 upcast: true
+save: dex
 site:
   trigger: 在你受到你能看見且位於你60呎內的生物造成的傷害時
   outcomes:

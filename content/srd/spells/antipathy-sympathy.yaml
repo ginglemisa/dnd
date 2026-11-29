@@ -10,6 +10,7 @@ castingTime: [ { hours: 1 } ]
 range: { feet: 60 }
 components: [ V, S, M ]
 duration: { days: 10 }
+save: wis
 site:
   material: 醋與蜂蜜的混合物
   body: |-

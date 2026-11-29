@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V, S ]
 duration: instantaneous
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: radiant, autoOnCast: true, context: 豁免依規則處理 }

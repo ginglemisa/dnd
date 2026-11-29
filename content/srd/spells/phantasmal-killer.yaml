@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   outcomes:
     - { kind: damage, formula: 4d10, upcastDice: 1d10, damageType: psychic, autoOnCast: true, context: 初次豁免的傷害；後續回合傷害另擲 }

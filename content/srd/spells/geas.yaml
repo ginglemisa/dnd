@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V ]
 duration: { days: 30 }
 upcast: true
+save: wis
 site:
   outcomes:
     - { kind: damage, formula: 5d10, damageType: psychic, autoOnCast: false, context: 受魅惑的目標直接違背命令時；每天最多一次 }

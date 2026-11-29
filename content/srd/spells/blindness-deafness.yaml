@@ -11,6 +11,7 @@ range: { feet: 120 }
 components: [ V ]
 duration: { minutes: 1 }
 upcast: true
+save: con
 site:
   body: |-
     - 射程內一個你能看見的生物須進行體質豁免；失敗時在持續時間內陷入失明或耳聾狀態（由你選擇）

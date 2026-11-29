@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: wis
 site:
   outcomes:
     - { kind: damage, formula: 5d8, upcastDice: 1d8, damageType: force, autoOnCast: true, context: 發散區域出現／進入空間時的傷害擲一次；豁免依規則處理 }

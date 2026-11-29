@@ -11,6 +11,7 @@ range: self
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+save: con
 site:
   material: 價值至少1,000 GP的聖物匣
   body: |-

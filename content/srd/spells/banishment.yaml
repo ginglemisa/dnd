@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: cha
 site:
   material: 一個五芒星
   body: |-

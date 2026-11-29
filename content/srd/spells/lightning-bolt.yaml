@@ -11,6 +11,7 @@ range: self
 components: [ V, S, M ]
 duration: instantaneous
 upcast: true
+save: dex
 site:
   material: 一點毛皮和一根水晶棒
   outcomes:

@@ -11,6 +11,7 @@ range: { feet: 30 }
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+save: dex
 site:
   material: 一顆玻璃球
   body: |-

@@ -11,6 +11,7 @@ range: { feet: 10 }
 components: [ V, S, M ]
 duration: { hours: 1 }
 upcast: true
+save: cha
 site:
   material: 價值至少100 GP的鹽與銀粉（施法時消耗）
   body: |-

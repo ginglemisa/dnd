@@ -41,6 +41,9 @@ function checkSpell(spell, where, errors) {
   if (!spell.site && !spell.srd) errors.push(`${where}：至少要有 site 或 srd 區塊`);
   const times = spell.castingTime.map(time => typeof time === "string" ? time : JSON.stringify(time));
   if (new Set(times).size !== times.length) errors.push(`${where}：castingTime 重複`);
+  // save 寫兩種以上時照力敏體智感魅的順序（不重複由 schema 檢查）。
+  const saveOrder = ["str", "dex", "con", "int", "wis", "cha"];
+  if (Array.isArray(spell.save) && spell.save.join() !== saveOrder.filter(id => spell.save.includes(id)).join()) errors.push(`${where}：save 請照 str、dex、con、int、wis、cha 的順序`);
   if (spell.concentration && typeof spell.duration === "object" && spell.duration.upTo) errors.push(`${where}：專注法術已顯示「最長」，duration 不需寫 upTo`);
   if (typeof spell.duration === "object" && Object.keys(spell.duration).filter(key => key !== "upTo").length !== 1) errors.push(`${where}：duration 只能有一種時間單位`);
   const order = ["V", "S", "M"];

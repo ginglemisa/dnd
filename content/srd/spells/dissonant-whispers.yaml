@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V ]
 duration: instantaneous
 upcast: true
+save: wis
 site:
   outcomes:
     - { kind: damage, formula: 3d6, upcastDice: 1d6, damageType: psychic, autoOnCast: true, context: 豁免依規則處理 }

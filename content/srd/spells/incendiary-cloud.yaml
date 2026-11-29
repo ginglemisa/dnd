@@ -11,6 +11,7 @@ range: { feet: 150 }
 components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 10d8, damageType: fire, autoOnCast: true, context: 雲霧出現時的區域傷害擲一次；豁免依規則處理 }

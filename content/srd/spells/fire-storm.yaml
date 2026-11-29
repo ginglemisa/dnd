@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 150 }
 components: [ V, S ]
 duration: instantaneous
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 7d10, damageType: fire, autoOnCast: true, context: 區域傷害擲一次；豁免依規則處理 }

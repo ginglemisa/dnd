@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { hours: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   body: |-
     - 一個你能看見的生物須進行感知豁免，失敗時陷入魅惑狀態；你或你的盟友正在與它戰鬥時，它在此豁免具有優勢

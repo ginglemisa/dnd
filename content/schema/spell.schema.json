@@ -106,6 +106,13 @@
     },
     "concentration": { "const": true, "description": "需要專注（顯示為「專注，最長…」）。" },
     "upcast": { "const": true, "description": "以更高環位施放有額外效果（跑團施法視窗可選更高環位）。" },
+    "save": {
+      "description": "目標要對抗施法者法術豁免 DC 的豁免屬性（例如 wis；兩種以上寫陣列 [con, dex]，照力敏體智感魅的順序）。只標要對抗你的 DC 的豁免；給豁免加值、優勢（祝福術、加速術）或施法者自己做的豁免不標。給予法術判斷「用不用得到施法屬性」讀這個（SpellCatalog.getSaveAbilities）。",
+      "oneOf": [
+        { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+        { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "enum": ["str", "dex", "con", "int", "wis", "cha"] } }
+      ]
+    },
     "site": {
       "description": "網站版：玩家實際使用的版本。有這個區塊的法術才會出現在職業法表、準備法術、跑團與 PDF。",
       "type": "object",

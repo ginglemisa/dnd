@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: touch
 components: [ V, S ]
 duration: { days: 7 }
+save: con
 site:
   outcomes:
     - { kind: damage, formula: 11d8, damageType: necrotic, autoOnCast: true, context: 目標豁免失敗時 }

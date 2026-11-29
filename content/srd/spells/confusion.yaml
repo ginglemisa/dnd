@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   material: 三片堅果殼
   body: |-

@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 30 }
 components: [ V, S, M ]
 duration: { hours: 8 }
+save: dex
 site:
   material: 一個銀哨
   outcomes:

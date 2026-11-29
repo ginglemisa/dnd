@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+save: wis
 site:
   material: 一撮沙子或玫瑰花瓣
   body: |-

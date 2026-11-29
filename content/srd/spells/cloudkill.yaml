@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: con
 site:
   outcomes:
     - { kind: damage, formula: 5d8, upcastDice: 1d8, damageType: poison, autoOnCast: true, context: 迷霧出現時的區域傷害擲一次；豁免依規則處理 }

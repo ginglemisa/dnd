@@ -11,6 +11,7 @@ castingTime: [ action ]
 range: { feet: 30 }
 components: [ V ]
 duration: { hours: 8 }
+save: dex
 site:
   outcomes:
     - { kind: damage, fixed: 20, damageType: radiant, autoOnCast: false, context: 敵人之後進入守衛附近或開始回合時 }

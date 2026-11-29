@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V ]
 duration: instantaneous
+save: con
 site:
   body: |-
     - 一個你能看見的生物若生命值為150點或更少，陷入震懾狀態；否則速度變為0，直到你的下個回合開始

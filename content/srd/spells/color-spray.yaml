@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: self
 components: [ V, S, M ]
 duration: instantaneous
+save: con
 site:
   material: 一撮彩色沙子
   body: |-

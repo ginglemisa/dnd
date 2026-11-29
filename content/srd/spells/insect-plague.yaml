@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: con
 site:
   material: 一隻蝗蟲
   outcomes:

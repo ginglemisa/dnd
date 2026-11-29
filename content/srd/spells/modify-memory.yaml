@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   body: |-
     - 一個你能看見的生物須進行感知豁免；若你正與它交戰，它在此豁免具有優勢

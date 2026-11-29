@@ -11,6 +11,7 @@ range: { feet: 30 }
 components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
+save: wis
 site:
   body: |-
     - 每個你選擇且你能看見的生物須進行感知豁免；失敗時陷入魅惑狀態

@@ -10,6 +10,7 @@ castingTime: [ { minutes: 1 } ]
 range: self
 components: [ V, S, M ]
 duration: until-dispelled
+save: cha
 site:
   material: 價值至少500 GP的寶石、水晶或聖物匣
   body: |-

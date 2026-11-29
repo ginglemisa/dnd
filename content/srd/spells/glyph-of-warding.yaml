@@ -11,6 +11,7 @@ range: touch
 components: [ V, S, M ]
 duration: until-dispelled-or-triggered
 upcast: true
+save: dex
 site:
   material: 價值至少200 GP的鑽石粉末（施法時消耗）
   outcomes:

@@ -11,6 +11,7 @@ range: { feet: 90 }
 components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
+save: str
 site:
   body: |-
     - 射程內一個20呎見方的區域長出攫取植物；持續時間內，這些植物使該區域地面成為困難地形，並在法術結束時消失

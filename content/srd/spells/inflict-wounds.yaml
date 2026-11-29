@@ -11,6 +11,7 @@ range: touch
 components: [ V, S ]
 duration: instantaneous
 upcast: true
+save: con
 site:
   outcomes:
     - { kind: damage, formula: 2d10, upcastDice: 1d10, damageType: necrotic, autoOnCast: true, context: 豁免失敗時傷害 }

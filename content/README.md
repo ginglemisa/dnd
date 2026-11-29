@@ -654,6 +654,7 @@ en:
 | `components` | `[ V, S, M ]`（依此順序）。有 `M` 時各文字區塊都要寫 `material`。 |
 | `duration` | `instantaneous` 立即、`until-dispelled` 直到被解除、`until-dispelled-or-triggered` 直到被解除或觸發、`special` 特殊，或 `{ rounds: N }`（輪；分鐘、小時、天為 `minutes`、`hours`、`days`）；`upTo: true` 顯示「最長」。 |
 | `concentration` | `true`：需要專注（顯示「專注，最長…」，跑團追蹤專注）。 |
+| `save` | 目標要對抗**你的法術豁免 DC** 的豁免屬性：`wis`，兩種以上寫陣列 `[con, dex]`（照力敏體智感魅的順序，建置檢查）。只標對抗施法者 DC 的豁免；給豁免加值或優勢（祝福術、加速術）、施法者自己做的豁免（異界探知的 DC 15）、對抗你 DC 的屬性檢定（幻術的調查檢定）不標。給予法術判斷要不要讓玩家選施法屬性時讀這個（`SpellCatalog.getSaveAbilities()`，見 BEHAVIOR.md「給予法術」）；新增法術時直接手寫。 |
 | `upcast` | `true`：以更高環位施放有額外效果（跑團施法視窗可選更高環位）。網站版說明的最後一條寫「升環施法：…」，建置會核對有沒有這一條。 |
 
 ### 文字區塊

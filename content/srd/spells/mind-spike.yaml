@@ -12,6 +12,7 @@ components: [ S ]
 duration: { hours: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   outcomes:
     - { kind: damage, formula: 3d8, upcastDice: 1d8, damageType: psychic, autoOnCast: true, context: 豁免依規則處理 }

@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S, M ]
 duration: { hours: 24 }
 upcast: true
+save: cha
 site:
   material: 一件價值至少1,000 GP的珠寶（施法時消耗）
   body: |-

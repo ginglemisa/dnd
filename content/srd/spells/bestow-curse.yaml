@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   outcomes:
     - { kind: damage, formula: 1d8, damageType: necrotic, autoOnCast: false, context: 選擇對應詛咒且之後造成傷害時 }
