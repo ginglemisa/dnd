@@ -8976,6 +8976,7 @@ async function verifyUserSubclassOptions(browser, url) {
       first: document.querySelector(`#classFeatures section[data-feature-id="${sc}-f1"]`).textContent,
       sources: getActiveEffectSources().filter(entry => entry.source.kind === "subclass").map(entry => [entry.source.id.replace(`${sc}-`, ""), formatEffectSourceLabel(entry.source), entry.effects]),
       issues: UserContent.getSubclassPickIssues().map(issue => issue.message),
+      reminders: getClassFeatureChoiceIssues().map(issue => issue.message),
       saved: collectStateObject().__userContentPicks
     }), sc);
     const first = await sheet();
@@ -8989,6 +8990,7 @@ async function verifyUserSubclassOptions(browser, url) {
     assert.deepEqual(first.sources, [["f1-o2", "鏽紋刻印・寒鏽（子職）", { resistances: ["cold"] }], ["f2-o4", "鏽紋戰技・佯攻（子職）", { advantage: ["運動"] }]],
       "only chosen options grant their effects, labelled with the feature and option names");
     assert.deepEqual(first.issues, ["鏽紋戰技（鏽紋子職）：選項尚未選完（2/3）。", "鏽紋冥想（鏽紋子職）：選項尚未選擇。"], "missing picks are reminded");
+    assert(first.issues.every(message => first.reminders.includes(message)), `subclass pick issues join the sheet reminder list: ${first.reminders.join(" / ")}`);
     // 勾選：單選組只留一個；從清單選 N 項勾滿時其他停用；存回結構化欄位。
     const click = id => page.evaluate(id => { const input = document.getElementById(id); input.checked = !input.checked; input.dispatchEvent(new Event("change")); }, `${sc}-${id}`);
     await click("f1-o3");
