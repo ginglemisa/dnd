@@ -11,6 +11,7 @@ sentences:
   hold-breath: { text: "{self}能憋氣1小時。" }
   ice-walk: { text: "{self}能在冰面上移動與攀爬，無需進行屬性檢定。此外，由冰或雪構成的困難地形不會讓它花費額外的移動力。" }
   illumination: { text: "{self}發出半徑10呎的明亮光照，並在外圍再發出10呎的微光光照。" }
+  leap: { text: "{self}花費10呎移動力，跳躍最遠30呎。" }
   legendary-resistance: { text: "若{self}豁免失敗，它可以改為成功。" }
   magic-resistance: { text: "{self}對抗法術與其他魔法效應的豁免具有優勢。" }
   nimble-escape: { text: "{self}執行撤離或躲藏動作。" }

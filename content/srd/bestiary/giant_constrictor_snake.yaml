@@ -1,0 +1,36 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_constrictor_snake
+name: 巨蟒
+nameEn: Giant Constrictor Snake
+self: 蛇
+source: srd
+size: huge
+type: beast
+alignment: unaligned
+cr: "2"
+ac: 12
+initiative: 2
+hp: { average: 60, dice: 8d12+8 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 19, dex: 14, con: 12, int: 1, wis: 10, cha: 3 }
+skills: { 察覺: 2 }
+senses: { blindsight: 10 }
+passivePerception: 12
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行一次{entry:attack-0}並使用{entry:constrict}。"
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 2d6+4, type: piercing } ]
+  - id: constrict
+    name: 絞纏
+    save:
+      ability: str
+      dc: 14
+      target: { count: 1, see: true, within: 10, maxSize: large }
+      failure: [ { dice: 2d8+4, type: bludgeoning } ]
+      onFail: [ { condition: grappled, escapeDc: 14 } ]

@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_ape
+name: 巨猿
+nameEn: Giant Ape
+self: 巨猿
+source: srd
+size: huge
+type: beast
+alignment: unaligned
+cr: "7"
+ac: 12
+initiative: 5
+hp: { average: 168, dice: 16d12+64 }
+speed: { walk: 40, climb: 40 }
+abilities: { str: 23, dex: 14, con: 18, int: 5, wis: 12, cha: 7 }
+skills: { 運動: 9, 察覺: 4, 求生: 4 }
+passivePerception: 14
+languages: { none: true }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 拳擊
+    attack: { kind: melee, bonus: 9, reach: 10 }
+    hit: [ { dice: 3d10+6, type: bludgeoning } ]
+  - id: boulder-toss
+    name: 投擲巨石
+    uses: { recharge: 6 }
+    lead: "{self}朝90呎內一個它看得見的點投擲巨石。"
+    save:
+      ability: dex
+      dc: 17
+      targetText: 以該點為中心、半徑5呎球形區域內的每個生物
+      failure: [ { dice: 7d6, type: bludgeoning } ]
+      failureText: 若目標是大型或更小的生物，目標陷入{cond:prone}狀態
+      success: half
+
+bonusActions:
+  - id: leap
+    name: 跳躍
+    std: leap

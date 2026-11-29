@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hippopotamus
+name: 河馬
+nameEn: Hippopotamus
+self: 河馬
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: "4"
+ac: 14
+initiative: -2
+hp: { average: 82, dice: 11d10+22 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 21, dex: 7, con: 15, int: 2, wis: 12, cha: 4 }
+saves: { str: 7 }
+skills: { 察覺: 3 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: hold-breath
+    name: 憋氣
+    text: "{self}能憋氣10分鐘。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d10+5, type: piercing } ]

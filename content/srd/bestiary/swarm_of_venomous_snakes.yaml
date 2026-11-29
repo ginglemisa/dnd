@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: swarm_of_venomous_snakes
+name: 毒蛇集群
+nameEn: Swarm of Venomous Snakes
+self: 集群
+source: srd
+size: medium
+swarm: tiny
+type: beast
+alignment: unaligned
+cr: "2"
+ac: 14
+initiative: 4
+hp: { average: 36, dice: 8d8 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 8, dex: 18, con: 11, int: 1, wis: 10, cha: 3 }
+damageResistances: [ bludgeoning, piercing, slashing ]
+conditionImmunities: [ charmed, frightened, grappled, paralyzed, petrified, prone, restrained, stunned ]
+senses: { blindsight: 10 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: swarm
+    name: 集群
+    std: swarm
+    params: { member: 微型蛇 }
+
+actions:
+  - id: attack-0
+    name: 啃咬
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d8+4, type: piercing } ]
+    hitText: 若{self}處於受創狀態則改為{dice:1d4+4 piercing}；無論是否受創，都外加{dice:3d6 poison}
