@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: crocodile
+name: 鱷魚
+nameEn: Crocodile
+self: 鱷魚
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/2
+ac: 12
+initiative: 0
+hp: { average: 13, dice: 2d10+2 }
+speed: { walk: 20, swim: 30 }
+abilities: { str: 15, dex: 10, con: 13, int: 2, wis: 10, cha: 5 }
+saves: { con: 3 }
+skills: { 隱匿: 2 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: hold-breath
+    name: 憋氣
+    std: hold-breath
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d8+2, type: piercing } ]
+    onHit: [ { condition: grappled, maxSize: medium, escapeDc: 12 } ]
+    text: 在{cond:grappled}期間，目標同時陷入{cond:restrained}狀態。

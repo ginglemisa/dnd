@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: giant_lizard
+name: 巨蜥蜴
+nameEn: Giant Lizard
+self: 蜥蜴
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 12
+initiative: 1
+hp: { average: 19, dice: 3d10+3 }
+speed: { walk: 40, climb: 40 }
+abilities: { str: 15, dex: 12, con: 13, int: 2, wis: 10, cha: 5 }
+saves: { dex: 3 }
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { none: true }
+
+traits:
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d8+2, type: piercing } ]

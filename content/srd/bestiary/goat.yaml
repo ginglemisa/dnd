@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: goat
+name: 山羊
+nameEn: Goat
+self: 山羊
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 10
+initiative: 0
+hp: { average: 4, dice: 1d8 }
+speed: { walk: 40, climb: 30 }
+abilities: { str: 11, dex: 10, con: 11, int: 2, wis: 10, cha: 5 }
+saves: { str: 2 }
+skills: { 察覺: 2 }
+senses: { darkvision: 60 }
+passivePerception: 12
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 頂撞
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { fixed: 1, type: bludgeoning } ]
+    hitText: 若{self}在命中前剛直線朝目標移動至少20呎，改為{dice:1d4 bludgeoning}

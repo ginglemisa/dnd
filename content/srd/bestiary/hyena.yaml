@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hyena
+name: 鬣狗
+nameEn: Hyena
+self: 鬣狗
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: "0"
+ac: 11
+initiative: 1
+hp: { average: 5, dice: 1d8+1 }
+speed: { walk: 50 }
+abilities: { str: 11, dex: 13, con: 12, int: 2, wis: 12, cha: 5 }
+skills: { 察覺: 3 }
+senses: { darkvision: 60 }
+passivePerception: 13
+languages: { none: true }
+
+traits:
+  - id: pack-tactics
+    name: 群攻
+    std: pack-tactics
+
+actions:
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 2, reach: 5 }
+    hit: [ { dice: 1d6, type: piercing } ]

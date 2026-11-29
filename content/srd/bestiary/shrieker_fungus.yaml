@@ -1,0 +1,26 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: shrieker_fungus
+name: 尖叫蕈
+nameEn: Shrieker Fungus
+self: 尖叫蕈
+source: srd
+size: medium
+type: plant
+alignment: unaligned
+cr: "0"
+xp: 0
+ac: 5
+initiative: -5
+hp: { average: 13, dice: 3d8 }
+speed: { walk: 5 }
+abilities: { str: 1, dex: 1, con: 10, int: 1, wis: 3, cha: 1 }
+conditionImmunities: [ blinded, charmed, deafened, frightened ]
+senses: { blindsight: 30 }
+passivePerception: 6
+languages: { none: true }
+
+reactions:
+  - id: shriek
+    name: 尖叫
+    trigger: 一個生物或發出明亮光照的光源移動到{self}30呎內
+    response: "{self}發出尖叫，自身300呎內都聽得見，持續1分鐘或直到它死亡為止。"

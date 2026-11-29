@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: riding_horse
+name: 騎乘馬
+nameEn: Riding Horse
+self: 馬
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 11
+initiative: 1
+hp: { average: 13, dice: 2d10+2 }
+speed: { walk: 60 }
+abilities: { str: 16, dex: 13, con: 12, int: 2, wis: 11, cha: 7 }
+passivePerception: 10
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: bludgeoning } ]

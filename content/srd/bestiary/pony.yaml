@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: pony
+name: 小馬
+nameEn: Pony
+self: 小馬
+source: srd
+size: medium
+type: beast
+alignment: unaligned
+cr: 1/8
+ac: 10
+initiative: 0
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 40 }
+abilities: { str: 15, dex: 10, con: 13, int: 2, wis: 11, cha: 7 }
+saves: { str: 4 }
+passivePerception: 10
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d4+2, type: bludgeoning } ]

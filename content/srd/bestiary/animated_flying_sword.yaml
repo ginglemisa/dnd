@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: animated_flying_sword
+name: 活化飛劍
+nameEn: Animated Flying Sword
+self: 活化飛劍
+source: srd
+size: small
+type: construct
+alignment: unaligned
+cr: 1/4
+ac: 17
+initiative: 4
+hp: { average: 14, dice: 4d6 }
+speed: { walk: 5, fly: 50, hover: true }
+abilities: { str: 12, dex: 15, con: 11, int: 1, wis: 5, cha: 1 }
+saves: { dex: 4 }
+damageImmunities: [ poison, psychic ]
+conditionImmunities: [ charmed, deafened, exhaustion, frightened, paralyzed, petrified, poisoned ]
+senses: { blindsight: 60 }
+passivePerception: 7
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 斬擊
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d8+2, type: slashing } ]

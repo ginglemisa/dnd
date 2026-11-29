@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: warhorse
+name: 戰馬
+nameEn: Warhorse
+self: 戰馬
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/2
+ac: 11
+initiative: 1
+hp: { average: 19, dice: 3d10+3 }
+speed: { walk: 60 }
+abilities: { str: 18, dex: 12, con: 13, int: 2, wis: 12, cha: 7 }
+saves: { wis: 3 }
+passivePerception: 11
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 2d4+4, type: bludgeoning } ]
+    text: 若目標是大型或更小的生物，且馬在命中前剛直線朝它移動至少20呎，目標額外受到{dice:2d4 bludgeoning}，並陷入{cond:prone}狀態。

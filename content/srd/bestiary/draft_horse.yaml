@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: draft_horse
+name: 挽馬
+nameEn: Draft Horse
+self: 馬
+source: srd
+size: large
+type: beast
+alignment: unaligned
+cr: 1/4
+ac: 10
+initiative: 0
+hp: { average: 15, dice: 2d10+4 }
+speed: { walk: 40 }
+abilities: { str: 18, dex: 10, con: 15, int: 2, wis: 11, cha: 7 }
+passivePerception: 10
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 蹄擊
+    attack: { kind: melee, bonus: 6, reach: 5 }
+    hit: [ { dice: 1d4+4, type: bludgeoning } ]

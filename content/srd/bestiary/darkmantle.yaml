@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: darkmantle
+name: 暗幔怪
+nameEn: Darkmantle
+self: 暗幔怪
+source: srd
+size: small
+type: aberration
+alignment: unaligned
+cr: 1/2
+ac: 11
+initiative: 3
+hp: { average: 22, dice: 5d6+5 }
+speed: { walk: 10, fly: 30 }
+abilities: { str: 16, dex: 12, con: 13, int: 2, wis: 10, cha: 5 }
+skills: { 隱匿: 3 }
+senses: { blindsight: 60 }
+passivePerception: 10
+languages: { none: true }
+
+actions:
+  - id: attack-0
+    name: 壓碎
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d6+3, type: bludgeoning } ]
+    hitText: 且{self}附著在目標身上
+    text: |-
+      若目標是中型或更小的生物，且{self}這次的攻擊檢定具有優勢，它會罩住目標；它以這種方式附著期間，目標陷入{cond:blinded}狀態，並且正在窒息。
+      附著在目標身上時，{self}只能攻擊該目標，但攻擊檢定具有優勢。它的速度變為0，無法從任何速度加值中獲益，並隨目標移動。
+      一個生物可以執行一個動作，嘗試讓{self}從自己身上脫離，需要成功通過DC 13力量（運動）檢定。{self}可以在自己的回合花費5呎移動力自行脫離。
+  - id: darkness-aura
+    name: 黑暗靈氣
+    uses: { perDay: 1 }
+    text: 魔法黑暗填滿從{self}發出的15呎發散區域。只要{self}維持專注，這個效果就會持續，最長10分鐘。黑暗視覺無法穿透這個區域，任何光線也無法照亮它。
