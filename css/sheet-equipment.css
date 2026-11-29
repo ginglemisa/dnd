@@ -3718,7 +3718,7 @@ button.inventory-arrange-done {
   display: none;
 }
 
-/* Clear sits beside the cart title at text height, away from the corner buttons. */
+/* Cart title row; 「清空購物車」 lives in the footer beside the checkout buttons. */
 .equipment-shop__title-row {
   display: flex;
   flex-wrap: wrap;
@@ -3729,15 +3729,6 @@ button.inventory-arrange-done {
 
 .equipment-shop__title-row h2 {
   margin: 0;
-}
-
-.equipment-shop__title-row .equipment-shop__clear {
-  width: auto;
-  min-height: 0;
-  margin: 0;
-  padding: 0 0.6rem;
-  font-size: var(--fs-sm);
-  line-height: 1;
 }
 
 .equipment-shop {
@@ -4078,6 +4069,22 @@ button.inventory-arrange-done {
 
 .equipment-shop__footer-text:empty {
   flex-basis: 0;
+}
+
+/* Checkout confirmation: the items, then the total and what is left. */
+.app-dialog[data-variant="equipment-shop-confirm"] .equipment-shop__confirm-list {
+  margin: 0 0 0.75rem;
+  padding-inline-start: 1.4em;
+  color: var(--text-body);
+  line-height: 1.6;
+}
+
+.app-dialog[data-variant="equipment-shop-confirm"] .equipment-shop__confirm-summary {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--text);
+  font-weight: 800;
+  white-space: normal;
 }
 
 .equipment-shop__footer-text.is-shortfall {
