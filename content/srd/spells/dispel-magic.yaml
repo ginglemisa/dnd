@@ -11,6 +11,7 @@ range: { feet: 120 }
 components: [ V, S ]
 duration: instantaneous
 upcast: true
+usesSpellcasting: true
 site:
   body: |-
     - 選擇射程內一個生物、物體或魔法效果

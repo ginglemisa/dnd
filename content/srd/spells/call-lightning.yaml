@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 3d10, upcastDice: 1d10, damageType: lightning, autoOnCast: true, context: 施法時召下的閃電；室外風暴額外 1d10 依術文手動處理 }

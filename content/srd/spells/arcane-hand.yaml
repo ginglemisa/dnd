@@ -13,6 +13,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: [ str, dex ]
 site:
   material: 一片蛋殼與一隻手套
   outcomes:

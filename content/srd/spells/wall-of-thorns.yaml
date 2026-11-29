@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: dex
 site:
   material: 一把荊棘
   outcomes:

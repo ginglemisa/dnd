@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V, S ]
 duration: instantaneous
+save: con
 site:
   outcomes:
     - { kind: damage, formula: 7d8+30, damageType: necrotic, autoOnCast: true, context: 豁免依規則處理 }

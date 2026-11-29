@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V ]
 duration: instantaneous
 upcast: true
+save: wis
 site:
   body: |-
     - 對射程內一個你能看見的生物說出一個單字的命令

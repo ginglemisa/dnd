@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { hours: 1 }
 concentration: true
 upcast: true
+usesSpellcasting: true
 site:
   material: 一個刻有龍形圖像、價值至少500 GP的物品
   outcomes:

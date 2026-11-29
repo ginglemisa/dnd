@@ -11,6 +11,7 @@ range: { miles: 500 }
 components: [ V, S, M ]
 duration: { days: 1 }
 concentration: true
+usesSpellcasting: true
 site:
   material: 價值至少5 GP的自身雕像
   body: |-

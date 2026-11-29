@@ -12,6 +12,7 @@ range: self
 components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
+save: cha
 site:
   material: 銀粉與鐵粉
   body: |-

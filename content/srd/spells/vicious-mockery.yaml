@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V ]
 duration: instantaneous
+save: wis
 site:
   outcomes:
     - { kind: damage, formula: 1d6, cantripAt5: 2d6, cantripAt11: 3d6, cantripAt17: 4d6, damageType: psychic, autoOnCast: true, context: 豁免失敗時傷害 }

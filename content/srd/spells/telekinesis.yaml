@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
+save: str
 site:
   body: |-
     - 施法時，對一個你能看見的生物或物體施加意志，產生下列對應效果

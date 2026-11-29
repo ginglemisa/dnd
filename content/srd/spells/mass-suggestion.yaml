@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, M ]
 duration: { hours: 24 }
 upcast: true
+save: wis
 site:
   material: 一條蛇的舌頭
   body: |-

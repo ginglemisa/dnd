@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 3d10, upcastDice: 1d10, damageType: slashing, autoOnCast: false, context: 獸群之後移動至生物附近或生物進入／結束回合時 }

@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S, M ]
 duration: instantaneous
 upcast: true
+save: con
 site:
   material: 一片雲母
   outcomes:

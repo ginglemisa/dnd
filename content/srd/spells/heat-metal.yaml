@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: con
 site:
   material: 一塊鐵和一團火焰
   outcomes:

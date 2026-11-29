@@ -11,6 +11,7 @@ range: self
 components: [ V, S, M ]
 duration: instantaneous
 upcast: true
+save: con
 site:
   material: 一個小型水晶或玻璃錐
   outcomes:

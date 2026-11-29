@@ -10,6 +10,7 @@ castingTime: [ { minutes: 1 } ]
 range: special
 components: [ V, S, M ]
 duration: { hours: 8 }
+save: wis
 site:
   material: 一把沙子
   outcomes:

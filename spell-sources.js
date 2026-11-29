@@ -12,6 +12,8 @@ const SUBCLASS_SPELL_SOURCE = "subclass";
 const CLASS_SPELL_SOURCE = "class";
 const ELDRITCH_INVOCATION_SPELL_SOURCE = "eldritch-invocation";
 const PACT_TOME_SPELL_SOURCE = "pact-tome";
+// 自訂專長、自訂子職能力、自訂種族特質與內容檔專長的給予法術（5b，user-content.js 的 getActiveGrantedSpells）。
+const GRANTED_SPELL_SOURCE = "granted";
 let pactTomeSpellSelection = { cantrips: [], rituals: [] };
 let pactTomeInvocationRemembered = false;
 function restorePactTomeInvocationSelection(data) {
@@ -566,13 +568,49 @@ function spellEntryFromSourceSpec(spec) {
     castMode: spec.castMode || (level === 0 ? "cantrip" : spec.freeUses || !spec.source ? "free-or-slot" : "slot"),
     fixedCastLevel: spec.fixedCastLevel ?? level, ritualAllowed: spec.ritualAllowed ?? (level > 0 && !spec.source),
     selectableSpellClass: spec.selectableSpellClass || "",
-    ...(spec.freeUsesRecover ? { freeUsesRecover: spec.freeUsesRecover } : {})
+    ...(spec.freeUsesRecover ? { freeUsesRecover: spec.freeUsesRecover } : {}),
+    // 這個來源自己的施法屬性（和角色卡不同時跑團另算 DC 與攻擊，tabletop-spells.js 的 getEntryCastNumbers）。
+    ...(spec.castAbility ? { castAbility: spec.castAbility } : {})
   };
 }
 
 function getCurrentSpellSourceSpecs() {
   return [...getMagicInitiateDerivedSpellSpecs(), ...getRacialDerivedSpellSpecs(),
-    ...getClassAlwaysPreparedSpellSpecs(), ...getSubclassDerivedSpellSpecs(), ...getEldritchInvocationDerivedSpellSpecs()];
+    ...getClassAlwaysPreparedSpellSpecs(), ...getSubclassDerivedSpellSpecs(), ...getEldritchInvocationDerivedSpellSpecs(), ...getUserGrantedSpellSpecs()];
+}
+
+// 給予法術（5b）：施放方式 prepared 始終準備（用法術位）、longRest 每長休免費 1 次、proficiency 每長休免費熟練加值次（都也能用法術位）、atWill 隨意施放；戲法照戲法。
+// 來源識別碼是 user-content.js 給的「<作品／能力／特質 ID>-s<n>」（可重複專長第 2 格起接 @2）；不占準備名額。
+const GRANTED_SPELL_KINDS = Object.freeze({
+  feat: { tag: "專長", priority: 40, label: entry => `來源：${entry.name}（專長）` },
+  subclass: { tag: "子職", priority: 30, label: entry => `來源：${entry.name}（${entry.owner}）` },
+  race: { tag: "種族", priority: 20, label: entry => `來源：${entry.name}（${entry.owner}）` }
+});
+function getUserGrantedSpellSpecs() {
+  return (window.UserContent?.getActiveGrantedSpells?.() || []).flatMap(entry => {
+    const spell = SpellCatalog.getSpell(entry.spellId);
+    const kind = GRANTED_SPELL_KINDS[entry.kind];
+    if (!spell || !kind) return [];
+    const ring = spell.level === 0 ? "cantrips" : spell.level;
+    const freeUses = spell.level === 0 ? "" : entry.use === "longRest" ? 1 : entry.use === "proficiency" ? "proficiency" : "";
+    return [{
+      ring,
+      spellId: entry.spellId,
+      key: entry.key,
+      source: GRANTED_SPELL_SOURCE,
+      sourceName: entry.name,
+      sourceLabel: kind.label(entry),
+      sourcePriority: kind.priority,
+      sourceTag: kind.tag,
+      spellClass: entry.classId || "",
+      freeUses,
+      castMode: spell.level === 0 ? "cantrip" : entry.use === "atWill" ? "at-will" : freeUses ? "free-or-slot" : "slot",
+      fixedCastLevel: spell.level,
+      ritualAllowed: spell.level > 0 && entry.use !== "atWill",
+      areaId: getAreaIdForSpellRing(ring),
+      ...(entry.ability ? { castAbility: entry.ability } : {})
+    }];
+  });
 }
 
 function getCurrentSpellSourceEntries() {

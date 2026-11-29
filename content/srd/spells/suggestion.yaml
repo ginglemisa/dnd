@@ -11,6 +11,7 @@ range: { feet: 30 }
 components: [ V, M ]
 duration: { hours: 8 }
 concentration: true
+save: wis
 site:
   material: 一滴蜂蜜
   body: |-

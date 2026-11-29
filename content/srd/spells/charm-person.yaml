@@ -12,6 +12,7 @@ range: { feet: 30 }
 components: [ V, S ]
 duration: { hours: 1 }
 upcast: true
+save: wis
 site:
   body: |-
     - 射程內一個你能看見的人型生物須進行感知豁免；若你或你的盟友正在與它戰鬥，它在此豁免具有優勢

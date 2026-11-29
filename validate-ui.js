@@ -8976,6 +8976,7 @@ async function verifyUserSubclassOptions(browser, url) {
       first: document.querySelector(`#classFeatures section[data-feature-id="${sc}-f1"]`).textContent,
       sources: getActiveEffectSources().filter(entry => entry.source.kind === "subclass").map(entry => [entry.source.id.replace(`${sc}-`, ""), formatEffectSourceLabel(entry.source), entry.effects]),
       issues: UserContent.getSubclassPickIssues().map(issue => issue.message),
+      reminders: getClassFeatureChoiceIssues().map(issue => issue.message),
       saved: collectStateObject().__userContentPicks
     }), sc);
     const first = await sheet();
@@ -8989,6 +8990,7 @@ async function verifyUserSubclassOptions(browser, url) {
     assert.deepEqual(first.sources, [["f1-o2", "鏽紋刻印・寒鏽（子職）", { resistances: ["cold"] }], ["f2-o4", "鏽紋戰技・佯攻（子職）", { advantage: ["運動"] }]],
       "only chosen options grant their effects, labelled with the feature and option names");
     assert.deepEqual(first.issues, ["鏽紋戰技（鏽紋子職）：選項尚未選完（2/3）。", "鏽紋冥想（鏽紋子職）：選項尚未選擇。"], "missing picks are reminded");
+    assert(first.issues.every(message => first.reminders.includes(message)), `subclass pick issues join the sheet reminder list: ${first.reminders.join(" / ")}`);
     // 勾選：單選組只留一個；從清單選 N 項勾滿時其他停用；存回結構化欄位。
     const click = id => page.evaluate(id => { const input = document.getElementById(id); input.checked = !input.checked; input.dispatchEvent(new Event("change")); }, `${sc}-${id}`);
     await click("f1-o3");
@@ -9064,6 +9066,153 @@ async function verifyUserSubclassOptionsShare(browser, url) {
   } finally {
     await context.close();
   }
+}
+
+// ── 給予法術（規劃第 19 節 5b、21.27）：自訂專長、自訂子職能力、自訂種族特質共用；範例一律用自創名稱 ──
+function userGrantedSpellContent() {
+  return { version: 1,
+    feats: [{ id: "user-feat-grants01", name: "林語者", type: "general", repeatable: true, effects: [{ name: "林中低語", text: "你學會迷蹤步與一個一環法術。" }],
+      spellSeq: 3, spells: [{ n: 1, spell: "misty-step", use: "longRest" }, { n: 3, pick: { ring: 1, classes: ["druid", "wizard"], schools: ["enchantment", "divination"] }, use: "proficiency" }],
+      spellAbility: { kind: "choose", from: ["int", "wis", "cha"] } }],
+    subclasses: [{ id: "user-sc-grants01", class: "ranger", name: "林語獵人", shortName: "林語", featureSeq: 1,
+      features: [{ n: 1, level: 3, name: "林語法術", text: "你總是準備這些法術。", spellSeq: 2,
+        spells: [{ n: 1, spell: "speak-with-animals", use: "prepared" }, { n: 2, level: 5, spell: "custom-spell-whisper01", use: "atWill" }] }] }],
+    races: [{ id: "user-race-grants01", name: "林語族", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+      traits: [{ n: 1, level: 1, name: "林語天賦", text: "你會一個德魯伊戲法。", spellSeq: 1, spells: [{ n: 1, pick: { ring: 0, classes: ["druid"] }, use: "prepared" }],
+        spellAbility: { kind: "fixed", ability: "int" } }] }],
+    spells: [{ spellId: "custom-spell-whisper01", nameZh: "林間私語", level: 1, school: "預言", castingTime: "action", castingTimeText: "", ritual: false,
+      rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: false, material: false, materials: "", duration: "instant", durationText: "",
+      concentration: false, description: "和樹說話。", classes: ["druid"] }] };
+}
+
+function userGrantedSpellCharacter(extra = {}) {
+  return { class: "ranger", level: "5", subclass: "user-sc-grants01", race: "user-race-grants01", background: "sage", str: "10", dex: "16", con: "14", int: "16", wis: "12", cha: "16",
+    "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "user-feat-grants01", __userContent: userGrantedSpellContent(), ...extra };
+}
+
+// 資料：格式檢查；角色卡的法術清單（來源識別碼、施放方式、免費次數、施法屬性）、玩家選（專長列下拉、__userContentPicks）、缺項提醒、說明的一行、
+// 「有施法來源」；autosave、JSON、分享都帶玩家選，分享帶上作品指定的自創法術。
+async function verifyUserGrantedSpells(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    assert.deepEqual(await page.evaluate(content => {
+      const accepts = patch => Boolean(UserContent.normalizeLibrary({ ...content, ...patch }));
+      const feat = content.feats[0];
+      const withFeat = change => ({ feats: [{ ...feat, ...change }] });
+      const subclass = content.subclasses[0];
+      const withFeature = change => ({ subclasses: [{ ...subclass, features: [{ ...subclass.features[0], ...change }] }] });
+      return [accepts({}),
+        accepts(withFeat({ spellSeq: 2 })),
+        accepts(withFeat({ spells: [{ n: 1, spell: "misty-step", pick: { ring: 1 }, use: "prepared" }] })),
+        accepts(withFeat({ spells: [{ n: 1, pick: { ring: 0, ritual: true }, use: "prepared" }] })),
+        accepts(withFeat({ spells: [{ n: 1, spell: "misty-step", use: "shortRest" }] })),
+        accepts(withFeat({ spellSeq: 5, spells: [1, 2, 3, 4, 5].map(n => ({ n, spell: "misty-step", use: "prepared" })) })),
+        accepts(withFeat({ spellAbility: { kind: "choose", from: ["cha"] } })),
+        accepts(withFeature({ spells: [{ n: 1, level: 2, spell: "misty-step", use: "prepared" }] })),
+        accepts({ subclasses: [{ ...subclass, featureSeq: 2, features: [...subclass.features, { n: 2, level: 3, name: "", text: "補充。", spellSeq: 1, spells: [{ n: 1, spell: "misty-step", use: "prepared" }] }] }] }),
+        accepts(withFeat({ spells: [{ n: 1, pick: { ring: 1, schools: ["necromancy", "necromancy"] }, use: "prepared" }] })),
+        UserContent.isValidPickState({ __userContentPicks: { "user-race-grants01-t1": { spell1: ["druidcraft"], spellAbility: ["int"] } } }),
+        UserContent.isValidPickState({ __userContentPicks: { "user-race-grants01-t1": { spell1: ["druidcraft", "guidance"] } } }),
+        UserContent.isValidPickState({ __userContentPicks: { "user-race-grants01-t1": { spell0: ["druidcraft"] } } }),
+        UserContent.isValidPickState({ "derived-feat-ranger-level-4-user-pick-spell3-1": "charm-person" }),
+        UserContent.isValidPickState({ "derived-feat-ranger-level-4-user-pick-spell3-2": "charm-person" })];
+    }, userGrantedSpellContent()),
+    [true, false, false, false, false, false, false, false, false, false, true, false, false, true, false],
+    "granted spells: n within spellSeq, a fixed spell or a pick, no ritual cantrips, four uses, at most 4 per feat, 2+ abilities to choose, row levels from the feature level, none on supplements; one pick slot each");
+
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userGrantedSpellCharacter());
+    const sheet = () => page.evaluate(() => ({
+      entries: SpellManagement.getEntries().filter(entry => entry.spellSource === "granted")
+        .map(entry => [entry.spellId, entry.sourceKey, entry.sourceTag, entry.sourceLabel, entry.castMode, entry.freeUses, entry.castAbility || ""])
+        .sort((a, b) => a[1].localeCompare(b[1])),
+      controls: Array.from(document.querySelectorAll("#feats-area [data-user-feat-controls] select"), select => [select.id, select.options.length, select.value]),
+      reminders: getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => /林語/u.test(message)),
+      featLine: Array.from(document.getElementById("derived-feat-ranger-level-4").closest(".form-row").querySelectorAll(".feat-desc-grants"), line => line.textContent),
+      subclassLine: Array.from(document.querySelectorAll('#classFeatures section[data-feature-id="user-sc-grants01-f1"] .user-grant-line'), line => line.textContent),
+      canCast: hasSpellcastingCapability(),
+      abilityHidden: document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1")?.closest("[data-user-feat-line]")?.hidden ?? null,
+      saved: collectStateObject().__userContentPicks || {}
+    }));
+    const first = await sheet();
+    assert.deepEqual(first.entries, [
+      ["misty-step", "user-feat-grants01-s1", "專長", "來源：林語者（專長）", "free-or-slot", 1, ""],
+      ["speak-with-animals", "user-sc-grants01-f1-s1", "子職", "來源：林語法術（林語獵人）", "slot", "", ""],
+      ["custom-spell-whisper01", "user-sc-grants01-f1-s2", "子職", "來源：林語法術（林語獵人）", "at-will", "", ""]],
+    "fixed spells join the spell list with their source key, tag and cast mode; picks wait for the player");
+    assert.deepEqual(first.controls, [["derived-feat-ranger-level-4-user-pick-spellAbility-1", 4, ""], ["derived-feat-ranger-level-4-user-pick-spell3-1", 11, ""]],
+      "the feat row has an ability pick and a spell pick filtered by ring, class list and school (the custom spell included)");
+    // 給的法術（迷蹤步）用不到數字、一環法術還沒選：施法屬性先不出現、不提醒（21.27 補充）。
+    assert.deepEqual([first.reminders, first.abilityHidden], [["４級專長的林語者：一環法術尚未選擇。", "林語天賦（林語族）：戲法尚未選擇。"], true],
+      "unpicked spells are reminded; the ability waits until a spell needs it");
+    assert.deepEqual(first.featLine, ["給予法術：迷蹤步（每長休免費 1 次，也能用法術位）；一環法術 1 個（德魯伊、法師法表；預言、惑控；每長休免費熟練加值次，也能用法術位）。施法屬性：智力、感知、魅力選一"],
+      "the feat box has a granted-spells line");
+    assert.deepEqual(first.subclassLine, ["子職法術：動物交談（始終準備）；林間私語（5 級起；隨意施放）"], "the class page has a subclass-spells line");
+    // 選了：專長列兩個下拉、種族特質的戲法（__userContentPicks）。
+    await page.evaluate(state => applyCharacterWithLibrary(state), userGrantedSpellCharacter({
+      "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha", "derived-feat-ranger-level-4-user-pick-spell3-1": "charm-person",
+      __userContentPicks: { "user-race-grants01-t1": { spell1: ["druidcraft"] } } }));
+    const second = await sheet();
+    assert.deepEqual(second.entries.map(entry => [entry[0], entry[1], entry[4], entry[5], entry[6]]), [
+      ["misty-step", "user-feat-grants01-s1", "free-or-slot", 1, "cha"],
+      ["charm-person", "user-feat-grants01-s3", "free-or-slot", "proficiency", "cha"],
+      ["druidcraft", "user-race-grants01-t1-s1", "cantrip", "", ""],
+      ["speak-with-animals", "user-sc-grants01-f1-s1", "slot", "", ""],
+      ["custom-spell-whisper01", "user-sc-grants01-f1-s2", "at-will", "", ""]],
+    "picked spells join with the picked casting ability when the source needs numbers (人型魅惑術 has a save; 德魯伊伎倆 does not); proficiency-bonus free uses");
+    assert.deepEqual([second.reminders, second.abilityHidden], [[], false], "nothing left to pick; a picked spell with a save shows the ability");
+    // 等級 4：5 級起的那一列不給；分享仍帶上那個指定的自創法術（作品裡的值）。
+    await page.evaluate(() => { document.getElementById("level").value = "4"; document.getElementById("level").dispatchEvent(new Event("change")); saveAllFields(); });
+    const lower = await sheet();
+    assert.deepEqual(lower.entries.map(entry => entry[0]), ["misty-step", "charm-person", "druidcraft", "speak-with-animals"], "a row with a higher level waits for that level");
+    assert.deepEqual(await page.evaluate(() => { const share = collectShareState(); const json = JSON.parse(collectJsonExportText().text);
+      return [share.__userContent.spells.map(spell => spell.spellId), share.__userContentPicks, share["derived-feat-ranger-level-4-user-pick-spell3-1"],
+        json.__userContentPicks, json["derived-feat-ranger-level-4-user-pick-spellAbility-1"]]; }),
+    [["custom-spell-whisper01"], { "user-race-grants01-t1": { spell1: ["druidcraft"] } }, "charm-person", { "user-race-grants01-t1": { spell1: ["druidcraft"] } }, "cha"],
+    "share carries the picks and the custom spell a used work names; JSON carries the picks");
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && window.UserContent?.getState());
+    const restored = await sheet();
+    assert.deepEqual([restored.entries.map(entry => [entry[0], entry[6]]), restored.saved], [[["misty-step", "cha"], ["charm-person", "cha"], ["druidcraft", ""], ["speak-with-animals", ""]],
+      { "user-race-grants01-t1": { spell1: ["druidcraft"] } }], "the autosave restores both kinds of picks");
+    // 「有施法來源」：戰士只有這個專長也算（法術頁的施法屬性出現、須具施法能力的專長可選）。
+    assert.deepEqual(await page.evaluate(content => {
+      applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier", "feat-choice-fighter-level-4": "", __userContent: content });
+      const before = hasSpellcastingCapability();
+      applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier", "feat-choice-fighter-level-4": "user-feat-grants01", __userContent: content });
+      return [before, hasSpellcastingCapability()];
+    }, userGrantedSpellContent()), [false, true], "a feat with granted spells is a spellcasting source");
+    // 只給用不到數字的法術時沒有施法屬性的下拉（舊存檔的值照讀、照存、不提醒）；換成要攻擊的法術就出現。
+    assert.deepEqual(await page.evaluate(content => {
+      const line = () => document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1")?.closest("[data-user-feat-line]");
+      const only = spells => ({ ...content, feats: [{ ...content.feats[0], spellSeq: 1, spells }] });
+      const state = { class: "ranger", level: "5", race: "human", background: "sage", "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "user-feat-grants01",
+        "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" };
+      applyCharacterWithLibrary({ ...state, __userContent: only([{ n: 1, spell: "misty-step", use: "longRest" }]) });
+      const quiet = [line()?.hidden, collectStateObject()["derived-feat-ranger-level-4-user-pick-spellAbility-1"],
+        getClassFeatureChoiceIssues().some(issue => /施法屬性/u.test(issue.message)), SpellManagement.getEntries().find(entry => entry.spellId === "misty-step")?.castAbility || ""];
+      applyCharacterWithLibrary({ ...state, __userContent: only([{ n: 1, spell: "fire-bolt", use: "prepared" }]) });
+      const attack = [line()?.hidden, SpellManagement.getEntries().find(entry => entry.spellId === "fire-bolt")?.castAbility || ""];
+      // 次級幻象：調查檢定對抗你的法術豁免 DC（法術內容檔的 usesSpellcasting）。
+      applyCharacterWithLibrary({ ...state, __userContent: only([{ n: 1, spell: "minor-illusion", use: "prepared" }]) });
+      return [quiet, attack, [line()?.hidden, SpellManagement.getEntries().find(entry => entry.spellId === "minor-illusion")?.castAbility || ""]];
+    }, userGrantedSpellContent()), [[true, "cha", false, ""], [false, "cha"], [false, "cha"]],
+    "spells without numbers hide the ability (the saved value is kept, not reminded, not used); a spell attack or a check against your DC brings it back");
+    // 作品刪掉玩家選的那一列：值留在存檔，沒有下拉、不給、不提醒；選的法術不在清單時標示並提醒。
+    assert.deepEqual(await page.evaluate(content => {
+      const feat = { ...content.feats[0], spells: [content.feats[0].spells[0], { n: 3, pick: { ring: 1, classes: ["cleric"] }, use: "prepared" }] };
+      applyCharacterWithLibrary({ class: "ranger", level: "5", race: "human", background: "sage", "derived-feat-ranger-level-4": "user-feat-grants01",
+        "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha", "derived-feat-ranger-level-4-user-pick-spell3-1": "charm-person", __userContent: { ...content, feats: [feat] } });
+      const select = document.getElementById("derived-feat-ranger-level-4-user-pick-spell3-1");
+      return [select.selectedOptions[0].textContent, SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => entry.spellId),
+        getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => /林語者/u.test(message)), collectStateObject()["derived-feat-ranger-level-4-user-pick-spell3-1"]];
+    }, userGrantedSpellContent()), ["人型魅惑術（已不在清單）", ["misty-step"], ["４級專長的林語者：選的一環法術「人型魅惑術」已不在清單，請重選。"], "charm-person"],
+    "a pick outside the list is kept, marked, not granted and reminded");
+  } finally {
+    await page.close();
+  }
+  console.log("Granted spells: format, spell list entries, feat-row and content picks, reminders, description lines, spellcasting source, autosave/JSON/share passed.");
 }
 
 // 編輯視窗：子職介紹（300 字、不顯示 (i)）；選項清單的單選組與從清單選 N 項（計數、數量照等級表的檢查、選項的給予沒有玩家選），存回內容庫。
@@ -9516,7 +9665,16 @@ async function verifyUserClassOptionEditor(browser, url) {
     await editor.locator("#user-co-name").fill("鏽紋凝視");
     await editor.locator("#user-co-prereq-level").selectOption("5");
     await editor.locator("#user-co-prereq-invocation").selectOption("刃之魔契");
-    await editor.locator("#user-co-spell").selectOption("detect-magic");
+    // 給予法術：「選擇法術」視窗（搜尋、環階篩選、圈選一個），值存在隱藏的 #user-co-spell。
+    await editor.locator("#user-co-spell-choose").click();
+    const chooser = page.locator('.app-dialog[data-variant="spellbook"][aria-hidden="false"]').last();
+    await chooser.waitFor();
+    assert.equal(await chooser.locator("h2").textContent(), "選擇給予的法術");
+    await chooser.locator('input[type="search"]').fill("偵測魔法");
+    await chooser.locator('input[type="radio"][value="detect-magic"]').check();
+    await chooser.getByRole("button", { name: "選定" }).click();
+    await page.waitForFunction(() => document.getElementById("user-co-spell")?.value === "detect-magic");
+    assert.equal(await editor.locator(".user-content-spell-picked__name").textContent(), "偵測魔法", "the picked spell shows by name");
     await editor.locator("#user-co-spell-use-once").check();
     await editor.locator('select[id="user-co-grant-add"]').selectOption("resistances");
     assert.deepEqual(await editor.locator(".user-content-grants").evaluate(box => [Array.from(box.querySelectorAll(".user-content-grant .user-content-line"), line => line.hidden ? "" : line.querySelector(".user-content-line__label").textContent).filter(Boolean),
@@ -9552,6 +9710,218 @@ async function verifyUserClassOptionEditor(browser, url) {
   } finally {
     await page.close();
   }
+}
+
+// 異獸之友（5b，規劃 21.27 第 14～22 項）：內容檔專長的給予法術（動物交談、施法屬性玩家選）、專長列的「異獸夥伴」區塊與挑選視窗、
+// 資料卡（表頭「屬性值」）、超過 CR 上限與找不到的生物（保留並提醒）、解除；beastCompanion 經 autosave、JSON、分享（只在有這個專長時帶），PDF 第三行，跑團「指揮夥伴」。
+async function verifyBeastFriend(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const base = { class: "ranger", level: "13", race: "human", background: "sage", wis: "14", cha: "16", "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "異獸之友" };
+  const block = () => page.evaluate(() => {
+    const node = document.querySelector("#feats-area [data-beast-companion]");
+    return node ? { current: node.querySelector(".beast-companion__current").innerText.replace(/\s+/gu, " ").trim(), warn: node.querySelector(".beast-companion__warn")?.textContent || "",
+      condition: node.querySelector(".beast-companion__condition").textContent, buttons: Array.from(node.querySelectorAll("button.beast-companion__button"), button => button.textContent) } : null;
+  });
+  const issues = () => page.evaluate(() => getClassFeatureChoiceIssues().map(issue => issue.message).filter(message => /夥伴|施法屬性/u.test(message)));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.BestiaryCatalog);
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, base);
+    assert.deepEqual(await page.evaluate(() => [featRules["異獸之友"].source, featRules["異獸之友"].spells, featRules["異獸之友"].spellAbility,
+      SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => [entry.spellId, entry.sourceKey, entry.castMode, entry.castAbility || ""]),
+      Array.from(document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").options, option => option.textContent)]),
+    ["extended", [{ n: 1, spell: "speak-with-animals", use: "atWill" }], { kind: "choose", from: ["wis", "cha"] }, [["speak-with-animals", "異獸之友-s1", "at-will", ""]],
+      ["請選擇", "感知", "魅力"]], "the content feat grants speak with animals at will (the ability pick stays in the row for old saves)");
+    // 動物交談用不到豁免 DC 與法術攻擊：施法屬性不出現、不提醒（21.27 補充）。
+    assert.equal(await page.evaluate(() => document.getElementById("derived-feat-ranger-level-4-user-pick-spellAbility-1").closest("[data-user-feat-line]").hidden), true,
+      "speak with animals needs no numbers, so there is no ability menu");
+    assert.deepEqual([await block(), await issues()], [{ current: "目前夥伴： 還沒有 挑選夥伴", warn: "", buttons: ["挑選夥伴"],
+      condition: "從智力 4 以下、不是邪惡、不是集群、CR 1 以下的生物挑一隻（角色 13 級）。是否適合、是不是召喚出來的生物由 DM 決定；部分生物的能力特別強（例如雞蛇獸的石化、鏽蝕怪破壞裝備），選擇前請先跟 DM 確認。" },
+      []], "the companion block sits in the feat box; no companion is not a reminder");
+    // 挑選：只列符合條件的（智力、陣營、集群、CR），點名字展開資料卡（表頭「屬性值」），「選擇」寫進 beastCompanion。
+    await page.locator("#feats-area [data-beast-companion-pick]").click();
+    const picker = page.locator('.app-dialog[data-variant="beast-companion-picker"]');
+    await picker.waitFor();
+    const listed = await picker.evaluate(dialog => Array.from(dialog.querySelectorAll(".beast-companion-picker__row"), row => row.dataset.creatureId));
+    assert.deepEqual(await page.evaluate(ids => {
+      const rows = BestiaryCatalog.list().filter(row => ids.includes(row.id));
+      const value = cr => cr.includes("/") ? Number(cr.split("/")[0]) / Number(cr.split("/")[1]) : Number(cr);
+      return [rows.length === ids.length, rows.every(row => row.int <= 4 && !row.swarm && !/evil/u.test(row.alignment) && value(row.cr) <= 1), ids.includes("giant_spider"), ids.includes("wolf")];
+    }, listed), [true, true, true, true], "the picker lists only creatures that fit, up to CR 1 at level 13");
+    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .beast-companion__name').click();
+    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .monster-srd__abilities').waitFor();
+    assert.deepEqual(await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] .monster-srd__abilities thead th').allTextContents(), ["", "屬性值", "調整值", "豁免"],
+      "the stat card heads the score column with 屬性值");
+    await picker.locator('.beast-companion-picker__row[data-creature-id="giant_spider"] button.beast-companion__button').click();
+    await page.waitForFunction(() => document.getElementById("beastCompanion").value === "giant_spider");
+    assert.deepEqual((await block()).current, "目前夥伴： 巨蜘蛛 CR 1・大型野獸 換一隻 解除", "the chosen companion shows with its CR, size and type");
+    // 等級 5：上限 CR 1/4，保留並標示、提醒。
+    await page.evaluate(() => { const level = document.getElementById("level"); level.value = "5"; level.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.deepEqual([(await block()).warn, await issues()], ["⚠ 巨蜘蛛是 CR 1，超過目前上限 CR 1/4（13 級起才能選）。照專長規則羈絆已結束：請改選，或和 DM 確認。",
+      ["異獸之友：夥伴巨蜘蛛是 CR 1，超過目前上限 CR 1/4，請改選或和 DM 確認。"]], "a companion over the cap is kept, marked and reminded");
+    await page.locator("#feats-area [data-beast-companion-pick]").click();
+    await picker.waitFor();
+    assert.deepEqual(await picker.evaluate(dialog => [Array.from(dialog.querySelectorAll(".beast-companion-picker__group"), group => group.textContent).pop(),
+      dialog.querySelector('.beast-companion-picker__row[data-creature-id="giant_spider"] button.beast-companion__button').disabled,
+      dialog.querySelector('.beast-companion-picker__row[data-creature-id="giant_spider"] .beast-companion-picker__meta').textContent]),
+    ["目前的夥伴（超過上限）", true, "CR 1・大型野獸13 級起"], "the over-cap companion is listed last and cannot be picked");
+    await picker.locator('.beast-companion-picker__row[data-creature-id="wolf"] button.beast-companion__button').click();
+    await page.waitForFunction(() => document.getElementById("beastCompanion").value === "wolf");
+    // 找不到的生物（之後的自訂生物、資料不在這個網站）：保留原值並標示。
+    await page.evaluate(state => applyStateObject({ ...state, level: "13", beastCompanion: "user-creature-a1b2c3d4", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
+    assert.deepEqual([(await block()).current, (await block()).warn, await issues(), await page.evaluate(() => collectStateObject().beastCompanion)],
+      ["目前夥伴： 找不到的生物 換一隻 解除", "⚠ 這隻夥伴的資料不在網站的怪物資料裡（可能是之後才有的自訂生物），已保留選擇；要改的話按「換一隻」或「解除」。",
+        ["異獸之友：找不到夥伴的資料，已保留選擇；請換一隻或解除。"], "user-creature-a1b2c3d4"], "a creature ID the data does not have is kept and marked");
+    await page.locator("#feats-area [data-beast-companion-clear]").click();
+    assert.deepEqual([await page.evaluate(() => document.getElementById("beastCompanion").value), (await block()).current], ["", "目前夥伴： 還沒有 挑選夥伴"], "解除 clears the companion");
+    // 存檔：autosave、JSON、分享（只在有異獸之友時帶）；拿掉專長時值保留。
+    await page.evaluate(state => { applyStateObject({ ...state, beastCompanion: "wolf", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }); saveAllFields(); }, base);
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && document.getElementById("beastCompanion").value && window.SpellManagement?.getEntries);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("beastCompanion").value, JSON.parse(collectJsonExportText().text).beastCompanion, collectShareState().beastCompanion,
+      SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => entry.castAbility || ""),
+      JSON.parse(collectJsonExportText().text)["derived-feat-ranger-level-4-user-pick-spellAbility-1"]]), ["wolf", "wolf", "wolf", [""], "cha"],
+    "autosave, JSON and share carry the companion; an old ability value is kept but not used");
+    assert.deepEqual(await page.evaluate(() => {
+      const select = document.getElementById("derived-feat-ranger-level-4");
+      select.value = "";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return [collectStateObject().beastCompanion, Object.hasOwn(collectShareState(), "beastCompanion"), Boolean(document.querySelector("#feats-area [data-beast-companion]"))];
+    }), ["wolf", false, false], "removing the feat keeps the value but leaves it out of share links");
+    // 同一頁換成沒有這個欄位的資料（舊資料、分享省略）：清成空的，不留著上一個角色的夥伴。
+    assert.deepEqual(await page.evaluate(state => { applyStateObject(state); return [document.getElementById("beastCompanion").value, Object.hasOwn(collectShareState(), "beastCompanion")]; }, base),
+      ["", false], "data without beastCompanion clears the field instead of keeping the previous character's companion");
+    await page.evaluate(state => applyStateObject({ ...state, beastCompanion: "wolf", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
+    // PDF：專長欄第三行「夥伴:狼」。
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert(await page.evaluate(() => Object.values(buildPdfFieldPayload(collectStateObject())).some(value => typeof value === "string" && /異獸之友\(通用\)[\s\S]*隨意動物交談[\s\S]*夥伴:狼/u.test(value))),
+      "the PDF feat lines end with the companion");
+    // 跑團：附贈「指揮夥伴（專長）」的說明下面是夥伴與資料卡；技能頁的提示。
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    await page.click("#tabletop-action-tab-bonus");
+    await page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-feat-beast-friend"]').click();
+    const description = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
+    await description.locator("[data-beast-companion-tabletop] .monster-srd__abilities").waitFor();
+    assert.equal(await description.locator("[data-beast-companion-tabletop] .beast-companion__current strong").textContent(), "夥伴：狼", "the command button shows the companion card");
+    await page.evaluate(() => TabletopMode.setPanel("skills"));
+    assert.match(await page.locator("#tabletop-mode").innerText(), /野性親和[\s\S]{0,4}馴獸檢定可以用魅力取代感知/u, "the skills tab hints that Animal Handling may use charisma");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    // 分享頁：區塊照樣顯示，沒有「換一隻」「解除」。
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    await page.waitForFunction(() => document.querySelector("#feats-area [data-beast-companion]"));
+    assert.deepEqual(await block().then(value => [value.current, value.buttons]), ["目前夥伴： 狼 CR 1/4・中型野獸", []], "the share page shows the companion without change buttons");
+  } finally {
+    await context.close();
+  }
+  console.log("Beast friend: content-feat spell and ability pick, companion block, picker, over-cap and missing creatures, autosave/JSON/share, PDF and tabletop passed.");
+}
+
+// 編輯視窗的「給予法術」（5b）：一列一個法術（取得、指定或玩家選、篩選、施放）、「選擇法術」視窗（搜尋、環階篩選、圈選）、施法屬性、上限、錯誤，
+// 存回內容庫；子職能力的同一塊叫「子職法術」（預設角色卡的施法屬性、始終準備，取得等級不能早於能力）；窄螢幕不出現橫向捲動、刪除鈕是小的。
+async function verifyUserGrantedSpellEditor(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const box = editor.locator(".user-content-spell-grants");
+  const rows = box.locator(".user-content-spell-row");
+  const messageOf = locator => locator.evaluate(element => {
+    const id = (element.getAttribute("aria-describedby") || "").split(" ").find(item => item.endsWith("-message"));
+    const message = id ? document.getElementById(id) : null;
+    return message && !message.hidden ? message.textContent : "";
+  });
+  const chooseSpell = async (row, search, spellId) => {
+    await row.locator(".user-content-spell-picked__change").first().click();
+    const chooser = page.locator('.app-dialog[data-variant="spellbook"][aria-hidden="false"]').last();
+    await chooser.waitFor();
+    await chooser.locator('input[type="search"]').fill(search);
+    await chooser.locator(`input[type="radio"][value="${spellId}"]`).check();
+    await chooser.getByRole("button", { name: "選定" }).click();
+    await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="spellbook"][aria-hidden="false"]').length === 0);
+  };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.Spellbook?.openSpellChooser);
+    await page.evaluate(() => applyStateObject({ class: "ranger", level: "5", race: "human", background: "sage" }));
+    await page.evaluate(() => { void UserContent.openFeatEditor(); });
+    await editor.waitFor();
+    await page.fill("#user-feat-name", "林語者");
+    await editor.locator(".user-content-item input").first().fill("林中低語");
+    await editor.locator(".user-content-item textarea").first().fill("你學會迷蹤步與一個一環法術。");
+    assert.deepEqual(await box.evaluate(node => [node.querySelector("legend").textContent, node.querySelector(":scope > .user-content-note").textContent,
+      node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
+      node.previousElementSibling.classList.contains("user-content-grants")]),
+    ["給予法術（選填）", "法術會列在法術頁，標示「林語者（專長）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色卡的專長欄位挑選，自創法術也能選。",
+      "＋新增法術（0／4）", true, true], "the box sits under the grants, names the feat in its note, and hides the ability line until a spell is added");
+    await box.locator(".user-content-spell-grants__add").click();
+    // 沒選法術就存：錯誤寫在「選擇法術」按鈕下方。
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.equal(await messageOf(rows.nth(0).locator(".user-content-spell-picked__change")), "請選一個法術，或改成「玩家選」。", "a fixed row needs a spell");
+    await chooseSpell(rows.nth(0), "迷蹤", "misty-step");
+    assert.deepEqual(await rows.nth(0).evaluate(row => [row.querySelector(".user-content-spell-picked__name").textContent, row.querySelector(".user-content-spell-picked__ring").textContent,
+      row.querySelector(".user-content-spell-picked__change").textContent, row.querySelector('select[id$="-use"]').value]),
+    ["迷蹤步", "二環", "更換", "longRest"], "the chooser fills the spell; a feat row defaults to once per long rest");
+    // 玩家選：環階、法表（勾德魯伊就取消「任何」）、學派、施放。
+    await box.locator(".user-content-spell-grants__add").click();
+    const second = rows.nth(1);
+    await second.locator('input[type="radio"][value="pick"]').check();
+    await second.locator('select[id$="-ring"]').selectOption("1");
+    await second.locator('input[id$="-classes-druid"]').check();
+    await second.locator('input[id$="-classes-wizard"]').check();
+    await second.locator('input[id$="-schools-enchantment"]').check();
+    await second.locator('select[id$="-use"]').selectOption("proficiency");
+    assert.equal(await second.locator('input[id$="-classes-any"]').isChecked(), false, "picking a class list clears 任何");
+    // 戲法：沒有「施放」與「儀式」。
+    await box.locator(".user-content-spell-grants__add").click();
+    const third = rows.nth(2);
+    await third.locator('input[type="radio"][value="pick"]').check();
+    await third.locator('select[id$="-ring"]').selectOption("0");
+    assert.deepEqual(await third.evaluate(row => Array.from(row.querySelectorAll(":scope > .user-content-line"), line => [line.querySelector(".user-content-line__label").textContent, line.hidden])),
+      [["取得", false], ["法術", false], ["環階", false], ["法表", false], ["學派", false], ["儀式", true], ["施放", true]], "a cantrip pick hides the use and ritual lines");
+    await third.locator(".user-content-spell-row__remove").click();
+    assert.deepEqual(await box.evaluate(node => [node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
+      Array.from(node.querySelectorAll(':scope > .user-content-line input[id$="-spell-ability-choose"], :scope > .user-content-line input[id*="-spell-ability-from-"]:checked'), input => input.value)]),
+    ["＋新增法術（2／4）", false, ["choose", "int", "wis", "cha"]], "the ability line defaults to a choice of intelligence, wisdom and charisma");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    const saved = await page.evaluate(() => UserContent.getFeats()[0]);
+    assert.deepEqual([saved.spells, saved.spellSeq, saved.spellAbility], [[{ n: 1, spell: "misty-step", use: "longRest" },
+      { n: 2, pick: { ring: 1, classes: ["druid", "wizard"], schools: ["enchantment"] }, use: "proficiency" }], 3, { kind: "choose", from: ["int", "wis", "cha"] }],
+    "the editor saves the rows (numbers never reused), the pick filters and the ability");
+    // 窄螢幕：沒有橫向捲動、刪除鈕是小的。
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.evaluate(id => { void UserContent.openFeatEditor(id); }, saved.id);
+    await editor.waitFor();
+    await rows.nth(0).scrollIntoViewIfNeeded();
+    assert.deepEqual(await editor.evaluate(dialog => {
+      const body = dialog.querySelector(".app-dialog__body");
+      const remove = dialog.querySelector(".user-content-spell-row__remove").getBoundingClientRect();
+      return [body.scrollWidth <= body.clientWidth + 1, remove.height <= 34, remove.width < 80];
+    }), [true, true, true], "no sideways scrolling on a phone; the delete button is small");
+    await editor.getByRole("button", { name: "取消" }).click();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // 子職：同一塊叫「子職法術」，預設角色卡的施法屬性；取得等級早於能力時擋下。
+    await page.evaluate(content => UserContent.replaceLibrary(content), userGrantedSpellContent());
+    await page.evaluate(() => { void UserContent.openSubclassEditor("user-sc-grants01"); });
+    const subclassEditor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
+    await subclassEditor.waitFor();
+    const subclassBox = subclassEditor.locator(".user-content-spell-grants");
+    assert.deepEqual(await subclassBox.evaluate(node => [node.querySelector("legend").textContent, node.querySelector('input[id$="-spell-ability-sheet"]').checked,
+      node.querySelector('input[id$="-spell-ability-sheet"]').closest("label").textContent, node.querySelectorAll(".user-content-spell-row").length,
+      node.querySelector(".user-content-spell-row:nth-child(2) select[id$=\"-level\"]").value]),
+    ["子職法術（選填）", true, "角色卡的施法屬性（職業）", 2, "5"], "the subclass box uses the sheet ability and keeps the row levels");
+    await subclassEditor.locator(".user-subclass-feature").first().evaluate(details => { details.open = true; });
+    await subclassBox.locator(".user-content-spell-row").nth(1).locator('select[id$="-level"]').selectOption("2");
+    await subclassEditor.locator(".app-dialog__button--primary").click();
+    assert.equal(await messageOf(subclassBox.locator(".user-content-spell-row").nth(1).locator('select[id$="-level"]')), "取得等級不能早於這一項的等級（3 級）。",
+      "a row cannot come before the feature");
+    await subclassEditor.getByRole("button", { name: "取消" }).click();
+  } finally {
+    await page.close();
+  }
+  console.log("Granted spell editor: rows, the spell chooser, picks, ability, limits, errors, subclass defaults and phone layout passed.");
 }
 
 // ── 自訂子職的等級表、次數資源與跑團按鈕（規劃第 19 節 4b、21.18）：範例一律用自創名稱 ──
@@ -12641,7 +13011,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
@@ -12668,6 +13038,7 @@ async function main() {
       await verifyUserSubclassResourceEditor(browser, url);
       await verifyUserSubclassOptionEditor(browser, url);
       await verifyUserClassOptionEditor(browser, url);
+      await verifyUserGrantedSpellEditor(browser, url);
       await verifyUserClassOptionCardLayout(browser, url);
       await verifyCharacterFeatures(browser, url);
       await verifyClassSrdVersion(browser, url);

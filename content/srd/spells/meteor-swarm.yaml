@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { miles: 1 }
 components: [ V, S ]
 duration: instantaneous
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 20d6, damageType: fire, autoOnCast: true, context: 區域火焰傷害擲一次；豁免依規則處理 }

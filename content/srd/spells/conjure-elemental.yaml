@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 8d8, upcastDice: 1d8, damageTypes: [ lightning, thunder, fire, cold ], autoOnCast: false, context: 生物進入靈體空間或在5呎內開始回合、豁免失敗時 }

@@ -12,6 +12,7 @@ components: [ V ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: str
 site:
   trigger: 在你以武器命中一個生物後立即施放
   outcomes:

@@ -1468,7 +1468,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
    放不下才整塊換到下一行（標籤和它的下拉不拆開；一項比整行還寬時只有它的下拉在塊內換行）；下拉是和文字差不多高的小型原生 select。
    提醒（.user-feat-controls__warn）放在整排下面、橫跨整行。桌機與手機相同；觸控裝置的下拉略高，仍點得到。 */
 .user-feat-controls {
-  --user-feat-control-height: 1.85rem;
+  --user-feat-control-height: 2rem;
   display: flex;
   flex: 1 0 100%;
   flex-wrap: wrap;
@@ -1482,7 +1482,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
 
 @media (pointer: coarse) {
   .user-feat-controls {
-    --user-feat-control-height: 2.1rem;
+    --user-feat-control-height: 2.25rem;
   }
 }
 
@@ -1492,10 +1492,10 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   display: none;
 }
 
-/* 一項一塊：標籤不換行，下拉接在標籤右邊。 */
+/* 一項一塊：標籤不換行，下拉接在標籤右邊；標籤、下拉與「查看」同一高度、垂直置中（5b）。 */
 .user-feat-line {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 0.4rem;
   max-width: 100%;
   min-width: 0;
@@ -1503,6 +1503,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
 
 .user-feat-line__label {
   flex: none;
+  align-self: flex-start;
   padding-top: calc((var(--user-feat-control-height) - 1.4em) / 2);
   font-size: var(--fs-sm);
   font-weight: 700;
@@ -1550,6 +1551,39 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   font-size: max(var(--ios-control-font-floor), var(--fs-sm));
   font-weight: 600;
   line-height: 1.2;
+}
+
+/* 給予法術玩家選的「查看」（5b）：和下拉同高、同字級。 */
+.user-feat-line__body > .feat-choice-view {
+  box-sizing: border-box;
+  flex: none;
+  height: var(--user-feat-control-height);
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.7rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* 窄螢幕：每一項一行，標籤固定寬，只有一個下拉時撐滿，「查看」接在同一行右邊。 */
+@media (max-width: 600px) {
+  .user-feat-line {
+    display: grid;
+    flex: 1 0 100%;
+    grid-template-columns: 5.2em minmax(0, 1fr);
+    gap: 0.4rem;
+  }
+
+  .user-feat-line__label {
+    white-space: normal;
+  }
+
+  .user-feat-line__body > select:only-of-type {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+  }
 }
 
 .feat-row-head > select { flex: 1 1 0; min-width: 0; width: 0; margin: 0; }
@@ -2044,3 +2078,170 @@ button.spell-picked-jump:active {
   cursor: default;
 }
 
+
+/* ── 異獸之友的「異獸夥伴」區塊（5b，feat-ui.js）：專長方框裡、玩家選的下拉下面；跑團「指揮夥伴」的說明下面也用同一套 ── */
+.beast-companion {
+  margin-top: 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  font-size: var(--fs-sm);
+}
+
+.beast-companion__title {
+  margin: 0 0 0.3rem;
+  color: var(--accent-strong);
+  font-size: var(--fs-sm);
+}
+
+.beast-companion p {
+  margin: 0.25rem 0;
+}
+
+.beast-companion__current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.6rem;
+  margin: 0.45rem 0;
+}
+
+.beast-companion__meta {
+  color: var(--text-muted);
+}
+
+/* 夥伴名字：文字樣式的按鈕，點了在原地展開資料卡。 */
+.beast-companion .beast-companion__name {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.beast-companion .beast-companion__button {
+  width: auto;
+  height: 2rem;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0 0.8rem;
+  font-size: var(--fs-sm);
+}
+
+.beast-companion__warn {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--warning);
+  border-radius: var(--radius-md);
+  color: var(--text);
+}
+
+.beast-companion__card {
+  margin: 0.4rem 0 0.2rem;
+  padding: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.beast-companion__card[hidden] {
+  display: none;
+}
+
+.beast-companion__rules {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+
+/* 挑選異獸夥伴視窗：符合幾隻、搜尋、條件說明，依 CR 分組的清單（一列：名稱＋英文名、體型類型、選擇）。 */
+.beast-companion-picker {
+  display: grid;
+  gap: 0.45rem;
+  font-size: var(--fs-sm);
+}
+
+.beast-companion-picker > p {
+  margin: 0;
+}
+
+.beast-companion-picker__count {
+  color: var(--text-muted);
+}
+
+.beast-companion-picker__banner {
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.beast-companion-picker__group {
+  margin-top: 0.4rem;
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.beast-companion-picker__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 0.2rem 0.5rem;
+  align-items: center;
+  padding: 0.35rem 0.2rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.beast-companion-picker__row.is-current {
+  background: var(--surface-soft);
+}
+
+.beast-companion-picker__names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.beast-companion-picker__names small {
+  color: var(--text-muted);
+}
+
+.beast-companion-picker__meta {
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.beast-companion-picker .beast-companion__name {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+
+.beast-companion-picker .beast-companion__button {
+  width: auto;
+  height: 2rem;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0 0.8rem;
+}
+
+.beast-companion-picker__card {
+  grid-column: 1 / -1;
+}

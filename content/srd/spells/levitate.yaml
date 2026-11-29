@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
+save: con
 site:
   material: 一個金屬彈簧
   body: |-

@@ -11,6 +11,7 @@ range: { miles: 1 }
 components: [ V, S ]
 duration: { rounds: 6 }
 concentration: true
+save: str
 site:
   outcomes:
     - { kind: damage, formula: 6d10, damageType: bludgeoning, autoOnCast: true, context: 水牆出現時的區域傷害擲一次；豁免依規則處理 }

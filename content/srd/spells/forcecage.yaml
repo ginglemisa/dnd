@@ -11,6 +11,7 @@ range: { feet: 100 }
 components: [ V, S, M ]
 duration: { hours: 1 }
 concentration: true
+save: cha
 site:
   material: 價值至少1,500 GP的紅寶石粉末（施法時消耗）
   body: |-

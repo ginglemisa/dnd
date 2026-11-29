@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 60 }
 components: [ V, S ]
 duration: { minutes: 10 }
+save: cha
 site:
   body: |-
     - 以射程內一點為中心，創造半徑15呎、防範欺瞞的魔法球形區域

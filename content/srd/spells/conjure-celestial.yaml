@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+save: dex
 site:
   outcomes:
     - { kind: healing, formula: 4d12, abilityModifier: spellcasting, upcastDice: 1d12, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 治療之光；之後以光芒照耀生物時另擲；不直接修改角色 HP }

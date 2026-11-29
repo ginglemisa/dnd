@@ -74,6 +74,14 @@ function checkFeat(feat, errors) {
       errors.push(`${where}：skillChoice 的 expertiseIfProficient 只能用在 count 為 1、from 是技能清單時，且不可與 orTool 並用`);
     }
   }
+  // 給予法術的施法屬性：fixed 要寫 ability、choose 要寫 from（不能兩個都寫），而且要有 spells。
+  const spellAbility = feat.spellAbility;
+  if (spellAbility) {
+    if (!feat.spells) errors.push(`${where}：spellAbility 要和 spells 一起寫`);
+    if (spellAbility.kind === "fixed" ? !spellAbility.ability || spellAbility.from : spellAbility.kind === "choose" ? !spellAbility.from || spellAbility.ability : spellAbility.ability || spellAbility.from) {
+      errors.push(`${where}：spellAbility 的 kind 是 fixed 時只寫 ability、choose 時只寫 from、sheet 時都不寫`);
+    }
+  }
   if (feat.grants?.movement?.hover && feat.grants.movement.fly === undefined) errors.push(`${where}：grants.movement 的 hover 要和 fly 一起寫`);
   if (feat.grants?.meleeThrown && feat.grants.meleeThrown[1] < feat.grants.meleeThrown[0]) errors.push(`${where}：grants.meleeThrown 的遠射程不能比一般射程短`);
   // 指定武器寫武器名稱（weapons.yaml，含特殊武器）。

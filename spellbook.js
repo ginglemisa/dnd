@@ -324,8 +324,10 @@
 
   // The book and preparation manager share the same compact picker. No full
   // spell text or per-row spell/class menus are created until a reader opens.
+  // single：一次選一個（選擇法術視窗，openSpellChooser）：圈選、沒有「只看已選」。
   function createSpellPicker(options) {
     const prepared = options.mode === "prepared";
+    const single = options.single === true;
     const body = node("div", "spellbook-manager");
     const toolbar = node("div", "spellbook-toolbar spell-picker-toolbar");
     const search = node("input");
@@ -364,11 +366,13 @@
     }
     const selectedOnly = node("button", "spell-picker-selected-toggle", "只看已選");
     selectedOnly.type = "button";
+    selectedOnly.hidden = single;
     selectedOnly.dataset.stateTransient = "true";
     selectedOnly.setAttribute("aria-pressed", "false");
     const searchField = node("div", "spell-picker-search-field");
     searchField.append(search, clear);
-    toolbar.append(searchField, filter, selectedOnly);
+    toolbar.append(searchField, filter, ...(single ? [] : [selectedOnly]));
+    if (options.initialRing !== undefined && Array.from(filter.options).some(option => option.value === String(options.initialRing))) filter.value = String(options.initialRing);
     body.appendChild(toolbar);
     const count = node("p", "spell-picker-count spell-note-muted");
     count.setAttribute("role", "status");
@@ -427,7 +431,8 @@
         row.classList.toggle("is-unavailable", Boolean(state.unavailable));
         const label = node("label", "spell-picker-check");
         const input = node("input");
-        input.type = "checkbox";
+        input.type = single ? "radio" : "checkbox";
+        if (single) input.name = "spell-chooser-choice";
         input.value = spell.spellId;
         input.checked = Boolean(state.checked);
         input.disabled = Boolean(state.disabled);
@@ -438,7 +443,7 @@
           options.onToggle(spell, input.checked);
           options.onChange?.();
           draw();
-          const checks = Array.from(list.querySelectorAll('input[type="checkbox"]'));
+          const checks = Array.from(list.querySelectorAll('input[type="checkbox"], input[type="radio"]'));
           (checks.find(element => element.value === spell.spellId) || checks.find(element => !element.disabled) || selectedOnly)
             .focus({ preventScroll: true });
         });
@@ -470,6 +475,25 @@
     more.addEventListener("click", () => { visibleCount += batchSize; draw(); });
     draw();
     return { body, toolbar, redraw: draw };
+  }
+
+  /**
+   * 選擇法術視窗（自訂內容編輯視窗的「指定法術」、自訂魔能祈喚的給予法術）：搜尋名稱、環階篩選、清單圈選一個，按「選定」。
+   * spells 省略時是全部角色可用的法術（含自創法術，排在同一環最後）；回傳選的法術 ID，取消時 null。
+   */
+  async function openSpellChooser({ title = "選擇法術", value = "", spells = null, trigger = null } = {}) {
+    let selected = value || "";
+    const candidates = spells || catalog().getAllSpells();
+    const rings = [...new Set(candidates.map(spell => spell.level))].filter(level => level >= 0 && level < levels.length).sort((a, b) => a - b);
+    const current = catalog().getSpell(selected);
+    const picker = createSpellPicker({ mode: "prepared", single: true, getSpells: () => candidates, getRings: () => rings,
+      initialRing: current && rings.includes(current.level) ? current.level : undefined,
+      getState: spell => ({ checked: spell.spellId === selected }),
+      onToggle: (spell, checked) => { if (checked) selected = spell.spellId; } });
+    picker.body.appendChild(node("p", "spell-note-muted", "點名稱看法術說明；圈選一個後按「選定」。自創法術排在同一環最後。"));
+    const decision = await globalScope.AppDialog.showContent({ title, content: picker.body, variant: "spellbook",
+      confirmLabel: "選定", cancelLabel: "取消", trigger, allowNested: true });
+    return decision && selected ? selected : null;
   }
 
   // Shows only the current class table from the rendered class page, with the
@@ -939,6 +963,6 @@
   }
 
   globalScope.Spellbook = Object.freeze({ getState, setState, addWizardSpell, removeSpell, canWriteSpell, restoreState, render, getRitualEntries,
-    openTomeSelection, openReadOnly, openPreparedManager, getPreparedRingLabel: preparedRingLabel });
+    openTomeSelection, openReadOnly, openPreparedManager, openSpellChooser, getPreparedRingLabel: preparedRingLabel });
   document.addEventListener("DOMContentLoaded", init);
 })(window);

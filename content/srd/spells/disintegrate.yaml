@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S, M ]
 duration: instantaneous
 upcast: true
+save: dex
 site:
   material: 一塊磁石與塵土
   outcomes:

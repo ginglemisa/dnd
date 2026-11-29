@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: wis
 site:
   material: 一個水果小餡餅和一片羽毛
   body: |-

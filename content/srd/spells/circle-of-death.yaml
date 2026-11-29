@@ -11,6 +11,7 @@ range: { feet: 150 }
 components: [ V, S, M ]
 duration: instantaneous
 upcast: true
+save: con
 site:
   material: 價值至少500 GP的黑珍珠壓碎後的粉末
   outcomes:

@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 30 }
 components: [ V, S ]
 duration: { hours: 8 }
+save: cha
 site:
   body: |-
     - 為每個你選擇且你能看見的生物賦予幻象外貌；不情願的目標可以進行魅力豁免，成功時不受此法術影響

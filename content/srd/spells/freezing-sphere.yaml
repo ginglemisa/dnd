@@ -11,6 +11,7 @@ range: { feet: 300 }
 components: [ V, S, M ]
 duration: instantaneous
 upcast: true
+save: con
 site:
   material: 一個微型水晶球
   outcomes:

@@ -96,13 +96,16 @@
     const list = element("ul", "tabletop-custom-spell-description");
     // 跑團填上目前的數字，角色卡（法術頁、法術書的閱讀）換成文字；骰式照舊可點。
     const tabletop = globalScope.TabletopMode?.getMode?.() === "tabletop";
-    const values = tabletop ? content().getUserTextValues() : null;
+    // 給予法術的來源施法屬性和角色卡不同時（castNumbers，tabletop-spells.js 的 getEntryCastNumbers）：{法術DC}／{法術命中} 換成那一組。
+    const castNumbers = tabletop ? dialogOptions.castNumbers || null : null;
+    const values = tabletop ? content().getUserTextValues(castNumbers ? { values: { 法術DC: castNumbers.saveDc, 法術命中: castNumbers.attackBonus } } : null) : null;
     spell.description.split(/\r?\n/).filter(line => line.trim()).forEach(line => {
       const item = element("li");
       globalScope.TabletopMode.appendCustomDiceText(item, tabletop ? content().substituteUserText(line, values) : content().describeUserText(line), spell.nameZh);
       list.appendChild(item);
     });
-    body.append(meta, list, element("p", "tabletop-spell-detail__source", "自創法術：點擊骰式可擲骰；施法只處理法術位與專注，效果請手動處理。"));
+    body.append(meta, list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
+      element("p", "tabletop-spell-detail__source", "自創法術：點擊骰式可擲骰；施法只處理法術位與專注，效果請手動處理。"));
     // Casting is offered only from tabletop mode; sheet readers stay read-only.
     const mode = globalScope.TabletopMode;
     const actions = [{ label: "關閉", value: "close" }];

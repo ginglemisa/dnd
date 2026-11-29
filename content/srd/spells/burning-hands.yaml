@@ -11,6 +11,7 @@ range: self
 components: [ V, S ]
 duration: instantaneous
 upcast: true
+save: dex
 site:
   outcomes:
     - { kind: damage, formula: 3d6, upcastDice: 1d6, damageType: fire, autoOnCast: true, context: 區域傷害擲一次；豁免依規則處理 }

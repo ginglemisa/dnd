@@ -6472,6 +6472,83 @@ async function verifyUserClassOptionsTabletop(browser, url) {
   console.log("Custom invocations and metamagic: grants, spells, buttons, hints and sorcery point use passed.");
 }
 
+// 給予法術在跑團（5b，規劃 21.27）：來源自己的施法屬性和角色卡不同時，法術詳情與施法視窗多一行「施法屬性：智力・豁免 DC 14・攻擊 +6」，
+// 自動擲骰的攻擊用那一組數字；和角色卡相同時不多寫；免費次數照現有（每長休 1 次）。
+async function verifyUserGrantedSpellsTabletop(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => {
+    try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
+    window.__grantedRolls = [];
+    addEventListener("diceroll", event => window.__grantedRolls.push([event.detail.label, event.detail.expression]));
+  });
+  page.on("pageerror", error => errors.push(String(error)));
+  const content = { version: 1,
+    feats: [{ id: "user-feat-grants02", name: "林語者", type: "general", effects: [{ name: "林中低語", text: "你學會迷蹤步。" }],
+      spellSeq: 1, spells: [{ n: 1, spell: "misty-step", use: "longRest" }], spellAbility: { kind: "fixed", ability: "wis" } }],
+    races: [{ id: "user-race-grants02", name: "林語族", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+      traits: [{ n: 1, level: 1, name: "火花天賦", text: "你會一個法師戲法。", spellSeq: 2,
+        spells: [{ n: 1, pick: { ring: 0, classes: ["wizard"] }, use: "prepared" }, { n: 2, spell: "custom-spell-ember001", use: "longRest" }],
+        spellAbility: { kind: "fixed", ability: "int" } }] }],
+    spells: [{ spellId: "custom-spell-ember001", nameZh: "餘燼之觸", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
+      rangeType: "touch", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
+      concentration: false, description: "目標進行敏捷豁免，DC {法術DC}。\n近戰法術攻擊 {法術命中}，命中造成 1d6+{法術命中} 火焰傷害。", classes: ["wizard"] }] };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.UserContent && !!window.TabletopMode && !!window.DiceRoller);
+    await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); });
+    await page.evaluate(content => {
+      applyCharacterWithLibrary({ class: "ranger", level: "5", race: "user-race-grants02", background: "sage", int: "16", wis: "12", dex: "14",
+        "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "user-feat-grants02", __userContentPicks: { "user-race-grants02-t1": { spell1: ["fire-bolt"] } }, __userContent: content });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("spells");
+    }, content);
+    const detail = async spellId => {
+      await page.locator(`#tabletop-mode [data-spell-id="${spellId}"]`).first().click();
+      const dialog = page.locator('.app-dialog[aria-hidden="false"]').last();
+      await dialog.waitFor();
+      return dialog;
+    };
+    let dialog = await detail("fire-bolt");
+    assert.deepEqual(await dialog.locator(".tabletop-spell-detail__source").allTextContents(), ["來源：火花天賦（林語族）", "施法屬性：智力・豁免 DC 14・攻擊 +6"],
+      "a source with its own casting ability shows its DC and attack");
+    await dialog.locator(".app-dialog__button--primary").click();
+    await page.waitForFunction(() => window.__grantedRolls.length >= 1);
+    assert.deepEqual(await page.evaluate(() => window.__grantedRolls[0]), ["火焰箭｜戲法｜攻擊命中", "1d20+6"], "the attack roll uses the source's ability, not the sheet's");
+    // 迷蹤步：施法屬性和角色卡一樣（感知），不多寫那一行；施法視窗照現有的免費次數。
+    // 施法後的擲骰結果視窗：等它出現再關掉（出現的時機不一定），再開下一個法術。
+    await page.locator("#dice-roller-modal.is-open").waitFor({ timeout: 3000 }).catch(() => {});
+    await page.evaluate(() => {
+      if (document.getElementById("dice-roller-modal")?.classList.contains("is-open")) document.getElementById("dice-roller-close")?.click();
+      document.querySelectorAll('.app-dialog[aria-hidden="false"] .app-dialog__close').forEach(button => button.click());
+    });
+    await page.waitForFunction(() => !document.getElementById("dice-roller-modal")?.classList.contains("is-open"));
+    dialog = await detail("misty-step");
+    assert.deepEqual(await dialog.locator(".tabletop-spell-detail__source").allTextContents(), ["來源：林語者（專長）"], "the same ability as the sheet adds no line");
+    await dialog.locator(".app-dialog__button--primary").click();
+    const cast = page.locator('.app-dialog[aria-hidden="false"]').last();
+    await cast.locator(".tabletop-cast-summary").waitFor();
+    const summary = await cast.locator(".tabletop-cast-summary__row").allTextContents();
+    assert(summary.includes("方式免費次數") && !summary.some(row => row.startsWith("施法屬性")), `free uses as before, no ability row: ${summary.join(" / ")}`);
+    await cast.getByRole("button", { name: "取消" }).click();
+    // 經給予法術拿到的自創法術：詳情多一行施法屬性，敘述的 {法術DC}／{法術命中}（含骰式）也用來源的數字（角色卡是 DC 12、+4）。
+    await page.waitForFunction(() => !document.querySelector('.app-dialog[aria-hidden="false"]'));
+    dialog = await detail("custom-spell-ember001");
+    assert.deepEqual([await dialog.locator(".tabletop-spell-detail__ability").textContent(),
+      (await dialog.locator(".tabletop-custom-spell-description").innerText()).split("\n").map(line => line.trim()).filter(Boolean),
+      await dialog.locator(".tabletop-custom-spell-description button").allTextContents()],
+    ["施法屬性：智力・豁免 DC 14・攻擊 +6", ["目標進行敏捷豁免，DC 14。", "近戰法術攻擊 +6，命中造成 1d6+6 火焰傷害。"], ["1d6+6"]],
+    "a granted custom spell fills {法術DC} and {法術命中} with the source's ability");
+    await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    assert.deepEqual(errors, [], "granted spell tabletop errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Granted spells on the tabletop: own casting ability numbers in the detail and the attack roll passed.");
+}
+
 // 魔力泉湧的轉換視窗（4d-2，規劃 21.22）：說明下方「術法點 剩餘 N/M［轉換］」；兩區一環一列、停用原因；
 // 轉成術法點會超過上限時照樣可以按，列表寫浪費幾點與「請問 DM」，按下去先跳確認視窗；訊息在視窗最下面一行。
 async function verifyFontOfMagicDialog(browser, url) {
@@ -6611,6 +6688,7 @@ async function main() {
     await verifyUserSubclassResourceButtons(browser, url);
     await verifyUserSubclassOptionsTabletop(browser, url);
     await verifyUserClassOptionsTabletop(browser, url);
+    await verifyUserGrantedSpellsTabletop(browser, url);
     await verifyFontOfMagicDialog(browser, url);
     await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);

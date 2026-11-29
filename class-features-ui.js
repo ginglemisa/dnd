@@ -3165,6 +3165,9 @@ function getClassFeatureChoiceIssues() {
     });
   }
 
+  // 自訂子職：已取得的能力玩家選還沒選完、不在清單、多出來，選項清單沒選完或超過。前往職業頁那個下拉或勾選框（升級時的選擇視窗也列出那一段）。
+  (window.UserContent?.getSubclassPickIssues?.() || []).forEach(pushGeneral);
+
   // 自訂種族（5a）：已取得的特質的玩家選還沒選完、不在清單。前往數值頁的種族選單（下拉在角色能力的種族頁）。
   (window.UserContent?.getRacePickIssues?.() || []).forEach(issue => issues.push({
     reminderType: "general", message: issue.message, tab: "basic", selector: "#race", focusSelector: "#race", highlightSelector: "#race"

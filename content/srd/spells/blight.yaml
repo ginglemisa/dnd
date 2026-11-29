@@ -11,6 +11,7 @@ range: { feet: 30 }
 components: [ V, S ]
 duration: instantaneous
 upcast: true
+save: con
 site:
   outcomes:
     - { kind: damage, formula: 8d8, upcastDice: 1d8, damageType: necrotic, autoOnCast: true, context: 豁免依規則處理 }

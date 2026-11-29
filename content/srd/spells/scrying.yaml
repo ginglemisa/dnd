@@ -11,6 +11,7 @@ range: self
 components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
+save: wis
 site:
   material: 一個價值至少1,000 GP的法器，例如水晶球、鏡子或盛水的水盆
   body: |-

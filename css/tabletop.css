@@ -4508,3 +4508,91 @@ html.app-dialog-open {
   border-radius: 3px;
   vertical-align: -1px;
 }
+
+/* ── 給予法術（5b）：自訂專長、子職能力、種族特質編輯視窗的「給予法術」區塊 ── */
+/* 每一列一個法術：淡底的小框，第一行「取得」右邊是小的刪除鈕。 */
+.user-content-spell-grants__rows {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.user-content-spell-row {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.user-content-spell-row > .user-content-line[hidden] {
+  display: none;
+}
+
+.user-content-spell-row__head > .user-content-line__body > select {
+  flex: 0 1 auto;
+  width: auto;
+  max-width: 100%;
+}
+
+.user-content-spell-row .user-content-spell-row__remove {
+  height: 2rem;
+  min-height: 2rem;
+  margin-left: auto;
+  padding: 0 0.7rem;
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
+}
+
+/* 單選鈕一個一行（施法屬性的三種、法術的指定／玩家選）。 */
+.user-content-ticks.user-content-ticks--stack {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.user-content-spell-grants__chips,
+.user-content-spell-grants__abilities {
+  gap: 0 0.8rem;
+}
+
+.user-content-spell-grants__add {
+  justify-self: start;
+}
+
+/* 指定的法術：「迷蹤步　二環　［更換］」；按鈕開「選擇法術」視窗。 */
+.user-content-spell-picked {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+}
+
+.user-content-spell-picked__name {
+  font-weight: 700;
+}
+
+.user-content-spell-picked.is-empty .user-content-spell-picked__name {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.user-content-spell-picked__ring {
+  color: var(--text-muted);
+}
+
+.user-content-spell-picked .user-content-spell-picked__change {
+  width: auto;
+  height: 2rem;
+  min-height: 2rem;
+  margin: 0;
+  padding: 0 0.7rem;
+  font-size: var(--fs-sm);
+}
+
+.user-content-spell-picked__change[hidden] {
+  display: none;
+}

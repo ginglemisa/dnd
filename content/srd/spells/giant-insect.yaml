@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+usesSpellcasting: true
 site:
   outcomes:
     - { kind: damage, formula: 1d6+3, addSlotLevel: true, damageType: piercing, autoOnCast: false, context: 巨蟲之後以毒素戳刺命中時 }

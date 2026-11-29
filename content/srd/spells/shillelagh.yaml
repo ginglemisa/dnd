@@ -10,6 +10,7 @@ castingTime: [ bonus-action ]
 range: self
 components: [ V, S, M ]
 duration: { minutes: 1 }
+usesSpellcasting: true
 site:
   material: 槲寄生
   body: |-

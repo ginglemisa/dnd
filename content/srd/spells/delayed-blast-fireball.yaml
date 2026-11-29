@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+save: dex
 site:
   material: 一團蝙蝠糞與硫磺
   outcomes:

@@ -694,6 +694,10 @@
       copy.textContent = option.description;
     }
     description.append(heading, copy);
+    // 異獸之友的「指揮夥伴」（5b）：說明下面接夥伴名稱與資料卡（只查看，不追蹤 HP；feat-ui.js）。
+    if (option.key === "dynamic-bonus-feat-beast-friend" && typeof globalScope.createBeastCompanionTabletopCard === "function") {
+      description.appendChild(globalScope.createBeastCompanionTabletopCard());
+    }
     // 刃之魔契、武藝（真力駐拳）：傷害類型下拉與角色卡的選擇是同一個欄位。
     const damageTypeChoice = globalScope.getFeatureWeaponDamageTypeChoice?.(option.featureId);
     if (damageTypeChoice) {

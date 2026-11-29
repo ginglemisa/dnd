@@ -118,12 +118,12 @@
   <link rel="stylesheet" href="css/base.css?v=20261128-custom-language">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261129-size-only">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261129-shop-confirm">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261126-a-layer-grants">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261129-beast-friend">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261128-language-names">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261129-granted-spells">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -135,7 +135,7 @@
   <script src="monster-content.generated.js?v=0" defer></script>
   <script src="monster.js?v=20261108-wild-shape-ux" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
-  <script src="bestiary.js?v=20261129-lead-target" defer></script>
+  <script src="bestiary.js?v=20261129-companion-header" defer></script>
   <script src="druid-wild-shape-beasts.js?v=20261108-new-forms" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
   <script src="class-content.private.generated.js" defer></script>
@@ -146,24 +146,24 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261128-user-tag" defer></script>
+  <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261128-custom-race" defer></script>
+  <script src="character-rules.js?v=20261129-granted-spells" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261128-custom-race" defer></script>
+  <script src="user-content.js?v=20261129-ability-when-needed" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261128-custom-race" defer></script>
   <script src="tabletop-druid.js?v=20261128-list-bullet" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
-  <script src="tabletop-actions.js?v=20261128-user-tag" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261126-fill-values" defer></script>
-  <script src="tabletop-spells.js?v=20261125-custom-spells" defer></script>
+  <script src="tabletop-actions.js?v=20261129-beast-friend" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261129-cast-ability" defer></script>
+  <script src="tabletop-spells.js?v=20261129-cast-ability" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
   <script src="quick-build.js?v=20261129-formless-intro" defer></script>
-  <script src="spellbook.js?v=20261128-user-tag" defer></script>
+  <script src="spellbook.js?v=20261129-granted-spells" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
@@ -953,6 +953,8 @@
   </div>
   <div id="feats-area"></div>
   <button type="button" id="feat-add-empty" class="btn" hidden>新增專長</button>
+  <!-- 異獸之友的夥伴（通用的生物 ID，feat-ui.js 的 syncBeastCompanionBlocks）：不綁在專長列，拿掉專長時值保留。 -->
+  <input type="text" id="beastCompanion" value="" hidden>
 </div>
 
 <div class="section" id="class-features-section">
@@ -1602,9 +1604,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261128-user-tag"></script>
-  <script src="spell-sources.js?v=20261128-user-tag"></script>
-  <script src="class-features-ui.js?v=20261128-custom-race"></script>
+  <script src="feat-ui.js?v=20261129-ability-when-needed"></script>
+  <script src="spell-sources.js?v=20261129-granted-spells"></script>
+  <script src="class-features-ui.js?v=20261129-subclass-picks"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2804,7 +2806,8 @@ function markPreparedSpellOptions(root = document, preparedIds = new Set(
     const inDialog = Boolean(select.closest(".app-dialog, .spellbook-tome-manager"));
     Array.from(select.options).forEach(option => {
       const spell = SpellCatalog.getSpell(option.value);
-      if (!spell) return;
+      // 玩家選的值已不在清單（「（已不在清單）」，給予法術的下拉）：字樣保留。
+      if (!spell || option.dataset.keepLabel === "true") return;
       const label = classChoice ? spell.nameZh : SpellCatalog.getDisplayName(option.value);
       const prepared = preparedIds.has(option.value) && (!inDialog || option.value !== select.value);
       const next = `${label}${prepared ? "（已準備）" : ""}`;
@@ -3668,8 +3671,9 @@ function getProficiencyBonusLabel(effects = getActiveMagicEffects()) {
 }
 
 // 施法調整、豁免難度、命中加值的明細；沒選施法屬性時為 null。
-function getSpellCastingBreakdown() {
-  const ability = document.getElementById("spellcasting-ability")?.value;
+// abilityOverride：另一個施法屬性（給予法術的來源自己的施法屬性，跑團另算 DC 與攻擊；tabletop-spells.js）。
+function getSpellCastingBreakdown(abilityOverride = "") {
+  const ability = abilityOverride || document.getElementById("spellcasting-ability")?.value;
   if (!ability) return null;
   const modifier = getModifier(ability);
   const effects = getActiveMagicEffects();
@@ -3725,7 +3729,8 @@ function hasSpellcastingCapability() {
     className: classValue,
     background: backgroundValue,
     race: raceValue,
-    hasMagicInitiate: hasMagicInitiateFeatSelected()
+    hasMagicInitiate: hasMagicInitiateFeatSelected(),
+    hasGrantedSpells: window.UserContent?.hasActiveGrantedSpellSource?.() === true
   });
 }
 
@@ -4255,7 +4260,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261128-custom-language"></script>
+<script src="pdf-launcher.js?v=20261129-beast-friend"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -7383,6 +7388,8 @@ function isShareFieldRelevant(id, data) {
   if (id === "improvisedDamageType") return [data.mainHand, data.offHand].includes(IMPROVISED_WEAPON_NAME);
   // 徒手打擊的來源（規劃 20.6）：主手或副手是徒手（武藝）時才帶。
   if (id === UNARMED_STRIKE_SOURCE_FIELD) return [data.mainHand, data.offHand].some(isUnarmedHandChoice);
+  // 異獸之友的夥伴（5b）：角色有這個專長（選了而且可用）時才帶。
+  if (id === "beastCompanion") return typeof hasSelectedFeat === "function" && hasSelectedFeat("異獸之友");
   if (id.startsWith("eldritch-invocation-") || id.startsWith("bard-instrument-")) {
     return id.startsWith("eldritch-invocation-") ? classValue === "warlock" : classValue === "bard";
   }
@@ -7534,6 +7541,8 @@ function applyStateObjectNow(data) {
   data = normalizeLegacyPactWeaponDamage(data);
   // 舊資料沒有角色卡的橡棍術開關：維持舊版自動套用（auto）。
   if (!Object.hasOwn(data, "shillelaghWeaponHand")) data = { ...data, shillelaghWeaponHand: "auto" };
+  // 異獸之友的夥伴（5b）：舊資料、分享省略時沒有這個欄位，補成空的，不留著上一個角色的值。
+  if (!Object.hasOwn(data, "beastCompanion")) data = { ...data, beastCompanion: "" };
   // 徒手與武藝一一對應：讀檔時照職業對換（非武僧的「武藝」變「徒手」、武僧的「徒手」變「武藝」），是裝備欄位讀檔不轉換的唯一例外。
   const unarmedChoice = data.class === "monk" ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
   ["mainHand", "offHand"].forEach(id => {
@@ -7699,6 +7708,7 @@ function applyStateObjectNow(data) {
     window.SpellManagement?.finishRestore();
   }
   syncDerivedFeatRows();
+  window.syncBeastCompanionBlocks?.();
   syncMain2ShieldControl({ legalize: true });
   // 物品的裝備位置不進存檔：裝備欄位都還原後才重新對應（舊資料也從這裡把已裝備的物品拿出來）。
   window.InventoryUI?.syncEquippedSlots({ restoring: true });

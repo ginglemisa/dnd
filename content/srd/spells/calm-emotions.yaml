@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
+save: cha
 site:
   body: |-
     - 以射程內你選擇的一點為中心、半徑20呎的球形區域內，每個人型生物須進行魅力豁免

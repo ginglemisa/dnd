@@ -11,6 +11,7 @@ range: { feet: 60 }
 components: [ S, M ]
 duration: instantaneous
 upcast: true
+save: dex
 site:
   material: 一滴水或一塊冰
   outcomes:

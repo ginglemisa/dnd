@@ -11,6 +11,7 @@ range: self
 components: [ V ]
 duration: { minutes: 1 }
 upcast: true
+save: con
 site:
   trigger: 在你以近戰武器或徒手打擊命中目標後立即施放
   outcomes:

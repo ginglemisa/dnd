@@ -12,6 +12,7 @@ range: { feet: 30 }
 components: [ V, S, M ]
 duration: { hours: 24 }
 upcast: true
+save: cha
 site:
   material: 一小口食物
   body: |-

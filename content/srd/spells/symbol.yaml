@@ -10,6 +10,7 @@ castingTime: [ { minutes: 1 } ]
 range: touch
 components: [ V, S, M ]
 duration: until-dispelled-or-triggered
+save: [ con, wis ]
 site:
   material: 價值至少1,000 GP的鑽石粉末（施法時消耗）
   outcomes:

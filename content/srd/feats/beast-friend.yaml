@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../../schema/feat.schema.json
+id: 異獸之友
+source: extended
+type: general
+prerequisite: { abilities: [wis, cha] }
+skillChoice: { count: 1, from: [馴獸], expertiseIfProficient: true }
+# 動物交談：給予法術（同角色卡自訂專長的格式），施法屬性由玩家在專長列選（本專長提升的屬性）。
+spells:
+  - { spell: speak-with-animals, use: atWill }
+spellAbility: { kind: choose, from: [wis, cha] }
+effects:
+  - name: 屬性提升
+    text: 感知或魅力擇一 +1（最高 20）。
+  - name: 野性親和
+    text: 你獲得馴獸熟練；若已熟練，改為獲得專精。你進行馴獸檢定時，可以用魅力取代感知。
+  - name: 異類溝通
+    text: 你可隨意施放動物交談，且不消耗法術位。以此方式施放時，該法術也能對智力不超過 4 的非邪惡生物生效，是否適用由 DM 決定。施法屬性為本專長提升的屬性。
+  - name: 異獸夥伴
+    text: 經 DM 同意，你可以花 8 小時與一隻對你友善的生物建立羈絆，使牠成為你的夥伴（條件與戰鬥規則見下方「異獸夥伴」）。
+actions:
+  - mode: bonus
+    label: 指揮夥伴
+    key: dynamic-bonus-feat-beast-friend
+    level: 4
+    tabletop: "經你指揮，夥伴執行一個動作（資料卡上的動作也可以，但不含多重攻擊）。沒有指揮時，牠只能移動與「閃避」，不會主動造成傷害或對其他生物施加負面效果；夥伴不能進行藉機攻擊。夥伴在你的回合結束後立刻進行牠的回合；你陷入失能狀態時，牠自行決定行動。"
+hints:
+  - label: 野性親和
+    text: 馴獸檢定可以用魅力取代感知。
+    panels: [skills]
+pdf: [異獸之友(通用), 隨意動物交談]

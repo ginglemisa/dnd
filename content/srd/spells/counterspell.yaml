@@ -10,6 +10,7 @@ castingTime: [ reaction ]
 range: { feet: 60 }
 components: [ S ]
 duration: instantaneous
+save: con
 site:
   trigger: 當你看見你60呎內的生物正在施放具有言語、姿勢或材料成分的法術時
   body: |-

@@ -312,6 +312,22 @@ globalThis.SpellCatalog = (() => {
     return Object.hasOwn(spellRules, spellId) ? spellRules[spellId].school : userRecord(spellId)?.school || "";
   }
 
+  // 目標要對抗施法者法術豁免 DC 的豁免屬性（內容檔的 save，例如 ["wis"]）；沒有或自創法術是空陣列。
+  function getSaveAbilities(spellOrId) {
+    const spellId = spellIdOf(spellOrId);
+    return typeof spellId === "string" && Object.hasOwn(spellRules, spellId) ? [...(spellRules[spellId].save || [])] : [];
+  }
+
+  // 內建法術用不用得到施法屬性的數字：要豁免（save）、法術攻擊（outcomes 的 attack: spell，或以施法屬性進行的武器攻擊）、
+  // 或加施法調整值（abilityModifier: spellcasting，例如治療傷口），或內容檔標了 usesSpellcasting。自創法術由 user-content.js 看敘述的名稱另外判斷。
+  function usesCastingNumbers(spellOrId) {
+    const spellId = spellIdOf(spellOrId);
+    if (typeof spellId !== "string" || !Object.hasOwn(spellRules, spellId)) return false;
+    // usesSpellcasting：對抗你 DC 的屬性檢定、召喚物用你的攻擊或 DC、用你的施法調整值（內容檔標記）。
+    return getSaveAbilities(spellId).length > 0 || spellRules[spellId].usesSpellcasting === true || (spellRules[spellId].outcomes || []).some(outcome =>
+      outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
+  }
+
   function getSpellIds(classId, level, options) {
     const normalizedLevel = normalizeLevel(level);
     const classSpellIds = typeof classId === "string" && Object.hasOwn(fullSpellIdsByClass, classId) ? fullSpellIdsByClass[classId] : undefined;
@@ -515,6 +531,8 @@ globalThis.SpellCatalog = (() => {
     getMissingSpellLabel,
     getMaxLevel,
     getSchool,
+    getSaveAbilities,
+    usesCastingNumbers,
     getSpellIds,
     getSpells,
     getClassIds,

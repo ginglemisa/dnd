@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 150 }
 components: [ V, S, M ]
 duration: instantaneous
+save: con
 site:
   material: 一塊日長石
   outcomes:

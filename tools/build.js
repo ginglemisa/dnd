@@ -101,6 +101,13 @@ function checkReservedUserSpellPrefix(spells) {
   if (problems.length) throw new ContentError(`內建法術使用了保留前綴：\n- ${problems.join("\n- ")}`);
 }
 
+// 內容檔專長的給予法術要是有網站版、角色可用的法術。
+function checkFeatSpells(feats, spells) {
+  const problems = [...feats.values()].flatMap(feat => (feat.spells || []).filter(item => !spells.get(item.spell)?.site)
+    .map(item => `${feat.file}：給予法術「${item.spell}」不是有網站版的法術`));
+  if (problems.length) throw new ContentError(`專長的給予法術不正確：\n- ${problems.join("\n- ")}`);
+}
+
 function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
   // 裝備與工具最先載入：魔法物品的基本款、職業與背景的工具與套組，都讀取建置中的裝備內容（不讀舊的產生檔）。
@@ -122,6 +129,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const races = loadRaces();
   checkReservedUserPrefix({ classes, feats, backgrounds, races });
   checkReservedUserSpellPrefix(spells);
+  checkFeatSpells(feats, spells);
   const idProblems = [
     ...checkEquipmentIdBaseline(equipment, { update: updateIdBaseline }),
     ...checkMagicItemIdBaseline(magicItems.items, { update: updateIdBaseline }),

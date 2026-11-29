@@ -10,6 +10,7 @@ castingTime: [ bonus-action ]
 range: { feet: 30 }
 components: [ V ]
 duration: instantaneous
+save: cha
 site:
   body: |-
     - 你選擇的每個生物須進行魅力豁免；失敗時，生命值50點或以下的目標依目前生命值受到下列效果：

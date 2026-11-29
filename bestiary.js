@@ -349,7 +349,7 @@
     const legendaryHtml = legendary ? `<h4 class="spell-srd-heading">傳說動作</h4><p><em>傳說動作次數：${legendary.uses}${legendary.lair ? `（在巢穴中為${legendary.lair}）` : ""}。在另一個生物的回合結束後，${ctx.self}可以消耗一次使用次數，執行下列動作之一。${ctx.self}在它每個回合開始時恢復所有已消耗的次數。</em></p>${legendary.actions.map(entry => entryHtml(ctx, entry)).join("")}` : "";
     return `<p class="monster-srd__type"><em>${escapeHtml(typeLine(ctx))}</em></p>`
       + `<p class="monster-srd__stats"><strong>AC</strong> ${creature.ac}　<strong>先攻</strong> ${signed(creature.initiative)}（${10 + creature.initiative}）<br><strong>HP</strong> ${creature.hp.average}（${spacedDice(creature.hp.dice)}）<br>${line("速度", speedText(ctx))}</p>`
-      + `<table class="spell-srd-table monster-srd__abilities"><thead><tr><th colspan="2"></th><th>調整值</th><th>豁免</th></tr></thead><tbody>${rows}</tbody></table>`
+      + `<table class="spell-srd-table monster-srd__abilities"><thead><tr><th></th><th>屬性值</th><th>調整值</th><th>豁免</th></tr></thead><tbody>${rows}</tbody></table>`
       + `<p class="monster-srd__stats">${[
         line("技能", Object.entries(creature.skills || {}).map(([skill, value]) => `${escapeHtml(skill)} ${signed(value)}`).join("，")),
         line("抗性", defenseText(ctx, creature.damageResistances, notes.resistances, "damage")),

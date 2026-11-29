@@ -10,6 +10,7 @@ castingTime: [ bonus-action ]
 range: { feet: 30 }
 components: [ V, S, M ]
 duration: { minutes: 1 }
+save: wis
 site:
   material: 一片鏡子碎片
   body: |-
