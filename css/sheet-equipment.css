@@ -3718,7 +3718,7 @@ button.inventory-arrange-done {
   display: none;
 }
 
-/* Cart title row; 「清空購物車」 lives in the footer beside the checkout buttons. */
+/* Cart title row; 「清空購物清單」 lives in the footer beside the checkout buttons. */
 .equipment-shop__title-row {
   display: flex;
   flex-wrap: wrap;

@@ -7,7 +7,7 @@
  * - 分類：武器、護甲、工具、法器與套組沿用說明原文的區塊；冒險用品、照明、容器、服裝、彈藥與藥水卷軸
  *   依 CURATED_CATEGORIES 排列，同一品項可列在多個類別，「全部」只在 ALL_VIEW_HOMES 指定處出現一次。
  * - 購物清單：標題列購物車按鈕開啟的 AppDialog，與商店同尺寸疊放；返回與 Escape 只關閉清單，
- *   關閉鈕與結帳成立時連同商店一起關閉。「清空購物車」在底部按鈕列、結帳按鈕左邊。
+ *   關閉鈕與結帳成立時連同商店一起關閉。「清空購物清單」在底部按鈕列、結帳按鈕左邊。
  * - 免費取得與錢夠的結帳先開確認視窗（confirmCheckout）；錢不夠的結帳交給 MoneyTracker 的欠款視窗。
  * - 法術卷軸：環階與法術取自 SpellCatalog，名稱寫成「法術名稱法術卷軸」。
  * - 魔法物品模式：標題列的切換按鈕把清單換成 magic-item-shop.js 的內容（MagicItemShop.mode 提供分類、清單與每一列），購物車停用、結帳列隱藏，
@@ -495,7 +495,7 @@
   }
 
   // AppDialog 的動作列前方加入說明文字；結帳按鈕合為一組，換行時不被拆開，並在清單變動時停用。
-  // leadingButtons（購物清單的「清空購物車」）排在結帳按鈕左邊、同一組裡，停用狀態自己管。
+  // leadingButtons（購物清單的「清空購物清單」）排在結帳按鈕左邊、同一組裡，停用狀態自己管。
   function decorateActions(root, textElement, leadingButtons = []) {
     const actions = root?.querySelector(".app-dialog__actions");
     if (!actions) return;
@@ -520,10 +520,10 @@
   async function confirmClearCart() {
     if (!cart.size || !cartView) return;
     const confirmed = await globalScope.AppDialog.requestDecision({
-      title: "清空購物車？",
+      title: "清空購物清單？",
       message: "購物清單中的物品會全部移除。",
       cancelLabel: "取消",
-      confirmLabel: "清空購物車",
+      confirmLabel: "清空購物清單",
       intent: "danger",
       trigger: cartView.clear
     });
@@ -534,7 +534,7 @@
     cartView.back.focus();
   }
 
-  // 標題列：標題文字、下方為合計金額與總重；右側依序為返回與關閉。「清空購物車」在底部按鈕列。
+  // 標題列：標題文字、下方為合計金額與總重；右側依序為返回與關閉。「清空購物清單」在底部按鈕列。
   function decorateCartHeader(closeShop) {
     const header = cartView.root.querySelector(".app-dialog__header");
     const title = header.querySelector("h2");
@@ -596,7 +596,7 @@
     decorateCartHeader(() => { closeShopAfter = true; });
     cartView.summary = createElement("p", "equipment-shop__footer-text");
     cartView.summary.setAttribute("aria-live", "polite");
-    cartView.clear = createButton("app-dialog__button app-dialog__button--secondary equipment-shop__clear", "清空購物車");
+    cartView.clear = createButton("app-dialog__button app-dialog__button--secondary equipment-shop__clear", "清空購物清單");
     cartView.clear.setAttribute("aria-haspopup", "dialog");
     cartView.clear.addEventListener("click", confirmClearCart);
     decorateActions(cartView.root, cartView.summary, [cartView.clear]);

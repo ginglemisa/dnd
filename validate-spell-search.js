@@ -3470,8 +3470,8 @@ async function emptyCartAndCloseShop(page) {
   const shop = page.locator('.app-dialog[data-variant="equipment-shop"]');
   const cartDialog = page.locator('.app-dialog[data-variant="equipment-shop-cart"]');
   await shop.locator(".equipment-shop__cart-button").click();
-  await cartDialog.getByRole("button", { name: "清空購物車", exact: true }).click();
-  await page.getByRole("alertdialog", { name: "清空購物車？" }).getByRole("button", { name: "清空購物車", exact: true }).click();
+  await cartDialog.getByRole("button", { name: "清空購物清單", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "清空購物清單？" }).getByRole("button", { name: "清空購物清單", exact: true }).click();
   await page.keyboard.press("Escape");
   assert.equal(await cartDialog.count(), 0);
   await page.keyboard.press("Escape");
@@ -3687,7 +3687,7 @@ async function validateEquipmentShop(page) {
   const cartTitleRow = cartDialog.locator(".equipment-shop__title-row");
   assert.deepEqual(await cartTitleRow.evaluate(row => [...row.children].map(child => child.textContent)), ["購物清單（3 個）"], "the title row holds only the title");
   const cartFooterButtons = cartDialog.locator(".equipment-shop__footer-buttons button");
-  assert.deepEqual(await cartFooterButtons.allTextContents(), ["清空購物車", "免費取得", "結帳"], "clear sits left of the free checkout in the footer");
+  assert.deepEqual(await cartFooterButtons.allTextContents(), ["清空購物清單", "免費取得", "結帳"], "clear sits left of the free checkout in the footer");
   const footerBoxes = await cartFooterButtons.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect()).map(({ top, height }) => ({ top, height })));
   assert.ok(footerBoxes.every(box => Math.abs(box.top - footerBoxes[0].top) < 1 && Math.abs(box.height - footerBoxes[0].height) < 1), "footer buttons share one row and height");
   assert.equal(await cartDialog.locator(".equipment-shop__balance").textContent(), "合計金額：5 白金幣 2 金幣 | 10lbs", "the cart totals weight by quantity");
@@ -3711,8 +3711,8 @@ async function validateEquipmentShop(page) {
   assert.equal(await summary.evaluate(el => el.classList.contains("is-shortfall")), true);
 
   // Clearing asks first; cancelling keeps the cart.
-  await cartDialog.getByRole("button", { name: "清空購物車", exact: true }).click();
-  const clearPrompt = page.getByRole("alertdialog", { name: "清空購物車？" });
+  await cartDialog.getByRole("button", { name: "清空購物清單", exact: true }).click();
+  const clearPrompt = page.getByRole("alertdialog", { name: "清空購物清單？" });
   await clearPrompt.getByRole("button", { name: "取消", exact: true }).click();
   assert.deepEqual(await cartNames(), ["繩索", "命令術法術卷軸"], "cancelled clear keeps the cart");
 
@@ -3809,8 +3809,8 @@ async function validateEquipmentShop(page) {
   // Clearing after confirmation empties the cart and keeps focus in the cart.
   await shopButton.click();
   await cartButton.click();
-  await cartDialog.getByRole("button", { name: "清空購物車", exact: true }).click();
-  await clearPrompt.getByRole("button", { name: "清空購物車", exact: true }).click();
+  await cartDialog.getByRole("button", { name: "清空購物清單", exact: true }).click();
+  await clearPrompt.getByRole("button", { name: "清空購物清單", exact: true }).click();
   assert.equal(await cartDialog.locator(".equipment-shop__cart-line").count(), 0);
   assert.equal(await cartDialog.locator(".equipment-shop__balance").textContent(), "合計金額：0 銅幣 | 0lbs");
   assert.equal(await back.evaluate(el => el === document.activeElement), true);
