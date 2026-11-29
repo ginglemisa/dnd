@@ -7,6 +7,8 @@ sentences:
   agile: { text: "{self}移動離開敵人的觸及範圍時，不會引發藉機攻擊。" }
   amorphous: { text: "{self}能穿過最窄1吋寬的空間，且不需為此額外花費移動力。" }
   amphibious: { text: "{self}能在空氣中與水中呼吸。" }
+  cunning-action: { text: "{self}執行疾走、撤離或躲藏動作。" }
+  deathless-agility: { text: "{self}執行疾走或撤離動作。" }
   flyby: { text: "{self}飛行離開敵人的觸及範圍時，不會引發藉機攻擊。" }
   hold-breath: { text: "{self}能憋氣1小時。" }
   ice-walk: { text: "{self}能在冰面上移動與攀爬，無需進行屬性檢定。此外，由冰或雪構成的困難地形不會讓它花費額外的移動力。" }
@@ -26,5 +28,5 @@ sentences:
   web-walker: { text: "{self}忽略蛛網造成的移動限制，並知道與同一張蛛網接觸的任何其他生物所在的位置。" }
 
 labels:
-  tags: { chromatic: 色彩龍, dinosaur: 恐龍, goblinoid: 哥布林類, metallic: 金屬龍, wizard: 法師 }
+  tags: { chromatic: 色彩龍, cleric: 牧師, dinosaur: 恐龍, druid: 德魯伊, goblinoid: 哥布林類, metallic: 金屬龍, wizard: 法師 }
   languages: { common: 通用語 }

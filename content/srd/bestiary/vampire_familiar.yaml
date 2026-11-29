@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: vampire_familiar
+name: 吸血鬼眷僕
+nameEn: Vampire Familiar
+self: 眷僕
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral-evil
+cr: "3"
+ac: 15
+initiative: 5
+hp: { average: 65, dice: 10d8+20 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 17, dex: 16, con: 15, int: 10, wis: 10, cha: 14 }
+saves: { dex: 5, wis: 2 }
+skills: { 察覺: 4, 遊說: 4, 隱匿: 7 }
+damageResistances: [ necrotic ]
+defenseNotes: { immunities: "{cond:charmed}（來自吸血鬼主人的除外）" }
+gear: [ { name: 匕首, count: 10 } ]
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ common ], plusAny: 1 }
+
+traits:
+  - id: vampiric-connection
+    name: 吸血鬼聯繫
+    text: "{self}與它的吸血鬼主人位於同一個位面時，吸血鬼能透過心靈感應與{self}交流，也能透過{self}的感官感知。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+  - id: attack-0
+    name: 幽影匕首
+    attack: { kind: melee-or-ranged, bonus: 5, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 1d4+3, type: piercing }, { dice: 3d4, type: necrotic } ]
+    text: 若這次攻擊使目標的生命值降至0，目標會陷入穩定狀態，但也陷入{cond:poisoned}狀態1小時。處於{cond:poisoned}狀態期間，目標同時陷入{cond:paralyzed}狀態。
+
+bonusActions:
+  - id: deathless-agility
+    name: 不死靈巧
+    std: deathless-agility

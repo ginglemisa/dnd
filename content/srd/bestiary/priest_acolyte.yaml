@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: priest_acolyte
+name: 見習祭司
+nameEn: Priest Acolyte
+self: 祭司
+source: srd
+size: [ medium, small ]
+type: humanoid
+tags: [ cleric ]
+alignment: neutral
+cr: 1/4
+ac: 13
+initiative: 0
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 30 }
+abilities: { str: 14, dex: 10, con: 12, int: 10, wis: 14, cha: 11 }
+skills: { 醫藥: 4, 宗教: 2 }
+gear: [ 半身鎖甲, 聖徽, 硬頭錘 ]
+passivePerception: 12
+languages: { speaks: [ common ] }
+
+actions:
+  - id: attack-0
+    name: 硬頭錘
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: bludgeoning }, { dice: 1d4, type: radiant } ]
+  - id: attack-1
+    name: 光耀火焰
+    attack: { kind: ranged, bonus: 4, range: [ 60 ] }
+    hit: [ { dice: 2d6, type: radiant } ]
+  - id: spellcasting
+    name: 施法
+    text: |-
+      {self}施放下列法術之一，以感知作為施法屬性：
+      **隨意：** {spell:light}、{spell:thaumaturgy}
+
+bonusActions:
+  - id: divine-aid
+    name: 神聖援助
+    uses: { perDay: 1 }
+    text: "{self}施放_祝福術_、_治癒真言_或_庇護術_，使用與「{entry:spellcasting}」相同的施法屬性。"

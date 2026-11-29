@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: spy
+name: 間諜
+nameEn: Spy
+self: 間諜
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "1"
+ac: 12
+initiative: 4
+hp: { average: 27, dice: 6d8 }
+speed: { walk: 30, climb: 30 }
+abilities: { str: 10, dex: 15, con: 10, int: 12, wis: 14, cha: 16 }
+skills: { 欺瞞: 5, 洞悉: 4, 調查: 5, 察覺: 6, 巧手: 4, 隱匿: 6 }
+gear: [ 手弩, 短劍, 盜賊工具 ]
+passivePerception: 16
+languages: { speaks: [ common ], plusAny: 1 }
+
+actions:
+  - id: attack-0
+    name: 短劍
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing }, { dice: 2d6, type: poison } ]
+  - id: attack-1
+    name: 手弩
+    attack: { kind: ranged, bonus: 4, range: [ 30, 120 ] }
+    hit: [ { dice: 1d6+2, type: piercing }, { dice: 2d6, type: poison } ]
+
+bonusActions:
+  - id: cunning-action
+    name: 靈巧動作
+    std: cunning-action

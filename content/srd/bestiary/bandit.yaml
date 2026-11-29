@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: bandit
+name: 盜匪
+nameEn: Bandit
+self: 盜匪
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: 1/8
+ac: 12
+initiative: 1
+hp: { average: 11, dice: 2d8+2 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }
+gear: [ 皮甲, 輕弩, 彎刀 ]
+passivePerception: 10
+languages: { speaks: [ common, thieves-cant ] }
+
+actions:
+  - id: attack-0
+    name: 彎刀
+    attack: { kind: melee, bonus: 3, reach: 5 }
+    hit: [ { dice: 1d6+1, type: slashing } ]
+  - id: attack-1
+    name: 輕弩
+    attack: { kind: ranged, bonus: 3, range: [ 80, 320 ] }
+    hit: [ { dice: 1d8+1, type: piercing } ]

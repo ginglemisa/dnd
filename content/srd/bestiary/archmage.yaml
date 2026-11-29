@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: archmage
+name: 大法師
+nameEn: Archmage
+self: 大法師
+source: srd
+size: [ medium, small ]
+type: humanoid
+tags: [ wizard ]
+alignment: neutral
+cr: "12"
+ac: 17
+initiative: 7
+hp: { average: 170, dice: 31d8+31 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 14, con: 12, int: 20, wis: 15, cha: 16 }
+saves: { int: 9, wis: 6 }
+skills: { 奧祕: 13, 歷史: 9, 察覺: 6 }
+damageImmunities: [ psychic ]
+defenseNotes: { immunities: "{cond:charmed}（{spell:mind-blank}生效時）" }
+gear: [ 魔杖 ]
+passivePerception: 16
+languages: { speaks: [ common ], plusAny: 5 }
+
+traits:
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 4 } ]
+  - id: attack-0
+    name: 奧術爆發
+    attack: { kind: melee-or-ranged, bonus: 9, reach: 5, range: [ 150 ] }
+    hit: [ { dice: 4d10+5, type: force } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: int
+      dc: 17
+      lists:
+        - use: at-will
+          spells:
+            - detect-magic
+            - detect-thoughts
+            - disguise-self
+            - invisibility
+            - light
+            - { id: mage-armor, note: 已計入AC }
+            - mage-hand
+            - prestidigitation
+        - { use: { perDay: 2, each: true }, spells: [ fly, { id: lightning-bolt, level: 7 } ] }
+        - use: { perDay: 1, each: true }
+          spells: [ { id: cone-of-cold, level: 9 }, { id: mind-blank, note: 戰鬥前施放 }, scrying, teleport ]
+
+bonusActions:
+  - id: misty-step
+    name: 迷蹤步
+    uses: { perDay: 3 }
+    text: 大法師施放{spell:misty-step}，使用與「{entry:spellcasting}」相同的施法屬性。
+
+reactions:
+  - id: protective-magic
+    name: 防護魔法
+    uses: { perDay: 3 }
+    cast: { via: same-ability, spells: [ counterspell, shield ], join: or, inResponse: true }

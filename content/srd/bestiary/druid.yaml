@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: druid
+name: 德魯伊
+nameEn: Druid
+self: 德魯伊
+source: srd
+size: [ medium, small ]
+type: humanoid
+tags: [ druid ]
+alignment: neutral
+cr: "2"
+ac: 13
+initiative: 1
+hp: { average: 44, dice: 8d8+8 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 12, con: 13, int: 12, wis: 16, cha: 11 }
+skills: { 醫藥: 5, 自然: 3, 察覺: 5 }
+gear: [ 鑲釘皮甲 ]
+passivePerception: 15
+languages: { speaks: [ common, druidic, sylvan ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 藤杖
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d8+3, type: bludgeoning }, { dice: 1d4, type: poison } ]
+  - id: attack-1
+    name: 翠綠幽光
+    attack: { kind: ranged, bonus: 5, range: [ 90 ] }
+    hit: [ { dice: 3d6, type: radiant } ]
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: wis
+      dc: 13
+      lists:
+        - { use: at-will, spells: [ druidcraft, speak-with-animals ] }
+        - { use: { perDay: 2, each: true }, spells: [ entangle, thunderwave ] }
+        - { use: { perDay: 1, each: true }, spells: [ animal-messenger, longstrider, moonbeam ] }

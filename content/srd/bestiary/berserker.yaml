@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: berserker
+name: 狂戰士
+nameEn: Berserker
+self: 狂戰士
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "2"
+ac: 13
+initiative: 1
+hp: { average: 67, dice: 9d8+27 }
+speed: { walk: 30 }
+abilities: { str: 16, dex: 12, con: 17, int: 9, wis: 11, cha: 9 }
+gear: [ 巨斧, 獸皮甲 ]
+passivePerception: 10
+languages: { speaks: [ common ] }
+
+traits:
+  - id: bloodied-frenzy
+    name: 浴血狂亂
+    text: "{self}處於受創時，攻擊檢定與豁免具有優勢。"
+
+actions:
+  - id: attack-0
+    name: 巨斧
+    attack: { kind: melee, bonus: 5, reach: 5 }
+    hit: [ { dice: 1d12+3, type: slashing } ]

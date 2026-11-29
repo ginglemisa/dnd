@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: gladiator
+name: 角鬥士
+nameEn: Gladiator
+self: 角鬥士
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "5"
+ac: 16
+initiative: 5
+hp: { average: 112, dice: 15d8+45 }
+speed: { walk: 30 }
+abilities: { str: 18, dex: 15, con: 16, int: 10, wis: 12, cha: 15 }
+saves: { str: 7, dex: 5, con: 6, wis: 4 }
+skills: { 運動: 10, 表演: 5 }
+gear: [ 盾牌, { name: 短矛, count: 3 }, 鑲釘皮甲 ]
+passivePerception: 11
+languages: { speaks: [ common ] }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 3 } ]
+    text: 它可以用一次{entry:shield-bash}取代其中一次攻擊。
+  - id: attack-0
+    name: 短矛
+    attack: { kind: melee-or-ranged, bonus: 7, reach: 5, range: [ 20, 60 ] }
+    hit: [ { dice: 2d6+4, type: piercing } ]
+  - id: shield-bash
+    name: 盾擊
+    save:
+      ability: str
+      dc: 15
+      targetText: 目標為{self}看得見、5呎內的一個生物
+      failure: [ { dice: 2d4+4, type: bludgeoning } ]
+      failureText: 若目標是中型或更小的生物，目標陷入{cond:prone}狀態
+
+reactions:
+  - id: parry
+    name: 招架
+    trigger: "{self}手持武器時被近戰攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加3，可能因此使攻擊未命中。"

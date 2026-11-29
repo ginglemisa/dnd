@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: scout
+name: 斥候
+nameEn: Scout
+self: 斥候
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: 1/2
+ac: 13
+initiative: 2
+hp: { average: 16, dice: 3d8+3 }
+speed: { walk: 30 }
+abilities: { str: 11, dex: 14, con: 12, int: 11, wis: 13, cha: 11 }
+skills: { 自然: 4, 察覺: 5, 隱匿: 6, 求生: 5 }
+gear: [ 皮甲, 長弓, 短劍 ]
+passivePerception: 15
+languages: { speaks: [ common ], plusAny: 1 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次攻擊，可任意組合使用{entry:attack-0}或{entry:attack-1}。"
+  - id: attack-0
+    name: 短劍
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 1d6+2, type: piercing } ]
+  - id: attack-1
+    name: 長弓
+    attack: { kind: ranged, bonus: 4, range: [ 150, 600 ] }
+    hit: [ { dice: 1d8+2, type: piercing } ]

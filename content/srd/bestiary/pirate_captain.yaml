@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: pirate_captain
+name: 海盜船長
+nameEn: Pirate Captain
+self: 海盜
+source: srd
+size: [ medium, small ]
+type: humanoid
+alignment: neutral
+cr: "6"
+ac: 17
+initiative: 7
+hp: { average: 84, dice: 13d8+26 }
+speed: { walk: 30 }
+abilities: { str: 10, dex: 18, con: 14, int: 10, wis: 14, cha: 17 }
+saves: { str: 3, dex: 7, wis: 5, cha: 6 }
+skills: { 體操: 7, 察覺: 5 }
+gear: [ 手槍, 刺劍 ]
+passivePerception: 15
+languages: { speaks: [ common ], plusAny: 1 }
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 3 } ]
+  - id: attack-0
+    name: 刺劍
+    attack: { kind: melee, bonus: 7, reach: 5 }
+    hit: [ { dice: 2d8+4, type: piercing } ]
+    hitText: 且{self}在這個回合結束前進行的下一次攻擊檢定具有優勢
+  - id: attack-1
+    name: 手槍
+    attack: { kind: ranged, bonus: 7, range: [ 30, 90 ] }
+    hit: [ { dice: 2d10+4, type: piercing } ]
+
+bonusActions:
+  - id: captains-charm
+    name: 船長魅力
+    save:
+      ability: wis
+      dc: 14
+      target: { count: 1, see: true, within: 30 }
+      onFail: [ { condition: charmed, until: "{self}的下個回合開始" } ]
+
+reactions:
+  - id: riposte
+    name: 還擊
+    trigger: "{self}手持武器時被近戰攻擊檢定命中"
+    response: "{self}對這次攻擊的AC加3，可能因此使攻擊未命中。若攻擊未命中，且觸發這項反應的生物在觸及範圍內，{self}對它進行一次{entry:attack-0}攻擊。"
