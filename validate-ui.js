@@ -9193,9 +9193,12 @@ async function verifyUserGrantedSpells(browser, url) {
       const quiet = [line()?.hidden, collectStateObject()["derived-feat-ranger-level-4-user-pick-spellAbility-1"],
         getClassFeatureChoiceIssues().some(issue => /施法屬性/u.test(issue.message)), SpellManagement.getEntries().find(entry => entry.spellId === "misty-step")?.castAbility || ""];
       applyCharacterWithLibrary({ ...state, __userContent: only([{ n: 1, spell: "fire-bolt", use: "prepared" }]) });
-      return [quiet, [line()?.hidden, SpellManagement.getEntries().find(entry => entry.spellId === "fire-bolt")?.castAbility || ""]];
-    }, userGrantedSpellContent()), [[true, "cha", false, ""], [false, "cha"]],
-    "spells without numbers hide the ability (the saved value is kept, not reminded, not used); a spell attack brings it back");
+      const attack = [line()?.hidden, SpellManagement.getEntries().find(entry => entry.spellId === "fire-bolt")?.castAbility || ""];
+      // 次級幻象：調查檢定對抗你的法術豁免 DC（法術內容檔的 usesSpellcasting）。
+      applyCharacterWithLibrary({ ...state, __userContent: only([{ n: 1, spell: "minor-illusion", use: "prepared" }]) });
+      return [quiet, attack, [line()?.hidden, SpellManagement.getEntries().find(entry => entry.spellId === "minor-illusion")?.castAbility || ""]];
+    }, userGrantedSpellContent()), [[true, "cha", false, ""], [false, "cha"], [false, "cha"]],
+    "spells without numbers hide the ability (the saved value is kept, not reminded, not used); a spell attack or a check against your DC brings it back");
     // 作品刪掉玩家選的那一列：值留在存檔，沒有下拉、不給、不提醒；選的法術不在清單時標示並提醒。
     assert.deepEqual(await page.evaluate(content => {
       const feat = { ...content.feats[0], spells: [content.feats[0].spells[0], { n: 3, pick: { ring: 1, classes: ["cleric"] }, use: "prepared" }] };

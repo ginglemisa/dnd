@@ -81,6 +81,7 @@ function spellRules(spell) {
     ...(spell.upcast ? { upcast: true } : {}),
     // 目標要對抗施法者 DC 的豁免屬性（一律輸出成陣列）。
     ...(spell.save ? { save: [].concat(spell.save) } : {}),
+    ...(spell.usesSpellcasting ? { usesSpellcasting: true } : {}),
     // 只有 SRD 版的法術：outcomes 只供從魔法物品施放（SpellCatalog.getItemSpell），沒有 playable，不是角色可用的法術。
     ...(spell.site ? { playable: true, outcomes: spell.site.outcomes || [] } : spell.srd?.outcomes ? { outcomes: spell.srd.outcomes } : {})
   };

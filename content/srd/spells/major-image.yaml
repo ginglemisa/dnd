@@ -12,6 +12,7 @@ components: [ V, S, M ]
 duration: { minutes: 10 }
 concentration: true
 upcast: true
+usesSpellcasting: true
 site:
   material: 一點絨毛
   body: |-

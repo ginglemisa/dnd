@@ -319,11 +319,12 @@ globalThis.SpellCatalog = (() => {
   }
 
   // 內建法術用不用得到施法屬性的數字：要豁免（save）、法術攻擊（outcomes 的 attack: spell，或以施法屬性進行的武器攻擊）、
-  // 或加施法調整值（abilityModifier: spellcasting，例如治療傷口）。自創法術由 user-content.js 看敘述的名稱另外判斷。
+  // 或加施法調整值（abilityModifier: spellcasting，例如治療傷口），或內容檔標了 usesSpellcasting。自創法術由 user-content.js 看敘述的名稱另外判斷。
   function usesCastingNumbers(spellOrId) {
     const spellId = spellIdOf(spellOrId);
     if (typeof spellId !== "string" || !Object.hasOwn(spellRules, spellId)) return false;
-    return getSaveAbilities(spellId).length > 0 || (spellRules[spellId].outcomes || []).some(outcome =>
+    // usesSpellcasting：對抗你 DC 的屬性檢定、召喚物用你的攻擊或 DC、用你的施法調整值（內容檔標記）。
+    return getSaveAbilities(spellId).length > 0 || spellRules[spellId].usesSpellcasting === true || (spellRules[spellId].outcomes || []).some(outcome =>
       outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
   }
 

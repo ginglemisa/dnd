@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 30 }
 components: [ S, M ]
 duration: { minutes: 1 }
+usesSpellcasting: true
 site:
   material: 一點絨毛
   body: |-

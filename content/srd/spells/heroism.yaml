@@ -12,6 +12,7 @@ components: [ V, S ]
 duration: { minutes: 1 }
 concentration: true
 upcast: true
+usesSpellcasting: true
 site:
   body: |-
     - 你觸碰的一個自願生物充滿勇氣

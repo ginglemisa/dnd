@@ -10,6 +10,7 @@ castingTime: [ { minutes: 10 } ]
 range: { feet: 300 }
 components: [ V, S, M ]
 duration: { hours: 24 }
+usesSpellcasting: true
 site:
   material: 一朵蘑菇
   body: |-

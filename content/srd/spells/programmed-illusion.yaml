@@ -10,6 +10,7 @@ castingTime: [ action ]
 range: { feet: 120 }
 components: [ V, S, M ]
 duration: until-dispelled
+usesSpellcasting: true
 site:
   material: 價值至少25 GP的玉粉
   body: |-
