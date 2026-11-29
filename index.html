@@ -116,7 +116,7 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261128-custom-language">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261124-subclass-row">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261129-size-only">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261128-custom-race">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
@@ -1949,7 +1949,10 @@ function updateRaceOptionVisibility() {
     hasVisibleOptions ||= isVisible;
   });
   // 體型選單（兩種體型可選的種族，例如自訂種族）也在這一列，沒有血統選單時也要打開。
-  document.getElementById("race-options-control")?.classList.toggle("is-hidden", !hasVisibleOptions && !canChooseCharacterSize(selectedRace));
+  const optionsControl = document.getElementById("race-options-control");
+  optionsControl?.classList.toggle("is-hidden", !hasVisibleOptions && !canChooseCharacterSize(selectedRace));
+  // 只有體型選單時讓它撐滿整列，不在左邊留空。
+  optionsControl?.classList.toggle("race-options--size-only", !hasVisibleOptions);
   updateHighElfCantripVisibility();
 }
 

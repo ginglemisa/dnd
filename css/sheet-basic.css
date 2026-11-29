@@ -263,6 +263,16 @@
   font-weight: 800;
 }
 
+/* 種族沒有血統等選單、只剩體型選單時（例如兩種體型的自訂種族），體型選單撐滿整列。 */
+.race-options--size-only > .race-option-choices {
+  display: none;
+}
+
+.race-options--size-only > .race-size-select {
+  flex: 1 1 auto;
+  width: 100%;
+}
+
 .basic-metric-card {
   min-width: 0;
 }
