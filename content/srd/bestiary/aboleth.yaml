@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: aboleth
+name: 底棲魔魚
+nameEn: Aboleth
+self: 底棲魔魚
+source: srd
+size: large
+type: aberration
+alignment: lawful-evil
+cr: "10"
+xpLair: 7200
+ac: 17
+initiative: 7
+hp: { average: 150, dice: 20d10+40 }
+speed: { walk: 10, swim: 40 }
+abilities: { str: 21, dex: 9, con: 15, int: 18, wis: 15, cha: 18 }
+saves: { dex: 3, con: 6, int: 8, wis: 6 }
+skills: { 歷史: 12, 察覺: 10 }
+senses: { darkvision: 120 }
+passivePerception: 20
+languages: { speaks: [ deep-speech ], telepathy: 120 }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: eldritch-restoration
+    name: 魔能重生
+    text: 若{self}被摧毀，它會在5d10天後獲得新的身體，在遠域或DM選擇的其他地點以全部生命值復活。
+  - id: legendary-resistance
+    name: 傳說抗性
+    uses: { perDay: 3, lair: 4 }
+    std: legendary-resistance
+  - id: mucus-cloud
+    name: 黏液雲
+    lead: "{self}在水下時，周身包覆著黏液。"
+    save:
+      ability: con
+      dc: 14
+      targetText: 在{self}的回合結束時，從它散發的5呎範圍內的每個生物
+      failureText: |-
+        目標受到詛咒。詛咒結束前，目標的皮膚變得黏滑，可以呼吸空氣與水，而且除非身處水下，否則無法恢復生命值。
+        受詛咒的生物位於水體之外時，每10分鐘結束時都會受到{dice:1d12 acid}，除非在這段時間過去前，它的皮膚有沾上水分
+  - id: probing-telepathy
+    name: 探心感應
+    text: 若{self}看得見的一個生物透過心靈感應與它交流，{self}會得知這個生物最大的渴望。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}攻擊，並使用{entry:consume-memories}或{entry:dominate-mind}（若可用）。"
+  - id: attack-0
+    name: 觸手
+    attack: { kind: melee, bonus: 9, reach: 15 }
+    hit: [ { dice: 2d6+5, type: bludgeoning } ]
+    text: 若目標是大型或更小的生物，目標被四條觸手的其中一條擒抱，陷入{cond:grappled}狀態（掙脫DC 14）。
+  - id: consume-memories
+    name: 吞噬記憶
+    save:
+      ability: int
+      dc: 16
+      targetText: 目標為30呎內一個被{self}{cond:charmed}或{cond:grappled}的生物
+      failure: [ { dice: 3d6, type: psychic } ]
+      success: half
+      either: 若目標是人型生物，且因這個動作生命值降至0，{self}會獲得目標的記憶
+  - id: dominate-mind
+    name: 支配心智
+    uses: { perDay: 2 }
+    save:
+      ability: wis
+      dc: 16
+      target: { count: 1, see: true, within: 30 }
+      onFail: [ { condition: charmed, until: "{self}死亡，或與目標位於不同的位面" } ]
+      failureText: |-
+        處於{cond:charmed}狀態期間，目標會作為{self}的盟友行動，並在位於它60呎內時受它控制。此外，{self}與目標能在任何距離下透過心靈感應彼此交流。
+        目標每次受到傷害時，以及每在距離{self}至少1哩處待滿24小時後，都會重複這次豁免，成功時結束自身的這個效果
+
+legendary:
+  uses: 3
+  lair: 4
+  actions:
+    - id: lash
+      name: 鞭擊
+      text: "{self}進行一次{entry:attack-0}攻擊。"
+    - id: psychic-drain
+      name: 心靈汲取
+      text: 若至少有一個生物正被{self}{cond:charmed}或{cond:grappled}，{self}使用{entry:consume-memories}，並恢復5（1d10）點生命值。

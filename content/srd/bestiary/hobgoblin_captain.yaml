@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: hobgoblin_captain
+name: 大哥布林隊長
+nameEn: Hobgoblin Captain
+self: 大哥布林
+source: srd
+size: medium
+type: fey
+tags: [ goblinoid ]
+alignment: lawful-evil
+cr: "3"
+ac: 17
+initiative: 4
+hp: { average: 58, dice: 9d8+18 }
+speed: { walk: 30 }
+abilities: { str: 15, dex: 14, con: 14, int: 12, wis: 10, cha: 13 }
+gear: [ 巨劍, 半身板甲, 長弓 ]
+senses: { darkvision: 60 }
+passivePerception: 10
+languages: { speaks: [ common, goblin ] }
+
+traits:
+  - id: aura-of-authority
+    name: 權威靈氣
+    text: "{self}和它的盟友位於從{self}發出的10呎發散區域內時，攻擊檢定與豁免具有優勢；前提是{self}沒有陷入{cond:incapacitated}狀態。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { any: [ attack-0, attack-1 ], count: 2 } ]
+  - id: attack-0
+    name: 巨劍
+    attack: { kind: melee, bonus: 4, reach: 5 }
+    hit: [ { dice: 2d6+2, type: slashing }, { dice: 1d6, type: poison } ]
+  - id: attack-1
+    name: 長弓
+    attack: { kind: ranged, bonus: 4, range: [ 150, 600 ] }
+    hit: [ { dice: 1d8+2, type: piercing }, { dice: 2d4, type: poison } ]

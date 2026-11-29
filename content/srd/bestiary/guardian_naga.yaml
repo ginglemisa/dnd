@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: guardian_naga
+name: 守衛娜迦
+nameEn: Guardian Naga
+self: 娜迦
+source: srd
+size: large
+type: celestial
+alignment: lawful-good
+cr: "10"
+ac: 18
+initiative: 4
+hp: { average: 136, dice: 16d10+48 }
+speed: { walk: 40, climb: 40, swim: 40 }
+abilities: { str: 19, dex: 18, con: 16, int: 16, wis: 19, cha: 18 }
+saves: { dex: 8, con: 7, int: 7, wis: 8, cha: 8 }
+skills: { 奧祕: 11, 歷史: 11, 宗教: 11 }
+damageImmunities: [ poison ]
+conditionImmunities: [ charmed, paralyzed, poisoned, restrained ]
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { speaks: [ celestial, common ] }
+
+traits:
+  - id: celestial-restoration
+    name: 天界重生
+    text: 若{self}死亡，它會在1d6天後復活並恢復全部生命值，除非有人對它的遺骸施放{spell:dispel-evil-and-good}。
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    multiattack: [ { ref: attack-0, count: 2 } ]
+    text: 它的任何一次攻擊都可以用一次{entry:poisonous-spittle}取代。
+  - id: attack-0
+    name: 咬擊
+    attack: { kind: melee, bonus: 8, reach: 10 }
+    hit: [ { dice: 2d12+4, type: piercing }, { dice: 4d10, type: poison } ]
+  - id: poisonous-spittle
+    name: 毒性唾液
+    save:
+      ability: con
+      dc: 16
+      target: { count: 1, see: true, within: 60 }
+      failure: [ { dice: 7d8, type: poison } ]
+      onFail: [ { condition: blinded, until: "{self}的下個回合開始" } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    spellcasting:
+      ability: wis
+      dc: 16
+      noComponents: [ S, M ]
+      lists:
+        - { use: at-will, spells: [ thaumaturgy ] }
+        - use: { perDay: 1, each: true }
+          spells: [ clairvoyance, { id: cure-wounds, level: 6 }, { id: flame-strike, level: 6 }, geas, true-seeing ]

@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: chuul
+name: 巨螯怪
+nameEn: Chuul
+self: 巨螯怪
+source: srd
+size: large
+type: aberration
+alignment: chaotic-evil
+cr: "4"
+ac: 16
+initiative: 0
+hp: { average: 76, dice: 9d10+27 }
+speed: { walk: 30, swim: 30 }
+abilities: { str: 19, dex: 10, con: 16, int: 5, wis: 11, cha: 5 }
+skills: { 察覺: 4 }
+damageImmunities: [ poison ]
+conditionImmunities: [ poisoned ]
+senses: { darkvision: 60 }
+passivePerception: 14
+languages: { understands: [ deep-speech ] }
+
+traits:
+  - id: amphibious
+    name: 兩棲
+    std: amphibious
+  - id: sense-magic
+    name: 魔法感應
+    text: "{self}能感知自身120呎內的魔法。除此之外，這項特性的運作方式如同{spell:detect-magic}法術，但它本身不是魔法。"
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行兩次{entry:attack-0}，並使用{entry:paralyzing-tentacles}。"
+  - id: attack-0
+    name: 鉗擊
+    attack: { kind: melee, bonus: 6, reach: 10 }
+    hit: [ { dice: 1d10+4, type: bludgeoning } ]
+    text: 若目標是大型或更小的生物，目標被兩隻鉗子的其中一隻夾住，陷入{cond:grappled}狀態（掙脫DC 14）。
+  - id: paralyzing-tentacles
+    name: 麻痺觸手
+    save:
+      ability: con
+      dc: 13
+      targetText: 目標為一個被{self}{cond:grappled}的生物
+      failureText: 目標陷入{cond:poisoned}狀態，並在它的每個回合結束時重複這次豁免，成功時結束自身的這個效果。1分鐘後，它自動成功。處於{cond:poisoned}狀態期間，目標同時陷入{cond:paralyzed}狀態

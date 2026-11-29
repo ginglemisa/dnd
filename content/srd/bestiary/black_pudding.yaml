@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: black_pudding
+name: 黑布丁怪
+nameEn: Black Pudding
+self: 布丁怪
+source: srd
+size: large
+type: ooze
+alignment: unaligned
+cr: "4"
+ac: 7
+initiative: -3
+hp: { average: 68, dice: 8d10+24 }
+speed: { walk: 20, climb: 20 }
+abilities: { str: 16, dex: 5, con: 16, int: 1, wis: 6, cha: 1 }
+damageImmunities: [ acid, cold, lightning, slashing ]
+conditionImmunities: [ charmed, deafened, exhaustion, frightened, grappled, prone, restrained ]
+senses: { blindsight: 60 }
+passivePerception: 8
+languages: { none: true }
+
+traits:
+  - id: amorphous
+    name: 無定形
+    std: amorphous
+  - id: corrosive-form
+    name: 腐蝕之軀
+    text: |-
+      以近戰攻擊檢定命中{self}的生物受到{dice:1d8 acid}。非魔法彈藥命中{self}並造成任何傷害後，會立即被摧毀。非魔法武器對{self}造成傷害並接觸到它之後，攻擊檢定會立即承受-1減值，而且可以累計；減值達到-5時，該武器被摧毀。對武器施放{spell:mending}法術可以移除減值。
+      {self}能在1分鐘內蝕穿2呎厚的非魔法木材或金屬。
+  - id: spider-climb
+    name: 蛛行
+    std: spider-climb
+
+actions:
+  - id: attack-0
+    name: 溶解偽足
+    attack: { kind: melee, bonus: 5, reach: 10 }
+    hit: [ { dice: 4d6+3, type: acid } ]
+    text: 目標穿戴的非魔法護甲提供的AC承受-1減值；減值使護甲的AC降至10時，護甲被摧毀。對護甲施放{spell:mending}法術可以移除減值。
+
+reactions:
+  - id: split
+    name: 分裂
+    trigger: "{self}體型為大型或中型且生命值至少10點時，變為受創，或受到閃電或揮砍傷害"
+    response: "{self}分裂成兩隻新的{creature:black_pudding}。每隻新布丁怪的體型比原本的布丁怪小一級，並在它的先攻順序行動。原本布丁怪的生命值平均分給兩隻新布丁怪（無條件捨去）。"

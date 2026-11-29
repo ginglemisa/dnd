@@ -1,0 +1,63 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+id: planetar
+name: 星天使
+nameEn: Planetar
+self: 星天使
+source: srd
+size: large
+type: celestial
+tags: [ angel ]
+alignment: lawful-good
+cr: "16"
+ac: 19
+initiative: 10
+hp: { average: 262, dice: 21d10+147 }
+speed: { walk: 40, fly: 120, hover: true }
+abilities: { str: 24, dex: 20, con: 24, int: 19, wis: 22, cha: 25 }
+saves: { str: 12, con: 12, wis: 11, cha: 12 }
+skills: { 察覺: 11 }
+damageResistances: [ radiant ]
+conditionImmunities: [ charmed, exhaustion, frightened ]
+senses: { truesight: 120 }
+passivePerception: 21
+languages: { all: true, telepathy: 120 }
+
+traits:
+  - id: divine-awareness
+    name: 神聖洞察
+    std: divine-awareness
+  - id: exalted-restoration
+    name: 崇高重生
+    std: exalted-restoration
+  - id: magic-resistance
+    name: 魔法抗性
+    std: magic-resistance
+
+actions:
+  - id: multi
+    name: 多重攻擊
+    text: "{self}進行三次{entry:attack-0}攻擊，或使用兩次{entry:holy-burst}。"
+  - id: attack-0
+    name: 光耀之劍
+    attack: { kind: melee, bonus: 12, reach: 10 }
+    hit: [ { dice: 2d6+7, type: slashing }, { dice: 4d8, type: radiant } ]
+  - id: holy-burst
+    name: 神聖爆發
+    save:
+      ability: dex
+      dc: 20
+      area: { shape: sphere, size: 20, within: 120, see: true, who: enemy }
+      failure: [ { dice: 7d6, type: radiant } ]
+      success: half
+  - id: spellcasting
+    name: 施法
+    text: |-
+      {self}施放下列法術之一，不需要材料成分，以魅力作為施法屬性（法術豁免DC 20）：
+      **隨意：** {spell:detect-evil-and-good}
+      **每天各1次：** {spell:commune}、{spell:control-weather}、{spell:dispel-evil-and-good}、{spell:raise-dead}
+
+bonusActions:
+  - id: divine-aid
+    name: 神聖援助
+    uses: { perDay: 2 }
+    cast: { via: same-ability, spells: [ cure-wounds, invisibility, lesser-restoration, remove-curse ], join: or }

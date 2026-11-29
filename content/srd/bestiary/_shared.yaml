@@ -8,11 +8,14 @@ sentences:
   agile: { text: "{self}移動離開敵人的觸及範圍時，不會引發藉機攻擊。" }
   amorphous: { text: "{self}能穿過最窄1吋寬的空間，且不需為此額外花費移動力。" }
   amphibious: { text: "{self}能在空氣中與水中呼吸。" }
+  arcane-prowl: { text: "{self}可以傳送至多30呎，到達一個它看得見且未被占據的空間，並進行一次{attack}。", params: { attack: attack } }
   cunning-action: { text: "{self}執行疾走、撤離或躲藏動作。" }
   deathless-agility: { text: "{self}執行疾走或撤離動作。" }
   demonic-restoration: { text: "若{self}在深淵以外死亡，它的身體會溶解成膿液，並立即獲得一具新的身體，在深淵的某處復活，恢復全部生命值。" }
   diabolical-restoration: { text: "若{self}在九層地獄以外死亡，它的身體會化為硫磺煙霧消失，並立即獲得一具新的身體，在九層地獄的某處復活，恢復全部生命值。" }
+  divine-awareness: { text: "{self}能知道自己聽到的是否為謊言。" }
   earth-glide: { text: "{self}能在非魔法、未經加工的泥土與岩石中挖掘穿行。{self}這樣移動時，不會擾動它所穿過的物質。" }
+  exalted-restoration: { text: "若{self}在天堂山以外死亡，它的身體會消失，並立即獲得一具新的身體，在天堂山的某處復活，恢復全部生命值。" }
   flyby: { text: "{self}飛行離開敵人的觸及範圍時，不會引發藉機攻擊。" }
   forbiddance: { text: "{self}未經住戶邀請，無法進入住宅。" }
   hold-breath: { text: "{self}能憋氣1小時。" }
@@ -20,6 +23,7 @@ sentences:
   illumination: { text: "{self}發出半徑10呎的明亮光照，並在外圍再發出10呎的微光光照。" }
   immutable-form: { text: "{self}無法變形。" }
   incorporeal-movement: { text: "{self}能穿過其他生物與物體，如同它們是困難地形。若它在物體內結束回合，會受到{dice:1d10 force}。" }
+  inscrutable: { text: "沒有任何魔法能遠距觀察{self}，或在未經它允許下偵測它的思想。為探明它的意圖或誠意而進行的感知（洞悉）檢定具有劣勢。" }
   invisibility: { text: "{self}對自身施放{spell:invisibility}，不需要任何法術成分，以魅力作為施法屬性。" }
   leap: { text: "{self}花費10呎移動力，跳躍最遠30呎。" }
   legendary-resistance: { text: "若{self}豁免失敗，它可以改為成功。" }
@@ -47,5 +51,5 @@ sentences:
   wishes: { text: "{self}有30%的機率知道{spell:wish}法術。若{self}知道這個法術，{self}只能代替非巨靈的生物施放它，而且該生物必須以{self}能理解的方式說出願望。{self}為該生物施放這個法術時，不會承受該法術的任何壓力。{self}施放這個法術三次後，365天內無法再施放。" }
 
 labels:
-  tags: { chromatic: 色彩龍, cleric: 牧師, demon: 惡魔, devil: 魔鬼, dinosaur: 恐龍, druid: 德魯伊, genie: 巨靈, goblinoid: 哥布林類, lycanthrope: 獸化人, metallic: 金屬龍, titan: 泰坦, wizard: 法師 }
-  languages: { blink-dog: 閃現犬語, common: 通用語, gnoll: 豺狼人語, primordial-aquan: 原初語（水族語）, primordial-auran: 原初語（風族語）, primordial-ignan: 原初語（火族語）, primordial-terran: 原初語（土族語）, sahuagin: 沙華魚人語, worg: 座狼語 }
+  tags: { angel: 天使, chromatic: 色彩龍, cleric: 牧師, demon: 惡魔, devil: 魔鬼, dinosaur: 恐龍, druid: 德魯伊, genie: 巨靈, goblinoid: 哥布林類, lycanthrope: 獸化人, metallic: 金屬龍, titan: 泰坦, wizard: 法師 }
+  languages: { blink-dog: 閃現犬語, common: 通用語, gnoll: 豺狼人語, otyugh: 歐提尤語, primordial-aquan: 原初語（水族語）, primordial-auran: 原初語（風族語）, primordial-ignan: 原初語（火族語）, primordial-terran: 原初語（土族語）, sahuagin: 沙華魚人語, worg: 座狼語 }
