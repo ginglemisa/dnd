@@ -131,7 +131,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "name"],
-      "description": "一條特性、動作、附贈動作、反應或傳說動作。機制欄位產生句子，text 接在後面。",
+      "description": "一條特性、動作、附贈動作、反應或傳奇動作。機制欄位產生句子，text 接在後面。",
       "properties": {
         "id": { "$ref": "#/definitions/entryId" },
         "name": { "$ref": "#/definitions/line" },
@@ -402,7 +402,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["uses", "actions"],
-      "description": "傳說動作：開頭說明與次數由產生器寫；lair 是巢穴中的次數。",
+      "description": "傳奇動作：開頭說明與次數由產生器寫；lair 是巢穴中的次數。",
       "properties": {
         "uses": { "type": "integer", "minimum": 1 },
         "lair": { "type": "integer", "minimum": 1 },

@@ -38,7 +38,7 @@ traits:
     name: 火焰靈氣
     text: 在{self}的每個回合結束時，從{self}發出的5呎發散區域內的每個生物受到{dice:3d8 fire}。
   - id: legendary-resistance
-    name: 傳說抗性
+    name: 傳奇抗性
     uses: { perDay: 3 }
     std: legendary-resistance
   - id: magic-resistance

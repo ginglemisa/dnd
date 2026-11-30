@@ -613,7 +613,7 @@ function convertBlock(block, ctx) {
   if (creature.legendary) {
     const intro = block.sections["Legendary Actions"].intro || "";
     const match = intro.match(/Legendary Action Uses: (\d+)(?: \((\d+) in Lair\))?\./);
-    if (!match) state.problems.push(`傳說動作開頭看不懂：${intro}`);
+    if (!match) state.problems.push(`傳奇動作開頭看不懂：${intro}`);
     creature.legendary = { uses: match ? Number(match[1]) : 1, ...(match?.[2] ? { lair: Number(match[2]) } : {}), actions: creature.legendary.actions };
   }
   if (state.forms.size) {
