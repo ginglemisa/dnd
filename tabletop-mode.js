@@ -1111,7 +1111,8 @@
 
   function getDroppedHandLabels(dropped = combatState.droppedHands) {
     if (!dropped) return [];
-    return [dropped.mainHand, dropped.offHand, dropped.main2Shield ? dropped.main2ShieldItem || "盾牌" : ""].filter(Boolean);
+    return [dropped.mainHand, dropped.offHand, dropped.main2Shield ? dropped.main2ShieldItem || "盾牌" : ""].filter(Boolean)
+      .map(name => globalScope.formatEquipmentName?.(name) ?? name);
   }
 
   function normalizeCombatState(data = {}) {
@@ -1900,9 +1901,16 @@
   // 加值、AC、豁免、技能、熟練加值、資源次數、優勢、提示、物品按鈕與物品法術都讀這裡。預設各格都是融入。
   function getMagicEffects() {
     if (!globalScope.getActiveMagicEffects) return null;
-    if (!getDruidForm()) return globalScope.getActiveMagicEffects();
+    const wildShape = getWildShapeEquipmentWear();
+    return wildShape ? globalScope.getActiveMagicEffects({ wildShape }) : globalScope.getActiveMagicEffects();
+  }
+
+  // 荒野形態時每一格（護甲、主手、副手、其他）有沒有選穿戴：{ armor, main, off, other }；不是荒野形態時 null。
+  // getMagicEffects 與自訂物品的效果來源（user-content.js）共用。
+  function getWildShapeEquipmentWear() {
+    if (!getDruidForm()) return null;
     const equipment = combatState.druid.equipment;
-    return globalScope.getActiveMagicEffects({ wildShape: Object.fromEntries(["armor", "main", "off", "other"].map(key => [key, equipment[key] === "wear"])) });
+    return Object.fromEntries(["armor", "main", "off", "other"].map(key => [key, equipment[key] === "wear"]));
   }
 
   // 荒野形態期間不能施法；德魯伊 18 級「獸形施法」起可以（材料成分標有價格或會消耗的法術不行，由玩家自行判斷）。
@@ -3011,10 +3019,11 @@
 
   // 魔法物品的提示（內容檔 hints；getActiveMagicEffects() 只列目前生效的）：標題是物品名稱，panel 為 overview 或 skills，分組為 hint.group。
   // 荒野形態只列穿戴中的魔法護甲與盾牌的提示（getMagicEffects）。
+  // 抗性、免疫只列在合併的「抗性」「免疫」那一行（getDamageDefenseEntries，來源寫物品名稱），物品的提示行只列其他部分（otherDetail），沒有其他部分就不列（規劃 21.32）。
   function getMagicItemHintEntries(panel) {
     return (getMagicEffects()?.hints || [])
-      .filter(hint => hint.panel === panel)
-      .map(hint => ({ label: hint.label, detail: hint.detail, group: getHintGroupKey(hint.group) }));
+      .filter(hint => hint.panel === panel && (hint.otherDetail ?? hint.detail))
+      .map(hint => ({ label: hint.label, detail: hint.otherDetail ?? hint.detail, group: getHintGroupKey(hint.group) }));
   }
 
   // 專長的跑團提示（內容檔專長的 hints，依專長選單順序；選了而且可用才出現）：{熟練} 換成目前的熟練加值，
@@ -6611,6 +6620,7 @@
     getDruidMissingForms,
     getDruidMissingFormKey,
     getMagicEffects,
+    getWildShapeEquipmentWear,
     getDruidEffectiveValue,
     getTabletopSaveValue,
     canApplyMageArmor,

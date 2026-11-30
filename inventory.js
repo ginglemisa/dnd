@@ -62,6 +62,9 @@
   // 次數池 id（YAML 的 pools[].id）：物品欄存檔 charges 的鍵。
   const POOL_ID = /^[a-z][a-z0-9-]{0,31}$/u;
   const UNKNOWN_MAGIC_LABEL = "未知魔法物品";
+  // 內容庫的自訂物品（magic.id 是 user-item-…，6a）找不到作品時（刪了、別台裝置）：這一筆保留，名稱寫這個，效果不算（規劃 22.6 第 5 點）。
+  const MISSING_USER_ITEM_LABEL = "找不到的自訂物品";
+  const USER_ITEM_ID = /^user-item-/u;
 
   let entries = [];
   let textOnly = false;
@@ -415,6 +418,12 @@
     return Boolean(entry) && !entry.itemId && !entry.magic;
   }
 
+  // 內容庫的自訂物品（6a）：和便條型自訂物品一樣不能合併，也會被吞噬袋吐出來（規劃 21.15）。
+  function isUserItemEntry(entry) {
+    return Boolean(entry?.magic) && USER_ITEM_ID.test(entry.magic.id);
+  }
+  const isPlayerItem = entry => isCustomEntry(entry) || isUserItemEntry(entry);
+
   /** 魔法物品的 MagicItemCatalog selection：{ base?, <選項 id>: 值 }；不是魔法物品時回傳 null。 */
   function getMagicSelection(entry) {
     if (!entry?.magic) return null;
@@ -448,11 +457,21 @@
     return catalogApi?.getSpell?.(entry.spellId) ? "" : catalogApi?.getMissingSpellLabel?.(entry.spellId) || "找不到的自創法術（舊資料）";
   }
 
+  // 魔法物品的目錄名稱（裝備欄位的值；自訂物品結尾是「(自訂)」）；目錄找不到時是空字串。
+  function magicCatalogName(entry) {
+    return entry?.magic && magicRule(entry) ? globalScope.MagicItemCatalog.getDisplayName(entry.magic.id, getMagicSelection(entry)) : "";
+  }
+
+  // 畫面上的名稱：自訂物品經 MagicItemCatalog.getShownName() 去掉「(自訂)」（分享頁是「名稱(自創)」）。
   function getLabel(entry) {
     if (!entry) return "";
     const missingScrollSpell = getMissingScrollSpellLabel(entry);
     if (missingScrollSpell) return `法術卷軸（${missingScrollSpell}）`;
-    if (entry.magic) return magicRule(entry) ? globalScope.MagicItemCatalog.getDisplayName(entry.magic.id, getMagicSelection(entry)) : UNKNOWN_MAGIC_LABEL;
+    if (entry.magic) {
+      const name = magicCatalogName(entry);
+      if (!name) return isUserItemEntry(entry) ? MISSING_USER_ITEM_LABEL : UNKNOWN_MAGIC_LABEL;
+      return globalScope.MagicItemCatalog.getShownName?.(name) ?? name;
+    }
     return entry.name || getCatalogItem(entry.itemId)?.label || SHORT_NAMES[entry.itemId] || entry.itemId || "";
   }
 
@@ -539,7 +558,7 @@
 
   // 可以合成一筆：同一個目錄品項或魔法物品（同選項）且顯示名稱相同；自訂物品、容器與裝備中的物品不合併。
   function canStack(entry, other) {
-    return !isCustomEntry(entry) && !isCustomEntry(other) && (entry.itemId || "") === (other.itemId || "")
+    return !isPlayerItem(entry) && !isPlayerItem(other) && (entry.itemId || "") === (other.itemId || "")
       && magicKey(entry) === magicKey(other)
       && (entry.name || "") === (other.name || "")
       && !entry.slot && !other.slot
@@ -917,6 +936,24 @@
   }
 
   /** 移除一筆物品；容器的內容物在 keepContents 時移到容器原本所在處，否則一併移除。 */
+  /**
+   * 換掉一筆物品的內容（數量、位置、uid 照留）：request 是便條型自訂物品 { name, weight?, desc? }，或目錄／魔法物品 { itemId?, magic }。
+   * 用在自訂物品視窗的捷徑（便條換成內容庫的作品）與刪除作品（作品換回便條，21.32 第 10 項）。裝備位置、穿戴、同調、次數與彈藥標記拿掉；
+   * 換成不能放東西的物品時，原本放在裡面的東西移到這一筆所在的位置。回傳是否換成。
+   */
+  function replaceEntry(uid, request) {
+    const next = entries.map(copyEntry);
+    const index = next.findIndex(entry => entry.uid === uid);
+    if (index < 0 || !request || typeof request !== "object") return false;
+    const old = next[index];
+    const draft = normalizeEntry({ ...request, uid: old.uid, quantity: old.quantity, ...(old.in ? { in: old.in } : {}) });
+    if (!draft) return false;
+    next[index] = draft;
+    if (!isContainerEntry(draft)) next.forEach((entry) => { if (entry.in === uid) { if (old.in) entry.in = old.in; else delete entry.in; } });
+    bonusTransfers.delete(uid);
+    return commit(next, "replace");
+  }
+
   function remove(uid, { keepContents = true } = {}) {
     const target = entries.find(entry => entry.uid === uid);
     if (!target) return false;
@@ -951,7 +988,7 @@
   function magicEquipmentOf(entry) {
     if (!entry?.magic || !magicRule(entry)) return null;
     if (!entry.itemId && !globalScope.MagicItemCatalog.isHandHeld(entry.magic.id)) return null;
-    const resolved = globalScope.MagicItemCatalog.resolveEquipmentName(getLabel(entry));
+    const resolved = globalScope.MagicItemCatalog.resolveEquipmentName(magicCatalogName(entry));
     return resolved && resolved.id === entry.magic.id ? resolved : null;
   }
 
@@ -1436,7 +1473,7 @@
     const walk = (parent, depth) => {
       if (depth > LIMITS.depth) return;
       entries.filter(entry => entry.in === parent).forEach((entry) => {
-        if (isCustomEntry(entry)) custom.push(entry.uid);
+        if (isPlayerItem(entry)) custom.push(entry.uid);
         else {
           other.push(entry.uid);
           walk(entry.uid, depth + 1);
@@ -1541,6 +1578,8 @@
     getCatalog: () => [...catalog().values()],
     getMagicSelection,
     isCustom: isCustomEntry,
+    isUserItem: isUserItemEntry,
+    replaceEntry,
     isContainer: entry => isContainerEntry(entry),
     getMagicContainer: entry => {
       const container = magicContainer(entry);

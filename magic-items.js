@@ -6,6 +6,8 @@
 // 與裝備欄位的枚舉 getEquipmentVariants() 認得它們；「列清單」的 getAll()、getCategories()、getByEquipmentName()（魔法商店、快速創角、搜尋）
 // 預設只有內建物品。掛上或換掉時清掉所有依目錄算的快取。說明不走 getText()（自訂物品的說明由呼叫端用 DOM 組成，見規劃 22.6）。
 // 從零定義的自訂武器的定義（分類、近戰／遠程、傷害、屬性）由 getUserWeaponDefinition() 交給 index.html 的 getWeaponDefinition()。
+// 自訂物品的名稱（getDisplayName、裝備欄位的值）一律以「(自訂)」結尾（USER_ITEM_SUFFIX，規劃 22.6 第 1 點；建置檢查內建品名與魔法物品不會有），
+// 畫面上經 getShownName() 去掉（分享頁改成「名稱(自創)」，規劃 21.32）。
 // 頂層不碰 window 以外的頁面狀態：建置用 Node 載入這個檔做名稱檢查（tools/magic-item-content/load.js）。
 "use strict";
 
@@ -13,6 +15,10 @@
   const CATEGORY_ORDER = Object.keys(magicItemLabels.category);
   const views = new Map();
   const USER_ITEM_PREFIX = "user-item-";
+  const USER_ITEM_SUFFIX = "(自訂)";
+  // 選基材的自訂物品（第 6 步 B 類）可選的基本款：簡易、軍用武器與輕、中、重甲、盾牌（不收彈藥）。
+  const USER_BASE_GROUPS = Object.freeze([["simple-weapon", "簡易武器"], ["martial-weapon", "軍用武器"], ["light-armor", "輕甲"], ["medium-armor", "中甲"], ["heavy-armor", "重甲"]]);
+  const USER_SHIELD_BASE = "盾牌";
   // 使用者物品層：id → 規則（setUserItems 換整份）。
   let userRules = new Map();
   const userListeners = new Set();
@@ -59,6 +65,29 @@
     equipmentIndex = null;
     ammunitionIndex = null;
     userListeners.forEach(listener => listener());
+  }
+
+  // 選基材的自訂物品可選的基本款：[{ label, names }]（簡易武器、軍用武器、輕甲、中甲、重甲、盾牌）。
+  function getUserItemBaseGroups() {
+    return [...USER_BASE_GROUPS.map(([key, label]) => ({ label, names: [...(magicItemBaseLists[key] || [])] })), { label: "盾牌", names: [USER_SHIELD_BASE] }];
+  }
+
+  // 名稱（裝備欄位的值、getDisplayName 的結果）是不是自訂物品的名稱：以「(自訂)」結尾。
+  function isUserItemName(name) {
+    return typeof name === "string" && name.length > USER_ITEM_SUFFIX.length && name.endsWith(USER_ITEM_SUFFIX);
+  }
+
+  // 自訂物品的作品名稱 → 目錄裡的名稱（加上「(自訂)」）。
+  function toUserItemName(name) {
+    return `${name}${USER_ITEM_SUFFIX}`;
+  }
+
+  // 畫面上的名稱：自訂物品去掉「(自訂)」（分享頁經 character-rules.js 的 formatUserContentName 寫成「名稱(自創)」）；其他名稱照原樣。
+  // PDF 傳 { plain: true }：只寫名稱。
+  function getShownName(name, { plain = false } = {}) {
+    if (!isUserItemName(name)) return name ?? "";
+    const base = name.slice(0, -USER_ITEM_SUFFIX.length);
+    return !plain && typeof globalThis.formatUserContentName === "function" ? globalThis.formatUserContentName(base) : base;
   }
 
   function onUserItemsChange(listener) {
@@ -321,6 +350,10 @@
   window.MagicItemCatalog = Object.freeze({
     getAll,
     isUserItemId,
+    isUserItemName,
+    toUserItemName,
+    getShownName,
+    getUserItemBaseGroups,
     setUserItems,
     onUserItemsChange,
     getUserWeaponDefinition,

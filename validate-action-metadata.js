@@ -5918,7 +5918,9 @@ async function verifyUserGrantDisplays(browser, url) {
         title: "魅惑：夜行者（專長）\n恐慌：夜行者（專長）" }
     ], "resistances, immunities and condition immunities are one line each in the defense group, with sources per type");
     const overview = await lines("overview");
-    assert.ok(overview.some(line => line.startsWith("矮人腰帶：毒素傷害抗性；黑暗視覺 60 呎")), "the item's own hint stays");
+    // 物品自己的提示行只列抗性、免疫以外的部分（規劃 21.32：抗性只留合併的那一行）。
+    assert.ok(overview.some(line => line.startsWith("矮人腰帶：黑暗視覺 60 呎；懂矮人語。")), "the item's own hint keeps the other parts");
+    assert.ok(!overview.some(line => line.startsWith("矮人腰帶：") && line.includes("傷害抗性")), "the item's resistance only appears in the merged line");
     // 組的順序與歸屬：沒寫 group 的提示（勇士「運動健將」、矮人腰帶）在能力提醒；標題寫數量。
     const groupSummary = panel => page.evaluate(panel => Array.from(document.querySelectorAll(`#tabletop-panel-${panel} .tabletop-hint-group`), group => [
       group.dataset.hintGroup, group.querySelector(".tabletop-hint-group__count").textContent,
