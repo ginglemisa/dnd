@@ -3992,21 +3992,13 @@ function getInitiativeTotal(effects = getActiveMagicEffects()) {
   return getInitiativeBreakdown(effects)?.total ?? null;
 }
 
-// 先攻的明細：敏捷調整值、警覺（熟練加值）或萬事通、魔法物品的所有檢定加值；敏捷空白或無法判讀時為 null。
+// 先攻的明細：敏捷調整值、警覺（熟練加值）、魔法物品的所有檢定加值；敏捷空白或無法判讀時為 null。
+// 萬事通只加在技能檢定（SRD；使用者 2026-11-30 決定），先攻不加。
 function getInitiativeBreakdown(effects = getActiveMagicEffects()) {
   const dexScore = Number.parseInt(getEffectiveAbilityValue("dex", effects), 10);
   if (!Number.isFinite(dexScore)) return null;
   const rows = [{ label: "敏捷調整值", value: calculateAbilityModifier(dexScore) }];
-  const hasAlertFeat = hasSelectedFeat(ALERT_FEAT_NAME);
-  const proficiencyBonus = getProficiencyBonus(effects);
-  const jackOfAllTradesBonus = getJackOfAllTradesBonus(
-    document.getElementById("class")?.value,
-    document.getElementById("level")?.value,
-    hasAlertFeat,
-    proficiencyBonus
-  );
-  if (hasAlertFeat) rows.push({ label: `${ALERT_FEAT_NAME}（${getProficiencyBonusLabel(effects)}）`, value: proficiencyBonus });
-  else if (jackOfAllTradesBonus) rows.push({ label: "萬事通（熟練加值的一半）", value: jackOfAllTradesBonus });
+  if (hasSelectedFeat(ALERT_FEAT_NAME)) rows.push({ label: `${ALERT_FEAT_NAME}（${getProficiencyBonusLabel(effects)}）`, value: getProficiencyBonus(effects) });
   rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
   // 效果來源的先攻加值與「所有屬性檢定」的檢定加值（第 7 步）。
   rows.push(...getEffectCheckRows("initiativeBonus", "", undefined, effects), ...getEffectCheckRows("checkBonus", "skills", undefined, effects));
@@ -4052,8 +4044,9 @@ function getSkillBreakdowns(effects = getActiveMagicEffects()) {
     const rows = [{ label: `${CharacterAbilityLabels[ab] || ""}調整值`, value: getModifier(ab, effects) }];
     if (expInput.checked) rows.push({ label: "專精（熟練加值 ×2）", value: proficiencyBonus * 2 });
     else if (profInput.checked) rows.push({ label: proficiencyLabel, value: proficiencyBonus });
+    // 萬事通（SRD）：沒有熟練、也沒有因為其他原因加上熟練加值（效果來源的「檢定＋熟練加值」）的技能檢定才加。
     const jackOfAllTradesBonus = getJackOfAllTradesBonus(
-      selectedClass, level, profInput.checked || expInput.checked, proficiencyBonus
+      selectedClass, level, profInput.checked || expInput.checked || window.isProficiencyEffectBonus?.("checkBonus", "skills", skill) === true, proficiencyBonus
     );
     if (jackOfAllTradesBonus) rows.push({ label: "萬事通（熟練加值的一半）", value: jackOfAllTradesBonus });
     skillCheckBonuses.filter(item => item.skills.includes(skill)).forEach(item => rows.push({ label: item.label, value: item.value }));

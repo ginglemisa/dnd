@@ -6900,6 +6900,38 @@ async function verifyUserCheckAttackBonuses(browser, url) {
   console.log("Fixed bonuses 7b: saves, checks, initiative, attacks and spell numbers passed; built-in Archery unchanged.");
 }
 
+// 萬事通照 SRD（使用者 2026-11-30 決定）：只加在沒有熟練、也沒有因為其他原因加上熟練加值的技能檢定；先攻不加。
+async function verifyJackOfAllTradesSrd(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const feat = { id: "user-feat-athlete1", name: "運動好手", type: "general", grants: { checkBonus: { value: "proficiency", skills: ["運動"] } }, effects: [{ name: "運動", text: "測試用。" }] };
+  const base = { __spellManagement: { version: 2, manual: false, entries: [] }, __autoCalculatedChecks: true, class: "bard", level: "5", race: "human", background: "sage",
+    str: "10", dex: "14", con: "12", int: "10", wis: "10", cha: "16", "auto-calculate-key-stats-toggle": true, __userContent: { version: 1, feats: [feat] } };
+  const read = () => page.evaluate(() => ["initiative-input", "skill-運動", "skill-體操"].map(id => document.getElementById(id).value));
+  const popup = id => page.evaluate(id => getCalculationTip(document.getElementById(id)).rows.map(row => row.label + " " + row.value), id);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.UserContent && !!window.TabletopMode);
+    // 5 級吟遊詩人（熟練 +3，萬事通 +1）：先攻只有敏捷 +2；沒熟練的運動、體操各加 1。
+    await page.evaluate(state => applyCharacterWithLibrary(state), base);
+    assert.deepEqual(await read(), ["+2", "+1", "+3"], "Jack of All Trades adds to unproficient skills but not to initiative");
+    assert.deepEqual(await popup("initiative-input"), ["敏捷調整值 +2"], "the initiative popup has no Jack of All Trades row");
+    // 運動已經因為其他原因加上熟練加值：不加萬事通。
+    await page.evaluate(state => applyCharacterWithLibrary(state), { ...base, "derived-feat-bard-level-4": "user-feat-athlete1" });
+    assert.deepEqual(await read(), ["+2", "+3", "+3"], "a skill that already adds the proficiency bonus gets no Jack of All Trades");
+    assert.deepEqual(await popup("skill-運動"), ["力量調整值 +0", "運動好手（專長・熟練加值） +3"], "the skill popup lists the proficiency source only");
+    // 帶警覺：先攻＝敏捷＋熟練加值。
+    await page.evaluate(state => applyCharacterWithLibrary(state), { ...base, "derived-feat-bard-level-4": "警覺" });
+    assert.equal((await read())[0], "+5", "a bard with Alert has Dexterity plus the proficiency bonus");
+    assert.deepEqual(errors, [], "no page errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Jack of All Trades (SRD): unproficient skills only, no initiative, no double proficiency, Alert passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -6958,6 +6990,7 @@ async function main() {
     await verifyUserGrantDisplays(browser, url);
     await verifyUserFixedBonuses(browser, url);
     await verifyUserCheckAttackBonuses(browser, url);
+    await verifyJackOfAllTradesSrd(browser, url);
     await verifyUnarmedStrikes(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");

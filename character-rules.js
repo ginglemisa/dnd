@@ -1015,7 +1015,10 @@
     return 2;
   }
 
-  /** 萬事通只加在尚未套用熟練加值的能力檢定；proficiencyBonus 可傳角色卡算好的熟練加值（含魔法物品），沒給時依等級。 */
+  /**
+   * 萬事通（SRD）只加在沒有熟練、也沒有因為其他原因加上熟練加值的技能檢定（先攻不加；使用者 2026-11-30 決定）：hasProficiency 傳這兩種情況。
+   * proficiencyBonus 可傳角色卡算好的熟練加值（含魔法物品），沒給時依等級。
+   */
   function getJackOfAllTradesBonus(className, level, hasProficiency = false, proficiencyBonus) {
     if (className !== "bard" || !(Number.parseInt(level, 10) >= 2) || hasProficiency) return 0;
     return Math.floor((Number.isFinite(proficiencyBonus) ? proficiencyBonus : calculateProficiencyBonus(level)) / 2);
