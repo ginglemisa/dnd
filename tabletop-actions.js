@@ -690,6 +690,9 @@
       globalScope.UserContent.renderUserActionDescription(copy, option);
     } else if (option.druidOperation === "shape" && globalScope.TabletopDruid) {
       globalScope.TabletopDruid.renderShapeDescription(copy, option.description);
+    } else if (option.beastActionId && globalScope.TabletopDruid?.renderBeastDescription) {
+      // 野獸動作：說明句子裡的骰子可以按（5e）。
+      globalScope.TabletopDruid.renderBeastDescription(copy, option);
     } else {
       copy.textContent = option.description;
     }

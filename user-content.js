@@ -515,6 +515,8 @@
    *   darkvision: N（呎，5～300，5 的倍數）——黑暗視覺，和種族、魔鬼視界、魔法物品取最大
    *   movement: { swim?, climb?, fly?（呎數或 "speed"＝等於步行速度）, hover?: true（要有 fly）, minimum?（步行至少幾呎） }——同魔法物品，各來源同一種取最大
    *   deathSaveMinimum: N（2～19）——死亡豁免原骰低於 N 時算 N，和魔法物品取最大
+   *   wildShapeMaxCr: { divisor: 2|3|4, minimum?: CR } 或 { cr: CR }（CR 寫 "1/4"、"1/2"、"1"…"10"）——德魯伊荒野形態的 CR 上限，
+   *     和德魯伊本身的上限取高的（5e，character-rules.js 的 getDruidWildShapeMaxCr）；編輯視窗只有德魯伊的自訂子職能力出現這一項
    * 不認得的鍵原樣保存。空的 grants 不合格。
    */
   const advantageTargets = () => globalScope.CharacterRollModeTargets
@@ -537,7 +539,9 @@
     deathSaveMinimum: { label: "死亡豁免", modes: [] },
     armor: { label: "護甲", modes: [] },
     weapons: { label: "武器", modes: [] },
-    unarmedStrike: { label: "徒手傷害", modes: [] }
+    unarmedStrike: { label: "徒手傷害", modes: [] },
+    // 只有德魯伊的自訂子職能力能加（createGrantEditor 的 allowGrant）。
+    wildShapeMaxCr: { label: "荒野形態 CR 上限", modes: [], druidSubclassOnly: true }
   });
   // 角色卡專長列下方出下拉的項目（玩家選）；說明裡用 {豁免}、{語言}、{抗性}、{優勢} 代入選的值（{劣勢} 只有固定的值）。
   const PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
@@ -551,6 +555,15 @@
   const FEET_MAX = 300;
   const isFeet = value => Number.isInteger(value) && value >= FEET_MIN && value <= FEET_MAX && value % 5 === 0;
   const DEATH_SAVE_MINIMUM = Object.freeze({ min: 2, max: 19 });
+  // 荒野形態 CR 上限：判斷與文字和 character-rules.js 同一套（那支沒載入時，例如 Node 測試，用這裡的同一份規則）。
+  const WILD_SHAPE_CRS = Object.freeze(["1/4", "1/2", ...Array.from({ length: 10 }, (_, index) => String(index + 1))]);
+  const WILD_SHAPE_DIVISORS = Object.freeze([2, 3, 4]);
+  const isWildShapeCrValue = value => globalScope.isWildShapeCrGrant ? globalScope.isWildShapeCrGrant(value)
+    : isPlainObject(value) && (value.cr !== undefined ? Object.keys(value).length === 1 && WILD_SHAPE_CRS.includes(value.cr)
+      : WILD_SHAPE_DIVISORS.includes(value.divisor) && Object.keys(value).every(key => key === "divisor" || key === "minimum")
+        && (value.minimum === undefined || WILD_SHAPE_CRS.includes(value.minimum)));
+  const wildShapeCrText = value => value.cr !== undefined ? `CR ${value.cr}`
+    : `德魯伊等級 ÷ ${value.divisor}（無條件捨去${value.minimum === undefined ? "" : `，至少 ${value.minimum}`}）`;
   const MOVEMENT_MODES = Object.freeze({ swim: "游泳", climb: "攀爬", fly: "飛行" });
   const MOVEMENT_KEYS = Object.freeze([...Object.keys(MOVEMENT_MODES), "hover", "minimum"]);
 
@@ -622,6 +635,10 @@
       const minimum = value.deathSaveMinimum;
       if (!Number.isInteger(minimum) || minimum < DEATH_SAVE_MINIMUM.min || minimum > DEATH_SAVE_MINIMUM.max) return null;
       grants.deathSaveMinimum = minimum;
+    }
+    if (value.wildShapeMaxCr !== undefined) {
+      if (!isWildShapeCrValue(value.wildShapeMaxCr)) return null;
+      grants.wildShapeMaxCr = { ...value.wildShapeMaxCr };
     }
     if (value.movement !== undefined) {
       const movement = value.movement;
@@ -705,7 +722,7 @@
   // grants 認得的鍵；其他鍵原樣保存。
   const GRANT_KEYS = Object.freeze(["abilityIncrease", "saves", "skills", "expertise", "tools", "languages", "languageNames", "resistances", "immunities",
     "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "armor", "armorItems", "weapons",
-    "improvisedWeapons", "weaponMastery", "unarmedStrike"]);
+    "improvisedWeapons", "weaponMastery", "unarmedStrike", "wildShapeMaxCr"]);
 
   /** 玩家選的那幾項（{ fixed?, choose, from? }）可選的值：[值…]（不含固定已給的）。 */
   const isPickGrant = value => isPlainObject(value) && Number.isInteger(value.choose);
@@ -2258,6 +2275,7 @@
     if (key === "tools") return `${label}：任選${countWord(value)}項（自己填）`;
     if (key === "darkvision") return `${label}：${value} 呎`;
     if (key === "deathSaveMinimum") return `${label}：原骰 ${value - 1} 以下算 ${value}`;
+    if (key === "wildShapeMaxCr") return isWildShapeCrValue(value) ? `${label}：${wildShapeCrText(value)}` : "";
     if (key === "movement") return `${label}：${movementText(value)}`;
     if (key === "unarmedStrike") {
       const typeText = value.type ? UNARMED_DAMAGE_LABELS[value.type] || damageLabel(value.type) : "";
@@ -3720,17 +3738,21 @@
    */
   function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
     grantLineText = "在角色卡顯示「給予」那一行",
-    baseNote = "", pickNote = "角色在專長列下方選。", fixedOnly = false, keepGrantLine = false }) {
+    baseNote = "", pickNote = "角色在專長列下方選。", fixedOnly = false, keepGrantLine = false,
+    allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false }) {
     // ── 給予 ──
     const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
     grantBox.appendChild(element("legend", "", "給予（選填）"));
     const grantList = element("div", "user-content-grant-list");
     let grantRows = [];
-    const grantMenu = addSelect(`${prefix}-grant-add`, "＋ 新增給予", Object.entries(GRANT_ITEMS).map(([key, item]) => [key, item.label]),
+    // 只給德魯伊子職的項目只放進自訂子職的選單（subclassGrants），其他編輯視窗的選單沒有這一項。
+    const grantMenu = addSelect(`${prefix}-grant-add`, "＋ 新增給予", Object.entries(GRANT_ITEMS).filter(([, item]) => subclassGrants || !item.druidSubclassOnly).map(([key, item]) => [key, item.label]),
       key => addGrantRow(key, null, true));
     const syncGrantMenu = () => {
       Array.from(grantMenu.options).forEach(option => {
         option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
+        // 只給德魯伊子職的項目（荒野形態 CR 上限）：別的職業不出現在選單（已經加了的那一行照樣留著，儲存時擋）。
+        if (option.value) option.hidden = !allowGrant(option.value);
       });
       if (typeof syncGrantNotes === "function") syncGrantNotes();
     };
@@ -3738,7 +3760,7 @@
     const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
-      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum"].includes(row.key)) return true;
+      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum", "wildShapeMaxCr"].includes(row.key)) return true;
       if (row.key === "weapons") return row.extra.categories.some(check => check.checked) || row.extra.items.values.length > 0
         || row.extra.propertyGroups.length > 0;
       if (["abilityIncrease", "tools"].includes(row.key)) return false;
@@ -4095,6 +4117,27 @@
         line.body.append(element("span", "user-content-choice-text", "原骰低於"), row.extra.minimum, element("span", "user-content-choice-text", "時算這個數字"));
         panel.append(line.line, fieldMessages.get(row.extra.minimum));
       }
+      // 荒野形態 CR 上限：德魯伊等級 ÷ 2／3／4（無條件捨去，至少幾）或固定 CR。
+      if (key === "wildShapeMaxCr") {
+        const current = isWildShapeCrValue(value) ? value : { divisor: 3, minimum: "1" };
+        const kindLine = compactLine("算法");
+        row.extra.kind = selectInput(`${prefix}-grant-wild-shape-kind-${index}`, [...WILD_SHAPE_DIVISORS.map(divisor => [String(divisor), `德魯伊等級 ÷ ${divisor}`]), ["fixed", "固定 CR"]],
+          current.cr !== undefined ? "fixed" : String(current.divisor));
+        row.extra.kind.setAttribute("aria-label", "荒野形態 CR 上限的算法");
+        kindLine.body.append(row.extra.kind);
+        const minimumLine = compactLine("至少");
+        row.extra.minimum = selectInput(`${prefix}-grant-wild-shape-minimum-${index}`, [["", "不限"], ...WILD_SHAPE_CRS.map(cr => [cr, `CR ${cr}`])], current.minimum ?? "");
+        row.extra.minimum.setAttribute("aria-label", "荒野形態 CR 上限至少多少");
+        minimumLine.body.append(row.extra.minimum);
+        const crLine = compactLine("CR");
+        row.extra.cr = selectInput(`${prefix}-grant-wild-shape-cr-${index}`, WILD_SHAPE_CRS.map(cr => [cr, `CR ${cr}`]), current.cr ?? "2");
+        row.extra.cr.setAttribute("aria-label", "荒野形態固定的 CR 上限");
+        crLine.body.append(row.extra.cr);
+        const syncKind = () => { minimumLine.line.hidden = row.extra.kind.value === "fixed"; crLine.line.hidden = row.extra.kind.value !== "fixed"; };
+        row.extra.kind.addEventListener("change", syncKind);
+        syncKind();
+        panel.append(kindLine.line, minimumLine.line, crLine.line, element("p", "user-content-note", "無條件捨去；和德魯伊本身的上限取高的。只放寬 CR：集群一律不列，8 級前照樣不能變成會飛的野獸。"));
+      }
       // 移動：游泳、攀爬、飛行各選「無／等於步行速度／指定呎數」，飛行可勾懸停；步行至少幾呎（選填）。
       if (key === "movement") {
         const movement = isPlainObject(value) ? value : {};
@@ -4258,6 +4301,14 @@
         const feet = feetValue(row.extra.feet, true);
         return Number.isInteger(feet) ? { darkvision: feet } : {};
       }
+      if (key === "wildShapeMaxCr") {
+        if (!allowGrant(key)) {
+          flag?.("只有德魯伊的子職能用這一項，請刪掉這一行。", row.extra.kind);
+          return {};
+        }
+        if (row.extra.kind.value === "fixed") return { wildShapeMaxCr: { cr: row.extra.cr.value } };
+        return { wildShapeMaxCr: { divisor: Number(row.extra.kind.value), ...(row.extra.minimum.value ? { minimum: row.extra.minimum.value } : {}) } };
+      }
       if (key === "deathSaveMinimum") {
         const minimum = Number(row.extra.minimum.value);
         if (!Number.isInteger(minimum) || minimum < DEATH_SAVE_MINIMUM.min || minimum > DEATH_SAVE_MINIMUM.max) {
@@ -4370,6 +4421,8 @@
       box: grantBox,
       showGrantLine: showGrantLine.input,
       syncRepeatNote,
+      // 換了允許的項目（自訂子職換職業）時重新整理「＋新增給予」選單。
+      syncAllowed: () => syncGrantMenu(),
       refreshSummaries: () => grantRows.forEach(row => row.refreshSummary()),
       keys: () => grantRows.map(row => row.key),
       // 只讀畫面上有的那幾行；這一版不認得的鍵原樣留著（existing 是原本的 grants）。
@@ -7182,7 +7235,8 @@
       row.hintEditor = createHintEditor({ prefix: "user-sc-feature-hint", nextIndex, value, tipsGrantKeys: grantKeysOf, tipsContext: editorContext });
       row.grantEditor = createGrantEditor({ prefix: `user-sc-f${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         grantLineText: "在職業頁顯示「給予」那一行",
-        baseNote: "達到這項能力的等級才生效。", pickNote: "角色在職業頁這項能力下方選。" });
+        baseNote: "達到這項能力的等級才生效。", pickNote: "角色在職業頁這項能力下方選。",
+        allowGrant: key => !GRANT_ITEMS[key].druidSubclassOnly || fields.class.value === "druid", subclassGrants: true });
       // 子職法術（5b）：預設「角色卡的施法屬性（職業）」「始終準備」。
       row.spellEditor = createSpellGrantEditor({ prefix: `user-sc-f${index}`, kind: "subclass", value, nextIndex, minLevel: () => Number(level.value) || 1,
         noteText: "「始終準備」不占準備名額，用這個職業的法術位施放。角色到了每一列的取得等級才出現；設成「玩家選」的法術和施法屬性，由角色在職業頁這項能力下方挑選。" });
@@ -7266,6 +7320,7 @@
     addFeature.addEventListener("click", () => addFeatureRow(null, true));
     // 新增時換職業：各能力的等級選單換成新職業的子職能力等級（原本的等級不在裡面時改成第一個）。
     fields.class.addEventListener("change", () => {
+      featureRows.forEach(row => row.grantEditor?.syncAllowed?.());
       featureRows.forEach(row => {
         const previous = row.level.value;
         const options = levelOptions();
@@ -9936,6 +9991,12 @@
 
   const companionInput = () => typeof document === "undefined" ? null : document.getElementById("beastCompanion");
   const creatureInUse = id => companionInput()?.value === id;
+  // 德魯伊的已知形態與目前形態（5e）：{ known, current }。
+  const creatureDruidUse = id => {
+    const druid = globalScope.TabletopMode?.getDruidContext?.()?.druid;
+    return { known: Boolean(druid?.knownForms.includes(id)), current: druid?.formKey === id };
+  };
+  const creatureUsageText = id => [creatureInUse(id) ? "異獸夥伴" : "", creatureDruidUse(id).known || creatureDruidUse(id).current ? "已知形態" : ""].filter(Boolean).join("、");
 
   // 生物改了（新增、編輯、刪除、其他分頁）：專長說明（{生物名稱} 的連結）、異獸夥伴區塊與提醒、開著的怪物資料視窗。
   function refreshCreatureViews() {
@@ -9944,6 +10005,9 @@
     globalScope.syncBeastCompanionBlocks?.();
     globalScope.updateClassFeatureChoiceReminder?.();
     globalScope.BestiaryViewer?.refresh?.();
+    // 德魯伊荒野形態（5e）：自創野獸改了、刪了，清單與目前形態跟著換。
+    if (globalScope.TabletopMode?.getMode?.() === "tabletop") globalScope.TabletopMode.refresh?.();
+    globalScope.TabletopDruid?.render?.();
   }
 
   function commitCreature(creature, { remove = false } = {}) {
@@ -9975,6 +10039,10 @@
         const wrap = element("div", "user-creature-delete");
         wrap.dataset.creatureLinks = "off";
         if (creatureInUse(creature.id)) wrap.appendChild(element("p", "", `這個角色的異獸夥伴是「${creature.name}」，刪除後會解除（之後可以再挑一隻）。`));
+        const druidUse = creatureDruidUse(creature.id);
+        if (druidUse.known || druidUse.current) {
+          wrap.appendChild(element("p", "", `這個角色的荒野形態已知形態有「${creature.name}」，刪除後會拿掉${druidUse.current ? "；現在正變成它，會一起解除（不退次數）" : ""}。`));
+        }
         const references = creatureNameReferences(creature.name, { exceptId: creature.id });
         if (references.length) {
           wrap.appendChild(element("p", "", `這些說明寫了 {${creature.name}}，刪除後照原文顯示：`));
@@ -11390,8 +11458,14 @@
     else if (outcome === "delete" && existing) {
       // 刪除時清掉目前角色的異獸夥伴（21.29 第 20 項）；說明裡的 {名稱} 不改（之後照原文顯示），書籤留著不顯示。
       const usedAsCompanion = creatureInUse(existing.id);
+      const druidUse = creatureDruidUse(existing.id);
       const removed = commitCreature(existing, { remove: true });
       if (removed.ok) {
+        // 德魯伊的已知形態（5e）：比照異獸夥伴拿掉；正變成它時一起解除，不退次數。
+        if (druidUse.known || druidUse.current) {
+          const tabletop = globalScope.TabletopMode;
+          tabletop?.commitDruidOperation?.("forget", { key: existing.id }, tabletop.getDruidContext().token);
+        }
         if (usedAsCompanion) {
           companionInput().value = "";
           globalScope.syncBeastCompanionBlocks?.();
@@ -11483,7 +11557,7 @@
       row.classList.add("user-library-item--spell");
       row.dataset.creatureId = item.id;
       title.appendChild(element("span", "user-library-item__type", creatureMetaText(item)));
-      row.appendChild(element("span", "user-library-item__usage", creatureInUse(item.id) ? "這個角色：異獸夥伴" : ""));
+      row.appendChild(element("span", "user-library-item__usage", creatureUsageText(item.id) ? `這個角色：${creatureUsageText(item.id)}` : ""));
       const edit = element("button", "user-library-item__edit", "編輯");
       edit.type = "button";
       edit.disabled = unreadable;

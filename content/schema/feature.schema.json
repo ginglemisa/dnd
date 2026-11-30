@@ -63,6 +63,15 @@
         "attackNote": { "type": "string", "minLength": 1, "description": "達到能力等級就自動加進武器攻擊備註的文字（例如聖光打擊「+1d8光耀傷害」），不需勾選。會存進角色資料、移除時靠相同字串比對：不可改字（class-id-baseline.json 的 attackNotes）。" },
         "attackNoteWeapons": { "enum": ["melee"], "description": "attackNote 只加在哪類武器：melee 為近戰武器（含武僧的「武藝」），遠程武器不加。省略時所有武器攻擊都加。" },
         "resistances":{ "$ref": "#/definitions/resistances", "description": "達到能力等級就有的傷害抗性，列在跑團總覽的「抗性」。" },
+        "wildShapeMaxCr": {
+          "description": "德魯伊荒野形態的 CR 上限（只在德魯伊與德魯伊子職的能力有效），和德魯伊本身的上限取高的；寫法同自訂子職的給予（character-rules.js 的 isWildShapeCrGrant）：divisor（德魯伊等級 ÷ 2／3／4，無條件捨去）＋選填 minimum，或固定的 cr。",
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["divisor"],
+              "properties": { "divisor": { "enum": [2, 3, 4] }, "minimum": { "enum": ["1/4", "1/2", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] } } },
+            { "type": "object", "additionalProperties": false, "required": ["cr"],
+              "properties": { "cr": { "enum": ["1/4", "1/2", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"] } } }
+          ]
+        },
         "exhaustionRecovery": {
           "type": "object", "additionalProperties": false, "required": ["shortRest"],
           "properties": { "shortRest": { "type": "integer", "minimum": 1, "maximum": 6, "description": "完成短休時減少的力竭等級。" } },

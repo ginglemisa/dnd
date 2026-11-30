@@ -261,8 +261,55 @@
   overflow-wrap: anywhere;
 }
 
-.tabletop-stat--spell-effect {
-  color: var(--warning);
+/* 暫時改變的數值（荒野形態、樹膚術、大步奔行、法師護甲）：綠字，來源寫在數值下面一行（#tabletop-stat-effect-note；5e）。 */
+.tabletop-stat--spell-effect,
+.tabletop-value--form .tabletop-saving-throw__value,
+.tabletop-value--form .tabletop-skill-value__value {
+  color: var(--success);
+}
+
+.tabletop-stat-effect-note {
+  margin: 0.15rem 0.75rem 0.5rem;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+}
+
+.tabletop-stat-effect-note strong {
+  color: var(--success);
+  font-weight: 800;
+}
+
+.tabletop-stat-effect-note--skills {
+  margin: -0.15rem 0 0.4rem;
+}
+
+.tabletop-stat-effect-note[hidden] {
+  display: none;
+}
+
+/* 速度格：兩種以上的速度一種一行，整行不斷開、置中；三種以上字小一點（5e）。 */
+#tabletop-speed.tabletop-speed--lines .tabletop-stat--spell-effect {
+  display: grid;
+  justify-items: center;
+  gap: 0.05rem;
+}
+
+.tabletop-speed-line {
+  display: block;
+  font-size: clamp(0.8rem, 4vw, var(--fs-base));
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tabletop-speed-line__note {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 750;
+}
+
+#tabletop-speed.tabletop-speed--many .tabletop-speed-line {
+  font-size: clamp(0.74rem, 3.6vw, var(--fs-base));
 }
 
 .tabletop-ac-effect-label {

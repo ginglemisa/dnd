@@ -1792,41 +1792,121 @@
     return result;
   }
 
-  // 荒野形態可選的生物（怪物資料庫的清單列，bestiary.js 的 BestiaryCatalog.list()）：野獸、不是集群、CR 不超過最高等級的上限。
-  // 職業頁「查看其他動物」的清單由建置用同一個判斷產生（tools/content/site-sources.js）。
-  function isDruidWildShapeCandidate(row) {
-    if (!row || row.type !== "beast" || row.swarm) return false;
-    const parts = String(row.cr).split("/").map(Number);
-    const cr = parts.length === 2 ? parts[0] / parts[1] : parts[0];
-    return Number.isFinite(cr) && cr <= DRUID_WILD_SHAPE_MAX_CR;
+  // CR 的數字（"1/4" → 0.25）；不是 CR 時 NaN。
+  function crNumberOf(cr) {
+    const text = String(cr ?? "").trim();
+    if (!text) return Number.NaN;
+    const parts = text.split("/").map(Number);
+    return parts.length === 2 ? parts[0] / parts[1] : parts.length === 1 ? parts[0] : Number.NaN;
   }
 
-  // 排序：CR 低到高；同一 CR 沒有飛行速度的在前、有飛行的在後，其餘照清單列的順序。
+  // 荒野形態可選的生物（怪物資料庫的清單列，bestiary.js 的 BestiaryCatalog.list()，含自創生物）：野獸、不是集群、CR 不超過 maxCr
+  // （省略時是德魯伊本身的最高上限 1；子職給予「荒野形態 CR 上限」放寬時由呼叫端傳入）。
+  // 職業頁「查看其他動物」的清單由建置用同一個判斷產生（tools/content/site-sources.js，用預設的上限、不含自創）。
+  function isDruidWildShapeCandidate(row, maxCr = DRUID_WILD_SHAPE_MAX_CR) {
+    if (!row || row.type !== "beast" || row.swarm || row.summon) return false;
+    const cr = crNumberOf(row.cr);
+    return Number.isFinite(cr) && cr <= maxCr;
+  }
+
+  // 排序：CR 低到高；同一 CR 自創生物排最後（同怪物資料的清單）、沒有飛行速度的在前、有飛行的在後，其餘照清單列的順序。
   function sortDruidBeastForms(forms) {
-    const crValue = cr => { const parts = String(cr).split("/").map(Number); return parts.length === 2 ? parts[0] / parts[1] : parts[0]; };
     return forms.map((form, index) => ({ form, index }))
-      .sort((a, b) => crValue(a.form.cr) - crValue(b.form.cr) || Number(Boolean(a.form.hasFlight)) - Number(Boolean(b.form.hasFlight)) || a.index - b.index)
+      .sort((a, b) => crNumberOf(a.form.cr) - crNumberOf(b.form.cr) || Number(Boolean(a.form.user)) - Number(Boolean(b.form.user))
+        || Number(Boolean(a.form.hasFlight)) - Number(Boolean(b.form.hasFlight)) || a.index - b.index)
       .map(item => item.form);
   }
 
-  // 荒野形態清單：[{ key, label, cr, hasFlight }]（key 是怪物資料庫的生物 ID，label 是中文名），依 sortDruidBeastForms 排序。
-  // 只列怪物資料（不含自創生物）；索引同步載入，第一次呼叫時算好。
-  let druidBeastForms = null;
-  function getDruidBeastForms() {
-    if (druidBeastForms) return druidBeastForms;
-    const rows = globalScope.BestiaryCatalog?.list({ includeUser: false });
-    if (!rows) return [];
-    druidBeastForms = Object.freeze(sortDruidBeastForms(rows.filter(isDruidWildShapeCandidate)
-      .map(row => Object.freeze({ key: row.id, label: row.name, cr: String(row.cr), ...(row.fly ? { hasFlight: true } : {}) }))));
-    return druidBeastForms;
+  // ── 荒野形態 CR 上限的給予（5e，規劃 21.31）：自訂子職能力的給予 wildShapeMaxCr（user-content.js 的 normalizeGrants），
+  // 內容檔的職業／子職能力也可以寫同一個欄位（私人職業擴充用，content/schema/feature.schema.json）。
+  // 形狀：{ divisor: 2|3|4, minimum?: CR }（德魯伊等級 ÷ N，無條件捨去，至少 minimum）或 { cr: CR }（固定）；CR 寫成 "1/4"、"1/2"、"1"…"10"。
+  // 和德魯伊本身的上限取高的；只放寬 CR（集群照樣不列、飛行照樣要 8 級）。 ──
+  const WILD_SHAPE_CR_VALUES = Object.freeze(["1/4", "1/2", ...Array.from({ length: 10 }, (_, index) => String(index + 1))]);
+  const WILD_SHAPE_CR_DIVISORS = Object.freeze([2, 3, 4]);
+
+  /** 給予 wildShapeMaxCr 合不合格（normalizeGrants 與跑團共用的判斷）。 */
+  function isWildShapeCrGrant(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const keys = Object.keys(value);
+    if (value.cr !== undefined) return keys.length === 1 && WILD_SHAPE_CR_VALUES.includes(value.cr);
+    return WILD_SHAPE_CR_DIVISORS.includes(value.divisor) && keys.every(key => key === "divisor" || key === "minimum")
+      && (value.minimum === undefined || WILD_SHAPE_CR_VALUES.includes(value.minimum));
   }
 
-  function isDruidBeastAllowed(form, level) {
+  /** 給予在某個德魯伊等級算出的 CR 上限（數字）；不合格時 NaN。 */
+  function wildShapeCrOfGrant(grant, level) {
+    if (!isWildShapeCrGrant(grant)) return Number.NaN;
+    if (grant.cr !== undefined) return crNumberOf(grant.cr);
+    const value = Math.floor((Number.parseInt(level, 10) || 0) / grant.divisor);
+    return Math.max(value, grant.minimum === undefined ? 0 : crNumberOf(grant.minimum));
+  }
+
+  /** 給予的說明文字：「德魯伊等級 ÷ 3（無條件捨去，至少 1）」或「CR 2」。 */
+  function describeWildShapeCrGrant(grant) {
+    if (!isWildShapeCrGrant(grant)) return "";
+    if (grant.cr !== undefined) return `CR ${grant.cr}`;
+    return `德魯伊等級 ÷ ${grant.divisor}（無條件捨去${grant.minimum === undefined ? "" : `，至少 ${grant.minimum}`}）`;
+  }
+
+  /** CR 數字的顯示（0.25 →「1/4」）。 */
+  function formatCrNumber(value) {
+    return value === 0.125 ? "1/8" : value === 0.25 ? "1/4" : value === 0.5 ? "1/2" : String(value);
+  }
+
+  /**
+   * 目前生效的 CR 上限給予：[{ grant, label, level }]（label 是「名稱（子職）」；level 是內容檔能力的等級，自訂子職能力已照職業等級篩過、寫 0）。
+   * 只有德魯伊才有；自訂子職能力（getActiveEffectSources 的 subclass 來源）與目前德魯伊職業、子職的內容檔能力。
+   */
+  function getDruidWildShapeCrGrants() {
+    const entry = getCharacterClassEntries().find(item => item.classId === "druid");
+    if (!entry) return [];
+    const grants = getActiveEffectSources().filter(item => item.source?.kind === "subclass" && isWildShapeCrGrant(item.effects?.wildShapeMaxCr))
+      .map(item => ({ grant: item.effects.wildShapeMaxCr, label: formatEffectSourceLabel(item.source), level: 0 }));
+    getClassFeatureRules("druid", entry.subclassId).filter(feature => isWildShapeCrGrant(feature.wildShapeMaxCr))
+      .forEach(feature => grants.push({ grant: feature.wildShapeMaxCr, label: formatEffectSourceLabel({ kind: feature.subclass ? "subclass" : "class", label: feature.name }), level: feature.level }));
+    return grants;
+  }
+
+  /**
+   * 某個德魯伊等級的荒野形態 CR 上限：{ maxCr, base（德魯伊本身）, sources: [{ label, value, grant }]（生效的給予，大的在前） }。
+   * grants 省略時讀目前的角色（getDruidWildShapeCrGrants）。
+   */
+  function getDruidWildShapeMaxCr(level, grants = getDruidWildShapeCrGrants()) {
+    const numeric = Number.parseInt(level, 10) || 0;
+    const base = getDruidWildShapeRules(numeric).maxCr;
+    const sources = grants.filter(item => numeric >= item.level).map(item => ({ label: item.label, value: wildShapeCrOfGrant(item.grant, numeric), grant: item.grant }))
+      .filter(item => Number.isFinite(item.value)).sort((a, b) => b.value - a.value);
+    return { maxCr: Math.max(base, ...sources.map(item => item.value)), base, sources };
+  }
+
+  // 荒野形態清單：[{ key, label, cr, hasFlight?, user? }]（key 是生物 ID：怪物資料庫的 SRD slug 或自創生物的作品 ID；label 是中文名），
+  // 依 sortDruidBeastForms 排序。清單的上限是德魯伊本身的最高上限（CR 1）與目前角色放寬後的上限取高的；超過的形態算清單外（保留、不顯示、不算數量）。
+  // 怪物資料的部分依上限快取；自創生物每次都從 BestiaryCatalog 讀（內容庫換了就跟著換）。
+  const druidBeastFormCache = new Map();
+  function currentDruidListCeiling() {
+    const entry = getCharacterClassEntries().find(item => item.classId === "druid");
+    return entry ? getDruidWildShapeMaxCr(entry.level).maxCr : DRUID_WILD_SHAPE_MAX_CR;
+  }
+  function getDruidBeastForms(maxCr) {
+    const catalog = globalScope.BestiaryCatalog;
+    if (!catalog) return [];
+    const ceiling = Math.max(DRUID_WILD_SHAPE_MAX_CR, Number.isFinite(maxCr) ? maxCr : currentDruidListCeiling());
+    const toForm = row => Object.freeze({ key: row.id, label: row.name, cr: String(row.cr), ...(row.fly ? { hasFlight: true } : {}), ...(row.user ? { user: true } : {}) });
+    if (!druidBeastFormCache.has(ceiling)) {
+      const rows = catalog.list({ includeUser: false });
+      if (!rows.length) return [];
+      druidBeastFormCache.set(ceiling, rows.filter(row => isDruidWildShapeCandidate(row, ceiling)).map(toForm));
+    }
+    const users = (catalog.listUser?.() || []).filter(row => isDruidWildShapeCandidate(row, ceiling)).map(toForm);
+    return Object.freeze(sortDruidBeastForms([...druidBeastFormCache.get(ceiling), ...users]));
+  }
+
+  /** 這種形態在這個德魯伊等級能不能變（CR、飛行）；maxCr 省略時讀目前角色在這個等級的上限（含給予）。 */
+  function isDruidBeastAllowed(form, level, maxCr) {
     if (!form) return false;
     const rule = getDruidWildShapeRules(level);
-    const parts = String(form.cr).split("/").map(Number);
-    const cr = parts.length === 2 ? parts[0] / parts[1] : parts[0];
-    return rule.known > 0 && cr <= rule.maxCr && (!form.hasFlight || rule.flight);
+    const cap = Number.isFinite(maxCr) ? maxCr : getDruidWildShapeMaxCr(level).maxCr;
+    return rule.known > 0 && crNumberOf(form.cr) <= cap && (!form.hasFlight || rule.flight);
   }
 
   // 保留角色熟練與特性加值，以新屬性重算，再與野獸明列的技能／豁免取高。
@@ -1848,6 +1928,14 @@
     getArmorClassBreakdown,
     getCharacterSpeedBreakdown,
     getDruidWildShapeRules,
+    getDruidWildShapeMaxCr,
+    getDruidWildShapeCrGrants,
+    isWildShapeCrGrant,
+    wildShapeCrOfGrant,
+    describeWildShapeCrGrant,
+    formatCrNumber,
+    WILD_SHAPE_CR_VALUES,
+    WILD_SHAPE_CR_DIVISORS,
     isDruidBeastAllowed,
     isDruidWildShapeCandidate,
     sortDruidBeastForms,

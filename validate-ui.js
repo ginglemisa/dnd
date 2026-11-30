@@ -9792,7 +9792,7 @@ async function verifyUserCreatures(browser, url) {
       box.innerHTML = html;
       return [rows.slice(-2).map(row => [row.name, row.user]), BestiaryCatalog.list({ includeUser: false }).some(row => row.user), BestiaryCatalog.findByName("霧沼狼"), BestiaryCatalog.findByName("狼"),
         box.querySelector('[data-bestiary-entry="e2"]').textContent, box.querySelector('[data-bestiary-creature="wolf"]')?.textContent,
-        /霧狼進行兩次咬擊/u.test(box.textContent), /傳奇動作/u.test(box.textContent), /巢穴動作/u.test(box.textContent), /射程60呎/u.test(box.textContent),
+        /霧狼進行兩次咬擊/u.test(box.textContent), /傳奇動作/u.test(box.textContent), /巢穴動作/u.test(box.textContent), /射程 60 呎/u.test(box.textContent),
         BestiaryCatalog.renderCard("user-creature-xssxss00").includes("<img"), BestiaryCatalog.getTabletopView("user-creature-k3m9q2xa").actions.length];
     }), [[["霧沼狼", true], ["<b>壞狼", true]], false, "user-creature-k3m9q2xa", "wolf", "霧中潛行。 在霧氣裡也可以躲藏，和狼一樣。", "狼",
       true, true, true, true, false, 8], "user creatures join the catalog last, SRD names win, the card renders every entry kind and player text stays text");

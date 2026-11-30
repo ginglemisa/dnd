@@ -43,12 +43,15 @@ async function checkPersistentSpells(page) {
     await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
     await page.waitForFunction(id => TabletopMode.getPersistentSpellEffects().find(e => e.spellId === id).active, id);
   }
-  assert.equal(await page.locator("#tabletop-ac").innerText(), "17 (樹膚)");
-  assert.equal(await page.locator("#tabletop-speed").innerText(), "40 呎 (大步)");
+  const effectNote = () => page.locator("#tabletop-stat-effect-note").innerText();
+  assert.equal(await page.locator("#tabletop-ac").innerText(), "17");
+  assert.equal(await page.locator("#tabletop-speed").innerText(), "40 呎");
+  assert.match(await effectNote(), /^綠字＝樹膚術（AC 至少 17）；大步奔行（速度 \+10 呎）$/u, "temporary changes are listed once under the key stats");
   await page.evaluate(() => TabletopMode.setMageArmorActive(true));
-  assert.equal(await page.locator("#tabletop-ac").innerText(), "17 (法護) (樹膚)");
+  assert.equal(await page.locator("#tabletop-ac").innerText(), "17");
+  assert.match(await effectNote(), /法師護甲（AC）；樹膚術（AC 至少 17）/u);
   await page.evaluate(() => TabletopMode.setPersistentSpellEffect("longstrider", true));
-  assert.equal(await page.locator("#tabletop-speed").innerText(), "40 呎 (大步)", "no repeated stacking");
+  assert.equal(await page.locator("#tabletop-speed").innerText(), "40 呎", "no repeated stacking");
   assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "entangle");
   assert.equal(await page.locator("#ac-display").inputValue(), "12");
   assert.equal(await page.locator("#speed-display").inputValue(), "30");
@@ -59,9 +62,9 @@ async function checkPersistentSpells(page) {
       return ["#tabletop-ac", "#tabletop-speed"].map(selector => {
         const stat = document.querySelector(selector);
         const value = stat.querySelector(".tabletop-stat--spell-effect");
-        const label = stat.querySelector(".tabletop-ac-effect-label");
-        const probe = document.createElement("span"); probe.style.color = "var(--warning)"; stat.append(probe);
-        const result = [getComputedStyle(value).color, getComputedStyle(probe).color, getComputedStyle(label).color, getComputedStyle(stat).color, getComputedStyle(label).fontSize, getComputedStyle(stat).fontSize];
+        const note = document.querySelector("#tabletop-stat-effect-note strong");
+        const probe = document.createElement("span"); probe.style.color = "var(--success)"; stat.append(probe);
+        const result = [getComputedStyle(value).color, getComputedStyle(probe).color, getComputedStyle(note).color, getComputedStyle(probe).color, stat.querySelectorAll(".tabletop-ac-effect-label").length, 0];
         probe.remove(); return result;
       });
     }, { ui, theme });
@@ -82,24 +85,28 @@ async function checkPersistentSpells(page) {
   assert.deepEqual(stateChecks, [true, true, false, false]);
   await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
   await page.locator("#tabletop-concentration-overview").getByRole("button", { name: "解除樹膚術", exact: true }).click();
-  assert.match(await page.locator("#tabletop-ac").innerText(), /15 \(法護\)/);
+  assert.equal(await page.locator("#tabletop-ac").innerText(), "15");
+  assert.match(await effectNote(), /法師護甲（AC）/u);
   assert.equal(await page.evaluate(() => TabletopMode.collectState().longstriderActive), true);
   await page.evaluate(() => {
     TabletopMode.setMageArmorActive(false);
     document.getElementById("ac-display").value = "20";
     TabletopMode.setPersistentSpellEffect("barkskin", true);
   });
-  assert.equal(await page.locator("#tabletop-ac").innerText(), "20 (樹膚)", "barkskin never lowers AC");
+  assert.equal(await page.locator("#tabletop-ac").innerText(), "20", "barkskin never lowers AC");
   await page.evaluate(() => {
     TabletopMode.commitDruidOperation("known", { keys: ["owl"] });
     const result = TabletopMode.commitDruidOperation("shape", { key: "owl" });
     if (!result.ok) throw new Error(result.message);
   });
-  assert.equal(await page.locator("#tabletop-ac").innerText(), "17 (貓頭鷹) (樹膚)", "the form mark comes before spell marks");
-  const beastSpeeds = await page.evaluate(() => Object.entries(TabletopMode.getDruidForm().speeds).map(([key, speed]) => `${key} ${speed + 10} 呎`).join("、"));
-  assert.equal(await page.locator("#tabletop-speed").innerText(), `${beastSpeeds} (貓頭鷹) (大步)`);
+  assert.equal(await page.locator("#tabletop-ac").innerText(), "17");
+  assert.match(await effectNote(), /^綠字＝貓頭鷹的數值（力量、敏捷、體質、AC、速度）；樹膚術（AC 至少 17）；大步奔行（速度 \+10 呎）$/u, "the form comes before spell effects");
+  const beastSpeeds = await page.evaluate(() => Object.entries(TabletopMode.getDruidForm().speeds).map(([key, speed]) => `${key} ${speed + 10} 呎`).join("\n"));
+  assert.equal(await page.locator("#tabletop-speed").innerText(), beastSpeeds, "two speeds take one line each");
+  assert.equal(await page.locator("#tabletop-speed .tabletop-speed-line").count(), 2);
+  assert.equal(await page.locator("#tabletop-speed").evaluate(dd => [...dd.querySelectorAll(".tabletop-speed-line")].every(line => line.getClientRects().length === 1 && line.scrollWidth <= dd.clientWidth + 1)), true, "each speed line stays on one line");
   await page.locator("#tabletop-concentration-overview").getByRole("button", { name: "解除大步奔行", exact: true }).click();
-  assert.doesNotMatch(await page.locator("#tabletop-speed").innerText(), /大步/);
+  assert.doesNotMatch(await effectNote(), /大步/);
   assert.equal(await page.evaluate(() => TabletopMode.collectState().barkskinActive), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   await page.evaluate(() => TabletopMode.applyState({}));
@@ -246,7 +253,7 @@ async function checkMagicItemsInWildShape(page) {
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
     return [mage, document.getElementById("tabletop-ac").innerText];
-  }), ["16 (法護)", "17 (樹膚)"], "persistent spells still work with a magic ring");
+  }), ["16", "17"], "persistent spells still work with a magic ring");
 }
 
 // 荒野形態：屬性、技能加值、檢定加值、熟練加值、豁免加值、提示與「優勢」標籤跟著變身時每一格的選擇。這裡只有副手選穿著、
@@ -296,7 +303,7 @@ async function checkMagicEffectsInWildShape(page) {
   const worn = await read();
   // 狼：敏捷 15（+2）；智力、感知用角色原值（12、18），熟練加值 3；幸運石（含先攻）、艾恩石、頭帶不算。
   assert.deepEqual(worn, {
-    checks: ["+1", "+1", "+7", "+2", "+2"], sources: [], tags: ["優勢：警戒之盾"], initiative: "優勢：警戒之盾", hints: ["警戒之盾"], speed: "步行 40 呎 (狼)"
+    checks: ["+1", "+1", "+7", "+2", "+2"], sources: [], tags: ["優勢：警戒之盾"], initiative: "優勢：警戒之盾", hints: ["警戒之盾"], speed: "步行 40 呎"
   }, "with only the shield worn, wild shape keeps the shield's hints and advantage and mental scores use the raw values");
   assert.equal(await shape("merge"), true);
   const merged = await read();
@@ -485,6 +492,252 @@ async function checkArmorStrengthSpeed(page) {
 // 舊存檔的德魯伊狀態（5d：荒野形態改讀怪物資料庫，生物 ID 與條目 ID 沿用舊的 91 隻，不遷移）：
 // 第 0 版到目前版本的已知形態（含清單外的北極熊與查不到資料的 key）、變形中的形態、野獸資源 beastUsed、裝備處置與跑團動作偏好，
 // 在 autosave、JSON 匯入、分享連結三條路都照原值還原；查不到資料的 key 不丟掉。
+// 5e（規劃 21.31）：自創野獸接進荒野形態（集群與非野獸不列、「自創」標籤、找不到時保留並標示、移除、分享、刪除作品）、
+// 子職給予「荒野形態 CR 上限」（等級 ÷ N、清單放寬、已知形態視窗的上限來源、編輯視窗只有德魯伊子職出現）、
+// 句子裡的骰子可以按、怪物資料「N 呎」空一格、操作後狀態列立刻更新、自創文字一律純文字。
+async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
+  const wolf = {
+    id: "user-creature-fenwolf1", name: "霧沼狼", self: "霧狼", size: "medium", type: "beast", alignment: "unaligned", cr: "1/2",
+    ac: 13, initiative: 3, hp: { dice: "4d8+4" }, speed: { walk: 40, swim: 30 },
+    abilities: { str: 13, dex: 16, con: 12, int: 3, wis: 12, cha: 7 }, skills: [{ skill: "察覺", bonus: 3 }], senses: { darkvision: 60 }, passivePerception: 13,
+    languages: { understands: ["common"] },
+    traits: [{ id: "e1", name: "群攻", std: "pack-tactics" }, { id: "e2", name: "霧中潛行", text: "在霧氣裡 30呎內也可以躲藏。" }],
+    actions: [{ id: "e3", name: "咬擊", attack: { kind: "melee", bonus: 5, reach: 5 }, hit: [{ dice: "1d8+3", type: "piercing" }] }],
+    entrySeq: 3
+  };
+  const xss = { ...wolf, id: "user-creature-xssbeast", name: "<b>霧</b>", self: "<i>霧",
+    traits: [{ id: "e1", name: "<img src=x>", text: "<img src=x onerror=window.__druidXss=1>" }] };
+  const notBeast = { ...wolf, id: "user-creature-notbeast", name: "霧魔", self: "霧魔", type: "monstrosity" };
+  const flyer = { ...wolf, id: "user-creature-flyer001", name: "霧鷹", self: "霧鷹", cr: "1/4", speed: { walk: 10, fly: 60 } };
+  const subclass = { id: "user-sc-moonlit1", class: "druid", name: "月影結社", shortName: "月影", featureSeq: 1,
+    features: [{ n: 1, level: 3, name: "月影形態", text: "荒野形態可以變成更強的野獸。", grants: { wildShapeMaxCr: { divisor: 3, minimum: "1" } } }] };
+  const library = { version: 1, feats: [], subclasses: [subclass], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [wolf, xss, notBeast, flyer] };
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  await page.addInitScript(value => {
+    try {
+      if (!sessionStorage.getItem("druid5e-seeded")) {
+        localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(value));
+        sessionStorage.setItem("druid5e-seeded", "1");
+      }
+      localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
+      localStorage.setItem("dnd.diceSystemEnabled.v1", "true");
+    } catch {}
+  }, library);
+  const goto = async () => {
+    await page.goto(`${baseUrl}/index.html?analytics=owner`);
+    await page.waitForFunction(() => Boolean(window.TabletopDruid && window.UserContent));
+    await page.evaluate(() => document.getElementById("legal-close-btn")?.click());
+  };
+  await goto();
+  const setup = level => page.evaluate(level => {
+    applyStateObject({ __autoCalculatedChecks: true, class: "druid", level: String(level), subclass: "land", "druid-land": "arid", race: "human",
+      str: "10", dex: "12", con: "12", int: "10", wis: "16", cha: "10", hp: "40" });
+    TabletopMode.applyState({});
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+  }, level);
+  await setup(4);
+
+  // 清單：自創野獸照內建條件列進來（排在同 CR 最後、帶 user），不是野獸的不列；飛行照樣要 8 級。
+  const listing = await page.evaluate(ids => {
+    const forms = getDruidBeastForms();
+    const keys = forms.map(form => form.key);
+    const halfs = forms.filter(form => form.cr === "1/2").map(form => form.key);
+    const flyer = forms.find(form => form.key === ids.flyer);
+    return { normalized: ids.all.map(id => Boolean(UserContent.normalizeCreature(UserContent.getCreatures().find(item => item.id === id)))),
+      wolf: forms.find(form => form.key === ids.wolf), lastHalf: halfs.at(-1), hasNotBeast: keys.includes(ids.notBeast),
+      flyer4: isDruidBeastAllowed(flyer, 4), flyer8: isDruidBeastAllowed(flyer, 8) };
+  }, { wolf: wolf.id, flyer: flyer.id, notBeast: notBeast.id, all: library.creatures.map(item => item.id) });
+  assert.deepEqual(listing.normalized, [true, true, true, true], "fixture creatures are valid library items");
+  assert.deepEqual(listing.wolf, { key: wolf.id, label: "霧沼狼", cr: "1/2", user: true }, "a custom beast joins the wild shape list");
+  assert.equal(listing.lastHalf, xss.id, "custom beasts sort after the bestiary beasts of the same CR");
+  assert.equal(listing.hasNotBeast, false, "custom creatures that are not beasts are not listed");
+  assert.deepEqual([listing.flyer4, listing.flyer8], [false, true], "flying custom beasts still need level 8");
+
+  // 變形視窗與已知形態：「自創」標籤；名稱與特性一律純文字。
+  await page.evaluate(ids => {
+    const run = (op, data) => TabletopMode.commitDruidOperation(op, data, TabletopMode.getDruidContext().token);
+    if (!run("known", { keys: ["wolf", ids.wolf, ids.xss] }).ok) throw new Error("known");
+  }, { wolf: wolf.id, xss: xss.id });
+  const overview = page.locator("#tabletop-druid-overview");
+  await overview.getByRole("button", { name: "變形", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const wolfCard = dialog.locator(`.druid-form-card[data-beast="${wolf.id}"]`);
+  await wolfCard.waitFor();
+  assert.match(await wolfCard.innerText(), /霧沼狼[\s\S]*CR 1\/2・中型野獸[\s\S]*自創[\s\S]*AC 13[\s\S]*速度 40 呎、游泳 30 呎[\s\S]*黑暗視覺 60 呎[\s\S]*咬擊 \+5・1d8\+3 穿刺傷害[\s\S]*資料卡/u);
+  assert.equal(await dialog.locator('.druid-form-card[data-beast="wolf"] .druid-tag--user').count(), 0, "bestiary beasts have no custom tag");
+  const xssCard = dialog.locator(`.druid-form-card[data-beast="${xss.id}"]`);
+  assert.equal(await xssCard.locator(".druid-form-card__name").innerText(), "<b>霧</b>", "custom names are plain text");
+  assert.equal(await xssCard.locator("b, img").count(), 0);
+  await wolfCard.getByRole("button", { name: "霧沼狼的資料卡" }).click();
+  const cardDialog = page.locator(".app-dialog").last();
+  await cardDialog.getByText("霧中潛行", { exact: false }).first().waitFor();
+  await cardDialog.locator(".app-dialog__close").click();
+  await page.locator(".app-dialog").nth(1).waitFor({ state: "detached" });
+  assert.equal(await wolfCard.evaluate(card => card.classList.contains("is-selected")), false, "opening the data card does not select the form");
+  await wolfCard.click();
+  await dialog.getByRole("button", { name: "變成霧沼狼", exact: true }).click();
+  await page.waitForFunction(id => TabletopMode.getDruidForm()?.key === id, wolf.id);
+  await overview.locator(".druid-card__traits").waitFor();
+  assert.match(await overview.innerText(), /霧沼狼\s*中型野獸・CR 1\/2[\s\S]*群攻：[\s\S]*霧中潛行：在霧氣裡 30呎內也可以躲藏。/u, "custom text keeps what the player typed");
+  assert.equal(await overview.locator(".druid-tag--user").count(), 0, "the status card only writes the name");
+  await page.evaluate(() => TabletopMode.setPanel("actions"));
+  await page.locator("#tabletop-weapon-summary").getByText("霧沼狼的攻擊", { exact: true }).waitFor();
+  await page.evaluate(id => { TabletopMode.commitDruidOperation("shape", { key: id, keepTemporaryHp: true }, TabletopMode.getDruidContext().token); TabletopMode.setPanel("overview"); }, xss.id);
+  await page.waitForFunction(id => TabletopMode.getDruidForm()?.key === id, xss.id);
+  await overview.locator(".druid-card__traits").waitFor();
+  assert.equal(await overview.locator("h3").innerText().then(text => text.startsWith("<b>霧</b>")), true);
+  assert.equal(await overview.locator("img, b").count(), 0, "custom traits are not parsed as HTML");
+  assert.equal(await page.evaluate(() => window.__druidXss), undefined, "no script from custom text");
+
+  // 分享：已知形態用到的自創野獸跟著帶。
+  const shared = await page.evaluate(() => (UserContent.getShareState(collectShareState())?.creatures || []).map(item => item.id).sort());
+  assert.deepEqual(shared, [wolf.id, xss.id].sort(), "share links carry the custom beasts the known forms use");
+
+  // 找不到（別台裝置、作品不在了）：已知形態保留、不算數量；變身中數值照原形，狀態卡與狀態列標示；可以移除。
+  await page.evaluate(ids => {
+    TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, TabletopMode.getDruidContext().rules.maximum);
+    if (!TabletopMode.commitDruidOperation("shape", { key: ids.wolf, keepTemporaryHp: true }, TabletopMode.getDruidContext().token).ok) throw new Error("reshape wolf");
+    BestiaryCatalog.setUserCreatures(UserContent.getCreatures().filter(item => item.id !== ids.wolf && item.id !== ids.xss).map(UserContent.toCreatureCard));
+    TabletopMode.refresh();
+    TabletopDruid.render();
+  }, { wolf: wolf.id, xss: xss.id });
+  await overview.getByText("找不到的自創生物", { exact: true }).waitFor();
+  const missing = await page.evaluate(() => ({ form: TabletopMode.getDruidForm(), key: TabletopMode.getDruidMissingFormKey(), known: TabletopMode.collectState().druid.knownForms,
+    ac: document.getElementById("tabletop-ac").innerText, note: document.getElementById("tabletop-stat-effect-note").hidden }));
+  assert.deepEqual([missing.form, missing.key, missing.known.includes(wolf.id), missing.note], [null, wolf.id, true, true], "a missing custom beast is kept and counts as the original form");
+  assert.match(await overview.innerText(), /被刪除了，或不在這台裝置上/u);
+  await page.evaluate(() => TabletopMode.setPanel("skills"));
+  await page.locator("#tabletop-druid-skills .druid-strip__name").filter({ hasText: "找不到的自創生物" }).waitFor();
+  assert.match(await page.locator("#tabletop-druid-skills").innerText(), /荒野形態・找不到的自創生物[\s\S]*解除形態/u);
+  await page.evaluate(() => TabletopMode.setPanel("overview"));
+  await overview.getByRole("button", { name: "更換形態", exact: true }).click();
+  await dialog.getByRole("button", { name: "管理已知形態" }).click();
+  const missingRows = dialog.locator(".druid-known-missing__row");
+  await missingRows.first().waitFor();
+  assert.match(await dialog.locator(".druid-known-missing").innerText(), /找不到的形態（不算進 6 種）[\s\S]*找不到的自創生物/u);
+  // 兩隻都找不到：清單與「移除」接上作品 ID 的尾碼，分得出來。
+  assert.deepEqual(await missingRows.locator("button").evaluateAll(list => list.map(button => button.getAttribute("aria-label"))),
+    ["移除找不到的自創生物（fenwolf1）", "移除找不到的自創生物（xssbeast）"], "same-named missing forms are distinguishable");
+  assert.match(await dialog.locator(".app-dialog__header .druid-known-count").innerText(), /^已選 1／6$/u, "missing forms do not count");
+  await dialog.getByRole("button", { name: "移除找不到的自創生物（fenwolf1）" }).click();
+  await missingRows.nth(1).waitFor({ state: "detached" });
+  assert.match(await missingRows.first().innerText(), /^找不到的自創生物（xssbeast）\s*移除$/u, "the other row keeps its label");
+  assert.deepEqual(await page.evaluate(() => { const druid = TabletopMode.collectState().druid; return [druid.knownForms.sort(), druid.formKey]; }),
+    [["wolf", xss.id].sort(), ""], "removing a missing form also ends it without refunding");
+  await dialog.getByRole("button", { name: "取消", exact: true }).click();
+  await dialog.locator(".app-dialog__close").first().click().catch(() => {});
+
+  // 刪除作品：比照異獸夥伴，從目前角色的已知形態拿掉（正變成它時一起解除）。
+  await goto();
+  await setup(4);
+  await page.evaluate(ids => {
+    const run = (op, data) => TabletopMode.commitDruidOperation(op, data, TabletopMode.getDruidContext().token);
+    run("known", { keys: ["wolf", ids.wolf] });
+    run("shape", { key: ids.wolf });
+    void UserContent.openCreatureEditor(ids.wolf);
+  }, { wolf: wolf.id });
+  await page.getByRole("button", { name: "刪除這個生物" }).click();
+  const confirm = page.locator(".app-dialog").last();
+  await confirm.getByText(/荒野形態已知形態有「霧沼狼」，刪除後會拿掉；現在正變成它，會一起解除/u).waitFor();
+  await confirm.getByRole("button", { name: "刪除生物", exact: true }).click();
+  await page.waitForFunction(id => !TabletopMode.collectState().druid.knownForms.includes(id), wolf.id);
+  assert.equal(await page.evaluate(() => TabletopMode.collectState().druid.formKey), "", "deleting the creature ends the shape");
+
+  // 子職給予「荒野形態 CR 上限」：德魯伊等級 ÷ 3（至少 1），和本身的上限取高；清單放寬、已知形態視窗寫出來源。
+  const grants = await page.evaluate(() => [
+    UserContent.normalizeGrants({ wildShapeMaxCr: { divisor: 5 } }), UserContent.normalizeGrants({ wildShapeMaxCr: { cr: "11" } }),
+    UserContent.normalizeGrants({ wildShapeMaxCr: { cr: "2" } }), UserContent.grantItemText("wildShapeMaxCr", { wildShapeMaxCr: { divisor: 3, minimum: "1" } }, []),
+    [3, 6, 9, 20].map(level => wildShapeCrOfGrant({ divisor: 3, minimum: "1" }, level))
+  ]);
+  assert.deepEqual(grants, [null, null, { wildShapeMaxCr: { cr: "2" } }, "荒野形態 CR 上限：德魯伊等級 ÷ 3（無條件捨去，至少 1）", [1, 2, 3, 6]]);
+  await page.evaluate(() => {
+    applyStateObject({ __autoCalculatedChecks: true, class: "druid", level: "9", subclass: "user-sc-moonlit1", race: "human", str: "10", dex: "12", con: "12", int: "10", wis: "16", cha: "10", hp: "60" });
+    TabletopMode.applyState({});
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+  });
+  const cap = await page.evaluate(() => {
+    const max = getDruidWildShapeMaxCr(9);
+    const forms = getDruidBeastForms();
+    const polar = forms.find(form => form.key === "polar_bear");
+    return { maxCr: max.maxCr, base: max.base, label: max.sources[0]?.label, at6: getDruidWildShapeMaxCr(6).maxCr, crs: [...new Set(forms.map(form => form.cr))],
+      polar9: isDruidBeastAllowed(polar, 9), swarm: forms.some(form => BestiaryCatalog.getRow(form.key)?.swarm) };
+  });
+  assert.deepEqual(cap, { maxCr: 3, base: 1, label: "月影形態（子職）", at6: 2, crs: ["0", "1/8", "1/4", "1/2", "1", "2", "3"], polar9: true, swarm: false }, "the grant raises the cap and the list follows it");
+  await overview.getByRole("button", { name: /^已知形態/u }).click();
+  assert.match(await dialog.locator(".druid-known__cap").innerText(), /^CR 上限 3（月影形態（子職）：德魯伊等級 ÷ 3（無條件捨去，至少 1））・可以飛行（8 級起）$/u);
+  await dialog.getByRole("checkbox", { name: "已知形態：北極熊", exact: true }).check();
+  await dialog.getByRole("button", { name: "儲存已知形態" }).click();
+  await page.waitForFunction(() => TabletopMode.collectState().druid.knownForms.includes("polar_bear"));
+  assert.equal(await page.evaluate(() => TabletopMode.commitDruidOperation("shape", { key: "polar_bear" }, TabletopMode.getDruidContext().token).ok), true, "a CR 2 beast is allowed at level 9");
+  // 換回大地結社：北極熊照 5d 算清單外（保留、不顯示），目前形態當原形。
+  const landState = await page.evaluate(() => {
+    document.getElementById("subclass").value = "land";
+    document.getElementById("subclass").dispatchEvent(new Event("change", { bubbles: true }));
+    return { known: TabletopMode.collectState().druid.knownForms, form: TabletopMode.getDruidForm(), cap: getDruidWildShapeMaxCr(9).maxCr };
+  });
+  assert.deepEqual([landState.known.includes("polar_bear"), landState.form, landState.cap], [true, null, 1], "without the grant the CR 2 form is kept but hidden");
+
+  // 怪物資料的文字：「N 呎」空一格（產生的句子與內容檔的句子），玩家打的字照原樣。
+  const spacing = await page.evaluate(id => {
+    const wolfCard = BestiaryCatalog.renderCard("wolf").replace(/<[^>]+>/g, "");
+    const custom = BestiaryCatalog.renderCard(id).replace(/<[^>]+>/g, "");
+    return [wolfCard.includes("觸及 5 呎"), wolfCard.includes("黑暗視覺 60 呎"), wolfCard.includes("某生物 5 呎內"), /\d呎/u.test(wolfCard), custom.includes("30呎內")];
+  }, flyer.id);
+  assert.deepEqual(spacing, [true, true, true, false, true], "bestiary distances read as 「N 呎」; typed text stays");
+
+  // 句子裡的骰子：巨海馬頂撞的衝鋒傷害在說明裡可以按，不另放按鈕；操作後狀態列與攻擊卡立刻換成新形態。
+  const immediate = await page.evaluate(() => {
+    applyStateObject({ __autoCalculatedChecks: true, class: "druid", level: "8", subclass: "land", "druid-land": "arid", race: "human", str: "10", dex: "12", con: "12", int: "10", wis: "16", cha: "10", hp: "60" });
+    TabletopMode.applyState({});
+    TabletopMode.setMode("tabletop");
+    const run = (op, data) => TabletopMode.commitDruidOperation(op, data, TabletopMode.getDruidContext().token);
+    run("known", { keys: ["wolf", "giant_seahorse"] });
+    TabletopMode.setPanel("skills");
+    run("shape", { key: "wolf" });
+    const first = document.getElementById("tabletop-druid-skills").innerText;
+    run("shape", { key: "giant_seahorse", keepTemporaryHp: true });
+    return [first.includes("狼"), document.getElementById("tabletop-druid-skills").innerText.includes("巨海馬")];
+  });
+  assert.deepEqual(immediate, [true, true], "the strip updates right after the operation");
+  await page.evaluate(() => TabletopMode.setPanel("actions"));
+  const ram = page.locator('#tabletop-weapon-summary .druid-beast-attack-card[data-beast-action="ram"], #tabletop-weapon-summary .druid-beast-attack-card').first();
+  await page.locator("#tabletop-weapon-summary").getByText("巨海馬的攻擊", { exact: true }).waitFor();
+  assert.match(await ram.innerText(), /至少 20 呎，改為2d8\+2 鈍擊傷害。/u, "the charge damage sits in the sentence");
+  assert.equal(await ram.locator(".tabletop-dice-expression").count(), 1);
+  assert.equal(await page.locator("#tabletop-weapon-summary").getByText(/說明中的傷害|條件成立時/u).count(), 0, "no second button for the same dice");
+  await page.evaluate(() => { window.__druidRolls5e = []; addEventListener("diceroll", event => window.__druidRolls5e.push(event.detail.label)); });
+  await ram.locator(".tabletop-dice-expression").click();
+  assert.deepEqual(await page.evaluate(() => window.__druidRolls5e), ["巨海馬頂撞：2d8+2 鈍擊傷害"]);
+  // 野獸動作的按鈕：名稱是動作名稱，來源小字是形態名稱；附贈不再列「解除荒野形態」。
+  await page.click("#tabletop-action-tab-bonus");
+  const dash = page.locator('#tabletop-action-panel-bonus [data-action-option-key="druid-beast-giant_seahorse-dash"]');
+  assert.match(await dash.innerText(), /^泡泡衝刺\s*巨海馬$/u);
+  assert.equal(await page.locator('#tabletop-action-panel-bonus [data-action-option-key="druid-end-wild-shape"]').count(), 0);
+  // 編輯視窗：「荒野形態 CR 上限」只在德魯伊的自訂子職出現。
+  await page.evaluate(() => { TabletopMode.setMode("sheet"); void UserContent.openSubclassEditor(); });
+  const editor = page.locator(".app-dialog").last();
+  const menu = editor.locator('select[id$="-grant-add"]').first();
+  await menu.waitFor();
+  const optionHidden = () => menu.evaluate(select => select.querySelector('option[value="wildShapeMaxCr"]').hidden);
+  const classSelect = editor.locator("#user-sc-class");
+  await classSelect.selectOption("fighter");
+  assert.equal(await optionHidden(), true, "fighter subclasses do not offer the wild shape cap");
+  await classSelect.selectOption("druid");
+  assert.equal(await optionHidden(), false, "druid subclasses offer the wild shape cap");
+  await menu.selectOption("wildShapeMaxCr");
+  const grantRow = editor.locator('.user-content-grant[data-grant="wildShapeMaxCr"]');
+  assert.match(await grantRow.innerText(), /荒野形態 CR 上限[\s\S]*德魯伊等級 ÷ 3[\s\S]*無條件捨去/u);
+
+  assert.deepEqual(errors, [], "custom beast runtime errors");
+  await context.close();
+  console.log("Wild shape 5e: custom beasts, missing forms, sharing, deletion, CR grant, inline dice, distance spacing and immediate strips passed.");
+}
+
 async function checkLegacyDruidSaves(browser, baseUrl) {
   const hiddenKeys = ["official:action:druid-beast-giant_spider-web", "official:bonus:druid-beast-giant_spider-web"];
   const druid = { knownForms: ["wolf", "giant_spider", "polar_bear", "lost_beast_5d"], formKey: "giant_spider",
@@ -728,9 +981,9 @@ async function main() {
       addEventListener("diceroll", event => window.__druidRolls.push(event.detail.label));
     });
     const overview = page.locator("#tabletop-druid-overview");
-    await overview.getByText("德魯伊・原形", { exact: true }).waitFor();
-    assert.match(await overview.innerText(), /原形[\s\S]*荒野形態[\s\S]*3／3/u, "status card shows the original form and remaining uses");
-    assert.equal(await overview.locator(".druid-pips__dots").innerText(), "●●●");
+    await overview.getByText("原形", { exact: true }).waitFor();
+    assert.match(await overview.innerText(), /荒野形態[\s\S]*原形[\s\S]*剩 3／3/u, "status card shows the original form and remaining uses");
+    assert.deepEqual([await overview.locator(".druid-uses__box").count(), await overview.locator(".druid-uses__box.is-used").count()], [3, 0], "uses are boxes, checked means spent");
     assert.equal(await overview.locator(".tabletop-primary-button").count(), 1, "one primary button per area");
     await overview.getByRole("button", { name: "變形", exact: true }).click();
     const dialog = page.getByRole("dialog");
@@ -766,13 +1019,13 @@ async function main() {
     // Back in the shape dialog: comparable form cards.
     const wolfCard = dialog.locator('.druid-form-card[data-beast="wolf"]');
     await wolfCard.waitFor();
-    assert.match(await dialog.locator(".app-dialog__header").innerText(), /變成哪一種？[\s\S]*附贈・剩 3／3/u);
+    assert.match(await dialog.locator(".app-dialog__header").innerText(), /變成哪一種？[\s\S]*附贈動作・剩 3／3/u);
     assert.equal(await dialog.locator(".druid-form-card").count(), 4);
     assert.match(await wolfCard.innerText(), /狼[\s\S]*CR 1\/4・中型野獸[\s\S]*AC 12[\s\S]*速度 40 呎[\s\S]*黑暗視覺 60 呎[\s\S]*咬擊 \+4・1d6\+2 穿刺傷害/u);
     await wolfCard.click();
     assert.equal(await wolfCard.evaluate(card => card.classList.contains("is-selected")), true);
     assert.equal(await dialog.getByRole("button", { name: "變成狼", exact: true }).count(), 1, "confirm button names the selected beast");
-    assert.match(await dialog.locator(".druid-shape__effects").innerText(), /變形後：臨時 HP 8・最長 4 小時・不能施法（專注保留）/u);
+    assert.match(await dialog.locator(".druid-shape__effects").innerText(), /變形後：臨時 HP 8・最長 4 小時・不能施法（專注照常維持）/u);
     assert.equal(await dialog.getByText(/保留目前的/u).count(), 0, "temporary HP choice only appears with existing temporary HP");
     const advanced = dialog.locator(".druid-advanced");
     assert.equal(await advanced.evaluate(details => details.open), false, "equipment rulings start collapsed");
@@ -801,14 +1054,14 @@ async function main() {
     await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "wolf");
     const actionStrip = page.locator("#tabletop-druid-actions");
     await actionStrip.waitFor();
-    assert.match(await actionStrip.innerText(), /狼形態[\s\S]*荒野形態 2／3/u, "other tabs show a one-line status strip");
-    assert.deepEqual(await actionStrip.getByRole("button").allInnerTexts(), ["解除"]);
+    assert.match(await actionStrip.innerText(), /荒野形態・狼[\s\S]*剩 2／3/u, "other tabs show a one-line status strip with the same label as the card");
+    assert.deepEqual(await actionStrip.getByRole("button").allInnerTexts(), ["解除形態"], "the strip uses the same button label as the status card");
     await weaponRules.getByText("受訓善戰").waitFor({ state: "detached" });
     const beastAttacks = page.locator("#tabletop-weapon-summary .druid-beast-attacks");
     await beastAttacks.getByText("狼的攻擊", { exact: true }).waitFor({ timeout: 3000 });
     const bite = beastAttacks.locator('.druid-beast-attack-card[data-beast-action="attack-0"]');
     assert.match(await bite.innerText(), /咬擊[\s\S]*\+4[\s\S]*1d6\+2 穿刺傷害[\s\S]*近戰・觸及 5 呎[\s\S]*若目標是中型或更小的生物，目標陷入倒地狀態。/u, "beast attack uses the weapon card layout");
-    assert.match(await beastAttacks.locator(".druid-beast-trait").innerText(), /群攻[\s\S]*盟友/u, "traits get their own small card");
+    assert.equal(await page.locator("#tabletop-panel-actions .druid-beast-trait, #tabletop-panel-actions .druid-card__traits").count(), 0, "traits are written once, on the overview card");
     assert.equal(await page.locator('[data-action-option-key^="druid-beast-wolf-"]').count(), 0, "the attack is listed once, not again in the options");
     assert.equal(await bite.getByRole("button", { name: /命中/u }).isDisabled(), true);
     assert.match(await beastAttacks.locator(".druid-dice-note").innerText(), /擲骰功能未開啟/u, "disabled dice buttons explain why");
@@ -831,14 +1084,19 @@ async function main() {
     await setPrimalStrike(false);
     await bite.getByText(primalNote, { exact: true }).waitFor({ state: "detached", timeout: 3000 });
     await page.evaluate(() => TabletopMode.setPanel("overview"));
-    assert.equal(await page.locator("#tabletop-ac").innerText(), "12 (狼)", "AC is marked like barkskin");
-    assert.match(await page.locator("#tabletop-speed").innerText(), /^步行 40 呎 \(狼\)$/u);
-    const abilityMarks = await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-ability-modifiers .tabletop-ability-modifier"), item => item.querySelector(".tabletop-ac-effect-label")?.textContent || ""));
-    assert.deepEqual(abilityMarks, ["(狼)", "(狼)", "(狼)", "", "", ""], "only strength, dexterity and constitution are marked");
+    assert.equal(await page.locator("#tabletop-ac").innerText(), "12", "AC has no text mark");
+    assert.equal(await page.locator("#tabletop-ac .tabletop-stat--spell-effect").count(), 1, "AC from the form is green");
+    assert.match(await page.locator("#tabletop-speed").innerText(), /^步行 40 呎$/u, "a single speed stays on one line");
+    assert.equal(await page.locator("#tabletop-speed .tabletop-speed-line").count(), 0);
+    assert.match(await page.locator("#tabletop-stat-effect-note").innerText(), /^綠字＝狼的數值（力量、敏捷、體質、AC、速度）$/u);
+    const abilityMarks = await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-ability-modifiers .tabletop-ability-modifier"), item => Boolean(item.querySelector(".tabletop-stat--spell-effect")) && !item.querySelector(".tabletop-ac-effect-label")));
+    assert.deepEqual(abilityMarks, [true, true, true, false, false, false], "only strength, dexterity and constitution are green");
     // 狀態卡在下一個動畫影格才重畫，切回總覽後要等它更新。
     await page.locator("#tabletop-druid-overview.is-shaped").waitFor({ timeout: 3000 });
-    assert.match(await overview.innerText(), /狼\s*中型野獸[\s\S]*黑暗視覺 60 呎[\s\S]*群攻[\s\S]*臨時 HP 8[\s\S]*最長 4 小時・不能施法・專注保留/u);
-    await overview.getByRole("button", { name: "野獸資料", exact: true }).click();
+    assert.match(await overview.innerText(), /荒野形態[\s\S]*狼\s*中型野獸・CR 1\/4[\s\S]*剩 2／3[\s\S]*最長 4 小時・不能施法（專注照常維持）[\s\S]*群攻：若狼至少有一名盟友位於某生物 5 呎內/u, "status card: name, CR, uses, limits and the traits written once");
+    assert.doesNotMatch(await overview.innerText(), /臨時 HP|荒野形態中/u, "no duplicated temporary HP tag");
+    assert.equal(await overview.locator(".tabletop-primary-button").allInnerTexts().then(list => list.join()), "解除形態");
+    await overview.getByRole("button", { name: "資料卡", exact: true }).click();
     await dialog.locator(".beast-card").getByText(/Wolf/).waitFor();
     assert.equal(await dialog.locator(".beast-card .spell-version__tab").count(), 0, "beast data shows the bestiary's SRD card only");
     await dialog.getByRole("button", { name: "關閉", exact: true }).click();
@@ -853,12 +1111,15 @@ async function main() {
     await page.locator("#tabletop-weapon-summary").getByText("老鼠的攻擊", { exact: true }).waitFor({ timeout: 3000 });
     assert.equal(await page.locator("#tabletop-weapon-summary").getByText("狼的攻擊", { exact: true }).count(), 0, "changing shape replaces the attack cards");
     await page.evaluate(() => { TabletopMode.setPanel("skills"); });
-    await page.locator("#tabletop-druid-skills").getByText("老鼠形態", { exact: true }).waitFor();
+    await page.locator("#tabletop-druid-skills .druid-strip__name").filter({ hasText: "老鼠" }).waitFor();
+    assert.match(await page.locator("#tabletop-saving-throw-note").innerText(), /^綠字＝老鼠的數值（力量、敏捷、體質；豁免與技能取較高的）$/u);
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-saving-throw-values .tabletop-saving-throw"), item => item.classList.contains("tabletop-value--form"))), [true, true, true, false, false, false], "physical saves use the form");
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll("#tabletop-panel-skills .tabletop-skill-value.tabletop-value--form .tabletop-skill-value__label")].map(item => item.textContent).includes("隱匿")), true, "dexterity skills use the form");
+    assert.doesNotMatch(await page.locator("#tabletop-panel-skills").innerText(), /以總覽重算/u, "no developer note on the skills tab");
     await page.evaluate(() => { TabletopMode.setPanel("spells"); });
     const spellStrip = page.locator("#tabletop-druid-spells");
-    await spellStrip.getByText("老鼠形態", { exact: true }).waitFor();
-    assert.match(await spellStrip.innerText(), /老鼠形態[\s\S]*荒野形態中不能施法，專注照常維持/u, "spell tab warns while shaped");
-    assert.equal(await spellStrip.evaluate(strip => strip.classList.contains("druid-strip--warning")), true);
+    await spellStrip.locator(".druid-strip__name").filter({ hasText: "老鼠" }).waitFor();
+    assert.match(await spellStrip.innerText(), /荒野形態・老鼠[\s\S]*剩 1／3[\s\S]*荒野形態中不能施法；正在維持的專注照常維持。/u, "spell tab adds one casting line under the same strip");
     await spellStrip.getByRole("button", { name: "解除荒野形態" }).click();
     await dialog.getByRole("button", { name: "解除形態", exact: true }).click();
     await spellStrip.waitFor({ state: "hidden" });
@@ -939,9 +1200,11 @@ async function main() {
     assert.equal(await page.locator("#tabletop-panel-resources").getByRole("button", { name: /野性復甦/u }).count(), 0, "wild resurgence has one entry");
     assert.equal(await resurgenceRow.getByRole("checkbox").count(), 1);
     assert.equal(await resurgenceRow.getByRole("checkbox", { name: "野性復甦：荒野形態 → 1 環法術位已使用", exact: true }).count(), 1, "the resurgence checkbox names the conversion it records");
-    assert.match(await resurgenceRow.locator(".druid-check").innerText(), /^荒野形態 → 1 環法術位：已使用$/u);
-    const resourceCheckLabels = await page.locator("#tabletop-panel-resources .druid-resource-row .druid-check").allInnerTexts();
-    assert.equal(new Set(resourceCheckLabels).size, resourceCheckLabels.length, "druid resource checkboxes have distinct labels");
+    assert.match(await resurgenceRow.locator(".druid-resource-line").nth(1).innerText(), /荒野形態 1 次 → 一環法術位[\s\S]*每次長休 1 次[\s\S]*已用/u, "one line per use: name, limit, used box, button");
+    assert.match(await resurgenceRow.locator(".druid-resource-row__head").innerText(), /野性復甦[\s\S]*無需動作/u);
+    const resourceCheckLabels = await page.locator("#tabletop-panel-resources .druid-resource-row input[type=checkbox]").evaluateAll(list => list.map(input => input.getAttribute("aria-label")));
+    assert.equal(new Set(resourceCheckLabels).size, resourceCheckLabels.length, "druid resource checkboxes have distinct accessible names");
+    assert.equal(await page.locator("#tabletop-panel-resources .druid-resource-row").evaluateAll(rows => rows.every(row => [...row.querySelectorAll("p, span")].every(node => Number(getComputedStyle(node).fontWeight) < 700 || node.closest("strong, .druid-resource-row__when, .druid-check, .druid-resource-line__hint")))), true, "descriptions are not bold");
     const freeCast = recoveryRow.getByRole("checkbox", { name: "自然恢復：免費施法已使用" });
     const freeBefore = await page.evaluate(() => document.getElementById("druid-natural-recovery-used").checked);
     await freeCast.setChecked(!freeBefore);
@@ -1119,6 +1382,7 @@ async function main() {
     await checkMagicItemButtonsInWildShape(page);
     await checkHighLevelDruid(page);
     await checkLegacyDruidSaves(browser, `http://127.0.0.1:${server.address().port}`);
+    await checkCustomBeastsAndCrGrant(browser, `http://127.0.0.1:${server.address().port}`);
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Druid status card, strips, known forms, shape cards, attack cards, recharge, resources, cancellation, alternate payment, autosave and responsive layout passed.");
   } finally {
