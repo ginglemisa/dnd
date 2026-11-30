@@ -2073,8 +2073,7 @@
       const worn = getDruidWornState();
       if (armor) return String(globalScope.calculateArmorClass({ armor, hasArmor: true, className: "druid",
         dexterityScore: score("dex"), constitutionScore: score("con"), wisdomScore: score("wis"), charismaScore: score("cha"),
-        hasShield: shield, hasAnyShield: worn.shield, hasDefenseFightingStyle: globalScope.hasDefenseFightingStyleFeat?.(),
-        magicBonus: (magicAc?.armor || 0) + shieldMagic + otherMagic,
+        hasShield: shield, hasAnyShield: worn.shield, magicBonus: (magicAc?.armor || 0) + shieldMagic + otherMagic,
         effectAcBonuses: effectOptions.effectAcBonuses, mediumArmorDexMax: effectOptions.mediumArmorDexMax }));
       // 沒穿護甲時，大法師法袍等的基礎 AC（unarmoredAc＋敏捷）和野獸的 AC 取較高。
       const unarmored = formEffects?.unarmoredAc ? formEffects.unarmoredAc + mod("dex") : 0;

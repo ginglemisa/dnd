@@ -320,6 +320,70 @@
               "description": "攻擊用的屬性（省略為力量；strOrDex 是力量、敏捷取高）。"
             }
           }
+        },
+        "acBonus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value"],
+          "description": "AC 加值（第 7 步 B 層，形狀同角色卡自訂專長的給予）：角色卡 AC、跑團、荒野形態照條件算，計算說明列出來源。",
+          "properties": {
+            "value": {
+              "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": 10 },
+                { "const": "proficiency" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["ability"],
+                  "properties": {
+                    "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
+                    "minimum": { "const": 1, "description": "至少 +1。" }
+                  }
+                }
+              ],
+              "description": "加值：1～10（固定數字）、proficiency（熟練加值）或 { ability, minimum? }（屬性調整值，minimum: 1 是至少 +1）。"
+            },
+            "condition": {
+              "enum": ["armor", "noArmor", "noShield", "unarmored"],
+              "description": "armor 穿著護甲時、noArmor 沒穿護甲時、noShield 沒拿盾牌時、unarmored 沒穿護甲也沒拿盾牌時；省略是一律。"
+            }
+          }
+        },
+        "unarmoredAc": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["condition"],
+          "description": "無甲 AC：10＋敏捷＋另一項屬性（ability），或固定數字＋敏捷（base），兩者寫一種；和職業的無甲防禦、魔法物品的基礎 AC 擇優。",
+          "properties": {
+            "ability": { "enum": ["str", "con", "int", "wis", "cha"] },
+            "base": { "type": "integer", "minimum": 11, "maximum": 20 },
+            "condition": { "enum": ["noArmor", "unarmored"], "description": "noArmor 沒穿護甲時（可以拿盾牌）、unarmored 沒穿護甲也沒拿盾牌時。" }
+          },
+          "oneOf": [{ "required": ["ability"] }, { "required": ["base"] }]
+        },
+        "mediumArmorDexMax": {
+          "const": 3,
+          "description": "中甲（和敏捷最多 +2 的特殊護甲）的敏捷調整值最多 +3。"
+        },
+        "speedBonus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value"],
+          "description": "速度加值：角色卡速度欄、跑團、PDF 速度欄，荒野形態加在野獸的速度上。",
+          "properties": {
+            "value": { "type": "integer", "minimum": 5, "maximum": 60, "multipleOf": 5, "description": "呎。" },
+            "condition": { "enum": ["notHeavyArmor", "unarmored"], "description": "notHeavyArmor 沒穿重甲時、unarmored 沒穿護甲也沒拿盾牌時；省略是一律。" }
+          }
+        },
+        "hitPoints": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "最大 HP：perLevel 每級（專長照角色等級）或 fixed 固定，兩者寫一種。",
+          "properties": {
+            "perLevel": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "fixed": { "type": "integer", "minimum": 1, "maximum": 50 }
+          },
+          "oneOf": [{ "required": ["perLevel"] }, { "required": ["fixed"] }]
         }
       }
     },

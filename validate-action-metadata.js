@@ -3158,7 +3158,8 @@ async function verifyFeatEligibilityWarnings(browser, url) {
     await page.waitForFunction(() => !!window.__featWarningPdfExport);
     assert.equal(await page.evaluate(() => window.__featWarningPdfExport["speed-display"]), "30", "forced PDF uses gated numeric values");
     assert.equal(await page.evaluate(() => window.__featWarningPdfExport["derived-feat-fighter-level-4"]), "迅捷步法", "forced PDF preserves selected feat");
-    assert.equal(await page.evaluate(() => window.__featWarningPdfOptions.hasSpeedyFeat), false, "export flow passes the gated Speedy result");
+    // 迅捷步法改走內容檔的給予（第 7 步）：沒達到使用條件時，匯出流程帶的效果來源速度加值是空的。
+    assert.deepEqual(await page.evaluate(() => window.__featWarningPdfOptions.effectSpeedBonuses), [], "export flow passes the gated Speedy result");
     await page.addScriptTag({ path: path.join(__dirname, "pdf-field-map.js") });
     assert.equal(await page.evaluate(() => buildPdfFieldPayload(window.__featWarningPdfExport, window.__featWarningPdfOptions).speed1), "30", "PDF speed field excludes the ineligible feat");
     console.log("Feat eligibility: selection retention, theme warnings, numeric gating, manual override, JSON/share/autosave and advisory PDF export passed.");
@@ -6792,11 +6793,21 @@ async function verifyUserFixedBonuses(browser, url) {
     assert.deepEqual(await page.evaluate(() => getCharacterMaxHpBreakdown({ className: "fighter", level: "5", constitutionScore: "14", race: "human",
       effectHitPoints: [{ name: "鐵壁", kindLabel: "子職", perLevel: 1, classLevel: 5, classLabel: "戰士" }] }).rows.at(-1)),
     { label: "鐵壁", detail: "子職：每級 +1（戰士等級）", expression: "1 × 5", value: 5 }, "subclass HP row");
+    // 內建專長改走內容檔的給予（防禦、強韌體魄、迅捷步法）：數字和以前寫死時一樣，計算說明寫「專長」。
+    const builtin = async (extra) => { await apply({ __userContent: { version: 1, feats: [] }, ...extra }); return numbers(); };
+    assert.deepEqual(await builtin({ "derived-feat-fighting-style-fighter": "防禦", armor: "鱗甲" }), ["17", "44", "30"], "Defense: medium armor 14 + 2 + 1");
+    assert.deepEqual((await tipRows("ac-display")).rows.at(-1), "防禦 專長：穿著護甲時 +1", "Defense row");
+    assert.deepEqual(await builtin({ "derived-feat-fighting-style-fighter": "防禦" }), ["14", "44", "30"], "Defense adds nothing without armor");
+    assert.deepEqual(await builtin({ "derived-feat-fighter-level-4": "強韌體魄" }), ["14", "54", "30"], "Sturdy Physique: 2 HP per level");
+    assert.deepEqual((await tipRows("hp-display")).rows.at(-1), "強韌體魄 專長：每級 +2 10", "Sturdy Physique row");
+    assert.deepEqual(await builtin({ "derived-feat-fighter-level-4": "迅捷步法" }), ["14", "44", "40"], "Swift Footwork: speed +10");
+    assert.deepEqual((await tipRows("speed-display")).rows.at(-1), "迅捷步法 專長 +10 呎", "Swift Footwork row");
+    assert.deepEqual(await builtin({ "derived-feat-fighter-level-4": "迅捷步法", dex: "12", con: "12" }), ["11", "39", "30"], "an unusable Swift Footwork adds nothing");
     assert.deepEqual(errors, [], "no page errors");
   } finally {
     await page.close();
   }
-  console.log("Fixed bonuses: AC, unarmored AC, medium armor dex cap, speed and HP passed.");
+  console.log("Fixed bonuses: AC, unarmored AC, medium armor dex cap, speed and HP passed; built-in Defense, Sturdy Physique and Swift Footwork unchanged.");
 }
 
 async function main() {

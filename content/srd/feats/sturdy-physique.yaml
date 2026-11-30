@@ -2,6 +2,7 @@
 id: 強韌體魄
 source: extended
 type: origin
+grants: { hitPoints: { perLevel: 2 } }
 effects:
   - name: 生命強化
     text: 最大 HP 額外增加「角色等級 × 2」。

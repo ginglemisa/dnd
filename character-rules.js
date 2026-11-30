@@ -900,8 +900,7 @@
     if (hasClassFeature(className, "sorcerer-draconic-resilience", normalizedLevel, options.subclass)) {
       add(getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass), "子職：每級 +1", `1 × ${normalizedLevel}`, normalizedLevel);
     }
-    if (options.hasToughFeat) add("強韌體魄", "專長：每級 +2", `2 × ${normalizedLevel}`, normalizedLevel * 2);
-    // 效果來源的最大 HP（getActiveEffectHitPoints()）：每級的照職業等級（子職）或角色等級，固定的直接加。
+    // 效果來源的最大 HP（getActiveEffectHitPoints()，含內容檔專長強韌體魄的每級 +2）：每級的照職業等級（子職）或角色等級，固定的直接加。
     (Array.isArray(options.effectHitPoints) ? options.effectHitPoints : []).forEach((item) => {
       if (Number.isInteger(item.fixed) && item.fixed) {
         add(item.name, `${item.kindLabel}：固定 +${item.fixed}`, String(item.fixed), item.fixed);
@@ -1780,8 +1779,7 @@
 
     if (options.hasShield) rows.push({ label: "盾牌", detail: "", value: 2 });
     else if (options.hasAnyShield && options.shieldNote) rows.push({ label: "盾牌", detail: options.shieldNote, value: 0 });
-    if (armor && options.hasDefenseFightingStyle) rows.push({ label: "防禦戰鬥風格", detail: "穿著護甲時", value: 1 });
-    // 效果來源的 AC 加值（getActiveEffectBonusList("acBonus")）：條件看有沒有穿護甲、拿盾牌（沒受盾牌訓練也算拿著）。
+    // 效果來源的 AC 加值（getActiveEffectBonusList("acBonus")，含內容檔專長防禦的穿著護甲時 +1）：條件看有沒有穿護甲、拿盾牌（沒受盾牌訓練也算拿著）。
     const conditionState = { armor: Boolean(armor), shield: Boolean(options.hasAnyShield) };
     (Array.isArray(options.effectAcBonuses) ? options.effectAcBonuses : [])
       .filter(item => item.value && isEffectConditionMet(item.condition, conditionState))
@@ -1794,7 +1792,7 @@
   }
 
   /**
-   * 計算 AC，包含無甲防禦、護甲、盾牌、防禦戰鬥風格與魔法物品加值（magicBonus，由 getActiveMagicEffects() 算出、呼叫端決定哪些部分生效）。
+   * 計算 AC，包含無甲防禦、護甲、盾牌、效果來源的加值與魔法物品加值（magicBonus，由 getActiveMagicEffects() 算出、呼叫端決定哪些部分生效）。
    * unarmoredBaseAc：魔法物品給的沒穿護甲時基礎 AC（大法師法袍 15，加敏捷調整值，可用盾牌），和無甲防禦等算法取最高。
    * 明細見 getArmorClassBreakdown。
    */
@@ -1905,8 +1903,7 @@
     } else if (rangerBonusApplies) {
       rows.push({ label: getClassFeatureName("ranger", "ranger-roving"), detail: "沒穿重甲", value: 10 });
     }
-    if (options.hasSpeedyFeat) rows.push({ label: "迅捷步法", detail: "專長", value: 10 });
-    // 效果來源的速度加值（getActiveEffectBonusList("speedBonus")）：條件看護甲與盾牌。
+    // 效果來源的速度加值（getActiveEffectBonusList("speedBonus")，含內容檔專長迅捷步法的 +10）：條件看護甲與盾牌。
     const conditionState = { armor: Boolean(options.isWearingArmor), heavyArmor: Boolean(options.isWearingHeavyArmor), shield: Boolean(options.hasShield) };
     (Array.isArray(options.effectSpeedBonuses) ? options.effectSpeedBonuses : [])
       .filter(item => item.value && isEffectConditionMet(item.condition, conditionState))

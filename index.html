@@ -1691,8 +1691,7 @@ function getMaxHpCalculationOptions(magic = getActiveMagicEffects()) {
     level: document.getElementById("level").value || "1",
     constitutionScore: getEffectiveAbilityValue("con", magic) || "10",
     race: document.getElementById("race").value,
-    hasToughFeat: hasSelectedFeat("強韌體魄"),
-    // 效果來源的最大 HP（第 7 步：每級或固定）。
+    // 效果來源的最大 HP（第 7 步：每級或固定；強韌體魄寫在內容檔）。
     effectHitPoints: window.getActiveEffectHitPoints?.() || [],
     magicHitPointsPerLevel: magic.hitPointsPerLevel,
     magicHitPointSources: magic.sources.filter(source => source.hitPointsPerLevel)
@@ -2108,8 +2107,7 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
     ...getMagicSpeedOptions(magic),
     strengthScore: getEffectiveAbilityValue("str", magic),
     hasShield: isShieldItem(armorName) || isEffectiveEquippedShield(),
-    hasSpeedyFeat: hasSelectedFeat("迅捷步法"),
-    // 效果來源的速度加值（第 7 步）：PDF 速度欄也帶同一份（pdf-launcher.js）。
+    // 效果來源的速度加值（第 7 步；迅捷步法寫在內容檔）：PDF 速度欄也帶同一份（pdf-launcher.js）。
     effectSpeedBonuses: getEffectSpeedBonuses(magic)
   };
 }
@@ -2730,11 +2728,10 @@ function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
     hasAnyShield,
     hasShield,
     shieldNote: hasAnyShield && !hasShield ? (bothShields ? "同時拿兩面盾牌，不加 AC" : "未受盾牌訓練，不加 AC") : "",
-    hasDefenseFightingStyle: hasDefenseFightingStyleFeat(),
     // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷，和無甲防禦取最高。
     unarmoredBaseAc: magic.unarmoredAc,
     magicBonuses,
-    // 效果來源（第 7 步）：AC 加值、無甲 AC、中甲敏捷上限。
+    // 效果來源（第 7 步）：AC 加值（防禦寫在內容檔）、無甲 AC、中甲敏捷上限。
     ...getEffectArmorClassOptions(magic)
   };
 }
@@ -5491,10 +5488,6 @@ function hasTwoWeaponFightingStyleFeat() {
 
 function hasArcheryFightingStyleFeat() {
   return hasSelectedFeat("箭術");
-}
-
-function hasDefenseFightingStyleFeat() {
-  return hasSelectedFeat("防禦");
 }
 
 const attackCalculationDetails = { main: null, off: null };
