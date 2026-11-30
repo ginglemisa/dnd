@@ -4707,6 +4707,8 @@
       } else if (key === "languages" && grants0.languages === undefined && grants0.languageNames !== undefined) addGrantRow(key, []);
       else if (grants0[key] !== undefined) addGrantRow(key, grants0[key]);
     });
+    // 沒有既有的給予時也要先整理一次選單：一打開就只列這個視窗能加的項目（自訂物品沒有數值加值與熟練類）。
+    syncGrantMenu();
     syncGrantNotes();
     return {
       box: grantBox,

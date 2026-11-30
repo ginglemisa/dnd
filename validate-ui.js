@@ -9640,6 +9640,13 @@ async function verifyUserItems(browser, url) {
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
     await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自訂物品" }).click();
     assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲", "新武器・護甲"], "the editor offers wondrous items, magic weapons or armor, and new weapons or armor");
+    // 「＋ 新增效果」一打開就只列物品收的效果（第 7a 步審查）：數值加值那一組在 7c 之前整組藏起來，屬性+1、護甲等熟練類不出現。
+    assert.deepEqual(await page.evaluate(() => {
+      const menu = document.getElementById("user-item-grant-add");
+      return [Array.from(menu.options).filter(option => option.value && !option.hidden && !option.parentElement.hidden).map(option => option.textContent),
+        Array.from(menu.querySelectorAll("optgroup"), group => [group.label, group.hidden])];
+    }), [["語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免"],
+      [["熟練與特性", false], ["數值加值（會改角色卡上的數字）", true]]], "a freshly opened item editor lists only the effects items accept");
     // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
     assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
     await editor.locator("#user-item-name").fill("夜梟護符");
