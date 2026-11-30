@@ -1215,8 +1215,8 @@ function isWeaponRowEmpty(payload, slot) {
     return normalizeText(options[globalScope.getRaceChoiceOptionKey(choiceId)] || state[choiceId]);
   }
 
-  // 專長能否生效（條件、重複取得、手動管理）只有角色卡的 hasSelectedFeat 判斷得出來，
-  // 由匯出流程以 options.hasSpeedyFeat 傳入，這裡不從存檔另推一套。
+  // 專長等效果來源能否生效（條件、重複取得、手動管理）只有角色卡判斷得出來，
+  // 速度加值由匯出流程以 options.effectSpeedBonuses 傳入，這裡不從存檔另推一套。
   function resolveSpeedForPdf(state, options = {}) {
     if (state['auto-calculate-key-stats-toggle'] === false) {
       return normalizeText(state['speed-display']);
@@ -1244,7 +1244,8 @@ function isWeaponRowEmpty(payload, slot) {
       armorStrengthRequirement: armor?.力量需求,
       strengthScore: state.str,
       hasShield: isShield(armorName) || hasEffectiveShieldForPdf(state),
-      hasSpeedyFeat: options.hasSpeedyFeat === true,
+      // 效果來源的速度加值（第 7 步），由匯出流程以 options.effectSpeedBonuses 傳入（同角色卡的 getEffectSpeedBonuses()）。
+      effectSpeedBonuses: Array.isArray(options.effectSpeedBonuses) ? options.effectSpeedBonuses : [],
       // 魔法物品的速度選項（速度至少、不因護甲力量需求降速），由匯出流程以 options.magicSpeedOptions 傳入。
       ...(options.magicSpeedOptions || {})
     });

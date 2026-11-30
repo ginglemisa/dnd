@@ -1560,6 +1560,12 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   line-height: 1.4;
 }
 
+/* 給予面板裡的欄名（加值、條件、固定…）比項目名稱輕一點，項目名稱照舊 850（第 7 步，使用者決定）。 */
+.user-content-grant__panel .user-content-line__label {
+  color: var(--text-body);
+  font-weight: 600;
+}
+
 .user-content-line__body,
 .user-content-ticks {
   display: flex;

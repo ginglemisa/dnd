@@ -3,6 +3,7 @@ id: 迅捷步法
 source: extended
 type: general
 prerequisite: { abilities: [dex, con] }
+grants: { speedBonus: { value: 10 } }
 effects:
   - name: 屬性提升
     text: 敏捷或體質擇一 +1（最高 20）。

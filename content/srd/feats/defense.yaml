@@ -2,6 +2,7 @@
 id: 防禦
 source: srd
 type: style
+grants: { acBonus: { value: 1, condition: armor } }
 effects:
   - name: 銅牆鐵壁
     text: 穿輕／中／重甲時 AC +1。

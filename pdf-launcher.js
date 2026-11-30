@@ -49,8 +49,8 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261130-user-gear");
-      await loadScriptOnce("pdf-export.js?v=20261125-custom-spells");
+      await loadScriptOnce("pdf-field-map.js?v=20261130-fixed-bonuses");
+      await loadScriptOnce("pdf-export.js?v=20261130-fixed-bonuses");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;
@@ -285,7 +285,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       try {
         await ensurePdfExportReady();
         const {includeAvatar,...chosen}=result;
-        const exportOptions={...chosen,outputMode,avatarDataUrl:result.sheetTemplate==='official'&&includeAvatar?savedAvatar:'',weaponDamageTypeNotes:window.getWeaponDamageTypePdfNotes?.() || {},userGrants:window.getActiveEffectSummary?.() || null,grantedLanguages:window.getGrantedLanguageLabels?.() || [],hasSpeedyFeat:window.hasSelectedFeat?.("迅捷步法") === true,abilityScores:getPdfAbilityScores(),...getPdfMagicOptions()};
+        const exportOptions={...chosen,outputMode,avatarDataUrl:result.sheetTemplate==='official'&&includeAvatar?savedAvatar:'',weaponDamageTypeNotes:window.getWeaponDamageTypePdfNotes?.() || {},userGrants:window.getActiveEffectSummary?.() || null,grantedLanguages:window.getGrantedLanguageLabels?.() || [],effectSpeedBonuses:window.getEffectSpeedBonuses?.() || [],abilityScores:getPdfAbilityScores(),...getPdfMagicOptions()};
         await window.preloadPdfExportAssets?.(exportOptions);
         render('progress',nameMeasurement?.shrinks
           ? `角色名稱將以 ${nameMeasurement.fontSize.toFixed(1)} pt 輸出，製作中…`
@@ -637,7 +637,7 @@ async function downloadQuickBuildCompactPdf() {
       weaponDamageTypeNotes: window.getWeaponDamageTypePdfNotes?.() || {},
       userGrants: window.getActiveEffectSummary?.() || null,
       grantedLanguages: window.getGrantedLanguageLabels?.() || [],
-      hasSpeedyFeat: window.hasSelectedFeat?.("迅捷步法") === true,
+      effectSpeedBonuses: window.getEffectSpeedBonuses?.() || [],
       abilityScores: getPdfAbilityScores(),
       ...getPdfMagicOptions(),
       ...getPdfRaceChoiceOptions(state),

@@ -1961,10 +1961,24 @@
     element.appendChild(line);
   }
 
-  // 荒野形態的速度：野獸的速度（迅捷步法 +10、extra 是大步奔行的 +10），加上生效中魔法物品的移動方式（同一種取最大，
-  // 等於速度的跟著步行速度，速度至少的只看步行）。例如「步行 40 呎、游泳 40 呎」。
+  // 變身時的穿戴（給效果來源的條件判斷）：{ armor（穿著護甲，不含盾牌）, heavyArmor, shield（拿著盾牌，沒受盾牌訓練也算） }。
+  function getDruidWornState() {
+    const state = normalizeDruidState(combatState.druid);
+    const armorName = document.getElementById("armor")?.value || "";
+    const wearsArmor = state.equipment.armor === "wear";
+    const isShield = globalScope.isShieldItem?.(armorName) === true;
+    const armor = wearsArmor && armorName && !isShield ? globalScope.getArmorByName?.(armorName) || null : null;
+    const shield = (state.equipment.off === "wear" && globalScope.isEffectiveEquippedShield?.() === true) || (wearsArmor && isShield);
+    return { armor: Boolean(armor), heavyArmor: armor?.分類 === "重甲", shield };
+  }
+
+  // 荒野形態的速度：野獸的速度（效果來源的速度加值，例如迅捷步法 +10，條件照變身時的穿戴；extra 是大步奔行的 +10），
+  // 加上生效中魔法物品的移動方式（同一種取最大，等於速度的跟著步行速度，速度至少的只看步行）。例如「步行 40 呎、游泳 40 呎」。
   function getDruidSpeedText(beast, extra = 0) {
-    const bonus = (hasSelectedFeat("迅捷步法") ? 10 : 0) + extra;
+    const worn = getDruidWornState();
+    const effectBonus = (globalScope.getEffectSpeedBonuses?.() || [])
+      .filter(item => globalScope.isEffectConditionMet?.(item.condition, worn)).reduce((total, item) => total + item.value, 0);
+    const bonus = effectBonus + extra;
     const speeds = new Map(Object.entries(beast.speeds).map(([label, feet]) => [label, feet + bonus]));
     // 野獸的速度名稱（bestiary.js 的 getTabletopView()）：步行、游泳、攀爬、飛行、挖掘。
     const label = mode => ({ walk: "步行", swim: "游泳", climb: "攀爬", fly: "飛行" })[mode];
@@ -2053,12 +2067,19 @@
       const magicAc = formEffects?.ac;
       const shieldMagic = shield ? magicAc?.shield || 0 : 0;
       const otherMagic = magicAc?.other || 0;
+      // 效果來源（第 7 步）：AC 加值照變身時的穿戴算條件、屬性調整值用這時的屬性；中甲敏捷上限只在穿著護甲時；
+      // 無甲 AC 不和野獸的 AC 比（21.33）。
+      const effectOptions = globalScope.getEffectArmorClassOptions?.(formEffects, score) || {};
+      const worn = getDruidWornState();
       if (armor) return String(globalScope.calculateArmorClass({ armor, hasArmor: true, className: "druid",
         dexterityScore: score("dex"), constitutionScore: score("con"), wisdomScore: score("wis"), charismaScore: score("cha"),
-        hasShield: shield, hasDefenseFightingStyle: globalScope.hasDefenseFightingStyleFeat?.(), magicBonus: (magicAc?.armor || 0) + shieldMagic + otherMagic }));
+        hasShield: shield, hasAnyShield: worn.shield, magicBonus: (magicAc?.armor || 0) + shieldMagic + otherMagic,
+        effectAcBonuses: effectOptions.effectAcBonuses, mediumArmorDexMax: effectOptions.mediumArmorDexMax }));
       // 沒穿護甲時，大法師法袍等的基礎 AC（unarmoredAc＋敏捷）和野獸的 AC 取較高。
       const unarmored = formEffects?.unarmoredAc ? formEffects.unarmoredAc + mod("dex") : 0;
-      return String(Math.max(Number(beast.ac), unarmored) + (shield ? 2 + shieldMagic : 0) + otherMagic);
+      const effectAc = (effectOptions.effectAcBonuses || []).filter(item => globalScope.isEffectConditionMet?.(item.condition, { ...worn, armor: false }))
+        .reduce((total, item) => total + item.value, 0);
+      return String(Math.max(Number(beast.ac), unarmored) + (shield ? 2 + shieldMagic : 0) + otherMagic + effectAc);
     }
     return original;
   }
