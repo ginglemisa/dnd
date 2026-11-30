@@ -10982,6 +10982,55 @@ async function verifyUserFeatShare(browser, url) {
   }
 }
 
+// B 層固定加值（第 7 步 7a）的三條存檔路：自訂專長給的 AC、無甲 AC、中甲敏捷上限、速度、最大 HP，
+// 重新整理（autosave＋裝置上的內容庫）、JSON 匯出的內容庫再套用、分享頁（只帶用到的作品）都算出同樣的數字，跑團也一樣。
+async function verifyUserFixedBonusSavePaths(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const feat = { id: "user-feat-bulwark1", name: "壁壘", type: "style", effects: [{ name: "壁壘", text: "測試用。" }],
+    grants: { acBonus: { value: { ability: "con", minimum: 1 }, condition: "armor" }, unarmoredAc: { base: 13, condition: "unarmored" }, mediumArmorDexMax: 3,
+      speedBonus: { value: 15 }, hitPoints: { fixed: 7 } } };
+  const character = { class: "fighter", level: "3", race: "human", background: "soldier", str: "15", dex: "18", con: "16", int: "10", wis: "10", cha: "8",
+    armor: "胸甲", "feat-choice-fighting-style-fighter": "user-feat-bulwark1", __userContent: { version: 1, feats: [feat] } };
+  const numbers = target => target.evaluate(() => ["ac-display", "hp-display", "speed-display"].map(id => document.getElementById(id).value));
+  const tabletop = target => target.evaluate(() => {
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+    const values = ["#tabletop-ac", "#tabletop-speed"].map(selector => document.querySelector(selector).innerText.split("\n")[0].trim());
+    TabletopMode.setMode("sheet");
+    return values;
+  });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.SpellManagement?.getEntries);
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, character);
+    // 胸甲 14＋敏捷最多 +3＋體質調整值 +3（穿著護甲時）＝20；HP 10＋6×2＋3×3＋7＝38；速度 30＋15。
+    const expected = ["20", "38", "45"];
+    assert.deepEqual(await numbers(page), expected, "the sheet adds the fixed bonuses");
+    assert.deepEqual(await tabletop(page), ["20", "45 呎"], "tabletop reads the same numbers");
+    // JSON 匯出帶內容庫裡的加值，再套用一次數字一樣。
+    const exported = await page.evaluate(() => collectJsonExportText().text);
+    assert.deepEqual(JSON.parse(exported).__userContent.feats[0].grants, feat.grants, "JSON export keeps the fixed bonuses as written");
+    // 重新整理：autosave 與裝置上的內容庫。
+    await page.goto(url);
+    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    assert.deepEqual(await numbers(page), expected, "autosave restores the same numbers");
+    await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "wizard", level: "1" }); });
+    await page.evaluate(text => applyCharacterWithLibrary(JSON.parse(text)), exported);
+    assert.deepEqual(await numbers(page), expected, "applying the exported JSON restores the same numbers");
+    // 分享頁：只帶用到的作品，算出同樣的數字。
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(item => item.grants)), [feat.grants], "the share link carries the fixed bonuses");
+    assert.deepEqual(await numbers(page), expected, "the share page shows the same numbers");
+    assert.deepEqual(await tabletop(page), ["20", "45 呎"], "the share page's tabletop shows the same numbers");
+  } finally {
+    await context.close();
+  }
+}
+
 // 自訂內容庫的匯入與匯出：新版檔案整塊取代（確認視窗列出會被移除與會變回檔案版本的作品、取消不動、要先備份或勾選才按得下）；
 // 沒有會被移除的作品時不跳視窗；舊版檔案（沒有 __userContent）只加入、這台裝置有作品時才說明；沒有確認標記的暫存改成只加入；
 // 匯入中途失敗時內容庫寫回原樣（舊版暫存沒有內容庫那一格時也不動原內容庫）；確認視窗與匯入都用轉換後的資料；匯出超過 2 MiB 拒絕。
@@ -11817,9 +11866,10 @@ async function verifyUserGrantA3bDialogs(browser, url) {
     await editor.locator(".user-content-item input").first().fill("夜行");
     await editor.locator(".user-content-item textarea").first().fill("你學會{語言}。");
     // 選單順序：語言接在工具後面，免疫接在抗性後面，劣勢接在優勢後面，黑暗視覺、移動、死亡豁免接在護甲前面。
-    assert.deepEqual(await page.locator("#user-feat-grant-add option").evaluateAll(options => options.slice(1).map(option => option.textContent)),
-      ["屬性+1", "豁免熟練", "技能熟練", "技能專精", "工具熟練", "語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免",
-        "護甲", "武器", "徒手傷害"], "the add menu lists the new grants in order");
+    // 第 7 步起分兩組：原本的項目在「熟練與特性」，B 層的數值加值在後面一組。
+    assert.deepEqual(await page.locator("#user-feat-grant-add optgroup").evaluateAll(groups => groups.map(group => [group.label, Array.from(group.children, option => option.textContent)])),
+      [["熟練與特性", ["屬性+1", "豁免熟練", "技能熟練", "技能專精", "工具熟練", "語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免",
+        "護甲", "武器", "徒手傷害"]], ["數值加值（會改角色卡上的數字）", ["AC 加值", "無甲 AC", "敏捷上限", "速度加值", "最大 HP"]]], "the add menu lists the new grants in order");
     // 語言：清單是標準＋稀有語言 16 種（不含盜賊黑話、德魯伊語），固定＋玩家選。
     await addGrant("languages");
     const languageValues = await grant("languages").locator('[id^="user-feat-grant-languages-fixed-"]').evaluateAll(inputs => inputs.map(input => input.value));
@@ -13836,7 +13886,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }

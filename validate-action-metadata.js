@@ -5730,6 +5730,36 @@ function verifyUserGrantShapes() {
   ["你學會精靈語、［語言］。", "你學會精靈語、矮人語。", "語言：精靈語，另外任選一種", "語言：精靈語，另外選 1 項", "黑暗視覺：60 呎", "死亡豁免：原骰 9 以下算 10",
     "移動：游泳＝步行速度、攀爬 30 呎、飛行 60 呎（懸停），步行至少 35 呎", "狀態免疫：魅惑、中毒", "傷害免疫：火焰", "檢定劣勢：隱匿"],
   "texts for the new grants");
+
+  // B 層固定加值（第 7 步 7a）：AC 加值（固定、熟練加值、屬性調整值＋至少 +1）、無甲 AC 兩種算法、中甲敏捷上限、速度加值、最大 HP；
+  // 依固定順序，物件裡不認得的欄位原樣保存；條件只收各項列出的那幾種。
+  assert.deepEqual(plain(normalizeGrants({ hitPoints: { perLevel: 2 }, speedBonus: { value: 10, condition: "notHeavyArmor", note: 1 }, mediumArmorDexMax: 3,
+    unarmoredAc: { ability: "con", condition: "noArmor" }, acBonus: { value: { ability: "cha", minimum: 1 }, condition: "armor" }, darkvision: 60 })),
+  { darkvision: 60, acBonus: { value: { ability: "cha", minimum: 1 }, condition: "armor" }, unarmoredAc: { ability: "con", condition: "noArmor" },
+    mediumArmorDexMax: 3, speedBonus: { value: 10, condition: "notHeavyArmor", note: 1 }, hitPoints: { perLevel: 2 } }, "fixed bonuses keep a fixed order and unknown keys");
+  assert.deepEqual([plain(normalizeGrants({ acBonus: { value: "proficiency" } })), plain(normalizeGrants({ unarmoredAc: { base: 13, condition: "unarmored" } })),
+    plain(normalizeGrants({ hitPoints: { fixed: 50 } })), plain(normalizeGrants({ speedBonus: { value: 60, condition: "unarmored" } }))],
+  [{ acBonus: { value: "proficiency" } }, { unarmoredAc: { base: 13, condition: "unarmored" } }, { hitPoints: { fixed: 50 } }, { speedBonus: { value: 60, condition: "unarmored" } }],
+  "proficiency bonus, a fixed unarmored base, a fixed HP bonus and the largest speed bonus are accepted");
+  for (const [label, value] of [
+    ["AC +0", { acBonus: { value: 0 } }], ["AC +11", { acBonus: { value: 11 } }], ["a negative AC bonus", { acBonus: { value: -1 } }], ["AC as text", { acBonus: { value: "1" } }],
+    ["an AC condition for speed", { acBonus: { value: 1, condition: "notHeavyArmor" } }], ["an unknown ability", { acBonus: { value: { ability: "luck" } } }],
+    ["at least +2", { acBonus: { value: { ability: "cha", minimum: 2 } } }], ["an extra key in the value", { acBonus: { value: { ability: "cha", max: 3 } } }],
+    ["an unarmored AC without a condition", { unarmoredAc: { ability: "con" } }], ["an unarmored AC with dexterity", { unarmoredAc: { ability: "dex", condition: "noArmor" } }],
+    ["an unarmored AC with both kinds", { unarmoredAc: { ability: "con", base: 13, condition: "noArmor" } }], ["an unarmored base of 10", { unarmoredAc: { base: 10, condition: "noArmor" } }],
+    ["an unarmored base of 21", { unarmoredAc: { base: 21, condition: "noArmor" } }], ["an unarmored AC while wearing armor", { unarmoredAc: { ability: "con", condition: "armor" } }],
+    ["a medium armor cap of 4", { mediumArmorDexMax: 4 }], ["a speed bonus of 7", { speedBonus: { value: 7 } }], ["a speed bonus of 65", { speedBonus: { value: 65 } }],
+    ["a speed condition for AC", { speedBonus: { value: 10, condition: "armor" } }], ["HP per level 6", { hitPoints: { perLevel: 6 } }], ["HP fixed 51", { hitPoints: { fixed: 51 } }],
+    ["HP with both kinds", { hitPoints: { perLevel: 1, fixed: 5 } }], ["an empty HP bonus", { hitPoints: {} }], ["a dangerous key", { acBonus: JSON.parse('{"value":1,"__proto__":{"x":1}}') }]
+  ]) assert.equal(normalizeGrants(value), null, `${label} is rejected`);
+  assert.deepEqual([grantItemText("acBonus", { acBonus: { value: 1, condition: "armor" } }), grantItemText("acBonus", { acBonus: { value: { ability: "cha", minimum: 1 } } }),
+    grantItemText("acBonus", { acBonus: { value: "proficiency", condition: "unarmored" } }), grantItemText("unarmoredAc", { unarmoredAc: { ability: "wis", condition: "noArmor" } }),
+    grantItemText("unarmoredAc", { unarmoredAc: { base: 13, condition: "unarmored" } }), grantItemText("mediumArmorDexMax", { mediumArmorDexMax: 3 }),
+    grantItemText("speedBonus", { speedBonus: { value: 10, condition: "notHeavyArmor" } }), grantItemText("hitPoints", { hitPoints: { perLevel: 2 } }),
+    grantItemText("hitPoints", { hitPoints: { fixed: 5 } })],
+  ["AC 加值：+1（穿著護甲時）", "AC 加值：+魅力調整值（至少 +1）", "AC 加值：+熟練加值（沒穿護甲也沒拿盾牌時）", "無甲 AC：10＋敏捷＋感知（沒穿護甲時）",
+    "無甲 AC：13＋敏捷（沒穿護甲也沒拿盾牌時）", "敏捷上限：中甲的敏捷最多 +3", "速度加值：+10 呎（沒穿重甲時）", "最大 HP：每級 +2", "最大 HP：固定 +5"],
+  "texts for the fixed bonuses");
 }
 
 // 自訂按鈕的骰式與說明的數值填空（user-content.js 的純函式）：Node 直接載入檢查，不開瀏覽器。
@@ -6693,6 +6723,82 @@ async function verifyFontOfMagicDialog(browser, url) {
   console.log("Font of Magic dialog: rows, reasons, overflow confirmation, temporary slots and messages passed.");
 }
 
+// B 層固定加值（第 7 步 7a）：自訂專長給的 AC 加值、無甲 AC、中甲敏捷上限、速度加值、最大 HP 算進角色卡的數字與計算說明；
+// 條件看護甲與盾牌；同一個來源只算一次；子職的每級 HP 照職業等級；沒有新欄位的作品數字不變。
+async function verifyUserFixedBonuses(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const feat = (id, name, grants, type = "general") => ({ id, name, type, grants, effects: [{ name, text: "測試用。" }] });
+  const library = { version: 1, feats: [
+    feat("user-feat-ironwall", "鐵壁架勢", { acBonus: { value: "proficiency", condition: "armor" }, unarmoredAc: { ability: "con", condition: "noArmor" },
+      mediumArmorDexMax: 3, speedBonus: { value: 10, condition: "notHeavyArmor" }, hitPoints: { perLevel: 2 } }, "style"),
+    feat("user-feat-stoneskn", "石膚", { acBonus: { value: 1, condition: "noShield" }, speedBonus: { value: 5, condition: "unarmored" }, hitPoints: { fixed: 5 } }),
+    feat("user-feat-oldnight", "夜視", { darkvision: 60 }, "style")] };
+  const base = { __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "5", race: "human", background: "soldier",
+    str: "16", dex: "18", con: "14", int: "10", wis: "12", cha: "8", "auto-calculate-key-stats-toggle": true, mainHand: "", offHand: "", armor: "", __userContent: library };
+  const numbers = () => page.evaluate(() => ["ac-display", "hp-display", "speed-display"].map(id => document.getElementById(id).value));
+  const tipRows = id => page.evaluate(id => {
+    const tip = getCalculationTip(document.getElementById(id));
+    return { summary: tip.summary || "", rows: tip.rows.map(row => [row.label, row.detail || "", row.value].join(" ")), notes: tip.notes || [] };
+  }, id);
+  const apply = state => page.evaluate(state => applyCharacterWithLibrary(state), { ...base, ...state });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.UserContent && !!window.TabletopMode && !!window.MagicItemCatalog);
+    // 沒有新欄位的作品（只給黑暗視覺）：數字和沒有專長時一樣。
+    await apply({});
+    const plain = await numbers();
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-oldnight" });
+    assert.deepEqual(await numbers(), plain, "a work without fixed bonuses leaves AC, HP and speed unchanged");
+    assert.deepEqual(plain, ["14", "44", "30"], "baseline numbers");
+
+    // 沒穿護甲：無甲 AC（10＋敏捷＋體質 16）比一般（14）高，石膚沒拿盾牌 +1；HP 每級 +2、固定 +5；速度 +10（沒穿重甲）+5（沒穿護甲也沒拿盾牌）。
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-ironwall", "derived-feat-fighter-level-4": "user-feat-stoneskn" });
+    assert.deepEqual(await numbers(), ["17", "59", "45"], "unarmored: the custom unarmored AC wins, and HP and speed bonuses add up");
+    assert.deepEqual(await tipRows("ac-display"), { summary: "沒穿護甲，用鐵壁架勢（專長）的算法：10 ＋ 敏捷調整值 ＋ 體質調整值。",
+      rows: ["基礎 鐵壁架勢（專長） 10", "敏捷調整值  +4", "體質調整值  +2", "石膚 專長：沒拿盾牌時 +1"], notes: ["沒採用的算法：一般（10＋敏捷）14。"] },
+    "the AC explanation names the adopted formula, each bonus's source and the unused formula");
+    assert.deepEqual((await tipRows("hp-display")).rows.slice(3), ["鐵壁架勢 專長：每級 +2 10", "石膚 專長：固定 +5 5"], "HP rows name the source");
+    assert.deepEqual((await tipRows("speed-display")).rows, ["基礎速度 種族：人類 30 呎", "鐵壁架勢 專長：沒穿重甲時 +10 呎", "石膚 專長：沒穿護甲也沒拿盾牌時 +5 呎"],
+      "speed rows name the source and the condition");
+    await page.click("#ac-display");
+    const dialog = page.locator('.app-dialog[data-variant="calculation"]');
+    await dialog.waitFor();
+    assert.equal(await dialog.getByText("沒採用的算法：一般（10＋敏捷）14。", { exact: true }).count(), 1, "the dialog shows the unused formula");
+    await dialog.locator(".app-dialog__button--primary").click();
+
+    // 中甲：敏捷最多 +3、穿著護甲時 +熟練加值；石膚的速度（沒穿護甲也沒拿盾牌）不算。
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-ironwall", "derived-feat-fighter-level-4": "user-feat-stoneskn", armor: "鱗甲" });
+    assert.deepEqual(await numbers(), ["21", "59", "40"], "medium armor: dex up to +3, the armor bonus and no unarmored speed");
+    const medium = await tipRows("ac-display");
+    assert.deepEqual([medium.summary, medium.rows, medium.notes], ["穿著鱗甲（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 3（鐵壁架勢（專長））。",
+      ["鱗甲（中甲）  14", "敏捷調整值 敏捷調整值 +4，中甲最多 +3（鐵壁架勢（專長）） +3", "鐵壁架勢 專長：熟練加值，穿著護甲時 +3", "石膚 專長：沒拿盾牌時 +1"], []],
+    "medium armor explanation");
+    // 重甲：沒穿重甲的速度不算；拿盾牌：沒拿盾牌的 AC 不算。
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-ironwall", "derived-feat-fighter-level-4": "user-feat-stoneskn", armor: "鎖子甲", offHand: "盾牌" });
+    assert.deepEqual(await numbers(), ["21", "59", "30"], "heavy armor and a shield: 16 + shield 2 + proficiency 3, and no speed bonus");
+
+    // 同一個來源只算一次；子職的每級 HP 照職業等級並寫出職業。
+    const repeated = await page.evaluate(() => {
+      const source = { source: { kind: "feat", id: "user-feat-ironwall", label: "鐵壁架勢" }, effects: { acBonus: { value: 2 } } };
+      const subclassId = getCharacterClassEntries()[0].subclassId;
+      return { list: getActiveEffectBonusList("acBonus", {}, [source, source]).map(item => item.value),
+        hp: getActiveEffectHitPoints([{ source: { kind: "subclass", id: `${subclassId}-f1`, label: "鐵壁" }, effects: { hitPoints: { perLevel: 1 } } }]) };
+    });
+    assert.deepEqual(repeated, { list: [2], hp: [{ name: "鐵壁", kindLabel: "子職", perLevel: 1, classLevel: 5, classLabel: "戰士" }] },
+      "a repeated source counts once; subclass HP follows the class level");
+    assert.deepEqual(await page.evaluate(() => getCharacterMaxHpBreakdown({ className: "fighter", level: "5", constitutionScore: "14", race: "human",
+      effectHitPoints: [{ name: "鐵壁", kindLabel: "子職", perLevel: 1, classLevel: 5, classLabel: "戰士" }] }).rows.at(-1)),
+    { label: "鐵壁", detail: "子職：每級 +1（戰士等級）", expression: "1 × 5", value: 5 }, "subclass HP row");
+    assert.deepEqual(errors, [], "no page errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Fixed bonuses: AC, unarmored AC, medium armor dex cap, speed and HP passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -6749,6 +6855,7 @@ async function main() {
     await verifyOriginalExpansionFeats(browser, url);
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);
+    await verifyUserFixedBonuses(browser, url);
     await verifyUnarmedStrikes(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");

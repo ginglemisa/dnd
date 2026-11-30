@@ -1245,6 +1245,8 @@ function isWeaponRowEmpty(payload, slot) {
       strengthScore: state.str,
       hasShield: isShield(armorName) || hasEffectiveShieldForPdf(state),
       hasSpeedyFeat: options.hasSpeedyFeat === true,
+      // 效果來源的速度加值（第 7 步），由匯出流程以 options.effectSpeedBonuses 傳入（同角色卡的 getEffectSpeedBonuses()）。
+      effectSpeedBonuses: Array.isArray(options.effectSpeedBonuses) ? options.effectSpeedBonuses : [],
       // 魔法物品的速度選項（速度至少、不因護甲力量需求降速），由匯出流程以 options.magicSpeedOptions 傳入。
       ...(options.magicSpeedOptions || {})
     });

@@ -489,6 +489,45 @@ async function checkArmorStrengthSpeed(page) {
   console.log("Armor strength requirement: speed penalty, shield/no armor, STR recalculation, tabletop, PDF and manual speed passed.");
 }
 
+// B 層固定加值（第 7 步 7a）在荒野形態：速度加值加在野獸的速度上；AC 加值照變身時的穿戴算條件、熟練加值照算；
+// 無甲 AC 不和野獸的 AC 比；PDF 速度欄和角色卡一樣帶效果來源的速度加值。
+async function checkWildShapeFixedBonuses(page) {
+  const feat = { id: "user-feat-wildwall", name: "荒原護體", type: "general", effects: [{ name: "護體", text: "測試用。" }],
+    grants: { speedBonus: { value: 10 }, acBonus: { value: "proficiency", condition: "noArmor" }, unarmoredAc: { ability: "wis", condition: "noArmor" } } };
+  if (await page.evaluate(() => typeof buildPdfFieldPayload !== "function")) await page.addScriptTag({ path: path.join(__dirname, "pdf-field-map.js") });
+  await page.evaluate((feat) => {
+    TabletopMode.setMode("sheet");
+    TabletopMode.applyState({});
+    UserContent.replaceLibrary({ version: 1, feats: [feat] });
+    applyStateObject({ __autoCalculatedChecks: true, class: "druid", level: "8", str: "10", dex: "14", con: "14", int: "12", wis: "18", cha: "10", hp: "40",
+      armor: "獸皮甲", offHand: "", mainHand: "", "speed-input": "30", "derived-feat-druid-level-4": "user-feat-wildwall" });
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("overview");
+  }, feat);
+  // 角色卡：速度 30＋10；PDF 用同一份速度加值。
+  assert.deepEqual(await page.evaluate(() => [document.getElementById("speed-display").value,
+    buildPdfFieldPayload(collectStateObject(), { effectSpeedBonuses: getEffectSpeedBonuses() }).speed1]), ["40", "40"], "the sheet and the PDF add the speed bonus");
+  const shape = armor => page.evaluate(async (armor) => {
+    const c = () => TabletopMode.getDruidContext();
+    TabletopMode.commitDruidOperation("end", {}, c().token);
+    TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 3);
+    TabletopMode.commitDruidOperation("known", { keys: ["wolf"] }, c().token);
+    const ok = TabletopMode.commitDruidOperation("shape", { key: "wolf", equipment: { armor, main: "merge", off: "merge", other: "merge" } }, c().token).ok;
+    const value = id => TabletopMode.getDruidEffectiveValue(id, document.getElementById(id).value);
+    return { ok, ac: value("ac-display"), speed: value("speed-display") };
+  }, armor);
+  // 狼：AC 12、步行 40。護甲融入：沒穿護甲，+熟練加值 3；無甲 AC（10＋敏捷＋感知）不和野獸比。
+  assert.deepEqual(await shape("merge"), { ok: true, ac: "15", speed: "步行 50 呎" }, "merged armor: the no-armor AC bonus and the speed bonus apply; unarmored AC is not compared");
+  // 穿著獸皮甲（中甲 12＋敏捷 +2）：沒穿護甲的加值不算。
+  assert.deepEqual(await shape("wear"), { ok: true, ac: "14", speed: "步行 50 呎" }, "worn armor: the armor formula without the no-armor bonus");
+  await page.evaluate(() => {
+    TabletopMode.commitDruidOperation("end", {}, TabletopMode.getDruidContext().token);
+    TabletopMode.setMode("sheet");
+    UserContent.replaceLibrary(undefined);
+  });
+  console.log("Fixed bonuses in wild shape: speed, AC conditions, no unarmored AC comparison and PDF speed passed.");
+}
+
 // 舊存檔的德魯伊狀態（5d：荒野形態改讀怪物資料庫，生物 ID 與條目 ID 沿用舊的 91 隻，不遷移）：
 // 第 0 版到目前版本的已知形態（含清單外的北極熊與查不到資料的 key）、變形中的形態、野獸資源 beastUsed、裝備處置與跑團動作偏好，
 // 在 autosave、JSON 匯入、分享連結三條路都照原值還原；查不到資料的 key 不丟掉。
@@ -1375,6 +1414,7 @@ async function main() {
     await setLevel("8");
     await checkPersistentSpells(page);
     await checkArmorStrengthSpeed(page);
+    await checkWildShapeFixedBonuses(page);
     await checkMagicItemsInWildShape(page);
     await checkMagicEffectsInWildShape(page);
     await checkWildShapeEquipmentChoices(page);

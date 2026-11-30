@@ -545,7 +545,13 @@
     weapons: { label: "武器", modes: [] },
     unarmedStrike: { label: "徒手傷害", modes: [] },
     // 只有德魯伊的自訂子職能力能加（createGrantEditor 的 allowGrant）。
-    wildShapeMaxCr: { label: "荒野形態 CR 上限", modes: [], druidSubclassOnly: true }
+    wildShapeMaxCr: { label: "荒野形態 CR 上限", modes: [], druidSubclassOnly: true },
+    // B 層固定加值（第 7 步）：「＋新增給予」選單的第二組「數值加值（會改角色卡上的數字）」。
+    acBonus: { label: "AC 加值", modes: [], bonus: true },
+    unarmoredAc: { label: "無甲 AC", modes: [], bonus: true },
+    mediumArmorDexMax: { label: "敏捷上限", modes: [], bonus: true },
+    speedBonus: { label: "速度加值", modes: [], bonus: true },
+    hitPoints: { label: "最大 HP", modes: [], bonus: true }
   });
   // 角色卡專長列下方出下拉的項目（玩家選）；說明裡用 {豁免}、{語言}、{抗性}、{優勢} 代入選的值（{劣勢} 只有固定的值）。
   const PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
@@ -570,6 +576,79 @@
     : `德魯伊等級 ÷ ${value.divisor}（無條件捨去${value.minimum === undefined ? "" : `，至少 ${value.minimum}`}）`;
   const MOVEMENT_MODES = Object.freeze({ swim: "游泳", climb: "攀爬", fly: "飛行" });
   const MOVEMENT_KEYS = Object.freeze([...Object.keys(MOVEMENT_MODES), "hover", "minimum"]);
+
+  // ── B 層固定加值（第 7 步，規劃 20.5、21.33）：會改角色卡數字的給予，由 character-rules.js 經 getActiveEffectSources() 計算 ──
+  //   acBonus: { value, condition? }——AC 加值；value 是 1～10、"proficiency"（熟練加值）或 { ability, minimum?: 1 }（屬性調整值，可「至少 +1」）；
+  //     condition：armor 穿著護甲時、noArmor 沒穿護甲時、noShield 沒拿盾牌時、unarmored 沒穿護甲也沒拿盾牌時，沒寫是一律。
+  //   unarmoredAc: { ability, condition } 或 { base, condition }——無甲 AC：10＋敏捷＋另一項屬性，或固定數字（11～20）＋敏捷；
+  //     condition 是 noArmor（可以拿盾牌）或 unarmored，和職業的無甲防禦、魔法物品的基礎 AC 擇優。
+  //   mediumArmorDexMax: 3——中甲（和敏捷最多 +2 的特殊護甲）的敏捷最多 +3。
+  //   speedBonus: { value: 5～60（5 的倍數）, condition? }——速度加值；condition：notHeavyArmor 沒穿重甲時、unarmored，沒寫是一律。
+  //   hitPoints: { perLevel: 1～5 } 或 { fixed: 1～50 }——最大 HP；每級的子職照職業等級，專長、種族照角色等級。
+  // 同一個來源重複取得只算一次（20.3）。物件裡不認得的欄位原樣保存。
+  const BONUS_VALUE_MAX = 10;
+  const BONUS_CONDITIONS = Object.freeze({
+    acBonus: Object.freeze(["armor", "noArmor", "noShield", "unarmored"]),
+    speedBonus: Object.freeze(["notHeavyArmor", "unarmored"]),
+    unarmoredAc: Object.freeze(["noArmor", "unarmored"])
+  });
+  const BONUS_CONDITION_LABELS = Object.freeze({
+    armor: "穿著護甲時", noArmor: "沒穿護甲時", noShield: "沒拿盾牌時", unarmored: "沒穿護甲也沒拿盾牌時", notHeavyArmor: "沒穿重甲時"
+  });
+  const SPEED_BONUS = Object.freeze({ min: 5, max: 60 });
+  const UNARMORED_AC_BASE = Object.freeze({ min: 11, max: 20 });
+  const HIT_POINT_BONUS = Object.freeze({ perLevel: 5, fixed: 50 });
+  const MEDIUM_ARMOR_DEX_MAX = 3;
+
+  // 加值的數字：1～10、熟練加值或屬性調整值（{ ability, minimum?: 1 }）；不合格時是 null。
+  function normalizeBonusValue(value) {
+    if (Number.isInteger(value)) return value >= 1 && value <= BONUS_VALUE_MAX ? value : null;
+    if (value === "proficiency") return value;
+    if (!isPlainObject(value) || !Object.keys(value).every(key => key === "ability" || key === "minimum")) return null;
+    if (!abilityIds().includes(value.ability) || (value.minimum !== undefined && value.minimum !== 1)) return null;
+    return { ability: value.ability, ...(value.minimum === 1 ? { minimum: 1 } : {}) };
+  }
+
+  // B 層五項的整理（normalizeGrants 呼叫）；不合格時回傳 null，沒有這一項時回傳 undefined。
+  function normalizeBonusGrant(key, value, budget) {
+    if (value === undefined) return undefined;
+    if (key === "mediumArmorDexMax") return value === MEDIUM_ARMOR_DEX_MAX ? value : null;
+    const known = { acBonus: ["value", "condition"], speedBonus: ["value", "condition"], unarmoredAc: ["ability", "base", "condition"],
+      hitPoints: ["perLevel", "fixed"] }[key];
+    const extras = takeExtras(value, known, budget);
+    if (!extras) return null;
+    const condition = value.condition;
+    if (key !== "hitPoints" && condition !== undefined && !BONUS_CONDITIONS[key].includes(condition)) return null;
+    if (key === "acBonus") {
+      const bonus = normalizeBonusValue(value.value);
+      return bonus === null ? null : { value: bonus, ...(condition ? { condition } : {}), ...extras };
+    }
+    if (key === "speedBonus") {
+      const feet = value.value;
+      if (!Number.isInteger(feet) || feet < SPEED_BONUS.min || feet > SPEED_BONUS.max || feet % 5 !== 0) return null;
+      return { value: feet, ...(condition ? { condition } : {}), ...extras };
+    }
+    if (key === "unarmoredAc") {
+      if (!condition || (value.ability === undefined) === (value.base === undefined)) return null;
+      if (value.ability !== undefined) {
+        if (!abilityIds().includes(value.ability) || value.ability === "dex") return null;
+        return { ability: value.ability, condition, ...extras };
+      }
+      if (!Number.isInteger(value.base) || value.base < UNARMORED_AC_BASE.min || value.base > UNARMORED_AC_BASE.max) return null;
+      return { base: value.base, condition, ...extras };
+    }
+    // hitPoints：每級或固定，只能寫一種。
+    if ((value.perLevel === undefined) === (value.fixed === undefined)) return null;
+    const [name, max] = value.perLevel !== undefined ? ["perLevel", HIT_POINT_BONUS.perLevel] : ["fixed", HIT_POINT_BONUS.fixed];
+    if (!Number.isInteger(value[name]) || value[name] < 1 || value[name] > max) return null;
+    return { [name]: value[name], ...extras };
+  }
+  const BONUS_GRANT_KEYS = Object.freeze(["acBonus", "unarmoredAc", "mediumArmorDexMax", "speedBonus", "hitPoints"]);
+  // 加值的文字（編輯視窗摘要、角色卡「給予：」）：「+1」「+熟練加值」「+魅力調整值」；「至少 +1」另外接在括號裡。
+  const bonusValueText = value => Number.isInteger(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
+    : isPlainObject(value) ? `+${ABILITY_LABELS[value.ability] || value.ability}調整值` : "";
+  const bonusNotes = (value, condition) => [isPlainObject(value?.value) && value.value.minimum === 1 ? "至少 +1" : "",
+    BONUS_CONDITION_LABELS[condition] || ""].filter(Boolean);
 
   // 固定的清單，或 { choose, from? }（choose 1～可選的項數；from 省略是全部）。
   // 豁免、抗性、優勢（mixed）的物件另可有 fixed（固定給的部分）：玩家選的範圍不含固定已給的值，fixed 與 choose 至少一個；
@@ -719,6 +798,11 @@
       grants.unarmedStrike = { ...(strike.dice ? { dice: strike.dice } : {}), ...(strike.freeHandsDice ? { freeHandsDice: strike.freeHandsDice } : {}),
         ...(strike.type ? { type: strike.type } : {}), ...(strike.ability ? { ability: strike.ability } : {}), ...strikeExtras };
     }
+    for (const key of BONUS_GRANT_KEYS) {
+      const bonus = normalizeBonusGrant(key, value[key], budget);
+      if (bonus === null) return null;
+      if (bonus !== undefined) grants[key] = bonus;
+    }
     const result = { ...grants, ...extras };
     return Object.keys(result).length ? result : null;
   }
@@ -726,7 +810,7 @@
   // grants 認得的鍵；其他鍵原樣保存。
   const GRANT_KEYS = Object.freeze(["abilityIncrease", "saves", "skills", "expertise", "tools", "languages", "languageNames", "resistances", "immunities",
     "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "armor", "armorItems", "weapons",
-    "improvisedWeapons", "weaponMastery", "unarmedStrike", "wildShapeMaxCr"]);
+    "improvisedWeapons", "weaponMastery", "unarmedStrike", "wildShapeMaxCr", ...BONUS_GRANT_KEYS]);
 
   /** 玩家選的那幾項（{ fixed?, choose, from? }）可選的值：[值…]（不含固定已給的）。 */
   const isPickGrant = value => isPlainObject(value) && Number.isInteger(value.choose);
@@ -2293,6 +2377,18 @@
     if (key === "deathSaveMinimum") return `${label}：原骰 ${value - 1} 以下算 ${value}`;
     if (key === "wildShapeMaxCr") return isWildShapeCrValue(value) ? `${label}：${wildShapeCrText(value)}` : "";
     if (key === "movement") return `${label}：${movementText(value)}`;
+    // B 層固定加值：「AC 加值：+1（穿著護甲時）」「無甲 AC：10＋敏捷＋感知（沒穿護甲時）」「最大 HP：每級 +2」。
+    if (key === "acBonus" || key === "speedBonus") {
+      const notes = bonusNotes(value, value.condition);
+      const amount = key === "speedBonus" ? `+${value.value} 呎` : bonusValueText(value.value);
+      return `${label}：${amount}${notes.length ? `（${notes.join("，")}）` : ""}`;
+    }
+    if (key === "unarmoredAc") {
+      const formula = value.ability ? `10＋敏捷＋${ABILITY_LABELS[value.ability] || value.ability}` : `${value.base}＋敏捷`;
+      return `${label}：${formula}（${BONUS_CONDITION_LABELS[value.condition] || ""}）`;
+    }
+    if (key === "mediumArmorDexMax") return `${label}：中甲的敏捷最多 +${value}`;
+    if (key === "hitPoints") return `${label}：${value.perLevel ? `每級 +${value.perLevel}` : `固定 +${value.fixed}`}`;
     if (key === "unarmedStrike") {
       const typeText = value.type ? UNARMED_DAMAGE_LABELS[value.type] || damageLabel(value.type) : "";
       const parts = value.dice ? [`${value.dice}${typeText ? ` ${typeText}` : ""}`]
@@ -3798,21 +3894,30 @@
     const grantList = element("div", "user-content-grant-list");
     let grantRows = [];
     // 只給德魯伊子職的項目只放進自訂子職的選單（subclassGrants），其他編輯視窗的選單沒有這一項。
-    const grantMenu = addSelect(`${prefix}-grant-add`, addLabel, Object.entries(GRANT_ITEMS).filter(([, item]) => subclassGrants || !item.druidSubclassOnly).map(([key, item]) => [key, item.label]),
-      key => addGrantRow(key, null, true));
+    const grantMenu = addSelect(`${prefix}-grant-add`, addLabel, [], key => addGrantRow(key, null, true));
+    // 兩組：原本的項目（熟練與特性）與第 7 步的數值加值（B 層）。
+    const menuEntries = Object.entries(GRANT_ITEMS).filter(([, item]) => subclassGrants || !item.druidSubclassOnly);
+    [["熟練與特性", false], ["數值加值（會改角色卡上的數字）", true]].forEach(([label, bonus]) => {
+      const group = document.createElement("optgroup");
+      group.label = label;
+      menuEntries.filter(([, item]) => Boolean(item.bonus) === bonus).forEach(([key, item]) => group.appendChild(new Option(item.label, key)));
+      grantMenu.appendChild(group);
+    });
     const syncGrantMenu = () => {
       Array.from(grantMenu.options).forEach(option => {
         option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
         // 只給德魯伊子職的項目（荒野形態 CR 上限）：別的職業不出現在選單（已經加了的那一行照樣留著，儲存時擋）。
         if (option.value) option.hidden = !allowGrant(option.value);
       });
+      // 一組的項目都不能加時（自訂物品沒有數值加值），連組名一起藏起來。
+      Array.from(grantMenu.querySelectorAll("optgroup")).forEach(group => { group.hidden = Array.from(group.children).every(option => option.hidden); });
       if (typeof syncGrantNotes === "function") syncGrantNotes();
     };
     // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
     const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
-      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum", "wildShapeMaxCr"].includes(row.key)) return true;
+      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum", "wildShapeMaxCr", ...BONUS_GRANT_KEYS].includes(row.key)) return true;
       if (row.key === "weapons") return row.extra.categories.some(check => check.checked) || row.extra.items.values.length > 0
         || row.extra.propertyGroups.length > 0;
       if (["abilityIncrease", "tools"].includes(row.key)) return false;
@@ -3921,6 +4026,51 @@
       return [...(names.length ? [["特殊護甲", names.map(name => [name, name])]] : []), ...(userArmors.length ? [["自創特殊護甲", userArmors]] : [])];
     };
 
+    // 加值的下拉（B 層，21.33）：+1～+10（固定數字）、熟練加值與六種屬性調整值（隨角色成長）一個下拉；選了屬性調整值才出「至少 +1」。
+    // 存法照 normalizeBonusValue（整數、"proficiency"、{ ability, minimum? }）。numbersOnly：只有固定數字（自訂物品）；
+    // allowNone：第一項「不加」（命中、傷害二選一的寫法）。read() 回傳加值，選「不加」時是 undefined。
+    function bonusValueControl(id, value, ariaLabel, { numbersOnly = false, allowNone = false } = {}) {
+      const select = document.createElement("select");
+      select.id = id;
+      select.dataset.stateTransient = "true";
+      select.setAttribute("aria-label", ariaLabel);
+      if (allowNone) select.appendChild(new Option("不加", ""));
+      const fixedGroup = document.createElement("optgroup");
+      fixedGroup.label = "固定數字";
+      for (let number = 1; number <= BONUS_VALUE_MAX; number += 1) fixedGroup.appendChild(new Option(`+${number}`, String(number)));
+      select.appendChild(fixedGroup);
+      if (!numbersOnly) {
+        const growGroup = document.createElement("optgroup");
+        growGroup.label = "隨角色成長";
+        growGroup.appendChild(new Option("熟練加值", "proficiency"));
+        ABILITIES.forEach(([ability, label]) => growGroup.appendChild(new Option(`${label}調整值`, `ability:${ability}`)));
+        select.appendChild(growGroup);
+      }
+      select.value = Number.isInteger(value) ? String(value) : value === "proficiency" ? "proficiency"
+        : isPlainObject(value) ? `ability:${value.ability}` : allowNone ? "" : "1";
+      if (select.selectedIndex < 0) select.value = allowNone ? "" : "1";
+      const atLeast = compactCheck(`${id}-minimum`, "1", isPlainObject(value) && value.minimum === 1, "至少 +1");
+      const sync = () => { atLeast.label.hidden = !select.value.startsWith("ability:"); };
+      select.addEventListener("change", sync);
+      sync();
+      return {
+        nodes: [select, atLeast.label],
+        select,
+        read() {
+          if (!select.value) return undefined;
+          if (select.value === "proficiency") return "proficiency";
+          if (select.value.startsWith("ability:")) return { ability: select.value.slice(8), ...(atLeast.input.checked ? { minimum: 1 } : {}) };
+          return Number(select.value);
+        }
+      };
+    }
+    // 條件下拉：[[值, 文字]]，值 "" 是一律。
+    const conditionSelect = (id, options, value) => {
+      const select = selectInput(id, options, value || options[0][0]);
+      select.setAttribute("aria-label", "條件");
+      return select;
+    };
+
     // value：既有的設定（grants 的那一項；武器是 { weapons, improvisedWeapons, weaponMastery }，護甲是 { armor, armorItems }）；null 為新加的。
     function addGrantRow(key, value = null, expanded = false) {
       const armorItems0 = key === "armor" && isPlainObject(value) ? value.armorItems || [] : [];
@@ -3943,7 +4093,7 @@
       panel.id = `${prefix}-grant-panel-${index}`;
       edit.setAttribute("aria-controls", panel.id);
       const row = { key, element: element_, summary, panel, edit, mode: null, count: null, checks: [], extra: {},
-        extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement"].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
+        extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement", ...BONUS_GRANT_KEYS].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
       const message = element("p", "user-content-field-message");
       message.id = `${prefix}-grant-${index}-message`;
       message.hidden = true;
@@ -4227,6 +4377,56 @@
         row.extra.modes.swim.select.setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.extra.modes.swim.select, message);
       }
+      // B 層固定加值（第 7 步）：加值與條件；無甲 AC 是算法與條件；敏捷上限沒有要填的。
+      if (key === "acBonus") {
+        row.extra.value = bonusValueControl(`${prefix}-grant-ac-value-${index}`, value?.value, "AC 加值");
+        row.extra.condition = conditionSelect(`${prefix}-grant-ac-condition-${index}`, [["", "一律"],
+          ...BONUS_CONDITIONS.acBonus.map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
+        panel.append(compactLine("加值", ...row.extra.value.nodes).line, compactLine("條件", row.extra.condition).line);
+      }
+      if (key === "unarmoredAc") {
+        const current = isPlainObject(value) ? value : { ability: "con", condition: "noArmor" };
+        row.extra.kind = selectInput(`${prefix}-grant-unarmored-kind-${index}`, [["ability", "10＋敏捷＋另一項屬性"], ["base", "固定數字＋敏捷"]],
+          current.base !== undefined ? "base" : "ability");
+        row.extra.kind.setAttribute("aria-label", "無甲 AC 的算法");
+        row.extra.ability = selectInput(`${prefix}-grant-unarmored-ability-${index}`, ABILITIES.filter(([id]) => id !== "dex"), current.ability || "con");
+        row.extra.ability.setAttribute("aria-label", "另一項屬性");
+        row.extra.base = numberInput(`${prefix}-grant-unarmored-base-${index}`, Number.isInteger(current.base) ? current.base : 13, UNARMORED_AC_BASE.min, UNARMORED_AC_BASE.max);
+        row.extra.base.setAttribute("aria-label", "固定數字");
+        row.extra.baseUnit = element("span", "user-content-choice-text", "＋敏捷");
+        row.extra.condition = conditionSelect(`${prefix}-grant-unarmored-condition-${index}`, [["noArmor", "沒穿護甲時（可以拿盾牌）"],
+          ["unarmored", BONUS_CONDITION_LABELS.unarmored]], current.condition);
+        panel.append(compactLine("算法", row.extra.kind, row.extra.ability, row.extra.base, row.extra.baseUnit).line, fieldMessages.get(row.extra.base),
+          compactLine("條件", row.extra.condition).line, element("p", "user-content-note", "和職業的無甲防禦、魔法物品的基礎 AC 比較，用最高的那一個。"));
+        const syncKind = () => {
+          const base = row.extra.kind.value === "base";
+          row.extra.ability.hidden = base;
+          row.extra.base.hidden = !base;
+          row.extra.baseUnit.hidden = !base;
+        };
+        row.extra.kind.addEventListener("change", syncKind);
+        syncKind();
+      }
+      if (key === "mediumArmorDexMax") panel.append(element("p", "user-content-note", "中甲的敏捷調整值最多加到 +3（原本 +2）。"));
+      if (key === "speedBonus") {
+        row.extra.feet = numberInput(`${prefix}-grant-speed-value-${index}`, Number.isInteger(value?.value) ? value.value : 10, SPEED_BONUS.min, SPEED_BONUS.max);
+        row.extra.feet.step = "5";
+        row.extra.feet.setAttribute("aria-label", "速度加幾呎");
+        row.extra.condition = conditionSelect(`${prefix}-grant-speed-condition-${index}`, [["", "一律"],
+          ...BONUS_CONDITIONS.speedBonus.map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
+        panel.append(compactLine("加值", element("span", "user-content-choice-text", "+"), row.extra.feet, element("span", "user-content-choice-text", "呎")).line,
+          fieldMessages.get(row.extra.feet), compactLine("條件", row.extra.condition).line);
+      }
+      if (key === "hitPoints") {
+        const fixed = isPlainObject(value) && value.fixed !== undefined;
+        row.extra.kind = selectInput(`${prefix}-grant-hp-kind-${index}`, [["perLevel", "每級"], ["fixed", "固定"]], fixed ? "fixed" : "perLevel");
+        row.extra.kind.setAttribute("aria-label", "最大 HP 每級或固定");
+        row.extra.amount = numberInput(`${prefix}-grant-hp-value-${index}`, fixed ? value.fixed : value?.perLevel || 1, 1, fixed ? HIT_POINT_BONUS.fixed : HIT_POINT_BONUS.perLevel);
+        row.extra.amount.setAttribute("aria-label", "最大 HP 加多少");
+        row.extra.kind.addEventListener("change", () => { row.extra.amount.max = String(HIT_POINT_BONUS[row.extra.kind.value]); });
+        panel.append(compactLine("加值", row.extra.kind, element("span", "user-content-choice-text", "+"), row.extra.amount).line, fieldMessages.get(row.extra.amount),
+          element("p", "user-content-note", "每級：專長、種族照角色等級，子職照職業等級。"));
+      }
       if (row.count) panel.append(fieldMessages.get(row.count));
       panel.append(message);
       element_.append(head, panel);
@@ -4364,6 +4564,41 @@
         }
         if (row.extra.kind.value === "fixed") return { wildShapeMaxCr: { cr: row.extra.cr.value } };
         return { wildShapeMaxCr: { divisor: Number(row.extra.kind.value), ...(row.extra.minimum.value ? { minimum: row.extra.minimum.value } : {}) } };
+      }
+      // B 層固定加值（第 7 步）。
+      if (key === "acBonus") {
+        const condition = row.extra.condition.value;
+        return { acBonus: { ...extrasOf(grants0.acBonus, ["value", "condition"]), value: row.extra.value.read(), ...(condition ? { condition } : {}) } };
+      }
+      if (key === "unarmoredAc") {
+        const extras = extrasOf(grants0.unarmoredAc, ["ability", "base", "condition"]);
+        const condition = row.extra.condition.value;
+        if (row.extra.kind.value === "ability") return { unarmoredAc: { ...extras, ability: row.extra.ability.value, condition } };
+        const base = Number(row.extra.base.value);
+        if (!Number.isInteger(base) || base < UNARMORED_AC_BASE.min || base > UNARMORED_AC_BASE.max) {
+          flag?.(`請填 ${UNARMORED_AC_BASE.min}～${UNARMORED_AC_BASE.max}。`, row.extra.base);
+          return {};
+        }
+        return { unarmoredAc: { ...extras, base, condition } };
+      }
+      if (key === "mediumArmorDexMax") return { mediumArmorDexMax: MEDIUM_ARMOR_DEX_MAX };
+      if (key === "speedBonus") {
+        const feet = Number(row.extra.feet.value);
+        if (!Number.isInteger(feet) || feet < SPEED_BONUS.min || feet > SPEED_BONUS.max || feet % 5 !== 0) {
+          flag?.(`請填 ${SPEED_BONUS.min}～${SPEED_BONUS.max}，5 的倍數。`, row.extra.feet);
+          return {};
+        }
+        const condition = row.extra.condition.value;
+        return { speedBonus: { ...extrasOf(grants0.speedBonus, ["value", "condition"]), value: feet, ...(condition ? { condition } : {}) } };
+      }
+      if (key === "hitPoints") {
+        const kind = row.extra.kind.value;
+        const amount = Number(row.extra.amount.value);
+        if (!Number.isInteger(amount) || amount < 1 || amount > HIT_POINT_BONUS[kind]) {
+          flag?.(`請填 1～${HIT_POINT_BONUS[kind]}。`, row.extra.amount);
+          return {};
+        }
+        return { hitPoints: { ...extrasOf(grants0.hitPoints, ["perLevel", "fixed"]), [kind]: amount } };
       }
       if (key === "deathSaveMinimum") {
         const minimum = Number(row.extra.minimum.value);

@@ -338,6 +338,130 @@
     return result;
   }
 
+  // ── B 層固定加值（規劃 20.5、21.33；第 7 步）：效果來源給的 AC、無甲 AC、中甲敏捷上限、速度、最大 HP 等 ──
+  // 形狀同 user-content.js 的 normalizeGrants：acBonus／speedBonus 是 { value, condition? }，hitPoints 是 { perLevel } 或 { fixed }，
+  // unarmoredAc 是 { ability 或 base, condition }，mediumArmorDexMax 是 3。內建魔法物品照舊在 getActiveMagicEffects()。
+  // 條件只開一組固定的選項（20.4；21.33 多開 armor、notHeavyArmor），沒寫是一律。
+  const EFFECT_CONDITION_LABELS = Object.freeze({
+    armor: "穿著護甲時", noArmor: "沒穿護甲時", noShield: "沒拿盾牌時", unarmored: "沒穿護甲也沒拿盾牌時", notHeavyArmor: "沒穿重甲時"
+  });
+  const EFFECT_ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
+
+  /** 條件的顯示文字（「穿著護甲時」）；一律或不認得時為空字串。 */
+  function getEffectConditionLabel(condition) {
+    return Object.hasOwn(EFFECT_CONDITION_LABELS, condition || "") ? EFFECT_CONDITION_LABELS[condition] : "";
+  }
+
+  /**
+   * 條件是否成立。state：{ armor（穿著護甲，不含盾牌）, heavyArmor（穿著重甲）, shield（拿著盾牌，沒受盾牌訓練也算） }。
+   * 沒寫條件是一律成立；不認得的條件不成立。
+   */
+  function isEffectConditionMet(condition, state = {}) {
+    if (!condition) return true;
+    if (condition === "armor") return Boolean(state.armor);
+    if (condition === "noArmor") return !state.armor;
+    if (condition === "noShield") return !state.shield;
+    if (condition === "unarmored") return !state.armor && !state.shield;
+    if (condition === "notHeavyArmor") return !state.heavyArmor;
+    return false;
+  }
+
+  /**
+   * 加值的數字：整數是固定數字，"proficiency" 是熟練加值，{ ability, minimum? } 是屬性調整值（minimum 是「至少 +1」）。
+   * context：{ proficiencyBonus, abilityModifier(屬性 id) }。認不得時為 0。
+   */
+  function resolveEffectBonusValue(value, context = {}) {
+    if (Number.isInteger(value)) return value;
+    if (value === "proficiency") return Number(context.proficiencyBonus) || 0;
+    if (value && typeof value === "object" && Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability)) {
+      const modifier = Number(context.abilityModifier?.(value.ability)) || 0;
+      return Number.isInteger(value.minimum) ? Math.max(value.minimum, modifier) : modifier;
+    }
+    return 0;
+  }
+
+  /** 加值不是固定數字時的說明（「熟練加值」「魅力調整值，至少 +1」）；固定數字是空字串。 */
+  function describeEffectBonusValue(value) {
+    if (value === "proficiency") return "熟練加值";
+    if (value && typeof value === "object" && Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability)) {
+      return `${EFFECT_ABILITY_LABELS[value.ability]}調整值${Number.isInteger(value.minimum) ? `，至少 +${value.minimum}` : ""}`;
+    }
+    return "";
+  }
+
+  /** 計算說明一行的小字：「子職：熟練加值，穿著護甲時」；沒有說明與條件時只寫種類（「專長」）。 */
+  function getEffectBonusDetail(item) {
+    const parts = [item.valueText, getEffectConditionLabel(item.condition)].filter(Boolean).join("，");
+    return parts ? `${item.kindLabel}：${parts}` : item.kindLabel;
+  }
+
+  /**
+   * 某一種 B 層加值的來源：[{ source, name（來源名稱）, kindLabel（「專長」）, label（「名稱（種類）」）, value（effects[key]） }]。
+   * 同一個來源（種類＋ID）重複取得只算一次（20.3，例如可重複的專長拿兩次）。
+   */
+  function getActiveEffectBonusEntries(key, sources = getActiveEffectSources()) {
+    const seen = new Set();
+    const result = [];
+    sources.forEach((entry) => {
+      const value = entry.effects?.[key];
+      if (value === undefined || value === null) return;
+      const id = `${entry.source?.kind}:${entry.source?.id}`;
+      if (seen.has(id)) return;
+      seen.add(id);
+      result.push({ source: entry.source, name: String(entry.source?.label ?? ""), kindLabel: getEffectSourceKindLabel(entry.source?.kind),
+        label: formatEffectSourceLabel(entry.source), value });
+    });
+    return result;
+  }
+
+  /**
+   * { value, condition? } 這種加值（acBonus、speedBonus）換成數字：[{ name, kindLabel, label, value（數字）, valueText, condition }]。
+   * 條件由計算的一方判斷（AC、速度各自知道穿了什麼）。context 同 resolveEffectBonusValue。
+   */
+  function getActiveEffectBonusList(key, context = {}, sources = getActiveEffectSources()) {
+    return getActiveEffectBonusEntries(key, sources).map(entry => ({ name: entry.name, kindLabel: entry.kindLabel, label: entry.label,
+      value: resolveEffectBonusValue(entry.value?.value, context), valueText: describeEffectBonusValue(entry.value?.value), condition: entry.value?.condition || "" }));
+  }
+
+  /**
+   * 最大 HP 的加值：[{ name, kindLabel, perLevel?, fixed?, classLevel?, classLabel? }]。
+   * 每級：子職、魔能祈喚照職業等級（classLevel，計算說明寫「（戰士等級）」），專長、種族照角色等級（計算時用角色等級）。
+   */
+  function getActiveEffectHitPoints(sources = getActiveEffectSources()) {
+    const entries = getCharacterClassEntries();
+    return getActiveEffectBonusEntries("hitPoints", sources).map((entry) => {
+      const value = entry.value || {};
+      const item = { name: entry.name, kindLabel: entry.kindLabel };
+      if (Number.isInteger(value.fixed)) return { ...item, fixed: value.fixed };
+      const classEntry = entry.source?.kind === "subclass"
+        ? entries.find(other => other.subclassId && String(entry.source.id).startsWith(`${other.subclassId}-`)) || entries[0]
+        : entry.source?.kind === "invocation" ? entries.find(other => other.classId === "warlock") || entries[0] : null;
+      return { ...item, perLevel: Number.isInteger(value.perLevel) ? value.perLevel : 0,
+        ...(classEntry ? { classLevel: classEntry.level, classLabel: getClassRules(classEntry.classId)?.name || "" } : {}) };
+    }).filter(item => item.fixed || item.perLevel);
+  }
+
+  /**
+   * 無甲 AC 的算法：[{ name, kindLabel, label, base（固定數字或 10）, ability?（另一項屬性）, abilityModifier, condition }]。
+   * context 同 resolveEffectBonusValue（讀 abilityModifier）。
+   */
+  function getActiveEffectUnarmoredAc(context = {}, sources = getActiveEffectSources()) {
+    return getActiveEffectBonusEntries("unarmoredAc", sources).map((entry) => {
+      const value = entry.value || {};
+      const ability = Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability) ? value.ability : "";
+      return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, base: ability ? 10 : Number(value.base) || 10,
+        ...(ability ? { ability, abilityModifier: Number(context.abilityModifier?.(ability)) || 0 } : {}), condition: value.condition || "noArmor" };
+    });
+  }
+
+  /** 中甲的敏捷上限：{ max, labels: [「名稱（種類）」…] }；沒有來源時為 null（照原本的 +2）。 */
+  function getActiveEffectMediumArmorDexMax(sources = getActiveEffectSources()) {
+    const entries = getActiveEffectBonusEntries("mediumArmorDexMax", sources).filter(entry => Number.isInteger(entry.value) && entry.value > 2);
+    if (!entries.length) return null;
+    const max = Math.max(...entries.map(entry => entry.value));
+    return { max, labels: entries.filter(entry => entry.value === max).map(entry => entry.label) };
+  }
+
   /** 目前選擇的子職資料（id、name、shortName、features）；沒有職業資料時回傳 null。 */
   function getSelectedSubclass(className) {
     const id = getSelectedSubclassId(className);
@@ -749,6 +873,7 @@
    * 最大生命值的算式明細，calculateCharacterMaxHp 與計算說明視窗共用：{ total, hitDie, level, rows }。
    * rows 為 [{ label, detail, expression, value }]，不符合條件的加值不列；體質調整值一定列。
    * magicHitPointSources 是 [{ label, perLevel }]（getActiveMagicEffects().sources 的 hitPointsPerLevel），沒給時以「魔法物品」一行顯示。
+   * effectHitPoints 是效果來源的最大 HP（getActiveEffectHitPoints()）。
    */
   function getCharacterMaxHpBreakdown(options = {}) {
     const className = String(options.className || "").trim();
@@ -776,6 +901,17 @@
       add(getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass), "子職：每級 +1", `1 × ${normalizedLevel}`, normalizedLevel);
     }
     if (options.hasToughFeat) add("強韌體魄", "專長：每級 +2", `2 × ${normalizedLevel}`, normalizedLevel * 2);
+    // 效果來源的最大 HP（getActiveEffectHitPoints()）：每級的照職業等級（子職）或角色等級，固定的直接加。
+    (Array.isArray(options.effectHitPoints) ? options.effectHitPoints : []).forEach((item) => {
+      if (Number.isInteger(item.fixed) && item.fixed) {
+        add(item.name, `${item.kindLabel}：固定 +${item.fixed}`, String(item.fixed), item.fixed);
+        return;
+      }
+      if (!Number.isInteger(item.perLevel) || !item.perLevel) return;
+      const level = Number.isInteger(item.classLevel) && item.classLevel > 0 ? item.classLevel : normalizedLevel;
+      const levelText = item.classLevel && item.classLabel ? `（${item.classLabel}等級）` : "";
+      add(item.name, `${item.kindLabel}：每級 +${item.perLevel}${levelText}`, `${item.perLevel} × ${level}`, item.perLevel * level);
+    });
     // 魔法物品的每級生命值上限加值（狂戰斧，getActiveMagicEffects().hitPointsPerLevel）。
     const magicPerLevel = Number(options.magicHitPointsPerLevel) || 0;
     const magicSources = (options.magicHitPointSources || []).filter(source => source.perLevel);
@@ -1548,7 +1684,10 @@
    * AC 的算式明細，calculateArmorClass 與計算說明視窗共用：{ total, summary, rows: [{ label, detail, value }] }；算不出來時為 null。
    * summary 是採用哪一種算法的一句話。選項同 calculateArmorClass，另可傳：
    * armorLabel（護甲的顯示名稱）、unarmoredBaseLabel（給沒穿護甲基礎 AC 的物品名稱）、
-   * shieldNote（持盾但不加 AC 的原因，例如未受盾牌訓練）、magicBonuses（[{ label, value }]，有給時取代 magicBonus）。
+   * shieldNote（持盾但不加 AC 的原因，例如未受盾牌訓練）、magicBonuses（[{ label, value }]，有給時取代 magicBonus）、
+   * 效果來源（第 7 步）：effectAcBonuses（getActiveEffectBonusList("acBonus")）、effectUnarmoredAc（getActiveEffectUnarmoredAc()）、
+   * mediumArmorDexMax（getActiveEffectMediumArmorDexMax()）。
+   * 有效果來源的無甲 AC 時另回傳 notes（沒採用的算法）；採用了它而且它讀另一項屬性時另回傳 abilities（屬性欄 id，角色卡判斷留空用）。
    */
   function getArmorClassBreakdown(options = {}) {
     const className = String(options.className || "").trim();
@@ -1562,8 +1701,11 @@
     const { kind } = getArmorClassFormula(options);
     let rows = [];
     let summary = "";
+    let notes = [];
+    let extraAbilities = [];
     const base = (label, detail = "") => ({ label, detail, value: 10 });
     const ability = (label, value, detail = "") => ({ label: `${label}調整值`, detail, value });
+    const sum = list => list.reduce((total, row) => total + row.value, 0);
     if (armor) {
       const armorBase = Number.parseInt(armor.AC, 10);
       if (!Number.isFinite(armorBase)) return null;
@@ -1572,9 +1714,12 @@
         summary = `穿著${name}（重甲）：護甲的 AC，不加敏捷調整值。`;
         rows = [{ label: `${name}（重甲）`, detail: "", value: armorBase }];
       } else if (kind === "medium") {
-        summary = `穿著${name}（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。`;
+        // 中甲（和敏捷最多 +2 的特殊護甲）的敏捷上限：效果來源可以改成 +3（mediumArmorDexMax，第 7 步）。
+        const dexMax = options.mediumArmorDexMax?.max > 2 ? options.mediumArmorDexMax.max : 2;
+        const dexSource = dexMax > 2 && options.mediumArmorDexMax.labels?.length ? `（${options.mediumArmorDexMax.labels.join("、")}）` : "";
+        summary = `穿著${name}（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 ${dexMax}${dexSource}。`;
         rows = [{ label: `${name}（中甲）`, detail: "", value: armorBase },
-          ability("敏捷", Math.min(2, dexModifier), dexModifier > 2 ? `敏捷調整值 ${formatSignedValue(dexModifier)}，中甲最多 +2` : "")];
+          ability("敏捷", Math.min(dexMax, dexModifier), dexModifier > dexMax ? `敏捷調整值 ${formatSignedValue(dexModifier)}，中甲最多 +${dexMax}${dexSource}` : "")];
       } else if (kind === "light") {
         summary = `穿著${name}（輕甲）：護甲的 AC ＋ 敏捷調整值。`;
         rows = [{ label: `${name}（輕甲）`, detail: "", value: armorBase }, ability("敏捷", dexModifier)];
@@ -1582,39 +1727,70 @@
         return null;
       }
     } else {
+      // 沒穿護甲：職業的算法、魔法物品的基礎 AC、效果來源的無甲 AC 擇優（一樣高時用前面的）。
+      // name 是計算說明「沒採用的算法」那一行的寫法。
+      let candidate;
       if (kind === "draconic") {
         const feature = getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass);
-        summary = `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`;
-        rows = [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)];
+        candidate = { name: `${feature}（10＋敏捷＋魅力）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`,
+          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)] };
       } else if (kind === "monk") {
         const feature = getClassFeatureName(className, "monk-unarmored-defense");
-        summary = `沒穿護甲也沒持盾，有${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`;
-        rows = [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)];
+        candidate = { name: `${feature}（10＋敏捷＋感知）`, summary: `沒穿護甲也沒持盾，有${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`,
+          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)] };
       } else if (kind === "barbarian") {
         const feature = getClassFeatureName(className, "barbarian-unarmored-defense");
-        summary = `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`;
-        rows = [base("基礎", feature), ability("敏捷", dexModifier), ability("體質", constitutionModifier)];
+        candidate = { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
+          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("體質", constitutionModifier)] };
       } else {
-        summary = "沒穿護甲：10 ＋ 敏捷調整值。";
-        rows = [base("基礎"), ability("敏捷", dexModifier)];
+        candidate = { name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] };
       }
-      // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷，和上面的算法取最高（一樣高時照上面的算法說明）。
+      const candidates = [candidate];
+      // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷。
       const unarmoredBaseAc = Number(options.unarmoredBaseAc) || 0;
-      if (unarmoredBaseAc && unarmoredBaseAc + dexModifier > rows.reduce((sum, row) => sum + row.value, 0)) {
+      if (unarmoredBaseAc) {
         const label = options.unarmoredBaseLabel || "魔法物品";
-        summary = `沒穿護甲，${label}的基礎 AC 比較高：${unarmoredBaseAc} ＋ 敏捷調整值。`;
-        rows = [{ label: `${label}的基礎 AC`, detail: "", value: unarmoredBaseAc }, ability("敏捷", dexModifier)];
+        candidates.push({ name: `${label}（${unarmoredBaseAc}＋敏捷）`, summary: `沒穿護甲，${label}的基礎 AC 比較高：${unarmoredBaseAc} ＋ 敏捷調整值。`,
+          rows: [{ label: `${label}的基礎 AC`, detail: "", value: unarmoredBaseAc }, ability("敏捷", dexModifier)] });
+      }
+      // 效果來源的無甲 AC（getActiveEffectUnarmoredAc()）：「10＋敏捷＋另一項屬性」或「固定數字＋敏捷」，條件成立才比。
+      const shieldState = { armor: false, shield: Boolean(options.hasAnyShield) };
+      const effectFormulas = (Array.isArray(options.effectUnarmoredAc) ? options.effectUnarmoredAc : [])
+        .filter(item => isEffectConditionMet(item.condition, shieldState));
+      effectFormulas.forEach((item) => {
+        const other = item.ability ? EFFECT_ABILITY_LABELS[item.ability] : "";
+        candidates.push({
+          name: `${item.label}（${item.base}＋敏捷${other ? `＋${other}` : ""}）`,
+          summary: `沒穿護甲，用${item.label}的算法：${item.base} ＋ 敏捷調整值${other ? ` ＋ ${other}調整值` : ""}。`,
+          rows: [{ label: "基礎", detail: item.label, value: item.base }, ability("敏捷", dexModifier),
+            ...(other ? [ability(other, Number(item.abilityModifier) || 0)] : [])],
+          abilities: item.ability ? [item.ability] : [],
+          effect: true
+        });
+      });
+      const best = candidates.reduce((winner, next) => sum(next.rows) > sum(winner.rows) ? next : winner, candidates[0]);
+      ({ summary, rows } = best);
+      extraAbilities = best.abilities || [];
+      // 有效果來源的無甲 AC 時，最下面列出沒採用的算法（21.33）。
+      if (effectFormulas.length) {
+        const unused = candidates.filter(item => item !== best).map(item => `${item.name}${sum(item.rows)}`);
+        if (unused.length) notes = [`沒採用的算法：${unused.join("、")}。`];
       }
     }
 
     if (options.hasShield) rows.push({ label: "盾牌", detail: "", value: 2 });
     else if (options.hasAnyShield && options.shieldNote) rows.push({ label: "盾牌", detail: options.shieldNote, value: 0 });
     if (armor && options.hasDefenseFightingStyle) rows.push({ label: "防禦戰鬥風格", detail: "穿著護甲時", value: 1 });
+    // 效果來源的 AC 加值（getActiveEffectBonusList("acBonus")）：條件看有沒有穿護甲、拿盾牌（沒受盾牌訓練也算拿著）。
+    const conditionState = { armor: Boolean(armor), shield: Boolean(options.hasAnyShield) };
+    (Array.isArray(options.effectAcBonuses) ? options.effectAcBonuses : [])
+      .filter(item => item.value && isEffectConditionMet(item.condition, conditionState))
+      .forEach(item => rows.push({ label: item.name, detail: getEffectBonusDetail(item), value: item.value }));
     const magicBonus = Number(options.magicBonus) || 0;
     const magicBonuses = Array.isArray(options.magicBonuses) ? options.magicBonuses
       : magicBonus ? [{ label: "魔法物品", value: magicBonus }] : [];
     magicBonuses.filter(item => item.value).forEach(item => rows.push({ label: item.label, detail: "魔法物品", value: item.value }));
-    return { total: rows.reduce((sum, row) => sum + row.value, 0), summary, rows };
+    return { total: sum(rows), summary, rows, ...(notes.length ? { notes } : {}), ...(extraAbilities.length ? { abilities: extraAbilities } : {}) };
   }
 
   /**
@@ -1681,7 +1857,8 @@
 
   /**
    * 速度的算式明細，calculateCharacterSpeed 與計算說明視窗共用：{ total, rows: [{ label, detail, value, display? }] }；
-   * 沒有種族或基礎速度不是數字時為 null。選項同 calculateCharacterSpeed，另可傳 minimumSpeedLabel（給「速度至少」的物品名稱）。
+   * 沒有種族或基礎速度不是數字時為 null。選項同 calculateCharacterSpeed，另可傳 minimumSpeedLabel（給「速度至少」的物品名稱）、
+   * effectSpeedBonuses（效果來源的速度加值，getActiveEffectBonusList("speedBonus")，條件看護甲與盾牌）。
    * 「速度至少」那一行不是加減，value 為 0、display 是顯示文字。
    */
   function getCharacterSpeedBreakdown(options = {}) {
@@ -1729,6 +1906,11 @@
       rows.push({ label: getClassFeatureName("ranger", "ranger-roving"), detail: "沒穿重甲", value: 10 });
     }
     if (options.hasSpeedyFeat) rows.push({ label: "迅捷步法", detail: "專長", value: 10 });
+    // 效果來源的速度加值（getActiveEffectBonusList("speedBonus")）：條件看護甲與盾牌。
+    const conditionState = { armor: Boolean(options.isWearingArmor), heavyArmor: Boolean(options.isWearingHeavyArmor), shield: Boolean(options.hasShield) };
+    (Array.isArray(options.effectSpeedBonuses) ? options.effectSpeedBonuses : [])
+      .filter(item => item.value && isEffectConditionMet(item.condition, conditionState))
+      .forEach(item => rows.push({ label: item.name, detail: getEffectBonusDetail(item), value: item.value }));
     const strengthRequirement = options.isWearingArmor ? parseArmorStrengthRequirement(options.armorStrengthRequirement) : 0;
     const strengthScore = parseExactSignedValue(options.strengthScore);
     if (!options.ignoreArmorStrength && strengthRequirement > 0 && strengthScore !== null && strengthScore < strengthRequirement) {
@@ -2030,6 +2212,16 @@
     getActiveEffectValues,
     getActiveEffectNumbers,
     getActiveEffectMovement,
+    getEffectConditionLabel,
+    isEffectConditionMet,
+    resolveEffectBonusValue,
+    describeEffectBonusValue,
+    getEffectBonusDetail,
+    getActiveEffectBonusEntries,
+    getActiveEffectBonusList,
+    getActiveEffectHitPoints,
+    getActiveEffectUnarmoredAc,
+    getActiveEffectMediumArmorDexMax,
     combineRollModes,
     getSelectedSubclass,
     hasClassFeature,

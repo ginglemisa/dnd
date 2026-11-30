@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261130-wild-shape-ui">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261130-fixed-bonuses">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
@@ -146,12 +146,12 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261130-user-gear" defer></script>
+  <script src="character-rules.js?v=20261130-fixed-bonuses" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261130-user-gear" defer></script>
+  <script src="user-content.js?v=20261130-fixed-bonuses" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261130-user-items" defer></script>
+  <script src="tabletop-mode.js?v=20261130-fixed-bonuses" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-actions.js?v=20261130-wild-shape-ui" defer></script>
@@ -1692,6 +1692,8 @@ function getMaxHpCalculationOptions(magic = getActiveMagicEffects()) {
     constitutionScore: getEffectiveAbilityValue("con", magic) || "10",
     race: document.getElementById("race").value,
     hasToughFeat: hasSelectedFeat("強韌體魄"),
+    // 效果來源的最大 HP（第 7 步：每級或固定）。
+    effectHitPoints: window.getActiveEffectHitPoints?.() || [],
     magicHitPointsPerLevel: magic.hitPointsPerLevel,
     magicHitPointSources: magic.sources.filter(source => source.hitPointsPerLevel)
       .map(source => ({ label: source.label, perLevel: source.hitPointsPerLevel }))
@@ -2106,7 +2108,33 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
     ...getMagicSpeedOptions(magic),
     strengthScore: getEffectiveAbilityValue("str", magic),
     hasShield: isShieldItem(armorName) || isEffectiveEquippedShield(),
-    hasSpeedyFeat: hasSelectedFeat("迅捷步法")
+    hasSpeedyFeat: hasSelectedFeat("迅捷步法"),
+    // 效果來源的速度加值（第 7 步）：PDF 速度欄也帶同一份（pdf-launcher.js）。
+    effectSpeedBonuses: getEffectSpeedBonuses(magic)
+  };
+}
+
+// B 層固定加值（第 7 步）：效果來源的加值換成這個角色的數字（熟練加值含魔法物品，屬性調整值用有效值）。
+// abilityScore 省略時讀屬性欄的有效值；荒野形態傳野獸的屬性（tabletop-mode.js）。
+function getEffectBonusContext(magic = getActiveMagicEffects(), abilityScore = null) {
+  return {
+    proficiencyBonus: getProficiencyBonus(magic),
+    abilityModifier: ability => abilityScore ? calculateAbilityModifier(abilityScore(ability)) : getModifier(ability, magic)
+  };
+}
+
+// 效果來源的速度加值：[{ name, kindLabel, value, condition }]（條件由速度的算式判斷）。角色卡、PDF、荒野形態共用。
+function getEffectSpeedBonuses(magic = getActiveMagicEffects()) {
+  return window.getActiveEffectBonusList?.("speedBonus", getEffectBonusContext(magic)) || [];
+}
+
+// 效果來源的 AC 選項（AC 加值、無甲 AC、中甲敏捷上限），給 getArmorClassBreakdown；荒野形態傳野獸的屬性（abilityScore）。
+function getEffectArmorClassOptions(magic = getActiveMagicEffects(), abilityScore = null) {
+  const context = getEffectBonusContext(magic, abilityScore);
+  return {
+    effectAcBonuses: window.getActiveEffectBonusList?.("acBonus", context) || [],
+    effectUnarmoredAc: window.getActiveEffectUnarmoredAc?.(context) || [],
+    mediumArmorDexMax: window.getActiveEffectMediumArmorDexMax?.() || null
   };
 }
 
@@ -2657,13 +2685,16 @@ function updateACDisplay() {
   const options = getArmorClassCalculationOptions(magic);
   // 這次算法要讀的屬性（敏捷；野蠻人加體質、武僧加感知、龍族術士加魅力；重甲不讀）任一個空白就留空。
   // 找不到護甲資料時仍照舊顯示「--」。
+  // 效果來源的無甲 AC 採用了另一項屬性時（breakdown.abilities），那一項空白也留空。
   const formula = getArmorClassFormula(options);
-  if (!(options.hasArmor && !options.armor) && formula.abilities.some(ability => !getEffectiveAbilityValue(ability, magic))) {
+  const breakdown = getArmorClassBreakdown(options);
+  const abilities = [...formula.abilities, ...(breakdown?.abilities || [])];
+  if (!(options.hasArmor && !options.armor) && abilities.some(ability => !getEffectiveAbilityValue(ability, magic))) {
     document.getElementById("ac-display").value = "";
     updateEquipmentLoadoutSummary();
     return;
   }
-  document.getElementById("ac-display").value = calculateArmorClass(options) ?? "--";
+  document.getElementById("ac-display").value = breakdown?.total ?? "--";
   updateEquipmentLoadoutSummary();
 }
 
@@ -2702,7 +2733,9 @@ function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
     hasDefenseFightingStyle: hasDefenseFightingStyleFeat(),
     // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷，和無甲防禦取最高。
     unarmoredBaseAc: magic.unarmoredAc,
-    magicBonuses
+    magicBonuses,
+    // 效果來源（第 7 步）：AC 加值、無甲 AC、中甲敏捷上限。
+    ...getEffectArmorClassOptions(magic)
   };
 }
 // 計算AC底部
@@ -4117,7 +4150,9 @@ function getArmorClassCalculationTip() {
     title: "AC",
     summary: breakdown.summary,
     rows: breakdown.rows.map((row, index) => ({ label: row.label, detail: row.detail, value: index === 0 ? String(row.value) : formatSigned(row.value) })),
-    total: { label: "AC", value: String(breakdown.total) }
+    total: { label: "AC", value: String(breakdown.total) },
+    // 效果來源的無甲 AC：沒採用的算法（21.33）。
+    ...(breakdown.notes ? { notes: breakdown.notes } : {})
   };
 }
 
@@ -4262,7 +4297,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261130-user-gear"></script>
+<script src="pdf-launcher.js?v=20261130-fixed-bonuses"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======

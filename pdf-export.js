@@ -1535,6 +1535,8 @@
       weaponDamageTypeNotes: exportOptions.weaponDamageTypeNotes || {},
       userGrants: exportOptions.userGrants || null,
       hasSpeedyFeat: exportOptions.hasSpeedyFeat === true,
+      // 效果來源的速度加值（第 7 步，pdf-launcher.js 帶入；條件由速度的算式判斷）。
+      effectSpeedBonuses: exportOptions.effectSpeedBonuses,
       // 魔法物品：屬性有效值、熟練加值與速度選項（pdf-launcher.js 帶入），存檔本身不變。
       abilityScores: exportOptions.abilityScores,
       magicProficiencyBonus: exportOptions.magicProficiencyBonus,
