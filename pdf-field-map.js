@@ -435,7 +435,7 @@
       .map((category) => WEAPON_CATEGORY_LABELS[category]);
     const propertyLabel = id => (globalScope.EQUIPMENT_WEAPON_PROPERTIES || []).find(property => property.id === id)?.label || id;
     const items = (pdfUserGrants?.weaponItems || []).map(item => /^user-item-/u.test(item)
-      ? (globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getDisplayName(item, {}) : '') : item);
+      ? (globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getShownName(globalScope.MagicItemCatalog.getDisplayName(item, {}), { plain: true }) : '') : item);
     const groups = (pdfUserGrants?.weaponWithProperty || []).map(group => `${(group.categories || []).map(id => WEAPON_GROUP_CATEGORY_LABELS[id] || id).join('或')}武器中有${(group.properties || []).map(propertyLabel).join('或')}的`);
     return [getClassProfileText(classKey, 'weapons'), ...extra, ...items, ...groups, pdfUserGrants?.improvisedWeapons ? '臨時武器' : ''].filter(Boolean).join('和');
   }
@@ -449,7 +449,9 @@
       ...(globalScope.weapons_simple_melee || []),
       ...(globalScope.weapons_simple_ranged || []),
       ...(globalScope.weapons_martial_melee || []),
-      ...(globalScope.weapons_martial_ranged || [])
+      ...(globalScope.weapons_martial_ranged || []),
+      // 自訂物品的新武器（6b）。
+      ...(globalScope.MagicItemCatalog?.getUserWeapons?.() || [])
     ];
     const isTwoHandedWeapon = name => {
       const base = globalScope.getEquipmentBaseName?.(name) ?? name;
@@ -1225,7 +1227,9 @@ function isWeaponRowEmpty(payload, slot) {
     const armorName = normalizeText(state.armor);
     const armorList = typeof armors !== 'undefined' ? armors : (globalScope.armors || []);
     const armorBaseName = globalScope.getEquipmentBaseName?.(armorName) ?? armorName;
-    const armor = armorList.find((item) => item.名稱 === armorBaseName);
+    // 自訂物品的新護甲（6b）在魔法物品目錄的使用者物品層（同 index.html 的 getArmorByName）。
+    const armor = armorList.find((item) => item.名稱 === armorBaseName)
+      || (globalScope.MagicItemCatalog?.getUserArmors?.() || []).find((item) => item.名稱 === armorBaseName);
     const isShield = typeof globalScope.isShieldItem === 'function'
       ? globalScope.isShieldItem
       : () => false;

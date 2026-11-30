@@ -207,7 +207,7 @@ function renderClassPickChoices() {
   getWeaponMasteryPickControls().forEach(select => {
     const current = select.value;
     const weapons = meleeOnly.has(select.dataset.classPick) ? allWeapons.filter(isMelee) : allWeapons;
-    select.replaceChildren(new Option("-- 請選擇武器 --", ""), ...weapons.map(weapon => new Option(`${weapon.名稱}（${weapon.精通}）`, weapon.名稱)));
+    select.replaceChildren(new Option("-- 請選擇武器 --", ""), ...weapons.map(weapon => new Option(`${window.formatEquipmentName?.(weapon.名稱) ?? weapon.名稱}（${weapon.精通}）`, weapon.名稱)));
     if (weapons.some(weapon => weapon.名稱 === current)) select.value = current;
     if (select.dataset.classPickBound === "true") return;
     select.dataset.classPickBound = "true";

@@ -117,7 +117,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261129-size-only">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261130-user-items2">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261130-user-gear">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -131,7 +131,7 @@
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
-  <script src="magic-items.js?v=20261130-user-items" defer></script>
+  <script src="magic-items.js?v=20261130-user-gear" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
   <script src="bestiary.js?v=20261130-wild-shape-ui" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
@@ -146,10 +146,10 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261130-user-items" defer></script>
+  <script src="character-rules.js?v=20261130-user-gear" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261130-user-items2" defer></script>
+  <script src="user-content.js?v=20261130-user-gear" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261130-user-items" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -1605,9 +1605,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261130-user-creatures"></script>
+  <script src="feat-ui.js?v=20261130-user-gear"></script>
   <script src="spell-sources.js?v=20261129-granted-spells"></script>
-  <script src="class-features-ui.js?v=20261129-subclass-picks"></script>
+  <script src="class-features-ui.js?v=20261130-user-gear"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3618,7 +3618,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
-<script src="inventory.js?v=20261130-user-items2" defer></script>
+<script src="inventory.js?v=20261130-user-gear" defer></script>
 <script src="inventory-ui.js?v=20261130-user-items" defer></script>
 <script src="magic-item-shop.js?v=20261130-user-items" defer></script>
 <script src="bestiary-viewer.js?v=20261130-druid-bestiary" defer></script>
@@ -4262,7 +4262,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261130-user-items"></script>
+<script src="pdf-launcher.js?v=20261130-user-gear"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4286,7 +4286,9 @@ function getAllWeapons(includeShield = false) {
     .concat(getEquipmentList("weapons_martial_melee"))
     .concat(getEquipmentList("weapons_martial_ranged"))
     // 特殊武器（鏈條（武器））：getWeaponByName 查得到；下拉只在熟練時列出（filterSpecialWeaponSections）。
-    .concat(getEquipmentList("weapons_special"));
+    .concat(getEquipmentList("weapons_special"))
+    // 新武器（自訂物品 6b）：getWeaponByName 與精通選單查得到；裝備下拉另外收在「自創武器」（getUserEquipmentSections）。
+    .concat(window.MagicItemCatalog?.getUserWeapons?.() || []);
   return list;
 }
 function isMonkClassSelected() {
@@ -4497,7 +4499,14 @@ function getUserEquipmentSections(sections, slot, userEquipment, keepValue, owne
     if (!group) return;
     const definition = slot === "armor" ? getArmorByName(name) : getWeaponOrShieldByName(name);
     if (group === "weapon" && !listsTwoHanded && hasTwoHandedProperty(definition)) return;
-    const option = { ...(definition || {}), 名稱: name, ...(base ? { 基本款: base } : {}), 選項文字: shown };
+    const option = { ...(definition || {}), 名稱: name, ...(base && base !== name ? { 基本款: base } : {}), 選項文字: shown };
+    // 特殊武器、特殊護甲（新武器・護甲 6b）只在熟練（受過訓練）時列出；已經裝備、之後失去熟練的保留並標「（沒有熟練）」（規劃 22.3）。
+    const special = group === "weapon" ? getWeaponDefinition(name)?.category === "special" : group === "armor" && definition?.分類 === "特殊";
+    const proficient = !special || (group === "weapon" ? isWeaponProficient(definition) : isArmorProficient(definition));
+    if (!proficient) {
+      if (name === keepValue) groups[group].push({ ...option, 選項文字: `${shown}（沒有熟練）` });
+      return;
+    }
     if (owned(name) >= needed(name)) groups[group].push(option);
     else if (name === keepValue) groups[group].push({ ...option, 選項文字: notOwnedText(name).replace(name, shown) });
   });
@@ -4551,10 +4560,16 @@ function getSpecialWeaponUnproficientLabel(name) {
   return `${String(name).replace(/（武器）$/u, "")}（沒有熟練）`;
 }
 
-// 熟練的特殊武器名稱（逗號相連）；改變時（得到或失去熟練）由 syncWeaponDamageTypeControls 重建裝備下拉。
+// 熟練的特殊武器名稱（逗號相連，含自訂物品的新武器）；改變時（得到或失去熟練）由 syncWeaponDamageTypeControls 重建裝備下拉。
 let specialWeaponListKey = null;
 function getSpecialWeaponListKey() {
-  return getEquipmentList("weapons_special").filter(isWeaponProficient).map(weapon => weapon.名稱).join(",");
+  const userSpecial = (window.MagicItemCatalog?.getUserWeapons?.() || []).filter(weapon => getWeaponDefinition(weapon.名稱)?.category === "special");
+  return [...getEquipmentList("weapons_special"), ...userSpecial].filter(isWeaponProficient).map(weapon => weapon.名稱).join(",");
+}
+// 受過訓練的特殊護甲（自訂物品的新護甲，6b）：改變時重建護甲下拉（失去訓練時已穿的保留並標「（沒有熟練）」）。
+let specialArmorListKey = null;
+function getSpecialArmorListKey() {
+  return (window.MagicItemCatalog?.getUserArmors?.() || []).filter(armor => armor.分類 === "特殊" && isArmorProficient(armor)).map(armor => armor.名稱).join(",");
 }
 
 function populateSelectWithSections(selectEl, sections, { slot = "", keepValue = "" } = {}) {
@@ -4605,6 +4620,7 @@ function refreshArmorSelection() {
   const armorSelect = document.getElementById("armor");
   if (!armorSelect) return;
   const previous = armorSelect.value;
+  specialArmorListKey = getSpecialArmorListKey();
   populateSelectWithSections(armorSelect, getArmorSections(false), { slot: "armor", keepValue: getEquipmentKeepValue(armorSelect, "armor") });
   armorSelect.value = previous;
   if (armorSelect.value !== previous) armorSelect.value = "";
@@ -4674,7 +4690,9 @@ function getWeaponOrShieldByName(name) {
 
 function getArmorByName(name) {
   const base = getEquipmentBaseName(name);
-  return withMagicEquipmentName(armors.find(armor => armor.名稱 === base), name);
+  // 新護甲（自訂物品 6b）的定義在魔法物品目錄的使用者物品層。
+  const definition = armors.find(armor => armor.名稱 === base) || (window.MagicItemCatalog?.getUserArmors?.() || []).find(armor => armor.名稱 === base);
+  return withMagicEquipmentName(definition, name);
 }
 
 function isEffectiveShieldEquippedForState(state, options = {}) {
@@ -5396,6 +5414,7 @@ function syncWeaponDamageTypeControls() {
   const shillelaghPrepared = hasPreparedSpell("shillelagh");
   const sheetShillelaghHand = getSheetShillelaghHand();
   if (getPactWeaponListKey() !== pactWeaponListKey || getSpecialWeaponListKey() !== specialWeaponListKey) refreshWeaponSelections();
+  if (getSpecialArmorListKey() !== specialArmorListKey) refreshArmorSelection();
   Object.entries(PACT_WEAPON_HANDS).forEach(([hand, config]) => {
     const pactControl = document.querySelector(`[data-pact-weapon-hand="${hand}"]`);
     if (pactControl) pactControl.hidden = !pactAvailable;
@@ -6455,6 +6474,21 @@ function afterUserItemsChange(renames = []) {
         }
       }
     });
+    // 新武器（6b）的武器精通選擇存的是武器名稱：職業頁的精通選單與專長方框的精通下拉一起換（規劃 22.3、22.6 第 3 點）。
+    const masterySelects = [...(typeof getWeaponMasteryPickControls === "function" ? getWeaponMasteryPickControls() : []),
+      ...document.querySelectorAll('#feats-area select[id*="-user-mastery-"]')];
+    renames.forEach(([from, to]) => masterySelects.forEach((select) => {
+      if (!from || !to || from === to || select.value !== from) return;
+      select.add(new Option(to, to));
+      select.value = to;
+    }));
+    // 新武器加進來、改名或刪掉時，精通選單（職業頁、專長方框）重列可選的武器。
+    if (typeof renderClassPickChoices === "function") renderClassPickChoices();
+    if (typeof getUserFeatFields === "function" && typeof syncUserFeatControls === "function") {
+      document.querySelectorAll("#feats-area > .form-row").forEach((row) => { if (getUserFeatFields(row, "mastery").length) syncUserFeatControls(row); });
+    }
+    // 新武器、新護甲的基本款是自己的目錄名稱：改了名稱的那幾筆換成新的基本款（Inventory.repairUserItems）。
+    window.Inventory.repairUserItems?.();
     refreshWeaponSelections();
     refreshArmorSelection();
     window.InventoryUI?.syncEquippedSlots();

@@ -1532,6 +1532,10 @@
       if (armor.分類 === "重甲") return { kind: "heavy", abilities: [] };
       if (armor.分類 === "中甲") return { kind: "medium", abilities: ["dex"] };
       if (armor.分類 === "輕甲") return { kind: "light", abilities: ["dex"] };
+      // 特殊護甲（自訂物品的新護甲，6b）：敏捷照 dexRule（全加＝輕甲、最多 +2＝中甲、不加＝重甲的算法）。
+      if (armor.分類 === "特殊" && armor.dexRule) {
+        return armor.dexRule === "none" ? { kind: "heavy", abilities: [] } : { kind: armor.dexRule === "max2" ? "medium" : "light", abilities: ["dex"] };
+      }
       return { kind: null, abilities: [] };
     }
     if (hasClassFeature(className, "sorcerer-draconic-resilience", level, options.subclass)) return { kind: "draconic", abilities: ["dex", "cha"] };

@@ -1507,7 +1507,7 @@ function syncUserFeatControls(row, slots = {}) {
   const existingMastery = getUserFeatFields(row, "mastery").length;
   if (count || existingMastery || slots.mastery) {
     const line = getUserFeatLine(controls, "mastery", "武器精通");
-    const weapons = getUserFeatMasteryWeapons().map(weapon => ({ value: weapon.名稱, label: `${weapon.名稱}（${weapon.精通}）` }));
+    const weapons = getUserFeatMasteryWeapons().map(weapon => ({ value: weapon.名稱, label: `${window.formatEquipmentName?.(weapon.名稱) ?? weapon.名稱}（${weapon.精通}）` }));
     syncUserFeatLineSelects(line, "mastery", count, { idPrefix: `${select.id}-user-mastery`, options: weapons, placeholder: "請選擇武器", label: "武器精通", transient,
       slots: slots.mastery || 0 });
     // 精通行排在玩家選的給予後面。

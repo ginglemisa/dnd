@@ -4849,3 +4849,9 @@ button.inventory-arrange-done {
 .user-item-detail__effects {
   margin: 0.5rem 0 0;
 }
+
+/* 新武器・護甲（6b）：選「特殊」而目前角色沒有熟練（訓練）時的一行提示。 */
+.user-content-note.user-item-special-note {
+  color: var(--warning);
+  font-weight: 700;
+}

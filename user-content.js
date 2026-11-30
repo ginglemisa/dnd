@@ -430,7 +430,8 @@
   // 指定武器、護甲的顯示名稱：自訂物品查使用者物品層（找不到時寫「找不到的自訂物品」），內建的就是品名。
   function equipmentItemLabel(item) {
     if (!USER_ITEM_ID_PATTERN.test(item)) return item;
-    return globalScope.MagicItemCatalog?.get?.(item) ? globalScope.MagicItemCatalog.getDisplayName(item, {}) : "找不到的自訂物品";
+    const catalog = globalScope.MagicItemCatalog;
+    return catalog?.get?.(item) ? catalog.getShownName(catalog.getDisplayName(item, {})) : "找不到的自訂物品";
   }
 
   function normalizeChoice(value, budget) {
@@ -3906,14 +3907,18 @@
       ["martial", "ranged", "軍用遠程"], ["special", "melee", "特殊"], ["special", "ranged", "特殊（遠程）"]]);
     const weaponPickGroups = () => {
       const definitions = Array.isArray(globalScope.EQUIPMENT_WEAPON_DEFINITIONS) ? globalScope.EQUIPMENT_WEAPON_DEFINITIONS : [];
-      return WEAPON_PICK_GROUPS.map(([category, kind, label]) => [label, definitions
-        .filter(weapon => weapon.category === category && weapon.kind === kind).map(weapon => [weapon.name, weapon.name])])
+      // 自訂物品的新武器（6b）接在最後一組「自創武器」，值是作品 ID（改名不受影響）。
+      const userWeapons = (state.items || []).filter(item => item.kind === "weapon").map(item => [item.id, item.name]);
+      return [...WEAPON_PICK_GROUPS.map(([category, kind, label]) => [label, definitions
+        .filter(weapon => weapon.category === category && weapon.kind === kind).map(weapon => [weapon.name, weapon.name])]), ["自創武器", userWeapons]]
         .filter(([, options]) => options.length);
     };
     // 指定護甲的選項：只列特殊護甲（規劃 21.1；內建沒有，第 6 步的自訂特殊護甲接上）。
     const armorPickGroups = () => {
       const names = specialArmorNames() || [];
-      return names.length ? [["特殊護甲", names.map(name => [name, name])]] : [];
+      // 自訂物品的特殊護甲（6b）：值是作品 ID。
+      const userArmors = (state.items || []).filter(item => item.kind === "armor" && item.armor.category === "special").map(item => [item.id, item.name]);
+      return [...(names.length ? [["特殊護甲", names.map(name => [name, name])]] : []), ...(userArmors.length ? [["自創特殊護甲", userArmors]] : [])];
     };
 
     // value：既有的設定（grants 的那一項；武器是 { weapons, improvisedWeapons, weaponMastery }，護甲是 { armor, armorItems }）；null 為新加的。
@@ -5705,7 +5710,7 @@
       options: pickOptions(feature.grants, key).map(value => ({ value, label: grantValueLabel(key, value) }))
     }));
   }
-  const masteryWeaponOptions = () => (globalScope.getUserFeatMasteryWeapons?.() || []).map(weapon => ({ value: weapon.名稱, label: `${weapon.名稱}（${weapon.精通}）` }));
+  const masteryWeaponOptions = () => (globalScope.getUserFeatMasteryWeapons?.() || []).map(weapon => ({ value: weapon.名稱, label: `${globalScope.formatEquipmentName?.(weapon.名稱) ?? weapon.名稱}（${weapon.精通}）` }));
 
   // 目前職業、等級已取得的自訂子職能力（兼職預備：經 getCharacterClassEntries，看職業等級）：[{ subclass, feature, id, classId, level（職業等級） }]。
   function activeSubclassFeatures() {
@@ -11534,9 +11539,12 @@
   }
 
   // ── 自訂物品（items，規劃第 19 節 6a、第 22 節、21.32）：入口只在「自訂內容」總覽，取得在物品欄「自訂物品 → 從自訂內容選」 ──
-  // 作品 ID user-item- 加 8 碼，內容庫最多 40 件。6a 有兩種：
+  // 作品 ID user-item- 加 8 碼，內容庫最多 40 件。四種：
   // - wondrous（奇物）：use（worn 穿戴／held 手持／carried 攜帶）、weight?（每件磅數）；
-  // - base（魔法武器・護甲）：base（內建武器、護甲或盾牌的品名，不收彈藥）、damageType?（只有武器：傷害類型 ID，骰子與屬性照基本款）。
+  // - base（魔法武器・護甲）：base（內建武器、護甲或盾牌的品名，不收彈藥）、damageType?（只有武器：傷害類型 ID，骰子與屬性照基本款）；
+  // - weapon（新武器，6b）：weapon { category, kind, damage: { dice, type }, properties（寫法同 weapons.yaml，最多 4 種）, mastery?, weight? }；
+  // - armor（新護甲，6b）：armor { category: light|medium|heavy|shield|special, ac（11～18，盾牌沒有，固定 +2）, dex（只有 special：full／max2／none）,
+  //   strength?（13／15）, stealthDisadvantage?: true, weight? }。全部欄位只收內建裝備出現過的值（規劃 21.32 第 4、5 項）。
   // 共通：name（≤12，結尾的「(2)」不算）、rarity（魔法物品的稀有度鍵）、text?（≤1000，數值填空）、attunement?: true、
   // grants?（只收不改數字的九種效果、只有固定值：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
   // effects?（替第 7 步 B 層留的位置：一般物件，裡面的鍵這一版一律原樣保存、不計算）。
@@ -11544,18 +11552,116 @@
   // 物品欄那一筆是 { magic: { id }, itemId?: 基本款 }；不改數字的效果由這裡的效果來源 item 交給 getActiveEffectSources()。
   const ITEM_LIMITS = Object.freeze({ items: 40, text: 1000, weight: 999 });
   const ITEM_ID_PATTERN = USER_ITEM_ID_PATTERN;
-  const ITEM_KINDS = Object.freeze({ wondrous: "奇物", base: "魔法武器・護甲" });
+  const ITEM_KINDS = Object.freeze({ wondrous: "奇物", base: "魔法武器・護甲", weapon: "新武器", armor: "新護甲" });
+  // 編輯視窗的種類按鈕：新武器與新護甲是同一顆「新武器・護甲」，下面再選「類型」。
+  const ITEM_KIND_BUTTONS = Object.freeze([["wondrous", "奇物"], ["base", "魔法武器・護甲"], ["new", "新武器・護甲"]]);
   const ITEM_KIND_NOTES = Object.freeze({
     wondrous: "戒指、護身符、靴子這類穿戴、手持或攜帶的物品。",
-    base: "選一件網站現有的武器、護甲或盾牌當基本款，再加上名稱、說明和效果。數值照基本款。"
+    base: "選一件網站現有的武器、護甲或盾牌當基本款，再加上名稱、說明和效果。數值照基本款。",
+    new: "自行設定分類、傷害、屬性或 AC，建立網站沒有的武器或護甲。"
   });
+  // 新武器・護甲的選項（規劃 21.32 第 4 項：只收內建裝備資料出現過的值）。
+  const NEW_WEAPON_CATEGORIES = Object.freeze({ simple: "簡易", martial: "軍用", special: "特殊" });
+  const NEW_WEAPON_KINDS = Object.freeze({ melee: "近戰", ranged: "遠程" });
+  const NEW_WEAPON_DICE = Object.freeze(["1", "1d4", "1d6", "1d8", "1d10", "1d12", "2d6"]);
+  const NEW_WEAPON_DAMAGE_TYPES = Object.freeze({ bludgeoning: "鈍擊", piercing: "穿刺", slashing: "揮砍" });
+  const NEW_WEAPON_PROPERTIES = Object.freeze({ light: "輕型", finesse: "靈巧", heavy: "重型", twoHanded: "雙手", reach: "觸及", thrown: "投擲", ammunition: "彈藥", loading: "裝填", versatile: "兩用" });
+  const NEW_WEAPON_PROPERTY_MAX = 4;
+  const NEW_WEAPON_THROWN = Object.freeze([[20, 60], [30, 120]]);
+  const NEW_WEAPON_AMMO_RANGES = Object.freeze([[25, 100], [30, 90], [30, 120], [40, 120], [80, 320], [100, 400], [150, 600]]);
+  const NEW_WEAPON_AMMO = Object.freeze(["箭矢", "弩矢", "彈丸", "針", "子彈"]);
+  const NEW_WEAPON_VERSATILE = Object.freeze(["1d8", "1d10"]);
+  const NEW_WEAPON_MASTERIES = Object.freeze(["緩速", "迅切", "推離", "侵擾", "削弱", "失衡", "劃傷", "順劈"]);
+  const NEW_WEAPON_WEIGHTS = Object.freeze(["1/4 磅", "1 磅", "2 磅", "3 磅", "4 磅", "5 磅", "6 磅", "7 磅", "10 磅", "18 磅"]);
+  const NEW_ARMOR_CATEGORIES = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌", special: "特殊" });
+  const NEW_ARMOR_AC = Object.freeze([11, 12, 13, 14, 15, 16, 17, 18]);
+  const NEW_ARMOR_DEX = Object.freeze({ full: "全加", max2: "最多 +2", none: "不加" });
+  const NEW_ARMOR_DEX_BY_CATEGORY = Object.freeze({ light: "full", medium: "max2", heavy: "none" });
+  const NEW_ARMOR_STRENGTH = Object.freeze([13, 15]);
+  const NEW_ARMOR_WEIGHTS = Object.freeze(["6 磅", "8 磅", "10 磅", "12 磅", "13 磅", "20 磅", "40 磅", "45 磅", "55 磅", "60 磅", "65 磅"]);
+  const sameRange = (a, b) => Array.isArray(a) && a.length === 2 && a[0] === b[0] && a[1] === b[1];
+  // 重量的顯示文字（「1/4 磅」「3 磅」）→ 每件磅數。
+  const poundsOf = text => {
+    const match = /^(\d+)(?:\/(\d+))? 磅$/u.exec(String(text || ""));
+    return match ? Number(match[1]) / (match[2] ? Number(match[2]) : 1) : null;
+  };
+
+  // 新武器（weapon 欄位）：寫法同 weapons.yaml；不合格回傳 null。
+  function normalizeNewWeapon(value, budget) {
+    const extras = takeExtras(value, ["category", "kind", "damage", "properties", "mastery", "weight"], budget);
+    if (!extras || !Object.hasOwn(NEW_WEAPON_CATEGORIES, value.category) || !Object.hasOwn(NEW_WEAPON_KINDS, value.kind)) return null;
+    const damage = value.damage;
+    if (!isPlainObject(damage) || Object.keys(damage).some(key => !["dice", "type"].includes(key))
+      || !NEW_WEAPON_DICE.includes(damage.dice) || !Object.hasOwn(NEW_WEAPON_DAMAGE_TYPES, damage.type)) return null;
+    if (!Array.isArray(value.properties) || value.properties.length > NEW_WEAPON_PROPERTY_MAX) return null;
+    const seen = new Set();
+    const properties = [];
+    for (const property of value.properties) {
+      if (typeof property === "string") {
+        if (["thrown", "ammunition", "versatile"].includes(property) || !Object.hasOwn(NEW_WEAPON_PROPERTIES, property) || seen.has(property)) return null;
+        seen.add(property);
+        properties.push(property);
+        continue;
+      }
+      if (!isPlainObject(property) || Object.keys(property).length !== 1) return null;
+      const [id, setting] = Object.entries(property)[0];
+      if (seen.has(id)) return null;
+      seen.add(id);
+      if (id === "thrown" && NEW_WEAPON_THROWN.some(range => sameRange(setting, range))) properties.push({ thrown: [...setting] });
+      else if (id === "versatile" && NEW_WEAPON_VERSATILE.includes(setting)) properties.push({ versatile: setting });
+      else if (id === "ammunition" && isPlainObject(setting) && Object.keys(setting).every(key => ["range", "ammo"].includes(key))
+        && NEW_WEAPON_AMMO_RANGES.some(range => sameRange(setting.range, range)) && NEW_WEAPON_AMMO.includes(setting.ammo)) properties.push({ ammunition: { range: [...setting.range], ammo: setting.ammo } });
+      else return null;
+    }
+    // 遠程武器要有投擲或彈藥；彈藥只給遠程；兩用和雙手不能同時有（內建沒有這種武器）。
+    if (value.kind === "ranged" && !seen.has("thrown") && !seen.has("ammunition")) return null;
+    if (value.kind === "melee" && seen.has("ammunition")) return null;
+    if (seen.has("versatile") && seen.has("twoHanded")) return null;
+    const weapon = { category: value.category, kind: value.kind, damage: { dice: damage.dice, type: damage.type }, properties };
+    if (value.mastery !== undefined) {
+      if (!NEW_WEAPON_MASTERIES.includes(value.mastery)) return null;
+      weapon.mastery = value.mastery;
+    }
+    if (value.weight !== undefined) {
+      if (!NEW_WEAPON_WEIGHTS.includes(value.weight)) return null;
+      weapon.weight = value.weight;
+    }
+    return { ...weapon, ...extras };
+  }
+
+  // 新護甲（armor 欄位）；盾牌固定 AC +2、熟練與重量照網站的盾牌，只存分類。不合格回傳 null。
+  function normalizeNewArmor(value, budget) {
+    const extras = takeExtras(value, ["category", "ac", "dex", "strength", "stealthDisadvantage", "weight"], budget);
+    if (!extras || !Object.hasOwn(NEW_ARMOR_CATEGORIES, value.category)) return null;
+    if (value.category === "shield") {
+      return ["ac", "dex", "strength", "stealthDisadvantage", "weight"].some(key => value[key] !== undefined) ? null : { category: "shield", ...extras };
+    }
+    if (!NEW_ARMOR_AC.includes(value.ac)) return null;
+    const armor = { category: value.category, ac: value.ac };
+    if (value.category === "special") {
+      if (!Object.hasOwn(NEW_ARMOR_DEX, value.dex)) return null;
+      armor.dex = value.dex;
+    } else if (value.dex !== undefined) return null;
+    if (value.strength !== undefined) {
+      if (!NEW_ARMOR_STRENGTH.includes(value.strength)) return null;
+      armor.strength = value.strength;
+    }
+    if (value.stealthDisadvantage !== undefined && typeof value.stealthDisadvantage !== "boolean") return null;
+    if (value.stealthDisadvantage) armor.stealthDisadvantage = true;
+    if (value.weight !== undefined) {
+      if (!NEW_ARMOR_WEIGHTS.includes(value.weight)) return null;
+      armor.weight = value.weight;
+    }
+    return { ...armor, ...extras };
+  }
   const ITEM_USES = Object.freeze({ worn: "穿戴", held: "手持", carried: "攜帶" });
   const ITEM_RARITIES = Object.freeze(["common", "uncommon", "rare", "very-rare", "legendary", "artifact"]);
   const ITEM_RARITY_FALLBACK = Object.freeze({ common: "常見", uncommon: "非常見", rare: "稀有", "very-rare": "極稀有", legendary: "傳說", artifact: "神器" });
   // 不改數字的效果（規劃 21.32 第 3 項）：語言（含自己寫的名稱）、傷害抗性、傷害免疫、狀態免疫、檢定優勢、檢定劣勢、黑暗視覺、移動、死亡豁免最低值。
   const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum"]);
-  const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "grants", "hideGrantLine", "summary", "hint", "effects"]);
-  const ITEM_ONLY_KEYS = Object.freeze({ wondrous: ["use", "weight"], base: ["base", "damageType"] });
+  const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "weapon", "armor", "grants", "hideGrantLine",
+    "summary", "hint", "effects"]);
+  const ITEM_ONLY_KEYS = Object.freeze({ wondrous: ["use", "weight"], base: ["base", "damageType"], weapon: ["weapon"], armor: ["armor"] });
   const USER_ITEM_NAME_SUFFIX = "(自訂)";
   // 刪除作品後物品欄那一筆變成便條型自訂物品，描述的上限（inventory.js 的 LIMITS.desc；Inventory 還沒載入時用 200）。
   const ITEM_NOTE_DESC_MAX_FALLBACK = 200;
@@ -11580,8 +11686,7 @@
     if (!isPlainObject(value)) return null;
     const extras = takeExtras(value, ITEM_KEYS, budget);
     if (!extras || !isUserItemId(value.id) || !Object.hasOwn(ITEM_KINDS, value.kind)) return null;
-    const other = value.kind === "wondrous" ? "base" : "wondrous";
-    if (ITEM_ONLY_KEYS[other].some(key => value[key] !== undefined)) return null;
+    if (Object.entries(ITEM_ONLY_KEYS).some(([kind, keys]) => kind !== value.kind && keys.some(key => value[key] !== undefined && !ITEM_ONLY_KEYS[value.kind].includes(key)))) return null;
     const name = cleanItemName(value.name);
     // 「(自訂)」是目錄名稱的結尾（裝備欄位的值），作品名稱不能自己寫。
     if (!name || name.includes(USER_ITEM_NAME_SUFFIX) || !ITEM_RARITIES.includes(value.rarity)) return null;
@@ -11593,7 +11698,15 @@
     }
     if (value.attunement !== undefined && typeof value.attunement !== "boolean") return null;
     if (value.attunement) item.attunement = true;
-    if (value.kind === "wondrous") {
+    if (value.kind === "weapon") {
+      const weapon = normalizeNewWeapon(value.weapon, budget);
+      if (!weapon) return null;
+      item.weapon = weapon;
+    } else if (value.kind === "armor") {
+      const armor = normalizeNewArmor(value.armor, budget);
+      if (!armor) return null;
+      item.armor = armor;
+    } else if (value.kind === "wondrous") {
       if (!Object.hasOwn(ITEM_USES, value.use)) return null;
       item.use = value.use;
       if (value.weight !== undefined) {
@@ -11641,12 +11754,64 @@
     if (item.kind === "wondrous") {
       Object.assign(rule, { category: "wondrous", group: "wearable", use: item.use });
       if (item.weight !== undefined) rule.weight = item.weight;
+    } else if (item.kind === "weapon") {
+      // 新武器：基本款就是它自己（目錄名稱），定義與中文欄位交給 index.html 的武器定義層（getUserWeaponDefinition、getUserWeapons）。
+      const name = itemCatalogName(item);
+      // base.label 是物品詳情副標括號裡的字（「武器（特殊近戰），常見」），不寫目錄名稱。
+      Object.assign(rule, { category: "weapon", base: { fixed: name, label: `${NEW_WEAPON_CATEGORIES[item.weapon.category]}${NEW_WEAPON_KINDS[item.weapon.kind]}` },
+        weapon: newWeaponDefinition(item, name), legacyWeapon: newWeaponLegacy(item, name) });
+      const pounds = poundsOf(item.weapon.weight);
+      if (pounds !== null) rule.weight = pounds;
+    } else if (item.kind === "armor" && item.armor.category === "shield") {
+      // 新盾牌：AC +2、熟練與重量照網站的盾牌（基本款「盾牌」）。
+      Object.assign(rule, { category: "armor", base: { fixed: "盾牌" } });
+    } else if (item.kind === "armor") {
+      const name = itemCatalogName(item);
+      Object.assign(rule, { category: "armor", base: { fixed: name, label: NEW_ARMOR_CATEGORIES[item.armor.category] }, legacyArmor: newArmorLegacy(item, name) });
+      const pounds = poundsOf(item.armor.weight);
+      if (pounds !== null) rule.weight = pounds;
     } else {
       const baseKind = itemBaseKind(item.base);
       Object.assign(rule, { category: baseKind === "weapon" ? "weapon" : "armor", base: { fixed: item.base } });
       if (item.damageType) rule.effects = { damageType: item.damageType };
     }
     return rule;
+  }
+
+  // 新武器的屬性 → { id, …數值 }（同 tools/equipment-content/weapons.js）。
+  const newWeaponProperty = property => typeof property === "string" ? { id: property }
+    : property.thrown ? { id: "thrown", range: property.thrown } : property.versatile ? { id: "versatile", dice: property.versatile }
+      : { id: "ammunition", range: property.ammunition.range, ammo: property.ammunition.ammo };
+  // 新武器 → EQUIPMENT_WEAPON_DEFINITIONS 的一筆（規則判斷讀）。
+  function newWeaponDefinition(item, name) {
+    const weapon = item.weapon;
+    const properties = weapon.properties.map(newWeaponProperty);
+    const find = id => properties.find(property => property.id === id);
+    const definition = { name, category: weapon.category, kind: weapon.kind, damage: { ...weapon.damage }, properties: properties.map(property => property.id), mastery: weapon.mastery || "" };
+    if (find("thrown")) definition.thrownRange = [...find("thrown").range];
+    if (find("ammunition")) definition.ammunition = { range: [...find("ammunition").range], ammo: find("ammunition").ammo };
+    if (find("versatile")) definition.versatileDice = find("versatile").dice;
+    return definition;
+  }
+  // 新武器的屬性文字（「投擲 (射程 20/60)」「兩用 (1d10)」「彈藥 (射程 80/320；箭矢)」），同 tools/equipment-content/weapons.js。
+  function newWeaponPropertyText(property) {
+    const label = NEW_WEAPON_PROPERTIES[property.id];
+    if (property.id === "thrown") return `${label} (射程 ${property.range[0]}/${property.range[1]})`;
+    if (property.id === "versatile") return `${label} (${property.dice})`;
+    if (property.id === "ammunition") return `${label} (射程 ${property.range[0]}/${property.range[1]}；${property.ammo})`;
+    return label;
+  }
+  // 新武器 → 武器清單的一筆（中文欄位：攻擊列、裝備摘要、PDF 讀）。
+  function newWeaponLegacy(item, name) {
+    const texts = item.weapon.properties.map(newWeaponProperty).map(newWeaponPropertyText);
+    return { 名稱: name, 傷害: `${item.weapon.damage.dice} ${NEW_WEAPON_DAMAGE_TYPES[item.weapon.damage.type]}`, 精通: item.weapon.mastery || null,
+      重量: item.weapon.weight || null, 價格: null, 屬性1: texts[0] ?? "--", 屬性2: texts[1] ?? null, 屬性3: texts[2] ?? null, 屬性4: texts[3] ?? null };
+  }
+  // 新護甲 → 護甲清單的一筆（中文欄位同 armors；特殊護甲另帶 dexRule：AC 的敏捷照哪一種算法，character-rules.js 的 getArmorClassFormula）。
+  function newArmorLegacy(item, name) {
+    const armor = item.armor;
+    return { 名稱: name, AC: String(armor.ac), 力量需求: armor.strength ? `力量 ${armor.strength}` : "--", 隱匿懲罰: armor.stealthDisadvantage ? "劣勢" : "--",
+      重量: armor.weight || "--", 價格: "--", 分類: NEW_ARMOR_CATEGORIES[armor.category], ...(armor.category === "special" ? { dexRule: armor.dex } : {}) };
   }
 
   // ── 自訂物品這個效果來源（character-rules.js 的 getActiveEffectSources() 讀）：生效中的自訂物品的 grants ──
@@ -11742,11 +11907,16 @@
   }
   // 總覽與「從自訂內容選」的第二行：「奇物・非常見・需同調」「魔法武器・長劍・非常見」。
   function itemMetaText(item, { weight = false } = {}) {
-    const parts = item.kind === "wondrous" ? [ITEM_KINDS.wondrous] : [itemBaseKind(item.base) === "weapon" ? "魔法武器" : "魔法護甲", item.base];
+    const parts = item.kind === "wondrous" ? [ITEM_KINDS.wondrous]
+      : item.kind === "weapon" ? ["武器", `${NEW_WEAPON_CATEGORIES[item.weapon.category]}${NEW_WEAPON_KINDS[item.weapon.kind]}`]
+        : item.kind === "armor" ? [NEW_ARMOR_CATEGORIES[item.armor.category] === "盾牌" ? "盾牌" : `護甲・${NEW_ARMOR_CATEGORIES[item.armor.category]}`]
+          : [itemBaseKind(item.base) === "weapon" ? "魔法武器" : "魔法護甲", item.base];
     parts.push(itemRarityLabel(item.rarity));
     if (item.attunement) parts.push("需同調");
     if (weight) {
-      const pounds = item.kind === "wondrous" ? item.weight : globalScope.Inventory?.getCatalogItem?.(item.base)?.weight;
+      const pounds = item.kind === "wondrous" ? item.weight : item.kind === "weapon" ? poundsOf(item.weapon.weight)
+        : item.kind === "armor" ? (item.armor.category === "shield" ? globalScope.Inventory?.getCatalogItem?.("盾牌")?.weight : poundsOf(item.armor.weight))
+          : globalScope.Inventory?.getCatalogItem?.(item.base)?.weight;
       if (Number.isFinite(pounds)) parts.push(`${Math.round(pounds * 100) / 100} 磅`);
     }
     return parts.join("・");
@@ -11755,7 +11925,14 @@
   /** 物品欄「從自訂內容選」：[{ id, name, meta, request }]，request 是 Inventory.add() 的一筆（數量另給）。 */
   function getItemPickerEntries() {
     return (state.items || []).map(item => ({ id: item.id, name: item.name, meta: itemMetaText(item, { weight: true }),
-      request: { ...(item.kind === "base" ? { itemId: item.base } : {}), magic: { id: item.id } } }));
+      request: { ...(itemBaseItemId(item) ? { itemId: itemBaseItemId(item) } : {}), magic: { id: item.id } } }));
+  }
+  // 物品欄那一筆的 itemId（基本款）：魔法武器・護甲是基本款品名，新武器、新護甲是自己的目錄名稱（新盾牌是「盾牌」），奇物沒有。
+  function itemBaseItemId(item) {
+    if (item.kind === "base") return item.base;
+    if (item.kind === "armor" && item.armor.category === "shield") return "盾牌";
+    if (item.kind === "weapon" || item.kind === "armor") return itemCatalogName(item);
+    return "";
   }
 
   function createItemId(taken = new Set((state.items || []).map(item => item.id))) {
@@ -11784,6 +11961,10 @@
   let pendingItemRenames = [];
   function commitItem(item, { remove = false, renames = [] } = {}) {
     pendingItemRenames = renames;
+    // 新武器改名：自訂子職能力玩家選的武器精通（__userContentPicks 的 mastery，存武器名稱）一起換（index.html 換職業頁與專長方框的精通下拉）。
+    renames.forEach(([from, to]) => Object.values(subclassPicks).forEach((picks) => {
+      if (Array.isArray(picks?.mastery)) picks.mastery = picks.mastery.map(value => (value === from ? to : value));
+    }));
     let result;
     try {
       result = writeLibrary(current => {
@@ -11838,7 +12019,9 @@
   function convertDeletedItem(item) {
     const inventory = globalScope.Inventory;
     if (!inventory || inventory.isTextOnly?.()) return;
-    const weight = item.kind === "wondrous" ? item.weight : inventory.getCatalogItem?.(item.base)?.weight;
+    const weight = item.kind === "wondrous" ? item.weight : item.kind === "weapon" ? poundsOf(item.weapon.weight) ?? undefined
+      : item.kind === "armor" ? (item.armor.category === "shield" ? inventory.getCatalogItem?.("盾牌")?.weight : poundsOf(item.armor.weight) ?? undefined)
+        : inventory.getCatalogItem?.(item.base)?.weight;
     globalScope.clearUserEquipment?.([itemCatalogName(item)]);
     inventory.entries().filter(entry => entry.magic?.id === item.id).forEach((entry) => {
       inventory.replaceEntry?.(entry.uid, { name: item.name, ...(Number.isFinite(weight) ? { weight } : {}), ...(item.text ? { desc: item.text } : {}) });
@@ -11885,15 +12068,18 @@
     const kindGroup = element("div", "magic-item-segmented user-item-kind__choices");
     kindGroup.setAttribute("role", "group");
     kindGroup.setAttribute("aria-labelledby", kindLabelId);
-    const kindButtons = Object.entries(ITEM_KINDS).map(([value, text]) => {
+    // 新武器・護甲（6b）是一顆按鈕，下面「類型」再選武器或護甲（kind 存 weapon／armor）。
+    const kindButtonOf = value => (value === "weapon" || value === "armor" ? "new" : value);
+    const kindButtons = ITEM_KIND_BUTTONS.map(([value, text]) => {
       const button = element("button", "magic-item-segmented__button", text);
       button.type = "button";
       button.dataset.itemKind = value;
       button.disabled = Boolean(existing);
-      button.addEventListener("click", () => setKind(value));
+      button.addEventListener("click", () => setKind(value === "new" ? newType : value));
       kindGroup.appendChild(button);
       return button;
     });
+    let newType = kind === "armor" ? "armor" : "weapon";
     const kindNote = element("p", "user-content-note");
     kindField.append(kindHead, kindGroup, kindNote, element("p", "user-content-note", existing ? "建立後無法變更種類。" : "儲存後無法變更種類。"));
     content.appendChild(kindField);
@@ -11973,6 +12159,142 @@
     fields.base.addEventListener("change", syncBase);
     syncBase();
 
+    // ── 新武器・護甲（6b）：類型、武器或護甲的欄位（全部從固定清單選，規劃 21.32 第 4、5 項） ──
+    const segmented = (id, entries, value, label, onPick) => {
+      const group = element("div", "magic-item-segmented user-item-segmented");
+      group.id = id;
+      group.setAttribute("role", "group");
+      group.setAttribute("aria-label", label);
+      const buttons = entries.map(([optionValue, text]) => {
+        const button = element("button", "magic-item-segmented__button", text);
+        button.type = "button";
+        button.dataset.value = optionValue;
+        button.addEventListener("click", () => { set(optionValue); onPick?.(optionValue); });
+        group.appendChild(button);
+        return button;
+      });
+      let current = value;
+      const set = (next) => {
+        current = next;
+        buttons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.value === current)));
+      };
+      set(value);
+      return { group, buttons, get value() { return current; }, set };
+    };
+    const typeBox = element("fieldset", "user-content-box user-content-compact user-item-new-type");
+    typeBox.appendChild(element("legend", "", "類型"));
+    const typeControl = segmented("user-item-new-type", [["weapon", "武器"], ["armor", "護甲"]], newType, "類型", value => setKind(value));
+    typeControl.buttons.forEach((button) => { button.disabled = Boolean(existing); });
+    typeBox.appendChild(typeControl.group);
+    content.appendChild(typeBox);
+
+    const weapon0 = draft.weapon || { category: "martial", kind: "melee", damage: { dice: "1d8", type: "slashing" }, properties: [] };
+    const propertyOf = id => weapon0.properties.find(property => (typeof property === "string" ? property : Object.keys(property)[0]) === id);
+    const weaponBox = element("fieldset", "user-content-box user-content-compact user-item-weapon");
+    weaponBox.appendChild(element("legend", "", "武器"));
+    const weaponCategory = segmented("user-item-weapon-category", Object.entries(NEW_WEAPON_CATEGORIES), weapon0.category, "分類", () => syncNew());
+    const specialWeaponNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊武器需要熟練才能裝備。目前角色沒有這項熟練，可由自訂專長給予。");
+    const attackName = "user-item-weapon-kind";
+    const attackChoices = Object.entries(NEW_WEAPON_KINDS).map(([value, text]) => choice("radio", { name: attackName, id: `${attackName}-${value}`, value, checked: weapon0.kind === value, text }));
+    const attackWrap = element("div", "user-content-ticks");
+    attackWrap.append(...attackChoices.map(item => item.row));
+    fields.weaponDice = selectInput("user-item-weapon-dice", NEW_WEAPON_DICE.map(dice => [dice, dice]), weapon0.damage.dice);
+    fields.weaponDice.setAttribute("aria-label", "傷害骰");
+    fields.weaponDamageType = selectInput("user-item-weapon-damage-type", Object.entries(NEW_WEAPON_DAMAGE_TYPES), weapon0.damage.type);
+    fields.weaponDamageType.setAttribute("aria-label", "傷害類型");
+    const propertyChecks = Object.entries(NEW_WEAPON_PROPERTIES).map(([id, text]) => compactCheck(`user-item-weapon-property-${id}`, id, Boolean(propertyOf(id)), text));
+    const propertyWrap = element("div", "user-content-ticks user-item-properties");
+    propertyWrap.append(...propertyChecks.map(check => check.label));
+    const rangedNote = element("p", "user-content-note", "遠程武器需勾選「投擲」或「彈藥」。攻擊時使用物品欄中已裝備的彈藥。");
+    fields.weaponMastery = selectInput("user-item-weapon-mastery", [["", "（沒有）"], ...NEW_WEAPON_MASTERIES.map(mastery => [mastery, mastery])], weapon0.mastery || "");
+    fields.weaponMastery.setAttribute("aria-label", "精通");
+    fields.weaponWeight = selectInput("user-item-weapon-weight", [["", "（未列）"], ...NEW_WEAPON_WEIGHTS.map(weight => [weight, weight])], weapon0.weight || "");
+    fields.weaponWeight.setAttribute("aria-label", "重量");
+    const attuneWeapon = choice("checkbox", { id: "user-item-attune-weapon", checked: draft.attunement === true && draft.kind === "weapon", text: "需要同調" });
+    const propertyLine = compactLine("屬性", propertyWrap);
+    // 屬性的錯誤（遠程沒有投擲或彈藥、超過 4 種）寫在屬性那一行下面（訊息掛在第一個勾選框上）。
+    propertyLine.body.appendChild(attachFieldMessage(propertyChecks[0].input));
+    weaponBox.append(compactLine("分類", weaponCategory.group).line, specialWeaponNote, compactLine("攻擊方式", attackWrap).line,
+      compactLine("傷害", fields.weaponDice, fields.weaponDamageType).line, propertyLine.line, rangedNote,
+      compactLine("精通", fields.weaponMastery).line, compactLine("重量", fields.weaponWeight).line, compactLine("同調", attuneWeapon.row).line);
+    const thrown0 = propertyOf("thrown")?.thrown || NEW_WEAPON_THROWN[0];
+    const ammo0 = propertyOf("ammunition")?.ammunition || { range: [80, 320], ammo: "箭矢" };
+    const rangeValue = range => `${range[0]}/${range[1]}`;
+    fields.thrownRange = selectInput("user-item-weapon-thrown", NEW_WEAPON_THROWN.map(range => [rangeValue(range), `${rangeValue(range)} 呎`]), rangeValue(thrown0));
+    fields.thrownRange.setAttribute("aria-label", "投擲射程");
+    fields.ammoRange = selectInput("user-item-weapon-ammo-range", NEW_WEAPON_AMMO_RANGES.map(range => [rangeValue(range), `${rangeValue(range)} 呎`]), rangeValue(ammo0.range));
+    fields.ammoRange.setAttribute("aria-label", "射程");
+    fields.ammoType = selectInput("user-item-weapon-ammo", NEW_WEAPON_AMMO.map(ammo => [ammo, ammo]), ammo0.ammo);
+    fields.ammoType.setAttribute("aria-label", "彈藥");
+    fields.versatileDice = selectInput("user-item-weapon-versatile", NEW_WEAPON_VERSATILE.map(dice => [dice, dice]), propertyOf("versatile")?.versatile || "1d10");
+    fields.versatileDice.setAttribute("aria-label", "雙手傷害");
+    const propertySetBox = element("fieldset", "user-content-box user-content-compact user-item-weapon-settings");
+    propertySetBox.appendChild(element("legend", "", "屬性設定"));
+    const thrownLine = compactLine("投擲射程", fields.thrownRange);
+    const ammoLine = compactLine("射程與彈藥", fields.ammoRange, fields.ammoType);
+    const versatileLine = compactLine("雙手傷害", fields.versatileDice);
+    propertySetBox.append(thrownLine.line, ammoLine.line, versatileLine.line);
+    content.append(weaponBox, propertySetBox);
+
+    const armor0 = draft.armor || { category: "light", ac: 11 };
+    const armorBox = element("fieldset", "user-content-box user-content-compact user-item-armor");
+    armorBox.appendChild(element("legend", "", "護甲"));
+    const armorCategory = segmented("user-item-armor-category", Object.entries(NEW_ARMOR_CATEGORIES), armor0.category, "分類", () => syncNew());
+    const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊護甲需要受過訓練才能穿。目前角色沒有這項訓練，可由自訂專長給予。");
+    fields.armorAc = selectInput("user-item-armor-ac", NEW_ARMOR_AC.map(ac => [String(ac), String(ac)]), String(armor0.ac || 11));
+    fields.armorAc.setAttribute("aria-label", "AC");
+    const acDexText = element("span", "user-content-choice-text");
+    fields.armorDex = selectInput("user-item-armor-dex", Object.entries(NEW_ARMOR_DEX), armor0.dex || "full");
+    fields.armorDex.setAttribute("aria-label", "敏捷");
+    fields.armorStrength = selectInput("user-item-armor-strength", [["", "（沒有）"], ...NEW_ARMOR_STRENGTH.map(value => [String(value), `力量 ${value}`])], armor0.strength ? String(armor0.strength) : "");
+    fields.armorStrength.setAttribute("aria-label", "力量需求");
+    const stealthCheck = choice("checkbox", { id: "user-item-armor-stealth", checked: armor0.stealthDisadvantage === true, text: "隱匿檢定有劣勢" });
+    fields.armorWeight = selectInput("user-item-armor-weight", [["", "（未列）"], ...NEW_ARMOR_WEIGHTS.map(weight => [weight, weight])], armor0.weight || "");
+    fields.armorWeight.setAttribute("aria-label", "重量");
+    const attuneArmor = choice("checkbox", { id: "user-item-attune-armor", checked: draft.attunement === true && draft.kind === "armor", text: "需要同調" });
+    const acLine = compactLine("AC", fields.armorAc, acDexText);
+    const dexLine = compactLine("敏捷", fields.armorDex);
+    const armorNote = element("p", "user-content-note", "AC 加上的敏捷調整值依分類：輕甲全加，中甲最多 +2，重甲不加。盾牌固定 +2。");
+    const shieldNote = element("p", "user-content-note", "盾牌固定 AC +2，熟練與重量照網站的盾牌。");
+    const strengthLine = compactLine("力量需求", fields.armorStrength);
+    const stealthLine = compactLine("隱匿", stealthCheck.row);
+    const armorWeightLine = compactLine("重量", fields.armorWeight);
+    armorBox.append(compactLine("分類", armorCategory.group).line, specialArmorNote, acLine.line, dexLine.line, armorNote, shieldNote, strengthLine.line, stealthLine.line,
+      armorWeightLine.line, compactLine("同調", attuneArmor.row).line);
+    content.appendChild(armorBox);
+
+    // 目前角色有沒有特殊武器熟練、特殊護甲訓練（分類「特殊」或指定這一件；只是提示，照樣可以儲存，規劃 22.3）。
+    const hasSpecialWeaponProficiency = () => {
+      const summary = globalScope.getActiveEffectSummary?.();
+      return Boolean(summary?.weaponCategories?.includes("special") || (existing && summary?.weaponItems?.includes(existing.id)));
+    };
+    const hasSpecialArmorTraining = () => {
+      const summary = globalScope.getActiveEffectSummary?.();
+      return Boolean(summary?.armor?.includes("special") || (existing && summary?.armorItems?.includes(existing.id)));
+    };
+    function syncNew() {
+      const isNew = kind === "weapon" || kind === "armor";
+      typeBox.hidden = !isNew;
+      weaponBox.hidden = kind !== "weapon";
+      armorBox.hidden = kind !== "armor";
+      const checked = new Set(propertyChecks.filter(check => check.input.checked).map(check => check.input.value));
+      propertySetBox.hidden = kind !== "weapon" || !["thrown", "ammunition", "versatile"].some(id => checked.has(id));
+      thrownLine.line.hidden = !checked.has("thrown");
+      ammoLine.line.hidden = !checked.has("ammunition");
+      versatileLine.line.hidden = !checked.has("versatile");
+      rangedNote.hidden = attackChoices.find(item => item.input.checked)?.input.value !== "ranged";
+      specialWeaponNote.hidden = weaponCategory.value !== "special" || hasSpecialWeaponProficiency();
+      const armorKind = armorCategory.value;
+      const shield = armorKind === "shield";
+      [acLine.line, strengthLine.line, stealthLine.line, armorWeightLine.line, armorNote].forEach((node) => { node.hidden = shield; });
+      shieldNote.hidden = !shield;
+      dexLine.line.hidden = armorKind !== "special";
+      acDexText.textContent = armorKind === "special" ? "＋ 敏捷調整值（照下面的「敏捷」）"
+        : ({ light: "＋ 敏捷調整值", medium: "＋ 敏捷調整值（最多 +2）", heavy: "（不加敏捷）" })[armorKind] || "";
+      specialArmorNote.hidden = armorKind !== "special" || hasSpecialArmorTraining();
+    }
+    [weaponBox, armorBox].forEach(box => box.addEventListener("change", syncNew));
+
     fields.text = textInput("user-item-text", draft.text || "", ITEM_LIMITS.text, { multiline: true });
     const textCounter = counter(fields.text, () => ITEM_LIMITS.text);
     const textField = labeled("說明", fields.text, textCounter.output);
@@ -11991,15 +12313,20 @@
     function setKind(value) {
       if (existing || !Object.hasOwn(ITEM_KINDS, value)) return;
       kind = value;
-      kindButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.itemKind === kind)));
-      kindNote.textContent = ITEM_KIND_NOTES[kind];
+      if (kind === "weapon" || kind === "armor") {
+        newType = kind;
+        typeControl.set(kind);
+      }
+      syncKind();
+    }
+    function syncKind() {
+      kindButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.itemKind === kindButtonOf(kind))));
+      kindNote.textContent = ITEM_KIND_NOTES[kindButtonOf(kind)];
       useBox.hidden = kind !== "wondrous";
       baseBox.hidden = kind !== "base";
+      syncNew();
     }
-    kindButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.itemKind === kind)));
-    kindNote.textContent = ITEM_KIND_NOTES[kind];
-    useBox.hidden = kind !== "wondrous";
-    baseBox.hidden = kind !== "base";
+    syncKind();
 
     if (existing) {
       const removeButton = element("button", "user-content-delete", "刪除這個物品");
@@ -12087,6 +12414,29 @@
           if (!Number.isFinite(weight) || weight < 0 || weight > ITEM_LIMITS.weight) flag(`重量請填 0～${ITEM_LIMITS.weight} 磅。`, fields.weight);
           else item.weight = Math.round(weight * 1000) / 1000;
         } else if (fields.weight.validity?.badInput) flag(`重量請填 0～${ITEM_LIMITS.weight} 磅。`, fields.weight);
+      } else if (kind === "weapon") {
+        const checked = propertyChecks.filter(check => check.input.checked).map(check => check.input.value);
+        const range = text => text.split("/").map(Number);
+        const properties = checked.map(id => id === "thrown" ? { thrown: range(fields.thrownRange.value) }
+          : id === "versatile" ? { versatile: fields.versatileDice.value }
+            : id === "ammunition" ? { ammunition: { range: range(fields.ammoRange.value), ammo: fields.ammoType.value } } : id);
+        const attack = attackChoices.find(entry => entry.input.checked)?.input.value || "melee";
+        const firstCheck = propertyChecks[0].input;
+        if (checked.length > NEW_WEAPON_PROPERTY_MAX) flag(`屬性最多勾選 ${NEW_WEAPON_PROPERTY_MAX} 種。`, firstCheck);
+        else if (attack === "ranged" && !checked.includes("thrown") && !checked.includes("ammunition")) flag("遠程武器需勾選「投擲」或「彈藥」。", firstCheck);
+        else if (attack === "melee" && checked.includes("ammunition")) flag("近戰武器不能勾選「彈藥」。", firstCheck);
+        else if (checked.includes("versatile") && checked.includes("twoHanded")) flag("「兩用」和「雙手」只能勾選一種。", firstCheck);
+        item.weapon = { ...extrasOf(existing?.weapon, ["category", "kind", "damage", "properties", "mastery", "weight"]), category: weaponCategory.value, kind: attack,
+          damage: { dice: fields.weaponDice.value, type: fields.weaponDamageType.value }, properties,
+          ...(fields.weaponMastery.value ? { mastery: fields.weaponMastery.value } : {}), ...(fields.weaponWeight.value ? { weight: fields.weaponWeight.value } : {}) };
+        if (attuneWeapon.input.checked) item.attunement = true;
+      } else if (kind === "armor") {
+        const category = armorCategory.value;
+        item.armor = category === "shield" ? { category } : { ...extrasOf(existing?.armor, ["category", "ac", "dex", "strength", "stealthDisadvantage", "weight"]), category,
+          ac: Number(fields.armorAc.value), ...(category === "special" ? { dex: fields.armorDex.value } : {}),
+          ...(fields.armorStrength.value ? { strength: Number(fields.armorStrength.value) } : {}), ...(stealthCheck.input.checked ? { stealthDisadvantage: true } : {}),
+          ...(fields.armorWeight.value ? { weight: fields.armorWeight.value } : {}) };
+        if (attuneArmor.input.checked) item.attunement = true;
       } else {
         item.base = fields.base.value;
         if (itemBaseKind(item.base) === "weapon" && fields.damageType.value) item.damageType = fields.damageType.value;

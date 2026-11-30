@@ -78,12 +78,16 @@
     return Array.isArray(value) ? value : [];
   }
 
+  // 自訂物品的新武器、新護甲（6b）：物品欄那一筆的 itemId 是自己的目錄名稱，裝備種類由魔法物品目錄的使用者物品層提供。
+  const userWeapons = () => globalScope.MagicItemCatalog?.getUserWeapons?.() || [];
+  const userArmors = () => globalScope.MagicItemCatalog?.getUserArmors?.() || [];
+
   function staticKinds() {
-    const weapons = new Set(["weapons_simple_melee", "weapons_simple_ranged", "weapons_martial_melee", "weapons_martial_ranged"]
-      .flatMap(key => getList(key).map(item => item.名稱)));
+    const weapons = new Set([...["weapons_simple_melee", "weapons_simple_ranged", "weapons_martial_melee", "weapons_martial_ranged"]
+      .flatMap(key => getList(key).map(item => item.名稱)), ...userWeapons().map(item => item.名稱)]);
     return {
       weapons,
-      armors: new Set(getList("armors").map(item => item.名稱)),
+      armors: new Set([...getList("armors"), ...userArmors()].map(item => item.名稱)),
       shields: new Set(getList("shield").map(item => item.名稱)),
       containers: new Set(globalScope.EQUIPMENT_CONTAINER_ITEMS || []),
       wieldedAs: globalScope.EQUIPMENT_WIELDED_AS || {},
@@ -152,8 +156,8 @@
 
   /** 武器使用的彈藥種類：武器屬性「彈藥 (射程 80/320；箭矢)」的最後一詞；不用彈藥或找不到武器時回傳空字串。 */
   function getWeaponAmmunition(weaponName) {
-    const weapon = ["weapons_simple_melee", "weapons_simple_ranged", "weapons_martial_melee", "weapons_martial_ranged"]
-      .flatMap(getList).find(item => item.名稱 === weaponName);
+    const weapon = [...["weapons_simple_melee", "weapons_simple_ranged", "weapons_martial_melee", "weapons_martial_ranged"].flatMap(getList), ...userWeapons()]
+      .find(item => item.名稱 === weaponName);
     if (!weapon) return "";
     for (const index of [1, 2, 3, 4]) {
       const match = String(weapon[`屬性${index}`] ?? "").trim().match(/^彈藥\s*[（(][^）)]*[；;]\s*([^）)；;]+?)\s*[）)]$/u);
@@ -311,6 +315,8 @@
     const attuned = new Set();
     list.forEach((entry) => {
       const rule = magicRule(entry);
+      // 自訂物品（內容庫）的固定基本款：新武器、新護甲的基本款是自己的目錄名稱，改名後換成新的（6b）。
+      if (rule?.source === "user" && rule.base?.fixed && entry.itemId !== rule.base.fixed) entry.itemId = rule.base.fixed;
       repairCharges(entry, rule);
       if (entry.worn && rule && !globalScope.MagicItemCatalog.isWearable(rule.id)) delete entry.worn;
       if (!entry.attuned) return;
@@ -954,6 +960,15 @@
     return commit(next, "replace");
   }
 
+  /** 內容庫的自訂物品換掉之後（改名）：物品欄裡新武器、新護甲的基本款換成目錄的目前名稱；有改才 commit。 */
+  function repairUserItems() {
+    const next = entries.map(copyEntry);
+    const before = JSON.stringify(next.map(entry => entry.itemId || ""));
+    repairMagicState(next);
+    if (JSON.stringify(next.map(entry => entry.itemId || "")) === before) return false;
+    return commit(next, "catalog");
+  }
+
   function remove(uid, { keepContents = true } = {}) {
     const target = entries.find(entry => entry.uid === uid);
     if (!target) return false;
@@ -1579,6 +1594,7 @@
     getMagicSelection,
     isCustom: isCustomEntry,
     isUserItem: isUserItemEntry,
+    repairUserItems,
     replaceEntry,
     isContainer: entry => isContainerEntry(entry),
     getMagicContainer: entry => {
