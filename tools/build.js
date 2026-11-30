@@ -10,7 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ContentError } = require("./content/errors");
-const { useSpellContent, useMonsterContent, useBestiaryContent, useEquipmentContent } = require("./content/site-sources");
+const { useSpellContent, useBestiaryContent, useEquipmentContent } = require("./content/site-sources");
 const { loadEquipment } = require("./equipment-content/load");
 const { checkEquipmentIdBaseline } = require("./equipment-content/id-baseline");
 const { writeEquipmentData } = require("./equipment-content/site-data");
@@ -113,15 +113,14 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   // 裝備與工具最先載入：魔法物品的基本款、職業與背景的工具與套組，都讀取建置中的裝備內容（不讀舊的產生檔）。
   const equipment = loadEquipment();
   useEquipmentContent(equipment.sources);
-  // 怪物先載入：職業頁的 [[野獸名]] 提示框與「查看其他動物」清單讀取建置中的怪物內容（不讀舊的產生檔）。
+  // 舊格式的怪物內容（只剩異界坐騎，法術頁的資料卡）。
   const monsters = loadMonsters();
-  useMonsterContent(monsters);
   // 法術先載入：種族檢查與產生資料時讀取的法術目錄，用建置中的法術內容（不讀舊的產生檔）。
   const spells = loadSpells();
   useSpellContent(renderSpellSources(spells).source);
-  // 怪物資料庫（content/srd/bestiary）：檢查法術 ID、裝備品名與舊 91 隻的中文名、條目 ID，放在法術與怪物之後。
-  const bestiary = loadBestiary({ oldMonsters: monsters });
-  // 職業頁「查看其他動物」（荒野形態清單）讀取建置中的怪物資料庫。
+  // 怪物資料庫（content/srd/bestiary）：檢查法術 ID、裝備品名，放在法術之後。
+  const bestiary = loadBestiary();
+  // 職業頁的 [[野獸名]] 提示框與「查看其他動物」（荒野形態清單）讀取建置中的怪物資料庫（不讀舊的產生檔）。
   useBestiaryContent(bestiary);
   // 魔法物品檢查傷害類型時讀取法術目錄，放在法術之後。
   const magicItems = loadMagicItems();

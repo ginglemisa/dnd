@@ -23,30 +23,14 @@ function loadRuleTipData() {
   return ruleTipData;
 }
 
-// 怪物內容（content/srd/monsters）：建置先載入怪物內容檔，再以 useMonsterContent 指定（key → 中文名），不讀舊的產生檔。
-// 建置以外的呼叫（例如回歸測試直接產生職業頁）沒有指定時，自行讀取內容檔。
-let monsterNames = null;
-function useMonsterContent(monsters) {
-  monsterNames = new Map([...monsters.values()].map(monster => [monster.id, monster.name]));
-  tipTables = null;
-}
-function loadMonsterNames() {
-  if (!monsterNames) useMonsterContent(require("../monster-content/load").loadMonsters());
-  return monsterNames;
-}
-
 // [[名稱]] 的查表來源：技能／規則用 rule-tips.js 的 skills_example_uses（含別名），狀態用 condition.js 公開的 DND_CONDITIONS，
-// 野獸／怪物用怪物內容檔的中文名（name）。
+// 野獸／怪物用怪物資料庫（content/srd/bestiary）的中文名（name；資料庫保證不重複）。
 let tipTables = null;
 function loadTipTables() {
   if (tipTables) return tipTables;
   const { skills_example_uses: skills, SKILL_NAME_ALIASES: aliases } = loadRuleTipData();
   const conditions = new Map(runSiteScript("condition.js").globals.DND_CONDITIONS.map(condition => [condition.zh, condition.key]));
-  const beasts = new Map();
-  for (const [key, name] of loadMonsterNames()) {
-    if (beasts.has(name)) throw new Error(`怪物內容檔的中文名「${name}」重複`);
-    beasts.set(name, key);
-  }
+  const beasts = new Map(loadBestiaryRows().map(row => [row.name, row.id]));
   tipTables = { skills: new Set([...Object.keys(skills), ...Object.keys(aliases)]), conditions, beasts };
   return tipTables;
 }
@@ -56,6 +40,7 @@ function loadTipTables() {
 let bestiaryRows = null;
 function useBestiaryContent(bestiary) {
   bestiaryRows = bestiary.rows;
+  tipTables = null;
 }
 function loadBestiaryRows() {
   if (!bestiaryRows) useBestiaryContent(require("../bestiary/load").loadBestiary());
@@ -220,4 +205,4 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
+module.exports = { ROOT, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };

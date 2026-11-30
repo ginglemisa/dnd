@@ -1535,7 +1535,8 @@ async function verifyFamiliarReferences(browser, url) {
   await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  const reference = page.locator('.app-dialog[data-variant="spell-readonly"]').filter({ hasText: "獵鷹 (Hawk)" });
+  // 魔寵資料卡（怪物資料庫的卡，標題「獵鷹 Hawk」）。
+  const reference = page.locator('.app-dialog[data-variant="spell-readonly"]').filter({ has: page.locator('.beast-card[data-beast="hawk"]') });
   const isOnTop = locator => locator.evaluate(el => {
     const rect = el.getBoundingClientRect();
     const x = Math.min(innerWidth - 1, rect.left + rect.width / 2);

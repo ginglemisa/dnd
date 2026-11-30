@@ -16,7 +16,7 @@
 | 公開背景 | `content/srd/backgrounds/<背景 ID>.yaml` |
 | 公開種族 | `content/srd/races/<種族 ID>.yaml` |
 | 公開法術 | `content/srd/spells/<法術 ID>.yaml` |
-| 公開怪物（野獸、召喚物） | `content/srd/monsters/<key>.yaml` |
+| 舊格式怪物（只剩異界坐騎，5d 退役） | `content/srd/monsters/<key>.yaml` |
 | 怪物資料庫（SRD 5.2.1 全部怪物，新格式） | `content/srd/bestiary/<id>.yaml`、`content/srd/bestiary/_shared.yaml` |
 | 公開魔法物品（一件一檔） | `content/srd/magic-items/<id>.yaml` |
 | 裝備與工具（七個固定檔名） | `content/srd/equipment/weapons.yaml` 等，見「裝備與工具」 |
@@ -705,7 +705,9 @@ referenceEn:
 
 ## 怪物
 
-每個怪物一個檔：`content/srd/monsters/<key>.yaml`，格式定義是 `content/schema/monster.schema.json`。收錄德魯伊荒野形態清單的野獸、CR 2 以上的 SRD 野獸（只供查閱，之後給私人內容的子職用）、獲得魔寵／尋獲坐騎的召喚物與魔寵（小魔鬼、偽龍等）。做法比照法術：上半部是只寫一次的結構化數值；下半部是文字區塊：
+> **已退役（5d，2026-11-30）**：野獸、魔寵與其他召喚物都改讀下一節的「怪物資料庫」（德魯伊荒野形態、職業頁浮層、法術頁的野獸按鈕），這裡原本的 90 隻已刪掉，只剩召喚坐騎法術的異界坐騎（資料庫沒有它，數值隨法術環階變化）。異界坐騎搬家或拿掉後，這一節、`content/schema/monster.schema.json`、`tools/monster-content/` 與 `monster-id-baseline.json` 整個刪掉。新的生物一律寫進怪物資料庫。以下是舊格式的說明，供異界坐騎參考。
+
+每個怪物一個檔：`content/srd/monsters/<key>.yaml`，格式定義是 `content/schema/monster.schema.json`。原本收錄德魯伊荒野形態清單的野獸、CR 2 以上的 SRD 野獸、獲得魔寵／尋獲坐騎的召喚物與魔寵（小魔鬼、偽龍等）。做法比照法術：上半部是只寫一次的結構化數值；下半部是文字區塊：
 
 - `site`：網站版，只寫特性與動作各自的說明、用途短說明（`summary`）、語言與裝備。資料卡的數值行（AC、HP、速度、屬性、豁免、技能、感官、攻擊檢定與傷害）由頂層數值產生，不手寫。網站版不顯示 XP、熟練加值、陣營、先攻，沒有語言時不顯示語言。跑團荒野形態也直接用這些文字：變形視窗的形態卡片顯示 `summary`，行動頁的野獸攻擊卡與特性小卡顯示各動作的 `text` 與各特性。
 - `srd`：SRD 5.2.1 繁中直譯，野獸資料卡的「SRD 版」（唯讀，頁尾註明譯自 SRD 5.2.1）。特性與動作的名稱沿用網站版。
@@ -797,7 +799,7 @@ en:
 
 ## 怪物資料庫
 
-SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入）用新格式重做：`content/srd/bestiary/<id>.yaml` 一隻一檔，格式定義是 `content/schema/bestiary.schema.json`。和上面的「怪物」並存（舊的那份只剩召喚坐騎法術用的異界坐騎時另見該節）。德魯伊荒野形態讀這裡的野獸：
+SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入）用新格式重做：`content/srd/bestiary/<id>.yaml` 一隻一檔，格式定義是 `content/schema/bestiary.schema.json`。舊格式的「怪物」只剩異界坐騎（見上一節）；德魯伊荒野形態、職業頁的野獸浮層（`[[名稱]]` 查這裡的中文名）與法術頁的野獸按鈕都讀這裡。德魯伊荒野形態：
 
 - 可選清單：類型為野獸、不是集群、CR 1 以下（`character-rules.js` 的 `isDruidWildShapeCandidate()`／`getDruidBeastForms()`），跑團與職業頁「查看其他動物」同一個判斷；其他野獸（集群除外）在職業頁第二層收合「其他野獸（只供查閱）」依 CR 列出並註明無法變形，跑團模式不顯示。
 - 跑團數值由 `BestiaryCatalog.getTabletopView()` 從結構算出（命中、傷害、條件傷害、充能與每日次數、速度、感官、技能、豁免）；寫在句子裡的骰子記號（`{dice:骰式 類型}`，例如衝鋒的額外或替代傷害、吞下的持續傷害）在攻擊條目的 `text`／`hitText` 裡當成條件傷害、其他條目的 `text` 裡當成傷害按鈕，所以這類骰子一定要用記號寫。

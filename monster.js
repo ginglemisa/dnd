@@ -1,6 +1,8 @@
 // monster.js
-// 共用怪物/野獸資料（BeastCatalog）與野獸資料卡的 HTML（renderBeastPopupHtml）；資料來自 content/srd/monsters 的怪物內容檔，
-// 由 npm run build 產生 monster-content.generated.js（monsterRules、monsterText、monsterLabels）。提示框浮層與技能／規則說明在 rule-tips.js。
+// 舊格式的怪物資料（BeastCatalog）與資料卡（createBeastCard、renderBeastPopupHtml）；資料來自 content/srd/monsters 的怪物內容檔，
+// 由 npm run build 產生 monster-content.generated.js（monsterRules、monsterText、monsterLabels）。
+// 5d（2026-11-30）起野獸與其他怪物都改讀怪物資料庫（bestiary.js），這裡只剩召喚坐騎法術的異界坐騎（sheet-spells.js 的 openBeastReference）；
+// 異界坐騎搬家或拿掉後整個檔案刪掉。
 
 // 網站版資料卡的顯示文字（name、size_type、ac、hp、speed、ability、savingThrows、senses、skills、traits、attacks），建置由數值產生。
 const BEAST_STATS = Object.freeze(Object.fromEntries(Object.entries(monsterText).map(([key, text]) => [key, Object.freeze({ ...text.statBlock })])));

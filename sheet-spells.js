@@ -660,7 +660,7 @@ function appendSpellDescContent(container, raw, appendText = (target, text) => t
   return container;
 }
 
-// 「網站版｜SRD 版」切換：法術詳情（法術頁、法術書、跑團與搜尋）與野獸資料卡（monster.js 的 createBeastCard）共用。
+// 「網站版｜SRD 版」切換：法術詳情（法術頁、法術書、跑團與搜尋）與異界坐騎的資料卡（monster.js 的 createBeastCard）共用。
 // renderSite(container) 畫出網站版（各處原本的內容），每次開啟都先顯示網站版；SRD 版唯讀、沒有擲骰按鈕，
 // 第一次切換時才以 loadSrd() 載入譯文（回傳 { header?, html }，沒有時為 null，載入失敗時 reject）。
 // loadSrd 為 null 時只畫網站版；renderSite 為 null（只供查閱的法術）時只顯示 SRD 版。onChange(version) 在切換後呼叫。
@@ -787,8 +787,11 @@ const SPELL_BEAST_REFERENCES = Object.freeze({
 });
 
 // 野獸資料以疊加的 AppDialog 顯示，在任何對話框或視窗裡都能操作，關閉後回到原本的畫面。
+// 資料卡來自怪物資料庫（bestiary-viewer.js 的 createCardElement，只有 SRD 版）；異界坐騎不在資料庫，暫時照舊用 monster.js 的舊卡。
 function openBeastReference(beastKey, trigger, title = trigger?.textContent || "") {
-  const card = window.BeastCatalog?.getStatBlock?.(beastKey) && typeof window.createBeastCard === "function" ? window.createBeastCard(beastKey) : null;
+  const card = window.BestiaryCatalog?.has?.(beastKey)
+    ? window.BestiaryViewer?.createCardElement?.(beastKey) || null
+    : window.BeastCatalog?.getStatBlock?.(beastKey) && typeof window.createBeastCard === "function" ? window.createBeastCard(beastKey) : null;
   if (!card || !window.AppDialog) return null;
   const content = document.createElement("div");
   content.className = "spell-readonly-beast";

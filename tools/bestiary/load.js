@@ -139,26 +139,19 @@ function checkCreature(creature, where, context, errors) {
   checkTexts(creature, where, errors);
 }
 
-// 中文名：彼此不重複；和現有 91 隻同 id 的必須同名、舊的條目 ID 都要在；不得和自訂內容的數值名稱（{熟練}、{力量DC}…）相撞。
-function checkNames(creatures, oldMonsters, errors) {
+// 中文名：彼此不重複；不得和自訂內容的數值名稱（{熟練}、{力量DC}…）相撞。
+// （舊的 91 隻退役前，這裡也檢查同 id 同名、條目 ID 沿用；ID 現在由 bestiary-id-baseline.json 把關。）
+function checkNames(creatures, errors) {
   const owners = new Map();
   for (const creature of creatures) {
     if (owners.has(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」與 ${owners.get(creature.name)} 重複`);
     owners.set(creature.name, creature.id);
     if (isUserTextName(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」和自訂內容說明的數值名稱相同（{${creature.name}}），請換一個`);
-    const old = oldMonsters.get(creature.id);
-    if (!old) continue;
-    if (old.name !== creature.name) errors.push(`${creature.file}：和現有 91 隻的 ${old.file} 同 id，中文名必須相同（現有「${old.name}」；要改時兩邊一起改）`);
-    const entries = new Map(creatureEntries(creature).map(({ entry }) => [entry.id, entry]));
-    old.actions.filter(action => !entries.has(action.id)).forEach(action => errors.push(`${creature.file}：和現有 91 隻同 id，條目 ID 要沿用 ${old.file} 的「${action.id}」`));
-  }
-  for (const [id, old] of oldMonsters) {
-    if (owners.has(old.name) && owners.get(old.name) !== id) errors.push(`content/srd/bestiary/${owners.get(old.name)}.yaml：中文名「${old.name}」和現有 91 隻的 ${old.file}（${id}）相同，但 id 不同`);
   }
 }
 
 // 回傳 { creatures: Map（id → 內容，依 id 排序）, shared, rows（清單列）, labels, warnings }。
-function loadBestiary({ oldMonsters = require("../monster-content/load").loadMonsters() } = {}) {
+function loadBestiary() {
   const errors = [];
   const warnings = [];
   const validators = createSchemaValidators(["bestiary", "bestiary#/definitions/shared"]);
@@ -201,7 +194,7 @@ function loadBestiary({ oldMonsters = require("../monster-content/load").loadMon
     checkCreature(data, where, context, errors);
     creatures.push({ ...data, file: where });
   }
-  checkNames(creatures, oldMonsters, errors);
+  checkNames(creatures, errors);
   creatures.sort((a, b) => (a.id < b.id ? -1 : 1));
 
   // 用網站的產生器把每隻都畫一次：不認得的名稱、指不到的條目或生物、沒代入的記號都算錯。

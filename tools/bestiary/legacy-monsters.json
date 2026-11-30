@@ -1,0 +1,3290 @@
+[
+ {
+  "id": "allosaurus",
+  "name": "異特龍",
+  "nameEn": "Allosaurus",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "爪擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Claws"
+    }
+   ]
+  }
+ },
+ {
+  "id": "ankylosaurus",
+  "name": "甲龍",
+  "nameEn": "Ankylosaurus",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "尾擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Tail"
+    }
+   ]
+  }
+ },
+ {
+  "id": "ape",
+  "name": "猿猴",
+  "nameEn": "Ape",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "拳擊"
+    },
+    {
+     "name": "石塊（充能6）"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Fist"
+    },
+    {
+     "name": "Rock (Recharge 6)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "archelon",
+  "name": "古巨龜",
+  "nameEn": "Archelon",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "兩棲"
+    }
+   ],
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Amphibious"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "baboon",
+  "name": "狒狒",
+  "nameEn": "Baboon",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "badger",
+  "name": "獾",
+  "nameEn": "Badger",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "bat",
+  "name": "蝙蝠",
+  "nameEn": "Bat",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "black_bear",
+  "name": "黑熊",
+  "nameEn": "Black Bear",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "撕裂"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Rend"
+    }
+   ]
+  }
+ },
+ {
+  "id": "blood_hawk",
+  "name": "血鷹",
+  "nameEn": "Blood Hawk",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    }
+   ],
+   "actions": [
+    {
+     "name": "喙擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Beak"
+    }
+   ]
+  }
+ },
+ {
+  "id": "boar",
+  "name": "野豬",
+  "nameEn": "Boar",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "浴血之怒"
+    }
+   ],
+   "actions": [
+    {
+     "name": "獠牙"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Bloodied Fury"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Gore"
+    }
+   ]
+  }
+ },
+ {
+  "id": "brown_bear",
+  "name": "棕熊",
+  "nameEn": "Brown Bear",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "爪擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Claw"
+    }
+   ]
+  }
+ },
+ {
+  "id": "camel",
+  "name": "駱駝",
+  "nameEn": "Camel",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cat",
+  "name": "貓",
+  "nameEn": "Cat",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "跳躍者"
+    }
+   ],
+   "actions": [
+    {
+     "name": "抓擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Jumper"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Scratch"
+    }
+   ]
+  }
+ },
+ {
+  "id": "constrictor_snake",
+  "name": "蟒蛇",
+  "nameEn": "Constrictor Snake",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "constrict"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "絞纏"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Constrict"
+    }
+   ]
+  }
+ },
+ {
+  "id": "crab",
+  "name": "螃蟹",
+  "nameEn": "Crab",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "兩棲"
+    }
+   ],
+   "actions": [
+    {
+     "name": "螯擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Amphibious"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Claw"
+    }
+   ]
+  }
+ },
+ {
+  "id": "crocodile",
+  "name": "鱷魚",
+  "nameEn": "Crocodile",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "憋氣"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Hold Breath"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "deer",
+  "name": "鹿",
+  "nameEn": "Deer",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "靈巧"
+    }
+   ],
+   "actions": [
+    {
+     "name": "頂撞"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Agile"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Ram"
+    }
+   ]
+  }
+ },
+ {
+  "id": "dire_wolf",
+  "name": "恐狼",
+  "nameEn": "Dire Wolf",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "draft_horse",
+  "name": "挽馬",
+  "nameEn": "Draft Horse",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "蹄擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Hooves"
+    }
+   ]
+  }
+ },
+ {
+  "id": "eagle",
+  "name": "鷹",
+  "nameEn": "Eagle",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "爪擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Talons"
+    }
+   ]
+  }
+ },
+ {
+  "id": "elephant",
+  "name": "大象",
+  "nameEn": "Elephant",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "trample",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "獠牙"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "踐踏"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Gore"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Trample"
+    }
+   ]
+  }
+ },
+ {
+  "id": "elk",
+  "name": "麋鹿",
+  "nameEn": "Elk",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "衝撞"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Ram"
+    }
+   ]
+  }
+ },
+ {
+  "id": "frog",
+  "name": "青蛙",
+  "nameEn": "Frog",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "兩棲"
+    },
+    {
+     "name": "立定跳躍"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Amphibious"
+    },
+    {
+     "name": "Standing Leap"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_ape",
+  "name": "巨猿",
+  "nameEn": "Giant Ape",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "boulder-toss"
+   },
+   {
+    "id": "leap",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "拳擊"
+    },
+    {
+     "name": "投擲巨石（充能6）"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "跳躍"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Fist"
+    },
+    {
+     "name": "Boulder Toss (Recharge 6)"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Leap"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_badger",
+  "name": "巨獾",
+  "nameEn": "Giant Badger",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_bat",
+  "name": "巨蝙蝠",
+  "nameEn": "Giant Bat",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_boar",
+  "name": "巨野豬",
+  "nameEn": "Giant Boar",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "浴血之怒"
+    }
+   ],
+   "actions": [
+    {
+     "name": "獠牙"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Bloodied Fury"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Gore"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_centipede",
+  "name": "巨蜈蚣",
+  "nameEn": "Giant Centipede",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_constrictor_snake",
+  "name": "巨蟒",
+  "nameEn": "Giant Constrictor Snake",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "constrict"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "絞纏"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Constrict"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_crab",
+  "name": "巨蟹",
+  "nameEn": "Giant Crab",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "兩棲"
+    }
+   ],
+   "actions": [
+    {
+     "name": "螯擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Amphibious"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Claw"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_crocodile",
+  "name": "巨鱷",
+  "nameEn": "Giant Crocodile",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "憋氣"
+    }
+   ],
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "尾擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Hold Breath"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Tail"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_fire_beetle",
+  "name": "巨火甲蟲",
+  "nameEn": "Giant Fire Beetle",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "發光"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Illumination"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_frog",
+  "name": "巨蛙",
+  "nameEn": "Giant Frog",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "swallow"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "兩棲"
+    },
+    {
+     "name": "立定跳躍"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "吞下"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Amphibious"
+    },
+    {
+     "name": "Standing Leap"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Swallow"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_goat",
+  "name": "巨山羊",
+  "nameEn": "Giant Goat",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "衝撞"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Ram"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_hyena",
+  "name": "巨鬣狗",
+  "nameEn": "Giant Hyena",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "rampage",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "暴走（每天1次）"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Rampage (1/Day)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_lizard",
+  "name": "巨蜥蜴",
+  "nameEn": "Giant Lizard",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "蛛行"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Spider Climb"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_octopus",
+  "name": "巨章魚",
+  "nameEn": "Giant Octopus",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "ink",
+    "mode": "reaction"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "觸手"
+    }
+   ],
+   "reactions": [
+    {
+     "name": "墨雲（每天1次）"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Tentacles"
+    }
+   ],
+   "reactions": [
+    {
+     "name": "Ink Cloud (1/Day)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_rat",
+  "name": "巨鼠",
+  "nameEn": "Giant Rat",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_scorpion",
+  "name": "巨蠍",
+  "nameEn": "Giant Scorpion",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "螯擊"
+    },
+    {
+     "name": "螫刺"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Claw"
+    },
+    {
+     "name": "Sting"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_seahorse",
+  "name": "巨海馬",
+  "nameEn": "Giant Seahorse",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "dash",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "衝撞"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "泡泡衝刺"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Ram"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Bubble Dash"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_shark",
+  "name": "巨鯊",
+  "nameEn": "Giant Shark",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_spider",
+  "name": "巨蜘蛛",
+  "nameEn": "Giant Spider",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "web"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "蛛行"
+    },
+    {
+     "name": "網行者"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "蛛網（充能5–6）"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Spider Climb"
+    },
+    {
+     "name": "Web Walker"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Web (Recharge 5–6)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_toad",
+  "name": "巨蟾蜍",
+  "nameEn": "Giant Toad",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "swallow"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "兩棲"
+    },
+    {
+     "name": "立定跳躍"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "吞下"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Amphibious"
+    },
+    {
+     "name": "Standing Leap"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Swallow"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_venomous_snake",
+  "name": "巨毒蛇",
+  "nameEn": "Giant Venomous Snake",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_wasp",
+  "name": "巨蜂",
+  "nameEn": "Giant Wasp",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "飛掠"
+    }
+   ],
+   "actions": [
+    {
+     "name": "螫刺"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Flyby"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Sting"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_weasel",
+  "name": "巨鼬",
+  "nameEn": "Giant Weasel",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "giant_wolf_spider",
+  "name": "巨狼蛛",
+  "nameEn": "Giant Wolf Spider",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "蛛行"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Spider Climb"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "goat",
+  "name": "山羊",
+  "nameEn": "Goat",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "衝撞"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Ram"
+    }
+   ]
+  }
+ },
+ {
+  "id": "hawk",
+  "name": "獵鷹",
+  "nameEn": "Hawk",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "爪擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Talons"
+    }
+   ]
+  }
+ },
+ {
+  "id": "hippopotamus",
+  "name": "河馬",
+  "nameEn": "Hippopotamus",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "憋氣"
+    }
+   ],
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Hold Breath"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "hunter_shark",
+  "name": "獵鯊",
+  "nameEn": "Hunter Shark",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "hyena",
+  "name": "鬣狗",
+  "nameEn": "Hyena",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "imp",
+  "name": "小魔鬼",
+  "nameEn": "Imp",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "invisibility"
+   },
+   {
+    "id": "shape-shift"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "魔法抗性"
+    }
+   ],
+   "actions": [
+    {
+     "name": "螫刺"
+    },
+    {
+     "name": "隱形"
+    },
+    {
+     "name": "變形"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Magic Resistance"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Sting"
+    },
+    {
+     "name": "Invisibility"
+    },
+    {
+     "name": "Shape-Shift"
+    }
+   ]
+  }
+ },
+ {
+  "id": "jackal",
+  "name": "胡狼",
+  "nameEn": "Jackal",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "killer_whale",
+  "name": "虎鯨",
+  "nameEn": "Killer Whale",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "憋氣"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Hold Breath"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "lion",
+  "name": "獅子",
+  "nameEn": "Lion",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "roar"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    },
+    {
+     "name": "助跑跳躍"
+    }
+   ],
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "撕裂"
+    },
+    {
+     "name": "咆哮"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    },
+    {
+     "name": "Running Leap"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Rend"
+    },
+    {
+     "name": "Roar"
+    }
+   ]
+  }
+ },
+ {
+  "id": "lizard",
+  "name": "蜥蜴",
+  "nameEn": "Lizard",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "蛛行"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Spider Climb"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mammoth",
+  "name": "猛獁象",
+  "nameEn": "Mammoth",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "trample",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "獠牙"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "踐踏"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Gore"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Trample"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mastiff",
+  "name": "獒犬",
+  "nameEn": "Mastiff",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "mule",
+  "name": "騾子",
+  "nameEn": "Mule",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "負重獸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "蹄擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Beast of Burden"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Hooves"
+    }
+   ]
+  }
+ },
+ {
+  "id": "octopus",
+  "name": "章魚",
+  "nameEn": "Octopus",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "ink",
+    "mode": "reaction"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "壓縮"
+    },
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "觸手"
+    }
+   ],
+   "reactions": [
+    {
+     "name": "墨雲（每天1次）"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Compression"
+    },
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Tentacles"
+    }
+   ],
+   "reactions": [
+    {
+     "name": "Ink Cloud (1/Day)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "otherworldly_steed",
+  "name": "異界坐騎",
+  "nameEn": "Otherworldly Steed",
+  "actions": [
+   {
+    "id": "otherworldly-slam"
+   },
+   {
+    "id": "fell-glare",
+    "mode": "bonus"
+   },
+   {
+    "id": "fey-step",
+    "mode": "bonus"
+   },
+   {
+    "id": "healing-touch",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "生命連結"
+    }
+   ],
+   "actions": [
+    {
+     "name": "異界撞擊"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "兇惡凝視（僅限邪魔；長休後恢復）"
+    },
+    {
+     "name": "精類步（僅限精類；長休後恢復）"
+    },
+    {
+     "name": "治癒之觸（僅限天界生物；長休後恢復）"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Life Bond"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Otherworldly Slam"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Fell Glare (Fiend Only; Recharges after a Long Rest)"
+    },
+    {
+     "name": "Fey Step (Fey Only; Recharges after a Long Rest)"
+    },
+    {
+     "name": "Healing Touch (Celestial Only; Recharges after a Long Rest)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "owl",
+  "name": "貓頭鷹",
+  "nameEn": "Owl",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "飛掠"
+    }
+   ],
+   "actions": [
+    {
+     "name": "爪擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Flyby"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Talons"
+    }
+   ]
+  }
+ },
+ {
+  "id": "panther",
+  "name": "黑豹",
+  "nameEn": "Panther",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "escape",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "撕裂"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "靈巧脫逃"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Rend"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Nimble Escape"
+    }
+   ]
+  }
+ },
+ {
+  "id": "piranha",
+  "name": "食人魚",
+  "nameEn": "Piranha",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "plesiosaurus",
+  "name": "蛇頸龍",
+  "nameEn": "Plesiosaurus",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "憋氣"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Hold Breath"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "polar_bear",
+  "name": "北極熊",
+  "nameEn": "Polar Bear",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "撕裂"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Rend"
+    }
+   ]
+  }
+ },
+ {
+  "id": "pony",
+  "name": "小馬",
+  "nameEn": "Pony",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "蹄擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Hooves"
+    }
+   ]
+  }
+ },
+ {
+  "id": "pseudodragon",
+  "name": "偽龍",
+  "nameEn": "Pseudodragon",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "sting"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "魔法抗性"
+    }
+   ],
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "螫刺"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Magic Resistance"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Sting"
+    }
+   ]
+  }
+ },
+ {
+  "id": "pteranodon",
+  "name": "翼手龍",
+  "nameEn": "Pteranodon",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "飛掠"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Flyby"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "quasit",
+  "name": "誇賽魔",
+  "nameEn": "Quasit",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "invisibility"
+   },
+   {
+    "id": "scare"
+   },
+   {
+    "id": "shape-shift"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "魔法抗性"
+    }
+   ],
+   "actions": [
+    {
+     "name": "撕裂"
+    },
+    {
+     "name": "隱形"
+    },
+    {
+     "name": "驚嚇（每天1次）"
+    },
+    {
+     "name": "變形"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Magic Resistance"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Rend"
+    },
+    {
+     "name": "Invisibility"
+    },
+    {
+     "name": "Scare (1/Day)"
+    },
+    {
+     "name": "Shape-Shift"
+    }
+   ]
+  }
+ },
+ {
+  "id": "rat",
+  "name": "老鼠",
+  "nameEn": "Rat",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "靈巧"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Agile"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "raven",
+  "name": "渡鴉",
+  "nameEn": "Raven",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "擬聲"
+    }
+   ],
+   "actions": [
+    {
+     "name": "喙擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Mimicry"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Beak"
+    }
+   ]
+  }
+ },
+ {
+  "id": "reef_shark",
+  "name": "礁鯊",
+  "nameEn": "Reef Shark",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    },
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    },
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "rhinoceros",
+  "name": "犀牛",
+  "nameEn": "Rhinoceros",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "獠角"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Gore"
+    }
+   ]
+  }
+ },
+ {
+  "id": "riding_horse",
+  "name": "騎乘馬",
+  "nameEn": "Riding Horse",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "蹄擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Hooves"
+    }
+   ]
+  }
+ },
+ {
+  "id": "saber_toothed_tiger",
+  "name": "劍齒虎",
+  "nameEn": "Saber-Toothed Tiger",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "escape",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "助跑跳躍"
+    }
+   ],
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "撕裂"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "靈巧脫逃"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Running Leap"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Rend"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Nimble Escape"
+    }
+   ]
+  }
+ },
+ {
+  "id": "scorpion",
+  "name": "蠍子",
+  "nameEn": "Scorpion",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "螫刺"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Sting"
+    }
+   ]
+  }
+ },
+ {
+  "id": "seahorse",
+  "name": "海馬",
+  "nameEn": "Seahorse",
+  "actions": [
+   {
+    "id": "dash"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "水下呼吸"
+    }
+   ],
+   "actions": [
+    {
+     "name": "泡泡衝刺"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Water Breathing"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bubble Dash"
+    }
+   ]
+  }
+ },
+ {
+  "id": "skeleton",
+  "name": "骷髏",
+  "nameEn": "Skeleton",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "短劍"
+    },
+    {
+     "name": "短弓"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Shortsword"
+    },
+    {
+     "name": "Shortbow"
+    }
+   ]
+  }
+ },
+ {
+  "id": "sphinx_of_wonder",
+  "name": "神奇斯芬克斯",
+  "nameEn": "Sphinx of Wonder",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "burst-of-ingenuity",
+    "mode": "reaction"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "魔法抗性"
+    }
+   ],
+   "actions": [
+    {
+     "name": "撕裂"
+    }
+   ],
+   "reactions": [
+    {
+     "name": "巧思迸發（每天2次）"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Magic Resistance"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Rend"
+    }
+   ],
+   "reactions": [
+    {
+     "name": "Burst of Ingenuity (2/Day)"
+    }
+   ]
+  }
+ },
+ {
+  "id": "spider",
+  "name": "蜘蛛",
+  "nameEn": "Spider",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "蛛行"
+    },
+    {
+     "name": "網行者"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Spider Climb"
+    },
+    {
+     "name": "Web Walker"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "sprite",
+  "name": "小妖精",
+  "nameEn": "Sprite",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   },
+   {
+    "id": "heart-sight"
+   },
+   {
+    "id": "invisibility"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "針劍"
+    },
+    {
+     "name": "魅惑短弓"
+    },
+    {
+     "name": "洞悉心靈"
+    },
+    {
+     "name": "隱形"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Needle Sword"
+    },
+    {
+     "name": "Enchanting Bow"
+    },
+    {
+     "name": "Heart Sight"
+    },
+    {
+     "name": "Invisibility"
+    }
+   ]
+  }
+ },
+ {
+  "id": "tiger",
+  "name": "老虎",
+  "nameEn": "Tiger",
+  "actions": [
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "escape",
+    "mode": "bonus"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "撕裂"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "靈巧脫逃"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Rend"
+    }
+   ],
+   "bonusActions": [
+    {
+     "name": "Nimble Escape"
+    }
+   ]
+  }
+ },
+ {
+  "id": "triceratops",
+  "name": "三角龍",
+  "nameEn": "Triceratops",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "獠角"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Gore"
+    }
+   ]
+  }
+ },
+ {
+  "id": "tyrannosaurus_rex",
+  "name": "暴龍",
+  "nameEn": "Tyrannosaurus Rex",
+  "actions": [
+   {
+    "id": "multi"
+   },
+   {
+    "id": "attack-0"
+   },
+   {
+    "id": "attack-1"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "多重攻擊"
+    },
+    {
+     "name": "咬擊"
+    },
+    {
+     "name": "尾擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Multiattack"
+    },
+    {
+     "name": "Bite"
+    },
+    {
+     "name": "Tail"
+    }
+   ]
+  }
+ },
+ {
+  "id": "venomous_snake",
+  "name": "毒蛇",
+  "nameEn": "Venomous Snake",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "vulture",
+  "name": "禿鷹",
+  "nameEn": "Vulture",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    }
+   ],
+   "actions": [
+    {
+     "name": "喙擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Beak"
+    }
+   ]
+  }
+ },
+ {
+  "id": "warhorse",
+  "name": "戰馬",
+  "nameEn": "Warhorse",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "蹄擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Hooves"
+    }
+   ]
+  }
+ },
+ {
+  "id": "weasel",
+  "name": "鼬",
+  "nameEn": "Weasel",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ },
+ {
+  "id": "wolf",
+  "name": "狼",
+  "nameEn": "Wolf",
+  "actions": [
+   {
+    "id": "attack-0"
+   }
+  ],
+  "srd": {
+   "traits": [
+    {
+     "name": "群攻"
+    }
+   ],
+   "actions": [
+    {
+     "name": "咬擊"
+    }
+   ]
+  },
+  "en": {
+   "traits": [
+    {
+     "name": "Pack Tactics"
+    }
+   ],
+   "actions": [
+    {
+     "name": "Bite"
+    }
+   ]
+  }
+ }
+]

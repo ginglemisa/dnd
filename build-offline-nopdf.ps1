@@ -228,7 +228,7 @@ $html = $html.Replace('</head>', '<script src="legal-about.js" defer></script></
 
 # The online site lazy-loads the SRD spell translations (the spell detail's "SRD 版"); the offline bundle carries them.
 $html = $html.Replace('</head>', '<script src="spell-srd.generated.js" defer></script></head>')
-# Likewise the SRD monster stat blocks (the beast card's "SRD 版").
+# Likewise the SRD stat block of the Find Steed spell's steed (the old monster card's "SRD 版"; beasts use the bestiary).
 $html = $html.Replace('</head>', '<script src="monster-srd.generated.js" defer></script></head>')
 # Likewise the bestiary data (BestiaryCatalog.load()).
 $html = $html.Replace('</head>', '<script src="bestiary-data.generated.js" defer></script></head>')
