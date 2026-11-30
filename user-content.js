@@ -3752,6 +3752,62 @@
     return handle;
   }
 
+  // ── (i) 規則說明（特殊武器、特殊護甲）：和名稱提示同一種按鈕與展開塊、同一套開關（同時只開一個；再點一次、點外面或按 Esc 收起，Esc 只收提示不關視窗）。
+  // anchor 後面插入按鈕（不要放進勾選框的 <label>，點它才不會切換勾選），說明塊插在 line（那一行）的下面、推開下面的內容。
+  // lines：第一行是粗體標題，其他是說明；一律純文字。
+  const SPECIAL_GEAR_TIPS = Object.freeze({
+    weapon: Object.freeze({ label: "特殊武器是什麼", lines: Object.freeze([
+      "「特殊」分類：自創 SRD 規則裡沒有的武器",
+      "用來做規則書沒有的奇特兵器，例如網站內建的鏈條（武器）。",
+      "要有熟練才能裝備：在自訂專長、子職、種族或魔能祈喚的「給予」勾「特殊武器」，或在「指定武器」選這把。職業的簡易、軍用武器熟練不算。",
+      "沒有熟練時，主手、副手的下拉選單不會出現這把武器。"
+    ]) }),
+    armor: Object.freeze({ label: "特殊護甲是什麼", lines: Object.freeze([
+      "「特殊」分類：自創 SRD 規則裡沒有的護甲",
+      "用來做輕甲、中甲、重甲以外的護甲，可以自己決定敏捷怎麼加進 AC。",
+      "要受過訓練才能穿：在自訂專長、子職、種族或魔能祈喚的「給予」勾「特殊護甲」，或在「指定護甲」選這件。輕甲、中甲、重甲訓練不算。",
+      "沒有受過訓練時，護甲的下拉選單不會出現這件護甲。"
+    ]) })
+  });
+  function attachInfoTip(anchor, line, id, { label, lines }) {
+    const button = element("button", "user-name-tip-button user-info-tip-button");
+    button.type = "button";
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-label", label);
+    const icon = element("span", "info-icon", "i");
+    icon.setAttribute("aria-hidden", "true");
+    button.appendChild(icon);
+    anchor.after(button);
+    const panel = element("div", "user-name-tips user-info-tips");
+    panel.id = id;
+    panel.setAttribute("role", "region");
+    panel.setAttribute("aria-label", label);
+    panel.hidden = true;
+    lines.forEach((text, index) => panel.appendChild(element("p", index ? "user-info-tips__text" : "user-name-tips__group-title", text)));
+    button.setAttribute("aria-controls", panel.id);
+    line.after(panel);
+    const onOutside = event => {
+      if (!panel.contains(event.target) && !button.contains(event.target)) handle.close();
+    };
+    const handle = {
+      open() {
+        if (openNameTip && openNameTip !== handle) openNameTip.close();
+        panel.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        openNameTip = handle;
+        document.addEventListener("pointerdown", onOutside, true);
+      },
+      close() {
+        panel.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+        if (openNameTip === handle) openNameTip = null;
+        document.removeEventListener("pointerdown", onOutside, true);
+      }
+    };
+    button.addEventListener("click", () => (panel.hidden ? handle.open() : handle.close()));
+    return handle;
+  }
+
   function selectInput(id, options, value) {
     const select = document.createElement("select");
     select.id = id;
@@ -4208,6 +4264,9 @@
         panel.append(checksLine.line);
         row.checks[0].setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.checks[0], message);
+        // 「特殊護甲」後面的 (i)：分類的用途與訓練規則。
+        const special = key === "armor" ? row.checks.find(check => check.value === "special") : null;
+        if (special) attachInfoTip(special.closest("label"), checksLine.line, `${prefix}-grant-armor-${index}-special-tip`, SPECIAL_GEAR_TIPS.armor);
       }
       if (key === "skills") {
         row.extra.either = compactCheck(`${prefix}-grant-either-${index}`, "either", value?.expertiseIfProficient === true, "已熟練改專精");
@@ -4270,8 +4329,11 @@
           row.extra.mastery.value = "0";
           masteryLine.line.hidden = true;
         }
-        const note = element("p", "user-content-note", "三種寫法可以一起用，合起來算。特殊武器只有勾「特殊武器」或指定時才熟練，也只有熟練才會出現在主手、副手下拉；職業的軍用熟練不包含特殊。");
+        const note = element("p", "user-content-note", "三種寫法可以一起用，合起來算。");
         panel.append(categoryLine.line, itemLine.line, propertyLine.line, masteryLine.line, fieldMessages.get(row.extra.mastery), note);
+        // 「特殊武器」後面的 (i)：分類的用途與熟練規則。
+        const special = row.extra.categories.find(check => check.value === "special");
+        if (special) attachInfoTip(special.closest("label"), categoryLine.line, `${prefix}-grant-weapon-${index}-special-tip`, SPECIAL_GEAR_TIPS.weapon);
         row.extra.categories[0].setAttribute("aria-describedby", message.id);
         fieldMessages.set(row.extra.categories[0], message);
       }
@@ -12430,7 +12492,7 @@
     const weaponBox = element("fieldset", "user-content-box user-content-compact user-item-weapon");
     weaponBox.appendChild(element("legend", "", "武器"));
     const weaponCategory = segmented("user-item-weapon-category", Object.entries(NEW_WEAPON_CATEGORIES), weapon0.category, "分類", () => syncNew());
-    const specialWeaponNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊武器需要熟練才能裝備。目前角色沒有這項熟練，可由自訂專長給予。");
+    const specialWeaponNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊武器需要熟練才能裝備。目前角色沒有這項熟練，可以在自訂專長、子職、種族或魔能祈喚的「給予」加上。");
     const attackName = "user-item-weapon-kind";
     const attackChoices = Object.entries(NEW_WEAPON_KINDS).map(([value, text]) => choice("radio", { name: attackName, id: `${attackName}-${value}`, value, checked: weapon0.kind === value, text }));
     const attackWrap = element("div", "user-content-ticks");
@@ -12451,9 +12513,12 @@
     const propertyLine = compactLine("屬性", propertyWrap);
     // 屬性的錯誤（遠程沒有投擲或彈藥、超過 4 種）寫在屬性那一行下面（訊息掛在第一個勾選框上）。
     propertyLine.body.appendChild(attachFieldMessage(propertyChecks[0].input));
-    weaponBox.append(compactLine("分類", weaponCategory.group).line, specialWeaponNote, compactLine("攻擊方式", attackWrap).line,
+    const weaponCategoryLine = compactLine("分類", weaponCategory.group);
+    weaponBox.append(weaponCategoryLine.line, specialWeaponNote, compactLine("攻擊方式", attackWrap).line,
       compactLine("傷害", fields.weaponDice, fields.weaponDamageType).line, propertyLine.line, rangedNote,
       compactLine("精通", fields.weaponMastery).line, compactLine("重量", fields.weaponWeight).line, compactLine("同調", attuneWeapon.row).line);
+    // 分類按鈕組後面的 (i)：「特殊」分類的用途與熟練規則（給予元件的「特殊武器」同一段文字）。
+    attachInfoTip(weaponCategory.group, weaponCategoryLine.line, "user-item-weapon-special-tip", SPECIAL_GEAR_TIPS.weapon);
     const thrown0 = propertyOf("thrown")?.thrown || NEW_WEAPON_THROWN[0];
     const ammo0 = propertyOf("ammunition")?.ammunition || { range: [80, 320], ammo: "箭矢" };
     const rangeValue = range => `${range[0]}/${range[1]}`;
@@ -12477,7 +12542,7 @@
     const armorBox = element("fieldset", "user-content-box user-content-compact user-item-armor");
     armorBox.appendChild(element("legend", "", "護甲"));
     const armorCategory = segmented("user-item-armor-category", Object.entries(NEW_ARMOR_CATEGORIES), armor0.category, "分類", () => syncNew());
-    const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊護甲需要受過訓練才能穿。目前角色沒有這項訓練，可由自訂專長給予。");
+    const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊護甲需要受過訓練才能穿。目前角色沒有這項訓練，可以在自訂專長、子職、種族或魔能祈喚的「給予」加上。");
     fields.armorAc = selectInput("user-item-armor-ac", NEW_ARMOR_AC.map(ac => [String(ac), String(ac)]), String(armor0.ac || 11));
     fields.armorAc.setAttribute("aria-label", "AC");
     const acDexText = element("span", "user-content-choice-text");
@@ -12496,8 +12561,10 @@
     const strengthLine = compactLine("力量需求", fields.armorStrength);
     const stealthLine = compactLine("隱匿", stealthCheck.row);
     const armorWeightLine = compactLine("重量", fields.armorWeight);
-    armorBox.append(compactLine("分類", armorCategory.group).line, specialArmorNote, acLine.line, dexLine.line, armorNote, shieldNote, strengthLine.line, stealthLine.line,
+    const armorCategoryLine = compactLine("分類", armorCategory.group);
+    armorBox.append(armorCategoryLine.line, specialArmorNote, acLine.line, dexLine.line, armorNote, shieldNote, strengthLine.line, stealthLine.line,
       armorWeightLine.line, compactLine("同調", attuneArmor.row).line);
+    attachInfoTip(armorCategory.group, armorCategoryLine.line, "user-item-armor-special-tip", SPECIAL_GEAR_TIPS.armor);
     content.appendChild(armorBox);
 
     // 目前角色有沒有特殊武器熟練、特殊護甲訓練（分類「特殊」或指定這一件；只是提示，照樣可以儲存，規劃 22.3）。
