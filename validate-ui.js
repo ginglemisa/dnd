@@ -10129,7 +10129,7 @@ async function verifyUserItemCharges(browser, url) {
       const dialog = shared.locator('.app-dialog[data-variant="inventory-item"]');
       await dialog.waitFor();
       assert.deepEqual([await dialog.locator('.inventory-charge-row[data-magic-pool="charges"] .inventory-action-row__text').textContent(),
-        await dialog.locator(".inventory-action-row[data-item-spell='s1'] button").count(), await dialog.locator("b").count()],
+        await dialog.getByRole("button", { name: "從星塵魔杖(自創)施放魔法飛彈" }).count(), await dialog.locator("b").count()],
       ["<b>珠：剩 2/7。", 1, 0], "the share page shows the remaining charges and the spell row as plain text");
     } finally {
       await shared.close();
