@@ -10,7 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ContentError } = require("./content/errors");
-const { useSpellContent, useMonsterContent, useEquipmentContent } = require("./content/site-sources");
+const { useSpellContent, useMonsterContent, useBestiaryContent, useEquipmentContent } = require("./content/site-sources");
 const { loadEquipment } = require("./equipment-content/load");
 const { checkEquipmentIdBaseline } = require("./equipment-content/id-baseline");
 const { writeEquipmentData } = require("./equipment-content/site-data");
@@ -121,6 +121,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   useSpellContent(renderSpellSources(spells).source);
   // 怪物資料庫（content/srd/bestiary）：檢查法術 ID、裝備品名與舊 91 隻的中文名、條目 ID，放在法術與怪物之後。
   const bestiary = loadBestiary({ oldMonsters: monsters });
+  // 職業頁「查看其他動物」（荒野形態清單）讀取建置中的怪物資料庫。
+  useBestiaryContent(bestiary);
   // 魔法物品檢查傷害類型時讀取法術目錄，放在法術之後。
   const magicItems = loadMagicItems();
   const { classes, multiclassRules } = loadContent();

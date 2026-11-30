@@ -6,7 +6,7 @@ const { createHash } = require("node:crypto");
 
 // 角色卡、跑團、規則查閱與 PDF 匯出程式。PDF 範本與字型很大、幾乎不變，另列在 pdfAssetNames。
 const scriptNames = `
-  analytics scroll-to-top dice-roller magic-items monster druid-wild-shape-beasts
+  analytics scroll-to-top dice-roller magic-items monster
   tool-content.generated equipment-text.generated equipment-notes spell-list condition action-panel character-rules app-dialog
   adventure-journal tabletop-mode tabletop-druid tabletop-resources tabletop-actions
   tabletop-spells tabletop-custom-spells legal-modal legal-about onboarding-tour quick-build

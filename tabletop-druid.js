@@ -2,11 +2,14 @@
   "use strict";
 
   // 跑團模式的德魯伊荒野形態介面。規則判斷與狀態都在 TabletopMode（getDruidContext、getDruidForm、commitDruidOperation），
-  // 野獸數值經 BeastCatalog 讀取；這裡只負責畫面：總覽的形態狀態卡、其他分頁的細狀態列、變形與已知形態視窗、
+  // 野獸數值經怪物資料庫（BestiaryCatalog.getTabletopView()）讀取、清單是 character-rules.js 的 getDruidBeastForms()；這裡只負責畫面：總覽的形態狀態卡、其他分頁的細狀態列、變形與已知形態視窗、
   // 行動頁的野獸攻擊卡與資源頁的德魯伊資源列。
   const api = () => globalScope.TabletopMode;
   const context = () => api().getDruidContext();
   const form = () => api().getDruidForm();
+  const beastForms = () => globalScope.getDruidBeastForms?.() || [];
+  // 資料卡（bestiary-viewer.js，只有 SRD 版）；沒有資料時一句說明。
+  const beastCard = key => globalScope.BestiaryViewer?.createCardElement?.(key) || el("p", "找不到野獸資料。");
   const labels = { shape: "荒野形態", end: "解除荒野形態", companion: "荒野夥伴", "end-companion": "移除荒野夥伴",
     aid: "大地之援", "resurge-shape": "野性復甦：恢復荒野形態", "resurge-slot": "野性復甦：恢復一環法術位",
     recover: "自然恢復", known: "管理已知形態", evergreen: "常青荒野形態", magician: "自然術者" };
@@ -72,22 +75,18 @@
 
   const diceEnabled = () => Boolean(globalScope.DiceRoller?.isEnabled?.());
   const signed = value => globalScope.formatSignedValue(value);
-  const crValue = cr => {
-    const [numerator, denominator] = String(cr).split("/").map(Number);
-    return denominator ? numerator / denominator : numerator;
-  };
 
   // 已知形態中在荒野形態清單裡的（清單外的形態保留在存檔，但不顯示、不計入數量）。
   function visibleKnownForms(c = context()) {
-    return c.druid.knownForms.filter(key => (globalScope.DruidBeastForms || []).some(item => item.key === key));
+    return c.druid.knownForms.filter(key => beastForms().some(item => item.key === key));
   }
 
   function availableForms(c = context()) {
-    return (globalScope.DruidBeastForms || []).filter(item => globalScope.isDruidBeastAllowed(item, c.level));
+    return beastForms().filter(item => globalScope.isDruidBeastAllowed(item, c.level));
   }
 
   function nameOf(key) {
-    return globalScope.DruidBeastForms.find(item => item.key === key)?.label || key;
+    return beastForms().find(item => item.key === key)?.label || key;
   }
 
   // 第一個能變成這種野獸的德魯伊等級（規則由 isDruidBeastAllowed 判斷）；沒有則為 0。
@@ -357,7 +356,7 @@
   }
 
   function createFormCard(item, c, name) {
-    const beast = globalScope.BeastCatalog.get(item.key);
+    const beast = globalScope.BestiaryCatalog.getTabletopView(item.key);
     const card = el("label", "", "druid-form-card");
     card.dataset.beast = item.key;
     const input = el("input", "", "druid-form-card__input");
@@ -371,7 +370,6 @@
     const tags = el("span", "", "druid-tags");
     tags.append(tag(`AC ${beast.ac}`), tag(`速度 ${speedText(beast)}`), ...senseTexts(beast).map(text => tag(text)));
     card.append(input, head, tags, el("span", mainAttackLine(beast), "druid-form-card__attack"));
-    if (beast.summary) card.append(el("span", beast.summary, "druid-form-card__summary"));
     return { key: item.key, label: item.label, card, input };
   }
 
@@ -491,7 +489,7 @@
     toolbar.append(filters, recommend);
     content.append(toolbar);
 
-    const forms = [...(globalScope.DruidBeastForms || [])].sort((a, b) => crValue(a.cr) - crValue(b.cr));
+    const forms = beastForms();
     const groups = new Map();
     for (const item of forms) {
       if (!groups.has(item.cr)) groups.set(item.cr, []);
@@ -505,8 +503,7 @@
       const list = el("div", "", "druid-known-list");
       for (const item of items) {
         const allowed = globalScope.isDruidBeastAllowed(item, c.level);
-        const rules = globalScope.BeastCatalog.getRules(item.key) || {};
-        const speed = rules.speed || {};
+        const speed = globalScope.BestiaryCatalog.get(item.key)?.speed || {};
         const row = el("div", "", `druid-known-form${allowed ? "" : " is-locked"}`);
         row.dataset.beast = item.key;
         const input = checkField(row, "", allowed && c.druid.knownForms.includes(item.key));
@@ -529,7 +526,7 @@
         }
         function toggleDetail() {
           const open = detail.hidden;
-          if (open && !detail.firstChild) detail.append(globalScope.createBeastCard(item.key) || el("p", "找不到野獸資料。"));
+          if (open && !detail.firstChild) detail.append(beastCard(item.key));
           detail.hidden = !open;
           name.setAttribute("aria-expanded", String(open));
         }
@@ -583,7 +580,7 @@
     const beast = form();
     if (!beast) return;
     const content = el("div", "", "druid-beast-card");
-    content.append(globalScope.createBeastCard(beast.key) || el("p", "找不到野獸資料。"));
+    content.append(beastCard(beast.key));
     await globalScope.AppDialog.showContent({ title: `${nameOf(beast.key)}的資料`, content, trigger, actions: [{ label: "關閉", value: "close" }] });
   }
 

@@ -298,7 +298,7 @@ srd:
 
 一般欄位表達不了的特殊排版寫 `behavior: <名稱>`，對應 `tools/class-content/behaviors/<名稱>.js`，並在 `text` 中把要特殊排版的小節標題寫成 `#### 標題 {#名稱}`（名稱同 `behavior`，只能有一個）。這個小節不照一般小節輸出，改由 behavior 依小節內的段落與清單產生；標記缺少、名稱不符或小節內容不符時建置失敗。網站程式只需要插入點或標記時，改用 `mount`（見「插入點」）或網站功能標記 `[文字]{標記名}`（見「文字寫法」）。
 
-- `wild-shape-known-forms`：荒野形態的 `#### 已知形態 {#wild-shape-known-forms}` 小節（依序為說明段落、推薦段落、規則清單）輸出成已知形態區塊（推薦框等排版），並在區塊末端接上「查看其他動物」的野獸清單；緊接其後須有一個小節（變形規則），會加上分隔樣式。野獸清單是另外整理的參考資料，不寫進內容檔，讀取 `druid-wild-shape-beasts.js` 的 `DRUID_WILD_SHAPE_BEASTS`（跑團模式的 `DruidBeastForms` 也來自這份清單），每個 `key` 須是怪物內容檔的 key，`label`、`cr`、`hasFlight` 須與該野獸一致，否則建置失敗；清單之後接只供查閱的野獸（第二層收合，見下方「怪物」）。
+- `wild-shape-known-forms`：荒野形態的 `#### 已知形態 {#wild-shape-known-forms}` 小節（依序為說明段落、推薦段落、規則清單）輸出成已知形態區塊（推薦框等排版），並在區塊末端接上「查看其他動物」的野獸清單；緊接其後須有一個小節（變形規則），會加上分隔樣式。野獸清單不寫進內容檔，由怪物資料庫算出：類型為野獸、不是集群、CR 1 以下（`character-rules.js` 的 `isDruidWildShapeCandidate()`，跑團模式的 `getDruidBeastForms()` 用同一個判斷與排序：CR 低到高，同一 CR 沒有飛行的在前）；清單之後接只供查閱的野獸（第二層收合：其他野獸，集群不列）。
 
 ## 職業層級的欄位
 
@@ -791,14 +791,17 @@ en:
 - `srd`、`en` 的 `traits`、`actions`、`bonusActions`、`reactions` 依 SRD 順序，項目數須與 `site.traits`、頂層 `actions`（依 `mode`）相同；SRD 版名稱沿用網站版（使用限制寫在名稱後，例如「蛛網（充能5–6）」）。語言、裝備與黑暗視覺附註寫在 `languages`、`gear`、`senseNotes`。
 - 建置檢查：格式、檔名、中文名不重複、技能名稱與狀態 key、HP 平均值、動作 id 與 `site.actions` 對應、代入標記、SRD 版與英文的項目數與骰式一致，以及 `monster-id-baseline.json`（`monsters` 為 key，`actions` 為「key:動作 id」）。
 - `npm run build` 產生根目錄的 `monster-content.generated.js`：`monsterRules`（結構化數值）、`monsterText`（網站版資料卡文字 `statBlock`、`summary`、`traits`、`actions`）、`monsterLabels`（跑團顯示的名稱）。網站經 `monster.js` 的 `BeastCatalog`（`get`、`getStatBlock`、`getRules`）讀取，資料卡由 `createBeastCard`（含「網站版｜SRD 版」切換）與 `renderBeastPopupHtml` 產生。`monster-srd.generated.js` 是 SRD 版的 HTML，第一次切到「SRD 版」時才載入，離線版內嵌。英文原文不寫進任何產生檔。
-- 德魯伊荒野形態可選的野獸另列在 `druid-wild-shape-beasts.js`（使用者自編的參考清單）；`label`、`cr`、`hasFlight` 須與該野獸的中文名、CR、飛行速度一致，建置會檢查。類型為野獸、但不在這份清單的野獸（目前是 CR 2 以上的 20 種）只供查閱：職業頁「查看其他動物」下方的第二層收合「其他野獸（只供查閱）」依 CR 列出並註明無法變形，跑團模式不顯示。
-- 存檔裡的已知形態與目前形態：有跑團數值的野獸 key 即使不在清單也保留（例如私人內容才能選的形態），只是不顯示、不能變形、不計入已知數量；目前形態不在清單時視為原形但不清掉，autosave、JSON 與分享都照原樣帶著。
+- 德魯伊荒野形態不讀這裡，改讀「怪物資料庫」（見下一節）。
 - 異界坐騎不在 SRD 的怪物章節，是尋獲坐騎法術內附的數據塊；`srd`、`en` 取自該法術的 SRD 譯文與原文。
 - 用語同法術譯文（見 [tools/spell-reference/glossary.md](../tools/spell-reference/glossary.md)）：傷害類型用 `SpellCatalog.damageTypeLabels`、狀態用 `condition.js` 的名稱，數字與單位之間不留空格。
 
 ## 怪物資料庫
 
-SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入）用新格式重做：`content/srd/bestiary/<id>.yaml` 一隻一檔，格式定義是 `content/schema/bestiary.schema.json`。和上面的「怪物」並存：現有 91 隻、德魯伊與 `monster-id-baseline.json` 都不讀這裡。
+SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入）用新格式重做：`content/srd/bestiary/<id>.yaml` 一隻一檔，格式定義是 `content/schema/bestiary.schema.json`。和上面的「怪物」並存（舊的那份只剩召喚坐騎法術用的異界坐騎時另見該節）。德魯伊荒野形態讀這裡的野獸：
+
+- 可選清單：類型為野獸、不是集群、CR 1 以下（`character-rules.js` 的 `isDruidWildShapeCandidate()`／`getDruidBeastForms()`），跑團與職業頁「查看其他動物」同一個判斷；其他野獸（集群除外）在職業頁第二層收合「其他野獸（只供查閱）」依 CR 列出並註明無法變形，跑團模式不顯示。
+- 跑團數值由 `BestiaryCatalog.getTabletopView()` 從結構算出（命中、傷害、條件傷害、充能與每日次數、速度、感官、技能、豁免）；寫在句子裡的骰子記號（`{dice:骰式 類型}`，例如衝鋒的額外或替代傷害、吞下的持續傷害）在攻擊條目的 `text`／`hitText` 裡當成條件傷害、其他條目的 `text` 裡當成傷害按鈕，所以這類骰子一定要用記號寫。
+- 存檔只記生物 ID 與「生物 ID:條目 ID」（已知形態、目前形態、`beastUsed`、跑團動作 key `druid-beast-<id>-<條目 id>`），和舊的 91 隻同一套，ID 由 `bestiary-id-baseline.json` 把關。存檔裡查不到資料的 ID（不在怪物資料庫、找不到的自訂生物）與不在清單的 ID（例如私人內容才能選的形態）都照原值保留，只是不顯示、不能變形、不計入已知數量；目前形態不在清單時視為原形但不清掉，autosave、JSON 與分享都照原樣帶著。
 
 只有 SRD 版，而且**資料卡的句子由程式產生**：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，`bestiary.js` 在瀏覽器裡由結構畫資料卡（之後的自訂生物共用同一支產生器）；內容檔只寫結構表達不了的中文效果句。英文原文不放進內容檔（只有 `nameEn`），對英文的核對用 `tools/bestiary/verify.js`（見 [tools/bestiary/README.md](../tools/bestiary/README.md)）。
 
@@ -878,7 +881,7 @@ actions:
 ### 建置與讀取
 
 - 檢查：格式、檔名、HP 平均值、類型標籤與語言、技能、狀態、法術 ID、裝備品名、條目 ID 規則、共用句與參數、中文名不重複、和現有 91 隻同 id 的必須同名且條目 ID 都在、中文名不和自訂內容的數值名稱（`{熟練}`、`{力量DC}`…）相撞、中文欄位沒有 TODO 或沒翻的英文，最後用 `bestiary.js` 把每隻都畫一次（不認得的名稱、沒代入的記號都算錯）；`bestiary-id-baseline.json`（`creatures` 為 id，`entries` 為「id:條目 id」）。
-- 產生 `bestiary-index.generated.js`（`bestiaryIndex` 清單列與延遲載入檔名、`bestiaryLabels` 名稱，同步載入）與 `bestiary-data.generated.js`（`bestiaryData`，第一次需要時才載入，離線版內嵌）。網站經 `bestiary.js` 的 `BestiaryCatalog`（`list`、`findByName`、`load`、`get`、`renderCard`、`getTabletopView`）讀取。
+- 產生 `bestiary-index.generated.js`（`bestiaryIndex` 清單列與延遲載入檔名、`bestiaryLabels` 名稱、`bestiaryBeasts` 野獸（`type: beast`）的完整資料與共用句，同步載入：德魯伊荒野形態的規則要立刻拿到數值）與 `bestiary-data.generated.js`（`bestiaryData`，野獸以外的完整資料與共用句，第一次需要時才載入，離線版內嵌）。網站經 `bestiary.js` 的 `BestiaryCatalog`（`list`、`findByName`、`load`、`get`、`renderCard`、`getTabletopView`）讀取。
 - 用詞同上面的「怪物」：傷害類型與狀態用網站名稱、數字與單位之間不留空格、次數寫「每天N次」、豁免成功「傷害減半」。
 
 ## 魔法物品

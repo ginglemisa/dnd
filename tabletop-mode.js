@@ -1795,16 +1795,18 @@
     return unconsciousAdded || proneAdded || incapacitatedAdded;
   }
 
-  // 荒野形態清單（DruidBeastForms）裡的形態才會在跑團顯示、可以變形。
+  // 荒野形態清單（character-rules.js 的 getDruidBeastForms()，由怪物資料庫的同步索引算出）裡的形態才會在跑團顯示、可以變形。
+  const druidBeastForms = () => globalScope.getDruidBeastForms?.() || [];
+  const findDruidBeastForm = key => druidBeastForms().find(form => form.key === key);
   function isVisibleDruidForm(key) {
-    return Boolean(globalScope.DruidBeastForms?.some(form => form.key === key));
+    return Boolean(findDruidBeastForm(key));
   }
 
-  // 已知形態與目前形態：有跑團數值的野獸 key 都保留（包括不在公開清單、只有私人內容才能選的形態），
-  // 不在清單的只是不顯示、不能變形，存檔、JSON 與分享照原樣帶著。清單內與清單外各最多 8 種。
+  // 已知形態與目前形態：存檔只記生物 ID，不看有沒有資料，查不到的（不在怪物資料庫、找不到的自訂生物）也照原值保留；
+  // 不在清單的（包括私人內容才能選的形態）只是不顯示、不能變形、不算數量，存檔、JSON 與分享照原樣帶著。清單內與清單外各最多 8 種。
   function normalizeDruidState(value = {}) {
     const data = value && typeof value === "object" ? value : {};
-    const exists = key => typeof key === "string" && key.length < 100 && Boolean(globalScope.BeastCatalog?.get?.(key));
+    const exists = key => typeof key === "string" && key.length > 0 && key.length < 100;
     let visible = 0, hidden = 0;
     const knownForms = [...new Set(Array.isArray(data.knownForms) ? data.knownForms : [])].filter(exists)
       .filter(key => isVisibleDruidForm(key) ? visible++ < 8 : hidden++ < 8);
@@ -1872,9 +1874,9 @@
   function getDruidForm() {
     if (!combatState.druid?.formKey) return null;
     const context = getDruidContext();
-    const form = globalScope.DruidBeastForms?.find(item => item.key === context.druid.formKey);
+    const form = findDruidBeastForm(context.druid.formKey);
     if (context.incapacitated || !globalScope.isDruidBeastAllowed?.(form, context.level)) return null;
-    return globalScope.BeastCatalog?.get(form.key) || null;
+    return globalScope.BestiaryCatalog?.getTabletopView(form.key) || null;
   }
 
   // 其他移動方式的來源：生效中魔法物品（getActiveMagicEffects().movement）與效果來源給的（getActiveEffectMovement()），
@@ -1917,8 +1919,8 @@
   function getDruidSpeedText(beast, extra = 0) {
     const bonus = (hasSelectedFeat("迅捷步法") ? 10 : 0) + extra;
     const speeds = new Map(Object.entries(beast.speeds).map(([label, feet]) => [label, feet + bonus]));
-    const labels = (typeof monsterLabels !== "undefined" && monsterLabels.speed) || {};
-    const label = mode => labels[mode] || { walk: "步行", swim: "游泳", climb: "攀爬", fly: "飛行" }[mode];
+    // 野獸的速度名稱（bestiary.js 的 getTabletopView()）：步行、游泳、攀爬、飛行、挖掘。
+    const label = mode => ({ walk: "步行", swim: "游泳", climb: "攀爬", fly: "飛行" })[mode];
     const movement = getMagicEffects()?.movement;
     if (movement) {
       if (movement.minimum && speeds.has(label("walk"))) speeds.set(label("walk"), Math.max(speeds.get(label("walk")), movement.minimum));
@@ -1936,7 +1938,7 @@
   function getDruidFormMarks() {
     const beast = getDruidForm();
     if (!beast) return [];
-    return [`(${globalScope.DruidBeastForms?.find(item => item.key === beast.key)?.label || beast.key})`];
+    return [`(${findDruidBeastForm(beast.key)?.label || beast.key})`];
   }
 
   function getDruidEffectiveValue(id, fallback) {
@@ -2014,14 +2016,14 @@
     if (["shape", "companion", "aid", "resurge-shape", "resurge-slot", "evergreen", "magician", "beast-use"].includes(operation) && incapacitated) return fail("失能或死亡時無法使用此能力。");
     if (operation === "known") {
       const keys = Array.isArray(selection.keys) ? [...new Set(selection.keys)] : [];
-      if (!keys.length || keys.length > rules.known || keys.some(key => !globalScope.isDruidBeastAllowed(globalScope.DruidBeastForms.find(form => form.key === key), level))) return fail(`請選擇 1～${rules.known} 種符合等級的形態。`);
+      if (!keys.length || keys.length > rules.known || keys.some(key => !globalScope.isDruidBeastAllowed(findDruidBeastForm(key), level))) return fail(`請選擇 1～${rules.known} 種符合等級的形態。`);
       if (next.formKey && isVisibleDruidForm(next.formKey) && !keys.includes(next.formKey)) return fail("請先解除目前形態，再移除該已知形態。");
       // 清單外的已知形態（這裡看不到、不能勾選）原樣保留，不被這次的選擇覆寫。
       next.knownForms = [...keys, ...next.knownForms.filter(key => !isVisibleDruidForm(key))];
     } else if (operation === "shape") {
       if (!remaining) return fail("荒野形態次數已耗盡。");
       if (next.knownForms.filter(isVisibleDruidForm).length > rules.known) return fail("等級已變更，請先調整已知形態數量。");
-      const form = globalScope.DruidBeastForms.find(item => item.key === selection.key);
+      const form = findDruidBeastForm(selection.key);
       if (!next.knownForms.includes(selection.key) || !globalScope.isDruidBeastAllowed(form, level)) return fail("請選擇符合等級的已知形態。");
       next.formKey = selection.key;
       const normalized = normalizeDruidState({ equipment: selection.equipment, acOverride: selection.acOverride });

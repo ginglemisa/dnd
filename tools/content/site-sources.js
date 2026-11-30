@@ -26,10 +26,8 @@ function loadRuleTipData() {
 // 怪物內容（content/srd/monsters）：建置先載入怪物內容檔，再以 useMonsterContent 指定（key → 中文名），不讀舊的產生檔。
 // 建置以外的呼叫（例如回歸測試直接產生職業頁）沒有指定時，自行讀取內容檔。
 let monsterNames = null;
-let monsterForms = null;
 function useMonsterContent(monsters) {
   monsterNames = new Map([...monsters.values()].map(monster => [monster.id, monster.name]));
-  monsterForms = new Map([...monsters.values()].map(monster => [monster.id, { label: monster.name, cr: monster.cr, hasFlight: monster.speed.fly !== undefined, beast: monster.type === "beast" }]));
   tipTables = null;
 }
 function loadMonsterNames() {
@@ -53,29 +51,36 @@ function loadTipTables() {
   return tipTables;
 }
 
-// druid-wild-shape-beasts.js 的野獸清單與 CR 順序（職業頁「查看其他動物」）；只讀不複製。
-// 每個 key 都須是怪物內容檔（content/srd/monsters）的 key（網站依此顯示野獸提示框），label、cr、hasFlight 須與該野獸一致，否則建置失敗。
-function loadWildShapeBeasts() {
-  const { DRUID_WILD_SHAPE_BEASTS: beasts, DRUID_WILD_SHAPE_CR_ORDER: crOrder } = runSiteScript("druid-wild-shape-beasts.js", ["DRUID_WILD_SHAPE_BEASTS", "DRUID_WILD_SHAPE_CR_ORDER"]);
-  const names = loadMonsterNames();
-  const missing = beasts.map(beast => beast.key).filter(key => !names.has(key));
-  if (missing.length) throw new Error(`druid-wild-shape-beasts.js 的野獸 key 不在怪物內容檔：${missing.join("、")}`);
-  const mismatched = beasts.filter(beast => {
-    const form = monsterForms.get(beast.key);
-    return beast.label !== form.label || beast.cr !== form.cr || Boolean(beast.hasFlight) !== form.hasFlight || !crOrder.includes(beast.cr);
-  }).map(beast => beast.key);
-  if (mismatched.length) throw new Error(`druid-wild-shape-beasts.js 的 label、cr 或 hasFlight 與怪物內容檔不符（或 CR 不在 DRUID_WILD_SHAPE_CR_ORDER）：${mismatched.join("、")}`);
-  return { beasts, crOrder };
+// 怪物資料庫（content/srd/bestiary）的清單列：建置載入資料庫後以 useBestiaryContent 指定，不讀舊的產生檔；
+// 建置以外的呼叫（例如回歸測試直接產生職業頁）沒有指定時，自行讀取內容檔。
+let bestiaryRows = null;
+function useBestiaryContent(bestiary) {
+  bestiaryRows = bestiary.rows;
+}
+function loadBestiaryRows() {
+  if (!bestiaryRows) useBestiaryContent(require("../bestiary/load").loadBestiary());
+  return bestiaryRows;
 }
 
-// 只供查閱的野獸（職業頁「查看其他動物」的第二層收合）：怪物內容檔中類型為野獸、但不在荒野形態清單的野獸，依 CR 分組。
+const crValue = cr => String(cr).includes("/") ? String(cr).split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
+const crOrderOf = beasts => [...new Set(beasts.map(beast => beast.cr))].sort((a, b) => crValue(a) - crValue(b));
+
+// 荒野形態的野獸清單與 CR 順序（職業頁「查看其他動物」）：怪物資料庫的清單列，用網站同一個判斷與排序
+// （character-rules.js 的 isDruidWildShapeCandidate、sortDruidBeastForms；跑團的 getDruidBeastForms() 也是）。
+function loadWildShapeBeasts() {
+  const { isDruidWildShapeCandidate, sortDruidBeastForms } = loadCharacterRules();
+  const beasts = sortDruidBeastForms(loadBestiaryRows().filter(isDruidWildShapeCandidate)
+    .map(row => ({ key: row.id, label: row.name, cr: String(row.cr), ...(row.fly ? { hasFlight: true } : {}) })));
+  return { beasts, crOrder: crOrderOf(beasts) };
+}
+
+// 只供查閱的野獸（職業頁「查看其他動物」的第二層收合）：怪物資料庫裡類型為野獸、但不在荒野形態清單的野獸（集群不列），依 CR 分組。
 // 這些野獸無法用荒野形態變身，跑團模式不顯示。
 function loadReferenceOnlyBeasts() {
-  const listed = new Set(loadWildShapeBeasts().beasts.map(beast => beast.key));
-  const crValue = cr => cr.includes("/") ? cr.split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
-  const beasts = [...monsterForms].filter(([key, form]) => form.beast && !listed.has(key)).map(([key, form]) => ({ key, label: form.label, cr: form.cr }));
-  const crOrder = [...new Set(beasts.map(beast => beast.cr))].sort((a, b) => crValue(a) - crValue(b));
-  return { beasts, crOrder };
+  const { isDruidWildShapeCandidate } = loadCharacterRules();
+  const beasts = loadBestiaryRows().filter(row => row.type === "beast" && !row.swarm && !isDruidWildShapeCandidate(row))
+    .map(row => ({ key: row.id, label: row.name, cr: String(row.cr) }));
+  return { beasts, crOrder: crOrderOf(beasts) };
 }
 
 // character-rules.js 公開的全域（沙箱內沒有其他網站資料，只用不依賴產生檔的部分）。
@@ -215,4 +220,4 @@ function loadMagicItemCatalog(rules, baseLists) {
   return globals.MagicItemCatalog;
 }
 
-module.exports = { ROOT, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
+module.exports = { ROOT, loadDiceTemplateParser, isUserTextName, loadMagicItemCatalog, loadEquipmentData, useEquipmentContent, loadInventoryCatalog, useMonsterContent, useBestiaryContent, loadTipTables, loadWildShapeBeasts, loadReferenceOnlyBeasts, loadSkillAbilities, loadRollModeTargets, loadConditionLabels, contentSourceLabel, contentSourceName, contentSourceNotice, damageTypeLabel, featTypeLabel, featTypeMinLevel, useSpellContent, loadSpellCatalog, loadToolCatalog, loadPackNames, loadLanguageOptions, readIndexSelectOptions };
