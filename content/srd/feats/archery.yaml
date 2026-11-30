@@ -2,6 +2,7 @@
 id: 箭術
 source: srd
 type: style
+grants: { attackBonus: { attack: 2, weapons: ranged } }
 effects:
   - name: 百步穿楊
     text: 遠程武器的攻擊檢定 +2。

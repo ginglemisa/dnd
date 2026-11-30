@@ -340,7 +340,9 @@
 
   // ── B 層固定加值（規劃 20.5、21.33；第 7 步）：效果來源給的 AC、無甲 AC、中甲敏捷上限、速度、最大 HP 等 ──
   // 形狀同 user-content.js 的 normalizeGrants：acBonus／speedBonus 是 { value, condition? }，hitPoints 是 { perLevel } 或 { fixed }，
-  // unarmoredAc 是 { ability 或 base, condition }，mediumArmorDexMax 是 3。內建魔法物品照舊在 getActiveMagicEffects()。
+  // unarmoredAc 是 { ability 或 base, condition }，mediumArmorDexMax 是 3（7a）；saveBonus 是 { value, saves? }、checkBonus 是 { value, skills? }
+  // （沒寫範圍是全部；checkBonus 全部時也加先攻）、initiativeBonus 是 { value }、attackBonus 是 { attack?, damage?, weapons? }、
+  // spellBonus 是 { attack?, dc? }（7b）。內建魔法物品照舊在 getActiveMagicEffects()。
   // 條件只開一組固定的選項（20.4；21.33 多開 armor、notHeavyArmor），沒寫是一律。
   const EFFECT_CONDITION_LABELS = Object.freeze({
     armor: "穿著護甲時", noArmor: "沒穿護甲時", noShield: "沒拿盾牌時", unarmored: "沒穿護甲也沒拿盾牌時", notHeavyArmor: "沒穿重甲時"
@@ -452,6 +454,57 @@
       return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, base: ability ? 10 : Number(value.base) || 10,
         ...(ability ? { ability, abilityModifier: Number(context.abilityModifier?.(ability)) || 0 } : {}), condition: value.condition || "noArmor" };
     });
+  }
+
+  /**
+   * 指定範圍的加值（7b：saveBonus 的 saves、checkBonus 的 skills；沒寫範圍是全部）適用 target 的那幾個：
+   * [{ name, kindLabel, label, value（數字）, valueText, all（範圍是全部） }]。target 省略時只回傳範圍是全部的（先攻讀「所有屬性檢定」）。
+   * initiativeBonus 沒有範圍，targetKey 傳空字串。context 同 resolveEffectBonusValue。
+   */
+  function getActiveEffectTargetedBonuses(key, targetKey, target, context = {}, sources = getActiveEffectSources()) {
+    return getActiveEffectBonusEntries(key, sources).flatMap((entry) => {
+      const range = targetKey && Array.isArray(entry.value?.[targetKey]) ? entry.value[targetKey] : null;
+      if (range ? target === undefined || !range.includes(target) : false) return [];
+      return [{ name: entry.name, kindLabel: entry.kindLabel, label: entry.label, value: resolveEffectBonusValue(entry.value?.value, context),
+        valueText: describeEffectBonusValue(entry.value?.value), all: !range }];
+    });
+  }
+
+  /** 加值有沒有用熟練加值（萬事通看技能是不是已經因為其他原因加上熟練加值）。 */
+  function isProficiencyEffectBonus(key, targetKey, target, sources = getActiveEffectSources()) {
+    return getActiveEffectBonusEntries(key, sources).some(entry => entry.value?.value === "proficiency"
+      && (!Array.isArray(entry.value?.[targetKey]) || entry.value[targetKey].includes(target)));
+  }
+
+  /**
+   * 攻擊加值（7b）：[{ name, kindLabel, label, weapons（""＝所有武器含徒手、melee 近戰含徒手、ranged 遠程）, attack, damage（數字，沒加是 0）,
+   * attackText, damageText（不是固定數字時的說明） }]。context 同 resolveEffectBonusValue。
+   */
+  function getActiveEffectAttackBonuses(context = {}, sources = getActiveEffectSources()) {
+    return getActiveEffectBonusEntries("attackBonus", sources).map((entry) => {
+      const value = entry.value || {};
+      return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, weapons: value.weapons || "",
+        attack: value.attack === undefined ? 0 : resolveEffectBonusValue(value.attack, context),
+        damage: value.damage === undefined ? 0 : resolveEffectBonusValue(value.damage, context),
+        attackText: describeEffectBonusValue(value.attack), damageText: describeEffectBonusValue(value.damage) };
+    });
+  }
+
+  /** 攻擊加值適不適用這一次攻擊：ranged 是遠程武器（定義的近戰／遠程），其他（近戰武器含投擲、徒手、臨時武器）是近戰。 */
+  function isEffectAttackBonusApplicable(item, ranged) {
+    return !item.weapons || (item.weapons === "ranged" ? ranged : !ranged);
+  }
+
+  /** 法術加值（7b）：[{ name, kindLabel, label, attack, dc }]（只有固定數字，沒加是 0）。 */
+  function getActiveEffectSpellBonuses(sources = getActiveEffectSources()) {
+    return getActiveEffectBonusEntries("spellBonus", sources).map(entry => ({ name: entry.name, kindLabel: entry.kindLabel, label: entry.label,
+      attack: Number.isInteger(entry.value?.attack) ? entry.value.attack : 0, dc: Number.isInteger(entry.value?.dc) ? entry.value.dc : 0 }));
+  }
+
+  /** 計算小浮層一行的名稱：「守誓之心（子職・魅力調整值）」「鏽紋精通（子職・近戰）」；extra 是範圍（近戰、遠程），接在種類後面。 */
+  function formatEffectBonusLabel(item, extra = "", valueText = item.valueText) {
+    const parts = [item.kindLabel, extra, valueText].filter(Boolean).join("・");
+    return parts ? `${item.name}（${parts}）` : item.name;
   }
 
   /** 中甲的敏捷上限：{ max, labels: [「名稱（種類）」…] }；沒有來源時為 null（照原本的 +2）。 */
@@ -962,7 +1015,10 @@
     return 2;
   }
 
-  /** 萬事通只加在尚未套用熟練加值的能力檢定；proficiencyBonus 可傳角色卡算好的熟練加值（含魔法物品），沒給時依等級。 */
+  /**
+   * 萬事通（SRD）只加在沒有熟練、也沒有因為其他原因加上熟練加值的技能檢定（先攻不加；使用者 2026-11-30 決定）：hasProficiency 傳這兩種情況。
+   * proficiencyBonus 可傳角色卡算好的熟練加值（含魔法物品），沒給時依等級。
+   */
   function getJackOfAllTradesBonus(className, level, hasProficiency = false, proficiencyBonus) {
     if (className !== "bard" || !(Number.parseInt(level, 10) >= 2) || hasProficiency) return 0;
     return Math.floor((Number.isFinite(proficiencyBonus) ? proficiencyBonus : calculateProficiencyBonus(level)) / 2);
@@ -2219,6 +2275,12 @@
     getActiveEffectHitPoints,
     getActiveEffectUnarmoredAc,
     getActiveEffectMediumArmorDexMax,
+    getActiveEffectTargetedBonuses,
+    isProficiencyEffectBonus,
+    getActiveEffectAttackBonuses,
+    isEffectAttackBonusApplicable,
+    getActiveEffectSpellBonuses,
+    formatEffectBonusLabel,
     combineRollModes,
     getSelectedSubclass,
     hasClassFeature,

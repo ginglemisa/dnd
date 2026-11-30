@@ -146,10 +146,10 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261130-fixed-bonuses" defer></script>
+  <script src="character-rules.js?v=20261130-fixed-bonuses-7b" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261130-special-tip3" defer></script>
+  <script src="user-content.js?v=20261130-7b-special-tip" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261130-fixed-bonuses" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -1605,7 +1605,7 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261130-user-gear"></script>
+  <script src="feat-ui.js?v=20261130-fixed-bonuses-7b"></script>
   <script src="spell-sources.js?v=20261129-granted-spells"></script>
   <script src="class-features-ui.js?v=20261130-user-gear"></script>
   <script>
@@ -3713,9 +3713,12 @@ function getSpellCastingBreakdown(abilityOverride = "") {
   const abilityRow = { label: `${CharacterAbilityLabels[ability] || ""}調整值（施法屬性）`, value: modifier };
   // 魔法物品的加值只在自動計算開啟時算進去，關閉時比照 AC，玩家自己填的數字不動。
   const magic = isAutomaticKeyStatsEnabled() ? effects : { spellAttack: 0, spellSaveDc: 0, sources: [] };
+  // 效果來源的法術加值（第 7 步）：同魔法物品，只在自動計算開啟時算。
+  const spellBonuses = isAutomaticKeyStatsEnabled() ? window.getActiveEffectSpellBonuses?.() || [] : [];
+  const effectRows = part => spellBonuses.filter(item => item[part]).map(item => ({ label: window.formatEffectBonusLabel(item), value: item[part] }));
   const saveDcRows = [{ label: "基礎", value: 8, text: "8" }, proficiency, abilityRow,
-    ...getMagicBonusRows(magic, source => source.spellSaveDc, magic.spellSaveDc)];
-  const attackRows = [proficiency, abilityRow, ...getMagicBonusRows(magic, source => source.spellAttack, magic.spellAttack)];
+    ...getMagicBonusRows(magic, source => source.spellSaveDc, magic.spellSaveDc), ...effectRows("dc")];
+  const attackRows = [proficiency, abilityRow, ...getMagicBonusRows(magic, source => source.spellAttack, magic.spellAttack), ...effectRows("attack")];
   return {
     modifier,
     saveDc: { total: sumCalculationRows(saveDcRows), rows: saveDcRows },
@@ -3742,7 +3745,8 @@ function updateSpellCastingStats() {
 function refreshMagicSpellCastingStats() {
   if (!isAutomaticKeyStatsEnabled()) return;
   const magic = getActiveMagicEffects();
-  if (magic.spellAttack || magic.spellSaveDc) updateSpellCastingStats();
+  // 效果來源的法術加值（第 7 步）也算「有加值」。
+  if (magic.spellAttack || magic.spellSaveDc || (window.getActiveEffectSpellBonuses?.() || []).length) updateSpellCastingStats();
 }
 
 function bindSpellCastingStatsEvents() {
@@ -3799,7 +3803,15 @@ function getSaveBreakdown(ability, proficient, effects = getActiveMagicEffects()
   const rows = [{ label: `${CharacterAbilityLabels[ability] || ""}調整值`, value: getModifier(ability, effects) }];
   if (proficient) rows.push({ label: getProficiencyBonusLabel(effects), value: getProficiencyBonus(effects) });
   rows.push(...getMagicBonusRows(effects, source => source.saves, effects.saves));
+  // 效果來源的豁免加值（第 7 步）：全部豁免或指定的豁免。
+  rows.push(...getEffectCheckRows("saveBonus", "saves", ability, effects));
   return { total: sumCalculationRows(rows), rows };
+}
+
+// 效果來源的豁免、檢定、先攻加值（第 7 步）的明細行：「守誓之心（子職・魅力調整值）」。target 省略時只算範圍是全部的（先攻的所有屬性檢定）。
+function getEffectCheckRows(key, targetKey, target, effects = getActiveMagicEffects()) {
+  return (window.getActiveEffectTargetedBonuses?.(key, targetKey, target, getEffectBonusContext(effects)) || [])
+    .filter(item => item.value).map(item => ({ label: window.formatEffectBonusLabel(item), value: item.value }));
 }
 
 function getSaveTotal(ability, proficient, effects = getActiveMagicEffects()) {
@@ -3980,22 +3992,15 @@ function getInitiativeTotal(effects = getActiveMagicEffects()) {
   return getInitiativeBreakdown(effects)?.total ?? null;
 }
 
-// 先攻的明細：敏捷調整值、警覺（熟練加值）或萬事通、魔法物品的所有檢定加值；敏捷空白或無法判讀時為 null。
+// 先攻的明細：敏捷調整值、魔法物品的所有檢定加值、效果來源的先攻加值（警覺的熟練加值寫在專長內容檔）與所有屬性檢定加值；
+// 敏捷空白或無法判讀時為 null。萬事通只加在技能檢定（SRD；使用者 2026-11-30 決定），先攻不加。
 function getInitiativeBreakdown(effects = getActiveMagicEffects()) {
   const dexScore = Number.parseInt(getEffectiveAbilityValue("dex", effects), 10);
   if (!Number.isFinite(dexScore)) return null;
   const rows = [{ label: "敏捷調整值", value: calculateAbilityModifier(dexScore) }];
-  const hasAlertFeat = hasSelectedFeat(ALERT_FEAT_NAME);
-  const proficiencyBonus = getProficiencyBonus(effects);
-  const jackOfAllTradesBonus = getJackOfAllTradesBonus(
-    document.getElementById("class")?.value,
-    document.getElementById("level")?.value,
-    hasAlertFeat,
-    proficiencyBonus
-  );
-  if (hasAlertFeat) rows.push({ label: `${ALERT_FEAT_NAME}（${getProficiencyBonusLabel(effects)}）`, value: proficiencyBonus });
-  else if (jackOfAllTradesBonus) rows.push({ label: "萬事通（熟練加值的一半）", value: jackOfAllTradesBonus });
   rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
+  // 效果來源的先攻加值與「所有屬性檢定」的檢定加值（第 7 步）。
+  rows.push(...getEffectCheckRows("initiativeBonus", "", undefined, effects), ...getEffectCheckRows("checkBonus", "skills", undefined, effects));
   return { total: sumCalculationRows(rows), rows };
 }
 
@@ -4038,13 +4043,16 @@ function getSkillBreakdowns(effects = getActiveMagicEffects()) {
     const rows = [{ label: `${CharacterAbilityLabels[ab] || ""}調整值`, value: getModifier(ab, effects) }];
     if (expInput.checked) rows.push({ label: "專精（熟練加值 ×2）", value: proficiencyBonus * 2 });
     else if (profInput.checked) rows.push({ label: proficiencyLabel, value: proficiencyBonus });
+    // 萬事通（SRD）：沒有熟練、也沒有因為其他原因加上熟練加值（效果來源的「檢定＋熟練加值」）的技能檢定才加。
     const jackOfAllTradesBonus = getJackOfAllTradesBonus(
-      selectedClass, level, profInput.checked || expInput.checked, proficiencyBonus
+      selectedClass, level, profInput.checked || expInput.checked || window.isProficiencyEffectBonus?.("checkBonus", "skills", skill) === true, proficiencyBonus
     );
     if (jackOfAllTradesBonus) rows.push({ label: "萬事通（熟練加值的一半）", value: jackOfAllTradesBonus });
     skillCheckBonuses.filter(item => item.skills.includes(skill)).forEach(item => rows.push({ label: item.label, value: item.value }));
     rows.push(...getMagicBonusRows(effects, source => source.skills?.[skill], effects.skills?.[skill]));
     rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
+    // 效果來源的檢定加值（第 7 步）：所有屬性檢定或指定的技能。
+    rows.push(...getEffectCheckRows("checkBonus", "skills", skill, effects));
     breakdowns.set(skill, { total: sumCalculationRows(rows), rows });
   }
   return breakdowns;
@@ -5486,10 +5494,6 @@ function hasTwoWeaponFightingStyleFeat() {
   return hasSelectedFeat("雙武器戰鬥");
 }
 
-function hasArcheryFightingStyleFeat() {
-  return hasSelectedFeat("箭術");
-}
-
 const attackCalculationDetails = { main: null, off: null };
 
 // 有武器精通選擇（內容檔 picks 的 weaponMastery）的職業才顯示武器的精通標籤。
@@ -5917,7 +5921,6 @@ function updateEquipmentLoadoutSummary() {
 // options.ignoreMagicEffects：完全不算魔法物品的武器效果（武器資料本身的比較用）。
 function calculateHandAttacks(options = {}) {
   const hasTwoWeaponFighting = hasTwoWeaponFightingStyleFeat();
-  const hasArcheryFightingStyle = hasArcheryFightingStyleFeat();
   const shillelaghTargetHand = Object.hasOwn(options, "shillelaghHand") ? options.shillelaghHand : getSheetShillelaghHand();
   const offHandAsMain = isOffHandAlternateMain();
   const magicEffects = options.magicEffects || getActiveMagicEffects();
@@ -5981,13 +5984,12 @@ function calculateHandAttacks(options = {}) {
     const usePactCharisma = pactWeapon && !shillelaghEffect && !useMonkProficientFormula && charismaMod > attackAbilityMod;
     if (usePactCharisma) attackAbilityMod = charismaMod;
 
-    const magicAttack = magicHand?.attack || 0;
-    const magicDamage = magicHand?.damage || 0;
-    let hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
-    // 箭術判斷放在命中計算最後：主手/副手只要是遠程武器都 +2
-    if (hasArcheryFightingStyle && isRanged) {
-      hitBonus += 2;
-    }
+    // 效果來源的攻擊加值（第 7 步）：遠程看武器定義（同箭術：投擲的近戰武器、臨時武器算近戰）；傷害和魔法加值一樣，副手不加調整值時照加。
+    const effectAttack = getEffectAttackBonuses(magicEffects, isRanged);
+    const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
+    const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
+    // 箭術（遠程命中 +2）寫在專長內容檔的給予，算在效果來源的攻擊加值裡。
+    const hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
     const hit = formatSigned(hitBonus);
     // 傷害部分
     const shouldApplyDamageMod = shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, attackAbilityMod, hand.usesMainHandRules);
@@ -6035,12 +6037,11 @@ function calculateHandAttacks(options = {}) {
         abilityModifier: attackAbilityMod,
         proficient,
         proficiencyBonus: proficient ? pb : 0,
-        archeryBonus: hasArcheryFightingStyle && isRanged ? 2 : 0,
         magicLabel: magicHand?.label || "",
         magicAttackBonus: magicAttack,
         magicDamageBonus: magicDamage,
-        // 各魔法來源的命中、傷害加值 [{ label, attack, damage }]、額外傷害骰 [{ label, dice, typeLabel }]、武器說明。
-        magicSources: magicHand?.sources || [],
+        // 各魔法來源與效果來源（第 7 步）的命中、傷害加值 [{ label, attack, damage }]、額外傷害骰 [{ label, dice, typeLabel }]、武器說明。
+        magicSources: [...(magicHand?.sources || []), ...effectAttack.sources],
         extraDamage,
         magicNotes: magicHand?.notes || [],
         baseDamage: shillelaghEffect
@@ -6234,6 +6235,21 @@ function openUnarmedStrikeDialog(kind, trigger) {
  * 武藝不生效時照一般徒手算。其他人的副手照一般副手武器：傷害不加屬性調整值（雙武器戰鬥風格、主手 2、調整值是負的除外）。
  * 回傳 { name, hit, damage, details }，details 的欄位同 calculateHandAttacks。
  */
+// 效果來源的攻擊加值（第 7 步）適用這次攻擊的部分：{ attack, damage, sources: [{ label（「鏽紋精通（子職・近戰）」）, attack, damage }] }。
+// ranged：遠程武器（武器定義的遠程）；近戰武器（含投擲時）、臨時武器、徒手是 false。計算說明的命中、傷害各列一行（和魔法物品的 sources 同一個形狀）。
+function getEffectAttackBonuses(magicEffects, ranged) {
+  const items = (window.getActiveEffectAttackBonuses?.(getEffectBonusContext(magicEffects)) || [])
+    .filter(item => window.isEffectAttackBonusApplicable(item, ranged) && (item.attack || item.damage));
+  const range = weapons => ({ melee: "近戰", ranged: "遠程" })[weapons] || "";
+  return {
+    attack: items.reduce((total, item) => total + item.attack, 0),
+    damage: items.reduce((total, item) => total + item.damage, 0),
+    sources: items.flatMap(item => [
+      ...(item.attack ? [{ label: window.formatEffectBonusLabel(item, range(item.weapons), item.attackText), attack: item.attack, damage: 0 }] : []),
+      ...(item.damage ? [{ label: window.formatEffectBonusLabel(item, range(item.weapons), item.damageText), attack: 0, damage: item.damage }] : [])])
+  };
+}
+
 function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting, damageTypeChoice = "" }) {
   const name = weapon.名稱;
   const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
@@ -6249,8 +6265,10 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
   const originalDamageType = getDamageTypeLabel(option?.type || "bludgeoning");
   const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
   const applyMod = monk || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
-  const magicAttack = magicHand?.attack || 0;
-  const magicDamage = magicHand?.damage || 0;
+  // 效果來源的攻擊加值（第 7 步）：徒手算近戰。
+  const effectAttack = getEffectAttackBonuses(magicEffects, false);
+  const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
+  const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
   const hit = formatSigned(abilityModifier + pb + magicAttack);
   const extraDamage = getMagicExtraDamage(magicHand, damageType);
   const modifier = (applyMod ? abilityModifier : 0) + magicDamage;
@@ -6269,11 +6287,10 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
       abilityModifier,
       proficient: true,
       proficiencyBonus: pb,
-      archeryBonus: 0,
       magicLabel: magicHand?.label || "",
       magicAttackBonus: magicAttack,
       magicDamageBonus: magicDamage,
-      magicSources: magicHand?.sources || [],
+      magicSources: [...(magicHand?.sources || []), ...effectAttack.sources],
       extraDamage,
       magicNotes: magicHand?.notes || [],
       baseDamage: dieOption ? dieOption.dice : "1",
@@ -6413,7 +6430,6 @@ function buildAttackCalculationTip(details, calculationType) {
     if (details.proficient) rows.push(["熟練加值", formatSigned(details.proficiencyBonus)]);
     else if (details.improvised) rows.push(["臨時武器熟練", "沒有（不加熟練加值）"]);
     else rows.push(["武器熟練", "未熟練"]);
-    if (details.archeryBonus) rows.push(["箭術戰鬥風格", "+2"]);
     (details.magicSources || []).filter(source => source.attack).forEach(source => rows.push([source.label, formatSigned(source.attack)]));
   } else {
     rows.push([details.baseDamageLabel || (details.usesVersatileDie ? "武器傷害（兩用，雙手）" : "武器傷害"), details.baseDamage]);

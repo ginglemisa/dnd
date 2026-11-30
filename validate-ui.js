@@ -10995,16 +10995,17 @@ async function verifyUserFeatShare(browser, url) {
   }
 }
 
-// B 層固定加值（第 7 步 7a）的三條存檔路：自訂專長給的 AC、無甲 AC、中甲敏捷上限、速度、最大 HP，
+// B 層固定加值（第 7 步 7a、7b）的三條存檔路：自訂專長給的 AC、無甲 AC、中甲敏捷上限、速度、最大 HP、豁免、先攻、攻擊，
 // 重新整理（autosave＋裝置上的內容庫）、JSON 匯出的內容庫再套用、分享頁（只帶用到的作品）都算出同樣的數字，跑團也一樣。
 async function verifyUserFixedBonusSavePaths(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   const feat = { id: "user-feat-bulwark1", name: "壁壘", type: "style", effects: [{ name: "壁壘", text: "測試用。" }],
     grants: { acBonus: { value: { ability: "con", minimum: 1 }, condition: "armor" }, unarmoredAc: { base: 13, condition: "unarmored" }, mediumArmorDexMax: 3,
-      speedBonus: { value: 15 }, hitPoints: { fixed: 7 } } };
-  const character = { class: "fighter", level: "3", race: "human", background: "soldier", str: "15", dex: "18", con: "16", int: "10", wis: "10", cha: "8",
-    armor: "胸甲", "feat-choice-fighting-style-fighter": "user-feat-bulwark1", __userContent: { version: 1, feats: [feat] } };
-  const numbers = target => target.evaluate(() => ["ac-display", "hp-display", "speed-display"].map(id => document.getElementById(id).value));
+      speedBonus: { value: 15 }, hitPoints: { fixed: 7 }, saveBonus: { value: 1, saves: ["dex"] }, initiativeBonus: { value: 1 }, attackBonus: { attack: 1, damage: 2 } } };
+  const character = { __autoCalculatedChecks: true, class: "fighter", level: "3", race: "human", background: "soldier", str: "15", dex: "18", con: "16", int: "10", wis: "10", cha: "8",
+    armor: "胸甲", mainHand: "長劍", offHand: "", "feat-choice-fighting-style-fighter": "user-feat-bulwark1", __userContent: { version: 1, feats: [feat] } };
+  const numbers = target => target.evaluate(() => ["ac-display", "hp-display", "speed-display", "save-dex", "initiative-input", "atk-main-hit", "atk-main-dmg"]
+    .map(id => document.getElementById(id).value));
   const tabletop = target => target.evaluate(() => {
     TabletopMode.setMode("tabletop");
     TabletopMode.setPanel("overview");
@@ -11016,8 +11017,9 @@ async function verifyUserFixedBonusSavePaths(browser, url) {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.SpellManagement?.getEntries);
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, character);
-    // 胸甲 14＋敏捷最多 +3＋體質調整值 +3（穿著護甲時）＝20；HP 10＋6×2＋3×3＋7＝38；速度 30＋15。
-    const expected = ["20", "38", "45"];
+    // 胸甲 14＋敏捷最多 +3＋體質調整值 +3（穿著護甲時）＝20；HP 10＋6×2＋3×3＋7＝38；速度 30＋15；
+    // 敏捷豁免 +4＋1；先攻 +4＋1；長劍命中 力量 +2＋熟練 2＋1、傷害 1d10（雙手）＋2＋2。
+    const expected = ["20", "38", "45", "+5", "+5", "+5", "1d10+4揮砍"];
     assert.deepEqual(await numbers(page), expected, "the sheet adds the fixed bonuses");
     assert.deepEqual(await tabletop(page), ["20", "45 呎"], "tabletop reads the same numbers");
     // JSON 匯出帶內容庫裡的加值，再套用一次數字一樣。
@@ -11858,6 +11860,84 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
 // 編輯既有專長時這一版不認得的欄位與條件原樣留著；窄螢幕不出現橫向捲動。
 // A 層新給予（3b）的編輯視窗：語言（固定＋玩家選）、傷害免疫、狀態免疫、檢定劣勢、黑暗視覺、移動、死亡豁免各是「＋新增給予」的一行，
 // 儲存時檢查數值；角色卡專長方框裡玩家選的每一項是一塊，放得下就並排、放不下才換行，提醒放在整排下面。
+// B 層固定加值（第 7 步 7b）的編輯畫面：豁免、檢定的「適用」（全部／指定）、加值下拉與「至少 +1」、攻擊加值的適用與命中、傷害「不加」
+// （兩欄都不加時擋下）、法術加值（只有固定數字，兩欄都不加時擋下）；存成 grants 的形狀；編輯既有作品時讀回原值；標題不換行。
+async function verifyUserFixedBonusEditor(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 } });
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const grant = key => editor.locator(`.user-content-grant[data-grant="${key}"]`);
+  const save = () => editor.locator(".app-dialog__button--primary").click();
+  const shownMessage = locator => locator.evaluate(element => {
+    const id = (element.getAttribute("aria-describedby") || "").split(" ").find(item => item.endsWith("-message"));
+    const message = id ? document.getElementById(id) : null;
+    return message && !message.hidden ? message.textContent : "";
+  });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "fighter", level: "5", race: "human", background: "soldier" }); void UserContent.openFeatEditor(); });
+    await editor.waitFor();
+    await page.fill("#user-feat-name", "守誓之心");
+    await editor.locator(".user-content-item input").first().fill("守誓");
+    await editor.locator(".user-content-item textarea").first().fill("測試用。");
+    // 豁免：指定豁免才出六個勾選框；加值選屬性調整值才出「至少 +1」。
+    await page.selectOption("#user-feat-grant-add", "saveBonus");
+    const saves = grant("saveBonus");
+    assert.equal(await saves.locator('input[id$="-str"]').isVisible(), false, "the save list is hidden while all saves apply");
+    await saves.locator('input[value="some"]').check();
+    await saves.locator('input[id$="-cha"]').check();
+    const saveValue = saves.locator('select[id*="grant-save-value"]');
+    assert.deepEqual(await saveValue.evaluate(select => Array.from(select.querySelectorAll("optgroup"), group => [group.label, group.children.length])),
+      [["固定數字", 10], ["隨角色成長", 7]], "the value menu has fixed numbers and growing values");
+    assert.equal(await saves.locator('label:has(input[id$="-minimum"])').isVisible(), false, "at least +1 only shows for ability modifiers");
+    await saveValue.selectOption("ability:cha");
+    await saves.locator('input[id$="-minimum"]').check();
+    // 檢定：指定技能用「＋ 加入技能」；先攻：熟練加值。
+    await page.selectOption("#user-feat-grant-add", "checkBonus");
+    await grant("checkBonus").locator('input[value="some"]').check();
+    await grant("checkBonus").locator('select[id*="grant-check-skills"][id$="-add"]').selectOption("察覺");
+    await grant("checkBonus").locator('select[id*="grant-check-value"]').selectOption("2");
+    await page.selectOption("#user-feat-grant-add", "initiativeBonus");
+    await grant("initiativeBonus").locator('select[id*="grant-initiative-value"]').selectOption("proficiency");
+    // 攻擊：兩欄都「不加」時擋下；法術：只有 +1～+10，兩欄都不加也擋。
+    await page.selectOption("#user-feat-grant-add", "attackBonus");
+    const attack = grant("attackBonus");
+    assert.deepEqual(await attack.locator('select[id*="grant-attack-weapons"] option').allTextContents(), ["所有武器（含徒手）", "近戰武器（含徒手）", "遠程武器"], "attack ranges");
+    assert.equal(await attack.locator('select[id*="grant-attack-hit"] option').first().textContent(), "不加", "hit can add nothing");
+    await attack.locator('select[id*="grant-attack-weapons"]').selectOption("melee");
+    await attack.locator('select[id*="grant-attack-hit"]').selectOption("");
+    await attack.locator('select[id*="grant-attack-damage"]').selectOption("");
+    await page.selectOption("#user-feat-grant-add", "spellBonus");
+    const spell = grant("spellBonus");
+    assert.deepEqual(await spell.locator('select[id*="grant-spell-dc"]').evaluate(select => [select.querySelectorAll("optgroup").length, select.options.length]), [1, 11],
+      "spell bonuses only take fixed numbers");
+    await spell.locator('select[id*="grant-spell-attack"]').selectOption("");
+    await spell.locator('select[id*="grant-spell-dc"]').selectOption("");
+    await save();
+    assert.deepEqual([await editor.isVisible(), await shownMessage(attack.locator('select[id*="grant-attack-hit"]')), await shownMessage(spell.locator('select[id*="grant-spell-attack"]'))],
+      [true, "命中或傷害至少要加一項。", "法術命中或法術 DC 至少要加一項。"], "adding nothing to both parts is refused");
+    await attack.locator('select[id*="grant-attack-hit"]').selectOption("1");
+    await spell.locator('select[id*="grant-spell-dc"]').selectOption("2");
+    assert.deepEqual(await editor.locator(".user-content-grant__title").evaluateAll(titles => titles.map(title => title.getBoundingClientRect().height < 30)),
+      [true, true, true, true, true], "the titles fit on one line on a phone");
+    await save();
+    await editor.waitFor({ state: "hidden" });
+    const saved = await page.evaluate(() => UserContent.getState().feats[0]);
+    assert.deepEqual(saved.grants, { saveBonus: { value: { ability: "cha", minimum: 1 }, saves: ["cha"] }, checkBonus: { value: 2, skills: ["察覺"] },
+      initiativeBonus: { value: "proficiency" }, attackBonus: { attack: 1, weapons: "melee" }, spellBonus: { dc: 2 } }, "the editor saves the 7b bonuses");
+    // 編輯既有作品：讀回原值（攻擊的傷害是「不加」、法術命中是「不加」），摘要照存的寫。
+    await page.evaluate(id => { void UserContent.openFeatEditor(id); }, saved.id);
+    await editor.waitFor();
+    assert.deepEqual(await editor.locator(".user-content-grant__summary").allTextContents(),
+      ["魅力豁免 +魅力調整值（至少 +1）", "察覺 +2", "+熟練加值", "近戰武器：命中 +1", "法術 DC +2"], "summaries of the saved bonuses");
+    assert.deepEqual([await grant("attackBonus").locator('select[id*="grant-attack-damage"]').inputValue(), await grant("spellBonus").locator('select[id*="grant-spell-attack"]').inputValue()],
+      ["", ""], "parts that add nothing read back as 不加");
+    await editor.locator(".app-dialog__button").filter({ hasText: "取消" }).click();
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyUserGrantA3bDialogs(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
   const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
@@ -11882,7 +11962,8 @@ async function verifyUserGrantA3bDialogs(browser, url) {
     // 第 7 步起分兩組：原本的項目在「熟練與特性」，B 層的數值加值在後面一組。
     assert.deepEqual(await page.locator("#user-feat-grant-add optgroup").evaluateAll(groups => groups.map(group => [group.label, Array.from(group.children, option => option.textContent)])),
       [["熟練與特性", ["屬性+1", "豁免熟練", "技能熟練", "技能專精", "工具熟練", "語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免",
-        "護甲", "武器", "徒手傷害"]], ["數值加值（會改角色卡上的數字）", ["AC 加值", "無甲 AC", "敏捷上限", "速度加值", "最大 HP"]]], "the add menu lists the new grants in order");
+        "護甲", "武器", "徒手傷害"]], ["數值加值（會改角色卡上的數字）", ["AC 加值", "無甲 AC", "敏捷上限", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP",
+        "攻擊加值", "法術加值"]]], "the add menu lists the new grants in order");
     // 語言：清單是標準＋稀有語言 16 種（不含盜賊黑話、德魯伊語），固定＋玩家選。
     await addGrant("languages");
     const languageValues = await grant("languages").locator('[id^="user-feat-grant-languages-fixed-"]').evaluateAll(inputs => inputs.map(input => input.value));
@@ -13938,6 +14019,7 @@ async function main() {
       await verifyUserFeatGrantDialogs(browser, url);
       await verifyUserFeatGrantLineEditor(browser, url);
       await verifyUserGrantA3bDialogs(browser, url);
+      await verifyUserFixedBonusEditor(browser, url);
       await verifyUserSubclassEditor(browser, url);
       await verifyUserSubclassResourceEditor(browser, url);
       await verifyUserSubclassOptionEditor(browser, url);
