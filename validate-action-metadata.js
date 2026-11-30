@@ -5761,6 +5761,30 @@ function verifyUserGrantShapes() {
   ["AC 加值：+1（穿著護甲時）", "AC 加值：+魅力調整值（至少 +1）", "AC 加值：+熟練加值（沒穿護甲也沒拿盾牌時）", "無甲 AC：10＋敏捷＋感知（沒穿護甲時）",
     "無甲 AC：13＋敏捷（沒穿護甲也沒拿盾牌時）", "敏捷上限：中甲的敏捷最多 +3", "速度加值：+10 呎（沒穿重甲時）", "最大 HP：每級 +2", "最大 HP：固定 +5"],
   "texts for the fixed bonuses");
+
+  // 7b：豁免加值、檢定加值（沒寫範圍是全部）、先攻加值、攻擊加值（命中、傷害至少一個；近戰、遠程或所有武器）、法術加值（只有固定數字）。
+  assert.deepEqual(plain(normalizeGrants({ spellBonus: { dc: 2, attack: 1 }, attackBonus: { damage: "proficiency", weapons: "ranged", attack: 2 },
+    initiativeBonus: { value: "proficiency" }, checkBonus: { value: 2, skills: ["察覺", "運動"] }, saveBonus: { value: { ability: "cha", minimum: 1 }, saves: ["cha", "con"] } })),
+  { saveBonus: { value: { ability: "cha", minimum: 1 }, saves: ["con", "cha"] }, checkBonus: { value: 2, skills: ["運動", "察覺"] }, initiativeBonus: { value: "proficiency" },
+    attackBonus: { attack: 2, damage: "proficiency", weapons: "ranged" }, spellBonus: { attack: 1, dc: 2 } }, "7b bonuses keep a fixed order and list order");
+  assert.deepEqual([plain(normalizeGrants({ saveBonus: { value: 1 } })), plain(normalizeGrants({ checkBonus: { value: 1 } })), plain(normalizeGrants({ attackBonus: { attack: 1 } })),
+    plain(normalizeGrants({ spellBonus: { dc: 10 } }))], [{ saveBonus: { value: 1 } }, { checkBonus: { value: 1 } }, { attackBonus: { attack: 1 } }, { spellBonus: { dc: 10 } }],
+  "all saves, all ability checks, all weapons and a single spell bonus are accepted");
+  for (const [label, value] of [
+    ["an empty save list", { saveBonus: { value: 1, saves: [] } }], ["an unknown save", { saveBonus: { value: 1, saves: ["luck"] } }],
+    ["an unknown skill", { checkBonus: { value: 1, skills: ["飛行"] } }], ["a check bonus of 0", { checkBonus: { value: 0 } }],
+    ["an attack bonus with neither part", { attackBonus: { weapons: "melee" } }],
+    ["an unknown weapon range", { attackBonus: { attack: 1, weapons: "thrown" } }], ["a negative damage bonus", { attackBonus: { damage: -1 } }],
+    ["a spell bonus with neither part", { spellBonus: {} }], ["a spell bonus from proficiency", { spellBonus: { attack: "proficiency" } }], ["a spell DC of 11", { spellBonus: { dc: 11 } }]
+  ]) assert.equal(normalizeGrants(value), null, `${label} is rejected`);
+  assert.deepEqual([grantItemText("saveBonus", { saveBonus: { value: { ability: "cha", minimum: 1 } } }), grantItemText("saveBonus", { saveBonus: { value: 1, saves: ["str", "con"] } }),
+    grantItemText("checkBonus", { checkBonus: { value: 2, skills: ["察覺", "求生"] } }), grantItemText("checkBonus", { checkBonus: { value: 1 } }),
+    grantItemText("initiativeBonus", { initiativeBonus: { value: "proficiency" } }), grantItemText("attackBonus", { attackBonus: { attack: 1, damage: 1, weapons: "melee" } }),
+    grantItemText("attackBonus", { attackBonus: { attack: 2, weapons: "ranged" } }), grantItemText("attackBonus", { attackBonus: { damage: { ability: "wis", minimum: 1 } } }),
+    grantItemText("spellBonus", { spellBonus: { attack: 1, dc: 1 } })],
+  ["豁免加值：全部豁免 +魅力調整值（至少 +1）", "豁免加值：力量、體質豁免 +1", "檢定加值：察覺、求生 +2", "檢定加值：所有屬性檢定 +1", "先攻加值：+熟練加值",
+    "攻擊加值：近戰武器：命中 +1、傷害 +1", "攻擊加值：遠程武器：命中 +2", "攻擊加值：所有武器：傷害 +感知調整值（至少 +1）", "法術加值：法術命中 +1、法術 DC +1"],
+  "texts for the 7b bonuses");
 }
 
 // 自訂按鈕的骰式與說明的數值填空（user-content.js 的純函式）：Node 直接載入檢查，不開瀏覽器。
@@ -6810,6 +6834,66 @@ async function verifyUserFixedBonuses(browser, url) {
   console.log("Fixed bonuses: AC, unarmored AC, medium armor dex cap, speed and HP passed; built-in Defense, Sturdy Physique and Swift Footwork unchanged.");
 }
 
+// B 層固定加值（第 7 步 7b）：豁免、檢定（指定技能或所有屬性檢定，所有屬性檢定也加先攻）、先攻、攻擊（近戰、遠程、所有武器含徒手）、法術命中與 DC；
+// 小浮層寫「名稱（種類・說明）」；同一個來源只算一次；沒有新欄位的作品數字不變。
+async function verifyUserCheckAttackBonuses(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await addUserLibraryHelper(page);
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  const feat = (id, name, grants, type = "general") => ({ id, name, type, grants, effects: [{ name, text: "測試用。" }] });
+  const library = { version: 1, feats: [
+    feat("user-feat-oathbnd1", "守誓之心", { saveBonus: { value: { ability: "cha", minimum: 1 } }, checkBonus: { value: 2, skills: ["察覺", "求生"] },
+      initiativeBonus: { value: "proficiency" }, attackBonus: { attack: 1, damage: 1, weapons: "melee" }, spellBonus: { attack: 1, dc: 2 } }, "style"),
+    feat("user-feat-luckyone", "好運", { checkBonus: { value: 1 }, saveBonus: { value: 2, saves: ["wis"] }, attackBonus: { attack: "proficiency", weapons: "ranged" } }),
+    feat("user-feat-oldnight", "夜視", { darkvision: 60 }, "style")] };
+  const base = { __spellManagement: { version: 2, manual: false, entries: [] }, __autoCalculatedChecks: true, class: "fighter", level: "5", race: "human", background: "soldier",
+    str: "16", dex: "14", con: "14", int: "10", wis: "12", cha: "8", "spellcasting-ability": "int", "auto-calculate-key-stats-toggle": true,
+    mainHand: "長劍", offHand: "", armor: "", __userContent: library };
+  const numbers = () => page.evaluate(() => [...["save-str", "save-wis", "save-cha", "skill-察覺", "skill-運動", "initiative-input", "atk-main-hit", "atk-main-dmg",
+    "spell-save-dc", "spell-attack-bonus"].map(id => document.getElementById(id).value)]);
+  const popup = id => page.evaluate(id => getCalculationTip(document.getElementById(id)).rows.map(row => `${row.label} ${row.value}`), id);
+  const apply = state => page.evaluate(state => applyCharacterWithLibrary(state), { ...base, ...state });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.UserContent && !!window.TabletopMode && !!window.MagicItemCatalog);
+    await apply({});
+    const plain = await numbers();
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-oldnight" });
+    assert.deepEqual(await numbers(), plain, "a work without fixed bonuses leaves saves, skills, initiative, attacks and spell numbers unchanged");
+    assert.deepEqual(plain, ["+3", "+1", "-1", "+1", "+3", "+2", "+6", "1d10+3揮砍", "11", "+3"], "baseline numbers");
+    // 守誓之心：全部豁免 +魅力（至少 +1）、察覺 +2、先攻 +熟練、近戰命中與傷害 +1、法術 +1／DC +2；好運：所有屬性檢定 +1（也加先攻）、感知豁免 +2、遠程命中 +熟練。
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-oathbnd1", "derived-feat-fighter-level-4": "user-feat-luckyone" });
+    assert.deepEqual(await numbers(), ["+4", "+4", "0", "+4", "+4", "+6", "+7", "1d10+4揮砍", "13", "+4"], "the bonuses add to every number they cover");
+    assert.deepEqual([await popup("save-cha"), await popup("save-wis"), await popup("skill-察覺"), await popup("initiative-input")], [
+      ["魅力調整值 -1", "守誓之心（專長・魅力調整值，至少 +1） +1"],
+      ["感知調整值 +1", "守誓之心（專長・魅力調整值，至少 +1） +1", "好運（專長） +2"],
+      ["感知調整值 +1", "守誓之心（專長） +2", "好運（專長） +1"],
+      ["敏捷調整值 +2", "守誓之心（專長・熟練加值） +3", "好運（專長） +1"]], "popups name each source, its kind and how the value is worked out");
+    assert.deepEqual([await popup("atk-main-hit"), await popup("atk-main-dmg"), await popup("spell-save-dc")], [
+      ["力量調整值 +3", "熟練加值 +3", "守誓之心（專長・近戰） +1"],
+      ["武器傷害（兩用，雙手） 1d10", "力量調整值 +3", "守誓之心（專長・近戰） +1", "傷害類型 揮砍"],
+      ["基礎 8", "熟練加值（5 級） +3", "智力調整值（施法屬性） +0", "守誓之心（專長） +2"]], "attack and spell popups list the effect sources");
+    // 遠程武器：只加遠程那一項（+熟練加值），不加近戰的。徒手算近戰。
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-oathbnd1", "derived-feat-fighter-level-4": "user-feat-luckyone", mainHand: "長弓" });
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("atk-main-hit").value, document.getElementById("atk-main-dmg").value]), ["+8", "1d8+2穿刺"],
+      "a ranged weapon gets only the ranged bonus");
+    assert.deepEqual(await popup("atk-main-hit"), ["敏捷調整值 +2", "熟練加值 +3", "好運（專長・遠程・熟練加值） +3"], "the ranged popup names the range and the value");
+    await apply({ "derived-feat-fighting-style-fighter": "user-feat-oathbnd1", mainHand: "徒手" });
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("atk-main-hit").value, document.getElementById("atk-main-dmg").value]), ["+7", "5鈍擊"],
+      "an unarmed strike counts as melee");
+    // 同一個來源只算一次。
+    assert.deepEqual(await page.evaluate(() => {
+      const source = { source: { kind: "feat", id: "user-feat-oathbnd1", label: "守誓之心" }, effects: { checkBonus: { value: 2 } } };
+      return getActiveEffectTargetedBonuses("checkBonus", "skills", "察覺", {}, [source, source]).map(item => item.value);
+    }), [2], "a repeated source counts once");
+    assert.deepEqual(errors, [], "no page errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Fixed bonuses 7b: saves, checks, initiative, attacks and spell numbers passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -6867,6 +6951,7 @@ async function main() {
     await verifyUserFeatChoiceGrants(browser, url);
     await verifyUserGrantDisplays(browser, url);
     await verifyUserFixedBonuses(browser, url);
+    await verifyUserCheckAttackBonuses(browser, url);
     await verifyUnarmedStrikes(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");

@@ -912,6 +912,9 @@ function refreshFeatDerivedEffects() {
   if (typeof updateACDisplay === "function") updateACDisplay();
   if (typeof updateSpeedDisplay === "function") updateSpeedDisplay();
   if (typeof updateAutomaticInitiative === "function") updateAutomaticInitiative();
+  // 效果來源的豁免、檢定加值與法術加值（第 7 步）：豁免與技能的數字、法術命中與 DC 跟著重算（法術那一支也重算攻擊列）。
+  if (typeof refreshDerivedChecks === "function") refreshDerivedChecks();
+  if (typeof updateSpellCastingStats === "function") updateSpellCastingStats();
   if (typeof updateExpertiseVisibility === "function") updateExpertiseVisibility();
   if (typeof populateHandAttacks === "function") populateHandAttacks();
   if (typeof updateEquipmentLoadoutSummary === "function") updateEquipmentLoadoutSummary();

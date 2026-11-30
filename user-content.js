@@ -550,8 +550,13 @@
     acBonus: { label: "AC 加值", modes: [], bonus: true },
     unarmoredAc: { label: "無甲 AC", modes: [], bonus: true },
     mediumArmorDexMax: { label: "敏捷上限", modes: [], bonus: true },
+    saveBonus: { label: "豁免加值", modes: [], bonus: true },
+    checkBonus: { label: "檢定加值", modes: [], bonus: true },
+    initiativeBonus: { label: "先攻加值", modes: [], bonus: true },
     speedBonus: { label: "速度加值", modes: [], bonus: true },
-    hitPoints: { label: "最大 HP", modes: [], bonus: true }
+    hitPoints: { label: "最大 HP", modes: [], bonus: true },
+    attackBonus: { label: "攻擊加值", modes: [], bonus: true },
+    spellBonus: { label: "法術加值", modes: [], bonus: true }
   });
   // 角色卡專長列下方出下拉的項目（玩家選）；說明裡用 {豁免}、{語言}、{抗性}、{優勢} 代入選的值（{劣勢} 只有固定的值）。
   const PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
@@ -585,6 +590,10 @@
   //   mediumArmorDexMax: 3——中甲（和敏捷最多 +2 的特殊護甲）的敏捷最多 +3。
   //   speedBonus: { value: 5～60（5 的倍數）, condition? }——速度加值；condition：notHeavyArmor 沒穿重甲時、unarmored，沒寫是一律。
   //   hitPoints: { perLevel: 1～5 } 或 { fixed: 1～50 }——最大 HP；每級的子職照職業等級，專長、種族照角色等級。
+  //   （7b）saveBonus: { value, saves?: [屬性…] }——豁免加值，沒寫 saves 是全部豁免；checkBonus: { value, skills?: [技能…] }——檢定加值，
+  //     沒寫 skills 是所有屬性檢定（技能與先攻）；initiativeBonus: { value }——先攻加值；
+  //   attackBonus: { attack?, damage?, weapons? }——攻擊加值，attack／damage 是 value 的寫法、至少一個，weapons 是 melee（近戰含徒手）或 ranged，
+  //     沒寫是所有武器（含徒手）；spellBonus: { attack?: 1～10, dc?: 1～10 }——法術加值（法術命中、法術 DC），至少一個。
   // 同一個來源重複取得只算一次（20.3）。物件裡不認得的欄位原樣保存。
   const BONUS_VALUE_MAX = 10;
   const BONUS_CONDITIONS = Object.freeze({
@@ -609,14 +618,40 @@
     return { ability: value.ability, ...(value.minimum === 1 ? { minimum: 1 } : {}) };
   }
 
-  // B 層五項的整理（normalizeGrants 呼叫）；不合格時回傳 null，沒有這一項時回傳 undefined。
+  // B 層各項的整理（normalizeGrants 呼叫）；不合格時回傳 null，沒有這一項時回傳 undefined。
   function normalizeBonusGrant(key, value, budget) {
     if (value === undefined) return undefined;
     if (key === "mediumArmorDexMax") return value === MEDIUM_ARMOR_DEX_MAX ? value : null;
     const known = { acBonus: ["value", "condition"], speedBonus: ["value", "condition"], unarmoredAc: ["ability", "base", "condition"],
-      hitPoints: ["perLevel", "fixed"] }[key];
+      hitPoints: ["perLevel", "fixed"], saveBonus: ["value", "saves"], checkBonus: ["value", "skills"], initiativeBonus: ["value"],
+      attackBonus: ["attack", "damage", "weapons"], spellBonus: ["attack", "dc"] }[key];
     const extras = takeExtras(value, known, budget);
     if (!extras) return null;
+    // 7b：豁免、檢定、先攻（範圍沒寫是全部）、攻擊（命中、傷害至少一個）、法術（只有固定數字）。
+    if (["saveBonus", "checkBonus", "initiativeBonus"].includes(key)) {
+      const bonus = normalizeBonusValue(value.value);
+      if (bonus === null) return null;
+      const rangeKey = { saveBonus: "saves", checkBonus: "skills" }[key];
+      if (!rangeKey || value[rangeKey] === undefined) return { value: bonus, ...extras };
+      const range = normalizeIdList(value[rangeKey], rangeKey === "saves" ? abilityIds() : skillNames());
+      return range ? { value: bonus, [rangeKey]: range, ...extras } : null;
+    }
+    if (key === "attackBonus") {
+      if (value.attack === undefined && value.damage === undefined) return null;
+      if (value.weapons !== undefined && !ATTACK_BONUS_WEAPONS.includes(value.weapons)) return null;
+      const parts = {};
+      for (const name of ["attack", "damage"]) {
+        if (value[name] === undefined) continue;
+        parts[name] = normalizeBonusValue(value[name]);
+        if (parts[name] === null) return null;
+      }
+      return { ...parts, ...(value.weapons ? { weapons: value.weapons } : {}), ...extras };
+    }
+    if (key === "spellBonus") {
+      if (value.attack === undefined && value.dc === undefined) return null;
+      if ([value.attack, value.dc].some(number => number !== undefined && (!Number.isInteger(number) || number < 1 || number > BONUS_VALUE_MAX))) return null;
+      return { ...(value.attack !== undefined ? { attack: value.attack } : {}), ...(value.dc !== undefined ? { dc: value.dc } : {}), ...extras };
+    }
     const condition = value.condition;
     if (key !== "hitPoints" && condition !== undefined && !BONUS_CONDITIONS[key].includes(condition)) return null;
     if (key === "acBonus") {
@@ -643,7 +678,12 @@
     if (!Number.isInteger(value[name]) || value[name] < 1 || value[name] > max) return null;
     return { [name]: value[name], ...extras };
   }
-  const BONUS_GRANT_KEYS = Object.freeze(["acBonus", "unarmoredAc", "mediumArmorDexMax", "speedBonus", "hitPoints"]);
+  const BONUS_GRANT_KEYS = Object.freeze(["acBonus", "unarmoredAc", "mediumArmorDexMax", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "hitPoints",
+    "attackBonus", "spellBonus"]);
+  const ATTACK_BONUS_WEAPONS = Object.freeze(["melee", "ranged"]);
+  const ATTACK_BONUS_WEAPON_LABELS = Object.freeze({ "": "所有武器（含徒手）", melee: "近戰武器（含徒手）", ranged: "遠程武器" });
+  // 摘要裡的範圍（括號內的「含徒手」省略）：「近戰武器：命中 +1、傷害 +1」。
+  const ATTACK_BONUS_SUMMARY_LABELS = Object.freeze({ "": "所有武器", melee: "近戰武器", ranged: "遠程武器" });
   // 加值的文字（編輯視窗摘要、角色卡「給予：」）：「+1」「+熟練加值」「+魅力調整值」；「至少 +1」另外接在括號裡。
   const bonusValueText = value => Number.isInteger(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
     : isPlainObject(value) ? `+${ABILITY_LABELS[value.ability] || value.ability}調整值` : "";
@@ -2389,6 +2429,21 @@
     }
     if (key === "mediumArmorDexMax") return `${label}：中甲的敏捷最多 +${value}`;
     if (key === "hitPoints") return `${label}：${value.perLevel ? `每級 +${value.perLevel}` : `固定 +${value.fixed}`}`;
+    // 7b：「豁免加值：全部豁免 +魅力調整值（至少 +1）」「檢定加值：察覺、求生 +2」「攻擊加值：近戰武器：命中 +1、傷害 +1」「法術加值：法術命中 +1、法術 DC +1」。
+    if (key === "saveBonus" || key === "checkBonus" || key === "initiativeBonus") {
+      const notes = bonusNotes(value);
+      const range = key === "saveBonus" ? (value.saves ? `${value.saves.map(id => ABILITY_LABELS[id] || id).join("、")}豁免` : "全部豁免")
+        : key === "checkBonus" ? (value.skills ? value.skills.join("、") : "所有屬性檢定") : "";
+      return `${label}：${range ? `${range} ` : ""}${bonusValueText(value.value)}${notes.length ? `（${notes.join("，")}）` : ""}`;
+    }
+    if (key === "attackBonus") {
+      const minimum = ["attack", "damage"].some(name => isPlainObject(value[name]) && value[name].minimum === 1);
+      const parts = [["attack", "命中"], ["damage", "傷害"]].filter(([name]) => value[name] !== undefined).map(([name, text]) => `${text} ${bonusValueText(value[name])}`);
+      return `${label}：${ATTACK_BONUS_SUMMARY_LABELS[value.weapons || ""]}：${parts.join("、")}${minimum ? "（至少 +1）" : ""}`;
+    }
+    if (key === "spellBonus") {
+      return `${label}：${[value.attack ? `法術命中 +${value.attack}` : "", value.dc ? `法術 DC +${value.dc}` : ""].filter(Boolean).join("、")}`;
+    }
     if (key === "unarmedStrike") {
       const typeText = value.type ? UNARMED_DAMAGE_LABELS[value.type] || damageLabel(value.type) : "";
       const parts = value.dice ? [`${value.dice}${typeText ? ` ${typeText}` : ""}`]
@@ -4064,6 +4119,19 @@
         }
       };
     }
+    // 單選鈕（豁免、檢定的「適用」）。
+    const compactRadio = (id, name, value, checked, text) => {
+      const label = element("label", "user-content-tick");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.id = id;
+      input.name = name;
+      input.value = value;
+      input.checked = checked;
+      input.dataset.stateTransient = "true";
+      label.append(input, document.createTextNode(text));
+      return { label, input };
+    };
     // 條件下拉：[[值, 文字]]，值 "" 是一律。
     const conditionSelect = (id, options, value) => {
       const select = selectInput(id, options, value || options[0][0]);
@@ -4408,6 +4476,58 @@
         syncKind();
       }
       if (key === "mediumArmorDexMax") panel.append(element("p", "user-content-note", "中甲的敏捷調整值最多加到 +3（原本 +2）。"));
+      // 7b：豁免加值（全部豁免／指定豁免）、檢定加值（所有屬性檢定／指定技能）、先攻加值；範圍那一欄叫「適用」。
+      if (key === "saveBonus" || key === "checkBonus") {
+        const save = key === "saveBonus";
+        const range = isPlainObject(value) && Array.isArray(value[save ? "saves" : "skills"]) ? value[save ? "saves" : "skills"] : null;
+        const name = `${prefix}-grant-${save ? "save" : "check"}-range-${index}`;
+        row.extra.all = compactRadio(`${name}-all`, name, "all", !range, save ? "全部豁免" : "所有屬性檢定");
+        row.extra.some = compactRadio(`${name}-some`, name, "some", Boolean(range), save ? "指定豁免" : "指定技能");
+        const pickLine = compactLine("");
+        if (save) {
+          row.extra.saves = ABILITIES.map(([ability, text]) => compactCheck(`${prefix}-grant-save-${index}-${ability}`, ability, Boolean(range?.includes(ability)), text));
+          const wrap = element("div", "user-content-ticks");
+          row.extra.saves.forEach(check => wrap.appendChild(check.label));
+          pickLine.body.appendChild(wrap);
+          row.extra.rangeMessage = attachFieldMessage(row.extra.saves[0].input);
+          row.extra.rangeTarget = row.extra.saves[0].input;
+        } else {
+          row.extra.skills = itemPicker(`${prefix}-grant-check-skills-${index}`, "＋ 加入技能", [["技能", skillNames().map(skill => [skill, skill])]], range || [], "（沒有技能資料）", "加入技能");
+          pickLine.body.append(...row.extra.skills.nodes);
+          row.extra.rangeMessage = attachFieldMessage(row.extra.skills.select);
+          row.extra.rangeTarget = row.extra.skills.select;
+        }
+        row.extra.value = bonusValueControl(`${prefix}-grant-${save ? "save" : "check"}-value-${index}`, value?.value, save ? "豁免加值" : "檢定加值");
+        panel.append(compactLine("適用", row.extra.all.label, row.extra.some.label).line, pickLine.line, row.extra.rangeMessage,
+          compactLine("加值", ...row.extra.value.nodes).line);
+        const syncRange = () => { pickLine.line.hidden = !row.extra.some.input.checked; };
+        [row.extra.all.input, row.extra.some.input].forEach(input => input.addEventListener("change", syncRange));
+        syncRange();
+        if (!save) panel.append(element("p", "user-content-note", "所有屬性檢定也加在先攻。"));
+      }
+      if (key === "initiativeBonus") {
+        row.extra.value = bonusValueControl(`${prefix}-grant-initiative-value-${index}`, value?.value, "先攻加值");
+        panel.append(compactLine("加值", ...row.extra.value.nodes).line);
+      }
+      // 攻擊加值：適用（所有武器／近戰武器／遠程武器）、命中與傷害（都可以選「不加」，至少一個）。
+      if (key === "attackBonus") {
+        const fresh = !isPlainObject(value);
+        row.extra.weapons = selectInput(`${prefix}-grant-attack-weapons-${index}`, Object.entries(ATTACK_BONUS_WEAPON_LABELS), value?.weapons || "");
+        row.extra.weapons.setAttribute("aria-label", "適用的武器");
+        row.extra.attack = bonusValueControl(`${prefix}-grant-attack-hit-${index}`, fresh ? 1 : value.attack, "命中加值", { allowNone: true });
+        row.extra.damage = bonusValueControl(`${prefix}-grant-attack-damage-${index}`, fresh ? 1 : value.damage, "傷害加值", { allowNone: true });
+        row.extra.partsMessage = attachFieldMessage(row.extra.attack.select);
+        panel.append(compactLine("適用", row.extra.weapons).line, compactLine("命中", ...row.extra.attack.nodes).line,
+          compactLine("傷害", ...row.extra.damage.nodes).line, row.extra.partsMessage);
+      }
+      // 法術加值：法術命中、法術 DC（只有固定數字，都可以選「不加」，至少一個）。
+      if (key === "spellBonus") {
+        const fresh = !isPlainObject(value);
+        row.extra.attack = bonusValueControl(`${prefix}-grant-spell-attack-${index}`, fresh ? 1 : value.attack, "法術命中加值", { numbersOnly: true, allowNone: true });
+        row.extra.dc = bonusValueControl(`${prefix}-grant-spell-dc-${index}`, fresh ? 1 : value.dc, "法術 DC 加值", { numbersOnly: true, allowNone: true });
+        row.extra.partsMessage = attachFieldMessage(row.extra.attack.select);
+        panel.append(compactLine("法術命中", ...row.extra.attack.nodes).line, compactLine("法術 DC", ...row.extra.dc.nodes).line, row.extra.partsMessage);
+      }
       if (key === "speedBonus") {
         row.extra.feet = numberInput(`${prefix}-grant-speed-value-${index}`, Number.isInteger(value?.value) ? value.value : 10, SPEED_BONUS.min, SPEED_BONUS.max);
         row.extra.feet.step = "5";
@@ -4582,6 +4702,30 @@
         return { unarmoredAc: { ...extras, base, condition } };
       }
       if (key === "mediumArmorDexMax") return { mediumArmorDexMax: MEDIUM_ARMOR_DEX_MAX };
+      if (key === "saveBonus" || key === "checkBonus") {
+        const save = key === "saveBonus";
+        const rangeKey = save ? "saves" : "skills";
+        const result = { ...extrasOf(grants0[key], ["value", rangeKey]), value: row.extra.value.read() };
+        if (!row.extra.some.input.checked) return { [key]: result };
+        const range = save ? row.extra.saves.filter(check => check.input.checked).map(check => check.input.value) : row.extra.skills.values;
+        if (!range.length) {
+          flag?.(save ? "請至少勾一項豁免。" : "請至少加入一項技能。", row.extra.rangeTarget);
+          return {};
+        }
+        return { [key]: { ...result, [rangeKey]: save ? range : skillNames().filter(skill => range.includes(skill)) } };
+      }
+      if (key === "initiativeBonus") return { initiativeBonus: { ...extrasOf(grants0.initiativeBonus, ["value"]), value: row.extra.value.read() } };
+      if (key === "attackBonus" || key === "spellBonus") {
+        const attackBonus = key === "attackBonus";
+        const [first, second] = attackBonus ? ["attack", "damage"] : ["attack", "dc"];
+        const parts = Object.fromEntries([[first, row.extra.attack.read()], [second, row.extra[second].read()]].filter(([, part]) => part !== undefined));
+        if (!Object.keys(parts).length) {
+          flag?.(attackBonus ? "命中或傷害至少要加一項。" : "法術命中或法術 DC 至少要加一項。", row.extra.attack.select);
+          return {};
+        }
+        const weapons = attackBonus ? row.extra.weapons.value : "";
+        return { [key]: { ...extrasOf(grants0[key], attackBonus ? ["attack", "damage", "weapons"] : ["attack", "dc"]), ...parts, ...(weapons ? { weapons } : {}) } };
+      }
       if (key === "speedBonus") {
         const feet = Number(row.extra.feet.value);
         if (!Number.isInteger(feet) || feet < SPEED_BONUS.min || feet > SPEED_BONUS.max || feet % 5 !== 0) {
