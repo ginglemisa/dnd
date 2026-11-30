@@ -794,6 +794,8 @@ actions:
 
 ## 魔法物品
 
+玩家在角色卡上自己做的物品（「自訂內容」總覽的自訂物品，6a）不是內容檔：存在裝置上的自訂內容庫，掛進同一個魔法物品目錄（`MagicItemCatalog.setUserItems()`，名稱一律以「(自訂)」結尾，所以內建的品名與魔法物品名稱都不可以有「(自訂)」，建置檢查），見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂物品」。
+
 SRD 5.2.1「魔法物品 A–Z」共 258 件，一件一個檔案：`content/srd/magic-items/<id>.yaml`（檔名等於 `id`，開頭是 `$schema` 註解），建置時依 SRD 的英文名順序排列，格式定義是 `content/schema/magic-item.schema.json`。魔法物品獨立於裝備內容檔（`content/srd/equipment/`）與 `equipment-notes.js`、`equipment-shop.js`；基本款只引用裝備的中文品名。說明文字逐字取自繁中譯文，只放中文和 `nameEn`，英文內文不進內容檔與產物。
 
 ```yaml

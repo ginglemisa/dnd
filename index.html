@@ -117,7 +117,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261129-size-only">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261130-user-creatures">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261130-user-items2">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -131,7 +131,7 @@
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
-  <script src="magic-items.js?v=20261126-weapon-definitions" defer></script>
+  <script src="magic-items.js?v=20261130-user-items" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
   <script src="bestiary.js?v=20261130-wild-shape-ui" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
@@ -146,16 +146,16 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261130-wild-shape-ui" defer></script>
+  <script src="character-rules.js?v=20261130-user-items" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261130-wild-shape-ui" defer></script>
+  <script src="user-content.js?v=20261130-user-items2" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261130-wild-shape-ui2" defer></script>
+  <script src="tabletop-mode.js?v=20261130-user-items" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-actions.js?v=20261130-wild-shape-ui" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261129-cast-ability" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261130-shared-wording" defer></script>
   <script src="tabletop-spells.js?v=20261129-cast-ability" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
@@ -3618,9 +3618,9 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
-<script src="inventory.js?v=20261126-equipment-yaml" defer></script>
-<script src="inventory-ui.js?v=20261126-equipment-yaml" defer></script>
-<script src="magic-item-shop.js?v=20261128-user-tag" defer></script>
+<script src="inventory.js?v=20261130-user-items2" defer></script>
+<script src="inventory-ui.js?v=20261130-user-items" defer></script>
+<script src="magic-item-shop.js?v=20261130-user-items" defer></script>
 <script src="bestiary-viewer.js?v=20261130-druid-bestiary" defer></script>
 
 <script>
@@ -4262,7 +4262,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261129-beast-friend"></script>
+<script src="pdf-launcher.js?v=20261130-user-items"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4351,7 +4351,7 @@ function withImprovisedThrow(weapon, hand) {
 }
 // 攻擊列、裝備摘要顯示的名稱：投擲的臨時武器寫「臨時武器（投擲）」，其他照裝備欄位的值。
 function getHandDisplayName(hand, name) {
-  return isImprovisedThrownHand(hand) ? IMPROVISED_THROWN_LABEL : name;
+  return isImprovisedThrownHand(hand) ? IMPROVISED_THROWN_LABEL : formatEquipmentName(name);
 }
 // 這隻手是不是空著：沒選、徒手或武藝。
 function isEmptyHandChoice(name) {
@@ -4380,6 +4380,15 @@ function getEquipmentBaseName(name) {
 
 // 裝備欄位的值是手持的非武器魔法物品（魔杖、權杖等，MagicItemCatalog.isHandHeld）時回傳目錄的那一筆 { name, id, selection, base: "" }，否則為 null。
 // 放在手上只佔用那隻手：不是武器（getWeaponByName() 查不到），沒有攻擊列，熟練、精通、武僧武器、雙持等判斷都不把它當武器。
+// 裝備欄位的值在畫面上的名稱：自訂物品（值以「(自訂)」結尾）去掉後綴（分享頁是「名稱(自創)」，規劃 21.32）；
+// 作品找不到時保留值並標「（找不到）」（規劃 22.6 第 5 點）。其他名稱照原樣。
+function formatEquipmentName(name) {
+  const catalog = window.MagicItemCatalog;
+  if (!name || !catalog?.isUserItemName?.(name)) return name || "";
+  const shown = catalog.getShownName(name);
+  return catalog.resolveEquipmentName(name) ? shown : `${shown}（找不到）`;
+}
+
 function getHeldMagicItem(name) {
   const magic = name ? window.MagicItemCatalog?.resolveEquipmentName(name) : null;
   return magic && !magic.base ? magic : null;
@@ -4427,12 +4436,17 @@ function filterEquipmentSectionsByInventory(sections, slot, keepValue) {
   // 主手的契約武器不從物品欄拿，副手同名只要 1 件。
   const needed = name => slot === "offHand" && !isShieldItem(name) && name === mainHand && !isPactWeaponListHand("main") ? 2 : 1;
   const notOwnedText = name => `${name}（${owned(name) ? `物品欄只有 ${owned(name)} 件` : "不在物品欄"}）`;
-  const magicEquipment = window.Inventory.getMagicEquipment(slot);
-  const keptMagic = keepValue ? window.MagicItemCatalog?.resolveEquipmentName(keepValue) : null;
+  const catalog = window.MagicItemCatalog;
+  const isUserName = name => catalog?.isUserItemName?.(name) === true;
+  // 內容庫的自訂物品（6a）不接在基本款後面，收在最後的「自創武器／自創盾牌／自創物品／自創護甲」（規劃 21.24、21.32）。
+  const allMagicEquipment = window.Inventory.getMagicEquipment(slot);
+  const magicEquipment = allMagicEquipment.filter(entry => !isUserName(entry.name));
+  const keptMagic = keepValue && !isUserName(keepValue) ? catalog?.resolveEquipmentName(keepValue) : null;
   // 手持的非武器魔法物品（魔杖等）排在最後一組，只有主手與副手；數量與保留規則和武器相同（下方的 owned、needed）。
   const heldNames = pactHand ? magicEquipment.filter(entry => !entry.base).map(entry => entry.name) : [];
   if (pactHand && getHeldMagicItem(keepValue) && !heldNames.includes(keepValue)) heldNames.push(keepValue);
-  return [...sections, { label: "手持魔法物品", items: heldNames.map(name => ({ 名稱: name })) }].map(section => ({
+  const userSections = getUserEquipmentSections(sections, slot, allMagicEquipment.filter(entry => isUserName(entry.name)), keepValue, owned, needed, notOwnedText);
+  return [...sections, { label: "手持魔法物品", items: heldNames.map(name => ({ 名稱: name })) }, ...userSections].map(section => section.user ? section : ({
     ...section,
     items: section.items.flatMap((item) => {
       const name = item.名稱;
@@ -4452,15 +4466,55 @@ function filterEquipmentSectionsByInventory(sections, slot, keepValue) {
   })).filter(section => section.items.length > 0);
 }
 
+// 內容庫的自訂物品在裝備下拉的分組（規劃 21.32）：主手、副手是「自創武器」（雙手武器在副手被主手佔用時照內建規則拿掉）、
+// 「自創盾牌」（只有列盾牌的下拉）與「自創物品」（手持的奇物），護甲是「自創護甲」；選項文字只寫名稱。
+// 數量不夠或作品找不到時，目前選的值保留並標示（「（不在物品欄）」「（找不到）」），不替玩家清掉。
+function getUserEquipmentSections(sections, slot, userEquipment, keepValue, owned, needed, notOwnedText) {
+  const catalog = window.MagicItemCatalog;
+  if (!catalog?.isUserItemName) return [];
+  const listsShield = sections.some(section => section.items.some(item => item.名稱 === "盾牌"));
+  const listsTwoHanded = sections.some(section => section.items.some(item => hasTwoHandedProperty(item)));
+  const groupOf = (base) => {
+    if (slot === "armor") return base && !isShieldItem(base) ? "armor" : "";
+    if (base === "") return "item";
+    if (isShieldItem(base)) return listsShield ? "shield" : "";
+    return getWeaponByName(base) ? "weapon" : "";
+  };
+  const names = new Map(userEquipment.map(entry => [entry.name, entry.base]));
+  if (keepValue && catalog.isUserItemName(keepValue) && !names.has(keepValue)) {
+    const kept = catalog.resolveEquipmentName(keepValue);
+    names.set(keepValue, kept ? kept.base : null);
+  }
+  const groups = { weapon: [], shield: [], item: [], armor: [] };
+  names.forEach((base, name) => {
+    const shown = catalog.getShownName(name);
+    if (base === null) {
+      // 作品找不到：只留目前選的值，放在這個欄位的那一組。
+      groups[slot === "armor" ? "armor" : "weapon"].push({ 名稱: name, 選項文字: `${shown}（找不到）` });
+      return;
+    }
+    const group = groupOf(base);
+    if (!group) return;
+    const definition = slot === "armor" ? getArmorByName(name) : getWeaponOrShieldByName(name);
+    if (group === "weapon" && !listsTwoHanded && hasTwoHandedProperty(definition)) return;
+    const option = { ...(definition || {}), 名稱: name, ...(base ? { 基本款: base } : {}), 選項文字: shown };
+    if (owned(name) >= needed(name)) groups[group].push(option);
+    else if (name === keepValue) groups[group].push({ ...option, 選項文字: notOwnedText(name).replace(name, shown) });
+  });
+  const label = kind => window.getUserContentGroupLabel?.(kind) || `自創${({ weapon: "武器", shield: "盾牌", item: "物品", armor: "護甲" })[kind]}`;
+  return ["weapon", "shield", "item", "armor"].filter(kind => groups[kind].length).map(kind => ({ label: label(kind), user: true, items: groups[kind] }));
+}
+
 // 清單沒有對應物品（只以文字管理、契約武器）時，目前選的魔法款仍留一個選項，不替玩家清掉；suffix 是標示文字。
 function withKeptMagicOption(sections, keepValue, suffix) {
   const kept = keepValue ? window.MagicItemCatalog?.resolveEquipmentName(keepValue) : null;
   if (!kept) return sections;
-  if (!kept.base) return [...sections, { label: "手持魔法物品", items: [{ 名稱: keepValue, 選項文字: `${keepValue}${suffix}` }] }];
+  const shown = formatEquipmentName(keepValue);
+  if (!kept.base) return [...sections, { label: "手持魔法物品", items: [{ 名稱: keepValue, 選項文字: `${shown}${suffix}` }] }];
   return sections.map(section => ({
     ...section,
     items: section.items.flatMap(item => item.名稱 === kept.base
-      ? [item, { ...item, 名稱: keepValue, 基本款: kept.base, 選項文字: `${keepValue}${suffix}` }]
+      ? [item, { ...item, 名稱: keepValue, 基本款: kept.base, 選項文字: `${shown}${suffix}` }]
       : [item])
   }));
 }
@@ -4652,7 +4706,7 @@ function isMain2ShieldEligible() {
 // 主手 2 拿著的盾牌名稱（裝備摘要、荒野形態顯示用）。
 function getMain2ShieldLabel() {
   const held = window.Inventory?.entries().find(entry => entry.slot === "shield");
-  return held ? window.Inventory.getEquipmentValue(held) || "盾牌" : "盾牌";
+  return held ? formatEquipmentName(window.Inventory.getEquipmentValue(held)) || "盾牌" : "盾牌";
 }
 
 // 跑團模式的昏迷（tabletop-mode.js）：手上的東西掉落。清空主手、副手（主手 2），取消主手 2 的盾牌，物品回到物品欄；
@@ -4766,7 +4820,7 @@ function syncMain2ShieldSelect(active) {
     select.value = choice;
     return;
   }
-  select.replaceChildren(...names.map(name => new Option(name, name)));
+  select.replaceChildren(...names.map(name => new Option(formatEquipmentName(name), name)));
   const held = window.Inventory.entries().find(entry => entry.slot === "shield");
   const heldName = held ? window.Inventory.getEquipmentValue(held) : "";
   select.value = [choice, heldName].find(name => names.includes(name)) || names[0];
@@ -5788,7 +5842,7 @@ function updateEquipmentLoadoutSummary() {
     mainName && buildEquipmentSummaryRow("主手", getHandDisplayName("main", mainName), weaponDetails(mainWeapon, "main", mainName), { warningKey: mainWeaponWarning }),
     offName && buildEquipmentSummaryRow(isOffHandAlternateMain() ? "主手2" : "副手", getHandDisplayName("off", offName), weaponDetails(offWeapon, "off", offName), { warningKey: offWeaponWarning }),
     isOffHandAlternateMain() && isEffectiveEquippedShield() && buildEquipmentSummaryRow("盾牌", getMain2ShieldLabel(), shieldDetails()),
-    armorName && buildEquipmentSummaryRow("護甲", armorName, armorDetails, { warningKey: armorWarning }),
+    armorName && buildEquipmentSummaryRow("護甲", formatEquipmentName(armorName), armorDetails, { warningKey: armorWarning }),
     magic.sources.length && buildEquipmentSummaryRow("魔法物品", "魔法物品", magic.sources.map(source => [
       source.label, source.ac ? `AC${formatSigned(source.ac)}` : "", source.saves ? `豁免${formatSigned(source.saves)}` : "",
       source.spellAttack ? `法術命中${formatSigned(source.spellAttack)}` : "", source.spellSaveDc ? `法術DC${formatSigned(source.spellSaveDc)}` : "",
@@ -5834,7 +5888,7 @@ function calculateHandAttacks(options = {}) {
     // 手持的非武器魔法物品（魔杖等）沒有攻擊列。
     if (getHeldMagicItem(weaponName)) return { ...hand, name: "", hit: "", damage: "", details: null };
     if (!weapon || getEquipmentRuleName(weapon) === "盾牌") {
-      return { ...hand, name: weaponName || "", hit: "", damage: "", details: null };
+      return { ...hand, name: formatEquipmentName(weaponName), hit: "", damage: "", details: null };
     }
     const strMod = options.strModifier ?? getModifier("str");
     const dexMod = options.dexModifier ?? getModifier("dex");
@@ -5925,7 +5979,7 @@ function calculateHandAttacks(options = {}) {
       : (isRanged || improvisedThrown ? "敏捷" : (isDexEligible && dexMod > strMod ? "敏捷" : "力量"));
     return {
       ...hand,
-      name: improvisedThrown ? IMPROVISED_THROWN_LABEL : weaponName,
+      name: improvisedThrown ? IMPROVISED_THROWN_LABEL : formatEquipmentName(weaponName),
       hit,
       damage,
       details: {
@@ -6376,6 +6430,87 @@ function setupWeaponAttackAutomation() {
   });
   updateWeaponAutomationUI();
 }
+
+// 內容庫的自訂物品換掉之後（開頁、儲存、刪除、其他分頁改了內容庫；user-content.js 的 attach 在 MagicItemCatalog.setUserItems() 之後呼叫）。
+// renames 是 [[舊名稱, 新名稱]]（裝備欄位的值，結尾「(自訂)」）：同一批先把目前角色的主手、副手、護甲與主手 2 的盾牌換成新名稱，
+// 再重建下拉、讓物品欄對應裝備（順序反過來的話，名稱對不上的物品會先被卸下；規劃 22.6 第 3 點），最後照物品欄變動重算。載入存檔途中不動。
+function afterUserItemsChange(renames = []) {
+  const mainHandSelect = document.getElementById("mainHand");
+  if (!mainHandSelect || characterStateLoadDepth || !window.Inventory) return;
+  withCharacterUpdateBatch(() => {
+    const fields = ["mainHand", "offHand", "armor"].map(id => document.getElementById(id)).filter(Boolean);
+    const shieldSelect = document.getElementById("main2ShieldItem");
+    renames.forEach(([from, to]) => {
+      if (!from || !to || from === to) return;
+      fields.forEach((select) => {
+        if (select.value !== from) return;
+        select.add(new Option(to, to));
+        select.value = to;
+      });
+      if (shieldSelect && (shieldSelect.value === from || shieldSelect.dataset.choice === from)) {
+        shieldSelect.dataset.choice = to;
+        if (shieldSelect.value === from) {
+          shieldSelect.add(new Option(to, to));
+          shieldSelect.value = to;
+        }
+      }
+    });
+    refreshWeaponSelections();
+    refreshArmorSelection();
+    window.InventoryUI?.syncEquippedSlots();
+    // 物品欄的名稱、效果與裝備下拉照「物品欄變動」重畫與重算（index.html 的 inventory:change 監聽、物品欄標籤）。
+    document.dispatchEvent(new CustomEvent("inventory:change", { detail: { reason: "catalog" } }));
+    // 名稱改了加值不一定變：攻擊列與裝備摘要的名稱另外重畫。
+    updateEquipmentLoadoutSummary();
+    populateHandAttacks();
+  });
+}
+window.afterUserItemsChange = afterUserItemsChange;
+
+// 刪除自訂物品時（user-content.js）：目前角色的裝備欄位寫著這些名稱的改為未裝備，物品放回物品欄（之後由內容庫那邊換成一般物品）。
+function clearUserEquipment(names = []) {
+  const targets = new Set(names.filter(Boolean));
+  if (!targets.size || !document.getElementById("mainHand")) return;
+  withCharacterUpdateBatch(() => {
+    ["mainHand", "offHand", "armor"].forEach((id) => {
+      const select = document.getElementById(id);
+      if (select && targets.has(select.value)) select.value = "";
+    });
+    const shieldSelect = document.getElementById("main2ShieldItem");
+    if (shieldSelect && targets.has(shieldSelect.dataset.choice || shieldSelect.value)) {
+      shieldSelect.dataset.choice = "";
+      const main2 = document.getElementById("main2Shield");
+      if (main2) main2.checked = false;
+    }
+    refreshWeaponSelections();
+    refreshArmorSelection();
+    syncMain2ShieldControl({ legalize: false });
+    window.InventoryUI?.syncEquippedSlots();
+  });
+  updateEquipmentLoadoutSummary();
+  populateHandAttacks();
+}
+window.clearUserEquipment = clearUserEquipment;
+
+// 自訂物品編輯視窗「基本款」下面的一行（user-content.js）：「軍用近戰・1d8 揮砍・兩用 (1d10)・精通 削弱・3 磅。熟練、精通、屬性與重量照基本款。」
+function describeEquipmentBase(name) {
+  if (isShieldItem(name)) {
+    const item = shield.find(entry => entry.名稱 === name);
+    return item ? `盾牌・AC +${item.AC}・${item.重量}。熟練與重量照基本款。` : "";
+  }
+  const armor = armors.find(entry => entry.名稱 === name);
+  if (armor) {
+    const parts = [armor.分類, `AC ${armor.AC}`, hasMeaningfulEquipmentValue(armor.力量需求) ? armor.力量需求 : "", hasMeaningfulEquipmentValue(armor.隱匿懲罰) ? `隱匿${armor.隱匿懲罰}` : "", armor.重量];
+    return `${parts.filter(Boolean).join("・")}。訓練、AC 與重量照基本款。`;
+  }
+  const weapon = getWeaponByName(name);
+  if (!weapon) return "";
+  const definition = getWeaponDefinition(name);
+  const category = `${({ simple: "簡易", martial: "軍用", special: "特殊" })[definition?.category] || ""}${definition?.kind === "ranged" ? "遠程" : "近戰"}`;
+  const parts = [category, weapon.傷害, ...getSummaryWeaponProperties(weapon), hasMeaningfulEquipmentValue(weapon.精通) ? `精通 ${weapon.精通}` : "", weapon.重量];
+  return `${name}：${parts.filter(Boolean).join("・")}。熟練、精通、屬性與重量照基本款。`;
+}
+window.describeEquipmentBase = describeEquipmentBase;
 
 function refreshWeaponSelections() {
   const mainHandSelect = document.getElementById("mainHand");

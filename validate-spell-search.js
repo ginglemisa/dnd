@@ -1305,6 +1305,55 @@ async function validateMagicItemCatalog(page) {
   assert.deepEqual(result.rarity, ["legendary", null, "rare", "極稀有"]);
   assert.deepEqual(result.heal, ["10d4 + 20", null]);
   assert.deepEqual(result.subtitles, ["武器（任意近戰武器），傳說（需同調）", "護甲（半身板甲或全身板甲），極稀有", "武器（任意簡易或軍用武器），非常見（+1）、稀有（+2）或極稀有（+3）", "法杖，極稀有（需由術士、契術師或法師同調）", "奇物，極稀有（需由法師同調）"], "magic item subtitles");
+
+  // 自訂物品（6a，規劃 22.6 第 4 點、21.32）：內容庫的作品掛進魔法物品目錄的使用者物品層。「查一件」與裝備欄位的枚舉認得，
+  // 「列清單」（魔法商店、類別、快速創角、搜尋）不列；名稱結尾「(自訂)」，畫面上去掉；顯示名稱重複的內容庫整份拒絕。
+  const userLayer = await page.evaluate(() => {
+    const catalog = window.MagicItemCatalog;
+    const library = { version: 1, feats: [], items: [
+      { id: "user-item-frost001", kind: "base", name: "霜嚙", rarity: "uncommon", base: "長劍", damageType: "cold" },
+      { id: "user-item-owl00001", kind: "wondrous", name: "夜梟護符", rarity: "rare", use: "worn", attunement: true, weight: 0.5 },
+      { id: "user-item-wand0001", kind: "wondrous", name: "橡木短杖", rarity: "common", use: "held" }
+    ] };
+    window.UserContent.replaceLibrary(library);
+    const out = {
+      all: catalog.getAll().some(item => item.id.startsWith("user-item-")),
+      allUser: catalog.getAll({ includeUser: true }).filter(item => item.id.startsWith("user-item-")).map(item => item.name),
+      categories: catalog.getCategories().map(category => [category.id, category.count]),
+      byEquipmentName: catalog.getByEquipmentName("霜嚙(自訂)"),
+      variants: catalog.getEquipmentVariants().filter(variant => variant.id.startsWith("user-item-")).map(variant => [variant.name, variant.base]),
+      resolved: catalog.resolveEquipmentName("霜嚙(自訂)")?.base,
+      shown: [catalog.getShownName("霜嚙(自訂)"), catalog.getShownName("長劍+1"), catalog.isUserItemName("長劍+1")],
+      subtitles: [catalog.getSubtitle("user-item-frost001"), catalog.getSubtitle("user-item-owl00001")],
+      use: [catalog.getUse("user-item-owl00001"), catalog.isWearable("user-item-owl00001"), catalog.isHandHeld("user-item-wand0001")],
+      effects: catalog.getEffects("user-item-frost001", { base: "長劍" }),
+      text: null,
+      duplicate: window.UserContent.normalizeLibrary({ version: 1, feats: [], items: [library.items[0], { ...library.items[1], name: "霜嚙" }] }),
+      weaponKind: window.UserContent.normalizeLibrary({ version: 1, feats: [], items: [{ id: "user-item-chain001", kind: "weapon", name: "鏈刃", rarity: "common" }] }),
+      ammoBase: window.UserContent.normalizeLibrary({ version: 1, feats: [], items: [{ ...library.items[0], base: "箭矢" }] }),
+      suffixName: window.UserContent.normalizeLibrary({ version: 1, feats: [], items: [{ ...library.items[0], name: "霜嚙(自訂)" }] })
+    };
+    return catalog.getText("user-item-frost001").then((text) => {
+      out.text = text;
+      window.UserContent.replaceLibrary(undefined);
+      out.cleared = catalog.getEquipmentVariants().some(variant => variant.id.startsWith("user-item-"));
+      return out;
+    });
+  });
+  assert.equal(userLayer.all, false, "custom items are not listed in the magic item lists (shop, categories, quick build, search)");
+  assert.deepEqual(userLayer.allUser, ["霜嚙(自訂)", "夜梟護符(自訂)", "橡木短杖(自訂)"], "the equipment enumeration can include custom items");
+  assert.deepEqual(userLayer.categories, result.categories.map(([id, count]) => [id, count]), "custom items do not change the shop categories");
+  assert.equal(userLayer.byEquipmentName, null);
+  assert.deepEqual(userLayer.variants, [["霜嚙(自訂)", "長劍"], ["橡木短杖(自訂)", ""]], "a base item and a held wondrous item can go into the equipment fields");
+  assert.equal(userLayer.resolved, "長劍");
+  assert.deepEqual(userLayer.shown, ["霜嚙", "長劍+1", false], "the name shown on the sheet drops (自訂)");
+  assert.deepEqual(userLayer.subtitles, ["武器（長劍），非常見", "奇物，稀有（需同調）"], "custom item subtitles show the rarity");
+  assert.deepEqual(userLayer.use, ["worn", true, true]);
+  assert.deepEqual(userLayer.effects, { damageType: "cold" }, "a magic weapon only changes the damage type");
+  assert.equal(userLayer.text, null, "custom item text does not go through the built-in HTML text");
+  assert.deepEqual([userLayer.duplicate, userLayer.weaponKind, userLayer.ammoBase, userLayer.suffixName], [null, null, null, null],
+    "duplicate display names, step-6b kinds, ammunition bases and names with (自訂) reject the whole library");
+  assert.equal(userLayer.cleared, false, "replacing the library takes the custom items off the catalog");
 }
 
 // 物品欄：目錄 ID 與套組資料、舊文字整理、標籤與容器、新增／調整／刪除、負重，以及只列物品欄的裝備下拉。

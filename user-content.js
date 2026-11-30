@@ -28,7 +28,8 @@
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({});
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
-  // 內容庫的頂層種類（一次定好）：目前 feats、subclasses、races、spells、classOptions、creatures 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
+  // 內容庫的頂層種類（一次定好）：目前 feats、subclasses、races、spells、items、classOptions、creatures 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
+  // items 是自訂物品（6a：奇物、魔法武器・護甲；5e 以前的頁面把它當成還沒實作的種類原樣保存）。
   // classOptions 是自訂職業選項（魔能祈喚、超魔法，4d）；creatures 是自訂生物（5c，不加 version：1b 起的頁面把它當成不認得的種類原樣保存）。
   const KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds", "classOptions", "creatures"]);
   const KIND_LABELS = Object.freeze({ feats: "專長", subclasses: "子職", races: "種族", spells: "法術", items: "物品", backgrounds: "背景", classOptions: "職業選項", creatures: "生物" });
@@ -43,8 +44,10 @@
     // 不認得的欄位（JSON 長度）：每一筆作品各自一份（頂層不認得的欄位另一份）。還沒實作或不認得的種類不算在這裡。
     extra: 8000
   });
+  // 刪除作品的確認視窗都用這一句說明怎麼還原（自創法術的刪除視窗在 tabletop-custom-spells.js，經 UserContent 讀）。
+  const DELETE_RESTORE_TEXT = "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。";
   // 還沒實作的種類：每種最多幾筆、每一筆的 JSON 長度與結構上限（寬鬆，只為了不收到怪資料；實作那一種時換成正式的檢查）。
-  const RAW_KIND_LIMITS = Object.freeze({ items: 60, backgrounds: 12 });
+  const RAW_KIND_LIMITS = Object.freeze({ backgrounds: 12 });
   const RAW_ITEM_LIMITS = Object.freeze({ length: 64000, depth: 10, items: 200, text: 20000 });
   // 頂層不認得的種類（之後的版本新增的、這一版不認得的）：頂層由一般物件組成的陣列都算一種，原樣保存、不使用；
   // 每種最多 UNKNOWN_KIND_ITEMS 筆（每筆照 RAW_ITEM_LIMITS），最多 UNKNOWN_KIND_MAX 種。
@@ -1258,7 +1261,7 @@
   // 一筆 = 一個作品：{ id: user-co-<8 碼>, kind: invocation|metamagic, name, text,
   //   魔能祈喚另有 prereq?: { level?, invocation?（內建名稱或 user-co-…） }、spell?: { id, use: at-will|once }、summary?、hint?、grants?（只收固定值）、
   //   hideGrantLine?、actionSeq?、actions?: [{ n, mode, label, dice? }]（最多 3 個，不扣資源）；
-  //   超魔法另有 cost（1～5 術法點，必填）、dice?（使用時擲）}。kind 決定職業（建立後不能改），不另存職業。
+  //   超魔法另有 cost（1～5 術法點，必填）、dice?（使用時擲）}。kind 決定職業（建立後無法變更），不另存職業。
   // 角色勾的存在 __userClassOptions：{ invocations?: [作品 ID…], metamagic?: [作品 ID…] }（照勾選先後），職業頁的勾選框只是鏡像。
   const CLASS_OPTION_LIMITS = Object.freeze({ options: 40, text: 1000, actions: 3, actionSeq: 999, cost: 5 });
   const CLASS_OPTION_ID_PATTERN = /^user-co-[a-z0-9]{8}$/u;
@@ -2125,6 +2128,18 @@
     const library = { version: VERSION };
     for (const kind of [...KINDS, ...unknownKinds]) {
       if (kind === "feats") library.feats = result;
+      else if (kind === "items") {
+        // 自訂物品（6a）：顯示名稱（裝備欄位的值）不能重複，否則整份拒絕（規劃 22.6 第 1 點：resolveEquipmentName 用 Map，同名會配錯）。
+        const list = source.items === undefined ? [] : source.items;
+        if (!Array.isArray(list) || list.length > ITEM_LIMITS.items) return invalid;
+        const items = [];
+        for (const entry of list) {
+          const item = normalizeItem(entry, { left: EXTRA_LIMIT });
+          if (!item || items.some(other => other.id === item.id || other.name === item.name)) return invalid;
+          items.push(item);
+        }
+        library.items = items;
+      }
       else if (kind === "subclasses") library.subclasses = subclasses;
       else if (kind === "races") library.races = races;
       else if (kind === "spells") library.spells = spells;
@@ -2452,6 +2467,9 @@
     globalScope.BestiaryCatalog?.setUserCreatures?.((state.creatures || []).map(toCreatureCard));
     // 自創法術：整份換上（列清單、選法術、跑團與 PDF 都經法術目錄讀）。
     globalScope.SpellCatalog?.setUserSpells?.((state.spells || []).map(toCatalogSpell));
+    // 自訂物品（6a）：整份換上（物品欄、裝備欄位、物品詳情都經魔法物品目錄讀），再通知 index.html 重畫裝備下拉與物品欄（改名時同一批換掉目前角色的裝備欄位）。
+    globalScope.MagicItemCatalog?.setUserItems?.((state.items || []).map(toItemRule));
+    notifyItemsChange();
     const { rules, text } = featStores();
     if (!rules || !text) return;
     // 接在內建專長之後：選單依類別篩選，自訂專長排在同類別最後。
@@ -2491,7 +2509,7 @@
   const itemName = (kind, item) => kind === "spells" && typeof item?.nameZh === "string" && item.nameZh ? item.nameZh
     : typeof item?.name === "string" && item.name ? item.name : itemId(kind, item) || kindLabel(kind);
   // 這一版有正式實作（驗證、合併、總覽可編輯）的種類；其他種類原樣保存。
-  const IMPLEMENTED_KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "classOptions", "creatures"]);
+  const IMPLEMENTED_KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "classOptions", "creatures"]);
 
   const STATUS_TEXT = Object.freeze({
     newer: Object.freeze({ title: "自訂內容是較新版本的網站存的", toast: "自訂內容是較新版本的網站存的，請重新整理頁面。" }),
@@ -2742,6 +2760,35 @@
     addedOptions.forEach(option => {
       if (option.prereq?.invocation && movedOptionIds.has(option.prereq.invocation)) option.prereq.invocation = movedOptionIds.get(option.prereq.invocation);
     });
+    // 自訂物品（6a）：同子職；名稱和內建物品或其他自訂物品相同時加編號（顯示名稱重複整份拒絕，所以一定要改）。
+    next.items = next.items || [];
+    const itemIds = new Set(next.items.map(item => item.id));
+    for (const item of source.items || []) {
+      const existing = next.items.find(entry => entry.id === item.id);
+      if (existing && (stableJson(existing) === stableJson(item) || next.items.some(entry => sameWorkExceptCopy(entry, item)))) {
+        report.skipped += 1;
+        continue;
+      }
+      const copy = copyState(item);
+      if (existing) copy.id = createItemId(itemIds);
+      const taken = new Set(next.items.map(entry => entry.name));
+      if (taken.has(copy.name) || isBuiltinItemName(copy.name)) {
+        let candidate = copy.name;
+        for (let attempt = 0; attempt < 50 && candidate && (taken.has(candidate) || isBuiltinItemName(candidate)); attempt += 1) {
+          candidate = numberedName(candidate, taken);
+          if (candidate) taken.add(candidate);
+        }
+        copy.name = candidate && !next.items.some(entry => entry.name === candidate) ? candidate : null;
+      }
+      if (!copy.name) return { fail: { reason: "invalid" } };
+      itemIds.add(copy.id);
+      next.items.push(copy);
+      report.added.push({ kind: "items", id: copy.id, name: copy.name });
+      if (copy.id !== item.id || copy.name !== item.name) report.renamed.push({ kind: "items", id: copy.id, sourceId: item.id, from: item.name, to: copy.name });
+    }
+    if (next.items.length > ITEM_LIMITS.items) {
+      return { fail: { reason: "limit", kind: "items", limit: ITEM_LIMITS.items, over: next.items.length - ITEM_LIMITS.items, current: (current.items || []).length } };
+    }
     // 自訂生物（5c）：同子職；名稱和怪物資料、其他自訂生物或數值填空的名稱相同時加編號。改了名稱的，檔案裡作品說明寫的 {原名} 會指到本機原本那一隻（結果視窗提醒）。
     next.creatures = next.creatures || [];
     const creatureIds = new Set(next.creatures.map(creature => creature.id));
@@ -2923,6 +2970,7 @@
     subclassGrantCache = null;
     raceGrantCache = null;
     classOptionCache = null;
+    itemGrantCache = null;
   }
 
   // 內建專長（內容檔）的 grants：featRules 的 grants（目前只有 unarmedStrike、improvisedWeapons）。
@@ -3084,7 +3132,8 @@
    */
   function getShareState(data) {
     const used = collectUsedIds(data, new Set([...state.feats.map(feat => feat.id), ...(state.subclasses || []).map(subclass => subclass.id), ...(state.races || []).map(race => race.id),
-      ...(state.spells || []).map(spell => spell.spellId), ...(state.classOptions || []).map(option => option.id), ...(state.creatures || []).map(creature => creature.id)]));
+      ...(state.spells || []).map(spell => spell.spellId), ...(state.classOptions || []).map(option => option.id), ...(state.creatures || []).map(creature => creature.id),
+      ...(state.items || []).map(item => item.id)]));
     const feats = state.feats.filter(feat => used.has(feat.id));
     // 自訂子職：角色的子職欄（#subclass）的值。
     const subclasses = (state.subclasses || []).filter(subclass => used.has(subclass.id));
@@ -3112,9 +3161,11 @@
       if (usedCreatures.size === before) break;
     }
     const creatures = (state.creatures || []).filter(creature => usedCreatures.has(creature.id));
-    return feats.length || subclasses.length || races.length || spells.length || classOptions.length || creatures.length
+    // 自訂物品（6a）：物品欄那一筆的 magic.id（角色資料裡的值，上面已經算到）。
+    const items = (state.items || []).filter(item => used.has(item.id));
+    return feats.length || subclasses.length || races.length || spells.length || classOptions.length || creatures.length || items.length
       ? copyState({ version: VERSION, feats, ...(subclasses.length ? { subclasses } : {}), ...(races.length ? { races } : {}), ...(spells.length ? { spells } : {}),
-        ...(classOptions.length ? { classOptions } : {}), ...(creatures.length ? { creatures } : {}) }) : null;
+        ...(items.length ? { items } : {}), ...(classOptions.length ? { classOptions } : {}), ...(creatures.length ? { creatures } : {}) }) : null;
   }
 
   // ── 跑團：讀角色卡的數值、擲骰、顯示說明 ──
@@ -3675,7 +3726,7 @@
     }
     const locations = selectionLocations(feat.id);
     // 作品從這台裝置的內容庫拿掉，之後就選不到；選擇只清目前角色的。之前匯出的 JSON 檔還有它，可以從那裡加回來。
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     // 其他自訂專長的先決條件「已有某專長」選了它：條件照留，刪除後變成找不到（角色卡當成不符合）。
     const dependents = state.feats.filter(other => other.id !== feat.id
       && (other.prerequisite?.conditions || []).some(condition => condition.kind === "feat" && condition.feat === feat.id)).map(other => other.name);
@@ -3739,14 +3790,14 @@
   function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
     grantLineText = "在角色卡顯示「給予」那一行",
     baseNote = "", pickNote = "角色在專長列下方選。", fixedOnly = false, keepGrantLine = false,
-    allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false }) {
-    // ── 給予 ──
+    allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false, legend = "給予（選填）", addLabel = "＋ 新增給予" }) {
+    // ── 給予 ──（自訂物品叫「效果」：legend、addLabel）
     const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
-    grantBox.appendChild(element("legend", "", "給予（選填）"));
+    grantBox.appendChild(element("legend", "", legend));
     const grantList = element("div", "user-content-grant-list");
     let grantRows = [];
     // 只給德魯伊子職的項目只放進自訂子職的選單（subclassGrants），其他編輯視窗的選單沒有這一項。
-    const grantMenu = addSelect(`${prefix}-grant-add`, "＋ 新增給予", Object.entries(GRANT_ITEMS).filter(([, item]) => subclassGrants || !item.druidSubclassOnly).map(([key, item]) => [key, item.label]),
+    const grantMenu = addSelect(`${prefix}-grant-add`, addLabel, Object.entries(GRANT_ITEMS).filter(([, item]) => subclassGrants || !item.druidSubclassOnly).map(([key, item]) => [key, item.label]),
       key => addGrantRow(key, null, true));
     const syncGrantMenu = () => {
       Array.from(grantMenu.options).forEach(option => {
@@ -5732,8 +5783,8 @@
    */
   function getUserFeatHintEntries(panel) {
     if (typeof document === "undefined") return [];
-    // 自訂魔能祈喚的跑團提示（4d）接在自訂專長後面。
-    return [...featHintEntries(panel), ...getClassOptionHintEntries(panel)];
+    // 自訂魔能祈喚的跑團提示（4d）接在自訂專長後面，自訂物品（6a）再接在後面。
+    return [...featHintEntries(panel), ...getClassOptionHintEntries(panel), ...getUserItemHintEntries(panel)];
   }
   function featHintEntries(panel) {
     if (!state.feats.some(feat => feat.effects.some(effect => effect.hint))) return [];
@@ -6087,7 +6138,7 @@
   const subclassInUse = subclassId => document.getElementById("subclass")?.value === subclassId;
 
   async function confirmSubclassDelete(subclass, trigger) {
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     const message = subclassInUse(subclass.id)
       ? `這個角色正在用「${subclass.name}」。刪除後子職會改回預設，之後也不能再選它。${restore}`
       : `刪除「${subclass.name}」？刪除後就不能再選它。${restore}`;
@@ -6339,14 +6390,15 @@
     return { box, read, count: () => rows.length };
   }
 
-  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null }) {
+  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null, titleName = "此項目的名稱" }) {
     const index = nextIndex();
     const box = element("fieldset", "user-content-box user-content-compact user-content-hint");
     box.appendChild(element("legend", "", "跑團提示（選填）"));
     const summary = textInput(`${prefix}-summary-${index}`, value.summary || "", SUBCLASS_LIMITS.summary);
     const summaryCounter = counter(summary, () => SUBCLASS_LIMITS.summary);
-    const summaryField = labeled("一句話摘要（選填，沒填時用整段說明）", summary, summaryCounter.output);
+    const summaryField = labeled("摘要", summary, summaryCounter.output);
     attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys, context: tipsContext });
+    summaryField.appendChild(element("p", "user-content-note", "留空時顯示完整說明。"));
     const panels = Object.entries(HINT_PANELS).map(([panel, text]) => compactCheck(`${prefix}-panel-${index}-${panel}`, panel, Boolean(value.hint?.panels.includes(panel)), text));
     const panelWrap = element("div", "user-content-ticks");
     panelWrap.append(...panels.map(check => check.label));
@@ -6362,7 +6414,7 @@
     };
     panels.forEach(check => check.input.addEventListener("change", syncGroup));
     syncGroup();
-    box.append(summaryField, panelLine.line, groupLine.line, element("p", "user-content-note", "勾了才會出現在跑團；標題是這一項的名稱。"));
+    box.append(summaryField, panelLine.line, groupLine.line, element("p", "user-content-note", `至少勾選一頁才會在跑團顯示，標題使用${titleName}。`));
     return {
       box,
       read(flag, stripControls) {
@@ -6438,7 +6490,7 @@
     classNote.id = "user-sc-class-note";
     fields.class.setAttribute("aria-describedby", classNote.id);
     const syncClassNote = () => {
-      classNote.textContent = `${existing ? "建立後不能改職業。" : "存了之後就不能改。"}能力等級只能選${classLabel(fields.class.value)}的子職能力等級：${subclassFeatureLevels(fields.class.value).join("、")}。`;
+      classNote.textContent = `${existing ? "建立後無法變更職業。" : "儲存後無法變更。"}能力等級只能選${classLabel(fields.class.value)}的子職能力等級：${subclassFeatureLevels(fields.class.value).join("、")}。`;
     };
     content.append(nameRow, shortNote, introField, labeled("所屬職業", fields.class), classNote);
 
@@ -8061,7 +8113,7 @@
   }
 
   async function confirmRaceDelete(race, trigger) {
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     const message = raceInUse(race.id)
       ? `這個角色正在用「${race.name}」。刪除後種族會改回「待選」，之後也不能再選它。${restore}`
       : `刪除「${race.name}」？刪除後就不能再選它。${restore}`;
@@ -9092,7 +9144,7 @@
 
   async function confirmClassOptionDelete(option, trigger) {
     const label = CLASS_OPTION_KINDS[option.kind].label;
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     const dependents = classOptionsOfKind("invocation").filter(other => other.id !== option.id && other.prereq?.invocation === option.id).map(other => other.name);
     const dependentText = dependents.length ? `有 ${dependents.length} 個自訂魔能祈喚把它當先決條件：${dependents.join("、")}。刪除後那個條件會變成不符合。` : "";
     const message = classOptionInUse(option.id)
@@ -9141,7 +9193,7 @@
     content.append(notice, element("p", "user-content-intro", invocation
       ? "只有「給予」與「給予法術」會自動套用，說明文字裡的效果網站不會計算。"
       : "「消耗」會在跑團扣術法點；說明文字裡的效果網站不會計算。"));
-    content.appendChild(element("p", "user-content-note", `種類：${definition.label}（${classLabel(definition.classId)}）。${existing ? "建立後不能改種類。" : "存了之後就不能改種類。"}`));
+    content.appendChild(element("p", "user-content-note", `種類：${definition.label}（${classLabel(definition.classId)}）。${existing ? "建立後無法變更種類。" : "儲存後無法變更種類。"}`));
 
     const nameAllowance = draft.name.length - nameBase(draft.name).length;
     fields.name = textInput("user-co-name", draft.name, LIMITS.name + nameAllowance);
@@ -10051,7 +10103,7 @@
           wrap.appendChild(list);
         }
         wrap.appendChild(element("p", "", "怪物資料的書籤如果有它，會留著但不顯示。"));
-        wrap.appendChild(element("p", "user-content-note", "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。"));
+        wrap.appendChild(element("p", "user-content-note", DELETE_RESTORE_TEXT));
         body.appendChild(wrap);
       },
       cancelLabel: "取消", confirmLabel: "刪除生物", intent: "danger"
@@ -11481,19 +11533,698 @@
     return result;
   }
 
+  // ── 自訂物品（items，規劃第 19 節 6a、第 22 節、21.32）：入口只在「自訂內容」總覽，取得在物品欄「自訂物品 → 從自訂內容選」 ──
+  // 作品 ID user-item- 加 8 碼，內容庫最多 40 件。6a 有兩種：
+  // - wondrous（奇物）：use（worn 穿戴／held 手持／carried 攜帶）、weight?（每件磅數）；
+  // - base（魔法武器・護甲）：base（內建武器、護甲或盾牌的品名，不收彈藥）、damageType?（只有武器：傷害類型 ID，骰子與屬性照基本款）。
+  // 共通：name（≤12，結尾的「(2)」不算）、rarity（魔法物品的稀有度鍵）、text?（≤1000，數值填空）、attunement?: true、
+  // grants?（只收不改數字的九種效果、只有固定值：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
+  // effects?（替第 7 步 B 層留的位置：一般物件，裡面的鍵這一版一律原樣保存、不計算）。
+  // 掛上時經 toItemRule() 轉成魔法物品規則交給 MagicItemCatalog.setUserItems()：名稱是「名稱(自訂)」（裝備欄位的值），
+  // 物品欄那一筆是 { magic: { id }, itemId?: 基本款 }；不改數字的效果由這裡的效果來源 item 交給 getActiveEffectSources()。
+  const ITEM_LIMITS = Object.freeze({ items: 40, text: 1000, weight: 999 });
+  const ITEM_ID_PATTERN = USER_ITEM_ID_PATTERN;
+  const ITEM_KINDS = Object.freeze({ wondrous: "奇物", base: "魔法武器・護甲" });
+  const ITEM_KIND_NOTES = Object.freeze({
+    wondrous: "戒指、護身符、靴子這類穿戴、手持或攜帶的物品。",
+    base: "選一件網站現有的武器、護甲或盾牌當基本款，再加上名稱、說明和效果。數值照基本款。"
+  });
+  const ITEM_USES = Object.freeze({ worn: "穿戴", held: "手持", carried: "攜帶" });
+  const ITEM_RARITIES = Object.freeze(["common", "uncommon", "rare", "very-rare", "legendary", "artifact"]);
+  const ITEM_RARITY_FALLBACK = Object.freeze({ common: "常見", uncommon: "非常見", rare: "稀有", "very-rare": "極稀有", legendary: "傳說", artifact: "神器" });
+  // 不改數字的效果（規劃 21.32 第 3 項）：語言（含自己寫的名稱）、傷害抗性、傷害免疫、狀態免疫、檢定優勢、檢定劣勢、黑暗視覺、移動、死亡豁免最低值。
+  const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum"]);
+  const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "grants", "hideGrantLine", "summary", "hint", "effects"]);
+  const ITEM_ONLY_KEYS = Object.freeze({ wondrous: ["use", "weight"], base: ["base", "damageType"] });
+  const USER_ITEM_NAME_SUFFIX = "(自訂)";
+  // 刪除作品後物品欄那一筆變成便條型自訂物品，描述的上限（inventory.js 的 LIMITS.desc；Inventory 還沒載入時用 200）。
+  const ITEM_NOTE_DESC_MAX_FALLBACK = 200;
+  const itemNoteDescMax = () => globalScope.Inventory?.LIMITS?.desc || ITEM_NOTE_DESC_MAX_FALLBACK;
+  const isUserItemId = id => typeof id === "string" && ITEM_ID_PATTERN.test(id);
+  const itemRarityLabel = rarity => globalScope.MagicItemCatalog?.getRarityLabel?.(rarity) || ITEM_RARITY_FALLBACK[rarity] || rarity;
+
+  // 基本款的種類（weapon／armor／shield）；裝備資料還沒載入時是 null（只檢查名稱格式）。
+  function itemBaseGroups() {
+    return globalScope.MagicItemCatalog?.getUserItemBaseGroups?.() || null;
+  }
+  function itemBaseKind(name) {
+    const groups = itemBaseGroups();
+    if (!groups) return null;
+    const index = groups.findIndex(group => group.names.includes(name));
+    if (index < 0) return "";
+    return index < 2 ? "weapon" : index === groups.length - 1 ? "shield" : "armor";
+  }
+
+  /** 一件自訂物品；已知欄位不合格就回傳 null（匯入整份拒絕）。不認得的欄位原樣保存（budget 是這一筆的上限）。 */
+  function normalizeItem(value, budget = { left: EXTRA_LIMIT }) {
+    if (!isPlainObject(value)) return null;
+    const extras = takeExtras(value, ITEM_KEYS, budget);
+    if (!extras || !isUserItemId(value.id) || !Object.hasOwn(ITEM_KINDS, value.kind)) return null;
+    const other = value.kind === "wondrous" ? "base" : "wondrous";
+    if (ITEM_ONLY_KEYS[other].some(key => value[key] !== undefined)) return null;
+    const name = cleanItemName(value.name);
+    // 「(自訂)」是目錄名稱的結尾（裝備欄位的值），作品名稱不能自己寫。
+    if (!name || name.includes(USER_ITEM_NAME_SUFFIX) || !ITEM_RARITIES.includes(value.rarity)) return null;
+    const item = { id: value.id, kind: value.kind, name, rarity: value.rarity };
+    if (value.text !== undefined) {
+      const text = cleanText(value.text, ITEM_LIMITS.text);
+      if (!text) return null;
+      item.text = text;
+    }
+    if (value.attunement !== undefined && typeof value.attunement !== "boolean") return null;
+    if (value.attunement) item.attunement = true;
+    if (value.kind === "wondrous") {
+      if (!Object.hasOwn(ITEM_USES, value.use)) return null;
+      item.use = value.use;
+      if (value.weight !== undefined) {
+        if (typeof value.weight !== "number" || !Number.isFinite(value.weight) || value.weight < 0 || value.weight > ITEM_LIMITS.weight) return null;
+        item.weight = Math.round(value.weight * 1000) / 1000;
+      }
+    } else {
+      const baseKind = typeof value.base === "string" ? itemBaseKind(value.base) : "";
+      if (baseKind === "" || (baseKind === null && cleanName(value.base) !== value.base)) return null;
+      item.base = value.base;
+      if (value.damageType !== undefined) {
+        const types = damageTypes();
+        if (typeof value.damageType !== "string" || (types.length ? !types.includes(value.damageType) : !/^[a-z]{2,16}$/u.test(value.damageType))) return null;
+        if (baseKind !== null && baseKind !== "weapon") return null;
+        item.damageType = value.damageType;
+      }
+    }
+    if (value.grants !== undefined) {
+      const grants = normalizeGrants(value.grants, budget);
+      if (!grants || hasPlayerPickGrant(grants) || GRANT_KEYS.some(key => grants[key] !== undefined && !ITEM_GRANT_KEYS.includes(key))) return null;
+      item.grants = grants;
+    }
+    if (value.hideGrantLine !== undefined && typeof value.hideGrantLine !== "boolean") return null;
+    if (value.hideGrantLine) item.hideGrantLine = true;
+    const tips = normalizeTabletopHint(value, budget);
+    if (!tips) return null;
+    Object.assign(item, tips);
+    // 第 7 步 B 層的位置（AC、豁免、命中與傷害加值）：這一版只認欄位本身，裡面原樣保存（扣不認得的欄位額度）、不計算。
+    if (value.effects !== undefined) {
+      if (!isPlainObject(value.effects)) return null;
+      const reserved = takeExtras({ effects: value.effects }, [], budget);
+      if (!reserved) return null;
+      item.effects = reserved.effects;
+    }
+    return { ...item, ...extras };
+  }
+
+  // 目錄名稱（裝備欄位的值）：「名稱(自訂)」。
+  const itemCatalogName = item => globalScope.MagicItemCatalog?.toUserItemName?.(item.name) || `${item.name}${USER_ITEM_NAME_SUFFIX}`;
+  const itemById = id => (state.items || []).find(item => item.id === id) || null;
+
+  /** 內容庫的一件 → MagicItemCatalog 的規則（形狀同內容檔魔法物品）。說明不放進規則：物品詳情由 renderUserItemDetail() 用 DOM 組。 */
+  function toItemRule(item) {
+    const rule = { id: item.id, name: itemCatalogName(item), source: "user", rarity: item.rarity, attunement: item.attunement === true };
+    if (item.kind === "wondrous") {
+      Object.assign(rule, { category: "wondrous", group: "wearable", use: item.use });
+      if (item.weight !== undefined) rule.weight = item.weight;
+    } else {
+      const baseKind = itemBaseKind(item.base);
+      Object.assign(rule, { category: baseKind === "weapon" ? "weapon" : "armor", base: { fixed: item.base } });
+      if (item.damageType) rule.effects = { damageType: item.damageType };
+    }
+    return rule;
+  }
+
+  // ── 自訂物品這個效果來源（character-rules.js 的 getActiveEffectSources() 讀）：生效中的自訂物品的 grants ──
+  // 生效照魔法物品（isMagicItemEntryActive：需同調的已同調、穿戴／手持／攜帶，有基本款的要裝備著；荒野形態時那一格要選穿戴）。同一件作品有好幾筆時只算一次。
+  let itemGrantCache = null;
+  // 物品欄一變（穿戴、同調、裝備、刪除）就重算：inventory:change 是同步派送的，同一個流程裡接著讀也是新的。
+  if (typeof document !== "undefined") document.addEventListener("inventory:change", () => { itemGrantCache = null; });
+  function getActiveItemEffectSources() {
+    if (itemGrantCache) return itemGrantCache;
+    if (!(state.items || []).some(item => item.grants)) return [];
+    const inventory = globalScope.Inventory;
+    if (!inventory || typeof globalScope.isMagicItemEntryActive !== "function") return [];
+    const wildShape = globalScope.TabletopMode?.getWildShapeEquipmentWear?.() || null;
+    const context = wildShape ? { wildShape } : {};
+    const seen = new Set();
+    itemGrantCache = inventory.entries().flatMap((entry) => {
+      const item = isUserItemId(entry.magic?.id) ? itemById(entry.magic.id) : null;
+      if (!item?.grants || seen.has(item.id) || !globalScope.isMagicItemEntryActive(entry, context)) return [];
+      seen.add(item.id);
+      return [{ source: { kind: "item", id: item.id, label: item.name }, effects: copyState(item.grants) }];
+    });
+    Promise.resolve().then(() => { itemGrantCache = null; });
+    return itemGrantCache;
+  }
+
+  // 自訂物品的跑團提示（生效中的；接在自訂專長、自訂魔能祈喚後面，getUserFeatHintEntries 讀）。
+  function getUserItemHintEntries(panel) {
+    if (!(state.items || []).some(item => item.hint?.panels.includes(panel))) return [];
+    const inventory = globalScope.Inventory;
+    if (!inventory || typeof globalScope.isMagicItemEntryActive !== "function") return [];
+    const wildShape = globalScope.TabletopMode?.getWildShapeEquipmentWear?.() || null;
+    const seen = new Set();
+    const values = getUserTextValues();
+    return inventory.entries().flatMap((entry) => {
+      const item = isUserItemId(entry.magic?.id) ? itemById(entry.magic.id) : null;
+      if (!item?.hint?.panels.includes(panel) || seen.has(item.id) || !globalScope.isMagicItemEntryActive(entry, wildShape ? { wildShape } : {})) return [];
+      seen.add(item.id);
+      const text = substituteUserText(item.summary || item.text || "", values);
+      const detail = textBlocks(text).filter(block => block.kind !== "spacer").map(block => plainInline(block.text)).join("");
+      return [{ label: item.name, detail, ...(item.hint.group ? { group: item.hint.group } : {}) }];
+    });
+  }
+
+  // 「效果：…」一行的文字（物品詳情；hideGrantLine 時不列）。
+  const itemGrantLine = item => item.grants && !item.hideGrantLine ? grantsText(item.grants, [], { compact: true }) : "";
+
+  /**
+   * 物品詳情（魔法商店的 renderDetail 交給這裡；物品欄視窗與分享頁共用）：說明（純文字，數值填空寫成說明）、
+   * 「效果：…」一行，以及「到「自訂內容」編輯 ›」（分享模式沒有）。玩家的文字一律 textContent。找不到作品時回傳 false。
+   */
+  function renderUserItemDetail(container, itemId) {
+    const item = itemById(itemId);
+    if (!item || typeof document === "undefined") return false;
+    if (item.text) appendClassText(container, describeUserText(item.text));
+    const grantLine = itemGrantLine(item);
+    if (grantLine) {
+      const line = element("p", "user-item-detail__effects");
+      line.append(element("strong", "", "效果："), document.createTextNode(`${grantLine}。`));
+      container.appendChild(line);
+    }
+    if (globalScope.SHARE_MODE !== true && libraryStatus === "ok" && !writesLocked) {
+      const link = element("button", "user-item-detail__edit", "到「自訂內容」編輯");
+      link.type = "button";
+      link.appendChild(element("span", "user-item-detail__arrow", " ›"));
+      link.addEventListener("click", async () => {
+        link.closest(".app-dialog")?.querySelector(".app-dialog__close")?.click();
+        await openItemEditor(itemId, null);
+      });
+      const line = element("p", "user-item-detail__edit-line");
+      line.appendChild(link);
+      container.appendChild(line);
+    }
+    return true;
+  }
+
+  // 目前角色物品欄裡這件作品的使用狀況：{ count, slots: [主手…], worn, attuned }。
+  const ITEM_SLOT_LABELS = Object.freeze({ mainHand: "主手", offHand: "副手", armor: "護甲", shield: "主手 2 的盾牌" });
+  function itemUsage(itemId) {
+    const entries = (globalScope.Inventory?.entries?.() || []).filter(entry => entry.magic?.id === itemId);
+    return { entries, count: entries.reduce((sum, entry) => sum + entry.quantity, 0),
+      slots: entries.filter(entry => entry.slot).map(entry => ITEM_SLOT_LABELS[entry.slot] || entry.slot),
+      worn: entries.some(entry => entry.worn), attuned: entries.some(entry => entry.attuned) };
+  }
+  // 總覽的「目前角色：物品欄 1 件・裝備於主手」；沒有時是空字串。
+  function itemUsageText(itemId) {
+    const usage = itemUsage(itemId);
+    if (!usage.count) return "";
+    const parts = [`物品欄 ${usage.count} 件`];
+    if (usage.slots.length) parts.push(`裝備於${usage.slots.join("、")}`);
+    if (usage.worn) parts.push("穿戴中");
+    if (usage.attuned) parts.push("同調中");
+    return parts.join("・");
+  }
+  // 總覽與「從自訂內容選」的第二行：「奇物・非常見・需同調」「魔法武器・長劍・非常見」。
+  function itemMetaText(item, { weight = false } = {}) {
+    const parts = item.kind === "wondrous" ? [ITEM_KINDS.wondrous] : [itemBaseKind(item.base) === "weapon" ? "魔法武器" : "魔法護甲", item.base];
+    parts.push(itemRarityLabel(item.rarity));
+    if (item.attunement) parts.push("需同調");
+    if (weight) {
+      const pounds = item.kind === "wondrous" ? item.weight : globalScope.Inventory?.getCatalogItem?.(item.base)?.weight;
+      if (Number.isFinite(pounds)) parts.push(`${Math.round(pounds * 100) / 100} 磅`);
+    }
+    return parts.join("・");
+  }
+
+  /** 物品欄「從自訂內容選」：[{ id, name, meta, request }]，request 是 Inventory.add() 的一筆（數量另給）。 */
+  function getItemPickerEntries() {
+    return (state.items || []).map(item => ({ id: item.id, name: item.name, meta: itemMetaText(item, { weight: true }),
+      request: { ...(item.kind === "base" ? { itemId: item.base } : {}), magic: { id: item.id } } }));
+  }
+
+  function createItemId(taken = new Set((state.items || []).map(item => item.id))) {
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      let token = "";
+      if (globalScope.crypto?.getRandomValues) {
+        const bytes = new Uint8Array(8);
+        globalScope.crypto.getRandomValues(bytes);
+        token = Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
+      } else {
+        token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/gu, "").slice(-8).padStart(8, "0");
+      }
+      const id = `user-item-${token}`;
+      if (!taken.has(id)) return id;
+    }
+    throw new Error("無法產生自訂物品 ID");
+  }
+
+  // 內建物品的名稱（魔法物品與物品欄目錄的品名）：自訂物品不能和它們同名（目錄名稱另有「(自訂)」，不會真的撞，只是避免混淆）。
+  function isBuiltinItemName(name) {
+    return Boolean((globalScope.MagicItemCatalog?.getAll?.() || []).some(item => item.name === name) || globalScope.Inventory?.getCatalogItem?.(name));
+  }
+
+  // 寫進內容庫；renames（[[舊目錄名稱, 新目錄名稱]]）交給 index.html 的 afterUserItemsChange()，同一批更新目前角色的裝備欄位再對應物品欄（規劃 22.6 第 3 點）。
+  let pendingItemRenames = [];
+  function commitItem(item, { remove = false, renames = [] } = {}) {
+    pendingItemRenames = renames;
+    let result;
+    try {
+      result = writeLibrary(current => {
+        const list = current.items || [];
+        const exists = list.some(entry => entry.id === item.id);
+        const items = remove ? list.filter(entry => entry.id !== item.id) : exists ? list.map(entry => entry.id === item.id ? item : entry) : [...list, item];
+        if (items.length > ITEM_LIMITS.items) return { fail: { reason: "limit", kind: "items", limit: ITEM_LIMITS.items, over: items.length - ITEM_LIMITS.items } };
+        return { next: { ...current, items } };
+      });
+    } finally {
+      pendingItemRenames = [];
+    }
+    if (result.ok) globalScope.saveAllFields?.();
+    return result;
+  }
+
+  // 掛上自訂物品之後（開頁、儲存、刪除、其他分頁改了內容庫）：通知 index.html 重畫裝備下拉與物品欄、重算效果。
+  function notifyItemsChange() {
+    const renames = pendingItemRenames;
+    pendingItemRenames = [];
+    globalScope.afterUserItemsChange?.(renames);
+  }
+
+  function itemWriteFailureMessage(result) {
+    if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
+    if (result.reason === "limit") return `無法儲存：自訂物品最多 ${ITEM_LIMITS.items} 件（其他分頁可能剛新增了）。`;
+    return writeFailureMessage(result);
+  }
+
+  async function confirmItemDelete(item, trigger) {
+    const usage = itemUsage(item.id);
+    let message;
+    if (usage.count) {
+      const detail = [usage.slots.length ? `裝備於${usage.slots.join("、")}` : "", usage.worn ? "穿戴中" : ""].filter(Boolean).join("、");
+      const slotText = usage.slots.length ? `${usage.slots.join("、")}會改為未裝備。` : "";
+      // 一般物品的描述有字數上限（inventory.js 的 LIMITS.desc）：說明比較長時事先講。
+      const max = itemNoteDescMax();
+      const truncated = (item.text || "").length > max ? `說明只保留前 ${max} 字。` : "";
+      message = `目前角色正在使用：\n• 物品欄 ${usage.count} 件${detail ? `（${detail}）` : ""}\n\n`
+        + `刪除後，物品欄中的「${item.name}」會變成一般物品：保留名稱、重量和說明，但不再有效果。${truncated}${slotText}\n\n${DELETE_RESTORE_TEXT}`;
+    } else {
+      message = `刪除「${item.name}」？刪除後就不能再選它。${DELETE_RESTORE_TEXT}`;
+    }
+    const decision = await globalScope.AppDialog.requestDecision({
+      title: `刪除自訂物品「${item.name}」？`, message, trigger,
+      actions: [{ label: "取消", value: false }, { label: "刪除", intent: "danger", value: true }]
+    });
+    return decision === true;
+  }
+
+  // 刪除作品之後：目前角色物品欄裡的那幾筆變成一般物品（便條型自訂物品，保留名稱、重量和說明），裝備中的先卸下（21.32 第 10 項）。
+  function convertDeletedItem(item) {
+    const inventory = globalScope.Inventory;
+    if (!inventory || inventory.isTextOnly?.()) return;
+    const weight = item.kind === "wondrous" ? item.weight : inventory.getCatalogItem?.(item.base)?.weight;
+    globalScope.clearUserEquipment?.([itemCatalogName(item)]);
+    inventory.entries().filter(entry => entry.magic?.id === item.id).forEach((entry) => {
+      inventory.replaceEntry?.(entry.uid, { name: item.name, ...(Number.isFinite(weight) ? { weight } : {}), ...(item.text ? { desc: item.text } : {}) });
+    });
+  }
+
+  /**
+   * 編輯（itemId 省略為新增）；回傳 { saved: 作品 ID }、"deleted" 或 false（取消）。
+   * options.prefill：{ name, text }（物品欄自訂物品視窗的捷徑帶入的名稱與描述，規劃 21.15）。
+   * 欄位：種類（新增時，奇物／魔法武器・護甲）、名稱、稀有度、使用方式或基本款、說明、效果（不改數字的九種，只有固定值）、跑團提示。
+   */
+  async function openItemEditor(itemId = null, trigger = null, { prefill = null } = {}) {
+    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    const existing = itemId ? itemById(itemId) : null;
+    if (itemId && !existing) return false;
+    if (!existing && (state.items || []).length >= ITEM_LIMITS.items) {
+      globalScope.AppDialog?.notify?.(`自訂物品最多 ${ITEM_LIMITS.items} 件，請先刪掉用不到的。`, { tone: "warning" });
+      return false;
+    }
+    const draft = existing ? copyState(existing) : { kind: "wondrous", name: String(prefill?.name || "").trim().slice(0, LIMITS.name),
+      rarity: "common", use: "worn", ...(prefill?.text ? { text: String(prefill.text).slice(0, ITEM_LIMITS.text) } : {}) };
+    const base = existing ? copyState(existing) : null;
+    let kind = draft.kind;
+    let fieldSequence = 0;
+    const nextIndex = () => ++fieldSequence;
+    let dialogControls = null;
+    let deleteButton = null;
+    let externalChange = null;
+    const fields = {};
+
+    const content = element("div", "user-content-form user-item-form");
+    const notice = element("div", "user-library-banner");
+    notice.setAttribute("role", "status");
+    notice.hidden = true;
+    content.append(notice, element("p", "user-content-intro", "只有「效果」會自動計算，說明僅供閱讀。目前還不能設定 AC、豁免、命中與傷害加值。"));
+
+    // 種類：新增時兩個按鈕（「新武器・護甲」是 6b，這一版不顯示）；儲存後無法變更。
+    const kindField = element("div", "user-content-field user-item-kind");
+    const kindHead = element("div", "user-content-field__head");
+    const kindLabelId = "user-item-kind-label";
+    const kindLabel = element("span", "user-content-field__label", "種類");
+    kindLabel.id = kindLabelId;
+    kindHead.appendChild(kindLabel);
+    const kindGroup = element("div", "magic-item-segmented user-item-kind__choices");
+    kindGroup.setAttribute("role", "group");
+    kindGroup.setAttribute("aria-labelledby", kindLabelId);
+    const kindButtons = Object.entries(ITEM_KINDS).map(([value, text]) => {
+      const button = element("button", "magic-item-segmented__button", text);
+      button.type = "button";
+      button.dataset.itemKind = value;
+      button.disabled = Boolean(existing);
+      button.addEventListener("click", () => setKind(value));
+      kindGroup.appendChild(button);
+      return button;
+    });
+    const kindNote = element("p", "user-content-note");
+    kindField.append(kindHead, kindGroup, kindNote, element("p", "user-content-note", existing ? "建立後無法變更種類。" : "儲存後無法變更種類。"));
+    content.appendChild(kindField);
+
+    const nameAllowance = draft.name.length - nameBase(draft.name).length;
+    fields.name = textInput("user-item-name", draft.name, LIMITS.name + nameAllowance);
+    const nameCounter = counter(fields.name, () => LIMITS.name + nameAllowance);
+    const nameField = labeled("名稱", fields.name, nameCounter.output);
+    nameField.appendChild(element("p", "user-content-note", "不能和內建或其他自訂物品同名。"));
+    content.appendChild(nameField);
+
+    fields.rarity = selectInput("user-item-rarity", ITEM_RARITIES.map(rarity => [rarity, itemRarityLabel(rarity)]), draft.rarity);
+    const rarityField = labeled("稀有度", fields.rarity);
+    rarityField.classList.add("user-item-rarity");
+    rarityField.appendChild(element("p", "user-content-note", "顯示在物品詳情的副標，例如「奇物，非常見（需同調）」。"));
+    content.appendChild(rarityField);
+
+    // 奇物：使用方式、同調、重量。
+    const useBox = element("fieldset", "user-content-box user-content-compact user-item-use");
+    useBox.appendChild(element("legend", "", "使用方式"));
+    const useName = "user-item-use";
+    const useChoices = Object.entries(ITEM_USES).map(([value, text]) => choice("radio", { name: useName, id: `${useName}-${value}`, value, checked: (draft.use || "worn") === value, text }));
+    fields.use = useChoices.map(item => item.input);
+    const useWrap = element("div", "user-content-ticks");
+    useWrap.append(...useChoices.map(item => item.row));
+    const attuneWondrous = choice("checkbox", { id: "user-item-attune-wondrous", checked: draft.attunement === true, text: "需要同調" });
+    fields.weight = element("input");
+    fields.weight.type = "number";
+    fields.weight.id = "user-item-weight";
+    fields.weight.min = "0";
+    fields.weight.max = String(ITEM_LIMITS.weight);
+    fields.weight.step = "0.1";
+    fields.weight.inputMode = "decimal";
+    fields.weight.placeholder = "—";
+    fields.weight.value = Number.isFinite(draft.weight) ? String(draft.weight) : "";
+    fields.weight.dataset.stateTransient = "true";
+    fields.weight.setAttribute("aria-label", "重量（磅，選填）");
+    fields.weight.classList.add("user-item-weight");
+    attachFieldMessage(fields.weight);
+    useBox.append(compactLine("方式", useWrap).line, compactLine("同調", attuneWondrous.row).line,
+      compactLine("重量", fields.weight, element("span", "user-content-choice-text", "磅（選填）"), fieldMessages.get(fields.weight)).line,
+      element("p", "user-content-note", "手持的物品放在主手或副手。穿戴的物品在物品欄點「穿戴」。"));
+    content.appendChild(useBox);
+
+    // 魔法武器・護甲：基本款、傷害類型、同調。
+    const baseBox = element("fieldset", "user-content-box user-content-compact user-item-base");
+    baseBox.appendChild(element("legend", "", "基本款"));
+    fields.base = document.createElement("select");
+    fields.base.id = "user-item-base";
+    fields.base.dataset.stateTransient = "true";
+    fields.base.setAttribute("aria-label", "基本款");
+    (itemBaseGroups() || []).forEach((group) => {
+      const optgroup = document.createElement("optgroup");
+      optgroup.label = group.label;
+      group.names.forEach(name => optgroup.appendChild(new Option(name, name)));
+      fields.base.appendChild(optgroup);
+    });
+    if (draft.base && !Array.from(fields.base.options).some(option => option.value === draft.base)) fields.base.appendChild(new Option(draft.base, draft.base));
+    fields.base.value = draft.base || "長劍";
+    if (!fields.base.value && fields.base.options.length) fields.base.selectedIndex = 0;
+    const baseSummary = element("p", "user-content-note user-item-base__summary");
+    fields.damageType = selectInput("user-item-damage-type", [["", "照基本款"], ...damageTypes().map(id => [id, damageLabel(id)])], draft.damageType || "");
+    fields.damageType.setAttribute("aria-label", "傷害類型");
+    const damageLine = compactLine("傷害類型", fields.damageType);
+    const attuneBase = choice("checkbox", { id: "user-item-attune-base", checked: draft.attunement === true, text: "需要同調" });
+    baseBox.append(compactLine("基本款", fields.base).line, baseSummary, damageLine.line,
+      element("p", "user-content-note", "傷害骰與屬性照基本款。基本款不能選彈藥。"), compactLine("同調", attuneBase.row).line);
+    content.appendChild(baseBox);
+    const syncBase = () => {
+      const name = fields.base.value;
+      const baseKind = itemBaseKind(name);
+      damageLine.line.hidden = baseKind !== "weapon";
+      baseSummary.textContent = globalScope.describeEquipmentBase?.(name) || "";
+      const own = globalScope.getWeaponByName?.(name)?.傷害?.split(/\s+/u)[1] || "";
+      fields.damageType.options[0].textContent = own ? `照基本款（${own}）` : "照基本款";
+    };
+    fields.base.addEventListener("change", syncBase);
+    syncBase();
+
+    fields.text = textInput("user-item-text", draft.text || "", ITEM_LIMITS.text, { multiline: true });
+    const textCounter = counter(fields.text, () => ITEM_LIMITS.text);
+    const textField = labeled("說明", fields.text, textCounter.output);
+    let grantEditor = null;
+    attachNameTips(textField, fields.text, { kind: "text", grantKeys: () => grantEditor?.keys() || [] });
+    content.appendChild(textField);
+
+    grantEditor = createGrantEditor({ prefix: "user-item", nextIndex, grants0: draft.grants || {}, hideGrantLine: draft.hideGrantLine === true,
+      fixedOnly: true, keepGrantLine: true, grantLineText: "在說明中列出效果", legend: "效果（選填）", addLabel: "＋ 新增效果",
+      baseNote: "穿戴、手持或攜帶時生效（奇物須在物品欄點「穿戴」）；需要同調的物品，同調後才生效。效果只能設定固定值。",
+      allowGrant: key => ITEM_GRANT_KEYS.includes(key) });
+    content.appendChild(grantEditor.box);
+    const hintEditor = createHintEditor({ prefix: "user-item-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], titleName: "物品名稱" });
+    content.appendChild(hintEditor.box);
+
+    function setKind(value) {
+      if (existing || !Object.hasOwn(ITEM_KINDS, value)) return;
+      kind = value;
+      kindButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.itemKind === kind)));
+      kindNote.textContent = ITEM_KIND_NOTES[kind];
+      useBox.hidden = kind !== "wondrous";
+      baseBox.hidden = kind !== "base";
+    }
+    kindButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.itemKind === kind)));
+    kindNote.textContent = ITEM_KIND_NOTES[kind];
+    useBox.hidden = kind !== "wondrous";
+    baseBox.hidden = kind !== "base";
+
+    if (existing) {
+      const removeButton = element("button", "user-content-delete", "刪除這個物品");
+      removeButton.type = "button";
+      removeButton.addEventListener("click", async () => {
+        if (await confirmItemDelete(existing, removeButton)) dialogControls?.close("delete");
+      });
+      content.appendChild(removeButton);
+      deleteButton = removeButton;
+    }
+    const summaryLine = element("p", "user-content-error-summary");
+    summaryLine.id = "user-item-error";
+    summaryLine.setAttribute("role", "alert");
+    content.appendChild(summaryLine);
+
+    const snapshot = () => JSON.stringify([kind, Array.from(content.querySelectorAll("input, select, textarea"),
+      control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+    const initialSnapshot = snapshot();
+
+    function clearFieldError(input) {
+      input.removeAttribute("aria-invalid");
+      const message = fieldMessages.get(input);
+      if (message?.dataset.kind === "error") {
+        message.hidden = true;
+        message.textContent = "";
+      }
+      counters.get(input)?.classList.remove("user-content-counter--invalid");
+    }
+    ["input", "change"].forEach(type => content.addEventListener(type, (event) => {
+      const target = event.target;
+      if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
+      target?.closest?.(".user-content-grant__panel")?.querySelectorAll("[aria-invalid=\"true\"]").forEach(clearFieldError);
+    }));
+    function showErrors(errors) {
+      content.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+      summaryLine.replaceChildren();
+      const actions = content.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
+      if (actions && summaryLine.nextElementSibling !== actions) actions.before(summaryLine);
+      const fieldErrors = errors.filter(error => error.input);
+      fieldErrors.forEach(({ message, input, silent }) => {
+        input.setAttribute("aria-invalid", "true");
+        const grantRow = input.closest(".user-content-grant");
+        if (grantRow) grantExpanders.get(grantRow)?.();
+        const counterOutput = counters.get(input);
+        if (silent && counterOutput) counterOutput.classList.add("user-content-counter--invalid");
+        else setFieldMessage(input, message, "error");
+      });
+      const other = errors.find(error => !error.input);
+      if (other) summaryLine.textContent = other.message;
+      else if (fieldErrors.length) {
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位要修正`);
+        link.type = "button";
+        link.addEventListener("click", () => {
+          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
+          fieldErrors[0].input.focus();
+        });
+        summaryLine.appendChild(link);
+      }
+      fieldErrors[0]?.input.focus();
+      return false;
+    }
+    const fail = message => showErrors([{ message }]);
+
+    function readDraft() {
+      const errors = [];
+      const flag = (message, input, silent = false) => {
+        if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });
+      };
+      const stripControls = text => text.replace(TEXT_CONTROL_CHARS_GLOBAL, "");
+      const name = stripControls(fields.name.value).trim();
+      if (!name) flag("名稱不能只有空白。", fields.name, !fields.name.value.length);
+      else if (!cleanItemName(name)) flag(`名稱請填 1～${LIMITS.name} 字。`, fields.name);
+      else if (name.includes(USER_ITEM_NAME_SUFFIX)) flag("名稱不能有「(自訂)」。", fields.name);
+      else if (isBuiltinItemName(name)) flag("已有同名的內建物品。", fields.name);
+      else if ((state.items || []).some(other => other.id !== existing?.id && other.name === name)) flag("已有同名的自訂物品。", fields.name);
+      const text = stripControls(fields.text.value.replace(/\r\n?/gu, "\n")).trim();
+      const item = { ...extrasOf(existing, ITEM_KEYS), id: existing?.id || createItemId(), kind, name, rarity: fields.rarity.value };
+      if (text) item.text = text;
+      if (kind === "wondrous") {
+        item.use = fields.use.find(input => input.checked)?.value || "worn";
+        if (attuneWondrous.input.checked) item.attunement = true;
+        const weightText = fields.weight.value.trim();
+        if (weightText) {
+          const weight = Number(weightText);
+          if (!Number.isFinite(weight) || weight < 0 || weight > ITEM_LIMITS.weight) flag(`重量請填 0～${ITEM_LIMITS.weight} 磅。`, fields.weight);
+          else item.weight = Math.round(weight * 1000) / 1000;
+        } else if (fields.weight.validity?.badInput) flag(`重量請填 0～${ITEM_LIMITS.weight} 磅。`, fields.weight);
+      } else {
+        item.base = fields.base.value;
+        if (itemBaseKind(item.base) === "weapon" && fields.damageType.value) item.damageType = fields.damageType.value;
+        if (attuneBase.input.checked) item.attunement = true;
+      }
+      const grants = grantEditor.read(flag, base?.grants);
+      if (Object.keys(grants).length) item.grants = grants;
+      if (!grantEditor.showGrantLine.checked) item.hideGrantLine = true;
+      Object.assign(item, hintEditor.read(flag, stripControls));
+      if (existing?.effects) item.effects = copyState(existing.effects);
+      if (errors.length) return showErrors(errors);
+      return normalizeItem(item) || fail("物品資料不正確，請檢查各欄位。");
+    }
+
+    const compareWithBase = (items = state.items || []) => {
+      if (!base) return null;
+      const stored = items.find(entry => entry.id === base.id);
+      return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
+    };
+    function syncNotice() {
+      const unreadable = libraryStatus !== "ok";
+      notice.replaceChildren();
+      notice.classList.toggle("user-library-banner--info", !unreadable);
+      if (unreadable) {
+        dismissStatusToast();
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", "所以不能儲存。打好的文字還在：需要的話先複製下來，再重新整理頁面。"));
+      } else if (externalChange) {
+        const deleted = externalChange === "deleted";
+        notice.append(element("strong", "", `ⓘ ${deleted ? "這個物品剛在其他分頁刪除了" : "這個物品剛在其他分頁儲存過"}`),
+          element("span", "", `你可以繼續編輯；按「儲存物品」時會再問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+      }
+      notice.hidden = !unreadable && !externalChange;
+      dialogControls?.setConfirmDisabled?.(unreadable);
+      if (deleteButton) deleteButton.disabled = unreadable;
+    }
+    function askConflict(conflict) {
+      const deleted = conflict === "deleted";
+      return globalScope.AppDialog.requestDecision({
+        title: deleted ? "這筆內容已在其他分頁刪除" : "這筆內容已在其他分頁改變",
+        message: deleted
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下它。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+      });
+    }
+    const editorHandle = {
+      onStatus: syncNotice,
+      onExternalChange() {
+        externalChange = compareWithBase();
+        syncNotice();
+      }
+    };
+    activeEditor = editorHandle;
+    let savedId = null;
+    let outcome;
+    try {
+      outcome = await globalScope.AppDialog.showContent({
+        title: existing ? "編輯自訂物品" : "新增自訂物品",
+        variant: "user-item-editor", trigger, allowNested: true,
+        renderContent(body, dialog) {
+          dialogControls = dialog;
+          body.appendChild(content);
+        },
+        initialFocus: "content", dismissOnBackdrop: false,
+        cancelLabel: "取消", confirmLabel: "儲存物品",
+        onEscape: () => !closeNameTips(),
+        async confirmClose() {
+          if (snapshot() === initialSnapshot) return true;
+          const decision = await globalScope.AppDialog.requestDecision({
+            title: "放棄這次的修改？", message: "還沒儲存的修改會消失。",
+            actions: [{ label: "繼續編輯", value: false }, { label: "放棄修改", intent: "danger", value: true }]
+          });
+          return decision === true;
+        },
+        async resolveConfirm() {
+          const refuse = reason => {
+            globalScope.setTimeout(syncNotice, 0);
+            return fail(itemWriteFailureMessage({ reason }));
+          };
+          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          const item = readDraft();
+          if (!item) return false;
+          if (base) {
+            const stored = readStoredLibrary();
+            if (stored.status !== "ok") {
+              setStatus(stored.status);
+              return refuse(stored.status);
+            }
+            const conflict = compareWithBase(stored.library.items);
+            if (conflict) {
+              const decision = await askConflict(conflict);
+              if (decision === "discard") {
+                load();
+                return "discarded";
+              }
+              if (decision !== "keep") return false;
+            }
+          }
+          // 改名：目前角色的裝備欄位跟著換（同一批更新，再對應物品欄，規劃 22.6 第 3 點）。
+          const current = itemById(item.id);
+          const renames = current && current.name !== item.name ? [[itemCatalogName(current), itemCatalogName(item)]] : [];
+          const written = commitItem(item, { renames });
+          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(itemWriteFailureMessage(written));
+          savedId = item.id;
+          return true;
+        }
+      });
+    } finally {
+      closeNameTips();
+      if (activeEditor === editorHandle) activeEditor = null;
+    }
+    if (outcome === true && savedId) return { saved: savedId };
+    if (outcome === "delete" && existing) {
+      const removed = commitItem(existing, { remove: true });
+      if (removed.ok) {
+        convertDeletedItem(existing);
+        globalScope.saveAllFields?.();
+        globalScope.AppDialog.notify(`已刪除自訂物品「${existing.name}」。`, { tone: "success" });
+        return "deleted";
+      }
+      globalScope.AppDialog.notify(itemWriteFailureMessage(removed), { tone: "warning" });
+    }
+    return false;
+  }
+
   // ── 「自訂內容」總覽（選單「系統」區）：所有自訂內容的唯一入口 ──
 
   // 這一版能新增、編輯的種類（一律列出）；其他種類（還沒實作、不認得的）只在內容庫有資料時列出名稱，原樣保留。
   const EDITABLE_KINDS = IMPLEMENTED_KINDS;
   // 各類的上限與「＋新增」按鈕文字。
-  const KIND_LIMITS = Object.freeze({ feats: LIMITS.feats, subclasses: SUBCLASS_LIMITS.subclasses, races: RACE_LIMITS.races, spells: SPELL_LIMITS.spells, classOptions: CLASS_OPTION_LIMITS.options,
-    creatures: CREATURE_LIMITS.creatures });
-  const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", subclasses: "＋新增自訂子職", races: "＋新增自訂種族", spells: "＋新增自創法術", creatures: "＋新增自訂生物" });
-  const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", subclasses: "還沒有自訂子職。", races: "還沒有自訂種族。", spells: "還沒有自創法術。", classOptions: "還沒有自訂魔能祈喚或超魔法。",
-    creatures: "還沒有自訂生物。" });
-  const KIND_LIMIT_NOUNS = Object.freeze({ feats: "自訂專長", subclasses: "自訂子職", races: "自訂種族", spells: "自創法術", classOptions: "自訂職業選項", creatures: "自訂生物" });
-  const KIND_NEW_CHOICES = Object.freeze({ feats: "new", subclasses: "newSubclass", races: "newRace", spells: "newSpell", creatures: "newCreature" });
-  const KIND_COUNT_UNITS = Object.freeze({ creatures: "隻" });
+  const KIND_LIMITS = Object.freeze({ feats: LIMITS.feats, subclasses: SUBCLASS_LIMITS.subclasses, races: RACE_LIMITS.races, spells: SPELL_LIMITS.spells, items: ITEM_LIMITS.items,
+    classOptions: CLASS_OPTION_LIMITS.options, creatures: CREATURE_LIMITS.creatures });
+  const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", subclasses: "＋新增自訂子職", races: "＋新增自訂種族", spells: "＋新增自創法術", items: "＋新增自訂物品", creatures: "＋新增自訂生物" });
+  const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", subclasses: "還沒有自訂子職。", races: "還沒有自訂種族。", spells: "還沒有自創法術。", items: "還沒有自訂物品。",
+    classOptions: "還沒有自訂魔能祈喚或超魔法。", creatures: "還沒有自訂生物。" });
+  const KIND_LIMIT_NOUNS = Object.freeze({ feats: "自訂專長", subclasses: "自訂子職", races: "自訂種族", spells: "自創法術", items: "自訂物品", classOptions: "自訂職業選項", creatures: "自訂生物" });
+  const KIND_NEW_CHOICES = Object.freeze({ feats: "new", subclasses: "newSubclass", races: "newRace", spells: "newSpell", items: "newItem", creatures: "newCreature" });
+  const KIND_COUNT_UNITS = Object.freeze({ creatures: "隻", items: "件" });
   // 職業選項一組有兩個「＋新增」（魔能祈喚、超魔法）。
   const CLASS_OPTION_ADD_BUTTONS = Object.freeze([["invocation", "＋新增魔能祈喚"], ["metamagic", "＋新增超魔法"]]);
   const OVERVIEW_NOTES = Object.freeze([
@@ -11569,6 +12300,21 @@
         const warn = element("span", "user-library-item__intro user-creature-shadowed", `和怪物資料同名，說明裡的 {${item.name}} 會指到怪物資料，請改名。`);
         row.appendChild(warn);
       }
+      return row;
+    }
+    if (kind === "items") {
+      // 自訂物品（6a）：「名稱／奇物・非常見・需同調｜目前角色：物品欄 1 件・裝備於主手｜編輯」。
+      row.classList.add("user-library-item--spell");
+      row.dataset.itemId = item.id;
+      title.appendChild(element("span", "user-library-item__type", itemMetaText(item)));
+      const usage = itemUsageText(item.id);
+      row.appendChild(element("span", "user-library-item__usage", usage ? `目前角色：${usage}` : ""));
+      const edit = element("button", "user-library-item__edit", "編輯");
+      edit.type = "button";
+      edit.disabled = unreadable;
+      edit.setAttribute("aria-label", `編輯${item.name}`);
+      edit.addEventListener("click", () => close({ editItem: item.id }));
+      row.appendChild(edit);
       return row;
     }
     if (kind === "races") {
@@ -11658,11 +12404,12 @@
         const collapsed = new Set();
         function render() {
           const unreadable = libraryStatus !== "ok";
-          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-spell-id], [data-class-option-id], [data-creature-id]");
+          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-spell-id], [data-item-id], [data-class-option-id], [data-creature-id]");
           const focusedSelector = focusedRow?.dataset.featId ? `[data-feat-id="${CSS.escape(focusedRow.dataset.featId)}"]`
             : focusedRow?.dataset.subclassId ? `[data-subclass-id="${CSS.escape(focusedRow.dataset.subclassId)}"]`
             : focusedRow?.dataset.raceId ? `[data-race-id="${CSS.escape(focusedRow.dataset.raceId)}"]`
               : focusedRow?.dataset.spellId ? `[data-spell-id="${CSS.escape(focusedRow.dataset.spellId)}"]`
+                : focusedRow?.dataset.itemId ? `[data-item-id="${CSS.escape(focusedRow.dataset.itemId)}"]`
                 : focusedRow?.dataset.classOptionId ? `[data-class-option-id="${CSS.escape(focusedRow.dataset.classOptionId)}"]`
                   : focusedRow?.dataset.creatureId ? `[data-creature-id="${CSS.escape(focusedRow.dataset.creatureId)}"]` : "";
           groups.querySelectorAll(":scope > .user-library-kind").forEach(group => {
@@ -11726,6 +12473,7 @@
                 ? `每個職業最多 ${SUBCLASS_LIMITS.perClass} 個自訂子職` : `最多 ${KIND_LIMITS[kind]} ${KIND_COUNT_UNITS[kind] || "個"}${KIND_LIMIT_NOUNS[kind]}`));
               if (kind === "subclasses") tools.appendChild(element("span", "user-content-note", `同一職業最多 ${SUBCLASS_LIMITS.perClass} 個。`));
               if (kind === "creatures") tools.appendChild(element("span", "user-content-note", `說明裡寫 {${items[0]?.name || "狼"}} 會變成可點開資料卡的名稱。`));
+              if (kind === "items") tools.appendChild(element("span", "user-content-note", "在物品欄點「自訂物品」，選「從自訂內容選」加入角色。"));
               inner.appendChild(tools);
             }
             group.append(summary, inner);
@@ -11761,6 +12509,8 @@
         else if (choice?.newClassOption) await openClassOptionEditor(null, choice.newClassOption, trigger);
         else if (choice?.editClassOption) await openClassOptionEditor(choice.editClassOption, "invocation", trigger);
         else if (choice === "newCreature") await openCreatureEditor(null, trigger);
+        else if (choice === "newItem") await openItemEditor(null, trigger);
+        else if (choice?.editItem) await openItemEditor(choice.editItem, trigger);
         else if (choice?.editCreature) await openCreatureEditor(choice.editCreature, trigger);
         else break;
       }
@@ -11889,6 +12639,15 @@
     watchStorage,
     lockWrites,
     getFeats: () => copyState(state.feats),
+    // 自訂物品（6a）：內容庫裡的整份、檢查、編輯視窗（openItemEditor：總覽與物品欄捷徑）、物品詳情、物品欄「從自訂內容選」、效果來源。
+    ITEM_LIMITS,
+    getItems: () => copyState(state.items || []),
+    getItemRecord: itemId => { const item = itemById(itemId); return item ? copyState(item) : null; },
+    normalizeItem,
+    openItemEditor,
+    renderUserItemDetail,
+    getItemPickerEntries,
+    getActiveItemEffectSources,
     // 自創法術：內容庫裡的整份（編輯、刪除用）、欄位選項與職業清單；寫入經 saveSpell／removeSpell。
     SPELL_LIMITS,
     SPELL_OPTIONS,

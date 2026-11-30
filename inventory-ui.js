@@ -1093,6 +1093,24 @@
     return { nameRow, desc: labelled("描述", descInput), toggleLabel, nameInput, weightInput, descInput, containerToggle };
   }
 
+  // 便條型自訂物品轉成內容庫作品的捷徑（規劃 21.15）：容器勾選下面一行小字「要讓它有魔法效果？到「自訂內容」做 ›」。
+  // 分享模式、內容庫讀不懂或沒有自訂內容時不顯示（只以文字管理時本來就沒有自訂物品視窗）。
+  function buildUserItemShortcut(onOpen) {
+    const content = globalScope.UserContent;
+    if (globalScope.SHARE_MODE === true || typeof content?.openItemEditor !== "function" || content.getStatus?.().readable !== true) return null;
+    const line = el("p", "inventory-user-item-shortcut");
+    const link = button("inventory-user-item-shortcut__link", "要讓它有魔法效果？到「自訂內容」做");
+    link.appendChild(el("span", "inventory-user-item-shortcut__arrow", " ›"));
+    link.addEventListener("click", onOpen);
+    line.appendChild(link);
+    return line;
+  }
+
+  // 內容庫裡這件作品放進物品欄的那一筆（奇物是 { magic }，魔法武器・護甲另帶基本款 itemId）；找不到時是 null。
+  function libraryItemRequest(itemId) {
+    return (globalScope.UserContent?.getItemPickerEntries?.() || []).find(entry => entry.id === itemId)?.request || null;
+  }
+
   function weightDescription(entry) {
     const unit = api().getUnitWeight(entry);
     if (!Number.isFinite(unit)) return "未列重量";
@@ -1142,7 +1160,11 @@
           : srdOnlyScroll
             ? Boolean(globalScope.MagicItemShop.renderDetail(body, srdOnlyScroll.id, { selection: { spellLevel: scrollLevel } }))
             : Boolean(item && !item.generic && globalScope.renderEquipmentDetailInto?.(body, entry.itemId));
-        if (entry.magic && !hasDetail) body.appendChild(el("p", "inventory-item-note", "網站找不到這件魔法物品的資料，可能來自較新的版本或內容已移除；這一筆會保留在物品欄。"));
+        if (entry.magic && !hasDetail && api().isUserItem?.(entry)) {
+          // 內容庫的自訂物品找不到作品（刪了、別台裝置；規劃 22.6 第 5 點）：保留這一筆，效果不算。
+          body.append(el("p", "inventory-item-note", "這台裝置的自訂內容裡找不到這件物品。物品欄保留這一筆，效果暫不計算。"),
+            el("p", "inventory-item-note", "找回方法：在「自訂內容」用「從 JSON 檔加入」加入當初的備份，再重新整理頁面。"));
+        } else if (entry.magic && !hasDetail) body.appendChild(el("p", "inventory-item-note", "網站找不到這件魔法物品的資料，可能來自較新的版本或內容已移除；這一筆會保留在物品欄。"));
         // 卷軸記載的自創法術已經不在自訂內容裡：說明放在最上面（下面照舊是卷軸的通用說明）。
         const missingScrollSpell = api().getMissingScrollSpellLabel?.(entry);
         if (missingScrollSpell) body.prepend(el("p", "inventory-item-note", `這張卷軸記載的法術是「${missingScrollSpell}」：這台裝置的自訂內容裡已經沒有這個自創法術，卷軸照樣保留，不能施放。作品回到自訂內容（例如用「從 JSON 檔加入」）後就會恢復。`));
@@ -1247,6 +1269,15 @@
         holding.appendChild(row);
         row.hidden = Boolean(entry.slot || entry.worn);
         if (fields) holding.append(fields.desc, fields.toggleLabel);
+        // 便條轉成內容庫作品：存好後物品欄這一筆換成作品（數量、位置照留；裡面的東西移到同一個位置）。
+        const shortcut = fields ? buildUserItemShortcut(async () => {
+          const prefill = { name: fields.nameInput.value, text: fields.descInput.value };
+          dialog.close("shortcut");
+          const outcome = await globalScope.UserContent.openItemEditor(null, trigger, { prefill });
+          const request = outcome?.saved ? libraryItemRequest(outcome.saved) : null;
+          if (request && api().getEntry(uid)) api().replaceEntry(uid, request);
+        }) : null;
+        if (shortcut) holding.appendChild(shortcut);
         body.appendChild(holding);
         controls = { stepper, location, row, quantityField, split, ...fields };
       },
@@ -1300,23 +1331,80 @@
     });
   }
 
+  // 自訂物品：上方「一般物品｜從自訂內容選（N）」（內容庫有自訂物品才出現；規劃 21.32）。一般物品是便條（名稱、磅數、數量、位置、描述、容器），
+  // 從自訂內容選是內容庫的作品（選一件、數量、位置）。一般物品下面有轉成作品的捷徑（21.15）。
   function openCustomDialog(trigger) {
     if (!globalScope.AppDialog) return;
     let controls = null;
     let dialogBody = null;
+    let mode = "note";
+    const library = globalScope.SHARE_MODE === true ? [] : globalScope.UserContent?.getItemPickerEntries?.() || [];
     globalScope.AppDialog.showContent({
       title: "自訂物品",
       variant: "inventory-custom",
       trigger,
-      renderContent(body) {
+      renderContent(body, dialog) {
         dialogBody = body;
         const fields = buildCustomFields(null);
         const stepper = buildStepper(1, "數量");
         const location = buildLocationSelect("", "");
         const row = el("div", "inventory-holding__row");
         row.append(labelled("數量", stepper.wrap), labelled("位置", location));
-        body.append(fields.nameRow, row, fields.desc, fields.toggleLabel);
-        controls = { ...fields, stepper, location };
+        const notePart = [fields.nameRow, fields.desc, fields.toggleLabel];
+        const shortcut = buildUserItemShortcut(async () => {
+          const prefill = { name: fields.nameInput.value, text: fields.descInput.value };
+          const quantity = stepper.read();
+          const into = location.value;
+          dialog.close("shortcut");
+          const outcome = await globalScope.UserContent.openItemEditor(null, trigger, { prefill });
+          const request = outcome?.saved ? libraryItemRequest(outcome.saved) : null;
+          if (request && !api().add([{ ...request, quantity }], { into })) globalScope.AppDialog.notify?.(`物品欄最多 ${api().LIMITS.items} 筆，請先整理後再加入。`);
+        });
+        if (shortcut) notePart.push(shortcut);
+        let picks = [];
+        if (library.length) {
+          const tabs = el("div", "magic-item-segmented inventory-custom-tabs");
+          tabs.setAttribute("role", "group");
+          tabs.setAttribute("aria-label", "自訂物品的來源");
+          const list = el("ul", "inventory-library-list");
+          list.setAttribute("aria-label", "自訂內容的物品");
+          picks = library.map((item, index) => {
+            const li = el("li", "inventory-library-item");
+            const label = el("label", "inventory-library-item__label");
+            const radio = el("input");
+            radio.type = "radio";
+            radio.name = "inventory-library-pick";
+            radio.value = item.id;
+            radio.checked = index === 0;
+            radio.dataset.stateTransient = "true";
+            const text = el("span", "inventory-library-item__text");
+            text.append(el("strong", "inventory-library-item__name", item.name), el("span", "inventory-library-item__meta", item.meta));
+            label.append(radio, text);
+            li.appendChild(label);
+            list.appendChild(li);
+            return radio;
+          });
+          const hint = el("p", "inventory-item-note inventory-library-hint", "新增或修改物品，請到選單「系統 → 自訂內容」。");
+          const libraryPart = [list, hint];
+          const tabButtons = [["note", "一般物品"], ["library", `從自訂內容選（${library.length}）`]].map(([value, text]) => {
+            const tab = button("magic-item-segmented__button", text);
+            tab.dataset.customMode = value;
+            tab.addEventListener("click", () => setMode(value));
+            tabs.appendChild(tab);
+            return tab;
+          });
+          function setMode(value) {
+            mode = value;
+            tabButtons.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.customMode === mode)));
+            notePart.forEach((node) => { node.hidden = mode !== "note"; });
+            libraryPart.forEach((node) => { node.hidden = mode !== "library"; });
+          }
+          body.append(tabs, list, fields.nameRow, row, fields.desc, fields.toggleLabel, ...(shortcut ? [shortcut] : []), hint);
+          setMode("note");
+        } else {
+          body.append(fields.nameRow, row, fields.desc, fields.toggleLabel, ...(shortcut ? [shortcut] : []));
+        }
+        controls = { ...fields, stepper, location, picks };
       },
       actions: [
         { label: "取消", value: false },
@@ -1324,6 +1412,16 @@
           label: "加入",
           intent: "primary",
           resolve: () => {
+            if (mode === "library") {
+              const picked = controls.picks.find(radio => radio.checked)?.value;
+              const request = picked ? libraryItemRequest(picked) : null;
+              if (!request) return false;
+              if (!api().add([{ ...request, quantity: controls.stepper.read() }], { into: controls.location.value })) {
+                globalScope.AppDialog.notify?.(`物品欄最多 ${api().LIMITS.items} 筆，請先整理後再加入。`);
+                return false;
+              }
+              return "added";
+            }
             const name = controls.nameInput.value.trim();
             if (!name) {
               controls.nameInput.focus();

@@ -1549,10 +1549,20 @@ function isWeaponRowEmpty(payload, slot) {
     }
 
     // 物品欄（標籤）排在攜帶物品自由文字之前。
+    // 自訂物品只寫名稱（分享頁畫面上的「(自創)」不印，規劃 21.24）。
     const inventoryText = state.__inventory && typeof globalScope.Inventory?.formatText === 'function'
-      ? globalScope.Inventory.formatText(state.__inventory) : '';
+      ? globalScope.Inventory.formatText(state.__inventory, { plain: true }) : '';
     if (inventoryText) payload.equipment1 = [inventoryText, payload.equipment1].filter(Boolean).join('\n');
     payload.equipment1 = normalizeEquipmentListForPdf(payload.equipment1);
+    // 攻擊列的名稱是畫面上的名稱：自訂物品在分享頁寫「名稱(自創)」，PDF 只寫名稱（規劃 21.24）。
+    [['mainHand', 'attack-weap-name-1'], ['offHand', 'attack-weap-name-2']].forEach(([slot, field]) => {
+      const catalog = globalScope.MagicItemCatalog;
+      const value = String(state[slot] || '');
+      if (!payload[field] || !catalog?.isUserItemName?.(value)) return;
+      const shown = catalog.getShownName(value);
+      const plain = catalog.getShownName(value, { plain: true });
+      if (shown !== plain) payload[field] = String(payload[field]).split(shown).join(plain);
+    });
 
     for (let slot = 1; slot <= 7; slot++) {
       const fieldName = `dmg_type_${slot}`;

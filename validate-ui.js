@@ -1130,6 +1130,24 @@ async function verifyPdf(page, fieldsOnly) {
       UserContent.replaceLibrary(undefined);
     }
   }), ["雙持防禦旋風架式", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name and names the custom fighting style");
+  // 自訂物品（6a）：攻擊列與裝備欄只寫名稱，一般頁面與分享頁（畫面上是「名稱(自創)」）都一樣（規劃 21.24）。
+  assert.deepEqual(await page.evaluate(() => {
+    UserContent.replaceLibrary({ version: 1, feats: [], items: [
+      { id: "user-item-pdffrost", kind: "base", name: "霜嚙", rarity: "uncommon", base: "長劍", damageType: "cold" },
+      { id: "user-item-pdfowl01", kind: "wondrous", name: "夜梟護符", rarity: "uncommon", use: "worn" }] });
+    const inventory = { version: 1, items: [{ uid: "pdf01", quantity: 1, itemId: "長劍", magic: { id: "user-item-pdffrost" } }, { uid: "pdf02", quantity: 1, magic: { id: "user-item-pdfowl01" } }] };
+    const pick = payload => [payload["attack-weap-name-1"], payload.equipment1];
+    const previous = window.SHARE_MODE;
+    try {
+      const sheet = pick(buildPdfFieldPayload({ class: "fighter", level: "1", mainHand: "霜嚙(自訂)", "atk-main-name": "霜嚙", __inventory: inventory }));
+      window.SHARE_MODE = true;
+      const share = pick(buildPdfFieldPayload({ class: "fighter", level: "1", mainHand: "霜嚙(自訂)", "atk-main-name": "霜嚙(自創)", __inventory: inventory }));
+      return [sheet, share];
+    } finally {
+      window.SHARE_MODE = previous;
+      UserContent.replaceLibrary(undefined);
+    }
+  }), [["霜嚙", "霜嚙、夜梟護符"], ["霜嚙", "霜嚙、夜梟護符"]], "PDF prints custom item names without (自創) on the sheet and the share page");
   // 原創擴充的戰鬥風格專長（活俠忘形）：專長欄兩行，職業特性的戰鬥風格寫專長名稱。
   assert.deepEqual(await page.evaluate(() => {
     const payload = buildPdfFieldPayload({ class: "fighter", level: "1", "derived-feat-fighting-style-fighter": "活俠忘形" });
@@ -8424,8 +8442,11 @@ async function verifyUserFeatPersistence(browser, url) {
         rawNotObject: { version: 1, feats: [], backgrounds: ["user-bg-aaaaaaaa"] },
         rawDangerousKey: { version: 1, feats: [], backgrounds: [JSON.parse('{"id":"user-bg-aaaaaaaa","x":{"__proto__":{"polluted":true}}}')] },
         rawTooMany: { version: 1, feats: [], backgrounds: Array.from({ length: 13 }, (_, index) => ({ id: `user-bg-${String(index).padStart(8, "0")}` })) },
-        rawTooLarge: { version: 1, feats: [], items: [{ id: "user-item-big", a: "x".repeat(20000), b: "x".repeat(20000), c: "x".repeat(20000), d: "x".repeat(5000) }] },
-        rawNotArray: { version: 1, feats: [], items: {} },
+        rawTooLarge: { version: 1, feats: [], backgrounds: [{ id: "user-bg-bigbig00", a: "x".repeat(20000), b: "x".repeat(20000), c: "x".repeat(20000), d: "x".repeat(5000) }] },
+        rawNotArray: { version: 1, feats: [], backgrounds: {} },
+        // 自訂物品（6a）改成正式檢查：不是陣列、作品不合格都整份拒絕（細節在 verifyUserItems）。
+        itemsNotArray: { version: 1, feats: [], items: {} },
+        itemsRawObject: { version: 1, feats: [], items: [{ id: "user-item-aaaaaaaa", note: "x" }] },
         tooManyEffects: { version: 1, feats: [feat("effects9", { effects: Array.from({ length: 9 }, (_, index) => ({ name: `效果${index}`, text: "說明" })) })] },
         badPrefix: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "custom-feat-aaaaaaaa" }] },
         upperCaseId: { version: 1, feats: [{ ...feat("aaaaaaaa"), id: "user-feat-AAAAAAAA" }] },
@@ -8558,10 +8579,10 @@ async function verifyUserFeatPersistence(browser, url) {
       // 內容庫上限：自訂專長 30 個；拿掉了「一個角色的說明合計 10000 字」。
       result.thirtyFeats = accepts({ version: 1, feats: Array.from({ length: 30 }, (_, index) => feat(`thirty${String(index).padStart(2, "0")}`, { effects: [{ name: "效果", text: long(950) }] })) });
       result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
-      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d、種族 races 在 5a 改成正式檢查）。
+      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d、種族 races 在 5a、物品 items 在 6a 改成正式檢查）。
       result.rawKindsKept = (() => {
         const value = { version: 1, feats: [], subclasses: [], races: [],
-          spells: [], items: [{ id: "user-item-aaaaaaaa", note: long(9000) }], backgrounds: [{ id: "user-bg-aaaaaaaa" }], classOptions: [] };
+          spells: [], items: [], backgrounds: [{ id: "user-bg-aaaaaaaa", note: long(9000) }], classOptions: [] };
         return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value, creatures: [] });
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
@@ -9572,6 +9593,263 @@ async function verifyUserClassOptions(browser, url) {
 }
 
 // 分享：角色能力的魔祈頁看得到自訂卡片與勾選，勾選框由分享模式的共用鎖用 inert 鎖住（不用 disabled）；分享頁的內容庫只有用到的作品。
+// 自訂物品（6a，規劃第 22 節、21.32）：內容庫 items 的格式、總覽的編輯視窗（奇物、魔法武器・護甲；新武器・護甲是 6b）、物品欄「從自訂內容選」、
+// 裝備下拉「自創武器」與攻擊列名稱（不寫「(自訂)」）、效果來源 item 與跑團提示、物品詳情的純文字（XSS）、改名時目前角色的裝備欄位跟著換、
+// autosave／JSON／分享（只帶用到的）三條存檔路、刪除後變成一般物品、找不到時保留並標示。
+function userItemContent() {
+  return { version: 1, feats: [], items: [
+    { id: "user-item-owl00001", kind: "wondrous", name: "夜梟護符", rarity: "uncommon", use: "worn", attunement: true, weight: 0.5,
+      text: "銀色<img src=x onerror=\"window.__itemXss=1\">護符。", grants: { resistances: ["necrotic"], darkvision: 60 },
+      summary: "黑暗中看得見。", hint: { panels: ["overview"] } },
+    { id: "user-item-unused01", kind: "wondrous", name: "沒用到", rarity: "common", use: "carried" }
+  ] };
+}
+
+async function verifyUserItems(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog);
+    const shapes = await page.evaluate(() => {
+      const ok = item => UserContent.normalizeLibrary({ version: 1, feats: [], items: [item] }) ? "accepted" : "rejected";
+      const base = { id: "user-item-check001", kind: "wondrous", name: "測試", rarity: "common", use: "worn" };
+      const weapon = { id: "user-item-check002", kind: "base", name: "測試劍", rarity: "common", base: "長劍" };
+      return {
+        plain: ok(base), weapon: ok({ ...weapon, damageType: "cold", attunement: true }),
+        reserved: JSON.stringify(UserContent.normalizeItem({ ...base, effects: { ac: 1, condition: "unarmored" } })?.effects),
+        unknownField: UserContent.normalizeItem({ ...base, future: 1 })?.future,
+        badUse: ok({ ...base, use: "wornOrHeld" }), badRarity: ok({ ...base, rarity: "epic" }), longName: ok({ ...base, name: "長".repeat(13) }),
+        baseOnWondrous: ok({ ...base, base: "長劍" }), useOnBase: ok({ ...weapon, use: "worn" }), armorDamageType: ok({ ...weapon, base: "鎖子甲", damageType: "cold" }),
+        numberGrant: ok({ ...base, grants: { abilityIncrease: { choose: 1 } } }), pickGrant: ok({ ...base, grants: { resistances: { choose: 1 } } }),
+        armorGrant: ok({ ...base, grants: { armor: ["light"] } }),
+        fixedGrants: ok({ ...base, grants: { languages: ["elvish"], immunities: ["poison"], conditionImmunities: ["charmed"], advantage: ["隱匿"], disadvantage: ["察覺"],
+          movement: { climb: 30 }, deathSaveMinimum: 10 } }),
+        badWeight: ok({ ...base, weight: -1 }),
+        tooMany: UserContent.normalizeLibrary({ version: 1, feats: [], items: Array.from({ length: 41 }, (_, index) => ({ ...base, id: `user-item-many${String(index).padStart(4, "0")}`, name: `物品${index}` })) }) ? "accepted" : "rejected"
+      };
+    });
+    assert.deepEqual(shapes, { plain: "accepted", weapon: "accepted", reserved: '{"ac":1,"condition":"unarmored"}', unknownField: 1, badUse: "rejected", badRarity: "rejected",
+      longName: "rejected", baseOnWondrous: "rejected", useOnBase: "rejected", armorDamageType: "rejected", numberGrant: "rejected", pickGrant: "rejected", armorGrant: "rejected",
+      fixedGrants: "accepted", badWeight: "rejected", tooMany: "rejected" },
+    "custom items keep the step-7 effects slot and unknown fields, and only accept the fixed effects that do not change numbers");
+
+    await page.evaluate(content => applyCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier", str: "16", dex: "12", __userContent: content }), userItemContent());
+    // 總覽 → 新增魔法武器（6a 只有兩種）；同名擋下。
+    await page.evaluate(() => { UserContent.openLibraryOverview(); });
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
+    await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自訂物品" }).click();
+    assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲"], "step 6a offers wondrous items and magic weapons or armor");
+    // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
+    assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
+    await editor.locator("#user-item-name").fill("夜梟護符");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    assert.equal(await editor.locator("#user-item-name-message").textContent(), "已有同名的自訂物品。");
+    await editor.locator("#user-item-name").fill("長劍");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    assert.equal(await editor.locator("#user-item-name-message").textContent(), "已有同名的內建物品。");
+    await editor.getByRole("button", { name: "魔法武器・護甲" }).click();
+    await editor.locator("#user-item-name").fill("霜嚙");
+    await editor.locator("#user-item-rarity").selectOption("rare");
+    await editor.locator("#user-item-base").selectOption("長劍");
+    assert.match(await editor.locator(".user-item-base__summary").textContent(), /^長劍：軍用近戰・1d8 揮砍/u, "the base item's numbers are shown");
+    await editor.locator("#user-item-damage-type").selectOption("cold");
+    await editor.locator("#user-item-text").fill("劍身結霜<b>。</b>");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await overview.waitFor();
+    const frost = await page.evaluate(() => UserContent.getItems().find(item => item.name === "霜嚙"));
+    assert.deepEqual({ ...frost, id: "" }, { id: "", kind: "base", name: "霜嚙", rarity: "rare", text: "劍身結霜<b>。</b>", base: "長劍", damageType: "cold" }, "the editor saves a magic weapon");
+    assert.match(await overview.locator(`[data-item-id="${frost.id}"]`).innerText(), /霜嚙\s*魔法武器・長劍・稀有/u, "the overview row shows kind, base and rarity");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+
+    // 物品欄「自訂物品」：一般物品｜從自訂內容選（N），一般物品下面有捷徑。
+    await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
+    for (const id of ["user-item-owl00001", frost.id]) {
+      await page.locator("#inventory-add").click();
+      const custom = page.locator('.app-dialog[data-variant="inventory-custom"]');
+      assert.deepEqual(await custom.locator(".inventory-custom-tabs button").allInnerTexts(), ["一般物品", "從自訂內容選（3）"]);
+      assert.equal(await custom.locator(".inventory-user-item-shortcut").innerText(), "要讓它有魔法效果？到「自訂內容」做 ›");
+      await custom.getByRole("button", { name: "從自訂內容選（3）" }).click();
+      await custom.locator(`input[name="inventory-library-pick"][value="${id}"]`).check();
+      await custom.getByRole("button", { name: "加入", exact: true }).click();
+      await custom.waitFor({ state: "detached" });
+    }
+    const equip = await page.evaluate(async (frostId) => {
+      const mainHand = document.getElementById("mainHand");
+      const options = Array.from(mainHand.options, option => option.textContent);
+      mainHand.value = "霜嚙(自訂)";
+      mainHand.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const entry = Inventory.entries().find(item => item.magic?.id === frostId);
+      return { options, value: mainHand.value, slot: entry?.slot, itemId: entry?.itemId, labels: Inventory.entries().map(item => Inventory.getLabel(item)).sort(),
+        name: document.getElementById("atk-main-name").value, damage: document.getElementById("atk-main-dmg").value };
+    }, frost.id);
+    assert.deepEqual(equip.options.slice(-2), ["-- 自創武器 --", "霜嚙"], "custom weapons sit in the last group of the hand selects, shown without (自訂)");
+    assert.deepEqual([equip.value, equip.slot, equip.itemId, equip.labels, equip.name], ["霜嚙(自訂)", "mainHand", "長劍", ["夜梟護符", "霜嚙"], "霜嚙"], "equipping a custom weapon takes it from the inventory");
+    assert.match(equip.damage, /冷凍/u, "the magic weapon changes the damage type");
+
+    // 效果來源 item：穿戴並同調才生效；跑團提示接在自訂專長後面。
+    const effects = await page.evaluate(() => {
+      const owl = Inventory.entries().find(item => item.magic?.id === "user-item-owl00001");
+      const read = () => [getActiveEffectSources().filter(entry => entry.source.kind === "item").map(entry => entry.source.label),
+        (getActiveEffectValues("resistances").find(item => item.value === "necrotic")?.sources || []).join("、"),
+        UserContent.getUserFeatHintEntries("overview").map(entry => `${entry.label}：${entry.detail}`).join("|")];
+      const before = read();
+      Inventory.setWorn(owl.uid, true);
+      const wornOnly = read();
+      Inventory.setAttuned(owl.uid, true);
+      return { before, wornOnly, active: read() };
+    });
+    assert.deepEqual(effects, { before: [[], "", ""], wornOnly: [[], "", ""], active: [["夜梟護符"], "夜梟護符（物品）", "夜梟護符：黑暗中看得見。"] },
+      "a worn and attuned custom item gives its effects and tabletop hint");
+
+    // 物品詳情：玩家的文字是純文字（不會變成元素），「效果：…」一行，「到「自訂內容」編輯 ›」。
+    await page.locator("#inventory-tags .inventory-tag", { hasText: "夜梟護符" }).first().click();
+    const detail = page.locator('.app-dialog[data-variant="inventory-item"]');
+    await detail.waitFor();
+    const detailText = await detail.innerText();
+    assert.match(detailText, /奇物，非常見（需同調）/u, "the subtitle shows the rarity");
+    assert.ok(detailText.includes("銀色<img src=x onerror=\"window.__itemXss=1\">護符。"), "the description is plain text");
+    assert.match(detailText, /效果：傷害抗性：黯蝕；黑暗視覺：60 呎。/u, "the effects line lists the fixed effects");
+    assert.deepEqual(await page.evaluate(() => [window.__itemXss, document.querySelectorAll(".app-dialog img").length]), [undefined, 0], "no element is created from the item text");
+    assert.equal(await detail.locator(".user-item-detail__edit").innerText(), "到「自訂內容」編輯 ›");
+    await detail.getByRole("button", { name: "取消", exact: true }).click();
+
+    // 改名：目前角色的主手跟著換，物品照樣在主手。
+    await page.evaluate(() => { UserContent.openLibraryOverview(); });
+    await overview.locator(`[data-item-id="${frost.id}"] .user-library-item__edit`).click();
+    await editor.locator("#user-item-name").fill("寒嚙");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await overview.waitFor();
+    assert.match(await overview.locator(`[data-item-id="${frost.id}"]`).innerText(), /目前角色：物品欄 1 件・裝備於主手/u, "the overview shows where the current character uses it");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    const renamed = await page.evaluate(id => [document.getElementById("mainHand").value, Inventory.entries().find(item => item.magic?.id === id)?.slot,
+      document.getElementById("atk-main-name").value], frost.id);
+    assert.deepEqual(renamed, ["寒嚙(自訂)", "mainHand", "寒嚙"], "renaming updates the current character's equipment field before matching the inventory");
+
+    // 三條存檔路：autosave（重新整理後還原）、JSON 完整備份、分享只帶用到的作品。
+    const saved = await page.evaluate(() => {
+      saveAllFields();
+      const auto = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      const json = JSON.parse(collectJsonExportText().text);
+      const share = UserContent.getShareState(collectShareState());
+      return { auto: [auto.mainHand, auto.__inventory.items.map(item => item.magic?.id).filter(Boolean).sort()],
+        json: [json.__userContent.items.map(item => item.name).sort(), json.__inventory.items.length], share: (share?.items || []).map(item => item.name).sort() };
+    });
+    assert.deepEqual(saved, { auto: ["寒嚙(自訂)", [frost.id, "user-item-owl00001"].sort()], json: [["夜梟護符", "寒嚙", "沒用到"].sort(), 2], share: ["夜梟護符", "寒嚙"].sort() },
+      "autosave and JSON keep the custom items; sharing only carries the ones in the inventory");
+    await page.reload();
+    await page.waitForFunction(() => window.UserContent && window.Inventory && document.getElementById("mainHand")?.value === "寒嚙(自訂)");
+    assert.deepEqual(await page.evaluate(id => [Inventory.entries().find(item => item.magic?.id === id)?.slot, document.getElementById("atk-main-name").value,
+      getActiveEffectSources().filter(entry => entry.source.kind === "item").length], frost.id), ["mainHand", "寒嚙", 1], "autosave restores the equipped custom weapon and the worn item");
+
+    // 刪除：確認視窗列出使用位置；物品欄那一筆變成一般物品（名稱、重量、說明照留），主手改為未裝備。
+    await page.evaluate(() => { UserContent.openLibraryOverview(); });
+    await overview.locator(`[data-item-id="${frost.id}"] .user-library-item__edit`).click();
+    await editor.locator(".user-content-delete").click();
+    const confirm = page.locator(".app-dialog").filter({ hasText: "刪除自訂物品「寒嚙」？" });
+    assert.equal((await confirm.locator(".app-dialog__body").innerText()).trim(), "目前角色正在使用：\n• 物品欄 1 件（裝備於主手）\n\n刪除後，物品欄中的「寒嚙」會變成一般物品：保留名稱、重量和說明，但不再有效果。主手會改為未裝備。\n\n只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。",
+      "the delete confirmation lists where the item is used and what happens to it");
+    await confirm.getByRole("button", { name: "刪除", exact: true }).click();
+    await overview.waitFor();
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("mainHand").value, JSON.stringify(Inventory.entries().filter(item => !item.magic).map(({ uid, ...rest }) => rest))]),
+      ["", JSON.stringify([{ quantity: 1, name: "寒嚙", weight: 3, desc: "劍身結霜<b>。</b>" }])], "a deleted custom item becomes a plain custom item in the current inventory");
+
+    // 找不到的作品：物品欄寫「找不到的自訂物品」，裝備欄位的值保留並標「（找不到）」，效果不算。
+    const missing = await page.evaluate(() => {
+      applyCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier", str: "16", mainHand: "消失的劍(自訂)",
+        __inventory: { version: 1, items: [{ uid: "gone1", quantity: 1, itemId: "長劍", magic: { id: "user-item-gone0000" } }] } });
+      const mainHand = document.getElementById("mainHand");
+      return [Inventory.entries().map(item => Inventory.getLabel(item)), mainHand.value, mainHand.selectedOptions[0]?.textContent];
+    });
+    assert.deepEqual(missing, [["找不到的自訂物品"], "消失的劍(自訂)", "消失的劍（找不到）"], "a missing custom item is kept and marked");
+  } finally {
+    await page.close();
+  }
+}
+
+// 刪除自訂物品的確認視窗（6a 審查）：說明超過一般物品描述的上限（200 字）時，「會變成一般物品…」後面多一句「說明只保留前 200 字。」；沒超過時不寫。
+async function verifyUserItemDeleteNotice(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory);
+    const base = { kind: "wondrous", rarity: "common", use: "carried" };
+    await page.evaluate(items => {
+      applyCharacterWithLibrary({ class: "fighter", level: "1", race: "human", background: "soldier", __userContent: { version: 1, feats: [], items } });
+      Inventory.add(items.map(item => ({ magic: { id: item.id }, quantity: 1 })));
+    }, [{ ...base, id: "user-item-longtext", name: "長說明", text: "長".repeat(201) }, { ...base, id: "user-item-shorttxt", name: "短說明", text: "短".repeat(200) }]);
+    const confirmText = async (id) => {
+      await page.evaluate(() => { UserContent.openLibraryOverview(); });
+      const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+      await overview.locator(`[data-item-id="${id}"] .user-library-item__edit`).click();
+      const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
+      await editor.locator(".user-content-delete").click();
+      const confirm = page.locator(".app-dialog").filter({ hasText: "刪除自訂物品「" });
+      const text = (await confirm.locator(".app-dialog__body").innerText()).trim();
+      await confirm.getByRole("button", { name: "取消", exact: true }).click();
+      await editor.getByRole("button", { name: "取消", exact: true }).click();
+      await overview.getByRole("button", { name: "關閉", exact: true }).click();
+      return text;
+    };
+    assert.match(await confirmText("user-item-longtext"), /會變成一般物品：保留名稱、重量和說明，但不再有效果。說明只保留前 200 字。\n\n只會從這台裝置刪除。/u,
+      "a description over 200 characters warns that only the first 200 are kept");
+    assert.ok(!(await confirmText("user-item-shorttxt")).includes("說明只保留前"), "a description of 200 characters or less does not warn");
+  } finally {
+    await page.close();
+  }
+}
+
+// 分享頁：只帶物品欄用到的自訂物品，名稱寫「名稱(自創)」，物品詳情的說明是純文字、沒有編輯連結。
+async function verifyUserItemsShare(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory);
+    // 說明裡一長串不斷行的英文字母（80 個）：375 寬的詳情要斷行，不撐寬視窗（6a 審查）。
+    const longWord = "A".repeat(80);
+    const content = userItemContent();
+    content.items[0].text = `${content.items[0].text}${longWord}`;
+    const hash = await page.evaluate((content) => {
+      applyCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier", str: "16", __userContent: content });
+      Inventory.add([{ magic: { id: "user-item-owl00001" }, quantity: 1 }]);
+      const owl = Inventory.entries().find(item => item.magic?.id === "user-item-owl00001");
+      Inventory.setWorn(owl.uid, true);
+      Inventory.setAttuned(owl.uid, true);
+      return encodeStateToHash(collectShareState());
+    }, content);
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getItems().map(item => item.id), Inventory.entries().map(item => Inventory.getLabel(item)),
+      getActiveEffectSources().filter(entry => entry.source.kind === "item").length]),
+    [["user-item-owl00001"], ["夜梟護符(自創)"], 1], "the share page carries only the used custom item and tags it as 自創");
+    await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
+    await page.locator("#inventory-tags .inventory-tag", { hasText: "夜梟護符" }).first().click();
+    const detail = page.locator('.app-dialog[data-variant="inventory-item"]');
+    await detail.waitFor();
+    assert.ok((await detail.innerText()).includes("銀色<img src=x onerror=\"window.__itemXss=1\">護符。"), "the shared description is plain text");
+    assert.deepEqual(await page.evaluate(() => [window.__itemXss, document.querySelectorAll(".app-dialog img").length, document.querySelectorAll(".user-item-detail__edit").length]),
+      [undefined, 0, 0], "the share page creates no element from the item text and has no edit link");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(100);
+    assert.deepEqual(await detail.evaluate((dialog) => {
+      const surface = dialog.querySelector(".app-dialog__surface");
+      const text = dialog.querySelector(".magic-item-detail__text");
+      return [Math.ceil(surface.getBoundingClientRect().right) <= window.innerWidth, text.scrollWidth <= text.clientWidth + 1, document.documentElement.scrollWidth <= window.innerWidth];
+    }), [true, true, true], "at 375px the item detail wraps a long unbroken word instead of overflowing");
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await detail.getByRole("button", { name: "取消", exact: true }).click();
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.deepEqual(await page.evaluate(() => buildPdfFieldPayload(collectStateObject()).equipment1), "夜梟護符", "the share page's PDF prints only the item name");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyUserClassOptionsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -10872,16 +11150,16 @@ async function verifyUserLibraryImport(browser, url) {
     // 匯出超過 2 MiB：不下載，說明是哪一類太多。
     await seed([keep]);
     const exportTooLarge = await page.evaluate(() => {
-      // 用還沒實作的物品（每筆較大）湊出超過 2 MiB；自創法術有正式上限，50 個全滿也不到。
-      const items = Array.from({ length: 40 }, (_, index) => ({ id: `user-item-big${index}`, text: "字".repeat(18500) }));
-      dndStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: UserContent.getState().feats, items }));
+      // 用還沒實作的背景（每筆較大）湊出超過 2 MiB；自創法術、自訂物品有正式上限，全滿也不到。
+      const backgrounds = Array.from({ length: 12 }, (_, index) => ({ id: `user-bg-big${String(index).padStart(5, "0")}`, a: "字".repeat(20000), b: "字".repeat(20000), c: "字".repeat(20000) }));
+      dndStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: UserContent.getState().feats, backgrounds }));
       UserContent.load();
       const result = collectJsonExportText();
       return { text: result.text, sizes: result.tooLarge?.sizes.map(size => [size.kind, size.count]), downloaded: downloadStateAsJson() };
     });
-    assert.deepEqual(exportTooLarge, { text: null, sizes: [["items", 40], ["feats", 1]], downloaded: false }, "an export over 2 MiB is refused");
+    assert.deepEqual(exportTooLarge, { text: null, sizes: [["backgrounds", 12], ["feats", 1]], downloaded: false }, "an export over 2 MiB is refused");
     const tooLarge = page.getByRole("dialog", { name: "無法匯出 JSON", exact: true });
-    assert.match(await tooLarge.innerText(), /物品 40 個：約 2\.\d MiB[\s\S]*請先刪掉一些用不到的作品/u, "the refusal names the kind that is too large");
+    assert.match(await tooLarge.innerText(), /背景 12 個：約 2\.\d MiB[\s\S]*請先刪掉一些用不到的作品/u, "the refusal names the kind that is too large");
     await tooLarge.getByRole("button", { name: "知道了", exact: true }).click();
     await page.evaluate(() => UserContent.replaceLibrary(undefined));
   } finally {
@@ -11303,6 +11581,7 @@ async function verifyUserLibraryMerge(browser, url) {
       ["subclasses", "0 個（上限 24）", [], 0, ""],
       ["races", "0 個（上限 12）", [], 0, ""],
       ["spells", "0 個（上限 50）", [], 0, ""],
+      ["items", "0 件（上限 40）", [], 0, ""],
       ["backgrounds", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯背景，會原樣保留；換上新版網站就能用。"],
       ["classOptions", "0 個（上限 40）", [], 0, ""],
       ["creatures", "0 隻（上限 8）", [], 0, ""],
@@ -11412,7 +11691,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 
@@ -12267,7 +12546,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await editor.locator(".user-content-delete").click();
     const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
     assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇，之後也不能再選它。`
-      + "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。", "u"),
+      + "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。", "u"),
       "the confirmation lists where the feat is used, that it can no longer be picked and how to add it back");
     await decision.getByRole("button", { name: "取消" }).click();
     assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");
@@ -13478,8 +13757,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }
@@ -13500,6 +13779,7 @@ async function main() {
       await verifyUserLibraryOverviewLayout(browser, url);
       await verifyBestiaryViewer(browser, url);
       await verifyUserCreatureEditor(browser, url);
+      await verifyUserItemDeleteNotice(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
       await verifyUserFeatGrantLineEditor(browser, url);
       await verifyUserGrantA3bDialogs(browser, url);

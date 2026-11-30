@@ -258,12 +258,18 @@ function checkUnique(items, field, errors) {
 }
 
 // 裝備欄位直接存魔法款的名稱，所以所有魔法武器、護甲、盾牌與手持物品（魔杖等）的可能名稱要彼此唯一，也不能與普通品名相撞。
+// 角色卡上的自訂物品（user-content.js）的名稱一律以「(自訂)」結尾（規劃 22.6 第 1 點）：內建的品名與魔法物品的名稱、所有可能名稱都不能有「(自訂)」。
+const USER_ITEM_SUFFIX = "(自訂)";
 function checkEquipmentNames(items, lists, equipmentNames) {
   const rules = Object.fromEntries(items.map(({ id, file, text, ...rule }) => [id, rule]));
   const owners = new Map();
   const errors = [];
+  [...equipmentNames].filter(name => String(name).includes(USER_ITEM_SUFFIX)).forEach(name => errors.push(`裝備品名「${name}」不可以有「${USER_ITEM_SUFFIX}」（保留給角色卡上的自訂物品）`));
+  items.filter(item => [item.name, item.displayName].some(name => String(name || "").includes(USER_ITEM_SUFFIX)))
+    .forEach(item => errors.push(`${item.id}：名稱不可以有「${USER_ITEM_SUFFIX}」（保留給角色卡上的自訂物品）`));
   for (const { name, id, base } of loadMagicItemCatalog(rules, lists).getEquipmentVariants()) {
     const owner = base ? `${id}（${base}）` : id;
+    if (name.includes(USER_ITEM_SUFFIX)) errors.push(`${owner}：裝備名稱「${name}」不可以有「${USER_ITEM_SUFFIX}」（保留給角色卡上的自訂物品）`);
     if (equipmentNames.has(name)) errors.push(`${owner}：裝備名稱「${name}」與普通品名相撞`);
     if (owners.has(name) && owners.get(name) !== owner) errors.push(`${owner}：裝備名稱「${name}」與 ${owners.get(name)} 重複`);
     else if (owners.has(name)) errors.push(`${owner}：不同選項的裝備名稱都是「${name}」`);

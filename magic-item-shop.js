@@ -44,6 +44,8 @@
     sortedItems ??= [...catalog().getAll()].sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
     return sortedItems;
   }
+  // 內容庫的自訂物品換掉時清掉排序快取（商店本來就不列自訂物品，只是和目錄的其他快取一起清）。
+  catalog()?.onUserItemsChange?.(() => { sortedItems = null; });
 
   function getCategories() {
     return [["all", "全部"], ...catalog().getCategories().map(category => [category.id, category.label])];
@@ -168,6 +170,11 @@
     wrap.appendChild(text);
     if (item.manualEffect) wrap.appendChild(el("p", "magic-item-detail__manual", hasAutomaticBonus(item) ? PARTIAL_MANUAL_NOTE : MANUAL_NOTE));
     container.appendChild(wrap);
+    // 內容庫的自訂物品（6a）：說明是玩家的文字，由 user-content.js 用 DOM 組成（textContent），不經 innerHTML（規劃 22.6 第 4 點）。
+    if (catalog().isUserItemId(id)) {
+      globalScope.UserContent?.renderUserItemDetail?.(text, id);
+      return true;
+    }
     const load = () => {
       text.replaceChildren(el("p", "magic-item-detail__status", "載入說明中…"));
       catalog().getText(id).then((result) => {

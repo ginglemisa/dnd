@@ -305,7 +305,7 @@
       body.appendChild(element("p", "user-library-lead", `刪除後，${parts.join("；")}，之後也不能再選它。`));
     } else body.appendChild(element("p", "user-library-lead", "刪除後就不能再選它。"));
     body.append(
-      element("p", "user-library-group__note", "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。"));
+      element("p", "user-library-group__note", globalScope.UserContent?.DELETE_RESTORE_TEXT || "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。"));
     return globalScope.AppDialog.showContent({ title: `刪除自創法術「${spell.nameZh}」`, content: body, trigger, allowNested: true,
       actions: [{ label: "取消", value: false }, { label: "刪除法術", intent: "danger", value: true }] });
   }

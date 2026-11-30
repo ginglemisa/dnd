@@ -25,7 +25,8 @@
   const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "自創", user: "自創" });
   const USER_CONTENT_SOURCES = new Set(["custom", "user"]);
   const USER_CONTENT_GROUP_NOUNS = Object.freeze({
-    feat: "專長", subclass: "子職", spell: "法術", race: "種族", background: "背景", invocation: "魔能祈喚", metamagic: "超魔法"
+    feat: "專長", subclass: "子職", spell: "法術", race: "種族", background: "背景", invocation: "魔能祈喚", metamagic: "超魔法",
+    weapon: "武器", shield: "盾牌", item: "物品", armor: "護甲"
   });
   // 分享頁（index.html 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
   const showsUserContentTag = () => globalScope.SHARE_MODE === true;
@@ -252,7 +253,7 @@
    * 目前生效的每一個效果來源：[{ source: { kind, id, label }, effects, … }]。
    * kind："feat"（自訂專長與內容檔專長的 grants，選了而且可用的每一格各一筆）、"subclass"（自訂子職能力的 grants，達到能力等級＝職業等級的每一項各一筆）、
    * "invocation"（勾了而且生效的內建魔能祈喚（source.builtin）與自訂魔能祈喚（4d）的 grants），
-   * "race"（已取得的自訂種族特質的 grants，5a），都由 user-content.js 算。
+   * "race"（已取得的自訂種族特質的 grants，5a）、"item"（生效中的自訂物品的 grants，6a：穿戴、手持、攜帶與同調照 isMagicItemEntryActive），都由 user-content.js 算。
    * effects 用 20.2 詞彙表的鍵（形狀同 user-content.js 的 normalizeGrants），玩家選的已換成那一格選的值。
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
@@ -260,7 +261,8 @@
   function getActiveEffectSources() {
     // 內建魔能祈喚（內容檔小節的 grants，勾著而且生效；class-features-ui.js）排最前面：黑暗視覺等的來源順序同以前寫死的魔鬼視界。
     return [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || []),
-      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || []), ...(globalScope.UserContent?.getActiveRaceEffectSources?.() || [])];
+      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || []), ...(globalScope.UserContent?.getActiveRaceEffectSources?.() || []),
+      ...(globalScope.UserContent?.getActiveItemEffectSources?.() || [])];
   }
 
   /**
@@ -1120,6 +1122,27 @@
     return "other";
   }
 
+  /**
+   * 魔法物品（含自訂物品）的這一筆目前算不算「生效」：getActiveMagicEffects() 與自訂物品的效果來源（user-content.js）共用。
+   * 回傳 { rule, usable, equipped }（usable：使用方式符合；equipped：有基本款的要裝備著，沒有基本款的依使用方式），不算時（目錄沒有、需要同調而沒同調、
+   * 荒野形態時那一格沒選穿戴）回傳 null。context.wildShape 同 getActiveMagicEffects()。
+   */
+  function getMagicItemEntryState(entry, context = {}) {
+    const catalog = globalScope.MagicItemCatalog;
+    const rule = entry?.magic && catalog ? catalog.get(entry.magic.id) : null;
+    if (!rule || (rule.attunement && !entry.attuned)) return null;
+    if (context.wildShape && context.wildShape[getWildShapeEquipmentGroup(entry)] !== true) return null;
+    const use = catalog.getUse(rule.id);
+    const inHand = entry.slot === "mainHand" || entry.slot === "offHand";
+    const usable = !((use === "worn" && !entry.worn) || (use === "held" && !inHand) || (use === "wornOrHeld" && !entry.worn && !inHand));
+    return { rule, usable, equipped: rule.base ? Boolean(entry.slot) : usable };
+  }
+
+  /** 這一筆魔法物品的效果現在算不算（需同調的已同調、穿戴或手持或攜帶符合；見 getMagicItemEntryState）。 */
+  function isMagicItemEntryActive(entry, context = {}) {
+    return getMagicItemEntryState(entry, context)?.equipped === true;
+  }
+
   // 徒手打擊的攻擊列名稱（index.html 的固定選項「徒手」，武僧是「武藝」）：魔法物品的 unarmedStrike 只加在這一手。
   const UNARMED_ATTACK_NAMES = Object.freeze(["徒手", "武藝"]);
 
@@ -1157,7 +1180,8 @@
    *   weapons（射手護腕等）與 unarmedStrike 來自裝備著的物品，依那一手的基本款（context.handBases）套用。
    * - abilities：屬性效果 { str: [{ label, itemId, set }｜{ label, itemId, bonus, max }｜{ label, itemId, setBonus, max, from }], … }，
    *   物品生效（已同調；有基本款的要裝備著，沒有基本款的依使用方式；效果寫 when: owned 時持有就算）才列；有效值由 getEffectiveAbilityScore() 計算。
-   * - hints：提示 [{ uid, label, panel, group, detail, advantage, resistances, immunities, darkvision }]，同一件物品在同一處、同一組合成一筆；panel 為 overview 或 skills，
+   * - hints：提示 [{ uid, label, panel, group, detail, otherDetail, advantage, resistances, immunities, darkvision }]，同一件物品在同一處、同一組合成一筆；panel 為 overview 或 skills，
+   *   otherDetail 是 detail 去掉抗性、免疫的部分（跑團另有合併的「抗性」「免疫」行，物品的提示行只列其他部分）；
    *   group 是跑團的分組（內容檔 hint.group：defense 防禦，空字串＝能力提醒）。
    *   resistances、immunities（傷害類型 ID）與 darkvision（呎，沒有是 0）是提示的原值，給跑團合併用，文字照 detail。
    *   有基本款的物品要裝備著（拿在手上或穿著），沒有基本款的依使用方式；hint.when 為 owned 時持有就算。
@@ -1210,16 +1234,13 @@
     const inventory = globalScope.Inventory;
     if (!catalog || !inventory) return result;
     inventory.entries().forEach((entry) => {
-      const rule = entry.magic ? catalog.get(entry.magic.id) : null;
-      if (!rule || (rule.attunement && !entry.attuned)) return;
+      // 需要同調的要同調；荒野形態：物品所在的那一格（護甲、主手、副手、其他）變身時選了穿戴才生效（getMagicItemEntryState）。
+      const entryState = getMagicItemEntryState(entry, context);
+      if (!entryState) return;
+      const { rule } = entryState;
       const kind = inventory.getCatalogItem(entry.itemId)?.kind;
-      // 荒野形態：物品所在的那一格（護甲、主手、副手、其他）變身時選了穿戴才生效。
-      if (context.wildShape && context.wildShape[getWildShapeEquipmentGroup(entry)] !== true) return;
-      const use = catalog.getUse(rule.id);
-      const inHand = entry.slot === "mainHand" || entry.slot === "offHand";
-      const usable = !((use === "worn" && !entry.worn) || (use === "held" && !inHand) || (use === "wornOrHeld" && !entry.worn && !inHand));
       // 有基本款的物品要裝備著（拿在手上或穿著）；沒有基本款的依使用方式。
-      const equipped = rule.base ? Boolean(entry.slot) : usable;
+      const { equipped, usable } = entryState;
       const selection = inventory.getMagicSelection(entry);
       const label = inventory.getLabel(entry);
       const hand = result.hands[entry.slot] || null;
@@ -1232,16 +1253,19 @@
           return;
         }
         const group = hint.group || "";
+        // 跑團的「抗性」「免疫」已合成一行（tabletop-mode.js 的 getDamageDefenseEntries，來源寫物品名稱），物品自己的提示行只列其他部分（規劃 21.32）。
+        const otherDetail = formatMagicItemHint({ ...hint, resistances: null, immunities: null });
         const existing = result.hints.find(item => item.uid === entry.uid && item.panel === panel && item.group === group);
         if (existing) {
           existing.detail += detail;
+          existing.otherDetail += otherDetail;
           existing.advantage.push(...(hint.advantage || []));
           existing.resistances.push(...(hint.resistances || []));
           existing.immunities.push(...(hint.immunities || []));
           existing.darkvision = Math.max(existing.darkvision, hint.darkvision || 0);
         } else {
           // 結構化的原值（不另外計算，給要合併的讀取端：跑團的抗性、免疫、黑暗視覺取最大）。
-          result.hints.push({ uid: entry.uid, label, panel, group, detail, advantage: [...(hint.advantage || [])],
+          result.hints.push({ uid: entry.uid, label, panel, group, detail, otherDetail, advantage: [...(hint.advantage || [])],
             resistances: [...(hint.resistances || [])], immunities: [...(hint.immunities || [])], darkvision: hint.darkvision || 0 });
         }
       });
@@ -1944,6 +1968,7 @@
     calculateArmorClass,
     getArmorClassFormula,
     getActiveMagicEffects,
+    isMagicItemEntryActive,
     getMagicItemAdvantages,
     getContentAdvantages,
     getEquipmentRollModeDisadvantages,
