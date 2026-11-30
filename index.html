@@ -5997,8 +5997,8 @@ function calculateHandAttacks(options = {}) {
     const usePactCharisma = pactWeapon && !shillelaghEffect && !useMonkProficientFormula && charismaMod > attackAbilityMod;
     if (usePactCharisma) attackAbilityMod = charismaMod;
 
-    // 效果來源的攻擊加值（第 7 步）：適用遠程武器或近戰武器（投擲的臨時武器算遠程）；傷害和魔法加值一樣，副手不加調整值時照加。
-    const effectAttack = getEffectAttackBonuses(magicEffects, isRanged || improvisedThrown);
+    // 效果來源的攻擊加值（第 7 步）：遠程看武器定義（同箭術：投擲的近戰武器、臨時武器算近戰）；傷害和魔法加值一樣，副手不加調整值時照加。
+    const effectAttack = getEffectAttackBonuses(magicEffects, isRanged);
     const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
     const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
     let hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
@@ -6253,7 +6253,7 @@ function openUnarmedStrikeDialog(kind, trigger) {
  * 回傳 { name, hit, damage, details }，details 的欄位同 calculateHandAttacks。
  */
 // 效果來源的攻擊加值（第 7 步）適用這次攻擊的部分：{ attack, damage, sources: [{ label（「鏽紋精通（子職・近戰）」）, attack, damage }] }。
-// ranged：遠程武器（投擲的臨時武器也算）；近戰武器、徒手是 false。計算說明的命中、傷害各列一行（和魔法物品的 sources 同一個形狀）。
+// ranged：遠程武器（武器定義的遠程）；近戰武器（含投擲時）、臨時武器、徒手是 false。計算說明的命中、傷害各列一行（和魔法物品的 sources 同一個形狀）。
 function getEffectAttackBonuses(magicEffects, ranged) {
   const items = (window.getActiveEffectAttackBonuses?.(getEffectBonusContext(magicEffects)) || [])
     .filter(item => window.isEffectAttackBonusApplicable(item, ranged) && (item.attack || item.damage));

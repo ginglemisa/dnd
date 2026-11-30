@@ -490,7 +490,7 @@
     });
   }
 
-  /** 攻擊加值適不適用這一次攻擊：ranged 是遠程武器（定義的近戰／遠程），其他（近戰武器、徒手、臨時武器）是近戰。 */
+  /** 攻擊加值適不適用這一次攻擊：ranged 是遠程武器（定義的近戰／遠程），其他（近戰武器含投擲、徒手、臨時武器）是近戰。 */
   function isEffectAttackBonusApplicable(item, ranged) {
     return !item.weapons || (item.weapons === "ranged" ? ranged : !ranged);
   }
