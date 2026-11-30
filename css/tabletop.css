@@ -1993,6 +1993,15 @@ button.user-name-tip-button {
   gap: 0.35rem;
 }
 
+/* 自訂物品新武器・護甲的分類按鈕（user-content.js 加的 .user-item-category）：等寬格子，窄螢幕換行時不撐滿整排（護甲五個在手機是 3＋2）。 */
+.magic-item-segmented.user-item-category {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+  /* 那一行的控制項區是 flex：撐滿整行，格子才照可用寬度排（不然縮成一欄）。 */
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
 .user-info-tips__text,
 .user-info-tips__list {
   margin: 0;
