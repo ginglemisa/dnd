@@ -3754,22 +3754,24 @@
 
   // ── (i) 規則說明（特殊武器、特殊護甲）：和名稱提示同一種按鈕與展開塊、同一套開關（同時只開一個；再點一次、點外面或按 Esc 收起，Esc 只收提示不關視窗）。
   // anchor 後面插入按鈕（不要放進勾選框的 <label>，點它才不會切換勾選），說明塊插在 line（那一行）的下面、推開下面的內容。
-  // lines：第一行是粗體標題，其他是說明；一律純文字。
+  // 內容：粗體標題（title）、一段說明（lead）、清單（points：[開頭的粗體幾個字, 其餘文字]）；一律純文字、由 DOM 組成。
   const SPECIAL_GEAR_TIPS = Object.freeze({
-    weapon: Object.freeze({ label: "特殊武器是什麼", lines: Object.freeze([
-      "「特殊」分類：自創 SRD 規則裡沒有的武器",
-      "用來做規則書沒有的奇特兵器，例如網站內建的鏈條（武器）。",
-      "要有熟練才能裝備：在自訂專長、子職、種族或魔能祈喚的「給予」勾「特殊武器」，或在「指定武器」選這把。職業的簡易、軍用武器熟練不算。",
-      "沒有熟練時，主手、副手的下拉選單不會出現這把武器。"
-    ]) }),
-    armor: Object.freeze({ label: "特殊護甲是什麼", lines: Object.freeze([
-      "「特殊」分類：自創 SRD 規則裡沒有的護甲",
-      "用來做輕甲、中甲、重甲以外的護甲，可以自己決定敏捷怎麼加進 AC。",
-      "要受過訓練才能穿：在自訂專長、子職、種族或魔能祈喚的「給予」勾「特殊護甲」，或在「指定護甲」選這件。輕甲、中甲、重甲訓練不算。",
-      "沒有受過訓練時，護甲的下拉選單不會出現這件護甲。"
-    ]) })
+    weapon: Object.freeze({ label: "特殊武器是什麼", title: "自創 SRD 沒有的武器",
+      lead: "「特殊」分類用來做規則裡沒有的武器，例如網站內建的鏈條（武器）。",
+      points: Object.freeze([
+        ["需要熟練", "：職業的簡易、軍用武器熟練不包含特殊武器。"],
+        ["取得熟練", "：在自訂專長、子職、種族或魔能祈喚的「給予 → 武器」勾「特殊武器」，或指定這把。"],
+        ["下拉選單", "：沒有熟練時，主手、副手選不到這把武器。"]
+      ]) }),
+    armor: Object.freeze({ label: "特殊護甲是什麼", title: "自創 SRD 沒有的護甲",
+      lead: "「特殊」分類用來做輕甲、中甲、重甲以外的護甲，可以自己設定敏捷怎麼加進 AC。",
+      points: Object.freeze([
+        ["需要訓練", "：輕甲、中甲、重甲訓練不包含特殊護甲。"],
+        ["取得訓練", "：在自訂專長、子職、種族或魔能祈喚的「給予 → 護甲」勾「特殊護甲」，或指定這件。"],
+        ["下拉選單", "：沒有訓練時，護甲欄選不到這件護甲。"]
+      ]) })
   });
-  function attachInfoTip(anchor, line, id, { label, lines }) {
+  function attachInfoTip(anchor, line, id, { label, title, lead, points }) {
     const button = element("button", "user-name-tip-button user-info-tip-button");
     button.type = "button";
     button.setAttribute("aria-expanded", "false");
@@ -3783,7 +3785,13 @@
     panel.setAttribute("role", "region");
     panel.setAttribute("aria-label", label);
     panel.hidden = true;
-    lines.forEach((text, index) => panel.appendChild(element("p", index ? "user-info-tips__text" : "user-name-tips__group-title", text)));
+    const list = element("ul", "user-info-tips__list");
+    points.forEach(([strong, rest]) => {
+      const item = element("li");
+      item.append(element("strong", "", strong), document.createTextNode(rest));
+      list.appendChild(item);
+    });
+    panel.append(element("p", "user-name-tips__group-title", title), element("p", "user-info-tips__text", lead), list);
     button.setAttribute("aria-controls", panel.id);
     line.after(panel);
     const onOutside = event => {
@@ -12492,7 +12500,7 @@
     const weaponBox = element("fieldset", "user-content-box user-content-compact user-item-weapon");
     weaponBox.appendChild(element("legend", "", "武器"));
     const weaponCategory = segmented("user-item-weapon-category", Object.entries(NEW_WEAPON_CATEGORIES), weapon0.category, "分類", () => syncNew());
-    const specialWeaponNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊武器需要熟練才能裝備。目前角色沒有這項熟練，可以在自訂專長、子職、種族或魔能祈喚的「給予」加上。");
+    const specialWeaponNote = element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊武器熟練，裝備不了這把武器。");
     const attackName = "user-item-weapon-kind";
     const attackChoices = Object.entries(NEW_WEAPON_KINDS).map(([value, text]) => choice("radio", { name: attackName, id: `${attackName}-${value}`, value, checked: weapon0.kind === value, text }));
     const attackWrap = element("div", "user-content-ticks");
@@ -12542,7 +12550,7 @@
     const armorBox = element("fieldset", "user-content-box user-content-compact user-item-armor");
     armorBox.appendChild(element("legend", "", "護甲"));
     const armorCategory = segmented("user-item-armor-category", Object.entries(NEW_ARMOR_CATEGORIES), armor0.category, "分類", () => syncNew());
-    const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 特殊護甲需要受過訓練才能穿。目前角色沒有這項訓練，可以在自訂專長、子職、種族或魔能祈喚的「給予」加上。");
+    const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊護甲訓練，穿不上這件護甲。");
     fields.armorAc = selectInput("user-item-armor-ac", NEW_ARMOR_AC.map(ac => [String(ac), String(ac)]), String(armor0.ac || 11));
     fields.armorAc.setAttribute("aria-label", "AC");
     const acDexText = element("span", "user-content-choice-text");
