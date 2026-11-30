@@ -8351,7 +8351,7 @@ function userFeatCharacter(extra = {}) {
 
 // 內容庫裡的整份資料（六個種類都在，沒有作品的是空陣列）。
 function fullUserLibrary(content = {}) {
-  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], ...content };
+  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -8551,7 +8551,7 @@ async function verifyUserFeatPersistence(browser, url) {
         const value = { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼", note: long(15000) }], futureEmpty: [],
           ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } };
         const normalized = UserContent.normalizeLibrary(value);
-        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [],
+        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [],
           companions: value.companions, futureEmpty: [], ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } })
           && accepts({ version: 1, feats: [], companions: Array.from({ length: 60 }, (_, index) => ({ id: `user-pet-${String(index).padStart(8, "0")}` })) });
       })();
@@ -8562,7 +8562,7 @@ async function verifyUserFeatPersistence(browser, url) {
       result.rawKindsKept = (() => {
         const value = { version: 1, feats: [], subclasses: [], races: [],
           spells: [], items: [{ id: "user-item-aaaaaaaa", note: long(9000) }], backgrounds: [{ id: "user-bg-aaaaaaaa" }], classOptions: [] };
-        return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value });
+        return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value, creatures: [] });
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
       result.featConditions = accepts({ version: 1, feats: [feat("featcond", { prerequisite: { mode: "any", conditions: [{ kind: "feat", feat: "擒抱者" },
@@ -9727,6 +9727,274 @@ async function verifyUserClassOptionEditor(browser, url) {
 
 // 異獸之友（5b，規劃 21.27 第 14～22 項）：內容檔專長的給予法術（動物交談、施法屬性玩家選）、專長列的「異獸夥伴」區塊與挑選視窗、
 // 資料卡（表頭「屬性值」）、超過 CR 上限與找不到的生物（保留並提醒）、解除；beastCompanion 經 autosave、JSON、分享（只在有這個專長時帶），PDF 第三行，跑團「指揮夥伴」。
+// 自訂生物（5c）的範例：每種條目、傳奇動作與巢穴都有（舊版頁面原樣保存、分享、合併都用這一隻）。
+function userCreatureSample(overrides = {}) {
+  return {
+    id: "user-creature-k3m9q2xa", name: "霧沼狼", self: "霧狼", size: "medium", type: "beast", alignment: "unaligned", cr: "1/2",
+    ac: 13, initiative: 3, hp: { dice: "4d8+4" }, speed: { walk: 40, swim: 30, fly: 20, hover: true },
+    abilities: { str: 13, dex: 16, con: 12, int: 3, wis: 12, cha: 7 }, saves: { dex: 5 },
+    skills: [{ skill: "察覺", bonus: 3 }, { skill: "隱匿", bonus: 7 }],
+    damageResistances: ["cold"], conditionImmunities: ["charmed"], senses: { darkvision: 60 }, passivePerception: 13,
+    languages: { understands: ["common"], telepathy: 30 },
+    traits: [{ id: "e1", name: "群攻", std: "pack-tactics" }, { id: "e2", name: "霧中潛行", text: "在霧氣裡也可以躲藏，和{狼}一樣。" }],
+    actions: [
+      { id: "e3", name: "多重攻擊", multiattack: [{ ref: "e4", count: 2 }] },
+      { id: "e4", name: "咬擊", attack: { kind: "melee", bonus: 5, reach: 5 }, hit: [{ dice: "1d8+3", type: "piercing" }], onHit: [{ condition: "grappled", maxSize: "medium", escapeDc: 13 }] },
+      { id: "e5", name: "霧嚎", uses: { recharge: 5 }, save: { ability: "wis", dc: 11, targetText: "30呎內的每個敵人", onFail: [{ condition: "frightened", until: "它的下個回合結束" }] } },
+      { id: "e6", name: "冰息", uses: { perDay: 1 }, save: { ability: "con", dc: 12, targetText: "15呎錐形區域內的每個生物", failure: [{ dice: "3d6", type: "cold" }], success: "half" } },
+      { id: "e7", name: "冰針", attack: { kind: "ranged", bonus: 5, range: [60] }, hit: [{ dice: "1d6+3", type: "cold" }] }
+    ],
+    bonusActions: [{ id: "e8", name: "撲擊", std: "pounce", params: { attack: "e4" } }],
+    reactions: [{ id: "e9", name: "隱入霧中", uses: { rest: "short" }, trigger: "被一次攻擊檢定命中", response: "移動至多10呎。" }],
+    legendary: { uses: 3, lair: 4, actions: [{ id: "e10", name: "疾奔", text: "移動至多它的速度。" }] },
+    lair: { text: "終年起霧的沼澤。", actions: { list: [{ name: "濃霧", text: "半徑20呎變成重度遮蔽。" }] }, effects: { list: [{ name: "迷途", text: "道路悄悄改變方向。" }] } },
+    entrySeq: 10,
+    ...overrides
+  };
+}
+
+// 自訂生物（5c，21.29）：驗證與上限、怪物資料查詢視窗（自創標籤、來源篩選、資料卡的 {名稱} 提示）、說明裡的 {生物名稱}、
+// JSON 匯出與「從 JSON 檔加入」撞名、分享帶的生物（異獸夥伴、說明引用、連帶）與分享頁（只在頁面記憶體、☆ 停用、不顯示提示）、刪除清掉異獸夥伴。
+async function verifyUserCreatures(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const libraryKey = "dnd.userContentLibrary.v1";
+  const wolf = userCreatureSample();
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.BestiaryCatalog && window.BestiaryViewer && window.SpellManagement?.getEntries);
+    // 驗證：範例整隻都收；不認得的欄位原樣保存；不合格整隻拒絕；最多 8 隻。
+    assert.deepEqual(await page.evaluate(wolf => {
+      const ok = value => Boolean(UserContent.normalizeCreature(value));
+      const long = count => "字".repeat(count);
+      return [ok(wolf), UserContent.normalizeCreature({ ...wolf, future: { a: 1 } })?.future?.a,
+        ok({ ...wolf, id: "user-creature-SHORT" }), ok({ ...wolf, name: "九個字的生物名稱九" }), ok({ ...wolf, name: "{狼}" }),
+        ok({ ...wolf, skills: { 察覺: 3 } }), ok({ ...wolf, traits: [{ id: "e1", name: "咬", attack: { kind: "melee", bonus: 1, reach: 5 }, hit: [{ dice: "1d4", type: "piercing" }] }] }),
+        ok({ ...wolf, actions: [{ id: "e3", name: "多重攻擊", multiattack: [{ ref: "e5", count: 2 }] }, wolf.actions[2]] }),
+        ok({ ...wolf, traits: [{ id: "e1", name: "集群", std: "swarm" }] }), ok({ ...wolf, traits: [{ id: "e1", name: "長", text: long(401) }] }),
+        ok({ ...wolf, legendary: undefined, lair: undefined, bonusActions: undefined, actions: Array.from({ length: 8 }, (_, index) => ({ id: `e${index + 20}`, name: "長", text: long(390) })) }),
+        ok({ ...wolf, hp: { dice: "0d8" } }), ok({ ...wolf, legendary: { uses: 3, actions: [{ id: "e10", name: "動", uses: { perDay: 1 }, text: "x" }] } }),
+        UserContent.inspectLibrary({ version: 1, creatures: Array.from({ length: 9 }, (_, index) => ({ ...wolf, id: `user-creature-limit00${index}` })) }).status];
+    }, wolf), [true, 1, false, false, false, false, false, false, false, false, false, false, false, "invalid"],
+    "the sample is accepted (unknown fields kept); bad IDs, names, skill objects, wrong kinds, broken references, long texts and more than 8 creatures are refused");
+
+    // 掛上：怪物資料清單接在最後（自創標籤）、{名稱} 查表怪物資料優先、資料卡畫得出來、玩家文字跳脫。
+    const xss = "<img src=x onerror=window.__creatureXss=1>";
+    await page.evaluate(([wolf, xss]) => {
+      UserContent.replaceLibrary({ version: 1, creatures: [wolf, { ...wolf, id: "user-creature-xssxss00", name: "<b>壞狼", self: undefined, traits: [{ id: "e1", name: "<i>名", text: xss }], actions: undefined,
+        bonusActions: undefined, reactions: undefined, legendary: undefined, lair: undefined, entrySeq: 1 }] });
+      applyStateObject({ class: "fighter", level: "1", race: "human", background: "soldier" });
+    }, [wolf, xss]);
+    await page.evaluate(() => BestiaryCatalog.load());
+    assert.deepEqual(await page.evaluate(() => {
+      const rows = BestiaryCatalog.list();
+      const html = BestiaryCatalog.renderCard("user-creature-k3m9q2xa");
+      const box = document.createElement("div");
+      box.innerHTML = html;
+      return [rows.slice(-2).map(row => [row.name, row.user]), BestiaryCatalog.list({ includeUser: false }).some(row => row.user), BestiaryCatalog.findByName("霧沼狼"), BestiaryCatalog.findByName("狼"),
+        box.querySelector('[data-bestiary-entry="e2"]').textContent, box.querySelector('[data-bestiary-creature="wolf"]')?.textContent,
+        /霧狼進行兩次咬擊/u.test(box.textContent), /傳奇動作/u.test(box.textContent), /巢穴動作/u.test(box.textContent), /射程60呎/u.test(box.textContent),
+        BestiaryCatalog.renderCard("user-creature-xssxss00").includes("<img"), BestiaryCatalog.getTabletopView("user-creature-k3m9q2xa").actions.length];
+    }), [[["霧沼狼", true], ["<b>壞狼", true]], false, "user-creature-k3m9q2xa", "wolf", "霧中潛行。 在霧氣裡也可以躲藏，和狼一樣。", "狼",
+      true, true, true, true, false, 8], "user creatures join the catalog last, SRD names win, the card renders every entry kind and player text stays text");
+
+    // 查詢視窗：自創標籤、「共 N 隻（自創 2）」、來源篩選（只在有自訂生物時出現）。
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#bestiary-viewer-btn").click();
+    const viewer = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
+    await viewer.waitFor();
+    const total = await page.evaluate(() => BestiaryCatalog.list().length);
+    assert.deepEqual(await viewer.evaluate(dialog => [dialog.querySelector(".bestiary-viewer__subtitle").textContent,
+      dialog.querySelector('.bestiary-viewer__item[data-creature-id="user-creature-k3m9q2xa"] .bestiary-viewer__row').textContent,
+      dialog.querySelectorAll(".bestiary-viewer__list img").length, window.__creatureXss === 1]),
+    [`共 ${total} 隻（自創 2）`, "霧沼狼自創CR 1/2中型野獸", 0, false], "user rows carry the 自創 tag and the subtitle counts them");
+    await viewer.locator(".bestiary-viewer__filter-toggle").click();
+    await viewer.locator('[data-filter-source="user"]').click();
+    assert.deepEqual(await viewer.evaluate(dialog => [Array.from(dialog.querySelectorAll(".bestiary-viewer__item"), row => row.dataset.creatureId).sort(),
+      dialog.querySelector(".bestiary-viewer__filterbar strong").textContent, dialog.querySelector(".bestiary-viewer__filter-toggle .equipment-shop__badge").textContent]),
+    [["user-creature-k3m9q2xa", "user-creature-xssxss00"], "自創", "1"], "the source filter keeps only user creatures");
+    // 窄螢幕的篩選鈕：數字徽章收在按鈕框裡（內容不比按鈕寬）。
+    assert(await viewer.evaluate(dialog => { const button = dialog.querySelector(".bestiary-viewer__filter-toggle"); return button.scrollWidth <= button.clientWidth; }),
+      "the filter badge stays inside the button at 390px");
+    await viewer.locator('.bestiary-viewer__item[data-creature-id="user-creature-k3m9q2xa"] .bestiary-viewer__row').click();
+    const card = page.locator('.app-dialog[data-variant="bestiary-card"]');
+    await card.locator(".monster-srd__type").waitFor();
+    assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__name-en").textContent, dialog.querySelector(".bestiary-card__token").textContent,
+      dialog.querySelector(".bestiary-card__source").textContent, dialog.querySelector(".bestiary-card__star").disabled]),
+    ["自創生物", "自訂內容的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的自訂內容（到選單「自訂內容」編輯）", false],
+    "the user card says 自創生物, offers the {name} hint and can be bookmarked");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await viewer.waitFor({ state: "detached" });
+
+    // 說明裡的 {生物名稱}：自訂專長的說明變成可點的名稱（怪物資料與自創），不認得的照原文，{熟練} 照舊換成文字；點了開資料卡。
+    await page.evaluate(wolf => {
+      const feat = { id: "user-feat-fogpact1", name: "霧中契約", type: "origin", effects: [{ name: "契約", text: "召喚 {霧沼狼} 或 {狼}，不是 {飛天豬}，加 {熟練}。" }] };
+      UserContent.replaceLibrary({ version: 1, feats: [feat], creatures: [wolf] });
+      applyStateObject({ class: "fighter", level: "1", race: "human", background: "soldier", "feat-1": "" });
+    }, wolf);
+    const featText = await page.evaluate(() => {
+      const select = [...document.querySelectorAll("#feats-area select")].find(item => [...item.options].some(option => option.value === "user-feat-fogpact1"));
+      select.value = "user-feat-fogpact1";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      const output = select.closest(".form-row").querySelector(".output");
+      return [Array.from(output.querySelectorAll(".bestiary-name-link"), link => `${link.textContent}=${link.dataset.bestiaryCreature}`), /\{飛天豬\}/u.test(output.textContent), /熟練加值/u.test(output.textContent)];
+    });
+    assert.deepEqual(featText, [["霧沼狼=user-creature-k3m9q2xa", "狼=wolf"], true, true], "names in descriptions become links; unknown names stay as written");
+    await page.locator('#feats-area .bestiary-name-link[data-bestiary-creature="user-creature-k3m9q2xa"]').click();
+    await card.locator(".monster-srd__type").waitFor();
+    assert.equal(await card.locator("h2").textContent(), "霧沼狼", "clicking the name opens the card");
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+
+    // JSON：整個內容庫帶 creatures；從 JSON 檔加入：同編號不同內容換編號、和其他生物或怪物資料同名加 (2)，同一份再加一次略過。
+    assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent.creatures.map(creature => creature.id)), ["user-creature-k3m9q2xa"], "JSON backups carry the creatures");
+    assert.deepEqual(await page.evaluate(wolf => {
+      const report = UserContent.mergeLibrary({ version: 1, creatures: [{ ...wolf, ac: 15 }, { ...wolf, id: "user-creature-srdname0", name: "狼" }] });
+      const again = UserContent.mergeLibrary({ version: 1, creatures: [wolf] });
+      return [report.ok, report.renamed.map(entry => `${entry.from}→${entry.to}`), again.skipped, UserContent.getCreatures().length];
+    }, wolf), [true, ["霧沼狼→霧沼狼(2)", "狼→狼(2)"], 1, 3], "merging renames clashing creatures and skips identical ones");
+
+    // 分享：帶異獸夥伴、帶上的作品與跑團自訂按鈕說明寫到的生物，再加帶上的生物寫到的生物（連帶）；沒用到的不帶。
+    assert.deepEqual(await page.evaluate(wolf => {
+      const caller = { ...wolf, id: "user-creature-caller00", name: "鏽鐵哨兵", traits: [{ id: "e1", name: "呼喚", text: "叫來一隻{霧沼狼}。" }], actions: undefined, bonusActions: undefined,
+        reactions: undefined, legendary: undefined, lair: undefined, entrySeq: 1 };
+      const crab = { ...caller, id: "user-creature-crab0000", name: "孤島蟹", traits: [{ id: "e1", name: "殼", text: "硬殼。" }] };
+      const feat = { id: "user-feat-sharecr1", name: "哨兵契約", type: "general", effects: [{ name: "契約", text: "召喚{鏽鐵哨兵}。" }] };
+      UserContent.replaceLibrary({ version: 1, feats: [feat], creatures: [wolf, caller, crab] });
+      const names = state => (state?.creatures || []).map(creature => creature.name);
+      return [names(UserContent.getShareState({ beastCompanion: wolf.id })), names(UserContent.getShareState({ "feat-1": "user-feat-sharecr1" })),
+        names(UserContent.getShareState({ __tabletopActionPreferences: { customActions: [{ id: "custom-action-x", label: "叫", description: "叫{孤島蟹}" }] } })),
+        UserContent.getShareState({ class: "fighter" }), UserContent.creatureNameReferences("霧沼狼")];
+    }, wolf), [["霧沼狼"], ["霧沼狼", "鏽鐵哨兵"], ["孤島蟹"], null, ["生物「鏽鐵哨兵」"]], "share links carry only the creatures the character uses or mentions");
+
+    // 分享頁：異獸夥伴是自訂生物 → 分享頁的內容庫只在頁面記憶體；怪物資料列出它（☆ 停用）、資料卡不顯示 {名稱} 提示；看的人的內容庫不變。
+    const ranger = { class: "ranger", level: "13", race: "human", background: "sage", wis: "14", cha: "16", "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "異獸之友", beastCompanion: wolf.id };
+    const hash = await page.evaluate(([wolf, ranger]) => {
+      UserContent.replaceLibrary({ version: 1, creatures: [wolf] });
+      applyStateObject(ranger);
+      return encodeStateToHash(collectShareState());
+    }, [wolf, ranger]);
+    await page.evaluate(() => UserContent.replaceLibrary(undefined));
+    const before = await page.evaluate(key => localStorage.getItem(key), libraryKey);
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getCreatures().map(creature => creature.name), BestiaryCatalog.isUser("user-creature-k3m9q2xa"),
+      document.querySelector("#feats-area [data-beast-companion] .beast-companion__name")?.textContent || ""]),
+    [["霧沼狼"], true, "霧沼狼"], "the share page brings the companion creature along");
+    await page.evaluate(() => { void BestiaryViewer.openCard("user-creature-k3m9q2xa"); });
+    await card.locator(".monster-srd__type").waitFor();
+    assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__star").disabled, Boolean(dialog.querySelector(".bestiary-card__token")),
+      dialog.querySelector(".bestiary-card__source").textContent]), [true, false, "自創生物・分享的角色帶來的自訂內容"],
+    "on the share page the star is disabled and the {name} hint is hidden");
+    assert.equal(await page.evaluate(key => localStorage.getItem(key), libraryKey), before, "the viewer's own library is untouched");
+    await page.keyboard.press("Escape");
+
+    // 刪除：確認後清掉目前角色的異獸夥伴；說明裡的 {名稱} 之後照原文顯示。
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.BestiaryCatalog && document.getElementById("class"));
+    await page.evaluate(([wolf, ranger]) => { UserContent.replaceLibrary({ version: 1, creatures: [wolf] }); applyStateObject(ranger); saveAllFields(); }, [wolf, ranger]);
+    page.evaluate(id => UserContent.openCreatureEditor(id), wolf.id).catch(() => {});
+    const editor = page.locator('.app-dialog[data-variant="user-creature-editor"]');
+    await editor.waitFor();
+    await editor.locator(".user-content-delete").click();
+    const confirm = page.locator('.app-dialog[data-variant="user-creature-delete"]');
+    await confirm.waitFor();
+    assert.match(await confirm.textContent(), /這個角色的異獸夥伴是「霧沼狼」，刪除後會解除/u);
+    await confirm.locator(".app-dialog__button--danger").click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => [UserContent.getCreatures().length, document.getElementById("beastCompanion").value, collectStateObject().beastCompanion || ""]),
+      [0, "", ""], "deleting the creature clears the current character's companion");
+  } finally {
+    await context.close();
+  }
+}
+
+// 自訂生物的編輯視窗（5c）：桌機兩欄、預覽即時更新與點開條目捲到那一段；名稱和怪物資料同名擋下；改名提醒；
+// 收合的條目顯示畫好的句子；手機「編輯｜預覽」切換、不橫向捲動；從怪物資料複製。
+async function verifyUserCreatureEditor(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const wolf = userCreatureSample();
+  const editor = page.locator('.app-dialog[data-variant="user-creature-editor"]');
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.BestiaryCatalog && window.BestiaryViewer);
+    await page.evaluate(wolf => {
+      UserContent.replaceLibrary({ version: 1, creatures: [wolf], feats: [{ id: "user-feat-fogpact1", name: "霧中契約", type: "origin", effects: [{ name: "契約", text: "召喚 {霧沼狼}。" }] }] });
+      applyStateObject({ class: "fighter", level: "1", race: "human", background: "soldier" });
+    }, wolf);
+    // 入口只在「自訂內容」總覽：生物一組、「＋新增自訂生物」。
+    await page.click("#utility-menu-toggle");
+    await page.click("#user-library-btn");
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    await overview.waitFor();
+    assert.deepEqual(await overview.evaluate(dialog => {
+      const group = dialog.querySelector('.user-library-kind[data-kind="creatures"]');
+      return [group.querySelector(".user-library-kind__count").textContent, group.querySelector(".user-library-item__type").textContent, group.querySelector(".user-content-add").textContent];
+    }), ["1 隻（上限 8）", "CR 1/2・中型野獸", "＋新增自訂生物"], "the overview lists creatures with CR, size and type");
+    await overview.locator('.user-library-item[data-creature-id="user-creature-k3m9q2xa"] .user-library-item__edit').click();
+    await editor.waitFor();
+    // 收合的條目：標題下面是畫好的句子；點開「咬擊」時預覽捲到那一段並框起來。
+    assert.deepEqual(await editor.evaluate(dialog => [dialog.querySelector('[data-entry-id="e3"] .user-creature-entry__line').textContent,
+      getComputedStyle(dialog.querySelector(".user-creature-preview")).position, dialog.querySelector(".user-creature-preview__title").textContent]),
+    ["霧狼進行兩次咬擊。", "sticky", "霧沼狼"], "collapsed entries show their sentence; the desktop preview sticks beside the form");
+    await editor.locator('[data-entry-id="e4"] > summary').click();
+    await page.waitForFunction(() => document.querySelector('.user-creature-preview [data-bestiary-entry="e4"]')?.classList.contains("user-creature-preview__focus"));
+    // 預覽即時更新：改名稱、加一段傷害。
+    await editor.locator("#uc-name").fill("霧沼妖狼");
+    await page.waitForTimeout(250);
+    assert.deepEqual(await editor.evaluate(dialog => [dialog.querySelector(".user-creature-preview__title").textContent, dialog.querySelector(".user-creature-warn").textContent]),
+      ["霧沼妖狼", "⚠ 改名後，專長「霧中契約」說明裡的 {霧沼狼} 會失效，變成普通文字。"], "renaming updates the preview and warns about descriptions using the old name");
+    await editor.locator("#uc-name").fill("狼");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.equal(await editor.locator("#uc-name-message").textContent(), "和怪物資料的生物同名，請換一個名稱。", "an SRD name is refused");
+    await editor.locator("#uc-name").fill("霧沼狼");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => UserContent.getCreatures()[0].name), "霧沼狼", "saving keeps the creature");
+    await overview.waitFor();
+    // 新增：從怪物資料複製「狼」，名稱改掉後存起來。
+    await overview.getByRole("button", { name: "＋新增自訂生物", exact: true }).click();
+    await editor.waitFor();
+    await editor.locator(".user-creature-copy .user-content-add").click();
+    const picker = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
+    await picker.waitFor();
+    assert.equal(await picker.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__choose').textContent(), "複製", "the copy picker labels its button 複製");
+    assert.equal(await picker.locator('.bestiary-viewer__item[data-creature-id="user-creature-k3m9q2xa"]').count(), 0, "only SRD creatures can be copied");
+    await picker.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__choose').click();
+    await editor.locator(".user-creature-copied").waitFor();
+    assert.equal(await editor.locator("#uc-name").inputValue(), "狼（複製）");
+    await editor.locator("#uc-name").fill("影狼");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => UserContent.getCreatures().map(creature => [creature.name, creature.actions?.length || 0])), [["霧沼狼", 5], ["影狼", 1]], "copying fills the fields and saves a new creature");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    // 手機：「編輯｜預覽」切換、不橫向捲動；(i) 的「生物名稱」組可以從怪物資料插入。
+    await page.setViewportSize({ width: 375, height: 812 });
+    page.evaluate(id => UserContent.openCreatureEditor(id), wolf.id).catch(() => {});
+    await editor.waitFor();
+    assert.deepEqual(await editor.evaluate(dialog => [getComputedStyle(dialog.querySelector(".user-creature-preview")).display,
+      dialog.querySelector(".app-dialog__body").scrollWidth <= dialog.querySelector(".app-dialog__body").clientWidth]), ["none", true], "phones show the form first without sideways scrolling");
+    await editor.locator('.user-creature-editor__tabs [data-tab="preview"]').click();
+    assert.equal(await editor.evaluate(dialog => getComputedStyle(dialog.querySelector(".user-creature-form")).display), "none", "the preview tab hides the form");
+    await editor.locator('.user-creature-editor__tabs [data-tab="edit"]').click();
+    await editor.locator('[data-entry-id="e2"] > summary').click();
+    await editor.locator('[data-entry-id="e2"] .user-name-tip-button').click();
+    await editor.locator('[data-entry-id="e2"] .user-name-tips__pick').click();
+    await picker.waitFor();
+    assert.equal(await picker.locator("h2").textContent(), "插入生物名稱");
+    await picker.locator('.bestiary-viewer__item[data-creature-id="owlbear"] .bestiary-viewer__choose').click();
+    await picker.waitFor({ state: "detached" });
+    assert.match(await editor.locator('[data-entry-id="e2"] textarea').inputValue(), /\{梟熊\}$/u, "the insert picker puts {name} into the field");
+    await editor.locator(".app-dialog__close").click();
+    await page.locator('.app-dialog .app-dialog__button--danger, .app-dialog button:has-text("放棄修改")').last().click();
+    await editor.waitFor({ state: "detached" });
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyBeastFriend(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   const base = { class: "ranger", level: "13", race: "human", background: "sage", wis: "14", cha: "16", "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "異獸之友" };
@@ -9795,7 +10063,7 @@ async function verifyBeastFriend(browser, url) {
     // 找不到的生物（之後的自訂生物、資料不在這個網站）：保留原值並標示。
     await page.evaluate(state => applyStateObject({ ...state, level: "13", beastCompanion: "user-creature-a1b2c3d4", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
     assert.deepEqual([(await block()).current, (await block()).warn, await issues(), await page.evaluate(() => collectStateObject().beastCompanion)],
-      ["目前夥伴： 找不到的生物 換一隻 解除", "⚠ 這隻夥伴的資料不在網站的怪物資料裡（可能是之後才有的自訂生物），已保留選擇；要改的話按「換一隻」或「解除」。",
+      ["目前夥伴： 找不到的生物 換一隻 解除", "⚠ 找不到這隻夥伴的資料（可能是這台裝置沒有的自訂生物，或已經刪除），已保留選擇；要改的話按「換一隻」或「解除」。",
         ["異獸之友：找不到夥伴的資料，已保留選擇；請換一隻或解除。"], "user-creature-a1b2c3d4"], "a creature ID the data does not have is kept and marked");
     await page.locator("#feats-area [data-beast-companion-clear]").click();
     assert.deepEqual([await page.evaluate(() => document.getElementById("beastCompanion").value), (await block()).current], ["", "目前夥伴： 還沒有 挑選夥伴"], "解除 clears the companion");
@@ -10859,7 +11127,7 @@ function verifyUserLibraryMigrations() {
   const before = JSON.stringify(old);
   const inspected = v2.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  assert.deepEqual(plain(inspected.library), { version: 2, feats: [{ ...feat, name: "舊版二" }], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [],
+  assert.deepEqual(plain(inspected.library), { version: 2, feats: [{ ...feat, name: "舊版二" }], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [],
     companions: [{ id: "user-pet-aaaaaaaa" }] }, "the migration runs and unknown kinds are kept");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
   assert.equal(v2.inspectLibrary({ version: 2, feats: [feat] }).status, "ok");
@@ -10868,6 +11136,14 @@ function verifyUserLibraryMigrations() {
   const v3 = load([["const VERSION = 1;", "const VERSION = 3;"], ["const LIBRARY_MIGRATIONS = Object.freeze({});", `const LIBRARY_MIGRATIONS = ${migration};`]]);
   assert.deepEqual([v3.inspectLibrary({ version: 1, feats: [] }).status, v3.inspectLibrary({ version: 2, feats: [] }).status], ["invalid", "invalid"],
     "a missing migration step makes the library unreadable");
+  // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
+  const oldPage = load([['"classOptions", "creatures"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {']]);
+  const creatureLibrary = { version: 1, feats: [feat], creatures: [userCreatureSample()] };
+  const kept = oldPage.inspectLibrary(creatureLibrary);
+  assert.equal(kept.status, "ok", "an old page reads a library with creatures");
+  assert.deepEqual(plain(kept.library.creatures), creatureLibrary.creatures, "an old page keeps creatures as written");
+  assert.equal(oldPage.inspectLibrary({ version: 1, creatures: [{ ...userCreatureSample(), skills: { 察覺: 3 } }] }).status, "invalid",
+    "this is why skills are stored as a list: an old page refuses non-English keys");
   console.log("User library migrations: old versions migrate before validation, inputs stay untouched, missing steps are unreadable (no browser).");
 }
 
@@ -11029,6 +11305,7 @@ async function verifyUserLibraryMerge(browser, url) {
       ["spells", "0 個（上限 50）", [], 0, ""],
       ["backgrounds", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯背景，會原樣保留；換上新版網站就能用。"],
       ["classOptions", "0 個（上限 40）", [], 0, ""],
+      ["creatures", "0 隻（上限 8）", [], 0, ""],
       ["companions", "1 個", ["影狼"], 0, "這一版的網站還不能使用或編輯其他（companions），會原樣保留；換上新版網站就能用。"]],
     "the overview lists every kind with its count; kinds this version cannot edit show names only");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
@@ -11135,7 +11412,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["classOptions", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 
@@ -13201,7 +13478,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
@@ -13222,6 +13499,7 @@ async function main() {
       await verifyUserFeatDialogs(browser, url);
       await verifyUserLibraryOverviewLayout(browser, url);
       await verifyBestiaryViewer(browser, url);
+      await verifyUserCreatureEditor(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
       await verifyUserFeatGrantLineEditor(browser, url);
       await verifyUserGrantA3bDialogs(browser, url);

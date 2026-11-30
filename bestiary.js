@@ -4,7 +4,8 @@
 // - bestiary-index.generated.js（同步 defer 載入）：bestiaryIndex（清單用的列與延遲載入檔名）、bestiaryLabels（傷害類型、狀態、語言、類型標籤的中文名）。
 // - bestiary-data.generated.js（延遲載入，離線版內嵌）：bestiaryData（每隻的完整結構與中文句、共用句）。
 // 現有 91 隻（content/srd/monsters、monster.js 的 BeastCatalog）與德魯伊不讀這裡。建置用 Node 載入同一支檔案，把每隻都畫一次（checkCreature），
-// 畫不出來或有沒代入的記號就失敗；之後的自訂生物（5c）也用同一支產生器，SRD 怪物和自訂生物才會長得一樣。
+// 畫不出來或有沒代入的記號就失敗；自創生物（5c，UserContent 經 setUserCreatures() 掛上）也用同一支產生器，SRD 怪物和自創生物才會長得一樣。
+// 自創生物（creature.user === true）的文字是玩家打的：一律跳脫、不解析內容檔的記號（{self}、_斜體_ 這些照原文），只認 {生物名稱}（變成可點的名稱）。
 (function (globalScope) {
   "use strict";
 
@@ -67,7 +68,7 @@
   function createContext(creature, shared) {
     const entries = new Map();
     [...SECTIONS.map(([key]) => creature[key] || []), creature.legendary?.actions || []].flat().forEach(entry => entries.set(entry.id, entry));
-    return { creature, shared: shared || data()?.shared || { sentences: {} }, entries, problems: [], self: escapeHtml(creature.self || creature.name || "") };
+    return { creature, shared: shared || data()?.shared || { sentences: {} }, entries, problems: [], self: escapeHtml(creature.self || creature.name || ""), user: creature.user === true };
   }
   const problem = (ctx, message) => { ctx.problems.push(message); return "？"; };
   const label = (ctx, table, key, kind) => hasOwn(table, key) ? table[key] : problem(ctx, `不認得的${kind}「${key}」`);
@@ -82,7 +83,7 @@
   function spellHtml(ctx, spell) {
     const item = typeof spell === "string" ? { id: spell } : spell;
     const name = item.id ? `<button type="button" class="bestiary-link" data-bestiary-spell="${escapeHtml(item.id)}"><em>${escapeHtml(spellName(ctx, item.id))}</em></button>` : `<em>${escapeHtml(item.name || problem(ctx, "法術沒有 id 也沒有 name"))}</em>`;
-    return `${name}${item.level ? `（${item.level}環版本）` : ""}${item.note ? `（${fill(ctx, item.note)}）` : ""}`;
+    return `${name}${item.level ? `（${item.level}環版本）` : ""}${item.note ? `（${textOf(ctx, item.note)}）` : ""}`;
   }
   function creatureHtml(ctx, id) {
     const row = findRow(id);
@@ -100,6 +101,24 @@
     return `${item.fixed}點${damageLabel(ctx, item.type)}傷害`;
   }
   const damageList = (ctx, list) => (list || []).map((item, index) => `${index ? "外加" : ""}${damageItem(ctx, item)}`).join("");
+
+  // 自創生物的文字：跳脫後只把 {生物名稱}（怪物資料的中文名或自創生物的名稱；同名時怪物資料優先）換成可點的名稱，其他照原文。
+  const NAME_TOKEN_PATTERN = /\{([^{}\n]{1,12})\}/gu;
+  function userText(ctx, text) {
+    const source = String(text ?? "");
+    let html = "";
+    let cursor = 0;
+    for (const match of source.matchAll(NAME_TOKEN_PATTERN)) {
+      const id = findIdByName(match[1]);
+      if (!id) continue;
+      html += escapeHtml(source.slice(cursor, match.index))
+        + `<button type="button" class="bestiary-link" data-bestiary-creature="${escapeHtml(id)}">${escapeHtml(match[1])}</button>`;
+      cursor = match.index + match[0].length;
+    }
+    return html + escapeHtml(source.slice(cursor));
+  }
+  // 資料裡的文字欄位：SRD 照內容檔的寫法代入記號；自創生物走 userText。
+  const textOf = (ctx, text) => ctx.user ? userText(ctx, text) : fill(ctx, text);
 
   // 中文句：代入 {self}、{spell:id}、{spell:id@環}、{dice:骰式 類型}、{cond:key}、{creature:id}、{entry:id} 與共用句的參數；
   // _斜體_、**粗體** 照 SRD 版的寫法（結構表達不了的「_第一次失敗：_」這類小標）。
@@ -144,7 +163,7 @@
   const formsText = (ctx, forms) => forms?.length ? `（${formsPart(ctx, forms)}）` : "";
   // 名稱後的括號：「（每天1次；需要靈魂袋）」「（只限熊或混種形態）」。
   const suffixText = (ctx, entry) => {
-    const parts = [usesPart(entry.uses), entry.requires ? fill(ctx, entry.requires) : "", formsPart(ctx, entry.forms)].filter(Boolean);
+    const parts = [usesPart(entry.uses), entry.requires ? textOf(ctx, entry.requires) : "", formsPart(ctx, entry.forms)].filter(Boolean);
     return parts.length ? `（${parts.join("；")}）` : "";
   };
   const formLabel = (ctx, form) => hasOwn(ctx.creature.forms, form) ? ctx.creature.forms[form] : problem(ctx, `形態「${form}」不在 forms`);
@@ -153,7 +172,7 @@
   function conditionEffect(ctx, effect) {
     const size = effect.maxSize ? `若目標是${label(ctx, SIZE, effect.maxSize, "體型")}或更小的生物，` : "";
     const escape = effect.escapeDc ? `（掙脫DC ${effect.escapeDc}）` : "";
-    const until = effect.until ? `，直到${fill(ctx, effect.until)}` : "";
+    const until = effect.until ? `，直到${textOf(ctx, effect.until)}` : "";
     return `${size}目標陷入${conditionHtml(ctx, effect.condition)}狀態${escape}${until}`;
   }
   const conditionEffects = (ctx, list) => (list || []).map(effect => conditionEffect(ctx, effect)).join("。");
@@ -164,7 +183,7 @@
       const when = hasOwn(HIT_ALT_WHEN, alt.when) ? HIT_ALT_WHEN[alt.when](ctx.self) : problem(ctx, `不認得的 hitAlt.when「${alt.when}」`);
       text += `${text ? "，" : ""}${when}則${alt.mode === "instead" ? "改為" : "外加"}${damageList(ctx, alt.damage)}`;
     }
-    if (entry.hitText) text += `${text ? "，" : ""}${fill(ctx, entry.hitText)}`;
+    if (entry.hitText) text += `${text ? "，" : ""}${textOf(ctx, entry.hitText)}`;
     return text ? `${text}。` : "";
   }
   const hasHit = entry => Boolean(entry.hit || entry.hitAlt || entry.hitText || entry.onHit);
@@ -172,13 +191,13 @@
   function attackText(ctx, entry) {
     const attack = entry.attack;
     const where = [attack.reach ? `觸及${attack.reach}呎` : "", attack.range ? `射程${attack.range.join("/")}呎` : ""].filter(Boolean).join("或");
-    const advantage = attack.advantage ? `（${fill(ctx, attack.advantage)}）` : "";
+    const advantage = attack.advantage ? `（${textOf(ctx, attack.advantage)}）` : "";
     const onHit = entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "";
     const hit = hasHit(entry) ? `<em>命中：</em> ${hitText(ctx, entry)}${onHit}` : "";
     // 攻擊的 text 是命中後接著的句子，排在「未命中」「命中或未命中」之前。
-    const after = entry.text ? fill(ctx, entry.text) : "";
-    const miss = entry.miss ? `<em>未命中：</em> ${fill(ctx, entry.miss)}` : "";
-    const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${fill(ctx, entry.hitOrMiss)}` : "";
+    const after = entry.text ? textOf(ctx, entry.text) : "";
+    const miss = entry.miss ? `<em>未命中：</em> ${textOf(ctx, entry.miss)}` : "";
+    const either = entry.hitOrMiss ? `<em>命中或未命中：</em> ${textOf(ctx, entry.hitOrMiss)}` : "";
     return `<em>${label(ctx, ATTACK, attack.kind, "攻擊方式")}攻擊檢定：</em> ${signed(attack.bonus)}${advantage}，${where}。${hit}${after}${miss}${either}`;
   }
 
@@ -203,7 +222,7 @@
       const size = target.maxSize ? `${label(ctx, SIZE, target.maxSize, "體型")}或更小的` : "";
       return `目標為${target.see ? `${ctx.self}看得見、` : ""}${target.within ? `${target.within}呎內的` : ""}${count}${size}生物`;
     }
-    if (save.targetText) return fill(ctx, save.targetText);
+    if (save.targetText) return textOf(ctx, save.targetText);
     // 目標寫在前導句（lead，例如「它進入空間的每個生物都成為下列效果的目標一次」）時，DC 後面不再寫目標。
     return lead ? "" : problem(ctx, "豁免沒有寫範圍或目標");
   }
@@ -213,11 +232,11 @@
     const target = targetText(ctx, save, entry.lead);
     let text = `<em>${prefix}${label(ctx, ABILITY, save.ability, "屬性")}豁免：</em> DC ${save.dc}${target ? `，${target}` : ""}。`;
     const failure = [save.failure ? damageList(ctx, save.failure) : "", save.onFail?.length ? conditionEffects(ctx, save.onFail) : ""].filter(Boolean);
-    const failureText = [failure.join("，且"), save.failureText ? fill(ctx, save.failureText) : ""].filter(Boolean).join(failure.length ? "。" : "");
+    const failureText = [failure.join("，且"), save.failureText ? textOf(ctx, save.failureText) : ""].filter(Boolean).join(failure.length ? "。" : "");
     if (failureText) text += `<em>失敗：</em> ${failureText}。`;
-    const success = save.success === "half" ? `傷害減半${save.successText ? `，${fill(ctx, save.successText)}` : ""}` : save.successText ? fill(ctx, save.successText) : "";
+    const success = save.success === "half" ? `傷害減半${save.successText ? `，${textOf(ctx, save.successText)}` : ""}` : save.successText ? textOf(ctx, save.successText) : "";
     if (success) text += `<em>成功：</em> ${success}。`;
-    if (save.either) text += `<em>失敗或成功：</em> ${fill(ctx, save.either)}。`;
+    if (save.either) text += `<em>失敗或成功：</em> ${textOf(ctx, save.either)}。`;
     return text;
   }
 
@@ -259,21 +278,22 @@
 
   function entryBody(ctx, entry) {
     const parts = [];
-    if (entry.lead) parts.push(fill(ctx, entry.lead));
+    if (entry.lead) parts.push(textOf(ctx, entry.lead));
     if (entry.std) parts.push(sharedText(ctx, entry));
     if (entry.multiattack) parts.push(multiattackText(ctx, entry.multiattack));
     if (entry.attack) parts.push(attackText(ctx, entry));
-    if (entry.trigger) parts.push(`<em>觸發：</em> ${fill(ctx, entry.trigger)}。`);
+    if (entry.trigger) parts.push(`<em>觸發：</em> ${textOf(ctx, entry.trigger)}。`);
     if (entry.save) parts.push(saveText(ctx, entry, entry.trigger ? "回應─" : ""));
-    if (entry.response) parts.push(`<em>回應：</em> ${fill(ctx, entry.response)}`);
+    if (entry.response) parts.push(`<em>回應：</em> ${textOf(ctx, entry.response)}`);
     if (entry.spellcasting) parts.push(spellcastingText(ctx, entry.spellcasting));
     if (entry.cast) parts.push(castText(ctx, entry.cast));
-    if (entry.text && !entry.attack) parts.push(fill(ctx, entry.text));  // 攻擊的 text 由 attackText 排
+    if (entry.text && !entry.attack) parts.push(textOf(ctx, entry.text));  // 攻擊的 text 由 attackText 排
     if (entry.oncePerTurn) parts.push(`${ctx.self}在它下個回合開始前不能再使用這個動作。`);
     if (!parts.length) problem(ctx, `條目「${entry.id}」沒有內容`);
     return parts.join("");
   }
-  const entryHtml = (ctx, entry) => `<p><strong><em>${escapeHtml(entry.name)}${suffixText(ctx, entry)}。</em></strong> ${entryBody(ctx, entry)}</p>`;
+  // 自創生物的段落標上條目 ID（編輯視窗點開條目時預覽捲到那一段）。
+  const entryHtml = (ctx, entry) => `<p${ctx.user ? ` data-bestiary-entry="${escapeHtml(entry.id)}"` : ""}><strong><em>${escapeHtml(entry.name)}${suffixText(ctx, entry)}。</em></strong> ${entryBody(ctx, entry)}</p>`;
 
   // ── 頭部 ──
   function typeLine(ctx) {
@@ -289,7 +309,7 @@
     const parts = Object.keys(SPEED).filter(mode => speed[mode] !== undefined)
       .map(mode => `${SPEED[mode]}${speed[mode]}呎${mode === "fly" && speed.hover ? "（懸浮）" : ""}`);
     (speed.forms || []).forEach(item => parts.push(`${SPEED[item.mode]}${item.feet}呎${formsText(ctx, item.forms)}`));
-    if (speed.oneOf) parts.push(`${speed.oneOf.modes.map(mode => SPEED_NAME[mode]).join("或")}${speed.oneOf.feet}呎${speed.oneOf.note ? `（${fill(ctx, speed.oneOf.note)}）` : ""}`);
+    if (speed.oneOf) parts.push(`${speed.oneOf.modes.map(mode => SPEED_NAME[mode]).join("或")}${speed.oneOf.feet}呎${speed.oneOf.note ? `（${textOf(ctx, speed.oneOf.note)}）` : ""}`);
     return parts.join("，");
   }
   function languageText(ctx) {
@@ -303,27 +323,27 @@
       const list = (languages.understands || []).map(name).join("、") + (languages.plusAny && !languages.speaks?.length ? `，以及另外${countText(languages.plusAny)}種語言` : "");
       parts.push(`聽得懂${list}但不會說`);
     }
-    if (languages.note) parts.push(fill(ctx, languages.note));
+    if (languages.note) parts.push(textOf(ctx, languages.note));
     if (languages.telepathy) parts.push(`心靈感應${languages.telepathy}呎`);
     return parts.join("；") || "無";
   }
   function defenseText(ctx, list, note, kind) {
     const names = (list || []).map(key => kind === "damage" ? damageLabel(ctx, key) : conditionLabel(ctx, key));
-    return [names.join("、"), note ? fill(ctx, note) : ""].filter(Boolean).join("；");
+    return [names.join("、"), note ? textOf(ctx, note) : ""].filter(Boolean).join("；");
   }
 
   function sensesText(ctx) {
     const creature = ctx.creature, notes = creature.senseNotes || {};
     const senses = Object.keys(SENSE).filter(sense => creature.senses?.[sense] !== undefined)
-      .map(sense => `${SENSE[sense]}${creature.senses[sense]}呎${notes[sense] ? `（${fill(ctx, notes[sense])}）` : ""}`).join("，");
+      .map(sense => `${SENSE[sense]}${creature.senses[sense]}呎${notes[sense] ? `（${textOf(ctx, notes[sense])}）` : ""}`).join("，");
     return [senses, `被動察覺${creature.passivePerception}`].filter(Boolean).join("；");
   }
 
   function lairHtml(ctx) {
     const lair = ctx.creature.lair;
     if (!lair) return "";
-    const paragraphs = text => text ? String(text).split(/\n+/).map(line => `<p>${fill(ctx, line)}</p>`).join("") : "";
-    const group = (title, block) => block ? `<h4 class="spell-srd-heading">${title}</h4>${paragraphs(block.text)}${(block.list || []).map(item => `<p><strong><em>${escapeHtml(item.name)}。</em></strong> ${fill(ctx, item.text)}</p>`).join("")}` : "";
+    const paragraphs = text => text ? String(text).split(/\n+/).map(line => `<p>${textOf(ctx, line)}</p>`).join("") : "";
+    const group = (title, block) => block ? `<h4 class="spell-srd-heading">${title}</h4>${paragraphs(block.text)}${(block.list || []).map(item => `<p><strong><em>${escapeHtml(item.name)}。</em></strong> ${textOf(ctx, item.text)}</p>`).join("")}` : "";
     return `${lair.text ? `<h4 class="spell-srd-heading">巢穴</h4>${paragraphs(lair.text)}` : ""}${group("巢穴動作", lair.actions)}${group("區域效應", lair.effects)}`;
   }
 
@@ -342,7 +362,7 @@
     const gear = (creature.gear || []).map(item => typeof item === "string" ? { name: item } : item)
       .map(item => `<button type="button" class="bestiary-link" data-bestiary-gear="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>${item.count ? `（${item.count}）` : ""}`).join("、");
     const notes = creature.defenseNotes || {};
-    const immunities = [defenseText(ctx, creature.damageImmunities, "", "damage"), defenseText(ctx, creature.conditionImmunities, "", "condition"), notes.immunities ? fill(ctx, notes.immunities) : ""].filter(Boolean).join("；");
+    const immunities = [defenseText(ctx, creature.damageImmunities, "", "damage"), defenseText(ctx, creature.conditionImmunities, "", "condition"), notes.immunities ? textOf(ctx, notes.immunities) : ""].filter(Boolean).join("；");
     const sections = SECTIONS.filter(([key]) => creature[key]?.length)
       .map(([key, title]) => `<h4 class="spell-srd-heading">${title}</h4>${creature[key].map(entry => entryHtml(ctx, entry)).join("")}`).join("");
     const legendary = creature.legendary;
@@ -369,7 +389,8 @@
     } catch (error) {
       ctx.problems.push(`畫不出來：${error.message}`);
     }
-    if (/\{[^{}]*\}/.test(html.replace(/<[^>]*>/g, ""))) ctx.problems.push("資料卡留有沒代入的 {…}");
+    // 自創生物的文字照原文，大括號是玩家打的。
+    if (!ctx.user && /\{[^{}]*\}/.test(html.replace(/<[^>]*>/g, ""))) ctx.problems.push("資料卡留有沒代入的 {…}");
     if (/undefined|NaN|\[object /.test(html)) ctx.problems.push("資料卡出現 undefined、NaN 或 [object …]");
     return { html, problems: [...new Set(ctx.problems)] };
   }
@@ -389,10 +410,10 @@
       const hasRest = ["lead", "std", "save", "cast", "oncePerTurn"].some(key => rest[key]);
       return plain([
         entry.onHit?.length ? `${conditionEffects(ctx, entry.onHit)}。` : "",
-        entry.hitText ? `${fill(ctx, entry.hitText)}。` : "",
-        entry.text ? fill(ctx, entry.text) : "",
-        entry.miss ? `未命中：${fill(ctx, entry.miss)}` : "",
-        entry.hitOrMiss ? `命中或未命中：${fill(ctx, entry.hitOrMiss)}` : "",
+        entry.hitText ? `${textOf(ctx, entry.hitText)}。` : "",
+        entry.text ? textOf(ctx, entry.text) : "",
+        entry.miss ? `未命中：${textOf(ctx, entry.miss)}` : "",
+        entry.hitOrMiss ? `命中或未命中：${textOf(ctx, entry.hitOrMiss)}` : "",
         hasRest ? entryBody(ctx, rest) : ""
       ].join(""));
     };
@@ -457,7 +478,31 @@
     }
     return rowsById;
   }
-  const findRow = id => rows().get(id) || null;
+  // 自創生物（UserContent 掛上；內容庫的形狀已轉成資料卡的形狀）：清單列與完整資料都在這裡，不用等 load()。
+  let userCreatures = new Map();
+  let userRows = new Map();
+  let userNames = new Map();
+  const userRow = creature => ({ id: creature.id, name: creature.name, nameEn: creature.nameEn || "", size: creature.size, type: creature.type, tags: [],
+    cr: creature.cr, alignment: creature.alignment, int: creature.abilities?.int, ...(creature.speed?.fly ? { fly: true } : {}),
+    ...(creature.speed?.swim ? { swim: true } : {}), user: true });
+  function setUserCreatures(list) {
+    userCreatures = new Map();
+    userRows = new Map();
+    userNames = new Map();
+    (Array.isArray(list) ? list : []).forEach(creature => {
+      if (!creature || typeof creature.id !== "string" || userCreatures.has(creature.id) || rows().has(creature.id)) return;
+      const copy = { ...creature, user: true };
+      userCreatures.set(copy.id, copy);
+      userRows.set(copy.id, userRow(copy));
+      if (!userNames.has(copy.name)) userNames.set(copy.name, copy.id);
+    });
+  }
+  const findRow = id => rows().get(id) || userRows.get(id) || null;
+  // {生物名稱} 查表：怪物資料的中文名優先，再找自創生物。
+  function findIdByName(name) {
+    rows();
+    return rowsByName.has(name) ? rowsByName.get(name) : userNames.get(name) || null;
+  }
 
   let loadPromise = null;
   function load() {
@@ -477,18 +522,20 @@
     });
     return loadPromise;
   }
-  const getCreature = idOrCreature => typeof idOrCreature === "string" ? (hasOwn(data()?.creatures, idOrCreature) ? data().creatures[idOrCreature] : null) : idOrCreature || null;
+  const getCreature = idOrCreature => typeof idOrCreature === "string"
+    ? (hasOwn(data()?.creatures, idOrCreature) ? data().creatures[idOrCreature] : userCreatures.get(idOrCreature) || null) : idOrCreature || null;
 
   globalScope.BestiaryCatalog = Object.freeze({
-    // 清單（同步，不用等 load）：[{ id, name, nameEn, size, type, tags, cr, alignment, int, swarm, fly, swim }]，依 CR、中文名排序。
-    list: () => (index().creatures || []).map(row => ({ ...row })),
-    has: id => rows().has(id),
-    // 中文名 → id（{生物名稱} 查表；只認中文名）；找不到時 null。
-    findByName(name) {
-      rows();
-      return rowsByName.has(name) ? rowsByName.get(name) : null;
-    },
-    // 完整資料：load() 完成後才有；還沒載入或沒有這隻時 null。
+    // 清單（同步，不用等 load）：[{ id, name, nameEn, size, type, tags, cr, alignment, int, swarm, fly, swim }]，依 CR、中文名排序；
+    // 自創生物接在最後（多 user: true）。{ includeUser: false } 只列怪物資料。
+    list: ({ includeUser = true } = {}) => [...(index().creatures || []), ...(includeUser ? userRows.values() : [])].map(row => ({ ...row })),
+    has: id => rows().has(id) || userRows.has(id),
+    isUser: id => userRows.has(id),
+    // 中文名 → id（{生物名稱} 查表；只認中文名，怪物資料優先、再找自創生物）；找不到時 null。
+    findByName: name => findIdByName(name),
+    // 自創生物（UserContent 掛上，整份換）：[資料卡形狀的生物]；ID 和怪物資料相同的略過。
+    setUserCreatures,
+    // 完整資料：怪物資料要 load() 完成後才有（自創生物一直都有）；還沒載入或沒有這隻時 null。
     get: id => getCreature(id),
     isLoaded: () => Boolean(data()),
     load,
@@ -504,7 +551,7 @@
       return creature ? tabletopView(creature) : null;
     },
     checkCreature,
-    // 一條條目的 HTML（M3 翻譯工具的待翻清單用來附上產生的前半句）；沒有這個條目時 null。
+    // 一條條目的 HTML（M3 翻譯工具的待翻清單用來附上產生的前半句；自創生物編輯視窗收合的條目）；沒有這個條目時 null。
     renderEntry(creature, entryId) {
       const ctx = createContext(creature);
       return ctx.entries.has(entryId) ? entryHtml(ctx, ctx.entries.get(entryId)) : null;

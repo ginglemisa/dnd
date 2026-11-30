@@ -2038,6 +2038,468 @@ button.user-name-chip {
   }
 }
 
+/* 自訂生物編輯視窗 user-creature-editor（5c）：桌機左邊欄位、右邊即時預覽（黏在視窗裡、自己捲動）；手機上方「編輯｜預覽」切換。
+   條目沿用子職能力的可收合列（.user-subclass-feature），收合時標題下面是畫好的句子（最多兩行）。 */
+.app-dialog[data-variant="user-creature-editor"] .app-dialog__surface {
+  width: min(100%, 74rem);
+}
+
+.user-creature-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.user-creature-editor__tabs {
+  display: none;
+}
+
+.user-creature-preview {
+  position: sticky;
+  top: 0;
+  max-height: calc(min(90vh, 48rem) - 9.5rem);
+  max-height: calc(min(90dvh, 48rem) - 9.5rem);
+  padding: 0.6rem 0.8rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.user-creature-preview__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.6rem;
+  margin-bottom: 0.2rem;
+}
+
+.user-creature-preview__title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+.user-creature-preview__head small {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.user-creature-preview__card .bestiary-link {
+  pointer-events: none;
+}
+
+.user-creature-preview__focus {
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
+.user-creature-box {
+  gap: 0.5rem;
+}
+
+.user-creature-form input[type="number"] {
+  text-align: start;
+}
+
+.user-creature-grid {
+  display: grid;
+  align-items: start;
+  gap: 0.4rem 0.6rem;
+}
+
+.user-creature-grid--names {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.user-creature-grid--4,
+.user-creature-grid--attack {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.user-creature-grid--speed {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.user-creature-grid--abilities {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.user-creature-grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.user-creature-grid > [hidden] {
+  display: none;
+}
+
+.user-creature-subhead,
+.user-creature-label {
+  margin: 0.3rem 0 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 850;
+}
+
+.user-creature-out {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.5rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.user-creature-warn {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.user-creature-warn[hidden] {
+  display: none;
+}
+
+.user-creature-hover .user-content-choice,
+.user-creature-ability .user-content-choice {
+  min-height: 1.6rem;
+  font-size: var(--fs-xs);
+}
+
+.user-creature-hover.is-disabled {
+  opacity: 0.55;
+}
+
+.user-creature-ability {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+  text-align: center;
+}
+
+.user-creature-ability__label {
+  font-size: var(--fs-sm);
+  font-weight: 850;
+}
+
+.user-creature-ability__mod {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.user-creature-ability .user-content-choice-row {
+  justify-content: center;
+}
+
+.user-content-form .user-creature-ability input[type="number"] {
+  text-align: center;
+}
+
+.user-creature-ability__save[hidden] {
+  display: none;
+}
+
+.user-creature-rows {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.user-creature-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.user-content-form .user-creature-row > select,
+.user-content-form .user-creature-row > input {
+  flex: 1 1 6rem;
+  width: auto;
+}
+
+.user-content-form .user-creature-row > input[type="number"] {
+  flex: 0 1 6rem;
+}
+
+.user-creature-row .user-content-item__remove {
+  width: auto;
+  min-height: var(--user-content-compact-height, 1.85rem);
+  margin: 0;
+  padding: 0 0.6rem;
+}
+
+.user-creature-row .user-content-item__remove[hidden],
+.user-creature-damage[hidden],
+.user-creature-kind-panel[hidden],
+.user-creature-lair .user-content-tools[hidden],
+.user-creature-damage .user-content-tools[hidden] {
+  display: none;
+}
+
+.user-creature-damage__avg {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.user-content-form .user-creature-range > input {
+  flex: 1 1 4rem;
+}
+
+.user-creature-chipline .user-content-line__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.user-creature-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0 0.15rem 0 0.55rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.6;
+}
+
+.user-creature-chip__remove {
+  width: auto;
+  min-width: 1.6rem;
+  min-height: 1.6rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.user-creature-chips__pick {
+  min-height: var(--user-content-compact-height, 1.85rem);
+}
+
+.user-creature-kinds {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+.user-creature-kinds button {
+  width: auto;
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0 0.7rem;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--fs-sm);
+}
+
+.user-creature-kinds button:last-child {
+  border-right: 0;
+}
+
+.user-creature-kinds button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 900;
+}
+
+.user-creature-kind-panel {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.user-creature-entry > summary {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.user-creature-entry__sum {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-areas: "title tools" "line line";
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.15rem 0.4rem;
+  min-width: 0;
+}
+
+.user-creature-entry__sum .user-subclass-feature__title {
+  grid-area: title;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-creature-entry__sum .user-subclass-feature__tools {
+  grid-area: tools;
+  flex: none;
+}
+
+.user-creature-entry__line {
+  display: -webkit-box;
+  grid-area: line;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.user-creature-entry[open] .user-creature-entry__line,
+.user-creature-entry__line:empty {
+  display: none;
+}
+
+.user-creature-legend > summary {
+  font-size: var(--fs-sm);
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.user-creature-lair {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.user-creature-lair__item {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.user-creature-lair__item > .user-content-item__remove {
+  justify-self: end;
+  width: auto;
+  min-height: var(--user-content-compact-height, 1.85rem);
+  margin: 0;
+  padding: 0 0.6rem;
+}
+
+.user-creature-pick {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.25rem 0.6rem;
+}
+
+.user-creature-pick__item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  font-size: var(--fs-sm);
+}
+
+.user-creature-pick__item input {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
+
+.user-creature-shadowed {
+  color: var(--danger);
+}
+
+.user-creature-delete p {
+  margin: 0 0 0.6rem;
+}
+
+.user-name-tips__group--creature {
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+}
+
+.user-name-tips__pick {
+  min-height: var(--user-content-compact-height, 1.85rem);
+}
+
+@media (max-width: 767px) {
+  .user-creature-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .user-creature-editor__tabs {
+    display: flex;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+  }
+
+  .user-creature-editor__tabs button {
+    flex: 1 1 0;
+    width: auto;
+    min-height: 2.5rem;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .user-creature-editor__tabs button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-weight: 900;
+  }
+
+  .user-creature-preview {
+    position: static;
+    max-height: none;
+  }
+
+  .user-creature-editor[data-tab="edit"] .user-creature-preview,
+  .user-creature-editor[data-tab="preview"] .user-creature-form {
+    display: none;
+  }
+
+  .user-creature-grid--names {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .user-creature-grid--4,
+  .user-creature-grid--attack,
+  .user-creature-grid--speed {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .user-creature-grid--abilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .user-creature-grid--attack > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 /* 子職的等級表（4b）：欄名一列一欄（欄名、種類、刪除），下面是 1～20 級的格子表；空格的灰字是沿用的值。 */
 .user-subclass-table__columns {
   display: grid;
@@ -4228,6 +4690,36 @@ button.tabletop-spell-level__toggle {
 
 .spell-version__srd-body .bestiary-link:hover,
 .spell-version__srd-body .bestiary-link:focus-visible {
+  background: none;
+  box-shadow: none;
+  transform: none;
+  color: var(--accent-strong);
+  text-decoration-style: solid;
+}
+
+/* 自訂內容說明裡的 {生物名稱}（5c，bestiary-viewer.js 的 linkCreatureNames）：點狀底線的文字連結，點了開資料卡。 */
+.bestiary-name-link {
+  display: inline;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 800;
+  text-align: inherit;
+  text-decoration: underline dotted;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.bestiary-name-link:hover,
+.bestiary-name-link:focus-visible {
   background: none;
   box-shadow: none;
   transform: none;

@@ -64,7 +64,7 @@ function checkSpellSlotRingsHaveSpells(classes, spells) {
   if (problems.length) throw new ContentError(`法術位環階沒有可用法術：\n- ${problems.join("\n- ")}`);
 }
 
-// 網站使用者在角色卡上自訂的子職與專長（user-content.js）以 user- 開頭（user-sc-、user-feat-），不進基準檔；
+// 網站使用者在角色卡上自訂的子職、專長、種族與生物（user-content.js）以 user- 開頭（user-sc-、user-feat-、user-race-、user-creature-），不進基準檔；
 // 內容檔的 ID、能力 ID、資源與動作 key 一律不得佔用這個前綴，自訂內容才不會和內建內容相撞。
 const USER_CONTENT_PREFIX = "user-";
 
@@ -127,7 +127,7 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const feats = loadFeats();
   const backgrounds = loadBackgrounds(classes, feats);
   const races = loadRaces();
-  checkReservedUserPrefix({ classes, feats, backgrounds, races });
+  checkReservedUserPrefix({ classes, feats, backgrounds, races, bestiary: bestiary.creatures });
   checkReservedUserSpellPrefix(spells);
   checkFeatSpells(feats, spells);
   const idProblems = [

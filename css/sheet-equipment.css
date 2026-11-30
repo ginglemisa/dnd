@@ -4228,6 +4228,16 @@ button.inventory-arrange-done {
   line-height: 1;
 }
 
+/* 篩選、書籤的數字徽章收在按鈕框裡（窄螢幕時按鈕只有 42px 寬，凸出去的徽章會讓內容比按鈕寬）。 */
+.bestiary-viewer__header-button .equipment-shop__badge {
+  top: 0.1rem;
+  right: 0.1rem;
+  min-width: 1.1rem;
+  height: 1.1rem;
+  padding: 0 0.2rem;
+  line-height: 1.1rem;
+}
+
 .bestiary-viewer__banner {
   margin: 0 1rem 0.6rem;
   padding: 0.5rem 0.7rem;
@@ -4509,6 +4519,56 @@ button.inventory-arrange-done {
   border-top: 1px solid var(--border);
   color: var(--text-muted);
   font-size: var(--fs-xs);
+}
+
+/* 自訂生物（5c）：清單名稱後的「自創」小標；資料卡底部的 {名稱} 提示＋複製（分享頁不顯示）。 */
+.bestiary-viewer__tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.4;
+  vertical-align: 0.1em;
+  white-space: nowrap;
+}
+
+.bestiary-card__token {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.5rem;
+  margin: 0.9rem 0 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.bestiary-card__token[hidden] {
+  display: none;
+}
+
+.bestiary-card__token code {
+  color: var(--text);
+  font-weight: 900;
+}
+
+.bestiary-card__copy {
+  width: auto;
+  min-height: 1.9rem;
+  margin: 0 0 0 auto;
+  padding: 0 0.7rem;
+  font-size: var(--fs-xs);
+}
+
+.bestiary-card__token + .bestiary-card__source {
+  margin-top: 0.5rem;
 }
 
 @media (max-width: 520px) {

@@ -854,6 +854,8 @@ actions:
 - `traits`、`actions`、`bonusActions`、`reactions`、`legendary`（`{ uses, lair, actions }`，開頭說明由程式產生）。
 - `lair`：**預留給自訂生物**（巢穴描述 `text`、巢穴動作 `actions`、區域效應 `effects`，都是中文段落）。SRD 5.2.1 沒有這些內容，`source: srd` 的檔案寫了就建置失敗。
 
+玩家在網站上寫的自訂生物（5c）不在內容檔：存在裝置上的自訂內容庫，用同一個格式（少數差別見 BEHAVIOR.md「自訂生物」與 `user-content.js` 的 `normalizeCreature()`），經同一支 `bestiary.js` 畫資料卡。
+
 ### 條目
 
 共通：`id`、`name`、`uses`（`{ recharge: 5 }`、`{ perDay: 3, each: true, lair: 4 }`、`{ rest: short }`）、`forms`、`requires`（「需要魔法繩」，和次數一起寫在名稱後的括號）、`oncePerTurn`、`lead`（機制句前面的中文）、`text`（接在產生的句子後面）。

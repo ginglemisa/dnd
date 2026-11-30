@@ -694,6 +694,8 @@
       copy.textContent = option.description;
     }
     description.append(heading, copy);
+    // 自訂內容的說明寫的 {生物名稱}（5c）：可點開資料卡。
+    globalScope.BestiaryViewer?.linkCreatureNames?.(copy);
     // 異獸之友的「指揮夥伴」（5b）：說明下面接夥伴名稱與資料卡（只查看，不追蹤 HP；feat-ui.js）。
     if (option.key === "dynamic-bonus-feat-beast-friend" && typeof globalScope.createBeastCompanionTabletopCard === "function") {
       description.appendChild(globalScope.createBeastCompanionTabletopCard());

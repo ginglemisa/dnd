@@ -191,6 +191,8 @@
       cursor = match.index + match.text.length;
     }
     target.appendChild(document.createTextNode(text.slice(cursor)));
+    // 說明裡的 {生物名稱}（5c）：變成可點開資料卡的名稱。
+    globalScope.BestiaryViewer?.linkCreatureNames?.(target);
   }
 
   function createCustomTabletopActionId() {
@@ -3268,6 +3270,8 @@
       children.push(wrap);
     });
     output.replaceChildren(...children);
+    // 自訂內容的提示摘要寫的 {生物名稱}（5c）。
+    globalScope.BestiaryViewer?.linkCreatureNames?.(output);
     // 重畫後焦點回到原本的收合鈕或合併行。
     const focusKey = focusedGroupKey ? ["hintGroupToggle", focusedGroupKey] : focusedRowKey ? ["hintRow", focusedRowKey] : null;
     if (focusKey) {
