@@ -8875,7 +8875,7 @@ async function verifyUserSubclassEditor(browser, url) {
     await tipButton.click();
     const groups = () => editor.locator(".user-name-tips:not([hidden]) .user-name-tips__group-title").allTextContents();
     // 子職多一組所屬職業（{職業等級}，4b）；還沒有等級表時沒有「等級表」那一組。
-    assert.deepEqual(await groups(), ["屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC", "戰士"], "the description (i) lists its name groups");
+    assert.deepEqual(await groups(), ["屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC", "戰士", "生物名稱"], "the description (i) lists its name groups (生物名稱 last, 5c)");
     await editor.locator(".user-name-tips:not([hidden])").getByRole("button", { name: "插入 {力量DC}" }).click();
     assert.equal(await editor.locator('textarea[id^="user-sc-feature-text-"]').inputValue(), "刻下鏽紋。{力量DC}", "a name inserts at the cursor");
     await page.keyboard.press("Escape");
@@ -8883,7 +8883,7 @@ async function verifyUserSubclassEditor(browser, url) {
     await editor.locator('select[id^="user-sc-f"][id$="-grant-add"]').selectOption("resistances");
     await editor.locator('input[id^="user-sc-f"][id*="-grant-count-"]').fill("1");
     await tipButton.click();
-    assert.deepEqual((await groups()).at(-1), "給予選的值", "after adding a resistance pick the grant names appear");
+    assert.deepEqual((await groups()).slice(-2), ["給予選的值", "生物名稱"], "after adding a resistance pick the grant names appear");
     await page.keyboard.press("Escape");
     // 跑團提示：勾總覽才出現「分組」。
     const groupLine = editor.locator(".user-content-hint-group").locator("xpath=ancestor::div[contains(concat(' ', @class, ' '), ' user-content-line ')][1]");
