@@ -1130,6 +1130,24 @@ async function verifyPdf(page, fieldsOnly) {
       UserContent.replaceLibrary(undefined);
     }
   }), ["雙持防禦旋風架式", "等級 1：戰鬥風格／旋風架式"], "PDF prints only each custom feat's name and names the custom fighting style");
+  // 自訂物品（6a）：攻擊列與裝備欄只寫名稱，一般頁面與分享頁（畫面上是「名稱(自創)」）都一樣（規劃 21.24）。
+  assert.deepEqual(await page.evaluate(() => {
+    UserContent.replaceLibrary({ version: 1, feats: [], items: [
+      { id: "user-item-pdffrost", kind: "base", name: "霜嚙", rarity: "uncommon", base: "長劍", damageType: "cold" },
+      { id: "user-item-pdfowl01", kind: "wondrous", name: "夜梟護符", rarity: "uncommon", use: "worn" }] });
+    const inventory = { version: 1, items: [{ uid: "pdf01", quantity: 1, itemId: "長劍", magic: { id: "user-item-pdffrost" } }, { uid: "pdf02", quantity: 1, magic: { id: "user-item-pdfowl01" } }] };
+    const pick = payload => [payload["attack-weap-name-1"], payload.equipment1];
+    const previous = window.SHARE_MODE;
+    try {
+      const sheet = pick(buildPdfFieldPayload({ class: "fighter", level: "1", mainHand: "霜嚙(自訂)", "atk-main-name": "霜嚙", __inventory: inventory }));
+      window.SHARE_MODE = true;
+      const share = pick(buildPdfFieldPayload({ class: "fighter", level: "1", mainHand: "霜嚙(自訂)", "atk-main-name": "霜嚙(自創)", __inventory: inventory }));
+      return [sheet, share];
+    } finally {
+      window.SHARE_MODE = previous;
+      UserContent.replaceLibrary(undefined);
+    }
+  }), [["霜嚙", "霜嚙、夜梟護符"], ["霜嚙", "霜嚙、夜梟護符"]], "PDF prints custom item names without (自創) on the sheet and the share page");
   // 原創擴充的戰鬥風格專長（活俠忘形）：專長欄兩行，職業特性的戰鬥風格寫專長名稱。
   assert.deepEqual(await page.evaluate(() => {
     const payload = buildPdfFieldPayload({ class: "fighter", level: "1", "derived-feat-fighting-style-fighter": "活俠忘形" });
@@ -9751,12 +9769,48 @@ async function verifyUserItems(browser, url) {
   }
 }
 
+// 刪除自訂物品的確認視窗（6a 審查）：說明超過一般物品描述的上限（200 字）時，「會變成一般物品…」後面多一句「說明只保留前 200 字。」；沒超過時不寫。
+async function verifyUserItemDeleteNotice(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory);
+    const base = { kind: "wondrous", rarity: "common", use: "carried" };
+    await page.evaluate(items => {
+      applyCharacterWithLibrary({ class: "fighter", level: "1", race: "human", background: "soldier", __userContent: { version: 1, feats: [], items } });
+      Inventory.add(items.map(item => ({ magic: { id: item.id }, quantity: 1 })));
+    }, [{ ...base, id: "user-item-longtext", name: "長說明", text: "長".repeat(201) }, { ...base, id: "user-item-shorttxt", name: "短說明", text: "短".repeat(200) }]);
+    const confirmText = async (id) => {
+      await page.evaluate(() => { UserContent.openLibraryOverview(); });
+      const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+      await overview.locator(`[data-item-id="${id}"] .user-library-item__edit`).click();
+      const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
+      await editor.locator(".user-content-delete").click();
+      const confirm = page.locator(".app-dialog").filter({ hasText: "刪除自訂物品「" });
+      const text = (await confirm.locator(".app-dialog__body").innerText()).trim();
+      await confirm.getByRole("button", { name: "取消", exact: true }).click();
+      await editor.getByRole("button", { name: "取消", exact: true }).click();
+      await overview.getByRole("button", { name: "關閉", exact: true }).click();
+      return text;
+    };
+    assert.match(await confirmText("user-item-longtext"), /會變成一般物品：保留名稱、重量和說明，但不再有效果。說明只保留前 200 字。\n\n只會從這台裝置刪除。/u,
+      "a description over 200 characters warns that only the first 200 are kept");
+    assert.ok(!(await confirmText("user-item-shorttxt")).includes("說明只保留前"), "a description of 200 characters or less does not warn");
+  } finally {
+    await page.close();
+  }
+}
+
 // 分享頁：只帶物品欄用到的自訂物品，名稱寫「名稱(自創)」，物品詳情的說明是純文字、沒有編輯連結。
 async function verifyUserItemsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.Inventory);
+    // 說明裡一長串不斷行的英文字母（80 個）：375 寬的詳情要斷行，不撐寬視窗（6a 審查）。
+    const longWord = "A".repeat(80);
+    const content = userItemContent();
+    content.items[0].text = `${content.items[0].text}${longWord}`;
     const hash = await page.evaluate((content) => {
       applyCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier", str: "16", __userContent: content });
       Inventory.add([{ magic: { id: "user-item-owl00001" }, quantity: 1 }]);
@@ -9764,7 +9818,7 @@ async function verifyUserItemsShare(browser, url) {
       Inventory.setWorn(owl.uid, true);
       Inventory.setAttuned(owl.uid, true);
       return encodeStateToHash(collectShareState());
-    }, userItemContent());
+    }, content);
     await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
     await page.goto("about:blank");
     await page.goto(url + hash);
@@ -9780,6 +9834,17 @@ async function verifyUserItemsShare(browser, url) {
     assert.ok((await detail.innerText()).includes("銀色<img src=x onerror=\"window.__itemXss=1\">護符。"), "the shared description is plain text");
     assert.deepEqual(await page.evaluate(() => [window.__itemXss, document.querySelectorAll(".app-dialog img").length, document.querySelectorAll(".user-item-detail__edit").length]),
       [undefined, 0, 0], "the share page creates no element from the item text and has no edit link");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(100);
+    assert.deepEqual(await detail.evaluate((dialog) => {
+      const surface = dialog.querySelector(".app-dialog__surface");
+      const text = dialog.querySelector(".magic-item-detail__text");
+      return [Math.ceil(surface.getBoundingClientRect().right) <= window.innerWidth, text.scrollWidth <= text.clientWidth + 1, document.documentElement.scrollWidth <= window.innerWidth];
+    }), [true, true, true], "at 375px the item detail wraps a long unbroken word instead of overflowing");
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await detail.getByRole("button", { name: "取消", exact: true }).click();
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.deepEqual(await page.evaluate(() => buildPdfFieldPayload(collectStateObject()).equipment1), "夜梟護符", "the share page's PDF prints only the item name");
   } finally {
     await context.close();
   }
@@ -13714,6 +13779,7 @@ async function main() {
       await verifyUserLibraryOverviewLayout(browser, url);
       await verifyBestiaryViewer(browser, url);
       await verifyUserCreatureEditor(browser, url);
+      await verifyUserItemDeleteNotice(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
       await verifyUserFeatGrantLineEditor(browser, url);
       await verifyUserGrantA3bDialogs(browser, url);

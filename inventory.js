@@ -462,15 +462,15 @@
     return entry?.magic && magicRule(entry) ? globalScope.MagicItemCatalog.getDisplayName(entry.magic.id, getMagicSelection(entry)) : "";
   }
 
-  // 畫面上的名稱：自訂物品經 MagicItemCatalog.getShownName() 去掉「(自訂)」（分享頁是「名稱(自創)」）。
-  function getLabel(entry) {
+  // 畫面上的名稱：自訂物品經 MagicItemCatalog.getShownName() 去掉「(自訂)」（分享頁是「名稱(自創)」）；plain 時只寫名稱（PDF）。
+  function getLabel(entry, { plain = false } = {}) {
     if (!entry) return "";
     const missingScrollSpell = getMissingScrollSpellLabel(entry);
     if (missingScrollSpell) return `法術卷軸（${missingScrollSpell}）`;
     if (entry.magic) {
       const name = magicCatalogName(entry);
       if (!name) return isUserItemEntry(entry) ? MISSING_USER_ITEM_LABEL : UNKNOWN_MAGIC_LABEL;
-      return globalScope.MagicItemCatalog.getShownName?.(name) ?? name;
+      return globalScope.MagicItemCatalog.getShownName?.(name, { plain }) ?? name;
     }
     return entry.name || getCatalogItem(entry.itemId)?.label || SHORT_NAMES[entry.itemId] || entry.itemId || "";
   }
@@ -1506,16 +1506,16 @@
     return text;
   }
 
-  function formatEntry(entry, list) {
-    const label = `${getLabel(entry)}${entry.quantity !== 1 ? ` ×${entry.quantity}` : ""}`;
+  function formatEntry(entry, list, options = {}) {
+    const label = `${getLabel(entry, options)}${entry.quantity !== 1 ? ` ×${entry.quantity}` : ""}`;
     const children = list.filter(item => item.in === entry.uid);
-    return children.length ? `${label}（${children.map(child => formatEntry(child, list)).join("、")}）` : label;
+    return children.length ? `${label}（${children.map(child => formatEntry(child, list, options)).join("、")}）` : label;
   }
 
-  /** 物品欄的文字寫法（PDF 等），例如「匕首 ×2、背包（水袋 ×2、地圖）」。 */
-  function formatText(state = null) {
+  /** 物品欄的文字寫法（PDF 等），例如「匕首 ×2、背包（水袋 ×2、地圖）」；options.plain 時自訂物品只寫名稱（PDF 不寫「(自創)」，規劃 21.24）。 */
+  function formatText(state = null, options = {}) {
     const list = state ? normalizeState(state) : entries;
-    return list.filter(entry => !entry.in).map(entry => formatEntry(entry, list)).join("、");
+    return list.filter(entry => !entry.in).map(entry => formatEntry(entry, list, options)).join("、");
   }
 
   function hasInitialEquipment(state = null) {

@@ -11557,6 +11557,9 @@
   const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "grants", "hideGrantLine", "summary", "hint", "effects"]);
   const ITEM_ONLY_KEYS = Object.freeze({ wondrous: ["use", "weight"], base: ["base", "damageType"] });
   const USER_ITEM_NAME_SUFFIX = "(自訂)";
+  // 刪除作品後物品欄那一筆變成便條型自訂物品，描述的上限（inventory.js 的 LIMITS.desc；Inventory 還沒載入時用 200）。
+  const ITEM_NOTE_DESC_MAX_FALLBACK = 200;
+  const itemNoteDescMax = () => globalScope.Inventory?.LIMITS?.desc || ITEM_NOTE_DESC_MAX_FALLBACK;
   const isUserItemId = id => typeof id === "string" && ITEM_ID_PATTERN.test(id);
   const itemRarityLabel = rarity => globalScope.MagicItemCatalog?.getRarityLabel?.(rarity) || ITEM_RARITY_FALLBACK[rarity] || rarity;
 
@@ -11816,8 +11819,11 @@
     if (usage.count) {
       const detail = [usage.slots.length ? `裝備於${usage.slots.join("、")}` : "", usage.worn ? "穿戴中" : ""].filter(Boolean).join("、");
       const slotText = usage.slots.length ? `${usage.slots.join("、")}會改為未裝備。` : "";
+      // 一般物品的描述有字數上限（inventory.js 的 LIMITS.desc）：說明比較長時事先講。
+      const max = itemNoteDescMax();
+      const truncated = (item.text || "").length > max ? `說明只保留前 ${max} 字。` : "";
       message = `目前角色正在使用：\n• 物品欄 ${usage.count} 件${detail ? `（${detail}）` : ""}\n\n`
-        + `刪除後，物品欄中的「${item.name}」會變成一般物品：保留名稱、重量和說明，但不再有效果。${slotText}\n\n${DELETE_RESTORE_TEXT}`;
+        + `刪除後，物品欄中的「${item.name}」會變成一般物品：保留名稱、重量和說明，但不再有效果。${truncated}${slotText}\n\n${DELETE_RESTORE_TEXT}`;
     } else {
       message = `刪除「${item.name}」？刪除後就不能再選它。${DELETE_RESTORE_TEXT}`;
     }

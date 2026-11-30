@@ -4669,6 +4669,13 @@ button.inventory-arrange-done {
   margin-bottom: 0.75rem;
 }
 
+/* 魔法物品（含自訂物品）詳情：一長串不斷行的字（玩家寫的說明、網址）在窄螢幕斷行，不撐寬視窗（6a 審查）。 */
+.magic-item-detail,
+.magic-item-detail * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .app-dialog__body .equipment-detail-dialog__meta {
   color: var(--text-muted);
   font-size: var(--fs-sm);
