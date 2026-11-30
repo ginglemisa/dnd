@@ -556,7 +556,9 @@
     speedBonus: { label: "速度加值", modes: [], bonus: true },
     hitPoints: { label: "最大 HP", modes: [], bonus: true },
     attackBonus: { label: "攻擊加值", modes: [], bonus: true },
-    spellBonus: { label: "法術加值", modes: [], bonus: true }
+    spellBonus: { label: "法術加值", modes: [], bonus: true },
+    // 屬性值（設為 N、+N 最高 M）只有自訂物品的奇物有（7c，21.33 第 2 項）：存在物品的 effects.abilities，不是 grants。
+    abilityScore: { label: "屬性值", modes: [], bonus: true, itemOnly: true }
   });
   // 角色卡專長列下方出下拉的項目（玩家選）；說明裡用 {豁免}、{語言}、{抗性}、{優勢} 代入選的值（{劣勢} 只有固定的值）。
   const PICK_KEYS = Object.freeze(["saves", "languages", "resistances", "advantage"]);
@@ -608,6 +610,8 @@
   const UNARMORED_AC_BASE = Object.freeze({ min: 11, max: 20 });
   const HIT_POINT_BONUS = Object.freeze({ perLevel: 5, fixed: 50 });
   const MEDIUM_ARMOR_DEX_MAX = 3;
+  // 自訂物品的屬性值（7c）：設為 11～30，或 +1～+10 最高 11～30（照內建魔法物品的 set／bonus＋max）。
+  const ABILITY_SCORE_EFFECT = Object.freeze({ min: 11, max: 30 });
 
   // 加值的數字：1～10、熟練加值或屬性調整值（{ ability, minimum?: 1 }）；不合格時是 null。
   function normalizeBonusValue(value) {
@@ -2384,8 +2388,9 @@
    * abilityMax：屬性+1 的上限（傳奇恩惠 30，其他 20，見 abilityMaxForType）。
    * compact（角色卡）：玩家選的只寫固定的值加上選好的值，還沒選的寫「另外選 N 項」，不列可選範圍；
    * 沒有 compact（編輯視窗的摘要）：寫出可選範圍（「體質，另外智力或感知擇一」）。
+   * item（自訂物品的效果）：攻擊加值寫「這件武器」。
    */
-  function grantItemText(key, grants, picksList = [], { abilityMax = 20, compact = false } = {}) {
+  function grantItemText(key, grants, picksList = [], { abilityMax = 20, compact = false, item = false } = {}) {
     const value = grants?.[key];
     const names = list => list.map(item => grantValueLabel(key, item)).join("、");
     // 語言：自己寫的名稱（languageNames）接在固定的語言後面。
@@ -2439,10 +2444,17 @@
     if (key === "attackBonus") {
       const minimum = ["attack", "damage"].some(name => isPlainObject(value[name]) && value[name].minimum === 1);
       const parts = [["attack", "命中"], ["damage", "傷害"]].filter(([name]) => value[name] !== undefined).map(([name, text]) => `${text} ${bonusValueText(value[name])}`);
-      return `${label}：${ATTACK_BONUS_SUMMARY_LABELS[value.weapons || ""]}：${parts.join("、")}${minimum ? "（至少 +1）" : ""}`;
+      // 自訂物品（item）的攻擊加值只加在這一件武器。
+      const range = item ? "這件武器" : ATTACK_BONUS_SUMMARY_LABELS[value.weapons || ""];
+      return `${label}：${range}：${parts.join("、")}${minimum ? "（至少 +1）" : ""}`;
     }
     if (key === "spellBonus") {
       return `${label}：${[value.attack ? `法術命中 +${value.attack}` : "", value.dc ? `法術 DC +${value.dc}` : ""].filter(Boolean).join("、")}`;
+    }
+    // 7c 自訂物品：「屬性值：力量設為 19」「屬性值：力量 +2（最高 22）」。
+    if (key === "abilityScore") {
+      const ability = ABILITY_LABELS[value.ability] || value.ability;
+      return `${label}：${value.set ? `${ability}設為 ${value.set}` : `${ability} +${value.bonus}（最高 ${value.max}）`}`;
     }
     if (key === "unarmedStrike") {
       const typeText = value.type ? UNARMED_DAMAGE_LABELS[value.type] || damageLabel(value.type) : "";
@@ -4003,11 +4015,15 @@
    * isRepeatable／abilityMax：專長才有的「可重複」提醒與屬性+1 上限。
    * fixedOnly：子職選項清單的選項（4c）只能給固定的值：豁免、語言、抗性、優勢不出「玩家選」，武器不出精通，也沒有「顯示給予那一行」的開關（跟著能力）；
    * keepGrantLine：只給固定值、但保留開關（自訂魔能祈喚，4d）。
+   * itemEffects：自訂物品的效果（7c）：數值加值只有固定數字、照內建魔法物品的寫法（攻擊加值只加這件武器、AC 的條件只有奇物的
+   * 「沒穿護甲也沒拿盾牌時」、豁免只有全部、速度沒有條件、最大 HP 只有每級、無甲 AC 只有固定數字），多一項「屬性值」；
+   * itemKind() 回傳 weapon／armor／wondrous（換種類時呼叫 syncAllowed()）。
    */
   function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
     grantLineText = "在角色卡顯示「給予」那一行",
     baseNote = "", pickNote = "角色在專長列下方選。", fixedOnly = false, keepGrantLine = false,
-    allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false, legend = "給予（選填）", addLabel = "＋ 新增給予" }) {
+    allowGrant = key => !GRANT_ITEMS[key].druidSubclassOnly, subclassGrants = false, legend = "給予（選填）", addLabel = "＋ 新增給予",
+    itemEffects = false, itemKind = () => "" }) {
     // ── 給予 ──（自訂物品叫「效果」：legend、addLabel）
     const grantBox = element("fieldset", "user-content-box user-content-compact user-content-grants");
     grantBox.appendChild(element("legend", "", legend));
@@ -4016,7 +4032,7 @@
     // 只給德魯伊子職的項目只放進自訂子職的選單（subclassGrants），其他編輯視窗的選單沒有這一項。
     const grantMenu = addSelect(`${prefix}-grant-add`, addLabel, [], key => addGrantRow(key, null, true));
     // 兩組：原本的項目（熟練與特性）與第 7 步的數值加值（B 層）。
-    const menuEntries = Object.entries(GRANT_ITEMS).filter(([, item]) => subclassGrants || !item.druidSubclassOnly);
+    const menuEntries = Object.entries(GRANT_ITEMS).filter(([, item]) => (subclassGrants || !item.druidSubclassOnly) && (itemEffects || !item.itemOnly));
     [["熟練與特性", false], ["數值加值（會改角色卡上的數字）", true]].forEach(([label, bonus]) => {
       const group = document.createElement("optgroup");
       group.label = label;
@@ -4025,19 +4041,26 @@
     });
     const syncGrantMenu = () => {
       Array.from(grantMenu.options).forEach(option => {
-        option.disabled = Boolean(option.value) && grantRows.some(row => row.key === option.value);
-        // 只給德魯伊子職的項目（荒野形態 CR 上限）：別的職業不出現在選單（已經加了的那一行照樣留著，儲存時擋）。
-        if (option.value) option.hidden = !allowGrant(option.value);
+        if (!option.value) return;
+        // 只給德魯伊子職的項目（荒野形態 CR 上限）、這種物品用不到的效果：不出現在選單（已經加了的那一行照樣留著，儲存時擋）。
+        // iOS Safari 不一定認 <option hidden>：藏起來的同時停用，至少選不到。加過的項目也停用（變灰）。
+        const allowed = allowGrant(option.value);
+        option.hidden = !allowed;
+        option.disabled = !allowed || grantRows.some(row => row.key === option.value);
       });
-      // 一組的項目都不能加時（自訂物品沒有數值加值），連組名一起藏起來。
-      Array.from(grantMenu.querySelectorAll("optgroup")).forEach(group => { group.hidden = Array.from(group.children).every(option => option.hidden); });
+      // 一組的項目都不能加時（例如奇物以外的物品沒有屬性值），連組名一起藏起來並停用。
+      Array.from(grantMenu.querySelectorAll("optgroup")).forEach(group => {
+        group.hidden = Array.from(group.children).every(option => option.hidden);
+        group.disabled = group.hidden;
+      });
+      grantRows.forEach(row => row.syncItemKind?.());
       if (typeof syncGrantNotes === "function") syncGrantNotes();
     };
     // 可以重複取得、又有固定給予的項目時提醒：固定的部分不會疊加（使用者決定）。
     const repeatNote = element("p", "user-content-note user-content-repeat-note", "重複取得時，固定給予不會疊加（玩家選的、屬性+1 與名額每次都算）。");
     repeatNote.hidden = true;
     const hasFixedGrant = row => {
-      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum", "wildShapeMaxCr", ...BONUS_GRANT_KEYS].includes(row.key)) return true;
+      if (["armor", "unarmedStrike", "darkvision", "movement", "deathSaveMinimum", "wildShapeMaxCr", "abilityScore", ...BONUS_GRANT_KEYS].includes(row.key)) return true;
       if (row.key === "weapons") return row.extra.categories.some(check => check.checked) || row.extra.items.values.length > 0
         || row.extra.propertyGroups.length > 0;
       if (["abilityIncrease", "tools"].includes(row.key)) return false;
@@ -4226,10 +4249,12 @@
       panel.id = `${prefix}-grant-panel-${index}`;
       edit.setAttribute("aria-controls", panel.id);
       const row = { key, element: element_, summary, panel, edit, mode: null, count: null, checks: [], extra: {},
-        extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement", ...BONUS_GRANT_KEYS].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
+        extras: isPlainObject(value) && !["weapons", "unarmedStrike", "movement", "abilityScore", ...BONUS_GRANT_KEYS].includes(key) ? extrasOf(value, ["choose", "from", "fixed", "expertiseIfProficient"]) : {} };
       const message = element("p", "user-content-field-message");
       message.id = `${prefix}-grant-${index}-message`;
       message.hidden = true;
+      // 這一行在這裡不能用時（換了物品種類、職業）的錯誤寫在這一行下面，焦點放在 ✎。
+      fieldMessages.set(edit, message);
       // 模式（只列這一項能用的）與「選［N］項」。
       const modes = item.modes;
       const initialMode = Array.isArray(value) ? "fixed" : isPlainObject(value) && modes.includes("choose") ? "choose"
@@ -4518,13 +4543,22 @@
       }
       // B 層固定加值（第 7 步）：加值與條件；無甲 AC 是算法與條件；敏捷上限沒有要填的。
       if (key === "acBonus") {
-        row.extra.value = bonusValueControl(`${prefix}-grant-ac-value-${index}`, value?.value, "AC 加值");
+        row.extra.value = bonusValueControl(`${prefix}-grant-ac-value-${index}`, value?.value, "AC 加值", { numbersOnly: itemEffects });
+        // 自訂物品：護甲、盾牌的加值穿著、拿著才算（照內建魔法物品），沒有條件；奇物可以選「沒穿護甲也沒拿盾牌時」。
         row.extra.condition = conditionSelect(`${prefix}-grant-ac-condition-${index}`, [["", "一律"],
-          ...BONUS_CONDITIONS.acBonus.map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
-        panel.append(compactLine("加值", ...row.extra.value.nodes).line, compactLine("條件", row.extra.condition).line);
+          ...(itemEffects ? ["unarmored"] : BONUS_CONDITIONS.acBonus).map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
+        const conditionLine = compactLine("條件", row.extra.condition);
+        const armorNote = element("p", "user-content-note", "穿著這件護甲（或拿著這面盾牌）時才算。");
+        panel.append(compactLine("加值", ...row.extra.value.nodes).line, conditionLine.line, armorNote);
+        row.syncItemKind = () => {
+          const armorItem = itemEffects && itemKind() !== "wondrous";
+          conditionLine.line.hidden = armorItem;
+          armorNote.hidden = !armorItem;
+        };
+        row.syncItemKind();
       }
       if (key === "unarmoredAc") {
-        const current = isPlainObject(value) ? value : { ability: "con", condition: "noArmor" };
+        const current = isPlainObject(value) ? value : itemEffects ? { base: 13, condition: "noArmor" } : { ability: "con", condition: "noArmor" };
         row.extra.kind = selectInput(`${prefix}-grant-unarmored-kind-${index}`, [["ability", "10＋敏捷＋另一項屬性"], ["base", "固定數字＋敏捷"]],
           current.base !== undefined ? "base" : "ability");
         row.extra.kind.setAttribute("aria-label", "無甲 AC 的算法");
@@ -4535,8 +4569,17 @@
         row.extra.baseUnit = element("span", "user-content-choice-text", "＋敏捷");
         row.extra.condition = conditionSelect(`${prefix}-grant-unarmored-condition-${index}`, [["noArmor", "沒穿護甲時（可以拿盾牌）"],
           ["unarmored", BONUS_CONDITION_LABELS.unarmored]], current.condition);
+        const conditionLine = compactLine("條件", row.extra.condition);
         panel.append(compactLine("算法", row.extra.kind, row.extra.ability, row.extra.base, row.extra.baseUnit).line, fieldMessages.get(row.extra.base),
-          compactLine("條件", row.extra.condition).line, element("p", "user-content-note", "和職業的無甲防禦、魔法物品的基礎 AC 比較，用最高的那一個。"));
+          conditionLine.line, element("p", "user-content-note", itemEffects ? "沒穿護甲時的基礎 AC（加敏捷調整值），和職業的無甲防禦比較，用最高的那一個。"
+            : "和職業的無甲防禦、魔法物品的基礎 AC 比較，用最高的那一個。"));
+        // 自訂物品照內建魔法物品（大法師法袍）：只有「固定數字＋敏捷」，沒穿護甲時算。
+        if (itemEffects) {
+          row.extra.kind.value = "base";
+          row.extra.kind.hidden = true;
+          row.extra.condition.value = "noArmor";
+          conditionLine.line.hidden = true;
+        }
         const syncKind = () => {
           const base = row.extra.kind.value === "base";
           row.extra.ability.hidden = base;
@@ -4551,6 +4594,7 @@
       if (key === "saveBonus" || key === "checkBonus") {
         const save = key === "saveBonus";
         const range = isPlainObject(value) && Array.isArray(value[save ? "saves" : "skills"]) ? value[save ? "saves" : "skills"] : null;
+        // 自訂物品的豁免加值只有全部豁免（照內建魔法物品，例如防護戒指）。
         const name = `${prefix}-grant-${save ? "save" : "check"}-range-${index}`;
         row.extra.all = compactRadio(`${name}-all`, name, "all", !range, save ? "全部豁免" : "所有屬性檢定");
         row.extra.some = compactRadio(`${name}-some`, name, "some", Boolean(range), save ? "指定豁免" : "指定技能");
@@ -4568,28 +4612,67 @@
           row.extra.rangeMessage = attachFieldMessage(row.extra.skills.select);
           row.extra.rangeTarget = row.extra.skills.select;
         }
-        row.extra.value = bonusValueControl(`${prefix}-grant-${save ? "save" : "check"}-value-${index}`, value?.value, save ? "豁免加值" : "檢定加值");
-        panel.append(compactLine("適用", row.extra.all.label, row.extra.some.label).line, pickLine.line, row.extra.rangeMessage,
-          compactLine("加值", ...row.extra.value.nodes).line);
+        row.extra.value = bonusValueControl(`${prefix}-grant-${save ? "save" : "check"}-value-${index}`, value?.value, save ? "豁免加值" : "檢定加值", { numbersOnly: itemEffects });
+        const rangeLine = compactLine("適用", row.extra.all.label, row.extra.some.label);
+        panel.append(rangeLine.line, pickLine.line, row.extra.rangeMessage, compactLine("加值", ...row.extra.value.nodes).line);
+        if (itemEffects && save) {
+          row.extra.all.input.checked = true;
+          row.extra.some.input.checked = false;
+          rangeLine.line.hidden = true;
+        }
         const syncRange = () => { pickLine.line.hidden = !row.extra.some.input.checked; };
         [row.extra.all.input, row.extra.some.input].forEach(input => input.addEventListener("change", syncRange));
         syncRange();
         if (!save) panel.append(element("p", "user-content-note", "所有屬性檢定也加在先攻。"));
       }
       if (key === "initiativeBonus") {
-        row.extra.value = bonusValueControl(`${prefix}-grant-initiative-value-${index}`, value?.value, "先攻加值");
+        row.extra.value = bonusValueControl(`${prefix}-grant-initiative-value-${index}`, value?.value, "先攻加值", { numbersOnly: itemEffects });
         panel.append(compactLine("加值", ...row.extra.value.nodes).line);
+      }
+      // 屬性值（7c，只有自訂物品的奇物）：設為 N（11～30），或 +N（1～10）最高 M（11～30），照內建魔法物品（巨人之力腰帶、禦傷頭冠）。
+      if (key === "abilityScore") {
+        const current = isPlainObject(value) ? value : { ability: "str", set: 19 };
+        row.extra.ability = selectInput(`${prefix}-grant-ability-score-${index}`, ABILITIES, current.ability || "str");
+        row.extra.ability.setAttribute("aria-label", "哪一項屬性");
+        row.extra.mode = selectInput(`${prefix}-grant-ability-mode-${index}`, [["set", "設為"], ["bonus", "增加"]], current.bonus !== undefined ? "bonus" : "set");
+        row.extra.mode.setAttribute("aria-label", "設為或增加");
+        row.extra.set = numberInput(`${prefix}-grant-ability-set-${index}`, Number.isInteger(current.set) ? current.set : 19, ABILITY_SCORE_EFFECT.min, ABILITY_SCORE_EFFECT.max);
+        row.extra.set.setAttribute("aria-label", "設為多少");
+        row.extra.bonus = numberInput(`${prefix}-grant-ability-bonus-${index}`, Number.isInteger(current.bonus) ? current.bonus : 2, 1, BONUS_VALUE_MAX);
+        row.extra.bonus.setAttribute("aria-label", "增加多少");
+        row.extra.max = numberInput(`${prefix}-grant-ability-max-${index}`, Number.isInteger(current.max) ? current.max : 22, ABILITY_SCORE_EFFECT.min, ABILITY_SCORE_EFFECT.max);
+        row.extra.max.setAttribute("aria-label", "最高多少");
+        const plus = element("span", "user-content-choice-text", "+");
+        const maxText = element("span", "user-content-choice-text", "最高");
+        panel.append(compactLine("屬性", row.extra.ability, row.extra.mode).line,
+          compactLine("數值", row.extra.set, plus, row.extra.bonus, maxText, row.extra.max).line,
+          fieldMessages.get(row.extra.set), fieldMessages.get(row.extra.bonus), fieldMessages.get(row.extra.max),
+          element("p", "user-content-note", "設為：屬性值比這個低時改成這個數字。增加：加上這個數字，但不超過最高。"));
+        const syncMode = () => {
+          const set = row.extra.mode.value === "set";
+          row.extra.set.hidden = !set;
+          [plus, row.extra.bonus, maxText, row.extra.max].forEach(node => { node.hidden = set; });
+        };
+        row.extra.mode.addEventListener("change", syncMode);
+        syncMode();
       }
       // 攻擊加值：適用（所有武器／近戰武器／遠程武器）、命中與傷害（都可以選「不加」，至少一個）。
       if (key === "attackBonus") {
         const fresh = !isPlainObject(value);
         row.extra.weapons = selectInput(`${prefix}-grant-attack-weapons-${index}`, Object.entries(ATTACK_BONUS_WEAPON_LABELS), value?.weapons || "");
         row.extra.weapons.setAttribute("aria-label", "適用的武器");
-        row.extra.attack = bonusValueControl(`${prefix}-grant-attack-hit-${index}`, fresh ? 1 : value.attack, "命中加值", { allowNone: true });
-        row.extra.damage = bonusValueControl(`${prefix}-grant-attack-damage-${index}`, fresh ? 1 : value.damage, "傷害加值", { allowNone: true });
+        row.extra.attack = bonusValueControl(`${prefix}-grant-attack-hit-${index}`, fresh ? 1 : value.attack, "命中加值", { allowNone: true, numbersOnly: itemEffects });
+        row.extra.damage = bonusValueControl(`${prefix}-grant-attack-damage-${index}`, fresh ? 1 : value.damage, "傷害加值", { allowNone: true, numbersOnly: itemEffects });
         row.extra.partsMessage = attachFieldMessage(row.extra.attack.select);
-        panel.append(compactLine("適用", row.extra.weapons).line, compactLine("命中", ...row.extra.attack.nodes).line,
+        const weaponsLine = compactLine("適用", row.extra.weapons);
+        panel.append(weaponsLine.line, compactLine("命中", ...row.extra.attack.nodes).line,
           compactLine("傷害", ...row.extra.damage.nodes).line, row.extra.partsMessage);
+        // 自訂物品的攻擊加值只加在拿著這件武器的攻擊（照內建魔法武器）。
+        if (itemEffects) {
+          row.extra.weapons.value = "";
+          weaponsLine.line.hidden = true;
+          panel.append(element("p", "user-content-note", "只加在拿著這件武器的攻擊。"));
+        }
       }
       // 法術加值：法術命中、法術 DC（只有固定數字，都可以選「不加」，至少一個）。
       if (key === "spellBonus") {
@@ -4605,8 +4688,14 @@
         row.extra.feet.setAttribute("aria-label", "速度加幾呎");
         row.extra.condition = conditionSelect(`${prefix}-grant-speed-condition-${index}`, [["", "一律"],
           ...BONUS_CONDITIONS.speedBonus.map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
+        const conditionLine = compactLine("條件", row.extra.condition);
         panel.append(compactLine("加值", element("span", "user-content-choice-text", "+"), row.extra.feet, element("span", "user-content-choice-text", "呎")).line,
-          fieldMessages.get(row.extra.feet), compactLine("條件", row.extra.condition).line);
+          fieldMessages.get(row.extra.feet), conditionLine.line);
+        // 自訂物品的速度加值沒有條件（生效就算）。
+        if (itemEffects) {
+          row.extra.condition.value = "";
+          conditionLine.line.hidden = true;
+        }
       }
       if (key === "hitPoints") {
         const fixed = isPlainObject(value) && value.fixed !== undefined;
@@ -4616,7 +4705,13 @@
         row.extra.amount.setAttribute("aria-label", "最大 HP 加多少");
         row.extra.kind.addEventListener("change", () => { row.extra.amount.max = String(HIT_POINT_BONUS[row.extra.kind.value]); });
         panel.append(compactLine("加值", row.extra.kind, element("span", "user-content-choice-text", "+"), row.extra.amount).line, fieldMessages.get(row.extra.amount),
-          element("p", "user-content-note", "每級：專長、種族照角色等級，子職照職業等級。"));
+          element("p", "user-content-note", itemEffects ? "照角色等級，每級加這麼多。" : "每級：專長、種族照角色等級，子職照職業等級。"));
+        // 自訂物品照內建魔法物品（狂戰斧）：只有每級。
+        if (itemEffects) {
+          row.extra.kind.value = "perLevel";
+          row.extra.kind.hidden = true;
+          row.extra.amount.max = String(HIT_POINT_BONUS.perLevel);
+        }
       }
       if (row.count) panel.append(fieldMessages.get(row.count));
       panel.append(message);
@@ -4773,6 +4868,22 @@
         return { unarmoredAc: { ...extras, base, condition } };
       }
       if (key === "mediumArmorDexMax") return { mediumArmorDexMax: MEDIUM_ARMOR_DEX_MAX };
+      if (key === "abilityScore") {
+        const ability = row.extra.ability.value;
+        const number = (input, min, max) => {
+          const value = Number(input.value);
+          if (Number.isInteger(value) && value >= min && value <= max) return value;
+          flag?.(`請填 ${min}～${max}。`, input);
+          return null;
+        };
+        if (row.extra.mode.value === "set") {
+          const set = number(row.extra.set, ABILITY_SCORE_EFFECT.min, ABILITY_SCORE_EFFECT.max);
+          return set === null ? {} : { abilityScore: { ability, set } };
+        }
+        const bonus = number(row.extra.bonus, 1, BONUS_VALUE_MAX);
+        const max = number(row.extra.max, ABILITY_SCORE_EFFECT.min, ABILITY_SCORE_EFFECT.max);
+        return bonus === null || max === null ? {} : { abilityScore: { ability, bonus, max } };
+      }
       if (key === "saveBonus" || key === "checkBonus") {
         const save = key === "saveBonus";
         const rangeKey = save ? "saves" : "skills";
@@ -4936,7 +5047,14 @@
       // 只讀畫面上有的那幾行；這一版不認得的鍵原樣留著（existing 是原本的 grants）。
       read(flag, existing) {
         const grants = extrasOf(existing, GRANT_KEYS);
-        grantRows.forEach(row => Object.assign(grants, readGrantRow(row, flag)));
+        grantRows.forEach((row) => {
+          // 這裡不能用的項目（換了物品種類、職業）：擋下並請玩家刪掉（荒野形態 CR 上限有自己的說法）。
+          if (row.key !== "wildShapeMaxCr" && !allowGrant(row.key)) {
+            flag?.(itemEffects ? "這種物品不能有這個效果，請刪掉這一行。" : "這裡不能用這一項，請刪掉這一行。", row.edit);
+            return;
+          }
+          Object.assign(grants, readGrantRow(row, flag));
+        });
         return grants;
       }
     };
@@ -11999,7 +12117,11 @@
   //   strength?（13／15）, stealthDisadvantage?: true, weight? }。全部欄位只收內建裝備出現過的值（規劃 21.32 第 4、5 項）。
   // 共通：name（≤12，結尾的「(2)」不算）、rarity（魔法物品的稀有度鍵）、text?（≤1000，數值填空）、attunement?: true、
   // grants?（只收不改數字的九種效果、只有固定值：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
-  // effects?（替第 7 步 B 層留的位置：一般物件，裡面的鍵這一版一律原樣保存、不計算）。
+  // effects?（第 7c 步 B 層的數值加值，形狀照魔法物品 schema 的 effects，由 getActiveMagicEffects() 算；只有固定數字）：
+  //   武器（新武器、基本款是武器）：attack、damage（1～10，只加這一把）；護甲與盾牌：ac（1～10，穿著、拿著才算）；
+  //   奇物：ac、acCondition（"unarmored"：沒穿護甲也沒拿盾牌時才算 AC）、unarmoredAc（11～20，沒穿護甲時的基礎 AC＋敏捷）、saves（全部豁免）、
+  //   checks（所有屬性檢定，也加先攻）或 skills（{ 技能: 加值 }，加值都一樣）、initiative、speed（5～60，5 的倍數）、hitPoints: { perLevel: 1～5 }、
+  //   spellAttack、spellSaveDc、abilities（一項屬性：{ set: 11～30 } 或 { bonus: 1～10, max: 11～30 }）。不認得的鍵原樣保存。
   // 掛上時經 toItemRule() 轉成魔法物品規則交給 MagicItemCatalog.setUserItems()：名稱是「名稱(自訂)」（裝備欄位的值），
   // 物品欄那一筆是 { magic: { id }, itemId?: 基本款 }；不改數字的效果由這裡的效果來源 item 交給 getActiveEffectSources()。
   const ITEM_LIMITS = Object.freeze({ items: 40, text: 1000, weight: 999 });
@@ -12106,6 +12228,137 @@
     }
     return { ...armor, ...extras };
   }
+  // 自訂物品的數值加值（7c）：作品的 effects 鍵；依物品種類只收用得到的（weapon 武器、armor 護甲與盾牌、wondrous 奇物）。
+  const ITEM_EFFECT_KEYS = Object.freeze(["attack", "damage", "ac", "acCondition", "unarmoredAc", "saves", "checks", "skills", "initiative", "speed", "hitPoints",
+    "spellAttack", "spellSaveDc", "abilities"]);
+  const ITEM_EFFECT_GROUPS = Object.freeze({
+    weapon: Object.freeze(["attack", "damage"]),
+    armor: Object.freeze(["ac"]),
+    wondrous: Object.freeze(["ac", "acCondition", "unarmoredAc", "saves", "checks", "skills", "initiative", "speed", "hitPoints", "spellAttack", "spellSaveDc", "abilities"])
+  });
+  // 編輯視窗「＋ 新增效果」裡的數值加值（GRANT_ITEMS 的鍵），同一組分法。
+  const ITEM_BONUS_GRANTS = Object.freeze({
+    weapon: Object.freeze(["attackBonus"]),
+    armor: Object.freeze(["acBonus"]),
+    wondrous: Object.freeze(["acBonus", "unarmoredAc", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "hitPoints", "spellBonus", "abilityScore"])
+  });
+  // 這件物品是哪一組：新武器、基本款是武器的是 weapon；新護甲、基本款是護甲或盾牌的是 armor；裝備資料還沒載入時是 null（武器、護甲都收）。
+  function itemEffectGroup(kind, base) {
+    if (kind === "wondrous" || kind === "weapon" || kind === "armor") return kind;
+    const baseKind = itemBaseKind(base);
+    return baseKind === null ? null : baseKind === "weapon" ? "weapon" : baseKind ? "armor" : "";
+  }
+  const isBonusNumber = value => Number.isInteger(value) && value >= 1 && value <= BONUS_VALUE_MAX;
+
+  /** 作品的 effects（7c）：依物品種類只收用得到的鍵；不合格回傳 null，不認得的鍵原樣保存。 */
+  function normalizeItemEffects(value, group, budget) {
+    const extras = takeExtras(value, ITEM_EFFECT_KEYS, budget);
+    if (!extras) return null;
+    const allowed = group === null ? [...ITEM_EFFECT_GROUPS.weapon, ...ITEM_EFFECT_GROUPS.armor] : ITEM_EFFECT_GROUPS[group] || [];
+    if (ITEM_EFFECT_KEYS.some(key => value[key] !== undefined && !allowed.includes(key))) return null;
+    const effects = {};
+    for (const key of ["attack", "damage", "ac", "saves", "checks", "initiative", "spellAttack", "spellSaveDc"]) {
+      if (value[key] === undefined) continue;
+      if (!isBonusNumber(value[key])) return null;
+      effects[key] = value[key];
+    }
+    if (value.acCondition !== undefined) {
+      if (value.acCondition !== "unarmored" || effects.ac === undefined) return null;
+      effects.acCondition = "unarmored";
+    }
+    if (value.unarmoredAc !== undefined) {
+      if (!Number.isInteger(value.unarmoredAc) || value.unarmoredAc < UNARMORED_AC_BASE.min || value.unarmoredAc > UNARMORED_AC_BASE.max) return null;
+      effects.unarmoredAc = value.unarmoredAc;
+    }
+    if (value.skills !== undefined) {
+      if (effects.checks !== undefined || !isPlainObject(value.skills)) return null;
+      const entries = Object.entries(value.skills);
+      const skills = skillNames();
+      if (!entries.length || entries.some(([skill, bonus]) => (skills.length && !skills.includes(skill)) || !isBonusNumber(bonus))
+        || new Set(entries.map(([, bonus]) => bonus)).size !== 1) return null;
+      effects.skills = Object.fromEntries((skills.length ? skills.filter(skill => Object.hasOwn(value.skills, skill)) : Object.keys(value.skills)).map(skill => [skill, value.skills[skill]]));
+    }
+    if (value.speed !== undefined) {
+      if (!Number.isInteger(value.speed) || value.speed < SPEED_BONUS.min || value.speed > SPEED_BONUS.max || value.speed % 5 !== 0) return null;
+      effects.speed = value.speed;
+    }
+    if (value.hitPoints !== undefined) {
+      const hitPoints = value.hitPoints;
+      if (!isPlainObject(hitPoints) || Object.keys(hitPoints).some(key => key !== "perLevel") || !Number.isInteger(hitPoints.perLevel)
+        || hitPoints.perLevel < 1 || hitPoints.perLevel > HIT_POINT_BONUS.perLevel) return null;
+      effects.hitPoints = { perLevel: hitPoints.perLevel };
+    }
+    if (value.abilities !== undefined) {
+      const entries = isPlainObject(value.abilities) ? Object.entries(value.abilities) : [];
+      if (entries.length !== 1) return null;
+      const [ability, effect] = entries[0];
+      const inRange = number => Number.isInteger(number) && number >= ABILITY_SCORE_EFFECT.min && number <= ABILITY_SCORE_EFFECT.max;
+      if (!abilityIds().includes(ability) || !isPlainObject(effect)) return null;
+      if (effect.set !== undefined ? Object.keys(effect).length !== 1 || !inRange(effect.set)
+        : Object.keys(effect).length !== 2 || !isBonusNumber(effect.bonus) || !inRange(effect.max)) return null;
+      effects.abilities = { [ability]: effect.set !== undefined ? { set: effect.set } : { bonus: effect.bonus, max: effect.max } };
+    }
+    return { ...effects, ...extras };
+  }
+
+  /** 編輯視窗的數值加值（GRANT_ITEMS 的形狀）→ 作品的 effects（魔法物品的形狀）。 */
+  function itemEffectsFromGrants(grants) {
+    const effects = {};
+    if (grants.attackBonus) {
+      if (grants.attackBonus.attack !== undefined) effects.attack = grants.attackBonus.attack;
+      if (grants.attackBonus.damage !== undefined) effects.damage = grants.attackBonus.damage;
+    }
+    if (grants.acBonus) {
+      effects.ac = grants.acBonus.value;
+      if (grants.acBonus.condition === "unarmored") effects.acCondition = "unarmored";
+    }
+    if (grants.unarmoredAc?.base) effects.unarmoredAc = grants.unarmoredAc.base;
+    if (grants.saveBonus) effects.saves = grants.saveBonus.value;
+    if (grants.checkBonus) {
+      if (grants.checkBonus.skills) effects.skills = Object.fromEntries(grants.checkBonus.skills.map(skill => [skill, grants.checkBonus.value]));
+      else effects.checks = grants.checkBonus.value;
+    }
+    if (grants.initiativeBonus) effects.initiative = grants.initiativeBonus.value;
+    if (grants.speedBonus) effects.speed = grants.speedBonus.value;
+    if (grants.hitPoints?.perLevel) effects.hitPoints = { perLevel: grants.hitPoints.perLevel };
+    if (grants.spellBonus) {
+      if (grants.spellBonus.attack) effects.spellAttack = grants.spellBonus.attack;
+      if (grants.spellBonus.dc) effects.spellSaveDc = grants.spellBonus.dc;
+    }
+    if (grants.abilityScore) {
+      const { ability, ...effect } = grants.abilityScore;
+      effects.abilities = { [ability]: effect };
+    }
+    return effects;
+  }
+
+  /** 作品的 effects → 編輯視窗與文字用的數值加值（GRANT_ITEMS 的形狀）。 */
+  function grantsFromItemEffects(effects) {
+    if (!isPlainObject(effects)) return {};
+    const grants = {};
+    if (effects.attack !== undefined || effects.damage !== undefined) {
+      grants.attackBonus = { ...(effects.attack !== undefined ? { attack: effects.attack } : {}), ...(effects.damage !== undefined ? { damage: effects.damage } : {}) };
+    }
+    if (effects.ac !== undefined) grants.acBonus = { value: effects.ac, ...(effects.acCondition === "unarmored" ? { condition: "unarmored" } : {}) };
+    if (effects.unarmoredAc !== undefined) grants.unarmoredAc = { base: effects.unarmoredAc, condition: "noArmor" };
+    if (effects.saves !== undefined) grants.saveBonus = { value: effects.saves };
+    if (effects.checks !== undefined) grants.checkBonus = { value: effects.checks };
+    else if (isPlainObject(effects.skills) && Object.keys(effects.skills).length) {
+      grants.checkBonus = { value: Object.values(effects.skills)[0], skills: Object.keys(effects.skills) };
+    }
+    if (effects.initiative !== undefined) grants.initiativeBonus = { value: effects.initiative };
+    if (effects.speed !== undefined) grants.speedBonus = { value: effects.speed };
+    if (effects.hitPoints?.perLevel) grants.hitPoints = { perLevel: effects.hitPoints.perLevel };
+    if (effects.spellAttack !== undefined || effects.spellSaveDc !== undefined) {
+      grants.spellBonus = { ...(effects.spellAttack !== undefined ? { attack: effects.spellAttack } : {}), ...(effects.spellSaveDc !== undefined ? { dc: effects.spellSaveDc } : {}) };
+    }
+    const ability = isPlainObject(effects.abilities) ? Object.entries(effects.abilities)[0] : null;
+    if (ability) grants.abilityScore = { ability: ability[0], ...ability[1] };
+    return grants;
+  }
+  // 數值加值的鍵（編輯視窗讀出來的 grants 裡，要轉進 effects 的那幾個）。
+  const ITEM_BONUS_GRANT_KEYS = Object.freeze([...new Set(Object.values(ITEM_BONUS_GRANTS).flat())]);
+
   const ITEM_USES = Object.freeze({ worn: "穿戴", held: "手持", carried: "攜帶" });
   const ITEM_RARITIES = Object.freeze(["common", "uncommon", "rare", "very-rare", "legendary", "artifact"]);
   const ITEM_RARITY_FALLBACK = Object.freeze({ common: "常見", uncommon: "非常見", rare: "稀有", "very-rare": "極稀有", legendary: "傳說", artifact: "神器" });
@@ -12186,12 +12439,12 @@
     const tips = normalizeTabletopHint(value, budget);
     if (!tips) return null;
     Object.assign(item, tips);
-    // 第 7 步 B 層的位置（AC、豁免、命中與傷害加值）：這一版只認欄位本身，裡面原樣保存（扣不認得的欄位額度）、不計算。
+    // 第 7c 步的數值加值：依物品種類只收用得到的鍵（itemEffectGroup），不認得的鍵原樣保存。
     if (value.effects !== undefined) {
       if (!isPlainObject(value.effects)) return null;
-      const reserved = takeExtras({ effects: value.effects }, [], budget);
-      if (!reserved) return null;
-      item.effects = reserved.effects;
+      const effects = normalizeItemEffects(value.effects, itemEffectGroup(item.kind, item.base), budget);
+      if (!effects) return null;
+      item.effects = effects;
     }
     return { ...item, ...extras };
   }
@@ -12227,6 +12480,9 @@
       Object.assign(rule, { category: baseKind === "weapon" ? "weapon" : "armor", base: { fixed: item.base } });
       if (item.damageType) rule.effects = { damageType: item.damageType };
     }
+    // 數值加值（7c）：認得的鍵交給 getActiveMagicEffects()（照內建魔法物品算），不認得的不交。
+    const effects = Object.fromEntries(Object.entries(item.effects || {}).filter(([key]) => ITEM_EFFECT_KEYS.includes(key)));
+    if (Object.keys(effects).length) rule.effects = { ...(rule.effects || {}), ...copyState(effects) };
     return rule;
   }
 
@@ -12308,7 +12564,9 @@
   }
 
   // 「效果：…」一行的文字（物品詳情；hideGrantLine 時不列）。
-  const itemGrantLine = item => item.grants && !item.hideGrantLine ? grantsText(item.grants, [], { compact: true }) : "";
+  // 數值加值（effects，7c）接在不改數字的效果後面。
+  const itemGrantLine = item => item.hideGrantLine ? ""
+    : grantsText({ ...(item.grants || {}), ...grantsFromItemEffects(item.effects) }, [], { compact: true, item: true });
 
   /**
    * 物品詳情（魔法商店的 renderDetail 交給這裡；物品欄視窗與分享頁共用）：說明（純文字，數值填空寫成說明）、
@@ -12609,6 +12867,8 @@
       fields.damageType.options[0].textContent = own ? `照基本款（${own}）` : "照基本款";
     };
     fields.base.addEventListener("change", syncBase);
+    // 換了基本款（武器、護甲、盾牌）：數值加值的選單跟著換。
+    fields.base.addEventListener("change", () => grantEditor?.syncAllowed());
     syncBase();
 
     // ── 新武器・護甲（6b）：類型、武器或護甲的欄位（全部從固定清單選，規劃 21.32 第 4、5 項） ──
@@ -12763,10 +13023,14 @@
     attachNameTips(textField, fields.text, { kind: "text", grantKeys: () => grantEditor?.keys() || [] });
     content.appendChild(textField);
 
-    grantEditor = createGrantEditor({ prefix: "user-item", nextIndex, grants0: draft.grants || {}, hideGrantLine: draft.hideGrantLine === true,
+    // 數值加值（7c）存在作品的 effects，編輯時和不改數字的效果放在同一個「效果」區塊；選單只列這種物品用得到的（itemEffectGroup）。
+    const effectGroup = () => itemEffectGroup(kind, fields.base?.value || "");
+    grantEditor = createGrantEditor({ prefix: "user-item", nextIndex, grants0: { ...(draft.grants || {}), ...grantsFromItemEffects(draft.effects) },
+      hideGrantLine: draft.hideGrantLine === true,
       fixedOnly: true, keepGrantLine: true, grantLineText: "在說明中列出效果", legend: "效果（選填）", addLabel: "＋ 新增效果",
       baseNote: "穿戴、手持或攜帶時生效（奇物須在物品欄點「穿戴」）；需要同調的物品，同調後才生效。效果只能設定固定值。",
-      allowGrant: key => ITEM_GRANT_KEYS.includes(key) });
+      itemEffects: true, itemKind: effectGroup,
+      allowGrant: key => ITEM_GRANT_KEYS.includes(key) || (ITEM_BONUS_GRANTS[effectGroup()] || []).includes(key) });
     content.appendChild(grantEditor.box);
     const hintEditor = createHintEditor({ prefix: "user-item-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], titleName: "物品名稱" });
     content.appendChild(hintEditor.box);
@@ -12786,6 +13050,8 @@
       useBox.hidden = kind !== "wondrous";
       baseBox.hidden = kind !== "base";
       syncNew();
+      // 換了種類：「＋ 新增效果」只列這種物品用得到的數值加值。
+      grantEditor?.syncAllowed();
     }
     syncKind();
 
@@ -12903,11 +13169,14 @@
         if (itemBaseKind(item.base) === "weapon" && fields.damageType.value) item.damageType = fields.damageType.value;
         if (attuneBase.input.checked) item.attunement = true;
       }
-      const grants = grantEditor.read(flag, base?.grants);
+      // 讀出來的效果分兩份：不改數字的放 grants，數值加值轉成 effects（魔法物品的形狀；作品原本不認得的鍵照留）。
+      const read = grantEditor.read(flag, base?.grants);
+      const grants = Object.fromEntries(Object.entries(read).filter(([key]) => !ITEM_BONUS_GRANT_KEYS.includes(key)));
       if (Object.keys(grants).length) item.grants = grants;
+      const effects = { ...extrasOf(existing?.effects, ITEM_EFFECT_KEYS), ...itemEffectsFromGrants(read) };
+      if (Object.keys(effects).length) item.effects = effects;
       if (!grantEditor.showGrantLine.checked) item.hideGrantLine = true;
       Object.assign(item, hintEditor.read(flag, stripControls));
-      if (existing?.effects) item.effects = copyState(existing.effects);
       if (errors.length) return showErrors(errors);
       return normalizeItem(item) || fail("物品資料不正確，請檢查各欄位。");
     }

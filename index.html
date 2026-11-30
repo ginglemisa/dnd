@@ -146,12 +146,12 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261130-fixed-bonuses-7b" defer></script>
+  <script src="character-rules.js?v=20261130-fixed-bonuses-7c" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261130-7b-special-tip" defer></script>
+  <script src="user-content.js?v=20261130-fixed-bonuses-7c" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261130-fixed-bonuses" defer></script>
+  <script src="tabletop-mode.js?v=20261130-fixed-bonuses-7c" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-actions.js?v=20261130-wild-shape-ui" defer></script>
@@ -2149,6 +2149,8 @@ function getMagicSpeedOptions(magic = getActiveMagicEffects()) {
   return {
     minimumSpeed,
     ...(winners.length ? { minimumSpeedLabel: winners.join("、") } : {}),
+    // 魔法物品的速度加值（自訂物品的奇物，第 7c 步）：[{ label, value }]，計算說明一件一行、小字「魔法物品」。
+    magicSpeedBonuses: magic.sources.filter(source => source.speed).map(source => ({ label: source.label, value: source.speed })),
     ignoreArmorStrength: magic.movement.ignoreArmorStrength.length > 0 || magic.armor.noStrengthRequirement
   };
 }
@@ -3999,6 +4001,8 @@ function getInitiativeBreakdown(effects = getActiveMagicEffects()) {
   if (!Number.isFinite(dexScore)) return null;
   const rows = [{ label: "敏捷調整值", value: calculateAbilityModifier(dexScore) }];
   rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
+  // 魔法物品的先攻加值（自訂物品的奇物，第 7c 步）。
+  rows.push(...getMagicBonusRows(effects, source => source.initiative, effects.initiative));
   // 效果來源的先攻加值與「所有屬性檢定」的檢定加值（第 7 步）。
   rows.push(...getEffectCheckRows("initiativeBonus", "", undefined, effects), ...getEffectCheckRows("checkBonus", "skills", undefined, effects));
   return { total: sumCalculationRows(rows), rows };
@@ -5899,7 +5903,8 @@ function updateEquipmentLoadoutSummary() {
       source.spellAttack ? `法術命中${formatSigned(source.spellAttack)}` : "", source.spellSaveDc ? `法術DC${formatSigned(source.spellSaveDc)}` : "",
       ...Object.entries(source.skills || {}).map(([skill, bonus]) => `${skill}${formatSigned(bonus)}`),
       source.checks ? `屬性檢定${formatSigned(source.checks)}` : "", source.proficiencyBonus ? `熟練加值${formatSigned(source.proficiencyBonus)}` : "",
-      source.hitPointsPerLevel ? `生命值上限每級${formatSigned(source.hitPointsPerLevel)}` : ""
+      source.hitPointsPerLevel ? `生命值上限每級${formatSigned(source.hitPointsPerLevel)}` : "",
+      source.initiative ? `先攻${formatSigned(source.initiative)}` : "", source.speed ? `速度${formatSigned(source.speed)}呎` : ""
     ].filter(Boolean).join(" ")))
   ].filter(Boolean);
   // 摘要重建時保留傷害按鈕的焦點（選擇視窗關閉後回到同一手的按鈕）。

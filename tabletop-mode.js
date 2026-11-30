@@ -1978,7 +1978,8 @@
     const worn = getDruidWornState();
     const effectBonus = (globalScope.getEffectSpeedBonuses?.() || [])
       .filter(item => globalScope.isEffectConditionMet?.(item.condition, worn)).reduce((total, item) => total + item.value, 0);
-    const bonus = effectBonus + extra;
+    // 魔法物品的速度加值（自訂物品的奇物）照變身時的選擇（getMagicEffects：那一格選穿戴才算）。
+    const bonus = effectBonus + (getMagicEffects()?.speed || 0) + extra;
     const speeds = new Map(Object.entries(beast.speeds).map(([label, feet]) => [label, feet + bonus]));
     // 野獸的速度名稱（bestiary.js 的 getTabletopView()）：步行、游泳、攀爬、飛行、挖掘。
     const label = mode => ({ walk: "步行", swim: "游泳", climb: "攀爬", fly: "飛行" })[mode];
