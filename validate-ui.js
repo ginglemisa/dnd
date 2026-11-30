@@ -10061,29 +10061,34 @@ async function verifyUserItemCharges(browser, url) {
       "a removed row's number is not reused");
 
     // 物品欄的剩餘次數：上限改小時超過的變滿、拿掉次數池時清掉；找不到作品時原樣保留；刪除作品時一般物品不帶次數。
+    // 內容庫一變（不重新載入）存檔的剩餘次數就整理好（6c 審查：原本要等下一次載入，最多改回去時會跳回舊值）。
     const item = await page.evaluate(() => UserContent.getItems()[0]);
     const lifecycle = await page.evaluate((item) => {
       const reload = () => applyStateObject(collectStateObject());
       const charges = () => Inventory.getState().items.map(entry => entry.charges || null);
+      const saved = () => collectStateObject().__inventory.items.map(entry => entry.charges || null);
+      const left = uid => Inventory.getCharges(Inventory.getEntry(uid))[0]?.left ?? null;
       applyStateObject({ class: "wizard", level: "5", __inventory: { version: 1, items: [
         { uid: "rod1", quantity: 1, magic: { id: item.id }, charges: { charges: 1 } },
         { uid: "rod2", quantity: 1, magic: { id: item.id }, charges: { charges: 4 } }
       ] } });
       const before = charges();
       UserContent.replaceLibrary({ version: 1, feats: [], items: [{ ...item, pool: { ...item.pool, max: 3 } }] });
-      reload();
-      const lowered = [charges(), Inventory.getCharges(Inventory.getEntry("rod2"))[0].left];
+      const lowered = [saved(), left("rod2")];
+      UserContent.replaceLibrary({ version: 1, feats: [], items: [item] });
+      const raised = [saved(), left("rod2")];
       UserContent.replaceLibrary({ version: 1, feats: [] });
+      const missingLive = saved();
       applyStateObject({ class: "wizard", level: "5", __inventory: { version: 1, items: [{ uid: "rod1", quantity: 1, magic: { id: item.id }, charges: { charges: 1 } }] } });
       reload();
       const missing = charges();
       const { pool, spells, ...withoutPool } = item;
       UserContent.replaceLibrary({ version: 1, feats: [], items: [withoutPool] });
-      reload();
-      return { before, lowered, missing, removed: charges() };
+      return { before, lowered, raised, missingLive, missing, removed: saved() };
     }, item);
-    assert.deepEqual(lifecycle, { before: [{ charges: 1 }, { charges: 4 }], lowered: [[{ charges: 1 }, null], 3], missing: [{ charges: 1 }], removed: [null] },
-      "lowering the maximum fills the pools above it, a missing work keeps the charges, removing the pool clears them");
+    assert.deepEqual(lifecycle, { before: [{ charges: 1 }, { charges: 4 }], lowered: [[{ charges: 1 }, null], 3], raised: [[{ charges: 1 }, null], 5],
+      missingLive: [{ charges: 1 }, null], missing: [{ charges: 1 }], removed: [null] },
+    "without a reload, lowering the maximum fills the pools above it (raising it again keeps them full), a missing work keeps the charges, removing the pool clears them");
     await page.evaluate((item) => {
       UserContent.replaceLibrary({ version: 1, feats: [], items: [item] });
       applyStateObject({ class: "wizard", level: "5", __inventory: { version: 1, items: [{ uid: "rod1", quantity: 1, magic: { id: item.id }, charges: { charges: 1 } }] } });
@@ -10134,6 +10139,17 @@ async function verifyUserItemCharges(browser, url) {
     } finally {
       await shared.close();
     }
+    // 在總覽改最多次數並儲存：不重新載入，目前角色與 autosave 的剩餘次數馬上整理（剩 2、最多改成 2 → 滿的，不記）。
+    await page.evaluate(id => { UserContent.openItemEditor(id); }, pooled.id);
+    await editor.waitFor();
+    await editor.locator(".user-item-cast").first().getByRole("checkbox").uncheck();
+    await editor.locator("#user-item-pool-max").fill("2");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    await page.waitForFunction(() => !JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY) || "{}").__inventory?.items?.[0]?.charges, null, { timeout: 5000 });
+    assert.deepEqual(await page.evaluate(() => [Inventory.getEntry("star").charges, collectStateObject().__inventory.items[0].charges,
+      JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY)).__inventory.items[0].charges]), [undefined, undefined, undefined],
+    "saving a lower maximum in the editor tidies the current character's charges and the autosave at once");
     await page.evaluate(() => { UserContent.replaceLibrary({ version: 1, feats: [] }); applyStateObject({ class: "fighter", level: "1", __inventory: { version: 1, items: [] } }); });
   } finally {
     await page.close();

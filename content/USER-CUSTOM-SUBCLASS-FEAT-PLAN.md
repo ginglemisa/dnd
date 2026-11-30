@@ -1761,7 +1761,7 @@ mockup 在共用筆記資料夾的 `step-6c-mockup.md`（第二版）。第 3 �
 - 存法（`user-content.js` 的 `normalizeItem()`，不加內容庫版本）：`pool: { label, max, recover?, amount? }`、`spells: [{ n, spell, cost, maxCost?, level?, saveDc?, attackBonus? }]`、`uses: [{ n, name, type, cost, maxCost?, text }]`、`actionSeq`（兩種列共用的編號只增不減，列都刪光也保留）。形狀不對整份拒絕；物件裡不認得的欄位原樣保存。6a～7c 的作品沒有這些欄位，行為不變。
 - `toItemRule()` 轉成 `pools: [{ id: "charges", … }]` 與 `actions`（施法 `s<n>`：`pool`／`cost`（多花時是 `[cost, maxCost]`）、`level`、`stats: "yours"` 或 `saveDc`＋`attackBonus`；用法 `u<n>`：`name`、`type`、`text`、`pool`／`cost`）。跑團的施法 key `magic-item:<作品 ID>:s<n>`、用法的隱藏偏好 key `official:<頁>:magic-item-<作品 ID>-u<n>`。
 - 跑團用法按鈕的物品名稱原本讀目錄名稱（自訂物品會寫成「名稱(自訂)」），改用 `MagicItemCatalog.getShownName()`。
-- 剩餘次數的整理沿用 `inventory.js` 的 `repairCharges()`（作品掛上之後載入、匯入、分享時整理；找不到作品時不動）。
+- 剩餘次數的整理沿用 `inventory.js` 的 `repairCharges()`：載入、匯入、分享時整理；內容庫一變（本頁儲存、刪除、其他分頁改了內容庫）也馬上整理並寫進存檔（`afterUserItemsChange()` 呼叫的 `Inventory.repairUserItems()`，6c 審查：原本要等下一次載入，最多改回去時會跳回舊值）；找不到作品時不動。
 
 ### 22.7 其他
 
