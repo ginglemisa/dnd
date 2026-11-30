@@ -7058,7 +7058,9 @@ async function verifyInventoryPersistence(browser, url) {
       await sharedRing.waitFor();
       assert.equal(await sharedRing.getByRole("button", { name: /同調/u }).count(), 0, "share mode cannot toggle attunement");
       assert.equal(await sharedRing.getByRole("button", { name: /穿上|卸下/u }).count(), 0, "share mode cannot wear or take off rings");
-      assert.match(await sharedRing.locator(".inventory-item-actions").innerText(), /穿戴中、同調中/u, "share mode shows the worn state");
+      // 第 6c 步：穿戴中、同調中只寫在「持有」旁的標記，不另寫一行。
+      assert.deepEqual(await sharedRing.evaluate(dialog => [dialog.querySelector(".inventory-tag__badge")?.hidden, dialog.querySelector(".inventory-attuned-badge")?.hidden,
+        /穿戴中|同調中。/u.test(dialog.querySelector(".inventory-item-actions")?.innerText || "")]), [false, false, false], "share mode shows the worn state as the badges");
     } finally { await equippedShared.close(); }
     // 第 8 步：裝備中的彈藥（ammo）存在那一筆上，留在箭袋裡也一樣；autosave、JSON、分享都還原，加值跟著長弓。分享模式只顯示狀態、不能換。
     // 用完的彈藥保留 ×0（唯一可以數量 0 的物品），也一起還原。
@@ -9953,6 +9955,86 @@ async function verifyUserArmorShownName(browser, url) {
 }
 
 // 分享頁：只帶物品欄用到的自訂物品，名稱寫「名稱(自創)」，物品詳情的說明是純文字、沒有編輯連結。
+// 第 6c 步：分享頁的物品視窗只看不改（使用者 11-30 定）：沒有刪除、數量、拆分、位置、裝備按鈕與一般物品的輸入框；
+// 「持有」標記行下面一行「數量 2・位置：身上」，裝備中、穿戴中只寫數量；沒有單獨一行的「同調中。」；底部一顆一般樣式的「關閉」。
+// 次數 −／＋ 照舊能按（只在頁面記憶體）。
+async function verifyShareItemDialog(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.Inventory && window.InventoryUI);
+    const hash = await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "5", str: "16", mainHand: "長劍", offHand: "", armor: "", __inventory: { version: 1, items: [
+        { uid: "sword", itemId: "長劍", quantity: 1 },
+        { uid: "rope", itemId: "繩索", quantity: 2 },
+        { uid: "pack", itemId: "背包", quantity: 1 },
+        { uid: "torch", itemId: "火把", quantity: 3, in: "pack" },
+        { uid: "ring", quantity: 1, magic: { id: "ring-of-protection" }, attuned: true, worn: true },
+        { uid: "wand", quantity: 1, magic: { id: "wand-of-magic-missiles" }, charges: { charges: 3 } },
+        { uid: "note", name: "祖傳懷錶<img src=x onerror=\"window.__noteXss=1\">", weight: 0.5, quantity: 1, desc: "爺爺留下的<img src=x onerror=\"window.__noteXss=1\">懷錶。" }
+      ] } });
+      return encodeStateToHash(collectShareState());
+    });
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => window.SHARE_MODE === true && window.InventoryUI);
+    const dialog = page.locator('.app-dialog[data-variant="inventory-item"]');
+    const inspect = async (uid) => {
+      await page.evaluate(id => InventoryUI.openItemDialog(id), uid);
+      await dialog.waitFor();
+      const result = await dialog.evaluate((element) => {
+        const holding = element.querySelector(".inventory-holding");
+        const amount = holding.querySelector(".inventory-holding__amount");
+        return {
+          amount: amount?.textContent || "",
+          amountAfterMeta: amount?.previousElementSibling?.classList.contains("inventory-item-meta") || false,
+          footer: [...element.querySelectorAll(".app-dialog__actions button")].map(button => [button.textContent, button.className.includes("--secondary")]),
+          editable: holding.querySelectorAll("input:not([type=hidden]), select, textarea").length - holding.querySelectorAll("[data-magic-pool] input").length,
+          buttons: [...holding.querySelectorAll("button")].map(button => button.textContent).filter(text => !["−", "＋"].includes(text) && !/恢復/u.test(text)),
+          statusLine: /穿戴中、|同調中。|穿戴中。/u.test(element.querySelector(".inventory-item-actions")?.innerText || "")
+        };
+      });
+      return result;
+    };
+    const close = async () => {
+      await dialog.getByRole("button", { name: "關閉", exact: true }).last().click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    const rope = await inspect("rope");
+    assert.deepEqual(rope, { amount: "數量 2・位置：身上", amountAfterMeta: true, footer: [["關閉", true]], editable: 0, buttons: [], statusLine: false },
+      "share mode: the rope shows its amount and place as text under the badges, and only a plain 關閉 button");
+    await close();
+    assert.equal((await inspect("torch")).amount, "數量 3・位置：背包", "share mode writes the container as the place");
+    await close();
+    assert.deepEqual(await inspect("sword"), { amount: "數量 1", amountAfterMeta: true, footer: [["關閉", true]], editable: 0, buttons: [], statusLine: false },
+      "share mode: an equipped weapon shows only its amount and cannot be swapped or unequipped");
+    await close();
+    assert.deepEqual(await inspect("ring"), { amount: "數量 1", amountAfterMeta: true, footer: [["關閉", true]], editable: 0, buttons: [], statusLine: false },
+      "share mode: a worn, attuned ring has no separate 同調中 line and no place");
+    await close();
+    const note = await inspect("note");
+    assert.deepEqual([note.editable, note.footer, await dialog.locator(".inventory-holding__desc").textContent(), await page.evaluate(() => [window.__noteXss, document.querySelectorAll(".app-dialog img").length])],
+      [0, [["關閉", true]], "爺爺留下的<img src=x onerror=\"window.__noteXss=1\">懷錶。", [undefined, 0]], "share mode: a custom note shows its description as plain text without inputs");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(100);
+    assert.deepEqual(await dialog.evaluate((element) => {
+      const actions = element.querySelector(".app-dialog__actions").getBoundingClientRect();
+      const button = element.querySelector(".app-dialog__actions button").getBoundingClientRect();
+      return [Math.abs(actions.width - button.width) < 40, document.documentElement.scrollWidth <= window.innerWidth];
+    }), [true, true], "at 375px the 關閉 button fills the row and the dialog does not overflow");
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await close();
+    // 次數照舊能調（只在頁面記憶體，和法術位一樣）。
+    await inspect("wand");
+    await dialog.locator('[data-magic-pool="charges"]').getByRole("button", { name: /減少/u }).click();
+    assert.deepEqual(await page.evaluate(() => Inventory.getEntry("wand").charges), { charges: 2 }, "share mode still adjusts the charges in page memory");
+    await close();
+    assert.deepEqual(await page.evaluate(() => Inventory.entries().map(entry => entry.uid)), ["sword", "rope", "pack", "torch", "ring", "wand", "note"], "nothing was removed on the share page");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyUserItemsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -9993,7 +10075,8 @@ async function verifyUserItemsShare(browser, url) {
       return [Math.ceil(surface.getBoundingClientRect().right) <= window.innerWidth, text.scrollWidth <= text.clientWidth + 1, document.documentElement.scrollWidth <= window.innerWidth];
     }), [true, true, true], "at 375px the item detail wraps a long unbroken word instead of overflowing");
     await page.setViewportSize({ width: 1100, height: 900 });
-    await detail.getByRole("button", { name: "取消", exact: true }).click();
+    // 分享頁的物品視窗只有「關閉」（第 6c 步）。
+    await detail.getByRole("button", { name: "關閉", exact: true }).last().click();
     await page.addScriptTag({ url: "/pdf-field-map.js" });
     assert.deepEqual(await page.evaluate(() => buildPdfFieldPayload(collectStateObject()).equipment1), "夜梟護符", "the share page's PDF prints only the item name");
   } finally {
@@ -14057,7 +14140,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyUserArmorShownName(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }
