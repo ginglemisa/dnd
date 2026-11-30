@@ -37,14 +37,18 @@ function loadTipTables() {
 }
 
 // 怪物資料庫（content/srd/bestiary）的清單列：建置載入資料庫後以 useBestiaryContent 指定，不讀舊的產生檔；
-// 建置以外的呼叫（例如回歸測試直接產生職業頁）沒有指定時，自行讀取內容檔。
+// 建置以外的呼叫（例如回歸測試直接產生職業頁）沒有指定時，自行讀取內容檔、只算清單列（完整檢查要先有法術目錄，在建置裡做）。
 let bestiaryRows = null;
 function useBestiaryContent(bestiary) {
   bestiaryRows = bestiary.rows;
   tipTables = null;
 }
 function loadBestiaryRows() {
-  if (!bestiaryRows) useBestiaryContent(require("../bestiary/load").loadBestiary());
+  if (!bestiaryRows) {
+    const { indexRow, sortRows, BESTIARY_DIR } = require("../bestiary/load");
+    const { readYamlFile, listYaml } = require("./yaml");
+    useBestiaryContent({ rows: sortRows(listYaml(BESTIARY_DIR).filter(file => path.basename(file) !== "_shared.yaml").map(file => indexRow(readYamlFile(file)))) });
+  }
   return bestiaryRows;
 }
 
