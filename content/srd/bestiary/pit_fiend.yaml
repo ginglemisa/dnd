@@ -37,7 +37,7 @@ traits:
       onFail: [ { condition: frightened, until: 它的下個回合開始 } ]
       successText: 目標在24小時內免疫這個深獄魔的靈氣
   - id: legendary-resistance
-    name: 傳說抗性
+    name: 傳奇抗性
     uses: { perDay: 4 }
     std: legendary-resistance
   - id: magic-resistance

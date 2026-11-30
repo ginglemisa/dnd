@@ -4639,7 +4639,7 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
       example: await scope.locator(".user-name-tips:not([hidden]) .user-name-tips__example").textContent(),
       groups: await scope.locator(".user-name-tips:not([hidden]) .user-name-tips__group-title").allTextContents()
     });
-    const expectedTips = { lead: "點一下插入，跑團時會變成灰色的數字。", example: "例：{感知}d8 → 3d8", groups: ["屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC"] };
+    const expectedTips = { lead: "點一下插入，跑團時會變成灰色的數字。", example: "例：{感知}d8 → 3d8", groups: ["屬性調整值", "屬性值", "熟練／等級／法術", "屬性 DC", "生物名稱"] };
     await page.evaluate(id => { TabletopCustomSpells.openEditor(id); }, spellId);
     const spellEditor = page.locator('.app-dialog[data-variant="action-editor"]');
     await spellEditor.waitFor();

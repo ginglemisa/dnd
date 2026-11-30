@@ -100,7 +100,7 @@ function creatureYaml(creature) {
     }
   });
   let text = doc.toString({ lineWidth: 0, flowCollectionPadding: true });
-  // 區塊之間空一行（特性、動作、附贈、反應、傳說動作）。
+  // 區塊之間空一行（特性、動作、附贈、反應、傳奇動作）。
   text = text.replace(/\n(traits|actions|bonusActions|reactions|legendary):/g, "\n\n$1:");
   return SCHEMA_LINE + text;
 }

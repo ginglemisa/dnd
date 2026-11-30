@@ -29,7 +29,7 @@ traits:
     name: 崇高重生
     std: exalted-restoration
   - id: legendary-resistance
-    name: 傳說抗性
+    name: 傳奇抗性
     uses: { perDay: 4 }
     std: legendary-resistance
   - id: magic-resistance

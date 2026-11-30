@@ -16,7 +16,7 @@ const TEXT_KEYS = new Set(["name", "self", "text", "until", "trigger", "response
 
 const crNumber = cr => String(cr).includes("/") ? String(cr).split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
 
-// 一隻的所有條目（依資料卡順序：特性、動作、附贈、反應、傳說動作），附上所在區塊。
+// 一隻的所有條目（依資料卡順序：特性、動作、附贈、反應、傳奇動作），附上所在區塊。
 function creatureEntries(creature) {
   return [
     ...ENTRY_SECTIONS.flatMap(section => (creature[section] || []).map(entry => ({ section, entry }))),
@@ -85,7 +85,7 @@ function checkCreature(creature, where, context, errors) {
   (creature.speed.forms || []).flatMap(item => item.forms).filter(form => !forms.has(form)).forEach(form => errors.push(`${where}：speed.forms 的形態「${form}」不在 forms`));
   if (creature.speed.forms?.length && !creature.forms) errors.push(`${where}：speed.forms 需要頂層 forms`);
 
-  // 條目：ID 不重複；有攻擊檢定的依序 attack-0、attack-1…（特性、動作、附贈、反應、傳說動作的順序），其他不用 attack- 開頭；多重攻擊是 multi。
+  // 條目：ID 不重複；有攻擊檢定的依序 attack-0、attack-1…（特性、動作、附贈、反應、傳奇動作的順序），其他不用 attack- 開頭；多重攻擊是 multi。
   const entries = creatureEntries(creature);
   const ids = entries.map(({ entry }) => entry.id);
   ids.filter((id, index) => ids.indexOf(id) !== index).forEach(id => errors.push(`${where}：條目 ID「${id}」重複`));

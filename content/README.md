@@ -854,6 +854,8 @@ actions:
 - `traits`、`actions`、`bonusActions`、`reactions`、`legendary`（`{ uses, lair, actions }`，開頭說明由程式產生）。
 - `lair`：**預留給自訂生物**（巢穴描述 `text`、巢穴動作 `actions`、區域效應 `effects`，都是中文段落）。SRD 5.2.1 沒有這些內容，`source: srd` 的檔案寫了就建置失敗。
 
+玩家在網站上寫的自訂生物（5c）不在內容檔：存在裝置上的自訂內容庫，用同一個格式（少數差別見 BEHAVIOR.md「自訂生物」與 `user-content.js` 的 `normalizeCreature()`），經同一支 `bestiary.js` 畫資料卡。
+
 ### 條目
 
 共通：`id`、`name`、`uses`（`{ recharge: 5 }`、`{ perDay: 3, each: true, lair: 4 }`、`{ rest: short }`）、`forms`、`requires`（「需要魔法繩」，和次數一起寫在名稱後的括號）、`oncePerTurn`、`lead`（機制句前面的中文）、`text`（接在產生的句子後面）。
@@ -867,7 +869,7 @@ actions:
 | `std`＋`params` | 共用句 |
 | `trigger`、`response`（回應是豁免時寫 `save`） | 「_觸發：_ ……_回應：_ ……」 |
 
-條目 ID：有攻擊檢定的依序 `attack-0`、`attack-1`…（特性、動作、附贈、反應、傳說動作的順序），多重攻擊 `multi`，其他用英文名 kebab；和現有 91 隻同 id 的沿用舊檔的條目 ID。
+條目 ID：有攻擊檢定的依序 `attack-0`、`attack-1`…（特性、動作、附贈、反應、傳奇動作的順序），多重攻擊 `multi`，其他用英文名 kebab；和現有 91 隻同 id 的沿用舊檔的條目 ID。
 
 ### 中文句的代入記號
 

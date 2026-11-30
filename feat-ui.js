@@ -1077,8 +1077,11 @@ function updateFeatDesc(selectId, descId) {
     }
     setCharacterHtml(content, html);
     if (controls.parentNode !== el) el.appendChild(controls);
+    window.BestiaryViewer?.linkCreatureNames?.(content);
   } else {
     setCharacterHtml(el, html);
+    // 自訂專長說明的 {生物名稱}（5c）。
+    window.BestiaryViewer?.linkCreatureNames?.(el);
   }
   syncFeatRowDisclosure(row || select.closest("#feats-area .form-row"));
   // 異獸之友的夥伴區塊（方框重畫時可能被拿掉）。
@@ -1770,8 +1773,8 @@ function getUserFeatChoiceIssues() {
 }
 
 // ── 異獸之友（5b，規劃 21.27 第 14～22 項）：專長列的「異獸夥伴」區塊與挑選視窗 ──
-// 夥伴存在 #beastCompanion（隱藏欄位，autosave／JSON／分享照一般欄位，分享只在有這個專長時帶）：值是通用的生物 ID，現在是怪物資料庫的 SRD slug，
-// 程式不寫死只能是 SRD 怪物（之後的自訂生物可以直接放作品 ID）。資料找不到這個 ID、等級降低超過 CR 上限、不再符合條件時保留原值並標示，不自動清掉。
+// 夥伴存在 #beastCompanion（隱藏欄位，autosave／JSON／分享照一般欄位，分享只在有這個專長時帶）：值是通用的生物 ID，怪物資料庫的 SRD slug
+// 或自訂生物的作品 ID（user-creature-…，5c；分享時一起帶那隻）。資料找不到這個 ID、等級降低超過 CR 上限、不再符合條件時保留原值並標示，不自動清掉。
 // 條件照定稿專長：智力 ≤4、不是邪惡、不是集群、CR 依角色等級（4–8 級 1/4、9–12 級 1/2、13 級起 1）；「不是召喚物」由 DM 判斷。
 const BEAST_FRIEND_FEAT_ID = "異獸之友";
 const BEAST_COMPANION_FIELD = "beastCompanion";
@@ -1926,7 +1929,7 @@ function renderBeastCompanionBlock(row) {
 
 // 提示文字（區塊的黃色提示與缺項提醒共用）；沒有問題時空字串。
 function getBeastCompanionWarning(state) {
-  if (state.missing) return "這隻夥伴的資料不在網站的怪物資料裡（可能是之後才有的自訂生物），已保留選擇；要改的話按「換一隻」或「解除」。";
+  if (state.missing) return "找不到這隻夥伴的資料（可能是這台裝置沒有的自訂生物，或已經刪除），已保留選擇；要改的話按「換一隻」或「解除」。";
   if (state.unfit) return `${state.row.name}不符合夥伴的條件（智力 4 以下、不是邪惡、不是集群）。照專長規則羈絆已結束：請改選，或和 DM 確認。`;
   if (state.over) {
     const level = beastCompanionLevelFor(state.row.cr);

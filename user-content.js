@@ -4,7 +4,8 @@
  * - 作品存在裝置上的內容庫（LocalStorage 的 dnd.userContentLibrary.v1，一律經 window.dndStorage），不跟著角色資料；
  *   角色資料只記選了哪個（專長選單的 user-feat-…；法術選擇裡的 custom-spell-…）。內容庫不進 autosave；JSON 匯出帶整個內容庫（__userContent），
  *   分享只帶角色用到的作品（getShareState）。快速創角不動內容庫；網站沒有多角色系統，換角色就是匯入 JSON，整個換成檔案裡的內容庫。
- * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds, classOptions }：頂層種類一次定好（目前實作 feats、subclasses、spells、classOptions），還沒實作的種類原樣保存、不使用；
+ * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds, classOptions, creatures }：頂層種類一次定好（creatures 是 5c 加上的，舊版頁面當成不認得的種類原樣保存；
+ *   目前實作 feats、subclasses、races、spells、classOptions、creatures），還沒實作的種類原樣保存、不使用；
  *   頂層不認得的種類（之後的版本新增的）也原樣保存。舊版本先經 LIBRARY_MIGRATIONS 轉換再驗證。
  *   version 比程式認得的新、或驗證不過時「讀不懂就不寫」：不寫入、不重掛，各編輯視窗停用，提示重新整理頁面。
  * - 選單「系統」區的「自訂內容」總覽（openLibraryOverview）是所有自訂內容的唯一入口：各類的新增、編輯，以及「從 JSON 檔加入」。
@@ -27,10 +28,10 @@
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({});
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
-  // 內容庫的頂層種類（一次定好）：目前 feats、subclasses、spells、classOptions 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
-  // classOptions 是自訂職業選項（魔能祈喚、超魔法，4d）。
-  const KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds", "classOptions"]);
-  const KIND_LABELS = Object.freeze({ feats: "專長", subclasses: "子職", races: "種族", spells: "法術", items: "物品", backgrounds: "背景", classOptions: "職業選項" });
+  // 內容庫的頂層種類（一次定好）：目前 feats、subclasses、races、spells、classOptions、creatures 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
+  // classOptions 是自訂職業選項（魔能祈喚、超魔法，4d）；creatures 是自訂生物（5c，不加 version：1b 起的頁面把它當成不認得的種類原樣保存）。
+  const KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds", "classOptions", "creatures"]);
+  const KIND_LABELS = Object.freeze({ feats: "專長", subclasses: "子職", races: "種族", spells: "法術", items: "物品", backgrounds: "背景", classOptions: "職業選項", creatures: "生物" });
   // 上限（2026-11-24 使用者定案；2026-11-25 改成內容庫層級）：名稱同時是效果名稱與跑團按鈕名稱的上限；文字上限只算說明文字（不含名稱）。
   const LIMITS = Object.freeze({
     feats: 30,
@@ -2111,6 +2112,18 @@
       else if (kind === "races") library.races = races;
       else if (kind === "spells") library.spells = spells;
       else if (kind === "classOptions") library.classOptions = classOptions;
+      else if (kind === "creatures") {
+        // 自訂生物（5c）：同名只在編輯視窗擋。
+        const list = source.creatures === undefined ? [] : source.creatures;
+        if (!Array.isArray(list) || list.length > CREATURE_LIMITS.creatures) return invalid;
+        const creatures = [];
+        for (const item of list) {
+          const creature = normalizeCreature(item, { left: EXTRA_LIMIT });
+          if (!creature || creatures.some(other => other.id === creature.id)) return invalid;
+          creatures.push(creature);
+        }
+        library.creatures = creatures;
+      }
       else {
         const list = normalizeRawKind(kind, source[kind] === undefined ? [] : source[kind]);
         if (!list) return invalid;
@@ -2417,6 +2430,8 @@
   }
 
   function attach() {
+    // 自訂生物（5c）：整份換上（怪物資料、{生物名稱}、異獸夥伴都經 BestiaryCatalog 讀）；排在最前面，之後畫的說明才認得名稱。
+    globalScope.BestiaryCatalog?.setUserCreatures?.((state.creatures || []).map(toCreatureCard));
     // 自創法術：整份換上（列清單、選法術、跑團與 PDF 都經法術目錄讀）。
     globalScope.SpellCatalog?.setUserSpells?.((state.spells || []).map(toCatalogSpell));
     const { rules, text } = featStores();
@@ -2458,7 +2473,7 @@
   const itemName = (kind, item) => kind === "spells" && typeof item?.nameZh === "string" && item.nameZh ? item.nameZh
     : typeof item?.name === "string" && item.name ? item.name : itemId(kind, item) || kindLabel(kind);
   // 這一版有正式實作（驗證、合併、總覽可編輯）的種類；其他種類原樣保存。
-  const IMPLEMENTED_KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "classOptions"]);
+  const IMPLEMENTED_KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "classOptions", "creatures"]);
 
   const STATUS_TEXT = Object.freeze({
     newer: Object.freeze({ title: "自訂內容是較新版本的網站存的", toast: "自訂內容是較新版本的網站存的，請重新整理頁面。" }),
@@ -2709,6 +2724,35 @@
     addedOptions.forEach(option => {
       if (option.prereq?.invocation && movedOptionIds.has(option.prereq.invocation)) option.prereq.invocation = movedOptionIds.get(option.prereq.invocation);
     });
+    // 自訂生物（5c）：同子職；名稱和怪物資料、其他自訂生物或數值填空的名稱相同時加編號。改了名稱的，檔案裡作品說明寫的 {原名} 會指到本機原本那一隻（結果視窗提醒）。
+    next.creatures = next.creatures || [];
+    const creatureIds = new Set(next.creatures.map(creature => creature.id));
+    for (const creature of source.creatures || []) {
+      const existing = next.creatures.find(item => item.id === creature.id);
+      if (existing && (stableJson(existing) === stableJson(creature) || next.creatures.some(item => sameWorkExceptCopy(item, creature)))) {
+        report.skipped += 1;
+        continue;
+      }
+      const copy = copyState(creature);
+      if (existing) copy.id = createCreatureId(creatureIds);
+      if (creatureNameProblem(copy.name, copy.id, next)) {
+        const taken = new Set(next.creatures.map(item => item.name));
+        let candidate = copy.name;
+        for (let attempt = 0; attempt < 50 && candidate && creatureNameProblem(candidate, copy.id, next); attempt += 1) {
+          candidate = numberedName(candidate, taken);
+          if (candidate) taken.add(candidate);
+        }
+        copy.name = candidate && !creatureNameProblem(candidate, copy.id, next) ? candidate : null;
+      }
+      if (!copy.name) return { fail: { reason: "invalid" } };
+      creatureIds.add(copy.id);
+      next.creatures.push(copy);
+      report.added.push({ kind: "creatures", id: copy.id, name: copy.name });
+      if (copy.id !== creature.id || copy.name !== creature.name) report.renamed.push({ kind: "creatures", id: copy.id, sourceId: creature.id, from: creature.name, to: copy.name });
+    }
+    if (next.creatures.length > CREATURE_LIMITS.creatures) {
+      return { fail: { reason: "limit", kind: "creatures", limit: CREATURE_LIMITS.creatures, over: next.creatures.length - CREATURE_LIMITS.creatures, current: (current.creatures || []).length } };
+    }
     for (const kind of libraryKinds(source).filter(item => !IMPLEMENTED_KINDS.includes(item))) {
       if (!Array.isArray(next[kind])) next[kind] = [];
       for (const item of source[kind]) {
@@ -2815,7 +2859,13 @@
       if (globalScope.SHARE_MODE === true || (event.key !== null && event.key !== LIBRARY_KEY)) return;
       const subclassesBefore = stableJson(state.subclasses || []);
       const racesBefore = stableJson(state.races || []);
+      const creaturesBefore = stableJson(state.creatures || []);
       if (load() !== "ok") return;
+      // 生物改了（5c）：異獸夥伴區塊、提醒與開著的怪物資料視窗（找不到的夥伴保留原值並標示）。
+      if (stableJson(state.creatures || []) !== creaturesBefore) {
+        globalScope.syncBeastCompanionBlocks?.();
+        globalScope.BestiaryViewer?.refresh?.();
+      }
       // 種族改了（5a）：選單、體型、種族頁重算（角色選的被刪掉時選單換成停用的「找不到的自訂種族」，保留原值）。
       if (stableJson(state.races || []) !== racesBefore) refreshRaceSheet();
       if (stableJson(state.subclasses || []) !== subclassesBefore) {
@@ -3016,7 +3066,7 @@
    */
   function getShareState(data) {
     const used = collectUsedIds(data, new Set([...state.feats.map(feat => feat.id), ...(state.subclasses || []).map(subclass => subclass.id), ...(state.races || []).map(race => race.id),
-      ...(state.spells || []).map(spell => spell.spellId), ...(state.classOptions || []).map(option => option.id)]));
+      ...(state.spells || []).map(spell => spell.spellId), ...(state.classOptions || []).map(option => option.id), ...(state.creatures || []).map(creature => creature.id)]));
     const feats = state.feats.filter(feat => used.has(feat.id));
     // 自訂子職：角色的子職欄（#subclass）的值。
     const subclasses = (state.subclasses || []).filter(subclass => used.has(subclass.id));
@@ -3034,9 +3084,19 @@
       .forEach(holder => (holder.spells || []).forEach(row => { if (row.spell) used.add(row.spell); }));
     classOptions.forEach(option => { if (option.spell?.id) used.add(option.spell.id); });
     const spells = (state.spells || []).filter(spell => used.has(spell.spellId));
-    return feats.length || subclasses.length || races.length || spells.length || classOptions.length
+    // 自訂生物（5c）：異獸夥伴（角色資料裡的值，上面已經算到）、帶上的作品與跑團自訂按鈕的說明寫到的 {名稱}，
+    // 再加帶上的生物文字裡寫到的其他自訂生物（連帶，最多內容庫的上限）。
+    const usedCreatures = new Set((state.creatures || []).filter(creature => used.has(creature.id)).map(creature => creature.id));
+    referencedCreatureIds([feats, subclasses, races, spells, classOptions, data?.__tabletopActionPreferences?.customActions || []]).forEach(id => usedCreatures.add(id));
+    for (let round = 0; round < CREATURE_LIMITS.creatures; round += 1) {
+      const before = usedCreatures.size;
+      referencedCreatureIds((state.creatures || []).filter(creature => usedCreatures.has(creature.id))).forEach(id => usedCreatures.add(id));
+      if (usedCreatures.size === before) break;
+    }
+    const creatures = (state.creatures || []).filter(creature => usedCreatures.has(creature.id));
+    return feats.length || subclasses.length || races.length || spells.length || classOptions.length || creatures.length
       ? copyState({ version: VERSION, feats, ...(subclasses.length ? { subclasses } : {}), ...(races.length ? { races } : {}), ...(spells.length ? { spells } : {}),
-        ...(classOptions.length ? { classOptions } : {}) }) : null;
+        ...(classOptions.length ? { classOptions } : {}), ...(creatures.length ? { creatures } : {}) }) : null;
   }
 
   // ── 跑團：讀角色卡的數值、擲骰、顯示說明 ──
@@ -3432,6 +3492,22 @@
     return `例：{熟練}d6 → ${Math.trunc(Number(values.熟練)) || 2}d6`;
   }
   // context()：自訂子職的名稱（subclassNameContext；編輯中的等級表與職業），其他作品沒有。
+  // 「生物名稱」一組（5c，21.28 第 9 項）：說明欄位（text）與自訂生物自己的文字（creature）最後一組；
+  // 「從怪物資料挑…」打開怪物資料查詢視窗的挑選模式（插入），把 {名稱} 放進游標位置。
+  function creatureNameGroup(insert) {
+    const box = element("div", "user-name-tips__group user-name-tips__group--creature");
+    box.dataset.creatureLinks = "off";
+    const pick = element("button", "user-content-add user-name-tips__pick", "從怪物資料挑…");
+    pick.type = "button";
+    pick.addEventListener("click", async () => {
+      const id = await globalScope.BestiaryViewer?.openPicker?.({ title: "插入生物名稱", trigger: pick, eligible: () => true, chooseLabel: "插入", cardChooseLabel: "插入這隻" });
+      const row = typeof id === "string" && id ? globalScope.BestiaryCatalog?.list?.().find(item => item.id === id) : null;
+      if (row) insert(row.name);
+    });
+    box.append(element("p", "user-name-tips__group-title", "生物名稱"),
+      element("p", "user-name-tips__lead", "寫怪物資料或自訂生物的名稱，例如 {狼}，會變成可點開資料卡的名稱。"), pick);
+    return box;
+  }
   function attachNameTips(field, input, { kind = "text", grantKeys = () => [], label = "", context = () => null } = {}) {
     const head = field.querySelector(".user-content-field__head");
     const labelElement = head?.querySelector("label");
@@ -3439,7 +3515,7 @@
     const button = element("button", "user-name-tip-button");
     button.type = "button";
     button.setAttribute("aria-expanded", "false");
-    button.setAttribute("aria-label", `${label || labelElement.textContent}可以用的名稱`);
+    button.setAttribute("aria-label", `${label || labelElement.textContent}${kind === "creature" ? "可以寫的生物名稱" : "可以用的名稱"}`);
     const icon = element("span", "info-icon", "i");
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
@@ -3468,6 +3544,10 @@
       return chip;
     };
     const render = () => {
+      if (kind === "creature") {
+        panel.replaceChildren(creatureNameGroup(insert));
+        return;
+      }
       const extra = (() => { try { return context(); } catch { return null; } })();
       const values = (() => { try { return getUserTextValues(extra); } catch { return {}; } })();
       panel.replaceChildren(element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
@@ -3481,6 +3561,7 @@
         box.append(element("p", "user-name-tips__group-title", group.title), list);
         panel.appendChild(box);
       });
+      if (kind === "text") panel.appendChild(creatureNameGroup(insert));
     };
     const onOutside = event => {
       if (!panel.contains(event.target) && !button.contains(event.target)) handle.close();
@@ -5827,6 +5908,8 @@
   function decorateSubclassFeatures(container) {
     if (!container || typeof document === "undefined") return;
     container.querySelectorAll("section[data-user-feature]").forEach(renderSubclassFeatureSection);
+    // 說明裡的 {生物名稱}（5c）。
+    container.querySelectorAll("section[data-user-feature]").forEach(section => globalScope.BestiaryViewer?.linkCreatureNames?.(section));
     container.querySelectorAll(".user-subclass-missing-section").forEach(item => item.remove());
     const select = document.getElementById("subclass");
     const classId = document.getElementById("class")?.value || "";
@@ -7867,6 +7950,7 @@
   function decorateRaceFeatures(container) {
     if (!container || typeof document === "undefined") return;
     container.querySelectorAll("section[data-user-feature]").forEach(renderSubclassFeatureSection);
+    container.querySelectorAll("section[data-user-feature]").forEach(section => globalScope.BestiaryViewer?.linkCreatureNames?.(section));
     const value = document.getElementById("race")?.value || "";
     if (!isUserRaceId(value) || raceById(value)) return;
     container.replaceChildren(element("p", "user-subclass-missing user-race-missing", `${MISSING_RACE_TEXT}要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。`));
@@ -8808,6 +8892,7 @@
       fragment.appendChild(warning);
     }
     output.appendChild(fragment);
+    output.querySelectorAll("[data-user-class-option-card]").forEach(item => globalScope.BestiaryViewer?.linkCreatureNames?.(item));
     if (focusedId) output.querySelector(`input[data-user-class-option="${CSS.escape(focusedId)}"]`)?.focus({ preventScroll: true });
     return listState;
   }
@@ -9395,16 +9480,1945 @@
     return result;
   }
 
+  // ── 自訂生物（creatures，規劃第 19 節 5c、21.29）：沿用怪物資料庫的新格式與資料卡產生器（bestiary.js），存在內容庫 ──
+  // 作品 ID user-creature- 加 8 碼，內容庫最多 8 隻（21.25）。內容庫裡的形狀和怪物資料的 YAML 幾乎一樣，差別：
+  // - 技能存成陣列 [{ skill, bonus }]（舊版頁面原樣保存不認得的種類時，物件的鍵只收英文；SRD 的 { 察覺: 4 } 會讓舊版頁面拒絕整份內容庫）；
+  // - HP 只存骰式 { dice }（平均由骰式算）；簡稱 self 選填（預設＝名稱）；條目編號 e1、e2…（entrySeq 記最大號，只增不減）。
+  // 畫資料卡前由 toCreatureCard() 轉成怪物資料的形狀（只帶認得的欄位，user: true），經 BestiaryCatalog.setUserCreatures() 掛上：
+  // 怪物資料查詢視窗、資料卡、{生物名稱}、異獸夥伴都經 BestiaryCatalog 讀。玩家的文字一律純文字（只認 {生物名稱}，bestiary.js 的 userText）。
+  const CREATURE_LIMITS = Object.freeze({ creatures: 8, name: 8, self: 6, nameEn: 40, entryName: 12, text: 400, note: 200, target: 40, until: 30,
+    trigger: 100, response: 200, lairText: 300, lairItems: 3, lairItemText: 200, total: 3000, skills: 6, senses: 4, languages: 8, damageParts: 3,
+    multiParts: 3, multiCount: 5, entrySeq: 999, legendaryUses: 5, legendaryLair: 6 });
+  const CREATURE_SECTIONS = Object.freeze({ traits: { label: "特性", max: 6, kinds: ["common", "text"] },
+    actions: { label: "動作", max: 8, kinds: ["attack", "save", "multi", "common", "text"] },
+    bonusActions: { label: "附贈動作", max: 4, kinds: ["attack", "save", "common", "text"] },
+    reactions: { label: "反應動作", max: 4, kinds: ["trigger", "text"] },
+    legendary: { label: "傳奇動作", max: 4, kinds: ["attack", "save", "common", "text"] } });
+  const CREATURE_ENTRY_KINDS = Object.freeze({ attack: "攻擊", save: "豁免", multi: "多重攻擊", common: "常見能力", text: "文字", trigger: "觸發＋回應" });
+  const CREATURE_ID_PATTERN = /^user-creature-[a-z0-9]{8}$/u;
+  const CREATURE_ENTRY_ID_PATTERN = /^e([1-9][0-9]{0,2})$/u;
+  const CREATURE_KEYS = Object.freeze(["id", "name", "self", "nameEn", "size", "type", "alignment", "cr", "ac", "initiative", "hp", "speed", "abilities", "saves",
+    "skills", "damageResistances", "damageVulnerabilities", "damageImmunities", "conditionImmunities", "senses", "passivePerception", "languages",
+    "traits", "actions", "bonusActions", "reactions", "legendary", "lair", "entrySeq"]);
+  const CREATURE_ENTRY_KEYS = Object.freeze(["id", "name", "uses", "attack", "hit", "onHit", "save", "multiattack", "std", "params", "text", "trigger", "response"]);
+  // 每種條目可以有的欄位（其他認得的欄位出現就整份拒絕）。
+  const CREATURE_KIND_KEYS = Object.freeze({ attack: ["attack", "hit", "onHit", "text"], save: ["save", "text"], multi: ["multiattack"], common: ["std", "params"],
+    text: ["text"], trigger: ["trigger", "response"] });
+  // 常見能力（怪物資料的共用句，內容檔叫 std）：集群（集群不開）與吸血鬼弱點（後面要接清單）不能選；其他都能選，名稱由怪物資料裡用到它的條目決定。
+  const CREATURE_COMMON_EXCLUDED = Object.freeze(["swarm", "vampire-weakness"]);
+  const CREATURE_COMMON_PATTERN = /^[a-z][a-z0-9-]{0,39}$/u;
+  const CREATURE_SPEEDS = Object.freeze(["walk", "swim", "climb", "fly", "burrow"]);
+  const CREATURE_SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", "truesight"]);
+  const CREATURE_DICE_PATTERN = /^([1-9][0-9]?)d(4|6|8|10|12|20)(?:([+-])([0-9]{1,3}))?$/u;
+  const CREATURE_DEFENSES = Object.freeze({ damageResistances: "抗性", damageVulnerabilities: "易傷", damageImmunities: "傷害免疫", conditionImmunities: "狀態免疫" });
+  const MISSING_CREATURE_TEXT = "找不到的生物";
+
+  const creatureLabels = () => globalScope.BestiaryCatalog?.labels || {};
+  const bestiaryNames = () => globalScope.bestiaryLabels || { damage: {}, condition: {}, language: {} };
+  const creatureById = id => (state.creatures || []).find(creature => creature.id === id) || null;
+  const isUserCreatureId = value => typeof value === "string" && CREATURE_ID_PATTERN.test(value);
+  const creatureDiceAverage = dice => {
+    const match = CREATURE_DICE_PATTERN.exec(String(dice));
+    return match ? Math.floor(Number(match[1]) * (Number(match[2]) + 1) / 2 + (match[3] === "-" ? -1 : 1) * Number(match[4] || 0)) : NaN;
+  };
+  const isInt = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  const isCreatureFeet = (value, min = 5, max = 300) => isInt(value, min, max) && value % 5 === 0;
+
+  function cleanCreatureName(value) {
+    if (typeof value !== "string") return null;
+    const name = value.trim();
+    const base = nameBase(name).trim();
+    return name && base && base.length <= CREATURE_LIMITS.name && !CONTROL_CHARS.test(name) && !/[{}]/u.test(name) ? name : null;
+  }
+  // 純文字欄位（單行或多行）；長度 1～limit。counter：整隻的文字合計。
+  function creatureText(value, limit, counter, { multiline = false } = {}) {
+    if (typeof value !== "string") return null;
+    const text = multiline ? cleanText(value, limit) : (value.trim() && value.trim().length <= limit && !CONTROL_CHARS.test(value.trim()) ? value.trim() : null);
+    if (text === null) return null;
+    counter.used += text.length;
+    return text;
+  }
+  const keyList = (value, table, max) => Array.isArray(value) && value.length >= 1 && value.length <= max && new Set(value).size === value.length
+    && value.every(key => typeof key === "string" && Object.hasOwn(table, key)) ? [...value] : null;
+  const onlyKeys = (value, keys) => isPlainObject(value) && Object.keys(value).every(key => keys.includes(key));
+
+  function normalizeCreatureUses(value) {
+    if (!onlyKeys(value, ["recharge", "perDay", "rest"]) || Object.keys(value).length !== 1) return null;
+    if (value.recharge !== undefined) return value.recharge === 5 || value.recharge === 6 ? { recharge: value.recharge } : null;
+    if (value.perDay !== undefined) return isInt(value.perDay, 1, 3) ? { perDay: value.perDay } : null;
+    return value.rest === "short" || value.rest === "long" ? { rest: value.rest } : null;
+  }
+  function normalizeCreatureDamage(list) {
+    if (!Array.isArray(list) || list.length < 1 || list.length > CREATURE_LIMITS.damageParts) return null;
+    const result = [];
+    for (const item of list) {
+      if (!onlyKeys(item, ["dice", "type"]) || !CREATURE_DICE_PATTERN.test(item.dice) || !(creatureDiceAverage(item.dice) >= 0)
+        || !Object.hasOwn(bestiaryNames().damage, item.type)) return null;
+      result.push({ dice: item.dice, type: item.type });
+    }
+    return result;
+  }
+  function normalizeCreatureCondition(list, keys, counter) {
+    if (!Array.isArray(list) || list.length !== 1 || !onlyKeys(list[0], keys)) return null;
+    const effect = list[0];
+    if (!Object.hasOwn(bestiaryNames().condition, effect.condition)) return null;
+    const result = { condition: effect.condition };
+    if (effect.maxSize !== undefined) {
+      if (!Object.hasOwn(creatureLabels().SIZE || {}, effect.maxSize)) return null;
+      result.maxSize = effect.maxSize;
+    }
+    if (effect.escapeDc !== undefined) {
+      if (effect.condition !== "grappled" || !isInt(effect.escapeDc, 5, 30)) return null;
+      result.escapeDc = effect.escapeDc;
+    }
+    if (effect.until !== undefined) {
+      const until = creatureText(effect.until, CREATURE_LIMITS.until, counter);
+      if (until === null) return null;
+      result.until = until;
+    }
+    return [result];
+  }
+
+  // 一條條目；kinds：這一區可以用的種類；counter：文字合計。回傳 { entry, kind } 或 null。
+  function normalizeCreatureEntry(value, section, budget, counter) {
+    if (!isPlainObject(value)) return null;
+    const match = CREATURE_ENTRY_ID_PATTERN.exec(value.id);
+    if (!match) return null;
+    const extras = takeExtras(value, CREATURE_ENTRY_KEYS, budget);
+    if (!extras) return null;
+    const name = typeof value.name === "string" ? value.name.trim() : "";
+    if (!name || name.length > CREATURE_LIMITS.entryName || CONTROL_CHARS.test(name)) return null;
+    const kind = value.attack !== undefined ? "attack" : value.save !== undefined ? "save" : value.multiattack !== undefined ? "multi"
+      : value.std !== undefined ? "common" : value.trigger !== undefined || value.response !== undefined ? "trigger" : "text";
+    if (!CREATURE_SECTIONS[section].kinds.includes(kind)) return null;
+    const known = CREATURE_ENTRY_KEYS.filter(key => !["id", "name", "uses"].includes(key));
+    if (known.some(key => value[key] !== undefined && !CREATURE_KIND_KEYS[kind].includes(key))) return null;
+    const entry = { id: value.id, name };
+    if (value.uses !== undefined) {
+      if (section === "legendary") return null;
+      const uses = normalizeCreatureUses(value.uses);
+      if (!uses) return null;
+      entry.uses = uses;
+    }
+    if (kind === "attack") {
+      const attack = value.attack;
+      const table = creatureLabels().ATTACK || {};
+      if (!onlyKeys(attack, ["kind", "bonus", "reach", "range"]) || !Object.hasOwn(table, attack.kind) || !isInt(attack.bonus, -10, 30)) return null;
+      const needsReach = attack.kind !== "ranged";
+      const needsRange = attack.kind !== "melee";
+      if (needsReach !== (attack.reach !== undefined) || needsRange !== (attack.range !== undefined)) return null;
+      if (needsReach && !isCreatureFeet(attack.reach, 5, 100)) return null;
+      // 射程：一個數字（「射程60呎」）或近／遠兩個（「射程80/320呎」）。
+      if (needsRange && (!Array.isArray(attack.range) || attack.range.length < 1 || attack.range.length > 2 || !attack.range.every(feet => isCreatureFeet(feet, 5, 1000))
+        || (attack.range.length === 2 && attack.range[0] >= attack.range[1]))) return null;
+      entry.attack = { kind: attack.kind, bonus: attack.bonus, ...(needsReach ? { reach: attack.reach } : {}), ...(needsRange ? { range: [...attack.range] } : {}) };
+      if (value.hit !== undefined) {
+        const hit = normalizeCreatureDamage(value.hit);
+        if (!hit) return null;
+        entry.hit = hit;
+      }
+      if (value.onHit !== undefined) {
+        const onHit = normalizeCreatureCondition(value.onHit, ["condition", "maxSize", "escapeDc", "until"], counter);
+        if (!onHit) return null;
+        entry.onHit = onHit;
+      }
+      if (!entry.hit && !entry.onHit) return null;
+    } else if (kind === "save") {
+      const save = value.save;
+      if (!onlyKeys(save, ["ability", "dc", "targetText", "failure", "onFail", "success"]) || !Object.hasOwn(ABILITY_LABELS, save.ability) || !isInt(save.dc, 5, 30)) return null;
+      const targetText = creatureText(save.targetText, CREATURE_LIMITS.target, counter);
+      if (targetText === null || (save.failure !== undefined && save.onFail !== undefined)) return null;
+      entry.save = { ability: save.ability, dc: save.dc, targetText };
+      if (save.failure !== undefined) {
+        const failure = normalizeCreatureDamage(save.failure);
+        if (!failure) return null;
+        entry.save.failure = failure;
+      }
+      if (save.onFail !== undefined) {
+        const onFail = normalizeCreatureCondition(save.onFail, ["condition", "until"], counter);
+        if (!onFail) return null;
+        entry.save.onFail = onFail;
+      }
+      if (save.success !== undefined) {
+        if (save.success !== "half" || !entry.save.failure) return null;
+        entry.save.success = "half";
+      }
+    } else if (kind === "multi") {
+      const list = value.multiattack;
+      if (!Array.isArray(list) || list.length < 1 || list.length > CREATURE_LIMITS.multiParts) return null;
+      if (!list.every(item => onlyKeys(item, ["ref", "count"]) && CREATURE_ENTRY_ID_PATTERN.test(item.ref) && isInt(item.count, 1, CREATURE_LIMITS.multiCount))) return null;
+      if (new Set(list.map(item => item.ref)).size !== list.length) return null;
+      entry.multiattack = list.map(item => ({ ref: item.ref, count: item.count }));
+    } else if (kind === "common") {
+      if (typeof value.std !== "string" || !CREATURE_COMMON_PATTERN.test(value.std) || CREATURE_COMMON_EXCLUDED.includes(value.std)) return null;
+      entry.std = value.std;
+      if (value.params !== undefined) {
+        if (!onlyKeys(value.params, ["attack"]) || !CREATURE_ENTRY_ID_PATTERN.test(value.params.attack)) return null;
+        entry.params = { attack: value.params.attack };
+      }
+    } else if (kind === "trigger") {
+      const trigger = creatureText(value.trigger, CREATURE_LIMITS.trigger, counter);
+      const response = creatureText(value.response, CREATURE_LIMITS.response, counter, { multiline: true });
+      if (trigger === null || response === null) return null;
+      Object.assign(entry, { trigger, response });
+    }
+    if (value.text !== undefined) {
+      const text = creatureText(value.text, kind === "text" ? CREATURE_LIMITS.text : CREATURE_LIMITS.note, counter, { multiline: true });
+      if (text === null) return null;
+      entry.text = text;
+    } else if (kind === "text") return null;
+    return { entry: { ...entry, ...extras }, kind, number: Number(match[1]) };
+  }
+
+  function normalizeLairBlock(value, counter) {
+    if (!onlyKeys(value, ["list"]) || !Array.isArray(value.list) || value.list.length < 1 || value.list.length > CREATURE_LIMITS.lairItems) return null;
+    const list = [];
+    for (const item of value.list) {
+      if (!onlyKeys(item, ["name", "text"])) return null;
+      const name = typeof item.name === "string" ? item.name.trim() : "";
+      if (!name || name.length > CREATURE_LIMITS.entryName || CONTROL_CHARS.test(name)) return null;
+      const text = creatureText(item.text, CREATURE_LIMITS.lairItemText, counter, { multiline: true });
+      if (text === null) return null;
+      list.push({ name, text });
+    }
+    return { list };
+  }
+
+  /**
+   * 一隻自訂生物：整理過的複本；不合格回傳 null（內容庫整份拒絕）。名稱不擋和怪物資料、數值填空同名（編輯視窗才擋；之後網站改譯名時舊資料照樣讀得進來，
+   * 同名時 {名稱} 指到怪物資料）。不認得的欄位（任何一層）照其他作品原樣保存。
+   */
+  function normalizeCreature(value, budget = { left: EXTRA_LIMIT }) {
+    if (!isPlainObject(value) || !CREATURE_ID_PATTERN.test(value.id)) return null;
+    const extras = takeExtras(value, CREATURE_KEYS, budget);
+    if (!extras) return null;
+    const labels = creatureLabels();
+    const counter = { used: 0 };
+    const name = cleanCreatureName(value.name);
+    if (!name) return null;
+    const creature = { id: value.id, name };
+    if (value.self !== undefined) {
+      const self = typeof value.self === "string" ? value.self.trim() : "";
+      if (!self || self.length > CREATURE_LIMITS.self || CONTROL_CHARS.test(self) || /[{}]/u.test(self)) return null;
+      creature.self = self;
+    }
+    if (value.nameEn !== undefined) {
+      const nameEn = typeof value.nameEn === "string" ? value.nameEn.trim() : "";
+      if (!nameEn || nameEn.length > CREATURE_LIMITS.nameEn || CONTROL_CHARS.test(nameEn)) return null;
+      creature.nameEn = nameEn;
+    }
+    if (!Object.hasOwn(labels.SIZE || {}, value.size) || !Object.hasOwn(labels.TYPE || {}, value.type) || !Object.hasOwn(labels.ALIGNMENT || {}, value.alignment)
+      || typeof value.cr !== "string" || !Object.hasOwn(labels.XP_BY_CR || {}, value.cr)) return null;
+    Object.assign(creature, { size: value.size, type: value.type, alignment: value.alignment, cr: value.cr });
+    if (!isInt(value.ac, 1, 30) || !isInt(value.initiative, -10, 20)) return null;
+    if (!onlyKeys(value.hp, ["dice"]) || !CREATURE_DICE_PATTERN.test(value.hp.dice) || !(creatureDiceAverage(value.hp.dice) >= 1)) return null;
+    Object.assign(creature, { ac: value.ac, initiative: value.initiative, hp: { dice: value.hp.dice } });
+    const speed = value.speed;
+    if (!onlyKeys(speed, [...CREATURE_SPEEDS, "hover"]) || !isCreatureFeet(speed.walk, 0)) return null;
+    creature.speed = {};
+    for (const mode of CREATURE_SPEEDS) {
+      if (speed[mode] === undefined) continue;
+      if (mode !== "walk" && !isCreatureFeet(speed[mode])) return null;
+      creature.speed[mode] = speed[mode];
+    }
+    if (speed.hover !== undefined) {
+      if (speed.hover !== true || speed.fly === undefined) return null;
+      creature.speed.hover = true;
+    }
+    if (!onlyKeys(value.abilities, ABILITIES.map(([id]) => id)) || !ABILITIES.every(([id]) => isInt(value.abilities[id], 1, 30))) return null;
+    creature.abilities = Object.fromEntries(ABILITIES.map(([id]) => [id, value.abilities[id]]));
+    if (value.saves !== undefined) {
+      if (!onlyKeys(value.saves, ABILITIES.map(([id]) => id)) || !Object.keys(value.saves).length || !Object.values(value.saves).every(bonus => isInt(bonus, -10, 30))) return null;
+      creature.saves = Object.fromEntries(ABILITIES.filter(([id]) => value.saves[id] !== undefined).map(([id]) => [id, value.saves[id]]));
+    }
+    if (value.skills !== undefined) {
+      const skills = value.skills;
+      const known = globalScope.CharacterSkillAbilities || {};
+      if (!Array.isArray(skills) || skills.length < 1 || skills.length > CREATURE_LIMITS.skills
+        || !skills.every(item => onlyKeys(item, ["skill", "bonus"]) && Object.hasOwn(known, item.skill) && isInt(item.bonus, -10, 30))
+        || new Set(skills.map(item => item.skill)).size !== skills.length) return null;
+      creature.skills = skills.map(item => ({ skill: item.skill, bonus: item.bonus }));
+    }
+    for (const key of Object.keys(CREATURE_DEFENSES)) {
+      if (value[key] === undefined) continue;
+      const list = keyList(value[key], key === "conditionImmunities" ? bestiaryNames().condition : bestiaryNames().damage, 30);
+      if (!list) return null;
+      creature[key] = list;
+    }
+    if (value.senses !== undefined) {
+      if (!onlyKeys(value.senses, CREATURE_SENSES) || !Object.keys(value.senses).length || !Object.values(value.senses).every(feet => isCreatureFeet(feet))) return null;
+      creature.senses = Object.fromEntries(CREATURE_SENSES.filter(sense => value.senses[sense] !== undefined).map(sense => [sense, value.senses[sense]]));
+    }
+    if (!isInt(value.passivePerception, 0, 40)) return null;
+    creature.passivePerception = value.passivePerception;
+    if (value.languages !== undefined) {
+      const languages = value.languages;
+      if (!onlyKeys(languages, ["speaks", "understands", "telepathy"]) || !Object.keys(languages).length) return null;
+      creature.languages = {};
+      for (const key of ["speaks", "understands"]) {
+        if (languages[key] === undefined) continue;
+        const list = keyList(languages[key], bestiaryNames().language, CREATURE_LIMITS.languages);
+        if (!list) return null;
+        creature.languages[key] = list;
+      }
+      if (languages.telepathy !== undefined) {
+        if (!isCreatureFeet(languages.telepathy, 5, 1000)) return null;
+        creature.languages.telepathy = languages.telepathy;
+      }
+    }
+    // 條目：編號在整隻裡唯一；多重攻擊與「撲擊」這類常見能力指到的是這隻的攻擊條目（多重攻擊只能指「動作」裡的）。
+    const entryIds = new Set();
+    const attackIds = new Set();
+    const actionAttackIds = new Set();
+    const references = [];
+    let highest = 0;
+    const takeEntries = (list, section) => {
+      if (!Array.isArray(list) || list.length < 1 || list.length > CREATURE_SECTIONS[section].max) return null;
+      const result = [];
+      for (const item of list) {
+        const normalized = normalizeCreatureEntry(item, section, budget, counter);
+        if (!normalized || entryIds.has(normalized.entry.id)) return null;
+        entryIds.add(normalized.entry.id);
+        highest = Math.max(highest, normalized.number);
+        if (normalized.kind === "attack") {
+          attackIds.add(normalized.entry.id);
+          if (section === "actions") actionAttackIds.add(normalized.entry.id);
+        }
+        if (normalized.kind === "multi") normalized.entry.multiattack.forEach(part => references.push({ id: part.ref, actionsOnly: true }));
+        if (normalized.entry.params?.attack) references.push({ id: normalized.entry.params.attack, actionsOnly: false });
+        result.push(normalized.entry);
+      }
+      return result;
+    };
+    for (const section of ["traits", "actions", "bonusActions", "reactions"]) {
+      if (value[section] === undefined) continue;
+      const list = takeEntries(value[section], section);
+      if (!list) return null;
+      creature[section] = list;
+    }
+    if (value.legendary !== undefined) {
+      const legendary = value.legendary;
+      if (!onlyKeys(legendary, ["uses", "lair", "actions"]) || !isInt(legendary.uses, 1, CREATURE_LIMITS.legendaryUses)) return null;
+      if (legendary.lair !== undefined && !isInt(legendary.lair, 1, CREATURE_LIMITS.legendaryLair)) return null;
+      const actions = takeEntries(legendary.actions, "legendary");
+      if (!actions) return null;
+      creature.legendary = { uses: legendary.uses, ...(legendary.lair !== undefined ? { lair: legendary.lair } : {}), actions };
+    }
+    if (references.some(reference => !(reference.actionsOnly ? actionAttackIds : attackIds).has(reference.id))) return null;
+    if (value.lair !== undefined) {
+      const lair = value.lair;
+      if (!onlyKeys(lair, ["text", "actions", "effects"]) || !Object.keys(lair).length) return null;
+      creature.lair = {};
+      if (lair.text !== undefined) {
+        const text = creatureText(lair.text, CREATURE_LIMITS.lairText, counter, { multiline: true });
+        if (text === null) return null;
+        creature.lair.text = text;
+      }
+      for (const key of ["actions", "effects"]) {
+        if (lair[key] === undefined) continue;
+        const block = normalizeLairBlock(lair[key], counter);
+        if (!block) return null;
+        creature.lair[key] = block;
+      }
+    }
+    if (value.entrySeq !== undefined) {
+      if (!isInt(value.entrySeq, highest, CREATURE_LIMITS.entrySeq)) return null;
+      if (value.entrySeq > 0) creature.entrySeq = value.entrySeq;
+    } else if (highest > 0) creature.entrySeq = highest;
+    if (counter.used > CREATURE_LIMITS.total) return null;
+    return { ...creature, ...extras };
+  }
+
+  // 整隻的文字合計（玩家打的說明、目標、持續到、觸發、回應與巢穴文字；名稱不算）。
+  function creatureTextTotal(creature) {
+    let used = 0;
+    const add = text => { if (typeof text === "string") used += text.trim().length; };
+    const entries = [...["traits", "actions", "bonusActions", "reactions"].flatMap(section => creature[section] || []), ...(creature.legendary?.actions || [])];
+    entries.forEach(entry => {
+      add(entry.text); add(entry.trigger); add(entry.response); add(entry.save?.targetText);
+      (entry.onHit || []).forEach(effect => add(effect.until));
+      (entry.save?.onFail || []).forEach(effect => add(effect.until));
+    });
+    add(creature.lair?.text);
+    ["actions", "effects"].forEach(key => (creature.lair?.[key]?.list || []).forEach(item => add(item.text)));
+    return used;
+  }
+
+  // 內容庫的形狀 → 怪物資料（bestiary.js）的形狀：只帶認得的欄位；技能轉回 { 技能: 加值 }（照玩家排的順序）、HP 加上平均。
+  function toCreatureCard(creature) {
+    const pickEntry = entry => Object.fromEntries(CREATURE_ENTRY_KEYS.filter(key => entry[key] !== undefined).map(key => [key, copyState(entry[key])]));
+    const card = Object.fromEntries(CREATURE_KEYS.filter(key => key !== "entrySeq" && creature[key] !== undefined).map(key => [key, copyState(creature[key])]));
+    const average = creatureDiceAverage(creature.hp?.dice);
+    card.hp = { average: Number.isFinite(average) ? average : 1, dice: CREATURE_DICE_PATTERN.test(creature.hp?.dice) ? creature.hp.dice : "1d4" };
+    if (Array.isArray(creature.skills)) card.skills = Object.fromEntries(creature.skills.map(item => [item.skill, item.bonus]));
+    ["traits", "actions", "bonusActions", "reactions"].forEach(section => { if (card[section]) card[section] = creature[section].map(pickEntry); });
+    if (creature.legendary) card.legendary = { ...card.legendary, actions: creature.legendary.actions.map(pickEntry) };
+    card.self = creature.self || creature.name;
+    card.user = true;
+    return card;
+  }
+
+  // 生物的一行說明：「CR 1/2・中型野獸」。
+  function creatureMetaText(creature) {
+    const labels = creatureLabels();
+    return `CR ${creature.cr}・${labels.SIZE?.[creature.size] || creature.size}${labels.TYPE?.[creature.type] || creature.type}`;
+  }
+
+  // ── {生物名稱}（21.28 第 9 項）：說明裡寫怪物資料或自創生物的名稱，角色卡與跑團變成可點開資料卡的名稱（BestiaryViewer.linkCreatureNames）。
+  // 名稱指的是誰：怪物資料優先（BestiaryCatalog.findByName）。改名不會自動改其他作品的文字；編輯視窗列出這台裝置上寫到舊名稱的地方。
+  const CREATURE_REFERENCE_KINDS = Object.freeze({ feats: "專長", subclasses: "子職", races: "種族", spells: "法術", creatures: "生物" });
+  function stringsOf(value, out = []) {
+    if (typeof value === "string") out.push(value);
+    else if (Array.isArray(value)) value.forEach(item => stringsOf(item, out));
+    else if (value && typeof value === "object") Object.values(value).forEach(item => stringsOf(item, out));
+    return out;
+  }
+  // 寫到 {name} 的作品與跑團自訂按鈕：[「專長「霧中契約」」…]（library 預設是記憶體裡的內容庫；exceptId 略過那一隻生物自己）。
+  function creatureNameReferences(name, { exceptId = "", library = state } = {}) {
+    const token = `{${name}}`;
+    const mentions = value => stringsOf(value).some(text => text.includes(token));
+    const found = [];
+    Object.entries(CREATURE_REFERENCE_KINDS).forEach(([kind, label]) => {
+      (library[kind] || []).forEach(item => {
+        if (kind === "creatures" && item.id === exceptId) return;
+        const { id: _id, spellId: _spellId, name: _name, nameZh: _nameZh, ...rest } = item;
+        if (mentions(rest)) found.push(`${label}「${kind === "spells" ? item.nameZh : item.name}」`);
+      });
+    });
+    (library.classOptions || []).forEach(option => {
+      if (mentions([option.text, option.summary])) found.push(`${CLASS_OPTION_KINDS[option.kind]?.label || "職業選項"}「${option.name}」`);
+    });
+    let actions = [];
+    try { actions = globalScope.TabletopMode?.getTabletopActionPreferences?.()?.customActions || []; } catch (_error) { actions = []; }
+    actions.forEach(action => { if (String(action.description || "").includes(token)) found.push(`跑團自訂按鈕「${action.label}」`); });
+    return found;
+  }
+
+  // 分享：作品、跑團自訂按鈕說明裡寫到的 {名稱} 指到的自創生物（怪物資料同名時不算）。
+  function referencedCreatureIds(values) {
+    const ids = new Set();
+    const pattern = /\{([^{}\n]{1,12})\}/gu;
+    stringsOf(values).forEach(text => {
+      for (const match of text.matchAll(pattern)) {
+        const id = globalScope.BestiaryCatalog?.findByName?.(match[1]);
+        if (isUserCreatureId(id)) ids.add(id);
+      }
+    });
+    return ids;
+  }
+
+  // 名稱不能用的理由（編輯視窗與「從 JSON 檔加入」改名用）；可以用時空字串。
+  function creatureNameProblem(name, exceptId = "", library = state) {
+    if (!cleanCreatureName(name)) return /[{}]/u.test(name) ? "名稱不能有大括號。" : `名稱請填 1～${CREATURE_LIMITS.name} 字。`;
+    const srd = globalScope.BestiaryCatalog?.findByName?.(name);
+    if (srd && !isUserCreatureId(srd)) return "和怪物資料的生物同名，請換一個名稱。";
+    if ((library.creatures || []).some(item => item.id !== exceptId && item.name === name)) return "已有同名的自訂生物。";
+    if (textNameInfo(name)) return `「${name}」是說明裡會換成數字的名稱，請換一個名稱。`;
+    return "";
+  }
+
+  function createCreatureId(taken = new Set((state.creatures || []).map(creature => creature.id))) {
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      let token = "";
+      if (globalScope.crypto?.getRandomValues) {
+        const bytes = new Uint8Array(8);
+        globalScope.crypto.getRandomValues(bytes);
+        token = Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
+      } else {
+        token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/gu, "").slice(-8).padStart(8, "0");
+      }
+      const id = `user-creature-${token}`;
+      if (!taken.has(id) && !globalScope.BestiaryCatalog?.has?.(id)) return id;
+    }
+    throw new Error("無法產生自訂生物 ID");
+  }
+
+  const companionInput = () => typeof document === "undefined" ? null : document.getElementById("beastCompanion");
+  const creatureInUse = id => companionInput()?.value === id;
+
+  // 生物改了（新增、編輯、刪除、其他分頁）：專長說明（{生物名稱} 的連結）、異獸夥伴區塊與提醒、開著的怪物資料視窗。
+  function refreshCreatureViews() {
+    if (typeof document === "undefined") return;
+    refreshSheet();
+    globalScope.syncBeastCompanionBlocks?.();
+    globalScope.updateClassFeatureChoiceReminder?.();
+    globalScope.BestiaryViewer?.refresh?.();
+  }
+
+  function commitCreature(creature, { remove = false } = {}) {
+    const result = writeLibrary(current => {
+      const list = current.creatures || [];
+      const exists = list.some(item => item.id === creature.id);
+      const creatures = remove ? list.filter(item => item.id !== creature.id) : exists ? list.map(item => item.id === creature.id ? creature : item) : [...list, creature];
+      if (creatures.length > CREATURE_LIMITS.creatures) return { fail: { reason: "limit", kind: "creatures", limit: CREATURE_LIMITS.creatures, over: creatures.length - CREATURE_LIMITS.creatures } };
+      return { next: { ...current, creatures } };
+    });
+    if (result.ok) {
+      refreshCreatureViews();
+      globalScope.saveAllFields?.();
+    }
+    return result;
+  }
+
+  function creatureWriteFailureMessage(result) {
+    if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
+    if (result.reason === "limit") return `無法儲存：自訂生物最多 ${CREATURE_LIMITS.creatures} 隻（其他分頁可能剛新增了生物）。`;
+    return writeFailureMessage(result);
+  }
+
+  // 刪除確認：這個角色的使用處（異獸夥伴會清掉）、寫到它的說明（之後照原文顯示）、書籤。
+  async function confirmCreatureDelete(creature, trigger) {
+    const decision = await globalScope.AppDialog.showContent({
+      title: `刪除自訂生物「${creature.name}」`, variant: "user-creature-delete", trigger, allowNested: true,
+      renderContent(body) {
+        const wrap = element("div", "user-creature-delete");
+        wrap.dataset.creatureLinks = "off";
+        if (creatureInUse(creature.id)) wrap.appendChild(element("p", "", `這個角色的異獸夥伴是「${creature.name}」，刪除後會解除（之後可以再挑一隻）。`));
+        const references = creatureNameReferences(creature.name, { exceptId: creature.id });
+        if (references.length) {
+          wrap.appendChild(element("p", "", `這些說明寫了 {${creature.name}}，刪除後照原文顯示：`));
+          const list = element("ul", "user-library-list");
+          references.forEach(text => list.appendChild(element("li", "", text)));
+          wrap.appendChild(list);
+        }
+        wrap.appendChild(element("p", "", "怪物資料的書籤如果有它，會留著但不顯示。"));
+        wrap.appendChild(element("p", "user-content-note", "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。"));
+        body.appendChild(wrap);
+      },
+      cancelLabel: "取消", confirmLabel: "刪除生物", intent: "danger"
+    });
+    return decision === true;
+  }
+
+  // ── 自訂生物的編輯視窗：桌機左邊欄位、右邊即時預覽（固定、自己捲動，點開條目時捲到那一段）；手機上方「編輯｜預覽」切換 ──
+  const CREATURE_USES = Object.freeze([["", "不限"], ["recharge-5", "充能 5–6"], ["recharge-6", "充能 6"], ["day-1", "每天 1 次"], ["day-2", "每天 2 次"],
+    ["day-3", "每天 3 次"], ["rest-short", "短休或長休後"], ["rest-long", "長休後"]]);
+  const CREATURE_DEFAULT_KIND = Object.freeze({ traits: "text", actions: "attack", bonusActions: "text", reactions: "trigger", legendary: "text" });
+  const usesValue = uses => !uses ? "" : uses.recharge ? `recharge-${uses.recharge}` : uses.perDay ? `day-${uses.perDay}` : uses.rest ? `rest-${uses.rest}` : "";
+  const usesFromValue = value => {
+    const [kind, amount] = String(value || "").split("-");
+    return kind === "recharge" ? { recharge: Number(amount) } : kind === "day" ? { perDay: Number(amount) } : kind === "rest" ? { rest: amount } : null;
+  };
+  const creatureEntryKind = entry => entry.attack !== undefined ? "attack" : entry.save !== undefined ? "save" : entry.multiattack !== undefined ? "multi"
+    : entry.std !== undefined ? "common" : entry.trigger !== undefined || entry.response !== undefined ? "trigger" : "text";
+  const allCreatureEntries = creature => [...["traits", "actions", "bonusActions", "reactions"].flatMap(section => creature[section] || []), ...(creature.legendary?.actions || [])];
+  const abilityMod = score => Math.floor((score - 10) / 2);
+  const crNumber = cr => String(cr).includes("/") ? String(cr).split("/").reduce((a, b) => Number(a) / Number(b)) : Number(cr);
+  const signedText = value => `${value < 0 ? "−" : "+"}${Math.abs(value)}`;
+  const creatureCollator = (() => { try { return new Intl.Collator("zh-Hant-TW-u-co-stroke"); } catch (_error) { return new Intl.Collator("zh-Hant"); } })();
+
+  // 常見能力的選項：怪物資料的共用句（集群、吸血鬼弱點除外），名稱取怪物資料裡用到它的條目最常見的名稱；資料還沒載入時是空的。
+  let commonAbilityCache = null;
+  function commonAbilityOptions() {
+    const data = globalScope.bestiaryData;
+    if (!data?.shared?.sentences) return [];
+    if (commonAbilityCache) return commonAbilityCache;
+    const names = new Map();
+    Object.values(data.creatures || {}).forEach(creature => allCreatureEntries(creature).forEach(entry => {
+      if (!entry.std) return;
+      const counts = names.get(entry.std) || new Map();
+      counts.set(entry.name, (counts.get(entry.name) || 0) + 1);
+      names.set(entry.std, counts);
+    }));
+    commonAbilityCache = Object.entries(data.shared.sentences).filter(([id]) => !CREATURE_COMMON_EXCLUDED.includes(id))
+      .map(([id, sentence]) => ({ id, name: [...(names.get(id) || new Map()).entries()].sort((a, b) => b[1] - a[1])[0]?.[0] || id, attack: sentence.params?.attack === "attack" }))
+      .sort((a, b) => creatureCollator.compare(a.name, b.name));
+    return commonAbilityCache;
+  }
+  const commonAbility = id => commonAbilityOptions().find(option => option.id === id) || null;
+
+  function defaultCreatureDraft() {
+    return { name: "", size: "medium", type: "beast", alignment: "unaligned", cr: "1/4", ac: 12, initiative: 0, hp: { dice: "2d8" }, speed: { walk: 30 },
+      abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, passivePerception: 10, actions: [] };
+  }
+
+  // 從怪物資料複製（21.29 第 12 項）：開放範圍內的欄位照搬；範圍外的條目換成「文字」（用畫好的句子），範圍外的頭部欄位捨棄；notes 列出改了什麼。
+  function creatureDraftFromSrd(srd) {
+    const catalog = globalScope.BestiaryCatalog;
+    const notes = [];
+    const note = text => { if (!notes.includes(text)) notes.push(text); };
+    const plainText = html => {
+      const box = document.createElement("div");
+      box.innerHTML = html || "";
+      box.querySelector("p > strong")?.remove();
+      return box.textContent.replace(/\s+/gu, " ").trim();
+    };
+    const sizes = [].concat(srd.size);
+    if (sizes.length > 1) note(`體型只留第一種（${creatureLabels().SIZE?.[sizes[0]] || sizes[0]}）`);
+    if (srd.swarm) note("集群");
+    if (srd.tags?.length) note("類型標籤");
+    if (srd.forms) note("形態");
+    if (srd.gear?.length) note("裝備");
+    if (srd.xpLair) note("巢穴中的 XP");
+    if (srd.defenseNotes || srd.senseNotes) note("防禦與感官的備註");
+    const draft = { name: `${srd.name}（複製）`, size: sizes[0], type: srd.type, alignment: srd.alignment, cr: String(srd.cr), ac: Math.min(30, Math.max(1, srd.ac)),
+      initiative: Math.min(20, Math.max(-10, srd.initiative)), hp: { dice: srd.hp?.dice }, abilities: { ...srd.abilities }, passivePerception: Math.min(40, srd.passivePerception) };
+    if (srd.self && srd.self !== srd.name && srd.self.length <= CREATURE_LIMITS.self) draft.self = srd.self;
+    if (!CREATURE_DICE_PATTERN.test(String(draft.hp.dice))) draft.hp.dice = "1d8";
+    draft.speed = { walk: srd.speed?.walk ?? 0 };
+    CREATURE_SPEEDS.filter(mode => mode !== "walk" && srd.speed?.[mode] !== undefined).forEach(mode => { draft.speed[mode] = srd.speed[mode]; });
+    if (srd.speed?.hover && draft.speed.fly) draft.speed.hover = true;
+    if (srd.speed?.forms || srd.speed?.oneOf) note("由形態或 GM 決定的速度");
+    if (srd.saves) draft.saves = { ...srd.saves };
+    const skills = Object.entries(srd.skills || {}).filter(([skill]) => Object.hasOwn(globalScope.CharacterSkillAbilities || {}, skill)).map(([skill, bonus]) => ({ skill, bonus }));
+    if (skills.length > CREATURE_LIMITS.skills) note(`技能只留前 ${CREATURE_LIMITS.skills} 項`);
+    if (skills.length) draft.skills = skills.slice(0, CREATURE_LIMITS.skills);
+    Object.keys(CREATURE_DEFENSES).forEach(key => { if (srd[key]?.length) draft[key] = [...srd[key]]; });
+    if (srd.senses) draft.senses = Object.fromEntries(CREATURE_SENSES.filter(sense => srd.senses[sense] !== undefined).map(sense => [sense, srd.senses[sense]]));
+    const languages = srd.languages || {};
+    if (languages.all || languages.plusAny || languages.note) note("語言的「所有語言」「另外 N 種」與備註");
+    const known = bestiaryNames().language;
+    const pickLanguages = list => (list || []).filter(code => Object.hasOwn(known, code)).slice(0, CREATURE_LIMITS.languages);
+    const speaks = pickLanguages(languages.speaks);
+    const understands = pickLanguages(languages.understands);
+    if (speaks.length || understands.length || languages.telepathy) {
+      draft.languages = { ...(speaks.length ? { speaks } : {}), ...(understands.length ? { understands } : {}), ...(languages.telepathy ? { telepathy: languages.telepathy } : {}) };
+    }
+    // 條目：換成新的編號 e1、e2…；能照結構搬的照搬，其他換成文字。
+    let seq = 0;
+    const ids = new Map();
+    const sections = ["traits", "actions", "bonusActions", "reactions"];
+    [...sections.flatMap(section => srd[section] || []), ...(srd.legendary?.actions || [])].forEach(entry => ids.set(entry.id, `e${++seq}`));
+    const tokenFree = text => text === undefined || !/[{}_*]/u.test(String(text));
+    // 使用次數：「每天各 N 次」「在巢穴中為…」只留每天 N 次；充能 4–6 這類開放範圍外的不帶。
+    const convertUses = uses => {
+      if (!uses) return null;
+      if (normalizeCreatureUses(uses)) return normalizeCreatureUses(uses);
+      if (uses.perDay && !uses.each && normalizeCreatureUses({ perDay: uses.perDay })) return { perDay: uses.perDay };
+      return null;
+    };
+    const supportedUses = uses => !uses || convertUses(uses) !== null;
+    const isAttackLike = entry => entry.attack && supportedUses(entry.uses) && !entry.hitAlt && !entry.hitText && !entry.miss && !entry.hitOrMiss && !entry.lead
+      && !entry.save && !entry.forms && !entry.requires && !entry.attack.advantage && (entry.hit || entry.onHit)
+      && (entry.hit || []).every(item => item.dice !== undefined) && (entry.hit || []).length <= CREATURE_LIMITS.damageParts && (entry.onHit || []).length <= 1
+      && tokenFree(entry.text) && (!entry.text || String(entry.text).length <= CREATURE_LIMITS.note) && (entry.onHit || []).every(effect => tokenFree(effect.until) && String(effect.until || "").length <= CREATURE_LIMITS.until);
+    const attackIds = new Set([...sections.flatMap(section => srd[section] || []), ...(srd.legendary?.actions || [])].filter(isAttackLike).map(entry => entry.id));
+    const actionAttackIds = new Set((srd.actions || []).filter(isAttackLike).map(entry => entry.id));
+    const convert = (entry, section) => {
+      const base = { id: ids.get(entry.id), name: String(entry.name).slice(0, CREATURE_LIMITS.entryName) };
+      if (section !== "legendary" && entry.uses) {
+        const uses = convertUses(entry.uses);
+        if (uses) base.uses = uses;
+        if (!uses || entry.uses.lair || entry.uses.each) note(uses ? `「${entry.name}」在巢穴中或「各」的次數` : `「${entry.name}」的使用次數`);
+      }
+      const kinds = CREATURE_SECTIONS[section].kinds;
+      if (kinds.includes("attack") && attackIds.has(entry.id)) {
+        return { ...base, attack: { ...entry.attack }, ...(entry.hit ? { hit: entry.hit.map(item => ({ dice: item.dice, type: item.type })) } : {}),
+          ...(entry.onHit ? { onHit: entry.onHit.map(effect => ({ ...effect })) } : {}), ...(entry.text ? { text: entry.text } : {}) };
+      }
+      if (kinds.includes("multi") && entry.multiattack && !entry.lead && !entry.text && entry.multiattack.length <= CREATURE_LIMITS.multiParts
+        && entry.multiattack.every(item => !item.any && actionAttackIds.has(item.ref) && item.count <= CREATURE_LIMITS.multiCount)) {
+        return { ...base, multiattack: entry.multiattack.map(item => ({ ref: ids.get(item.ref), count: item.count })) };
+      }
+      if (kinds.includes("common") && entry.std && !CREATURE_COMMON_EXCLUDED.includes(entry.std) && !entry.forms && !entry.requires && !entry.lead && !entry.text
+        && (!entry.params || (Object.keys(entry.params).length === 1 && attackIds.has(entry.params.attack)))) {
+        return { ...base, std: entry.std, ...(entry.params ? { params: { attack: ids.get(entry.params.attack) } } : {}) };
+      }
+      let text = plainText(catalog?.renderEntry?.(srd, entry.id));
+      if (entry.spellcasting || entry.cast) note("施法（改成文字，法術名不連結）");
+      if (text.length > CREATURE_LIMITS.text) {
+        text = text.slice(0, CREATURE_LIMITS.text);
+        note(`「${entry.name}」的說明超過 ${CREATURE_LIMITS.text} 字，後面截掉了`);
+      }
+      if (section === "reactions" && !kinds.includes("text")) return null;
+      note(`「${entry.name}」改成文字`);
+      return { ...base, text: text || entry.name };
+    };
+    sections.forEach(section => {
+      const list = (srd[section] || []).map(entry => convert(entry, section)).filter(Boolean).slice(0, CREATURE_SECTIONS[section].max);
+      if ((srd[section] || []).length > CREATURE_SECTIONS[section].max) note(`${CREATURE_SECTIONS[section].label}只留前 ${CREATURE_SECTIONS[section].max} 項`);
+      if (list.length) draft[section] = list;
+    });
+    if (srd.legendary) {
+      const actions = srd.legendary.actions.map(entry => convert(entry, "legendary")).filter(Boolean).slice(0, CREATURE_SECTIONS.legendary.max);
+      if (actions.length) draft.legendary = { uses: Math.min(CREATURE_LIMITS.legendaryUses, srd.legendary.uses), ...(srd.legendary.lair ? { lair: Math.min(CREATURE_LIMITS.legendaryLair, srd.legendary.lair) } : {}), actions };
+    }
+    draft.entrySeq = seq;
+    return { draft, notes };
+  }
+
+  // 「選擇…」的小視窗：勾選清單，回傳選的鍵（取消時 null）。
+  async function pickCreatureKeys({ title, entries, selected, max, trigger }) {
+    let boxes = [];
+    const chosen = await globalScope.AppDialog.showContent({
+      title, variant: "user-creature-pick", trigger, allowNested: true,
+      renderContent(body) {
+        const grid = element("div", "user-creature-pick");
+        boxes = entries.map(([key, text], index) => {
+          const id = `uc-pick-${index}`;
+          const label = element("label", "user-creature-pick__item");
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.id = id;
+          input.value = key;
+          input.checked = selected.includes(key);
+          input.dataset.stateTransient = "true";
+          label.append(input, document.createTextNode(text));
+          grid.appendChild(label);
+          return input;
+        });
+        const limitNote = element("p", "user-content-note", max ? `最多 ${max} 項。` : "");
+        limitNote.hidden = !max;
+        const sync = () => {
+          if (!max) return;
+          const count = boxes.filter(box => box.checked).length;
+          boxes.forEach(box => { box.disabled = !box.checked && count >= max; });
+        };
+        grid.addEventListener("change", sync);
+        sync();
+        body.append(grid, limitNote);
+      },
+      cancelLabel: "取消", confirmLabel: "確定",
+      resolveConfirm: () => boxes.filter(box => box.checked).map(box => box.value)
+    });
+    return Array.isArray(chosen) ? chosen : null;
+  }
+
+  // 編輯（creatureId 省略為新增）；template：從怪物資料複製來的欄位（copyNotes 是改了什麼）。回傳 "saved"、"deleted" 或 false（取消）。
+  async function openCreatureEditor(creatureId = null, trigger = null, { template = null, copyNotes = null, copiedFrom = "" } = {}) {
+    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok" || !globalScope.BestiaryCatalog || typeof document === "undefined") return false;
+    const existing = creatureId ? creatureById(creatureId) : null;
+    if (creatureId && !existing) return false;
+    if (!existing && (state.creatures || []).length >= CREATURE_LIMITS.creatures) return false;
+    const catalog = globalScope.BestiaryCatalog;
+    // 常見能力的句子與名稱在延遲載入的怪物資料裡；載入失敗時照樣能編輯（常見能力的選單是空的）。
+    let dataReady = true;
+    try { await catalog.load(); } catch (_error) { dataReady = false; }
+    const draft = template ? copyState(template) : existing ? copyState(existing) : defaultCreatureDraft();
+    const base = existing ? copyState(existing) : null;
+    let entrySeq = Math.max(draft.entrySeq || 0, ...allCreatureEntries(draft).map(entry => Number(CREATURE_ENTRY_ID_PATTERN.exec(entry.id)?.[1] || 0)));
+    let fieldSequence = 0;
+    const nextIndex = () => ++fieldSequence;
+    let dialogControls = null;
+    let deleteButton = null;
+    let externalChange = null;
+    let result = false;
+    let previewTimer = 0;
+    const fields = {};
+    const sections = {};
+
+    const wrap = element("div", "user-creature-editor");
+    wrap.dataset.tab = "edit";
+    const tabs = element("div", "user-creature-editor__tabs");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "編輯或預覽");
+    const tabButtons = [["edit", "編輯"], ["preview", "預覽"]].map(([value, text]) => {
+      const button = element("button", "", text);
+      button.type = "button";
+      button.dataset.tab = value;
+      button.setAttribute("aria-pressed", String(value === "edit"));
+      button.addEventListener("click", () => {
+        wrap.dataset.tab = value;
+        tabButtons.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+        if (value === "preview") renderPreview();
+      });
+      tabs.appendChild(button);
+      return button;
+    });
+    const content = element("div", "user-content-form user-subclass-form user-creature-form");
+    const preview = element("aside", "user-creature-preview");
+    preview.setAttribute("aria-label", "資料卡預覽");
+    const previewHead = element("div", "user-creature-preview__head");
+    const previewTitle = element("p", "user-creature-preview__title");
+    previewHead.append(previewTitle, element("small", "", "預覽・儲存後才會出現在怪物資料"));
+    const previewCard = element("div", "spell-version__srd-body bestiary-card user-creature-preview__card");
+    preview.append(previewHead, previewCard);
+    wrap.append(tabs, content, preview);
+
+    const notice = element("div", "user-library-banner");
+    notice.setAttribute("role", "status");
+    notice.hidden = true;
+    content.append(notice, element("p", "user-content-intro", "填好欄位，網站會排成和怪物資料一樣的資料卡。自己打的說明照原樣顯示，不會自動算數字。"));
+    if (copyNotes) {
+      const copied = element("div", "user-library-banner user-library-banner--info user-creature-copied");
+      copied.dataset.creatureLinks = "off";
+      copied.append(element("strong", "", `ⓘ 已從「${copiedFrom}」複製`),
+        element("span", "", copyNotes.length ? `這些地方改成文字或沒有帶過來：${copyNotes.join("、")}。` : "全部欄位都帶過來了。"),
+        element("span", "", "名稱先改成你要的再儲存。"));
+      content.appendChild(copied);
+    }
+    const copyRow = element("div", "user-content-tools user-creature-copy");
+    const copyButton = element("button", "user-content-add", "從怪物資料複製…");
+    copyButton.type = "button";
+    copyButton.disabled = !dataReady;
+    copyRow.append(copyButton, element("span", "user-content-note", "挑一隻怪物當範本，欄位會先填好，再改成你要的。"));
+    content.appendChild(copyRow);
+
+    // 文字欄位（算進合計）：data-creature-text。
+    const creatureTextInput = (id, value, limit, options = {}) => {
+      const input = textInput(id, value, limit, options);
+      input.dataset.creatureText = "true";
+      if (options.multiline) input.rows = 2;
+      return input;
+    };
+    const field = (labelText, input, limit, { note = "", tips = false } = {}) => {
+      const out = limit ? counter(input, () => limit) : null;
+      const wrapField = labeled(labelText, input, out?.output || null);
+      if (note) wrapField.appendChild(element("p", "user-content-note", note));
+      if (tips) attachNameTips(wrapField, input, { kind: "creature" });
+      return wrapField;
+    };
+    const grid = (className, ...children) => {
+      const node = element("div", `user-creature-grid ${className}`);
+      node.append(...children);
+      return node;
+    };
+    const box = (legend, ...children) => {
+      const node = element("fieldset", "user-content-box user-creature-box");
+      node.appendChild(element("legend", "", legend));
+      node.append(...children);
+      return node;
+    };
+    const subhead = text => element("p", "user-creature-subhead", text);
+    const optionList = table => Object.entries(table || {});
+    const smallButton = (className, text, label = "") => {
+      const button = element("button", className, text);
+      button.type = "button";
+      if (label) button.setAttribute("aria-label", label);
+      return button;
+    };
+    const intValue = (input, fallback) => {
+      const value = Number(input.value);
+      return input.value.trim() !== "" && Number.isInteger(value) ? value : fallback;
+    };
+
+    // 基本
+    const nameAllowance = Array.from(draft.name || "").length - Array.from(nameBase(draft.name || "")).length;
+    fields.name = textInput("uc-name", draft.name || "", CREATURE_LIMITS.name + nameAllowance);
+    const nameField = field("名稱", fields.name, CREATURE_LIMITS.name + nameAllowance);
+    const renameWarning = element("p", "user-creature-warn");
+    renameWarning.dataset.creatureLinks = "off";
+    renameWarning.hidden = true;
+    nameField.appendChild(renameWarning);
+    fields.self = textInput("uc-self", draft.self || "", CREATURE_LIMITS.self);
+    fields.nameEn = textInput("uc-name-en", draft.nameEn || "", CREATURE_LIMITS.nameEn);
+    const labels = creatureLabels();
+    fields.size = selectInput("uc-size", optionList(labels.SIZE), draft.size);
+    fields.type = selectInput("uc-type", optionList(labels.TYPE), draft.type);
+    fields.alignment = selectInput("uc-alignment", optionList(labels.ALIGNMENT), draft.alignment);
+    fields.cr = selectInput("uc-cr", Object.keys(labels.XP_BY_CR || {}).sort((a, b) => crNumber(a) - crNumber(b)).map(cr => [cr, cr]), String(draft.cr));
+    content.appendChild(box("基本",
+      grid("user-creature-grid--names", nameField,
+        field("簡稱", fields.self, CREATURE_LIMITS.self, { note: "資料卡句子裡的稱呼，例如「狼咬住目標」；不填就用名稱" }),
+        field("英文名", fields.nameEn, CREATURE_LIMITS.nameEn, { note: "選填，搜尋用" })),
+      grid("user-creature-grid--4", labeled("體型", fields.size), labeled("類型", fields.type), labeled("陣營", fields.alignment), labeled("CR", fields.cr))));
+
+    // 數值與速度
+    fields.ac = numberInput("uc-ac", draft.ac, 1, 30);
+    fields.initiative = numberInput("uc-initiative", draft.initiative, -10, 20);
+    let initiativeEdited = Boolean(existing || template) && draft.initiative !== abilityMod(draft.abilities.dex);
+    fields.initiative.addEventListener("input", () => { initiativeEdited = true; });
+    fields.hp = textInput("uc-hp", draft.hp?.dice || "", 12, { truncate: false });
+    fields.hp.inputMode = "text";
+    const hpNote = element("p", "user-content-note");
+    const hpField = labeled("HP 骰式", fields.hp);
+    hpField.appendChild(hpNote);
+    const xpOut = element("output", "user-creature-out");
+    xpOut.id = "uc-xp";
+    const xpField = element("div", "user-content-field");
+    const xpHead = element("div", "user-content-field__head");
+    xpHead.appendChild(element("span", "user-creature-label", "經驗值／熟練加值"));
+    xpField.append(xpHead, xpOut, element("p", "user-content-note", "照 CR 自動算"));
+    const initiativeField = labeled("先攻", fields.initiative);
+    initiativeField.appendChild(element("p", "user-content-note", "預設是敏捷調整值"));
+    fields.speed = {};
+    const speedFields = CREATURE_SPEEDS.map(mode => {
+      fields.speed[mode] = numberInput(`uc-speed-${mode}`, draft.speed?.[mode] ?? "", mode === "walk" ? 0 : 5, 300);
+      fields.speed[mode].step = "5";
+      const wrapField = labeled(creatureLabels().SPEED?.[mode] || mode, fields.speed[mode]);
+      if (mode === "fly") {
+        fields.hover = choice("checkbox", { id: "uc-speed-hover", checked: draft.speed?.hover === true, text: "可懸浮" });
+        fields.hover.row.classList.add("user-creature-hover");
+        wrapField.appendChild(fields.hover.row);
+      }
+      return wrapField;
+    });
+    const syncHover = () => {
+      const flying = fields.speed.fly.value.trim() !== "" && Number(fields.speed.fly.value) > 0;
+      fields.hover.input.disabled = !flying;
+      fields.hover.row.classList.toggle("is-disabled", !flying);
+    };
+    fields.speed.fly.addEventListener("input", syncHover);
+    content.appendChild(box("數值與速度", grid("user-creature-grid--4", labeled("AC", fields.ac), initiativeField, hpField, xpField),
+      subhead("速度（呎）"), grid("user-creature-grid--speed", ...speedFields)));
+
+    // 屬性與技能
+    fields.abilities = {};
+    fields.saves = {};
+    const abilityBoxes = ABILITIES.map(([id, label]) => {
+      const cell = element("div", "user-creature-ability");
+      const input = numberInput(`uc-ability-${id}`, draft.abilities?.[id] ?? 10, 1, 30);
+      input.setAttribute("aria-label", label);
+      const modOut = element("small", "user-creature-ability__mod");
+      const save = choice("checkbox", { id: `uc-save-${id}`, checked: draft.saves?.[id] !== undefined, text: "豁免熟練" });
+      const saveValue = numberInput(`uc-save-value-${id}`, draft.saves?.[id] ?? "", -10, 30);
+      saveValue.setAttribute("aria-label", `${label}豁免`);
+      saveValue.classList.add("user-creature-ability__save");
+      const head = element("label", "user-creature-ability__label", label);
+      head.htmlFor = input.id;
+      cell.append(head, input, modOut, save.row, saveValue);
+      fields.abilities[id] = input;
+      fields.saves[id] = { check: save.input, value: saveValue, mod: modOut };
+      return cell;
+    });
+    const skillRows = [];
+    const skillList = element("div", "user-creature-rows");
+    const addSkill = smallButton("user-content-add", "＋技能");
+    const skillNote = element("span", "user-content-note", `最多 ${CREATURE_LIMITS.skills} 項；選技能時先填「調整值＋熟練加值」，可以改`);
+    const skillOptions = () => Object.keys(globalScope.CharacterSkillAbilities || {}).map(skill => [skill, skill]);
+    const proficiency = () => catalog.proficiencyBonus(fields.cr.value);
+    const skillDefault = skill => abilityMod(intValue(fields.abilities[globalScope.CharacterSkillAbilities?.[skill]] || fields.abilities.wis, 10)) + proficiency();
+    function addSkillRow(item = null) {
+      const index = nextIndex();
+      const used = new Set(skillRows.map(row => row.skill.value));
+      const firstFree = skillOptions().map(([skill]) => skill).find(skill => !used.has(skill)) || "察覺";
+      const row = element("div", "user-creature-row");
+      const skill = selectInput(`uc-skill-${index}`, skillOptions(), item?.skill || firstFree);
+      skill.setAttribute("aria-label", "技能");
+      const bonus = numberInput(`uc-skill-bonus-${index}`, item?.bonus ?? skillDefault(skill.value), -10, 30);
+      bonus.setAttribute("aria-label", "加值");
+      const remove = smallButton("user-content-item__remove", "刪除", "刪除這項技能");
+      row.append(skill, bonus, remove);
+      const entry = { row, skill, bonus };
+      skill.addEventListener("change", () => { bonus.value = String(skillDefault(skill.value)); schedulePreview(); syncPassive(); });
+      remove.addEventListener("click", () => {
+        skillRows.splice(skillRows.indexOf(entry), 1);
+        row.remove();
+        syncSkillTools();
+        syncPassive();
+        schedulePreview();
+        addSkill.focus();
+      });
+      skillRows.push(entry);
+      skillList.appendChild(row);
+      syncSkillTools();
+      return entry;
+    }
+    const syncSkillTools = () => { addSkill.disabled = skillRows.length >= CREATURE_LIMITS.skills; };
+    addSkill.addEventListener("click", () => { addSkillRow().skill.focus(); syncPassive(); schedulePreview(); });
+    const skillTools = element("div", "user-content-tools");
+    skillTools.append(addSkill, skillNote);
+    content.appendChild(box("屬性與技能", grid("user-creature-grid--abilities", ...abilityBoxes), subhead("技能"), skillList, skillTools));
+
+    // 防禦、感官與語言
+    const chipLines = {};
+    function chipLine(key, labelText, table, values, max) {
+      let selected = [...(values || [])];
+      const line = element("div", "user-content-line user-creature-chipline");
+      const body = element("div", "user-content-line__body user-creature-chips");
+      const labelNode = element("span", "user-content-line__label", labelText);
+      line.append(labelNode, body);
+      const render = () => {
+        body.replaceChildren();
+        selected.forEach(value => {
+          const chip = element("span", "user-creature-chip", table[value] || value);
+          const remove = smallButton("user-creature-chip__remove", "×", `移除${table[value] || value}`);
+          remove.addEventListener("click", () => { selected = selected.filter(item => item !== value); render(); schedulePreview(); });
+          chip.appendChild(remove);
+          body.appendChild(chip);
+        });
+        const pick = smallButton("user-content-add user-creature-chips__pick", "選擇…", `選擇${labelText}`);
+        pick.addEventListener("click", async () => {
+          const chosen = await pickCreatureKeys({ title: `選擇${labelText}`, entries: Object.entries(table), selected, max, trigger: pick });
+          if (chosen) {
+            selected = Object.keys(table).filter(item => chosen.includes(item));
+            render();
+            schedulePreview();
+          }
+        });
+        body.appendChild(pick);
+      };
+      render();
+      chipLines[key] = { line, get: () => [...selected] };
+      return line;
+    }
+    const damageTable = bestiaryNames().damage;
+    const conditionTable = bestiaryNames().condition;
+    const languageTable = bestiaryNames().language;
+    const senseRows = [];
+    const senseList = element("div", "user-creature-rows");
+    const addSense = smallButton("user-content-add", "＋感官");
+    function addSenseRow(sense = null, feet = 60) {
+      const index = nextIndex();
+      const used = new Set(senseRows.map(row => row.sense.value));
+      const row = element("div", "user-creature-row");
+      const select = selectInput(`uc-sense-${index}`, CREATURE_SENSES.map(key => [key, creatureLabels().SENSE?.[key] || key]),
+        sense || CREATURE_SENSES.find(key => !used.has(key)) || "darkvision");
+      select.setAttribute("aria-label", "感官");
+      const distance = numberInput(`uc-sense-feet-${index}`, feet, 5, 300);
+      distance.step = "5";
+      distance.setAttribute("aria-label", "距離（呎）");
+      const remove = smallButton("user-content-item__remove", "刪除", "刪除這種感官");
+      row.append(select, distance, element("span", "user-content-choice-text", "呎"), remove);
+      const entry = { row, sense: select, feet: distance };
+      remove.addEventListener("click", () => {
+        senseRows.splice(senseRows.indexOf(entry), 1);
+        row.remove();
+        addSense.disabled = senseRows.length >= CREATURE_LIMITS.senses;
+        schedulePreview();
+        addSense.focus();
+      });
+      senseRows.push(entry);
+      senseList.appendChild(row);
+      addSense.disabled = senseRows.length >= CREATURE_LIMITS.senses;
+      return entry;
+    }
+    addSense.addEventListener("click", () => { addSenseRow().sense.focus(); schedulePreview(); });
+    const senseTools = element("div", "user-content-tools");
+    senseTools.append(addSense, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.senses} 種`));
+    fields.passive = numberInput("uc-passive", draft.passivePerception ?? 10, 0, 40);
+    const passiveDefault = () => {
+      const perception = skillRows.find(row => row.skill.value === "察覺");
+      return 10 + (perception ? intValue(perception.bonus, 0) : abilityMod(intValue(fields.abilities.wis, 10)));
+    };
+    let passiveEdited = Boolean(existing || template) && draft.passivePerception !== (() => {
+      const perception = (draft.skills || []).find(item => item.skill === "察覺");
+      return 10 + (perception ? perception.bonus : abilityMod(draft.abilities.wis));
+    })();
+    fields.passive.addEventListener("input", () => { passiveEdited = true; });
+    const syncPassive = () => { if (!passiveEdited) fields.passive.value = String(Math.min(40, Math.max(0, passiveDefault()))); };
+    const passiveField = labeled("被動察覺", fields.passive);
+    passiveField.appendChild(element("p", "user-content-note", "預設 10＋察覺（沒有察覺時用感知調整值）"));
+    fields.telepathy = numberInput("uc-telepathy", draft.languages?.telepathy ?? "", 5, 1000);
+    fields.telepathy.step = "5";
+    content.appendChild(box("防禦、感官與語言",
+      subhead("防禦"),
+      ...Object.entries(CREATURE_DEFENSES).map(([key, label]) => chipLine(key, label, key === "conditionImmunities" ? conditionTable : damageTable, draft[key], 0)),
+      subhead("感官（呎）"), senseList, senseTools,
+      grid("user-creature-grid--2", passiveField, element("div")),
+      subhead("語言"),
+      chipLine("speaks", "會說", languageTable, draft.languages?.speaks, CREATURE_LIMITS.languages),
+      chipLine("understands", "聽得懂但不會說", languageTable, draft.languages?.understands, CREATURE_LIMITS.languages),
+      grid("user-creature-grid--2", labeled("心靈感應（呎）", fields.telepathy), element("div")),
+      element("p", "user-content-note", "語言都沒填時，資料卡寫「語言 無」。")));
+
+    // ── 條目 ──
+    const attackRowsOf = ({ actionsOnly = false } = {}) => Object.entries(sections).flatMap(([key, section]) => actionsOnly && key !== "actions" ? [] : section.rows)
+      .filter(row => row.kind === "attack").map(row => ({ id: row.id, name: row.name.value.trim() || "（還沒取名的攻擊）" }));
+    const syncReferences = () => Object.values(sections).forEach(section => section.rows.forEach(row => row.refreshReferences()));
+
+    function damageEditor(prefix, list) {
+      const holder = element("div", "user-creature-damage");
+      const rowsBox = element("div", "user-creature-rows");
+      const add = smallButton("user-content-add", "＋再加一段傷害");
+      const tools = element("div", "user-content-tools");
+      tools.append(add, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.damageParts} 段`));
+      holder.append(rowsBox, tools);
+      const rows = [];
+      const sync = () => {
+        add.hidden = rows.length >= CREATURE_LIMITS.damageParts;
+        tools.hidden = add.hidden;
+        rows.forEach(row => { row.remove.hidden = rows.length <= 1; });
+      };
+      function addRow(item = null) {
+        const index = nextIndex();
+        const row = element("div", "user-creature-row user-creature-damage__row");
+        const dice = textInput(`${prefix}-dice-${index}`, item?.dice || "1d6", 12, { truncate: false });
+        dice.setAttribute("aria-label", "傷害骰式");
+        const type = selectInput(`${prefix}-type-${index}`, Object.entries(damageTable), item?.type || Object.keys(damageTable)[0]);
+        type.setAttribute("aria-label", "傷害類型");
+        const average = element("span", "user-creature-damage__avg");
+        const remove = smallButton("user-content-item__remove", "刪除", "刪除這段傷害");
+        row.append(dice, type, average, remove);
+        const entry = { row, dice, type, remove, average };
+        const syncAverage = () => {
+          const value = creatureDiceAverage(dice.value.trim());
+          average.textContent = Number.isFinite(value) ? `平均 ${value}` : "格式像 1d8+3";
+        };
+        dice.addEventListener("input", syncAverage);
+        syncAverage();
+        remove.addEventListener("click", () => {
+          rows.splice(rows.indexOf(entry), 1);
+          row.remove();
+          sync();
+          schedulePreview();
+          add.focus();
+        });
+        rows.push(entry);
+        rowsBox.appendChild(row);
+        sync();
+        return entry;
+      }
+      add.addEventListener("click", () => { addRow().dice.focus(); schedulePreview(); });
+      (list?.length ? list : [null]).forEach(item => addRow(item));
+      return {
+        box: holder,
+        read(flag) {
+          return rows.map(row => {
+            const dice = row.dice.value.replace(/\s+/gu, "");
+            if (!CREATURE_DICE_PATTERN.test(dice)) flag("骰式的寫法像 1d8+3（骰子用 d4、d6、d8、d10、d12、d20）。", row.dice);
+            return { dice, type: row.type.value };
+          });
+        }
+      };
+    }
+
+    function conditionOptions(withNone = true) {
+      return [...(withNone ? [["", "無"]] : []), ...Object.entries(conditionTable)];
+    }
+    const sizeLimitOptions = () => [["", "不限"], ...optionList(creatureLabels().SIZE).map(([key, label]) => [key, `${label}或更小`])];
+
+    // 各種類的欄位；read(flag) 回傳條目的那一部分（不含 id、name、uses）。
+    const kindEditors = {
+      attack(row, value, index) {
+        const panel = element("div", "user-creature-kind-panel");
+        const attack = value?.attack || { kind: "melee", bonus: 4, reach: 5 };
+        const kind = selectInput(`uc-atk-kind-${index}`, optionList(creatureLabels().ATTACK), attack.kind);
+        const bonus = numberInput(`uc-atk-bonus-${index}`, attack.bonus, -10, 30);
+        const reach = numberInput(`uc-atk-reach-${index}`, attack.reach ?? 5, 5, 100);
+        reach.step = "5";
+        const near = numberInput(`uc-atk-range-near-${index}`, attack.range?.[0] ?? 30, 5, 1000);
+        const far = numberInput(`uc-atk-range-far-${index}`, attack.range ? attack.range[1] ?? "" : 120, 5, 1000);
+        near.setAttribute("aria-label", "射程（近，呎）");
+        far.setAttribute("aria-label", "射程（遠，呎；選填）");
+        const reachField = labeled("觸及（呎）", reach);
+        const rangeField = element("div", "user-content-field");
+        const rangeHead = element("div", "user-content-field__head");
+        rangeHead.appendChild(element("span", "user-creature-label", "射程（呎）"));
+        const rangeBody = element("div", "user-creature-row user-creature-range");
+        rangeBody.append(near, element("span", "user-content-choice-text", "／"), far);
+        rangeField.append(rangeHead, rangeBody);
+        const syncKind = () => {
+          reachField.hidden = kind.value === "ranged";
+          rangeField.hidden = kind.value === "melee";
+        };
+        kind.addEventListener("change", syncKind);
+        syncKind();
+        const damage = damageEditor(`uc-atk-${index}`, value?.hit);
+        const onHit = value?.onHit?.[0] || {};
+        const condition = selectInput(`uc-atk-cond-${index}`, conditionOptions(), onHit.condition || "");
+        const maxSize = selectInput(`uc-atk-size-${index}`, sizeLimitOptions(), onHit.maxSize || "");
+        const escape = numberInput(`uc-atk-escape-${index}`, onHit.escapeDc ?? "", 5, 30);
+        const until = creatureTextInput(`uc-atk-until-${index}`, onHit.until || "", CREATURE_LIMITS.until);
+        const escapeField = labeled("掙脫 DC（選填）", escape);
+        const untilField = field("持續到（選填）", until, CREATURE_LIMITS.until, { tips: true });
+        const conditionExtra = grid("user-creature-grid--2", escapeField, untilField);
+        const syncCondition = () => {
+          maxSize.disabled = !condition.value;
+          conditionExtra.hidden = !condition.value;
+          escapeField.hidden = condition.value !== "grappled";
+        };
+        condition.addEventListener("change", syncCondition);
+        syncCondition();
+        const text = creatureTextInput(`uc-atk-text-${index}`, value?.text || "", CREATURE_LIMITS.note, { multiline: true });
+        panel.append(grid("user-creature-grid--attack", labeled("攻擊種類", kind), labeled("命中加值", bonus), reachField, rangeField),
+          element("span", "user-creature-label", "傷害"), damage.box,
+          grid("user-creature-grid--2", labeled("命中後狀態", condition), labeled("體型上限", maxSize)), conditionExtra,
+          field("補充說明（選填）", text, CREATURE_LIMITS.note, { tips: true }));
+        return {
+          panel,
+          read(flag) {
+            const attackValue = { kind: kind.value, bonus: intValue(bonus, NaN) };
+            if (!isInt(attackValue.bonus, -10, 30)) flag("命中加值請填 −10～30 的整數。", bonus);
+            if (kind.value !== "ranged") {
+              attackValue.reach = intValue(reach, NaN);
+              if (!isCreatureFeet(attackValue.reach, 5, 100)) flag("觸及請填 5～100 呎（5 的倍數）。", reach);
+            }
+            if (kind.value !== "melee") {
+              // 遠的不填就是一個射程（「射程60呎」）。
+              attackValue.range = far.value.trim() === "" ? [intValue(near, NaN)] : [intValue(near, NaN), intValue(far, NaN)];
+              if (!attackValue.range.every(feet => isCreatureFeet(feet, 5, 1000)) || (attackValue.range.length === 2 && attackValue.range[0] >= attackValue.range[1])) {
+                flag("射程請填 5～1000 呎（5 的倍數）；有遠射程時要比近的大，沒有就留空。", near);
+              }
+            }
+            const result = { attack: attackValue, hit: damage.read(flag) };
+            if (condition.value) {
+              const effect = { condition: condition.value, ...(maxSize.value ? { maxSize: maxSize.value } : {}) };
+              if (condition.value === "grappled" && escape.value.trim()) {
+                effect.escapeDc = intValue(escape, NaN);
+                if (!isInt(effect.escapeDc, 5, 30)) flag("掙脫 DC 請填 5～30。", escape);
+              }
+              const untilText = until.value.trim();
+              if (untilText) effect.until = untilText;
+              result.onHit = [effect];
+            }
+            const note = text.value.replace(/\r\n?/gu, "\n").trim();
+            if (note) result.text = note;
+            return result;
+          }
+        };
+      },
+      save(row, value, index) {
+        const panel = element("div", "user-creature-kind-panel");
+        const save = value?.save || { ability: "dex", dc: 12, targetText: "" };
+        const ability = selectInput(`uc-save-ability-${index}`, ABILITIES, save.ability);
+        const dc = numberInput(`uc-save-dc-${index}`, save.dc, 5, 30);
+        const target = creatureTextInput(`uc-save-target-${index}`, save.targetText || "", CREATURE_LIMITS.target);
+        const failureKind = selectInput(`uc-save-fail-${index}`, [["", "無"], ["damage", "受到傷害"], ["condition", "陷入狀態"]],
+          save.failure ? "damage" : save.onFail ? "condition" : "");
+        const damage = damageEditor(`uc-save-${index}`, save.failure);
+        const condition = selectInput(`uc-save-cond-${index}`, conditionOptions(false), save.onFail?.[0]?.condition || Object.keys(conditionTable)[0]);
+        const until = creatureTextInput(`uc-save-until-${index}`, save.onFail?.[0]?.until || "", CREATURE_LIMITS.until);
+        const conditionBox = grid("user-creature-grid--2", labeled("狀態", condition), field("持續到（選填）", until, CREATURE_LIMITS.until, { tips: true }));
+        const success = selectInput(`uc-save-success-${index}`, [["", "沒有效果"], ["half", "傷害減半"]], save.success || "");
+        const successField = labeled("成功時", success);
+        const syncFailure = () => {
+          damage.box.hidden = failureKind.value !== "damage";
+          conditionBox.hidden = failureKind.value !== "condition";
+          successField.hidden = failureKind.value !== "damage";
+        };
+        failureKind.addEventListener("change", syncFailure);
+        syncFailure();
+        const text = creatureTextInput(`uc-save-text-${index}`, value?.text || "", CREATURE_LIMITS.note, { multiline: true });
+        panel.append(grid("user-creature-grid--2", labeled("豁免屬性", ability), labeled("豁免 DC", dc)),
+          field("目標", target, CREATURE_LIMITS.target, { tips: true, note: "例如「20呎內的每個生物」「一個看得見的生物」" }),
+          labeled("失敗時", failureKind), damage.box, conditionBox, successField,
+          field("補充說明（選填）", text, CREATURE_LIMITS.note, { tips: true }));
+        return {
+          panel,
+          read(flag) {
+            const result = { save: { ability: ability.value, dc: intValue(dc, NaN), targetText: target.value.trim() } };
+            if (!isInt(result.save.dc, 5, 30)) flag("豁免 DC 請填 5～30。", dc);
+            if (!result.save.targetText) flag("請寫目標（例如「20呎內的每個生物」）。", target, !target.value.length);
+            if (failureKind.value === "damage") {
+              result.save.failure = damage.read(flag);
+              if (success.value === "half") result.save.success = "half";
+            } else if (failureKind.value === "condition") {
+              result.save.onFail = [{ condition: condition.value, ...(until.value.trim() ? { until: until.value.trim() } : {}) }];
+            }
+            const note = text.value.replace(/\r\n?/gu, "\n").trim();
+            if (note) result.text = note;
+            return result;
+          }
+        };
+      },
+      multi(row, value, index) {
+        const panel = element("div", "user-creature-kind-panel");
+        const parts = [];
+        const list = element("div", "user-creature-rows");
+        const add = smallButton("user-content-add", "＋再加一種攻擊");
+        const tools = element("div", "user-content-tools");
+        tools.append(add, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.multiParts} 種；只能選這隻「動作」裡的攻擊條目`));
+        const empty = element("p", "user-content-note", "「動作」裡還沒有攻擊條目：先加一個「攻擊」條目，再回來選。");
+        panel.append(element("span", "user-creature-label", "進行哪些攻擊"), empty, list, tools);
+        function addPart(item = null) {
+          const partIndex = nextIndex();
+          const partRow = element("div", "user-creature-row");
+          const ref = selectInput(`uc-multi-ref-${partIndex}`, [], "");
+          ref.setAttribute("aria-label", "攻擊");
+          ref.dataset.wanted = item?.ref || "";
+          const count = selectInput(`uc-multi-count-${partIndex}`, Array.from({ length: CREATURE_LIMITS.multiCount }, (_, i) => [String(i + 1), `${i + 1} 次`]), String(item?.count || 2));
+          count.setAttribute("aria-label", "次數");
+          const remove = smallButton("user-content-item__remove", "刪除", "刪除這種攻擊");
+          partRow.append(ref, count, remove);
+          const part = { row: partRow, ref, count, remove };
+          remove.addEventListener("click", () => { parts.splice(parts.indexOf(part), 1); partRow.remove(); sync(); schedulePreview(); add.focus(); });
+          ref.addEventListener("change", () => { ref.dataset.wanted = ref.value; });
+          parts.push(part);
+          list.appendChild(partRow);
+          refresh();
+          return part;
+        }
+        function refresh() {
+          const attacks = attackRowsOf({ actionsOnly: true });
+          parts.forEach(part => {
+            const wanted = part.ref.dataset.wanted || part.ref.value;
+            part.ref.replaceChildren(...attacks.map(item => new Option(item.name, item.id)));
+            if (wanted && !attacks.some(item => item.id === wanted)) part.ref.appendChild(new Option("（找不到的攻擊）", wanted));
+            part.ref.value = wanted || attacks[0]?.id || "";
+          });
+          empty.hidden = attacks.length > 0;
+          sync();
+        }
+        const sync = () => {
+          add.disabled = parts.length >= CREATURE_LIMITS.multiParts;
+          parts.forEach(part => { part.remove.hidden = parts.length <= 1; });
+        };
+        add.addEventListener("click", () => { addPart().ref.focus(); schedulePreview(); });
+        (value?.multiattack?.length ? value.multiattack : [null]).forEach(item => addPart(item));
+        return {
+          panel, refresh,
+          read(flag) {
+            const attacks = new Set(attackRowsOf({ actionsOnly: true }).map(item => item.id));
+            const multiattack = parts.map(part => ({ ref: part.ref.value, count: Number(part.count.value) }));
+            multiattack.forEach((item, partIndex) => { if (!attacks.has(item.ref)) flag("請選「動作」裡的攻擊條目。", parts[partIndex].ref); });
+            if (new Set(multiattack.map(item => item.ref)).size !== multiattack.length) flag("同一種攻擊只能列一次（改次數）。", parts[parts.length - 1].ref);
+            return { multiattack };
+          }
+        };
+      },
+      common(row, value, index) {
+        const panel = element("div", "user-creature-kind-panel");
+        const options = commonAbilityOptions();
+        const select = selectInput(`uc-common-${index}`, options.map(option => [option.id, option.name]), value?.std || options[0]?.id || "");
+        if (value?.std && !options.some(option => option.id === value.std)) select.appendChild(new Option(value.std, value.std));
+        select.value = value?.std || options[0]?.id || "";
+        const attack = selectInput(`uc-common-attack-${index}`, [], "");
+        attack.dataset.wanted = value?.params?.attack || "";
+        const attackField = labeled("用哪個攻擊", attack);
+        const emptyAttack = element("p", "user-content-note", "這項能力要指一個攻擊條目：先加一個「攻擊」條目。");
+        attackField.appendChild(emptyAttack);
+        panel.append(labeled("能力", select), attackField,
+          element("p", "user-content-note", options.length ? "句子照怪物資料的寫法，主詞換成簡稱。撲擊、甩尾、祕法潛行還要選用哪一個攻擊。" : "怪物資料還沒載入，暫時不能選常見能力。"));
+        const needsAttack = () => commonAbility(select.value)?.attack === true;
+        function refresh() {
+          const attacks = attackRowsOf();
+          const wanted = attack.dataset.wanted || attack.value;
+          attack.replaceChildren(...attacks.map(item => new Option(item.name, item.id)));
+          if (wanted && !attacks.some(item => item.id === wanted)) attack.appendChild(new Option("（找不到的攻擊）", wanted));
+          attack.value = wanted || attacks[0]?.id || "";
+          attackField.hidden = !needsAttack();
+          emptyAttack.hidden = attacks.length > 0;
+        }
+        select.addEventListener("change", () => { refresh(); row.syncTitle(); });
+        attack.addEventListener("change", () => { attack.dataset.wanted = attack.value; });
+        return {
+          panel, refresh,
+          read(flag) {
+            if (!select.value) flag("請選一項能力。", select);
+            const result = { std: select.value };
+            if (needsAttack()) {
+              if (!attackRowsOf().some(item => item.id === attack.value)) flag("請選這隻的攻擊條目。", attack);
+              result.params = { attack: attack.value };
+            }
+            return result;
+          },
+          defaultName: () => commonAbility(select.value)?.name || ""
+        };
+      },
+      text(row, value, index) {
+        const panel = element("div", "user-creature-kind-panel");
+        const text = creatureTextInput(`uc-text-${index}`, value?.text || "", CREATURE_LIMITS.text, { multiline: true });
+        text.rows = 3;
+        panel.appendChild(field("說明", text, CREATURE_LIMITS.text, { tips: true }));
+        return {
+          panel,
+          read(flag) {
+            const body = text.value.replace(/\r\n?/gu, "\n").trim();
+            if (!body) flag("說明不能只有空白。", text, !text.value.length);
+            return { text: body };
+          }
+        };
+      },
+      trigger(row, value, index) {
+        const panel = element("div", "user-creature-kind-panel");
+        const trigger = creatureTextInput(`uc-trigger-${index}`, value?.trigger || "", CREATURE_LIMITS.trigger);
+        const response = creatureTextInput(`uc-response-${index}`, value?.response || "", CREATURE_LIMITS.response, { multiline: true });
+        panel.append(field("觸發", trigger, CREATURE_LIMITS.trigger, { tips: true }), field("回應", response, CREATURE_LIMITS.response, { tips: true }));
+        return {
+          panel,
+          read(flag) {
+            const result = { trigger: trigger.value.trim(), response: response.value.replace(/\r\n?/gu, "\n").trim() };
+            if (!result.trigger) flag("觸發不能只有空白。", trigger, !trigger.value.length);
+            if (!result.response) flag("回應不能只有空白。", response, !response.value.length);
+            return result;
+          }
+        };
+      }
+    };
+
+    function createEntrySection(key, list) {
+      const definition = CREATURE_SECTIONS[key];
+      const node = element("section", "user-content-section user-creature-section");
+      node.dataset.creatureSection = key;
+      const head = element("div", "user-content-section__head");
+      const count = element("span", "user-content-counter");
+      head.append(element(key === "legendary" ? "h4" : "h3", "user-content-section__title", definition.label), count);
+      const listNode = element("div", "user-content-list");
+      const add = smallButton("user-content-add", `＋${definition.label}`);
+      const tools = element("div", "user-content-tools");
+      tools.append(add, element("span", "user-content-note", `最多 ${definition.max} 項`));
+      node.append(head, listNode, tools);
+      const section = { key, node, list: listNode, rows: [], add, count };
+      sections[key] = section;
+      section.sync = () => {
+        add.disabled = section.rows.length >= definition.max;
+        count.textContent = section.rows.length ? `${section.rows.length}／${definition.max}` : "";
+        section.rows.forEach((row, rowIndex) => {
+          row.up.disabled = rowIndex === 0;
+          row.down.disabled = rowIndex === section.rows.length - 1;
+        });
+      };
+      add.addEventListener("click", () => {
+        const row = createEntryRow(section, null, true);
+        row.name.focus();
+        syncReferences();
+        schedulePreview();
+      });
+      (list || []).forEach(entry => createEntryRow(section, entry, false));
+      section.sync();
+      return section;
+    }
+
+    function createEntryRow(section, value, open) {
+      const index = nextIndex();
+      const id = value?.id || `e${++entrySeq}`;
+      const kinds = CREATURE_SECTIONS[section.key].kinds;
+      const startKind = value ? creatureEntryKind(value) : CREATURE_DEFAULT_KIND[section.key];
+      const details = element("details", "user-subclass-feature user-creature-entry");
+      details.open = open;
+      details.dataset.entryId = id;
+      const summary = element("summary");
+      const sum = element("div", "user-creature-entry__sum");
+      const title = element("span", "user-subclass-feature__title");
+      const tools = element("span", "user-subclass-feature__tools");
+      const up = smallButton("user-content-icon-button", "↑", "上移這一項");
+      const down = smallButton("user-content-icon-button", "↓", "下移這一項");
+      const remove = smallButton("user-content-item__remove", "刪除", "刪除這一項");
+      tools.append(up, down, remove);
+      const line = element("p", "user-creature-entry__line");
+      sum.append(title, tools, line);
+      summary.appendChild(sum);
+      const body = element("div", "user-subclass-feature__body");
+      const name = textInput(`uc-entry-name-${index}`, value?.name || "", CREATURE_LIMITS.entryName);
+      const uses = section.key === "legendary" ? null : selectInput(`uc-entry-uses-${index}`, CREATURE_USES, usesValue(value?.uses));
+      const headGrid = grid("user-creature-grid--2", field("名稱", name, CREATURE_LIMITS.entryName), ...(uses ? [labeled("使用次數", uses)] : []));
+      const kindSwitch = element("div", "user-creature-kinds");
+      kindSwitch.setAttribute("role", "group");
+      kindSwitch.setAttribute("aria-label", "種類");
+      const row = { id, details, title, line, up, down, remove, name, uses, kind: startKind, editors: {}, extras: extrasOf(value, CREATURE_ENTRY_KEYS) };
+      const kindButtons = kinds.map(kind => {
+        const button = smallButton("", CREATURE_ENTRY_KINDS[kind]);
+        button.dataset.kind = kind;
+        button.addEventListener("click", () => setKind(kind));
+        kindSwitch.appendChild(button);
+        return button;
+      });
+      body.append(headGrid, ...(kinds.length > 1 ? [kindSwitch] : []));
+      kinds.forEach(kind => {
+        const editor = kindEditors[kind](row, kind === startKind ? value : null, index);
+        row.editors[kind] = editor;
+        body.appendChild(editor.panel);
+      });
+      function setKind(kind) {
+        row.kind = kind;
+        kindButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.kind === kind)));
+        Object.entries(row.editors).forEach(([key, editor]) => { editor.panel.hidden = key !== kind; });
+        row.syncTitle();
+        syncReferences();
+        schedulePreview();
+      }
+      row.refreshReferences = () => Object.values(row.editors).forEach(editor => editor.refresh?.());
+      row.syncTitle = () => {
+        const text = name.value.trim() || row.editors[row.kind]?.defaultName?.() || "";
+        title.replaceChildren(text ? document.createTextNode(text) : element("small", "", "（還沒取名）"));
+        const usesLabel = uses?.value ? CREATURE_USES.find(([key]) => key === uses.value)?.[1] : "";
+        title.appendChild(element("small", "", ` ${CREATURE_ENTRY_KINDS[row.kind]}${usesLabel ? `・${usesLabel}` : ""}`));
+      };
+      row.read = (flag, strict) => {
+        const entryName = name.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim() || row.editors[row.kind]?.defaultName?.() || "";
+        if (!entryName) {
+          if (strict) flag("名稱不能只有空白。", name, !name.value.length);
+        }
+        const entry = { id, name: entryName || "（還沒取名）", ...row.extras };
+        const usesData = usesFromValue(uses?.value);
+        if (usesData) entry.uses = usesData;
+        Object.assign(entry, row.editors[row.kind].read(strict ? flag : () => {}));
+        return entry;
+      };
+      name.addEventListener("input", () => { row.syncTitle(); syncReferences(); });
+      uses?.addEventListener("change", row.syncTitle);
+      const move = offset => event => {
+        event.preventDefault();
+        const position = section.rows.indexOf(row);
+        const target = position + offset;
+        if (position < 0 || target < 0 || target >= section.rows.length) return;
+        section.rows.splice(position, 1);
+        section.rows.splice(target, 0, row);
+        section.list.insertBefore(details, offset < 0 ? section.rows[target + 1].details : section.rows[target - 1].details.nextSibling);
+        section.sync();
+        schedulePreview();
+        (offset < 0 ? up : down).focus();
+      };
+      up.addEventListener("click", move(-1));
+      down.addEventListener("click", move(1));
+      remove.addEventListener("click", event => {
+        event.preventDefault();
+        section.rows = section.rows.filter(item => item !== row);
+        details.remove();
+        section.sync();
+        syncReferences();
+        schedulePreview();
+        (section.rows[0]?.details.querySelector("summary") || section.add).focus();
+      });
+      // 點開條目：預覽捲到那一段並框一下。
+      details.addEventListener("toggle", () => { if (details.open) focusPreviewEntry(id); });
+      details.append(summary, body);
+      section.list.appendChild(details);
+      section.rows.push(row);
+      setKind(startKind);
+      section.sync();
+      return row;
+    }
+
+    ["traits", "actions", "bonusActions", "reactions"].forEach(key => content.appendChild(createEntrySection(key, draft[key]).node));
+
+    // 傳奇動作、巢穴（選填）
+    const legend = element("details", "user-content-box user-creature-legend");
+    legend.open = Boolean(draft.legendary || draft.lair);
+    legend.appendChild(element("summary", "", "傳奇動作、巢穴（選填）"));
+    fields.legendUses = selectInput("uc-legend-uses", Array.from({ length: CREATURE_LIMITS.legendaryUses }, (_, i) => [String(i + 1), String(i + 1)]), String(draft.legendary?.uses || 3));
+    fields.legendLair = selectInput("uc-legend-lair", [["", "一樣"], ...Array.from({ length: CREATURE_LIMITS.legendaryLair }, (_, i) => [String(i + 1), String(i + 1)])], String(draft.legendary?.lair || ""));
+    const legendSection = createEntrySection("legendary", draft.legendary?.actions);
+    fields.lairText = creatureTextInput("uc-lair-text", draft.lair?.text || "", CREATURE_LIMITS.lairText, { multiline: true });
+    const lairLists = {};
+    function lairList(key, labelText, items) {
+      const holder = element("div", "user-creature-lair");
+      const listNode = element("div", "user-creature-rows");
+      const add = smallButton("user-content-add", `＋${labelText}`);
+      const tools = element("div", "user-content-tools");
+      tools.append(add, element("span", "user-content-note", `最多 ${CREATURE_LIMITS.lairItems} 項`));
+      holder.append(element("span", "user-creature-label", labelText), listNode, tools);
+      const rows = [];
+      const sync = () => { add.disabled = rows.length >= CREATURE_LIMITS.lairItems; };
+      function addItem(item = null) {
+        const index = nextIndex();
+        const itemBox = element("div", "user-creature-lair__item");
+        const name = textInput(`uc-lair-${key}-name-${index}`, item?.name || "", CREATURE_LIMITS.entryName);
+        const text = creatureTextInput(`uc-lair-${key}-text-${index}`, item?.text || "", CREATURE_LIMITS.lairItemText, { multiline: true });
+        const remove = smallButton("user-content-item__remove", "刪除", `刪除這項${labelText}`);
+        itemBox.append(field("名稱", name, CREATURE_LIMITS.entryName), field("說明", text, CREATURE_LIMITS.lairItemText, { tips: true }), remove);
+        const entry = { itemBox, name, text };
+        remove.addEventListener("click", () => { rows.splice(rows.indexOf(entry), 1); itemBox.remove(); sync(); schedulePreview(); add.focus(); });
+        rows.push(entry);
+        listNode.appendChild(itemBox);
+        sync();
+        return entry;
+      }
+      add.addEventListener("click", () => { addItem().name.focus(); schedulePreview(); });
+      (items || []).forEach(item => addItem(item));
+      lairLists[key] = {
+        read(flag, strict) {
+          return rows.map(row => {
+            const itemName = row.name.value.trim();
+            const itemText = row.text.value.replace(/\r\n?/gu, "\n").trim();
+            if (strict && !itemName) flag("名稱不能只有空白。", row.name, !row.name.value.length);
+            if (strict && !itemText) flag("說明不能只有空白。", row.text, !row.text.value.length);
+            return { name: itemName || "（還沒取名）", text: itemText };
+          });
+        }
+      };
+      return holder;
+    }
+    legend.append(subhead("傳奇動作"),
+      grid("user-creature-grid--2", labeled("每輪次數", fields.legendUses), labeled("在巢穴中的次數", fields.legendLair)),
+      element("p", "user-content-note", "開頭那段說明（在另一個生物的回合結束後……）由網站產生；沒有傳奇動作條目時這兩個次數不用填。"),
+      legendSection.node,
+      subhead("巢穴"),
+      field("巢穴描述", fields.lairText, CREATURE_LIMITS.lairText, { tips: true }),
+      lairList("actions", "巢穴動作", draft.lair?.actions?.list),
+      lairList("effects", "區域效應", draft.lair?.effects?.list));
+    content.appendChild(legend);
+
+    const totals = element("p", "user-content-counter user-content-totals user-creature-totals");
+    content.appendChild(totals);
+    if (existing) {
+      const removeButton = element("button", "user-content-delete", "刪除這個生物");
+      removeButton.type = "button";
+      removeButton.addEventListener("click", async () => {
+        if (await confirmCreatureDelete(existing, removeButton)) dialogControls?.close("delete");
+      });
+      content.appendChild(removeButton);
+      deleteButton = removeButton;
+    }
+    const summaryLine = element("p", "user-content-error-summary");
+    summaryLine.setAttribute("role", "alert");
+    content.appendChild(summaryLine);
+
+    // 初值
+    (draft.skills || []).forEach(item => addSkillRow(item));
+    Object.entries(draft.senses || {}).forEach(([sense, feet]) => addSenseRow(sense, feet));
+    syncHover();
+    syncReferences();
+
+    // ── 自動算的數字、合計、改名提醒 ──
+    function syncAuto() {
+      const dex = intValue(fields.abilities.dex, 10);
+      if (!initiativeEdited) fields.initiative.value = String(Math.min(20, Math.max(-10, abilityMod(dex))));
+      const average = creatureDiceAverage(fields.hp.value.replace(/\s+/gu, ""));
+      hpNote.textContent = Number.isFinite(average) && average >= 1 ? `平均 ${average}（自動算）` : "寫法像 4d8+4";
+      const xp = creatureLabels().XP_BY_CR?.[fields.cr.value];
+      xpOut.textContent = `${xp === undefined ? "—" : String(xp).replace(/\B(?=(\d{3})+(?!\d))/gu, ",")}／+${proficiency()}`;
+      ABILITIES.forEach(([id]) => {
+        const score = intValue(fields.abilities[id], 10);
+        const save = fields.saves[id];
+        save.mod.textContent = `調整值 ${signedText(abilityMod(score))}`;
+        save.value.hidden = !save.check.checked;
+      });
+      syncPassive();
+      const used = Array.from(content.querySelectorAll("[data-creature-text]"), input => input.value.trim().length).reduce((a, b) => a + b, 0);
+      totals.textContent = `文字合計 ${used}／${CREATURE_LIMITS.total}`;
+      totals.classList.toggle("user-content-counter--full", used > CREATURE_LIMITS.total);
+      const newName = fields.name.value.trim();
+      const references = base && newName !== base.name ? creatureNameReferences(base.name, { exceptId: base.id }) : [];
+      renameWarning.hidden = !references.length;
+      renameWarning.textContent = references.length ? `⚠ 改名後，${references.join("、")}說明裡的 {${base.name}} 會失效，變成普通文字。` : "";
+    }
+    ABILITIES.forEach(([id]) => {
+      fields.saves[id].check.addEventListener("change", () => {
+        const save = fields.saves[id];
+        if (save.check.checked && save.value.value.trim() === "") save.value.value = String(abilityMod(intValue(fields.abilities[id], 10)) + proficiency());
+        syncAuto();
+      });
+    });
+
+    // ── 讀表單：strict 時檢查並標錯誤，回傳內容庫形狀的生物（或 false）；不 strict 時盡量畫得出來（預覽用） ──
+    function readCreature(strict, flag = () => {}) {
+      const stripControls = text => text.replace(TEXT_CONTROL_CHARS_GLOBAL, "");
+      const name = stripControls(fields.name.value).trim();
+      const creature = { id: existing?.id || "user-creature-preview0", name: name || "（還沒取名）", ...extrasOf(existing, CREATURE_KEYS) };
+      if (strict) {
+        if (!name) flag("名稱不能只有空白。", fields.name, !fields.name.value.length);
+        else {
+          const problem = creatureNameProblem(name, existing?.id || "");
+          if (problem) flag(problem, fields.name);
+        }
+      }
+      const self = stripControls(fields.self.value).trim();
+      if (self) {
+        if (strict && /[{}]/u.test(self)) flag("簡稱不能有大括號。", fields.self);
+        creature.self = self;
+      }
+      const nameEn = stripControls(fields.nameEn.value).trim();
+      if (nameEn) creature.nameEn = nameEn;
+      Object.assign(creature, { size: fields.size.value, type: fields.type.value, alignment: fields.alignment.value, cr: fields.cr.value });
+      creature.ac = intValue(fields.ac, strict ? NaN : 10);
+      if (strict && !isInt(creature.ac, 1, 30)) flag("AC 請填 1～30。", fields.ac);
+      creature.initiative = intValue(fields.initiative, strict ? NaN : 0);
+      if (strict && !isInt(creature.initiative, -10, 20)) flag("先攻請填 −10～+20。", fields.initiative);
+      const dice = fields.hp.value.replace(/\s+/gu, "");
+      if (strict && !(CREATURE_DICE_PATTERN.test(dice) && creatureDiceAverage(dice) >= 1)) flag("HP 骰式的寫法像 4d8+4（平均至少 1）。", fields.hp);
+      creature.hp = { dice: CREATURE_DICE_PATTERN.test(dice) || strict ? dice : "1d8" };
+      creature.speed = {};
+      CREATURE_SPEEDS.forEach(mode => {
+        const input = fields.speed[mode];
+        if (input.value.trim() === "" && mode !== "walk") return;
+        const feet = input.value.trim() === "" ? 0 : intValue(input, NaN);
+        if (strict && !isCreatureFeet(feet, mode === "walk" ? 0 : 5)) flag(`${creatureLabels().SPEED?.[mode] || mode}速度請填 ${mode === "walk" ? 0 : 5}～300 呎（5 的倍數）。`, input);
+        if (Number.isFinite(feet) && (mode === "walk" || feet > 0)) creature.speed[mode] = feet;
+      });
+      if (creature.speed.fly && fields.hover.input.checked) creature.speed.hover = true;
+      creature.abilities = Object.fromEntries(ABILITIES.map(([id, label]) => {
+        const score = intValue(fields.abilities[id], strict ? NaN : 10);
+        if (strict && !isInt(score, 1, 30)) flag(`${label}請填 1～30。`, fields.abilities[id]);
+        return [id, score];
+      }));
+      const saves = {};
+      ABILITIES.forEach(([id, label]) => {
+        const save = fields.saves[id];
+        if (!save.check.checked) return;
+        const bonus = intValue(save.value, strict ? NaN : 0);
+        if (strict && !isInt(bonus, -10, 30)) flag(`${label}豁免請填 −10～30。`, save.value);
+        saves[id] = bonus;
+      });
+      if (Object.keys(saves).length) creature.saves = saves;
+      if (skillRows.length) {
+        creature.skills = skillRows.map(row => {
+          const bonus = intValue(row.bonus, strict ? NaN : 0);
+          if (strict && !isInt(bonus, -10, 30)) flag("技能加值請填 −10～30。", row.bonus);
+          return { skill: row.skill.value, bonus };
+        });
+        if (strict && new Set(creature.skills.map(item => item.skill)).size !== creature.skills.length) flag("同一個技能只能列一次。", skillRows[skillRows.length - 1].skill);
+      }
+      Object.keys(CREATURE_DEFENSES).forEach(key => { const list = chipLines[key].get(); if (list.length) creature[key] = list; });
+      if (senseRows.length) {
+        creature.senses = {};
+        senseRows.forEach(row => {
+          const feet = intValue(row.feet, strict ? NaN : 60);
+          if (strict && !isCreatureFeet(feet)) flag("感官距離請填 5～300 呎（5 的倍數）。", row.feet);
+          if (strict && creature.senses[row.sense.value] !== undefined) flag("同一種感官只能列一次。", row.sense);
+          creature.senses[row.sense.value] = feet;
+        });
+      }
+      creature.passivePerception = intValue(fields.passive, strict ? NaN : 10);
+      if (strict && !isInt(creature.passivePerception, 0, 40)) flag("被動察覺請填 0～40。", fields.passive);
+      const speaks = chipLines.speaks.get();
+      const understands = chipLines.understands.get();
+      const telepathy = fields.telepathy.value.trim() === "" ? null : intValue(fields.telepathy, NaN);
+      if (strict && telepathy !== null && !isCreatureFeet(telepathy, 5, 1000)) flag("心靈感應請填 5～1000 呎（5 的倍數）。", fields.telepathy);
+      if (speaks.length || understands.length || telepathy) {
+        creature.languages = { ...(speaks.length ? { speaks } : {}), ...(understands.length ? { understands } : {}), ...(Number.isFinite(telepathy) && telepathy ? { telepathy } : {}) };
+      }
+      ["traits", "actions", "bonusActions", "reactions"].forEach(key => {
+        if (sections[key].rows.length) creature[key] = sections[key].rows.map(row => row.read(flag, strict));
+      });
+      if (legendSection.rows.length) {
+        creature.legendary = { uses: Number(fields.legendUses.value), ...(fields.legendLair.value ? { lair: Number(fields.legendLair.value) } : {}),
+          actions: legendSection.rows.map(row => row.read(flag, strict)) };
+      }
+      const lairText = fields.lairText.value.replace(/\r\n?/gu, "\n").trim();
+      const lairActions = lairLists.actions.read(flag, strict);
+      const lairEffects = lairLists.effects.read(flag, strict);
+      if (lairText || lairActions.length || lairEffects.length) {
+        creature.lair = { ...(lairText ? { text: lairText } : {}), ...(lairActions.length ? { actions: { list: lairActions } } : {}), ...(lairEffects.length ? { effects: { list: lairEffects } } : {}) };
+      }
+      if (entrySeq > 0) creature.entrySeq = entrySeq;
+      if (strict) {
+        const used = creatureTextTotal(creature);
+        const first = content.querySelector("[data-creature-text]");
+        if (used > CREATURE_LIMITS.total && first) flag(`文字合計已達 ${CREATURE_LIMITS.total} 字（目前 ${used} 字），請縮短說明。`, first);
+      }
+      return creature;
+    }
+
+    // ── 預覽 ──
+    const previewVisible = () => getComputedStyle(preview).display !== "none";
+    function renderPreview() {
+      globalScope.clearTimeout(previewTimer);
+      previewTimer = 0;
+      syncAuto();
+      let card = null;
+      try { card = toCreatureCard(readCreature(false)); } catch (_error) { card = null; }
+      previewTitle.textContent = fields.name.value.trim() || "（還沒取名）";
+      const html = card ? catalog.renderCard(card) : null;
+      // 資料卡由 bestiary.js 從結構產生（玩家的文字已跳脫）。
+      if (html) previewCard.innerHTML = html;
+      else previewCard.textContent = "還畫不出資料卡，請檢查欄位。";
+      Object.values(sections).forEach(section => section.rows.forEach(row => {
+        const entryHtml = card ? catalog.renderEntry(card, row.id) : null;
+        const holder = document.createElement("div");
+        holder.innerHTML = entryHtml || "";
+        holder.querySelector("p > strong")?.remove();
+        row.line.textContent = holder.textContent.trim();
+      }));
+    }
+    function schedulePreview() {
+      if (previewTimer) return;
+      previewTimer = globalScope.setTimeout(renderPreview, 120);
+    }
+    function focusPreviewEntry(entryId) {
+      if (previewTimer) renderPreview();
+      if (!previewVisible()) return;
+      const paragraph = previewCard.querySelector(`[data-bestiary-entry="${CSS.escape(entryId)}"]`);
+      if (!paragraph) return;
+      preview.scrollTop += paragraph.getBoundingClientRect().top - preview.getBoundingClientRect().top - 40;
+      previewCard.querySelectorAll(".user-creature-preview__focus").forEach(item => item.classList.remove("user-creature-preview__focus"));
+      paragraph.classList.add("user-creature-preview__focus");
+    }
+    ["input", "change"].forEach(type => content.addEventListener(type, schedulePreview));
+
+    // 從怪物資料複製：挑一隻（只列怪物資料），轉成欄位後換一個新的編輯視窗（編號照舊）。
+    copyButton.addEventListener("click", async () => {
+      if (snapshot() !== initialSnapshot || existing) {
+        const decision = await globalScope.AppDialog.requestDecision({
+          title: "換掉目前填的內容？", message: "複製會用那隻怪物的欄位換掉這裡現在的內容。", trigger: copyButton,
+          actions: [{ label: "取消", value: false }, { label: "換掉", intent: "danger", value: true }]
+        });
+        if (decision !== true) return;
+      }
+      const chosen = await globalScope.BestiaryViewer?.openPicker?.({ title: "從怪物資料複製", trigger: copyButton, eligible: row => !row.user,
+        chooseLabel: "複製", cardChooseLabel: "複製這隻" });
+      if (typeof chosen !== "string" || !chosen) return;
+      try { await catalog.load(); } catch (_error) { return; }
+      const srd = catalog.get(chosen);
+      if (!srd) return;
+      const { draft: copied, notes } = creatureDraftFromSrd(srd);
+      dialogControls?.close({ copy: copied, notes, from: srd.name });
+    });
+
+    const snapshot = () => JSON.stringify([Object.values(sections).map(section => section.rows.map(row => [row.id, row.kind])),
+      Object.fromEntries(Object.entries(chipLines).map(([key, line]) => [key, line.get()])),
+      Array.from(content.querySelectorAll("input, select, textarea"), control => [control.id, control.type === "checkbox" || control.type === "radio" ? control.checked : control.value])]);
+    const initialSnapshot = template ? "" : snapshot();
+
+    // 錯誤：照其他編輯視窗（紅框、欄位下方一行；空白的必填只標紅框與計數；摘要「有 N 個欄位要修正」）。
+    const describedBy = new WeakMap();
+    function clearFieldError(input) {
+      input.removeAttribute("aria-invalid");
+      const message = fieldMessages.get(input);
+      if (message?.dataset.kind === "error") {
+        message.hidden = true;
+        message.textContent = "";
+      }
+      counters.get(input)?.classList.remove("user-content-counter--invalid");
+      if (describedBy.has(input)) {
+        const original = describedBy.get(input);
+        if (original) input.setAttribute("aria-describedby", original);
+        else input.removeAttribute("aria-describedby");
+        describedBy.delete(input);
+      }
+    }
+    function clearErrors() {
+      content.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+      content.querySelectorAll(".user-subclass-feature[data-invalid]").forEach(item => item.removeAttribute("data-invalid"));
+      summaryLine.replaceChildren();
+    }
+    ["input", "change"].forEach(type => content.addEventListener(type, event => {
+      if (event.target?.getAttribute?.("aria-invalid") === "true") clearFieldError(event.target);
+    }));
+    function showErrors(errors) {
+      clearErrors();
+      const actions = wrap.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
+      if (actions && summaryLine.nextElementSibling !== actions) actions.before(summaryLine);
+      if (wrap.dataset.tab !== "edit") tabButtons[0].click();
+      const fieldErrors = errors.filter(error => error.input);
+      fieldErrors.forEach(({ message, input, silent }) => {
+        input.setAttribute("aria-invalid", "true");
+        input.closest(".user-creature-legend")?.setAttribute("open", "");
+        const details = input.closest(".user-subclass-feature");
+        if (details) {
+          details.open = true;
+          details.dataset.invalid = "true";
+        }
+        const counterOutput = counters.get(input);
+        if (silent && counterOutput) {
+          counterOutput.classList.add("user-content-counter--invalid");
+          describedBy.set(input, input.getAttribute("aria-describedby"));
+          input.setAttribute("aria-describedby", [counterOutput.id, input.getAttribute("aria-describedby")].filter(Boolean).join(" "));
+        } else if (fieldMessages.has(input)) {
+          setFieldMessage(input, message, "error");
+        } else {
+          input.title = message;
+        }
+      });
+      const other = errors.find(error => !error.input);
+      if (other) summaryLine.textContent = other.message;
+      else if (fieldErrors.length) {
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位要修正`);
+        link.type = "button";
+        link.addEventListener("click", () => {
+          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
+          fieldErrors[0].input.focus();
+        });
+        summaryLine.appendChild(link);
+      }
+      fieldErrors[0]?.input.focus();
+      return false;
+    }
+    const fail = message => showErrors([{ message }]);
+
+    function readDraft() {
+      const errors = [];
+      const flag = (message, input, silent = false) => {
+        if (!errors.some(error => error.input === input)) errors.push({ message, input, silent });
+      };
+      const creature = readCreature(true, flag);
+      if (errors.length) return showErrors(errors);
+      if (!existing) creature.id = createCreatureId();
+      return normalizeCreature(creature) || fail("生物資料不正確，請檢查各欄位。");
+    }
+
+    const compareWithBase = (creatures = state.creatures || []) => {
+      if (!base) return null;
+      const stored = creatures.find(item => item.id === base.id);
+      return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
+    };
+    function syncNotice() {
+      const unreadable = libraryStatus !== "ok";
+      notice.replaceChildren();
+      notice.classList.toggle("user-library-banner--info", !unreadable);
+      if (unreadable) {
+        dismissStatusToast();
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", "所以不能儲存。打好的文字還在：需要的話先複製下來，再重新整理頁面。"));
+      } else if (externalChange) {
+        const deleted = externalChange === "deleted";
+        notice.append(element("strong", "", `ⓘ ${deleted ? "這個生物剛在其他分頁刪除了" : "這個生物剛在其他分頁儲存過"}`),
+          element("span", "", `你可以繼續編輯；按「儲存生物」時會再問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+      }
+      notice.hidden = !unreadable && !externalChange;
+      dialogControls?.setConfirmDisabled?.(unreadable);
+      if (deleteButton) deleteButton.disabled = unreadable;
+      copyButton.disabled = unreadable || !dataReady;
+    }
+    function askConflict(kind) {
+      const deleted = kind === "deleted";
+      return globalScope.AppDialog.requestDecision({
+        title: deleted ? "這筆內容已在其他分頁刪除" : "這筆內容已在其他分頁改變",
+        message: deleted
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下這個生物。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+      });
+    }
+    const editorHandle = {
+      onStatus: syncNotice,
+      onExternalChange() {
+        externalChange = compareWithBase();
+        syncNotice();
+      }
+    };
+    activeEditor = editorHandle;
+    renderPreview();
+    let outcome;
+    try {
+      outcome = await globalScope.AppDialog.showContent({
+        title: existing ? "編輯自訂生物" : "新增自訂生物",
+        variant: "user-creature-editor", trigger, allowNested: true,
+        renderContent(body, dialog) {
+          dialogControls = dialog;
+          body.appendChild(wrap);
+        },
+        initialFocus: "content", dismissOnBackdrop: false,
+        cancelLabel: "取消", confirmLabel: "儲存生物",
+        onEscape: () => !closeNameTips(),
+        async confirmClose() {
+          if (snapshot() === initialSnapshot) return true;
+          const decision = await globalScope.AppDialog.requestDecision({
+            title: "放棄這次的修改？", message: "還沒儲存的修改會消失。",
+            actions: [{ label: "繼續編輯", value: false }, { label: "放棄修改", intent: "danger", value: true }]
+          });
+          return decision === true;
+        },
+        async resolveConfirm() {
+          const refuse = reason => {
+            globalScope.setTimeout(syncNotice, 0);
+            return fail(creatureWriteFailureMessage({ reason }));
+          };
+          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          const creature = readDraft();
+          if (!creature) return false;
+          if (base) {
+            const stored = readStoredLibrary();
+            if (stored.status !== "ok") {
+              setStatus(stored.status);
+              return refuse(stored.status);
+            }
+            const conflict = compareWithBase(stored.library.creatures);
+            if (conflict) {
+              const decision = await askConflict(conflict);
+              if (decision === "discard") {
+                if (load() === "ok") refreshCreatureViews();
+                return "discarded";
+              }
+              if (decision !== "keep") return false;
+            }
+          }
+          const written = commitCreature(creature);
+          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(creatureWriteFailureMessage(written));
+          return true;
+        }
+      });
+    } finally {
+      globalScope.clearTimeout(previewTimer);
+      closeNameTips();
+      if (activeEditor === editorHandle) activeEditor = null;
+    }
+    if (outcome?.copy) return openCreatureEditor(creatureId, trigger, { template: { ...outcome.copy, ...(existing ? { id: existing.id } : {}) }, copyNotes: outcome.notes, copiedFrom: outcome.from });
+    if (outcome === true) result = "saved";
+    else if (outcome === "delete" && existing) {
+      // 刪除時清掉目前角色的異獸夥伴（21.29 第 20 項）；說明裡的 {名稱} 不改（之後照原文顯示），書籤留著不顯示。
+      const usedAsCompanion = creatureInUse(existing.id);
+      const removed = commitCreature(existing, { remove: true });
+      if (removed.ok) {
+        if (usedAsCompanion) {
+          companionInput().value = "";
+          globalScope.syncBeastCompanionBlocks?.();
+          globalScope.updateClassFeatureChoiceReminder?.();
+          globalScope.saveAllFields?.();
+        }
+        globalScope.AppDialog.notify(`已刪除自訂生物「${existing.name}」。`, { tone: "success" });
+        result = "deleted";
+      } else {
+        globalScope.AppDialog.notify(creatureWriteFailureMessage(removed), { tone: "warning" });
+      }
+    }
+    return result;
+  }
+
   // ── 「自訂內容」總覽（選單「系統」區）：所有自訂內容的唯一入口 ──
 
   // 這一版能新增、編輯的種類（一律列出）；其他種類（還沒實作、不認得的）只在內容庫有資料時列出名稱，原樣保留。
   const EDITABLE_KINDS = IMPLEMENTED_KINDS;
   // 各類的上限與「＋新增」按鈕文字。
-  const KIND_LIMITS = Object.freeze({ feats: LIMITS.feats, subclasses: SUBCLASS_LIMITS.subclasses, races: RACE_LIMITS.races, spells: SPELL_LIMITS.spells, classOptions: CLASS_OPTION_LIMITS.options });
-  const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", subclasses: "＋新增自訂子職", races: "＋新增自訂種族", spells: "＋新增自創法術" });
-  const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", subclasses: "還沒有自訂子職。", races: "還沒有自訂種族。", spells: "還沒有自創法術。", classOptions: "還沒有自訂魔能祈喚或超魔法。" });
-  const KIND_LIMIT_NOUNS = Object.freeze({ feats: "自訂專長", subclasses: "自訂子職", races: "自訂種族", spells: "自創法術", classOptions: "自訂職業選項" });
-  const KIND_NEW_CHOICES = Object.freeze({ feats: "new", subclasses: "newSubclass", races: "newRace", spells: "newSpell" });
+  const KIND_LIMITS = Object.freeze({ feats: LIMITS.feats, subclasses: SUBCLASS_LIMITS.subclasses, races: RACE_LIMITS.races, spells: SPELL_LIMITS.spells, classOptions: CLASS_OPTION_LIMITS.options,
+    creatures: CREATURE_LIMITS.creatures });
+  const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", subclasses: "＋新增自訂子職", races: "＋新增自訂種族", spells: "＋新增自創法術", creatures: "＋新增自訂生物" });
+  const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", subclasses: "還沒有自訂子職。", races: "還沒有自訂種族。", spells: "還沒有自創法術。", classOptions: "還沒有自訂魔能祈喚或超魔法。",
+    creatures: "還沒有自訂生物。" });
+  const KIND_LIMIT_NOUNS = Object.freeze({ feats: "自訂專長", subclasses: "自訂子職", races: "自訂種族", spells: "自創法術", classOptions: "自訂職業選項", creatures: "自訂生物" });
+  const KIND_NEW_CHOICES = Object.freeze({ feats: "new", subclasses: "newSubclass", races: "newRace", spells: "newSpell", creatures: "newCreature" });
+  const KIND_COUNT_UNITS = Object.freeze({ creatures: "隻" });
   // 職業選項一組有兩個「＋新增」（魔能祈喚、超魔法）。
   const CLASS_OPTION_ADD_BUTTONS = Object.freeze([["invocation", "＋新增魔能祈喚"], ["metamagic", "＋新增超魔法"]]);
   const OVERVIEW_NOTES = Object.freeze([
@@ -9461,6 +11475,25 @@
       edit.setAttribute("aria-label", `編輯${item.name}`);
       edit.addEventListener("click", () => close({ editClassOption: item.id }));
       row.appendChild(edit);
+      return row;
+    }
+    if (kind === "creatures") {
+      // 自訂生物（5c）：「名稱／CR 1/2・中型野獸｜這個角色：異獸夥伴｜編輯」；和怪物資料同名（網站之後改了譯名）時第二行提醒。
+      row.classList.add("user-library-item--spell");
+      row.dataset.creatureId = item.id;
+      title.appendChild(element("span", "user-library-item__type", creatureMetaText(item)));
+      row.appendChild(element("span", "user-library-item__usage", creatureInUse(item.id) ? "這個角色：異獸夥伴" : ""));
+      const edit = element("button", "user-library-item__edit", "編輯");
+      edit.type = "button";
+      edit.disabled = unreadable;
+      edit.setAttribute("aria-label", `編輯${item.name}`);
+      edit.addEventListener("click", () => close({ editCreature: item.id }));
+      row.appendChild(edit);
+      const shadow = globalScope.BestiaryCatalog?.findByName?.(item.name);
+      if (shadow && shadow !== item.id && !isUserCreatureId(shadow)) {
+        const warn = element("span", "user-library-item__intro user-creature-shadowed", `和怪物資料同名，說明裡的 {${item.name}} 會指到怪物資料，請改名。`);
+        row.appendChild(warn);
+      }
       return row;
     }
     if (kind === "races") {
@@ -9550,12 +11583,13 @@
         const collapsed = new Set();
         function render() {
           const unreadable = libraryStatus !== "ok";
-          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-spell-id], [data-class-option-id]");
+          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-spell-id], [data-class-option-id], [data-creature-id]");
           const focusedSelector = focusedRow?.dataset.featId ? `[data-feat-id="${CSS.escape(focusedRow.dataset.featId)}"]`
             : focusedRow?.dataset.subclassId ? `[data-subclass-id="${CSS.escape(focusedRow.dataset.subclassId)}"]`
             : focusedRow?.dataset.raceId ? `[data-race-id="${CSS.escape(focusedRow.dataset.raceId)}"]`
               : focusedRow?.dataset.spellId ? `[data-spell-id="${CSS.escape(focusedRow.dataset.spellId)}"]`
-                : focusedRow?.dataset.classOptionId ? `[data-class-option-id="${CSS.escape(focusedRow.dataset.classOptionId)}"]` : "";
+                : focusedRow?.dataset.classOptionId ? `[data-class-option-id="${CSS.escape(focusedRow.dataset.classOptionId)}"]`
+                  : focusedRow?.dataset.creatureId ? `[data-creature-id="${CSS.escape(focusedRow.dataset.creatureId)}"]` : "";
           groups.querySelectorAll(":scope > .user-library-kind").forEach(group => {
             if (group.open) collapsed.delete(group.dataset.kind);
             else collapsed.add(group.dataset.kind);
@@ -9580,7 +11614,7 @@
             group.open = !collapsed.has(kind);
             const summary = element("summary");
             summary.append(element("span", "user-library-kind__label", kindLabel(kind)),
-              element("span", "user-library-kind__count", editable ? `${items.length} 個（上限 ${KIND_LIMITS[kind]}）` : `${items.length} 個`));
+              element("span", "user-library-kind__count", editable ? `${items.length} ${KIND_COUNT_UNITS[kind] || "個"}（上限 ${KIND_LIMITS[kind]}）` : `${items.length} 個`));
             const inner = element("div", "user-library-kind__body");
             if (!editable) inner.appendChild(element("p", "user-library-kind__note", `這一版的網站還不能使用或編輯${kindLabel(kind)}，會原樣保留；換上新版網站就能用。`));
             if (!items.length) {
@@ -9614,8 +11648,9 @@
               add.addEventListener("click", () => dialog.close(KIND_NEW_CHOICES[kind]));
               tools.appendChild(add);
               if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", classesFull && items.length < KIND_LIMITS[kind]
-                ? `每個職業最多 ${SUBCLASS_LIMITS.perClass} 個自訂子職` : `最多 ${KIND_LIMITS[kind]} 個${KIND_LIMIT_NOUNS[kind]}`));
+                ? `每個職業最多 ${SUBCLASS_LIMITS.perClass} 個自訂子職` : `最多 ${KIND_LIMITS[kind]} ${KIND_COUNT_UNITS[kind] || "個"}${KIND_LIMIT_NOUNS[kind]}`));
               if (kind === "subclasses") tools.appendChild(element("span", "user-content-note", `同一職業最多 ${SUBCLASS_LIMITS.perClass} 個。`));
+              if (kind === "creatures") tools.appendChild(element("span", "user-content-note", `說明裡寫 {${items[0]?.name || "狼"}} 會變成可點開資料卡的名稱。`));
               inner.appendChild(tools);
             }
             group.append(summary, inner);
@@ -9650,6 +11685,8 @@
         else if (choice?.editSpell) await globalScope.TabletopCustomSpells?.openEditor(choice.editSpell, trigger);
         else if (choice?.newClassOption) await openClassOptionEditor(null, choice.newClassOption, trigger);
         else if (choice?.editClassOption) await openClassOptionEditor(choice.editClassOption, "invocation", trigger);
+        else if (choice === "newCreature") await openCreatureEditor(null, trigger);
+        else if (choice?.editCreature) await openCreatureEditor(choice.editCreature, trigger);
         else break;
       }
     } finally {
@@ -9716,6 +11753,12 @@
           });
           section.appendChild(list);
           if (renamed.size) section.appendChild(element("p", "user-library-group__note", "「另存成」：這台裝置已經有同名、內容不一樣的作品，兩個都留著，檔案裡的那個名稱後面加上編號。"));
+          const renamedCreatures = report.renamed.filter(entry => entry.kind === "creatures" && entry.from !== entry.to);
+          if (renamedCreatures.length) {
+            const creatureNote = element("p", "user-library-group__note", `生物改了名稱：檔案裡的作品說明寫的 ${renamedCreatures.map(entry => `{${entry.from}}`).join("、")} 會指到這台裝置原本的那一隻（或怪物資料），要指到加入的這隻，請把說明改成新名稱。`);
+            creatureNote.dataset.creatureLinks = "off";
+            section.appendChild(creatureNote);
+          }
           body.appendChild(section);
         }
         if (report.skipped || !added) {
@@ -9870,6 +11913,16 @@
     getFeatSpellPickGroups,
     spellPickCandidates,
     grantedSpellsText,
-    normalizeGrantedSpells: (value, max = GRANTED_SPELL_MAX.subclass) => normalizeGrantedSpells(value, { left: EXTRA_LIMIT }, max)
+    normalizeGrantedSpells: (value, max = GRANTED_SPELL_MAX.subclass) => normalizeGrantedSpells(value, { left: EXTRA_LIMIT }, max),
+    // 自訂生物（5c）：編輯視窗（入口只在總覽）、內容庫裡的作品、轉成資料卡形狀、寫到 {名稱} 的地方、從怪物資料複製（測試用）。
+    CREATURE_LIMITS,
+    MISSING_CREATURE_TEXT,
+    openCreatureEditor,
+    isUserCreatureId,
+    getCreatures: () => copyState(state.creatures || []),
+    normalizeCreature: value => normalizeCreature(value),
+    toCreatureCard,
+    creatureNameReferences: (name, options = {}) => creatureNameReferences(name, options),
+    creatureDraftFromSrd
   });
 })(window);

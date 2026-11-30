@@ -28,7 +28,7 @@ traits:
     name: 魔能重生
     text: 若{self}被摧毀，它會在5d10天後獲得新的身體，在遠域或DM選擇的其他地點以全部生命值復活。
   - id: legendary-resistance
-    name: 傳說抗性
+    name: 傳奇抗性
     uses: { perDay: 3, lair: 4 }
     std: legendary-resistance
   - id: mucus-cloud

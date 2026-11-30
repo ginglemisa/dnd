@@ -27,7 +27,7 @@ traits:
     name: 兩棲
     std: amphibious
   - id: legendary-resistance
-    name: 傳說抗性
+    name: 傳奇抗性
     uses: { perDay: 4, lair: 5 }
     std: legendary-resistance
 

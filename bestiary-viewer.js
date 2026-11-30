@@ -9,6 +9,9 @@
  *   其他分頁改了書籤時聽 storage 事件、經 dndStorage 重讀。
  * - 挑選模式（openPicker，異獸之友用）：同一個視窗只列符合條件的生物，列尾是「選擇」，資料卡底部多「選擇這隻」。
  * - 資料卡裡的連結（decorateCard）：法術開法術詳情、狀態開狀態說明浮層、生物開那隻的資料卡；裝備對得到網站裝備才開裝備說明，對不到的換成純文字。
+ * - 自訂生物（5c，BestiaryCatalog 的使用者層）：清單排在同一個 CR 組最後、名稱後「自創」標籤；有自訂生物時篩選多「來源：全部｜SRD｜自創」；
+ *   資料卡標題下寫「自創生物」，分享頁的 ☆ 停用（看的人的裝置上沒有這隻）。
+ * - {生物名稱}（21.28 第 9 項）：資料卡底部的提示＋複製（分享頁不顯示）；linkCreatureNames(root) 把自訂內容說明裡認得的 {名稱} 換成可點開資料卡的名稱。
  * 名稱、說明等文字一律 textContent；資料卡 HTML 由 BestiaryCatalog.renderCard() 從結構產生（文字已跳脫）。
  */
 (function attachBestiaryViewer(globalScope) {
@@ -105,7 +108,10 @@
   }
 
   // ── 篩選條件（同一次開頁內記住；查詢與挑選各一份） ──
-  const freshFilters = () => ({ query: "", sort: "cr-asc", types: new Set(), sizes: new Set(), crMin: "", crMax: "", bookmarksOnly: false, panelOpen: false });
+  // source：""（全部）、"srd"、"user"（自創；只在有自訂生物時出現）。
+  const freshFilters = () => ({ query: "", sort: "cr-asc", source: "", types: new Set(), sizes: new Set(), crMin: "", crMax: "", bookmarksOnly: false, panelOpen: false });
+  const SOURCES = Object.freeze([["", "全部"], ["srd", "SRD"], ["user", "自創"]]);
+  const isShareMode = () => globalScope.SHARE_MODE === true;
   const filters = { browse: freshFilters(), pick: freshFilters() };
 
   const crOptions = () => Object.keys(labels().XP_BY_CR || {}).sort((a, b) => crValue(a) - crValue(b));
@@ -115,6 +121,8 @@
       const keyword = state.query.toLowerCase();
       if (!`${row.name} ${row.nameEn || ""}`.toLowerCase().includes(keyword)) return false;
     }
+    if (state.source === "srd" && row.user) return false;
+    if (state.source === "user" && !row.user) return false;
     if (state.types.size && !state.types.has(row.type)) return false;
     if (state.sizes.size && !sizesOf(row).some(size => state.sizes.has(size))) return false;
     if (state.crMin && crValue(row.cr) < crValue(state.crMin)) return false;
@@ -122,11 +130,12 @@
     return true;
   }
 
-  const activeFilterCount = state => (state.types.size ? 1 : 0) + (state.sizes.size ? 1 : 0) + (state.crMin || state.crMax ? 1 : 0);
+  const activeFilterCount = state => (state.source ? 1 : 0) + (state.types.size ? 1 : 0) + (state.sizes.size ? 1 : 0) + (state.crMin || state.crMax ? 1 : 0);
 
   // 「篩選中：野獸、大型、CR 1～3」。
   function filterSummary(state) {
     const parts = [
+      ...SOURCES.filter(([key]) => key && key === state.source).map(([, label]) => label),
       ...Object.entries(labels().TYPE).filter(([key]) => state.types.has(key)).map(([, label]) => label),
       ...Object.entries(labels().SIZE).filter(([key]) => state.sizes.has(key)).map(([, label]) => label)
     ];
@@ -137,6 +146,7 @@
   }
 
   function clearFilters(state) {
+    state.source = "";
     state.types.clear();
     state.sizes.clear();
     state.crMin = "";
@@ -196,14 +206,16 @@
 
   function createStarButton(id, name, className) {
     const star = button(className);
+    // 分享頁的自訂生物只在頁面記憶體：看的人的裝置上沒有這隻，加了書籤也看不到，所以停用。
+    const sharedOnly = isShareMode() && catalog()?.isUser?.(id);
     const paint = () => {
       const { ok, ids } = readBookmarks();
       const on = ids.includes(id);
       star.textContent = on ? "★" : "☆";
       star.setAttribute("aria-pressed", String(on));
-      star.setAttribute("aria-label", `${on ? "移除書籤" : "加入書籤"}：${name}`);
-      star.title = on ? "移除書籤" : "加入書籤";
-      star.disabled = !ok;
+      star.setAttribute("aria-label", sharedOnly ? `分享的自訂生物不能加書籤：${name}` : `${on ? "移除書籤" : "加入書籤"}：${name}`);
+      star.title = sharedOnly ? "分享的自訂生物不能加書籤" : on ? "移除書籤" : "加入書籤";
+      star.disabled = !ok || sharedOnly;
     };
     star.addEventListener("click", () => {
       toggleBookmark(id);
@@ -217,7 +229,42 @@
    * 疊在清單上的資料卡（可以從任何地方開）。pick：挑選模式，底部多「選擇這隻」，選了回傳 "pick"。
    * 沒有這隻時不開，回傳 false。
    */
-  function openCard(id, { trigger = null, pick = false } = {}) {
+  // 「{名稱}」複製到剪貼簿（資料卡底部的提示）。
+  async function copyNameToken(name) {
+    const text = `{${name}}`;
+    let copied = false;
+    try {
+      await globalScope.navigator?.clipboard?.writeText?.(text);
+      copied = Boolean(globalScope.navigator?.clipboard?.writeText);
+    } catch (_error) { copied = false; }
+    if (!copied) {
+      const area = el("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.opacity = "0";
+      document.body.appendChild(area);
+      area.select();
+      try { copied = document.execCommand("copy"); } catch (_error) { copied = false; }
+      area.remove();
+    }
+    notify(copied ? `已複製 ${text}` : `複製失敗，請自己輸入 ${text}`, copied ? "success" : "warning");
+  }
+
+  // 資料卡底部的 {名稱} 提示（分享頁不顯示；名稱指到別隻時不顯示，例如和怪物資料同名的自訂生物）。
+  function nameTokenHint(row) {
+    if (isShareMode() || catalog()?.findByName?.(row.name) !== row.id) return null;
+    const hint = el("p", "bestiary-card__token");
+    hint.dataset.creatureLinks = "off";
+    hint.append("自訂內容的說明寫 ", el("code", "", `{${row.name}}`), " 會變成可點開這張資料卡的名稱");
+    const copy = button("bestiary-card__copy", "複製");
+    copy.setAttribute("aria-label", `複製 {${row.name}}`);
+    copy.addEventListener("click", () => void copyNameToken(row.name));
+    hint.appendChild(copy);
+    return hint;
+  }
+
+  function openCard(id, { trigger = null, pick = false, pickLabel = "選擇這隻" } = {}) {
     const row = catalog()?.list().find(item => item.id === id);
     if (!row || !globalScope.AppDialog) return Promise.resolve(false);
     let star = null;
@@ -228,16 +275,22 @@
       allowNested: true,
       trigger,
       showActions: pick,
-      actions: pick ? [{ label: "選擇這隻", intent: "primary", value: "pick" }] : undefined,
+      actions: pick ? [{ label: pickLabel, intent: "primary", value: "pick" }] : undefined,
       initialFocus: pick ? "primary" : undefined,
       renderContent(body) {
         const card = el("div", "spell-version__srd-body bestiary-card");
-        const source = el("p", "bestiary-card__source", "譯自 SRD 5.2.1（CC BY 4.0）");
-        body.append(card, source);
+        const source = el("p", "bestiary-card__source", row.user
+          ? (isShareMode() ? "自創生物・分享的角色帶來的自訂內容" : "自創生物・存在這台裝置的自訂內容（到選單「自訂內容」編輯）")
+          : "譯自 SRD 5.2.1（CC BY 4.0）");
+        const hint = nameTokenHint(row);
+        body.append(card, ...(hint ? [hint] : []), source);
         const load = () => {
           card.replaceChildren(el("p", "bestiary-card__status", "載入資料卡中…"));
           source.hidden = true;
-          catalog().load().then(() => {
+          if (hint) hint.hidden = true;
+          // 自訂生物的資料在內容庫裡；常見能力的句子在延遲載入的怪物資料裡，載入失敗時照樣畫（常見能力那一句缺）。
+          const ready = row.user ? catalog().load().catch(() => null) : catalog().load();
+          ready.then(() => {
             const html = catalog().renderCard(id);
             if (!html) {
               card.replaceChildren(el("p", "bestiary-card__status", "找不到這隻生物的資料。"));
@@ -247,6 +300,7 @@
             card.innerHTML = html;
             decorateCard(card);
             source.hidden = false;
+            if (hint) hint.hidden = false;
           }, () => {
             const retry = button("bestiary-card__retry", "重試");
             retry.addEventListener("click", load);
@@ -265,7 +319,7 @@
       const title = header.querySelector("h2");
       const heading = el("div", "bestiary-card__heading");
       title.replaceWith(heading);
-      heading.append(title, el("p", "bestiary-card__name-en", row.nameEn || ""));
+      heading.append(title, el("p", "bestiary-card__name-en", row.user ? (row.nameEn ? `${row.nameEn}・自創` : "自創生物") : row.nameEn || ""));
       const close = header.querySelector(".app-dialog__close");
       const group = el("div", "equipment-shop__header-actions bestiary-viewer__header-actions");
       star = createStarButton(id, row.name, "bestiary-viewer__star bestiary-card__star");
@@ -281,7 +335,8 @@
   /**
    * mode：browse（查詢）或 pick（挑選）。pick 的選項：
    *   title、banner（Node，放在搜尋列下面）、eligible(row) 只列符合的、currentId（目前選的，列上寫「目前夥伴」）、
-   *   currentLabel（「目前夥伴」）、extra：[{ row, title, note }] 列在最後一組、不能選（例如超過上限的目前夥伴）、crCap（CR 上限，篩選的 CR 範圍只能選到這裡）。
+   *   currentLabel（「目前夥伴」）、extra：[{ row, title, note }] 列在最後一組、不能選（例如超過上限的目前夥伴）、crCap（CR 上限，篩選的 CR 範圍只能選到這裡）、
+   *   chooseLabel（列尾按鈕，預設「選擇」；插入生物名稱是「插入」、從怪物資料複製是「複製」）、cardChooseLabel（資料卡底部，預設「選擇這隻」）。
    * 回傳的 Promise：pick 模式選了是生物 id，其他是 false。
    */
   function openList(mode, options = {}) {
@@ -342,6 +397,24 @@
       return row;
     }
 
+    // 來源（單選）：只在清單裡有自訂生物時出現。
+    function sourceRow() {
+      const row = el("div", "bestiary-viewer__panel-row");
+      const chips = el("div", "bestiary-viewer__chips");
+      chips.setAttribute("role", "group");
+      chips.setAttribute("aria-label", "來源");
+      SOURCES.forEach(([key, text]) => {
+        const chip = button("bestiary-viewer__chip", text);
+        chip.dataset.filterSource = key || "all";
+        chip.setAttribute("aria-pressed", String(state.source === key));
+        chip.addEventListener("click", () => { state.source = key; renderAll(); });
+        chips.appendChild(chip);
+      });
+      row.append(el("span", "bestiary-viewer__panel-label", "來源"), chips);
+      return row;
+    }
+    const hasUserRows = () => all().some(row => row.user);
+
     function crSelect(label, value, choices, onChange) {
       const select = el("select", "bestiary-viewer__select");
       select.dataset.stateTransient = "true";
@@ -377,8 +450,9 @@
         })
       );
       crRow.append(el("span", "bestiary-viewer__panel-label", "CR"), range);
-      panel.replaceChildren(chipRow("類型", types, state.types), chipRow("體型", sizes, state.sizes), crRow,
-        el("p", "bestiary-viewer__panel-note", "同一列可以多選；選「全部」就是不限。"));
+      if (!hasUserRows()) state.source = "";
+      panel.replaceChildren(...(hasUserRows() ? [sourceRow()] : []), chipRow("類型", types, state.types), chipRow("體型", sizes, state.sizes), crRow,
+        el("p", "bestiary-viewer__panel-note", hasUserRows() ? "來源只能選一個；類型、體型同一列可以多選；選「全部」就是不限。" : "同一列可以多選；選「全部」就是不限。"));
     }
 
     function renderSort() {
@@ -411,20 +485,23 @@
       const trigger = button("magic-shop__row bestiary-viewer__row");
       trigger.setAttribute("aria-haspopup", "dialog");
       const names = el("span", "bestiary-viewer__names");
-      names.append(el("span", "magic-shop__name bestiary-viewer__name", row.name), el("small", "bestiary-viewer__name-en", row.nameEn || ""));
+      const nameLine = el("span", "magic-shop__name bestiary-viewer__name", row.name);
+      if (row.user) nameLine.appendChild(el("span", "bestiary-viewer__tag", "自創"));
+      names.append(nameLine, el("small", "bestiary-viewer__name-en", row.nameEn || ""));
       const meta = el("span", "bestiary-viewer__meta");
       meta.append(el("b", "", `CR ${row.cr}`), el("span", "", sizeTypeText(row)));
       if (note) meta.appendChild(el("span", "bestiary-viewer__note", note));
       trigger.append(names, meta);
       trigger.addEventListener("click", async () => {
-        const result = await openCard(row.id, { trigger, pick: picking && !locked && !isCurrent });
+        const result = await openCard(row.id, { trigger, pick: picking && !locked && !isCurrent, pickLabel: options.cardChooseLabel || "選擇這隻" });
         if (result === "pick") controls?.close(row.id);
       });
       item.appendChild(trigger);
       if (picking) {
-        const choose = button("bestiary-viewer__choose", isCurrent ? (options.currentLabel || "目前選的") : "選擇");
+        const chooseLabel = options.chooseLabel || "選擇";
+        const choose = button("bestiary-viewer__choose", isCurrent ? (options.currentLabel || "目前選的") : chooseLabel);
         choose.disabled = locked || isCurrent;
-        choose.setAttribute("aria-label", isCurrent ? `${row.name}（${options.currentLabel || "目前選的"}）` : `選擇${row.name}`);
+        choose.setAttribute("aria-label", isCurrent ? `${row.name}（${options.currentLabel || "目前選的"}）` : `${chooseLabel}${row.name}`);
         choose.addEventListener("click", () => controls?.close(row.id));
         item.appendChild(choose);
       } else {
@@ -450,6 +527,7 @@
     // 清單：bookmarksOnly 時只列找得到的書籤；CR 排序依 CR 分組，名稱與加入順序不分組。
     function visibleRows() {
       const rows = all();
+      if (!hasUserRows()) state.source = "";
       if (state.bookmarksOnly) {
         const byId = new Map(rows.map(row => [row.id, row]));
         return visibleBookmarkIds().map(id => byId.get(id)).filter(Boolean).filter(row => matchesFilters(row, state));
@@ -500,9 +578,10 @@
     function renderHeader(shown) {
       if (!view.subtitle) return;
       const total = all().length;
+      const userCount = all().filter(row => row.user).length;
       view.subtitle.textContent = picking ? `符合條件 ${total} 隻${shown !== total ? `・顯示 ${shown} 隻` : ""}`
         : state.bookmarksOnly ? `書籤 ${visibleBookmarkIds().length} 隻${shown !== visibleBookmarkIds().length ? `・顯示 ${shown} 隻` : ""}`
-          : `共 ${total} 隻${shown !== total ? `・顯示 ${shown} 隻` : ""}`;
+          : `共 ${total} 隻${userCount ? `（自創 ${userCount}）` : ""}${shown !== total ? `・顯示 ${shown} 隻` : ""}`;
       const count = activeFilterCount(state);
       view.filterButton.classList.toggle("is-filtered", count > 0);
       view.filterButton.setAttribute("aria-expanded", String(state.panelOpen));
@@ -612,6 +691,50 @@
     return dialog;
   }
 
+  // ── {生物名稱}：自訂內容的說明（角色卡、跑團）裡認得的 {名稱} 換成可點開資料卡的名稱 ──
+  // 怪物資料的中文名或自訂生物的名稱（同名時怪物資料優先，BestiaryCatalog.findByName）；不認得的照原文。
+  // 不動按鈕、連結、表單控制項裡的文字，也不動標了 data-creature-links="off" 的地方（例如編輯視窗的提醒、刪除確認裡的原文）。
+  const NAME_PATTERN = /\{([^{}\n]{1,12})\}/gu;
+  const SKIP_SELECTOR = "button, a, select, option, textarea, input, script, style, code, .bestiary-link, [contenteditable], [data-creature-links=\"off\"]";
+  function linkCreatureNames(root) {
+    if (!root || !catalog()?.findByName || typeof document === "undefined") return root;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: node => node.nodeValue.includes("{") && !node.parentElement?.closest(SKIP_SELECTOR) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    nodes.forEach(node => {
+      const text = node.nodeValue;
+      const fragment = document.createDocumentFragment();
+      let cursor = 0;
+      for (const match of text.matchAll(NAME_PATTERN)) {
+        const id = catalog().findByName(match[1]);
+        if (!id) continue;
+        fragment.appendChild(document.createTextNode(text.slice(cursor, match.index)));
+        const link = button("bestiary-link bestiary-name-link", match[1]);
+        link.dataset.bestiaryCreature = id;
+        link.dataset.creatureNameLink = "true";
+        link.setAttribute("aria-haspopup", "dialog");
+        link.setAttribute("aria-label", `${match[1]}的資料卡`);
+        fragment.appendChild(link);
+        cursor = match.index + match[0].length;
+      }
+      if (!cursor) return;
+      fragment.appendChild(document.createTextNode(text.slice(cursor)));
+      node.replaceWith(fragment);
+    });
+    return root;
+  }
+  // 點了開資料卡（資料卡裡的連結由 decorateCard 自己處理）。
+  document.addEventListener("click", event => {
+    const link = event.target.closest?.("[data-creature-name-link]");
+    if (!link || link.closest("[data-bestiary-links=\"true\"]")) return;
+    event.preventDefault();
+    void openCard(link.dataset.bestiaryCreature, { trigger: link }).then(opened => {
+      if (opened === false) notify("找不到這隻生物的資料。", "warning");
+    });
+  });
+
   // 其他分頁改了書籤：重畫開著的視窗（一律經 dndStorage 重讀，不用 event.newValue）。
   globalScope.addEventListener?.("storage", event => {
     if (event.key === null || event.key === BOOKMARK_KEY) refreshAll();
@@ -630,6 +753,9 @@
     openCard,
     decorateCard,
     readBookmarks,
-    toggleBookmark
+    toggleBookmark,
+    linkCreatureNames,
+    // 自訂生物改了（UserContent）：重畫開著的清單與資料卡的書籤鈕。
+    refresh: refreshAll
   });
 })(window);
