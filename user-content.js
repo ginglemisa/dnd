@@ -3753,7 +3753,7 @@
   }
 
   // ── (i) 規則說明（特殊武器、特殊護甲）：和名稱提示同一種按鈕與展開塊、同一套開關（同時只開一個；再點一次、點外面或按 Esc 收起，Esc 只收提示不關視窗）。
-  // anchor 後面插入按鈕（不要放進勾選框的 <label>，點它才不會切換勾選），說明塊插在 line（那一行）的下面、推開下面的內容。
+  // anchor 後面插入按鈕（不要放進勾選框的 <label>，點它才不會切換勾選；inside: true 時接在 anchor 裡面最後，例如那一行的欄名），說明塊插在 line（那一行）的下面、推開下面的內容。
   // 內容：粗體標題（title）、一段說明（lead）、清單（points：[開頭的粗體幾個字, 其餘文字]）；一律純文字、由 DOM 組成。
   const SPECIAL_GEAR_TIPS = Object.freeze({
     weapon: Object.freeze({ label: "特殊武器是什麼", title: "自創 SRD 沒有的武器",
@@ -3771,7 +3771,7 @@
         ["下拉選單", "：沒有訓練時，護甲欄選不到這件護甲。"]
       ]) })
   });
-  function attachInfoTip(anchor, line, id, { label, title, lead, points }) {
+  function attachInfoTip(anchor, line, id, { label, title, lead, points }, { inside = false } = {}) {
     const button = element("button", "user-name-tip-button user-info-tip-button");
     button.type = "button";
     button.setAttribute("aria-expanded", "false");
@@ -3779,7 +3779,8 @@
     const icon = element("span", "info-icon", "i");
     icon.setAttribute("aria-hidden", "true");
     button.appendChild(icon);
-    anchor.after(button);
+    if (inside) anchor.appendChild(button);
+    else anchor.after(button);
     const panel = element("div", "user-name-tips user-info-tips");
     panel.id = id;
     panel.setAttribute("role", "region");
@@ -12500,6 +12501,8 @@
     const weaponBox = element("fieldset", "user-content-box user-content-compact user-item-weapon");
     weaponBox.appendChild(element("legend", "", "武器"));
     const weaponCategory = segmented("user-item-weapon-category", Object.entries(NEW_WEAPON_CATEGORIES), weapon0.category, "分類", () => syncNew());
+    // 分類按鈕是等寬格子（.user-item-category，窄螢幕換行時不撐滿整排）。
+    weaponCategory.group.classList.add("user-item-category");
     const specialWeaponNote = element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊武器熟練，裝備不了這把武器。");
     const attackName = "user-item-weapon-kind";
     const attackChoices = Object.entries(NEW_WEAPON_KINDS).map(([value, text]) => choice("radio", { name: attackName, id: `${attackName}-${value}`, value, checked: weapon0.kind === value, text }));
@@ -12526,7 +12529,8 @@
       compactLine("傷害", fields.weaponDice, fields.weaponDamageType).line, propertyLine.line, rangedNote,
       compactLine("精通", fields.weaponMastery).line, compactLine("重量", fields.weaponWeight).line, compactLine("同調", attuneWeapon.row).line);
     // 分類按鈕組後面的 (i)：「特殊」分類的用途與熟練規則（給予元件的「特殊武器」同一段文字）。
-    attachInfoTip(weaponCategory.group, weaponCategoryLine.line, "user-item-weapon-special-tip", SPECIAL_GEAR_TIPS.weapon);
+    // (i) 在欄名「分類」旁邊（欄名是 span，不是會切換控制項的 label）。
+    attachInfoTip(weaponCategoryLine.head, weaponCategoryLine.line, "user-item-weapon-special-tip", SPECIAL_GEAR_TIPS.weapon, { inside: true });
     const thrown0 = propertyOf("thrown")?.thrown || NEW_WEAPON_THROWN[0];
     const ammo0 = propertyOf("ammunition")?.ammunition || { range: [80, 320], ammo: "箭矢" };
     const rangeValue = range => `${range[0]}/${range[1]}`;
@@ -12550,6 +12554,7 @@
     const armorBox = element("fieldset", "user-content-box user-content-compact user-item-armor");
     armorBox.appendChild(element("legend", "", "護甲"));
     const armorCategory = segmented("user-item-armor-category", Object.entries(NEW_ARMOR_CATEGORIES), armor0.category, "分類", () => syncNew());
+    armorCategory.group.classList.add("user-item-category");
     const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊護甲訓練，穿不上這件護甲。");
     fields.armorAc = selectInput("user-item-armor-ac", NEW_ARMOR_AC.map(ac => [String(ac), String(ac)]), String(armor0.ac || 11));
     fields.armorAc.setAttribute("aria-label", "AC");
@@ -12572,7 +12577,7 @@
     const armorCategoryLine = compactLine("分類", armorCategory.group);
     armorBox.append(armorCategoryLine.line, specialArmorNote, acLine.line, dexLine.line, armorNote, shieldNote, strengthLine.line, stealthLine.line,
       armorWeightLine.line, compactLine("同調", attuneArmor.row).line);
-    attachInfoTip(armorCategory.group, armorCategoryLine.line, "user-item-armor-special-tip", SPECIAL_GEAR_TIPS.armor);
+    attachInfoTip(armorCategoryLine.head, armorCategoryLine.line, "user-item-armor-special-tip", SPECIAL_GEAR_TIPS.armor, { inside: true });
     content.appendChild(armorBox);
 
     // 目前角色有沒有特殊武器熟練、特殊護甲訓練（分類「特殊」或指定這一件；只是提示，照樣可以儲存，規劃 22.3）。
