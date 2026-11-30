@@ -9622,6 +9622,8 @@ async function verifyUserItems(browser, url) {
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
     await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自訂物品" }).click();
     assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲"], "step 6a offers wondrous items and magic weapons or armor");
+    // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
+    assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
     await editor.locator("#user-item-name").fill("夜梟護符");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     assert.equal(await editor.locator("#user-item-name-message").textContent(), "已有同名的自訂物品。");
@@ -11514,6 +11516,7 @@ async function verifyUserLibraryMerge(browser, url) {
       ["subclasses", "0 個（上限 24）", [], 0, ""],
       ["races", "0 個（上限 12）", [], 0, ""],
       ["spells", "0 個（上限 50）", [], 0, ""],
+      ["items", "0 件（上限 40）", [], 0, ""],
       ["backgrounds", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯背景，會原樣保留；換上新版網站就能用。"],
       ["classOptions", "0 個（上限 40）", [], 0, ""],
       ["creatures", "0 隻（上限 8）", [], 0, ""],
@@ -11623,7 +11626,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 

@@ -6398,6 +6398,7 @@
     const summaryCounter = counter(summary, () => SUBCLASS_LIMITS.summary);
     const summaryField = labeled("摘要", summary, summaryCounter.output);
     attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys, context: tipsContext });
+    summaryField.appendChild(element("p", "user-content-note", "留空時顯示完整說明。"));
     const panels = Object.entries(HINT_PANELS).map(([panel, text]) => compactCheck(`${prefix}-panel-${index}-${panel}`, panel, Boolean(value.hint?.panels.includes(panel)), text));
     const panelWrap = element("div", "user-content-ticks");
     panelWrap.append(...panels.map(check => check.label));
