@@ -1989,8 +1989,11 @@
   const isUserCreatureKey = key => /^user-creature-/u.test(String(key || ""));
   function getDruidMissingForms() {
     const druid = normalizeDruidState(combatState.druid);
-    return druid.knownForms.filter(key => isUserCreatureKey(key) && !isVisibleDruidForm(key))
+    const items = druid.knownForms.filter(key => isUserCreatureKey(key) && !isVisibleDruidForm(key))
       .map(key => ({ key, label: globalScope.BestiaryCatalog?.has?.(key) ? `${getDruidFormName(key)}（不符合荒野形態的條件）` : "找不到的自創生物" }));
+    // 同名的（兩隻都找不到）接上作品 ID 的尾碼，清單與「移除」的報讀分得出來。
+    return items.map(item => items.filter(other => other.label === item.label).length > 1
+      ? { ...item, label: `${item.label}（${item.key.replace(/^user-creature-/u, "")}）` } : item);
   }
   function getDruidMissingFormKey() {
     const key = combatState.druid?.formKey || "";
@@ -3443,7 +3446,7 @@
       if (formBeast) {
         const strong = document.createElement("strong");
         strong.textContent = "綠字";
-        elements.savingThrowNote.replaceChildren(strong, document.createTextNode(`＝用${getDruidFormName(formBeast.key)}的力量、敏捷、體質或野獸的數值算。`));
+        elements.savingThrowNote.replaceChildren(strong, document.createTextNode(`＝${getDruidFormName(formBeast.key)}的數值（力量、敏捷、體質；豁免與技能取較高的）`));
       } else elements.savingThrowNote.replaceChildren();
     }
     if (elements.savingThrows) {

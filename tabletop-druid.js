@@ -942,7 +942,10 @@
       const name = el("strong", "", "druid-strip__name");
       const paw = el("span", "🐾", "druid-strip__icon");
       paw.setAttribute("aria-hidden", "true");
-      name.append(paw, document.createTextNode(beast ? nameOf(beast.key) : "找不到的自創生物"));
+      // 同總覽卡的小標「荒野形態」，三頁一樣。
+      const title = el("span", "", "druid-strip__title");
+      title.append(el("span", "荒野形態・", "druid-strip__label"), document.createTextNode(beast ? nameOf(beast.key) : "找不到的自創生物"));
+      name.append(paw, title);
       copy.append(name, usagePips(c));
     } else copy.append(el("strong", "元素狂怒", "druid-strip__name"));
     const actions = el("div", "", "druid-strip__actions");

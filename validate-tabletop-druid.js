@@ -601,10 +601,10 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
   await page.evaluate(ids => {
     TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, TabletopMode.getDruidContext().rules.maximum);
     if (!TabletopMode.commitDruidOperation("shape", { key: ids.wolf, keepTemporaryHp: true }, TabletopMode.getDruidContext().token).ok) throw new Error("reshape wolf");
-    BestiaryCatalog.setUserCreatures(UserContent.getCreatures().filter(item => item.id !== ids.wolf).map(UserContent.toCreatureCard));
+    BestiaryCatalog.setUserCreatures(UserContent.getCreatures().filter(item => item.id !== ids.wolf && item.id !== ids.xss).map(UserContent.toCreatureCard));
     TabletopMode.refresh();
     TabletopDruid.render();
-  }, { wolf: wolf.id });
+  }, { wolf: wolf.id, xss: xss.id });
   await overview.getByText("找不到的自創生物", { exact: true }).waitFor();
   const missing = await page.evaluate(() => ({ form: TabletopMode.getDruidForm(), key: TabletopMode.getDruidMissingFormKey(), known: TabletopMode.collectState().druid.knownForms,
     ac: document.getElementById("tabletop-ac").innerText, note: document.getElementById("tabletop-stat-effect-note").hidden }));
@@ -612,16 +612,20 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
   assert.match(await overview.innerText(), /被刪除了，或不在這台裝置上/u);
   await page.evaluate(() => TabletopMode.setPanel("skills"));
   await page.locator("#tabletop-druid-skills .druid-strip__name").filter({ hasText: "找不到的自創生物" }).waitFor();
-  assert.match(await page.locator("#tabletop-druid-skills").innerText(), /找不到的自創生物[\s\S]*解除形態/u);
+  assert.match(await page.locator("#tabletop-druid-skills").innerText(), /荒野形態・找不到的自創生物[\s\S]*解除形態/u);
   await page.evaluate(() => TabletopMode.setPanel("overview"));
   await overview.getByRole("button", { name: "更換形態", exact: true }).click();
   await dialog.getByRole("button", { name: "管理已知形態" }).click();
-  const missingRow = dialog.locator(".druid-known-missing__row");
-  await missingRow.waitFor();
+  const missingRows = dialog.locator(".druid-known-missing__row");
+  await missingRows.first().waitFor();
   assert.match(await dialog.locator(".druid-known-missing").innerText(), /找不到的形態（不算進 6 種）[\s\S]*找不到的自創生物/u);
-  assert.match(await dialog.locator(".app-dialog__header .druid-known-count").innerText(), /^已選 2／6$/u, "missing forms do not count");
-  await missingRow.getByRole("button", { name: "移除找不到的自創生物" }).click();
-  await missingRow.waitFor({ state: "detached" });
+  // 兩隻都找不到：清單與「移除」接上作品 ID 的尾碼，分得出來。
+  assert.deepEqual(await missingRows.locator("button").evaluateAll(list => list.map(button => button.getAttribute("aria-label"))),
+    ["移除找不到的自創生物（fenwolf1）", "移除找不到的自創生物（xssbeast）"], "same-named missing forms are distinguishable");
+  assert.match(await dialog.locator(".app-dialog__header .druid-known-count").innerText(), /^已選 1／6$/u, "missing forms do not count");
+  await dialog.getByRole("button", { name: "移除找不到的自創生物（fenwolf1）" }).click();
+  await missingRows.nth(1).waitFor({ state: "detached" });
+  assert.match(await missingRows.first().innerText(), /^找不到的自創生物（xssbeast）\s*移除$/u, "the other row keeps its label");
   assert.deepEqual(await page.evaluate(() => { const druid = TabletopMode.collectState().druid; return [druid.knownForms.sort(), druid.formKey]; }),
     [["wolf", xss.id].sort(), ""], "removing a missing form also ends it without refunding");
   await dialog.getByRole("button", { name: "取消", exact: true }).click();
@@ -1050,7 +1054,7 @@ async function main() {
     await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "wolf");
     const actionStrip = page.locator("#tabletop-druid-actions");
     await actionStrip.waitFor();
-    assert.match(await actionStrip.innerText(), /狼[\s\S]*剩 2／3/u, "other tabs show a one-line status strip");
+    assert.match(await actionStrip.innerText(), /荒野形態・狼[\s\S]*剩 2／3/u, "other tabs show a one-line status strip with the same label as the card");
     assert.deepEqual(await actionStrip.getByRole("button").allInnerTexts(), ["解除形態"], "the strip uses the same button label as the status card");
     await weaponRules.getByText("受訓善戰").waitFor({ state: "detached" });
     const beastAttacks = page.locator("#tabletop-weapon-summary .druid-beast-attacks");
@@ -1108,14 +1112,14 @@ async function main() {
     assert.equal(await page.locator("#tabletop-weapon-summary").getByText("狼的攻擊", { exact: true }).count(), 0, "changing shape replaces the attack cards");
     await page.evaluate(() => { TabletopMode.setPanel("skills"); });
     await page.locator("#tabletop-druid-skills .druid-strip__name").filter({ hasText: "老鼠" }).waitFor();
-    assert.match(await page.locator("#tabletop-saving-throw-note").innerText(), /^綠字＝用老鼠的力量、敏捷、體質或野獸的數值算。$/u);
+    assert.match(await page.locator("#tabletop-saving-throw-note").innerText(), /^綠字＝老鼠的數值（力量、敏捷、體質；豁免與技能取較高的）$/u);
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll("#tabletop-saving-throw-values .tabletop-saving-throw"), item => item.classList.contains("tabletop-value--form"))), [true, true, true, false, false, false], "physical saves use the form");
     assert.equal(await page.evaluate(() => [...document.querySelectorAll("#tabletop-panel-skills .tabletop-skill-value.tabletop-value--form .tabletop-skill-value__label")].map(item => item.textContent).includes("隱匿")), true, "dexterity skills use the form");
     assert.doesNotMatch(await page.locator("#tabletop-panel-skills").innerText(), /以總覽重算/u, "no developer note on the skills tab");
     await page.evaluate(() => { TabletopMode.setPanel("spells"); });
     const spellStrip = page.locator("#tabletop-druid-spells");
     await spellStrip.locator(".druid-strip__name").filter({ hasText: "老鼠" }).waitFor();
-    assert.match(await spellStrip.innerText(), /老鼠[\s\S]*剩 1／3[\s\S]*荒野形態中不能施法；正在維持的專注照常維持。/u, "spell tab adds one casting line under the same strip");
+    assert.match(await spellStrip.innerText(), /荒野形態・老鼠[\s\S]*剩 1／3[\s\S]*荒野形態中不能施法；正在維持的專注照常維持。/u, "spell tab adds one casting line under the same strip");
     await spellStrip.getByRole("button", { name: "解除荒野形態" }).click();
     await dialog.getByRole("button", { name: "解除形態", exact: true }).click();
     await spellStrip.waitFor({ state: "hidden" });

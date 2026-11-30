@@ -231,9 +231,10 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 .druid-strip[hidden] { display: none; }
 .druid-strip__copy { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: .1rem .6rem; min-width: 0; margin: 0; color: var(--text); font-size: var(--fs-sm); line-height: 1.45; }
 .druid-strip { flex-wrap: wrap; }
-.druid-strip__copy { align-items: center; }
-.druid-strip__name { display: inline-flex; align-items: center; gap: .35rem; color: var(--text); }
-.druid-strip__icon { display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--surface-soft); font-size: .8rem; }
+.druid-strip__copy { flex: 1 1 0; align-items: center; }
+.druid-strip__name { display: inline-flex; flex-wrap: wrap; align-items: center; column-gap: 0; color: var(--text); }
+.druid-strip__label { color: var(--accent-strong); font-size: var(--fs-xs); font-weight: 800; }
+.druid-strip__icon { margin-right: .35rem; display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; border-radius: 50%; background: var(--surface-soft); font-size: .8rem; }
 .druid-strip__note { flex-basis: 100%; margin: 0; padding-top: .3rem; border-top: 1px dashed var(--border); color: var(--text-body); font-size: var(--fs-sm); line-height: 1.5; }
 .druid-strip__actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: flex-end; gap: .4rem; margin-left: auto; }
 
