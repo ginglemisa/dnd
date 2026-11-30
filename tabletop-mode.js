@@ -1429,17 +1429,56 @@
     return true;
   }
 
-  function renderEffectStat(element, text, labels) {
+  // 暫時改變的數值（荒野形態、樹膚術、大步奔行、法師護甲）：綠字，來源寫在數值下面的一行說明（renderStatEffectNote；5e 使用者決定，
+  // 取代以前接在數字後面的「(狼)」「(樹膚)」）。有來源時這一格的報讀說明指到那一行（aria-describedby）。
+  function renderEffectStat(element, text, sources = []) {
     const value = document.createElement("span");
     value.className = "tabletop-stat--spell-effect";
     value.textContent = text;
     element.replaceChildren(value);
-    labels.forEach(text => {
-      const label = document.createElement("span");
-      label.className = "tabletop-ac-effect-label";
-      label.textContent = text;
-      element.append(document.createTextNode(" "), label);
-    });
+    if (sources.length) element.setAttribute("aria-describedby", "tabletop-stat-effect-note");
+    else element.removeAttribute("aria-describedby");
+  }
+
+  // 速度格：兩種以上的速度一種一行（整行不斷開、置中；三種以上字小一點），只有一種時照舊一行。
+  function splitSpeedLines(element) {
+    const value = element.querySelector(".tabletop-stat--spell-effect") || element;
+    const lines = value.textContent.split("、").map(line => line.trim()).filter(Boolean);
+    element.classList.toggle("tabletop-speed--lines", lines.length > 1);
+    element.classList.toggle("tabletop-speed--many", lines.length > 2);
+    if (lines.length < 2) return;
+    value.replaceChildren(...lines.map(text => {
+      const line = document.createElement("span");
+      line.className = "tabletop-speed-line";
+      // 「飛行 60 呎（懸停）」：括號換到下一行小字，速度那一行照樣不斷開。
+      const hover = text.match(/^(.*?)(（[^）]+）)$/u);
+      line.textContent = hover ? hover[1] : text;
+      if (hover) {
+        const note = document.createElement("span");
+        note.className = "tabletop-speed-line__note";
+        note.textContent = hover[2];
+        line.append(note);
+      }
+      return line;
+    }));
+  }
+
+  // 總覽關鍵數值下面一行：「綠字＝巨海馬的數值（力量、敏捷、體質、AC、速度）；樹膚術（AC 至少 17）」；沒有暫時改變時不顯示。
+  function renderStatEffectNote() {
+    const note = elements.statEffectNote;
+    if (!note) return;
+    const beast = getDruidForm();
+    const parts = [
+      ...(beast ? [`${getDruidFormName(beast.key)}的數值（力量、敏捷、體質、AC、速度）`] : []),
+      ...(getMageArmorEffect().active ? ["法師護甲（AC）"] : []),
+      ...(combatState.barkskinActive ? ["樹膚術（AC 至少 17）"] : []),
+      ...(combatState.longstriderActive ? ["大步奔行（速度 +10 呎）"] : [])
+    ];
+    note.hidden = parts.length === 0;
+    if (!parts.length) { note.replaceChildren(); return; }
+    const strong = document.createElement("strong");
+    strong.textContent = "綠字";
+    note.replaceChildren(strong, document.createTextNode(`＝${parts.join("；")}`));
   }
 
   function setMageArmorActive(active) {
@@ -1934,11 +1973,28 @@
     return [...speeds].map(([name, feet]) => `${name} ${feet} 呎${name === hover ? "（懸停）" : ""}`).join("、");
   }
 
-  // 變形中數值旁的標記「(狼)」：比照樹膚術的「(樹膚)」，只標屬性（力敏體）、AC 與速度。
+  // 變形中改到的數值（屬性力敏體、AC、速度）的來源名稱：[形態名稱]，沒變形時空陣列（renderEffectStat 的報讀文字）。
   function getDruidFormMarks() {
     const beast = getDruidForm();
-    if (!beast) return [];
-    return [`(${findDruidBeastForm(beast.key)?.label || beast.key})`];
+    return beast ? [getDruidFormName(beast.key)] : [];
+  }
+
+  // 形態的中文名（荒野形態清單、怪物資料庫或自創生物）；都查不到時是生物 ID。
+  function getDruidFormName(key) {
+    return findDruidBeastForm(key)?.label || globalScope.BestiaryCatalog?.getRow?.(key)?.name || key;
+  }
+
+  // 找不到的形態（5e）：自創生物被刪除或不在這台裝置上（ID 是 user-creature-…，而且查不到或不在清單）。
+  // 已知形態照原值保留、不算數量；目前形態保留、數值照原形算。其他查不到的 ID（私人內容等）照 5d 不顯示。
+  const isUserCreatureKey = key => /^user-creature-/u.test(String(key || ""));
+  function getDruidMissingForms() {
+    const druid = normalizeDruidState(combatState.druid);
+    return druid.knownForms.filter(key => isUserCreatureKey(key) && !isVisibleDruidForm(key))
+      .map(key => ({ key, label: globalScope.BestiaryCatalog?.has?.(key) ? `${getDruidFormName(key)}（不符合荒野形態的條件）` : "找不到的自創生物" }));
+  }
+  function getDruidMissingFormKey() {
+    const key = combatState.druid?.formKey || "";
+    return key && isUserCreatureKey(key) && !getDruidForm() && !getDruidContext().incapacitated ? key : "";
   }
 
   function getDruidEffectiveValue(id, fallback) {
@@ -2088,6 +2144,12 @@
         if (next.beastUsed.includes(key)) return fail("此能力需要恢復後才能再次使用。");
         next.beastUsed.push(key);
       } else next.beastUsed = next.beastUsed.filter(item => item !== key);
+    } else if (operation === "forget") {
+      // 拿掉一種已知形態（找不到的自創生物、刪除作品時）：正變成它時一起解除，不退次數。
+      const key = String(selection.key || "");
+      if (!next.knownForms.includes(key) && next.formKey !== key) return fail("已知形態裡沒有這一種。");
+      next.knownForms = next.knownForms.filter(item => item !== key);
+      if (next.formKey === key) { next.formKey = ""; next.beastUsed = []; }
     } else return fail("未知的德魯伊操作。");
     const controls = updates.map(([id, checked]) => ({ control: document.getElementById(id), checked }));
     if (controls.some(({ control }) => !control || control.type !== "checkbox" || control.disabled)) return fail("法術位已變更；未消耗資源。");
@@ -2097,7 +2159,8 @@
     combatState.temporaryHp = temporaryHp;
     controls.forEach(({ control, checked }) => { control.checked = checked; });
     controls.forEach(({ control }) => dispatchCanonicalCastUpdate(control));
-    markStateChanged("德魯伊能力與資源已更新。");
+    markStateChanged();
+    globalScope.TabletopDruid?.render?.();
     return { ok: true, operation, aidDice: rules.aidDice };
   }
 
@@ -2655,7 +2718,8 @@
   // 只有一個來源時寫名稱，多個時寫「取最大：矮人（種族）120 呎、夜行者（專長）60 呎」。
   function getDarkvisionEntry() {
     const beast = getDruidForm();
-    if (beast) return { label: "形態感官", detail: `${beast.senses}（被動察覺以總覽重算值為準）` };
+    // 荒野形態：只列野獸的特殊感官（黑暗視覺等）；沒有時這行不出現（被動察覺看總覽）。
+    if (beast) return beast.senseList?.length ? { label: "形態感官", detail: beast.senseList.map(sense => `${sense.label} ${sense.feet} 呎`).join("、") } : null;
     const sources = [];
     // 種族黑暗視覺（種族內容檔；所選血統有 darkvision 時以血統為準，例如卓爾 120 呎）。
     const race = getSelectedRace();
@@ -3373,6 +3437,15 @@
   }
 
   function renderSkills() {
+    const formBeast = onboardingSkillPreview ? null : getDruidForm();
+    if (elements.savingThrowNote) {
+      elements.savingThrowNote.hidden = !formBeast;
+      if (formBeast) {
+        const strong = document.createElement("strong");
+        strong.textContent = "綠字";
+        elements.savingThrowNote.replaceChildren(strong, document.createTextNode(`＝用${getDruidFormName(formBeast.key)}的力量、敏捷、體質或野獸的數值算。`));
+      } else elements.savingThrowNote.replaceChildren();
+    }
     if (elements.savingThrows) {
       const saveModes = onboardingSkillPreview || !getMagicEffects() ? {} : getTabletopRollModes(getMagicEffects());
       const saves = ABILITY_KEYS.map(ability => {
@@ -3389,6 +3462,8 @@
           tag => item.querySelector(".tabletop-saving-throw__label")?.after(tag))) {
           item.classList.add("tabletop-saving-throw--advantage");
         }
+        // 荒野形態：力量、敏捷、體質豁免用野獸的屬性算，野獸明列的豁免較高時用野獸的（綠字）。
+        if (formBeast && (PHYSICAL_ABILITIES.includes(ability) || Number.isFinite(formBeast.saves?.[ability]))) item.classList.add("tabletop-value--form");
         return item;
       });
       elements.savingThrows.replaceChildren(...saves);
@@ -3435,6 +3510,8 @@
         `${label}技能檢定`
       );
       item.dataset.skillRank = rank;
+      // 荒野形態：力量、敏捷技能用野獸的屬性算，野獸明列的技能也算（綠字）。
+      if (formBeast && (beastSkill || PHYSICAL_ABILITIES.includes(globalScope.CharacterSkillAbilities?.[skillKey]))) item.classList.add("tabletop-value--form");
 
       const marker = document.createElement("span");
       marker.className = "tabletop-skill-value__rank";
@@ -3529,6 +3606,8 @@
       return;
     }
 
+    elements.ac.removeAttribute("aria-describedby");
+    elements.speed.removeAttribute("aria-describedby");
     elements.ac.textContent =
       getDruidEffectiveValue("ac-display", getDisplayValue("ac-display"));
     const mageArmor = getMageArmorEffect();
@@ -3538,8 +3617,8 @@
       const ac = combatState.barkskinActive && Number.isFinite(baseAc) ? Math.max(17, baseAc) : baseAc;
       renderEffectStat(elements.ac, Number.isFinite(ac) ? String(ac) : "—", [
         ...formMarks,
-        ...(mageArmor.active ? ["(法護)"] : []),
-        ...(combatState.barkskinActive ? ["(樹膚)"] : [])
+        ...(mageArmor.active ? ["法師護甲"] : []),
+        ...(combatState.barkskinActive ? ["樹膚術"] : [])
       ]);
     }
 
@@ -3579,10 +3658,12 @@
       const speed = beast
         ? getDruidSpeedText(beast, 10)
         : walkSpeed !== null ? `${walkSpeed + 10} 呎` : "—";
-      renderEffectStat(elements.speed, speed, [...formMarks, "(大步)"]);
+      renderEffectStat(elements.speed, speed, [...formMarks, "大步奔行"]);
+      if (beast) splitSpeedLines(elements.speed);
       if (!beast && walkSpeed !== null) appendMovementLine(elements.speed, walkSpeed + 10);
     } else if (formMarks.length) {
       renderEffectStat(elements.speed, elements.speed.textContent, formMarks);
+      splitSpeedLines(elements.speed);
     } else if (!getDruidForm()) {
       appendMovementLine(elements.speed, walkSpeed);
     }
@@ -3595,6 +3676,9 @@
         "passive-perception"
       ));
 
+    elements.speed.classList.toggle("tabletop-speed--lines", Boolean(elements.speed.querySelector(".tabletop-speed-line")));
+    if (!elements.speed.querySelector(".tabletop-speed-line")) elements.speed.classList.remove("tabletop-speed--many");
+    renderStatEffectNote();
     renderAbilityModifiers();
     renderSkills();
     renderRuleSummaries();
@@ -5997,6 +6081,10 @@
             "tabletop-saving-throw-values"
           ),
 
+        savingThrowNote: document.getElementById("tabletop-saving-throw-note"),
+
+        statEffectNote: document.getElementById("tabletop-stat-effect-note"),
+
         defenseSection:
           document.getElementById(
             "tabletop-defense-summary-section"
@@ -6516,6 +6604,9 @@
     createSpellSlotFromPoints,
     getDruidContext,
     getDruidForm,
+    getDruidFormName,
+    getDruidMissingForms,
+    getDruidMissingFormKey,
     getMagicEffects,
     getDruidEffectiveValue,
     getTabletopSaveValue,
