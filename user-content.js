@@ -43,6 +43,8 @@
     // 不認得的欄位（JSON 長度）：每一筆作品各自一份（頂層不認得的欄位另一份）。還沒實作或不認得的種類不算在這裡。
     extra: 8000
   });
+  // 刪除作品的確認視窗都用這一句說明怎麼還原（自創法術的刪除視窗在 tabletop-custom-spells.js，經 UserContent 讀）。
+  const DELETE_RESTORE_TEXT = "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。";
   // 還沒實作的種類：每種最多幾筆、每一筆的 JSON 長度與結構上限（寬鬆，只為了不收到怪資料；實作那一種時換成正式的檢查）。
   const RAW_KIND_LIMITS = Object.freeze({ items: 60, backgrounds: 12 });
   const RAW_ITEM_LIMITS = Object.freeze({ length: 64000, depth: 10, items: 200, text: 20000 });
@@ -1258,7 +1260,7 @@
   // 一筆 = 一個作品：{ id: user-co-<8 碼>, kind: invocation|metamagic, name, text,
   //   魔能祈喚另有 prereq?: { level?, invocation?（內建名稱或 user-co-…） }、spell?: { id, use: at-will|once }、summary?、hint?、grants?（只收固定值）、
   //   hideGrantLine?、actionSeq?、actions?: [{ n, mode, label, dice? }]（最多 3 個，不扣資源）；
-  //   超魔法另有 cost（1～5 術法點，必填）、dice?（使用時擲）}。kind 決定職業（建立後不能改），不另存職業。
+  //   超魔法另有 cost（1～5 術法點，必填）、dice?（使用時擲）}。kind 決定職業（建立後無法變更），不另存職業。
   // 角色勾的存在 __userClassOptions：{ invocations?: [作品 ID…], metamagic?: [作品 ID…] }（照勾選先後），職業頁的勾選框只是鏡像。
   const CLASS_OPTION_LIMITS = Object.freeze({ options: 40, text: 1000, actions: 3, actionSeq: 999, cost: 5 });
   const CLASS_OPTION_ID_PATTERN = /^user-co-[a-z0-9]{8}$/u;
@@ -3675,7 +3677,7 @@
     }
     const locations = selectionLocations(feat.id);
     // 作品從這台裝置的內容庫拿掉，之後就選不到；選擇只清目前角色的。之前匯出的 JSON 檔還有它，可以從那裡加回來。
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     // 其他自訂專長的先決條件「已有某專長」選了它：條件照留，刪除後變成找不到（角色卡當成不符合）。
     const dependents = state.feats.filter(other => other.id !== feat.id
       && (other.prerequisite?.conditions || []).some(condition => condition.kind === "feat" && condition.feat === feat.id)).map(other => other.name);
@@ -6087,7 +6089,7 @@
   const subclassInUse = subclassId => document.getElementById("subclass")?.value === subclassId;
 
   async function confirmSubclassDelete(subclass, trigger) {
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     const message = subclassInUse(subclass.id)
       ? `這個角色正在用「${subclass.name}」。刪除後子職會改回預設，之後也不能再選它。${restore}`
       : `刪除「${subclass.name}」？刪除後就不能再選它。${restore}`;
@@ -6339,13 +6341,13 @@
     return { box, read, count: () => rows.length };
   }
 
-  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null }) {
+  function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null, titleName = "此項目的名稱" }) {
     const index = nextIndex();
     const box = element("fieldset", "user-content-box user-content-compact user-content-hint");
     box.appendChild(element("legend", "", "跑團提示（選填）"));
     const summary = textInput(`${prefix}-summary-${index}`, value.summary || "", SUBCLASS_LIMITS.summary);
     const summaryCounter = counter(summary, () => SUBCLASS_LIMITS.summary);
-    const summaryField = labeled("一句話摘要（選填，沒填時用整段說明）", summary, summaryCounter.output);
+    const summaryField = labeled("摘要", summary, summaryCounter.output);
     attachNameTips(summaryField, summary, { kind: "text", grantKeys: tipsGrantKeys, context: tipsContext });
     const panels = Object.entries(HINT_PANELS).map(([panel, text]) => compactCheck(`${prefix}-panel-${index}-${panel}`, panel, Boolean(value.hint?.panels.includes(panel)), text));
     const panelWrap = element("div", "user-content-ticks");
@@ -6362,7 +6364,7 @@
     };
     panels.forEach(check => check.input.addEventListener("change", syncGroup));
     syncGroup();
-    box.append(summaryField, panelLine.line, groupLine.line, element("p", "user-content-note", "勾了才會出現在跑團；標題是這一項的名稱。"));
+    box.append(summaryField, panelLine.line, groupLine.line, element("p", "user-content-note", `至少勾選一頁才會在跑團顯示，標題使用${titleName}。`));
     return {
       box,
       read(flag, stripControls) {
@@ -6438,7 +6440,7 @@
     classNote.id = "user-sc-class-note";
     fields.class.setAttribute("aria-describedby", classNote.id);
     const syncClassNote = () => {
-      classNote.textContent = `${existing ? "建立後不能改職業。" : "存了之後就不能改。"}能力等級只能選${classLabel(fields.class.value)}的子職能力等級：${subclassFeatureLevels(fields.class.value).join("、")}。`;
+      classNote.textContent = `${existing ? "建立後無法變更職業。" : "儲存後無法變更。"}能力等級只能選${classLabel(fields.class.value)}的子職能力等級：${subclassFeatureLevels(fields.class.value).join("、")}。`;
     };
     content.append(nameRow, shortNote, introField, labeled("所屬職業", fields.class), classNote);
 
@@ -8061,7 +8063,7 @@
   }
 
   async function confirmRaceDelete(race, trigger) {
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     const message = raceInUse(race.id)
       ? `這個角色正在用「${race.name}」。刪除後種族會改回「待選」，之後也不能再選它。${restore}`
       : `刪除「${race.name}」？刪除後就不能再選它。${restore}`;
@@ -9092,7 +9094,7 @@
 
   async function confirmClassOptionDelete(option, trigger) {
     const label = CLASS_OPTION_KINDS[option.kind].label;
-    const restore = "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。";
+    const restore = DELETE_RESTORE_TEXT;
     const dependents = classOptionsOfKind("invocation").filter(other => other.id !== option.id && other.prereq?.invocation === option.id).map(other => other.name);
     const dependentText = dependents.length ? `有 ${dependents.length} 個自訂魔能祈喚把它當先決條件：${dependents.join("、")}。刪除後那個條件會變成不符合。` : "";
     const message = classOptionInUse(option.id)
@@ -9141,7 +9143,7 @@
     content.append(notice, element("p", "user-content-intro", invocation
       ? "只有「給予」與「給予法術」會自動套用，說明文字裡的效果網站不會計算。"
       : "「消耗」會在跑團扣術法點；說明文字裡的效果網站不會計算。"));
-    content.appendChild(element("p", "user-content-note", `種類：${definition.label}（${classLabel(definition.classId)}）。${existing ? "建立後不能改種類。" : "存了之後就不能改種類。"}`));
+    content.appendChild(element("p", "user-content-note", `種類：${definition.label}（${classLabel(definition.classId)}）。${existing ? "建立後無法變更種類。" : "儲存後無法變更種類。"}`));
 
     const nameAllowance = draft.name.length - nameBase(draft.name).length;
     fields.name = textInput("user-co-name", draft.name, LIMITS.name + nameAllowance);
@@ -10051,7 +10053,7 @@
           wrap.appendChild(list);
         }
         wrap.appendChild(element("p", "", "怪物資料的書籤如果有它，會留著但不顯示。"));
-        wrap.appendChild(element("p", "user-content-note", "這台裝置上刪了就沒有了；之前匯出的 JSON 檔還留著，可以用「從 JSON 檔加入」加回來。"));
+        wrap.appendChild(element("p", "user-content-note", DELETE_RESTORE_TEXT));
         body.appendChild(wrap);
       },
       cancelLabel: "取消", confirmLabel: "刪除生物", intent: "danger"
