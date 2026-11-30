@@ -5155,6 +5155,60 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.deepEqual(await proficientWith({ tools: 1 }, ["鏈條（武器）", "長劍", "長弓"], "fighter"), [false, true, true], "simple + martial does not cover special weapons");
     assert.deepEqual(await page.evaluate(() => [isRangedWeapon(getWeaponByName("長弓")), isRangedWeapon(getWeaponByName("標槍")), isMonkWeapon(getWeaponByName("短劍")),
       isMonkWeapon(getWeaponByName("長劍")), getWeaponDefinition("長弓+1")?.name]), [true, false, true, false, "長弓"], "melee/ranged and monk weapons come from the definitions");
+
+    // 自訂物品的新武器・新護甲（6b，規劃 22.2～22.4、21.32）：分類、近戰／遠程、武僧武器、熟練（簡易軍用照職業、特殊只在給予時、有屬性的分類也涵蓋）、
+    // 精通選單、攻擊列（名稱不寫「(自訂)」）、特殊護甲的 AC 算法與訓練。
+    const newGear = { version: 1, feats: [{ id: "user-feat-special1", name: "異器訓練", type: "general", grants: { weapons: { categories: ["special"] }, armor: ["special"] },
+      effects: [{ name: "訓練", text: "特殊武器與護甲。" }] }], items: [
+      { id: "user-item-blade001", kind: "weapon", name: "鏈刃", rarity: "common", weapon: { category: "martial", kind: "melee", damage: { dice: "1d8", type: "slashing" }, properties: ["finesse", "light"], mastery: "失衡", weight: "3 磅" } },
+      { id: "user-item-whip0001", kind: "weapon", name: "妖鞭", rarity: "rare", weapon: { category: "special", kind: "melee", damage: { dice: "1d10", type: "slashing" }, properties: ["reach", { versatile: "1d10" }], mastery: "劃傷" } },
+      { id: "user-item-xbow0001", kind: "weapon", name: "連弩", rarity: "rare", weapon: { category: "simple", kind: "ranged", damage: { dice: "1d6", type: "piercing" }, properties: [{ ammunition: { range: [80, 320], ammo: "弩矢" } }, "loading"] } },
+      { id: "user-item-shell001", kind: "armor", name: "龜甲背心", rarity: "common", armor: { category: "special", ac: 14, dex: "max2", strength: 13, stealthDisadvantage: true, weight: "20 磅" } },
+      { id: "user-item-plate001", kind: "armor", name: "鐵皮甲", rarity: "common", armor: { category: "heavy", ac: 17, weight: "60 磅" } }] };
+    const gearInventory = { version: 1, items: [["鏈刃", "user-item-blade001"], ["妖鞭", "user-item-whip0001"], ["連弩", "user-item-xbow0001"], ["龜甲背心", "user-item-shell001"], ["鐵皮甲", "user-item-plate001"]]
+      .map(([name, id], index) => ({ uid: `gear${index}`, quantity: 1, itemId: `${name}(自訂)`, magic: { id } })) };
+    const gear = (extra = {}) => page.evaluate(state => {
+      applyCharacterWithLibrary(state);
+      // 載入舊格式的資料時自動計算會關掉；這裡只看 AC 的算法，打開後重算一次。
+      document.getElementById("auto-calculate-key-stats-toggle").checked = true;
+      updateACDisplay();
+      const names = ["鏈刃(自訂)", "妖鞭(自訂)", "連弩(自訂)"];
+      return {
+        rules: names.map(name => [getWeaponDefinition(name)?.category, isRangedWeapon(getWeaponByName(name)), isMonkWeapon(getWeaponByName(name)), isWeaponProficient(getWeaponByName(name))]),
+        hand: Array.from(document.getElementById("mainHand").options, option => option.textContent).slice(-4),
+        armor: Array.from(document.getElementById("armor").options, option => option.textContent).filter(text => text && !text.startsWith("--")),
+        mastery: Array.from(document.querySelectorAll("#classFeatures select[data-class-pick]")).slice(0, 1).flatMap(select => Array.from(select.options, option => option.textContent)).filter(text => /鏈刃|妖鞭|連弩/u.test(text)),
+        attack: ["name", "hit", "dmg"].map(key => document.getElementById(`atk-main-${key}`).value),
+        ac: document.getElementById("ac-display").value
+      };
+    }, { ...base, dex: "16", __userContent: newGear, __inventory: gearInventory, ...extra });
+    const fighter = await gear({ mainHand: "鏈刃(自訂)", armor: "鐵皮甲(自訂)" });
+    assert.deepEqual(fighter.rules, [["martial", false, true, true], ["special", false, false, false], ["simple", true, false, true]],
+      "new weapons carry their category, melee/ranged and monk status; a fighter covers simple and martial but not special");
+    assert.deepEqual(fighter.hand, ["臨時武器", "-- 自創武器 --", "鏈刃", "連弩"], "an unproficient special weapon is not listed in the hand select");
+    assert.deepEqual(fighter.armor, ["鐵皮甲"], "untrained special armor is not listed in the armor select");
+    assert.deepEqual(fighter.mastery, ["鏈刃（失衡）"], "the mastery menu lists proficient new weapons by name");
+    assert.deepEqual([...fighter.attack, fighter.ac], ["鏈刃", "+5", "1d8+3揮砍", "17"], "the attack row and heavy-armor AC use the new definitions");
+    const trained = await gear({ "feat-choice-fighter-level-4": "user-feat-special1", mainHand: "妖鞭(自訂)", armor: "龜甲背心(自訂)" });
+    assert.deepEqual(trained.rules.map(rule => rule[3]), [true, true, true], "the special category grant covers new special weapons");
+    assert.deepEqual([trained.hand.slice(-3), trained.armor], [["鏈刃", "妖鞭", "連弩"], ["龜甲背心", "鐵皮甲"]], "trained special gear is listed");
+    assert.deepEqual([...trained.attack, trained.ac], ["妖鞭", "+5", "1d10+3揮砍", "16"], "special armor with \"at most +2\" adds dex up to 2");
+    // 失去熟練（拿掉專長）：已裝備的保留並標「（沒有熟練）」，不卸下。
+    const lost = await page.evaluate(() => {
+      const select = document.getElementById("feat-choice-fighter-level-4");
+      select.value = "";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return [document.getElementById("mainHand").selectedOptions[0]?.textContent, document.getElementById("armor").selectedOptions[0]?.textContent,
+        Inventory.entries().filter(entry => entry.slot).map(entry => entry.slot).sort()];
+    });
+    assert.deepEqual(lost, ["妖鞭（沒有熟練）", "龜甲背心（沒有熟練）", ["armor", "mainHand"]], "losing proficiency keeps the equipped special gear and marks it");
+    // 指定武器、有屬性的分類：法師拿到「指定這把」或「軍用武器中有靈巧的」也熟練。
+    const wizard = await page.evaluate(state => {
+      applyCharacterWithLibrary(state);
+      return ["鏈刃(自訂)", "妖鞭(自訂)", "連弩(自訂)"].map(name => isWeaponProficient(getWeaponByName(name)));
+    }, { ...base, class: "wizard", "feat-choice-wizard-level-4": "user-feat-wizgear1", __inventory: gearInventory, __userContent: { ...newGear, feats: [{ id: "user-feat-wizgear1", name: "武器訓練", type: "general",
+      grants: { weapons: { items: ["user-item-whip0001"], withProperty: [{ categories: ["martial"], properties: ["finesse"] }] } }, effects: [{ name: "訓練", text: "武器訓練。" }] }] } });
+    assert.deepEqual(wizard, [true, true, true], "a named new weapon (by its item ID) and martial weapons with finesse are covered; a wizard knows simple weapons");
     await rows();
 
     // 跑團武器卡：固定傷害只顯示數字，不是擲骰按鈕；昏迷不會「掉落」徒手。

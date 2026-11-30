@@ -9639,7 +9639,7 @@ async function verifyUserItems(browser, url) {
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
     await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自訂物品" }).click();
-    assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲"], "step 6a offers wondrous items and magic weapons or armor");
+    assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲", "新武器・護甲"], "the editor offers wondrous items, magic weapons or armor, and new weapons or armor");
     // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
     assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
     await editor.locator("#user-item-name").fill("夜梟護符");
@@ -9764,6 +9764,84 @@ async function verifyUserItems(browser, url) {
       return [Inventory.entries().map(item => Inventory.getLabel(item)), mainHand.value, mainHand.selectedOptions[0]?.textContent];
     });
     assert.deepEqual(missing, [["找不到的自訂物品"], "消失的劍(自訂)", "消失的劍（找不到）"], "a missing custom item is kept and marked");
+  } finally {
+    await page.close();
+  }
+}
+
+// 自訂物品的新武器・新護甲（6b，規劃 22.2、22.3、21.32）：編輯視窗（類型、分類、攻擊方式、屬性與屬性設定、遠程的檢查、特殊分類沒有熟練的提示）、
+// 存出來的格式、取得與裝備、改名時目前角色的裝備欄位、武器精通選擇與物品欄的基本款一起換，以及 JSON／分享帶上作品。
+async function verifyUserNewGear(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog);
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1", race: "human", background: "soldier", str: "10", dex: "16", __userContent: { version: 1, feats: [] } }));
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
+    await page.evaluate(() => { UserContent.openLibraryOverview(); });
+    await overview.getByRole("button", { name: "＋新增自訂物品" }).click();
+    await editor.getByRole("button", { name: "新武器・護甲" }).click();
+    assert.equal(await editor.locator(".user-item-kind .user-content-note").first().innerText(), "自行設定分類、傷害、屬性或 AC，建立網站沒有的武器或護甲。");
+    await editor.locator("#user-item-name").fill("鏈刃<i>");
+    await editor.locator("#user-item-weapon-category").getByRole("button", { name: "特殊" }).click();
+    assert.equal(await editor.locator(".user-item-weapon .user-item-special-note").innerText(), "⚠ 特殊武器需要熟練才能裝備。目前角色沒有這項熟練，可由自訂專長給予。",
+      "choosing special without proficiency shows the warning line");
+    await editor.locator("#user-item-weapon-category").getByRole("button", { name: "軍用" }).click();
+    assert.equal(await editor.locator(".user-item-weapon .user-item-special-note").isVisible(), false);
+    await editor.locator("#user-item-weapon-kind-ranged").check();
+    assert.equal(await editor.getByText("遠程武器需勾選「投擲」或「彈藥」。攻擊時使用物品欄中已裝備的彈藥。").isVisible(), true, "the ranged note only shows for ranged weapons");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    assert.equal(await editor.locator("#user-item-weapon-property-light-message").innerText(), "遠程武器需勾選「投擲」或「彈藥」。", "a ranged weapon needs thrown or ammunition");
+    await editor.locator("#user-item-weapon-kind-melee").check();
+    await editor.locator("#user-item-weapon-property-finesse").check();
+    await editor.locator("#user-item-weapon-property-versatile").check();
+    assert.deepEqual(await editor.locator(".user-item-weapon-settings .user-content-line:not([hidden]) .user-content-line__label").allInnerTexts(), ["雙手傷害"],
+      "the property settings only show the fields the ticked properties need");
+    await editor.locator("#user-item-weapon-mastery").selectOption("失衡");
+    await editor.locator("#user-item-weapon-weight").selectOption("3 磅");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await overview.waitFor();
+    const blade = await page.evaluate(() => UserContent.getItems()[0]);
+    assert.deepEqual({ ...blade, id: "" }, { id: "", kind: "weapon", name: "鏈刃<i>", rarity: "common", weapon: { category: "martial", kind: "melee",
+      damage: { dice: "1d8", type: "slashing" }, properties: ["finesse", { versatile: "1d10" }], mastery: "失衡", weight: "3 磅" } }, "the editor saves a new weapon");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+
+    // 取得、裝備、精通：名稱只寫作品名稱，物品欄那一筆的基本款是目錄名稱。
+    const equipped = await page.evaluate(async (id) => {
+      const request = UserContent.getItemPickerEntries().find(entry => entry.id === id).request;
+      Inventory.add([{ ...request, quantity: 1 }]);
+      const mainHand = document.getElementById("mainHand");
+      mainHand.value = "鏈刃<i>(自訂)";
+      mainHand.dispatchEvent(new Event("change", { bubbles: true }));
+      const pick = document.querySelector("#classFeatures select[data-class-pick]");
+      if (pick) {
+        pick.value = "鏈刃<i>(自訂)";
+        pick.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return [request.itemId, mainHand.selectedOptions[0]?.textContent, document.getElementById("atk-main-name").value, document.getElementById("atk-main-dmg").value,
+        pick ? pick.selectedOptions[0]?.textContent : "no pick", document.querySelectorAll("i").length];
+    }, blade.id);
+    assert.deepEqual(equipped, ["鏈刃<i>(自訂)", "鏈刃<i>", "鏈刃<i>", "1d10+3揮砍", "鏈刃<i>（失衡）", 0],
+      "a new weapon goes into the hand and mastery selects by name; its text never becomes markup");
+
+    // 改名：主手、武器精通選擇與物品欄的基本款跟著換。
+    await page.evaluate(() => { UserContent.openLibraryOverview(); });
+    await overview.locator(`[data-item-id="${blade.id}"] .user-library-item__edit`).click();
+    await editor.locator("#user-item-name").fill("鎖刃");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await overview.waitFor();
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual(await page.evaluate(id => [document.getElementById("mainHand").value, document.querySelector("#classFeatures select[data-class-pick]")?.value,
+      Inventory.entries().find(entry => entry.magic?.id === id)?.itemId, Inventory.entries().find(entry => entry.magic?.id === id)?.slot, document.getElementById("atk-main-name").value], blade.id),
+    ["鎖刃(自訂)", "鎖刃(自訂)", "鎖刃(自訂)", "mainHand", "鎖刃"], "renaming a new weapon updates the hand, the mastery pick and the inventory base");
+    const saved = await page.evaluate(() => {
+      saveAllFields();
+      const json = JSON.parse(collectJsonExportText().text);
+      return [json.__userContent.items.map(item => item.kind), (UserContent.getShareState(collectShareState())?.items || []).map(item => item.name)];
+    });
+    assert.deepEqual(saved, [["weapon"], ["鎖刃"]], "JSON and sharing carry the new weapon");
   } finally {
     await page.close();
   }
@@ -13757,7 +13835,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

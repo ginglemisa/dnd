@@ -95,6 +95,15 @@
     return () => userListeners.delete(listener);
   }
 
+  // 新武器、新護甲（6b，基本款就是自己的目錄名稱）在武器、護甲清單的那一筆（中文欄位，形狀同 weapons_* 與 armors 的一筆）：
+  // index.html 的 getAllWeapons()、getArmorByName() 與 inventory.js 的裝備種類讀這裡。回傳新的陣列（每筆是規則裡的同一個物件，呼叫端不要修改）。
+  function getUserWeapons() {
+    return [...userRules.values()].map(item => item.legacyWeapon).filter(Boolean);
+  }
+  function getUserArmors() {
+    return [...userRules.values()].map(item => item.legacyArmor).filter(Boolean);
+  }
+
   // 從零定義的自訂武器：裝備欄位的值（顯示名稱）→ 武器定義（形狀同 EQUIPMENT_WEAPON_DEFINITIONS 的一筆）；沒有時為 null。
   // 自訂物品的規則在 weapon 欄位寫定義（第 6 步定格式）；選基材的自訂物品沒有 weapon，規則照基本款。
   function getUserWeaponDefinition(name) {
@@ -357,6 +366,8 @@
     setUserItems,
     onUserItemsChange,
     getUserWeaponDefinition,
+    getUserWeapons,
+    getUserArmors,
     get,
     getByEquipmentName,
     getCategories,
