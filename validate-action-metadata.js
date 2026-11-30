@@ -6925,11 +6925,13 @@ async function verifyJackOfAllTradesSrd(browser, url) {
     // 帶警覺：先攻＝敏捷＋熟練加值。
     await page.evaluate(state => applyCharacterWithLibrary(state), { ...base, "derived-feat-bard-level-4": "警覺" });
     assert.equal((await read())[0], "+5", "a bard with Alert has Dexterity plus the proficiency bonus");
+    // 警覺改走內容檔的給予（先攻＋熟練加值，數字不變）：浮層寫「警覺（專長・熟練加值）」。
+    assert.deepEqual(await popup("initiative-input"), ["敏捷調整值 +2", "警覺（專長・熟練加值） +3"], "the Alert row names the feat and the proficiency bonus");
     assert.deepEqual(errors, [], "no page errors");
   } finally {
     await page.close();
   }
-  console.log("Jack of All Trades (SRD): unproficient skills only, no initiative, no double proficiency, Alert passed.");
+  console.log("Jack of All Trades (SRD): unproficient skills only, no initiative, no double proficiency; Alert from the feat content passed.");
 }
 
 async function main() {
