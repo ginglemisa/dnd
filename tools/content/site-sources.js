@@ -30,7 +30,8 @@ function loadTipTables() {
   if (tipTables) return tipTables;
   const { skills_example_uses: skills, SKILL_NAME_ALIASES: aliases } = loadRuleTipData();
   const conditions = new Map(runSiteScript("condition.js").globals.DND_CONDITIONS.map(condition => [condition.zh, condition.key]));
-  const beasts = new Map(loadBestiaryRows().map(row => [row.name, row.id]));
+  // 法術召喚物（summon，例如異界坐騎）不列在怪物資料的清單，也不當成 [[名稱]]（和網站的 {生物名稱} 一樣）。
+  const beasts = new Map(loadBestiaryRows().filter(row => !row.summon).map(row => [row.name, row.id]));
   tipTables = { skills: new Set([...Object.keys(skills), ...Object.keys(aliases)]), conditions, beasts };
   return tipTables;
 }

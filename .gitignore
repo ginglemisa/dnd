@@ -13,8 +13,6 @@ node_modules/
 /feat-content.generated.js
 /background-content.generated.js
 /race-content.generated.js
-/monster-content.generated.js
-/monster-srd.generated.js
 /bestiary-index.generated.js
 /bestiary-data.generated.js
 /magic-item-content.generated.js

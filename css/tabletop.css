@@ -4650,10 +4650,7 @@ button.tabletop-spell-level__toggle {
   font-size: var(--fs-xs);
 }
 
-/* 野獸資料卡的「網站版｜SRD 版」（monster.js 的 createBeastCard）：SRD 版是數據塊直譯（tools/monster-content/format.js 產生）。 */
-.beast-card .spell-version__tabs {
-  margin: 0.2em 0 0.45em;
-}
+/* 怪物資料庫資料卡（bestiary.js 的 renderCard）的 monster-srd__* 版面。 */
 
 .spell-version__srd-body .monster-srd__type {
   margin-bottom: 0.5em;

@@ -27,6 +27,8 @@ function main() {
   for (const file of files) {
     const creature = readYamlFile(file);
     if (only.size && !only.has(creature.id)) continue;
+    // 法術召喚物（summon，例如召喚坐騎的異界坐騎）不在 SRD 的怪物章，譯文照該法術的 SRD 譯文，這裡不核對。
+    if (creature.summon) continue;
     const result = byEn.get(creature.nameEn);
     if (!result) { report.push([creature.id, [`nameEn「${creature.nameEn}」在 SRD 英文裡找不到`]]); continue; }
     const problems = compareStructure(result.draft, creature);

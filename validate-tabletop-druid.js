@@ -651,7 +651,7 @@ async function main() {
       check(!DruidBeastForms.some(f => f.key.startsWith("swarm_of_")) && beastView("swarm_of_rats"), "swarms are never wild shape forms");
       // 衝鋒（句子裡的骰子記號）與吞下的持續傷害照舊有按鈕。
       check(beastView("boar").actions[0].conditional?.[0]?.expression === "1d6" && beastView("giant_frog").actions.find(a => a.id === "swallow")?.damage?.[0]?.expression === "2d4", "charge and swallow dice from the bestiary text");
-      check(BeastCatalog.get("otherworldly_steed") === null && BeastCatalog.getStatBlock("otherworldly_steed"), "variable steed has no tabletop stats");
+      check(BestiaryCatalog.getTabletopView("otherworldly_steed") === null && BestiaryCatalog.has("otherworldly_steed"), "variable steed has no tabletop stats");
       check(run("known", { keys: ["wolf", "rat", "spider", "riding_horse", "giant_spider", "owl"] }).ok, "save known forms");
       const originalStr = document.getElementById("str").value;
       TabletopMode.setConcentrationSpellId("entangle");

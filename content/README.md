@@ -16,7 +16,6 @@
 | 公開背景 | `content/srd/backgrounds/<背景 ID>.yaml` |
 | 公開種族 | `content/srd/races/<種族 ID>.yaml` |
 | 公開法術 | `content/srd/spells/<法術 ID>.yaml` |
-| 舊格式怪物（只剩異界坐騎，5d 退役） | `content/srd/monsters/<key>.yaml` |
 | 怪物資料庫（SRD 5.2.1 全部怪物，新格式） | `content/srd/bestiary/<id>.yaml`、`content/srd/bestiary/_shared.yaml` |
 | 公開魔法物品（一件一檔） | `content/srd/magic-items/<id>.yaml` |
 | 裝備與工具（七個固定檔名） | `content/srd/equipment/weapons.yaml` 等，見「裝備與工具」 |
@@ -328,7 +327,7 @@ srd:
 
 選項的 `id`、起始裝備組合的 `id`、下拉選單的 `select.id` 與選項值、動作的 `key`／`legacyKeys`、`resource.key`、子職 `id` 會寫進存檔、分享網址或跑團偏好；選項的 `attackNote` 會寫進角色的攻擊備註；子職法術的來源識別碼（見「能力給予的法術」）會寫進角色的法術清單。改顯示文字沒關係，這些 ID 不可改。
 
-這些 ID 都列在根目錄的 `class-id-baseline.json`（私人內容包另有 `content/private/class-id-baseline.json`）；專長、背景、種族、法術、怪物、魔法物品與物品欄品項（裝備品名）各有 `feat-id-baseline.json`、`background-id-baseline.json`、`race-id-baseline.json`、`spell-id-baseline.json`、`monster-id-baseline.json`、`magic-item-id-baseline.json`、`equipment-id-baseline.json`（見各節）。ID 不見、改名或新增而基準檔沒更新時，建置會失敗。確定是刻意新增時執行：
+這些 ID 都列在根目錄的 `class-id-baseline.json`（私人內容包另有 `content/private/class-id-baseline.json`）；專長、背景、種族、法術、怪物資料庫、魔法物品與物品欄品項（裝備品名）各有 `feat-id-baseline.json`、`background-id-baseline.json`、`race-id-baseline.json`、`spell-id-baseline.json`、`bestiary-id-baseline.json`、`magic-item-id-baseline.json`、`equipment-id-baseline.json`（見各節）。ID 不見、改名或新增而基準檔沒更新時，建置會失敗。確定是刻意新增時執行：
 
 ```bash
 npm run build -- --update-id-baseline
@@ -703,107 +702,14 @@ referenceEn:
     (English original)
 ```
 
-## 怪物
-
-> **已退役（5d，2026-11-30）**：野獸、魔寵與其他召喚物都改讀下一節的「怪物資料庫」（德魯伊荒野形態、職業頁浮層、法術頁的野獸按鈕），這裡原本的 90 隻已刪掉，只剩召喚坐騎法術的異界坐騎（資料庫沒有它，數值隨法術環階變化）。異界坐騎搬家或拿掉後，這一節、`content/schema/monster.schema.json`、`tools/monster-content/` 與 `monster-id-baseline.json` 整個刪掉。新的生物一律寫進怪物資料庫。以下是舊格式的說明，供異界坐騎參考。
-
-每個怪物一個檔：`content/srd/monsters/<key>.yaml`，格式定義是 `content/schema/monster.schema.json`。原本收錄德魯伊荒野形態清單的野獸、CR 2 以上的 SRD 野獸、獲得魔寵／尋獲坐騎的召喚物與魔寵（小魔鬼、偽龍等）。做法比照法術：上半部是只寫一次的結構化數值；下半部是文字區塊：
-
-- `site`：網站版，只寫特性與動作各自的說明、用途短說明（`summary`）、語言與裝備。資料卡的數值行（AC、HP、速度、屬性、豁免、技能、感官、攻擊檢定與傷害）由頂層數值產生，不手寫。網站版不顯示 XP、熟練加值、陣營、先攻，沒有語言時不顯示語言。跑團荒野形態也直接用這些文字：變形視窗的形態卡片顯示 `summary`，行動頁的野獸攻擊卡與特性小卡顯示各動作的 `text` 與各特性。
-- `srd`：SRD 5.2.1 繁中直譯，野獸資料卡的「SRD 版」（唯讀，頁尾註明譯自 SRD 5.2.1）。特性與動作的名稱沿用網站版。
-- `en`：SRD 英文原文，只供校對，建置不會送到網站。
-
-```yaml
-# yaml-language-server: $schema=../../schema/monster.schema.json
-id: wolf
-name: 狼
-nameEn: Wolf
-source: srd
-size: medium
-type: beast
-alignment: unaligned
-cr: "1/4"
-xp: 50
-ac: 12
-initiative: 2
-hp: { average: 11, dice: 2d8+2 }
-speed: { walk: 40 }
-abilities: { str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }
-skills: { 察覺: 5, 隱匿: 4 }
-senses: { darkvision: 60 }
-passivePerception: 15
-actions:
-  - id: attack-0
-    attack: { kind: melee, hit: 4, reach: 5 }
-    damage: [ { type: piercing, dice: 1d6+2 } ]
-site:
-  summary: 群體戰鬥、追蹤
-  traits:
-    - name: 群攻
-      text: 若目標5呎內至少有一名狼的盟友，且該盟友未陷入失能，狼對該目標的攻擊檢定具有優勢。
-  actions:
-    attack-0: { name: 咬擊, text: 命中中型或更小的目標：目標倒地。 }
-srd:
-  traits:
-    - name: 群攻
-      text: ……
-  actions:
-    - name: 咬擊
-      text: _近戰攻擊檢定：_ +4，觸及5呎。_命中：_ 5（1d6 + 2）穿刺傷害。若目標是中型或更小的生物，目標陷入倒地狀態。
-en:
-  traits:
-    - name: Pack Tactics
-      text: ……
-  actions:
-    - name: Bite
-      text: "_Melee Attack Roll:_ +4, reach 5 ft. _Hit:_ 5 (1d6 + 2) Piercing damage. If the target is a Medium or smaller creature, it has the Prone condition."
-```
-
-### 數值欄位
-
-| 欄位 | 說明 |
-| --- | --- |
-| `id` | 怪物 key，英文名轉小寫、以底線連接，須等於檔名。寫進跑團狀態（德魯伊已知形態、目前形態）、職業頁 `data-beast` 與法術頁的野獸按鈕，不可改名（列在 `monster-id-baseline.json`）。 |
-| `name`、`nameEn` | 中文名、英文名。職業頁的 `[[中文名]]` 提示框以中文名查表，全部怪物不可重複。 |
-| `size`、`type`、`subtype` | 體型（`tiny`～`gargantuan`）、生物類型（可選類型的召喚物寫成陣列）、類型標籤（`devil` 魔鬼、`demon` 惡魔、`dinosaur` 恐龍）。 |
-| `alignment`、`xp`、`initiative` | 陣營、經驗值、先攻調整值，只在 SRD 版顯示。熟練加值由 CR 計算。 |
-| `cr` | 挑戰等級（字串，`"1/4"`）。德魯伊荒野形態依此判斷可選範圍。 |
-| `ac`、`hp` | AC；HP 寫 `{ average, dice }`，建置核對平均值。 |
-| `speed` | `walk`、`burrow`、`climb`、`fly`、`swim`（呎），`hover: true` 為懸浮。 |
-| `abilities`、`saves`、`skills` | 屬性值；與調整值不同（具熟練）的豁免加值；技能加值（key 是網站的技能名稱）。跑團變形後的豁免與技能和角色自己的取高。 |
-| `senses`、`passivePerception` | `blindsight`、`darkvision`、`tremorsense`、`truesight`（呎）；被動察覺。 |
-| `damageResistances`、`damageImmunities`、`damageVulnerabilities`、`conditionImmunities` | 傷害類型 ID（同法術的 `damageType`）；狀態免疫用 `condition.js` 的狀態 key。 |
-| `variable` | `true`：AC、HP 隨施法變化的召喚物（異界坐騎）。不寫 `ac`、`hp`、`initiative`，改在 `site`、`srd`、`en` 各寫 `ac`、`hp`、`cr` 文字；沒有跑團數值。 |
-
-### 動作
-
-`actions` 依 SRD 順序列出動作、附贈動作（`mode: bonus`）與反應動作（`mode: reaction`）。
-
-- `id`：寫進跑團狀態（`beastUsed` 的「key:id」）、跑團動作 key（`druid-beast-<key>-<id>`）與動作偏好，不可改名。有攻擊檢定的動作依序為 `attack-0`、`attack-1`…，其他動作用英文名（多重攻擊為 `multi`，例如 `web`、`ink`）。
-- `attack`：`{ kind: melee | ranged | melee-or-ranged, hit, reach, range: [正常, 最遠] }`。
-- `save`：`{ ability, dc, half: true }`（`half` 為成功減半）。
-- `damage`：`[{ type, dice }]` 或 `[{ type, fixed: 1 }]`，第二項起顯示為「外加」；平均值由建置計算。之後才發生的傷害（吞下）加 `timing: next-turn-end | each-turn-end`。
-- `recovery`：`recharge-5`、`recharge-6`、`daily`（次數寫 `uses`）、`long-rest`；跑團依此追蹤已使用。
-- `conditional`：條件成立時的額外或替代傷害 `[{ when, type, dice }]`，`when` 為 `charge-extra`（衝鋒額外）、`charge-instead`（衝鋒替代）、`bloodied-target-instead`（目標受創時替代）；跑團另有擲骰按鈕。
-
-`site.actions` 以 id 對應每個動作的 `name` 與 `text`。攻擊動作的 `text` 接在產生的「近戰攻擊檢定+4，觸及5呎；命中：5（1d6+2）穿刺傷害。」之後，只寫額外效果；其他動作的 `text` 是整句說明，可用 `{save}`（「DC12力量豁免」）、`{damage}`、`{conditional}` 代入數值（豁免動作必須用 `{save}`，沒有攻擊檢定的傷害必須用 `{damage}`），數值不手寫。
-
-### 文字區塊與檢查
-
-- `srd`、`en` 的 `traits`、`actions`、`bonusActions`、`reactions` 依 SRD 順序，項目數須與 `site.traits`、頂層 `actions`（依 `mode`）相同；SRD 版名稱沿用網站版（使用限制寫在名稱後，例如「蛛網（充能5–6）」）。語言、裝備與黑暗視覺附註寫在 `languages`、`gear`、`senseNotes`。
-- 建置檢查：格式、檔名、中文名不重複、技能名稱與狀態 key、HP 平均值、動作 id 與 `site.actions` 對應、代入標記、SRD 版與英文的項目數與骰式一致，以及 `monster-id-baseline.json`（`monsters` 為 key，`actions` 為「key:動作 id」）。
-- `npm run build` 產生根目錄的 `monster-content.generated.js`：`monsterRules`（結構化數值）、`monsterText`（網站版資料卡文字 `statBlock`、`summary`、`traits`、`actions`）、`monsterLabels`（跑團顯示的名稱）。網站經 `monster.js` 的 `BeastCatalog`（`get`、`getStatBlock`、`getRules`）讀取，資料卡由 `createBeastCard`（含「網站版｜SRD 版」切換）與 `renderBeastPopupHtml` 產生。`monster-srd.generated.js` 是 SRD 版的 HTML，第一次切到「SRD 版」時才載入，離線版內嵌。英文原文不寫進任何產生檔。
-- 德魯伊荒野形態不讀這裡，改讀「怪物資料庫」（見下一節）。
-- 異界坐騎不在 SRD 的怪物章節，是尋獲坐騎法術內附的數據塊；`srd`、`en` 取自該法術的 SRD 譯文與原文。
-- 用語同法術譯文（見 [tools/spell-reference/glossary.md](../tools/spell-reference/glossary.md)）：傷害類型用 `SpellCatalog.damageTypeLabels`、狀態用 `condition.js` 的名稱，數字與單位之間不留空格。
-
 ## 怪物資料庫
 
-SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入）用新格式重做：`content/srd/bestiary/<id>.yaml` 一隻一檔，格式定義是 `content/schema/bestiary.schema.json`。舊格式的「怪物」只剩異界坐騎（見上一節）；德魯伊荒野形態、職業頁的野獸浮層（`[[名稱]]` 查這裡的中文名）與法術頁的野獸按鈕都讀這裡。德魯伊荒野形態：
+SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入；另有法術召喚物異界坐騎，見下方）用新格式重做：`content/srd/bestiary/<id>.yaml` 一隻一檔，格式定義是 `content/schema/bestiary.schema.json`。舊格式的 `content/srd/monsters/`（91 隻）已在 5d（2026-11-30）退役刪掉；德魯伊荒野形態、職業頁的野獸浮層（`[[名稱]]` 查這裡的中文名）與法術頁的野獸按鈕都讀這裡。德魯伊荒野形態：
 
 - 可選清單：類型為野獸、不是集群、CR 1 以下（`character-rules.js` 的 `isDruidWildShapeCandidate()`／`getDruidBeastForms()`），跑團與職業頁「查看其他動物」同一個判斷；其他野獸（集群除外）在職業頁第二層收合「其他野獸（只供查閱）」依 CR 列出並註明無法變形，跑團模式不顯示。
 - 跑團數值由 `BestiaryCatalog.getTabletopView()` 從結構算出（命中、傷害、條件傷害、充能與每日次數、速度、感官、技能、豁免）；寫在句子裡的骰子記號（`{dice:骰式 類型}`，例如衝鋒的額外或替代傷害、吞下的持續傷害）在攻擊條目的 `text`／`hitText` 裡當成條件傷害、其他條目的 `text` 裡當成傷害按鈕，所以這類骰子一定要用記號寫。
 - 存檔只記生物 ID 與「生物 ID:條目 ID」（已知形態、目前形態、`beastUsed`、跑團動作 key `druid-beast-<id>-<條目 id>`），和舊的 91 隻同一套，ID 由 `bestiary-id-baseline.json` 把關。存檔裡查不到資料的 ID（不在怪物資料庫、找不到的自訂生物）與不在清單的 ID（例如私人內容才能選的形態）都照原值保留，只是不顯示、不能變形、不計入已知數量；目前形態不在清單時視為原形但不清掉，autosave、JSON 與分享都照原樣帶著。
+- 法術召喚物（目前只有召喚坐騎的異界坐騎 `otherworldly_steed`，SRD 法術內附的數據塊，不在怪物章；它不是生物，是法術的一部分，只是借用這套格式表達）：頂層寫 `summon: { spell: <召喚它的法術 ID> }`。不列在怪物資料的清單與搜尋（`list()` 預設不含，`{ includeSummons: true }` 才列），`{生物名稱}` 與建置的 `[[名稱]]` 也不認；`get()`、`getRow()`、`renderCard()` 認得，法術頁的野獸按鈕用它；沒有跑團數值（`getTabletopView()` 回傳 null）。只有 summon 可以：不寫 `cr`、`initiative`（資料卡寫「CR 無（XP 0；PB 等於你的熟練加值）」、不寫先攻）；`type` 寫成陣列（施法者選擇，「天界生物、精類或邪魔（由你選擇）」；只限某個類型的條目用既有的 `requires` 寫「僅限邪魔」）；`ac` 寫 `{ base, perSpellLevel }`、`hp` 寫 `{ base, perSpellLevel, hitDie }`（照 SRD 寫成「10 + 每法術環階1」「5 + 每法術環階10（坐騎的生命骰 [d10] 數量等於法術環階）」）；`speedNotes` 寫速度後的括號（「飛行60呎（需4環以上法術）」）。譯文照該法術的 SRD 譯文，M3 的 `verify.js` 不核對它。
 
 只有 SRD 版，而且**資料卡的句子由程式產生**：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，`bestiary.js` 在瀏覽器裡由結構畫資料卡（之後的自訂生物共用同一支產生器）；內容檔只寫結構表達不了的中文效果句。英文原文不放進內容檔（只有 `nameEn`），對英文的核對用 `tools/bestiary/verify.js`（見 [tools/bestiary/README.md](../tools/bestiary/README.md)）。
 
@@ -1070,9 +976,9 @@ hints:
 | 指令 | 用途 |
 | --- | --- |
 | `npm run dev` | 開本機預覽，存檔後自動重新建置，重新整理瀏覽器即可看到；畫面網址會顯示在終端機 |
-| `npm run build` | 檢查全部內容檔並產生 `tool-content.generated.js`、`equipment-text.generated.js`、`equipment-content.generated.js`、`magic-item-content.generated.js`、`magic-item-text.generated.js`、`monster-content.generated.js`、`monster-srd.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`class-content.private.generated.js`、`feat-content.generated.js`、`background-content.generated.js` 與 `race-content.generated.js`，有錯就列出檔案與位置 |
+| `npm run build` | 檢查全部內容檔並產生 `tool-content.generated.js`、`equipment-text.generated.js`、`equipment-content.generated.js`、`magic-item-content.generated.js`、`magic-item-text.generated.js`、`bestiary-index.generated.js`、`bestiary-data.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`class-content.private.generated.js`、`feat-content.generated.js`、`background-content.generated.js` 與 `race-content.generated.js`，有錯就列出檔案與位置 |
 | `npm run build -- --public-only` | 同上，但私人資料檔為空檔（只看公開內容） |
 | `npm run build -- --update-id-baseline` | 確定是刻意新增 ID 時更新各基準檔（見「不可改名的 ID」） |
 | `node tools/spell-reference/validate.js` | 檢查法術的 SRD 譯文（見 [tools/spell-reference/README.md](../tools/spell-reference/README.md)） |
 
-改完內容檔只要提交內容檔本身。`tool-content.generated.js`、`equipment-text.generated.js`、`equipment-content.generated.js`、`magic-item-content.generated.js`、`magic-item-text.generated.js`、`monster-content.generated.js`、`monster-srd.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`feat-content.generated.js`、`background-content.generated.js`、`race-content.generated.js` 是產生的檔案，不放進 repo、不可手改：本機用 `npm run dev` 或 `npm run build` 產生，上線時由 GitHub Actions 產生。這些檔案只含公開內容包；私人內容只寫進 `class-content.private.generated.js`（同樣不提交），上線建置與離線角色卡的這個檔一律是空檔。
+改完內容檔只要提交內容檔本身。`tool-content.generated.js`、`equipment-text.generated.js`、`equipment-content.generated.js`、`magic-item-content.generated.js`、`magic-item-text.generated.js`、`bestiary-index.generated.js`、`bestiary-data.generated.js`、`spell-content.generated.js`、`spell-srd.generated.js`、`class-content.generated.js`、`class-srd.generated.js`、`feat-content.generated.js`、`background-content.generated.js`、`race-content.generated.js` 是產生的檔案，不放進 repo、不可手改：本機用 `npm run dev` 或 `npm run build` 產生，上線時由 GitHub Actions 產生。這些檔案只含公開內容包；私人內容只寫進 `class-content.private.generated.js`（同樣不提交），上線建置與離線角色卡的這個檔一律是空檔。

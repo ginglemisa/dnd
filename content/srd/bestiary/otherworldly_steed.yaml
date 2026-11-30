@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=../../schema/bestiary.schema.json
+# 異界坐騎不在 SRD 的怪物章，是召喚坐騎（find-steed）法術內附的數據塊；譯文照該法術的 SRD 譯文（content/srd/spells/find-steed.yaml）。
+# summon：法術召喚物，不列在怪物資料的清單與搜尋；數值隨法術環階變化（ac、hp 寫成「基礎＋每法術環階」），沒有跑團數值。
+id: otherworldly_steed
+name: 異界坐騎
+nameEn: Otherworldly Steed
+self: 坐騎
+source: srd
+summon: { spell: find-steed }
+size: large
+type: [ celestial, fey, fiend ]
+alignment: neutral
+ac: { base: 10, perSpellLevel: 1 }
+hp: { base: 5, perSpellLevel: 10, hitDie: d10 }
+speed: { walk: 60, fly: 60 }
+speedNotes: { fly: 需4環以上法術 }
+abilities: { str: 18, dex: 12, con: 14, int: 6, wis: 12, cha: 8 }
+passivePerception: 11
+languages: { note: 心靈感應1英里（僅對你有效） }
+
+traits:
+  - id: life-bond
+    name: 生命連結
+    text: 當你因1環以上的法術回復生命值時，若你在{self}5呎內，{self}回復相同數量的生命值。
+
+actions:
+  - id: otherworldly-slam
+    name: 異界撞擊
+    text: _近戰攻擊檢定：_ 加值等於你的法術攻擊調整值，觸及5呎。_命中：_ 1d8加上法術環階的光耀（天界生物）、心靈（精類）或黯蝕（邪魔）傷害。
+
+bonusActions:
+  - id: fell-glare
+    name: 兇惡凝視
+    uses: { rest: long }
+    requires: 僅限邪魔
+    text: _感知豁免：_ DC等於你的法術豁免DC，目標為{self}看得見、60呎內的一個生物。_失敗：_ 目標陷入{cond:frightened}狀態，直到你下個回合結束。
+  - id: fey-step
+    name: 精類步
+    uses: { rest: long }
+    requires: 僅限精類
+    text: "{self}連同其騎乘者傳送到距離自己最遠60呎、由你選擇的一個未被佔據的空間。"
+  - id: healing-touch
+    name: 治癒之觸
+    uses: { rest: long }
+    requires: 僅限天界生物
+    text: "{self}5呎內的一個生物回復等同於2d8加上法術環階的生命值。"

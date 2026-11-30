@@ -336,11 +336,13 @@
   // ── 嵌在原地的資料卡 ──
   /**
    * 回傳 .beast-card 元素：標題（中文名＋英文名）、資料卡內文（renderCard，含體型類型）與連結（decorateCard）。
+   * 清單不列的法術召喚物（召喚坐騎的異界坐騎，法術頁的按鈕）也可以。
    * 野獸與自創生物直接畫好；其他怪物資料先寫「載入資料卡…」，延遲載入完成後再畫，失敗時可重試。
    * onChange() 在內文換掉之後呼叫（浮層重新定位用）。清單裡沒有這隻時 null。
    */
   function createCardElement(id, { onChange = null } = {}) {
-    const row = catalog()?.list().find(item => item.id === id);
+    // 不在清單的法術召喚物（召喚坐騎的異界坐騎）也畫得出來。
+    const row = catalog()?.getRow(id);
     if (!row) return null;
     const card = el("div", "beast-card");
     card.dataset.beast = id;

@@ -5,8 +5,30 @@
   "description": "content/srd/bestiary 一隻一檔（檔名＝id）。只有 SRD 版：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，資料卡的句子由 bestiary.js 產生；只寫結構表達不了的中文效果句（可用代入記號，見 content/README.md「怪物資料庫」）。英文原文不放進內容檔（nameEn 除外）。_shared.yaml 另用 #/definitions/shared。",
   "type": "object",
   "additionalProperties": false,
-  "required": ["id", "name", "nameEn", "self", "source", "size", "type", "alignment", "cr", "ac", "initiative", "hp", "speed", "abilities", "passivePerception", "languages"],
+  "required": ["id", "name", "nameEn", "self", "source", "size", "type", "alignment", "ac", "hp", "speed", "abilities", "passivePerception", "languages"],
+  "if": { "required": ["summon"] },
+  "then": {
+    "description": "法術召喚物（summon）：沒有 CR、XP、先攻（和施法者共用）與傳奇動作；類型可以是「由施法者選擇」的陣列，AC 與 HP 可以隨法術環階變化。",
+    "properties": { "cr": false, "xp": false, "xpLair": false, "initiative": false, "legendary": false }
+  },
+  "else": {
+    "required": ["cr", "initiative"],
+    "properties": {
+      "type": { "type": "string" },
+      "ac": { "type": "integer" },
+      "hp": { "type": "object", "required": ["average", "dice"] },
+      "speedNotes": false
+    }
+  },
   "definitions": {
+    "creatureType": { "enum": ["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant", "humanoid", "monstrosity", "ooze", "plant", "undead"] },
+    "spellLevelValue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["base", "perSpellLevel"],
+      "description": "隨法術環階變化的數值（只用於 summon）：base＋每法術環階 perSpellLevel（「10 + 每法術環階1」）。",
+      "properties": { "base": { "type": "integer", "minimum": 0 }, "perSpellLevel": { "type": "integer", "minimum": 1 } }
+    },
     "line": { "type": "string", "minLength": 1, "pattern": "^[^\\n]+$" },
     "text": { "type": "string", "minLength": 1, "description": "中文句；可用 {self}、{spell:id}、{spell:id@環}、{dice:骰式 類型}、{cond:狀態}、{creature:id}、{entry:條目 id}，以及 _斜體_、**粗體**。" },
     "feet": { "type": "integer", "minimum": 0 },
@@ -278,19 +300,36 @@
     "source": { "const": "srd" },
     "size": { "oneOf": [{ "$ref": "#/definitions/size" }, { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/definitions/size" } }], "description": "一個，或陣列（[medium, small] →「中型或小型」）。" },
     "swarm": { "$ref": "#/definitions/size", "description": "集群的個體體型（「中型微型野獸集群」）。" },
-    "type": { "enum": ["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant", "humanoid", "monstrosity", "ooze", "plant", "undead"] },
+    "type": {
+      "oneOf": [{ "$ref": "#/definitions/creatureType" }, { "type": "array", "minItems": 2, "uniqueItems": true, "items": { "$ref": "#/definitions/creatureType" } }],
+      "description": "一個；法術召喚物（summon）可以是陣列，施法時由施法者選擇（「天界生物、精類或邪魔（由你選擇）」）。"
+    },
+    "summon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spell"],
+      "description": "法術召喚物（召喚坐騎的異界坐騎這類法術內附的數據塊）：不列在怪物資料的清單與搜尋，也沒有跑團數值；spell 是召喚它的網站法術 ID。",
+      "properties": { "spell": { "type": "string", "pattern": "^[a-z0-9-]+$" } }
+    },
     "tags": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/key" }, "description": "類型標籤（_shared.yaml 的 labels.tags）。" },
     "alignment": { "enum": ["unaligned", "lawful-good", "neutral-good", "chaotic-good", "lawful-neutral", "neutral", "chaotic-neutral", "lawful-evil", "neutral-evil", "chaotic-evil"] },
     "cr": { "enum": ["0", "1/8", "1/4", "1/2", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30"], "description": "XP 與熟練加值由 CR 算。" },
     "xp": { "const": 0, "description": "只用於 CR 0 而 XP 是 0 的（預設 10）。" },
     "xpLair": { "type": "integer", "minimum": 1, "description": "在巢穴中的 XP。" },
-    "ac": { "type": "integer", "minimum": 0 },
+    "ac": { "oneOf": [{ "type": "integer", "minimum": 0 }, { "$ref": "#/definitions/spellLevelValue" }] },
     "initiative": { "type": "integer" },
     "hp": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["average", "dice"],
-      "properties": { "average": { "type": "integer", "minimum": 1 }, "dice": { "$ref": "#/definitions/dice" } }
+      "description": "{ average, dice }；法術召喚物（summon）可以寫 { base, perSpellLevel, hitDie }（「5 + 每法術環階10（坐騎的生命骰 [d10] 數量等於法術環階）」）。",
+      "oneOf": [{ "type": "object", "required": ["average", "dice"] }, { "type": "object", "required": ["base", "perSpellLevel", "hitDie"] }],
+      "properties": {
+        "average": { "type": "integer", "minimum": 1 },
+        "dice": { "$ref": "#/definitions/dice" },
+        "base": { "type": "integer", "minimum": 0 },
+        "perSpellLevel": { "type": "integer", "minimum": 1 },
+        "hitDie": { "enum": ["d4", "d6", "d8", "d10", "d12", "d20"] }
+      }
     },
     "speed": {
       "type": "object",
@@ -370,6 +409,13 @@
       "additionalProperties": false,
       "minProperties": 1,
       "properties": { "blindsight": { "$ref": "#/definitions/feet" }, "darkvision": { "$ref": "#/definitions/feet" }, "tremorsense": { "$ref": "#/definitions/feet" }, "truesight": { "$ref": "#/definitions/feet" } }
+    },
+    "speedNotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "description": "速度後的括號（只用於 summon；「飛行60呎（需4環以上法術）」）。",
+      "properties": { "walk": { "$ref": "#/definitions/text" }, "burrow": { "$ref": "#/definitions/text" }, "climb": { "$ref": "#/definitions/text" }, "fly": { "$ref": "#/definitions/text" }, "swim": { "$ref": "#/definitions/text" } }
     },
     "senseNotes": {
       "type": "object",

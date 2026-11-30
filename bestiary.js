@@ -303,7 +303,9 @@
   function typeLine(ctx) {
     const creature = ctx.creature;
     const sizes = [].concat(creature.size).map(size => label(ctx, SIZE, size, "體型")).join("或");
-    const type = label(ctx, TYPE, creature.type, "生物類型");
+    // 法術召喚物（summon）的類型可以是陣列：施法時由施法者選擇（「天界生物、精類或邪魔（由你選擇）」）。
+    const types = [].concat(creature.type).map(key => label(ctx, TYPE, key, "生物類型"));
+    const type = types.length > 1 ? `${types.slice(0, -1).join("、")}或${types.at(-1)}（由你選擇）` : types[0];
     const tags = creature.tags?.length ? `（${creature.tags.map(tag => label(ctx, labels().tag, tag, "類型標籤")).join("、")}）` : "";
     const core = creature.swarm ? `${sizes}${label(ctx, SIZE, creature.swarm, "體型")}${type}集群${tags}` : `${sizes}${type}${tags}`;
     return `${core}，${label(ctx, ALIGNMENT, creature.alignment, "陣營")}`;
@@ -311,7 +313,7 @@
   function speedText(ctx) {
     const speed = ctx.creature.speed || {};
     const parts = Object.keys(SPEED).filter(mode => speed[mode] !== undefined)
-      .map(mode => `${SPEED[mode]}${speed[mode]}呎${mode === "fly" && speed.hover ? "（懸浮）" : ""}`);
+      .map(mode => `${SPEED[mode]}${speed[mode]}呎${mode === "fly" && speed.hover ? "（懸浮）" : ""}${ctx.creature.speedNotes?.[mode] ? `（${textOf(ctx, ctx.creature.speedNotes[mode])}）` : ""}`);
     (speed.forms || []).forEach(item => parts.push(`${SPEED[item.mode]}${item.feet}呎${formsText(ctx, item.forms)}`));
     if (speed.oneOf) parts.push(`${speed.oneOf.modes.map(mode => SPEED_NAME[mode]).join("或")}${speed.oneOf.feet}呎${speed.oneOf.note ? `（${textOf(ctx, speed.oneOf.note)}）` : ""}`);
     return parts.join("，");
@@ -360,9 +362,17 @@
       if (!Number.isInteger(score)) return problem(ctx, `缺少屬性值 ${key}`);
       return `<tr><th>${ABILITY[key]}</th><td>${score}</td><td>${signed(modifier(score))}</td><td>${signed(hasOwn(saves, key) ? saves[key] : modifier(score))}</td></tr>`;
     }).join("");
-    const xp = xpOf(creature);
+    // 法術召喚物（summon）沒有 CR、先攻，AC 與 HP 可以隨法術環階變化（照 SRD 寫成公式）。
+    const summon = Boolean(creature.summon);
+    const xp = summon ? 0 : xpOf(creature);
     if (xp === undefined) problem(ctx, `不認得的 CR「${creature.cr}」`);
-    const cr = `${escapeHtml(creature.cr)}（XP ${thousands(xp)}${creature.xpLair ? `，在巢穴中為${thousands(creature.xpLair)}` : ""}；PB +${proficiencyBonus(creature.cr)}）`;
+    const cr = summon ? "無（XP 0；PB 等於你的熟練加值）"
+      : `${escapeHtml(creature.cr)}（XP ${thousands(xp)}${creature.xpLair ? `，在巢穴中為${thousands(creature.xpLair)}` : ""}；PB +${proficiencyBonus(creature.cr)}）`;
+    const perLevel = value => `${value.base} + 每法術環階${value.perSpellLevel}`;
+    const ac = typeof creature.ac === "object" ? perLevel(creature.ac) : creature.ac;
+    const initiative = creature.initiative === undefined ? "" : `　<strong>先攻</strong> ${signed(creature.initiative)}（${10 + creature.initiative}）`;
+    const hp = creature.hp.dice ? `${creature.hp.average}（${spacedDice(creature.hp.dice)}）`
+      : `${perLevel(creature.hp)}（${ctx.self}的生命骰 [${escapeHtml(creature.hp.hitDie)}] 數量等於法術環階）`;
     const gear = (creature.gear || []).map(item => typeof item === "string" ? { name: item } : item)
       .map(item => `<button type="button" class="bestiary-link" data-bestiary-gear="${escapeHtml(item.name)}">${escapeHtml(item.name)}</button>${item.count ? `（${item.count}）` : ""}`).join("、");
     const notes = creature.defenseNotes || {};
@@ -372,7 +382,7 @@
     const legendary = creature.legendary;
     const legendaryHtml = legendary ? `<h4 class="spell-srd-heading">傳奇動作</h4><p><em>傳奇動作次數：${legendary.uses}${legendary.lair ? `（在巢穴中為${legendary.lair}）` : ""}。在另一個生物的回合結束後，${ctx.self}可以消耗一次使用次數，執行下列動作之一。${ctx.self}在它每個回合開始時恢復所有已消耗的次數。</em></p>${legendary.actions.map(entry => entryHtml(ctx, entry)).join("")}` : "";
     return `<p class="monster-srd__type"><em>${escapeHtml(typeLine(ctx))}</em></p>`
-      + `<p class="monster-srd__stats"><strong>AC</strong> ${creature.ac}　<strong>先攻</strong> ${signed(creature.initiative)}（${10 + creature.initiative}）<br><strong>HP</strong> ${creature.hp.average}（${spacedDice(creature.hp.dice)}）<br>${line("速度", speedText(ctx))}</p>`
+      + `<p class="monster-srd__stats"><strong>AC</strong> ${ac}${initiative}<br><strong>HP</strong> ${hp}<br>${line("速度", speedText(ctx))}</p>`
       + `<table class="spell-srd-table monster-srd__abilities"><thead><tr><th></th><th>屬性值</th><th>調整值</th><th>豁免</th></tr></thead><tbody>${rows}</tbody></table>`
       + `<p class="monster-srd__stats">${[
         line("技能", Object.entries(creature.skills || {}).map(([skill, value]) => `${escapeHtml(skill)} ${signed(value)}`).join("，")),
@@ -403,7 +413,7 @@
   // cr、abilities、saves、skills（技能名 → 加值）、speeds（中文速度名 → 呎）、senseList（[{ label, feet }]）、
   // actions（name、text（攻擊只有傷害以外的效果）、hit、attack{ kind, reach, range }、damage[{ type, expression, fixed }]、
   // conditional[{ name, expression }]、id、mode、recovery、uses、save{ ability, dc }）、conditionalDamage（各動作的 conditional 攤平）、
-  // traitList（特性 [{ name, text }]）與 key（生物 ID）。2026-11-30 前德魯伊讀的舊 91 隻（monster.js 的 BeastCatalog.get()）也是這個形狀。 ──
+  // traitList（特性 [{ name, text }]）與 key（生物 ID）。2026-11-30 前德魯伊讀的舊格式野獸資料也是這個形狀。 ──
   const plain = html => String(html).replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&emsp;/g, "　").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, "\"").replace(/&amp;/g, "&");
   const RECOVERY = uses => !uses ? null : uses.recharge === 5 ? "recharge-5" : uses.recharge === 6 ? "recharge-6" : uses.recharge === 4 ? "recharge-4" : uses.perDay ? "daily" : uses.rest ? "long-rest" : null;
 
@@ -493,7 +503,8 @@
     if (!rowsById) {
       const list = index().creatures || [];
       rowsById = new Map(list.map(row => [row.id, row]));
-      rowsByName = new Map(list.map(row => [row.name, row.id]));
+      // {生物名稱} 只認怪物資料清單裡的生物（法術召喚物不列在清單，也不認）。
+      rowsByName = new Map(list.filter(row => !row.summon).map(row => [row.name, row.id]));
     }
     return rowsById;
   }
@@ -555,9 +566,13 @@
 
   globalScope.BestiaryCatalog = Object.freeze({
     // 清單（同步，不用等 load）：[{ id, name, nameEn, size, type, tags, cr, alignment, int, swarm, fly, swim }]，依 CR、中文名排序；
-    // 自創生物接在最後（多 user: true）。{ includeUser: false } 只列怪物資料。
-    list: ({ includeUser = true } = {}) => [...(index().creatures || []), ...(includeUser ? userRows.values() : [])].map(row => ({ ...row })),
+    // 自創生物接在最後（多 user: true）。{ includeUser: false } 只列怪物資料。法術召喚物（summon: true，例如召喚坐騎的異界坐騎）
+    // 不列在清單與搜尋（不是怪物章的生物），{ includeSummons: true } 才列；get()、renderCard()、getRow() 照樣認得。
+    list: ({ includeUser = true, includeSummons = false } = {}) => [...(index().creatures || []).filter(row => includeSummons || !row.summon),
+      ...(includeUser ? userRows.values() : [])].map(row => ({ ...row })),
     has: id => rows().has(id) || userRows.has(id),
+    // 一隻的清單列（含法術召喚物與自創生物）；沒有時 null。
+    getRow: id => { const row = findRow(id); return row ? { ...row } : null; },
     isUser: id => userRows.has(id),
     // 中文名 → id（{生物名稱} 查表；只認中文名，怪物資料優先、再找自創生物）；找不到時 null。
     findByName: name => findIdByName(name),
@@ -575,9 +590,10 @@
     },
     // 跑團用的數值（德魯伊荒野形態讀這裡）；野獸與自創生物一直都有，其他怪物資料要 load() 完成後才有，沒有這隻時 null。
     // 同一隻回傳同一個物件（快取），呼叫端不可以改它。
+    // 法術召喚物（數值隨法術環階變化）沒有跑團數值，回傳 null。
     getTabletopView(idOrCreature) {
       const creature = getCreature(idOrCreature);
-      return creature ? cachedTabletopView(creature) : null;
+      return creature && !creature.summon ? cachedTabletopView(creature) : null;
     },
     checkCreature,
     // 一條條目的 HTML（M3 翻譯工具的待翻清單用來附上產生的前半句；自創生物編輯視窗收合的條目）；沒有這個條目時 null。
