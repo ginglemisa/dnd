@@ -5502,10 +5502,6 @@ function hasTwoWeaponFightingStyleFeat() {
   return hasSelectedFeat("雙武器戰鬥");
 }
 
-function hasArcheryFightingStyleFeat() {
-  return hasSelectedFeat("箭術");
-}
-
 const attackCalculationDetails = { main: null, off: null };
 
 // 有武器精通選擇（內容檔 picks 的 weaponMastery）的職業才顯示武器的精通標籤。
@@ -5933,7 +5929,6 @@ function updateEquipmentLoadoutSummary() {
 // options.ignoreMagicEffects：完全不算魔法物品的武器效果（武器資料本身的比較用）。
 function calculateHandAttacks(options = {}) {
   const hasTwoWeaponFighting = hasTwoWeaponFightingStyleFeat();
-  const hasArcheryFightingStyle = hasArcheryFightingStyleFeat();
   const shillelaghTargetHand = Object.hasOwn(options, "shillelaghHand") ? options.shillelaghHand : getSheetShillelaghHand();
   const offHandAsMain = isOffHandAlternateMain();
   const magicEffects = options.magicEffects || getActiveMagicEffects();
@@ -6001,11 +5996,8 @@ function calculateHandAttacks(options = {}) {
     const effectAttack = getEffectAttackBonuses(magicEffects, isRanged);
     const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
     const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
-    let hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
-    // 箭術判斷放在命中計算最後：主手/副手只要是遠程武器都 +2
-    if (hasArcheryFightingStyle && isRanged) {
-      hitBonus += 2;
-    }
+    // 箭術（遠程命中 +2）寫在專長內容檔的給予，算在效果來源的攻擊加值裡。
+    const hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
     const hit = formatSigned(hitBonus);
     // 傷害部分
     const shouldApplyDamageMod = shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, attackAbilityMod, hand.usesMainHandRules);
@@ -6053,7 +6045,6 @@ function calculateHandAttacks(options = {}) {
         abilityModifier: attackAbilityMod,
         proficient,
         proficiencyBonus: proficient ? pb : 0,
-        archeryBonus: hasArcheryFightingStyle && isRanged ? 2 : 0,
         magicLabel: magicHand?.label || "",
         magicAttackBonus: magicAttack,
         magicDamageBonus: magicDamage,
@@ -6304,7 +6295,6 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
       abilityModifier,
       proficient: true,
       proficiencyBonus: pb,
-      archeryBonus: 0,
       magicLabel: magicHand?.label || "",
       magicAttackBonus: magicAttack,
       magicDamageBonus: magicDamage,
@@ -6448,7 +6438,6 @@ function buildAttackCalculationTip(details, calculationType) {
     if (details.proficient) rows.push(["熟練加值", formatSigned(details.proficiencyBonus)]);
     else if (details.improvised) rows.push(["臨時武器熟練", "沒有（不加熟練加值）"]);
     else rows.push(["武器熟練", "未熟練"]);
-    if (details.archeryBonus) rows.push(["箭術戰鬥風格", "+2"]);
     (details.magicSources || []).filter(source => source.attack).forEach(source => rows.push([source.label, formatSigned(source.attack)]));
   } else {
     rows.push([details.baseDamageLabel || (details.usesVersatileDie ? "武器傷害（兩用，雙手）" : "武器傷害"), details.baseDamage]);

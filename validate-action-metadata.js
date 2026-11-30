@@ -6887,11 +6887,17 @@ async function verifyUserCheckAttackBonuses(browser, url) {
       const source = { source: { kind: "feat", id: "user-feat-oathbnd1", label: "守誓之心" }, effects: { checkBonus: { value: 2 } } };
       return getActiveEffectTargetedBonuses("checkBonus", "skills", "察覺", {}, [source, source]).map(item => item.value);
     }), [2], "a repeated source counts once");
+    // 箭術改走內容檔的給予：遠程武器命中 +2（數字同以前寫死時），近戰武器、投擲的臨時武器不加；浮層寫「箭術（專長・遠程）」。
+    const archery = async mainHand => { await apply({ __userContent: { version: 1, feats: [] }, "derived-feat-fighting-style-fighter": "箭術", mainHand }); return page.evaluate(() => document.getElementById("atk-main-hit").value); };
+    assert.deepEqual([await archery("長弓"), await archery("長劍")], ["+7", "+6"], "Archery adds +2 to ranged weapons only");
+    assert.deepEqual(await popup("atk-main-hit"), ["力量調整值 +3", "熟練加值 +3"], "no Archery row for a melee weapon");
+    await archery("長弓");
+    assert.deepEqual(await popup("atk-main-hit"), ["敏捷調整值 +2", "熟練加值 +3", "箭術（專長・遠程） +2"], "Archery row");
     assert.deepEqual(errors, [], "no page errors");
   } finally {
     await page.close();
   }
-  console.log("Fixed bonuses 7b: saves, checks, initiative, attacks and spell numbers passed.");
+  console.log("Fixed bonuses 7b: saves, checks, initiative, attacks and spell numbers passed; built-in Archery unchanged.");
 }
 
 async function main() {
