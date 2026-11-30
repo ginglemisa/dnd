@@ -1433,7 +1433,8 @@
       const entryState = getMagicItemEntryState(entry, context);
       if (!entryState) return;
       const { rule } = entryState;
-      const kind = inventory.getCatalogItem(entry.itemId)?.kind;
+      // 裝備種類：自訂物品的新武器、新護甲不在商店目錄，經 getEquipmentKind() 認得（7c 審查）。
+      const kind = inventory.getEquipmentKind?.(entry.itemId) || inventory.getCatalogItem(entry.itemId)?.kind;
       // 有基本款的物品要裝備著（拿在手上或穿著）；沒有基本款的依使用方式。
       const { equipped, usable } = entryState;
       const selection = inventory.getMagicSelection(entry);

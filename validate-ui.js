@@ -9919,6 +9919,39 @@ async function verifyUserItemDeleteNotice(browser, url) {
   }
 }
 
+// 自訂魔法護甲在 AC 計算說明（含裝備頁「目前 AC」的浮層）的名稱：本機只寫名稱、不寫「(自訂)」，分享頁寫「名稱(自創)」（7c 審查）。
+async function verifyUserArmorShownName(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const coat = { id: "user-item-ironcoat", kind: "base", name: "鐵衣", rarity: "rare", base: "鱗甲", effects: { ac: 2 } };
+  const character = { __autoCalculatedChecks: true, class: "fighter", level: "3", race: "human", background: "soldier", str: "15", dex: "14", armor: "鐵衣(自訂)",
+    __userContent: { version: 1, items: [coat] }, __inventory: { version: 1, items: [{ uid: "coat", itemId: "鱗甲", quantity: 1, magic: { id: coat.id } }] } };
+  const acTip = target => target.evaluate(() => {
+    const tip = getCalculationTip(document.getElementById("ac-display"));
+    return [document.getElementById("ac-display").value, tip.summary, tip.rows[0].label];
+  });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog);
+    await page.evaluate(state => applyCharacterWithLibrary(state), character);
+    assert.deepEqual(await acTip(page), ["18", "穿著鐵衣（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。", "鐵衣（中甲）"], "the local AC explanation shows the name without (自訂)");
+    // 裝備頁「目前 AC」點開的是同一個計算說明。
+    await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
+    await page.locator("#equipment-current-ac-value").click();
+    const dialog = page.locator('.app-dialog[data-variant="calculation"]');
+    await dialog.waitFor();
+    assert.equal((await dialog.innerText()).includes("(自訂)"), false, "the equipment page's AC explanation has no (自訂)");
+    await dialog.locator(".app-dialog__button--primary").click();
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await acTip(page), ["18", "穿著鐵衣(自創)（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。", "鐵衣(自創)（中甲）"], "the share page writes 名稱(自創)");
+  } finally {
+    await context.close();
+  }
+}
+
 // 分享頁：只帶物品欄用到的自訂物品，名稱寫「名稱(自創)」，物品詳情的說明是純文字、沒有編輯連結。
 async function verifyUserItemsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
@@ -14024,7 +14057,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }

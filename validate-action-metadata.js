@@ -6957,13 +6957,36 @@ async function verifyUserItemFixedBonuses(browser, url) {
     assert.deepEqual(await page.evaluate(() => ["ac-display", "atk-main-hit", "atk-main-dmg"].map(id => document.getElementById(id).value)), ["18", "+4", "1d10+2揮砍"],
       "the magic weapon adds to the hand holding it, the magic armor while worn");
     assert.deepEqual(await tip("atk-main-hit"), ["力量調整值  +0", "熟練加值  +3", "鏽紋長劍  +1"], "the hit popup writes the item's name");
+    // AC 說明的護甲名稱是畫面上的名稱，不寫「(自訂)」（7c 審查）。
+    assert.deepEqual(await page.evaluate(() => { const tip = getCalculationTip(document.getElementById("ac-display")); return [tip.summary, tip.rows[0].label]; }),
+      ["穿著鐵衣（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。", "鐵衣（中甲）"], "the AC explanation shows the custom armor's name without (自訂)");
     await apply({ ...gear, mainHand: "", armor: "" });
     assert.deepEqual(await page.evaluate(() => ["ac-display", "atk-main-hit"].map(id => document.getElementById(id).value)), ["12", ""], "carried but not equipped: nothing");
+    // 新護甲（6b 從零定義：輕甲、中甲、特殊）的 AC 加值：穿上才算、脫下不算（7c 審查：種類要認得自訂的新護甲）。
+    const newArmor = (id, name, armor) => ({ id, kind: "armor", name, rarity: "rare", armor, effects: { ac: 2 } });
+    const armorItems = [newArmor("user-item-newlight", "風紋皮衣", { category: "light", ac: 12 }), newArmor("user-item-newmediu", "岩紋胸甲", { category: "medium", ac: 14 }),
+      newArmor("user-item-newspeci", "星紋甲", { category: "special", ac: 13, dex: "full" })];
+    for (const [item, worn] of [[armorItems[0], "16"], [armorItems[1], "18"], [armorItems[2], "17"]]) {
+      const state = { class: "fighter", __userContent: { version: 1, items: [...items, ...armorItems] },
+        __inventory: { version: 1, items: [{ uid: "armor", itemId: `${item.name}(自訂)`, quantity: 1, magic: { id: item.id } }] } };
+      await apply({ ...state, armor: `${item.name}(自訂)` });
+      const shown = await page.evaluate(() => [document.getElementById("ac-display").value, getCalculationTip(document.getElementById("ac-display")).rows.at(-1).label]);
+      assert.deepEqual(shown, [worn, "護甲的魔法加值"], `${item.armor.category} custom armor: the AC bonus counts while worn`);
+      await apply({ ...state, armor: "" });
+      assert.equal(await page.evaluate(() => document.getElementById("ac-display").value), "12", `${item.armor.category} custom armor: no AC bonus when taken off`);
+    }
+    // 手寫的 condition（6b 原樣保存的格式）照內建魔法物品的意思：沒穿護甲也沒拿盾牌時，整件物品的效果才算。
+    const legacy = { id: "user-item-oldguard", kind: "wondrous", name: "舊護手", rarity: "rare", use: "worn", effects: { ac: 1, condition: "unarmored" } };
+    const legacyState = { class: "fighter", __userContent: { version: 1, items: [legacy] } };
+    await apply({ ...legacyState, __inventory: { version: 1, items: [worn("legacy", legacy.id)] } });
+    assert.equal(await page.evaluate(() => document.getElementById("ac-display").value), "13", "a hand-written unarmored condition counts without armor or shield");
+    await apply({ ...legacyState, offHand: "盾牌", __inventory: { version: 1, items: [worn("legacy", legacy.id), { uid: "shield", itemId: "盾牌", quantity: 1 }] } });
+    assert.equal(await page.evaluate(() => document.getElementById("ac-display").value), "14", "a hand-written unarmored condition stops the item while holding a shield");
     assert.deepEqual(errors, [], "no page errors");
   } finally {
     await page.close();
   }
-  console.log("Fixed bonuses 7c: custom item effects for wondrous items, weapons and armor passed.");
+  console.log("Fixed bonuses 7c: custom item effects for wondrous items, weapons, magic and new armor, shown armor names and hand-written conditions passed.");
 }
 
 // 萬事通照 SRD（使用者 2026-11-30 決定）：只加在沒有熟練、也沒有因為其他原因加上熟練加值的技能檢定；先攻不加。

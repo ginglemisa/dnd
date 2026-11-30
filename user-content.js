@@ -12248,6 +12248,8 @@
     const baseKind = itemBaseKind(base);
     return baseKind === null ? null : baseKind === "weapon" ? "weapon" : baseKind ? "armor" : "";
   }
+  // 內建魔法物品 effects.condition 的兩個值（手寫在自訂物品的 effects 時照樣生效，見 toItemRule）。
+  const ITEM_EFFECT_CONDITIONS = Object.freeze(["unarmored", "held"]);
   const isBonusNumber = value => Number.isInteger(value) && value >= 1 && value <= BONUS_VALUE_MAX;
 
   /** 作品的 effects（7c）：依物品種類只收用得到的鍵；不合格回傳 null，不認得的鍵原樣保存。 */
@@ -12481,7 +12483,9 @@
       if (item.damageType) rule.effects = { damageType: item.damageType };
     }
     // 數值加值（7c）：認得的鍵交給 getActiveMagicEffects()（照內建魔法物品算），不認得的不交。
-    const effects = Object.fromEntries(Object.entries(item.effects || {}).filter(([key]) => ITEM_EFFECT_KEYS.includes(key)));
+    // 手寫的 condition（6b 原樣保存的格式，編輯視窗不會產生）照內建魔法物品的意思交給計算：unarmored 沒穿護甲也沒拿盾牌時、held 拿在手上時，整件物品的效果才算。
+    const effects = Object.fromEntries(Object.entries(item.effects || {}).filter(([key, value]) => ITEM_EFFECT_KEYS.includes(key)
+      || (key === "condition" && ITEM_EFFECT_CONDITIONS.includes(value))));
     if (Object.keys(effects).length) rule.effects = { ...(rule.effects || {}), ...copyState(effects) };
     return rule;
   }
@@ -12766,7 +12770,7 @@
     const notice = element("div", "user-library-banner");
     notice.setAttribute("role", "status");
     notice.hidden = true;
-    content.append(notice, element("p", "user-content-intro", "只有「效果」會自動計算，說明僅供閱讀。目前還不能設定 AC、豁免、命中與傷害加值。"));
+    content.append(notice, element("p", "user-content-intro", "只有「效果」會自動計算，說明僅供閱讀。效果依物品種類列出。"));
 
     // 種類：新增時兩個按鈕（「新武器・護甲」是 6b，這一版不顯示）；儲存後無法變更。
     const kindField = element("div", "user-content-field user-item-kind");

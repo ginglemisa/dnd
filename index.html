@@ -146,10 +146,10 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261130-fixed-bonuses-7c" defer></script>
+  <script src="character-rules.js?v=20261201-fixed-bonuses-7c-review" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261130-fixed-bonuses-7c" defer></script>
+  <script src="user-content.js?v=20261201-fixed-bonuses-7c-review" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261130-fixed-bonuses-7c" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -2719,7 +2719,8 @@ function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
   ].filter(Boolean);
   return {
     armor,
-    armorLabel: armorName,
+    // 畫面上的名稱（自訂物品去掉「(自訂)」，分享頁寫「名稱(自創)」）。
+    armorLabel: window.MagicItemCatalog?.getShownName?.(armorName) ?? armorName,
     hasArmor,
     className: document.getElementById("class")?.value,
     level: document.getElementById("level")?.value || "1",
@@ -3650,7 +3651,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
-<script src="inventory.js?v=20261130-user-gear" defer></script>
+<script src="inventory.js?v=20261201-fixed-bonuses-7c-review" defer></script>
 <script src="inventory-ui.js?v=20261130-user-items" defer></script>
 <script src="magic-item-shop.js?v=20261130-user-items" defer></script>
 <script src="bestiary-viewer.js?v=20261130-druid-bestiary" defer></script>
