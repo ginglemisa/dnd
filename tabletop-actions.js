@@ -99,6 +99,12 @@
   const MAGIC_ACTION_PAGES = Object.freeze({ action: "action", magic: "action", attack: "action", bonus: "bonus", reaction: "reaction" });
   const MAGIC_ACTION_TYPE_LABELS = Object.freeze({ action: "動作", magic: "魔法動作", attack: "攻擊動作", bonus: "附贈動作", reaction: "反應" });
 
+  function magicItemShownName(item) {
+    const catalog = globalScope.MagicItemCatalog;
+    const name = catalog?.get(item.itemId)?.name;
+    return name ? (catalog.getShownName?.(name) ?? name) : item.label;
+  }
+
   function getMagicItemActionOptions(mode) {
     const effects = globalScope.TabletopMode?.getMagicEffects?.() || globalScope.getActiveMagicEffects?.();
     return (effects?.actions || []).filter(item => MAGIC_ACTION_PAGES[item.action.type] === mode).map((item) => {
@@ -108,7 +114,8 @@
         label: item.action.name,
         description: `${MAGIC_ACTION_TYPE_LABELS[item.action.type]}：${item.action.text}`,
         source: "魔法物品",
-        buttonTag: globalScope.MagicItemCatalog?.get(item.itemId)?.name || item.label,
+        // 自訂物品（6c）的目錄名稱是「名稱(自訂)」：畫面上照 getShownName() 只寫名稱（分享頁「名稱(自創)」）。
+        buttonTag: magicItemShownName(item),
         magicItemAction: item,
         preferenceKey: getOfficialHiddenKey(mode, key),
         customActionId: ""

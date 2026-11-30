@@ -3265,6 +3265,26 @@ button.inventory-arrange-done {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+/* 分享模式只有一顆「關閉」（一般樣式）：占滿整排。 */
+.app-dialog[data-variant="inventory-item"] .app-dialog__actions:has(> button:only-of-type) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-dialog[data-variant="inventory-item"] .app-dialog__actions > button:only-of-type {
+  width: 100%;
+}
+
+/* 分享模式的「數量 2・位置：身上」緊接在「持有」標記行下面。 */
+.inventory-holding__amount {
+  margin: 0.15rem 0 0.5rem;
+}
+
+.inventory-holding__desc {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .inventory-holding.has-detail {
   margin-top: 1rem;
   padding-top: 0.85rem;

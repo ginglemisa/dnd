@@ -960,12 +960,16 @@
     return commit(next, "replace");
   }
 
-  /** 內容庫的自訂物品換掉之後（改名）：物品欄裡新武器、新護甲的基本款換成目錄的目前名稱；有改才 commit。 */
+  /**
+   * 內容庫的自訂物品換掉之後（本頁儲存、刪除、其他分頁改了內容庫）：物品欄裡新武器、新護甲的基本款換成目錄的目前名稱，
+   * 剩餘次數照 repairCharges 整理（作品的最多次數改小時超過的變滿、拿掉次數時清掉；找不到作品的筆不動，第 6c 步）；有改才 commit。
+   */
   function repairUserItems() {
     const next = entries.map(copyEntry);
-    const before = JSON.stringify(next.map(entry => entry.itemId || ""));
+    const snapshot = list => JSON.stringify(list.map(entry => [entry.itemId || "", entry.charges || null]));
+    const before = snapshot(next);
     repairMagicState(next);
-    if (JSON.stringify(next.map(entry => entry.itemId || "")) === before) return false;
+    if (snapshot(next) === before) return false;
     return commit(next, "catalog");
   }
 

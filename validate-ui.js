@@ -7058,7 +7058,9 @@ async function verifyInventoryPersistence(browser, url) {
       await sharedRing.waitFor();
       assert.equal(await sharedRing.getByRole("button", { name: /同調/u }).count(), 0, "share mode cannot toggle attunement");
       assert.equal(await sharedRing.getByRole("button", { name: /穿上|卸下/u }).count(), 0, "share mode cannot wear or take off rings");
-      assert.match(await sharedRing.locator(".inventory-item-actions").innerText(), /穿戴中、同調中/u, "share mode shows the worn state");
+      // 第 6c 步：穿戴中、同調中只寫在「持有」旁的標記，不另寫一行。
+      assert.deepEqual(await sharedRing.evaluate(dialog => [dialog.querySelector(".inventory-tag__badge")?.hidden, dialog.querySelector(".inventory-attuned-badge")?.hidden,
+        /穿戴中|同調中。/u.test(dialog.querySelector(".inventory-item-actions")?.innerText || "")]), [false, false, false], "share mode shows the worn state as the badges");
     } finally { await equippedShared.close(); }
     // 第 8 步：裝備中的彈藥（ammo）存在那一筆上，留在箭袋裡也一樣；autosave、JSON、分享都還原，加值跟著長弓。分享模式只顯示狀態、不能換。
     // 用完的彈藥保留 ×0（唯一可以數量 0 的物品），也一起還原。
@@ -9953,6 +9955,284 @@ async function verifyUserArmorShownName(browser, url) {
 }
 
 // 分享頁：只帶物品欄用到的自訂物品，名稱寫「名稱(自創)」，物品詳情的說明是純文字、沒有編輯連結。
+// 第 6c 步：分享頁的物品視窗只看不改（使用者 11-30 定）：沒有刪除、數量、拆分、位置、裝備按鈕與一般物品的輸入框；
+// 「持有」標記行下面一行「數量 2・位置：身上」，裝備中、穿戴中只寫數量；沒有單獨一行的「同調中。」；底部一顆一般樣式的「關閉」。
+// 次數 −／＋ 照舊能按（只在頁面記憶體）。
+// 第 6c 步：自訂物品的次數池、施放法術與其他用法（規劃 21.34）。內容庫的形狀檢查（不合格整份拒絕）、編輯視窗、
+// 改上限與拿掉次數池時物品欄的剩餘次數、刪除變一般物品、找不到時保留，以及 autosave、JSON、分享三條存檔路。
+async function verifyUserItemCharges(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog && window.SpellCatalog);
+    const shapes = await page.evaluate(() => {
+      const base = { id: "user-item-chg00001", kind: "wondrous", name: "測試杖", rarity: "common", use: "held" };
+      const ok = extra => UserContent.normalizeItem({ ...base, ...extra }) ? "accepted" : "rejected";
+      const pool = { label: "充能", max: 7, recover: "dawn", amount: "1d6 + 1" };
+      const spell = (row, seq = row.n) => ({ pool, spells: [row], actionSeq: seq });
+      return {
+        pool: ok({ pool }), noRecover: ok({ pool: { label: "珠子", max: 5 } }), restFixed: ok({ pool: { label: "充能", max: 5, recover: "longRest", amount: 2 } }),
+        restDice: ok({ pool: { ...pool, recover: "longRest" } }), tooMany: ok({ pool: { label: "充能", max: 51 } }), longLabel: ok({ pool: { label: "充能七個字以上", max: 5 } }),
+        amountNoRecover: ok({ pool: { label: "充能", max: 5, amount: 2 } }),
+        freeNoPool: ok({ spells: [{ n: 1, spell: "light", cost: 0 }], actionSeq: 1 }), costNoPool: ok({ spells: [{ n: 1, spell: "web", cost: 1 }], actionSeq: 1 }),
+        customSpell: ok(spell({ n: 1, spell: "custom-spell-1", cost: 1 })), unknownSpell: ok(spell({ n: 1, spell: "no-such-spell", cost: 1 })),
+        cantripUpcast: ok(spell({ n: 1, spell: "light", cost: 1, maxCost: 2 })), sameLevel: ok(spell({ n: 1, spell: "web", cost: 2, level: 2 })),
+        higherLevel: ok(spell({ n: 1, spell: "web", cost: 2, level: 4 })), dcOnly: ok(spell({ n: 1, spell: "web", cost: 2, saveDc: 15 })),
+        fixedNumbers: ok(spell({ n: 1, spell: "web", cost: 2, saveDc: 15, attackBonus: 7 })), costOverMax: ok({ pool: { label: "充能", max: 2 }, spells: [{ n: 1, spell: "web", cost: 3 }], actionSeq: 1 }),
+        lowSeq: ok(spell({ n: 3, spell: "web", cost: 1 }, 2)), sameNumber: ok({ pool, spells: [{ n: 1, spell: "web", cost: 1 }], uses: [{ n: 1, name: "閃爍", type: "bonus", cost: 1, text: "說明。" }], actionSeq: 1 }),
+        use: ok({ pool, uses: [{ n: 2, name: "閃爍", type: "bonus", cost: 1, maxCost: 3, text: "說明。" }], actionSeq: 2 }),
+        attackType: ok({ pool, uses: [{ n: 2, name: "閃爍", type: "attack", cost: 1, text: "說明。" }], actionSeq: 2 }),
+        nineSpells: ok({ pool, spells: Array.from({ length: 9 }, (_, index) => ({ n: index + 1, spell: "light", cost: 0 })), actionSeq: 9 }),
+        seqOnly: ok({ actionSeq: 5 })
+      };
+    });
+    assert.deepEqual(shapes, {
+      pool: "accepted", noRecover: "accepted", restFixed: "accepted", restDice: "rejected", tooMany: "rejected", longLabel: "rejected", amountNoRecover: "rejected",
+      freeNoPool: "accepted", costNoPool: "rejected", customSpell: "rejected", unknownSpell: "rejected", cantripUpcast: "rejected", sameLevel: "rejected",
+      higherLevel: "accepted", dcOnly: "rejected", fixedNumbers: "accepted", costOverMax: "rejected", lowSeq: "rejected", sameNumber: "rejected",
+      use: "accepted", attackType: "rejected", nineSpells: "rejected", seqOnly: "accepted"
+    }, "the library checks the shape of pools, item spells and uses");
+
+    // 編輯視窗：勾了「這件物品有使用次數」才展開；恢復不是黎明時擲骰不能選；不恢復時藏起恢復量；「充能」跟著次數名稱換字。
+    await page.evaluate(() => { UserContent.replaceLibrary({ version: 1, feats: [] }); UserContent.openItemEditor(null); });
+    const editor = page.locator(".app-dialog").filter({ has: page.locator(".user-item-form") }).last();
+    await editor.waitFor();
+    await editor.locator("#user-item-name").fill("霜火杖");
+    assert.equal(await editor.locator(".user-item-pool__body").isHidden(), true, "the pool fields stay folded until the box is ticked");
+    await editor.locator("#user-item-pool-on").check();
+    await editor.locator("#user-item-pool-label").fill("珠子");
+    await editor.locator("#user-item-pool-max").fill("5");
+    await editor.locator("#user-item-pool-recover-longRest").check();
+    assert.deepEqual([await editor.locator("#user-item-pool-amount-dice").isDisabled(), await editor.locator(".user-item-pool__dice-note").innerText(),
+      await editor.locator(".user-item-pool__recover-note").innerText()], [true, "只有黎明恢復能擲骰", "跑團休息完成時自動補回"], "only dawn recovery can roll dice");
+    await editor.locator("#user-item-pool-recover-none").check();
+    assert.equal(await editor.getByText("恢復量", { exact: true }).isHidden(), true, "no recovery hides the amount");
+    await editor.locator("#user-item-pool-recover-dawn").check();
+    assert.equal(await editor.locator(".user-item-pool__recover-note").innerText(), "到物品詳情按「黎明恢復」補回");
+    await editor.locator("#user-item-pool-amount-dice").check();
+    await editor.locator("#user-item-pool-dice-sides").selectOption("4");
+    await editor.locator("#user-item-pool-dice-plus").selectOption("1");
+    const pickSpell = (row, spellId) => editor.locator(".user-item-cast").nth(row).evaluate((wrap, id) => {
+      const input = wrap.querySelector('input[type="hidden"]');
+      input.value = id;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, spellId);
+    await editor.getByRole("button", { name: "＋新增法術（0／8）" }).click();
+    await pickSpell(0, "magic-missile");
+    const cast = editor.locator(".user-item-cast").first();
+    assert.deepEqual(await cast.evaluate(wrap => [...wrap.querySelectorAll(".user-content-line__label")].filter(label => !label.closest("[hidden]")).map(label => label.textContent)),
+      ["法術", "環階", "花費", "法術 DC 與攻擊"], "the spell row reads 法術 → 環階 → 花費 → 法術 DC 與攻擊");
+    assert.equal(await cast.locator(".user-item-charge__max").isHidden(), true, "the most-cost line waits for the upcast box");
+    await cast.getByLabel("可以多花珠子升環").check();
+    await cast.getByLabel("一次最多花幾次").selectOption("3");
+    await cast.getByLabel("固定").check();
+    assert.deepEqual(await cast.evaluate(wrap => [...wrap.querySelectorAll(".user-content-choice")].map(label => label.textContent)),
+      ["每次", "可以多花珠子升環", "隨意施放，不消耗珠子", "用角色卡的數字", "固定"], "the cost words follow the pool name");
+    await editor.getByRole("button", { name: "＋新增用法（0／4）" }).click();
+    const use = editor.locator(".user-item-use-row").first();
+    await use.getByLabel("用法名稱").fill("閃爍");
+    await use.getByLabel("動作類型").selectOption("bonus");
+    await use.getByLabel("不消耗珠子").check();
+    await use.getByLabel("用法說明").fill("杖尖亮起星光。");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    const saved = await page.evaluate(() => UserContent.getItems()[0]);
+    assert.deepEqual([saved.pool, saved.spells, saved.uses, saved.actionSeq], [{ label: "珠子", max: 5, recover: "dawn", amount: "1d4 + 1" },
+      [{ n: 1, spell: "magic-missile", cost: 1, maxCost: 3, saveDc: 15, attackBonus: 7 }], [{ n: 2, name: "閃爍", type: "bonus", cost: 0, text: "杖尖亮起星光。" }], 2],
+    "the editor saves the pool, the spell row and the use");
+    assert.deepEqual(await page.evaluate(id => [MagicItemCatalog.getPools(id), MagicItemCatalog.getActions(id)], saved.id), [
+      [{ id: "charges", label: "珠子", max: 5, recover: "dawn", amount: "1d4 + 1" }],
+      [{ id: "s1", spell: "magic-missile", pool: "charges", cost: [1, 3], saveDc: 15, attackBonus: 7 }, { id: "u2", name: "閃爍", type: "bonus", text: "杖尖亮起星光。" }]
+    ], "the custom item becomes the built-in pools/actions shape");
+
+    // 刪掉施法列再加一列：編號不重用；沒有次數卻選了花費時不能儲存。
+    await page.evaluate(id => { UserContent.openItemEditor(id); }, saved.id);
+    await editor.waitFor();
+    await editor.locator(".user-item-cast").first().getByRole("button", { name: "刪除這個法術" }).click();
+    await editor.getByRole("button", { name: "＋新增法術（0／8）" }).click();
+    await pickSpell(0, "web");
+    await editor.locator("#user-item-pool-on").uncheck();
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    assert.match(await editor.locator(".user-content-field-message:not([hidden])").first().innerText(), /要先勾「這件物品有使用次數」。/u, "a cost needs the pool");
+    await editor.locator("#user-item-pool-on").check();
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => [UserContent.getItems()[0].spells.map(row => row.n), UserContent.getItems()[0].actionSeq]), [[3], 3],
+      "a removed row's number is not reused");
+
+    // 物品欄的剩餘次數：上限改小時超過的變滿、拿掉次數池時清掉；找不到作品時原樣保留；刪除作品時一般物品不帶次數。
+    // 內容庫一變（不重新載入）存檔的剩餘次數就整理好（6c 審查：原本要等下一次載入，最多改回去時會跳回舊值）。
+    const item = await page.evaluate(() => UserContent.getItems()[0]);
+    const lifecycle = await page.evaluate((item) => {
+      const reload = () => applyStateObject(collectStateObject());
+      const charges = () => Inventory.getState().items.map(entry => entry.charges || null);
+      const saved = () => collectStateObject().__inventory.items.map(entry => entry.charges || null);
+      const left = uid => Inventory.getCharges(Inventory.getEntry(uid))[0]?.left ?? null;
+      applyStateObject({ class: "wizard", level: "5", __inventory: { version: 1, items: [
+        { uid: "rod1", quantity: 1, magic: { id: item.id }, charges: { charges: 1 } },
+        { uid: "rod2", quantity: 1, magic: { id: item.id }, charges: { charges: 4 } }
+      ] } });
+      const before = charges();
+      UserContent.replaceLibrary({ version: 1, feats: [], items: [{ ...item, pool: { ...item.pool, max: 3 } }] });
+      const lowered = [saved(), left("rod2")];
+      UserContent.replaceLibrary({ version: 1, feats: [], items: [item] });
+      const raised = [saved(), left("rod2")];
+      UserContent.replaceLibrary({ version: 1, feats: [] });
+      const missingLive = saved();
+      applyStateObject({ class: "wizard", level: "5", __inventory: { version: 1, items: [{ uid: "rod1", quantity: 1, magic: { id: item.id }, charges: { charges: 1 } }] } });
+      reload();
+      const missing = charges();
+      const { pool, spells, ...withoutPool } = item;
+      UserContent.replaceLibrary({ version: 1, feats: [], items: [withoutPool] });
+      return { before, lowered, raised, missingLive, missing, removed: saved() };
+    }, item);
+    assert.deepEqual(lifecycle, { before: [{ charges: 1 }, { charges: 4 }], lowered: [[{ charges: 1 }, null], 3], raised: [[{ charges: 1 }, null], 5],
+      missingLive: [{ charges: 1 }, null], missing: [{ charges: 1 }], removed: [null] },
+    "without a reload, lowering the maximum fills the pools above it (raising it again keeps them full), a missing work keeps the charges, removing the pool clears them");
+    await page.evaluate((item) => {
+      UserContent.replaceLibrary({ version: 1, feats: [], items: [item] });
+      applyStateObject({ class: "wizard", level: "5", __inventory: { version: 1, items: [{ uid: "rod1", quantity: 1, magic: { id: item.id }, charges: { charges: 1 } }] } });
+      UserContent.openLibraryOverview();
+    }, item);
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    await overview.waitFor();
+    assert.match(await overview.locator(`[data-item-id="${item.id}"]`).innerText(), /奇物・常見・珠子 5・法術 1・用法 1/u, "the overview's second line lists the pool, spells and uses");
+    await overview.locator(`[data-item-id="${item.id}"] .user-library-item__edit`).click();
+    await editor.locator(".user-content-delete").click();
+    await page.locator(".app-dialog").filter({ hasText: "刪除自訂物品「霜火杖」？" }).getByRole("button", { name: "刪除", exact: true }).click();
+    await overview.waitFor();
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => Inventory.getState().items.map(({ uid, ...rest }) => rest)), [{ quantity: 1, name: "霜火杖" }],
+      "a deleted custom item becomes a plain item without charges");
+
+    // 三條存檔路：autosave、JSON、分享都帶剩餘次數；分享頁照樣有次數列與施法列（名稱純文字）。
+    const pooled = { id: "user-item-chg00002", kind: "wondrous", name: "星塵魔杖", rarity: "rare", use: "held", attunement: true,
+      pool: { label: "<b>珠", max: 7, recover: "dawn", amount: "1d6 + 1" }, spells: [{ n: 1, spell: "magic-missile", cost: 1, maxCost: 3 }], actionSeq: 1 };
+    const state = { class: "wizard", level: "5", int: "16", "spellcasting-ability": "int", mainHand: "星塵魔杖(自訂)",
+      __inventory: { version: 1, items: [{ uid: "star", quantity: 1, attuned: true, magic: { id: pooled.id }, charges: { charges: 2 } }] } };
+    await page.evaluate(([pooled, state]) => { UserContent.replaceLibrary({ version: 1, feats: [], items: [pooled] }); applyStateObject(state); saveAllFields(); }, [pooled, state]);
+    await page.goto(url);
+    await page.waitForFunction(() => window.Inventory?.getEntry("star"));
+    assert.deepEqual(await page.evaluate(() => Inventory.getEntry("star").charges), { charges: 2 }, "autosave restores the custom item's charges");
+    assert.deepEqual(await page.evaluate(() => {
+      const data = collectStateObject();
+      validateCharacterState(data);
+      applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } });
+      applyStateObject(data);
+      return Inventory.getEntry("star").charges;
+    }), { charges: 2 }, "JSON restores the custom item's charges");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const shared = await newUiPage(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+    try {
+      await shared.goto("about:blank");
+      await shared.evaluate(() => { window.__chargeXss = undefined; });
+      await shared.goto(url + hash);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && window.Inventory?.getEntry("star"));
+      assert.deepEqual(await shared.evaluate(id => [Inventory.getEntry("star").charges, MagicItemCatalog.getPools(id)[0].label, MagicItemCatalog.getActions(id).map(action => action.id)], pooled.id),
+        [{ charges: 2 }, "<b>珠", ["s1"]], "the share page carries the work with its pool and spells");
+      await shared.evaluate(() => InventoryUI.openItemDialog("star"));
+      const dialog = shared.locator('.app-dialog[data-variant="inventory-item"]');
+      await dialog.waitFor();
+      assert.deepEqual([await dialog.locator('.inventory-charge-row[data-magic-pool="charges"] .inventory-action-row__text').textContent(),
+        await dialog.getByRole("button", { name: "從星塵魔杖(自創)施放魔法飛彈" }).count(), await dialog.locator("b").count()],
+      ["<b>珠：剩 2/7。", 1, 0], "the share page shows the remaining charges and the spell row as plain text");
+    } finally {
+      await shared.close();
+    }
+    // 在總覽改最多次數並儲存：不重新載入，目前角色與 autosave 的剩餘次數馬上整理（剩 2、最多改成 2 → 滿的，不記）。
+    await page.evaluate(id => { UserContent.openItemEditor(id); }, pooled.id);
+    await editor.waitFor();
+    await editor.locator(".user-item-cast").first().getByRole("checkbox").uncheck();
+    await editor.locator("#user-item-pool-max").fill("2");
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    await page.waitForFunction(() => !JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY) || "{}").__inventory?.items?.[0]?.charges, null, { timeout: 5000 });
+    assert.deepEqual(await page.evaluate(() => [Inventory.getEntry("star").charges, collectStateObject().__inventory.items[0].charges,
+      JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY)).__inventory.items[0].charges]), [undefined, undefined, undefined],
+    "saving a lower maximum in the editor tidies the current character's charges and the autosave at once");
+    await page.evaluate(() => { UserContent.replaceLibrary({ version: 1, feats: [] }); applyStateObject({ class: "fighter", level: "1", __inventory: { version: 1, items: [] } }); });
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifyShareItemDialog(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.Inventory && window.InventoryUI);
+    const hash = await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "5", str: "16", mainHand: "長劍", offHand: "", armor: "", __inventory: { version: 1, items: [
+        { uid: "sword", itemId: "長劍", quantity: 1 },
+        { uid: "rope", itemId: "繩索", quantity: 2 },
+        { uid: "pack", itemId: "背包", quantity: 1 },
+        { uid: "torch", itemId: "火把", quantity: 3, in: "pack" },
+        { uid: "ring", quantity: 1, magic: { id: "ring-of-protection" }, attuned: true, worn: true },
+        { uid: "wand", quantity: 1, magic: { id: "wand-of-magic-missiles" }, charges: { charges: 3 } },
+        { uid: "note", name: "祖傳懷錶<img src=x onerror=\"window.__noteXss=1\">", weight: 0.5, quantity: 1, desc: "爺爺留下的<img src=x onerror=\"window.__noteXss=1\">懷錶。" }
+      ] } });
+      return encodeStateToHash(collectShareState());
+    });
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => window.SHARE_MODE === true && window.InventoryUI);
+    const dialog = page.locator('.app-dialog[data-variant="inventory-item"]');
+    const inspect = async (uid) => {
+      await page.evaluate(id => InventoryUI.openItemDialog(id), uid);
+      await dialog.waitFor();
+      const result = await dialog.evaluate((element) => {
+        const holding = element.querySelector(".inventory-holding");
+        const amount = holding.querySelector(".inventory-holding__amount");
+        return {
+          amount: amount?.textContent || "",
+          amountAfterMeta: amount?.previousElementSibling?.classList.contains("inventory-item-meta") || false,
+          footer: [...element.querySelectorAll(".app-dialog__actions button")].map(button => [button.textContent, button.className.includes("--secondary")]),
+          editable: holding.querySelectorAll("input:not([type=hidden]), select, textarea").length - holding.querySelectorAll("[data-magic-pool] input").length,
+          buttons: [...holding.querySelectorAll("button")].map(button => button.textContent).filter(text => !["−", "＋"].includes(text) && !/恢復/u.test(text)),
+          statusLine: /穿戴中、|同調中。|穿戴中。/u.test(element.querySelector(".inventory-item-actions")?.innerText || "")
+        };
+      });
+      return result;
+    };
+    const close = async () => {
+      await dialog.getByRole("button", { name: "關閉", exact: true }).last().click();
+      await dialog.waitFor({ state: "detached" });
+    };
+    const rope = await inspect("rope");
+    assert.deepEqual(rope, { amount: "數量 2・位置：身上", amountAfterMeta: true, footer: [["關閉", true]], editable: 0, buttons: [], statusLine: false },
+      "share mode: the rope shows its amount and place as text under the badges, and only a plain 關閉 button");
+    await close();
+    assert.equal((await inspect("torch")).amount, "數量 3・位置：背包", "share mode writes the container as the place");
+    await close();
+    assert.deepEqual(await inspect("sword"), { amount: "數量 1", amountAfterMeta: true, footer: [["關閉", true]], editable: 0, buttons: [], statusLine: false },
+      "share mode: an equipped weapon shows only its amount and cannot be swapped or unequipped");
+    await close();
+    assert.deepEqual(await inspect("ring"), { amount: "數量 1", amountAfterMeta: true, footer: [["關閉", true]], editable: 0, buttons: [], statusLine: false },
+      "share mode: a worn, attuned ring has no separate 同調中 line and no place");
+    await close();
+    const note = await inspect("note");
+    assert.deepEqual([note.editable, note.footer, await dialog.locator(".inventory-holding__desc").textContent(), await page.evaluate(() => [window.__noteXss, document.querySelectorAll(".app-dialog img").length])],
+      [0, [["關閉", true]], "爺爺留下的<img src=x onerror=\"window.__noteXss=1\">懷錶。", [undefined, 0]], "share mode: a custom note shows its description as plain text without inputs");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.waitForTimeout(100);
+    assert.deepEqual(await dialog.evaluate((element) => {
+      const actions = element.querySelector(".app-dialog__actions").getBoundingClientRect();
+      const button = element.querySelector(".app-dialog__actions button").getBoundingClientRect();
+      return [Math.abs(actions.width - button.width) < 40, document.documentElement.scrollWidth <= window.innerWidth];
+    }), [true, true], "at 375px the 關閉 button fills the row and the dialog does not overflow");
+    await page.setViewportSize({ width: 1100, height: 900 });
+    await close();
+    // 次數照舊能調（只在頁面記憶體，和法術位一樣）。
+    await inspect("wand");
+    await dialog.locator('[data-magic-pool="charges"]').getByRole("button", { name: /減少/u }).click();
+    assert.deepEqual(await page.evaluate(() => Inventory.getEntry("wand").charges), { charges: 2 }, "share mode still adjusts the charges in page memory");
+    await close();
+    assert.deepEqual(await page.evaluate(() => Inventory.entries().map(entry => entry.uid)), ["sword", "rope", "pack", "torch", "ring", "wand", "note"], "nothing was removed on the share page");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyUserItemsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -9993,7 +10273,8 @@ async function verifyUserItemsShare(browser, url) {
       return [Math.ceil(surface.getBoundingClientRect().right) <= window.innerWidth, text.scrollWidth <= text.clientWidth + 1, document.documentElement.scrollWidth <= window.innerWidth];
     }), [true, true, true], "at 375px the item detail wraps a long unbroken word instead of overflowing");
     await page.setViewportSize({ width: 1100, height: 900 });
-    await detail.getByRole("button", { name: "取消", exact: true }).click();
+    // 分享頁的物品視窗只有「關閉」（第 6c 步）。
+    await detail.getByRole("button", { name: "關閉", exact: true }).last().click();
     await page.addScriptTag({ url: "/pdf-field-map.js" });
     assert.deepEqual(await page.evaluate(() => buildPdfFieldPayload(collectStateObject()).equipment1), "夜梟護符", "the share page's PDF prints only the item name");
   } finally {
@@ -14056,8 +14337,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyUserArmorShownName(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }

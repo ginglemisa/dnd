@@ -6736,7 +6736,7 @@
    * 指定法術的欄位（21.27 第 23 項）：顯示選的法術「迷蹤步　二環　［更換］」，按鈕開「選擇法術」視窗（spellbook.js 的 openSpellChooser：搜尋、環階篩選）。
    * 值放在隱藏的 input（.value 與 change 事件照下拉的用法）；allowEmpty 時多一個「不給法術」。錯誤訊息掛在按鈕上（button 有 attachFieldMessage）。
    */
-  function spellChooserField(id, value, { allowEmpty = false, label = "法術" } = {}) {
+  function spellChooserField(id, value, { allowEmpty = false, label = "法術", spells = null } = {}) {
     const input = document.createElement("input");
     input.type = "hidden";
     input.id = id;
@@ -6768,7 +6768,8 @@
       input.dispatchEvent(new Event("change", { bubbles: true }));
     };
     button.addEventListener("click", async () => {
-      const picked = await globalScope.Spellbook?.openSpellChooser?.({ title: `選擇${label}`, value: input.value, trigger: button });
+      const picked = await globalScope.Spellbook?.openSpellChooser?.({ title: `選擇${label}`, value: input.value, trigger: button,
+        ...(typeof spells === "function" ? { spells: spells() } : {}) });
       if (picked) set(picked);
     });
     clear?.addEventListener("click", () => { set(""); button.focus(); });
@@ -12367,7 +12368,25 @@
   // 不改數字的效果（規劃 21.32 第 3 項）：語言（含自己寫的名稱）、傷害抗性、傷害免疫、狀態免疫、檢定優勢、檢定劣勢、黑暗視覺、移動、死亡豁免最低值。
   const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum"]);
   const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "weapon", "armor", "grants", "hideGrantLine",
-    "summary", "hint", "effects"]);
+    "summary", "hint", "effects", "pool", "spells", "uses", "actionSeq"]);
+  // 第 6c 步：次數池與從物品施法（規劃 21.34）。四種物品都可以有；轉成內建魔法物品同一種 pools／actions（toItemRule），
+  // 跑團、物品詳情、休息恢復、施法視窗都走內建的路。
+  // pool?: { label（≤6 字）, max: 1～50, recover?: "dawn"|"longRest"|"shortRest"（沒寫＝不恢復）, amount?: 整數 1～max 或骰式「XdY」「XdY + Z」（骰式只有黎明；沒寫＝全部） }
+  //   池 ID 固定 charges：物品欄那一筆的剩餘次數存在 charges.charges（照內建；上限改小時超過的變滿、拿掉池時清掉，Inventory 的 repairCharges）。
+  // spells?: [{ n, spell（內建法術 ID，自創法術不行）, cost: 0～10（0＝隨意施放，不消耗）, maxCost?（可以多花升環：一次最多花幾次，> cost）,
+  //   level?（比法術高的固定環階，戲法沒有）, saveDc?: 10～20 與 attackBonus?: 2～12（兩個一起寫＝固定；都沒寫＝用角色卡的數字） }]，最多 8 列。
+  // uses?: [{ n, name（≤8 字）, type: action|magic|bonus|reaction, cost, maxCost?, text（≤200 字，純文字） }]，最多 4 個。
+  // actionSeq：施法列與用法共用的編號（n）只增不減，最大號記在這裡；跑團的 key 是 s<n>（法術）與 u<n>（用法），刪掉的編號不重用。
+  const ITEM_POOL_ID = "charges";
+  const ITEM_POOL_LIMITS = Object.freeze({ label: 6, max: 50, spells: 8, uses: 4, cost: 10, useName: 8, useText: 200, seq: 999 });
+  const ITEM_POOL_RECOVERS = Object.freeze({ dawn: "黎明", longRest: "長休", shortRest: "短休或長休" });
+  const ITEM_POOL_DICE_PATTERN = /^([1-4])d(3|4|6|8|10|12)(?: \+ ([1-6]))?$/u;
+  const ITEM_POOL_KEYS = Object.freeze(["label", "max", "recover", "amount"]);
+  const ITEM_SPELL_ROW_KEYS = Object.freeze(["n", "spell", "cost", "maxCost", "level", "saveDc", "attackBonus"]);
+  const ITEM_USE_ROW_KEYS = Object.freeze(["n", "name", "type", "cost", "maxCost", "text"]);
+  const ITEM_USE_TYPES = Object.freeze({ action: "動作", magic: "魔法動作", bonus: "附贈動作", reaction: "反應" });
+  const ITEM_SPELL_DC = Object.freeze([10, 20]);
+  const ITEM_SPELL_ATTACK = Object.freeze([2, 12]);
   const ITEM_ONLY_KEYS = Object.freeze({ wondrous: ["use", "weight"], base: ["base", "damageType"], weapon: ["weapon"], armor: ["armor"] });
   const USER_ITEM_NAME_SUFFIX = "(自訂)";
   // 刪除作品後物品欄那一筆變成便條型自訂物品，描述的上限（inventory.js 的 LIMITS.desc；Inventory 還沒載入時用 200）。
@@ -12386,6 +12405,108 @@
     const index = groups.findIndex(group => group.names.includes(name));
     if (index < 0) return "";
     return index < 2 ? "weapon" : index === groups.length - 1 ? "shield" : "armor";
+  }
+
+  const isIntIn = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+  // 物品施法的法術：內建法術（SpellCatalog.getItemSpell；自創法術不行）。法術目錄還沒載入時只檢查 ID 的格式。
+  function itemCastSpell(spellId) {
+    if (typeof spellId !== "string" || spellId.startsWith("custom-spell-")) return null;
+    const catalog = globalScope.SpellCatalog;
+    if (typeof catalog?.getItemSpell === "function") return catalog.getItemSpell(spellId) || null;
+    return /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(spellId) ? { spellId, level: null } : null;
+  }
+
+  function normalizeItemPool(value, budget) {
+    const extras = takeExtras(value, ITEM_POOL_KEYS, budget);
+    const label = cleanName(value?.label);
+    if (!extras || !label || label.length > ITEM_POOL_LIMITS.label || !isIntIn(value.max, 1, ITEM_POOL_LIMITS.max)) return null;
+    const pool = { label, max: value.max };
+    if (value.recover !== undefined) {
+      if (!Object.hasOwn(ITEM_POOL_RECOVERS, value.recover)) return null;
+      pool.recover = value.recover;
+    }
+    if (value.amount !== undefined) {
+      if (!pool.recover) return null;
+      if (Number.isInteger(value.amount)) {
+        if (!isIntIn(value.amount, 1, pool.max)) return null;
+      } else if (typeof value.amount !== "string" || !ITEM_POOL_DICE_PATTERN.test(value.amount) || pool.recover !== "dawn") return null;
+      pool.amount = value.amount;
+    }
+    return { ...pool, ...extras };
+  }
+
+  // 花費：cost 0～10（0＝不消耗），maxCost 是「一次最多花幾次」（> cost）；有花費就要有次數池、而且不超過最多次數。
+  function normalizeItemCost(value, pool, row) {
+    if (!isIntIn(value.cost, 0, ITEM_POOL_LIMITS.cost)) return false;
+    if (value.cost > 0 && (!pool || value.cost > pool.max)) return false;
+    row.cost = value.cost;
+    if (value.maxCost !== undefined) {
+      if (!value.cost || !isIntIn(value.maxCost, value.cost + 1, Math.min(ITEM_POOL_LIMITS.cost, pool.max))) return false;
+      row.maxCost = value.maxCost;
+    }
+    return true;
+  }
+
+  function normalizeItemSpellRow(value, pool, budget) {
+    const extras = takeExtras(value, ITEM_SPELL_ROW_KEYS, budget);
+    if (!extras || !isIntIn(value.n, 1, ITEM_POOL_LIMITS.seq)) return null;
+    const spell = itemCastSpell(value.spell);
+    if (!spell) return null;
+    const row = { n: value.n, spell: value.spell };
+    if (!normalizeItemCost(value, pool, row)) return null;
+    // 戲法沒有環階，也不能多花升環。
+    if (spell.level === 0 && (value.level !== undefined || row.maxCost !== undefined)) return null;
+    if (value.level !== undefined) {
+      if (!isIntIn(value.level, Math.max(2, (spell.level ?? 0) + 1), 9)) return null;
+      row.level = value.level;
+    }
+    if ((value.saveDc === undefined) !== (value.attackBonus === undefined)) return null;
+    if (value.saveDc !== undefined) {
+      if (!isIntIn(value.saveDc, ...ITEM_SPELL_DC) || !isIntIn(value.attackBonus, ...ITEM_SPELL_ATTACK)) return null;
+      Object.assign(row, { saveDc: value.saveDc, attackBonus: value.attackBonus });
+    }
+    return { ...row, ...extras };
+  }
+
+  function normalizeItemUseRow(value, pool, budget) {
+    const extras = takeExtras(value, ITEM_USE_ROW_KEYS, budget);
+    if (!extras || !isIntIn(value.n, 1, ITEM_POOL_LIMITS.seq) || !Object.hasOwn(ITEM_USE_TYPES, value.type)) return null;
+    const name = cleanName(value.name);
+    const text = cleanText(value.text, ITEM_POOL_LIMITS.useText);
+    if (!name || name.length > ITEM_POOL_LIMITS.useName || !text) return null;
+    const row = { n: value.n, name, type: value.type };
+    if (!normalizeItemCost(value, pool, row)) return null;
+    row.text = text;
+    return { ...row, ...extras };
+  }
+
+  // 次數池、施法列、用法與編號（第 6c 步）；不合格回傳 false（整份拒絕）。
+  function normalizeItemCharges(value, item, budget) {
+    if (value.pool !== undefined) {
+      if (!isPlainObject(value.pool)) return false;
+      const pool = normalizeItemPool(value.pool, budget);
+      if (!pool) return false;
+      item.pool = pool;
+    }
+    const numbers = new Set();
+    for (const [key, limit, normalizeRow] of [["spells", ITEM_POOL_LIMITS.spells, normalizeItemSpellRow], ["uses", ITEM_POOL_LIMITS.uses, normalizeItemUseRow]]) {
+      if (value[key] === undefined) continue;
+      if (!Array.isArray(value[key]) || value[key].length > limit) return false;
+      const rows = [];
+      for (const entry of value[key]) {
+        const row = isPlainObject(entry) ? normalizeRow(entry, item.pool, budget) : null;
+        if (!row || numbers.has(row.n)) return false;
+        numbers.add(row.n);
+        rows.push(row);
+      }
+      if (rows.length) item[key] = rows;
+    }
+    if (value.actionSeq !== undefined) {
+      if (!isIntIn(value.actionSeq, 1, ITEM_POOL_LIMITS.seq)) return false;
+      item.actionSeq = value.actionSeq;
+    }
+    const highest = Math.max(0, ...numbers);
+    return highest === 0 || (item.actionSeq ?? 0) >= highest;
   }
 
   /** 一件自訂物品；已知欄位不合格就回傳 null（匯入整份拒絕）。不認得的欄位原樣保存（budget 是這一筆的上限）。 */
@@ -12448,6 +12569,7 @@
       if (!effects) return null;
       item.effects = effects;
     }
+    if (!normalizeItemCharges(value, item, budget)) return null;
     return { ...item, ...extras };
   }
 
@@ -12487,6 +12609,18 @@
     const effects = Object.fromEntries(Object.entries(item.effects || {}).filter(([key, value]) => ITEM_EFFECT_KEYS.includes(key)
       || (key === "condition" && ITEM_EFFECT_CONDITIONS.includes(value))));
     if (Object.keys(effects).length) rule.effects = { ...(rule.effects || {}), ...copyState(effects) };
+    // 次數池與施法（6c）：和內建魔法物品同一種形狀（magic-item.schema.json 的 pools／actions）。
+    if (item.pool) {
+      rule.pools = [{ id: ITEM_POOL_ID, label: item.pool.label, max: item.pool.max, ...(item.pool.recover ? { recover: item.pool.recover } : {}),
+        ...(item.pool.amount !== undefined ? { amount: item.pool.amount } : {}) }];
+    }
+    const cost = row => row.cost ? { pool: ITEM_POOL_ID, cost: row.maxCost ? [row.cost, row.maxCost] : row.cost } : {};
+    const actions = [
+      ...(item.spells || []).map(row => ({ id: `s${row.n}`, spell: row.spell, ...cost(row), ...(row.level ? { level: row.level } : {}),
+        ...(row.saveDc !== undefined ? { saveDc: row.saveDc, attackBonus: row.attackBonus } : { stats: "yours" }) })),
+      ...(item.uses || []).map(row => ({ id: `u${row.n}`, name: row.name, type: row.type, text: row.text, ...cost(row) }))
+    ];
+    if (actions.length) rule.actions = actions;
     return rule;
   }
 
@@ -12627,6 +12761,10 @@
           : [itemBaseKind(item.base) === "weapon" ? "魔法武器" : "魔法護甲", item.base];
     parts.push(itemRarityLabel(item.rarity));
     if (item.attunement) parts.push("需同調");
+    // 第 6c 步：「充能 7・法術 3・用法 1」。
+    if (item.pool) parts.push(`${item.pool.label} ${item.pool.max}`);
+    if (item.spells?.length) parts.push(`法術 ${item.spells.length}`);
+    if (item.uses?.length) parts.push(`用法 ${item.uses.length}`);
     if (weight) {
       const pounds = item.kind === "wondrous" ? item.weight : item.kind === "weapon" ? poundsOf(item.weapon.weight)
         : item.kind === "armor" ? (item.armor.category === "shield" ? globalScope.Inventory?.getCatalogItem?.("盾牌")?.weight : poundsOf(item.armor.weight))
@@ -12747,6 +12885,328 @@
    * options.prefill：{ name, text }（物品欄自訂物品視窗的捷徑帶入的名稱與描述，規劃 21.15）。
    * 欄位：種類（新增時，奇物／魔法武器・護甲）、名稱、稀有度、使用方式或基本款、說明、效果（不改數字的九種，只有固定值）、跑團提示。
    */
+  // ── 自訂物品的次數與施法（第 6c 步，規劃 21.34）：編輯視窗「效果」下面三塊「次數」「施放法術」「其他用法」。
+  // 讀出來的形狀見 ITEM_KEYS 旁的註解；「充能」這個字跟著次數名稱換（每次 N 次珠子、隨意施放，不消耗珠子）。
+  const ITEM_RECOVER_NOTES = Object.freeze({ dawn: "到物品詳情按「黎明恢復」補回", longRest: "跑團休息完成時自動補回", shortRest: "跑團休息完成時自動補回" });
+  const numberOptions = (from, to, text = value => String(value)) => Array.from({ length: to - from + 1 }, (_, index) => [String(from + index), text(from + index)]);
+  function createItemChargeEditor({ draft, nextIndex }) {
+    const pool0 = isPlainObject(draft.pool) ? draft.pool : null;
+    let actionSeq = Number.isInteger(draft.actionSeq) ? draft.actionSeq : 0;
+    const renders = [];
+    const choiceText = text => element("span", "user-content-choice-text", text);
+    // 一組下拉（擲骰、固定 DC 與攻擊）整組換行，不從中間斷開；窄螢幕時換到下一行並縮排（css）。
+    const group = (...items) => {
+      const wrap = element("span", "user-item-charge__group");
+      wrap.append(...items);
+      return wrap;
+    };
+    const nowrap = (...items) => {
+      const wrap = element("span", "user-item-charge__nowrap");
+      wrap.append(...items);
+      return wrap;
+    };
+    // 跟著次數名稱換字的文字（span，或單選鈕／勾選框的標籤文字）。
+    const labelText = (before, after) => {
+      const span = choiceText("");
+      const render = () => { span.textContent = `${before}${poolLabel()}${after}`; };
+      renders.push(render);
+      render();
+      return span;
+    };
+    const dynamicChoice = (type, options, text) => {
+      const made = choice(type, { ...options, text: "" });
+      const node = made.row.querySelector("label").lastChild;
+      const render = () => { node.nodeValue = text(); };
+      renders.push(render);
+      render();
+      return made;
+    };
+
+    // 次數
+    const poolBox = element("fieldset", "user-content-box user-content-compact user-item-pool");
+    poolBox.appendChild(element("legend", "", "次數（選填）"));
+    const poolOn = choice("checkbox", { id: "user-item-pool-on", checked: Boolean(pool0), text: "這件物品有使用次數" });
+    const poolBody = element("div", "user-item-pool__body");
+    const poolLabelInput = textInput("user-item-pool-label", pool0?.label || "充能", ITEM_POOL_LIMITS.label);
+    poolLabelInput.classList.add("user-item-pool__label");
+    poolLabelInput.setAttribute("aria-label", "次數名稱");
+    const poolLabel = () => cleanName(poolLabelInput.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "")) || "次數";
+    const poolMax = numberInput("user-item-pool-max", pool0?.max ?? 3, 1, ITEM_POOL_LIMITS.max);
+    poolMax.classList.add("user-item-pool__max");
+    poolMax.setAttribute("aria-label", "最多幾次");
+    const recover0 = pool0 ? pool0.recover || "none" : "dawn";
+    const recoverName = "user-item-pool-recover";
+    const recoverChoices = [...Object.entries(ITEM_POOL_RECOVERS), ["none", "不恢復"]].map(([value, text]) =>
+      choice("radio", { name: recoverName, id: `${recoverName}-${value}`, value, checked: recover0 === value, text }));
+    const recoverTicks = element("div", "user-content-ticks");
+    recoverTicks.append(...recoverChoices.map(item => item.row));
+    const recoverNote = element("p", "user-content-note user-item-pool__recover-note");
+    const amount0 = pool0?.amount;
+    const dice0 = typeof amount0 === "string" ? amount0.match(ITEM_POOL_DICE_PATTERN) : null;
+    const amountKind0 = Number.isInteger(amount0) ? "fixed" : dice0 ? "dice" : "all";
+    const amountName = "user-item-pool-amount";
+    const amountFixed = numberInput("user-item-pool-amount-fixed", Number.isInteger(amount0) ? amount0 : 1, 1, ITEM_POOL_LIMITS.max);
+    amountFixed.setAttribute("aria-label", "固定恢復幾次");
+    const diceCount = selectInput("user-item-pool-dice-count", numberOptions(1, 4), dice0?.[1] || "1");
+    diceCount.setAttribute("aria-label", "骰子數");
+    const diceSides = selectInput("user-item-pool-dice-sides", ["3", "4", "6", "8", "10", "12"].map(value => [value, value]), dice0?.[2] || "6");
+    diceSides.setAttribute("aria-label", "骰子面數");
+    const dicePlus = selectInput("user-item-pool-dice-plus", numberOptions(0, 6), dice0?.[3] || "0");
+    dicePlus.setAttribute("aria-label", "加值");
+    const diceGroup = group(diceCount, choiceText("d"), diceSides, choiceText("＋"), dicePlus);
+    const allChoice = choice("radio", { name: amountName, id: `${amountName}-all`, value: "all", checked: amountKind0 === "all", text: "全部" });
+    const fixedChoice = choice("radio", { name: amountName, id: `${amountName}-fixed`, value: "fixed", checked: amountKind0 === "fixed", text: "固定", extra: [amountFixed, "次"] });
+    const diceChoice = choice("radio", { name: amountName, id: `${amountName}-dice`, value: "dice", checked: amountKind0 === "dice", text: "擲骰", extra: [diceGroup] });
+    const diceNote = element("span", "user-content-choice-text user-item-pool__dice-note", "只有黎明恢復能擲骰");
+    diceChoice.row.appendChild(diceNote);
+    const amountTicks = element("div", "user-content-ticks user-content-ticks--stack");
+    amountTicks.append(allChoice.row, fixedChoice.row, diceChoice.row);
+    const amountLine = compactLine("恢復量", amountTicks);
+    poolBody.append(compactLine("次數名稱", poolLabelInput, choiceText("例如充能、珠子"), fieldMessages.get(poolLabelInput)).line,
+      compactLine("最多", poolMax, choiceText("次"), fieldMessages.get(poolMax)).line,
+      compactLine("恢復", recoverTicks, recoverNote).line, amountLine.line,
+      element("p", "user-content-note", "用完最後一次的後果（例如擲 d20 毀壞）請寫在說明。"));
+    poolBox.append(poolOn.row, poolBody);
+    const recoverValue = () => recoverChoices.find(item => item.input.checked)?.input.value || "dawn";
+    function syncPool() {
+      poolBody.hidden = !poolOn.input.checked;
+      const recover = recoverValue();
+      recoverNote.textContent = ITEM_RECOVER_NOTES[recover] || "";
+      recoverNote.hidden = !ITEM_RECOVER_NOTES[recover];
+      amountLine.line.hidden = recover === "none";
+      // 擲骰只有黎明（休息自動恢復只認固定數字）：其他時機停用、藏起下拉、旁邊一句說明。
+      const dawn = recover === "dawn";
+      if (!dawn && diceChoice.input.checked) allChoice.input.checked = true;
+      diceChoice.input.disabled = !dawn;
+      diceChoice.row.classList.toggle("is-disabled", !dawn);
+      diceGroup.hidden = !dawn;
+      diceNote.hidden = dawn;
+    }
+    poolBox.addEventListener("change", syncPool);
+    poolLabelInput.addEventListener("input", () => renders.forEach(render => render()));
+
+    // 施放法術與其他用法共用的花費：「每次［N］次充能」＋可以多花（一次最多花［M］次）／「隨意施放，不消耗充能」。
+    function costControls(id, row, { freeText, upcastText, maxAfter }) {
+      const modeName = `${id}-cost-mode`;
+      const costSelect = selectInput(`${id}-cost`, numberOptions(1, ITEM_POOL_LIMITS.cost), String(row?.cost || 1));
+      costSelect.setAttribute("aria-label", "每次消耗幾次");
+      attachFieldMessage(costSelect);
+      const each = choice("radio", { name: modeName, id: `${modeName}-each`, value: "each", checked: row ? row.cost !== 0 : poolOn.input.checked, text: "每次", extra: [costSelect, labelText("次", "")] });
+      const upcast = dynamicChoice("checkbox", { id: `${id}-upcast`, checked: Boolean(row?.maxCost) }, upcastText);
+      const maxSelect = selectInput(`${id}-max-cost`, numberOptions(2, ITEM_POOL_LIMITS.cost), String(row?.maxCost || Math.min(ITEM_POOL_LIMITS.cost, (row?.cost || 1) + 2)));
+      maxSelect.setAttribute("aria-label", "一次最多花幾次");
+      attachFieldMessage(maxSelect);
+      const maxRow = element("div", "user-content-choice-row user-item-charge__max");
+      maxRow.append(nowrap(choiceText("一次最多花"), maxSelect, labelText("次", maxAfter ? "，" : "")), ...(maxAfter ? [nowrap(choiceText(maxAfter))] : []), fieldMessages.get(maxSelect));
+      const upcastWrap = element("div", "user-item-charge__upcast");
+      upcastWrap.append(upcast.row, maxRow);
+      const free = dynamicChoice("radio", { name: modeName, id: `${modeName}-free`, value: "free", checked: row ? row.cost === 0 : !poolOn.input.checked }, freeText);
+      const ticks = element("div", "user-content-ticks user-content-ticks--stack");
+      ticks.append(each.row, upcastWrap, free.row);
+      return { ticks, each, costSelect, upcast, maxSelect, maxRow, upcastWrap };
+    }
+    function readCost(cost, entry, flag, pool, { allowMax = true } = {}) {
+      if (!cost.each.input.checked) {
+        entry.cost = 0;
+        return;
+      }
+      const value = Number(cost.costSelect.value);
+      entry.cost = value;
+      if (!pool) flag("要先勾「這件物品有使用次數」。", cost.costSelect);
+      else if (value > pool.max) flag("花費不能超過最多次數。", cost.costSelect);
+      if (allowMax && cost.upcast.input.checked) {
+        const most = Number(cost.maxSelect.value);
+        if (most <= value) flag("一次最多花的次數要比每次多。", cost.maxSelect);
+        else if (pool && most > pool.max) flag("花費不能超過最多次數。", cost.maxSelect);
+        entry.maxCost = most;
+      }
+    }
+
+    // 施放法術
+    const castBox = element("fieldset", "user-content-box user-content-compact user-content-spell-grants user-item-casts");
+    castBox.appendChild(element("legend", "", "施放法術（選填）"));
+    const castList = element("div", "user-content-spell-grants__rows");
+    const castAdd = element("button", "user-content-add user-content-spell-grants__add");
+    castAdd.type = "button";
+    castBox.append(castList, castAdd,
+      element("p", "user-content-note", "從物品施法不用法術位，也不必在職業法表裡。物品生效時（同調、並依使用方式手持或穿戴）才能施放。"),
+      element("p", "user-content-note", "只能選網站內建的法術。"));
+    const castRows = [];
+    const builtinSpells = () => globalScope.SpellCatalog?.getAllSpells?.({ includeUser: false }) || [];
+    function addCastRow(row, focus = false) {
+      const n = row?.n ?? ++actionSeq;
+      const id = `user-item-cast-${nextIndex()}`;
+      const wrap = element("div", "user-content-spell-row user-item-cast");
+      wrap.dataset.itemAction = `s${n}`;
+      const chooser = spellChooserField(`${id}-spell`, row?.spell || "", { label: "法術", spells: builtinSpells });
+      const spellLine = compactLine("法術", chooser.root);
+      if (chooser.message) spellLine.body.appendChild(chooser.message);
+      const level = selectInput(`${id}-level`, [], "");
+      level.setAttribute("aria-label", "環階");
+      const levelLine = compactLine("環階", level);
+      const cost = costControls(id, row, { freeText: () => `隨意施放，不消耗${poolLabel()}`, upcastText: () => `可以多花${poolLabel()}升環`, maxAfter: "每多 1 次升 1 環" });
+      const dcName = `${id}-dc-mode`;
+      const fixed0 = row?.saveDc !== undefined;
+      const dcSelect = selectInput(`${id}-dc`, numberOptions(...ITEM_SPELL_DC), String(row?.saveDc ?? 15));
+      dcSelect.setAttribute("aria-label", "法術豁免 DC");
+      const attackSelect = selectInput(`${id}-attack`, numberOptions(...ITEM_SPELL_ATTACK, value => `+${value}`), String(row?.attackBonus ?? 7));
+      attackSelect.setAttribute("aria-label", "法術攻擊加值");
+      const sheet = choice("radio", { name: dcName, id: `${dcName}-sheet`, value: "sheet", checked: !fixed0, text: "用角色卡的數字" });
+      const fixed = choice("radio", { name: dcName, id: `${dcName}-fixed`, value: "fixed", checked: fixed0, text: "固定",
+        extra: [group(choiceText("DC"), dcSelect, choiceText("攻擊"), attackSelect)] });
+      const dcTicks = element("div", "user-content-ticks user-content-ticks--stack");
+      dcTicks.append(sheet.row, fixed.row);
+      const remove = element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "刪除這個法術");
+      let shownSpell = null;
+      const sync = () => {
+        const spell = itemCastSpell(chooser.input.value);
+        const cantrip = spell?.level === 0;
+        levelLine.line.hidden = !spell || cantrip;
+        if (spell && !cantrip && shownSpell !== spell.spellId) {
+          const keep = level.value || (row?.spell === spell.spellId && row?.level ? String(row.level) : "");
+          level.replaceChildren(...[["", `原環階（${spell.level} 環）`], ...numberOptions(Math.max(2, spell.level + 1), 9, value => `${value} 環`)]
+            .map(([value, text]) => new Option(text, value)));
+          level.value = keep;
+          if (level.value !== keep) level.value = "";
+        }
+        shownSpell = spell?.spellId || null;
+        cost.upcastWrap.hidden = !cost.each.input.checked || cantrip;
+        cost.maxRow.hidden = !cost.upcast.input.checked;
+      };
+      wrap.addEventListener("change", sync);
+      const entry = { n, wrap, chooser, level, cost, fixed: fixed.input, dcSelect, attackSelect, extras: extrasOf(row, ITEM_SPELL_ROW_KEYS) };
+      remove.addEventListener("click", () => {
+        castRows.splice(castRows.indexOf(entry), 1);
+        wrap.remove();
+        syncCastRows();
+        (castRows[0]?.chooser.button || castAdd).focus();
+      });
+      wrap.append(spellLine.line, levelLine.line, compactLine("花費", cost.ticks).line, compactLine("法術 DC 與攻擊", dcTicks).line, remove);
+      castList.appendChild(wrap);
+      castRows.push(entry);
+      sync();
+      syncCastRows();
+      if (focus) chooser.button.focus();
+    }
+    function syncCastRows() {
+      castAdd.textContent = `＋新增法術（${castRows.length}／${ITEM_POOL_LIMITS.spells}）`;
+      castAdd.disabled = castRows.length >= ITEM_POOL_LIMITS.spells;
+    }
+    castAdd.addEventListener("click", () => { if (castRows.length < ITEM_POOL_LIMITS.spells) addCastRow(null, true); });
+
+    // 其他用法（不是法術的按鈕）
+    const useBox = element("fieldset", "user-content-box user-content-compact user-content-spell-grants user-item-uses");
+    useBox.appendChild(element("legend", "", "其他用法（選填）"));
+    const useList = element("div", "user-content-spell-grants__rows");
+    const useAdd = element("button", "user-content-add user-content-spell-grants__add");
+    useAdd.type = "button";
+    useBox.append(useList, useAdd, element("p", "user-content-note", "跑團依類型放在動作、附贈或反應頁，按下扣次數。"));
+    const useRows = [];
+    function addUseRow(row, focus = false) {
+      const n = row?.n ?? ++actionSeq;
+      const id = `user-item-use-${nextIndex()}`;
+      const wrap = element("div", "user-content-spell-row user-item-use-row");
+      wrap.dataset.itemAction = `u${n}`;
+      const name = textInput(`${id}-name`, row?.name || "", ITEM_POOL_LIMITS.useName);
+      name.setAttribute("aria-label", "用法名稱");
+      name.classList.add("user-item-use-row__name");
+      const type = selectInput(`${id}-type`, Object.entries(ITEM_USE_TYPES), row?.type || "action");
+      type.setAttribute("aria-label", "動作類型");
+      const cost = costControls(id, row, { freeText: () => `不消耗${poolLabel()}`, upcastText: () => `可以多花${poolLabel()}`, maxAfter: "" });
+      const text = textInput(`${id}-text`, row?.text || "", ITEM_POOL_LIMITS.useText, { multiline: true });
+      text.rows = 2;
+      text.setAttribute("aria-label", "用法說明");
+      const textCount = counter(text, () => ITEM_POOL_LIMITS.useText);
+      const remove = element("button", "user-content-item__remove user-content-spell-row__remove", "刪除");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "刪除這個用法");
+      const sync = () => {
+        cost.upcastWrap.hidden = !cost.each.input.checked;
+        cost.maxRow.hidden = !cost.upcast.input.checked;
+      };
+      wrap.addEventListener("change", sync);
+      const entry = { n, wrap, name, type, cost, text, extras: extrasOf(row, ITEM_USE_ROW_KEYS) };
+      remove.addEventListener("click", () => {
+        useRows.splice(useRows.indexOf(entry), 1);
+        wrap.remove();
+        syncUseRows();
+        (useRows[0]?.name || useAdd).focus();
+      });
+      wrap.append(compactLine("名稱", name, fieldMessages.get(name)).line, compactLine("類型", type).line, compactLine("花費", cost.ticks).line,
+        compactLine("說明", text, textCount.output, fieldMessages.get(text)).line, remove);
+      useList.appendChild(wrap);
+      useRows.push(entry);
+      sync();
+      syncUseRows();
+      if (focus) name.focus();
+    }
+    function syncUseRows() {
+      useAdd.textContent = `＋新增用法（${useRows.length}／${ITEM_POOL_LIMITS.uses}）`;
+      useAdd.disabled = useRows.length >= ITEM_POOL_LIMITS.uses;
+    }
+    useAdd.addEventListener("click", () => { if (useRows.length < ITEM_POOL_LIMITS.uses) addUseRow(null, true); });
+
+    (Array.isArray(draft.spells) ? draft.spells : []).forEach(row => addCastRow(row));
+    (Array.isArray(draft.uses) ? draft.uses : []).forEach(row => addUseRow(row));
+    syncCastRows();
+    syncUseRows();
+    syncPool();
+
+    function read(flag, stripControls) {
+      const result = {};
+      let pool = null;
+      if (poolOn.input.checked) {
+        const label = stripControls(poolLabelInput.value).trim();
+        if (!label) flag("請填次數名稱。", poolLabelInput);
+        else if (!cleanName(label) || label.length > ITEM_POOL_LIMITS.label) flag(`次數名稱請填 1～${ITEM_POOL_LIMITS.label} 字。`, poolLabelInput);
+        const max = Number(poolMax.value);
+        if (!isIntIn(max, 1, ITEM_POOL_LIMITS.max)) flag(`最多請填 1～${ITEM_POOL_LIMITS.max} 次。`, poolMax);
+        pool = { ...extrasOf(pool0, ITEM_POOL_KEYS), label, max };
+        const recover = recoverValue();
+        if (recover !== "none") {
+          pool.recover = recover;
+          if (fixedChoice.input.checked) {
+            const amount = Number(amountFixed.value);
+            if (!isIntIn(amount, 1, isIntIn(max, 1, ITEM_POOL_LIMITS.max) ? max : ITEM_POOL_LIMITS.max)) flag(`固定恢復請填 1～${max} 次。`, amountFixed);
+            pool.amount = amount;
+          } else if (diceChoice.input.checked && recover === "dawn") {
+            pool.amount = `${diceCount.value}d${diceSides.value}${dicePlus.value !== "0" ? ` + ${dicePlus.value}` : ""}`;
+          }
+        }
+        result.pool = pool;
+      }
+      const spells = castRows.map((row) => {
+        const spellId = row.chooser.input.value;
+        const spell = itemCastSpell(spellId);
+        if (!spellId) flag("請選一個法術。", row.chooser.button);
+        else if (!spell) flag("這個法術不能從物品施放，請改選。", row.chooser.button);
+        const entry = { ...row.extras, n: row.n, spell: spellId };
+        readCost(row.cost, entry, flag, pool, { allowMax: spell?.level !== 0 });
+        if (spell && spell.level !== 0 && row.level.value) entry.level = Number(row.level.value);
+        if (row.fixed.checked) Object.assign(entry, { saveDc: Number(row.dcSelect.value), attackBonus: Number(row.attackSelect.value) });
+        return entry;
+      });
+      const uses = useRows.map((row) => {
+        const name = stripControls(row.name.value).trim();
+        const text = stripControls(row.text.value.replace(/\r\n?/gu, "\n")).trim();
+        if (!name) flag("請填用法名稱。", row.name);
+        if (!text) flag("請填用法說明。", row.text);
+        const entry = { ...row.extras, n: row.n, name, type: row.type.value };
+        readCost(row.cost, entry, flag, pool);
+        entry.text = text;
+        return entry;
+      });
+      if (spells.length) result.spells = spells;
+      if (uses.length) result.uses = uses;
+      if (actionSeq) result.actionSeq = actionSeq;
+      return result;
+    }
+
+    return { boxes: [poolBox, castBox, useBox], read };
+  }
+
   async function openItemEditor(itemId = null, trigger = null, { prefill = null } = {}) {
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = itemId ? itemById(itemId) : null;
@@ -13036,6 +13496,9 @@
       itemEffects: true, itemKind: effectGroup,
       allowGrant: key => ITEM_GRANT_KEYS.includes(key) || (ITEM_BONUS_GRANTS[effectGroup()] || []).includes(key) });
     content.appendChild(grantEditor.box);
+    // 次數與施法（6c）：放在效果下面、跑團提示上面。
+    const chargeEditor = createItemChargeEditor({ draft, nextIndex });
+    content.append(...chargeEditor.boxes);
     const hintEditor = createHintEditor({ prefix: "user-item-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], titleName: "物品名稱" });
     content.appendChild(hintEditor.box);
 
@@ -13180,6 +13643,7 @@
       const effects = { ...extrasOf(existing?.effects, ITEM_EFFECT_KEYS), ...itemEffectsFromGrants(read) };
       if (Object.keys(effects).length) item.effects = effects;
       if (!grantEditor.showGrantLine.checked) item.hideGrantLine = true;
+      Object.assign(item, chargeEditor.read(flag, stripControls));
       Object.assign(item, hintEditor.read(flag, stripControls));
       if (errors.length) return showErrors(errors);
       return normalizeItem(item) || fail("物品資料不正確，請檢查各欄位。");

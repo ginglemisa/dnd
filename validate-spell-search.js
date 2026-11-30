@@ -2546,6 +2546,37 @@ async function validateItemSpells(page) {
   assert.deepEqual(await page.evaluate(() => Inventory.getEntry("blade").charges), { wish: 0, charges: 2 }, "alsoPool spends the daily pool too");
   await page.waitForFunction(() => document.querySelector('.tabletop-spell-button[data-spell-source-key="magic-item:luck-blade:wish"]')?.closest(".tabletop-spell-card").classList.contains("is-depleted"));
   await page.evaluate(() => { TabletopMode.setMode("sheet"); applyStateObject({ class: "fighter", level: "5", mainHand: "", __inventory: { version: 1, items: [] } }); });
+
+  // 第 6c 步：自訂物品的次數與施法轉成內建同一種 pools／actions，走同一條路：物品視窗的次數列（名稱跟著作品寫「珠子」）、
+  // 施法列（多花升環、固定 DC、隨意施放的戲法），跑團法術頁「物品」分組只寫作品名稱（不帶「(自訂)」）。
+  await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [], items: [{ id: "user-item-wand6c01", kind: "wondrous", name: "星塵魔杖", rarity: "rare",
+    use: "held", attunement: true, pool: { label: "珠子", max: 7, recover: "dawn", amount: "1d6 + 1" },
+    spells: [{ n: 1, spell: "magic-missile", cost: 1, maxCost: 3 }, { n: 2, spell: "web", cost: 2, saveDc: 15, attackBonus: 7 }, { n: 3, spell: "light", cost: 0 }], actionSeq: 3 }] }));
+  await load({ ...fighter, class: "wizard", int: "16", "spellcasting-ability": "int", mainHand: "星塵魔杖(自訂)" },
+    [{ uid: "star", quantity: 1, attuned: true, magic: { id: "user-item-wand6c01" }, charges: { charges: 5 } }]);
+  await openItem("star");
+  const starNumbers = await page.evaluate(() => [document.getElementById("spell-save-dc").value, document.getElementById("spell-attack-bonus").value]);
+  assert.deepEqual([await item.locator('.inventory-charge-row[data-magic-pool="charges"] .inventory-action-row__text').textContent(),
+    await item.getByRole("button", { name: "星塵魔杖的珠子：黎明恢復 1d6 + 1" }).count(),
+    await spellRow("s1").locator(".inventory-action-row__text").textContent(), await spellRow("s2").locator(".inventory-action-row__text").textContent(),
+    await spellRow("s3").locator(".inventory-action-row__text").textContent()],
+  ["珠子：剩 5/7。", 1, `魔法飛彈｜消耗 1～3 次珠子（剩餘 5/7）・你的豁免 DC ${starNumbers[0]}・攻擊 ${starNumbers[1]}。`, "蛛網術｜消耗 2 次珠子（剩餘 5/7）・豁免 DC 15・攻擊 +7。",
+    `光亮術｜隨意施放・你的豁免 DC ${starNumbers[0]}・攻擊 ${starNumbers[1]}。`], "a custom item shows its pool and spell rows like a built-in wand");
+  await spellRow("s1").getByRole("button", { name: "從星塵魔杖施放魔法飛彈" }).click();
+  await confirmCast.waitFor();
+  assert.deepEqual(await page.locator("[data-cast-item-cost] option").allTextContents(), ["1 次（1 環）", "2 次（2 環）", "3 次（3 環）"], "a custom item spell can spend more to cast at a higher level");
+  await page.locator("[data-cast-item-cost]").selectOption("3");
+  await confirmCast.click();
+  await item.waitFor({ state: "detached" });
+  assert.deepEqual(await page.evaluate(() => Inventory.getEntry("star").charges), { charges: 2 }, "casting from a custom item spends its pool");
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+  await page.waitForFunction(() => document.querySelector('.tabletop-spell-button[data-spell-source-key="magic-item:user-item-wand6c01:s2"]'));
+  assert.deepEqual(await page.evaluate(() => ["s1", "s2", "s3"].map(id => {
+    const card = document.querySelector(`.tabletop-spell-button[data-spell-source-key="magic-item:user-item-wand6c01:${id}"]`).closest(".tabletop-spell-card");
+    return [card.querySelector(".tabletop-spell-card__source").textContent, card.classList.contains("is-depleted")];
+  })), [["星塵魔杖2/7", false], ["星塵魔杖2/7", false], ["星塵魔杖", false]], "the tabletop item group lists the custom item by its own name");
+  await page.evaluate(() => { TabletopMode.setMode("sheet"); applyStateObject({ class: "fighter", level: "5", mainHand: "", __inventory: { version: 1, items: [] } });
+    UserContent.replaceLibrary({ version: 1, feats: [] }); });
 }
 
 // 同名物品分堆：拆分、拖曳合併（醫療包總次數不變）、商店新標籤、裝備從物品欄拿 1 件、卸除成為獨立標籤與舊資料轉換。

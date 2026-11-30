@@ -663,7 +663,8 @@
     const wearable = globalScope.MagicItemCatalog.isWearable(entry.magic.id) && !entry.slot;
     const attunement = rule.attunement ? (rule.attunement === true ? "同調" : `${rule.attunement}同調`) : "";
     if (globalScope.SHARE_MODE) {
-      const status = [wearable ? (entry.worn ? "穿戴中" : "未穿戴") : "", attunement ? (entry.attuned ? "同調中" : "未同調") : ""].filter(Boolean).join("、");
+      // 穿戴中、同調中已寫在「持有」旁的標記，這裡只寫標記沒有的「未穿戴」「未同調」。
+      const status = [wearable && !entry.worn ? "未穿戴" : "", attunement && !entry.attuned ? "未同調" : ""].filter(Boolean).join("、");
       return status ? actionRow(`${status}。`) : null;
     }
     const bothWays = globalScope.MagicItemCatalog.getUse(entry.magic.id) === "wornOrHeld";
@@ -803,7 +804,8 @@
     const actions = itemActions(entry) || {};
     const label = api().getLabel(entry);
     const rows = [];
-    const key = usageKey(entry);
+    // 分享模式不能裝備、換手或卸除（裝備欄位鎖住），只看「裝備中」標記。
+    const key = globalScope.SHARE_MODE === true ? null : usageKey(entry);
     if (key) {
       // 已裝備的武器再按一次是換手或拿第二把。可以穿戴也可以手持的符具，放到手上的按鈕叫「手持」，與穿戴的按鈕分開。
       const bothWays = Boolean(entry.magic) && globalScope.MagicItemCatalog?.getUse(entry.magic.id) === "wornOrHeld";
@@ -1138,9 +1140,20 @@
     return api().remove(entry.uid, { keepContents });
   }
 
+  // 物品所在的位置（「身上」或容器的名稱，和位置下拉同一個名稱）；分享頁的物品視窗只寫文字，不放下拉。
+  function locationText(uid, current) {
+    const target = current ? api().getContainerTargets(uid).find(item => item.uid === current) : null;
+    return target ? containerLabel(target, api().entries()) : "身上";
+  }
+
+  /**
+   * 持有物品的視窗。分享模式（唯讀角色卡，只改頁面記憶體）只看不改：沒有刪除、數量、拆分、位置、裝備與一般物品的輸入框，
+   * 「持有」標記行正下方一行「數量 2・位置：身上」（裝備中、穿戴中只寫數量），底部一顆「關閉」；次數、施法、飲用這類跑團動作照樣能按。
+   */
   function openItemDialog(uid, trigger) {
     const entry = api().getEntry(uid);
     if (!entry || !globalScope.AppDialog) return;
+    const share = globalScope.SHARE_MODE === true;
     const custom = api().isCustom(entry);
     const item = api().getCatalogItem(entry.itemId);
     let controls = null;
@@ -1181,6 +1194,14 @@
         attunedBadge.hidden = !entry.attuned;
         meta.append(badge, attunedBadge);
         holding.appendChild(meta);
+        const amount = share ? el("p", "inventory-item-note inventory-holding__amount") : null;
+        const syncAmount = (current) => {
+          if (amount) amount.textContent = current.slot || current.worn ? `數量 ${current.quantity}` : `數量 ${current.quantity}・位置：${locationText(uid, current.in)}`;
+        };
+        if (amount) {
+          syncAmount(entry);
+          holding.appendChild(amount);
+        }
         const syncWeight = (current) => {
           weight.textContent = weightDescription(current);
           if (hasDetail && current.quantity <= 1) weight.remove();
@@ -1196,6 +1217,7 @@
           badge.hidden = !current.slot && !current.worn && !current.ammo;
           attunedBadge.hidden = !current.attuned;
           syncWeight(current);
+          syncAmount(current);
           // 裝備中與穿戴中的物品固定 1 件，沒有數量與位置；其他時候數量真的變了才改輸入框，保留玩家還沒按「完成」的輸入。
           if (controls) controls.row.hidden = Boolean(current.slot || current.worn);
           // 同調中的物品固定 1 件，數量不能改（位置可以）。
@@ -1217,7 +1239,7 @@
           const focused = actionsSection?.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
           if (next) {
             if (actionsSection) actionsSection.replaceWith(next);
-            else meta.after(next);
+            else (amount || meta).after(next);
           } else actionsSection?.remove();
           actionsSection = next;
           if (focused !== null) {
@@ -1241,6 +1263,12 @@
           // 異次元容器（內容檔 container.extradimensional）裡的物品不算重量；吞噬袋沿用普通容器的說法，不透露計時。
           const weightNote = api().getMagicContainer(entry)?.extradimensional ? "異次元空間裡的物品不算重量，只算容器本身。" : "容器不會減輕內容物的重量。";
           holding.appendChild(el("p", "inventory-item-note", contents ? `內含 ${contents} 項物品；${weightNote}` : `可以放入其他物品；${weightNote}`));
+        }
+        if (share) {
+          // 分享模式：一般物品（便條）的描述寫成文字（名稱在標題、重量在「持有」旁）。
+          if (custom && entry.desc) holding.appendChild(el("p", "inventory-item-note inventory-holding__desc", entry.desc));
+          body.appendChild(holding);
+          return;
         }
         // 自訂物品：名稱與磅數一列，數量與位置一列，描述自成一列。
         const fields = custom ? buildCustomFields(entry) : null;
@@ -1281,7 +1309,7 @@
         body.appendChild(holding);
         controls = { stepper, location, row, quantityField, split, ...fields };
       },
-      actions: [
+      actions: share ? [{ label: "關閉", value: false }] : [
         { label: "刪除", intent: "danger", resolve: async () => (await removeEntry(api().getEntry(uid) || entry, trigger)) ? "removed" : false },
         { label: "取消", value: false },
         {
@@ -1318,8 +1346,8 @@
           }
         }
       ],
-      // 說明在上方，焦點不落在說明內的規則連結。
-      initialFocus: "primary",
+      // 說明在上方，焦點不落在說明內的規則連結（分享模式落在「關閉」）。
+      initialFocus: share ? undefined : "primary",
       // 調整後標籤會重繪，焦點改回同一件物品；刪除後回到「自訂物品」或齒輪。
       onClose: () => {
         stopWatching();
