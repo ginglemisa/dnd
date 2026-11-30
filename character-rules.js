@@ -1379,6 +1379,8 @@
    * - skills（技能 ID → 加值）、checks（所有屬性檢定）、proficiencyBonus、hitPointsPerLevel：條件同 saves 以外的一般效果
    *   （hitPoints.when 為 owned 時持有就算）；來源也列在 sources（skills、checks、proficiencyBonus、hitPointsPerLevel 欄位）。
    * - weaponProficiencies：effects.proficiencies 的武器品名（射手護腕）。unarmoredAc：沒穿護甲時的基礎 AC（取最高，0 為沒有）。
+   * - speed、initiative：速度與先攻加值（自訂物品的奇物，第 7c 步），條件同技能加值；來源也列在 sources（speed、initiative 欄位）。
+   *   effects.acCondition 為 unarmored 時，這件物品的 AC 加值只在沒穿護甲也沒拿盾牌時算（自訂物品的奇物）。
    * - unarmedStrike：穿戴中物品的徒手打擊效果 { dice, type, label, itemId, attack, damage }（取第一件），不看手上拿什麼；
    *   動作面板的徒手說明用（兩手沒選徒手時也要算得出來），攻擊列仍讀 hands 的 unarmed。
    * - armor：穿著中的魔法護甲本身 { trained, noStrengthRequirement, noStealthDisadvantage }。
@@ -1405,6 +1407,8 @@
       checks: 0,
       proficiencyBonus: 0,
       hitPointsPerLevel: 0,
+      speed: 0,
+      initiative: 0,
       weaponProficiencies: [],
       unarmoredAc: 0,
       unarmedStrike: null,
@@ -1429,7 +1433,8 @@
       const entryState = getMagicItemEntryState(entry, context);
       if (!entryState) return;
       const { rule } = entryState;
-      const kind = inventory.getCatalogItem(entry.itemId)?.kind;
+      // 裝備種類：自訂物品的新武器、新護甲不在商店目錄，經 getEquipmentKind() 認得（7c 審查）。
+      const kind = inventory.getEquipmentKind?.(entry.itemId) || inventory.getCatalogItem(entry.itemId)?.kind;
       // 有基本款的物品要裝備著（拿在手上或穿著）；沒有基本款的依使用方式。
       const { equipped, usable } = entryState;
       const selection = inventory.getMagicSelection(entry);
@@ -1521,9 +1526,13 @@
         source.skills = { ...(effects.skills || {}) };
         source.checks = effects.checks || 0;
         source.proficiencyBonus = effects.proficiencyBonus || 0;
+        source.speed = effects.speed || 0;
+        source.initiative = effects.initiative || 0;
         Object.entries(source.skills).forEach(([skill, bonus]) => { result.skills[skill] = (result.skills[skill] || 0) + bonus; });
         result.checks += source.checks;
         result.proficiencyBonus += source.proficiencyBonus;
+        result.speed += source.speed;
+        result.initiative += source.initiative;
         result.weaponProficiencies.push(...(effects.proficiencies || []).filter(name => !result.weaponProficiencies.includes(name)));
         if (effects.unarmoredAc) result.unarmoredAc = Math.max(result.unarmoredAc, effects.unarmoredAc);
         if (effects.unarmedStrike && !result.unarmedStrike) {
@@ -1545,7 +1554,7 @@
         ["trained", "noStrengthRequirement", "noStealthDisadvantage"].forEach((key) => { if (effects[key]) result.armor[key] = true; });
       }
       result.ac.other += transferred;
-      if (effects.ac) {
+      if (effects.ac && !(effects.acCondition === "unarmored" && (context.wearingArmor || context.usingShield))) {
         if (rule.category !== "armor" && rule.category !== "weapon") {
           result.ac.other += effects.ac;
           source.ac += effects.ac;
@@ -1556,7 +1565,7 @@
       result.spellAttack += source.spellAttack;
       result.spellSaveDc += source.spellSaveDc;
       if (source.ac || source.saves || source.spellAttack || source.spellSaveDc || source.hitPointsPerLevel || source.checks
-        || source.proficiencyBonus || Object.keys(source.skills || {}).length) result.sources.push(source);
+        || source.proficiencyBonus || source.speed || source.initiative || Object.keys(source.skills || {}).length) result.sources.push(source);
     });
     return result;
   }
@@ -1912,7 +1921,8 @@
   /**
    * 速度的算式明細，calculateCharacterSpeed 與計算說明視窗共用：{ total, rows: [{ label, detail, value, display? }] }；
    * 沒有種族或基礎速度不是數字時為 null。選項同 calculateCharacterSpeed，另可傳 minimumSpeedLabel（給「速度至少」的物品名稱）、
-   * effectSpeedBonuses（效果來源的速度加值，getActiveEffectBonusList("speedBonus")，條件看護甲與盾牌）。
+   * effectSpeedBonuses（效果來源的速度加值，getActiveEffectBonusList("speedBonus")，條件看護甲與盾牌）、
+   * magicSpeedBonuses（魔法物品的速度加值 [{ label, value }]，index.html 的 getMagicSpeedOptions()）。
    * 「速度至少」那一行不是加減，value 為 0、display 是顯示文字。
    */
   function getCharacterSpeedBreakdown(options = {}) {
@@ -1964,6 +1974,9 @@
     (Array.isArray(options.effectSpeedBonuses) ? options.effectSpeedBonuses : [])
       .filter(item => item.value && isEffectConditionMet(item.condition, conditionState))
       .forEach(item => rows.push({ label: item.name, detail: getEffectBonusDetail(item), value: item.value }));
+    // 魔法物品的速度加值（自訂物品的奇物，getActiveMagicEffects() 的 sources）：一件一行。
+    (Array.isArray(options.magicSpeedBonuses) ? options.magicSpeedBonuses : []).filter(item => item.value)
+      .forEach(item => rows.push({ label: item.label, detail: "魔法物品", value: item.value }));
     const strengthRequirement = options.isWearingArmor ? parseArmorStrengthRequirement(options.armorStrengthRequirement) : 0;
     const strengthScore = parseExactSignedValue(options.strengthScore);
     if (!options.ignoreArmorStrength && strengthRequirement > 0 && strengthScore !== null && strengthScore < strengthRequirement) {

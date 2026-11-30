@@ -9617,6 +9617,17 @@ async function verifyUserItems(browser, url) {
       return {
         plain: ok(base), weapon: ok({ ...weapon, damageType: "cold", attunement: true }),
         reserved: JSON.stringify(UserContent.normalizeItem({ ...base, effects: { ac: 1, condition: "unarmored" } })?.effects),
+        // 7c：數值加值依物品種類只收用得到的鍵、只有固定數字；不認得的鍵原樣保存。
+        effects: JSON.stringify(UserContent.normalizeItem({ ...base, effects: { abilities: { str: { bonus: 2, max: 22 } }, skills: { 察覺: 1, 隱匿: 1 }, speed: 10, initiative: 2,
+          hitPoints: { perLevel: 1 }, unarmoredAc: 13, acCondition: "unarmored", ac: 1, saves: 1, spellAttack: 1, spellSaveDc: 2 } })?.effects),
+        weaponEffects: JSON.stringify(UserContent.normalizeItem({ id: "user-item-check002", kind: "base", name: "劍", rarity: "rare", base: "長劍", effects: { damage: 2, attack: 1 } })?.effects),
+        badEffects: [
+          { ...base, effects: { attack: 1 } }, { ...base, effects: { ac: 11 } }, { ...base, effects: { speed: 7 } }, { ...base, effects: { acCondition: "unarmored" } },
+          { ...base, effects: { skills: { 察覺: 1, 隱匿: 2 } } }, { ...base, effects: { checks: 1, skills: { 察覺: 1 } } }, { ...base, effects: { hitPoints: { fixed: 5 } } },
+          { ...base, effects: { abilities: { str: { set: 19 }, dex: { set: 19 } } } }, { ...base, effects: { abilities: { str: { bonus: 2 } } } },
+          { id: "user-item-check002", kind: "base", name: "劍", rarity: "rare", base: "長劍", effects: { ac: 1 } },
+          { id: "user-item-check003", kind: "base", name: "甲", rarity: "rare", base: "鱗甲", effects: { attack: 1 } }
+        ].map(item => UserContent.normalizeItem(item)),
         unknownField: UserContent.normalizeItem({ ...base, future: 1 })?.future,
         badUse: ok({ ...base, use: "wornOrHeld" }), badRarity: ok({ ...base, rarity: "epic" }), longName: ok({ ...base, name: "長".repeat(13) }),
         baseOnWondrous: ok({ ...base, base: "長劍" }), useOnBase: ok({ ...weapon, use: "worn" }), armorDamageType: ok({ ...weapon, base: "鎖子甲", damageType: "cold" }),
@@ -9628,6 +9639,12 @@ async function verifyUserItems(browser, url) {
         tooMany: UserContent.normalizeLibrary({ version: 1, feats: [], items: Array.from({ length: 41 }, (_, index) => ({ ...base, id: `user-item-many${String(index).padStart(4, "0")}`, name: `物品${index}` })) }) ? "accepted" : "rejected"
       };
     });
+    assert.deepEqual([shapes.effects, shapes.weaponEffects, shapes.badEffects],
+      ['{"ac":1,"saves":1,"initiative":2,"spellAttack":1,"spellSaveDc":2,"acCondition":"unarmored","unarmoredAc":13,"skills":{"隱匿":1,"察覺":1},"speed":10,"hitPoints":{"perLevel":1},"abilities":{"str":{"bonus":2,"max":22}}}',
+        '{"attack":1,"damage":2}', Array(11).fill(null)], "item effects keep the magic item shape, only the keys this kind uses and fixed numbers");
+    delete shapes.effects;
+    delete shapes.weaponEffects;
+    delete shapes.badEffects;
     assert.deepEqual(shapes, { plain: "accepted", weapon: "accepted", reserved: '{"ac":1,"condition":"unarmored"}', unknownField: 1, badUse: "rejected", badRarity: "rejected",
       longName: "rejected", baseOnWondrous: "rejected", useOnBase: "rejected", armorDamageType: "rejected", numberGrant: "rejected", pickGrant: "rejected", armorGrant: "rejected",
       fixedGrants: "accepted", badWeight: "rejected", tooMany: "rejected" },
@@ -9640,13 +9657,23 @@ async function verifyUserItems(browser, url) {
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
     await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自訂物品" }).click();
     assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲", "新武器・護甲"], "the editor offers wondrous items, magic weapons or armor, and new weapons or armor");
-    // 「＋ 新增效果」一打開就只列物品收的效果（第 7a 步審查）：數值加值那一組在 7c 之前整組藏起來，屬性+1、護甲等熟練類不出現。
-    assert.deepEqual(await page.evaluate(() => {
+    // 「＋ 新增效果」一打開就只列物品收的效果（第 7a 步審查）：屬性+1、護甲等熟練類不出現；數值加值（7c）只列這種物品用得到的。
+    // 藏起來的選項同時停用（iOS Safari 不一定認 hidden，至少選不到）。
+    const itemMenu = () => page.evaluate(() => {
       const menu = document.getElementById("user-item-grant-add");
-      return [Array.from(menu.options).filter(option => option.value && !option.hidden && !option.parentElement.hidden).map(option => option.textContent),
-        Array.from(menu.querySelectorAll("optgroup"), group => [group.label, group.hidden])];
-    }), [["語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免"],
-      [["熟練與特性", false], ["數值加值（會改角色卡上的數字）", true]]], "a freshly opened item editor lists only the effects items accept");
+      const shown = option => option.value && !option.hidden && !option.parentElement.hidden;
+      return [Array.from(menu.options).filter(shown).map(option => option.textContent),
+        Array.from(menu.options).filter(option => option.value && !shown(option) && !option.disabled && !option.parentElement.disabled).length];
+    });
+    const plainEffects = ["語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免"];
+    assert.deepEqual(await itemMenu(), [[...plainEffects, "AC 加值", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "法術加值", "屬性值"], 0],
+      "a freshly opened item editor (wondrous) lists only the effects wondrous items accept, and hidden ones are disabled");
+    await editor.getByRole("button", { name: "魔法武器・護甲" }).click();
+    await editor.locator("#user-item-base").selectOption("長劍");
+    assert.deepEqual(await itemMenu(), [[...plainEffects, "攻擊加值"], 0], "a magic weapon only adds attack and damage");
+    await editor.locator("#user-item-base").selectOption("盾牌");
+    assert.deepEqual(await itemMenu(), [[...plainEffects, "AC 加值"], 0], "a magic shield only adds AC");
+    await editor.getByRole("button", { name: "奇物" }).click();
     // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
     assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
     await editor.locator("#user-item-name").fill("夜梟護符");
@@ -9889,6 +9916,39 @@ async function verifyUserItemDeleteNotice(browser, url) {
     assert.ok(!(await confirmText("user-item-shorttxt")).includes("說明只保留前"), "a description of 200 characters or less does not warn");
   } finally {
     await page.close();
+  }
+}
+
+// 自訂魔法護甲在 AC 計算說明（含裝備頁「目前 AC」的浮層）的名稱：本機只寫名稱、不寫「(自訂)」，分享頁寫「名稱(自創)」（7c 審查）。
+async function verifyUserArmorShownName(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  const coat = { id: "user-item-ironcoat", kind: "base", name: "鐵衣", rarity: "rare", base: "鱗甲", effects: { ac: 2 } };
+  const character = { __autoCalculatedChecks: true, class: "fighter", level: "3", race: "human", background: "soldier", str: "15", dex: "14", armor: "鐵衣(自訂)",
+    __userContent: { version: 1, items: [coat] }, __inventory: { version: 1, items: [{ uid: "coat", itemId: "鱗甲", quantity: 1, magic: { id: coat.id } }] } };
+  const acTip = target => target.evaluate(() => {
+    const tip = getCalculationTip(document.getElementById("ac-display"));
+    return [document.getElementById("ac-display").value, tip.summary, tip.rows[0].label];
+  });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog);
+    await page.evaluate(state => applyCharacterWithLibrary(state), character);
+    assert.deepEqual(await acTip(page), ["18", "穿著鐵衣（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。", "鐵衣（中甲）"], "the local AC explanation shows the name without (自訂)");
+    // 裝備頁「目前 AC」點開的是同一個計算說明。
+    await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
+    await page.locator("#equipment-current-ac-value").click();
+    const dialog = page.locator('.app-dialog[data-variant="calculation"]');
+    await dialog.waitFor();
+    assert.equal((await dialog.innerText()).includes("(自訂)"), false, "the equipment page's AC explanation has no (自訂)");
+    await dialog.locator(".app-dialog__button--primary").click();
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    assert.deepEqual(await acTip(page), ["18", "穿著鐵衣(自創)（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。", "鐵衣(自創)（中甲）"], "the share page writes 名稱(自創)");
+  } finally {
+    await context.close();
   }
 }
 
@@ -10995,15 +11055,18 @@ async function verifyUserFeatShare(browser, url) {
   }
 }
 
-// B 層固定加值（第 7 步 7a、7b）的三條存檔路：自訂專長給的 AC、無甲 AC、中甲敏捷上限、速度、最大 HP、豁免、先攻、攻擊，
+// B 層固定加值（第 7 步 7a、7b、7c）的三條存檔路：自訂專長給的 AC、無甲 AC、中甲敏捷上限、速度、最大 HP、豁免、先攻、攻擊與自訂奇物的速度、先攻，
 // 重新整理（autosave＋裝置上的內容庫）、JSON 匯出的內容庫再套用、分享頁（只帶用到的作品）都算出同樣的數字，跑團也一樣。
 async function verifyUserFixedBonusSavePaths(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   const feat = { id: "user-feat-bulwark1", name: "壁壘", type: "style", effects: [{ name: "壁壘", text: "測試用。" }],
     grants: { acBonus: { value: { ability: "con", minimum: 1 }, condition: "armor" }, unarmoredAc: { base: 13, condition: "unarmored" }, mediumArmorDexMax: 3,
       speedBonus: { value: 15 }, hitPoints: { fixed: 7 }, saveBonus: { value: 1, saves: ["dex"] }, initiativeBonus: { value: 1 }, attackBonus: { attack: 1, damage: 2 } } };
+  // 7c：穿著的自訂奇物給速度 +5、先攻 +1（作品的 effects，照內建魔法物品算）。
+  const charm = { id: "user-item-swiftrng", kind: "wondrous", name: "疾風戒", rarity: "rare", use: "worn", effects: { speed: 5, initiative: 1 } };
   const character = { __autoCalculatedChecks: true, class: "fighter", level: "3", race: "human", background: "soldier", str: "15", dex: "18", con: "16", int: "10", wis: "10", cha: "8",
-    armor: "胸甲", mainHand: "長劍", offHand: "", "feat-choice-fighting-style-fighter": "user-feat-bulwark1", __userContent: { version: 1, feats: [feat] } };
+    armor: "胸甲", mainHand: "長劍", offHand: "", "feat-choice-fighting-style-fighter": "user-feat-bulwark1", __userContent: { version: 1, feats: [feat], items: [charm] },
+    __inventory: { version: 1, items: [{ uid: "charm", quantity: 1, worn: true, magic: { id: charm.id } }] } };
   const numbers = target => target.evaluate(() => ["ac-display", "hp-display", "speed-display", "save-dex", "initiative-input", "atk-main-hit", "atk-main-dmg"]
     .map(id => document.getElementById(id).value));
   const tabletop = target => target.evaluate(() => {
@@ -11018,10 +11081,10 @@ async function verifyUserFixedBonusSavePaths(browser, url) {
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.SpellManagement?.getEntries);
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, character);
     // 胸甲 14＋敏捷最多 +3＋體質調整值 +3（穿著護甲時）＝20；HP 10＋6×2＋3×3＋7＝38；速度 30＋15；
-    // 敏捷豁免 +4＋1；先攻 +4＋1；長劍命中 力量 +2＋熟練 2＋1、傷害 1d10（雙手）＋2＋2。
-    const expected = ["20", "38", "45", "+5", "+5", "+5", "1d10+4揮砍"];
+    // 敏捷豁免 +4＋1；先攻 +4＋1；長劍命中 力量 +2＋熟練 2＋1、傷害 1d10（雙手）＋2＋2；疾風戒速度 +5、先攻 +1。
+    const expected = ["20", "38", "50", "+5", "+6", "+5", "1d10+4揮砍"];
     assert.deepEqual(await numbers(page), expected, "the sheet adds the fixed bonuses");
-    assert.deepEqual(await tabletop(page), ["20", "45 呎"], "tabletop reads the same numbers");
+    assert.deepEqual(await tabletop(page), ["20", "50 呎"], "tabletop reads the same numbers");
     // JSON 匯出帶內容庫裡的加值，再套用一次數字一樣。
     const exported = await page.evaluate(() => collectJsonExportText().text);
     assert.deepEqual(JSON.parse(exported).__userContent.feats[0].grants, feat.grants, "JSON export keeps the fixed bonuses as written");
@@ -11040,7 +11103,7 @@ async function verifyUserFixedBonusSavePaths(browser, url) {
     await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(item => item.grants)), [feat.grants], "the share link carries the fixed bonuses");
     assert.deepEqual(await numbers(page), expected, "the share page shows the same numbers");
-    assert.deepEqual(await tabletop(page), ["20", "45 呎"], "the share page's tabletop shows the same numbers");
+    assert.deepEqual(await tabletop(page), ["20", "50 呎"], "the share page's tabletop shows the same numbers");
   } finally {
     await context.close();
   }
@@ -13994,7 +14057,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }

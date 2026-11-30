@@ -1538,8 +1538,14 @@
     return list.some(entry => entry.source === "initial");
   }
 
+  /** 裝備種類（weapon／armor／shield；不是裝備時空字串）：內建武器、護甲、盾牌，加上自訂物品的新武器、新護甲（6b，itemId 是自己的目錄名稱，不在商店目錄）。 */
+  function getEquipmentKind(itemId) {
+    return kindOf(itemId);
+  }
+
   globalScope.Inventory = Object.freeze({
     LIMITS,
+    getEquipmentKind,
     add,
     update,
     move,
