@@ -1535,7 +1535,8 @@ async function verifyFamiliarReferences(browser, url) {
   await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  const reference = page.locator('.app-dialog[data-variant="spell-readonly"]').filter({ hasText: "獵鷹 (Hawk)" });
+  // 魔寵資料卡（怪物資料庫的卡，標題「獵鷹 Hawk」）。
+  const reference = page.locator('.app-dialog[data-variant="spell-readonly"]').filter({ has: page.locator('.beast-card[data-beast="hawk"]') });
   const isOnTop = locator => locator.evaluate(el => {
     const rect = el.getBoundingClientRect();
     const x = Math.min(innerWidth - 1, rect.left + rect.width / 2);
@@ -1576,6 +1577,19 @@ async function verifyFamiliarReferences(browser, url) {
       await readOnly.locator(".app-dialog__button--primary").click();
       await page.evaluate(() => { void Spellbook.openReadOnly("find-steed", document.getElementById("spell-prepare")); });
       assert.equal(await readOnly.locator('button.spell-readonly-reference[data-beast="otherworldly_steed"]').textContent(), "異界坐騎", "find steed links the otherworldly steed");
+      // 異界坐騎是怪物資料庫裡的法術召喚物：按鈕開資料庫的資料卡（數值寫成隨法術環階的公式），怪物資料的清單、搜尋與 {生物名稱} 都不列它。
+      if (width === 1100) {
+        await readOnly.locator('button.spell-readonly-reference[data-beast="otherworldly_steed"]').click();
+        const steed = page.locator('.app-dialog[data-variant="spell-readonly"]').filter({ has: page.locator('.beast-card[data-beast="otherworldly_steed"]') });
+        await steed.locator(".monster-srd__type").waitFor();
+        assert.match(await steed.locator(".beast-card").innerText(), /異界坐騎[\s\S]*Otherworldly Steed[\s\S]*天界生物、精類或邪魔（由你選擇）[\s\S]*AC 10 \+ 每法術環階1[\s\S]*需4環以上法術[\s\S]*兇惡凝視（長休後恢復；僅限邪魔）/u,
+          "find steed opens the bestiary card with spell-level formulas");
+        await steed.locator(".app-dialog__button--primary").click();
+        await steed.waitFor({ state: "detached" });
+        assert.deepEqual(await page.evaluate(() => [BestiaryCatalog.list().some(row => row.id === "otherworldly_steed"),
+          BestiaryCatalog.list({ includeSummons: true }).some(row => row.id === "otherworldly_steed"), BestiaryCatalog.findByName("異界坐騎"),
+          BestiaryCatalog.getTabletopView("otherworldly_steed")]), [false, true, null, null], "the steed stays out of the bestiary list, search and name lookup");
+      }
       assert.equal((await readOnly.locator(".spell-readonly-description").textContent()).includes("<span"), false, "find steed shows no raw markup");
       // 行內的野獸按鈕不套主題按鈕的最小高度，所在那一行和一般文字同高。
       assert.equal(await readOnly.locator('button.spell-readonly-reference[data-beast="otherworldly_steed"]').evaluate(el => {
@@ -1583,6 +1597,17 @@ async function verifyFamiliarReferences(browser, url) {
         return el.getBoundingClientRect().height <= line + 1;
       }), true, "find steed: beast reference does not stretch its line");
       await readOnly.locator(".app-dialog__button--primary").click();
+      if (width === 1100) {
+        // open() 的 Promise 要等視窗關掉才結束，不能直接 await。
+        await page.evaluate(() => { void BestiaryViewer.open(); });
+        const viewer = page.locator(".app-dialog").filter({ has: page.locator(".bestiary-viewer__search") }).last();
+        await viewer.locator(".bestiary-viewer__search").fill("Otherworldly");
+        await page.waitForTimeout(300);
+        assert.equal(await viewer.locator('[data-creature-id="otherworldly_steed"]').count(), 0, "bestiary search does not list the steed");
+        assert.equal((await viewer.innerText()).includes("異界坐騎"), false, "bestiary search does not show the steed");
+        await viewer.locator(".app-dialog__close").click();
+        await viewer.waitFor({ state: "detached" });
+      }
       await page.evaluate(() => { void Spellbook.openReadOnly("phantom-steed", document.getElementById("spell-prepare")); });
       assert.equal(await readOnly.locator('button.spell-readonly-reference[data-beast="riding_horse"]').textContent(), "騎乘馬", "phantom steed links the riding horse");
       await readOnly.locator(".app-dialog__button--primary").click();

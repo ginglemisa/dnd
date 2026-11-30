@@ -1,6 +1,6 @@
 // 荒野形態的「已知形態」（德魯伊）：css/base.css 依 wild-shape-known-forms 系列 class 排版（推薦框、規則清單、野獸清單），
-// 「查看其他動物」的野獸清單是另外整理的參考資料，不寫進內容檔：讀取 druid-wild-shape-beasts.js 的
-// DRUID_WILD_SHAPE_BEASTS／DRUID_WILD_SHAPE_CR_ORDER，照舊版範本產生。
+// 「查看其他動物」的野獸清單不寫進內容檔：由怪物資料庫（content/srd/bestiary）算出（tools/content/site-sources.js 的
+// loadWildShapeBeasts／loadReferenceOnlyBeasts，和跑團的 getDruidBeastForms() 同一個判斷與排序），照舊版範本產生。
 // 內容檔把小節標題寫成「#### 已知形態 {#wild-shape-known-forms}」，小節內為說明段落、推薦段落、規則清單；
 // 這裡依解析好的區塊輸出舊版的 <section> 標記並接上野獸清單，緊接其後的小節（變形規則）加上
 // druid-rule-subsection--transformation（與已知形態區塊之間的分隔樣式）。區塊不符時報錯。
@@ -9,7 +9,7 @@ const { ContentError } = require("../../content/errors");
 const { escapeHtml } = require("../../content/markdown");
 const { loadWildShapeBeasts, loadReferenceOnlyBeasts } = require("../../content/site-sources");
 
-// CR 2 以上、只供查閱的野獸：「查看其他動物」清單下方的第二層小字收合，註明無法用荒野形態變身（跑團模式不顯示）。
+// CR 2 以上、只供查閱的野獸（集群不列）：「查看其他動物」清單下方的第二層小字收合，註明無法用荒野形態變身（跑團模式不顯示）。
 function referenceBeastsHtml() {
   const { beasts, crOrder } = loadReferenceOnlyBeasts();
   if (!beasts.length) return "";

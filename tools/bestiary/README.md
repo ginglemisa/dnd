@@ -1,15 +1,16 @@
 # 怪物資料庫工具
 
-`content/srd/bestiary/` 是 SRD 5.2.1 怪物的新格式（一隻一檔＋`_shared.yaml`，只有 SRD 版，資料卡由 `bestiary.js` 從結構畫出來）。寫法見 [content/README.md](../../content/README.md) 的「怪物資料庫」。現有 91 隻（`content/srd/monsters/`）與德魯伊不讀這裡。
+`content/srd/bestiary/` 是 SRD 5.2.1 怪物的新格式（一隻一檔＋`_shared.yaml`，只有 SRD 版，資料卡由 `bestiary.js` 從結構畫出來）。寫法見 [content/README.md](../../content/README.md) 的「怪物資料庫」。德魯伊荒野形態讀這裡的野獸（5d 起）；舊的 91 隻（`content/srd/monsters/`）已退役，只剩召喚坐騎法術的異界坐騎。
 
 ## 建置（`npm run build`）
 
 | 檔案 | 用途 |
 | --- | --- |
-| `load.js` | 讀內容檔：schema、跨檔檢查（技能、狀態、法術 ID、裝備品名、語言、類型標籤、條目 ID 規則、中文名不重複、和舊 91 隻同 id 必須同名且沿用條目 ID、不和自訂內容的數值名稱相撞、沒有 TODO 或沒翻的英文），再用網站的 `bestiary.js` 把每隻都畫一次 |
+| `load.js` | 讀內容檔：schema、跨檔檢查（技能、狀態、法術 ID、裝備品名、語言、類型標籤、條目 ID 規則、中文名不重複、不和自訂內容的數值名稱相撞（ID 由 `bestiary-id-baseline.json` 把關）、沒有 TODO 或沒翻的英文），再用網站的 `bestiary.js` 把每隻都畫一次 |
 | `catalog.js` | 在 Node 執行 `bestiary.js`（建置與下面的工具共用同一支產生器） |
 | `id-baseline.js` | `bestiary-id-baseline.json`（`creatures`、`entries`） |
-| `site-data.js` | 產生 `bestiary-index.generated.js`（同步載入）與 `bestiary-data.generated.js`（延遲載入） |
+| `site-data.js` | 產生 `bestiary-index.generated.js`（同步載入，含野獸的完整資料）與 `bestiary-data.generated.js`（延遲載入，野獸以外） |
+| `legacy-monsters.json` | 舊 91 隻（`content/srd/monsters/`）退役前凍結的名稱與條目 ID 對照（中文名、英文名、條目 ID 與 SRD 版／英文的條目名），只給 `work.js`（轉換、譯名表預填）用；不再更新 |
 
 ## M3 翻譯工具（讀外部英文檔；不在 `npm test`、不進產物）
 
@@ -18,7 +19,7 @@
 | 檔案 | 內容 |
 | --- | --- |
 | `drafts/<id>.json` | 英文轉出的結構：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都已填好，中文欄位是 `TODO:<key>` |
-| `glossary.json` | 第 0 批：譯名表（怪物名、條目名、形態、類型標籤、網站沒有的語言、共用句）；已預填 repo、`_shared.yaml` 與現有 91 隻的譯名 |
+| `glossary.json` | 第 0 批：譯名表（怪物名、條目名、形態、類型標籤、網站沒有的語言、共用句）；已預填 repo、`_shared.yaml` 與舊 91 隻的譯名（`legacy-monsters.json`） |
 | `todo/<批次>.json` | 每批的待翻清單：`{ key, kind, en, tokens?, context?, zh }`；`context` 是產生器畫出的整條（這一格顯示【待翻】），`fromGlossary` 表示名稱已由譯名表預填 |
 | `batches.json` | 分批清單、已寫進 repo 的生物、解析問題 |
 | `rejected/<批次>.json` | 寫回時沒通過的條目（`key` 與原因），退回翻譯 |
@@ -45,7 +46,7 @@
 
 ### 轉換的約定
 
-- ID 照現有規則：生物 id 是英文名轉小寫、底線；有攻擊檢定的條目依序 `attack-0`…，多重攻擊 `multi`，其他用英文名 kebab；和現有 91 隻同 id 的，沿用舊檔的條目 ID（例如章魚的 `ink`）。
+- ID 照現有規則：生物 id 是英文名轉小寫、底線；有攻擊檢定的條目依序 `attack-0`…，多重攻擊 `multi`，其他用英文名 kebab；和舊 91 隻同 id 的，沿用舊檔的條目 ID（例如章魚的 `ink`；舊檔退役前的名稱與條目 ID 凍結在 `legacy-monsters.json`，`work.js` 讀它）。
 - 英文句裡的法術、傷害、狀態、其他怪物（粗體）、主詞、這隻的其他條目名先換成代入記號；翻譯時記號原樣保留。
 - 名稱相同、換成記號後英文完全一樣的純文字條目（2 隻以上）做成共用句（`std`），翻一次、全部一致。
 - 來源的排版錯誤（`+17 to hit`、`reach 5 ft or`、屬性表格錯位、斜體包住多個法術、`Long-strider`）照 SRD 數值容忍。

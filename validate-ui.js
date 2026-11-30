@@ -13144,7 +13144,7 @@ async function verifyOfflineCache(browser) {
       window.testOfflineRegistration = await navigator.serviceWorker.getRegistration();
     });
     await page.waitForFunction(() => window.testOfflineRegistration?.active?.state === "activated");
-    const lazyFiles = await page.evaluate(() => [classSrdFile, monsterSrdFile, spellSrdFile, magicItemTextFile]);
+    const lazyFiles = await page.evaluate(() => [classSrdFile, spellSrdFile, magicItemTextFile]);
     const core = await page.evaluate(() => [...document.querySelectorAll('script[src],link[rel="stylesheet"]')]
       .map(el => new URL(el.src || el.href)).filter(url => url.origin === location.origin).map(url => url.pathname));
     let keys = await cachedKeys();

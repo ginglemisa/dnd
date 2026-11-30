@@ -482,6 +482,105 @@ async function checkArmorStrengthSpeed(page) {
   console.log("Armor strength requirement: speed penalty, shield/no armor, STR recalculation, tabletop, PDF and manual speed passed.");
 }
 
+// 舊存檔的德魯伊狀態（5d：荒野形態改讀怪物資料庫，生物 ID 與條目 ID 沿用舊的 91 隻，不遷移）：
+// 第 0 版到目前版本的已知形態（含清單外的北極熊與查不到資料的 key）、變形中的形態、野獸資源 beastUsed、裝備處置與跑團動作偏好，
+// 在 autosave、JSON 匯入、分享連結三條路都照原值還原；查不到資料的 key 不丟掉。
+async function checkLegacyDruidSaves(browser, baseUrl) {
+  const hiddenKeys = ["official:action:druid-beast-giant_spider-web", "official:bonus:druid-beast-giant_spider-web"];
+  const druid = { knownForms: ["wolf", "giant_spider", "polar_bear", "lost_beast_5d"], formKey: "giant_spider",
+    equipment: { armor: "merge", main: "drop", off: "merge", other: "wear" }, acOverride: null, companion: false,
+    beastUsed: ["giant_spider:web", "octopus:ink", "lost_beast_5d:bite"] };
+  const base = { class: "druid", level: "8", race: "human", background: "soldier", druid };
+  const preferences = { version: 1, customActions: [], hiddenKeys, notes: "" };
+  const openPage = async (hash = "") => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(String(error)));
+    return { context, page, errors, goto: async () => {
+      await page.goto(`${baseUrl}/index.html?analytics=owner${hash}`);
+      await page.waitForFunction(() => Boolean(window.TabletopDruid && window.TabletopMode));
+    } };
+  };
+  const readDruid = page => page.evaluate(() => {
+    const options = ["action", "bonus", "reaction"].flatMap(mode => TabletopDruid.getActionOptions(mode));
+    return { druid: TabletopMode.collectState().druid, form: TabletopMode.getDruidForm()?.key || null,
+      web: options.find(option => option.key === "druid-beast-giant_spider-web")?.preferenceKey || null,
+      hidden: [...TabletopMode.getTabletopActionPreferences().hiddenKeys] };
+  });
+
+  // 每一版的轉換都不動德魯伊狀態（ID 不用換）。
+  {
+    const { context, page, goto } = await openPage();
+    await goto();
+    const migrated = await page.evaluate(data => Array.from({ length: CHARACTER_STATE_VERSION + 1 }, (_, version) =>
+      JSON.stringify(migrateCharacterState(validateCharacterState(version ? { ...data, __saveVersion: version } : data)).druid)), base);
+    assert.deepEqual(migrated, migrated.map(() => JSON.stringify(druid)), "every save version keeps the druid state as is");
+    await context.close();
+  }
+
+  const current = await (async () => {
+    const { context, page, goto } = await openPage();
+    await goto();
+    const version = await page.evaluate(() => CHARACTER_STATE_VERSION);
+    await context.close();
+    return version;
+  })();
+  for (const version of [0, current]) {
+    const saved = version ? { ...base, __saveVersion: version } : base;
+    // autosave：裝置上的存檔與跑團動作偏好（偏好不進 autosave，是裝置的一格）。
+    {
+      const { context, page, errors, goto } = await openPage();
+      await page.addInitScript(([state, prefs]) => {
+        if (sessionStorage.getItem("druid-legacy-seeded")) return;
+        localStorage.setItem("dndchar_autosave_v1", JSON.stringify(state));
+        localStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify(prefs));
+        sessionStorage.setItem("druid-legacy-seeded", "1");
+      }, [saved, preferences]);
+      await goto();
+      await page.waitForFunction(() => document.getElementById("class").value === "druid" && TabletopMode.getDruidForm()?.key === "giant_spider");
+      const restored = await readDruid(page);
+      assert.deepEqual(restored.druid, druid, `version ${version} autosave restores the druid state, keeping unknown keys`);
+      assert.equal(restored.form, "giant_spider", `version ${version} autosave keeps the current form`);
+      assert.ok(restored.web && restored.hidden.includes(restored.web), `version ${version} autosave keeps the hidden beast action`);
+      assert.deepEqual(errors, [], "autosave restore runtime errors");
+      await context.close();
+    }
+    // JSON 匯入：整份檔案（跑團動作偏好放在 __tabletopActionPreferences）。
+    {
+      const { context, page, errors, goto } = await openPage();
+      await goto();
+      const file = { ...saved, __tabletopActionPreferences: preferences };
+      await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: `druid-v${version}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) })]);
+      await page.waitForFunction(() => document.getElementById("class").value === "druid" && TabletopMode.getDruidForm()?.key === "giant_spider" && !autosaveRestoreBlocked);
+      const restored = await readDruid(page);
+      assert.deepEqual(restored.druid, druid, `version ${version} JSON import restores the druid state, keeping unknown keys`);
+      assert.ok(restored.web && restored.hidden.includes(restored.web), `version ${version} JSON import keeps the hidden beast action`);
+      const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text).druid);
+      assert.deepEqual(exported, druid, `version ${version} JSON import exports the same druid state`);
+      assert.deepEqual(errors, [], "JSON import runtime errors");
+      await context.close();
+    }
+    // 分享連結：只帶已知形態（目前形態、beastUsed 照原本的規則不分享）與動作偏好。
+    {
+      const builder = await openPage();
+      await builder.goto();
+      const hash = await builder.page.evaluate(([state, prefs]) => encodeStateToHash({ ...state, druid: { knownForms: [...state.druid.knownForms] },
+        __tabletopActionPreferences: prefs, __shareStateVersion: 1 }), [saved, preferences]);
+      await builder.context.close();
+      const { context, page, errors, goto } = await openPage(hash);
+      await goto();
+      await page.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "druid");
+      const restored = await readDruid(page);
+      assert.deepEqual(restored.druid.knownForms, druid.knownForms, `version ${version} share link restores known forms, keeping unknown keys`);
+      assert.deepEqual([restored.druid.formKey, restored.druid.beastUsed], ["", []], "share links keep omitting the live form");
+      assert.deepEqual(restored.hidden, hiddenKeys, `version ${version} share link keeps the beast action preferences`);
+      assert.deepEqual(errors, [], "share restore runtime errors");
+      await context.close();
+    }
+  }
+}
+
 async function main() {
   const root = __dirname;
   const server = http.createServer((req, res) => {
@@ -528,8 +627,11 @@ async function main() {
       const c = () => TabletopMode.getDruidContext();
       const run = (op, data) => TabletopMode.commitDruidOperation(op, data, c().token);
       const slot = level => c().slots.find(group => group.level === level)?.controls.find(control => !control.checked && !control.disabled)?.id;
+      const DruidBeastForms = getDruidBeastForms();
+      const beastView = key => BestiaryCatalog.getTabletopView(key);
+      check(DruidBeastForms.length === 64, "64 wild shape forms from the bestiary");
       for (const item of DruidBeastForms) {
-        const beast = BeastCatalog.get(item.key);
+        const beast = beastView(item.key);
         check(Boolean(beast), `${item.key}: missing metadata`);
         check(Object.keys(beast.abilities).length === 6, `${item.key}: abilities`);
         check(Object.keys(beast.speeds).length > 0, `${item.key}: speeds`);
@@ -542,11 +644,14 @@ async function main() {
       check(!isDruidBeastAllowed(DruidBeastForms.find(f => f.key === "brown_bear"), 4), "CR limit");
       for (const key of ["frog", "giant_fire_beetle", "giant_venomous_snake", "giant_seahorse"]) check(DruidBeastForms.some(f => f.key === key), `${key} is a wild shape form`);
       check(!isDruidBeastAllowed(DruidBeastForms.find(f => f.key === "giant_seahorse"), 2) && isDruidBeastAllowed(DruidBeastForms.find(f => f.key === "giant_seahorse"), 4), "giant seahorse CR 1/2");
-      const seahorse = BeastCatalog.get("giant_seahorse");
+      const seahorse = beastView("giant_seahorse");
       check(seahorse.actions.find(a => a.id === "dash")?.mode === "bonus" && seahorse.conditionalDamage[0]?.expression === "2d8+2", "giant seahorse bonus dash and charge damage");
-      check(BeastCatalog.get("goat").saves?.str === 2 && JSON.stringify(BeastCatalog.get("badger").speeds) === JSON.stringify({ 步行: 20, 挖掘: 5 }), "beast saves and burrow speed");
-      check(!DruidBeastForms.some(f => f.key === "tyrannosaurus_rex") && BeastCatalog.get("tyrannosaurus_rex")?.actions.length === 3, "CR 2+ beasts are reference-only");
-      check(BeastCatalog.get("otherworldly_steed") === null && BeastCatalog.getStatBlock("otherworldly_steed"), "variable steed has no tabletop stats");
+      check(beastView("goat").saves?.str === 2 && JSON.stringify(beastView("badger").speeds) === JSON.stringify({ 步行: 20, 挖掘: 5 }), "beast saves and burrow speed");
+      check(!DruidBeastForms.some(f => f.key === "tyrannosaurus_rex") && beastView("tyrannosaurus_rex")?.actions.length === 3, "CR 2+ beasts are reference-only");
+      check(!DruidBeastForms.some(f => f.key.startsWith("swarm_of_")) && beastView("swarm_of_rats"), "swarms are never wild shape forms");
+      // 衝鋒（句子裡的骰子記號）與吞下的持續傷害照舊有按鈕。
+      check(beastView("boar").actions[0].conditional?.[0]?.expression === "1d6" && beastView("giant_frog").actions.find(a => a.id === "swallow")?.damage?.[0]?.expression === "2d4", "charge and swallow dice from the bestiary text");
+      check(BestiaryCatalog.getTabletopView("otherworldly_steed") === null && BestiaryCatalog.has("otherworldly_steed"), "variable steed has no tabletop stats");
       check(run("known", { keys: ["wolf", "rat", "spider", "riding_horse", "giant_spider", "owl"] }).ok, "save known forms");
       const originalStr = document.getElementById("str").value;
       TabletopMode.setConcentrationSpellId("entangle");
@@ -639,7 +744,7 @@ async function main() {
     assert.deepEqual(await dialog.locator(".druid-known-group__title").allInnerTexts(), ["CR 0", "CR 1/8", "CR 1/4", "CR 1/2", "CR 1"], "known forms are grouped by CR");
     const wolfCheckbox = dialog.getByRole("checkbox", { name: "已知形態：狼", exact: true });
     assert.equal(await wolfCheckbox.isChecked(), true);
-    const swimmers = await page.evaluate(() => DruidBeastForms.filter(item => BeastCatalog.getRules(item.key).speed.swim).length);
+    const swimmers = await page.evaluate(() => getDruidBeastForms().filter(item => BestiaryCatalog.get(item.key).speed.swim).length);
     await dialog.getByRole("button", { name: "游泳", exact: true }).click();
     assert.equal(await dialog.getByRole("button", { name: "游泳", exact: true }).getAttribute("aria-pressed"), "true");
     assert.equal(await dialog.locator(".druid-known-form:visible").count(), swimmers, "swim filter uses structured speeds");
@@ -652,10 +757,9 @@ async function main() {
     await wolfDetail.getByText(/Wolf/).waitFor();
     assert.equal(await wolfName.getAttribute("aria-expanded"), "true");
     assert.doesNotMatch(await wolfDetail.innerText(), /\[object Object\]/);
-    assert.match(await wolfDetail.innerText(), /察覺\+5、隱匿\+4/);
+    assert.match(await wolfDetail.innerText(), /察覺 \+5，隱匿 \+4/);
     assert.equal(await wolfCheckbox.isChecked(), true, "opening the beast card must not toggle the known form");
-    await wolfDetail.locator('.spell-version__tab[data-spell-version="srd"]').click();
-    await wolfDetail.locator(".spell-version__attribution").waitFor();
+    assert.equal(await wolfDetail.locator(".spell-version__tab").count(), 0, "the bestiary card has only the SRD version");
     await wolfName.click();
     assert.equal(await wolfDetail.isVisible(), false, "the name toggles the inline beast card");
     await dialog.getByRole("button", { name: "儲存已知形態" }).click();
@@ -664,7 +768,7 @@ async function main() {
     await wolfCard.waitFor();
     assert.match(await dialog.locator(".app-dialog__header").innerText(), /變成哪一種？[\s\S]*附贈・剩 3／3/u);
     assert.equal(await dialog.locator(".druid-form-card").count(), 4);
-    assert.match(await wolfCard.innerText(), /狼[\s\S]*CR 1\/4・中型野獸[\s\S]*AC 12[\s\S]*速度 40 呎[\s\S]*黑暗視覺 60 呎[\s\S]*咬擊 \+4・1d6\+2 穿刺傷害[\s\S]*群體戰鬥、追蹤/u);
+    assert.match(await wolfCard.innerText(), /狼[\s\S]*CR 1\/4・中型野獸[\s\S]*AC 12[\s\S]*速度 40 呎[\s\S]*黑暗視覺 60 呎[\s\S]*咬擊 \+4・1d6\+2 穿刺傷害/u);
     await wolfCard.click();
     assert.equal(await wolfCard.evaluate(card => card.classList.contains("is-selected")), true);
     assert.equal(await dialog.getByRole("button", { name: "變成狼", exact: true }).count(), 1, "confirm button names the selected beast");
@@ -703,7 +807,7 @@ async function main() {
     const beastAttacks = page.locator("#tabletop-weapon-summary .druid-beast-attacks");
     await beastAttacks.getByText("狼的攻擊", { exact: true }).waitFor({ timeout: 3000 });
     const bite = beastAttacks.locator('.druid-beast-attack-card[data-beast-action="attack-0"]');
-    assert.match(await bite.innerText(), /咬擊[\s\S]*\+4[\s\S]*1d6\+2 穿刺傷害[\s\S]*近戰・觸及 5 呎[\s\S]*命中中型或更小的目標：目標倒地。/u, "beast attack uses the weapon card layout");
+    assert.match(await bite.innerText(), /咬擊[\s\S]*\+4[\s\S]*1d6\+2 穿刺傷害[\s\S]*近戰・觸及 5 呎[\s\S]*若目標是中型或更小的生物，目標陷入倒地狀態。/u, "beast attack uses the weapon card layout");
     assert.match(await beastAttacks.locator(".druid-beast-trait").innerText(), /群攻[\s\S]*盟友/u, "traits get their own small card");
     assert.equal(await page.locator('[data-action-option-key^="druid-beast-wolf-"]').count(), 0, "the attack is listed once, not again in the options");
     assert.equal(await bite.getByRole("button", { name: /命中/u }).isDisabled(), true);
@@ -736,7 +840,7 @@ async function main() {
     assert.match(await overview.innerText(), /狼\s*中型野獸[\s\S]*黑暗視覺 60 呎[\s\S]*群攻[\s\S]*臨時 HP 8[\s\S]*最長 4 小時・不能施法・專注保留/u);
     await overview.getByRole("button", { name: "野獸資料", exact: true }).click();
     await dialog.locator(".beast-card").getByText(/Wolf/).waitFor();
-    assert.equal(await dialog.locator(".beast-card .spell-version__tab").count(), 2, "beast data offers the site and SRD versions");
+    assert.equal(await dialog.locator(".beast-card .spell-version__tab").count(), 0, "beast data shows the bestiary's SRD card only");
     await dialog.getByRole("button", { name: "關閉", exact: true }).click();
     await overview.getByRole("button", { name: "更換形態", exact: true }).click();
     assert.equal(await dialog.locator('.druid-form-card[data-beast="wolf"] .druid-tag--current').count(), 1);
@@ -772,7 +876,7 @@ async function main() {
     await page.click("#tabletop-action-tab-action");
     await page.locator('[data-action-option-key="druid-beast-giant_spider-web"]').click();
     const web = page.locator("#tabletop-action-panel-action .tabletop-action-description");
-    assert.match(await web.innerText(), /DC13敏捷豁免[\s\S]*充能 5–6/u);
+    assert.match(await web.innerText(), /敏捷豁免：\s*DC 13[\s\S]*充能 5–6/u);
     await web.getByRole("checkbox", { name: "蛛網已使用" }).check();
     await page.waitForFunction(() => TabletopMode.collectState().druid.beastUsed.includes("giant_spider:web"));
     await web.getByRole("button", { name: /擲蛛網充能/u }).click();
@@ -1014,6 +1118,7 @@ async function main() {
     await checkWildShapeMagicWeaponCard(page);
     await checkMagicItemButtonsInWildShape(page);
     await checkHighLevelDruid(page);
+    await checkLegacyDruidSaves(browser, `http://127.0.0.1:${server.address().port}`);
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Druid status card, strips, known forms, shape cards, attack cards, recharge, resources, cancellation, alternate payment, autosave and responsive layout passed.");
   } finally {

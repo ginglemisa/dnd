@@ -6,7 +6,7 @@ const { createHash } = require("node:crypto");
 
 // 角色卡、跑團、規則查閱與 PDF 匯出程式。PDF 範本與字型很大、幾乎不變，另列在 pdfAssetNames。
 const scriptNames = `
-  analytics scroll-to-top dice-roller magic-items monster druid-wild-shape-beasts
+  analytics scroll-to-top dice-roller magic-items
   tool-content.generated equipment-text.generated equipment-notes spell-list condition action-panel character-rules app-dialog
   adventure-journal tabletop-mode tabletop-druid tabletop-resources tabletop-actions
   tabletop-spells tabletop-custom-spells legal-modal legal-about onboarding-tour quick-build
@@ -15,7 +15,7 @@ const scriptNames = `
   search equipment-shop inventory inventory-ui magic-item-shop bestiary-viewer pdf-launcher sheet-spells rule-tips
   pwa custom-background user-content background-content.generated class-content.generated
   class-content.private.generated class-srd.generated feat-content.generated magic-item-content.generated
-  magic-item-text.generated monster-content.generated monster-srd.generated race-content.generated
+  magic-item-text.generated race-content.generated
   bestiary-index.generated bestiary bestiary-data.generated
   spell-content.generated spell-srd.generated
   pdf-lib.custom.min fontkit.custom.min pdf-field-map pdf-export

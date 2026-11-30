@@ -1716,6 +1716,9 @@
 
   // 已知形態、最大 CR 與飛行以職業文本的 2／4／8 級野獸形態表為準；使用次數與時數取自德魯伊內容檔。
   // 高等級能力看內容檔的能力 ID：強化元素狂怒（原初打擊 2d8）、獸形施法（變形期間可施法）、大德魯伊（常青荒野形態、自然術者）。
+  // 荒野形態的 CR 上限（德魯伊 8 級起）：可選清單（isDruidWildShapeCandidate）也用這個數字。
+  const DRUID_WILD_SHAPE_MAX_CR = 1;
+
   function getDruidWildShapeRules(level) {
     const value = Number.parseInt(level, 10) || 0;
     return Object.freeze({
@@ -1723,7 +1726,7 @@
       beastSpells: hasClassFeature("druid", "druid-beast-spells", value),
       archdruid: hasClassFeature("druid", "druid-archdruid", value),
       known: value >= 8 ? 8 : value >= 4 ? 6 : value >= 2 ? 4 : 0,
-      maxCr: value >= 8 ? 1 : value >= 4 ? 0.5 : 0.25,
+      maxCr: value >= 8 ? DRUID_WILD_SHAPE_MAX_CR : value >= 4 ? 0.5 : 0.25,
       flight: value >= 8,
       maximum: getClassProgressionValue("druid", "wildShapeUses", value) || 0,
       hours: value >= 1 ? evaluateClassValue("druid", "wildShapeHours", { level: value }) ?? 0 : 0,
@@ -1789,6 +1792,35 @@
     return result;
   }
 
+  // 荒野形態可選的生物（怪物資料庫的清單列，bestiary.js 的 BestiaryCatalog.list()）：野獸、不是集群、CR 不超過最高等級的上限。
+  // 職業頁「查看其他動物」的清單由建置用同一個判斷產生（tools/content/site-sources.js）。
+  function isDruidWildShapeCandidate(row) {
+    if (!row || row.type !== "beast" || row.swarm) return false;
+    const parts = String(row.cr).split("/").map(Number);
+    const cr = parts.length === 2 ? parts[0] / parts[1] : parts[0];
+    return Number.isFinite(cr) && cr <= DRUID_WILD_SHAPE_MAX_CR;
+  }
+
+  // 排序：CR 低到高；同一 CR 沒有飛行速度的在前、有飛行的在後，其餘照清單列的順序。
+  function sortDruidBeastForms(forms) {
+    const crValue = cr => { const parts = String(cr).split("/").map(Number); return parts.length === 2 ? parts[0] / parts[1] : parts[0]; };
+    return forms.map((form, index) => ({ form, index }))
+      .sort((a, b) => crValue(a.form.cr) - crValue(b.form.cr) || Number(Boolean(a.form.hasFlight)) - Number(Boolean(b.form.hasFlight)) || a.index - b.index)
+      .map(item => item.form);
+  }
+
+  // 荒野形態清單：[{ key, label, cr, hasFlight }]（key 是怪物資料庫的生物 ID，label 是中文名），依 sortDruidBeastForms 排序。
+  // 只列怪物資料（不含自創生物）；索引同步載入，第一次呼叫時算好。
+  let druidBeastForms = null;
+  function getDruidBeastForms() {
+    if (druidBeastForms) return druidBeastForms;
+    const rows = globalScope.BestiaryCatalog?.list({ includeUser: false });
+    if (!rows) return [];
+    druidBeastForms = Object.freeze(sortDruidBeastForms(rows.filter(isDruidWildShapeCandidate)
+      .map(row => Object.freeze({ key: row.id, label: row.name, cr: String(row.cr), ...(row.fly ? { hasFlight: true } : {}) }))));
+    return druidBeastForms;
+  }
+
   function isDruidBeastAllowed(form, level) {
     if (!form) return false;
     const rule = getDruidWildShapeRules(level);
@@ -1817,6 +1849,9 @@
     getCharacterSpeedBreakdown,
     getDruidWildShapeRules,
     isDruidBeastAllowed,
+    isDruidWildShapeCandidate,
+    sortDruidBeastForms,
+    getDruidBeastForms,
     calculateWildShapeCheck,
     calculateArmorClass,
     getArmorClassFormula,

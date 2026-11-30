@@ -18,11 +18,13 @@ function initSiteSources() {
   const { loadEquipment } = require("../equipment-content/load");
   const { loadSpells } = require("../spell-content/load");
   const { renderSpellSources } = require("../spell-content/site-data");
-  const { loadMonsters } = require("../monster-content/load");
   useEquipmentContent(loadEquipment().sources);
   const spells = loadSpells();
   useSpellContent(renderSpellSources(spells).source);
-  siteReady = { spells, oldMonsters: loadMonsters() };
+  // 舊的 91 隻（content/srd/monsters，5d 退役）的名稱與條目 ID 對照：legacy-monsters.json 是退役前凍結的快照，
+  // 轉換時沿用舊條目 ID（ink、dash 這類不是英文名 kebab 的）、譯名表預填用。
+  const legacy = JSON.parse(fs.readFileSync(path.join(__dirname, "legacy-monsters.json"), "utf8"));
+  siteReady = { spells, oldMonsters: new Map(legacy.map(monster => [monster.id, monster])) };
   return siteReady;
 }
 

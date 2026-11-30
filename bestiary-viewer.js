@@ -8,6 +8,8 @@
  *   讀不懂（格式不符、版本比程式新）時不寫入：☆ 停用並提示，絕不覆寫。資料找不到的 id（之後的自創生物）保留、不顯示。
  *   其他分頁改了書籤時聽 storage 事件、經 dndStorage 重讀。
  * - 挑選模式（openPicker，異獸之友用）：同一個視窗只列符合條件的生物，列尾是「選擇」，資料卡底部多「選擇這隻」。
+ * - 嵌在原地的資料卡（createCardElement）：德魯伊荒野形態（已知形態的展開、「野獸資料」視窗）、職業頁的野獸浮層與法術頁的野獸按鈕共用；
+ *   只有 SRD 版（怪物資料庫沒有網站版），野獸跟著索引同步就有，其他怪物資料延遲載入後再畫。
  * - 資料卡裡的連結（decorateCard）：法術開法術詳情、狀態開狀態說明浮層、生物開那隻的資料卡；裝備對得到網站裝備才開裝備說明，對不到的換成純文字。
  * - 自訂生物（5c，BestiaryCatalog 的使用者層）：清單排在同一個 CR 組最後、名稱後「自創」標籤；有自訂生物時篩選多「來源：全部｜SRD｜自創」；
  *   資料卡標題下寫「自創生物」，分享頁的 ☆ 停用（看的人的裝置上沒有這隻）。
@@ -329,6 +331,48 @@
     }
     openViews.add(view);
     return dialog;
+  }
+
+  // ── 嵌在原地的資料卡 ──
+  /**
+   * 回傳 .beast-card 元素：標題（中文名＋英文名）、資料卡內文（renderCard，含體型類型）與連結（decorateCard）。
+   * 清單不列的法術召喚物（召喚坐騎的異界坐騎，法術頁的按鈕）也可以。
+   * 野獸與自創生物直接畫好；其他怪物資料先寫「載入資料卡…」，延遲載入完成後再畫，失敗時可重試。
+   * onChange() 在內文換掉之後呼叫（浮層重新定位用）。清單裡沒有這隻時 null。
+   */
+  function createCardElement(id, { onChange = null } = {}) {
+    // 不在清單的法術召喚物（召喚坐騎的異界坐騎）也畫得出來。
+    const row = catalog()?.getRow(id);
+    if (!row) return null;
+    const card = el("div", "beast-card");
+    card.dataset.beast = id;
+    const title = el("div", "title", row.name);
+    const nameEn = row.user ? (row.nameEn ? `${row.nameEn}・自創` : "自創生物") : row.nameEn || "";
+    if (nameEn) title.append(" ", el("span", "muted", nameEn));
+    const body = el("div", "spell-version__srd-body bestiary-card");
+    card.append(title, body);
+    const paint = () => {
+      const html = catalog().renderCard(id);
+      if (!html) return false;
+      // 資料卡由怪物資料庫的結構產生（bestiary.js，文字已跳脫；自創生物走純文字路徑），不是未處理的使用者輸入。
+      body.innerHTML = html;
+      decorateCard(body);
+      return true;
+    };
+    const load = () => {
+      body.replaceChildren(el("p", "bestiary-card__status", "載入資料卡…"));
+      catalog().load().then(() => {
+        if (!paint()) body.replaceChildren(el("p", "bestiary-card__status", "找不到這隻生物的資料。"));
+        onChange?.();
+      }, () => {
+        const retry = button("bestiary-card__retry", "重試");
+        retry.addEventListener("click", load);
+        body.replaceChildren(el("p", "bestiary-card__status", "資料卡載入失敗，請確認網路連線。"), retry);
+        onChange?.();
+      });
+    };
+    if (!paint()) load();
+    return card;
   }
 
   // ── 清單視窗 ──
@@ -751,6 +795,7 @@
     open: (options = {}) => openList("browse", options),
     openPicker: (options = {}) => openList("pick", options),
     openCard,
+    createCardElement,
     decorateCard,
     readBookmarks,
     toggleBookmark,

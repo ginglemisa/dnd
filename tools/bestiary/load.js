@@ -1,5 +1,5 @@
 // 讀取 content/srd/bestiary（怪物資料庫：一隻一檔＋_shared.yaml），做 schema 驗證與跨檔檢查，再用網站的 bestiary.js 把每隻都畫一次。
-// 任何錯誤都丟出 ContentError。現有 91 隻（content/srd/monsters）不讀這裡；同 id 的中文名與條目 ID 和舊檔比對。
+// 任何錯誤都丟出 ContentError。
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -28,12 +28,14 @@ function creatureEntries(creature) {
 function indexRow(creature) {
   return {
     id: creature.id, name: creature.name, nameEn: creature.nameEn, size: creature.size, type: creature.type,
-    ...(creature.tags ? { tags: creature.tags } : {}), cr: creature.cr, alignment: creature.alignment, int: creature.abilities.int,
+    ...(creature.tags ? { tags: creature.tags } : {}), ...(creature.summon ? { summon: true } : { cr: creature.cr }), alignment: creature.alignment, int: creature.abilities.int,
     ...(creature.swarm ? { swarm: creature.swarm } : {}),
     ...(creature.speed.fly !== undefined ? { fly: true } : {}), ...(creature.speed.swim !== undefined ? { swim: true } : {})
   };
 }
-const sortRows = rows => rows.sort((a, b) => crNumber(a.cr) - crNumber(b.cr) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+// 法術召喚物（summon，沒有 CR）排在最後；清單與搜尋不列它們（bestiary.js 的 list()）。
+const sortRows = rows => rows.sort((a, b) => Number(Boolean(a.summon)) - Number(Boolean(b.summon)) || (a.summon ? 0 : crNumber(a.cr) - crNumber(b.cr))
+  || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
 // 中文欄位裡沒翻的部分：TODO、或記號以外連續 3 個以上的小寫英文字母（AC、DC、HP、GM 這類大寫縮寫可以）。
 function untranslated(text) {
@@ -51,9 +53,9 @@ function checkTexts(value, where, errors, key = "") {
   if (Array.isArray(value)) return value.forEach((item, index) => checkTexts(item, `${where}[${index}]`, errors, item && typeof item === "object" ? "" : key));
   if (value && typeof value === "object") {
     for (const [child, item] of Object.entries(value)) {
-      // forms、defenseNotes、senseNotes 的值都是中文；params 只有 text 類是中文（在 checkCreature 檢查）。
+      // forms、defenseNotes、senseNotes、speedNotes 的值都是中文；params 只有 text 類是中文（在 checkCreature 檢查）。
       if (child === "params") continue;
-      const textKey = ["forms", "defenseNotes", "senseNotes"].includes(key) && typeof item === "string" ? "text" : child;
+      const textKey = ["forms", "defenseNotes", "senseNotes", "speedNotes"].includes(key) && typeof item === "string" ? "text" : child;
       checkTexts(item, `${where}.${child}`, errors, textKey);
     }
   }
@@ -69,7 +71,10 @@ function checkShared(shared, errors) {
 
 function checkCreature(creature, where, context, errors) {
   const { labels, skills, conditions, gearNames, spells, shared } = context;
-  if (creature.hp.average !== context.averageOf(creature.hp.dice)) errors.push(`${where}：hp.average 應為 ${context.averageOf(creature.hp.dice)}（${creature.hp.dice} 的平均）`);
+  if (creature.hp.dice && creature.hp.average !== context.averageOf(creature.hp.dice)) errors.push(`${where}：hp.average 應為 ${context.averageOf(creature.hp.dice)}（${creature.hp.dice} 的平均）`);
+  // 法術召喚物（summon）：召喚它的法術要在網站法術目錄；隨法術環階變化的 AC、HP 與類型陣列只用於 summon（其他由 schema 擋）。
+  if (creature.summon && !spells(creature.summon.spell)) errors.push(`${where}：summon.spell「${creature.summon.spell}」不在網站法術目錄`);
+  Object.keys(creature.speedNotes || {}).filter(mode => creature.speed[mode] === undefined).forEach(mode => errors.push(`${where}：speedNotes.${mode} 沒有對應的速度`));
   if (creature.xp !== undefined && creature.cr !== "0") errors.push(`${where}：xp 只用於 CR 0 而 XP 是 0 的生物`);
   if (creature.lair) errors.push(`${where}：source: srd 的生物不寫 lair（SRD 5.2.1 沒有巢穴動作與區域效應；這個欄位預留給自訂生物）`);
   if (creature.legendary?.lair && creature.legendary.lair <= creature.legendary.uses) errors.push(`${where}：legendary.lair（巢穴中的次數）應大於 uses`);
@@ -139,26 +144,19 @@ function checkCreature(creature, where, context, errors) {
   checkTexts(creature, where, errors);
 }
 
-// 中文名：彼此不重複；和現有 91 隻同 id 的必須同名、舊的條目 ID 都要在；不得和自訂內容的數值名稱（{熟練}、{力量DC}…）相撞。
-function checkNames(creatures, oldMonsters, errors) {
+// 中文名：彼此不重複；不得和自訂內容的數值名稱（{熟練}、{力量DC}…）相撞。
+// （舊的 91 隻退役前，這裡也檢查同 id 同名、條目 ID 沿用；ID 現在由 bestiary-id-baseline.json 把關。）
+function checkNames(creatures, errors) {
   const owners = new Map();
   for (const creature of creatures) {
     if (owners.has(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」與 ${owners.get(creature.name)} 重複`);
     owners.set(creature.name, creature.id);
     if (isUserTextName(creature.name)) errors.push(`${creature.file}：中文名「${creature.name}」和自訂內容說明的數值名稱相同（{${creature.name}}），請換一個`);
-    const old = oldMonsters.get(creature.id);
-    if (!old) continue;
-    if (old.name !== creature.name) errors.push(`${creature.file}：和現有 91 隻的 ${old.file} 同 id，中文名必須相同（現有「${old.name}」；要改時兩邊一起改）`);
-    const entries = new Map(creatureEntries(creature).map(({ entry }) => [entry.id, entry]));
-    old.actions.filter(action => !entries.has(action.id)).forEach(action => errors.push(`${creature.file}：和現有 91 隻同 id，條目 ID 要沿用 ${old.file} 的「${action.id}」`));
-  }
-  for (const [id, old] of oldMonsters) {
-    if (owners.has(old.name) && owners.get(old.name) !== id) errors.push(`content/srd/bestiary/${owners.get(old.name)}.yaml：中文名「${old.name}」和現有 91 隻的 ${old.file}（${id}）相同，但 id 不同`);
   }
 }
 
 // 回傳 { creatures: Map（id → 內容，依 id 排序）, shared, rows（清單列）, labels, warnings }。
-function loadBestiary({ oldMonsters = require("../monster-content/load").loadMonsters() } = {}) {
+function loadBestiary() {
   const errors = [];
   const warnings = [];
   const validators = createSchemaValidators(["bestiary", "bestiary#/definitions/shared"]);
@@ -201,7 +199,7 @@ function loadBestiary({ oldMonsters = require("../monster-content/load").loadMon
     checkCreature(data, where, context, errors);
     creatures.push({ ...data, file: where });
   }
-  checkNames(creatures, oldMonsters, errors);
+  checkNames(creatures, errors);
   creatures.sort((a, b) => (a.id < b.id ? -1 : 1));
 
   // 用網站的產生器把每隻都畫一次：不認得的名稱、指不到的條目或生物、沒代入的記號都算錯。

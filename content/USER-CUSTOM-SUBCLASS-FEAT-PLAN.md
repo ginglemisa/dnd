@@ -913,7 +913,8 @@ SRD 版：子職段落位置顯示「自訂子職只有網站版。」
 | **M3 怪物翻譯＋YAML 化**（21.25；**已完成**：330 隻全部寫進 `content/srd/bestiary/`，`verify.js` 逐欄和英文一致；使用者拍板的譯名：龍齡「幼雛／青年／成年／遠古」、Mephit「X小妖」、Deva／Planetar／Solar「聖天使／星天使／熾天使」、Specter／Wraith「怨靈／邪靈」、底棲魔魚、二重身、寶箱怪、鐵甲魔牛等；網站「地精」「繽紛龍」改哥布林、色彩龍，魔法物品「馱用馬」統一成騎乘馬；5c 時使用者決定「傳說抗性」「傳說動作」全站改成「傳奇抗性」「傳奇動作」） | SRD 330 隻全部重做：**另開專心翻譯的 session**；先定譯名表（台灣習慣譯名，21.26 第 15 項），只拿 M2 挑出的待翻清單，照「直譯 → 語感重組 → 驗收」分批翻，腳本寫回新格式並核對數字；網站現有「地精」「繽紛龍」一起改；只動內容檔，可以和主線同時進行 | M2 之後 | `npm run build`（ID 基準檔刻意新增） |
 | **M4 怪物查詢視窗＋書籤**（21.25；**已完成**，決定見 21.28；行為見 BEHAVIOR.md「怪物資料」） | `bestiary-viewer.js`（`BestiaryViewer`）：選單「參考與教學」的「怪物資料」（「冒險者聯盟規則」改成獨占一列放最上面），商店式清單（依 CR 分組、搜尋中英文名、排序、類型／體型／CR 範圍篩選，同一次開頁內記住）、疊在清單上的資料卡（☆／★、出處、法術／狀態／生物連結，裝備對得到才連結；`.bestiary-link` 改成文字連結）、書籤（裝置一格 `dnd.bestiaryBookmarks.v1`，不進存檔、清除紀錄不刪、讀不懂不寫、分享模式可加）、異獸之友的挑選視窗換成挑選模式；`{生物名稱}` 整個留給 5c | M3 有一批資料後 | 完整 `npm test`、`build:offline` |
 | **5c 自訂生物**（21.25；**已完成**，決定見 21.29；行為見 BEHAVIOR.md「自訂生物」） | 內容庫新種類 `creatures`（不加 `version`，`user-creature-` 加 8 碼，最多 8 隻），沿用新怪物格式與 `bestiary.js` 的資料卡（玩家文字走純文字路徑，只認 `{生物名稱}`）；編輯視窗（總覽是唯一入口；桌機兩欄＋固定的即時預覽、手機「編輯｜預覽」；五種條目＋觸發回應、常見能力、傳奇動作與巢穴、從怪物資料複製）；`BestiaryCatalog.setUserCreatures()` 掛進怪物資料（自創標籤、來源篩選）；`{生物名稱}` 三件（資料卡提示＋複製、(i) 的「生物名稱」組＋插入、說明裡變成可點）；分享帶異獸夥伴與說明引用的生物（含連帶）；可當異獸夥伴；刪除清掉目前角色的夥伴。同時「傳說動作／傳說抗性」全站改成「傳奇動作／傳奇抗性」（獨立提交） | M4 之後 | 完整 `npm test`、`build:offline` |
-| **5d 自訂野獸接荒野形態**（選做，21.25） | 類型是野獸、照現有條件列進荒野形態；子職給予「改 CR 上限」 | 德魯伊接上新資料庫時再評估 | `validate-tabletop-druid.js` |
+| **5d 德魯伊改用怪物資料庫**（2026-11-30 使用者決定德魯伊一次改版，拆成 5d、5e；**已完成**，決定見 21.30；行為見 BEHAVIOR.md「跑團模式」的荒野形態） | 荒野形態的資料來源改讀怪物資料庫、存檔相容、舊野獸系統退役，沒有新畫面：野獸（`type: beast`）的完整資料跟著 `bestiary-index.generated.js` 同步載入（`bestiaryBeasts`），德魯伊規則照舊同步讀；清單由 `isDruidWildShapeCandidate()`／`getDruidBeastForms()` 算（野獸、不是集群、CR ≤ 1，剛好就是原本的 64 隻），`druid-wild-shape-beasts.js` 拿掉；跑團數值經 `getTabletopView()`（衝鋒、吞下的骰子讀句子裡的 `{dice:…}` 記號，不改 `content/srd/bestiary/`）；ID 沿用舊的 91 隻，不遷移、不加存檔版本，查不到資料的 ID 照原值保留；資料卡只有 SRD 版（`BestiaryViewer.createCardElement()`，德魯伊、職業頁浮層、法術頁的野獸按鈕共用）；召喚坐騎的異界坐騎搬進怪物資料庫（`summon` 法術召喚物：AC、HP 寫成「基礎＋每法術環階」、不列在清單與搜尋），舊系統（`monster.js`、`tools/monster-content/`、`content/srd/monsters/`、`monster-*.generated.js`、`monster-id-baseline.json`、`monster.schema.json`）全部刪掉 | 使用者決定德魯伊一次改版；搬移與行為修改分開（AGENTS），5d 只換資料來源 | 完整 `npm test`＋`build:offline` |
+| **5e 荒野形態 UI 改版＋自訂野獸＋子職改 CR 上限**（2026-11-30 使用者決定） | 荒野形態的畫面整個重畫（5d 留下：形態卡沒有用途短說明、條件傷害名稱是通用的「說明中的傷害」、清單外與查不到的形態只是不顯示）；自訂生物裡類型是野獸的接進荒野形態（接在 `isDruidWildShapeCandidate()`／`getDruidBeastForms()`）；子職給予「改 CR 上限」（`isDruidBeastAllowed()`）；**先交 mockup** | 5d 之後 | 依 mockup 定 |
 | **6 自訂物品** | 第 22 節：選基材＋效果、從零定義的武器與護甲、穿戴或攜帶的奇物；入口在總覽（21.6）；能寫名稱的欄位沿用 4a 的 (i) 名稱提示元件（21.16）；先只開不改數字的效果；4a-0 留下：魔法物品自己的提示行（例如抗性戒指）和跑團防禦組合併的「抗性」行重複列出，做自訂物品時一起評估要不要只留一處 | 依賴 3d 的裝備定義底層與 3a、3b 的效果來源（原第 7 步） | 22.7 的驗證列 |
 | **7 B 層固定加值** | 使用者看過 mockup 後逐項接；含物品的 AC、豁免等改數字的效果（21.2 的 5.3）；mockup 要涵蓋「穿著護甲」條件、數值用熟練加值或屬性調整值、武器條件、中甲敏捷上限、生命值上限固定＋N（21.7） | 會改角色卡上的數字，排在所有來源（專長、子職、種族、物品）都接上效果來源之後，一次接計算浮層。mockup 可以更早給，不必等到這一步 | 依核准的項目選（計算說明、攻擊列、AC、HP） |
 | **8 自訂背景（Q19）** | 搬進內容庫、多筆、選單值用作品 ID（比照 15.6）；設計與舊資料轉換見 21.1；起源專長能不能指向自訂專長、能不能帶預設選擇，mockup 時決定（21.7） | 依賴第 1 步；要轉換已上線的 `__customBackground`，設計要先給 mockup | `--data-only`（舊 `__customBackground` 的 autosave、JSON、分享轉換）、`--dialogs-only` |
@@ -1516,6 +1517,23 @@ mockup 兩版（第二版照使用者意見改：條目收合時顯示成品句�
 | 19 | 異獸夥伴 | 開放，條件照樣檢查（不限野獸） |
 | 20 | 刪除 | 清掉目前角色的異獸夥伴；說明裡的引用不改（之後照原文顯示）；書籤留著不顯示 |
 | 補充 | 用詞 | 「傳說動作」「傳說抗性」全站改成「傳奇動作」「傳奇抗性」（獨立提交）；預覽資料卡最後一行「XP 100；PB +2」是 330 隻共用格式，不改 |
+
+### 21.30 第 5d 步：德魯伊改用怪物資料庫（2026-11-30 主管決定，使用者授權）
+
+方案在共用筆記資料夾的 `step-5d-plan.md`。使用者已定：德魯伊一次改版（5d 換資料來源＋存檔相容＋舊系統退役，5e 畫面改版）、怪物資料庫不提供網站版、集群一律不列進荒野形態、存檔只記 ID（不新增存數值或文字的欄位）、查不到資料的 key 不准丟。下列由主管照方案建議決定；沒有會改變玩家數值、規則的項目。
+
+| # | 事項 | 決定 |
+| --- | --- | --- |
+| D1 | 延遲載入 | 野獸（`type: beast`，90 隻，約 60 KB）的完整資料與共用句放進同步的 `bestiary-index.generated.js`（`bestiaryBeasts`），延遲載入的 `bestiary-data.generated.js` 不再重複放；`BestiaryCatalog.get()`／`renderCard()`／`getTabletopView()` 對野獸不用等 `load()`。德魯伊規則（AC、屬性、速度、施法限制、專注豁免）照舊全部同步，沒有載入前的空窗。每個訪客同步載入的總量反而少約 60 KB（`monster-content.generated.js`、`monster.js`、`druid-wild-shape-beasts.js` 拿掉，索引多約 73 KB） |
+| D2 | 衝鋒、吞下的骰子 | `getTabletopView()` 讀條目句子裡的 `{dice:骰式 類型}` 記號：攻擊條目的 `text`／`hitText` → 條件傷害（名稱「說明中的傷害」），其他條目的 `text` → 傷害按鈕。**不改 `content/srd/bestiary/`**；抽出來的剛好是舊資料那 11 個骰子（衝鋒 9 隻、吞下 2 隻） |
+| D3 | 存檔 | 生物 ID 與條目 ID 和舊的 91 隻同一套，不寫對照表、不遷移、不加 `CHARACTER_STATE_VERSION`。`normalizeDruidState()` 不再用資料過濾：key 只檢查是字串、長度；查不到的（不在怪物資料庫、找不到的自訂生物）照原值保留，算清單外（不顯示、不能變形、不算數量，清單內外各最多 8 種）；目前形態查不到時保留、當原形。分享照舊只帶已知形態。以前查不到的 key 會被丟掉，現在保留（brief 要求，不用轉給使用者） |
+| D4 | 清單 | `character-rules.js` 的 `isDruidWildShapeCandidate(row)`（野獸、不是集群、CR ≤ 1）與 `getDruidBeastForms()`（`{ key, label, cr, hasFlight }`），網站與建置（職業頁「查看其他動物」）用同一個判斷；`druid-wild-shape-beasts.js` 拿掉。只供查閱的野獸也從資料庫算（集群不列，和原本同一批 20 隻） |
+| D5 | 排序（顯示） | CR 低到高；同一 CR 沒有飛行的在前、飛行的在後，其餘照資料庫索引的順序（原本是手排的） |
+| D6 | 資料卡（顯示） | `BestiaryViewer.createCardElement(id, { onChange })`：標題（中文名＋英文名）＋`renderCard()`＋`decorateCard()`；野獸直接畫、其他怪物延遲載入後再畫（失敗可重試）；外層 class 沿用 `beast-card`。沒有「網站版｜SRD 版」切換 |
+| D7 | 異界坐騎（使用者改決定：搬家＋舊系統完全退役） | 寫成怪物資料庫的一筆 `content/srd/bestiary/otherworldly_steed.yaml`，和其他生物同一套格式與慣例（欄位、譯法、資料卡畫法、id 與基準檔；id 沿用，`source: srd`，譯文照網站召喚坐騎法術的 SRD 譯文；法術內容檔本來就有 SRD 英文原文，數值和它一致，沒有另外上網查）。**不列在怪物資料的清單與搜尋**（使用者確認），理由照使用者的說法：「它不是生物（怪物），是法術的一部分，只是借用生物系統的格式來表達。」格式不夠的地方才加最小擴充（schema 與建置檢查同步）：`summon: { spell }`（法術召喚物：不列在 `list()` 與搜尋，`{ includeSummons: true }` 才列；`{生物名稱}` 與 `[[名稱]]` 不認；`get()`、`getRow()`、`renderCard()` 認得；沒有跑團數值）；只有 summon 可以不寫 `cr`、`initiative`（資料卡寫「CR 無（XP 0；PB 等於你的熟練加值）」）、`type` 寫成陣列（「（由你選擇）」）、`ac`／`hp` 寫成 `{ base, perSpellLevel(, hitDie) }`、`speedNotes`（「需4環以上法術」）。「僅限邪魔」用既有的 `requires`（括號裡排在「長休後恢復」後面，和 SRD 順序相反，不另加欄位）。異界撞擊、兇惡凝視的加值與 DC 是施法者的數字，照 SRD 寫成文字條目。法術頁「異界坐騎」按鈕改用 D6 的資料卡。舊系統（`monster.js`、`tools/monster-content/`、`content/srd/monsters/`、`content/schema/monster.schema.json`、`monster-content`／`monster-srd` 產物與建置步驟、`monster-id-baseline.json`）全刪；異界坐騎的 id 與條目 id（原本的 4 個＋特性 `life-bond`）進 `bestiary-id-baseline.json` |
+| D8 | 德魯伊以外 | 職業頁浮層（德魯伊、契術師魔寵）、法術頁的尋獲魔寵與幻影坐騎、建置的 `[[名稱]]` 查表一起換成怪物資料庫（這些浮層也只剩 SRD 版）；舊 ID 全部由 `bestiary-id-baseline.json` 把關。M3 工具需要的舊名稱與條目 ID 對照凍結在 `tools/bestiary/legacy-monsters.json` |
+| D9 | 效能 | `getTabletopView()` 依生物物件快取（回傳同一個物件，呼叫端不改它） |
+| 顯示差異 | 跟著資料庫走 | 4 個動作名稱「衝撞」→「頂撞」（麋鹿、巨山羊、巨海馬、山羊）；血鷹條件傷害名稱「受創目標的傷害」；吞下的傷害沒有時機字樣；形態卡沒有用途短說明；攻擊效果與特性說明是 SRD 句子；資料卡的技能寫成「察覺 +5，隱匿 +4」。交給 5e 一起重畫 |
 
 ## 22. 自訂物品與裝備定義底層（2026-11-25 主 session 提案；第二輪審查後修訂；順序檢視後改寫，決定見 21.4）
 

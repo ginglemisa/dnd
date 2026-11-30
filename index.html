@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261130-user-creatures">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261130-druid-bestiary">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261116-calculation-tips">
@@ -132,11 +132,8 @@
   <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261126-weapon-definitions" defer></script>
-  <script src="monster-content.generated.js?v=0" defer></script>
-  <script src="monster.js?v=20261108-wild-shape-ux" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
-  <script src="bestiary.js?v=20261130-user-creatures" defer></script>
-  <script src="druid-wild-shape-beasts.js?v=20261108-new-forms" defer></script>
+  <script src="bestiary.js?v=20261130-druid-bestiary" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
   <script src="class-content.private.generated.js" defer></script>
   <script src="race-content.generated.js?v=1f805d54bcfe" defer></script>
@@ -149,13 +146,13 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261129-granted-spells" defer></script>
+  <script src="character-rules.js?v=20261130-druid-bestiary" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261130-user-creatures" defer></script>
+  <script src="user-content.js?v=20261130-druid-bestiary" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261130-user-creatures" defer></script>
-  <script src="tabletop-druid.js?v=20261128-list-bullet" defer></script>
+  <script src="tabletop-mode.js?v=20261130-druid-bestiary" defer></script>
+  <script src="tabletop-druid.js?v=20261130-druid-bestiary" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-actions.js?v=20261130-user-creatures" defer></script>
   <script src="tabletop-custom-spells.js?v=20261129-cast-ability" defer></script>
@@ -3622,7 +3619,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="inventory.js?v=20261126-equipment-yaml" defer></script>
 <script src="inventory-ui.js?v=20261126-equipment-yaml" defer></script>
 <script src="magic-item-shop.js?v=20261128-user-tag" defer></script>
-<script src="bestiary-viewer.js?v=20261130-user-creatures" defer></script>
+<script src="bestiary-viewer.js?v=20261130-druid-bestiary" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -6407,8 +6404,8 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261125-custom-spells"></script>
-<script src="rule-tips.js?v=20261126-equipment-yaml"></script>
+<script src="sheet-spells.js?v=20261130-druid-bestiary"></script>
+<script src="rule-tips.js?v=20261130-druid-bestiary"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
 

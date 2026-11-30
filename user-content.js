@@ -10015,7 +10015,8 @@
     if (!data?.shared?.sentences) return [];
     if (commonAbilityCache) return commonAbilityCache;
     const names = new Map();
-    Object.values(data.creatures || {}).forEach(creature => allCreatureEntries(creature).forEach(entry => {
+    // 野獸跟著索引同步載入（bestiaryBeasts），其他怪物在延遲載入的 bestiaryData。
+    [...Object.values(globalScope.bestiaryBeasts?.creatures || {}), ...Object.values(data.creatures || {})].forEach(creature => allCreatureEntries(creature).forEach(entry => {
       if (!entry.std) return;
       const counts = names.get(entry.std) || new Map();
       counts.set(entry.name, (counts.get(entry.name) || 0) + 1);
