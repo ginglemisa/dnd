@@ -495,7 +495,25 @@ async function main() {
       const longItems = rest("longRest");
       check(longItems.ok && left("boots", "minutes") === 10 && left("wand", "charges") === 2 && left("glue", "ounces") === 1, "long rest recovers long-rest pools; dawn and no-recovery pools unchanged");
       check(longItems.itemCharges.map(item => item.label).join() === "速度之靴" && rest("longRest").itemCharges.length === 0, "rests report only pools that changed");
+      // 第 6c 步：自訂物品的次數池照內建：短休只恢復「短休或長休」的池，長休也恢復「長休」的池（固定恢復量只補那麼多），黎明的池等玩家按。
+      UserContent.replaceLibrary({ version: 1, feats: [], items: [
+        { id: "user-item-rest6c01", kind: "wondrous", name: "長休護符", rarity: "common", use: "carried", pool: { label: "充能", max: 5, recover: "longRest", amount: 2 } },
+        { id: "user-item-rest6c02", kind: "wondrous", name: "短休戒指", rarity: "common", use: "carried", pool: { label: "次數", max: 3, recover: "shortRest" } },
+        { id: "user-item-rest6c03", kind: "wondrous", name: "黎明短杖", rarity: "common", use: "carried", pool: { label: "充能", max: 7, recover: "dawn", amount: "1d6 + 1" } }
+      ] });
+      Inventory.restore({ version: 1, items: [
+        { uid: "amulet", quantity: 1, magic: { id: "user-item-rest6c01" }, charges: { charges: 0 } },
+        { uid: "ring", quantity: 1, magic: { id: "user-item-rest6c02" }, charges: { charges: 0 } },
+        { uid: "rod", quantity: 1, magic: { id: "user-item-rest6c03" }, charges: { charges: 1 } }
+      ] });
+      const userShort = rest("shortRest");
+      check(userShort.ok && left("amulet", "charges") === 0 && left("ring", "charges") === 3 && left("rod", "charges") === 1
+        && userShort.itemCharges.map(item => item.label).join() === "短休戒指", "custom item pools: a short rest recovers only the short-rest pool");
+      const userLong = rest("longRest");
+      check(userLong.ok && left("amulet", "charges") === 2 && left("rod", "charges") === 1 && userLong.itemCharges.map(item => item.label).join() === "長休護符",
+        "custom item pools: a long rest adds the fixed amount; the dawn pool waits for the button");
       Inventory.restore({ version: 1, items: [] });
+      UserContent.replaceLibrary({ version: 1, feats: [] });
       window.restTestField = field;
       window.restTestManualFeat = manualFeat;
       return checks;

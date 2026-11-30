@@ -2055,6 +2055,27 @@ async function verifyEquipmentLoadout(browser, url) {
     assert.deepEqual((await itemButtons("action")).map(([key]) => key), ["magic-item-staff-of-power-retributive-strike"], "item spells are not action buttons");
     assert.deepEqual(await itemButtons("bonus"), [], "bonus-action item spells stay on the spell page");
     assert.equal(await page.evaluate(() => TabletopSpells.getItemSpellEntries().length), 15, "the staff's 9 spells and the beads' 6 spells are item spells");
+    // 第 6c 步：自訂物品的「其他用法」照內建能力：依類型放在附贈頁，key 是 magic-item-<作品 ID>-u<n>，物品名稱只寫作品名稱（不帶「(自訂)」）；
+    // 名稱與說明是純文字；可以多花時選這次花幾次，扣作品的次數池；隱藏偏好照常。
+    await page.evaluate(([base]) => {
+      UserContent.replaceLibrary({ version: 1, feats: [], items: [{ id: "user-item-use6c001", kind: "wondrous", name: "星塵魔杖", rarity: "rare", use: "held",
+        pool: { label: "充能", max: 4, recover: "dawn" },
+        uses: [{ n: 2, name: "閃<b>爍", type: "bonus", cost: 1, maxCost: 3, text: "杖尖亮起<img src=x onerror=\"window.__useXss=1\">星光。" }], actionSeq: 2 }] });
+      applyStateObject({ ...base, mainHand: "星塵魔杖(自訂)", offHand: "", __inventory: { version: 1, items: [{ uid: "star", quantity: 1, magic: { id: "user-item-use6c001" } }] } });
+      TabletopMode.setPanel("actions");
+    }, [magicBase]);
+    assert.deepEqual(await itemButtons("bonus"), [["magic-item-user-item-use6c001-u2", "閃<b>爍星塵魔杖4/4", false]], "a custom item's use is a bonus-page button named after the work");
+    await page.locator('[data-action-option-key="magic-item-user-item-use6c001-u2"]').click();
+    assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /附贈動作：杖尖亮起<img src=x onerror="window\.__useXss=1">星光。[\s\S]*消耗 1～3 次充能 · 剩餘 4\/4/u);
+    await page.locator("#tabletop-action-panel-bonus .tabletop-action-resource-use").click();
+    await page.locator(".app-dialog select").selectOption("2");
+    await page.getByRole("button", { name: "使用能力", exact: true }).last().click();
+    await page.waitForFunction(() => Inventory.getEntry("star").charges?.charges === 2);
+    assert.deepEqual(await page.evaluate(() => [window.__useXss, document.querySelectorAll("#tabletop-action-panel-bonus img, #tabletop-action-panel-bonus b").length]), [undefined, 0],
+      "the custom use's name and text stay plain text");
+    await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:magic-item-user-item-use6c001-u2", true));
+    assert.deepEqual(await itemButtons("bonus"), [], "a custom item's use can be hidden with the usual preference key");
+    await page.evaluate(() => { TabletopMode.setTabletopActionHidden("official:bonus:magic-item-user-item-use6c001-u2", false); UserContent.replaceLibrary({ version: 1, feats: [] }); });
     await page.evaluate(() => TabletopMode.setMode("sheet"));
     // 點 ✦ 在規則說明浮層顯示有效值與物品。
     await abilityNumbers(inventoryOf(giantBelt));

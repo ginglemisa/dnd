@@ -5135,6 +5135,70 @@ html.app-dialog-open {
   max-width: 100%;
 }
 
+/* 自訂物品的次數與施法（第 6c 步）：擲骰的三個下拉、固定 DC 與攻擊整組一起換行，窄螢幕時換到下一行並縮排；
+   「可以多花…」與「一次最多花…」縮排在「每次」下面。 */
+.user-item-pool__body[hidden],
+.user-item-charge__upcast[hidden],
+.user-item-charge__max[hidden],
+.user-item-charge__group[hidden],
+.user-item-pool__dice-note[hidden],
+.user-item-pool__recover-note[hidden] {
+  display: none;
+}
+
+.user-item-pool__body {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.user-content-form .user-content-compact .user-item-pool__label {
+  flex: 0 1 7rem;
+  width: 7rem;
+  min-width: 5rem;
+}
+
+.user-item-pool__recover-note {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.user-item-charge__group,
+.user-item-charge__nowrap {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+.user-item-charge__upcast {
+  display: grid;
+  gap: 0.15rem;
+  padding-left: 1.7rem;
+}
+
+.user-content-choice-row.is-disabled > .user-content-choice {
+  opacity: 0.55;
+}
+
+.user-item-pool__dice-note {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.user-content-form .user-item-use-row textarea {
+  width: 100%;
+  min-height: 3.2rem;
+}
+
+@media (max-width: 520px) {
+  .user-item-charge__group {
+    flex-basis: 100%;
+    padding-left: 1.7rem;
+  }
+}
+
 .user-content-spell-row .user-content-spell-row__remove {
   height: 2rem;
   min-height: 2rem;
