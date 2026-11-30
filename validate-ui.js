@@ -9792,8 +9792,14 @@ async function verifyUserNewGear(browser, url) {
     assert.equal(await editor.locator(".user-item-kind .user-content-note").first().innerText(), "自行設定分類、傷害、屬性或 AC，建立網站沒有的武器或護甲。");
     await editor.locator("#user-item-name").fill("鏈刃<i>");
     await editor.locator("#user-item-weapon-category").getByRole("button", { name: "特殊" }).click();
-    assert.equal(await editor.locator(".user-item-weapon .user-item-special-note").innerText(), "⚠ 特殊武器需要熟練才能裝備。目前角色沒有這項熟練，可由自訂專長給予。",
+    assert.equal(await editor.locator(".user-item-weapon .user-item-special-note").innerText(), "⚠ 目前角色沒有特殊武器熟練，裝備不了這把武器。",
       "choosing special without proficiency shows the warning line");
+    // 分類按鈕組後面的 (i)：展開在分類那一行下面；同時只開一個；Esc 只收提示、不關視窗。
+    await editor.getByRole("button", { name: "特殊武器是什麼" }).click();
+    assert.equal(await editor.locator("#user-item-weapon-special-tip p").first().textContent(), "自創 SRD 沒有的武器", "the new weapon category has the special (i)");
+    assert.deepEqual(await editor.locator("#user-item-weapon-special-tip li strong").allTextContents(), ["需要熟練", "取得熟練", "下拉選單"], "the tip lists three points with bold lead words");
+    await page.keyboard.press("Escape");
+    assert.deepEqual([await editor.locator("#user-item-weapon-special-tip").isVisible(), await editor.isVisible()], [false, true], "Esc closes the item tip but not the editor");
     await editor.locator("#user-item-weapon-category").getByRole("button", { name: "軍用" }).click();
     assert.equal(await editor.locator(".user-item-weapon .user-item-special-note").isVisible(), false);
     await editor.locator("#user-item-weapon-kind-ranged").check();
@@ -12202,6 +12208,14 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     await addGrant("weapons");
     await grant("weapons").getByLabel("軍用武器").check();
     await grant("weapons").getByLabel("臨時武器").check();
+    // 「特殊武器」後面的 (i)：點開在那一行下面展開（第一行是標題），不會切換勾選；Esc 只收提示、不關視窗。
+    const specialWeaponTip = grant("weapons").getByRole("button", { name: "特殊武器是什麼" });
+    await specialWeaponTip.click();
+    assert.deepEqual([await grant("weapons").locator(".user-info-tips p").first().textContent(), await specialWeaponTip.getAttribute("aria-expanded"),
+      await grant("weapons").getByRole("checkbox", { name: "特殊武器", exact: true }).isChecked()], ["自創 SRD 沒有的武器", "true", false],
+    "the special weapon (i) opens below the row without ticking the checkbox");
+    await page.keyboard.press("Escape");
+    assert.deepEqual([await grant("weapons").locator(".user-info-tips").isVisible(), await editor.isVisible()], [false, true], "Esc closes the tip but not the editor");
     await grant("weapons").locator("input[type=number]").fill("7");
     await save();
     assert.equal(await fieldMessage(await grant("weapons").locator("input[type=number]").getAttribute("id")), "武器精通請填 0～6。");
@@ -12244,6 +12258,12 @@ async function verifyUserFeatGrantDialogs(browser, url) {
     // 護甲：多了「特殊護甲」；指定護甲只列特殊護甲，內建沒有時下拉停用並說明。
     assert.deepEqual([await grant("armor").locator(".user-content-ticks label").allTextContents(), await grant("armor").locator('select[aria-label="加入指定護甲"]').isDisabled(),
       await grant("armor").getByText("內建沒有特殊護甲").isVisible()], [["輕甲", "中甲", "重甲", "盾牌", "特殊護甲"], true, true], "armor offers special training; named armor waits for custom special armor");
+    const specialArmorTip = grant("armor").getByRole("button", { name: "特殊護甲是什麼" });
+    await specialArmorTip.click();
+    assert.deepEqual([await grant("armor").locator(".user-info-tips p").first().textContent(), await grant("armor").getByRole("checkbox", { name: "特殊護甲", exact: true }).isChecked()],
+      ["自創 SRD 沒有的護甲", false], "the special armor (i) opens without ticking the checkbox");
+    await page.keyboard.press("Escape");
+    assert.deepEqual([await grant("armor").locator(".user-info-tips").isVisible(), await editor.isVisible()], [false, true], "Esc closes the armor tip but not the editor");
     // 選擇：「＋新增選擇」選種類，只存資料；名稱不能和 {豁免} 這類名稱相同。
     await page.selectOption("#user-feat-choice-add", "list");
     const choiceRow = editor.locator(".user-content-group").first();

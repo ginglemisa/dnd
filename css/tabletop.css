@@ -1988,6 +1988,25 @@ button.user-name-tip-button {
   font-weight: 850;
 }
 
+/* (i) 規則說明（特殊武器、特殊護甲）：第一行用 .user-name-tips__group-title，接一段說明與清單（每點開頭幾個字粗體）。 */
+.user-info-tips {
+  gap: 0.35rem;
+}
+
+.user-info-tips__text,
+.user-info-tips__list {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+
+.user-info-tips__list {
+  display: grid;
+  gap: 0.2rem;
+  padding-left: 1.2em;
+}
+
 .user-name-tips__chips {
   display: flex;
   flex-wrap: wrap;
