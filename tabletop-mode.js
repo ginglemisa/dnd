@@ -383,17 +383,20 @@
     });
   }
 
-  function getFiendishVigorCastLevel({ spellId, className, characterLevel, selected } = {}) {
+  function getFiendishVigorCastLevel({ spellId, className, characterLevel, subclassId = "", selected } = {}) {
     if (spellId !== "false-life" || className !== "warlock" || characterLevel < 2 || !selected) return 0;
-    const slots = globalScope.getSpellSlotCounts?.("warlock", characterLevel) || [];
+    const slots = globalScope.getSpellSlotCounts?.({ classId: "warlock", level: characterLevel, subclassId }) || [];
     return slots.reduce((level, count, index) => count > 0 ? index + 1 : level, 0);
   }
 
   function getCurrentFiendishVigorCastLevel(entry) {
+    // 契術師的職業等級（等級未填時 0 級）。
+    const warlock = typeof document !== "undefined" ? getClassEntry("warlock", { blank: 0 }) : null;
     return getFiendishVigorCastLevel({
       spellId: entry.spellId,
-      className: typeof document !== "undefined" ? document.getElementById("class")?.value : "",
-      characterLevel: typeof document !== "undefined" ? Number(document.getElementById("level")?.value) : 0,
+      className: warlock?.classId || "",
+      characterLevel: warlock?.level ?? 0,
+      subclassId: warlock?.subclassId || "",
       selected: globalScope.hasWarlockInvocation?.("warlock-fiendish-vigor")
     });
   }
@@ -406,8 +409,9 @@
 
   function getFreeCastFeatureMethods(spell) {
     if (typeof document === "undefined" || !spell) return [];
-    const features = globalScope.getClassFreeCastFeatures?.(document.getElementById("class")?.value || "",
-      Number(document.getElementById("level")?.value) || 0) || [];
+    // 每個職業看自己的職業等級（等級未填時 0 級）。
+    const features = getClassEntries({ blank: 0 }).flatMap(entry =>
+      globalScope.getClassFreeCastFeatures?.(entry.classId, entry.level, entry.subclassId) || []);
     const lists = globalScope.SpellCatalog?.getClassIds?.(spell.spellId) || [];
     const times = (globalScope.SpellCatalog?.getCastingTimes?.(spell.spellId) || []).map(time => typeof time === "string" ? time : time?.unit || "");
     return features.filter(feature => spell.level <= feature.maxLevel
@@ -1495,8 +1499,6 @@
   // 以及自訂子職可以換的單選組（type: userOptions，選擇存在 __userContentPicks，由 UserContent 讀寫）。
   // 職業選項的勾選狀態讀取選項 ID 對應的勾選框；選項說明只供顯示，取自該選項的跑團段落（段落 ID 規則同 action-panel.js）。
   function getRestOptionGroups() {
-    const className = document.getElementById("class")?.value || "";
-    const level = Number(document.getElementById("level")?.value || 0);
     const selects = Array.from(document.querySelectorAll("select[data-rest-change]")).flatMap(source => {
       const when = source.dataset.restChange;
       if (!["shortRest", "longRest", "either"].includes(when)) return [];
@@ -1506,15 +1508,18 @@
         value: source.value, choices: Array.from(source.options).filter(option => !option.disabled && !option.hidden)
           .map(option => ({ value: option.value, label: option.textContent })) }];
     });
-    const subclass = globalScope.getSelectedSubclass?.(className);
-    const features = (globalScope.getClassFeatureRules?.(className) || []).flatMap(feature => {
-      if (feature.changeOn !== "rest" || feature.level > level) return [];
-      const inputs = feature.options.map(option => document.getElementById(option.id));
-      if (inputs.some(input => !(input instanceof HTMLInputElement) || input.disabled)) return [];
-      return [{ key: feature.id, when: "either", type: "checkboxes",
-        label: `等級 ${feature.level}：${feature.name}${feature.subclass ? `（${subclass?.shortName || ""}子職）` : ""}`,
-        choices: feature.options.map((option, index) => ({ id: option.id, checked: inputs[index].checked, label: option.name,
-          detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
+    // 每個職業看自己的職業等級（等級未填時 0 級）。
+    const features = getClassEntries({ blank: 0 }).flatMap(({ classId: className, level }) => {
+      const subclass = globalScope.getSelectedSubclass?.(className);
+      return (globalScope.getClassFeatureRules?.(className) || []).flatMap(feature => {
+        if (feature.changeOn !== "rest" || feature.level > level) return [];
+        const inputs = feature.options.map(option => document.getElementById(option.id));
+        if (inputs.some(input => !(input instanceof HTMLInputElement) || input.disabled)) return [];
+        return [{ key: feature.id, when: "either", type: "checkboxes",
+          label: `等級 ${feature.level}：${feature.name}${feature.subclass ? `（${subclass?.shortName || ""}子職）` : ""}`,
+          choices: feature.options.map((option, index) => ({ id: option.id, checked: inputs[index].checked, label: option.name,
+            detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
+      });
     });
     return [...selects, ...features, ...(globalScope.UserContent?.getRestOptionGroups?.() || [])];
   }
@@ -1530,8 +1535,11 @@
         .map(item => item.canonical.id).filter(id => id !== "druid-natural-recovery-used");
       return ids.length ? [{ key: source.key, label: globalScope.SpellCatalog?.getDisplayName?.(entry.spellId) || "免費施法", ids, shortRest: source.shortRest === true }] : [];
     });
+    // 兼職預備（A3）：getCharacterResourceSpecs 只吃一個職業與一個等級（種族、熟練加值看總等級，職業資源看職業等級，兼職在 C7 分開）：
+    // 職業是起始職業，等級是總等級（沒選職業時照等級欄，空白時是空字串＝還沒準備好）。
     const options = {
-      className: value("class"), race: value("race"), level: value("level"),
+      className: getPrimaryClassEntry()?.classId || "", race: value("race"),
+      level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: readAbilityScore("wis") || "", charismaScore: readAbilityScore("cha") || "",
       proficiencyBonus: globalScope.getProficiencyBonus?.(getMagicEffects() || undefined),
       raceChoice: getSelectedRaceChoice(), druidLand: value("druid-land"),
@@ -1554,7 +1562,8 @@
   }
 
   function getHitDiceContext() {
-    const die = globalScope.getHitDiceValues(document.getElementById("class")?.value)?.Y || 0;
+    // 生命骰的種類看起始職業（兼職依職業分開在 C4）。
+    const die = globalScope.getHitDiceValues(getPrimaryClassEntry()?.classId || "")?.Y || 0;
     const constitution = getDruidForm()?.abilities.con ?? readAbilityScore("con") ?? 10;
     const modifier = globalScope.calculateAbilityModifier(constitution);
     return { hp: readCurrentHp(), maximumHp: readMaximumHp(),
@@ -1866,7 +1875,8 @@
 
   function getDruidContext() {
     const field = id => typeof document === "undefined" ? "" : document.getElementById(id)?.value || "";
-    const level = field("class") === "druid" ? Number(field("level")) || 0 : 0;
+    // 德魯伊的職業等級（不是德魯伊或等級未填時 0）。
+    const level = typeof document === "undefined" ? 0 : getClassEntry("druid", { blank: 0 })?.level ?? 0;
     const rules = globalScope.getDruidWildShapeRules?.(level) || { known: 0, maximum: 0, hours: 0 };
     const druid = normalizeDruidState(combatState.druid);
     const slots = getCanonicalSpellSlotGroups();
@@ -2780,9 +2790,9 @@
 
   // 契術師「洞幽燭微」祈喚（15 級以上）：30 呎真實視覺。荒野形態等其他感官來源不在這裡。
   function getWitchSightEntry() {
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-    const hasWitchSight = document.getElementById("class")?.value === "warlock"
-      && characterLevel >= 15
+    // 契術師的職業等級（等級未填時 0 級）。
+    const warlockLevel = getClassEntry("warlock", { blank: 0 })?.level ?? 0;
+    const hasWitchSight = warlockLevel >= 15
       && Boolean(globalScope.hasWarlockInvocation?.("warlock-witch-sight"));
     return hasWitchSight ? { label: "真實視覺", value: "30 呎" } : null;
   }
@@ -2872,11 +2882,20 @@
     return damageType && hasSubclassFeature(className, "sorcerer-elemental-affinity", level, "sorcerer", 6) ? damageType : "";
   }
 
-  // 角色的職業與等級（character-rules.js 的 getCharacterClassEntries()；純 Node 驗證沒有那個函式時讀角色卡欄位）。
-  function getClassEntries() {
-    if (typeof globalScope.getCharacterClassEntries === "function") return globalScope.getCharacterClassEntries();
+  // 角色的職業與等級（character-rules.js 的 getCharacterClassEntries()，options 同它的 blank；純 Node 驗證沒有那個函式時讀角色卡欄位）。
+  function getClassEntries(options) {
+    if (typeof globalScope.getCharacterClassEntries === "function") return globalScope.getCharacterClassEntries(null, options);
     const classId = document.getElementById("class")?.value || "";
     return classId ? [{ classId, level: Number.parseInt(document.getElementById("level")?.value || "", 10) || 0, subclassId: "" }] : [];
+  }
+
+  // 兼職預備（A3）：某個職業那一筆（沒有這個職業時 null）、起始職業那一筆（沒選職業時 null）。
+  function getClassEntry(classId, options) {
+    return getClassEntries(options).find(entry => entry.classId === classId) || null;
+  }
+
+  function getPrimaryClassEntry(options) {
+    return getClassEntries(options)[0] || null;
   }
 
   function buildSorcererElementalAffinityEntry({ className, characterLevel, damageType }) {
@@ -2903,7 +2922,8 @@
 
   // 熟練加值含魔法物品（index.html 的 getProficiencyBonus）；荒野形態只算穿戴中的護甲與盾牌。
   function getCharacterProficiencyBonus() {
-    const level = Number.parseInt(document.getElementById("level")?.value || "", 10);
+    // 熟練加值看總等級（沒選職業時照等級欄；等級未填時沒有）。
+    const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: null }) ?? null;
     if (!Number.isInteger(level) || level < 1) return null;
     const proficiencyBonus = Number(globalScope.getProficiencyBonus?.(getMagicEffects()) ?? globalScope.calculateProficiencyBonus?.(level));
     return Number.isFinite(proficiencyBonus) ? proficiencyBonus : null;
@@ -2919,21 +2939,21 @@
   // 文字取自 summary（沒有時為職業頁段落），依職業頁順序；hideWhenIncapacitated 的提示在失能時隱藏。
   // 總覽與技能頁的分組看 hint.group（defense 防禦，省略＝能力提醒）。
   function getClassHintEntries(panel) {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    return (globalScope.getClassFeatureRules?.(selectedClass) || []).filter(feature => feature.level <= characterLevel).flatMap(feature => {
-      const hints = [];
-      // 自訂子職能力的單選組選了選項時，標題接選項名稱（「鏽紋刻印（寒鏽）」，user-content.js）。
-      if (feature.hint?.panels.includes(panel)) {
-        hints.push({ label: globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name, descriptionId: feature.id, hint: feature.hint });
-      }
-      (feature.options || []).forEach(option => {
-        if (!option.hint?.panels.includes(panel) || !document.getElementById(option.id)?.checked) return;
-        hints.push({ label: option.name, descriptionId: `${selectedClass}-${option.id.slice(feature.id.length + 1)}`, hint: option.hint });
-      });
-      return hints.map(({ label, descriptionId, hint }) => getClassOverviewEntry(label, selectedClass, descriptionId,
-        { group: getHintGroupKey(hint.group), ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) }));
-    }).concat((globalScope.getEffectiveBuiltinInvocations?.() || []).filter(invocation => invocation.hint?.panels.includes(panel))
+    // 每個職業看自己的職業等級（等級未填時 0 級）。
+    return getClassEntries({ blank: 0 }).flatMap(({ classId: selectedClass, level: characterLevel }) =>
+      (globalScope.getClassFeatureRules?.(selectedClass) || []).filter(feature => feature.level <= characterLevel).flatMap(feature => {
+        const hints = [];
+        // 自訂子職能力的單選組選了選項時，標題接選項名稱（「鏽紋刻印（寒鏽）」，user-content.js）。
+        if (feature.hint?.panels.includes(panel)) {
+          hints.push({ label: globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name, descriptionId: feature.id, hint: feature.hint });
+        }
+        (feature.options || []).forEach(option => {
+          if (!option.hint?.panels.includes(panel) || !document.getElementById(option.id)?.checked) return;
+          hints.push({ label: option.name, descriptionId: `${selectedClass}-${option.id.slice(feature.id.length + 1)}`, hint: option.hint });
+        });
+        return hints.map(({ label, descriptionId, hint }) => getClassOverviewEntry(label, selectedClass, descriptionId,
+          { group: getHintGroupKey(hint.group), ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) }));
+      })).concat((globalScope.getEffectiveBuiltinInvocations?.() || []).filter(invocation => invocation.hint?.panels.includes(panel))
       // 內建魔能祈喚（勾著而且生效）的 hint：標題為祈喚名稱，文字為小節的 summary（class-features-ui.js）。
       .map(invocation => getClassOverviewEntry(invocation.name, "warlock", invocation.id,
         { group: getHintGroupKey(invocation.hint.group), ...(invocation.hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) })))
@@ -2941,15 +2961,14 @@
   }
 
   // 角色目前職業（含子職）在此等級已取得的能力，依職業內容檔的能力 ID 判斷，不讀職業頁標題。
+  // 每個職業看自己的職業等級（等級未填時 0 級）。
   function hasCurrentClassFeature(featureId) {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    return (globalScope.getClassFeatureRules?.(selectedClass) || []).some(feature => feature.id === featureId && feature.level <= characterLevel);
+    return getClassEntries({ blank: 0 }).some(({ classId, level }) =>
+      (globalScope.getClassFeatureRules?.(classId) || []).some(feature => feature.id === featureId && feature.level <= level));
   }
 
   function getPaladinAuraOverviewEntry() {
-    const selectedClass = document.getElementById("class")?.value || "";
-    if (selectedClass !== "paladin" || !hasCurrentClassFeature("paladin-aura-of-protection")) return null;
+    if (!getClassEntry("paladin") || !hasCurrentClassFeature("paladin-aura-of-protection")) return null;
     const rawCharisma = String(readAbilityScore("cha") || "").trim();
     const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
     const bonus = Math.max(1, Number.isFinite(charismaModifier) ? charismaModifier : 0);
@@ -2965,9 +2984,10 @@
   }
 
   function getWarlockDarkOnesBlessingOverviewEntry() {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    if (selectedClass !== "warlock" || !hasCurrentClassFeature("warlock-dark-ones-blessing")) return null;
+    // 臨時 HP 看契術師的職業等級（等級未填時 0 級）。
+    const warlock = getClassEntry("warlock", { blank: 0 });
+    if (!warlock || !hasCurrentClassFeature("warlock-dark-ones-blessing")) return null;
+    const characterLevel = warlock.level;
     const rawCharisma = String(readAbilityScore("cha") || "").trim();
     const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
     const temporaryHp = Math.max(1, characterLevel + (Number.isFinite(charismaModifier) ? charismaModifier : 0));
@@ -2978,9 +2998,9 @@
   }
 
   function getSorcererElementalAffinitySpellEntry() {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    if (!hasSubclassFeature(selectedClass, "sorcerer-elemental-affinity", characterLevel, "sorcerer", 6)) return null;
+    // 術士的職業等級（等級未填時 0 級）。
+    const sorcerer = getClassEntry("sorcerer", { blank: 0 });
+    if (!sorcerer || !hasSubclassFeature(sorcerer.classId, "sorcerer-elemental-affinity", sorcerer.level, "sorcerer", 6)) return null;
     const damageTypeSelect = document.getElementById("sorcerer-elemental-affinity-damage-type");
     if (!damageTypeSelect?.value) return null;
     const damageType = String(damageTypeSelect.selectedOptions?.[0]?.textContent || "").trim();
@@ -3008,7 +3028,8 @@
     ].filter(Boolean);
     // 種族特質的跑團提示（種族內容檔的 hint）：標題為特質名稱，文字為 raceText 的 hints，頁籤為 hint.panels，分組為 hint.group。
     const raceHints = globalScope.getRaceText?.(race)?.hints || {};
-    const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+    // 種族特質看總等級（沒選職業時照等級欄，空白時 0）。
+    const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
     const racialDefenses = (globalScope.getRaceRules?.(race)?.traits || [])
       .filter(trait => trait.hint && Math.max(level, 1) >= trait.level)
       .flatMap(trait => trait.hint.panels.map(summaryPanel => ({ label: trait.name, detail: raceHints[trait.id], summaryPanel, group: getHintGroupKey(trait.hint.group) })));
@@ -3029,9 +3050,11 @@
     const id = `save-${ability}`;
     const value = getDruidEffectiveValue(id, getReadOnlySourceValue(document.getElementById(id)));
     if (isIncapacitated()) return value;
+    // 守護靈氣看聖騎士的職業等級。
+    const paladin = getClassEntry("paladin", { blank: 0 });
     const auraBonus = Number(globalScope.getPaladinAuraSavingThrowBonus?.(
-      document.getElementById("class")?.value || "",
-      document.getElementById("level")?.value || "0",
+      paladin?.classId || "",
+      paladin?.level ?? 0,
       readAbilityScore("cha") || "10"
     )) || 0;
     const modifier = parseRollModifier(value);
@@ -3080,13 +3103,12 @@
 
   // 公開 API 相容：神佑醫者的提示（同職業內容檔 hint 的文字）。
   function getBlessedHealerEntry() {
-    if (document.getElementById("class")?.value !== "cleric" || !hasCurrentClassFeature("cleric-blessed-healer")) return null;
+    if (!getClassEntry("cleric") || !hasCurrentClassFeature("cleric-blessed-healer")) return null;
     return getClassOverviewEntry("神佑醫者", "cleric", "cleric-blessed-healer");
   }
 
   function getClassChoiceAlerts() {
-    const selectedClass = document.getElementById("class")?.value;
-    if (!["cleric", "druid", "paladin", "ranger", "warlock", "sorcerer"].includes(selectedClass)) return [];
+    if (!getClassEntries().some(entry => ["cleric", "druid", "paladin", "ranger", "warlock", "sorcerer"].includes(entry.classId))) return [];
     return (globalScope.buildPdfPrecheckMessages?.() || [])
       .filter(entry => /神聖使命|原初使命|神佑打擊|元素狂怒|防守戰術|戰鬥風格|受祝福的勇者|德魯伊教戰士|魔能祈喚|超魔法/.test(entry.message))
       .map(entry => ({ label: "職業選項", detail: entry.message, warning: true, choiceTarget: entry }));
