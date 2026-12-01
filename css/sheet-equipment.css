@@ -4268,6 +4268,19 @@ button.inventory-arrange-done {
   line-height: 1.1rem;
 }
 
+/* 一般查詢模式搜尋列下面的灰字小提醒（bestiary-viewer.js；挑選模式沒有）。 */
+.bestiary-viewer__hint {
+  margin: -0.2rem 0 0;
+  padding: 0 1rem 0.6rem;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
+
+.bestiary-viewer__hint-icon {
+  margin-inline-end: 0.3em;
+}
+
 .bestiary-viewer__banner {
   margin: 0 1rem 0.6rem;
   padding: 0.5rem 0.7rem;
@@ -4617,7 +4630,8 @@ button.inventory-arrange-done {
     margin-inline: 0.8rem;
   }
 
-  .bestiary-viewer__filterbar {
+  .bestiary-viewer__filterbar,
+  .bestiary-viewer__hint {
     padding-inline: 0.8rem;
   }
 }
@@ -4799,7 +4813,7 @@ button.inventory-arrange-done {
   background: var(--surface-strong);
 }
 
-/* 自訂物品（6a，規劃 21.32）：物品欄「自訂物品」視窗的「從自訂內容選」清單、轉成作品的捷徑小字連結、物品詳情的「到「自訂內容」編輯 ›」。 */
+/* 自訂物品（6a，規劃 21.32）：物品欄「自訂物品」視窗的「從資料庫選」清單、轉成作品的捷徑小字連結、物品詳情的「到「自創房規資料庫」編輯 ›」。 */
 .inventory-custom-tabs {
   margin-bottom: 0.75rem;
 }
