@@ -8609,7 +8609,7 @@ function userFeatCharacter(extra = {}) {
 
 // 內容庫裡的整份資料（六個種類都在，沒有作品的是空陣列）。
 function fullUserLibrary(content = {}) {
-  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], ...content };
+  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -8814,7 +8814,7 @@ async function verifyUserFeatPersistence(browser, url) {
         const value = { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼", note: long(15000) }], futureEmpty: [],
           ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } };
         const normalized = UserContent.normalizeLibrary(value);
-        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [],
+        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
           companions: value.companions, futureEmpty: [], ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } })
           && accepts({ version: 1, feats: [], companions: Array.from({ length: 60 }, (_, index) => ({ id: `user-pet-${String(index).padStart(8, "0")}` })) });
       })();
@@ -8824,7 +8824,7 @@ async function verifyUserFeatPersistence(browser, url) {
       // 頂層不認得的種類原樣保存，不算進「不認得的欄位」額度（KINDS 的每一種都有正式檢查了：職業選項 4d、種族 5a、物品 6a、背景第 8 步）。
       result.rawKindsKept = (() => {
         const value = { version: 1, feats: [], subclasses: [], races: [],
-          spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], companions: [{ id: "user-pet-aaaaaaaa", note: long(9000) }] };
+          spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], companions: [{ id: "user-pet-aaaaaaaa", note: long(9000) }] };
         return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify(value);
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
@@ -12778,7 +12778,7 @@ function verifyUserLibraryMigrations() {
   const before = JSON.stringify(old);
   const inspected = v2.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  assert.deepEqual(plain(inspected.library), { version: 2, feats: [{ ...feat, name: "舊版二" }], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [],
+  assert.deepEqual(plain(inspected.library), { version: 2, feats: [{ ...feat, name: "舊版二" }], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
     companions: [{ id: "user-pet-aaaaaaaa" }] }, "the migration runs and unknown kinds are kept");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
   assert.equal(v2.inspectLibrary({ version: 2, feats: [feat] }).status, "ok");
@@ -12788,7 +12788,12 @@ function verifyUserLibraryMigrations() {
   assert.deepEqual([v3.inspectLibrary({ version: 1, feats: [] }).status, v3.inspectLibrary({ version: 2, feats: [] }).status], ["invalid", "invalid"],
     "a missing migration step makes the library unreadable");
   // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
-  const oldPage = load([['"classOptions", "creatures"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {']]);
+  const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],
+    ['else if (kind === "optionLibraries") {', 'else if (kind === "optionLibraries-not-in-old-pages") {']]);
+  // 選項庫（21.37）也沒有加 version：舊版頁面（KINDS 沒有 optionLibraries）原樣保存。
+  const libraryKept = oldPage.inspectLibrary({ version: 1, feats: [feat], optionLibraries: optionLibrarySample().slice(0, 3) });
+  assert.equal(libraryKept.status, "ok", "an old page reads a library with option libraries");
+  assert.deepEqual(plain(libraryKept.library.optionLibraries), optionLibrarySample().slice(0, 3), "an old page keeps option libraries as written");
   const creatureLibrary = { version: 1, feats: [feat], creatures: [userCreatureSample()] };
   const kept = oldPage.inspectLibrary(creatureLibrary);
   assert.equal(kept.status, "ok", "an old page reads a library with creatures");
