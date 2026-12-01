@@ -1748,10 +1748,30 @@
       heading.appendChild(createElement("h3", "", block.name));
       section.appendChild(heading);
       if (block.resource) {
+        // 資源列：一格一個勾選框（打勾＝用掉，和跑團資源頁同一份狀態 builtInResourceUsage、點法同內建資源）＋右邊「剩 N／M」；點數池超過 20 點只寫文字。
         const state = getActionResourceState({ resourceKey: block.resource.key, label: block.resource.label });
-        const row = createElement("p", "tabletop-option-library__resource");
-        row.append(createElement("strong", "", block.resource.label),
-          createElement("span", "tabletop-option-library__remaining", state ? `剩 ${state.remaining}／${state.maximum}` : "目前沒有次數"));
+        const row = createElement("div", "tabletop-option-library__resource");
+        row.appendChild(createElement("strong", "", block.resource.label));
+        if (state && state.maximum <= 20) {
+          const boxes = createElement("span", "tabletop-option-library__boxes");
+          const spent = state.maximum - state.remaining;
+          for (let index = 1; index <= state.maximum; index += 1) {
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = index <= spent;
+            box.dataset.stateTransient = "true";
+            box.setAttribute("aria-label", `${block.resource.label} ${index}/${state.maximum}，勾選表示已消耗`);
+            box.addEventListener("change", () => {
+              const current = Math.min(state.maximum, Math.max(0, globalScope.TabletopMode?.getBuiltInResourceSpent?.(block.resource.key) || 0));
+              const next = box.checked ? Math.max(current, index) : Math.min(current, index - 1);
+              globalScope.TabletopMode?.setBuiltInResourceSpent(block.resource.key, next, state.maximum);
+              renderOptionLibraries();
+            });
+            boxes.appendChild(box);
+          }
+          row.appendChild(boxes);
+        }
+        row.appendChild(createElement("span", "tabletop-option-library__remaining", state ? `剩 ${state.remaining}／${state.maximum}` : "目前沒有次數"));
         section.appendChild(row);
       }
       const list = createElement("div", "tabletop-metamagic-options tabletop-option-library__cards");

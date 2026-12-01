@@ -11626,7 +11626,7 @@
    * compact（專長方框）：選項收合成名稱一行，點名稱展開；heading 是區塊標題的標籤（種族頁、專長方框），沒有時用可收合的清單（頁籤）。
    * 使用者文字一律用文字節點。
    */
-  function renderOptionLibraryBlock(container, libraryId, { compact = false, heading = "" } = {}) {
+  function renderOptionLibraryBlock(container, libraryId, { compact = false, heading = "", ownerTitle = false } = {}) {
     if (!container || typeof document === "undefined") return null;
     const library = optionLibraryById(libraryId);
     container.replaceChildren();
@@ -11636,9 +11636,16 @@
     const context = libraryNameContext(library);
     const root = element("div", `option-library${compact ? " option-library--compact" : ""}`);
     root.dataset.optionLibrary = library.id;
+    // 掛子職的庫（「特性」下排分頁）：標題是庫名，右邊灰字所屬子職（不放職業大標題）。
+    if (ownerTitle) {
+      const title = element("h3", "option-library__title option-library__title--owner");
+      title.append(element("span", "option-library__name", library.name), element("span", "option-library__owner", `（${libraryAttachInfo(library).name || ""}）`));
+      root.appendChild(title);
+    }
+    const countClass = current.counted > current.limit ? "feature-choice-count option-library__count option-library__count--over" : "feature-choice-count option-library__count";
     if (heading) {
       const title = element(heading, "option-library__title");
-      title.append(element("span", "option-library__name", library.name), element("span", "feature-choice-count option-library__count", libraryCountText(current)));
+      title.append(element("span", "option-library__name", library.name), element("span", countClass, libraryCountText(current)));
       root.appendChild(title);
     }
     if (library.intro) root.appendChild(element("p", "option-library__intro", library.intro));
@@ -11662,12 +11669,12 @@
       disclosure.open = true;
       const summary = element("summary", "", `${library.name}選項`);
       summary.tabIndex = 0;
-      summary.appendChild(element("span", "feature-choice-count", libraryCountText(current)));
+      summary.appendChild(element("span", countClass, libraryCountText(current)));
       disclosure.appendChild(summary);
       root.appendChild(disclosure);
       listParent = disclosure;
     }
-    const list = element("div", "output option-library__options");
+    const list = element("div", "option-library__options");
     if (share) list.appendChild(element("p", "user-content-note option-library__share-note", "這裡只顯示這個角色已勾選的選項。"));
     const byOption = new Map();
     current.entries.forEach(entry => {
@@ -11699,8 +11706,8 @@
     }
     const over = current.entries.filter(entry => entry.status === "over");
     if (over.length) {
-      list.appendChild(element("p", "user-subclass-options__warning option-library__warning",
-        `目前可選 ${current.limit} 項，但已勾選 ${current.counted} 項。最後勾選的${[...new Set(over.map(entry => `「${entry.option.name}」`))].join("")}不會生效，請取消其中 ${over.length} 項。`));
+      list.appendChild(element("p", "option-library__warning",
+        `⚠ 目前可選 ${current.limit} 項，但已勾選 ${current.counted} 項。最後勾選的${[...new Set(over.map(entry => `「${entry.option.name}」`))].join("")}不會生效，請取消其中 ${over.length} 項。`));
     }
     listParent.appendChild(list);
     container.appendChild(root);
@@ -11761,7 +11768,8 @@
     if (prereqText) head.appendChild(element("span", "option-library-card__prereq", prereqText));
     article.appendChild(head);
     const body = element("div", "feature-choice-card__body option-library-card__body");
-    appendClassText(body, describeUserText(option.text, context));
+    // 角色卡也換成這一級的值（和跑團同一個替換：{星芒骰} → 1d6）；沒有值的名稱寫「—」。
+    appendClassText(body, substituteUserText(option.text, getUserTextValues(context), context));
     libraryOptionExtraLines(library, option, context).forEach(([label, text]) => {
       const line = element("p", "user-grant-line option-library-card__line");
       line.append(element("strong", "", `${label}：`), document.createTextNode(text));
@@ -11793,11 +11801,18 @@
       parts.forEach(part => { part.hidden = true; });
       name.type = "button";
       name.setAttribute("aria-expanded", "false");
-      name.addEventListener("click", () => {
+      const caret = element("span", "option-library-card__caret", "▸");
+      caret.setAttribute("aria-hidden", "true");
+      name.appendChild(caret);
+      const toggle = () => {
         const open = body.hidden;
         parts.forEach(part => { part.hidden = !open; });
         name.setAttribute("aria-expanded", String(open));
-      });
+        caret.textContent = open ? "▾" : "▸";
+      };
+      name.addEventListener("click", toggle);
+      // 整列可以點（勾選框除外）。
+      head.addEventListener("click", event => { if (!event.target.closest("input, button, label")) toggle(); });
     }
     return article;
   }
@@ -11828,7 +11843,18 @@
       input.dataset.stateTransient = "true";
       input.autocomplete = "off";
       input.readOnly = share;
-      input.addEventListener("change", () => setLibraryPickValue(entry.pickId, "note", input.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim().slice(0, OPTION_LIBRARY_LIMITS.note)));
+      const noteValue = () => input.value.replace(TEXT_CONTROL_CHARS_GLOBAL, "").trim().slice(0, OPTION_LIBRARY_LIMITS.note);
+      // 打字時就存（照全站文字欄位）：只改值與排定自動存檔，不重畫（焦點不跳）；離開欄位時再重畫摘要、跑團與 PDF。
+      input.addEventListener("input", () => {
+        if (globalScope.SHARE_MODE === true) return;
+        const picks = { ...(subclassPicks[entry.pickId] || {}) };
+        if (noteValue()) picks.note = [noteValue()];
+        else delete picks.note;
+        if (Object.keys(picks).length) subclassPicks[entry.pickId] = picks;
+        else delete subclassPicks[entry.pickId];
+        globalScope.scheduleSaveAllFields?.();
+      });
+      input.addEventListener("change", () => setLibraryPickValue(entry.pickId, "note", noteValue()));
       field.append(element("span", "option-library-instance__label", option.repeatNote.label), input);
       row.appendChild(field);
     }
@@ -12100,7 +12126,10 @@
     fields.intro = textInput("user-ol-intro", draft.intro || "", OPTION_LIBRARY_LIMITS.intro, { multiline: true });
     const introField = labeled("介紹（選填）", fields.intro, counter(fields.intro, () => OPTION_LIBRARY_LIMITS.intro).output);
     introField.appendChild(element("p", "user-content-note", "可以換行。網站無法自動檢查的規則（例如「每回合限用一次」），請寫在這裡。"));
-    content.append(nameField, shortField, introField);
+    // 名稱與簡稱同一列（名稱撐滿、簡稱窄欄）。
+    const nameRow = element("div", "option-library-form__name-row");
+    nameRow.append(nameField, shortField);
+    content.append(nameRow, introField);
 
     // ── 掛在哪裡 ──
     const attachBox = element("fieldset", "user-content-box user-content-compact option-library-form__attach");
@@ -12241,7 +12270,7 @@
       entry.label.placeholder = "欄名，例如 星芒骰";
       entry.labelCounter = counter(entry.label, () => SUBCLASS_LIMITS.tableLabel);
       entry.kindText = element("span", "user-content-note option-library-columns__kind");
-      entry.remove = element("button", "user-content-item__remove", "刪除這欄");
+      entry.remove = element("button", "user-content-delete option-library-columns__remove", "刪除這欄");
       entry.remove.type = "button";
       entry.wrap = element("div", "option-library-columns__item");
       const field = labeled("欄名", entry.label, entry.labelCounter.output);
@@ -12328,7 +12357,10 @@
         const cells = tableRows.map(row => tableCellFromInput(row.cells.get(column.n)?.value || "")).filter(raw => raw !== "");
         const parsed = cells.map(raw => raw === null ? null : parseTableCell(raw));
         const kind = parsed.length && parsed.every(Boolean) ? tableColumnKind(parsed) : null;
-        column.kindText.textContent = `種類：${kind === "number" ? "數字" : kind === "die" ? "骰子（d8）" : kind === "dice" ? "多顆骰（2d6）" : "依填的值判斷（數字、d8 或 2d6）"}`;
+        const mixed = parsed.length > 1 && parsed.every(Boolean) && !kind;
+        column.kindText.textContent = mixed ? "這一欄同時有數字和骰子，請統一格式。"
+          : `種類：${kind === "number" ? "數字" : kind === "die" ? "骰子" : kind === "dice" ? "多顆骰" : "數字、骰子或多顆骰"}（依填寫的值自動判斷）`;
+        column.kindText.classList.toggle("option-library-columns__kind--error", mixed);
         const label = column.label.value.trim();
         column.hint.textContent = label ? `在說明或骰式中輸入 {${label}}，會自動換成這一欄的值。` : "在說明或骰式中輸入 {欄名}，會自動換成這一欄的值。";
       });
@@ -12430,12 +12462,13 @@
       spendWrap.appendChild(item.row);
     });
     attachFieldMessage(spendChoices.library.input);
-    const spendLine = compactLine("「使用」扣哪個資源", spendWrap, fieldMessages.get(spendChoices.library.input));
+    const spendTitle = element("p", "option-library-form__subtitle", "「使用」扣哪個資源");
+    const spendMessage = fieldMessages.get(spendChoices.library.input);
     const spendNote = element("p", "user-content-note", "每個選項要扣幾點，請在各選項的「使用」中設定。");
     const panelsTitle = element("p", "option-library-form__subtitle", "跑團");
     const panelsNote = element("p", "user-content-note");
     const alsoSpells = choice("checkbox", { id: "user-ol-panels-spells", checked: Boolean(draft.panels?.includes("spells")), text: "也放在法術頁（像超魔法區）" });
-    useBox.append(spendLine.line, spendNote, panelsTitle, panelsNote, alsoSpells.row);
+    useBox.append(spendTitle, spendWrap, ...(spendMessage ? [spendMessage] : []), spendNote, panelsTitle, panelsNote, alsoSpells.row);
     content.appendChild(useBox);
     const spendValue = () => Object.entries(spendChoices).find(([, item]) => item.input.checked)?.[0] || "none";
     function syncSpend() {
@@ -12947,7 +12980,7 @@
           });
           if (!values.length) flag("這一欄至少要填一格，或刪除這一欄。", column.label, false, "等級表的欄");
           const kind = values.length ? tableColumnKind(values.map(entry => parseTableCell(entry.value))) : null;
-          if (values.length && !kind) flag("同一欄不能混用數字和骰子。", column.label, false, "等級表的欄");
+          if (values.length && !kind) flag("這一欄同時有數字和骰子，請統一格式。", column.label, false, "等級表的欄");
           return { ...column.extras, n: column.n, label, kind: kind || "number", values };
         });
         if (table.length) library.table = table;

@@ -5747,3 +5747,178 @@ html.app-dialog-open {
   font-weight: 800;
 }
 .option-library__options > .feature-choice-card + .feature-choice-card { margin-top: 0; }
+
+/* 選項庫：實作審查後的修正（UI 顧問 M2、M4、#6～#18） */
+/* M4：超過數量時「已選 4／3」與清單底下那句用警示色 */
+.option-library__count--over {
+  color: var(--warning);
+  font-weight: 800;
+}
+.option-library__warning {
+  margin: 0.25rem 0 0;
+  color: var(--warning);
+  font-weight: 600;
+}
+/* #6：卡片直接排在收合框裡（不再多一層框） */
+.option-library__disclosure > .option-library__options {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+/* #7：每一次一列一行，列與列之間一條虛線，不加底色框 */
+.option-library-instance {
+  flex-wrap: nowrap;
+  padding: 0.35rem 0;
+  border: 0;
+  border-bottom: 1px dashed var(--border);
+  border-radius: 0;
+  background: none;
+}
+.option-library-instance:last-child {
+  border-bottom: 0;
+}
+.option-library-instance__check {
+  flex: 0 0 auto;
+}
+.option-library-instance__note,
+.option-library-instance__pick {
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+}
+.option-library-instance__note input {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.option-library-instance:has(.option-library-instance__pick) {
+  flex-wrap: wrap;
+}
+/* #8：選項庫的頁籤不顯示「網站版｜SRD 版」 */
+.option-library-panel .class-version-switch {
+  display: none;
+}
+/* #9：掛子職的庫的標題（庫名＋灰字子職） */
+.option-library__title--owner {
+  margin-bottom: 0.6rem;
+  font-size: var(--fs-lg);
+}
+.option-library__owner {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+/* #10：專長方框的列可以點展開 */
+.option-library--compact .option-library-card__heading {
+  gap: 0.5rem;
+  cursor: pointer;
+}
+.option-library-card__caret {
+  margin-left: 0.3rem;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+/* #11、#12：跑團卡片的「使用」和消耗同一行靠右；說明和標題對齊 */
+.tabletop-option-library__card .tabletop-action-resource-control {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.tabletop-option-library__card .tabletop-action-resource-use {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 6rem;
+}
+.tabletop-option-library__card .tabletop-metamagic-option__text {
+  margin-left: 0;
+  padding-left: 0;
+}
+/* M3：跑團的資源列：淡底框、一格一個勾選框＋剩 N／M */
+.tabletop-option-library__resource {
+  align-items: center;
+  margin: 0 0 0.6rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+.tabletop-option-library__boxes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.tabletop-option-library__boxes input {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--action-fill, var(--accent));
+}
+.tabletop-option-library__remaining {
+  margin-left: auto;
+}
+/* #14：編輯視窗的單選鈕同勾選框的顏色 */
+.option-library-form input[type="radio"] {
+  accent-color: var(--action-fill, var(--accent));
+}
+/* #15：名稱與簡稱同一列 */
+.option-library-form__name-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem;
+  gap: 0 0.75rem;
+  align-items: start;
+}
+.option-library-form__name-row .option-library-form__short {
+  max-width: none;
+}
+@media (max-width: 520px) {
+  .option-library-form__name-row {
+    grid-template-columns: minmax(0, 1fr) 6.5rem;
+  }
+}
+/* ①：同一欄混了數字和骰子 */
+.option-library-columns__kind--error {
+  color: var(--danger);
+  font-weight: 600;
+}
+.option-library-columns__remove {
+  justify-self: start;
+}
+/* #17：「每一次記一句」的標籤輸入框窄欄 */
+.option-library-option__repeat-details .user-content-field input {
+  width: 12rem;
+  max-width: 100%;
+}
+/* #18：總覽的自創選項庫列：中欄加寬，第三欄照內容寬 */
+.user-library-item.option-library-row {
+  grid-template-columns: minmax(6em, 1fr) minmax(0, 2fr) auto auto;
+}
+/* M2：手機寬度的等級表：等級 5.5rem、數量 4rem、自訂欄 4.5rem、✕ 2.5rem；欄多時框內左右滑、等級欄固定 */
+@media (max-width: 640px) {
+  .option-library-table th,
+  .option-library-table td {
+    padding: 0.2rem 0.15rem;
+  }
+  .option-library-table td:first-child select,
+  .option-library-table th:first-child {
+    width: 5.5rem;
+  }
+  .option-library-table input.option-library-table__picks {
+    width: 4rem;
+  }
+  .option-library-table input.option-library-table__cell {
+    width: 4.5rem;
+  }
+  .option-library-table .option-library-table__remove {
+    width: 2.5rem;
+    min-width: 2.5rem;
+  }
+  .option-library-table-wrap {
+    margin-inline: -0.25rem;
+  }
+}
+@media (max-width: 640px) {
+  .user-library-item.option-library-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

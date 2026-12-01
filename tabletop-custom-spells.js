@@ -467,7 +467,7 @@
         syncDescriptionCount();
         const storedLength = String(values.description || "").length;
         if (storedLength > editLimit) {
-          const over = element("div", "user-library-banner option-library-over");
+          const over = element("div", "user-library-banner option-library-over tabletop-custom-spell-wide");
           over.setAttribute("role", "status");
           over.append(element("strong", "", "說明超過字數上限"),
             element("span", "", `這個法術的說明有 ${formatCount(storedLength)} 字，目前上限為 ${formatCount(editLimit)} 字。法術可以照常使用；若要儲存修改，請先刪減 ${formatCount(storedLength - editLimit)} 字。`));
@@ -556,7 +556,7 @@
           if (!next[key]) return fail(key, `請輸入${label}。`);
         }
         if (/[\u0000-\u001f\u007f]/u.test(next.nameZh)) return fail("nameZh", "法術名稱不能有特殊字元。");
-        if (next.description.length > editLimit) return fail("description", `說明超過 ${formatCount(editLimit)} 字，請刪減 ${formatCount(next.description.length - editLimit)} 字後再儲存。`);
+        if (next.description.length > editLimit) return fail("description", `說明：已超過 ${formatCount(next.description.length - editLimit)} 字，請刪減後再儲存。`);
         next.level = Number(next.level);
         next.rangeFeet = Number(next.rangeFeet);
         if (!Number.isInteger(next.rangeFeet) || next.rangeFeet < 1 || next.rangeFeet > 9999) {

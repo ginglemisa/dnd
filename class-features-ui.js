@@ -1120,16 +1120,20 @@ function syncOptionLibraryTabs() {
       panel.dataset.optionLibraryPanel = entry.id;
       panel.hidden = true;
       panel.inert = true;
-      const title = document.createElement("h3");
-      title.className = "character-feature-title";
-      title.dataset.featureTitle = "class";
-      title.hidden = true;
+      // 掛職業的庫有職業標題列（不顯示「網站版｜SRD 版」，見 css）；掛子職的庫改用庫名＋子職的標題（renderOptionLibraryBlock 的 ownerTitle）。
+      if (entry.kind === "class") {
+        const title = document.createElement("h3");
+        title.className = "character-feature-title";
+        title.dataset.featureTitle = "class";
+        title.hidden = true;
+        panel.appendChild(title);
+      }
       const body = document.createElement("div");
       body.className = "option-library-panel__body";
-      panel.append(title, body);
+      panel.appendChild(body);
       container.insertBefore(panel, before && before.parentElement === container ? before : null);
     }
-    window.UserContent?.renderOptionLibraryBlock?.(panel.querySelector(".option-library-panel__body"), entry.id);
+    window.UserContent?.renderOptionLibraryBlock?.(panel.querySelector(".option-library-panel__body"), entry.id, { ownerTitle: entry.kind === "subclass" });
   });
 }
 

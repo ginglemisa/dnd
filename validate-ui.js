@@ -10803,7 +10803,7 @@ async function verifyOptionLibraries(browser, url) {
       UserContent.replaceLibrary({ version: 1, feats: [], optionLibraries: [library] });
       UserContent.addLibraryPick("user-ol-call0004", 1);
       UserContent.addLibraryPick("user-ol-call0004", 1);
-      return { names: Array.from(document.querySelectorAll("#feats-area .option-library .option-library-card__toggle"), node => node.textContent),
+      return { names: Array.from(document.querySelectorAll("#feats-area .option-library .option-library-card__toggle"), node => node.firstChild.textContent),
         times: Array.from(document.querySelectorAll("#feats-area .option-library .option-library-card__times"), node => node.textContent),
         count: document.querySelector("#feats-area .option-library .option-library__count")?.textContent || "", lines: UserContent.getActiveOptionLibraryLines() };
     }, optionLibrarySample()[3]);
@@ -10891,6 +10891,10 @@ async function verifyOptionLibraryEditor(browser, url) {
     "the editor saves the library");
     assert.equal(await page.evaluate(() => Boolean(document.querySelector('.app-dialog[data-variant="user-library-overview"] img')) || Boolean(window.__optionLibraryXss)), false,
       "the overview shows the library name as text");
+    // 從頭用畫面建好的庫：總覽列出、角色卡（契術師）多一個「夜鴉」頁籤。
+    assert.deepEqual(await page.evaluate(id => [Boolean(document.querySelector(`.app-dialog[data-variant="user-library-overview"] [data-option-library-id="${id}"]`)),
+      UserContent.getCharacterOptionLibraryTabs().map(tab => tab.shortName), Boolean(document.querySelector('.character-features-tabs [data-feature-tab="lib-' + id + '"]'))], created.id),
+    [true, ["夜鴉"], true], "a library made in the editor shows in the overview and as a tab on the sheet");
     // 刪除：先確認（目前角色勾了幾個），確認後清掉勾選。
     await page.evaluate(id => { UserContent.addLibraryPick(id, 1); UserContent.addLibraryPick(id, 1); }, created.id);
     await overview.locator(`[data-option-library-id="${created.id}"] .user-library-item__edit`).click();
@@ -10977,12 +10981,90 @@ async function verifyOptionLibraryEditor(browser, url) {
     ["說明超過字數上限這個法術的說明有 4,213 字，目前上限為 3,000 字。法術可以照常使用；若要儲存修改，請先刪減 1,213 字。", 4213, "已超過 1,213 字，請刪減後再儲存。"],
     "the spell editor shows the old long description and explains the limit");
     await spellEditor.locator(".app-dialog__button--primary").click();
-    assert.equal(await spellEditor.locator("#tabletop-custom-spell-error").textContent(), "說明超過 3,000 字，請刪減 1,213 字後再儲存。");
+    assert.equal(await spellEditor.locator("#tabletop-custom-spell-error").textContent(), "說明：已超過 1,213 字，請刪減後再儲存。");
     await spellEditor.locator("#tabletop-custom-spell-description").fill("星".repeat(3000));
     await spellEditor.locator(".app-dialog__button--primary").click();
     await spellEditor.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => UserContent.getSpells()[0].description.length), 3000, "a shortened description saves");
     console.log("Option library editor: create, tab clash, delete with picks; old long custom invocation and custom spell (local move, JSON) stay readable and must be shortened to save.");
+  } finally {
+    await page.close();
+  }
+}
+
+// 選項庫的實際效果與流程：給予與給予法術真的生效、角色卡的說明換成這一級的值；用真實的刪除流程刪掉掛的自訂子職與種族
+// （庫保留、不出現、勾選照留、總覽標「掛的位置找不到」）；角色從一個自訂種族換成另一個。
+async function verifyOptionLibraryFlows(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    const star = optionLibrarySample()[0];
+    star.options[0] = { ...star.options[0], spellSeq: 1, spells: [{ n: 1, spell: "light", use: "atWill" }] };
+    await page.evaluate(library => {
+      applyCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: { version: 1, feats: [], optionLibraries: [library] } });
+      UserContent.addLibraryPick("user-ol-star0001", 1);
+      UserContent.addLibraryPick("user-ol-star0001", 2);
+    }, star);
+    const effects = await page.evaluate(() => {
+      openCharacterFeatures("lib-user-ol-star0001");
+      const card = document.querySelector('[data-option-library-panel="user-ol-star0001"] [data-library-option="user-ol-star0001-o1"] .option-library-card__body p');
+      const result = { resistances: JSON.stringify(getActiveEffectSummary()?.resistances || []).includes("radiant"),
+        spell: getCurrentSpellSourceEntries().filter(entry => entry.spellId === "light").map(entry => entry.sourceLabel), text: card?.textContent || "" };
+      document.querySelector("#character-features-modal .app-dialog__close")?.click();
+      return result;
+    });
+    assert.deepEqual([effects.resistances, effects.spell, effects.text.includes("1d6"), effects.text.includes("星芒骰")], [true, ["來源：灼熱烙印（星契印記）"], true, false],
+      "a picked option's grant and granted spell take effect, and the sheet shows the level value");
+
+    // 掛的自訂子職、種族用真實流程刪掉。
+    const subclass = userSubclassContent().subclasses[0];
+    const libraries = [{ ...optionLibrarySample()[1], attach: { kind: "subclass", id: subclass.id } }, { ...optionLibrarySample()[2], attach: { kind: "race", id: USER_RACE.id } }];
+    await page.evaluate(([subclass, race, libraries]) => {
+      applyCharacterWithLibrary({ class: "fighter", level: "3", subclass: subclass.id, race: race.id, background: "soldier", str: "16",
+        __userContent: { version: 1, feats: [], subclasses: [subclass], races: [race], optionLibraries: libraries } });
+      UserContent.addLibraryPick("user-ol-mark0002", 1);
+      UserContent.addLibraryPick("user-ol-crow0003", 1);
+    }, [subclass, USER_RACE, libraries]);
+    assert.deepEqual(await page.evaluate(() => [UserContent.getCharacterOptionLibraryTabs().map(tab => tab.id), Boolean(document.querySelector('#raceFeatures [data-option-library="user-ol-crow0003"]'))]),
+      [["user-ol-mark0002"], true], "the subclass and race libraries are on the sheet before the deletes");
+    const remove = async (open, deleteLabel, confirmLabel) => {
+      await page.evaluate(open);
+      const editor = page.locator(".app-dialog[aria-hidden=\"false\"]").last();
+      await editor.getByRole("button", { name: deleteLabel, exact: true }).click();
+      await page.locator(".app-dialog[aria-hidden=\"false\"]").last().getByRole("button", { name: confirmLabel, exact: true }).click();
+      await page.waitForFunction(() => !document.querySelector('.app-dialog[data-variant="user-subclass-editor"], .app-dialog[data-variant="user-race-editor"]'));
+    };
+    await remove(`void UserContent.openSubclassEditor("${subclass.id}")`, "刪除這個子職", "刪除子職");
+    await remove(`void UserContent.openRaceEditor("${USER_RACE.id}")`, "刪除這個種族", "刪除種族");
+    const after = await page.evaluate(() => {
+      void UserContent.openLibraryOverview();
+      return new Promise(resolve => requestAnimationFrame(() => {
+        const rows = ["user-ol-mark0002", "user-ol-crow0003"].map(id => document.querySelector(`[data-option-library-id="${id}"] .option-library-row__warn`)?.textContent || "");
+        document.querySelector('.app-dialog[data-variant="user-library-overview"] .app-dialog__close')?.click();
+        resolve({ rows, tabs: UserContent.getCharacterOptionLibraryTabs().length, race: Boolean(document.querySelector('#raceFeatures [data-option-library]')),
+          libraries: UserContent.getOptionLibraries().length, picks: collectStateObject().__userClassOptions?.libraries });
+      }));
+    });
+    assert.deepEqual(after, { rows: ["掛的位置找不到", "掛的位置找不到"], tabs: 0, race: false, libraries: 2,
+      picks: { "user-ol-mark0002": ["user-ol-mark0002-o1"], "user-ol-crow0003": ["user-ol-crow0003-o1"] } },
+    "deleting the subclass and the race keeps the libraries (marked in the overview) and the picks, but nothing shows on the sheet");
+
+    // 角色從一個自訂種族換成另一個：掛在前一個種族的庫不出現、勾選照留，換回來就恢復。
+    const otherRace = { ...USER_RACE, id: "user-race-otherrac", name: "狐人" };
+    await page.evaluate(([race, other, library]) => {
+      applyCharacterWithLibrary({ class: "fighter", level: "3", race: race.id, background: "soldier", str: "16",
+        __userContent: { version: 1, feats: [], races: [race, other], optionLibraries: [library] } });
+      UserContent.addLibraryPick("user-ol-crow0003", 2);
+    }, [USER_RACE, otherRace, libraries[1]]);
+    const switchRace = id => page.evaluate(id => { const select = document.getElementById("race"); select.value = id; select.dispatchEvent(new Event("change", { bubbles: true })); }, id);
+    const raceState = () => page.evaluate(() => [Boolean(document.querySelector('#raceFeatures [data-option-library="user-ol-crow0003"]')),
+      collectStateObject().__userClassOptions?.libraries?.["user-ol-crow0003"] || [], UserContent.getActiveOptionLibraryLines().length]);
+    await switchRace(otherRace.id);
+    assert.deepEqual(await raceState(), [false, ["user-ol-crow0003-o2"], 0], "another custom race hides the library and keeps the pick");
+    await switchRace(USER_RACE.id);
+    assert.deepEqual(await raceState(), [true, ["user-ol-crow0003-o2"], 1], "switching back brings the library back");
+    console.log("Option library flows: grants and granted spells take effect, level values on the sheet, real subclass/race deletes, custom race switch passed.");
   } finally {
     await page.close();
   }
@@ -15244,7 +15326,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
