@@ -12029,6 +12029,7 @@ async function verifyPrelaunchSaves(browser, url) {
   });
   try {
     // F1：金錢紀錄（復原用的快照）超過單一文字的 256 K 字防線：自動存檔照存，匯出的檔案匯得回來。
+    // 快照現在最多 10 份；這裡用舊存檔可能有的 20 份（讀檔不裁）。
     await seed(undefined, "Money");
     const history = JSON.stringify(Array.from({ length: 20 }, () => ({ balance: { cp: 0, sp: 0, gp: 10, pp: 0 },
       logs: Array.from({ length: 100 }, (_, index) => ({ type: "expense", note: `購買長劍、皮甲、背包、繩索、火把與口糧${index}`.padEnd(40, "物"), amountCopper: 100, balanceAfterCopper: 1000,
@@ -12048,6 +12049,17 @@ async function verifyPrelaunchSaves(browser, url) {
     assert.deepEqual([money.saved, money.autosave, typeof money.text, money.unimportable], [true, true, "string", undefined], "a long money history saves and exports");
     await importDirectly(money.text, "MoneyExport");
     assert.equal(await page.locator("#money-history-data").inputValue(), history, "the exported file with the long money history imports back");
+    // 復原快照最多 10 份（使用者 12-01 選 A）：舊存檔的 20 份讀進來照留，下次記交易時裁到 10 份；復原照常。
+    const trimmed = await page.evaluate(async () => {
+      const gold = () => Number(document.getElementById("money-balance-gp").value);
+      const before = gold();
+      await MoneyTracker.receiveGold(5, "測試收入");
+      const afterIncome = [gold(), JSON.parse(document.getElementById("money-history-data").value).length];
+      document.getElementById("money-undo-btn").click();
+      return { before, afterIncome, afterUndo: [gold(), JSON.parse(document.getElementById("money-history-data").value).length] };
+    });
+    assert.deepEqual(trimmed, { before: trimmed.before, afterIncome: [trimmed.before + 5, 10], afterUndo: [trimmed.before, 9] },
+      "the next transaction trims the undo snapshots to 10 and undo still works");
 
     // 匯不回來的資料不匯出（其他文字超過單一文字的防線）；自動存檔的提示只跳一次，存成功後再失敗才再跳。
     await watchToasts();

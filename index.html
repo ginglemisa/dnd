@@ -7292,7 +7292,7 @@ function isValidCreatedSpellSlots(value) {
     && Number.isInteger(entry.used) && entry.used >= 0 && entry.used <= entry.count);
 }
 
-// 不受單一文字 256 K 字防線限制、只算進總量的欄位：金錢紀錄（「復原上一筆」最多 20 份快照、每份帶最多 100 筆交易，
+// 不受單一文字 256 K 字防線限制、只算進總量的欄位：金錢紀錄（「復原上一筆」最多 10 份快照（舊存檔可能有 20 份）、每份帶最多 100 筆交易，
 // 購買的交易名稱列出所有品項，長期使用會超過單一文字的防線；21.36 F1）。
 const LONG_TEXT_STATE_KEYS = new Set(["money-log-data", "money-history-data"]);
 
@@ -9146,10 +9146,12 @@ function setupMoneyTracker() {
     logDataInput.dispatchEvent(new Event("change"));
     renderLogList();
   };
+  // 「復原上一筆」的快照最多 10 份（2026-12-01 使用者決定，規劃 21.36；之前 20 份）。舊存檔多的照舊讀進來，下次記交易時才裁到 10 份。
+  const maxHistoryEntries = 10;
   const pushHistory = () => {
     const history = parseJsonArray(historyDataInput.value);
     history.unshift({ balance: readBalances(), logs: parseJsonArray(logDataInput.value) });
-    historyDataInput.value = JSON.stringify(history.slice(0, 20));
+    historyDataInput.value = JSON.stringify(history.slice(0, maxHistoryEntries));
     historyDataInput.dispatchEvent(new Event("change"));
   };
   const deductCoinsWithChange = (balances, requestedParts, amountCopper) => {
