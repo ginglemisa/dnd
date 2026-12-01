@@ -4691,7 +4691,7 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     await page.evaluate(id => { TabletopCustomSpells.openEditor(id); }, spellId);
     const spellEditor = page.locator('.app-dialog[data-variant="action-editor"]');
     await spellEditor.waitFor();
-    assert.match(await spellEditor.locator(".app-dialog__body > p").first().textContent(), /敘述可以寫 \{感知\}、\{法術DC\}/u);
+    assert.match(await spellEditor.locator(".app-dialog__body > p").first().textContent(), /敘述裡可以寫 \{感知\}、\{法術DC\}/u);
     await spellEditor.getByRole("button", { name: "敘述可以用的名稱" }).click();
     assert.deepEqual(await tipsOf(spellEditor), expectedTips, "the spell editor (i) lists the description names");
     assert.deepEqual(await spellEditor.locator(".user-name-tips:not([hidden]) .user-name-chip").evaluateAll(chips => chips.slice(0, 6).map(chip => chip.lastChild.textContent)),
@@ -4960,7 +4960,7 @@ async function verifyCustomSpellUi(browser, url) {
     await page.evaluate(() => { const current = UserContent.getSpells()[0]; UserContent.saveSpell({ ...current, description: `${current.description}
 另一個分頁加的` }, current.spellId); });
     await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
-    const conflict = page.locator(".app-dialog", { hasText: "這筆內容已在其他分頁改變" }).last();
+    const conflict = page.locator(".app-dialog", { hasText: "這個法術已在其他分頁修改過，要怎麼處理？" }).last();
     await conflict.getByRole("button", { name: "放棄我的修改", exact: true }).click();
     await overview.waitFor();
     assert.deepEqual(await page.evaluate(() => [UserContent.getSpells()[0].nameZh, UserContent.getSpells()[0].description.endsWith("另一個分頁加的")]), ["自創霜火改名", true],
@@ -4992,11 +4992,11 @@ async function verifyCustomSpellUi(browser, url) {
     await openOverview();
     await spellGroup.getByRole("button", { name: "編輯自創霜火改名", exact: true }).click();
     await editor.getByRole("button", { name: "刪除這個法術", exact: true }).click();
-    const deleteDialog = page.getByRole("dialog", { name: "刪除自創法術「自創霜火改名」", exact: true });
+    const deleteDialog = page.getByRole("dialog", { name: "刪除自創法術「自創霜火改名」？", exact: true });
     assert.match(await deleteDialog.innerText(), /這個角色用在：[\s\S]*準備法術的清單/);
     await deleteDialog.getByRole("button", { name: "取消", exact: true }).click();
     await editor.getByRole("button", { name: "刪除這個法術", exact: true }).click();
-    await deleteDialog.getByRole("button", { name: "刪除法術", exact: true }).click();
+    await deleteDialog.getByRole("button", { name: "刪除", exact: true }).click();
     await overview.waitFor();
     assert.equal(await page.evaluate(() => UserContent.getSpells().length), 0);
     assert.equal(await page.evaluate(id => SpellManagement.getPlayerEntries().some(entry => entry.spellId === id), spell.spellId), false, "deleting clears the current character's selection");

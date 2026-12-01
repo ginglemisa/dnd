@@ -1101,7 +1101,7 @@
     const content = globalScope.UserContent;
     if (globalScope.SHARE_MODE === true || typeof content?.openItemEditor !== "function" || content.getStatus?.().readable !== true) return null;
     const line = el("p", "inventory-user-item-shortcut");
-    const link = button("inventory-user-item-shortcut__link", "要讓它有魔法效果？到「自創房規資料庫」做");
+    const link = button("inventory-user-item-shortcut__link", "想讓它有魔法效果？請到「自創房規資料庫」建立自創物品");
     link.appendChild(el("span", "inventory-user-item-shortcut__arrow", " ›"));
     link.addEventListener("click", onOpen);
     line.appendChild(link);
@@ -1175,8 +1175,8 @@
             : Boolean(item && !item.generic && globalScope.renderEquipmentDetailInto?.(body, entry.itemId));
         if (entry.magic && !hasDetail && api().isUserItem?.(entry)) {
           // 內容庫的自訂物品找不到作品（刪了、別台裝置；規劃 22.6 第 5 點）：保留這一筆，效果不算。
-          body.append(el("p", "inventory-item-note", "這台裝置的資料庫裡找不到這件物品。物品欄保留這一筆，效果暫不計算。"),
-            el("p", "inventory-item-note", "找回方法：在「自創房規資料庫」用「從 JSON 檔加入」加入當初的備份，再重新整理頁面。"));
+          body.append(el("p", "inventory-item-note", "這台裝置的資料庫裡找不到這件自創物品。物品欄會保留這一筆，但在找回之前效果不會計算。"),
+            el("p", "inventory-item-note", "如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。"));
         } else if (entry.magic && !hasDetail) body.appendChild(el("p", "inventory-item-note", "網站找不到這件魔法物品的資料，可能來自較新的版本或內容已移除；這一筆會保留在物品欄。"));
         // 卷軸記載的自創法術已經不在自訂內容裡：說明放在最上面（下面照舊是卷軸的通用說明）。
         const missingScrollSpell = api().getMissingScrollSpellLabel?.(entry);
