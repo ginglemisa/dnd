@@ -7292,6 +7292,10 @@ function isValidCreatedSpellSlots(value) {
     && Number.isInteger(entry.used) && entry.used >= 0 && entry.used <= entry.count);
 }
 
+// 不受單一文字 256 K 字防線限制、只算進總量的欄位：金錢紀錄（「復原上一筆」最多 20 份快照、每份帶最多 100 筆交易，
+// 購買的交易名稱列出所有品項，長期使用會超過單一文字的防線；21.36 F1）。
+const LONG_TEXT_STATE_KEYS = new Set(["money-log-data", "money-history-data"]);
+
 function validateCharacterState(data) {
   if (!data || typeof data !== "object" || Array.isArray(data) || data.kind === "twd20-adventure-journal") {
     throw new TypeError("角色資料格式不正確");
@@ -7315,6 +7319,11 @@ function validateCharacterState(data) {
         if (depth === 0 && key === "__tabletopAvatar") {
           // The avatar is the only string allowed past the per-text ceiling, and only as an image data URL.
           if (!isValidTabletopAvatar(child)) throw new TypeError("角色圖片格式不正確或過大");
+          textLength += child.length;
+          if (textLength > CHARACTER_DATA_LIMITS.bytes) throw new RangeError("角色資料過大");
+          continue;
+        }
+        if (depth === 0 && LONG_TEXT_STATE_KEYS.has(key) && typeof child === "string") {
           textLength += child.length;
           if (textLength > CHARACTER_DATA_LIMITS.bytes) throw new RangeError("角色資料過大");
           continue;
@@ -8315,7 +8324,9 @@ async function copyShareUrl() {
       await showShareLinkDialog(shareUrl, { renderQr: shareUrl === permanentUrl ? null : renderShareLinkQr });
     }
   } catch (error) {
-    window.AppDialog.notify("分享網址產生失敗，請稍後再試。", { tone: "error" });
+    // RangeError：角色資料超過大小限制（encodeStateToHash 的檢查），重試也一樣。
+    window.AppDialog.notify(error instanceof RangeError ? "角色資料太大，無法產生分享網址，重試也不會成功。請先刪減過長的文字。"
+      : "分享網址產生失敗，請稍後再試。", { tone: "error" });
   } finally {
     shareDialogPending = false;
   }
@@ -8420,6 +8431,12 @@ function collectJsonExportText() {
     avatarOmitted = true;
   }
   if (!fits(text)) return { text: null, avatarOmitted, libraryOmitted, tooLarge: { sizes: window.UserContent?.librarySizes(library) || [] } };
+  // 匯出的檔案一定要匯得回來（21.36 F1）：跑一次匯入的檢查，不通過就不匯出。
+  try {
+    validateCharacterState(JSON.parse(text));
+  } catch (_error) {
+    return { text: null, avatarOmitted, libraryOmitted, unimportable: true };
+  }
   return { text, avatarOmitted, libraryOmitted };
 }
 
@@ -8453,9 +8470,17 @@ function restoreImportedTabletopSettings(data) {
 
 // 回傳是否已開始下載（太大而沒有匯出時回傳 false）。
 function downloadStateAsJson() {
-  const { text, avatarOmitted, libraryOmitted, tooLarge } = collectJsonExportText();
+  const { text, avatarOmitted, libraryOmitted, tooLarge, unimportable } = collectJsonExportText();
   if (tooLarge) {
     void showJsonExportTooLarge(tooLarge, avatarOmitted);
+    return false;
+  }
+  if (unimportable) {
+    void window.AppDialog.showMessage({
+      title: "無法匯出 JSON",
+      message: "角色資料有一部分太長或格式不對，匯出的檔案會匯不回來，所以這次沒有匯出。\n\n請先刪減過長的文字（例如筆記或說明），再匯出一次。",
+      confirmLabel: "知道了"
+    });
     return false;
   }
   const blob = new Blob([text], { type: "application/json" });
@@ -8476,11 +8501,18 @@ function downloadStateAsJson() {
   return true;
 }
 
+// 瀏覽器的儲存空間滿了（各家瀏覽器的名稱與代碼不同）。
+function isStorageQuotaError(error) {
+  return error?.name === "QuotaExceededError" || error?.name === "NS_ERROR_DOM_QUOTA_REACHED" || error?.code === 22 || error?.code === 1014;
+}
+
 function showJsonImportFailure(e) {
   return window.AppDialog.showMessage({
     title: "JSON 匯入失敗",
     message: e?.newerCharacterState ? `${NEWER_CHARACTER_STATE_HINT}原角色尚未清除。`
       : e?.userLibraryUnreadable ? `${window.UserContent?.getStatus().message || ""}重新整理之前不能匯入 JSON。原角色尚未清除。`
+      // 暫存要放檔案加上這台裝置原本的資料（失敗時還原用）。
+      : isStorageQuotaError(e) ? "瀏覽器的暫存空間不夠，放不下這個檔案加上這台裝置原本的資料。請先匯出目前角色的 JSON 備份，用「清除紀錄」清掉這台裝置的角色，再匯入一次。原角色尚未清除。"
       : `${e?.userContentInvalid ? "自訂子職或專長的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
     confirmLabel: "關閉"
   });
@@ -8669,6 +8701,14 @@ function getAutosaveElements(root = document) {
     .filter((el) => el.type !== "file" && el.dataset.stateTransient !== "true");
 }
 
+// 自動存檔失敗的提示一次失敗只跳一次（不是每次按鍵都跳），之後存成功就重新計算（21.36 F2）。
+let autosaveFailureNoticed = "";
+function noticeAutosaveFailure(kind, message) {
+  if (autosaveFailureNoticed === kind || jsonImportInProgress) return;
+  autosaveFailureNoticed = kind;
+  window.AppDialog.notify(message, { tone: "warning" });
+}
+
 function saveAllFields() {
   if (SHARE_MODE || autosaveRestoreBlocked || window.SpellManagement?.canPersistCurrentState?.() === false) return false;
   window.clearTimeout(saveAllFieldsDebounceTimer);
@@ -8682,11 +8722,16 @@ function saveAllFields() {
     json = JSON.stringify(data);
     assertCharacterJsonSize(json);
   } catch (_error) {
-    window.AppDialog.notify("角色資料超過安全限制，未覆寫原本存檔；請先匯出 JSON 備份並減少過多的資料。", { tone: "warning" });
+    noticeAutosaveFailure("limit", "角色資料超過安全限制，未覆寫原本存檔；請先匯出 JSON 備份並減少過多的資料。");
     return false;
   }
   const saved = window.dndStorage.setItem(AUTO_SAVE_KEY, json);
-  if (saved) autosaveDirty = false;
+  if (saved) {
+    autosaveDirty = false;
+    autosaveFailureNoticed = "";
+  } else {
+    noticeAutosaveFailure("storage", "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。");
+  }
   return saved;
 }
 

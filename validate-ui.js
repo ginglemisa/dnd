@@ -11985,6 +11985,131 @@ async function verifyPrelaunchLimits(browser, url) {
   }
 }
 
+// 上線前（規劃 21.36）的存檔問題：F1 金錢紀錄超過單一文字防線也存得了、匯出的檔案匯得回來，匯不回來的資料不匯出；F2 自動存檔失敗只提示一次；
+// F3 分享資料太大說清楚；F4 匯入暫存放不下說清楚。
+async function verifyPrelaunchSaves(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const autoKey = "dndchar_autosave_v1";
+  const stored = key => page.evaluate(key => dndStorage.getItem(key), key);
+  const upload = data => page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json",
+    buffer: Buffer.from(typeof data === "string" ? data : JSON.stringify(data)) });
+  const waitImported = marker => page.waitForFunction(marker => document.getElementById("gear-extra")?.value === marker && !autosaveRestoreBlocked && !autosaveClearing, marker);
+  const importDirectly = async (data, marker) => { await Promise.all([page.waitForEvent("load"), upload(data)]); await waitImported(marker); };
+  // 記下之後跳出來的提示（toast）；重新載入頁面後要再呼叫一次。
+  const watchToasts = () => page.evaluate(() => {
+    if (window.__toasts) {
+      window.__toasts.length = 0;
+      return;
+    }
+    window.__toasts = [];
+    new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+      // 文字在下一個畫面才填進去：先記節點，讀的時候再拿文字。
+      if (node instanceof HTMLElement && node.matches(".app-toast")) window.__toasts.push(node);
+    }))).observe(document.body, { childList: true, subtree: true });
+    window.__toastTexts = () => window.__toasts.map(node => node.querySelector(".app-toast__message")?.textContent || "");
+  });
+  const open = async () => {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await watchToasts();
+  };
+  const seed = async (library, marker = "Original") => {
+    await open();
+    await page.evaluate(([library, marker]) => {
+      sessionStorage.removeItem("dnd.pendingJsonImport.v1");
+      autosaveRestoreBlocked = false;
+      UserContent.replaceLibrary(library);
+      applyStateObject({ class: "fighter", level: "4", "gear-extra": marker });
+      saveAllFields();
+    }, [library, marker]);
+  };
+  const toasts = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return window.__toastTexts();
+  });
+  try {
+    // F1：金錢紀錄（復原用的快照）超過單一文字的 256 K 字防線：自動存檔照存，匯出的檔案匯得回來。
+    await seed(undefined, "Money");
+    const history = JSON.stringify(Array.from({ length: 20 }, () => ({ balance: { cp: 0, sp: 0, gp: 10, pp: 0 },
+      logs: Array.from({ length: 100 }, (_, index) => ({ type: "expense", note: `購買長劍、皮甲、背包、繩索、火把與口糧${index}`.padEnd(40, "物"), amountCopper: 100, balanceAfterCopper: 1000,
+        createdAt: "2026-12-01T00:00:00.000Z" })) })));
+    assert.ok(history.length > 256 * 1024, "the money history used here is over the per-text guard");
+    const money = await page.evaluate(history => {
+      const input = document.getElementById("money-history-data");
+      input.value = history;
+      input.dispatchEvent(new Event("change"));
+      document.getElementById("gear-extra").value = "MoneyExport";
+      const saved = saveAllFields();
+      const exported = collectJsonExportText();
+      document.getElementById("gear-extra").value = "Money";
+      saveAllFields();
+      return { saved, autosave: JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))["money-history-data"] === history, text: exported.text, unimportable: exported.unimportable };
+    }, history);
+    assert.deepEqual([money.saved, money.autosave, typeof money.text, money.unimportable], [true, true, "string", undefined], "a long money history saves and exports");
+    await importDirectly(money.text, "MoneyExport");
+    assert.equal(await page.locator("#money-history-data").inputValue(), history, "the exported file with the long money history imports back");
+
+    // 匯不回來的資料不匯出（其他文字超過單一文字的防線）；自動存檔的提示只跳一次，存成功後再失敗才再跳。
+    await watchToasts();
+    const longNotes = await page.evaluate(() => {
+      const notes = document.getElementById("gear-notes");
+      notes.value = "字".repeat(256 * 1024 + 1);
+      const result = [saveAllFields(), saveAllFields(), downloadStateAsJson()];
+      return result;
+    });
+    assert.deepEqual(longNotes, [false, false, false], "data the import would refuse is neither autosaved nor exported");
+    const unimportable = page.getByRole("dialog", { name: "無法匯出 JSON", exact: true });
+    assert.match(await unimportable.innerText(), /匯出的檔案會匯不回來，所以這次沒有匯出。/u);
+    await unimportable.getByRole("button", { name: "知道了", exact: true }).click();
+    assert.deepEqual((await toasts()).filter(text => text.includes("超過安全限制")).length, 1, "the over-limit autosave notice shows once");
+    // F3：同樣的資料分享：說明是資料太大、重試也不會成功。
+    await page.evaluate(() => copyShareUrl());
+    await page.waitForFunction(() => window.__toastTexts().some(text => text.includes("無法產生分享網址")));
+    assert.ok((await toasts()).includes("角色資料太大，無法產生分享網址，重試也不會成功。請先刪減過長的文字。"), "an oversized share explains itself");
+    // F2：儲存空間滿了（寫不進去）：提示一次；存成功之後再失敗才再提示。
+    const storageFull = await page.evaluate(async () => {
+      window.__toasts.length = 0;
+      document.getElementById("gear-notes").value = "";
+      const original = Storage.prototype.setItem;
+      let full = true;
+      Storage.prototype.setItem = function (key, value) {
+        if (full && this === localStorage && key === "dndchar_autosave_v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+      const results = [saveAllFields(), saveAllFields()];
+      full = false;
+      results.push(saveAllFields());
+      full = true;
+      results.push(saveAllFields());
+      Storage.prototype.setItem = original;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { results, notices: window.__toastTexts().filter(text => text.startsWith("自動存檔失敗")) };
+    });
+    assert.deepEqual(storageFull, { results: [false, false, true, false],
+      notices: ["自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。", "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。"] },
+    "a full storage is reported once per failure streak");
+
+    // F4：匯入的分頁暫存放不下：說明是暫存空間不夠，原角色不動。
+    await seed(undefined, "Stage");
+    const autosaveBeforeStage = await stored(autoKey);
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (this === sessionStorage && key === "dnd.pendingJsonImport.v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+    });
+    await upload({ class: "wizard", level: "3", "gear-extra": "Staged" });
+    const stageFailure = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
+    assert.match(await stageFailure.innerText(), /瀏覽器的暫存空間不夠，放不下這個檔案加上這台裝置原本的資料。.*「清除紀錄」.*原角色尚未清除。/su,
+      "a staging copy that does not fit says so");
+    await stageFailure.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual([await stored(autoKey), await page.locator("#gear-extra").inputValue()], [autosaveBeforeStage, "Stage"], "the character is untouched");
+  } finally {
+    await page.close();
+  }
+}
+
 // 內容庫的版本與多分頁：較新版本或驗證不過的內容庫不寫入（編輯停用、匯入擋下、匯出不帶）；其他分頁改了內容庫時重掛，
 // 編輯中的那一筆被存過或刪了時先提示、儲存時問放棄或覆蓋；清除紀錄預設留下內容庫；開發中的舊 autosave 只在內容庫是空的時併入一次。
 async function verifyUserLibraryTabs(browser, url) {
@@ -14684,7 +14809,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
