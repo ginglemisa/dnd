@@ -7198,7 +7198,8 @@
     tableTools.append(addColumn, columnLimitNote);
     const tableGrid = element("table", "user-subclass-table__grid");
     tableGrid.hidden = true;
-    tableSection.append(tableHead, element("p", "user-content-note", "像職業特性表：只在數值改變的那一級填，之後的等級會沿用（灰字）。"),
+    tableSection.append(tableHead, element("p", "user-content-note", "像職業特性表：每一欄是一個會隨等級變化的數值，只在數值改變的那一級填，之後的等級會自動沿用（灰字）。"),
+      element("p", "user-content-note", "例如野蠻人的「狂暴次數」1 級填 2、3 級填 3；吟遊詩人的「激勵骰」1 級填 d6、5 級填 d8；盜賊的「偷襲」1 級填 1d6、3 級填 2d6。"),
       tableColumnList, tableTools, tableGrid);
     content.appendChild(tableSection);
 
