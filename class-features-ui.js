@@ -917,7 +917,7 @@ function syncMetamagicSelectionLimit() {
     if (!available) input.checked = false;
   });
   if (!available) return true;
-  return enforceCheckboxSelectionLimit(inputs, getMetamagicSelectionLimit(), null, `超魔法目前最多只能勾選 ${getMetamagicSelectionLimit()} 個喔！`, false);
+  return enforceCheckboxSelectionLimit(inputs, getMetamagicSelectionLimit(), null, `目前等級的超魔法已達可選數量（${getMetamagicSelectionLimit()} 個）。如需更換，請先取消一個。`, false);
 }
 
 function syncWarlockInvocationSelectionLimit() {
@@ -978,7 +978,7 @@ function renderMetamagicOptions() {
           // 玩家點的才把自訂的算進去（讀檔、職業記憶還原時內建優先，多的自訂由 user-content.js 標「超過數量」）。
           Math.max(0, getMetamagicSelectionLimit() - (event.isTrusted ? getUserClassOptionCountedCount("metamagic") : 0)),
           el,
-          `超魔法目前最多只能勾選 ${getMetamagicSelectionLimit()} 個喔！`,
+          `目前等級的超魔法已達可選數量（${getMetamagicSelectionLimit()} 個）。如需更換，請先取消一個。`,
           event.isTrusted
         );
         if (!allowed) {
@@ -1178,7 +1178,7 @@ async function handleEldritchInvocationChange(el, event, output) {
       Array.from(output.querySelectorAll("input[data-invocation-id]")).filter(isEffectiveInvocationInput),
       Math.max(0, getWarlockInvocationSelectionLimit() - (event.isTrusted ? getUserClassOptionCountedCount("invocations") : 0)),
       el,
-      "目前等級的魔能祈喚數量已達上限。",
+      `目前等級的魔能祈喚已達可選數量（${getWarlockInvocationSelectionLimit()} 個）。如需更換，請先取消一個。`,
       event.isTrusted
     );
     if (!allowed) {

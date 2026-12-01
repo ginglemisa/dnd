@@ -66,7 +66,7 @@ function setCharacterHtml(element, html) {
 }
 
 // 找不到的自創法術（custom-spell-…，內容庫裡沒有這個作品：刪掉了、其他分頁刪了、清除紀錄只刪了內容庫）：
-// 能力自選、戲法選擇等法術選單重畫時保留原值，多一個停用的「找不到的自創法術（舊資料）」選項並選著它；不觸發 change，
+// 能力自選、戲法選擇等法術選單重畫時保留原值，多一個停用的「找不到的自創法術」選項並選著它；不觸發 change，
 // 玩家改選別的才換掉（規劃 15.5、16.2a）。回傳有沒有這樣處理（value 不是找不到的自創法術時回傳 false、不動選單）。
 const MISSING_CUSTOM_SPELL_PATTERN = /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/;
 function isMissingCustomSpellValue(value) {
@@ -76,10 +76,10 @@ function keepMissingCustomSpellOption(select, value) {
   if (!select || select.tagName !== "SELECT" || !isMissingCustomSpellValue(value)) return false;
   let option = Array.from(select.options).find(item => item.value === value);
   if (!option) {
-    option = new Option(window.SpellCatalog?.getMissingSpellLabel?.(value) || "找不到的自創法術（舊資料）", value);
+    option = new Option(window.SpellCatalog?.getMissingSpellLabel?.(value) || "找不到的自創法術", value);
     select.add(option);
   } else {
-    option.textContent = window.SpellCatalog?.getMissingSpellLabel?.(value) || "找不到的自創法術（舊資料）";
+    option.textContent = window.SpellCatalog?.getMissingSpellLabel?.(value) || "找不到的自創法術";
   }
   option.disabled = true;
   option.dataset.missingCustomSpell = "true";

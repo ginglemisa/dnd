@@ -2667,7 +2667,7 @@ async function verifyMissingCustomSpellChoices(browser, url) {
       const option = node.selectedOptions[0];
       return { value: node.value, text: option?.textContent || "", disabled: option?.disabled === true, saved: collectStateObject()[field] };
     }, FIELD);
-    const kept = { value: work.spellId, text: "找不到的自創法術（舊資料）", disabled: true, saved: work.spellId };
+    const kept = { value: work.spellId, text: "找不到的自創法術", disabled: true, saved: work.spellId };
     let changes = 0;
     await select.evaluate(node => node.addEventListener("change", () => { window.missingChoiceChanges = (window.missingChoiceChanges || 0) + 1; }));
     // 刪除（和總覽刪除一樣經 UserContent.removeSpell，選單隨法術目錄重畫）。

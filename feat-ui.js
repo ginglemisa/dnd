@@ -254,7 +254,7 @@ function getStoredAutomaticFeatMagicValues() {
 function restoreFeatSelectValue(select, value) {
   if (!select) return;
   const savedValue = value == null ? "" : String(value);
-  // 找不到的自創法術：停用的「找不到的自創法術（舊資料）」選項（sheet-utils.js）。
+  // 找不到的自創法術：停用的「找不到的自創法術」選項（sheet-utils.js）。
   if (keepMissingCustomSpellOption(select, savedValue)) return;
   if (savedValue && !Array.from(select.options).some(option => option.value === savedValue)) {
     const option = new Option(`${savedValue}（舊資料）`, savedValue);

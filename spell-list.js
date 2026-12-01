@@ -358,7 +358,7 @@ globalThis.SpellCatalog = (() => {
 
   // 找不到的法術在畫面上的名稱：自創法術（custom-spell-…，作品被刪除或不在內容庫）與其他未知編號分開說。
   function getMissingSpellLabel(spellId) {
-    return USER_SPELL_ID_PATTERN.test(String(spellId || "")) ? "找不到的自創法術（舊資料）" : `未知法術（${spellId}）`;
+    return USER_SPELL_ID_PATTERN.test(String(spellId || "")) ? "找不到的自創法術" : `未知法術（${spellId}）`;
   }
 
   function resolveSpellId(exactName) {

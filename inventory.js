@@ -460,7 +460,7 @@
   function getMissingScrollSpellLabel(entry) {
     if (entry?.itemId !== SPELL_SCROLL_ID || typeof entry.spellId !== "string" || !/^custom-spell-/.test(entry.spellId)) return "";
     const catalogApi = globalScope.SpellCatalog;
-    return catalogApi?.getSpell?.(entry.spellId) ? "" : catalogApi?.getMissingSpellLabel?.(entry.spellId) || "找不到的自創法術（舊資料）";
+    return catalogApi?.getSpell?.(entry.spellId) ? "" : catalogApi?.getMissingSpellLabel?.(entry.spellId) || "找不到的自創法術";
   }
 
   // 魔法物品的目錄名稱（裝備欄位的值；自訂物品結尾是「(自訂)」）；目錄找不到時是空字串。

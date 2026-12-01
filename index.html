@@ -143,18 +143,18 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
+  <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261201-option-library" defer></script>
   <script src="character-rules.js?v=20261201-option-library" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-menu-tweak" defer></script>
+  <script src="user-content.js?v=20261201-library-copy" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261201-option-library" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
   <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
   <script src="tabletop-actions.js?v=20261201-option-library" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261201-menu-tweak" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261201-library-copy" defer></script>
   <script src="tabletop-spells.js?v=20261129-cast-ability" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
@@ -1603,10 +1603,10 @@
 
   </div>
 
-  <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261201-menu-tweak"></script>
+  <script src="sheet-utils.js?v=20261201-library-copy"></script>
+  <script src="feat-ui.js?v=20261201-library-copy"></script>
   <script src="spell-sources.js?v=20261201-option-library"></script>
-  <script src="class-features-ui.js?v=20261201-menu-tweak"></script>
+  <script src="class-features-ui.js?v=20261201-library-copy"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3705,8 +3705,8 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
-<script src="inventory.js?v=20261201-menu-tweak" defer></script>
-<script src="inventory-ui.js?v=20261201-menu-tweak" defer></script>
+<script src="inventory.js?v=20261201-library-copy" defer></script>
+<script src="inventory-ui.js?v=20261201-library-copy" defer></script>
 <script src="magic-item-shop.js?v=20261130-user-items" defer></script>
 <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
 
@@ -7220,7 +7220,7 @@ function getCharacterStateVersion(data) {
 function migrateCharacterState(data) {
   return migrateCharacterStateTo(data, CHARACTER_STATE_VERSION);
 }
-const NEWER_CHARACTER_STATE_HINT = "這份角色資料是較新版本的網站存的，這個頁面讀不了；請重新整理頁面，或改用最新的網站／離線檔。";
+const NEWER_CHARACTER_STATE_HINT = "這份角色資料是較新版本的網站存的，這個頁面無法讀取；請重新整理頁面，或改用最新的網站／離線檔。";
 // Device-local tabletop settings travel only in exported JSON, never in autosave or share data.
 const TABLETOP_ACTION_PREFERENCES_STORAGE_KEY = "dnd.tabletopActionPreferences.v1";
 const TABLETOP_AVATAR_STORAGE_KEY = "dnd.tabletopAvatar.v1";
@@ -7394,7 +7394,7 @@ function validateCharacterState(data) {
   if (userContentStatus !== "ok"
     || (Object.hasOwn(data, USER_TICKED_SAVES_STATE_KEY) && !window.UserContent?.normalizeTickedSaves(data[USER_TICKED_SAVES_STATE_KEY]))
     || (window.UserContent && !window.UserContent.isValidPickState(data))) {
-    const error = new TypeError("自創子職或專長的資料不正確或超過上限");
+    const error = new TypeError("自創房規資料庫或角色選用作品的資料不正確或超過上限");
     error.userContentInvalid = true;
     throw error;
   }
@@ -8066,14 +8066,14 @@ function applyStateObjectNow(data) {
   updateClassFeatureChoiceReminder();
   if (userRaceMissingOnRestore) {
     userRaceMissingOnRestore = false;
-    window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這個角色選的自創種族不在這台裝置的自創房規資料庫。", { tone: "warning" });
+    window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這台裝置的資料庫裡找不到這個角色選的自創種族。", { tone: "warning" });
   }
   if (userBackgroundMissingOnRestore) {
     userBackgroundMissingOnRestore = false;
-    window.AppDialog?.notify(window.UserContent?.MISSING_BACKGROUND_TEXT || "這個角色選的自創背景不在這台裝置的自創房規資料庫。", { tone: "warning" });
+    window.AppDialog?.notify(window.UserContent?.MISSING_BACKGROUND_TEXT || "這台裝置的資料庫裡找不到這個角色選的自創背景。", { tone: "warning" });
   }
   if (subclassReplaced === "missing") {
-    window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自創子職不在這台裝置的自創房規資料庫。", { tone: "warning" });
+    window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這台裝置的資料庫裡找不到這個角色選的自創子職。", { tone: "warning" });
   } else if (subclassReplaced) {
     window.AppDialog?.notify(`無法辨識存檔中的子職，已改為「${window.getSelectedSubclass?.(data.class)?.name || ""}」。`, { tone: "warning" });
   }
@@ -8455,7 +8455,7 @@ function showJsonExportTooLarge({ sizes }, avatarOmitted) {
   return window.AppDialog.showMessage({
     title: "無法匯出 JSON",
     message: `角色資料加上自創房規資料庫超過 2 MiB；這麼大的檔案會匯不回來，所以這次沒有匯出。${avatarOmitted ? "（已經先拿掉角色圖片，還是太大。）" : ""}\n\n`
-      + (lines.length ? `資料庫各類大小：\n${lines.join("\n")}\n\n請先刪掉一些用不到的作品，再匯出一次。` : "請先減少過多的角色資料，再匯出一次。"),
+      + (lines.length ? `資料庫各類大小：\n${lines.join("\n")}\n\n請先刪除一些不需要的作品，再匯出一次。` : "請先減少過多的角色資料，再匯出一次。"),
     confirmLabel: "知道了"
   });
 }
@@ -8500,7 +8500,7 @@ function downloadStateAsJson() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (SHARE_MODE) window.AppDialog.notify("分享模式匯出的檔案不含角色圖片。", { tone: "info" });
   else if (avatarOmitted) window.AppDialog.notify("角色資料加上角色圖片會超過 2 MiB，這次匯出未包含角色圖片。", { tone: "warning" });
-  if (libraryOmitted) window.AppDialog.notify("自創房規資料庫讀不懂，這次匯出的檔案沒有帶資料庫裡的作品；請重新整理頁面後再匯出一次。", { tone: "warning" });
+  if (libraryOmitted) window.AppDialog.notify("自創房規資料庫的資料無法讀取，這次匯出的檔案沒有包含資料庫裡的作品。請重新整理頁面後再匯出一次。", { tone: "warning" });
   window.twAnalytics?.track?.("character_json_export");
   return true;
 }
@@ -8517,7 +8517,7 @@ function showJsonImportFailure(e) {
       : e?.userLibraryUnreadable ? `${window.UserContent?.getStatus().message || ""}重新整理之前不能匯入 JSON。原角色尚未清除。`
       // 暫存要放檔案加上這台裝置原本的資料（失敗時還原用）。
       : isStorageQuotaError(e) ? "瀏覽器的暫存空間不夠，放不下這個檔案加上這台裝置原本的資料。請先匯出目前角色的 JSON 備份，用「清除紀錄」清掉這台裝置的角色，再匯入一次。原角色尚未清除。"
-      : `${e?.userContentInvalid ? "自創子職或專長的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
+      : `${e?.userContentInvalid ? "檔案裡的自創房規資料庫，或角色選用作品的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
     confirmLabel: "關閉"
   });
 }
@@ -8546,7 +8546,7 @@ function confirmUserLibraryReplacement({ removed, changed }) {
     return section;
   };
   return window.AppDialog.requestDecision({
-    title: removed.length ? "匯入後會移除資料庫裡的作品" : "匯入後會改變資料庫裡的作品",
+    title: removed.length ? `要匯入這個檔案嗎？資料庫裡有 ${removed.length} 個作品會被移除` : "要匯入這個檔案嗎？資料庫裡的作品會換成檔案裡的版本",
     variant: "user-library-import",
     // 「先匯出目前的備份」超過 2 MiB 時，說明視窗疊在這個視窗上面，不取消匯入。
     allowNested: true,
@@ -8597,8 +8597,8 @@ function confirmUserLibraryReplacement({ removed, changed }) {
 // 舊版網站的檔案（沒有 __userContent）：內容庫只加不減。這台裝置有作品時才說明。
 function confirmLegacyUserLibraryMerge() {
   return window.AppDialog.requestDecision({
-    title: "這是舊版網站的檔案",
-    message: "這是舊版網站的檔案，自創房規資料庫裡原有的作品會保留，只加入檔案裡的作品。\n\n角色資料照樣會換成檔案裡的角色。",
+    title: "要匯入這個舊版網站的檔案嗎？",
+    message: "自創房規資料庫裡原有的作品會保留，只會加入檔案裡的作品。\n\n角色資料會換成檔案裡的角色。",
     cancelLabel: "取消", confirmLabel: "確認匯入",
     trigger: document.getElementById("utility-menu-toggle")
   });
@@ -8620,7 +8620,7 @@ async function importStateFromJsonFile(file) {
     migrated = migrateCharacterState(data);
     // 內容庫讀不懂時不能比對、也不能寫（讀不懂就不寫）。
     if (window.UserContent && !window.UserContent.getExportState()) {
-      const error = new Error("自創房規資料庫讀不懂");
+      const error = new Error("自創房規資料庫的資料無法讀取");
       error.userLibraryUnreadable = true;
       throw error;
     }
@@ -8646,7 +8646,7 @@ async function importStateFromJsonFile(file) {
         const label = window.UserContent.kindLabel(check.kind).replace(/^自創/u, "");
         await window.AppDialog.showMessage({
           title: "JSON 匯入失敗",
-          message: `這個檔案的自創${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單「自創房規資料庫」刪掉 ${check.over} 個用不到的自創${label}，再匯入一次。原角色尚未清除。`,
+          message: `這個檔案的自創${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單「自創房規資料庫」刪除 ${check.over} 個不需要的自創${label}，再匯入一次。原角色尚未清除。`,
           confirmLabel: "關閉"
         });
         return;
@@ -9724,7 +9724,7 @@ window.addEventListener("DOMContentLoaded", async function() {
           removeLibraryInput.id = "clear-user-library";
           removeLibraryInput.dataset.stateTransient = "true";
           const text = document.createElement("span");
-          text.textContent = `同時刪除自創房規資料庫（${libraryUnreadable ? "目前讀不懂" : libraryCounts}）`;
+          text.textContent = `同時刪除自創房規資料庫（${libraryUnreadable ? "目前無法讀取" : libraryCounts}）`;
           label.append(removeLibraryInput, text);
           const note = document.createElement("small");
           note.textContent = "勾了以後，這台裝置上自創房規資料庫的作品也會刪掉；沒有匯出過的作品就找不回來。";
