@@ -215,8 +215,8 @@
       const on = ids.includes(id);
       star.textContent = on ? "★" : "☆";
       star.setAttribute("aria-pressed", String(on));
-      star.setAttribute("aria-label", sharedOnly ? `分享的自訂生物不能加書籤：${name}` : `${on ? "移除書籤" : "加入書籤"}：${name}`);
-      star.title = sharedOnly ? "分享的自訂生物不能加書籤" : on ? "移除書籤" : "加入書籤";
+      star.setAttribute("aria-label", sharedOnly ? `分享的自創生物不能加書籤：${name}` : `${on ? "移除書籤" : "加入書籤"}：${name}`);
+      star.title = sharedOnly ? "分享的自創生物不能加書籤" : on ? "移除書籤" : "加入書籤";
       star.disabled = !ok || sharedOnly;
     };
     star.addEventListener("click", () => {
@@ -258,7 +258,7 @@
     if (isShareMode() || catalog()?.findByName?.(row.name) !== row.id) return null;
     const hint = el("p", "bestiary-card__token");
     hint.dataset.creatureLinks = "off";
-    hint.append("自訂內容的說明寫 ", el("code", "", `{${row.name}}`), " 會變成可點開這張資料卡的名稱");
+    hint.append("作品的說明寫 ", el("code", "", `{${row.name}}`), " 會變成可點開這張資料卡的名稱");
     const copy = button("bestiary-card__copy", "複製");
     copy.setAttribute("aria-label", `複製 {${row.name}}`);
     copy.addEventListener("click", () => void copyNameToken(row.name));
@@ -282,7 +282,7 @@
       renderContent(body) {
         const card = el("div", "spell-version__srd-body bestiary-card");
         const source = el("p", "bestiary-card__source", row.user
-          ? (isShareMode() ? "自創生物・分享的角色帶來的自訂內容" : "自創生物・存在這台裝置的自訂內容（到選單「自訂內容」編輯）")
+          ? (isShareMode() ? "自創生物・分享的角色帶來的作品" : "自創生物・存在這台裝置的資料庫（到選單「自創房規資料庫」編輯）")
           : "譯自 SRD 5.2.1（CC BY 4.0）");
         const hint = nameTokenHint(row);
         body.append(card, ...(hint ? [hint] : []), source);
@@ -410,6 +410,13 @@
     panel.setAttribute("aria-label", "篩選");
     const banner = picking && options.banner ? el("div", "bestiary-viewer__banner") : null;
     if (banner) banner.appendChild(options.banner);
+    // 一般查詢（含分享頁）在搜尋列下面多一行灰字小提醒；挑選模式與嵌在原地的資料卡沒有（2026-12-01 使用者決定）。
+    const hint = picking ? null : el("p", "bestiary-viewer__hint");
+    if (hint) {
+      const icon = el("span", "bestiary-viewer__hint-icon", "🤫");
+      icon.setAttribute("aria-hidden", "true");
+      hint.append(icon, "好孩子玩家不會在跑團中偷看怪物的 HP 喲！");
+    }
     const filterBar = el("p", "bestiary-viewer__filterbar");
     filterBar.setAttribute("aria-live", "polite");
     const list = el("div", "equipment-shop__list bestiary-viewer__list");
@@ -681,7 +688,7 @@
         controls = dialogControls;
         const wrap = el("div", "equipment-shop bestiary-viewer");
         wrap.dataset.mode = mode;
-        wrap.append(toolbar, ...(banner ? [banner] : []), panel, filterBar, list);
+        wrap.append(toolbar, ...(hint ? [hint] : []), ...(banner ? [banner] : []), panel, filterBar, list);
         body.appendChild(wrap);
       },
       onClose() {

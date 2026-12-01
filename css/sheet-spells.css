@@ -610,6 +610,11 @@ button.class-feature-choice-link.spell-requirement-jump {
   line-height: inherit;
 }
 
+/* 提醒裡的「（鏽紋劍士使用智力）」不從中間斷行（成為施法者）。 */
+.spell-requirement-jump__nowrap {
+  white-space: nowrap;
+}
+
 .spell-requirement-jump__action {
   float: right;
   margin: 0.05em 0 0 0.6rem;
@@ -690,6 +695,13 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
 }
 
 #spellbook-card[hidden] { display: none; }
+/* 準備法術視窗標題下：子職讓職業施法時，子職用的法術清單與施法屬性（背景資訊，灰字一行）。 */
+.spell-prepared-caster-note {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
 .spell-prepared-manual-toggle {
   display: flex;
   align-items: flex-start;

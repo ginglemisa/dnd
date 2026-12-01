@@ -42,7 +42,7 @@ VS Code 安裝 Red Hat 的「YAML」擴充套件後，會依檔案第一行的 `
 - 網站資料包含職業的全部子職：子職能力的段落帶 `data-subclass`（子職 ID），特性表的「子職特性」在只有部分子職於該等級有能力時也依子職顯示。子職選單依預設子職在前、其餘依檔名排列。
 - 有 `id` 的能力，段落帶 `data-feature-id`（能力 ID），網站以此在職業頁找到能力的位置（專長選單、缺項提示與跳轉；例如大地結社地貌對應 `druid-circle-of-the-land-spells`）。能力 `id` 改名時須一併搜尋網站程式。
 - 同一職業各子職的能力 `id`、選項 `id`、動作 `key`、`resource.key` 不可重複（建置會檢查）。
-- 子職可以讓不會施法的職業（`spellcasting.progression: none`）施法：寫 `spellcasting: { progression: third }`（三分之一施法，從職業的 `subclassLevel` 起；SRD 子職都不用，給私人內容包）。會施法的職業的子職寫了建置會失敗。法術位不用寫表：單職業時職業等級除以 3 無條件進位，查兼職施法者表（`content/srd/rules/multiclass.yaml`），就重現這類子職的法術位表；`character-rules.js` 的 `getSpellSlotCounts({ classId, level, subclassId })`、`getClassEntrySpellcasting()`、`getClassEntryCasterLevel()` 照這個算。戲法數、準備法術數另訂（成為施法者的步驟）。
+- 子職可以讓不會施法的職業（`spellcasting.progression: none`）施法：寫 `spellcasting: { progression: third }`（三分之一施法，從職業的 `subclassLevel` 起；SRD 子職都不用，給私人內容包）。會施法的職業的子職寫了建置會失敗。法術位不用寫表：單職業時職業等級除以 3 無條件進位，查兼職施法者表（`content/srd/rules/multiclass.yaml`），就重現這類子職的法術位表；`character-rules.js` 的 `getSpellSlotCounts({ classId, level, subclassId })`、`getClassEntrySpellcasting()`、`getClassEntryCasterLevel()` 照這個算。戲法數、準備法術數與法術清單寫在同一塊（成為施法者，兼職 B2；形狀同自創子職）：`list`（準備法術與戲法用的清單，要是會施法的職業 ID）、`ability`（`int`／`wis`／`cha`，只供顯示；角色卡照玩家在法術頁選的）、`prepared`（`{ 等級: 數量 }`，從 `subclassLevel` 起，1～25）、`cantrips`（選填，`{ 等級: 數量 }`，0～6；清單沒有戲法（聖騎士、遊俠）時不能寫），只寫有變的等級、數量不能變少，建置會檢查。
 
 ## 文字寫法
 
@@ -219,7 +219,7 @@ mount: { id: bard-magical-discoveries, label: 魔法發現法術選擇 }
 
 不屬於任何等級的參考小節（例如術士的「超魔法選項」、契術師的「魔能祈喚選項」）寫在職業檔的 `appendix`，接在所有能力之後。每項有 `name`（標題）與 `text`（可用 `####` 小節，不可有表格）；小節要讓網站讀取或有自己的跑團按鈕時，改寫成 `parts`（保留順序），`text` 只寫小節之前的說明（可省略）。
 
-網站做成選擇卡片的附錄寫 `kind`：`metamagic`（術士超魔法）、`invocations`（契術師魔能祈喚）。卡片內容、可選等級與給予的法術都讀取各小節，職業能力頁籤不顯示這段。**卡片勾選框依小節順序編號並寫進存檔**：只能在最後新增小節，不可刪除或調換順序；小節名稱也會寫進存檔與跑團偏好，不可改字。玩家自己寫的魔能祈喚、超魔法不寫進內容檔，走「自訂內容」總覽，接在這些卡片最後（見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂魔能祈喚、超魔法」）。
+網站做成選擇卡片的附錄寫 `kind`：`metamagic`（術士超魔法）、`invocations`（契術師魔能祈喚）。卡片內容、可選等級與給予的法術都讀取各小節，職業能力頁籤不顯示這段。**卡片勾選框依小節順序編號並寫進存檔**：只能在最後新增小節，不可刪除或調換順序；小節名稱也會寫進存檔與跑團偏好，不可改字。玩家自己寫的魔能祈喚、超魔法不寫進內容檔，走「自創房規資料庫」總覽，接在這些卡片最後（見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂魔能祈喚、超魔法」）。
 
 | 欄位 | 必填 | 說明 |
 | --- | --- | --- |
@@ -422,7 +422,7 @@ spellsByChoice:
 
 每個專長一個檔：`content/srd/feats/<英文檔名>.yaml`（例如 `grappler.yaml`），格式定義是 `content/schema/feat.schema.json`。專長選單的順序寫在 `content/srd/feat-order.yaml`（須剛好列出全部專長）。角色卡的專長選單與說明、自訂背景與快速創角的起源專長、跑團動作、PDF 專長欄都由這裡產生。
 
-玩家在角色卡上自己寫的專長與子職（選單「自訂內容」總覽，`user-content.js`）是另一條路（自訂子職見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂子職」）：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。行為見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂專長」。
+玩家在角色卡上自己寫的專長與子職（選單「自創房規資料庫」總覽，`user-content.js`）是另一條路（自訂子職見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂子職」）：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。行為見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂專長」。
 
 ```yaml
 # yaml-language-server: $schema=../../schema/feat.schema.json
@@ -711,7 +711,7 @@ SRD 5.2.1 的全部怪物（330 隻，M3 分批翻譯寫入；另有法術召喚
 
 - 可選清單：類型為野獸、不是集群、CR 1 以下（`character-rules.js` 的 `isDruidWildShapeCandidate()`／`getDruidBeastForms()`），跑團與職業頁「查看其他動物」同一個判斷；其他野獸（集群除外）在職業頁第二層收合「其他野獸（只供查閱）」依 CR 列出並註明無法變形，跑團模式不顯示。
 - 跑團數值由 `BestiaryCatalog.getTabletopView()` 從結構算出（命中、傷害、條件傷害、充能與每日次數、速度、感官、技能、豁免）；寫在句子裡的骰子記號（`{dice:骰式 類型}`，例如衝鋒的額外或替代傷害、吞下的持續傷害）在攻擊條目的 `text`／`hitText` 裡當成條件傷害、其他條目的 `text` 裡當成傷害按鈕，所以這類骰子一定要用記號寫。
-- 存檔只記生物 ID 與「生物 ID:條目 ID」（已知形態、目前形態、`beastUsed`、跑團動作 key `druid-beast-<id>-<條目 id>`），和舊的 91 隻同一套，ID 由 `bestiary-id-baseline.json` 把關。存檔裡查不到資料的 ID（不在怪物資料庫、找不到的自訂生物）與不在清單的 ID（例如私人內容才能選的形態）都照原值保留，只是不顯示、不能變形、不計入已知數量；目前形態不在清單時視為原形但不清掉，autosave、JSON 與分享都照原樣帶著。
+- 存檔只記生物 ID 與「生物 ID:條目 ID」（已知形態、目前形態、`beastUsed`、跑團動作 key `druid-beast-<id>-<條目 id>`），和舊的 91 隻同一套，ID 由 `bestiary-id-baseline.json` 把關。存檔裡查不到資料的 ID（不在怪物資料庫、找不到的自創生物）與不在清單的 ID（例如私人內容才能選的形態）都照原值保留，只是不顯示、不能變形、不計入已知數量；目前形態不在清單時視為原形但不清掉，autosave、JSON 與分享都照原樣帶著。
 - 法術召喚物（目前只有召喚坐騎的異界坐騎 `otherworldly_steed`，SRD 法術內附的數據塊，不在怪物章；它不是生物，是法術的一部分，只是借用這套格式表達）：頂層寫 `summon: { spell: <召喚它的法術 ID> }`。不列在怪物資料的清單與搜尋（`list()` 預設不含，`{ includeSummons: true }` 才列），`{生物名稱}` 與建置的 `[[名稱]]` 也不認；`get()`、`getRow()`、`renderCard()` 認得，法術頁的野獸按鈕用它；沒有跑團數值（`getTabletopView()` 回傳 null）。只有 summon 可以：不寫 `cr`、`initiative`（資料卡寫「CR 無（XP 0；PB 等於你的熟練加值）」、不寫先攻）；`type` 寫成陣列（施法者選擇，「天界生物、精類或邪魔（由你選擇）」；只限某個類型的條目用既有的 `requires` 寫「僅限邪魔」）；`ac` 寫 `{ base, perSpellLevel }`、`hp` 寫 `{ base, perSpellLevel, hitDie }`（照 SRD 寫成「10 + 每法術環階1」「5 + 每法術環階10（坐騎的生命骰 [d10] 數量等於法術環階）」）；`speedNotes` 寫速度後的括號（「飛行60呎（需4環以上法術）」）。譯文照該法術的 SRD 譯文，M3 的 `verify.js` 不核對它。
 
 只有 SRD 版，而且**資料卡的句子由程式產生**：數字、攻擊、豁免、傷害、次數、施法、法術、狀態都是欄位，`bestiary.js` 在瀏覽器裡由結構畫資料卡（之後的自訂生物共用同一支產生器）；內容檔只寫結構表達不了的中文效果句。英文原文不放進內容檔（只有 `nameEn`），對英文的核對用 `tools/bestiary/verify.js`（見 [tools/bestiary/README.md](../tools/bestiary/README.md)）。
@@ -797,7 +797,7 @@ actions:
 
 ## 魔法物品
 
-玩家在角色卡上自己做的物品（「自訂內容」總覽的自訂物品，6a）不是內容檔：存在裝置上的自訂內容庫，掛進同一個魔法物品目錄（`MagicItemCatalog.setUserItems()`，名稱一律以「(自訂)」結尾，所以內建的品名與魔法物品名稱都不可以有「(自訂)」，建置檢查），見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂物品」。
+玩家在角色卡上自己做的物品（「自創房規資料庫」總覽的自訂物品，6a）不是內容檔：存在裝置上的自訂內容庫，掛進同一個魔法物品目錄（`MagicItemCatalog.setUserItems()`，名稱一律以「(自訂)」結尾，所以內建的品名與魔法物品名稱都不可以有「(自訂)」，建置檢查），見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂物品」。
 
 SRD 5.2.1「魔法物品 A–Z」共 258 件，一件一個檔案：`content/srd/magic-items/<id>.yaml`（檔名等於 `id`，開頭是 `$schema` 註解），建置時依 SRD 的英文名順序排列，格式定義是 `content/schema/magic-item.schema.json`。魔法物品獨立於裝備內容檔（`content/srd/equipment/`）與 `equipment-notes.js`、`equipment-shop.js`；基本款只引用裝備的中文品名。說明文字逐字取自繁中譯文，只放中文和 `nameEn`，英文內文不進內容檔與產物。
 

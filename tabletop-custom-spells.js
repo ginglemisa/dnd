@@ -77,7 +77,7 @@
     const spell = getRecord(record?.spellId);
     if (!spell) {
       await globalScope.AppDialog.showMessage({ title: globalScope.SpellCatalog?.getMissingSpellLabel?.(record?.spellId) || "找不到這個法術",
-        message: "這台裝置的自訂內容裡沒有這個自創法術（可能已經刪除）。選擇照樣保留，可以在「準備法術」移除；作品回到自訂內容（例如「從 JSON 檔加入」）後就會恢復。",
+        message: "這台裝置的資料庫裡沒有這個自創法術（可能已經刪除）。選擇照樣保留，可以在「準備法術」移除；作品回到資料庫（例如「從 JSON 檔加入」）後就會恢復。",
         confirmLabel: "關閉", trigger, allowNested: dialogOptions.allowNested === true });
       return;
     }
@@ -328,7 +328,7 @@
   function failureMessage(result) {
     switch (result?.reason) {
       case "builtin": return "已有同名的內建法術，請換一個名稱。";
-      case "duplicate": return "自訂內容裡已有同名的自創法術，請換一個名稱。";
+      case "duplicate": return "資料庫裡已有同名的自創法術，請換一個名稱。";
       case "limit": return `自創法術最多 ${content().ADD_LIMITS.spells} 個，請先刪除不再使用的法術。`;
       case "storage": return "無法寫入本機儲存，編輯內容已保留，請重試。";
       case "newer": case "invalid": return content().getStatus?.().readable === false ? `無法儲存：${content().getStatus().message}` : "無法儲存，請檢查欄位或重新開啟編輯。";
@@ -577,7 +577,7 @@
         }
         if (content().isBuiltInSpellName(next.nameZh)) return fail("nameZh", "已有同名的內建法術，請換一個名稱。");
         if (content().getSpells().some(spell => spell.spellId !== record?.spellId && spell.nameZh === next.nameZh)) {
-          return fail("nameZh", "自訂內容裡已有同名的自創法術，請換一個名稱。");
+          return fail("nameZh", "資料庫裡已有同名的自創法術，請換一個名稱。");
         }
         // 多分頁：儲存時重讀那一格；這一筆被其他分頁存過或刪了時，問要放棄這裡的修改，還是覆蓋（刪了的話存回去）。
         let restore = false;

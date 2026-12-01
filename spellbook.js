@@ -622,6 +622,12 @@
       : { state: { __spellManagement: { manual, entries: sources }, class: currentClass, level: currentEntry?.level ?? 0 } };
     const limits = api.getLimits();
     const body = node("div", "spell-prepared-manager");
+    // 子職讓職業施法（成為施法者，B2）：標題下一行灰字寫子職用的法術清單與施法屬性。
+    const caster = globalScope.getSubclassCasterInfo?.(currentEntry);
+    if (caster?.active && caster.subclassName) {
+      body.appendChild(node("p", "spell-prepared-caster-note",
+        `${caster.subclassName}從${caster.listLabel}的法術清單準備法術${caster.abilityLabel ? `，施法屬性為${caster.abilityLabel}` : ""}。`));
+    }
     const manualToggle = node("label", "spell-prepared-manual-toggle");
     const manualInput = node("input");
     manualInput.type = "checkbox";
@@ -913,7 +919,8 @@
         } });
       const dialog = body.closest(".app-dialog");
       dialog.querySelector(".app-dialog__actions").prepend(clear);
-      attachSpellBrowserHeader(body, true);
+      // 子職讓職業施法（成為施法者）時，職業特性表是那個職業的（沒有戲法、準備數），不放這個連結。
+      attachSpellBrowserHeader(body, !caster?.active);
       return await decision;
     } finally { sourceObserver?.disconnect(); }
   }

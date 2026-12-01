@@ -652,7 +652,32 @@
     const extra = getClassFeatureRules(className, subclassId)
       .filter(feature => numericLevel >= feature.level && Array.isArray(feature.extraSpellLists))
       .flatMap(feature => feature.extraSpellLists);
-    return [...new Set([className, ...extra])];
+    return [...new Set([getClassBaseSpellListId(className, subclassId), ...extra])];
+  }
+
+  /**
+   * 子職讓不會施法的職業施法（成為施法者，B2）的設定：{ list, ability, cantrips: { 等級: 數量 }, prepared: { 等級: 數量 } }。
+   * 職業本身會施法、子職沒有設定或找不到時是 null（不看等級；施法從職業的 subclassLevel 起，見 getClassEntrySpellcasting()）。
+   */
+  function getSubclassSpellcastingRules(className, subclassId) {
+    const rules = getClassRules(className);
+    if (!rules || !subclassId || (rules.spellcasting && rules.spellcasting !== "none")) return null;
+    const subclass = (rules.subclasses || []).find(item => item.id === subclassId);
+    return subclass?.spellcasting && subclass.spellcasting !== "none" && subclass.spellcastingRules ? subclass.spellcastingRules : null;
+  }
+
+  /** 準備法術與戲法用的法術清單（職業 ID）：通常是職業自己；子職讓職業施法時是子職選的清單（戲法也是）。 */
+  function getClassBaseSpellListId(className, subclassId) {
+    return getSubclassSpellcastingRules(className, subclassId)?.list || className;
+  }
+
+  // 子職施法設定的每級數字（{ 等級: 數量 }，只寫有變的等級）在某一級的值；那一級以前沒有值時 null。
+  function getSubclassSpellcastingValue(byLevel, level) {
+    const numericLevel = Number(level);
+    if (!byLevel || !Number.isFinite(numericLevel)) return null;
+    let value = null;
+    Object.keys(byLevel).map(Number).sort((a, b) => a - b).forEach(from => { if (from <= numericLevel) value = byLevel[from]; });
+    return value;
   }
 
   /**
@@ -973,16 +998,32 @@
       || Object.hasOwn(rules?.progression || {}, name) || Object.hasOwn(rules?.values || {}, name);
   }
 
-  function getPreparedSpellLimit(className, level) {
-    if (!Number.isInteger(Number(level)) || !Object.hasOwn(getClassRules(className)?.progression || {}, "preparedSpells")) return null;
-    return getClassProgressionValue(className, "preparedSpells", Number(level));
+  /**
+   * 準備法術數量上限：getPreparedSpellLimit(職業 ID, 職業等級)（舊寫法，不看子職），或 getPreparedSpellLimit({ classId, level, subclassId })。
+   * 職業特性表有 preparedSpells 欄時照它；子職讓職業施法（B2）時照子職的設定（子職取得的等級以前 null）；都沒有時 null。
+   */
+  function getPreparedSpellLimit(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    if (!Number.isInteger(entry.level)) return null;
+    if (Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "preparedSpells")) {
+      return getClassProgressionValue(entry.classId, "preparedSpells", entry.level);
+    }
+    const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
+    if (!casting || getClassEntrySpellcasting(entry) === "none") return null;
+    return getSubclassSpellcastingValue(casting.prepared, entry.level);
   }
 
-  function getClassCantripLimit(className, level) {
-    const numericLevel = Number(level);
-    if (!Number.isInteger(numericLevel) || numericLevel < 1) return 0;
+  /** 戲法數量上限：寫法同 getPreparedSpellLimit()；職業特性表的 cantrips 欄，或子職施法設定的戲法（沒有時 0）。 */
+  function getClassCantripLimit(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    if (!Number.isInteger(entry.level) || entry.level < 1) return 0;
     // Origin/ability cantrips are independent sources and do not enlarge the spellcasting allowance.
-    return getClassProgressionValue(className, "cantrips", numericLevel) || 0;
+    if (Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "cantrips")) {
+      return getClassProgressionValue(entry.classId, "cantrips", entry.level) || 0;
+    }
+    const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
+    if (!casting || getClassEntrySpellcasting(entry) === "none") return 0;
+    return getSubclassSpellcastingValue(casting.cantrips, entry.level) || 0;
   }
 
   /** 將屬性值換算成屬性調整值；無效輸入視為 0。 */
@@ -1392,6 +1433,12 @@
     return 0;
   }
 
+  /** 單職業的三分之一施法在某個職業等級的法術位（固定 9 格；自創子職編輯視窗的預覽用，結果同 getSpellSlotCounts() 的 third）。 */
+  function getThirdCasterSpellSlots(classLevel) {
+    const level = Number(classLevel);
+    return getMulticlassSpellSlots(Number.isInteger(level) && level >= 1 ? Math.ceil(level / 3) : 0);
+  }
+
   /**
    * 取得一個職業的一至九環法術位數量（固定 9 格，沒有的環階為 0）。寫法：getSpellSlotCounts(職業 ID, 職業等級)（舊寫法，不看子職），
    * 或 getSpellSlotCounts({ classId, level, subclassId })。
@@ -1425,7 +1472,12 @@
     const spellLevel = fromEntry ? levelOrSpellLevel : maybeSpellLevel;
     const numericSpellLevel = Number(spellLevel);
     if (!Number.isInteger(numericSpellLevel) || numericSpellLevel < 0 || numericSpellLevel > MAX_SPELL_SLOT_LEVEL) return false;
-    if (numericSpellLevel === 0) return Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "cantrips");
+    if (numericSpellLevel === 0) {
+      if (Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "cantrips")) return true;
+      // 子職讓職業施法（B2）：子職取得的等級起，設定裡有戲法才算。
+      const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
+      return Boolean(casting && Object.keys(casting.cantrips || {}).length && getClassEntrySpellcasting(entry) !== "none");
+    }
 
     const slotCounts = getSpellSlotCounts(entry);
     const highestSpellLevel = slotCounts.reduce(
@@ -2463,6 +2515,9 @@
     getAttunementLimit,
     getCharacterAttunementLimit,
     getClassSpellListIds,
+    getClassBaseSpellListId,
+    getSubclassSpellcastingRules,
+    getThirdCasterSpellSlots,
     getClassMasteryOptions,
     getClassFreeCastFeatures,
     getClassResistances,

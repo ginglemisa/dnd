@@ -368,7 +368,7 @@ screen("deity", "dialog", "cleric", async page => { await page.locator("#utility
 screen("qr", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#open-qr-btn").click(); await page.waitForTimeout(400); });
 screen("condition", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "overview"); await page.locator("#tabletop-condition-manage").click(); await page.locator("#tabletop-condition-modal").waitFor({ state: "visible" }); });
 screen("tt-avatar", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "overview"); await page.locator("#tabletop-avatar-file").setInputFiles(path.join(REPO, "og-image.jpg")); await page.locator("#tabletop-avatar-modal").waitFor({ state: "visible" }); });
-// 自創法術的編輯視窗（入口在選單「自訂內容」；直接開，基準與目前版本都有 openEditor）。
+// 自創法術的編輯視窗（入口在選單「自創房規資料庫」；直接開，基準與目前版本都有 openEditor）。
 screen("tt-custom-spell", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "spells"); await page.evaluate(() => { void window.TabletopCustomSpells.openEditor(null); }); await lastDialog(page).waitFor(); });
 screen("tt-action-manage", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "actions"); await page.locator("#tabletop-action-manage").click(); await lastDialog(page).waitFor(); });
 

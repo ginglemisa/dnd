@@ -48,7 +48,7 @@ function syncLevelOptions() {
 // 分享模式由 lockShareModeIdentitySelects() 鎖定（data-share-locked）。
 // 找不到的自訂子職（規劃 15.5）：值是 user-sc-…、這台裝置的內容庫沒有它時保留原值，多一個停用的「找不到的自訂子職」選項並選著它
 // （data-missing-subclass 記著原值與當時的職業；換職業才改回預設，換等級、換其他選項都留著；玩家改選別的子職才換掉）。
-const MISSING_SUBCLASS_LABEL = "找不到的自訂子職";
+const MISSING_SUBCLASS_LABEL = "找不到的自創子職";
 function syncSubclassOptions() {
   const select = document.getElementById("subclass");
   if (!select) return;
@@ -2379,7 +2379,7 @@ function withUserSubclassSrdNote(raw, subclassId) {
   if (first.dataset.featureLevel) note.dataset.featureLevel = first.dataset.featureLevel;
   const text = document.createElement("p");
   text.className = "class-srd-user-subclass__note";
-  text.textContent = "自訂子職只有網站版。";
+  text.textContent = "自創子職只有網站版。";
   note.appendChild(text);
   first.before(note);
   return template.innerHTML;

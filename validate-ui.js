@@ -173,20 +173,20 @@ async function verifyUtilityMenuLayout(page) {
         settings: [...document.querySelectorAll(".utility-menu__setting")].map(el => el.getBoundingClientRect().toJSON()),
         switches: [...document.querySelectorAll(".utility-menu__switch")].map(el => el.getBoundingClientRect().toJSON()),
         grids: [...menu.querySelectorAll(".utility-menu__grid")].map(grid => {
-          // 寬按鈕（「冒險者聯盟規則」）獨占一列，另外檢查；其他按鈕兩兩一列。
+          // 寬按鈕（「自創房規資料庫」「冒險者聯盟規則」）獨占一列，另外檢查（上面、下面各有幾顆一般按鈕）；其他按鈕兩兩一列。
           const isWide = el => el.classList.contains("utility-menu__button--wide");
           const gridBox = grid.getBoundingClientRect();
           const buttons = [...grid.children].filter(el => el.getClientRects().length && !isWide(el)).map(el => el.getBoundingClientRect());
           const wide = [...grid.children].filter(el => el.getClientRects().length && isWide(el)).map(el => {
             const box = el.getBoundingClientRect();
-            return { id: el.id, full: Math.abs(box.left - gridBox.left) < 1 && Math.abs(box.right - gridBox.right) < 1, above: buttons.every(button => button.top >= box.bottom - 1) };
+            return { id: el.id, full: Math.abs(box.left - gridBox.left) < 1 && Math.abs(box.right - gridBox.right) < 1,
+              above: buttons.filter(button => button.bottom <= box.top + 1).length, below: buttons.filter(button => button.top >= box.bottom - 1).length };
           });
           return { columns: new Set(buttons.map(button => Math.round(button.left))).size, ids: [...grid.children].map(el => el.id || el.className), wide,
             rows: buttons.reduce((rows, button, index) => (index % 2 ? rows : [...rows, Math.abs(button.top - (buttons[index + 1] || button).top) < 1]), []),
             overflow: [...grid.children].some(el => el.scrollWidth > el.clientWidth + 1) };
         }),
         clear: rect("#clear-storage-btn"),
-        library: rect("#user-library-btn"),
         systemTitle: rect("#utility-menu-system-title")
       };
     });
@@ -227,19 +227,20 @@ async function verifyUtilityMenuLayout(page) {
     assert.equal(layout.themeRow.right, layout.row.right);
     assert.equal(layout.segments[0].top, layout.segments[1].top, `theme segments share a row at ${width}`);
     assert(layout.segments[0].right <= layout.segments[1].left);
-    // 本機未啟用安裝入口：系統區是「自訂內容」與「清除紀錄」各橫跨一排（清除紀錄在下面）；其他區按鈕兩兩一列。
+    // 本機未啟用安裝入口：系統區只有「清除紀錄」，橫跨一排；其他區按鈕兩兩一列。
     assert.deepEqual(layout.grids.map(grid => grid.columns), [2, 2, 2, 1], `visible button columns at ${width}`);
     layout.grids.slice(0, 3).forEach(grid => assert(grid.rows.every(Boolean) && !grid.overflow, `button rows at ${width}: ${grid.ids}`));
-    assert.deepEqual(layout.grids[2].ids, ["al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "restart-onboarding-btn", "first-table-tour-btn"]);
-    // 「冒險者聯盟規則」獨占一整列放最上面，「怪物資料」在它原本的位置（規劃 21.26 第 6 項）。
-    assert.deepEqual(layout.grids[2].wide, [{ id: "al-rules-btn", full: true, above: true }], `AL rules takes the first full row at ${width}`);
-    assert.deepEqual(layout.grids.filter((grid, index) => index !== 2).map(grid => grid.wide.length), [0, 0, 0], `only the AL button is wide at ${width}`);
-    assert.deepEqual(layout.grids[3].ids, ["pwa-menu-btn", "user-library-btn", "clear-storage-btn"]);
+    // 「角色資料」最下面是獨占一整列的「自創房規資料庫」（2026-12-01 從「系統」區搬來）。
+    assert.deepEqual(layout.grids[1].ids, ["import-json-btn", "export-json-btn", "export-pdf-btn", "utility-menu__button share-url-btn", "user-library-btn"]);
+    assert.deepEqual(layout.grids[1].wide, [{ id: "user-library-btn", full: true, above: 4, below: 0 }], `the library entry takes the last full row at ${width}`);
+    // 「認識角卡」「初次遊玩」在最上面，接著「冒險者聯盟規則」獨占一整列，「怪物資料」在它原本的位置（規劃 21.26 第 6 項；2026-12-01 調整）。
+    assert.deepEqual(layout.grids[2].ids, ["restart-onboarding-btn", "first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"]);
+    assert.deepEqual(layout.grids[2].wide, [{ id: "al-rules-btn", full: true, above: 2, below: 4 }], `AL rules takes the row below the tours at ${width}`);
+    assert.deepEqual([0, 3].map(index => layout.grids[index].wide.length), [0, 0], `no other wide buttons at ${width}`);
+    assert.deepEqual(layout.grids[3].ids, ["pwa-menu-btn", "clear-storage-btn"]);
     assert(!layout.grids[3].overflow, `system buttons fit at ${width}`);
-    assert(layout.library.top >= layout.systemTitle.bottom && layout.clear.top >= layout.library.bottom, `clear records sits below 自訂內容 at ${width}`);
-    for (const button of [layout.library, layout.clear]) {
-      assert(Math.abs(button.left - layout.row.left) < 1 && Math.abs(button.right - layout.row.right) < 1, `system buttons take a full row at ${width}`);
-    }
+    assert(layout.clear.top >= layout.systemTitle.bottom, `clear records sits below the system title at ${width}`);
+    assert(Math.abs(layout.clear.left - layout.row.left) < 1 && Math.abs(layout.clear.right - layout.row.right) < 1, `clear records takes a full row at ${width}`);
     if (width < 480) {
       // 手機：左右各留 0.5rem 的全寬面板，開啟時有遮罩。
       assert(Math.abs(layout.menu.left - 8) < 1 && Math.abs(layout.viewport - layout.menu.right - 8) < 1, `menu spans the viewport at ${width}: ${JSON.stringify(layout.menu)}`);
@@ -2713,7 +2714,7 @@ async function verifyFeatureChoiceDisclosures(browser, url) {
   console.log("Feature choice disclosures: keyboard, chosen summaries, rerender, reload, clear and desktop/mobile passed.");
 }
 
-// 自創背景的編輯視窗與角色卡（第 8 步、規劃 21.35）：「自訂內容」總覽 → 編輯視窗（檢查、焦點、字數上限、UI 修改的字樣、工具下拉、預設法術列表）、
+// 自創背景的編輯視窗與角色卡（第 8 步、規劃 21.35）：「自創房規資料庫」總覽 → 編輯視窗（檢查、焦點、字數上限、UI 修改的字樣、工具下拉、預設法術列表）、
 // 選單最後一組「自創背景」、背景頁（標題只寫名稱、(A) 不能點、(B) 可以點、介紹、去哪裡改；XSS）、專長列與工具列、購點、PDF、原地編輯、
 // 分享頁（「(自創)」、沒有去哪裡改、不寫本機存檔）、手機版面、刪除使用中的作品、清除紀錄（預設不刪內容庫）。
 async function verifyUserBackgroundEditor(browser, url) {
@@ -2746,15 +2747,15 @@ async function verifyUserBackgroundEditor(browser, url) {
     assert.deepEqual([await page.locator("#custom-background-edit").count(), await page.locator("#background optgroup").count(), await page.locator('#background option[value="custom"]').count()],
       [0, 0, 0], "no edit button, no 「自訂」 option and no 自創背景 group while the library has no backgrounds (21.35 #10)");
 
-    // 新增：入口在「自訂內容」總覽，背景一組排在種族後面。
+    // 新增：入口在「自創房規資料庫」總覽，背景一組排在種族後面。
     await openOverview();
     const kinds = await overview.locator(".user-library-kind").evaluateAll(groups => groups.map(group => group.dataset.kind));
     assert.deepEqual(kinds.slice(kinds.indexOf("races"), kinds.indexOf("races") + 2), ["races", "backgrounds"], "the backgrounds group follows races");
     assert.deepEqual([await overview.locator('[data-kind="backgrounds"] .user-library-kind__count').textContent(), await overview.locator('[data-kind="backgrounds"] .user-library-empty').textContent()],
-      ["0 個（上限 3）", "還沒有自訂背景。"]);
+      ["0 個（上限 3）", "還沒有自創背景。"]);
     await overview.locator('[data-kind="backgrounds"] .user-content-add').click();
     await dialog.waitFor();
-    assert.match(await dialog.textContent(), /新增自訂背景/u);
+    assert.match(await dialog.textContent(), /新增自創背景/u);
     await save();
     assert.equal(await focused(), "ub-name", "an empty form focuses the first field to correct");
     assert.equal(await page.locator("#ub-name").getAttribute("aria-invalid"), "true");
@@ -2869,7 +2870,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     assert.equal(await page.locator("#backgroundFeatures .background-guide-section").textContent(),
       `裝備：A、B 二擇一(A) ${equipmentA.replace("\n", "")}(B) 50 金幣＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄`);
     assert.equal(await page.locator("#backgroundFeatures .user-background-intro").innerText(), description);
-    assert.equal(await page.locator("#backgroundFeatures .user-background-edit-hint").textContent(), "要修改這個背景：選單「系統」→「自訂內容」。");
+    assert.equal(await page.locator("#backgroundFeatures .user-background-edit-hint").textContent(), "要修改這個背景：選單「角色資料」→「自創房規資料庫」。");
     assert.equal(await page.locator("#backgroundFeatures img").count(), 0, "player text stays text");
     assert.deepEqual(await page.evaluate(() => [window.customBackgroundInjected, window.customEquipmentInjected]), [undefined, undefined]);
     assert.deepEqual(await page.evaluate(id => Array.from(document.querySelectorAll('[data-feature-picker="background"] .character-features-picker__user-row [data-picker-value]'),
@@ -2945,7 +2946,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.app-dialog[data-variant="user-background-editor"]'))), true);
     // 刪除使用中的作品：確認後角色的背景改回「待選」。
     await dialog.locator(".user-content-delete").click();
-    const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂背景" });
+    const decision = page.locator(".app-dialog").filter({ hasText: "刪除自創背景" });
     assert.match(await decision.textContent(), /這個角色正在用「新背景」。刪除後背景會改回「待選」，之後也不能再選它。只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。/u);
     await decision.getByRole("button", { name: "刪除背景" }).click();
     await overview.waitFor();
@@ -2964,7 +2965,7 @@ async function verifyUserBackgroundEditor(browser, url) {
       ["", ["自訂冒險"], undefined], "clearing records keeps the custom background in the library");
     await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
     await Promise.all([page.waitForNavigation(), page.evaluate(() => clearAppStateAndReload({ removeLibrary: true }))]);
-    assert.deepEqual(await page.evaluate(() => UserContent.getBackgrounds()), [], "ticking 同時刪除自訂內容 removes it");
+    assert.deepEqual(await page.evaluate(() => UserContent.getBackgrounds()), [], "ticking 同時刪除自創房規資料庫 removes it");
     console.log("User background editor: overview entry, checks and focus, text limits, wording, tool menu, spell list, menu group, background page, picker row, feat/tool sync, PDF, in-place edits, share page, mobile layout, deletion and clear passed.");
   } finally { await page.close(); }
 }
@@ -3035,7 +3036,7 @@ async function verifyUserBackground(browser, url) {
     await page.evaluate(state => applyCharacterWithLibrary({ ...state, __userContent: { version: 1, backgrounds: state.__userContent.backgrounds } }), character);
     await page.waitForFunction(() => !document.getElementById("derived-feat-background"));
     assert.deepEqual(await page.evaluate(() => [document.getElementById("background").value, UserContent.getBackgroundIssues().map(issue => issue.message)]),
-      [USER_BACKGROUND.id, ["自訂背景「流浪樂手」的起源專長找不到，背景專長先不給；請在「自訂內容」改選起源專長。"]]);
+      [USER_BACKGROUND.id, ["自創背景「流浪樂手」的起源專長找不到，背景專長先不給；請在「自創房規資料庫」改選起源專長。"]]);
     await page.evaluate(() => { void openCharacterFeatures("background"); });
     await page.locator("#backgroundFeatures .user-background-page").first().waitFor();
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：找不到的自創專長/u);
@@ -3046,10 +3047,10 @@ async function verifyUserBackground(browser, url) {
     const featEditor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
     await featEditor.waitFor();
     assert.deepEqual([await page.locator("#user-feat-type").isDisabled(), await page.locator("#user-feat-type-note").textContent()],
-      [true, "自訂背景「流浪樂手」用它當起源專長，不能改類別。"], "a feat used by the selected background keeps its category");
+      [true, "自創背景「流浪樂手」用它當起源專長，不能改類別。"], "a feat used by the selected background keeps its category");
     await featEditor.locator(".user-content-delete").click();
-    const blocked = page.locator(".app-dialog").filter({ hasText: "無法刪除自訂專長" });
-    assert.match(await blocked.textContent(), /自訂背景「流浪樂手」用「夜行者」當起源專長。請先在「流浪樂手」換一個起源專長，再刪除這個專長。/u);
+    const blocked = page.locator(".app-dialog").filter({ hasText: "無法刪除自創專長" });
+    assert.match(await blocked.textContent(), /自創背景「流浪樂手」用「夜行者」當起源專長。請先在「流浪樂手」換一個起源專長，再刪除這個專長。/u);
     await blocked.locator(".app-dialog__button--primary").click();
     await page.keyboard.press("Escape");
     await featEditor.waitFor({ state: "detached" });
@@ -3057,7 +3058,7 @@ async function verifyUserBackground(browser, url) {
     await page.evaluate(id => { void UserContent.openFeatEditor(id); }, USER_BACKGROUND_FEAT.id);
     await featEditor.waitFor();
     assert.deepEqual([await page.locator("#user-feat-type").isDisabled(), await page.locator("#user-feat-type-note").textContent()],
-      [true, "自訂背景「流浪樂手」用它當起源專長，不能改類別。"], "a feat used by any library background keeps its category");
+      [true, "自創背景「流浪樂手」用它當起源專長，不能改類別。"], "a feat used by any library background keeps its category");
     await page.keyboard.press("Escape");
     await featEditor.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(() => UserContent.getState().feats.length), 1, "the feat is still there");
@@ -3065,13 +3066,13 @@ async function verifyUserBackground(browser, url) {
     // 找不到作品：保留原值、停用選項選著、規則當成沒有背景、提示一次；改選別的背景時拿掉。
     await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
     await page.evaluate(state => { const { __userContent, ...rest } = state; applyStateObject(rest); }, character);
-    assert.deepEqual(await read(), { value: USER_BACKGROUND.id, option: ["找不到的自訂背景", undefined, true], rules: null, feat: null, tool: "" },
+    assert.deepEqual(await read(), { value: USER_BACKGROUND.id, option: ["找不到的自創背景", undefined, true], rules: null, feat: null, tool: "" },
       "a missing custom background keeps its value and counts as no background");
     assert.equal(await page.evaluate(() => collectStateObject().background), USER_BACKGROUND.id, "the value is saved as it was");
-    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自訂背景不在這台裝置的自訂內容庫"));
+    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自創背景不在這台裝置的自創房規資料庫"));
     await page.evaluate(() => { void openCharacterFeatures("background"); });
     await page.locator("#backgroundFeatures .user-background-missing").waitFor();
-    assert.match(await page.locator("#backgroundFeatures").textContent(), /要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。/u);
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /要找回來：用「自創房規資料庫」的「從 JSON 檔加入」加入當初的備份檔。/u);
     await page.keyboard.press("Escape");
     await chooseSelectAsPlayer(page, "background", "sage");
     assert.equal(await page.evaluate(() => document.querySelectorAll("#background option[data-missing-background]").length), 0, "choosing another background drops the missing option");
@@ -3120,7 +3121,7 @@ async function verifyUserBackground(browser, url) {
     assert.deepEqual([converted.first.__userContent, Object.hasOwn(converted.first, "__customBackground"), converted.first.__saveVersion],
       [{ version: 1, backgrounds: [{ id: converted.first.background, ...LEGACY_BACKGROUND_RECORD }] }, false, 6], "5→6 moves the old background into __userContent and selects its ID");
     assert.deepEqual([converted.untouched, converted.sameId, converted.unselected, converted.builtInName, converted.invalid, converted.missing, converted.oldest, converted.rejected],
-      [true, true, ["soldier", 1], ["士兵(2)", true], ["", false, false], "", [["奧祕", "隱匿"], "", 501, 6], "自訂背景資料格式不正確"],
+      [true, true, ["soldier", 1], ["士兵(2)", true], ["", false, false], "", [["奧祕", "隱匿"], "", 501, 6], "自創背景資料格式不正確"],
     "the migration is pure and deterministic, keeps unselected works, numbers built-in names, drops only invalid backgrounds and rejects version 6 data with the old field");
 
     // 本機改過同一個背景，再匯入舊檔：檔案那筆另存成「(2)」，角色選新的那筆。
@@ -3173,7 +3174,7 @@ async function verifyUserBackground(browser, url) {
     await page.evaluate(save => { localStorage.setItem("dnd.userContentLibrary.v1", "{"); cancelPendingAutosaveForClear(); dndStorage.setItem("dndchar_autosave_v1", save); }, legacySave);
     await page.reload();
     await ready();
-    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("還沒搬進這台裝置的自訂內容"));
+    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("還沒搬進這台裝置的自創房規資料庫"));
     assert.deepEqual(await page.evaluate(save => [document.getElementById("background").selectedOptions[0]?.textContent, getBackgroundRules(document.getElementById("background").value)?.name,
       autosaveRestoreBlocked, saveAllFields(), dndStorage.getItem("dndchar_autosave_v1") === save], legacySave), ["夜巡人", "夜巡人", true, false, true],
     "a failed move shows the background from memory, stops autosave and keeps the old save");
@@ -6523,7 +6524,7 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
     await page.locator(`.skill-rank-controls:has(#prof-${skill})`).click();
   };
   const record = id => page.evaluate(id => ClassOptionMemory.getBackgroundChoices(id), id);
-  // 自創背景（21.35）：作品在內容庫，玩家從選單選它；原地編輯走「自訂內容」的編輯視窗（存檔後比照玩家重選一次）。
+  // 自創背景（21.35）：作品在內容庫，玩家從選單選它；原地編輯走「自創房規資料庫」的編輯視窗（存檔後比照玩家重選一次）。
   const CUSTOM = "user-bg-apprent2";
   const dialog = page.locator('.app-dialog[data-variant="user-background-editor"]');
   const openCustomEditor = async () => { await page.evaluate(id => { void UserContent.openBackgroundEditor(id); }, CUSTOM); await dialog.waitFor(); };
@@ -8305,7 +8306,7 @@ async function verifyShareReadonlyMode(browser, url) {
       await page.waitForTimeout(100);
       await page.locator("#utility-menu-toggle").click();
       await page.locator("#tabletop-mode-toggle").waitFor();
-      for (const selector of ["#help-quick-build-btn", "#set-default-abilities", "#restart-onboarding-btn", "#clear-storage-btn", ".utility-menu__system", ".utility-menu__setting--auto-calc", "#import-json-btn", ".share-url-btn"]) {
+      for (const selector of ["#help-quick-build-btn", "#set-default-abilities", "#restart-onboarding-btn", "#clear-storage-btn", "#user-library-btn", ".utility-menu__system", ".utility-menu__setting--auto-calc", "#import-json-btn", ".share-url-btn"]) {
         assert.equal(await page.locator(selector).isVisible(), false, `${selector} is hidden at ${width}`);
       }
       for (const selector of ["#tabletop-mode-toggle", "#adventure-journal-btn", "#export-json-btn", "#export-pdf-btn", "#open-sheet-download-btn", "#open-qr-btn", "#first-table-tour-btn", "#al-rules-btn", "#bestiary-viewer-btn", "#reference-deities-btn"]) {
@@ -8321,9 +8322,10 @@ async function verifyShareReadonlyMode(browser, url) {
       // 隱藏的按鈕不佔格：每區照 DOM 順序兩兩一列，只有最後一格可能空著；畫面順序就是鍵盤焦點順序。
       assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#utility-menu .utility-menu__grid")].map(grid => {
         const box = grid.getBoundingClientRect();
-        // 「冒險者聯盟規則」獨占一整列（另外檢查是全寬），其他按鈕兩兩一列。
-        const wide = [...grid.children].filter(button => button.getClientRects().length && button.classList.contains("utility-menu__button--wide"));
-        if (!wide.every(button => { const rect = button.getBoundingClientRect(); return Math.abs(rect.left - box.left) < 1 && Math.abs(rect.right - box.right) < 1; })) return false;
+        // 「冒險者聯盟規則」獨占一整列（另外檢查是全寬）；少了「認識角卡」後最上面的「初次遊玩」也橫跨兩欄。其他按鈕兩兩一列。
+        const full = button => { const rect = button.getBoundingClientRect(); return Math.abs(rect.left - box.left) < 1 && Math.abs(rect.right - box.right) < 1; };
+        if (![...grid.children].filter(button => button.getClientRects().length && button.classList.contains("utility-menu__button--wide")).every(full)) return false;
+        const wide = [...grid.children].filter(button => button.getClientRects().length && full(button));
         const visible = [...grid.children].filter(button => button.getClientRects().length && !wide.includes(button));
         return [...wide.map(button => button.id), ...(visible.every((button, index) => {
           const rect = button.getBoundingClientRect();
@@ -8333,7 +8335,7 @@ async function verifyShareReadonlyMode(browser, url) {
           return column && row;
         }) ? visible.map(button => button.id) : ["holes"])];
       })), [["tabletop-mode-toggle", "adventure-journal-btn"], ["export-json-btn", "export-pdf-btn"],
-        ["al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "first-table-tour-btn"], []], `menu rows leave no holes at ${width}`);
+        ["first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"], []], `menu rows leave no holes at ${width}`);
       await page.locator("#utility-menu-toggle").click();
     }
     await page.setViewportSize({ width: 1100, height: 900 });
@@ -8887,7 +8889,7 @@ async function verifyUserFeatPersistence(browser, url) {
     await page.locator("#import-json-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
     const failure = page.locator(".app-dialog").filter({ hasText: "JSON 匯入失敗" });
     await failure.waitFor();
-    assert.match(await failure.textContent(), /自訂子職或專長的資料不正確。.*原角色尚未清除/u, "the import failure names the custom content");
+    assert.match(await failure.textContent(), /自創子職或專長的資料不正確。.*原角色尚未清除/u, "the import failure names the custom content");
     await failure.locator(".app-dialog__button--primary").click();
     assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before, "a rejected import leaves the autosave untouched");
     assert.equal(await page.evaluate(key => dndStorage.getItem(key), libraryKey), libraryBefore, "a rejected import leaves the library untouched");
@@ -9051,8 +9053,8 @@ async function verifyUserSubclass(browser, url) {
       saved: collectStateObject().subclass, champion: document.querySelectorAll('#classFeatures section[data-subclass="champion"]').length,
       note: document.querySelector("#classFeatures .user-subclass-missing")?.textContent || "", toast: Array.from(document.querySelectorAll(".app-toast"), toast => toast.textContent).join("|") }));
     assert.deepEqual([missing.value, missing.disabled, missing.option, missing.selected, missing.entries[0].subclassId, missing.stateEntries[0].subclassId, missing.saved, missing.champion],
-      ["user-sc-gone0000", false, [["user-sc-gone0000", "找不到的自訂子職"]], "", "", "", "user-sc-gone0000", 0], "a missing custom subclass keeps its value and counts as no subclass");
-    assert(missing.note.startsWith("這個角色選的自訂子職不在這台裝置的自訂內容庫") && missing.toast.includes("已保留選擇"), "the class page and a toast explain the missing subclass");
+      ["user-sc-gone0000", false, [["user-sc-gone0000", "找不到的自創子職"]], "", "", "", "user-sc-gone0000", 0], "a missing custom subclass keeps its value and counts as no subclass");
+    assert(missing.note.startsWith("這個角色選的自創子職不在這台裝置的自創房規資料庫") && missing.toast.includes("已保留選擇"), "the class page and a toast explain the missing subclass");
     await page.evaluate(() => { document.getElementById("level").value = "8"; document.getElementById("level").dispatchEvent(new Event("change")); saveAllFields(); });
     assert.deepEqual(await page.evaluate(key => [document.getElementById("subclass").value, JSON.parse(dndStorage.getItem(key)).subclass], autoKey),
       ["user-sc-gone0000", "user-sc-gone0000"], "changing the level keeps the missing subclass in the select and the autosave");
@@ -9070,7 +9072,7 @@ async function verifyUserSubclass(browser, url) {
     const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
     await editor.waitFor();
     await editor.locator(".user-content-delete").click();
-    const confirm = page.locator(".app-dialog", { hasText: "刪除自訂子職" }).last();
+    const confirm = page.locator(".app-dialog", { hasText: "刪除自創子職" }).last();
     assert.match(await confirm.textContent(), /這個角色正在用「鏽紋劍士」。刪除後子職會改回預設/u);
     await confirm.getByRole("button", { name: "刪除子職" }).click();
     await page.waitForFunction(() => !(UserContent.getState()?.subclasses || []).length);
@@ -9106,6 +9108,231 @@ async function verifyUserSubclassShare(browser, url) {
   }
 }
 
+// ── 成為施法者（兼職 B2，MULTICLASS-PLAN 決定 22、B1 定案）：野蠻人、戰士、武僧、盜賊的自創子職可以施法 ──
+function castingSubclassContent(subclassExtra = {}) {
+  return { version: 1, feats: [], subclasses: [{ id: "user-sc-rustcast", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 1,
+    features: [{ n: 1, level: 3, name: "施法", text: "你從法師的法術清單準備法術。" }],
+    spellcasting: { progression: "third", list: "wizard", ability: "int", cantrips: [{ level: 3, value: 2 }, { level: 10, value: 3 }],
+      prepared: [{ level: 3, value: 3 }, { level: 4, value: 4 }, { level: 7, value: 5 }] }, ...subclassExtra }] };
+}
+
+function castingSubclassCharacter(extra = {}) {
+  return { class: "fighter", level: "3", race: "human", background: "soldier", int: "16", con: "14", hp: "20", subclass: "user-sc-rustcast", "spellcasting-ability": "int",
+    __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fire-bolt", level: 0, spellClass: "fighter" }, { spellId: "magic-missile", level: 1, spellClass: "fighter" }] },
+    __userContent: castingSubclassContent(), ...extra };
+}
+
+// 格式檢查、規則（法術位、準備數、戲法數、法術清單、施法屬性的提醒）、3 級前、找不到的子職、換成不會施法的子職、
+// autosave／JSON／分享三條路，以及使用者文字只當文字。
+async function verifyUserSubclassCasting(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const autoKey = "dndchar_autosave_v1";
+  const xss = "<img src=x>";
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    // 格式：只有不會施法的職業、清單要是會施法的職業、施法屬性三選一、準備法術從 3 級起、數字不能變少、清單沒有戲法時不能寫戲法；不認得的欄位原樣保存。
+    assert.deepEqual(await page.evaluate(content => {
+      const base = content.subclasses[0];
+      const casting = base.spellcasting;
+      const accepts = spellcasting => Boolean(UserContent.normalizeLibrary({ version: 1, subclasses: [{ ...base, spellcasting }] }));
+      const kept = UserContent.normalizeLibrary({ version: 1, subclasses: [{ ...base, spellcasting: { ...casting, futureKey: "x", prepared: [{ level: 3, value: 3, note: "n" }] } }] });
+      return [accepts(casting), Boolean(UserContent.normalizeLibrary({ version: 1, subclasses: [{ ...base, class: "wizard", spellcasting: undefined }] })),
+        Boolean(UserContent.normalizeLibrary({ version: 1, subclasses: [{ ...base, class: "wizard", spellcasting: casting }] })),
+        accepts({ ...casting, list: "fighter" }), accepts({ ...casting, ability: "str" }), accepts({ ...casting, progression: "half" }),
+        accepts({ ...casting, prepared: [{ level: 4, value: 3 }] }), accepts({ ...casting, prepared: [{ level: 3, value: 3 }, { level: 5, value: 2 }] }),
+        accepts({ ...casting, prepared: [{ level: 3, value: 26 }] }), accepts({ ...casting, cantrips: [{ level: 3, value: 7 }] }),
+        accepts({ ...casting, list: "paladin" }), accepts({ ...casting, list: "paladin", cantrips: [] }),
+        [kept?.subclasses[0].spellcasting.futureKey, kept?.subclasses[0].spellcasting.prepared[0].note]];
+    }, castingSubclassContent()), [true, true, false, false, false, false, false, false, false, false, false, true, ["x", "n"]],
+    "the spellcasting format follows its limits and keeps unknown fields");
+
+    // 野蠻人、武僧、盜賊的子職也可以施法：法術位照三分之一施法、準備數照子職（7 級：一環 4、二環 2，準備 5）。
+    for (const [classId, list] of [["barbarian", "druid"], ["monk", "cleric"], ["rogue", "wizard"]]) {
+      const content = castingSubclassContent({ id: "user-sc-otherone", class: classId, spellcasting: { ...castingSubclassContent().subclasses[0].spellcasting, list } });
+      const other = await page.evaluate(([content, classId]) => {
+        applyCharacterWithLibrary({ class: classId, level: "7", race: "human", background: "soldier", wis: "16", subclass: "user-sc-otherone", __userContent: content });
+        const entry = getCharacterStartingClassEntry();
+        return { entry: entry.subclassId, slots: getSpellSlotCounts(entry).slice(0, 3), limits: SpellManagement.getLimits(), capability: hasSpellcastingCapability(),
+          list: document.getElementById("spell-current-list").textContent };
+      }, [content, classId]);
+      assert.deepEqual(other, { entry: "user-sc-otherone", slots: [4, 2, 0], limits: { cantrips: 2, prepared: 5, maxLevel: 2 }, capability: true,
+        list: `法術清單：${{ druid: "德魯伊", cleric: "牧師", wizard: "法師" }[list]}` }, `a ${classId} casting subclass gets third-caster slots and its prepared count`);
+    }
+    // 3 級：三分之一施法的法術位、子職的準備數與戲法數、法師的法術清單；不在清單的法術保留並說明原因。
+    const rules = () => page.evaluate(() => {
+      const entry = getCharacterStartingClassEntry();
+      return { slots: getSpellSlotCounts(entry).slice(0, 4), limits: SpellManagement.getLimits(), capability: hasSpellcastingCapability(),
+        players: SpellManagement.getPlayerEntries().map(item => item.spellId), available: SpellManagement.getPlayerEntries().filter(item => SpellManagement.isEntryAvailable(item)).length,
+        list: document.getElementById("spell-current-list")?.textContent, message: document.getElementById("no-spellcasting-capability-message").hidden };
+    });
+    await page.evaluate(state => applyCharacterWithLibrary(state), castingSubclassCharacter());
+    assert.deepEqual(await rules(), { slots: [2, 0, 0, 0], limits: { cantrips: 2, prepared: 3, maxLevel: 1 }, capability: true,
+      players: ["fire-bolt", "magic-missile"], available: 2, list: "法術清單：法師", message: true }, "a fighter with the casting subclass casts from the wizard list at level 3");
+    assert.deepEqual(await page.evaluate(() => [SpellManagement.isEntryAvailable({ spellId: "cure-wounds", level: 1, spellClass: "fighter" }),
+      SpellManagement.getAvailabilityReason({ spellId: "cure-wounds", level: 1, spellClass: "fighter" })]),
+    [false, "鏽紋劍士使用法師的法術清單，其中不包含這個法術。"], "a spell outside the subclass list says which list the subclass uses");
+    await page.evaluate(() => { const select = document.getElementById("spellcasting-ability"); select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.equal(await page.evaluate(() => getPreparedSpellRequirement()), "請先選好施法屬性（鏽紋劍士使用智力），才能使用『準備法術』。",
+      "the reminder names the subclass ability without choosing it");
+    assert.equal(await page.evaluate(() => document.getElementById("spellcasting-ability").value), "", "the ability is never filled in for the player");
+    await page.evaluate(() => { const select = document.getElementById("spellcasting-ability"); select.value = "int"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    // 等級 7、10：準備數與戲法數照子職的每級數字。
+    await page.evaluate(() => { document.getElementById("level").value = "10"; document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.deepEqual((await rules()).limits, { cantrips: 3, prepared: 5, maxLevel: 2 }, "level 10 uses the later rows and the third-caster slots");
+    // 3 級以前沒有施法能力；準備的法術照樣存著。
+    await page.evaluate(() => { document.getElementById("level").value = "2"; document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true })); });
+    const early = await rules();
+    assert.deepEqual([early.capability, early.slots, early.players, early.message], [false, [0, 0, 0, 0], ["fire-bolt", "magic-missile"], false],
+      "before the subclass level the fighter cannot cast but keeps the prepared spells");
+    assert.equal(await page.evaluate(() => document.getElementById("no-spellcasting-capability-message").textContent), "目前角色沒有施法能力；你仍可使用搜尋與查閱功能閱讀法術。");
+    await page.evaluate(() => { document.getElementById("level").value = "3"; document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true })); saveAllFields(); });
+
+    // 跑團休息：短休不恢復法術位，長休全部恢復（照一般施法職業）。
+    const usedSlots = () => page.evaluate(() => TabletopMode.getCanonicalSpellSlotGroups().flatMap(group => group.controls.filter(control => control.checked).map(control => control.id)));
+    await page.evaluate(() => ["spellslot1-1", "spellslot1-2"].forEach(id => { const box = document.getElementById(id); box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true })); }));
+    assert.deepEqual(await usedSlots(), ["spellslot1-1", "spellslot1-2"]);
+    assert.equal(await page.evaluate(() => TabletopMode.commitRest("shortRest", {}, TabletopMode.getRestContext().token).ok), true);
+    assert.deepEqual(await usedSlots(), ["spellslot1-1", "spellslot1-2"], "a short rest keeps the third-caster slots spent");
+    assert.equal(await page.evaluate(() => TabletopMode.commitRest("longRest", {}, TabletopMode.getRestContext().token).ok), true);
+    assert.deepEqual(await usedSlots(), [], "a long rest refills the third-caster slots");
+    // 準備法術視窗：標題下一行寫子職的清單與施法屬性。
+    await page.evaluate(() => { void Spellbook.openPreparedManager(document.getElementById("spell-prepare")); });
+    const manager = page.locator(".app-dialog", { hasText: "管理已準備法術" }).last();
+    await manager.waitFor();
+    assert.equal(await manager.locator(".spell-prepared-caster-note").textContent(), "鏽紋劍士從法師的法術清單準備法術，施法屬性為智力。");
+    assert.equal(await manager.locator(".spell-prepared-class-table").count(), 0, "the fighter class table (no casting numbers) is not linked");
+    await manager.getByRole("button", { name: "取消" }).click();
+
+    // autosave：重新整理後子職、施法設定、準備的法術與上限都在。
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState() && !autosaveRestoreBlocked);
+    assert.deepEqual(await rules(), { slots: [2, 0, 0, 0], limits: { cantrips: 2, prepared: 3, maxLevel: 1 }, capability: true,
+      players: ["fire-bolt", "magic-missile"], available: 2, list: "法術清單：法師", message: true }, "autosave restores the casting subclass");
+    // PDF：法術位照子職算（戰士本身沒有法術位）。
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.deepEqual(await page.evaluate(() => { const payload = buildPdfFieldPayload({ class: "fighter", level: "7", subclass: "user-sc-rustcast" });
+      return [payload["spell-level-1"], payload["spell-level-2"], payload["spell-level-3"]]; }), ["4", "2", ""], "the PDF spell slots follow the casting subclass");
+    // JSON：匯出帶整個子職（含施法設定），再匯入結果相同。
+    const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
+    assert.deepEqual(exported.__userContent.subclasses[0].spellcasting, castingSubclassContent().subclasses[0].spellcasting, "JSON carries the spellcasting settings");
+    await page.evaluate(() => { UserContent.replaceLibrary({ version: 1, feats: [] }); applyStateObject({ class: "wizard", level: "1" }); saveAllFields(); });
+    await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "casting.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported)) })]);
+    await page.waitForFunction(() => window.SpellManagement?.getEntries && document.getElementById("class").value === "fighter" && !autosaveRestoreBlocked && !autosaveClearing
+      && !sessionStorage.getItem("dnd.pendingJsonImport.v1"));
+    assert.deepEqual((await rules()).limits, { cantrips: 2, prepared: 3, maxLevel: 1 }, "JSON import restores the casting subclass");
+    // 分享：帶用到的子職（含施法設定）；分享頁照規則算，戰士不在換法術的職業表上，所以不能換法術。
+    const shareHash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto(`${url}${shareHash}`);
+    await page.waitForFunction(() => window.SHARE_MODE === true && !autosaveSuspended);
+    const shared = await page.evaluate(() => ({ limits: SpellManagement.getLimits(), capability: hasSpellcastingCapability(),
+      list: UserContent.getSubclasses().map(item => item.spellcasting?.list), button: document.getElementById("spell-prepare").hidden,
+      note: ShareReadonly.getPreparedNote(), players: SpellManagement.getPlayerEntries().map(item => item.spellId) }));
+    assert.deepEqual(shared, { limits: { cantrips: 2, prepared: 3, maxLevel: 1 }, capability: true, list: ["wizard"], button: true,
+      note: "分享模式不可更改這個職業的法術。", players: ["fire-bolt", "magic-missile"] }, "the share page casts from the shared subclass and cannot change spells");
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent?.getState() && !autosaveRestoreBlocked);
+
+    // 找不到子職：沒有施法能力，法術頁換成說明原因的一句；準備的法術保留，加回子職就恢復。
+    await page.evaluate(state => { UserContent.replaceLibrary({ version: 1, feats: [] }); applyStateObject(state); }, castingSubclassCharacter());
+    const missing = await page.evaluate(() => {
+      const message = document.getElementById("no-spellcasting-capability-message");
+      return [hasSpellcastingCapability(), message.hidden, message.textContent, message.classList.contains("user-subclass-missing"), SpellManagement.getPlayerEntries().length,
+        document.getElementById("spell-prepared-status").textContent.includes("另保留"), document.getElementById("spell-current-list").hidden];
+    });
+    assert.deepEqual(missing, [false, false, "這個裝置的資料庫裡找不到角色選的自創子職，因此角色目前無法施法。已準備的 2 個法術會保留，將這個子職加入資料庫後即可恢復；也可以在「準備法術」查看或取消。",
+      true, 2, false, true], "a missing casting subclass explains why in one box and hides the spell list line");
+    await page.evaluate(content => UserContent.replaceLibrary(content), castingSubclassContent());
+    assert.equal((await rules()).capability, true, "adding the subclass back restores casting");
+    // 換成不會施法的子職：沒有施法能力，準備的法術保留（不顯示）；說明照一般的那一句。
+    await page.evaluate(() => { const select = document.getElementById("subclass"); select.value = "champion"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    const champion = await rules();
+    assert.deepEqual([champion.capability, champion.players], [false, ["fire-bolt", "magic-missile"]], "a non-casting subclass keeps the prepared spells");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("no-spellcasting-capability-message").classList.contains("user-subclass-missing"),
+      document.getElementById("spell-prepared-status").textContent.includes("另保留 2 個"), document.getElementById("spell-current-list").hidden]), [false, true, true],
+    "a non-casting subclass keeps the usual reminder and hides the spell list line");
+    // 一般戰士（沒有任何施法來源）也不顯示「法術清單：戰士」；法師照常顯示。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", subclass: "champion" }));
+    assert.equal(await page.evaluate(() => document.getElementById("spell-current-list").hidden), true, "a plain fighter has no spell list line");
+    await page.evaluate(() => applyStateObject({ class: "wizard", level: "3", race: "human", background: "sage" }));
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("spell-current-list").hidden, document.getElementById("spell-current-list").textContent]), [false, "法術清單：法師"]);
+
+    // 使用者文字只當文字：子職名稱進提醒與準備法術視窗都不變成 HTML。
+    await page.evaluate(([content, name]) => { const next = structuredClone(content); next.subclasses[0].name = name; UserContent.replaceLibrary(next);
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", int: "16", subclass: "user-sc-rustcast", "spellcasting-ability": "int" }); },
+    [castingSubclassContent(), xss]);
+    await page.evaluate(() => { void Spellbook.openPreparedManager(document.getElementById("spell-prepare")); });
+    const xssManager = page.locator(".app-dialog", { hasText: "管理已準備法術" }).last();
+    await xssManager.waitFor();
+    assert.deepEqual([await xssManager.locator(".spell-prepared-caster-note").textContent(), await xssManager.locator(".spell-prepared-caster-note img").count()],
+      [`${xss}從法師的法術清單準備法術，施法屬性為智力。`, 0], "the subclass name stays text in the prepared dialog");
+    await xssManager.getByRole("button", { name: "取消" }).click();
+    await page.evaluate(() => { const select = document.getElementById("spellcasting-ability"); select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.equal(await page.locator("#spell-prepared-requirements img").count(), 0, "the reminder keeps the subclass name as text");
+    assert.equal(await page.evaluate(key => JSON.parse(dndStorage.getItem(key) || "{}").__saveVersion !== undefined, autoKey), true);
+
+    // 編輯視窗：只有不會施法的職業有「施法能力」，勾了才展開；清單沒有戲法時戲法欄停用；表格的錯誤列在表格下方；
+    // 範本按鈕在 3 級插一次「施法」能力（之後停用）；存成的形狀照格式。
+    await page.evaluate(() => { UserContent.replaceLibrary({ version: 1, feats: [] }); applyStateObject({ class: "fighter", level: "3" }); void UserContent.openSubclassEditor(); });
+    const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
+    await editor.waitFor();
+    const box = editor.locator(".user-subclass-casting");
+    const castingState = () => page.evaluate(() => ({ box: document.querySelector(".user-subclass-casting").hidden, body: document.getElementById("user-sc-casting-body").hidden,
+      expanded: document.getElementById("user-sc-casting-on").getAttribute("aria-expanded"), rows: document.querySelectorAll(".user-subclass-casting__table tbody tr").length }));
+    assert.deepEqual(await castingState(), { box: false, body: true, expanded: "false", rows: 18 }, "a fighter subclass shows the closed casting box with rows 3-20");
+    await editor.locator("#user-sc-class").selectOption("wizard");
+    assert.equal((await castingState()).box, true, "a casting class has no casting box");
+    await editor.locator("#user-sc-class").selectOption("fighter");
+    await editor.locator("#user-sc-casting-on").check();
+    assert.deepEqual(await castingState(), { box: false, body: false, expanded: "true", rows: 18 });
+    await editor.locator("#user-sc-name").fill("鏽紋劍士");
+    await editor.locator("#user-sc-short-name").fill("鏽紋");
+    const firstFeature = editor.locator(".user-subclass-feature").first();
+    await firstFeature.locator('input[id^="user-sc-feature-name-"]').fill("鏽紋刻印");
+    await firstFeature.locator('textarea[id^="user-sc-feature-text-"]').fill("你可以在武器上刻下鏽紋。");
+    await editor.locator("#user-sc-casting-list").selectOption("paladin");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("user-sc-casting-cantrips-3").disabled, document.querySelector(".user-subclass-casting__no-cantrips").textContent]),
+      [true, "聖騎士的法術清單沒有戲法，因此戲法欄不會儲存。"], "a list without cantrips disables the cantrip column");
+    await editor.locator("#user-sc-casting-list").selectOption("wizard");
+    await editor.locator("#user-sc-casting-cantrips-5").fill("9");
+    await editor.getByRole("button", { name: "儲存子職" }).click();
+    assert.deepEqual(await box.locator(".user-subclass-casting__messages > p").allTextContents(), ["請填寫 3 級的準備法術數量（至少 1 個）。", "5 級的戲法數量請填 0～6 的整數。"],
+      "table errors are listed under the table, starting with the level");
+    assert.deepEqual([await editor.locator("#user-sc-casting-ability-int").getAttribute("aria-invalid"), await editor.locator("#user-sc-casting-ability-message").textContent()],
+      ["true", "請選擇施法屬性。"], "a missing ability is flagged with its message");
+    // 取消勾選：區塊裡的錯誤清掉，底部摘要重算（名稱等其他欄位沒錯時消失）；再勾回來等按儲存才重新檢查。
+    await editor.locator("#user-sc-casting-on").uncheck();
+    assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.user-subclass-casting [aria-invalid="true"]').length,
+      document.querySelectorAll(".user-subclass-casting__messages > p").length, document.getElementById("user-sc-error").textContent]), [0, 0, ""],
+    "unchecking clears the casting errors and the summary");
+    await editor.locator("#user-sc-casting-on").check();
+    await editor.locator("#user-sc-casting-ability-int").check();
+    await editor.locator("#user-sc-casting-cantrips-5").fill("");
+    await editor.locator("#user-sc-casting-cantrips-3").fill("2");
+    await editor.locator("#user-sc-casting-prepared-3").fill("3");
+    await editor.locator("#user-sc-casting-prepared-7").fill("5");
+    assert.equal(await editor.locator("#user-sc-casting-prepared-5").getAttribute("placeholder"), "3", "an empty cell shows the carried value");
+    const template = editor.locator(".user-subclass-casting__template");
+    assert.equal(await template.textContent(), "＋在 3 級新增「施法」能力");
+    assert.equal(await editor.locator("#user-sc-casting-template-note").isHidden(), true);
+    await template.click();
+    const added = editor.locator(".user-subclass-feature").last();
+    assert.deepEqual([await added.locator('input[id^="user-sc-feature-name-"]').inputValue(), await added.locator('textarea[id^="user-sc-feature-text-"]').inputValue(), await template.isDisabled()],
+      ["施法", "你學會施展法術。你從法師的法術清單準備法術，你的施法屬性是智力。\n\n- **戲法：**3 級 2 個。\n- **準備法術：**3 級 3 個、7 級 5 個。\n- **法術位：**數量依你的戰士等級計算，顯示在法術頁。完成長休後，你恢復所有用掉的法術位。", true],
+      "the template inserts one editable 施法 feature and then turns off");
+    assert.deepEqual([await editor.locator("#user-sc-casting-template-note").textContent(), await template.getAttribute("aria-describedby")],
+      ["3 級已經有「施法」能力。數字改了的話，請直接編輯那項能力的說明。", "user-sc-casting-template-note"], "the disabled template button says why");
+    await editor.getByRole("button", { name: "儲存子職" }).click();
+    await page.waitForFunction(() => (UserContent.getSubclasses() || []).length === 1);
+    assert.deepEqual(await page.evaluate(() => UserContent.getSubclasses()[0].spellcasting),
+      { progression: "third", list: "wizard", ability: "int", cantrips: [{ level: 3, value: 2 }], prepared: [{ level: 3, value: 3 }, { level: 7, value: 5 }] },
+      "the editor saves the spellcasting settings");
+    console.log("User subclass casting: format checks, third-caster slots, subclass counts and list, ability reminder, before level 3, missing and non-casting subclasses, autosave/JSON/share, text-only names and the editor passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 // 編輯視窗：從總覽新增（職業預設目前角色的、存了不能改），名稱、簡稱、能力的等級只能選子職能力等級；
 // 錯誤照專長的做法；(i) 只列這個欄位能用的名稱（給予選的值只列已加的）；跑團提示的「分組」只在勾總覽或技能時出現；手機是底部抽屜。
 async function verifyUserSubclassEditor(browser, url) {
@@ -9117,14 +9344,14 @@ async function verifyUserSubclassEditor(browser, url) {
     await page.evaluate(() => { void UserContent.openLibraryOverview(); });
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     await overview.waitFor();
-    await overview.getByRole("button", { name: "＋新增自訂子職" }).click();
+    await overview.getByRole("button", { name: "＋新增自創子職" }).click();
     const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
     await editor.waitFor();
     assert.deepEqual(await editor.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".user-content-intro").textContent,
       dialog.querySelector("#user-sc-class").value, dialog.querySelector("#user-sc-class").disabled,
       Array.from(dialog.querySelector('[id^="user-sc-feature-level-"]').options, option => option.value),
       Array.from(dialog.querySelectorAll("[id]"), control => control.matches("input, select, textarea") ? control.dataset.stateTransient : "true").every(value => value === "true")]),
-    ["新增自訂子職", "只有「給予」會自動套用，說明文字裡的效果網站不會計算。", "fighter", false, ["3", "7", "10", "15", "18"], true],
+    ["新增自創子職", "只有「給予」會自動套用，說明文字裡的效果網站不會計算。", "fighter", false, ["3", "7", "10", "15", "18"], true],
     "a new subclass starts on the character's class with the fighter's subclass feature levels; every control is transient");
     // 空白儲存：名稱、簡稱、能力名稱、說明只標紅框；摘要寫幾個欄位要修正。
     await editor.locator(".app-dialog__button--primary").click();
@@ -9165,7 +9392,7 @@ async function verifyUserSubclassEditor(browser, url) {
     await editor.waitFor();
     assert.deepEqual(await editor.evaluate(dialog => [dialog.querySelector("#user-sc-class").disabled, dialog.querySelector("h2").textContent,
       document.documentElement.scrollWidth <= window.innerWidth, dialog.querySelector(".app-dialog__surface").getBoundingClientRect().bottom >= window.innerHeight - 2]),
-    [true, "編輯自訂子職（戰士）", true, true], "editing locks the class and the phone layout is a bottom sheet without sideways scroll");
+    [true, "編輯自創子職（戰士）", true, true], "editing locks the class and the phone layout is a bottom sheet without sideways scroll");
     await editor.getByRole("button", { name: "取消" }).click();
     await editor.waitFor({ state: "detached" });
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
@@ -9760,9 +9987,9 @@ async function verifyUserClassOptions(browser, url) {
       saved: collectStateObject().__userClassOptions
     }));
     const first = await sheet();
-    assert.deepEqual(first.cards, [["鏽紋凝視", true, false, "true"], ["鏽鎖之契", false, true, "true"], ["鏽痕連鎖", false, false, "true"], ["找不到的自訂魔能祈喚（已刪除）", true, false, "true"]],
+    assert.deepEqual(first.cards, [["鏽紋凝視", true, false, "true"], ["鏽鎖之契", false, true, "true"], ["鏽痕連鎖", false, false, "true"], ["找不到的自創魔能祈喚（已刪除）", true, false, "true"]],
       "custom cards follow the built-in list: chosen, prerequisite not met, available, missing");
-    assert.deepEqual([first.count, first.xss, first.sources, first.issues], ["已選 3／5", false, ["鏽紋凝視（魔能祈喚）"], ["有 1 個自訂魔能祈喚已不在自訂內容，請取消勾選。"]],
+    assert.deepEqual([first.count, first.xss, first.sources, first.issues], ["已選 3／5", false, ["鏽紋凝視（魔能祈喚）"], ["有 1 個自創魔能祈喚已不在資料庫，請取消勾選。"]],
       "built-in and custom picks share the limit; user text stays text; missing works are reminded and not counted");
     assert(first.summary[0].startsWith("鏽紋凝視自創先決條件：5級以上契術師雙眼浮現鏽紋，傷害+魅力調整值。") && first.summary[0].includes("法術：偵測魔法（隨意施放）"),
       `the chosen summary describes names and lists the spell: ${first.summary[0]}`);
@@ -9807,7 +10034,7 @@ async function verifyUserClassOptions(browser, url) {
     await editor.waitFor();
     await editor.getByRole("button", { name: "刪除這個魔能祈喚" }).click();
     const confirm = page.locator('.app-dialog[aria-hidden="false"]').last();
-    assert.match(await confirm.textContent(), /這個角色勾了「鏽紋凝視」。刪除後會取消勾選[\s\S]*有 1 個自訂魔能祈喚把它當先決條件：鏽痕連鎖/u, "the delete confirmation names the pick and the dependents");
+    assert.match(await confirm.textContent(), /這個角色勾了「鏽紋凝視」。刪除後會取消勾選[\s\S]*有 1 個自創魔能祈喚把它當先決條件：鏽痕連鎖/u, "the delete confirmation names the pick and the dependents");
     await confirm.getByRole("button", { name: "刪除魔能祈喚" }).click();
     await editor.waitFor({ state: "detached" });
     const deleted = await sheet();
@@ -9835,7 +10062,7 @@ async function verifyUserClassOptions(browser, url) {
 }
 
 // 分享：角色能力的魔祈頁看得到自訂卡片與勾選，勾選框由分享模式的共用鎖用 inert 鎖住（不用 disabled）；分享頁的內容庫只有用到的作品。
-// 自訂物品（6a，規劃第 22 節、21.32）：內容庫 items 的格式、總覽的編輯視窗（奇物、魔法武器・護甲；新武器・護甲是 6b）、物品欄「從自訂內容選」、
+// 自訂物品（6a，規劃第 22 節、21.32）：內容庫 items 的格式、總覽的編輯視窗（奇物、魔法武器・護甲；新武器・護甲是 6b）、物品欄「從資料庫選」、
 // 裝備下拉「自創武器」與攻擊列名稱（不寫「(自訂)」）、效果來源 item 與跑團提示、物品詳情的純文字（XSS）、改名時目前角色的裝備欄位跟著換、
 // autosave／JSON／分享（只帶用到的）三條存檔路、刪除後變成一般物品、找不到時保留並標示。
 function userItemContent() {
@@ -9897,7 +10124,7 @@ async function verifyUserItems(browser, url) {
     await page.evaluate(() => { UserContent.openLibraryOverview(); });
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
-    await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自訂物品" }).click();
+    await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自創物品" }).click();
     assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲", "新武器・護甲"], "the editor offers wondrous items, magic weapons or armor, and new weapons or armor");
     // 「＋ 新增效果」一打開就只列物品收的效果（第 7a 步審查）：屬性+1、護甲等熟練類不出現；數值加值（7c）只列這種物品用得到的。
     // 藏起來的選項同時停用（iOS Safari 不一定認 hidden，至少選不到）。
@@ -9920,7 +10147,7 @@ async function verifyUserItems(browser, url) {
     assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
     await editor.locator("#user-item-name").fill("夜梟護符");
     await editor.getByRole("button", { name: "儲存物品" }).click();
-    assert.equal(await editor.locator("#user-item-name-message").textContent(), "已有同名的自訂物品。");
+    assert.equal(await editor.locator("#user-item-name-message").textContent(), "已有同名的自創物品。");
     await editor.locator("#user-item-name").fill("長劍");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     assert.equal(await editor.locator("#user-item-name-message").textContent(), "已有同名的內建物品。");
@@ -9938,14 +10165,14 @@ async function verifyUserItems(browser, url) {
     assert.match(await overview.locator(`[data-item-id="${frost.id}"]`).innerText(), /霜嚙\s*魔法武器・長劍・稀有/u, "the overview row shows kind, base and rarity");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
 
-    // 物品欄「自訂物品」：一般物品｜從自訂內容選（N），一般物品下面有捷徑。
+    // 物品欄「自訂物品」：一般物品｜從資料庫選（N），一般物品下面有捷徑。
     await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
     for (const id of ["user-item-owl00001", frost.id]) {
       await page.locator("#inventory-add").click();
       const custom = page.locator('.app-dialog[data-variant="inventory-custom"]');
-      assert.deepEqual(await custom.locator(".inventory-custom-tabs button").allInnerTexts(), ["一般物品", "從自訂內容選（3）"]);
-      assert.equal(await custom.locator(".inventory-user-item-shortcut").innerText(), "要讓它有魔法效果？到「自訂內容」做 ›");
-      await custom.getByRole("button", { name: "從自訂內容選（3）" }).click();
+      assert.deepEqual(await custom.locator(".inventory-custom-tabs button").allInnerTexts(), ["一般物品", "從資料庫選（3）"]);
+      assert.equal(await custom.locator(".inventory-user-item-shortcut").innerText(), "要讓它有魔法效果？到「自創房規資料庫」做 ›");
+      await custom.getByRole("button", { name: "從資料庫選（3）" }).click();
       await custom.locator(`input[name="inventory-library-pick"][value="${id}"]`).check();
       await custom.getByRole("button", { name: "加入", exact: true }).click();
       await custom.waitFor({ state: "detached" });
@@ -9979,7 +10206,7 @@ async function verifyUserItems(browser, url) {
     assert.deepEqual(effects, { before: [[], "", ""], wornOnly: [[], "", ""], active: [["夜梟護符"], "夜梟護符（物品）", "夜梟護符：黑暗中看得見。"] },
       "a worn and attuned custom item gives its effects and tabletop hint");
 
-    // 物品詳情：玩家的文字是純文字（不會變成元素），「效果：…」一行，「到「自訂內容」編輯 ›」。
+    // 物品詳情：玩家的文字是純文字（不會變成元素），「效果：…」一行，「到「自創房規資料庫」編輯 ›」。
     await page.locator("#inventory-tags .inventory-tag", { hasText: "夜梟護符" }).first().click();
     const detail = page.locator('.app-dialog[data-variant="inventory-item"]');
     await detail.waitFor();
@@ -9988,7 +10215,7 @@ async function verifyUserItems(browser, url) {
     assert.ok(detailText.includes("銀色<img src=x onerror=\"window.__itemXss=1\">護符。"), "the description is plain text");
     assert.match(detailText, /效果：傷害抗性：黯蝕；黑暗視覺：60 呎。/u, "the effects line lists the fixed effects");
     assert.deepEqual(await page.evaluate(() => [window.__itemXss, document.querySelectorAll(".app-dialog img").length]), [undefined, 0], "no element is created from the item text");
-    assert.equal(await detail.locator(".user-item-detail__edit").innerText(), "到「自訂內容」編輯 ›");
+    assert.equal(await detail.locator(".user-item-detail__edit").innerText(), "到「自創房規資料庫」編輯 ›");
     await detail.getByRole("button", { name: "取消", exact: true }).click();
 
     // 改名：目前角色的主手跟著換，物品照樣在主手。
@@ -10023,7 +10250,7 @@ async function verifyUserItems(browser, url) {
     await page.evaluate(() => { UserContent.openLibraryOverview(); });
     await overview.locator(`[data-item-id="${frost.id}"] .user-library-item__edit`).click();
     await editor.locator(".user-content-delete").click();
-    const confirm = page.locator(".app-dialog").filter({ hasText: "刪除自訂物品「寒嚙」？" });
+    const confirm = page.locator(".app-dialog").filter({ hasText: "刪除自創物品「寒嚙」？" });
     assert.equal((await confirm.locator(".app-dialog__body").innerText()).trim(), "目前角色正在使用：\n• 物品欄 1 件（裝備於主手）\n\n刪除後，物品欄中的「寒嚙」會變成一般物品：保留名稱、重量和說明，但不再有效果。主手會改為未裝備。\n\n只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。",
       "the delete confirmation lists where the item is used and what happens to it");
     await confirm.getByRole("button", { name: "刪除", exact: true }).click();
@@ -10039,7 +10266,7 @@ async function verifyUserItems(browser, url) {
       const mainHand = document.getElementById("mainHand");
       return [Inventory.entries().map(item => Inventory.getLabel(item)), mainHand.value, mainHand.selectedOptions[0]?.textContent];
     });
-    assert.deepEqual(missing, [["找不到的自訂物品"], "消失的劍(自訂)", "消失的劍（找不到）"], "a missing custom item is kept and marked");
+    assert.deepEqual(missing, [["找不到的自創物品"], "消失的劍(自訂)", "消失的劍（找不到）"], "a missing custom item is kept and marked");
   } finally {
     await page.close();
   }
@@ -10056,7 +10283,7 @@ async function verifyUserNewGear(browser, url) {
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
     await page.evaluate(() => { UserContent.openLibraryOverview(); });
-    await overview.getByRole("button", { name: "＋新增自訂物品" }).click();
+    await overview.getByRole("button", { name: "＋新增自創物品" }).click();
     await editor.getByRole("button", { name: "新武器・護甲" }).click();
     assert.equal(await editor.locator(".user-item-kind .user-content-note").first().innerText(), "自行設定分類、傷害、屬性或 AC，建立網站沒有的武器或護甲。");
     await editor.locator("#user-item-name").fill("鏈刃<i>");
@@ -10146,7 +10373,7 @@ async function verifyUserItemDeleteNotice(browser, url) {
       await overview.locator(`[data-item-id="${id}"] .user-library-item__edit`).click();
       const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
       await editor.locator(".user-content-delete").click();
-      const confirm = page.locator(".app-dialog").filter({ hasText: "刪除自訂物品「" });
+      const confirm = page.locator(".app-dialog").filter({ hasText: "刪除自創物品「" });
       const text = (await confirm.locator(".app-dialog__body").innerText()).trim();
       await confirm.getByRole("button", { name: "取消", exact: true }).click();
       await editor.getByRole("button", { name: "取消", exact: true }).click();
@@ -10339,7 +10566,7 @@ async function verifyUserItemCharges(browser, url) {
     assert.match(await overview.locator(`[data-item-id="${item.id}"]`).innerText(), /奇物・常見・珠子 5・法術 1・用法 1/u, "the overview's second line lists the pool, spells and uses");
     await overview.locator(`[data-item-id="${item.id}"] .user-library-item__edit`).click();
     await editor.locator(".user-content-delete").click();
-    await page.locator(".app-dialog").filter({ hasText: "刪除自訂物品「霜火杖」？" }).getByRole("button", { name: "刪除", exact: true }).click();
+    await page.locator(".app-dialog").filter({ hasText: "刪除自創物品「霜火杖」？" }).getByRole("button", { name: "刪除", exact: true }).click();
     await overview.waitFor();
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
     assert.deepEqual(await page.evaluate(() => Inventory.getState().items.map(({ uid, ...rest }) => rest)), [{ quantity: 1, name: "霜火杖" }],
@@ -11262,7 +11489,7 @@ async function verifyUserCreatures(browser, url) {
     await card.locator(".monster-srd__type").waitFor();
     assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__name-en").textContent, dialog.querySelector(".bestiary-card__token").textContent,
       dialog.querySelector(".bestiary-card__source").textContent, dialog.querySelector(".bestiary-card__star").disabled]),
-    ["自創生物", "自訂內容的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的自訂內容（到選單「自訂內容」編輯）", false],
+    ["自創生物", "作品的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的資料庫（到選單「自創房規資料庫」編輯）", false],
     "the user card says 自創生物, offers the {name} hint and can be bookmarked");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -11328,7 +11555,7 @@ async function verifyUserCreatures(browser, url) {
     await page.evaluate(() => { void BestiaryViewer.openCard("user-creature-k3m9q2xa"); });
     await card.locator(".monster-srd__type").waitFor();
     assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__star").disabled, Boolean(dialog.querySelector(".bestiary-card__token")),
-      dialog.querySelector(".bestiary-card__source").textContent]), [true, false, "自創生物・分享的角色帶來的自訂內容"],
+      dialog.querySelector(".bestiary-card__source").textContent]), [true, false, "自創生物・分享的角色帶來的作品"],
     "on the share page the star is disabled and the {name} hint is hidden");
     assert.equal(await page.evaluate(key => localStorage.getItem(key), libraryKey), before, "the viewer's own library is untouched");
     await page.keyboard.press("Escape");
@@ -11366,7 +11593,7 @@ async function verifyUserCreatureEditor(browser, url) {
       UserContent.replaceLibrary({ version: 1, creatures: [wolf], feats: [{ id: "user-feat-fogpact1", name: "霧中契約", type: "origin", effects: [{ name: "契約", text: "召喚 {霧沼狼}。" }] }] });
       applyStateObject({ class: "fighter", level: "1", race: "human", background: "soldier" });
     }, wolf);
-    // 入口只在「自訂內容」總覽：生物一組、「＋新增自訂生物」。
+    // 入口只在「自創房規資料庫」總覽：生物一組、「＋新增自訂生物」。
     await page.click("#utility-menu-toggle");
     await page.click("#user-library-btn");
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
@@ -11374,7 +11601,7 @@ async function verifyUserCreatureEditor(browser, url) {
     assert.deepEqual(await overview.evaluate(dialog => {
       const group = dialog.querySelector('.user-library-kind[data-kind="creatures"]');
       return [group.querySelector(".user-library-kind__count").textContent, group.querySelector(".user-library-item__type").textContent, group.querySelector(".user-content-add").textContent];
-    }), ["1 隻（上限 3）", "CR 1/2・中型野獸", "＋新增自訂生物"], "the overview lists creatures with CR, size and type");
+    }), ["1 隻（上限 3）", "CR 1/2・中型野獸", "＋新增自創生物"], "the overview lists creatures with CR, size and type");
     await overview.locator('.user-library-item[data-creature-id="user-creature-k3m9q2xa"] .user-library-item__edit').click();
     await editor.waitFor();
     // 收合的條目：標題下面是畫好的句子；點開「咬擊」時預覽捲到那一段並框起來。
@@ -11397,7 +11624,7 @@ async function verifyUserCreatureEditor(browser, url) {
     assert.equal(await page.evaluate(() => UserContent.getCreatures()[0].name), "霧沼狼", "saving keeps the creature");
     await overview.waitFor();
     // 新增：從怪物資料複製「狼」，名稱改掉後存起來。
-    await overview.getByRole("button", { name: "＋新增自訂生物", exact: true }).click();
+    await overview.getByRole("button", { name: "＋新增自創生物", exact: true }).click();
     await editor.waitFor();
     await editor.locator(".user-creature-copy .user-content-add").click();
     const picker = page.locator('.app-dialog[data-variant="bestiary-viewer"]');
@@ -11472,9 +11699,10 @@ async function verifyBeastFriend(browser, url) {
       return [rows.length === ids.length, rows.every(row => row.int <= 4 && !row.swarm && !/evil/u.test(row.alignment) && value(row.cr) <= 1), ids.includes("giant_spider"), ids.includes("wolf")];
     }, listed), [true, true, true, true], "the picker lists only creatures that fit, up to CR 1 at level 13");
     assert.deepEqual(await picker.evaluate(dialog => [dialog.querySelector("h2").textContent, dialog.querySelector(".bestiary-viewer__banner").textContent,
-      dialog.querySelectorAll(".bestiary-viewer__star, .bestiary-viewer__bookmark-toggle").length, dialog.querySelectorAll(".bestiary-viewer__choose").length === dialog.querySelectorAll(".bestiary-viewer__item").length]),
-    ["挑選異獸夥伴", "只列出符合「異獸夥伴」條件的生物：智力 4 以下、不是邪惡、不是集群、CR 1 以下（角色 13 級）。是否適合仍由 DM 決定。", 0, true],
-    "the pick mode explains the rule, has 選擇 on every row and no bookmark stars");
+      dialog.querySelectorAll(".bestiary-viewer__star, .bestiary-viewer__bookmark-toggle").length, dialog.querySelectorAll(".bestiary-viewer__choose").length === dialog.querySelectorAll(".bestiary-viewer__item").length,
+      dialog.querySelectorAll(".bestiary-viewer__hint").length]),
+    ["挑選異獸夥伴", "只列出符合「異獸夥伴」條件的生物：智力 4 以下、不是邪惡、不是集群、CR 1 以下（角色 13 級）。是否適合仍由 DM 決定。", 0, true, 0],
+    "the pick mode explains the rule, has 選擇 on every row, no bookmark stars and no browse hint");
     await picker.locator('.bestiary-viewer__item[data-creature-id="giant_spider"] .bestiary-viewer__row').click();
     const pickCard = page.locator('.app-dialog[data-variant="bestiary-card"]');
     await pickCard.locator(".monster-srd__abilities").waitFor();
@@ -11505,7 +11733,7 @@ async function verifyBeastFriend(browser, url) {
     // 找不到的生物（之後的自訂生物、資料不在這個網站）：保留原值並標示。
     await page.evaluate(state => applyStateObject({ ...state, level: "13", beastCompanion: "user-creature-a1b2c3d4", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
     assert.deepEqual([(await block()).current, (await block()).warn, await issues(), await page.evaluate(() => collectStateObject().beastCompanion)],
-      ["目前夥伴： 找不到的生物 換一隻 解除", "⚠ 找不到這隻夥伴的資料（可能是這台裝置沒有的自訂生物，或已經刪除），已保留選擇；要改的話按「換一隻」或「解除」。",
+      ["目前夥伴： 找不到的生物 換一隻 解除", "⚠ 找不到這隻夥伴的資料（可能是這台裝置沒有的自創生物，或已經刪除），已保留選擇；要改的話按「換一隻」或「解除」。",
         ["異獸之友：找不到夥伴的資料，已保留選擇；請換一隻或解除。"], "user-creature-a1b2c3d4"], "a creature ID the data does not have is kept and marked");
     await page.locator("#feats-area [data-beast-companion-clear]").click();
     assert.deepEqual([await page.evaluate(() => document.getElementById("beastCompanion").value), (await block()).current], ["", "目前夥伴： 還沒有 挑選夥伴"], "解除 clears the companion");
@@ -11730,7 +11958,7 @@ async function verifyUserSubclassResources(browser, url) {
     await other.waitForFunction(() => window.UserContent?.getState());
     const library = await other.evaluate(() => UserContent.getLibrary());
     await other.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
-    await page.waitForFunction(() => Array.from(document.getElementById("subclass").options).some(option => option.disabled && option.textContent === "找不到的自訂子職"));
+    await page.waitForFunction(() => Array.from(document.getElementById("subclass").options).some(option => option.disabled && option.textContent === "找不到的自創子職"));
     assert.deepEqual(await page.evaluate(() => [document.getElementById("subclass").value, getSelectedSubclassId("fighter"),
       document.querySelectorAll('#classFeatures section[data-subclass="user-sc-rustres1"]').length]), ["user-sc-rustres1", "", 0],
     "the missing subclass shows at once in this tab and counts as no subclass");
@@ -11869,6 +12097,12 @@ async function verifyBestiaryViewer(browser, url) {
       document.activeElement === dialog.querySelector(".bestiary-viewer__filter-toggle")]),
     ["怪物資料", `共 ${total} 隻`, `CR 0XP 10・${await page.evaluate(() => BestiaryCatalog.list().filter(row => row.cr === "0").length)} 隻`, total, "狼WolfCR 1/4中型野獸", "☆", true, true],
     "the list shows every creature grouped by CR; controls are transient and the search box is not focused on open");
+    // 一般查詢在搜尋列下面多一行灰字小提醒（圖示不唸）；挑選模式沒有（下面檢查）。
+    assert.deepEqual(await viewer.evaluate(dialog => {
+      const hint = dialog.querySelector(".bestiary-viewer__hint");
+      return [hint?.textContent, hint?.querySelector(".bestiary-viewer__hint-icon")?.getAttribute("aria-hidden"),
+        hint?.previousElementSibling === dialog.querySelector(".bestiary-viewer__toolbar")];
+    }), ["🤫好孩子玩家不會在跑團中偷看怪物的 HP 喲！", "true", true], "browse mode shows the hint right below the search bar");
     // 搜尋中文與英文名；XSS 字串只當文字。
     await viewer.locator(".bestiary-viewer__search").fill("哥布林");
     assert.deepEqual((await ids()).sort(), ["goblin_boss", "goblin_minion", "goblin_warrior", "hobgoblin_captain", "hobgoblin_warrior"], "search matches Chinese names");
@@ -12027,7 +12261,7 @@ async function verifyUserFeatShare(browser, url) {
     [["user-feat-nightow1", "user-feat-guard001"], "locked", "locked", false, 2], "share mode exports the shared feats and blocks library writes");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("derived-feat-fighter-level-4").value,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-title").textContent]), ["user-feat-guard001", "雙持防禦"], "the shared selection shows the custom feat");
-    // 分享模式沒有「自訂內容」總覽的入口（選單「系統」區只剩「加入主畫面」，這裡沒有它，整區收起），API 也開不了。
+    // 分享模式沒有「自創房規資料庫」總覽的入口（選單「系統」區只剩「加入主畫面」，這裡沒有它，整區收起），API 也開不了。
     await page.locator("#utility-menu-toggle").click();
     assert.deepEqual(await page.evaluate(() => [getComputedStyle(document.getElementById("user-library-btn")).display,
       getComputedStyle(document.querySelector(".utility-menu__system")).display]), ["none", "none"], "share mode has no custom content entry");
@@ -12281,7 +12515,7 @@ async function verifyUserLibraryImport(browser, url) {
       confirmDisabled: dialog.querySelector(".app-dialog__button--danger").disabled,
       transient: dialog.querySelector("#user-library-skip-backup").dataset.stateTransient,
       focus: document.activeElement?.textContent })),
-    { title: "匯入後會移除自訂內容", groups: [["專長（1）", ["會刪掉"]], ["會換成檔案裡的版本（1）", ["改過的（專長）"]]], confirmDisabled: true, transient: "true", focus: "取消" },
+    { title: "匯入後會移除資料庫裡的作品", groups: [["專長（1）", ["會刪掉"]], ["會換成檔案裡的版本（1）", ["改過的（專長）"]]], confirmDisabled: true, transient: "true", focus: "取消" },
     "the confirmation lists removed and changed works and starts with the import button disabled");
     // 取消：什麼都沒動。
     await confirmDialog.getByRole("button", { name: "取消", exact: true }).click();
@@ -12316,7 +12550,7 @@ async function verifyUserLibraryImport(browser, url) {
     const libraryBeforeLegacy = await stored(libraryKey);
     await upload(file("Imported-C"));
     await legacyNotice.waitFor();
-    assert.match(await legacyNotice.innerText(), /你的自訂內容會保留，只加入檔案裡的/u);
+    assert.match(await legacyNotice.innerText(), /自創房規資料庫裡原有的作品會保留，只加入檔案裡的作品/u);
     await Promise.all([page.waitForEvent("load"), legacyNotice.getByRole("button", { name: "確認匯入", exact: true }).click()]);
     await waitImported("Imported-C");
     assert.equal(await stored(libraryKey), libraryBeforeLegacy, "a legacy file keeps the library as it was");
@@ -12497,7 +12731,7 @@ async function verifyPrelaunchLimits(browser, url) {
     const legacyNotice = page.getByRole("alertdialog", { name: "這是舊版網站的檔案", exact: true });
     await legacyNotice.getByRole("button", { name: "確認匯入", exact: true }).click();
     const failure = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
-    assert.match(await failure.innerText(), /這個檔案的自訂法術加上這台裝置上的，會有 25 個，超過上限。\s*請先到選單「自訂內容」刪掉 5 個用不到的自訂法術，再匯入一次。原角色尚未清除。/u,
+    assert.match(await failure.innerText(), /這個檔案的自創法術加上這台裝置上的，會有 25 個，超過上限。\s*請先到選單「自創房規資料庫」刪掉 5 個用不到的自創法術，再匯入一次。原角色尚未清除。/u,
       "an old file that would go over the limit is stopped at the door");
     await failure.getByRole("button", { name: "關閉", exact: true }).click();
     assert.deepEqual([await stored(libraryKey), await stored(autoKey), await page.evaluate(key => sessionStorage.getItem(key), pendingKey)], [libraryBefore, autosaveBefore, null],
@@ -12775,13 +13009,13 @@ async function verifyUserLibraryTabs(browser, url) {
     await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
     await page.waitForFunction(() => UserContent.getStatus().reason === "newer");
     await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
-    assert.deepEqual(await statusToasts(), ["自訂內容是較新版本的網站存的，請重新整理頁面。"], "detected in the background with no dialog open, the toast shows once");
+    assert.deepEqual(await statusToasts(), ["自創房規資料庫是較新版本的網站存的，請重新整理頁面。"], "detected in the background with no dialog open, the toast shows once");
     // 重新開頁也一樣：開頁時跳一次 toast；打開總覽後黃框說明、toast 收掉，記憶體裡沒有作品時寫「讀不懂，先不列出」（不說「還沒有」），
     // 「＋新增」「從 JSON 檔加入」停用、編輯視窗開不了；匯入 JSON 擋下。
     await page.goto(url);
     await ready();
     await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
-    assert.deepEqual(await statusToasts(), ["自訂內容是較新版本的網站存的，請重新整理頁面。"], "opening the page with a newer library shows the toast once");
+    assert.deepEqual(await statusToasts(), ["自創房規資料庫是較新版本的網站存的，請重新整理頁面。"], "opening the page with a newer library shows the toast once");
     await openOverview();
     assert.deepEqual(await statusToasts(), [], "opening the overview clears the toast so it does not cover the buttons");
     assert.deepEqual(await overview.evaluate(dialog => [dialog.querySelector(".user-library-banner").hidden, dialog.querySelector(".user-library-banner").textContent.includes("較新版本"),
@@ -12806,7 +13040,7 @@ async function verifyUserLibraryTabs(browser, url) {
     const clearDialog = page.getByRole("alertdialog", { name: "清除本機角色紀錄", exact: true });
     await page.evaluate(() => document.getElementById("clear-storage-btn").click());
     await clearDialog.waitFor();
-    assert.equal(await clearDialog.locator(".user-library-clear label").textContent(), "同時刪除自訂內容（目前讀不懂）");
+    assert.equal(await clearDialog.locator(".user-library-clear label").textContent(), "同時刪除自創房規資料庫（目前讀不懂）");
     await clearDialog.locator("#clear-user-library").check();
     await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
     await page.waitForFunction(() => window.UserContent?.getStatus);
@@ -12817,8 +13051,8 @@ async function verifyUserLibraryTabs(browser, url) {
     await page.evaluate(() => document.getElementById("clear-storage-btn").click());
     await clearDialog.waitFor();
     assert.deepEqual([await clearDialog.locator(".user-library-clear label").textContent(), await clearDialog.locator("#clear-user-library").isChecked(),
-      await clearDialog.locator("#clear-user-library").getAttribute("data-state-transient"), (await clearDialog.innerText()).includes("自訂內容（自訂專長、子職、自創法術）預設保留")],
-    ["同時刪除自訂內容（專長 1 個）", false, "true", true], "clear records offers deleting the library, unticked by default");
+      await clearDialog.locator("#clear-user-library").getAttribute("data-state-transient"), (await clearDialog.innerText()).includes("自創房規資料庫的作品（自創專長、子職、法術等）預設保留")],
+    ["同時刪除自創房規資料庫（專長 1 個）", false, "true", true], "clear records offers deleting the library, unticked by default");
     await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
     await page.waitForFunction(() => window.UserContent?.getStatus);
     assert.deepEqual([await stored(autoKey), JSON.parse(await stored(libraryKey)).feats.map(item => item.id)], [null, [keep.id]], "clear records keeps the library by default");
@@ -12908,7 +13142,7 @@ function verifyUserLibraryMigrations() {
   console.log("User library migrations: old versions migrate before validation, inputs stay untouched, missing steps are unreadable (no browser).");
 }
 
-// 「自訂內容」總覽的「從 JSON 檔加入」（都從選單按鈕進去、真的選檔）：同編號內容不同時兩筆都留、加入的那筆換編號、名稱加 (2)；同一份檔案加入兩次不多東西；
+// 「自創房規資料庫」總覽的「從 JSON 檔加入」（都從選單按鈕進去、真的選檔）：同編號內容不同時兩筆都留、加入的那筆換編號、名稱加 (2)；同一份檔案加入兩次不多東西；
 // 分享頁匯出的 JSON 加得進來；超過上限整份拒絕、原內容庫逐字不變；沒有 __userContent、不合格、較新版本的檔案各有說明；
 // 角色資料與 autosave 都不變、不重新整理；內容庫讀不懂時那一格不被改；名稱只當文字顯示；不認得的種類照樣加入、列出，分享不帶。
 async function verifyUserLibraryMerge(browser, url) {
@@ -12954,23 +13188,26 @@ async function verifyUserLibraryMerge(browser, url) {
     const autosave = await stored(autoKey);
     const character = await characterState();
 
-    // 入口：選單「系統」區的「自訂內容」；這一頁不是正式站，沒有「加入主畫面」，「自訂內容」「清除紀錄」各橫跨兩欄、清除紀錄在下面。
+    // 入口：選單「角色資料」區最下面獨占一整列的「自創房規資料庫」；這一頁不是正式站，沒有「加入主畫面」，「系統」區的「清除紀錄」橫跨兩欄。
     await page.click("#utility-menu-toggle");
     assert.deepEqual(await page.evaluate(() => {
+      const library = document.getElementById("user-library-btn");
+      const dataGrid = library.parentElement.getBoundingClientRect();
+      const box = library.getBoundingClientRect();
       const grid = document.querySelector(".utility-menu__system .utility-menu__grid").getBoundingClientRect();
-      const library = document.getElementById("user-library-btn").getBoundingClientRect();
       const clear = document.getElementById("clear-storage-btn").getBoundingClientRect();
-      return [document.getElementById("pwa-menu-btn").hidden, Math.abs(library.width - grid.width) < 1, Math.abs(clear.width - grid.width) < 1, clear.top > library.bottom];
-    }), [true, true, true, true], "without the install button both system buttons take a full row, clear records below");
-    // 正式站可以安裝時：第一排「加入主畫面」＋「自訂內容」，第二排「清除紀錄」橫跨兩欄。
+      return [library.textContent, library.closest("section").getAttribute("aria-labelledby"), library === library.parentElement.lastElementChild,
+        Math.abs(box.width - dataGrid.width) < 1, document.getElementById("pwa-menu-btn").hidden, Math.abs(clear.width - grid.width) < 1];
+    }), ["自創房規資料庫", "utility-menu-data-title", true, true, true, true], "the library entry spans the last row of 角色資料; without the install button clear records takes a full row");
+    // 正式站可以安裝時：「加入主畫面」在左、「清除紀錄」在右同一排。
     assert.deepEqual(await page.evaluate(() => {
       const pwa = document.getElementById("pwa-menu-btn");
       pwa.hidden = false;
       const grid = document.querySelector(".utility-menu__system .utility-menu__grid").getBoundingClientRect();
-      const [install, library, clear] = ["pwa-menu-btn", "user-library-btn", "clear-storage-btn"].map(id => document.getElementById(id).getBoundingClientRect());
+      const [install, clear] = ["pwa-menu-btn", "clear-storage-btn"].map(id => document.getElementById(id).getBoundingClientRect());
       pwa.hidden = true;
-      return [Math.abs(install.top - library.top) < 1, install.right <= library.left, Math.abs(clear.width - grid.width) < 1, clear.top > library.bottom];
-    }), [true, true, true, true], "with the install button the first row pairs it with 自訂內容 and clear records spans the second row");
+      return [Math.abs(install.top - clear.top) < 1, Math.abs(install.left - grid.left) < 1, install.right <= clear.left, Math.abs(clear.right - grid.right) < 1];
+    }), [true, true, true, true], "with the install button it sits left of clear records on one row");
     await page.click("#utility-menu-toggle");
 
     // 同編號、內容不同：兩筆都留，加入的那筆換編號、名稱加 (2)；一模一樣的略過；新的照原編號加入。角色與 autosave 不動、不重新整理。
@@ -12980,7 +13217,7 @@ async function verifyUserLibraryMerge(browser, url) {
     await openOverview();
     await addFile(friendFile);
     await result.waitFor();
-    assert.equal(await result.locator("h2").textContent(), "已加入 2 個自訂內容");
+    assert.equal(await result.locator("h2").textContent(), "已加入 2 個作品");
     assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["夜行者 → 另存成 夜行者(2)（專長）", "鐵壁（專長）"], "the result lists what was added and the renamed copy");
     assert.match(await result.innerText(), /另外 1 個和這台裝置上的一模一樣，略過。/u);
     assert.match(await result.innerText(), /角色沒有改變/u);
@@ -13028,13 +13265,13 @@ async function verifyUserLibraryMerge(browser, url) {
     // 失敗：每一種都說明「這次沒有加入任何東西」，內容庫、角色、autosave 都不變。
     const unchanged = await stored(libraryKey);
     await addFile({ class: "wizard", level: "3" });
-    assert.match(await message("這個檔案沒有自訂內容"), /舊版網站匯出的檔案.*這次沒有加入任何東西。.*「匯入JSON」/su, "a file without custom content explains how to switch characters instead");
+    assert.match(await message("這個檔案沒有作品"), /舊版網站匯出的檔案.*這次沒有加入任何東西。.*「匯入JSON」/su, "a file without custom content explains how to switch characters instead");
     await addFile("這不是 JSON");
     assert.match(await message("無法從這個檔案加入"), /不是角色卡匯出的 JSON 檔.*這次沒有加入任何東西/su);
     await addFile({ kind: "twd20-adventure-journal", version: 1, entries: [] });
     assert.match(await message("無法從這個檔案加入"), /不是角色卡匯出的 JSON 檔/u, "a journal file is not a character file");
     await addFile({ class: "wizard", __userContent: { version: 1, feats: [{ ...added, effects: [{ name: "效果", text: "字".repeat(1001) }] }] } });
-    assert.match(await message("無法從這個檔案加入"), /自訂內容格式不正確/u, "invalid custom content rejects the whole file");
+    assert.match(await message("無法從這個檔案加入"), /作品格式不正確/u, "invalid custom content rejects the whole file");
     await addFile(Buffer.alloc(2 * 1024 * 1024 + 1, 32));
     assert.match(await message("無法從這個檔案加入"), /超過 2 MiB/u, "a file over 2 MiB is rejected before reading");
     await addFile({ class: "wizard", __saveVersion: 999, __userContent: { version: 1, feats: [] } });
@@ -13048,9 +13285,9 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.ok(local < 8, "the library is under the add limit before the over-limit file");
     const many = Array.from({ length: 8 - local + 4 }, (_, index) => feat(`mergemn${index.toString(36)}`, `朋友${index + 1}`));
     await addFile({ __userContent: { version: 1, feats: many } });
-    const limitText = await message("無法加入：自訂專長會超過上限");
-    assert.match(limitText, new RegExp(`這台裝置已經有 ${local} 個自訂專長，檔案裡有 ${many.length} 個新的；全部加入會有 12 個，超過上限 8 個。`, "u"));
-    assert.match(limitText, /請先刪掉 4 個用不到的自訂專長，再加入一次。這次沒有加入任何東西。/u);
+    const limitText = await message("無法加入：自創專長會超過上限");
+    assert.match(limitText, new RegExp(`這台裝置已經有 ${local} 個自創專長，檔案裡有 ${many.length} 個新的；全部加入會有 12 個，超過上限 8 個。`, "u"));
+    assert.match(limitText, /請先刪掉 4 個用不到的自創專長，再加入一次。這次沒有加入任何東西。/u);
     assert.equal(await stored(libraryKey), unchanged, "an over-limit file leaves the library byte for byte");
 
     // 不認得的種類（之後的版本新增的）：照樣加入，總覽列一組（只有名稱、原樣保留）；匯入確認與清除紀錄的數量都算進去；分享不帶。
@@ -13136,7 +13373,7 @@ async function verifyUserLibraryMerge(browser, url) {
   }
 }
 
-// 「自訂內容」總覽的版面：說明五句、桌機各列的欄對齊、手機每筆左邊兩行（沒用到不佔第二行）而「編輯」在右邊、不橫向捲動；
+// 「自創房規資料庫」總覽的版面：說明五句、桌機各列的欄對齊、手機每筆左邊兩行（沒用到不佔第二行）而「編輯」在右邊、不橫向捲動；
 // 收合在重畫（其他寫入）之間保留；控制項不進存檔；Esc 關閉。
 async function verifyUserLibraryOverviewLayout(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -13156,7 +13393,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", "feat-choice-fighter-level-4": feats[0].id });
     }, feats);
     await openOverview();
-    assert.equal(await overview.locator("h2").textContent(), "自訂內容（這台裝置）");
+    assert.equal(await overview.locator("h2").textContent(), "自創房規資料庫（這台裝置）");
     assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
       "存在這台裝置上。匯出 JSON 會一起帶走，匯入 JSON 會整個換成檔案裡的。",
       "分享只帶角色用到的；「從 JSON 檔加入」只加作品，不換角色。",
@@ -13752,7 +13989,7 @@ async function verifyUserFeatGrantDialogs(browser, url) {
 
 async function verifyUserFeatDialogs(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
-  // 「自訂內容」總覽（取代原本的自訂專長清單）。
+  // 「自創房規資料庫」總覽（取代原本的自訂專長清單）。
   const manager = page.locator('.app-dialog[data-variant="user-library-overview"]');
   const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
   const error = editor.locator("#user-feat-error");
@@ -13767,7 +14004,7 @@ async function verifyUserFeatDialogs(browser, url) {
   const shownMessage = locator => locator.locator('.user-content-field-message[data-kind="error"]:not([hidden])')
     .evaluateAll(nodes => nodes[0]?.textContent ?? "");
   const discardPrompt = page.getByRole("alertdialog").filter({ hasText: "放棄這次的修改？" });
-  // 自訂專長只從選單「系統」區的「自訂內容」總覽進去（2026-11-25 使用者決定：唯一入口），專長自動、自行管理兩種模式都一樣。
+  // 自訂專長只從選單「角色資料」區的「自創房規資料庫」總覽進去（2026-11-25 使用者決定：唯一入口），專長自動、自行管理兩種模式都一樣。
   const openManager = async () => {
     await page.click("#utility-menu-toggle");
     await page.click("#user-library-btn");
@@ -13784,7 +14021,7 @@ async function verifyUserFeatDialogs(browser, url) {
     // 數值頁專長標題列不再有「管理自訂專長」（兩種模式都沒有）。
     assert.equal(await page.locator("#user-feat-manage").count(), 0, "the feat heading has no custom feat manager button");
     await openManager();
-    assert.equal(await manager.locator('[data-kind="feats"] .user-library-empty').textContent(), "還沒有自訂專長。");
+    assert.equal(await manager.locator('[data-kind="feats"] .user-library-empty').textContent(), "還沒有自創專長。");
     await manager.locator('[data-kind="feats"] .user-content-add').click();
     await editor.waitFor();
     assert.equal(await activeId(), "user-feat-name", "the editor opens on the name field");
@@ -14048,13 +14285,13 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator(".user-library-item__edit").click();
     const goneRef = conditions.first().locator('select[id$="-feat"]');
     assert.deepEqual([await goneRef.evaluate(select => select.selectedOptions[0].textContent), await goneRef.getAttribute("aria-invalid"),
-      await conditions.first().locator(".user-content-condition__missing").isVisible()], ["找不到的自訂專長（已刪除）", "true", true], "a deleted feat reference is kept and flagged");
+      await conditions.first().locator(".user-content-condition__missing").isVisible()], ["找不到的自創專長（已刪除）", "true", true], "a deleted feat reference is kept and flagged");
     await save();
     await manager.waitFor();
     await closeManager();
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].prerequisite.conditions,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-subtitle").textContent]),
-    [[{ kind: "feat", feat: "user-feat-gone0000" }], "通用專長（4 級以上；具專長「找不到的自訂專長」）"], "saving keeps the missing reference");
+    [[{ kind: "feat", feat: "user-feat-gone0000" }], "通用專長（4 級以上；具專長「找不到的自創專長」）"], "saving keeps the missing reference");
     // 刪除被別的自訂專長當先決條件的專長：確認視窗多一句是誰在用它。
     await page.evaluate(id => {
       const library = UserContent.getState();
@@ -14066,8 +14303,8 @@ async function verifyUserFeatDialogs(browser, url) {
     await openManager();
     await manager.locator(".user-library-item__edit").first().click();
     await editor.locator(".user-content-delete").click();
-    const refDecision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
-    assert.match(await refDecision.textContent(), /有 1 個自訂專長把它當先決條件：傳承。刪除後那個條件會變成找不到。/u, "the confirmation names the feats that depend on it");
+    const refDecision = page.locator(".app-dialog").filter({ hasText: "刪除自創專長" });
+    assert.match(await refDecision.textContent(), /有 1 個自創專長把它當先決條件：傳承。刪除後那個條件會變成找不到。/u, "the confirmation names the feats that depend on it");
     await refDecision.getByRole("button", { name: "取消" }).click();
     await editor.locator(".app-dialog__button--secondary").click();
     await manager.waitFor();
@@ -14123,16 +14360,16 @@ async function verifyUserFeatDialogs(browser, url) {
 
     // 刪除使用中的專長：列出使用位置（和專長列同一個字樣），取消不刪；確認後清掉選擇。
     await editor.locator(".user-content-delete").click();
-    const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" });
+    const decision = page.locator(".app-dialog").filter({ hasText: "刪除自創專長" });
     assert.match(await decision.textContent(), new RegExp(`目前用在：${rowLabel}。刪除後這些位置會改回未選擇，之後也不能再選它。`
       + "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。", "u"),
       "the confirmation lists where the feat is used, that it can no longer be picked and how to add it back");
     await decision.getByRole("button", { name: "取消" }).click();
     assert.equal(await editor.isVisible(), true, "cancelling the deletion returns to the editor");
     await editor.locator(".user-content-delete").click();
-    await page.locator(".app-dialog").filter({ hasText: "刪除自訂專長" }).getByRole("button", { name: "刪除專長" }).click();
+    await page.locator(".app-dialog").filter({ hasText: "刪除自創專長" }).getByRole("button", { name: "刪除專長" }).click();
     await manager.waitFor();
-    assert.equal(await manager.locator('[data-kind="feats"] .user-library-empty').textContent(), "還沒有自訂專長。");
+    assert.equal(await manager.locator('[data-kind="feats"] .user-library-empty').textContent(), "還沒有自創專長。");
     await closeManager();
     assert.deepEqual(await page.evaluate(id => [UserContent.getState(), document.getElementById("derived-feat-fighter-level-4").value,
       document.getElementById("feat-choice-fighter-level-4").value, getFeatRules(id), Object.hasOwn(JSON.parse(dndStorage.getItem("dndchar_autosave_v1")), "__userContent")], featId),
@@ -14147,8 +14384,8 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.equal(await manager.locator('[data-kind="feats"] .user-library-item__usage').textContent(), "這個角色：使用中", "a custom background's origin feat counts as in use");
     await manager.locator('[data-kind="feats"] .user-library-item__edit').click();
     await editor.locator(".user-content-delete").click();
-    const blocked = page.locator(".app-dialog").filter({ hasText: "無法刪除自訂專長" });
-    assert.match(await blocked.textContent(), /自訂背景「夜巡人」用「夜行者」當起源專長。請先在「夜巡人」換一個起源專長，再刪除這個專長。/u);
+    const blocked = page.locator(".app-dialog").filter({ hasText: "無法刪除自創專長" });
+    assert.match(await blocked.textContent(), /自創背景「夜巡人」用「夜行者」當起源專長。請先在「夜巡人」換一個起源專長，再刪除這個專長。/u);
     await blocked.locator(".app-dialog__button--primary").click();
     assert.equal(await editor.isVisible(), true);
     await page.keyboard.press("Escape");
@@ -14162,7 +14399,7 @@ async function verifyUserFeatDialogs(browser, url) {
     await openManager();
     assert.deepEqual([await manager.locator('[data-kind="feats"] .user-content-add').isDisabled(), await manager.locator('[data-kind="feats"] .user-library-kind__count').textContent(),
       await manager.locator('[data-kind="feats"] .user-library-kind__tools .user-content-note').textContent(), await manager.locator('[data-kind="feats"] .user-library-item').count()],
-    [true, "30 個（上限 8）", "最多 8 個自訂專長。現有的照常使用，刪到少於 8 個才能新增。", 30], "30 custom feats from an older version stay listed, and the add button stays off");
+    [true, "30 個（上限 8）", "最多 8 個自創專長。現有的照常使用，刪到少於 8 個才能新增。", 30], "30 custom feats from an older version stay listed, and the add button stays off");
     await closeManager();
 
     // 窄螢幕：視窗不橫向捲動，「編輯」一行。
@@ -14594,8 +14831,8 @@ async function verifyUserRace(browser, url) {
     await page.evaluate(state => { const { __userContent, ...rest } = state; applyStateObject(rest); }, character);
     assert.deepEqual(await page.evaluate(() => [document.getElementById("race").value, document.getElementById("race").selectedOptions[0]?.textContent,
       document.getElementById("race").selectedOptions[0]?.disabled, getRaceRules(document.getElementById("race").value), document.getElementById("speed-display").value,
-      collectStateObject().race]), [USER_RACE.id, "找不到的自訂種族", true, null, "", USER_RACE.id], "a missing custom race keeps its value and counts as no race");
-    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自訂種族不在這台裝置的自訂內容庫"));
+      collectStateObject().race]), [USER_RACE.id, "找不到的自創種族", true, null, "", USER_RACE.id], "a missing custom race keeps its value and counts as no race");
+    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自創種族不在這台裝置的自創房規資料庫"));
     await page.evaluate(() => { const select = document.getElementById("race"); select.value = "elf"; select.dispatchEvent(new Event("change", { bubbles: true })); });
     assert.equal(await page.evaluate(() => document.querySelectorAll("#race option[data-missing-race]").length), 0, "choosing another race drops the missing option");
     // 匯入檢查：形狀不對整份拒絕。
@@ -15349,7 +15586,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
