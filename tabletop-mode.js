@@ -3081,8 +3081,9 @@
         const detail = hint.text.split("{熟練}").join(proficiencyBonus === null ? "「熟練加值」" : String(proficiencyBonus));
         return { label: hint.label, detail, ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}),
           ...(panel === "spells" ? {} : { group: getHintGroupKey(hint.group) }) };
-      }))).concat((globalScope.UserContent?.getUserFeatHintEntries?.(panel) || []).filter(filter).map(entry => ({
-      // 自訂專長每項效果的跑團提示（user-content.js）：同一個專長拿兩次只列一次。
+      }))).concat([...(globalScope.UserContent?.getUserFeatHintEntries?.(panel) || []), ...(globalScope.UserContent?.getOptionLibraryHintEntries?.(panel) || [])]
+      .filter(filter).map(entry => ({
+      // 自訂專長每項效果的跑團提示（user-content.js）：同一個專長拿兩次只列一次；選項庫的選項（21.37）接在後面，重複選只列一次。
       label: entry.label, detail: entry.detail, ...(panel === "spells" ? {} : { group: getHintGroupKey(entry.group) })
     })));
   }
@@ -5730,6 +5731,9 @@
     const metamagic = document.getElementById("tabletop-metamagic-section");
     const metamagicMount = document.getElementById(nextPanel === "actions" ? "tabletop-actions-metamagic-mount" : "tabletop-spells-metamagic-mount");
     if (metamagic && metamagicMount && metamagic.parentElement !== metamagicMount) metamagicMount.appendChild(metamagic);
+    // 選項庫的區塊（21.37）跟著超魔法區搬到目前的頁（行動頁或法術頁）。
+    const optionLibraries = document.getElementById("tabletop-option-libraries");
+    if (optionLibraries && metamagicMount && optionLibraries.parentElement !== metamagicMount) metamagicMount.appendChild(optionLibraries);
 
     elements.tabletopTabs?.forEach(tab => {
       const selected = tab.dataset.tabletopTab === nextPanel;

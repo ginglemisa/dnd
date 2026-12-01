@@ -314,7 +314,7 @@
   // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
   // 魔法物品不在這裡，照舊經 getActiveMagicEffects()；要合併的讀取端兩邊都讀。
   // 來源種類的顯示名稱只在這裡決定（計算說明、圓框 A、跑團標籤的「（專長）」）；subclass、race、item 先預留。
-  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品", class: "職業", invocation: "魔能祈喚" });
+  const EFFECT_SOURCE_KIND_LABELS = Object.freeze({ feat: "專長", subclass: "子職", race: "種族", item: "物品", class: "職業", invocation: "魔能祈喚", option: "選項" });
 
   /** 來源種類的顯示名稱（不含括號），例如 feat →「專長」；不認得時為空字串。 */
   function getEffectSourceKindLabel(kind) {
@@ -340,7 +340,8 @@
   function getActiveEffectSources() {
     // 內建魔能祈喚（內容檔小節的 grants，勾著而且生效；class-features-ui.js）排最前面：黑暗視覺等的來源順序同以前寫死的魔鬼視界。
     return [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || []),
-      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || []), ...(globalScope.UserContent?.getActiveRaceEffectSources?.() || []),
+      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || []), ...(globalScope.UserContent?.getActiveOptionLibraryEffectSources?.() || []),
+      ...(globalScope.UserContent?.getActiveRaceEffectSources?.() || []),
       ...(globalScope.UserContent?.getActiveItemEffectSources?.() || [])];
   }
 
@@ -516,7 +517,9 @@
       if (Number.isInteger(value.fixed)) return { ...item, fixed: value.fixed };
       const classEntry = entry.source?.kind === "subclass"
         ? entries.find(other => other.subclassId && String(entry.source.id).startsWith(`${other.subclassId}-`)) || entries[0]
-        : entry.source?.kind === "invocation" ? entries.find(other => other.classId === "warlock") || entries[0] : null;
+        : entry.source?.kind === "invocation" ? entries.find(other => other.classId === "warlock") || entries[0]
+          // 選項庫的選項（21.37）：掛職業、子職的照那個職業的等級，掛專長、種族照角色等級。
+          : entry.source?.kind === "option" && entry.source.classId ? entries.find(other => other.classId === entry.source.classId) || null : null;
       return { ...item, perLevel: Number.isInteger(value.perLevel) ? value.perLevel : 0,
         ...(classEntry ? { classLevel: classEntry.level, classLabel: getClassRules(classEntry.classId)?.name || "" } : {}) };
     }).filter(item => item.fixed || item.perLevel);
@@ -1141,14 +1144,14 @@
       recovery: recovery(shortRest, longRest),
       restChoice: restChoice && Object.freeze(restChoice)
     });
-    const addPoints = (key, label, maximum, recoveryNote, shortRest = null) => resources.push({
+    const addPoints = (key, label, maximum, recoveryNote, shortRest = null, longRest = "all") => resources.push({
       key,
       kind: "points",
       label,
       maximum,
       recoveryNote,
       target: Object.freeze({ type: "builtIn", key }),
-      recovery: recovery(shortRest)
+      recovery: recovery(shortRest, longRest)
     });
 
     const recoveryNoteFor = (uses, shortRest) => {
@@ -1210,6 +1213,15 @@
         : Math.max(1, Math.floor((abilityScore() - 10) / 2));
       const shortRest = resource.recover.short === 0 ? null : resource.recover.short;
       addUses(resource.key, resource.label, maximum, recoveryNoteFor(maximum, shortRest), shortRest);
+    });
+    // 選項庫的次數資源（21.37，user-content.js）：角色符合掛的位置的庫；key <庫 ID>-r，用量在跑團 builtInResourceUsage。
+    const optionAbilityModifier = ability => {
+      const score = Number.parseInt(options.abilityScores?.[ability] ?? getEffectiveAbilityValue(ability), 10);
+      return Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2);
+    };
+    (globalScope.UserContent?.getOptionLibraryResourceSpecs?.({ proficiency, abilityModifierOf: optionAbilityModifier }) || []).forEach(spec => {
+      if (spec.points) addPoints(spec.key, spec.label, spec.maximum, spec.note, spec.shortRest, spec.longRest);
+      else addUses(spec.key, spec.label, spec.maximum, spec.note, spec.shortRest, null, spec.longRest);
     });
     // Canonical controls are described here; callers only supply existing spell-source identities.
     const addControls = (key, label, ids, shortRest = null) => resources.push({

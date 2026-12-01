@@ -1740,6 +1740,108 @@
     return control;
   }
 
+  // ── 選項庫（21.37，user-content.js 的 getOptionLibraryTabletopBlocks）：照超魔法區，每個庫一塊——上面是資源剩幾次，
+  // 下面是勾的選項（生效的，重複選的每一次一張卡，名稱後接備註）；有消耗或骰式的卡多「使用」：扣資源照「使用能力」的確認視窗，只擲骰時確認「擲 1d6。」。
+  // 行動頁放全部的庫，法術頁只放勾了「也放在法術頁」的。按鈕在卡片上、不記跑團偏好。
+  function renderOptionLibraries() {
+    const output = document.getElementById("tabletop-option-libraries");
+    if (!output) return;
+    const panel = globalScope.TabletopMode?.getPanel?.() === "spells" ? "spells" : "actions";
+    const blocks = globalScope.UserContent?.getOptionLibraryTabletopBlocks?.(panel) || [];
+    output.hidden = !blocks.length;
+    output.replaceChildren(...blocks.map(block => {
+      const section = createElement("section", "tabletop-section tabletop-option-library");
+      section.dataset.optionLibraryBlock = block.id;
+      const heading = createElement("div", "tabletop-section-heading");
+      heading.appendChild(createElement("h3", "", block.name));
+      section.appendChild(heading);
+      if (block.resource) {
+        // 資源列：一格一個勾選框（打勾＝用掉，和跑團資源頁同一份狀態 builtInResourceUsage、點法同內建資源）＋右邊「剩 N／M」；點數池超過 20 點只寫文字。
+        const state = getActionResourceState({ resourceKey: block.resource.key, label: block.resource.label });
+        const row = createElement("div", "tabletop-option-library__resource");
+        row.appendChild(createElement("strong", "", block.resource.label));
+        if (state && state.maximum <= 20) {
+          const boxes = createElement("span", "tabletop-option-library__boxes");
+          const spent = state.maximum - state.remaining;
+          for (let index = 1; index <= state.maximum; index += 1) {
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.checked = index <= spent;
+            box.dataset.stateTransient = "true";
+            box.setAttribute("aria-label", `${block.resource.label} ${index}/${state.maximum}，勾選表示已消耗`);
+            box.addEventListener("change", () => {
+              const current = Math.min(state.maximum, Math.max(0, globalScope.TabletopMode?.getBuiltInResourceSpent?.(block.resource.key) || 0));
+              const next = box.checked ? Math.max(current, index) : Math.min(current, index - 1);
+              globalScope.TabletopMode?.setBuiltInResourceSpent(block.resource.key, next, state.maximum);
+              renderOptionLibraries();
+            });
+            boxes.appendChild(box);
+          }
+          row.appendChild(boxes);
+        }
+        row.appendChild(createElement("span", "tabletop-option-library__remaining", state ? `剩 ${state.remaining}／${state.maximum}` : "目前沒有次數"));
+        section.appendChild(row);
+      }
+      const list = createElement("div", "tabletop-metamagic-options tabletop-option-library__cards");
+      if (!block.cards.length) list.appendChild(createElement("p", "tabletop-section-note", "尚未勾選選項"));
+      block.cards.forEach(card => {
+        const article = createElement("article", "tabletop-metamagic-option tabletop-option-library__card");
+        article.dataset.libraryPick = card.pickId;
+        const title = createElement("div", "tabletop-metamagic-option__title");
+        title.appendChild(createElement("strong", "", card.name));
+        if (card.note) title.appendChild(createElement("span", "tabletop-option-library__note", `・${card.note}`));
+        title.appendChild(createElement("span", "content-user-tag", globalScope.getContentSourceLabel?.("user") || "自創"));
+        const body = createElement("div", "feature-choice-card__body tabletop-metamagic-option__text");
+        if (globalScope.TabletopMode?.appendCustomDiceText) globalScope.TabletopMode.appendCustomDiceText(body, card.text, card.name);
+        else body.textContent = card.text;
+        article.append(title, body);
+        if (card.cost || card.diceTemplate || card.missingTarget) article.appendChild(createOptionLibraryUseControl(card));
+        globalScope.BestiaryViewer?.linkCreatureNames?.(article);
+        list.appendChild(article);
+      });
+      section.appendChild(list);
+      return section;
+    }));
+  }
+
+  function createOptionLibraryUseControl(card) {
+    const control = createElement("div", "tabletop-action-resource-control tabletop-metamagic-use");
+    const button = createElement("button", "tabletop-compact-button tabletop-action-resource-use", "使用");
+    button.type = "button";
+    const option = { label: card.name, ...(card.cost ? { resourceKey: card.resourceKey, resourceCost: card.cost } : {}),
+      userContent: Boolean(card.diceTemplate), dice: card.diceTemplate, userLibraryOption: card.optionId };
+    if (card.missingTarget) {
+      button.disabled = true;
+      control.append(createElement("span", "tabletop-action-resource-status", "找不到要扣的資源"), button);
+      return control;
+    }
+    if (card.cost) {
+      const resource = getActionResourceState(option);
+      const status = createElement("span", "tabletop-action-resource-status",
+        resource ? `消耗 ${formatResourceCost(resource)}` : `消耗 ${card.cost} ${card.points ? "點" : "次"}${card.resourceLabel}・目前沒有次數`);
+      button.disabled = !resource || resource.remaining < resource.cost;
+      if (resource && button.disabled) status.appendChild(createElement("span", "tabletop-option-library__short", "次數不足"));
+      button.setAttribute("aria-label", button.disabled ? `${card.name}；次數不足` : `使用${card.name}；將消耗 ${formatResourceCost(resource)}`);
+      button.addEventListener("click", async () => {
+        await requestActionResourceUse(option, button);
+        renderOptionLibraries();
+      });
+      control.append(status, button);
+      return control;
+    }
+    // 只擲骰：確認「擲 1d6。」後擲。
+    const userDice = globalScope.UserContent?.describeActionDice?.(option) || null;
+    button.addEventListener("click", async () => {
+      const confirmed = await globalScope.AppDialog?.requestDecision?.({
+        title: `使用「${card.name}」`, message: `${userDice?.text || `擲 ${card.dice || card.diceTemplate}`}。`,
+        cancelLabel: "取消", confirmLabel: "使用", dismissOnBackdrop: false, trigger: button
+      });
+      if (confirmed && userDice?.ok) globalScope.UserContent.rollUserDice(option.dice, option.label, option);
+    });
+    control.append(createElement("span", "tabletop-action-resource-status", card.dice ? `擲 ${card.dice}` : ""), button);
+    return control;
+  }
+
   function renderNotice() {
     if (!elements.notice) return;
     const hasClass = Boolean(document.getElementById("class")?.value);
@@ -1756,6 +1858,7 @@
 function render() {
   if (!initialized || !isVisible()) return;
   renderMetamagic();
+  renderOptionLibraries();
   if (globalScope.TabletopMode.getPanel() !== "actions") return;
   renderNotice();
   renderWeapons();

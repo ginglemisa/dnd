@@ -592,7 +592,9 @@ function getCurrentSpellSourceSpecs() {
 const GRANTED_SPELL_KINDS = Object.freeze({
   feat: { tag: "專長", priority: 40, label: entry => `來源：${entry.name}（專長）` },
   subclass: { tag: "子職", priority: 30, label: entry => `來源：${entry.name}（${entry.owner}）` },
-  race: { tag: "種族", priority: 20, label: entry => `來源：${entry.name}（${entry.owner}）` }
+  race: { tag: "種族", priority: 20, label: entry => `來源：${entry.name}（${entry.owner}）` },
+  // 選項庫的選項（21.37）：「來源：灼熱烙印（星契印記）」。
+  option: { tag: "選項", priority: 25, label: entry => `來源：${entry.name}（${entry.owner}）` }
 });
 function getUserGrantedSpellSpecs() {
   return (window.UserContent?.getActiveGrantedSpells?.() || []).flatMap(entry => {

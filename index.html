@@ -123,7 +123,7 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261201-user-background">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261201-option-library">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
@@ -145,16 +145,16 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261201-multiclass-a3" defer></script>
-  <script src="character-rules.js?v=20261201-multiclass-a3" defer></script>
+  <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
+  <script src="character-rules.js?v=20261201-multiclass-option-library" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-multiclass-a3" defer></script>
+  <script src="user-content.js?v=20261201-multiclass-option-library" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261201-multiclass-a3" defer></script>
+  <script src="tabletop-mode.js?v=20261201-multiclass-option-library" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
   <script src="tabletop-resources.js?v=20261201-multiclass-a3" defer></script>
-  <script src="tabletop-actions.js?v=20261201-multiclass-a3" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261201-prelaunch-limits" defer></script>
+  <script src="tabletop-actions.js?v=20261201-multiclass-option-library" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261201-option-library" defer></script>
   <script src="tabletop-spells.js?v=20261201-multiclass-a3" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
@@ -590,6 +590,7 @@
   </div>
   <div id="tabletop-metamagic-options" class="tabletop-metamagic-options"></div>
 </section>
+        <div id="tabletop-option-libraries" class="tabletop-option-libraries" hidden></div>
 
       </div>
       <div id="tabletop-spell-notes-mount" class="tabletop-section tabletop-shared-notes"></div>
@@ -1602,9 +1603,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261201-multiclass-a3"></script>
-  <script src="spell-sources.js?v=20261201-multiclass-a3"></script>
-  <script src="class-features-ui.js?v=20261201-multiclass-a3"></script>
+  <script src="feat-ui.js?v=20261201-multiclass-option-library"></script>
+  <script src="spell-sources.js?v=20261201-multiclass-option-library"></script>
+  <script src="class-features-ui.js?v=20261201-multiclass-option-library"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2982,6 +2983,8 @@ function updateRaceFeature() {
   renderRaceFeatChoice(previousRaceFeat);
   // 自訂種族的特質：玩家選的下拉、找不到作品時的說明（user-content.js）。
   window.UserContent?.decorateRaceFeatures?.(output);
+  // 掛在這個種族上的選項庫（21.37）：接在特質後面。
+  window.UserContent?.appendAttachedLibraries?.(output, "race", value);
 }
 
 function updateBackgroundFeature() {
@@ -4365,7 +4368,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261201-multiclass-a3"></script>
+<script src="pdf-launcher.js?v=20261201-multiclass-option-library"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======

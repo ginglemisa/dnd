@@ -654,7 +654,9 @@
       ...getExplicitRaceEntries(mode),
       ...getTabletopFeatRuleEntries(mode),
       ...getSelectedInvocationEntries(mode),
-      ...getSelectedMetamagicEntries(mode)
+      ...getSelectedMetamagicEntries(mode),
+      // 選項庫的選項按鈕（21.37，user-content.js）：重複選只出現一次，扣資源的帶 resourceKey／resourceCost。
+      ...(globalScope.UserContent?.getOptionLibraryActionEntries?.(mode) || [])
     ];
     const seen = new Set();
     return entries.filter(entry => {

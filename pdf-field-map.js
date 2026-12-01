@@ -1393,6 +1393,10 @@ function isWeaponRowEmpty(payload, slot) {
         extraClassLines.push(`魔能祈喚：${invocationNames.join(',')}`);
       }
     }
+    // 選項庫（21.37）：生效的選項，每個庫一行「庫名：選項 A、選項 B」（照勾選先後；名稱照原文、不寫「自創」）。
+    (globalScope.UserContent?.getActiveOptionLibraryLines?.() || []).forEach((line) => {
+      if (line.picks.length) extraClassLines.push(`${line.name}：${line.picks.join(',')}`);
+    });
 
     const classExtraText = normalizeText(state['class-extra']);
     if (classExtraText) {
