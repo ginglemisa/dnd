@@ -8,11 +8,11 @@
   "required": ["minimumScore", "text", "spellSlots"],
   "properties": {
     "$schema": { "type": "string" },
-    "minimumScore": { "type": "integer", "minimum": 1, "description": "主職業與所有兼職職業的關鍵屬性最低值。" },
+    "minimumScore": { "type": "integer", "minimum": 1, "description": "起始職業與要加入的職業，關鍵屬性（職業的 primaryAbility）的最低值。" },
     "text": { "$ref": "feature.schema.json#/definitions/text", "description": "兼職規則說明。" },
     "spellSlots": {
       "type": "object",
-      "description": "兼職施法者等級 → 1～9 環法術位數量（只寫有法術位的環階）。",
+      "description": "兼職施法者表：施法等級（1～20 都要寫）→ 1～9 環法術位數量（只寫有法術位的環階）。全施法、半施法與三分之一施法共用。",
       "propertyNames": { "pattern": "^([1-9]|1[0-9]|20)$" },
       "additionalProperties": {
         "type": "array",

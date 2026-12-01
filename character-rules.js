@@ -189,6 +189,38 @@
     return value ?? null;
   }
 
+  // 兼職規則：class-content.generated.js 的 classMulticlassRules（content/srd/rules/multiclass.yaml：關鍵屬性最低值、說明、兼職施法者表）。
+  function getMulticlassRules() {
+    return typeof classMulticlassRules === "undefined" ? null : classMulticlassRules;
+  }
+
+  /** 兼職施法者表：施法等級 1～20 的一至九環法術位（固定 9 格）；0 以下、不是整數或沒有規則資料時全部是 0，超過 20 照 20 級。 */
+  function getMulticlassSpellSlots(casterLevel) {
+    const level = Math.min(20, Number(casterLevel));
+    const row = Number.isInteger(level) && level >= 1 ? getMulticlassRules()?.spellSlots?.[level] : null;
+    return Array.from({ length: MAX_SPELL_SLOT_LEVEL }, (_, index) => row?.[index] || 0);
+  }
+
+  /** 職業的縮寫（兼職時特性視窗的職業頁籤）：width 是 "medium"（兩字）或 "narrow"（一字），其他值或沒有縮寫時回傳全名；沒有職業資料時是空字串。 */
+  function getClassShortName(classId, width) {
+    const rules = getClassRules(classId);
+    if (!rules) return "";
+    return (width === "medium" || width === "narrow") && rules.shortName?.[width] || rules.name;
+  }
+
+  /**
+   * 兼職：之後才加入這個職業時取得的項目（內容檔的 multiclass；生命骰一律取得，不在這裡）：weapons／armor／tools 顯示文字、
+   * skills 從職業技能清單選幾項、proficiencies 熟練的機制資料（形狀同職業的 proficiencies，工具沒有存檔欄位）。沒有資料時是 null。
+   */
+  function getClassMulticlassProficiencies(classId) {
+    return getClassRules(classId)?.multiclass || null;
+  }
+
+  /** 兼職先決條件看的關鍵屬性：{ all: [屬性代號…] }（全部）或 { any: [屬性代號…] }（擇一）；沒有職業資料時是 null。 */
+  function getClassPrimaryAbilities(classId) {
+    return getClassRules(classId)?.primaryAbility || null;
+  }
+
   // 自訂子職的值（user-sc-…）：這台裝置的內容庫找不到它時規則當成沒有子職（規劃 15.5），不退回預設子職。
   const isMissingUserSubclass = (rules, value) => /^user-sc-[a-z0-9]{8}$/u.test(String(value || "")) && !rules.subclasses.some(item => item.id === value);
 
@@ -2322,6 +2354,11 @@
     getClassSpellChoices,
     getClassSpellChoiceKeys,
     getSpellSlotCounts,
+    getMulticlassRules,
+    getMulticlassSpellSlots,
+    getClassShortName,
+    getClassMulticlassProficiencies,
+    getClassPrimaryAbilities,
     getPreparedSpellLimit,
     getClassCantripLimit,
     hasSpellcastingCapabilityForSelections,

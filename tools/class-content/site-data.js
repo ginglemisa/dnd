@@ -14,6 +14,7 @@ const { template, writeIfChanged, contentVersion, stampScriptVersion } = require
 const { renderClass, orderedSubclasses } = require("./render");
 const { renderClassSrd } = require("./srd-text");
 const { classRules } = require("./rules-data");
+const { renderMarkdown } = require("../content/markdown");
 
 const OUTPUT_NAME = "class-content.generated.js";
 const OUTPUT_FILE = path.join(ROOT, OUTPUT_NAME);
@@ -68,8 +69,20 @@ globalThis.classSrdText = ${textMap(html, "")};
   return { source, ids };
 }
 
+// 兼職規則（content/srd/rules/multiclass.yaml）：關鍵屬性最低值、說明 HTML 與兼職施法者表（施法等級 → 1～9 環法術位，固定 9 格）。
+function multiclassRulesData(rules) {
+  if (!rules) return null;
+  const resolveValue = name => { throw new ContentError(`${rules.file}：兼職規則說明不能寫數值 {${name}|…}`); };
+  return {
+    minimumScore: rules.minimumScore,
+    html: renderMarkdown(rules.text, { resolveValue }, rules.file),
+    spellSlots: Object.fromEntries(Object.entries(rules.spellSlots).map(([level, slots]) => [level, Array.from({ length: 9 }, (_, index) => slots[index] || 0)]))
+  };
+}
+
 // 回傳 class-content.generated.js 與 class-srd.generated.js 的原始碼。
-function renderSiteData(classes) {
+function renderSiteData(classes, multiclassRules = null) {
+  const multiclass = multiclassRulesData(multiclassRules);
   const entries = renderEntries(classes, [...classes.keys()].sort());
   const srd = renderSrdData(classes);
   const srdFile = `${SRD_OUTPUT_NAME}?v=${contentVersion(srd.source)}`;
@@ -79,6 +92,7 @@ function renderSiteData(classes) {
 // classTabletopText：段落 ID → 跑團版 HTML（action-panel.js 讀取，data-tabletop-value 由網站換成目前數值）。
 // tabletop 是每個段落的跑團動作說明，summaries 是跑團總覽與 tabletop 不同時的版本。
 // classRules：各職業的機制資料（內容檔去掉說明文字），character-rules.js 等以此計算資源、法術位、數值、選項與動作。
+// classMulticlassRules：兼職規則（關鍵屬性最低值 minimumScore、說明 html、兼職施法者表 spellSlots：施法等級 → 1～9 環法術位），經 character-rules.js 讀取。
 // classSrdFile：職業頁 SRD 版產物（${SRD_OUTPUT_NAME}）的網址與快取版本；classSrdClasses：有 SRD 版的職業（職業頁才顯示切換）。
 const classFeatures = {
 ${entries.features}
@@ -92,14 +106,16 @@ const classRules = {
 ${entries.rulesSource}
 };
 
+const classMulticlassRules = ${JSON.stringify(multiclass)};
+
 const classSrdFile = ${JSON.stringify(srdFile)};
 const classSrdClasses = ${JSON.stringify(srd.ids)};
 `;
   verifySource(OUTPUT_NAME, source, entries);
   const context = {};
   vm.runInNewContext(`${source}
-this.result = { classSrdFile, classSrdClasses };`, context);
-  if (JSON.stringify(context.result) !== JSON.stringify({ classSrdFile: srdFile, classSrdClasses: srd.ids })) throw new ContentError(`${OUTPUT_NAME}：SRD 版資訊輸出有誤`);
+this.result = { classSrdFile, classSrdClasses, classMulticlassRules };`, context);
+  if (JSON.stringify(context.result) !== JSON.stringify({ classSrdFile: srdFile, classSrdClasses: srd.ids, classMulticlassRules: multiclass })) throw new ContentError(`${OUTPUT_NAME}：SRD 版資訊或兼職規則輸出有誤`);
   return { source, srdSource: srd.source };
 }
 
@@ -134,10 +150,10 @@ ${entries.rulesSource}
   return source;
 }
 
-// 寫入產生檔：publicClasses 為公開內容包（職業資料與 SRD 版），privateClasses 為含私人內容包的全部內容（null 時私人資料檔為空檔）；
+// 寫入產生檔：publicClasses 為公開內容包（職業資料與 SRD 版），multiclassRules 為公開內容包的兼職規則，privateClasses 為含私人內容包的全部內容（null 時私人資料檔為空檔）；
 // stampIndex 為 true 時一併更新 index.html 的快取版本。內容沒變時不改檔案。回傳有變更的檔名。
-function writeSiteData(publicClasses, { privateClasses = null, stampIndex = false } = {}) {
-  const { source, srdSource } = renderSiteData(publicClasses);
+function writeSiteData(publicClasses, { privateClasses = null, multiclassRules = null, stampIndex = false } = {}) {
+  const { source, srdSource } = renderSiteData(publicClasses, multiclassRules);
   const changed = [];
   const html = fs.readFileSync(INDEX_FILE, "utf8");
   const updated = stampScriptVersion(html, OUTPUT_NAME, contentVersion(source));

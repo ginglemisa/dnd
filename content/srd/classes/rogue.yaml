@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: rogue
 name: 盜賊
+shortName: { medium: 盜賊, narrow: 盜 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: thief
@@ -22,6 +23,13 @@ proficiencies:
   weapons: { categories: [simple], martialWithProperty: [靈巧, 輕型] }
   armor: [light]
   tools: { fixed: 盜賊工具, field: rogue-fixed-tool-proficiency }
+multiclass:
+  skills: 1
+  tools: 盜賊工具
+  armor: 輕甲
+  proficiencies:
+    armor: [light]
+    tools: { fixed: 盜賊工具 }
 equipment:
   A:
     items: [皮甲, 匕首 ×2, 短劍, 短弓, 箭矢 ×20, 箭袋, 盜賊工具, 竊賊套組]

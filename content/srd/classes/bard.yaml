@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: bard
 name: 吟遊詩人
+shortName: { medium: 吟遊, narrow: 詩 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: lore
@@ -22,6 +23,13 @@ proficiencies:
   weapons: { categories: [simple] }
   armor: [light]
   tools: { chooseFrom: [instrument], count: 3, field: bard-instrument- }
+multiclass:
+  skills: 1
+  tools: 任選一種樂器
+  armor: 輕甲
+  proficiencies:
+    armor: [light]
+    tools: { chooseFrom: [instrument], count: 1 }
 equipment:
   A:
     items: [皮甲, 匕首 ×2, 藝人套組, { choose: 樂器擇一, tools: [instrument] }]

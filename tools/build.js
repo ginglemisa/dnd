@@ -144,13 +144,13 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   // 上線建置（--stamp-version）或 --public-only 時私人資料檔為空檔。
   const packs = ["srd", "private"].filter(pack => fs.existsSync(path.join(__dirname, "..", "content", pack)));
   const privateClasses = packs.includes("private") && !publicOnly ? classes : null;
-  const publicClasses = loadContent({ packs: ["srd"] }).classes;
+  const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"] });
   const changed = [
     ...writeEquipmentData(equipment, { stampIndex: stampVersion }),
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),
     ...writeBestiaryData(bestiary, { stampIndex: stampVersion }),
     ...writeSpellData(spells, { stampIndex: stampVersion }),
-    ...writeSiteData(publicClasses, { privateClasses, stampIndex: stampVersion }),
+    ...writeSiteData(publicClasses, { privateClasses, multiclassRules: publicMulticlassRules, stampIndex: stampVersion }),
     ...writeFeatData(feats, { stampIndex: stampVersion }),
     ...writeBackgroundData(backgrounds, publicClasses, { stampIndex: stampVersion }),
     ...writeRaceData(races, { stampIndex: stampVersion })

@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: druid
 name: 德魯伊
+shortName: { medium: 小德, narrow: 德 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: land
@@ -22,6 +23,10 @@ proficiencies:
   weapons: { categories: [simple] }
   armor: [light, shield]
   tools: { fixed: 草藥工具, field: druid-fixed-tool-proficiency }
+multiclass:
+  armor: 輕甲和盾牌
+  proficiencies:
+    armor: [light, shield]
 equipment:
   A:
     items: [皮甲, 盾牌, 鐮刀, 德魯伊法器（長棍）, 探索套組, 草藥工具]

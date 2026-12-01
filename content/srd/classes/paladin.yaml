@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: paladin
 name: 聖騎士
+shortName: { medium: 聖騎, narrow: 聖 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: devotion
@@ -21,6 +22,12 @@ armor: 輕甲、中甲、重甲和盾牌
 proficiencies:
   weapons: { categories: [simple, martial] }
   armor: [light, medium, heavy, shield]
+multiclass:
+  weapons: 軍用武器
+  armor: 輕甲、中甲和盾牌
+  proficiencies:
+    weapons: { categories: [martial] }
+    armor: [light, medium, shield]
 equipment:
   A:
     items: [鎖子甲, 盾牌, 長劍, 標槍 ×6, { choose: 聖徽, from: [聖物匣, 徽章, 護身符] }, 祭司套組]
