@@ -77,7 +77,7 @@
     const spell = getRecord(record?.spellId);
     if (!spell) {
       await globalScope.AppDialog.showMessage({ title: globalScope.SpellCatalog?.getMissingSpellLabel?.(record?.spellId) || "找不到這個法術",
-        message: "這台裝置的資料庫裡沒有這個自創法術（可能已經刪除）。選擇照樣保留，可以在「準備法術」移除；作品回到資料庫（例如「從 JSON 檔加入」）後就會恢復。",
+        message: "這台裝置的資料庫裡找不到這個自創法術。角色卡會保留這個選擇，但在找回之前不會生效；不需要時可以在「準備法術」移除。如需找回，請在「自創房規資料庫」用「從 JSON 檔加入」，加入當初匯出的備份檔。",
         confirmLabel: "關閉", trigger, allowNested: dialogOptions.allowNested === true });
       return;
     }
@@ -286,7 +286,7 @@
 
   // ── 刪除 ──
 
-  // 確認視窗：列出目前角色用在哪裡；準備、法術書、額外法術一起移除，卷軸與能力自選留著（標「找不到的自創法術（舊資料）」）。
+  // 確認視窗：列出目前角色用在哪裡；準備、法術書、額外法術一起移除，卷軸與能力自選留著（標「找不到的自創法術」）。
   function confirmDelete(spell, trigger) {
     const usage = getUsage(spell.spellId);
     const removed = usage.filter(item => ["prepared", "spellbook", "legacy"].includes(item.key));
@@ -300,14 +300,14 @@
       body.appendChild(group);
       const parts = [];
       if (removed.length) parts.push(`${removed.map(item => item.label).join("、")}裡的會移除`);
-      if (kept.length) parts.push(`${kept.map(item => item.key === "scroll" ? "卷軸" : item.label).join("、")}會留著，改顯示「找不到的自創法術（舊資料）」，可以自己移除`);
-      // 「不能再選」接在同一句，不重複寫「刪除後」。
-      body.appendChild(element("p", "user-library-lead", `刪除後，${parts.join("；")}，之後也不能再選它。`));
-    } else body.appendChild(element("p", "user-library-lead", "刪除後就不能再選它。"));
+      if (kept.length) parts.push(`${kept.map(item => item.key === "scroll" ? "卷軸" : item.label).join("、")}會保留，改顯示為「找不到的自創法術」，可以自行移除`);
+      // 「無法再選用」接在同一句，不重複寫「刪除後」。
+      body.appendChild(element("p", "user-library-lead", `刪除後，${parts.join("；")}，角色卡也無法再選用這個作品。`));
+    } else body.appendChild(element("p", "user-library-lead", "刪除後，角色卡就無法再選用這個作品。"));
     body.append(
-      element("p", "user-library-group__note", globalScope.UserContent?.DELETE_RESTORE_TEXT || "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。"));
-    return globalScope.AppDialog.showContent({ title: `刪除自創法術「${spell.nameZh}」`, content: body, trigger, allowNested: true,
-      actions: [{ label: "取消", value: false }, { label: "刪除法術", intent: "danger", value: true }] });
+      element("p", "user-library-group__note", globalScope.UserContent?.DELETE_RESTORE_TEXT || "這個作品只會從這台裝置刪除。先前匯出的 JSON 檔不受影響，之後可以用「從 JSON 檔加入」加回來。"));
+    return globalScope.AppDialog.showContent({ title: `刪除自創法術「${spell.nameZh}」？`, content: body, trigger, allowNested: true,
+      actions: [{ label: "取消", value: false }, { label: "刪除", intent: "danger", value: true }] });
   }
 
   // 刪除：先改內容庫（失敗時角色不動），再清掉目前角色的準備、法術書與額外法術，立刻存角色。
@@ -329,7 +329,7 @@
     switch (result?.reason) {
       case "builtin": return "已有同名的內建法術，請換一個名稱。";
       case "duplicate": return "資料庫裡已有同名的自創法術，請換一個名稱。";
-      case "limit": return `自創法術最多 ${content().ADD_LIMITS.spells} 個，請先刪除不再使用的法術。`;
+      case "limit": return `無法儲存：自創法術已達上限（${content().ADD_LIMITS.spells} 個），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
       case "storage": return "無法寫入本機儲存，編輯內容已保留，請重試。";
       case "newer": case "invalid": return content().getStatus?.().readable === false ? `無法儲存：${content().getStatus().message}` : "無法儲存，請檢查欄位或重新開啟編輯。";
       case "not-found": return "這個法術已在其他分頁刪除。";
@@ -408,7 +408,7 @@
     const formatCount = number => number.toLocaleString("en-US");
     const outcome = await globalScope.AppDialog.showContent({
       title: record ? "編輯自創法術" : "新增自創法術",
-      message: "每行敘述會顯示為一個條列。骰式（2d6、1d8+3）可以點來擲；敘述可以寫 {感知}、{法術DC} 這類名稱，跑團時填上目前的數字（見敘述旁的 i）。",
+      message: "每一行敘述會顯示為一個條列項目。骰式（例如 2d6、1d8+3）可以點擊擲骰；敘述裡可以寫 {感知}、{法術DC} 這類名稱，跑團時會換成目前的數值，可用的名稱請點敘述旁的 i 查看。",
       variant: "action-editor", cancelLabel: "取消", confirmLabel: record ? "儲存變更" : "新增法術",
       initialFocus: "content", dismissOnBackdrop: false, trigger, allowNested: true,
       // Esc 先收起 (i) 名稱提示，不關視窗。
@@ -469,8 +469,8 @@
         if (storedLength > editLimit) {
           const over = element("div", "user-library-banner option-library-over tabletop-custom-spell-wide");
           over.setAttribute("role", "status");
-          over.append(element("strong", "", "說明超過字數上限"),
-            element("span", "", `這個法術的說明有 ${formatCount(storedLength)} 字，目前上限為 ${formatCount(editLimit)} 字。法術可以照常使用；若要儲存修改，請先刪減 ${formatCount(storedLength - editLimit)} 字。`));
+          over.append(element("strong", "", "敘述超過字數上限"),
+            element("span", "", `這個法術的敘述有 ${formatCount(storedLength)} 字，目前上限為 ${formatCount(editLimit)} 字。法術可以照常使用；若要儲存修改，請先刪減 ${formatCount(storedLength - editLimit)} 字。`));
           form.prepend(over);
         }
         // 職業清單：法術本身的屬性（哪些職業的法表有它），不是角色的選擇；新增時不預先勾（角色卡選擇不代填）。
@@ -555,8 +555,8 @@
           ...(next.duration === "custom" ? [["durationText", "自訂持續時間"]] : [])]) {
           if (!next[key]) return fail(key, `請輸入${label}。`);
         }
-        if (/[\u0000-\u001f\u007f]/u.test(next.nameZh)) return fail("nameZh", "法術名稱不能有特殊字元。");
-        if (next.description.length > editLimit) return fail("description", `說明：已超過 ${formatCount(next.description.length - editLimit)} 字，請刪減後再儲存。`);
+        if (/[\u0000-\u001f\u007f]/u.test(next.nameZh)) return fail("nameZh", "法術名稱不能包含換行、Tab 這類控制字元。");
+        if (next.description.length > editLimit) return fail("description", `敘述已超過 ${formatCount(next.description.length - editLimit)} 字，請刪減後再儲存。`);
         next.level = Number(next.level);
         next.rangeFeet = Number(next.rangeFeet);
         if (!Number.isInteger(next.rangeFeet) || next.rangeFeet < 1 || next.rangeFeet > 9999) {
@@ -588,7 +588,7 @@
           if (conflict) {
             const deleted = conflict === "deleted";
             const decision = await globalScope.AppDialog.requestDecision({
-              title: deleted ? "這筆內容已在其他分頁刪除" : "這筆內容已在其他分頁改變",
+              title: deleted ? "這個法術已在其他分頁刪除，要怎麼處理？" : "這個法術已在其他分頁修改過，要怎麼處理？",
               message: deleted ? "另一個分頁剛刪了這個自創法術。要放棄這裡的修改，還是用這裡的內容存回去？"
                 : "另一個分頁剛儲存過這個自創法術。要放棄這裡的修改，還是用這裡的內容覆蓋？",
               allowNested: true,

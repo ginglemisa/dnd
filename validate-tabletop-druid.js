@@ -681,8 +681,8 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
   }, { wolf: wolf.id });
   await page.getByRole("button", { name: "刪除這個生物" }).click();
   const confirm = page.locator(".app-dialog").last();
-  await confirm.getByText(/荒野形態已知形態有「霧沼狼」，刪除後會拿掉；現在正變成它，會一起解除/u).waitFor();
-  await confirm.getByRole("button", { name: "刪除生物", exact: true }).click();
+  await confirm.getByText(/荒野形態已知形態有「霧沼狼」。刪除後，已知形態會移除這隻生物；角色目前正變成它，也會一併解除/u).waitFor();
+  await confirm.getByRole("button", { name: "刪除", exact: true }).click();
   await page.waitForFunction(id => !TabletopMode.collectState().druid.knownForms.includes(id), wolf.id);
   assert.equal(await page.evaluate(() => TabletopMode.collectState().druid.formKey), "", "deleting the creature ends the shape");
 
