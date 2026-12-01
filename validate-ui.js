@@ -8609,7 +8609,7 @@ function userFeatCharacter(extra = {}) {
 
 // 內容庫裡的整份資料（六個種類都在，沒有作品的是空陣列）。
 function fullUserLibrary(content = {}) {
-  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], ...content };
+  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -8814,7 +8814,7 @@ async function verifyUserFeatPersistence(browser, url) {
         const value = { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼", note: long(15000) }], futureEmpty: [],
           ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } };
         const normalized = UserContent.normalizeLibrary(value);
-        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [],
+        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
           companions: value.companions, futureEmpty: [], ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } })
           && accepts({ version: 1, feats: [], companions: Array.from({ length: 60 }, (_, index) => ({ id: `user-pet-${String(index).padStart(8, "0")}` })) });
       })();
@@ -8824,7 +8824,7 @@ async function verifyUserFeatPersistence(browser, url) {
       // 頂層不認得的種類原樣保存，不算進「不認得的欄位」額度（KINDS 的每一種都有正式檢查了：職業選項 4d、種族 5a、物品 6a、背景第 8 步）。
       result.rawKindsKept = (() => {
         const value = { version: 1, feats: [], subclasses: [], races: [],
-          spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], companions: [{ id: "user-pet-aaaaaaaa", note: long(9000) }] };
+          spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], companions: [{ id: "user-pet-aaaaaaaa", note: long(9000) }] };
         return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify(value);
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
@@ -10603,6 +10603,496 @@ async function verifyUserClassOptionCardLayout(browser, url) {
 
 // 編輯視窗：總覽的職業選項組（兩個「＋新增」）；魔能祈喚（先決條件、給予法術、只收固定給予、跑團按鈕）與超魔法（消耗、骰式）存回內容庫；
 // 和內建同名時擋下；所有控制項標 data-state-transient。
+// ── 選項庫（21.37）：玩家建的選項庫（掛職業、子職、專長、種族）、官方庫的自創選項上限、舊作品的字數 ──
+// 範例：掛契術師的「星契印記」（等級欄、次數資源、可以重複選、先決條件、給予、使用）、掛邪魔宗主的「星辰刻印」、掛人類的「鴉羽祕術」、掛警覺的「戰陣口令」。
+// 使用者文字都帶 <img onerror>：一律只當文字顯示。
+const OPTION_LIBRARY_XSS = "<img src=x onerror=\"window.__optionLibraryXss=1\">";
+function optionLibrarySample() {
+  return [
+    { id: "user-ol-star0001", name: "星契印記", shortName: "契印", intro: `與星辰訂約。${OPTION_LIBRARY_XSS}\n每個印記帶來一種能力。`,
+      attach: { kind: "class", id: "warlock" }, picks: [{ level: 2, value: 2 }, { level: 5, value: 3 }],
+      tableSeq: 1, table: [{ n: 1, label: "星芒骰", kind: "die", values: [{ level: 1, value: "d6" }, { level: 11, value: "d8" }] }],
+      resource: { uses: { kind: "fixed", count: 3 }, recover: { short: "all" }, label: "印記之力" }, spend: { from: "library" },
+      optionSeq: 4, options: [
+        { n: 1, name: "灼熱烙印", text: `命中時目標額外受到 {星芒骰} 火焰傷害。${OPTION_LIBRARY_XSS}`, repeatable: true, repeatNote: { label: "選的戲法" },
+          use: { cost: 1, dice: "{星芒骰}" }, actions: [{ n: 1, mode: "bonus", label: "烙印爆發", cost: 1 }], actionSeq: 1 },
+        { n: 2, name: "星光護罩", text: "你對光耀傷害具有抗性。", prereq: { level: 5 }, grants: { resistances: ["radiant"] }, summary: "光耀抗性", hint: { panels: ["overview"] } },
+        { n: 3, name: "群星之眼", text: "你獲得黑暗視覺。", prereq: { option: 2 } },
+        { n: 4, name: "星落", text: "……", prereq: { level: 17 } }
+      ] },
+    { id: "user-ol-mark0002", name: "星辰刻印", shortName: "星印", attach: { kind: "subclass", id: "fiend" }, picks: [{ level: 3, value: 1 }], optionSeq: 1,
+      options: [{ n: 1, name: "北極星", text: "察覺檢定有優勢。" }] },
+    { id: "user-ol-crow0003", name: "鴉羽祕術", shortName: "鴉術", attach: { kind: "race", id: "human" }, picks: [{ level: 1, value: 1 }], optionSeq: 2,
+      options: [{ n: 1, name: "影羽", text: "隱匿更好。" }, { n: 2, name: "風羽", text: "跑得更快。" }] },
+    { id: "user-ol-call0004", name: "戰陣口令", shortName: "口令", attach: { kind: "feat", id: "警覺" }, picks: 2, optionSeq: 2,
+      options: [{ n: 1, name: "前進", text: "盟友前進。", repeatable: true }, { n: 2, name: "堅守", text: "盟友堅守。" }] }
+  ];
+}
+// 內容庫最多 3 組：角色用前三個（掛職業、子職、種族）；掛專長的另外測。
+const optionLibraryCharacter = (extra = {}) => ({ class: "warlock", level: "5", subclass: "fiend", race: "human", background: "soldier", cha: "16",
+  "feat-choice-human-origin": "警覺", __userContent: { version: 1, feats: [], optionLibraries: optionLibrarySample().slice(0, 3) }, ...extra });
+
+async function verifyOptionLibraries(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && window.TabletopMode);
+    // 格式：完整的四個庫讀得懂；簡稱 1～2 字、說明合計 4500、先決不能指自己、要扣點得先選資源；不認得的掛法（之後的兼職）照樣保存。
+    assert.deepEqual(await page.evaluate(libraries => {
+      const [star, , , call] = libraries;
+      const accepts = library => Boolean(UserContent.normalizeLibrary({ version: 1, optionLibraries: [library] }));
+      const long = count => ({ ...star, optionSeq: count, options: Array.from({ length: count }, (_, index) => ({ n: index + 1, name: `選項${index + 1}`, text: "長".repeat(500) })) });
+      return [Boolean(UserContent.normalizeLibrary({ version: 1, optionLibraries: libraries.slice(0, 3) })) && accepts(call), accepts(long(9)), accepts(long(10)),
+        accepts({ ...star, shortName: "三個字" }), accepts({ ...star, options: [{ ...star.options[2], prereq: { option: 3 } }] }),
+        accepts({ ...star, spend: undefined }), accepts({ ...call, table: star.table, tableSeq: 1 }), accepts({ ...call, picks: [{ level: 1, value: 1 }] }),
+        accepts({ ...star, attach: { kind: "multiclass" } }), accepts({ ...star, attach: { kind: "dualClass", id: "x" } }), accepts({ ...star, attach: { kind: "class" } }),
+        accepts({ ...star, options: [{ ...star.options[0], repeatNote: { label: "九個字的標籤標籤標" } }] }),
+        accepts({ ...star, options: [{ ...star.options[1], repeatNote: { label: "標籤" } }] }),
+        accepts({ ...star, options: [star.options[0], { ...star.options[1], name: star.options[0].name }] }),
+        accepts({ ...star, future: { kept: true } }) && UserContent.normalizeLibrary({ version: 1, optionLibraries: [{ ...star, future: { kept: true } }] }).optionLibraries[0].future.kept,
+        UserContent.normalizeLibrary({ version: 1, optionLibraries: libraries }) === null];
+    }, optionLibrarySample()),
+    [true, true, false, false, false, false, false, false, true, true, false, false, false, false, true, true],
+    "option libraries follow the format: 3 at most, 1-2 char short names, 4500 chars in all, no self prerequisite, costs need a resource, feats have a fixed count, unknown attach kinds are kept");
+    // 骰式認得「數字＋骰子類名稱」（B13）：2{霜羽骰} 是兩組霜羽骰；數字類名稱前面不能寫數字。
+    assert.deepEqual(await page.evaluate(() => {
+      const context = { names: { 霜羽骰: { word: "霜羽骰", kind: "dice", max: { count: 1, sides: 12 } }, 次數: { word: "次數", kind: "number", max: 5 } } };
+      const parsed = UserContent.parseDiceTemplate("2{霜羽骰}+{次數}", context);
+      return [UserContent.resolveDiceTemplate(parsed.terms, { 霜羽骰: { count: 1, sides: 8 }, 次數: 3 }).expression, UserContent.parseDiceTemplate("2{次數}", context).error];
+    }), ["2d8+3", "「{次數}」不是骰子，前面不能寫數字。"], "a number before a dice name rolls that many sets");
+    // 角色欄位：__userClassOptions.libraries 與每一次的玩家選（__userContentPicks 的選取 ID）。
+    assert.deepEqual(await page.evaluate(() => [
+      UserContent.isValidPickState({ __userClassOptions: { libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o1@2"] } } }),
+      UserContent.isValidPickState({ __userClassOptions: { libraries: { "user-ol-star0001": ["user-ol-mark0002-o1"] } } }),
+      UserContent.isValidPickState({ __userClassOptions: { libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o1"] } } }),
+      UserContent.isValidPickState({ __userClassOptions: { libraries: { "user-ol-star0001": ["user-ol-star0001-o1@31"] } } }),
+      UserContent.isValidPickState({ __userContentPicks: { "user-ol-star0001-o1@2": { note: ["火焰箭"], spell1: ["fire-bolt"] } } }),
+      UserContent.isValidPickState({ __userContentPicks: { "user-ol-star0001-o1@2": { note: ["長".repeat(21)] } } })]),
+    [true, false, false, false, true, false], "library picks are pick IDs of that library, unique; per-pick notes are 20 chars at most");
+
+    await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
+    await page.evaluate(character => { applyCharacterWithLibrary(character); saveAllFields(); }, optionLibraryCharacter());
+    // 勾到上限（5 級 3 個）：第 4 個被擋。可以重複選的第 2 次有自己的備註。
+    assert.deepEqual(await page.evaluate(() => {
+      const added = [1, 2, 1, 3].map(n => UserContent.addLibraryPick("user-ol-star0001", n, { notify: false }));
+      UserContent.setLibraryPickValue("user-ol-star0001-o1@2", "note", "寒冰射線");
+      return added;
+    }), [true, true, true, false], "the limit refuses the fourth pick");
+    const sheet = () => page.evaluate(() => ({
+      tabs: getCharacterFeatureTabNames(),
+      saved: collectStateObject().__userClassOptions,
+      notes: collectStateObject().__userContentPicks,
+      issues: UserContent.getOptionLibraryIssues().map(issue => issue.message),
+      sources: getActiveEffectSources().filter(entry => entry.source.kind === "option").map(entry => formatEffectSourceLabel(entry.source)),
+      lines: UserContent.getActiveOptionLibraryLines(),
+      xss: Boolean(document.querySelector(".option-library img")) || Boolean(window.__optionLibraryXss),
+      race: Array.from(document.querySelectorAll("#raceFeatures .option-library .option-library-card__name"), node => node.textContent)
+    }));
+    await page.evaluate(() => {
+      window.getCharacterFeatureTabNames = () => {
+        openCharacterFeatures("class");
+        const result = { top: Array.from(document.querySelectorAll(".character-features-tabs [data-feature-tab]")).filter(button => !button.hidden).map(button => button.textContent),
+          level: Array.from(document.querySelectorAll("#character-features-picker [data-level-nav] .character-features-picker__label"), node => node.textContent) };
+        document.querySelector("#character-features-modal .app-dialog__close")?.click();
+        return result;
+      };
+    });
+    const first = await sheet();
+    assert.deepEqual(first.tabs, { top: ["職業", "特性", "魔祈", "契印", "背景", "種族"], level: ["1–4", "5–10", "11–16", "17–20", "子職", "星印"] },
+      "a class library is a top tab before 背景; a subclass library is a sub-tab after 子職");
+    assert.deepEqual([first.saved, first.notes], [{ libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o2", "user-ol-star0001-o1@2"] } },
+      { "user-ol-star0001-o1@2": { note: ["寒冰射線"] } }],
+    "picks are kept in order; a repeatable option is picked twice; the second time has its own note");
+    assert.deepEqual([first.sources, first.lines, first.xss, first.race, first.issues],
+      [["星光護罩（選項）"], [{ name: "星契印記", picks: ["灼熱烙印", "星光護罩", "灼熱烙印（寒冰射線）"] }], false, ["影羽", "風羽"],
+        ["星辰刻印：還可以再選 1 項。", "鴉羽祕術：還可以再選 1 項。"]],
+      "effects, PDF lines, the race page and the reminders follow the libraries; user text stays text");
+    // 讀檔時多出來的勾選：照勾選先後，最後的標「超過數量・不生效」。
+    await page.evaluate(() => { const state = collectStateObject(); state.__userClassOptions.libraries["user-ol-star0001"].push("user-ol-star0001-o3"); applyStateObject(state); });
+    const states = () => page.evaluate(() => {
+      openCharacterFeatures("lib-user-ol-star0001");
+      const result = Array.from(document.querySelectorAll('[data-option-library-panel="user-ol-star0001"] .option-library-card'), card => [
+        card.querySelector(".option-library-card__name").textContent,
+        Array.from(card.querySelectorAll(".option-library-tag--warn"), tag => tag.textContent).join("|")]);
+      document.querySelector("#character-features-modal .app-dialog__close")?.click();
+      return result;
+    });
+    assert.deepEqual(await states(), [["灼熱烙印", ""], ["星光護罩", ""], ["群星之眼", "超過數量・不生效"], ["星落", ""]], "the last pick over the limit is marked");
+    // 超過數量的那句與「已選 4／3」是警示色（和「不生效」小標同色）。
+    assert.equal(await page.evaluate(() => {
+      openCharacterFeatures("lib-user-ol-star0001");
+      const panel = document.querySelector('[data-option-library-panel="user-ol-star0001"]');
+      const color = selector => getComputedStyle(panel.querySelector(selector)).color;
+      const same = color(".option-library__warning") === color(".option-library-tag--warn") && color(".option-library__count--over") === color(".option-library-tag--warn")
+        && panel.querySelector(".option-library__warning").textContent.startsWith("⚠");
+      document.querySelector("#character-features-modal .app-dialog__close")?.click();
+      return same;
+    }), true, "the over-limit sentence and count use the warning color");
+    assert.equal((await sheet()).issues[0], "星契印記：已勾選 4 項，超過目前可選的 3 項，請取消 1 項。");
+    // 降到 2 級：名額 2、星光護罩的等級不到（先決不符），群星之眼跟著不符。
+    await page.evaluate(() => { document.getElementById("level").value = "2"; document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.deepEqual(await states(), [["灼熱烙印", ""], ["星光護罩", "先決條件不符・不生效"], ["群星之眼", "先決條件不符・不生效"], ["星落", ""]],
+      "a lower level keeps the picks and marks the ones whose prerequisites fail");
+    await page.evaluate(() => { document.getElementById("level").value = "5"; document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true })); });
+    // 建立者把「可以重複選」關掉、刪掉一個勾著的選項、這台裝置沒有的庫：勾選保留，標示並提醒。
+    await page.evaluate(libraries => {
+      const [star, ...rest] = libraries.slice(0, 3);
+      const edited = { ...star, options: star.options.filter(option => option.n !== 3).map(option => option.n === 1 ? { ...option, repeatable: undefined, repeatNote: undefined } : option) };
+      UserContent.replaceLibrary({ version: 1, feats: [], optionLibraries: [JSON.parse(JSON.stringify(edited)), ...rest] });
+      const state = collectStateObject();
+      state.__userClassOptions.libraries["user-ol-gone0000"] = ["user-ol-gone0000-o1"];
+      applyStateObject(state);
+    }, optionLibrarySample());
+    const edited = await sheet();
+    assert.deepEqual(edited.issues, ["星契印記：有 1 個已勾選的選項已被刪除，請取消勾選。", "星契印記：「灼熱烙印」已改為不可重複，第 2 次起的選擇不會生效，請取消。",
+      "星辰刻印：還可以再選 1 項。", "鴉羽祕術：還可以再選 1 項。",
+      "這個角色使用了 1 組這台裝置上沒有的選項庫，相關選項暫時不會生效。透過「從 JSON 檔加入」匯入該選項庫即可恢復。"],
+    "turning off repeat, a deleted option and a library from another device keep the picks and are reminded");
+    assert.equal(edited.saved.libraries["user-ol-gone0000"].length, 1, "picks of a library this device does not have stay");
+    await page.evaluate(character => { applyCharacterWithLibrary(character); saveAllFields(); }, optionLibraryCharacter({
+      __userClassOptions: { libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o1@2", "user-ol-star0001-o2"], "user-ol-crow0003": ["user-ol-crow0003-o2"] } },
+      __userContentPicks: { "user-ol-star0001-o1": { note: ["火焰箭"] } } }));
+    // 跑團：行動頁的庫區塊（資源、每一次一張卡、使用時扣次數）、動作分頁的按鈕、提示、資源規格。
+    const tabletop = await page.evaluate(async () => {
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const block = document.querySelector('[data-option-library-block="user-ol-star0001"]');
+      return { cards: Array.from(block?.querySelectorAll(".tabletop-option-library__card") || [], card => card.querySelector(".tabletop-metamagic-option__title").textContent),
+        remaining: block?.querySelector(".tabletop-option-library__remaining")?.textContent || "",
+        buttons: ActionPanel.getOptionSet?.("bonus")?.all?.filter(option => option.userLibraryOption).map(option => [option.label, option.resourceKey]) || [],
+        spec: getCharacterResourceSpecs({ className: "warlock", level: "5", race: "human" }).filter(item => item.key.startsWith("user-ol")).map(item => [item.key, item.maximum, item.recovery.shortRest]) };
+    });
+    assert.deepEqual([tabletop.cards, tabletop.remaining, tabletop.spec], [["灼熱烙印・火焰箭自創", "灼熱烙印・第 2 次自創", "星光護罩自創"], "剩 3／3", [["user-ol-star0001-r", 3, "all"]]],
+      "the tabletop block lists every pick with its note and shows the resource");
+    await page.locator('[data-option-library-block="user-ol-star0001"] .tabletop-option-library__card').first().getByRole("button", { name: /使用/u }).click();
+    const confirm = page.locator('.app-dialog[aria-hidden="false"]').last();
+    assert.match(await confirm.textContent(), /消耗 1 次印記之力（3 → 2），擲 1d6/u, "using an option spends the library resource and rolls its dice");
+    await confirm.getByRole("button", { name: "使用能力" }).click();
+    assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("user-ol-star0001-r")), 1, "the spent count is stored like other custom resources");
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    // 三條存檔路：autosave、JSON（帶整個內容庫）、分享（只帶角色用到的庫與勾的選項）。
+    await page.evaluate(() => saveAllFields());
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "warlock" && window.UserContent?.getState());
+    const restored = await page.evaluate(() => {
+      const json = JSON.parse(collectJsonExportText().text);
+      const share = collectShareState();
+      return { autosave: collectStateObject().__userClassOptions, picks: collectStateObject().__userContentPicks,
+        json: [json.__userClassOptions, json.__userContent.optionLibraries.length, json.__userContentPicks],
+        share: [share.__userClassOptions, share.__userContent.optionLibraries.map(library => [library.id, library.options.map(option => option.n)]), Object.hasOwn(share, "__userContentPicks")],
+        spent: TabletopMode.getBuiltInResourceSpent("user-ol-star0001-r") };
+    });
+    const saved = { libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o1@2", "user-ol-star0001-o2"], "user-ol-crow0003": ["user-ol-crow0003-o2"] } };
+    assert.deepEqual(restored, { autosave: saved, picks: { "user-ol-star0001-o1": { note: ["火焰箭"] } }, json: [saved, 3, { "user-ol-star0001-o1": { note: ["火焰箭"] } }],
+      share: [saved, [["user-ol-star0001", [1, 2]], ["user-ol-mark0002", []], ["user-ol-crow0003", [2]]], true], spent: 1 },
+    "autosave and JSON restore the picks; share carries only the attached libraries and the picked options");
+    // 換職業（玩家用鍵盤選，職業選項記憶只聽玩家的選擇）：掛契術師與它的子職的庫照職業選項記憶（離開清掉、回來還原），掛種族的保留。
+    const chooseAsPlayer = async next => {
+      await page.evaluate(() => showTab("basic"));
+      const key = await page.evaluate(next => {
+        const select = document.getElementById("class");
+        const index = Array.from(select.options).findIndex(option => option.value === next);
+        select.selectedIndex = index === 0 ? 1 : index - 1;
+        return index === 0 ? "ArrowUp" : "ArrowDown";
+      }, next);
+      await page.locator("#class").focus();
+      await page.keyboard.press(key);
+    };
+    await chooseAsPlayer("fighter");
+    assert.deepEqual(await page.evaluate(() => collectStateObject().__userClassOptions), { libraries: { "user-ol-crow0003": ["user-ol-crow0003-o2"] } }, "leaving the class clears its libraries");
+    await chooseAsPlayer("warlock");
+    assert.deepEqual(await page.evaluate(() => collectStateObject().__userClassOptions.libraries["user-ol-star0001"]),
+      ["user-ol-star0001-o1", "user-ol-star0001-o1@2", "user-ol-star0001-o2"], "coming back restores them from the class option memory");
+    // PDF：每個庫一行，名稱照原文。
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.match(await page.evaluate(() => { const payload = buildPdfFieldPayload(collectStateObject()); return `${payload.classFeatures1}${payload.classFeatures2}`.replace(/\n/gu, ""); }),
+      /星契印記：灼熱烙印（火焰箭）,灼熱烙印,星光護罩/u, "the PDF prints one line per library");
+    // 掛專長：數值頁那個專長的方框裡，選項收合成名稱；可以重複選的寫「×2」；數量固定。
+    const feat = await page.evaluate(library => {
+      UserContent.replaceLibrary({ version: 1, feats: [], optionLibraries: [library] });
+      UserContent.addLibraryPick("user-ol-call0004", 1);
+      UserContent.addLibraryPick("user-ol-call0004", 1);
+      return { names: Array.from(document.querySelectorAll("#feats-area .option-library .option-library-card__toggle"), node => node.firstChild.textContent),
+        times: Array.from(document.querySelectorAll("#feats-area .option-library .option-library-card__times"), node => node.textContent),
+        count: document.querySelector("#feats-area .option-library .option-library__count")?.textContent || "", lines: UserContent.getActiveOptionLibraryLines() };
+    }, optionLibrarySample()[3]);
+    assert.deepEqual(feat, { names: ["前進", "堅守"], times: ["×2"], count: "已選 2／2", lines: [{ name: "戰陣口令", picks: ["前進 ×2"] }] }, "a feat library sits in the feat box with a fixed count");
+    console.log("Option libraries: format, four attach places, repeat picks with notes, prerequisites, over/missing/no-repeat/unknown libraries, effects, tabletop use, autosave/JSON/share, class memory and PDF passed.");
+  } finally {
+    await page.close();
+  }
+}
+
+// 分享頁：只看不改（勾選框停用或在 inert 裡），內容庫只有帶來的庫與勾的選項，「這裡只顯示這個角色已勾選的選項。」；看的人的內容庫不讀不寫。
+async function verifyOptionLibrariesShare(browser, url) {
+  const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
+    const hash = await page.evaluate(character => {
+      applyCharacterWithLibrary(character);
+      return encodeStateToHash(collectShareState());
+    }, optionLibraryCharacter({ __userClassOptions: { libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o1@2"] } },
+      __userContentPicks: { "user-ol-star0001-o1@2": { note: ["寒冰射線"] } } }));
+    const viewerLibrary = JSON.stringify({ version: 1, feats: [], optionLibraries: [{ ...optionLibrarySample()[1], name: "看的人的庫" }] });
+    const viewerStored = await page.evaluate(library => { UserContent.replaceLibrary(JSON.parse(library)); return dndStorage.getItem("dnd.userContentLibrary.v1"); }, viewerLibrary);
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    await page.locator("#legal-ack-btn").click();
+    const shared = await page.evaluate(() => {
+      openCharacterFeatures("lib-user-ol-star0001");
+      const panel = document.querySelector('[data-option-library-panel="user-ol-star0001"]');
+      const result = { names: Array.from(panel.querySelectorAll(".option-library-card__name"), node => node.textContent),
+        locked: Array.from(panel.querySelectorAll("input")).every(input => input.disabled || input.readOnly || Boolean(input.closest("[inert]"))),
+        note: panel.querySelector(".option-library__share-note")?.textContent || "", userTag: Boolean(panel.querySelector(".content-user-tag")),
+        noteValue: panel.querySelector('input[id="user-ol-star0001-o1@2-note"]')?.value || "",
+        picks: collectStateObject().__userClassOptions, libraries: UserContent.getOptionLibraries().map(library => [library.name, library.options.length]),
+        add: UserContent.addLibraryPick("user-ol-star0001", 2) };
+      return result;
+    });
+    assert.deepEqual(shared, { names: ["灼熱烙印"], locked: true, note: "這裡只顯示這個角色已勾選的選項。", userTag: true, noteValue: "寒冰射線",
+      picks: { libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o1@2"] } },
+      libraries: [["星契印記", 1], ["星辰刻印", 0], ["鴉羽祕術", 0]], add: false },
+    "the share page shows only the picked options, read only, with the 自創 tag");
+    await page.goto("about:blank");
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent?.getState());
+    assert.equal(await page.evaluate(() => dndStorage.getItem("dnd.userContentLibrary.v1")), viewerStored, "the share page never wrote the viewer's library");
+  } finally {
+    await context.close();
+  }
+}
+
+// 編輯視窗：新增選項庫（掛在哪裡、能選幾個、選項、可以重複選）、錯誤（簡稱和頁籤重複、說明合計超過）、刪除時先確認並清掉目前角色的勾選；
+// 官方庫的自創選項：舊作品超過 500 字照常讀得懂、編輯時要刪短；自創法術超過 3000 字也一樣（本機舊資料、JSON 匯入、分享都照讀）。
+async function verifyOptionLibraryEditor(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.evaluate(() => { applyCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: { version: 1, feats: [] } }); });
+    await page.evaluate(() => { void UserContent.openLibraryOverview(); });
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    await overview.waitFor();
+    await overview.locator('[data-kind="classOptions"]').getByRole("button", { name: /＋新增選項庫/u }).click();
+    const editor = page.locator('.app-dialog[data-variant="user-option-library-editor"]');
+    await editor.waitFor();
+    assert.equal(await editor.locator("h2").textContent(), "新增選項庫");
+    await editor.locator("#user-ol-name").fill(`夜鴉${OPTION_LIBRARY_XSS}`.slice(0, 12));
+    await editor.locator("#user-ol-short").fill("超魔");
+    await editor.locator("#user-ol-target").selectOption("warlock");
+    await editor.getByRole("button", { name: /＋新增選項/u }).click();
+    const option = editor.locator(".option-library-option").first();
+    await option.locator('input[id$="-name"]').first().fill("夜翼");
+    await option.locator('textarea[id$="-text"]').fill("長".repeat(500));
+    await option.locator('input[id$="-repeat"]').check();
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.deepEqual(await editor.evaluate(dialog => [dialog.querySelector("#user-ol-short-message")?.textContent || document.getElementById(dialog.querySelector("#user-ol-short").getAttribute("aria-describedby")?.split(" ").pop() || "")?.textContent,
+      dialog.querySelector(".user-content-error-summary").textContent.startsWith("有 1 個欄位需要修正")]), ["簡稱「超魔」與現有頁籤重複，請換一個。", true],
+    "a short name that clashes with a tab is refused with a fix-it message");
+    await editor.locator("#user-ol-short").fill("夜鴉");
+    // 等級欄同一欄混了數字和骰子：欄位下說明、不能儲存；刪掉這欄就好。
+    await editor.getByRole("button", { name: /＋新增一列/u }).click();
+    await editor.getByRole("button", { name: /＋新增一欄/u }).click();
+    await editor.locator(".option-library-columns__item input").fill("夜影");
+    const cells = editor.locator("input.option-library-table__cell");
+    await cells.nth(0).fill("d6");
+    await cells.nth(1).fill("3");
+    assert.equal(await editor.locator(".option-library-columns__kind").textContent(), "這一欄同時有數字和骰子，請統一格式。", "a mixed column explains itself");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.equal(await editor.evaluate(dialog => document.getElementById(dialog.querySelector(".option-library-columns__item input").getAttribute("aria-describedby")?.split(" ").pop() || "")?.textContent),
+      "這一欄同時有數字和骰子，請統一格式。", "a mixed column cannot be saved");
+    await editor.locator(".option-library-columns__remove").click();
+    await editor.locator(".option-library-table__remove").last().click();
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    const created = await page.evaluate(() => UserContent.getOptionLibraries()[0]);
+    assert.deepEqual({ ...created, id: created.id.replace(/^user-ol-[a-z0-9]{8}$/u, "ID") }, { id: "ID", name: "夜鴉<img src=x", shortName: "夜鴉",
+      attach: { kind: "class", id: "warlock" }, picks: [{ level: 1, value: 1 }], tableSeq: 1, optionSeq: 1, options: [{ n: 1, name: "夜翼", text: "長".repeat(500), repeatable: true }] },
+    "the editor saves the library");
+    assert.equal(await page.evaluate(() => Boolean(document.querySelector('.app-dialog[data-variant="user-library-overview"] img')) || Boolean(window.__optionLibraryXss)), false,
+      "the overview shows the library name as text");
+    // 從頭用畫面建好的庫：總覽列出、角色卡（契術師）多一個「夜鴉」頁籤。
+    assert.deepEqual(await page.evaluate(id => [Boolean(document.querySelector(`.app-dialog[data-variant="user-library-overview"] [data-option-library-id="${id}"]`)),
+      UserContent.getCharacterOptionLibraryTabs().map(tab => tab.shortName), Boolean(document.querySelector('.character-features-tabs [data-feature-tab="lib-' + id + '"]'))], created.id),
+    [true, ["夜鴉"], true], "a library made in the editor shows in the overview and as a tab on the sheet");
+    // 刪除：先確認（目前角色勾了幾個），確認後清掉勾選。
+    await page.evaluate(id => { UserContent.addLibraryPick(id, 1); UserContent.addLibraryPick(id, 1); }, created.id);
+    await overview.locator(`[data-option-library-id="${created.id}"] .user-library-item__edit`).click();
+    await editor.waitFor();
+    await editor.getByRole("button", { name: "刪除選項庫" }).click();
+    const confirm = page.locator('.app-dialog[aria-hidden="false"]').last();
+    assert.match(await confirm.textContent(), /刪除選項庫「夜鴉<img src=x」？.*目前角色已勾選 1 個「夜鴉<img src=x」的選項，刪除後會一併取消勾選。/su);
+    await confirm.getByRole("button", { name: "刪除", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => [UserContent.getOptionLibraries().length, collectStateObject().__userClassOptions || {}]), [0, {}], "deleting clears the current character's picks");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+
+    // 整個庫的合計（方案 E）：跑團按鈕 20 個、給予法術 20 列；到上限時新增停用並說明，照存得進去。
+    await page.evaluate(() => {
+      const options = Array.from({ length: 11 }, (_, index) => ({ n: index + 1, name: `選項${index + 1}`, text: "x",
+        ...(index < 7 ? { actionSeq: 3, actions: [1, 2, 3].slice(0, index === 6 ? 2 : 3).map(n => ({ n, mode: "action", label: `按${n}` })) } : {}),
+        ...(index < 10 ? { spellSeq: 2, spells: [{ n: 1, spell: "light", use: "atWill" }, { n: 2, spell: "mage-hand", use: "atWill" }] } : {}) }));
+      UserContent.replaceLibrary({ version: 1, feats: [], optionLibraries: [{ id: "user-ol-full0001", name: "滿的庫", shortName: "滿", attach: { kind: "class", id: "warlock" },
+        picks: [{ level: 1, value: 1 }], optionSeq: 11, options }] });
+      void UserContent.openOptionLibraryEditor("user-ol-full0001");
+    });
+    await editor.waitFor();
+    const full = await editor.evaluate(dialog => {
+      const last = Array.from(dialog.querySelectorAll(".option-library-option")).pop();
+      last.open = true;
+      const actionAdd = last.querySelector(".option-library-option__actions .option-library-add");
+      const spellAdd = last.querySelector(".user-content-spell-grants__add");
+      return [dialog.querySelector(".option-library-form__pool-totals").textContent, actionAdd.disabled, last.querySelector(".option-library-option__pool").textContent,
+        spellAdd.disabled, last.querySelector(".user-content-spell-grants__pool").textContent];
+    });
+    assert.deepEqual(full, ["跑團按鈕已用 20／20・給予法術已用 20／20 列", true, "這個選項庫的跑團按鈕已達上限（20 個）。如需新增，請先刪除其他選項的按鈕。",
+      true, "這個選項庫的給予法術已達上限（20 列）。如需新增，請先刪除其他選項的法術。"], "a full library stops adding buttons and spell rows and says why");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => UserContent.getOptionLibraries()[0].options.length), 11, "a library at the totals still saves");
+
+    // 官方庫的自創選項：讀檔照舊收到 1000 字；編輯時超過 500 字要刪短（提示框＋紅字），刪短後才存得進去。新增上限照種類（超魔法 5 個）。
+    const longText = "鏽".repeat(812);
+    await page.evaluate(text => UserContent.replaceLibrary({ version: 1, feats: [], classOptions: [
+      { id: "user-co-longtext", kind: "invocation", name: "長篇祈喚", text },
+      ...Array.from({ length: 5 }, (_, index) => ({ id: `user-co-meta000${index}`, kind: "metamagic", name: `超魔${index}`, text: "x", cost: 1 }))] }), longText);
+    assert.equal(await page.evaluate(() => UserContent.getClassOptions().length), 6, "an old long custom invocation stays readable");
+    assert.equal(await page.evaluate(() => UserContent.openClassOptionEditor(null, "metamagic")), false, "the sixth custom metamagic cannot be added");
+    await page.evaluate(() => { void UserContent.openClassOptionEditor("user-co-longtext"); });
+    const optionEditor = page.locator('.app-dialog[data-variant="user-class-option-editor"]');
+    await optionEditor.waitFor();
+    assert.deepEqual(await optionEditor.evaluate(dialog => [dialog.querySelector(".option-library-over").textContent, dialog.querySelector("#user-co-text").value.length,
+      dialog.querySelector("#user-co-text-counter").textContent]),
+    ["說明超過字數上限這個魔能祈喚的說明有 812 字，目前上限為 500 字。現有內容可以照常使用；若要儲存修改，請先刪減 312 字。", 812, "812／500"], "the editor explains the old long text");
+    await optionEditor.locator(".app-dialog__button--primary").click();
+    assert.equal(await optionEditor.evaluate(dialog => document.getElementById(dialog.querySelector("#user-co-text").getAttribute("aria-describedby")?.split(" ").pop() || "")?.textContent),
+      "已超過 312 字，請刪減後再儲存。", "saving is refused until the text is shortened");
+    await optionEditor.locator("#user-co-text").fill("鏽".repeat(500));
+    await optionEditor.locator(".app-dialog__button--primary").click();
+    await optionEditor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => UserContent.getClassOptions()[0].text.length), 500);
+
+    // 自創法術：說明超過 3000 字的舊法術——本機舊資料（跑團偏好裡的舊自創法術）、JSON 匯入、分享都照讀；編輯時要刪短才存得進去。
+    const longSpell = { version: 1, spellId: "custom-spell-longone", nameZh: "長篇法術", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
+      rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
+      concentration: false, description: "星".repeat(4213), hidden: false, showOnSheet: true, countsAsPrepared: true };
+    await page.evaluate(spell => {
+      UserContent.replaceLibrary({ version: 1 });
+      cancelPendingAutosaveForClear();
+      dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ __saveVersion: 3, class: "wizard", level: "3", race: "human", background: "soldier",
+        "spellcasting-ability": "int", __spellManagement: { version: 2, manual: false, entries: [] }, __wizardSpellbook: { version: 2, spellIds: [], wizardSpellIds: [], manualSpellIds: [] } }));
+      dndStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify({ version: 1, customActions: [], hiddenKeys: [], notes: "", customSpells: [spell] }));
+    }, longSpell);
+    await page.reload();
+    await page.waitForFunction(() => window.UserContent?.getState() && document.getElementById("class").value === "wizard");
+    assert.deepEqual(await page.evaluate(() => [UserContent.getStatus().readable, UserContent.getSpells().map(spell => [spell.spellId, spell.description.length])]),
+      [true, [["custom-spell-longone", 4213]]], "an old local spell over 3000 chars moves into the library unchanged");
+    assert.deepEqual(await page.evaluate(() => {
+      const json = JSON.parse(collectJsonExportText().text);
+      const share = collectShareState();
+      return [json.__userContent.spells[0].description.length, UserContent.inspectLibrary(json.__userContent).status,
+        validateCharacterState(json) ? "ok" : "refused", share.__userContent?.spells?.[0]?.description.length ?? 0];
+    }), [4213, "ok", "ok", 4213], "the JSON export with the long spell imports back and the share link carries it");
+    await page.evaluate(() => { void TabletopCustomSpells.openEditor("custom-spell-longone"); });
+    const spellEditor = page.locator('.app-dialog[data-variant="action-editor"]');
+    await spellEditor.waitFor();
+    assert.deepEqual(await spellEditor.evaluate(dialog => [dialog.querySelector(".option-library-over").textContent, dialog.querySelector("#tabletop-custom-spell-description").value.length,
+      dialog.querySelector(".tabletop-custom-spell-over").textContent]),
+    ["說明超過字數上限這個法術的說明有 4,213 字，目前上限為 3,000 字。法術可以照常使用；若要儲存修改，請先刪減 1,213 字。", 4213, "已超過 1,213 字，請刪減後再儲存。"],
+    "the spell editor shows the old long description and explains the limit");
+    await spellEditor.locator(".app-dialog__button--primary").click();
+    assert.equal(await spellEditor.locator("#tabletop-custom-spell-error").textContent(), "說明：已超過 1,213 字，請刪減後再儲存。");
+    await spellEditor.locator("#tabletop-custom-spell-description").fill("星".repeat(3000));
+    await spellEditor.locator(".app-dialog__button--primary").click();
+    await spellEditor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => UserContent.getSpells()[0].description.length), 3000, "a shortened description saves");
+    console.log("Option library editor: create, tab clash, delete with picks; old long custom invocation and custom spell (local move, JSON) stay readable and must be shortened to save.");
+  } finally {
+    await page.close();
+  }
+}
+
+// 選項庫的實際效果與流程：給予與給予法術真的生效、角色卡的說明換成這一級的值；用真實的刪除流程刪掉掛的自訂子職與種族
+// （庫保留、不出現、勾選照留、總覽標「掛的位置找不到」）；角色從一個自訂種族換成另一個。
+async function verifyOptionLibraryFlows(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    const star = optionLibrarySample()[0];
+    star.options[0] = { ...star.options[0], spellSeq: 1, spells: [{ n: 1, spell: "light", use: "atWill" }] };
+    await page.evaluate(library => {
+      applyCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: { version: 1, feats: [], optionLibraries: [library] } });
+      UserContent.addLibraryPick("user-ol-star0001", 1);
+      UserContent.addLibraryPick("user-ol-star0001", 2);
+    }, star);
+    const effects = await page.evaluate(() => {
+      openCharacterFeatures("lib-user-ol-star0001");
+      const card = document.querySelector('[data-option-library-panel="user-ol-star0001"] [data-library-option="user-ol-star0001-o1"] .option-library-card__body p');
+      const result = { resistances: JSON.stringify(getActiveEffectSummary()?.resistances || []).includes("radiant"),
+        spell: getCurrentSpellSourceEntries().filter(entry => entry.spellId === "light").map(entry => entry.sourceLabel), text: card?.textContent || "" };
+      document.querySelector("#character-features-modal .app-dialog__close")?.click();
+      return result;
+    });
+    assert.deepEqual([effects.resistances, effects.spell, effects.text.includes("1d6"), effects.text.includes("星芒骰")], [true, ["來源：灼熱烙印（星契印記）"], true, false],
+      "a picked option's grant and granted spell take effect, and the sheet shows the level value");
+
+    // 掛的自訂子職、種族用真實流程刪掉。
+    const subclass = userSubclassContent().subclasses[0];
+    const libraries = [{ ...optionLibrarySample()[1], attach: { kind: "subclass", id: subclass.id } }, { ...optionLibrarySample()[2], attach: { kind: "race", id: USER_RACE.id } }];
+    await page.evaluate(([subclass, race, libraries]) => {
+      applyCharacterWithLibrary({ class: "fighter", level: "3", subclass: subclass.id, race: race.id, background: "soldier", str: "16",
+        __userContent: { version: 1, feats: [], subclasses: [subclass], races: [race], optionLibraries: libraries } });
+      UserContent.addLibraryPick("user-ol-mark0002", 1);
+      UserContent.addLibraryPick("user-ol-crow0003", 1);
+    }, [subclass, USER_RACE, libraries]);
+    assert.deepEqual(await page.evaluate(() => [UserContent.getCharacterOptionLibraryTabs().map(tab => tab.id), Boolean(document.querySelector('#raceFeatures [data-option-library="user-ol-crow0003"]'))]),
+      [["user-ol-mark0002"], true], "the subclass and race libraries are on the sheet before the deletes");
+    const remove = async (open, deleteLabel, confirmLabel) => {
+      await page.evaluate(open);
+      const editor = page.locator(".app-dialog[aria-hidden=\"false\"]").last();
+      await editor.getByRole("button", { name: deleteLabel, exact: true }).click();
+      await page.locator(".app-dialog[aria-hidden=\"false\"]").last().getByRole("button", { name: confirmLabel, exact: true }).click();
+      await page.waitForFunction(() => !document.querySelector('.app-dialog[data-variant="user-subclass-editor"], .app-dialog[data-variant="user-race-editor"]'));
+    };
+    await remove(`void UserContent.openSubclassEditor("${subclass.id}")`, "刪除這個子職", "刪除子職");
+    await remove(`void UserContent.openRaceEditor("${USER_RACE.id}")`, "刪除這個種族", "刪除種族");
+    const after = await page.evaluate(() => {
+      void UserContent.openLibraryOverview();
+      return new Promise(resolve => requestAnimationFrame(() => {
+        const rows = ["user-ol-mark0002", "user-ol-crow0003"].map(id => document.querySelector(`[data-option-library-id="${id}"] .option-library-row__warn`)?.textContent || "");
+        document.querySelector('.app-dialog[data-variant="user-library-overview"] .app-dialog__close')?.click();
+        resolve({ rows, tabs: UserContent.getCharacterOptionLibraryTabs().length, race: Boolean(document.querySelector('#raceFeatures [data-option-library]')),
+          libraries: UserContent.getOptionLibraries().length, picks: collectStateObject().__userClassOptions?.libraries });
+      }));
+    });
+    assert.deepEqual(after, { rows: ["掛的位置找不到", "掛的位置找不到"], tabs: 0, race: false, libraries: 2,
+      picks: { "user-ol-mark0002": ["user-ol-mark0002-o1"], "user-ol-crow0003": ["user-ol-crow0003-o1"] } },
+    "deleting the subclass and the race keeps the libraries (marked in the overview) and the picks, but nothing shows on the sheet");
+
+    // 角色從一個自訂種族換成另一個：掛在前一個種族的庫不出現、勾選照留，換回來就恢復。
+    const otherRace = { ...USER_RACE, id: "user-race-otherrac", name: "狐人" };
+    await page.evaluate(([race, other, library]) => {
+      applyCharacterWithLibrary({ class: "fighter", level: "3", race: race.id, background: "soldier", str: "16",
+        __userContent: { version: 1, feats: [], races: [race, other], optionLibraries: [library] } });
+      UserContent.addLibraryPick("user-ol-crow0003", 2);
+    }, [USER_RACE, otherRace, libraries[1]]);
+    const switchRace = id => page.evaluate(id => { const select = document.getElementById("race"); select.value = id; select.dispatchEvent(new Event("change", { bubbles: true })); }, id);
+    const raceState = () => page.evaluate(() => [Boolean(document.querySelector('#raceFeatures [data-option-library="user-ol-crow0003"]')),
+      collectStateObject().__userClassOptions?.libraries?.["user-ol-crow0003"] || [], UserContent.getActiveOptionLibraryLines().length]);
+    await switchRace(otherRace.id);
+    assert.deepEqual(await raceState(), [false, ["user-ol-crow0003-o2"], 0], "another custom race hides the library and keeps the pick");
+    await switchRace(USER_RACE.id);
+    assert.deepEqual(await raceState(), [true, ["user-ol-crow0003-o2"], 1], "switching back brings the library back");
+    console.log("Option library flows: grants and granted spells take effect, level values on the sheet, real subclass/race deletes, custom race switch passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyUserClassOptionEditor(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
@@ -10613,13 +11103,15 @@ async function verifyUserClassOptionEditor(browser, url) {
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     await overview.waitFor();
     const group = overview.locator('[data-kind="classOptions"]');
-    assert.deepEqual([await group.locator(".user-library-kind__count").textContent(), await group.locator(".user-library-empty").textContent(),
-      await group.locator(".user-library-kind__tools button").allTextContents()], ["0 個（上限 10）", "還沒有自訂魔能祈喚或超魔法。", ["＋新增魔能祈喚", "＋新增超魔法"]],
-    "the overview lists the class option group with two add buttons");
+    // 選項庫組（21.37）：官方庫兩個小框（＋新增、查看官方選項）與自創選項庫。
+    assert.deepEqual([await group.locator(".user-library-kind__count").textContent(), await group.locator(".user-library-empty").allTextContents(),
+      await group.locator(".option-library-add").allTextContents()], ["自創庫 0 組（上限 3）", ["目前沒有自創的魔能祈喚。", "目前沒有自創的超魔法。", "目前沒有自創的選項庫。"],
+      ["＋新增魔能祈喚 0／10", "＋新增超魔法 0／5", "＋新增選項庫 0／3"]],
+    "the overview lists the option library group: the two official libraries and the player's libraries");
     await group.getByRole("button", { name: "＋新增魔能祈喚" }).click();
     const editor = page.locator('.app-dialog[data-variant="user-class-option-editor"]');
     await editor.waitFor();
-    assert.equal(await editor.locator("h2").textContent(), "新增自訂魔能祈喚");
+    assert.equal(await editor.locator("h2").textContent(), "新增魔能祈喚");
     await editor.locator("#user-co-name").fill("刃之魔契");
     await editor.locator("#user-co-text").fill("雙眼 {魅力}。");
     await editor.locator(".app-dialog__button--primary").click();
@@ -10668,7 +11160,7 @@ async function verifyUserClassOptionEditor(browser, url) {
     assert.deepEqual(await page.evaluate(() => UserContent.getClassOptions().map(option => [option.kind, option.name, option.cost || null, option.dice || null])),
       [["invocation", "鏽紋凝視", null, null], ["metamagic", "鏽蝕法術", 3, "1d4"]], "the metamagic editor saves the cost and the dice");
     assert.deepEqual(await group.locator(".user-library-item").evaluateAll(items => items.map(item => [item.querySelector(".user-library-item__name").textContent, item.querySelector(".user-library-item__type").textContent])),
-      [["鏽紋凝視", "魔能祈喚"], ["鏽蝕法術", "超魔法"]], "the overview lists the works with their kind");
+      [["鏽紋凝視", "自創選項"], ["鏽蝕法術", "自創選項"]], "the overview lists the works inside their official library");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
   } finally {
     await page.close();
@@ -11933,7 +12425,7 @@ async function verifyPrelaunchLimits(browser, url) {
   try {
     await open();
     assert.deepEqual(await page.evaluate(() => ({ ...UserContent.ADD_LIMITS })),
-      { feats: 8, subclasses: 3, races: 3, spells: 20, items: 12, backgrounds: 3, classOptions: 10, creatures: 3 }, "the add limits are the ones decided on 12-01");
+      { feats: 8, subclasses: 3, races: 3, spells: 20, items: 12, backgrounds: 3, classOptions: 15, creatures: 3, optionLibraries: 3 }, "the add limits are the ones decided on 12-01 (option library: 21.37)");
 
     // 舊上限內、超過新上限的內容庫照舊讀得懂、寫得進去；新增擋下，編輯、刪除照常。
     const over = await page.evaluate(async ([feats, spells]) => {
@@ -12391,7 +12883,7 @@ function verifyUserLibraryMigrations() {
   const before = JSON.stringify(old);
   const inspected = v2.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  assert.deepEqual(plain(inspected.library), { version: 2, feats: [{ ...feat, name: "舊版二" }], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [],
+  assert.deepEqual(plain(inspected.library), { version: 2, feats: [{ ...feat, name: "舊版二" }], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
     companions: [{ id: "user-pet-aaaaaaaa" }] }, "the migration runs and unknown kinds are kept");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
   assert.equal(v2.inspectLibrary({ version: 2, feats: [feat] }).status, "ok");
@@ -12401,7 +12893,12 @@ function verifyUserLibraryMigrations() {
   assert.deepEqual([v3.inspectLibrary({ version: 1, feats: [] }).status, v3.inspectLibrary({ version: 2, feats: [] }).status], ["invalid", "invalid"],
     "a missing migration step makes the library unreadable");
   // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
-  const oldPage = load([['"classOptions", "creatures"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {']]);
+  const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],
+    ['else if (kind === "optionLibraries") {', 'else if (kind === "optionLibraries-not-in-old-pages") {']]);
+  // 選項庫（21.37）也沒有加 version：舊版頁面（KINDS 沒有 optionLibraries）原樣保存。
+  const libraryKept = oldPage.inspectLibrary({ version: 1, feats: [feat], optionLibraries: optionLibrarySample().slice(0, 3) });
+  assert.equal(libraryKept.status, "ok", "an old page reads a library with option libraries");
+  assert.deepEqual(plain(libraryKept.library.optionLibraries), optionLibrarySample().slice(0, 3), "an old page keeps option libraries as written");
   const creatureLibrary = { version: 1, feats: [feat], creatures: [userCreatureSample()] };
   const kept = oldPage.inspectLibrary(creatureLibrary);
   assert.equal(kept.status, "ok", "an old page reads a library with creatures");
@@ -12571,7 +13068,7 @@ async function verifyUserLibraryMerge(browser, url) {
       ["backgrounds", "1 個（上限 3）", ["鴉人"], 1, ""],
       ["spells", "0 個（上限 20）", [], 0, ""],
       ["items", "0 件（上限 12）", [], 0, ""],
-      ["classOptions", "0 個（上限 10）", [], 0, ""],
+      ["classOptions", "自創庫 0 組（上限 3）", [], 0, ""],
       ["creatures", "0 隻（上限 3）", [], 0, ""],
       ["companions", "1 個", ["影狼"], 0, "這一版的網站還不能使用或編輯其他（companions），會原樣保留；換上新版網站就能用。"]],
     "the overview lists every kind with its count; kinds this version cannot edit show names only");
@@ -14852,8 +15349,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
-    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
       try { await verifyAppearanceAndLayout(browser, page, url); }

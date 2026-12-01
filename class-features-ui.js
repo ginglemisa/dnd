@@ -1040,8 +1040,123 @@ function renderUserClassOptionCards(listKey) {
 function renderUserClassOptionViews() {
   updateWarlockInvocationSummary();
   updateMetamagicSummary();
+  renderOptionLibraryViews();
 }
 window.renderUserClassOptionViews = renderUserClassOptionViews;
+
+// ── 選項庫（21.37，user-content.js）：掛職業的庫是上排頁籤（插在「背景」前面），掛子職的庫是「特性」頁下排「子職」後面的分頁；
+// 掛種族的接在種族頁特質後面（index.html 的 updateRaceFeature），掛專長的在數值頁的專長方框（feat-ui.js）。只有角色符合掛的位置時才出現。
+// 頁籤與面板由這裡依 UserContent.getCharacterOptionLibraryTabs() 建立與移除（ID 用庫 ID，不存檔）；內容由 UserContent.renderOptionLibraryBlock() 畫。
+let characterFeatureLibraryView = "";
+
+function syncOptionLibraryTabs() {
+  const container = document.getElementById("character-features");
+  const tabs = document.querySelector(".character-features-tabs");
+  const levelNav = document.querySelector("#character-features-picker [data-feature-level-nav]");
+  if (!container || !tabs) return;
+  const entries = window.UserContent?.getCharacterOptionLibraryTabs?.() || [];
+  const tabKey = entry => `lib-${entry.id}`;
+  const classEntries = entries.filter(entry => entry.kind === "class");
+  tabs.querySelectorAll("[data-option-library-tab]").forEach(button => {
+    if (!classEntries.some(entry => tabKey(entry) === button.dataset.featureTab)) button.remove();
+  });
+  const anchor = tabs.querySelector('[data-feature-tab="background"]');
+  classEntries.forEach(entry => {
+    let button = tabs.querySelector(`[data-feature-tab="${CSS.escape(tabKey(entry))}"]`);
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "condition-reference-tab";
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-selected", "false");
+      button.tabIndex = -1;
+      button.dataset.featureTab = tabKey(entry);
+      button.dataset.optionLibraryTab = entry.id;
+    }
+    button.textContent = entry.shortName;
+    button.title = entry.name;
+    button.setAttribute("aria-label", entry.name);
+    tabs.insertBefore(button, anchor);
+  });
+  tabs.classList.toggle("character-features-tabs--many", Array.from(tabs.querySelectorAll("[data-feature-tab]")).filter(button => !button.hidden).length > 5);
+  const subclassEntries = entries.filter(entry => entry.kind === "subclass");
+  if (levelNav) {
+    levelNav.querySelectorAll("[data-option-library-nav]").forEach(button => {
+      if (!subclassEntries.some(entry => entry.id === button.dataset.optionLibraryNav)) button.remove();
+    });
+    subclassEntries.forEach(entry => {
+      let button = levelNav.querySelector(`[data-option-library-nav="${CSS.escape(entry.id)}"]`);
+      if (!button) {
+        button = document.createElement("button");
+        button.type = "button";
+        button.className = "character-features-picker__option";
+        button.dataset.levelNav = `lib:${entry.id}`;
+        button.dataset.optionLibraryNav = entry.id;
+        button.tabIndex = -1;
+        const label = document.createElement("span");
+        label.className = "character-features-picker__label";
+        button.appendChild(label);
+      }
+      button.querySelector(".character-features-picker__label").textContent = entry.shortName;
+      button.setAttribute("aria-label", `只顯示${entry.name}`);
+      button.setAttribute("aria-pressed", String(characterFeatureLibraryView === tabKey(entry)));
+      levelNav.appendChild(button);
+    });
+    levelNav.style.setProperty("--picker-columns", String(5 + subclassEntries.length));
+  }
+  if (characterFeatureLibraryView && !subclassEntries.some(entry => tabKey(entry) === characterFeatureLibraryView)) characterFeatureLibraryView = "";
+  // 面板：插在背景頁之前；每次重畫內容（勾選、等級、內容庫改了）。
+  container.querySelectorAll("[data-option-library-panel]").forEach(panel => {
+    if (!entries.some(entry => tabKey(entry) === panel.dataset.featurePanel)) panel.remove();
+  });
+  const before = document.getElementById("background-features-section");
+  entries.forEach(entry => {
+    let panel = container.querySelector(`[data-feature-panel="${CSS.escape(tabKey(entry))}"]`);
+    if (!panel) {
+      panel = document.createElement("div");
+      panel.className = "section character-feature-panel option-library-panel";
+      panel.setAttribute("role", "tabpanel");
+      panel.dataset.featurePanel = tabKey(entry);
+      panel.dataset.optionLibraryPanel = entry.id;
+      panel.hidden = true;
+      panel.inert = true;
+      // 掛職業的庫有職業標題列（不顯示「網站版｜SRD 版」，見 css）；掛子職的庫改用庫名＋子職的標題（renderOptionLibraryBlock 的 ownerTitle）。
+      if (entry.kind === "class") {
+        const title = document.createElement("h3");
+        title.className = "character-feature-title";
+        title.dataset.featureTitle = "class";
+        title.hidden = true;
+        panel.appendChild(title);
+      }
+      const body = document.createElement("div");
+      body.className = "option-library-panel__body";
+      panel.appendChild(body);
+      container.insertBefore(panel, before && before.parentElement === container ? before : null);
+    }
+    window.UserContent?.renderOptionLibraryBlock?.(panel.querySelector(".option-library-panel__body"), entry.id, { ownerTitle: entry.kind === "subclass" });
+  });
+}
+
+// 選項庫的勾選或內容庫改了：頁籤、面板與種族頁、專長方框的區塊重畫。
+function renderOptionLibraryViews() {
+  const selected = document.querySelector('.character-features-tabs [aria-selected="true"]')?.dataset.featureTab || "class";
+  syncOptionLibraryTabs();
+  selectCharacterFeatureTab(characterFeatureLibraryView || selected);
+  syncCharacterFeatureTitles();
+  window.UserContent?.appendAttachedLibraries?.(document.getElementById("raceFeatures"), "race", document.getElementById("race")?.value || "");
+  window.syncFeatOptionLibraries?.();
+}
+window.renderOptionLibraryViews = renderOptionLibraryViews;
+
+// 掛子職的庫：「特性」頁下排的分頁開關（按下時面板只顯示這個庫，再按一次回到特性）。
+function setCharacterFeatureLibraryView(view) {
+  characterFeatureLibraryView = view || "";
+  if (characterFeatureLibraryView && characterFeatureSubclassFilter) setCharacterFeatureSubclassFilter(false);
+  selectCharacterFeatureTab(characterFeatureLibraryView || "class");
+  const body = document.querySelector(".character-features-tabs")?.closest(".app-dialog")?.querySelector(".app-dialog__body");
+  if (body) body.scrollTop = 0;
+  syncCharacterFeatureLevelNav();
+}
 
 async function handleEldritchInvocationChange(el, event, output) {
   const invocation = eldritchInvocations.find(option => option.id === el.dataset.invocationId);
@@ -1466,12 +1581,18 @@ function syncCharacterFeatureLevelNav() {
   const current = filtering ? "" : getCurrentCharacterFeatureLevelNavKey(sections);
   const buttons = Array.from(nav.querySelectorAll("[data-level-nav]"));
   buttons.forEach(button => {
-    button.disabled = !available.has(button.dataset.levelNav);
-    if (button.dataset.levelNav === "subclass") {
-      button.setAttribute("aria-pressed", String(filtering));
+    if (button.dataset.optionLibraryNav) {
+      button.disabled = false;
+      button.setAttribute("aria-pressed", String(characterFeatureLibraryView === `lib-${button.dataset.optionLibraryNav}`));
+      button.removeAttribute("aria-current");
       return;
     }
-    if (button.dataset.levelNav === current) button.setAttribute("aria-current", "location");
+    button.disabled = !available.has(button.dataset.levelNav);
+    if (button.dataset.levelNav === "subclass") {
+      button.setAttribute("aria-pressed", String(filtering && !characterFeatureLibraryView));
+      return;
+    }
+    if (button.dataset.levelNav === current && !characterFeatureLibraryView) button.setAttribute("aria-current", "location");
     else button.removeAttribute("aria-current");
   });
   const enabled = buttons.filter(button => !button.disabled);
@@ -1523,6 +1644,15 @@ function bindCharacterFeaturePicker() {
     const levelButton = event.target.closest("[data-level-nav]");
     if (levelButton) {
       if (levelButton.disabled) return;
+      const libraryNav = levelButton.dataset.optionLibraryNav;
+      if (libraryNav) {
+        setCharacterFeatureLibraryView(characterFeatureLibraryView === `lib-${libraryNav}` ? "" : `lib-${libraryNav}`);
+        return;
+      }
+      if (characterFeatureLibraryView) {
+        characterFeatureLibraryView = "";
+        selectCharacterFeatureTab("class");
+      }
       if (levelButton.dataset.levelNav === "subclass") toggleCharacterFeatureSubclassFilter();
       else jumpToCharacterFeatureLevel(levelButton.dataset.levelNav);
       return;
@@ -1558,15 +1688,21 @@ function selectCharacterFeatureTab(tab) {
   if (!container) return;
   const tabs = document.querySelector(".character-features-tabs");
   const buttons = Array.from(tabs.querySelectorAll("[data-feature-tab]"));
-  const selected = buttons.find(button => button.dataset.featureTab === tab && !button.hidden)
+  // 掛子職的庫沒有上排頁籤：選「特性」頁並顯示那個庫的面板（下排的分頁開關）。
+  const subclassLibrary = typeof tab === "string" && tab.startsWith("lib-") && !buttons.some(button => button.dataset.featureTab === tab && !button.hidden)
+    && container.querySelector(`[data-feature-panel="${CSS.escape(tab)}"]`) ? tab : "";
+  if (subclassLibrary) characterFeatureLibraryView = subclassLibrary;
+  else if (tab !== "class") characterFeatureLibraryView = "";
+  const selected = buttons.find(button => button.dataset.featureTab === (subclassLibrary ? "class" : tab) && !button.hidden)
     || buttons.find(button => button.dataset.featureTab === "class");
   buttons.forEach(button => {
     const active = button === selected;
     button.setAttribute("aria-selected", String(active));
     button.tabIndex = active ? 0 : -1;
   });
+  const shownPanel = selected.dataset.featureTab === "class" && characterFeatureLibraryView ? characterFeatureLibraryView : selected.dataset.featureTab;
   container.querySelectorAll("[data-feature-panel]").forEach(panel => {
-    const active = panel.dataset.featurePanel === selected.dataset.featureTab;
+    const active = panel.dataset.featurePanel === shownPanel;
     panel.hidden = !active;
     panel.inert = !active;
   });
@@ -1653,7 +1789,8 @@ function syncCharacterFeatureTabs() {
   // 未達可選等級時仍顯示頁籤供查閱，勾選框由各自的可用性同步停用。
   tabs.querySelector('[data-feature-tab="metamagic"]').hidden = cls !== "sorcerer";
   tabs.querySelector('[data-feature-tab="invocations"]').hidden = cls !== "warlock";
-  selectCharacterFeatureTab(tabs.querySelector('[aria-selected="true"]')?.dataset.featureTab || "class");
+  syncOptionLibraryTabs();
+  selectCharacterFeatureTab(characterFeatureLibraryView || tabs.querySelector('[aria-selected="true"]')?.dataset.featureTab || "class");
 }
 
 function openCharacterFeatures(tab = "class", trigger, options = {}) {
@@ -2585,6 +2722,8 @@ function collectClassOptionSnapshot(className, level) {
   // 自訂魔能祈喚、超魔法（4d）：這個職業勾的作品 ID。
   const userClassOptions = window.UserContent?.getClassOptionPicksFor?.(className) || [];
   if (userClassOptions.length) lists["user-class-options"] = userClassOptions;
+  // 選項庫（21.37）：掛這個職業或它的子職的庫，每個庫一份清單（選取 ID）。
+  Object.entries(window.UserContent?.getClassLibraryPicksFor?.(className) || {}).forEach(([libraryId, picks]) => { lists[`option-library-${libraryId}`] = picks; });
   const metamagicInputs = Array.from(document.querySelectorAll("#metamagicOptions input[data-metamagic-name]"));
   if (className === "sorcerer" && metamagicInputs.some(input => !input.disabled)) {
     const checked = getCheckedMetamagicNames();
@@ -2600,6 +2739,7 @@ function collectClassOptionSnapshot(className, level) {
 function clearLeftClassOptionResidue(className) {
   // 自訂魔能祈喚、超魔法（4d）：已記進職業記憶，離開職業時清掉，回來時由記憶還原。
   window.UserContent?.setClassOptionPicksFor?.(className, []);
+  window.UserContent?.setClassLibraryPicksFor?.(className, {});
   if (className === "druid") {
     const land = document.getElementById("druid-land");
     if (land) land.value = "";
@@ -2714,6 +2854,12 @@ function restoreClassOptionMemory(className, record) {
   if (Array.isArray(lists["user-class-options"]) && window.UserContent?.setClassOptionPicksFor) {
     window.UserContent.setClassOptionPicksFor(className, lists["user-class-options"]);
     renderUserClassOptionViews();
+  }
+  const libraryLists = Object.fromEntries(Object.entries(lists).filter(([key, list]) => key.startsWith("option-library-user-ol-") && Array.isArray(list))
+    .map(([key, list]) => [key.slice("option-library-".length), list]));
+  if (Object.keys(libraryLists).length && window.UserContent?.setClassLibraryPicksFor) {
+    window.UserContent.setClassLibraryPicksFor(className, libraryLists);
+    renderOptionLibraryViews();
   }
   if (className === "sorcerer" && Array.isArray(lists.metamagic)) {
     const names = new Set(lists.metamagic);
@@ -3215,6 +3361,18 @@ function getClassFeatureChoiceIssues() {
       highlightSelector: issue.listKey === "invocations" ? "#invocation-options-disclosure > summary" : "#metamagic-options-disclosure > summary",
       focusSelector: `#${view.output} input[data-user-class-option]:checked`
     });
+  });
+
+  // 選項庫（21.37）：超過數量、找不到的選項、不能重複選、還可以再選；這台裝置沒有的庫。
+  (window.UserContent?.getOptionLibraryIssues?.() || []).forEach(issue => {
+    if (!issue.libraryId) {
+      pushGeneral({ message: issue.message });
+      return;
+    }
+    const block = `[data-option-library="${issue.libraryId}"]`;
+    const target = issue.kind === "feat" ? `#feats-area ${block}` : issue.kind === "race" ? `#raceFeatures ${block}` : `#character-features ${block}`;
+    issues.push({ reminderType: `option-library-${issue.libraryId}`, message: issue.message, tab: "basic", selector: target, highlightSelector: target,
+      focusSelector: `${target} input:not(:disabled)` });
   });
 
   return issues;
