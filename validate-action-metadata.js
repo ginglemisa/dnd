@@ -4768,7 +4768,7 @@ async function verifyCustomSpellUi(browser, url) {
     };
     await openOverview();
     const spellGroup = overview.locator('.user-library-kind[data-kind="spells"]');
-    assert.match(await spellGroup.locator("summary").innerText(), /法術\s*0 個（上限 50）/);
+    assert.match(await spellGroup.locator("summary").innerText(), /法術\s*0 個（上限 20）/);
     assert.match(await spellGroup.innerText(), /還沒有自創法術/);
     await spellGroup.getByRole("button", { name: "＋新增自創法術", exact: true }).click();
     await editor.waitFor();
