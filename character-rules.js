@@ -232,14 +232,19 @@
     const rules = getClassRules(className);
     if (!rules) return "";
     const doc = globalScope.document;
-    const selected = doc?.getElementById?.("class")?.value === className ? doc.getElementById("subclass")?.value || "" : "";
+    const startingClass = doc?.getElementById?.("class")?.value || "";
+    // 兼職（C1）：起始職業以外的職業看 __multiclass 那一筆的子職。
+    const other = className !== startingClass && characterMulticlass?.classes?.find(item => item?.classId === className);
+    if (other) return resolveEntrySubclass(rules, other.subclassId);
+    const selected = startingClass === className ? doc.getElementById("subclass")?.value || "" : "";
     if (isMissingUserSubclass(rules, selected)) return "";
     return rules.subclasses.some(item => item.id === selected) ? selected : rules.defaultSubclass;
   }
 
   /**
-   * 兼職預備：角色所有職業的清單，每筆 { classId, level, subclassId }（職業等級；子職照 getSelectedSubclassId 的判斷）。
-   * 目前角色只有一個職業，清單最多一筆；沒選職業時是空陣列。自訂內容的新程式一律經這裡與 getCharacterTotalLevel() 取得職業與等級，
+   * 角色所有職業的清單，每筆 { classId, level, subclassId }（職業等級；子職照 getSelectedSubclassId 的判斷）。
+   * 起始職業（class／level／subclass）在第一筆；開了兼職時接著 __multiclass 的其他職業（照加入順序，職業待選、找不到的職業不列）。
+   * 沒選起始職業時是空陣列（兼職的職業也不算）。自訂內容的新程式一律經這裡與 getCharacterTotalLevel() 取得職業與等級，
    * 不直接讀 #class／#level。state 省略時讀角色卡目前的欄位；給角色資料物件（存檔、匯入、存檔版本轉換）時讀它的 class、level、subclass。
    */
   function getCharacterClassEntries(state, options) {
@@ -254,10 +259,9 @@
     let subclassId = getSelectedSubclassId(classId);
     if (fromState) {
       const rules = getClassRules(classId);
-      subclassId = isMissingUserSubclass(rules, state.subclass) ? ""
-        : rules.subclasses.some(item => item.id === state.subclass) ? state.subclass : rules.defaultSubclass;
+      subclassId = resolveEntrySubclass(rules, state.subclass);
     }
-    return [{ classId, level, subclassId }];
+    return [{ classId, level, subclassId }, ...getOtherClassEntries(fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass, classId)];
   }
 
   // 等級欄（state.level 或 #level）的數字（1～20）；空白或讀不懂時 null。
@@ -309,6 +313,202 @@
   /** 兼職預備（A3）：等級欄有沒有填（舊程式「等級未填」時不算的地方用）。 */
   function isCharacterLevelSet(state) {
     return readCharacterLevelField(state) !== null;
+  }
+
+  // ── 兼職的存檔欄位（C1，存檔第 7 版） ──
+  // 起始職業照舊是 class／level／subclass（它的職業等級與子職），沒開兼職時存檔和以前一樣、不寫下面兩個欄位。
+  // __multiclass：{ enabled: true, classes: [{ classId, level, subclassId?, options? }] }，classes 是起始職業以外的職業（照加入順序）：
+  //   classId 是職業 ID，空字串是「職業待選」（新加的兼職；規則當成沒有這一筆）；level 是那個職業的職業等級 1～20；
+  //   subclassId 照起始職業的 subclass（空白＝預設子職；找不到的自創子職保留原值、規則當成沒有子職）；
+  //   options 是那個職業的職業選項 { values: { 控制項 ID: 布林或字串 }, lists: { 名稱: [字串…] } }（形狀同 class-option-memory.js 的紀錄，
+  //   不含 level），起始職業的選項照舊是頁面上的控制項。開著但只有起始職業是合法的（classes 空陣列）；有其他職業時不能關（決定 4）。
+  //   總等級不存，用算的；所有職業等級（含待選的那一筆與起始職業）加起來最多 20，同一個職業不能出現兩次。
+  // __hitDiceUsed：開了兼職時各職業用掉幾顆生命骰 { 職業 ID: 0～20 }（計數類，0 省略；剩餘＝職業等級－用掉）；分享不帶（同 #lifedicen）。
+  const MULTICLASS_STATE_KEY = "__multiclass";
+  const HIT_DICE_USED_STATE_KEY = "__hitDiceUsed";
+  const MULTICLASS_LIMITS = Object.freeze({ classes: 19, optionValues: 256, optionLists: 16, listItems: 64, text: 200 });
+  const MULTICLASS_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+  const MULTICLASS_OPTION_KEY_PATTERN = /^[A-Za-z0-9_-]{1,120}$/u;
+  const MULTICLASS_ENTRY_KEYS = new Set(["classId", "level", "subclassId", "options"]);
+  let characterMulticlass = null;   // 角色卡目前的兼職資料（開著時才有）
+  let characterHitDiceUsed = {};
+  const isPlainObject = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  const cloneJson = value => JSON.parse(JSON.stringify(value));
+
+  // 職業等級的數字：同 getCharacterClassEntries 讀等級欄（空白或讀不懂當 1 級、上限 20）。
+  const clampClassLevel = raw => Math.min(20, Math.max(1, Number.parseInt(raw, 10) || 1));
+
+  /** 職業選項紀錄的形狀（__multiclass 每一筆的 options）；不合格回傳錯誤說明，合格是空字串。 */
+  function inspectClassOptionRecord(record) {
+    if (!isPlainObject(record) || !Object.keys(record).every(key => key === "values" || key === "lists")) return "職業選項格式不正確";
+    const values = record.values === undefined ? {} : record.values;
+    const lists = record.lists === undefined ? {} : record.lists;
+    if (!isPlainObject(values) || !isPlainObject(lists)) return "職業選項格式不正確";
+    const valueEntries = Object.entries(values), listEntries = Object.entries(lists);
+    if (valueEntries.length > MULTICLASS_LIMITS.optionValues || listEntries.length > MULTICLASS_LIMITS.optionLists) return "職業選項太多";
+    const text = value => typeof value === "string" && value.length <= MULTICLASS_LIMITS.text;
+    if (!valueEntries.every(([key, value]) => MULTICLASS_OPTION_KEY_PATTERN.test(key) && (typeof value === "boolean" || text(value)))) return "職業選項格式不正確";
+    if (!listEntries.every(([key, list]) => MULTICLASS_OPTION_KEY_PATTERN.test(key) && Array.isArray(list)
+      && list.length <= MULTICLASS_LIMITS.listItems && list.every(item => text(item) && item))) return "職業選項格式不正確";
+    return "";
+  }
+
+  // 子職是不是「別的職業」的子職（內建、內容檔或已掛上的自創子職）：這種寫錯的值整份拒絕；認不得的值（別台裝置的自創或私人子職）保留。
+  function belongsToOtherClass(classId, subclassId) {
+    const all = typeof classRules === "undefined" ? null : classRules;
+    return Boolean(all) && Object.entries(all).some(([id, rules]) => id !== classId && (rules?.subclasses || []).some(item => item.id === subclassId));
+  }
+
+  /**
+   * 兼職存檔欄位的檢查（匯入、分享、autosave 的預檢，與角色卡寫入前）：data 是整份角色資料（看 class、level、__multiclass、__hitDiceUsed）。
+   * 不合格回傳錯誤說明（整份拒絕），合格是空字串。屬性 13 的先決條件只提醒、不在這裡擋（決定 6）。
+   */
+  function inspectCharacterMulticlass(data) {
+    if (!isPlainObject(data)) return "";
+    if (Object.hasOwn(data, HIT_DICE_USED_STATE_KEY)) {
+      const used = data[HIT_DICE_USED_STATE_KEY];
+      if (!isPlainObject(used) || Object.keys(used).length > 20
+        || !Object.entries(used).every(([key, count]) => MULTICLASS_ID_PATTERN.test(key) && Number.isInteger(count) && count >= 0 && count <= 20)) return "生命骰用量格式不正確";
+    }
+    if (!Object.hasOwn(data, MULTICLASS_STATE_KEY)) return "";
+    const multiclass = data[MULTICLASS_STATE_KEY];
+    if (!isPlainObject(multiclass) || !Object.keys(multiclass).every(key => key === "enabled" || key === "classes")
+      || typeof multiclass.enabled !== "boolean" || !Array.isArray(multiclass.classes)) return "兼職資料格式不正確";
+    const classes = multiclass.classes;
+    if (classes.length > MULTICLASS_LIMITS.classes) return "兼職的職業太多";
+    if (!multiclass.enabled && classes.length) return "兼職沒開卻有其他職業";
+    const startingClass = String(data.class || "");
+    const seen = new Set(startingClass ? [startingClass] : []);
+    let total = clampClassLevel(data.level);
+    for (const item of classes) {
+      if (!isPlainObject(item) || !Object.keys(item).every(key => MULTICLASS_ENTRY_KEYS.has(key))) return "兼職資料格式不正確";
+      if (typeof item.classId !== "string" || (item.classId && !MULTICLASS_ID_PATTERN.test(item.classId))) return "兼職的職業格式不正確";
+      if (!Number.isInteger(item.level) || item.level < 1 || item.level > 20) return "兼職的職業等級要是 1～20";
+      if (item.classId) {
+        if (seen.has(item.classId)) return "同一個職業不能出現兩次";
+        seen.add(item.classId);
+      }
+      total += item.level;
+      if (item.subclassId !== undefined && (typeof item.subclassId !== "string" || (item.subclassId && !MULTICLASS_ID_PATTERN.test(item.subclassId)))) return "兼職的子職格式不正確";
+      if (item.subclassId && (!item.classId || belongsToOtherClass(item.classId, item.subclassId))) return "兼職的子職不屬於那個職業";
+      if (item.options !== undefined) {
+        const error = inspectClassOptionRecord(item.options);
+        if (error) return error;
+      }
+    }
+    if (total > 20) return "所有職業等級加起來超過 20";
+    return "";
+  }
+
+  // 一筆兼職職業的子職：同起始職業從存檔讀的判斷（找不到的自創子職是沒有子職，不認得的值是預設子職）。
+  function resolveEntrySubclass(rules, value) {
+    if (isMissingUserSubclass(rules, value)) return "";
+    return rules.subclasses.some(item => item.id === value) ? value : rules.defaultSubclass;
+  }
+
+  // 起始職業以外的職業（規則看得到的：職業待選、找不到的職業、和前面重複的都略過）。
+  function getOtherClassEntries(multiclass, startingClass) {
+    if (!isPlainObject(multiclass) || multiclass.enabled !== true || !Array.isArray(multiclass.classes)) return [];
+    const seen = new Set([startingClass]);
+    return multiclass.classes.flatMap(item => {
+      const classId = String(item?.classId || "");
+      const rules = classId && !seen.has(classId) ? getClassRules(classId) : null;
+      if (!rules) return [];
+      seen.add(classId);
+      return [{ classId, level: clampClassLevel(item.level), subclassId: resolveEntrySubclass(rules, item.subclassId) }];
+    });
+  }
+
+  /** 角色有沒有開兼職。state 省略時看角色卡目前的資料，給角色資料物件時看它的 __multiclass。 */
+  function isCharacterMulticlassEnabled(state) {
+    const multiclass = state && typeof state === "object" ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
+    return isPlainObject(multiclass) && multiclass.enabled === true;
+  }
+
+  /** 角色卡目前的兼職資料（存檔的形狀，複本）；沒開時 null。 */
+  function getCharacterMulticlassState() {
+    return characterMulticlass ? cloneJson(characterMulticlass) : null;
+  }
+
+  // 角色卡目前的起始職業與等級欄（寫入前的檢查用）。
+  function readSheetStartingFields() {
+    const doc = globalScope.document;
+    return { class: doc?.getElementById?.("class")?.value || "", level: doc?.getElementById?.("level")?.value || "" };
+  }
+
+  const isShareMode = () => globalScope.SHARE_MODE === true;
+
+  /**
+   * 改角色卡的兼職資料（數值頁職業區塊、開關用，C2）：value 是 __multiclass 的形狀，null 是關閉（還有其他職業時不能關，決定 4）。
+   * 不合格、分享頁或關不掉時不改、回傳 false。不會自動存檔，呼叫端照一般欄位排程存檔。
+   */
+  function setCharacterMulticlassState(value) {
+    if (isShareMode()) return false;
+    if (value === null || value === undefined) {
+      if (characterMulticlass?.classes?.length) return false;
+      characterMulticlass = null;
+      characterHitDiceUsed = {};
+      return true;
+    }
+    if (inspectCharacterMulticlass({ ...readSheetStartingFields(), [MULTICLASS_STATE_KEY]: value }) || value.enabled !== true) return false;
+    characterMulticlass = cloneJson(value);
+    return true;
+  }
+
+  /** 某個兼職職業（起始職業以外）存著的職業選項 { values, lists }（複本）；沒有這一筆或沒存時 null。 */
+  function getCharacterMulticlassOptions(classId) {
+    const options = characterMulticlass?.classes?.find(item => classId && item.classId === classId)?.options;
+    return options ? cloneJson(options) : null;
+  }
+
+  /** 存某個兼職職業的職業選項（特性視窗切換職業時，C3）；record 為 null 時清掉。不合格、沒有這一筆或分享頁回傳 false。 */
+  function setCharacterMulticlassOptions(classId, record) {
+    if (isShareMode()) return false;
+    const item = characterMulticlass?.classes?.find(entry => classId && entry.classId === classId);
+    if (!item) return false;
+    if (record === null || record === undefined) {
+      delete item.options;
+      return true;
+    }
+    if (inspectClassOptionRecord(record)) return false;
+    item.options = { values: { ...(record.values || {}) }, lists: cloneJson(record.lists || {}) };
+    return true;
+  }
+
+  /** 開了兼職時某個職業用掉的生命骰（0～那個職業的職業等級）；沒開兼職或沒有這個職業時 0（沒開時照舊看 #lifedicen）。 */
+  function getCharacterHitDiceUsed(classId) {
+    if (!characterMulticlass) return 0;
+    const level = getCharacterClassLevel(classId);
+    return Math.min(level, characterHitDiceUsed[classId] || 0);
+  }
+
+  /** 設定某個職業用掉的生命骰（夾在 0～職業等級）；沒開兼職或沒有這個職業時回傳 false。分享頁也可以改（同 #lifedicen，只在頁面記憶體）。 */
+  function setCharacterHitDiceUsed(classId, used) {
+    const level = characterMulticlass ? getCharacterClassLevel(classId) : 0;
+    if (!level || !Number.isFinite(Number(used))) return false;
+    const count = Math.min(level, Math.max(0, Math.trunc(Number(used))));
+    if (count) characterHitDiceUsed[classId] = count;
+    else delete characterHitDiceUsed[classId];
+    return true;
+  }
+
+  /** 讀檔（autosave、JSON、分享，已經過預檢與版本轉換）時換上角色資料的兼職欄位；沒有時是沒開兼職（不留上一張角色的）。 */
+  function restoreCharacterMulticlassState(data) {
+    const multiclass = isPlainObject(data) ? data[MULTICLASS_STATE_KEY] : null;
+    characterMulticlass = isPlainObject(multiclass) && multiclass.enabled === true ? cloneJson(multiclass) : null;
+    const used = isPlainObject(data) ? data[HIT_DICE_USED_STATE_KEY] : null;
+    characterHitDiceUsed = characterMulticlass && isPlainObject(used) ? Object.fromEntries(Object.entries(used).filter(([, count]) => count > 0)) : {};
+  }
+
+  /** 收集角色資料時的兼職欄位（collectStateObject）：沒開兼職時是空物件，存檔和以前一樣；生命骰只留角色現在有的職業。 */
+  function collectCharacterMulticlassState() {
+    if (!characterMulticlass) return {};
+    const used = {};
+    getCharacterClassEntries().forEach(({ classId }) => {
+      const count = getCharacterHitDiceUsed(classId);
+      if (count) used[classId] = count;
+    });
+    return { [MULTICLASS_STATE_KEY]: cloneJson(characterMulticlass), [HIT_DICE_USED_STATE_KEY]: used };
   }
 
   // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
@@ -2483,6 +2683,16 @@
     hasCharacterClass,
     getCharacterStartingClassEntry,
     isCharacterLevelSet,
+    inspectCharacterMulticlass,
+    isCharacterMulticlassEnabled,
+    getCharacterMulticlassState,
+    setCharacterMulticlassState,
+    getCharacterMulticlassOptions,
+    setCharacterMulticlassOptions,
+    getCharacterHitDiceUsed,
+    setCharacterHitDiceUsed,
+    restoreCharacterMulticlassState,
+    collectCharacterMulticlassState,
     getEffectSourceKindLabel,
     formatEffectSourceLabel,
     getActiveEffectSources,
