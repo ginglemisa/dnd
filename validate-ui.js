@@ -9117,7 +9117,7 @@ function castingSubclassContent(subclassExtra = {}) {
 }
 
 function castingSubclassCharacter(extra = {}) {
-  return { class: "fighter", level: "3", race: "human", background: "soldier", int: "16", subclass: "user-sc-rustcast", "spellcasting-ability": "int",
+  return { class: "fighter", level: "3", race: "human", background: "soldier", int: "16", con: "14", hp: "20", subclass: "user-sc-rustcast", "spellcasting-ability": "int",
     __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fire-bolt", level: 0, spellClass: "fighter" }, { spellId: "magic-missile", level: 1, spellClass: "fighter" }] },
     __userContent: castingSubclassContent(), ...extra };
 }
@@ -9147,6 +9147,18 @@ async function verifyUserSubclassCasting(browser, url) {
     }, castingSubclassContent()), [true, true, false, false, false, false, false, false, false, false, false, true, ["x", "n"]],
     "the spellcasting format follows its limits and keeps unknown fields");
 
+    // 野蠻人、武僧、盜賊的子職也可以施法：法術位照三分之一施法、準備數照子職（7 級：一環 4、二環 2，準備 5）。
+    for (const [classId, list] of [["barbarian", "druid"], ["monk", "cleric"], ["rogue", "wizard"]]) {
+      const content = castingSubclassContent({ id: "user-sc-otherone", class: classId, spellcasting: { ...castingSubclassContent().subclasses[0].spellcasting, list } });
+      const other = await page.evaluate(([content, classId]) => {
+        applyCharacterWithLibrary({ class: classId, level: "7", race: "human", background: "soldier", wis: "16", subclass: "user-sc-otherone", __userContent: content });
+        const entry = getCharacterStartingClassEntry();
+        return { entry: entry.subclassId, slots: getSpellSlotCounts(entry).slice(0, 3), limits: SpellManagement.getLimits(), capability: hasSpellcastingCapability(),
+          list: document.getElementById("spell-current-list").textContent };
+      }, [content, classId]);
+      assert.deepEqual(other, { entry: "user-sc-otherone", slots: [4, 2, 0], limits: { cantrips: 2, prepared: 5, maxLevel: 2 }, capability: true,
+        list: `法術清單：${{ druid: "德魯伊", cleric: "牧師", wizard: "法師" }[list]}` }, `a ${classId} casting subclass gets third-caster slots and its prepared count`);
+    }
     // 3 級：三分之一施法的法術位、子職的準備數與戲法數、法師的法術清單；不在清單的法術保留並說明原因。
     const rules = () => page.evaluate(() => {
       const entry = getCharacterStartingClassEntry();
@@ -9176,11 +9188,20 @@ async function verifyUserSubclassCasting(browser, url) {
     assert.equal(await page.evaluate(() => document.getElementById("no-spellcasting-capability-message").textContent), "目前角色沒有施法能力；你仍可使用搜尋與查閱功能閱讀法術。");
     await page.evaluate(() => { document.getElementById("level").value = "3"; document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true })); saveAllFields(); });
 
+    // 跑團休息：短休不恢復法術位，長休全部恢復（照一般施法職業）。
+    const usedSlots = () => page.evaluate(() => TabletopMode.getCanonicalSpellSlotGroups().flatMap(group => group.controls.filter(control => control.checked).map(control => control.id)));
+    await page.evaluate(() => ["spellslot1-1", "spellslot1-2"].forEach(id => { const box = document.getElementById(id); box.checked = true; box.dispatchEvent(new Event("change", { bubbles: true })); }));
+    assert.deepEqual(await usedSlots(), ["spellslot1-1", "spellslot1-2"]);
+    assert.equal(await page.evaluate(() => TabletopMode.commitRest("shortRest", {}, TabletopMode.getRestContext().token).ok), true);
+    assert.deepEqual(await usedSlots(), ["spellslot1-1", "spellslot1-2"], "a short rest keeps the third-caster slots spent");
+    assert.equal(await page.evaluate(() => TabletopMode.commitRest("longRest", {}, TabletopMode.getRestContext().token).ok), true);
+    assert.deepEqual(await usedSlots(), [], "a long rest refills the third-caster slots");
     // 準備法術視窗：標題下一行寫子職的清單與施法屬性。
     await page.evaluate(() => { void Spellbook.openPreparedManager(document.getElementById("spell-prepare")); });
     const manager = page.locator(".app-dialog", { hasText: "管理已準備法術" }).last();
     await manager.waitFor();
     assert.equal(await manager.locator(".spell-prepared-caster-note").textContent(), "鏽紋劍士從法師的法術清單準備法術，施法屬性為智力。");
+    assert.equal(await manager.locator(".spell-prepared-class-table").count(), 0, "the fighter class table (no casting numbers) is not linked");
     await manager.getByRole("button", { name: "取消" }).click();
 
     // autosave：重新整理後子職、施法設定、準備的法術與上限都在。
@@ -9216,17 +9237,25 @@ async function verifyUserSubclassCasting(browser, url) {
     await page.evaluate(state => { UserContent.replaceLibrary({ version: 1, feats: [] }); applyStateObject(state); }, castingSubclassCharacter());
     const missing = await page.evaluate(() => {
       const message = document.getElementById("no-spellcasting-capability-message");
-      return [hasSpellcastingCapability(), message.hidden, message.textContent, message.classList.contains("user-subclass-missing"), SpellManagement.getPlayerEntries().length];
+      return [hasSpellcastingCapability(), message.hidden, message.textContent, message.classList.contains("user-subclass-missing"), SpellManagement.getPlayerEntries().length,
+        document.getElementById("spell-prepared-status").textContent.includes("另保留"), document.getElementById("spell-current-list").hidden];
     });
-    assert.deepEqual(missing, [false, false, "這個裝置的資料庫裡找不到角色選的自創子職，因此角色目前無法施法。已準備的法術會保留，將這個子職加入資料庫後即可恢復。", true, 2],
-      "a missing casting subclass explains why the character cannot cast");
+    assert.deepEqual(missing, [false, false, "這個裝置的資料庫裡找不到角色選的自創子職，因此角色目前無法施法。已準備的 2 個法術會保留，將這個子職加入資料庫後即可恢復；也可以在「準備法術」查看或取消。",
+      true, 2, false, true], "a missing casting subclass explains why in one box and hides the spell list line");
     await page.evaluate(content => UserContent.replaceLibrary(content), castingSubclassContent());
     assert.equal((await rules()).capability, true, "adding the subclass back restores casting");
     // 換成不會施法的子職：沒有施法能力，準備的法術保留（不顯示）；說明照一般的那一句。
     await page.evaluate(() => { const select = document.getElementById("subclass"); select.value = "champion"; select.dispatchEvent(new Event("change", { bubbles: true })); });
     const champion = await rules();
     assert.deepEqual([champion.capability, champion.players], [false, ["fire-bolt", "magic-missile"]], "a non-casting subclass keeps the prepared spells");
-    assert.equal(await page.evaluate(() => document.getElementById("no-spellcasting-capability-message").classList.contains("user-subclass-missing")), false);
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("no-spellcasting-capability-message").classList.contains("user-subclass-missing"),
+      document.getElementById("spell-prepared-status").textContent.includes("另保留 2 個"), document.getElementById("spell-current-list").hidden]), [false, true, true],
+    "a non-casting subclass keeps the usual reminder and hides the spell list line");
+    // 一般戰士（沒有任何施法來源）也不顯示「法術清單：戰士」；法師照常顯示。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", subclass: "champion" }));
+    assert.equal(await page.evaluate(() => document.getElementById("spell-current-list").hidden), true, "a plain fighter has no spell list line");
+    await page.evaluate(() => applyStateObject({ class: "wizard", level: "3", race: "human", background: "sage" }));
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("spell-current-list").hidden, document.getElementById("spell-current-list").textContent]), [false, "法術清單：法師"]);
 
     // 使用者文字只當文字：子職名稱進提醒與準備法術視窗都不變成 HTML。
     await page.evaluate(([content, name]) => { const next = structuredClone(content); next.subclasses[0].name = name; UserContent.replaceLibrary(next);
@@ -9269,7 +9298,14 @@ async function verifyUserSubclassCasting(browser, url) {
     await editor.getByRole("button", { name: "儲存子職" }).click();
     assert.deepEqual(await box.locator(".user-subclass-casting__messages > p").allTextContents(), ["請填寫 3 級的準備法術數量（至少 1 個）。", "5 級的戲法數量請填 0～6 的整數。"],
       "table errors are listed under the table, starting with the level");
-    assert.equal(await editor.locator("#user-sc-casting-ability-int").getAttribute("aria-invalid"), "true", "a missing ability is flagged");
+    assert.deepEqual([await editor.locator("#user-sc-casting-ability-int").getAttribute("aria-invalid"), await editor.locator("#user-sc-casting-ability-message").textContent()],
+      ["true", "請選擇施法屬性。"], "a missing ability is flagged with its message");
+    // 取消勾選：區塊裡的錯誤清掉，底部摘要重算（名稱等其他欄位沒錯時消失）；再勾回來等按儲存才重新檢查。
+    await editor.locator("#user-sc-casting-on").uncheck();
+    assert.deepEqual(await page.evaluate(() => [document.querySelectorAll('.user-subclass-casting [aria-invalid="true"]').length,
+      document.querySelectorAll(".user-subclass-casting__messages > p").length, document.getElementById("user-sc-error").textContent]), [0, 0, ""],
+    "unchecking clears the casting errors and the summary");
+    await editor.locator("#user-sc-casting-on").check();
     await editor.locator("#user-sc-casting-ability-int").check();
     await editor.locator("#user-sc-casting-cantrips-5").fill("");
     await editor.locator("#user-sc-casting-cantrips-3").fill("2");
@@ -9278,11 +9314,14 @@ async function verifyUserSubclassCasting(browser, url) {
     assert.equal(await editor.locator("#user-sc-casting-prepared-5").getAttribute("placeholder"), "3", "an empty cell shows the carried value");
     const template = editor.locator(".user-subclass-casting__template");
     assert.equal(await template.textContent(), "＋在 3 級新增「施法」能力");
+    assert.equal(await editor.locator("#user-sc-casting-template-note").isHidden(), true);
     await template.click();
     const added = editor.locator(".user-subclass-feature").last();
     assert.deepEqual([await added.locator('input[id^="user-sc-feature-name-"]').inputValue(), await added.locator('textarea[id^="user-sc-feature-text-"]').inputValue(), await template.isDisabled()],
-      ["施法", "你學會了施展法術。你從法師的法術清單準備法術，施法屬性是智力。\n\n- **戲法：**3 級 2 個。\n- **準備法術：**3 級 3 個、7 級 5 個。\n- **法術位：**長休後，你恢復所有用掉的法術位。", true],
+      ["施法", "你學會施展法術。你從法師的法術清單準備法術，你的施法屬性是智力。\n\n- **戲法：**3 級 2 個。\n- **準備法術：**3 級 3 個、7 級 5 個。\n- **法術位：**數量依你的戰士等級計算，顯示在法術頁。完成長休後，你恢復所有用掉的法術位。", true],
       "the template inserts one editable 施法 feature and then turns off");
+    assert.deepEqual([await editor.locator("#user-sc-casting-template-note").textContent(), await template.getAttribute("aria-describedby")],
+      ["3 級已經有「施法」能力。數字改了的話，請直接編輯那項能力的說明。", "user-sc-casting-template-note"], "the disabled template button says why");
     await editor.getByRole("button", { name: "儲存子職" }).click();
     await page.waitForFunction(() => (UserContent.getSubclasses() || []).length === 1);
     assert.deepEqual(await page.evaluate(() => UserContent.getSubclasses()[0].spellcasting),

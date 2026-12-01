@@ -610,6 +610,11 @@ button.class-feature-choice-link.spell-requirement-jump {
   line-height: inherit;
 }
 
+/* 提醒裡的「（鏽紋劍士使用智力）」不從中間斷行（成為施法者）。 */
+.spell-requirement-jump__nowrap {
+  white-space: nowrap;
+}
+
 .spell-requirement-jump__action {
   float: right;
   margin: 0.05em 0 0 0.6rem;

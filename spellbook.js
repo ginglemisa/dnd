@@ -919,7 +919,8 @@
         } });
       const dialog = body.closest(".app-dialog");
       dialog.querySelector(".app-dialog__actions").prepend(clear);
-      attachSpellBrowserHeader(body, true);
+      // 子職讓職業施法（成為施法者）時，職業特性表是那個職業的（沒有戲法、準備數），不放這個連結。
+      attachSpellBrowserHeader(body, !caster?.active);
       return await decision;
     } finally { sourceObserver?.disconnect(); }
   }

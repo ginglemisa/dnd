@@ -349,7 +349,17 @@ function renderPreparedSpellRequirement(container, requirement) {
   button.setAttribute("aria-label", `${requirement}前往選擇`);
   const copy = document.createElement("span");
   copy.className = "spell-requirement-jump__text";
-  copy.textContent = requirement;
+  // 「（鏽紋劍士使用智力）」這段不從中間斷行（純文字，不經 HTML）。
+  const parts = requirement.split(/(（[^（）]*）)/u);
+  parts.forEach(part => {
+    if (!part) return;
+    if (/^（[^（）]*）$/u.test(part)) {
+      const nowrap = document.createElement("span");
+      nowrap.className = "spell-requirement-jump__nowrap";
+      nowrap.textContent = part;
+      copy.appendChild(nowrap);
+    } else copy.appendChild(document.createTextNode(part));
+  });
   const action = document.createElement("span");
   action.className = "spell-requirement-jump__action";
   action.textContent = "前往選擇";
@@ -388,7 +398,11 @@ function updatePreparedSpellCounts() {
   const currentList = document.getElementById("spell-current-list");
   const caster = getSubclassCasterInfo(castingEntry);
   const listLabel = caster?.active ? caster.listLabel : label;
-  if (currentList) currentList.textContent = manual ? "法術清單：手動管理" : classValue ? `法術清單：${listLabel}` : "法術清單：請先選擇職業";
+  if (currentList) {
+    currentList.textContent = manual ? "法術清單：手動管理" : classValue ? `法術清單：${listLabel}` : "法術清單：請先選擇職業";
+    // 角色不能施法（例如戰士、找不到會施法的自創子職）時沒有法術清單可言，不顯示這一行；手動管理照舊。
+    currentList.hidden = !manual && Boolean(classValue) && !hasSpellcastingCapability();
+  }
   const empty = document.getElementById("spell-prepared-empty");
   // 分享模式不能換法術的職業沒有準備法術按鈕，只留一行說明。
   const shareLocked = window.SHARE_MODE === true && !window.ShareReadonly?.getSpellChangeRule();
@@ -418,7 +432,8 @@ function updatePreparedSpellCounts() {
   if (limit !== null && prepared > limit) warnings.push(`已準備 ${prepared}／${limit}，超出 ${prepared - limit} 個。`);
   if (Number.isFinite(cantripLimit) && cantrips > cantripLimit) warnings.push(`戲法 ${cantrips}／${cantripLimit}，超出 ${cantrips - cantripLimit} 個。`);
   if (warnings.length) warnings.push("請在『準備法術』取消選取；回到上限內才能新增。");
-  if (unavailable) warnings.push(`另保留 ${unavailable} 個目前不可用的選擇，恢復資格後即可使用；可在『準備法術』查看或取消。`);
+  // 找不到角色選的自創子職時，法術頁上方那一句已經寫了保留幾個（index.html 的 isMissingUserSubclassWithSpells()），這裡不重複。
+  if (unavailable && !window.isMissingUserSubclassWithSpells?.()) warnings.push(`另保留 ${unavailable} 個目前不可用的選擇，恢復資格後即可使用；可在『準備法術』查看或取消。`);
   if (status && classValue && level && warnings.length) { status.textContent = warnings.join(" "); status.hidden = false; }
 }
 

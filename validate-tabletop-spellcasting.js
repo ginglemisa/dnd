@@ -480,6 +480,20 @@ assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getCl
   } finally {
     classRulesData.fighter.subclasses = fighterSubclasses;
   }
+  // 野蠻人、武僧、盜賊的子職也一樣（四個不會施法的職業都是 3 級取得子職）。
+  ["barbarian", "monk", "rogue"].forEach(classId => {
+    const original = classRulesData[classId].subclasses;
+    classRulesData[classId].subclasses = [...original, casterSubclass("test-caster", "druid", { 3: 2 })];
+    try {
+      const entry = level => ({ classId, level, subclassId: "test-caster" });
+      assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(entry(2))), Array(9).fill(0), `${classId} 2 級還沒有法術位`);
+      assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(entry(7))).slice(0, 3), [4, 2, 0], `${classId} 成為施法者 7 級法術位`);
+      assert.deepEqual([rulesWindow.getPreparedSpellLimit(entry(7)), rulesWindow.getClassCantripLimit(entry(7))], [5, 2], `${classId} 成為施法者 7 級準備數與戲法數`);
+      assert.deepEqual(plain(rulesWindow.getClassSpellListIds(classId, 7, "test-caster")), ["druid"], `${classId} 成為施法者的法術清單`);
+    } finally {
+      classRulesData[classId].subclasses = original;
+    }
+  });
   // 會施法的職業：新寫法（帶子職）的準備數、戲法數、戲法與法術清單和舊寫法完全相同（單職業結果不變）。
   Object.keys(classRulesData).forEach(classId => {
     const subclasses = classRulesData[classId].subclasses.map(subclass => subclass.id);

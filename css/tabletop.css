@@ -2789,8 +2789,13 @@ button.user-name-chip {
 .user-subclass-casting > .user-content-note[hidden] {
   display: none;
 }
-.user-subclass-casting__warning {
+.user-subclass-casting .user-subclass-casting__warning {
   margin: 0;
+  color: var(--warning);
+  font-weight: 600;
+}
+.user-subclass-casting__template-note[hidden] {
+  display: none;
 }
 .user-subclass-casting__tip {
   display: grid;
@@ -2836,6 +2841,9 @@ button.user-name-chip {
 }
 .user-content-form .user-content-compact .user-subclass-casting__table input.user-subclass-casting__cell:disabled {
   background: var(--disabled-bg);
+  color: var(--text-muted);
+  -webkit-text-fill-color: var(--text-muted);
+  font-weight: 400;
   opacity: 1;
 }
 .user-subclass-casting__slot {
@@ -2845,6 +2853,22 @@ button.user-name-chip {
 }
 .user-subclass-casting__messages:empty {
   display: none;
+}
+/* 手機：欄寬縮到四環也放得下（約 18rem），不用左右滑。 */
+@media (max-width: 520px) {
+  .user-subclass-casting__table th,
+  .user-subclass-casting__table td {
+    padding-inline: 0.1rem;
+  }
+  .user-subclass-casting__table th:first-child {
+    min-width: 2.5rem;
+  }
+  .user-content-form .user-content-compact .user-subclass-casting__table input.user-subclass-casting__cell {
+    width: 3.25rem;
+  }
+  .user-subclass-casting__slot {
+    min-width: 2.25rem;
+  }
 }
 .user-subclass-casting__messages > .user-content-field-message {
   margin: 0;
@@ -3209,6 +3233,35 @@ button.user-name-chip {
 
 .user-library-item__usage--legacy {
   color: var(--text-muted);
+}
+
+/* 自創子職：各寬度都是名稱、職業（會施法的接「・會施法（…的法術清單）」，可換行）、「這個角色：使用中」三行，「編輯」在右邊垂直置中。 */
+.user-library-item--subclass {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.user-library-item--subclass .user-library-item__title {
+  display: grid;
+  grid-column: 1;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.user-library-item--subclass .user-library-item__type,
+.user-library-item--subclass .user-library-item__usage {
+  grid-column: 1;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.user-library-item--subclass .user-library-item__usage:empty {
+  display: none;
+}
+
+.user-library-item--subclass .user-library-item__edit {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
 }
 
 /* 手機：左邊「名稱＋類別」一行、「這個角色：使用中」一行（沒用到就不佔這一行），「編輯」在右邊垂直置中。 */
@@ -4177,6 +4230,9 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   border-top: 1px solid var(--border);
 }
 
+.spell-current-list[hidden] {
+  display: none;
+}
 .spell-current-list {
   flex: 0 1 auto;
   white-space: nowrap;

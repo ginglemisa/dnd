@@ -7618,7 +7618,7 @@
     const castingIntro = element("p", "user-content-note");
     const castingOffNote = element("p", "user-content-note", "取消勾選並儲存後，這個區塊的設定會一併移除。");
     const castingWarning = element("p", "user-subclass-options__warning user-subclass-casting__warning");
-    castingWarning.setAttribute("aria-live", "polite");
+    castingWarning.setAttribute("role", "status");
     const castingBody = element("div", "user-subclass-casting__body");
     castingBody.id = "user-sc-casting-body";
     castingOn.input.setAttribute("aria-controls", castingBody.id);
@@ -7627,7 +7627,10 @@
     const castingTipText = element("p", "user-subclass-casting__tip-text");
     const castingTemplateButton = element("button", "user-content-add user-subclass-casting__template");
     castingTemplateButton.type = "button";
-    castingTip.append(element("p", "user-subclass-casting__tip-title", "職業頁不會自動加上施法說明"), castingTipText, castingTemplateButton);
+    // 停用時說原因（3 級已經有「施法」能力）。
+    const castingTemplateNote = element("p", "user-subclass-casting__tip-text user-subclass-casting__template-note");
+    castingTemplateNote.id = "user-sc-casting-template-note";
+    castingTip.append(element("p", "user-subclass-casting__tip-title", "職業頁不會自動加上施法說明"), castingTipText, castingTemplateButton, castingTemplateNote);
     const castingListSelect = selectInput("user-sc-casting-list", [["", "請選擇"], ...castingClassIds().map(id => [id, classLabel(id)])], casting0?.list || "");
     castingListSelect.setAttribute("aria-label", "法術清單");
     castingListSelect.classList.add("user-subclass-casting__list");
@@ -7692,7 +7695,7 @@
       const head = document.createElement("thead");
       const top = document.createElement("tr");
       top.append(headCell("等級", { rowSpan: 2, className: "option-library-table__sticky" }), headCell("戲法", { rowSpan: 2 }), headCell("準備法術", { rowSpan: 2 }),
-        headCell("法術位（自動計算）", { colSpan: CASTING_SLOT_RINGS.length, scope: "colgroup" }));
+        headCell("法術位", { colSpan: CASTING_SLOT_RINGS.length, scope: "colgroup" }));
       const rings = document.createElement("tr");
       CASTING_SLOT_RINGS.forEach(text => rings.appendChild(headCell(text)));
       head.append(top, rings);
@@ -7738,6 +7741,14 @@
     const castingAbilityValue = () => castingAbilityChoices.find(item => item.input.checked)?.input.value || "";
     // 3 級已有名稱是「施法」的能力時，插入範本的按鈕停用。
     const hasCastingFeature = () => featureRows.some(row => !row.supplement.checked && row.name.value.trim() === "施法" && Number(row.level.value) === castingSubclassLevel());
+    function syncCastingTemplate() {
+      const disabled = hasCastingFeature();
+      castingTemplateButton.disabled = disabled;
+      castingTemplateNote.textContent = disabled ? `${castingSubclassLevel()} 級已經有「施法」能力。數字改了的話，請直接編輯那項能力的說明。` : "";
+      castingTemplateNote.hidden = !disabled;
+      if (disabled) castingTemplateButton.setAttribute("aria-describedby", castingTemplateNote.id);
+      else castingTemplateButton.removeAttribute("aria-describedby");
+    }
     function syncCasting() {
       const available = Boolean(globalScope.getClassRules?.(fields.class.value)) && !classCastsSpells(fields.class.value);
       castingBox.hidden = !available;
@@ -7753,7 +7764,7 @@
       castingWarning.hidden = !warn;
       castingTipText.textContent = `請在 ${startLevel} 級新增一項能力（例如「施法」），向玩家說明法術清單、施法屬性，以及戲法與準備法術的數量。角色卡的計算以這個區塊的設定為準，能力說明僅供閱讀。`;
       castingTemplateButton.textContent = `＋在 ${startLevel} 級新增「施法」能力`;
-      castingTemplateButton.disabled = hasCastingFeature();
+      syncCastingTemplate();
       const listName = castingListSelect.value ? classLabel(castingListSelect.value) : "";
       castingNoCantrips.textContent = listName && !castingListHasCantrips() ? `${listName}的法術清單沒有戲法，因此戲法欄不會儲存。` : "";
       castingNoCantrips.hidden = !castingNoCantrips.textContent;
@@ -7769,10 +7780,10 @@
       const listed = rows => rows.map(row => `${row.level} 級 ${row.value} 個`).join("、");
       const cantrips = castingListHasCantrips() ? castingTyped("cantrips") : [];
       const prepared = castingTyped("prepared");
-      return [`你學會了施展法術。你從${list}準備法術，施法屬性是${ability}。`, "",
+      return [`你學會施展法術。你從${list}準備法術，你的施法屬性是${ability}。`, "",
         ...(cantrips.length ? [`- **戲法：**${listed(cantrips)}。`] : []),
         ...(prepared.length ? [`- **準備法術：**${listed(prepared)}。`] : []),
-        "- **法術位：**長休後，你恢復所有用掉的法術位。"].join("\n");
+        `- **法術位：**數量依你的${classLabel(fields.class.value)}等級計算，顯示在法術頁。完成長休後，你恢復所有用掉的法術位。`].join("\n");
     }
     castingTemplateButton.addEventListener("click", () => {
       if (hasCastingFeature()) return;
@@ -7781,15 +7792,23 @@
       row?.details.scrollIntoView?.({ block: "nearest" });
       syncCasting();
     });
-    castingOn.input.addEventListener("change", syncCasting);
+    castingOn.input.addEventListener("change", () => {
+      // 取消勾選：這一塊收起、不會儲存，裡面的錯誤一起清掉，底部摘要重算（再勾回來時等按儲存才重新檢查）。
+      if (!castingOn.input.checked) {
+        castingBox.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+        castingMessages.replaceChildren();
+        refreshErrorSummary();
+      }
+      syncCasting();
+    });
     castingListSelect.addEventListener("change", syncCasting);
     castingTable.addEventListener("input", syncCastingCarry);
     // 能力的名稱、等級、補充段落改了或刪掉一項時，範本按鈕重新判斷（刪除在 click 裡處理完才看）。
     ["input", "change"].forEach(type => content.addEventListener(type, event => {
-      if (event.target?.closest?.(".user-subclass-feature")) castingTemplateButton.disabled = hasCastingFeature();
+      if (event.target?.closest?.(".user-subclass-feature")) syncCastingTemplate();
     }));
     content.addEventListener("click", event => {
-      if (event.target?.closest?.(".user-subclass-feature .user-content-item__remove")) setTimeout(() => { castingTemplateButton.disabled = hasCastingFeature(); });
+      if (event.target?.closest?.(".user-subclass-feature .user-content-item__remove")) setTimeout(syncCastingTemplate);
     });
 
     // 存檔前讀施法區塊（readDraft 呼叫）：沒勾或職業會施法時 null；錯誤照 flag（表格的錯誤列在表格正下方，M4）。
@@ -8820,6 +8839,20 @@
       return false;
     }
     const fail = message => showErrors([{ message }]);
+    // 部分欄位的錯誤被清掉後（施法區塊取消勾選）重算底部摘要：還有標錯的欄位時更新數量、點了捲到第一個，沒有時清掉。
+    function refreshErrorSummary() {
+      if (!summaryLine.querySelector(".user-content-error-summary__link")) return;
+      const remaining = Array.from(content.querySelectorAll('[aria-invalid="true"]'));
+      summaryLine.replaceChildren();
+      if (!remaining.length) return;
+      const link = element("button", "user-content-error-summary__link", `有 ${remaining.length} 個欄位要修正`);
+      link.type = "button";
+      link.addEventListener("click", () => {
+        remaining[0].scrollIntoView?.({ block: "center" });
+        remaining[0].focus();
+      });
+      summaryLine.appendChild(link);
+    }
 
     function readDraft() {
       const errors = [];
@@ -17355,7 +17388,8 @@
     }
     if (kind === "subclasses") {
       row.dataset.subclassId = item.id;
-      // 會施法的子職（B2、B12）：職業後面接「・會施法（法師的法術清單）」。
+      // 三行：名稱、職業（會施法的接「・會施法（法師的法術清單）」，B2、B12）、「這個角色：使用中」；「編輯」在右邊垂直置中。
+      row.classList.add("user-library-item--subclass");
       const casting = item.spellcasting?.list ? `・會施法（${classLabel(item.spellcasting.list)}的法術清單）` : "";
       title.appendChild(element("span", "user-library-item__type", `${classLabel(item.class)}${casting}`));
       row.appendChild(element("span", "user-library-item__usage", subclassInUse(item.id) ? "這個角色：使用中" : ""));
