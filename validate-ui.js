@@ -3182,7 +3182,38 @@ async function verifyUserBackground(browser, url) {
     await ready();
     assert.deepEqual(await page.evaluate(() => [UserContent.getBackgrounds().map(item => item.name), JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion, autosaveRestoreBlocked]),
       [["夜巡人"], 6, false], "the next page open finishes the move");
-    console.log("User background persistence: library checks, autosave/JSON/share, missing work and feat, feat lock, other tabs, 5→6 migration, JSON merge, old share links and the local move passed.");
+
+    // 正式站的第 3 版 autosave 同時帶舊背景與（跑團偏好裡的）舊自創法術：兩個都搬進內容庫、角色都對上；再開一次不多一筆。
+    const bothSave = JSON.stringify({ __saveVersion: 3, class: "wizard", level: "3", race: "human", background: "custom", __customBackground: LEGACY_BACKGROUND,
+      "spellcasting-ability": "int", __spellManagement: { version: 2, manual: false, entries: [] },
+      __wizardSpellbook: { version: 2, spellIds: [], wizardSpellIds: [], manualSpellIds: [] } });
+    const bothPreferences = JSON.stringify({ version: 1, customActions: [], hiddenKeys: [], notes: "", customSpells: [{ version: 1, spellId: "custom-spell-both",
+      nameZh: "舊的法術", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false, rangeType: "60", rangeFeet: 10, rangeText: "",
+      verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "", concentration: false, description: "造成 1d6 傷害",
+      hidden: false, showOnSheet: true, countsAsPrepared: true }] });
+    await page.evaluate(([save, preferences]) => {
+      UserContent.replaceLibrary({ version: 1 });
+      cancelPendingAutosaveForClear();
+      dndStorage.setItem("dndchar_autosave_v1", save);
+      dndStorage.setItem("dnd.tabletopActionPreferences.v1", preferences);
+    }, [bothSave, bothPreferences]);
+    const readBoth = () => page.evaluate(() => {
+      const save = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      return { backgrounds: UserContent.getBackgrounds().map(item => [item.id, item.name]), spells: UserContent.getSpells().map(spell => spell.spellId),
+        save: [save.__saveVersion, save.background, Object.hasOwn(save, "__customBackground"), Object.hasOwn(save, "__userContent")],
+        value: document.getElementById("background").value, players: SpellManagement.getPlayerEntries().map(entry => entry.spellId),
+        preferences: Object.hasOwn(JSON.parse(dndStorage.getItem("dnd.tabletopActionPreferences.v1")), "customSpells"), blocked: autosaveRestoreBlocked };
+    });
+    for (let round = 0; round < 2; round += 1) {
+      await page.reload();
+      await ready();
+      const both = await readBoth();
+      const id = both.backgrounds[0]?.[0];
+      assert.deepEqual(both, { backgrounds: [[id, "夜巡人"]], spells: ["custom-spell-both"], save: [6, id, false, false], value: id,
+        players: ["custom-spell-both"], preferences: false, blocked: false },
+      round ? "moving a save with both kinds again adds nothing" : "a version-3 save with an old background and old custom spells moves both into the library");
+    }
+    console.log("User background persistence: library checks, autosave/JSON/share, missing work and feat, feat lock, other tabs, 5→6 migration, JSON merge, old share links and the local move (also with old custom spells) passed.");
   } finally {
     await context.close();
   }

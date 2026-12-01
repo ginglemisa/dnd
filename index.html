@@ -8751,7 +8751,10 @@ function migrateLocalLegacyCustomSpells() {
     const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
     if (raw) {
       try {
-        const current = migrateCharacterState(parseCharacterStateJson(raw));
+        const parsed = parseCharacterStateJson(raw);
+        // 還帶舊自訂背景（第 6 版以前）時只轉到第 5 版：5 → 6 留給下一步的背景本機搬家，背景才會進內容庫（21.35）。
+        const current = Object.hasOwn(parsed, "__customBackground") && getCharacterStateVersion(parsed) < 6
+          ? migrateCharacterStateTo(parsed, 5) : migrateCharacterState(parsed);
         const next = applyLegacyCustomSpellSelections(current, legacy, idMap);
         validateCharacterState(next);
         if (next !== current && !window.dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
