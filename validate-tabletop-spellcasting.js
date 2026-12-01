@@ -325,6 +325,36 @@ assert.deepEqual([2, 9, 10, 16, 17, 20].map(level => rulesSandbox.window.getMeta
   const newMarks = rules.getRollModeMarks({ classes: [{ classId: "barbarian", level: 7, subclassId: "" }], totalLevel: 7, race: "dwarf" });
   assert.ok(Object.keys(oldMarks).length > 0, "野蠻人 7 級有優勢標記");
   assert.deepEqual(plain(newMarks), plain(oldMarks), "擲骰標記的新舊寫法相同");
+  // 兼職（C1）：開了兼職時清單是起始職業＋__multiclass 的其他職業，總等級加總；職業待選、找不到的、重複的不列；沒開或關著時只有起始職業。
+  const multi = (classes, extra = {}) => ({ class: "fighter", level: "5", subclass: "", __multiclass: { enabled: true, classes }, ...extra });
+  const mcState = multi([{ classId: "wizard", level: 3 }, { classId: "", level: 1 }, { classId: "not-a-class", level: 2 }, { classId: "rogue", level: 2, subclassId: "user-sc-gone0000" }]);
+  assert.deepEqual(plain(rules.getCharacterClassEntries(mcState)), [
+    { classId: "fighter", level: 5, subclassId: rules.getClassRules("fighter").defaultSubclass },
+    { classId: "wizard", level: 3, subclassId: rules.getClassRules("wizard").defaultSubclass },
+    { classId: "rogue", level: 2, subclassId: "" }], "兼職：起始職業在第一筆，接著其他職業；待選與找不到的職業不列，找不到的自訂子職當成沒有子職");
+  assert.equal(rules.getCharacterTotalLevel(mcState), 10, "兼職的總等級是職業等級加總");
+  assert.equal(rules.getCharacterClassLevel("wizard", mcState), 3, "兼職職業的職業等級");
+  assert.equal(rules.hasCharacterClass("rogue", mcState), true, "有兼職的職業");
+  assert.equal(rules.getCharacterStartingClassEntry(mcState).classId, "fighter", "起始職業還是第一筆");
+  assert.equal(rules.getCharacterTotalLevel(multi([{ classId: "wizard", level: 3 }]), { blank: 0 }), 8, "blank 只影響起始職業的等級欄");
+  assert.equal(rules.getCharacterTotalLevel({ ...multi([{ classId: "wizard", level: 3 }]), level: "" }, { blank: 0 }), 3, "起始職業等級空白、blank: 0 時只算兼職");
+  assert.deepEqual(plain(rules.getCharacterClassEntries(multi([{ classId: "fighter", level: 2 }, { classId: "wizard", level: 1 }, { classId: "wizard", level: 4 }]))).map(entry => [entry.classId, entry.level]),
+    [["fighter", 5], ["wizard", 1]], "和起始職業或前面重複的職業不列（預檢會擋，這裡只是不出錯）");
+  assert.equal(rules.getCharacterClassEntries({ ...mcState, __multiclass: { enabled: false, classes: [] } }).length, 1, "兼職關著時只有起始職業");
+  assert.equal(rules.getCharacterClassEntries(multi([])).length, 1, "開著但只有起始職業");
+  assert.deepEqual(plain(rules.getCharacterClassEntries({ ...mcState, class: "" })), [], "沒選起始職業時兼職的職業也不算");
+  assert.equal(rules.isCharacterMulticlassEnabled(mcState), true, "開了兼職");
+  assert.equal(rules.isCharacterMulticlassEnabled(fighter("5")), false, "沒有 __multiclass 是沒開");
+  // 預檢：不合格回傳說明，合格是空字串。
+  const inspect = rules.inspectCharacterMulticlass;
+  assert.equal(inspect(mcState), "", "合格的兼職資料");
+  assert.equal(inspect(fighter("5")), "", "沒有兼職欄位");
+  assert.match(inspect(multi([{ classId: "wizard", level: 1 }, { classId: "wizard", level: 1 }])), /兩次/u, "同一個職業兩次");
+  assert.match(inspect(multi([{ classId: "fighter", level: 1 }])), /兩次/u, "和起始職業相同");
+  assert.match(inspect(multi([{ classId: "wizard", level: 15 }, { classId: "", level: 1 }])), /超過 20/u, "待選的那一筆也算進 20 級");
+  assert.match(inspect(multi([{ classId: "wizard", level: 1, subclassId: rules.getClassRules("fighter").defaultSubclass }])), /子職/u, "別的職業的子職");
+  assert.equal(inspect(multi([{ classId: "wizard", level: 15 }])), "", "剛好 20 級");
+  assert.match(inspect(multi([{ classId: "wizard", level: 1 }], { __hitDiceUsed: { wizard: 21 } })), /生命骰/u, "生命骰用量超過 20");
 }
 // 契術師 11–20 級：契約法術位 11 級 3 個、17 級 4 個，環階一直是 5 環；準備法術到 15；魔能祈喚 12／15／18 級 8／9／10 個；
 // 祕法回流恢復量：法術位一半（進位），20 級魔能大成改為全部。

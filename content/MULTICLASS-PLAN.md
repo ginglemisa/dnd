@@ -79,7 +79,7 @@
 
 職業目前沒有簡稱欄位（子職才有 `shortName`），建議寫進職業 YAML。量寬度要用 JS（`ResizeObserver`）：container query 雖然可以用，但 DESIGN.md「新樣式寫法」要求另寫一段視窗寬的 `@media` 給 iOS 15，而頁籤寬度跟著職業數量變，視窗寬算不準。
 
-## 4. 存檔（已確認）
+## 4. 存檔（已確認；C1 已實作）
 
 - `class`、`level`、`subclass` 照舊是**起始職業**和它的職業等級、子職。沒開兼職時存檔和現在一模一樣。
 - 新欄位放開關和其他職業，例如 `__multiclass: { enabled: true, classes: [{ classId, level, subclassId }] }`（名稱實作時再定）。總等級不存，用算的。
@@ -87,6 +87,48 @@
 - 其他職業的職業選項（例如 `ranger-fighting-style`）要真的存進角色：現在其他職業的選項只存在本機記憶（`class-option-memory.js`），兼職中的職業不能只靠它。職業選項的 ID 大多帶職業名，同時放在頁面上不會撞，實作時要逐一確認。
 - **存檔版本加 1**（第 7 版，決定 20）：雖然只是加欄位，但舊頁面讀到兼職資料會默默只剩起始職業。加版本後，舊頁面看到比自己新的版本就不載入、不覆寫。6 → 7 的轉換不改資料。
 - autosave、JSON、分享三條路都要帶；分享頁的生命骰按鈕和視窗照現在 `#lifedicen` 的白名單開放（跑團用）。
+
+**實際格式（C1）**
+
+| 欄位 | 形狀 | 什麼時候寫 | 分享 |
+| --- | --- | --- | --- |
+| `class`／`level`／`subclass` | 起始職業、它的職業等級、子職（照舊） | 一律 | 帶 |
+| `__multiclass` | `{ enabled: true, classes: [{ classId, level, subclassId?, options? }] }`；`classes` 是起始職業以外的職業（照加入順序），`classId: ""` 是職業待選，`options` 是 `{ values: { 控制項 ID: 布林或字串 }, lists: { 名稱: [字串…] } }` | 開了兼職才寫（只有起始職業時 `classes: []`） | 帶 |
+| `__hitDiceUsed` | `{ 職業 ID: 用掉幾顆 }`（0～20，0 省略） | 開了兼職才寫 | 不帶（同 `#lifedicen`） |
+| `lifedicen` | 照舊 | 一律（開了兼職時和 `__hitDiceUsed` 的關係 C4 定） | 不帶 |
+
+- 預檢（`character-rules.js` 的 `inspectCharacterMulticlass()`，整份拒絕）：同一個職業兩次（含和起始職業相同）；職業等級不是 1～20 的整數；所有職業等級（含待選的那一筆與起始職業，起始職業等級空白當 1）加起來超過 20；`enabled: false` 卻有其他職業；子職是**別的職業**的子職；鍵、選項、生命骰形狀不對（選項最多 256 個值、16 個清單、每個清單 64 項、文字 200 字）。認不得的職業或子職（別台裝置的私人或自創內容）照收，規則當成沒有那一筆／沒有子職；子職空白是預設子職（同起始職業）。
+- `getCharacterClassEntries()`：起始職業在第一筆，開了兼職時接著其他職業（待選、認不得、重複的略過）；沒選起始職業時是空的（兼職的職業也不算）。`getSelectedSubclassId(職業)` 對兼職的職業讀那一筆的子職。
+- 寫入 API（C2～C4 用，寫入前都先檢查，分享頁只能改生命骰）：`setCharacterMulticlassState(值或 null)`（還有其他職業時不能關）、`getCharacterMulticlassOptions／setCharacterMulticlassOptions(職業, 紀錄)`、`getCharacterHitDiceUsed／setCharacterHitDiceUsed(職業, 數量)`（夾在 0～職業等級）；讀檔 `restoreCharacterMulticlassState()`、收集 `collectCharacterMulticlassState()`。都不自動存檔，呼叫端照一般欄位排程。
+- 職業選項的存法：起始職業照舊是頁面上的控制項（頂層 ID）；其他職業存在那一筆的 `options`。C1 盤點：職業頁的控制項 ID 都帶職業或能力 ID（`ranger-fighting-style`、`fighter-weapon-mastery-pick-1`、`eldritch-invocation-*`、`metamagic-option-*`、`bard-instrument-*`、`monk-tool-proficiency-*`、`feat-choice-<職業>-level-N`、`feat-choice-fighting-style-<職業>`、`class-<選項 ID>-cantrip-N`…），同時放在頁面上不會撞；**會撞的只有** `subclass`（每個職業一個，兼職的放在 `subclassId`）、`language-extra-1`（德魯伊的德魯伊語與盜賊的盜賊黑話共用同一格）與職業工具列（只給起始職業，兼職的工具 C5 另算）。以能力或作品 ID 為鍵的結構化欄位（`__userContentPicks`、`__userClassOptions`、`__classFeatureCantrips`、`__pactTomeSpellSelection`、`__bardMagicalDiscoverySelection`）本來就分得開，所有職業共用頂層那一份，不放進 `options`。C3 決定其他職業的控制項是同時畫在頁面上（那時改成頂層 ID、把 `options` 搬回來）還是切換時換入換出（照 `class-option-memory.js` 的擷取與還原，存進 `options`）。
+- 舊頁面看到第 7 版就不載入、不覆寫（`getCharacterStateVersion()` 的「較新版本」）。
+
+**C1 盤點：還假設只有一筆的讀取端**（C1 不修。`getCharacterClassEntries()` 開了兼職時回傳多筆後這些會算錯；頁面不會壞：回歸測過角色卡各頁、跑團各頁、特性視窗、PDF 欄位與分享頁都不丟例外。）
+
+| 檔案 | 函式 | 會怎樣算錯 | 步 |
+| --- | --- | --- | --- |
+| index.html | `isShareFieldRelevant()`、`collectShareState()` 的德魯伊 `data.druid` | 判斷讀 `data.class`／`data.level`（起始職業）：其他職業的頂層控制項（例如兼職德魯伊的 `druid-land`）與兼職德魯伊的已知形態不分享 | C3／C7 |
+| index.html | `restoreInventoryState()` 的契約武器 | 只在起始職業是契術師時不把契約那一手補進物品欄 | C7 |
+| class-features-ui.js | `getCurrentClassOptionOwner()`、`updateClassFeature()`、`syncLevelOptions()`、`syncSubclassOptions()`、選項記憶 | 一律讀 `#class`／`#level`／`#subclass`，職業頁與職業選項只處理起始職業；其他職業的選項只存在 `__multiclass` 的 `options`，還沒有畫面 | C2／C3 |
+| class-features-ui.js | 升級戲法、能力自選法術、缺項提醒 | 只看起始職業 | C3／C6 |
+| user-content.js | 找不到的自創子職提示（職業頁） | 只對起始職業 | C3 |
+| tabletop-resources.js、tabletop-mode.js、index.html | 跑團生命骰列、短休擲骰（`getHitDiceContext()`）、`updateHitDieLabel()`、`syncHitDiceCountToLevel()` | 骰子種類都用起始職業、數量是總等級；還沒讀 `__hitDiceUsed` | C4 |
+| character-rules.js、index.html | `getCharacterMaxHpBreakdown()`、`getMaxHpCalculationOptions()` | 2 級以後每一級都用起始職業的生命骰 | C5 |
+| character-rules.js | `getActiveEffectHitPoints()`（約 719 行 `|| entries[0]`） | 找不到對應職業時落到第一筆的等級 | C5 |
+| index.html | `getArmorTrainingProficiencies()`、`getWeaponCategoryProficiencies()`、`isWeaponProficient()` | 每個職業都給全套護甲、武器熟練（兼職只該拿兼職那一部分） | C5 |
+| index.html、proficiency-check.js | `syncClassToolRows()`（只有起始職業，缺兼職的工具）、`ProficiencyCheck.analyze()`（讀 `#class`／`#level`） | 兼職的技能、工具熟練不給也不檢查 | C5 |
+| feat-ui.js | `getClassFeatChoiceSection()` | 兩個職業同一級都有屬性值提升時，專長選單都接到第一個職業的段落 | C3／C5 |
+| feat-ui.js | `appendClassFeatChoiceSpecs()`、`hasFightingStyleFeature()` | 兩個職業都有戰鬥風格時各給一格（規則：同名能力不重複拿） | C5 |
+| sheet-spells.js、index.html | 法術位（`getSpellSlotCounts(getSpellCastingClassEntry())`）、`resetSpellSlotsAfterCharacterChange()` | 只算起始職業，沒用兼職施法者表合併，契約沒分開 | C6 |
+| spell-management.js、spellbook.js、sheet-spells.js | `getLimits()`、`castingEntry`、`getSpellPrepareWarning()` | 準備數、戲法數只有起始職業一組；兼職職業準備的法術判成不能用 | C6 |
+| share-readonly.js | `currentClass`、`getSpellChangeRule()` | 換法術規則只看起始職業 | C6 |
+| index.html | `getSingleClassRuleOptions()`（AC、速度） | 無甲防禦、快速移動等只看起始職業 | C7 |
+| character-rules.js | `getArmorClassFormula()`、`getArmorClassBreakdown()` | 只吃一個職業，沒有「多種算法擇最高」 | C7 |
+| character-rules.js、tabletop-mode.js、tabletop-resources.js、tabletop-actions.js | `getCharacterResourceSpecs()`（`getRestContext()`、`getAutomaticResourceSpecs()`、動作的次數） | 只吃起始職業＋總等級：起始職業的資源用總等級算（數量變多），其他職業的資源沒有 | C7 |
+| tabletop-mode.js | `getFontOfMagicContext()`（約 609 行 `[0]`） | 術士不是起始職業時魔力泉湧當成沒有 | C7 |
+| pdf-field-map.js、pdf-launcher.js | 全部讀 `state.class`／`state.level` | PDF 只寫起始職業與它的等級，生命骰、熟練、強效施法、法術位都只看起始職業 | C7 |
+
+已經逐一處理每個職業、不用改的約 20 處（例：`getActiveClassGrants()`、武器精通、同調上限、`hasSpellcastingCapabilityForSelections()`、法術來源、`getClassHintEntries()`、選項庫的掛位置、`getFeatChoiceSpecs()`）。
 
 ## 5. 粗稿沒寫到的事（建議全部採用，決定 24）
 
@@ -142,7 +184,7 @@
 
 | 步 | 內容 |
 | --- | --- |
-| C1 | 存檔第 7 版：開關、職業清單、各職業生命骰計數；其他職業的選項存進角色 |
+| C1 | 存檔第 7 版：開關、職業清單、各職業生命骰計數；其他職業的選項存進角色；**完成**（分支 `claude/mc-c1-4f312e`，格式見第 4 節） |
 | C2 | 開關與確認視窗；數值頁的職業區塊（mockup） |
 | C3 | 職業視窗的同步、「僅供查閱」；特性視窗的職業頁籤與縮寫（mockup） |
 | C4 | 生命骰按鈕與視窗、短休、長休、跑團（mockup；骰子圖這時定） |

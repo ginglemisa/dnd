@@ -146,7 +146,7 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="character-rules.js?v=20261201-multiclass-b2" defer></script>
+  <script src="character-rules.js?v=20261201-multiclass-c1" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="user-content.js?v=20261201-multiclass-b2-fixes" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
@@ -6951,7 +6951,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入，避免舊版網頁讀錯後覆寫存檔。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 6;
+const CHARACTER_STATE_VERSION = 7;
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
@@ -7208,7 +7208,10 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 4 → 5：自創法術從跑團偏好搬進自訂內容庫與角色的法術選擇（規劃第 16.5 節）。
   migrateLegacyCustomSpells,
   // 5 → 6：自訂背景從角色資料（__customBackground）搬進自訂內容庫，背景的值換成作品 ID（規劃 21.35）。
-  migrateLegacyCustomBackground
+  migrateLegacyCustomBackground,
+  // 6 → 7：內容不變。兼職（__multiclass、__hitDiceUsed）只是新增欄位，但舊頁面讀到兼職資料會默默只剩起始職業、存回時丟掉其他職業，
+  // 所以加一版，讓舊頁面看到就不載入、不覆寫（兼職規劃決定 20）。
+  data => data
 ]);
 function isUsedCountCheckbox(el) {
   return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
@@ -7402,6 +7405,10 @@ function validateCharacterState(data) {
   }
   // 自訂背景：第 6 版以前在角色資料（__customBackground，轉換時搬進內容庫，不合格的只丟掉背景）；第 6 版起在內容庫，還帶這個欄位就整份拒絕。
   if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自創背景資料格式不正確");
+  // 兼職（__multiclass、__hitDiceUsed；character-rules.js 的 inspectCharacterMulticlass）：格式、同一個職業兩次、等級加起來超過 20、
+  // 別的職業的子職都整份拒絕。屬性 13 的先決條件只提醒、不擋。
+  const multiclassError = window.inspectCharacterMulticlass?.(data);
+  if (multiclassError) throw new TypeError(`兼職資料不正確：${multiclassError}`);
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
   if (legacyCustomSpellIds !== undefined && (!Array.isArray(legacyCustomSpellIds) || legacyCustomSpellIds.length > LEGACY_CUSTOM_SPELL_LIMIT
@@ -7645,6 +7652,8 @@ function collectStateObject(options = {}) {
   data[RACE_RESOURCES_USED_STATE_KEY] = collectUsedCounts(getRaceResourceBoxGroups());
   data[CHARACTER_STATE_VERSION_KEY] = CHARACTER_STATE_VERSION;
   data[CHARACTER_SIZE_STATE_KEY] = characterSize;
+  // 兼職（C1）：開了兼職才寫 __multiclass（其他職業）與 __hitDiceUsed（各職業用掉的生命骰）；沒開時存檔和以前一樣。
+  Object.assign(data, window.collectCharacterMulticlassState?.() || {});
   // 標記存在代表這份資料已經過自動計算判斷；判斷前（例如匯入途中先存檔）不寫，留給下次載入判斷。
   if (derivedChecksStateKnown) data[DERIVED_CHECKS_STATE_KEY] = true;
   // 自訂內容的作品存在裝置上的內容庫（user-content.js），角色只記選了哪個：autosave 不寫 __userContent，
@@ -7692,6 +7701,7 @@ const SHARE_ALWAYS_INCLUDED_IDS = new Set([
 // 2. 要存、但不隨分享連結帶出去的當下狀態：列在這裡（跑團狀態另見 SHARE_TABLETOP_STATE_KEYS）。
 const SHARE_OMITTED_IDS = new Set([
   "lifedicen",
+  "__hitDiceUsed", // 兼職時各職業用掉的生命骰（同 #lifedicen 不分享）
   "heroic-inspiration",
   "druid-natural-recovery-used",
   SPELL_SLOTS_USED_STATE_KEY,
@@ -7938,6 +7948,8 @@ function applyStateObjectNow(data) {
     // 沒有這個欄位（舊資料、沒選過）時清空，不留上一張角色選的值。
     window.UserContent?.setContentPicksState?.(data[USER_CONTENT_PICKS_STATE_KEY]);
     window.UserContent?.setClassOptionPicksState?.(data[USER_CLASS_OPTIONS_STATE_KEY]);
+    // 兼職（C1）：先換上其他職業，後面依職業重算的都看得到；沒有這兩個欄位時是沒開兼職（不留上一張角色的）。
+    window.restoreCharacterMulticlassState?.(data);
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);

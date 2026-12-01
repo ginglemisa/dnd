@@ -3115,13 +3115,13 @@ async function verifyUserBackground(browser, url) {
         builtInName: [builtInName.__userContent.backgrounds[0].name, builtInName.background === builtInName.__userContent.backgrounds[0].id],
         invalid: [invalid.background, Object.hasOwn(invalid, "__userContent"), Object.hasOwn(invalid, "__customBackground")], missing: missing.background,
         oldest: [oldest.__userContent.backgrounds[0].skills, oldest.__userContent.backgrounds[0].equipmentA, oldest.__userContent.backgrounds[0].intro.length, oldest.__saveVersion],
-        rejected };
+        rejected, version: CHARACTER_STATE_VERSION };
     }, LEGACY_BACKGROUND);
     assert.match(converted.first.background, /^user-bg-[a-z0-9]{8}$/u);
     assert.deepEqual([converted.first.__userContent, Object.hasOwn(converted.first, "__customBackground"), converted.first.__saveVersion],
-      [{ version: 1, backgrounds: [{ id: converted.first.background, ...LEGACY_BACKGROUND_RECORD }] }, false, 6], "5→6 moves the old background into __userContent and selects its ID");
+      [{ version: 1, backgrounds: [{ id: converted.first.background, ...LEGACY_BACKGROUND_RECORD }] }, false, converted.version], "5→6 moves the old background into __userContent and selects its ID (then on to the current version)");
     assert.deepEqual([converted.untouched, converted.sameId, converted.unselected, converted.builtInName, converted.invalid, converted.missing, converted.oldest, converted.rejected],
-      [true, true, ["soldier", 1], ["士兵(2)", true], ["", false, false], "", [["奧祕", "隱匿"], "", 501, 6], "自創背景資料格式不正確"],
+      [true, true, ["soldier", 1], ["士兵(2)", true], ["", false, false], "", [["奧祕", "隱匿"], "", 501, converted.version], "自創背景資料格式不正確"],
     "the migration is pure and deterministic, keeps unselected works, numbers built-in names, drops only invalid backgrounds and rejects version 6 data with the old field");
 
     // 本機改過同一個背景，再匯入舊檔：檔案那筆另存成「(2)」，角色選新的那筆。
@@ -3165,7 +3165,7 @@ async function verifyUserBackground(browser, url) {
     const moved = await page.evaluate(() => ({ library: UserContent.getBackgrounds(), save: JSON.parse(dndStorage.getItem("dndchar_autosave_v1")),
       value: document.getElementById("background").value, blocked: autosaveRestoreBlocked }));
     assert.deepEqual([moved.library.map(item => item.name), moved.save.__saveVersion, moved.save.background, Object.hasOwn(moved.save, "__customBackground"), Object.hasOwn(moved.save, "__userContent"),
-      moved.value, moved.blocked], [["夜巡人"], 6, moved.library[0].id, false, false, moved.library[0].id, false], "the old autosave moves into the library and is rewritten");
+      moved.value, moved.blocked], [["夜巡人"], converted.version, moved.library[0].id, false, false, moved.library[0].id, false], "the old autosave moves into the library and is rewritten");
     await page.reload();
     await ready();
     assert.deepEqual(await page.evaluate(() => [UserContent.getBackgrounds().length, document.getElementById("background").value]), [1, moved.library[0].id], "moving again adds nothing");
@@ -3182,7 +3182,7 @@ async function verifyUserBackground(browser, url) {
     await page.reload();
     await ready();
     assert.deepEqual(await page.evaluate(() => [UserContent.getBackgrounds().map(item => item.name), JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion, autosaveRestoreBlocked]),
-      [["夜巡人"], 6, false], "the next page open finishes the move");
+      [["夜巡人"], converted.version, false], "the next page open finishes the move");
 
     // 正式站的第 3 版 autosave 同時帶舊背景與（跑團偏好裡的）舊自創法術：兩個都搬進內容庫、角色都對上；再開一次不多一筆。
     const bothSave = JSON.stringify({ __saveVersion: 3, class: "wizard", level: "3", race: "human", background: "custom", __customBackground: LEGACY_BACKGROUND,
@@ -3210,7 +3210,7 @@ async function verifyUserBackground(browser, url) {
       await ready();
       const both = await readBoth();
       const id = both.backgrounds[0]?.[0];
-      assert.deepEqual(both, { backgrounds: [[id, "夜巡人"]], spells: ["custom-spell-both"], save: [6, id, false, false], value: id,
+      assert.deepEqual(both, { backgrounds: [[id, "夜巡人"]], spells: ["custom-spell-both"], save: [converted.version, id, false, false], value: id,
         players: ["custom-spell-both"], preferences: false, blocked: false },
       round ? "moving a save with both kinds again adds nothing" : "a version-3 save with an old background and old custom spells moves both into the library");
     }
@@ -8064,6 +8064,159 @@ async function verifySaveFormat(browser, url) {
     assert.deepEqual(await page.evaluate(() => [saveAllFields(), document.getElementById("class").value, dndStorage.getItem("dndchar_autosave_v1")]), [false, "", newerRaw],
       "a newer autosave is neither applied nor overwritten");
     console.log("Save format: transient inputs stay out of autosave, JSON and share; version written on every route, version 0 restores, per-box ticks become used counts, newer versions are refused.");
+  } finally { await page.close(); }
+}
+
+// 兼職（C1，存檔第 7 版）：__multiclass（其他職業、子職、職業選項）與 __hitDiceUsed（各職業用掉的生命骰）的三條存檔路、預檢與讀法。
+// 沒開兼職時存檔和以前一樣；開著但只有起始職業是合法的；找不到的自創子職保留原值；生命骰用量不分享；舊頁面看到第 7 版不載入（verifySaveFormat 的較新版本檢查）。
+function multiclassCharacter(extra = {}) {
+  return { class: "fighter", level: "5", race: "human", background: "soldier", con: "14", hp: "30",
+    __multiclass: { enabled: true, classes: [
+      { classId: "wizard", level: 3, subclassId: "", options: { values: { "wizard-test-choice": true, "wizard-test-select": "a" }, lists: { "option-library-user-ol-test0000": ["user-ol-test0000-o1"] } } },
+      { classId: "rogue", level: 2, subclassId: "user-sc-gone0000" },
+      { classId: "", level: 1 }] },
+    __hitDiceUsed: { fighter: 2, wizard: 1 }, ...extra };
+}
+
+async function verifyMulticlassSaveFormat(browser, url) {
+  const page = await newUiPage(browser);
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.inspectCharacterMulticlass);
+    const character = multiclassCharacter();
+    const result = await page.evaluate(state => {
+      const entries = () => getCharacterClassEntries().map(entry => [entry.classId, entry.level, entry.subclassId]);
+      applyStateObject(state);
+      const loaded = { entries: entries(), total: getCharacterTotalLevel(), enabled: isCharacterMulticlassEnabled(), wizardSubclass: getSelectedSubclassId("wizard"),
+        rogueSubclass: getSelectedSubclassId("rogue"), used: ["fighter", "wizard", "rogue"].map(getCharacterHitDiceUsed), options: getCharacterMulticlassOptions("wizard") };
+      saveAllFields();
+      const autosave = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      const exported = JSON.parse(collectJsonExportText().text);
+      const share = collectShareState();
+      // 開著但只有起始職業；再載入沒有兼職的角色時清掉，不留上一張的。
+      applyStateObject({ class: "fighter", level: "5", __multiclass: { enabled: true, classes: [] } });
+      const single = { entries: entries(), enabled: isCharacterMulticlassEnabled(), collected: collectStateObject().__multiclass, closed: setCharacterMulticlassState(null) };
+      applyStateObject({ class: "fighter", level: "5" });
+      const off = { entries: entries(), enabled: isCharacterMulticlassEnabled(), keys: Object.keys(collectStateObject()).filter(key => key === "__multiclass" || key === "__hitDiceUsed") };
+      return { loaded, autosave, exported, share, single, off, version: CHARACTER_STATE_VERSION };
+    }, character);
+    const fighterSubclass = result.loaded.entries[0][2];
+    assert.equal(result.version, 7, "the save format is version 7");
+    assert.deepEqual(result.loaded.entries, [["fighter", 5, fighterSubclass], ["wizard", 3, result.loaded.wizardSubclass], ["rogue", 2, ""]],
+      "the starting class comes first, then the other classes; the pending class is left out");
+    assert.deepEqual([result.loaded.total, result.loaded.enabled, result.loaded.rogueSubclass, result.loaded.used], [10, true, "", [2, 1, 0]],
+      "total level adds the class levels; a missing custom subclass counts as none; hit dice used per class");
+    assert.ok(result.loaded.wizardSubclass, "a blank subclass is the class's default subclass");
+    assert.deepEqual(result.loaded.options, character.__multiclass.classes[0].options, "other classes' options are kept on the character");
+    for (const route of ["autosave", "exported"]) {
+      assert.deepEqual([result[route].__saveVersion, result[route].class, result[route].level, result[route].__multiclass, result[route].__hitDiceUsed],
+        [7, "fighter", "5", character.__multiclass, character.__hitDiceUsed], `${route} keeps the other classes, the missing subclass id and hit dice used`);
+    }
+    assert.deepEqual([result.share.__multiclass, Object.hasOwn(result.share, "__hitDiceUsed")], [character.__multiclass, false], "share carries the classes but not hit dice used");
+    assert.deepEqual(result.single, { entries: [["fighter", 5, fighterSubclass]], enabled: true, collected: { enabled: true, classes: [] }, closed: true },
+      "multiclass can be on with only the starting class, and closed when there are no other classes");
+    assert.deepEqual(result.off, { entries: [["fighter", 5, fighterSubclass]], enabled: false, keys: [] }, "without multiclass the save has no new fields");
+
+    // 預檢：格式、同一個職業兩次、等級加起來超過 20、別的職業的子職、選項與生命骰的形狀都整份拒絕；職業待選、認不得的職業與子職照收。
+    const checks = await page.evaluate(() => {
+      const base = { class: "fighter", level: "5" };
+      const mc = (classes, enabled = true) => ({ ...base, __multiclass: { enabled, classes } });
+      const rejects = data => { try { validateCharacterState(data); return false; } catch (error) { return /兼職|生命骰/u.test(error.message) ? true : error.message; } };
+      const rejected = [
+        mc([{ classId: "wizard", level: 3 }, { classId: "wizard", level: 1 }]), mc([{ classId: "fighter", level: 1 }]),
+        mc([{ classId: "wizard", level: 0 }]), mc([{ classId: "wizard", level: 21 }]), mc([{ classId: "wizard", level: 1.5 }]), mc([{ classId: "wizard", level: "3" }]),
+        mc([{ classId: "wizard", level: 10 }, { classId: "rogue", level: 6 }]), { ...mc([{ classId: "wizard", level: 1 }]), level: "20" },
+        mc([{ classId: "wizard", level: 1 }], false), mc([{ classId: "wizard", level: 1, extra: 1 }]), mc([{ classId: "Wizard", level: 1 }]),
+        mc([{ classId: "wizard", level: 1, subclassId: "champion" }]), mc([{ classId: "", level: 1, subclassId: "champion" }]),
+        mc([{ classId: "wizard", level: 1, options: { values: { a: {} } } }]), mc([{ classId: "wizard", level: 1, options: { lists: { a: "b" } } }]),
+        mc([{ classId: "wizard", level: 1, options: { other: {} } }]), { ...base, __multiclass: { enabled: true } }, { ...base, __multiclass: [] },
+        { ...base, __multiclass: { enabled: "yes", classes: [] } }, { ...base, __hitDiceUsed: { fighter: -1 } }, { ...base, __hitDiceUsed: { fighter: 21 } },
+        { ...base, __hitDiceUsed: { fighter: "1" } }, { ...base, __hitDiceUsed: [] }
+      ].map(rejects);
+      const accepted = [
+        mc([]), mc([], false), mc([{ classId: "", level: 1 }]), mc([{ classId: "wizard", level: 15 }]), mc([{ classId: "not-a-class", level: 1, subclassId: "not-a-subclass" }]),
+        mc([{ classId: "rogue", level: 1, subclassId: "user-sc-gone0000" }]), { class: "", level: "", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 19 }] } }
+      ].map(rejects);
+      // 改角色卡的寫入 API：不合格的不改；還有其他職業時不能關；生命骰夾在 0～職業等級。
+      applyStateObject({ class: "fighter", level: "5" });
+      const writes = [setCharacterMulticlassState({ enabled: true, classes: [{ classId: "fighter", level: 1 }] }), isCharacterMulticlassEnabled(),
+        setCharacterMulticlassState({ enabled: true, classes: [{ classId: "cleric", level: 2 }] }), setCharacterMulticlassState(null),
+        setCharacterMulticlassOptions("cleric", { values: { "cleric-x": "y" } }), setCharacterMulticlassOptions("wizard", { values: {} }),
+        setCharacterMulticlassOptions("cleric", { values: { x: {} } }), getCharacterMulticlassOptions("cleric"),
+        setCharacterHitDiceUsed("cleric", 9), getCharacterHitDiceUsed("cleric"), setCharacterHitDiceUsed("wizard", 1), getCharacterTotalLevel()];
+      return { rejected, accepted, writes };
+    });
+    assert.deepEqual(checks.rejected, Array(checks.rejected.length).fill(true), "malformed multiclass data is rejected as a whole");
+    assert.deepEqual(checks.accepted, Array(checks.accepted.length).fill(false), "pending classes, unknown classes or subclasses and missing custom subclasses are kept");
+    assert.deepEqual(checks.writes, [false, false, true, false, true, false, false, { values: { "cleric-x": "y" }, lists: {} }, true, 2, false, 7], "sheet writes validate first");
+
+    // autosave：重新整理後照樣還原。
+    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, character);
+    await page.goto(url);
+    await page.waitForFunction(() => window.getCharacterClassEntries && !autosaveRestoreBlocked && document.getElementById("class").value === "fighter");
+    assert.deepEqual(await page.evaluate(() => [getCharacterClassEntries().map(entry => entry.classId), getCharacterTotalLevel(), getCharacterHitDiceUsed("fighter"), getCharacterMulticlassState()]),
+      [["fighter", "wizard", "rogue"], 10, 2, character.__multiclass], "autosave restores multiclass after reload");
+
+    // JSON 匯入：合格的換上並存成第 7 版；不合格的（等級加起來超過 20）不套用、不覆寫原存檔。
+    const imported = multiclassCharacter({ class: "cleric", level: "4", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 2, subclassId: "" }] }, __hitDiceUsed: { druid: 1 } });
+    await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
+    await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "multiclass.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) })]);
+    await page.waitForFunction(() => document.getElementById("class").value === "cleric" && !autosaveRestoreBlocked);
+    const afterImport = await page.evaluate(() => [getCharacterClassEntries().map(entry => [entry.classId, entry.level]), getCharacterHitDiceUsed("druid"),
+      JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__multiclass, JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion]);
+    assert.deepEqual(afterImport, [[["cleric", 4], ["druid", 2]], 1, imported.__multiclass, 7], "JSON import restores multiclass and saves version 7");
+    const beforeBad = await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1"));
+    const bad = { ...imported, __multiclass: { enabled: true, classes: [{ classId: "druid", level: 17 }] } };
+    await page.locator("#import-json-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
+    const failed = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
+    await failed.waitFor();
+    await failed.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("class").value, getCharacterClassLevel("druid"), dndStorage.getItem("dndchar_autosave_v1")]),
+      ["cleric", 2, beforeBad], "a rejected multiclass file changes neither the sheet nor the save");
+
+    // 分享：帶其他職業與它們的選項，不帶生命骰用量；分享頁不能改兼職資料，生命骰可以改（只在頁面記憶體，同 #lifedicen）。
+    const hash = await page.evaluate(state => { applyStateObject(state); return encodeStateToHash(collectShareState()); }, character);
+    const shared = await newUiPage(browser);
+    shared.on("pageerror", error => pageErrors.push(`share: ${error.message}`));
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
+      await shared.goto(sharedUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "fighter");
+      assert.deepEqual(await shared.evaluate(() => [getCharacterClassEntries().map(entry => entry.classId), getCharacterMulticlassState(), getCharacterHitDiceUsed("fighter"),
+        setCharacterMulticlassState({ enabled: true, classes: [] }), setCharacterMulticlassOptions("wizard", null), setCharacterHitDiceUsed("fighter", 3), getCharacterHitDiceUsed("fighter")]),
+      [["fighter", "wizard", "rogue"], character.__multiclass, 0, false, false, true, 3], "the share page restores the classes; only hit dice use can change there");
+    } finally { await shared.close(); }
+    // 讀取端還沒逐一改成多職業（C2～C7），但頁面不能壞：施法職業兼職時角色卡各頁、跑團各頁、職業特性視窗與 PDF 欄位都不丟例外。
+    const casterHash = await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", int: "16", wis: "14", con: "14", hp: "30",
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 2, subclassId: "" }, { classId: "cleric", level: 3, subclassId: "" }, { classId: "warlock", level: 2, subclassId: "" }] },
+        __hitDiceUsed: { wizard: 1 } });
+      return encodeStateToHash(collectShareState());
+    });
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const smoke = await page.evaluate(async () => {
+      const tabs = Array.from(document.querySelectorAll("#tab-bar .tab-button, .tab-button[onclick^=\"showTab\"]"));
+      tabs.forEach(button => button.click());
+      for (const panel of ["overview", "actions", "spells", "resources", "skills"]) { TabletopMode.setMode("tabletop"); TabletopMode.setPanel(panel); }
+      TabletopMode.setMode("sheet");
+      openCharacterFeatures("class"); openCharacterFeatures("feats"); document.querySelector("#character-features-modal [data-modal-close], #character-features-modal .modal-close")?.click();
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const payload = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }));
+      return { total: getCharacterTotalLevel(), classes: getCharacterClassEntries().length, saved: saveAllFields(), payload: Object.keys(payload).length > 0 };
+    });
+    assert.deepEqual(smoke, { total: 10, classes: 4, saved: true, payload: true }, "the sheet, tabletop, features and PDF fields keep working with several classes");
+    const casterShare = await newUiPage(browser);
+    casterShare.on("pageerror", error => pageErrors.push(`caster share: ${error.message}`));
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = casterHash;
+      await casterShare.goto(sharedUrl.href);
+      await casterShare.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "fighter");
+      assert.equal(await casterShare.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); return getCharacterTotalLevel(); }), 10);
+    } finally { await casterShare.close(); }
+    assert.deepEqual(pageErrors, [], "no page errors with several classes");
+    console.log("Multiclass save format: version 7, other classes and their options on autosave/JSON/share, hit dice used per class (not shared), validation rejects bad data as a whole.");
   } finally { await page.close(); }
 }
 
@@ -15586,7 +15739,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
