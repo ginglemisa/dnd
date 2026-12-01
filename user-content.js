@@ -184,6 +184,9 @@
   // 角色勾的自訂職業選項（__userClassOptions，4d）與生效清單的快取（見「自訂職業選項」一節）。
   let classOptionPicks = { invocations: [], metamagic: [] };
   let classOptionCache = null;
+  // 選項庫（21.37）：角色勾的（__userClassOptions.libraries）與每個庫在角色身上的狀態快取（見 libraryState）。
+  let libraryPicks = {};
+  let libraryStateCache = null;
 
   // 一般物件（JSON 物件）：原型是 null 或某個 realm 的 Object.prototype（原型的原型是 null），不收陣列與類別實例。
   const isPlainObject = value => {
@@ -1693,7 +1696,9 @@
   // 選項 ID 是 <庫 ID>-o<n>；可以重複選的第 2 次起是 <選項 ID>@<k>（選取 ID）。角色勾的存在 __userClassOptions.libraries[庫 ID]（照勾選先後），
   // 每一次的玩家選（給予法術、備註 note）存在 __userContentPicks[選取 ID]。物件鍵只用英文（舊版頁面把不認得的種類原樣保存）。
   const OPTION_LIBRARY_LIMITS = Object.freeze({ libraries: 3, options: 30, name: 12, shortName: 2, intro: 300, text: 500, textTotal: 4500, summary: 120,
-    picksRows: 20, picksMax: 30, actions: 3, cost: 5, spells: 2, note: 20, noteLabel: 8, optionSeq: 999, actionSeq: 999, attachId: 80, resourceLabel: 6 });
+    picksRows: 20, picksMax: 30, actions: 3, cost: 5, spells: 2, note: 20, noteLabel: 8, optionSeq: 999, actionSeq: 999, attachId: 80, resourceLabel: 6,
+    // 整個庫的合計（21.37 方案 E，容量）：跑團按鈕 20 個、給予法術 20 列。只擋新增（編輯視窗）；讀檔不擋，超過的舊資料照常讀得懂、可以編輯與刪除。
+    libraryActions: 20, librarySpellRows: 20 });
   const OPTION_LIBRARY_ID_PATTERN = /^user-ol-[a-z0-9]{8}$/u;
   // 選項 ID、選取 ID（第 2 次起接 @k）。
   const LIBRARY_OPTION_ID_PATTERN = /^(user-ol-[a-z0-9]{8})-o([1-9][0-9]{0,2})$/u;
@@ -3579,6 +3584,7 @@
     raceGrantCache = null;
     classOptionCache = null;
     itemGrantCache = null;
+    libraryStateCache = null;
   }
 
   // 內建專長（內容檔）的 grants：featRules 的 grants（目前只有 unarmedStrike、improvisedWeapons）。
@@ -7248,7 +7254,8 @@
    * kind：feat｜subclass｜race（決定標題、預設、上限與說明）；value 是那一處現在的 spells／spellSeq／spellAbility；
    * minLevel() 是列的取得等級下限（子職能力、種族特質目前的等級）。read(flag) 回傳 { spells?, spellSeq?, spellAbility? }。
    */
-  function createSpellGrantEditor({ prefix, kind, value = {}, nextIndex, minLevel = () => 1, noteText = "" }) {
+  // poolBlocked：外面另有合計上限時（選項庫整個庫的給予法術 20 列）回傳停用的原因（空字串＝可以新增）；onRowsChange：列數改了時通知。
+  function createSpellGrantEditor({ prefix, kind, value = {}, nextIndex, minLevel = () => 1, noteText = "", poolBlocked = () => "", onRowsChange = null }) {
     const subclass = kind === "subclass";
     const max = GRANTED_SPELL_MAX[kind];
     const box = element("fieldset", "user-content-box user-content-compact user-content-spell-grants");
@@ -7377,12 +7384,23 @@
       return entry;
     }
 
+    const poolNote = element("p", "user-content-note user-content-spell-grants__pool");
+    poolNote.hidden = true;
+    add.after(poolNote);
+    let syncing = false;
     function syncRows() {
+      const reason = rows.length < max ? poolBlocked() : "";
       add.textContent = `＋新增法術（${rows.length}／${max}）`;
-      add.disabled = rows.length >= max;
+      add.disabled = rows.length >= max || Boolean(reason);
+      poolNote.textContent = reason;
+      poolNote.hidden = !reason;
       abilityLine.line.hidden = !rows.length;
+      if (onRowsChange && !syncing) {
+        syncing = true;
+        try { onRowsChange(); } finally { syncing = false; }
+      }
     }
-    add.addEventListener("click", () => { if (rows.length < max) addRow(null, true); });
+    add.addEventListener("click", () => { if (rows.length < max && !poolBlocked()) addRow(null, true); });
     (value.spells || []).forEach(row => addRow(row));
     syncRows();
     syncAbility();
@@ -7428,7 +7446,7 @@
       if (seq > 0) result.spellSeq = seq;
       return result;
     }
-    return { box, read, count: () => rows.length };
+    return { box, read, count: () => rows.length, refresh: () => { syncing = true; try { syncRows(); } finally { syncing = false; } } };
   }
 
   function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null, titleName = "此項目的名稱" }) {
@@ -11356,8 +11374,6 @@
   }
   const libraryLevelMet = (option, level) => !option.prereq?.level || level >= option.prereq.level;
 
-  let libraryPicks = {};
-  let libraryStateCache = null;
   /**
    * 一個庫在角色身上的狀態：{ library, applies, level, limit, entries: [{ pickId, n, k, option, status, ordinal }], counted, effective }；
    * status：ok 生效、over 超過數量、prereq 先決條件不符、norepeat 不能重複選（第 2 次起）、missing 選項找不到。ordinal 是這個選項的第幾次（照先後）。
@@ -12496,12 +12512,36 @@
     addOption.type = "button";
     const addOptionCount = element("small", "", "");
     addOption.appendChild(addOptionCount);
-    optionSection.append(optionHead, optionList, addOption);
+    const poolTotals = element("p", "user-content-note option-library-form__pool-totals");
+    optionSection.append(optionHead, poolTotals, optionList, addOption);
     content.appendChild(optionSection);
     let optionSeq = Math.max(draft.optionSeq || 0, ...(draft.options || []).map(option => option.n));
     const optionRows = [];
     const editorContext = () => libraryNameContext({ ...draft, attach: currentAttach() }, undefined, editorTable(), currentAttach());
     const textUsed = () => optionRows.reduce((total, row) => total + row.text.value.length, 0);
+    // 整個庫的跑團按鈕與給予法術列數（方案 E）：到上限時新增停用；開視窗時已經超過的（舊資料）可以照存，但不能再多。
+    const actionsUsed = () => optionRows.reduce((total, row) => total + (row.actionRows?.length || 0), 0);
+    const spellRowsUsed = () => optionRows.reduce((total, row) => total + (row.spellEditor?.count() || 0), 0);
+    const initialActions = (draft.options || []).reduce((total, option) => total + (option.actions?.length || 0), 0);
+    const initialSpellRows = (draft.options || []).reduce((total, option) => total + (option.spells?.length || 0), 0);
+    const actionLimit = () => Math.max(OPTION_LIBRARY_LIMITS.libraryActions, initialActions);
+    const spellRowLimit = () => Math.max(OPTION_LIBRARY_LIMITS.librarySpellRows, initialSpellRows);
+    const actionsFullText = () => actionsUsed() >= OPTION_LIBRARY_LIMITS.libraryActions
+      ? `這個選項庫的跑團按鈕已達上限（${OPTION_LIBRARY_LIMITS.libraryActions} 個）。如需新增，請先刪除其他選項的按鈕。` : "";
+    const spellsFullText = () => spellRowsUsed() >= OPTION_LIBRARY_LIMITS.librarySpellRows
+      ? `這個選項庫的給予法術已達上限（${OPTION_LIBRARY_LIMITS.librarySpellRows} 列）。如需新增，請先刪除其他選項的法術。` : "";
+    let syncingPools = false;
+    function syncPools() {
+      if (syncingPools) return;
+      syncingPools = true;
+      try {
+        optionRows.forEach(row => { row.syncActionPool?.(); row.spellEditor?.refresh?.(); });
+        optionTotals.title = `跑團按鈕已用 ${actionsUsed()}／${OPTION_LIBRARY_LIMITS.libraryActions}・給予法術已用 ${spellRowsUsed()}／${OPTION_LIBRARY_LIMITS.librarySpellRows}`;
+        poolTotals.textContent = `跑團按鈕已用 ${actionsUsed()}／${OPTION_LIBRARY_LIMITS.libraryActions}・給予法術已用 ${spellRowsUsed()}／${OPTION_LIBRARY_LIMITS.librarySpellRows} 列`;
+      } finally {
+        syncingPools = false;
+      }
+    }
     function syncOptions() {
       const used = textUsed();
       const remaining = OPTION_LIBRARY_LIMITS.textTotal - used;
@@ -12517,6 +12557,7 @@
       optionTotals.classList.toggle("user-content-counter--invalid", used > OPTION_LIBRARY_LIMITS.textTotal);
       addOption.disabled = optionRows.length >= OPTION_LIBRARY_LIMITS.options || remaining <= 0;
       addOptionCount.textContent = ` ${optionRows.length}／${OPTION_LIBRARY_LIMITS.options}`;
+      syncPools();
     }
     function moveOption(row, delta) {
       const index = optionRows.indexOf(row);
@@ -12643,7 +12684,7 @@
       row.hintEditor = createHintEditor({ prefix: `user-ol-o${index}-hint`, nextIndex, value, tipsGrantKeys: () => row.grantEditor?.keys() || [], tipsContext: editorContext, titleName: "這個選項的名稱" });
       row.grantEditor = createGrantEditor({ prefix: `user-ol-o${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         fixedOnly: true, keepGrantLine: true, grantLineText: "在角色卡顯示「給予」那一行", baseNote: "勾選且符合先決條件時才會生效，只能設定固定值。" });
-      row.spellEditor = createSpellGrantEditor({ prefix: `user-ol-o${index}`, kind: "option", value, nextIndex });
+      row.spellEditor = createSpellGrantEditor({ prefix: `user-ol-o${index}`, kind: "option", value, nextIndex, poolBlocked: spellsFullText, onRowsChange: syncPools });
       // 跑團按鈕。
       const actionSection = element("fieldset", "user-content-box user-content-compact option-library-option__actions");
       actionSection.appendChild(element("legend", "", `跑團按鈕（選填，最多 ${OPTION_LIBRARY_LIMITS.actions} 個）`));
@@ -12655,8 +12696,18 @@
       actionSection.append(element("p", "user-content-note", "按鈕會出現在跑團「行動」頁對應的分頁，說明是這個選項的說明。"), actionList, addActionButton);
       let actionSeq = Math.max(value.actionSeq || 0, ...(value.actions || []).map(action => action.n));
       row.actionRows = [];
+      const actionPoolNote = element("p", "user-content-note option-library-option__pool");
+      actionPoolNote.hidden = true;
+      addActionButton.after(actionPoolNote);
+      row.syncActionPool = () => {
+        const reason = row.actionRows.length < OPTION_LIBRARY_LIMITS.actions ? actionsFullText() : "";
+        addActionButton.disabled = row.actionRows.length >= OPTION_LIBRARY_LIMITS.actions || Boolean(reason);
+        actionPoolNote.textContent = reason;
+        actionPoolNote.hidden = !reason;
+      };
       const syncActions = () => {
-        addActionButton.disabled = row.actionRows.length >= OPTION_LIBRARY_LIMITS.actions;
+        row.syncActionPool();
+        syncPools();
         actionCount.textContent = ` ${row.actionRows.length}／${OPTION_LIBRARY_LIMITS.actions}`;
         row.actionRows.forEach(item => {
           item.cost.disabled = !spendLabel();
@@ -12692,7 +12743,7 @@
         syncActions();
         if (focus) mode.focus();
       };
-      addActionButton.addEventListener("click", () => addAction(null, true));
+      addActionButton.addEventListener("click", () => { if (!actionsFullText()) addAction(null, true); });
       (value.actions || []).forEach(action => addAction(action));
       row.actionSeq = () => actionSeq;
       const removeOption = element("button", "user-content-delete option-library-option__delete", "刪除這個選項");
@@ -12928,6 +12979,8 @@
       if (total > OPTION_LIBRARY_LIMITS.textTotal) {
         flag(`所有選項的說明合計超過 ${OPTION_LIBRARY_LIMITS.textTotal} 字，請刪減 ${total - OPTION_LIBRARY_LIMITS.textTotal} 字。`, optionRows[optionRows.length - 1]?.text || addOption, false, `說明合計超過 ${OPTION_LIBRARY_LIMITS.textTotal} 字`);
       }
+      if (actionsUsed() > actionLimit()) flag(`這個選項庫的跑團按鈕合計超過 ${OPTION_LIBRARY_LIMITS.libraryActions} 個，請刪除 ${actionsUsed() - actionLimit()} 個。`, addOption, false, "跑團按鈕太多");
+      if (spellRowsUsed() > spellRowLimit()) flag(`這個選項庫的給予法術合計超過 ${OPTION_LIBRARY_LIMITS.librarySpellRows} 列，請刪除 ${spellRowsUsed() - spellRowLimit()} 列。`, addOption, false, "給予法術太多");
       const optionNames = new Set();
       library.options = optionRows.map(row => {
         const optionName = stripControls(row.name.value).trim();

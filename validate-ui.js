@@ -10903,6 +10903,30 @@ async function verifyOptionLibraryEditor(browser, url) {
     assert.deepEqual(await page.evaluate(() => [UserContent.getOptionLibraries().length, collectStateObject().__userClassOptions || {}]), [0, {}], "deleting clears the current character's picks");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
 
+    // 整個庫的合計（方案 E）：跑團按鈕 20 個、給予法術 20 列；到上限時新增停用並說明，照存得進去。
+    await page.evaluate(() => {
+      const options = Array.from({ length: 11 }, (_, index) => ({ n: index + 1, name: `選項${index + 1}`, text: "x",
+        ...(index < 7 ? { actionSeq: 3, actions: [1, 2, 3].slice(0, index === 6 ? 2 : 3).map(n => ({ n, mode: "action", label: `按${n}` })) } : {}),
+        ...(index < 10 ? { spellSeq: 2, spells: [{ n: 1, spell: "light", use: "atWill" }, { n: 2, spell: "mage-hand", use: "atWill" }] } : {}) }));
+      UserContent.replaceLibrary({ version: 1, feats: [], optionLibraries: [{ id: "user-ol-full0001", name: "滿的庫", shortName: "滿", attach: { kind: "class", id: "warlock" },
+        picks: [{ level: 1, value: 1 }], optionSeq: 11, options }] });
+      void UserContent.openOptionLibraryEditor("user-ol-full0001");
+    });
+    await editor.waitFor();
+    const full = await editor.evaluate(dialog => {
+      const last = Array.from(dialog.querySelectorAll(".option-library-option")).pop();
+      last.open = true;
+      const actionAdd = last.querySelector(".option-library-option__actions .option-library-add");
+      const spellAdd = last.querySelector(".user-content-spell-grants__add");
+      return [dialog.querySelector(".option-library-form__pool-totals").textContent, actionAdd.disabled, last.querySelector(".option-library-option__pool").textContent,
+        spellAdd.disabled, last.querySelector(".user-content-spell-grants__pool").textContent];
+    });
+    assert.deepEqual(full, ["跑團按鈕已用 20／20・給予法術已用 20／20 列", true, "這個選項庫的跑團按鈕已達上限（20 個）。如需新增，請先刪除其他選項的按鈕。",
+      true, "這個選項庫的給予法術已達上限（20 列）。如需新增，請先刪除其他選項的法術。"], "a full library stops adding buttons and spell rows and says why");
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => UserContent.getOptionLibraries()[0].options.length), 11, "a library at the totals still saves");
+
     // 官方庫的自創選項：讀檔照舊收到 1000 字；編輯時超過 500 字要刪短（提示框＋紅字），刪短後才存得進去。新增上限照種類（超魔法 5 個）。
     const longText = "鏽".repeat(812);
     await page.evaluate(text => UserContent.replaceLibrary({ version: 1, feats: [], classOptions: [
