@@ -3432,7 +3432,11 @@ async function verifyCharacterFeatures(browser, url) {
     await pickerOptions("class").filter({ hasText: "盜" }).click();
     assert.equal(await page.locator("#class").inputValue(), "rogue");
     await modal.getByRole("tab", { name: "背景", exact: true }).click();
-    assert.deepEqual(await pickerOptions("background").allTextContents(), ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人", "自訂"]);
+    // 內建 8 個一列（沒有「自訂」，自創背景在內容庫，21.35）；每格放全名與第一個字兩種，寬度夠時只顯示全名，無障礙名稱一律全名。
+    const builtInBackgrounds = ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人"];
+    assert.deepEqual(await pickerOptions("background").allInnerTexts(), builtInBackgrounds, "desktop shows the full names");
+    assert.deepEqual(await pickerOptions("background").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label"))),
+      ["侍僧", "罪犯", "賢者", "士兵", "耕者(擴充)", "孤芳(擴充)", "拾荒客(擴充)", "說書人(擴充)"], "accessible names are the full menu text");
     const previousBackground = await page.locator("#background").inputValue();
     await picker.locator('[data-feature-picker="background"] [data-picker-value="seeker"]').click();
     assert.equal(await modal.locator('[data-feature-title="background"]').textContent(), "孤芳(擴充)Seeker", "background panel title follows the picked background and keeps the 擴充 tag (21.35)");
@@ -9650,8 +9654,8 @@ async function verifyFontOfMagicSaves(browser, url) {
       const data = migrateCharacterState(validateCharacterState(json));
       TabletopMode.applyState({});
       applyStateObject(data);
-      return [json.createdSpellSlots, collectStateObject().createdSpellSlots, json.__saveVersion];
-    }), [{ "3": { count: 1, used: 0 } }, { "3": { count: 1, used: 0 } }, 5], "JSON carries the temporary slots without a new save version");
+      return [json.createdSpellSlots, collectStateObject().createdSpellSlots, json.__saveVersion === CHARACTER_STATE_VERSION];
+    }), [{ "3": { count: 1, used: 0 } }, { "3": { count: 1, used: 0 } }, true], "JSON carries the temporary slots without a new save version");
     assert.deepEqual(await page.evaluate(() => [
       "x", [], { "6": { count: 1, used: 0 } }, { "0": { count: 1, used: 0 } }, { "3": { count: 0, used: 0 } }, { "3": { count: 21, used: 0 } },
       { "3": { count: 1, used: 2 } }, { "3": { count: 1.5, used: 0 } }, { "3": { count: 1, used: 0, extra: 1 } }, { "3": [1] }
@@ -11621,7 +11625,7 @@ async function verifyCustomSpellSavePaths(browser, url) {
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
     // 存檔版本轉換（純資料）：4 → 5。
     const migrated = await page.evaluate(data => migrateCharacterState(validateCharacterState(data)), v4);
-    assert.equal(migrated.__saveVersion, 5);
+    assert.equal(migrated.__saveVersion, await page.evaluate(() => CHARACTER_STATE_VERSION), "4 → 5 and the later steps bring the file to the current save version");
     assert.equal(Object.hasOwn(migrated.__tabletopActionPreferences, "customSpells"), false, "custom spells leave the tabletop preferences");
     assert.equal(migrated.__tabletopActionPreferences.notes, "舊筆記");
     assert.deepEqual(migrated.__userContent.spells.map(spell => [spell.spellId, spell.classes.length, Object.hasOwn(spell, "hidden")]),
@@ -12383,7 +12387,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["subclasses", false], ["races", true], ["backgrounds", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 

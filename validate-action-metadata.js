@@ -4946,7 +4946,7 @@ async function verifyCustomSpellUi(browser, url) {
     assert.equal(saved.spellId, spell.spellId, "editing preserves stable ID");
     assert.equal(saved.nameZh, "自創霜火改名");
     assert.equal(exported.__tabletopActionPreferences.customSpells, undefined, "custom spells no longer travel in tabletop preferences");
-    assert.equal(exported.__saveVersion, 5);
+    assert.equal(exported.__saveVersion, await page.evaluate(() => CHARACTER_STATE_VERSION), "the export is written at the current save version");
     const autosaveView = await page.evaluate(() => { const state = collectStateObject(); return { hasLibrary: Object.hasOwn(state, "__userContent"), text: JSON.stringify(state) }; });
     assert.equal(autosaveView.hasLibrary, false);
     assert.equal(autosaveView.text.includes(spell.spellId), true, "the character keeps the selection");

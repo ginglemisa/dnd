@@ -2759,7 +2759,7 @@ async function verifyCustomSpellPreparation(browser, url) {
       library: legacySpells.map(spell => [spell.spellId, spell.nameZh === "護盾術" ? "護盾術(2)" : spell.nameZh, 8]),
       entries: [["custom-spell-count", "wizard"], ["custom-spell-cantrip", "wizard"]],
       legacy: ["custom-spell-tt", "custom-spell-perm", "custom-spell-same"],
-      book: ["custom-spell-count"], version: 5, counts: { cantrips: 1, prepared: 1 }
+      book: ["custom-spell-count"], version: await page.evaluate(() => CHARACTER_STATE_VERSION), counts: { cantrips: 1, prepared: 1 }
     }, "local move: library (all casting classes, built-in name numbered), prepared, legacy extras and wizard book");
     // 重做也沒關係：再搬一次（例如舊分頁把 customSpells 寫回跑團偏好）不會多出作品或選擇。
     await page.evaluate(([key, spells]) => { const prefs = JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify({ ...prefs, customSpells: spells })); },
