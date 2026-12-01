@@ -199,6 +199,11 @@
 - 法術詳情、野獸資料卡與職業頁共用同一套文字頁籤（`.spell-version__tabs`，樣式在 `tabletop.css`，外觀參照擲骰視窗的「總和｜紀錄」），SRD 版頁尾以 `.spell-version__attribution` 註明「譯自 SRD 5.2.1（CC BY 4.0）」。
 - 職業頁的開關放在「職業」「特性」頁籤標題列（職業圖示＋中文名＋英文名）的最右側、標題下方分隔線之上；窄螢幕放不下時自成一行，仍靠右。沒有 SRD 譯文的職業不顯示，標題列版面不變。附錄頁籤（「超魔」「魔祈」）最上方也有同一種標題列，開關的位置與行為相同；SRD 版的附錄是 `.class-srd-appendix`，小節名用 `.class-srd-heading`、各選項名用 `.class-srd-subheading`。SRD 版沿用網站版職業頁的表格、清單與能力段落樣式；原文框起來的補充（側欄）是 `.class-srd-sidebar`：淡底、細框加左側粗線的區塊，放在所屬能力內文的最後，四種外觀都讀 `--surface-soft`、`--border`、`--border-strong`。
 
+### 兼職
+
+- 開關（`.multiclass-switch`，樣式在 `sheet-equipment.css`）：「特性」頁籤標題列右側，和「網站版｜SRD 版」收在同一個容器（`.character-feature-title__actions`），一起靠右、放不下時一起換行，兩者之間留約 1.5 個字寬、不加「｜」。字級字重同版本頁籤（`--fs-xs`、800）；沒開 `--text-muted`、開著 `--accent-strong`（不用紅色）。懸停不變色（iPhone 點完會停在懸停，關著的會看起來像開著），只在 `@media (hover: hover)` 加底線。
+- 數值頁職業卡片的兼職區塊（`sheet-basic.css` 的 `.multiclass-*`）：每一組與最下一列都用和「職業｜等級」同一組欄寬（`minmax(0, 1fr) max(7.5rem, 35%)`），欄線對齊；組和組之間的分隔線同子職列（經典淡藍灰、暖紙 `--border`），不另加卡片或底色。下拉字重 800 同起始職業。「兼職 ›」「等級 ›」是一般灰色欄位標籤；「移除」是 `--text-muted`、600、沒有框的文字按鈕，在「兼職 ›」那一行左欄右端，懸停（有滑鼠時）與聚焦才加底線，不用 `--danger`（危險樣式只在確認視窗）。「＋新增兼職」虛線整格、左邊粗體字（外觀同選項庫的 `.option-library-add`，另寫一份不共用），停用時淡框灰字、不降透明度。總等級是自動算出的數字（`--auto-value`、800、置中），點了開計算浮層。說明與停用原因是 `--text-muted` 的 `--fs-sm` 灰字。360px 以下照職業卡片改成一欄。
+
 ### Toast
 
 - `--z-toast` 高於網站視窗與導覽層級，位置在畫面下方。一般擲骰結果 toast 顯示 3.6 秒。背景 inert 鎖定一律排除 `#app-toast`，導覽的 capture handler 也放行 toast。

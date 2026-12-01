@@ -398,7 +398,9 @@ function updateClassFeatureChoiceReminder() {
   // 職業缺項提醒等職業、等級、背景與種族都選好才顯示。
   // 多勾的技能與專精只列在這裡，不進匯出前檢查；要關掉用「隱藏警告」。
   const issues = isCharacterCoreSelectionComplete()
-    ? [...getClassFeatureChoiceIssues(), ...(window.ProficiencyCheck?.getExtraIssues?.() || [])]
+    ? [...getClassFeatureChoiceIssues(), ...(window.ProficiencyCheck?.getExtraIssues?.() || []),
+      // 兼職的屬性 13 先決條件（C2，multiclass-ui.js）：只提醒、不進匯出前檢查。
+      ...(window.MulticlassUI?.getPrerequisiteIssues?.() || [])]
     : [];
   const warningToggle = document.getElementById("character-choice-warning-toggle");
   if (warningToggle) warningToggle.hidden = characterChoiceWarningsHidden || issues.length === 0;
@@ -1427,7 +1429,8 @@ function renderCharacterFeaturePicker() {
       return `<button type="button" class="character-features-picker__option" data-picker-value="${value}" aria-pressed="false" aria-label="${escapeHtml(option.text)}" tabindex="-1">${icon}<span class="character-features-picker__label">${escapeHtml(getCharacterFeaturePickerLabel(field, option))}</span></button>`;
     };
     // 自創種族、自創背景（選單最後一組）放第二列，空間夠時寫全名、不夠時只寫第一個字（syncCharacterFeaturePickerUserLabels）；找不到的作品不列。
-    const options = Array.from(select.options).filter(option => option.value && !option.disabled);
+    // 職業下拉的停用選項是「已選為兼職」（C2）：圖示照列、停用（syncCharacterFeaturePicker）。
+    const options = Array.from(select.options).filter(option => option.value && (!option.disabled || field === "class"));
     const isUserRow = option => (field === "race" || field === "background") && option.parentElement?.tagName === "OPTGROUP";
     // 全名＋第一個字兩種寫法（量寬度後只顯示一種）；滑鼠提示與無障礙名稱一律是全名。
     const fullAndShort = (option, text) => button(option).replace(
@@ -1491,8 +1494,9 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
     group.title = select?.disabled ? select.title : "";
     buttons.forEach(button => {
       button.setAttribute("aria-pressed", String(button === current));
-      // 分享模式鎖定下拉選單時，快速選擇列一併停用。
-      button.disabled = !select || select.disabled;
+      // 分享模式鎖定下拉選單時，快速選擇列一併停用；已選為兼職的職業（下拉裡停用的選項）也停用，免得改出重複的職業（C2）。
+      const option = Array.from(select?.options || []).find(item => item.value === button.dataset.pickerValue);
+      button.disabled = !select || select.disabled || option?.disabled === true;
       button.tabIndex = button === focusTarget ? 0 : -1;
     });
   });
@@ -2303,7 +2307,8 @@ function syncClassContentVersion() {
     }
     if (!tabs) {
       tabs = createClassContentVersionSwitch();
-      title.appendChild(tabs);
+      // 「特性」頁籤的標題列有「兼職」開關時，兩個收在同一個容器（multiclass-ui.js 的 syncSwitch）。
+      (title.querySelector(":scope > .character-feature-title__actions") || title).appendChild(tabs);
     }
     tabs.querySelectorAll("[data-spell-version]").forEach(button => {
       const active = button.dataset.spellVersion === classContentVersion;
@@ -2320,6 +2325,8 @@ function syncClassContentVersion() {
     srd.hidden = classContentVersion !== "srd";
   });
   syncCharacterFeatureLevelNav();
+  // 兼職開關（C2）跟著標題列補上或拿掉。
+  window.MulticlassUI?.syncSwitch?.();
 }
 
 function setClassContentVersion(version) {

@@ -8220,6 +8220,192 @@ async function verifyMulticlassSaveFormat(browser, url) {
   } finally { await page.close(); }
 }
 
+// 兼職 C2：特性視窗的「兼職」開關與三個確認視窗、數值頁的兼職區塊（新增、移除、換職業、子職與地貌）、畫面先擋重複職業與超過 20 級、
+// 總等級（畫面用的加總含待選與找不到的職業）、屬性 13 的提醒，與三條存檔路、分享頁唯讀。
+async function verifyMulticlassSheetUi(browser, url) {
+  const page = await newUiPage(browser);
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  const dialog = name => page.locator(".app-dialog").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const dialogText = async name => (await dialog(name).locator(".app-dialog__body").textContent()).trim();
+  const state = () => page.evaluate(() => getCharacterMulticlassState());
+  const reminders = () => page.evaluate(() => Array.from(document.querySelectorAll("#class-feature-choice-reminder .class-feature-choice-link > span:first-child"), span => span.textContent));
+  const closeFeatures = () => page.evaluate(() => document.querySelector("#character-features-modal .app-dialog__close")?.click());
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.MulticlassUI && window.AppDialog && window.SpellManagement);
+    await page.evaluate(() => applyStateObject({ class: "druid", level: "5", race: "human", background: "soldier",
+      str: "12", dex: "10", con: "14", int: "11", wis: "16", cha: "10" }));
+    // 沒開兼職：和以前一樣（沒有兼職區塊、標籤是「職業」）。
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("multiclass-footer").hidden, document.getElementById("multiclass-entries").hidden,
+      document.querySelector("[data-class-field-label]").textContent, document.querySelectorAll(".multiclass-entry").length]), [true, true, "職業", 0], "off: the class card is unchanged");
+
+    // 開關在「特性」頁籤標題列，「網站版｜SRD 版」的左邊；「職業」頁籤沒有。
+    await page.evaluate(() => openCharacterFeatures("class"));
+    const toggle = page.locator("#class-abilities-panel .multiclass-switch");
+    assert.deepEqual(await toggle.evaluate(button => [button.textContent, button.getAttribute("role"), button.getAttribute("aria-checked"),
+      button.nextElementSibling?.classList.contains("class-version-switch"), document.querySelectorAll(".multiclass-switch").length]),
+    ["兼職", "switch", "false", true, 1], "the switch sits before the version tabs on the features tab only");
+    await toggle.click();
+    assert.equal(await dialogText("啟用兼職？"), "啟用後，數值頁的職業區塊會多出「＋新增兼職」，可以加入其他職業。還沒加入其他職業前，隨時可以關閉。");
+    await dialog("啟用兼職？").getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal(await page.evaluate(() => isCharacterMulticlassEnabled()), false, "cancel keeps multiclass off");
+    await toggle.click();
+    await dialog("啟用兼職？").getByRole("button", { name: "啟用", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.querySelector("#class-abilities-panel .multiclass-switch").getAttribute("aria-checked"),
+      document.getElementById("multiclass-footer").hidden, document.querySelector("[data-class-field-label]").textContent, document.getElementById("character-total-level").value]),
+    [true, "true", false, "起始職業", "5"], "enable: the class card shows the starting class label, add button and total level");
+    // 只有起始職業時可以關。
+    await toggle.click();
+    assert.equal(await dialogText("關閉兼職？"), "關閉後，數值頁的職業區塊會回到只有一個職業的樣子，角色的資料不會改變。");
+    await dialog("關閉兼職？").getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.getElementById("multiclass-footer").hidden, Object.hasOwn(collectStateObject(), "__multiclass")]),
+      [false, true, false], "close: back to a single class with no new save fields");
+    await toggle.click();
+    await dialog("啟用兼職？").getByRole("button", { name: "啟用", exact: true }).click();
+    await closeFeatures();
+
+    // 新增：職業待選、等級 1，焦點移到新那一組的職業下拉，讀屏念提示。
+    await page.locator("#multiclass-add-btn").click();
+    assert.deepEqual(await page.evaluate(() => [document.activeElement?.id, document.getElementById("multiclass-class-0").value, document.getElementById("multiclass-level-0").value,
+      document.getElementById("multiclass-class-0").getAttribute("aria-label"), document.getElementById("multiclass-class-0").dataset.stateTransient]),
+    ["multiclass-class-0", "", "1", "第 1 個兼職的職業", "true"], "add: a pending class at level 1 gets focus");
+    await page.waitForFunction(() => document.getElementById("multiclass-status").textContent === "已新增兼職，請選擇職業。");
+    // 有待選的兼職時關不掉。
+    await page.evaluate(() => openCharacterFeatures("class"));
+    await toggle.click();
+    assert.equal(await dialogText("無法關閉兼職"), "這個角色還有一個職業待選的兼職。請先在數值頁的職業區塊移除它，再關閉兼職。");
+    await dialog("無法關閉兼職").getByRole("button", { name: "確定", exact: true }).click();
+    assert.equal(await page.evaluate(() => isCharacterMulticlassEnabled()), true);
+    await closeFeatures();
+
+    // 畫面先擋：起始職業在兼職的下拉裡停用；選了戰士後，起始職業下拉與特性視窗「職業」頁籤的戰士圖示停用。
+    assert.deepEqual(await page.evaluate(() => Array.from(document.getElementById("multiclass-class-0").options).filter(option => option.disabled).map(option => option.label)),
+      ["德魯伊（起始職業）"], "the starting class is blocked in the multiclass dropdown");
+    await page.selectOption("#multiclass-class-0", "fighter");
+    await page.selectOption("#multiclass-level-0", "3");
+    await page.evaluate(() => openCharacterFeatures("creation"));
+    assert.deepEqual(await page.evaluate(() => [Array.from(document.getElementById("class").options).filter(option => option.disabled).map(option => [option.label, option.text]),
+      document.querySelector('#character-features-picker [data-feature-picker="class"] [data-picker-value="fighter"]').disabled,
+      document.querySelector('#character-features-picker [data-feature-picker="class"] [data-picker-value="wizard"]').disabled]),
+    [[["戰士（已選為兼職）", "戰士"]], true, false], "a class used as a multiclass is blocked for the starting class and in the class picker");
+    await closeFeatures();
+    assert.deepEqual(await state(), { enabled: true, classes: [{ classId: "fighter", level: 3 }] });
+    // 20 級上限：每個等級下拉超過「20－其他職業」的數字停用；剛好 20 時不能再新增。
+    await page.locator("#multiclass-add-btn").click();
+    await page.selectOption("#multiclass-class-1", "wizard");
+    const blocked = await page.evaluate(() => [Array.from(document.getElementById("multiclass-level-1").options).filter(option => option.disabled).map(option => option.value).join(","),
+      Array.from(document.getElementById("multiclass-class-1").options).filter(option => option.disabled).map(option => option.label)]);
+    assert.deepEqual(blocked, ["13,14,15,16,17,18,19,20", ["德魯伊（起始職業）", "戰士（已選為兼職）"]], "levels over 20 in total and used classes are blocked");
+    await page.selectOption("#multiclass-level-1", "12");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("character-total-level").value, document.getElementById("multiclass-add-btn").disabled,
+      document.getElementById("multiclass-add-note").textContent, document.getElementById("multiclass-add-note").hidden,
+      Array.from(document.getElementById("level").options).filter(option => option.disabled).map(option => option.value).join(","), getCharacterTotalLevel()]),
+    ["20", true, "總等級已達 20 級，無法再新增兼職。", false, "6,7,8,9,10,11,12,13,14,15,16,17,18,19,20", 20], "at 20 the add button is disabled with a note");
+    // 總等級的計算浮層。
+    await page.locator("#character-total-level").click();
+    assert.equal(await page.locator("#calculation-popup").evaluate(popup => [popup.style.display, popup.textContent.replace(/\s+/gu, "")].join("|")),
+      "block|總等級計算德魯伊5級戰士3級法師12級總等級20級", "the total level opens its calculation");
+    await page.mouse.click(5, 5);
+
+    // 屬性 13 的提醒：放進提醒清單（不擋），起始職業不符時也提醒。
+    assert.deepEqual((await reminders()).filter(text => text.includes("13 以上")),
+      ["兼職戰士需要力量或敏捷達 13 以上（目前力量 12、敏捷 10）。", "兼職法師需要智力達 13 以上（目前 11）。"], "the 13 prerequisite is a reminder for each multiclass");
+    await page.fill("#wis", "11");
+    await page.locator("#wis").dispatchEvent("change");
+    assert.equal((await reminders()).filter(text => text.includes("13 以上"))[0], "兼職時，起始職業德魯伊也需要感知達 13 以上（目前 11）。", "the starting class is checked too");
+    await page.evaluate(() => { for (const [id, value] of [["wis", "16"], ["str", "13"], ["int", "13"]]) { const field = document.getElementById(id); field.value = value; field.dispatchEvent(new Event("change", { bubbles: true })); } });
+    assert.deepEqual((await reminders()).filter(text => text.includes("13 以上")), [], "met prerequisites leave no reminder");
+
+    // 三條存檔路：只有 __multiclass，鏡像用的控制項不進存檔。
+    const saves = await page.evaluate(() => {
+      saveAllFields();
+      const leaked = data => Object.keys(data).filter(key => /^multiclass-|^character-total-level$/u.test(key));
+      const autosave = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      const exported = JSON.parse(collectJsonExportText().text);
+      const share = collectShareState();
+      return { leaked: [leaked(autosave), leaked(exported), leaked(share)], classes: [autosave.__multiclass, exported.__multiclass, share.__multiclass] };
+    });
+    const expected = { enabled: true, classes: [{ classId: "fighter", level: 3 }, { classId: "wizard", level: 12 }] };
+    assert.deepEqual(saves, { leaked: [[], [], []], classes: [expected, expected, expected] }, "autosave, JSON and share carry __multiclass only");
+
+    // 移除：會丟的東西寫出名稱；確認後清掉那個職業的生命骰用量。
+    await page.evaluate(() => setCharacterHitDiceUsed("fighter", 1));
+    await page.locator('.multiclass-entry[data-multiclass-index="0"] .multiclass-remove').click();
+    assert.equal(await dialogText("移除兼職戰士？"), "戰士 3 級會從角色移除，它的子職勇士與生命骰的使用紀錄也會一起清除。移除後總等級變成 17 級。");
+    await dialog("移除兼職戰士？").getByRole("button", { name: "取消", exact: true }).click();
+    assert.equal((await state()).classes.length, 2, "cancel keeps the class");
+    await page.locator('.multiclass-entry[data-multiclass-index="0"] .multiclass-remove').click();
+    await dialog("移除兼職戰士？").getByRole("button", { name: "移除", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [getCharacterMulticlassState().classes, collectCharacterMulticlassState().__hitDiceUsed, document.activeElement?.id]),
+      [[{ classId: "wizard", level: 12 }], {}, "multiclass-add-btn"], "remove drops the class and its hit dice use");
+    await page.waitForFunction(() => document.getElementById("multiclass-status").textContent === "已移除兼職戰士。");
+
+    // 兼職德魯伊的地貌存在那一筆的 options；換職業時確認，取消就退回。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", race: "human", background: "soldier", wis: "14", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3 }] } }));
+    await page.selectOption("#multiclass-druid-land-0", "arid");
+    assert.deepEqual(await state(), { enabled: true, classes: [{ classId: "druid", level: 3, options: { values: { "druid-land": "arid" }, lists: {} } }] }, "the land is stored on that class");
+    assert.equal(await page.evaluate(() => document.getElementById("druid-land").value), "", "the starting class's land field is untouched");
+    await page.selectOption("#multiclass-class-0", "cleric");
+    assert.equal(await dialogText("把兼職德魯伊改成牧師？"), "德魯伊的特性視窗中的選擇會一起清除，等級維持 3 級。");
+    await dialog("把兼職德魯伊改成牧師？").getByRole("button", { name: "取消", exact: true }).click();
+    assert.deepEqual([await page.inputValue("#multiclass-class-0"), (await state()).classes[0].classId], ["druid", "druid"], "cancel puts the class back");
+    await page.selectOption("#multiclass-class-0", "cleric");
+    await dialog("把兼職德魯伊改成牧師？").getByRole("button", { name: "改成牧師", exact: true }).click();
+    assert.deepEqual(await state(), { enabled: true, classes: [{ classId: "cleric", level: 3 }] }, "changing the class clears its subclass and options, keeps the level");
+    // 沒有可丟的資料時直接換；待選直接移除。
+    await page.selectOption("#multiclass-class-0", "wizard");
+    assert.equal((await state()).classes[0].classId, "wizard", "a class change without data loss needs no confirmation");
+    await page.locator("#multiclass-add-btn").click();
+    await page.locator('.multiclass-entry[data-multiclass-index="1"] .multiclass-remove').click();
+    assert.equal((await state()).classes.length, 1, "a pending class is removed without confirmation");
+
+    // 找不到的職業：保留、說明，畫面的總等級連它一起算（規則只算認得的）。
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "artificer", level: 2 }, { classId: "", level: 1 }] } }));
+    assert.deepEqual(await page.evaluate(() => {
+      const select = document.getElementById("multiclass-class-0");
+      return [select.value, select.selectedOptions[0].text, select.selectedOptions[0].disabled, document.querySelector('.multiclass-entry[data-multiclass-index="0"] .multiclass-entry__note')?.textContent,
+        document.getElementById("character-total-level").value, getCharacterTotalLevel(), MulticlassUI.getTotalLevelTip().rows.map(row => row.label)];
+    }), ["artificer", "找不到的職業", true, "這個裝置找不到這個職業的資料。選擇會保留，但在有這個職業的資料之前，角色卡不會計算這個職業。", "8", 5,
+      ["戰士", "找不到的職業（算進 20 級上限）", "待選的兼職（算進 20 級上限）"]], "a missing class is kept, explained and counted toward the 20-level cap");
+    await page.locator('.multiclass-entry[data-multiclass-index="0"] .multiclass-remove').click();
+    assert.equal(await dialogText("移除這個兼職？"), "這個兼職（2 級）會從角色移除。移除後總等級變成 6 級。");
+    await dialog("移除這個兼職？").getByRole("button", { name: "取消", exact: true }).click();
+    await page.evaluate(() => openCharacterFeatures("class"));
+    await toggle.click();
+    assert.equal(await dialogText("無法關閉兼職"), "這個角色還有其他職業：找不到的職業 2 級、1 個職業待選的兼職。請先在數值頁的職業區塊移除這些兼職，再關閉兼職。");
+    await dialog("無法關閉兼職").getByRole("button", { name: "確定", exact: true }).click();
+    await closeFeatures();
+    // 起始職業改回待選：總等級「—」，不能新增。
+    await page.selectOption("#class", "");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("character-total-level").value, document.getElementById("multiclass-add-btn").disabled,
+      document.getElementById("multiclass-add-note").textContent]), ["—", true, "請先選擇起始職業。"], "without a starting class the total is a dash");
+
+    // 分享頁：區塊唯讀（身分下拉用 disabled、不是 inert），沒有開關、移除與新增。
+    const hash = await page.evaluate(() => {
+      applyStateObject({ class: "druid", level: "5", __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 3 }] } });
+      return encodeStateToHash(collectShareState());
+    });
+    const shared = await newUiPage(browser);
+    shared.on("pageerror", error => pageErrors.push(`share: ${error.message}`));
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
+      await shared.goto(sharedUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "druid" && document.getElementById("multiclass-class-0"));
+      await shared.evaluate(() => openCharacterFeatures("class"));
+      await shared.waitForTimeout(100);
+      assert.deepEqual(await shared.evaluate(() => {
+        const selects = Array.from(document.querySelectorAll(".multiclass-entry select"));
+        return [selects.map(select => [select.disabled, select.inert]), document.querySelectorAll(".multiclass-remove, .multiclass-switch").length,
+          document.getElementById("multiclass-add-btn").hidden, document.getElementById("multiclass-add-note").hidden, document.getElementById("character-total-level").value,
+          document.querySelector("[data-class-field-label]").textContent];
+      }), [[[true, false], [true, false], [true, false]], 0, true, true, "8", "起始職業"], "the share page shows the classes read-only");
+    } finally { await shared.close(); }
+    assert.deepEqual(pageErrors, [], "no page errors in the multiclass UI");
+    console.log("Multiclass sheet UI: switch and its three dialogs, add/remove/change with confirmations, blocked duplicates and levels over 20, total level, 13 reminders, save paths and the read-only share page.");
+  } finally { await page.close(); }
+}
+
 async function verifyCharacterDataSafety(browser, url) {
   const page = await newUiPage(browser);
   const sourceTag = '<img src="data:image/png,invalid" onerror="window.__unsafeCharacterScript=true">';
@@ -15739,7 +15925,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

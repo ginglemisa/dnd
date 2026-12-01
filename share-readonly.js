@@ -110,7 +110,8 @@
     const restOptionIds = getRestChangeOptionIds();
     document.querySelectorAll(LOCK_SCOPE).forEach(scope => {
       scope.querySelectorAll(CONTROLS).forEach(control => {
-        if (IDENTITY_SELECTS.has(control.id) || isEditable(control, restOptionIds)) return;
+        // 兼職的職業、等級、子職下拉（multiclass-ui.js，data-share-identity）同身分下拉：自己用 disabled 鎖，不用 inert。
+        if (IDENTITY_SELECTS.has(control.id) || control.dataset.shareIdentity === "true" || isEditable(control, restOptionIds)) return;
         lockControl(control);
       });
     });
