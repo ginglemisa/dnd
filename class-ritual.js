@@ -1,15 +1,15 @@
 /**
  * 「選這個職業」的確認視窗與職業名稱的文字動畫（兼職 C3；傳統 script，defer）。
  *
- * 角色還沒有職業時，角色能力視窗「職業」頁籤的「選這個職業」打開這個視窗；按「確定」才由呼叫端設定職業。
+ * 角色還沒有職業時，角色能力視窗「職業」頁籤的「選這個職業」打開這個視窗；按「成為〇〇」才由呼叫端設定職業。
  * 動畫只在這裡出現：瀏覽器不支援容器查詢單位（舊 iPhone，功能偵測）或開了「減少動態效果」時不播，視窗與文字相同。
  * 名稱登場後落定；聖騎士兩側的字在視窗開著時持續流動（循環播放）。點一下舞台直接跳到落定；按鈕一開始就能按。
- * 目前只有聖騎士有效果（使用者 12-02 先看效果的版本），其他職業是同一個視窗、沒有舞台。
+ * 目前有效果的是聖騎士、野蠻人（使用者 12-02 一個一個看效果），其他職業是同一個視窗、沒有舞台。
  *
  * 引擎（ENGINE 段）不依賴網站其他檔案，`.mockup/multiclass-c3/paladin-demo.html` 的展示頁複製同一段。
  *
  * 文字動畫改寫自 claude-animated-text（https://github.com/pound0423/claude-animated-text）的
- * 「15 Depth columns」與小工具（clamp、lerp、seg、緩動、直書跑馬燈 mq），原授權如下：
+ * 「15 Depth columns」「01 Burst」與小工具（clamp、lerp、seg、緩動、直書跑馬燈 mq），原授權如下：
  *
  * MIT License
  *
@@ -41,7 +41,12 @@
   const lerp = (a, b, p) => a + (b - a) * p;
   const seg = (t, a, b) => clamp((t - a) / (b - a));
   const ease = Object.freeze({
-    out: p => 1 - Math.pow(1 - p, 3)
+    out: p => 1 - Math.pow(1 - p, 3),
+    // 稍微衝過頭再回來（展示頁的 back）。
+    back: p => {
+      const c = 2.2;
+      return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2);
+    }
   });
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -114,7 +119,37 @@
     };
   }
 
-  const EFFECTS = Object.freeze({ paladin: paladinEffect });
+  // 野蠻人：01 Burst（爆出）。名稱從中心彈出放大（稍微衝過頭再回來），同時四周炸開 14 條放射線，線往外飛、縮短、消失；
+  // 約 0.6 秒落定，名稱留著（只播一次：展示頁循環時的淡出、換下一個詞都拿掉）。
+  const BURST_RAYS = 14;
+
+  function barbarianEffect(root) {
+    const box = el("div", "class-ritual-burst");
+    const rays = el("div", "class-ritual-burst__rays");
+    const word = el("div", "class-ritual-burst__word", "野蠻人");
+    const lines = Array.from({ length: BURST_RAYS }, () => rays.appendChild(el("i")));
+    box.append(rays, word);
+    root.appendChild(box);
+    return {
+      settleAt: 0.6,
+      loop: false,
+      frame(t) {
+        word.style.transform = `scale(${ease.back(seg(t, 0, 0.42)).toFixed(4)})`;
+        const q = seg(t, 0.02, 0.55);
+        const distance = lerp(18, 64, ease.out(q));
+        lines.forEach((line, index) => {
+          line.style.transform = `rotate(${(index * 360 / BURST_RAYS).toFixed(2)}deg) translateY(${(-distance).toFixed(2)}cqmin) scaleY(${((1 - q) * (index % 2 ? 1 : 0.55)).toFixed(4)})`;
+          line.style.opacity = q > 0 && q < 1 ? "1" : "0";
+        });
+      },
+      done() {
+        word.style.willChange = "auto";
+        rays.remove();
+      }
+    };
+  }
+
+  const EFFECTS = Object.freeze({ barbarian: barbarianEffect, paladin: paladinEffect });
 
   function canAnimate(classId) {
     if (!EFFECTS[classId]) return false;
@@ -226,12 +261,12 @@
       opening?.classList.add("is-pending");
     }
     if (opening) content.appendChild(opening);
-    content.appendChild(el("p", "class-ritual__note", `按下「確定」，${className}就會成為這個角色的職業，職業能力會列在「特性」頁籤。`));
+    content.appendChild(el("p", "class-ritual__note", `角色職業會設為${className}，職業能力可以在「特性」頁籤查看與選擇。`));
     return { element: content, stage, animated };
   }
   // ===== ENGINE END =====
 
-  // 網站用：AppDialog 的確認視窗。回傳 Promise<boolean>（按「確定」為 true）。
+  // 網站用：AppDialog 的確認視窗（按鈕「取消」「成為〇〇」，使用者 12-02 定案）。回傳 Promise<boolean>（按「成為〇〇」為 true）。
   function open({ classId, className, trigger } = {}) {
     if (!classId || !className || !globalScope.AppDialog) return Promise.resolve(false);
     const { element, stage, animated } = buildContent(classId, className);
@@ -241,7 +276,7 @@
       content: element,
       trigger,
       cancelLabel: "取消",
-      confirmLabel: "確定",
+      confirmLabel: `成為${className}`,
       onClose: () => stage?.stop()
     });
     if (animated) {
@@ -251,5 +286,5 @@
     return result;
   }
 
-  globalScope.ClassRitual = Object.freeze({ open, canAnimate, OPENING_LINES });
+  globalScope.ClassRitual = Object.freeze({ open, canAnimate, OPENING_LINES, animatedClasses: Object.keys(EFFECTS) });
 })(window);
