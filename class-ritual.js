@@ -3,7 +3,7 @@
  *
  * 角色還沒有職業時，角色能力視窗「職業」頁籤的「選這個職業」打開這個視窗；按「確定」才由呼叫端設定職業。
  * 動畫只在這裡出現：瀏覽器不支援容器查詢單位（舊 iPhone，功能偵測）或開了「減少動態效果」時不播，視窗與文字相同。
- * 動畫只播一次、停在落定的畫面；點一下舞台直接跳到落定；按鈕一開始就能按。
+ * 名稱登場後落定；聖騎士兩側的字在視窗開著時持續流動（循環播放）。點一下舞台直接跳到落定；按鈕一開始就能按。
  * 目前只有聖騎士有效果（使用者 12-02 先看效果的版本），其他職業是同一個視窗、沒有舞台。
  *
  * 引擎（ENGINE 段）不依賴網站其他檔案，`.mockup/multiclass-c3/paladin-demo.html` 的展示頁複製同一段。
@@ -41,11 +41,8 @@
   const lerp = (a, b, p) => a + (b - a) * p;
   const seg = (t, a, b) => clamp((t - a) / (b - a));
   const ease = Object.freeze({
-    out: p => 1 - Math.pow(1 - p, 3),
-    io: p => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
+    out: p => 1 - Math.pow(1 - p, 3)
   });
-  // ease.io 從 0 到 p 的面積（封閉式）：減速時的位置要用速度的積分算，不能用「速度 × 時間」，否則會倒退跳動。
-  const easeIoArea = p => p < 0.5 ? p * p * p * p : (p - 0.5) + Math.pow(2 - 2 * p, 4) / 16;
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -72,19 +69,18 @@
     };
   }
 
-  // 聖騎士：15 Depth columns（遠近直書）。中間「懲惡揚善」從上方滑下；左右各 3 欄美德字眼（出自聖騎士內容檔）上下流動、
-  // 方向交錯、越外面越小越淡，1.4 秒起減速、2.4 秒停下。舞台太矮（最外欄的字小於 10px）時拿掉最外那兩欄。
+  // 聖騎士：15 Depth columns（遠近直書）。中間「懲惡揚善」從上方滑下、0.9 秒定位後不動；左右各 3 欄美德字眼（出自聖騎士內容檔）
+  // 上下流動、方向交錯、越外面越小越淡越慢，視窗開著就一直流（使用者 12-02：循環播放）。舞台太矮（最外欄的字小於 10px）時拿掉最外那兩欄。
+  // speed 是每秒流過幾個字。
   const PALADIN_COLUMNS = Object.freeze([
-    { word: "正義　", depth: "far", speed: 1.6, dir: 1, phase: 0.3, outer: true },
-    { word: "誠信　", depth: "side", speed: 2.2, dir: -1, phase: 1.1 },
-    { word: "榮譽　", depth: "near", speed: 2.8, dir: 1, phase: 0.6 },
+    { word: "正義　", depth: "far", speed: 1.0, dir: 1, phase: 0.3, outer: true },
+    { word: "誠信　", depth: "side", speed: 1.4, dir: -1, phase: 1.1 },
+    { word: "榮譽　", depth: "near", speed: 1.8, dir: 1, phase: 0.6 },
     null,
-    { word: "扶弱　", depth: "near", speed: 2.6, dir: -1, phase: 1.7 },
-    { word: "秩序　", depth: "side", speed: 2.0, dir: 1, phase: 0.2 },
-    { word: "奉獻　", depth: "far", speed: 1.5, dir: -1, phase: 0.9, outer: true }
+    { word: "扶弱　", depth: "near", speed: 1.7, dir: -1, phase: 1.7 },
+    { word: "秩序　", depth: "side", speed: 1.3, dir: 1, phase: 0.2 },
+    { word: "奉獻　", depth: "far", speed: 0.9, dir: -1, phase: 0.9, outer: true }
   ]);
-  const PALADIN_SLOW_FROM = 1.4;
-  const PALADIN_SLOW_FOR = 1;
 
   function paladinEffect(root) {
     const row = el("div", "class-ritual-depth");
@@ -101,20 +97,15 @@
       if (column.outer && narrow) return;
       columns.push({ ...column, marquee: verticalMarquee(row, column.word, 16, `class-ritual-mq--${column.depth}`) });
     });
-    // 流過的距離（字）：等速到 1.4 秒，之後 1 秒內照 ease.io 減速到 0。
-    const travelled = t => {
-      const steady = Math.min(t, PALADIN_SLOW_FROM);
-      const p = seg(t, PALADIN_SLOW_FROM, PALADIN_SLOW_FROM + PALADIN_SLOW_FOR);
-      return steady + (p - easeIoArea(p)) * PALADIN_SLOW_FOR;
-    };
     return {
-      duration: PALADIN_SLOW_FROM + PALADIN_SLOW_FOR,
+      settleAt: 0.9,
+      loop: true,
       frame(t) {
         const p = ease.out(seg(t, 0, 0.9));
         middle.style.transform = `translate3d(0, ${lerp(-115, 0, p).toFixed(2)}%, 0)`;
         middle.style.opacity = String(seg(t, 0, 0.3));
-        const distance = travelled(t);
-        columns.forEach(column => column.marquee.set(column.phase * 4 + column.dir * column.speed * distance));
+        if (p >= 1) middle.style.willChange = "auto";
+        columns.forEach(column => column.marquee.set(column.phase * 4 + column.dir * column.speed * t));
       },
       done() {
         middle.style.willChange = "auto";
@@ -133,8 +124,9 @@
     return !(typeof globalScope.matchMedia === "function" && globalScope.matchMedia("(prefers-reduced-motion: reduce)").matches);
   }
 
-  // 舞台：建好元素，start() 開始播（元素要已經在頁面上，量得到高度）；skip() 直接落定；stop() 停下不畫。
-  // onSettle 在落定時呼叫一次（自然播完或跳過）。舞台的 data-ritual-state 是 playing／settled。
+  // 舞台：建好元素，start() 開始播（元素要已經在頁面上，量得到高度）；skip() 直接落定；stop() 停下不畫（關視窗時）。
+  // 效果的 settleAt 是名稱落定的秒數；loop 的效果落定後繼續播（例如聖騎士兩側一直流），不是 loop 的落定就停。
+  // onSettle 在落定時呼叫一次（自然播到或跳過）。舞台的 data-ritual-state 是 playing（還沒落定）／settled（落定，loop 的仍在動）。
   function createStage(classId, { onSettle } = {}) {
     const stage = el("div", "class-ritual-stage");
     stage.setAttribute("aria-hidden", "true");
@@ -145,45 +137,62 @@
     let frameId = 0;
     let startedAt = 0;
     let settled = false;
-    const settle = () => {
-      if (settled) return;
-      settled = true;
+    let stopped = false;
+    const cancel = () => {
       if (frameId) globalScope.cancelAnimationFrame(frameId);
       frameId = 0;
-      if (effect) {
-        effect.frame(effect.duration);
-        effect.done();
-      }
+    };
+    const markSettled = () => {
+      if (settled) return;
+      settled = true;
       stage.dataset.ritualState = "settled";
       onSettle?.();
     };
     const tick = now => {
       frameId = 0;
-      if (settled) return;
+      if (stopped) return;
       const t = (now - startedAt) / 1000;
-      if (t >= effect.duration) {
-        settle();
+      if (t >= effect.settleAt && !effect.loop) {
+        effect.frame(effect.settleAt);
+        effect.done();
+        stopped = true;
+        markSettled();
         return;
       }
       effect.frame(t);
+      if (t >= effect.settleAt) markSettled();
       frameId = globalScope.requestAnimationFrame(tick);
     };
-    stage.addEventListener("pointerdown", settle);
+    // 跳過：直接到落定的時間點（loop 的從那裡接著播）。
+    const skip = () => {
+      if (!effect || stopped || settled) return;
+      startedAt = Math.min(startedAt, globalScope.performance.now() - effect.settleAt * 1000);
+      if (!effect.loop) {
+        cancel();
+        effect.frame(effect.settleAt);
+        effect.done();
+        stopped = true;
+      } else {
+        effect.frame(effect.settleAt);
+      }
+      markSettled();
+    };
+    stage.addEventListener("pointerdown", skip);
     return {
       element: stage,
       start() {
-        if (effect || settled) return;
+        if (effect || stopped) return;
         effect = EFFECTS[classId](root);
         effect.frame(0);
         stage.dataset.ritualState = "playing";
         startedAt = globalScope.performance.now();
         frameId = globalScope.requestAnimationFrame(tick);
       },
-      skip: settle,
+      skip,
       stop() {
-        settled = true;
-        if (frameId) globalScope.cancelAnimationFrame(frameId);
-        frameId = 0;
+        stopped = true;
+        cancel();
+        effect?.done();
       }
     };
   }
