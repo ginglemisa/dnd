@@ -4746,7 +4746,7 @@ async function verifyCustomSpellUi(browser, url) {
   } catch {} });
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  // 自創法術（第 2 步）：作品在自訂內容庫，唯一入口是選單「自訂內容」總覽；和內建法術一樣準備後才出現在跑團。
+  // 自創法術（第 2 步）：作品在自訂內容庫，唯一入口是選單「自創房規資料庫」總覽；和內建法術一樣準備後才出現在跑團。
   const wizard = { class: "wizard", level: "5", race: "human", background: "sage", "spellcasting-ability": "int", int: "16",
     __spellManagement: { version: 2, manual: false, entries: [] } };
   try {

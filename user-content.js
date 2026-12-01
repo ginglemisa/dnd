@@ -8,7 +8,7 @@
  *   目前每一種都有實作（背景是第 8 步），頂層不認得的種類原樣保存、不使用；
  *   頂層不認得的種類（之後的版本新增的）也原樣保存。舊版本先經 LIBRARY_MIGRATIONS 轉換再驗證。
  *   version 比程式認得的新、或驗證不過時「讀不懂就不寫」：不寫入、不重掛，各編輯視窗停用，提示重新整理頁面。
- * - 選單「系統」區的「自訂內容」總覽（openLibraryOverview）是所有自訂內容的唯一入口：各類的新增、編輯，以及「從 JSON 檔加入」。
+ * - 選單「角色資料」區的「自創房規資料庫」總覽（openLibraryOverview）是所有自訂內容的唯一入口：各類的新增、編輯，以及「從 JSON 檔加入」。
  * - 寫入一律「先重讀、只改要改的、再寫回」（writeLibrary），不拿記憶體裡的舊內容整份覆蓋；其他分頁改了內容庫時（storage 事件，
  *   只在一般模式監聽）經 dndStorage 重讀、驗證後重掛。分享頁的 dndStorage 對內容庫只讀寫頁面記憶體，分享模式鎖定後不能寫。
  * - 自創法術（spells，沿用已上線的 ID 前綴 custom-spell-）經 SpellCatalog.setUserSpells() 掛進法術目錄，和內建法術走同一條選擇路；
@@ -175,7 +175,7 @@
   // 分享模式鎖定後（ShareReadonly.activate），內容庫的寫入 API 一律拒絕。
   let writesLocked = false;
   let watchingStorage = false;
-  // 目前開著的編輯視窗與「自訂內容」總覽（其他分頁改了內容庫、或內容庫變成讀不懂時通知它們）。
+  // 目前開著的編輯視窗與「自創房規資料庫」總覽（其他分頁改了內容庫、或內容庫變成讀不懂時通知它們）。
   let activeEditor = null;
   let activeOverview = null;
   // 目前掛在 featRules／featText 上的自訂專長 ID（拿下時用）。
@@ -4910,7 +4910,7 @@
         const groups = armorPickGroups();
         row.extra.armorItems = itemPicker(`${prefix}-grant-armor-items-${index}`, "＋ 加入護甲", groups, armorItems0, "（還沒有特殊護甲）", "加入指定護甲");
         const line = compactLine("指定護甲", ...row.extra.armorItems.nodes);
-        if (!groups.length) line.body.append(element("span", "user-content-choice-text user-content-pick-note", "內建沒有特殊護甲；在「自訂內容」做了特殊護甲之後，可以在這裡指定。"));
+        if (!groups.length) line.body.append(element("span", "user-content-choice-text user-content-pick-note", "內建沒有特殊護甲；在「自創房規資料庫」做了特殊護甲之後，可以在這裡指定。"));
         panel.append(line.line);
       }
       if (key === "unarmedStrike") {
@@ -7073,7 +7073,7 @@
     const note = document.createElement("section");
     note.className = `${classId}-feature class-feature-section user-subclass-missing-section`;
     note.dataset.featureLevel = String(entry.level);
-    note.appendChild(element("p", "user-subclass-missing", `${MISSING_SUBCLASS_TEXT}要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。`));
+    note.appendChild(element("p", "user-subclass-missing", `${MISSING_SUBCLASS_TEXT}要找回來：用「自創房規資料庫」的「從 JSON 檔加入」加入當初的備份檔。`));
     anchor.after(note);
   }
 
@@ -7124,7 +7124,7 @@
     return issues;
   }
 
-  // ── 自訂子職的編輯視窗（「自訂內容」總覽的子職組進來；入口只在總覽，21.6） ──
+  // ── 自訂子職的編輯視窗（「自創房規資料庫」總覽的子職組進來；入口只在總覽，21.6） ──
 
   // ID：user-sc- 加 8 碼小寫英數（同 createFeatId）；taken 是已用掉的 ID。
   function createSubclassId(taken = new Set((state.subclasses || []).map(subclass => subclass.id))) {
@@ -9128,7 +9128,7 @@
     container.querySelectorAll("section[data-user-feature]").forEach(section => globalScope.BestiaryViewer?.linkCreatureNames?.(section));
     const value = document.getElementById("race")?.value || "";
     if (!isUserRaceId(value) || raceById(value)) return;
-    container.replaceChildren(element("p", "user-subclass-missing user-race-missing", `${MISSING_RACE_TEXT}要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。`));
+    container.replaceChildren(element("p", "user-subclass-missing user-race-missing", `${MISSING_RACE_TEXT}要找回來：用「自創房規資料庫」的「從 JSON 檔加入」加入當初的備份檔。`));
   }
 
   /** 種族選單最後一組「自創種族」的選項（index.html 的 syncUserRaceOptions 讀）：[{ value, label, user: true }]；名稱在分享頁加「(自創)」。 */
@@ -9136,7 +9136,7 @@
     return (state.races || []).map(race => ({ value: race.id, label: globalScope.formatUserContentName?.(race.name) || race.name, user: true }));
   }
 
-  // ── 自訂種族的編輯視窗（「自訂內容」總覽的種族組進來；入口只在總覽，21.6）：variant user-race-editor ──
+  // ── 自訂種族的編輯視窗（「自創房規資料庫」總覽的種族組進來；入口只在總覽，21.6）：variant user-race-editor ──
 
   // ID：user-race- 加 8 碼小寫英數（同 createFeatId）；taken 是已用掉的 ID。
   function createRaceId(taken = new Set((state.races || []).map(race => race.id))) {
@@ -9881,7 +9881,7 @@
   }
 
   const MISSING_BACKGROUND_TEXT = "這個角色選的自訂背景不在這台裝置的自訂內容庫，已保留選擇；規則先當成沒有背景。";
-  const BACKGROUND_EDIT_HINT = "要修改這個背景：選單「系統」→「自訂內容」。";
+  const BACKGROUND_EDIT_HINT = "要修改這個背景：選單「角色資料」→「自創房規資料庫」。";
   const appendLines = (parent, text) => String(text).split("\n").forEach((line, index) => {
     if (index) parent.appendChild(document.createElement("br"));
     parent.appendChild(document.createTextNode(line));
@@ -9900,7 +9900,7 @@
     if (!container || typeof document === "undefined") return;
     const background = backgroundById(value);
     if (!background) {
-      container.replaceChildren(element("p", "user-subclass-missing user-background-missing", `${MISSING_BACKGROUND_TEXT}要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。`));
+      container.replaceChildren(element("p", "user-subclass-missing user-background-missing", `${MISSING_BACKGROUND_TEXT}要找回來：用「自創房規資料庫」的「從 JSON 檔加入」加入當初的備份檔。`));
       return;
     }
     const guide = element("div", "background-guide-block user-background-page");
@@ -9947,7 +9947,7 @@
     if (typeof document === "undefined") return [];
     const background = backgroundById(document.getElementById("background")?.value || "");
     if (!background || globalScope.getFeatRules?.(background.feat.id)) return [];
-    return [{ message: `自訂背景「${background.name}」的起源專長找不到，背景專長先不給；請在「自訂內容」改選起源專長。` }];
+    return [{ message: `自訂背景「${background.name}」的起源專長找不到，背景專長先不給；請在「自創房規資料庫」改選起源專長。` }];
   }
 
   // 內容庫裡把這個專長當起源專長的自訂背景（刪除專長、改類別時擋下）。
@@ -10028,7 +10028,7 @@
       .map(([id, rules]) => ({ value: id, label: globalScope.getFeatText?.(id)?.label || id, user: rules.source === "user" }));
   }
 
-  // 編輯（backgroundId 省略為新增）；回傳 "saved"、"deleted" 或 false（取消）。入口只在「自訂內容」總覽（21.6）。
+  // 編輯（backgroundId 省略為新增）；回傳 "saved"、"deleted" 或 false（取消）。入口只在「自創房規資料庫」總覽（21.6）。
   async function openBackgroundEditor(backgroundId = null, trigger = null) {
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = backgroundId ? (state.backgrounds || []).find(background => background.id === backgroundId) || null : null;
@@ -10781,7 +10781,7 @@
         : resolved.reason === "noDice" ? `目前會擲：沒有骰子（${skipped}）。` : DICE_MESSAGES.tooMany;
   }
 
-  // ── 自訂職業選項的編輯視窗（「自訂內容」總覽的職業選項組進來；入口只在總覽，21.6） ──
+  // ── 自訂職業選項的編輯視窗（「自創房規資料庫」總覽的職業選項組進來；入口只在總覽，21.6） ──
 
   function commitClassOption(option, { remove = false } = {}) {
     const result = writeLibrary(current => {
@@ -12022,7 +12022,7 @@
     invalidateGrants();
   }
 
-  // ── 選項庫：編輯視窗（「自訂內容」總覽的選項庫組進來；入口只在總覽，21.6） ──
+  // ── 選項庫：編輯視窗（「自創房規資料庫」總覽的選項庫組進來；入口只在總覽，21.6） ──
 
   // 角色能力視窗現有的頁籤與分頁名稱（簡稱不能重複）。
   const RESERVED_LIBRARY_TAB_NAMES = Object.freeze(["職業", "特性", "魔祈", "超魔", "背景", "種族", "子職"]);
@@ -15229,7 +15229,7 @@
     return result;
   }
 
-  // ── 自訂物品（items，規劃第 19 節 6a、第 22 節、21.32）：入口只在「自訂內容」總覽，取得在物品欄「自訂物品 → 從自訂內容選」 ──
+  // ── 自訂物品（items，規劃第 19 節 6a、第 22 節、21.32）：入口只在「自創房規資料庫」總覽，取得在物品欄「自訂物品 → 從資料庫選」 ──
   // 作品 ID user-item- 加 8 碼，內容庫最多 40 件。四種：
   // - wondrous（奇物）：use（worn 穿戴／held 手持／carried 攜帶）、weight?（每件磅數）；
   // - base（魔法武器・護甲）：base（內建武器、護甲或盾牌的品名，不收彈藥）、damageType?（只有武器：傷害類型 ID，骰子與屬性照基本款）；
@@ -15828,7 +15828,7 @@
 
   /**
    * 物品詳情（魔法商店的 renderDetail 交給這裡；物品欄視窗與分享頁共用）：說明（純文字，數值填空寫成說明）、
-   * 「效果：…」一行，以及「到「自訂內容」編輯 ›」（分享模式沒有）。玩家的文字一律 textContent。找不到作品時回傳 false。
+   * 「效果：…」一行，以及「到「自創房規資料庫」編輯 ›」（分享模式沒有）。玩家的文字一律 textContent。找不到作品時回傳 false。
    */
   function renderUserItemDetail(container, itemId) {
     const item = itemById(itemId);
@@ -15841,7 +15841,7 @@
       container.appendChild(line);
     }
     if (globalScope.SHARE_MODE !== true && libraryStatus === "ok" && !writesLocked) {
-      const link = element("button", "user-item-detail__edit", "到「自訂內容」編輯");
+      const link = element("button", "user-item-detail__edit", "到「自創房規資料庫」編輯");
       link.type = "button";
       link.appendChild(element("span", "user-item-detail__arrow", " ›"));
       link.addEventListener("click", async () => {
@@ -15873,7 +15873,7 @@
     if (usage.attuned) parts.push("同調中");
     return parts.join("・");
   }
-  // 總覽與「從自訂內容選」的第二行：「奇物・非常見・需同調」「魔法武器・長劍・非常見」。
+  // 總覽與「從資料庫選」的第二行：「奇物・非常見・需同調」「魔法武器・長劍・非常見」。
   function itemMetaText(item, { weight = false } = {}) {
     const parts = item.kind === "wondrous" ? [ITEM_KINDS.wondrous]
       : item.kind === "weapon" ? ["武器", `${NEW_WEAPON_CATEGORIES[item.weapon.category]}${NEW_WEAPON_KINDS[item.weapon.kind]}`]
@@ -15894,7 +15894,7 @@
     return parts.join("・");
   }
 
-  /** 物品欄「從自訂內容選」：[{ id, name, meta, request }]，request 是 Inventory.add() 的一筆（數量另給）。 */
+  /** 物品欄「從資料庫選」：[{ id, name, meta, request }]，request 是 Inventory.add() 的一筆（數量另給）。 */
   function getItemPickerEntries() {
     return (state.items || []).map(item => ({ id: item.id, name: item.name, meta: itemMetaText(item, { weight: true }),
       request: { ...(itemBaseItemId(item) ? { itemId: itemBaseItemId(item) } : {}), magic: { id: item.id } } }));
@@ -16880,7 +16880,7 @@
     return false;
   }
 
-  // ── 「自訂內容」總覽（選單「系統」區）：所有自訂內容的唯一入口 ──
+  // ── 「自創房規資料庫」總覽（選單「角色資料」區）：所有自訂內容的唯一入口 ──
 
   // 這一版能新增、編輯的種類（一律列出）；其他種類（還沒實作、不認得的）只在內容庫有資料時列出名稱，原樣保留。
   const EDITABLE_KINDS = IMPLEMENTED_KINDS;
@@ -17112,7 +17112,7 @@
       globalScope.setTimeout(() => document.removeEventListener("click", swallowRepeatClick, true), OVERVIEW_SETTLE_MS);
     }
     return globalScope.AppDialog.showContent({
-      title: "自訂內容（這台裝置）", variant: "user-library-overview", trigger, initialFocus: "content",
+      title: "自創房規資料庫（這台裝置）", variant: "user-library-overview", trigger, initialFocus: "content",
       // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
       allowNested: true, dismissOnBackdrop: false,
       onClose: () => { activeOverview = null; },
@@ -17208,7 +17208,7 @@
               if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", classesFull && items.length < KIND_LIMITS[kind]
                 ? `每個職業最多 ${SUBCLASS_LIMITS.perClass} 個自訂子職` : kindLimitNote(kind, items.length)));
               if (kind === "creatures") tools.appendChild(element("span", "user-content-note", `說明裡寫 {${items[0]?.name || "狼"}} 會變成可點開資料卡的名稱。`));
-              if (kind === "items") tools.appendChild(element("span", "user-content-note", "在物品欄點「自訂物品」，選「從自訂內容選」加入角色。"));
+              if (kind === "items") tools.appendChild(element("span", "user-content-note", "在物品欄點「自訂物品」，選「從資料庫選」加入角色。"));
               inner.appendChild(tools);
             }
             group.append(summary, inner);
@@ -17226,7 +17226,7 @@
     });
   }
 
-  /** 選單「系統」區的「自訂內容」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
+  /** 選單「角色資料」區的「自創房規資料庫」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
   async function openLibraryOverview(trigger = document.getElementById("utility-menu-toggle")) {
     if (overviewOpen || globalScope.SHARE_MODE === true) return;
     overviewOpen = true;
@@ -17382,7 +17382,7 @@
     watchStorage,
     lockWrites,
     getFeats: () => copyState(state.feats),
-    // 自訂物品（6a）：內容庫裡的整份、檢查、編輯視窗（openItemEditor：總覽與物品欄捷徑）、物品詳情、物品欄「從自訂內容選」、效果來源。
+    // 自訂物品（6a）：內容庫裡的整份、檢查、編輯視窗（openItemEditor：總覽與物品欄捷徑）、物品詳情、物品欄「從資料庫選」、效果來源。
     ITEM_LIMITS,
     getItems: () => copyState(state.items || []),
     getItemRecord: itemId => { const item = itemById(itemId); return item ? copyState(item) : null; },

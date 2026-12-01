@@ -173,20 +173,20 @@ async function verifyUtilityMenuLayout(page) {
         settings: [...document.querySelectorAll(".utility-menu__setting")].map(el => el.getBoundingClientRect().toJSON()),
         switches: [...document.querySelectorAll(".utility-menu__switch")].map(el => el.getBoundingClientRect().toJSON()),
         grids: [...menu.querySelectorAll(".utility-menu__grid")].map(grid => {
-          // 寬按鈕（「冒險者聯盟規則」）獨占一列，另外檢查；其他按鈕兩兩一列。
+          // 寬按鈕（「自創房規資料庫」「冒險者聯盟規則」）獨占一列，另外檢查（上面、下面各有幾顆一般按鈕）；其他按鈕兩兩一列。
           const isWide = el => el.classList.contains("utility-menu__button--wide");
           const gridBox = grid.getBoundingClientRect();
           const buttons = [...grid.children].filter(el => el.getClientRects().length && !isWide(el)).map(el => el.getBoundingClientRect());
           const wide = [...grid.children].filter(el => el.getClientRects().length && isWide(el)).map(el => {
             const box = el.getBoundingClientRect();
-            return { id: el.id, full: Math.abs(box.left - gridBox.left) < 1 && Math.abs(box.right - gridBox.right) < 1, above: buttons.every(button => button.top >= box.bottom - 1) };
+            return { id: el.id, full: Math.abs(box.left - gridBox.left) < 1 && Math.abs(box.right - gridBox.right) < 1,
+              above: buttons.filter(button => button.bottom <= box.top + 1).length, below: buttons.filter(button => button.top >= box.bottom - 1).length };
           });
           return { columns: new Set(buttons.map(button => Math.round(button.left))).size, ids: [...grid.children].map(el => el.id || el.className), wide,
             rows: buttons.reduce((rows, button, index) => (index % 2 ? rows : [...rows, Math.abs(button.top - (buttons[index + 1] || button).top) < 1]), []),
             overflow: [...grid.children].some(el => el.scrollWidth > el.clientWidth + 1) };
         }),
         clear: rect("#clear-storage-btn"),
-        library: rect("#user-library-btn"),
         systemTitle: rect("#utility-menu-system-title")
       };
     });
@@ -227,19 +227,20 @@ async function verifyUtilityMenuLayout(page) {
     assert.equal(layout.themeRow.right, layout.row.right);
     assert.equal(layout.segments[0].top, layout.segments[1].top, `theme segments share a row at ${width}`);
     assert(layout.segments[0].right <= layout.segments[1].left);
-    // 本機未啟用安裝入口：系統區是「自訂內容」與「清除紀錄」各橫跨一排（清除紀錄在下面）；其他區按鈕兩兩一列。
+    // 本機未啟用安裝入口：系統區只有「清除紀錄」，橫跨一排；其他區按鈕兩兩一列。
     assert.deepEqual(layout.grids.map(grid => grid.columns), [2, 2, 2, 1], `visible button columns at ${width}`);
     layout.grids.slice(0, 3).forEach(grid => assert(grid.rows.every(Boolean) && !grid.overflow, `button rows at ${width}: ${grid.ids}`));
-    assert.deepEqual(layout.grids[2].ids, ["al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "restart-onboarding-btn", "first-table-tour-btn"]);
-    // 「冒險者聯盟規則」獨占一整列放最上面，「怪物資料」在它原本的位置（規劃 21.26 第 6 項）。
-    assert.deepEqual(layout.grids[2].wide, [{ id: "al-rules-btn", full: true, above: true }], `AL rules takes the first full row at ${width}`);
-    assert.deepEqual(layout.grids.filter((grid, index) => index !== 2).map(grid => grid.wide.length), [0, 0, 0], `only the AL button is wide at ${width}`);
-    assert.deepEqual(layout.grids[3].ids, ["pwa-menu-btn", "user-library-btn", "clear-storage-btn"]);
+    // 「角色資料」最下面是獨占一整列的「自創房規資料庫」（2026-12-01 從「系統」區搬來）。
+    assert.deepEqual(layout.grids[1].ids, ["import-json-btn", "export-json-btn", "export-pdf-btn", "utility-menu__button share-url-btn", "user-library-btn"]);
+    assert.deepEqual(layout.grids[1].wide, [{ id: "user-library-btn", full: true, above: 4, below: 0 }], `the library entry takes the last full row at ${width}`);
+    // 「認識角卡」「初次遊玩」在最上面，接著「冒險者聯盟規則」獨占一整列，「怪物資料」在它原本的位置（規劃 21.26 第 6 項；2026-12-01 調整）。
+    assert.deepEqual(layout.grids[2].ids, ["restart-onboarding-btn", "first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"]);
+    assert.deepEqual(layout.grids[2].wide, [{ id: "al-rules-btn", full: true, above: 2, below: 4 }], `AL rules takes the row below the tours at ${width}`);
+    assert.deepEqual([0, 3].map(index => layout.grids[index].wide.length), [0, 0], `no other wide buttons at ${width}`);
+    assert.deepEqual(layout.grids[3].ids, ["pwa-menu-btn", "clear-storage-btn"]);
     assert(!layout.grids[3].overflow, `system buttons fit at ${width}`);
-    assert(layout.library.top >= layout.systemTitle.bottom && layout.clear.top >= layout.library.bottom, `clear records sits below 自訂內容 at ${width}`);
-    for (const button of [layout.library, layout.clear]) {
-      assert(Math.abs(button.left - layout.row.left) < 1 && Math.abs(button.right - layout.row.right) < 1, `system buttons take a full row at ${width}`);
-    }
+    assert(layout.clear.top >= layout.systemTitle.bottom, `clear records sits below the system title at ${width}`);
+    assert(Math.abs(layout.clear.left - layout.row.left) < 1 && Math.abs(layout.clear.right - layout.row.right) < 1, `clear records takes a full row at ${width}`);
     if (width < 480) {
       // 手機：左右各留 0.5rem 的全寬面板，開啟時有遮罩。
       assert(Math.abs(layout.menu.left - 8) < 1 && Math.abs(layout.viewport - layout.menu.right - 8) < 1, `menu spans the viewport at ${width}: ${JSON.stringify(layout.menu)}`);
@@ -2713,7 +2714,7 @@ async function verifyFeatureChoiceDisclosures(browser, url) {
   console.log("Feature choice disclosures: keyboard, chosen summaries, rerender, reload, clear and desktop/mobile passed.");
 }
 
-// 自創背景的編輯視窗與角色卡（第 8 步、規劃 21.35）：「自訂內容」總覽 → 編輯視窗（檢查、焦點、字數上限、UI 修改的字樣、工具下拉、預設法術列表）、
+// 自創背景的編輯視窗與角色卡（第 8 步、規劃 21.35）：「自創房規資料庫」總覽 → 編輯視窗（檢查、焦點、字數上限、UI 修改的字樣、工具下拉、預設法術列表）、
 // 選單最後一組「自創背景」、背景頁（標題只寫名稱、(A) 不能點、(B) 可以點、介紹、去哪裡改；XSS）、專長列與工具列、購點、PDF、原地編輯、
 // 分享頁（「(自創)」、沒有去哪裡改、不寫本機存檔）、手機版面、刪除使用中的作品、清除紀錄（預設不刪內容庫）。
 async function verifyUserBackgroundEditor(browser, url) {
@@ -2746,7 +2747,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     assert.deepEqual([await page.locator("#custom-background-edit").count(), await page.locator("#background optgroup").count(), await page.locator('#background option[value="custom"]').count()],
       [0, 0, 0], "no edit button, no 「自訂」 option and no 自創背景 group while the library has no backgrounds (21.35 #10)");
 
-    // 新增：入口在「自訂內容」總覽，背景一組排在種族後面。
+    // 新增：入口在「自創房規資料庫」總覽，背景一組排在種族後面。
     await openOverview();
     const kinds = await overview.locator(".user-library-kind").evaluateAll(groups => groups.map(group => group.dataset.kind));
     assert.deepEqual(kinds.slice(kinds.indexOf("races"), kinds.indexOf("races") + 2), ["races", "backgrounds"], "the backgrounds group follows races");
@@ -2869,7 +2870,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     assert.equal(await page.locator("#backgroundFeatures .background-guide-section").textContent(),
       `裝備：A、B 二擇一(A) ${equipmentA.replace("\n", "")}(B) 50 金幣＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄`);
     assert.equal(await page.locator("#backgroundFeatures .user-background-intro").innerText(), description);
-    assert.equal(await page.locator("#backgroundFeatures .user-background-edit-hint").textContent(), "要修改這個背景：選單「系統」→「自訂內容」。");
+    assert.equal(await page.locator("#backgroundFeatures .user-background-edit-hint").textContent(), "要修改這個背景：選單「角色資料」→「自創房規資料庫」。");
     assert.equal(await page.locator("#backgroundFeatures img").count(), 0, "player text stays text");
     assert.deepEqual(await page.evaluate(() => [window.customBackgroundInjected, window.customEquipmentInjected]), [undefined, undefined]);
     assert.deepEqual(await page.evaluate(id => Array.from(document.querySelectorAll('[data-feature-picker="background"] .character-features-picker__user-row [data-picker-value]'),
@@ -3035,7 +3036,7 @@ async function verifyUserBackground(browser, url) {
     await page.evaluate(state => applyCharacterWithLibrary({ ...state, __userContent: { version: 1, backgrounds: state.__userContent.backgrounds } }), character);
     await page.waitForFunction(() => !document.getElementById("derived-feat-background"));
     assert.deepEqual(await page.evaluate(() => [document.getElementById("background").value, UserContent.getBackgroundIssues().map(issue => issue.message)]),
-      [USER_BACKGROUND.id, ["自訂背景「流浪樂手」的起源專長找不到，背景專長先不給；請在「自訂內容」改選起源專長。"]]);
+      [USER_BACKGROUND.id, ["自訂背景「流浪樂手」的起源專長找不到，背景專長先不給；請在「自創房規資料庫」改選起源專長。"]]);
     await page.evaluate(() => { void openCharacterFeatures("background"); });
     await page.locator("#backgroundFeatures .user-background-page").first().waitFor();
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：找不到的自創專長/u);
@@ -3071,7 +3072,7 @@ async function verifyUserBackground(browser, url) {
     await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自訂背景不在這台裝置的自訂內容庫"));
     await page.evaluate(() => { void openCharacterFeatures("background"); });
     await page.locator("#backgroundFeatures .user-background-missing").waitFor();
-    assert.match(await page.locator("#backgroundFeatures").textContent(), /要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。/u);
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /要找回來：用「自創房規資料庫」的「從 JSON 檔加入」加入當初的備份檔。/u);
     await page.keyboard.press("Escape");
     await chooseSelectAsPlayer(page, "background", "sage");
     assert.equal(await page.evaluate(() => document.querySelectorAll("#background option[data-missing-background]").length), 0, "choosing another background drops the missing option");
@@ -6523,7 +6524,7 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
     await page.locator(`.skill-rank-controls:has(#prof-${skill})`).click();
   };
   const record = id => page.evaluate(id => ClassOptionMemory.getBackgroundChoices(id), id);
-  // 自創背景（21.35）：作品在內容庫，玩家從選單選它；原地編輯走「自訂內容」的編輯視窗（存檔後比照玩家重選一次）。
+  // 自創背景（21.35）：作品在內容庫，玩家從選單選它；原地編輯走「自創房規資料庫」的編輯視窗（存檔後比照玩家重選一次）。
   const CUSTOM = "user-bg-apprent2";
   const dialog = page.locator('.app-dialog[data-variant="user-background-editor"]');
   const openCustomEditor = async () => { await page.evaluate(id => { void UserContent.openBackgroundEditor(id); }, CUSTOM); await dialog.waitFor(); };
@@ -8305,7 +8306,7 @@ async function verifyShareReadonlyMode(browser, url) {
       await page.waitForTimeout(100);
       await page.locator("#utility-menu-toggle").click();
       await page.locator("#tabletop-mode-toggle").waitFor();
-      for (const selector of ["#help-quick-build-btn", "#set-default-abilities", "#restart-onboarding-btn", "#clear-storage-btn", ".utility-menu__system", ".utility-menu__setting--auto-calc", "#import-json-btn", ".share-url-btn"]) {
+      for (const selector of ["#help-quick-build-btn", "#set-default-abilities", "#restart-onboarding-btn", "#clear-storage-btn", "#user-library-btn", ".utility-menu__system", ".utility-menu__setting--auto-calc", "#import-json-btn", ".share-url-btn"]) {
         assert.equal(await page.locator(selector).isVisible(), false, `${selector} is hidden at ${width}`);
       }
       for (const selector of ["#tabletop-mode-toggle", "#adventure-journal-btn", "#export-json-btn", "#export-pdf-btn", "#open-sheet-download-btn", "#open-qr-btn", "#first-table-tour-btn", "#al-rules-btn", "#bestiary-viewer-btn", "#reference-deities-btn"]) {
@@ -8321,9 +8322,10 @@ async function verifyShareReadonlyMode(browser, url) {
       // 隱藏的按鈕不佔格：每區照 DOM 順序兩兩一列，只有最後一格可能空著；畫面順序就是鍵盤焦點順序。
       assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#utility-menu .utility-menu__grid")].map(grid => {
         const box = grid.getBoundingClientRect();
-        // 「冒險者聯盟規則」獨占一整列（另外檢查是全寬），其他按鈕兩兩一列。
-        const wide = [...grid.children].filter(button => button.getClientRects().length && button.classList.contains("utility-menu__button--wide"));
-        if (!wide.every(button => { const rect = button.getBoundingClientRect(); return Math.abs(rect.left - box.left) < 1 && Math.abs(rect.right - box.right) < 1; })) return false;
+        // 「冒險者聯盟規則」獨占一整列（另外檢查是全寬）；少了「認識角卡」後最上面的「初次遊玩」也橫跨兩欄。其他按鈕兩兩一列。
+        const full = button => { const rect = button.getBoundingClientRect(); return Math.abs(rect.left - box.left) < 1 && Math.abs(rect.right - box.right) < 1; };
+        if (![...grid.children].filter(button => button.getClientRects().length && button.classList.contains("utility-menu__button--wide")).every(full)) return false;
+        const wide = [...grid.children].filter(button => button.getClientRects().length && full(button));
         const visible = [...grid.children].filter(button => button.getClientRects().length && !wide.includes(button));
         return [...wide.map(button => button.id), ...(visible.every((button, index) => {
           const rect = button.getBoundingClientRect();
@@ -8333,7 +8335,7 @@ async function verifyShareReadonlyMode(browser, url) {
           return column && row;
         }) ? visible.map(button => button.id) : ["holes"])];
       })), [["tabletop-mode-toggle", "adventure-journal-btn"], ["export-json-btn", "export-pdf-btn"],
-        ["al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn", "first-table-tour-btn"], []], `menu rows leave no holes at ${width}`);
+        ["first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"], []], `menu rows leave no holes at ${width}`);
       await page.locator("#utility-menu-toggle").click();
     }
     await page.setViewportSize({ width: 1100, height: 900 });
@@ -9835,7 +9837,7 @@ async function verifyUserClassOptions(browser, url) {
 }
 
 // 分享：角色能力的魔祈頁看得到自訂卡片與勾選，勾選框由分享模式的共用鎖用 inert 鎖住（不用 disabled）；分享頁的內容庫只有用到的作品。
-// 自訂物品（6a，規劃第 22 節、21.32）：內容庫 items 的格式、總覽的編輯視窗（奇物、魔法武器・護甲；新武器・護甲是 6b）、物品欄「從自訂內容選」、
+// 自訂物品（6a，規劃第 22 節、21.32）：內容庫 items 的格式、總覽的編輯視窗（奇物、魔法武器・護甲；新武器・護甲是 6b）、物品欄「從資料庫選」、
 // 裝備下拉「自創武器」與攻擊列名稱（不寫「(自訂)」）、效果來源 item 與跑團提示、物品詳情的純文字（XSS）、改名時目前角色的裝備欄位跟著換、
 // autosave／JSON／分享（只帶用到的）三條存檔路、刪除後變成一般物品、找不到時保留並標示。
 function userItemContent() {
@@ -9938,14 +9940,14 @@ async function verifyUserItems(browser, url) {
     assert.match(await overview.locator(`[data-item-id="${frost.id}"]`).innerText(), /霜嚙\s*魔法武器・長劍・稀有/u, "the overview row shows kind, base and rarity");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
 
-    // 物品欄「自訂物品」：一般物品｜從自訂內容選（N），一般物品下面有捷徑。
+    // 物品欄「自訂物品」：一般物品｜從資料庫選（N），一般物品下面有捷徑。
     await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
     for (const id of ["user-item-owl00001", frost.id]) {
       await page.locator("#inventory-add").click();
       const custom = page.locator('.app-dialog[data-variant="inventory-custom"]');
-      assert.deepEqual(await custom.locator(".inventory-custom-tabs button").allInnerTexts(), ["一般物品", "從自訂內容選（3）"]);
-      assert.equal(await custom.locator(".inventory-user-item-shortcut").innerText(), "要讓它有魔法效果？到「自訂內容」做 ›");
-      await custom.getByRole("button", { name: "從自訂內容選（3）" }).click();
+      assert.deepEqual(await custom.locator(".inventory-custom-tabs button").allInnerTexts(), ["一般物品", "從資料庫選（3）"]);
+      assert.equal(await custom.locator(".inventory-user-item-shortcut").innerText(), "要讓它有魔法效果？到「自創房規資料庫」做 ›");
+      await custom.getByRole("button", { name: "從資料庫選（3）" }).click();
       await custom.locator(`input[name="inventory-library-pick"][value="${id}"]`).check();
       await custom.getByRole("button", { name: "加入", exact: true }).click();
       await custom.waitFor({ state: "detached" });
@@ -9979,7 +9981,7 @@ async function verifyUserItems(browser, url) {
     assert.deepEqual(effects, { before: [[], "", ""], wornOnly: [[], "", ""], active: [["夜梟護符"], "夜梟護符（物品）", "夜梟護符：黑暗中看得見。"] },
       "a worn and attuned custom item gives its effects and tabletop hint");
 
-    // 物品詳情：玩家的文字是純文字（不會變成元素），「效果：…」一行，「到「自訂內容」編輯 ›」。
+    // 物品詳情：玩家的文字是純文字（不會變成元素），「效果：…」一行，「到「自創房規資料庫」編輯 ›」。
     await page.locator("#inventory-tags .inventory-tag", { hasText: "夜梟護符" }).first().click();
     const detail = page.locator('.app-dialog[data-variant="inventory-item"]');
     await detail.waitFor();
@@ -9988,7 +9990,7 @@ async function verifyUserItems(browser, url) {
     assert.ok(detailText.includes("銀色<img src=x onerror=\"window.__itemXss=1\">護符。"), "the description is plain text");
     assert.match(detailText, /效果：傷害抗性：黯蝕；黑暗視覺：60 呎。/u, "the effects line lists the fixed effects");
     assert.deepEqual(await page.evaluate(() => [window.__itemXss, document.querySelectorAll(".app-dialog img").length]), [undefined, 0], "no element is created from the item text");
-    assert.equal(await detail.locator(".user-item-detail__edit").innerText(), "到「自訂內容」編輯 ›");
+    assert.equal(await detail.locator(".user-item-detail__edit").innerText(), "到「自創房規資料庫」編輯 ›");
     await detail.getByRole("button", { name: "取消", exact: true }).click();
 
     // 改名：目前角色的主手跟著換，物品照樣在主手。
@@ -11262,7 +11264,7 @@ async function verifyUserCreatures(browser, url) {
     await card.locator(".monster-srd__type").waitFor();
     assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__name-en").textContent, dialog.querySelector(".bestiary-card__token").textContent,
       dialog.querySelector(".bestiary-card__source").textContent, dialog.querySelector(".bestiary-card__star").disabled]),
-    ["自創生物", "自訂內容的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的自訂內容（到選單「自訂內容」編輯）", false],
+    ["自創生物", "自訂內容的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的自訂內容（到選單「自創房規資料庫」編輯）", false],
     "the user card says 自創生物, offers the {name} hint and can be bookmarked");
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
@@ -11366,7 +11368,7 @@ async function verifyUserCreatureEditor(browser, url) {
       UserContent.replaceLibrary({ version: 1, creatures: [wolf], feats: [{ id: "user-feat-fogpact1", name: "霧中契約", type: "origin", effects: [{ name: "契約", text: "召喚 {霧沼狼}。" }] }] });
       applyStateObject({ class: "fighter", level: "1", race: "human", background: "soldier" });
     }, wolf);
-    // 入口只在「自訂內容」總覽：生物一組、「＋新增自訂生物」。
+    // 入口只在「自創房規資料庫」總覽：生物一組、「＋新增自訂生物」。
     await page.click("#utility-menu-toggle");
     await page.click("#user-library-btn");
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
@@ -12027,7 +12029,7 @@ async function verifyUserFeatShare(browser, url) {
     [["user-feat-nightow1", "user-feat-guard001"], "locked", "locked", false, 2], "share mode exports the shared feats and blocks library writes");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("derived-feat-fighter-level-4").value,
       document.querySelector("#derived-feat-fighter-level-4-desc .feat-desc-title").textContent]), ["user-feat-guard001", "雙持防禦"], "the shared selection shows the custom feat");
-    // 分享模式沒有「自訂內容」總覽的入口（選單「系統」區只剩「加入主畫面」，這裡沒有它，整區收起），API 也開不了。
+    // 分享模式沒有「自創房規資料庫」總覽的入口（選單「系統」區只剩「加入主畫面」，這裡沒有它，整區收起），API 也開不了。
     await page.locator("#utility-menu-toggle").click();
     assert.deepEqual(await page.evaluate(() => [getComputedStyle(document.getElementById("user-library-btn")).display,
       getComputedStyle(document.querySelector(".utility-menu__system")).display]), ["none", "none"], "share mode has no custom content entry");
@@ -12497,7 +12499,7 @@ async function verifyPrelaunchLimits(browser, url) {
     const legacyNotice = page.getByRole("alertdialog", { name: "這是舊版網站的檔案", exact: true });
     await legacyNotice.getByRole("button", { name: "確認匯入", exact: true }).click();
     const failure = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
-    assert.match(await failure.innerText(), /這個檔案的自訂法術加上這台裝置上的，會有 25 個，超過上限。\s*請先到選單「自訂內容」刪掉 5 個用不到的自訂法術，再匯入一次。原角色尚未清除。/u,
+    assert.match(await failure.innerText(), /這個檔案的自訂法術加上這台裝置上的，會有 25 個，超過上限。\s*請先到選單「自創房規資料庫」刪掉 5 個用不到的自訂法術，再匯入一次。原角色尚未清除。/u,
       "an old file that would go over the limit is stopped at the door");
     await failure.getByRole("button", { name: "關閉", exact: true }).click();
     assert.deepEqual([await stored(libraryKey), await stored(autoKey), await page.evaluate(key => sessionStorage.getItem(key), pendingKey)], [libraryBefore, autosaveBefore, null],
@@ -12908,7 +12910,7 @@ function verifyUserLibraryMigrations() {
   console.log("User library migrations: old versions migrate before validation, inputs stay untouched, missing steps are unreadable (no browser).");
 }
 
-// 「自訂內容」總覽的「從 JSON 檔加入」（都從選單按鈕進去、真的選檔）：同編號內容不同時兩筆都留、加入的那筆換編號、名稱加 (2)；同一份檔案加入兩次不多東西；
+// 「自創房規資料庫」總覽的「從 JSON 檔加入」（都從選單按鈕進去、真的選檔）：同編號內容不同時兩筆都留、加入的那筆換編號、名稱加 (2)；同一份檔案加入兩次不多東西；
 // 分享頁匯出的 JSON 加得進來；超過上限整份拒絕、原內容庫逐字不變；沒有 __userContent、不合格、較新版本的檔案各有說明；
 // 角色資料與 autosave 都不變、不重新整理；內容庫讀不懂時那一格不被改；名稱只當文字顯示；不認得的種類照樣加入、列出，分享不帶。
 async function verifyUserLibraryMerge(browser, url) {
@@ -12954,23 +12956,26 @@ async function verifyUserLibraryMerge(browser, url) {
     const autosave = await stored(autoKey);
     const character = await characterState();
 
-    // 入口：選單「系統」區的「自訂內容」；這一頁不是正式站，沒有「加入主畫面」，「自訂內容」「清除紀錄」各橫跨兩欄、清除紀錄在下面。
+    // 入口：選單「角色資料」區最下面獨占一整列的「自創房規資料庫」；這一頁不是正式站，沒有「加入主畫面」，「系統」區的「清除紀錄」橫跨兩欄。
     await page.click("#utility-menu-toggle");
     assert.deepEqual(await page.evaluate(() => {
+      const library = document.getElementById("user-library-btn");
+      const dataGrid = library.parentElement.getBoundingClientRect();
+      const box = library.getBoundingClientRect();
       const grid = document.querySelector(".utility-menu__system .utility-menu__grid").getBoundingClientRect();
-      const library = document.getElementById("user-library-btn").getBoundingClientRect();
       const clear = document.getElementById("clear-storage-btn").getBoundingClientRect();
-      return [document.getElementById("pwa-menu-btn").hidden, Math.abs(library.width - grid.width) < 1, Math.abs(clear.width - grid.width) < 1, clear.top > library.bottom];
-    }), [true, true, true, true], "without the install button both system buttons take a full row, clear records below");
-    // 正式站可以安裝時：第一排「加入主畫面」＋「自訂內容」，第二排「清除紀錄」橫跨兩欄。
+      return [library.textContent, library.closest("section").getAttribute("aria-labelledby"), library === library.parentElement.lastElementChild,
+        Math.abs(box.width - dataGrid.width) < 1, document.getElementById("pwa-menu-btn").hidden, Math.abs(clear.width - grid.width) < 1];
+    }), ["自創房規資料庫", "utility-menu-data-title", true, true, true, true], "the library entry spans the last row of 角色資料; without the install button clear records takes a full row");
+    // 正式站可以安裝時：「加入主畫面」在左、「清除紀錄」在右同一排。
     assert.deepEqual(await page.evaluate(() => {
       const pwa = document.getElementById("pwa-menu-btn");
       pwa.hidden = false;
       const grid = document.querySelector(".utility-menu__system .utility-menu__grid").getBoundingClientRect();
-      const [install, library, clear] = ["pwa-menu-btn", "user-library-btn", "clear-storage-btn"].map(id => document.getElementById(id).getBoundingClientRect());
+      const [install, clear] = ["pwa-menu-btn", "clear-storage-btn"].map(id => document.getElementById(id).getBoundingClientRect());
       pwa.hidden = true;
-      return [Math.abs(install.top - library.top) < 1, install.right <= library.left, Math.abs(clear.width - grid.width) < 1, clear.top > library.bottom];
-    }), [true, true, true, true], "with the install button the first row pairs it with 自訂內容 and clear records spans the second row");
+      return [Math.abs(install.top - clear.top) < 1, Math.abs(install.left - grid.left) < 1, install.right <= clear.left, Math.abs(clear.right - grid.right) < 1];
+    }), [true, true, true, true], "with the install button it sits left of clear records on one row");
     await page.click("#utility-menu-toggle");
 
     // 同編號、內容不同：兩筆都留，加入的那筆換編號、名稱加 (2)；一模一樣的略過；新的照原編號加入。角色與 autosave 不動、不重新整理。
@@ -13136,7 +13141,7 @@ async function verifyUserLibraryMerge(browser, url) {
   }
 }
 
-// 「自訂內容」總覽的版面：說明五句、桌機各列的欄對齊、手機每筆左邊兩行（沒用到不佔第二行）而「編輯」在右邊、不橫向捲動；
+// 「自創房規資料庫」總覽的版面：說明五句、桌機各列的欄對齊、手機每筆左邊兩行（沒用到不佔第二行）而「編輯」在右邊、不橫向捲動；
 // 收合在重畫（其他寫入）之間保留；控制項不進存檔；Esc 關閉。
 async function verifyUserLibraryOverviewLayout(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -13156,7 +13161,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", "feat-choice-fighter-level-4": feats[0].id });
     }, feats);
     await openOverview();
-    assert.equal(await overview.locator("h2").textContent(), "自訂內容（這台裝置）");
+    assert.equal(await overview.locator("h2").textContent(), "自創房規資料庫（這台裝置）");
     assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
       "存在這台裝置上。匯出 JSON 會一起帶走，匯入 JSON 會整個換成檔案裡的。",
       "分享只帶角色用到的；「從 JSON 檔加入」只加作品，不換角色。",
@@ -13752,7 +13757,7 @@ async function verifyUserFeatGrantDialogs(browser, url) {
 
 async function verifyUserFeatDialogs(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
-  // 「自訂內容」總覽（取代原本的自訂專長清單）。
+  // 「自創房規資料庫」總覽（取代原本的自訂專長清單）。
   const manager = page.locator('.app-dialog[data-variant="user-library-overview"]');
   const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
   const error = editor.locator("#user-feat-error");
@@ -13767,7 +13772,7 @@ async function verifyUserFeatDialogs(browser, url) {
   const shownMessage = locator => locator.locator('.user-content-field-message[data-kind="error"]:not([hidden])')
     .evaluateAll(nodes => nodes[0]?.textContent ?? "");
   const discardPrompt = page.getByRole("alertdialog").filter({ hasText: "放棄這次的修改？" });
-  // 自訂專長只從選單「系統」區的「自訂內容」總覽進去（2026-11-25 使用者決定：唯一入口），專長自動、自行管理兩種模式都一樣。
+  // 自訂專長只從選單「角色資料」區的「自創房規資料庫」總覽進去（2026-11-25 使用者決定：唯一入口），專長自動、自行管理兩種模式都一樣。
   const openManager = async () => {
     await page.click("#utility-menu-toggle");
     await page.click("#user-library-btn");

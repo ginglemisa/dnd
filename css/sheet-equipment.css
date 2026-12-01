@@ -4799,7 +4799,7 @@ button.inventory-arrange-done {
   background: var(--surface-strong);
 }
 
-/* 自訂物品（6a，規劃 21.32）：物品欄「自訂物品」視窗的「從自訂內容選」清單、轉成作品的捷徑小字連結、物品詳情的「到「自訂內容」編輯 ›」。 */
+/* 自訂物品（6a，規劃 21.32）：物品欄「自訂物品」視窗的「從資料庫選」清單、轉成作品的捷徑小字連結、物品詳情的「到「自創房規資料庫」編輯 ›」。 */
 .inventory-custom-tabs {
   margin-bottom: 0.75rem;
 }

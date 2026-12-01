@@ -282,7 +282,7 @@
       renderContent(body) {
         const card = el("div", "spell-version__srd-body bestiary-card");
         const source = el("p", "bestiary-card__source", row.user
-          ? (isShareMode() ? "自創生物・分享的角色帶來的自訂內容" : "自創生物・存在這台裝置的自訂內容（到選單「自訂內容」編輯）")
+          ? (isShareMode() ? "自創生物・分享的角色帶來的自訂內容" : "自創生物・存在這台裝置的自訂內容（到選單「自創房規資料庫」編輯）")
           : "譯自 SRD 5.2.1（CC BY 4.0）");
         const hint = nameTokenHint(row);
         body.append(card, ...(hint ? [hint] : []), source);

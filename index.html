@@ -115,11 +115,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
+  <link rel="stylesheet" href="css/base.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
-  <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
+  <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
@@ -148,7 +148,7 @@
   <script src="action-panel.js?v=20261201-option-library" defer></script>
   <script src="character-rules.js?v=20261201-option-library" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-option-library" defer></script>
+  <script src="user-content.js?v=20261201-menu-tweak" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261201-option-library" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -259,6 +259,8 @@
           <button type="button" id="export-json-btn" class="utility-menu__button">匯出JSON</button>
           <button type="button" id="export-pdf-btn" class="utility-menu__button">輸出PDF</button>
           <button type="button" class="utility-menu__button share-url-btn" onclick="copyShareUrl()" aria-label="複製分享連結">分享角卡</button>
+          <!-- 「自創房規資料庫」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口，獨占一整列；分享模式不顯示。 -->
+          <button type="button" id="user-library-btn" class="utility-menu__button utility-menu__button--wide" aria-haspopup="dialog">自創房規資料庫</button>
         </div>
       </section>
 
@@ -266,7 +268,9 @@
       <section class="utility-menu__section" aria-labelledby="utility-menu-help-title">
         <h2 id="utility-menu-help-title" class="utility-menu__section-title">參考與教學</h2>
         <div class="utility-menu__grid">
-          <!-- 「冒險者聯盟規則」獨占一整列放最上面；「怪物資料」（bestiary-viewer.js）在它原本的位置（規劃 21.26）。 -->
+          <!-- 「認識角卡」「初次遊玩」在最上面，接著「冒險者聯盟規則」獨占一整列；「怪物資料」（bestiary-viewer.js）在它原本的位置（規劃 21.26）。 -->
+          <button type="button" id="restart-onboarding-btn" class="utility-menu__button" title="了解欄位、裝備、法術與搜尋">認識角卡</button>
+          <button type="button" id="first-table-tour-btn" class="utility-menu__button" title="角色做好了，接下來怎麼玩？">初次遊玩</button>
           <button type="button" id="al-rules-btn" class="utility-menu__button utility-menu__button--wide" aria-haspopup="dialog">冒險者聯盟規則</button>
           <button type="button" id="bestiary-viewer-btn" class="utility-menu__button" aria-haspopup="dialog">怪物資料</button>
           <button type="button" id="reference-deities-btn" class="utility-menu__button">認識神祇</button>
@@ -283,8 +287,6 @@
             </svg>
             <span>網站 <span class="utility-menu__nowrap">QR Code</span></span>
           </button>
-          <button type="button" id="restart-onboarding-btn" class="utility-menu__button" title="了解欄位、裝備、法術與搜尋">認識角卡</button>
-          <button type="button" id="first-table-tour-btn" class="utility-menu__button" title="角色做好了，接下來怎麼玩？">初次遊玩</button>
         </div>
       </section>
 
@@ -292,9 +294,8 @@
         <div class="utility-menu__divider" role="separator"></div>
         <h2 id="utility-menu-system-title" class="utility-menu__section-title">系統</h2>
         <div class="utility-menu__grid">
+          <!-- 「加入主畫面」在左、「清除紀錄」在右；不顯示「加入主畫面」時（pwa.js）「清除紀錄」獨占一整列。 -->
           <button type="button" id="pwa-menu-btn" class="utility-menu__button" aria-haspopup="dialog" hidden>加入主畫面</button>
-          <!-- 「自訂內容」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口；分享模式不顯示。 -->
-          <button type="button" id="user-library-btn" class="utility-menu__button" aria-haspopup="dialog">自訂內容</button>
           <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">清除紀錄</button>
         </div>
       </section>
@@ -3705,9 +3706,9 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
 <script src="inventory.js?v=20261201-item-charges" defer></script>
-<script src="inventory-ui.js?v=20261201-share-item" defer></script>
+<script src="inventory-ui.js?v=20261201-menu-tweak" defer></script>
 <script src="magic-item-shop.js?v=20261130-user-items" defer></script>
-<script src="bestiary-viewer.js?v=20261130-druid-bestiary" defer></script>
+<script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -8564,7 +8565,7 @@ function confirmUserLibraryReplacement({ removed, changed }) {
           "檔案裡也有，但內容和這台裝置上的不一樣（例如備份之後又改過），匯入後會變回檔案裡的內容：", true));
       }
       const backup = element("div", "user-library-backup");
-      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自訂內容」的「從 JSON 檔加入」把作品加回來。"));
+      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自創房規資料庫」的「從 JSON 檔加入」把作品加回來。"));
       const row = element("div", "user-library-backup__row");
       const exportButton = element("button", "app-dialog__button app-dialog__button--secondary", "先匯出目前的備份");
       exportButton.type = "button";
@@ -8644,7 +8645,7 @@ async function importStateFromJsonFile(file) {
         const label = window.UserContent.kindLabel(check.kind);
         await window.AppDialog.showMessage({
           title: "JSON 匯入失敗",
-          message: `這個檔案的自訂${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單「自訂內容」刪掉 ${check.over} 個用不到的自訂${label}，再匯入一次。原角色尚未清除。`,
+          message: `這個檔案的自訂${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單「自創房規資料庫」刪掉 ${check.over} 個用不到的自訂${label}，再匯入一次。原角色尚未清除。`,
           confirmLabel: "關閉"
         });
         return;
@@ -8669,7 +8670,7 @@ async function importStateFromJsonFile(file) {
   }
 }
 
-// 「自訂內容」總覽的「從 JSON 檔加入」：預檢照 JSON 匯入（2 MiB、validateCharacterState、存檔版本轉換），
+// 「自創房規資料庫」總覽的「從 JSON 檔加入」：預檢照 JSON 匯入（2 MiB、validateCharacterState、存檔版本轉換），
 // 只把轉換後的 __userContent 併進內容庫（UserContent.mergeLibrary，同編號、同名、上限照 15.4）；角色、autosave 都不動，不重新整理頁面。
 // 結果與失敗的說明由 UserContent.showMergeOutcome 顯示（疊在總覽上面）。
 async function addUserLibraryFromJsonFile(file) {
@@ -9782,7 +9783,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     });
   }
 
-  // 「自訂內容」總覽（選單「系統」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
+  // 「自創房規資料庫」總覽（選單「角色資料」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
   const userLibraryBtn = document.getElementById("user-library-btn");
   if (userLibraryBtn) {
     userLibraryBtn.addEventListener("click", () => {

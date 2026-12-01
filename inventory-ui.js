@@ -1095,13 +1095,13 @@
     return { nameRow, desc: labelled("描述", descInput), toggleLabel, nameInput, weightInput, descInput, containerToggle };
   }
 
-  // 便條型自訂物品轉成內容庫作品的捷徑（規劃 21.15）：容器勾選下面一行小字「要讓它有魔法效果？到「自訂內容」做 ›」。
+  // 便條型自訂物品轉成內容庫作品的捷徑（規劃 21.15）：容器勾選下面一行小字「要讓它有魔法效果？到「自創房規資料庫」做 ›」。
   // 分享模式、內容庫讀不懂或沒有自訂內容時不顯示（只以文字管理時本來就沒有自訂物品視窗）。
   function buildUserItemShortcut(onOpen) {
     const content = globalScope.UserContent;
     if (globalScope.SHARE_MODE === true || typeof content?.openItemEditor !== "function" || content.getStatus?.().readable !== true) return null;
     const line = el("p", "inventory-user-item-shortcut");
-    const link = button("inventory-user-item-shortcut__link", "要讓它有魔法效果？到「自訂內容」做");
+    const link = button("inventory-user-item-shortcut__link", "要讓它有魔法效果？到「自創房規資料庫」做");
     link.appendChild(el("span", "inventory-user-item-shortcut__arrow", " ›"));
     link.addEventListener("click", onOpen);
     line.appendChild(link);
@@ -1176,7 +1176,7 @@
         if (entry.magic && !hasDetail && api().isUserItem?.(entry)) {
           // 內容庫的自訂物品找不到作品（刪了、別台裝置；規劃 22.6 第 5 點）：保留這一筆，效果不算。
           body.append(el("p", "inventory-item-note", "這台裝置的自訂內容裡找不到這件物品。物品欄保留這一筆，效果暫不計算。"),
-            el("p", "inventory-item-note", "找回方法：在「自訂內容」用「從 JSON 檔加入」加入當初的備份，再重新整理頁面。"));
+            el("p", "inventory-item-note", "找回方法：在「自創房規資料庫」用「從 JSON 檔加入」加入當初的備份，再重新整理頁面。"));
         } else if (entry.magic && !hasDetail) body.appendChild(el("p", "inventory-item-note", "網站找不到這件魔法物品的資料，可能來自較新的版本或內容已移除；這一筆會保留在物品欄。"));
         // 卷軸記載的自創法術已經不在自訂內容裡：說明放在最上面（下面照舊是卷軸的通用說明）。
         const missingScrollSpell = api().getMissingScrollSpellLabel?.(entry);
@@ -1359,8 +1359,8 @@
     });
   }
 
-  // 自訂物品：上方「一般物品｜從自訂內容選（N）」（內容庫有自訂物品才出現；規劃 21.32）。一般物品是便條（名稱、磅數、數量、位置、描述、容器），
-  // 從自訂內容選是內容庫的作品（選一件、數量、位置）。一般物品下面有轉成作品的捷徑（21.15）。
+  // 自訂物品：上方「一般物品｜從資料庫選（N）」（內容庫有自訂物品才出現；規劃 21.32）。一般物品是便條（名稱、磅數、數量、位置、描述、容器），
+  // 從資料庫選是內容庫的作品（選一件、數量、位置）。一般物品下面有轉成作品的捷徑（21.15）。
   function openCustomDialog(trigger) {
     if (!globalScope.AppDialog) return;
     let controls = null;
@@ -1395,7 +1395,7 @@
           tabs.setAttribute("role", "group");
           tabs.setAttribute("aria-label", "自訂物品的來源");
           const list = el("ul", "inventory-library-list");
-          list.setAttribute("aria-label", "自訂內容的物品");
+          list.setAttribute("aria-label", "自創房規資料庫的物品");
           picks = library.map((item, index) => {
             const li = el("li", "inventory-library-item");
             const label = el("label", "inventory-library-item__label");
@@ -1412,9 +1412,9 @@
             list.appendChild(li);
             return radio;
           });
-          const hint = el("p", "inventory-item-note inventory-library-hint", "新增或修改物品，請到選單「系統 → 自訂內容」。");
+          const hint = el("p", "inventory-item-note inventory-library-hint", "新增或修改物品，請到選單「角色資料 → 自創房規資料庫」。");
           const libraryPart = [list, hint];
-          const tabButtons = [["note", "一般物品"], ["library", `從自訂內容選（${library.length}）`]].map(([value, text]) => {
+          const tabButtons = [["note", "一般物品"], ["library", `從資料庫選（${library.length}）`]].map(([value, text]) => {
             const tab = button("magic-item-segmented__button", text);
             tab.dataset.customMode = value;
             tab.addEventListener("click", () => setMode(value));

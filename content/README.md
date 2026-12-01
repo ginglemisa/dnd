@@ -218,7 +218,7 @@ mount: { id: bard-magical-discoveries, label: 魔法發現法術選擇 }
 
 不屬於任何等級的參考小節（例如術士的「超魔法選項」、契術師的「魔能祈喚選項」）寫在職業檔的 `appendix`，接在所有能力之後。每項有 `name`（標題）與 `text`（可用 `####` 小節，不可有表格）；小節要讓網站讀取或有自己的跑團按鈕時，改寫成 `parts`（保留順序），`text` 只寫小節之前的說明（可省略）。
 
-網站做成選擇卡片的附錄寫 `kind`：`metamagic`（術士超魔法）、`invocations`（契術師魔能祈喚）。卡片內容、可選等級與給予的法術都讀取各小節，職業能力頁籤不顯示這段。**卡片勾選框依小節順序編號並寫進存檔**：只能在最後新增小節，不可刪除或調換順序；小節名稱也會寫進存檔與跑團偏好，不可改字。玩家自己寫的魔能祈喚、超魔法不寫進內容檔，走「自訂內容」總覽，接在這些卡片最後（見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂魔能祈喚、超魔法」）。
+網站做成選擇卡片的附錄寫 `kind`：`metamagic`（術士超魔法）、`invocations`（契術師魔能祈喚）。卡片內容、可選等級與給予的法術都讀取各小節，職業能力頁籤不顯示這段。**卡片勾選框依小節順序編號並寫進存檔**：只能在最後新增小節，不可刪除或調換順序；小節名稱也會寫進存檔與跑團偏好，不可改字。玩家自己寫的魔能祈喚、超魔法不寫進內容檔，走「自創房規資料庫」總覽，接在這些卡片最後（見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂魔能祈喚、超魔法」）。
 
 | 欄位 | 必填 | 說明 |
 | --- | --- | --- |
@@ -419,7 +419,7 @@ spellsByChoice:
 
 每個專長一個檔：`content/srd/feats/<英文檔名>.yaml`（例如 `grappler.yaml`），格式定義是 `content/schema/feat.schema.json`。專長選單的順序寫在 `content/srd/feat-order.yaml`（須剛好列出全部專長）。角色卡的專長選單與說明、自訂背景與快速創角的起源專長、跑團動作、PDF 專長欄都由這裡產生。
 
-玩家在角色卡上自己寫的專長與子職（選單「自訂內容」總覽，`user-content.js`）是另一條路（自訂子職見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂子職」）：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。行為見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂專長」。
+玩家在角色卡上自己寫的專長與子職（選單「自創房規資料庫」總覽，`user-content.js`）是另一條路（自訂子職見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂子職」）：存在裝置上的自訂內容庫，不是內容檔，也不進基準檔，ID 一律以 `user-` 開頭，所以內容檔的 ID、能力 ID、資源與動作 key 都不可以用 `user-` 開頭（建置檢查）。行為見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂專長」。
 
 ```yaml
 # yaml-language-server: $schema=../../schema/feat.schema.json
@@ -794,7 +794,7 @@ actions:
 
 ## 魔法物品
 
-玩家在角色卡上自己做的物品（「自訂內容」總覽的自訂物品，6a）不是內容檔：存在裝置上的自訂內容庫，掛進同一個魔法物品目錄（`MagicItemCatalog.setUserItems()`，名稱一律以「(自訂)」結尾，所以內建的品名與魔法物品名稱都不可以有「(自訂)」，建置檢查），見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂物品」。
+玩家在角色卡上自己做的物品（「自創房規資料庫」總覽的自訂物品，6a）不是內容檔：存在裝置上的自訂內容庫，掛進同一個魔法物品目錄（`MagicItemCatalog.setUserItems()`，名稱一律以「(自訂)」結尾，所以內建的品名與魔法物品名稱都不可以有「(自訂)」，建置檢查），見 [BEHAVIOR.md](../BEHAVIOR.md)「自訂物品」。
 
 SRD 5.2.1「魔法物品 A–Z」共 258 件，一件一個檔案：`content/srd/magic-items/<id>.yaml`（檔名等於 `id`，開頭是 `$schema` 註解），建置時依 SRD 的英文名順序排列，格式定義是 `content/schema/magic-item.schema.json`。魔法物品獨立於裝備內容檔（`content/srd/equipment/`）與 `equipment-notes.js`、`equipment-shop.js`；基本款只引用裝備的中文品名。說明文字逐字取自繁中譯文，只放中文和 `nameEn`，英文內文不進內容檔與產物。
 

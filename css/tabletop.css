@@ -2846,7 +2846,7 @@ button.user-name-chip {
 }
 
 /* 自訂內容庫（user-content.js、index.html）：總覽與編輯視窗最上面的提示框、匯入確認視窗 user-library-import、清除紀錄的勾選框、
-   「自訂內容」總覽 user-library-overview 與「從 JSON 檔加入」的結果 user-library-merge（在本段後面）。 */
+   「自創房規資料庫」總覽 user-library-overview 與「從 JSON 檔加入」的結果 user-library-merge（在本段後面）。 */
 .user-library-banner {
   display: grid;
   gap: 0.15rem;
@@ -2981,7 +2981,7 @@ button.user-name-chip {
   white-space: normal;
 }
 
-/* 「自訂內容」總覽 user-library-overview：灰字短句說明、每類一個可收合的框（▸ 沿用全站 details > summary），
+/* 「自創房規資料庫」總覽 user-library-overview：灰字短句說明、每類一個可收合的框（▸ 沿用全站 details > summary），
    專長每筆「名稱｜類別｜這個角色：使用中｜編輯」，欄寬固定讓各列對齊；底部按鈕列「從 JSON 檔加入」靠左、「關閉」靠右。 */
 .app-dialog[data-variant="user-library-overview"] .app-dialog__actions {
   justify-content: space-between;
