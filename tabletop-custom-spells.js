@@ -403,6 +403,9 @@
       return wrap;
     };
     const limits = content().SPELL_LIMITS;
+    // 敘述的上限：編輯儲存只收 3000 字（21.37）；以前存的較長的法術照常使用、完整顯示，要刪短才能儲存（輸入框的硬上限放寬到原本的長度）。
+    const editLimit = content().SPELL_EDIT_DESCRIPTION || limits.description;
+    const formatCount = number => number.toLocaleString("en-US");
     const outcome = await globalScope.AppDialog.showContent({
       title: record ? "編輯自創法術" : "新增自創法術",
       message: "每行敘述會顯示為一個條列。骰式（2d6、1d8+3）可以點來擲；敘述可以寫 {感知}、{法術DC} 這類名稱，跑團時填上目前的數字（見敘述旁的 i）。",
@@ -443,8 +446,33 @@
         components.appendChild(componentOptions);
         const materials = field(components, "materials", "材料說明（選填）", null, limits.materials);
         form.append(duration, components);
-        const description = field(form, "description", "敘述（Enter 換行）", null, limits.description);
+        const description = field(form, "description", "敘述（Enter 換行）", null, Math.max(editLimit, String(values.description || "").length));
         description.classList.add("tabletop-custom-spell-wide");
+        const descriptionCounter = element("span", "user-content-counter");
+        descriptionCounter.setAttribute("aria-hidden", "true");
+        description.querySelector(".user-content-field__head")?.appendChild(descriptionCounter);
+        const descriptionOver = element("p", "user-content-field-message tabletop-custom-spell-over");
+        descriptionOver.id = "tabletop-custom-spell-description-over";
+        descriptionOver.dataset.kind = "error";
+        description.appendChild(descriptionOver);
+        fields.description.setAttribute("aria-describedby", "tabletop-custom-spell-error tabletop-custom-spell-description-over");
+        const syncDescriptionCount = () => {
+          const length = fields.description.value.length;
+          descriptionCounter.textContent = `${formatCount(length)}／${formatCount(editLimit)}`;
+          descriptionCounter.classList.toggle("user-content-counter--invalid", length > editLimit);
+          descriptionOver.textContent = length > editLimit ? `已超過 ${formatCount(length - editLimit)} 字，請刪減後再儲存。` : "";
+          descriptionOver.hidden = length <= editLimit;
+        };
+        fields.description.addEventListener("input", syncDescriptionCount);
+        syncDescriptionCount();
+        const storedLength = String(values.description || "").length;
+        if (storedLength > editLimit) {
+          const over = element("div", "user-library-banner option-library-over");
+          over.setAttribute("role", "status");
+          over.append(element("strong", "", "說明超過字數上限"),
+            element("span", "", `這個法術的說明有 ${formatCount(storedLength)} 字，目前上限為 ${formatCount(editLimit)} 字。法術可以照常使用；若要儲存修改，請先刪減 ${formatCount(storedLength - editLimit)} 字。`));
+          form.prepend(over);
+        }
         // 職業清單：法術本身的屬性（哪些職業的法表有它），不是角色的選擇；新增時不預先勾（角色卡選擇不代填）。
         classFieldset = element("fieldset", "tabletop-custom-spell-classes tabletop-custom-spell-wide");
         classFieldset.setAttribute("aria-describedby", "tabletop-custom-spell-error");
@@ -528,6 +556,7 @@
           if (!next[key]) return fail(key, `請輸入${label}。`);
         }
         if (/[\u0000-\u001f\u007f]/u.test(next.nameZh)) return fail("nameZh", "法術名稱不能有特殊字元。");
+        if (next.description.length > editLimit) return fail("description", `說明超過 ${formatCount(editLimit)} 字，請刪減 ${formatCount(next.description.length - editLimit)} 字後再儲存。`);
         next.level = Number(next.level);
         next.rangeFeet = Number(next.rangeFeet);
         if (!Number.isInteger(next.rangeFeet) || next.rangeFeet < 1 || next.rangeFeet > 9999) {

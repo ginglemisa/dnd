@@ -1089,7 +1089,23 @@ function updateFeatDesc(selectId, descId) {
   syncFeatRowDisclosure(row || select.closest("#feats-area .form-row"));
   // 異獸之友的夥伴區塊（方框重畫時可能被拿掉）。
   syncBeastCompanionBlocks();
+  // 掛在專長上的選項庫（方框重畫時會被拿掉）。
+  syncFeatOptionLibraries();
 }
+
+// 選項庫（21.37，user-content.js）：掛在專長上的庫接在那個專長的說明方框裡（選項收合成名稱一行）；
+// 同一個專長取得好幾次時只在第一個可用的方框顯示（庫只有一份勾選）。其他方框拿掉上一次畫的。
+function syncFeatOptionLibraries() {
+  const shown = new Set();
+  getFeatUsageEntries().forEach(entry => {
+    const output = entry.row?.querySelector(":scope > .output");
+    if (!output) return;
+    const featId = entry.usable && entry.value && !shown.has(entry.value) ? entry.value : "";
+    if (featId) shown.add(featId);
+    window.UserContent?.appendAttachedLibraries?.(output, "feat", featId, { compact: true });
+  });
+}
+window.syncFeatOptionLibraries = syncFeatOptionLibraries;
 
 // 專長說明：featText.html 是建置組好的標題、副標與效果；提示框（span）換成鍵盤可操作的說明按鈕，小標不連結。
 // 沒有選擇或不認得的專長（例如舊資料）只顯示「—」。
