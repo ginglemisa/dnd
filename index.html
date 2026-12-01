@@ -148,7 +148,7 @@
   <script src="action-panel.js?v=20261201-multiclass-a3" defer></script>
   <script src="character-rules.js?v=20261201-multiclass-a3" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-subclass-table-note" defer></script>
+  <script src="user-content.js?v=20261201-multiclass-a3" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261201-multiclass-a3" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -161,7 +161,7 @@
   <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261201-multiclass-a3" defer></script>
   <script src="spell-management.js?v=20261201-multiclass-a3" defer></script>
-  <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
+  <script src="share-readonly.js?v=20261201-multiclass-a3" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
@@ -1602,9 +1602,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261201-multiclass-a2"></script>
+  <script src="feat-ui.js?v=20261201-multiclass-a3"></script>
   <script src="spell-sources.js?v=20261201-multiclass-a3"></script>
-  <script src="class-features-ui.js?v=20261201-user-background"></script>
+  <script src="class-features-ui.js?v=20261201-multiclass-a3"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3708,7 +3708,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
 <script src="inventory.js?v=20261201-item-charges" defer></script>
-<script src="inventory-ui.js?v=20261201-share-item" defer></script>
+<script src="inventory-ui.js?v=20261201-multiclass-a3" defer></script>
 <script src="magic-item-shop.js?v=20261130-user-items" defer></script>
 <script src="bestiary-viewer.js?v=20261130-druid-bestiary" defer></script>
 
@@ -4365,7 +4365,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261201-user-background"></script>
+<script src="pdf-launcher.js?v=20261201-multiclass-a3"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -5208,12 +5208,6 @@ function isMonkMartialArtsActive(weaponName = "") {
 
 // 護甲訓練的內容檔 ID → 護甲資料的分類名稱（special 只有給予有：特殊護甲只有明確給予才受過訓練）。
 const ARMOR_TRAINING_LABELS = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌", special: "特殊" });
-
-// 職業熟練與選擇依內容檔判斷時的等級：等級未填時視為 1 級（1 級能力與選項照常生效）。
-// 兼職預備（A3）：index.html 已改經 getCharacterClassEntries()（那一筆的 level 同樣把未填當 1 級）；class-features-ui.js 還在讀。
-function getClassRulesLevel() {
-  return Number.parseInt(document.getElementById("level")?.value || "", 10) || 1;
-}
 
 // 兼職預備（A3）：只吃一個職業的舊算式（AC、速度）用的 { className, level }：起始職業與它的職業等級
 // （等級未填時視為 1 級；沒選職業時職業是空字串）。兼職時這些算式要改成每個職業都看（C7）。

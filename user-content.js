@@ -3467,8 +3467,8 @@
    * context（子職的名稱，subclassNameContext）：另外加上 {職業等級}、職業欄位與等級表的值。
    */
   function getUserTextValues(context = null) {
-    const levelValue = Number.parseInt(document.getElementById("level")?.value || "", 10);
-    const level = Number.isInteger(levelValue) && levelValue > 0 ? levelValue : 1;
+    // {等級} 是角色等級（總等級；沒選職業時照等級欄，等級未填時 1 級）。
+    const level = Math.max(1, Number(globalScope.getCharacterTotalLevel?.(null, { withoutClass: true })) || 1);
     const proficiency = Number(globalScope.getProficiencyBonus?.() ?? globalScope.calculateProficiencyBonus?.(level) ?? 2);
     const values = { 熟練: Number.isFinite(proficiency) ? proficiency : 2, 等級: level,
       法術命中: readSignedField("spell-attack-bonus"), 法術DC: readSignedField("spell-save-dc") };
@@ -8367,7 +8367,7 @@
   let appliedRaceIds = [];
   const raceStores = () => ({ rules: typeof raceRules === "undefined" ? null : raceRules, text: typeof raceText === "undefined" ? null : raceText });
   // 角色等級（種族特質跟著角色等級，同內建種族；沒填當 1 級）。
-  const characterLevelForRace = () => Math.max(Number(globalScope.getCharacterTotalLevel?.()) || Number.parseInt(document.getElementById("level")?.value || "", 10) || 0, 1);
+  const characterLevelForRace = () => Math.max(Number(globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 })) || 0, 1);
   const raceLevelText = trait => trait.level > 1 ? `（${trait.level} 級）` : "";
 
   // 次數資源 → 種族內容檔的資源形狀（getCharacterResourceSpecs 照內建種族畫資源列、休息恢復）。
@@ -10303,10 +10303,11 @@
 
   /** 缺項與多勾的提醒（class-features-ui.js 的 updateClassFeatureChoiceReminder 讀）：找不到的作品、超過數量。 */
   function getClassOptionIssues() {
-    const className = typeof document === "undefined" ? "" : document.getElementById("class")?.value || "";
+    // 角色有這個職業才提醒（兼職預備：經 character-rules.js 的 hasCharacterClass）。
+    const hasClass = classId => typeof document !== "undefined" && Boolean(globalScope.hasCharacterClass?.(classId));
     return Object.keys(CLASS_OPTION_LISTS).flatMap(listKey => {
       const kind = CLASS_OPTION_LISTS[listKey];
-      if (CLASS_OPTION_KINDS[kind].classId !== className) return [];
+      if (!hasClass(CLASS_OPTION_KINDS[kind].classId)) return [];
       const listState = classOptionListState(listKey);
       const label = CLASS_OPTION_KINDS[kind].label;
       const issues = [];

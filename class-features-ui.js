@@ -9,6 +9,12 @@
  * - 只放函式與狀態宣告；頂層只登記 window.getAgonizingBlastSelections
  *   與 spellmanagementchange 監聽。種族／背景能力、AC 與核心事件綁定、初始化仍在 index.html。
  */
+// 兼職預備（A3）：某個職業的職業等級（character-rules.js；沒有這個職業或等級未填時 0）。算規則的地方經這裡或
+// getCharacterClassEntries()；職業區塊與職業頁的畫面（子職選單、等級選單、職業選項記憶、頁面內容）照舊讀控制項，C2／C3 重做。
+function getClassFeatureClassLevel(classId) {
+  return window.getCharacterClassLevel?.(classId, null, { blank: 0 }) || 0;
+}
+
 function updateClassFeatureOptionVisibility() {
   const classValue = document.getElementById("class")?.value || "";
   const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
@@ -184,10 +190,10 @@ function getWeaponMasteryPickControls() {
   return Array.from(document.querySelectorAll("#classFeatures select[data-class-pick]"));
 }
 
+// 每個職業看自己的職業等級（等級未填時視為 1 級）。
 function getActiveWeaponMasteryPicks() {
-  const className = document.getElementById("class")?.value || "";
-  const level = typeof getClassRulesLevel === "function" ? getClassRulesLevel() : 1;
-  return window.getClassPicks?.(className, level, { kind: "weaponMastery" }) || [];
+  return (window.getCharacterClassEntries?.() || []).flatMap(entry =>
+    window.getClassPicks?.(entry.classId, entry.level, { kind: "weaponMastery", subclassId: entry.subclassId }) || []);
 }
 
 function getWeaponMasteryWeapon(name) {
@@ -199,8 +205,8 @@ function renderClassPickChoices() {
   if (typeof getAllWeapons !== "function" || typeof isWeaponProficient !== "function") return;
   const allWeapons = getAllWeapons().filter(weapon => !isFixedHandChoice(weapon.名稱) && hasMeaningfulEquipmentValue(weapon.精通) && isWeaponProficient(weapon));
   // picks 的 weapons: melee（例如野蠻人）只列近戰武器。
-  const className = document.getElementById("class")?.value || "";
-  const meleeOnly = new Set((window.getClassPicks?.(className, 20, { kind: "weaponMastery" }) || [])
+  const meleeOnly = new Set((window.getCharacterClassEntries?.() || []).flatMap(entry =>
+    window.getClassPicks?.(entry.classId, 20, { kind: "weaponMastery", subclassId: entry.subclassId }) || [])
     .filter(({ pick }) => pick.weapons === "melee").map(({ feature }) => feature.id));
   // 近戰看武器定義（index.html 的 getWeaponDefinition()）。
   const isMelee = weapon => getWeaponDefinition(weapon)?.kind === "melee";
@@ -427,13 +433,13 @@ function updateClassFeatureChoiceReminder() {
 function isClassOptionControlAvailable(id) {
   const requirement = getClassOptionRules().availability.get(id);
   if (!requirement) return true;
-  const classValue = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-  return isClassOptionRequirementMet(requirement, classValue, level);
+  return isClassOptionRequirementMet(requirement);
 }
 
-function isClassOptionRequirementMet(requirement, classValue, level) {
-  return classValue === requirement.className && level >= requirement.minimumLevel
+// 角色有這個職業、職業等級（等級未填時 0）達到、子職相符。
+function isClassOptionRequirementMet(requirement) {
+  const classValue = requirement.className;
+  return Boolean(window.hasCharacterClass?.(classValue)) && getClassFeatureClassLevel(classValue) >= requirement.minimumLevel
     && (!requirement.subclass || window.getSelectedSubclassId?.(classValue) === requirement.subclass);
 }
 
@@ -474,7 +480,8 @@ function isApplicableWeaponAttack(hand) {
 // 選項的攻擊備註（內容檔 options[].attackNote，例如神聖打擊的「+1d8光/黯傷害」）：勾選且可用時加進武器攻擊備註。
 // 備註隨角色保存，移除時以完全相同的字串比對，故內容檔不可改字（class-id-baseline.json 把關）。
 // attackNoteByLevel：達到等級後改用另一段字（神聖打擊 14 級「+2d8光/黯傷害」），其他等級的字串一律移除。
-function getClassOptionAttackNote(id, level = document.getElementById("level")?.value) {
+// level 省略時看這個選項所屬職業的職業等級。
+function getClassOptionAttackNote(id, level = getClassFeatureClassLevel(getClassOptionRules().availability.get(id)?.className)) {
   const entry = getClassOptionRules().attackNotes.find(item => item.id === id);
   if (!entry) return "";
   const numericLevel = Number.parseInt(level, 10) || 0;
@@ -500,12 +507,10 @@ function syncClassFeatureAttackNotes() {
     const enabled = isClassOptionControlAvailable(id) && Boolean(document.getElementById(id)?.checked);
     return [note, ...byLevel.map(([, text]) => text)].map(text => ({ note: text, enabled: enabled && text === current }));
   });
-  const classValue = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
   featureAttackNotes.forEach(({ requirement, note, melee }) => notes.push({
     note,
     melee,
-    enabled: isClassOptionRequirementMet(requirement, classValue, level)
+    enabled: isClassOptionRequirementMet(requirement)
   }));
   ["main", "off"].forEach(hand => {
     const noteInput = document.getElementById(`atk-${hand}-note`);
@@ -794,18 +799,15 @@ function renderSelectedFeatureSummary(summaryEl, items, emptyText, formatOption)
   }).join("")}</div>`;
 }
 
+// 契術師的職業等級（等級未填時視為 1 級）；不是契術師時 0。
 function getWarlockInvocationSelectionLimit() {
-  const cls = document.getElementById("class")?.value || "";
-  const level = document.getElementById("level")?.value || "1";
-  return calculateWarlockInvocationSelectionLimit(cls, level);
+  return window.hasCharacterClass?.("warlock") ? calculateWarlockInvocationSelectionLimit("warlock", window.getCharacterClassLevel("warlock")) : 0;
 }
 
 function isWarlockInvocationAvailable(invocation) {
   if (!invocation) return false;
-  const classValue = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-  return classValue === "warlock"
-    && level >= 1
+  const level = getClassFeatureClassLevel("warlock");
+  return level >= 1
     && (!invocation.minWarlockLevel || level >= invocation.minWarlockLevel);
 }
 
@@ -836,7 +838,7 @@ function getEffectiveWarlockInvocationInputs() {
 
 // 勾著而且生效的內建祈喚（跑團提示等讀；每個祈喚一筆，可重複的也只一筆）。
 function getEffectiveBuiltinInvocations() {
-  if (document.getElementById("class")?.value !== "warlock") return [];
+  if (!window.hasCharacterClass?.("warlock")) return [];
   return eldritchInvocations.filter((invocation, index) => getInvocationCheckboxInputs(index).some(isEffectiveInvocationInput));
 }
 
@@ -852,7 +854,7 @@ const INVOCATION_PREREQ_TAG = "先決條件不符・不生效";
 
 // 卡片狀態：沒勾而且等級不夠的停用；勾著但條件不符的保持可按（才能取消）並標示。不是契術師時取消勾選（換職業）。
 function syncWarlockInvocationStates() {
-  const isWarlock = document.getElementById("class")?.value === "warlock";
+  const isWarlock = Boolean(window.hasCharacterClass?.("warlock"));
   eldritchInvocations.forEach((invocation, index) => {
     const inputs = getInvocationCheckboxInputs(index);
     if (!isWarlock) inputs.forEach(input => { input.checked = false; });
@@ -907,9 +909,8 @@ function enforceCheckboxSelectionLimit(inputs, limit, changedInput, alertMessage
 function syncMetamagicSelectionLimit() {
   const inputs = Array.from(document.querySelectorAll("#metamagicOptions input[data-metamagic-name]"));
   if (!inputs.length) return true;
-  const classValue = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-  const available = classValue === "sorcerer" && level >= 2;
+  // 術士的職業等級（不是術士或等級未填時 0）。
+  const available = getClassFeatureClassLevel("sorcerer") >= 2;
   inputs.forEach(input => {
     input.disabled = !available;
     input.setAttribute("aria-disabled", String(!available));
@@ -1024,7 +1025,7 @@ function renderUserClassOptionCards(listKey) {
   const view = USER_CLASS_OPTION_VIEWS[listKey];
   const output = document.getElementById(view.output);
   const countEl = document.getElementById(view.count);
-  const active = (document.getElementById("class")?.value || "") === view.classId;
+  const active = Boolean(window.hasCharacterClass?.(view.classId));
   if (!output) return;
   if (!active || !window.UserContent?.renderClassOptionCards) {
     output.querySelectorAll("[data-user-class-option-card]").forEach(item => item.remove());
@@ -1136,7 +1137,7 @@ function renderEldritchInvocations(options = {}) {
   const previousFeats = new Map(Array.from(output.querySelectorAll("[data-feat-choice] select"), select => [select.id, select.value]));
 
   // 勾選照存檔與畫面還原（等級不夠、先決祈喚沒勾的也保留）；停用與「先決條件不符」的標示由 syncWarlockInvocationStates() 補上。
-  const isWarlock = document.getElementById("class")?.value === "warlock";
+  const isWarlock = Boolean(window.hasCharacterClass?.("warlock"));
   output.innerHTML = eldritchInvocations.map((invocation, index) => {
     const checkCount = invocation.repeatable ? getRepeatableInvocationSlotCount(index, previousChecked) : 1;
     const checks = Array.from({ length: checkCount }, (_, slotIndex) => {
@@ -1223,11 +1224,10 @@ function updateWarlockInvocationSummary() {
 }
 
 function updateEldritchInvocationSectionVisibility() {
-  const cls = document.getElementById("class")?.value || "";
   const section = document.getElementById("eldritch-invocations-section");
   if (!section) return;
 
-  const isWarlock = cls === "warlock";
+  const isWarlock = Boolean(window.hasCharacterClass?.("warlock"));
   section.style.display = isWarlock ? "block" : "none";
   syncCharacterFeatureTabs();
 
@@ -1605,7 +1605,8 @@ function jumpToClassFeature(link) {
   const target = findClassFeatureJumpTarget(link);
   if (!target) {
     const level = Number(link.dataset.featureJumpLevel);
-    const characterLevel = Number(document.getElementById("level")?.value);
+    // 角色等級（沒選職業時照等級欄，等級未填時 0）；兼職時改看那個職業頁的職業等級（C3）。
+    const characterLevel = window.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
     window.AppDialog?.notify(characterLevel > 0 && characterLevel < level
       ? `角色等級 ${level} 才會在「特性」頁列出這項能力。`
       : "選擇子職後才會在「特性」頁列出子職特性。");
@@ -1649,10 +1650,9 @@ function bindClassFeatureTableJumps() {
 function syncCharacterFeatureTabs() {
   const tabs = document.querySelector(".character-features-tabs");
   if (!tabs) return;
-  const cls = document.getElementById("class")?.value;
   // 未達可選等級時仍顯示頁籤供查閱，勾選框由各自的可用性同步停用。
-  tabs.querySelector('[data-feature-tab="metamagic"]').hidden = cls !== "sorcerer";
-  tabs.querySelector('[data-feature-tab="invocations"]').hidden = cls !== "warlock";
+  tabs.querySelector('[data-feature-tab="metamagic"]').hidden = !window.hasCharacterClass?.("sorcerer");
+  tabs.querySelector('[data-feature-tab="invocations"]').hidden = !window.hasCharacterClass?.("warlock");
   selectCharacterFeatureTab(tabs.querySelector('[aria-selected="true"]')?.dataset.featureTab || "class");
 }
 
@@ -1930,8 +1930,10 @@ function createClassFeatureAdditionalChoices(content) {
         }));
       });
     // 能力自選法術（spellChoices，例如法師爐火純青、成名法術）：選單接在該能力段落，選擇存在 SpellManagement 的職業特性戲法。
-    const spellChoiceClass = document.getElementById("class")?.value || "";
-    (window.getClassSpellChoices?.(spellChoiceClass, document.getElementById("level")?.value || 0) || []).forEach(choice => {
+    // 職業頁的職業（現在是起始職業，兼職時是那個職業頁，C3）與它的職業等級（等級未填時 0）。
+    const spellChoiceEntry = window.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
+    const spellChoiceClass = spellChoiceEntry?.classId || "";
+    (window.getClassSpellChoices?.(spellChoiceClass, spellChoiceEntry?.level ?? 0) || []).forEach(choice => {
       const section = content.querySelector(`section[data-feature-id="${choice.featureId}"]`);
       const keys = choice.slots.map(slot => slot.key);
       add(`class-${choice.featureId}`, section, choice.slots.map((slot, index) => {
@@ -2401,10 +2403,12 @@ const getLevelUpCantripTag = level => `class-level-${level}`;
 // 4 級沿用原本的選單 ID（缺項提示與舊測試都指向它），其他等級在後面加等級。
 const getLevelUpCantripSelectId = level => level === 4 ? LEVEL_UP_CANTRIP_SELECT_ID : `${LEVEL_UP_CANTRIP_SELECT_ID}-${level}`;
 
+// 職業頁的職業（現在是起始職業，兼職時每個職業各自，C6）與它的職業等級（等級未填時 0）。
 function getLevelUpCantripChoices() {
   const cantripLimit = window.getClassCantripLimit;
-  const className = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+  const pageEntry = window.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
+  const className = pageEntry?.classId || "";
+  const level = pageEntry?.level ?? 0;
   const classLabel = classOptions.find(option => option.value === className)?.text || "";
   if (typeof cantripLimit !== "function" || !classLabel) return [];
   const limit = cantripLimit(className, level);
@@ -2997,8 +3001,10 @@ function migrateLegacyClassOptionResidue() {
 function getClassFeatureChoiceIssues() {
   const issues = [];
   const manualSpells = window.SpellManagement?.isManual() === true;
-  const selectedClass = (document.getElementById("class")?.value || "").trim();
-  const selectedLevel = Number.parseInt(document.getElementById("level")?.value || "", 10);
+  // 職業頁的職業（現在是起始職業，兼職時逐一檢查每個職業，C3）；等級未填時職業選項不提醒。
+  const reminderEntry = window.isCharacterLevelSet?.() ? window.getCharacterStartingClassEntry?.() || null : null;
+  const selectedClass = reminderEntry?.classId || "";
+  const selectedLevel = reminderEntry ? reminderEntry.level : NaN;
   const pushGeneral = issue => issues.push({ reminderType: "general", ...issue });
   const incompleteMagicRow = Array.from(document.querySelectorAll("#feats-area > .form-row"))
     .find(row => getFeatSelectFromRow(row)?.value === MAGIC_INITIATE_FEAT_NAME
@@ -3034,7 +3040,7 @@ function getClassFeatureChoiceIssues() {
   // 給予專長選擇的選項（featChoice，例如戰鬥風格類型）在自行管理專長時不提醒。
   const { groups: optionGroups, selects: optionSelects } = getClassOptionRules();
   optionGroups.forEach(group => {
-    if (!isClassOptionRequirementMet(group, selectedClass, selectedLevel)) return;
+    if (!isClassOptionRequirementMet(group)) return;
     if (isManualFeatManagementEnabled() && group.featChoice) return;
     if (group.ids.some(id => document.getElementById(id)?.checked)) return;
     pushGeneral({
