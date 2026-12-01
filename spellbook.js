@@ -619,7 +619,7 @@
     let { draft, sources, retained } = loadMode(manual);
     // Availability follows the draft mode, not the saved one.
     const availability = () => manual === savedManual ? {}
-      : { state: { __spellManagement: { manual, entries: sources }, class: currentClass, level: currentLevel } };
+      : { state: { __spellManagement: { manual, entries: sources }, class: currentClass, level: currentEntry?.level ?? 0 } };
     const limits = api.getLimits();
     const body = node("div", "spell-prepared-manager");
     const manualToggle = node("label", "spell-prepared-manual-toggle");
