@@ -14,12 +14,27 @@
     "spellcasting": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["progression"],
-      "description": "子職讓原本不會施法的職業（spellcasting.progression: none）施法；從 subclassLevel 起算。SRD 子職都不用，給私人內容包。",
+      "required": ["progression", "list", "ability", "prepared"],
+      "description": "子職讓原本不會施法的職業（spellcasting.progression: none）施法；從 subclassLevel 起算。SRD 子職都不用，給私人內容包（格式同自創子職的成為施法者）。",
       "properties": {
         "progression": {
           "enum": ["third"],
           "description": "third：三分之一施法（單職業的法術位照兼職施法者表重現子職表；兼職時職業等級除以 3 無條件捨去）。"
+        },
+        "list": { "$ref": "feature.schema.json#/definitions/id", "description": "準備法術與戲法用的法術清單：會施法的職業 ID。" },
+        "ability": { "enum": ["int", "wis", "cha"], "description": "施法屬性（只供顯示；角色卡照玩家在法術頁選的）。" },
+        "cantrips": {
+          "type": "object",
+          "propertyNames": { "pattern": "^(?:[1-9]|1[0-9]|20)$" },
+          "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 6 },
+          "description": "戲法數量：{ 等級: 數量 }，只寫有變的等級（沿用到下一個）。法術清單沒有戲法時不寫。"
+        },
+        "prepared": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": { "pattern": "^(?:[1-9]|1[0-9]|20)$" },
+          "additionalProperties": { "type": "integer", "minimum": 1, "maximum": 25 },
+          "description": "準備法術數量：{ 等級: 數量 }，從 subclassLevel 起，只寫有變的等級。"
         }
       }
     },

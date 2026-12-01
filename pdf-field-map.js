@@ -1003,9 +1003,10 @@ function isWeaponRowEmpty(payload, slot) {
 
   // 角色紙的法術位欄位是 spell-level-1～spell-level-9（直式角色卡另由 lvl-1～lvl-9 複製），數量來自 getSpellSlotCounts()。
   const PDF_SPELL_SLOT_LEVELS = 9;
-  function parseSpellSlotsFromClassFeature(classKey, level) {
+  // subclassId：子職讓職業施法（成為施法者，B2）時照子職算；會施法的職業結果和不帶子職相同。
+  function parseSpellSlotsFromClassFeature(classKey, level, subclassId = '') {
     const getSlotCounts = globalScope.getSpellSlotCounts;
-    const counts = typeof getSlotCounts === 'function' ? getSlotCounts(classKey, level) : [];
+    const counts = typeof getSlotCounts === 'function' ? getSlotCounts({ classId: classKey, level: Number(level), subclassId }) : [];
     return Array.from({ length: PDF_SPELL_SLOT_LEVELS }, (_, index) => Number(counts[index]) > 0 ? String(counts[index]) : '');
   }
 
@@ -1506,7 +1507,7 @@ function isWeaponRowEmpty(payload, slot) {
       });
     }
 
-    parseSpellSlotsFromClassFeature(classKey, level).forEach((count, index) => {
+    parseSpellSlotsFromClassFeature(classKey, level, normalizeText(state.subclass)).forEach((count, index) => {
       payload[`spell-level-${index + 1}`] = count;
     });
 

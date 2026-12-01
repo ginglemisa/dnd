@@ -2776,6 +2776,80 @@ button.user-name-chip {
   font-weight: 700;
 }
 
+/* 自創子職的「施法能力」（兼職 B2）：同物品「次數」的緊湊框，勾了才展開。提示框是中性的淡底、細框、左側粗線（不是警示）；
+   每級數字表沿用選項庫的等級表（框內左右滑、等級欄固定），法術位格是唯讀灰字；清單沒有戲法時戲法格停用（灰底、不降透明度）。 */
+.user-subclass-casting__body {
+  display: grid;
+  gap: 0.45rem;
+  min-width: 0;
+}
+.user-subclass-casting__body[hidden],
+.user-subclass-casting__warning[hidden],
+.user-subclass-casting__no-cantrips[hidden],
+.user-subclass-casting > .user-content-note[hidden] {
+  display: none;
+}
+.user-subclass-casting__warning {
+  margin: 0;
+}
+.user-subclass-casting__tip {
+  display: grid;
+  gap: 0.3rem;
+  justify-items: start;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+.user-subclass-casting__tip-title {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.user-subclass-casting__tip-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.user-content-compact .user-subclass-casting__template {
+  min-height: 36px;
+}
+.user-content-form .user-content-compact .user-subclass-casting__list {
+  width: 14rem;
+}
+.user-subclass-casting__subtitle {
+  margin: 0.2rem 0 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 850;
+}
+.user-subclass-casting__table th:first-child {
+  min-width: 3rem;
+}
+.user-content-form .user-content-compact .user-subclass-casting__table input.user-subclass-casting__cell {
+  width: 4rem;
+  text-align: center;
+}
+.user-content-form .user-content-compact .user-subclass-casting__table input.user-subclass-casting__cell:disabled {
+  background: var(--disabled-bg);
+  opacity: 1;
+}
+.user-subclass-casting__slot {
+  min-width: 2.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.user-subclass-casting__messages:empty {
+  display: none;
+}
+.user-subclass-casting__messages > .user-content-field-message {
+  margin: 0;
+}
+
 /* 自訂魔能祈喚、超魔法（4d）：職業頁清單最後的卡片沿用內建 .feature-choice-card，標題接「自訂」小標與狀態小標；
    給予與法術一行是灰字粗體小字；清單標題旁的「已選 N／M」是灰字小字。 */
 .feature-choice-card .user-grant-line,

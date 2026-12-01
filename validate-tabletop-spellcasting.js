@@ -449,6 +449,50 @@ assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getCl
   } finally {
     classRulesData.fighter.subclasses = fighterSubclasses;
   }
+  // 成為施法者（B2）：子職的 spellcastingRules（法術清單、施法屬性、戲法與準備法術的每級數字）。
+  // 內容檔子職與自創子職掛上後都是這個形狀；準備數、戲法數、戲法可不可以選、法術清單都看子職，子職取得的等級以前沒有。
+  const casterSubclass = (id, list, cantrips) => ({ id, name: "測試施法", shortName: "測施", spellcasting: "third",
+    spellcastingRules: { list, ability: "int", cantrips, prepared: { 3: 3, 4: 4, 7: 5 } }, features: [] });
+  classRulesData.fighter.subclasses = [...fighterSubclasses, casterSubclass("test-caster", "wizard", { 3: 2, 10: 3 }),
+    casterSubclass("test-paladin-list", "paladin", {})];
+  try {
+    const entry = (level, subclassId = "test-caster") => ({ classId: "fighter", level, subclassId });
+    [[1, null, 0], [2, null, 0], [3, 3, 2], [4, 4, 2], [6, 4, 2], [7, 5, 2], [10, 5, 3], [20, 5, 3]].forEach(([level, prepared, cantrips]) => {
+      assert.equal(rulesWindow.getPreparedSpellLimit(entry(level)), prepared, `成為施法者 ${level} 級的準備法術數`);
+      assert.equal(rulesWindow.getClassCantripLimit(entry(level)), cantrips, `成為施法者 ${level} 級的戲法數`);
+      assert.equal(rulesWindow.classCanAccessSpellLevel(entry(level), 0), level >= 3, `成為施法者 ${level} 級可以選戲法`);
+    });
+    assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(entry(3))), [2, 0, 0, 0, 0, 0, 0, 0, 0], "成為施法者 3 級法術位照三分之一施法");
+    assert.deepEqual(plain(rulesWindow.getClassSpellListIds("fighter", 3, "test-caster")), ["wizard"], "成為施法者的法術清單是子職選的");
+    assert.equal(rulesWindow.getClassBaseSpellListId("fighter", "test-caster"), "wizard", "戲法也用子職選的清單");
+    assert.equal(rulesWindow.getClassBaseSpellListId("fighter", "champion"), "fighter", "不會施法的子職照職業自己");
+    assert.equal(rulesWindow.getClassBaseSpellListId("wizard", "evoker"), "wizard", "會施法的職業照職業自己");
+    assert.equal(rulesWindow.getSubclassSpellcastingRules("fighter", "test-third"), null, "只有 third、沒有設定的子職不算成為施法者");
+    assert.equal(rulesWindow.getPreparedSpellLimit(entry(5, "test-paladin-list")), 4, "清單沒有戲法時準備數照常");
+    assert.equal(rulesWindow.getClassCantripLimit(entry(5, "test-paladin-list")), 0, "清單沒有戲法時戲法數 0");
+    assert.equal(rulesWindow.classCanAccessSpellLevel(entry(5, "test-paladin-list"), 0), false, "清單沒有戲法時不能選戲法");
+    assert.equal(rulesWindow.getPreparedSpellLimit("fighter", 5), null, "舊寫法不看子職");
+    assert.equal(rulesWindow.getPreparedSpellLimit(entry(5, "missing-subclass")), null, "找不到的子職沒有準備數");
+    // 唯讀法術位預覽（從子職取得的等級列起）與 getSpellSlotCounts 的三分之一施法一致。
+    for (let level = 3; level <= 20; level += 1) {
+      assert.deepEqual(plain(rulesWindow.getThirdCasterSpellSlots(level)), plain(rulesWindow.getSpellSlotCounts(entry(level))), `成為施法者 ${level} 級的法術位預覽`);
+    }
+  } finally {
+    classRulesData.fighter.subclasses = fighterSubclasses;
+  }
+  // 會施法的職業：新寫法（帶子職）的準備數、戲法數、戲法與法術清單和舊寫法完全相同（單職業結果不變）。
+  Object.keys(classRulesData).forEach(classId => {
+    const subclasses = classRulesData[classId].subclasses.map(subclass => subclass.id);
+    for (let level = 0; level <= 20; level += 1) {
+      subclasses.forEach(subclassId => {
+        const entry = { classId, level, subclassId };
+        assert.equal(rulesWindow.getPreparedSpellLimit(entry), rulesWindow.getPreparedSpellLimit(classId, level), `${classId} ${level} 級（${subclassId}）準備數不變`);
+        assert.equal(rulesWindow.getClassCantripLimit(entry), rulesWindow.getClassCantripLimit(classId, level), `${classId} ${level} 級（${subclassId}）戲法數不變`);
+        assert.equal(rulesWindow.classCanAccessSpellLevel(entry, 0), rulesWindow.classCanAccessSpellLevel(classId, level, 0), `${classId} ${level} 級（${subclassId}）戲法不變`);
+        assert.equal(rulesWindow.getClassBaseSpellListId(classId, subclassId), classId, `${classId}（${subclassId}）的法術清單是自己`);
+      });
+    }
+  });
 }
 // 聖騎士守護靈氣的豁免加值到 20 級都照魅力調整值（至少 +1）。
 assert.deepEqual([5, 6, 18, 20].map(level => rulesSandbox.window.getPaladinAuraSavingThrowBonus("paladin", level, 18)), [0, 4, 4, 4], "守護靈氣豁免加值 6～20 級");

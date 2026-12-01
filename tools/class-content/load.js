@@ -105,6 +105,23 @@ function loadContent({ packs = PACKS } = {}) {
     (feature.options || []).filter(option => option.grants?.cantrips && !classes.has(option.grants.cantrips.list))
       .forEach(option => errors.push(`${owner.file}（${feature.name}）：選項 ${option.id} 的 grants.cantrips.list「${option.grants.cantrips.list}」不是職業 ID`));
   })));
+  // 子職讓職業施法（成為施法者，B2）：法術清單要是會施法的職業；有戲法時清單要有戲法；每級數字從子職取得的等級起、不變少。
+  if (!errors.length) classes.forEach(classDef => classDef.subclasses.filter(subclass => subclass.spellcasting).forEach(subclass => {
+    const casting = subclass.spellcasting;
+    const list = classes.get(casting.list);
+    if (!list || list.spellcasting.progression === "none") errors.push(`${subclass.file}：spellcasting.list「${casting.list}」不是會施法的職業`);
+    const checkByLevel = (name, byLevel, required) => {
+      const levels = Object.keys(byLevel || {}).map(Number).sort((a, b) => a - b);
+      if (required && levels[0] !== classDef.subclassLevel) errors.push(`${subclass.file}：spellcasting.${name} 要從子職取得的等級（${classDef.subclassLevel}）開始`);
+      if (levels.some(level => level < classDef.subclassLevel)) errors.push(`${subclass.file}：spellcasting.${name} 的等級不能低於 ${classDef.subclassLevel}`);
+      levels.slice(1).forEach((level, index) => {
+        if (byLevel[level] < byLevel[levels[index]]) errors.push(`${subclass.file}：spellcasting.${name} 在 ${level} 級變少了`);
+      });
+    };
+    checkByLevel("cantrips", casting.cantrips, false);
+    checkByLevel("prepared", casting.prepared, true);
+    if (list && Object.keys(casting.cantrips || {}).length && !list.progression?.cantrips) errors.push(`${subclass.file}：${list.name}的法術清單沒有戲法，spellcasting.cantrips 不能寫`);
+  }));
   if (errors.length) throw new ContentError(`內容檢查失敗（${errors.length} 項）：\n- ${errors.join("\n- ")}`);
   return { classes, multiclassRules };
 }

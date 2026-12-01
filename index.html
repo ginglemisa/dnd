@@ -118,12 +118,12 @@
   <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-user-background">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261201-multiclass-b2">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261201-option-library">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
@@ -146,9 +146,9 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="character-rules.js?v=20261201-multiclass-option-library" defer></script>
+  <script src="character-rules.js?v=20261201-multiclass-b2" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-multiclass-option-library" defer></script>
+  <script src="user-content.js?v=20261201-multiclass-b2" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261201-multiclass-option-library" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -159,8 +159,8 @@
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
-  <script src="spellbook.js?v=20261201-multiclass-a3" defer></script>
-  <script src="spell-management.js?v=20261201-multiclass-a3" defer></script>
+  <script src="spellbook.js?v=20261201-multiclass-b2" defer></script>
+  <script src="spell-management.js?v=20261201-multiclass-b2" defer></script>
   <script src="share-readonly.js?v=20261201-multiclass-a3" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
@@ -3833,6 +3833,15 @@ function hasSpellcastingCapability() {
   });
 }
 
+// 角色選的自創子職找不到（職業本身不會施法），而且存著玩家準備的法術：那個子職可能是會施法的（成為施法者，B2）。
+function isMissingUserSubclassWithSpells() {
+  const entry = window.getCharacterStartingClassEntry?.(null, { blank: 0 });
+  const value = document.getElementById("subclass")?.value || "";
+  const progression = entry ? getClassRules(entry.classId)?.spellcasting : "";
+  if (!entry || entry.subclassId || !value.startsWith("user-sc-") || (progression && progression !== "none")) return false;
+  return (window.SpellManagement?.getPlayerEntries?.() || []).length > 0;
+}
+
 function updateSpellCastingStatsVisibility() {
   const canCast = hasSpellcastingCapability();
   const castingStats = document.getElementById("spell-casting-stats-wrap");
@@ -3843,7 +3852,16 @@ function updateSpellCastingStatsVisibility() {
   // 一般模式保留法術頁供規則查閱；跑團模式則依施法能力與專注紀錄決定是否顯示。
   if (spellTab) spellTab.style.display = "";
   if (spellTabButton) spellTabButton.style.display = "";
-  if (capabilityMessage) capabilityMessage.hidden = canCast;
+  if (capabilityMessage) {
+    capabilityMessage.hidden = canCast;
+    // 找不到角色選的自創子職、而且角色存著準備的法術時（成為施法者，B2）換成說明原因的一句。
+    if (!capabilityMessage.dataset.defaultText) capabilityMessage.dataset.defaultText = capabilityMessage.textContent;
+    const missing = !canCast && isMissingUserSubclassWithSpells();
+    capabilityMessage.textContent = missing
+      ? "這個裝置的資料庫裡找不到角色選的自創子職，因此角色目前無法施法。已準備的法術會保留，將這個子職加入資料庫後即可恢復。"
+      : capabilityMessage.dataset.defaultText;
+    capabilityMessage.classList.toggle("user-subclass-missing", missing);
+  }
   if (castingStats) castingStats.hidden = !canCast;
   updateSpellOverviewManagementVisibility();
   // 「準備法術」是否需要施法屬性與此欄位顯示同步。
@@ -4368,7 +4386,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261201-multiclass-option-library"></script>
+<script src="pdf-launcher.js?v=20261201-multiclass-b2"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -6686,7 +6704,7 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261201-multiclass-a3"></script>
+<script src="sheet-spells.js?v=20261201-multiclass-b2"></script>
 <script src="rule-tips.js?v=20261130-druid-bestiary"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";

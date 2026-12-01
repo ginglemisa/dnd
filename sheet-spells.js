@@ -193,6 +193,16 @@ function getSpellCastingClassEntry() {
   return window.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
 }
 
+// 子職讓職業施法（成為施法者，B2）：{ subclassName, list, listLabel, abilityLabel, active }；不是時 null。
+// active：已到子職取得的等級（有施法能力）；子職找不到或職業本身會施法時 null。
+function getSubclassCasterInfo(entry = getSpellCastingClassEntry()) {
+  const casting = entry ? window.getSubclassSpellcastingRules?.(entry.classId, entry.subclassId) : null;
+  if (!casting) return null;
+  const subclass = (window.getClassRules?.(entry.classId)?.subclasses || []).find(item => item.id === entry.subclassId);
+  return { subclassName: subclass?.name || "", list: casting.list, listLabel: classOptions.find(option => option.value === casting.list)?.text || casting.list,
+    abilityLabel: window.CharacterAbilityLabels?.[casting.ability] || "", active: window.getClassEntrySpellcasting?.(entry) !== "none" };
+}
+
 // options.manual 供準備法術視窗依草稿模式列出候選。
 function getAvailableSpellSourceClasses(level, options = {}) {
   if (options.manual ?? window.SpellManagement?.isManual()) return classOptions.filter(option => getClassSpells(option.value, level).length);
@@ -201,7 +211,9 @@ function getAvailableSpellSourceClasses(level, options = {}) {
   // 環階看角色職業的法術位（職業＋子職）；一環以上另列能力開放的其他法表（吟遊詩人「魔法奧祕」），戲法只有自己的職業。
   if (!entry || !classCanAccessSpellLevel(entry, spellLevel)) return [];
   const characterClass = entry.classId;
-  const lists = spellLevel > 0 ? window.getClassSpellListIds?.(characterClass, entry.level, entry.subclassId) || [characterClass] : [characterClass];
+  // 戲法只有自己的法術清單（子職讓職業施法時是子職選的清單）。
+  const baseList = window.getClassBaseSpellListId?.(characterClass, entry.subclassId) || characterClass;
+  const lists = spellLevel > 0 ? window.getClassSpellListIds?.(characterClass, entry.level, entry.subclassId) || [baseList] : [baseList];
   return classOptions.filter(option => lists.includes(option.value));
 }
 
@@ -317,8 +329,11 @@ function getPreparedSpellRequirement() {
   const complete = hasCompletePrimaryCharacterSelections();
   const abilityMissing = hasSpellcastingCapability() && !document.getElementById("spellcasting-ability")?.value;
   if (complete && !abilityMissing) return "";
+  const caster = getSubclassCasterInfo();
+  // 子職讓職業施法時帶出子職寫的施法屬性（只是文字，不自動選；B1 Q1）。
+  const abilityHint = abilityMissing && caster?.active && caster.subclassName && caster.abilityLabel ? `（${caster.subclassName}使用${caster.abilityLabel}）` : "";
   const items = !complete ? `職業、等級、背景${abilityMissing ? "、種族與施法屬性" : "與種族"}` : "施法屬性";
-  return `請先選好${items}，才能使用『準備法術』。`;
+  return `請先選好${items}${abilityHint}，才能使用『準備法術』。`;
 }
 
 // 準備法術的缺項警示整框是按鈕，按了前往補選（DESIGN.md「缺項提示」）：
@@ -371,7 +386,9 @@ function updatePreparedSpellCounts() {
   const classValue = castingEntry?.classId || "";
   const label = document.getElementById("class").selectedOptions[0]?.textContent.trim() || classValue;
   const currentList = document.getElementById("spell-current-list");
-  if (currentList) currentList.textContent = manual ? "法術清單：手動管理" : classValue ? `法術清單：${label}` : "法術清單：請先選擇職業";
+  const caster = getSubclassCasterInfo(castingEntry);
+  const listLabel = caster?.active ? caster.listLabel : label;
+  if (currentList) currentList.textContent = manual ? "法術清單：手動管理" : classValue ? `法術清單：${listLabel}` : "法術清單：請先選擇職業";
   const empty = document.getElementById("spell-prepared-empty");
   // 分享模式不能換法術的職業沒有準備法術按鈕，只留一行說明。
   const shareLocked = window.SHARE_MODE === true && !window.ShareReadonly?.getSpellChangeRule();
@@ -390,7 +407,7 @@ function updatePreparedSpellCounts() {
     empty.textContent = manual ? "手動管理清單尚無法術，請使用『準備法術』加入。" : "尚未準備此職業的法術，請使用『準備法術』加入。";
   }
   if (manual) return;
-  const limit = window.getPreparedSpellLimit(classValue, castingEntry?.level ?? 0);
+  const limit = window.getPreparedSpellLimit(castingEntry || { classId: classValue, level: 0, subclassId: "" });
   const players = window.SpellManagement?.getPlayerEntries() || [];
   const entries = players.filter(entry => window.SpellManagement.isEntryAvailable(entry));
   const { prepared = 0, cantrips = 0 } = window.SpellManagement?.getPreparationCounts() || {};

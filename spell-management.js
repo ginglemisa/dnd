@@ -26,6 +26,12 @@
   const inShareMode = () => globalScope.SHARE_MODE === true;
   const isRestoring = () => restoring || batchDepth > 0 || hooks.isRestoring?.() === true;
   const catalog = () => globalScope.SpellCatalog;
+  // 子職讓職業施法（B2）時的名稱：{ subclass: 子職名稱, list: 清單的職業名稱 }；查不到名稱時 null。
+  function subclassCasterLabels(classId, subclassId, listId) {
+    const subclass = (globalScope.getClassRules?.(classId)?.subclasses || []).find(item => item.id === subclassId);
+    const list = globalScope.getClassRules?.(listId)?.name;
+    return subclass?.name && list ? { subclass: subclass.name, list } : null;
+  }
   const sourceKeyOf = entry => String(entry?.sourceKey || entry?.key || "");
   const safeKey = value => String(value).replace(/[^A-Za-z0-9_-]/g, char => `u${char.codePointAt(0).toString(16)}`);
   const freeUseId = (key, index) => `free-spell-use-${safeKey(key)}-${Number(index) + 1}`;
@@ -83,8 +89,8 @@
     const topRing = catalog()?.getMaxLevel?.() || 0;
     for (let ring = 1; ring <= topRing; ring += 1) if (accessible?.(spellcaster, ring)) maxLevel = ring;
     const getPrepared = globalScope.CharacterRules?.getPreparedSpellLimit || globalScope.getPreparedSpellLimit;
-    return { cantrips: globalScope.getClassCantripLimit?.(className, level) || 0,
-      prepared: getPrepared?.(className, level) ?? 0, maxLevel };
+    return { cantrips: globalScope.getClassCantripLimit?.(spellcaster) || 0,
+      prepared: getPrepared?.(spellcaster) ?? 0, maxLevel };
   }
   const canManage = () => ["class", "level", "background", "race"].every(id => Boolean(field(id)?.value));
   // 職業記憶只需職業與等級；準備法術等完整管理仍需 canManage。
@@ -102,10 +108,16 @@
     // 存檔資料（state）照舊只看它的職業與等級；角色卡看準備法術的職業那一筆（法術位看職業＋子職）。
     const live = castingEntry();
     const cls = state?.class ?? (live?.classId || ""), level = Number(state?.level ?? (live?.level ?? 0));
-    const subclassId = cls === live?.classId && (state?.class === undefined || state?.class === null) ? live.subclassId : "";
-    // 一環以上可用 extraSpellLists 的法表（吟遊詩人「魔法奧祕」）；戲法只看自己的職業法表。
-    const lists = spell.level > 0 ? globalScope.getClassSpellListIds?.(cls, level, subclassId || undefined) || [cls] : [cls];
-    if (!catalog().getClassIds(entry.spellId).some(id => lists.includes(id))) return "目前職業法表不包含此法術。";
+    // 存檔資料只在職業本身不會施法時看它的子職（子職讓職業施法，B2）；其他職業照舊不看子職。
+    const stateSubclass = state && globalScope.getSubclassSpellcastingRules?.(cls, state.subclass || "") ? String(state.subclass) : "";
+    const subclassId = cls === live?.classId && (state?.class === undefined || state?.class === null) ? live.subclassId : stateSubclass;
+    // 一環以上可用 extraSpellLists 的法表（吟遊詩人「魔法奧祕」）；戲法只看自己的法術清單（子職讓職業施法時是子職選的清單）。
+    const baseList = globalScope.getClassBaseSpellListId?.(cls, subclassId) || cls;
+    const lists = spell.level > 0 ? globalScope.getClassSpellListIds?.(cls, level, subclassId || undefined) || [baseList] : [baseList];
+    if (!catalog().getClassIds(entry.spellId).some(id => lists.includes(id))) {
+      const caster = baseList !== cls ? subclassCasterLabels(cls, subclassId, baseList) : null;
+      return caster ? `${caster.subclass}使用${caster.list}的法術清單，其中不包含這個法術。` : "目前職業法表不包含此法術。";
+    }
     const accessible = globalScope.CharacterRules?.classCanAccessSpellLevel || globalScope.classCanAccessSpellLevel;
     if (!level || !accessible?.({ classId: cls, level, subclassId }, spell.level)) return "目前等級尚未開放此法術環階。";
     return "";
