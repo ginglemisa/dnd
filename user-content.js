@@ -44,6 +44,10 @@
     // 不認得的欄位（JSON 長度）：每一筆作品各自一份（頂層不認得的欄位另一份）。還沒實作或不認得的種類不算在這裡。
     extra: 8000
   });
+  // 新增作品的數量上限（2026-12-01 使用者定，規劃 21.36；JSON 匯出 2 MiB 放得下角色加上內容庫）：只擋「新增」
+  // （編輯視窗的「＋新增」、從 JSON 檔加入、舊版檔案併入）。讀檔、驗證與匯入整塊取代照舊接受到各種類的舊上限
+  // （LIMITS.feats、SUBCLASS_LIMITS.subclasses 等），已經超過新上限的作品照舊保留、可以編輯與刪除，只是不能再新增。
+  const ADD_LIMITS = Object.freeze({ feats: 8, subclasses: 3, races: 3, spells: 20, items: 12, backgrounds: 3, classOptions: 10, creatures: 3 });
   // 刪除作品的確認視窗都用這一句說明怎麼還原（自創法術的刪除視窗在 tabletop-custom-spells.js，經 UserContent 讀）。
   const DELETE_RESTORE_TEXT = "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。";
   // 還沒實作的種類：每種最多幾筆、每一筆的 JSON 長度與結構上限（寬鬆，只為了不收到怪資料；實作那一種時換成正式的檢查）。
@@ -2853,7 +2857,20 @@
     && stableJson({ ...existing, id: incoming.id, name: incoming.name }) === stableJson(incoming);
   const sameSpellExceptCopy = (existing, incoming) => nameBase(existing.nameZh) === nameBase(incoming.nameZh)
     && stableJson({ ...existing, spellId: incoming.spellId, nameZh: incoming.nameZh }) === stableJson(incoming);
-  function mergeInto(current, source, report) {
+  // 數量上限（21.36）：只在這一種真的多了作品時檢查（同內容略過的不算，已經超過新上限的內容庫照樣能加入重複的檔案）。
+  // mode：add（預設：從 JSON 檔加入）照新上限 ADD_LIMITS；file（沒有 __userContent 的舊版檔案匯入）可以到新上限或檔案裡這一種的數量
+  // （取大的；以前匯出的檔案單獨一定匯得回來）；keep（本機搬家：把這台裝置原有的資料搬進內容庫）照讀檔的舊上限。
+  const READ_COUNT_LIMITS = () => ({ feats: LIMITS.feats, subclasses: SUBCLASS_LIMITS.subclasses, races: RACE_LIMITS.races, spells: SPELL_LIMITS.spells,
+    items: ITEM_LIMITS.items, backgrounds: BACKGROUND_LIMITS.backgrounds, classOptions: CLASS_OPTION_LIMITS.options, creatures: CREATURE_LIMITS.creatures });
+  function mergeLimitFailure(kind, current, next, source, mode) {
+    const before = (current[kind] || []).length;
+    const after = (next[kind] || []).length;
+    if (after <= before) return null;
+    const limit = mode === "keep" ? READ_COUNT_LIMITS()[kind]
+      : mode === "file" ? Math.max(ADD_LIMITS[kind], (source[kind] || []).length) : ADD_LIMITS[kind];
+    return after > limit ? { fail: { reason: "limit", kind, limit, over: after - limit, current: before } } : null;
+  }
+  function mergeInto(current, source, report, mode = "add") {
     const next = copyState(current);
     const ids = new Set(next.feats.map(feat => feat.id));
     const names = new Set(next.feats.map(feat => feat.name));
@@ -2882,9 +2899,8 @@
       report.added.push({ kind: "feats", id: copy.id, name: copy.name });
       if (copy.id !== feat.id || copy.name !== feat.name) report.renamed.push({ kind: "feats", id: copy.id, sourceId: feat.id, from: feat.name, to: copy.name });
     }
-    if (next.feats.length > LIMITS.feats) {
-      return { fail: { reason: "limit", kind: "feats", limit: LIMITS.feats, over: next.feats.length - LIMITS.feats, current: current.feats.length } };
-    }
+    const featLimit = mergeLimitFailure("feats", current, next, source, mode);
+    if (featLimit) return featLimit;
     addedFeats.forEach(feat => (feat.prerequisite?.conditions || []).forEach(condition => {
       if (condition.kind === "feat" && movedIds.has(condition.feat)) condition.feat = movedIds.get(condition.feat);
     }));
@@ -2908,10 +2924,11 @@
       report.added.push({ kind: "subclasses", id: copy.id, name: copy.name });
       if (copy.id !== subclass.id || copy.name !== subclass.name) report.renamed.push({ kind: "subclasses", id: copy.id, sourceId: subclass.id, from: subclass.name, to: copy.name });
     }
-    if (next.subclasses.length > SUBCLASS_LIMITS.subclasses) {
-      return { fail: { reason: "limit", kind: "subclasses", limit: SUBCLASS_LIMITS.subclasses, over: next.subclasses.length - SUBCLASS_LIMITS.subclasses, current: current.subclasses.length } };
-    }
-    const fullClass = [...new Set(next.subclasses.map(subclass => subclass.class))].find(classId => next.subclasses.filter(subclass => subclass.class === classId).length > SUBCLASS_LIMITS.perClass);
+    const subclassLimit = mergeLimitFailure("subclasses", current, next, source, mode);
+    if (subclassLimit) return subclassLimit;
+    // 同一職業的上限：只看這次多了作品的職業。
+    const fullClass = [...new Set(next.subclasses.map(subclass => subclass.class))].find(classId => next.subclasses.filter(subclass => subclass.class === classId).length > SUBCLASS_LIMITS.perClass
+      && next.subclasses.filter(subclass => subclass.class === classId).length > current.subclasses.filter(subclass => subclass.class === classId).length);
     if (fullClass) {
       const count = next.subclasses.filter(subclass => subclass.class === fullClass).length;
       return { fail: { reason: "limit", kind: "subclasses", limit: SUBCLASS_LIMITS.perClass, over: count - SUBCLASS_LIMITS.perClass,
@@ -2937,9 +2954,8 @@
       report.added.push({ kind: "races", id: copy.id, name: copy.name });
       if (copy.id !== race.id || copy.name !== race.name) report.renamed.push({ kind: "races", id: copy.id, sourceId: race.id, from: race.name, to: copy.name });
     }
-    if (next.races.length > RACE_LIMITS.races) {
-      return { fail: { reason: "limit", kind: "races", limit: RACE_LIMITS.races, over: next.races.length - RACE_LIMITS.races, current: (current.races || []).length } };
-    }
+    const raceLimit = mergeLimitFailure("races", current, next, source, mode);
+    if (raceLimit) return raceLimit;
     // 自訂背景（第 8 步）：同種族；名稱和內建背景或其他自訂背景相同時加編號（4 字不含編號）。
     // 起源專長指到同一份檔案裡換了 ID 的自訂專長時跟著換（同先決條件「已有某專長」）。
     next.backgrounds = next.backgrounds || [];
@@ -2962,10 +2978,8 @@
       report.added.push({ kind: "backgrounds", id: copy.id, name: copy.name });
       if (copy.id !== background.id || copy.name !== background.name) report.renamed.push({ kind: "backgrounds", id: copy.id, sourceId: background.id, from: background.name, to: copy.name });
     }
-    if (next.backgrounds.length > BACKGROUND_LIMITS.backgrounds) {
-      return { fail: { reason: "limit", kind: "backgrounds", limit: BACKGROUND_LIMITS.backgrounds, over: next.backgrounds.length - BACKGROUND_LIMITS.backgrounds,
-        current: (current.backgrounds || []).length } };
-    }
+    const backgroundLimit = mergeLimitFailure("backgrounds", current, next, source, mode);
+    if (backgroundLimit) return backgroundLimit;
     // 自創法術：同上；名稱和內建法術相同時也加編號（依名稱找法術的地方才不會對錯）。
     const spellIds = new Set(next.spells.map(spell => spell.spellId));
     const spellNames = new Set(next.spells.map(spell => spell.nameZh));
@@ -2985,9 +2999,8 @@
       report.added.push({ kind: "spells", id: copy.spellId, name: copy.nameZh });
       if (copy.spellId !== spell.spellId || copy.nameZh !== spell.nameZh) report.renamed.push({ kind: "spells", id: copy.spellId, sourceId: spell.spellId, from: spell.nameZh, to: copy.nameZh });
     }
-    if (next.spells.length > SPELL_LIMITS.spells) {
-      return { fail: { reason: "limit", kind: "spells", limit: SPELL_LIMITS.spells, over: next.spells.length - SPELL_LIMITS.spells, current: current.spells.length } };
-    }
+    const spellLimit = mergeLimitFailure("spells", current, next, source, mode);
+    if (spellLimit) return spellLimit;
     // 自訂職業選項：同子職；名稱和同種類的內建（祈喚、超魔法）或自訂相同時加編號；先決條件「需要的祈喚」指到換了 ID 的作品時跟著換。
     const optionIds = new Set(next.classOptions.map(option => option.id));
     const movedOptionIds = new Map();
@@ -3014,9 +3027,8 @@
       report.added.push({ kind: "classOptions", id: copy.id, name: copy.name });
       if (copy.id !== option.id || copy.name !== option.name) report.renamed.push({ kind: "classOptions", id: copy.id, sourceId: option.id, from: option.name, to: copy.name });
     }
-    if (next.classOptions.length > CLASS_OPTION_LIMITS.options) {
-      return { fail: { reason: "limit", kind: "classOptions", limit: CLASS_OPTION_LIMITS.options, over: next.classOptions.length - CLASS_OPTION_LIMITS.options, current: current.classOptions.length } };
-    }
+    const classOptionLimit = mergeLimitFailure("classOptions", current, next, source, mode);
+    if (classOptionLimit) return classOptionLimit;
     addedOptions.forEach(option => {
       if (option.prereq?.invocation && movedOptionIds.has(option.prereq.invocation)) option.prereq.invocation = movedOptionIds.get(option.prereq.invocation);
     });
@@ -3046,9 +3058,8 @@
       report.added.push({ kind: "items", id: copy.id, name: copy.name });
       if (copy.id !== item.id || copy.name !== item.name) report.renamed.push({ kind: "items", id: copy.id, sourceId: item.id, from: item.name, to: copy.name });
     }
-    if (next.items.length > ITEM_LIMITS.items) {
-      return { fail: { reason: "limit", kind: "items", limit: ITEM_LIMITS.items, over: next.items.length - ITEM_LIMITS.items, current: (current.items || []).length } };
-    }
+    const itemLimit = mergeLimitFailure("items", current, next, source, mode);
+    if (itemLimit) return itemLimit;
     // 自訂生物（5c）：同子職；名稱和怪物資料、其他自訂生物或數值填空的名稱相同時加編號。改了名稱的，檔案裡作品說明寫的 {原名} 會指到本機原本那一隻（結果視窗提醒）。
     next.creatures = next.creatures || [];
     const creatureIds = new Set(next.creatures.map(creature => creature.id));
@@ -3075,9 +3086,8 @@
       report.added.push({ kind: "creatures", id: copy.id, name: copy.name });
       if (copy.id !== creature.id || copy.name !== creature.name) report.renamed.push({ kind: "creatures", id: copy.id, sourceId: creature.id, from: creature.name, to: copy.name });
     }
-    if (next.creatures.length > CREATURE_LIMITS.creatures) {
-      return { fail: { reason: "limit", kind: "creatures", limit: CREATURE_LIMITS.creatures, over: next.creatures.length - CREATURE_LIMITS.creatures, current: (current.creatures || []).length } };
-    }
+    const creatureLimit = mergeLimitFailure("creatures", current, next, source, mode);
+    if (creatureLimit) return creatureLimit;
     for (const kind of libraryKinds(source).filter(item => !IMPLEMENTED_KINDS.includes(item))) {
       if (!Array.isArray(next[kind])) next[kind] = [];
       for (const item of source[kind]) {
@@ -3102,14 +3112,26 @@
 
   /**
    * 只把 incoming 的作品加進內容庫（從 JSON 檔加入、沒有確認標記的匯入暫存、本機搬家）；角色資料不動。
+   * limits：數量上限怎麼算（mergeLimitFailure 的 mode：add、file、keep），預設 add。
    * 回傳 writeLibrary 的結果加上 added（加入的 [{ kind, id, name }]）、renamed（改了編號或名稱的）、skipped（一模一樣略過的筆數）。
    */
-  function mergeLibrary(incoming) {
+  function mergeLibrary(incoming, { limits = "add" } = {}) {
     const source = normalizeLibrary(incoming);
     if (!source) return { ok: false, reason: "invalid" };
     const report = { added: [], renamed: [], skipped: 0 };
-    const result = writeLibrary(current => mergeInto(current, source, report));
+    const result = writeLibrary(current => mergeInto(current, source, report, limits));
     return result.ok ? { ...result, ...report } : result;
+  }
+
+  /** 先試試看 mergeLibrary 會不會成功（不寫入）：舊版檔案匯入前預檢，超過上限時在入口就說明（匯入要重新整理頁面才寫內容庫）。 */
+  function checkMerge(incoming, { limits = "add" } = {}) {
+    const source = normalizeLibrary(incoming);
+    if (!source) return { ok: false, reason: "invalid" };
+    const current = readStoredLibrary();
+    if (current.status !== "ok") return { ok: false, reason: current.status };
+    const outcome = mergeInto(copyState(current.library), source, { added: [], renamed: [], skipped: 0 }, limits);
+    if (outcome?.fail) return { ok: false, ...outcome.fail };
+    return normalizeLibrary(outcome?.next) ? { ok: true } : { ok: false, reason: "invalid" };
   }
 
   /**
@@ -3142,7 +3164,7 @@
     if (value === undefined || value === null) return { ok: false, reason: "none" };
     const current = readStoredLibrary();
     if (current.status !== "ok" || hasContent(current.library)) return { ok: false, reason: "skipped" };
-    return mergeLibrary(value);
+    return mergeLibrary(value, { limits: "keep" });
   }
 
   /** 清除紀錄勾了「同時刪除自訂內容」：拿掉內容庫那一格（讀不懂時也可以，這是唯一的救法）。 */
@@ -3626,7 +3648,7 @@
       const exists = current.feats.some(item => item.id === feat.id);
       const feats = remove ? current.feats.filter(item => item.id !== feat.id)
         : exists ? current.feats.map(item => item.id === feat.id ? feat : item) : [...current.feats, feat];
-      if (feats.length > LIMITS.feats) return { fail: { reason: "limit", kind: "feats", limit: LIMITS.feats, over: feats.length - LIMITS.feats } };
+      if (!remove && !exists && feats.length > ADD_LIMITS.feats) return { fail: { reason: "limit", kind: "feats", limit: ADD_LIMITS.feats, over: feats.length - ADD_LIMITS.feats } };
       return { next: { ...current, feats } };
     });
     if (result.ok) {
@@ -3648,7 +3670,7 @@
     const result = writeLibrary(current => {
       const exists = current.spells.some(spell => spell.spellId === spellId);
       if (spellId && !exists && !restore) return { fail: { reason: "not-found" } };
-      if (!exists && current.spells.length >= SPELL_LIMITS.spells) return { fail: { reason: "limit", kind: "spells", limit: SPELL_LIMITS.spells, over: 1 } };
+      if (!exists && current.spells.length >= ADD_LIMITS.spells) return { fail: { reason: "limit", kind: "spells", limit: ADD_LIMITS.spells, over: current.spells.length + 1 - ADD_LIMITS.spells } };
       const previous = current.spells.find(spell => spell.spellId === spellId);
       const id = spellId || createSpellId(new Set(current.spells.map(spell => spell.spellId)));
       // 編輯時保留這一版不認得的欄位（之後的版本新增的）。
@@ -3681,7 +3703,7 @@
   // 寫入失敗時編輯視窗顯示的原因（視窗保持開著）。
   function writeFailureMessage(result) {
     if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
-    if (result.reason === "limit") return `無法儲存：自訂專長最多 ${LIMITS.feats} 個（其他分頁可能剛新增了專長）。`;
+    if (result.reason === "limit") return `無法儲存：自訂專長最多 ${ADD_LIMITS.feats} 個（其他分頁可能剛新增了專長）。`;
     if (result.reason === "storage") return "無法儲存：瀏覽器的儲存空間可能已滿，原設定已保留。請先匯出 JSON 備份，再刪掉用不到的資料後重試。";
     return "無法儲存，原設定已保留，請重試。";
   }
@@ -5174,7 +5196,7 @@
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = featId ? state.feats.find(feat => feat.id === featId) || null : null;
     if (featId && !existing) return false;
-    if (!existing && state.feats.length >= LIMITS.feats) return false;
+    if (!existing && state.feats.length >= ADD_LIMITS.feats) return false;
     // 使用中：角色選了它，或內容庫的自訂背景用它當起源專長（換類別會讓背景的起源專長對不上，21.35 #8）。
     const usingBackgrounds = existing ? backgroundsUsingFeat(existing.id).map(background => `「${background.name}」`).join("、") : "";
     const inUse = existing ? selectionLocations(existing.id).length > 0 || Boolean(usingBackgrounds) : false;
@@ -6802,8 +6824,8 @@
       const exists = list.some(item => item.id === subclass.id);
       const subclasses = remove ? list.filter(item => item.id !== subclass.id)
         : exists ? list.map(item => item.id === subclass.id ? subclass : item) : [...list, subclass];
-      if (subclasses.length > SUBCLASS_LIMITS.subclasses) return { fail: { reason: "limit", kind: "subclasses", limit: SUBCLASS_LIMITS.subclasses, over: subclasses.length - SUBCLASS_LIMITS.subclasses } };
-      if (subclasses.filter(item => item.class === subclass.class).length > SUBCLASS_LIMITS.perClass) {
+      if (!remove && !exists && subclasses.length > ADD_LIMITS.subclasses) return { fail: { reason: "limit", kind: "subclasses", limit: ADD_LIMITS.subclasses, over: subclasses.length - ADD_LIMITS.subclasses } };
+      if (!remove && !exists && subclasses.filter(item => item.class === subclass.class).length > SUBCLASS_LIMITS.perClass) {
         return { fail: { reason: "limit", kind: "subclasses", limit: SUBCLASS_LIMITS.perClass, perClass: true } };
       }
       return { next: { ...current, subclasses } };
@@ -6839,7 +6861,7 @@
   function subclassWriteFailureMessage(result) {
     if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
     if (result.reason === "limit") return result.perClass ? `無法儲存：同一個職業最多 ${SUBCLASS_LIMITS.perClass} 個自訂子職（其他分頁可能剛新增了子職）。`
-      : `無法儲存：自訂子職最多 ${SUBCLASS_LIMITS.subclasses} 個（其他分頁可能剛新增了子職）。`;
+      : `無法儲存：自訂子職最多 ${ADD_LIMITS.subclasses} 個（其他分頁可能剛新增了子職）。`;
     return writeFailureMessage(result);
   }
 
@@ -7126,7 +7148,7 @@
     const existing = subclassId ? subclassById(subclassId) : null;
     if (subclassId && !existing) return false;
     const classIds = userSubclassClassIds();
-    if (!existing && ((state.subclasses || []).length >= SUBCLASS_LIMITS.subclasses || !classIds.some(id => subclassCountForClass(id) < SUBCLASS_LIMITS.perClass))) return false;
+    if (!existing && ((state.subclasses || []).length >= ADD_LIMITS.subclasses || !classIds.some(id => subclassCountForClass(id) < SUBCLASS_LIMITS.perClass))) return false;
     const currentClass = document.getElementById("class")?.value || "";
     const defaultClass = existing?.class || (classIds.includes(currentClass) && subclassCountForClass(currentClass) < SUBCLASS_LIMITS.perClass ? currentClass
       : classIds.find(id => subclassCountForClass(id) < SUBCLASS_LIMITS.perClass));
@@ -8784,7 +8806,7 @@
       const list = current.races || [];
       const exists = list.some(item => item.id === race.id);
       const races = remove ? list.filter(item => item.id !== race.id) : exists ? list.map(item => item.id === race.id ? race : item) : [...list, race];
-      if (races.length > RACE_LIMITS.races) return { fail: { reason: "limit", kind: "races", limit: RACE_LIMITS.races, over: races.length - RACE_LIMITS.races } };
+      if (!remove && !exists && races.length > ADD_LIMITS.races) return { fail: { reason: "limit", kind: "races", limit: ADD_LIMITS.races, over: races.length - ADD_LIMITS.races } };
       return { next: { ...current, races } };
     });
     if (result.ok) {
@@ -8815,7 +8837,7 @@
 
   function raceWriteFailureMessage(result) {
     if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
-    if (result.reason === "limit") return `無法儲存：自訂種族最多 ${RACE_LIMITS.races} 個（其他分頁可能剛新增了種族）。`;
+    if (result.reason === "limit") return `無法儲存：自訂種族最多 ${ADD_LIMITS.races} 個（其他分頁可能剛新增了種族）。`;
     return writeFailureMessage(result);
   }
 
@@ -8824,7 +8846,7 @@
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = raceId ? raceById(raceId) : null;
     if (raceId && !existing) return false;
-    if (!existing && (state.races || []).length >= RACE_LIMITS.races) return false;
+    if (!existing && (state.races || []).length >= ADD_LIMITS.races) return false;
     const draft = existing ? copyState(existing)
       : { name: "", creatureType: "人型生物", sizes: ["中型"], speed: 30, traits: [] };
     const base = existing ? copyState(existing) : null;
@@ -9604,8 +9626,8 @@
       const list = current.backgrounds || [];
       const exists = list.some(item => item.id === background.id);
       const backgrounds = remove ? list.filter(item => item.id !== background.id) : exists ? list.map(item => item.id === background.id ? background : item) : [...list, background];
-      if (backgrounds.length > BACKGROUND_LIMITS.backgrounds) {
-        return { fail: { reason: "limit", kind: "backgrounds", limit: BACKGROUND_LIMITS.backgrounds, over: backgrounds.length - BACKGROUND_LIMITS.backgrounds } };
+      if (!remove && !exists && backgrounds.length > ADD_LIMITS.backgrounds) {
+        return { fail: { reason: "limit", kind: "backgrounds", limit: ADD_LIMITS.backgrounds, over: backgrounds.length - ADD_LIMITS.backgrounds } };
       }
       return { next: { ...current, backgrounds } };
     });
@@ -9639,7 +9661,7 @@
 
   function backgroundWriteFailureMessage(result) {
     if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
-    if (result.reason === "limit") return `無法儲存：自訂背景最多 ${BACKGROUND_LIMITS.backgrounds} 個（其他分頁可能剛新增了背景）。`;
+    if (result.reason === "limit") return `無法儲存：自訂背景最多 ${ADD_LIMITS.backgrounds} 個（其他分頁可能剛新增了背景）。`;
     return writeFailureMessage(result);
   }
 
@@ -9654,7 +9676,7 @@
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = backgroundId ? (state.backgrounds || []).find(background => background.id === backgroundId) || null : null;
     if (backgroundId && !existing) return false;
-    if (!existing && (state.backgrounds || []).length >= BACKGROUND_LIMITS.backgrounds) return false;
+    if (!existing && (state.backgrounds || []).length >= ADD_LIMITS.backgrounds) return false;
     const draft = existing ? copyState(existing) : { name: "", abilities: [], feat: { id: "" }, skills: ["", ""], tool: { fixed: "" }, equipmentA: "" };
     const base = existing ? copyState(existing) : null;
     let dialogControls = null;
@@ -10405,7 +10427,7 @@
       const exists = list.some(item => item.id === option.id);
       const classOptions = remove ? list.filter(item => item.id !== option.id)
         : exists ? list.map(item => item.id === option.id ? option : item) : [...list, option];
-      if (classOptions.length > CLASS_OPTION_LIMITS.options) return { fail: { reason: "limit", kind: "classOptions", limit: CLASS_OPTION_LIMITS.options, over: classOptions.length - CLASS_OPTION_LIMITS.options } };
+      if (!remove && !exists && classOptions.length > ADD_LIMITS.classOptions) return { fail: { reason: "limit", kind: "classOptions", limit: ADD_LIMITS.classOptions, over: classOptions.length - ADD_LIMITS.classOptions } };
       return { next: { ...current, classOptions } };
     });
     if (result.ok) {
@@ -10434,7 +10456,7 @@
 
   function classOptionWriteFailureMessage(result) {
     if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
-    if (result.reason === "limit") return `無法儲存：自訂職業選項最多 ${CLASS_OPTION_LIMITS.options} 個（其他分頁可能剛新增了）。`;
+    if (result.reason === "limit") return `無法儲存：自訂職業選項最多 ${ADD_LIMITS.classOptions} 個（其他分頁可能剛新增了）。`;
     return writeFailureMessage(result);
   }
 
@@ -10446,7 +10468,7 @@
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = optionId ? classOptionById(optionId) : null;
     if (optionId && !existing) return false;
-    if (!existing && (state.classOptions || []).length >= CLASS_OPTION_LIMITS.options) return false;
+    if (!existing && (state.classOptions || []).length >= ADD_LIMITS.classOptions) return false;
     const optionKind = existing?.kind || (Object.hasOwn(CLASS_OPTION_KINDS, kind) ? kind : "invocation");
     const definition = CLASS_OPTION_KINDS[optionKind];
     const invocation = optionKind === "invocation";
@@ -11342,7 +11364,7 @@
       const list = current.creatures || [];
       const exists = list.some(item => item.id === creature.id);
       const creatures = remove ? list.filter(item => item.id !== creature.id) : exists ? list.map(item => item.id === creature.id ? creature : item) : [...list, creature];
-      if (creatures.length > CREATURE_LIMITS.creatures) return { fail: { reason: "limit", kind: "creatures", limit: CREATURE_LIMITS.creatures, over: creatures.length - CREATURE_LIMITS.creatures } };
+      if (!remove && !exists && creatures.length > ADD_LIMITS.creatures) return { fail: { reason: "limit", kind: "creatures", limit: ADD_LIMITS.creatures, over: creatures.length - ADD_LIMITS.creatures } };
       return { next: { ...current, creatures } };
     });
     if (result.ok) {
@@ -11354,7 +11376,7 @@
 
   function creatureWriteFailureMessage(result) {
     if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
-    if (result.reason === "limit") return `無法儲存：自訂生物最多 ${CREATURE_LIMITS.creatures} 隻（其他分頁可能剛新增了生物）。`;
+    if (result.reason === "limit") return `無法儲存：自訂生物最多 ${ADD_LIMITS.creatures} 隻（其他分頁可能剛新增了生物）。`;
     return writeFailureMessage(result);
   }
 
@@ -11576,7 +11598,7 @@
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok" || !globalScope.BestiaryCatalog || typeof document === "undefined") return false;
     const existing = creatureId ? creatureById(creatureId) : null;
     if (creatureId && !existing) return false;
-    if (!existing && (state.creatures || []).length >= CREATURE_LIMITS.creatures) return false;
+    if (!existing && (state.creatures || []).length >= ADD_LIMITS.creatures) return false;
     const catalog = globalScope.BestiaryCatalog;
     // 常見能力的句子與名稱在延遲載入的怪物資料裡；載入失敗時照樣能編輯（常見能力的選單是空的）。
     let dataReady = true;
@@ -13522,7 +13544,7 @@
         const list = current.items || [];
         const exists = list.some(entry => entry.id === item.id);
         const items = remove ? list.filter(entry => entry.id !== item.id) : exists ? list.map(entry => entry.id === item.id ? item : entry) : [...list, item];
-        if (items.length > ITEM_LIMITS.items) return { fail: { reason: "limit", kind: "items", limit: ITEM_LIMITS.items, over: items.length - ITEM_LIMITS.items } };
+        if (!remove && !exists && items.length > ADD_LIMITS.items) return { fail: { reason: "limit", kind: "items", limit: ADD_LIMITS.items, over: items.length - ADD_LIMITS.items } };
         return { next: { ...current, items } };
       });
     } finally {
@@ -13541,7 +13563,7 @@
 
   function itemWriteFailureMessage(result) {
     if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
-    if (result.reason === "limit") return `無法儲存：自訂物品最多 ${ITEM_LIMITS.items} 件（其他分頁可能剛新增了）。`;
+    if (result.reason === "limit") return `無法儲存：自訂物品最多 ${ADD_LIMITS.items} 件（其他分頁可能剛新增了）。`;
     return writeFailureMessage(result);
   }
 
@@ -13910,8 +13932,8 @@
     if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
     const existing = itemId ? itemById(itemId) : null;
     if (itemId && !existing) return false;
-    if (!existing && (state.items || []).length >= ITEM_LIMITS.items) {
-      globalScope.AppDialog?.notify?.(`自訂物品最多 ${ITEM_LIMITS.items} 件，請先刪掉用不到的。`, { tone: "warning" });
+    if (!existing && (state.items || []).length >= ADD_LIMITS.items) {
+      globalScope.AppDialog?.notify?.(`自訂物品最多 ${ADD_LIMITS.items} 件，請先刪掉用不到的。`, { tone: "warning" });
       return false;
     }
     const draft = existing ? copyState(existing) : { kind: "wondrous", name: String(prefill?.name || "").trim().slice(0, LIMITS.name),
@@ -14464,8 +14486,13 @@
   // 這一版能新增、編輯的種類（一律列出）；其他種類（還沒實作、不認得的）只在內容庫有資料時列出名稱，原樣保留。
   const EDITABLE_KINDS = IMPLEMENTED_KINDS;
   // 各類的上限與「＋新增」按鈕文字。
-  const KIND_LIMITS = Object.freeze({ feats: LIMITS.feats, subclasses: SUBCLASS_LIMITS.subclasses, races: RACE_LIMITS.races, spells: SPELL_LIMITS.spells, items: ITEM_LIMITS.items,
-    backgrounds: BACKGROUND_LIMITS.backgrounds, classOptions: CLASS_OPTION_LIMITS.options, creatures: CREATURE_LIMITS.creatures });
+  const KIND_LIMITS = ADD_LIMITS;
+  // 到上限的說明；超過新上限（以前的版本存的）時說明現有的照常使用（21.36）。
+  const kindLimitNote = (kind, count) => {
+    const unit = KIND_COUNT_UNITS[kind] || "個";
+    const base = `最多 ${KIND_LIMITS[kind]} ${unit}${KIND_LIMIT_NOUNS[kind]}`;
+    return count > KIND_LIMITS[kind] ? `${base}。現有的照常使用，刪到少於 ${KIND_LIMITS[kind]} ${unit}才能新增。` : base;
+  };
   const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", subclasses: "＋新增自訂子職", races: "＋新增自訂種族", spells: "＋新增自創法術", items: "＋新增自訂物品",
     backgrounds: "＋新增自訂背景", creatures: "＋新增自訂生物" });
   const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", subclasses: "還沒有自訂子職。", races: "還沒有自訂種族。", spells: "還沒有自創法術。", items: "還沒有自訂物品。",
@@ -14734,7 +14761,7 @@
                 add.addEventListener("click", () => dialog.close({ newClassOption: optionKind }));
                 tools.appendChild(add);
               });
-              if (!unreadable && full) tools.appendChild(element("span", "user-content-note", `最多 ${KIND_LIMITS[kind]} 個${KIND_LIMIT_NOUNS[kind]}`));
+              if (!unreadable && full) tools.appendChild(element("span", "user-content-note", kindLimitNote(kind, items.length)));
               inner.appendChild(tools);
             } else if (editable) {
               const tools = element("div", "user-library-kind__tools");
@@ -14746,8 +14773,7 @@
               add.addEventListener("click", () => dialog.close(KIND_NEW_CHOICES[kind]));
               tools.appendChild(add);
               if (!unreadable && add.disabled) tools.appendChild(element("span", "user-content-note", classesFull && items.length < KIND_LIMITS[kind]
-                ? `每個職業最多 ${SUBCLASS_LIMITS.perClass} 個自訂子職` : `最多 ${KIND_LIMITS[kind]} ${KIND_COUNT_UNITS[kind] || "個"}${KIND_LIMIT_NOUNS[kind]}`));
-              if (kind === "subclasses") tools.appendChild(element("span", "user-content-note", `同一職業最多 ${SUBCLASS_LIMITS.perClass} 個。`));
+                ? `每個職業最多 ${SUBCLASS_LIMITS.perClass} 個自訂子職` : kindLimitNote(kind, items.length)));
               if (kind === "creatures") tools.appendChild(element("span", "user-content-note", `說明裡寫 {${items[0]?.name || "狼"}} 會變成可點開資料卡的名稱。`));
               if (kind === "items") tools.appendChild(element("span", "user-content-note", "在物品欄點「自訂物品」，選「從自訂內容選」加入角色。"));
               inner.appendChild(tools);
@@ -14894,6 +14920,7 @@
     KINDS,
     KIND_LABELS,
     LIMITS,
+    ADD_LIMITS,
     // 內容庫：驗證（normalize 是 normalizeLibrary 的舊名，validateCharacterState 用）、讀寫、合併與比對。
     normalize: normalizeLibrary,
     normalizeLibrary,
@@ -14907,6 +14934,7 @@
     getShareState,
     replaceLibrary,
     mergeLibrary,
+    checkMerge,
     mergeLegacyState,
     compareLibrary,
     clearLibrary,

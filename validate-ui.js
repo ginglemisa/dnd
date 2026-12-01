@@ -2751,7 +2751,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     const kinds = await overview.locator(".user-library-kind").evaluateAll(groups => groups.map(group => group.dataset.kind));
     assert.deepEqual(kinds.slice(kinds.indexOf("races"), kinds.indexOf("races") + 2), ["races", "backgrounds"], "the backgrounds group follows races");
     assert.deepEqual([await overview.locator('[data-kind="backgrounds"] .user-library-kind__count').textContent(), await overview.locator('[data-kind="backgrounds"] .user-library-empty').textContent()],
-      ["0 個（上限 12）", "還沒有自訂背景。"]);
+      ["0 個（上限 3）", "還沒有自訂背景。"]);
     await overview.locator('[data-kind="backgrounds"] .user-content-add').click();
     await dialog.waitFor();
     assert.match(await dialog.textContent(), /新增自訂背景/u);
@@ -3182,7 +3182,38 @@ async function verifyUserBackground(browser, url) {
     await ready();
     assert.deepEqual(await page.evaluate(() => [UserContent.getBackgrounds().map(item => item.name), JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion, autosaveRestoreBlocked]),
       [["夜巡人"], 6, false], "the next page open finishes the move");
-    console.log("User background persistence: library checks, autosave/JSON/share, missing work and feat, feat lock, other tabs, 5→6 migration, JSON merge, old share links and the local move passed.");
+
+    // 正式站的第 3 版 autosave 同時帶舊背景與（跑團偏好裡的）舊自創法術：兩個都搬進內容庫、角色都對上；再開一次不多一筆。
+    const bothSave = JSON.stringify({ __saveVersion: 3, class: "wizard", level: "3", race: "human", background: "custom", __customBackground: LEGACY_BACKGROUND,
+      "spellcasting-ability": "int", __spellManagement: { version: 2, manual: false, entries: [] },
+      __wizardSpellbook: { version: 2, spellIds: [], wizardSpellIds: [], manualSpellIds: [] } });
+    const bothPreferences = JSON.stringify({ version: 1, customActions: [], hiddenKeys: [], notes: "", customSpells: [{ version: 1, spellId: "custom-spell-both",
+      nameZh: "舊的法術", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false, rangeType: "60", rangeFeet: 10, rangeText: "",
+      verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "", concentration: false, description: "造成 1d6 傷害",
+      hidden: false, showOnSheet: true, countsAsPrepared: true }] });
+    await page.evaluate(([save, preferences]) => {
+      UserContent.replaceLibrary({ version: 1 });
+      cancelPendingAutosaveForClear();
+      dndStorage.setItem("dndchar_autosave_v1", save);
+      dndStorage.setItem("dnd.tabletopActionPreferences.v1", preferences);
+    }, [bothSave, bothPreferences]);
+    const readBoth = () => page.evaluate(() => {
+      const save = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      return { backgrounds: UserContent.getBackgrounds().map(item => [item.id, item.name]), spells: UserContent.getSpells().map(spell => spell.spellId),
+        save: [save.__saveVersion, save.background, Object.hasOwn(save, "__customBackground"), Object.hasOwn(save, "__userContent")],
+        value: document.getElementById("background").value, players: SpellManagement.getPlayerEntries().map(entry => entry.spellId),
+        preferences: Object.hasOwn(JSON.parse(dndStorage.getItem("dnd.tabletopActionPreferences.v1")), "customSpells"), blocked: autosaveRestoreBlocked };
+    });
+    for (let round = 0; round < 2; round += 1) {
+      await page.reload();
+      await ready();
+      const both = await readBoth();
+      const id = both.backgrounds[0]?.[0];
+      assert.deepEqual(both, { backgrounds: [[id, "夜巡人"]], spells: ["custom-spell-both"], save: [6, id, false, false], value: id,
+        players: ["custom-spell-both"], preferences: false, blocked: false },
+      round ? "moving a save with both kinds again adds nothing" : "a version-3 save with an old background and old custom spells moves both into the library");
+    }
+    console.log("User background persistence: library checks, autosave/JSON/share, missing work and feat, feat lock, other tabs, 5→6 migration, JSON merge, old share links and the local move (also with old custom spells) passed.");
   } finally {
     await context.close();
   }
@@ -10583,7 +10614,7 @@ async function verifyUserClassOptionEditor(browser, url) {
     await overview.waitFor();
     const group = overview.locator('[data-kind="classOptions"]');
     assert.deepEqual([await group.locator(".user-library-kind__count").textContent(), await group.locator(".user-library-empty").textContent(),
-      await group.locator(".user-library-kind__tools button").allTextContents()], ["0 個（上限 40）", "還沒有自訂魔能祈喚或超魔法。", ["＋新增魔能祈喚", "＋新增超魔法"]],
+      await group.locator(".user-library-kind__tools button").allTextContents()], ["0 個（上限 10）", "還沒有自訂魔能祈喚或超魔法。", ["＋新增魔能祈喚", "＋新增超魔法"]],
     "the overview lists the class option group with two add buttons");
     await group.getByRole("button", { name: "＋新增魔能祈喚" }).click();
     const editor = page.locator('.app-dialog[data-variant="user-class-option-editor"]');
@@ -10851,7 +10882,7 @@ async function verifyUserCreatureEditor(browser, url) {
     assert.deepEqual(await overview.evaluate(dialog => {
       const group = dialog.querySelector('.user-library-kind[data-kind="creatures"]');
       return [group.querySelector(".user-library-kind__count").textContent, group.querySelector(".user-library-item__type").textContent, group.querySelector(".user-content-add").textContent];
-    }), ["1 隻（上限 8）", "CR 1/2・中型野獸", "＋新增自訂生物"], "the overview lists creatures with CR, size and type");
+    }), ["1 隻（上限 3）", "CR 1/2・中型野獸", "＋新增自訂生物"], "the overview lists creatures with CR, size and type");
     await overview.locator('.user-library-item[data-creature-id="user-creature-k3m9q2xa"] .user-library-item__edit').click();
     await editor.waitFor();
     // 收合的條目：標題下面是畫好的句子；點開「咬擊」時預覽捲到那一段並框起來。
@@ -11863,6 +11894,265 @@ async function verifyUserLibraryImport(browser, url) {
   }
 }
 
+// 上線前（規劃 21.36）：新增作品的數量上限只擋「新增」——舊版存的、超過新上限的內容庫照舊讀得懂、匯得回來、可以編輯；
+// 「從 JSON 檔加入」照新上限擋，舊版檔案（沒有 __userContent）可以到檔案裡的數量、入口就說明，本機搬家照舊上限。
+async function verifyPrelaunchLimits(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const libraryKey = "dnd.userContentLibrary.v1", autoKey = "dndchar_autosave_v1", pendingKey = "dnd.pendingJsonImport.v1";
+  const feat = (id, name) => ({ id: `user-feat-${id}`, name, type: "general", effects: [{ name: "效果", text: "說明" }] });
+  const feats = (count, prefix = "lim") => Array.from({ length: count }, (_, index) => feat(`${prefix}${String(index).padStart(8 - prefix.length, "0")}`, `${prefix}專長${index + 1}`));
+  const spell = (index, prefix = "lim") => ({ spellId: `custom-spell-${prefix}${index}`, nameZh: `${prefix}法術${index + 1}`, level: 0, school: "防護", castingTime: "action",
+    castingTimeText: "", ritual: false, rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: false, material: false, materials: "", duration: "instant",
+    durationText: "", concentration: false, description: "說明", classes: ["wizard"] });
+  const spells = (count, prefix = "lim") => Array.from({ length: count }, (_, index) => spell(index, prefix));
+  const legacySpell = index => ({ version: 1, spellId: `custom-spell-old${index}`, nameZh: `舊法術${index + 1}`, level: 1, school: "塑能", castingTime: "action", castingTimeText: "",
+    ritual: false, rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant",
+    durationText: "", concentration: false, description: "造成 1d6 傷害", hidden: false });
+  const v4 = (marker, count) => ({ __saveVersion: 4, class: "wizard", level: "3", race: "human", background: "sage", "gear-extra": marker,
+    __tabletopActionPreferences: { version: 1, customActions: [], hiddenKeys: [], notes: "", customSpells: Array.from({ length: count }, (_, index) => legacySpell(index)) } });
+  const stored = key => page.evaluate(key => dndStorage.getItem(key), key);
+  const storedLibrary = async () => JSON.parse(await stored(libraryKey) || "null");
+  const upload = data => page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json",
+    buffer: Buffer.from(typeof data === "string" ? data : JSON.stringify(data)) });
+  const waitImported = marker => page.waitForFunction(marker => document.getElementById("gear-extra")?.value === marker && !autosaveRestoreBlocked && !autosaveClearing, marker);
+  const importDirectly = async (data, marker) => { await Promise.all([page.waitForEvent("load"), upload(data)]); await waitImported(marker); };
+  const open = async () => {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+  };
+  const seed = async (library, marker = "Original") => {
+    await open();
+    await page.evaluate(([library, marker]) => {
+      sessionStorage.removeItem("dnd.pendingJsonImport.v1");
+      autosaveRestoreBlocked = false;
+      UserContent.replaceLibrary(library);
+      applyStateObject({ class: "fighter", level: "4", "gear-extra": marker });
+      saveAllFields();
+    }, [library, marker]);
+  };
+  try {
+    await open();
+    assert.deepEqual(await page.evaluate(() => ({ ...UserContent.ADD_LIMITS })),
+      { feats: 8, subclasses: 3, races: 3, spells: 20, items: 12, backgrounds: 3, classOptions: 10, creatures: 3 }, "the add limits are the ones decided on 12-01");
+
+    // 舊上限內、超過新上限的內容庫照舊讀得懂、寫得進去；新增擋下，編輯、刪除照常。
+    const over = await page.evaluate(async ([feats, spells]) => {
+      const library = { version: 1, feats, spells };
+      const result = { status: UserContent.inspectLibrary(library).status, replaced: UserContent.replaceLibrary(library).ok };
+      result.editorForNew = await UserContent.openFeatEditor(null);
+      const first = UserContent.getSpellRecord(spells[0].spellId);
+      result.edit = UserContent.saveSpell({ ...first, description: "改過的說明" }, first.spellId).ok;
+      const fresh = { ...first, nameZh: "新的法術" };
+      delete fresh.spellId;
+      result.add = UserContent.saveSpell(fresh);
+      result.remove = UserContent.removeSpell(spells[1].spellId).ok;
+      result.counts = [UserContent.getState().feats.length, UserContent.getState().spells.length];
+      return result;
+    }, [feats(30), spells(25)]);
+    assert.deepEqual(over, { status: "ok", replaced: true, editorForNew: false, edit: true,
+      add: { ok: false, reason: "limit", kind: "spells", limit: 20, over: 6 }, remove: true, counts: [30, 24] },
+    "a library over the new limits stays readable and editable, but nothing new can be added");
+    assert.equal(await page.evaluate(() => UserContent.getSpellRecord("custom-spell-lim0").description), "改過的說明");
+
+    // 併入：沒有多出作品時不擋（已經超過也一樣）；多出作品就照新上限；舊版檔案到檔案裡的數量；本機搬家照舊上限；試試看不寫入。
+    const merges = await page.evaluate(([thirty, ten, five]) => {
+      const counts = () => (UserContent.getState()?.feats || []).length;
+      const pick = result => result.ok ? { ok: true, added: result.added.length } : { ok: false, reason: result.reason, limit: result.limit, over: result.over, current: result.current };
+      UserContent.replaceLibrary({ version: 1, feats: thirty });
+      const same = pick(UserContent.mergeLibrary({ version: 1, feats: thirty }));
+      const oneMore = pick(UserContent.mergeLibrary({ version: 1, feats: [thirty[0], ten[0]] }));
+      UserContent.replaceLibrary(undefined);
+      const before = dndStorage.getItem("dnd.userContentLibrary.v1");
+      const checked = UserContent.checkMerge({ version: 1, feats: ten });
+      const untouched = dndStorage.getItem("dnd.userContentLibrary.v1") === before;
+      const addTen = pick(UserContent.mergeLibrary({ version: 1, feats: ten }));
+      const fileTen = pick(UserContent.mergeLibrary({ version: 1, feats: ten }, { limits: "file" }));
+      UserContent.replaceLibrary({ version: 1, feats: five });
+      const fileOver = pick(UserContent.mergeLibrary({ version: 1, feats: ten }, { limits: "file" }));
+      UserContent.replaceLibrary(undefined);
+      return { same, oneMore, checked, untouched, addTen, fileTen, fileOver, after: counts() };
+    }, [feats(30), feats(10, "ten"), feats(5, "fiv")]);
+    assert.deepEqual(merges, {
+      same: { ok: true, added: 0 },
+      oneMore: { ok: false, reason: "limit", limit: 8, over: 23, current: 30 },
+      checked: { ok: false, reason: "limit", kind: "feats", limit: 8, over: 2, current: 0 },
+      untouched: true,
+      addTen: { ok: false, reason: "limit", limit: 8, over: 2, current: 0 },
+      fileTen: { ok: true, added: 10 },
+      fileOver: { ok: false, reason: "limit", limit: 10, over: 5, current: 5 },
+      after: 0
+    }, "merging only checks kinds that grow: new limits for adding, the file's own count for old files");
+    const keep = await page.evaluate(([local, legacy]) => {
+      UserContent.replaceLibrary({ version: 1, spells: local });
+      const result = UserContent.mergeLibrary({ version: 1, spells: legacy }, { limits: "keep" });
+      return [result.ok, UserContent.getState().spells.length];
+    }, [spells(25), spells(10, "mov")]);
+    assert.deepEqual(keep, [true, 35], "moving this device's own old data into the library keeps the old limits");
+
+    // 真的匯入：新版檔案帶 30 個專長、50 個自創法術（以前的上限）整塊取代，照樣匯得回來。
+    await seed(undefined);
+    await importDirectly({ class: "wizard", level: "3", "gear-extra": "Full", __userContent: { version: 1, feats: feats(30), spells: spells(50) } }, "Full");
+    assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats.length, UserContent.getState().spells.length]), [30, 50],
+      "an old export with the old limits filled imports back");
+    // 舊版檔案（第 4 版、30 個舊自創法術）匯進空的內容庫：照樣匯得回來。
+    await seed(undefined);
+    await importDirectly(v4("Legacy30", 30), "Legacy30");
+    assert.equal((await storedLibrary()).spells.length, 30, "an old file with 30 legacy custom spells still imports into an empty library");
+    // 舊版檔案加上這台裝置的會超過上限：入口就說明要刪幾個，什麼都沒動。
+    await seed({ version: 1, spells: spells(15) });
+    const libraryBefore = await stored(libraryKey), autosaveBefore = await stored(autoKey);
+    await upload(v4("Legacy10", 10));
+    const legacyNotice = page.getByRole("alertdialog", { name: "這是舊版網站的檔案", exact: true });
+    await legacyNotice.getByRole("button", { name: "確認匯入", exact: true }).click();
+    const failure = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
+    assert.match(await failure.innerText(), /這個檔案的自訂法術加上這台裝置上的，會有 25 個，超過上限。\s*請先到選單「自訂內容」刪掉 5 個用不到的自訂法術，再匯入一次。原角色尚未清除。/u,
+      "an old file that would go over the limit is stopped at the door");
+    await failure.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual([await stored(libraryKey), await stored(autoKey), await page.evaluate(key => sessionStorage.getItem(key), pendingKey)], [libraryBefore, autosaveBefore, null],
+      "nothing changes when the old file is stopped");
+
+  } finally {
+    await page.close();
+  }
+}
+
+// 上線前（規劃 21.36）的存檔問題：F1 金錢紀錄超過單一文字防線也存得了、匯出的檔案匯得回來，匯不回來的資料不匯出；F2 自動存檔失敗只提示一次；
+// F3 分享資料太大說清楚；F4 匯入暫存放不下說清楚。
+async function verifyPrelaunchSaves(browser, url) {
+  const page = await newUiPage(browser, { reducedMotion: "reduce" });
+  const autoKey = "dndchar_autosave_v1";
+  const stored = key => page.evaluate(key => dndStorage.getItem(key), key);
+  const upload = data => page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json",
+    buffer: Buffer.from(typeof data === "string" ? data : JSON.stringify(data)) });
+  const waitImported = marker => page.waitForFunction(marker => document.getElementById("gear-extra")?.value === marker && !autosaveRestoreBlocked && !autosaveClearing, marker);
+  const importDirectly = async (data, marker) => { await Promise.all([page.waitForEvent("load"), upload(data)]); await waitImported(marker); };
+  // 記下之後跳出來的提示（toast）；重新載入頁面後要再呼叫一次。
+  const watchToasts = () => page.evaluate(() => {
+    if (window.__toasts) {
+      window.__toasts.length = 0;
+      return;
+    }
+    window.__toasts = [];
+    new MutationObserver(records => records.forEach(record => record.addedNodes.forEach(node => {
+      // 文字在下一個畫面才填進去：先記節點，讀的時候再拿文字。
+      if (node instanceof HTMLElement && node.matches(".app-toast")) window.__toasts.push(node);
+    }))).observe(document.body, { childList: true, subtree: true });
+    window.__toastTexts = () => window.__toasts.map(node => node.querySelector(".app-toast__message")?.textContent || "");
+  });
+  const open = async () => {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await watchToasts();
+  };
+  const seed = async (library, marker = "Original") => {
+    await open();
+    await page.evaluate(([library, marker]) => {
+      sessionStorage.removeItem("dnd.pendingJsonImport.v1");
+      autosaveRestoreBlocked = false;
+      UserContent.replaceLibrary(library);
+      applyStateObject({ class: "fighter", level: "4", "gear-extra": marker });
+      saveAllFields();
+    }, [library, marker]);
+  };
+  const toasts = () => page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return window.__toastTexts();
+  });
+  try {
+    // F1：金錢紀錄（復原用的快照）超過單一文字的 256 K 字防線：自動存檔照存，匯出的檔案匯得回來。
+    // 快照現在最多 10 份；這裡用舊存檔可能有的 20 份（讀檔不裁）。
+    await seed(undefined, "Money");
+    const history = JSON.stringify(Array.from({ length: 20 }, () => ({ balance: { cp: 0, sp: 0, gp: 10, pp: 0 },
+      logs: Array.from({ length: 100 }, (_, index) => ({ type: "expense", note: `購買長劍、皮甲、背包、繩索、火把與口糧${index}`.padEnd(40, "物"), amountCopper: 100, balanceAfterCopper: 1000,
+        createdAt: "2026-12-01T00:00:00.000Z" })) })));
+    assert.ok(history.length > 256 * 1024, "the money history used here is over the per-text guard");
+    const money = await page.evaluate(history => {
+      const input = document.getElementById("money-history-data");
+      input.value = history;
+      input.dispatchEvent(new Event("change"));
+      document.getElementById("gear-extra").value = "MoneyExport";
+      const saved = saveAllFields();
+      const exported = collectJsonExportText();
+      document.getElementById("gear-extra").value = "Money";
+      saveAllFields();
+      return { saved, autosave: JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))["money-history-data"] === history, text: exported.text, unimportable: exported.unimportable };
+    }, history);
+    assert.deepEqual([money.saved, money.autosave, typeof money.text, money.unimportable], [true, true, "string", undefined], "a long money history saves and exports");
+    await importDirectly(money.text, "MoneyExport");
+    assert.equal(await page.locator("#money-history-data").inputValue(), history, "the exported file with the long money history imports back");
+    // 復原快照最多 10 份（使用者 12-01 選 A）：舊存檔的 20 份讀進來照留，下次記交易時裁到 10 份；復原照常。
+    const trimmed = await page.evaluate(async () => {
+      const gold = () => Number(document.getElementById("money-balance-gp").value);
+      const before = gold();
+      await MoneyTracker.receiveGold(5, "測試收入");
+      const afterIncome = [gold(), JSON.parse(document.getElementById("money-history-data").value).length];
+      document.getElementById("money-undo-btn").click();
+      return { before, afterIncome, afterUndo: [gold(), JSON.parse(document.getElementById("money-history-data").value).length] };
+    });
+    assert.deepEqual(trimmed, { before: trimmed.before, afterIncome: [trimmed.before + 5, 10], afterUndo: [trimmed.before, 9] },
+      "the next transaction trims the undo snapshots to 10 and undo still works");
+
+    // 匯不回來的資料不匯出（其他文字超過單一文字的防線）；自動存檔的提示只跳一次，存成功後再失敗才再跳。
+    await watchToasts();
+    const longNotes = await page.evaluate(() => {
+      const notes = document.getElementById("gear-notes");
+      notes.value = "字".repeat(256 * 1024 + 1);
+      const result = [saveAllFields(), saveAllFields(), downloadStateAsJson()];
+      return result;
+    });
+    assert.deepEqual(longNotes, [false, false, false], "data the import would refuse is neither autosaved nor exported");
+    const unimportable = page.getByRole("dialog", { name: "無法匯出 JSON", exact: true });
+    assert.match(await unimportable.innerText(), /匯出的檔案會匯不回來，所以這次沒有匯出。/u);
+    await unimportable.getByRole("button", { name: "知道了", exact: true }).click();
+    assert.deepEqual((await toasts()).filter(text => text.includes("超過安全限制")).length, 1, "the over-limit autosave notice shows once");
+    // F3：同樣的資料分享：說明是資料太大、重試也不會成功。
+    await page.evaluate(() => copyShareUrl());
+    await page.waitForFunction(() => window.__toastTexts().some(text => text.includes("無法產生分享網址")));
+    assert.ok((await toasts()).includes("角色資料太大，無法產生分享網址，重試也不會成功。請先刪減過長的文字。"), "an oversized share explains itself");
+    // F2：儲存空間滿了（寫不進去）：提示一次；存成功之後再失敗才再提示。
+    const storageFull = await page.evaluate(async () => {
+      window.__toasts.length = 0;
+      document.getElementById("gear-notes").value = "";
+      const original = Storage.prototype.setItem;
+      let full = true;
+      Storage.prototype.setItem = function (key, value) {
+        if (full && this === localStorage && key === "dndchar_autosave_v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+      const results = [saveAllFields(), saveAllFields()];
+      full = false;
+      results.push(saveAllFields());
+      full = true;
+      results.push(saveAllFields());
+      Storage.prototype.setItem = original;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return { results, notices: window.__toastTexts().filter(text => text.startsWith("自動存檔失敗")) };
+    });
+    assert.deepEqual(storageFull, { results: [false, false, true, false],
+      notices: ["自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。", "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。"] },
+    "a full storage is reported once per failure streak");
+
+    // F4：匯入的分頁暫存放不下：說明是暫存空間不夠，原角色不動。
+    await seed(undefined, "Stage");
+    const autosaveBeforeStage = await stored(autoKey);
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (this === sessionStorage && key === "dnd.pendingJsonImport.v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+    });
+    await upload({ class: "wizard", level: "3", "gear-extra": "Staged" });
+    const stageFailure = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
+    assert.match(await stageFailure.innerText(), /瀏覽器的暫存空間不夠，放不下這個檔案加上這台裝置原本的資料。.*「清除紀錄」.*原角色尚未清除。/su,
+      "a staging copy that does not fit says so");
+    await stageFailure.getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual([await stored(autoKey), await page.locator("#gear-extra").inputValue()], [autosaveBeforeStage, "Stage"], "the character is untouched");
+  } finally {
+    await page.close();
+  }
+}
+
 // 內容庫的版本與多分頁：較新版本或驗證不過的內容庫不寫入（編輯停用、匯入擋下、匯出不帶）；其他分頁改了內容庫時重掛，
 // 編輯中的那一筆被存過或刪了時先提示、儲存時問放棄或覆蓋；清除紀錄預設留下內容庫；開發中的舊 autosave 只在內容庫是空的時併入一次。
 async function verifyUserLibraryTabs(browser, url) {
@@ -12256,12 +12546,13 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.match(await message("無法從這個檔案加入"), /較新版本的網站存的/u, "a newer library version explains itself");
     assert.deepEqual([await stored(libraryKey), await stored(autoKey), await characterState()], [unchanged, autosave, character], "rejected files change nothing");
 
-    // 超過上限：整份拒絕，寫出哪一類、要先刪幾個；原內容庫逐字不變。
+    // 超過上限（新增的上限 8，21.36）：整份拒絕，寫出哪一類、要先刪幾個；原內容庫逐字不變。
     const local = JSON.parse(unchanged).feats.length;
-    const many = Array.from({ length: 30 - local + 4 }, (_, index) => feat(`mergemn${index.toString(36)}`, `朋友${index + 1}`));
+    assert.ok(local < 8, "the library is under the add limit before the over-limit file");
+    const many = Array.from({ length: 8 - local + 4 }, (_, index) => feat(`mergemn${index.toString(36)}`, `朋友${index + 1}`));
     await addFile({ __userContent: { version: 1, feats: many } });
     const limitText = await message("無法加入：自訂專長會超過上限");
-    assert.match(limitText, new RegExp(`這台裝置已經有 ${local} 個自訂專長，檔案裡有 ${many.length} 個新的；全部加入會有 34 個，超過上限 30 個。`, "u"));
+    assert.match(limitText, new RegExp(`這台裝置已經有 ${local} 個自訂專長，檔案裡有 ${many.length} 個新的；全部加入會有 12 個，超過上限 8 個。`, "u"));
     assert.match(limitText, /請先刪掉 4 個用不到的自訂專長，再加入一次。這次沒有加入任何東西。/u);
     assert.equal(await stored(libraryKey), unchanged, "an over-limit file leaves the library byte for byte");
 
@@ -12274,14 +12565,14 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind,
       group.querySelector(".user-library-kind__count").textContent, Array.from(group.querySelectorAll(".user-library-item__name"), node => node.textContent),
       group.querySelectorAll(".user-library-item__edit").length, group.querySelector(".user-library-kind__note")?.textContent || ""])),
-    [["feats", `${local} 個（上限 30）`, JSON.parse(unchanged).feats.map(item => item.name), local, ""],
-      ["subclasses", "0 個（上限 24）", [], 0, ""],
-      ["races", "0 個（上限 12）", [], 0, ""],
-      ["backgrounds", "1 個（上限 12）", ["鴉人"], 1, ""],
-      ["spells", "0 個（上限 50）", [], 0, ""],
-      ["items", "0 件（上限 40）", [], 0, ""],
-      ["classOptions", "0 個（上限 40）", [], 0, ""],
-      ["creatures", "0 隻（上限 8）", [], 0, ""],
+    [["feats", `${local} 個（上限 8）`, JSON.parse(unchanged).feats.map(item => item.name), local, ""],
+      ["subclasses", "0 個（上限 3）", [], 0, ""],
+      ["races", "0 個（上限 3）", [], 0, ""],
+      ["backgrounds", "1 個（上限 3）", ["鴉人"], 1, ""],
+      ["spells", "0 個（上限 20）", [], 0, ""],
+      ["items", "0 件（上限 12）", [], 0, ""],
+      ["classOptions", "0 個（上限 10）", [], 0, ""],
+      ["creatures", "0 隻（上限 3）", [], 0, ""],
       ["companions", "1 個", ["影狼"], 0, "這一版的網站還不能使用或編輯其他（companions），會原樣保留；換上新版網站就能用。"]],
     "the overview lists every kind with its count; kinds this version cannot edit show names only");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
@@ -13133,7 +13424,7 @@ async function verifyUserFeatDialogs(browser, url) {
     assert.equal(await page.evaluate(() => UserContent.getState().feats.length), 1, "a double click saves once");
     assert.deepEqual([await manager.locator(".user-library-item__name").textContent(), await manager.locator(".user-library-item__type").textContent(),
       await manager.locator('[data-kind="feats"] .user-library-item__usage').textContent(), await manager.locator('[data-kind="feats"] .user-library-kind__count').textContent()],
-    ["雙持防禦", "通用", "", "1 個（上限 30）"], "the saved feat is listed with its category, no usage text while unused, and the count");
+    ["雙持防禦", "通用", "", "1 個（上限 8）"], "the saved feat is listed with its category, no usage text while unused, and the count");
     const saved = await page.evaluate(() => UserContent.getState().feats[0]);
     assert.deepEqual({ ...saved, id: saved.id.replace(/[a-z0-9]{8}$/u, "x") }, { id: "user-feat-x", name: "雙持防禦", type: "general",
       prerequisite: { mode: "all", conditions: [{ kind: "ability", abilities: ["dex"] }] },
@@ -13367,13 +13658,14 @@ async function verifyUserFeatDialogs(browser, url) {
     await closeManager();
     assert.equal(await page.evaluate(() => [UserContent.getState().feats.length, getBackgroundRules("user-bg-nightwat").feat.id].join("/")), "1/user-feat-bgorigin", "the custom background keeps its feat");
 
-    // 上限：內容庫 30 個自訂專長時不能再新增；名稱太長用省略號，「編輯」不換行。
+    // 上限（21.36）：舊版存的 30 個自訂專長（超過新增的上限 8）照舊讀得懂、列得出來，只是不能再新增；名稱太長用省略號，「編輯」不換行。
     await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier",
       __userContent: { version: 1, feats: Array.from({ length: 30 }, (_, index) => ({ id: `user-feat-limit${String(index).padStart(3, "0")}`, name: `專長${index + 1}長長長長長長長`, type: "general",
         effects: [{ name: "效果", text: "說明" }] })) } }));
     await openManager();
-    assert.deepEqual([await manager.locator('[data-kind="feats"] .user-content-add').isDisabled(), (await manager.locator('[data-kind="feats"] .user-library-kind__tools').textContent()).includes("最多 30 個自訂專長")],
-      [true, true], "the add button stops at 30 custom feats");
+    assert.deepEqual([await manager.locator('[data-kind="feats"] .user-content-add').isDisabled(), await manager.locator('[data-kind="feats"] .user-library-kind__count').textContent(),
+      await manager.locator('[data-kind="feats"] .user-library-kind__tools .user-content-note').textContent(), await manager.locator('[data-kind="feats"] .user-library-item').count()],
+    [true, "30 個（上限 8）", "最多 8 個自訂專長。現有的照常使用，刪到少於 8 個才能新增。", 30], "30 custom feats from an older version stay listed, and the add button stays off");
     await closeManager();
 
     // 窄螢幕：視窗不橫向捲動，「編輯」一行。
@@ -14560,7 +14852,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
