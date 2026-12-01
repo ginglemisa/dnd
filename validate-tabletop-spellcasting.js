@@ -285,6 +285,47 @@ for (const className of ["paladin", "ranger"]) {
   assert.equal(rulesSandbox.window.getClassProgressionValue("sorcerer", "sorceryPoints", level), level, `術士 ${level} 級術法點`);
 });
 assert.deepEqual([2, 9, 10, 16, 17, 20].map(level => rulesSandbox.window.getMetamagicSelectionLimit(level)), [2, 2, 4, 4, 6, 6], "超魔法數量 2／10／17 級");
+
+// 兼職預備（A3）：職業與等級的讀法（給角色資料物件；角色卡欄位同樣的規則由 validate-ui.js 的 --data-only 經畫面驗證）。
+{
+  const rules = rulesSandbox.window;
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const fighter = level => ({ class: "fighter", level, subclass: "" });
+  assert.equal(rules.getCharacterTotalLevel(fighter("5")), 5, "總等級：單一職業就是職業等級");
+  assert.equal(rules.getCharacterClassLevel("fighter", fighter("5")), 5, "戰士的職業等級");
+  assert.equal(rules.getCharacterClassLevel("wizard", fighter("5")), 0, "沒有這個職業時職業等級是 0");
+  assert.equal(rules.hasCharacterClass("fighter", fighter("5")), true, "有這個職業");
+  assert.equal(rules.hasCharacterClass("wizard", fighter("5")), false, "沒有這個職業");
+  // 空白、讀不懂、超過 20：照 getCharacterClassEntries（空白當 1 級、上限 20）；blank 給數字時照舊程式的讀法。
+  for (const raw of ["", "abc", undefined]) {
+    assert.equal(rules.getCharacterTotalLevel(fighter(raw)), 1, `等級「${raw}」的總等級當 1 級`);
+    assert.equal(rules.getCharacterTotalLevel(fighter(raw), { blank: 0 }), 0, `等級「${raw}」給 blank: 0 時是 0`);
+    assert.equal(rules.getCharacterClassLevel("fighter", fighter(raw), { blank: 0 }), 0, `等級「${raw}」的職業等級給 blank: 0 時是 0`);
+    assert.equal(rules.getCharacterClassEntries(fighter(raw), { blank: 0 })[0].level, 0, `等級「${raw}」的清單給 blank: 0 時是 0`);
+    assert.equal(rules.isCharacterLevelSet(fighter(raw)), false, `等級「${raw}」算沒填`);
+  }
+  assert.equal(rules.getCharacterTotalLevel(fighter("25")), 20, "超過 20 級當 20 級");
+  assert.equal(rules.getCharacterTotalLevel(fighter("25"), { blank: 0 }), 20, "有填等級時 blank 不影響");
+  assert.equal(rules.isCharacterLevelSet(fighter("3")), true, "有填等級");
+  // 沒選職業：總等級預設 0，withoutClass 照樣讀等級欄（空白時同 blank，不給時當 1 級）；職業等級與起始職業都沒有。
+  const noClass = level => ({ class: "", level, subclass: "" });
+  assert.equal(rules.getCharacterTotalLevel(noClass("7")), 0, "沒選職業的總等級是 0");
+  assert.equal(rules.getCharacterTotalLevel(noClass("7"), { withoutClass: true }), 7, "沒選職業時 withoutClass 讀等級欄");
+  assert.equal(rules.getCharacterTotalLevel(noClass(""), { withoutClass: true }), 1, "沒選職業、等級空白時當 1 級");
+  assert.equal(rules.getCharacterTotalLevel(noClass(""), { withoutClass: true, blank: 0 }), 0, "沒選職業、等級空白、blank: 0 時是 0");
+  assert.equal(rules.getCharacterClassLevel("fighter", noClass("7")), 0, "沒選職業時職業等級是 0");
+  assert.equal(rules.getCharacterStartingClassEntry(noClass("7")), null, "沒選職業時沒有起始職業");
+  assert.deepEqual(plain(rules.getCharacterClassEntries({ class: "not-a-class", level: "3" })), [], "找不到的職業當成沒選");
+  // 找不到的自訂子職當成沒有子職；子職空白時是預設子職。
+  assert.deepEqual(plain(rules.getCharacterStartingClassEntry({ class: "fighter", level: "7", subclass: "user-sc-gone0000" })),
+    { classId: "fighter", level: 7, subclassId: "" }, "找不到的自訂子職當成沒有子職");
+  assert.equal(rules.getCharacterStartingClassEntry(fighter("3")).subclassId, rules.getClassRules("fighter").defaultSubclass, "子職空白時是預設子職");
+  // 擲骰標記：classes／totalLevel 的寫法和舊的 className／level／subclassId 結果相同。
+  const oldMarks = rules.getRollModeMarks({ className: "barbarian", level: "7", subclassId: "", race: "dwarf" });
+  const newMarks = rules.getRollModeMarks({ classes: [{ classId: "barbarian", level: 7, subclassId: "" }], totalLevel: 7, race: "dwarf" });
+  assert.ok(Object.keys(oldMarks).length > 0, "野蠻人 7 級有優勢標記");
+  assert.deepEqual(plain(newMarks), plain(oldMarks), "擲骰標記的新舊寫法相同");
+}
 // 契術師 11–20 級：契約法術位 11 級 3 個、17 級 4 個，環階一直是 5 環；準備法術到 15；魔能祈喚 12／15／18 級 8／9／10 個；
 // 祕法回流恢復量：法術位一半（進位），20 級魔能大成改為全部。
 [

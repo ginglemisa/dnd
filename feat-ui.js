@@ -15,9 +15,14 @@ function getFeatMenuOptions(filter = () => true) {
 
 // 傳奇恩惠（type: epic）角色等級未達門檻（19 級）時，不列在自動與自行管理的專長選單上（自行管理連「傳奇恩惠」分類也不列）；
 // 專長資料照常存在，升到 19 級就出現。已選的值保留並照常列出，由資格警示提醒。其他類別的先決條件照舊不在選單上阻擋。
+// 兼職預備（A3）：專長看總等級（沒選職業時照等級欄，等級未填時 0）。
+function getFeatCharacterLevel() {
+  return window.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
+}
+
 function isFeatTypeLevelLocked(type) {
   if (type !== "epic") return false;
-  return Number(document.getElementById("level")?.value || 0) < window.getFeatTypeMinLevel(type);
+  return getFeatCharacterLevel() < window.getFeatTypeMinLevel(type);
 }
 
 function isFeatLevelLocked(featId) {
@@ -418,22 +423,27 @@ function getClassFeatGrantLevels(cls) {
 }
 
 // 專長選單接在給予專長的能力段落內：屬性值提升（feat: level）、戰鬥風格（feat: style，或勾選後給予專長的選項）。
+// 角色各職業的能力裡找（現在只有一個職業；兼職時職業頁分開，C3）。
 function getClassFeatChoiceSection(spec) {
-  const cls = document.getElementById("class")?.value || "";
-  const feature = (window.getClassFeatureRules?.(cls) || []).find(item => item.level === spec.level && (spec.type === "level"
-    ? item.feat === "level"
-    : item.feat === "style" || (item.options || []).some(option => option.featChoice)));
+  const feature = (window.getCharacterClassEntries?.() || []).flatMap(entry => window.getClassFeatureRules?.(entry.classId) || [])
+    .find(item => item.level === spec.level && (spec.type === "level"
+      ? item.feat === "level"
+      : item.feat === "style" || (item.options || []).some(option => option.featChoice)));
   return feature ? document.querySelector(`#classFeatures section[data-feature-id="${feature.id}"]`) : null;
 }
 
 function getFeatChoiceSpecs() {
-  const cls = document.getElementById("class")?.value || "";
-  const level = Number(document.getElementById("level")?.value || 0);
   const specs = [];
   // 種族特質給予的起源專長（種族內容檔的 feat，例如人類的靈活人才）。
   getRaceFeatChoiceTraits(document.getElementById("race")?.value || "").forEach(trait => {
     specs.push({ key: trait.feat.key, source: "race", label: trait.feat.label, traitName: trait.name, type: "origin", active: true });
   });
+  // 職業給的專長格：每個職業看自己的職業等級（等級未填時 0 級）。
+  (window.getCharacterClassEntries?.(null, { blank: 0 }) || []).forEach(({ classId: cls, level }) => appendClassFeatChoiceSpecs(specs, cls, level));
+  return specs;
+}
+
+function appendClassFeatChoiceSpecs(specs, cls, level) {
   if (cls === "fighter" && level >= 1) {
     specs.push({ key: "fighting-style-fighter", source: "class", label: "戰鬥風格", type: "style", level: 1, active: true });
     if (window.hasClassFeature?.("fighter", "fighter-additional-fighting-style", level)) specs.push({ key: "fighting-style-fighter-2", source: "class", label: "戰鬥風格2", headingLabel: "額外戰鬥風格", type: "style", level: 7, active: true });
@@ -452,7 +462,6 @@ function getFeatChoiceSpecs() {
         specs.push({ key: `lessons-${input.dataset.invocationSlot}`, source: "invocation", label: `遠古者的教誨 ${input.dataset.invocationSlot}：起源專長`, type: "origin", active: true, checkboxId: input.id });
       });
   }
-  return specs;
 }
 
 function getFeatChoiceId(key) { return `feat-choice-${key}`; }
@@ -460,10 +469,9 @@ function getFeatChoiceId(key) { return `feat-choice-${key}`; }
 // 角色有「戰鬥風格」：目前生效的職業能力裡有戰鬥風格的專長選擇——能力本身是 feat: style（戰士 1 級、勇士 7 級），
 // 或勾選中、帶 featChoice 的選項（聖騎士、遊俠的戰鬥風格）。照內容檔判斷，不依職業 ID；等級未填當 1 級（同職業熟練）。
 function hasFightingStyleFeature() {
-  const cls = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(document.getElementById("level")?.value || "", 10) || 1;
-  return (window.getClassFeatureRules?.(cls) || []).some(feature => level >= feature.level && (feature.feat === "style"
-    || (feature.options || []).some(option => option.featChoice && document.getElementById(option.id)?.checked === true)));
+  return (window.getCharacterClassEntries?.() || []).some(({ classId, level }) =>
+    (window.getClassFeatureRules?.(classId) || []).some(feature => level >= feature.level && (feature.feat === "style"
+      || (feature.options || []).some(option => option.featChoice && document.getElementById(option.id)?.checked === true))));
 }
 
 function getFeatChoiceOptions(spec) {
@@ -592,7 +600,7 @@ function isFeatChoiceTypeAndLevelEligible(rule, spec) {
   if (spec.type === "level") {
     if (rule.type === "style") return false;
   } else if (rule.type !== spec.type) return false;
-  return Number(document.getElementById("level")?.value || 0) >= window.getFeatTypeMinLevel(rule.type);
+  return getFeatCharacterLevel() >= window.getFeatTypeMinLevel(rule.type);
 }
 
 // 自訂專長沒達到的先決條件（類別與等級都符合、只差條件時）；其他情況回傳空陣列。

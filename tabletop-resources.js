@@ -577,18 +577,17 @@
 
   function createHitDiceRow() {
     const canonical = document.getElementById("lifedicen");
-    const hasClass = Boolean(document.getElementById("class")?.value);
-    const level = Number.parseInt(document.getElementById("level")?.value || "0", 10);
-    if (!(canonical instanceof HTMLSelectElement) || !hasClass || level < 1) return null;
+    // 兼職預備（A3）：生命骰的種類看起始職業、數量看總等級（等級未填時 0）；兼職依職業分開在 C4。
+    const startingClass = globalScope.getCharacterStartingClassEntry?.() || null;
+    const level = globalScope.getCharacterTotalLevel?.(null, { blank: 0 }) || 0;
+    if (!(canonical instanceof HTMLSelectElement) || !startingClass || level < 1) return null;
     const availableValues = Array.from(canonical.options)
       .filter(option => !option.disabled)
       .map(option => Number.parseInt(option.value, 10))
       .filter(Number.isFinite);
     const maximum = availableValues.length ? Math.max(...availableValues) : level;
     const current = Number.parseInt(canonical.value || "0", 10) || 0;
-    const hitDieSize = Number(globalScope.getHitDiceValues?.(
-      document.getElementById("class")?.value || ""
-    )?.Y) || 0;
+    const hitDieSize = Number(globalScope.getHitDiceValues?.(startingClass.classId)?.Y) || 0;
     if (!hitDieSize) return null;
     const { row, controls } = createResourceRow("", "短休時可消耗生命骰恢復 HP，長休後數量回滿。") ;
     row.classList.add("tabletop-resource-row--counter");
@@ -712,7 +711,8 @@
   // 種族的勾選框資源（種族內容檔 kind: checkboxes，例如吐息元素）：id 為包住角色卡勾選框的 container。
   function getRaceUseGroups() {
     const race = document.getElementById("race")?.value || "";
-    const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+    // 種族特質看總等級（沒選職業時照等級欄，空白時 0）。
+    const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
     const rules = globalScope.getRaceRules?.(race);
     const choiceValue = rules?.choice ? document.getElementById(rules.choice.id)?.value || "" : "";
     const configs = (rules?.traits || []).filter(trait => trait.resource?.kind === "checkboxes").map(({ level: traitLevel, resource }) => ({
@@ -732,10 +732,11 @@
 
   function getAutomaticResourceSpecs() {
     if (typeof globalScope.getCharacterResourceSpecs !== "function") return [];
+    // 同 tabletop-mode.js 的 getRestContext：職業是起始職業、等級是總等級（沒選職業時照等級欄，空白時是空字串），兼職在 C7 分開。
     return globalScope.getCharacterResourceSpecs({
-      className: document.getElementById("class")?.value || "",
+      className: globalScope.getCharacterStartingClassEntry?.()?.classId || "",
       race: document.getElementById("race")?.value || "",
-      level: document.getElementById("level")?.value || "",
+      level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
       charismaScore: (globalScope.getEffectiveAbilityValue?.("cha") ?? document.getElementById("cha")?.value) || "10",
       // 荒野形態時熟練加值依變身時的選擇（TabletopMode.getMagicEffects）。

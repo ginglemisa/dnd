@@ -18,8 +18,11 @@
   let pendingData = null, migrationPending = false, migrationNotice = false, hooks = {};
   const clone = value => JSON.parse(JSON.stringify(value));
   const field = id => document.getElementById(id);
+  // 控制項的原值：職業記憶與「換職業／等級」的偵測用（畫面，C2 重做職業區塊時一起改）。算規則的地方經 castingEntry()。
   const currentClass = () => field("class")?.value || "";
   const currentLevel = () => field("level")?.value || "";
+  // 兼職預備（A3）：準備法術的職業那一筆（現在是起始職業，兼職時每個法術屬於某個職業，C6）；等級未填時 0 級，沒選職業時 null。
+  const castingEntry = () => globalScope.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
   const inShareMode = () => globalScope.SHARE_MODE === true;
   const isRestoring = () => restoring || batchDepth > 0 || hooks.isRestoring?.() === true;
   const catalog = () => globalScope.SpellCatalog;
@@ -70,13 +73,15 @@
   }
 
   function getLimits(options = {}) {
-    const className = options.className ?? options.class ?? currentClass();
-    const level = Number(options.level ?? currentLevel());
+    const live = castingEntry();
+    const className = options.className ?? options.class ?? (live?.classId || "");
+    const level = Number(options.level ?? (live?.level ?? 0));
     const accessible = globalScope.CharacterRules?.classCanAccessSpellLevel || globalScope.classCanAccessSpellLevel;
-    // 最高可準備環階：職業法術位開放的環階，以角色可用法術的最高環階為上限（法術有網站版才算）。
+    // 最高可準備環階：職業法術位開放的環階（職業＋子職），以角色可用法術的最高環階為上限（法術有網站版才算）。
+    const spellcaster = { classId: className, level, subclassId: className === live?.classId ? live.subclassId : "" };
     let maxLevel = 0;
     const topRing = catalog()?.getMaxLevel?.() || 0;
-    for (let ring = 1; ring <= topRing; ring += 1) if (accessible?.(className, level, ring)) maxLevel = ring;
+    for (let ring = 1; ring <= topRing; ring += 1) if (accessible?.(spellcaster, ring)) maxLevel = ring;
     const getPrepared = globalScope.CharacterRules?.getPreparedSpellLimit || globalScope.getPreparedSpellLimit;
     return { cantrips: globalScope.getClassCantripLimit?.(className, level) || 0,
       prepared: getPrepared?.(className, level) ?? 0, maxLevel };
@@ -94,12 +99,15 @@
     if (mode || entry.spellSource) return "";
     const automatic = state?.__spellManagement?.entries || sources;
     if (automatic.some(item => item.spellSource && item.spellId === entry.spellId)) return "已由來源準備此法術；原玩家選擇仍保留。";
-    const cls = state?.class ?? currentClass(), level = Number(state?.level ?? currentLevel());
+    // 存檔資料（state）照舊只看它的職業與等級；角色卡看準備法術的職業那一筆（法術位看職業＋子職）。
+    const live = castingEntry();
+    const cls = state?.class ?? (live?.classId || ""), level = Number(state?.level ?? (live?.level ?? 0));
+    const subclassId = cls === live?.classId && (state?.class === undefined || state?.class === null) ? live.subclassId : "";
     // 一環以上可用 extraSpellLists 的法表（吟遊詩人「魔法奧祕」）；戲法只看自己的職業法表。
-    const lists = spell.level > 0 ? globalScope.getClassSpellListIds?.(cls, level) || [cls] : [cls];
+    const lists = spell.level > 0 ? globalScope.getClassSpellListIds?.(cls, level, subclassId || undefined) || [cls] : [cls];
     if (!catalog().getClassIds(entry.spellId).some(id => lists.includes(id))) return "目前職業法表不包含此法術。";
     const accessible = globalScope.CharacterRules?.classCanAccessSpellLevel || globalScope.classCanAccessSpellLevel;
-    if (!level || !accessible?.(cls, level, spell.level)) return "目前等級尚未開放此法術環階。";
+    if (!level || !accessible?.({ classId: cls, level, subclassId }, spell.level)) return "目前等級尚未開放此法術環階。";
     return "";
   }
   const isEntryAvailable = (entry, options = {}) => Boolean(entry?.spellId) && !getAvailabilityReason(entry, options);
@@ -252,7 +260,7 @@
   function addPlayerSpell(spellId, options = {}) {
     if (!canManage()) return false;
     if (inShareMode() && !isRestoring() && globalScope.ShareReadonly?.canPrepareSpell(spellId) !== true) return false;
-    const entry = normalizeEntry({ ...options, spellId, spellClass: options.spellClass || currentClass() });
+    const entry = normalizeEntry({ ...options, spellId, spellClass: options.spellClass || castingEntry()?.classId || "" });
     if (!entry || !catalog()?.getSpell(entry.spellId) || getEntries().some(item => item.spellId === entry.spellId)) return false;
     if (!manual) {
       if (!isEntryAvailable(entry)) return false;

@@ -242,13 +242,15 @@
    * 目前角色只有一個職業，清單最多一筆；沒選職業時是空陣列。自訂內容的新程式一律經這裡與 getCharacterTotalLevel() 取得職業與等級，
    * 不直接讀 #class／#level。state 省略時讀角色卡目前的欄位；給角色資料物件（存檔、匯入、存檔版本轉換）時讀它的 class、level、subclass。
    */
-  function getCharacterClassEntries(state) {
+  function getCharacterClassEntries(state, options) {
     const doc = globalScope.document;
     const fromState = state && typeof state === "object";
     const classId = String((fromState ? state.class : doc?.getElementById?.("class")?.value) || "");
     if (!classId || !getClassRules(classId)) return [];
     const rawLevel = fromState ? state.level : doc?.getElementById?.("level")?.value;
-    const level = Math.min(20, Math.max(1, Number.parseInt(rawLevel, 10) || 1));
+    // options.blank（A3）：等級欄空白（或讀不懂）時這一筆的 level 用這個數字，照舊程式直接讀 #level 的讀法（例如空白算 0 級）。
+    const blank = options && Object.hasOwn(options, "blank") && !Number.isInteger(Number.parseInt(rawLevel, 10));
+    const level = blank ? options.blank : Math.min(20, Math.max(1, Number.parseInt(rawLevel, 10) || 1));
     let subclassId = getSelectedSubclassId(classId);
     if (fromState) {
       const rules = getClassRules(classId);
@@ -258,9 +260,55 @@
     return [{ classId, level, subclassId }];
   }
 
-  /** 兼職預備：總等級（角色等級）＝所有職業等級的加總；沒選職業時為 0。state 同 getCharacterClassEntries。 */
-  function getCharacterTotalLevel(state) {
-    return getCharacterClassEntries(state).reduce((total, entry) => total + entry.level, 0);
+  // 等級欄（state.level 或 #level）的數字（1～20）；空白或讀不懂時 null。
+  function readCharacterLevelField(state) {
+    const raw = state && typeof state === "object" ? state.level : globalScope.document?.getElementById?.("level")?.value;
+    const level = Number.parseInt(raw, 10);
+    return Number.isInteger(level) ? Math.min(20, Math.max(1, level)) : null;
+  }
+
+  /**
+   * 兼職預備：總等級（角色等級）＝所有職業等級的加總；沒選職業時為 0。state 同 getCharacterClassEntries。
+   * 看總等級的規則（熟練加值、種族與專長看的等級、戲法傷害成長、經驗值）一律經這裡。
+   * options（A3，照舊程式直接讀 #level 的兩種邊角；不給時照上面）：
+   *   blank：等級欄空白時用這個數字（同 getCharacterClassEntries 的 options.blank；不給時空白當 1 級）；
+   *   withoutClass: true：沒選職業時照樣讀等級欄（不給時是 0），空白時同 blank（不給 blank 時當 1 級）。
+   */
+  function getCharacterTotalLevel(state, options) {
+    const opts = options || {};
+    const entries = getCharacterClassEntries(state, opts);
+    if (entries.length) return entries.reduce((total, entry) => total + entry.level, 0);
+    if (!opts.withoutClass) return 0;
+    return readCharacterLevelField(state) ?? (Object.hasOwn(opts, "blank") ? opts.blank : 1);
+  }
+
+  /**
+   * 兼職預備（A3）：角色在某個職業的職業等級；角色沒有這個職業（或沒選職業）時是 0。
+   * 職業能力、子職能力、戲法數、準備數、法術位、職業資源看的等級一律經這裡或 getCharacterClassEntries() 那一筆的 level。
+   * options 同 getCharacterClassEntries（blank：等級欄空白時回傳這個數字；不給時空白當 1 級）。
+   */
+  function getCharacterClassLevel(classId, state, options) {
+    return getCharacterClassEntries(state, options).find(item => item.classId === classId)?.level ?? 0;
+  }
+
+  /** 兼職預備（A3）：角色有沒有這個職業（任何職業等級）。 */
+  function hasCharacterClass(classId, state) {
+    return getCharacterClassEntries(state).some(item => item.classId === classId);
+  }
+
+  /**
+   * 兼職預備（A3）：起始職業（總等級 1 的那個職業）那一筆；沒選職業時 null。
+   * 只有起始職業拿的東西經這裡：1 級的最大 HP、豁免熟練、職業的全套熟練（工具、技能、護甲、武器；兼職加入的職業另算，C5）。
+   * 兼職時是 getCharacterClassEntries() 的第一筆。options 同 getCharacterClassEntries（blank）。
+   * 單職業時也當成「準備法術的職業」（法術頁、法術書、法術管理；兼職時每個法術屬於某個職業，C6）。
+   */
+  function getCharacterStartingClassEntry(state, options) {
+    return getCharacterClassEntries(state, options)[0] || null;
+  }
+
+  /** 兼職預備（A3）：等級欄有沒有填（舊程式「等級未填」時不算的地方用）。 */
+  function isCharacterLevelSet(state) {
+    return readCharacterLevelField(state) !== null;
   }
 
   // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
@@ -586,10 +634,9 @@
     return ATTUNEMENT_LIMIT_BASE;
   }
 
-  /** 角色卡目前職業與等級的同調上限（讀 #class、#level；不在瀏覽器時為一般上限）。 */
+  /** 角色卡目前職業與等級的同調上限（每個職業各看自己的職業等級，取最大；不在瀏覽器時為一般上限）。 */
   function getCharacterAttunementLimit() {
-    const doc = globalScope.document;
-    return getAttunementLimit(doc?.getElementById?.("class")?.value || "", doc?.getElementById?.("level")?.value || "");
+    return getCharacterClassEntries().reduce((limit, entry) => Math.max(limit, getAttunementLimit(entry.classId, entry.level)), ATTUNEMENT_LIMIT_BASE);
   }
 
   /**
@@ -1240,7 +1287,8 @@
   /** 回傳目前角色卡允許選擇的超魔法數量。 */
   // 超魔法可勾選數量：術士內容檔的 values.metamagicKnown（依等級）；沒給等級時讀角色卡目前等級。
   function getMetamagicSelectionLimit(level) {
-    const numericLevel = Number.parseInt(level ?? globalScope.document?.getElementById?.("level")?.value, 10) || 1;
+    // 沒給等級時看術士的職業等級（呼叫端都只在術士時呼叫）。
+    const numericLevel = Number.parseInt(level ?? getCharacterClassLevel("sorcerer"), 10) || 1;
     const value = hasClassValue("sorcerer", "metamagicKnown") ? evaluateClassValue("sorcerer", "metamagicKnown", { level: numericLevel }) : null;
     return Number.isFinite(value) && value > 0 ? value : 2;
   }
@@ -1743,7 +1791,7 @@
    * 永久、無條件的優勢與劣勢（角色卡文字右側的圓框 A／D），純計算：畫面上的裝備與數值由呼叫端整理成 context。
    * 來源：職業能力與種族特質的 advantage（內容檔，getContentAdvantages）、魔法物品的無條件優勢（getMagicItemAdvantages）、自訂專長給的優勢、
    * 穿著的護甲（隱匿劣勢、未受過訓練時力量與敏捷的 D20 檢定）、重型武器（近戰力量、遠程敏捷未達 13）。
-   * context：{ className, level, subclassId, race,
+   * context：{ classes（getCharacterClassEntries() 的形狀）, totalLevel（種族特質看的總等級）, race（舊寫法 className、level、subclassId 也認得）,
    *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與祕銀護甲），
    *   hands: [{ key: "main"|"off", weaponName, heavy, ranged, attackAbility }]（attackAbility 為命中用的屬性 ID，橡棍術、契約武器可能是 wis、cha），
    *   abilityScores: { str, dex }（有效值數字，屬性欄空白時為 null）, weaponAutomation（武器攻擊自動化；關閉時不判斷重型武器）,
@@ -1761,9 +1809,12 @@
     };
     // 目標換成標記鍵（豁免、屬性檢定、死亡豁免、專注；屬性檢定連那個屬性的技能，見 expandRollModeTarget）。
     const addTarget = (target, kind, label) => expandRollModeTarget(target, label).forEach(({ key, label: text }) => add(key, kind, text));
+    // classes（getCharacterClassEntries() 的形狀）與 totalLevel 優先；舊寫法 className、level、subclassId 當成只有一個職業。
     const level = Number.parseInt(context.level, 10) || 0;
-    const contentAdvantages = getContentAdvantages({ classes: context.className ? [{ classId: context.className, level, subclassId: context.subclassId }] : [],
-      totalLevel: level, race: context.race });
+    const classes = Array.isArray(context.classes) ? context.classes
+      : context.className ? [{ classId: context.className, level, subclassId: context.subclassId }] : [];
+    const totalLevel = Number.isInteger(context.totalLevel) ? context.totalLevel : level;
+    const contentAdvantages = getContentAdvantages({ classes, totalLevel, race: context.race });
     Object.entries(contentAdvantages).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
     Object.entries(context.magicAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
     // 效果來源給的優勢與劣勢（getActiveEffectAdvantages()／getActiveEffectDisadvantages()：目標同內容檔的 advantage，來源已寫成「名稱（種類）」）。
@@ -2364,6 +2415,10 @@
     getSelectedSubclassId,
     getCharacterClassEntries,
     getCharacterTotalLevel,
+    getCharacterClassLevel,
+    hasCharacterClass,
+    getCharacterStartingClassEntry,
+    isCharacterLevelSet,
     getEffectSourceKindLabel,
     formatEffectSourceLabel,
     getActiveEffectSources,

@@ -100,7 +100,8 @@ function buildPdfPrecheckMessages() {
   });
 
   // 基本語言與職業額外語言的缺項由 getClassFeatureChoiceIssues() 列出，這裡不另外檢查。
-  const selectedClass = (document.getElementById("class")?.value || "").trim();
+  // 職業的工具熟練（吟遊詩人樂器）看起始職業（兼職加入的職業另算，C5）。
+  const selectedClass = window.getCharacterStartingClassEntry?.()?.classId || "";
 
   // 技能／工具熟練的缺項由 proficiency-check.js 依來源配對，經 getClassFeatureChoiceIssues() 列出；
   // 它不適用或沒載入時，才用下面的吟遊詩人樂器與「技能熟練未滿 4 項」。

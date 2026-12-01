@@ -41,7 +41,8 @@
 
   const inShareMode = () => globalScope.SHARE_MODE === true;
   const field = id => document.getElementById(id);
-  const currentClass = () => field("class")?.value || "";
+  // 兼職預備（A3）：換法術看準備法術的職業（現在是起始職業；兼職時每個法術屬於某個職業，C6）。
+  const currentClass = () => globalScope.getCharacterStartingClassEntry?.()?.classId || "";
 
   function getSpellChangeRule(className = currentClass()) {
     return Object.hasOwn(SPELL_CHANGE, className) ? SPELL_CHANGE[className] : null;
