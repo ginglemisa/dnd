@@ -2153,39 +2153,28 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   will-change: transform, opacity;
 }
 
-/* 野蠻人：爆出（名稱彈出＋14 條放射線）。 */
-.class-ritual-burst {
+/* 野蠻人：歌詞捲動（台詞一直列，正中央那句是強調色）。 */
+.class-ritual-lyrics {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-}
-
-.class-ritual-burst__rays {
-  position: absolute;
-  inset: 0;
-}
-
-.class-ritual-burst__rays i {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 1.1cqmin;
-  height: 13cqmin;
-  margin: -6.5cqmin 0 0 -0.55cqmin;
-  background: var(--accent);
-  opacity: 0;
-}
-
-.class-ritual-burst__word {
-  position: relative;
   font-family: var(--font-heading, sans-serif);
-  font-size: 46cqmin;
   font-weight: 900;
+  text-align: center;
+}
+
+.class-ritual-lyrics > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -0.55em;
   line-height: 1.1;
   white-space: nowrap;
-  transform: scale(0);
-  will-change: transform;
+  will-change: transform, opacity;
+}
+
+.class-ritual-lyrics > .is-current {
+  color: var(--accent);
 }
 
 .class-ritual__opening {

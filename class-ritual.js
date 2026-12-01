@@ -9,7 +9,7 @@
  * 引擎（ENGINE 段）不依賴網站其他檔案，`.mockup/multiclass-c3/paladin-demo.html` 的展示頁複製同一段。
  *
  * 文字動畫改寫自 claude-animated-text（https://github.com/pound0423/claude-animated-text）的
- * 「15 Depth columns」「01 Burst」與小工具（clamp、lerp、seg、緩動、直書跑馬燈 mq），原授權如下：
+ * 「15 Depth columns」「46 Lyric scroll」與小工具（clamp、lerp、seg、緩動、直書跑馬燈 mq），原授權如下：
  *
  * MIT License
  *
@@ -41,12 +41,7 @@
   const lerp = (a, b, p) => a + (b - a) * p;
   const seg = (t, a, b) => clamp((t - a) / (b - a));
   const ease = Object.freeze({
-    out: p => 1 - Math.pow(1 - p, 3),
-    // 稍微衝過頭再回來（展示頁的 back）。
-    back: p => {
-      const c = 2.2;
-      return 1 + (c + 1) * Math.pow(p - 1, 3) + c * Math.pow(p - 1, 2);
-    }
+    out: p => 1 - Math.pow(1 - p, 3)
   });
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -119,32 +114,53 @@
     };
   }
 
-  // 野蠻人：01 Burst（爆出）。名稱從中心彈出放大（稍微衝過頭再回來），同時四周炸開 14 條放射線，線往外飛、縮短、消失；
-  // 約 0.6 秒落定，名稱留著（只播一次：展示頁循環時的淡出、換下一個詞都拿掉）。
-  const BURST_RAYS = 14;
+  // 野蠻人：46 Lyric scroll（歌詞捲動）。野蠻人的台詞排成一直列置中，正在「唱」的那一句在正中央、原大小、強調色，
+  // 上下相鄰的縮小變淡、更遠的看不見；每 1.5 秒整列往上滾一句（最後 0.42 秒完成、緩入緩出），唱完最後一句接回第一句（使用者 12-02：循環）。
+  const BARBARIAN_LINES = Object.freeze([
+    "祭壇不能碰？那可以踢嗎？",
+    "斧頭不夠利，就大力點",
+    "字不認識我，但識字的人會開口",
+    "牆的另一邊，就是門",
+    "不要逃跑，這樣很難瞄準",
+    "我當然懂外交，我還沒動手呢",
+    "這是詛咒？能打死嗎？",
+    "只要跑得夠快，就不算墜落",
+    "數到三就動手，一、二……算了",
+    "我很懂潛行，沒人看到我還能醒著",
+    "法師要施法材料，我只需要肉"
+  ]);
+  const LYRIC_STEP = 1.5;
+  // 字寬：中日韓全形算 1、其他（英數、半形標點）算 0.58（展示頁的 wlen）。
+  const textWidth = text => Array.from(text).reduce((sum, ch) => sum + (ch.codePointAt(0) < 0x2e80 ? 0.58 : 1), 0);
+  const easeIo = p => p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
 
   function barbarianEffect(root) {
-    const box = el("div", "class-ritual-burst");
-    const rays = el("div", "class-ritual-burst__rays");
-    const word = el("div", "class-ritual-burst__word", "野蠻人");
-    const lines = Array.from({ length: BURST_RAYS }, () => rays.appendChild(el("i")));
-    box.append(rays, word);
-    root.appendChild(box);
+    const column = el("div", "class-ritual-lyrics");
+    const widest = Math.max(...BARBARIAN_LINES.map(textWidth));
+    // 最長的一句要放得進舞台寬：min(17cqmin, 82cqw / 最長字數)。
+    column.style.fontSize = `min(17cqmin, ${(82 / widest).toFixed(2)}cqw)`;
+    const lines = BARBARIAN_LINES.map(text => column.appendChild(el("div", null, text)));
+    root.appendChild(column);
+    const count = lines.length;
     return {
-      settleAt: 0.6,
-      loop: false,
+      settleAt: 1,
+      loop: true,
       frame(t) {
-        word.style.transform = `scale(${ease.back(seg(t, 0, 0.42)).toFixed(4)})`;
-        const q = seg(t, 0.02, 0.55);
-        const distance = lerp(18, 64, ease.out(q));
+        const step = t / LYRIC_STEP;
+        const current = Math.floor(step);
+        const position = (current + easeIo(seg(step - current, 0.72, 1))) % count;
         lines.forEach((line, index) => {
-          line.style.transform = `rotate(${(index * 360 / BURST_RAYS).toFixed(2)}deg) translateY(${(-distance).toFixed(2)}cqmin) scaleY(${((1 - q) * (index % 2 ? 1 : 0.55)).toFixed(4)})`;
-          line.style.opacity = q > 0 && q < 1 ? "1" : "0";
+          let offset = index - position;
+          if (offset > count / 2) offset -= count;
+          if (offset < -count / 2) offset += count;
+          const distance = Math.abs(offset);
+          line.style.transform = `translateY(${(offset * 19).toFixed(2)}cqmin) scale(${lerp(1, 0.6, clamp(distance)).toFixed(3)})`;
+          line.style.opacity = distance > 2.4 ? "0" : lerp(1, 0.3, clamp(distance)).toFixed(3);
+          line.classList.toggle("is-current", distance < 0.5);
         });
       },
       done() {
-        word.style.willChange = "auto";
-        rays.remove();
+        lines.forEach(line => { line.style.willChange = "auto"; });
       }
     };
   }
