@@ -10718,6 +10718,16 @@ async function verifyOptionLibraries(browser, url) {
       return result;
     });
     assert.deepEqual(await states(), [["灼熱烙印", ""], ["星光護罩", ""], ["群星之眼", "超過數量・不生效"], ["星落", ""]], "the last pick over the limit is marked");
+    // 超過數量的那句與「已選 4／3」是警示色（和「不生效」小標同色）。
+    assert.equal(await page.evaluate(() => {
+      openCharacterFeatures("lib-user-ol-star0001");
+      const panel = document.querySelector('[data-option-library-panel="user-ol-star0001"]');
+      const color = selector => getComputedStyle(panel.querySelector(selector)).color;
+      const same = color(".option-library__warning") === color(".option-library-tag--warn") && color(".option-library__count--over") === color(".option-library-tag--warn")
+        && panel.querySelector(".option-library__warning").textContent.startsWith("⚠");
+      document.querySelector("#character-features-modal .app-dialog__close")?.click();
+      return same;
+    }), true, "the over-limit sentence and count use the warning color");
     assert.equal((await sheet()).issues[0], "星契印記：已勾選 4 項，超過目前可選的 3 項，請取消 1 項。");
     // 降到 2 級：名額 2、星光護罩的等級不到（先決不符），群星之眼跟著不符。
     await page.evaluate(() => { document.getElementById("level").value = "2"; document.getElementById("level").dispatchEvent(new Event("change", { bubbles: true })); });
@@ -10883,11 +10893,24 @@ async function verifyOptionLibraryEditor(browser, url) {
       dialog.querySelector(".user-content-error-summary").textContent.startsWith("有 1 個欄位需要修正")]), ["簡稱「超魔」與現有頁籤重複，請換一個。", true],
     "a short name that clashes with a tab is refused with a fix-it message");
     await editor.locator("#user-ol-short").fill("夜鴉");
+    // 等級欄同一欄混了數字和骰子：欄位下說明、不能儲存；刪掉這欄就好。
+    await editor.getByRole("button", { name: /＋新增一列/u }).click();
+    await editor.getByRole("button", { name: /＋新增一欄/u }).click();
+    await editor.locator(".option-library-columns__item input").fill("夜影");
+    const cells = editor.locator("input.option-library-table__cell");
+    await cells.nth(0).fill("d6");
+    await cells.nth(1).fill("3");
+    assert.equal(await editor.locator(".option-library-columns__kind").textContent(), "這一欄同時有數字和骰子，請統一格式。", "a mixed column explains itself");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.equal(await editor.evaluate(dialog => document.getElementById(dialog.querySelector(".option-library-columns__item input").getAttribute("aria-describedby")?.split(" ").pop() || "")?.textContent),
+      "這一欄同時有數字和骰子，請統一格式。", "a mixed column cannot be saved");
+    await editor.locator(".option-library-columns__remove").click();
+    await editor.locator(".option-library-table__remove").last().click();
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
     const created = await page.evaluate(() => UserContent.getOptionLibraries()[0]);
     assert.deepEqual({ ...created, id: created.id.replace(/^user-ol-[a-z0-9]{8}$/u, "ID") }, { id: "ID", name: "夜鴉<img src=x", shortName: "夜鴉",
-      attach: { kind: "class", id: "warlock" }, picks: [{ level: 1, value: 1 }], optionSeq: 1, options: [{ n: 1, name: "夜翼", text: "長".repeat(500), repeatable: true }] },
+      attach: { kind: "class", id: "warlock" }, picks: [{ level: 1, value: 1 }], tableSeq: 1, optionSeq: 1, options: [{ n: 1, name: "夜翼", text: "長".repeat(500), repeatable: true }] },
     "the editor saves the library");
     assert.equal(await page.evaluate(() => Boolean(document.querySelector('.app-dialog[data-variant="user-library-overview"] img')) || Boolean(window.__optionLibraryXss)), false,
       "the overview shows the library name as text");

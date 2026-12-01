@@ -12234,7 +12234,7 @@
       const input = textInput(`user-ol-cell-${nextIndex()}`, value, 6, { truncate: false });
       input.spellcheck = false;
       input.classList.add("option-library-table__cell");
-      input.addEventListener("input", syncTableCarry);
+      input.addEventListener("input", () => { syncTableCarry(); syncColumnHints(); });
       row.cells.set(column.n, input);
       return input;
     }

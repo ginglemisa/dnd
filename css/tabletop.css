@@ -5951,3 +5951,21 @@ html.app-dialog-open {
     width: 5.5rem;
   }
 }
+
+/* 複審：超過數量那句一定是警示色（壓過面板段落的字色）；總覽自創庫列的中欄再寬一點、第三欄照內容寬 */
+.option-library .option-library__warning,
+.character-feature-panel .option-library__warning {
+  color: var(--warning);
+  font-weight: 600;
+}
+.user-library-item.option-library-row {
+  grid-template-columns: minmax(5em, 1fr) minmax(0, 3fr) auto auto;
+}
+.option-library-row .user-library-item__usage {
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .user-library-item.option-library-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
