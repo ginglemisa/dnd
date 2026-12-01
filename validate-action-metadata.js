@@ -5546,8 +5546,8 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-wizard-level-4": "", "feat-choice-fighter-level-4": "user-feat-eitherxx" }), [],
       "any-mode passes with one condition met");
     assert.deepEqual(await unusable({ class: "fighter", level: "4", "feat-choice-fighter-level-4": "user-feat-refgone1" }),
-      [["user-feat-refgone1", "角色未達專長使用條件：先決條件的自訂專長已經刪除。"]], "a deleted feat reference never qualifies");
-    assert.match(await page.evaluate(() => getFeatText("user-feat-refgone1").html), /具專長「找不到的自訂專長」/u, "the subtitle names the missing feat");
+      [["user-feat-refgone1", "角色未達專長使用條件：先決條件的自創專長已經刪除。"]], "a deleted feat reference never qualifies");
+    assert.match(await page.evaluate(() => getFeatText("user-feat-refgone1").html), /具專長「找不到的自創專長」/u, "the subtitle names the missing feat");
     assert.match(await page.evaluate(() => getFeatText("user-feat-chain001").html), /4 級以上；具專長「擒抱者」 且 具軍用武器熟練/u, "the subtitle lists both new conditions");
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, str: "13", class: "wizard", level: "8", __userContent: content,
       "feat-choice-wizard-level-4": "擒抱者", "feat-choice-wizard-level-8": "user-feat-chain001" }), [base, refContent]);
