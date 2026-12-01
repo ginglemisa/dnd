@@ -549,10 +549,11 @@ function renderInvocationFeatChoices(previousValues = new Map()) {
   });
 }
 
-// 具施法能力的先決條件（內建專長的 spellcasting 與自訂專長的施法條件共用）。
+// 具施法能力的先決條件（內建專長的 spellcasting 與自訂專長的施法條件共用；規劃稿決定 23）：職業或子職會施法（classEntries），
+// 魔法學徒不論是背景的起源專長、專長選擇格（種族、職業給的）還是手動專長列都算。這裡不能用 hasSelectedFeat()（它要先判斷每一格的先決條件，會繞回來）。
 function meetsSpellcastingPrerequisite() {
   return hasSpellcastingCapabilityForSelections({
-    className: document.getElementById("class")?.value || "",
+    classEntries: getCharacterClassEntries(),
     background: document.getElementById("background")?.value || "",
     race: document.getElementById("race")?.value || "",
     hasMagicInitiate: getDerivedBackgroundFeatSpec()?.value === MAGIC_INITIATE_FEAT_NAME

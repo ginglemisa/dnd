@@ -54,6 +54,8 @@ function classRules(classDef, appendixHtml = []) {
   return {
     id: classDef.id,
     name: classDef.name,
+    // 兼職時特性視窗職業頁籤的縮寫（全名 → medium → narrow）。
+    ...(classDef.shortName ? { shortName: classDef.shortName } : {}),
     maxLevel: classDef.maxLevel,
     subclassLevel: classDef.subclassLevel,
     defaultSubclass: classDef.defaultSubclass,
@@ -69,6 +71,9 @@ function classRules(classDef, appendixHtml = []) {
     // 創角的技能選擇與熟練機制資料（快速創角、武器與護甲熟練、武器精通可選的武器、職業工具欄位）。
     skills: classDef.skills,
     ...(classDef.proficiencies ? { proficiencies: classDef.proficiencies } : {}),
+    // 兼職：關鍵屬性（先決條件；all 全部、any 擇一，屬性代號）與之後加入這個職業時取得的熟練（形狀同內容檔的 multiclass）。
+    primaryAbility: Object.fromEntries(Object.entries(classDef.primaryAbility).map(([mode, names]) => [mode, names.map(name => ABILITY_CODES[name])])),
+    ...(classDef.multiclass ? { multiclass: classDef.multiclass } : {}),
     progression: classDef.progression || {},
     values: siteValues(classDef),
     features: namedFeatures(classDef.features, classDef),
@@ -80,6 +85,8 @@ function classRules(classDef, appendixHtml = []) {
       id: subclass.id,
       name: subclass.name,
       shortName: subclass.shortName,
+      // 子職讓不會施法的職業施法（"third"，形狀同職業的 spellcasting）；SRD 子職都沒有。
+      ...(subclass.spellcasting ? { spellcasting: subclass.spellcasting.progression } : {}),
       features: namedFeatures(subclass.features, classDef)
     })),
     appendix: (classDef.appendix || []).map((item, index) => ({

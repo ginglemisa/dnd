@@ -16,16 +16,16 @@
 | 公開背景 | `content/srd/backgrounds/<背景 ID>.yaml` |
 | 公開種族 | `content/srd/races/<種族 ID>.yaml` |
 | 公開法術 | `content/srd/spells/<法術 ID>.yaml` |
+| 兼職共用規則與兼職施法者表 | `content/srd/rules/multiclass.yaml`（各職業兼職時取得的熟練寫在職業檔的 `multiclass`） |
 | 怪物資料庫（SRD 5.2.1 全部怪物，新格式） | `content/srd/bestiary/<id>.yaml`、`content/srd/bestiary/_shared.yaml` |
 | 公開魔法物品（一件一檔） | `content/srd/magic-items/<id>.yaml` |
 | 裝備與工具（七個固定檔名） | `content/srd/equipment/weapons.yaml` 等，見「裝備與工具」 |
 | 私人內容包（不進公開 repo） | `content/private/classes/`、`content/private/subclasses/` |
 | 私人法術（格式已訂、尚未啟用） | `content/private/spells/<法術 ID>.yaml` |
-| 私人內容包補充既有職業（例如兼職） | `content/private/class-extensions/<職業 ID>.yaml` |
-| 私人內容包的兼職共用規則與法術位表 | `content/private/rules/multiclass.yaml` |
+| 私人內容包補充既有職業（目前只有 `multiclass`；公開職業都已經寫了，不能再補） | `content/private/class-extensions/<職業 ID>.yaml` |
 | 格式定義（JSON Schema） | `content/schema/` |
 
-`content/private/` 整個資料夾被 git 忽略，只存在你的電腦；公開網站不會出現兼職等私人內容。
+`content/private/` 整個資料夾被 git 忽略，只存在你的電腦；公開網站不會出現私人內容。兼職規則只能有一份：`content/srd/rules/multiclass.yaml` 已經有了，私人內容包再放 `rules/multiclass.yaml` 時建置失敗。
 
 本機執行 `npm run build`（或 `npm run dev`）時，私人內容包的子職與 `class-extensions/` 會寫進根目錄的 `class-content.private.generated.js`（同樣被 git 忽略），網站在公開資料之後載入它，你的電腦上就看得到私人子職（例如子職選單出現兩個以上的選項）。沒有私人內容包、上線建置或執行 `npm run build -- --public-only` 時，這個檔案是空的，網站只有公開內容；離線角色卡一律只含公開內容。私人內容包的持久化 ID 另列在 `content/private/class-id-baseline.json`。
 
@@ -42,6 +42,7 @@ VS Code 安裝 Red Hat 的「YAML」擴充套件後，會依檔案第一行的 `
 - 網站資料包含職業的全部子職：子職能力的段落帶 `data-subclass`（子職 ID），特性表的「子職特性」在只有部分子職於該等級有能力時也依子職顯示。子職選單依預設子職在前、其餘依檔名排列。
 - 有 `id` 的能力，段落帶 `data-feature-id`（能力 ID），網站以此在職業頁找到能力的位置（專長選單、缺項提示與跳轉；例如大地結社地貌對應 `druid-circle-of-the-land-spells`）。能力 `id` 改名時須一併搜尋網站程式。
 - 同一職業各子職的能力 `id`、選項 `id`、動作 `key`、`resource.key` 不可重複（建置會檢查）。
+- 子職可以讓不會施法的職業（`spellcasting.progression: none`）施法：寫 `spellcasting: { progression: third }`（三分之一施法，從職業的 `subclassLevel` 起；SRD 子職都不用，給私人內容包）。會施法的職業的子職寫了建置會失敗。法術位不用寫表：單職業時職業等級除以 3 無條件進位，查兼職施法者表（`content/srd/rules/multiclass.yaml`），就重現這類子職的法術位表；`character-rules.js` 的 `getSpellSlotCounts({ classId, level, subclassId })`、`getClassEntrySpellcasting()`、`getClassEntryCasterLevel()` 照這個算。戲法數、準備法術數另訂（成為施法者的步驟）。
 
 ## 文字寫法
 
@@ -301,8 +302,9 @@ srd:
 
 ## 職業層級的欄位
 
-- `primaryAbility`：`{ all: [敏捷, 感知] }` 顯示為「敏捷與感知」；`{ any: [力量, 敏捷] }` 顯示為「力量或敏捷」。
-- `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`。
+- `shortName`：`{ medium: 野蠻, narrow: 蠻 }`，兼職時特性視窗的職業頁籤依寬度選用（全名 → 兩字 → 一字）；網站經 `character-rules.js` 的 `getClassShortName()` 讀取。
+- `primaryAbility`：`{ all: [敏捷, 感知] }` 顯示為「敏捷與感知」；`{ any: [力量, 敏捷] }` 顯示為「力量或敏捷」。也是兼職先決條件看的屬性（`getClassPrimaryAbilities()`，最低值是兼職規則的 `minimumScore`）。
+- `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`（子職可以再給三分之一施法，見「子職」）。
 - `progression.<欄位>.format`：特性表顯示格式，`{}` 代入數值，例如 `+{}`（+2）、`{}d6`（1d6）、`1d{}`（1d8，數值是骰面）。
 - `progression.<欄位>.hidden: true`：不在職業頁特性表顯示這一欄，網站計算照常讀取。用在 SRD 特性表沒有這一欄、改以能力名稱標示次數的資源（例如戰士的 `actionSurgeUses`、`indomitableUses`，SRD 表寫「不屈（兩次使用）」）。仍須包含 1 級（還沒有時寫 `null`）。
 - 網站依欄位名稱讀取的特性表欄位：`cantrips`（戲法數量）、`preparedSpells`（準備法術數量）、`spellSlots1`～`spellSlots9`（各環法術位，網站讀到九環；開放某一環時要有該環的網站版法術，建置會檢查）；契約魔法（`pact`）為 `spellSlots`（法術位數量）與 `spellSlotLevel`（法術位環階）；契術師的 `invocations`（魔能祈喚數量）。改名會讓網站讀不到。
@@ -312,6 +314,7 @@ srd:
   - `armor`：`[light, medium, heavy, shield]`，沒有時寫 `[]`。
   - `tools`：`{ fixed: 盜賊工具, field: 欄位 ID }`，或 `{ chooseFrom: [instrument], count: 3, field: 欄位 ID 前綴 }`（工具組 ID 見 `content/srd/equipment/tools.yaml`，欄位為前綴加序號）。
   - 網站依此判斷武器與護甲熟練、武器精通可選的武器與職業工具欄位；守護者、哨衛等選項的額外熟練寫在選項的 `grants`。契術師刃之魔契的軍用武器與武僧的武藝仍由網站程式處理。
+- `multiclass`：之後才加入這個職業（兼職）時取得的項目，照 SRD 各職業的「作為兼職角色」；生命骰一律取得、1 級能力照特性表，不必寫。`weapons`、`armor`、`tools` 是顯示文字，`skills` 是從職業技能清單（`skills.from`）選幾項，機制資料寫在 `proficiencies`（形狀同職業的 `proficiencies`，工具不寫 `field`），文字與機制資料要成對，建置會檢查；只有生命骰的職業寫 `multiclass: {}`。網站經 `getClassMulticlassProficiencies()` 讀取。
 - `equipment`：起始裝備，A、B 二擇一。職業頁的（A）列由建置依 `items` 組成（以「、」連接，最後接「N 金幣」），套組名稱自動加上內容物提示框（內容物取自 `content/srd/equipment/inventory.yaml` 的 `packs`）；職業頁點（A）（B）與快速創角都依此把物品加進物品欄。
   - `A`：`{ items: [...], gold: 15 }`；有兩種以上組合時寫 `options: [{ id, label, items, gold }]`（例如戰士的力量型、敏捷型；`id` 會寫進快速創角草稿，不可改名，列在 `class-id-baseline.json` 的 `equipmentOptions`）。
   - `items` 的每一項：裝備說明的品名，數量寫成「名稱 ×n」（例如「箭矢 ×20」）；裝備說明沒有的物品寫 `{ name: 法術書, weight: 3 }`（每件磅數）；擇一的物品寫 `{ choose: 樂器擇一, tools: [instrument] }`（從工具組選，工具組 ID 見 `content/srd/equipment/tools.yaml`）或 `{ choose: 聖徽, from: [聖物匣, 徽章, 護身符] }`（從列出的品名選），`choose` 是顯示文字。

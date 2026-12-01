@@ -189,6 +189,38 @@
     return value ?? null;
   }
 
+  // 兼職規則：class-content.generated.js 的 classMulticlassRules（content/srd/rules/multiclass.yaml：關鍵屬性最低值、說明、兼職施法者表）。
+  function getMulticlassRules() {
+    return typeof classMulticlassRules === "undefined" ? null : classMulticlassRules;
+  }
+
+  /** 兼職施法者表：施法等級 1～20 的一至九環法術位（固定 9 格）；0 以下、不是整數或沒有規則資料時全部是 0，超過 20 照 20 級。 */
+  function getMulticlassSpellSlots(casterLevel) {
+    const level = Math.min(20, Number(casterLevel));
+    const row = Number.isInteger(level) && level >= 1 ? getMulticlassRules()?.spellSlots?.[level] : null;
+    return Array.from({ length: MAX_SPELL_SLOT_LEVEL }, (_, index) => row?.[index] || 0);
+  }
+
+  /** 職業的縮寫（兼職時特性視窗的職業頁籤）：width 是 "medium"（兩字）或 "narrow"（一字），其他值或沒有縮寫時回傳全名；沒有職業資料時是空字串。 */
+  function getClassShortName(classId, width) {
+    const rules = getClassRules(classId);
+    if (!rules) return "";
+    return (width === "medium" || width === "narrow") && rules.shortName?.[width] || rules.name;
+  }
+
+  /**
+   * 兼職：之後才加入這個職業時取得的項目（內容檔的 multiclass；生命骰一律取得，不在這裡）：weapons／armor／tools 顯示文字、
+   * skills 從職業技能清單選幾項、proficiencies 熟練的機制資料（形狀同職業的 proficiencies，工具沒有存檔欄位）。沒有資料時是 null。
+   */
+  function getClassMulticlassProficiencies(classId) {
+    return getClassRules(classId)?.multiclass || null;
+  }
+
+  /** 兼職先決條件看的關鍵屬性：{ all: [屬性代號…] }（全部）或 { any: [屬性代號…] }（擇一）；沒有職業資料時是 null。 */
+  function getClassPrimaryAbilities(classId) {
+    return getClassRules(classId)?.primaryAbility || null;
+  }
+
   // 自訂子職的值（user-sc-…）：這台裝置的內容庫找不到它時規則當成沒有子職（規劃 15.5），不退回預設子職。
   const isMissingUserSubclass = (rules, value) => /^user-sc-[a-z0-9]{8}$/u.test(String(value || "")) && !rules.subclasses.some(item => item.id === value);
 
@@ -1171,16 +1203,27 @@
     return getClassRules(classId)?.saves || [];
   }
 
-  /** 判斷職業、背景、種族或魔法學徒專長是否提供施法能力。 */
+  /**
+   * 判斷是否具施法能力（規劃稿決定 23）：職業或子職會施法、背景的起源專長是魔法學徒這類（grantsSpellcasting）、會魔法的種族、
+   * 另外選了魔法學徒（hasMagicInitiate：專長選擇格或手動專長列，由呼叫端算）、有給予法術（hasGrantedSpells）都算。
+   * 職業：classEntries（getCharacterClassEntries() 的形狀，兼職時每一筆都看）優先；只給 className 時，子職與等級取 subclass、level，
+   * 沒給的話是角色卡目前的那個職業就照 getCharacterClassEntries()，否則只看職業本身。
+   * 職業、背景、種族有一項還沒選（或找不到資料）時不判定，回傳 true。
+   */
   function hasSpellcastingCapabilityForSelections(options = {}) {
     const className = String(options.className || "").trim();
     const background = String(options.background || "").trim();
     const raceRule = getRaceRules(String(options.race || "").trim());
-    const spellcasting = getClassRules(className)?.spellcasting;
+    let classEntries;
+    if (Array.isArray(options.classEntries)) classEntries = options.classEntries;
+    else if (!className) classEntries = [];
+    else if (options.subclass !== undefined || options.level !== undefined) classEntries = [{ classId: className, level: options.level, subclassId: options.subclass }];
+    else classEntries = [getCharacterClassEntries().find(entry => entry.classId === className) || { classId: className, level: 0, subclassId: "" }];
+    const classesKnown = classEntries.length > 0 && classEntries.every(entry => getClassRules(entry?.classId));
     // 內建與自訂背景都看起源專長的 grantsSpellcasting（例如魔法學徒）；未選擇或自訂背景尚未設定時不判定。
     const backgroundRule = getBackgroundRules(background);
 
-    if (spellcasting && spellcasting !== "none") return true;
+    if (classEntries.some(entry => getClassEntrySpellcasting(entry) !== "none")) return true;
     if (getFeatRules(backgroundRule?.feat.id)?.grantsSpellcasting) return true;
     if (raceRule?.spellcasting) return true;
     if (options.hasMagicInitiate) return true;
@@ -1188,7 +1231,7 @@
     if (options.hasGrantedSpells) return true;
 
     return !(
-      spellcasting === "none"
+      classesKnown
       && backgroundRule
       && raceRule
     );
@@ -1248,16 +1291,63 @@
   // 法術環階的上限（SRD 的九環）。各職業實際有幾環法術位全看特性表欄位，這裡只決定陣列長度。
   const MAX_SPELL_SLOT_LEVEL = 9;
 
+  // 法術位相關函式的第一個參數：職業 ID（舊寫法，配等級參數；不看子職）或一筆 { classId, level, subclassId }（getCharacterClassEntries() 的形狀）。
+  // 回傳 { classId, level, subclassId }；舊寫法的 level 照原樣（不是整數時法術位是 0），subclassId 是空字串。
+  function toSpellcastingEntry(classOrEntry, level) {
+    if (classOrEntry && typeof classOrEntry === "object") {
+      return { classId: String(classOrEntry.classId || ""), level: Number(classOrEntry.level), subclassId: String(classOrEntry.subclassId || "") };
+    }
+    return { classId: String(classOrEntry || ""), level: Number(level), subclassId: "" };
+  }
+
   /**
-   * 取得指定職業與等級的一至九環法術位數量（固定 9 格，沒有的環階為 0），依特性表欄位：spellSlots1～spellSlots9（各環數量），
-   * 契約魔法（spellcasting: pact）為 spellSlots（數量）與 spellSlotLevel（環階）。
+   * 一筆職業（{ classId, level, subclassId }，或職業 ID 加等級）在那個職業等級的施法方式："full"／"half"／"pact"（照職業的內容檔），
+   * 或 "third"（職業本身不會施法、子職會：從職業的 subclassLevel 起），其他都是 "none"。子職只在 classRules 的子職帶 spellcasting 時算
+   * （內容檔子職與之後的自訂子職；SRD 子職都沒有）。
    */
-  function getSpellSlotCounts(className, level) {
-    const numericLevel = Number(level);
+  function getClassEntrySpellcasting(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    const rules = getClassRules(entry.classId);
+    if (!rules) return "none";
+    if (rules.spellcasting && rules.spellcasting !== "none") return rules.spellcasting;
+    const subclass = entry.subclassId ? rules.subclasses.find(item => item.id === entry.subclassId) : null;
+    if (!subclass?.spellcasting || subclass.spellcasting === "none") return "none";
+    return Number.isInteger(entry.level) && entry.level >= rules.subclassLevel ? subclass.spellcasting : "none";
+  }
+
+  /**
+   * 查兼職施法者表用的施法等級（法術位）：全施法＝職業等級、半施法＝除以 2 無條件進位、契約魔法與不施法＝0。
+   * 三分之一施法：單職業（預設）時除以 3 無條件進位，這樣查兼職施法者表就重現子職自己的法術位表（是重現該表的算式，不是規則條文）；
+   * multiclass: true（兼職合併法術位，C6 接）時照規劃稿決定 18 除以 3 無條件捨去。子職取得的等級以前是 0。
+   */
+  function getClassEntryCasterLevel(classOrEntry, levelOrOptions, maybeOptions) {
+    const fromEntry = classOrEntry && typeof classOrEntry === "object";
+    const entry = toSpellcastingEntry(classOrEntry, fromEntry ? undefined : levelOrOptions);
+    const options = (fromEntry ? levelOrOptions : maybeOptions) || {};
+    if (!Number.isInteger(entry.level) || entry.level < 1) return 0;
+    const progression = getClassEntrySpellcasting(entry);
+    if (progression === "full") return entry.level;
+    if (progression === "half") return Math.ceil(entry.level / 2);
+    if (progression === "third") return options.multiclass ? Math.floor(entry.level / 3) : Math.ceil(entry.level / 3);
+    return 0;
+  }
+
+  /**
+   * 取得一個職業的一至九環法術位數量（固定 9 格，沒有的環階為 0）。寫法：getSpellSlotCounts(職業 ID, 職業等級)（舊寫法，不看子職），
+   * 或 getSpellSlotCounts({ classId, level, subclassId })。
+   * 全施法、半施法照職業的特性表欄位 spellSlots1～spellSlots9，契約魔法（spellcasting: pact）照 spellSlots（數量）與 spellSlotLevel（環階）；
+   * 子職的三分之一施法沒有自己的表，照 getClassEntryCasterLevel() 查兼職施法者表。兼職的合併（C6）另外算。
+   */
+  function getSpellSlotCounts(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    const numericLevel = entry.level;
+    const className = entry.classId;
     const rules = getClassRules(className);
     const rings = Array.from({ length: MAX_SPELL_SLOT_LEVEL }, (_, index) => index + 1);
-    if (!Number.isInteger(numericLevel) || !rules || rules.spellcasting === "none") return rings.map(() => 0);
-    if (rules.spellcasting === "pact") {
+    const progression = getClassEntrySpellcasting(entry);
+    if (!Number.isInteger(numericLevel) || !rules || progression === "none") return rings.map(() => 0);
+    if (progression === "third") return getMulticlassSpellSlots(getClassEntryCasterLevel(entry));
+    if (progression === "pact") {
       const slotLevel = getClassProgressionValue(className, "spellSlotLevel", numericLevel);
       const count = getClassProgressionValue(className, "spellSlots", numericLevel) || 0;
       return rings.map(spellLevel => (spellLevel === slotLevel ? count : 0));
@@ -1265,13 +1355,19 @@
     return rings.map(spellLevel => getClassProgressionValue(className, `spellSlots${spellLevel}`, numericLevel) || 0);
   }
 
-  /** 判斷職業在指定角色等級是否可使用某一法術環階（看特性表的法術位）。 */
-  function classCanAccessSpellLevel(className, characterLevel, spellLevel) {
+  /**
+   * 判斷職業在指定職業等級是否可使用某一法術環階（看法術位）。寫法：classCanAccessSpellLevel(職業 ID, 職業等級, 環階)（舊寫法），
+   * 或 classCanAccessSpellLevel({ classId, level, subclassId }, 環階)。戲法看職業特性表有沒有 cantrips 欄。
+   */
+  function classCanAccessSpellLevel(classOrEntry, levelOrSpellLevel, maybeSpellLevel) {
+    const fromEntry = classOrEntry && typeof classOrEntry === "object";
+    const entry = toSpellcastingEntry(classOrEntry, fromEntry ? undefined : levelOrSpellLevel);
+    const spellLevel = fromEntry ? levelOrSpellLevel : maybeSpellLevel;
     const numericSpellLevel = Number(spellLevel);
     if (!Number.isInteger(numericSpellLevel) || numericSpellLevel < 0 || numericSpellLevel > MAX_SPELL_SLOT_LEVEL) return false;
-    if (numericSpellLevel === 0) return Object.hasOwn(getClassRules(className)?.progression || {}, "cantrips");
+    if (numericSpellLevel === 0) return Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "cantrips");
 
-    const slotCounts = getSpellSlotCounts(className, characterLevel);
+    const slotCounts = getSpellSlotCounts(entry);
     const highestSpellLevel = slotCounts.reduce(
       (highest, count, index) => count > 0 ? index + 1 : highest,
       0
@@ -2322,6 +2418,13 @@
     getClassSpellChoices,
     getClassSpellChoiceKeys,
     getSpellSlotCounts,
+    getClassEntrySpellcasting,
+    getClassEntryCasterLevel,
+    getMulticlassRules,
+    getMulticlassSpellSlots,
+    getClassShortName,
+    getClassMulticlassProficiencies,
+    getClassPrimaryAbilities,
     getPreparedSpellLimit,
     getClassCantripLimit,
     hasSpellcastingCapabilityForSelections,

@@ -87,7 +87,12 @@ function loadContent({ packs = PACKS } = {}) {
     }
   }
   const withMulticlass = [...classes.values()].find(classDef => classDef.multiclass);
-  if (withMulticlass && !multiclassRules) errors.push(`${withMulticlass.extendedBy.multiclass}：有兼職資料時須提供 rules/multiclass.yaml`);
+  if (withMulticlass && !multiclassRules) errors.push(`${withMulticlass.extendedBy?.multiclass || withMulticlass.file}：有兼職資料時須提供 rules/multiclass.yaml`);
+  // 兼職施法者表：1～20 級都要有（全施法、半施法、三分之一施法共用；character-rules.js 照施法等級查）。
+  if (multiclassRules) {
+    const missing = Array.from({ length: 20 }, (_, index) => index + 1).filter(level => !multiclassRules.spellSlots[level]);
+    if (missing.length) errors.push(`${multiclassRules.file}：spellSlots 缺少 ${missing.join("、")} 級`);
+  }
   for (const subclass of subclasses) {
     const owner = classes.get(subclass.class);
     if (!owner) errors.push(`${subclass.file}：找不到所屬職業「${subclass.class}」`);
@@ -185,6 +190,22 @@ function checkProficiencies(classDef, errors, claimField) {
   else Array.from({ length: tools.count }, (_, index) => claimField(`${tools.field}${index + 1}`));
 }
 
+// 兼職取得的熟練：顯示文字與機制資料要成對（有文字就有 proficiencies，反之亦然）；工具照職業層的檢查。
+function checkMulticlass(classDef, errors) {
+  const multiclass = classDef.multiclass;
+  if (!multiclass) return;
+  const where = `${classDef.extendedBy?.multiclass || classDef.file} multiclass`;
+  for (const key of ["weapons", "armor", "tools"]) {
+    if (Boolean(multiclass[key]) !== Boolean(multiclass.proficiencies?.[key])) errors.push(`${where}：${key} 的顯示文字與 proficiencies.${key} 須同時寫或同時不寫`);
+  }
+  const tools = multiclass.proficiencies?.tools;
+  if (!tools) return;
+  const catalog = loadToolCatalog();
+  const groupIds = new Set(catalog.groups.map(group => group.id));
+  if (tools.fixed && !catalog.isTool(tools.fixed)) errors.push(`${where}：proficiencies.tools.fixed「${tools.fixed}」不在工具目錄`);
+  (tools.chooseFrom || []).filter(id => !groupIds.has(id)).forEach(id => errors.push(`${where}：proficiencies.tools.chooseFrom 的工具組「${id}」不存在`));
+}
+
 // 起始裝備：擇一的工具組須存在；組合 ID 不重複。品名是否對得到物品目錄由 validate-spell-search.js 在網頁中檢查（目錄由裝備說明產生）。
 function checkEquipment(classDef, errors) {
   const where = `${classDef.file} equipment.A`;
@@ -251,6 +272,10 @@ function checkClass(classDef, errors) {
     .filter(value => value !== null && !(Number.isInteger(value) && value >= 1 && value <= 9))
     .forEach(value => errors.push(`${classDef.file}：特性表欄位 spellSlotLevel 的值 ${value} 須介於 1～9`));
   checkProficiencies(classDef, errors, id => claim(persistedIds, id, classDef.file, "工具欄位 ID"));
+  checkMulticlass(classDef, errors);
+  // 子職的施法（三分之一施法）只給原本不會施法的職業：會施法的職業再疊一份，法術位就算不清楚。
+  classDef.subclasses.filter(subclass => subclass.spellcasting && classDef.spellcasting.progression !== "none")
+    .forEach(subclass => errors.push(`${subclass.file}：spellcasting 只能寫在不會施法的職業（${classDef.id} 是 ${classDef.spellcasting.progression}）的子職`));
   checkEquipment(classDef, errors);
   checkSrd(classDef, errors);
   // 依等級的文字值（values 的 byLevel）只能用在文字的 {名稱|…}，不可用於公式、次數。

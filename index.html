@@ -146,7 +146,7 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261201-user-background" defer></script>
+  <script src="character-rules.js?v=20261201-multiclass-a2" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="user-content.js?v=20261201-subclass-table-note" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
@@ -1602,7 +1602,7 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261201-user-background"></script>
+  <script src="feat-ui.js?v=20261201-multiclass-a2"></script>
   <script src="spell-sources.js?v=20261201-user-background"></script>
   <script src="class-features-ui.js?v=20261201-user-background"></script>
   <script>
@@ -3809,13 +3809,13 @@ function bindSpellCastingStatsEvents() {
   });
 }
 
+// 具施法能力（規劃稿決定 23）：職業或子職會施法（classEntries）、背景或專長列的魔法學徒、會魔法的種族、給予法術；法術自行管理時一律算。
 function hasSpellcastingCapability() {
   if (window.SpellManagement?.isManual()) return true;
-  const classValue = document.getElementById("class")?.value || "";
   const backgroundValue = document.getElementById("background")?.value || "";
   const raceValue = document.getElementById("race")?.value || "";
   return hasSpellcastingCapabilityForSelections({
-    className: classValue,
+    classEntries: getCharacterClassEntries(),
     background: backgroundValue,
     race: raceValue,
     hasMagicInitiate: hasMagicInitiateFeatSelected(),

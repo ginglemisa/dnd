@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: ranger
 name: 遊俠
+shortName: { medium: 遊俠, narrow: 遊 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: hunter
@@ -21,6 +22,13 @@ armor: 輕甲、中甲和盾牌
 proficiencies:
   weapons: { categories: [simple, martial] }
   armor: [light, medium, shield]
+multiclass:
+  weapons: 軍用武器
+  skills: 1
+  armor: 輕甲、中甲和盾牌
+  proficiencies:
+    weapons: { categories: [martial] }
+    armor: [light, medium, shield]
 equipment:
   A:
     items: [鑲釘皮甲, 彎刀, 短劍, 長弓, 箭矢 ×20, 箭袋, 德魯伊法器（槲寄生枝條）, 探索套組]
