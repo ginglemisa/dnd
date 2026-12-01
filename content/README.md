@@ -42,7 +42,7 @@ VS Code 安裝 Red Hat 的「YAML」擴充套件後，會依檔案第一行的 `
 - 網站資料包含職業的全部子職：子職能力的段落帶 `data-subclass`（子職 ID），特性表的「子職特性」在只有部分子職於該等級有能力時也依子職顯示。子職選單依預設子職在前、其餘依檔名排列。
 - 有 `id` 的能力，段落帶 `data-feature-id`（能力 ID），網站以此在職業頁找到能力的位置（專長選單、缺項提示與跳轉；例如大地結社地貌對應 `druid-circle-of-the-land-spells`）。能力 `id` 改名時須一併搜尋網站程式。
 - 同一職業各子職的能力 `id`、選項 `id`、動作 `key`、`resource.key` 不可重複（建置會檢查）。
-- 子職可以讓不會施法的職業（`spellcasting.progression: none`）施法：寫 `spellcasting: { progression: third }`（三分之一施法，從職業的 `subclassLevel` 起；SRD 子職都不用，給私人內容包）。會施法的職業的子職寫了建置會失敗。法術位不用寫表：單職業時職業等級除以 3 無條件進位，查兼職施法者表（`content/srd/rules/multiclass.yaml`），就重現這類子職的法術位表；`character-rules.js` 的 `getSpellSlotCounts({ classId, level, subclassId })`、`getClassEntrySpellcasting()`、`getClassEntryCasterLevel()` 照這個算。戲法數、準備法術數另訂（成為施法者的步驟）。
+- 子職可以讓不會施法的職業（`spellcasting.progression: none`）施法：寫 `spellcasting: { progression: third }`（三分之一施法，從職業的 `subclassLevel` 起；SRD 子職都不用，給私人內容包）。會施法的職業的子職寫了建置會失敗。法術位不用寫表：單職業時職業等級除以 3 無條件進位，查兼職施法者表（`content/srd/rules/multiclass.yaml`），就重現這類子職的法術位表；`character-rules.js` 的 `getSpellSlotCounts({ classId, level, subclassId })`、`getClassEntrySpellcasting()`、`getClassEntryCasterLevel()` 照這個算。戲法數、準備法術數與法術清單寫在同一塊（成為施法者，兼職 B2；形狀同自創子職）：`list`（準備法術與戲法用的清單，要是會施法的職業 ID）、`ability`（`int`／`wis`／`cha`，只供顯示；角色卡照玩家在法術頁選的）、`prepared`（`{ 等級: 數量 }`，從 `subclassLevel` 起，1～25）、`cantrips`（選填，`{ 等級: 數量 }`，0～6；清單沒有戲法（聖騎士、遊俠）時不能寫），只寫有變的等級、數量不能變少，建置會檢查。
 
 ## 文字寫法
 
