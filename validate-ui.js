@@ -8305,6 +8305,11 @@ async function verifyMulticlassSheetUi(browser, url) {
       document.getElementById("multiclass-add-note").textContent, document.getElementById("multiclass-add-note").hidden,
       Array.from(document.getElementById("level").options).filter(option => option.disabled).map(option => option.value).join(","), getCharacterTotalLevel()]),
     ["20", true, "總等級已達 20 級，無法再新增兼職。", false, "6,7,8,9,10,11,12,13,14,15,16,17,18,19,20", 20], "at 20 the add button is disabled with a note");
+    // 程式直接把起始職業或等級設成停用的值再送 change：退回上一個合法的值，畫面不出現重複的職業或超過 20 級。
+    assert.deepEqual(await page.evaluate(() => {
+      const bypass = (id, value) => { const select = document.getElementById(id); select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); return select.value; };
+      return [bypass("class", "fighter"), bypass("level", "9"), document.getElementById("character-total-level").value, getCharacterTotalLevel(), saveAllFields() !== false];
+    }), ["druid", "5", "20", 20, true], "disabled starting class or level values set by script are put back");
     // 總等級的計算浮層。
     await page.locator("#character-total-level").click();
     assert.equal(await page.locator("#calculation-popup").evaluate(popup => [popup.style.display, popup.textContent.replace(/\s+/gu, "")].join("|")),
@@ -8369,7 +8374,7 @@ async function verifyMulticlassSheetUi(browser, url) {
       const select = document.getElementById("multiclass-class-0");
       return [select.value, select.selectedOptions[0].text, select.selectedOptions[0].disabled, document.querySelector('.multiclass-entry[data-multiclass-index="0"] .multiclass-entry__note')?.textContent,
         document.getElementById("character-total-level").value, getCharacterTotalLevel(), MulticlassUI.getTotalLevelTip().rows.map(row => row.label)];
-    }), ["artificer", "找不到的職業", true, "這個裝置找不到這個職業的資料。選擇會保留，但在有這個職業的資料之前，角色卡不會計算這個職業。", "8", 5,
+    }), ["artificer", "找不到的職業", true, "這個裝置找不到這個職業的資料。選擇會保留，但在有資料之前，角色卡不會計算這個職業。", "8", 5,
       ["戰士", "找不到的職業（算進 20 級上限）", "待選的兼職（算進 20 級上限）"]], "a missing class is kept, explained and counted toward the 20-level cap");
     await page.locator('.multiclass-entry[data-multiclass-index="0"] .multiclass-remove').click();
     assert.equal(await dialogText("移除這個兼職？"), "這個兼職（2 級）會從角色移除。移除後總等級變成 6 級。");
@@ -8389,6 +8394,11 @@ async function verifyMulticlassSheetUi(browser, url) {
       applyStateObject({ class: "druid", level: "5", __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 3 }] } });
       return encodeStateToHash(collectShareState());
     });
+    // 兼職德魯伊那一組自己的地貌下拉也鎖住（起始職業的 #druid-land 照舊可以在長休時改，見 share-readonly.js 的 select[data-rest-change]）。
+    const landHash = await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3, options: { values: { "druid-land": "arid" }, lists: {} } }] } });
+      return encodeStateToHash(collectShareState());
+    });
     const shared = await newUiPage(browser);
     shared.on("pageerror", error => pageErrors.push(`share: ${error.message}`));
     try {
@@ -8403,6 +8413,12 @@ async function verifyMulticlassSheetUi(browser, url) {
           document.getElementById("multiclass-add-btn").hidden, document.getElementById("multiclass-add-note").hidden, document.getElementById("character-total-level").value,
           document.querySelector("[data-class-field-label]").textContent];
       }), [[[true, false], [true, false], [true, false]], 0, true, true, "8", "起始職業"], "the share page shows the classes read-only");
+      const landUrl = new URL(url); landUrl.searchParams.set("analytics", "owner"); landUrl.hash = landHash;
+      await shared.goto("about:blank");
+      await shared.goto(landUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "fighter" && document.getElementById("multiclass-druid-land-0"));
+      assert.deepEqual(await shared.evaluate(() => { const land = document.getElementById("multiclass-druid-land-0"); return [land.value, land.disabled, land.inert]; }),
+        ["arid", true, false], "the multiclass druid's land is locked on the share page");
     } finally { await shared.close(); }
     assert.deepEqual(pageErrors, [], "no page errors in the multiclass UI");
     console.log("Multiclass sheet UI: switch and its three dialogs, add/remove/change with confirmations, blocked duplicates and levels over 20, total level, 13 reminders, save paths and the read-only share page.");

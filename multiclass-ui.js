@@ -16,7 +16,7 @@
   const ABILITY_LABELS = Object.freeze({ str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" });
   const MISSING_CLASS_LABEL = "找不到的職業";
   const MISSING_SUBCLASS_LABEL = "找不到的自創子職";
-  const MISSING_CLASS_NOTE = "這個裝置找不到這個職業的資料。選擇會保留，但在有這個職業的資料之前，角色卡不會計算這個職業。";
+  const MISSING_CLASS_NOTE = "這個裝置找不到這個職業的資料。選擇會保留，但在有資料之前，角色卡不會計算這個職業。";
   const DRUID_LAND_FEATURE = "druid-circle-of-the-land-spells";
   const DRUID_LAND_KEY = "druid-land";
 
@@ -437,6 +437,7 @@
     footer.hidden = !enabled;
     syncStartingControls(entries);
     syncFooter(entries);
+    if (!enabled || isStartingChangeValid()) rememberStartingFields();
     if (focusedId) byId(focusedId)?.focus({ preventScroll: true });
     syncSwitch();
     if (typeof globalScope.syncCharacterFeaturePicker === "function") globalScope.syncCharacterFeaturePicker();
@@ -632,10 +633,41 @@
 
   // ── 綁定 ──
 
+  // 起始職業與等級最後一次合法的值：停用的選項玩家選不到，但程式直接設值再送 change 時（例如主控台）照樣退回，
+  // 畫面不會出現重複的職業或超過 20 級（存檔預檢本來就會拒絕）。
+  const lastValid = { class: "", level: "" };
+
+  function rememberStartingFields() {
+    lastValid.class = byId("class")?.value || "";
+    lastValid.level = byId("level")?.value || "";
+  }
+
+  function isStartingChangeValid() {
+    const state = getState();
+    if (!state) return true;
+    return !globalScope.inspectCharacterMulticlass?.({ class: byId("class")?.value || "", level: byId("level")?.value || "", __multiclass: state });
+  }
+
+  function handleStartingChange(event) {
+    if (!isEnabled()) {
+      rememberStartingFields();
+      return;
+    }
+    const select = event.target;
+    if (!isStartingChangeValid() && select.value !== lastValid[select.id]) {
+      select.value = lastValid[select.id];
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
+    rememberStartingFields();
+    render();
+  }
+
   function init() {
     byId("multiclass-add-btn")?.addEventListener("click", addEntry);
-    // 起始職業、等級、子職改變後重算停用選項與標籤（在 index.html 的處理之後）。
-    ["class", "level", "subclass"].forEach(id => byId(id)?.addEventListener("change", () => { if (isEnabled()) render(); }));
+    // 起始職業、等級、子職改變後重算停用選項與標籤（在 index.html 的處理之後）；不合法的值退回上一個合法的值。
+    ["class", "level"].forEach(id => byId(id)?.addEventListener("change", handleStartingChange));
+    byId("subclass")?.addEventListener("change", () => { if (isEnabled()) render(); });
     // 屬性改變時重算屬性 13 的提醒。
     Object.keys(ABILITY_LABELS).forEach(id => byId(id)?.addEventListener("change", () => {
       if (isEnabled() && typeof globalScope.updateClassFeatureChoiceReminder === "function") globalScope.updateClassFeatureChoiceReminder();
