@@ -5922,3 +5922,32 @@ html.app-dialog-open {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+/* 修正：卡片清單不被每一次的列撐寬；等級表的欄寬（桌機與手機）壓過共用的輸入框寬度 */
+.option-library__options,
+.option-library__options > .option-library-card,
+.option-library-card > *,
+.option-library-instances {
+  min-width: 0;
+}
+.option-library-instance__note input {
+  flex: 1 1 6rem;
+  width: 0;
+}
+.option-library-form .option-library-table {
+  width: auto;
+}
+.option-library-form .option-library-table input.option-library-table__cell {
+  width: 4.8rem;
+}
+@media (max-width: 640px) {
+  .option-library-form .option-library-table input.option-library-table__cell {
+    width: 4.5rem;
+  }
+  .option-library-form .option-library-table input.option-library-table__picks {
+    width: 4rem;
+  }
+  .option-library-form .option-library-table td:first-child select {
+    width: 5.5rem;
+  }
+}
