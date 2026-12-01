@@ -329,7 +329,7 @@
     switch (result?.reason) {
       case "builtin": return "已有同名的內建法術，請換一個名稱。";
       case "duplicate": return "自訂內容裡已有同名的自創法術，請換一個名稱。";
-      case "limit": return `自創法術最多 ${content().SPELL_LIMITS.spells} 個，請先刪除不再使用的法術。`;
+      case "limit": return `自創法術最多 ${content().ADD_LIMITS.spells} 個，請先刪除不再使用的法術。`;
       case "storage": return "無法寫入本機儲存，編輯內容已保留，請重試。";
       case "newer": case "invalid": return content().getStatus?.().readable === false ? `無法儲存：${content().getStatus().message}` : "無法儲存，請檢查欄位或重新開啟編輯。";
       case "not-found": return "這個法術已在其他分頁刪除。";
