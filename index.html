@@ -6920,7 +6920,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入，避免舊版網頁讀錯後覆寫存檔。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 5;
+const CHARACTER_STATE_VERSION = 6;
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
@@ -7099,6 +7099,70 @@ function migrateLegacyCustomSpells(data) {
   result.__userContent = mergeLegacyCustomSpellsIntoLibrary(result.__userContent, legacy.map(legacyCustomSpellToLibraryRecord));
   return applyLegacyCustomSpellSelections(result, legacy);
 }
+// 第 5 版以前自訂背景是角色資料裡的一份（__customBackground，中文欄位；背景的值是 "custom"），第 6 版起作品在自訂內容庫
+// （__userContent.backgrounds），背景的值是作品 ID（規劃 21.35）。存檔版本轉換（JSON、分享）與本機搬家共用這幾個函式。
+const LEGACY_CUSTOM_BACKGROUND_ABILITIES = Object.freeze({ 力量: "str", 敏捷: "dex", 體質: "con", 智力: "int", 感知: "wis", 魅力: "cha" });
+// 舊資料的介紹與裝備 (A) 沒有字數上限（很舊的存檔），超過內容庫收的長度時截掉多的。
+const LEGACY_CUSTOM_BACKGROUND_TEXT_LIMITS = Object.freeze({ intro: 2000, equipmentA: 500 });
+function stableCharacterJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableCharacterJson).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableCharacterJson(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+}
+// 作品編號用轉換後的內容算（同樣的內容永遠得到同一個 user-bg-…）：同一份舊檔匯入兩次、兩張舊角色同一個背景、本機搬家重做，都不會多一筆。
+function legacyCustomBackgroundId(record) {
+  const text = stableCharacterJson({ ...record, id: "" });
+  const hash = seed => {
+    let value = seed >>> 0;
+    for (const character of text) value = Math.imul(value ^ character.codePointAt(0), 16777619) >>> 0;
+    return value.toString(36).padStart(7, "0").slice(-4);
+  };
+  return `user-bg-${hash(2166136261)}${hash(0x9747b28c)}`;
+}
+// 舊的自訂背景 → 內容庫的一筆；不合格（名稱、屬性、技能、工具不對）時回傳 null（只丟掉背景，21.35 #24）。
+// 起源專長找不到不算不合格（作品照留，背景頁寫「找不到」）。名稱和內建背景相同時加編號（15.4，4 字不含編號）。
+function legacyCustomBackgroundToRecord(legacy) {
+  if (!legacy || typeof legacy !== "object" || Array.isArray(legacy)) return null;
+  const clean = (value, limit) => typeof value === "string"
+    ? value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, limit) : "";
+  const name = typeof legacy.名稱 === "string" ? legacy.名稱.trim() : "";
+  if (!name || Array.from(name).length > 4 || /[\u0000-\u001f\u007f]/.test(name)) return null;
+  const builtInNames = new Set(Object.values(typeof backgroundRules === "undefined" ? {} : backgroundRules).filter(rules => rules.source !== "user").map(rules => rules.name));
+  let numbered = name;
+  for (let number = 2; builtInNames.has(numbered) && number < 1000; number += 1) numbered = `${name}(${number})`;
+  const abilities = typeof legacy.屬性 === "string" ? legacy.屬性.split(",").map(label => LEGACY_CUSTOM_BACKGROUND_ABILITIES[label.trim()]) : [];
+  const skills = typeof legacy.技能熟練 === "string" ? legacy.技能熟練.split(",").map(skill => skill.trim()) : [];
+  const intro = clean(legacy.描述, LEGACY_CUSTOM_BACKGROUND_TEXT_LIMITS.intro);
+  const record = { name: numbered, ...(intro ? { intro } : {}), abilities, feat: { id: typeof legacy.專長 === "string" ? legacy.專長 : "" },
+    skills, tool: { fixed: typeof legacy.工具熟練 === "string" ? legacy.工具熟練 : "" }, equipmentA: clean(legacy.裝備A, LEGACY_CUSTOM_BACKGROUND_TEXT_LIMITS.equipmentA) };
+  const id = legacyCustomBackgroundId(record);
+  return window.UserContent?.normalizeBackground?.({ id, ...record }) || null;
+}
+// 5 → 6：__customBackground 換成內容庫的一筆（放進 __userContent.backgrounds；同編號已經有了就不重複加），選著它時背景換成作品 ID；
+// 不合格的只丟掉背景（選著時改「待選」）。沒有這個欄位的資料只換版本號。
+function migrateLegacyCustomBackground(data) {
+  if (!Object.hasOwn(data, "__customBackground") && data.background !== "custom") return data;
+  const { __customBackground: legacy, ...result } = data;
+  const record = legacyCustomBackgroundToRecord(legacy);
+  const library = result.__userContent && typeof result.__userContent === "object" && !Array.isArray(result.__userContent) ? result.__userContent : null;
+  const backgrounds = Array.isArray(library?.backgrounds) ? [...library.backgrounds] : [];
+  const limit = window.UserContent?.BACKGROUND_LIMITS?.backgrounds ?? 12;
+  const kept = record && (backgrounds.some(item => item?.id === record.id) || backgrounds.length < limit);
+  if (kept) {
+    if (!backgrounds.some(item => item?.id === record.id)) backgrounds.push(record);
+    result.__userContent = { ...(library || {}), version: Number.isInteger(library?.version) ? library.version : 1, backgrounds };
+  }
+  if (result.background === "custom") result.background = kept ? record.id : "";
+  return result;
+}
+// 轉到第 target 版（本機搬家先轉到第 5 版，拿出舊的自訂背景）；已經是那一版或更新時原樣回傳。
+function migrateCharacterStateTo(data, target) {
+  let result = data;
+  for (let version = getCharacterStateVersion(data); version < target; version += 1) {
+    result = { ...CHARACTER_STATE_MIGRATIONS[version](result), [CHARACTER_STATE_VERSION_KEY]: version + 1 };
+  }
+  return result;
+}
 // 第 n 項把第 n 版轉成第 n+1 版：回傳新物件，不改傳入的資料。
 const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 0 → 1：只多了版本號，內容不變。
@@ -7111,7 +7175,9 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 3 → 4：「秘」統一寫作「祕」，技能「奧祕」的欄位 id、自訂背景技能與祕銀護甲、探祕魔杖的裝備值換成新字。
   migrateSecretCharacter,
   // 4 → 5：自創法術從跑團偏好搬進自訂內容庫與角色的法術選擇（規劃第 16.5 節）。
-  migrateLegacyCustomSpells
+  migrateLegacyCustomSpells,
+  // 5 → 6：自訂背景從角色資料（__customBackground）搬進自訂內容庫，背景的值換成作品 ID（規劃 21.35）。
+  migrateLegacyCustomBackground
 ]);
 function isUsedCountCheckbox(el) {
   return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
@@ -7148,11 +7214,7 @@ function getCharacterStateVersion(data) {
 }
 // 把通過預檢的資料轉成目前版本；已是目前版本時原樣回傳。
 function migrateCharacterState(data) {
-  let result = data;
-  for (let version = getCharacterStateVersion(data); version < CHARACTER_STATE_VERSION; version += 1) {
-    result = { ...CHARACTER_STATE_MIGRATIONS[version](result), [CHARACTER_STATE_VERSION_KEY]: version + 1 };
-  }
-  return result;
+  return migrateCharacterStateTo(data, CHARACTER_STATE_VERSION);
 }
 const NEWER_CHARACTER_STATE_HINT = "這份角色資料是較新版本的網站存的，這個頁面讀不了；請重新整理頁面，或改用最新的網站／離線檔。";
 // Device-local tabletop settings travel only in exported JSON, never in autosave or share data.
@@ -7298,6 +7360,8 @@ function validateCharacterState(data) {
       || window.TabletopMode.logic.normalizeCustomTabletopSpells(customSpells).length !== customSpells.length)) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
+  // 自訂背景：第 6 版以前在角色資料（__customBackground，轉換時搬進內容庫，不合格的只丟掉背景）；第 6 版起在內容庫，還帶這個欄位就整份拒絕。
+  if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自訂背景資料格式不正確");
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
   if (legacyCustomSpellIds !== undefined && (!Array.isArray(legacyCustomSpellIds) || legacyCustomSpellIds.length > LEGACY_CUSTOM_SPELL_LIMIT
@@ -8705,6 +8769,66 @@ function migrateLocalLegacyCustomSpells() {
   return true;
 }
 
+// 併入內容庫時背景作品換了編號（同編號、內容不同）：角色的背景跟著換成新編號。
+function remapRenamedUserBackground(data, renamed) {
+  const entry = (renamed || []).find(item => item.kind === "backgrounds" && item.sourceId === data.background && item.id !== item.sourceId);
+  return entry ? { ...data, background: entry.id } : data;
+}
+
+// 本機搬家（規劃 21.35）：autosave 帶舊的自訂背景（__customBackground，第 5 版以前）時，開頁先搬：
+// 1. 轉到第 5 版、拿出舊背景，併進內容庫（mergeLibrary：同編號同內容略過，同編號不同內容另存新編號）；
+// 2. 轉成目前版本（背景換成作品 ID、拿掉 __customBackground），寫回 autosave。重做也沒關係（編號照內容算、同內容略過）。
+// 內容庫寫不進去（儲存空間滿、讀不懂）時：這次開頁只把背景掛在記憶體、停止自動存檔（不覆蓋舊存檔），提示一次，下次開頁再試（21.35 #25）。
+// 回傳 "moved"、"none"、"pending"（掛在記憶體）或 "failed"。排在處理待匯入的 JSON 與還原角色之前；分享頁不做。
+let legacyBackgroundMovePending = null;
+function migrateLocalLegacyCustomBackground() {
+  if (SHARE_MODE || !window.UserContent) return "none";
+  const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
+  if (!raw || !raw.includes('"__customBackground"')) return "none";
+  let parsed;
+  let record;
+  try {
+    parsed = parseCharacterStateJson(raw);
+    if (getCharacterStateVersion(parsed) >= 6) return "none";
+    record = legacyCustomBackgroundToRecord(migrateCharacterStateTo(parsed, 5).__customBackground);
+  } catch (_error) { return "none"; }
+  const idMap = new Map();
+  if (record) {
+    const merged = window.UserContent.mergeLibrary({ version: 1, backgrounds: [record] });
+    if (!merged.ok) {
+      console.warn("自訂背景搬進自訂內容失敗，這次只掛在記憶體，下次開頁再試：", merged.reason);
+      window.UserContent.setTransientBackgrounds([record]);
+      legacyBackgroundMovePending = record;
+      // 還原角色時的自動計算也會存檔：先停止自動存檔，舊存檔才不會被蓋掉。
+      autosaveRestoreBlocked = true;
+      return "pending";
+    }
+    merged.renamed.filter(entry => entry.kind === "backgrounds" && entry.sourceId !== entry.id).forEach(entry => idMap.set(entry.sourceId, entry.id));
+  }
+  try {
+    const next = migrateCharacterState(parsed);
+    // autosave 不帶內容庫：轉換放進 __userContent 的背景已經併進內容庫了。
+    if (Object.hasOwn(parsed, "__userContent")) next.__userContent = parsed.__userContent;
+    else delete next.__userContent;
+    if (idMap.has(next.background)) next.background = idMap.get(next.background);
+    validateCharacterState(next);
+    if (!window.dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
+  } catch (error) {
+    console.warn("自訂背景寫進目前角色失敗，下次開頁再試：", error);
+    if (record) {
+      legacyBackgroundMovePending = record;
+      autosaveRestoreBlocked = true;
+    }
+    return "failed";
+  }
+  return "moved";
+}
+// 本機搬家沒完成：自動存檔已經停止（舊存檔留著，下次開頁再搬），還原角色之後提示一次。
+function noticeLegacyBackgroundMovePending() {
+  if (!legacyBackgroundMovePending) return;
+  window.AppDialog?.notify(`自訂背景「${legacyBackgroundMovePending.name}」還沒搬進這台裝置的自訂內容（儲存空間可能已滿），這次的修改不會自動存檔。請先匯出 JSON 備份，清出空間後重新整理。`, { tone: "warning" });
+}
+
 function restoreAllFields() {
   if (SHARE_MODE) return;
   let completedImportData = null;
@@ -8735,7 +8859,7 @@ function restoreAllFields() {
         completedImportData = staged.data;
       } else {
         // 預檢 → 存檔版本轉換，之後寫內容庫、還原跑團偏好、還原角色都用轉換後的資料。
-        const imported = migrateCharacterState(parseCharacterStateJson(JSON.stringify(staged.data)));
+        let imported = migrateCharacterState(parseCharacterStateJson(JSON.stringify(staged.data)));
         autosaveRestoreBlocked = false;
         // 失敗時寫回的內容庫：暫存帶的那一份；舊版頁面的暫存沒有這一格時，用這一頁寫入前讀到的（原內容庫不動）。
         libraryBackup = Object.hasOwn(staged.previous, USER_CONTENT_LIBRARY_KEY) ? staged.previous[USER_CONTENT_LIBRARY_KEY]
@@ -8754,6 +8878,7 @@ function restoreAllFields() {
           // 寫不進去（含內容庫讀不懂）時內容庫沒有變，失敗處理不寫回它。
           if (!written.ok) throw new Error(`無法寫入自訂內容：${written.reason}`);
           libraryTouched = true;
+          imported = remapRenamedUserBackground(imported, written.renamed);
         }
         window.UserContent?.load();
         // 跑團偏好（自訂按鈕、隱藏按鈕、戰鬥筆記）先還原、再還原角色，和分享頁一致（規劃 21.5：自創法術搬進內容庫後，
@@ -9456,8 +9581,11 @@ window.addEventListener("DOMContentLoaded", async function() {
     mergeLegacyAutosaveUserContent();
     // 本機搬家：跑團偏好裡舊的自創法術搬進內容庫與目前角色（排在處理待匯入的 JSON 與還原角色之前）。
     migrateLocalLegacyCustomSpells();
+    // 本機搬家：autosave 裡舊的自訂背景搬進內容庫（第 8 步，排在處理待匯入的 JSON 與還原角色之前）。
+    migrateLocalLegacyCustomBackground();
     window.UserContent?.watchStorage();
     restoreAllFields();
+    noticeLegacyBackgroundMovePending();
   }
 }
   withCharacterUpdateBatch(() => {

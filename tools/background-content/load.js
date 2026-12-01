@@ -7,8 +7,8 @@ const { ROOT, loadSkillAbilities, contentSourceName, loadToolCatalog, readIndexS
 const { ContentError } = require("../content/errors");
 const { CONTENT_DIR, createSchemaValidators, schemaErrors, readYamlFile, listYaml } = require("../content/yaml");
 
-// 選單中不是背景內容檔的選項：未選擇與自訂背景（custom-background.js）。
-const NON_CONTENT_OPTIONS = new Set(["", "custom"]);
+// 選單中不是背景內容檔的選項：未選擇（自創背景的「自創背景」一組在執行時由 index.html 加上，不在 HTML 裡）。
+const NON_CONTENT_OPTIONS = new Set([""]);
 
 // classes：職業內容（魔法學徒的 spellList 須是職業 ID）；feats：專長內容（背景專長須是起源專長）。回傳 Map（背景 ID → 內容，依檔名排序）。
 function loadBackgrounds(classes, feats) {
