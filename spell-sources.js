@@ -492,9 +492,13 @@ function applyMagicInitiateBackgroundDefault(featSelect, defaultClass, options =
   updateMagicInitiateControlsForRow(row, { sync: false });
   const classSelect = getMagicInitiateSelect(row, "class");
   if (isMagicInitiateFeatSelectedInRow(row) && classSelect && defaultClass) {
-    classSelect.value = defaultClass;
-    updateMagicInitiateSpellOptions(row);
-    classSelect.disabled = isDerivedFeatRow(row);
+    // 內建背景的法術列表照內容檔固定；自創背景的「預設法術列表」只在還沒選時先選好，玩家可以在專長列改，改過的照留（規劃 21.35）。
+    const userBackground = row.dataset.featSource === "background" && getBackgroundSource(document.getElementById("background")?.value || "") === "user";
+    if (!userBackground || !classSelect.value) {
+      classSelect.value = defaultClass;
+      updateMagicInitiateSpellOptions(row);
+    }
+    classSelect.disabled = isDerivedFeatRow(row) && !userBackground;
   }
 
   if (options.sync !== false) {

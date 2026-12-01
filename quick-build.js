@@ -679,9 +679,10 @@
     })[character]);
   }
 
-  // 內建背景的規則與顯示文字（background-content.generated.js，經 character-rules.js 讀取）；快速創角不含自訂背景。
+  // 內建背景的規則與顯示文字（background-content.generated.js，經 character-rules.js 讀取）；快速創角不含自創背景。
   function presetBackground(key) {
-    const rules = key === "custom" ? null : window.getBackgroundRules?.(key);
+    const rules = window.getBackgroundRules?.(key);
+    if (rules?.source === "user") return null;
     return rules ? { rules, text: window.getBackgroundText(key) } : null;
   }
   function backgroundName(key) { return presetBackground(key)?.rules.name; }

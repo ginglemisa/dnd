@@ -5,7 +5,7 @@
  *   角色資料只記選了哪個（專長選單的 user-feat-…；法術選擇裡的 custom-spell-…）。內容庫不進 autosave；JSON 匯出帶整個內容庫（__userContent），
  *   分享只帶角色用到的作品（getShareState）。快速創角不動內容庫；網站沒有多角色系統，換角色就是匯入 JSON，整個換成檔案裡的內容庫。
  * - 內容庫 { version: 1, feats, subclasses, races, spells, items, backgrounds, classOptions, creatures }：頂層種類一次定好（creatures 是 5c 加上的，舊版頁面當成不認得的種類原樣保存；
- *   目前實作 feats、subclasses、races、spells、classOptions、creatures），還沒實作的種類原樣保存、不使用；
+ *   目前每一種都有實作（背景是第 8 步），頂層不認得的種類原樣保存、不使用；
  *   頂層不認得的種類（之後的版本新增的）也原樣保存。舊版本先經 LIBRARY_MIGRATIONS 轉換再驗證。
  *   version 比程式認得的新、或驗證不過時「讀不懂就不寫」：不寫入、不重掛，各編輯視窗停用，提示重新整理頁面。
  * - 選單「系統」區的「自訂內容」總覽（openLibraryOverview）是所有自訂內容的唯一入口：各類的新增、編輯，以及「從 JSON 檔加入」。
@@ -28,7 +28,7 @@
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({});
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
-  // 內容庫的頂層種類（一次定好）：目前 feats、subclasses、races、spells、items、classOptions、creatures 有實作，其他種類原樣保存、不使用，由下面的數量與大小上限把關。
+  // 內容庫的頂層種類（一次定好）：每一種都有實作（backgrounds 是自訂背景，第 8 步；之前的頁面把它當成還沒實作的種類原樣保存）。
   // items 是自訂物品（6a：奇物、魔法武器・護甲；5e 以前的頁面把它當成還沒實作的種類原樣保存）。
   // classOptions 是自訂職業選項（魔能祈喚、超魔法，4d）；creatures 是自訂生物（5c，不加 version：1b 起的頁面把它當成不認得的種類原樣保存）。
   const KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds", "classOptions", "creatures"]);
@@ -47,7 +47,8 @@
   // 刪除作品的確認視窗都用這一句說明怎麼還原（自創法術的刪除視窗在 tabletop-custom-spells.js，經 UserContent 讀）。
   const DELETE_RESTORE_TEXT = "只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。";
   // 還沒實作的種類：每種最多幾筆、每一筆的 JSON 長度與結構上限（寬鬆，只為了不收到怪資料；實作那一種時換成正式的檢查）。
-  const RAW_KIND_LIMITS = Object.freeze({ backgrounds: 12 });
+  // 頂層種類現在全部有實作（背景在第 8 步換成正式檢查），這裡只剩頂層不認得的種類用 UNKNOWN_KIND_ITEMS。
+  const RAW_KIND_LIMITS = Object.freeze({});
   const RAW_ITEM_LIMITS = Object.freeze({ length: 64000, depth: 10, items: 200, text: 20000 });
   // 頂層不認得的種類（之後的版本新增的、這一版不認得的）：頂層由一般物件組成的陣列都算一種，原樣保存、不使用；
   // 每種最多 UNKNOWN_KIND_ITEMS 筆（每筆照 RAW_ITEM_LIMITS），最多 UNKNOWN_KIND_MAX 種。
@@ -1386,6 +1387,62 @@
     return race;
   }
 
+  // ── 自訂背景（backgrounds，規劃第 19 節第 8 步、21.35）：資料形狀與檢查 ──
+  // 一筆：{ id: user-bg-<8 碼>, name（≤4 字，結尾的編號「(2)」不算）, intro?（≤500 字純文字；舊資料轉換來的最多 2000）,
+  //   abilities: [3 個不重複的屬性 ID], feat: { id: 起源專長 ID（內建專長名稱或 user-feat-…）, spellList?: cleric|druid|wizard（魔法學徒的預設法術列表）},
+  //   skills: [2 個不重複的技能], tool: { fixed: 工具名稱 } | { chooseFrom: artisan|instrument|gaming }, equipmentA（裝備 (A) 的文字，≤100 字；舊資料可以是空的、最多 500） }。
+  // 裝備 (B) 固定 50 金幣，不存。形狀和內建背景（backgroundRules）一樣，attach() 掛成 backgroundRules[作品 ID]；起源專長找不到時作品照留（21.35 #9）。
+  // 角色選的（屬性加值怎麼分、專長裡的玩家選、工具類別選哪一種、拿哪一組裝備）照內建背景存在角色資料。不認得的欄位原樣保存。
+  const BACKGROUND_LIMITS = Object.freeze({ backgrounds: 12, name: 4, intro: 500, legacyIntro: 2000, equipmentA: 100, legacyEquipmentA: 500 });
+  const BACKGROUND_ID_PATTERN = /^user-bg-[a-z0-9]{8}$/u;
+  const BACKGROUND_KEYS = Object.freeze(["id", "name", "intro", "abilities", "feat", "skills", "tool", "equipmentA"]);
+  const BACKGROUND_TOOL_GROUPS = Object.freeze(["artisan", "instrument", "gaming"]);
+  const BACKGROUND_SPELL_LISTS = Object.freeze({ cleric: "牧師", druid: "德魯伊", wizard: "法師" });
+  const BACKGROUND_GOLD_B = 50;
+  const isUserBackgroundId = value => typeof value === "string" && BACKGROUND_ID_PATTERN.test(value);
+
+  function cleanBackgroundName(value) {
+    if (typeof value !== "string") return null;
+    const name = value.trim();
+    const base = nameBase(name).trim();
+    return name && base && Array.from(base).length <= BACKGROUND_LIMITS.name && !CONTROL_CHARS.test(name) ? name : null;
+  }
+  const isKnownSkill = skill => typeof skill === "string" && (globalScope.CharacterSkillAbilities
+    ? Object.hasOwn(globalScope.CharacterSkillAbilities, skill) : Boolean(skill) && skill.length <= 10 && !CONTROL_CHARS.test(skill));
+  const isKnownTool = tool => typeof tool === "string" && (globalScope.ToolProficiencyCatalog?.isTool
+    ? globalScope.ToolProficiencyCatalog.isTool(tool) : Boolean(tool) && tool.length <= 20 && !CONTROL_CHARS.test(tool));
+
+  function normalizeBackground(value, budget = { left: EXTRA_LIMIT }) {
+    if (!isPlainObject(value)) return null;
+    const extras = takeExtras(value, [...BACKGROUND_KEYS], budget);
+    if (!extras || !isUserBackgroundId(value.id)) return null;
+    const name = cleanBackgroundName(value.name);
+    if (!name) return null;
+    let intro = "";
+    if (value.intro !== undefined) {
+      intro = cleanText(value.intro, BACKGROUND_LIMITS.legacyIntro);
+      if (!intro) return null;
+    }
+    const abilities = value.abilities;
+    if (!Array.isArray(abilities) || abilities.length !== 3 || new Set(abilities).size !== 3 || abilities.some(id => !Object.hasOwn(ABILITY_LABELS, id))) return null;
+    const skills = value.skills;
+    if (!Array.isArray(skills) || skills.length !== 2 || new Set(skills).size !== 2 || !skills.every(isKnownSkill)) return null;
+    if (!isPlainObject(value.feat)) return null;
+    const featExtras = takeExtras(value.feat, ["id", "spellList"], budget);
+    const featId = value.feat.id;
+    if (!featExtras || !isFeatReference(featId)) return null;
+    if (value.feat.spellList !== undefined && !Object.hasOwn(BACKGROUND_SPELL_LISTS, value.feat.spellList)) return null;
+    const feat = { id: featId, ...(value.feat.spellList ? { spellList: value.feat.spellList } : {}), ...featExtras };
+    const tool = value.tool;
+    if (!isPlainObject(tool) || Object.keys(tool).length !== 1) return null;
+    if (Object.hasOwn(tool, "fixed") ? !isKnownTool(tool.fixed) : !BACKGROUND_TOOL_GROUPS.includes(tool.chooseFrom)) return null;
+    if (typeof value.equipmentA !== "string") return null;
+    const equipmentA = value.equipmentA.trim() ? cleanText(value.equipmentA, BACKGROUND_LIMITS.legacyEquipmentA) : "";
+    if (equipmentA === null) return null;
+    return { id: value.id, name, ...(intro ? { intro } : {}), abilities: [...abilities], feat, skills: [...skills],
+      tool: Object.hasOwn(tool, "fixed") ? { fixed: tool.fixed } : { chooseFrom: tool.chooseFrom }, equipmentA, ...extras };
+  }
+
   // ── 自訂職業選項（classOptions，規劃第 19 節 4d、21.20）：掛在內建清單最後的魔能祈喚、超魔法 ──
   // 一筆 = 一個作品：{ id: user-co-<8 碼>, kind: invocation|metamagic, name, text,
   //   魔能祈喚另有 prereq?: { level?, invocation?（內建名稱或 user-co-…） }、spell?: { id, use: at-will|once }、summary?、hint?、grants?（只收固定值）、
@@ -2244,6 +2301,15 @@
       spellIds.add(spell.spellId);
       spells.push(spell);
     }
+    // 自訂背景（第 8 步）：正式檢查取代 1a 的暫定檢查；同名只在編輯視窗擋。
+    const backgroundSource = source.backgrounds === undefined ? [] : source.backgrounds;
+    if (!Array.isArray(backgroundSource) || backgroundSource.length > BACKGROUND_LIMITS.backgrounds) return invalid;
+    const backgrounds = [];
+    for (const item of backgroundSource) {
+      const background = normalizeBackground(item, { left: EXTRA_LIMIT });
+      if (!background || backgrounds.some(other => other.id === background.id)) return invalid;
+      backgrounds.push(background);
+    }
     const classOptionSource = source.classOptions === undefined ? [] : source.classOptions;
     if (!Array.isArray(classOptionSource) || classOptionSource.length > CLASS_OPTION_LIMITS.options) return invalid;
     const classOptionIds = new Set();
@@ -2273,6 +2339,7 @@
       else if (kind === "races") library.races = races;
       else if (kind === "spells") library.spells = spells;
       else if (kind === "classOptions") library.classOptions = classOptions;
+      else if (kind === "backgrounds") library.backgrounds = backgrounds;
       else if (kind === "creatures") {
         // 自訂生物（5c）：同名只在編輯視窗擋。
         const list = source.creatures === undefined ? [] : source.creatures;
@@ -2618,6 +2685,7 @@
   function detach() {
     detachSubclasses();
     detachRaces();
+    detachBackgrounds();
     const { rules, text } = featStores();
     appliedFeatIds.forEach(id => {
       if (rules) delete rules[id];
@@ -2644,8 +2712,10 @@
     });
     attachSubclasses();
     attachRaces();
-    // 種族選單最後一組「自創種族」（index.html；還沒載入時略過，開頁時由 index.html 自己畫一次）。
+    attachBackgrounds();
+    // 種族、背景選單最後一組「自創種族」「自創背景」（index.html；還沒載入時略過，開頁時由 index.html 自己畫一次）。
     globalScope.syncUserRaceOptions?.();
+    globalScope.syncUserBackgroundOptions?.();
   }
 
   // ── 內容庫：讀、寫、合併 ──
@@ -2673,7 +2743,7 @@
   const itemName = (kind, item) => kind === "spells" && typeof item?.nameZh === "string" && item.nameZh ? item.nameZh
     : typeof item?.name === "string" && item.name ? item.name : itemId(kind, item) || kindLabel(kind);
   // 這一版有正式實作（驗證、合併、總覽可編輯）的種類；其他種類原樣保存。
-  const IMPLEMENTED_KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "classOptions", "creatures"]);
+  const IMPLEMENTED_KINDS = Object.freeze(["feats", "subclasses", "races", "spells", "items", "backgrounds", "classOptions", "creatures"]);
 
   const STATUS_TEXT = Object.freeze({
     newer: Object.freeze({ title: "自訂內容是較新版本的網站存的", toast: "自訂內容是較新版本的網站存的，請重新整理頁面。" }),
@@ -2870,6 +2940,32 @@
     if (next.races.length > RACE_LIMITS.races) {
       return { fail: { reason: "limit", kind: "races", limit: RACE_LIMITS.races, over: next.races.length - RACE_LIMITS.races, current: (current.races || []).length } };
     }
+    // 自訂背景（第 8 步）：同種族；名稱和內建背景或其他自訂背景相同時加編號（4 字不含編號）。
+    // 起源專長指到同一份檔案裡換了 ID 的自訂專長時跟著換（同先決條件「已有某專長」）。
+    next.backgrounds = next.backgrounds || [];
+    const backgroundIds = new Set(next.backgrounds.map(background => background.id));
+    const builtinBackgroundNames = builtinBackgroundNameList();
+    for (const background of source.backgrounds || []) {
+      const incoming = movedIds.has(background.feat.id) ? { ...background, feat: { ...background.feat, id: movedIds.get(background.feat.id) } } : background;
+      const existing = next.backgrounds.find(item => item.id === incoming.id);
+      if (existing && (stableJson(existing) === stableJson(incoming) || next.backgrounds.some(item => sameWorkExceptCopy(item, incoming)))) {
+        report.skipped += 1;
+        continue;
+      }
+      const copy = copyState(incoming);
+      if (existing) copy.id = createBackgroundId(backgroundIds);
+      const taken = new Set([...next.backgrounds.map(item => item.name), ...builtinBackgroundNames]);
+      if (taken.has(copy.name)) copy.name = numberedName(copy.name, taken);
+      if (!copy.name) return { fail: { reason: "invalid" } };
+      backgroundIds.add(copy.id);
+      next.backgrounds.push(copy);
+      report.added.push({ kind: "backgrounds", id: copy.id, name: copy.name });
+      if (copy.id !== background.id || copy.name !== background.name) report.renamed.push({ kind: "backgrounds", id: copy.id, sourceId: background.id, from: background.name, to: copy.name });
+    }
+    if (next.backgrounds.length > BACKGROUND_LIMITS.backgrounds) {
+      return { fail: { reason: "limit", kind: "backgrounds", limit: BACKGROUND_LIMITS.backgrounds, over: next.backgrounds.length - BACKGROUND_LIMITS.backgrounds,
+        current: (current.backgrounds || []).length } };
+    }
     // 自創法術：同上；名稱和內建法術相同時也加編號（依名稱找法術的地方才不會對錯）。
     const spellIds = new Set(next.spells.map(spell => spell.spellId));
     const spellNames = new Set(next.spells.map(spell => spell.nameZh));
@@ -3055,14 +3151,20 @@
     try { return globalScope.dndStorage?.removeItem(LIBRARY_KEY) === true; } catch (_error) { return false; }
   }
 
-  /** JSON 匯出：整個內容庫（重讀那一格）；讀不懂時回傳 null（匯出不寫 __userContent，之後匯入是「只加入」）。 */
+  /**
+   * JSON 匯出：整個內容庫（重讀那一格）；讀不懂時回傳 null（匯出不寫 __userContent，之後匯入是「只加入」）。
+   * 本機搬家沒寫進去、只掛在記憶體的舊自訂背景（21.35 #25）也接在後面（放得下時），玩家照提示先匯出備份才有用。
+   */
   function getExportState() {
     const current = readStoredLibrary();
     if (current.status !== "ok") {
       setStatus(current.status);
       return null;
     }
-    return current.library;
+    const library = current.library;
+    const pending = transientBackgrounds.filter(item => !library.backgrounds.some(other => other.id === item.id));
+    if (pending.length && library.backgrounds.length + pending.length <= BACKGROUND_LIMITS.backgrounds) library.backgrounds = [...library.backgrounds, ...copyState(pending)];
+    return library;
   }
 
   /** 各種類的筆數（{ feats: 3, … }，只列有作品的，含不認得的種類），清除紀錄與匯出太大的說明用。 */
@@ -3088,6 +3190,7 @@
       if (globalScope.SHARE_MODE === true || (event.key !== null && event.key !== LIBRARY_KEY)) return;
       const subclassesBefore = stableJson(state.subclasses || []);
       const racesBefore = stableJson(state.races || []);
+      const backgroundsBefore = stableJson(state.backgrounds || []);
       const creaturesBefore = stableJson(state.creatures || []);
       if (load() !== "ok") return;
       // 生物改了（5c）：異獸夥伴區塊、提醒與開著的怪物資料視窗（找不到的夥伴保留原值並標示）。
@@ -3097,6 +3200,8 @@
       }
       // 種族改了（5a）：選單、體型、種族頁重算（角色選的被刪掉時選單換成停用的「找不到的自訂種族」，保留原值）。
       if (stableJson(state.races || []) !== racesBefore) refreshRaceSheet();
+      // 背景改了（第 8 步）：選單、背景頁、專長列重算（角色選的被刪掉時選單換成停用的「找不到的自訂背景」，保留原值）。
+      if (stableJson(state.backgrounds || []) !== backgroundsBefore) refreshBackgroundSheet();
       if (stableJson(state.subclasses || []) !== subclassesBefore) {
         // 子職改了（4a 留下）：角色選的自訂子職被其他分頁刪掉時，選單立刻換成停用的「找不到的自訂子職」（保留原值，規則當成沒有子職），
         // 不必等重新套用角色；加回來時 syncSubclassOptions 會換回來。
@@ -3297,7 +3402,10 @@
   function getShareState(data) {
     const used = collectUsedIds(data, new Set([...state.feats.map(feat => feat.id), ...(state.subclasses || []).map(subclass => subclass.id), ...(state.races || []).map(race => race.id),
       ...(state.spells || []).map(spell => spell.spellId), ...(state.classOptions || []).map(option => option.id), ...(state.creatures || []).map(creature => creature.id),
-      ...(state.items || []).map(item => item.id)]));
+      ...(state.items || []).map(item => item.id), ...shownBackgrounds().map(background => background.id)]));
+    // 自訂背景（第 8 步）：角色的背景欄（#background）的值（含本機搬家還沒寫進內容庫的）；起源專長是自創專長時一起帶，分享頁才給得出背景專長。
+    const backgrounds = shownBackgrounds().filter(background => used.has(background.id));
+    backgrounds.forEach(background => used.add(background.feat.id));
     const feats = state.feats.filter(feat => used.has(feat.id));
     // 自訂子職：角色的子職欄（#subclass）的值。
     const subclasses = (state.subclasses || []).filter(subclass => used.has(subclass.id));
@@ -3327,9 +3435,10 @@
     const creatures = (state.creatures || []).filter(creature => usedCreatures.has(creature.id));
     // 自訂物品（6a）：物品欄那一筆的 magic.id（角色資料裡的值，上面已經算到）。
     const items = (state.items || []).filter(item => used.has(item.id));
-    return feats.length || subclasses.length || races.length || spells.length || classOptions.length || creatures.length || items.length
+    return feats.length || subclasses.length || races.length || spells.length || classOptions.length || creatures.length || items.length || backgrounds.length
       ? copyState({ version: VERSION, feats, ...(subclasses.length ? { subclasses } : {}), ...(races.length ? { races } : {}), ...(spells.length ? { spells } : {}),
-        ...(items.length ? { items } : {}), ...(classOptions.length ? { classOptions } : {}), ...(creatures.length ? { creatures } : {}) }) : null;
+        ...(items.length ? { items } : {}), ...(backgrounds.length ? { backgrounds } : {}), ...(classOptions.length ? { classOptions } : {}),
+        ...(creatures.length ? { creatures } : {}) }) : null;
   }
 
   // ── 跑團：讀角色卡的數值、擲骰、顯示說明 ──
@@ -3494,13 +3603,12 @@
   }
 
   const featTypeShort = type => globalScope.getFeatTypeLabel?.(type)?.short || type;
-  const usedByCustomBackground = featId => globalScope.CustomBackground?.getState()?.專長 === featId;
   const selectionLocations = featId => globalScope.getFeatSelectionLocations?.(featId) || [];
-  // 內容庫改動之後（本頁儲存、其他分頁改了）：重列專長選單、自訂背景說明與提醒。
+  // 內容庫改動之後（本頁儲存、其他分頁改了）：重列專長選單、自訂背景頁（起源專長的名稱）與提醒。
   function refreshSheet() {
     if (typeof document === "undefined") return;
     globalScope.refreshFeatMenusForContentChange?.();
-    if (document.getElementById("background")?.value === "custom") globalScope.updateBackgroundFeature?.();
+    if (isUserBackgroundId(document.getElementById("background")?.value || "")) globalScope.updateBackgroundFeature?.();
     // 依自訂內容的提醒（選項不在清單、精通、技能名額）立刻重算，不必重新整理。
     globalScope.updateClassFeatureChoiceReminder?.();
     // 自創法術：法術頁、準備視窗、跑團、商店與搜尋的清單重畫（SpellManagement 轉發 spellmanagementchange）。
@@ -3946,10 +4054,11 @@
   }
 
   async function confirmDelete(feat, trigger) {
-    if (usedByCustomBackground(feat.id)) {
+    const backgrounds = backgroundsUsingFeat(feat.id).map(background => `「${background.name}」`).join("、");
+    if (backgrounds) {
       await globalScope.AppDialog.showMessage({
         title: "無法刪除自訂專長", trigger, confirmLabel: "知道了",
-        message: `自訂背景的起源專長選了「${feat.name}」。請先在自訂背景改選其他起源專長，再刪除這個專長。`
+        message: `自訂背景${backgrounds}用「${feat.name}」當起源專長。請先在${backgrounds}換一個起源專長，再刪除這個專長。`
       });
       return false;
     }
@@ -5066,7 +5175,9 @@
     const existing = featId ? state.feats.find(feat => feat.id === featId) || null : null;
     if (featId && !existing) return false;
     if (!existing && state.feats.length >= LIMITS.feats) return false;
-    const inUse = existing ? selectionLocations(existing.id).length > 0 || usedByCustomBackground(existing.id) : false;
+    // 使用中：角色選了它，或內容庫的自訂背景用它當起源專長（換類別會讓背景的起源專長對不上，21.35 #8）。
+    const usingBackgrounds = existing ? backgroundsUsingFeat(existing.id).map(background => `「${background.name}」`).join("、") : "";
+    const inUse = existing ? selectionLocations(existing.id).length > 0 || Boolean(usingBackgrounds) : false;
     const draft = existing ? copyState(existing) : { name: "", type: "general", effects: [{ name: "", text: "" }], actions: [] };
     // 開視窗時的那一筆：儲存時和內容庫裡的比對，看其他分頁是否在編輯期間改了或刪了它。
     const base = existing ? copyState(existing) : null;
@@ -5226,7 +5337,8 @@
     nameRow.append(labeled("專長名稱", fields.name, nameCounter.output), labeled("類別", fields.type));
     content.appendChild(nameRow);
     if (inUse) {
-      const typeNote = element("p", "user-content-note", "使用中，不能改類別。");
+      const typeNote = element("p", "user-content-note", usingBackgrounds && !selectionLocations(existing.id).length
+        ? `自訂背景${usingBackgrounds}用它當起源專長，不能改類別。` : "使用中，不能改類別。");
       typeNote.id = "user-feat-type-note";
       fields.type.setAttribute("aria-describedby", typeNote.id);
       content.appendChild(typeNote);
@@ -9295,6 +9407,592 @@
     return result;
   }
 
+  // ── 自訂背景（backgrounds，第 8 步、21.35）：掛成內建背景的形狀、背景頁、選單、編輯視窗 ──
+  // getBackgroundRules／getBackgroundText／getBackgroundSource 不用改：屬性加值、專長列、技能自動勾選、工具列、魔法學徒的預設列表、
+  // 購點、背景選擇記憶、技能提醒與 PDF 都照內建背景的路讀。背景頁的內建路是 innerHTML 拼字串，自創背景改走這裡的 DOM（renderBackgroundFeature）。
+  let appliedBackgroundIds = [];
+  // 本機搬家寫不進內容庫時（21.35 #25），這次開頁只掛在記憶體的舊自訂背景：不寫內容庫、不在總覽、不分享；index.html 同時暫停自動存檔。
+  let transientBackgrounds = [];
+  const backgroundById = id => (state.backgrounds || []).find(background => background.id === id)
+    || transientBackgrounds.find(background => background.id === id) || null;
+  const shownBackgrounds = () => [...(state.backgrounds || []), ...transientBackgrounds.filter(item => !(state.backgrounds || []).some(other => other.id === item.id))];
+  const backgroundStores = () => ({ rules: typeof backgroundRules === "undefined" ? null : backgroundRules,
+    text: typeof backgroundText === "undefined" ? null : backgroundText });
+  const builtinBackgroundRules = () => {
+    const { rules } = backgroundStores();
+    return rules ? Object.entries(rules).filter(([, item]) => item.source !== "user") : [];
+  };
+  const builtinBackgroundNameList = () => builtinBackgroundRules().map(([, rules]) => rules.name);
+  const MAGIC_INITIATE_ID = () => (typeof MAGIC_INITIATE_FEAT_NAME === "undefined" ? "魔法學徒" : MAGIC_INITIATE_FEAT_NAME);
+  const escapeBackgroundHtml = text => String(text).replace(/[&<>"']/gu, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]);
+  const toolGroupOf = id => (globalScope.ToolProficiencyCatalog?.groups || []).find(group => group.id === id) || null;
+
+  // 起源專長的名稱（背景頁、總覽）：魔法學徒帶預設法術列表「魔法學徒（牧師）」（同內建侍僧）；找不到時照「找不到」寫。
+  function backgroundFeatText(background) {
+    const id = background.feat.id;
+    if (!globalScope.getFeatRules?.(id)) return FEAT_ID_PATTERN.test(id) ? "找不到的自創專長" : `找不到的專長「${id}」`;
+    const name = globalScope.getFeatName?.(id) || id;
+    return background.feat.spellList ? `${name}（${BACKGROUND_SPELL_LISTS[background.feat.spellList]}）` : name;
+  }
+  // 工具：固定的寫名稱；從一類選一種寫「擇一賭具：骰子、龍棋…」（同內建士兵）。
+  function backgroundToolText(background) {
+    if (background.tool.fixed) return background.tool.fixed;
+    const group = toolGroupOf(background.tool.chooseFrom);
+    return group ? `擇一${group.label}：${group.options.join("、")}` : "";
+  }
+
+  function toBackgroundRules(background) {
+    return {
+      name: background.name, source: "user", abilities: [...background.abilities],
+      feat: { id: background.feat.id, ...(background.feat.spellList ? { spellList: background.feat.spellList } : {}) },
+      skills: [...background.skills], tool: background.tool.fixed ? { fixed: background.tool.fixed } : { chooseFrom: background.tool.chooseFrom },
+      // 裝備 (A) 是自由文字（玩家自己加進物品欄），只有 (B) 能點；A 留空的形狀給起始裝備視窗讀。
+      equipment: { A: { items: [], gold: 0 }, B: { gold: BACKGROUND_GOLD_B } }
+    };
+  }
+
+  // backgroundText 的形狀（給讀取 API；背景頁不走這裡）：玩家的文字一律跳脫，接到 innerHTML 也不會變成標籤。
+  function toBackgroundText(background) {
+    const group = background.tool.chooseFrom ? toolGroupOf(background.tool.chooseFrom) : null;
+    return {
+      abilities: background.abilities.map(id => ABILITY_LABELS[id]).join("、"),
+      feat: escapeBackgroundHtml(backgroundFeatText(background)),
+      skills: background.skills.map(skill => `<span class="skill-tip" data-skill="${escapeBackgroundHtml(skill)}">${escapeBackgroundHtml(skill)}</span>`).join("、"),
+      tool: escapeBackgroundHtml(backgroundToolText(background)),
+      ...(group ? { toolGroup: group.label } : {}),
+      equipmentAItems: [],
+      equipmentA: escapeBackgroundHtml(background.equipmentA),
+      equipmentB: `${BACKGROUND_GOLD_B} 金幣`,
+      description: escapeBackgroundHtml(background.intro || "").replace(/\n/gu, "<br>")
+    };
+  }
+
+  function detachBackgrounds() {
+    const { rules, text } = backgroundStores();
+    appliedBackgroundIds.forEach(id => {
+      if (rules) delete rules[id];
+      if (text) delete text[id];
+    });
+    appliedBackgroundIds = [];
+  }
+
+  // 接在內建背景之後；背景選單最後一組「自創背景」由 index.html 的 syncUserBackgroundOptions 依這裡重畫。
+  function attachBackgrounds() {
+    const { rules, text } = backgroundStores();
+    if (!rules || !text) return;
+    shownBackgrounds().forEach(background => {
+      rules[background.id] = toBackgroundRules(background);
+      text[background.id] = toBackgroundText(background);
+      appliedBackgroundIds.push(background.id);
+    });
+  }
+
+  /** 本機搬家寫不進內容庫時（index.html，21.35 #25）：這些舊自訂背景只掛在這一頁的記憶體。傳空陣列拿掉。 */
+  function setTransientBackgrounds(list) {
+    transientBackgrounds = (Array.isArray(list) ? list : []).map(item => normalizeBackground(item)).filter(Boolean);
+    detachBackgrounds();
+    attachBackgrounds();
+    globalScope.syncUserBackgroundOptions?.();
+  }
+
+  /** 背景選單最後一組「自創背景」的選項（index.html 的 syncUserBackgroundOptions 讀）：[{ value, label, user: true }]；名稱在分享頁加「(自創)」。 */
+  function getBackgroundSelectOptions() {
+    return shownBackgrounds().map(background => ({ value: background.id, label: globalScope.formatUserContentName?.(background.name) || background.name, user: true }));
+  }
+
+  const MISSING_BACKGROUND_TEXT = "這個角色選的自訂背景不在這台裝置的自訂內容庫，已保留選擇；規則先當成沒有背景。";
+  const BACKGROUND_EDIT_HINT = "要修改這個背景：選單「系統」→「自訂內容」。";
+  const appendLines = (parent, text) => String(text).split("\n").forEach((line, index) => {
+    if (index) parent.appendChild(document.createElement("br"));
+    parent.appendChild(document.createTextNode(line));
+  });
+  const labeledRow = (label, ...nodes) => {
+    const row = document.createElement("div");
+    row.append(element("strong", "", `${label}：`), ...nodes);
+    return row;
+  };
+
+  /**
+   * 角色能力視窗的背景頁（index.html 的 updateBackgroundFeature 遇到 user-bg- 時呼叫）：照內建背景頁的排法，用 DOM 組；
+   * (A) 不能點、(B) 可以點拿 50 金幣；介紹在最下面；一般頁面最後一行寫去哪裡改。找不到作品時寫說明與找回來的方法。
+   */
+  function renderBackgroundFeature(container, value) {
+    if (!container || typeof document === "undefined") return;
+    const background = backgroundById(value);
+    if (!background) {
+      container.replaceChildren(element("p", "user-subclass-missing user-background-missing", `${MISSING_BACKGROUND_TEXT}要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。`));
+      return;
+    }
+    const guide = element("div", "background-guide-block user-background-page");
+    guide.id = "background-ability-guide-target";
+    const nameRow = labeledRow("背景", document.createTextNode(globalScope.formatUserContentName?.(background.name) || background.name));
+    nameRow.hidden = true;
+    const skills = [];
+    background.skills.forEach((skill, index) => {
+      if (index) skills.push(document.createTextNode("、"));
+      const tip = element("span", "skill-tip", skill);
+      tip.dataset.skill = skill;
+      skills.push(tip);
+    });
+    guide.append(nameRow, labeledRow("屬性", document.createTextNode(background.abilities.map(id => ABILITY_LABELS[id]).join("、"))),
+      labeledRow("專長", document.createTextNode(backgroundFeatText(background))), labeledRow("技能熟練", ...skills),
+      labeledRow("工具熟練", document.createTextNode(backgroundToolText(background))));
+    const equipment = element("div", "background-guide-block background-guide-section user-background-page");
+    const rowA = document.createElement("div");
+    rowA.append(element("strong", "", "(A) "));
+    appendLines(rowA, background.equipmentA || "尚未填寫");
+    const rowB = document.createElement("div");
+    const strongB = document.createElement("strong");
+    const takeB = element("button", "starting-equipment-take", "(B)");
+    takeB.type = "button";
+    takeB.dataset.startingEquipment = "B";
+    strongB.append(takeB, document.createTextNode(" "));
+    rowB.append(strongB, document.createTextNode(`${BACKGROUND_GOLD_B} 金幣`));
+    equipment.append(labeledRow("裝備", document.createTextNode("A、B 二擇一")), rowA, rowB,
+      element("div", "starting-equipment-hint", "＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄"));
+    const nodes = [guide, equipment];
+    if (background.intro) {
+      const description = element("div", "background-guide-description user-background-intro");
+      appendLines(description, background.intro);
+      nodes.push(description);
+    }
+    if (globalScope.SHARE_MODE !== true && (state.backgrounds || []).some(item => item.id === background.id)) {
+      nodes.push(element("p", "user-content-note user-background-edit-hint", BACKGROUND_EDIT_HINT));
+    }
+    container.replaceChildren(...nodes);
+  }
+
+  /** 缺項提醒：角色選的自訂背景，起源專長找不到（背景專長先不給）。前往數值頁的背景選單。 */
+  function getBackgroundIssues() {
+    if (typeof document === "undefined") return [];
+    const background = backgroundById(document.getElementById("background")?.value || "");
+    if (!background || globalScope.getFeatRules?.(background.feat.id)) return [];
+    return [{ message: `自訂背景「${background.name}」的起源專長找不到，背景專長先不給；請在「自訂內容」改選起源專長。` }];
+  }
+
+  // 內容庫裡把這個專長當起源專長的自訂背景（刪除專長、改類別時擋下）。
+  const backgroundsUsingFeat = featId => (state.backgrounds || []).filter(background => background.feat.id === featId);
+  const backgroundInUse = backgroundId => typeof document !== "undefined" && document.getElementById("background")?.value === backgroundId;
+  // 角色目前的背景（找得到的自訂背景）用這個專長當起源專長：總覽的「這個角色：使用中」。
+  const featUsedBySelectedBackground = featId => {
+    if (typeof document === "undefined") return false;
+    const background = backgroundById(document.getElementById("background")?.value || "");
+    return Boolean(background && background.feat.id === featId);
+  };
+
+  // ID：user-bg- 加 8 碼小寫英數（同 createRaceId）。
+  function createBackgroundId(taken = new Set((state.backgrounds || []).map(background => background.id))) {
+    const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      let token = "";
+      if (globalScope.crypto?.getRandomValues) {
+        const bytes = new Uint8Array(8);
+        globalScope.crypto.getRandomValues(bytes);
+        token = Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
+      } else {
+        token = `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`.replace(/[^a-z0-9]/gu, "").slice(-8).padStart(8, "0");
+      }
+      const id = `user-bg-${token}`;
+      if (!taken.has(id)) return id;
+    }
+    throw new Error("無法產生自訂背景 ID");
+  }
+
+  function commitBackground(background, { remove = false } = {}) {
+    const result = writeLibrary(current => {
+      const list = current.backgrounds || [];
+      const exists = list.some(item => item.id === background.id);
+      const backgrounds = remove ? list.filter(item => item.id !== background.id) : exists ? list.map(item => item.id === background.id ? background : item) : [...list, background];
+      if (backgrounds.length > BACKGROUND_LIMITS.backgrounds) {
+        return { fail: { reason: "limit", kind: "backgrounds", limit: BACKGROUND_LIMITS.backgrounds, over: backgrounds.length - BACKGROUND_LIMITS.backgrounds } };
+      }
+      return { next: { ...current, backgrounds } };
+    });
+    if (result.ok) {
+      // 寫進內容庫之後，同 ID 的暫時背景（本機搬家沒寫進去的）就不需要了。
+      if (transientBackgrounds.some(item => item.id === background.id)) setTransientBackgrounds(transientBackgrounds.filter(item => item.id !== background.id));
+      refreshBackgroundSheet();
+      globalScope.saveAllFields?.();
+    }
+    return result;
+  }
+
+  // 背景改了（新增、編輯、刪除、其他分頁）：背景選單、背景頁、專長列、工具列與提醒重算（index.html 的 applyUserBackgroundChange）。
+  function refreshBackgroundSheet() {
+    if (typeof document === "undefined") return;
+    globalScope.applyUserBackgroundChange?.();
+    refreshSheet();
+  }
+
+  async function confirmBackgroundDelete(background, trigger) {
+    const restore = DELETE_RESTORE_TEXT;
+    const message = backgroundInUse(background.id)
+      ? `這個角色正在用「${background.name}」。刪除後背景會改回「待選」，之後也不能再選它。${restore}`
+      : `刪除「${background.name}」？刪除後就不能再選它。${restore}`;
+    const decision = await globalScope.AppDialog.requestDecision({
+      title: "刪除自訂背景", message, trigger,
+      actions: [{ label: "取消", value: false }, { label: "刪除背景", intent: "danger", value: true }]
+    });
+    return decision === true;
+  }
+
+  function backgroundWriteFailureMessage(result) {
+    if (libraryStatus !== "ok") return `無法儲存：${STATUS_TEXT[libraryStatus].toast}`;
+    if (result.reason === "limit") return `無法儲存：自訂背景最多 ${BACKGROUND_LIMITS.backgrounds} 個（其他分頁可能剛新增了背景）。`;
+    return writeFailureMessage(result);
+  }
+
+  // 起源專長的選項：內建在前，自創專長收進最後一組「自創專長」（選單文字照全站的專長標籤）。
+  function originFeatOptions() {
+    return Object.entries(globalScope.getAllFeatRules?.() || {}).filter(([, rules]) => rules.type === "origin")
+      .map(([id, rules]) => ({ value: id, label: globalScope.getFeatText?.(id)?.label || id, user: rules.source === "user" }));
+  }
+
+  // 編輯（backgroundId 省略為新增）；回傳 "saved"、"deleted" 或 false（取消）。入口只在「自訂內容」總覽（21.6）。
+  async function openBackgroundEditor(backgroundId = null, trigger = null) {
+    if (globalScope.SHARE_MODE === true || writesLocked || libraryStatus !== "ok") return false;
+    const existing = backgroundId ? (state.backgrounds || []).find(background => background.id === backgroundId) || null : null;
+    if (backgroundId && !existing) return false;
+    if (!existing && (state.backgrounds || []).length >= BACKGROUND_LIMITS.backgrounds) return false;
+    const draft = existing ? copyState(existing) : { name: "", abilities: [], feat: { id: "" }, skills: ["", ""], tool: { fixed: "" }, equipmentA: "" };
+    const base = existing ? copyState(existing) : null;
+    let dialogControls = null;
+    let deleteButton = null;
+    let externalChange = null;
+    let result = false;
+    const fields = {};
+
+    const content = element("div", "user-content-form user-subclass-form user-background-form");
+    const notice = element("div", "user-library-banner");
+    notice.setAttribute("role", "status");
+    notice.hidden = true;
+    content.appendChild(notice);
+
+    // 名稱、介紹：舊資料的介紹與裝備 (A) 可能超過現在的上限，輸入框放寬到原本的長度（儲存時才要改短）。
+    const nameAllowance = Array.from(draft.name).length - Array.from(nameBase(draft.name)).length;
+    fields.name = textInput("ub-name", draft.name, BACKGROUND_LIMITS.name + nameAllowance);
+    const nameCounter = counter(fields.name, () => BACKGROUND_LIMITS.name + nameAllowance);
+    const nameRow = element("div", "user-content-name-row");
+    nameRow.appendChild(labeled("背景名稱", fields.name, nameCounter.output));
+    const introLimit = Math.max(BACKGROUND_LIMITS.intro, (draft.intro || "").length);
+    fields.intro = textInput("ub-intro", draft.intro || "", introLimit, { multiline: true });
+    const introCounter = counter(fields.intro, () => BACKGROUND_LIMITS.intro);
+    const introField = labeled("背景介紹（選填）", fields.intro, introCounter.output);
+    introField.appendChild(element("p", "user-content-note", "顯示在背景頁最下方，可以換行。"));
+    content.append(nameRow, introField);
+
+    // 屬性：勾 3 項。
+    const abilityBox = element("fieldset", "user-content-box user-content-compact user-background-abilities");
+    abilityBox.appendChild(element("legend", "", "屬性（選 3 項）"));
+    fields.abilities = ABILITIES.map(([id, label]) => compactCheck(`ub-ability-${id}`, id, draft.abilities.includes(id), label));
+    const abilityTicks = element("div", "user-content-ticks");
+    abilityTicks.append(...fields.abilities.map(check => check.label));
+    attachFieldMessage(fields.abilities[0].input);
+    abilityBox.append(abilityTicks, fieldMessages.get(fields.abilities[0].input), element("p", "user-content-note", "角色可以把 +2／+1 或 +1／+1／+1 分配在這三項。"));
+    content.appendChild(abilityBox);
+
+    // 熟練：技能兩格；工具一個下拉（最上面「讓玩家選一種」，下面照工具分類列出各種工具）。
+    const proficiencyBox = element("fieldset", "user-content-box user-content-compact user-background-proficiencies");
+    proficiencyBox.appendChild(element("legend", "", "熟練"));
+    const skillOptions = [["", "請選擇"], ...Object.keys(globalScope.CharacterSkillAbilities || {}).map(skill => [skill, skill])];
+    fields.skills = [0, 1].map(index => {
+      const select = selectInput(`ub-skill-${index + 1}`, skillOptions, draft.skills[index] || "");
+      select.setAttribute("aria-label", `技能熟練 ${index + 1}`);
+      attachFieldMessage(select);
+      return select;
+    });
+    const skillLine = compactLine("技能", ...fields.skills);
+    fields.skills.forEach(select => skillLine.line.appendChild(fieldMessages.get(select)));
+    fields.tool = selectInput("ub-tool", [["", "請選擇"]], "");
+    fields.tool.setAttribute("aria-label", "工具熟練");
+    const chooseGroup = document.createElement("optgroup");
+    chooseGroup.label = "讓玩家選一種";
+    BACKGROUND_TOOL_GROUPS.forEach(id => {
+      const group = toolGroupOf(id);
+      if (group) chooseGroup.appendChild(new Option(`任選一種${group.label}`, `choose:${id}`));
+    });
+    fields.tool.appendChild(chooseGroup);
+    (globalScope.ToolProficiencyCatalog?.groups || []).forEach(group => {
+      const optgroup = document.createElement("optgroup");
+      optgroup.label = group.label;
+      group.options.forEach(tool => optgroup.appendChild(new Option(tool, tool)));
+      fields.tool.appendChild(optgroup);
+    });
+    fields.tool.value = draft.tool.chooseFrom ? `choose:${draft.tool.chooseFrom}` : draft.tool.fixed || "";
+    attachFieldMessage(fields.tool);
+    const toolLine = compactLine("工具", fields.tool);
+    toolLine.line.appendChild(fieldMessages.get(fields.tool));
+    const toolNote = element("p", "user-content-note", "玩家在技能頁的工具列自己挑。");
+    const syncToolNote = () => { toolNote.hidden = !fields.tool.value.startsWith("choose:"); };
+    fields.tool.addEventListener("change", syncToolNote);
+    syncToolNote();
+    proficiencyBox.append(skillLine.line, toolLine.line, toolNote);
+    content.appendChild(proficiencyBox);
+
+    // 起源專長：只列起源專長；魔法學徒多一行預設法術列表。原本的專長找不到時列一個停用的「找不到」並選著（儲存時要改選）。
+    const featBox = element("fieldset", "user-content-box user-content-compact user-background-feat");
+    featBox.appendChild(element("legend", "", "起源專長"));
+    fields.feat = selectInput("ub-feat", [["", "請選擇"]], "");
+    fields.feat.setAttribute("aria-label", "起源專長");
+    globalScope.appendUserGroupedOptions?.(fields.feat, originFeatOptions(), "feat");
+    if (draft.feat.id && !Array.from(fields.feat.options).some(option => option.value === draft.feat.id)) {
+      const missing = new Option(FEAT_ID_PATTERN.test(draft.feat.id) ? "找不到的自創專長" : `找不到的專長「${draft.feat.id}」`, draft.feat.id);
+      missing.disabled = true;
+      fields.feat.appendChild(missing);
+    }
+    fields.feat.value = draft.feat.id || "";
+    attachFieldMessage(fields.feat);
+    const featLine = compactLine("專長", fields.feat);
+    featLine.line.appendChild(fieldMessages.get(fields.feat));
+    fields.spellList = selectInput("ub-spell-list", [["", "不指定（玩家選）"], ...Object.entries(BACKGROUND_SPELL_LISTS)], draft.feat.spellList || "");
+    fields.spellList.setAttribute("aria-label", "預設法術列表");
+    const spellLine = compactLine("預設法術列表", fields.spellList);
+    spellLine.line.classList.add("user-content-line--inline");
+    const spellNote = element("p", "user-content-note", "玩家可以在專長列改選，戲法與法術也在那裡選。");
+    const featNote = element("p", "user-content-note", "專長裡要玩家選的項目（法術、技能…），角色在數值頁的專長列選。");
+    const syncFeatLines = () => {
+      const magic = fields.feat.value === MAGIC_INITIATE_ID();
+      spellLine.line.hidden = !magic;
+      spellNote.hidden = !magic;
+      featNote.hidden = magic;
+    };
+    fields.feat.addEventListener("change", syncFeatLines);
+    syncFeatLines();
+    featBox.append(featLine.line, spellLine.line, spellNote, featNote);
+    content.appendChild(featBox);
+
+    // 起始裝備：(A) 文字；(B) 固定 50 金幣（和 (A) 同樣排法）。
+    const equipmentBox = element("fieldset", "user-content-box user-background-equipment");
+    equipmentBox.appendChild(element("legend", "", "起始裝備（A、B 二擇一）"));
+    const equipmentLimit = Math.max(BACKGROUND_LIMITS.equipmentA, draft.equipmentA.length);
+    fields.equipmentA = textInput("ub-equipment-a", draft.equipmentA, equipmentLimit, { multiline: true });
+    const equipmentCounter = counter(fields.equipmentA, () => BACKGROUND_LIMITS.equipmentA);
+    const goldField = element("div", "user-content-field user-background-gold");
+    const goldHead = element("div", "user-content-field__head");
+    goldHead.appendChild(element("span", "", `(B) ${BACKGROUND_GOLD_B} 金幣`));
+    goldField.appendChild(goldHead);
+    equipmentBox.append(labeled("(A) 裝備與金幣", fields.equipmentA, equipmentCounter.output), goldField,
+      element("p", "user-content-note", "(A) 的物品總價不超過 50 金幣，剩下的寫成金幣；不能有軍用武器和護甲。"),
+      element("p", "user-content-note", "角色選 (A) 時，物品要自己加進物品欄。"));
+    content.appendChild(equipmentBox);
+
+    if (existing) {
+      const removeButton = element("button", "user-content-delete", "刪除這個背景");
+      removeButton.type = "button";
+      removeButton.addEventListener("click", async () => {
+        if (await confirmBackgroundDelete(existing, removeButton)) dialogControls?.close("delete");
+      });
+      content.appendChild(removeButton);
+      deleteButton = removeButton;
+    }
+    const summaryLine = element("p", "user-content-error-summary");
+    summaryLine.setAttribute("role", "alert");
+    content.appendChild(summaryLine);
+
+    const snapshot = () => JSON.stringify(Array.from(content.querySelectorAll("input, select, textarea"),
+      control => [control.id, control.type === "checkbox" ? control.checked : control.value]));
+    const initialSnapshot = snapshot();
+
+    function clearFieldError(input) {
+      input.removeAttribute("aria-invalid");
+      const message = fieldMessages.get(input);
+      if (message?.dataset.kind === "error") {
+        message.hidden = true;
+        message.textContent = "";
+      }
+      counters.get(input)?.classList.remove("user-content-counter--invalid");
+    }
+    function clearErrors() {
+      content.querySelectorAll("[aria-invalid]").forEach(clearFieldError);
+      summaryLine.replaceChildren();
+    }
+    ["input", "change"].forEach(type => content.addEventListener(type, event => {
+      const target = event.target;
+      if (target?.getAttribute?.("aria-invalid") === "true") clearFieldError(target);
+      if (target?.closest?.(".user-background-abilities")) clearFieldError(fields.abilities[0].input);
+    }));
+    function showErrors(errors) {
+      clearErrors();
+      const actions = content.closest(".app-dialog__surface")?.querySelector(".app-dialog__actions");
+      if (actions && summaryLine.nextElementSibling !== actions) actions.before(summaryLine);
+      const fieldErrors = errors.filter(error => error.input);
+      fieldErrors.forEach(({ message, input }) => {
+        input.setAttribute("aria-invalid", "true");
+        setFieldMessage(input, message, "error");
+      });
+      const other = errors.find(error => !error.input);
+      if (other) summaryLine.textContent = other.message;
+      else if (fieldErrors.length) {
+        const link = element("button", "user-content-error-summary__link", `有 ${fieldErrors.length} 個欄位要修正`);
+        link.type = "button";
+        link.addEventListener("click", () => {
+          fieldErrors[0].input.scrollIntoView?.({ block: "center" });
+          fieldErrors[0].input.focus();
+        });
+        summaryLine.appendChild(link);
+      }
+      fieldErrors[0]?.input.focus();
+      return false;
+    }
+    const fail = message => showErrors([{ message }]);
+
+    function readDraft() {
+      const errors = [];
+      const flag = (message, input) => {
+        if (!errors.some(error => error.input === input)) errors.push({ message, input });
+      };
+      const stripControls = text => text.replace(TEXT_CONTROL_CHARS_GLOBAL, "");
+      const name = stripControls(fields.name.value).trim();
+      if (!name) flag("請填背景名稱。", fields.name);
+      else if (!cleanBackgroundName(name)) flag(`名稱請填 1～${BACKGROUND_LIMITS.name} 字。`, fields.name);
+      else if (builtinBackgroundNameList().includes(name)) flag("和內建背景同名，請換一個名稱。", fields.name);
+      else if ((state.backgrounds || []).some(item => item.id !== existing?.id && item.name === name)) flag("已有同名的自訂背景。", fields.name);
+      const intro = stripControls(fields.intro.value.replace(/\r\n?/gu, "\n")).trim();
+      if (intro.length > BACKGROUND_LIMITS.intro) flag(`介紹最多 ${BACKGROUND_LIMITS.intro} 字。`, fields.intro);
+      const abilities = fields.abilities.filter(check => check.input.checked).map(check => check.input.value);
+      if (abilities.length !== 3) flag(`屬性請剛好勾 3 項（目前 ${abilities.length} 項）。`, fields.abilities[0].input);
+      const skills = fields.skills.map(select => select.value);
+      fields.skills.forEach((select, index) => {
+        if (!select.value) flag("請選擇技能。", select);
+        else if (index === 1 && skills[0] === skills[1]) flag("兩項技能不能相同。", select);
+      });
+      const toolValue = fields.tool.value;
+      if (!toolValue) flag("請選擇工具。", fields.tool);
+      const featId = fields.feat.value;
+      if (!featId) flag("請選擇起源專長。", fields.feat);
+      else if (globalScope.getFeatRules?.(featId)?.type !== "origin") flag("原本的起源專長找不到了，請改選一個。", fields.feat);
+      const equipmentA = stripControls(fields.equipmentA.value.replace(/\r\n?/gu, "\n")).trim();
+      if (!equipmentA) flag("請填裝備 (A) 的內容。", fields.equipmentA);
+      else if (equipmentA.length > BACKGROUND_LIMITS.equipmentA) flag(`裝備 (A) 最多 ${BACKGROUND_LIMITS.equipmentA} 字。`, fields.equipmentA);
+      if (errors.length) return showErrors(errors);
+      const spellList = featId === MAGIC_INITIATE_ID() ? fields.spellList.value : "";
+      const feat = { ...extrasOf(existing?.feat, ["id", "spellList"]), id: featId, ...(spellList ? { spellList } : {}) };
+      const tool = toolValue.startsWith("choose:") ? { chooseFrom: toolValue.slice("choose:".length) } : { fixed: toolValue };
+      const background = normalizeBackground({ ...extrasOf(existing, BACKGROUND_KEYS), id: existing?.id || createBackgroundId(), name, ...(intro ? { intro } : {}),
+        abilities: ABILITIES.map(([id]) => id).filter(id => abilities.includes(id)), feat, skills, tool, equipmentA });
+      return background || fail("背景資料不正確，請檢查各欄位。");
+    }
+
+    const compareWithBase = (backgrounds = state.backgrounds || []) => {
+      if (!base) return null;
+      const stored = backgrounds.find(item => item.id === base.id);
+      return !stored ? "deleted" : stableJson(stored) !== stableJson(base) ? "changed" : null;
+    };
+    function syncNotice() {
+      const unreadable = libraryStatus !== "ok";
+      notice.replaceChildren();
+      notice.classList.toggle("user-library-banner--info", !unreadable);
+      if (unreadable) {
+        dismissStatusToast();
+        notice.append(element("strong", "", `⚠ ${STATUS_TEXT[libraryStatus].title}`), element("span", "", "所以不能儲存。打好的文字還在：需要的話先複製下來，再重新整理頁面。"));
+      } else if (externalChange) {
+        const deleted = externalChange === "deleted";
+        notice.append(element("strong", "", `ⓘ ${deleted ? "這個背景剛在其他分頁刪除了" : "這個背景剛在其他分頁儲存過"}`),
+          element("span", "", `你可以繼續編輯；按「儲存背景」時會再問你要放棄這裡的修改，還是${deleted ? "把它存回去" : "覆蓋另一個分頁存的內容"}。`));
+      }
+      notice.hidden = !unreadable && !externalChange;
+      dialogControls?.setConfirmDisabled?.(unreadable);
+      if (deleteButton) deleteButton.disabled = unreadable;
+    }
+    function askConflict(kind) {
+      const deleted = kind === "deleted";
+      return globalScope.AppDialog.requestDecision({
+        title: deleted ? "這筆內容已在其他分頁刪除" : "這筆內容已在其他分頁改變",
+        message: deleted
+          ? `你在編輯「${base.name}」的時候，另一個分頁刪除了它。\n\n放棄我的修改：關掉這個視窗，不留下這個背景。\n存回去：用這裡的內容把它存回去。\n\n按 ✕ 回到編輯。`
+          : `你在編輯「${base.name}」的時候，另一個分頁儲存了它。\n\n放棄我的修改：關掉這個視窗，改用另一個分頁存的內容。\n覆蓋：用這裡的內容取代另一個分頁存的內容。\n\n按 ✕ 回到編輯。`,
+        actions: [{ label: "放棄我的修改", value: "discard" }, deleted ? { label: "存回去", intent: "primary", value: "keep" } : { label: "覆蓋", intent: "danger", value: "keep" }]
+      });
+    }
+    const editorHandle = {
+      onStatus: syncNotice,
+      onExternalChange() {
+        externalChange = compareWithBase();
+        syncNotice();
+      }
+    };
+    activeEditor = editorHandle;
+    let saved = null;
+    let outcome;
+    try {
+      outcome = await globalScope.AppDialog.showContent({
+        title: existing ? "編輯自訂背景" : "新增自訂背景",
+        variant: "user-background-editor", trigger, allowNested: true,
+        renderContent(body, dialog) {
+          dialogControls = dialog;
+          body.appendChild(content);
+          syncNotice();
+        },
+        initialFocus: "content", dismissOnBackdrop: false,
+        cancelLabel: "取消", confirmLabel: "儲存背景",
+        async confirmClose() {
+          if (snapshot() === initialSnapshot) return true;
+          const decision = await globalScope.AppDialog.requestDecision({
+            title: "放棄這次的修改？", message: "還沒儲存的修改會消失。",
+            actions: [{ label: "繼續編輯", value: false }, { label: "放棄修改", intent: "danger", value: true }]
+          });
+          return decision === true;
+        },
+        async resolveConfirm() {
+          const refuse = reason => {
+            globalScope.setTimeout(syncNotice, 0);
+            return fail(backgroundWriteFailureMessage({ reason }));
+          };
+          if (libraryStatus !== "ok") return refuse(libraryStatus);
+          const background = readDraft();
+          if (!background) return false;
+          if (base) {
+            const stored = readStoredLibrary();
+            if (stored.status !== "ok") {
+              setStatus(stored.status);
+              return refuse(stored.status);
+            }
+            const conflict = compareWithBase(stored.library.backgrounds);
+            if (conflict) {
+              const decision = await askConflict(conflict);
+              if (decision === "discard") {
+                if (load() === "ok") refreshBackgroundSheet();
+                return "discarded";
+              }
+              if (decision !== "keep") return false;
+            }
+          }
+          const written = commitBackground(background);
+          if (!written.ok) return libraryStatus !== "ok" ? refuse(libraryStatus) : fail(backgroundWriteFailureMessage(written));
+          saved = background;
+          return true;
+        }
+      });
+    } finally {
+      if (activeEditor === editorHandle) activeEditor = null;
+    }
+    if (outcome === true) {
+      result = "saved";
+      // 目前角色用的背景原地改了：比照玩家重選一次（技能自動勾選照新的技能換，背景選擇記憶不動）。
+      const select = typeof document === "undefined" ? null : document.getElementById("background");
+      if (saved && select?.value === saved.id) {
+        const change = new Event("change", { bubbles: true });
+        change.dndCharacterSelectionCommitted = true;
+        select.dispatchEvent(change);
+      }
+    } else if (outcome === "delete" && existing) {
+      // 刪除時目前角色的背景改回「待選」（21.35 #17）；背景帶來的專長列跟著拿掉。
+      const removed = commitBackground(existing, { remove: true });
+      if (removed.ok) {
+        const select = document.getElementById("background");
+        if (select?.value === existing.id) {
+          select.value = "";
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          globalScope.saveAllFields?.();
+        }
+        globalScope.AppDialog.notify(`已刪除自訂背景「${existing.name}」。`, { tone: "success" });
+        result = "deleted";
+      } else {
+        globalScope.AppDialog.notify(backgroundWriteFailureMessage(removed), { tone: "warning" });
+      }
+    }
+    return result;
+  }
   // ── 自訂職業選項（classOptions，規劃第 19 節 4d、21.20）：魔能祈喚、超魔法，掛在內建清單最後 ──
   // 角色勾的存在 __userClassOptions（classOptionPicks）：{ invocations: [作品 ID…], metamagic: [作品 ID…] }（照勾選先後）；
   // 職業頁的勾選框只是鏡像（data-state-transient）。和內建一起算數量上限：內建排在前面，超過時先標示的是自訂的（保留值、不生效）。
@@ -13766,12 +14464,21 @@
   const EDITABLE_KINDS = IMPLEMENTED_KINDS;
   // 各類的上限與「＋新增」按鈕文字。
   const KIND_LIMITS = Object.freeze({ feats: LIMITS.feats, subclasses: SUBCLASS_LIMITS.subclasses, races: RACE_LIMITS.races, spells: SPELL_LIMITS.spells, items: ITEM_LIMITS.items,
-    classOptions: CLASS_OPTION_LIMITS.options, creatures: CREATURE_LIMITS.creatures });
-  const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", subclasses: "＋新增自訂子職", races: "＋新增自訂種族", spells: "＋新增自創法術", items: "＋新增自訂物品", creatures: "＋新增自訂生物" });
+    backgrounds: BACKGROUND_LIMITS.backgrounds, classOptions: CLASS_OPTION_LIMITS.options, creatures: CREATURE_LIMITS.creatures });
+  const KIND_ADD_LABELS = Object.freeze({ feats: "＋新增自訂專長", subclasses: "＋新增自訂子職", races: "＋新增自訂種族", spells: "＋新增自創法術", items: "＋新增自訂物品",
+    backgrounds: "＋新增自訂背景", creatures: "＋新增自訂生物" });
   const KIND_EMPTY_TEXT = Object.freeze({ feats: "還沒有自訂專長。", subclasses: "還沒有自訂子職。", races: "還沒有自訂種族。", spells: "還沒有自創法術。", items: "還沒有自訂物品。",
-    classOptions: "還沒有自訂魔能祈喚或超魔法。", creatures: "還沒有自訂生物。" });
-  const KIND_LIMIT_NOUNS = Object.freeze({ feats: "自訂專長", subclasses: "自訂子職", races: "自訂種族", spells: "自創法術", items: "自訂物品", classOptions: "自訂職業選項", creatures: "自訂生物" });
-  const KIND_NEW_CHOICES = Object.freeze({ feats: "new", subclasses: "newSubclass", races: "newRace", spells: "newSpell", items: "newItem", creatures: "newCreature" });
+    backgrounds: "還沒有自訂背景。", classOptions: "還沒有自訂魔能祈喚或超魔法。", creatures: "還沒有自訂生物。" });
+  const KIND_LIMIT_NOUNS = Object.freeze({ feats: "自訂專長", subclasses: "自訂子職", races: "自訂種族", spells: "自創法術", items: "自訂物品", backgrounds: "自訂背景",
+    classOptions: "自訂職業選項", creatures: "自訂生物" });
+  const KIND_NEW_CHOICES = Object.freeze({ feats: "new", subclasses: "newSubclass", races: "newRace", spells: "newSpell", items: "newItem", backgrounds: "newBackground",
+    creatures: "newCreature" });
+  // 總覽的組順序：背景排在種族後面（內容庫與匯出的順序照 KINDS）。
+  const overviewKinds = kinds => {
+    const list = kinds.filter(kind => kind !== "backgrounds");
+    list.splice(list.indexOf("races") + 1, 0, "backgrounds");
+    return list;
+  };
   const KIND_COUNT_UNITS = Object.freeze({ creatures: "隻", items: "件" });
   // 職業選項一組有兩個「＋新增」（魔能祈喚、超魔法）。
   const CLASS_OPTION_ADD_BUTTONS = Object.freeze([["invocation", "＋新增魔能祈喚"], ["metamagic", "＋新增超魔法"]]);
@@ -13784,7 +14491,7 @@
   const MERGE_ACTION_INDEX = 0;
   // index.html 的隱藏檔案欄位（選了檔案後由 index.html 讀檔、預檢，再呼叫 showMergeOutcome）。
   const MERGE_FILE_INPUT_ID = "user-library-merge-file";
-  const featInUse = featId => selectionLocations(featId).length > 0 || usedByCustomBackground(featId);
+  const featInUse = featId => selectionLocations(featId).length > 0 || featUsedBySelectedBackground(featId);
 
   function pickMergeFile() {
     if (libraryStatus !== "ok" || writesLocked || typeof document === "undefined") return;
@@ -13863,6 +14570,25 @@
       edit.setAttribute("aria-label", `編輯${item.name}`);
       edit.addEventListener("click", () => close({ editItem: item.id }));
       row.appendChild(edit);
+      return row;
+    }
+    if (kind === "backgrounds") {
+      // 自訂背景（第 8 步）：「名稱｜敏・感・魅｜這個角色：使用中｜編輯」，第二行是介紹的第一行。
+      row.dataset.backgroundId = item.id;
+      title.appendChild(element("span", "user-library-item__type", item.abilities.map(id => Array.from(ABILITY_LABELS[id] || "")[0] || "").join("・")));
+      row.appendChild(element("span", "user-library-item__usage", backgroundInUse(item.id) ? "這個角色：使用中" : ""));
+      const edit = element("button", "user-library-item__edit", "編輯");
+      edit.type = "button";
+      edit.disabled = unreadable;
+      edit.setAttribute("aria-label", `編輯${item.name}`);
+      edit.addEventListener("click", () => close({ editBackground: item.id }));
+      row.appendChild(edit);
+      const introLine = typeof item.intro === "string" ? item.intro.split("\n").map(line => line.trim()).find(Boolean) : "";
+      if (introLine) {
+        const intro = element("span", "user-library-item__intro", introLine);
+        intro.title = introLine;
+        row.appendChild(intro);
+      }
       return row;
     }
     if (kind === "races") {
@@ -13952,10 +14678,11 @@
         const collapsed = new Set();
         function render() {
           const unreadable = libraryStatus !== "ok";
-          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-spell-id], [data-item-id], [data-class-option-id], [data-creature-id]");
+          const focusedRow = document.activeElement?.closest?.("[data-feat-id], [data-subclass-id], [data-race-id], [data-background-id], [data-spell-id], [data-item-id], [data-class-option-id], [data-creature-id]");
           const focusedSelector = focusedRow?.dataset.featId ? `[data-feat-id="${CSS.escape(focusedRow.dataset.featId)}"]`
             : focusedRow?.dataset.subclassId ? `[data-subclass-id="${CSS.escape(focusedRow.dataset.subclassId)}"]`
             : focusedRow?.dataset.raceId ? `[data-race-id="${CSS.escape(focusedRow.dataset.raceId)}"]`
+            : focusedRow?.dataset.backgroundId ? `[data-background-id="${CSS.escape(focusedRow.dataset.backgroundId)}"]`
               : focusedRow?.dataset.spellId ? `[data-spell-id="${CSS.escape(focusedRow.dataset.spellId)}"]`
                 : focusedRow?.dataset.itemId ? `[data-item-id="${CSS.escape(focusedRow.dataset.itemId)}"]`
                 : focusedRow?.dataset.classOptionId ? `[data-class-option-id="${CSS.escape(focusedRow.dataset.classOptionId)}"]`
@@ -13975,7 +14702,7 @@
                 : "請重新整理頁面；若仍出現，可在清除紀錄時勾選「同時刪除自訂內容」。在那之前不能新增、修改、刪除或從 JSON 檔加入自訂內容。"));
           }
           groups.replaceChildren();
-          libraryKinds(state).forEach(kind => {
+          overviewKinds(libraryKinds(state)).forEach(kind => {
             const items = state[kind] || [];
             const editable = EDITABLE_KINDS.includes(kind);
             if (!editable && !items.length) return;
@@ -14052,6 +14779,8 @@
         else if (choice?.editSubclass) await openSubclassEditor(choice.editSubclass, trigger);
         else if (choice === "newRace") await openRaceEditor(null, trigger);
         else if (choice?.editRace) await openRaceEditor(choice.editRace, trigger);
+        else if (choice === "newBackground") await openBackgroundEditor(null, trigger);
+        else if (choice?.editBackground) await openBackgroundEditor(choice.editBackground, trigger);
         else if (choice === "newSpell") await globalScope.TabletopCustomSpells?.openEditor(null, trigger);
         else if (choice?.editSpell) await globalScope.TabletopCustomSpells?.openEditor(choice.editSpell, trigger);
         else if (choice?.newClassOption) await openClassOptionEditor(null, choice.newClassOption, trigger);
@@ -14238,6 +14967,17 @@
     getRaceSelectOptions,
     openRaceEditor,
     MISSING_RACE_TEXT,
+    // 自訂背景（第 8 步）：選單、背景頁、提醒、編輯視窗；舊資料轉換（index.html）用的檢查與本機搬家失敗時的暫時背景。
+    BACKGROUND_LIMITS,
+    isUserBackgroundId,
+    normalizeBackground,
+    getBackgrounds: () => copyState(state.backgrounds || []),
+    getBackgroundSelectOptions,
+    renderBackgroundFeature,
+    getBackgroundIssues,
+    openBackgroundEditor,
+    setTransientBackgrounds,
+    MISSING_BACKGROUND_TEXT,
     renderUserFeatureTabletopText,
     getSubclassFeatureLabel,
     getRestOptionGroups,

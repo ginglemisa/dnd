@@ -116,14 +116,14 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261129-size-only">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-share-item">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261201-item-charges">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
@@ -146,10 +146,9 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261201-fixed-bonuses-7c-review" defer></script>
+  <script src="character-rules.js?v=20261201-user-background" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261201-item-charges" defer></script>
+  <script src="user-content.js?v=20261201-user-background" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261130-fixed-bonuses-7c" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -159,7 +158,7 @@
   <script src="tabletop-spells.js?v=20261129-cast-ability" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261129-formless-intro" defer></script>
+  <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261129-granted-spells" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
@@ -738,10 +737,8 @@
           <option value="seeker">孤芳(擴充)</option>
           <option value="salvager">拾荒客(擴充)</option>
           <option value="storyteller">說書人(擴充)</option>
-          <optgroup label="自創背景"><option value="custom">自訂</option></optgroup>
         </select>
       </div>
-      <button type="button" id="custom-background-edit" class="custom-background-edit" aria-haspopup="dialog" hidden>修改背景</button>
       <div class="basic-pair-field basic-pair-field--race">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="race" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看種族能力">種族<span class="field-details-arrow" aria-hidden="true">›</span></button>
         <button type="button" id="character-choice-warning-toggle" class="character-choice-warning-toggle" aria-controls="class-feature-choice-reminder" aria-expanded="true" hidden>隱藏警告</button>
@@ -1605,9 +1602,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261130-fixed-bonuses-7b"></script>
-  <script src="spell-sources.js?v=20261129-granted-spells"></script>
-  <script src="class-features-ui.js?v=20261130-user-gear"></script>
+  <script src="feat-ui.js?v=20261201-user-background"></script>
+  <script src="spell-sources.js?v=20261201-user-background"></script>
+  <script src="class-features-ui.js?v=20261201-user-background"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1896,6 +1893,55 @@ function applyUserRaceChange() {
 }
 window.applyUserRaceChange = applyUserRaceChange;
 
+// 背景選單最後一組「自創背景」（自訂內容庫的背景，user-content.js 掛上後呼叫，規劃 21.35）：值是作品 ID（user-bg-…），文字只寫名稱（分享頁加「(自創)」）。
+// 角色選的自訂背景找不到時保留原值，多一個停用的「找不到的自訂背景」並選著；規則當成沒有背景（getBackgroundRules 是 null），改選別的背景時拿掉。
+// 固定選項（內建背景）照舊寫在 HTML，建置的背景選單檢查只讀它們。
+const MISSING_USER_BACKGROUND_LABEL = "找不到的自訂背景";
+function syncUserBackgroundOptions() {
+  const select = document.getElementById("background");
+  if (!select) return;
+  const value = select.value;
+  select.querySelectorAll('optgroup[data-user-content-group="background"], option[data-missing-background]').forEach(node => node.remove());
+  appendUserGroupedOptions(select, window.UserContent?.getBackgroundSelectOptions?.() || [], "background");
+  if (window.UserContent?.isUserBackgroundId?.(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserBackgroundOption(select, value);
+  select.value = value;
+  if (typeof renderCharacterFeaturePicker === "function") {
+    renderCharacterFeaturePicker();
+    syncCharacterFeaturePicker();
+  }
+}
+window.syncUserBackgroundOptions = syncUserBackgroundOptions;
+
+function addMissingUserBackgroundOption(select, value) {
+  const option = new Option(MISSING_USER_BACKGROUND_LABEL, value);
+  option.disabled = true;
+  option.dataset.missingBackground = "true";
+  select.add(option);
+  return option;
+}
+
+// 讀檔時背景是找不到的自訂背景：保留原值（停用的選項選著），回傳 true；之後由呼叫端提示一次。
+let userBackgroundMissingOnRestore = false;
+function keepMissingUserBackgroundOption(select, value) {
+  if (select?.id !== "background" || !window.UserContent?.isUserBackgroundId?.(value)
+    || Array.from(select.options).some(option => option.value === value && !option.dataset.missingBackground)) return false;
+  if (!select.querySelector(`option[data-missing-background][value="${CSS.escape(value)}"]`)) addMissingUserBackgroundOption(select, value);
+  select.value = value;
+  userBackgroundMissingOnRestore = true;
+  return true;
+}
+
+// 自訂背景改了（新增、編輯、刪除、其他分頁）：選單、背景頁、專長列、工具列、法術與提醒重算（同換背景，不觸發 change、不動背景選擇記憶）。
+function applyUserBackgroundChange() {
+  syncUserBackgroundOptions();
+  updateBackgroundFeature();
+  updateSpellsByClassLevel();
+  updateBackgroundToolRow();
+  updateClassFeatureChoiceReminder();
+  window.TabletopMode?.refresh?.();
+}
+window.applyUserBackgroundChange = applyUserBackgroundChange;
+
 function bindCoreCharacterEvents() {
   bindEventById("class", "change", updateAutomaticInitiative);
   bindEventById("race", "change", () => {
@@ -1905,8 +1951,11 @@ function bindCoreCharacterEvents() {
     syncCharacterSizeFromRace(); updateRaceFeature(); syncDerivedFeatRows(); updateRaceOptionVisibility(); updateSpeedDisplay(); syncOriginAndSubclassDerivedSpellRows(); updateSpellsByClassLevel(); updateBaseLanguageOptions();
   });
   bindEventById("character-size-select", "change", event => setCharacterSize(event.target.value));
-  bindEventById("background", "change", event => { beginBackgroundChoiceTransition(event); window.CustomBackground?.handleSelection(autosaveSuspended); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition(); });
-  bindEventById("custom-background-edit", "click", event => { void window.CustomBackground?.open(event.currentTarget); });
+  bindEventById("background", "change", event => {
+    // 改選別的背景時拿掉「找不到的自訂背景」。
+    if (document.querySelector('#background option[data-missing-background]') && !document.getElementById("background").selectedOptions[0]?.dataset.missingBackground) syncUserBackgroundOptions();
+    beginBackgroundChoiceTransition(event); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition();
+  });
   bindEventById("manual-feat-management", "change", updateFeatManagementMode);
   bindEventById("feat-add-empty", "click", () => {
     if (!isManualFeatManagementEnabled()) return;
@@ -2934,8 +2983,9 @@ function updateBackgroundFeature() {
 
   const el = document.getElementById("backgroundFeatures");
 
-  if (value === "custom") {
-    window.CustomBackground?.render(el);
+  // 自創背景（與找不到的）：玩家寫的文字由 user-content.js 用 DOM 組（不走下面的 innerHTML）。
+  if (window.UserContent?.isUserBackgroundId?.(value)) {
+    window.UserContent.renderBackgroundFeature(el, value);
     syncDerivedFeatRows();
     return;
   }
@@ -3071,8 +3121,8 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     wis: "感知",
     cha: "魅力"
   };
-  // 購點只用內建背景（選單不含自訂背景）；可加值的屬性取自背景內容檔。
-  const getPointBuyBackgroundAbilities = (background) => background === "custom" ? [] : getBackgroundRules(background)?.abilities || [];
+  // 購點的背景（內建與自創背景）；可加值的屬性取自背景規則（getBackgroundRules）。
+  const getPointBuyBackgroundAbilities = (background) => getBackgroundRules(background)?.abilities || [];
   const pointCostTable = {
     8: 0,
     9: 1,
@@ -3158,7 +3208,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 
   function syncPointBuyBackgroundSelect() {
     if (!backgroundSelect || !pointBuyBackgroundSelect) return;
-    const supportedOptions = (select) => Array.from(select.options).filter(option => option.value !== "custom");
+    const supportedOptions = (select) => Array.from(select.options).filter(option => !option.dataset.missingBackground);
     const optionSignature = (select) => supportedOptions(select)
       .map((option) => `${option.value}:${option.textContent}`)
       .join("|");
@@ -4307,7 +4357,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261130-fixed-bonuses"></script>
+<script src="pdf-launcher.js?v=20261201-user-background"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -7493,8 +7543,6 @@ function collectStateObject(options = {}) {
   data[CHARACTER_SIZE_STATE_KEY] = characterSize;
   // 標記存在代表這份資料已經過自動計算判斷；判斷前（例如匯入途中先存檔）不寫，留給下次載入判斷。
   if (derivedChecksStateKnown) data[DERIVED_CHECKS_STATE_KEY] = true;
-  const customBackground = window.CustomBackground?.getState();
-  if (customBackground) data.__customBackground = customBackground;
   // 自訂內容的作品存在裝置上的內容庫（user-content.js），角色只記選了哪個：autosave 不寫 __userContent，
   // JSON 匯出（collectJsonExportText）帶整個內容庫、分享（collectShareState）只帶用到的。
   // 自訂內容自動勾上的豁免（syncUserGrantedSaves）；沒有時不寫。
@@ -7790,10 +7838,6 @@ function applyStateObjectNow(data) {
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);
     }
-    if (Object.hasOwn(data, "background") || Object.hasOwn(data, "__customBackground")) {
-      window.CustomBackground?.restore(data.__customBackground);
-    }
-    if (data.background === "custom" && !window.CustomBackground?.getState()) data = { ...data, background: "" };
     const hasManagementState = Object.hasOwn(data, "manual-feat-management");
     const restoringManagement = hasManagementState || legacyFeatManagement;
     const requestedManualMode = hasManagementState ? data["manual-feat-management"] === true : legacyFeatManagement;
@@ -7833,7 +7877,7 @@ function applyStateObjectNow(data) {
       } else {
         if (el.tagName === "SELECT" && el.closest("#feats-area")) restoreFeatSelectValue(el, data[id]);
         // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項；找不到的自訂種族同樣保留。
-        else if (!keepMissingCustomSpellOption(el, data[id]) && !keepMissingUserRaceOption(el, data[id])) el.value = data[id];
+        else if (!keepMissingCustomSpellOption(el, data[id]) && !keepMissingUserRaceOption(el, data[id]) && !keepMissingUserBackgroundOption(el, data[id])) el.value = data[id];
       }
       el.dispatchEvent(new Event('change'));
     }
@@ -7947,6 +7991,10 @@ function applyStateObjectNow(data) {
     userRaceMissingOnRestore = false;
     window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這個角色選的自訂種族不在這台裝置的自訂內容庫。", { tone: "warning" });
   }
+  if (userBackgroundMissingOnRestore) {
+    userBackgroundMissingOnRestore = false;
+    window.AppDialog?.notify(window.UserContent?.MISSING_BACKGROUND_TEXT || "這個角色選的自訂背景不在這台裝置的自訂內容庫。", { tone: "warning" });
+  }
   if (subclassReplaced === "missing") {
     window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自訂子職不在這台裝置的自訂內容庫。", { tone: "warning" });
   } else if (subclassReplaced) {
@@ -7983,8 +8031,6 @@ function lockShareModeIdentitySelects() {
     select.dataset.shareLocked = "true";
     select.title = "分享模式：職業、子職、等級、種族、背景不可更改";
   });
-  const customBackgroundEdit = document.getElementById("custom-background-edit");
-  if (customBackgroundEdit) customBackgroundEdit.textContent = "查看背景";
 }
 
 function getShortShareUnavailableReason(hash) {

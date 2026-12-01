@@ -201,28 +201,6 @@
   align-content: start;
 }
 
-.basic-pair-card--custom-background {
-  grid-template-columns: minmax(0, 1fr) auto max(7.5rem, 35%);
-}
-
-.custom-background-edit {
-  align-self: end;
-  min-height: 2.9rem;
-  margin: 0;
-  padding-inline: 0.65rem;
-  white-space: nowrap;
-}
-
-@media (min-width: 360px) and (max-width: 539.98px) {
-  .basic-pair-card--custom-background {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .basic-pair-card--custom-background .basic-pair-field--race {
-    grid-column: 1 / -1;
-  }
-}
-
 .basic-pair-card--equal .race-options {
   grid-column: 1 / -1;
   padding-top: 0.75rem;

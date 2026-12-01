@@ -1128,8 +1128,9 @@ function updateFeatControlStates() {
     }
     row.classList.toggle("feat-entry--derived", !enabled);
     const magicClass = getMagicInitiateSelect(row, "class");
+    // 內建背景的魔法學徒法術列表固定；自創背景的「預設法術列表」玩家可以改（規劃 21.35）。
     if (magicClass) magicClass.disabled = !enabled && row.dataset.featSource === "background"
-      && Boolean(getDerivedBackgroundFeatSpec()?.spellList);
+      && Boolean(getDerivedBackgroundFeatSpec()?.spellList) && getBackgroundSource(document.getElementById("background")?.value || "") !== "user";
     const controls = row.querySelector(".feat-row-controls");
     if (controls) controls.hidden = !enabled;
     const delBtn = row.querySelector(".feat-icon-btn[data-feat-action='delete']");

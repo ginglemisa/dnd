@@ -1282,20 +1282,16 @@ function syncCharacterFeatureTitles() {
     const field = title.dataset.featureTitle;
     const option = document.getElementById(field)?.selectedOptions[0];
     const value = option?.value || "";
-    // Custom backgrounds have no English name, so their user-given name leads with a fixed subtitle.
-    const custom = field === "background" && value === "custom";
-    // 自創種族（與找不到的自訂種族）沒有英文名：標題旁不寫任何字（21.24；分享頁的「(自創)」已在名稱後）。
-    const userRace = field === "race" && (option?.parentElement?.tagName === "OPTGROUP" || option?.dataset.missingRace === "true");
-    const name = !value ? ""
-      : custom ? window.CustomBackground?.getState()?.名稱 || ""
-      : field === "background" ? getCharacterFeaturePickerLabel(field, option) : option.text;
+    // 自創種族、自創背景（與找不到的作品）沒有英文名：標題旁不寫任何字（21.24；分享頁的「(自創)」已在名稱後）。
+    const userWork = (field === "race" || field === "background")
+      && (option?.parentElement?.tagName === "OPTGROUP" || option?.dataset.missingRace === "true" || option?.dataset.missingBackground === "true");
+    // 背景標題照選單文字，擴充背景保留「(擴充)」（快選列另外拿掉標籤）。
+    const name = !value ? "" : option.text;
     title.hidden = !name;
     const titleKey = name && `${value}\n${name}`;
     if (title.dataset.titleValue === titleKey) return;
     title.dataset.titleValue = titleKey;
-    const subtitle = custom
-      ? `<span class="character-feature-title__en">自訂背景</span>`
-      : userRace ? ""
+    const subtitle = userWork ? ""
       : `<span class="character-feature-title__en" lang="en">${escapeHtml(value.charAt(0).toUpperCase() + value.slice(1))}</span>`;
     title.innerHTML = name
       ? `${field === "class" ? buildCharacterFeatureIcon(value, "character-feature-title__icon") : ""}<span class="character-feature-title__name">${escapeHtml(name)}</span>${subtitle}`
@@ -1315,22 +1311,45 @@ function renderCharacterFeaturePicker() {
       const icon = field === "class" ? buildCharacterFeatureIcon(option.value, "character-features-picker__icon") : "";
       return `<button type="button" class="character-features-picker__option" data-picker-value="${value}" aria-pressed="false" aria-label="${escapeHtml(option.text)}" tabindex="-1">${icon}<span class="character-features-picker__label">${escapeHtml(getCharacterFeaturePickerLabel(field, option))}</span></button>`;
     };
-    // 自創種族（選單最後一組）放第二列，空間夠時寫全名、不夠時只寫第一個字（syncCharacterFeaturePickerUserLabels）；找不到的自訂種族不列。
+    // 自創種族、自創背景（選單最後一組）放第二列，空間夠時寫全名、不夠時只寫第一個字（syncCharacterFeaturePickerUserLabels）；找不到的作品不列。
     const options = Array.from(select.options).filter(option => option.value && !option.disabled);
-    // 只有種族分兩列；背景的「自創背景」（自訂背景）照舊接在同一列最後。
-    const isUserRow = option => field === "race" && option.parentElement?.tagName === "OPTGROUP";
-    const builtIn = options.filter(option => !isUserRow(option)).map(button).join("");
-    const user = options.filter(isUserRow).map(option => button(option).replace(
+    const isUserRow = option => (field === "race" || field === "background") && option.parentElement?.tagName === "OPTGROUP";
+    // 全名＋第一個字兩種寫法（量寬度後只顯示一種）；滑鼠提示與無障礙名稱一律是全名。
+    const fullAndShort = (option, text) => button(option).replace(
       /<span class="character-features-picker__label">[^<]*<\/span>/u,
-      `<span class="character-features-picker__label character-features-picker__label--full">${escapeHtml(option.text)}</span><span class="character-features-picker__label character-features-picker__label--short" aria-hidden="true">${escapeHtml(Array.from(option.text)[0] || "")}</span>`)).join("");
+      `<span class="character-features-picker__label character-features-picker__label--full">${escapeHtml(text)}</span><span class="character-features-picker__label character-features-picker__label--short" aria-hidden="true">${escapeHtml(Array.from(text)[0] || "")}</span>`)
+      .replace("<button ", `<button title="${escapeHtml(text)}" `);
+    // 背景第一列的內建背景（含擴充）也兩種寫法都放（syncCharacterFeaturePickerBuiltInLabels 分三段：全名 → 縮小字 → 第一個字）。
+    const builtIn = options.filter(option => !isUserRow(option))
+      .map(option => field === "background" ? fullAndShort(option, getCharacterFeaturePickerLabel(field, option)) : button(option)).join("");
+    const user = options.filter(isUserRow).map(option => fullAndShort(option, option.text)).join("");
     group.innerHTML = user ? `${builtIn}<div class="character-features-picker__user-row">${user}</div>` : builtIn;
     syncCharacterFeaturePickerUserLabels(group);
   });
 }
 
+// 背景快選第一列（內建 8 個）：照撐開後的實際寬度分三段——每一格都放得下全名就寫全名；放不下時這一列的字縮到 0.8rem；
+// 還是放不下時全部只寫第一個字（侍、罪、賢…）。種族的第一列一直是單字，不用量。
+function syncCharacterFeaturePickerBuiltInLabels(group) {
+  if (group?.dataset.featurePicker !== "background") return;
+  const buttons = Array.from(group.children).filter(node => node.matches?.(".character-features-picker__option"));
+  group.dataset.labelFit = "full";
+  if (!group.offsetParent || !buttons.length) return;
+  const overflows = () => buttons.some(button => {
+    const label = button.querySelector(".character-features-picker__label--full");
+    if (!label) return false;
+    const style = getComputedStyle(button);
+    return label.scrollWidth > button.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 0.5;
+  });
+  if (!overflows()) return;
+  group.dataset.labelFit = "small";
+  if (overflows()) group.dataset.labelFit = "short";
+}
+
 // 快選第二列的自創種族：按鈕平均撐滿整列，用撐開後的實際寬度判斷——每一格都放得下全名就寫全名，
 // 有一格放不下時全部只寫第一個字；提示文字與無障礙名稱一律是全名（21.24 #13）。沒有自創種族時沒有這一列。
 function syncCharacterFeaturePickerUserLabels(group) {
+  syncCharacterFeaturePickerBuiltInLabels(group);
   const row = group?.querySelector(".character-features-picker__user-row");
   if (!row) return;
   row.classList.remove("is-short");
@@ -1492,6 +1511,14 @@ function bindCharacterFeaturePicker() {
   const picker = document.getElementById("character-features-picker");
   if (!picker) return;
   renderCharacterFeaturePicker();
+  // 寬度改變（轉向、拉視窗）時重量全名放不放得下。
+  let resizeFrame = 0;
+  window.addEventListener("resize", () => {
+    cancelAnimationFrame(resizeFrame);
+    resizeFrame = requestAnimationFrame(() => picker.querySelectorAll("[data-feature-picker]").forEach(group => {
+      if (!group.hidden) syncCharacterFeaturePickerUserLabels(group);
+    }));
+  });
   picker.addEventListener("click", event => {
     const levelButton = event.target.closest("[data-level-nav]");
     if (levelButton) {
@@ -1707,9 +1734,8 @@ function canStartFieldDetailsIntro() {
 function maybeOpenFieldDetailsIntro(event) {
   const select = event.currentTarget;
   const tab = FIELD_DETAILS_INTRO_TABS[select?.id];
-  // 只算玩家自己選的值（快速創角、匯入、讀檔不算）；改回「待選」與自訂背景（會開自訂背景表單）也不算。
-  if (!tab || !isCommittedCharacterSelectionChange(event) || !select.value
-      || (select.id === "background" && select.value === "custom") || !canStartFieldDetailsIntro()) return;
+  // 只算玩家自己選的值（快速創角、匯入、讀檔不算）；改回「待選」也不算。
+  if (!tab || !isCommittedCharacterSelectionChange(event) || !select.value || !canStartFieldDetailsIntro()) return;
   // 等這次選擇引起的其他視窗（例如職業選項記憶）先出現；有視窗開著就留到下次選擇。
   setTimeout(() => {
     if (!canStartFieldDetailsIntro() || !select.value) return;
@@ -2794,7 +2820,7 @@ function isSkillRanked(skill) {
   return document.getElementById(`prof-${skill}`)?.checked === true || document.getElementById(`exp-${skill}`)?.checked === true;
 }
 
-// 回傳勾選是否可能改變。自訂背景原地編輯時 id 不變但技能可能變了：兩邊都有的技能不動。
+// 回傳勾選是否可能改變。自創背景原地編輯（user-content.js 存檔後送一個玩家改選的 change）時 id 不變但技能可能變了：兩邊都有的技能不動。
 function applyBackgroundSkills(nextId) {
   if (!nextId) return false;
   const { id: fromId, skills: fromSkills, granted } = backgroundSkillTracking;
@@ -2883,7 +2909,7 @@ function beginBackgroundChoiceTransition(event) {
   backgroundChoiceTransition = { from, choices: from ? collectBackgroundChoices(from) : null };
 }
 
-// 在背景 handler 的最後呼叫。CustomBackground.handleSelection 可能已把選單改回原值（先開對話框），這時擁有者沒變，什麼都不做。
+// 在背景 handler 的最後呼叫。
 function finishBackgroundChoiceTransition() {
   const transition = backgroundChoiceTransition;
   const committed = backgroundSkillChangeCommitted;
@@ -2899,7 +2925,7 @@ function finishBackgroundChoiceTransition() {
     return;
   }
   const skillsChanged = applyBackgroundSkills(backgroundChoiceOwner);
-  // 背景沒換（取消對話框、自訂背景原地編輯）：只有技能可能要處理，背景選擇記憶不動。
+  // 背景沒換（自創背景原地編輯）：只有技能可能要處理，背景選擇記憶不動。
   if (!transition || transition.from === backgroundChoiceOwner) {
     if (skillsChanged) {
       refreshDerivedChecks();
@@ -3167,6 +3193,11 @@ function getClassFeatureChoiceIssues() {
 
   // 自訂子職：已取得的能力玩家選還沒選完、不在清單、多出來，選項清單沒選完或超過。前往職業頁那個下拉或勾選框（升級時的選擇視窗也列出那一段）。
   (window.UserContent?.getSubclassPickIssues?.() || []).forEach(pushGeneral);
+
+  // 自創背景（第 8 步）：起源專長找不到。前往數值頁的背景選單。
+  (window.UserContent?.getBackgroundIssues?.() || []).forEach(issue => issues.push({
+    reminderType: "general", message: issue.message, tab: "basic", selector: "#background", focusSelector: "#background", highlightSelector: "#background"
+  }));
 
   // 自訂種族（5a）：已取得的特質的玩家選還沒選完、不在清單。前往數值頁的種族選單（下拉在角色能力的種族頁）。
   (window.UserContent?.getRacePickIssues?.() || []).forEach(issue => issues.push({

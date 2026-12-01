@@ -5,21 +5,20 @@
   });
 
   // 背景規則：background-content.generated.js 由 content/srd/backgrounds 產生 backgroundRules（屬性、專長、技能、工具、裝備）。
-  // "custom" 為自訂背景（custom-background.js，存檔格式另訂），轉成同樣的結構；沒有選擇或不認得的背景回傳 null。
+  // 自創背景（user-bg-…）由 user-content.js 掛成同樣的結構（source: "user"）；沒有選擇或不認得的背景回傳 null。
   function getBackgroundRules(background) {
-    if (background === "custom") return globalScope.CustomBackground?.getRules() || null;
     const rules = typeof backgroundRules === "undefined" ? null : backgroundRules;
     return rules && Object.hasOwn(rules, background) ? rules[background] : null;
   }
 
-  /** 內建背景的顯示文字（backgroundText：屬性、專長、技能提示框 HTML、工具、裝備 A／B、描述）；自訂背景由 custom-background.js 自行顯示。 */
+  /** 背景的顯示文字（backgroundText：屬性、專長、技能提示框 HTML、工具、裝備 A／B、描述）；自創背景的背景頁由 user-content.js 用 DOM 組。 */
   function getBackgroundText(background) {
     const text = typeof backgroundText === "undefined" ? null : backgroundText;
     return text && Object.hasOwn(text, background) ? text[background] : null;
   }
 
   // 內容來源標籤：內容檔（背景、專長等）source 為 extended（本站另外撰寫）標「擴充」；srd 不加標籤。
-  // 玩家自己寫的內容（自訂背景 custom、user-content.js 的作品 user）標「自創」，但只在三處出現（規劃 21.24）：
+  // 玩家自己寫的內容（user-content.js 的作品 user；custom 是第 8 步以前的自訂背景，留著不影響）標「自創」，但只在三處出現（規劃 21.24）：
   // 下拉選單的最後一組（原生 <optgroup>，組名 getUserContentGroupLabel()，選項本身只寫名稱）、分享頁（名稱後加「(自創)」）
   // 與「自訂內容」總覽。種族頁、職業頁、卡片、法術清單、跑團與 PDF 都只寫名稱。
   const CONTENT_SOURCE_LABELS = Object.freeze({ extended: "擴充", custom: "自創", user: "自創" });
@@ -31,7 +30,7 @@
   // 分享頁（index.html 在掛上內容庫之前設好 SHARE_MODE）才把「自創」寫在名稱後。
   const showsUserContentTag = () => globalScope.SHARE_MODE === true;
 
-  /** 背景來源：內建背景為內容檔的 source（srd／extended），自訂背景為 custom；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
+  /** 背景來源：內建背景為內容檔的 source（srd／extended），自創背景為 user；沒有選擇或不認得時為空字串。讀取來源只經過這裡。 */
   function getBackgroundSource(background) {
     return getBackgroundRules(background)?.source || "";
   }
