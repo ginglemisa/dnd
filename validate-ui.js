@@ -3727,7 +3727,10 @@ async function verifyClassSrdVersion(browser, url) {
     await set("class", "wizard");
     await page.evaluate(() => openCharacterFeatures("class"));
     assert.equal(await switches().count(), 0, "wizard has no version switch");
-    assert.equal(await modal.locator('#class-abilities-panel [data-feature-title="class"]').textContent(), "法師Wizard");
+    // 標題列右側只剩「兼職」開關（C2：沒有 SRD 版的職業也有），職業名稱與英文名照舊。
+    assert.deepEqual(await modal.locator('#class-abilities-panel [data-feature-title="class"]').evaluate(title => [
+      Array.from(title.childNodes).filter(node => !node.classList?.contains("character-feature-title__actions")).map(node => node.textContent).join(""),
+      Array.from(title.querySelectorAll(".character-feature-title__actions > *"), node => node.className)]), ["法師Wizard", ["multiclass-switch"]]);
     assert.equal(await modal.locator("#classFeaturesSrd").isVisible(), false);
     await modal.locator(".app-dialog__close").click();
     await setSrdClasses(srdClassList);
