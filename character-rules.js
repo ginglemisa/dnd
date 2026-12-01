@@ -299,10 +299,11 @@
   /**
    * 兼職預備（A3）：起始職業（總等級 1 的那個職業）那一筆；沒選職業時 null。
    * 只有起始職業拿的東西經這裡：1 級的最大 HP、豁免熟練、職業的全套熟練（工具、技能、護甲、武器；兼職加入的職業另算，C5）。
-   * 兼職時是 getCharacterClassEntries() 的第一筆。
+   * 兼職時是 getCharacterClassEntries() 的第一筆。options 同 getCharacterClassEntries（blank）。
+   * 單職業時也當成「準備法術的職業」（法術頁、法術書、法術管理；兼職時每個法術屬於某個職業，C6）。
    */
-  function getCharacterStartingClassEntry(state) {
-    return getCharacterClassEntries(state)[0] || null;
+  function getCharacterStartingClassEntry(state, options) {
+    return getCharacterClassEntries(state, options)[0] || null;
   }
 
   /** 兼職預備（A3）：等級欄有沒有填（舊程式「等級未填」時不算的地方用）。 */

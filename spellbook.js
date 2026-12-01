@@ -10,8 +10,14 @@
   const levels = ["戲法", "一環", "二環", "三環", "四環", "五環", "六環", "七環", "八環", "九環"].slice(0, maxRing + 1);
   const isBookRing = level => Number.isInteger(level) && level >= 1 && level <= maxRing;
   const isManual = () => globalScope.SpellManagement?.isManual() === true;
-  const isWizard = () => document.getElementById("class")?.value === "wizard";
-  const isTome = () => !isManual() && document.getElementById("class")?.value === "warlock"
+  // 兼職預備（A3）：職業與等級經 character-rules.js（法術位、準備數看職業等級；等級未填時算 0 級）。
+  // classEntry(職業 ID)：那個職業那一筆，沒有時 null；castingEntry()：準備法術的職業（現在是起始職業，兼職時每個法術屬於某個職業，C6）。
+  const NO_CLASS = Object.freeze({ classId: "", level: 0, subclassId: "" });
+  const classEntry = classId => (globalScope.getCharacterClassEntries?.(null, { blank: 0 }) || []).find(entry => entry.classId === classId) || null;
+  const castingEntry = () => globalScope.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
+  const sameEntry = (a, b) => (a?.classId || "") === (b?.classId || "") && (a?.level ?? 0) === (b?.level ?? 0);
+  const isWizard = () => Boolean(classEntry("wizard"));
+  const isTome = () => !isManual() && Boolean(classEntry("warlock"))
     && globalScope.hasWarlockInvocation?.("warlock-pact-of-the-tome");
   const wizardSpells = () => catalog().getAllSpells().filter(spell => isBookRing(spell.level)
     && catalog().getClassIds(spell.spellId).includes("wizard"));
@@ -32,9 +38,10 @@
   }
 
   // The shared preparation limit only covers rings the class can use now.
-  function preparedRingLabel(className, level, shared = false) {
+  // entry：一筆 { classId, level, subclassId }（法術位看職業＋子職）；null 時當成沒有職業。
+  function preparedRingLabel(entry, shared = false) {
     if (typeof globalScope.classCanAccessSpellLevel !== "function") return `一至${levels[maxRing]}${shared ? "共用" : ""}`;
-    const highest = bookRings.slice(1).reverse().find(ring => globalScope.classCanAccessSpellLevel(className, Number(level), ring)) || 1;
+    const highest = bookRings.slice(1).reverse().find(ring => globalScope.classCanAccessSpellLevel(entry || NO_CLASS, ring)) || 1;
     return highest > 1 ? `一至${levels[highest]}${shared ? "共用" : ""}` : levels[1];
   }
 
@@ -106,27 +113,25 @@
     status.hidden = !showsPreparedStatus();
     warning.hidden = true;
     if (status.hidden) return;
-    const level = document.getElementById("level")?.value;
+    const wizard = classEntry("wizard");
     const { count, limit } = preparedTotals();
     const excess = Math.max(0, count - limit);
     const counts = document.getElementById("spellbook-prepared-count");
-    counts.textContent = `${preparedRingLabel("wizard", level)} ${count}／${limit}`;
+    counts.textContent = `${preparedRingLabel(wizard)} ${count}／${limit}`;
     counts.classList.toggle("is-over-limit", excess > 0);
     warning.hidden = !excess;
-    warning.textContent = excess ? `${preparedRingLabel("wizard", level, true)}準備超過上限 ${excess} 個。請先取消準備其他法術，再準備新的法術。` : "";
+    warning.textContent = excess ? `${preparedRingLabel(wizard, true)}準備超過上限 ${excess} 個。請先取消準備其他法術，再準備新的法術。` : "";
     document.getElementById("spellbook-clear-prepared").disabled = !clearablePrepared().length;
   }
 
   async function clearPrepared(trigger) {
     const count = clearablePrepared().length;
     if (!showsPreparedStatus() || !count) return;
-    const currentClass = document.getElementById("class")?.value;
-    const level = document.getElementById("level")?.value;
+    const current = castingEntry();
     const confirmed = await globalScope.AppDialog.requestDecision({ title: "清空準備？",
-      message: `將取消 ${count} 個${preparedRingLabel("wizard", level)}已準備法術，法術書內容不變。`,
+      message: `將取消 ${count} 個${preparedRingLabel(classEntry("wizard"))}已準備法術，法術書內容不變。`,
       cancelLabel: "取消", confirmLabel: "清空準備", intent: "danger", trigger });
-    if (!confirmed || !showsPreparedStatus() || currentClass !== document.getElementById("class")?.value
-      || level !== document.getElementById("level")?.value) return;
+    if (!confirmed || !showsPreparedStatus() || !sameEntry(current, castingEntry())) return;
     const cleared = new Set(clearablePrepared().map(entry => management().entryKey(entry)));
     management().setPlayerEntries(playerEntries().filter(entry => !cleared.has(management().entryKey(entry))));
     changed();
@@ -224,7 +229,7 @@
       return;
     }
     const manual = isManual();
-    const currentClass = document.getElementById("class")?.value;
+    const currentClass = castingEntry()?.classId || "";
     const source = manual ? [] : api.getEntries({ availableOnly: true }).filter(entry => entry.spellSource && entry.spellId === spell.spellId);
     if (source.length) {
       openReadOnly(spell.spellId, trigger, { stateNote: `已由${source.map(entry => entry.sourceLabel || entry.spellSource).join("、")}準備。` });
@@ -236,24 +241,24 @@
       confirmLabel: prepared.length ? "取消準備" : "準備法術", cancelLabel: "關閉"
     });
     if (!confirmed || !api.canManage() || manual !== isManual()
-      || currentClass !== document.getElementById("class")?.value || (!isWizard() && !manual)) return;
+      || currentClass !== (castingEntry()?.classId || "") || (!isWizard() && !manual)) return;
     if (prepared.length) {
       prepared.forEach(entry => api.removePlayerSpell(entry));
     } else {
-      const level = Number(document.getElementById("level")?.value);
+      const wizard = classEntry("wizard");
       const classes = catalog().getClassIds(spell.spellId);
       if (!manual && !classes.includes("wizard")) {
         globalScope.AppDialog.notify("此法術不在法師法表中；書內紀錄已保留。");
         return;
       }
-      if (!manual && !globalScope.classCanAccessSpellLevel("wizard", level, spell.level)) {
+      if (!manual && !globalScope.classCanAccessSpellLevel(wizard || { ...NO_CLASS, classId: "wizard" }, spell.level)) {
         globalScope.AppDialog.notify("目前法師等級尚未開放此環階。書內法術已保留。");
         return;
       }
       const count = api.getPreparationCounts().prepared;
       const limit = api.getLimits().prepared;
       if (!manual && Number.isFinite(limit) && count >= limit) {
-        globalScope.AppDialog.notify(`已達${preparedRingLabel("wizard", level, true)}準備上限；請先取消準備其他法術。`);
+        globalScope.AppDialog.notify(`已達${preparedRingLabel(wizard, true)}準備上限；請先取消準備其他法術。`);
         return;
       }
       api.addPlayerSpell(spell.spellId, { spellClass: manual
@@ -509,7 +514,8 @@
     const heading = title?.textContent || "職業特性表格";
     title?.remove();
     content.querySelectorAll("[id]").forEach(element => element.removeAttribute("id"));
-    const level = Number(document.getElementById("level")?.value);
+    // 目前職業的職業等級那一列（等級未填時不標）。
+    const level = castingEntry()?.level ?? 0;
     const row = Number.isInteger(level) && level > 0 ? content.querySelectorAll(".class-feature-table tbody tr")[level - 1] : null;
     if (row) {
       row.classList.add("is-current-level");
@@ -547,7 +553,7 @@
   async function manageWizard(trigger) {
     if (inShareMode() || !canManageBook()) return;
     const manual = isManual();
-    const currentClass = document.getElementById("class")?.value;
+    const currentClass = castingEntry()?.classId || "";
     const selected = new Set(activeBookIds());
     const candidates = manual ? supportedSpells(1) : wizardSpells();
     const picker = createSpellPicker({ minLevel: 1, getSpells: () => [...new Map([...candidates, ...[...selected]
@@ -569,7 +575,7 @@
       variant: "spellbook", confirmLabel: "儲存", cancelLabel: "取消", trigger, allowNested: true });
     attachSpellBrowserHeader(body);
     const saved = await decision;
-    if (saved && manual === isManual() && currentClass === document.getElementById("class")?.value
+    if (saved && manual === isManual() && currentClass === (castingEntry()?.classId || "")
       && canManageBook()) setState({ spellIds: [...selected] });
   }
 
@@ -590,8 +596,8 @@
     // mode's list and only switches when saved.
     const savedManual = isManual();
     let manual = savedManual;
-    const currentClass = document.getElementById("class").value;
-    const currentLevel = document.getElementById("level").value;
+    const currentEntry = castingEntry();
+    const currentClass = currentEntry?.classId || "";
     // 舊資料的額外法術（不占名額、只能移除）：草稿裡勾著的才留下，儲存時寫回。
     const legacyEntries = api.getLegacyEntries?.() || [];
     const legacyKeep = new Set(legacyEntries.map(entry => entry.spellId));
@@ -779,7 +785,7 @@
     }
     let candidateContext = "", baseCandidates = new Map();
     function candidateSpells() {
-      const context = `${manual}\u0000${document.getElementById("class").value}\u0000${document.getElementById("level").value}`;
+      const context = `${manual}\u0000${JSON.stringify(castingEntry())}`;
       if (context !== candidateContext) {
         candidateContext = context;
         baseCandidates = new Map();
@@ -825,7 +831,7 @@
       getEmptyMessage(filterValue) {
         if (manual || filterValue === "" || typeof globalScope.classCanAccessSpellLevel !== "function") return "";
         const ring = Number(filterValue);
-        if ((ring === 0 && draftSnapshot.grant) || globalScope.classCanAccessSpellLevel(currentClass, Number(currentLevel), ring)) return "";
+        if ((ring === 0 && draftSnapshot.grant) || globalScope.classCanAccessSpellLevel(currentEntry || NO_CLASS, ring)) return "";
         return ring === 0 ? "此職業沒有職業戲法。" : `目前職業等級尚未開放${levels[ring]}法術。`;
       },
       getState(spell) {
@@ -864,11 +870,11 @@
       const preparedExcess = manual ? 0 : Math.max(0, countAt(false) - limitAt(false));
       countSummary.hidden = manual;
       counts.textContent = manual ? ""
-        : `戲法 ${cantripTotals().count}／${cantripTotals().limit}｜${preparedRingLabel(currentClass, currentLevel)} ${countAt(false)}／${limits.prepared ?? 0}`;
+        : `戲法 ${cantripTotals().count}／${cantripTotals().limit}｜${preparedRingLabel(currentEntry)} ${countAt(false)}／${limits.prepared ?? 0}`;
       counts.classList.toggle("is-over-limit", cantripExcess > 0 || preparedExcess > 0);
       limitWarning.hidden = !cantripExcess && !preparedExcess;
       limitWarning.textContent = [cantripExcess ? `戲法超過上限 ${cantripExcess} 個` : "",
-        preparedExcess ? `${preparedRingLabel(currentClass, currentLevel, true)}準備超過上限 ${preparedExcess} 個` : ""].filter(Boolean).join("；")
+        preparedExcess ? `${preparedRingLabel(currentEntry, true)}準備超過上限 ${preparedExcess} 個` : ""].filter(Boolean).join("；")
         + (limitWarning.hidden ? "" : "。仍可取消選取或儲存目前清單；新增前請先減少選取。");
       clear.disabled = !draft.some(canClear);
       // Non-casters only see their permanent list; leftover choices (such as after
@@ -893,8 +899,7 @@
       const decision = globalScope.AppDialog.showContent({ title: "管理已準備法術", content: body,
         variant: "spellbook", confirmLabel: "儲存", cancelLabel: "取消", trigger, allowNested: true,
         async resolveConfirm() {
-          if (!api.canManage() || savedManual !== isManual() || currentClass !== document.getElementById("class").value
-            || currentLevel !== document.getElementById("level").value) {
+          if (!api.canManage() || savedManual !== isManual() || !sameEntry(currentEntry, castingEntry())) {
             globalScope.AppDialog.notify("角色選項已變更，請取消後重新開啟準備法術。");
             return false;
           }
