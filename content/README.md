@@ -42,6 +42,7 @@ VS Code 安裝 Red Hat 的「YAML」擴充套件後，會依檔案第一行的 `
 - 網站資料包含職業的全部子職：子職能力的段落帶 `data-subclass`（子職 ID），特性表的「子職特性」在只有部分子職於該等級有能力時也依子職顯示。子職選單依預設子職在前、其餘依檔名排列。
 - 有 `id` 的能力，段落帶 `data-feature-id`（能力 ID），網站以此在職業頁找到能力的位置（專長選單、缺項提示與跳轉；例如大地結社地貌對應 `druid-circle-of-the-land-spells`）。能力 `id` 改名時須一併搜尋網站程式。
 - 同一職業各子職的能力 `id`、選項 `id`、動作 `key`、`resource.key` 不可重複（建置會檢查）。
+- 子職可以讓不會施法的職業（`spellcasting.progression: none`）施法：寫 `spellcasting: { progression: third }`（三分之一施法，從職業的 `subclassLevel` 起；SRD 子職都不用，給私人內容包）。會施法的職業的子職寫了建置會失敗。法術位不用寫表：單職業時職業等級除以 3 無條件進位，查兼職施法者表（`content/srd/rules/multiclass.yaml`），就重現這類子職的法術位表；`character-rules.js` 的 `getSpellSlotCounts({ classId, level, subclassId })`、`getClassEntrySpellcasting()`、`getClassEntryCasterLevel()` 照這個算。戲法數、準備法術數另訂（成為施法者的步驟）。
 
 ## 文字寫法
 
@@ -303,7 +304,7 @@ srd:
 
 - `shortName`：`{ medium: 野蠻, narrow: 蠻 }`，兼職時特性視窗的職業頁籤依寬度選用（全名 → 兩字 → 一字）；網站經 `character-rules.js` 的 `getClassShortName()` 讀取。
 - `primaryAbility`：`{ all: [敏捷, 感知] }` 顯示為「敏捷與感知」；`{ any: [力量, 敏捷] }` 顯示為「力量或敏捷」。也是兼職先決條件看的屬性（`getClassPrimaryAbilities()`，最低值是兼職規則的 `minimumScore`）。
-- `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`。
+- `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`（子職可以再給三分之一施法，見「子職」）。
 - `progression.<欄位>.format`：特性表顯示格式，`{}` 代入數值，例如 `+{}`（+2）、`{}d6`（1d6）、`1d{}`（1d8，數值是骰面）。
 - `progression.<欄位>.hidden: true`：不在職業頁特性表顯示這一欄，網站計算照常讀取。用在 SRD 特性表沒有這一欄、改以能力名稱標示次數的資源（例如戰士的 `actionSurgeUses`、`indomitableUses`，SRD 表寫「不屈（兩次使用）」）。仍須包含 1 級（還沒有時寫 `null`）。
 - 網站依欄位名稱讀取的特性表欄位：`cantrips`（戲法數量）、`preparedSpells`（準備法術數量）、`spellSlots1`～`spellSlots9`（各環法術位，網站讀到九環；開放某一環時要有該環的網站版法術，建置會檢查）；契約魔法（`pact`）為 `spellSlots`（法術位數量）與 `spellSlotLevel`（法術位環階）；契術師的 `invocations`（魔能祈喚數量）。改名會讓網站讀不到。

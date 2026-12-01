@@ -2821,7 +2821,11 @@ async function verifyAutomaticFeatRows(browser, url) {
     const collapsedState = await page.evaluate(() => JSON.stringify(collectStateObject()));
     await humanFeatRow.locator(".feat-disclosure-toggle").click();
     assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), collapsedState, "disclosure never changes character JSON");
+    // 具施法能力（規劃稿決定 23）：戰士、士兵背景（兇蠻打手）、人類本身都不會施法；種族給的專長選擇格選魔法學徒就算。
+    const spellcastingCapability = () => page.evaluate(() => [meetsSpellcastingPrerequisite(), hasSpellcastingCapability()]);
+    assert.deepEqual(await spellcastingCapability(), [false, false], "fighter / soldier / human without Magic Initiate has no spellcasting");
     await chooseFeat("#derived-feat-human-origin", "魔法學徒");
+    assert.deepEqual(await spellcastingCapability(), [true, true], "Magic Initiate in a race feat choice counts as spellcasting");
     await humanFeatRow.locator(".feat-disclosure-toggle").click();
     const magicReminder = page.locator("#class-feature-choice-reminder").getByRole("button", { name: "魔法學徒法術尚未選完前往補填" });
     assert.equal(await magicReminder.isVisible(), true, "Magic Initiate warning appears below race/background");
@@ -2884,7 +2888,29 @@ async function verifyAutomaticFeatRows(browser, url) {
     await chooseFeat("#feat-0", "魔法學徒");
     assert.equal(await page.evaluate(() => getClassFeatureChoiceIssues().some(issue => issue.message === "魔法學徒法術尚未選完")), true,
       "manual Magic Initiate participates in the shared missing-choice warning");
+    assert.deepEqual(await spellcastingCapability(), [true, true], "Magic Initiate in a manual feat row counts as spellcasting");
     await chooseFeat("#feat-0", "醫療兵");
+    assert.deepEqual(await spellcastingCapability(), [false, false], "replacing the manual Magic Initiate removes spellcasting");
+    // 子職會施法（三分之一施法，A2）也算：假的子職掛進 classRules、選在 #subclass；子職取得的 3 級以前不算。
+    assert.deepEqual(await page.evaluate(() => {
+      const rules = classRules.fighter;
+      const original = rules.subclasses;
+      const select = document.getElementById("subclass");
+      const previous = select.value;
+      rules.subclasses = [...original, { id: "test-third", name: "測試", shortName: "測試", spellcasting: "third", features: [] }];
+      select.add(new Option("測試", "test-third"));
+      select.value = "test-third";
+      try {
+        return [meetsSpellcastingPrerequisite(), hasSpellcastingCapability(),
+          hasSpellcastingCapabilityForSelections({ classEntries: [{ classId: "fighter", level: 2, subclassId: "test-third" }], background: "soldier", race: "human" }),
+          hasSpellcastingCapabilityForSelections({ classEntries: [{ classId: "fighter", level: 3, subclassId: "champion" }], background: "soldier", race: "human" })];
+      } finally {
+        select.querySelector('option[value="test-third"]').remove();
+        select.value = previous;
+        rules.subclasses = original;
+      }
+    }), [true, true, false, false], "a spellcasting subclass counts from the subclass level");
+    assert.deepEqual(await spellcastingCapability(), [false, false], "the test subclass is removed");
     await rows.last().locator('[data-feat-action="add"]').click();
     await chooseFeat("#feat-1", "防禦");
     assert.equal(await page.inputValue("#feat-1"), "防禦", "self-management removes automatic option restrictions");

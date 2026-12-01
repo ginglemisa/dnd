@@ -85,6 +85,8 @@ function classRules(classDef, appendixHtml = []) {
       id: subclass.id,
       name: subclass.name,
       shortName: subclass.shortName,
+      // 子職讓不會施法的職業施法（"third"，形狀同職業的 spellcasting）；SRD 子職都沒有。
+      ...(subclass.spellcasting ? { spellcasting: subclass.spellcasting.progression } : {}),
       features: namedFeatures(subclass.features, classDef)
     })),
     appendix: (classDef.appendix || []).map((item, index) => ({

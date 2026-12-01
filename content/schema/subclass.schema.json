@@ -11,6 +11,18 @@
     "class": { "$ref": "feature.schema.json#/definitions/id", "description": "所屬職業 ID。" },
     "name": { "type": "string", "minLength": 1, "description": "子職全名。" },
     "shortName": { "type": "string", "minLength": 1, "description": "標題後綴用的簡稱，顯示為「（簡稱子職）」。" },
+    "spellcasting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["progression"],
+      "description": "子職讓原本不會施法的職業（spellcasting.progression: none）施法；從 subclassLevel 起算。SRD 子職都不用，給私人內容包。",
+      "properties": {
+        "progression": {
+          "enum": ["third"],
+          "description": "third：三分之一施法（單職業的法術位照兼職施法者表重現子職表；兼職時職業等級除以 3 無條件捨去）。"
+        }
+      }
+    },
     "features": {
       "type": "array",
       "minItems": 1,
