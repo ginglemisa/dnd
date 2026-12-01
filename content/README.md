@@ -446,7 +446,7 @@ pdf: [擒抱者(通用), 拳打抱/打抱優]
 | `type` | 類別：`origin` 起源專長、`general` 通用專長、`style` 戰鬥風格專長、`epic` 傳奇恩惠。決定哪些專長選擇列出它（背景與種族的起源專長、屬性值提升的等級專長（通用與傳奇恩惠）、戰鬥風格，以及自行管理專長的分類選單），選單文字「擒抱者(通用)」與說明副標由此產生；類別字樣由 `character-rules.js` 的 `getFeatTypeLabel` 決定，新增類別時須一併加上字樣，否則建置失敗。 |
 | `prerequisite` | 通用專長與傳奇恩惠的先決條件，擇一：`abilities`（其中一項屬性值達 13）、`heavyArmor: true`（具重甲訓練）、`spellcasting: true`（具施法能力）。不符合時專長列顯示警示；副標的條件文字（例如「4 級以上；力量或敏捷 13+」）由此產生，前面的等級門檻是類別決定的（通用 4 級、傳奇恩惠 19 級，`character-rules.js` 的 `getFeatTypeMinLevel`）。角色等級未達 19 級時，傳奇恩惠不列在專長選單上（自動與自行管理都是，自行管理連分類也不列），已選的值保留並照常列出。 |
 | `repeatable` | `true` 時可多次選擇。 |
-| `grantsSpellcasting` | `true`：此專長提供施法來源（例如魔法學徒）。自訂背景選了這個起源專長時，角色視為有施法來源（顯示施法屬性欄、可選須具施法能力的專長）。 |
+| `grantsSpellcasting` | `true`：此專長提供施法來源（例如魔法學徒）。自創背景（自訂內容庫）選了這個起源專長時，角色視為有施法來源（顯示施法屬性欄、可選須具施法能力的專長）。 |
 | `skillChoice` | 此專長給的技能熟練選擇，只供技能／工具缺項提醒計算（玩家仍在技能頁自己勾，沒有新的存檔欄位）：`count`（項數）、`from`（`any` 或技能 ID 清單）；`orTool: true` 表示每一項也可以改選工具（熟習）；`expertiseIfProficient: true` 表示所選技能若已熟練就改為專精（尋物好手，只能用在 `count: 1`、`from` 是清單時）。說明文字仍寫在 `effects`，兩邊要一致。 |
 | `effects` | 效果，依說明順序，顯示為粗體「名稱：內容」。`text` 是一行文字，可用 `[[提示]]`（技能、規則或狀態名稱，例如 `[[優勢]]`、`[[擒抱]]`）；`list` 是接在後面的「·」清單；`after` 是空一行的補充段落（有 `list` 時接在清單之後），多段寫成清單、每段之間空一行。 |
 | `actions` | 跑團按鈕：`mode`（`action`／`bonus`／`reaction`／`movement`）、`label`、`key`（進跑團隱藏偏好，不可改字，列在基準檔）、`level`（達到才出現，省略為 1）。說明預設是與 `label` 同名的效果內容，`effects` 可改列多個效果（每段寫「名稱：內容」，段落之間空一行）；需要另寫時用 `tabletop`（純文字，可換行）。`proficiencyValue: true` 時，已選等級就把說明中的「熟練加值」換成數值。`useResource: true` 時，說明區的「使用能力」扣此專長的次數資源 1 次（專長要有 `resource`，建置檢查）。`dice`（選填）是說明區「擲骰」按鈕的骰式，寫法同角色卡自訂專長按鈕的骰式（`1d4`、`1d8+{力量}`、`{熟練}d6`），建置用 `user-content.js` 的 `parseDiceTemplate` 檢查。 |
@@ -499,7 +499,7 @@ description: |
 - 背景選單是 `index.html` 的固定選項：新增或改名時須一併修改，選項文字為 `name`，有來源標籤時加「(標籤)」（例如「耕者(擴充)」）。選單與內容檔對不上時建置會失敗。
 - 建置檢查技能、工具與工具組、專長（須是起源專長）、法術列表的職業是否存在。
 - `npm run build` 產生根目錄的 `background-content.generated.js`：`backgroundRules` 是結構化規則（含 `source`），`backgroundText` 是組好的顯示文字。網站經 `character-rules.js` 的 `getBackgroundRules`、`getBackgroundText`、`getBackgroundSource` 讀取，不從顯示文字反推規則。
-- 自訂背景（`custom-background.js`）不是內容檔，存檔格式另訂；`getBackgroundRules("custom")` 會轉成同樣的規則結構，來源為 `custom`，來源標籤是「自創」（和內容庫的作品相同，只在選單分組、分享頁與總覽出現；內容檔的 `extended` 才是「擴充」）。
+- 自訂背景不是內容檔：作品在自訂內容庫（`user-content.js`，ID `user-bg-…`），掛成同樣的規則結構（`backgroundRules[作品 ID]`，來源 `user`），來源標籤是「自創」（只在選單分組、分享頁與總覽出現；內容檔的 `extended` 才是「擴充」）。內建背景 ID 不能用 `user-` 開頭（建置檢查）。
 - 快速創角的背景卡片有自己的順序（`quick-build.js` 的 `BACKGROUND_ORDER`），新增背景時要加進去，也要在 `DEFAULT_ABILITIES_BY_BUILD_AND_BACKGROUND` 補每個職業的預設屬性（回歸測試會檢查）；背景的起源專長要在 `ORIGIN_FEAT_BLURBS` 有一句簡介。
 
 ## 種族
