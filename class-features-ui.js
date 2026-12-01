@@ -1394,10 +1394,76 @@ function buildCharacterFeatureIcon(classValue, className) {
   return path ? `<svg class="${className}" viewBox="0 0 512 512" aria-hidden="true" focusable="false"><path fill="currentColor" d="${path}"/></svg>` : "";
 }
 
+// 「選這個職業」（兼職 C3，先做給使用者看效果的版本）：角色還沒有職業時，「職業」頁籤點圖示只查閱那個職業（不改角色），
+// 內容上方有「選這個職業」，按了打開 ClassRitual 的確認視窗（聖騎士有文字動畫），按「確定」才設定職業。
+// 查閱的職業只在頁面記憶體；角色有了職業、打開視窗時清掉。分享頁沒有按鈕（職業選單鎖住、圖示停用）。
+let classLookupId = "";
+
+function getClassLookupOption() {
+  if (!classLookupId || document.getElementById("class")?.value) return null;
+  return Array.from(document.getElementById("class")?.options || []).find(option => option.value === classLookupId) || null;
+}
+
+function setClassLookup(classId) {
+  classLookupId = classId || "";
+  renderClassLookup();
+  syncCharacterFeaturePicker();
+  syncCharacterFeatureTitles();
+}
+
+// 角色沒有職業時「職業」頁籤的內容：沒在查閱時照舊「請先選擇職業」；查閱中時是那個職業的「職業」頁內容＋「選這個職業」。
+function renderClassLookup() {
+  const output = document.getElementById("classCreationInfo");
+  if (!output || document.getElementById("class")?.value) return;
+  const option = getClassLookupOption();
+  const raw = option && typeof classFeatures !== "undefined" ? classFeatures[option.value] : "";
+  if (!raw) {
+    output.textContent = "請先選擇職業";
+    return;
+  }
+  const template = document.createElement("template");
+  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(raw, Infinity, ""));
+  const creation = template.content.querySelector('[data-class-feature-panel="creation"]');
+  output.replaceChildren(createClassChooseRow(option), creation || document.createTextNode("無資料"));
+}
+
+function createClassChooseRow(option) {
+  const row = document.createElement("div");
+  row.className = "class-choose-row";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "class-choose-btn";
+  button.className = "app-dialog__button app-dialog__button--primary";
+  button.textContent = "選這個職業";
+  button.setAttribute("aria-label", `選擇${option.text}作為角色的職業`);
+  row.appendChild(button);
+  // 開了兼職、起始職業待選時，已選為兼職的職業不能再當起始職業（同 C2 擋重複）。
+  const takenAsMulticlass = (window.getCharacterMulticlassState?.()?.classes || []).some(entry => entry.classId === option.value);
+  if (takenAsMulticlass || option.disabled) {
+    button.disabled = true;
+    row.appendChild(Object.assign(document.createElement("span"), { className: "class-choose-row__note", textContent: `${option.text}已選為兼職。` }));
+  }
+  button.addEventListener("click", async () => {
+    const select = document.getElementById("class");
+    if (!select || select.value || select.disabled || !window.ClassRitual) return;
+    const confirmed = await window.ClassRitual.open({ classId: option.value, className: option.text, trigger: button });
+    if (!confirmed || select.value || classLookupId !== option.value) return;
+    select.value = option.value;
+    const change = new Event("change", { bubbles: true });
+    // 等同玩家在下拉親自選：職業選項記憶、入口教學、「補齊職業選項」照常。
+    change.dndCharacterSelectionCommitted = true;
+    select.dispatchEvent(change);
+    syncCharacterFeaturePicker();
+  });
+  return row;
+}
+
 function syncCharacterFeatureTitles() {
   document.querySelectorAll("[data-feature-title]").forEach(title => {
     const field = title.dataset.featureTitle;
-    const option = document.getElementById(field)?.selectedOptions[0];
+    // 角色還沒有職業時，「職業」頁籤的標題是查閱中的職業（classLookupId）。
+    const lookup = field === "class" && title.closest("#class-creation-panel") ? getClassLookupOption() : null;
+    const option = lookup || document.getElementById(field)?.selectedOptions[0];
     const value = option?.value || "";
     // 自創種族、自創背景（與找不到的作品）沒有英文名：標題旁不寫任何字（21.24；分享頁的「(自創)」已在名稱後）。
     const userWork = (field === "race" || field === "background")
@@ -1487,7 +1553,8 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
   picker.querySelectorAll("[data-feature-picker]").forEach(group => {
     const select = document.getElementById(group.dataset.featurePicker);
     const buttons = Array.from(group.querySelectorAll("[data-picker-value]"));
-    const current = buttons.find(button => button.dataset.pickerValue === select?.value);
+    const selected = group.dataset.featurePicker === "class" && !select?.value ? classLookupId : select?.value;
+    const current = buttons.find(button => button.dataset.pickerValue === selected);
     const focusTarget = buttons.includes(document.activeElement) ? document.activeElement : current || buttons[0];
     group.hidden = group.dataset.featurePicker !== activeField;
     if (!group.hidden) syncCharacterFeaturePickerUserLabels(group);
@@ -1507,6 +1574,11 @@ function chooseCharacterFeaturePickerOption(button) {
   const value = button.dataset.pickerValue || "";
   if (!select || select.disabled || button.disabled || select.value === value) return;
   if (!Array.from(select.options).some(option => option.value === value)) return;
+  // 角色還沒有職業：點圖示只查閱，標題下有「選這個職業」（兼職 C3；有職業時照舊改職業，只查閱之後再做）。
+  if (select.id === "class" && !select.value) {
+    setClassLookup(value);
+    return;
+  }
   select.value = value;
   const change = new Event("change", { bubbles: true });
   // 與玩家直接操作下拉選單相同，讓職業選項記憶與缺項提示照常運作。
@@ -1742,6 +1814,10 @@ function findClassFeatureJumpTarget(link) {
 }
 
 function jumpToClassFeature(link) {
+  if (!document.getElementById("class")?.value) {
+    window.AppDialog?.notify("選擇職業後，才會在「特性」頁列出職業能力。");
+    return;
+  }
   const target = findClassFeatureJumpTarget(link);
   if (!target) {
     const level = Number(link.dataset.featureJumpLevel);
@@ -1805,6 +1881,11 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   if (!content || !mount || !nav || !window.AppDialog) return false;
   // 職業頁每次開啟都先顯示網站版（同法術與野獸詳情的版本切換）。
   setClassContentVersion("site");
+  // 角色沒有職業時查閱的職業（「選這個職業」）每次打開視窗都清掉。
+  if (classLookupId) {
+    classLookupId = "";
+    renderClassLookup();
+  }
   syncManualFeatGuidance();
   syncCharacterFeatureTabs();
   selectCharacterFeatureTab(tab);
@@ -2425,9 +2506,10 @@ function updateClassFeature() {
     control.type === "checkbox" ? control.checked : control.value
   ]));
 
+  if (selectedClass) classLookupId = "";
   if (!selectedClass || !classFeatures[selectedClass]) {
     output.innerHTML = "請先選擇職業";
-    creationOutput.textContent = "請先選擇職業";
+    renderClassLookup();
     metamagicSection.style.display = "none";
     metamagicOutput.innerHTML = "無資料";
     if (metamagicSummary) metamagicSummary.innerHTML = "尚未勾選超魔法";

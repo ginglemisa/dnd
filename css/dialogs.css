@@ -2082,3 +2082,120 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   }
 }
 
+
+/* 「選這個職業」的確認視窗（class-ritual.js）：舞台是職業名稱的文字動畫，只在支援容器查詢、沒開減少動態效果時建立。
+   舞台的尺寸都用容器查詢單位（cqmin＝舞台高度），跟著舞台縮放。開場句在名稱落定後淡入（is-pending → is-shown）。 */
+.class-ritual-stage {
+  position: relative;
+  container-type: size;
+  aspect-ratio: 2 / 1;
+  width: 100%;
+  overflow: hidden;
+  margin: 0 0 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--text);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.class-ritual-stage__fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.class-ritual-depth {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  gap: 5cqmin;
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-weight: 700;
+}
+
+.class-ritual-mq {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.class-ritual-mq__track {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  will-change: transform;
+}
+
+.class-ritual-mq__track > span {
+  flex: none;
+  writing-mode: vertical-rl;
+}
+
+.class-ritual-mq--far { font-size: 7cqmin; opacity: 0.3; }
+.class-ritual-mq--side { font-size: 10cqmin; opacity: 0.5; }
+.class-ritual-mq--near { font-size: 13cqmin; opacity: 0.72; }
+
+.class-ritual-depth__middle {
+  align-self: center;
+  writing-mode: vertical-rl;
+  font-size: 20cqmin;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.class-ritual__opening {
+  margin: 0 0 0.6rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.class-ritual__opening.is-pending {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+.class-ritual__opening.is-pending.is-shown {
+  opacity: 1;
+}
+
+.class-ritual__note {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+/* 「職業」頁籤：角色還沒有職業時查閱中的職業，標題下的「選這個職業」（class-features-ui.js）。 */
+.class-choose-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.75rem;
+  margin: 0 0 0.9rem;
+}
+
+.class-choose-row .app-dialog__button {
+  width: auto;
+  min-width: 10rem;
+  padding-inline: 1.2rem;
+}
+
+.class-choose-row__note {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 480px) {
+  .class-choose-row .app-dialog__button {
+    width: 100%;
+  }
+}
