@@ -63,7 +63,7 @@
   const POOL_ID = /^[a-z][a-z0-9-]{0,31}$/u;
   const UNKNOWN_MAGIC_LABEL = "未知魔法物品";
   // 內容庫的自訂物品（magic.id 是 user-item-…，6a）找不到作品時（刪了、別台裝置）：這一筆保留，名稱寫這個，效果不算（規劃 22.6 第 5 點）。
-  const MISSING_USER_ITEM_LABEL = "找不到的自訂物品";
+  const MISSING_USER_ITEM_LABEL = "找不到的自創物品";
   const USER_ITEM_ID = /^user-item-/u;
 
   let entries = [];

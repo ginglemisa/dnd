@@ -972,7 +972,7 @@ function getUnmetConditionText(reasons) {
     if (condition.kind === "spellcasting") return "沒有施法能力";
     if (condition.kind === "martialWeapons") return "沒有軍用武器熟練";
     if (condition.kind === "feat") {
-      if (!window.getFeatRules?.(condition.feat)) return "先決條件的自訂專長已經刪除";
+      if (!window.getFeatRules?.(condition.feat)) return "先決條件的自創專長已經刪除";
       return reasons.laterFeats?.has(condition.feat) ? `專長「${featName(condition.feat)}」要在這一格之前取得` : `還沒有專長「${featName(condition.feat)}」`;
     }
     return "有此版本無法辨識的條件";
@@ -1958,7 +1958,7 @@ function renderBeastCompanionBlock(row) {
 
 // 提示文字（區塊的黃色提示與缺項提醒共用）；沒有問題時空字串。
 function getBeastCompanionWarning(state) {
-  if (state.missing) return "找不到這隻夥伴的資料（可能是這台裝置沒有的自訂生物，或已經刪除），已保留選擇；要改的話按「換一隻」或「解除」。";
+  if (state.missing) return "找不到這隻夥伴的資料（可能是這台裝置沒有的自創生物，或已經刪除），已保留選擇；要改的話按「換一隻」或「解除」。";
   if (state.unfit) return `${state.row.name}不符合夥伴的條件（智力 4 以下、不是邪惡、不是集群）。照專長規則羈絆已結束：請改選，或和 DM 確認。`;
   if (state.over) {
     const level = beastCompanionLevelFor(state.row.cr);

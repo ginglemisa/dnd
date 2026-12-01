@@ -115,11 +115,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
+  <link rel="stylesheet" href="css/base.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-user-background">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261201-multiclass-b2">
-  <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
+  <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
@@ -148,13 +148,13 @@
   <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
   <script src="character-rules.js?v=20261201-multiclass-b2" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-multiclass-b2" defer></script>
+  <script src="user-content.js?v=20261201-multiclass-b2-fixes" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261201-multiclass-option-library" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
   <script src="tabletop-resources.js?v=20261201-multiclass-a3" defer></script>
   <script src="tabletop-actions.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261201-option-library" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261201-menu-tweak" defer></script>
   <script src="tabletop-spells.js?v=20261201-multiclass-a3" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
@@ -259,6 +259,8 @@
           <button type="button" id="export-json-btn" class="utility-menu__button">匯出JSON</button>
           <button type="button" id="export-pdf-btn" class="utility-menu__button">輸出PDF</button>
           <button type="button" class="utility-menu__button share-url-btn" onclick="copyShareUrl()" aria-label="複製分享連結">分享角卡</button>
+          <!-- 「自創房規資料庫」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口，獨占一整列；分享模式不顯示。 -->
+          <button type="button" id="user-library-btn" class="utility-menu__button utility-menu__button--wide" aria-haspopup="dialog">自創房規資料庫</button>
         </div>
       </section>
 
@@ -266,7 +268,9 @@
       <section class="utility-menu__section" aria-labelledby="utility-menu-help-title">
         <h2 id="utility-menu-help-title" class="utility-menu__section-title">參考與教學</h2>
         <div class="utility-menu__grid">
-          <!-- 「冒險者聯盟規則」獨占一整列放最上面；「怪物資料」（bestiary-viewer.js）在它原本的位置（規劃 21.26）。 -->
+          <!-- 「認識角卡」「初次遊玩」在最上面，接著「冒險者聯盟規則」獨占一整列；「怪物資料」（bestiary-viewer.js）在它原本的位置（規劃 21.26）。 -->
+          <button type="button" id="restart-onboarding-btn" class="utility-menu__button" title="了解欄位、裝備、法術與搜尋">認識角卡</button>
+          <button type="button" id="first-table-tour-btn" class="utility-menu__button" title="角色做好了，接下來怎麼玩？">初次遊玩</button>
           <button type="button" id="al-rules-btn" class="utility-menu__button utility-menu__button--wide" aria-haspopup="dialog">冒險者聯盟規則</button>
           <button type="button" id="bestiary-viewer-btn" class="utility-menu__button" aria-haspopup="dialog">怪物資料</button>
           <button type="button" id="reference-deities-btn" class="utility-menu__button">認識神祇</button>
@@ -283,8 +287,6 @@
             </svg>
             <span>網站 <span class="utility-menu__nowrap">QR Code</span></span>
           </button>
-          <button type="button" id="restart-onboarding-btn" class="utility-menu__button" title="了解欄位、裝備、法術與搜尋">認識角卡</button>
-          <button type="button" id="first-table-tour-btn" class="utility-menu__button" title="角色做好了，接下來怎麼玩？">初次遊玩</button>
         </div>
       </section>
 
@@ -292,9 +294,8 @@
         <div class="utility-menu__divider" role="separator"></div>
         <h2 id="utility-menu-system-title" class="utility-menu__section-title">系統</h2>
         <div class="utility-menu__grid">
+          <!-- 「加入主畫面」在左、「清除紀錄」在右；不顯示「加入主畫面」時（pwa.js）「清除紀錄」獨占一整列。 -->
           <button type="button" id="pwa-menu-btn" class="utility-menu__button" aria-haspopup="dialog" hidden>加入主畫面</button>
-          <!-- 「自訂內容」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口；分享模式不顯示。 -->
-          <button type="button" id="user-library-btn" class="utility-menu__button" aria-haspopup="dialog">自訂內容</button>
           <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">清除紀錄</button>
         </div>
       </section>
@@ -1603,9 +1604,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261201-multiclass-option-library"></script>
+  <script src="feat-ui.js?v=20261201-multiclass-b2-fixes"></script>
   <script src="spell-sources.js?v=20261201-multiclass-option-library"></script>
-  <script src="class-features-ui.js?v=20261201-multiclass-option-library"></script>
+  <script src="class-features-ui.js?v=20261201-multiclass-b2-fixes"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1847,7 +1848,7 @@ window.getCharacterSize = () => characterSize;
 // 種族選單最後一組「自創種族」（自訂內容庫的種族，user-content.js 掛上後呼叫）：值是作品 ID（user-race-…），文字只寫名稱（分享頁加「(自創)」）。
 // 角色選的自訂種族找不到時保留原值，多一個停用的「找不到的自訂種族」並選著（規劃 15.5、21.24）；規則當成沒有種族（getRaceRules 是 null），
 // 改選別的種族時拿掉。固定選項（內建種族）照舊寫在 HTML，建置的種族選單檢查只讀它們。
-const MISSING_USER_RACE_LABEL = "找不到的自訂種族";
+const MISSING_USER_RACE_LABEL = "找不到的自創種族";
 function syncUserRaceOptions() {
   const select = document.getElementById("race");
   if (!select) return;
@@ -1897,7 +1898,7 @@ window.applyUserRaceChange = applyUserRaceChange;
 // 背景選單最後一組「自創背景」（自訂內容庫的背景，user-content.js 掛上後呼叫，規劃 21.35）：值是作品 ID（user-bg-…），文字只寫名稱（分享頁加「(自創)」）。
 // 角色選的自訂背景找不到時保留原值，多一個停用的「找不到的自訂背景」並選著；規則當成沒有背景（getBackgroundRules 是 null），改選別的背景時拿掉。
 // 固定選項（內建背景）照舊寫在 HTML，建置的背景選單檢查只讀它們。
-const MISSING_USER_BACKGROUND_LABEL = "找不到的自訂背景";
+const MISSING_USER_BACKGROUND_LABEL = "找不到的自創背景";
 function syncUserBackgroundOptions() {
   const select = document.getElementById("background");
   if (!select) return;
@@ -3710,10 +3711,10 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
-<script src="inventory.js?v=20261201-item-charges" defer></script>
-<script src="inventory-ui.js?v=20261201-multiclass-a3" defer></script>
+<script src="inventory.js?v=20261201-menu-tweak" defer></script>
+<script src="inventory-ui.js?v=20261201-multiclass-b2-fixes" defer></script>
 <script src="magic-item-shop.js?v=20261130-user-items" defer></script>
-<script src="bestiary-viewer.js?v=20261130-druid-bestiary" defer></script>
+<script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -7399,7 +7400,7 @@ function validateCharacterState(data) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
   // 自訂背景：第 6 版以前在角色資料（__customBackground，轉換時搬進內容庫，不合格的只丟掉背景）；第 6 版起在內容庫，還帶這個欄位就整份拒絕。
-  if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自訂背景資料格式不正確");
+  if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自創背景資料格式不正確");
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
   if (legacyCustomSpellIds !== undefined && (!Array.isArray(legacyCustomSpellIds) || legacyCustomSpellIds.length > LEGACY_CUSTOM_SPELL_LIMIT
@@ -7412,14 +7413,14 @@ function validateCharacterState(data) {
   // 專長方框裡玩家選的值也一樣：不是字串、格號超過那一種給予的最大數量、自行管理列的 userPicks 形狀不對，都整份拒絕。
   const userContentStatus = Object.hasOwn(data, "__userContent") ? window.UserContent?.inspectLibrary(data.__userContent).status : "ok";
   if (userContentStatus === "newer") {
-    const error = new RangeError("自訂內容來自較新版本的網站");
+    const error = new RangeError("自創房規資料庫來自較新版本的網站");
     error.newerCharacterState = true;
     throw error;
   }
   if (userContentStatus !== "ok"
     || (Object.hasOwn(data, USER_TICKED_SAVES_STATE_KEY) && !window.UserContent?.normalizeTickedSaves(data[USER_TICKED_SAVES_STATE_KEY]))
     || (window.UserContent && !window.UserContent.isValidPickState(data))) {
-    const error = new TypeError("自訂子職或專長的資料不正確或超過上限");
+    const error = new TypeError("自創子職或專長的資料不正確或超過上限");
     error.userContentInvalid = true;
     throw error;
   }
@@ -8091,14 +8092,14 @@ function applyStateObjectNow(data) {
   updateClassFeatureChoiceReminder();
   if (userRaceMissingOnRestore) {
     userRaceMissingOnRestore = false;
-    window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這個角色選的自訂種族不在這台裝置的自訂內容庫。", { tone: "warning" });
+    window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這個角色選的自創種族不在這台裝置的自創房規資料庫。", { tone: "warning" });
   }
   if (userBackgroundMissingOnRestore) {
     userBackgroundMissingOnRestore = false;
-    window.AppDialog?.notify(window.UserContent?.MISSING_BACKGROUND_TEXT || "這個角色選的自訂背景不在這台裝置的自訂內容庫。", { tone: "warning" });
+    window.AppDialog?.notify(window.UserContent?.MISSING_BACKGROUND_TEXT || "這個角色選的自創背景不在這台裝置的自創房規資料庫。", { tone: "warning" });
   }
   if (subclassReplaced === "missing") {
-    window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自訂子職不在這台裝置的自訂內容庫。", { tone: "warning" });
+    window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自創子職不在這台裝置的自創房規資料庫。", { tone: "warning" });
   } else if (subclassReplaced) {
     window.AppDialog?.notify(`無法辨識存檔中的子職，已改為「${window.getSelectedSubclass?.(data.class)?.name || ""}」。`, { tone: "warning" });
   }
@@ -8479,8 +8480,8 @@ function showJsonExportTooLarge({ sizes }, avatarOmitted) {
   const lines = sizes.map(size => `• ${size.label} ${size.count} 個：${formatMiB(size.bytes)}`);
   return window.AppDialog.showMessage({
     title: "無法匯出 JSON",
-    message: `角色資料加上自訂內容超過 2 MiB；這麼大的檔案會匯不回來，所以這次沒有匯出。${avatarOmitted ? "（已經先拿掉角色圖片，還是太大。）" : ""}\n\n`
-      + (lines.length ? `自訂內容各類大小：\n${lines.join("\n")}\n\n請先刪掉一些用不到的作品，再匯出一次。` : "請先減少過多的角色資料，再匯出一次。"),
+    message: `角色資料加上自創房規資料庫超過 2 MiB；這麼大的檔案會匯不回來，所以這次沒有匯出。${avatarOmitted ? "（已經先拿掉角色圖片，還是太大。）" : ""}\n\n`
+      + (lines.length ? `資料庫各類大小：\n${lines.join("\n")}\n\n請先刪掉一些用不到的作品，再匯出一次。` : "請先減少過多的角色資料，再匯出一次。"),
     confirmLabel: "知道了"
   });
 }
@@ -8525,7 +8526,7 @@ function downloadStateAsJson() {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   if (SHARE_MODE) window.AppDialog.notify("分享模式匯出的檔案不含角色圖片。", { tone: "info" });
   else if (avatarOmitted) window.AppDialog.notify("角色資料加上角色圖片會超過 2 MiB，這次匯出未包含角色圖片。", { tone: "warning" });
-  if (libraryOmitted) window.AppDialog.notify("自訂內容讀不懂，這次匯出的檔案沒有帶自訂內容；請重新整理頁面後再匯出一次。", { tone: "warning" });
+  if (libraryOmitted) window.AppDialog.notify("自創房規資料庫讀不懂，這次匯出的檔案沒有帶資料庫裡的作品；請重新整理頁面後再匯出一次。", { tone: "warning" });
   window.twAnalytics?.track?.("character_json_export");
   return true;
 }
@@ -8542,7 +8543,7 @@ function showJsonImportFailure(e) {
       : e?.userLibraryUnreadable ? `${window.UserContent?.getStatus().message || ""}重新整理之前不能匯入 JSON。原角色尚未清除。`
       // 暫存要放檔案加上這台裝置原本的資料（失敗時還原用）。
       : isStorageQuotaError(e) ? "瀏覽器的暫存空間不夠，放不下這個檔案加上這台裝置原本的資料。請先匯出目前角色的 JSON 備份，用「清除紀錄」清掉這台裝置的角色，再匯入一次。原角色尚未清除。"
-      : `${e?.userContentInvalid ? "自訂子職或專長的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
+      : `${e?.userContentInvalid ? "自創子職或專長的資料不正確。" : ""}請確認角色檔案格式及數量正確，大小不超過 2 MiB、專長與工具各不超過 100 列，且瀏覽器允許分頁暫存。原角色尚未清除。`,
     confirmLabel: "關閉"
   });
 }
@@ -8571,15 +8572,15 @@ function confirmUserLibraryReplacement({ removed, changed }) {
     return section;
   };
   return window.AppDialog.requestDecision({
-    title: removed.length ? "匯入後會移除自訂內容" : "匯入後會改變自訂內容",
+    title: removed.length ? "匯入後會移除資料庫裡的作品" : "匯入後會改變資料庫裡的作品",
     variant: "user-library-import",
     // 「先匯出目前的備份」超過 2 MiB 時，說明視窗疊在這個視窗上面，不取消匯入。
     allowNested: true,
     confirmDisabled: true,
     renderContent(body, dialog) {
       body.appendChild(element("p", "user-library-lead", removed.length
-        ? "這個檔案是完整備份：匯入後，這台裝置上的自訂內容會整個換成檔案裡的內容。下面這些作品檔案裡沒有，匯入後會被刪除："
-        : "這個檔案是完整備份：匯入後，這台裝置上的自訂內容會整個換成檔案裡的內容。"));
+        ? "這個檔案是完整備份：匯入後，這台裝置上的自創房規資料庫會整個換成檔案裡的內容。下面這些作品檔案裡沒有，匯入後會被刪除："
+        : "這個檔案是完整備份：匯入後，這台裝置上的自創房規資料庫會整個換成檔案裡的內容。"));
       // 依類別（compareLibrary 的順序，含之後的版本新增、這一版不認得的種類）。
       [...new Set(removed.map(entry => entry.kind))].forEach(kind => {
         const entries = removed.filter(entry => entry.kind === kind);
@@ -8590,7 +8591,7 @@ function confirmUserLibraryReplacement({ removed, changed }) {
           "檔案裡也有，但內容和這台裝置上的不一樣（例如備份之後又改過），匯入後會變回檔案裡的內容：", true));
       }
       const backup = element("div", "user-library-backup");
-      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自訂內容」的「從 JSON 檔加入」把作品加回來。"));
+      backup.appendChild(element("p", "", "想留著這些作品，請先匯出一份目前的備份；之後可以用選單「自創房規資料庫」的「從 JSON 檔加入」把作品加回來。"));
       const row = element("div", "user-library-backup__row");
       const exportButton = element("button", "app-dialog__button app-dialog__button--secondary", "先匯出目前的備份");
       exportButton.type = "button";
@@ -8623,7 +8624,7 @@ function confirmUserLibraryReplacement({ removed, changed }) {
 function confirmLegacyUserLibraryMerge() {
   return window.AppDialog.requestDecision({
     title: "這是舊版網站的檔案",
-    message: "這是舊版網站的檔案，你的自訂內容會保留，只加入檔案裡的。\n\n角色資料照樣會換成檔案裡的角色。",
+    message: "這是舊版網站的檔案，自創房規資料庫裡原有的作品會保留，只加入檔案裡的作品。\n\n角色資料照樣會換成檔案裡的角色。",
     cancelLabel: "取消", confirmLabel: "確認匯入",
     trigger: document.getElementById("utility-menu-toggle")
   });
@@ -8645,7 +8646,7 @@ async function importStateFromJsonFile(file) {
     migrated = migrateCharacterState(data);
     // 內容庫讀不懂時不能比對、也不能寫（讀不懂就不寫）。
     if (window.UserContent && !window.UserContent.getExportState()) {
-      const error = new Error("自訂內容讀不懂");
+      const error = new Error("自創房規資料庫讀不懂");
       error.userLibraryUnreadable = true;
       throw error;
     }
@@ -8667,10 +8668,11 @@ async function importStateFromJsonFile(file) {
       // 舊版檔案併入的數量上限（21.36）：入口先試一次，超過時在這裡說明（新頁面才寫內容庫，那裡失敗只能說「匯入未完成」）。
       const check = Object.hasOwn(migrated, "__userContent") ? window.UserContent.checkMerge?.(migrated.__userContent, { limits: "file" }) : null;
       if (check?.reason === "limit") {
-        const label = window.UserContent.kindLabel(check.kind);
+        // 句子寫「自創${label}」：種類名稱本身已經是「自創選項」時不重複。
+        const label = window.UserContent.kindLabel(check.kind).replace(/^自創/u, "");
         await window.AppDialog.showMessage({
           title: "JSON 匯入失敗",
-          message: `這個檔案的自訂${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單「自訂內容」刪掉 ${check.over} 個用不到的自訂${label}，再匯入一次。原角色尚未清除。`,
+          message: `這個檔案的自創${label}加上這台裝置上的，會有 ${check.limit + check.over} 個，超過上限。\n\n請先到選單「自創房規資料庫」刪掉 ${check.over} 個用不到的自創${label}，再匯入一次。原角色尚未清除。`,
           confirmLabel: "關閉"
         });
         return;
@@ -8695,7 +8697,7 @@ async function importStateFromJsonFile(file) {
   }
 }
 
-// 「自訂內容」總覽的「從 JSON 檔加入」：預檢照 JSON 匯入（2 MiB、validateCharacterState、存檔版本轉換），
+// 「自創房規資料庫」總覽的「從 JSON 檔加入」：預檢照 JSON 匯入（2 MiB、validateCharacterState、存檔版本轉換），
 // 只把轉換後的 __userContent 併進內容庫（UserContent.mergeLibrary，同編號、同名、上限照 15.4）；角色、autosave 都不動，不重新整理頁面。
 // 結果與失敗的說明由 UserContent.showMergeOutcome 顯示（疊在總覽上面）。
 async function addUserLibraryFromJsonFile(file) {
@@ -8832,7 +8834,7 @@ function migrateLocalLegacyCustomSpells() {
     // 搬的是這台裝置原有的資料：數量照讀檔的舊上限（21.36），不因新上限卡住。
     const merged = window.UserContent.mergeLibrary({ version: 1, spells: legacy.map(legacyCustomSpellToLibraryRecord) }, { limits: "keep" });
     if (!merged.ok) {
-      console.warn("自創法術搬進自訂內容失敗，下次開頁再試：", merged.reason);
+      console.warn("自創法術搬進自創房規資料庫失敗，下次開頁再試：", merged.reason);
       return false;
     }
     merged.renamed.filter(entry => entry.kind === "spells" && entry.sourceId !== entry.id).forEach(entry => idMap.set(entry.sourceId, entry.id));
@@ -8887,7 +8889,7 @@ function migrateLocalLegacyCustomBackground() {
   if (record) {
     const merged = window.UserContent.mergeLibrary({ version: 1, backgrounds: [record] }, { limits: "keep" });
     if (!merged.ok) {
-      console.warn("自訂背景搬進自訂內容失敗，這次只掛在記憶體，下次開頁再試：", merged.reason);
+      console.warn("自創背景搬進自創房規資料庫失敗，這次只掛在記憶體，下次開頁再試：", merged.reason);
       window.UserContent.setTransientBackgrounds([record]);
       legacyBackgroundMovePending = record;
       // 還原角色時的自動計算也會存檔：先停止自動存檔，舊存檔才不會被蓋掉。
@@ -8905,7 +8907,7 @@ function migrateLocalLegacyCustomBackground() {
     validateCharacterState(next);
     if (!window.dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
   } catch (error) {
-    console.warn("自訂背景寫進目前角色失敗，下次開頁再試：", error);
+    console.warn("自創背景寫進目前角色失敗，下次開頁再試：", error);
     if (record) {
       legacyBackgroundMovePending = record;
       autosaveRestoreBlocked = true;
@@ -8917,7 +8919,7 @@ function migrateLocalLegacyCustomBackground() {
 // 本機搬家沒完成：自動存檔已經停止（舊存檔留著，下次開頁再搬），還原角色之後提示一次。
 function noticeLegacyBackgroundMovePending() {
   if (!legacyBackgroundMovePending) return;
-  window.AppDialog?.notify(`自訂背景「${legacyBackgroundMovePending.name}」還沒搬進這台裝置的自訂內容（儲存空間可能已滿），這次的修改不會自動存檔。請先匯出 JSON 備份，清出空間後重新整理。`, { tone: "warning" });
+  window.AppDialog?.notify(`自創背景「${legacyBackgroundMovePending.name}」還沒搬進這台裝置的自創房規資料庫（儲存空間可能已滿），這次的修改不會自動存檔。請先匯出 JSON 備份，清出空間後重新整理。`, { tone: "warning" });
 }
 
 function restoreAllFields() {
@@ -8967,7 +8969,7 @@ function restoreAllFields() {
           const written = staged.libraryConfirmed === true ? window.UserContent.replaceLibrary(imported.__userContent)
             : window.UserContent.mergeLibrary(imported.__userContent, { limits: "file" });
           // 寫不進去（含內容庫讀不懂）時內容庫沒有變，失敗處理不寫回它。
-          if (!written.ok) throw new Error(`無法寫入自訂內容：${written.reason}`);
+          if (!written.ok) throw new Error(`無法寫入自創房規資料庫：${written.reason}`);
           libraryTouched = true;
           imported = remapRenamedUserBackground(imported, written.renamed);
         }
@@ -9736,7 +9738,7 @@ window.addEventListener("DOMContentLoaded", async function() {
           + "• 各職業的選項與法術記憶（含手動法術）\n"
           + "• 快速創角進度與購點紀錄\n"
           + "• 跑團模式的按鈕顯示設定與介面狀態\n\n"
-          + "冒險日誌、擲骰紀錄會保留。自訂內容（自訂專長、子職、自創法術）預設保留，下一個角色還能選用。\n"
+          + "冒險日誌、擲骰紀錄會保留。自創房規資料庫的作品（自創專長、子職、法術等）預設保留，下一個角色還能選用。\n"
           + "此操作無法復原，建議先匯出 JSON 備份。",
         renderContent: libraryCounts || libraryUnreadable ? body => {
           const box = document.createElement("div");
@@ -9748,10 +9750,10 @@ window.addEventListener("DOMContentLoaded", async function() {
           removeLibraryInput.id = "clear-user-library";
           removeLibraryInput.dataset.stateTransient = "true";
           const text = document.createElement("span");
-          text.textContent = `同時刪除自訂內容（${libraryUnreadable ? "目前讀不懂" : libraryCounts}）`;
+          text.textContent = `同時刪除自創房規資料庫（${libraryUnreadable ? "目前讀不懂" : libraryCounts}）`;
           label.append(removeLibraryInput, text);
           const note = document.createElement("small");
-          note.textContent = "勾了以後，這台裝置上寫好的自訂內容也會刪掉；沒有匯出過的作品就找不回來。";
+          note.textContent = "勾了以後，這台裝置上自創房規資料庫的作品也會刪掉；沒有匯出過的作品就找不回來。";
           box.append(label, note);
           body.appendChild(box);
         } : undefined,
@@ -9793,7 +9795,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     importJsonBtn.addEventListener("click", async () => {
       const confirmed = await window.AppDialog.requestDecision({
         title: "匯入 JSON 將取代目前角色",
-        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。自訂內容也會換成檔案裡的內容（舊版網站的檔案只加入）；有作品會被移除時，選好檔案後會先列出來讓你確認。請先匯出 JSON 備份目前角色，再繼續匯入。",
+        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。自創房規資料庫也會換成檔案裡的內容（舊版網站的檔案只加入作品）；有作品會被移除時，選好檔案後會先列出來讓你確認。請先匯出 JSON 備份目前角色，再繼續匯入。",
         cancelLabel: "取消",
         confirmLabel: "選擇 JSON 檔案",
         intent: "danger",
@@ -9808,7 +9810,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     });
   }
 
-  // 「自訂內容」總覽（選單「系統」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
+  // 「自創房規資料庫」總覽（選單「角色資料」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
   const userLibraryBtn = document.getElementById("user-library-btn");
   if (userLibraryBtn) {
     userLibraryBtn.addEventListener("click", () => {

@@ -97,8 +97,10 @@ html.is-share-mode .utility-menu__system:not(:has(#pwa-menu-btn:not([hidden]))) 
   display: none;
 }
 
-/* 分享模式的「系統」區只剩「加入主畫面」（「自訂內容」「清除紀錄」都不顯示）：橫跨兩欄。 */
-html.is-share-mode .utility-menu__system #pwa-menu-btn {
+/* 分享模式的「系統」區只剩「加入主畫面」（「清除紀錄」不顯示）：橫跨兩欄。
+   「參考與教學」少了「認識角卡」，最上面的「初次遊玩」也橫跨兩欄，不留空格。 */
+html.is-share-mode .utility-menu__system #pwa-menu-btn,
+html.is-share-mode #first-table-tour-btn {
   grid-column: 1 / -1;
 }
 
