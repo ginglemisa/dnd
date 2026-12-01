@@ -571,6 +571,64 @@
   align-self: center;
 }
 
+/* 「特性」頁籤標題列右側的「兼職」開關（multiclass-ui.js，決定 3）：和「網站版｜SRD 版」收在同一個容器，一起靠右、放不下時一起換行；
+   兩者之間不加「｜」，留約 1.5 個字寬（B1、N1）。字級字重同版本頁籤；沒開灰字、開著強調色。懸停不變色（iPhone 點完會停在懸停），
+   只在有滑鼠時加底線（B4）。 */
+.character-feature-title > .character-feature-title__actions {
+  display: flex;
+  align-items: center;
+  gap: 1.5em;
+  margin: 0 0 0 auto;
+  align-self: center;
+  font-size: var(--fs-xs);
+}
+
+.character-feature-title__actions > .class-version-switch {
+  margin: 0;
+}
+
+.multiclass-switch {
+  width: auto;
+  min-width: 0;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+
+.character-feature-title__actions .multiclass-switch:hover,
+.character-feature-title__actions .multiclass-switch:active {
+  transform: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.character-feature-title__actions .multiclass-switch[aria-checked="true"] {
+  color: var(--accent-strong);
+}
+
+@media (hover: hover) {
+  .multiclass-switch:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+}
+
+.multiclass-switch:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 /* SRD 版顯示時隱藏網站版的輸出區（只限仍在頁籤內時；補齊職業選項視窗借走 #classFeatures 時照常顯示）。 */
 .character-feature-panel[data-content-version="srd"] > .output:not(.class-srd-output) {
   display: none;

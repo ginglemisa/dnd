@@ -116,8 +116,8 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261201-menu-tweak">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-menu-tweak">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-multiclass-c2">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-multiclass-c2">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -161,9 +161,10 @@
   <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261201-multiclass-b2-fixes" defer></script>
   <script src="spell-management.js?v=20261201-multiclass-b2" defer></script>
-  <script src="share-readonly.js?v=20261201-multiclass-a3" defer></script>
+  <script src="share-readonly.js?v=20261201-multiclass-c2" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
+  <script src="multiclass-ui.js?v=20261201-multiclass-c2" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261122-al-return" defer></script>
@@ -677,7 +678,7 @@
     <div class="basic-row basic-row--class-level">
     <div class="mini-stat-card basic-pair-card basic-pair-card--class-level">
       <div class="basic-pair-field basic-pair-field--class">
-        <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業">職業<span class="field-details-arrow" aria-hidden="true">›</span></button>
+        <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業"><span data-class-field-label>職業</span><span class="field-details-arrow" aria-hidden="true">›</span></button>
         <select id="class">
           <option value="">待選</option>
           <option value="barbarian">野蠻人</option>
@@ -721,6 +722,19 @@
             <option value="tropical">熱帶</option>
           </select>
         </div>
+      </div>
+      <!-- 兼職（C2，multiclass-ui.js）：開了兼職才出現。每個兼職一組；下拉只是 __multiclass 的鏡像（data-state-transient）。 -->
+      <div id="multiclass-entries" class="multiclass-entries" hidden></div>
+      <div id="multiclass-footer" class="multiclass-footer" hidden>
+        <div class="multiclass-footer__add">
+          <button type="button" id="multiclass-add-btn" class="multiclass-add">＋新增兼職</button>
+          <p id="multiclass-add-note" class="multiclass-footer__note" hidden></p>
+        </div>
+        <div class="basic-pair-field multiclass-footer__total">
+          <label class="mini-stat-label" for="character-total-level">總等級</label>
+          <input id="character-total-level" class="multiclass-total" type="text" value="" readonly data-state-transient="true" data-calculation="total-level">
+        </div>
+        <p id="multiclass-status" class="sr-only" role="status" aria-live="polite"></p>
       </div>
     </div>
   </div>
@@ -1606,7 +1620,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261201-multiclass-library-copy"></script>
   <script src="spell-sources.js?v=20261201-multiclass-option-library"></script>
-  <script src="class-features-ui.js?v=20261201-multiclass-library-copy"></script>
+  <script src="class-features-ui.js?v=20261201-multiclass-c2"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -4166,6 +4180,8 @@ function getCalculationTip(trigger) {
   const type = trigger?.dataset?.calculation;
   const field = trigger?.dataset?.calculationField ? document.getElementById(trigger.dataset.calculationField) : trigger;
   if (!type || !String(field?.value ?? "").trim()) return null;
+  // 兼職的總等級（C2）：不是自動計算的數字，自動計算關閉時也可以看。
+  if (type === "total-level") return window.MulticlassUI?.getTotalLevelTip?.() || null;
   if (type === "attack-hit" || type === "attack-damage") return getAttackCalculationTip(trigger);
   if (!isAutomaticKeyStatsEnabled() || document.documentElement.dataset.viewMode === "tabletop") return null;
   if (type === "max-hp") return getMaxHpCalculationTip();
@@ -7915,6 +7931,8 @@ function applyStateObject(data) {
     pendingDerivedChecksLoad = data;
     if (data[DERIVED_CHECKS_STATE_KEY] === true) derivedChecksStateKnown = true;
   }
+  // 兼職（C2）：數值頁的兼職區塊與特性視窗的開關照讀進來的資料重畫（沒有 __multiclass 時回到單職的樣子）。
+  window.MulticlassUI?.render?.();
   return result;
 }
 
