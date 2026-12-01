@@ -346,7 +346,8 @@
   background: var(--surface-soft);
 }
 
-.character-features-picker__group--background { --picker-columns: 7; }
+/* 背景：內建 8 個一列（含擴充），自創背景在第二列（__user-row）。 */
+.character-features-picker__group--background { --picker-columns: 8; }
 .character-features-picker__group--race { --picker-columns: 9; }
 /* 「特性」頁籤的等級跳轉列：五格只有文字，高度和背景列相同；目前所在區段用 aria-current，外觀同選中的選項。
    「子職」格是篩選開關（aria-pressed），開著時面板帶 data-subclass-filter，只留子職段落（網站版與 SRD 版都適用）。 */
@@ -468,22 +469,36 @@
   display: inline;
 }
 
-/* 選擇列寬度低於 340px：背景 3＋4、種族 4＋5 兩列。 */
+/* 背景快選的第一列（內建 8 個）：全名 → 縮小字 → 第一個字三段（data-label-fit，class-features-ui.js 照撐開後的寬度量）；
+   全名放不下時才換，按鈕的 title、aria-label 一律是全名。 */
+.character-features-picker .character-features-picker__group--background > .character-features-picker__option {
+  overflow: hidden;
+}
+
+.character-features-picker__group--background > .character-features-picker__option .character-features-picker__label--short,
+.character-features-picker__group--background[data-label-fit="short"] > .character-features-picker__option .character-features-picker__label--full {
+  display: none;
+}
+
+.character-features-picker__group--background[data-label-fit="short"] > .character-features-picker__option .character-features-picker__label--short {
+  display: inline;
+}
+
+.character-features-picker .character-features-picker__group--background[data-label-fit="small"] > .character-features-picker__option {
+  font-size: 0.8rem;
+}
+
+/* 選擇列寬度低於 340px：種族 4＋5 兩列（背景改用第一列的單字退路，不分兩列）。 */
 @container (max-width: 339.98px) {
-  .character-features-picker__group--background { --picker-columns: 12; }
   .character-features-picker__group--race { --picker-columns: 20; }
 
-  .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(-n + 3) { grid-column: span 4; }
-  .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(n + 4) { grid-column: span 3; }
   .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(-n + 4) { grid-column: span 5; }
   .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(n + 5) { grid-column: span 4; }
 
-  .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(4),
   .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(5) {
     border-left: 0;
   }
 
-  .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(n + 4),
   .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(n + 5) {
     border-top: 1px solid var(--border);
   }
@@ -492,20 +507,15 @@
 /* 不支援 container query 的瀏覽器（iOS 15）：選擇列的寬度是視窗寬減 28px；內容與上面那一段相同，改動時兩段一起改。 */
 @supports not (container-type: inline-size) {
   @media (max-width: 367.98px) {
-    .character-features-picker__group--background { --picker-columns: 12; }
     .character-features-picker__group--race { --picker-columns: 20; }
 
-    .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(-n + 3) { grid-column: span 4; }
-    .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(n + 4) { grid-column: span 3; }
     .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(-n + 4) { grid-column: span 5; }
     .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(n + 5) { grid-column: span 4; }
 
-    .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(4),
     .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(5) {
       border-left: 0;
     }
 
-    .character-features-picker .character-features-picker__group--background .character-features-picker__option:nth-child(n + 4),
     .character-features-picker .character-features-picker__group--race .character-features-picker__option:nth-child(n + 5) {
       border-top: 1px solid var(--border);
     }

@@ -9,7 +9,7 @@
     return globalScope.getClassFeatureRules?.(classKey) || [];
   }
 
-  // 內建背景的規則與顯示文字（background-content.generated.js）；自訂背景另讀 state.__customBackground。
+  // 背景的規則與顯示文字（background-content.generated.js；自創背景由 user-content.js 掛在同一份，PDF 只印名稱）。
   function getBuiltInBackground(backgroundKey) {
     const rules = typeof backgroundRules !== 'undefined' ? backgroundRules : (globalScope.backgroundRules || {});
     const text = typeof backgroundText !== 'undefined' ? backgroundText : (globalScope.backgroundText || {});
@@ -1312,11 +1312,9 @@ function isWeaponRowEmpty(payload, slot) {
     payload.Class1 = (Number.isFinite(levelNumber) && levelNumber >= (getClassRules(classKey)?.subclassLevel ?? 3))
       ? getSubclassLabel(classKey)
       : '';
-    payload.Background2 = backgroundKey === 'custom'
-      ? normalizeText(state.__customBackground?.名稱)
-      : (getOfficialSheetName(OFFICIAL_SHEET_BACKGROUND_NAMES, backgroundKey, options)
-        || getBuiltInBackground(backgroundKey)?.rules.name
-        || payload.Background2);
+    payload.Background2 = getOfficialSheetName(OFFICIAL_SHEET_BACKGROUND_NAMES, backgroundKey, options)
+      || getBuiltInBackground(backgroundKey)?.rules.name
+      || payload.Background2;
     payload.Specie1 = globalScope.getRaceRules?.(normalizeText(state.race))?.name || payload.Specie1;
     payload.alignment1 = ALIGNMENT_LABELS[normalizeText(state.alignment)] || payload.alignment1;
     payload.spell_cast_attri1 = SPELL_CAST_ABILITY_LABELS[normalizeText(state['spellcasting-ability'])] || payload.spell_cast_attri1;

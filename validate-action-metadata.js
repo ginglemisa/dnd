@@ -4946,7 +4946,7 @@ async function verifyCustomSpellUi(browser, url) {
     assert.equal(saved.spellId, spell.spellId, "editing preserves stable ID");
     assert.equal(saved.nameZh, "自創霜火改名");
     assert.equal(exported.__tabletopActionPreferences.customSpells, undefined, "custom spells no longer travel in tabletop preferences");
-    assert.equal(exported.__saveVersion, 5);
+    assert.equal(exported.__saveVersion, await page.evaluate(() => CHARACTER_STATE_VERSION), "the export is written at the current save version");
     const autosaveView = await page.evaluate(() => { const state = collectStateObject(); return { hasLibrary: Object.hasOwn(state, "__userContent"), text: JSON.stringify(state) }; });
     assert.equal(autosaveView.hasLibrary, false);
     assert.equal(autosaveView.text.includes(spell.spellId), true, "the character keeps the selection");
@@ -5572,16 +5572,16 @@ async function verifyUserFeatEligibility(browser, url) {
     assert.deepEqual(await menu("feat-0"), [["user-feat-origin01", "夜行者"]], "manual rows show only the custom feat name");
     assert.equal(await page.locator('#feat-0 optgroup').getAttribute("label"), "自創專長", "manual rows group custom feats last");
     assert.equal(await page.locator("#feat-0-desc .feat-desc-title").textContent(), "夜行者");
-    // 自訂背景：起源專長清單也列出自訂起源專長，背景說明顯示名稱。
-    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", background: "custom", __userContent: content,
-      __customBackground: { 名稱: "夜巡人", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "user-feat-origin01", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴",
-        裝備: "A、B 二擇一", 裝備A: "長棍", 裝備B: "50 金幣", 描述: "" } }), [base, content]);
-    assert.equal(await page.evaluate(() => CustomBackground.getState()?.專長), "user-feat-origin01", "a custom background keeps its custom origin feat");
+    // 自創背景（第 8 步）：起源專長清單也列出自訂起源專長（最後一組「自創專長」），背景說明顯示名稱。
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4", background: "user-bg-nightwat",
+      __userContent: { ...content, backgrounds: [{ id: "user-bg-nightwat", name: "夜巡人", abilities: ["str", "dex", "con"], feat: { id: "user-feat-origin01" },
+        skills: ["運動", "隱匿"], tool: { fixed: "里拉琴" }, equipmentA: "長棍" }] } }), [base, content]);
+    assert.equal(await page.evaluate(() => getBackgroundRules("user-bg-nightwat")?.feat.id), "user-feat-origin01", "a custom background keeps its custom origin feat");
     assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：夜行者/u, "the background panel names the custom feat");
-    await page.evaluate(() => { void CustomBackground.open(); });
-    assert.deepEqual(await page.locator("#custom-background-feat option").evaluateAll(options => options.filter(option => option.value.startsWith("user-")).map(option => option.textContent)),
-      ["夜行者(起源)"], "the custom background origin feat list includes custom origin feats");
-    await page.locator('.app-dialog[data-variant="custom-background"] .app-dialog__button--secondary').click();
+    await page.evaluate(() => { void UserContent.openBackgroundEditor("user-bg-nightwat"); });
+    assert.deepEqual(await page.locator("#ub-feat option").evaluateAll(options => options.filter(option => option.value.startsWith("user-"))
+      .map(option => [option.textContent, option.parentElement.label])), [["夜行者(起源)", "自創專長"]], "the custom background origin feat list includes custom origin feats");
+    await page.locator('.app-dialog[data-variant="user-background-editor"] .app-dialog__button--secondary').click();
     assert.deepEqual(errors, [], "user feat eligibility errors");
   } finally {
     await page.close();

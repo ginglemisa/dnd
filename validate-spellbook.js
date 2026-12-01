@@ -1691,17 +1691,21 @@ async function verifyPreparedAbilityGate(browser, url) {
     assert.equal(await requirementText.innerText(), "請先選好職業、等級、背景與種族，才能使用『準備法術』。", "a chosen ability keeps the original wording");
     await apply(page, modern({ class: "fighter", level: "5", background: "acolyte", "spellcasting-ability": "" }));
     assert.equal(await ability.isVisible(), true); assert.equal(await button.isDisabled(), true, "background Magic Initiate requires the ability");
-    // 自訂背景依起源專長內容檔的 grantsSpellcasting 判斷施法來源：魔法學徒有，其他起源專長沒有。
-    const custom = feat => ({ 名稱: "自訂冒險", 屬性: "力量,敏捷,體質", 專長: feat, 技能熟練: "運動,隱匿", 工具熟練: "里拉琴", 裝備A: "長劍", 描述: "" });
-    await apply(page, modern({ class: "fighter", level: "5", background: "custom", __customBackground: custom("強韌體魄"), "spellcasting-ability": "" }));
+    // 自創背景（第 8 步，作品在內容庫）依起源專長內容檔的 grantsSpellcasting 判斷施法來源：魔法學徒有，其他起源專長沒有。
+    const custom = feat => page.evaluate(feat => UserContent.replaceLibrary({ version: 1, backgrounds: [{ id: "user-bg-adventur", name: "自訂冒險", abilities: ["str", "dex", "con"],
+      feat: { id: feat }, skills: ["運動", "隱匿"], tool: { fixed: "里拉琴" }, equipmentA: "長劍" }] }), feat);
+    await custom("強韌體魄");
+    await apply(page, modern({ class: "fighter", level: "5", background: "user-bg-adventur", "spellcasting-ability": "" }));
     assert.equal(await ability.isVisible(), false, "a custom background without a spellcasting origin feat is not a source");
     assert.equal(await button.isEnabled(), true);
     assert.equal(await page.evaluate(() => hasSpellcastingCapability()), false);
-    await apply(page, modern({ class: "fighter", level: "5", background: "custom", __customBackground: custom("魔法學徒"), "spellcasting-ability": "" }));
+    await custom("魔法學徒");
+    await apply(page, modern({ class: "fighter", level: "5", background: "user-bg-adventur", "spellcasting-ability": "" }));
     assert.equal(await ability.isVisible(), true, "a custom background with Magic Initiate is a spellcasting source");
     assert.equal(await button.isDisabled(), true);
-    assert.equal(await page.evaluate(() => hasSpellcastingCapabilityForSelections({ className: "fighter", background: "custom", race: "human" })), true,
+    assert.equal(await page.evaluate(() => hasSpellcastingCapabilityForSelections({ className: "fighter", background: "user-bg-adventur", race: "human" })), true,
       "the origin feat rule decides without the selected-feat shortcut");
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
     // Without any spellcasting source the field is hidden and not required, so manual management stays reachable.
     await apply(page, modern({ class: "fighter", level: "5", "spellcasting-ability": "" }));
     assert.equal(await ability.isVisible(), false); assert.equal(await button.isEnabled(), true);
@@ -2755,7 +2759,7 @@ async function verifyCustomSpellPreparation(browser, url) {
       library: legacySpells.map(spell => [spell.spellId, spell.nameZh === "護盾術" ? "護盾術(2)" : spell.nameZh, 8]),
       entries: [["custom-spell-count", "wizard"], ["custom-spell-cantrip", "wizard"]],
       legacy: ["custom-spell-tt", "custom-spell-perm", "custom-spell-same"],
-      book: ["custom-spell-count"], version: 5, counts: { cantrips: 1, prepared: 1 }
+      book: ["custom-spell-count"], version: await page.evaluate(() => CHARACTER_STATE_VERSION), counts: { cantrips: 1, prepared: 1 }
     }, "local move: library (all casting classes, built-in name numbered), prepared, legacy extras and wizard book");
     // 重做也沒關係：再搬一次（例如舊分頁把 customSpells 寫回跑團偏好）不會多出作品或選擇。
     await page.evaluate(([key, spells]) => { const prefs = JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify({ ...prefs, customSpells: spells })); },

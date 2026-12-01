@@ -2713,8 +2713,25 @@ async function verifyFeatureChoiceDisclosures(browser, url) {
   console.log("Feature choice disclosures: keyboard, chosen summaries, rerender, reload, clear and desktop/mobile passed.");
 }
 
-async function verifyCustomBackground(browser, url) {
+// 自創背景的編輯視窗與角色卡（第 8 步、規劃 21.35）：「自訂內容」總覽 → 編輯視窗（檢查、焦點、字數上限、UI 修改的字樣、工具下拉、預設法術列表）、
+// 選單最後一組「自創背景」、背景頁（標題只寫名稱、(A) 不能點、(B) 可以點、介紹、去哪裡改；XSS）、專長列與工具列、購點、PDF、原地編輯、
+// 分享頁（「(自創)」、沒有去哪裡改、不寫本機存檔）、手機版面、刪除使用中的作品、清除紀錄（預設不刪內容庫）。
+async function verifyUserBackgroundEditor(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+  const dialog = page.locator('.app-dialog[data-variant="user-background-editor"]');
+  const save = () => dialog.getByRole("button", { name: "儲存背景" }).click();
+  const focused = () => page.evaluate(() => document.activeElement.id);
+  const library = () => page.evaluate(() => UserContent.getBackgrounds());
+  const openOverview = async () => { await page.evaluate(() => { void UserContent.openLibraryOverview(); }); await overview.waitFor(); };
+  const closeOverview = async () => { await overview.getByRole("button", { name: "關閉", exact: true }).click(); await overview.waitFor({ state: "detached" }); };
+  const openEditor = async id => { await openOverview(); await overview.locator(`[data-background-id="${id}"] .user-library-item__edit`).click(); await dialog.waitFor(); };
+  const saveAndClose = async () => { await save(); await dialog.waitFor({ state: "detached" }); await closeOverview(); };
+  const tick = async abilities => {
+    for (const id of ["str", "dex", "con", "int", "wis", "cha"]) await page.locator(`#ub-ability-${id}`).setChecked(abilities.includes(id));
+  };
+  const equipmentA = '<img src=x onerror="window.customEquipmentInjected=true">\n長棍、旅行者服裝、剩餘金幣';
+  const description = '<img src=x onerror="window.customBackgroundInjected=true">\n我的背景描述';
   try {
     await page.goto(url);
     await page.locator("#legal-close-btn").click();
@@ -2726,182 +2743,196 @@ async function verifyCustomBackground(browser, url) {
     assert.equal(await page.locator("#background-features-section").isVisible(), true, "background heading has a working delegated event binding");
     await page.keyboard.press("Escape");
     const original = await page.evaluate(() => collectStateObject());
-    const dialog = page.locator('.app-dialog[data-variant="custom-background"]');
-    const editButton = page.locator("#custom-background-edit");
-    assert.equal(await editButton.isVisible(), false);
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂");
-    await page.locator("#background").selectOption("custom");
+    assert.deepEqual([await page.locator("#custom-background-edit").count(), await page.locator("#background optgroup").count(), await page.locator('#background option[value="custom"]').count()],
+      [0, 0, 0], "no edit button, no 「自訂」 option and no 自創背景 group while the library has no backgrounds (21.35 #10)");
+
+    // 新增：入口在「自訂內容」總覽，背景一組排在種族後面。
+    await openOverview();
+    const kinds = await overview.locator(".user-library-kind").evaluateAll(groups => groups.map(group => group.dataset.kind));
+    assert.deepEqual(kinds.slice(kinds.indexOf("races"), kinds.indexOf("races") + 2), ["races", "backgrounds"], "the backgrounds group follows races");
+    assert.deepEqual([await overview.locator('[data-kind="backgrounds"] .user-library-kind__count').textContent(), await overview.locator('[data-kind="backgrounds"] .user-library-empty').textContent()],
+      ["0 個（上限 12）", "還沒有自訂背景。"]);
+    await overview.locator('[data-kind="backgrounds"] .user-content-add').click();
     await dialog.waitFor();
-    assert.equal(await page.inputValue("#background"), "soldier", "background switch is atomic");
-    assert.deepEqual(await page.evaluate(() => collectStateObject()), original, "draft fields stay outside character state");
-    await page.keyboard.press("Escape");
-    assert.deepEqual(await page.evaluate(() => collectStateObject()), original, "cancelled creation preserves the original choices");
-    await page.locator("#background").selectOption("custom");
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    assert.match(await dialog.locator("#custom-background-error").textContent(), /請填寫/);
-    assert.equal(await page.evaluate(() => document.activeElement.id), "custom-background-name");
-    await page.locator("#custom-background-name").fill("自訂冒險");
-    assert.equal(await page.locator("#custom-background-name").getAttribute("maxlength"), "4");
-    assert.equal(await page.locator("#custom-background-equipment-a").getAttribute("maxlength"), "100");
-    assert.equal(await page.locator("#custom-background-description").getAttribute("maxlength"), "500");
-    assert.match(await dialog.textContent(), /填妥名稱、選項、裝備\(A\)的內容之後才能存檔/);
-    const equipmentA = '<img src=x onerror="window.customEquipmentInjected=true">\n長棍、旅行者服裝、剩餘金幣';
-    await page.locator("#custom-background-equipment-a").fill(equipmentA);
-    for (const [id, value] of Object.entries({
-      "ability-0": "力量", "ability-1": "力量", "ability-2": "體質",
-      feat: "強韌體魄", "skill-0": "運動", "skill-1": "隱匿", tool: "里拉琴"
-    })) await page.locator(`#custom-background-${id}`).selectOption(value);
-    assert.equal(await page.locator("#custom-background-tool option").count(), await page.evaluate(() => ToolProficiencyCatalog.allTools.length + 1));
-    assert.equal(await page.locator("#custom-background-feat option").count(), await page.evaluate(() => Object.values(getAllFeatRules()).filter(rule => rule.type === "origin").length + 1));
-    assert.equal(await page.locator(".custom-background-field-group").evaluateAll(groups => groups.every(group => {
-      const boxes = Array.from(group.querySelectorAll("select"), el => el.getBoundingClientRect());
-      return boxes.every(box => Math.abs(box.top - boxes[0].top) < 1);
-    })), true, "desktop abilities and skills each share a row");
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    assert.equal(await page.evaluate(() => document.activeElement.id), "custom-background-ability-1", "duplicate ability focuses the correction");
-    await page.locator("#custom-background-ability-1").selectOption("敏捷");
-    await page.locator("#custom-background-skill-1").selectOption("運動");
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    assert.equal(await page.evaluate(() => document.activeElement.id), "custom-background-skill-1");
-    await page.locator("#custom-background-skill-1").selectOption("隱匿");
-    await page.locator("#custom-background-equipment-a").fill("   ");
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    assert.equal(await page.evaluate(() => document.activeElement.id), "custom-background-equipment-a", "equipment A is required");
-    for (const [id, length] of [["equipment-a", 101], ["description", 501], ["name", 5]]) {
-      await page.locator("#custom-background-equipment-a").fill(equipmentA);
-      await page.locator(`#custom-background-${id}`).evaluate((input, length) => { input.value = "字".repeat(length); }, length);
-      await dialog.getByRole("button", { name: "儲存背景" }).click();
-      assert.equal(await page.evaluate(() => document.activeElement.id), `custom-background-${id}`, "overlong fields are rejected even if maxlength is bypassed");
-      assert.equal(await page.locator(`#custom-background-${id}`).getAttribute("aria-invalid"), "true");
-      assert.deepEqual(await page.evaluate(() => collectStateObject()), original, "invalid drafts do not change the character");
-      await page.locator(`#custom-background-${id}`).fill(id === "name" ? "自訂冒險" : "");
+    assert.match(await dialog.textContent(), /新增自訂背景/u);
+    await save();
+    assert.equal(await focused(), "ub-name", "an empty form focuses the first field to correct");
+    assert.equal(await page.locator("#ub-name").getAttribute("aria-invalid"), "true");
+    assert.match(await dialog.locator(".user-content-error-summary").textContent(), /有 \d+ 個欄位要修正/u);
+    assert.deepEqual(await page.evaluate(() => ["ub-name", "ub-equipment-a", "ub-intro"].map(id => document.getElementById(id).maxLength)), [4, 100, 500]);
+    // 編輯視窗的字樣（21.35 UI 修改 4–11）。
+    const text = await dialog.innerText();
+    assert.equal(/網站會套用|（固定）|法術列表：/u.test(text), false, "no lead sentence and no 「（固定）」");
+    for (const line of ["顯示在背景頁最下方，可以換行。", "角色可以把 +2／+1 或 +1／+1／+1 分配在這三項。", "(B) 50 金幣",
+      "(A) 的物品總價不超過 50 金幣，剩下的寫成金幣；不能有軍用武器和護甲。", "角色選 (A) 時，物品要自己加進物品欄。"]) {
+      assert(text.includes(line), `the dialog says: ${line}`);
     }
-    await page.locator("#custom-background-equipment-a").fill(equipmentA);
-    const description = '<img src=x onerror="window.customBackgroundInjected=true">\n我的背景描述';
-    await page.locator("#custom-background-description").fill(description);
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    await dialog.waitFor({ state: "detached" });
-    const state = await page.evaluate(() => collectStateObject());
-    assert.deepEqual(state.__customBackground, {
-      名稱: "自訂冒險", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "強韌體魄",
-      技能熟練: "運動,隱匿", 工具熟練: "里拉琴", 裝備: "A、B 二擇一", 裝備A: equipmentA, 裝備B: "50 金幣", 描述: description
-    });
-    assert.equal(state.background, "custom");
-    assert.equal(await page.locator('#background option[value="custom"]').count(), 1);
-    assert.equal(await page.locator('#point-buy-background option[value="custom"]').count(), 0);
-    assert.equal(await editButton.isVisible(), true);
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂冒險");
-    assert.match(await page.locator("#backgroundFeatures").textContent(), /背景：自訂冒險(?!\()/u, "the custom background shows only its name (規劃 21.24)");
-    assert.equal(await page.locator('#background option[value="custom"]').evaluate(option => option.parentElement.label), "自創背景", "the custom background sits in the last 自創背景 group");
-    assert.deepEqual(await page.evaluate(() => [formatContentSourceName("自訂冒險", "custom"), formatContentSourceName("耕者", "extended"), getContentSourceNotice("custom"), getContentSourceLabel("custom")]),
-      ["自訂冒險", "耕者(擴充)", "", "自創"], "only built-in extended content keeps the 擴充 tag and notice; player-written content is labelled 自創 only in menus' groups, share pages and the overview");
-    assert.match(await page.locator("#backgroundFeatures").textContent(), /屬性：力量、敏捷、體質.*技能熟練：運動、隱匿/, "custom background lists use 、 while the saved format keeps commas");
-    assert.equal(await page.locator('[data-feature-title="background"]').textContent(), "自訂冒險自訂背景", "custom background title uses its name and a fixed subtitle");
-    assert.equal(await page.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${equipmentA}(B) 50 金幣`);
-    assert.equal(await page.locator("#background").evaluate(select => {
-      const edit = document.getElementById("custom-background-edit").getBoundingClientRect();
-      const bg = select.getBoundingClientRect(), race = document.getElementById("race").getBoundingClientRect();
-      return bg.right <= edit.left && edit.right <= race.left;
-    }), true, "desktop edit button sits between background and race");
-    assert.equal(await page.inputValue("#derived-feat-background"), "強韌體魄", "custom feat follows the existing fixed background source");
-    assert.equal(await page.locator("#derived-feat-background").isDisabled(), true);
-    assert.equal(await page.evaluate(() => hasSelectedFeat("強韌體魄")), true, "custom feat is active in the existing calculations");
-    assert.equal(await page.inputValue("#hp-display"), "12", "background Tough adds the existing level-based HP bonus");
-    assert.equal(await page.inputValue("#tool-proficiency-0"), "里拉琴", "custom tool follows the existing fixed background row");
-    assert.equal(await page.locator("#tool-proficiency-0").isDisabled(), true);
-    assert.equal(await page.locator("#backgroundFeatures img").count(), 0, "description is escaped text");
-    assert.equal(await page.evaluate(() => window.customBackgroundInjected), undefined);
-    assert.equal(await page.evaluate(() => window.customEquipmentInjected), undefined);
-    assert.equal(await page.locator(".custom-background-description").textContent(), description);
-    const reopen = async () => { await editButton.click(); await dialog.waitFor(); };
-    await reopen();
-    assert.equal(await page.inputValue("#custom-background-feat"), "強韌體魄");
-    assert.equal(await page.inputValue("#custom-background-equipment-a"), equipmentA);
-    await page.locator("#custom-background-name").fill("取消修改");
+    assert.equal(await dialog.locator(".user-background-gold .user-content-field__head").evaluate(head => {
+      const a = head.closest("fieldset").querySelector(".user-content-field__head").getBoundingClientRect();
+      return Math.abs(head.getBoundingClientRect().left - a.left) < 1;
+    }), true, "(B) lines up with (A)");
+    // 工具：一個下拉，最上面一組「讓玩家選一種」，下面照工具分類；選到「任選」時才出現說明。存的格式照舊。
+    const tools = await page.evaluate(() => ({
+      groups: Array.from(document.querySelectorAll("#ub-tool optgroup"), group => group.label),
+      choose: Array.from(document.querySelector("#ub-tool optgroup").children, option => [option.value, option.textContent]),
+      count: document.querySelectorAll("#ub-tool option").length,
+      expected: [ToolProficiencyCatalog.groups.map(group => group.label), ToolProficiencyCatalog.allTools.length]
+    }));
+    assert.deepEqual([tools.groups, tools.choose, tools.count], [["讓玩家選一種", ...tools.expected[0]],
+      [["choose:artisan", "任選一種工匠工具"], ["choose:instrument", "任選一種樂器"], ["choose:gaming", "任選一種賭具"]], 1 + 3 + tools.expected[1]]);
+    const toolNote = dialog.locator(".user-background-proficiencies > .user-content-note");
+    assert.equal(await toolNote.isVisible(), false);
+    await page.locator("#ub-tool").selectOption("choose:gaming");
+    assert.deepEqual([await toolNote.isVisible(), await toolNote.textContent()], [true, "玩家在技能頁的工具列自己挑。"]);
+    // 起源專長：只列起源專長；魔法學徒才有「預設法術列表」。
+    assert.equal(await page.locator("#ub-feat option").count(), await page.evaluate(() => Object.values(getAllFeatRules()).filter(rule => rule.type === "origin").length + 1),
+      "the feat list holds only origin feats");
+    const spellLine = dialog.locator(".user-background-feat .user-content-line--inline");
+    assert.equal(await spellLine.isVisible(), false);
+    await page.locator("#ub-feat").selectOption("魔法學徒");
+    assert.deepEqual([await spellLine.isVisible(), await spellLine.locator(".user-content-line__label").textContent(),
+      await dialog.locator(".user-background-feat").innerText().then(value => value.includes("玩家可以在專長列改選，戲法與法術也在那裡選。"))], [true, "預設法術列表", true]);
+    // 檢查：屬性剛好 3 項、技能不重複、裝備 (A) 必填、字數（略過 maxlength 也擋）、不能和內建背景同名；不合格時角色與內容庫都不動。
+    await page.locator("#ub-name").fill("自訂冒險");
+    await page.locator("#ub-equipment-a").fill(equipmentA);
+    await page.locator("#ub-feat").selectOption("強韌體魄");
+    await page.locator("#ub-skill-1").selectOption("運動");
+    await page.locator("#ub-skill-2").selectOption("隱匿");
+    await page.locator("#ub-tool").selectOption("里拉琴");
+    assert.equal(await toolNote.isVisible(), false);
+    await tick(["str", "dex"]);
+    await save();
+    assert.equal(await focused(), "ub-ability-str", "two abilities focus the ability row");
+    assert.equal(await dialog.locator("#ub-ability-str-message").textContent(), "屬性請剛好勾 3 項（目前 2 項）。");
+    await tick(["str", "dex", "con"]);
+    await page.locator("#ub-skill-2").selectOption("運動");
+    await save();
+    assert.deepEqual([await focused(), await dialog.locator("#ub-skill-2-message").textContent()], ["ub-skill-2", "兩項技能不能相同。"]);
+    await page.locator("#ub-skill-2").selectOption("隱匿");
+    await page.locator("#ub-equipment-a").fill("   ");
+    await save();
+    assert.equal(await focused(), "ub-equipment-a", "equipment A is required");
+    for (const [id, length] of [["ub-equipment-a", 101], ["ub-intro", 501], ["ub-name", 5]]) {
+      await page.locator("#ub-equipment-a").fill(equipmentA);
+      await page.locator(`#${id}`).evaluate((input, length) => { input.value = "字".repeat(length); }, length);
+      await save();
+      assert.equal(await focused(), id, "overlong fields are rejected even if maxlength is bypassed");
+      assert.equal(await page.locator(`#${id}`).getAttribute("aria-invalid"), "true");
+      assert.deepEqual([await page.evaluate(() => collectStateObject()), await library()], [original, []], "invalid drafts change neither the character nor the library");
+      await page.locator(`#${id}`).fill(id === "ub-name" ? "自訂冒險" : "");
+    }
+    await page.locator("#ub-name").fill("士兵");
+    await page.locator("#ub-equipment-a").fill(equipmentA);
+    await save();
+    assert.deepEqual([await focused(), await dialog.locator("#ub-name-message").textContent()], ["ub-name", "和內建背景同名，請換一個名稱。"]);
+    await page.locator("#ub-name").fill("自訂冒險");
+    await page.locator("#ub-intro").fill(description);
+    await saveAndClose();
+    const [saved] = await library();
+    assert.match(saved.id, /^user-bg-[a-z0-9]{8}$/u);
+    assert.deepEqual(saved, { id: saved.id, name: "自訂冒險", intro: description, abilities: ["str", "dex", "con"], feat: { id: "強韌體魄" },
+      skills: ["運動", "隱匿"], tool: { fixed: "里拉琴" }, equipmentA }, "the library record");
+    assert.deepEqual(await page.evaluate(() => collectStateObject()), original, "creating a background does not change the character");
+    await openOverview();
+    assert.deepEqual(await overview.locator(`[data-background-id="${saved.id}"]`).evaluate(row => [row.querySelector(".user-library-item__name").textContent,
+      row.querySelector(".user-library-item__type").textContent, row.querySelector(".user-library-item__usage").textContent, row.querySelector(".user-library-item__intro").textContent]),
+    ["自訂冒險", "力・敏・體", "", description.split("\n")[0]], "the overview card: name, abilities, usage and the first intro line");
+    await closeOverview();
+
+    // 選單最後一組「自創背景」；購點也能選；玩家選了之後就是一般的背景。
+    assert.deepEqual(await page.evaluate(id => {
+      const option = document.querySelector(`#background option[value="${id}"]`);
+      return [option.textContent, option.parentElement.label];
+    }, saved.id), ["自訂冒險", "自創背景"], "the menu's last group");
+    // 購點也能選自創背景（21.35 #14）：打開購點時同步選單。
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#set-default-abilities").click();
+    await page.locator("#ability-choice-point-buy").click();
+    await page.locator("#point-buy-modal").waitFor({ state: "visible" });
+    assert.equal(await page.locator(`#point-buy-background option[value="${saved.id}"]`).textContent(), "自訂冒險", "point buy lists the custom background");
     await page.keyboard.press("Escape");
-    assert.deepEqual(await page.evaluate(() => CustomBackground.getState()), state.__customBackground);
-    assert.equal(await page.evaluate(() => document.activeElement.id), "custom-background-edit");
-    assert.equal(await page.inputValue("#background"), "custom");
-    await page.locator("#background").selectOption("sage");
-    assert.equal(await editButton.isVisible(), false);
-    assert.equal(await page.inputValue("#tool-proficiency-0"), "書法工具");
-    await page.locator("#background").selectOption("custom");
-    assert.equal(await dialog.count(), 0, "selecting a saved custom background does not open the editor");
-    await reopen();
-    assert.equal(await page.inputValue("#custom-background-name"), "自訂冒險", "one saved definition survives switching backgrounds");
-    await dialog.getByRole("button", { name: "取消", exact: true }).click();
-    assert.equal(await page.inputValue("#background"), "custom");
-    assert.equal(await page.inputValue("#tool-proficiency-0"), "里拉琴", "cancel preserves existing background rules");
-    await page.addScriptTag({ url: "/pdf-field-map.js" });
-    const pdf = await page.evaluate(() => {
-      const current = collectStateObject();
-      return { actual: buildPdfFieldPayload(current), withoutCustom: buildPdfFieldPayload({ ...current, __customBackground: undefined }) };
-    });
-    assert.equal(pdf.actual.Background2, "自訂冒險");
-    delete pdf.actual.Background2;
-    delete pdf.withoutCustom.Background2;
-    assert.deepEqual(pdf.actual, pdf.withoutCustom, "PDF adds only the custom name");
-    await page.evaluate(() => saveAllFields());
-    await page.goto(url);
-    await page.locator("#legal-close-btn").click();
-    assert.equal(await dialog.count(), 0, "restoration never opens the editor");
-    assert.equal(await page.inputValue("#background"), "custom");
-    assert.equal(await editButton.isVisible(), true);
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂冒險");
-    assert.deepEqual(await page.evaluate(() => CustomBackground.getState()), state.__customBackground, "autosave restoration");
-    assert.equal(await page.inputValue("#derived-feat-background"), "強韌體魄");
+    await page.locator("#point-buy-modal").waitFor({ state: "hidden" });
+    await chooseSelectAsPlayer(page, "background", saved.id);
+    assert.equal(await page.inputValue("#background"), saved.id);
+    assert.equal(await page.inputValue("#derived-feat-background"), "強韌體魄", "the origin feat follows the fixed background source");
+    assert.equal(await page.locator("#derived-feat-background").isDisabled(), true);
+    assert.equal(await page.evaluate(() => hasSelectedFeat("強韌體魄")), true);
+    assert.equal(await page.inputValue("#hp-display"), "12", "background Tough adds the level-based HP bonus");
     assert.equal(await page.inputValue("#tool-proficiency-0"), "里拉琴");
-    await page.evaluate(() => applyStateObject(JSON.parse(JSON.stringify(collectStateObject()))));
-    assert.deepEqual(await page.evaluate(() => CustomBackground.getState()), state.__customBackground, "JSON restoration");
+    assert.equal(await page.locator("#tool-proficiency-0").isDisabled(), true);
+    // 背景頁：標題只寫名稱；(A) 不能點、(B) 可以點；介紹在最下面；最後一行說去哪裡改；玩家的文字不會變成標籤。
+    await page.locator('[data-character-features-tab="background"]').click();
+    await page.locator("#backgroundFeatures .user-background-page").first().waitFor();
+    assert.equal(await page.locator('[data-feature-title="background"]').textContent(), "自訂冒險", "the title has the name only, no English and no 自創 (21.35 #12)");
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /屬性：力量、敏捷、體質.*專長：強韌體魄.*技能熟練：運動、隱匿.*工具熟練：里拉琴/u);
+    assert.deepEqual([await page.locator('#backgroundFeatures [data-starting-equipment="A"]').count(), await page.locator('#backgroundFeatures [data-starting-equipment="B"]').count()], [0, 1]);
+    assert.equal(await page.locator("#backgroundFeatures .background-guide-section").textContent(),
+      `裝備：A、B 二擇一(A) ${equipmentA.replace("\n", "")}(B) 50 金幣＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄`);
+    assert.equal(await page.locator("#backgroundFeatures .user-background-intro").innerText(), description);
+    assert.equal(await page.locator("#backgroundFeatures .user-background-edit-hint").textContent(), "要修改這個背景：選單「系統」→「自訂內容」。");
+    assert.equal(await page.locator("#backgroundFeatures img").count(), 0, "player text stays text");
+    assert.deepEqual(await page.evaluate(() => [window.customBackgroundInjected, window.customEquipmentInjected]), [undefined, undefined]);
+    assert.deepEqual(await page.evaluate(id => Array.from(document.querySelectorAll('[data-feature-picker="background"] .character-features-picker__user-row [data-picker-value]'),
+      button => [button.dataset.pickerValue, button.getAttribute("aria-label"), button.title, button.getAttribute("aria-pressed")]), saved.id), [[saved.id, "自訂冒險", "自訂冒險", "true"]],
+    "the quick picker's second row");
+    await page.locator('#backgroundFeatures [data-starting-equipment="B"]').click();
+    const take = page.locator(".app-dialog").filter({ hasText: "取得 50 金幣，在錢財區記一筆收入。" });
+    await take.waitFor();
+    await take.getByRole("button", { name: "取消" }).click();
+    await page.keyboard.press("Escape");
+    // PDF 只印名稱。
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    assert.equal(await page.evaluate(() => buildPdfFieldPayload(collectStateObject()).Background2), "自訂冒險");
+
+    // 原地編輯：名稱、起源專長（魔法學徒的預設法術列表）、工具都換；介紹可以留空，邊界 500 字。
+    await openEditor(saved.id);
+    await page.locator("#ub-name").fill("新背景");
+    await page.locator("#ub-feat").selectOption("魔法學徒");
+    await page.locator("#ub-spell-list").selectOption("wizard");
+    await page.locator("#ub-tool").selectOption("盜賊工具");
+    await page.locator("#ub-intro").fill("");
+    await page.locator("#ub-equipment-a").fill("裝".repeat(100));
+    await saveAndClose();
+    assert.deepEqual(await page.evaluate(id => [document.querySelector(`#background option[value="${id}"]`).textContent, document.getElementById("background").value,
+      UserContent.getBackgrounds()[0].feat, Object.hasOwn(UserContent.getBackgrounds()[0], "intro")], saved.id), ["新背景", saved.id, { id: "魔法學徒", spellList: "wizard" }, false]);
+    assert.equal(await page.inputValue("#derived-feat-background"), "魔法學徒", "editing updates the background feat row");
+    assert.equal(await page.inputValue("#tool-proficiency-0"), "盜賊工具");
+    assert.equal(await page.evaluate(() => hasSelectedFeat("強韌體魄")), false, "the previous feat's effects are gone");
+    const magicClass = page.locator("#derived-feat-background-magic-initiate-class");
+    assert.equal(await magicClass.inputValue(), "wizard", "the default spell list is pre-selected");
+    assert.equal(await magicClass.isDisabled(), false, "the player can still change the spell list");
+    await magicClass.selectOption("druid");
     await page.evaluate(() => applyStateObject(Object.fromEntries(Object.entries(collectStateObject()).reverse())));
-    assert.deepEqual(await page.evaluate(() => CustomBackground.getState()), state.__customBackground, "JSON field order is irrelevant");
-    await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] }, hp: "10" }));
-    assert.deepEqual(await page.evaluate(() => CustomBackground.getState()), state.__customBackground, "unrelated partial state preserves the definition");
-    const hash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
+    assert.equal(await magicClass.inputValue(), "druid", "the player's spell list survives JSON restoration");
+    await openEditor(saved.id);
+    await page.locator("#ub-intro").fill("述".repeat(500));
+    await saveAndClose();
+    assert.equal((await library())[0].intro.length, 500, "the text limits accept their boundary");
+
+    // 分享頁：選項與標題寫「新背景(自創)」、沒有去哪裡改；看的人的本機存檔與內容庫都不動。
+    await page.evaluate(() => saveAllFields());
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     const shared = await newUiPage(browser);
     try {
       await shared.goto(url);
-      await shared.evaluate(state => {
-        applyStateObject({ ...state, __customBackground: { ...state.__customBackground, 名稱: "本機背景", 裝備A: "本機裝備" } });
-        saveAllFields();
-      }, state);
-      const localSave = await shared.evaluate(() => dndStorage.getItem("dndchar_autosave_v1"));
+      await shared.evaluate(() => { applyStateObject({ class: "wizard", level: "1", background: "sage" }); saveAllFields(); });
+      const localSave = await shared.evaluate(() => [dndStorage.getItem("dndchar_autosave_v1"), localStorage.getItem("dnd.userContentLibrary.v1")]);
       await shared.goto(url + hash);
       await shared.locator("#legal-close-btn").click();
-      assert.equal(await shared.inputValue("#background"), "custom");
-      assert.deepEqual(await shared.evaluate(() => CustomBackground.getState()), state.__customBackground, "share restoration");
-      assert.equal(await shared.inputValue("#derived-feat-background"), "強韌體魄");
-      assert.equal(await shared.inputValue("#tool-proficiency-0"), "里拉琴");
-      assert.equal(await shared.locator('[data-variant="custom-background"]').count(), 0);
-      assert.equal(await shared.locator('#background option[value="custom"]').textContent(), "自訂冒險(自創)", "share pages write 自創 after the name (規劃 21.24)");
-      assert.equal(await shared.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${equipmentA}(B) 50 金幣`);
-      // Share mode opens the definition read-only: inspect, but never change it.
-      assert.equal(await shared.locator("#custom-background-edit").textContent(), "查看背景");
-      await shared.locator("#custom-background-edit").click();
-      const sharedDialog = shared.locator('.app-dialog[data-variant="custom-background"]');
-      await sharedDialog.waitFor();
-      assert.equal(await shared.inputValue("#custom-background-name"), "自訂冒險", "read-only view shows the shared definition");
-      assert.equal(await shared.inputValue("#custom-background-equipment-a"), equipmentA);
-      assert.deepEqual(await sharedDialog.locator("input, textarea").evaluateAll(fields => fields.map(field => field.readOnly)), [true, true, true]);
-      assert.equal(await sharedDialog.locator("select").evaluateAll(selects => selects.every(select => select.disabled)), true, "share view selects are locked");
-      assert.match(await sharedDialog.textContent(), /分享模式：自訂背景僅供查看/);
-      assert.equal(await sharedDialog.getByRole("button", { name: "儲存背景", exact: true }).count(), 0, "share view has no save action");
-      await shared.locator("#custom-background-name").focus();
-      await shared.keyboard.type("改");
-      await shared.locator("#custom-background-description").focus();
-      await shared.keyboard.press("Backspace");
-      assert.equal(await shared.inputValue("#custom-background-name"), "自訂冒險", "typing cannot change the shared name");
-      assert.equal(await shared.inputValue("#custom-background-description"), description);
-      await sharedDialog.getByRole("button", { name: "關閉", exact: true }).click();
-      await sharedDialog.waitFor({ state: "detached" });
-      assert.equal(await shared.evaluate(() => document.activeElement.id), "custom-background-edit");
-      assert.deepEqual(await shared.evaluate(() => CustomBackground.getState()), state.__customBackground, "closing the view keeps the definition");
-      assert.equal(await shared.inputValue("#background"), "custom");
+      assert.deepEqual(await shared.evaluate(id => [document.getElementById("background").value, document.getElementById("background").selectedOptions[0]?.textContent,
+        document.getElementById("background").disabled, document.getElementById("derived-feat-background")?.value], saved.id), [saved.id, "新背景(自創)", true, "魔法學徒"]);
+      await shared.evaluate(() => { void openCharacterFeatures("background"); });
+      await shared.locator("#backgroundFeatures .user-background-page").first().waitFor();
+      assert.deepEqual([await shared.locator('[data-feature-title="background"]').textContent(), await shared.locator("#backgroundFeatures .user-background-edit-hint").count(),
+        await shared.locator('.app-dialog[data-variant="user-background-editor"]').count()], ["新背景(自創)", 0, 0], "the share page names it 自創 and offers no editing");
       await shared.evaluate(() => saveAllFields());
-      assert.equal(await shared.evaluate(() => localStorage.getItem("dndchar_autosave_v1")), localSave, "share viewing never overwrites the local custom background");
+      assert.deepEqual(await shared.evaluate(() => [localStorage.getItem("dndchar_autosave_v1"), localStorage.getItem("dnd.userContentLibrary.v1")]), localSave,
+        "viewing a share never overwrites the viewer's character or library");
     } finally { await shared.close(); }
+
+    // 手機版面：視窗放得下、內容捲動、不橫向溢出；焦點留在視窗裡。
     await page.setViewportSize({ width: 320, height: 568 });
-    await reopen();
+    await openEditor(saved.id);
     const geometry = await dialog.evaluate(root => {
       const surface = root.querySelector(".app-dialog__surface").getBoundingClientRect();
       const body = root.querySelector(".app-dialog__body");
@@ -2909,63 +2940,252 @@ async function verifyCustomBackground(browser, url) {
       return { fits: surface.left >= 0 && surface.right <= innerWidth && actions.bottom <= innerHeight, scrolls: body.scrollHeight > body.clientHeight, overflows: body.scrollWidth > body.clientWidth };
     });
     assert.deepEqual(geometry, { fits: true, scrolls: true, overflows: false });
-    await page.locator("#custom-background-name").focus();
+    await page.locator("#ub-name").focus();
     await page.keyboard.press("Shift+Tab");
-    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.app-dialog[data-variant="custom-background"]'))), true);
-    await page.keyboard.press("Escape");
-    await reopen();
-    await page.locator("#custom-background-name").fill("新背景");
-    await page.locator("#custom-background-feat").selectOption("魔法學徒");
-    await page.locator("#custom-background-tool").selectOption("盜賊工具");
-    await page.locator("#custom-background-description").fill("");
-    await page.locator("#custom-background-equipment-a").fill("裝".repeat(100));
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    assert.equal(await page.evaluate(() => CustomBackground.getState().名稱), "新背景", "editing replaces the single definition");
-    assert.equal(await page.evaluate(() => CustomBackground.getState().描述), "", "description remains optional");
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "新背景");
-    await reopen();
-    await page.locator("#custom-background-description").fill("述".repeat(500));
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    assert.equal(await page.evaluate(() => CustomBackground.getState().描述.length), 500, "both text limits accept their boundary");
-    assert.equal(await page.locator('#background option[value="custom"]').count(), 1);
-    assert.equal(await page.inputValue("#derived-feat-background"), "魔法學徒", "editing updates the existing background feat row");
-    assert.equal(await page.inputValue("#tool-proficiency-0"), "盜賊工具");
-    assert.equal(await page.evaluate(() => hasSelectedFeat("強韌體魄")), false, "previous custom feat effects are removed");
-    const magicClass = page.locator("#derived-feat-background-magic-initiate-class");
-    assert.equal(await magicClass.isDisabled(), false, "custom Magic Initiate can choose its spell class");
-    await magicClass.selectOption("druid");
-    await page.evaluate(() => applyStateObject(Object.fromEntries(Object.entries(collectStateObject()).reverse())));
-    assert.equal(await magicClass.inputValue(), "druid", "custom Magic Initiate class survives JSON restoration");
-    await page.evaluate(() => {
-      const current = collectStateObject();
-      delete current.__customBackground.裝備A;
-      delete current.__customBackground.裝備;
-      current.__customBackground.描述 = "舊".repeat(501);
-      applyStateObject(current);
-    });
-    assert.equal(await page.evaluate(() => CustomBackground.getState().裝備A), "", "legacy custom backgrounds remain readable without equipment A");
-    assert.equal(await page.evaluate(() => CustomBackground.getState().描述.length), 501, "legacy descriptions are preserved until explicitly edited");
-    await reopen();
-    assert.equal(await page.inputValue("#custom-background-equipment-a"), "");
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    assert.equal(await page.evaluate(() => document.activeElement.id), "custom-background-equipment-a");
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] }, background: "soldier" }));
-    assert.equal(await page.evaluate(() => CustomBackground.getState()), null, "legacy JSON needs no custom field");
-    assert.equal(await page.inputValue("#background"), "soldier");
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂");
-    assert.equal(await editButton.isVisible(), false);
-    await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] }, background: "custom", __customBackground: { 名稱: "無效" } }));
-    assert.equal(await page.inputValue("#background"), "", "invalid imported custom data is ignored");
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, state);
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('.app-dialog[data-variant="user-background-editor"]'))), true);
+    // 刪除使用中的作品：確認後角色的背景改回「待選」。
+    await dialog.locator(".user-content-delete").click();
+    const decision = page.locator(".app-dialog").filter({ hasText: "刪除自訂背景" });
+    assert.match(await decision.textContent(), /這個角色正在用「新背景」。刪除後背景會改回「待選」，之後也不能再選它。只會從這台裝置刪除。之前匯出的 JSON 檔不受影響，可用「從 JSON 檔加入」還原。/u);
+    await decision.getByRole("button", { name: "刪除背景" }).click();
+    await overview.waitFor();
+    await closeOverview();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("background").value, UserContent.getBackgrounds().length, document.querySelectorAll("#background optgroup").length,
+      JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).background]), ["", 0, 0, ""], "deleting the background in use resets the character to 待選");
+    await page.setViewportSize({ width: 1280, height: 900 });
+
+    // 清除紀錄：預設不刪內容庫（21.35 #20），勾「同時刪除自訂內容」才刪。
+    await page.evaluate(background => { UserContent.replaceLibrary({ version: 1, backgrounds: [background] }); }, { ...saved, intro: "留著" });
+    await chooseSelectAsPlayer(page, "background", saved.id);
+    await page.evaluate(() => saveAllFields());
     await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
     await Promise.all([page.waitForNavigation(), page.evaluate(() => clearAppStateAndReload())]);
-    assert.equal(await page.evaluate(() => CustomBackground.getState()), null, "clear records removes the saved definition");
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂");
-    assert.equal(await editButton.isVisible(), false);
-    assert.equal(await page.evaluate(() => collectStateObject().__customBackground), undefined);
-    console.log("Custom background: named selection/edit button, required equipment, text limits, responsive groups, cancellation, feat/tool sync, PDF, autosave/JSON/share, legacy restoration and clear passed.");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("background").value, UserContent.getBackgrounds().map(item => item.name), collectStateObject().__customBackground]),
+      ["", ["自訂冒險"], undefined], "clearing records keeps the custom background in the library");
+    await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
+    await Promise.all([page.waitForNavigation(), page.evaluate(() => clearAppStateAndReload({ removeLibrary: true }))]);
+    assert.deepEqual(await page.evaluate(() => UserContent.getBackgrounds()), [], "ticking 同時刪除自訂內容 removes it");
+    console.log("User background editor: overview entry, checks and focus, text limits, wording, tool menu, spell list, menu group, background page, picker row, feat/tool sync, PDF, in-place edits, share page, mobile layout, deletion and clear passed.");
   } finally { await page.close(); }
+}
+
+// 自創背景的存檔與舊資料（第 8 步、規劃 21.35）：內容庫的檢查、autosave／JSON／分享三條路、找不到的作品、起源專長找不到、其他分頁刪除、
+// 自創專長被背景用到時鎖類別；舊自訂背景（__customBackground）的轉換：存檔版本 5→6（JSON、分享連結、「從 JSON 檔加入」）、本機 autosave 搬家
+// （重做不多一筆）、編號照內容算、和內建背景同名加編號、不合格只丟背景、第 6 版還帶舊欄位整份拒絕、本機改過再匯入舊檔時角色跟著新編號、
+// 搬家寫不進內容庫時只掛在記憶體並停止自動存檔。
+const USER_BACKGROUND_FEAT = Object.freeze({ id: "user-feat-nightow1", name: "夜行者", type: "origin", effects: [{ name: "夜行", text: "昏暗光線下的隱匿檢定有優勢。" }] });
+const USER_BACKGROUND = Object.freeze({ id: "user-bg-wander01", name: "流浪樂手", intro: "第一行\n第二行", abilities: ["dex", "wis", "cha"],
+  feat: { id: USER_BACKGROUND_FEAT.id }, skills: ["表演", "察覺"], tool: { chooseFrom: "instrument" }, equipmentA: "魯特琴、旅行者服裝、15 金幣" });
+const LEGACY_BACKGROUND = Object.freeze({ 名稱: "夜巡人", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "警覺", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴",
+  裝備: "A、B 二擇一", 裝備A: "長棍", 裝備B: "50 金幣", 描述: "巡夜的人\n走過每條街" });
+const LEGACY_BACKGROUND_RECORD = Object.freeze({ name: "夜巡人", intro: "巡夜的人\n走過每條街", abilities: ["str", "dex", "con"], feat: { id: "警覺" },
+  skills: ["運動", "隱匿"], tool: { fixed: "里拉琴" }, equipmentA: "長棍" });
+async function verifyUserBackground(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { reducedMotion: "reduce" });
+  const content = { version: 1, feats: [USER_BACKGROUND_FEAT], backgrounds: [USER_BACKGROUND] };
+  const character = { class: "fighter", level: "3", race: "human", background: USER_BACKGROUND.id, "tool-proficiency-0": "長笛", __userContent: content };
+  const ready = () => page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+  const read = (target = page) => target.evaluate(() => {
+    const select = document.getElementById("background");
+    const id = select.value;
+    return { value: id, option: [select.selectedOptions[0]?.textContent, select.selectedOptions[0]?.parentElement?.label, select.selectedOptions[0]?.disabled === true],
+      rules: getBackgroundRules(id), feat: document.getElementById("derived-feat-background")?.value ?? null, tool: document.getElementById("tool-proficiency-0").value };
+  });
+  const expected = { value: USER_BACKGROUND.id, option: ["流浪樂手", "自創背景", false],
+    rules: { name: "流浪樂手", source: "user", abilities: ["dex", "wis", "cha"], feat: { id: USER_BACKGROUND_FEAT.id }, skills: ["表演", "察覺"], tool: { chooseFrom: "instrument" },
+      equipment: { A: { items: [], gold: 0 }, B: { gold: 50 } } },
+    feat: USER_BACKGROUND_FEAT.id, tool: "長笛" };
+  const autosave = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dndchar_autosave_v1")));
+  try {
+    await page.goto(url);
+    await ready();
+    // 內容庫的檢查：形狀不對整份拒絕；不認得的欄位照留；舊資料轉換來的介紹最多 2000、裝備 (A) 可以是空的、最多 500。
+    assert.deepEqual(await page.evaluate(bg => [
+      bg, { ...bg, future: { a: 1 } }, { ...bg, intro: "長".repeat(2000), equipmentA: "" }, { ...bg, name: "流浪樂手(2)" },
+      { ...bg, name: "五個字名稱" }, { ...bg, abilities: ["dex", "wis"] }, { ...bg, abilities: ["dex", "dex", "cha"] }, { ...bg, abilities: ["dex", "wis", "luck"] },
+      { ...bg, skills: ["表演"] }, { ...bg, skills: ["表演", "飛行"] }, { ...bg, tool: { fixed: "魯特琴", chooseFrom: "gaming" } }, { ...bg, tool: { fixed: "雷射槍" } },
+      { ...bg, tool: { chooseFrom: "other" } }, { ...bg, feat: { id: "魔法學徒", spellList: "bard" } }, { ...bg, feat: { id: "" } }, { ...bg, id: "user-race-wander01" },
+      { ...bg, intro: "長".repeat(2001) }, { ...bg, equipmentA: "長".repeat(501) }, { ...bg, equipmentA: 3 }
+    ].map(item => UserContent.inspectLibrary({ version: 1, backgrounds: [item] }).status)
+      .concat(UserContent.inspectLibrary({ version: 1, backgrounds: Array.from({ length: 13 }, (_, index) => ({ ...bg, id: `user-bg-limit${String(index).padStart(3, "0")}` })) }).status,
+        UserContent.inspectLibrary({ version: 1, backgrounds: [bg, bg] }).status), USER_BACKGROUND),
+    [...Array(4).fill("ok"), ...Array(15).fill("invalid"), "invalid", "invalid"], "malformed custom backgrounds, more than 12 and duplicate IDs reject the whole library");
+
+    // 選了自創背景：背景規則、背景專長（自創專長）、工具類別（玩家在工具列挑）。
+    await page.evaluate(state => applyCharacterWithLibrary(state), character);
+    assert.deepEqual(await read(), expected, "the custom background applies like a built-in one");
+    // autosave → 重新整理、JSON、分享。
+    await page.evaluate(() => saveAllFields());
+    assert.equal(Object.hasOwn(await autosave(), "__userContent"), false, "autosave never carries the library");
+    await page.reload();
+    await ready();
+    await page.waitForFunction(id => document.getElementById("background").value === id, USER_BACKGROUND.id);
+    assert.deepEqual(await read(), expected, "autosave restores the custom background");
+    const json = await page.evaluate(() => collectJsonExportText().text);
+    assert.deepEqual(JSON.parse(json).__userContent.backgrounds, [USER_BACKGROUND], "the JSON backup carries the library");
+    const share = await page.evaluate(() => collectShareState());
+    assert.deepEqual([share.__userContent.backgrounds, share.__userContent.feats.map(feat => feat.id), Object.hasOwn(share, "__customBackground")],
+      [[USER_BACKGROUND], [USER_BACKGROUND_FEAT.id], false], "the share link carries the background and its custom origin feat");
+    const hash = await page.evaluate(state => encodeStateToHash(state), share);
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "1" }));
+    await page.evaluate(text => applyCharacterWithLibrary(parseCharacterStateJson(text)), json);
+    assert.deepEqual(await read(), expected, "JSON restores the custom background");
+
+    // 起源專長找不到：作品照留，背景專長先不給，背景頁寫「找不到的自創專長」，缺項提醒。
+    await page.evaluate(state => applyCharacterWithLibrary({ ...state, __userContent: { version: 1, backgrounds: state.__userContent.backgrounds } }), character);
+    await page.waitForFunction(() => !document.getElementById("derived-feat-background"));
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("background").value, UserContent.getBackgroundIssues().map(issue => issue.message)]),
+      [USER_BACKGROUND.id, ["自訂背景「流浪樂手」的起源專長找不到，背景專長先不給；請在「自訂內容」改選起源專長。"]]);
+    await page.evaluate(() => { void openCharacterFeatures("background"); });
+    await page.locator("#backgroundFeatures .user-background-page").first().waitFor();
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /專長：找不到的自創專長/u);
+    await page.keyboard.press("Escape");
+    // 自創專長被背景用到：不能刪、不能改類別（從角色的背景擴大到內容庫的任何一個背景，21.35 #8）。
+    await page.evaluate(library => { UserContent.replaceLibrary(library); }, content);
+    await page.evaluate(id => { void UserContent.openFeatEditor(id); }, USER_BACKGROUND_FEAT.id);
+    const featEditor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+    await featEditor.waitFor();
+    assert.deepEqual([await page.locator("#user-feat-type").isDisabled(), await page.locator("#user-feat-type-note").textContent()],
+      [true, "自訂背景「流浪樂手」用它當起源專長，不能改類別。"], "a feat used by the selected background keeps its category");
+    await featEditor.locator(".user-content-delete").click();
+    const blocked = page.locator(".app-dialog").filter({ hasText: "無法刪除自訂專長" });
+    assert.match(await blocked.textContent(), /自訂背景「流浪樂手」用「夜行者」當起源專長。請先在「流浪樂手」換一個起源專長，再刪除這個專長。/u);
+    await blocked.locator(".app-dialog__button--primary").click();
+    await page.keyboard.press("Escape");
+    await featEditor.waitFor({ state: "detached" });
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier" }));
+    await page.evaluate(id => { void UserContent.openFeatEditor(id); }, USER_BACKGROUND_FEAT.id);
+    await featEditor.waitFor();
+    assert.deepEqual([await page.locator("#user-feat-type").isDisabled(), await page.locator("#user-feat-type-note").textContent()],
+      [true, "自訂背景「流浪樂手」用它當起源專長，不能改類別。"], "a feat used by any library background keeps its category");
+    await page.keyboard.press("Escape");
+    await featEditor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => UserContent.getState().feats.length), 1, "the feat is still there");
+
+    // 找不到作品：保留原值、停用選項選著、規則當成沒有背景、提示一次；改選別的背景時拿掉。
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
+    await page.evaluate(state => { const { __userContent, ...rest } = state; applyStateObject(rest); }, character);
+    assert.deepEqual(await read(), { value: USER_BACKGROUND.id, option: ["找不到的自訂背景", undefined, true], rules: null, feat: null, tool: "" },
+      "a missing custom background keeps its value and counts as no background");
+    assert.equal(await page.evaluate(() => collectStateObject().background), USER_BACKGROUND.id, "the value is saved as it was");
+    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這個角色選的自訂背景不在這台裝置的自訂內容庫"));
+    await page.evaluate(() => { void openCharacterFeatures("background"); });
+    await page.locator("#backgroundFeatures .user-background-missing").waitFor();
+    assert.match(await page.locator("#backgroundFeatures").textContent(), /要找回來：用「自訂內容」的「從 JSON 檔加入」加入當初的備份檔。/u);
+    await page.keyboard.press("Escape");
+    await chooseSelectAsPlayer(page, "background", "sage");
+    assert.equal(await page.evaluate(() => document.querySelectorAll("#background option[data-missing-background]").length), 0, "choosing another background drops the missing option");
+
+    // 其他分頁刪掉角色選的背景：選單換成停用的「找不到的自訂背景」（保留原值）。
+    await page.evaluate(state => applyCharacterWithLibrary(state), character);
+    const other = await newTab();
+    try {
+      await other.goto(url);
+      await other.waitForFunction(() => window.UserContent?.getBackgrounds().length === 1);
+      await other.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: UserContent.getState().feats }));
+    } finally { await other.close(); }
+    await page.waitForFunction(() => document.getElementById("background").selectedOptions[0]?.dataset.missingBackground === "true");
+    assert.equal(await page.evaluate(() => getBackgroundRules(document.getElementById("background").value)), null);
+
+    // 分享頁：作品只在頁面記憶體，名稱寫「(自創)」。
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual(await read(), { ...expected, option: ["流浪樂手(自創)", "自創背景", false] }, "the share link restores the custom background");
+    await page.goto("about:blank");
+
+    // ── 舊資料：5→6 轉換（純函式）──
+    await page.goto(url);
+    await ready();
+    const converted = await page.evaluate(legacy => {
+      const record = id => ({ ...UserContent.getBackgrounds().find(item => item.id === id) });
+      const old = Object.freeze({ __saveVersion: 4, class: "fighter", level: "1", background: "custom", __customBackground: Object.freeze({ ...legacy }) });
+      const before = JSON.stringify(old);
+      const first = migrateCharacterState(validateCharacterState(JSON.parse(JSON.stringify(old))));
+      const again = migrateCharacterState(validateCharacterState(JSON.parse(JSON.stringify(old))));
+      const unselected = migrateCharacterState({ __saveVersion: 4, background: "soldier", __customBackground: legacy });
+      const builtInName = migrateCharacterState({ __saveVersion: 5, background: "custom", __customBackground: { ...legacy, 名稱: "士兵" } });
+      const invalid = migrateCharacterState({ __saveVersion: 5, background: "custom", __customBackground: { 名稱: "無效" } });
+      const missing = migrateCharacterState({ __saveVersion: 5, background: "custom" });
+      const oldest = migrateCharacterState({ background: "custom", __customBackground: { ...legacy, 技能熟練: "奧秘,隱匿", 裝備A: undefined, 描述: "舊".repeat(501) } });
+      let rejected = "";
+      try { validateCharacterState({ __saveVersion: 6, background: "soldier", __customBackground: legacy }); } catch (error) { rejected = error.message; }
+      return { untouched: JSON.stringify(old) === before, first, sameId: first.background === again.background, unselected: [unselected.background, unselected.__userContent?.backgrounds?.length],
+        builtInName: [builtInName.__userContent.backgrounds[0].name, builtInName.background === builtInName.__userContent.backgrounds[0].id],
+        invalid: [invalid.background, Object.hasOwn(invalid, "__userContent"), Object.hasOwn(invalid, "__customBackground")], missing: missing.background,
+        oldest: [oldest.__userContent.backgrounds[0].skills, oldest.__userContent.backgrounds[0].equipmentA, oldest.__userContent.backgrounds[0].intro.length, oldest.__saveVersion],
+        rejected };
+    }, LEGACY_BACKGROUND);
+    assert.match(converted.first.background, /^user-bg-[a-z0-9]{8}$/u);
+    assert.deepEqual([converted.first.__userContent, Object.hasOwn(converted.first, "__customBackground"), converted.first.__saveVersion],
+      [{ version: 1, backgrounds: [{ id: converted.first.background, ...LEGACY_BACKGROUND_RECORD }] }, false, 6], "5→6 moves the old background into __userContent and selects its ID");
+    assert.deepEqual([converted.untouched, converted.sameId, converted.unselected, converted.builtInName, converted.invalid, converted.missing, converted.oldest, converted.rejected],
+      [true, true, ["soldier", 1], ["士兵(2)", true], ["", false, false], "", [["奧祕", "隱匿"], "", 501, 6], "自訂背景資料格式不正確"],
+    "the migration is pure and deterministic, keeps unselected works, numbers built-in names, drops only invalid backgrounds and rejects version 6 data with the old field");
+
+    // 本機改過同一個背景，再匯入舊檔：檔案那筆另存成「(2)」，角色選新的那筆。
+    assert.deepEqual(await page.evaluate(first => {
+      UserContent.replaceLibrary({ version: 1, backgrounds: [{ ...first.__userContent.backgrounds[0], intro: "本機改過" }] });
+      const merged = UserContent.mergeLibrary(first.__userContent);
+      const remapped = remapRenamedUserBackground(first, merged.renamed);
+      return [remapped.background !== first.background, UserContent.getBackgrounds().map(item => item.name), UserContent.getBackgrounds()[1].id === remapped.background];
+    }, converted.first), [true, ["夜巡人", "夜巡人(2)"], true], "an edited copy keeps its ID and the imported one takes a new ID the character follows");
+    // 「從 JSON 檔加入」拿舊檔：舊背景也能單獨加進內容庫（角色不動）；同一份再加一次不多一筆。
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
+    const legacyFile = JSON.stringify({ __saveVersion: 4, class: "fighter", level: "1", background: "custom", __customBackground: LEGACY_BACKGROUND });
+    const characterBefore = await page.evaluate(() => JSON.stringify(collectStateObject()));
+    for (let round = 0; round < 2; round += 1) {
+      await page.evaluate(text => { void addUserLibraryFromJsonFile(new File([text], "old.json", { type: "application/json" })); }, legacyFile);
+      const result = page.locator('.app-dialog[data-variant="user-library-merge"]');
+      await result.waitFor();
+      await result.getByRole("button", { name: "知道了", exact: true }).click();
+      await result.waitFor({ state: "detached" });
+    }
+    assert.deepEqual(await page.evaluate(() => [UserContent.getBackgrounds().map(item => item.name), JSON.stringify(collectStateObject())]), [["夜巡人"], characterBefore],
+      "adding an old file twice keeps one background and leaves the character alone");
+
+    // 開舊分享連結：舊背景只在分享頁的記憶體。
+    const legacyHash = await page.evaluate(legacy => encodeStateToHash({ class: "fighter", level: "1", race: "human", background: "custom", __customBackground: legacy }), LEGACY_BACKGROUND);
+    const libraryBefore = await page.evaluate(() => localStorage.getItem("dnd.userContentLibrary.v1"));
+    await page.goto("about:blank");
+    await page.goto(url + legacyHash);
+    await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("background").selectedOptions[0]?.textContent, getBackgroundRules(document.getElementById("background").value)?.skills,
+      localStorage.getItem("dnd.userContentLibrary.v1")]), ["夜巡人(自創)", ["運動", "隱匿"], libraryBefore], "an old share link shows the old background without touching the viewer's library");
+    await page.goto("about:blank");
+
+    // ── 本機 autosave 搬家：舊背景進內容庫、autosave 改寫成第 6 版；再開一次不多一筆。──
+    const legacySave = JSON.stringify({ __saveVersion: 5, class: "fighter", level: "1", race: "human", background: "custom", __customBackground: LEGACY_BACKGROUND });
+    await page.goto(url);
+    await ready();
+    await page.evaluate(save => { UserContent.replaceLibrary({ version: 1 }); cancelPendingAutosaveForClear(); dndStorage.setItem("dndchar_autosave_v1", save); }, legacySave);
+    await page.reload();
+    await ready();
+    const moved = await page.evaluate(() => ({ library: UserContent.getBackgrounds(), save: JSON.parse(dndStorage.getItem("dndchar_autosave_v1")),
+      value: document.getElementById("background").value, blocked: autosaveRestoreBlocked }));
+    assert.deepEqual([moved.library.map(item => item.name), moved.save.__saveVersion, moved.save.background, Object.hasOwn(moved.save, "__customBackground"), Object.hasOwn(moved.save, "__userContent"),
+      moved.value, moved.blocked], [["夜巡人"], 6, moved.library[0].id, false, false, moved.library[0].id, false], "the old autosave moves into the library and is rewritten");
+    await page.reload();
+    await ready();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getBackgrounds().length, document.getElementById("background").value]), [1, moved.library[0].id], "moving again adds nothing");
+
+    // 搬家寫不進內容庫（內容庫讀不懂）：這次只掛在記憶體、照常顯示，停止自動存檔並提示；舊存檔不動，下次開頁再搬。
+    await page.evaluate(save => { localStorage.setItem("dnd.userContentLibrary.v1", "{"); cancelPendingAutosaveForClear(); dndStorage.setItem("dndchar_autosave_v1", save); }, legacySave);
+    await page.reload();
+    await ready();
+    await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("還沒搬進這台裝置的自訂內容"));
+    assert.deepEqual(await page.evaluate(save => [document.getElementById("background").selectedOptions[0]?.textContent, getBackgroundRules(document.getElementById("background").value)?.name,
+      autosaveRestoreBlocked, saveAllFields(), dndStorage.getItem("dndchar_autosave_v1") === save], legacySave), ["夜巡人", "夜巡人", true, false, true],
+    "a failed move shows the background from memory, stops autosave and keeps the old save");
+    await page.evaluate(() => localStorage.removeItem("dnd.userContentLibrary.v1"));
+    await page.reload();
+    await ready();
+    assert.deepEqual(await page.evaluate(() => [UserContent.getBackgrounds().map(item => item.name), JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion, autosaveRestoreBlocked]),
+      [["夜巡人"], 6, false], "the next page open finishes the move");
+    console.log("User background persistence: library checks, autosave/JSON/share, missing work and feat, feat lock, other tabs, 5→6 migration, JSON merge, old share links and the local move passed.");
+  } finally {
+    await context.close();
+  }
 }
 
 async function verifyCharacterFeatures(browser, url) {
@@ -3212,10 +3432,14 @@ async function verifyCharacterFeatures(browser, url) {
     await pickerOptions("class").filter({ hasText: "盜" }).click();
     assert.equal(await page.locator("#class").inputValue(), "rogue");
     await modal.getByRole("tab", { name: "背景", exact: true }).click();
-    assert.deepEqual(await pickerOptions("background").allTextContents(), ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人", "自訂"]);
+    // 內建 8 個一列（沒有「自訂」，自創背景在內容庫，21.35）；每格放全名與第一個字兩種，寬度夠時只顯示全名，無障礙名稱一律全名。
+    const builtInBackgrounds = ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人"];
+    assert.deepEqual(await pickerOptions("background").allInnerTexts(), builtInBackgrounds, "desktop shows the full names");
+    assert.deepEqual(await pickerOptions("background").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label"))),
+      ["侍僧", "罪犯", "賢者", "士兵", "耕者(擴充)", "孤芳(擴充)", "拾荒客(擴充)", "說書人(擴充)"], "accessible names are the full menu text");
     const previousBackground = await page.locator("#background").inputValue();
     await picker.locator('[data-feature-picker="background"] [data-picker-value="seeker"]').click();
-    assert.equal(await modal.locator('[data-feature-title="background"]').textContent(), "孤芳Seeker", "background panel title follows the picked background");
+    assert.equal(await modal.locator('[data-feature-title="background"]').textContent(), "孤芳(擴充)Seeker", "background panel title follows the picked background and keeps the 擴充 tag (21.35)");
     assert.equal(await modal.locator("#backgroundFeatures strong", { hasText: "背景：" }).isHidden(), true, "title replaces the background name row");
     assert.match(await modal.locator("#backgroundFeatures").textContent(), /屬性：體質、感知、魅力[\s\S]*技能熟練：醫藥、宗教/, "background detail lists use 、");
     if (previousBackground) await picker.locator(`[data-feature-picker="background"] [data-picker-value="${previousBackground}"]`).click();
@@ -6194,55 +6418,43 @@ async function verifyBackgroundChoiceMemory(browser, url) {
     assert.deepEqual(await magic(), { class: "cleric", ...acolyteSpells }, "leaving manual feats shows the restored spells");
     assert.deepEqual(await sourced(), ["light", "guidance", "bless"]);
 
-    // Custom background: cancelling changes nothing; saving is a player change; editing keeps the choices.
+    // Custom background (21.35): the work lives in the library, choosing it is a player change, editing it in place keeps the choices.
+    const CUSTOM = "user-bg-apprent1";
+    await page.evaluate(id => UserContent.replaceLibrary({ version: 1, backgrounds: [{ id, name: "學徒", abilities: ["str", "dex", "con"], feat: { id: "魔法學徒" },
+      skills: ["運動", "隱匿"], tool: { fixed: "里拉琴" }, equipmentA: "長棍" }] }), CUSTOM);
     await apply({ background: "soldier", "tool-proficiency-0": "紙牌" });
-    const dialog = page.locator('.app-dialog[data-variant="custom-background"]');
-    const fillCustomForm = async () => {
-      await page.locator("#custom-background-name").fill("學徒");
-      await page.locator("#custom-background-equipment-a").fill("長棍");
-      for (const [id, option] of Object.entries({ "ability-0": "力量", "ability-1": "敏捷", "ability-2": "體質", feat: "魔法學徒", "skill-0": "運動", "skill-1": "隱匿", tool: "里拉琴" })) {
-        await page.locator(`#custom-background-${id}`).selectOption(option);
-      }
-    };
-    await chooseAsPlayer("custom");
-    await dialog.waitFor();
-    assert.equal(await value("background"), "soldier", "the select waits for the dialog");
-    assert.equal(await record("soldier"), null, "opening the dialog does not count as leaving");
+    const dialog = page.locator('.app-dialog[data-variant="user-background-editor"]');
+    const openEditor = async () => { await page.evaluate(id => { void UserContent.openBackgroundEditor(id); }, CUSTOM); await dialog.waitFor(); };
+    await openEditor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    assert.equal(await value("background"), "soldier", "cancelling returns to soldier");
+    assert.equal(await value("background"), "soldier", "opening and cancelling the editor changes nothing");
     assert.equal(await value("tool-proficiency-0"), "紙牌", "cancelling keeps the tool");
     assert.equal(await record("soldier"), null, "cancelling does not write the memory");
-    await chooseAsPlayer("custom");
-    await dialog.waitFor();
-    await fillCustomForm();
-    await dialog.getByRole("button", { name: "儲存背景" }).click();
-    await dialog.waitFor({ state: "detached" });
-    assert.equal(await value("background"), "custom");
-    assert.equal((await record("soldier")).tool, "紙牌", "saving the dialog leaves soldier as a player change");
+    await chooseAsPlayer(CUSTOM);
+    assert.equal(await value("background"), CUSTOM);
+    assert.equal((await record("soldier")).tool, "紙牌", "choosing the custom background leaves soldier as a player change");
     assert.equal(await value("tool-proficiency-0"), "里拉琴");
     await pick({ class: "wizard" });
     await pick(sageSpells);
     await setFree(true);
-    await page.locator("#custom-background-edit").click();
-    await dialog.waitFor();
+    await openEditor();
     await dialog.getByRole("button", { name: "儲存背景" }).click();
     await dialog.waitFor({ state: "detached" });
     assert.deepEqual(await magic(), { class: "wizard", ...sageSpells }, "editing in place keeps the custom background's spells");
     assert.equal(await free(), true);
     await chooseAsPlayer("soldier");
     assert.equal(await value("tool-proficiency-0"), "紙牌", "soldier's tool comes back after the custom background");
-    assert.deepEqual((await record("custom")).magic[`${MAGIC}class`], "wizard");
-    await chooseAsPlayer("custom");
-    assert.equal(await page.locator('.app-dialog[data-variant="custom-background"]').count(), 0, "a saved custom background opens no dialog");
+    assert.deepEqual((await record(CUSTOM)).magic[`${MAGIC}class`], "wizard");
+    await chooseAsPlayer(CUSTOM);
     assert.deepEqual(await magic(), { class: "wizard", ...sageSpells }, "the custom background's class and spells are restored");
     assert.equal(await free(), true);
-    await page.locator("#custom-background-edit").click();
-    await dialog.waitFor();
+    await openEditor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    assert.equal(await value("background"), "custom", "cancelling an edit stays on the custom background");
+    assert.equal(await value("background"), CUSTOM, "cancelling an edit stays on the custom background");
     assert.deepEqual(await magic(), { class: "wizard", ...sageSpells }, "cancelling an edit keeps the spells");
+    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
     console.log("Background choice memory: tools and conflicts, Magic Initiate spells, free uses, unchanged numbers and saved data, gates, clearing, manual spell and feat modes and custom background flows passed.");
   } finally { await page.close(); }
 }
@@ -6280,29 +6492,25 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
     await page.locator(`.skill-rank-controls:has(#prof-${skill})`).click();
   };
   const record = id => page.evaluate(id => ClassOptionMemory.getBackgroundChoices(id), id);
-  const dialog = page.locator('.app-dialog[data-variant="custom-background"]');
+  // 自創背景（21.35）：作品在內容庫，玩家從選單選它；原地編輯走「自訂內容」的編輯視窗（存檔後比照玩家重選一次）。
+  const CUSTOM = "user-bg-apprent2";
+  const dialog = page.locator('.app-dialog[data-variant="user-background-editor"]');
+  const openCustomEditor = async () => { await page.evaluate(id => { void UserContent.openBackgroundEditor(id); }, CUSTOM); await dialog.waitFor(); };
   const setCustomSkills = async skills => {
-    for (const [index, skill] of skills.entries()) await page.locator(`#custom-background-skill-${index}`).selectOption(skill);
+    for (const [index, skill] of skills.entries()) await page.locator(`#ub-skill-${index + 1}`).selectOption(skill);
   };
   const saveCustomDialog = async () => {
     await dialog.getByRole("button", { name: "儲存背景" }).click();
     await dialog.waitFor({ state: "detached" });
   };
   const createCustom = async skills => {
-    await choose("custom");
-    await dialog.waitFor();
-    await page.locator("#custom-background-name").fill("學徒");
-    await page.locator("#custom-background-equipment-a").fill("長棍");
-    for (const [id, option] of Object.entries({ "ability-0": "力量", "ability-1": "敏捷", "ability-2": "體質", feat: "警覺", tool: "里拉琴" })) {
-      await page.locator(`#custom-background-${id}`).selectOption(option);
-    }
-    await setCustomSkills(skills);
-    await saveCustomDialog();
+    await page.evaluate(({ id, skills }) => UserContent.replaceLibrary({ version: 1, backgrounds: [{ id, name: "學徒", abilities: ["str", "dex", "con"], feat: { id: "警覺" },
+      skills, tool: { fixed: "里拉琴" }, equipmentA: "長棍" }] }), { id: CUSTOM, skills });
+    await choose(CUSTOM);
   };
   const editCustom = async skills => {
     await page.evaluate(() => showTab("basic"));
-    await page.locator("#custom-background-edit").click();
-    await dialog.waitFor();
+    await openCustomEditor();
     await setCustomSkills(skills);
     await saveCustomDialog();
   };
@@ -6455,16 +6663,16 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
     await choose("soldier");
     assert.deepEqual(await ranks(), { 巧手: "●", 運動: "●", 威嚇: "●" }, "the previous character's refusal and list are gone");
 
-    // Custom background: creating, editing in place, cancelling and a round trip.
+    // Custom background: choosing it, editing in place, cancelling and a round trip.
     await load({ background: "soldier", "prof-歷史": true });
-    await choose("custom");
-    await dialog.waitFor();
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" });
-    assert.deepEqual(await ranks(), { 歷史: "●" }, "cancelling the dialog changes nothing");
-    assert.equal(await record("soldier"), null);
     await createCustom(["運動", "歷史"]);
-    assert.deepEqual(await ranks(), { 運動: "●", 歷史: "●" }, "saving the dialog is a player change");
+    assert.deepEqual(await ranks(), { 運動: "●", 歷史: "●" }, "choosing the custom background is a player change");
+    await openCustomEditor();
+    await setCustomSkills(["威嚇", "歷史"]);
+    await page.keyboard.press("Escape");
+    await page.locator(".app-dialog").filter({ hasText: "放棄這次的修改？" }).getByRole("button", { name: "放棄修改" }).click();
+    await dialog.waitFor({ state: "detached" });
+    assert.deepEqual(await ranks(), { 運動: "●", 歷史: "●" }, "cancelling the editor changes nothing");
     await editCustom(["運動", "察覺"]);
     assert.deepEqual(await ranks(), { 運動: "●", 歷史: "●", 察覺: "●" }, "an in-place edit keeps the player's skill and adds the new one");
     assert.equal(await page.evaluate(() => document.getElementById("passive-perception").value), "13", "passive perception follows");
@@ -6473,17 +6681,17 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
     assert.equal(await number("運動"), "+3");
     await page.evaluate(() => showTab("basic"));
     const customSheet = await sheet();
-    await page.locator("#custom-background-edit").click();
-    await dialog.waitFor();
+    await openCustomEditor();
     await setCustomSkills(["運動", "威嚇"]);
     await page.keyboard.press("Escape");
+    await page.locator(".app-dialog").filter({ hasText: "放棄這次的修改？" }).getByRole("button", { name: "放棄修改" }).click();
     await dialog.waitFor({ state: "detached" });
     assert.deepEqual(await sheet(), customSheet, "cancelling an edit changes nothing");
     await editCustom(["隱匿", "察覺"]);
     assert.deepEqual(await sheet(), customSheet, "saving an edit with the same skills changes nothing");
     await choose("soldier");
-    assert.deepEqual(await ranks(), { 歷史: "●" }, "the save never had soldier's skills, so returning to it does not add them");
-    await choose("custom");
+    assert.deepEqual(await ranks(), { 歷史: "●" }, "the custom background never had soldier's skills, so returning to it does not add them");
+    await choose(CUSTOM);
     assert.deepEqual(await sheet(), customSheet, "a round trip through soldier restores the custom background's ticks");
     await cycle("察覺");
     await editCustom(["察覺", "威嚇"]);
@@ -7550,14 +7758,9 @@ async function verifyFieldDetailsIntro(browser, url) {
     assert.equal(await overlay.isHidden(), true, "the tip appears only once");
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    // 玩家先自己點標題打開過，就當作知道入口；選「自訂」背景（會開自訂背景表單）不算第一次。
+    // 玩家先自己點標題打開過，就當作知道入口。
     await page.evaluate(key => localStorage.removeItem(key), KEY);
-    await chooseSelectAsPlayer(page, "background", "custom");
-    await page.locator(".app-dialog").waitFor();
-    assert.equal(await details.count(), 0, "the custom background form is not the intro");
     assert.equal(await seen(), null);
-    await page.keyboard.press("Escape");
-    await page.locator(".app-dialog").waitFor({ state: "detached" });
     await labels.first().click();
     await details.waitFor();
     assert.equal(await seen(), "1", "opening the details from a label counts as knowing the entry");
@@ -7575,7 +7778,7 @@ async function verifyFieldDetailsIntro(browser, url) {
       assert.equal(await shared.locator("#tab-basic .field-details-arrow").count(), 4, "share viewers see the same labels");
       assert.equal(await shared.evaluate(key => localStorage.getItem(key), KEY), null, "share viewers never record the intro");
     } finally { await shared.close(); }
-    console.log("Field details intro: › labels, first player selection, one-time reopen tip, label click, custom background, clear and share passed.");
+    console.log("Field details intro: › labels, first player selection, one-time reopen tip, label click, clear and share passed.");
   } finally { await page.close(); }
 }
 
@@ -7769,17 +7972,21 @@ async function verifySaveFormat(browser, url) {
         armor: "秘銀護甲（半身板甲）", mainHand: "探秘魔杖", offHand: "長劍", "gear-notes": "奧秘筆記",
         droppedHands: Object.freeze({ mainHand: "探秘魔杖", offHand: "", main2Shield: false }),
         __customBackground: Object.freeze({ 名稱: "學者", 技能熟練: "奧秘,歷史" }) });
-      const migrated = migrateCharacterState(old);
-      const oldKeys = Object.keys(migrated).filter(key => key.includes("奧秘"));
+      // 3 → 4 這一步（之後 5 → 6 會把自訂背景搬進內容庫，這份不完整的舊背景會被丟掉，另外檢查）。
+      const migrated = migrateCharacterStateTo(old, 4);
+      const full = migrateCharacterState(old);
+      const oldKeys = Object.keys(full).filter(key => key.includes("奧秘"));
       applyStateObject({ class: "wizard", level: "3", __saveVersion: 3, "prof-奧秘": true, "exp-奧秘": false });
       return { values: [migrated.__saveVersion, migrated["prof-奧祕"], migrated["exp-奧祕"], migrated["skill-奧祕"], migrated["prof-歷史"], migrated.armor, migrated.mainHand,
         migrated.offHand, migrated["gear-notes"], migrated.droppedHands, migrated.__customBackground], oldKeys,
         untouched: [old["prof-奧秘"], old.armor, old.mainHand, old.droppedHands.mainHand, old.__customBackground.技能熟練],
+        full: [full.__saveVersion, full["prof-奧祕"], full.armor, Object.hasOwn(full, "__customBackground")],
         kept: migrateCharacterState({ class: "fighter", __saveVersion: 3, "prof-奧秘": false, "prof-奧祕": true })["prof-奧祕"],
         restored: [document.getElementById("prof-奧祕").checked, document.getElementById("exp-奧祕").checked] };
     });
-    assert.deepEqual(secret.values, [version, true, true, "+7", true, "祕銀護甲（半身板甲）", "探祕魔杖", "長劍", "奧秘筆記",
+    assert.deepEqual(secret.values, [4, true, true, "+7", true, "祕銀護甲（半身板甲）", "探祕魔杖", "長劍", "奧秘筆記",
       { mainHand: "探祕魔杖", offHand: "", main2Shield: false }, { 名稱: "學者", 技能熟練: "奧祕,歷史" }], "old 秘 names and skill ids become 祕");
+    assert.deepEqual(secret.full, [version, true, "祕銀護甲（半身板甲）", false], "later versions keep the new names; 5 → 6 drops the incomplete old background");
     assert.deepEqual(secret.oldKeys, [], "no old arcana keys remain");
     assert.deepEqual(secret.untouched, [true, "秘銀護甲（半身板甲）", "探秘魔杖", "探秘魔杖", "奧秘,歷史"], "the 祕 migration does not mutate the loaded data");
     assert.equal(secret.kept, true, "an existing new-name field wins over the old one");
@@ -8440,12 +8647,14 @@ async function verifyUserFeatPersistence(browser, url) {
         longName: { version: 1, feats: [feat("longname", { name: long(13) })] },
         // 名稱結尾的編號「(2)」不算字數，但編號前面的名稱仍然最多 12 字。
         longNameWithNumber: { version: 1, feats: [feat("longnum1", { name: `${long(13)}(2)` })] },
-        // 還沒實作的種類原樣保存，但要擋怪資料與超量。
-        rawNotObject: { version: 1, feats: [], backgrounds: ["user-bg-aaaaaaaa"] },
-        rawDangerousKey: { version: 1, feats: [], backgrounds: [JSON.parse('{"id":"user-bg-aaaaaaaa","x":{"__proto__":{"polluted":true}}}')] },
-        rawTooMany: { version: 1, feats: [], backgrounds: Array.from({ length: 13 }, (_, index) => ({ id: `user-bg-${String(index).padStart(8, "0")}` })) },
-        rawTooLarge: { version: 1, feats: [], backgrounds: [{ id: "user-bg-bigbig00", a: "x".repeat(20000), b: "x".repeat(20000), c: "x".repeat(20000), d: "x".repeat(5000) }] },
-        rawNotArray: { version: 1, feats: [], backgrounds: {} },
+        // 自訂背景（第 8 步）改成正式檢查：不是陣列、作品不合格、危險鍵、超過 12 個都整份拒絕（細節在 verifyUserBackground）。
+        backgroundsNotObject: { version: 1, feats: [], backgrounds: ["user-bg-aaaaaaaa"] },
+        backgroundsDangerousKey: { version: 1, feats: [], backgrounds: [{ ...JSON.parse('{"x":{"__proto__":{"polluted":true}}}'), id: "user-bg-aaaaaaaa", name: "鴉人",
+          abilities: ["dex", "wis", "cha"], feat: { id: "警覺" }, skills: ["表演", "察覺"], tool: { fixed: "魯特琴" }, equipmentA: "長笛" }] },
+        backgroundsTooMany: { version: 1, feats: [], backgrounds: Array.from({ length: 13 }, (_, index) => ({ id: `user-bg-${String(index).padStart(8, "0")}`, name: `背景${index}`,
+          abilities: ["dex", "wis", "cha"], feat: { id: "警覺" }, skills: ["表演", "察覺"], tool: { fixed: "魯特琴" }, equipmentA: "長笛" })) },
+        backgroundsRawObject: { version: 1, feats: [], backgrounds: [{ id: "user-bg-bigbig00", a: "x".repeat(20000) }] },
+        backgroundsNotArray: { version: 1, feats: [], backgrounds: {} },
         // 自訂物品（6a）改成正式檢查：不是陣列、作品不合格都整份拒絕（細節在 verifyUserItems）。
         itemsNotArray: { version: 1, feats: [], items: {} },
         itemsRawObject: { version: 1, feats: [], items: [{ id: "user-item-aaaaaaaa", note: "x" }] },
@@ -8545,7 +8754,7 @@ async function verifyUserFeatPersistence(browser, url) {
       const result = {};
       for (const [name, value] of Object.entries(cases)) {
         try { validateCharacterState({ class: "fighter", __userContent: value }); result[name] = "accepted"; }
-        catch (error) { result[name] = error.userContentInvalid === true || ["prototypeKey", "unknownTopLevelProto", "unknownDangerousKey", "rawDangerousKey", "unknownKindProto", "unknownKindDangerousValue"].includes(name) ? "rejected" : `other: ${error.message}`; }
+        catch (error) { result[name] = error.userContentInvalid === true || ["prototypeKey", "unknownTopLevelProto", "unknownDangerousKey", "backgroundsDangerousKey", "unknownKindProto", "unknownKindDangerousValue"].includes(name) ? "rejected" : `other: ${error.message}`; }
       }
       // 危險鍵在角色資料的檢查就被擋下；內容庫自己（例如讀裝置上的那一格）也要擋。
       for (const name of ["unknownKindProto", "unknownKindDangerousValue", "unknownTopLevelProto", "rawDangerousKey"]) {
@@ -8581,11 +8790,11 @@ async function verifyUserFeatPersistence(browser, url) {
       // 內容庫上限：自訂專長 30 個；拿掉了「一個角色的說明合計 10000 字」。
       result.thirtyFeats = accepts({ version: 1, feats: Array.from({ length: 30 }, (_, index) => feat(`thirty${String(index).padStart(2, "0")}`, { effects: [{ name: "效果", text: long(950) }] })) });
       result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
-      // 還沒實作的種類原樣保存，不算進「不認得的欄位」額度（職業選項 classOptions 在 4d、種族 races 在 5a、物品 items 在 6a 改成正式檢查）。
+      // 頂層不認得的種類原樣保存，不算進「不認得的欄位」額度（KINDS 的每一種都有正式檢查了：職業選項 4d、種族 5a、物品 6a、背景第 8 步）。
       result.rawKindsKept = (() => {
         const value = { version: 1, feats: [], subclasses: [], races: [],
-          spells: [], items: [], backgrounds: [{ id: "user-bg-aaaaaaaa", note: long(9000) }], classOptions: [] };
-        return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify({ ...value, creatures: [] });
+          spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], companions: [{ id: "user-pet-aaaaaaaa", note: long(9000) }] };
+        return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify(value);
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
       result.featConditions = accepts({ version: 1, feats: [feat("featcond", { prerequisite: { mode: "any", conditions: [{ kind: "feat", feat: "擒抱者" },
@@ -9445,8 +9654,8 @@ async function verifyFontOfMagicSaves(browser, url) {
       const data = migrateCharacterState(validateCharacterState(json));
       TabletopMode.applyState({});
       applyStateObject(data);
-      return [json.createdSpellSlots, collectStateObject().createdSpellSlots, json.__saveVersion];
-    }), [{ "3": { count: 1, used: 0 } }, { "3": { count: 1, used: 0 } }, 5], "JSON carries the temporary slots without a new save version");
+      return [json.createdSpellSlots, collectStateObject().createdSpellSlots, json.__saveVersion === CHARACTER_STATE_VERSION];
+    }), [{ "3": { count: 1, used: 0 } }, { "3": { count: 1, used: 0 } }, true], "JSON carries the temporary slots without a new save version");
     assert.deepEqual(await page.evaluate(() => [
       "x", [], { "6": { count: 1, used: 0 } }, { "0": { count: 1, used: 0 } }, { "3": { count: 0, used: 0 } }, { "3": { count: 21, used: 0 } },
       { "3": { count: 1, used: 2 } }, { "3": { count: 1.5, used: 0 } }, { "3": { count: 1, used: 0, extra: 1 } }, { "3": [1] }
@@ -11416,7 +11625,7 @@ async function verifyCustomSpellSavePaths(browser, url) {
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
     // 存檔版本轉換（純資料）：4 → 5。
     const migrated = await page.evaluate(data => migrateCharacterState(validateCharacterState(data)), v4);
-    assert.equal(migrated.__saveVersion, 5);
+    assert.equal(migrated.__saveVersion, await page.evaluate(() => CHARACTER_STATE_VERSION), "4 → 5 and the later steps bring the file to the current save version");
     assert.equal(Object.hasOwn(migrated.__tabletopActionPreferences, "customSpells"), false, "custom spells leave the tabletop preferences");
     assert.equal(migrated.__tabletopActionPreferences.notes, "舊筆記");
     assert.deepEqual(migrated.__userContent.spells.map(spell => [spell.spellId, spell.classes.length, Object.hasOwn(spell, "hidden")]),
@@ -11636,16 +11845,16 @@ async function verifyUserLibraryImport(browser, url) {
     // 匯出超過 2 MiB：不下載，說明是哪一類太多。
     await seed([keep]);
     const exportTooLarge = await page.evaluate(() => {
-      // 用還沒實作的背景（每筆較大）湊出超過 2 MiB；自創法術、自訂物品有正式上限，全滿也不到。
-      const backgrounds = Array.from({ length: 12 }, (_, index) => ({ id: `user-bg-big${String(index).padStart(5, "0")}`, a: "字".repeat(20000), b: "字".repeat(20000), c: "字".repeat(20000) }));
-      dndStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: UserContent.getState().feats, backgrounds }));
+      // 用頂層不認得的種類（之後的版本新增的，每筆較大）湊出超過 2 MiB；自創法術、自訂物品、背景有正式上限，全滿也不到。
+      const companions = Array.from({ length: 12 }, (_, index) => ({ id: `user-pet-big${String(index).padStart(5, "0")}`, a: "字".repeat(20000), b: "字".repeat(20000), c: "字".repeat(20000) }));
+      dndStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: UserContent.getState().feats, companions }));
       UserContent.load();
       const result = collectJsonExportText();
       return { text: result.text, sizes: result.tooLarge?.sizes.map(size => [size.kind, size.count]), downloaded: downloadStateAsJson() };
     });
-    assert.deepEqual(exportTooLarge, { text: null, sizes: [["backgrounds", 12], ["feats", 1]], downloaded: false }, "an export over 2 MiB is refused");
+    assert.deepEqual(exportTooLarge, { text: null, sizes: [["companions", 12], ["feats", 1]], downloaded: false }, "an export over 2 MiB is refused");
     const tooLarge = page.getByRole("dialog", { name: "無法匯出 JSON", exact: true });
-    assert.match(await tooLarge.innerText(), /背景 12 個：約 2\.\d MiB[\s\S]*請先刪掉一些用不到的作品/u, "the refusal names the kind that is too large");
+    assert.match(await tooLarge.innerText(), /其他（companions） 12 個：約 2\.\d MiB[\s\S]*請先刪掉一些用不到的作品/u, "the refusal names the kind that is too large");
     await tooLarge.getByRole("button", { name: "知道了", exact: true }).click();
     await page.evaluate(() => UserContent.replaceLibrary(undefined));
   } finally {
@@ -12056,7 +12265,8 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.equal(await stored(libraryKey), unchanged, "an over-limit file leaves the library byte for byte");
 
     // 不認得的種類（之後的版本新增的）：照樣加入，總覽列一組（只有名稱、原樣保留）；匯入確認與清除紀錄的數量都算進去；分享不帶。
-    await addFile({ __userContent: { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼" }], backgrounds: [{ id: "user-bg-aaaaaaaa", name: "鴉人" }] } });
+    const crowBackground = { id: "user-bg-aaaaaaaa", name: "鴉人", abilities: ["dex", "wis", "cha"], feat: { id: "警覺" }, skills: ["表演", "察覺"], tool: { fixed: "魯特琴" }, equipmentA: "長笛" };
+    await addFile({ __userContent: { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼" }], backgrounds: [crowBackground] } });
     await result.waitFor();
     assert.deepEqual(await result.locator(".user-library-list li").allInnerTexts(), ["鴉人（背景）", "影狼（其他（companions））"]);
     await result.getByRole("button", { name: "知道了", exact: true }).click();
@@ -12066,9 +12276,9 @@ async function verifyUserLibraryMerge(browser, url) {
     [["feats", `${local} 個（上限 30）`, JSON.parse(unchanged).feats.map(item => item.name), local, ""],
       ["subclasses", "0 個（上限 24）", [], 0, ""],
       ["races", "0 個（上限 12）", [], 0, ""],
+      ["backgrounds", "1 個（上限 12）", ["鴉人"], 1, ""],
       ["spells", "0 個（上限 50）", [], 0, ""],
       ["items", "0 件（上限 40）", [], 0, ""],
-      ["backgrounds", "1 個", ["鴉人"], 0, "這一版的網站還不能使用或編輯背景，會原樣保留；換上新版網站就能用。"],
       ["classOptions", "0 個（上限 40）", [], 0, ""],
       ["creatures", "0 隻（上限 8）", [], 0, ""],
       ["companions", "1 個", ["影狼"], 0, "這一版的網站還不能使用或編輯其他（companions），會原樣保留；換上新版網站就能用。"]],
@@ -12117,8 +12327,8 @@ async function verifyUserLibraryMerge(browser, url) {
     await result.getByRole("button", { name: "知道了", exact: true }).click();
     const afterShared = JSON.parse(await stored(libraryKey));
     assert.deepEqual([afterShared.feats.at(-1), afterShared.companions, afterShared.backgrounds, afterShared.memo],
-      [sharedFeat, [{ id: "user-pet-aaaaaaaa", name: "影狼" }], [{ id: "user-bg-aaaaaaaa", name: "鴉人" }], { note: "之後的版本" }],
-      "writing the library keeps unknown kinds, kinds this version cannot edit and top-level unknown fields as they were");
+      [sharedFeat, [{ id: "user-pet-aaaaaaaa", name: "影狼" }], [crowBackground], { note: "之後的版本" }],
+      "writing the library keeps unknown kinds, the other works and top-level unknown fields as they were");
     assert.equal(await stored(autoKey), autosave, "adding the share export keeps this page's character");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
 
@@ -12177,7 +12387,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["races", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["subclasses", false], ["races", true], ["backgrounds", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 
@@ -13139,22 +13349,22 @@ async function verifyUserFeatDialogs(browser, url) {
       document.getElementById("feat-choice-fighter-level-4").value, getFeatRules(id), Object.hasOwn(JSON.parse(dndStorage.getItem("dndchar_autosave_v1")), "__userContent")], featId),
       [null, "", "", null, false], "deleting clears the selection, the rules and the saved custom content");
 
-    // 自訂背景使用中的起源專長不能刪（自訂背景必須有起源專長）。
-    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "custom",
-      __userContent: { version: 1, feats: [{ id: "user-feat-bgorigin", name: "夜行者", type: "origin", effects: [{ name: "夜視", text: "黑暗中看得見。" }] }] },
-      __customBackground: { 名稱: "夜巡人", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "user-feat-bgorigin", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴",
-        裝備: "A、B 二擇一", 裝備A: "長棍", 裝備B: "50 金幣", 描述: "" } }));
+    // 自訂背景用到的起源專長不能刪（背景必須有起源專長，21.35 #8）。
+    await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "user-bg-nightwat",
+      __userContent: { version: 1, feats: [{ id: "user-feat-bgorigin", name: "夜行者", type: "origin", effects: [{ name: "夜視", text: "黑暗中看得見。" }] }],
+        backgrounds: [{ id: "user-bg-nightwat", name: "夜巡人", abilities: ["str", "dex", "con"], feat: { id: "user-feat-bgorigin" }, skills: ["運動", "隱匿"],
+          tool: { fixed: "里拉琴" }, equipmentA: "長棍" }] } }));
     await openManager();
     assert.equal(await manager.locator('[data-kind="feats"] .user-library-item__usage').textContent(), "這個角色：使用中", "a custom background's origin feat counts as in use");
-    await manager.locator(".user-library-item__edit").click();
+    await manager.locator('[data-kind="feats"] .user-library-item__edit').click();
     await editor.locator(".user-content-delete").click();
     const blocked = page.locator(".app-dialog").filter({ hasText: "無法刪除自訂專長" });
-    assert.match(await blocked.textContent(), /請先在自訂背景改選其他起源專長/u);
+    assert.match(await blocked.textContent(), /自訂背景「夜巡人」用「夜行者」當起源專長。請先在「夜巡人」換一個起源專長，再刪除這個專長。/u);
     await blocked.locator(".app-dialog__button--primary").click();
     assert.equal(await editor.isVisible(), true);
     await page.keyboard.press("Escape");
     await closeManager();
-    assert.equal(await page.evaluate(() => [UserContent.getState().feats.length, CustomBackground.getState().專長].join("/")), "1/user-feat-bgorigin", "the custom background keeps its feat");
+    assert.equal(await page.evaluate(() => [UserContent.getState().feats.length, getBackgroundRules("user-bg-nightwat").feat.id].join("/")), "1/user-feat-bgorigin", "the custom background keeps its feat");
 
     // 上限：內容庫 30 個自訂專長時不能再新增；名稱太長用省略號，「編輯」不換行。
     await page.evaluate(() => applyCharacterWithLibrary({ class: "fighter", level: "4", race: "human", background: "soldier",
@@ -13751,6 +13961,8 @@ async function verifyJsonImportTransaction(browser, url) {
   const seed = async () => {
     await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries);
     return page.evaluate(({ incoming, autoKey, memoryKey }) => {
+      // 舊檔沒有 __userContent：內容庫有作品時匯入會先問「這是舊版網站的檔案」，每一輪從空的內容庫開始。
+      UserContent.replaceLibrary({ version: 1 });
       applyStateObject({ ...incoming, "gear-extra": "Original", __customBackground: { ...incoming.__customBackground, 名稱: "舊背景", 裝備A: "舊裝備", 描述: "舊描述" },
         __spellManagement: { version: 2, manual: false, entries: [{ spellId: "mage-armor", spellClass: "wizard" }] } });
       saveAllFields();
@@ -13772,10 +13984,20 @@ async function verifyJsonImportTransaction(browser, url) {
     assert.equal(await page.evaluate(key => JSON.parse(dndStorage.getItem(key)).classes.cleric, memoryKey), undefined);
     assert.deepEqual(await page.evaluate(() => ["dnd.tabletopAvatar.v1", "dnd.quickBuildDraft.v1", "dnd.tabletopActionPreferences.v1"].map(key => dndStorage.getItem(key))), [null, null, null]);
     assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().notes), "", "old in-memory action preferences are cleared too");
-    assert.deepEqual(await page.evaluate(() => CustomBackground.getState()), incoming.__customBackground, "file import replaces the old custom definition after both reloads");
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "匯入背景");
-    assert.equal(await page.locator("#custom-background-edit").getAttribute("hidden"), null);
-    assert.equal(await page.locator(".custom-background-equipment").textContent(), `裝備：A、B 二擇一(A) ${incoming.__customBackground.裝備A}(B) 50 金幣`);
+    // 舊檔的自訂背景（第 5 版以前）：轉換後併進內容庫（同一份檔案匯入幾次都只有一筆），角色選它（21.35）。
+    const importedBackground = await page.evaluate(() => {
+      const select = document.getElementById("background");
+      return { id: select.value, text: select.selectedOptions[0]?.textContent, library: UserContent.getBackgrounds(), feat: document.getElementById("derived-feat-background")?.value };
+    });
+    assert.match(importedBackground.id, /^user-bg-[a-z0-9]{8}$/u);
+    assert.deepEqual([importedBackground.text, importedBackground.library, importedBackground.feat],
+      ["匯入背景", [{ id: importedBackground.id, name: "匯入背景", intro: "匯入的背景描述", abilities: ["str", "dex", "con"], feat: { id: "強韌體魄" }, skills: ["運動", "隱匿"],
+        tool: { fixed: "里拉琴" }, equipmentA: "長棍、旅行者服裝、49金幣" }], "強韌體魄"], "file import moves the old custom background into the library after both reloads");
+    await page.evaluate(() => { void openCharacterFeatures("background"); });
+    await page.locator("#backgroundFeatures .background-guide-section").waitFor();
+    assert.equal(await page.locator("#backgroundFeatures .background-guide-section").textContent(),
+      `裝備：A、B 二擇一(A) ${incoming.__customBackground.裝備A}(B) 50 金幣＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄`);
+    await page.keyboard.press("Escape");
   };
   try {
     const before = await seed();
@@ -13847,8 +14069,8 @@ async function verifyJsonImportTransaction(browser, url) {
     await page.waitForFunction(() => !autosaveClearing && document.readyState === "complete");
     assert.equal(await page.locator("#gear-extra").inputValue(), "", "explicit clear cannot resurrect a completed import when session cleanup is blocked");
     assert.equal(await page.locator("#class").inputValue(), "");
-    assert.equal(await page.evaluate(() => CustomBackground.getState()), null);
-    assert.equal(await page.locator('#background option[value="custom"]').textContent(), "自訂");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("background").value, UserContent.getBackgrounds().map(item => item.name)]), ["", ["匯入背景"]],
+      "clearing records keeps the imported background in the library");
 
     const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
     const preferences = { version: 1, notes: "EXPORTED NOTES", hiddenKeys: ["custom:custom-action-export"],
@@ -14337,7 +14559,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
@@ -14354,7 +14576,7 @@ async function main() {
       await verifyAdventurersLeagueRules(browser, url, { width: 320, height: 640 });
       await verifyAdventurersLeagueRules(browser, url, { width: 1280, height: 800 });
       await verifyFeatureChoiceDisclosures(browser, url);
-      await verifyCustomBackground(browser, url);
+      await verifyUserBackgroundEditor(browser, url);
       await verifyUserFeatDialogs(browser, url);
       await verifyUserLibraryOverviewLayout(browser, url);
       await verifyBestiaryViewer(browser, url);

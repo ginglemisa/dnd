@@ -116,14 +116,14 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261130-m4-menu">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261129-size-only">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-share-item">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
   <link rel="stylesheet" href="css/utility.css?v=20261128-merge-197">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261201-item-charges">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
@@ -146,10 +146,9 @@
   <script src="spell-list.js?v=20261130-uses-spellcasting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261128-custom-race" defer></script>
-  <script src="character-rules.js?v=20261201-fixed-bonuses-7c-review" defer></script>
+  <script src="character-rules.js?v=20261201-user-background" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="custom-background.js?v=20261128-user-tag" defer></script>
-  <script src="user-content.js?v=20261201-item-charges" defer></script>
+  <script src="user-content.js?v=20261201-user-background" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261130-fixed-bonuses-7c" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -159,7 +158,7 @@
   <script src="tabletop-spells.js?v=20261129-cast-ability" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
-  <script src="quick-build.js?v=20261129-formless-intro" defer></script>
+  <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261129-granted-spells" defer></script>
   <script src="spell-management.js?v=20261125-custom-spells" defer></script>
   <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
@@ -738,10 +737,8 @@
           <option value="seeker">孤芳(擴充)</option>
           <option value="salvager">拾荒客(擴充)</option>
           <option value="storyteller">說書人(擴充)</option>
-          <optgroup label="自創背景"><option value="custom">自訂</option></optgroup>
         </select>
       </div>
-      <button type="button" id="custom-background-edit" class="custom-background-edit" aria-haspopup="dialog" hidden>修改背景</button>
       <div class="basic-pair-field basic-pair-field--race">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="race" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看種族能力">種族<span class="field-details-arrow" aria-hidden="true">›</span></button>
         <button type="button" id="character-choice-warning-toggle" class="character-choice-warning-toggle" aria-controls="class-feature-choice-reminder" aria-expanded="true" hidden>隱藏警告</button>
@@ -1605,9 +1602,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261128-user-tag"></script>
-  <script src="feat-ui.js?v=20261130-fixed-bonuses-7b"></script>
-  <script src="spell-sources.js?v=20261129-granted-spells"></script>
-  <script src="class-features-ui.js?v=20261130-user-gear"></script>
+  <script src="feat-ui.js?v=20261201-user-background"></script>
+  <script src="spell-sources.js?v=20261201-user-background"></script>
+  <script src="class-features-ui.js?v=20261201-user-background"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1896,6 +1893,55 @@ function applyUserRaceChange() {
 }
 window.applyUserRaceChange = applyUserRaceChange;
 
+// 背景選單最後一組「自創背景」（自訂內容庫的背景，user-content.js 掛上後呼叫，規劃 21.35）：值是作品 ID（user-bg-…），文字只寫名稱（分享頁加「(自創)」）。
+// 角色選的自訂背景找不到時保留原值，多一個停用的「找不到的自訂背景」並選著；規則當成沒有背景（getBackgroundRules 是 null），改選別的背景時拿掉。
+// 固定選項（內建背景）照舊寫在 HTML，建置的背景選單檢查只讀它們。
+const MISSING_USER_BACKGROUND_LABEL = "找不到的自訂背景";
+function syncUserBackgroundOptions() {
+  const select = document.getElementById("background");
+  if (!select) return;
+  const value = select.value;
+  select.querySelectorAll('optgroup[data-user-content-group="background"], option[data-missing-background]').forEach(node => node.remove());
+  appendUserGroupedOptions(select, window.UserContent?.getBackgroundSelectOptions?.() || [], "background");
+  if (window.UserContent?.isUserBackgroundId?.(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserBackgroundOption(select, value);
+  select.value = value;
+  if (typeof renderCharacterFeaturePicker === "function") {
+    renderCharacterFeaturePicker();
+    syncCharacterFeaturePicker();
+  }
+}
+window.syncUserBackgroundOptions = syncUserBackgroundOptions;
+
+function addMissingUserBackgroundOption(select, value) {
+  const option = new Option(MISSING_USER_BACKGROUND_LABEL, value);
+  option.disabled = true;
+  option.dataset.missingBackground = "true";
+  select.add(option);
+  return option;
+}
+
+// 讀檔時背景是找不到的自訂背景：保留原值（停用的選項選著），回傳 true；之後由呼叫端提示一次。
+let userBackgroundMissingOnRestore = false;
+function keepMissingUserBackgroundOption(select, value) {
+  if (select?.id !== "background" || !window.UserContent?.isUserBackgroundId?.(value)
+    || Array.from(select.options).some(option => option.value === value && !option.dataset.missingBackground)) return false;
+  if (!select.querySelector(`option[data-missing-background][value="${CSS.escape(value)}"]`)) addMissingUserBackgroundOption(select, value);
+  select.value = value;
+  userBackgroundMissingOnRestore = true;
+  return true;
+}
+
+// 自訂背景改了（新增、編輯、刪除、其他分頁）：選單、背景頁、專長列、工具列、法術與提醒重算（同換背景，不觸發 change、不動背景選擇記憶）。
+function applyUserBackgroundChange() {
+  syncUserBackgroundOptions();
+  updateBackgroundFeature();
+  updateSpellsByClassLevel();
+  updateBackgroundToolRow();
+  updateClassFeatureChoiceReminder();
+  window.TabletopMode?.refresh?.();
+}
+window.applyUserBackgroundChange = applyUserBackgroundChange;
+
 function bindCoreCharacterEvents() {
   bindEventById("class", "change", updateAutomaticInitiative);
   bindEventById("race", "change", () => {
@@ -1905,8 +1951,11 @@ function bindCoreCharacterEvents() {
     syncCharacterSizeFromRace(); updateRaceFeature(); syncDerivedFeatRows(); updateRaceOptionVisibility(); updateSpeedDisplay(); syncOriginAndSubclassDerivedSpellRows(); updateSpellsByClassLevel(); updateBaseLanguageOptions();
   });
   bindEventById("character-size-select", "change", event => setCharacterSize(event.target.value));
-  bindEventById("background", "change", event => { beginBackgroundChoiceTransition(event); window.CustomBackground?.handleSelection(autosaveSuspended); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition(); });
-  bindEventById("custom-background-edit", "click", event => { void window.CustomBackground?.open(event.currentTarget); });
+  bindEventById("background", "change", event => {
+    // 改選別的背景時拿掉「找不到的自訂背景」。
+    if (document.querySelector('#background option[data-missing-background]') && !document.getElementById("background").selectedOptions[0]?.dataset.missingBackground) syncUserBackgroundOptions();
+    beginBackgroundChoiceTransition(event); updateBackgroundFeature(); updateSpellsByClassLevel(); updateBackgroundToolRow(); finishBackgroundChoiceTransition();
+  });
   bindEventById("manual-feat-management", "change", updateFeatManagementMode);
   bindEventById("feat-add-empty", "click", () => {
     if (!isManualFeatManagementEnabled()) return;
@@ -2934,8 +2983,9 @@ function updateBackgroundFeature() {
 
   const el = document.getElementById("backgroundFeatures");
 
-  if (value === "custom") {
-    window.CustomBackground?.render(el);
+  // 自創背景（與找不到的）：玩家寫的文字由 user-content.js 用 DOM 組（不走下面的 innerHTML）。
+  if (window.UserContent?.isUserBackgroundId?.(value)) {
+    window.UserContent.renderBackgroundFeature(el, value);
     syncDerivedFeatRows();
     return;
   }
@@ -3071,8 +3121,8 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     wis: "感知",
     cha: "魅力"
   };
-  // 購點只用內建背景（選單不含自訂背景）；可加值的屬性取自背景內容檔。
-  const getPointBuyBackgroundAbilities = (background) => background === "custom" ? [] : getBackgroundRules(background)?.abilities || [];
+  // 購點的背景（內建與自創背景）；可加值的屬性取自背景規則（getBackgroundRules）。
+  const getPointBuyBackgroundAbilities = (background) => getBackgroundRules(background)?.abilities || [];
   const pointCostTable = {
     8: 0,
     9: 1,
@@ -3158,7 +3208,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 
   function syncPointBuyBackgroundSelect() {
     if (!backgroundSelect || !pointBuyBackgroundSelect) return;
-    const supportedOptions = (select) => Array.from(select.options).filter(option => option.value !== "custom");
+    const supportedOptions = (select) => Array.from(select.options).filter(option => !option.dataset.missingBackground);
     const optionSignature = (select) => supportedOptions(select)
       .map((option) => `${option.value}:${option.textContent}`)
       .join("|");
@@ -4307,7 +4357,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261130-fixed-bonuses"></script>
+<script src="pdf-launcher.js?v=20261201-user-background"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -6870,7 +6920,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入，避免舊版網頁讀錯後覆寫存檔。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 5;
+const CHARACTER_STATE_VERSION = 6;
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
@@ -7049,6 +7099,70 @@ function migrateLegacyCustomSpells(data) {
   result.__userContent = mergeLegacyCustomSpellsIntoLibrary(result.__userContent, legacy.map(legacyCustomSpellToLibraryRecord));
   return applyLegacyCustomSpellSelections(result, legacy);
 }
+// 第 5 版以前自訂背景是角色資料裡的一份（__customBackground，中文欄位；背景的值是 "custom"），第 6 版起作品在自訂內容庫
+// （__userContent.backgrounds），背景的值是作品 ID（規劃 21.35）。存檔版本轉換（JSON、分享）與本機搬家共用這幾個函式。
+const LEGACY_CUSTOM_BACKGROUND_ABILITIES = Object.freeze({ 力量: "str", 敏捷: "dex", 體質: "con", 智力: "int", 感知: "wis", 魅力: "cha" });
+// 舊資料的介紹與裝備 (A) 沒有字數上限（很舊的存檔），超過內容庫收的長度時截掉多的。
+const LEGACY_CUSTOM_BACKGROUND_TEXT_LIMITS = Object.freeze({ intro: 2000, equipmentA: 500 });
+function stableCharacterJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableCharacterJson).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableCharacterJson(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+}
+// 作品編號用轉換後的內容算（同樣的內容永遠得到同一個 user-bg-…）：同一份舊檔匯入兩次、兩張舊角色同一個背景、本機搬家重做，都不會多一筆。
+function legacyCustomBackgroundId(record) {
+  const text = stableCharacterJson({ ...record, id: "" });
+  const hash = seed => {
+    let value = seed >>> 0;
+    for (const character of text) value = Math.imul(value ^ character.codePointAt(0), 16777619) >>> 0;
+    return value.toString(36).padStart(7, "0").slice(-4);
+  };
+  return `user-bg-${hash(2166136261)}${hash(0x9747b28c)}`;
+}
+// 舊的自訂背景 → 內容庫的一筆；不合格（名稱、屬性、技能、工具不對）時回傳 null（只丟掉背景，21.35 #24）。
+// 起源專長找不到不算不合格（作品照留，背景頁寫「找不到」）。名稱和內建背景相同時加編號（15.4，4 字不含編號）。
+function legacyCustomBackgroundToRecord(legacy) {
+  if (!legacy || typeof legacy !== "object" || Array.isArray(legacy)) return null;
+  const clean = (value, limit) => typeof value === "string"
+    ? value.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").trim().slice(0, limit) : "";
+  const name = typeof legacy.名稱 === "string" ? legacy.名稱.trim() : "";
+  if (!name || Array.from(name).length > 4 || /[\u0000-\u001f\u007f]/.test(name)) return null;
+  const builtInNames = new Set(Object.values(typeof backgroundRules === "undefined" ? {} : backgroundRules).filter(rules => rules.source !== "user").map(rules => rules.name));
+  let numbered = name;
+  for (let number = 2; builtInNames.has(numbered) && number < 1000; number += 1) numbered = `${name}(${number})`;
+  const abilities = typeof legacy.屬性 === "string" ? legacy.屬性.split(",").map(label => LEGACY_CUSTOM_BACKGROUND_ABILITIES[label.trim()]) : [];
+  const skills = typeof legacy.技能熟練 === "string" ? legacy.技能熟練.split(",").map(skill => skill.trim()) : [];
+  const intro = clean(legacy.描述, LEGACY_CUSTOM_BACKGROUND_TEXT_LIMITS.intro);
+  const record = { name: numbered, ...(intro ? { intro } : {}), abilities, feat: { id: typeof legacy.專長 === "string" ? legacy.專長 : "" },
+    skills, tool: { fixed: typeof legacy.工具熟練 === "string" ? legacy.工具熟練 : "" }, equipmentA: clean(legacy.裝備A, LEGACY_CUSTOM_BACKGROUND_TEXT_LIMITS.equipmentA) };
+  const id = legacyCustomBackgroundId(record);
+  return window.UserContent?.normalizeBackground?.({ id, ...record }) || null;
+}
+// 5 → 6：__customBackground 換成內容庫的一筆（放進 __userContent.backgrounds；同編號已經有了就不重複加），選著它時背景換成作品 ID；
+// 不合格的只丟掉背景（選著時改「待選」）。沒有這個欄位的資料只換版本號。
+function migrateLegacyCustomBackground(data) {
+  if (!Object.hasOwn(data, "__customBackground") && data.background !== "custom") return data;
+  const { __customBackground: legacy, ...result } = data;
+  const record = legacyCustomBackgroundToRecord(legacy);
+  const library = result.__userContent && typeof result.__userContent === "object" && !Array.isArray(result.__userContent) ? result.__userContent : null;
+  const backgrounds = Array.isArray(library?.backgrounds) ? [...library.backgrounds] : [];
+  const limit = window.UserContent?.BACKGROUND_LIMITS?.backgrounds ?? 12;
+  const kept = record && (backgrounds.some(item => item?.id === record.id) || backgrounds.length < limit);
+  if (kept) {
+    if (!backgrounds.some(item => item?.id === record.id)) backgrounds.push(record);
+    result.__userContent = { ...(library || {}), version: Number.isInteger(library?.version) ? library.version : 1, backgrounds };
+  }
+  if (result.background === "custom") result.background = kept ? record.id : "";
+  return result;
+}
+// 轉到第 target 版（本機搬家先轉到第 5 版，拿出舊的自訂背景）；已經是那一版或更新時原樣回傳。
+function migrateCharacterStateTo(data, target) {
+  let result = data;
+  for (let version = getCharacterStateVersion(data); version < target; version += 1) {
+    result = { ...CHARACTER_STATE_MIGRATIONS[version](result), [CHARACTER_STATE_VERSION_KEY]: version + 1 };
+  }
+  return result;
+}
 // 第 n 項把第 n 版轉成第 n+1 版：回傳新物件，不改傳入的資料。
 const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 0 → 1：只多了版本號，內容不變。
@@ -7061,7 +7175,9 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 3 → 4：「秘」統一寫作「祕」，技能「奧祕」的欄位 id、自訂背景技能與祕銀護甲、探祕魔杖的裝備值換成新字。
   migrateSecretCharacter,
   // 4 → 5：自創法術從跑團偏好搬進自訂內容庫與角色的法術選擇（規劃第 16.5 節）。
-  migrateLegacyCustomSpells
+  migrateLegacyCustomSpells,
+  // 5 → 6：自訂背景從角色資料（__customBackground）搬進自訂內容庫，背景的值換成作品 ID（規劃 21.35）。
+  migrateLegacyCustomBackground
 ]);
 function isUsedCountCheckbox(el) {
   return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
@@ -7098,11 +7214,7 @@ function getCharacterStateVersion(data) {
 }
 // 把通過預檢的資料轉成目前版本；已是目前版本時原樣回傳。
 function migrateCharacterState(data) {
-  let result = data;
-  for (let version = getCharacterStateVersion(data); version < CHARACTER_STATE_VERSION; version += 1) {
-    result = { ...CHARACTER_STATE_MIGRATIONS[version](result), [CHARACTER_STATE_VERSION_KEY]: version + 1 };
-  }
-  return result;
+  return migrateCharacterStateTo(data, CHARACTER_STATE_VERSION);
 }
 const NEWER_CHARACTER_STATE_HINT = "這份角色資料是較新版本的網站存的，這個頁面讀不了；請重新整理頁面，或改用最新的網站／離線檔。";
 // Device-local tabletop settings travel only in exported JSON, never in autosave or share data.
@@ -7248,6 +7360,8 @@ function validateCharacterState(data) {
       || window.TabletopMode.logic.normalizeCustomTabletopSpells(customSpells).length !== customSpells.length)) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
+  // 自訂背景：第 6 版以前在角色資料（__customBackground，轉換時搬進內容庫，不合格的只丟掉背景）；第 6 版起在內容庫，還帶這個欄位就整份拒絕。
+  if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自訂背景資料格式不正確");
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
   if (legacyCustomSpellIds !== undefined && (!Array.isArray(legacyCustomSpellIds) || legacyCustomSpellIds.length > LEGACY_CUSTOM_SPELL_LIMIT
@@ -7493,8 +7607,6 @@ function collectStateObject(options = {}) {
   data[CHARACTER_SIZE_STATE_KEY] = characterSize;
   // 標記存在代表這份資料已經過自動計算判斷；判斷前（例如匯入途中先存檔）不寫，留給下次載入判斷。
   if (derivedChecksStateKnown) data[DERIVED_CHECKS_STATE_KEY] = true;
-  const customBackground = window.CustomBackground?.getState();
-  if (customBackground) data.__customBackground = customBackground;
   // 自訂內容的作品存在裝置上的內容庫（user-content.js），角色只記選了哪個：autosave 不寫 __userContent，
   // JSON 匯出（collectJsonExportText）帶整個內容庫、分享（collectShareState）只帶用到的。
   // 自訂內容自動勾上的豁免（syncUserGrantedSaves）；沒有時不寫。
@@ -7790,10 +7902,6 @@ function applyStateObjectNow(data) {
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);
     }
-    if (Object.hasOwn(data, "background") || Object.hasOwn(data, "__customBackground")) {
-      window.CustomBackground?.restore(data.__customBackground);
-    }
-    if (data.background === "custom" && !window.CustomBackground?.getState()) data = { ...data, background: "" };
     const hasManagementState = Object.hasOwn(data, "manual-feat-management");
     const restoringManagement = hasManagementState || legacyFeatManagement;
     const requestedManualMode = hasManagementState ? data["manual-feat-management"] === true : legacyFeatManagement;
@@ -7833,7 +7941,7 @@ function applyStateObjectNow(data) {
       } else {
         if (el.tagName === "SELECT" && el.closest("#feats-area")) restoreFeatSelectValue(el, data[id]);
         // 其他法術選單（種族、職業能力的戲法選擇等）：找不到的自創法術保留原值、顯示舊資料選項；找不到的自訂種族同樣保留。
-        else if (!keepMissingCustomSpellOption(el, data[id]) && !keepMissingUserRaceOption(el, data[id])) el.value = data[id];
+        else if (!keepMissingCustomSpellOption(el, data[id]) && !keepMissingUserRaceOption(el, data[id]) && !keepMissingUserBackgroundOption(el, data[id])) el.value = data[id];
       }
       el.dispatchEvent(new Event('change'));
     }
@@ -7947,6 +8055,10 @@ function applyStateObjectNow(data) {
     userRaceMissingOnRestore = false;
     window.AppDialog?.notify(window.UserContent?.MISSING_RACE_TEXT || "這個角色選的自訂種族不在這台裝置的自訂內容庫。", { tone: "warning" });
   }
+  if (userBackgroundMissingOnRestore) {
+    userBackgroundMissingOnRestore = false;
+    window.AppDialog?.notify(window.UserContent?.MISSING_BACKGROUND_TEXT || "這個角色選的自訂背景不在這台裝置的自訂內容庫。", { tone: "warning" });
+  }
   if (subclassReplaced === "missing") {
     window.AppDialog?.notify(window.UserContent?.MISSING_SUBCLASS_TEXT || "這個角色選的自訂子職不在這台裝置的自訂內容庫。", { tone: "warning" });
   } else if (subclassReplaced) {
@@ -7983,8 +8095,6 @@ function lockShareModeIdentitySelects() {
     select.dataset.shareLocked = "true";
     select.title = "分享模式：職業、子職、等級、種族、背景不可更改";
   });
-  const customBackgroundEdit = document.getElementById("custom-background-edit");
-  if (customBackgroundEdit) customBackgroundEdit.textContent = "查看背景";
 }
 
 function getShortShareUnavailableReason(hash) {
@@ -8659,6 +8769,66 @@ function migrateLocalLegacyCustomSpells() {
   return true;
 }
 
+// 併入內容庫時背景作品換了編號（同編號、內容不同）：角色的背景跟著換成新編號。
+function remapRenamedUserBackground(data, renamed) {
+  const entry = (renamed || []).find(item => item.kind === "backgrounds" && item.sourceId === data.background && item.id !== item.sourceId);
+  return entry ? { ...data, background: entry.id } : data;
+}
+
+// 本機搬家（規劃 21.35）：autosave 帶舊的自訂背景（__customBackground，第 5 版以前）時，開頁先搬：
+// 1. 轉到第 5 版、拿出舊背景，併進內容庫（mergeLibrary：同編號同內容略過，同編號不同內容另存新編號）；
+// 2. 轉成目前版本（背景換成作品 ID、拿掉 __customBackground），寫回 autosave。重做也沒關係（編號照內容算、同內容略過）。
+// 內容庫寫不進去（儲存空間滿、讀不懂）時：這次開頁只把背景掛在記憶體、停止自動存檔（不覆蓋舊存檔），提示一次，下次開頁再試（21.35 #25）。
+// 回傳 "moved"、"none"、"pending"（掛在記憶體）或 "failed"。排在處理待匯入的 JSON 與還原角色之前；分享頁不做。
+let legacyBackgroundMovePending = null;
+function migrateLocalLegacyCustomBackground() {
+  if (SHARE_MODE || !window.UserContent) return "none";
+  const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
+  if (!raw || !raw.includes('"__customBackground"')) return "none";
+  let parsed;
+  let record;
+  try {
+    parsed = parseCharacterStateJson(raw);
+    if (getCharacterStateVersion(parsed) >= 6) return "none";
+    record = legacyCustomBackgroundToRecord(migrateCharacterStateTo(parsed, 5).__customBackground);
+  } catch (_error) { return "none"; }
+  const idMap = new Map();
+  if (record) {
+    const merged = window.UserContent.mergeLibrary({ version: 1, backgrounds: [record] });
+    if (!merged.ok) {
+      console.warn("自訂背景搬進自訂內容失敗，這次只掛在記憶體，下次開頁再試：", merged.reason);
+      window.UserContent.setTransientBackgrounds([record]);
+      legacyBackgroundMovePending = record;
+      // 還原角色時的自動計算也會存檔：先停止自動存檔，舊存檔才不會被蓋掉。
+      autosaveRestoreBlocked = true;
+      return "pending";
+    }
+    merged.renamed.filter(entry => entry.kind === "backgrounds" && entry.sourceId !== entry.id).forEach(entry => idMap.set(entry.sourceId, entry.id));
+  }
+  try {
+    const next = migrateCharacterState(parsed);
+    // autosave 不帶內容庫：轉換放進 __userContent 的背景已經併進內容庫了。
+    if (Object.hasOwn(parsed, "__userContent")) next.__userContent = parsed.__userContent;
+    else delete next.__userContent;
+    if (idMap.has(next.background)) next.background = idMap.get(next.background);
+    validateCharacterState(next);
+    if (!window.dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
+  } catch (error) {
+    console.warn("自訂背景寫進目前角色失敗，下次開頁再試：", error);
+    if (record) {
+      legacyBackgroundMovePending = record;
+      autosaveRestoreBlocked = true;
+    }
+    return "failed";
+  }
+  return "moved";
+}
+// 本機搬家沒完成：自動存檔已經停止（舊存檔留著，下次開頁再搬），還原角色之後提示一次。
+function noticeLegacyBackgroundMovePending() {
+  if (!legacyBackgroundMovePending) return;
+  window.AppDialog?.notify(`自訂背景「${legacyBackgroundMovePending.name}」還沒搬進這台裝置的自訂內容（儲存空間可能已滿），這次的修改不會自動存檔。請先匯出 JSON 備份，清出空間後重新整理。`, { tone: "warning" });
+}
+
 function restoreAllFields() {
   if (SHARE_MODE) return;
   let completedImportData = null;
@@ -8689,7 +8859,7 @@ function restoreAllFields() {
         completedImportData = staged.data;
       } else {
         // 預檢 → 存檔版本轉換，之後寫內容庫、還原跑團偏好、還原角色都用轉換後的資料。
-        const imported = migrateCharacterState(parseCharacterStateJson(JSON.stringify(staged.data)));
+        let imported = migrateCharacterState(parseCharacterStateJson(JSON.stringify(staged.data)));
         autosaveRestoreBlocked = false;
         // 失敗時寫回的內容庫：暫存帶的那一份；舊版頁面的暫存沒有這一格時，用這一頁寫入前讀到的（原內容庫不動）。
         libraryBackup = Object.hasOwn(staged.previous, USER_CONTENT_LIBRARY_KEY) ? staged.previous[USER_CONTENT_LIBRARY_KEY]
@@ -8708,6 +8878,7 @@ function restoreAllFields() {
           // 寫不進去（含內容庫讀不懂）時內容庫沒有變，失敗處理不寫回它。
           if (!written.ok) throw new Error(`無法寫入自訂內容：${written.reason}`);
           libraryTouched = true;
+          imported = remapRenamedUserBackground(imported, written.renamed);
         }
         window.UserContent?.load();
         // 跑團偏好（自訂按鈕、隱藏按鈕、戰鬥筆記）先還原、再還原角色，和分享頁一致（規劃 21.5：自創法術搬進內容庫後，
@@ -9410,8 +9581,11 @@ window.addEventListener("DOMContentLoaded", async function() {
     mergeLegacyAutosaveUserContent();
     // 本機搬家：跑團偏好裡舊的自創法術搬進內容庫與目前角色（排在處理待匯入的 JSON 與還原角色之前）。
     migrateLocalLegacyCustomSpells();
+    // 本機搬家：autosave 裡舊的自訂背景搬進內容庫（第 8 步，排在處理待匯入的 JSON 與還原角色之前）。
+    migrateLocalLegacyCustomBackground();
     window.UserContent?.watchStorage();
     restoreAllFields();
+    noticeLegacyBackgroundMovePending();
   }
 }
   withCharacterUpdateBatch(() => {

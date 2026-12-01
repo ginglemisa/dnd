@@ -362,7 +362,6 @@ screen("short-rest", "dialog", "cleric", async (page, h) => { await tabletop(pag
 screen("long-rest", "dialog", "cleric", async (page, h) => { await tabletop(page, h, "resources"); await page.locator('[data-rest="longRest"]').first().click(); await lastDialog(page).waitFor(); });
 screen("share-dialog", "dialog", "cleric", async page => { await page.evaluate(() => { void window.copyShareUrl(); }); await page.locator('.app-dialog[data-variant="share-character"]').waitFor(); });
 screen("money-log", "dialog", "cleric", async page => { await showSheetTab(page, "equipment"); await page.locator("#money-log-toggle").click(); await page.waitForTimeout(300); });
-screen("custom-background", "dialog", "cleric", async page => { await page.evaluate(() => { void window.CustomBackground.open(); }); await lastDialog(page).waitFor(); });
 screen("ability-choice", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#set-default-abilities").click(); await page.locator("#ability-choice-modal").waitFor({ state: "visible" }); });
 screen("point-buy", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#set-default-abilities").click(); await page.locator("#ability-choice-point-buy").click(); await page.locator("#point-buy-modal").waitFor({ state: "visible" }); });
 screen("deity", "dialog", "cleric", async page => { await page.locator("#utility-menu-toggle").click(); await page.locator("#reference-deities-btn").click(); await page.waitForTimeout(400); });
