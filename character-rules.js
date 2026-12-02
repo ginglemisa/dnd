@@ -475,6 +475,32 @@
     return true;
   }
 
+  // 職業選項（內容檔職業或子職能力的 options[].id）屬於哪個職業；找不到時空字串。
+  function getClassOptionOwnerClass(optionId) {
+    const all = typeof classRules === "undefined" ? null : classRules;
+    if (!optionId || !all) return "";
+    const hasOption = feature => (feature?.options || []).some(option => option.id === optionId);
+    return Object.keys(all).find(classId => {
+      const rules = all[classId];
+      return (rules?.features || []).some(hasOption) || (rules?.subclasses || []).some(subclass => (subclass.features || []).some(hasOption));
+    }) || "";
+  }
+
+  /**
+   * 兼職 C3-a：玩家有沒有勾某個職業選項。isCharacterClassOptionChecked(optionId) → boolean。
+   * optionId 是職業內容檔能力選項的 ID（就是那個勾選框的 ID，例如 "paladin-fighting-style"、"ranger-druidic-warrior"、"cleric-guardian"）。
+   * 角色有這個選項所屬的職業（getCharacterClassEntries）而且勾著才是 true：起始職業讀頁面上的勾選框；兼職的職業讀 __multiclass 那一筆的
+   * options.values（特性視窗的容器還沒畫好時也對；容器畫好後兩邊一致）。不看能力等級與子職條件（要看時另外經 class-features-ui.js 的
+   * isClassOptionRequirementMet()）。讀勾選的規則（戰鬥風格、選項的給予…）要分職業時用這支，不要直接 document.getElementById(id).checked。
+   */
+  function isCharacterClassOptionChecked(optionId) {
+    const owner = getClassOptionOwnerClass(optionId);
+    if (!owner || !hasCharacterClass(owner)) return false;
+    const starting = getCharacterStartingClassEntry()?.classId || "";
+    if (owner === starting) return globalScope.document?.getElementById?.(optionId)?.checked === true;
+    return getCharacterMulticlassOptions(owner)?.values?.[optionId] === true;
+  }
+
   /** 開了兼職時某個職業用掉的生命骰（0～那個職業的職業等級）；沒開兼職或沒有這個職業時 0（沒開時照舊看 #lifedicen）。 */
   function getCharacterHitDiceUsed(classId) {
     if (!characterMulticlass) return 0;
@@ -2728,6 +2754,7 @@
     setCharacterMulticlassState,
     getCharacterMulticlassOptions,
     setCharacterMulticlassOptions,
+    isCharacterClassOptionChecked,
     getCharacterHitDiceUsed,
     setCharacterHitDiceUsed,
     resetCharacterHitDiceUsed,

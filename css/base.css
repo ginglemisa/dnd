@@ -2111,11 +2111,11 @@ details > summary::-webkit-details-marker,
   border-top-color: var(--border-strong);
 }
 
-:is(#tab-basic, #character-features, #class-feature-choices-modal) #classFeatures .class-feature-section:first-child {
+:is(#tab-basic, #character-features, #class-feature-choices-modal) :is(#classFeatures, .class-features-extra) .class-feature-section:first-child {
   border-top: 0;
 }
 
-#character-features-modal #classFeatures .class-feature-content > .class-feature-section:first-child {
+#character-features-modal :is(#classFeatures, .class-features-extra) .class-feature-content > .class-feature-section:first-child {
   padding-top: 0.25rem;
 }
 

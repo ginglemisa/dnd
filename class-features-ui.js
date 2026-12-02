@@ -187,7 +187,7 @@ function isClassFeatureCantripKey(className, key) {
 // 武器精通選單（內容檔 picks 的 weaponMastery；建置在職業頁「武器精通」段落輸出空選單，data-class-pick 為能力 ID）：
 // 選項為職業熟練、有精通屬性的武器，值為武器名稱；超過目前等級數量的選單隱藏但保留選擇。
 function getWeaponMasteryPickControls() {
-  return Array.from(document.querySelectorAll("#classFeatures select[data-class-pick]"));
+  return Array.from(document.querySelectorAll(`:is(${CLASS_FEATURE_CONTAINER_SELECTOR}) select[data-class-pick]`));
 }
 
 // 每個職業看自己的職業等級（等級未填時視為 1 級）。
@@ -268,7 +268,7 @@ function isClassPickSlotHidden(select) {
 // 職業選擇（內容檔 picks）的缺項：專精（技能列的專精勾選框總數）、職業額外語言、武器精通，達到能力等級仍未選滿時提醒。
 // 法術書法術（塑能學者）無法分辨來源，不提醒。額外技能熟練（先祖學識、額外熟練項）由 proficiency-check.js 提醒；
 // 它有結果時專精也由它提醒（skipExpertise），這裡的專精總數只是它不適用時的備援。
-function getClassPickIssues(className, level, { skipExpertise = false } = {}) {
+function getClassPickIssues(className, level, { skipExpertise = false, skipLanguage = false } = {}) {
   const rules = window.getClassRules?.(className);
   if (!rules) return [];
   const picks = window.getClassPicks?.(className, level) || [];
@@ -281,7 +281,7 @@ function getClassPickIssues(className, level, { skipExpertise = false } = {}) {
     selector: "#skill-bonus-section",
     focusSelector: ".circle-checkbox:not(:checked):not(:disabled)"
   });
-  const missingLanguage = picks.filter(({ pick }) => pick.kind === "language").flatMap(({ pick }) => pick.fields)
+  const missingLanguage = skipLanguage ? null : picks.filter(({ pick }) => pick.kind === "language").flatMap(({ pick }) => pick.fields)
     .find(id => document.getElementById(id) && !document.getElementById(id).value);
   if (missingLanguage) issues.push({
     message: `${rules.name}額外語言尚未選擇。`,
@@ -743,6 +743,8 @@ async function openAgonizingBlastModal(invocationIndex, trigger) {
       modalSlots.forEach(({ control, sourceSelect }) => { sourceSelect.value = control.value; });
       syncAgonizingBlastSelections();
       updateWarlockInvocationSummary();
+      // 兼職的契術師：選的戲法收進那個職業的 options（這裡不派 change，C3-a）。
+      scheduleMulticlassFeatureCapture(getMulticlassAppendixOwner("invocations"));
       if (typeof scheduleSaveAllFields === "function") scheduleSaveAllFields();
       return true;
     }
@@ -993,7 +995,7 @@ function renderMetamagicOptions() {
       updateMetamagicSummary();
       if (typeof scheduleSaveAllFields === "function") scheduleSaveAllFields();
     });
-  });
+  });  markMulticlassAppendixControls("metamagic");
 }
 
 function updateMetamagicSummary() {
@@ -1102,6 +1104,8 @@ function syncOptionLibraryTabs() {
       }
       button.querySelector(".character-features-picker__label").textContent = entry.shortName;
       button.setAttribute("aria-label", `只顯示${entry.name}`);
+      // 只在「特性」頁正在看這個庫所屬的職業時出現（兼職 C3-a；syncCharacterFeatureLevelNav 依正在看的職業切換）。
+      button.dataset.optionLibraryClass = entry.classId || "";
       button.setAttribute("aria-pressed", String(characterFeatureLibraryView === tabKey(entry)));
       levelNav.appendChild(button);
     });
@@ -1136,6 +1140,8 @@ function syncOptionLibraryTabs() {
       panel.appendChild(body);
       container.insertBefore(panel, before && before.parentElement === container ? before : null);
     }
+    // 掛職業的庫：面板標題寫庫掛的職業（兼職時不一定是起始職業）。
+    panel.dataset.optionLibraryClass = entry.classId || "";
     window.UserContent?.renderOptionLibraryBlock?.(panel.querySelector(".option-library-panel__body"), entry.id, { ownerTitle: entry.kind === "subclass" });
   });
 }
@@ -1291,7 +1297,8 @@ function renderEldritchInvocations(options = {}) {
   }).join("");
 
   output.querySelectorAll("input[type='checkbox']").forEach(el => {
-    el.addEventListener("change", event => { void handleEldritchInvocationChange(el, event, output); });
+    // 擁有者是兼職的契術師時，處理完（可能等書之魔契的視窗）再把勾選收進那個職業的 options（C3-a）。
+    el.addEventListener("change", event => { void handleEldritchInvocationChange(el, event, output).then(() => scheduleMulticlassFeatureCapture(el.dataset.multiclassOption)); });
   });
   syncWarlockInvocationStates();
   renderInvocationFeatChoices(previousFeats);
@@ -1306,7 +1313,7 @@ function renderEldritchInvocations(options = {}) {
   output.querySelectorAll("[data-agonizing-blast-settings]").forEach(button => {
     button.addEventListener("click", () => { void openAgonizingBlastModal(Number.parseInt(button.dataset.agonizingBlastSettings || "", 10), button); });
   });
-  syncAgonizingBlastSelections({ notify: false });
+  syncAgonizingBlastSelections({ notify: false });  markMulticlassAppendixControls("invocations");
 }
 
 function updateWarlockInvocationSummary() {
@@ -1440,6 +1447,8 @@ function getOwnedClassViewEntries() {
         level: Math.min(20, Math.max(1, Number.parseInt(entry.level, 10) || 1)),
         levelBlank: false,
         subclassId: resolveClassViewSubclass(rules, entry.subclassId || ""),
+        // 存檔裡的子職原值（找不到的自創子職說明用；subclassId 已換成空字串）。
+        rawSubclassId: entry.subclassId || "",
         index
       });
     });
@@ -1471,6 +1480,11 @@ function setClassView(classId) {
   classViewHigh = false;
   characterFeatureLevelNavPinned = null;
   setCharacterFeatureSubclassFilter(false);
+  // 掛子職的選項庫只屬於原本那個職業的子職：換看的職業時關掉，回到「特性」（C3-a）。
+  if (characterFeatureLibraryView) {
+    characterFeatureLibraryView = "";
+    if (document.querySelector('.character-features-tabs [aria-selected="true"]')?.dataset.featureTab === "class") selectCharacterFeatureTab("class");
+  }
   renderClassView();
 }
 
@@ -1517,6 +1531,17 @@ function renderClassViewOutputs(ctx) {
   const other = Boolean(ctx.rules) && !ctx.isStarting;
   [creationPanel, featuresPanel].forEach(panel => panel.toggleAttribute("data-class-view-other", other));
   const showHigh = Boolean(ctx.owned) && classViewHigh && Number.isFinite(ctx.maxLevel);
+  // 角色擁有的兼職職業（C3-a）：「特性」頁顯示它自己的容器（有職業選項），高等級的文字接在它自己的高等級區。
+  const extra = other && ctx.owned ? getMulticlassFeatureContainer(ctx.classId) : null;
+  document.querySelectorAll("#class-abilities-panel > .class-features-extra").forEach(container => { container.hidden = container !== extra; });
+  document.querySelectorAll("#class-abilities-panel > .class-features-extra-high").forEach(output => {
+    const mine = Boolean(extra) && output.dataset.classFeaturesClass === ctx.classId && showHigh;
+    output.hidden = !mine;
+    output.replaceChildren();
+    if (!mine) return;
+    const rest = getClassViewFeatureSections(ctx, ctx.maxLevel, Infinity);
+    if (rest) output.replaceChildren(createClassViewDivider(ctx.maxLevel + 1), rest);
+  });
   high.hidden = !(showHigh && ctx.isStarting);
   high.replaceChildren();
   if (showHigh && ctx.isStarting) {
@@ -1532,6 +1557,10 @@ function renderClassViewOutputs(ctx) {
   template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId));
   const creation = template.content.querySelector('[data-class-feature-panel="creation"]');
   viewCreation.replaceChildren(creation ? toClassViewText(creation.outerHTML) : document.createTextNode("無資料"));
+  if (extra) {
+    viewFeatures.replaceChildren();
+    return;
+  }
   const limit = ctx.owned ? ctx.maxLevel : Infinity;
   const nodes = [getClassViewFeatureSections(ctx, 0, limit)];
   if (showHigh) nodes.push(createClassViewDivider(limit + 1), getClassViewFeatureSections(ctx, limit, Infinity));
@@ -1704,13 +1733,397 @@ function renderClassView() {
 }
 window.renderClassView = renderClassView;
 
+// ── 兼職職業的「特性」頁與職業選項（C3-a） ──
+// 角色擁有的兼職職業（起始職業以外）各有一個常駐的容器 .class-features-extra（id classFeatures-<職業>），放在 #class-abilities-panel 裡、
+// 不是正在看的職業時 hidden，但一直留在頁面上：規則多半直接讀頁面上的勾選框（戰鬥風格、祈喚、武器精通、選項的給予），
+// 沒畫出來的職業不會生效。容器裡的控制項 ID 照原本的（職業頁的控制項 ID 都帶職業或能力 ID，和起始職業不會撞），
+// 加上 data-state-transient（全頁掃描的 autosave、JSON、分享都不收成頂層欄位）與 data-multiclass-option="<職業>"；
+// 值存在 __multiclass 那一筆的 options（{ values: { 控制項 ID: true 或字串 }, lists }，只存勾著的、有值的），
+// 每次重畫都照 options 套回（options 是唯一的來源，讀檔、換等級、換子職都一樣）。
+// 只屬於一個職業的附錄（魔能祈喚 #eldritch-invocations-output、超魔法 #metamagicOptions）不複製：擁有者是兼職時同樣標記、存進那個職業的 options。
+// 以能力或作品 ID 為鍵的結構化欄位（__userContentPicks、__userClassOptions、__classFeatureCantrips、__pactTomeSpellSelection、
+// __bardMagicalDiscoverySelection、法術管理）照舊在頂層，所有職業共用。升級額外戲法（4、10 級）只有起始職業（C6）。
+const CLASS_FEATURE_CONTAINER_SELECTOR = "#classFeatures, .class-features-extra";
+const MULTICLASS_APPENDIX_OUTPUTS = Object.freeze({ invocations: "eldritch-invocations-output", metamagic: "metamagicOptions" });
+
+function getMulticlassFeatureContainer(classId) {
+  return classId ? document.querySelector(`.class-features-extra[data-class-features-class="${CSS.escape(classId)}"]`) : null;
+}
+
+/** 某個職業的「特性」容器：起始職業是 #classFeatures，兼職是它自己的容器；沒有時 null。 */
+function getClassFeatureContainer(classId) {
+  if (classId && classId === getStartingClassValue()) return document.getElementById("classFeatures");
+  return getMulticlassFeatureContainer(classId);
+}
+
+// 有容器的兼職職業（起始職業以外、角色擁有、有職業頁內容；待選與找不到的職業沒有）。
+function getMulticlassFeatureEntries() {
+  return getOwnedClassViewEntries().filter(entry => entry.index >= 0 && hasClassFeatureHtml(entry.classId));
+}
+
+/** 附錄（kind：invocations／metamagic）屬於角色的哪個職業；沒有時空字串。 */
+function getCharacterAppendixOwner(kind) {
+  return (window.getCharacterClassEntries?.() || []).find(entry => getClassAppendixOptions(entry.classId, kind).length > 0)?.classId || "";
+}
+
+// 附錄的擁有者是兼職的職業時回傳那個職業（起始職業或沒有時空字串）。
+function getMulticlassAppendixOwner(kind) {
+  const owner = getCharacterAppendixOwner(kind);
+  return owner && owner !== getStartingClassValue() ? owner : "";
+}
+
+function markMulticlassOptionControl(control, classId) {
+  // 本來就不存的（玩家選的鏡像、魔法發現…）不動。
+  if (control.dataset.stateTransient === "true" && !control.dataset.multiclassOption) return;
+  control.dataset.stateTransient = "true";
+  control.dataset.multiclassOption = classId;
+}
+
+function markMulticlassAppendixControls(kind) {
+  const output = document.getElementById(MULTICLASS_APPENDIX_OUTPUTS[kind]);
+  if (!output) return;
+  const owner = getMulticlassAppendixOwner(kind);
+  output.querySelectorAll("input[id], select[id]").forEach(control => {
+    if (owner) markMulticlassOptionControl(control, owner);
+    else if (control.dataset.multiclassOption) {
+      delete control.dataset.multiclassOption;
+      delete control.dataset.stateTransient;
+    }
+  });
+}
+
+function getMulticlassOptionControls(classId) {
+  return Array.from(document.querySelectorAll(`[data-multiclass-option="${CSS.escape(classId)}"]`)).filter(control => control.matches("input, select"));
+}
+
+function setMulticlassSelectValue(select, value) {
+  if (!value) {
+    select.value = "";
+    return;
+  }
+  if (select.id.startsWith("feat-choice-")) syncFeatChoiceSelectOptions(select, value);
+  if (Array.from(select.options).some(option => option.value === value)) select.value = value;
+  else if (!keepMissingCustomSpellOption(select, value)) select.value = "";
+}
+
+// 把一個兼職職業的 options 套回它的容器（不派 change；呼叫端照常重算）。
+function applyMulticlassFeatureOptions(classId) {
+  const values = window.getCharacterMulticlassOptions?.(classId)?.values || {};
+  const container = getMulticlassFeatureContainer(classId);
+  if (!container) return;
+  const controls = Array.from(container.querySelectorAll("[data-multiclass-option]")).filter(control => control.matches("input, select"));
+  // 先勾選框，再依勾選出現的下拉（戰鬥風格的專長、額外戲法）。
+  controls.filter(control => control.type === "checkbox").forEach(control => { control.checked = values[control.id] === true; });
+  controls.filter(control => control.tagName === "SELECT").forEach(select => setMulticlassSelectValue(select, typeof values[select.id] === "string" ? values[select.id] : ""));
+}
+
+// 擁有者是兼職的魔能祈喚、超魔法：照那個職業的 options 重畫勾選。
+function applyMulticlassAppendixOptions() {
+  const warlock = getMulticlassAppendixOwner("invocations");
+  const invocations = document.getElementById(MULTICLASS_APPENDIX_OUTPUTS.invocations);
+  if (warlock && invocations) {
+    const values = window.getCharacterMulticlassOptions?.(warlock)?.values || {};
+    invocations.querySelectorAll("input[data-invocation-name]").forEach(input => { input.checked = false; });
+    // 書之魔契的勾選是頂層的 __pactTomeInvocationSelected（照讀檔時的值）。
+    const state = { ...values, __pactTomeInvocationSelected: pactTomeInvocationRemembered };
+    renderEldritchInvocations({ state });
+    syncWarlockInvocationSelectionLimit();
+    renderEldritchInvocations();
+    applyAgonizingBlastState(values);
+    invocations.querySelectorAll("[data-feat-choice] select[id]").forEach(select => {
+      if (typeof values[select.id] === "string") setMulticlassSelectValue(select, values[select.id]);
+    });
+    updateWarlockInvocationSummary();
+  }
+  const sorcerer = getMulticlassAppendixOwner("metamagic");
+  const metamagic = document.getElementById(MULTICLASS_APPENDIX_OUTPUTS.metamagic);
+  if (sorcerer && metamagic) {
+    const values = window.getCharacterMulticlassOptions?.(sorcerer)?.values || {};
+    metamagic.querySelectorAll("input[data-metamagic-name]").forEach(input => { input.checked = values[input.id] === true; });
+    syncMetamagicSelectionLimit();
+    updateMetamagicSummary();
+  }
+  markMulticlassAppendixControls("invocations");
+  markMulticlassAppendixControls("metamagic");
+}
+
+function renderMulticlassFeatureContainer(entry, container) {
+  const template = document.createElement("template");
+  template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[entry.classId], entry.level + 1, entry.subclassId));
+  const abilities = template.content.querySelector('[data-class-feature-panel="class"]');
+  container.replaceChildren(abilities || document.createTextNode("無資料"));
+  // 屬性值提升（含傳奇恩惠）的專長格放在數值頁的隱藏收納處、頂層 ID（C5），這裡只畫戰鬥風格這類專長選單；屬性值提升段落只有文字。
+  renderClassFeatChoices(entry.classId, spec => spec.type !== "level");
+  renderMissionCantripChoices(container);
+  // 自創子職的段落與玩家選；找不到的自創子職寫一句說明（照這個職業存的子職原值）。
+  window.UserContent?.decorateSubclassFeatures?.(container, { classId: entry.classId, level: entry.level, subclassId: entry.rawSubclassId || "" });
+  container.querySelectorAll("input[id], select[id], textarea[id]").forEach(control => markMulticlassOptionControl(control, entry.classId));
+}
+
+/** 依目前的兼職重畫各職業的容器並套回 options（updateClassFeature 的最後、讀檔的最後都會呼叫，重複呼叫沒關係）。 */
+function renderMulticlassFeatureContainers() {
+  const panel = document.getElementById("class-abilities-panel");
+  const anchor = document.getElementById("classViewFeatures");
+  const entries = getMulticlassFeatureEntries();
+  const wanted = new Set(entries.map(entry => entry.classId));
+  document.querySelectorAll(".class-features-extra, .class-features-extra-high").forEach(node => {
+    if (!wanted.has(node.dataset.classFeaturesClass)) node.remove();
+  });
+  entries.forEach(entry => {
+    let container = getMulticlassFeatureContainer(entry.classId);
+    if (!container) {
+      if (!panel || !anchor || anchor.parentElement !== panel) return;
+      container = document.createElement("div");
+      container.className = "output class-features-extra";
+      container.id = `classFeatures-${entry.classId}`;
+      container.dataset.classFeaturesClass = entry.classId;
+      container.hidden = true;
+      const high = document.createElement("div");
+      high.className = "output class-feature-high-output class-features-extra-high";
+      high.dataset.classFeaturesClass = entry.classId;
+      high.hidden = true;
+      panel.insertBefore(container, anchor);
+      panel.insertBefore(high, anchor);
+    }
+    renderMulticlassFeatureContainer(entry, container);
+  });
+  if (entries.length) {
+    // 武器精通的選項（照武器熟練）要先列好才套得回選擇。
+    renderClassPickChoices();
+    entries.forEach(entry => applyMulticlassFeatureOptions(entry.classId));
+    if (wanted.has("bard")) renderBardMagicalDiscoveryControls();
+    syncMissionCantripChoices();
+    syncClassPickChoices();
+    window.updateWeaponMasteryBadges?.();
+  }
+  applyMulticlassAppendixOptions();
+}
+window.renderMulticlassFeatureContainers = renderMulticlassFeatureContainers;
+
+/**
+ * 把一個兼職職業畫面上的選擇收進 __multiclass 那一筆的 options（玩家改了容器或附錄裡的控制項時）。
+ * 合併式：只改這個職業容器與附錄裡有的控制項的鍵，其他鍵原樣保留——別處存在同一份 options 的值（數值頁的兼職德魯伊地貌
+ * druid-land、C5 的兼職工具 multiclass-tool-<n>）、畫面上沒有的控制項（等級降低暫時拿掉的）；下拉存著的值不在選單裡
+ * （例如武器暫時沒有熟練）時也保留。唯一例外是換了子職後別的子職的選項（職業選項的 ID）會拿掉。
+ */
+function captureMulticlassFeatureOptions(classId) {
+  if (!classId || window.SHARE_MODE === true || autosaveSuspended) return false;
+  const stored = window.getCharacterMulticlassOptions?.(classId);
+  const values = { ...(stored?.values || {}) };
+  getMulticlassOptionControls(classId).forEach(control => {
+    if (control.type === "checkbox") {
+      if (control.checked) values[control.id] = true;
+      else delete values[control.id];
+      return;
+    }
+    if (control.value) values[control.id] = control.value;
+    else if (typeof values[control.id] !== "string" || Array.from(control.options || []).some(option => option.value === values[control.id])) delete values[control.id];
+  });
+  // 別的子職的選項（換了子職，畫面上已經沒有）不留著，同起始職業。
+  const subclassId = window.getSelectedSubclassId?.(classId) || "";
+  const { availability } = getClassOptionRules();
+  Object.keys(values).forEach(id => {
+    const requirement = availability.get(id);
+    if (requirement?.subclass && requirement.subclass !== subclassId) delete values[id];
+  });
+  const lists = stored?.lists || {};
+  const record = Object.keys(values).length || Object.keys(lists).length ? { values, lists } : null;
+  if (!window.setCharacterMulticlassOptions?.(classId, record)) return false;
+  if (typeof scheduleSaveAllFields === "function") scheduleSaveAllFields();
+  return true;
+}
+window.captureMulticlassFeatureOptions = captureMulticlassFeatureOptions;
+
+// ── 兼職職業的職業選項記憶（C3-a 定案 A6） ──
+// 換掉或移除一個兼職時，它的職業選項和起始職業一樣記在這台裝置（class-option-memory.js，同一個職業共用一份紀錄），
+// 之後再把同一個職業加入兼職（或改成起始職業）時自動還原。紀錄的格式同起始職業的 collectClassOptionSnapshot()：
+// 控制項 ID → 值（ID 和起始職業相同）、subclass、職業特性戲法、魔法發現、書之魔契、自訂魔能祈喚與超魔法、選項庫；超魔法照名稱記在 lists.metamagic。
+let classStaticControlIdCache = null;
+function getClassStaticControlIds(classId) {
+  const revision = window.getClassContentRevision?.() ?? 0;
+  if (classStaticControlIdCache?.revision !== revision) classStaticControlIdCache = { revision, byClass: new Map() };
+  if (!classStaticControlIdCache.byClass.has(classId)) {
+    const template = document.createElement("template");
+    template.innerHTML = hasClassFeatureHtml(classId) ? classFeatures[classId] : "";
+    classStaticControlIdCache.byClass.set(classId, new Set(Array.from(template.content.querySelectorAll("input[id], select[id]"), control => control.id)));
+  }
+  return classStaticControlIdCache.byClass.get(classId);
+}
+
+// 記憶裡的這個 ID 是不是這個職業「特性」頁（或它的附錄）的控制項（起始職業的記憶還有工具、語言這些數值頁的欄位，兼職不收）。
+function isMulticlassOptionKey(classId, id) {
+  if (id === "druid-land") return classId === "druid";
+  if (getClassStaticControlIds(classId).has(id)) return true;
+  // 屬性值提升的專長格（feat-choice-<職業>-level-N）是頂層欄位（C5），不進 options。
+  if (id.startsWith(`feat-choice-fighting-style-${classId}`)) return true;
+  if (id.endsWith("-cantrip") && getClassOptionRules().availability.get(id.slice(0, -"-cantrip".length))?.className === classId) return true;
+  if (classId === "warlock" && (isEldritchInvocationCheckboxId(id) || isAgonizingBlastSelectId(id) || id.startsWith("feat-choice-lessons-"))) return true;
+  return classId === "sorcerer" && id.startsWith("metamagic-option-");
+}
+
+function getMulticlassStateEntry(classId) {
+  return (window.getCharacterMulticlassState?.()?.classes || []).find(entry => classId && entry.classId === classId) || null;
+}
+
+/** 這個兼職職業有沒有職業選項（「移除」確認視窗的文字用）：options 或以作品、能力 ID 為鍵的結構化選擇。 */
+function hasMulticlassClassOptions(classId) {
+  const entry = getMulticlassStateEntry(classId);
+  if (!entry) return false;
+  if (Object.keys(entry.options?.values || {}).some(id => id !== "druid-land") || Object.keys(entry.options?.lists || {}).length) return true;
+  return Object.keys(window.SpellManagement?.collectClassFeatureCantrips?.() || {}).some(key => isClassFeatureCantripKey(classId, key)
+    && window.SpellManagement.collectClassFeatureCantrips()[key])
+    || (window.UserContent?.getClassOptionPicksFor?.(classId) || []).length > 0
+    || Object.values(window.UserContent?.getClassLibraryPicksFor?.(classId) || {}).some(list => list.length > 0)
+    || (classId === "bard" && getBardMagicalDiscoverySelection().some(item => item.spellId))
+    || (classId === "warlock" && pactTomeInvocationRemembered);
+}
+window.hasMulticlassClassOptions = hasMulticlassClassOptions;
+
+/**
+ * 換掉或移除兼職前呼叫（multiclass-ui.js）：把這個職業的選擇記進這台裝置，再清掉頂層裡屬於它的結構化選擇（同起始職業離開職業時）。
+ * 不能用記憶時（分享頁、讀檔中、瀏覽器沒有）只清掉。回傳有沒有記住。
+ */
+function rememberMulticlassClassOptions(classId) {
+  const entry = getMulticlassStateEntry(classId);
+  if (!entry) return false;
+  let remembered = false;
+  if (canUseClassOptionMemory()) {
+    captureMulticlassFeatureOptions(classId);
+    const current = getMulticlassStateEntry(classId) || entry;
+    const values = { ...(current.options?.values || {}) };
+    const lists = { ...(current.options?.lists || {}) };
+    if (current.subclassId) values.subclass = current.subclassId;
+    const cantrips = window.SpellManagement?.collectClassFeatureCantrips?.() || {};
+    Object.entries(cantrips).filter(([key]) => isClassFeatureCantripKey(classId, key)).forEach(([key, value]) => { values[key] = value; });
+    if (classId === "bard") {
+      captureBardMagicalDiscoverySelectionFromControls();
+      Object.assign(values, getBardMagicalDiscoveryMemoryValues(getBardMagicalDiscoverySelection()));
+    }
+    if (classId === "warlock") {
+      values["pact-tome-invocation"] = pactTomeInvocationRemembered;
+      const tome = getPactTomeSpellSelection();
+      lists["pact-tome-cantrips"] = tome.cantrips;
+      lists["pact-tome-rituals"] = tome.rituals;
+    }
+    if (classId === "sorcerer") {
+      // 起始職業的記憶照名稱記超魔法（lists.metamagic），兼職存的是勾選框 ID：換成名稱，兩邊互通。
+      lists.metamagic = metamagicOptions.filter((option, index) => values[getMetamagicCheckboxId(index)] === true).map(option => option.name);
+      metamagicOptions.forEach((option, index) => { delete values[getMetamagicCheckboxId(index)]; });
+    }
+    const userClassOptions = window.UserContent?.getClassOptionPicksFor?.(classId) || [];
+    if (userClassOptions.length) lists["user-class-options"] = userClassOptions;
+    Object.entries(window.UserContent?.getClassLibraryPicksFor?.(classId) || {}).forEach(([libraryId, picks]) => { lists[`option-library-${libraryId}`] = picks; });
+    remembered = window.ClassOptionMemory.remember(classId, { level: Number.parseInt(current.level, 10) || 0, values, lists });
+  }
+  clearLeftClassOptionResidue(classId);
+  return remembered;
+}
+window.rememberMulticlassClassOptions = rememberMulticlassClassOptions;
+
+/**
+ * 加入兼職（兼職視窗、數值頁下拉）時，這台裝置有記住這個職業的選擇：回傳要放進那一筆的 { subclassId?, options? }；沒有時 null。
+ * 寫進角色之後再呼叫 restoreMulticlassStructuredOptions() 還原結構化的選擇。
+ */
+function getMulticlassClassOptionMemory(classId) {
+  if (!canUseClassOptionMemory()) return null;
+  const record = window.ClassOptionMemory.get(classId);
+  if (!record) return null;
+  const values = record.values || {};
+  const optionValues = {};
+  Object.entries(values).forEach(([id, value]) => {
+    if (!isMulticlassOptionKey(classId, id)) return;
+    if (value === true || (typeof value === "string" && value)) optionValues[id] = value;
+  });
+  if (classId === "sorcerer" && Array.isArray(record.lists?.metamagic)) {
+    const names = new Set(record.lists.metamagic);
+    metamagicOptions.forEach((option, index) => { if (names.has(option.name)) optionValues[getMetamagicCheckboxId(index)] = true; });
+  }
+  const patch = {};
+  const rules = window.getClassRules?.(classId);
+  if (typeof values.subclass === "string" && values.subclass && rules?.subclasses?.some(subclass => subclass.id === values.subclass)) patch.subclassId = values.subclass;
+  if (Object.keys(optionValues).length) patch.options = { values: optionValues, lists: {} };
+  return Object.keys(patch).length || hasStructuredClassOptionMemory(classId, record) ? patch : null;
+}
+window.getMulticlassClassOptionMemory = getMulticlassClassOptionMemory;
+
+function hasStructuredClassOptionMemory(classId, record) {
+  return Object.keys(record.values || {}).some(key => isClassFeatureCantripKey(classId, key) || key.startsWith("bard-magical-discovery-"))
+    || Object.keys(record.lists || {}).some(key => key === "user-class-options" || key.startsWith("option-library-") || key.startsWith("pact-tome-"));
+}
+
+/** 加入兼職、寫進角色之後：還原記憶裡以能力或作品 ID 為鍵的選擇（職業特性戲法、魔法發現、書之魔契、自訂魔能祈喚與超魔法、選項庫）。 */
+function restoreMulticlassStructuredOptions(classId) {
+  if (!canUseClassOptionMemory() || !getMulticlassStateEntry(classId)) return false;
+  const record = window.ClassOptionMemory.get(classId);
+  if (!record) return false;
+  const values = record.values || {};
+  const lists = record.lists || {};
+  const cantrips = Object.fromEntries(Object.entries(values).filter(([key, value]) => isClassFeatureCantripKey(classId, key) && typeof value === "string"));
+  if (Object.keys(cantrips).length) applyClassFeatureCantrips(cantrips);
+  if (classId === "bard" && Object.keys(values).some(key => key.startsWith("bard-magical-discovery-"))) {
+    setBardMagicalDiscoverySelection(Array.from({ length: BARD_MAGICAL_DISCOVERY_SLOT_COUNT }, (_, index) => ({
+      classValue: values[`bard-magical-discovery-${index + 1}-class`] || "",
+      ring: values[`bard-magical-discovery-${index + 1}-ring`] || "",
+      spellId: values[`bard-magical-discovery-${index + 1}-spell`] || ""
+    })), { sync: false });
+    renderBardMagicalDiscoveryControls();
+  }
+  if (classId === "warlock") {
+    pactTomeInvocationRemembered = values["pact-tome-invocation"] === true;
+    setPactTomeSpellSelection({ cantrips: lists["pact-tome-cantrips"] || [], rituals: lists["pact-tome-rituals"] || [] }, { sync: false });
+  }
+  if (Array.isArray(lists["user-class-options"]) && window.UserContent?.setClassOptionPicksFor) {
+    window.UserContent.setClassOptionPicksFor(classId, lists["user-class-options"]);
+    renderUserClassOptionViews();
+  }
+  const libraryLists = Object.fromEntries(Object.entries(lists).filter(([key, list]) => key.startsWith("option-library-user-ol-") && Array.isArray(list))
+    .map(([key, list]) => [key.slice("option-library-".length), list]));
+  if (Object.keys(libraryLists).length && window.UserContent?.setClassLibraryPicksFor) {
+    window.UserContent.setClassLibraryPicksFor(classId, libraryLists);
+    renderOptionLibraryViews();
+  }
+  // 祈喚、書之魔契與職業特性戲法改了：照 options 重畫一次，衍生的法術與專長跟著更新。
+  renderMulticlassFeatureContainers();
+  syncDerivedFeatRows();
+  syncOriginAndSubclassDerivedSpellRows();
+  updateSpellsByClassLevel();
+  scheduleStructuralSaveAllFields();
+  return true;
+}
+window.restoreMulticlassStructuredOptions = restoreMulticlassStructuredOptions;
+
+// 玩家改了兼職職業的控制項：先照互斥規則（index.html 的 change 處理晚一步才做）再收進 options；
+// 有些處理（祈喚的上限、書之魔契的視窗）在之後才改畫面，下一輪再收一次。
+const pendingMulticlassCaptures = new Set();
+function scheduleMulticlassFeatureCapture(classId) {
+  if (!classId || pendingMulticlassCaptures.has(classId)) return;
+  pendingMulticlassCaptures.add(classId);
+  setTimeout(() => {
+    pendingMulticlassCaptures.delete(classId);
+    captureMulticlassFeatureOptions(classId);
+  }, 0);
+}
+document.addEventListener("change", event => {
+  const classId = event.target?.dataset?.multiclassOption;
+  if (!classId) return;
+  if (isClassOptionControl(event.target.id)) enforceClassOptionExclusivity(event.target.id);
+  captureMulticlassFeatureOptions(classId);
+  scheduleMulticlassFeatureCapture(classId);
+});
+
 function syncCharacterFeatureTitles() {
   document.querySelectorAll("[data-feature-title]").forEach(title => {
     const field = title.dataset.featureTitle;
-    // 「職業」「特性」兩頁的標題是正在看的職業（兼職 C3）；超魔、魔祈等附錄頁照舊是起始職業。
+    // 「職業」「特性」兩頁的標題是正在看的職業（兼職 C3）；超魔、魔祈與掛職業的選項庫寫擁有它的職業（兼職 C3-a，
+    // 例如兼職的術士）；沒有擁有者時照舊是起始職業。
     const viewing = field === "class" && title.closest("#class-creation-panel, #class-abilities-panel");
-    const viewId = viewing ? getCharacterFeatureViewClass() : "";
-    const option = viewing
+    const panel = field === "class" && !viewing ? title.closest(".character-feature-panel") : null;
+    const ownerId = !panel ? ""
+      : panel.id === "metamagic-options-section" ? getCharacterAppendixOwner("metamagic")
+        : panel.id === "eldritch-invocations-section" ? getCharacterAppendixOwner("invocations")
+          : panel.dataset.optionLibraryClass || "";
+    const viewId = viewing ? getCharacterFeatureViewClass() : ownerId;
+    const option = viewing || viewId
       ? Array.from(document.getElementById("class")?.options || []).find(item => item.value && item.value === viewId) || null
       : document.getElementById(field)?.selectedOptions[0];
     const value = option?.value || "";
@@ -1791,6 +2204,115 @@ function syncCharacterFeaturePickerUserLabels(group) {
   if (Array.from(row.children).some(button => button.scrollWidth > button.clientWidth + 1)) row.classList.add("is-short");
 }
 
+// 「特性」頁籤的職業頁籤列（MULTICLASS-PLAN 決定 10、11，兼職 C3-a）：開放兼職、角色擁有兩個以上職業時，在上排頁籤與等級列之間。
+// 每格「職業名 職業等級」，平均分寬、沒有圖示、沒有「全部」；點了換的是「職業」「特性」兩頁共用的「正在看的職業」（同職業圖示）。
+// 正在看角色沒有的職業時列照樣在、沒有一格選中。縮寫整列同一段：全名 → 兩字（getClassShortName medium）→ 一字（narrow），
+// 一字還放不下時只有這一列左右滑（data-label-fit="scroll"）。只改畫面，不存檔、不分享，分享頁也能切換。
+const CLASS_TAB_LABEL_FITS = Object.freeze(["full", "medium", "narrow"]);
+
+function getClassTabLabels(classId) {
+  const rules = window.getClassRules?.(classId);
+  const name = rules?.name || classId;
+  const chars = Array.from(name);
+  // 縮寫表沒有的職業（私人內容包）：兩字取名稱前兩個字、一字取第一個字。
+  return {
+    full: name,
+    medium: rules?.shortName?.medium || chars.slice(0, 2).join(""),
+    narrow: rules?.shortName?.narrow || chars[0] || ""
+  };
+}
+
+function getCharacterFeatureClassTabEntries() {
+  if (window.isCharacterMulticlassEnabled?.() !== true) return [];
+  const owned = getOwnedClassViewEntries();
+  return owned.length >= 2 ? owned : [];
+}
+
+function renderCharacterFeatureClassTabs(group, entries) {
+  const key = entries.map(entry => `${entry.classId}:${entry.levelBlank ? "-" : entry.level}:${entry.index}`).join("|");
+  if (group.dataset.renderKey === key) return;
+  group.dataset.renderKey = key;
+  group.style.setProperty("--picker-columns", String(Math.max(1, entries.length)));
+  group.replaceChildren(...entries.map(entry => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "character-features-picker__option character-features-class-tab";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", "false");
+    button.tabIndex = -1;
+    button.dataset.classTab = entry.classId;
+    const labels = getClassTabLabels(entry.classId);
+    CLASS_TAB_LABEL_FITS.forEach(fit => button.appendChild(Object.assign(document.createElement("span"), {
+      className: `character-features-class-tab__name character-features-class-tab__name--${fit}`, textContent: labels[fit]
+    })));
+    button.appendChild(Object.assign(document.createElement("span"), {
+      className: "character-features-class-tab__level", textContent: entry.levelBlank ? "–" : String(entry.level)
+    }));
+    button.querySelectorAll("span").forEach(span => span.setAttribute("aria-hidden", "true"));
+    // 讀屏與滑鼠提示一律是全名：「德魯伊 5 級」，起始職業加「，起始職業」。
+    const name = `${labels.full}${entry.levelBlank ? "" : ` ${entry.level} 級`}${entry.index === -1 ? "，起始職業" : ""}`;
+    button.setAttribute("aria-label", name);
+    button.title = name;
+    return button;
+  }));
+}
+
+// 量每一格放不放得下：整列同一段（有一格放不下就整列換下一段），一字還放不下才橫向滑。
+function syncCharacterFeatureClassTabLabels(group) {
+  if (!group || group.hidden) return;
+  const buttons = Array.from(group.querySelectorAll("[data-class-tab]"));
+  group.dataset.labelFit = "full";
+  if (!group.offsetParent || !buttons.length) return;
+  const overflows = () => buttons.some(button => button.scrollWidth > button.clientWidth + 1);
+  for (const fit of CLASS_TAB_LABEL_FITS.slice(1)) {
+    if (!overflows()) return;
+    group.dataset.labelFit = fit;
+  }
+  if (overflows()) {
+    group.dataset.labelFit = "scroll";
+    scrollCharacterFeatureClassTabIntoView(group);
+  }
+}
+
+// 橫向滑動時選中的格子捲進來（只捲這一列，不捲整個視窗）。
+function scrollCharacterFeatureClassTabIntoView(group) {
+  const selected = group?.querySelector('[data-class-tab][aria-selected="true"]');
+  if (!selected || group.dataset.labelFit !== "scroll") return;
+  const left = selected.offsetLeft - group.offsetLeft;
+  if (left < group.scrollLeft) group.scrollLeft = left;
+  else if (left + selected.offsetWidth > group.scrollLeft + group.clientWidth) group.scrollLeft = left + selected.offsetWidth - group.clientWidth;
+}
+
+function syncCharacterFeatureClassTabs(show) {
+  const group = document.querySelector("#character-features-picker [data-feature-class-nav]");
+  if (!group) return false;
+  const entries = show ? getCharacterFeatureClassTabEntries() : [];
+  group.hidden = entries.length < 2;
+  if (group.hidden) return false;
+  renderCharacterFeatureClassTabs(group, entries);
+  const viewClass = getCharacterFeatureViewClass();
+  const buttons = Array.from(group.querySelectorAll("[data-class-tab]"));
+  const current = buttons.find(button => button.dataset.classTab === viewClass) || null;
+  const focusTarget = buttons.includes(document.activeElement) ? document.activeElement : current || buttons[0];
+  buttons.forEach(button => {
+    button.setAttribute("aria-selected", String(button === current));
+    button.tabIndex = button === focusTarget ? 0 : -1;
+  });
+  syncCharacterFeatureClassTabLabels(group);
+  scrollCharacterFeatureClassTabIntoView(group);
+  return true;
+}
+
+// 點職業頁籤：換正在看的職業（同職業圖示：回網站版、收起高等級特性、關掉子職篩選與子職選項庫），內容從頂端開始看（B3）。
+function chooseCharacterFeatureClassTab(button) {
+  const classId = button?.dataset.classTab || "";
+  if (!classId || classId === getCharacterFeatureViewClass()) return;
+  setClassView(classId);
+  const body = document.querySelector(".character-features-tabs")?.closest(".app-dialog")?.querySelector(".app-dialog__body");
+  if (body) body.scrollTop = 0;
+  document.querySelector(`#character-features-picker [data-class-tab="${CSS.escape(classId)}"]`)?.focus({ preventScroll: true });
+}
+
 function syncCharacterFeaturePicker(tab = document.querySelector('.character-features-tabs [aria-selected="true"]')?.dataset.featureTab) {
   const picker = document.getElementById("character-features-picker");
   if (!picker) return;
@@ -1799,6 +2321,7 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
   const showLevelNav = tab === "class" && Boolean(levelNav);
   picker.hidden = !activeField && !showLevelNav;
   if (levelNav) levelNav.hidden = !showLevelNav;
+  syncCharacterFeatureClassTabs(tab === "class" && !picker.hidden);
   if (showLevelNav) syncCharacterFeatureLevelNav();
   picker.querySelectorAll("[data-feature-picker]").forEach(group => {
     const select = document.getElementById(group.dataset.featurePicker);
@@ -1863,9 +2386,11 @@ let characterFeatureSubclassFilter = false;
 function getCharacterFeatureLevelNavSections() {
   const srd = document.getElementById("classFeaturesSrd");
   const other = document.getElementById("class-abilities-panel")?.hasAttribute("data-class-view-other");
+  const extra = other ? document.querySelector("#class-abilities-panel > .class-features-extra:not([hidden])") : null;
   const containers = srd && !srd.hidden ? [srd]
-    : other ? [document.getElementById("classViewFeatures")]
-      : [document.getElementById("classFeatures"), document.getElementById("classFeaturesHigh")];
+    : extra ? [extra, document.querySelector(`#class-abilities-panel > .class-features-extra-high[data-class-features-class="${CSS.escape(extra.dataset.classFeaturesClass)}"]`)]
+      : other ? [document.getElementById("classViewFeatures")]
+        : [document.getElementById("classFeatures"), document.getElementById("classFeaturesHigh")];
   return containers.filter(Boolean).flatMap(container => Array.from(container.querySelectorAll("section[data-feature-level]")));
 }
 
@@ -1920,7 +2445,11 @@ function syncCharacterFeatureLevelNav() {
   if (characterFeatureSubclassFilter && sections.length && !hasSubclass) setCharacterFeatureSubclassFilter(false);
   const filtering = characterFeatureSubclassFilter && hasSubclass;
   const current = filtering ? "" : getCurrentCharacterFeatureLevelNavKey(sections);
-  const buttons = Array.from(nav.querySelectorAll("[data-level-nav]"));
+  const viewClass = getCharacterFeatureViewClass();
+  const libraryButtons = Array.from(nav.querySelectorAll("[data-option-library-nav]"));
+  libraryButtons.forEach(button => { button.hidden = Boolean(button.dataset.optionLibraryClass) && button.dataset.optionLibraryClass !== viewClass; });
+  nav.style.setProperty("--picker-columns", String(5 + libraryButtons.filter(button => !button.hidden).length));
+  const buttons = Array.from(nav.querySelectorAll("[data-level-nav]")).filter(button => !button.hidden);
   buttons.forEach(button => {
     if (button.dataset.optionLibraryNav) {
       button.disabled = false;
@@ -1977,11 +2506,19 @@ function bindCharacterFeaturePicker() {
   let resizeFrame = 0;
   window.addEventListener("resize", () => {
     cancelAnimationFrame(resizeFrame);
-    resizeFrame = requestAnimationFrame(() => picker.querySelectorAll("[data-feature-picker]").forEach(group => {
-      if (!group.hidden) syncCharacterFeaturePickerUserLabels(group);
-    }));
+    resizeFrame = requestAnimationFrame(() => {
+      picker.querySelectorAll("[data-feature-picker]").forEach(group => {
+        if (!group.hidden) syncCharacterFeaturePickerUserLabels(group);
+      });
+      syncCharacterFeatureClassTabLabels(picker.querySelector("[data-feature-class-nav]"));
+    });
   });
   picker.addEventListener("click", event => {
+    const classTab = event.target.closest("[data-class-tab]");
+    if (classTab) {
+      chooseCharacterFeatureClassTab(classTab);
+      return;
+    }
     const levelButton = event.target.closest("[data-level-nav]");
     if (levelButton) {
       if (levelButton.disabled) return;
@@ -2008,7 +2545,7 @@ function bindCharacterFeaturePicker() {
   }, { capture: true, passive: true });
   picker.addEventListener("keydown", event => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    const buttons = Array.from(event.target.closest("[data-feature-picker], [data-feature-level-nav]")?.querySelectorAll(".character-features-picker__option:not(:disabled)") || []);
+    const buttons = Array.from(event.target.closest("[data-feature-picker], [data-feature-level-nav], [data-feature-class-nav]")?.querySelectorAll(".character-features-picker__option:not(:disabled):not([hidden])") || []);
     const current = buttons.indexOf(document.activeElement);
     if (current < 0) return;
     event.preventDefault();
@@ -2074,8 +2611,10 @@ function showCharacterFeatureTab(tab) {
 // 「職業」頁籤特性表（網站版）的能力名稱：點了切到「特性」頁籤並捲到該能力。標記由建置加上（.class-feature-jump），
 // 有能力 ID 的找 data-feature-id；「子職特性」找目前子職在該等級的第一個能力。特性頁只列到目前等級與目前子職，找不到時以 toast 說明。
 function findClassFeatureJumpTarget(link) {
-  const other = Boolean(link.closest("#classViewCreation"));
-  const output = document.getElementById(other ? "classViewFeatures" : "classFeatures");
+  // 看的是角色擁有的兼職職業時，「特性」頁是它自己的容器（有控制項、能力 ID 照原本的，C3-a）。
+  const extra = link.closest("#classViewCreation") ? getMulticlassFeatureContainer(getCharacterFeatureViewClass()) : null;
+  const other = Boolean(link.closest("#classViewCreation")) && !extra;
+  const output = extra || document.getElementById(other ? "classViewFeatures" : "classFeatures");
   const attribute = other ? "viewFeatureId" : "featureId";
   const id = link.dataset.featureJump;
   const level = link.dataset.featureJumpLevel;
@@ -2312,16 +2851,21 @@ const DRUID_LAND_FEATURE_SECTION = '#classFeatures section[data-feature-id="drui
 let classFeaturePromptDisabled = window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true";
 let classFeaturePromptTimer = null;
 
-function getMissingClassFeatureChoiceSections() {
+// classId：只列這個職業的段落（兼職 C3-a：「補齊職業選項」一次只補一個職業；那個職業的附錄頁籤也算它的）。
+function getMissingClassFeatureChoiceSections(classId = getStartingClassValue()) {
   const missingSections = new Set();
+  const container = getClassFeatureContainer(classId);
+  const appendixIds = [["metamagic", "metamagic-options-section"], ["invocations", "eldritch-invocations-section"]]
+    .filter(([kind]) => getCharacterAppendixOwner(kind) === classId).map(([, id]) => id);
   getClassFeatureChoiceIssues().forEach(issue => {
     let control = document.querySelector(issue.choiceSelector || issue.focusSelector || issue.selector);
     const featRow = control?.closest("#feats-area [data-feat-source]");
     if (featRow) control = document.getElementById(getFeatChoiceId(featRow.dataset.sourceKey));
-    let section = control?.closest("#classFeatures section[data-feature-level], #metamagic-options-section, #eldritch-invocations-section, #druid-land-control");
-    // 地貌選單留在數值頁，提示改列出等級 3 大地結社法術區段並在其中連動選擇。
-    if (section?.id === "druid-land-control") section = document.querySelector(DRUID_LAND_FEATURE_SECTION) || section;
-    if (section) missingSections.add(section);
+    let section = control?.closest(`:is(${CLASS_FEATURE_CONTAINER_SELECTOR}) section[data-feature-level], #metamagic-options-section, #eldritch-invocations-section, #druid-land-control`);
+    // 地貌選單留在數值頁，提示改列出等級 3 大地結社法術區段並在其中連動選擇（只有起始職業的地貌）。
+    if (section?.id === "druid-land-control") section = classId === getStartingClassValue() ? document.querySelector(DRUID_LAND_FEATURE_SECTION) || section : null;
+    if (!section) return;
+    if (section.id === "druid-land-control" || (section.matches("section[data-feature-level]") ? container?.contains(section) : appendixIds.includes(section.id))) missingSections.add(section);
   });
   return missingSections;
 }
@@ -2429,11 +2973,12 @@ function createClassFeatureAdditionalChoices(content) {
         }));
       });
     // 能力自選法術（spellChoices，例如法師爐火純青、成名法術）：選單接在該能力段落，選擇存在 SpellManagement 的職業特性戲法。
-    // 職業頁的職業（現在是起始職業，兼職時是那個職業頁，C3）與它的職業等級（等級未填時 0）。
-    const spellChoiceEntry = window.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
-    const spellChoiceClass = spellChoiceEntry?.classId || "";
-    (window.getClassSpellChoices?.(spellChoiceClass, spellChoiceEntry?.level ?? 0) || []).forEach(choice => {
-      const section = content.querySelector(`section[data-feature-id="${choice.featureId}"]`);
+    // 每個職業各自（兼職 C3-a），在那個職業的「特性」容器裡找段落；職業等級未填時 0。
+    (window.getCharacterClassEntries?.(null, { blank: 0 }) || []).forEach(spellChoiceEntry => {
+    const spellChoiceClass = spellChoiceEntry.classId;
+    const spellChoiceRoot = getClassFeatureContainer(spellChoiceClass);
+    (window.getClassSpellChoices?.(spellChoiceClass, spellChoiceEntry.level ?? 0) || []).forEach(choice => {
+      const section = spellChoiceRoot && content.contains(spellChoiceRoot) ? spellChoiceRoot.querySelector(`section[data-feature-id="${choice.featureId}"]`) : null;
       const keys = choice.slots.map(slot => slot.key);
       add(`class-${choice.featureId}`, section, choice.slots.map((slot, index) => {
         const sameRing = choice.slots.filter(other => other.ring === slot.ring);
@@ -2454,6 +2999,7 @@ function createClassFeatureAdditionalChoices(content) {
           }
         };
       }));
+    });
     });
     // 地貌不是法術選擇，手動管理法術時仍需選擇；選單本體留在數值頁職業欄。
     if (!document.getElementById("druid-land-control")?.classList.contains("is-hidden")) {
@@ -2494,10 +3040,30 @@ function scheduleClassFeatureChoicePrompt(event) {
   }, 120);
 }
 
-function openClassFeatureChoicePrompt(missingSections, trigger) {
-  const output = document.getElementById("classFeatures");
+/**
+ * 兼職的職業（C3-a，multiclass-ui.js 呼叫）：從待選選了職業、換職業、升等級、從兼職視窗加入後，那個職業有沒選的職業選項時跳「補齊職業選項」，
+ * 只列那個職業的段落。條件同起始職業（玩家親自改的、沒有關掉自動跳、四項角色選擇都選好、沒有其他視窗）。
+ */
+function scheduleMulticlassFeatureChoicePrompt(classId, trigger) {
+  if (!classId || window.SHARE_MODE === true || autosaveSuspended || autosaveClearing) return;
+  clearTimeout(classFeaturePromptTimer);
+  classFeaturePromptTimer = setTimeout(() => {
+    classFeaturePromptTimer = null;
+    if (classFeaturePromptDisabled || window.dndStorage.getItem(CLASS_FEATURE_PROMPT_DISABLED_KEY) === "true"
+        || autosaveSuspended || autosaveClearing || document.querySelector(".app-dialog") || !isCharacterCoreSelectionComplete()) return;
+    const missingSections = getMissingClassFeatureChoiceSections(classId);
+    if (missingSections.size) openClassFeatureChoicePrompt(missingSections, trigger?.isConnected ? trigger : null, classId);
+  }, 120);
+}
+window.scheduleMulticlassFeatureChoicePrompt = scheduleMulticlassFeatureChoicePrompt;
+
+function openClassFeatureChoicePrompt(missingSections, trigger, classId = getStartingClassValue()) {
+  const output = getClassFeatureContainer(classId) || document.getElementById("classFeatures");
   const parent = output?.parentNode;
   if (!parent || !missingSections.size) return;
+  // 兼職的容器平常 hidden（不是正在看的職業），借進視窗時打開、關掉時還原。
+  const outputHidden = output.hidden;
+  output.hidden = false;
   const nextSibling = output.nextSibling;
   const sections = Array.from(output.querySelectorAll("section[data-feature-level]"));
   const visibility = sections.map(section => ({ section, hidden: section.hidden, inert: section.inert }));
@@ -2521,8 +3087,10 @@ function openClassFeatureChoicePrompt(missingSections, trigger) {
   });
   let removeAdditionalChoices = () => {};
   const contextPopups = ["skillPopup", "beastPopup"].map(id => document.getElementById(id)).filter(Boolean);
+  // 角色有兩個以上職業時標題寫是哪個職業（起始職業也寫，UI 審查 S3）。
+  const promptClassName = (window.getCharacterClassEntries?.() || []).length >= 2 ? window.getClassRules?.(classId)?.name || "" : "";
   window.AppDialog.showContent({
-    title: "補齊職業選項",
+    title: promptClassName ? `補齊${promptClassName}的職業選項` : "補齊職業選項",
     variant: "class-feature-choices",
     content,
     trigger,
@@ -2543,6 +3111,9 @@ function openClassFeatureChoicePrompt(missingSections, trigger) {
         section.inert = inert;
       });
       parent.insertBefore(output, nextSibling?.parentNode === parent ? nextSibling : null);
+      output.hidden = outputHidden;
+      // 視窗開著時畫面可能換了正在看的職業：照目前的狀態重新決定兼職容器顯示哪一個。
+      if (output.classList.contains("class-features-extra")) renderClassView();
       moved.forEach(({ section, marker, hidden, inert, role }) => {
         marker.replaceWith(section);
         section.hidden = hidden;
@@ -2714,19 +3285,28 @@ async function renderClassSrdView() {
   const subclassId = ctx.subclassId;
   const nextLevel = ctx.owned && !classViewHigh && Number.isFinite(ctx.maxLevel) ? ctx.maxLevel + 1 : Infinity;
   template.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(raw, subclassId), nextLevel, subclassId);
-  // 附錄頁籤（超魔、魔祈）屬於起始職業：看的是別的職業時另外照起始職業畫。
-  const starting = getStartingClassValue();
-  let appendixTemplate = template;
-  if (!ctx.isStarting && starting && Object.hasOwn(data, starting)) {
-    appendixTemplate = document.createElement("template");
-    const startingSubclass = window.getSelectedSubclassId?.(starting) || "";
-    const level = Number.parseInt(document.getElementById("level")?.value, 10);
-    appendixTemplate.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(data[starting], startingSubclass), Number.isInteger(level) ? level + 1 : Infinity, startingSubclass);
-  }
   // SRD 版內文的規則說明提示框（內容檔的 [[名稱]]，例如傳奇恩惠）：換成和網站版相同、鍵盤可操作的按鈕。
-  [template, appendixTemplate].forEach(item => item.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill, tip.textContent))));
+  const withRuleTips = item => {
+    item.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill, tip.textContent)));
+    return item;
+  };
+  withRuleTips(template);
+  // 附錄頁籤（超魔、魔祈）屬於擁有它的職業（起始職業或兼職，C3-a；沒有時照起始職業）：看的是別的職業時另外照那個職業的職業等級與子職畫。
+  const appendixTemplates = new Map();
+  const appendixTemplateFor = panel => {
+    const owner = getCharacterAppendixOwner(panel) || getStartingClassValue();
+    if (!owner || owner === ctx.classId || !Object.hasOwn(data, owner)) return template;
+    if (!appendixTemplates.has(owner)) {
+      const ownerTemplate = document.createElement("template");
+      const ownerSubclass = window.getSelectedSubclassId?.(owner) || "";
+      const level = window.getCharacterClassLevel?.(owner, null, { blank: 0 }) || 0;
+      ownerTemplate.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(data[owner], ownerSubclass), level ? level + 1 : Infinity, ownerSubclass);
+      appendixTemplates.set(owner, withRuleTips(ownerTemplate));
+    }
+    return appendixTemplates.get(owner);
+  };
   containers.forEach(({ panel, appendix, element }) => {
-    const content = (appendix ? appendixTemplate : template).content.querySelector(`[data-class-feature-panel="${panel}"]`);
+    const content = (appendix ? appendixTemplateFor(panel) : template).content.querySelector(`[data-class-feature-panel="${panel}"]`);
     // 這個職業沒有的附錄頁籤（例如術士沒有「魔祈」）：頁籤本身不顯示，內容清空即可。
     if (!content && appendix) {
       element.replaceChildren();
@@ -2797,6 +3377,7 @@ function updateClassFeature() {
     metamagicSection.style.display = "none";
     metamagicOutput.innerHTML = "無資料";
     if (metamagicSummary) metamagicSummary.innerHTML = "尚未勾選超魔法";
+    renderMulticlassFeatureContainers();
     syncAdvancedClassFeatureControls();
     syncCharacterFeatureTabs();
     updateClassFeatureChoiceReminder();
@@ -2806,13 +3387,14 @@ function updateClassFeature() {
   }
 
   const raw = classFeatures[selectedClass];
-  const hasMetamagic = getClassAppendixOptions(selectedClass, "metamagic").length > 0;
+  // 超魔法看角色有沒有術士（起始職業或兼職，C3-a）。
+  const hasMetamagic = getCharacterAppendixOwner("metamagic") !== "";
   const visibleHtml = getClassFeatureHtmlBeforeLevel(raw, level && !isNaN(level) ? parseInt(level) + 1 : Infinity, window.getSelectedSubclassId?.(selectedClass) || "");
   renderClassFeaturePanels(highlightSpellNamesInClassFeature(visibleHtml), output, creationOutput);
 
   renderBardMagicalDiscoveryControls();
-  renderClassFeatChoices();
-  renderMissionCantripChoices();
+  renderClassFeatChoices(selectedClass);
+  renderMissionCantripChoices(output);
   renderLevelUpCantripChoice();
   renderClassPickChoices();
   // 自訂子職的段落：照目前選的值重畫，加上玩家選的下拉；找不到的自訂子職寫一句說明（user-content.js）。
@@ -2839,6 +3421,8 @@ function updateClassFeature() {
     metamagicOutput.innerHTML = "無資料";
     if (metamagicSummary) metamagicSummary.innerHTML = "尚未勾選超魔法";
   }
+  // 兼職的職業（C3-a）：每個職業一個常駐的容器，照 __multiclass 那一筆的 options 畫好控制項。
+  renderMulticlassFeatureContainers();
   syncAdvancedClassFeatureControls();
   syncCharacterFeatureTabs();
   updateClassFeatureChoiceReminder();
@@ -2855,10 +3439,11 @@ function syncClassFeatureDerivedChoices() {
   updateSpellsByClassLevel();
 }
 
-function renderMissionCantripChoices() {
+// root：剛畫好的職業容器（起始職業 #classFeatures，或兼職的容器）；只補這個容器裡的勾選框，不重複補其他容器。
+function renderMissionCantripChoices(root = document.getElementById("classFeatures")) {
   getMissionCantripChoices().forEach(({ checkboxId, className, label: labelText }) => {
     const checkbox = document.getElementById(checkboxId);
-    if (!checkbox) return;
+    if (!checkbox || !root?.contains(checkbox)) return;
     const field = document.createElement("div");
     field.className = "class-feature-mission-cantrip";
     const label = document.createElement("label");
@@ -3479,27 +4064,29 @@ function finishBackgroundChoiceTransition() {
 }
 
 // 舊存檔可能留有非目前職業的殘留值；載入後靜默搬進該職業的記憶（不覆蓋既有記憶）並清空。
+// 兼職的職業（C3-a）也是角色的職業：它的職業特性戲法、魔法發現、祈喚與書之魔契不是殘留。
 function migrateLegacyClassOptionResidue() {
   if (!window.ClassOptionMemory || SHARE_MODE) return false;
   const currentClass = document.getElementById("class")?.value || "";
+  const owns = className => className === currentClass || Boolean(window.hasCharacterClass?.(className));
   const moves = [];
   const land = document.getElementById("druid-land");
   if (currentClass !== "druid" && land?.value) moves.push(["druid", { values: { "druid-land": land.value } }]);
   const spellChoiceClasses = Object.keys(typeof classRules === "undefined" ? {} : classRules)
     .filter(className => (window.getClassSpellChoiceKeys?.(className) || []).length);
   new Set([...getClassFeatureCantripChoices().map(choice => choice.className), ...spellChoiceClasses]).forEach(className => {
-    if (className === currentClass) return;
+    if (owns(className)) return;
     const cantrips = Object.fromEntries(Object.entries(window.SpellManagement?.collectClassFeatureCantrips?.() || {})
       .filter(([key, value]) => isClassFeatureCantripKey(className, key) && value));
     if (Object.keys(cantrips).length) moves.push([className, { values: cantrips }]);
   });
   const discovery = getBardMagicalDiscoverySelection();
-  if (currentClass !== "bard" && discovery.some(item => item.classValue || item.ring || item.spellId)) {
+  if (!owns("bard") && discovery.some(item => item.classValue || item.ring || item.spellId)) {
     moves.push(["bard", { values: getBardMagicalDiscoveryMemoryValues(discovery) }]);
   }
   const tome = getPactTomeSpellSelection();
   const invocations = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]:checked"));
-  if (currentClass !== "warlock" && (tome.cantrips.length || tome.rituals.length || pactTomeInvocationRemembered || invocations.length)) {
+  if (!owns("warlock") && (tome.cantrips.length || tome.rituals.length || pactTomeInvocationRemembered || invocations.length)) {
     moves.push(["warlock", {
       values: { "pact-tome-invocation": pactTomeInvocationRemembered, ...Object.fromEntries(invocations.map(input => [input.id, true])) },
       lists: { "pact-tome-cantrips": tome.cantrips, "pact-tome-rituals": tome.rituals }
@@ -3519,10 +4106,12 @@ function migrateLegacyClassOptionResidue() {
 function getClassFeatureChoiceIssues() {
   const issues = [];
   const manualSpells = window.SpellManagement?.isManual() === true;
-  // 職業頁的職業（現在是起始職業，兼職時逐一檢查每個職業，C3）；等級未填時職業選項不提醒。
+  // 起始職業（等級未填時職業選項不提醒）；兼職時每個職業各自檢查（C3-a），角色有兩個以上職業時沒寫職業名的提醒前面加「職業名：」。
   const reminderEntry = window.isCharacterLevelSet?.() ? window.getCharacterStartingClassEntry?.() || null : null;
   const selectedClass = reminderEntry?.classId || "";
   const selectedLevel = reminderEntry ? reminderEntry.level : NaN;
+  const classEntries = reminderEntry ? window.getCharacterClassEntries?.() || [reminderEntry] : [];
+  const classPrefix = classId => classEntries.length >= 2 ? `${window.getClassRules?.(classId)?.name || ""}：` : "";
   const pushGeneral = issue => issues.push({ reminderType: "general", ...issue });
   const incompleteMagicRow = Array.from(document.querySelectorAll("#feats-area > .form-row"))
     .find(row => getFeatSelectFromRow(row)?.value === MAGIC_INITIATE_FEAT_NAME
@@ -3572,16 +4161,31 @@ function getClassFeatureChoiceIssues() {
   // 技能／工具熟練與專精的缺項由 proficiency-check.js 依來源配對（不適用或沒載入時為 null，專精退回只比總數）。
   const proficiencyIssues = window.ProficiencyCheck?.getIssues() ?? null;
   (proficiencyIssues || []).forEach(pushGeneral);
-  getClassPickIssues(selectedClass, selectedLevel, { skipExpertise: Boolean(proficiencyIssues) }).forEach(pushGeneral);
+  // 兼職的職業只看武器精通（專精、職業語言是熟練，C5）。
+  classEntries.forEach((entry, index) => getClassPickIssues(entry.classId, entry.level, {
+    skipExpertise: Boolean(proficiencyIssues) || index > 0, skipLanguage: index > 0
+  }).forEach(pushGeneral));
 
   if (window.hasClassFeature?.(selectedClass, "druid-circle-of-the-land-spells", selectedLevel) && !(document.getElementById("druid-land")?.value || "").trim()) {
     pushGeneral({
-      message: "大地結社地貌尚未選擇。",
+      message: `${classPrefix(selectedClass)}大地結社地貌尚未選擇。`,
       tab: "basic",
       selector: "#druid-land",
       focusSelector: "#druid-land"
     });
   }
+  // 兼職德魯伊的地貌（存在那一筆的 options.values["druid-land"]，下拉在數值頁那一組）。
+  (window.getCharacterMulticlassState?.()?.classes || []).forEach((entry, index) => {
+    if (entry.classId !== "druid" || !classEntries.some(item => item.classId === "druid")) return;
+    if (!window.hasClassFeature?.("druid", "druid-circle-of-the-land-spells", window.getCharacterClassLevel?.("druid") || 0, window.getSelectedSubclassId?.("druid") || "")) return;
+    if (typeof entry.options?.values?.["druid-land"] === "string" && entry.options.values["druid-land"]) return;
+    pushGeneral({
+      message: `${classPrefix("druid")}大地結社地貌尚未選擇。`,
+      tab: "basic",
+      selector: `#multiclass-druid-land-${index}`,
+      focusSelector: `#multiclass-druid-land-${index}`
+    });
+  });
 
   optionSelects.forEach(({ id, label }) => {
     if (!isClassOptionControlAvailable(id) || (document.getElementById(id)?.value || "").trim()) return;
@@ -3599,13 +4203,13 @@ function getClassFeatureChoiceIssues() {
       .forEach(spec => {
         const id = getFeatChoiceId(spec.key);
         if (!(document.getElementById(id)?.value || "").trim()) {
-          pushGeneral({ message: `${spec.label}尚未選擇。`, tab: "basic", selector: `#${id}` });
+          pushGeneral({ message: `${spec.classId ? classPrefix(spec.classId) : ""}${spec.label}尚未選擇。`, tab: "basic", selector: `#${id}` });
         }
       });
 
   }
 
-  if (!manualSpells && window.hasClassFeature?.(selectedClass, "bard-magical-discoveries", selectedLevel)) {
+  if (!manualSpells && window.hasClassFeature?.("bard", "bard-magical-discoveries", window.getCharacterClassLevel?.("bard") || 0, window.getSelectedSubclassId?.("bard") || "")) {
     const magicalDiscoveryIncomplete = getBardMagicalDiscoverySelection().some(selection =>
       !selection.classValue || !selection.ring || !selection.spellId
     );
@@ -3619,10 +4223,11 @@ function getClassFeatureChoiceIssues() {
     }
   }
 
-  getMissionCantripChoices().forEach(({ checkboxId, className, label }) => {
+  getMissionCantripChoices().forEach(({ checkboxId, label }) => {
     const id = `${checkboxId}-cantrip`;
-    if (manualSpells || selectedClass !== className || !document.getElementById(checkboxId)?.checked || document.getElementById(id)?.value) return;
-    pushGeneral({ message: `${label}尚未選擇。`, tab: "basic", selector: `#${id}`, focusSelector: `#${id}` });
+    const owner = getClassOptionRules().availability.get(checkboxId)?.className || "";
+    if (manualSpells || !classEntries.some(entry => entry.classId === owner) || !document.getElementById(checkboxId)?.checked || document.getElementById(id)?.value) return;
+    pushGeneral({ message: `${classPrefix(owner)}${label}尚未選擇。`, tab: "basic", selector: `#${id}`, focusSelector: `#${id}` });
   });
 
   // 下拉選單只需職業與等級即可預選；未選提示仍等四項角色選擇都完成才出現。
@@ -3633,43 +4238,46 @@ function getClassFeatureChoiceIssues() {
     focusSelector: `#${state.selectId}`
   }));
 
-  if (!manualSpells) getClassFeatureCantripChoices(selectedClass).forEach(({ checkboxId, level, label, sourceKey, keys }) => {
-    if (selectedLevel < level || !document.getElementById(checkboxId)?.checked) return;
+  if (!manualSpells) classEntries.forEach(entry => getClassFeatureCantripChoices(entry.classId).forEach(({ checkboxId, level, label, sourceKey, keys }) => {
+    if (entry.level < level || !document.getElementById(checkboxId)?.checked) return;
     const choices = window.SpellManagement?.collectClassFeatureCantrips() || {};
     const missingIndex = keys.findIndex(key => !choices[key]);
     if (missingIndex < 0) return;
     // 戲法選單只在角色能力視窗開啟時建立（勾選框下方）；以勾選框定位頁籤，高亮全部戲法選單。
     pushGeneral({
-      message: `${label}戲法尚未選完。`,
+      message: `${classPrefix(entry.classId)}${label}戲法尚未選完。`,
       tab: "basic",
       choiceSelector: `#${checkboxId}`,
       selector: `#${checkboxId}`,
       highlightSelector: `[data-class-feature-additional="${sourceKey}"] select`,
       focusSelector: `#class-feature-linked-${sourceKey}-${missingIndex}`
     });
-  });
+  }));
 
-  // 能力自選法術（spellChoices）：選單只在角色能力視窗建立；以能力段落定位，高亮這個能力的選單。
-  const spellChoices = manualSpells ? [] : window.getClassSpellChoices?.(selectedClass, selectedLevel) || [];
-  spellChoices.forEach(choice => {
+  // 能力自選法術（spellChoices）：選單只在角色能力視窗建立；以能力段落定位，高亮這個能力的選單。每個職業各自（兼職 C3-a）。
+  if (!manualSpells) classEntries.forEach(entry => {
+    const spellChoices = window.getClassSpellChoices?.(entry.classId, entry.level) || [];
+    const containerId = getClassFeatureContainer(entry.classId)?.id || "classFeatures";
+    spellChoices.forEach(choice => {
     const chosen = window.SpellManagement?.collectClassFeatureCantrips() || {};
-    const missingIndex = choice.slots.findIndex(slot => !getClassSpellChoiceCandidates(selectedClass, choice, slot.ring)
+    const missingIndex = choice.slots.findIndex(slot => !getClassSpellChoiceCandidates(entry.classId, choice, slot.ring)
       .some(spell => spell.spellId === chosen[slot.key]));
     if (missingIndex < 0) return;
-    const section = `#classFeatures section[data-feature-id="${choice.featureId}"]`;
+    const section = `#${containerId} section[data-feature-id="${choice.featureId}"]`;
     // 同名能力出現在多個等級（契術師幽玄祕傳 11／13／15／17 級）時，提醒加上這一格的環階。
     const ringNote = spellChoices.filter(other => other.label === choice.label).length > 1 ? `（${choice.slots[missingIndex].ring} 環）` : "";
     pushGeneral({
-      message: `${window.getClassRules?.(selectedClass)?.name || ""}${choice.label}${ringNote}${choice.label.endsWith("法術") ? "" : "法術"}尚未選完。`,
+      message: `${window.getClassRules?.(entry.classId)?.name || ""}${choice.label}${ringNote}${choice.label.endsWith("法術") ? "" : "法術"}尚未選完。`,
       tab: "basic",
       choiceSelector: section,
       selector: section,
       highlightSelector: `[data-class-feature-additional="class-${choice.featureId}"] select`,
       focusSelector: `#class-feature-linked-class-${choice.featureId}-${missingIndex}`
     });
+    });
   });
 
-  if (!manualSpells && selectedClass === "warlock") {
+  if (!manualSpells && classEntries.some(entry => entry.classId === "warlock")) {
     const missingAgonizingTarget = getAgonizingBlastSelects().find(select => {
       const checkbox = document.getElementById(select.dataset.checkboxId || "");
       return checkbox?.checked && !checkbox.disabled && !select.value;
@@ -3688,7 +4296,7 @@ function getClassFeatureChoiceIssues() {
     }
   }
 
-  if (selectedClass === "sorcerer" && selectedLevel >= 2) {
+  if (classEntries.some(entry => entry.classId === "sorcerer" && entry.level >= 2)) {
     const metamagicCount = getCheckedMetamagicNames().length + (window.UserContent?.getClassOptionCount?.("metamagic")?.effective || 0);
     const metamagicLimit = getMetamagicSelectionLimit();
     if (metamagicCount < metamagicLimit) issues.push({
@@ -3701,7 +4309,7 @@ function getClassFeatureChoiceIssues() {
     });
   }
 
-  if (selectedClass === "warlock" && selectedLevel >= 1) {
+  if (classEntries.some(entry => entry.classId === "warlock")) {
     const invocationInputs = Array.from(document.querySelectorAll("#eldritch-invocations-output input[data-invocation-name]"));
     const invocationCount = invocationInputs.filter(isEffectiveInvocationInput).length + (window.UserContent?.getClassOptionCount?.("invocations")?.effective || 0);
     const invocationLimit = getWarlockInvocationSelectionLimit();

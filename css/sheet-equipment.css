@@ -120,19 +120,19 @@
   width: min(100%, 38rem);
 }
 
-#class-feature-choices-modal #classFeatures {
+#class-feature-choices-modal :is(#classFeatures, .class-features-extra) {
   padding: 0;
   border: 0;
   background: transparent;
   box-shadow: none;
 }
 
-#class-feature-choices-modal #classFeatures .class-feature-content {
+#class-feature-choices-modal :is(#classFeatures, .class-features-extra) .class-feature-content {
   width: 100%;
   margin: 0;
 }
 
-#class-feature-choices-modal #classFeatures .class-feature-section {
+#class-feature-choices-modal :is(#classFeatures, .class-features-extra) .class-feature-section {
   margin-bottom: 0.85rem;
   padding: 0.85rem;
   border: 0;
@@ -143,7 +143,7 @@
   display: none !important;
 }
 
-#class-feature-choices-modal #classFeatures .class-feature-section:last-child {
+#class-feature-choices-modal :is(#classFeatures, .class-features-extra) .class-feature-section:last-child {
   margin-bottom: 0;
 }
 
@@ -353,6 +353,35 @@
    「子職」格是篩選開關（aria-pressed），開著時面板帶 data-subclass-filter，只留子職段落（網站版與 SRD 版都適用）。 */
 .character-features-picker__group--level { --picker-columns: 5; }
 #class-abilities-panel[data-subclass-filter] section[data-feature-level]:not([data-subclass]) { display: none; }
+
+/* 「特性」頁籤的職業頁籤列（兼職 C3-a）：外觀同等級列的格子，在等級列上面；每格「職業名 等級」一行。
+   data-label-fit 是整列的寫法（full／medium／narrow，JS 量寬度），scroll 時只有這一列左右滑。 */
+.character-features-picker__group--class-tabs + .character-features-picker__group--level { margin-top: 0.45rem; }
+.character-features-picker .character-features-picker__option.character-features-class-tab {
+  flex-direction: row;
+  gap: 0.3em;
+  padding-inline: 0.3rem;
+}
+.character-features-class-tab__name { color: inherit; font-weight: 800; }
+.character-features-class-tab__level { color: var(--text-muted); font-weight: 600; }
+.character-features-picker .character-features-picker__option.character-features-class-tab[aria-selected="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 -3px 0 var(--accent);
+  color: var(--accent);
+}
+.character-features-class-tab[aria-selected="true"] .character-features-class-tab__level { color: var(--accent-strong); }
+.character-features-picker__group--class-tabs:not([data-label-fit="medium"]):not([data-label-fit="narrow"]):not([data-label-fit="scroll"]) .character-features-class-tab__name:not(.character-features-class-tab__name--full),
+.character-features-picker__group--class-tabs[data-label-fit="medium"] .character-features-class-tab__name:not(.character-features-class-tab__name--medium),
+.character-features-picker__group--class-tabs:is([data-label-fit="narrow"], [data-label-fit="scroll"]) .character-features-class-tab__name:not(.character-features-class-tab__name--narrow) {
+  display: none;
+}
+.character-features-picker__group--class-tabs[data-label-fit="scroll"] {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(3.5rem, 1fr);
+  overflow-x: auto;
+}
+.character-features-picker .character-features-picker__option[hidden] { display: none; }
 
 .character-features-picker .character-features-picker__option {
   display: flex;
@@ -651,7 +680,8 @@
 .character-feature-panel[data-class-view-other] > :is(#classCreationInfo, #classFeatures, #classFeaturesHigh),
 .character-feature-panel:not([data-class-view-other]) > .class-view-output,
 .class-view-output:empty,
-.class-feature-high-output[hidden] {
+.class-feature-high-output[hidden],
+.class-features-extra[hidden] {
   display: none;
 }
 
