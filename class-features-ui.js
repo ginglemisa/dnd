@@ -2786,11 +2786,13 @@ function maybeOpenFieldDetailsIntro(event) {
 }
 
 function showFieldDetailsReopenTip() {
+  // 數值頁最上面一框收合時先展開（只在畫面），亮的是平常那四個標題（職業、等級、背景、種族）。
+  window.MulticlassUI?.revealOverview?.();
   void window.onboardingTour?.showTip?.({
     text: "點標題可以再次打開說明",
-    // 只亮看得到的職業、等級、背景、種族標題（數值頁職業卡片收合時是「職業 ／ 等級」兩個詞；兼職那一組的標題不算）。
-    getTargets: () => Array.from(document.querySelectorAll("#tab-basic .mini-stat-label--features:is([data-character-features-tab], [data-overview-tab])")).filter(label => label.getClientRects().length > 0),
-    onTargetClick: label => openCharacterFeatures(label.dataset.characterFeaturesTab || label.dataset.overviewTab, label)
+    // 只亮看得到的四個標題（兼職那一組的標題不算）。
+    getTargets: () => Array.from(document.querySelectorAll("#tab-basic .mini-stat-label--features[data-character-features-tab]")).filter(label => label.getClientRects().length > 0),
+    onTargetClick: label => openCharacterFeatures(label.dataset.characterFeaturesTab, label)
   });
 }
 
@@ -2800,7 +2802,9 @@ function bindCharacterFeatureDialog() {
     characterChoiceWarningsHidden = true;
     warningToggle.setAttribute("aria-expanded", "false");
     updateClassFeatureChoiceReminder();
-    document.getElementById("race")?.focus({ preventScroll: true });
+    // 數值頁最上面一框收合時種族選單收著：焦點改到那一框的箭頭（就在「隱藏警告」下面）。
+    const race = document.getElementById("race");
+    (race?.getClientRects().length ? race : document.getElementById("basic-overview-toggle"))?.focus({ preventScroll: true });
   });
   document.querySelectorAll("[data-character-features-tab]").forEach(button => {
     button.addEventListener("click", () => {
