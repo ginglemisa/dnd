@@ -124,6 +124,7 @@
 | `validate-onboarding.js` | 導覽、創角匯入、PDF 載入取消（`--touch-only`／`--imports-only`） |
 | `validate-tabletop-rest.js` | 短休／長休、資源恢復、休息後選項 |
 | `validate-ui.js` | `--data-only` 存檔／分享／匯入安全、多分頁只有一個分頁存檔（也可用 `--tab-lock-only` 單跑）、分享模式唯讀（也可用 `--share-only` 單跑）、兼職（也可用 `--multiclass-only` 單跑兼職的六段：存檔、數值頁、熟練與 HP、職業選項、生命骰、職業視窗）、職業選項記憶、子職、物品欄；`--dialogs-only` 對話框、角色能力視窗、缺項提示；`--gestures-only` 分頁滑動換頁與 Toast 滑除；`--appearance-only` 主題外觀；`--pdf-only`／`--pdf-fields-only` PDF；`--journal-only` 日誌；`--offline-cache-only` Service Worker（預先存檔、各種存法、網路卡住與斷線）；不帶參數另含 GA4 隔離模擬 |
+| `validate-layout.js` | 版面檢查（只量數字、不截圖）：極端角色（8 職業兼職、長名稱）與一般角色在 375／1280 的各頁、主要視窗、跑團、選單、資料庫、分享頁：橫向捲動、超出畫面或框、文字截斷、該單行的被擠成多行、white-space 空行、查看版與角色版不一致、四種外觀明顯看不見的文字；`--report` 只列不判定。改畫面、樣式或版面相關的文字時加跑。白名單與已知問題寫在檔頭 |
 
 * 環境為 Node.js 20 以上，在專案根目錄執行。Playwright 腳本會自行啟動伺服器與 Chromium（`DND_BROWSER_CHANNEL=msedge` 可改用 Edge）。新環境先執行 `npm ci` 與 `npx --no-install playwright install chromium`。新的 worktree 沒有 `content/private/`，建置結果只含公開內容。
 * **測試流量**：任何方式載入本站（本機、正式站、`file://`、新分頁、新 context、分享網址），網址都必須帶 `analytics=owner`，並放在 `#` 之前；禁止向真實 GA4 送測試事件。
