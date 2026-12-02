@@ -8425,6 +8425,92 @@ async function verifyMulticlassSheetUi(browser, url) {
   } finally { await page.close(); }
 }
 
+// 兼職 C4：數值頁的生命骰按鈕與視窗、開關兼職時生命骰用量互轉、自動存檔、分享頁（只在頁面記憶體）。
+async function verifyMulticlassHitDice(browser, url) {
+  const page = await newUiPage(browser);
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  const dialog = name => page.locator(".app-dialog").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  const sheet = () => page.evaluate(() => {
+    const select = document.getElementById("lifedicen"), button = document.getElementById("hit-dice-button");
+    return [select.hidden, select.value, button.hidden, button.textContent, button.getAttribute("aria-label"), document.getElementById("hit-die-label").textContent];
+  });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.MulticlassUI && window.AppDialog && window.SpellManagement);
+    await page.evaluate(() => {
+      applyStateObject({ class: "druid", level: "5", race: "human", background: "soldier", con: "14" });
+      const select = document.getElementById("lifedicen"); select.value = "2"; select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.deepEqual([...(await sheet()).slice(0, 3), (await sheet())[5]], [false, "2", true, "生命骰 D8"], "off: the dropdown is unchanged");
+    // 打開兼職：#lifedicen 用掉的 3 顆轉成德魯伊用掉的，剩餘數字不跳；下拉換成按鈕。
+    await page.evaluate(() => openCharacterFeatures("class"));
+    const toggle = page.locator("#class-abilities-panel .multiclass-switch");
+    await toggle.click();
+    await dialog("啟用兼職？").getByRole("button", { name: "啟用", exact: true }).click();
+    assert.deepEqual([await sheet(), await page.evaluate(() => getCharacterHitDiceUsed("druid"))],
+      [[true, "2", false, "2／5", "生命骰 D8：剩 2 顆，共 5 顆", "生命骰 D8"], 3], "enable: the used dice move to the starting class");
+    await page.evaluate(() => document.querySelector("#character-features-modal .app-dialog__close")?.click());
+    // 加入法師 3 級與一個待選的兼職：骰子種類不同時標籤只寫「生命骰」。
+    await page.locator("#multiclass-add-btn").click();
+    await page.selectOption("#multiclass-class-0", "wizard");
+    await page.selectOption("#multiclass-level-0", "3");
+    await page.locator("#multiclass-add-btn").click();
+    assert.deepEqual(await sheet(), [true, "5", false, "5／8", "生命骰：剩 5 顆，共 8 顆", "生命骰"], "two classes: the button totals both, the pending class has no dice");
+    // 生命骰視窗：每個職業一張卡，只調整、不擲骰；完成只關視窗。
+    await page.locator("#hit-dice-button").click();
+    const hitDice = dialog("生命骰");
+    await hitDice.waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "用掉 1 顆德魯伊的生命骰", "focus starts on the first card");
+    const cards = () => hitDice.locator(".hit-dice-card").evaluateAll(nodes => nodes.map(node => [node.getAttribute("aria-label"),
+      node.querySelector(".hit-dice-card__value").textContent, node.querySelector(".hit-dice-card__value").getAttribute("aria-label"),
+      node.querySelectorAll(".hit-dice-card__pip.is-filled").length, ...Array.from(node.querySelectorAll("button"), button => button.disabled)]));
+    assert.deepEqual(await cards(), [
+      ["德魯伊 5 級，生命骰 D8", "2／5", "德魯伊的生命骰剩 2 顆，共 5 顆", 2, false, false],
+      ["法師 3 級，生命骰 D6", "3／3", "法師的生命骰剩 3 顆，共 3 顆", 3, false, true]
+    ], "one card per class with the right buttons disabled");
+    assert.deepEqual(await hitDice.locator(".hit-dice-dialog__note, .hit-dice-dialog__total, .hit-dice-dialog__intro").allTextContents(), [
+      "每個職業的生命骰分開計算。這裡只調整剩下幾顆，不會擲骰；要擲生命骰恢復 HP，請到跑團模式短休。",
+      "有一個兼職還沒選職業（1 級），合計不包含它。選好職業後，這裡會出現它的生命骰。",
+      "合計剩 5 顆，共 8 顆"
+    ]);
+    await hitDice.getByRole("button", { name: "用掉 1 顆法師的生命骰", exact: true }).click();
+    await hitDice.getByRole("button", { name: "恢復 1 顆德魯伊的生命骰", exact: true }).click();
+    assert.deepEqual((await cards()).map(card => card[1]), ["3／5", "2／3"]);
+    await page.waitForFunction(() => document.querySelector(".hit-dice-dialog .sr-only").textContent === "德魯伊的生命骰剩 3 顆，共 5 顆。");
+    await hitDice.getByRole("button", { name: "完成", exact: true }).click();
+    assert.deepEqual([await sheet(), await page.evaluate(() => document.activeElement?.id)],
+      [[true, "5", false, "5／8", "生命骰：剩 5 顆，共 8 顆", "生命骰"], "hit-dice-button"], "done closes and keeps the changes");
+    // 自動存檔帶用量與鏡像；重新載入照用量算回來。
+    await page.waitForFunction(() => JSON.stringify(JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY) || "{}").__hitDiceUsed) === JSON.stringify({ druid: 2, wizard: 1 }));
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("hit-dice-button")?.textContent === "5／8");
+    // 分享頁：用量不分享（全滿），按鈕與視窗照樣能改，只在頁面記憶體。
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const shared = await newUiPage(browser);
+    shared.on("pageerror", error => pageErrors.push(`share: ${error.message}`));
+    try {
+      const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
+      await shared.goto(sharedUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("hit-dice-button")?.textContent === "8／8");
+      await shared.evaluate(() => document.getElementById("legal-close-btn")?.click());
+      await shared.locator("#hit-dice-button").click();
+      await shared.getByRole("button", { name: "用掉 1 顆法師的生命骰", exact: true }).click();
+      await shared.getByRole("button", { name: "完成", exact: true }).click();
+      assert.equal(await shared.locator("#hit-dice-button").textContent(), "7／8", "the share page can track hit dice in memory");
+    } finally { await shared.close(); }
+    // 移除兼職後關閉：德魯伊剩下的顆數寫回 #lifedicen，用量清掉。
+    await page.evaluate(() => { setCharacterMulticlassState({ enabled: true, classes: [] }); MulticlassUI.render(); syncHitDiceCountToLevel({ preserveCurrent: true }); });
+    await page.evaluate(() => openCharacterFeatures("class"));
+    await toggle.click();
+    await dialog("關閉兼職？").getByRole("button", { name: "關閉", exact: true }).click();
+    assert.deepEqual([...(await sheet()).slice(0, 3), (await sheet())[5], await page.evaluate(() => Object.hasOwn(collectStateObject(), "__hitDiceUsed"))],
+      [false, "3", true, "生命骰 D8", false], "close: the starting class's remaining dice go back to the dropdown");
+    assert.deepEqual(pageErrors, [], "no page errors in the hit dice UI");
+    console.log("Multiclass hit dice: button and dialog, conversion when multiclass opens and closes, autosave, reload and the share page.");
+  } finally { await page.close(); }
+}
+
 async function verifyCharacterDataSafety(browser, url) {
   const page = await newUiPage(browser);
   const sourceTag = '<img src="data:image/png,invalid" onerror="window.__unsafeCharacterScript=true">';
@@ -15944,7 +16030,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

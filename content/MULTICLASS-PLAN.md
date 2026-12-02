@@ -44,6 +44,7 @@
 | 30 | 兼職：屬性 13 提醒與擋法（C2 A1、A4） | 屬性 13 的先決條件進現有的提醒清單（可以按「隱藏警告」收起，不進匯出前檢查），起始職業不符也提醒；重複的職業與超過 20 級在下拉裡停用那個選項（職業加後綴「（起始職業）」「（已選為兼職）」，超過的等級變灰），不跳訊息 | 使用者 2026-12-01 |
 | 31 | 兼職：細節（C2 B、C 組） | B 組照建議：開關與「網站版｜SRD 版」之間不加「｜」；沒選起始職業、分享頁不顯示開關；開關懸停不變色；「移除」選了職業才確認、換職業只在會丟東西時確認；總等級可以點開計算浮層；剛好 20 級才出現「總等級已達 20 級，無法再新增兼職。」；新增後焦點移到新的職業下拉；找不到的職業保留並說明；起始職業可以改回「待選」（總等級顯示「—」、「＋新增兼職」停用，灰字「請先選擇起始職業。」）；屬性用角色卡上的有效值，沒填不提醒。C 組：兼職德魯伊的大地結社地貌存在那一筆的 `options.values["druid-land"]`，換職業、移除時一起清（畫面是那一組自己的下拉，起始職業的 `#druid-land` 不動）；特性視窗「職業」頁籤已是兼職的職業圖示停用（C3 改成只查閱）；關閉兼職照 C1 清掉生命骰用量（和 `#lifedicen` 的關係 C4 定）；快速創角整份重設角色時兼職一起關掉。畫面文字照 UI 顧問的審查（`multiclass-c2-copy-review.md`；決定 4 的視窗內文也照審查改寫） | 使用者／主管 2026-12-01 |
 | 32 | 兼職：畫面的總等級（C2 M1，修訂 B11） | 畫面上顯示的總等級、20 級上限、「已達 20 級」灰字與計算浮層用同一套加總：起始職業（等級空白算 1）、待選的兼職、找不到的職業都算，浮層逐項列出並標明「算進 20 級上限」。規則計算（熟練加值等）照 `getCharacterTotalLevel()` 只算認得的職業 | 主管 2026-12-01 |
+| 33 | 兼職：生命骰（C4） | 長休所有職業全部回滿（同單職業；交辦單的「一半」是誤寫）；骰子種類用文字標籤「D10」、不用圖片（決定 14）；短休「用盡生命骰」從大的骰子開始；跑團每列的 💗 只用那一列的骰子；開了兼職時 `#lifedicen` 是剩餘合計的鏡像，開關兼職時和 `__hitDiceUsed` 互轉；B 組照建議（升級時用量不變、資源格只顯示、待選與找不到的職業不畫卡片）。畫面文字照 UI 顧問的審查（W1～W4、S1～S8）。見 BEHAVIOR.md「兼職的生命骰」 | 使用者／主管 2026-12-02 |
 
 ## 2. 規則對照（SRD 5.2.1）
 
@@ -99,7 +100,7 @@
 | `class`／`level`／`subclass` | 起始職業、它的職業等級、子職（照舊） | 一律 | 帶 |
 | `__multiclass` | `{ enabled: true, classes: [{ classId, level, subclassId?, options? }] }`；`classes` 是起始職業以外的職業（照加入順序），`classId: ""` 是職業待選，`options` 是 `{ values: { 控制項 ID: 布林或字串 }, lists: { 名稱: [字串…] } }` | 開了兼職才寫（只有起始職業時 `classes: []`） | 帶 |
 | `__hitDiceUsed` | `{ 職業 ID: 用掉幾顆 }`（0～20，0 省略） | 開了兼職才寫 | 不帶（同 `#lifedicen`） |
-| `lifedicen` | 照舊 | 一律（開了兼職時和 `__hitDiceUsed` 的關係 C4 定） | 不帶 |
+| `lifedicen` | 照舊 | 一律（開了兼職時是所有職業剩餘合計的鏡像，讀檔時由 `__hitDiceUsed` 重算，C4） | 不帶 |
 
 - 預檢（`character-rules.js` 的 `inspectCharacterMulticlass()`，整份拒絕）：同一個職業兩次（含和起始職業相同）；職業等級不是 1～20 的整數；所有職業等級（含待選的那一筆與起始職業，起始職業等級空白當 1）加起來超過 20；`enabled: false` 卻有其他職業；子職是**別的職業**的子職；鍵、選項、生命骰形狀不對（選項最多 256 個值、16 個清單、每個清單 64 項、文字 200 字）。認不得的職業或子職（別台裝置的私人或自創內容）照收，規則當成沒有那一筆／沒有子職；子職空白是預設子職（同起始職業）。
 - `getCharacterClassEntries()`：起始職業在第一筆，開了兼職時接著其他職業（待選、認不得、重複的略過）；沒選起始職業時是空的（兼職的職業也不算）。`getSelectedSubclassId(職業)` 對兼職的職業讀那一筆的子職。
@@ -116,7 +117,7 @@
 | class-features-ui.js | `getCurrentClassOptionOwner()`、`updateClassFeature()`、`syncLevelOptions()`、`syncSubclassOptions()`、選項記憶 | 一律讀 `#class`／`#level`／`#subclass`，職業頁與職業選項只處理起始職業；其他職業的選項只存在 `__multiclass` 的 `options`，還沒有畫面 | C2／C3 |
 | class-features-ui.js | 升級戲法、能力自選法術、缺項提醒 | 只看起始職業 | C3／C6 |
 | user-content.js | 找不到的自創子職提示（職業頁） | 只對起始職業 | C3 |
-| tabletop-resources.js、tabletop-mode.js、index.html | 跑團生命骰列、短休擲骰（`getHitDiceContext()`）、`updateHitDieLabel()`、`syncHitDiceCountToLevel()` | 骰子種類都用起始職業、數量是總等級；還沒讀 `__hitDiceUsed` | C4 |
+| tabletop-resources.js、tabletop-mode.js、index.html | 跑團生命骰列、短休擲骰（`getHitDiceContext()`）、`updateHitDieLabel()`、`syncHitDiceCountToLevel()` | **C4 已改**：一律經 `getCharacterHitDice()` | C4 |
 | character-rules.js、index.html | `getCharacterMaxHpBreakdown()`、`getMaxHpCalculationOptions()` | 2 級以後每一級都用起始職業的生命骰 | C5 |
 | character-rules.js | `getActiveEffectHitPoints()`（約 719 行 `|| entries[0]`） | 找不到對應職業時落到第一筆的等級 | C5 |
 | index.html | `getArmorTrainingProficiencies()`、`getWeaponCategoryProficiencies()`、`isWeaponProficient()` | 每個職業都給全套護甲、武器熟練（兼職只該拿兼職那一部分） | C5 |
@@ -191,7 +192,7 @@
 | C1 | 存檔第 7 版：開關、職業清單、各職業生命骰計數；其他職業的選項存進角色；**完成**（分支 `claude/mc-c1-4f312e`，格式見第 4 節） |
 | C2 | 開關與確認視窗；數值頁的職業區塊；**完成**（分支 `claude/mc-c2-31965d`，`multiclass-ui.js`，決定 29～32，見 BEHAVIOR.md「兼職的畫面」） |
 | C3 | 職業視窗的同步、「僅供查閱」；特性視窗的職業頁籤與縮寫（mockup） |
-| C4 | 生命骰按鈕與視窗、短休、長休、跑團（mockup；骰子圖這時定） |
+| C4 | 生命骰按鈕與視窗、短休、長休、跑團；**完成**（分支 `claude/mc-c4-2954ec`，決定 33，見 BEHAVIOR.md「兼職的生命骰」） |
 | C5 | 熟練加值看總等級；兼職熟練、專長欄位（屬性提升）、HP |
 | C6 | 法術：合併法術位（三分之一捨去）、契約另算、各職業的施法屬性與準備數 |
 | C7 | 跑團資源與動作、AC 擇一、額外攻擊不疊加、PDF |
