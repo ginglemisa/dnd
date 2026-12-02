@@ -159,8 +159,7 @@ async function verifyUtilityMenuLayout(page) {
         viewport: innerWidth,
         menu: menuRect.toJSON(),
         row: rect(".utility-menu__settings-row"),
-        themeRow: rect(".utility-menu__theme-row"),
-        segments: [...document.querySelectorAll(".utility-menu__segment")].map(el => el.getBoundingClientRect().toJSON()),
+        themeRow: document.querySelector(".utility-menu__theme-row, .utility-menu__segment"),
         divider: document.querySelector("#utility-menu > .utility-menu__divider").getBoundingClientRect().toJSON(),
         settingsTitle: (() => { const el = document.querySelector(".utility-menu__settings > legend"); return { text: el.textContent.trim(), ...el.getBoundingClientRect().toJSON() }; })(),
         line: { top: parseFloat(line.top), bottom: parseFloat(line.bottom), width: line.width, content: line.content },
@@ -190,43 +189,39 @@ async function verifyUtilityMenuLayout(page) {
         systemTitle: rect("#utility-menu-system-title")
       };
     });
-    assert.equal(layout.settings.length, 4);
-    assert.equal(layout.switches.length, 4);
-    assert.deepEqual(layout.settingOverflow, [0, 0, 0, 0], `settings fit their column at ${width}`);
+    // C3：主題改成開關「切換主題」、新增「開放兼職」，共六個開關（舊的「經典｜暖紙」分段按鈕拿掉）。
+    assert.equal(layout.themeRow, null, "the theme segmented control is gone");
+    assert.equal(layout.settings.length, 6);
+    assert.equal(layout.switches.length, 6);
+    assert.deepEqual(layout.settingOverflow, [0, 0, 0, 0, 0, 0], `settings fit their column at ${width}`);
     assert(layout.menuOverflow <= 0 && layout.pageOverflow <= 0, `no horizontal scroll at ${width}`);
     layout.settings.forEach((setting, index) => assert.equal(layout.switches[index].right, setting.right));
-    // 自動計算、擲骰功能、捲動按鈕、暗色模式。
+    // 自動計算、擲骰功能、捲動按鈕、切換主題、開放兼職、暗色模式（左欄自動計算、捲動按鈕、開放兼職，右欄擲骰功能、切換主題、暗色模式）。
     if (width < 360) {
       // 太窄放不下兩欄：照原本順序單欄排列，沒有直線。
       for (let index = 1; index < layout.settings.length; index++) assert(layout.settings[index - 1].bottom <= layout.settings[index].top);
       layout.settings.forEach(setting => { assert.equal(setting.left, layout.row.left); assert.equal(setting.right, layout.row.right); });
       assert.equal(layout.line.content, "none");
     } else {
-      // 開關分左右兩欄：自動計算｜擲骰功能、捲動按鈕｜暗色模式；直線從「設定」標題下方開始、下接主題列的上框線。
-      const [auto, dice, scroll, dark] = layout.settings;
+      // 開關分左右兩欄：自動計算｜擲骰功能、捲動按鈕｜切換主題、開放兼職｜暗色模式；直線從「設定」標題下方開始到最後一列。
+      const [auto, dice, scroll, theme, multiclass, dark] = layout.settings;
       assert.equal(auto.top, dice.top, `first settings row at ${width}`);
-      assert.equal(scroll.top, dark.top, `second settings row at ${width}`);
-      assert(auto.bottom <= scroll.top, `settings rows stack at ${width}`);
-      assert.equal(auto.left, layout.row.left);
-      assert.equal(scroll.left, layout.row.left);
-      assert.equal(dice.left, dark.left);
+      assert.equal(scroll.top, theme.top, `second settings row at ${width}`);
+      assert.equal(multiclass.top, dark.top, `third settings row at ${width}`);
+      assert(auto.bottom <= scroll.top && scroll.bottom <= multiclass.top, `settings rows stack at ${width}`);
+      [auto, scroll, multiclass].forEach(setting => assert.equal(setting.left, layout.row.left));
+      [dice, theme, dark].forEach(setting => { assert.equal(setting.left, dice.left); assert.equal(setting.right, layout.row.right); });
       assert.equal(auto.right, scroll.right, `left switches align at ${width}`);
-      assert.equal(dice.right, layout.row.right);
-      assert.equal(dark.right, layout.row.right);
+      assert.equal(auto.right, multiclass.right, `left switches align at ${width}`);
       assert(auto.right < dice.left, `settings columns do not overlap at ${width}`);
       assert.equal(layout.line.content, '""');
       assert.equal(layout.line.width, "1px");
       assert.equal(layout.line.top, 0, `divider line starts below the settings title at ${width}`);
-      assert(Math.abs((layout.row.bottom - layout.line.bottom) - layout.themeRow.top) < 1, `divider line reaches the theme row at ${width}`);
+      assert.equal(layout.line.bottom, 0, `divider line ends with the last settings row at ${width}`);
     }
     // 四個開關上方有「設定」標題，位在分隔線與開關之間。
     assert.equal(layout.settingsTitle.text, "設定");
     assert(layout.settingsTitle.top >= layout.divider.bottom && layout.settingsTitle.bottom <= layout.row.top, `settings title sits above the switches at ${width}`);
-    // 主題：通欄一列，經典｜暖紙並排。
-    assert.equal(layout.themeRow.left, layout.row.left);
-    assert.equal(layout.themeRow.right, layout.row.right);
-    assert.equal(layout.segments[0].top, layout.segments[1].top, `theme segments share a row at ${width}`);
-    assert(layout.segments[0].right <= layout.segments[1].left);
     // 本機未啟用安裝入口：系統區只有「清除紀錄」，橫跨一排；其他區按鈕兩兩一列。
     assert.deepEqual(layout.grids.map(grid => grid.columns), [2, 2, 2, 1], `visible button columns at ${width}`);
     layout.grids.slice(0, 3).forEach(grid => assert(grid.rows.every(Boolean) && !grid.overflow, `button rows at ${width}: ${grid.ids}`));
@@ -300,7 +295,7 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   await page.locator("#utility-menu-toggle").click();
   for (const family of ["classic", "warm"]) for (const mode of ["light", "dark"]) {
     const stateBefore = await page.evaluate(() => JSON.stringify(collectStateObject()));
-    if (await page.locator("#theme-toggle").isChecked() !== (family === "warm")) await page.locator(".utility-menu__segment", { hasText: family === "warm" ? "暖紙" : "經典" }).click();
+    if (await page.locator("#classic-theme-toggle").isChecked() !== (family === "classic")) await page.locator(".utility-menu__setting--theme").click();
     if (await page.evaluate(() => document.documentElement.dataset.theme) !== mode) await page.locator(".utility-menu__setting--dark").click();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode]);
     assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), stateBefore, "appearance controls must not change character JSON");
@@ -464,26 +459,26 @@ async function verifyAppearanceAndLayout(browser, page, url) {
     await page.locator("#utility-menu-toggle").click();
     await screenshot(`${family}-${mode}-menu`);
     await page.locator(".utility-menu__setting--dark").waitFor({ state: "visible" });
-    // 暗色模式是 role="switch" 的勾選框，狀態跟著目前明暗；主題是單選鈕，只有目前主題被選取。
+    // 暗色模式與切換主題都是 role="switch" 的勾選框，狀態跟著目前明暗與主題（C3：切換主題開著是經典、關著是暖紙）。
     assert.deepEqual(await page.evaluate(() => ({
       dark: document.getElementById("color-mode-toggle").checked,
       role: document.getElementById("color-mode-toggle").getAttribute("role"),
-      warm: document.getElementById("theme-toggle").checked,
-      classic: document.getElementById("theme-classic-option").checked,
-      group: document.querySelector(".utility-menu__segmented").getAttribute("role"),
-      label: document.querySelector(".utility-menu__segmented").getAttribute("aria-labelledby"),
-      stale: document.getElementById("theme-current-label")
-    })), { dark: mode === "dark", role: "switch", warm: family === "warm", classic: family === "classic", group: "radiogroup", label: "utility-menu-theme-title", stale: null });
+      classic: document.getElementById("classic-theme-toggle").checked,
+      themeRole: document.getElementById("classic-theme-toggle").getAttribute("role"),
+      old: [document.getElementById("theme-toggle"), document.getElementById("theme-classic-option"), document.getElementById("theme-current-label")]
+    })), { dark: mode === "dark", role: "switch", classic: family === "classic", themeRole: "switch", old: [null, null, null] });
     await page.locator("#color-mode-toggle").focus();
     assert.equal(await page.locator("#color-mode-toggle").evaluate(el => document.activeElement === el), true, "dark mode switch receives keyboard focus");
     await page.keyboard.press("Space");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), mode === "dark" ? "light" : "dark");
     await page.keyboard.press("Space");
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), mode, "Space restores brightness");
-    await page.locator(`#${family === "warm" ? "theme-toggle" : "theme-classic-option"}`).focus();
-    await page.keyboard.press("ArrowRight");
-    assert.equal(await page.evaluate(() => document.documentElement.dataset.uiTheme), family === "warm" ? "classic" : "warm", "arrow keys switch the theme");
-    await page.keyboard.press("ArrowLeft");
+    await page.locator("#classic-theme-toggle").focus();
+    await page.keyboard.press("Space");
+    const switchedTo = family === "warm" ? "classic" : "warm";
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.uiTheme), switchedTo, "Space switches the theme");
+    await page.waitForFunction(text => Array.from(document.querySelectorAll(".app-toast")).some(toast => toast.textContent === text), `已切換主題：${switchedTo === "warm" ? "暖紙" : "經典"}`);
+    await page.keyboard.press("Space");
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode], "keyboard switches are independent");
     assert.equal(await page.locator("#utility-menu").getAttribute("aria-hidden"), "false", "appearance controls keep the menu open");
     await page.locator("#utility-menu-toggle").click();
@@ -838,7 +833,7 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   await blocked.locator("#legal-close-btn").click();
   await blocked.locator("#utility-menu-toggle").click();
   await blocked.locator(".utility-menu__setting--dark").click();
-  await blocked.locator(".utility-menu__segment", { hasText: "經典" }).click();
+  await blocked.locator(".utility-menu__setting--theme").click();
   assert.deepEqual(await blocked.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["classic", "dark"]);
   await blocked.close();
   console.log("Appearance: four themes, persistence, keyboard, blocked storage, menu, skill layouts, tabletop and Quick Build passed.");
@@ -3220,6 +3215,243 @@ async function verifyUserBackground(browser, url) {
   }
 }
 
+// 兼職 C3：角色能力視窗「正在看的職業」與標題下的一行（選擇職業、更換職業、兼職、查看高等級特性）、兼職視窗、
+// 數值頁職業卡片的收合。都在減少動態效果下跑（選職業動畫另見 verifyClassRitualAnimation）。
+async function verifyClassViewRow(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await page.goto(url);
+    await page.locator("#legal-close-btn").click();
+    await page.waitForFunction(() => window.MulticlassUI && window.ClassRitual && window.SpellManagement);
+    const modal = page.locator("#character-features-modal");
+    const panelId = panel => (panel === "class" ? "class-abilities-panel" : "class-creation-panel");
+    const rowText = panel => page.evaluate(id => document.querySelector(`#${id} > .class-view-row`)?.textContent ?? null, panelId(panel));
+    const action = (panel, kind) => modal.locator(`#${panelId(panel)} [data-class-view-action="${kind}"]`);
+    const pick = classId => modal.locator(`#character-features-picker [data-feature-picker="class"] [data-picker-value="${classId}"]`).click();
+    const tab = name => modal.locator(`.character-features-tabs [data-feature-tab="${name}"]`).click();
+    const dialog = title => page.locator(".app-dialog", { has: page.locator("h2", { hasText: title }) });
+    const pressedClass = () => page.evaluate(() => document.querySelector('#character-features-picker [data-feature-picker="class"] [aria-pressed="true"]')?.dataset.pickerValue || "");
+    const closeFeatures = async () => {
+      await modal.locator(".app-dialog__close").first().click();
+      await modal.waitFor({ state: "detached" });
+    };
+
+    // 還沒有職業：點聖騎士只查閱，左邊固定子職文字、右邊「選擇職業：聖騎士」；「特性」頁列出 1～20 級、只有文字。
+    await page.locator('.basic-pair-field--class [data-character-features-tab="creation"]').click();
+    await pick("paladin");
+    assert.equal(await page.inputValue("#class"), "", "viewing a class does not choose it");
+    assert.equal(await rowText("creation"), "子職：奉獻之誓選擇職業：聖騎士");
+    assert.equal(await action("creation", "choose").getAttribute("aria-label"), "選擇聖騎士作為角色的職業");
+    await tab("class");
+    assert.equal(await rowText("class"), "子職：奉獻之誓選擇職業：聖騎士");
+    assert.deepEqual(await page.evaluate(() => {
+      const output = document.getElementById("classViewFeatures");
+      return [output.querySelector('section[data-feature-level="20"]') !== null, output.querySelectorAll("input, select, textarea, [id], [data-feature-id]").length,
+        document.getElementById("classFeatures").getClientRects().length];
+    }), [true, 0, 0], "a class the character does not have lists all twenty levels as text only");
+    await tab("creation");
+    await action("creation", "choose").click();
+    const ritual = dialog("選擇職業");
+    await ritual.waitFor();
+    assert.equal(await ritual.locator(".class-ritual__note").textContent(), "角色職業會設為聖騎士，職業能力可以在「特性」頁籤查看與選擇。");
+    assert.equal(await ritual.locator(".class-ritual-stage").count(), 0, "reduced motion has no stage");
+    await ritual.getByRole("button", { name: "成為聖騎士", exact: true }).click();
+    await ritual.waitFor({ state: "detached" });
+    assert.equal(await page.inputValue("#class"), "paladin", "choosing from the class view sets the class");
+    assert.equal(await pressedClass(), "paladin");
+
+    // 角色擁有的職業：「職業」頁右邊留白（A4），「特性」頁「查看高等級特性」接著列出更高等級（B5）。
+    await page.locator("#level").selectOption("5");
+    assert.equal(await rowText("creation"), "子職：奉獻之誓", "the class tab has no button for the owned class");
+    await tab("class");
+    assert.equal(await rowText("class"), "子職：奉獻之誓查看高等級特性");
+    await action("class", "high").click();
+    assert.deepEqual(await page.evaluate(() => {
+      const high = document.getElementById("classFeaturesHigh");
+      const levels = Array.from(high.querySelectorAll("section[data-feature-level]"), section => Number(section.dataset.featureLevel));
+      const button = document.querySelector('#class-abilities-panel [data-class-view-action="high"]');
+      return [high.querySelector(".class-view-divider")?.textContent, Math.min(...levels) > 5 && levels.includes(20), high.querySelectorAll("input, select, textarea, [id]").length,
+        button.textContent, button.getAttribute("aria-pressed"), document.querySelector('[data-level-nav="17-20"]').disabled];
+    }), ["以下是 6 級以後的特性", true, 0, "收起高等級特性", "true", false], "the higher levels follow a dashed divider as text only");
+    await tab("creation");
+    await tab("class");
+    assert.equal(await page.locator("#classFeaturesHigh").isVisible(), false, "switching tabs folds the higher levels again");
+
+    // 有職業、沒開兼職，看別的職業：「更換職業：法師」，選職業視窗的說明句（A12）；取消不改，確定換起始職業。
+    await tab("creation");
+    await pick("wizard");
+    assert.equal(await page.inputValue("#class"), "paladin");
+    assert.equal(await rowText("creation"), "子職：塑能師更換職業：法師");
+    await action("creation", "change").click();
+    await ritual.waitFor();
+    assert.equal(await ritual.locator(".class-ritual__note").textContent(), "職業將由聖騎士切換為法師，可於「特性」頁籤查看及選擇職業能力。原有職業選項將保留，切回時自動還原。");
+    await ritual.getByRole("button", { name: "取消", exact: true }).click();
+    await ritual.waitFor({ state: "detached" });
+    assert.equal(await page.inputValue("#class"), "paladin", "cancel keeps the class");
+    await action("creation", "change").click();
+    await ritual.getByRole("button", { name: "成為法師", exact: true }).click();
+    await ritual.waitFor({ state: "detached" });
+    assert.deepEqual([await page.inputValue("#class"), await pressedClass()], ["wizard", "wizard"], "changing the class from the view");
+    // 關掉再打開：看起始職業。
+    await pick("fighter");
+    await closeFeatures();
+    await page.locator('.basic-pair-field--class [data-character-features-tab="creation"]').click();
+    assert.equal(await pressedClass(), "wizard", "reopening shows the starting class");
+    await closeFeatures();
+
+    // 開放兼職：看角色沒有的職業時「兼職：〇〇」，按了先跳兼職視窗（A1、A14、A15），按「加入」才加入 1 級。
+    await page.evaluate(() => applyStateObject({ class: "paladin", level: "5", str: "14", dex: "10", con: "12", int: "8", wis: "10", cha: "14" }));
+    await page.evaluate(() => { const toggle = document.getElementById("multiclass-toggle"); toggle.checked = true; toggle.dispatchEvent(new Event("change", { bubbles: true })); });
+    assert.equal(await page.evaluate(() => isCharacterMulticlassEnabled()), true);
+    await page.locator('.basic-pair-field--class [data-character-features-tab="creation"]').click();
+    await pick("wizard");
+    assert.equal(await rowText("creation"), "子職：塑能師兼職：法師");
+    await action("creation", "multiclass").click();
+    const addDialog = dialog("加入兼職：法師");
+    await addDialog.waitFor();
+    assert.deepEqual(await addDialog.evaluate(root => [
+      root.querySelector(".multiclass-add__lead")?.textContent,
+      root.querySelector(".multiclass-add__warning")?.textContent,
+      Array.from(root.querySelectorAll(".multiclass-add__heading"), node => node.textContent),
+      Array.from(root.querySelectorAll(".multiclass-add__table:not(.multiclass-add__table--level) tr"), row => row.textContent),
+      Array.from(root.querySelectorAll(".multiclass-add__table--level th"), cell => cell.textContent),
+      Array.from(root.querySelectorAll(".multiclass-add__table--level td"), cell => cell.textContent),
+      root.querySelector(".multiclass-add__note")?.textContent,
+      root.querySelector(".class-ritual-stage") === null
+    ]), [
+      "將法師 1 級加入兼職，角色總等級 5 → 6。",
+      "兼職法師需要智力達 13 以上（目前 8）。仍然可以加入，數值頁的提醒清單會列出這一項。",
+      ["兼職的核心創角資訊", "1 級的職業特性"],
+      ["關鍵屬性智力（兼職需要 13 以上）", "生命骰D6，加入後多一顆", "熟練不會獲得（兼職法師只取得生命骰）", "不會獲得豁免熟練、初始裝備"],
+      ["職業特性", "戲法", "準備法術", "１環"],
+      ["施法、儀式精通、奧術回想", "3", "4", "2"],
+      "法術位與其他施法職業合併計算",
+      true
+    ], "the multiclass dialog reads the class rules");
+    await addDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await addDialog.waitFor({ state: "detached" });
+    assert.deepEqual(await page.evaluate(() => getCharacterMulticlassState().classes), [], "cancel adds nothing");
+    await action("creation", "multiclass").click();
+    await addDialog.getByRole("button", { name: "加入法師", exact: true }).click();
+    await addDialog.waitFor({ state: "detached" });
+    await page.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast")).some(toast => toast.textContent === "已加入兼職：法師 1 級。可以在數值頁調整等級。"));
+    assert.deepEqual(await page.evaluate(() => getCharacterMulticlassState().classes), [{ classId: "wizard", level: 1 }]);
+    await tab("class");
+    assert.deepEqual([await rowText("class"), await page.evaluate(() => document.querySelectorAll("#classViewFeatures section[data-feature-level]").length > 0
+      && Array.from(document.querySelectorAll("#classViewFeatures section[data-feature-level]")).every(section => section.dataset.featureLevel === "1"))],
+    ["查看高等級特性", true], "the new multiclass is owned: level 1 features, no subclass before level 3");
+    assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#character-features-picker [data-feature-picker="class"] [data-picker-value]'))
+      .filter(button => !button.querySelector(".character-features-picker__owned").hidden).map(button => button.getAttribute("aria-label"))),
+    ["聖騎士（角色擁有）", "法師（角色擁有）"], "owned classes carry the dot");
+    // 戰士：兼職取得的熟練逐列列出；契術師（契約魔法）不寫法術位合併。
+    await tab("creation");
+    for (const [classId, rows, note] of [["fighter", ["武器軍用武器", "護甲輕甲、中甲和盾牌"], null], ["warlock", ["護甲輕甲"], null]]) {
+      await pick(classId);
+      await action("creation", "multiclass").click();
+      const name = classId === "fighter" ? "戰士" : "契術師";
+      const other = dialog(`加入兼職：${name}`);
+      await other.waitFor();
+      assert.deepEqual(await other.evaluate(root => [Array.from(root.querySelectorAll(".multiclass-add__table:not(.multiclass-add__table--level) tr"), row => row.textContent).slice(2, -1),
+        root.querySelector(".multiclass-add__note")?.textContent ?? null]), [rows, note], `${classId} multiclass gains`);
+      await other.getByRole("button", { name: "取消", exact: true }).click();
+      await other.waitFor({ state: "detached" });
+    }
+    await closeFeatures();
+    // 兼職那一組的「兼職 ›」打開那個職業。
+    await page.locator('.multiclass-entry[data-multiclass-index="0"] button.multiclass-entry__label').first().click();
+    assert.equal(await pressedClass(), "wizard", "the multiclass label opens that class");
+    await closeFeatures();
+    // 總等級 20：「兼職：〇〇」停用並寫原因（B4）。
+    await page.evaluate(() => applyStateObject({ class: "paladin", level: "17", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } }));
+    await page.locator('.basic-pair-field--class [data-character-features-tab="creation"]').click();
+    await pick("druid");
+    assert.deepEqual(await page.evaluate(() => {
+      const button = document.querySelector('#class-creation-panel [data-class-view-action="multiclass"]');
+      return [button.disabled, document.querySelector("#class-creation-panel .class-view-row__note")?.textContent];
+    }), [true, "總等級已達 20 級，無法再加入兼職。"]);
+    await closeFeatures();
+
+    // 數值頁職業卡片的收合（裝置偏好）：收合後「職業 ／ 等級」與一行文字（A7、B7、B8）。
+    const toggle = page.locator("#class-card-toggle");
+    const summary = () => page.evaluate(() => document.getElementById("class-card-summary").hidden ? null : document.getElementById("class-card-summary-text").textContent);
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true", "expanded by default");
+    await toggle.click();
+    assert.deepEqual([await toggle.getAttribute("aria-expanded"), await toggle.getAttribute("aria-label"), await summary(), await page.evaluate(() => dndStorage.getItem("dnd.classCardCollapsed.v1")),
+      await page.locator("#class").isVisible()], ["false", "展開職業區塊", "聖騎士17(奉獻)／法師3(塑能)", "true", false], "collapsed: one line with short subclass names");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3, options: { values: { "druid-land": "arid" }, lists: {} } }] } }));
+    assert.equal(await summary(), "戰士5(勇士)／德魯伊3(大地)");
+    assert.deepEqual(await page.evaluate(() => { const land = document.getElementById("multiclass-druid-land-0"); return [land.getClientRects().length > 0, land.disabled, land.value,
+      getComputedStyle(land.parentElement, "::before").content]; }), [true, false, "arid", '"兼職德魯伊的大地結社地貌"'], "a subclass option stays visible and usable when collapsed (A8)");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5" }));
+    assert.equal(await summary(), "戰士／等級 5／勇士", "a single class shows the full subclass name");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "" }));
+    assert.equal(await summary(), "戰士");
+    await page.evaluate(() => applyStateObject({ class: "", level: "" }));
+    assert.equal(await summary(), "尚未選擇職業");
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "5" }); saveAllFields(); });
+    await page.reload();
+    await page.waitForFunction(() => window.MulticlassUI);
+    assert.equal(await summary(), "戰士／等級 5／勇士", "the collapsed state is remembered on the device");
+    await page.locator('#class-card-summary [data-class-card-tab="class"]').click();
+    assert.equal(await modal.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab"), "class", "the 等級 word opens the features tab");
+    await closeFeatures();
+    await page.locator("#class-card-toggle").click();
+    assert.deepEqual([await summary(), await page.evaluate(() => dndStorage.getItem("dnd.classCardCollapsed.v1")), await page.locator("#class").isVisible()], [null, null, true]);
+    assert.deepEqual(await page.evaluate(() => Object.keys(collectStateObject()).filter(key => /multiclass-toggle|classic-theme-toggle|class-card/u.test(key))), [], "the new controls are not saved");
+    assert.deepEqual(errors, [], "no page errors in the class view");
+    console.log("Class view (C3): viewing does not change the class, choose/change through the class dialog, higher levels, the multiclass dialog, owned dots, total 20, collapsed class card.");
+  } finally {
+    await page.close();
+  }
+}
+
+// D7：唯一開動畫的測試（其他測試都在減少動態效果下跑）；入口是角色能力視窗標題下的「選擇職業：〇〇」（C3）。
+async function verifyClassRitualAnimation(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
+  try {
+    await page.goto(url);
+    await page.locator("#legal-close-btn").click();
+    const modal = page.locator("#character-features-modal");
+    const openRitual = async classId => {
+      if (!(await modal.isVisible())) await page.locator('[data-character-features-tab="creation"]').click();
+      await modal.locator(`#character-features-picker [data-feature-picker="class"] [data-picker-value="${classId}"]`).click();
+      await modal.locator('#class-creation-panel [data-class-view-action="choose"]').click();
+      await page.locator(".app-dialog .class-ritual").waitFor();
+    };
+    const stage = page.locator(".class-ritual-stage");
+    await openRitual("paladin");
+    assert.equal(await stage.getAttribute("data-ritual-state"), "playing", "the stage plays when motion is allowed");
+    assert.equal(await page.locator(".class-ritual__opening").isVisible(), true, "the opening line shows from the start");
+    assert.equal(await page.getByRole("button", { name: "成為聖騎士", exact: true }).isEnabled(), true, "confirm does not wait for the animation");
+    await stage.click();
+    assert.equal(await stage.getAttribute("data-ritual-state"), "settled", "a tap on the stage skips to the settled frame");
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    await page.locator(".app-dialog .class-ritual").waitFor({ state: "detached" });
+    assert.equal(await page.locator("#class").inputValue(), "", "cancel keeps the class unset");
+    await openRitual("warlock");
+    assert.equal(await stage.getAttribute("data-ritual-state"), "playing");
+    await page.getByRole("button", { name: "成為契術師", exact: true }).click();
+    await page.locator(".app-dialog .class-ritual").waitFor({ state: "detached" });
+    assert.equal(await page.locator("#class").inputValue(), "warlock", "confirming mid-animation sets the class");
+    await page.waitForTimeout(4500);
+    assert.equal(await page.locator(".class-ritual-stage, .class-ritual-burst").count(), 0, "closing the dialog stops the animation and removes the pact word layer");
+    // 不支援容器查詢（舊 iPhone）：功能偵測不播，同一個確認視窗。
+    await page.evaluate(() => {
+      window.applyStateObject({ class: "", level: "" });
+      window.CSS.supports = () => false;
+    });
+    await openRitual("wizard");
+    assert.equal(await stage.count(), 0, "unsupported browsers get no stage");
+    assert.equal(await page.getByRole("button", { name: "成為法師", exact: true }).isVisible(), true);
+    await page.getByRole("button", { name: "取消", exact: true }).click();
+    console.log("Class ritual animation: plays, confirm works mid-animation, tap skips, closing stops it, unsupported browsers skip it.");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyCharacterFeatures(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -3379,7 +3611,7 @@ async function verifyCharacterFeatures(browser, url) {
     }
     await page.locator("#race").selectOption("elf");
     await page.locator("#class").selectOption("");
-    assert.equal(await page.locator("#classCreationInfo").textContent(), "請先選擇職業", "clearing class removes stale creation data");
+    assert.equal(await page.locator("#classCreationInfo").textContent(), "點上方的職業圖示，可以查看各職業的說明。", "clearing class removes stale creation data");
     await page.locator("#class").selectOption("rogue");
     assert.equal(await page.locator("[data-feature-panel] > details:not(.feature-choice-disclosure)").count(), 0, "tabs replace outer headings while retaining ability option disclosures");
     assert.equal(await page.locator("#tab-basic #classFeatures, #tab-basic #backgroundFeatures, #tab-basic #raceFeatures, #tab-basic #metamagicOptions, #tab-basic #eldritch-invocations-output").count(), 0);
@@ -3448,21 +3680,28 @@ async function verifyCharacterFeatures(browser, url) {
     }), true, "picker sits below the tabs and stretches under the close button");
     assert.deepEqual(await pickerOptions("class").allTextContents(), ["蠻", "詩", "牧", "德", "戰", "武", "聖", "遊", "盜", "術", "契", "法"]);
     assert.equal(await pickerOptions("class").locator("svg").count(), 12, "class picker shows icons");
-    assert.equal(await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').getAttribute("aria-label"), "盜賊");
+    // 角色擁有的職業：無障礙名稱接「（角色擁有）」、右下角小點（兼職 C3，B14、B15）。
+    assert.equal(await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').getAttribute("aria-label"), "盜賊（角色擁有）");
+    assert.deepEqual(await pickerOptions("class").evaluateAll(buttons => buttons.filter(button => !button.querySelector(".character-features-picker__owned").hidden).map(button => button.dataset.pickerValue)), ["rogue"], "only the owned class has the dot");
     await page.keyboard.press("Home");
     assert.equal(await pickerOptions("class").first().isVisible(), true, "table tab shares the class picker");
     await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').focus();
     await page.keyboard.press("ArrowRight");
     assert.equal(await picker.locator(":focus").getAttribute("aria-label"), "術士", "arrow keys move focus without choosing");
     assert.equal(await page.locator("#class").inputValue(), "rogue");
+    // 兼職 C3：點職業圖示只換正在看的職業，不改角色（使用者 12-02 第 6 點）；看別的職業時畫只有文字的版本。
     await pickerOptions("class").filter({ hasText: "法" }).click();
-    assert.equal(await page.locator("#class").inputValue(), "wizard", "picker changes the class selector");
+    assert.equal(await page.locator("#class").inputValue(), "rogue", "picker only changes the viewed class");
     // 法師有 SRD 版後，標題列尾端多了「網站版｜SRD 版」開關：只比對職業名稱的兩個部分。
-    assert.deepEqual(await modal.locator('#class-creation-panel [data-feature-title="class"] :is(.character-feature-title__name, .character-feature-title__en)').allTextContents(), ["法師", "Wizard"], "table panel title follows the picked class");
+    assert.deepEqual(await modal.locator('#class-creation-panel [data-feature-title="class"] :is(.character-feature-title__name, .character-feature-title__en)').allTextContents(), ["法師", "Wizard"], "table panel title follows the viewed class");
     assert.equal(await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').getAttribute("aria-label"), "法師");
-    assert.equal((await modal.locator("#classCreationInfo").textContent()).includes("法師"), true, "open table follows the picked class");
+    assert.equal(await modal.locator("#classCreationInfo").isVisible(), false, "the starting class table is hidden while viewing another class");
+    assert.equal((await modal.locator("#classViewCreation").textContent()).includes("法師"), true, "open table follows the viewed class");
+    assert.equal(await modal.locator("#classViewCreation").evaluate(el => el.querySelectorAll("input, select, textarea, [id], [data-starting-equipment]").length), 0, "the viewed class is text only");
+    assert.equal(await modal.locator('#class-creation-panel [data-class-view-action="change"]').textContent(), "更換職業：法師");
     await pickerOptions("class").filter({ hasText: "盜" }).click();
     assert.equal(await page.locator("#class").inputValue(), "rogue");
+    assert.equal(await modal.locator("#classCreationInfo").isVisible(), true);
     await modal.getByRole("tab", { name: "背景", exact: true }).click();
     // 內建 8 個一列（沒有「自訂」，自創背景在內容庫，21.35）；每格放全名與第一個字兩種，寬度夠時只顯示全名，無障礙名稱一律全名。
     const builtInBackgrounds = ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人"];
@@ -3700,13 +3939,9 @@ async function verifyClassSrdVersion(browser, url) {
   const switches = () => modal.locator('.character-feature-panel > [data-feature-title="class"] .class-version-switch');
   const pressed = panel => modal.locator(`${panels[panel]} .class-version-switch [aria-pressed="true"]`).getAttribute("data-spell-version");
   const showTab = tab => modal.locator(`[data-feature-tab="${tab}"]`).click();
-  // 職業圖示列只在「職業」頁籤（「特性」頁籤是等級跳轉列）：切過去點職業，再回到原本的頁籤。
-  const pickClass = async value => {
-    const tab = await modal.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab");
-    if (tab !== "creation") await showTab("creation");
-    await modal.locator(`#character-features-picker [data-feature-picker="class"] [data-picker-value="${value}"]`).click();
-    if (tab !== "creation") await showTab(tab);
-  };
+  // 換角色的職業（C3 起職業圖示只換正在看的職業，這裡要的是角色真的換職業：超魔、魔祈頁籤跟著角色的職業）；
+  // 視窗開著時換起始職業，正在看的職業跟著換。看別的職業時的 SRD 版另見 verifyClassViewRow。
+  const pickClass = value => set("class", value);
   const chooseSrd = async panel => {
     await modal.locator(`${panels[panel]} .class-version-switch [data-spell-version="srd"]`).click();
     await modal.locator(`${panel === "class" ? "#classFeaturesSrd" : "#classCreationSrd"} .spell-version__attribution`).waitFor();
@@ -3727,10 +3962,8 @@ async function verifyClassSrdVersion(browser, url) {
     await set("class", "wizard");
     await page.evaluate(() => openCharacterFeatures("class"));
     assert.equal(await switches().count(), 0, "wizard has no version switch");
-    // 標題列右側只剩「兼職」開關（C2：沒有 SRD 版的職業也有），職業名稱與英文名照舊。
-    assert.deepEqual(await modal.locator('#class-abilities-panel [data-feature-title="class"]').evaluate(title => [
-      Array.from(title.childNodes).filter(node => !node.classList?.contains("character-feature-title__actions")).map(node => node.textContent).join(""),
-      Array.from(title.querySelectorAll(".character-feature-title__actions > *"), node => node.className)]), ["法師Wizard", ["multiclass-switch"]]);
+    // 標題列只有職業名稱與英文名（C3 起「兼職」開關移到漢堡選單）。
+    assert.equal(await modal.locator('#class-abilities-panel [data-feature-title="class"]').textContent(), "法師Wizard");
     assert.equal(await modal.locator("#classFeaturesSrd").isVisible(), false);
     await modal.locator(".app-dialog__close").click();
     await setSrdClasses(srdClassList);
@@ -4382,9 +4615,9 @@ async function verifyCharacterFeatureLevelNav(browser, url) {
     assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "subclass"], "SRD 版 follows the chosen level");
     await modal.locator('#class-abilities-panel .class-version-switch [data-spell-version="site"]').click();
     assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "subclass"]);
-    // 沒選職業：五格都停用。
+    // 視窗開著時改回待選（C3）：正在看的職業留在剛才的戰士，變成角色沒有的職業，「特性」頁列出 1～20 級的文字版，五格都能按。
     await set("class", "");
-    assert.deepEqual((await navState()).enabled, [], "no class means nothing to jump to");
+    assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "11-16", "17-20", "subclass"], "clearing the class keeps viewing it as a class the character does not have");
     await set("class", "fighter");
     await set("level", "8");
     // 換職業與關閉視窗都會關掉篩選。
@@ -4478,7 +4711,7 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
     }, { id, value });
     await page.locator(`#${id}`).focus();
     await page.keyboard.press(key);
-    assert.equal(await page.locator(`#${id}`).inputValue(), value, "native keyboard commits the player choice");
+      assert.equal(await page.locator(`#${id}`).inputValue(), value, "native keyboard commits the player choice");
   };
   const closePrompt = async () => {
     await modal.getByRole("button", { name: "關閉", exact: true }).click();
@@ -4886,8 +5119,10 @@ async function verifyClassFeatureSupplementalChoices(browser, url) {
       await classModal.locator(`#character-features-picker [data-picker-value="${value}"]`).click();
       await classModal.locator('[data-feature-tab="class"]').click();
     };
+    // 兼職 C3：點職業圖示只換正在看的職業，看別的職業時起始職業（德魯伊）的內容與地貌欄收起來。
     await pickClassIn("cleric");
-    assert.equal(await classModal.locator('[data-class-feature-additional="druid-land"]').count(), 0, "other classes have no terrain field");
+    assert.equal(await page.inputValue("#class"), "druid", "the picker does not change the class");
+    assert.equal(await classModal.locator('[data-class-feature-additional="druid-land"]').isVisible(), false, "other classes show no terrain field");
     await pickClassIn("druid");
     assert.equal(await classLand.inputValue(), "arid", "the terrain field remounts after the class dialog rerenders");
     await page.keyboard.press("Escape");
@@ -5576,7 +5811,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
     }, { id, next });
     await page.locator(`#${id}`).focus();
     await page.keyboard.press(key);
-    assert.equal(await page.locator(`#${id}`).inputValue(), next);
+      assert.equal(await page.locator(`#${id}`).inputValue(), next);
   };
   const ready = () => page.waitForFunction(() => window.TabletopMode && window.ClassOptionMemory && derivedChecksReady);
   const reminders = () => page.evaluate(() => buildPdfPrecheckMessages().map(entry => entry.message));
@@ -6087,7 +6322,7 @@ async function verifyClassOptionMemory(browser, url) {
     }, { id, next });
     await page.locator(`#${id}`).focus();
     await page.keyboard.press(key);
-    assert.equal(await page.locator(`#${id}`).inputValue(), next, "native keyboard commits the player choice");
+      assert.equal(await page.locator(`#${id}`).inputValue(), next, "native keyboard commits the player choice");
   };
   try {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
@@ -7716,7 +7951,8 @@ async function verifyFieldDetailsIntro(browser, url) {
     await page.locator("#legal-close-btn").click();
     const details = page.locator("#character-features-modal");
     const overlay = page.locator("#tour-overlay");
-    const labels = page.locator("#tab-basic .mini-stat-label--features");
+    // 數值頁職業卡片收合後的「職業 ／ 等級」（data-class-card-tab，C3）平常收著，不算在這四個標題裡。
+    const labels = page.locator("#tab-basic .mini-stat-label--features[data-character-features-tab]");
     const seen = () => page.evaluate(key => localStorage.getItem(key), KEY);
     const selectedTab = () => details.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab");
     const closeDetails = () => details.locator(".app-dialog__close").click();
@@ -8243,30 +8479,31 @@ async function verifyMulticlassSheetUi(browser, url) {
     assert.deepEqual(await page.evaluate(() => [document.getElementById("multiclass-footer").hidden, document.getElementById("multiclass-entries").hidden,
       document.querySelector("[data-class-field-label]").textContent, document.querySelectorAll(".multiclass-entry").length]), [true, true, "職業", 0], "off: the class card is unchanged");
 
-    // 開關在「特性」頁籤標題列，「網站版｜SRD 版」的左邊；「職業」頁籤沒有。
-    await page.evaluate(() => openCharacterFeatures("class"));
-    const toggle = page.locator("#class-abilities-panel .multiclass-switch");
-    assert.deepEqual(await toggle.evaluate(button => [button.textContent, button.getAttribute("role"), button.getAttribute("aria-checked"),
-      button.nextElementSibling?.classList.contains("class-version-switch"), document.querySelectorAll(".multiclass-switch").length]),
-    ["兼職", "switch", "false", true, 1], "the switch sits before the version tabs on the features tab only");
-    await toggle.click();
-    assert.equal(await dialogText("啟用兼職？"), "啟用後，數值頁的職業區塊會多出「＋新增兼職」，可以加入其他職業。還沒加入其他職業前，隨時可以關閉。");
-    await dialog("啟用兼職？").getByRole("button", { name: "取消", exact: true }).click();
-    assert.equal(await page.evaluate(() => isCharacterMulticlassEnabled()), false, "cancel keeps multiclass off");
-    await toggle.click();
-    await dialog("啟用兼職？").getByRole("button", { name: "啟用", exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.querySelector("#class-abilities-panel .multiclass-switch").getAttribute("aria-checked"),
-      document.getElementById("multiclass-footer").hidden, document.querySelector("[data-class-field-label]").textContent, document.getElementById("character-total-level").value]),
-    [true, "true", false, "起始職業", "5"], "enable: the class card shows the starting class label, add button and total level");
+    // 開關在漢堡選單「設定」區的「開放兼職」（C3，取代 C2 特性頁標題列的「兼職」）：打開、關閉都不確認，只跳一句提示（A9）。
+    const menuButton = page.locator("#utility-menu-toggle");
+    const closeMenu = async () => { if (await menuButton.getAttribute("aria-expanded") === "true") await menuButton.click(); };
+    const flipSwitch = async () => {
+      if (await menuButton.getAttribute("aria-expanded") !== "true") await menuButton.click();
+      await page.locator(".utility-menu__setting--multiclass").click();
+    };
+    const toastShown = text => page.waitForFunction(text => Array.from(document.querySelectorAll(".app-toast")).some(toast => toast.textContent === text), text);
+    assert.deepEqual(await page.evaluate(() => { const toggle = document.getElementById("multiclass-toggle");
+      return [toggle.getAttribute("role"), toggle.checked, toggle.dataset.stateTransient, document.querySelectorAll(".multiclass-switch").length]; }),
+    ["switch", false, "true", 0], "the switch lives in the menu and is not saved by itself");
+    await flipSwitch();
+    await toastShown("已開放兼職。可以在數值頁的職業區塊新增職業。");
+    assert.equal(await page.locator(".app-dialog").count(), 0, "turning multiclass on asks nothing");
+    assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.getElementById("multiclass-toggle").checked,
+      document.getElementById("multiclass-footer").hidden, document.querySelector("[data-class-field-label]").textContent, document.getElementById("character-total-level").value,
+      document.getElementById("multiclass-add-btn").textContent, document.querySelector(".multiclass-footer__add > .mini-stat-label")?.textContent]),
+    [true, true, false, "起始職業", "5", "新增職業", "兼職"], "enable: the class card shows the starting class label, the 兼職 heading with 新增職業 and the total level");
     // 只有起始職業時可以關。
-    await toggle.click();
-    assert.equal(await dialogText("關閉兼職？"), "關閉後，數值頁的職業區塊會回到只有一個職業的樣子，角色的資料不會改變。");
-    await dialog("關閉兼職？").getByRole("button", { name: "關閉", exact: true }).click();
+    await flipSwitch();
+    await toastShown("已關閉兼職。");
     assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.getElementById("multiclass-footer").hidden, Object.hasOwn(collectStateObject(), "__multiclass")]),
       [false, true, false], "close: back to a single class with no new save fields");
-    await toggle.click();
-    await dialog("啟用兼職？").getByRole("button", { name: "啟用", exact: true }).click();
-    await closeFeatures();
+    await flipSwitch();
+    await closeMenu();
 
     // 新增：職業待選、等級 1，焦點移到新那一組的職業下拉，讀屏念提示。
     await page.locator("#multiclass-add-btn").click();
@@ -8274,15 +8511,14 @@ async function verifyMulticlassSheetUi(browser, url) {
       document.getElementById("multiclass-class-0").getAttribute("aria-label"), document.getElementById("multiclass-class-0").dataset.stateTransient]),
     ["multiclass-class-0", "", "1", "第 1 個兼職的職業", "true"], "add: a pending class at level 1 gets focus");
     await page.waitForFunction(() => document.getElementById("multiclass-status").textContent === "已新增兼職，請選擇職業。");
-    // 有待選的兼職時關不掉。
-    await page.evaluate(() => openCharacterFeatures("class"));
-    await toggle.click();
+    // 有待選的兼職時關不掉：開關彈回，跳「無法關閉兼職」。
+    await flipSwitch();
     assert.equal(await dialogText("無法關閉兼職"), "這個角色還有一個職業待選的兼職。請先在數值頁的職業區塊移除它，再關閉兼職。");
     await dialog("無法關閉兼職").getByRole("button", { name: "確定", exact: true }).click();
-    assert.equal(await page.evaluate(() => isCharacterMulticlassEnabled()), true);
-    await closeFeatures();
+    assert.deepEqual(await page.evaluate(() => [isCharacterMulticlassEnabled(), document.getElementById("multiclass-toggle").checked]), [true, true], "the switch springs back on");
+    await closeMenu();
 
-    // 畫面先擋：起始職業在兼職的下拉裡停用；選了戰士後，起始職業下拉與特性視窗「職業」頁籤的戰士圖示停用。
+    // 畫面先擋：起始職業在兼職的下拉裡停用；選了戰士後，起始職業下拉的戰士停用。職業圖示只查閱（C3），角色擁有的戰士、德魯伊右下角有小點。
     assert.deepEqual(await page.evaluate(() => Array.from(document.getElementById("multiclass-class-0").options).filter(option => option.disabled).map(option => option.label)),
       ["德魯伊（起始職業）"], "the starting class is blocked in the multiclass dropdown");
     await page.selectOption("#multiclass-class-0", "fighter");
@@ -8290,8 +8526,9 @@ async function verifyMulticlassSheetUi(browser, url) {
     await page.evaluate(() => openCharacterFeatures("creation"));
     assert.deepEqual(await page.evaluate(() => [Array.from(document.getElementById("class").options).filter(option => option.disabled).map(option => [option.label, option.text]),
       document.querySelector('#character-features-picker [data-feature-picker="class"] [data-picker-value="fighter"]').disabled,
-      document.querySelector('#character-features-picker [data-feature-picker="class"] [data-picker-value="wizard"]').disabled]),
-    [[["戰士（已選為兼職）", "戰士"]], true, false], "a class used as a multiclass is blocked for the starting class and in the class picker");
+      Array.from(document.querySelectorAll('#character-features-picker [data-feature-picker="class"] [data-picker-value]'))
+        .filter(button => !button.querySelector(".character-features-picker__owned").hidden).map(button => button.dataset.pickerValue)]),
+    [[["戰士（已選為兼職）", "戰士"]], false, ["druid", "fighter"]], "a class used as a multiclass is blocked for the starting class; the picker marks owned classes");
     await closeFeatures();
     assert.deepEqual(await state(), { enabled: true, classes: [{ classId: "fighter", level: 3 }] });
     // 20 級上限：每個等級下拉超過「20－其他職業」的數字停用；剛好 20 時不能再新增。
@@ -8349,21 +8586,17 @@ async function verifyMulticlassSheetUi(browser, url) {
       [[{ classId: "wizard", level: 12 }], {}, "multiclass-add-btn"], "remove drops the class and its hit dice use");
     await page.waitForFunction(() => document.getElementById("multiclass-status").textContent === "已移除兼職戰士。");
 
-    // 兼職德魯伊的地貌存在那一筆的 options；換職業時確認，取消就退回。
+    // 兼職德魯伊的地貌存在那一筆的 options；換職業不跳視窗（C3），清掉子職與選項、等級不變。
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", race: "human", background: "soldier", wis: "14", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3 }] } }));
     await page.selectOption("#multiclass-druid-land-0", "arid");
     assert.deepEqual(await state(), { enabled: true, classes: [{ classId: "druid", level: 3, options: { values: { "druid-land": "arid" }, lists: {} } }] }, "the land is stored on that class");
     assert.equal(await page.evaluate(() => document.getElementById("druid-land").value), "", "the starting class's land field is untouched");
     await page.selectOption("#multiclass-class-0", "cleric");
-    assert.equal(await dialogText("把兼職德魯伊改成牧師？"), "德魯伊的特性視窗中的選擇會一起清除，等級維持 3 級。");
-    await dialog("把兼職德魯伊改成牧師？").getByRole("button", { name: "取消", exact: true }).click();
-    assert.deepEqual([await page.inputValue("#multiclass-class-0"), (await state()).classes[0].classId], ["druid", "druid"], "cancel puts the class back");
-    await page.selectOption("#multiclass-class-0", "cleric");
-    await dialog("把兼職德魯伊改成牧師？").getByRole("button", { name: "改成牧師", exact: true }).click();
+    assert.equal(await page.locator(".app-dialog").count(), 0, "changing a multiclass class never asks");
     assert.deepEqual(await state(), { enabled: true, classes: [{ classId: "cleric", level: 3 }] }, "changing the class clears its subclass and options, keeps the level");
-    // 沒有可丟的資料時直接換；待選直接移除。
+    // 待選直接移除。
     await page.selectOption("#multiclass-class-0", "wizard");
-    assert.equal((await state()).classes[0].classId, "wizard", "a class change without data loss needs no confirmation");
+    assert.equal((await state()).classes[0].classId, "wizard");
     await page.locator("#multiclass-add-btn").click();
     await page.locator('.multiclass-entry[data-multiclass-index="1"] .multiclass-remove').click();
     assert.equal((await state()).classes.length, 1, "a pending class is removed without confirmation");
@@ -8379,11 +8612,10 @@ async function verifyMulticlassSheetUi(browser, url) {
     await page.locator('.multiclass-entry[data-multiclass-index="0"] .multiclass-remove').click();
     assert.equal(await dialogText("移除這個兼職？"), "這個兼職（2 級）會從角色移除。移除後總等級變成 6 級。");
     await dialog("移除這個兼職？").getByRole("button", { name: "取消", exact: true }).click();
-    await page.evaluate(() => openCharacterFeatures("class"));
-    await toggle.click();
+    await flipSwitch();
     assert.equal(await dialogText("無法關閉兼職"), "這個角色還有其他職業：找不到的職業 2 級、1 個職業待選的兼職。請先在數值頁的職業區塊移除這些兼職，再關閉兼職。");
     await dialog("無法關閉兼職").getByRole("button", { name: "確定", exact: true }).click();
-    await closeFeatures();
+    await closeMenu();
     // 起始職業改回待選：總等級「—」，不能新增。
     await page.selectOption("#class", "");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("character-total-level").value, document.getElementById("multiclass-add-btn").disabled,
@@ -8409,10 +8641,11 @@ async function verifyMulticlassSheetUi(browser, url) {
       await shared.waitForTimeout(100);
       assert.deepEqual(await shared.evaluate(() => {
         const selects = Array.from(document.querySelectorAll(".multiclass-entry select"));
-        return [selects.map(select => [select.disabled, select.inert]), document.querySelectorAll(".multiclass-remove, .multiclass-switch").length,
+        const toggle = document.getElementById("multiclass-toggle");
+        return [selects.map(select => [select.disabled, select.inert]), document.querySelectorAll(".multiclass-remove").length,
           document.getElementById("multiclass-add-btn").hidden, document.getElementById("multiclass-add-note").hidden, document.getElementById("character-total-level").value,
-          document.querySelector("[data-class-field-label]").textContent];
-      }), [[[true, false], [true, false], [true, false]], 0, true, true, "8", "起始職業"], "the share page shows the classes read-only");
+          document.querySelector("[data-class-field-label]").textContent, [toggle.checked, toggle.disabled]];
+      }), [[[true, false], [true, false], [true, false]], 0, true, true, "8", "起始職業", [true, true]], "the share page shows the classes read-only and the menu switch locked on");
       const landUrl = new URL(url); landUrl.searchParams.set("analytics", "owner"); landUrl.hash = landHash;
       await shared.goto("about:blank");
       await shared.goto(landUrl.href);
@@ -8421,7 +8654,7 @@ async function verifyMulticlassSheetUi(browser, url) {
         ["arid", true, false], "the multiclass druid's land is locked on the share page");
     } finally { await shared.close(); }
     assert.deepEqual(pageErrors, [], "no page errors in the multiclass UI");
-    console.log("Multiclass sheet UI: switch and its three dialogs, add/remove/change with confirmations, blocked duplicates and levels over 20, total level, 13 reminders, save paths and the read-only share page.");
+    console.log("Multiclass sheet UI: menu switch without confirmations, add/remove (remove asks), class changes without dialogs, blocked duplicates and levels over 20, total level, 13 reminders, save paths and the read-only share page.");
   } finally { await page.close(); }
 }
 
@@ -8469,7 +8702,7 @@ async function verifyCharacterDataSafety(browser, url) {
           });
           document.querySelector("#character-features-modal .app-dialog__close").click();
           return picks;
-        }), [[true, "wizard"], [true, "soldier"], [true, "human"]], "share locks the ability dialog picker too");
+        }), [[false, "wizard"], [true, "soldier"], [true, "human"]], "share locks the background and race pickers; class icons only change the viewed class (C3)");
         const collected = await shared.evaluate(() => collectStateObject());
         assert.deepEqual([collected.class, collected.level, collected.race, collected.background], ["wizard", "1", "human", "soldier"], "disabled selects stay in state collection");
         assert.match(await shared.locator("#share-mode-tip").innerText(), /分享模式：這是別人分享給你的角色/);
@@ -8670,11 +8903,12 @@ async function verifyShareReadonlyMode(browser, url) {
       for (const selector of ["#tabletop-mode-toggle", "#adventure-journal-btn", "#export-json-btn", "#export-pdf-btn", "#open-sheet-download-btn", "#open-qr-btn", "#first-table-tour-btn", "#al-rules-btn", "#bestiary-viewer-btn", "#reference-deities-btn"]) {
         assert.equal(await page.locator(selector).isVisible(), true, `${selector} stays at ${width}`);
       }
-      // 沒有自動計算時，其餘開關依序補位：擲骰功能｜捲動按鈕，暗色模式在下一列左欄。
+      // 沒有自動計算時，其餘開關依序補位：擲骰功能｜捲動按鈕、切換主題｜開放兼職（停用、顯示角色的狀態），暗色模式在最後一列左欄。
       assert.equal(await page.evaluate(() => {
-        const [dice, scroll, dark] = [".utility-menu__setting--dice", ".utility-menu__setting--scroll", ".utility-menu__setting--dark"].map(selector => document.querySelector(selector).getBoundingClientRect());
+        const [dice, scroll, theme, multiclass, dark] = [".utility-menu__setting--dice", ".utility-menu__setting--scroll", ".utility-menu__setting--theme", ".utility-menu__setting--multiclass", ".utility-menu__setting--dark"].map(selector => document.querySelector(selector).getBoundingClientRect());
         const row = document.querySelector(".utility-menu__settings-row").getBoundingClientRect();
-        return Math.abs(dice.top - scroll.top) < 1 && Math.abs(dice.left - row.left) < 1 && Math.abs(dark.left - row.left) < 1 && dark.top > dice.top;
+        return Math.abs(dice.top - scroll.top) < 1 && Math.abs(dice.left - row.left) < 1 && Math.abs(theme.top - multiclass.top) < 1 && Math.abs(theme.left - row.left) < 1
+          && Math.abs(dark.left - row.left) < 1 && dark.top > theme.top && document.getElementById("multiclass-toggle").disabled;
       }), true, `share-mode settings keep two columns at ${width}`);
       assert.equal(await page.locator("#first-table-tour-btn").isDisabled(), false, "the tabletop tour stays available");
       // 隱藏的按鈕不佔格：每區照 DOM 順序兩兩一列，只有最後一格可能空著；畫面順序就是鍵盤焦點順序。
@@ -15978,6 +16212,8 @@ async function main() {
       await verifyUserGrantedSpellEditor(browser, url);
       await verifyUserClassOptionCardLayout(browser, url);
       await verifyCharacterFeatures(browser, url);
+      await verifyClassRitualAnimation(browser, url);
+      await verifyClassViewRow(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);
       await verifyDruidTerrainTable(browser, url);
