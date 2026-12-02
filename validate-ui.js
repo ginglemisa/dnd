@@ -3935,6 +3935,8 @@ async function verifyCharacterFeatures(browser, url) {
     const backgroundView = previousBackground === "seeker" ? "#backgroundFeatures" : "#backgroundViewFeatures";
     assert.equal(await modal.locator(`${backgroundView} strong`, { hasText: "背景：" }).isHidden(), true, "title replaces the background name row");
     assert.match(await modal.locator(backgroundView).textContent(), /屬性：體質、感知、魅力[\s\S]*技能熟練：醫藥、宗教/, "background detail lists use 、");
+    // 文字版和角色那一份同一套排法：不保留原始碼的換行與縮排（線上版曾經每行之間空一大段）。
+    assert.equal(await modal.locator(backgroundView).evaluate(node => getComputedStyle(node).whiteSpace), "normal", "the viewed background keeps the normal line layout");
     if (previousBackground !== "seeker") {
       assert.equal(await modal.locator("#background-features-section > .class-view-row").textContent(), previousBackground ? "更換背景：孤芳" : "選擇背景：孤芳");
     }

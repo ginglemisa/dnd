@@ -2672,7 +2672,8 @@ details > summary::-webkit-details-marker,
   margin-bottom: 12px;
 }
 
-#backgroundFeatures {
+/* 查看別的背景時的文字版（#backgroundViewFeatures）同一套：內容是排版過的 HTML，不保留原始碼的換行與縮排。 */
+:is(#backgroundFeatures, #backgroundViewFeatures) {
   white-space: normal;
 }
 
