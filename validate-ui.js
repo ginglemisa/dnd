@@ -8799,7 +8799,7 @@ async function verifyMulticlassC7Data(browser, url) {
       };
     }, base);
     assert.deepEqual(pdf, {
-      third: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "12／8", "+4"],
+      third: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "", "+4"],
       official: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "5d12+5d8"],
       blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
       single: ["野蠻人", "5", "12", false],

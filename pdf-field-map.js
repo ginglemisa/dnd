@@ -1409,7 +1409,7 @@ function isWeaponRowEmpty(payload, slot) {
       ? getSubclassLabel(classKey)
       : '';
     // 兼職（C7）：兩個以上職業時職業欄「野蠻人 5／武僧 3」、子職欄是到子職等級的職業的子職（用「／」接）、等級欄是總等級、
-    // 生命骰欄是同種合併的骰子大小「12／8」（官方角色卡的總數在 convertPayloadToOfficialSheet）。
+    // 第三方範本（橫式）的生命骰欄空著（使用者 12-02：那一格只放得下一種骰子；官方角色卡的總數在 convertPayloadToOfficialSheet）。
     const classStates = getPdfClassStates(state);
     const multiclass = classStates.length > 1;
     if (multiclass) {
@@ -1417,7 +1417,7 @@ function isWeaponRowEmpty(payload, slot) {
       payload.Class1 = classStates.flatMap(({ entry }) => entry.level >= (getClassRules(entry.classId)?.subclassLevel ?? 3)
         ? [getPdfEntrySubclassLabel(entry)] : []).filter(Boolean).join('／');
       payload.Level1 = getPdfTotalLevelText(state);
-      payload.hp_dice_max1 = getPdfHitDiceGroups(state).map((group) => String(group.die)).join('／');
+      payload.hp_dice_max1 = '';
     }
     payload.Background2 = getOfficialSheetName(OFFICIAL_SHEET_BACKGROUND_NAMES, backgroundKey, options)
       || getBuiltInBackground(backgroundKey)?.rules.name
