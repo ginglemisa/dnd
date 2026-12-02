@@ -137,10 +137,10 @@
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261203-bard-ribbon">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261202-hud-fix">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261203-hp-undo">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261203-hp-undo">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
-  <link rel="stylesheet" href="css/late-overrides.css?v=20261203-toggle-states">
+  <link rel="stylesheet" href="css/late-overrides.css?v=20261203-hp-undo">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
@@ -428,11 +428,13 @@
         <label for="tabletop-life-amount">傷害或治療點數</label>
         <div class="tabletop-life-controls">
           <input id="tabletop-life-amount" type="number" min="1" step="1" inputmode="numeric" aria-describedby="tabletop-life-error" data-state-transient="true">
-          <button type="submit" name="life-operation" value="damage" class="tabletop-action-button tabletop-action-button--damage">受傷</button>
-          <button type="submit" name="life-operation" value="heal" class="tabletop-action-button tabletop-action-button--heal">治療</button>
+          <div class="tabletop-life-actions">
+            <button type="submit" name="life-operation" value="damage" class="tabletop-action-button tabletop-action-button--damage">受傷</button>
+            <button type="submit" name="life-operation" value="heal" class="tabletop-action-button tabletop-action-button--heal">治療</button>
+            <button type="button" id="tabletop-undo" class="tabletop-undo" data-state-transient="true" disabled>復原</button>
+          </div>
         </div>
         <p id="tabletop-life-error" class="tabletop-field-error" aria-live="polite"></p>
-        <button type="button" id="tabletop-undo" class="tabletop-compact-button tabletop-undo" data-state-transient="true" disabled>復原上一筆</button>
       </form>
 
       <form id="tabletop-temporary-hp-form" class="tabletop-temporary-hp-form" novalidate hidden>
