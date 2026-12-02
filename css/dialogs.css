@@ -2360,28 +2360,62 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   line-height: 1.6;
 }
 
-/* 「職業」頁籤：角色還沒有職業時查閱中的職業，標題下的「選這個職業」（class-features-ui.js）。 */
-.class-choose-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 0.75rem;
-  margin: 0 0 0.9rem;
+/* 兼職視窗（兼職 C3，multiclass-ui.js 的 openAddDialog）：開頭一句、屬性 13 的提醒、核心創角資訊與 1 級特性兩張表、施法職業的備註。 */
+.multiclass-add {
+  display: grid;
+  gap: 0.75rem;
 }
 
-.class-choose-row .app-dialog__button {
-  width: auto;
-  min-width: 10rem;
-  padding-inline: 1.2rem;
+.multiclass-add p {
+  margin: 0;
+  line-height: 1.6;
 }
 
-.class-choose-row__note {
-  color: var(--text-muted);
+.multiclass-add__warning {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.multiclass-add__heading {
+  margin: 0.25rem 0 0;
+  padding-left: 0.6rem;
+  border-left: 4px solid var(--accent);
+  color: var(--text);
+  font-size: var(--fs-md);
+  line-height: 1.35;
+}
+
+.multiclass-add__table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface-strong);
   font-size: var(--fs-sm);
 }
 
-@media (max-width: 480px) {
-  .class-choose-row .app-dialog__button {
-    width: 100%;
-  }
+.multiclass-add__table :is(th, td) {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.multiclass-add__table th {
+  background: var(--surface-muted);
+  color: var(--text);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.multiclass-add__table--level :is(th, td):not(:first-child) {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.multiclass-add__note {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
 }

@@ -786,7 +786,8 @@
 
   // 視窗內容（舞台＋開場句＋說明句）。開場句與說明句一開始就出現、沒有動畫（使用者 12-02）。
   // 回傳 { element, stage（沒有舞台時 null）, animated }。
-  function buildContent(classId, className) {
+  // fromName：有起始職業時是「更換職業」（定案 A12），說明句改寫成從哪個職業切換、原有選項會保留。
+  function buildContent(classId, className, fromName) {
     const content = el("div", "class-ritual");
     const animated = canAnimate(classId);
     const opening = OPENING_LINES[classId] ? el("p", "class-ritual__opening", OPENING_LINES[classId]) : null;
@@ -796,17 +797,20 @@
       content.appendChild(stage.element);
     }
     if (opening) content.appendChild(opening);
-    content.appendChild(el("p", "class-ritual__note", `角色職業會設為${className}，職業能力可以在「特性」頁籤查看與選擇。`));
+    content.appendChild(el("p", "class-ritual__note", fromName
+      ? `職業將由${fromName}切換為${className}，可於「特性」頁籤查看及選擇職業能力。原有職業選項將保留，切回時自動還原。`
+      : `角色職業會設為${className}，職業能力可以在「特性」頁籤查看與選擇。`));
     return { element: content, stage, animated };
   }
   // ===== ENGINE END =====
 
-  // 網站用：AppDialog 的確認視窗（按鈕「取消」「成為〇〇」，使用者 12-02 定案）。回傳 Promise<boolean>（按「成為〇〇」為 true）。
-  function open({ classId, className, trigger } = {}) {
+  // 網站用：AppDialog 的確認視窗（標題「選擇職業」、按鈕「取消」「成為〇〇」，使用者 12-02 定案）。回傳 Promise<boolean>（按「成為〇〇」為 true）。
+  // 角色能力視窗標題下的「選擇職業：〇〇」（還沒有職業）與「更換職業：〇〇」（fromName 是目前的職業）都用這個視窗；兼職不用。
+  function open({ classId, className, fromName = "", trigger } = {}) {
     if (!classId || !className || !globalScope.AppDialog) return Promise.resolve(false);
-    const { element, stage, animated } = buildContent(classId, className);
+    const { element, stage, animated } = buildContent(classId, className, fromName);
     const result = globalScope.AppDialog.requestDecision({
-      title: `成為${className}？`,
+      title: "選擇職業",
       variant: "class-ritual",
       content: element,
       trigger,

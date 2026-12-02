@@ -115,13 +115,13 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261201-menu-tweak">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-multiclass-c2">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-multiclass-c2">
+  <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c3">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-multiclass-c3">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-multiclass-c3">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261202-class-ritual-speed">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261202-multiclass-c3">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
@@ -164,8 +164,8 @@
   <script src="share-readonly.js?v=20261201-multiclass-c2" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
-  <script src="multiclass-ui.js?v=20261201-multiclass-c2" defer></script>
-  <script src="class-ritual.js?v=20261202-class-ritual-speed" defer></script>
+  <script src="multiclass-ui.js?v=20261202-multiclass-c3" defer></script>
+  <script src="class-ritual.js?v=20261202-multiclass-c3" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261122-al-return" defer></script>
@@ -231,25 +231,23 @@
             <input id="scroll-buttons-toggle" type="checkbox" role="switch" data-state-transient="true">
             <span class="utility-menu__switch" aria-hidden="true"></span>
           </label>
+          <!-- 主題（C3 定案 B1、A16、C12）：開關開著是經典、關著是暖紙（預設），存在裝置（dnd.uiTheme.v1）。 -->
+          <label class="utility-menu__setting utility-menu__setting--theme">
+            <span>切換主題</span>
+            <input id="classic-theme-toggle" type="checkbox" role="switch" data-state-transient="true">
+            <span class="utility-menu__switch" aria-hidden="true"></span>
+          </label>
+          <!-- 開放兼職（C3 定案 A9、A10、B1、B2）：跟著角色（__multiclass.enabled），由 multiclass-ui.js 同步與寫入；本身不存。 -->
+          <label class="utility-menu__setting utility-menu__setting--multiclass">
+            <span>開放兼職</span>
+            <input id="multiclass-toggle" type="checkbox" role="switch" data-state-transient="true">
+            <span class="utility-menu__switch" aria-hidden="true"></span>
+          </label>
           <label class="utility-menu__setting utility-menu__setting--dark">
             <span>暗色模式</span>
             <input id="color-mode-toggle" type="checkbox" role="switch" data-state-transient="true">
             <span class="utility-menu__switch" aria-hidden="true"></span>
           </label>
-        </div>
-        <div class="utility-menu__theme-row">
-          <span id="utility-menu-theme-title" class="utility-menu__theme-title">主題</span>
-          <!-- 原生單選鈕：方向鍵切換。#theme-toggle 是「暖紙」那一個，checked 代表暖紙主題。 -->
-          <div class="utility-menu__segmented" role="radiogroup" aria-labelledby="utility-menu-theme-title">
-            <label class="utility-menu__segment">
-              <input id="theme-classic-option" type="radio" name="utility-menu-ui-theme" value="classic" data-state-transient="true">
-              <span>經典</span>
-            </label>
-            <label class="utility-menu__segment">
-              <input id="theme-toggle" type="radio" name="utility-menu-ui-theme" value="warm" data-state-transient="true">
-              <span>暖紙</span>
-            </label>
-          </div>
         </div>
       </fieldset>
 
@@ -678,6 +676,16 @@
     </div>
     <div class="basic-row basic-row--class-level">
     <div class="mini-stat-card basic-pair-card basic-pair-card--class-level">
+      <!-- 收合（兼職 C3，multiclass-ui.js）：右上角的小箭頭和「等級 ›」同一行；收合後只剩「職業 ／ 等級」與一行文字，狀態記在裝置。 -->
+      <button type="button" id="class-card-toggle" class="class-card-toggle" aria-expanded="true" aria-label="收合職業區塊"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div id="class-card-summary" class="class-card-summary" hidden>
+        <div class="class-card-summary__head">
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業">職業</button>
+          <span class="class-card-summary__slash" aria-hidden="true">／</span>
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="class" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業特性">等級</button>
+        </div>
+        <p id="class-card-summary-text" class="class-card-summary__text"></p>
+      </div>
       <div class="basic-pair-field basic-pair-field--class">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業"><span data-class-field-label>職業</span><span class="field-details-arrow" aria-hidden="true">›</span></button>
         <select id="class">
@@ -711,10 +719,10 @@
         </select>
       </div>
       <div class="class-feature-options">
-        <div id="subclass-control" class="class-feature-option is-hidden">
+        <div id="subclass-control" class="class-feature-option class-feature-option--subclass is-hidden">
           <select id="subclass" aria-label="子職"></select>
         </div>
-        <div id="druid-land-control" class="class-feature-option is-hidden">
+        <div id="druid-land-control" class="class-feature-option is-hidden" data-collapsed-label="大地結社地貌">
           <select id="druid-land" aria-label="大地結社地貌" data-rest-change="longRest">
             <option value="">--地貌--</option>
             <option value="arid">旱地</option>
@@ -728,7 +736,8 @@
       <div id="multiclass-entries" class="multiclass-entries" hidden></div>
       <div id="multiclass-footer" class="multiclass-footer" hidden>
         <div class="multiclass-footer__add">
-          <button type="button" id="multiclass-add-btn" class="multiclass-add">＋新增兼職</button>
+          <span class="mini-stat-label">兼職</span>
+          <button type="button" id="multiclass-add-btn" class="multiclass-add">新增職業</button>
           <p id="multiclass-add-note" class="multiclass-footer__note" hidden></p>
         </div>
         <div class="basic-pair-field multiclass-footer__total">
@@ -1005,12 +1014,16 @@
   </div>
 <div class="section character-feature-panel" id="class-creation-panel" role="tabpanel" aria-labelledby="character-features-tab-creation" data-feature-panel="creation" hidden inert>
   <h3 class="character-feature-title" data-feature-title="class" hidden></h3>
-  <div class="output" id="classCreationInfo">請先選擇職業</div>
+  <div class="output" id="classCreationInfo">點上方的職業圖示，可以查看各職業的說明。</div>
+  <!-- 兼職 C3：看的不是起始職業時（class-features-ui.js 的 renderClassView），「職業」「特性」兩頁改顯示只有文字的版本。 -->
+  <div class="output class-view-output" id="classViewCreation"></div>
   <div class="output class-srd-output" id="classCreationSrd" hidden></div>
 </div>
 <div class="section character-feature-panel" id="class-abilities-panel" role="tabpanel" aria-labelledby="character-features-tab-class" data-feature-panel="class">
   <h3 class="character-feature-title" data-feature-title="class" hidden></h3>
   <div class="output" id="classFeatures">請先選擇職業</div>
+  <div class="output class-feature-high-output" id="classFeaturesHigh" hidden></div>
+  <div class="output class-view-output" id="classViewFeatures"></div>
   <div class="output class-srd-output" id="classFeaturesSrd" hidden></div>
 </div>
 <div class="section is-hidden character-feature-panel" id="metamagic-options-section" role="tabpanel" aria-labelledby="character-features-tab-metamagic" data-feature-panel="metamagic" hidden inert>
@@ -1621,7 +1634,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261201-multiclass-library-copy"></script>
   <script src="spell-sources.js?v=20261201-multiclass-option-library"></script>
-  <script src="class-features-ui.js?v=20261202-class-confirm"></script>
+  <script src="class-features-ui.js?v=20261202-multiclass-c3"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -6800,15 +6813,12 @@ function setupUtilityMenu() {
   let isOpen = false;
   const themeKey = "dnd.theme.v1";
   const uiThemeKey = "dnd.uiTheme.v1";
-  // 主題是一組單選鈕：#theme-toggle 是「暖紙」，沒勾就是經典。
-  const themeToggle = document.getElementById("theme-toggle");
-  const classicThemeOption = document.getElementById("theme-classic-option");
+  // 主題是一個開關「切換主題」（C3 定案 A16）：#classic-theme-toggle 勾著是經典、沒勾是暖紙（預設）。
+  const classicThemeToggle = document.getElementById("classic-theme-toggle");
   const colorModeToggle = document.getElementById("color-mode-toggle");
 
   const updateThemeControls = () => {
-    const warm = document.documentElement.dataset.uiTheme === "warm";
-    if (themeToggle) themeToggle.checked = warm;
-    if (classicThemeOption) classicThemeOption.checked = !warm;
+    if (classicThemeToggle) classicThemeToggle.checked = document.documentElement.dataset.uiTheme !== "warm";
     if (colorModeToggle) colorModeToggle.checked = document.documentElement.dataset.theme === "dark";
   };
 
@@ -6827,13 +6837,13 @@ function setupUtilityMenu() {
 
   applyTheme(document.documentElement.dataset.theme, { persist: false });
   const applyUiTheme = () => {
-    const nextTheme = themeToggle?.checked ? "warm" : "classic";
+    const nextTheme = classicThemeToggle?.checked ? "classic" : "warm";
     document.documentElement.dataset.uiTheme = nextTheme;
     window.dndStorage.setItem(uiThemeKey, nextTheme);
     updateThemeControls();
+    window.AppDialog?.notify(`已切換主題：${nextTheme === "warm" ? "暖紙" : "經典"}`);
   };
-  themeToggle?.addEventListener("change", applyUiTheme);
-  classicThemeOption?.addEventListener("change", applyUiTheme);
+  classicThemeToggle?.addEventListener("change", applyUiTheme);
   colorModeToggle?.addEventListener("change", () => {
     applyTheme(colorModeToggle.checked ? "dark" : "light");
   });
@@ -7485,6 +7495,7 @@ const APP_STORAGE_KEYS = Object.freeze([
   CLASS_CORE_CREATION_INFO_STATE_KEY,
   FEATURE_CHOICE_DISCLOSURE_STATE_KEY,
   FEAT_DISCLOSURE_STATE_KEY,
+  "dnd.classCardCollapsed.v1",
   SPELL_OVERVIEW_DISCLOSURE_STATE_KEY,
   "dnd.tabletopSpellGroupDisclosure.v1",
   "dnd.tabletopHintGroupDisclosure.v1",
