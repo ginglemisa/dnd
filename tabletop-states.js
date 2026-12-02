@@ -5,7 +5,8 @@
     incapacitated: "陷入失能",
     unconscious: "陷入昏迷",
     heavyArmor: "穿上重甲",
-    armor: "穿上護甲"
+    armor: "穿上護甲",
+    shortRest: "完成短休"
   });
   let confirmationOpen = false;
 
@@ -67,15 +68,15 @@
     const { resource, startLabel, spellName, conditions, temporaryHp, token } = details;
     const content = element("div", "tabletop-state-confirm");
     if (resource) {
-      content.append(element("p", "", "消耗 " + resource.cost + (resource.points ? " 點" : " 次") + resource.label
+      content.append(element("p", "", resource.label + "將消耗 " + resource.cost + (resource.points ? " 點" : " 次")
         + "（" + resource.remaining + " → " + (resource.remaining - resource.cost) + "）。"));
     }
-    if (spellName) content.append(element("p", "", "你正在專注於「" + spellName + "」。" + startLabel + "會結束專注。"));
+    if (spellName) content.append(element("p", "", "會結束你對「" + spellName + "」的專注。"));
     for (const condition of conditions) {
       const source = condition.sources?.[0]?.replace(/（[^）]*）$/, "");
-      content.append(element("p", "", (source ? source + "：" : "") + "你身上的" + condition.label + "會解除。"));
+      content.append(element("p", "", (source ? source + "：" : "") + "會解除" + condition.label + "。"));
     }
-    if (temporaryHp) content.append(element("p", "", "獲得 " + temporaryHp + " 點臨時 HP，並保留較高的數值。"));
+    if (temporaryHp) content.append(element("p", "", "本次提供 " + temporaryHp + " 點臨時 HP，與目前的臨時 HP 取較高值。"));
     confirmationOpen = true;
     try {
       const confirmed = await globalScope.AppDialog.requestDecision({
@@ -93,9 +94,9 @@
   function activeTiming(definition) {
     const triggers = (definition.endsOn || []).map(key => endTriggers[key]).filter(Boolean);
     if (triggers.length > 1) triggers.splice(triggers.length - 2, 2, triggers.slice(-2).join("或"));
-    const timing = definition.duration ? definition.duration + "。" : "";
+    const timing = definition.duration ? definition.duration + "。請自行計時。" : "如有時限，請依能力說明自行計時。";
     const ending = triggers.length ? triggers.join("、") + "時，" + definition.label + "也會結束。" : "";
-    return "網站不會幫你計時。" + timing + ending;
+    return timing + ending;
   }
 
   function stateResource(definition) {
@@ -114,7 +115,7 @@
     }
     const card = element("section", "druid-card tabletop-state-card" + (active ? " is-shaped" : " tabletop-state-card--ready"));
     card.dataset.tabletopState = id;
-    card.setAttribute("aria-label", label + "：" + (active ? activeLabel : "沒有" + label));
+    card.setAttribute("aria-label", active ? activeLabel : label + "未啟用");
     const head = element("div", "druid-card__head");
     const heading = element("div", "druid-card__title");
     heading.append(element(active ? "span" : "h3", active ? "tabletop-eyebrow" : "", label));

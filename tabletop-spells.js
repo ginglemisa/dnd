@@ -997,7 +997,7 @@
       if (polymorph) {
         const targets = createElement("fieldset", "tabletop-cast-form__methods");
         targets.appendChild(createElement("legend", "", "變形對象"));
-        const options = [["self", "自己（在跑團模式顯示變形卡）"]];
+        const options = [["self", "自己"]];
         if (!fixedPolymorphForm) options.push(["other", "其他生物"]);
         const blocked = globalScope.TabletopPolymorph?.getBlocker?.();
         for (const [value, text] of options) {
@@ -1099,7 +1099,7 @@
           ? `以智力作為施法屬性；先通過智力（奧祕）檢定 DC ${scroll.checkDc}，失敗時卷軸瓦解，請取消施法並自行刪除卷軸。`
           : "以智力作為施法屬性；戲法與 1 環法術可以直接施放。")] : []),
         createSummaryRow("專注", concentration),
-        ...(polymorph && polymorphTarget === "self" ? [createSummaryRow("變形術", "選好野獸後才會消耗資源並開始專注。")] : []),
+        ...(polymorph && polymorphTarget === "self" ? [createSummaryRow("變形術", "選定野獸後才會完成施法。")] : []),
         ...(entry.itemSpell?.action.note ? [createSummaryRow("備註", entry.itemSpell.action.note)] : []),
         ...(persistentEffect ? [createSummaryRow("持續效果", effectSelf
           ? persistentEffect.summary
@@ -1134,7 +1134,7 @@
         }
         const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
         if (blocker?.blocked) {
-          errorMessage = blocker.reason + "未消耗資源。";
+          errorMessage = blocker.reason + "施法資源維持原狀。";
           render();
           return false;
         }
@@ -1191,7 +1191,7 @@
           castOptions = globalScope.TabletopMode?.getSpellCastOptions?.(entry);
           methodId = castOptions?.defaultMethod || "";
           slotLevel = castOptions?.defaultSlotLevel || entry.spell.level;
-          errorMessage = "施法資源已變更，未消耗其他格。請重新確認目前選項後再按施法。";
+          errorMessage = "可用的施法資源已變更。請確認選項後再施法。";
           render();
           return false;
         }
@@ -1210,10 +1210,7 @@
       getStableSpellTrigger(entry, trigger), configuration.fixedPolymorphForm
     );
     if (!polymorphForm) {
-      const message = !item && !scroll
-        ? "你沒有選野獸，所以這次施法已經取消，法術位沒有用掉，也沒有開始專注。"
-        : "你沒有選野獸，所以這次施法已經取消，沒有消耗資源，也沒有開始專注。";
-      globalScope.AppDialog?.notify(message);
+      globalScope.AppDialog?.notify("已取消施放變形術。施法資源與目前的專注維持原狀。");
       return false;
     }
 
@@ -1237,7 +1234,7 @@
     });
     const result = mode.commitSpellCastResource(entry, configuration.selection);
     if (!result.ok) {
-      globalScope.AppDialog?.notify("施法資源已變更，未消耗其他格。請重新施法。", { tone: "warning" });
+      globalScope.AppDialog?.notify("可用的施法資源已變更。請重新施法。", { tone: "warning" });
       return false;
     }
     return Object.freeze({ ...result, polymorphForm });

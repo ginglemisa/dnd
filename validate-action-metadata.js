@@ -7336,9 +7336,9 @@ async function verifyRageStateLifecycle(browser, url) {
     await setup(6, { activeConditions: ["frightened"], concentrationSpellId: "bless" });
     assert.match(await card.innerText(), /剩 4／4/);
     let dialog = await begin();
-    assert.match(await dialog.innerText(), /消耗 1 次狂暴（4 → 3）/);
-    assert.match(await dialog.innerText(), /會結束專注/);
-    assert.match(await dialog.innerText(), /你身上的恐慌會解除/);
+    assert.match(await dialog.innerText(), /狂暴將消耗 1 次（4 → 3）/);
+    assert.match(await dialog.innerText(), /會結束你對「祝福術[^」]*」的專注/);
+    assert.match(await dialog.innerText(), /無我狂暴：會解除恐慌/);
     await dialog.getByRole("button", { name: "取消", exact: true }).click();
     assert.deepEqual(await page.evaluate(() => [
       TabletopMode.getBuiltInResourceSpent("barbarian-rage"), TabletopMode.getConcentrationSpellId()

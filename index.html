@@ -162,17 +162,17 @@
   <script src="action-panel.js?v=20261203-toggle-states" defer></script>
   <script src="character-rules.js?v=20261203-toggle-states" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261203-toggle-states" defer></script>
+  <script src="user-content.js?v=20261203-toggle-copy" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-mode.js?v=20261203-toggle-copy" defer></script>
   <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
-  <script src="creature-dialog.js?v=20261203-toggle-states" defer></script>
-  <script src="tabletop-states.js?v=20261203-toggle-states" defer></script>
-  <script src="tabletop-druid.js?v=20261203-toggle-states" defer></script>
+  <script src="creature-dialog.js?v=20261203-toggle-copy" defer></script>
+  <script src="tabletop-states.js?v=20261203-toggle-copy" defer></script>
+  <script src="tabletop-druid.js?v=20261203-toggle-copy" defer></script>
   <script src="tabletop-resources.js?v=20261203-toggle-states" defer></script>
   <script src="tabletop-actions.js?v=20261203-toggle-states" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261203-toggle-states" defer></script>
-  <script src="tabletop-spells.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261203-toggle-copy" defer></script>
+  <script src="tabletop-spells.js?v=20261203-toggle-copy" defer></script>
   <script src="legal-modal.js?v=20261202-animated-text" defer></script>
   <script src="onboarding-tour.js?v=20261202-overview-reveal" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
@@ -387,7 +387,7 @@
 
     <section id="tabletop-panel-overview" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-overview" data-tabletop-panel="overview">
       <section id="tabletop-druid-overview" class="druid-card" aria-label="荒野形態" hidden></section>
-      <section id="tabletop-state-overview" aria-label="開關狀態" hidden></section>
+      <section id="tabletop-state-overview" aria-label="可啟用的跑團狀態" hidden></section>
 
     <div id="tabletop-ability-modifiers" class="tabletop-ability-modifiers" aria-label="六大屬性加值"></div>
 
@@ -3953,7 +3953,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 </script>
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261130-m4-gear" defer></script>
-<script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
+<script src="equipment-shop.js?v=20261203-shop-search-copy" defer></script>
 <script src="inventory.js?v=20261201-library-copy" defer></script>
 <script src="inventory-ui.js?v=20261201-multiclass-library-copy" defer></script>
 <script src="magic-item-shop.js?v=20261203-name-en" defer></script>
@@ -4809,7 +4809,7 @@ function getMagicEquipmentEnglishSuffix(name) {
   if (!name || catalog?.isUserItemName?.(name)) return "";
   const magic = catalog?.resolveEquipmentName?.(name);
   const nameEn = magic ? catalog.get(magic.id)?.nameEn : "";
-  return nameEn ? ` ${nameEn}` : "";
+  return nameEn ? `（${nameEn}）` : "";
 }
 
 function getHeldMagicItem(name) {

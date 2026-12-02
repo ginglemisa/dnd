@@ -352,7 +352,7 @@
   async function openShape(trigger) {
     if (!api() || context().level < 2) return false;
     if (api().isStateActive("spell-polymorph")) {
-      globalScope.AppDialog.notify("變形術中不能使用荒野形態。請先解除變形。", { tone: "warning" });
+      globalScope.AppDialog.notify("請先解除變形，再使用荒野形態。", { tone: "warning" });
       return false;
     }
     for (;;) {
@@ -442,7 +442,7 @@
     const effects = el("p", `變形後：臨時 HP ${tempHpGain}・最長 ${c.rules.hours} 小時・${canCast ? "可施法（材料標價或會消耗的除外）" : "不能施法（專注照常維持）"}`, "druid-shape__effects");
     content.append(manage, list, effects);
     const temporaryHp = api().collectState().temporaryHp;
-    const keep = temporaryHp > 0 ? checkField(content, `保留目前的 ${temporaryHp} 點臨時 HP（不勾選則換成 ${tempHpGain} 點，不相加）`, temporaryHp >= tempHpGain) : null;
+    const keep = temporaryHp > 0 ? checkField(content, `保留目前的 ${temporaryHp} 點臨時 HP（取消勾選會改為 ${tempHpGain} 點）`, temporaryHp >= tempHpGain) : null;
 
     const advanced = el("details", "", "druid-advanced");
     const summary = el("summary");

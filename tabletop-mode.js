@@ -1291,25 +1291,25 @@
   function getStateStartDetails(id, options = {}) {
     const definition = getStateDefinitions().find(item => item.id === id);
     const fail = message => ({ ok: false, message, definition });
-    if (!definition || definition.derived) return fail("目前沒有這項可以啟動的能力。");
+    if (!definition || definition.derived) return fail("這項能力目前無法啟動。");
     if (combatState.activeStates.some(entry => entry.id === id)) return fail(definition.activeLabel + "。");
-    if (combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return fail("已達同時啟用的狀態上限。");
+    if (combatState.activeStates.length >= ACTIVE_STATE_LIMIT) return fail("同時生效的狀態已達上限。請先結束一個狀態。");
     const startLabel = definition.startLabel || "啟動" + definition.label;
     if (!(id === POLYMORPH_STATE_ID && options.by === "other") && isCharacterIncapacitated())
       return fail("失能時不能" + startLabel + "。");
     if (definition.start?.requires?.includes("notHeavyArmor") && isWearingHeavyArmor())
-      return fail("穿著重甲時不能" + startLabel + "，脫下重甲後就可以使用。");
+      return fail("穿著重甲時不能" + startLabel + "。請先卸下重甲。");
 
     const resourceOption = definition.start?.resource
       ? { resourceKey: definition.start.resource, resourceCost: definition.start.cost, label: definition.start.resourceLabel || definition.label }
       : null;
     const resource = resourceOption && globalScope.TabletopActions?.getActionResourceState(resourceOption);
-    if (resourceOption && !resource) return { ...fail("目前沒有" + resourceOption.label + "可以使用。"), resourceOption };
+    if (resourceOption && !resource) return { ...fail("目前沒有可用的" + resourceOption.label + "。"), resourceOption };
     if (resource && resource.remaining < resource.cost) {
       const unit = resource.points ? "點" : "次";
       const recovery = [];
       if (resource.recovery?.shortRest === "all") recovery.push("短休後全部恢復");
-      else if (resource.recovery?.shortRest > 0) recovery.push("短休可以恢復 " + resource.recovery.shortRest + " " + unit);
+      else if (resource.recovery?.shortRest > 0) recovery.push("短休後恢復 " + resource.recovery.shortRest + " " + unit);
       if (resource.recovery?.longRest === "all") recovery.push("長休後全部恢復");
       return { ...fail(resource.label + (resource.remaining ? "不足。" : (resource.points ? "用完了。" : "次數用完了。"))
         + (recovery.length ? recovery.join("，") + "。" : "")), resource, resourceOption };
@@ -1346,10 +1346,10 @@
     const details = getStateStartDetails(id, options);
     if (!details.ok) return { ok: false, message: details.message };
     if (options.token !== undefined && options.token !== details.token)
-      return { ok: false, message: "角色狀態已變更，請重新確認。" };
+      return { ok: false, message: "角色狀態已變更，請重新開啟確認視窗。" };
     const { resourceOption, startLabel, spellName, conditions, temporaryHp, data } = details;
     const remaining = resourceOption && globalScope.TabletopActions?.consumeActionResource(resourceOption, { deferUpdate: true });
-    if (resourceOption && !remaining) return { ok: false, message: "資源已變更，請重新確認。" };
+    if (resourceOption && !remaining) return { ok: false, message: "剩餘資源已變更，請重新開啟確認視窗。" };
     if (spellName) setConcentrationSpellId("", "", { silent: true });
     if (data?.record.by === "self") setConcentrationSpellId("polymorph", "", { silent: true });
     combatState.activeStates.push(data?.record || { id });
@@ -1360,7 +1360,7 @@
     if (temporaryHp > combatState.temporaryHp) combatState.temporaryHp = temporaryHp;
     undoSnapshot = null;
     if (remaining?.changedControl) dispatchCanonicalCastUpdate(remaining.changedControl);
-    const message = "已" + startLabel + (remaining ? "，" + remaining.label + "剩餘 " + remaining.remaining + "/" + remaining.maximum : "") + "。"
+    const message = "已" + startLabel + (remaining ? "，" + remaining.label + "剩餘 " + remaining.remaining + "／" + remaining.maximum : "") + "。"
       + (spellName ? spellName + "的專注結束。" : "")
       + (conditions.length ? conditions.map(item => item.label).join("、") + "已解除。" : "");
     markStateChanged(message);
@@ -2527,7 +2527,7 @@
     const { level, rules, remaining, slots, pactSlots, incapacitated } = context;
     const fail = message => ({ ok: false, message });
     if (level < 2) return fail("目前角色沒有荒野形態能力。");
-    if (operation === "shape" && isStateActive("spell-polymorph")) return fail("變形術中不能使用荒野形態。請先解除變形。");
+    if (operation === "shape" && isStateActive("spell-polymorph")) return fail("請先解除變形，再使用荒野形態。");
     if (token && token !== context.token) return fail("角色或資源已變更，請重新開啟操作；未消耗資源。");
     const next = normalizeDruidState(context.druid);
     const usage = { ...combatState.builtInResourceUsage };
@@ -5099,7 +5099,7 @@
 
   function setTemporaryHp(amount) {
     if (!Number.isSafeInteger(amount) || amount < 0) {
-      return { ok: false, message: "請輸入 0 或正整數。" };
+      return { ok: false, message: "請輸入 0 或大於 0 的整數。" };
     }
 
     undoSnapshot = createLifeSnapshot();

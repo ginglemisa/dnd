@@ -743,6 +743,7 @@
     setShopMode(shopMode ? null : globalScope.MagicItemShop.mode);
     const magic = Boolean(shopMode);
     view.search.value = keywordText;
+    view.search.placeholder = magic ? "搜尋中文或英文名稱" : "搜尋物品名稱";
     view.title.textContent = shopMode?.title || "商店";
     view.magicToggle.setAttribute("aria-pressed", String(magic));
     view.cartButton.disabled = magic;
