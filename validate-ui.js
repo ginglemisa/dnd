@@ -3402,7 +3402,9 @@ async function verifyClassViewRow(browser, url) {
     await pick("paladin");
     assert.equal(await page.inputValue("#class"), "", "viewing a class does not choose it");
     assert.equal(await rowText("creation"), "子職：奉獻之誓選擇職業：聖騎士");
-    assert.equal(await action("creation", "choose").getAttribute("aria-label"), "選擇聖騎士作為角色的職業");
+    // 讀屏直接念畫面上的字，說明句放滑鼠提示（UI 文案審查 S3）。
+    assert.deepEqual([await action("creation", "choose").getAttribute("aria-label"), await action("creation", "choose").getAttribute("title")],
+      [null, "選擇聖騎士作為角色的職業"]);
     await tab("class");
     assert.equal(await rowText("class"), "子職：奉獻之誓選擇職業：聖騎士");
     assert.deepEqual(await page.evaluate(() => {

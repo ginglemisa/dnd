@@ -1710,13 +1710,14 @@ function buildClassViewSubclass(ctx) {
   return wrap;
 }
 
+// 讀屏與語音操作直接念畫面上的字（「選擇職業：聖騎士」），不另設 aria-label；較長的說明放滑鼠提示（title）。
 function createClassViewButton(text, { accent = false, label = "" } = {}) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = `class-view-row__button${accent ? " class-view-row__button--accent" : ""}`;
   button.textContent = text;
   button.dataset.pageSwipe = "off";
-  if (label) button.setAttribute("aria-label", label);
+  if (label) button.title = label;
   return button;
 }
 
@@ -2226,6 +2227,15 @@ const ORIGIN_VIEW_FIELDS = Object.freeze({
 });
 const originViewIds = { background: "", race: "" };
 
+// 提示與確認視窗只寫名稱，不帶來源標籤（「耕者(擴充)」寫「耕者」；自創作品在一般頁面本來就不帶「自創」）。
+function getOriginPlainName(field, option) {
+  const text = option?.text || "";
+  const source = field === "background" ? window.getBackgroundSource?.(option?.value) : window.getRaceRules?.(option?.value)?.source;
+  const label = source ? window.getContentSourceLabel?.(source) || "" : "";
+  const suffix = label ? `(${label})` : "";
+  return suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+}
+
 function getOriginOption(field, value) {
   return value ? Array.from(document.getElementById(field)?.options || []).find(option => option.value === value) || null : null;
 }
@@ -2266,8 +2276,8 @@ async function chooseOriginFromView(field, value, trigger) {
   const select = document.getElementById(field);
   const option = getOriginOption(field, value);
   if (!config || !select || select.disabled || !option || option.disabled || window.SHARE_MODE === true) return;
-  const name = option.text;
-  const fromName = select.value ? select.selectedOptions[0]?.text || "" : "";
+  const name = getOriginPlainName(field, option);
+  const fromName = select.value ? getOriginPlainName(field, select.selectedOptions[0]) : "";
   if (fromName) {
     const message = field === "background"
       ? [
@@ -2318,9 +2328,10 @@ function renderOriginViewRow(field, panel, current, viewed) {
     title.after(row);
   }
   const name = option.text;
+  const plainName = getOriginPlainName(field, option);
   const button = createClassViewButton(current ? `更換${config.label}：${name}` : `選擇${config.label}：${name}`, {
     accent: true,
-    label: current ? `把角色的${config.label}換成${name}` : `選擇${name}作為角色的${config.label}`
+    label: current ? `把角色的${config.label}換成${plainName}` : `選擇${plainName}作為角色的${config.label}`
   });
   button.dataset.originViewAction = current ? "change" : "choose";
   button.addEventListener("click", () => { void chooseOriginFromView(field, viewed, button); });
