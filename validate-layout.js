@@ -53,8 +53,6 @@ const SINGLE_LINE = [
 
 // 已回報、還沒修的真問題：照樣列出、不判定失敗。{ screen（畫面名稱的一段）, widths?, kind, selector（選擇器的一段）, reported }。修好後拿掉。
 const KNOWN_ISSUES = [
-  // 8 個職業時準備法術視窗的職業頁籤進到左右滑模式，每個頁籤寬到 350px 以上，把視窗內容撐寬（375 寬多 80～105px，390 寬也多 6px）。
-  { screen: "準備法術視窗", widths: [375], kind: "scroll", selector: "app-dialog__body", reported: "2026-12-02" },
   // 角色能力「職業」頁的角色表格（#classCharacterTable 是 pre-wrap）：核心創角資訊與職業特性表之間的原始碼換行畫成空行（72px＋48px）。
   { screen: "角色能力：職業", kind: "whitespace", selector: "class-core-creation-info", reported: "2026-12-02" },
   { screen: "角色能力：職業", kind: "whitespace", selector: "class-feature-table-wrap", reported: "2026-12-02" },
