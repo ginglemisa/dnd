@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: fighter
 name: 戰士
-shortName: { medium: 戰士, narrow: 戰 }
+shortName: { medium: 戰士, narrow: 戰, pdf: 戰 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: champion
