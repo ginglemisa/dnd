@@ -4777,9 +4777,9 @@ async function verifyCharacterFeatureLevelNav(browser, url) {
     assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "subclass"], "SRD 版 follows the chosen level");
     await modal.locator('#class-abilities-panel .class-version-switch [data-spell-version="site"]').click();
     assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "subclass"]);
-    // 沒選職業：五格都停用。
+    // 視窗開著時改回待選（C3）：正在看的職業留在剛才的戰士，變成角色沒有的職業，「特性」頁列出 1～20 級的文字版，五格都能按。
     await set("class", "");
-    assert.deepEqual((await navState()).enabled, [], "no class means nothing to jump to");
+    assert.deepEqual((await navState()).enabled, ["1-4", "5-10", "11-16", "17-20", "subclass"], "clearing the class keeps viewing it as a class the character does not have");
     await set("class", "fighter");
     await set("level", "8");
     // 換職業與關閉視窗都會關掉篩選。
