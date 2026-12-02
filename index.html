@@ -129,9 +129,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-table">
+  <link rel="stylesheet" href="css/base.css?v=20261202-origin-view">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-overview-collapse">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-character-table">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-origin-view">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-mobile-layout2">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -1093,10 +1093,13 @@
   <div class="section character-feature-panel" id="background-features-section" role="tabpanel" aria-labelledby="character-features-tab-background" data-feature-panel="background" hidden inert>
     <h3 class="character-feature-title" data-feature-title="background" hidden></h3>
     <div class="output" id="backgroundFeatures">請先選擇背景</div>
+    <!-- 看的不是角色目前的背景時（兼職 C3 延伸，class-features-ui.js 的 renderOriginView）：只有文字的版本。 -->
+    <div class="output origin-view-output" id="backgroundViewFeatures"></div>
   </div>
   <div class="section character-feature-panel" id="race-features-section" role="tabpanel" aria-labelledby="character-features-tab-race" data-feature-panel="race" hidden inert>
     <h3 class="character-feature-title" data-feature-title="race" hidden></h3>
     <div class="output" id="raceFeatures">請先選擇種族</div>
+    <div class="output origin-view-output" id="raceViewFeatures"></div>
   </div>
 </div>
 </div>
@@ -1682,7 +1685,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261202-multiclass-c5-mobile"></script>
   <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
-  <script src="class-features-ui.js?v=20261202-character-table"></script>
+  <script src="class-features-ui.js?v=20261202-origin-view"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3215,17 +3218,22 @@ function updateRaceFeature() {
   window.UserContent?.decorateRaceFeatures?.(output);
   // 掛在這個種族上的選項庫（21.37）：接在特質後面。
   window.UserContent?.appendAttachedLibraries?.(output, "race", value);
+  // 角色能力視窗「種族」頁正在看別的種族時，標題下的「選擇／更換」跟著重算（class-features-ui.js）。
+  window.renderOriginView?.("race");
 }
 
 function updateBackgroundFeature() {
-  const value = document.getElementById("background").value;
+  renderBackgroundFeatureInto(document.getElementById("backgroundFeatures"), document.getElementById("background").value);
+  syncDerivedFeatRows();
+  // 角色能力視窗「背景」頁正在看別的背景時，標題下的「選擇／更換」跟著重算（class-features-ui.js）。
+  window.renderOriginView?.("background");
+}
 
-  const el = document.getElementById("backgroundFeatures");
-
+// 把某個背景的說明畫進 el（角色卡的背景頁；角色能力視窗看別的背景時也用這支畫一份，再改成只有文字的版本）。
+function renderBackgroundFeatureInto(el, value) {
   // 自創背景（與找不到的）：玩家寫的文字由 user-content.js 用 DOM 組（不走下面的 innerHTML）。
   if (window.UserContent?.isUserBackgroundId?.(value)) {
     window.UserContent.renderBackgroundFeature(el, value);
-    syncDerivedFeatRows();
     return;
   }
 
@@ -3233,7 +3241,6 @@ function updateBackgroundFeature() {
   const text = getBackgroundText(value);
   if (!bg || !text) {
     el.innerText = "請先選擇背景";
-    syncDerivedFeatRows();
     return;
   }
   const source = getBackgroundSource(value);
@@ -3259,8 +3266,6 @@ function updateBackgroundFeature() {
    </div>
 
    ${getContentSourceNotice(source) ? `<div class="feat-expansion-notice">${getContentSourceNotice(source)}</div>` : ""}`;
-
-  syncDerivedFeatRows();
 }
 
 

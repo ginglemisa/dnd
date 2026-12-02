@@ -3028,7 +3028,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     assert.equal(await page.locator("#backgroundFeatures img").count(), 0, "player text stays text");
     assert.deepEqual(await page.evaluate(() => [window.customBackgroundInjected, window.customEquipmentInjected]), [undefined, undefined]);
     assert.deepEqual(await page.evaluate(id => Array.from(document.querySelectorAll('[data-feature-picker="background"] .character-features-picker__user-row [data-picker-value]'),
-      button => [button.dataset.pickerValue, button.getAttribute("aria-label"), button.title, button.getAttribute("aria-pressed")]), saved.id), [[saved.id, "自訂冒險", "自訂冒險", "true"]],
+      button => [button.dataset.pickerValue, button.getAttribute("aria-label"), button.title, button.getAttribute("aria-pressed")]), saved.id), [[saved.id, "自訂冒險（角色的背景）", "自訂冒險", "true"]],
     "the quick picker's second row");
     await page.locator('#backgroundFeatures [data-starting-equipment="B"]').click();
     const take = page.locator(".app-dialog").filter({ hasText: "取得 50 金幣，在錢財區記一筆收入。" });
@@ -3922,26 +3922,32 @@ async function verifyCharacterFeatures(browser, url) {
     // 內建 8 個一列（沒有「自訂」，自創背景在內容庫，21.35）；每格放全名與第一個字兩種，寬度夠時只顯示全名，無障礙名稱一律全名。
     const builtInBackgrounds = ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人"];
     assert.deepEqual(await pickerOptions("background").allInnerTexts(), builtInBackgrounds, "desktop shows the full names");
-    assert.deepEqual(await pickerOptions("background").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label"))),
+    // 無障礙名稱是選單的全名；角色目前的背景另接「（角色的背景）」（兼職 C3 延伸）。
+    assert.deepEqual(await pickerOptions("background").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label").replace(/（角色的背景）$/u, ""))),
       ["侍僧", "罪犯", "賢者", "士兵", "耕者(擴充)", "孤芳(擴充)", "拾荒客(擴充)", "說書人(擴充)"], "accessible names are the full menu text");
     const previousBackground = await page.locator("#background").inputValue();
+    // 快選只換正在看的背景，不改角色（兼職 C3 延伸，使用者 12-02）；看的不是角色目前的背景時是只有文字的版本。
     await picker.locator('[data-feature-picker="background"] [data-picker-value="seeker"]').click();
+    assert.equal(await page.locator("#background").inputValue(), previousBackground, "the background picker only changes what is viewed");
     assert.equal(await modal.locator('[data-feature-title="background"]').textContent(), "孤芳(擴充)Seeker", "background panel title follows the picked background and keeps the 擴充 tag (21.35)");
-    assert.equal(await modal.locator("#backgroundFeatures strong", { hasText: "背景：" }).isHidden(), true, "title replaces the background name row");
-    assert.match(await modal.locator("#backgroundFeatures").textContent(), /屬性：體質、感知、魅力[\s\S]*技能熟練：醫藥、宗教/, "background detail lists use 、");
+    const backgroundView = previousBackground === "seeker" ? "#backgroundFeatures" : "#backgroundViewFeatures";
+    assert.equal(await modal.locator(`${backgroundView} strong`, { hasText: "背景：" }).isHidden(), true, "title replaces the background name row");
+    assert.match(await modal.locator(backgroundView).textContent(), /屬性：體質、感知、魅力[\s\S]*技能熟練：醫藥、宗教/, "background detail lists use 、");
+    if (previousBackground !== "seeker") {
+      assert.equal(await modal.locator("#background-features-section > .class-view-row").textContent(), previousBackground ? "更換背景：孤芳(擴充)" : "選擇背景：孤芳(擴充)");
+    }
     if (previousBackground) await picker.locator(`[data-feature-picker="background"] [data-picker-value="${previousBackground}"]`).click();
-    else await page.locator("#background").selectOption("");
     assert.equal(await pickerOptions("class").first().isVisible(), false);
     await modal.getByRole("tab", { name: "種族", exact: true }).click();
     assert.deepEqual(await pickerOptions("race").allTextContents(), ["龍", "矮", "精", "儒", "巨", "半", "人", "獸", "魔"]);
     const previousRace = await page.locator("#race").inputValue();
     const nextRace = previousRace === "elf" ? "dwarf" : "elf";
     await pickerOptions("race").and(picker.locator(`[data-picker-value="${nextRace}"]`)).click();
-    assert.equal(await page.locator("#race").inputValue(), nextRace, "picker changes the race selector");
+    assert.equal(await page.locator("#race").inputValue(), previousRace, "the race picker only changes what is viewed");
+    assert.equal(await modal.locator("#raceViewFeatures").isVisible(), true, "another race is shown as text only");
     assert.equal((await modal.locator('[data-feature-title="race"]').textContent()).startsWith(nextRace === "elf" ? "精靈" : "矮人"), true, "race panel title follows the picked race");
     assert.equal(await picker.locator('[data-feature-picker="race"] [aria-pressed="true"]').getAttribute("data-picker-value"), nextRace);
     if (previousRace) await picker.locator(`[data-feature-picker="race"] [data-picker-value="${previousRace}"]`).click();
-    else await page.locator("#race").selectOption("");
     await modal.locator(".app-dialog__close").click();
     assert.deepEqual(await page.evaluate(() => collectStateObject()), state, "picking and restoring keeps character data");
     await page.locator("#level").selectOption("2");
@@ -7229,14 +7235,21 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
       assert.deepEqual(await ranks(), { 歷史: "●" }, `${gate} does not tick`);
     }
 
-    // The character features dialog's picker is a player change too.
+    // 角色能力視窗「背景」頁標題下的「選擇背景」「更換背景」也是玩家的選擇（快選只換正在看的，兼職 C3 延伸）。
     await load();
     await page.evaluate(() => openCharacterFeatures("background"));
     await page.locator('#character-features-picker [data-feature-picker="background"] [data-picker-value="soldier"]').click();
-    assert.deepEqual(await ranks(), { 運動: "●", 威嚇: "●" }, "the picker ticks");
+    assert.deepEqual(await ranks(), {}, "viewing a background ticks nothing");
+    await page.locator('#background-features-section [data-origin-view-action="choose"]').click();
+    assert.deepEqual(await ranks(), { 運動: "●", 威嚇: "●" }, "選擇背景 ticks");
     assert.equal(await number("運動"), "+5");
     await page.locator('#character-features-picker [data-feature-picker="background"] [data-picker-value="criminal"]').click();
-    assert.deepEqual(await ranks(), { 巧手: "●", 隱匿: "●" }, "and takes back");
+    await page.locator('#background-features-section [data-origin-view-action="change"]').click();
+    const changeBackground = page.locator(".app-dialog", { has: page.locator("h2", { hasText: "把背景換成罪犯？" }) });
+    await changeBackground.waitFor();
+    await changeBackground.getByRole("button", { name: "更換背景", exact: true }).click();
+    await changeBackground.waitFor({ state: "detached" });
+    assert.deepEqual(await ranks(), { 巧手: "●", 隱匿: "●" }, "and 更換背景 takes back");
     await page.keyboard.press("Escape");
 
     // No new saved fields: only prof-* values change, and the lists stay in page memory.
@@ -9260,7 +9273,7 @@ async function verifyCharacterDataSafety(browser, url) {
           });
           document.querySelector("#character-features-modal .app-dialog__close").click();
           return picks;
-        }), [[false, "wizard"], [true, "soldier"], [true, "human"]], "share locks the background and race pickers; class icons only change the viewed class (C3)");
+        }), [[false, "wizard"], [false, "soldier"], [false, "human"]], "class, background and race pickers only change what is viewed, so the share page can use them (C3)");
         const collected = await shared.evaluate(() => collectStateObject());
         assert.deepEqual([collected.class, collected.level, collected.race, collected.background], ["wizard", "1", "human", "soldier"], "disabled selects stay in state collection");
         assert.match(await shared.locator("#share-mode-tip").innerText(), /分享模式：這是別人分享給你的角色/);
@@ -15949,7 +15962,7 @@ async function verifyUserRace(browser, url) {
       document.querySelector('[data-feature-title="race"] .character-feature-title__en') === null,
       Array.from(document.querySelectorAll('[data-feature-picker="race"] .character-features-picker__user-row [data-picker-value]'), button => [button.dataset.pickerValue, button.getAttribute("aria-label")])
     ], USER_RACE.id), [["生物類型：人型生物", "體型：中型或小型（自選）", "速度：35 呎"], ["黑暗視覺", "銳眼", "鴉羽之擊（3 級）", "滑翔（5 級）"], "cold", true,
-      [[USER_RACE.id, "鴉人"]]], "the race page, its pick and the second picker row");
+      [[USER_RACE.id, "鴉人（角色的種族）"]]], "the race page, its pick and the second picker row");
     await page.keyboard.press("Escape");
     // PDF 種族名稱與特質欄。
     await page.evaluate(() => new Promise(resolve => { const script = document.createElement("script"); script.src = "pdf-field-map.js"; script.onload = resolve; document.head.append(script); }));

@@ -1595,12 +1595,12 @@ details > summary::-webkit-details-marker,
   border-radius: var(--radius-sm);
 }
 
-#raceFeatures {
+:is(#raceFeatures, #raceViewFeatures) {
   white-space: normal;
   max-width: 100%;
 }
 
-#raceFeatures .race-feature-line {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-line {
   line-height: 1.55;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -1777,15 +1777,15 @@ details > summary::-webkit-details-marker,
   color: var(--text-body);
 }
 
-#raceFeatures .race-feature-line + .race-feature-line {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-line + .race-feature-line {
   margin-top: 0.2rem;
 }
 
-#raceFeatures .race-feature-spacer {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-spacer {
   height: 0.8rem;
 }
 
-#raceFeatures .race-feature-table-wrap {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap {
   position: relative;
   width: 100%;
   margin: 0.8rem 0;
@@ -1798,15 +1798,15 @@ details > summary::-webkit-details-marker,
   -webkit-overflow-scrolling: touch;
 }
 
-:where(html:not([data-ui-theme="warm"])) #raceFeatures .race-feature-table-wrap {
+:where(html:not([data-ui-theme="warm"])) :is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap {
   border-radius: 0.8rem;
 }
 
-:where(html[data-ui-theme="warm"]) #raceFeatures .race-feature-table-wrap {
+:where(html[data-ui-theme="warm"]) :is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap {
   border-radius: var(--radius-sm);
 }
 
-#raceFeatures .race-feature-table-wrap table {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap table {
   width: 100%;
   min-width: 0;
   margin: 0;
@@ -1817,8 +1817,8 @@ details > summary::-webkit-details-marker,
   line-height: 1.45;
 }
 
-#raceFeatures .race-feature-table-wrap td,
-#raceFeatures .race-feature-table-wrap th {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap td,
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap th {
   padding: 0.62rem 0.7rem;
   border: 0;
   border-right: 1px solid var(--border);
@@ -1828,15 +1828,15 @@ details > summary::-webkit-details-marker,
   word-break: break-word;
 }
 
-#raceFeatures .race-feature-table-wrap tr > :last-child {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap tr > :last-child {
   border-right: 0;
 }
 
-#raceFeatures .race-feature-table-wrap tbody tr:last-child > * {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap tbody tr:last-child > * {
   border-bottom: 0;
 }
 
-#raceFeatures .race-feature-table-wrap thead th {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap thead th {
   background: var(--surface-muted);
   color: var(--text);
   font-weight: 800;
@@ -1844,27 +1844,27 @@ details > summary::-webkit-details-marker,
   vertical-align: middle;
 }
 
-#raceFeatures .race-feature-table-wrap tbody tr:hover > * {
+:is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap tbody tr:hover > * {
   background: var(--accent-soft);
 }
 
-#raceFeatures .dragon-ancestry-table,
-#raceFeatures .dragon-ancestry-table tbody {
+:is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table,
+:is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table tbody {
   display: block;
 }
 
-#raceFeatures .dragon-ancestry-table tbody {
+:is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table tbody {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 1px;
   background: var(--border);
 }
 
-#raceFeatures .dragon-ancestry-table tr {
+:is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table tr {
   display: contents;
 }
 
-#raceFeatures .dragon-ancestry-table td {
+:is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table td {
   display: flex;
   min-width: 0;
   min-height: 4rem;
@@ -1880,7 +1880,7 @@ details > summary::-webkit-details-marker,
   word-break: keep-all;
 }
 
-#raceFeatures .dragon-ancestry-table td:hover {
+:is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table td:hover {
   background: var(--accent-soft);
 }
 
@@ -1895,16 +1895,16 @@ details > summary::-webkit-details-marker,
   font-weight: 750;
 }
 
-#raceFeatures .race-lineage-table {
+:is(#raceFeatures, #raceViewFeatures) .race-lineage-table {
   min-width: 42rem;
   table-layout: fixed;
 }
 
-#raceFeatures .race-lineage-table th:first-child {
+:is(#raceFeatures, #raceViewFeatures) .race-lineage-table th:first-child {
   width: 4.25rem;
 }
 
-#raceFeatures .race-lineage-table tbody th {
+:is(#raceFeatures, #raceViewFeatures) .race-lineage-table tbody th {
   background: var(--surface-soft);
   color: var(--accent-strong);
   font-size: 1rem;
@@ -1914,18 +1914,18 @@ details > summary::-webkit-details-marker,
   vertical-align: middle;
 }
 
-#raceFeatures .race-lineage-table tbody td {
+:is(#raceFeatures, #raceViewFeatures) .race-lineage-table tbody td {
   text-align: center;
   vertical-align: middle;
 }
 
-#raceFeatures .race-lineage-table tbody td strong:not(.spell-highlight) {
+:is(#raceFeatures, #raceViewFeatures) .race-lineage-table tbody td strong:not(.spell-highlight) {
   display: inline-block;
   margin-top: 0.12rem;
   color: var(--text);
 }
 
-#raceFeatures .lineage-detail {
+:is(#raceFeatures, #raceViewFeatures) .lineage-detail {
   display: inline-block;
   margin-top: 0.15rem;
   color: var(--text-muted);
@@ -2424,32 +2424,32 @@ details > summary::-webkit-details-marker,
 }
 
 @media (max-width: 520px) {
-  #raceFeatures .dragon-ancestry-table tbody {
+  :is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table tbody {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  #raceFeatures .dragon-ancestry-table td {
+  :is(#raceFeatures, #raceViewFeatures) .dragon-ancestry-table td {
     min-height: 3.6rem;
     padding: 0.58rem 0.4rem;
   }
 
-  #raceFeatures .race-feature-table-wrap--lineage {
+  :is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap--lineage {
     overflow-x: hidden;
   }
 
-  #raceFeatures .race-feature-table-wrap--lineage .race-lineage-table {
+  :is(#raceFeatures, #raceViewFeatures) .race-feature-table-wrap--lineage .race-lineage-table {
     display: none;
   }
 
-  #raceFeatures .race-lineage-mobile {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile {
     display: block;
   }
 
-  #raceFeatures .race-lineage-mobile__group + .race-lineage-mobile__group {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__group + .race-lineage-mobile__group {
     border-top: 1px solid var(--border-strong);
   }
 
-  #raceFeatures .race-lineage-mobile__heading {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__heading {
     margin: 0;
     padding: 0.62rem 0.75rem;
     background: var(--surface-muted);
@@ -2459,20 +2459,20 @@ details > summary::-webkit-details-marker,
     line-height: 1.35;
   }
 
-  #raceFeatures .race-lineage-mobile__list {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__list {
     display: grid;
     grid-template-columns: 3.5rem minmax(0, 1fr);
     margin: 0;
   }
 
-  #raceFeatures .race-lineage-mobile__list dt,
-  #raceFeatures .race-lineage-mobile__list dd {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__list dt,
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__list dd {
     margin: 0;
     padding: 0.58rem 0.68rem;
     border-bottom: 1px solid var(--border);
   }
 
-  #raceFeatures .race-lineage-mobile__list dt {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__list dt {
     background: var(--surface-soft);
     color: var(--accent-strong);
     font-variant-numeric: tabular-nums;
@@ -2480,20 +2480,20 @@ details > summary::-webkit-details-marker,
     text-align: center;
   }
 
-  #raceFeatures .race-lineage-mobile__list dd {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__list dd {
     min-width: 0;
     border-left: 1px solid var(--border);
     color: var(--text-body);
     overflow-wrap: anywhere;
   }
 
-  #raceFeatures .race-lineage-mobile__list dt:last-of-type,
-  #raceFeatures .race-lineage-mobile__list dd:last-of-type {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__list dt:last-of-type,
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__list dd:last-of-type {
     border-bottom: 0;
   }
 
-  #raceFeatures .race-lineage-mobile__group:not(:last-child) .race-lineage-mobile__list dt:last-of-type,
-  #raceFeatures .race-lineage-mobile__group:not(:last-child) .race-lineage-mobile__list dd:last-of-type {
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__group:not(:last-child) .race-lineage-mobile__list dt:last-of-type,
+  :is(#raceFeatures, #raceViewFeatures) .race-lineage-mobile__group:not(:last-child) .race-lineage-mobile__list dd:last-of-type {
     border-bottom: 0;
   }
 
