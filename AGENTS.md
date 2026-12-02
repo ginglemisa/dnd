@@ -36,7 +36,7 @@
 
 ## 資料相容（不可破壞）
 
-* **儲存**：LocalStorage 一律經 `window.dndStorage`。變更持久化欄位或意義時，須確認 LocalStorage／autosave、JSON 匯入匯出與分享網址都能還原舊資料。自動存檔寫不進去（儲存空間滿）或超過安全限制時提示一次（`index.html` 的 `noticeAutosaveFailure()`），存成功後再失敗才再提示。
+* **儲存**：LocalStorage 一律經 `window.dndStorage`。同一個瀏覽器同時開好幾個角色卡分頁時只有一個分頁自動存檔（Web Locks，`index.html` 的 autosave 區塊「多分頁」那段）：暫停的分頁由 `dndStorage` 的 guard 把角色資料那幾格（`AUTOSAVE_LOCK_KEYS`）的寫入留在頁面記憶體；新增屬於角色的本機格時一併加進這份名單（見 BEHAVIOR.md「多個分頁同時開著」）。變更持久化欄位或意義時，須確認 LocalStorage／autosave、JSON 匯入匯出與分享網址都能還原舊資料。自動存檔寫不進去（儲存空間滿）或超過安全限制時提示一次（`index.html` 的 `noticeAutosaveFailure()`），存成功後再失敗才再提示。
 * **存檔版本**：整份角色資料（autosave、JSON、分享共用）在頂層寫 `__saveVersion`，沒有這個欄位的舊資料是第 0 版。只有舊資料要轉換才讀得對的改動才加號碼：`CHARACTER_STATE_VERSION` 加 1，並在 `index.html` 的 `CHARACTER_STATE_MIGRATIONS` 補上「上一版 → 這一版」的轉換（回傳新物件，不改傳入的資料）；單純新增欄位不用加。比目前還新的版本不載入、不覆寫。各區塊自己的 `version` 與分享的 `__shareStateVersion` 另計。目前是第 6 版：4 → 5 把舊資料放在跑團偏好的自創法術（`__tabletopActionPreferences.customSpells`）轉進 `__userContent.spells` 與角色的法術選擇（準備、法術書、舊資料的額外法術 `__spellManagement.legacyCustomSpellIds`），第 5 版資料還帶 `customSpells` 就整份拒絕；本機那一格的舊自創法術由開頁時的本機搬家處理（`migrateLocalLegacyCustomSpells()`，排在處理待匯入的 JSON 之前，重做也沒關係）。5 → 6（`migrateLegacyCustomBackground()`）把舊的自訂背景（`__customBackground`，中文欄位；`background: "custom"`）換成 `__userContent.backgrounds` 的一筆、選著時背景的值換成作品 ID（編號用轉換後的內容算，同內容同編號；和內建背景同名時加編號；不合格只丟背景），第 6 版資料還帶 `__customBackground` 就整份拒絕；autosave 裡的舊背景由開頁時的本機搬家處理（`migrateLocalLegacyCustomBackground()`，排在本機搬家自創法術之後、處理待匯入的 JSON 之前，重做也沒關係；寫不進內容庫時只掛在記憶體 `UserContent.setTransientBackgrounds()`、停止自動存檔、提示一次）；JSON 併入時作品換了編號，角色跟著換（`remapRenamedUserBackground()`）。
 * **不存檔的控制項**：角色資料是掃描全頁有 `id` 的輸入控制項收集的，新加的控制項預設就會進存檔。永遠不存的暫時輸入（搜尋框、視窗裡打到一半的字、裝置設定開關）標 `data-state-transient="true"`，三條路都不收、讀檔也不套用；要存但不分享的當下狀態列進 `SHARE_OMITTED_IDS`。不另開第三種名單。
 * **計數類勾選框**：法術位、種族的次數資源、免費施法次數在畫面上是一格一個勾選框（id 不變，跑團照 id 鏡像），存檔只記每組勾了幾格（`__spellSlotsUsed`、`__raceResourcesUsed`、`__spellManagement.freeUses`，0 省略），讀檔從第一格填回，不保留勾的是第幾格。新增這類資源時比照辦理，不要讓逐格的布林進存檔；第 1 版以前的逐格布林由遷移換算。魔力泉湧生成的臨時法術位也是這樣：跑團狀態 `createdSpellSlots`（`{ 環: { count, used } }`，autosave、JSON 帶，分享不帶），跑團法術頁的虛線格只是畫面（`data-state-transient`），規則在 `tabletop-mode.js` 的 `getFontOfMagicContext()`，見 BEHAVIOR.md「魔力泉湧的轉換視窗」。
@@ -120,7 +120,7 @@
 | `validate-ability-roll.js` | 屬性產生、購點、擲骰（`--point-buy-only`／`--dice-only`） |
 | `validate-onboarding.js` | 導覽、創角匯入、PDF 載入取消（`--touch-only`／`--imports-only`） |
 | `validate-tabletop-rest.js` | 短休／長休、資源恢復、休息後選項 |
-| `validate-ui.js` | `--data-only` 存檔／分享／匯入安全、分享模式唯讀（也可用 `--share-only` 單跑）、職業選項記憶、子職、物品欄；`--dialogs-only` 對話框、角色能力視窗、缺項提示；`--gestures-only` 分頁滑動換頁與 Toast 滑除；`--appearance-only` 主題外觀；`--pdf-only`／`--pdf-fields-only` PDF；`--journal-only` 日誌；`--offline-cache-only` Service Worker（預先存檔、各種存法、網路卡住與斷線）；不帶參數另含 GA4 隔離模擬 |
+| `validate-ui.js` | `--data-only` 存檔／分享／匯入安全、多分頁只有一個分頁存檔（也可用 `--tab-lock-only` 單跑）、分享模式唯讀（也可用 `--share-only` 單跑）、職業選項記憶、子職、物品欄；`--dialogs-only` 對話框、角色能力視窗、缺項提示；`--gestures-only` 分頁滑動換頁與 Toast 滑除；`--appearance-only` 主題外觀；`--pdf-only`／`--pdf-fields-only` PDF；`--journal-only` 日誌；`--offline-cache-only` Service Worker（預先存檔、各種存法、網路卡住與斷線）；不帶參數另含 GA4 隔離模擬 |
 
 * 環境為 Node.js 20 以上，在專案根目錄執行。Playwright 腳本會自行啟動伺服器與 Chromium（`DND_BROWSER_CHANNEL=msedge` 可改用 Edge）。新環境先執行 `npm ci` 與 `npx --no-install playwright install chromium`。新的 worktree 沒有 `content/private/`，建置結果只含公開內容。
 * **測試流量**：任何方式載入本站（本機、正式站、`file://`、新分頁、新 context、分享網址），網址都必須帶 `analytics=owner`，並放在 `#` 之前；禁止向真實 GA4 送測試事件。

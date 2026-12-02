@@ -20,7 +20,21 @@
 	    const isSharePage = location.hash.startsWith("#s=") || location.hash.startsWith("#s2=");
 	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.adventureJournal.v1", "dnd.bestiaryBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"], ["dnd.inventoryWeightHidden.v1", "true"]]);
-	    const storage = !isSharePage ? local : Object.freeze({
+	    // 多分頁（BEHAVIOR.md「多個分頁同時開著」）：暫停存檔的分頁由 index.html 的 autosave 區塊掛上 guard，
+    // 角色資料那幾格的寫入先留在頁面記憶體（guard.write 回傳 true／false；回傳 undefined 表示照常寫進本機），讀取先看暫存。
+    // raw 給 guard 讀本機目前的內容（比對另一個分頁有沒有存過）。
+    let guard = null;
+    const guarded = Object.freeze({
+      getItem(key) {
+        const value = guard?.read(key);
+        return value !== undefined ? value : local.getItem(key);
+      },
+      setItem(key, value) { return guard?.write(key, String(value)) ?? local.setItem(key, value); },
+      removeItem(key) { return guard?.write(key, null) ?? local.removeItem(key); },
+      setWriteGuard(next) { guard = next || null; },
+      raw: local
+    });
+    const storage = !isSharePage ? guarded : Object.freeze({
 	      getItem(key) { return deviceKeys.has(key) ? local.getItem(key) : pageOnly.get(key) ?? null; },
 	      setItem(key, value) {
 	        if (deviceKeys.has(key)) return local.setItem(key, value);
@@ -119,7 +133,7 @@
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
-  <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
+  <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
@@ -339,6 +353,15 @@
     <span>✓ 你裝置上的角色卡完全不會被覆蓋</span>
     <span>✓ 可以操作 HP、法術位、物品裝備、跑團模式</span>
     <span>⚠︎ 重新整理或離開頁面後，這裡的變更就會消失。要保留請「匯出 JSON」</span>
+  </div>
+</div>
+<!-- 多分頁：這個分頁暫停自動存檔時的提示條（index.html 的 autosave 區塊依狀態換文字；見 BEHAVIOR.md「多個分頁同時開著」）。 -->
+<div id="tab-lock-bar" class="tab-lock-bar" role="status" hidden>
+  <p class="tab-lock-bar__title"><span class="tab-lock-bar__icon" aria-hidden="true"></span><strong id="tab-lock-bar-title"></strong></p>
+  <p id="tab-lock-bar-text" class="tab-lock-bar__text"></p>
+  <div class="tab-lock-bar__actions">
+    <button type="button" id="tab-lock-keep" class="tab-lock-bar__button tab-lock-bar__button--danger" hidden>用這個分頁的內容存檔</button>
+    <button type="button" id="tab-lock-primary" class="tab-lock-bar__button"></button>
   </div>
 </div>
 
@@ -8648,13 +8671,17 @@ async function importStateFromJsonFile(file) {
   try {
     // libraryConfirmed：這一頁已比對過內容庫（有會被移除的作品時玩家已確認），新頁面才整塊取代；沒有這個標記的暫存（舊版頁面發起的）改成只加入。
     // previous 另外備份內容庫那一格（它不在 APP_STORAGE_KEYS），失敗時寫回。
+    // 舊紀錄副本讀本機實際的內容（暫停存檔的分頁 dndStorage 會先給這一頁的暫存）。
+    const storedValue = key => (window.dndStorage.raw || window.dndStorage).getItem(key);
     const staged = JSON.stringify({ version: 1, id: crypto.randomUUID(), data, ...(replacesLibrary ? { libraryConfirmed: true } : {}),
-      previous: { ...Object.fromEntries(APP_STORAGE_KEYS.map(key => [key, window.dndStorage.getItem(key)])),
+      previous: { ...Object.fromEntries(APP_STORAGE_KEYS.map(key => [key, storedValue(key)])),
         [USER_CONTENT_LIBRARY_KEY]: window.dndStorage.getItem(USER_CONTENT_LIBRARY_KEY) } });
     // Keep local records intact until the next page can read the staging copy.
     // Failure here leaves the current character and unsaved edits untouched.
     sessionStorage.setItem(PENDING_JSON_IMPORT_KEY, staged);
     if (sessionStorage.getItem(PENDING_JSON_IMPORT_KEY) !== staged) throw new Error("JSON 暫存未完成");
+    // 新頁直接拿鎖再匯入（暫停存檔的分頁匯入＝改在這個分頁編輯）。
+    setAutosaveTakeoverFlag("silent");
     cancelPendingAutosaveForClear();
     location.replace(`${location.pathname}${location.search}`);
   } catch (e) {
@@ -8769,6 +8796,427 @@ function cancelPendingAutosaveForClear() {
   saveAllFieldsDebounceTimer = null;
   window.clearTimeout(structureSaveDebounceTimer);
   structureSaveDebounceTimer = null;
+}
+
+// ===== 多分頁：同一個瀏覽器只有一個分頁自動存檔（BEHAVIOR.md「多個分頁同時開著」） =====
+// 鎖（Web Locks）決定誰存檔：拿到的是存檔分頁（owner）；拿不到的暫停（paused），排隊等鎖。
+// 暫停時角色資料那幾格（AUTOSAVE_LOCK_KEYS）的寫入由 dndStorage 的 guard 留在頁面記憶體（pausedWrites），讀取先看暫存，
+// 其他格照常寫。排隊的鎖拿到時：本機那幾格和暫停時一樣就原地恢復（暫存寫回去）；不一樣（另一個分頁存過）就停在 stale，
+// 玩家選「載入最新存檔」（重新整理）或「用這個分頁的內容存檔」（覆蓋）。沒有 Web Locks 時維持舊行為（每個分頁都存）。
+// 第二道保險：存檔分頁在 dnd.autosaveOwner.v1 寫自己的分頁 ID，寫入前比對，不是自己就當成被接手（鎖的通知是非同步的）。
+const AUTOSAVE_LOCK_NAME = "twd20-character-autosave";
+const AUTOSAVE_OWNER_KEY = "dnd.autosaveOwner.v1";
+// sessionStorage：重新整理後的新頁直接搶鎖（steal）。"takeover" 另外跳「已改在這個分頁編輯」，"silent" 不跳（匯入、清除紀錄、載入最新存檔）。
+const AUTOSAVE_TAKEOVER_FLAG_KEY = "dnd.autosaveTakeover.v1";
+const AUTOSAVE_LOCK_TIMEOUT_MS = 1000;
+// 重新整理時舊頁的鎖不一定已經放開：開頁拿不到時先排隊等一下，這段時間內拿到就當成重新整理，不顯示提示。
+const AUTOSAVE_LOCK_STARTUP_GRACE_MS = 500;
+// 排隊的鎖拿到後先等一下再接手：存檔分頁只是重新整理時，新頁會馬上搶回去（離開前記了旗標），這一頁就不跳「另一個分頁已關閉」。
+const AUTOSAVE_LOCK_SETTLE_MS = 800;
+const AUTOSAVE_TAB_ID = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
+const AUTOSAVE_LOCK_KEYS = new Set([
+  AUTO_SAVE_KEY,
+  TABLETOP_ACTION_PREFERENCES_STORAGE_KEY,
+  TABLETOP_AVATAR_STORAGE_KEY,
+  "dnd.spellManagementMemories.v1",
+  "dnd.spellManagementBackup.v1",
+  "dnd.classOptionMemories.v1"
+]);
+let autosaveLockState = "unsupported"; // owner | paused | stale | starting（開頁的寬限）| unsupported
+let autosavePausedReason = ""; // other（開頁時已有存檔分頁）| stolen（被另一個分頁接手）
+let autosaveLockWaiting = false;
+let autosaveLockGeneration = 0; // 每次拿到或失去鎖加 1：等待接手的計時器用來判斷中間有沒有被搶走
+const pausedWrites = new Map();
+// 這一頁最後讀到（開頁時）或寫入（存檔分頁時）的內容：畫面就是這一份。暫停時拿它比對另一個分頁有沒有存過
+// （不能用被接手當下的本機內容：那時對方可能已經存了一次，這一頁的畫面卻沒有）。
+let lastSyncedLockKeys = new Map();
+let pausedSnapshot = new Map();
+let pausedBaseline = new Map(); // 比對這一頁有沒有改：還沒操作前的寫入（讀檔後的自動計算）算進基準
+let pausedGestureSeen = false;
+let pausedEditNoticeShown = false;
+
+function isCharacterStorageGuarded() {
+  return autosaveLockState === "paused" || autosaveLockState === "stale" || autosaveLockState === "starting";
+}
+
+function readRawLockKeys() {
+  return new Map([...AUTOSAVE_LOCK_KEYS].map(key => [key, window.dndStorage.raw.getItem(key)]));
+}
+
+function hasPausedEdits() {
+  return [...pausedWrites].some(([key, value]) => value !== pausedBaseline.get(key));
+}
+
+function storageChangedSincePause() {
+  const now = readRawLockKeys();
+  return [...now].some(([key, value]) => value !== pausedSnapshot.get(key));
+}
+
+function claimAutosaveOwnerToken() {
+  window.dndStorage.raw.setItem(AUTOSAVE_OWNER_KEY, AUTOSAVE_TAB_ID);
+}
+
+// 存檔分頁 ID 被別的分頁換掉了（沒寫成功的空值不算）。
+function autosaveOwnerTokenTaken() {
+  const owner = window.dndStorage.raw.getItem(AUTOSAVE_OWNER_KEY);
+  return owner !== null && owner !== AUTOSAVE_TAB_ID;
+}
+
+const characterStorageGuard = {
+  read(key) {
+    return isCharacterStorageGuarded() && pausedWrites.has(key) ? pausedWrites.get(key) : undefined;
+  },
+  write(key, value) {
+    if (!AUTOSAVE_LOCK_KEYS.has(key)) return undefined;
+    if (autosaveLockState === "owner" && autosaveOwnerTokenTaken()) handleAutosaveLockLost();
+    if (!isCharacterStorageGuarded()) {
+      const saved = value === null ? window.dndStorage.raw.removeItem(key) : window.dndStorage.raw.setItem(key, value);
+      if (saved) lastSyncedLockKeys.set(key, value);
+      return saved;
+    }
+    pausedWrites.set(key, value);
+    if (!pausedGestureSeen) pausedBaseline.set(key, value);
+    afterPausedWrite();
+    return true;
+  }
+};
+
+function afterPausedWrite() {
+  if (autosaveLockState === "stale") {
+    renderTabLockBar();
+    return;
+  }
+  if (autosaveLockState === "paused" && !pausedEditNoticeShown && hasPausedEdits()) {
+    pausedEditNoticeShown = true;
+    window.AppDialog?.notify("這個分頁暫停自動存檔，剛才的修改還沒存檔。要保留這些修改，請按上方的「改在這個分頁編輯」。", { tone: "warning" });
+  }
+}
+
+function setAutosaveTakeoverFlag(kind) {
+  try { sessionStorage.setItem(AUTOSAVE_TAKEOVER_FLAG_KEY, kind); } catch (_error) { /* 沒有 sessionStorage：新頁照一般的方式拿鎖。 */ }
+}
+
+function clearAutosaveTakeoverFlag() {
+  try { sessionStorage.removeItem(AUTOSAVE_TAKEOVER_FLAG_KEY); } catch (_error) { /* 沒有 sessionStorage 就沒有旗標。 */ }
+}
+
+function readAutosaveTakeoverFlag() {
+  try {
+    const kind = sessionStorage.getItem(AUTOSAVE_TAKEOVER_FLAG_KEY) || "";
+    sessionStorage.removeItem(AUTOSAVE_TAKEOVER_FLAG_KEY);
+    return kind;
+  } catch (_error) { return ""; }
+}
+
+// 回傳 Promise<boolean>：拿到（true）或 ifAvailable 拿不到（false）；拿到後一直拿著，被 steal 時 request 的 Promise 被拒絕。
+function requestAutosaveLock(options) {
+  return new Promise((resolve, reject) => {
+    let granted = false;
+    navigator.locks.request(AUTOSAVE_LOCK_NAME, options, lock => {
+      if (!lock) {
+        resolve(false);
+        return undefined;
+      }
+      granted = true;
+      autosaveLockGeneration += 1;
+      resolve(true);
+      return new Promise(() => {});
+    }).catch(error => {
+      if (granted) handleAutosaveLockLost();
+      else reject(error);
+    });
+  });
+}
+
+function waitForAutosaveLock() {
+  if (autosaveLockWaiting) return;
+  autosaveLockWaiting = true;
+  let granted = false;
+  navigator.locks.request(AUTOSAVE_LOCK_NAME, () => {
+    granted = true;
+    autosaveLockWaiting = false;
+    const generation = ++autosaveLockGeneration;
+    if (autosaveLockState === "starting") handleAutosaveLockAcquired();
+    else window.setTimeout(() => { if (generation === autosaveLockGeneration) handleAutosaveLockAcquired(); }, AUTOSAVE_LOCK_SETTLE_MS);
+    return new Promise(() => {});
+  }).catch(() => {
+    autosaveLockWaiting = false;
+    if (granted) handleAutosaveLockLost();
+  });
+}
+
+function becomeAutosaveOwner() {
+  autosaveLockState = "owner";
+  autosavePausedReason = "";
+  claimAutosaveOwnerToken();
+  renderTabLockBar();
+}
+
+function beginPausedWrites(reason) {
+  pausedWrites.clear();
+  pausedSnapshot = new Map(lastSyncedLockKeys);
+  pausedBaseline = new Map(pausedSnapshot);
+  // 被接手時這一頁已經存過自己的內容：之後再寫進來的（計時器裡還沒存的輸入）都算這一頁的修改。
+  pausedGestureSeen = reason === "stolen";
+  pausedEditNoticeShown = false;
+}
+
+function enterAutosavePaused(reason) {
+  // 開頁寬限（starting）時已經開始暫存、stale（拿著鎖但沒寫）時暫存還在：沿用。
+  if (autosaveLockState !== "starting" && autosaveLockState !== "stale") beginPausedWrites(reason);
+  autosaveLockState = "paused";
+  autosavePausedReason = reason;
+  renderTabLockBar();
+  waitForAutosaveLock();
+}
+
+function handleAutosaveLockLost() {
+  autosaveLockGeneration += 1;
+  // 還在等接手（拿到後的等待時間內）就被搶走：繼續暫停、重新排隊。
+  if (autosaveLockState === "paused") {
+    waitForAutosaveLock();
+    return;
+  }
+  if (autosaveLockState !== "owner" && autosaveLockState !== "stale") return;
+  enterAutosavePaused("stolen");
+}
+
+// 暫存的修改寫回本機、恢復自動存檔。角色存檔另外整份重存（照常檢查大小、失敗照常提示）。
+function resumeAutosaveInPlace() {
+  const writes = [...pausedWrites];
+  pausedWrites.clear();
+  becomeAutosaveOwner();
+  let saveCharacter = autosaveDirty;
+  writes.forEach(([key, value]) => {
+    if (key === AUTO_SAVE_KEY) {
+      saveCharacter = true;
+      return;
+    }
+    if (value === null) window.dndStorage.removeItem(key);
+    else window.dndStorage.setItem(key, value);
+  });
+  if (saveCharacter) saveAllFields();
+}
+
+// 排隊的鎖拿到了（存檔分頁關掉）：本機和暫停時一樣就原地恢復，不一樣就等玩家選。
+function handleAutosaveLockAcquired() {
+  if (autosaveLockState === "starting") {
+    resumeAutosaveInPlace();
+    return;
+  }
+  if (autosaveLockState !== "paused") return;
+  if (storageChangedSincePause()) {
+    autosaveLockState = "stale";
+    claimAutosaveOwnerToken();
+    renderTabLockBar();
+    return;
+  }
+  const edited = hasPausedEdits();
+  resumeAutosaveInPlace();
+  window.AppDialog?.notify(edited ? "另一個分頁已關閉，這個分頁恢復自動存檔，剛才的修改已存檔。"
+    : "另一個分頁已關閉，這個分頁恢復自動存檔。", { tone: "success" });
+}
+
+function reloadForAutosaveTakeover(kind) {
+  pausedWrites.clear();
+  setAutosaveTakeoverFlag(kind);
+  cancelPendingAutosaveForClear();
+  location.reload();
+}
+
+function askAutosaveConflict() {
+  return window.AppDialog.requestDecision({
+    title: "要保留哪一邊的修改？",
+    message: "角色資料在另一個分頁更新過，這個分頁在暫停期間的修改也還沒存檔。\n\n「載入最新存檔」會捨棄這個分頁的修改；「用這個分頁的內容存檔」會覆蓋另一個分頁的修改。",
+    actions: [{ label: "用這個分頁的內容存檔", intent: "danger", value: "keep" }, { label: "載入最新存檔", intent: "primary", value: "reload" }]
+  });
+}
+
+async function stealAutosaveLock() {
+  try { return await requestAutosaveLock({ steal: true }); }
+  catch (error) {
+    console.warn("無法改在這個分頁編輯：", error);
+    return false;
+  }
+}
+
+// 提示條的「改在這個分頁編輯」：存檔沒變就搶鎖、原地恢復；變了就重新整理（這頁有改時先問要保留哪一邊）。
+// 要重新整理的不先搶鎖：搶了再重新整理，中間空出來的鎖會被另一個分頁排隊的請求拿走；新頁看到旗標才搶。
+async function takeOverAutosaveHere() {
+  if (autosaveLockState !== "paused") return;
+  if (storageChangedSincePause()) {
+    if (!hasPausedEdits()) {
+      reloadForAutosaveTakeover("takeover");
+      return;
+    }
+    const choice = await askAutosaveConflict();
+    if (autosaveLockState === "stale") {
+      if (choice === "reload") reloadForAutosaveTakeover("silent");
+      else if (choice === "keep") keepThisTabContent();
+      return;
+    }
+    if (autosaveLockState !== "paused") return;
+    if (choice === "reload") {
+      reloadForAutosaveTakeover("takeover");
+      return;
+    }
+    if (choice !== "keep") return;
+  }
+  const edited = hasPausedEdits();
+  if (!(await stealAutosaveLock())) return;
+  if (!isCharacterStorageGuarded()) return;
+  resumeAutosaveInPlace();
+  window.AppDialog?.notify(edited ? "已改在這個分頁編輯，剛才的修改已存檔；另一個分頁暫停自動存檔。"
+    : "已改在這個分頁編輯，另一個分頁暫停自動存檔。", { tone: "success" });
+}
+
+// stale（另一個分頁已關閉、存檔比這頁新）時選「用這個分頁的內容存檔」：鎖已經在這一頁。
+function keepThisTabContent() {
+  if (autosaveLockState !== "stale") return;
+  resumeAutosaveInPlace();
+  window.AppDialog?.notify("另一個分頁已關閉，這個分頁恢復自動存檔，剛才的修改已存檔。", { tone: "success" });
+}
+
+// 匯入 JSON、清除紀錄之前：暫停的分頁先搶鎖並恢復直接寫本機（清除要真的刪掉本機那幾格），
+// 再記旗標讓重新整理後的新頁也直接拿鎖。回傳 false 表示搶不到，不要繼續。
+async function claimAutosaveForReset() {
+  if (autosaveLockState === "paused" && !(await stealAutosaveLock())) {
+    window.AppDialog.notify("無法改在這個分頁編輯，尚未清除角色紀錄；請關閉另一個角色卡分頁後重試。", { tone: "warning" });
+    return false;
+  }
+  if (isCharacterStorageGuarded()) {
+    pausedWrites.clear();
+    becomeAutosaveOwner();
+  }
+  setAutosaveTakeoverFlag("silent");
+  return true;
+}
+
+let tabLockBarRendered = "";
+function renderTabLockBar() {
+  const bar = document.getElementById("tab-lock-bar");
+  if (!bar) return;
+  if (autosaveLockState !== "paused" && autosaveLockState !== "stale") {
+    bar.hidden = true;
+    tabLockBarRendered = "";
+    return;
+  }
+  const edited = hasPausedEdits();
+  const content = autosaveLockState === "paused" ? {
+    icon: "⏸",
+    title: autosavePausedReason === "stolen" ? "角色卡已改在另一個分頁編輯" : "角色卡已在另一個分頁開著",
+    text: "這個分頁暫停自動存檔，以免兩個分頁互相覆蓋。在這裡做的修改不會自動存檔；要保留修改，請按「改在這個分頁編輯」。"
+      + (autosavePausedReason === "stolen" ? "" : "只是要查看的話，不用做任何事。"),
+    primary: "改在這個分頁編輯",
+    keep: false
+  } : {
+    icon: "ⓘ",
+    title: "另一個分頁已關閉",
+    text: edited
+      ? "角色資料在另一個分頁更新過，這個分頁在暫停期間的修改也還沒存檔。「載入最新存檔」會捨棄這個分頁的修改；「用這個分頁的內容存檔」會覆蓋另一個分頁的修改。"
+      : "角色資料在另一個分頁更新過，這個分頁顯示的是舊的內容。載入最新存檔後，就會恢復自動存檔。",
+    primary: "載入最新存檔",
+    keep: edited
+  };
+  const key = JSON.stringify(content);
+  bar.dataset.state = autosaveLockState;
+  bar.hidden = false;
+  // 內容沒變就不重寫，讀屏才不會重念。
+  if (key === tabLockBarRendered) return;
+  tabLockBarRendered = key;
+  bar.querySelector(".tab-lock-bar__icon").textContent = content.icon;
+  document.getElementById("tab-lock-bar-title").textContent = content.title;
+  document.getElementById("tab-lock-bar-text").textContent = content.text;
+  document.getElementById("tab-lock-primary").textContent = content.primary;
+  document.getElementById("tab-lock-keep").hidden = !content.keep;
+}
+
+function setupTabLockBar() {
+  document.getElementById("tab-lock-primary")?.addEventListener("click", () => {
+    if (autosaveLockState === "paused") void takeOverAutosaveHere();
+    else if (autosaveLockState === "stale") reloadForAutosaveTakeover("silent");
+  });
+  document.getElementById("tab-lock-keep")?.addEventListener("click", keepThisTabContent);
+}
+
+// 開頁時（一般模式、還原角色之前）呼叫，不用等：拿鎖要一來一回，開頁的還原與本機搬家照原本的順序同步進行，
+// 拿到結果之前（starting）角色資料那幾格的寫入先暫存；拿到就寫回去（存檔分頁），拿不到就留著（暫停的分頁）。
+// 帶旗標（匯入 JSON、清除紀錄、存檔分頁重新整理、改在這個分頁編輯）或有待匯入的 JSON 時直接搶鎖，當下就是存檔分頁。
+// 最多等 AUTOSAVE_LOCK_TIMEOUT_MS；逾時照舊行為（暫存寫回去、每個分頁都存），結果晚到時再套用。
+function startAutosaveLock() {
+  if (SHARE_MODE || typeof navigator.locks?.request !== "function" || typeof window.dndStorage?.setWriteGuard !== "function") return;
+  let pendingImport = false;
+  try { pendingImport = sessionStorage.getItem(PENDING_JSON_IMPORT_KEY) !== null; } catch (_error) { /* 沒有 sessionStorage 就沒有待匯入的 JSON。 */ }
+  const takeover = readAutosaveTakeoverFlag() || (pendingImport ? "silent" : "");
+  lastSyncedLockKeys = readRawLockKeys();
+  let request;
+  try { request = requestAutosaveLock(takeover ? { steal: true } : { ifAvailable: true }); }
+  catch (error) {
+    console.warn("無法使用多分頁偵測，維持每個分頁都自動存檔：", error);
+    return;
+  }
+  window.dndStorage.setWriteGuard(characterStorageGuard);
+  setupTabLockBar();
+  const markGesture = event => {
+    if (isCharacterStorageGuarded() && event.isTrusted && !event.target?.closest?.("#tab-lock-bar")) pausedGestureSeen = true;
+  };
+  document.addEventListener("pointerdown", markGesture, true);
+  document.addEventListener("keydown", markGesture, true);
+  // 兩個視窗並排時切過去不會觸發 visibilitychange：失去焦點時先存，另一個分頁接手時才不會丟掉計時器裡的輸入。
+  window.addEventListener("blur", () => { if (autosaveLockState === "owner") flushPendingAutosave(); });
+  // 存檔分頁重新整理（或 App 自動更新）：新頁直接拿回鎖，不讓暫停的分頁趁空檔接手。關掉分頁時 sessionStorage 跟著消失，不影響。
+  window.addEventListener("pagehide", () => {
+    if (autosaveLockState !== "owner" && autosaveLockState !== "stale") return;
+    try { if (!sessionStorage.getItem(AUTOSAVE_TAKEOVER_FLAG_KEY)) setAutosaveTakeoverFlag("silent"); } catch (_error) { /* 沒有 sessionStorage 就照一般的方式拿鎖。 */ }
+  });
+  // bfcache 還原：拿掉離開時記的旗標；鎖可能已經換人，比對存檔分頁 ID。
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    clearAutosaveTakeoverFlag();
+    if (autosaveLockState === "owner" && autosaveOwnerTokenTaken()) handleAutosaveLockLost();
+  });
+  // 拿鎖出錯（例如瀏覽器不讓這個網址用）：照舊每個分頁都存。
+  const giveUp = error => {
+    if (autosaveLockState === "starting") resumeAutosaveInPlace();
+    autosaveLockState = "unsupported";
+    window.dndStorage.setWriteGuard(null);
+    renderTabLockBar();
+    if (error) console.warn("無法使用多分頁偵測，維持每個分頁都自動存檔：", error);
+  };
+  if (takeover) {
+    becomeAutosaveOwner();
+    request.then(() => {
+      if (takeover === "takeover") window.AppDialog?.notify("已改在這個分頁編輯，另一個分頁暫停自動存檔。", { tone: "success" });
+    }, giveUp);
+    return;
+  }
+  beginPausedWrites("other");
+  autosaveLockState = "starting";
+  const timer = window.setTimeout(() => {
+    // 逾時：先照舊行為（暫存寫回去），結果晚到時再套用。
+    if (autosaveLockState !== "starting") return;
+    resumeAutosaveInPlace();
+    autosaveLockState = "unsupported";
+  }, AUTOSAVE_LOCK_TIMEOUT_MS);
+  request.then(granted => {
+    window.clearTimeout(timer);
+    if (granted) {
+      if (autosaveLockState === "starting") resumeAutosaveInPlace();
+      else if (autosaveLockState === "unsupported") becomeAutosaveOwner();
+      return;
+    }
+    if (autosaveLockState === "unsupported") {
+      enterAutosavePaused("other");
+      return;
+    }
+    if (autosaveLockState !== "starting") return;
+    // 拿不到：先排隊等一下（重新整理時舊頁的鎖不一定已經放開），這段時間內拿到就當成重新整理。
+    waitForAutosaveLock();
+    window.setTimeout(() => { if (autosaveLockState === "starting") enterAutosavePaused("other"); }, AUTOSAVE_LOCK_STARTUP_GRACE_MS);
+  }, error => {
+    window.clearTimeout(timer);
+    giveUp(error);
+  });
 }
 
 // 內容庫上線前，本機 autosave 帶著整份 __userContent（只在開發中的本機 main 出現過）：內容庫是空的時併入一次，
@@ -8894,7 +9342,8 @@ function restoreAllFields() {
   let pending = null;
   try { pending = sessionStorage.getItem(PENDING_JSON_IMPORT_KEY); }
   catch (_error) { /* Ordinary autosave must work without sessionStorage. */ }
-  if (pending !== null) {
+  // 暫停存檔的分頁不處理待匯入的 JSON（匯入時會記旗標讓新頁拿鎖，正常不會走到這裡）：暫存留著，照常顯示本機角色。
+  if (pending !== null && !isCharacterStorageGuarded()) {
     let staged;
     let clearingStarted = false;
     let libraryTouched = false;
@@ -8951,6 +9400,8 @@ function restoreAllFields() {
         // Modules may already hold old avatar/action/draft preferences in memory.
         // Restart only after committing; the marker prevents a second import.
         cancelPendingAutosaveForClear();
+        // 重新整理時鎖空出來一下：新頁直接拿鎖，不讓另一個分頁排隊的請求先拿走。
+        setAutosaveTakeoverFlag("silent");
         location.replace(JSON_IMPORT_RELOAD_URL);
         return;
       }
@@ -9639,6 +10090,8 @@ window.addEventListener("DOMContentLoaded", async function() {
   } else {
     // 自訂內容依裝置上的內容庫掛上（還原角色之前）；開發中的本機 autosave 帶著舊 __userContent 時，內容庫是空的就併入一次。
     window.UserContent?.load();
+    // 多分頁：開始拿鎖（不用等）。拿到結果之前角色資料那幾格的寫入先暫存；暫停的分頁的本機搬家只留在暫存，不會寫進本機。
+    startAutosaveLock();
     mergeLegacyAutosaveUserContent();
     // 本機搬家：跑團偏好裡舊的自創法術搬進內容庫與目前角色（排在處理待匯入的 JSON 與還原角色之前）。
     migrateLocalLegacyCustomSpells();
@@ -9705,7 +10158,8 @@ window.addEventListener("DOMContentLoaded", async function() {
           + "• 快速創角進度與購點紀錄\n"
           + "• 跑團模式的按鈕顯示設定與介面狀態\n\n"
           + "冒險日誌、擲骰紀錄會保留。自創房規資料庫的作品（自創專長、子職、法術等）預設保留，下一個角色還能選用。\n"
-          + "此操作無法復原，建議先匯出 JSON 備份。",
+          + "此操作無法復原，建議先匯出 JSON 備份。"
+          + (autosaveLockState === "paused" ? "\n\n清除後會改在這個分頁編輯。另一個分頁會暫停自動存檔，那邊畫面上的角色不會再存回來。" : ""),
         renderContent: libraryCounts || libraryUnreadable ? body => {
           const box = document.createElement("div");
           box.className = "user-library-clear";
@@ -9727,7 +10181,8 @@ window.addEventListener("DOMContentLoaded", async function() {
         confirmLabel: "清除紀錄",
         intent: "danger"
       });
-      if (confirmed) {
+      // 暫停存檔的分頁先改在這個分頁編輯（搶鎖），另一個分頁才不會把舊角色存回來。
+      if (confirmed && await claimAutosaveForReset()) {
         clearAppStateAndReload({ removeLibrary: removeLibraryInput?.checked === true });
       }
     });
@@ -9761,7 +10216,8 @@ window.addEventListener("DOMContentLoaded", async function() {
     importJsonBtn.addEventListener("click", async () => {
       const confirmed = await window.AppDialog.requestDecision({
         title: "匯入 JSON 將取代目前角色",
-        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。自創房規資料庫也會換成檔案裡的內容（舊版網站的檔案只加入作品）；有作品會被移除時，選好檔案後會先列出來讓你確認。請先匯出 JSON 備份目前角色，再繼續匯入。",
+        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。自創房規資料庫也會換成檔案裡的內容（舊版網站的檔案只加入作品）；有作品會被移除時，選好檔案後會先列出來讓你確認。請先匯出 JSON 備份目前角色，再繼續匯入。"
+          + (autosaveLockState === "paused" ? "\n\n匯入後會改在這個分頁編輯，另一個分頁會暫停自動存檔。" : ""),
         cancelLabel: "取消",
         confirmLabel: "選擇 JSON 檔案",
         intent: "danger",
