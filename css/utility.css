@@ -91,6 +91,67 @@ html[data-view-mode="tabletop"] .share-mode-tip__heading {
   padding-inline-end: 52px;
 }
 
+/* 多分頁：暫停自動存檔的提示條（index.html 的 #tab-lock-bar）。不是錯誤：中性灰框，不用警告黃；位置同分享說明條。 */
+.tab-lock-bar {
+  display: grid;
+  gap: 0.25rem;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-inline-start-width: 5px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+  color: var(--text-body);
+  line-height: 1.6;
+}
+
+.tab-lock-bar[hidden] {
+  display: none;
+}
+
+.tab-lock-bar p {
+  margin: 0;
+}
+
+.tab-lock-bar__title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+
+.tab-lock-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+button.tab-lock-bar__button {
+  width: auto;
+  min-width: 8rem;
+  padding-inline: 1rem;
+}
+
+button.tab-lock-bar__button[hidden] {
+  display: none;
+}
+
+/* 危險的選項（覆蓋另一個分頁的修改）：次要位置、危險字色。 */
+button.tab-lock-bar__button--danger {
+  color: var(--danger);
+}
+
+html[data-view-mode="tabletop"] .tab-lock-bar__title {
+  padding-inline-end: 52px;
+}
+
+@media (max-width: 600px) {
+  .tab-lock-bar__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
 /* 分享模式少掉的選單項目直接隱藏（不只停用），其餘按鈕依序補進兩欄網格，畫面順序與鍵盤焦點順序一致。 */
 html.is-share-mode :is(#help-quick-build-btn, #set-default-abilities, #restart-onboarding-btn, #clear-storage-btn, #user-library-btn, #import-json-btn, .share-url-btn, .utility-menu__setting--auto-calc),
 html.is-share-mode .utility-menu__system:not(:has(#pwa-menu-btn:not([hidden]))) {
