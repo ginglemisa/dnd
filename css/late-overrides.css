@@ -396,7 +396,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 @media (min-width: 720px) {
   .tabletop-health-controls .tabletop-hp-primary,
   .tabletop-health-controls .tabletop-hp-temporary,
-  .tabletop-health-controls .tabletop-life-controls > * {
+  .tabletop-health-controls .tabletop-life-controls :is(input, button) {
     height: 3rem;
     min-height: 3rem;
   }
@@ -431,7 +431,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 @media (min-width: 389px) and (max-width: 719px) {
   .tabletop-health-layout:not(.tabletop-health-layout--avatar-collapsed) .tabletop-hp-primary,
   .tabletop-health-layout:not(.tabletop-health-layout--avatar-collapsed) .tabletop-hp-temporary,
-  .tabletop-health-layout:not(.tabletop-health-layout--avatar-collapsed) .tabletop-life-controls > * {
+  .tabletop-health-layout:not(.tabletop-health-layout--avatar-collapsed) .tabletop-life-controls :is(input, button) {
     height: clamp(3rem, 10.5vw, 4.75rem);
     min-height: clamp(3rem, 10.5vw, 4.75rem);
   }
@@ -452,7 +452,7 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
 
   .tabletop-health-layout--avatar-collapsed .tabletop-hp-primary,
   .tabletop-health-layout--avatar-collapsed .tabletop-hp-temporary,
-  .tabletop-health-layout--avatar-collapsed .tabletop-life-controls > * {
+  .tabletop-health-layout--avatar-collapsed .tabletop-life-controls :is(input, button) {
     height: 3rem;
     min-height: 3rem;
   }
@@ -466,10 +466,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
   .tabletop-health-layout--avatar-collapsed .tabletop-hp-primary strong,
   .tabletop-health-layout--avatar-collapsed .tabletop-hp-temporary strong {
     font-size: 1.25rem;
-  }
-
-  .tabletop-health-layout--avatar-collapsed .tabletop-life-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -504,10 +500,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .inventory-more-swit
     max-width: max(5.75rem, calc(29vw - 15.08px));
     max-width: max(5.75rem, 29cqw);
     justify-self: center;
-  }
-
-  .tabletop-health-layout .tabletop-life-controls {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .tabletop-health-layout .tabletop-temporary-hp-form,

@@ -438,10 +438,6 @@
   .tabletop-health-layout:not(.tabletop-health-layout--avatar-collapsed) .tabletop-hp-label {
     white-space: nowrap;
   }
-
-  .tabletop-health-layout:not(.tabletop-health-layout--avatar-collapsed) .tabletop-life-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
 }
 
 @media (min-width: 560px) and (max-width: 719px) {
@@ -482,10 +478,6 @@
     grid-row: 2;
     padding-top: 0;
     border-top: 0;
-  }
-
-  .tabletop-health-layout .tabletop-life-controls input {
-    grid-column: 1 / -1;
   }
 }
 
@@ -535,10 +527,6 @@
 
   .tabletop-health-controls .tabletop-hp-label {
     white-space: nowrap;
-  }
-
-  .tabletop-health-controls .tabletop-life-controls {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -757,10 +745,6 @@ html.tabletop-avatar-modal-open { overflow: hidden; }
 .tabletop-temporary-hp-form > label {
   display: block;
   margin-bottom: 0.45rem;
-}
-
-.tabletop-life-controls {
-  display: grid;
 }
 
 .tabletop-life-controls input,
