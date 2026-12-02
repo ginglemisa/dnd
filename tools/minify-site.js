@@ -3,7 +3,7 @@
 // 只壓根目錄的 *.html、*.js（含 *.generated.js）、*.css 與 css/*.css；不壓：
 // - 已經壓過的第三方檔（*.min.js）、sw.js（pwa-release.js 之後會用 repo 的範本重寫）、
 // - 離線單檔 twd20.html（這次不壓）、從私人 repo 併入的 /al/*.html 與 ddex01xx.html（不是這個 repo 的程式）、
-// - 子資料夾（tools/、content/、cloudflare/ 等跟著 git archive 進發布目錄，網站不載入）。
+// - 子資料夾與根目錄的 validate-*.js（tools/、content/、cloudflare/、回歸測試跟著 git archive 進發布目錄，網站不載入）。
 // iOS 15（Safari 15.4）：terser ecma 2020、safari10；傳統 <script> 共用全域，頂層名稱一律不縮（toplevel: false），
 // 函式與類別名稱保留、不做 unsafe 壓縮。HTML 只收合空白（保留一個空白，pre／textarea 不動）、拿掉註解，屬性一律不動。
 "use strict";
@@ -28,7 +28,9 @@ const TERSER_OPTIONS = Object.freeze({
 });
 
 // clean-css 第 1 級：只做單一規則內的安全改寫（空白、註解、數值寫法），不合併或搬動規則，覆蓋順序不變。
-const cleanCss = new CleanCSS({ level: 1, compatibility: "*", inline: false, rebase: false });
+// replaceTimeUnits 關掉：它把減少動態效果用的 0.01ms 改成 0s（.01ms 甚至變成 NaNs），動畫的結束狀態會不同。
+const CLEAN_CSS_OPTIONS = Object.freeze({ level: { 1: { replaceTimeUnits: false } }, compatibility: "*", inline: false, rebase: false });
+const cleanCss = new CleanCSS(CLEAN_CSS_OPTIONS);
 
 function minifyCss(source, file) {
   const output = cleanCss.minify(source);
@@ -49,7 +51,8 @@ const HTML_OPTIONS = Object.freeze({
   removeOptionalTags: false,
   decodeEntities: false,
   keepClosingSlash: true,
-  minifyCSS: text => minifyCss(text, "inline style"),
+  // 交給 html-minifier-terser 內建的 clean-css 包裝：style 屬性與 media 條件要先包成規則才能壓（失敗時照原文）。
+  minifyCSS: { ...CLEAN_CSS_OPTIONS },
   minifyJS: { ...TERSER_OPTIONS }
 });
 
@@ -60,7 +63,8 @@ function listFiles(root) {
   for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const name = entry.name;
-    if (SKIP.has(name) || name.endsWith(".min.js") || /^ddex\d+\.html$/u.test(name)) continue;
+    // validate-*.js 是回歸測試（Node 執行），跟著 git archive 進發布目錄，網站不載入。
+    if (SKIP.has(name) || name.endsWith(".min.js") || /^ddex\d+\.html$/u.test(name) || /^validate-.*\.js$/u.test(name)) continue;
     if ([".html", ".js", ".css"].includes(path.extname(name))) files.push(name);
   }
   const cssDir = path.join(root, "css");
@@ -79,7 +83,9 @@ async function minifyFile(root, file) {
     output = result.code;
   } else if (file.endsWith(".css")) output = minifyCss(source, file);
   else output = await minifyHtml(source, HTML_OPTIONS);
-  if (typeof output !== "string" || (source.trim() && !output.trim())) throw new Error(`${file}: 壓縮結果是空的`);
+  // 只有註解的檔案（例如上線建置的 class-content.private.generated.js）壓完本來就是空的。
+  const hasCode = file.endsWith(".js") ? source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/gu, "").trim() !== "" : source.trim() !== "";
+  if (typeof output !== "string" || (hasCode && !output.trim())) throw new Error(`${file}: 壓縮結果是空的`);
   fs.writeFileSync(full, output);
   return { file, before: Buffer.byteLength(source), after: Buffer.byteLength(output),
     gzipBefore: zlib.gzipSync(source).length, gzipAfter: zlib.gzipSync(output).length };
