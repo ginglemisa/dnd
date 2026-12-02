@@ -479,6 +479,42 @@ async function main() {
       field("hp", 1); field("lifedicen", 2);
       check(TabletopMode.spendHitDice({ count: 8, forceRoll: true }).spent === 2
         && context().hitDice === 0, "forced batch stops at remaining dice");
+      // 兼職（C4）：每個職業各自的生命骰（__hitDiceUsed），#lifedicen 是剩餘合計的鏡像；指定職業只擲那一種，
+      // 沒指定時從大的骰子開始（同種照職業順序）；長休全部回滿；擲骰歷史與結果標出職業與骰子。
+      prepare("fighter", 5);
+      setCharacterMulticlassState({ enabled: true, classes: [{ classId: "wizard", level: 3 }, { classId: "", level: 1 }] });
+      syncHitDiceCountToLevel({ preserveCurrent: true });
+      const dice = () => getCharacterHitDice().map(item => `${item.classId}:${item.die}:${item.remaining}/${item.level}`).join(" ");
+      check(dice() === "fighter:10:5/5 wizard:6:3/3" && document.getElementById("lifedicen").value === "8", "multiclass hit dice per class, pending class has none, mirror is the total");
+      check(document.getElementById("lifedicen").hidden && !document.getElementById("hit-dice-button").hidden
+        && document.getElementById("hit-dice-button").textContent === "8／8", "sheet shows the hit dice button instead of the dropdown");
+      check(setCharacterHitDiceRemaining("fighter", 2) && dice() === "fighter:10:2/5 wizard:6:3/3" && getCharacterHitDiceUsed("fighter") === 3
+        && document.getElementById("lifedicen").value === "5", "setting one class rewrites only its usage and the mirror");
+      const rollLabels = [];
+      window.DiceRoller = { isEnabled: () => true, rollExpression: (expression, options) => { rollLabels.push(`${options.label}|${expression}`); return { total: 1, expression }; } };
+      field("hp", 1);
+      const wizardRoll = TabletopMode.spendHitDice({ classId: "wizard" });
+      check(wizardRoll.ok && dice() === "fighter:10:2/5 wizard:6:2/3" && rollLabels[0] === "生命骰（法師 D6）|1d6+2"
+        && wizardRoll.records[0].startsWith("法師 D6：") && wizardRoll.spentByClass[0].classId === "wizard", "a chosen class spends only its own die");
+      const batch = TabletopMode.spendHitDice({ count: 4 });
+      check(batch.ok && batch.spent === 4 && dice() === "fighter:10:0/5 wizard:6:0/3" && rollLabels.slice(1).join() === "生命骰（戰士 D10）|1d10+2,生命骰（戰士 D10）|1d10+2,生命骰（法師 D6）|1d6+2,生命骰（法師 D6）|1d6+2"
+        && document.getElementById("lifedicen").value === "0", "without a class the biggest dice go first");
+      check(!TabletopMode.spendHitDice({ classId: "fighter" }).ok && TabletopMode.spendHitDice({ classId: "fighter" }).reason === "戰士的生命骰已用盡。", "an empty class says which class ran out");
+      window.DiceRoller = originalRoller;
+      check(rest("longRest").ok && dice() === "fighter:10:5/5 wizard:6:3/3" && document.getElementById("lifedicen").value === "8"
+        && !Object.keys(collectStateObject().__hitDiceUsed).length, "long rest restores every class");
+      setCharacterHitDiceRemaining("wizard", 1);
+      const savedMulticlass = JSON.parse(JSON.stringify(collectStateObject()));
+      check(savedMulticlass.__hitDiceUsed.wizard === 2 && savedMulticlass.lifedicen === "6", "autosave and JSON carry the usage and the mirror");
+      setCharacterHitDiceRemaining("wizard", 3);
+      applyStateObject({ ...savedMulticlass, lifedicen: "8" });
+      check(dice() === "fighter:10:5/5 wizard:6:1/3" && document.getElementById("lifedicen").value === "6", "loading recomputes the mirror from the usage");
+      field("class", "rogue");
+      check(dice() === "rogue:8:5/5 wizard:6:1/3" && !Object.hasOwn(collectStateObject().__hitDiceUsed, "fighter"), "changing the starting class drops its usage");
+      setCharacterMulticlassState({ enabled: true, classes: [] });
+      setCharacterMulticlassState(null);
+      syncHitDiceCountToLevel({ preserveCurrent: true });
+      check(!document.getElementById("lifedicen").hidden && document.getElementById("hit-dice-button").hidden, "closing multiclass shows the dropdown again");
       // 魔法物品的次數池：短休恢復 shortRest 的池，長休也恢復 longRest 的池；黎明與不恢復的池不動，滿的池不記進存檔。
       prepare("fighter");
       Inventory.restore({ version: 1, items: [

@@ -531,6 +531,45 @@
     return true;
   }
 
+  /** 長休（全部回滿）：清掉所有職業的生命骰用量。沒開兼職時沒有用量，#lifedicen 由呼叫端設回等級。 */
+  function resetCharacterHitDiceUsed() {
+    characterHitDiceUsed = {};
+  }
+
+  /** 清掉角色已經沒有的職業的用量（起始職業換成別的職業時；移除、換兼職的職業由 multiclass-ui.js 先清）。 */
+  function pruneCharacterHitDiceUsed() {
+    if (!characterMulticlass) return;
+    const owned = new Set(getCharacterClassEntries().map(entry => entry.classId));
+    Object.keys(characterHitDiceUsed).forEach(classId => { if (!owned.has(classId)) delete characterHitDiceUsed[classId]; });
+  }
+
+  /**
+   * 角色的生命骰（C4），數值頁按鈕與視窗、跑團的生命骰列、短休與長休共用：[{ classId, name, level, die, used, remaining }]。
+   * 開了兼職：每個認得的職業一筆（照職業順序，起始職業在前；待選與找不到的職業沒有），用量讀 __hitDiceUsed。
+   * 沒開：起始職業一筆，數量是總等級、剩餘讀 #lifedicen（照舊）。沒選職業、等級未填或職業沒有生命骰時是空陣列。
+   */
+  function getCharacterHitDice() {
+    const entries = getCharacterClassEntries();
+    if (!entries.length) return [];
+    const describe = (classId, level, remaining) => {
+      const rules = getClassRules(classId);
+      const die = Number(rules?.hitDie) || 0;
+      if (!die || !(level >= 1)) return null;
+      const left = Math.min(level, Math.max(0, remaining));
+      return { classId, name: rules.name || "", level, die, used: level - left, remaining: left };
+    };
+    if (!characterMulticlass) {
+      const level = getCharacterTotalLevel(null, { blank: 0 });
+      const control = globalScope.document?.getElementById?.("lifedicen");
+      const item = describe(entries[0].classId, level, Number.parseInt(control?.value || "0", 10) || 0);
+      return item ? [item] : [];
+    }
+    return entries.flatMap(({ classId, level }) => {
+      const item = describe(classId, level, level - getCharacterHitDiceUsed(classId));
+      return item ? [item] : [];
+    });
+  }
+
   /** 讀檔（autosave、JSON、分享，已經過預檢與版本轉換）時換上角色資料的兼職欄位；沒有時是沒開兼職（不留上一張角色的）。 */
   function restoreCharacterMulticlassState(data) {
     const multiclass = isPlainObject(data) ? data[MULTICLASS_STATE_KEY] : null;
@@ -2762,6 +2801,9 @@
     isCharacterClassOptionChecked,
     getCharacterHitDiceUsed,
     setCharacterHitDiceUsed,
+    resetCharacterHitDiceUsed,
+    pruneCharacterHitDiceUsed,
+    getCharacterHitDice,
     restoreCharacterMulticlassState,
     collectCharacterMulticlassState,
     getEffectSourceKindLabel,
