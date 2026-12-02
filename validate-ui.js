@@ -3936,7 +3936,7 @@ async function verifyCharacterFeatures(browser, url) {
     assert.equal(await modal.locator(`${backgroundView} strong`, { hasText: "背景：" }).isHidden(), true, "title replaces the background name row");
     assert.match(await modal.locator(backgroundView).textContent(), /屬性：體質、感知、魅力[\s\S]*技能熟練：醫藥、宗教/, "background detail lists use 、");
     if (previousBackground !== "seeker") {
-      assert.equal(await modal.locator("#background-features-section > .class-view-row").textContent(), previousBackground ? "更換背景：孤芳(擴充)" : "選擇背景：孤芳(擴充)");
+      assert.equal(await modal.locator("#background-features-section > .class-view-row").textContent(), previousBackground ? "更換背景：孤芳" : "選擇背景：孤芳");
     }
     if (previousBackground) await picker.locator(`[data-feature-picker="background"] [data-picker-value="${previousBackground}"]`).click();
     assert.equal(await pickerOptions("class").first().isVisible(), false);

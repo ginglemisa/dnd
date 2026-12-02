@@ -2327,9 +2327,8 @@ function renderOriginViewRow(field, panel, current, viewed) {
     row.className = "class-view-row";
     title.after(row);
   }
-  const name = option.text;
   const plainName = getOriginPlainName(field, option);
-  const button = createClassViewButton(current ? `更換${config.label}：${name}` : `選擇${config.label}：${name}`, {
+  const button = createClassViewButton(current ? `更換${config.label}：${plainName}` : `選擇${config.label}：${plainName}`, {
     accent: true,
     label: current ? `把角色的${config.label}換成${plainName}` : `選擇${plainName}作為角色的${config.label}`
   });
