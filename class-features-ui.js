@@ -3279,19 +3279,28 @@ async function renderClassSrdView() {
   const subclassId = ctx.subclassId;
   const nextLevel = ctx.owned && !classViewHigh && Number.isFinite(ctx.maxLevel) ? ctx.maxLevel + 1 : Infinity;
   template.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(raw, subclassId), nextLevel, subclassId);
-  // 附錄頁籤（超魔、魔祈）屬於起始職業：看的是別的職業時另外照起始職業畫。
-  const starting = getStartingClassValue();
-  let appendixTemplate = template;
-  if (!ctx.isStarting && starting && Object.hasOwn(data, starting)) {
-    appendixTemplate = document.createElement("template");
-    const startingSubclass = window.getSelectedSubclassId?.(starting) || "";
-    const level = Number.parseInt(document.getElementById("level")?.value, 10);
-    appendixTemplate.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(data[starting], startingSubclass), Number.isInteger(level) ? level + 1 : Infinity, startingSubclass);
-  }
   // SRD 版內文的規則說明提示框（內容檔的 [[名稱]]，例如傳奇恩惠）：換成和網站版相同、鍵盤可操作的按鈕。
-  [template, appendixTemplate].forEach(item => item.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill, tip.textContent))));
+  const withRuleTips = item => {
+    item.content.querySelectorAll("span.skill-tip").forEach(tip => tip.replaceWith(createFeatureRuleTip(tip.dataset.skill, tip.textContent)));
+    return item;
+  };
+  withRuleTips(template);
+  // 附錄頁籤（超魔、魔祈）屬於擁有它的職業（起始職業或兼職，C3-a；沒有時照起始職業）：看的是別的職業時另外照那個職業的職業等級與子職畫。
+  const appendixTemplates = new Map();
+  const appendixTemplateFor = panel => {
+    const owner = getCharacterAppendixOwner(panel) || getStartingClassValue();
+    if (!owner || owner === ctx.classId || !Object.hasOwn(data, owner)) return template;
+    if (!appendixTemplates.has(owner)) {
+      const ownerTemplate = document.createElement("template");
+      const ownerSubclass = window.getSelectedSubclassId?.(owner) || "";
+      const level = window.getCharacterClassLevel?.(owner, null, { blank: 0 }) || 0;
+      ownerTemplate.innerHTML = getClassFeatureHtmlBeforeLevel(withUserSubclassSrdNote(data[owner], ownerSubclass), level ? level + 1 : Infinity, ownerSubclass);
+      appendixTemplates.set(owner, withRuleTips(ownerTemplate));
+    }
+    return appendixTemplates.get(owner);
+  };
   containers.forEach(({ panel, appendix, element }) => {
-    const content = (appendix ? appendixTemplate : template).content.querySelector(`[data-class-feature-panel="${panel}"]`);
+    const content = (appendix ? appendixTemplateFor(panel) : template).content.querySelector(`[data-class-feature-panel="${panel}"]`);
     // 這個職業沒有的附錄頁籤（例如術士沒有「魔祈」）：頁籤本身不顯示，內容清空即可。
     if (!content && appendix) {
       element.replaceChildren();
