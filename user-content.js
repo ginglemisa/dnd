@@ -1500,11 +1500,15 @@
   // n 只增不減（spellSeq 是用過的最大號），來源識別碼「<作品／能力／特質 ID>-s<n>」寫進角色法術清單與免費次數，刪列不位移。
   // level：角色（專長、種族）或職業（子職）達到這個等級才給；省略是取得專長、能力、特質時就給。
   // spellAbility：施法屬性，一個專長／能力／特質一份，套用到那一處全部的法術：sheet 角色卡的施法屬性、fixed 固定、choose 讓玩家選。
+  // shortRest／shortRestProficiency（12-02）：免費次數短休或長休都恢復（同網站其他短休恢復的資源；spell-sources.js 寫 freeUsesRecover: "short"）。
+  // 下拉照這個順序：長休的兩種後面接短休的兩種。
   const GRANTED_SPELL_USES = Object.freeze({ prepared: "始終準備（用法術位施放）", longRest: "每長休免費 1 次（也能用法術位）",
-    proficiency: "每長休免費「熟練加值」次（也能用法術位）", atWill: "隨意施放（不耗法術位）" });
+    proficiency: "每長休免費「熟練加值」次（也能用法術位）", shortRest: "每短休或長休免費 1 次（也能用法術位）",
+    shortRestProficiency: "每短休或長休免費「熟練加值」次（也能用法術位）", atWill: "隨意施放（不耗法術位）" });
   // 簡短的寫法（說明裡「給予法術」那一行）。
-  const GRANTED_SPELL_USE_SHORT = Object.freeze({ prepared: "始終準備", longRest: "每長休免費 1 次，也能用法術位", proficiency: "每長休免費熟練加值次，也能用法術位", atWill: "隨意施放" });
-  const GRANTED_SPELL_MAX = Object.freeze({ feat: 4, race: 3, subclass: 10, option: 2 }); // option：選項庫的選項（21.37，同 OPTION_LIBRARY_LIMITS.spells）
+  const GRANTED_SPELL_USE_SHORT = Object.freeze({ prepared: "始終準備", longRest: "每長休免費 1 次，也能用法術位", proficiency: "每長休免費熟練加值次，也能用法術位",
+    shortRest: "每短休或長休免費 1 次，也能用法術位", shortRestProficiency: "每短休或長休免費熟練加值次，也能用法術位", atWill: "隨意施放" });
+  const GRANTED_SPELL_MAX = Object.freeze({ feat: 5, race: 3, subclass: 10, option: 2 }); // option：選項庫的選項（21.37，同 OPTION_LIBRARY_LIMITS.spells）
   const GRANTED_SPELL_SEQ_MAX = 999;
   const GRANTED_SPELL_ROW_KEYS = Object.freeze(["n", "level", "spell", "pick", "use"]);
   const SPELL_PICK_KEYS = Object.freeze(["ring", "classes", "schools", "ritual"]);

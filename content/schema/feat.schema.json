@@ -704,7 +704,7 @@
     "spells": {
       "type": "array",
       "minItems": 1,
-      "maxItems": 4,
+      "maxItems": 5,
       "description": "給予法術（同角色卡自訂專長的格式，一列一個指定的法術）：選了而且可用時列在法術頁，不占準備名額；來源識別碼是「專長 ID-s<序號>」（序號照這個清單從 1 起算，不可調換順序）。",
       "items": {
         "type": "object",
@@ -724,9 +724,11 @@
               "prepared",
               "longRest",
               "proficiency",
+              "shortRest",
+              "shortRestProficiency",
               "atWill"
             ],
-            "description": "施放方式：prepared 始終準備（用法術位）、longRest 每長休免費 1 次、proficiency 每長休免費熟練加值次（都也能用法術位）、atWill 隨意施放（不耗法術位）。戲法照戲法施放。"
+            "description": "施放方式：prepared 始終準備（用法術位）、longRest 每長休免費 1 次、proficiency 每長休免費熟練加值次、shortRest 每短休或長休免費 1 次、shortRestProficiency 每短休或長休免費熟練加值次（都也能用法術位）、atWill 隨意施放（不耗法術位）。戲法照戲法施放。"
           },
           "level": {
             "type": "integer",

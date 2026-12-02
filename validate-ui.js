@@ -10760,6 +10760,76 @@ function userGrantedSpellCharacter(extra = {}) {
     "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "user-feat-grants01", __userContent: userGrantedSpellContent(), ...extra };
 }
 
+// 給予法術的短休版本（12-02）：「每短休或長休免費 1 次／熟練加值次（也能用法術位）」。格式收 shortRest／shortRestProficiency；
+// 角色法術清單照長休版本給免費次數，另帶 freeUsesRecover: "short"：短休與長休都恢復（長休版本短休不恢復）；說明那一行、
+// 編輯視窗的選項順序；autosave、JSON、分享都保留。
+async function verifyUserGrantedShortRestSpells(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const content = () => {
+    const base = userGrantedSpellContent();
+    base.feats[0].spellSeq = 3;
+    base.feats[0].spells = [{ n: 1, spell: "misty-step", use: "longRest" }, { n: 2, spell: "shield", use: "shortRest" }, { n: 3, spell: "detect-magic", use: "shortRestProficiency" }];
+    base.feats[0].spellAbility = { kind: "sheet" };
+    return base;
+  };
+  const character = () => userGrantedSpellCharacter({ hp: "30", __userContent: content() });
+  const freeState = () => page.evaluate(() => Object.fromEntries(SpellManagement.getEntries().filter(entry => entry.sourceKey?.startsWith("user-feat-grants01-s")).map(entry => {
+    const spec = getFreeSpellUseSpec(entry);
+    const controls = getSpellFreeUseControls(entry);
+    return [entry.spellId, { uses: entry.freeUses, recover: entry.freeUsesRecover || "", count: spec?.count ?? 0, shortRest: spec?.shortRest === true,
+      used: controls.filter(control => control.canonical.checked).length }];
+  })));
+  const spendAll = () => page.evaluate(() => SpellManagement.getEntries().filter(entry => entry.sourceKey?.startsWith("user-feat-grants01-s")).forEach(entry =>
+    getSpellFreeUseControls(entry).forEach(control => { control.canonical.checked = true; control.canonical.dispatchEvent(new Event("change", { bubbles: true })); })));
+  const rest = kind => page.evaluate(kind => TabletopMode.commitRest(kind, {}, TabletopMode.getRestContext().token).ok, kind);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    // 格式：兩個新值收，其他沒見過的值整份拒絕。
+    assert.deepEqual(await page.evaluate(feat => ["shortRest", "shortRestProficiency", "dawn", "short"].map(use =>
+      Boolean(UserContent.normalizeLibrary({ version: 1, feats: [{ ...feat, spellSeq: 1, spells: [{ n: 1, spell: "misty-step", use }] }] }))), userGrantedSpellContent().feats[0]),
+    [true, true, false, false], "granted spells accept the two short-rest uses");
+    // 編輯視窗的選項：長休兩種後面接短休兩種。
+    assert.deepEqual(await page.evaluate(() => Object.values(UserContent.GRANTED_SPELL_USES)), ["始終準備（用法術位施放）", "每長休免費 1 次（也能用法術位）",
+      "每長休免費「熟練加值」次（也能用法術位）", "每短休或長休免費 1 次（也能用法術位）", "每短休或長休免費「熟練加值」次（也能用法術位）", "隨意施放（不耗法術位）"],
+    "the use options list the short-rest versions after the long-rest ones");
+
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, character());
+    // 遊俠 5 級熟練加值 3：短休版本 1 次、熟練加值版本 3 次，都短休恢復；長休版本照舊。
+    const expected = used => ({ "misty-step": { uses: 1, recover: "", count: 1, shortRest: false, used: used[0] },
+      shield: { uses: 1, recover: "short", count: 1, shortRest: true, used: used[1] }, "detect-magic": { uses: "proficiency", recover: "short", count: 3, shortRest: true, used: used[2] } });
+    assert.deepEqual(await freeState(), expected([0, 0, 0]), "short-rest uses give 1 or proficiency-bonus free casts that recover on a short rest");
+    assert.match(await page.evaluate(() => document.getElementById("derived-feat-ranger-level-4").closest(".form-row").querySelector(".feat-desc-grants").textContent),
+      /護盾術（每短休或長休免費 1 次，也能用法術位）；偵測魔法（每短休或長休免費熟練加值次，也能用法術位）/u, "the granted-spells line names the short-rest uses");
+    // 短休：短休版本回滿、長休版本不動；長休：全部回滿。
+    await spendAll();
+    assert.deepEqual(await freeState(), expected([1, 1, 3]));
+    assert.equal(await rest("shortRest"), true);
+    assert.deepEqual(await freeState(), expected([1, 0, 0]), "a short rest recovers the short-rest uses only");
+    await spendAll();
+    assert.equal(await rest("longRest"), true);
+    assert.deepEqual(await freeState(), expected([0, 0, 0]), "a long rest recovers every free use");
+    // 三條存檔路：用掉的次數照計數類勾選框存（autosave），作品的 use 隨 JSON 與分享帶。
+    await spendAll();
+    await page.evaluate(() => saveAllFields());
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
+    assert.deepEqual(await freeState(), expected([1, 1, 3]), "autosave keeps the used short-rest free casts");
+    assert.deepEqual(await page.evaluate(() => [JSON.parse(collectJsonExportText().text).__userContent.feats[0].spells.map(row => row.use),
+      collectShareState().__userContent.feats[0].spells.map(row => row.use)]),
+    [["longRest", "shortRest", "shortRestProficiency"], ["longRest", "shortRest", "shortRestProficiency"]], "JSON and the share link carry the uses");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => window.SHARE_MODE === true && !autosaveSuspended);
+    // 分享頁照規則列出免費次數；用掉幾次不隨分享帶（長休版本也一樣，既有行為）。
+    assert.deepEqual(await freeState(), expected([0, 0, 0]), "the share page lists the short-rest free casts like the long-rest one");
+    console.log("Granted spells short-rest uses: format, editor options, 1 and proficiency counts, short/long rest recovery, autosave/JSON/share passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 // 「在角色卡顯示『給予法術』那一行」（12-02）：作品的 hideSpellLine 只收布林（true 留、false 不寫），專長、子職能力、種族特質、選項庫選項與魔能祈喚都有；
 // 不顯示時角色卡那一行拿掉，法術照常給；autosave、JSON、分享都保留；編輯視窗的勾選框預設勾著、沒有法術時不出現。
 async function verifyUserSpellLine(browser, url) {
@@ -10884,7 +10954,7 @@ async function verifyUserGrantedSpells(browser, url) {
         accepts(withFeat({ spells: [{ n: 1, spell: "misty-step", pick: { ring: 1 }, use: "prepared" }] })),
         accepts(withFeat({ spells: [{ n: 1, pick: { ring: 0, ritual: true }, use: "prepared" }] })),
         accepts(withFeat({ spells: [{ n: 1, spell: "misty-step", use: "shortRest" }] })),
-        accepts(withFeat({ spellSeq: 5, spells: [1, 2, 3, 4, 5].map(n => ({ n, spell: "misty-step", use: "prepared" })) })),
+        accepts(withFeat({ spellSeq: 6, spells: [1, 2, 3, 4, 5, 6].map(n => ({ n, spell: "misty-step", use: "prepared" })) })),
         accepts(withFeat({ spellAbility: { kind: "choose", from: ["cha"] } })),
         accepts(withFeature({ spells: [{ n: 1, level: 2, spell: "misty-step", use: "prepared" }] })),
         accepts({ subclasses: [{ ...subclass, featureSeq: 2, features: [...subclass.features, { n: 2, level: 3, name: "", text: "補充。", spellSeq: 1, spells: [{ n: 1, spell: "misty-step", use: "prepared" }] }] }] }),
@@ -10896,7 +10966,11 @@ async function verifyUserGrantedSpells(browser, url) {
         UserContent.isValidPickState({ "derived-feat-ranger-level-4-user-pick-spell3-2": "charm-person" })];
     }, userGrantedSpellContent()),
     [true, false, false, false, false, false, false, false, false, false, true, false, false, true, false],
-    "granted spells: n within spellSeq, a fixed spell or a pick, no ritual cantrips, four uses, at most 4 per feat, 2+ abilities to choose, row levels from the feature level, none on supplements; one pick slot each");
+    "granted spells: n within spellSeq, a fixed spell or a pick, no ritual cantrips, four uses, at most 5 per feat, 2+ abilities to choose, row levels from the feature level, none on supplements; one pick slot each");
+    // 專長最多 5 列（12-02 由 4 列提高）：5 列收、6 列整份拒絕（上面那一格）。
+    assert.equal(await page.evaluate(content => Boolean(UserContent.normalizeLibrary({ ...content,
+      feats: [{ ...content.feats[0], spellSeq: 5, spells: [1, 2, 3, 4, 5].map(n => ({ n, spell: "misty-step", use: "prepared" })) }] })), userGrantedSpellContent()),
+    true, "a feat can grant up to 5 spells");
 
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userGrantedSpellCharacter());
     const sheet = () => page.evaluate(() => ({
@@ -13090,7 +13164,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
       node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
       node.previousElementSibling.classList.contains("user-content-grants")]),
     ["給予法術（選填）", "法術會列在法術頁，標示「林語者（專長）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色卡的專長欄位挑選，自創法術也能選。",
-      "＋新增法術（0／4）", true, true], "the box sits under the grants, names the feat in its note, and hides the ability line until a spell is added");
+      "＋新增法術（0／5）", true, true], "the box sits under the grants, names the feat in its note, and hides the ability line until a spell is added");
     await box.locator(".user-content-spell-grants__add").click();
     // 沒選法術就存：錯誤寫在「選擇法術」按鈕下方。
     await editor.locator(".app-dialog__button--primary").click();
@@ -13119,7 +13193,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     await third.locator(".user-content-spell-row__remove").click();
     assert.deepEqual(await box.evaluate(node => [node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
       Array.from(node.querySelectorAll(':scope > .user-content-line input[id$="-spell-ability-choose"], :scope > .user-content-line input[id*="-spell-ability-from-"]:checked'), input => input.value)]),
-    ["＋新增法術（2／4）", false, ["choose", "int", "wis", "cha"]], "the ability line defaults to a choice of intelligence, wisdom and charisma");
+    ["＋新增法術（2／5）", false, ["choose", "int", "wis", "cha"]], "the ability line defaults to a choice of intelligence, wisdom and charisma");
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
     const saved = await page.evaluate(() => UserContent.getFeats()[0]);
@@ -17031,7 +17105,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) await verifyTabLock(browser, url);
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
     if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
