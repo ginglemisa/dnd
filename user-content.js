@@ -65,9 +65,9 @@
   const MAX_LEVEL = 20;
   const FEAT_ID_PATTERN = /^user-feat-[a-z0-9]{8}$/u;
   // proficiencies 是第一版的給予名額（只有 skills／expertise／tools），讀進來時併進 grants。
-  // hideGrantLine：角色卡專長說明不顯示「給予：」那一行（只在不顯示時寫 true；21.11）。
+  // hideGrantLine：角色卡專長說明不顯示「給予：」那一行（只在不顯示時寫 true；21.11）。hideSpellLine：同樣地不顯示「給予法術：」那一行（12-02）。
   const FEAT_KEYS = new Set(["id", "name", "type", "prerequisite", "repeatable", "choices", "grants", "hideGrantLine", "proficiencies", "resource", "effects", "actions", "actionSeq",
-    "spells", "spellSeq", "spellAbility"]);
+    "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   // 不認得的欄位（之後的版本新增的）原樣保存、不使用：鍵名要像識別字、不能是危險鍵，
   // 值只能是 JSON 的基本型別、陣列與一般物件，每一筆作品合計不超過 EXTRA_LIMIT 字（JSON 長度）、最深 EXTRA_MAX_DEPTH 層。
   const EXTRA_LIMIT = LIMITS.extra;
@@ -1241,7 +1241,7 @@
   const SUBCLASS_CASTING_LIMITS = Object.freeze({ cantrips: 6, prepared: 25 });
   const SUBCLASS_CASTING_ABILITIES = Object.freeze(["int", "wis", "cha"]);
   const SUBCLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
-    "spells", "spellSeq", "spellAbility"]);
+    "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   // 選項清單的換法（單選組）：rest 短休或長休後、never 不能換、longRest 長休後。
   const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "不能換（選了就固定）", longRest: "長休後" });
   // 子職按鈕可以扣的職業資源（規劃 21.18 使用者決定）：key 是職業內容檔的資源 key；次數類一次扣 1，點數池（kind: points）一次扣 1～5。
@@ -1279,7 +1279,7 @@
   const RACE_TRAIT_ID_PATTERN = /^(user-race-[a-z0-9]{8})-t([1-9][0-9]{0,2})$/u;
   const RACE_KEYS = Object.freeze(["id", "name", "creatureType", "sizes", "speed", "darkvision", "intro", "traitSeq", "traits"]);
   const RACE_TRAIT_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions",
-    "spells", "spellSeq", "spellAbility"]);
+    "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
   const RACE_TRAIT_LEVELS = Object.freeze([1, 3, 5]);
   const RACE_SIZES = Object.freeze(["中型", "小型"]);
   const RACE_SPEEDS = Object.freeze([25, 30, 35, 40]);
@@ -1488,9 +1488,9 @@
     metamagic: Object.freeze({ classId: "sorcerer", label: "超魔法", list: "metamagic", minLevel: 2 })
   });
   const CLASS_OPTION_LISTS = Object.freeze({ invocations: "invocation", metamagic: "metamagic" });
-  const CLASS_OPTION_KEYS = Object.freeze(["id", "kind", "name", "text", "prereq", "spell", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice"]);
+  const CLASS_OPTION_KEYS = Object.freeze(["id", "kind", "name", "text", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice"]);
   // 只有魔能祈喚、只有超魔法才有的欄位（寫了另一種的欄位整份拒絕，不當成不認得的欄位收下）。
-  const INVOCATION_ONLY_KEYS = Object.freeze(["prereq", "spell", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions"]);
+  const INVOCATION_ONLY_KEYS = Object.freeze(["prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions"]);
   const METAMAGIC_ONLY_KEYS = Object.freeze(["cost", "dice"]);
   const CLASS_OPTION_SPELL_USES = Object.freeze({ "at-will": "隨意施放", once: "每長休免費 1 次" });
   // 給予法術的法術 ID：內建法術（小寫英數與 -）或自創法術（custom-spell-…）。
@@ -1595,6 +1595,9 @@
       result.spellAbility = ability;
     }
     if (value.spellSeq !== undefined) result.spellSeq = value.spellSeq;
+    // 角色卡不顯示「給予法術」那一行（只在不顯示時寫 true；同 hideGrantLine，12-02）。
+    if (value.hideSpellLine !== undefined && typeof value.hideSpellLine !== "boolean") return null;
+    if (value.hideSpellLine) result.hideSpellLine = true;
     return result;
   }
 
@@ -1662,6 +1665,8 @@
         if (!spellExtras || typeof spell.id !== "string" || !CLASS_OPTION_SPELL_ID_PATTERN.test(spell.id) || !Object.hasOwn(CLASS_OPTION_SPELL_USES, spell.use)) return null;
         option.spell = { id: spell.id, use: spell.use, ...spellExtras };
       }
+      if (value.hideSpellLine !== undefined && typeof value.hideSpellLine !== "boolean") return null;
+      if (value.hideSpellLine) option.hideSpellLine = true;
       const tips = normalizeTabletopHint(value, budget);
       if (!tips) return null;
       Object.assign(option, tips);
@@ -1712,7 +1717,7 @@
   const OPTION_LIBRARY_ATTACH_KINDS = Object.freeze(["class", "subclass", "feat", "race", "multiclass"]);
   const OPTION_LIBRARY_ATTACH_LABELS = Object.freeze({ class: "職業", subclass: "子職", feat: "專長", race: "種族" });
   const OPTION_LIBRARY_KEYS = Object.freeze(["id", "name", "shortName", "intro", "attach", "picks", "table", "tableSeq", "resource", "spend", "panels", "optionSeq", "options"]);
-  const LIBRARY_OPTION_KEYS = Object.freeze(["n", "name", "text", "summary", "hint", "grants", "hideGrantLine", "spells", "spellSeq", "spellAbility", "prereq", "use",
+  const LIBRARY_OPTION_KEYS = Object.freeze(["n", "name", "text", "summary", "hint", "grants", "hideGrantLine", "spells", "spellSeq", "spellAbility", "hideSpellLine", "prereq", "use",
     "actionSeq", "actions", "repeatable", "repeatNote"]);
   const isOptionLibraryId = value => typeof value === "string" && OPTION_LIBRARY_ID_PATTERN.test(value);
   // 官方庫的名稱（玩家的庫不能同名）。
@@ -2921,7 +2926,7 @@
     // 「選擇」「給予」各一行，放在效果前面。
     // 「給予」一行放在效果前面（「選擇」只存資料，角色卡不顯示）；作品設了 hideGrantLine 時不顯示這一行（效果、玩家選的下拉照舊）。
     [["給予", feat.hideGrantLine ? "" : grantsText(feat.grants, picksList, { abilityMax: abilityMaxForType(feat.type), compact: true })],
-      ["給予法術", grantedSpellsText(feat)]].filter(([, text]) => text).forEach(([label, text]) => {
+      ["給予法術", feat.hideSpellLine ? "" : grantedSpellsText(feat)]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = div("feat-desc-grants");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -6510,7 +6515,7 @@
     appendClassText(parent, describeUserText(fillGrantNames(feature.text, feature.grants, picksList), context));
     const grantLine = feature.grants && !feature.hideGrantLine ? grantsText(feature.grants, picksList, { compact: true }) : "";
     // 給予法術（5b）：子職叫「子職法術」，種族特質叫「給予法術」。
-    [["給予", grantLine], [spellLabel, grantedSpellsText(feature)]].filter(([, text]) => text).forEach(([label, text]) => {
+    [["給予", grantLine], [spellLabel, feature.hideSpellLine ? "" : grantedSpellsText(feature)]].filter(([, text]) => text).forEach(([label, text]) => {
       const line = element("p", "user-grant-line");
       const head = document.createElement("strong");
       head.textContent = label;
@@ -7318,7 +7323,8 @@
    * minLevel() 是列的取得等級下限（子職能力、種族特質目前的等級）。read(flag) 回傳 { spells?, spellSeq?, spellAbility? }。
    */
   // poolBlocked：外面另有合計上限時（選項庫整個庫的給予法術 20 列）回傳停用的原因（空字串＝可以新增）；onRowsChange：列數改了時通知。
-  function createSpellGrantEditor({ prefix, kind, value = {}, nextIndex, minLevel = () => 1, noteText = "", poolBlocked = () => "", onRowsChange = null }) {
+  function createSpellGrantEditor({ prefix, kind, value = {}, nextIndex, minLevel = () => 1, noteText = "", poolBlocked = () => "", onRowsChange = null,
+    spellLineText = "在角色卡顯示「給予法術」那一行" }) {
     const subclass = kind === "subclass";
     const max = GRANTED_SPELL_MAX[kind];
     const box = element("fieldset", "user-content-box user-content-compact user-content-spell-grants");
@@ -7359,7 +7365,9 @@
     const add = element("button", "user-content-add user-content-spell-grants__add");
     add.type = "button";
     const note = element("p", "user-content-note", noteText);
-    box.append(add, note);
+    // 角色卡要不要顯示「給予法術：」那一行（預設顯示；不顯示時作品寫 hideSpellLine: true，同「給予」那一格）。
+    const showSpellLine = choice("checkbox", { id: `${prefix}-show-spell-line`, checked: value.hideSpellLine !== true, text: spellLineText });
+    box.append(add, note, showSpellLine.row);
 
     // 取得等級的選項：取得時（不寫）＋ 2～20 級。
     const levelOptions = () => [["", kind === "feat" ? "專長取得時" : subclass ? "取得這項能力時" : kind === "option" ? "選這個選項時" : "取得這項特質時"],
@@ -7458,6 +7466,7 @@
       poolNote.textContent = reason;
       poolNote.hidden = !reason;
       abilityLine.line.hidden = !rows.length;
+      showSpellLine.row.hidden = !rows.length;
       if (onRowsChange && !syncing) {
         syncing = true;
         try { onRowsChange(); } finally { syncing = false; }
@@ -7505,11 +7514,12 @@
           result.spellAbility = { ...extras, kind: "choose", from };
         } else if (kindValue === "fixed") result.spellAbility = { ...extras, kind: "fixed", ability: fixedSelect.value };
         else result.spellAbility = { ...extras, kind: "sheet" };
+        if (!showSpellLine.input.checked) result.hideSpellLine = true;
       }
       if (seq > 0) result.spellSeq = seq;
       return result;
     }
-    return { box, read, count: () => rows.length, refresh: () => { syncing = true; try { syncRows(); } finally { syncing = false; } } };
+    return { box, read, count: () => rows.length, showSpellLine: showSpellLine.input, refresh: () => { syncing = true; try { syncRows(); } finally { syncing = false; } } };
   }
 
   function createHintEditor({ prefix, nextIndex, value = {}, tipsGrantKeys = () => [], tipsContext = () => null, titleName = "此項目的名稱" }) {
@@ -8653,6 +8663,7 @@
         allowGrant: key => !GRANT_ITEMS[key].druidSubclassOnly || fields.class.value === "druid", subclassGrants: true });
       // 子職法術（5b）：預設「角色卡的施法屬性（職業）」「始終準備」。
       row.spellEditor = createSpellGrantEditor({ prefix: `user-sc-f${index}`, kind: "subclass", value, nextIndex, minLevel: () => Number(level.value) || 1,
+        spellLineText: "在職業頁顯示「子職法術」那一行",
         noteText: "「始終準備」不占準備名額，用這個職業的法術位施放。角色到了每一列的取得等級才出現；設成「玩家選」的法術和施法屬性，由角色在職業頁這項能力下方挑選。" });
       row.optionEditor = createFeatureOptionEditor(row, value, index);
       row.resourceEditor = createFeatureResourceEditor(row, value, index);
@@ -9829,6 +9840,7 @@
         grantLineText: "在種族頁顯示「給予」那一行",
         baseNote: "角色等級達到這項特質的取得等級才生效。", pickNote: "角色在角色能力的種族頁這項特質下方選。" });
       row.spellEditor = createSpellGrantEditor({ prefix: `ur-t${index}`, kind: "race", value, nextIndex, minLevel: () => Number(level.value) || 1,
+        spellLineText: "在種族頁顯示「給予法術」那一行",
         noteText: "法術會列在法術頁，標示「特質名稱（種族名稱）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色能力的種族頁這項特質下方挑選，自創法術也能選。" });
       row.resourceEditor = createRaceResourceEditor(row, value, index);
       row.actionsEditor = createRaceActionsEditor(row, value);
@@ -10910,7 +10922,7 @@
     const extra = [];
     const grantLine = option.grants && !option.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
     if (grantLine) extra.push(`給予：${grantLine}`);
-    if (option.spell) {
+    if (option.spell && !option.hideSpellLine) {
       const spellName = globalScope.SpellCatalog?.getSpell?.(option.spell.id)?.nameZh || (isUserSpellId(option.spell.id) ? "找不到的自創法術" : option.spell.id);
       extra.push(`法術：${spellName}（${CLASS_OPTION_SPELL_USES[option.spell.use]}）`);
     }
@@ -11271,13 +11283,17 @@
       const useWrap = element("div", "user-content-ticks");
       useWrap.append(useAtWill.row, useOnce.row);
       const useLine = compactLine("施放方式", useWrap);
+      // 職業頁要不要顯示「法術：」那一段（預設顯示；不顯示時作品寫 hideSpellLine: true，同「給予」那一格）。
+      const showSpellLine = choice("checkbox", { id: "user-co-show-spell-line", checked: draft.hideSpellLine !== true, text: "在職業頁顯示「法術」那一行" });
+      fields.showSpellLine = showSpellLine.input;
       const syncSpell = () => {
         useLine.line.hidden = !fields.spell.value;
+        showSpellLine.row.hidden = !fields.spell.value;
       };
       fields.spell.addEventListener("change", syncSpell);
       syncSpell();
       spellBox.append(compactLine("法術", spellField.root, spellField.message).line, useLine.line,
-        element("p", "user-content-note", "一個祈喚最多一個法術，可以選內建或自創法術。出現在法術頁，來源寫「魔能祈喚（名稱）」，不占準備名額。"));
+        element("p", "user-content-note", "一個祈喚最多一個法術，可以選內建或自創法術。出現在法術頁，來源寫「魔能祈喚（名稱）」，不占準備名額。"), showSpellLine.row);
       content.appendChild(spellBox);
 
       hintEditor = createHintEditor({ prefix: "user-co-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], tipsContext: editorContext });
@@ -11461,6 +11477,7 @@
         if (prereq.level || prereq.invocation) option.prereq = prereq;
         if (fields.spell.value) {
           option.spell = { ...extrasOf(existing?.spell, ["id", "use"]), id: fields.spell.value, use: fields.spellUse.find(input => input.checked)?.value || "at-will" };
+          if (!fields.showSpellLine.checked) option.hideSpellLine = true;
           if (!globalScope.SpellCatalog?.getSpell?.(fields.spell.value)) flag("這個法術已不在法術目錄，請改選。", fields.spellButton);
         }
         Object.assign(option, hintEditor.read(flag, stripControls));
@@ -11897,7 +11914,7 @@
     const lines = [];
     const grantLine = option.grants && !option.hideGrantLine ? grantsText(option.grants, [], { compact: true }) : "";
     if (grantLine) lines.push(["給予", grantLine]);
-    const spellLine = grantedSpellsText(option);
+    const spellLine = option.hideSpellLine ? "" : grantedSpellsText(option);
     if (spellLine) lines.push(["法術", spellLine]);
     const use = libraryUseText(library, option.use, context);
     if (use) lines.push(["使用", use]);
@@ -13052,7 +13069,8 @@
       row.hintEditor = createHintEditor({ prefix: `user-ol-o${index}-hint`, nextIndex, value, tipsGrantKeys: () => row.grantEditor?.keys() || [], tipsContext: editorContext, titleName: "這個選項的名稱" });
       row.grantEditor = createGrantEditor({ prefix: `user-ol-o${index}`, nextIndex, grants0: value.grants || {}, hideGrantLine: value.hideGrantLine === true,
         fixedOnly: true, keepGrantLine: true, grantLineText: "在角色卡顯示「給予」那一行", baseNote: "勾選且符合先決條件時才會生效，只能設定固定值。" });
-      row.spellEditor = createSpellGrantEditor({ prefix: `user-ol-o${index}`, kind: "option", value, nextIndex, poolBlocked: spellsFullText, onRowsChange: syncPools });
+      row.spellEditor = createSpellGrantEditor({ prefix: `user-ol-o${index}`, kind: "option", value, nextIndex, poolBlocked: spellsFullText, onRowsChange: syncPools,
+        spellLineText: "在角色卡顯示「法術」那一行" });
       // 跑團按鈕。
       const actionSection = element("fieldset", "user-content-box user-content-compact option-library-option__actions");
       actionSection.appendChild(element("legend", "", `跑團按鈕（選填，最多 ${OPTION_LIBRARY_LIMITS.actions} 個）`));
