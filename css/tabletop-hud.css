@@ -783,7 +783,17 @@ button.tabletop-hint-row__toggle:focus-visible {
 }
 
 .tabletop-life-controls {
-  grid-template-columns: minmax(4.5rem, 0.55fr) repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.tabletop-life-actions {
+  /* 每個按鈕有約 44px 時才和點數欄共用一列。 */
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex: 3 1 9rem;
+  min-width: 0;
   gap: 0.35rem;
 }
 
@@ -795,13 +805,16 @@ button.tabletop-hint-row__toggle:focus-visible {
 }
 
 .tabletop-life-controls input {
-  grid-column: auto;
+  flex: 1 1 4rem;
+  min-width: 0;
+  width: 0;
 }
 
 .tabletop-life-controls button {
-  padding-inline: 0.25rem;
+  padding-inline: 0.125rem;
   box-shadow: none;
   font-size: var(--fs-sm);
+  white-space: nowrap;
 }
 
 .tabletop-temporary-hp-controls {
