@@ -428,13 +428,18 @@ function getClassFeatGrantLevels(cls) {
 const MULTICLASS_FEAT_CHOICE_HOLDER_ID = "multiclass-feat-choices";
 
 // 專長選單接在給予專長的能力段落內：屬性值提升（feat: level）、戰鬥風格（feat: style，或勾選後給予專長的選項）。
-// 只在這個格子的職業（spec.classId）的能力裡找；兼職加入的職業一律放收納處（C5）。
+// 只在這個格子的職業（spec.classId）的能力裡找。兼職加入的職業：屬性值提升（feat-choice-<職業>-level-N）一律放收納處（C5）；
+// 戰鬥風格（feat-choice-fighting-style-<職業>）放在 C3-a 的兼職容器（#classFeatures-<職業>，值存那一筆 options），容器還沒有時才用收納處。
 function getClassFeatChoiceSection(spec) {
-  if (spec.multiclass) return document.getElementById(MULTICLASS_FEAT_CHOICE_HOLDER_ID);
   const feature = (window.getClassFeatureRules?.(spec.classId) || [])
     .find(item => item.level === spec.level && (spec.type === "level"
       ? item.feat === "level"
       : item.feat === "style" || (item.options || []).some(option => option.featChoice)));
+  if (spec.multiclass) {
+    const section = spec.type === "style" && feature
+      ? document.getElementById(`classFeatures-${spec.classId}`)?.querySelector(`section[data-feature-id="${feature.id}"]`) : null;
+    return section || document.getElementById(MULTICLASS_FEAT_CHOICE_HOLDER_ID);
+  }
   return feature ? document.querySelector(`#classFeatures section[data-feature-id="${feature.id}"]`) : null;
 }
 
@@ -558,13 +563,16 @@ function renderClassFeatChoices() {
   const specs = getFeatChoiceSpecs().filter(spec => spec.source === "class");
   // 收納處（兼職的職業）不會跟著特性頁重畫：拿掉已經沒有的格子，留著的保留原值，只補缺的。
   const holder = document.getElementById(MULTICLASS_FEAT_CHOICE_HOLDER_ID);
+  const targets = new Map(specs.map(spec => [spec.key, getClassFeatChoiceSection(spec)]));
   if (holder) {
-    const keys = new Set(specs.filter(spec => spec.multiclass).map(spec => spec.key));
+    // 只留目標還是收納處的格子（C3-a 的容器出現後，戰鬥風格改由容器那一份，不留兩個同 ID 的下拉）。
+    const keys = new Set(specs.filter(spec => spec.multiclass && targets.get(spec.key) === holder).map(spec => spec.key));
     holder.querySelectorAll(":scope > [data-feat-choice]").forEach(wrap => { if (!keys.has(wrap.dataset.featChoice)) wrap.remove(); });
   }
   specs.forEach(spec => {
-    if (spec.multiclass && document.getElementById(getFeatChoiceId(spec.key))?.closest(`#${MULTICLASS_FEAT_CHOICE_HOLDER_ID}`)) return;
-    appendFeatChoice(getClassFeatChoiceSection(spec), spec);
+    // 兼職的格子已經有下拉（收納處留著的，或 C3-a 容器裡的）就不再建。
+    if (spec.multiclass && document.getElementById(getFeatChoiceId(spec.key))) return;
+    appendFeatChoice(targets.get(spec.key), spec);
   });
 }
 
@@ -793,6 +801,8 @@ function createDerivedFeatRow(spec) {
       // 兩處共用來源選項；選後由共用資格判斷控制警示及計算。
       const option = Array.from(choice.options).find(option => option.value === select.value);
       if (!choice.disabled && option && !option.disabled) choice.value = select.value;
+      // 下拉在 C3-a 的兼職容器裡（data-state-transient，值存那一筆 options）時派 change，讓容器收進 options。
+      if (choice.dataset.stateTransient === "true") choice.dispatchEvent(new Event("change", { bubbles: true }));
       syncDerivedFeatRows();
       syncInitiativeAfterFeatSelectionChange(select, previousValue);
       // 同步說明時的暫時高度變化可能觸發瀏覽器捲動錨定，完成後還原位置。
