@@ -1499,6 +1499,8 @@ function toClassViewText(html) {
   const content = template.content;
   content.querySelectorAll("input, select, textarea").forEach(control => control.remove());
   content.querySelectorAll("[data-starting-equipment]").forEach(button => button.replaceWith(document.createTextNode(button.textContent)));
+  // 「＊點按 (A) 或 (B) 取得…」只在角色自己那一份：查看版的 (A)(B) 是文字、不能點（主管 12-02）。
+  content.querySelectorAll(".starting-equipment-hint").forEach(hint => hint.remove());
   content.querySelectorAll("[id]").forEach(element => element.removeAttribute("id"));
   content.querySelectorAll("label[for]").forEach(label => label.removeAttribute("for"));
   content.querySelectorAll("[data-feature-id]").forEach(element => {
