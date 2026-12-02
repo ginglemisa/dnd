@@ -1412,6 +1412,9 @@ function buildCharacterFeatureIcon(classValue, className) {
 // 都只在頁面記憶體，不存檔、不分享。
 let classViewId = "";
 let classViewHigh = false;
+// 角色已兼職的職業，「職業」頁網站版預設顯示兼職表格（兼職的核心創角資訊＋1 級特性表，multiclass-ui.js 的 buildMulticlassInfo）；
+// 標題下右邊「顯示原表格」切回原本的創角內容（只在頁面記憶體，換看的職業或打開視窗時回到兼職表格；使用者 12-02）。
+let classViewOriginalTable = false;
 let classViewStarting = null;
 
 const getStartingClassValue = () => document.getElementById("class")?.value || "";
@@ -1478,6 +1481,7 @@ window.getCharacterFeatureViewClass = getCharacterFeatureViewClass;
 function setClassView(classId) {
   classViewId = classId || "";
   classViewHigh = false;
+  classViewOriginalTable = false;
   characterFeatureLevelNavPinned = null;
   setCharacterFeatureSubclassFilter(false);
   // 掛子職的選項庫只屬於原本那個職業的子職：換看的職業時關掉，回到「特性」（C3-a）。
@@ -1556,7 +1560,9 @@ function renderClassViewOutputs(ctx) {
   const template = document.createElement("template");
   template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId));
   const creation = template.content.querySelector('[data-class-feature-panel="creation"]');
-  viewCreation.replaceChildren(creation ? toClassViewText(creation.outerHTML) : document.createTextNode("無資料"));
+  // 角色已兼職的職業：網站版預設是兼職表格（SRD 版照原樣，在 #classCreationSrd）。
+  const multiclassInfo = ctx.owned && !classViewOriginalTable ? window.MulticlassUI?.buildMulticlassInfo?.(ctx.classId) : null;
+  viewCreation.replaceChildren(multiclassInfo || (creation ? toClassViewText(creation.outerHTML) : document.createTextNode("無資料")));
   if (extra) {
     viewFeatures.replaceChildren();
     return;
@@ -1654,6 +1660,19 @@ function buildClassViewAction(ctx, panel) {
   const rules = ctx.rules;
   const name = rules.name;
   if (ctx.owned) {
+    // 角色已兼職的職業，「職業」頁：「顯示原表格」⇄「顯示兼職表格」（只換網站版；SRD 版時 CSS 收起這顆）。
+    if (panel === "creation" && !ctx.isStarting && window.MulticlassUI?.buildMulticlassInfo) {
+      const button = createClassViewButton(classViewOriginalTable ? "顯示兼職表格" : "顯示原表格", {
+        label: classViewOriginalTable ? `顯示${name}的兼職表格` : `顯示${name}原本的職業表格`
+      });
+      button.dataset.classViewAction = "creation-table";
+      button.addEventListener("click", () => {
+        classViewOriginalTable = !classViewOriginalTable;
+        renderClassView();
+        document.querySelector('#class-creation-panel [data-class-view-action="creation-table"]')?.focus({ preventScroll: true });
+      });
+      return [button];
+    }
     // 「職業」頁不放（A4）；沒有更高的等級可看時也不放。
     if (panel !== "class" || !Number.isFinite(ctx.maxLevel) || ctx.maxLevel >= (rules.maxLevel || 20)) return [];
     const button = createClassViewButton(classViewHigh ? "收起高等級特性" : "查看高等級特性");
@@ -1721,6 +1740,7 @@ function renderClassView() {
   if (classViewStarting !== null && starting !== classViewStarting) {
     if (starting) classViewId = starting;
     classViewHigh = false;
+    classViewOriginalTable = false;
   }
   classViewStarting = starting;
   const ctx = getClassViewContext();
@@ -2333,7 +2353,9 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
     const isClass = group.dataset.featurePicker === "class";
     const selected = isClass ? getCharacterFeatureViewClass() : select?.value;
     const current = buttons.find(button => button.dataset.pickerValue === selected);
-    const owned = isClass ? new Set(getOwnedClassViewEntries().map(entry => entry.classId)) : null;
+    // 角色擁有的職業：起始職業（index -1）與兼職分開標（使用者 12-02）。
+    const owned = isClass ? new Map(getOwnedClassViewEntries().map(entry => [entry.classId, entry.index === -1 ? "starting" : "multiclass"])) : null;
+    const multiclassOn = isClass && window.isCharacterMulticlassEnabled?.() === true;
     const focusTarget = buttons.includes(document.activeElement) ? document.activeElement : current || buttons[0];
     group.hidden = group.dataset.featurePicker !== activeField;
     if (!group.hidden) syncCharacterFeaturePickerUserLabels(group);
@@ -2341,13 +2363,19 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
     buttons.forEach(button => {
       button.setAttribute("aria-pressed", String(button === current));
       if (isClass) {
-        // 職業圖示只換正在看的職業，不改角色：分享頁也可以點（C7）。角色擁有的職業右下角一個小點（B14、B15）。
+        // 職業圖示只換正在看的職業，不改角色：分享頁也可以點（C7）。角色擁有的職業右下角一個標記（B14、B15）：
+        // 起始職業五角星、兼職圓點；讀屏接「（角色的起始職業）」「（角色的兼職）」（沒開兼職時「（角色的職業）」）。
         const option = Array.from(select?.options || []).find(item => item.value === button.dataset.pickerValue);
-        const isOwned = owned.has(button.dataset.pickerValue);
+        const kind = owned.get(button.dataset.pickerValue) || "";
+        const suffix = kind === "multiclass" ? "（角色的兼職）" : kind ? (multiclassOn ? "（角色的起始職業）" : "（角色的職業）") : "";
         button.disabled = !select;
-        button.setAttribute("aria-label", `${option?.text || ""}${isOwned ? "（角色擁有）" : ""}`);
+        button.setAttribute("aria-label", `${option?.text || ""}${suffix}`);
         const dot = button.querySelector(".character-features-picker__owned");
-        if (dot) dot.hidden = !isOwned;
+        if (dot) {
+          dot.hidden = !kind;
+          if (kind) dot.dataset.ownedKind = kind;
+          else delete dot.dataset.ownedKind;
+        }
       } else {
         // 分享模式鎖定下拉選單時，快速選擇列一併停用。
         button.disabled = !select || select.disabled;
@@ -2702,6 +2730,7 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   if (!content || !mount || !nav || !window.AppDialog) return false;
   classViewId = options.classId || getStartingClassValue() || classViewId;
   classViewHigh = false;
+  classViewOriginalTable = false;
   renderClassView();
   // 職業頁每次開啟都先顯示網站版（同法術與野獸詳情的版本切換）。
   setClassContentVersion("site");

@@ -1944,14 +1944,17 @@ details > summary::-webkit-details-marker,
   overscroll-behavior-x: contain;
 }
 
-:is(#tab-basic, #character-features, #class-feature-choices-modal) .output table:not(.class-feature-table) {
+/* 兼職視窗（.multiclass-add）的核心創角資訊表和職業頁的同一套。 */
+:is(#tab-basic, #character-features, #class-feature-choices-modal) .output table:not(.class-feature-table),
+.multiclass-add table:not(.class-feature-table) {
   width: 100%;
   max-width: 100%;
   table-layout: fixed;
 }
 
 :is(#tab-basic, #character-features, #class-feature-choices-modal) .output table:not(.class-feature-table) th,
-:is(#tab-basic, #character-features, #class-feature-choices-modal) .output table:not(.class-feature-table) td {
+:is(#tab-basic, #character-features, #class-feature-choices-modal) .output table:not(.class-feature-table) td,
+.multiclass-add table:not(.class-feature-table) td {
   white-space: normal !important;
   word-break: break-word;
 }
@@ -2047,7 +2050,7 @@ details > summary::-webkit-details-marker,
   display: none;
 }
 
-:is(#tab-basic, #character-features) .output .class-core-profile-table {
+:is(:is(#tab-basic, #character-features) .output, .multiclass-add) .class-core-profile-table {
   margin: 0 0 0.75rem;
   border-collapse: separate !important;
   border-spacing: 0;
@@ -2059,18 +2062,18 @@ details > summary::-webkit-details-marker,
   overflow: hidden;
 }
 
-:is(#tab-basic, #character-features) .output .class-core-profile-table td {
+:is(:is(#tab-basic, #character-features) .output, .multiclass-add) .class-core-profile-table td {
   padding: 0.52rem 0.65rem !important;
   border: 0;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 
-:is(#tab-basic, #character-features) .output .class-core-profile-table tr:last-child td {
+:is(:is(#tab-basic, #character-features) .output, .multiclass-add) .class-core-profile-table tr:last-child td {
   border-bottom: 0;
 }
 
-:is(#tab-basic, #character-features) .output .class-core-profile-table td:first-child {
+:is(:is(#tab-basic, #character-features) .output, .multiclass-add) .class-core-profile-table td:first-child {
   width: 7.2rem !important;
   background: var(--surface-muted);
   color: var(--text);

@@ -3472,10 +3472,11 @@ async function verifyClassViewRow(browser, url) {
     assert.deepEqual(await addDialog.evaluate(root => [
       root.querySelector(".multiclass-add__lead")?.textContent,
       root.querySelector(".multiclass-add__warning")?.textContent,
-      Array.from(root.querySelectorAll(".multiclass-add__heading"), node => node.textContent),
-      Array.from(root.querySelectorAll(".multiclass-add__table:not(.multiclass-add__table--level) tr"), row => row.textContent),
-      Array.from(root.querySelectorAll(".multiclass-add__table--level th"), cell => cell.textContent),
-      Array.from(root.querySelectorAll(".multiclass-add__table--level td"), cell => cell.textContent),
+      // 兩張表照職業頁的寫法（使用者 12-02）：核心創角資訊 .class-core-profile-table、1 級特性 .class-feature-table。
+      Array.from(root.querySelectorAll(".multiclass-add > section > h3"), node => node.textContent),
+      Array.from(root.querySelectorAll(".class-core-profile-table tr"), row => row.textContent),
+      Array.from(root.querySelectorAll(".class-feature-table-wrap > .class-feature-table th"), cell => cell.textContent),
+      Array.from(root.querySelectorAll(".class-feature-table-wrap > .class-feature-table td"), cell => cell.textContent),
       root.querySelector(".multiclass-add__note")?.textContent,
       root.querySelector(".class-ritual-stage") === null
     ]), [
@@ -3503,9 +3504,23 @@ async function verifyClassViewRow(browser, url) {
       return sections.length > 0 && sections.every(section => section.dataset.featureLevel === "1") && !document.getElementById("classFeatures-wizard").hidden
         && document.querySelectorAll("#classViewFeatures section").length === 0;
     })], ["查看高等級特性", true], "the new multiclass is owned: level 1 features in its own container, no subclass before level 3");
+    // 起始職業五角星、兼職圓點，讀屏分得出（使用者 12-02）。
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#character-features-picker [data-feature-picker="class"] [data-picker-value]'))
-      .filter(button => !button.querySelector(".character-features-picker__owned").hidden).map(button => button.getAttribute("aria-label"))),
-    ["聖騎士（角色擁有）", "法師（角色擁有）"], "owned classes carry the dot");
+      .filter(button => !button.querySelector(".character-features-picker__owned").hidden).map(button => {
+        const dot = button.querySelector(".character-features-picker__owned");
+        return [button.getAttribute("aria-label"), dot.dataset.ownedKind, getComputedStyle(dot).clipPath.startsWith("polygon"), getComputedStyle(dot).borderRadius];
+      })),
+    [["聖騎士（角色的起始職業）", "starting", true, "0px"], ["法師（角色的兼職）", "multiclass", false, "50%"]], "the starting class has a star, the multiclass a dot");
+    // 已兼職的職業，「職業」頁網站版預設是兼職表格；「顯示原表格」⇄「顯示兼職表格」切換（使用者 12-02）。
+    await tab("creation");
+    const creationTable = () => page.evaluate(() => [document.querySelector('#class-creation-panel [data-class-view-action="creation-table"]')?.textContent,
+      document.querySelector("#classViewCreation h3")?.textContent, document.querySelectorAll("#classViewCreation .multiclass-add").length]);
+    assert.deepEqual(await creationTable(), ["顯示原表格", "兼職的核心創角資訊", 1], "an owned multiclass shows the multiclass table first");
+    await action("creation", "creation-table").click();
+    assert.deepEqual(await creationTable(), ["顯示兼職表格", "核心創角資訊", 0], "the button switches to the class's own table");
+    await action("creation", "creation-table").click();
+    assert.deepEqual(await creationTable(), ["顯示原表格", "兼職的核心創角資訊", 1]);
+    await tab("class");
     // 戰士：兼職取得的熟練逐列列出；契術師（契約魔法）不寫法術位合併。
     await tab("creation");
     for (const [classId, rows, note] of [["fighter", ["武器軍用武器", "護甲輕甲、中甲和盾牌"], null], ["warlock", ["護甲輕甲"], null]]) {
@@ -3514,7 +3529,7 @@ async function verifyClassViewRow(browser, url) {
       const name = classId === "fighter" ? "戰士" : "契術師";
       const other = dialog(`加入兼職：${name}`);
       await other.waitFor();
-      assert.deepEqual(await other.evaluate(root => [Array.from(root.querySelectorAll(".multiclass-add__table:not(.multiclass-add__table--level) tr"), row => row.textContent).slice(2, -1),
+      assert.deepEqual(await other.evaluate(root => [Array.from(root.querySelectorAll(".class-core-profile-table tr"), row => row.textContent).slice(2, -1),
         root.querySelector(".multiclass-add__note")?.textContent ?? null]), [rows, note], `${classId} multiclass gains`);
       await other.getByRole("button", { name: "取消", exact: true }).click();
       await other.waitFor({ state: "detached" });
@@ -3868,8 +3883,8 @@ async function verifyCharacterFeatures(browser, url) {
     }), true, "picker sits below the tabs and stretches under the close button");
     assert.deepEqual(await pickerOptions("class").allTextContents(), ["蠻", "詩", "牧", "德", "戰", "武", "聖", "遊", "盜", "術", "契", "法"]);
     assert.equal(await pickerOptions("class").locator("svg").count(), 12, "class picker shows icons");
-    // 角色擁有的職業：無障礙名稱接「（角色擁有）」、右下角小點（兼職 C3，B14、B15）。
-    assert.equal(await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').getAttribute("aria-label"), "盜賊（角色擁有）");
+    // 角色擁有的職業：無障礙名稱接「（角色的職業）」（沒開兼職）、右下角實心點（兼職 C3，B14、B15；使用者 12-02）。
+    assert.equal(await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').getAttribute("aria-label"), "盜賊（角色的職業）");
     assert.deepEqual(await pickerOptions("class").evaluateAll(buttons => buttons.filter(button => !button.querySelector(".character-features-picker__owned").hidden).map(button => button.dataset.pickerValue)), ["rogue"], "only the owned class has the dot");
     await page.keyboard.press("Home");
     assert.equal(await pickerOptions("class").first().isVisible(), true, "table tab shares the class picker");
