@@ -474,20 +474,6 @@
     return options ? cloneJson(options) : null;
   }
 
-  /**
-   * 某個職業的職業選項勾選框勾著沒（例如 paladin-fighting-style）：起始職業讀頁面上的控制項，
-   * 兼職的職業讀那一筆 options.values（值是 true 才算）。角色沒有這個職業時 false。
-   * （C5 先寫的相容版本；C3-a 會在這裡放正式版本，合併時以 C3-a 為準。）
-   */
-  function isCharacterClassOptionChecked(classId, optionId) {
-    if (!classId || !optionId) return false;
-    const entries = getCharacterClassEntries();
-    const index = entries.findIndex(entry => entry.classId === classId);
-    if (index < 0) return false;
-    if (index === 0) return globalScope.document?.getElementById?.(optionId)?.checked === true;
-    return getCharacterMulticlassOptions(classId)?.values?.[optionId] === true;
-  }
-
   /** 存某個兼職職業的職業選項（特性視窗切換職業時，C3）；record 為 null 時清掉。不合格、沒有這一筆或分享頁回傳 false。 */
   function setCharacterMulticlassOptions(classId, record) {
     if (isShareMode()) return false;
@@ -500,6 +486,32 @@
     if (inspectClassOptionRecord(record)) return false;
     item.options = { values: { ...(record.values || {}) }, lists: cloneJson(record.lists || {}) };
     return true;
+  }
+
+  // 職業選項（內容檔職業或子職能力的 options[].id）屬於哪個職業；找不到時空字串。
+  function getClassOptionOwnerClass(optionId) {
+    const all = typeof classRules === "undefined" ? null : classRules;
+    if (!optionId || !all) return "";
+    const hasOption = feature => (feature?.options || []).some(option => option.id === optionId);
+    return Object.keys(all).find(classId => {
+      const rules = all[classId];
+      return (rules?.features || []).some(hasOption) || (rules?.subclasses || []).some(subclass => (subclass.features || []).some(hasOption));
+    }) || "";
+  }
+
+  /**
+   * 兼職 C3-a：玩家有沒有勾某個職業選項。isCharacterClassOptionChecked(optionId) → boolean。
+   * optionId 是職業內容檔能力選項的 ID（就是那個勾選框的 ID，例如 "paladin-fighting-style"、"ranger-druidic-warrior"、"cleric-guardian"）。
+   * 角色有這個選項所屬的職業（getCharacterClassEntries）而且勾著才是 true：起始職業讀頁面上的勾選框；兼職的職業讀 __multiclass 那一筆的
+   * options.values（特性視窗的容器還沒畫好時也對；容器畫好後兩邊一致）。不看能力等級與子職條件（要看時另外經 class-features-ui.js 的
+   * isClassOptionRequirementMet()）。讀勾選的規則（戰鬥風格、選項的給予…）要分職業時用這支，不要直接 document.getElementById(id).checked。
+   */
+  function isCharacterClassOptionChecked(optionId) {
+    const owner = getClassOptionOwnerClass(optionId);
+    if (!owner || !hasCharacterClass(owner)) return false;
+    const starting = getCharacterStartingClassEntry()?.classId || "";
+    if (owner === starting) return globalScope.document?.getElementById?.(optionId)?.checked === true;
+    return getCharacterMulticlassOptions(owner)?.values?.[optionId] === true;
   }
 
   /** 開了兼職時某個職業用掉的生命骰（0～那個職業的職業等級）；沒開兼職或沒有這個職業時 0（沒開時照舊看 #lifedicen）。 */
@@ -2747,6 +2759,7 @@
     setCharacterMulticlassState,
     getCharacterMulticlassOptions,
     setCharacterMulticlassOptions,
+    isCharacterClassOptionChecked,
     getCharacterHitDiceUsed,
     setCharacterHitDiceUsed,
     restoreCharacterMulticlassState,
@@ -2815,7 +2828,6 @@
     getClassShortName,
     getClassMulticlassProficiencies,
     getCharacterProficiencySources,
-    isCharacterClassOptionChecked,
     getClassPrimaryAbilities,
     getPreparedSpellLimit,
     getClassCantripLimit,

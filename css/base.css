@@ -543,7 +543,7 @@ html[data-theme="dark"] .utility-menu {
   border: 0;
 }
 
-/* 四個開關分左右兩欄；中間的直線從「設定」標題下方開始，下接主題列的上框線（隔 0.65rem）。 */
+/* 六個開關分左右兩欄（照 HTML 順序左右交替；C3 起主題也是開關）；中間的直線從「設定」標題下方開始。 */
 .utility-menu__settings-row {
   position: relative;
   display: grid;
@@ -556,7 +556,7 @@ html[data-theme="dark"] .utility-menu {
   content: "";
   position: absolute;
   top: 0;
-  bottom: -0.65rem;
+  bottom: 0;
   left: 50%;
   width: 1px;
   background: var(--border);
@@ -619,91 +619,25 @@ html[data-theme="dark"] .utility-menu {
   cursor: pointer;
 }
 
-.utility-menu__setting input,
-.utility-menu__segment input {
+.utility-menu__setting input {
   position: absolute;
   width: 1px;
   height: 1px;
   opacity: 0;
 }
 
-/* 主題：通欄一列，左邊標題、右邊「經典｜暖紙」分段按鈕（原生單選鈕，方向鍵切換）。 */
-.utility-menu__theme-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem 0.75rem;
-  margin-top: 0.65rem;
-  padding-top: 0.65rem;
-  border-top: 1px solid var(--border);
-}
-
-.utility-menu__theme-title {
-  color: var(--text-body);
-  font-size: var(--fs-base);
-  font-weight: 700;
-}
-
-.utility-menu__segmented {
-  display: grid;
-  flex: 1 1 10rem;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  max-width: 14rem;
-  padding: 0.18rem;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
-  background: var(--surface-muted);
-}
-
-.utility-menu__segment {
-  position: relative;
-  display: flex;
-  margin: 0;
-  cursor: pointer;
-}
-
-.utility-menu__segment span {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.5rem;
-  padding: 0 0.5rem;
-  border-radius: var(--radius-sm);
-  color: var(--text-body);
-  font-size: var(--fs-base);
-  font-weight: 700;
-  white-space: nowrap;
-  transition: background 160ms ease, color 160ms ease;
-}
-
-.utility-menu__segment:hover input:not(:checked) + span {
-  background: var(--control-hover-bg);
-  color: var(--text);
-}
-
-.utility-menu__segment input:checked + span {
-  background: var(--action-fill);
-  color: var(--on-accent);
-}
-
-:where(html:not([data-ui-theme="warm"])) .utility-menu__segment input:checked + span {
-  background: var(--accent);
-}
-
-html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .utility-menu__segment input:checked + span {
-  background: var(--action-fill);
-}
-
-.utility-menu__segment input:focus-visible + span {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 html[data-ui-theme="warm"] .legal-modal-logo-classic,
 html:not([data-ui-theme="warm"]) .legal-modal-logo-warm {
   display: none;
+}
+
+/* 分享頁的「開放兼職」（multiclass-ui.js）：停用、顯示角色的狀態。 */
+.utility-menu__setting:has(input:disabled) {
+  cursor: not-allowed;
+}
+
+.utility-menu__setting input:disabled + .utility-menu__switch {
+  opacity: 0.55;
 }
 
 .utility-menu__switch {
@@ -2177,11 +2111,11 @@ details > summary::-webkit-details-marker,
   border-top-color: var(--border-strong);
 }
 
-:is(#tab-basic, #character-features, #class-feature-choices-modal) #classFeatures .class-feature-section:first-child {
+:is(#tab-basic, #character-features, #class-feature-choices-modal) :is(#classFeatures, .class-features-extra) .class-feature-section:first-child {
   border-top: 0;
 }
 
-#character-features-modal #classFeatures .class-feature-content > .class-feature-section:first-child {
+#character-features-modal :is(#classFeatures, .class-features-extra) .class-feature-content > .class-feature-section:first-child {
   padding-top: 0.25rem;
 }
 

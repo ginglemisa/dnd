@@ -428,19 +428,21 @@ function getClassFeatGrantLevels(cls) {
 const MULTICLASS_FEAT_CHOICE_HOLDER_ID = "multiclass-feat-choices";
 
 // 專長選單接在給予專長的能力段落內：屬性值提升（feat: level）、戰鬥風格（feat: style，或勾選後給予專長的選項）。
-// 只在這個格子的職業（spec.classId）的能力裡找。兼職加入的職業：屬性值提升（feat-choice-<職業>-level-N）一律放收納處（C5）；
-// 戰鬥風格（feat-choice-fighting-style-<職業>）放在 C3-a 的兼職容器（#classFeatures-<職業>，值存那一筆 options），容器還沒有時才用收納處。
+// 只在給這一格的職業（spec.classId）的能力與它的「特性」容器裡找（兼職 C3-a：兩個職業同一級都有屬性值提升時各接各的）。
+// 兼職加入的職業的屬性值提升／傳奇恩惠（feat-choice-<職業>-level-N）一律放收納處（C5，頂層 ID 存檔）；
+// 戰鬥風格（feat-choice-fighting-style-<職業>）放在 C3-a 的兼職容器（#classFeatures-<職業>，值存那一筆 options）。
+function isMulticlassHolderFeatChoice(spec) {
+  return spec.multiclass === true && spec.type === "level";
+}
+
 function getClassFeatChoiceSection(spec) {
+  if (isMulticlassHolderFeatChoice(spec)) return document.getElementById(MULTICLASS_FEAT_CHOICE_HOLDER_ID);
   const feature = (window.getClassFeatureRules?.(spec.classId) || [])
     .find(item => item.level === spec.level && (spec.type === "level"
       ? item.feat === "level"
       : item.feat === "style" || (item.options || []).some(option => option.featChoice)));
-  if (spec.multiclass) {
-    const section = spec.type === "style" && feature
-      ? document.getElementById(`classFeatures-${spec.classId}`)?.querySelector(`section[data-feature-id="${feature.id}"]`) : null;
-    return section || document.getElementById(MULTICLASS_FEAT_CHOICE_HOLDER_ID);
-  }
-  return feature ? document.querySelector(`#classFeatures section[data-feature-id="${feature.id}"]`) : null;
+  const container = typeof getClassFeatureContainer === "function" ? getClassFeatureContainer(spec.classId) : document.getElementById("classFeatures");
+  return feature && container ? container.querySelector(`section[data-feature-id="${CSS.escape(feature.id)}"]`) : null;
 }
 
 function getFeatChoiceSpecs() {
@@ -455,7 +457,8 @@ function getFeatChoiceSpecs() {
   return specs;
 }
 
-// options.multiclass：兼職加入的職業（下拉放收納處）；options.named：兩個以上職業，專長列標題加職業名（S1：「４級專長（法師）」）。
+// classId：給這一格的職業（專長選單接在那個職業的「特性」頁，提醒的職業名前綴也看它；兼職 C3-a）。
+// options.multiclass：兼職加入的職業（屬性值提升的下拉放收納處，C5）；options.named：兩個以上職業，專長列標題加職業名（S1：「４級專長（法師）」）。
 function appendClassFeatChoiceSpecs(specs, cls, level, { multiclass = false, named = false } = {}) {
   const className = named ? window.getClassRules?.(cls)?.name || "" : "";
   const base = { source: "class", classId: cls, ...(multiclass ? { multiclass: true } : {}), ...(className ? { className } : {}) };
@@ -464,11 +467,8 @@ function appendClassFeatChoiceSpecs(specs, cls, level, { multiclass = false, nam
     if (window.hasClassFeature?.("fighter", "fighter-additional-fighting-style", level)) specs.push({ ...base, key: "fighting-style-fighter-2", label: "戰鬥風格2", headingLabel: "額外戰鬥風格", type: "style", level: 7, active: true });
   }
   if (["paladin", "ranger"].includes(cls) && level >= 2) {
-    // 起始職業讀頁面上的勾選框，兼職的職業讀那一筆 options（isCharacterClassOptionChecked）。
-    const checked = typeof window.isCharacterClassOptionChecked === "function"
-      ? window.isCharacterClassOptionChecked(cls, `${cls}-fighting-style`)
-      : document.getElementById(`${cls}-fighting-style`)?.checked === true;
-    specs.push({ ...base, key: `fighting-style-${cls}`, label: "戰鬥風格", type: "style", level: 2, active: Boolean(checked) });
+    // 起始職業讀頁面上的勾選框，兼職的職業讀那一筆 options（isCharacterClassOptionChecked，C3-a）。
+    specs.push({ ...base, key: `fighting-style-${cls}`, label: "戰鬥風格", type: "style", level: 2, active: window.isCharacterClassOptionChecked?.(`${cls}-fighting-style`) === true });
   }
   // 屬性值提升等給予專長的等級：職業內容檔中標記 feat: level 的能力。
   getClassFeatGrantLevels(cls).filter(grantLevel => level >= grantLevel).forEach(grantLevel => {
@@ -488,12 +488,12 @@ function getFeatChoiceId(key) { return `feat-choice-${key}`; }
 // 角色有「戰鬥風格」：目前生效的職業能力裡有戰鬥風格的專長選擇——能力本身是 feat: style（戰士 1 級、勇士 7 級），
 // 或勾選中、帶 featChoice 的選項（聖騎士、遊俠的戰鬥風格）。照內容檔判斷，不依職業 ID；等級未填當 1 級（同職業熟練）。
 function hasFightingStyleFeature() {
-  // 選項勾選：起始職業讀頁面、兼職的職業讀那一筆 options（isCharacterClassOptionChecked，C5）。
-  const isChecked = (classId, id) => typeof window.isCharacterClassOptionChecked === "function"
-    ? window.isCharacterClassOptionChecked(classId, id) : document.getElementById(id)?.checked === true;
+  // 選項勾選：起始職業讀頁面、兼職的職業讀那一筆 options（isCharacterClassOptionChecked，C3-a）。
+  const isChecked = id => typeof window.isCharacterClassOptionChecked === "function"
+    ? window.isCharacterClassOptionChecked(id) : document.getElementById(id)?.checked === true;
   return (window.getCharacterClassEntries?.() || []).some(({ classId, level }) =>
     (window.getClassFeatureRules?.(classId) || []).some(feature => level >= feature.level && (feature.feat === "style"
-      || (feature.options || []).some(option => option.featChoice && isChecked(classId, option.id)))));
+      || (feature.options || []).some(option => option.featChoice && isChecked(option.id)))));
 }
 
 function getFeatChoiceOptions(spec) {
@@ -560,21 +560,23 @@ function getClassFeatChoiceSelections(classId) {
     .map(spec => ({ label: spec.label, name: window.getFeatName?.(spec.value) || spec.value }));
 }
 
-function renderClassFeatChoices() {
-  const specs = getFeatChoiceSpecs().filter(spec => spec.source === "class");
-  // 收納處（兼職的職業）不會跟著特性頁重畫：拿掉已經沒有的格子，留著的保留原值，只補缺的。
+// 兼職加入的職業的屬性值提升格（收納處，C5）：收納處不會跟著特性頁重畫，拿掉已經沒有的格子、留著的保留原值、只補缺的。
+function syncMulticlassFeatChoiceHolder(specs) {
   const holder = document.getElementById(MULTICLASS_FEAT_CHOICE_HOLDER_ID);
-  const targets = new Map(specs.map(spec => [spec.key, getClassFeatChoiceSection(spec)]));
-  if (holder) {
-    // 只留目標還是收納處的格子（C3-a 的容器出現後，戰鬥風格改由容器那一份，不留兩個同 ID 的下拉）。
-    const keys = new Set(specs.filter(spec => spec.multiclass && targets.get(spec.key) === holder).map(spec => spec.key));
-    holder.querySelectorAll(":scope > [data-feat-choice]").forEach(wrap => { if (!keys.has(wrap.dataset.featChoice)) wrap.remove(); });
-  }
-  specs.forEach(spec => {
-    // 兼職的格子已經有下拉（收納處留著的，或 C3-a 容器裡的）就不再建。
-    if (spec.multiclass && document.getElementById(getFeatChoiceId(spec.key))) return;
-    appendFeatChoice(targets.get(spec.key), spec);
-  });
+  if (!holder) return;
+  const wanted = specs.filter(isMulticlassHolderFeatChoice);
+  const keys = new Set(wanted.map(spec => spec.key));
+  holder.querySelectorAll(":scope > [data-feat-choice]").forEach(wrap => { if (!keys.has(wrap.dataset.featChoice)) wrap.remove(); });
+  wanted.forEach(spec => { if (!document.getElementById(getFeatChoiceId(spec.key))) appendFeatChoice(holder, spec); });
+}
+
+// classId：只補這個職業的專長選單（它的容器剛重畫；省略時補全部）；include：再篩一次（兼職的容器不放屬性值提升的格子，C5）。
+// 收納處（兼職職業的屬性值提升）每次都整理一次，不受 classId／include 影響。
+function renderClassFeatChoices(classId, include = () => true) {
+  const specs = getFeatChoiceSpecs().filter(spec => spec.source === "class");
+  syncMulticlassFeatChoiceHolder(specs);
+  specs.filter(spec => !isMulticlassHolderFeatChoice(spec) && (!classId || spec.classId === classId) && include(spec))
+    .forEach(spec => appendFeatChoice(getClassFeatChoiceSection(spec), spec));
 }
 
 // 給予起源專長的種族特質；省略 race 時為全部種族。

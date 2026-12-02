@@ -1,6 +1,7 @@
 /**
- * 兼職（C2）的畫面：特性視窗「特性」頁籤標題列的「兼職」開關、開關的三個確認視窗，與數值頁職業卡片的兼職區塊
- * （每個兼職一組「兼職 ›｜等級 ›」＋子職列、「＋新增兼職」與總等級）。defer 載入，API 只在事件或呼叫時使用。
+ * 兼職（C2、C3）的畫面：漢堡選單「設定」區的「開放兼職」開關（#multiclass-toggle）、角色能力視窗「兼職：〇〇」打開的兼職視窗，
+ * 與數值頁職業卡片的兼職區塊（每個兼職一組「兼職 ›｜等級 ›」＋子職列、「兼職」標題下的「新增職業」與總等級、收合）。
+ * defer 載入，API 只在事件或呼叫時使用。
  *
  * - 資料一律經 character-rules.js 的寫入 API（setCharacterMulticlassState() 等）；這裡的下拉只是 __multiclass 的鏡像，
  *   全部標 data-state-transient，不會被全頁掃描收成頂層欄位。起始職業照舊是 #class／#level／#subclass。
@@ -130,74 +131,37 @@
     globalScope.setTimeout(() => { status.textContent = text; }, 50);
   }
 
-  // ── 開關（特性視窗「特性」頁籤標題列，決定 3） ──
+  // ── 開關（漢堡選單「設定」區的「開放兼職」，C3 定案：取代 C2 特性頁標題列的「兼職」文字按鈕） ──
+  // 跟著角色（__multiclass.enabled，A10）；打開、關閉都不確認，只跳一句提示；還有兼職時不能關（開關彈回，跳「無法關閉兼職」，A9）。
+  // 沒選起始職業照樣可以開（B2）；分享頁停用、顯示角色的狀態。
 
-  function getSwitchTitle() {
-    return document.querySelector('#class-abilities-panel > [data-feature-title="class"]');
+  function syncMenuSwitch() {
+    const toggle = byId("multiclass-toggle");
+    if (!toggle) return;
+    toggle.checked = isEnabled();
+    toggle.disabled = inShareMode();
   }
 
-  /** 補上或拿掉開關並同步狀態；標題列重畫（syncClassContentVersion）後呼叫。分享頁與沒選職業時沒有開關。 */
-  function syncSwitch() {
-    const title = getSwitchTitle();
-    if (!title) return;
-    let actions = title.querySelector(":scope > .character-feature-title__actions");
-    let button = actions?.querySelector(".multiclass-switch") || null;
-    if (inShareMode() || title.hidden || !getStartingClass()) {
-      button?.remove();
+  async function handleMenuSwitch(event) {
+    const toggle = event.target;
+    if (inShareMode()) {
+      syncMenuSwitch();
       return;
     }
-    if (!actions) {
-      actions = document.createElement("span");
-      actions.className = "character-feature-title__actions";
-      title.appendChild(actions);
-    }
-    // 「網站版｜SRD 版」也收進同一個容器，兩個一起靠右、放不下時一起換行。
-    const versionSwitch = title.querySelector(":scope > .class-version-switch");
-    if (versionSwitch) actions.appendChild(versionSwitch);
-    if (!button) {
-      button = document.createElement("button");
-      button.type = "button";
-      button.className = "multiclass-switch";
-      button.setAttribute("role", "switch");
-      button.textContent = "兼職";
-      button.dataset.pageSwipe = "off";
-      button.addEventListener("click", () => { void toggleMulticlass(button); });
-    }
-    if (actions.firstElementChild !== button) actions.prepend(button);
-    const on = isEnabled();
-    button.setAttribute("aria-checked", String(on));
-    button.classList.toggle("is-on", on);
-  }
-
-  async function toggleMulticlass(trigger) {
-    if (inShareMode()) return;
     const dialog = globalScope.AppDialog;
-    if (!isEnabled()) {
-      const confirmed = await dialog?.requestDecision({
-        title: "啟用兼職？",
-        message: "啟用後，數值頁的職業區塊會多出「＋新增兼職」，可以加入其他職業。還沒加入其他職業前，隨時可以關閉。",
-        cancelLabel: "取消",
-        confirmLabel: "啟用",
-        trigger
-      });
-      if (confirmed) commit({ enabled: true, classes: [] });
-      syncSwitch();
+    if (toggle.checked) {
+      if (!isEnabled() && commit({ enabled: true, classes: [] })) dialog?.notify("已開放兼職。可以在數值頁的職業區塊新增職業。");
+      syncMenuSwitch();
       return;
     }
     const entries = getEntries();
-    if (!entries.length) {
-      const confirmed = await dialog?.requestDecision({
-        title: "關閉兼職？",
-        message: "關閉後，數值頁的職業區塊會回到只有一個職業的樣子，角色的資料不會改變。",
-        cancelLabel: "取消",
-        confirmLabel: "關閉",
-        trigger
-      });
-      if (confirmed) commit(null);
-      syncSwitch();
+    if (entries.length) {
+      toggle.checked = true;
+      await dialog?.showMessage({ title: "無法關閉兼職", message: getCannotCloseMessage(entries), confirmLabel: "確定", trigger: toggle });
       return;
     }
-    await dialog?.showMessage({ title: "無法關閉兼職", message: getCannotCloseMessage(entries), confirmLabel: "確定", trigger });
+    if (isEnabled() && commit(null)) dialog?.notify("已關閉兼職。");
+    syncMenuSwitch();
   }
 
   function getCannotCloseMessage(entries) {
@@ -285,7 +249,7 @@
       select.appendChild(missing);
     }
     select.value = entry.classId || "";
-    select.addEventListener("change", () => { void changeEntryClass(index, select); });
+    select.addEventListener("change", () => changeEntryClass(index, select));
     return select;
   }
 
@@ -333,11 +297,30 @@
     return select;
   }
 
-  function optionWrap(control) {
+  // 子職列的一格：子職本身標 class-feature-option--subclass（收合時收起來）；子職附帶的選項（地貌這類）收合時照樣顯示，
+  // 上面的小標題寫在 data-collapsed-label（C11）。
+  function optionWrap(control, { subclass = false, collapsedLabel = "" } = {}) {
     const wrap = document.createElement("div");
-    wrap.className = "class-feature-option";
+    wrap.className = `class-feature-option${subclass ? " class-feature-option--subclass" : ""}`;
+    if (collapsedLabel) wrap.dataset.collapsedLabel = collapsedLabel;
     wrap.appendChild(control);
     return wrap;
+  }
+
+  // 兼職那一組的「兼職 ›」「等級 ›」：認得的職業是按鈕，打開角色能力視窗的「職業」「特性」頁看那個職業（C3，定案 A3）；
+  // 職業待選、找不到的職業照 C2 是灰字、不能點。
+  function buildEntryLabel(text, tab, entry, info) {
+    const known = info.kind === "known";
+    const label = document.createElement(known ? "button" : "span");
+    label.className = `mini-stat-label multiclass-entry__label${known ? " mini-stat-label--features" : ""}`;
+    label.innerHTML = `${text}<span class="field-details-arrow" aria-hidden="true">›</span>`;
+    if (known) {
+      label.type = "button";
+      label.setAttribute("aria-haspopup", "dialog");
+      label.setAttribute("aria-label", tab === "creation" ? `查看兼職${info.name}` : `查看兼職${info.name}的特性`);
+      label.addEventListener("click", () => globalScope.openCharacterFeatures?.(tab, label, { classId: entry.classId }));
+    }
+    return label;
   }
 
   function buildEntry(entry, index, entries) {
@@ -350,9 +333,7 @@
     classField.className = "basic-pair-field multiclass-entry__class";
     const labelRow = document.createElement("div");
     labelRow.className = "multiclass-entry__label-row";
-    const label = document.createElement("span");
-    label.className = "mini-stat-label multiclass-entry__label";
-    label.innerHTML = '兼職<span class="field-details-arrow" aria-hidden="true">›</span>';
+    const label = buildEntryLabel("兼職", "creation", entry, info);
     labelRow.appendChild(label);
     if (!inShareMode()) {
       const remove = document.createElement("button");
@@ -367,9 +348,7 @@
 
     const levelField = document.createElement("div");
     levelField.className = "basic-pair-field basic-pair-field--level multiclass-entry__level";
-    const levelLabel = document.createElement("span");
-    levelLabel.className = "mini-stat-label multiclass-entry__label";
-    levelLabel.innerHTML = '等級<span class="field-details-arrow" aria-hidden="true">›</span>';
+    const levelLabel = buildEntryLabel("等級", "class", entry, info);
     levelField.append(levelLabel, buildLevelSelect(entry, index, entries));
     root.append(classField, levelField);
 
@@ -377,9 +356,9 @@
     const level = clampLevel(entry.level);
     const options = document.createElement("div");
     options.className = "class-feature-options multiclass-entry__options";
-    if (rules && rules.subclasses?.length && level >= rules.subclassLevel) options.appendChild(optionWrap(buildSubclassSelect(entry, index, rules)));
+    if (rules && rules.subclasses?.length && level >= rules.subclassLevel) options.appendChild(optionWrap(buildSubclassSelect(entry, index, rules), { subclass: true }));
     if (rules && globalScope.hasClassFeature?.(entry.classId, DRUID_LAND_FEATURE, level, entry.subclassId || rules.defaultSubclass)) {
-      options.appendChild(optionWrap(buildDruidLandSelect(entry, index)));
+      options.appendChild(optionWrap(buildDruidLandSelect(entry, index), { collapsedLabel: "兼職德魯伊的大地結社地貌" }));
     }
     if (options.childElementCount) root.appendChild(options);
 
@@ -440,7 +419,8 @@
     syncFooter(entries);
     if (!enabled || isStartingChangeValid()) rememberStartingFields();
     if (focusedId) byId(focusedId)?.focus({ preventScroll: true });
-    syncSwitch();
+    syncMenuSwitch();
+    renderSummary();
     if (typeof globalScope.syncCharacterFeaturePicker === "function") globalScope.syncCharacterFeaturePicker();
   }
 
@@ -459,7 +439,9 @@
   }
 
   // 會一起清掉的東西（只列真的有的）：子職名稱、特性視窗中的選擇、生命骰的使用紀錄。
-  function describeLoss(entry, { resolvedSubclass }) {
+  // 移除時會清掉的東西（子職、生命骰的使用紀錄）。職業選項另外說（C3-a 定案 A6：記在這台裝置上）；
+  // 這台裝置記不住時（沒有職業選項記憶）才當成會清掉的「特性視窗中的選擇」。
+  function describeLoss(entry, { resolvedSubclass, canRemember = true }) {
     const rules = getRules(entry.classId);
     const items = [];
     if (rules) {
@@ -468,19 +450,23 @@
       const subclass = level >= rules.subclassLevel && subclassId ? rules.subclasses.find(item => item.id === subclassId) : null;
       if (subclass) items.push(`子職${subclass.name}`);
     }
-    const options = entry.options;
-    // 兼職工具的選擇（C5）也存在 options，但不是特性視窗裡的選擇，另外列。
-    const toolValues = Object.entries(options?.values || {}).filter(([key]) => key.startsWith("multiclass-tool-")).map(([, value]) => value);
-    const featureValues = Object.keys(options?.values || {}).filter(key => !key.startsWith("multiclass-tool-"));
-    if (featureValues.length || Object.keys(options?.lists || {}).length) items.push("特性視窗中的選擇");
+    // 兼職工具的選擇（C5，options.values["multiclass-tool-<n>"]）跟著職業選項記在這台裝置，同一句說明。
+    if (!canRemember && hasClassOptions(entry)) items.push("特性視窗中的選擇");
     if (entry.classId && (globalScope.getCharacterHitDiceUsed?.(entry.classId) || 0) > 0) items.push("生命骰的使用紀錄");
-    if (toolValues.length) items.push(`工具熟練的選擇（${toolValues.join("、")}）`);
     // 這個職業給的專長格選了的專長（C5，M1）：一個寫「「４級專長（法師）」選的警覺」，兩個以上寫「法師的 2 個專長選擇」。
     const feats = entry.classId && typeof globalScope.getClassFeatChoiceSelections === "function" ? globalScope.getClassFeatChoiceSelections(entry.classId) : [];
     if (feats.length === 1) items.push(`「${feats[0].label}」選的${feats[0].name}`);
     else if (feats.length > 1) items.push(`${className(entry.classId)}的 ${feats.length} 個專長選擇`);
     return items;
   }
+
+  function hasClassOptions(entry) {
+    if (typeof globalScope.hasMulticlassClassOptions === "function") return globalScope.hasMulticlassClassOptions(entry.classId);
+    const options = entry.options;
+    return Boolean(options && (Object.keys(options.values || {}).length || Object.keys(options.lists || {}).length));
+  }
+
+  const canRememberClassOptions = () => Boolean(globalScope.ClassOptionMemory) && typeof globalScope.rememberMulticlassClassOptions === "function";
 
   async function removeEntry(index, trigger) {
     if (inShareMode()) return;
@@ -491,13 +477,14 @@
     const level = clampLevel(entry.level);
     if (info.kind !== "pending") {
       const total = getDisplayTotal(entries);
-      const after = total === null ? "" : `移除後總等級變成 ${total - level} 級。`;
+      const after = total === null ? "" : `移除後，總等級會變成 ${total - level} 級。`;
       let message;
       if (info.kind === "known") {
-        const loss = describeLoss(entry, { resolvedSubclass: true });
-        message = loss.length
-          ? `${info.name} ${level} 級會從角色移除，它的${joinWith(loss, "與")}也會一起清除。${after}`
-          : `${info.name} ${level} 級會從角色移除。${after}`;
+        // 三句：清掉什麼、留下什麼（職業選項記在這台裝置，A6）、移除後的總等級（UI 審查 M1、S1）。
+        const canRemember = canRememberClassOptions();
+        const loss = describeLoss(entry, { resolvedSubclass: true, canRemember });
+        const kept = canRemember && hasClassOptions(entry) ? `${info.name}的職業選項會先記在這台裝置上，之後再加入${info.name}時會自動還原。` : "";
+        message = `${info.name} ${level} 級會從角色移除${loss.length ? `，它的${joinWith(loss, "和")}也會一起清除` : ""}。${kept}${after}`;
       } else {
         message = `這個兼職（${level} 級）會從角色移除。${after}`;
       }
@@ -511,49 +498,45 @@
       });
       if (!confirmed) return;
     }
-    if (entry.classId) globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
+    if (entry.classId) {
+      globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
+      // 職業選項記進這台裝置，頂層裡屬於它的選擇（自訂祈喚、選項庫、職業特性戲法…）一起清掉（C3-a 定案 A6）。
+      globalScope.rememberMulticlassClassOptions?.(entry.classId);
+    }
     const next = withEntries(classes => classes.splice(index, 1));
     if (!next || !commit(next)) return;
     focusAndReveal(byId("multiclass-add-btn")?.disabled ? byId(`multiclass-class-${Math.max(0, index - 1)}`) || byId("class") : byId("multiclass-add-btn"));
     announce(info.kind === "known" ? `已移除兼職${info.name}。` : "已移除兼職。");
   }
 
-  async function changeEntryClass(index, select) {
+  function changeEntryClass(index, select) {
     const entry = getEntries()[index];
     if (!entry || inShareMode()) return;
     const value = select.value;
     if (value === entry.classId) return;
-    const before = describeEntry(entry);
     const level = clampLevel(entry.level);
-    // 只在會丟東西時確認（B6）：選過子職、有職業選項、用掉生命骰。
-    const loss = describeLoss(entry, { resolvedSubclass: false });
-    if (before.kind !== "pending" && loss.length) {
-      const toName = className(value);
-      const fromLabel = before.kind === "known" ? `兼職${before.name}` : "這個兼職";
-      const message = before.kind === "known" && loss.length
-        ? `${before.name}的${joinWith(loss, "與")}會一起清除，等級維持 ${level} 級。`
-        : `這個兼職原本的資料會一起清除，等級維持 ${level} 級。`;
-      const confirmed = await globalScope.AppDialog?.requestDecision({
-        title: value ? `把${fromLabel}改成${toName}？` : `把${fromLabel}改回待選？`,
-        message,
-        cancelLabel: "取消",
-        confirmLabel: value ? `改成${toName}` : "改回待選",
-        intent: "danger",
-        trigger: select
-      });
-      if (!confirmed) {
-        select.value = entry.classId;
-        return;
-      }
+    // 換職業不跳視窗（C3：數值頁的下拉一律不確認）：清掉那一組的子職與生命骰用量，等級不變；
+    // 原本職業的選項記在這台裝置，新的職業有記住的選擇時自動還原（C3-a 定案 A6）。
+    if (entry.classId) {
+      globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
+      globalScope.rememberMulticlassClassOptions?.(entry.classId);
     }
-    if (entry.classId) globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
-    const next = withEntries(classes => { classes[index] = { classId: value, level }; });
-    if (next && commit(next)) byId(`multiclass-class-${index}`)?.focus({ preventScroll: true });
+    const memory = value ? globalScope.getMulticlassClassOptionMemory?.(value) || null : null;
+    const next = withEntries(classes => { classes[index] = { classId: value, level, ...(memory || {}) }; });
+    if (!next || !commit(next)) return;
+    if (memory) globalScope.restoreMulticlassStructuredOptions?.(value);
+    const rendered = byId(`multiclass-class-${index}`);
+    rendered?.focus({ preventScroll: true });
+    // 選了職業：有沒選的職業選項時跳「補齊職業選項」，只列這個職業（C3-a 定案 A5）。
+    if (value) globalScope.scheduleMulticlassFeatureChoicePrompt?.(value, rendered);
   }
 
   function changeEntryLevel(index, value) {
+    const before = getEntries()[index];
     const next = withEntries(classes => { if (classes[index]) classes[index].level = clampLevel(value); });
-    if (next) commit(next);
+    if (!next || !commit(next)) return;
+    // 升等級：同上（降等級不跳）。
+    if (before?.classId && clampLevel(value) > clampLevel(before.level)) globalScope.scheduleMulticlassFeatureChoicePrompt?.(before.classId, byId(`multiclass-level-${index}`));
   }
 
   function changeEntrySubclass(index, value) {
@@ -640,6 +623,206 @@
     return { kind: "popup", title: "總等級計算", rows, total: { label: "總等級", value: `${total} 級` } };
   }
 
+  // ── 兼職視窗（C3 定案 A1、A14、A15、C10）：角色能力視窗標題下的「兼職：〇〇」打開，沒有動畫 ──
+  // 內容全部從規則 API 讀：關鍵屬性、生命骰、兼職取得的熟練（getClassMulticlassProficiencies）、1 級的職業特性與第 1 級有數字的欄。
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function buildTable(rows) {
+    const table = el("table", "multiclass-add__table");
+    const body = document.createElement("tbody");
+    rows.forEach(([label, value]) => {
+      const row = document.createElement("tr");
+      const head = el("th", "", label);
+      head.scope = "row";
+      row.append(head, el("td", "", value));
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    return table;
+  }
+
+  // 兼職取得的熟練（內容檔 multiclass 的文字欄位）：[[標籤, 文字]…]。
+  function getMulticlassGainRows(classId) {
+    const gains = globalScope.getClassMulticlassProficiencies?.(classId) || {};
+    const rows = [];
+    if (gains.weapons) rows.push(["武器", gains.weapons]);
+    if (gains.armor) rows.push(["護甲", gains.armor]);
+    if (Number.isInteger(gains.skills) && gains.skills > 0) rows.push(["技能", `從${className(classId)}的技能清單任選 ${gains.skills} 項`]);
+    if (gains.tools) rows.push(["工具", gains.tools]);
+    return rows;
+  }
+
+  // 1 級的職業特性表：職業特性（1 級能力名稱）＋ progression 第 1 級有數字、不是 hidden 的欄（不放熟練加值：看總等級）。
+  function buildLevelOneTable(rules) {
+    const columns = Object.values(rules.progression || {})
+      .filter(column => column && !column.hidden && column.byLevel && column.byLevel[1] !== null && column.byLevel[1] !== undefined)
+      .map(column => ({ label: column.label, value: String(column.format ? column.format.replace("{}", column.byLevel[1]) : column.byLevel[1]) }));
+    const features = (rules.features || []).filter(feature => feature.level === 1 && !feature.hidden).map(feature => feature.name).join("、") || "—";
+    const table = el("table", "multiclass-add__table multiclass-add__table--level");
+    const head = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    ["職業特性", ...columns.map(column => column.label)].forEach(label => {
+      const cell = el("th", "", label);
+      cell.scope = "col";
+      headRow.appendChild(cell);
+    });
+    head.appendChild(headRow);
+    const body = document.createElement("tbody");
+    const row = document.createElement("tr");
+    [features, ...columns.map(column => column.value)].forEach(value => row.appendChild(el("td", "", value)));
+    body.appendChild(row);
+    table.append(head, body);
+    return table;
+  }
+
+  function buildAddDialogContent(classId, rules, total) {
+    const name = rules.name;
+    const minimum = globalScope.getMulticlassRules?.()?.minimumScore;
+    const content = el("div", "multiclass-add");
+    content.appendChild(el("p", "multiclass-add__lead", `將${name} 1 級加入兼職，角色總等級 ${total} → ${total + 1}。`));
+    const prerequisite = Number.isInteger(minimum) ? checkClassPrerequisite(classId, minimum) : null;
+    if (prerequisite) content.appendChild(el("p", "multiclass-add__warning", `兼職${name}需要${prerequisite.text}。仍然可以加入，數值頁的提醒清單會列出這一項。`));
+    content.appendChild(el("h3", "multiclass-add__heading", "兼職的核心創角資訊"));
+    const requirement = describeRequirement(globalScope.getClassPrimaryAbilities?.(classId));
+    const abilityNames = requirement ? joinWith(requirement.abilities.map(code => ABILITY_LABELS[code]), requirement.any ? "或" : "與") : "—";
+    const gains = getMulticlassGainRows(classId);
+    content.appendChild(buildTable([
+      ["關鍵屬性", Number.isInteger(minimum) ? `${abilityNames}（兼職需要 ${minimum} 以上）` : abilityNames],
+      ["生命骰", `D${rules.hitDie}，加入後多一顆`],
+      ...(gains.length ? gains : [["熟練", `不會獲得（兼職${name}只取得生命骰）`]]),
+      ["不會獲得", `豁免熟練、初始裝備${gains.length ? "，以及兼職沒有列出的熟練" : ""}`]
+    ]));
+    content.appendChild(el("h3", "multiclass-add__heading", "1 級的職業特性"));
+    content.appendChild(buildLevelOneTable(rules));
+    // 契約魔法（契術師）的法術位另外算，不和其他施法職業合併，不寫這一句。
+    if (["full", "half", "third"].includes(rules.spellcasting)) content.appendChild(el("p", "multiclass-add__note", "法術位與其他施法職業合併計算"));
+    return content;
+  }
+
+  function canAddClass(classId) {
+    if (inShareMode() || !isEnabled() || !getRules(classId)) return false;
+    const entries = getEntries();
+    const total = getDisplayTotal(entries);
+    if (total === null || total >= MAX_TOTAL_LEVEL) return false;
+    return classId !== getStartingClass() && !entries.some(entry => entry.classId === classId);
+  }
+
+  /** 角色能力視窗「兼職：〇〇」：打開兼職視窗，按「加入〇〇」才加入 1 級；回傳是否加入。 */
+  async function openAddDialog(classId, trigger) {
+    if (!canAddClass(classId) || !globalScope.AppDialog) return false;
+    const rules = getRules(classId);
+    const confirmed = await globalScope.AppDialog.requestDecision({
+      title: `加入兼職：${rules.name}`,
+      variant: "multiclass-add",
+      content: buildAddDialogContent(classId, rules, getDisplayTotal()),
+      cancelLabel: "取消",
+      confirmLabel: `加入${rules.name}`,
+      trigger
+    });
+    // 視窗開著時資料可能變了（其他分頁、讀檔）：按下去時再檢查一次。
+    if (!confirmed || !canAddClass(classId)) return false;
+    // 這台裝置記住過這個職業的選擇時自動還原（C3-a 定案 A6）。
+    const memory = globalScope.getMulticlassClassOptionMemory?.(classId) || null;
+    const next = withEntries(classes => classes.push({ classId, level: 1, ...(memory || {}) }));
+    if (!next || !commit(next)) return false;
+    if (memory) globalScope.restoreMulticlassStructuredOptions?.(classId);
+    globalScope.AppDialog.notify(`已加入兼職：${rules.name} 1 級。可以在數值頁調整等級。`);
+    globalScope.scheduleMulticlassFeatureChoicePrompt?.(classId, trigger);
+    return true;
+  }
+
+  // ── 數值頁職業卡片的收合（C3：修改 1、3，定案 A7、A8、A11、B7～B9、B16～B18） ──
+  // 起始職業、等級右上角的小箭頭（和「等級 ›」同一行、同高）收合整張卡片：收合後只剩標題「職業 ／ 等級」（兩個詞照舊打開角色能力視窗）
+  // 與一行文字；子職附帶的選項下拉（大地結社地貌這類，.class-feature-option 而且不是子職本身）照樣顯示、可以選（C11）。
+  // 收合狀態是裝置偏好（本機 UI 偏好，不進存檔、不分享；清除紀錄會清掉），預設展開；分享頁可以收合但不寫進看的人的本機。
+  const COLLAPSE_KEY = "dnd.classCardCollapsed.v1";
+  let collapsed = false;
+
+  function readCollapsed() {
+    if (inShareMode()) return false;
+    try {
+      return globalScope.dndStorage?.getItem(COLLAPSE_KEY) === "true";
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function writeCollapsed(value) {
+    if (inShareMode()) return;
+    try {
+      if (value) globalScope.dndStorage?.setItem(COLLAPSE_KEY, "true");
+      else globalScope.dndStorage?.removeItem(COLLAPSE_KEY);
+    } catch (error) {
+      // 存不進去時照樣收合，只是下次開頁不記得。
+    }
+  }
+
+  // 子職：到那個職業的子職等級才算（同數值頁子職列出現的時機）；找不到的自創子職不寫。
+  function getEntrySubclass(rules, saved, level) {
+    if (!rules || level < rules.subclassLevel) return null;
+    const ids = (rules.subclasses || []).map(item => item.id);
+    if (globalScope.UserContent?.isUserSubclassId?.(saved) && !ids.includes(saved)) return null;
+    const id = ids.includes(saved) ? saved : rules.defaultSubclass;
+    return (rules.subclasses || []).find(item => item.id === id) || null;
+  }
+
+  /** 收合後的文字：只有起始職業「戰士／等級 5／勇士」（子職全名），有兼職「戰士5(勇士)／法師3(塑能)／盜賊1」（子職簡稱）。回傳每一段。 */
+  function getSummarySegments() {
+    const starting = getStartingClass();
+    if (!starting) return ["尚未選擇職業"];
+    const rules = getRules(starting);
+    const name = className(starting) || byId("class")?.selectedOptions[0]?.text || MISSING_CLASS_LABEL;
+    const rawLevel = Number.parseInt(byId("level")?.value, 10);
+    const hasLevel = Number.isInteger(rawLevel);
+    // 起始職業的子職照數值頁子職列有沒有出現（等級空白時看子職列）。
+    const subclassShown = !byId("subclass-control")?.classList.contains("is-hidden");
+    const startSubclass = rules && subclassShown ? (rules.subclasses || []).find(item => item.id === globalScope.getSelectedSubclassId?.(starting)) || null : null;
+    const entries = isEnabled() ? getEntries() : [];
+    if (!entries.length) return [name, ...(hasLevel ? [`等級 ${rawLevel}`] : []), ...(startSubclass ? [startSubclass.name] : [])];
+    const shortOf = subclass => subclass ? `(${subclass.shortName || subclass.name})` : "";
+    return [
+      `${name}${hasLevel ? rawLevel : ""}${shortOf(startSubclass)}`,
+      ...entries.map(entry => {
+        const info = describeEntry(entry);
+        const level = clampLevel(entry.level);
+        if (info.kind === "pending") return `職業待選${level}`;
+        if (info.kind === "missing") return `${MISSING_CLASS_LABEL}${level}`;
+        return `${info.name}${level}${shortOf(getEntrySubclass(getRules(entry.classId), entry.subclassId || "", level))}`;
+      })
+    ];
+  }
+
+  function renderSummary() {
+    const card = document.querySelector(".basic-pair-card--class-level");
+    const summary = byId("class-card-summary");
+    const text = byId("class-card-summary-text");
+    const toggle = byId("class-card-toggle");
+    if (!card || !summary || !text || !toggle) return;
+    card.toggleAttribute("data-class-collapsed", collapsed);
+    summary.hidden = !collapsed;
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", collapsed ? "展開職業區塊" : "收合職業區塊");
+    if (!collapsed) return;
+    // 每一段（含後面的「／」）不拆開，太長時在「／」後面換行。
+    const segments = getSummarySegments();
+    text.replaceChildren(...segments.map((segment, index) => Object.assign(document.createElement("span"), {
+      className: "class-card-summary__segment",
+      textContent: index < segments.length - 1 ? `${segment}／` : segment
+    })));
+  }
+
+  function toggleCollapsed() {
+    collapsed = !collapsed;
+    writeCollapsed(collapsed);
+    renderSummary();
+  }
+
   // ── 綁定 ──
 
   // 起始職業與等級最後一次合法的值：停用的選項玩家選不到，但程式直接設值再送 change 時（例如主控台）照樣退回，
@@ -674,6 +857,16 @@
 
   function init() {
     byId("multiclass-add-btn")?.addEventListener("click", addEntry);
+    byId("multiclass-toggle")?.addEventListener("change", event => { void handleMenuSwitch(event); });
+    collapsed = readCollapsed();
+    byId("class-card-toggle")?.addEventListener("click", toggleCollapsed);
+    // 收合後的「職業」「等級」：同展開時的「職業 ›」「等級 ›」（另用 data-class-card-tab，免得和那兩個標題重複）。
+    document.querySelectorAll("#class-card-summary [data-class-card-tab]").forEach(button => button.addEventListener("click", () => {
+      globalScope.markFieldDetailsIntroSeen?.();
+      globalScope.openCharacterFeatures?.(button.dataset.classCardTab, button);
+    }));
+    // 收合後的文字跟著起始職業、等級、子職變（在 index.html 的處理之後，子職列是否出現已經算好）。
+    ["class", "level", "subclass"].forEach(id => byId(id)?.addEventListener("change", renderSummary));
     // 起始職業、等級、子職改變後重算停用選項與標籤（在 index.html 的處理之後）；不合法的值退回上一個合法的值。
     ["class", "level"].forEach(id => byId(id)?.addEventListener("change", handleStartingChange));
     byId("subclass")?.addEventListener("change", () => { if (isEnabled()) render(); });
@@ -684,7 +877,7 @@
     render();
   }
 
-  globalScope.MulticlassUI = Object.freeze({ render, syncSwitch, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal });
+  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal });
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
