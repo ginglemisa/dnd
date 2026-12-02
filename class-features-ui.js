@@ -2270,11 +2270,19 @@ async function chooseOriginFromView(field, value, trigger) {
   const fromName = select.value ? select.selectedOptions[0]?.text || "" : "";
   if (fromName) {
     const message = field === "background"
-      ? `角色的背景會從${fromName}換成${name}，起源專長、技能熟練與工具熟練都會照${name}重新設定（由${fromName}自動勾上的技能會收回）。${fromName}的工具、魔法學徒法術等選擇會記在這台裝置上，之後換回${fromName}時會自動還原。屬性值不會自動調整，如果用過背景的屬性加值，請自己重新分配。`
-      : `角色的種族會從${fromName}換成${name}，速度、體型、感官、種族法術與種族特質都會照${name}重新計算。${fromName}的血統等選擇會留在角色上，之後換回${fromName}時照樣還在。`;
+      ? [
+        `角色的背景會從${fromName}換成${name}。起源專長、技能熟練與工具熟練都會照${name}重新設定，${fromName}自動勾上的技能會取消勾選。`,
+        `${fromName}的工具、魔法學徒法術等選擇會記在這台裝置上，之後換回${fromName}時會自動還原。`,
+        `屬性值不會自動調整。如果已經照${fromName}分配了屬性加值，請改照${name}可以加的屬性重新分配。`
+      ]
+      : [
+        `角色的種族會從${fromName}換成${name}。`,
+        `速度、體型、感官、種族法術與種族特質都會照${name}重新計算。${fromName}的血統等選擇會保留在角色資料裡，之後換回${fromName}時會自動還原。`
+      ];
+    // 一段一行，段落之間空一行（.app-dialog__body p 是 pre-line；文案審過，第一句之後換段）。
     const confirmed = await window.AppDialog?.requestDecision({
       title: `把${config.label}換成${name}？`,
-      message,
+      message: message.join("\n\n"),
       cancelLabel: "取消",
       confirmLabel: `更換${config.label}`,
       trigger
