@@ -702,6 +702,48 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
   font-size: var(--fs-sm);
   font-weight: 400;
 }
+.spell-prepared-caster-note[hidden] {
+  display: none;
+}
+
+/* 兼職（C6）：準備法術視窗的職業頁籤（spellbook.js 的 openPreparedManager）：平均分寬、不換行，選中的頁籤底線用強調色。 */
+.spell-prepared-class-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 6px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.spell-prepared-class-tabs[hidden] {
+  display: none;
+}
+.spell-prepared-class-tab {
+  flex: 1 1 0;
+  min-width: max-content;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.spell-prepared-class-tab[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--accent-strong);
+}
+.spell-prepared-class-note,
+.spell-prepared-class-removed {
+  margin: 0 0 6px;
+  font-size: var(--fs-sm);
+}
+.spell-prepared-class-note[hidden],
+.spell-prepared-class-removed[hidden] {
+  display: none;
+}
 .spell-prepared-manual-toggle {
   display: flex;
   align-items: flex-start;
@@ -2056,6 +2098,29 @@ button.spell-picked-jump:active {
 .spell-casting-field {
   display: grid;
   gap: 0.45rem;
+}
+
+/* 兼職（C6）：施法能力逐職業一列（sheet-spells.js 的 updateSpellCastingClassRows）；職業名稱占整列，下面照舊四格。 */
+.spell-casting-class-name {
+  grid-column: 1 / -1;
+  margin-bottom: -0.35rem;
+  color: var(--accent-strong);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+}
+.spell-casting-class-name[hidden],
+.spell-casting-class-rows[hidden] {
+  display: none;
+}
+.spell-casting-class-name[title] {
+  cursor: help;
+}
+.spell-casting-stats--class input[readonly] {
+  border-color: var(--border);
+  background: transparent;
+  box-shadow: none;
+  caret-color: transparent;
+  cursor: default;
 }
 
 .spell-casting-stats .stat-label {

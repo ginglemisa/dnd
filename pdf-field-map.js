@@ -1507,7 +1507,12 @@ function isWeaponRowEmpty(payload, slot) {
       });
     }
 
-    parseSpellSlotsFromClassFeature(classKey, level, normalizeText(state.subclass)).forEach((count, index) => {
+    // 兼職（C6）：法術位照 getCharacterSpellSlots(state)（合併後的一般法術位；只有契約時就是契約法術位）。
+    // 兼職時另一張「契約魔法」卡的法術位怎麼寫在角色紙上交給 C7。
+    const characterSlots = typeof globalScope.getCharacterSpellSlots === 'function' ? globalScope.getCharacterSpellSlots(state, { blank: 0 }) : null;
+    (characterSlots
+      ? Array.from({ length: PDF_SPELL_SLOT_LEVELS }, (_, index) => Number(characterSlots.slots[index]) > 0 ? String(characterSlots.slots[index]) : '')
+      : parseSpellSlotsFromClassFeature(classKey, level, normalizeText(state.subclass))).forEach((count, index) => {
       payload[`spell-level-${index + 1}`] = count;
     });
 

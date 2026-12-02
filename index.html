@@ -118,7 +118,7 @@
   <link rel="stylesheet" href="css/base.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-multiclass-c2">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-multiclass-c2">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261201-multiclass-b2-fixes">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6">
   <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
@@ -146,22 +146,22 @@
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="character-rules.js?v=20261201-multiclass-c1" defer></script>
+  <script src="character-rules.js?v=20261202-multiclass-c6" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="user-content.js?v=20261201-multiclass-library-copy" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261201-multiclass-option-library" defer></script>
+  <script src="tabletop-mode.js?v=20261202-multiclass-c6" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
-  <script src="tabletop-resources.js?v=20261201-multiclass-a3" defer></script>
+  <script src="tabletop-resources.js?v=20261202-multiclass-c6" defer></script>
   <script src="tabletop-actions.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261201-library-copy" defer></script>
-  <script src="tabletop-spells.js?v=20261201-multiclass-a3" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261202-multiclass-c6" defer></script>
+  <script src="tabletop-spells.js?v=20261202-multiclass-c6" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
   <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
-  <script src="spellbook.js?v=20261201-multiclass-b2-fixes" defer></script>
-  <script src="spell-management.js?v=20261201-multiclass-b2" defer></script>
-  <script src="share-readonly.js?v=20261201-multiclass-c2" defer></script>
+  <script src="spellbook.js?v=20261202-multiclass-c6" defer></script>
+  <script src="spell-management.js?v=20261202-multiclass-c6" defer></script>
+  <script src="share-readonly.js?v=20261202-multiclass-c6" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
   <script src="multiclass-ui.js?v=20261201-multiclass-c2" defer></script>
@@ -1541,6 +1541,7 @@
 <div id="tab-spells" class="tab-content" role="tabpanel" aria-label="法術頁" hidden>
     <div class="section spell-overview-section">
   <div id="spell-casting-stats-wrap" class="spell-casting-stats" aria-label="施法能力計算">
+    <div id="spell-casting-primary-name" class="spell-casting-class-name" hidden></div>
     <div class="spell-casting-field">
       <div class="stat-label">施法屬性</div>
       <select id="spellcasting-ability">
@@ -1563,6 +1564,8 @@
       <input type="text" id="spell-attack-bonus" data-calculation="spell-attack" inputmode="numeric" aria-label="命中加值" maxlength="4" placeholder="">
     </div>
   </div>
+  <!-- 兼職（C6）：起始職業以外每個會施法的職業一列（sheet-spells.js 的 updateSpellCastingClassRows）。 -->
+  <div id="spell-casting-class-rows" class="spell-casting-class-rows" hidden></div>
   <p id="manual-spell-hint-sheet" class="manual-spell-source-hint" hidden></p>
   <div id="spell-overview-management-wrap">
   <p id="no-spellcasting-capability-message" class="spell-capability-warning" role="status" aria-live="polite" hidden>目前角色沒有施法能力；你仍可使用搜尋與查閱功能閱讀法術。</p>
@@ -1619,7 +1622,7 @@
 
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261201-multiclass-library-copy"></script>
-  <script src="spell-sources.js?v=20261201-multiclass-option-library"></script>
+  <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
   <script src="class-features-ui.js?v=20261201-multiclass-c2"></script>
   <script>
 function openCarryCapacityRules(trigger) {
@@ -3816,6 +3819,8 @@ function updateSpellCastingStats() {
   const inputs = AUTOMATIC_SPELL_STAT_IDS.map(id => document.getElementById(id));
   if (inputs.some(input => !input)) return;
   if (isAutomaticKeyStatsEnabled()) getNextSpellCastingTexts().forEach((text, index) => { inputs[index].value = text; });
+  // 兼職職業那幾列的數字一律照算（C6）。
+  if (typeof updateSpellCastingClassRows === "function") updateSpellCastingClassRows();
   if (typeof populateHandAttacks === "function") populateHandAttacks();
 }
 
@@ -3843,6 +3848,21 @@ function hasSpellcastingCapability() {
     classEntries: getCharacterClassEntries(),
     background: backgroundValue,
     race: raceValue,
+    hasMagicInitiate: hasMagicInitiateFeatSelected(),
+    hasGrantedSpells: window.UserContent?.hasActiveGrantedSpellSource?.() === true
+  });
+}
+
+// 法術頁施法能力的第一列（#spellcasting-ability 那四格）要不要出現（兼職 C6 的 A2）：起始職業會施法、或專長／種族／給予法術用得到時要；
+// 開了兼職、起始職業不會施法、只有兼職的職業會施法時，這一列叫「其他來源」，用不到就收起（兼職職業各自一列）。
+function isPrimarySpellcastingRowNeeded() {
+  if (window.SpellManagement?.isManual()) return true;
+  const entries = getCharacterClassEntries();
+  if (!window.isCharacterMulticlassEnabled?.() || entries.length < 2) return true;
+  return hasSpellcastingCapabilityForSelections({
+    classEntries: entries.slice(0, 1),
+    background: document.getElementById("background")?.value || "",
+    race: document.getElementById("race")?.value || "",
     hasMagicInitiate: hasMagicInitiateFeatSelected(),
     hasGrantedSpells: window.UserContent?.hasActiveGrantedSpellSource?.() === true
   });
@@ -3878,7 +3898,8 @@ function updateSpellCastingStatsVisibility() {
       : capabilityMessage.dataset.defaultText;
     capabilityMessage.classList.toggle("user-subclass-missing", missing);
   }
-  if (castingStats) castingStats.hidden = !canCast;
+  if (castingStats) castingStats.hidden = !canCast || !isPrimarySpellcastingRowNeeded();
+  if (typeof updateSpellCastingClassRows === "function") updateSpellCastingClassRows();
   updateSpellOverviewManagementVisibility();
   // 「準備法術」是否需要施法屬性與此欄位顯示同步。
   updatePreparedSpellCounts();
@@ -4204,8 +4225,12 @@ function getCalculationTip(trigger) {
     if (!Object.hasOwn(CharacterSkillAbilities, skill) || isAbilityScoreBlank(CharacterSkillAbilities[skill])) return null;
     return buildCalculationPopupTip(`${skill}計算`, getSkillBreakdowns().get(skill));
   }
-  if (type === "spell-save-dc") return buildCalculationPopupTip("法術豁免難度計算", getSpellCastingBreakdown()?.saveDc, String);
-  if (type === "spell-attack") return buildCalculationPopupTip("法術命中計算", getSpellCastingBreakdown()?.attack);
+  // 兼職職業那一列（C6，sheet-spells.js 的 updateSpellCastingClassRows）：用那一列的施法屬性；沒選時沒有浮層。
+  const classRow = trigger.closest?.(".spell-casting-stats--class");
+  if (classRow && !trigger.dataset.spellAbility) return null;
+  const spellAbility = classRow ? trigger.dataset.spellAbility : "";
+  if (type === "spell-save-dc") return buildCalculationPopupTip("法術豁免難度計算", getSpellCastingBreakdown(spellAbility)?.saveDc, String);
+  if (type === "spell-attack") return buildCalculationPopupTip("法術命中計算", getSpellCastingBreakdown(spellAbility)?.attack);
   return null;
 }
 
@@ -4404,7 +4429,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261201-multiclass-b2"></script>
+<script src="pdf-launcher.js?v=20261202-multiclass-c6"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -6722,7 +6747,7 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261201-multiclass-b2-fixes"></script>
+<script src="sheet-spells.js?v=20261202-multiclass-c6"></script>
 <script src="rule-tips.js?v=20261130-druid-bestiary"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
@@ -6972,6 +6997,9 @@ const CHARACTER_STATE_VERSION = 7;
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
 const RACE_RESOURCES_USED_STATE_KEY = "__raceResourcesUsed"; // { 種族資源 key: 已用次數 }
+// 兼職（C6）：契約法術位另一張卡（契約＋其他職業的法術位都有時）用了幾格，整數 1～4（0 省略）；只有契約時照舊記在 __spellSlotsUsed。
+const PACT_SLOTS_USED_STATE_KEY = "__pactSlotsUsed";
+const isValidPactSlotsUsed = value => Number.isInteger(value) && value >= 0 && value <= 4;
 const USED_COUNT_MAX = 99;
 function isUsedCountMap(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -7230,7 +7258,10 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   data => data
 ]);
 function isUsedCountCheckbox(el) {
-  return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
+  return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|pactslot-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
+}
+function getPactSlotBoxes() {
+  return Array.from(document.querySelectorAll('#pactslot-row input[type="checkbox"][id^="pactslot-"]'));
 }
 function getSpellSlotBoxGroups() {
   return Array.from(document.querySelectorAll('[id^="spellslot"][id$="-row"]')).flatMap(row => {
@@ -7385,6 +7416,7 @@ function validateCharacterState(data) {
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
         if (depth === 0 && key === "createdSpellSlots" && !isValidCreatedSpellSlots(child)) throw new TypeError("魔力泉湧的臨時法術位格式不正確");
         if (depth === 0 && (key === SPELL_SLOTS_USED_STATE_KEY || key === RACE_RESOURCES_USED_STATE_KEY) && !isUsedCountMap(child)) throw new TypeError("已用次數格式不正確");
+        if (depth === 0 && key === PACT_SLOTS_USED_STATE_KEY && !isValidPactSlotsUsed(child)) throw new TypeError("契約法術位用量格式不正確");
         if (key === "sourceTag" && (typeof child !== "string" || child.length > 256)) throw new TypeError("法術來源標籤格式不正確");
         if (key === "entries" && Array.isArray(child)) {
           if (child.length > CHARACTER_DATA_LIMITS.entries) throw new RangeError("角色清單項目過多");
@@ -7666,6 +7698,8 @@ function collectStateObject(options = {}) {
   });
   data[SPELL_SLOTS_USED_STATE_KEY] = collectUsedCounts(getSpellSlotBoxGroups());
   data[RACE_RESOURCES_USED_STATE_KEY] = collectUsedCounts(getRaceResourceBoxGroups());
+  const pactSlotsUsed = getPactSlotBoxes().filter(box => box.checked).length;
+  if (pactSlotsUsed) data[PACT_SLOTS_USED_STATE_KEY] = pactSlotsUsed;
   data[CHARACTER_STATE_VERSION_KEY] = CHARACTER_STATE_VERSION;
   data[CHARACTER_SIZE_STATE_KEY] = characterSize;
   // 兼職（C1）：開了兼職才寫 __multiclass（其他職業）與 __hitDiceUsed（各職業用掉的生命骰）；沒開時存檔和以前一樣。
@@ -7721,6 +7755,7 @@ const SHARE_OMITTED_IDS = new Set([
   "heroic-inspiration",
   "druid-natural-recovery-used",
   SPELL_SLOTS_USED_STATE_KEY,
+  PACT_SLOTS_USED_STATE_KEY, // 兼職的契約法術位用量（C6，同法術位不分享）
   RACE_RESOURCES_USED_STATE_KEY,
   "__deletedSpellRowCache"
 ]);
@@ -8093,6 +8128,9 @@ function applyStateObjectNow(data) {
       if (control?.type === "checkbox") control.checked = !!value;
     });
     restoreUsedCounts(getSpellSlotBoxGroups(), data[SPELL_SLOTS_USED_STATE_KEY]);
+    // 契約法術位（兼職 C6）：從第一格填回（只有顯示中的格子；沒有這個欄位是 0）。
+    const pactSlotsUsed = isValidPactSlotsUsed(data[PACT_SLOTS_USED_STATE_KEY]) ? data[PACT_SLOTS_USED_STATE_KEY] : 0;
+    getPactSlotBoxes().forEach((box, index) => { box.checked = !box.disabled && index < pactSlotsUsed; });
     restoreUsedCounts(getRaceResourceBoxGroups(), data[RACE_RESOURCES_USED_STATE_KEY]);
     window.SpellManagement?.restoreState(data);
     updatePickedSpellBoxes();

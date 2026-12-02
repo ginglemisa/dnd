@@ -953,7 +953,10 @@ function getSubclassSpellGrantSpecsFor(classValue, level) {
     let name = feature.spellSourceKey || subclass.name;
     let spells = feature.spells || [];
     if (feature.spellsByChoice) {
-      const value = document.getElementById(feature.spellsByChoice.control)?.value || "";
+      // 起始職業讀頁面上的控制項，兼職的職業讀 __multiclass 那一筆的 options（例如兼職德魯伊的地貌，C6）。
+      const value = String((window.getCharacterClassControlValue
+        ? window.getCharacterClassControlValue(classValue, feature.spellsByChoice.control)
+        : document.getElementById(feature.spellsByChoice.control)?.value) || "");
       const choice = feature.spellsByChoice.choices.find(item => item.value === value);
       if (!choice) return [];
       name = `${name}・${choice.name}`;

@@ -198,8 +198,55 @@
       : "—";
   }
 
+  // 法術命中加值的擲骰按鈕（施法摘要用）。
+  function createSpellAttackRollButton(term, value) {
+    const modifier = parseModifier(value);
+    const button = createElement("button", "tabletop-inline-roll", value);
+    button.type = "button";
+    button.disabled = modifier === null || !globalScope.DiceRoller?.isEnabled?.();
+    button.setAttribute("aria-label", button.disabled ? `${term}；請先開啟擲骰系統` : `擲${term}`);
+    button.addEventListener("click", () => {
+      globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term });
+    });
+    return button;
+  }
+
+  // 兼職（C6）：起始職業以外還有會施法的職業時，每個施法職業一列（「法師｜智力・DC 12・命中 +4」）。
+  function renderMulticlassCastingSummary(rowClasses) {
+    const rows = [];
+    const add = (name, abilityLabel, saveDc, attack) => {
+      const row = createElement("div", "tabletop-casting-summary__item tabletop-casting-summary__item--class");
+      const term = createElement("dt", "", name);
+      const value = createElement("dd");
+      value.append(document.createTextNode(`${abilityLabel || "—"}・豁免 DC ${saveDc || "—"}・命中 `));
+      value.appendChild(attack ? createSpellAttackRollButton(`${name}的法術命中加值`, attack) : document.createTextNode("—"));
+      row.append(term, value);
+      rows.push(row);
+    };
+    const starting = globalScope.getCharacterStartingClassEntry?.()?.classId || "";
+    const startingCasts = (globalScope.getCharacterCasterEntries?.() || []).some(entry => entry.classId === starting);
+    if (typeof globalScope.isPrimarySpellcastingRowNeeded !== "function" || globalScope.isPrimarySpellcastingRowNeeded()) {
+      const name = startingCasts ? globalScope.getClassRules?.(starting)?.name || starting : "其他來源";
+      const ability = getFieldValue("spellcasting-ability");
+      add(name, ability ? getSelectedLabel("spellcasting-ability") : "", getFieldValue("spell-save-dc"), getFieldValue("spell-attack-bonus"));
+    }
+    rowClasses.forEach(({ classId }) => {
+      const ability = globalScope.getCharacterSpellcastingAbility?.(classId) || "";
+      const breakdown = ability ? globalScope.getSpellCastingBreakdown?.(ability) : null;
+      const signed = value => `${value >= 0 ? "+" : ""}${value}`;
+      add(globalScope.getClassRules?.(classId)?.name || classId, globalScope.CharacterAbilityLabels?.[ability] || "",
+        breakdown ? String(breakdown.saveDc.total) : "", breakdown ? signed(breakdown.attack.total) : "");
+    });
+    elements.castingSummary.replaceChildren(...rows);
+  }
+
   function renderCastingSummary() {
     if (!elements.castingSummary) return;
+    const rowClasses = typeof globalScope.getMulticlassCastingRowClasses === "function" ? globalScope.getMulticlassCastingRowClasses() : [];
+    if (rowClasses.length) {
+      renderMulticlassCastingSummary(rowClasses);
+      return;
+    }
     const rows = [
       ["施法屬性", getSelectedLabel("spellcasting-ability")],
       ["法術豁免 DC", getFieldValue("spell-save-dc") || "—"],
@@ -370,8 +417,17 @@
    * 給予法術的來源自己的施法屬性（entry.castAbility，spell-sources.js）和角色卡不同時：{ ability, label, modifier, saveDc, attackBonus, text }；
    * 一樣或沒有時 null（用角色卡的數字）。魔法物品的法術加值照算（同角色卡，getSpellCastingBreakdown）。
    */
+  // 兼職（C6）：屬於起始職業以外會施法的職業的法術（玩家準備的，或職業、子職、魔能祈喚、書之魔契的來源）用那個職業的施法屬性。
+  const CLASS_OWNED_SOURCES = new Set(["class", "subclass", "eldritch-invocation", "pact-tome"]);
+  function getEntryClassAbility(entry) {
+    if (!entry?.spellClass || (entry.spellSource && entry.spellSource !== "manual" && !CLASS_OWNED_SOURCES.has(entry.spellSource))) return "";
+    if (globalScope.SpellManagement?.isManual?.()) return "";
+    const rowClasses = typeof globalScope.getMulticlassCastingRowClasses === "function" ? globalScope.getMulticlassCastingRowClasses() : [];
+    return rowClasses.some(item => item.classId === entry.spellClass) ? globalScope.getCharacterSpellcastingAbility?.(entry.spellClass) || "" : "";
+  }
+
   function getEntryCastNumbers(entry) {
-    const ability = entry?.castAbility || "";
+    const ability = entry?.castAbility || getEntryClassAbility(entry);
     if (!ability || entry.itemSpell || ability === getFieldValue("spellcasting-ability")) return null;
     const breakdown = globalScope.getSpellCastingBreakdown?.(ability);
     if (!breakdown) return null;
@@ -538,7 +594,8 @@
     const characterLevel = Number.parseInt(spec.characterLevel, 10) || 0;
     const castMethod = String(spec.castMethod || "");
     const effectiveLevel = Number.parseInt(spec.effectiveLevel, 10) || 0;
-    if (!hasSubclassFeature(className, "cleric-disciple-of-life", characterLevel, "cleric", 3) || castMethod !== "slot" || effectiveLevel < 1) {
+    // 契約法術位（兼職，C6）也是法術位。
+    if (!hasSubclassFeature(className, "cleric-disciple-of-life", characterLevel, "cleric", 3) || !["slot", "pact-slot"].includes(castMethod) || effectiveLevel < 1) {
       return null;
     }
     return Object.freeze({
@@ -558,7 +615,7 @@
     const effectiveLevel = Number.parseInt(spec.effectiveLevel, 10) || 0;
     if (
       !hasSubclassFeature(className, "cleric-blessed-healer", characterLevel, "cleric", 6)
-      || castMethod !== "slot"
+      || !["slot", "pact-slot"].includes(castMethod)
       || effectiveLevel < 1
       || spec.restoresOtherCreatureHitPoints !== true
     ) return null;
@@ -895,7 +952,7 @@
       const slotField = content.querySelector("[data-cast-slot-field]");
       if (slotField) slotField.hidden = methodId !== "slot";
       const blessedHealerField = content.querySelector("[data-blessed-healer-target-field]");
-      if (blessedHealerField) blessedHealerField.hidden = methodId !== "slot";
+      if (blessedHealerField) blessedHealerField.hidden = !["slot", "pact-slot"].includes(methodId);
       updateSummary();
     };
 
@@ -909,6 +966,7 @@
       let resource = "不消耗資源";
       if (methodId === "free") resource = method?.resourceLabel || "免費施法次數";
       else if (methodId === "slot") resource = slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位";
+      else if (methodId === "pact-slot") resource = method?.resourceLabel || "契約法術位";
       else if (methodId === "ritual") resource = `不消耗法術位；${metadata.ritualExtraTime}`;
       else if (methodId === "scroll") resource = "1 張卷軸（施法後消失）";
       else if (methodId.startsWith("feature-")) resource = getMethod()?.resourceLabel || "能力次數";
@@ -972,7 +1030,7 @@
       cancelLabel: "取消",
       confirmLabel: "施法",
       initialFocus: (item?.choices.length || 0) > 1 || Boolean(persistentEffect) || selectableTypes.length > 1
-        || (blessedHealerEligible && castOptions?.methods.some(method => method.id === "slot"))
+        || (blessedHealerEligible && castOptions?.methods.some(method => ["slot", "pact-slot"].includes(method.id)))
         || (!cantrip && ((castOptions?.methods.length || 0) > 1 || (castOptions?.slots.length || 0) > 1))
         ? "content"
         : "primary",
@@ -1048,7 +1106,7 @@
           effectSelf: Boolean(persistentEffect) && effectSelf,
           damageType,
           restoresOtherCreatureHitPoints: blessedHealerEligible
-            && methodId === "slot"
+            && ["slot", "pact-slot"].includes(methodId)
             && restoresOtherCreatureHitPoints
         });
       }

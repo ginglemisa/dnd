@@ -356,9 +356,27 @@
       resourceLabel: `${slots[0].level} 環法術位`
     }));
 
+    // 兼職（C6）：契約魔法卡（契約法術位和其他職業的法術位都有時）另一種施法方式，一律以契約環階施放。
+    const pactGroup = spec.pactGroup;
+    const pactLevel = Number.parseInt(pactGroup?.level, 10);
+    const pactAvailable = (Array.isArray(pactGroup?.controls) ? pactGroup.controls : []).filter(control => control?.id && !control.checked && !control.disabled);
+    const pactMethod = !atWill && !ritualOnly && Number.isSafeInteger(pactLevel) && pactLevel >= baseLevel
+      && !(atWillOrSlot && pactLevel <= fixedCastLevel) && pactAvailable.length ? freezeCastOption({
+        id: "pact-slot",
+        label: "契約法術位",
+        effectiveLevel: pactLevel,
+        resourceId: String(pactAvailable[0].id),
+        resourceLabel: `契約法術位（剩餘 ${pactAvailable.length}）`,
+        available: pactAvailable.length,
+        hasUpcastEffect: pactLevel === baseLevel || Boolean(spec.hasUpcastEffect)
+      }) : null;
+    if (pactMethod) methods.push(pactMethod);
+
+    // 兩種法術位都能用時預設環階低的那種，同環時預設契約（短休就回來；C6 的 B2）。
+    const slotDefault = pactMethod && (!slots.length || pactLevel <= slots[0].level) ? pactMethod : methods.find(method => method.id === "slot");
     const defaultMethod = methods.find(method => method.id === "free")
       || methods.find(method => method.id === "at-will")
-      || methods.find(method => method.id === "slot")
+      || slotDefault
       || methods.find(method => method.id === "ritual")
       || null;
     return Object.freeze({
@@ -381,6 +399,20 @@
         .map(input => ({ id: input.id, checked: input.checked, disabled: input.disabled }));
       return controls.length ? [{ level, controls }] : [];
     });
+  }
+
+  // 兼職（C6）：法術頁的「契約魔法」卡（契約法術位和其他職業的法術位都有時）：{ level, pact: true, controls }；沒有這張卡時 null。
+  // 只有契約法術位時照舊在那一環的卡片裡（getCanonicalSpellSlotGroups）。
+  function getCanonicalPactSlotGroup() {
+    if (typeof document === "undefined") return null;
+    const row = document.getElementById("pactslot-row");
+    const card = row?.closest(".spell-picked-box");
+    if (!row || !card || card.hidden || row.classList.contains("is-hidden")) return null;
+    const level = globalScope.getCharacterSpellSlots?.(null, { blank: 0 })?.pact?.level || 0;
+    const controls = Array.from(row.querySelectorAll('input[type="checkbox"][id]'))
+      .filter(input => !input.hidden && input.style.display !== "none")
+      .map(input => ({ id: input.id, checked: input.checked, disabled: input.disabled }));
+    return level && controls.length ? { level, pact: true, controls } : null;
   }
 
   function getFiendishVigorCastLevel({ spellId, className, characterLevel, subclassId = "", selected } = {}) {
@@ -436,7 +468,8 @@
       ritualAllowed: true,
       ritualExtraTime: "額外 10 分鐘",
       hasUpcastEffect: true,
-      slotGroups: getCastSlotGroups()
+      slotGroups: getCastSlotGroups(),
+      pactGroup: getCanonicalPactSlotGroup()
     });
     const spell = entry.spell || globalScope.SpellCatalog?.getSpell?.(entry.spellId);
     const metadata = globalScope.SpellCatalog?.getCastMetadata?.(spell?.spellId);
@@ -462,7 +495,8 @@
         disabled: Boolean(control.canonical?.disabled),
         label: control.label || control.title || "免費施法次數"
       })),
-      slotGroups: getCastSlotGroups()
+      slotGroups: getCastSlotGroups(),
+      pactGroup: getCanonicalPactSlotGroup()
     });
   }
 
@@ -1528,6 +1562,10 @@
     const value = id => document.getElementById(id)?.value || "";
     const slots = getCanonicalSpellSlotGroups().map(group => ({ ...group,
       controls: group.controls.filter(control => !control.disabled) }));
+    // 兼職（C6）：契約魔法卡另一組（短休恢復）；只有契約法術位時一般那幾組就是契約法術位（slotsArePact）。
+    const pactGroup = getCanonicalPactSlotGroup();
+    if (pactGroup) slots.push({ ...pactGroup, controls: pactGroup.controls.filter(control => !control.disabled) });
+    const slotsArePact = globalScope.getCharacterSpellSlots?.(null, { blank: 0 })?.slotsArePact;
     const freeSpellUses = (globalScope.SpellManagement?.getEntries({ availableOnly: true }) || []).flatMap(entry => {
       const source = globalScope.getFreeSpellUseSpec?.(entry);
       if (!entry.spellId || !source) return [];
@@ -1544,7 +1582,8 @@
       proficiencyBonus: globalScope.getProficiencyBonus?.(getMagicEffects() || undefined),
       raceChoice: getSelectedRaceChoice(), druidLand: value("druid-land"),
       hasTravelCompanion: Boolean(globalScope.hasSelectedFeat?.("最佳旅伴")),
-      spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id) })),
+      spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id), ...(group.pact ? { pact: true } : {}) })),
+      ...(typeof slotsArePact === "boolean" ? { slotsArePact } : {}),
       freeSpellUses
     };
     const specs = globalScope.getCharacterResourceSpecs(options);
@@ -6657,6 +6696,7 @@
     getConditionRuleEntries,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
+    getCanonicalPactSlotGroup,
     getCreatedSpellSlots,
     setCreatedSpellSlotUsed,
     getFontOfMagicContext,
