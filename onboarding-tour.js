@@ -2708,6 +2708,9 @@
       if (this.active) this.stop({ resetView: false });
       this.showTab(tab);
       await waitForLayoutStability();
+      // 數值頁最上面一框收合時，要指的欄位（職業、背景、種族、地貌…）被收起來：先展開（只在畫面，multiclass-ui.js）。
+      const touched = [selector, focusSelector, highlightSelector].filter(Boolean).flatMap(item => Array.from(document.querySelectorAll(item)));
+      if (window.MulticlassUI?.revealOverviewFor?.(touched)) await waitForLayoutStability();
       const candidates = Array.from(document.querySelectorAll(selector));
       const target = candidates.find(isElementVisible) || candidates[0];
       if (!target) return false;

@@ -759,6 +759,9 @@
   // 導覽要指著職業、背景、種族的下拉；導覽時的展開不寫進裝置（onboarding-tour.js 的 start／stop）。
   let collapsedPreference = false;
   let tourExpanded = false;
+  // 程式要指到框裡的控制項（提醒的「前往」、法術頁的「前往選擇」、入口教學的四個標題）時先展開：只在畫面，不改裝置記住的狀態，
+  // 玩家再按箭頭照常收合；重新載入照記住的狀態（revealOverviewFor()）。
+  let revealed = false;
 
   function readCollapsed() {
     if (inShareMode()) return false;
@@ -842,7 +845,21 @@
   }
 
   function isCollapsedShown() {
-    return collapsedPreference && !tourExpanded;
+    return collapsedPreference && !tourExpanded && !revealed;
+  }
+
+  /** 收合時先展開最上面一框（只在畫面）；回傳是否真的展開了。 */
+  function revealOverview() {
+    if (!isCollapsedShown()) return false;
+    revealed = true;
+    renderSummary();
+    return true;
+  }
+
+  /** elements 裡有在最上面一框（#basic-identity-box）裡、被收起來的就先展開（收合時照樣顯示的地貌這類不用）；
+   *  回傳是否真的展開了（呼叫端可以等版面穩定再量）。 */
+  function revealOverviewFor(elements) {
+    return Array.from(elements || []).some(element => element?.closest?.("#basic-identity-box") && !element.getClientRects().length) ? revealOverview() : false;
   }
 
   function setTourExpanded(value) {
@@ -868,6 +885,7 @@
   function toggleCollapsed() {
     collapsedPreference = !isCollapsedShown();
     tourExpanded = false;
+    revealed = false;
     writeCollapsed(collapsedPreference);
     renderSummary();
   }
@@ -1030,7 +1048,7 @@
     });
   }
 
-  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, setTourExpanded, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
+  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, setTourExpanded, revealOverview, revealOverviewFor, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });

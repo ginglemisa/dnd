@@ -3579,6 +3579,15 @@ async function verifyClassViewRow(browser, url) {
     assert.deepEqual([await summary(), await otherSummaries(), await page.evaluate(() => dndStorage.getItem("dnd.basicOverviewCollapsed.v1")), await page.locator("#class").isVisible()],
       [null, [null, null], null, true]);
     assert.deepEqual(await page.evaluate(() => Object.keys(collectStateObject()).filter(key => /multiclass-toggle|classic-theme-toggle|class-card|overview|summary/u.test(key))), [], "the new controls are not saved");
+    // 收合時程式要指到框裡收起來的欄位（提醒的「前往」、法術頁的「前往選擇」走同一個 jumpToTarget）：先展開，只在畫面、不改記住的狀態。
+    await page.locator("#basic-overview-toggle").click();
+    await page.evaluate(() => onboardingTour.jumpToTarget({ tab: "basic", selector: "#background" }));
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("basic-identity-box").hasAttribute("data-collapsed"), document.activeElement?.id,
+      dndStorage.getItem("dnd.basicOverviewCollapsed.v1")]), [false, "background", "true"], "jumping to a folded field opens the frame without changing the remembered state");
+    await page.locator("#basic-overview-toggle").click();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("basic-identity-box").hasAttribute("data-collapsed"), dndStorage.getItem("dnd.basicOverviewCollapsed.v1")]),
+      [true, "true"], "the arrow folds it again");
+    await page.locator("#basic-overview-toggle").click();
     assert.deepEqual(errors, [], "no page errors in the class view");
     console.log("Class view (C3): viewing does not change the class, choose/change through the class dialog, higher levels, the multiclass dialog, owned dots, total 20, collapsed class card.");
   } finally {
