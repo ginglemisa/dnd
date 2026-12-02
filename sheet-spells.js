@@ -807,7 +807,14 @@ function buildSpellCastingClassRow(classId) {
   row.setAttribute("aria-label", `${label}的施法能力`);
   const name = document.createElement("div");
   name.className = "spell-casting-class-name";
-  name.textContent = label;
+  // 還沒選施法屬性時，職業名下面一行灰字「通常用感知」（只提示、不自動帶入；12-02 使用者定案）。
+  const hint = document.createElement("span");
+  hint.className = "spell-casting-class-name__hint";
+  hint.id = `spellcasting-ability-mc-${classId}-hint`;
+  hint.hidden = true;
+  const body = Object.assign(document.createElement("span"), { className: "spell-casting-class-name__body" });
+  body.append(Object.assign(document.createElement("span"), { className: "spell-casting-class-name__label", textContent: label }), hint);
+  name.appendChild(body);
   const field = (labelText, control) => {
     const wrap = document.createElement("div");
     wrap.className = "spell-casting-field";
@@ -880,6 +887,13 @@ function updateSpellCastingClassRows() {
     const select = row.querySelector("select");
     if (select.value !== ability) select.value = ability;
     select.disabled = window.SHARE_MODE === true;
+    // 職業（子職讓它施法時是子職）通常用的施法屬性：只在還沒選時提示。
+    const usual = window.getClassUsualSpellcastingAbility?.(others.find(entry => entry.classId === classId)) || "";
+    const hint = row.querySelector(".spell-casting-class-name__hint");
+    hint.textContent = usual ? `通常用${window.CharacterAbilityLabels?.[usual] || ""}` : "";
+    hint.hidden = Boolean(ability) || !usual;
+    if (hint.hidden) select.removeAttribute("aria-describedby");
+    else select.setAttribute("aria-describedby", hint.id);
     const breakdown = ability && typeof getSpellCastingBreakdown === "function" ? getSpellCastingBreakdown(ability) : null;
     const signed = value => (typeof formatSignedValue === "function" ? formatSignedValue(value) : `${value >= 0 ? "+" : ""}${value}`);
     const values = { modifier: breakdown ? signed(breakdown.modifier) : "—", saveDc: breakdown ? String(breakdown.saveDc.total) : "—",

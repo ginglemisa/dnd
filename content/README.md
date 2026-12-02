@@ -305,6 +305,7 @@ srd:
 - `shortName`：`{ medium: 野蠻, narrow: 蠻, pdf: 蠻 }`，兼職時特性視窗的職業頁籤依寬度選用（全名 → 兩字 → 一字）；`pdf` 是 PDF 角色紙職業欄的一字簡稱（兩個以上職業時「蠻5/僧3」，可以和 `narrow` 不同：武僧是「僧」，沒寫時用 `narrow`）；網站經 `character-rules.js` 的 `getClassShortName()` 讀取。
 - `primaryAbility`：`{ all: [敏捷, 感知] }` 顯示為「敏捷與感知」；`{ any: [力量, 敏捷] }` 顯示為「力量或敏捷」。也是兼職先決條件看的屬性（`getClassPrimaryAbilities()`，最低值是兼職規則的 `minimumScore`）。
 - `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`（子職可以再給三分之一施法，見「子職」）。
+- `spellcasting.ability`（選填）：這個職業通常用的施法屬性（`智力`／`感知`／`魅力`），只用來提示（兼職時法術頁兼職職業那一列沒選施法屬性時的灰字「通常用感知」），網站不自動帶入；不會施法的職業不能寫（建置檢查），私人職業沒寫就沒有提示。
 - `progression.<欄位>.format`：特性表顯示格式，`{}` 代入數值，例如 `+{}`（+2）、`{}d6`（1d6）、`1d{}`（1d8，數值是骰面）。
 - `progression.<欄位>.hidden: true`：不在職業頁特性表顯示這一欄，網站計算照常讀取。用在 SRD 特性表沒有這一欄、改以能力名稱標示次數的資源（例如戰士的 `actionSurgeUses`、`indomitableUses`，SRD 表寫「不屈（兩次使用）」）。仍須包含 1 級（還沒有時寫 `null`）。
 - 網站依欄位名稱讀取的特性表欄位：`cantrips`（戲法數量）、`preparedSpells`（準備法術數量）、`spellSlots1`～`spellSlots9`（各環法術位，網站讀到九環；開放某一環時要有該環的網站版法術，建置會檢查）；契約魔法（`pact`）為 `spellSlots`（法術位數量）與 `spellSlotLevel`（法術位環階）；契術師的 `invocations`（魔能祈喚數量）。改名會讓網站讀不到。

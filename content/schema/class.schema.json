@@ -44,6 +44,10 @@
         "progression": {
           "enum": ["full", "half", "pact", "none"],
           "description": "full：全施法者；half：半施法者（兼職時等級除以 2 無條件進位）；pact：契約魔法（環位另計）；none：不施法。"
+        },
+        "ability": {
+          "enum": ["智力", "感知", "魅力"],
+          "description": "這個職業通常用的施法屬性：只用來提示（兼職職業的施法屬性下拉旁的灰字），網站不自動帶入；不會施法的職業不寫。"
         }
       }
     },

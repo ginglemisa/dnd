@@ -11,6 +11,7 @@ primaryAbility:
   all: [智力]
 spellcasting:
   progression: full
+  ability: 智力
 hitDie: 6
 saves: [智力, 感知]
 skills:
