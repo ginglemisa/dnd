@@ -775,7 +775,8 @@ function getDerivedFeatSpecs() {
     const label = spec.type === "level" ? `${String(spec.level).replace(/\d/gu, digit => String.fromCharCode(digit.charCodeAt(0) + 0xFEE0))}級專長`
       : (spec.className && spec.headingLabel || spec.label).replace(/[：:]/gu, "");
     // 兩個以上職業時職業來源列加職業名（C5、S1）：「４級專長（法師）」「額外戰鬥風格（戰士）」。
-    specs.push({ ...spec, label: spec.className ? `${label}（${spec.className}）` : label, value: select?.value || "", fixed: false });
+    // baseLabel：專長列上第一行的標題（職業名另外是第二行的小灰字，setDerivedFeatRowValues）。
+    specs.push({ ...spec, label: spec.className ? `${label}（${spec.className}）` : label, baseLabel: label, value: select?.value || "", fixed: false });
   });
   return specs;
 }
@@ -851,7 +852,20 @@ function setDerivedFeatRowValues(row, spec) {
   // 兼職加入的職業的格子：職業選項記憶（起始職業的）不收它的魔法學徒子選項（collectDerivedFeatMagicValues）。
   if (spec.multiclass) row.dataset.featMulticlass = "true";
   else delete row.dataset.featMulticlass;
-  label.textContent = getDerivedFeatRowLabel(spec);
+  // 完整標題（「４級專長（武僧）」）：提醒與刪除確認寫的位置讀這裡（featRowTitle）。
+  const title = getDerivedFeatRowLabel(spec);
+  label.dataset.featRowTitle = title;
+  if (spec.source === "class" && spec.className) {
+    // 兩個以上職業：職業名是標題下一行的小灰字（不加括號；手機的標題欄放不下「４級專長（武僧）」）。讀屏念完整標題。
+    const sub = document.createElement("span");
+    sub.className = "feat-row-class";
+    sub.textContent = spec.className;
+    label.replaceChildren(spec.baseLabel || title, sub);
+    select.setAttribute("aria-label", title);
+  } else {
+    label.textContent = title;
+    select.removeAttribute("aria-label");
+  }
   desc.id = `${select.id}-desc`;
   setCharacterHtml(select, choice ? choice.innerHTML : getFeatOptionsHtml(spec.value));
   select.value = spec.value;
@@ -1117,7 +1131,7 @@ function syncFeatRowDisclosure(row) {
   warning.hidden = expanded || !descWarning;
   toggle.textContent = expanded ? "▾" : "▸";
   toggle.setAttribute("aria-expanded", String(expanded));
-  toggle.setAttribute("aria-label", `${expanded ? "收合" : "展開"}${label.textContent.trim()}：${name.textContent}`);
+  toggle.setAttribute("aria-label", `${expanded ? "收合" : "展開"}${(label.dataset.featRowTitle || label.textContent).trim()}：${name.textContent}`);
 }
 
 function updateFeatDesc(selectId, descId) {
@@ -1778,6 +1792,12 @@ function handleUserFeatControlChange(row) {
  * 開頭寫專長列的位置（「４級專長的多才多藝：…」，字樣是專長列的標題，由 getDerivedFeatRowLabel／「專長N」產生），
  * 同一個可重複專長在兩格時分得出是哪一格。
  */
+// 專長列的位置文字（「４級專長（武僧）」）：兼職時職業名是第二行的 span，讀完整標題 featRowTitle。
+function featRowPlace(row) {
+  const label = row.querySelector(".feat-row-head label");
+  return (label?.dataset.featRowTitle || label?.textContent || "").trim();
+}
+
 function getUserFeatChoiceIssues() {
   const issues = [];
   const classMasteries = typeof getWeaponMasteryPickControls === "function"
@@ -1787,7 +1807,7 @@ function getUserFeatChoiceIssues() {
   const characterLevel = Math.max(Number(window.getCharacterTotalLevel?.()) || 0, 1);
   const userMasteries = entries.flatMap(entry => getUserFeatRowChoice(entry.row).masteries);
   // 同一個專長、同一項在各格選的值（找重複用）：[{ value, select, place }]，place 是專長列的標題（「８級專長」）。
-  const placeOf = row => row.querySelector(".feat-row-head label")?.textContent.trim() || "";
+  const placeOf = row => featRowPlace(row);
   const groupValues = new Map();
   entries.forEach(entry => getUserFeatFields(entry.row, "pick").filter(isUserFeatSelectShown).forEach(select => {
     if (!select.value) return;
@@ -1796,7 +1816,7 @@ function getUserFeatChoiceIssues() {
   }));
   entries.forEach(entry => {
     const rule = window.getFeatRules(entry.value);
-    const place = entry.row.querySelector(".feat-row-head label")?.textContent.trim() || "";
+    const place = featRowPlace(entry.row);
     const lead = `${place ? `${place}的` : ""}${window.getFeatName(entry.value)}：`;
     const base = { tab: "basic", selector: "#feats-area", expandFeatSelector: `#${entry.select.id}` };
     const target = select => ({ highlightSelector: `#${select.id}`, focusSelector: `#${select.id}` });

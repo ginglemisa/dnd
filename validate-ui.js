@@ -8490,7 +8490,17 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
     const result = await page.evaluate(base => {
       const mc = (start, level, classes, extra = {}) => ({ ...base, class: start, level: String(level), __multiclass: { enabled: true, classes }, ...extra });
       const issues = () => (window.ProficiencyCheck.getIssues() || []).map(issue => issue.message);
-      const toolLabels = () => [...document.querySelectorAll("#tool-proficiency-list > .tool-proficiency-row > label")].map(label => label.textContent);
+      // 兼職的工具列標籤是「兼職提供」＋第二行的職業名（span），寫成「兼職提供｜吟遊詩人」。
+      const toolLabels = () => [...document.querySelectorAll("#tool-proficiency-list > .tool-proficiency-row > label")].map(label => {
+        const sub = label.querySelector(".tool-proficiency-class");
+        return sub ? `${label.firstChild.textContent}｜${sub.textContent}` : label.textContent;
+      });
+      // 專長列的職業來源列：第一行標題、第二行職業名（兩個以上職業才有）、完整標題與下拉的讀屏名稱。
+      const classFeatRows = () => [...document.querySelectorAll("#feats-area > [data-feat-source='class'] .feat-row-head label")].map(label => {
+        const sub = label.querySelector(".feat-row-class");
+        const select = document.getElementById(label.htmlFor);
+        return [sub ? label.firstChild.textContent : label.textContent, sub?.textContent || "", label.dataset.featRowTitle, select?.getAttribute("aria-label") || ""];
+      });
       const armor = () => [...getArmorTrainingProficiencies()].sort();
       const classFeatLabels = () => getDerivedFeatSpecs().filter(spec => spec.source === "class").map(spec => spec.label);
       const out = {};
@@ -8498,7 +8508,7 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
       applyStateObject({ ...base, class: "fighter", level: "5" });
       const singleTip = getMaxHpCalculationTip();
       out.single = { hp: document.getElementById("hp-display").value, summary: singleTip.summary, rows: singleTip.rows.map(row => row.label), notes: singleTip.notes,
-        feats: classFeatLabels(), tools: toolLabels(), proficiency: getProficiencyBonus() };
+        feats: classFeatLabels(), featRows: classFeatRows(), tools: toolLabels(), proficiency: getProficiencyBonus() };
       // 兼職的 HP：起始戰士 5、法師 3、盜賊 1、待選 2（待選不算 HP，說明多一句）；熟練加值看總等級 9。
       applyStateObject(mc("fighter", 5, [{ classId: "wizard", level: 3 }, { classId: "rogue", level: 1 }, { classId: "", level: 2 }]));
       const tip = getMaxHpCalculationTip();
@@ -8518,7 +8528,7 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
       applyStateObject(mc("rogue", 1, [{ classId: "bard", level: 1 }, { classId: "fighter", level: 1 }]));
       out.tools = { labels: toolLabels(), issues: issues() };
       const bardSelect = document.getElementById("multiclass-tool-bard-1");
-      out.bardSelect = { transient: bardSelect?.dataset.stateTransient, options: [...(bardSelect?.options || [])].filter(option => option.value).length };
+      out.bardSelect = { transient: bardSelect?.dataset.stateTransient, ariaLabel: bardSelect?.getAttribute("aria-label"), options: [...(bardSelect?.options || [])].filter(option => option.value).length };
       bardSelect.value = [...bardSelect.options].find(option => option.value && !option.disabled).value;
       bardSelect.dispatchEvent(new Event("change"));
       const picked = bardSelect.value;
@@ -8534,7 +8544,7 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
       out.skills = issues();
       // 專長格：戰士 4 起始＋法師 4 兼職；兼職的下拉在收納處、照常存讀。
       applyStateObject(mc("fighter", 4, [{ classId: "wizard", level: 4 }]));
-      out.feats = { labels: classFeatLabels(), holder: [...document.querySelectorAll("#multiclass-feat-choices select")].map(select => select.id),
+      out.feats = { labels: classFeatLabels(), rows: classFeatRows(), holder: [...document.querySelectorAll("#multiclass-feat-choices select")].map(select => select.id),
         fighterInSection: Boolean(document.getElementById("feat-choice-fighter-level-4")?.closest("#classFeatures")) };
       const row = document.getElementById("derived-feat-wizard-level-4");
       row.value = [...row.options].find(option => option.value && !option.disabled).value;
@@ -8551,7 +8561,7 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
     }, base);
 
     assert.deepEqual(result.single, { hp: "44", summary: "戰士 5 級，生命骰 D10，體質 14（調整值 +2）", rows: ["1 級：生命骰最大值", "2 級起每級固定值", "體質調整值 × 等級"],
-      notes: ["升級時也可以改用擲骰（d10 + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。"], feats: ["戰鬥風格", "４級專長"], tools: ["背景提供"], proficiency: 3 },
+      notes: ["升級時也可以改用擲骰（d10 + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。"], feats: ["戰鬥風格", "４級專長"], featRows: [["戰鬥風格", "", "戰鬥風格", ""], ["４級專長", "", "４級專長", ""]], tools: ["背景提供"], proficiency: 3 },
     "single-class HP breakdown, feat row titles and tool rows stay the same");
     assert.equal(result.multi.hp, "69", "multiclass max HP: starting class level 1 at full, then each class's own hit die");
     assert.equal(result.multi.summary, "戰士 5 級／法師 3 級／盜賊 1 級（總等級 9），體質 14（調整值 +2）");
@@ -8567,16 +8577,20 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
       "a fighter multiclass grants light and medium armor, shields and martial weapons, not heavy armor");
     assert.deepEqual(result.wizardRogue, { armor: ["輕甲"], rapier: false }, "a rogue multiclass grants light armor only, not finesse martial weapons");
     assert.deepEqual(result.rogueWizard, { armor: ["輕甲"], rapier: true }, "the starting rogue keeps its full weapon proficiencies");
-    assert.deepEqual(result.tools.labels, ["背景提供", "職業提供 #1", "兼職：吟遊詩人"], "one tool row per multiclass with tools (the starting class row keeps its label)");
+    assert.deepEqual(result.tools.labels, ["背景提供", "職業提供 #1", "兼職提供｜吟遊詩人"],
+      "one tool row per multiclass with tools: 兼職提供 with the class name on a second line (the starting class row keeps its label)");
+    assert.equal(result.bardSelect.ariaLabel, "兼職提供（吟遊詩人）", "the multiclass tool select reads the full label");
     assert.ok(result.tools.issues.includes("吟遊詩人兼職樂器尚未選擇。"), `missing multiclass instrument: ${result.tools.issues.join(" / ")}`);
     assert.deepEqual([result.bardSelect.transient, result.bardSelect.options > 0], ["true", true], "the multiclass tool select is a transient mirror with instruments");
     assert.deepEqual([result.toolSaved.options, result.toolSaved.topLevel], [{ values: { "multiclass-tool-1": result.toolSaved.picked }, lists: {} }, []],
       "the multiclass tool choice is stored in that class's options, not as a top-level field");
     assert.ok(result.toolRestored, "the multiclass tool choice restores from the save");
-    assert.deepEqual(result.rogueTool, { labels: ["背景提供", "兼職：盜賊"], value: "盜賊工具" }, "a multiclass rogue shows thieves' tools");
+    assert.deepEqual(result.rogueTool, { labels: ["背景提供", "兼職提供｜盜賊"], value: "盜賊工具" }, "a multiclass rogue shows thieves' tools");
     assert.ok(result.skills.includes("盜賊兼職技能尚未選擇。") && result.skills.includes("盜賊專精尚未選完（0/2）。"), `multiclass skill reminders: ${result.skills.join(" / ")}`);
-    assert.deepEqual(result.feats, { labels: ["戰鬥風格（戰士）", "４級專長（戰士）", "４級專長（法師）"], holder: ["feat-choice-wizard-level-4"], fighterInSection: true },
-      "multiclass feat slots: titles name the class; the other class's select lives in the holder");
+    assert.deepEqual(result.feats, { labels: ["戰鬥風格（戰士）", "４級專長（戰士）", "４級專長（法師）"],
+      rows: [["戰鬥風格", "戰士", "戰鬥風格（戰士）", "戰鬥風格（戰士）"], ["４級專長", "戰士", "４級專長（戰士）", "４級專長（戰士）"], ["４級專長", "法師", "４級專長（法師）", "４級專長（法師）"]],
+      holder: ["feat-choice-wizard-level-4"], fighterInSection: true },
+      "multiclass feat slots: the class name is a second line under the title; the other class's select lives in the holder");
     assert.equal(result.featSaved.value, result.featSaved.picked, "the multiclass feat choice is saved as its top-level field");
     assert.deepEqual(result.featSaved.selections.map(item => item.label), ["４級專長（法師）"], "the wizard's feat choices are listed for the remove dialog");
     assert.ok(result.featRestored, "the multiclass feat choice restores from the save");

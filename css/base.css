@@ -3058,6 +3058,14 @@ button:disabled {
   line-height: 1.3;
 }
 
+/* 兼職的工具列：「兼職提供」下一行的職業名（index.html 的 refreshToolProficiencyRows）。 */
+.tool-proficiency-row > label .tool-proficiency-class {
+  display: block;
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
 .language-select,
 .language-extra-row > select,
 .tool-proficiency-select {
