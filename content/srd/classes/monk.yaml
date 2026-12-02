@@ -312,9 +312,23 @@ features:
   - id: monk-superior-defense
     level: 18
     name: 卓越護體
+    state:
+      label: 卓越護體
+      startHint: 你的回合開始時，可以使用卓越護體。
+      start: {resource: monk-focus-points, cost: 3}
+      endsOn: [incapacitated, shortRest]
+      duration: 卓越護體持續 1 分鐘
+      summary: 力場以外的所有傷害都有抗性。
+    stateGrants:
+      - state: monk-superior-defense
+        grants:
+          resistances: [acid, bludgeoning, cold, fire, lightning, necrotic, piercing, poison, psychic, radiant, slashing, thunder]
     actions:
       - mode: action
         key: dynamic-action-monk-curated-superior-defense
+        state: start
+        resource: monk-focus-points
+        cost: 3
     text: |
       **你的回合開始時**，可消耗 **3 點專注點**，獲得除力場傷害外所有傷害的[[抗性]]，持續 **1 分鐘**，若陷入[[失能]]則提前結束。
   - level: 18

@@ -63,6 +63,7 @@ values:
     formula: 8 + {proficiencyBonus} + {chaModifier}
     format: （DC {}）
   abjureFoesTargets: {formula: "max(1, {chaModifier})", format: " {} 個"}
+  sacredWeaponBonus: {formula: "max(1, {chaModifier})", format: "+{}"}
   holyNimbusDamage: {formula: "{chaModifier} + {proficiencyBonus}", format: "「{}」點"}
 features:
   - id: paladin-lay-on-hands

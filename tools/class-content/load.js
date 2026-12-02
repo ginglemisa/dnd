@@ -348,7 +348,10 @@ function checkClass(classDef, errors) {
         if (/^#/m.test(part.text) || /^#/m.test(part.tabletop || "")) errors.push(`${where} 子能力 ${part.name}：子能力的文字不可使用「#### 」小節`);
         if (new Set((part.actions || []).map(action => action.resource)).size > 1) errors.push(`${where} 子能力 ${part.name}：按鈕消耗的資源須相同（標題的消耗字樣只有一種）`);
       }
+      if (feature.state && (!feature.id || !feature.name)) errors.push(`${where}：state 需要有 ID 與名稱的能力`);
       getActions(feature).forEach(action => {
+        if (action.state && (!feature.state || !(feature.actions || []).includes(action))) errors.push(`${where}：action.state 只用於同一個有 state 的能力`);
+        if (action.cost && !action.resource) errors.push(`${where}：action.cost 需要指定 resource`);
         if (action.source) errors.push(`${where}：動作 ${action.key} 的 source 只用於魔能祈喚附錄的小節`);
         if (action.selectedOptionOnly && !(feature.actions || []).includes(action)) errors.push(`${where}：selectedOptionOnly 只用於能力層的按鈕`);
         if (action.selectedOptionOnly && !feature.options) errors.push(`${where}：selectedOptionOnly 的能力須有 options`);

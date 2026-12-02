@@ -27,6 +27,7 @@ function featRules(feat) {
     ...(feat.prerequisite?.spellcasting ? { spellcasting: true } : {}),
     ...(feat.grantsSpellcasting ? { grantsSpellcasting: true } : {}),
     ...(feat.grants ? { grants: JSON.parse(JSON.stringify(feat.grants)) } : {}),
+    ...(feat.stateGrants ? { stateGrants: feat.stateGrants } : {}),
     // 次數資源：形狀同角色卡自訂專長（user-content.js 的 toFeatRules），character-rules.js 的 getCharacterResourceSpecs 讀。
     ...(feat.resource ? { resource: { key: feat.resource.key, label: feat.resource.label || feat.id, uses: { ...feat.resource.uses },
       recover: { short: feat.resource.recover.short } } } : {}),

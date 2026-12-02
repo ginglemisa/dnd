@@ -638,12 +638,31 @@
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
    */
-  function getActiveEffectSources() {
+  function getActiveEffectSources({ states } = {}) {
     // 內建魔能祈喚（內容檔小節的 grants，勾著而且生效；class-features-ui.js）排最前面：黑暗視覺等的來源順序同以前寫死的魔鬼視界。
-    return [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.() || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.() || []),
-      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.() || []), ...(globalScope.UserContent?.getActiveOptionLibraryEffectSources?.() || []),
-      ...(globalScope.UserContent?.getActiveRaceEffectSources?.() || []),
+    const options = states?.length ? { includeStates: true } : undefined;
+    const sources = [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.(options) || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.(options) || []),
+      ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.(options) || []), ...(globalScope.UserContent?.getActiveOptionLibraryEffectSources?.(options) || []),
+      ...(globalScope.UserContent?.getActiveRaceEffectSources?.(options) || []),
       ...(globalScope.UserContent?.getActiveItemEffectSources?.() || [])];
+    if (!states?.length) return sources.filter(entry => !entry.state);
+    return [...getActiveClassStateEffectSources(), ...sources].filter(entry => !entry.state || states.includes(entry.state));
+  }
+
+  function getActiveClassStateEffectSources() {
+    const sources = [];
+    for (const { classId, subclassId, level } of getCharacterClassEntries()) {
+      for (const feature of getClassFeatureRules(classId, subclassId)) {
+        if (feature.level > level) continue;
+        const kind = feature.subclass ? "subclass" : "class";
+        const entries = [feature, ...(feature.options || []).filter(option => option.stateGrants && isCharacterClassOptionChecked(option.id))];
+        for (const item of entries) {
+          const source = { kind, classId, id: item.id, label: item.name || feature.name, builtin: true };
+          for (const { state, grants: effects } of item.stateGrants || []) sources.push({ source, effects, state, picks: {}, masteries: [] });
+        }
+      }
+    }
+    return sources;
   }
 
   /**
@@ -668,11 +687,12 @@
   }
 
   // { 值: [「名稱（種類）」…] }：每個來源 effects[key] 清單裡的值，同一個來源只列一次。
-  function collectEffectTargets(sources, key) {
+  function collectEffectTargets(sources, key, showState = false) {
     const result = {};
     sources.forEach(entry => (Array.isArray(entry.effects?.[key]) ? entry.effects[key] : []).forEach(target => {
       result[target] ||= [];
-      const label = formatEffectSourceLabel(entry.source);
+      const stateLabel = showState ? getEffectStateLabel(entry.state) : "";
+      const label = [formatEffectSourceLabel(entry.source), stateLabel].filter(Boolean).join("・");
       if (!result[target].includes(label)) result[target].push(label);
     }));
     return result;
@@ -682,8 +702,8 @@
    * 取聯集的清單給予（resistances、immunities、conditionImmunities、languages）合起來，附上來源：
    * [{ value, sources: [「名稱（種類）」…] }]，依各來源出現的順序；同一個值只列一次。跑團的抗性、免疫與技能頁的語言讀這裡。
    */
-  function getActiveEffectValues(key, sources = getActiveEffectSources()) {
-    return Object.entries(collectEffectTargets(sources, key)).map(([value, labels]) => ({ value, sources: labels }));
+  function getActiveEffectValues(key, sources = getActiveEffectSources(), { showState = false } = {}) {
+    return Object.entries(collectEffectTargets(sources, key, showState)).map(([value, labels]) => ({ value, sources: labels }));
   }
 
   /**
@@ -711,10 +731,10 @@
       if (!movement) return;
       const label = formatEffectSourceLabel(entry.source);
       ["swim", "climb", "fly"].forEach((mode) => {
-        if (movement[mode] !== undefined && !result[mode].some(item => item.label === label)) result[mode].push({ value: movement[mode], label });
+        if (movement[mode] !== undefined && !result[mode].some(item => item.label === label && item.value === movement[mode])) result[mode].push({ value: movement[mode], label });
       });
       if (movement.hover && !result.hover.includes(label)) result.hover.push(label);
-      if (movement.minimum && !result.minimum.some(item => item.label === label)) result.minimum.push({ value: movement.minimum, label });
+      if (movement.minimum && !result.minimum.some(item => item.label === label && item.value === movement.minimum)) result.minimum.push({ value: movement.minimum, label });
     });
     return result;
   }
@@ -756,6 +776,9 @@
   function resolveEffectBonusValue(value, context = {}) {
     if (Number.isInteger(value)) return value;
     if (value === "proficiency") return Number(context.proficiencyBonus) || 0;
+    if (value?.progression && context.classId) {
+      return Number(context.classProgression?.(context.classId, value.progression)) || 0;
+    }
     if (value && typeof value === "object" && Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability)) {
       const modifier = Number(context.abilityModifier?.(value.ability)) || 0;
       return Number.isInteger(value.minimum) ? Math.max(value.minimum, modifier) : modifier;
@@ -764,7 +787,8 @@
   }
 
   /** 加值不是固定數字時的說明（「熟練加值」「魅力調整值，至少 +1」）；固定數字是空字串。 */
-  function describeEffectBonusValue(value) {
+  function describeEffectBonusValue(value, classId) {
+    if (value?.progression && classId) return getClassRules(classId)?.progression?.[value.progression]?.label || "";
     if (value === "proficiency") return "熟練加值";
     if (value && typeof value === "object" && Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability)) {
       return `${EFFECT_ABILITY_LABELS[value.ability]}調整值${Number.isInteger(value.minimum) ? `，至少 +${value.minimum}` : ""}`;
@@ -788,11 +812,11 @@
     sources.forEach((entry) => {
       const value = entry.effects?.[key];
       if (value === undefined || value === null) return;
-      const id = `${entry.source?.kind}:${entry.source?.id}`;
+      const id = `${entry.source?.kind}:${entry.source?.id}:${entry.state || ""}`;
       if (seen.has(id)) return;
       seen.add(id);
       result.push({ source: entry.source, name: String(entry.source?.label ?? ""), kindLabel: getEffectSourceKindLabel(entry.source?.kind),
-        label: formatEffectSourceLabel(entry.source), value });
+        label: formatEffectSourceLabel(entry.source), value, state: entry.state });
     });
     return result;
   }
@@ -803,7 +827,8 @@
    */
   function getActiveEffectBonusList(key, context = {}, sources = getActiveEffectSources()) {
     return getActiveEffectBonusEntries(key, sources).map(entry => ({ name: entry.name, kindLabel: entry.kindLabel, label: entry.label,
-      value: resolveEffectBonusValue(entry.value?.value, context), valueText: describeEffectBonusValue(entry.value?.value), condition: entry.value?.condition || "" }));
+      state: entry.state, value: resolveEffectBonusValue(entry.value?.value, { ...context, classId: entry.source?.classId }),
+      valueText: describeEffectBonusValue(entry.value?.value, entry.source?.classId), condition: entry.value?.condition || "" }));
   }
 
   /**
@@ -836,7 +861,7 @@
     return getActiveEffectBonusEntries("unarmoredAc", sources).map((entry) => {
       const value = entry.value || {};
       const ability = Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability) ? value.ability : "";
-      return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, base: ability ? 10 : Number(value.base) || 10,
+      return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, state: entry.state, base: ability ? 10 : Number(value.base) || 10,
         ...(ability ? { ability, abilityModifier: Number(context.abilityModifier?.(ability)) || 0 } : {}), condition: value.condition || "noArmor" };
     });
   }
@@ -850,8 +875,9 @@
     return getActiveEffectBonusEntries(key, sources).flatMap((entry) => {
       const range = targetKey && Array.isArray(entry.value?.[targetKey]) ? entry.value[targetKey] : null;
       if (range ? target === undefined || !range.includes(target) : false) return [];
-      return [{ name: entry.name, kindLabel: entry.kindLabel, label: entry.label, value: resolveEffectBonusValue(entry.value?.value, context),
-        valueText: describeEffectBonusValue(entry.value?.value), all: !range }];
+      return [{ name: entry.name, kindLabel: entry.kindLabel, label: entry.label, state: entry.state,
+        value: resolveEffectBonusValue(entry.value?.value, { ...context, classId: entry.source?.classId }),
+        valueText: describeEffectBonusValue(entry.value?.value, entry.source?.classId), all: !range }];
     });
   }
 
@@ -868,27 +894,38 @@
   function getActiveEffectAttackBonuses(context = {}, sources = getActiveEffectSources()) {
     return getActiveEffectBonusEntries("attackBonus", sources).map((entry) => {
       const value = entry.value || {};
-      return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, weapons: value.weapons || "",
-        attack: value.attack === undefined ? 0 : resolveEffectBonusValue(value.attack, context),
-        damage: value.damage === undefined ? 0 : resolveEffectBonusValue(value.damage, context),
-        attackText: describeEffectBonusValue(value.attack), damageText: describeEffectBonusValue(value.damage) };
+      const classId = entry.source?.classId;
+      const bonusContext = { ...context, classId: entry.source?.builtin ? classId : "" };
+      return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, state: entry.state,
+        weapons: !entry.state && !entry.source?.builtin && value.weapons === "meleeWeapon" ? "" : value.weapons || "",
+        ability: entry.state || entry.source?.builtin ? value.ability || "" : "",
+        attack: resolveEffectBonusValue(value.attack, bonusContext), damage: resolveEffectBonusValue(value.damage, bonusContext),
+        attackText: entry.state && value.attack?.progression ? "" : describeEffectBonusValue(value.attack, classId),
+        damageText: entry.state && value.damage?.progression ? "" : describeEffectBonusValue(value.damage, classId) };
     });
   }
 
   /** 攻擊加值適不適用這一次攻擊：ranged 是遠程武器（定義的近戰／遠程），其他（近戰武器含投擲、徒手、臨時武器）是近戰。 */
-  function isEffectAttackBonusApplicable(item, ranged) {
+  function isEffectAttackBonusApplicable(item, ranged, ability, { meleeWeapon = !ranged } = {}) {
+    if (item.ability && item.ability !== ability) return false;
+    if (item.weapons === "meleeWeapon") return meleeWeapon;
     return !item.weapons || (item.weapons === "ranged" ? ranged : !ranged);
   }
 
   /** 法術加值（7b）：[{ name, kindLabel, label, attack, dc }]（只有固定數字，沒加是 0）。 */
   function getActiveEffectSpellBonuses(sources = getActiveEffectSources()) {
     return getActiveEffectBonusEntries("spellBonus", sources).map(entry => ({ name: entry.name, kindLabel: entry.kindLabel, label: entry.label,
-      attack: Number.isInteger(entry.value?.attack) ? entry.value.attack : 0, dc: Number.isInteger(entry.value?.dc) ? entry.value.dc : 0 }));
+      state: entry.state, classId: entry.source?.builtin ? entry.value?.classId || "" : "", attack: Number.isInteger(entry.value?.attack) ? entry.value.attack : 0, dc: Number.isInteger(entry.value?.dc) ? entry.value.dc : 0 }));
+  }
+
+  function getEffectStateLabel(stateId) {
+    return stateId ? globalScope.TabletopMode?.getStateDefinitions?.().find(state => state.id === stateId)?.activeLabel || "" : "";
   }
 
   /** 計算小浮層一行的名稱：「守誓之心（子職・魅力調整值）」「鏽紋精通（子職・近戰）」；extra 是範圍（近戰、遠程），接在種類後面。 */
   function formatEffectBonusLabel(item, extra = "", valueText = item.valueText) {
-    const parts = [item.kindLabel, extra, valueText].filter(Boolean).join("・");
+    const stateLabel = getEffectStateLabel(item.state);
+    const parts = [item.kindLabel, extra, valueText, stateLabel].filter(Boolean).join("・");
     return parts ? `${item.name}（${parts}）` : item.name;
   }
 

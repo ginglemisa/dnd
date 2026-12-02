@@ -645,6 +645,7 @@
         }
       }
     },
+    "stateGrants": { "$ref": "feature.schema.json#/definitions/stateGrants" },
     "hints": {
       "type": "array",
       "minItems": 1,
@@ -668,6 +669,7 @@
             "minLength": 1,
             "description": "提示的文字；{熟練} 換成目前的熟練加值。"
           },
+          "while": { "$ref": "feature.schema.json#/definitions/stateId" },
           "panels": {
             "type": "array",
             "minItems": 1,

@@ -22,6 +22,7 @@ function stripText(value) {
 // 選擇（picks）補上存檔欄位 ID 與最多欄位數，網站不必再推算。
 function featureRules(feature, classDef) {
   const rules = stripText(feature);
+  if (feature.state) rules.state = { ...feature.state };
   if (rules.options) rules.options = rules.options.map(option => stripText(option));
   if (rules.select) rules.select = { id: feature.select.id, choices: feature.select.choices };
   if (rules.picks) rules.picks = rules.picks.map(pick => ({ ...pick, fields: getPickFields(classDef, feature, pick) }));

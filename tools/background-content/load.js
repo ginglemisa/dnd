@@ -15,7 +15,7 @@ function loadBackgrounds(classes, feats) {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "backgrounds");
   if (fs.existsSync(privateDir)) errors.push("content/private/backgrounds/：私人內容包尚未支援背景（背景選單是 index.html 的固定選項），請移除此資料夾");
-  const validate = createSchemaValidators(["feature", "background"]).background;
+  const validate = createSchemaValidators(["feature", "feat", "background"]).background;
   const backgrounds = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "backgrounds"))) {
     const where = path.relative(ROOT, file).replace(/\\/g, "/");

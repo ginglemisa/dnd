@@ -6953,6 +6953,133 @@ async function verifyUserCheckAttackBonuses(browser, url) {
   console.log("Fixed bonuses 7b: saves, checks, initiative, attacks and spell numbers passed; built-in Archery unchanged.");
 }
 
+async function verifyToggleNumericalEffects(browser, url) {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.TabletopStates && document.readyState === "complete");
+    await page.locator("#legal-close-btn").evaluate(button => button.click());
+    const results = await page.evaluate(() => {
+      const setCharacter = (classId, level, extra = {}) => {
+        if (extra.__multiclass) applyStateObject({ class: classId, level: String(level) });
+        applyStateObject({ class: classId, level: String(level), race: "human", str: "16", dex: "12", con: "14", int: "14", wis: "10", cha: "14",
+          hp: "12", speed: "30", "speed-input": "30", "auto-calculate-key-stats-toggle": true, __autoCalculatedChecks: true, ...extra });
+        TabletopMode.setMode("tabletop");
+      };
+      const field = id => document.getElementById(id).value;
+      const weapon = () => calculateHandAttacks({ effectSources: TabletopMode.getEffectSources() })[0];
+      const getRage = (level, mainHand, extra = {}) => {
+        setCharacter("barbarian", level, { mainHand, ...extra });
+        const baseline = field("atk-main-dmg");
+        const started = TabletopMode.startState("barbarian-rage").ok;
+        const result = weapon();
+        const roll = getTabletopRollModes(getActiveMagicEffects(), { sources: TabletopMode.getEffectSources() });
+        return { started, baseline, sameSheet: field("atk-main-dmg") === baseline, damage: result.damage,
+          sources: result.details?.magicSources.map(item => item.label),
+          modes: [roll["save:str"]?.mode, roll["運動"]?.mode],
+          resistances: getActiveEffectValues("resistances", TabletopMode.getEffectSources()).map(item => item.value) };
+      };
+      const rage = getRage(5, "巨斧");
+      const upgradedRage = getRage(9, "巨斧");
+      const finesse = getRage(5, "刺劍", { dex: "18" });
+      const bareHanded = getRage(5, "徒手");
+      const multiclass = getRage(3, "巨斧", { __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 7 }] } });
+
+      setCharacter("paladin", 20, { subclass: "devotion", mainHand: "長劍", offHand: "徒手" });
+      const paladin = [TabletopMode.startState("paladin-sacred-weapon").ok, TabletopMode.startState("paladin-holy-nimbus").ok];
+      const sacred = weapon().details?.magicAttackBonus;
+      const unarmed = calculateHandAttacks({ effectSources: TabletopMode.getEffectSources() })[1].details?.magicAttackBonus;
+      setCharacter("monk", 18);
+      const monk = [TabletopMode.startState("monk-superior-defense").ok, TabletopMode.getBuiltInResourceSpent("monk-focus-points"),
+        getActiveEffectValues("resistances", TabletopMode.getEffectSources()).map(item => item.value)];
+
+      setCharacter("sorcerer", 14, { subclass: "draconic", "spellcasting-ability": "cha",
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3, options: { values: { "mc-spellcasting-ability": "int" } } }] } });
+      const sorcerer = [TabletopMode.startState("sorcerer-innate-sorcery").ok, TabletopMode.startState("sorcerer-dragon-wings").ok];
+      const sorcererNumbers = TabletopSpells.getEntryCastNumbers({ spellClass: "sorcerer", spellSource: "class" });
+      const wizardNumbers = TabletopSpells.getEntryCastNumbers({ spellClass: "wizard", spellSource: "class" });
+      const dc = [sorcererNumbers?.saveDc - Number(field("spell-save-dc")), wizardNumbers?.saveDc - getSpellCastingBreakdown("int").saveDc.total];
+      const speed = document.getElementById("tabletop-speed").textContent;
+
+      const grants = classRules.barbarian.features.find(item => item.id === "barbarian-rage").stateGrants[0].grants;
+      const changes = { acBonus: { value: 2 }, speedBonus: { value: 10 }, saveBonus: { value: 1 }, checkBonus: { value: 2 }, initiativeBonus: { value: 3 } };
+      Object.assign(grants, changes);
+      const diff = (automatic) => {
+        setCharacter("barbarian", 5, { "auto-calculate-key-stats-toggle": automatic, __autoCalculatedChecks: automatic,
+          "ac-display": "16", "speed-display": "30", "save-wis": "+3", "skill-察覺": "+4", "initiative-input": "+5" });
+        const ids = ["ac-display", "speed-display", "save-wis", "skill-察覺", "initiative-input"];
+        const getRunning = () => ids.map(id => Number.parseInt(TabletopMode.getDruidEffectiveValue(id, field(id)), 10));
+        const baseline = getRunning();
+        const savedSheet = ids.map(field);
+        TabletopMode.startState("barbarian-rage");
+        return { gained: getRunning().map((value, index) => value - baseline[index]), before: savedSheet, after: ids.map(field),
+          note: document.getElementById("tabletop-stat-effect-note").textContent };
+      };
+      let deltas;
+      try { deltas = [diff(true), diff(false)]; }
+      finally { Object.keys(changes).forEach(key => delete grants[key]); }
+      const wildFeature = classRules.druid.features.find(item => item.id === "druid-wild-shape");
+      const previous = wildFeature.stateGrants;
+      let wild;
+      wildFeature.stateGrants = [...(previous || []), { state: "druid-wild-shape", grants: {
+        wildShapeAc: { base: 13, ability: "wis" }, wildShapeTempHp: { multiplier: 3 }, wildShapeCasting: true,
+        acBonus: { value: 2 }, resistances: ["fire"]
+      } }];
+      try {
+        setCharacter("druid", 3, { wis: "16", druid: { knownForms: ["cat"] } });
+        const before = getActiveEffectValues("resistances", TabletopMode.getEffectSources()).map(item => item.value);
+        const result = TabletopMode.commitDruidOperation("shape", { key: "cat" });
+        wild = { before, result, active: TabletopMode.isStateActive("druid-wild-shape"),
+          resistance: getActiveEffectValues("resistances", TabletopMode.getEffectSources()).map(item => item.value),
+          hp: TabletopMode.getLifeStatus().temporaryHp, ac: TabletopMode.getDruidEffectiveValue("ac-display"),
+          blocked: TabletopMode.getCastingBlocker().blocked };
+      } finally {
+        if (previous) wildFeature.stateGrants = previous;
+        else delete wildFeature.stateGrants;
+      }
+      return { rage, upgradedRage, finesse, bareHanded, multiclass, paladin, sacred, unarmed, monk, sorcerer, dc, speed, deltas, wild };
+    });
+    const { rage, upgradedRage, finesse, bareHanded, multiclass, paladin, sacred, unarmed, monk, sorcerer, dc, speed, deltas, wild } = results;
+    assert.equal(rage.started, true);
+    assert.equal(rage.damage, "1d12+5揮砍");
+    assert.deepEqual(rage.modes, ["advantage", "advantage"]);
+    assert.deepEqual(rage.resistances, ["bludgeoning", "piercing", "slashing"]);
+    assert.equal(rage.sameSheet, true);
+    assert.ok(rage.sources.includes("狂暴（職業・狂暴中）"));
+    assert.equal(upgradedRage.damage, "1d12+6揮砍");
+    assert.equal(finesse.damage, finesse.baseline, "Rage leaves Dexterity attacks alone");
+    assert.equal(bareHanded.damage, "6鈍擊");
+    assert.equal(multiclass.damage, rage.damage, "Rage scales with Barbarian level");
+    assert.deepEqual(paladin, [true, true]);
+    assert.equal(sacred, 2);
+    assert.equal(unarmed, 0);
+    assert.deepEqual(monk.slice(0, 2), [true, 3]);
+    assert.equal(monk[2].length, 12);
+    assert.equal(monk[2].includes("force"), false);
+    assert.deepEqual(sorcerer, [true, true]);
+    assert.deepEqual(dc, [1, 0], "Innate Sorcery only raises its own class DC");
+    assert.match(speed, /飛行 60/);
+    for (const delta of deltas) {
+      assert.deepEqual(delta.gained, [2, 10, 1, 2, 5]);
+      assert.deepEqual(delta.after, delta.before, "running bonuses respect the sheet and manually entered values");
+      assert.match(delta.note, /狂暴中（AC）/);
+    }
+    assert.equal(wild.result.ok, true, wild.result.message);
+    assert.deepEqual(wild.before, []);
+    assert.deepEqual(wild.resistance, ["fire"]);
+    assert.equal(wild.active, true);
+    assert.equal(wild.hp, 9);
+    assert.equal(wild.ac, "18", "three higher Wisdom points and one AC bonus apply to the beast AC floor");
+    assert.equal(wild.blocked, false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+  console.log("Toggle effects: Rage attack ability and progression, other built-in toggles, AC/speed/check differences and unchanged sheet values passed.");
+}
+
 // B 層固定加值（第 7 步 7c）：自訂物品的數值加值（作品的 effects）照內建魔法物品算：奇物穿戴才算（AC、無甲 AC、豁免、檢定、先攻、速度、
 // 每級 HP、法術、屬性值），魔法武器只加拿著它的那一手，魔法護甲穿著才算；奇物的 AC 可以只在沒穿護甲也沒拿盾牌時算；計算說明只寫物品名稱；
 // 沒有 effects 的作品數字不變。
@@ -7180,6 +7307,105 @@ async function verifyMulticlassC7(browser, url) {
   console.log("Multiclass C7: class resources per class level, same-named labels, Font of Magic, Tireless, AC/speed, Extra Attack and resource headings passed.");
 }
 
+async function verifyRageStateLifecycle(browser, url) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.TabletopStates && document.readyState === "complete");
+    await page.locator("#legal-close-btn").evaluate(button => button.click());
+    const setup = (level, extra = {}) => page.evaluate(([level, extra]) => {
+      applyStateObject({ class: "barbarian", subclass: "berserker", level: String(level), race: "human",
+        str: "16", dex: "12", con: "14", int: "10", wis: "10", cha: "10",
+        hp: "12", ...extra });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    }, [level, extra]);
+    const card = page.locator("#tabletop-state-overview [data-tabletop-state=barbarian-rage]");
+    const active = () => page.evaluate(() => TabletopMode.isStateActive("barbarian-rage"));
+    const begin = async () => {
+      await card.getByRole("button", { name: "進入狂暴", exact: true }).click();
+      return page.getByRole("alertdialog", { name: "進入狂暴？" });
+    };
+    const confirm = async dialog => {
+      await dialog.getByRole("button", { name: "進入狂暴", exact: true }).click();
+      await page.waitForFunction(() => TabletopMode.isStateActive("barbarian-rage"));
+    };
+
+    await setup(6, { activeConditions: ["frightened"], concentrationSpellId: "bless" });
+    assert.match(await card.innerText(), /剩 4／4/);
+    let dialog = await begin();
+    assert.match(await dialog.innerText(), /消耗 1 次狂暴（4 → 3）/);
+    assert.match(await dialog.innerText(), /會結束專注/);
+    assert.match(await dialog.innerText(), /你身上的恐慌會解除/);
+    await dialog.getByRole("button", { name: "取消", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [
+      TabletopMode.getBuiltInResourceSpent("barbarian-rage"), TabletopMode.getConcentrationSpellId()
+    ]), [0, "bless"]);
+    dialog = await begin();
+    await confirm(dialog);
+    assert.deepEqual(await page.evaluate(() => [
+      TabletopMode.getBuiltInResourceSpent("barbarian-rage"), TabletopMode.getConcentrationSpellId(),
+      TabletopMode.getCastingBlocker()?.id, TabletopMode.collectState().activeConditions.includes("frightened"),
+      TabletopMode.commitSpellCastResource({ spellId: "bless" }, {}).reason
+    ]), [1, "", "barbarian-rage", false, "casting-blocked"]);
+    assert.match(await card.innerText(), /傷害 \+2/);
+    assert.equal(await page.evaluate(() => TabletopMode.applyLifeOperation("damage", 12).then(result => result.ok)), true);
+    assert.equal(await active(), false, "unconsciousness ends rage");
+    await page.locator("#tabletop-undo").click();
+    assert.equal(await active(), true, "HP undo restores the original rage without changing its cost");
+    assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("barbarian-rage")), 1);
+    assert.deepEqual(await page.evaluate(() => {
+      const rest = TabletopMode.getRestContext();
+      return TabletopMode.commitRest("shortRest", {}, rest.token).endedStates;
+    }), ["barbarian-rage"]);
+    assert.equal(await active(), false);
+
+    await setup(5, { activeStates: [{ id: "barbarian-rage" }], concentrationSpellId: "bless" });
+    assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "", "restored rage also disallows concentration");
+    await page.evaluate(() => {
+      TabletopMode.setPanel("actions");
+      TabletopActions.setMode("bonus");
+    });
+    const actions = page.locator("#tabletop-action-panel-bonus");
+    await actions.locator('[data-action-option-key="dynamic-bonus-barbarian-3te1cj"]').click();
+    const actionsDescription = actions.locator(".tabletop-action-description");
+    await actionsDescription.getByRole("button", { name: "結束狂暴", exact: true }).click();
+    await page.waitForFunction(() => !TabletopMode.isStateActive("barbarian-rage"));
+    await actionsDescription.getByRole("button", { name: "進入狂暴", exact: true }).click();
+    await confirm(page.getByRole("alertdialog", { name: "進入狂暴？" }));
+
+    await setup(5, { armor: "鎖子甲" });
+    assert.equal(await card.getByRole("button", { name: "進入狂暴", exact: true }).isDisabled(), true);
+    assert.match(await card.innerText(), /穿著重甲時不能進入狂暴/);
+    await setup(15, { activeStates: [{ id: "barbarian-rage" }], activeConditions: ["stunned"] });
+    assert.equal(await active(), true, "persistent rage continues through non-unconscious incapacitation");
+    await setup(15, { activeStates: [{ id: "barbarian-rage" }], activeConditions: ["unconscious"] });
+    assert.equal(await active(), false, "persistent rage ends on unconsciousness");
+
+    await setup(11, { activeStates: [{ id: "barbarian-rage" }] });
+    const pendingDamage = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 12));
+    const relent = page.getByRole("dialog", { name: "頑強狂暴" });
+    assert.match(await relent.innerText(), /DC 10 體質豁免/);
+    await relent.getByRole("button", { name: "成功（HP 改為 22）", exact: true }).click();
+    assert.equal((await pendingDamage).ok, true);
+    assert.deepEqual(await page.evaluate(() => [
+      TabletopMode.getLifeStatus().currentHp, TabletopMode.getBuiltInResourceSpent("barbarian-relentless-rage"),
+      TabletopMode.isStateActive("barbarian-rage")
+    ]), [22, 1, true]);
+    const nextDamage = page.evaluate(() => TabletopMode.applyLifeOperation("damage", 22));
+    assert.match(await relent.innerText(), /DC 15 體質豁免/);
+    await relent.getByRole("button", { name: "失敗", exact: true }).click();
+    assert.equal((await nextDamage).ok, true);
+    assert.equal(await active(), false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+  console.log("Toggle states: Rage confirmation, concentration, immunity, armor, incapacitation, rest, undo and Relentless Rage passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -7238,10 +7464,12 @@ async function main() {
     await verifyUserGrantDisplays(browser, url);
     await verifyUserFixedBonuses(browser, url);
     await verifyUserCheckAttackBonuses(browser, url);
+    await verifyToggleNumericalEffects(browser, url);
     await verifyJackOfAllTradesSrd(browser, url);
     await verifyUserItemFixedBonuses(browser, url);
     await verifyUnarmedStrikes(browser, url);
     await verifyMulticlassC7(browser, url);
+    await verifyRageStateLifecycle(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Tabletop + legacy UI, custom/hidden actions, JSON/share/autosave round trips passed.");

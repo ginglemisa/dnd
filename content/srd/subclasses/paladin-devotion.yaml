@@ -35,9 +35,24 @@ features:
   - id: paladin-sacred-weapon
     level: 3
     name: 祝聖武器
+    state:
+      label: 祝聖武器
+      activeLabel: 祝聖武器生效中
+      startHint: 執行攻擊動作時，可以啟動祝聖武器。
+      start: {resource: paladin-channel-divinity}
+      endsOn: [shortRest]
+      duration: 祝聖武器持續 10 分鐘，你也可以隨時結束；不再攜帶那把武器時，效果也會結束
+      summary: |
+        近戰武器攻擊 {sacredWeaponBonus}（魅力調整值，至少 +1；已算進武器命中）。
+        命中時可以改成光耀傷害。
+        武器發出 20 呎明亮光照。
+    stateGrants:
+      - state: paladin-sacred-weapon
+        grants: {attackBonus: {attack: {ability: cha, minimum: 1}, weapons: meleeWeapon}}
     actions:
       - mode: action
         key: dynamic-action-paladin-curated-sacred-weapon
+        state: start
         legacyKeys: [dynamic-action-class-sacred-weapon]
         resource: paladin-channel-divinity
     text: |
@@ -74,9 +89,20 @@ features:
       key: paladin-holy-nimbus
       uses: 1
       recover: {long: all}
+    state:
+      label: 聖潔光輪
+      startHint: 可以用附贈動作啟動聖潔光輪。
+      start: {resource: paladin-holy-nimbus}
+      endsOn: [shortRest]
+      duration: 聖潔光輪持續 10 分鐘，你可以隨時結束
+      summary: |
+        邪魔或不死生物迫使你進行的豁免有優勢（請自己擲兩次）。
+        敵人在靈氣內開始回合時受到 {holyNimbusDamage}光耀傷害。
+        靈氣內充滿陽光。
     actions:
       - mode: bonus
         key: dynamic-bonus-paladin-curated-holy-nimbus
+        state: start
         resource: paladin-holy-nimbus
     text: |
       你可用**附贈動作**強化守護靈氣，獲得下列效果，持續 **10 分鐘**。你可提前結束，無需動作。

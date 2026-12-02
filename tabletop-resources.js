@@ -389,6 +389,8 @@
         if (!recovered.length) summary.appendChild(createElement("li", "", "沒有自動恢復的短休資源。"));
         if (context.shortRestExhaustion) summary.appendChild(createElement("li", "", `力竭減 ${context.shortRestExhaustion}。`));
       }
+      const ending = globalScope.TabletopMode.getStatesEndingAtRest(kind);
+      if (ending.length) summary.appendChild(createElement("li", "", ending.map(state => state.label).join("、") + "結束。"));
       if (isLong && grantsInspiration(context.race)) summary.appendChild(createElement("li", "", "獲得英雄激勵。"));
       // 魔法物品寫明短休或長休恢復的次數池（Inventory.recoverRestCharges 在完成時恢復）。
       const restPools = isLong ? ["shortRest", "longRest"] : ["shortRest"];

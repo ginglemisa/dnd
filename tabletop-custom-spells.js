@@ -111,7 +111,9 @@
     const actions = [{ label: "關閉", value: "close" }];
     if (dialogOptions.castable === true) {
       if (mode.getConcentrationSpellId?.() === spell.spellId) actions.push({ label: "停止專注", value: "stop-concentration", intent: "secondary" });
-      if (!mode.isWildShapeCastingBlocked?.()) actions.push({ label: "施法", value: "cast", intent: "primary" });
+      const blocker = mode.getCastingBlocker?.();
+      if (blocker?.blocked) body.appendChild(element("p", "druid-resource-note", blocker.note));
+      else actions.push({ label: "施法", value: "cast", intent: "primary" });
     }
     const result = await globalScope.AppDialog.showContent({ title: spell.nameZh, content: body, actions, trigger, allowNested: dialogOptions.allowNested === true });
     if (result === "stop-concentration") {
@@ -209,8 +211,9 @@
       title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法", dismissOnBackdrop: false, trigger,
       initialFocus: !cantrip && (castOptions.methods.length > 1 || castOptions.slots.length > 1) ? "content" : "primary",
       resolveConfirm() {
-        if (mode.isWildShapeCastingBlocked?.()) {
-          errorMessage = "荒野形態期間不能施法；未消耗資源。";
+        const blocker = mode.getCastingBlocker?.();
+        if (blocker?.blocked) {
+          errorMessage = blocker.reason + "未消耗資源。";
           render();
           return false;
         }
@@ -241,8 +244,9 @@
 
   async function cast(spell, trigger) {
     const mode = globalScope.TabletopMode;
-    if (mode.isWildShapeCastingBlocked?.()) {
-      globalScope.AppDialog.notify("荒野形態期間不能施法；既有專注仍保留。");
+    const blocker = mode.getCastingBlocker?.();
+    if (blocker?.blocked) {
+      globalScope.AppDialog.notify(blocker.reason, { tone: "warning" });
       return;
     }
     const currentId = mode.getConcentrationSpellId?.() || "";
@@ -262,8 +266,9 @@
     const spell = getRecord(spellId);
     const mode = globalScope.TabletopMode;
     if (!spell || !scroll || typeof commit !== "function") return false;
-    if (mode.isWildShapeCastingBlocked?.()) {
-      globalScope.AppDialog.notify("荒野形態期間不能施法；卷軸未消耗。");
+    const blocker = mode.getCastingBlocker?.();
+    if (blocker?.blocked) {
+      globalScope.AppDialog.notify(blocker.reason, { tone: "warning" });
       return false;
     }
     const currentId = mode.getConcentrationSpellId?.() || "";
@@ -278,7 +283,13 @@
     });
     const confirmed = await globalScope.AppDialog.showContent({ title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法",
       dismissOnBackdrop: false, trigger, initialFocus: "primary", allowNested: true });
-    if (confirmed !== true || !commit()) return false;
+    if (confirmed !== true) return false;
+    const latestBlocker = mode.getCastingBlocker?.();
+    if (latestBlocker?.blocked) {
+      globalScope.AppDialog.notify(latestBlocker.reason, { tone: "warning" });
+      return false;
+    }
+    if (!commit()) return false;
     if (spell.concentration && currentId !== spell.spellId) {
       mode.setConcentrationSpellId(spell.spellId, currentId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`);
     }

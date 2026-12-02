@@ -65,9 +65,23 @@ features:
       key: sorcerer-dragon-wings
       uses: 1
       recover: {long: all}
+    state:
+      label: 龍族之翼
+      activeLabel: 龍翼展開中
+      startLabel: 展開龍翼
+      endLabel: 收起龍翼
+      startHint: 可以用附贈動作展開龍翼。
+      start: {resource: sorcerer-dragon-wings}
+      endsOn: [shortRest]
+      duration: 龍翼最多展開 1 小時，你可以隨時收起
+      summary: 飛行速度 60 呎。
+    stateGrants:
+      - state: sorcerer-dragon-wings
+        grants: {movement: {fly: 60}}
     actions:
       - mode: bonus
         key: dynamic-bonus-sorcerer-curated-dragon-wings
+        state: start
         resource: sorcerer-dragon-wings
     text: |
       以**附贈**展開龍翼，獲得 **60 呎飛行速度**，持續 1 小時。你可提早解除龍翼，無須動作。

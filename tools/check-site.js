@@ -57,7 +57,7 @@ async function checkCharacterSheet(context, origin, problems) {
   await page.evaluate(() => document.getElementById("legal-close-btn")?.click());
   const missing = await page.evaluate(() => {
     const required = ["dndStorage", "AppDialog", "DiceRoller", "SpellCatalog", "BestiaryCatalog", "BestiaryViewer", "MagicItemCatalog",
-      "UserContent", "TabletopMode", "Inventory", "InventoryUI", "Spellbook", "SpellManagement", "ClassOptionMemory",
+      "UserContent", "TabletopMode", "TabletopStates", "CreatureDialog", "Inventory", "InventoryUI", "Spellbook", "SpellManagement", "ClassOptionMemory",
       "ToolProficiencyCatalog", "getClassRules", "getFeatRules", "getBackgroundRules", "getRaceRules", "showTab",
       "saveAllFields", "applyStateObject", "collectStateObject", "encodeStateToHash"];
     return required.filter(name => {
