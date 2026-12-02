@@ -131,11 +131,11 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-table">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-overview-collapse">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-owned-star">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-character-table">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-mobile-layout2">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261202-multiclass-table">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261202-character-table">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261202-multiclass-c6-mobile">
@@ -178,7 +178,7 @@
   <script src="share-readonly.js?v=20261202-multiclass-c6" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
-  <script src="multiclass-ui.js?v=20261202-multiclass-table" defer></script>
+  <script src="multiclass-ui.js?v=20261202-character-table" defer></script>
   <script src="class-ritual.js?v=20261202-animated-text" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -1058,6 +1058,8 @@
 <div class="section character-feature-panel" id="class-creation-panel" role="tabpanel" aria-labelledby="character-features-tab-creation" data-feature-panel="creation" hidden inert>
   <h3 class="character-feature-title" data-feature-title="class" hidden></h3>
   <div class="output" id="classCreationInfo">點上方的職業圖示，可以查看各職業的說明。</div>
+  <!-- 起始職業的角色表格（兼職 C3，使用者 12-02）：網站版預設顯示，原本的 #classCreationInfo 收起來（class-features-ui.js 的 buildStartingCharacterTable）。 -->
+  <div class="output class-character-table-output" id="classCharacterTable"></div>
   <!-- 兼職 C3：看的不是起始職業時（class-features-ui.js 的 renderClassView），「職業」「特性」兩頁改顯示只有文字的版本。 -->
   <div class="output class-view-output" id="classViewCreation"></div>
   <div class="output class-srd-output" id="classCreationSrd" hidden></div>
@@ -1680,7 +1682,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261202-multiclass-c5-mobile"></script>
   <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
-  <script src="class-features-ui.js?v=20261202-owned-star"></script>
+  <script src="class-features-ui.js?v=20261202-character-table"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({

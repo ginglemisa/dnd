@@ -697,8 +697,10 @@
   }
 
   /**
-   * 兼職的核心創角資訊＋1 級特性表（C3：兼職視窗，與角色已兼職的職業在「職業」頁網站版預設顯示的同一份）。
-   * options.total：給了就是兼職視窗，開頭寫總等級的變化、屬性不到 13 時一行提醒；職業頁不給。
+   * 兼職的核心創角資訊＋職業特性表（C3：兼職視窗，與角色已兼職的職業在「職業」頁網站版預設顯示的同一份）。
+   * options.total：給了就是兼職視窗（加入 1 級），開頭寫總等級的變化、屬性不到 13 時一行提醒；職業頁不給。
+   * options.level：特性表列到第幾級（職業頁是那個職業目前的職業等級；兼職視窗是 1）。options.subclassId：判斷三分之一施法用。
+   * 特性表照職業頁那一張（class-features-ui.js 的 buildClassLevelTableSection），拿掉熟練加值欄（看總等級）。
    */
   function buildMulticlassInfo(classId, options = {}) {
     const rules = getRules(classId);
@@ -721,10 +723,21 @@
       ...(gains.length ? gains : [["熟練", `不會獲得（兼職${name}只取得生命骰）`]]),
       ["不會獲得", `豁免熟練、初始裝備${gains.length ? "，以及兼職沒有列出的熟練" : ""}`]
     ], `兼職${name}的核心創角資訊`));
-    const level = el("section", "class-feature-table-details multiclass-add__level");
-    level.append(el("h3", "", "1 級的職業特性"), buildLevelOneTable(rules));
+    const dialog = Number.isInteger(options.total);
+    const maxLevel = dialog ? 1 : options.level;
     // 契約魔法（契術師）的法術位另外算，不和其他施法職業合併，不寫這一句。
-    if (["full", "half", "third"].includes(rules.spellcasting)) level.appendChild(el("p", "multiclass-add__note", "法術位與其他施法職業合併計算"));
+    const subclass = (rules.subclasses || []).find(item => item.id === options.subclassId);
+    const progression = !dialog && subclass?.spellcasting === "third" ? "third" : rules.spellcasting;
+    const note = ["full", "half", "third"].includes(progression) ? "法術位與其他施法職業合併計算" : "";
+    let level = typeof globalScope.buildClassLevelTableSection === "function"
+      ? globalScope.buildClassLevelTableSection(classId, maxLevel, { dropProficiency: true, keepJumps: !dialog, note })
+      : null;
+    if (!level) {
+      level = el("section", "class-feature-table-details multiclass-add__level");
+      level.append(el("h3", "", "1 級的職業特性"), buildLevelOneTable(rules));
+      if (note) level.appendChild(el("p", "multiclass-add__note", note));
+    }
+    level.classList.add("multiclass-add__level");
     content.append(core, level);
     return content;
   }

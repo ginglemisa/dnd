@@ -691,13 +691,15 @@
   border-top: 0;
 }
 
-#classViewCreation > section + section {
+#classViewCreation > section + section,
+.class-character-table > section + section {
   margin-top: 1.4rem;
   padding-top: 1.2rem;
   border-top: 1px solid var(--border);
 }
 
-#classViewCreation > section > h3 {
+#classViewCreation > section > h3,
+.class-character-table > section > h3 {
   margin: 0 0 0.6rem;
   font-size: var(--fs-lg);
 }
@@ -745,7 +747,14 @@
   clip-path: polygon(50% 0%, 61.8% 35.4%, 98% 35.4%, 68.7% 57.3%, 79.4% 91%, 50% 70%, 20.6% 91%, 31.3% 57.3%, 2% 35.4%, 38.2% 35.4%);
 }
 
-/* 角色已兼職的職業「職業」頁的「顯示原表格／顯示兼職表格」只換網站版：SRD 版時收起。 */
+/* 起始職業的角色表格（#classCharacterTable，兼職 C3）：網站版預設顯示，原本的 #classCreationInfo 收起來；切回原表格時相反。 */
+.character-feature-panel[data-class-character-table] > #classCreationInfo,
+.character-feature-panel:not([data-class-character-table]) > #classCharacterTable,
+#classCharacterTable:empty {
+  display: none;
+}
+
+/* 角色擁有的職業「職業」頁的「顯示原表格／顯示角色表格」只換網站版：SRD 版時收起。 */
 .character-feature-panel[data-content-version="srd"] [data-class-view-action="creation-table"] {
   display: none;
 }

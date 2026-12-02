@@ -1412,8 +1412,8 @@ function buildCharacterFeatureIcon(classValue, className) {
 // 都只在頁面記憶體，不存檔、不分享。
 let classViewId = "";
 let classViewHigh = false;
-// 角色已兼職的職業，「職業」頁網站版預設顯示兼職表格（兼職的核心創角資訊＋1 級特性表，multiclass-ui.js 的 buildMulticlassInfo）；
-// 標題下右邊「顯示原表格」切回原本的創角內容（只在頁面記憶體，換看的職業或打開視窗時回到兼職表格；使用者 12-02）。
+// 角色擁有的職業，「職業」頁網站版預設顯示角色的表格（見下方 buildStartingCharacterTable、multiclass-ui.js 的 buildMulticlassInfo）；
+// 標題下右邊「顯示原表格」切回原本的創角內容（只在頁面記憶體，換看的職業或打開視窗時回到角色的表格；使用者 12-02）。
 let classViewOriginalTable = false;
 let classViewStarting = null;
 
@@ -1525,6 +1525,80 @@ function getClassViewFeatureSections(ctx, from, to) {
   return toClassViewText(panel.outerHTML);
 }
 
+// ===== 角色的表格（兼職 C3，使用者 12-02）=====
+// 「職業」頁網站版看角色擁有的職業時，預設顯示「角色的表格」：核心創角資訊（起始職業是原本的創角資訊，兼職是兼職的那一份，
+// multiclass-ui.js 的 buildMulticlassInfo）＋職業特性表只列到那個職業目前的職業等級；標題下右邊「顯示原表格」⇄「顯示角色表格」。
+// 職業特性表照職業頁原本那一張（.class-feature-table，同一套樣式與能力名稱跳轉）。
+
+/**
+ * 職業頁的職業特性表，只留 1～maxLevel 級（maxLevel 不是有限數字時全部）：回傳 section.class-feature-table-details，沒有表時 null。
+ * options.dropProficiency：拿掉「熟練加值」欄（兼職時熟練加值看總等級，職業表那一欄對不上）。
+ * options.keepJumps：false 時能力名稱的跳轉換成一般文字（兼職視窗裡沒有「特性」頁可跳）。
+ * options.note：表下面一行灰字（施法職業兼職時的「法術位與其他施法職業合併計算」）。
+ */
+function buildClassLevelTableSection(classId, maxLevel, { dropProficiency = false, keepJumps = true, note = "" } = {}) {
+  if (!hasClassFeatureHtml(classId)) return null;
+  const template = document.createElement("template");
+  template.innerHTML = classFeatures[classId];
+  const source = template.content.querySelector("section[data-class-feature-table]");
+  const wrap = source?.querySelector(".class-feature-table-wrap");
+  const table = wrap?.querySelector("table.class-feature-table");
+  if (!source || !wrap || !table) return null;
+  const limit = Number.isFinite(maxLevel) ? Math.max(1, Math.min(20, Math.trunc(maxLevel))) : Infinity;
+  table.querySelectorAll("tbody tr").forEach(row => {
+    const level = Number.parseInt(row.cells[0]?.textContent, 10);
+    if (Number.isInteger(level) && level > limit) row.remove();
+  });
+  if (dropProficiency) {
+    const headers = Array.from(table.querySelectorAll("thead tr:first-child th"));
+    const index = headers.findIndex(cell => cell.textContent.trim() === "熟練加值");
+    if (index >= 0) {
+      table.classList.add("class-feature-table--no-proficiency");
+      headers[index].remove();
+      table.querySelectorAll("tbody tr").forEach(row => row.cells[index]?.remove());
+    }
+  }
+  if (!keepJumps) {
+    table.querySelectorAll(".class-feature-jump").forEach(link => link.replaceWith(document.createTextNode(link.textContent)));
+  }
+  table.querySelectorAll("[id]").forEach(element => element.removeAttribute("id"));
+  const section = document.createElement("section");
+  section.className = "class-feature-table-details";
+  section.dataset.classFeatureTable = source.dataset.classFeatureTable;
+  const heading = document.createElement("h3");
+  heading.textContent = !Number.isFinite(limit) ? (source.querySelector("h3")?.textContent || "職業特性表格")
+    : limit === 1 ? "1 級的職業特性" : `1～${limit} 級的職業特性`;
+  section.append(heading, wrap);
+  if (note) section.appendChild(Object.assign(document.createElement("p"), { className: "multiclass-add__note", textContent: note }));
+  return section;
+}
+window.buildClassLevelTableSection = buildClassLevelTableSection;
+
+// 施法職業（全、半、三分之一；契約魔法另算）在兼職時法術位要和其他施法職業合併。
+function getMergedSlotsNote(classId, subclassId) {
+  const rules = window.getClassRules?.(classId);
+  const subclass = rules?.subclasses?.find(item => item.id === subclassId);
+  const progression = subclass?.spellcasting === "third" ? "third" : rules?.spellcasting;
+  return ["full", "half", "third"].includes(progression) ? "法術位與其他施法職業合併計算" : "";
+}
+
+// 起始職業的角色表格：原本的核心創角資訊（含 (A)(B) 起始裝備，照原本的路）＋職業特性表到目前等級。
+// 角色還有其他職業時拿掉熟練加值欄，施法職業多一行法術位合併的說明。
+function buildStartingCharacterTable(ctx) {
+  const template = document.createElement("template");
+  template.innerHTML = classFeatures[ctx.classId];
+  const core = template.content.querySelector('[data-class-feature-panel="creation"] section.class-core-creation-info');
+  const multiclassing = getOwnedClassViewEntries().length > 1;
+  const level = buildClassLevelTableSection(ctx.classId, ctx.maxLevel, {
+    dropProficiency: multiclassing,
+    note: multiclassing ? getMergedSlotsNote(ctx.classId, ctx.subclassId) : ""
+  });
+  const content = document.createElement("div");
+  content.className = "class-character-table";
+  [core, level].filter(Boolean).forEach(node => content.appendChild(node));
+  return content.childElementCount ? content : null;
+}
+
 function renderClassViewOutputs(ctx) {
   const creationPanel = document.getElementById("class-creation-panel");
   const featuresPanel = document.getElementById("class-abilities-panel");
@@ -1533,6 +1607,11 @@ function renderClassViewOutputs(ctx) {
   const high = document.getElementById("classFeaturesHigh");
   if (!creationPanel || !featuresPanel || !viewCreation || !viewFeatures || !high) return;
   const other = Boolean(ctx.rules) && !ctx.isStarting;
+  // 起始職業的角色表格（網站版預設）：放在 #classCharacterTable，原本的 #classCreationInfo（有記憶與 (A)(B) 的那份）照舊在，只是收起來。
+  const characterTable = document.getElementById("classCharacterTable");
+  const showStartingTable = Boolean(characterTable) && ctx.isStarting && Boolean(ctx.owned) && !classViewOriginalTable;
+  creationPanel.toggleAttribute("data-class-character-table", showStartingTable);
+  characterTable?.replaceChildren(...(showStartingTable ? [buildStartingCharacterTable(ctx)].filter(Boolean) : []));
   [creationPanel, featuresPanel].forEach(panel => panel.toggleAttribute("data-class-view-other", other));
   const showHigh = Boolean(ctx.owned) && classViewHigh && Number.isFinite(ctx.maxLevel);
   // 角色擁有的兼職職業（C3-a）：「特性」頁顯示它自己的容器（有職業選項），高等級的文字接在它自己的高等級區。
@@ -1561,7 +1640,7 @@ function renderClassViewOutputs(ctx) {
   template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[ctx.classId], Infinity, ctx.subclassId));
   const creation = template.content.querySelector('[data-class-feature-panel="creation"]');
   // 角色已兼職的職業：網站版預設是兼職表格（SRD 版照原樣，在 #classCreationSrd）。
-  const multiclassInfo = ctx.owned && !classViewOriginalTable ? window.MulticlassUI?.buildMulticlassInfo?.(ctx.classId) : null;
+  const multiclassInfo = ctx.owned && !classViewOriginalTable ? window.MulticlassUI?.buildMulticlassInfo?.(ctx.classId, { level: ctx.maxLevel, subclassId: ctx.subclassId }) : null;
   viewCreation.replaceChildren(multiclassInfo || (creation ? toClassViewText(creation.outerHTML) : document.createTextNode("無資料")));
   if (extra) {
     viewFeatures.replaceChildren();
@@ -1660,10 +1739,10 @@ function buildClassViewAction(ctx, panel) {
   const rules = ctx.rules;
   const name = rules.name;
   if (ctx.owned) {
-    // 角色已兼職的職業，「職業」頁：「顯示原表格」⇄「顯示兼職表格」（只換網站版；SRD 版時 CSS 收起這顆）。
-    if (panel === "creation" && !ctx.isStarting && window.MulticlassUI?.buildMulticlassInfo) {
-      const button = createClassViewButton(classViewOriginalTable ? "顯示兼職表格" : "顯示原表格", {
-        label: classViewOriginalTable ? `顯示${name}的兼職表格` : `顯示${name}原本的職業表格`
+    // 角色擁有的職業（起始職業與兼職），「職業」頁：「顯示原表格」⇄「顯示角色表格」（只換網站版；SRD 版時 CSS 收起這顆）。
+    if (panel === "creation" && (ctx.isStarting || window.MulticlassUI?.buildMulticlassInfo)) {
+      const button = createClassViewButton(classViewOriginalTable ? "顯示角色表格" : "顯示原表格", {
+        label: classViewOriginalTable ? `顯示角色的${name}表格` : `顯示${name}原本的職業表格`
       });
       button.dataset.classViewAction = "creation-table";
       button.addEventListener("click", () => {
@@ -2687,7 +2766,7 @@ function jumpToClassFeature(link) {
 }
 
 function bindClassFeatureTableJumps() {
-  ["classCreationInfo", "classViewCreation"].forEach(id => bindClassFeatureTableJumpsIn(document.getElementById(id)));
+  ["classCreationInfo", "classCharacterTable", "classViewCreation"].forEach(id => bindClassFeatureTableJumpsIn(document.getElementById(id)));
 }
 
 function bindClassFeatureTableJumpsIn(creation) {

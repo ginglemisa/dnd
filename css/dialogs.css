@@ -2553,6 +2553,19 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   margin: 0;
 }
 
+/* 角色的表格拿掉「熟練加值」欄時（兼職，class-features-ui.js 的 buildClassLevelTableSection）：職業特性變成第二欄，靠左；第三欄置中。 */
+.class-feature-table--no-proficiency th:nth-child(2),
+.class-feature-table--no-proficiency td:nth-child(2) {
+  text-align: left;
+  line-height: 1.5;
+}
+
+.class-feature-table--no-proficiency th:nth-child(3),
+.class-feature-table--no-proficiency td:nth-child(3) {
+  text-align: center;
+  line-height: 1.42;
+}
+
 /* 第一欄是職業特性（職業頁特性表的說明欄在第三欄）：說明欄靠左，其他數字欄置中。 */
 .multiclass-add__level-table th:first-child,
 .multiclass-add__level-table td:first-child {
