@@ -116,15 +116,15 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c3a">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-multiclass-c3">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-multiclass-c4">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-multiclass-c3a">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261202-multiclass-c3">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261202-multiclass-c4">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261202-multiclass-c4">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
@@ -146,13 +146,13 @@
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="character-rules.js?v=20261202-multiclass-c3a" defer></script>
+  <script src="character-rules.js?v=20261202-multiclass-c4" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="user-content.js?v=20261202-multiclass-c3a" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261201-multiclass-option-library" defer></script>
+  <script src="tabletop-mode.js?v=20261202-multiclass-c4" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
-  <script src="tabletop-resources.js?v=20261201-multiclass-a3" defer></script>
+  <script src="tabletop-resources.js?v=20261202-multiclass-c4" defer></script>
   <script src="tabletop-actions.js?v=20261201-multiclass-option-library" defer></script>
   <script src="tabletop-custom-spells.js?v=20261201-library-copy" defer></script>
   <script src="tabletop-spells.js?v=20261201-multiclass-a3" defer></script>
@@ -164,7 +164,7 @@
   <script src="share-readonly.js?v=20261201-multiclass-c2" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
-  <script src="multiclass-ui.js?v=20261202-multiclass-c3a" defer></script>
+  <script src="multiclass-ui.js?v=20261202-multiclass-c4" defer></script>
   <script src="class-ritual.js?v=20261202-multiclass-c3" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -897,6 +897,7 @@
           <option value="7">7</option>
           <option value="8">8</option>
         </select>
+        <button type="button" id="hit-dice-button" class="hit-dice-button" aria-haspopup="dialog" hidden>—</button>
       </div>
       </div>
     </div>
@@ -1831,6 +1832,9 @@ function setupAutomaticKeyStats() {
 function bindHPDisplayEvents() {
   bindEventById("class", "change", updateHPDisplay);
   bindEventById("level", "change", updateHPDisplay);
+  // 生命骰（C4）：#lifedicen 改了（跑團、休息、讀檔）就重畫數值頁的按鈕；按鈕開生命骰視窗。
+  bindEventById("lifedicen", "change", syncHitDiceButton);
+  bindEventById("hit-dice-button", "click", event => window.MulticlassUI?.openHitDiceDialog?.(event.currentTarget));
   bindEventById("race", "change", updateHPDisplay);
   bindEventById("con", "input", updateHPDisplay);
 }
@@ -2003,7 +2007,7 @@ function bindCoreCharacterEvents() {
   bindEventById("cha", "input", updateACDisplay);
   ["str", "dex", "con", "int", "wis", "cha"].forEach(id => bindEventById(id, "change", syncDerivedFeatRows));
   bindEventById("armor", "change", updateArmorInfo);
-  bindEventById("class", "change", event => {beginClassOptionTransition(event);syncLevelOptions();syncSubclassOptions();updateHitDieLabel();resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();syncClassToolRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExpertiseVisibility();updateExtraLanguageFields();syncClassSaveProficiencies();finishClassOptionTransition();});
+  bindEventById("class", "change", event => {beginClassOptionTransition(event);syncLevelOptions();syncSubclassOptions();updateHitDieLabel();syncHitDiceCountToLevel({ preserveCurrent: true });resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();syncClassToolRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExpertiseVisibility();updateExtraLanguageFields();syncClassSaveProficiencies();finishClassOptionTransition();});
   bindEventById("level", "change", event => {beginClassOptionTransition(event);syncHitDiceCountToLevel();syncProficiencyUseChecks();updateAutomaticInitiative();resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExtraLanguageFields();finishClassOptionTransition();});
   // 子職決定職業詳情、動作、資源、衍生法術與數值；與職業／等級同一套重算。
   bindEventById("subclass", "change", applySubclassChange);
@@ -2138,17 +2142,23 @@ function bindRaceCantripViewButtons() {
 }
 
 function updateHitDieLabel() {
-  // 生命骰的種類看起始職業（兼職依職業分開在 C4）。
-  const classValue = getCharacterStartingClassEntry()?.classId || "";
+  // 生命骰的種類：沒開兼職看起始職業；開了兼職時每個職業同一種才寫（C4 B1），不同種只寫「生命骰」。
   const hitDieLabel = document.getElementById("hit-die-label");
   if (!hitDieLabel) return;
-  const { Y: hitDieSize } = getHitDiceValues(classValue);
+  let hitDieSize = 0;
+  if (window.isCharacterMulticlassEnabled?.()) {
+    const sizes = new Set((window.getCharacterHitDice?.() || []).map(item => item.die));
+    hitDieSize = sizes.size === 1 ? [...sizes][0] : 0;
+  } else {
+    hitDieSize = getHitDiceValues(getCharacterStartingClassEntry()?.classId || "").Y;
+  }
   const hitDieSizeLabel = hitDieLabel.querySelector(".hit-die-size");
   if (hitDieSizeLabel) hitDieSizeLabel.textContent = hitDieSize ? ` D${hitDieSize}` : "";
 }
 
 function syncHitDiceCountToLevel({ preserveCurrent = false } = {}) {
-  // 生命骰總數＝總等級（沒選職業時照等級欄，空白時 0）；兼職依職業分開在 C4。
+  // 生命骰總數＝總等級（沒選職業時照等級欄，空白時 0）。
+  // 開了兼職（C4）：每個職業的用量在 __hitDiceUsed，#lifedicen 只是「剩餘合計」的鏡像（隱藏，讀檔時也由用量重算）。
   const level = getCharacterTotalLevel(null, { withoutClass: true, blank: 0 });
   const hitDiceCount = document.getElementById("lifedicen");
   if (!hitDiceCount) return;
@@ -2157,8 +2167,61 @@ function syncHitDiceCountToLevel({ preserveCurrent = false } = {}) {
     option.disabled = unavailable;
     option.hidden = unavailable;
   });
-  const current = Number.parseInt(hitDiceCount.value || "0", 10) || 0;
-  hitDiceCount.value = String(preserveCurrent ? Math.min(current, level) : level);
+  if (window.isCharacterMulticlassEnabled?.()) {
+    window.pruneCharacterHitDiceUsed?.();
+    const remaining = (window.getCharacterHitDice?.() || []).reduce((sum, item) => sum + item.remaining, 0);
+    hitDiceCount.value = String(Math.min(remaining, level));
+  } else {
+    const current = Number.parseInt(hitDiceCount.value || "0", 10) || 0;
+    hitDiceCount.value = String(preserveCurrent ? Math.min(current, level) : level);
+  }
+  syncHitDiceButton();
+}
+
+/**
+ * 設定某個職業剩下幾顆生命骰（C4；數值頁的生命骰視窗、跑團的生命骰列與短休共用）：
+ * 開了兼職寫 __hitDiceUsed 再重算 #lifedicen 鏡像；沒開時直接改 #lifedicen。成功回傳 #lifedicen，
+ * 呼叫端照舊對它送 input／change（自動存檔、跑團重畫）。分享頁也可以改（只在頁面記憶體）。
+ */
+function setCharacterHitDiceRemaining(classId, remaining) {
+  const control = document.getElementById("lifedicen");
+  const item = (window.getCharacterHitDice?.() || []).find(entry => entry.classId === classId);
+  if (!(control instanceof HTMLSelectElement) || !item || !Number.isFinite(Number(remaining))) return null;
+  const next = Math.min(item.level, Math.max(0, Math.trunc(Number(remaining))));
+  if (window.isCharacterMulticlassEnabled?.()) {
+    if (!window.setCharacterHitDiceUsed?.(classId, item.level - next)) return null;
+    syncHitDiceCountToLevel({ preserveCurrent: true });
+    return control;
+  }
+  const option = Array.from(control.options).find(candidate => Number(candidate.value) === next && !candidate.disabled);
+  if (!option) return null;
+  control.value = option.value;
+  return control;
+}
+
+// 數值頁的生命骰（決定 13）：開了兼職時下拉換成按鈕「剩餘／最大」，按了開生命骰視窗（multiclass-ui.js）。
+function syncHitDiceButton() {
+  const select = document.getElementById("lifedicen");
+  const button = document.getElementById("hit-dice-button");
+  if (!select || !button) return;
+  const on = window.isCharacterMulticlassEnabled?.() === true;
+  select.hidden = on;
+  button.hidden = !on;
+  updateHitDieLabel();
+  if (!on) return;
+  const dice = window.getCharacterHitDice?.() || [];
+  if (!dice.length) {
+    button.textContent = "—";
+    button.disabled = true;
+    button.setAttribute("aria-label", "生命骰，請先選擇起始職業");
+    return;
+  }
+  const remaining = dice.reduce((sum, item) => sum + item.remaining, 0);
+  const maximum = dice.reduce((sum, item) => sum + item.level, 0);
+  const sizes = new Set(dice.map(item => item.die));
+  button.disabled = false;
+  button.textContent = `${remaining}／${maximum}`;
+  button.setAttribute("aria-label", `生命骰${sizes.size === 1 ? ` D${dice[0].die}` : ""}：剩 ${remaining} 顆，共 ${maximum} 顆`);
 }
 
 function updateSpeedDisplay() {

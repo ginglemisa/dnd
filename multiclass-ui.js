@@ -77,9 +77,10 @@
 
   // 和改 #level 同一串重算（不觸發 #class／#level 的 change，不跑職業選項記憶的轉換）。
   function applyMulticlassChange() {
-    const call = name => { if (typeof globalScope[name] === "function") globalScope[name](); };
+    const call = (name, ...args) => { if (typeof globalScope[name] === "function") globalScope[name](...args); };
     const run = () => {
-      call("syncHitDiceCountToLevel");
+      // preserveCurrent：關閉兼職時剛寫回 #lifedicen 的剩餘要留著；開著時 #lifedicen 由用量重算（C4）。
+      call("syncHitDiceCountToLevel", { preserveCurrent: true });
       call("syncProficiencyUseChecks");
       call("updateAutomaticInitiative");
       call("refreshWeaponSelections");
@@ -103,11 +104,13 @@
     call("scheduleSaveAllFields");
   }
 
-  function commit(next) {
+  // beforeApply：寫入成功後、重算之前（開關兼職時轉換生命骰的用量）。
+  function commit(next, beforeApply) {
     if (!globalScope.setCharacterMulticlassState?.(next)) {
       render();
       return false;
     }
+    beforeApply?.();
     applyMulticlassChange();
     render();
     return true;
@@ -149,7 +152,11 @@
     }
     const dialog = globalScope.AppDialog;
     if (toggle.checked) {
-      if (!isEnabled() && commit({ enabled: true, classes: [] })) dialog?.notify("已開放兼職。可以在數值頁的職業區塊新增職業。");
+      // 生命骰（C4）：原本 #lifedicen 用掉的顆數轉成起始職業用掉的顆數，剩餘數字不跳。
+      const before = isEnabled() ? null : globalScope.getCharacterHitDice?.()[0] || null;
+      if (!isEnabled() && commit({ enabled: true, classes: [] }, () => {
+        if (before?.used) globalScope.setCharacterHitDiceUsed?.(before.classId, before.used);
+      })) dialog?.notify("已開放兼職。可以在數值頁的職業區塊新增職業。");
       syncMenuSwitch();
       return;
     }
@@ -159,7 +166,12 @@
       await dialog?.showMessage({ title: "無法關閉兼職", message: getCannotCloseMessage(entries), confirmLabel: "確定", trigger: toggle });
       return;
     }
-    if (isEnabled() && commit(null)) dialog?.notify("已關閉兼職。");
+    // 生命骰（C4）：起始職業剩下的顆數寫回 #lifedicen（用量照 C1 清掉）。
+    const before = isEnabled() ? globalScope.getCharacterHitDice?.()[0] || null : null;
+    if (isEnabled() && commit(null, () => {
+      const select = byId("lifedicen");
+      if (before && select) select.value = String(before.remaining);
+    })) dialog?.notify("已關閉兼職。");
     syncMenuSwitch();
   }
 
@@ -871,7 +883,106 @@
     render();
   }
 
-  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal });
+  // ── 生命骰視窗（C4，決定 13）：數值頁的生命骰按鈕打開；每個職業一張卡，只調整剩餘顆數、不擲骰 ──
+
+  function createNode(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // 待選、找不到的兼職各一句（只列真的有的；它們沒有卡片，合計也不算，B4）。
+  function getHitDiceNotes() {
+    return getEntries().flatMap(entry => {
+      const info = describeEntry(entry);
+      const level = clampLevel(entry.level);
+      if (info.kind === "pending") return [`有一個兼職還沒選職業（${level} 級），合計不包含它。選好職業後，這裡會出現它的生命骰。`];
+      if (info.kind === "missing") return [`有一個兼職的職業在這個裝置上找不到資料（${level} 級），所以不計算它的生命骰，合計也不包含它。`];
+      return [];
+    });
+  }
+
+  async function openHitDiceDialog(trigger) {
+    const dialog = globalScope.AppDialog;
+    const dice = globalScope.getCharacterHitDice?.() || [];
+    if (!dialog || !isEnabled() || !dice.length) return;
+    const content = createNode("div", "hit-dice-dialog");
+    content.appendChild(createNode("p", "hit-dice-dialog__intro", "每個職業的生命骰分開計算。這裡只調整剩下幾顆，不會擲骰；要擲生命骰恢復 HP，請到跑團模式短休。"));
+    const cards = createNode("div", "hit-dice-dialog__cards");
+    const live = createNode("p", "sr-only");
+    live.setAttribute("aria-live", "polite");
+    const total = createNode("p", "hit-dice-dialog__total");
+    const views = dice.map(item => {
+      const card = createNode("section", "hit-dice-card");
+      card.setAttribute("role", "group");
+      card.setAttribute("aria-label", `${item.name} ${item.level} 級，生命骰 D${item.die}`);
+      const head = createNode("div", "hit-dice-card__head");
+      const chip = createNode("span", "hit-die-chip", `D${item.die}`);
+      chip.setAttribute("aria-hidden", "true");
+      head.append(createNode("span", "hit-dice-card__name", item.name), createNode("span", "hit-dice-card__level", `${item.level} 級`), chip);
+      const value = createNode("output", "hit-dice-card__value");
+      const pips = createNode("div", "hit-dice-card__pips");
+      pips.setAttribute("aria-hidden", "true");
+      const pipNodes = Array.from({ length: item.level }, () => pips.appendChild(createNode("span", "hit-dice-card__pip")));
+      const decrease = createNode("button", "hit-dice-card__adjust", "－");
+      decrease.type = "button";
+      decrease.setAttribute("aria-label", `用掉 1 顆${item.name}的生命骰`);
+      const increase = createNode("button", "hit-dice-card__adjust", "＋");
+      increase.type = "button";
+      increase.setAttribute("aria-label", `恢復 1 顆${item.name}的生命骰`);
+      const buttons = createNode("div", "hit-dice-card__buttons");
+      buttons.append(decrease, increase);
+      card.append(head, value, pips, buttons);
+      cards.appendChild(card);
+      const view = { classId: item.classId, name: item.name, value, pipNodes, decrease, increase };
+      decrease.addEventListener("click", () => adjust(view, -1));
+      increase.addEventListener("click", () => adjust(view, 1));
+      return view;
+    });
+    const sync = () => {
+      const current = globalScope.getCharacterHitDice?.() || [];
+      views.forEach(view => {
+        const item = current.find(entry => entry.classId === view.classId);
+        const remaining = item?.remaining || 0, maximum = item?.level || 0;
+        view.value.textContent = `${remaining}／${maximum}`;
+        view.value.setAttribute("aria-label", `${view.name}的生命骰剩 ${remaining} 顆，共 ${maximum} 顆`);
+        view.pipNodes.forEach((pip, index) => pip.classList.toggle("is-filled", index < remaining));
+        view.decrease.disabled = !item || remaining <= 0;
+        view.increase.disabled = !item || remaining >= maximum;
+      });
+      const left = current.reduce((sum, item) => sum + item.remaining, 0);
+      const maximum = current.reduce((sum, item) => sum + item.level, 0);
+      total.textContent = `合計剩 ${left} 顆，共 ${maximum} 顆`;
+    };
+    const adjust = (view, delta) => {
+      const item = (globalScope.getCharacterHitDice?.() || []).find(entry => entry.classId === view.classId);
+      if (!item) return;
+      const control = globalScope.setCharacterHitDiceRemaining?.(view.classId, item.remaining + delta);
+      if (!control) return;
+      control.dispatchEvent(new Event("input", { bubbles: true }));
+      control.dispatchEvent(new Event("change", { bubbles: true }));
+      sync();
+      // 按到上下限時按鈕停用，焦點移到同一張卡的另一個按鈕。
+      const pressed = delta < 0 ? view.decrease : view.increase;
+      const other = delta < 0 ? view.increase : view.decrease;
+      if (pressed.disabled && !other.disabled) other.focus();
+      const after = (globalScope.getCharacterHitDice?.() || []).find(entry => entry.classId === view.classId);
+      live.textContent = "";
+      globalScope.setTimeout(() => { live.textContent = `${view.name}的生命骰剩 ${after?.remaining ?? 0} 顆，共 ${after?.level ?? 0} 顆。`; }, 50);
+    };
+    content.appendChild(cards);
+    getHitDiceNotes().forEach(text => content.appendChild(createNode("p", "hit-dice-dialog__note", text)));
+    content.append(total, live);
+    sync();
+    const anyEnabled = views.some(view => !view.decrease.disabled || !view.increase.disabled);
+    await dialog.showContent({
+      title: "生命骰", variant: "hit-dice", content, trigger, confirmLabel: "完成",
+      initialFocus: anyEnabled ? "content" : "primary"
+    });
+  }
+
+  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
