@@ -709,10 +709,13 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
 /* 兼職（C6）：準備法術視窗的職業頁籤（spellbook.js 的 openPreparedManager）：平均分寬、不換行，選中的頁籤底線用強調色。 */
 /* 頁籤列限制在視窗寬內（min-width: 0：不再被八個頁籤撐寬整個視窗）；縮寫照 data-label-fit（spellbook.js 的 fitTabLabels，
    同特性頁的職業頁籤）：full／medium／narrow 只顯示那一段名稱，scroll 時頁籤照內容寬、只有這一列左右滑。 */
+/* width: 0 加 min-width: 100%：頁籤列不把自己的內容寬算進視窗的寬度（視窗照其他內容決定寬度），
+   但仍然撐滿視窗寬；頁籤再多也只有這一列自己左右滑（validate-layout.js 量 375 寬、8 個職業）。 */
 .spell-prepared-class-tabs {
   display: flex;
   gap: 4px;
-  min-width: 0;
+  width: 0;
+  min-width: 100%;
   max-width: 100%;
   margin: 0 0 6px;
   border-bottom: 1px solid var(--border);
@@ -740,8 +743,16 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
   border-bottom-color: var(--accent);
   color: var(--accent-strong);
 }
+/* 兩字、一字時左右留白縮小，8 個職業在 375 寬也排得下一字。 */
+.spell-prepared-class-tabs:is([data-label-fit="medium"], [data-label-fit="narrow"], [data-label-fit="scroll"]) {
+  gap: 2px;
+}
+.spell-prepared-class-tabs:is([data-label-fit="medium"], [data-label-fit="narrow"], [data-label-fit="scroll"]) .spell-prepared-class-tab {
+  padding-inline: 4px;
+}
 .spell-prepared-class-tabs[data-label-fit="scroll"] .spell-prepared-class-tab {
   flex: 0 0 auto;
+  width: auto;
   min-width: max-content;
 }
 .spell-prepared-class-tabs:not([data-label-fit="medium"]):not([data-label-fit="narrow"]):not([data-label-fit="scroll"]) .spell-prepared-class-tab__name:not(.spell-prepared-class-tab__name--full),
