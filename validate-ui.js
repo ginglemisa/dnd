@@ -8781,6 +8781,12 @@ async function verifyMulticlassC7Data(browser, url) {
       applyStateObject({ ...base, class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 2, subclassId: "" }] } });
       const rogue = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
       const proficiencies = [fighter.weaponsProficiency1, fighter.chk_light1, fighter.chk_medium1, fighter.chk_heavy1, fighter.chk_shld1, rogue.toolsProficiency1.includes("盜賊工具")];
+      // 法術（接 C6）：術士 3＋契術師 3，契約法術位寫在備註；兼職那一列施法能力照順序用「／」接。
+      applyStateObject({ ...base, class: "sorcerer", level: "3", "spellcasting-ability": "cha",
+        __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 3, subclassId: "", options: { values: { "mc-spellcasting-ability": "cha" } } }] } });
+      const caster = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }),
+        { spellCastingRows: [{ classId: "warlock", ability: "cha", modifier: "+0", saveDc: "10", attack: "+2" }] });
+      const spells = [caster.spell_cast_attri1, caster.spell_cast_DC1.split("／").length, String(caster.extra1).includes("契約法術位：2 環 2 個（短休或長休後恢復）。")];
       applyStateObject({ ...base, class: "barbarian", level: "5" });
       const single = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
       return {
@@ -8788,7 +8794,8 @@ async function verifyMulticlassC7Data(browser, url) {
         official: [official.class, official.sub, official.LV, official["max-hd"]],
         blocks: `${third.classFeatures1}\n${third.classFeatures2}`.split("\n").filter(line => line.startsWith("【")),
         single: [single.Subclass1, single.Level1, single.hp_dice_max1, single.classFeatures1.startsWith("【")],
-        proficiencies
+        proficiencies,
+        spells
       };
     }, base);
     assert.deepEqual(pdf, {
@@ -8796,7 +8803,8 @@ async function verifyMulticlassC7Data(browser, url) {
       official: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "5d12+5d8"],
       blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
       single: ["野蠻人", "5", "12", false],
-      proficiencies: ["簡易武器和軍用武器", true, true, false, true, true]
+      proficiencies: ["簡易武器和軍用武器", true, true, false, true, true],
+      spells: ["魅力／魅力", 2, true]
     }, "the PDF writes every class; a single class stays as before");
     assert.deepEqual(pageErrors, [], "no page errors");
     console.log("Multiclass C7: load/share use every class (druid forms, pact weapon, martial arts); PDF class, subclass, level, hit dice and feature blocks passed.");

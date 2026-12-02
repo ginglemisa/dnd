@@ -892,11 +892,13 @@
       const toPoints = createFontOfMagicSection(`法術位 → ${context.label}`, "無需動作");
       context.toPoints.forEach(row => {
         const ring = FONT_OF_MAGIC_RING_NAMES[row.level];
-        const slots = `法術位剩 ${row.slotRemaining}/${row.slotTotal}${row.createdRemaining ? `＋臨時 ${row.createdRemaining}・先用臨時的` : ""}`;
+        // 兼職（C7）：契約法術位那一列（「契約魔法」卡）寫「契約法術位」。
+        const slotName = row.pact ? "契約法術位" : "法術位";
+        const slots = `${slotName}剩 ${row.slotRemaining}/${row.slotTotal}${row.createdRemaining ? `＋臨時 ${row.createdRemaining}・先用臨時的` : ""}`;
         toPoints.appendChild(createFontOfMagicRow({
-          key: `points-${row.level}`, ring, verb: "轉換",
-          text: `用 1 個${ring}法術位 → +${row.level} 點`,
-          reason: row.remaining ? "" : `${ring}法術位都用完了`,
+          key: `points-${row.pact ? "pact-" : ""}${row.level}`, ring, verb: "轉換",
+          text: `用 1 個${ring}${slotName} → +${row.level} 點`,
+          reason: row.remaining ? "" : `${ring}${slotName}都用完了`,
           details: row.wasted
             ? [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點，` }, { text: `浪費 ${row.wasted} 點`, strong: true }]
             : [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點` }],
@@ -905,12 +907,12 @@
             // 只有會浪費點數時先確認：前兩行是變化，空一行後整段警示（規則的兩種讀法，請先問 DM）。
             if (row.wasted) {
               const confirmed = await globalScope.AppDialog.showContent({
-                title: `${ring}法術位換點數`, trigger: button, cancelLabel: "取消", confirmLabel: "轉換",
-                content: createFontOfMagicConfirm(ring, context, row)
+                title: `${ring}${slotName}換點數`, trigger: button, cancelLabel: "取消", confirmLabel: "轉換",
+                content: createFontOfMagicConfirm(`${ring}${row.pact ? "契約" : ""}`, context, row)
               });
               if (!confirmed) return null;
             }
-            return mode.convertSpellSlotToPoints(row.level);
+            return mode.convertSpellSlotToPoints(row.level, { pact: Boolean(row.pact) });
           })
         }));
       });
@@ -1031,10 +1033,12 @@
     return getActionResourceState(option);
   }
 
+  // 兼職（C7，決定 38）：「契約魔法」卡的契約法術位也能用（pact: true，排在最後）。
   function getInspirationSlots() {
-    return (globalScope.TabletopMode?.getCanonicalSpellSlotGroups?.() || []).flatMap(group => {
+    const pactGroup = globalScope.TabletopMode?.getCanonicalPactSlotGroup?.();
+    return [...(globalScope.TabletopMode?.getCanonicalSpellSlotGroups?.() || []), ...(pactGroup ? [pactGroup] : [])].flatMap(group => {
       const available = group.controls.filter(control => !control.checked && !control.disabled);
-      return available.length ? [{ level: group.level, id: available[0].id, remaining: available.length }] : [];
+      return available.length ? [{ level: group.level, pact: Boolean(group.pact), id: available[0].id, remaining: available.length }] : [];
     });
   }
 
@@ -1051,7 +1055,7 @@
         select = document.createElement("select");
         select.dataset.stateTransient = "true";
         slots.forEach(slot => {
-          const item = createElement("option", "", `${slot.level} 環（剩餘 ${slot.remaining}）`);
+          const item = createElement("option", "", `${slot.pact ? "契約法術位 " : ""}${slot.level} 環（剩餘 ${slot.remaining}）`);
           item.value = slot.id;
           select.appendChild(item);
         });
@@ -1075,7 +1079,7 @@
       globalScope.TabletopMode.setBuiltInResourceSpent(current.key, current.maximum - current.remaining - 1, current.maximum);
     }
     globalScope.TabletopResources.setCanonicalCheckbox(slotInput, true);
-    globalScope.AppDialog?.notify(`已消耗 ${available.level} 環法術位，恢復 1 次吟遊詩人激勵。`, { tone: "success" });
+    globalScope.AppDialog?.notify(`已消耗 ${available.level} 環${available.pact ? "契約" : ""}法術位，恢復 1 次吟遊詩人激勵。`, { tone: "success" });
     renderActionPanel(currentMode);
   }
 

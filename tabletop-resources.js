@@ -834,6 +834,13 @@
     });
     // 魔力泉湧生成的臨時法術位：只在那一環有法術位列時顯示（沒有時留到長休清掉）。
     const created = new Map((globalScope.TabletopMode?.getCreatedSpellSlots?.() || []).map(entry => [entry.level, entry]));
+    // 兼職（C6）：法術頁的「契約魔法」卡（契約法術位和其他職業的法術位都有時）另一列。
+    const pactRow = document.getElementById("pactslot-row");
+    const pactCard = pactRow?.closest(".spell-picked-box");
+    const pactInputs = pactRow && pactCard && !pactCard.hidden && !pactRow.classList.contains("is-hidden")
+      ? Array.from(pactRow.querySelectorAll('input[type="checkbox"][id]')).filter(input => !input.disabled && input.style.display !== "none") : [];
+    const pactLevel = globalScope.getCharacterSpellSlots?.(null, { blank: 0 })?.pact?.level || 0;
+    if (pactInputs.length && pactLevel) groups.push({ ring: `pact`, label: `契約・${["一", "二", "三", "四", "五", "六", "七", "八", "九"][pactLevel - 1]}環`, note: "勾選表示已消耗；短休或長休後恢復。", canonicalInputs: pactInputs });
     // 欄數由樣式依環數決定（css/tabletop.css 的 data-slot-count）。
     target.dataset.slotCount = String(groups.length);
     target.replaceChildren(...groups.map(group => createSpellSlotMirrors(

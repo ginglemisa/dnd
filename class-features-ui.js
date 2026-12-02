@@ -1742,7 +1742,7 @@ window.renderClassView = renderClassView;
 // 每次重畫都照 options 套回（options 是唯一的來源，讀檔、換等級、換子職都一樣）。
 // 只屬於一個職業的附錄（魔能祈喚 #eldritch-invocations-output、超魔法 #metamagicOptions）不複製：擁有者是兼職時同樣標記、存進那個職業的 options。
 // 以能力或作品 ID 為鍵的結構化欄位（__userContentPicks、__userClassOptions、__classFeatureCantrips、__pactTomeSpellSelection、
-// __bardMagicalDiscoverySelection、法術管理）照舊在頂層，所有職業共用。升級額外戲法（4、10 級）只有起始職業（C6）。
+// __bardMagicalDiscoverySelection、法術管理）照舊在頂層，所有職業共用。升級額外戲法（4、10 級）是法術管理的準備清單，兼職職業的畫在它的容器（C6）。
 const CLASS_FEATURE_CONTAINER_SELECTOR = "#classFeatures, .class-features-extra";
 const MULTICLASS_APPENDIX_OUTPUTS = Object.freeze({ invocations: "eldritch-invocations-output", metamagic: "metamagicOptions" });
 
@@ -1855,6 +1855,8 @@ function renderMulticlassFeatureContainer(entry, container) {
   // 屬性值提升（含傳奇恩惠）的專長格放在數值頁的隱藏收納處、頂層 ID（C5），這裡只畫戰鬥風格這類專長選單；屬性值提升段落只有文字。
   renderClassFeatChoices(entry.classId, spec => spec.type !== "level");
   renderMissionCantripChoices(container);
+  // 升級額外戲法（C6）：這個職業的準備清單（選單本身不存，不標 data-multiclass-option）。
+  renderLevelUpCantripChoice(entry.classId);
   // 自創子職的段落與玩家選；找不到的自創子職寫一句說明（照這個職業存的子職原值）。
   window.UserContent?.decorateSubclassFeatures?.(container, { classId: entry.classId, level: entry.level, subclassId: entry.rawSubclassId || "" });
   container.querySelectorAll("input[id], select[id], textarea[id]").forEach(control => markMulticlassOptionControl(control, entry.classId));
@@ -3495,64 +3497,86 @@ function syncMissionCantripChoices() {
 // 例外：只需職業與等級即可預選與查看，不等背景／種族開放「準備法術」；未選提示仍需四項都選好。
 // 哪些等級有選單、標籤是什麼由 classRules 的 cantripChoices 決定（內容檔的 cantripChoiceLabel）。
 const LEVEL_UP_CANTRIP_SELECT_ID = "class-level-up-cantrip";
-const getLevelUpCantripTag = level => `class-level-${level}`;
-// 4 級沿用原本的選單 ID（缺項提示與舊測試都指向它），其他等級在後面加等級。
-const getLevelUpCantripSelectId = level => level === 4 ? LEVEL_UP_CANTRIP_SELECT_ID : `${LEVEL_UP_CANTRIP_SELECT_ID}-${level}`;
+// 起始職業：標記 class-level-<等級>、4 級沿用原本的選單 ID（缺項提示與舊測試都指向它），其他等級在後面加等級。
+// 兼職職業（C6）：標記 class-<職業>-level-<等級>（寫進準備清單那一筆的 classFeatureCantrip），選單 ID 帶職業。
+const getLevelUpCantripTag = (level, classId = "") => classId ? `class-${classId}-level-${level}` : `class-level-${level}`;
+const getLevelUpCantripSelectId = (level, classId = "") => classId ? `${LEVEL_UP_CANTRIP_SELECT_ID}-${classId}-${level}`
+  : level === 4 ? LEVEL_UP_CANTRIP_SELECT_ID : `${LEVEL_UP_CANTRIP_SELECT_ID}-${level}`;
 
-// 職業頁的職業（現在是起始職業，兼職時每個職業各自，C6）與它的職業等級（等級未填時 0）。
-function getLevelUpCantripChoices() {
+// 每個職業各自（起始職業與兼職職業，C6），看那個職業的職業等級（等級未填時 0）。classId 給的時候只列那個職業。
+function getLevelUpCantripChoices(classId) {
   const cantripLimit = window.getClassCantripLimit;
-  const pageEntry = window.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
-  const className = pageEntry?.classId || "";
-  const level = pageEntry?.level ?? 0;
-  const classLabel = classOptions.find(option => option.value === className)?.text || "";
-  if (typeof cantripLimit !== "function" || !classLabel) return [];
-  const limit = cantripLimit(className, level);
-  return (window.getClassRules?.(className)?.cantripChoices || [])
-    .filter(choice => level >= choice.level && cantripLimit(className, choice.level) > cantripLimit(className, choice.level - 1))
-    .map(choice => ({ className, classLabel, level: choice.level, label: choice.label, limit,
-      tag: getLevelUpCantripTag(choice.level), selectId: getLevelUpCantripSelectId(choice.level) }));
+  if (typeof cantripLimit !== "function") return [];
+  const entries = window.getCharacterClassEntries?.(null, { blank: 0 }) || [];
+  const startingClass = entries[0]?.classId || "";
+  const multiclass = window.isCharacterMulticlassEnabled?.() === true;
+  return entries.filter((entry, index) => (index === 0 || multiclass) && (!classId || entry.classId === classId)).flatMap(entry => {
+    const className = entry.classId;
+    const level = entry.level;
+    const classLabel = classOptions.find(option => option.value === className)?.text || "";
+    if (!classLabel) return [];
+    const other = className !== startingClass ? className : "";
+    const limit = cantripLimit(className, level);
+    return (window.getClassRules?.(className)?.cantripChoices || [])
+      .filter(choice => level >= choice.level && cantripLimit(className, choice.level) > cantripLimit(className, choice.level - 1))
+      .map(choice => ({ className, classLabel, level: choice.level, label: choice.label, limit,
+        tag: getLevelUpCantripTag(choice.level, other), selectId: getLevelUpCantripSelectId(choice.level, other) }));
+  });
+}
+
+// 兼職時只數屬於那個職業的戲法（spellClass；起始職業包含沒寫職業的舊資料）。
+function getLevelUpCantripScope(className) {
+  return window.isCharacterMulticlassEnabled?.() === true ? { classId: className } : {};
 }
 
 function getLevelUpCantripStates() {
   const api = window.SpellManagement;
   if (!api || api.isManual()) return [];
-  const choices = getLevelUpCantripChoices();
-  if (!choices.length) return [];
-  const cantrips = api.getPlayerEntries().filter(entry => entry.level === 0 && api.isEntryAvailable(entry));
-  const tags = new Set(choices.map(choice => choice.tag));
-  const untagged = cantrips.filter(entry => !tags.has(entry.classFeatureCantrip));
-  const claimed = new Map();
-  if (cantrips.length >= choices[0].limit) {
-    [...choices].reverse().filter(choice => !cantrips.some(entry => entry.classFeatureCantrip === choice.tag))
-      .forEach((choice, index) => {
-        const entry = untagged[untagged.length - 1 - index];
-        if (entry) claimed.set(choice.tag, entry);
-      });
-  }
-  return choices.map(choice => ({ ...choice,
-    entry: cantrips.find(entry => entry.classFeatureCantrip === choice.tag) || claimed.get(choice.tag) || null }));
+  const all = getLevelUpCantripChoices();
+  const byClass = new Map();
+  all.forEach(choice => byClass.set(choice.className, [...(byClass.get(choice.className) || []), choice]));
+  return [...byClass.entries()].flatMap(([className, choices]) => {
+    const scope = getLevelUpCantripScope(className);
+    const cantrips = api.getPlayerEntries().filter(entry => entry.level === 0 && api.isEntryAvailable(entry)
+      && (!scope.classId || api.spellClassOf?.(entry) === className));
+    const tags = new Set(choices.map(choice => choice.tag));
+    const untagged = cantrips.filter(entry => !tags.has(entry.classFeatureCantrip));
+    const claimed = new Map();
+    if (cantrips.length >= choices[0].limit) {
+      [...choices].reverse().filter(choice => !cantrips.some(entry => entry.classFeatureCantrip === choice.tag))
+        .forEach((choice, index) => {
+          const entry = untagged[untagged.length - 1 - index];
+          if (entry) claimed.set(choice.tag, entry);
+        });
+    }
+    return choices.map(choice => ({ ...choice,
+      entry: cantrips.find(entry => entry.classFeatureCantrip === choice.tag) || claimed.get(choice.tag) || null }));
+  });
 }
 
-function setLevelUpCantrip(level, spellId) {
+function setLevelUpCantrip(level, spellId, className = window.getCharacterStartingClassEntry?.()?.classId || "") {
   const api = window.SpellManagement;
-  const state = getLevelUpCantripStates().find(item => item.level === level);
+  const state = getLevelUpCantripStates().find(item => item.level === level && item.className === className);
   if (!state) return false;
   if (spellId && (!SpellCatalog.getSpell(spellId) || api.getEntries().some(entry => entry.spellId === spellId && entry.spellId !== state.entry?.spellId))) return false;
   const players = api.getPlayerEntries();
   const index = state.entry ? players.findIndex(entry => api.entryKey(entry) === api.entryKey(state.entry)) : -1;
   players.forEach(entry => { if (entry.classFeatureCantrip === state.tag) delete entry.classFeatureCantrip; });
   const next = spellId ? { spellId, spellClass: state.className, classFeatureCantrip: state.tag } : null;
-  if (next && index < 0 && api.getPreparationCounts().cantrips >= state.limit) return false;
+  if (next && index < 0 && api.getPreparationCounts(undefined, getLevelUpCantripScope(state.className)).cantrips >= state.limit) return false;
   if (index >= 0) players.splice(index, 1, ...(next ? [next] : []));
   else if (next) players.push(next);
   api.setPlayerEntries(players);
   return true;
 }
 
-function renderLevelUpCantripChoice() {
-  getLevelUpCantripChoices().forEach(choice => {
-    const paragraph = Array.from(document.querySelectorAll(`#classFeatures [data-cantrip-choice-level="${choice.level}"]`)).at(-1);
+// classId 省略時是起始職業（#classFeatures）；兼職職業畫在它自己的容器（renderMulticlassFeatureContainers 呼叫）。
+function renderLevelUpCantripChoice(classId) {
+  const className = classId || window.getCharacterStartingClassEntry?.()?.classId || "";
+  const container = getClassFeatureContainer(className);
+  if (!container) return;
+  getLevelUpCantripChoices(className).forEach(choice => {
+    const paragraph = Array.from(container.querySelectorAll(`[data-cantrip-choice-level="${choice.level}"]`)).at(-1);
     if (!paragraph) return;
     const labelText = `${choice.label}：額外${choice.classLabel}戲法`;
     const field = document.createElement("div");
@@ -3566,6 +3590,7 @@ function renderLevelUpCantripChoice() {
     select.id = choice.selectId;
     select.dataset.stateTransient = "true";
     select.dataset.cantripChoiceLevel = String(choice.level);
+    select.dataset.cantripChoiceClass = choice.className;
     const view = document.createElement("button");
     view.type = "button";
     view.className = "feat-choice-view";
@@ -3576,7 +3601,7 @@ function renderLevelUpCantripChoice() {
       if (spell) window.quickBuild?.openSpellDetail?.(spell, view);
     });
     select.addEventListener("change", () => {
-      if (!setLevelUpCantrip(choice.level, select.value)) syncLevelUpCantripChoice();
+      if (!setLevelUpCantrip(choice.level, select.value, choice.className)) syncLevelUpCantripChoice();
     });
     controls.append(select, view);
     field.append(label, controls);
@@ -3592,14 +3617,15 @@ function syncLevelUpCantripChoice() {
   const taken = new Set((window.SpellManagement?.getEntries() || []).map(entry => entry.spellId));
   selects.forEach(select => {
     const field = select.closest(".class-feature-level-up-cantrip");
-    const state = states.find(item => item.level === Number(select.dataset.cantripChoiceLevel));
+    const state = states.find(item => item.level === Number(select.dataset.cantripChoiceLevel)
+      && (!select.dataset.cantripChoiceClass || item.className === select.dataset.cantripChoiceClass));
     field.hidden = !state;
     if (!state) return;
     const current = state.entry?.spellId || "";
     const takenElsewhere = new Set(taken);
     takenElsewhere.delete(current);
     const spells = getClassSpells(state.className, "cantrips");
-    const full = !state.entry && window.SpellManagement.getPreparationCounts().cantrips >= state.limit;
+    const full = !state.entry && window.SpellManagement.getPreparationCounts(undefined, getLevelUpCantripScope(state.className)).cantrips >= state.limit;
     const optionsKey = `${state.className}\u0000${full}\u0000${spells.map(spell => `${spell.spellId}${takenElsewhere.has(spell.spellId) ? "!" : ""}`).join(",")}`;
     if (select.dataset.optionsKey !== optionsKey) {
       select.innerHTML = '<option value="">-- 請選擇額外戲法 --</option>' + spells.map(spell =>

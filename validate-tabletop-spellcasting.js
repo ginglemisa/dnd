@@ -476,8 +476,45 @@ assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getCl
     assert.deepEqual(plain(rulesWindow.getSpellSlotCounts({ classId: "fighter", level: 7, subclassId: "champion" })), Array(9).fill(0), "不會施法的子職沒有法術位");
     assert.equal(rulesWindow.hasSpellcastingCapabilityForSelections({ classEntries: [third(3)] }), true, "三分之一施法子職 3 級具施法能力");
     assert.equal(rulesWindow.hasSpellcastingCapabilityForSelections({ className: "fighter", level: 3, subclass: "test-third" }), true, "只給職業 ID 時也可以帶子職與等級");
+    // 兼職 C6：getCharacterSpellSlots(state) 合併法術位（決定 18）、契約另算、只有一個施法職業照自己的表。
+    const state = (startClass, level, others = [], extra = {}) => ({ class: startClass, level: String(level), subclass: "", ...extra,
+      ...(others.length || extra.on ? { __multiclass: { enabled: true, classes: others } } : {}) });
+    const slots = value => plain(rulesWindow.getCharacterSpellSlots(value));
+    const row = list => Array.from({ length: 9 }, (_, index) => list[index] || 0);
+    assert.deepEqual(slots(state("druid", 5, [{ classId: "wizard", level: 3 }])), { slots: row([4, 3, 3, 2]), pact: null, slotsArePact: false }, "C6：全＋全 5＋3＝8");
+    assert.deepEqual(slots(state("paladin", 3, [{ classId: "ranger", level: 3 }])).slots, row([4, 3]), "C6：半施法各自進位 2＋2＝4");
+    assert.deepEqual(slots(state("wizard", 2, [{ classId: "paladin", level: 1 }])).slots, row([4, 2]), "C6：全 2＋半 1（進位 1）＝3");
+    assert.deepEqual(slots(state("wizard", 4, [{ classId: "fighter", level: 5, subclassId: "test-third" }])).slots, row([4, 3, 2]), "C6：三分之一捨去 5→1，4＋1＝5");
+    assert.deepEqual(slots(state("wizard", 4, [{ classId: "fighter", level: 2, subclassId: "test-third" }])).slots, row([4, 3]), "C6：三分之一還沒到子職等級不算施法職業（照法師自己的表）");
+    assert.deepEqual(slots(state("barbarian", 3, [{ classId: "fighter", level: 4, subclassId: "test-third" }])).slots, row([3]),
+      "C6：只有一個施法職業（三分之一）照自己的表（4 級進位 2）");
+    assert.deepEqual(slots(state("wizard", 3, [{ classId: "fighter", level: 4, subclassId: "champion" }])).slots, row([4, 2]), "C6：不會施法的兼職職業不影響");
+    assert.deepEqual(slots(state("warlock", 5, [{ classId: "paladin", level: 2 }])), { slots: row([2]), pact: { level: 3, count: 2 }, slotsArePact: false }, "C6：契約另算，聖騎士照自己的表");
+    assert.deepEqual(slots(state("paladin", 2, [{ classId: "warlock", level: 5 }])).pact, { level: 3, count: 2 }, "C6：契術師不是起始職業也另算");
+    assert.deepEqual(slots(state("warlock", 5, [{ classId: "fighter", level: 2 }])), { slots: row([0, 0, 2]), pact: null, slotsArePact: true }, "C6：只有契約時放在一般法術位、標 slotsArePact");
+    assert.deepEqual(slots(state("warlock", 5)), { slots: row([0, 0, 2]), pact: null, slotsArePact: true }, "C6：單職業契術師和以前一樣");
+    assert.deepEqual(slots(state("wizard", 5, [], { on: true })).slots, plain(rulesWindow.getSpellSlotCounts("wizard", 5)), "C6：開了兼職但只有起始職業時照單職業");
+    assert.deepEqual(slots(state("fighter", 5)).slots, row([]), "C6：不會施法沒有法術位");
+    assert.deepEqual(plain(rulesWindow.getCharacterCasterEntries(state("druid", 5, [{ classId: "wizard", level: 3 }, { classId: "fighter", level: 2 }]))
+      .map(entry => [entry.classId, entry.progression])), [["druid", "full"], ["wizard", "full"]], "C6：會施法的職業（起始職業在前）");
+    // 兼職職業的施法屬性存在那一筆的 options.values["mc-spellcasting-ability"]；起始職業讀 spellcasting-ability。
+    const withAbility = state("druid", 5, [{ classId: "wizard", level: 3, options: { values: { "mc-spellcasting-ability": "int" } } },
+      { classId: "cleric", level: 1, options: { values: { "mc-spellcasting-ability": "str" } } }], { "spellcasting-ability": "wis" });
+    assert.deepEqual(["druid", "", "wizard", "cleric", "bard"].map(id => rulesWindow.getCharacterSpellcastingAbility(id, withAbility)), ["wis", "wis", "int", "", ""],
+      "C6：各職業的施法屬性（不認得的值與沒有的職業是空字串）");
   } finally {
     classRulesData.fighter.subclasses = fighterSubclasses;
+  }
+  // 兼職 C6：法術位的短休恢復看契約旗標，不看起始職業（getCharacterResourceSpecs 的 spellSlotGroups[].pact、slotsArePact）。
+  {
+    const specs = options => plain(rulesWindow.getCharacterResourceSpecs({ className: "paladin", level: 7, race: "", ...options })
+      .filter(spec => /slots/u.test(spec.key)).map(spec => [spec.key, spec.recovery.shortRest]));
+    assert.deepEqual(specs({ spellSlotGroups: [{ level: 1, ids: ["spellslot1-1"] }, { level: 3, ids: ["pactslot-1"], pact: true }], slotsArePact: false }),
+      [["spell-slots-1", null], ["pact-slots", "all"]], "C6：起始職業不是契術師時契約法術位也短休恢復");
+    assert.deepEqual(specs({ className: "warlock", spellSlotGroups: [{ level: 1, ids: ["spellslot1-1"] }, { level: 3, ids: ["pactslot-1"], pact: true }], slotsArePact: false }),
+      [["spell-slots-1", null], ["pact-slots", "all"]], "C6：起始職業是契術師時一般法術位不短休恢復");
+    assert.deepEqual(specs({ className: "warlock", spellSlotGroups: [{ level: 3, ids: ["spellslot3-1"] }] }), [["spell-slots-3", "all"]], "C6：舊呼叫端（沒給 slotsArePact）照起始職業");
+    assert.deepEqual(specs({ className: "fighter", spellSlotGroups: [{ level: 3, ids: ["spellslot3-1"] }], slotsArePact: true }), [["spell-slots-3", "all"]], "C6：只有契約法術位（起始職業不是契術師）短休恢復");
   }
   // 成為施法者（B2）：子職的 spellcastingRules（法術清單、施法屬性、戲法與準備法術的每級數字）。
   // 內容檔子職與自創子職掛上後都是這個形狀；準備數、戲法數、戲法可不可以選、法術清單都看子職，子職取得的等級以前沒有。

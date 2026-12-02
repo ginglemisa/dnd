@@ -49,8 +49,8 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261202-multiclass-c7c");
-      await loadScriptOnce("pdf-export.js?v=20261130-fixed-bonuses");
+      await loadScriptOnce("pdf-field-map.js?v=20261202-multiclass-c7d");
+      await loadScriptOnce("pdf-export.js?v=20261202-multiclass-c7d");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
       throw error;
@@ -69,6 +69,20 @@ function getPdfRaceChoiceOptions(state) {
 // PDF 的屬性格寫有效值（屬性欄原值加上生效中的魔法物品）；存檔與 state 仍是原值，由匯出選項帶給 buildPdfFieldPayload。
 function getPdfAbilityScores() {
   return Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].flatMap(id => typeof window.getEffectiveAbilityValue === "function" ? [[id, window.getEffectiveAbilityValue(id)]] : []));
+}
+
+// 兼職（C7）：法術頁兼職職業的施法能力列（sheet-spells.js 的 updateSpellCastingClassRows() 算好的值），照順序帶給 buildPdfFieldPayload；
+// 沒有兼職那幾列時是空陣列（PDF 照舊只寫第一列）。
+function getPdfSpellCastingRows() {
+  const container = document.getElementById("spell-casting-class-rows");
+  if (!container || container.hidden) return [];
+  return Array.from(container.querySelectorAll("[data-casting-class]")).map(row => {
+    const number = kind => {
+      const value = row.querySelector(`[data-casting-number="${kind}"]`)?.value || "";
+      return value === "—" ? "" : value;
+    };
+    return { classId: row.dataset.castingClass, ability: row.querySelector("select")?.value || "", modifier: number("modifier"), saveDc: number("saveDc"), attack: number("attack") };
+  });
 }
 
 // PDF 用到的魔法物品數值：熟練加值（艾恩石精進）與速度選項（跑跳之靴、祕銀護甲，index.html 的 getMagicSpeedOptions），
@@ -288,7 +302,7 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       try {
         await ensurePdfExportReady();
         const {includeAvatar,...chosen}=result;
-        const exportOptions={...chosen,outputMode,avatarDataUrl:result.sheetTemplate==='official'&&includeAvatar?savedAvatar:'',weaponDamageTypeNotes:window.getWeaponDamageTypePdfNotes?.() || {},userGrants:window.getActiveEffectSummary?.() || null,grantedLanguages:window.getGrantedLanguageLabels?.() || [],effectSpeedBonuses:window.getEffectSpeedBonuses?.() || [],abilityScores:getPdfAbilityScores(),...getPdfMagicOptions()};
+        const exportOptions={...chosen,outputMode,avatarDataUrl:result.sheetTemplate==='official'&&includeAvatar?savedAvatar:'',weaponDamageTypeNotes:window.getWeaponDamageTypePdfNotes?.() || {},userGrants:window.getActiveEffectSummary?.() || null,grantedLanguages:window.getGrantedLanguageLabels?.() || [],effectSpeedBonuses:window.getEffectSpeedBonuses?.() || [],spellCastingRows:getPdfSpellCastingRows(),abilityScores:getPdfAbilityScores(),...getPdfMagicOptions()};
         await window.preloadPdfExportAssets?.(exportOptions);
         render('progress',nameMeasurement?.shrinks
           ? `角色名稱將以 ${nameMeasurement.fontSize.toFixed(1)} pt 輸出，製作中…`
@@ -641,6 +655,7 @@ async function downloadQuickBuildCompactPdf() {
       userGrants: window.getActiveEffectSummary?.() || null,
       grantedLanguages: window.getGrantedLanguageLabels?.() || [],
       effectSpeedBonuses: window.getEffectSpeedBonuses?.() || [],
+      spellCastingRows: getPdfSpellCastingRows(),
       abilityScores: getPdfAbilityScores(),
       ...getPdfMagicOptions(),
       ...getPdfRaceChoiceOptions(state),

@@ -7111,6 +7111,16 @@ async function verifyMulticlassC7(browser, url) {
       return list;
     });
     assert.deepEqual(headings, ["牧師 3 級", "聖騎士 3 級", "術士 2 級"], "class headings in the resource panel");
+    // 術士 3＋契術師 3（接 C6）：魔力泉湧的「法術位換點數」多一列契約法術位，扣的是「契約魔法」卡的格子。
+    await setup("sorcerer", 3, [{ classId: "warlock", level: 3 }]);
+    const pactPoints = await page.evaluate(async () => {
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const row = TabletopMode.getFontOfMagicContext().toPoints.find(item => item.pact);
+      const before = [...document.querySelectorAll("#pactslot-row input[type=checkbox]:checked")].length;
+      const result = row ? TabletopMode.convertSpellSlotToPoints(row.level, { pact: true }) : null;
+      return { level: row?.level, ok: result?.ok, used: [...document.querySelectorAll("#pactslot-row input[type=checkbox]:checked")].length - before };
+    });
+    assert.deepEqual(pactPoints, { level: 2, ok: true, used: 1 }, "Font of Magic can spend a pact slot");
     // 遊俠 9＋戰士 1（總等級 10）：不知疲倦看遊俠等級，短休不減力竭。
     await setup("ranger", 9, [{ classId: "fighter", level: 1 }]);
     assert.equal(await page.evaluate(() => TabletopMode.getRestContext().shortRestExhaustion), 0, "Tireless follows the ranger level");

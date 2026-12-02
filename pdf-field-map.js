@@ -1425,6 +1425,17 @@ function isWeaponRowEmpty(payload, slot) {
     payload.Specie1 = globalScope.getRaceRules?.(normalizeText(state.race))?.name || payload.Specie1;
     payload.alignment1 = ALIGNMENT_LABELS[normalizeText(state.alignment)] || payload.alignment1;
     payload.spell_cast_attri1 = SPELL_CAST_ABILITY_LABELS[normalizeText(state['spellcasting-ability'])] || payload.spell_cast_attri1;
+    // 兼職（C7，決定 38）：兼職職業各有一列施法能力時，四格照職業順序用「／」接（「感知／智力」「14／13」）。
+    // 兼職那幾列由匯出流程帶法術頁算好的值（options.spellCastingRows：[{ ability, modifier, saveDc, attack }]）；第一列（起始職業或其他來源）沒選施法屬性時不寫。
+    const castingRows = Array.isArray(options.spellCastingRows) ? options.spellCastingRows.filter((row) => row && SPELL_CAST_ABILITY_LABELS[row.ability]) : [];
+    if (castingRows.length) {
+      const primary = Boolean(SPELL_CAST_ABILITY_LABELS[normalizeText(state['spellcasting-ability'])]);
+      const joinRows = (first, values) => [primary ? first : '', ...values].map(normalizeText).filter(Boolean).join('／');
+      payload.spell_cast_attri1 = joinRows(payload.spell_cast_attri1, castingRows.map((row) => SPELL_CAST_ABILITY_LABELS[row.ability]));
+      payload.spell_cast_Mod1 = joinRows(payload.spell_cast_Mod1, castingRows.map((row) => row.modifier));
+      payload.spell_cast_DC1 = joinRows(payload.spell_cast_DC1, castingRows.map((row) => row.saveDc));
+      payload.spell_cast_toHit1 = joinRows(payload.spell_cast_toHit1, castingRows.map((row) => row.attack));
+    }
 
     payload.str1 = getSignedAbilityModifier(state.str);
     payload.dex1 = getSignedAbilityModifier(state.dex);
@@ -1625,7 +1636,12 @@ function isWeaponRowEmpty(payload, slot) {
       });
     }
 
-    parseSpellSlotsFromClassFeature(classKey, level, normalizeText(state.subclass)).forEach((count, index) => {
+    // 兼職（C6）：法術位照 getCharacterSpellSlots(state)（合併後的一般法術位；只有契約時就是契約法術位）。
+    // 兼職時另一張「契約魔法」卡的法術位怎麼寫在角色紙上交給 C7。
+    const characterSlots = typeof globalScope.getCharacterSpellSlots === 'function' ? globalScope.getCharacterSpellSlots(state, { blank: 0 }) : null;
+    (characterSlots
+      ? Array.from({ length: PDF_SPELL_SLOT_LEVELS }, (_, index) => Number(characterSlots.slots[index]) > 0 ? String(characterSlots.slots[index]) : '')
+      : parseSpellSlotsFromClassFeature(classKey, level, normalizeText(state.subclass))).forEach((count, index) => {
       payload[`spell-level-${index + 1}`] = count;
     });
 
@@ -1633,6 +1649,10 @@ function isWeaponRowEmpty(payload, slot) {
     const overflowToolNames = official ? [] : selectedToolNames.slice(2);
     if (overflowToolNames.length > 0) {
       extraNotes.push(`其他工具熟練：${overflowToolNames.join('、')}`);
+    }
+    // 兼職（C7，決定 38）：契約法術位和其他職業的法術位都有時，角色紙每環只有一格（寫一般法術位），契約法術位寫在備註。
+    if (characterSlots?.pact) {
+      extraNotes.push(`契約法術位：${characterSlots.pact.level} 環 ${characterSlots.pact.count} 個（短休或長休後恢復）。`);
     }
     if (remainingSpellRows.length > 0) {
       const remainingSpellText = remainingSpellRows

@@ -1640,8 +1640,13 @@
     if (druid && hasClassFeature("druid", "druid-natural-recovery", druid.level, druid.subclassId) && options.druidLand) {
       addControls("druid-natural-recovery-free", "自然恢復（免費施法）", ["druid-natural-recovery-used"]);
     }
+    // 法術位（兼職 C6）：短休恢復看「是不是契約法術位」，不看起始職業。spellSlotGroups 每組 { level, ids, pact? }：
+    // pact: true 是另一張「契約魔法」卡（兼職時契約＋其他法術位，key pact-slots）；options.slotsArePact 是 true 時一般那幾組就是契約法術位
+    // （getCharacterSpellSlots() 的 slotsArePact）。沒給 slotsArePact 時照舊看 className 是不是契術師（舊呼叫端）。
+    const slotsArePact = typeof options.slotsArePact === "boolean" ? options.slotsArePact : className === "warlock";
     for (const group of options.spellSlotGroups || []) {
-      addControls(`spell-slots-${group.level}`, `${group.level} 環法術位`, [...group.ids], className === "warlock" ? "all" : null);
+      if (group.pact) addControls("pact-slots", `契約法術位（${group.level} 環）`, [...group.ids], "all");
+      else addControls(`spell-slots-${group.level}`, `${group.level} 環法術位`, [...group.ids], slotsArePact ? "all" : null);
     }
     for (const group of options.freeSpellUses || []) {
       addControls(`free-${group.key}`, group.label, [...group.ids], group.shortRest ? "all" : null);
@@ -1847,6 +1852,86 @@
       0
     );
     return numericSpellLevel <= highestSpellLevel;
+  }
+
+  // ── 兼職的法術（C6） ──
+  // 兼職職業（起始職業以外）的施法屬性存在 __multiclass 那一筆的 options.values（C1 的格式不改）。鍵刻意不是頁面控制項的 ID：
+  // C3 若把 options 換入頁面上的控制項，不會撞到起始職業的 #spellcasting-ability。
+  const MULTICLASS_SPELLCASTING_ABILITY_KEY = "mc-spellcasting-ability";
+  const SPELLCASTING_ABILITY_IDS = Object.freeze(["int", "wis", "cha"]);
+
+  /**
+   * 角色會施法的職業：getCharacterClassEntries() 裡施法方式（getClassEntrySpellcasting，看職業＋子職）不是 none 的，
+   * 每筆 { classId, level, subclassId, progression }（progression 是 full／half／third／pact）。起始職業在前；state、options 同 getCharacterClassEntries。
+   */
+  function getCharacterCasterEntries(state, options) {
+    return getCharacterClassEntries(state, options).map(entry => ({ ...entry, progression: getClassEntrySpellcasting(entry) }))
+      .filter(entry => entry.progression !== "none");
+  }
+
+  /**
+   * 角色的法術位（兼職合併，MULTICLASS-PLAN 決定 18）：{ slots: [9 格], pact: { level, count } | null, slotsArePact }。
+   * - 一般法術位：會施法的職業（契約以外）只有一個時照那個職業自己的表（getSpellSlotCounts，三分之一施法照單職業的算法）；
+   *   兩個以上時每個職業的施法等級（全算／÷2 進位／÷3 捨去）相加，查兼職施法者表。
+   * - 契約魔法另算（契術師自己的表），不加進施法等級。
+   * - 只有契約、沒有一般法術位時（單職業契術師、契術師＋不施法的職業）slots 就是契約法術位、pact 是 null、slotsArePact 是 true
+   *   （和以前單職業的樣子相同：契約法術位放在那一環的卡片裡，短休恢復）；兩種都有時 pact 另給（法術頁另一張「契約魔法」卡）。
+   * state、options 同 getCharacterClassEntries（法術頁照舊傳 { blank: 0 }：等級空白算 0 級）。
+   */
+  function getCharacterSpellSlots(state, options) {
+    const empty = Array.from({ length: MAX_SPELL_SLOT_LEVEL }, () => 0);
+    const casters = getCharacterCasterEntries(state, options);
+    const regular = casters.filter(entry => entry.progression !== "pact");
+    const pactEntry = casters.find(entry => entry.progression === "pact");
+    let slots = empty;
+    if (regular.length === 1) slots = getSpellSlotCounts(regular[0]);
+    else if (regular.length > 1) {
+      slots = getMulticlassSpellSlots(regular.reduce((total, entry) => total + getClassEntryCasterLevel(entry, { multiclass: true }), 0));
+    }
+    const pactCounts = pactEntry ? getSpellSlotCounts(pactEntry) : empty;
+    const pactIndex = pactCounts.findIndex(count => count > 0);
+    if (pactIndex < 0) return { slots: [...slots], pact: null, slotsArePact: false };
+    if (!slots.some(Boolean)) return { slots: [...pactCounts], pact: null, slotsArePact: true };
+    return { slots: [...slots], pact: { level: pactIndex + 1, count: pactCounts[pactIndex] }, slotsArePact: false };
+  }
+
+  /**
+   * 法術屬於某個職業時用的施法屬性（"int"／"wis"／"cha"，沒選是空字串）：起始職業（classId 空字串或是起始職業）讀角色卡的
+   * #spellcasting-ability（state 時讀 state["spellcasting-ability"]），兼職的職業讀那一筆的 options.values["mc-spellcasting-ability"]。
+   */
+  function getCharacterSpellcastingAbility(classId, state) {
+    const fromState = isPlainObject(state);
+    const startingClass = fromState ? String(state.class || "") : String(globalScope.document?.getElementById?.("class")?.value || "");
+    const valid = value => SPELLCASTING_ABILITY_IDS.includes(value) ? value : "";
+    if (!classId || classId === startingClass) {
+      return valid(fromState ? state["spellcasting-ability"] : globalScope.document?.getElementById?.("spellcasting-ability")?.value);
+    }
+    const multiclass = fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
+    const item = isPlainObject(multiclass) && Array.isArray(multiclass.classes) ? multiclass.classes.find(entry => entry?.classId === classId) : null;
+    return valid(item?.options?.values?.[MULTICLASS_SPELLCASTING_ABILITY_KEY]);
+  }
+
+  /** 設定兼職職業（起始職業以外）的施法屬性（法術頁那一列的下拉）；ability 空字串是待選。不合格、沒有這一筆或分享頁回傳 false。 */
+  function setCharacterSpellcastingAbility(classId, ability) {
+    if (isShareMode() || (ability && !SPELLCASTING_ABILITY_IDS.includes(ability))) return false;
+    const item = characterMulticlass?.classes?.find(entry => classId && entry.classId === classId);
+    if (!item) return false;
+    const values = { ...(item.options?.values || {}) };
+    if (ability) values[MULTICLASS_SPELLCASTING_ABILITY_KEY] = ability;
+    else delete values[MULTICLASS_SPELLCASTING_ABILITY_KEY];
+    const record = { values, lists: cloneJson(item.options?.lists || {}) };
+    if (!Object.keys(values).length && !Object.keys(record.lists).length) return setCharacterMulticlassOptions(classId, null);
+    return setCharacterMulticlassOptions(classId, record);
+  }
+
+  /**
+   * 職業選項控制項的值（例如大地結社地貌 druid-land）：起始職業讀頁面上的控制項，兼職的職業讀那一筆的 options.values（C1）。
+   * 角色沒有這個職業時是空字串。同 getCharacterClassOptionValue()（C7；那支另外吃存檔物件、沒有值時回傳 undefined），這裡只把沒有值換成空字串。
+   */
+  function getCharacterClassControlValue(classId, controlId) {
+    const value = getCharacterClassOptionValue(classId, controlId);
+    if (value === undefined || value === null) return "";
+    return typeof value === "boolean" ? value : String(value);
   }
 
   /** 計算聖騎士守護靈氣提供的豁免加值。 */
@@ -2949,6 +3034,11 @@
     getClassEntryCasterLevel,
     getMulticlassRules,
     getMulticlassSpellSlots,
+    getCharacterCasterEntries,
+    getCharacterSpellSlots,
+    getCharacterSpellcastingAbility,
+    setCharacterSpellcastingAbility,
+    getCharacterClassControlValue,
     getClassShortName,
     getClassMulticlassProficiencies,
     getCharacterProficiencySources,

@@ -251,10 +251,12 @@
     return null;
   }
 
+  // 兼職（C7）：另一張「契約魔法」卡的契約法術位排在最後。
   function spellSlotChoices(c) {
-    return c.slots.flatMap(group => {
+    return [...c.slots, ...(c.pactSlots ? [c.pactSlots] : [])].flatMap(group => {
       const available = group.controls.filter(control => !control.checked && !control.disabled);
-      return [{ value: available[0]?.id || `empty-${group.level}`, label: `${group.level} 環法術位（剩餘 ${available.length}）`, disabled: !available.length }];
+      const name = group.pact ? "契約法術位" : "法術位";
+      return [{ value: available[0]?.id || `empty-${group.pact ? "pact-" : ""}${group.level}`, label: `${group.level} 環${name}（剩餘 ${available.length}）`, disabled: !available.length }];
     });
   }
 

@@ -186,12 +186,14 @@
         body.appendChild(field);
       }
       const currentId = mode.getConcentrationSpellId?.() || "";
-      const effectiveLevel = methodId === "slot" ? slot?.level || spell.level : spell.level;
+      const pactMethod = methodId === "pact-slot" ? castOptions.methods.find(item => item.id === "pact-slot") : null;
+      const effectiveLevel = methodId === "slot" ? slot?.level || spell.level : pactMethod ? pactMethod.effectiveLevel : spell.level;
       const summary = element("dl", "tabletop-cast-summary");
       summary.append(
         summaryRow("法術", spell.nameZh),
         summaryRow("有效環位", cantrip ? "戲法" : `${effectiveLevel} 環`),
         summaryRow("消耗", cantrip ? "不消耗資源" : methodId === "slot" ? slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位"
+          : pactMethod ? pactMethod.resourceLabel
           : methodId === "ritual" ? "不消耗法術位；額外 10 分鐘" : "無可用方式"),
         summaryRow("專注", !spell.concentration ? "不需專注"
           : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
