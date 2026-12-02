@@ -691,6 +691,13 @@
   border-top: 0;
 }
 
+/* 角色的表格、兼職表格是從職業頁 HTML 搬出來的段落（不在 .class-creation-content 裡）：不保留原始碼的換行與縮排（.output 是 pre-wrap）。 */
+.class-character-table,
+#classViewCreation > section,
+#classViewCreation > .multiclass-add {
+  white-space: normal;
+}
+
 #classViewCreation > section + section,
 .class-character-table > section + section {
   margin-top: 1.4rem;
