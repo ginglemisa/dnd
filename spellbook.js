@@ -688,7 +688,8 @@
       });
       body.append(tabList, tabNote, removedNote);
     }
-    body.appendChild(casterNote);
+    // 單職業照舊：沒有子職施法的說明時不放這一行（手動管理勾選框是視窗第一列）；兼職時頁籤會換，一律放著。
+    if (multi || !casterNote.hidden) body.appendChild(casterNote);
     function syncTabs() {
       const show = multi && !manual;
       tabList.hidden = !show;

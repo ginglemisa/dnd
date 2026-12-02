@@ -683,8 +683,11 @@ async function verifySpellRingLayout(page) {
   // 規則資料目前只到四環：暫時覆寫法術位數量，確認五到九環不用再改版面就能顯示。
   await page.evaluate(() => {
     window.__ringLayoutSlotCounts = window.getSpellSlotCounts;
+    window.__ringLayoutCharacterSlots = window.getCharacterSpellSlots;
     window.__ringLayoutRings = 0;
     window.getSpellSlotCounts = () => [4, 3, 3, 3, 3, 2, 2, 1, 1].map((count, index) => index < window.__ringLayoutRings ? count : 0);
+    // 法術頁經 getCharacterSpellSlots()（兼職 C6）讀法術位：一起換成同一份假資料。
+    window.getCharacterSpellSlots = () => ({ slots: window.getSpellSlotCounts(), pact: null, slotsArePact: false });
   });
   try {
     const desktop = [[1], [2], [3], [4], [3, 2], [3, 3], [4, 3], [4, 4], [3, 3, 3]];
@@ -706,7 +709,10 @@ async function verifySpellRingLayout(page) {
     }
     assert.equal(await shareOmitsSlots(), false, "higher slot usage stays out of share links");
   } finally {
-    await page.evaluate(() => { window.getSpellSlotCounts = window.__ringLayoutSlotCounts; delete window.__ringLayoutSlotCounts; delete window.__ringLayoutRings; });
+    await page.evaluate(() => {
+      window.getSpellSlotCounts = window.__ringLayoutSlotCounts; window.getCharacterSpellSlots = window.__ringLayoutCharacterSlots;
+      delete window.__ringLayoutSlotCounts; delete window.__ringLayoutCharacterSlots; delete window.__ringLayoutRings;
+    });
   }
   await page.setViewportSize({ width: 1100, height: 850 });
   await apply(page, wizard(5, threeRings));
