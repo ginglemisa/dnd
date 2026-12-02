@@ -1011,14 +1011,13 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
     assert.deepEqual(await dialog.locator(".al-rules-link").evaluateAll(links => links.map(link => [link.textContent, link.href, link.target, link.rel])), [
       ["玩家手冊", "https://twd20.com/al/DnDALPG.html", "_blank", "noopener noreferrer"],
       ["城主指南", "https://twd20.com/al/DnDALDMG.html", "_blank", "noopener noreferrer"],
-      ["冒險者聯盟服務時數獎勵", "https://twd20.com/al/DnDALSR.html", "_blank", "noopener noreferrer"],
-      ["玩家手冊 v2027.1 草案（社群審閱中）", "https://twd20.com/al/DnDALPG-2027.1-draft.html", "_blank", "noopener noreferrer"]
+      ["冒險者聯盟服務時數獎勵", "https://twd20.com/al/DnDALSR.html", "_blank", "noopener noreferrer"]
     ]);
     assert.equal(await dialog.locator(".al-rules-link").evaluateAll(links => {
-      const [player, dm, rewards, draft] = links.map(link => link.getBoundingClientRect());
-      return rewards.top >= Math.max(player.bottom, dm.bottom) && draft.top >= rewards.bottom &&
-        [rewards, draft].every(rect => Math.abs(rect.left - player.left) < 1 && Math.abs(rect.right - dm.right) < 1);
-    }), true, "the rewards and draft links occupy separate full-width rows below the guides");
+      const [player, dm, rewards] = links.map(link => link.getBoundingClientRect());
+      return rewards.top >= Math.max(player.bottom, dm.bottom) &&
+        Math.abs(rewards.left - player.left) < 1 && Math.abs(rewards.right - dm.right) < 1;
+    }), true, "the rewards link occupies a full-width row below the guides");
     const notice = await dialog.locator(".al-rules-notice").innerText();
     assert(notice.startsWith("本站是玩家製作的非官方網站") && notice.includes("著作權屬於 Wizards of the Coast LLC"), notice);
     assert.equal(await dialog.locator(".app-dialog__surface").evaluate(surface => {
@@ -1050,7 +1049,7 @@ async function verifyAdventurersLeagueRules(browser, url, viewport) {
       await tab.locator("#utility-menu-toggle").click();
       await tab.locator("#al-rules-btn").click();
       assert.deepEqual(await tab.locator(".al-rules-link").evaluateAll(links => links.map(link => [link.target, link.getAttribute("aria-label")])), [
-        ["", "玩家手冊"], ["", "城主指南"], ["", "冒險者聯盟服務時數獎勵"], ["", "玩家手冊 v2027.1 草案（社群審閱中）"]
+        ["", "玩家手冊"], ["", "城主指南"], ["", "冒險者聯盟服務時數獎勵"]
       ], "the production site opens the rules pages in the same window");
       await tab.locator(".al-rules-link").first().click();
       await tab.waitForURL("https://twd20.com/al/DnDALPG.html");
