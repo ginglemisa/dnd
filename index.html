@@ -2166,8 +2166,8 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
     baseSpeed: document.getElementById("speed-input")?.value,
     race: document.getElementById("race")?.value || "",
     raceChoice: getSelectedRaceChoiceValue(),
-    // 兼職預備（A3）：職業的速度能力看那個職業的職業等級；這個算式只吃一個職業（起始職業），兼職在 C7。
-    ...getSingleClassRuleOptions(),
+    // 兼職（C7）：職業的速度能力（無甲移動、快速移動、越野）每個職業看自己的職業等級，條件成立的都加。
+    classEntries: getCharacterClassEntries(),
     isWearingArmor: Boolean(armorName) && !isShieldItem(armorName),
     isWearingHeavyArmor: armor?.分類 === "重甲",
     armorStrengthRequirement: armor?.力量需求,
@@ -2793,8 +2793,8 @@ function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
     // 畫面上的名稱（自訂物品去掉「(自訂)」，分享頁寫「名稱(自創)」）。
     armorLabel: window.MagicItemCatalog?.getShownName?.(armorName) ?? armorName,
     hasArmor,
-    // 兼職預備（A3）：無甲防禦等職業能力看那個職業的職業等級；這個算式只吃一個職業（起始職業），AC 擇一在 C7。
-    ...getSingleClassRuleOptions(),
+    // 兼職（C7）：無甲防禦、龍族韌性每個職業看自己的職業等級與子職，有兩種以上時擇最高（getArmorClassBreakdown）。
+    classEntries: getCharacterClassEntries(),
     dexterityScore: getEffectiveAbilityValue("dex", magic) || "10",
     constitutionScore: getEffectiveAbilityValue("con", magic) || "10",
     wisdomScore: getEffectiveAbilityValue("wis", magic) || "10",
@@ -5247,13 +5247,6 @@ function isMonkMartialArtsActive(weaponName = "") {
 
 // 護甲訓練的內容檔 ID → 護甲資料的分類名稱（special 只有給予有：特殊護甲只有明確給予才受過訓練）。
 const ARMOR_TRAINING_LABELS = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌", special: "特殊" });
-
-// 兼職預備（A3）：只吃一個職業的舊算式（AC、速度）用的 { className, level }：起始職業與它的職業等級
-// （等級未填時視為 1 級；沒選職業時職業是空字串）。兼職時這些算式要改成每個職業都看（C7）。
-function getSingleClassRuleOptions() {
-  const entry = getCharacterStartingClassEntry();
-  return { className: entry?.classId || "", level: entry?.level ?? 1 };
-}
 
 // 各職業此等級生效的 grants（能力層與勾選中的選項，例如守護者、哨衛）：每個職業看自己的職業等級。
 function getActiveClassGrants() {

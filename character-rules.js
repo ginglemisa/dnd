@@ -2183,11 +2183,10 @@
   /**
    * calculateArmorClass 採用的算法（kind）與它讀的屬性（abilities，屬性欄 id）。兩者共用同一份判斷：
    * 角色卡在自動計算時，任一個要讀的屬性空白就讓 AC 留空（重甲不讀屬性，照算）。
-   * 選項同 calculateArmorClass（armor、className、level、subclass、hasAnyShield）；未知的護甲分類 kind 為 null。
+   * 選項同 calculateArmorClass（armor、classEntries 或 className／level／subclass、hasAnyShield）；未知的護甲分類 kind 為 null。
+   * 兼職有兩種以上職業算法時 kind 是 "classes"、另帶 formulas（getClassUnarmoredFormulas()）。
    */
   function getArmorClassFormula(options = {}) {
-    const className = String(options.className || "").trim();
-    const level = Number.parseInt(options.level, 10) || 1;
     const armor = options.armor || null;
     if (armor) {
       if (armor.分類 === "重甲") return { kind: "heavy", abilities: [] };
@@ -2199,10 +2198,34 @@
       }
       return { kind: null, abilities: [] };
     }
-    if (hasClassFeature(className, "sorcerer-draconic-resilience", level, options.subclass)) return { kind: "draconic", abilities: ["dex", "cha"] };
-    if (!options.hasAnyShield && className === "monk") return { kind: "monk", abilities: ["dex", "wis"] };
-    if (className === "barbarian") return { kind: "barbarian", abilities: ["dex", "con"] };
-    return { kind: "unarmored", abilities: ["dex"] };
+    const formulas = getClassUnarmoredFormulas(options);
+    if (!formulas.length) return { kind: "unarmored", abilities: ["dex"] };
+    if (formulas.length === 1) return { kind: formulas[0].kind, abilities: [...formulas[0].abilities] };
+    // 兼職（C7）：兩種以上職業算法時擇最高（getArmorClassBreakdown 比），要讀的屬性是所有職業算法的聯集（任一空白就留空）。
+    return { kind: "classes", abilities: [...new Set(formulas.flatMap(item => item.abilities))], formulas };
+  }
+
+  /**
+   * 沒穿護甲時職業給的 AC 算法：[{ kind: draconic|monk|barbarian, classId, subclassId, abilities }]。
+   * options.classEntries（getCharacterClassEntries() 的形狀，兼職 C7）逐一看，每個職業用自己的職業等級與子職；
+   * 沒給時照舊用 className／level／subclass 一筆。武僧要沒持盾（hasAnyShield）。同一種算法只列一次。
+   */
+  function getClassUnarmoredFormulas(options = {}) {
+    const entries = Array.isArray(options.classEntries) ? options.classEntries
+      : [{ classId: String(options.className || "").trim(), level: options.level, subclassId: options.subclass }];
+    const formulas = [];
+    const add = (kind, entry, abilities) => {
+      if (!formulas.some(item => item.kind === kind)) formulas.push({ kind, classId: entry.classId, subclassId: entry.subclassId, abilities });
+    };
+    entries.forEach(entry => {
+      const classId = String(entry?.classId || "").trim();
+      if (!classId) return;
+      const level = Number.parseInt(entry.level, 10) || 1;
+      if (hasClassFeature(classId, "sorcerer-draconic-resilience", level, entry.subclassId)) add("draconic", entry, ["dex", "cha"]);
+      if (!options.hasAnyShield && classId === "monk") add("monk", entry, ["dex", "wis"]);
+      if (classId === "barbarian") add("barbarian", entry, ["dex", "con"]);
+    });
+    return formulas;
   }
 
   /**
@@ -2215,7 +2238,6 @@
    * 有效果來源的無甲 AC 時另回傳 notes（沒採用的算法）；採用了它而且它讀另一項屬性時另回傳 abilities（屬性欄 id，角色卡判斷留空用）。
    */
   function getArmorClassBreakdown(options = {}) {
-    const className = String(options.className || "").trim();
     const dexModifier = calculateAbilityModifier(options.dexterityScore);
     const constitutionModifier = calculateAbilityModifier(options.constitutionScore);
     const wisdomModifier = calculateAbilityModifier(options.wisdomScore);
@@ -2254,23 +2276,30 @@
     } else {
       // 沒穿護甲：職業的算法、魔法物品的基礎 AC、效果來源的無甲 AC 擇優（一樣高時用前面的）。
       // name 是計算說明「沒採用的算法」那一行的寫法。
-      let candidate;
-      if (kind === "draconic") {
-        const feature = getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass);
-        candidate = { name: `${feature}（10＋敏捷＋魅力）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`,
-          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)] };
-      } else if (kind === "monk") {
-        const feature = getClassFeatureName(className, "monk-unarmored-defense");
-        candidate = { name: `${feature}（10＋敏捷＋感知）`, summary: `沒穿護甲也沒持盾，有${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`,
-          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)] };
-      } else if (kind === "barbarian") {
-        const feature = getClassFeatureName(className, "barbarian-unarmored-defense");
-        candidate = { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
+      // 職業的算法（兼職 C7：每個職業各一種，全部當候選）；兩種以上時同名的「無甲防禦」前加職業名、summary 寫「用…」。
+      const classFormulas = getClassUnarmoredFormulas(options);
+      const severalClasses = classFormulas.length > 1;
+      const classCandidate = ({ kind: formulaKind, classId, subclassId }) => {
+        const owner = getClassRules(classId)?.name || "";
+        const named = feature => severalClasses && owner ? `${owner}的${feature}` : feature;
+        const verb = severalClasses ? "用" : "有";
+        if (formulaKind === "draconic") {
+          // 龍族韌性的名稱本來就不重複，不加職業名。
+          const feature = getClassFeatureName(classId, "sorcerer-draconic-resilience", subclassId);
+          return { name: `${feature}（10＋敏捷＋魅力）`, summary: `沒穿護甲，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`,
+            rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)] };
+        }
+        if (formulaKind === "monk") {
+          const feature = named(getClassFeatureName(classId, "monk-unarmored-defense"));
+          return { name: `${feature}（10＋敏捷＋感知）`, summary: `沒穿護甲也沒持盾，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`,
+            rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)] };
+        }
+        const feature = named(getClassFeatureName(classId, "barbarian-unarmored-defense"));
+        return { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
           rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("體質", constitutionModifier)] };
-      } else {
-        candidate = { name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] };
-      }
-      const candidates = [candidate];
+      };
+      const candidates = classFormulas.length ? classFormulas.map(classCandidate)
+        : [{ name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] }];
       // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷。
       const unarmoredBaseAc = Number(options.unarmoredBaseAc) || 0;
       if (unarmoredBaseAc) {
@@ -2296,8 +2325,8 @@
       const best = candidates.reduce((winner, next) => sum(next.rows) > sum(winner.rows) ? next : winner, candidates[0]);
       ({ summary, rows } = best);
       extraAbilities = best.abilities || [];
-      // 有效果來源的無甲 AC 時，最下面列出沒採用的算法（21.33）。
-      if (effectFormulas.length) {
+      // 有效果來源的無甲 AC（21.33），或兼職有兩種以上職業算法（C7）時，最下面列出沒採用的算法。
+      if (effectFormulas.length || severalClasses) {
         const unused = candidates.filter(item => item !== best).map(item => `${item.name}${sum(item.rows)}`);
         if (unused.length) notes = [`沒採用的算法：${unused.join("、")}。`];
       }
@@ -2408,26 +2437,25 @@
       value: baseSpeed
     }];
 
-    const monkBonusApplies = className === "monk"
-      && Number.isFinite(level)
-      && level >= 2
-      && !options.isWearingArmor
-      && !options.hasShield;
-    const barbarianBonusApplies = className === "barbarian"
-      && Number.isFinite(level)
-      && level >= 5
-      && !options.isWearingHeavyArmor;
-    const rangerBonusApplies = className === "ranger"
-      && Number.isFinite(level)
-      && level >= 6
-      && !options.isWearingHeavyArmor;
-
-    if (monkBonusApplies) {
-      const bonus = getClassProgressionValue("monk", "unarmoredMovement", level) || 0;
+    // 職業的速度加值：每個職業看自己的職業等級，條件成立的都加（兼職 C7，決定 A1；options.classEntries，沒給時照舊用 className／level）。
+    const classLevelOf = classId => {
+      if (Array.isArray(options.classEntries)) {
+        const entryLevel = Number.parseInt(options.classEntries.find(entry => entry?.classId === classId)?.level, 10);
+        return Number.isFinite(entryLevel) ? entryLevel : NaN;
+      }
+      return className === classId ? level : NaN;
+    };
+    const monkLevel = classLevelOf("monk");
+    const barbarianLevel = classLevelOf("barbarian");
+    const rangerLevel = classLevelOf("ranger");
+    if (monkLevel >= 2 && !options.isWearingArmor && !options.hasShield) {
+      const bonus = getClassProgressionValue("monk", "unarmoredMovement", monkLevel) || 0;
       if (bonus) rows.push({ label: getClassFeatureName("monk", "monk-unarmored-movement"), detail: "沒穿護甲、沒持盾", value: bonus });
-    } else if (barbarianBonusApplies) {
+    }
+    if (barbarianLevel >= 5 && !options.isWearingHeavyArmor) {
       rows.push({ label: getClassFeatureName("barbarian", "barbarian-fast-movement"), detail: "沒穿重甲", value: 10 });
-    } else if (rangerBonusApplies) {
+    }
+    if (rangerLevel >= 6 && !options.isWearingHeavyArmor) {
       rows.push({ label: getClassFeatureName("ranger", "ranger-roving"), detail: "沒穿重甲", value: 10 });
     }
     // 效果來源的速度加值（getActiveEffectBonusList("speedBonus")，含內容檔專長迅捷步法的 +10）：條件看護甲與盾牌。
