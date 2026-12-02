@@ -3534,13 +3534,27 @@ async function verifyClassViewRow(browser, url) {
     }), [true, "總等級已達 20 級，無法再加入兼職。"]);
     await closeFeatures();
 
-    // 數值頁職業卡片的收合（裝置偏好）：收合後「職業 ／ 等級」與一行文字（A7、B7、B8）。
-    const toggle = page.locator("#class-card-toggle");
+    // 數值頁最上面一框的收合（裝置偏好）：角色名稱到種族三列在同一個外框，箭頭在「陣營」那一行，一次收合三列；
+    // 收合後每列是標題與一行文字（A7、B7、B8；使用者 12-02 擴充成三列）。
+    const toggle = page.locator("#basic-overview-toggle");
     const summary = () => page.evaluate(() => document.getElementById("class-card-summary").hidden ? null : document.getElementById("class-card-summary-text").textContent);
+    const otherSummaries = () => page.evaluate(() => ["identity-summary", "origin-summary"].map(id => document.getElementById(id).hidden ? null : document.getElementById(`${id}-text`).textContent));
     assert.equal(await toggle.getAttribute("aria-expanded"), "true", "expanded by default");
+    assert.deepEqual(await page.evaluate(() => {
+      const toggle = document.getElementById("basic-overview-toggle").getBoundingClientRect();
+      const label = document.querySelector(".basic-pair-field--alignment .mini-stat-label").getBoundingClientRect();
+      const box = document.getElementById("basic-identity-box");
+      return [Math.abs(toggle.top - label.top) < 1 && Math.abs(toggle.height - label.height) < 1, toggle.left >= label.left,
+        ["basic-row--identity", "basic-row--class-level", "basic-row--origin"].every(name => box.querySelector(`:scope > .${name}`) !== null),
+        document.getElementById("class-feature-choice-reminder").closest("#basic-identity-box") === null];
+    }), [true, true, true, true], "one frame holds the three rows, the arrow sits on the alignment line and the reminders stay outside");
     await toggle.click();
-    assert.deepEqual([await toggle.getAttribute("aria-expanded"), await toggle.getAttribute("aria-label"), await summary(), await page.evaluate(() => dndStorage.getItem("dnd.classCardCollapsed.v1")),
-      await page.locator("#class").isVisible()], ["false", "展開職業區塊", "聖騎士17(奉獻)／法師3(塑能)", "true", false], "collapsed: one line with short subclass names");
+    assert.deepEqual([await toggle.getAttribute("aria-expanded"), await toggle.getAttribute("aria-label"), await summary(), await page.evaluate(() => dndStorage.getItem("dnd.basicOverviewCollapsed.v1")),
+      await page.locator("#class").isVisible(), await page.locator("#alignment").isVisible(), await page.locator("#race").isVisible()],
+    ["false", "展開角色基本資料", "聖騎士17(奉獻)／法師3(塑能)", "true", false, false, false], "collapsed: one line with short subclass names, the other rows fold too");
+    assert.deepEqual(await otherSummaries(), ["未命名／陣營待選", "背景待選／種族待選"], "unfilled name, alignment, background and race");
+    await page.evaluate(() => applyStateObject({ class: "paladin", level: "17", alignment: "LG", background: "soldier", race: "human", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } }));
+    assert.deepEqual(await otherSummaries(), ["未命名／守序善良", "士兵／人類"], "the folded rows follow the choices");
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3, options: { values: { "druid-land": "arid" }, lists: {} } }] } }));
     assert.equal(await summary(), "戰士5(勇士)／德魯伊3(大地)");
     assert.deepEqual(await page.evaluate(() => { const land = document.getElementById("multiclass-druid-land-0"); return [land.getClientRects().length > 0, land.disabled, land.value,
@@ -3555,12 +3569,16 @@ async function verifyClassViewRow(browser, url) {
     await page.reload();
     await page.waitForFunction(() => window.MulticlassUI);
     assert.equal(await summary(), "戰士／等級 5／勇士", "the collapsed state is remembered on the device");
-    await page.locator('#class-card-summary [data-class-card-tab="class"]').click();
+    await page.locator('#class-card-summary [data-overview-tab="class"]').click();
     assert.equal(await modal.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab"), "class", "the 等級 word opens the features tab");
     await closeFeatures();
-    await page.locator("#class-card-toggle").click();
-    assert.deepEqual([await summary(), await page.evaluate(() => dndStorage.getItem("dnd.classCardCollapsed.v1")), await page.locator("#class").isVisible()], [null, null, true]);
-    assert.deepEqual(await page.evaluate(() => Object.keys(collectStateObject()).filter(key => /multiclass-toggle|classic-theme-toggle|class-card/u.test(key))), [], "the new controls are not saved");
+    await page.locator('#origin-summary [data-overview-tab="race"]').click();
+    assert.equal(await modal.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab"), "race", "the 種族 word opens the race tab");
+    await closeFeatures();
+    await page.locator("#basic-overview-toggle").click();
+    assert.deepEqual([await summary(), await otherSummaries(), await page.evaluate(() => dndStorage.getItem("dnd.basicOverviewCollapsed.v1")), await page.locator("#class").isVisible()],
+      [null, [null, null], null, true]);
+    assert.deepEqual(await page.evaluate(() => Object.keys(collectStateObject()).filter(key => /multiclass-toggle|classic-theme-toggle|class-card|overview|summary/u.test(key))), [], "the new controls are not saved");
     assert.deepEqual(errors, [], "no page errors in the class view");
     console.log("Class view (C3): viewing does not change the class, choose/change through the class dialog, higher levels, the multiclass dialog, owned dots, total 20, collapsed class card.");
   } finally {
@@ -3628,10 +3646,12 @@ async function verifyCharacterFeatures(browser, url) {
     assert.equal(await warningToggle.isVisible(), true, "missing choices reveal the warning toggle");
     for (const width of [1280, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
+      // C3 收合擴充：「隱藏警告」在外框上方自己一列，出現時整個外框往下；外框裡的欄位位置與大小照舊（量相對於外框的位置）。
       const fieldRects = () => page.locator(".basic-row--origin .basic-pair-field").evaluateAll(fields =>
         fields.map(field => {
           const rect = field.getBoundingClientRect();
-          return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+          const box = document.getElementById("basic-identity-box").getBoundingClientRect();
+          return { x: rect.x - box.x, y: rect.y - box.y, width: rect.width, height: rect.height };
         }));
       await warningToggle.evaluate(el => { el.hidden = true; });
       const originalRects = await fieldRects();
@@ -3645,11 +3665,9 @@ async function verifyCharacterFeatures(browser, url) {
       assert.equal(await page.locator("#race-options-control").isVisible(), false, `a race without options leaves no empty divider at ${width}px`);
       assert.equal(await warningToggle.evaluate(el => {
         const toggle = el.getBoundingClientRect();
-        const label = el.previousElementSibling.getBoundingClientRect();
-        const field = el.parentElement.getBoundingClientRect();
-        return toggle.left >= label.right && Math.abs(toggle.right - field.right) < 1
-          && toggle.top >= label.top && toggle.bottom <= label.bottom + 1;
-      }), true, `toggle sits to the far right of the race label at ${width}px`);
+        const box = document.getElementById("basic-identity-box").getBoundingClientRect();
+        return Math.abs(toggle.right - box.right) < 1 && toggle.bottom <= box.top + 1;
+      }), true, `toggle sits above the identity frame, right-aligned, at ${width}px`);
       assert.equal(await reminders.isVisible(), true);
       const state = await page.evaluate(() => collectStateObject());
       await warningToggle.focus();
@@ -8112,7 +8130,7 @@ async function verifyFieldDetailsIntro(browser, url) {
     await page.locator("#legal-close-btn").click();
     const details = page.locator("#character-features-modal");
     const overlay = page.locator("#tour-overlay");
-    // 數值頁職業卡片收合後的「職業 ／ 等級」（data-class-card-tab，C3）平常收著，不算在這四個標題裡。
+    // 數值頁最上面一框收合後的「職業 ／ 等級」「背景 ／ 種族」（data-overview-tab，C3）平常收著，不算在這四個標題裡。
     const labels = page.locator("#tab-basic .mini-stat-label--features[data-character-features-tab]");
     const seen = () => page.evaluate(key => localStorage.getItem(key), KEY);
     const selectedTab = () => details.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab");

@@ -749,12 +749,16 @@
     return true;
   }
 
-  // ── 數值頁職業卡片的收合（C3：修改 1、3，定案 A7、A8、A11、B7～B9、B16～B18） ──
-  // 起始職業、等級右上角的小箭頭（和「等級 ›」同一行、同高）收合整張卡片：收合後只剩標題「職業 ／ 等級」（兩個詞照舊打開角色能力視窗）
-  // 與一行文字；子職附帶的選項下拉（大地結社地貌這類，.class-feature-option 而且不是子職本身）照樣顯示、可以選（C11）。
+  // ── 數值頁最上面一框的收合（C3：修改 1、3，定案 A7、A8、A11、B7～B9、B16～B18；使用者 12-02 擴充成三列） ──
+  // 角色名稱／陣營、職業／等級（含兼職）、背景／種族三列在同一個外框（#basic-identity-box），右上角的小箭頭（和「陣營」同一行、同高）
+  // 一次收合三列：每列只剩標題與一行文字（「職業 ／ 等級」「背景 ／ 種族」的詞照舊打開角色能力視窗；「角色名稱 ／ 陣營」本來就不能點）；
+  // 子職附帶的選項下拉（大地結社地貌這類，.class-feature-option 而且不是子職本身）照樣顯示、可以選（C11）。
   // 收合狀態是裝置偏好（本機 UI 偏好，不進存檔、不分享；清除紀錄會清掉），預設展開；分享頁可以收合但不寫進看的人的本機。
-  const COLLAPSE_KEY = "dnd.classCardCollapsed.v1";
-  let collapsed = false;
+  const COLLAPSE_KEY = "dnd.basicOverviewCollapsed.v1";
+  // collapsedPreference：玩家選的收合狀態（記在裝置）；新手導覽（數值頁）進行中先展開（tourExpanded），
+  // 導覽要指著職業、背景、種族的下拉；導覽時的展開不寫進裝置（onboarding-tour.js 的 start／stop）。
+  let collapsedPreference = false;
+  let tourExpanded = false;
 
   function readCollapsed() {
     if (inShareMode()) return false;
@@ -810,28 +814,61 @@
     ];
   }
 
-  function renderSummary() {
-    const card = document.querySelector(".basic-pair-card--class-level");
-    const summary = byId("class-card-summary");
-    const text = byId("class-card-summary-text");
-    const toggle = byId("class-card-toggle");
-    if (!card || !summary || !text || !toggle) return;
-    card.toggleAttribute("data-class-collapsed", collapsed);
-    summary.hidden = !collapsed;
-    toggle.setAttribute("aria-expanded", String(!collapsed));
-    toggle.setAttribute("aria-label", collapsed ? "展開職業區塊" : "收合職業區塊");
-    if (!collapsed) return;
-    // 每一段（含後面的「／」）不拆開，太長時在「／」後面換行。
-    const segments = getSummarySegments();
-    text.replaceChildren(...segments.map((segment, index) => Object.assign(document.createElement("span"), {
-      className: "class-card-summary__segment",
+  // 選單目前選的文字（待選時空字串）。
+  const selectedText = id => {
+    const select = byId(id);
+    return select?.value ? (select.selectedOptions[0]?.text || "").trim() : "";
+  };
+
+  /** 角色名稱／陣營的一行：「艾莉絲／守序善良」；沒填時「未命名」「陣營待選」。 */
+  function getIdentitySegments() {
+    const display = byId("character-name-display");
+    const name = display && !display.classList.contains("is-placeholder") ? (display.title || display.textContent || "").trim() : "";
+    return [name || "未命名", selectedText("alignment") || "陣營待選"];
+  }
+
+  /** 背景／種族的一行：「耕者(擴充)／半身人」（照選單的文字）；沒選時「背景待選」「種族待選」。 */
+  function getOriginSegments() {
+    return [selectedText("background") || "背景待選", selectedText("race") || "種族待選"];
+  }
+
+  // 每一段（含後面的「／」）不拆開，太長時在「／」後面換行。
+  function fillSummary(element, segments) {
+    if (!element) return;
+    element.replaceChildren(...segments.map((segment, index) => Object.assign(document.createElement("span"), {
+      className: "basic-summary__segment",
       textContent: index < segments.length - 1 ? `${segment}／` : segment
     })));
   }
 
+  function isCollapsedShown() {
+    return collapsedPreference && !tourExpanded;
+  }
+
+  function setTourExpanded(value) {
+    tourExpanded = Boolean(value);
+    renderSummary();
+  }
+
+  function renderSummary() {
+    const box = byId("basic-identity-box");
+    const toggle = byId("basic-overview-toggle");
+    if (!box || !toggle) return;
+    const collapsed = isCollapsedShown();
+    box.toggleAttribute("data-collapsed", collapsed);
+    ["identity-summary", "class-card-summary", "origin-summary"].forEach(id => { const summary = byId(id); if (summary) summary.hidden = !collapsed; });
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    toggle.setAttribute("aria-label", collapsed ? "展開角色基本資料" : "收合角色基本資料");
+    if (!collapsed) return;
+    fillSummary(byId("identity-summary-text"), getIdentitySegments());
+    fillSummary(byId("class-card-summary-text"), getSummarySegments());
+    fillSummary(byId("origin-summary-text"), getOriginSegments());
+  }
+
   function toggleCollapsed() {
-    collapsed = !collapsed;
-    writeCollapsed(collapsed);
+    collapsedPreference = !isCollapsedShown();
+    tourExpanded = false;
+    writeCollapsed(collapsedPreference);
     renderSummary();
   }
 
@@ -870,15 +907,20 @@
   function init() {
     byId("multiclass-add-btn")?.addEventListener("click", addEntry);
     byId("multiclass-toggle")?.addEventListener("change", event => { void handleMenuSwitch(event); });
-    collapsed = readCollapsed();
-    byId("class-card-toggle")?.addEventListener("click", toggleCollapsed);
-    // 收合後的「職業」「等級」：同展開時的「職業 ›」「等級 ›」（另用 data-class-card-tab，免得和那兩個標題重複）。
-    document.querySelectorAll("#class-card-summary [data-class-card-tab]").forEach(button => button.addEventListener("click", () => {
+    collapsedPreference = readCollapsed();
+    byId("basic-overview-toggle")?.addEventListener("click", toggleCollapsed);
+    // 收合後的「職業」「等級」「背景」「種族」：同展開時的「職業 ›」等標題（另用 data-overview-tab，免得和那幾個標題重複）。
+    document.querySelectorAll("#basic-identity-box [data-overview-tab]").forEach(button => button.addEventListener("click", () => {
       globalScope.markFieldDetailsIntroSeen?.();
-      globalScope.openCharacterFeatures?.(button.dataset.classCardTab, button);
+      globalScope.openCharacterFeatures?.(button.dataset.overviewTab, button);
     }));
-    // 收合後的文字跟著起始職業、等級、子職變（在 index.html 的處理之後，子職列是否出現已經算好）。
-    ["class", "level", "subclass"].forEach(id => byId(id)?.addEventListener("change", renderSummary));
+    // 收合後的文字跟著職業、等級、子職、陣營、背景、種族變（在 index.html 的處理之後，子職列是否出現已經算好）；
+    // 角色名稱沒有 change 事件，看名字框的文字（tabletop-mode.js 的 renderSheetCharacterName）。
+    ["class", "level", "subclass", "alignment", "background", "race"].forEach(id => byId(id)?.addEventListener("change", renderSummary));
+    const nameDisplay = byId("character-name-display");
+    if (nameDisplay && typeof MutationObserver === "function") {
+      new MutationObserver(() => { if (isCollapsedShown()) renderSummary(); }).observe(nameDisplay, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class", "title"] });
+    }
     // 起始職業、等級、子職改變後重算停用選項與標籤（在 index.html 的處理之後）；不合法的值退回上一個合法的值。
     ["class", "level"].forEach(id => byId(id)?.addEventListener("change", handleStartingChange));
     byId("subclass")?.addEventListener("change", () => { if (isEnabled()) render(); });
@@ -988,7 +1030,7 @@
     });
   }
 
-  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
+  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, setTourExpanded, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
