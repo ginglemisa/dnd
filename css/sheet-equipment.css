@@ -4395,6 +4395,21 @@ button.inventory-arrange-done {
   overflow-wrap: anywhere;
 }
 
+.magic-shop__label {
+  min-width: 0;
+}
+
+.magic-shop__name {
+  display: block;
+}
+
+.magic-shop__name-en {
+  display: block;
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
 .magic-shop__meta {
   display: inline-flex;
   flex: 0 0 auto;

@@ -2396,6 +2396,11 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   visibility: hidden;
 }
 
+/* 暖紙暗色：色帶是亮的，字改深色。 */
+html[data-ui-theme="warm"][data-theme="dark"] .class-ritual-ribbon__text {
+  fill: #2a1f14;
+}
+
 /* 德魯伊：環繞（中央大字、外圈一句繞著轉）。 */
 .class-ritual-orbit__ring,
 .class-ritual-orbit__center {

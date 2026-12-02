@@ -2982,17 +2982,17 @@ async function validateInventoryStacks(page) {
     return result;
   }, [blank]);
   assert.deepEqual(magicEquip, {
-    both: [["長劍", "長劍"], ["長劍+2", "長劍+2"]],
+    both: [["長劍", "長劍"], ["長劍+2 Weapon, +1, +2, or +3", "長劍+2"]],
     plainSlot: [["plain", "mainHand"]],
     plainReload: ["長劍", [["plain", "mainHand"]], { uid: "plain", quantity: 1, itemId: "長劍" }],
     magicSlot: [["plus", "mainHand"]],
     saved: ["長劍+2", ["itemId", "magic", "quantity", "uid"]],
     magicReload: ["長劍+2", [["plus", "mainHand"]], 2],
     rebuilt: "長劍+2",
-    onlyMagic: [["長劍+2", "長劍+2"]],
+    onlyMagic: [["長劍+2 Weapon, +1, +2, or +3", "長劍+2"]],
     ensureAddsPlain: [[true, "", ""], [false, "equipped", "mainHand"]],
     ensureSkipsMagic: [1, [["plus", "mainHand"]], "長劍+2"],
-    ensureAddsMagic: [[["長劍", { id: "weapon-plus", bonus: 2 }, "equipped", "mainHand"]], "長劍+2", [["長劍+2", "長劍+2"]]],
+    ensureAddsMagic: [[["長劍", { id: "weapon-plus", bonus: 2 }, "equipped", "mainHand"]], "長劍+2", [["長劍+2 Weapon, +1, +2, or +3", "長劍+2"]]],
     lookup: {
       resolved: { name: "長劍+2", id: "weapon-plus", selection: { bonus: 2, base: "長劍" }, base: "長劍" },
       fixed: "長劍",
@@ -3003,10 +3003,10 @@ async function validateInventoryStacks(page) {
       shield: [true, false]
     },
     offWhenMainMagic: [["短劍", "短劍"]],
-    offWhenMainPlain: [["短劍+1", "短劍+1"]],
+    offWhenMainPlain: [["短劍+1 Weapon, +1, +2, or +3", "短劍+1"]],
     split: [[[1, ""], [1, "mainHand"]], "短劍+1"],
     bothHands: ["mainHand", "offHand"],
-    shieldOptions: [["盾牌", "盾牌"], ["盾牌+1", "盾牌+1"]],
+    shieldOptions: [["盾牌", "盾牌"], ["盾牌+1 Shield, +1, +2, or +3", "盾牌+1"]],
     offShield: [["ms", "offHand"]],
     checkboxPlain: [["ps", "shield"]],
     checkboxMagic: [["ms", "shield"]],

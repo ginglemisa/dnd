@@ -131,11 +131,11 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261202-table-fit">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-overview-collapse">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-table-fit">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261203-name-en">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6-tabs">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261202-character-table">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261203-bard-ribbon">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261202-hud-fix">
@@ -179,7 +179,7 @@
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
   <script src="multiclass-ui.js?v=20261202-character-table" defer></script>
-  <script src="class-ritual.js?v=20261202-animated-text" defer></script>
+  <script src="class-ritual.js?v=20261203-bard-ribbon" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261202-no-draft" defer></script>
@@ -3947,7 +3947,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
 <script src="inventory.js?v=20261201-library-copy" defer></script>
 <script src="inventory-ui.js?v=20261201-multiclass-library-copy" defer></script>
-<script src="magic-item-shop.js?v=20261130-user-items" defer></script>
+<script src="magic-item-shop.js?v=20261203-name-en" defer></script>
 <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
 
 <script>
@@ -4792,6 +4792,15 @@ function formatEquipmentName(name) {
   return catalog.resolveEquipmentName(name) ? shown : `${shown}（找不到）`;
 }
 
+// 裝備下拉裡內建魔法物品的英文名稱（自訂物品沒有），接在選項文字後面。
+function getMagicEquipmentEnglishSuffix(name) {
+  const catalog = window.MagicItemCatalog;
+  if (!name || catalog?.isUserItemName?.(name)) return "";
+  const magic = catalog?.resolveEquipmentName?.(name);
+  const nameEn = magic ? catalog.get(magic.id)?.nameEn : "";
+  return nameEn ? ` ${nameEn}` : "";
+}
+
 function getHeldMagicItem(name) {
   const magic = name ? window.MagicItemCatalog?.resolveEquipmentName(name) : null;
   return magic && !magic.base ? magic : null;
@@ -5005,7 +5014,7 @@ function populateSelectWithSections(selectEl, sections, { slot = "", keepValue =
     section.items.forEach(item => {
       const option = document.createElement("option");
       option.value = item.名稱;
-      option.textContent = item.選項文字 || item.名稱;
+      option.textContent = (item.選項文字 || item.名稱) + getMagicEquipmentEnglishSuffix(item.名稱);
       selectEl.appendChild(option);
     });
     if (showEmptyHint && index === shownSections.length - 1) appendEmptyHint();

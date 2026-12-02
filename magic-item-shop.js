@@ -101,7 +101,10 @@
     trigger.setAttribute("aria-haspopup", "dialog");
     const meta = el("span", "magic-shop__meta", getRarityText(item));
     if (item.attunement) meta.appendChild(el("span", "magic-shop__attunement", "需同調"));
-    trigger.append(el("span", "magic-shop__name", item.name), meta);
+    const label = el("span", "magic-shop__label");
+    label.appendChild(el("span", "magic-shop__name", item.name));
+    if (item.nameEn) label.appendChild(el("span", "magic-shop__name-en", item.nameEn));
+    trigger.append(label, meta);
     trigger.addEventListener("click", () => openGrantDialog(item, trigger));
     row.appendChild(trigger);
     return row;
