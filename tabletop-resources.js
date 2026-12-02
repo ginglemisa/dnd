@@ -522,36 +522,96 @@
     const content = createElement("div", "tabletop-rest-dialog");
     const status = createElement("dl", "tabletop-rest-hit-dice-status");
     status.setAttribute("role", "status");
+    // 兩個以上職業（C4）：選這次要擲哪一種（預設剩餘中骰子最大的，用完就換到下一個還有的，B7）。
+    const initial = globalScope.TabletopMode.getHitDiceContext();
+    let picker = null;
+    let selected = "";
+    const radios = [];
+    if (initial.multiple) {
+      picker = createElement("div", "tabletop-rest-hit-dice-picker");
+      const headingId = `tabletop-rest-hit-dice-heading-${Date.now()}`;
+      const heading = createElement("p", "tabletop-rest-hit-dice-picker__heading", "這次要擲哪一種生命骰？");
+      heading.id = headingId;
+      const group = createElement("div", "tabletop-rest-hit-dice-picker__options");
+      group.setAttribute("role", "radiogroup");
+      group.setAttribute("aria-labelledby", headingId);
+      initial.entries.forEach(entry => {
+        const label = createElement("label", "tabletop-rest-hit-dice-picker__option");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = headingId;
+        input.value = entry.classId;
+        input.dataset.stateTransient = "true";
+        input.addEventListener("change", () => { if (input.checked) selected = entry.classId; });
+        const text = createElement("span");
+        label.append(input, text);
+        group.appendChild(label);
+        radios.push({ input, text });
+      });
+      picker.append(heading, group, createElement("p", "tabletop-rest-hit-dice-picker__note",
+        "「用盡生命骰」會從大的骰子開始擲，直到 HP 全滿或生命骰全部用完，不管上面選了哪一種。"));
+    }
     const results = createElement("div", "tabletop-rest-dialog");
     results.id = "tabletop-rest-hit-dice-result";
     results.setAttribute("aria-live", "polite");
     results.hidden = true;
-    content.append(status, results);
+    content.append(status);
+    if (picker) content.appendChild(picker);
+    content.appendChild(results);
     const records = [];
     let spent = 0;
+    const spentByClass = new Map();
+    const describeRemaining = dice => {
+      if (!dice.multiple) return `${dice.remaining} 顆（D${dice.die}）`;
+      const bySize = new Map();
+      [...dice.entries].sort((a, b) => b.die - a.die).forEach(entry => bySize.set(entry.die, (bySize.get(entry.die) || 0) + entry.remaining));
+      return `${dice.remaining} 顆（${[...bySize].map(([die, count]) => `D${die} ${count} 顆`).join("、")}）`;
+    };
     const update = () => {
       const dice = globalScope.TabletopMode.getHitDiceContext();
       status.replaceChildren();
-      for (const [label, value] of [["最大 HP", dice.maximumHp], ["目前 HP", dice.hp ?? "未設定"], ["剩餘生命骰", `${dice.remaining} 顆（D${dice.die}）`]]) {
+      for (const [label, value] of [["最大 HP", dice.maximumHp], ["目前 HP", dice.hp ?? "未設定"], ["剩餘生命骰", describeRemaining(dice)]]) {
         const item = createElement("div");
         item.append(createElement("dt", "", label), createElement("dd", "", String(value)));
         status.appendChild(item);
       }
-      const disabled = dice.hp === null || !(dice.maximumHp > 0) || !dice.die || dice.remaining < 1 || dice.hp >= dice.maximumHp;
+      if (picker) {
+        const available = entry => Boolean(entry) && entry.remaining > 0;
+        if (!available(dice.entries.find(entry => entry.classId === selected))) {
+          selected = [...dice.entries].sort((a, b) => b.die - a.die).find(available)?.classId || "";
+        }
+        radios.forEach(({ input, text }) => {
+          const entry = dice.entries.find(item => item.classId === input.value);
+          input.disabled = !available(entry);
+          input.checked = input.value === selected;
+          text.textContent = available(entry)
+            ? `${entry.name} D${entry.die}・剩 ${entry.remaining}／${entry.level}`
+            : `${entry?.name || ""} D${entry?.die || ""}・已用盡`;
+        });
+      }
+      const disabled = dice.hp === null || !(dice.maximumHp > 0) || !dice.entries.length || dice.remaining < 1 || dice.hp >= dice.maximumHp;
       actions[0].disabled = actions[1].disabled = disabled;
       results.hidden = records.length === 0;
       results.replaceChildren(...records.map(record => createElement("p", "", record)));
-      if (records.length) results.appendChild(createElement("p", "", `已消耗 ${spent} 顆生命骰，剩餘 ${dice.remaining} 顆。`));
+      if (records.length) {
+        const detail = dice.multiple && spentByClass.size
+          ? `（${dice.entries.filter(entry => spentByClass.has(entry.classId)).map(entry => `${entry.name} ${spentByClass.get(entry.classId)} 顆`).join("、")}）`
+          : "";
+        results.appendChild(createElement("p", "", `已消耗 ${spent} 顆生命骰${detail}，剩餘 ${dice.remaining} 顆。`));
+      }
       return disabled;
     };
     const roll = useAll => {
       const dice = globalScope.TabletopMode.getHitDiceContext();
-      const result = globalScope.TabletopMode.spendHitDice({ count: useAll ? dice.remaining : 1, forceRoll: true, preserveConditions: true });
+      const result = globalScope.TabletopMode.spendHitDice({
+        count: useAll ? dice.remaining : 1, classId: useAll || !dice.multiple ? "" : selected, forceRoll: true, preserveConditions: true
+      });
       if (!result.ok) {
         globalScope.AppDialog.notify(result.reason, { tone: "warning" });
       } else {
         records.push(...result.records);
         spent += result.spent;
+        (result.spentByClass || []).forEach(item => spentByClass.set(item.classId, (spentByClass.get(item.classId) || 0) + item.count));
       }
       const disabled = update();
       globalScope.requestAnimationFrame(() => {
@@ -575,28 +635,26 @@
     });
   }
 
-  function createHitDiceRow() {
-    const canonical = document.getElementById("lifedicen");
-    // 兼職預備（A3）：生命骰的種類看起始職業、數量看總等級（等級未填時 0）；兼職依職業分開在 C4。
-    const startingClass = globalScope.getCharacterStartingClassEntry?.() || null;
-    const level = globalScope.getCharacterTotalLevel?.(null, { blank: 0 }) || 0;
-    if (!(canonical instanceof HTMLSelectElement) || !startingClass || level < 1) return null;
-    const availableValues = Array.from(canonical.options)
-      .filter(option => !option.disabled)
-      .map(option => Number.parseInt(option.value, 10))
-      .filter(Number.isFinite);
-    const maximum = availableValues.length ? Math.max(...availableValues) : level;
-    const current = Number.parseInt(canonical.value || "0", 10) || 0;
-    const hitDieSize = Number(globalScope.getHitDiceValues?.(startingClass.classId)?.Y) || 0;
-    if (!hitDieSize) return null;
-    const { row, controls } = createResourceRow("", "短休時可消耗生命骰恢復 HP，長休後數量回滿。") ;
+  // 跑團資源頁的生命骰列（C4）：每個職業一列（沒開兼職或只有一個職業時一列，和以前一樣）。
+  function createHitDiceRows() {
+    const context = globalScope.TabletopMode.getHitDiceContext();
+    return context.entries.map((entry, index) => createHitDiceRow(entry, context.multiple, index === 0));
+  }
+
+  function createHitDiceRow(entry, multiple, first) {
+    const current = entry.remaining;
+    const maximum = entry.level;
+    const hitDieSize = entry.die;
+    const { row, controls } = createResourceRow("", first ? "短休時可消耗生命骰恢復 HP，長休後數量回滿。" : "");
     row.classList.add("tabletop-resource-row--counter");
-    row.dataset.resourceKey = "hit-dice";
+    row.dataset.resourceKey = multiple ? `hit-dice-${entry.classId}` : "hit-dice";
+    // 兩個以上職業時每一列寫是哪個職業的（只有一個職業時文字和以前一樣）。
+    const owner = multiple ? entry.name : "";
     const heading = row.querySelector(".tabletop-resource-row__copy h4");
     const rollHitDie = createElement("button", "tabletop-inline-roll");
     rollHitDie.type = "button";
     rollHitDie.disabled = !globalScope.DiceRoller?.isEnabled?.();
-    rollHitDie.setAttribute("aria-label", `擲生命骰 D${hitDieSize}`);
+    rollHitDie.setAttribute("aria-label", owner ? `擲${owner}的生命骰 D${hitDieSize}` : `擲生命骰 D${hitDieSize}`);
     const hitDieSizeLabel = createElement("span", "hit-die-size", `D${hitDieSize}`);
     hitDieSizeLabel.setAttribute("aria-hidden", "true");
     rollHitDie.append(hitDieSizeLabel);
@@ -606,9 +664,9 @@
         globalScope.AppDialog.notify("HP已滿，不擲骰不扣生命骰資源。", { tone: "info" });
         return;
       }
-      const result = globalScope.TabletopMode.spendHitDice({ count: 1 });
+      const result = globalScope.TabletopMode.spendHitDice({ count: 1, classId: entry.classId });
       globalScope.AppDialog.notify(
-        result.ok ? `${result.records.join("\n")}；已消耗 1 顆生命骰。` : result.reason,
+        result.ok ? `${result.records.join("\n")}；已消耗 1 顆${owner ? `${owner}的生命骰（D${hitDieSize}）` : "生命骰"}。` : result.reason,
         { tone: result.ok ? "success" : "warning" }
       );
     });
@@ -619,10 +677,10 @@
     );
     heal.type = "button";
     heal.disabled = !globalScope.DiceRoller?.isEnabled?.();
-    heal.setAttribute("aria-label", "消耗生命骰恢復生命值");
+    heal.setAttribute("aria-label", owner ? `消耗${owner}的生命骰恢復生命值` : "消耗生命骰恢復生命值");
     heal.setAttribute("aria-haspopup", "dialog");
     heading?.replaceChildren(
-      createElement("span", "", "生命骰"),
+      createElement("span", "", owner ? `生命骰（${owner}）` : "生命骰"),
       document.createTextNode(" "),
       rollHitDie,
       document.createTextNode(" "),
@@ -634,24 +692,21 @@
     const decrease = createElement("button", "tabletop-number-stepper__adjust", "−");
     decrease.type = "button";
     decrease.disabled = current <= 0;
-    decrease.setAttribute("aria-label", "生命骰減少 1");
+    decrease.setAttribute("aria-label", owner ? `${owner}的生命骰減少 1` : "生命骰減少 1");
     const output = createElement(
       "output",
       "tabletop-number-stepper__value",
       formatResourceAmount(current, maximum)
     );
-    output.setAttribute("aria-label", `生命骰 ${current}/${maximum}`);
+    output.setAttribute("aria-label", owner ? `${owner}的生命骰剩 ${current} 顆，共 ${maximum} 顆` : `生命骰 ${current}/${maximum}`);
     const increase = createElement("button", "tabletop-number-stepper__adjust", "+");
     increase.type = "button";
     increase.disabled = current >= maximum;
-    increase.setAttribute("aria-label", "生命骰增加 1");
+    increase.setAttribute("aria-label", owner ? `${owner}的生命骰增加 1` : "生命骰增加 1");
 
     const setValue = value => {
-      const next = Math.min(maximum, Math.max(0, value));
-      const option = Array.from(canonical.options).find(candidate => Number(candidate.value) === next && !candidate.disabled);
-      if (!option) return;
-      canonical.value = option.value;
-      dispatchCanonicalUpdate(canonical);
+      const control = globalScope.setCharacterHitDiceRemaining?.(entry.classId, Math.min(maximum, Math.max(0, value)));
+      if (control) dispatchCanonicalUpdate(control);
     };
     heal.addEventListener("click", async () => {
       const hpInput = document.getElementById("hp");
@@ -668,12 +723,14 @@
         return;
       }
       if (current < 1) {
-        globalScope.AppDialog?.notify?.("生命骰已用盡。", { tone: "warning" });
+        globalScope.AppDialog?.notify?.(owner ? `${owner}的生命骰已用盡。` : "生命骰已用盡。", { tone: "warning" });
         return;
       }
       const confirmed = await globalScope.AppDialog?.requestDecision?.({
-        title: "使用生命骰恢復",
-        message: "是否消耗所有生命骰直至 HP 全滿？",
+        title: owner ? `用${owner}的生命骰恢復 HP？` : "使用生命骰恢復",
+        message: owner
+          ? `會一顆一顆擲${owner}的生命骰（D${hitDieSize}），直到 HP 全滿，或${owner}的生命骰用完。`
+          : "是否消耗所有生命骰直至 HP 全滿？",
         cancelLabel: "取消",
         confirmLabel: "開始恢復",
         initialFocus: "primary",
@@ -682,16 +739,17 @@
       });
       if (!confirmed) return;
 
-      const result = globalScope.TabletopMode.spendHitDice({ count: current });
+      const result = globalScope.TabletopMode.spendHitDice({ count: current, classId: entry.classId });
       if (!result.ok) {
         globalScope.AppDialog?.notify?.(result.reason, { tone: "warning" });
         return;
       }
-      const content = createElement("p", "", [
-        ...result.records,
-        "",
-        result.hp >= maximumHp ? "生命值已完全恢復！" : "生命骰用盡，祝好運！"
-      ].join("\n"));
+      let ending = "生命骰用盡，祝好運！";
+      if (result.hp >= maximumHp) ending = "生命值已完全恢復！";
+      else if (owner && result.remaining > 0) {
+        ending = `${owner}的生命骰用完了，HP 還沒全滿。其他職業還有 ${result.remaining} 顆生命骰，可以按那一列的 💗 繼續恢復。`;
+      }
+      const content = createElement("p", "", [...result.records, "", ending].join("\n"));
       await globalScope.AppDialog?.showContent?.({
         title: "生命骰恢復結果",
         content,
@@ -797,9 +855,9 @@
     const focusedRest = document.activeElement?.dataset?.rest;
     const rows = [];
     const inspiration = createHeroicInspirationRow();
-    const hitDice = createHitDiceRow();
+    const hitDice = createHitDiceRows();
     if (inspiration) rows.push(inspiration);
-    if (hitDice) rows.push(hitDice);
+    if (hitDice.length) rows.push(...hitDice);
     else {
       const note = createElement("div", "tabletop-inline-empty", "請先選擇職業與等級，之後即可追蹤生命骰。");
       rows.push(note);

@@ -163,6 +163,38 @@
   min-height: 3rem;
 }
 
+/* 開了兼職時的生命骰按鈕（C4，決定 13）：外框、高度、字重同原本的下拉，沒有下拉箭頭；按了開生命骰視窗。 */
+#tab-basic .mini-stat-card .hit-dice-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--fs-base);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: none;
+  translate: none;
+  cursor: pointer;
+}
+
+#tab-basic .mini-stat-card .hit-dice-button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html #tab-basic .mini-stat-card .hit-dice-button:not(:disabled):hover {
+    border-color: var(--accent);
+  }
+}
+
 /* 子職與大地結社地貌排在同一列（太窄時換行）；兩個都隱藏時整列連同分隔線一起隱藏。 */
 .basic-pair-card--class-level .class-feature-options {
   grid-column: 1 / -1;
