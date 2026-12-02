@@ -1953,6 +1953,8 @@ function getClassStaticControlIds(classId) {
 // 記憶裡的這個 ID 是不是這個職業「特性」頁（或它的附錄）的控制項（起始職業的記憶還有工具、語言這些數值頁的欄位，兼職不收）。
 function isMulticlassOptionKey(classId, id) {
   if (id === "druid-land") return classId === "druid";
+  // 兼職工具列的選擇（C5，index.html 的 syncMulticlassToolRows）：和其他職業選項一樣記在這台裝置、加回時還原。
+  if (/^multiclass-tool-[1-9]$/u.test(id)) return true;
   if (getClassStaticControlIds(classId).has(id)) return true;
   // 屬性值提升的專長格（feat-choice-<職業>-level-N）是頂層欄位（C5），不進 options。
   if (id.startsWith(`feat-choice-fighting-style-${classId}`)) return true;
@@ -3633,7 +3635,8 @@ function getClassOptionFeatureControls() {
 }
 
 function getClassOptionToolSelects() {
-  return getToolProficiencyRows().filter(row => isDerivedToolProficiencyRow(row) && !row.dataset.fixedClassTool)
+  // 只有起始職業的職業列（兼職的工具列存在 __multiclass 的 options，C5）。
+  return getToolProficiencyRows().filter(row => row.dataset.toolSource === "class" && !row.dataset.fixedClassTool)
     .map(row => row.querySelector("select")).filter(select => select?.id);
 }
 
@@ -4106,12 +4109,13 @@ function migrateLegacyClassOptionResidue() {
 function getClassFeatureChoiceIssues() {
   const issues = [];
   const manualSpells = window.SpellManagement?.isManual() === true;
-  // 起始職業（等級未填時職業選項不提醒）；兼職時每個職業各自檢查（C3-a），角色有兩個以上職業時沒寫職業名的提醒前面加「職業名：」。
+  // 起始職業（等級未填時職業選項不提醒）；兼職時每個職業各自檢查（C3-a），角色有兩個以上職業時沒寫職業名的提醒前面加職業名
+  // （直接接項目，照現有的「盜賊專精尚未選完」「術士超魔法尚未選完」；C7 統一：原本是「職業名：」）。
   const reminderEntry = window.isCharacterLevelSet?.() ? window.getCharacterStartingClassEntry?.() || null : null;
   const selectedClass = reminderEntry?.classId || "";
   const selectedLevel = reminderEntry ? reminderEntry.level : NaN;
   const classEntries = reminderEntry ? window.getCharacterClassEntries?.() || [reminderEntry] : [];
-  const classPrefix = classId => classEntries.length >= 2 ? `${window.getClassRules?.(classId)?.name || ""}：` : "";
+  const classPrefix = classId => classEntries.length >= 2 ? window.getClassRules?.(classId)?.name || "" : "";
   const pushGeneral = issue => issues.push({ reminderType: "general", ...issue });
   const incompleteMagicRow = Array.from(document.querySelectorAll("#feats-area > .form-row"))
     .find(row => getFeatSelectFromRow(row)?.value === MAGIC_INITIATE_FEAT_NAME

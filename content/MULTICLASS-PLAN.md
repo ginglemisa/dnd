@@ -47,7 +47,8 @@
 | 33 | 兼職 C3：換職業與職業視窗的新設計 | 使用者 12-02 改了設計並看過 mockup 後全部定案（文案與定案清單在設計工程師的 `.mockup/multiclass-c3-design/`，不進 repo）：數值頁的下拉一律不跳視窗；角色能力視窗「職業」「特性」標題下一行，左邊子職（只有角色擁有、這台裝置有自創子職的職業才是下拉，寬度照名稱；未到子職等級不顯示），右邊依情況是「選擇職業：〇〇」「更換職業：〇〇」（選職業動畫，視窗標題「選擇職業」，更換時說明句「職業將由〇〇切換為〇〇，可於「特性」頁籤查看及選擇職業能力。原有職業選項將保留，切回時自動還原。」）、「兼職：〇〇」（兼職視窗：核心創角資訊與 1 級特性表，按「加入〇〇」才加入 1 級，沒有動畫；總等級 20 時停用並寫原因）或「查看高等級特性」（只在「特性」頁）；打開視窗時看起始職業或數值頁那一組兼職的職業；角色擁有的職業圖示右下角一個小點；換看的職業時回網站版。數值頁職業卡片右上角小箭頭收合（裝置偏好、預設展開），收合後「職業 ／ 等級」與一行「戰士／等級 5／勇士」或「戰士5(勇士)／法師3(塑能)／盜賊1」（子職簡稱用子職 YAML 的 `shortName`），子職附帶的選項（地貌）照樣可以選。漢堡選單的主題改成開關「切換主題」（開＝經典）並跳提示 | 使用者 2026-12-02 |
 | 34 | 兼職 C3-a：兼職職業的職業選項 | A 組全部照建議（主管代答，使用者之後看）：「特性」頁籤加職業頁籤列，點了換的是同一個「正在看的職業」；縮寫整列同一段、每格「德魯伊 5」；兩個以上職業時提醒加「職業名：」、「前往」先換職業；兼職選了職業、換職業、升級、加入後也跳「補齊職業選項」，只列那個職業；換掉或移除兼職時職業選項記在這台裝置、再加入時還原（「移除」確認照 UI 審查改成三句）。B、C 組照建議：外觀同等級列、看角色沒有的職業時沒有一格選中、換頁籤回頂端、標題「補齊戰士的職業選項」（兩個以上職業時起始職業也寫）、兼職德魯伊的地貌也提醒（「德魯伊：」）；程式面同時畫常駐容器、原 ID＋transient、`options` 只存勾著的與有值的、分享照等級篩、附錄擁有者是兼職時同樣存進 `options`。文案與定案清單在工程師的 `.mockup/multiclass-c3a/`（不進 repo） | 主管 2026-12-02 |
 | 36 | 兼職：生命骰（C4） | 長休所有職業全部回滿（同單職業；交辦單的「一半」是誤寫）；骰子種類用文字標籤「D10」、不用圖片（決定 14）；短休「用盡生命骰」從大的骰子開始；跑團每列的 💗 只用那一列的骰子；開了兼職時 `#lifedicen` 是剩餘合計的鏡像，開關兼職時和 `__hitDiceUsed` 互轉；B 組照建議（升級時用量不變、資源格只顯示、待選與找不到的職業不畫卡片）。畫面文字照 UI 顧問的審查（W1～W4、S1～S8）。見 BEHAVIOR.md「兼職的生命骰」 | 使用者／主管 2026-12-02 |
-| 38 | 兼職：跑團資源、AC、額外攻擊、PDF（C7） | A 組全部照建議（主管 12-02）：不同職業的速度加值條件成立的都加（規則資料只寫 AC、額外攻擊不疊加）；AC 的職業算法要讀的屬性取聯集，任一空白就留空；額外攻擊只留次數最多的按鈕，只限契約武器的饑渴／饕餮魔刃次數比較多時另外留（次數寫進內容檔 `extraAttack`）；PDF 生命骰第三方範本「12／8」、官方「5d12+5d8」；跑團資源區兩個以上職業有資源時加職業小標。B、C 組照建議：同名資源標籤加「（職業名）」、各算各的次數；野蠻人體質負的照舊用無甲防禦；PDF 特性欄段首「【野蠻人 5 級】」；PDF 的熟練（C5）、法術位（C6）由匯出流程帶頁面算好的值。畫面文字照 UI 顧問的審查（S1～S3）。實作時另定：分組時專長、選項庫的資源排在各職業段之前。見 BEHAVIOR.md「兼職：跑團資源、AC、額外攻擊、PDF」 |
+| 37 | 兼職：熟練、專長格、HP（C5） | 兩個職業都有戰鬥風格時各給一格（照 multiclass.yaml，專案資料沒有「同名能力不疊加」；不可重複的專長照舊不能選兩次）；兼職職業的屬性值提升專長在數值頁專長列選（下拉收在隱藏的 `#multiclass-feat-choices`，頂層 ID 照存）；工具卡片每個兼職職業一列「兼職：職業名」（值存那一筆 `options.values["multiclass-tool-<n>"]`）；兼職技能只提醒、不自動勾。其他細節照 C5 DECISIONS 的建議、文字照 UI 顧問的審查（起始職業工具列的標籤不改：375 寬放不下） | 使用者／主管 2026-12-02 |
+| 38 | 兼職：跑團資源、AC、額外攻擊、PDF（C7） | A 組全部照建議（主管 12-02）：不同職業的速度加值條件成立的都加（規則資料只寫 AC、額外攻擊不疊加）；AC 的職業算法要讀的屬性取聯集，任一空白就留空；額外攻擊只留次數最多的按鈕，只限契約武器的饑渴／饕餮魔刃次數比較多時另外留（次數寫進內容檔 `extraAttack`）；PDF 生命骰第三方範本「12／8」、官方「5d12+5d8」；跑團資源區兩個以上職業有資源時加職業小標。B、C 組照建議：同名資源標籤加「（職業名）」、各算各的次數；野蠻人體質負的照舊用無甲防禦；PDF 特性欄段首「【野蠻人 5 級】」；PDF 的熟練（C5）、法術位（C6）由匯出流程帶頁面算好的值。畫面文字照 UI 顧問的審查（S1～S3）。實作時另定：分組時專長、選項庫的資源排在各職業段之前。收尾統一（主管交辦，照網站現有多數寫法）：兩個以上職業時提醒前面的職業名直接接項目、不加冒號（「遊俠戰鬥風格尚未選擇。」，同「盜賊專精尚未選完」「術士超魔法尚未選完」與 C5 的「盜賊兼職技能尚未選擇」；C3-a 原本是「遊俠：…」）；生命骰的種類一律大寫「D10」（數值頁、跑團、C4 都是），HP 計算說明的「生命骰 d10」「d10 的最大值」跟著改，骰式（「1d8+3」、「改用擲骰（d10 + 體質調整值）」、PDF「5d12+5d8」）照舊小寫。見 BEHAVIOR.md「兼職：跑團資源、AC、額外攻擊、PDF」 |
 
 ## 2. 規則對照（SRD 5.2.1）
 
@@ -120,11 +121,11 @@
 | class-features-ui.js | `getCurrentClassOptionOwner()`、`syncLevelOptions()`、`syncSubclassOptions()`、起始職業的選項記憶 | 照舊只管起始職業（`#class`／`#level`／`#subclass`）；兼職的職業頁與職業選項在 C3-a 做完（常駐容器、`options`、換掉或移除時的記憶） | — |
 | class-features-ui.js | 升級額外戲法（4、10 級） | 只有起始職業（能力自選法術、缺項提醒、找不到的自創子職提示已在 C3-a 逐職業處理） | C6 |
 | tabletop-resources.js、tabletop-mode.js、index.html | 跑團生命骰列、短休擲骰（`getHitDiceContext()`）、`updateHitDieLabel()`、`syncHitDiceCountToLevel()` | **C4 已改**：一律經 `getCharacterHitDice()` | C4 |
-| character-rules.js、index.html | `getCharacterMaxHpBreakdown()`、`getMaxHpCalculationOptions()` | 2 級以後每一級都用起始職業的生命骰 | C5 |
-| character-rules.js | `getActiveEffectHitPoints()`（約 719 行 `|| entries[0]`） | 找不到對應職業時落到第一筆的等級 | C5 |
-| index.html | `getArmorTrainingProficiencies()`、`getWeaponCategoryProficiencies()`、`isWeaponProficient()` | 每個職業都給全套護甲、武器熟練（兼職只該拿兼職那一部分） | C5 |
-| index.html、proficiency-check.js | `syncClassToolRows()`（只有起始職業，缺兼職的工具）、`ProficiencyCheck.analyze()`（讀 `#class`／`#level`） | 兼職的技能、工具熟練不給也不檢查 | C5 |
-| feat-ui.js | `appendClassFeatChoiceSpecs()`、`hasFightingStyleFeature()` | 兩個職業都有戰鬥風格時各給一格（規則：同名能力不重複拿） | C5 |
+| character-rules.js、index.html | `getCharacterMaxHpBreakdown()`、`getMaxHpCalculationOptions()` | 2 級以後每一級都用起始職業的生命骰 | C5 已改 |
+| character-rules.js | `getActiveEffectHitPoints()`（約 719 行 `|| entries[0]`） | 找不到對應職業時落到第一筆的等級 | C5 已改 |
+| index.html | `getArmorTrainingProficiencies()`、`getWeaponCategoryProficiencies()`、`isWeaponProficient()` | 每個職業都給全套護甲、武器熟練（兼職只該拿兼職那一部分） | C5 已改 |
+| index.html、proficiency-check.js | `syncClassToolRows()`（只有起始職業，缺兼職的工具）、`ProficiencyCheck.analyze()`（讀 `#class`／`#level`） | 兼職的技能、工具熟練不給也不檢查 | C5 已改（PDF 的工具欄仍只讀頂層欄位，C7） |
+| feat-ui.js | `appendClassFeatChoiceSpecs()`、`hasFightingStyleFeature()` | 兩個職業都有戰鬥風格時各給一格 | C5：照決定 37 各給一格（不改）；兼職聖騎士、遊俠的勾選改讀 `options` |
 | sheet-spells.js、index.html | 法術位（`getSpellSlotCounts(getSpellCastingClassEntry())`）、`resetSpellSlotsAfterCharacterChange()` | 只算起始職業，沒用兼職施法者表合併，契約沒分開 | C6 |
 | spell-management.js、spellbook.js、sheet-spells.js | `getLimits()`、`castingEntry`、`getSpellPrepareWarning()` | 準備數、戲法數只有起始職業一組；兼職職業準備的法術判成不能用 | C6 |
 | share-readonly.js | `currentClass`、`getSpellChangeRule()` | 換法術規則只看起始職業 | C6 |
@@ -195,7 +196,7 @@
 | C3 | 換職業與職業視窗（決定 33）：正在看的職業、標題下一行、選擇／更換職業、兼職視窗、數值頁收合、選單「開放兼職」與「切換主題」；**完成**（分支 `claude/mc-c3-design-8e1cef`，見 BEHAVIOR.md「兼職的畫面」） |
 | C3-a | 兼職職業的職業選項（常駐容器、存進 `options`）、「特性」頁籤的職業頁籤列與縮寫（決定 10、11）、提醒與補齊職業選項逐職業、換掉或移除兼職時記在這台裝置（決定 34）；**完成**（分支 `claude/mc-c3a-a86921`，見 BEHAVIOR.md「換職業與角色能力視窗的『正在看的職業』」「兼職的畫面」） |
 | C4 | 生命骰按鈕與視窗、短休、長休、跑團；**完成**（分支 `claude/mc-c4-2954ec`，決定 36，見 BEHAVIOR.md「兼職的生命骰」） |
-| C5 | 熟練加值看總等級；兼職熟練、專長欄位（屬性提升）、HP |
+| C5 | 熟練加值看總等級；兼職熟練、專長欄位（屬性提升）、HP；**完成**（分支 `claude/mc-c5-bcc25d`，決定 37，見 BEHAVIOR.md「兼職的熟練、專長格與 HP」） |
 | C6 | 法術：合併法術位（三分之一捨去）、契約另算、各職業的施法屬性與準備數 |
 | C7 | 跑團資源與動作、AC 擇一、額外攻擊不疊加、PDF（分支 `claude/mc-c7-f3dea6`，見 BEHAVIOR.md「兼職：跑團資源、AC、額外攻擊、PDF」） |
 | C8 | 上線前：完整回歸、離線版、手機、四種外觀、使用者驗收 |

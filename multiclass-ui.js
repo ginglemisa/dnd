@@ -95,6 +95,7 @@
       call("syncOriginAndSubclassDerivedSpellRows");
       call("updateSpellsByClassLevel");
       call("updateExtraLanguageFields");
+      call("syncClassToolRows");
       call("refreshDerivedChecks");
     };
     if (typeof globalScope.withCharacterUpdateBatch === "function") globalScope.withCharacterUpdateBatch(run);
@@ -461,8 +462,13 @@
       const subclass = level >= rules.subclassLevel && subclassId ? rules.subclasses.find(item => item.id === subclassId) : null;
       if (subclass) items.push(`子職${subclass.name}`);
     }
+    // 兼職工具的選擇（C5，options.values["multiclass-tool-<n>"]）跟著職業選項記在這台裝置，同一句說明。
     if (!canRemember && hasClassOptions(entry)) items.push("特性視窗中的選擇");
     if (entry.classId && (globalScope.getCharacterHitDiceUsed?.(entry.classId) || 0) > 0) items.push("生命骰的使用紀錄");
+    // 這個職業給的專長格選了的專長（C5，M1）：一個寫「「４級專長（法師）」選的警覺」，兩個以上寫「法師的 2 個專長選擇」。
+    const feats = entry.classId && typeof globalScope.getClassFeatChoiceSelections === "function" ? globalScope.getClassFeatChoiceSelections(entry.classId) : [];
+    if (feats.length === 1) items.push(`「${feats[0].label}」選的${feats[0].name}`);
+    else if (feats.length > 1) items.push(`${className(entry.classId)}的 ${feats.length} 個專長選擇`);
     return items;
   }
 

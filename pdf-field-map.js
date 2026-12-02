@@ -462,7 +462,12 @@
   }
 
   // 目前職業此等級生效的 grants（能力層與勾選中的選項，例如守護者、哨衛），等級未填時同網站視為 1 級。
+  // 兼職（C7）：每個職業看自己的職業等級、子職與勾選（getPdfClassStates）。
   function getActiveClassGrantsForPdf(state) {
+    const classStates = state ? getPdfClassStates(state) : [];
+    if (classStates.length > 1) {
+      return classStates.flatMap(({ entry, state: classState }) => getClassGrants(entry.classId, entry.level, (id) => classState[id] === true, entry.subclassId));
+    }
     const classKey = normalizeText(state?.class);
     const level = getSelectedLevelNumber(state?.level) || 1;
     return getClassGrants(classKey, level, (id) => state?.[id] === true);
@@ -472,11 +477,19 @@
   // buildPdfFieldPayload 執行期間放在這裡（同 pdfMagicProficiencyBonus）。網站的護甲訓練、武器熟練讀的是同一個來源。
   let pdfUserGrants = null;
 
+  // 兼職（C7）：兩個以上職業時各職業的熟練來源（C5 的 getCharacterProficiencySources(state)：起始職業全套、其他職業只有兼職那一份）；
+  // 單職業時 null（照舊讀起始職業的 proficiencies）。
+  function getPdfProficiencySources(state) {
+    if (!state || getPdfClassEntries(state).length < 2 || typeof globalScope.getCharacterProficiencySources !== 'function') return null;
+    return globalScope.getCharacterProficiencySources(state);
+  }
+
   // 護甲訓練（light／medium／heavy／shield）：職業內容檔 proficiencies.armor、選項 grants.armor，加上自訂內容給的。
   function getClassArmorTrainingForPdf(state) {
     const classKey = normalizeText(state?.class);
+    const sources = getPdfProficiencySources(state);
     return [...new Set([
-      ...(getClassRules(classKey)?.proficiencies?.armor || []),
+      ...(sources ? sources.flatMap((source) => source.proficiencies.armor || []) : getClassRules(classKey)?.proficiencies?.armor || []),
       ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.armor || []),
       ...(pdfUserGrants?.armor || [])
     ])];
@@ -490,7 +503,10 @@
   function getWeaponProficiencyTextForPdf(state) {
     const classKey = normalizeText(state?.class);
     const categories = getClassRules(classKey)?.proficiencies?.weapons?.categories || [];
-    const extra = [...new Set([...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])])]
+    // 兼職（C7）：其他職業兼職那一份的武器類別（例如法師兼職戰士的軍用武器）和選項給予一樣接在起始職業的文字後面。
+    const multiclassCategories = (getPdfProficiencySources(state) || []).filter((source) => !source.starting)
+      .flatMap((source) => source.proficiencies.weapons?.categories || []);
+    const extra = [...new Set([...multiclassCategories, ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])])]
       .filter((category) => !categories.includes(category) && WEAPON_CATEGORY_LABELS[category])
       .map((category) => WEAPON_CATEGORY_LABELS[category]);
     const propertyLabel = id => (globalScope.EQUIPMENT_WEAPON_PROPERTIES || []).find(property => property.id === id)?.label || id;
@@ -540,6 +556,14 @@
         return aGroup - bGroup || slot(a) - slot(b);
       })
       .map((key) => normalizeText(state[key]))
+      // 兼職（C7）：其他職業兼職那一份的工具（C5）接在後面：固定工具（例如盜賊工具），與那一筆選的 options.values["multiclass-tool-<n>"]。
+      .concat(getPdfClassEntries(state).slice(1).flatMap((entry) => {
+        const fixed = globalScope.getClassMulticlassProficiencies?.(entry.classId)?.proficiencies?.tools?.fixed;
+        const values = state.__multiclass?.classes?.find((item) => item?.classId === entry.classId)?.options?.values || {};
+        const picked = Object.keys(values).filter((key) => /^multiclass-tool-\d+$/u.test(key))
+          .sort((a, b) => Number(a.split('-').at(-1)) - Number(b.split('-').at(-1))).map((key) => normalizeText(values[key]));
+        return [normalizeText(fixed), ...picked];
+      }))
       .filter((value) => {
         if (!value || seen.has(value)) return false;
         seen.add(value);

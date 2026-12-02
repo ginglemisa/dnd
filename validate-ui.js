@@ -165,9 +165,9 @@ async function verifyMulticlassClassOptions(browser, url) {
     }), { containers: [["classFeatures-ranger", true], ["classFeatures-warlock", true]], ranger: [true, "true", "ranger"], invocation: [true, "true", "warlock"],
       paladin: [false, "", ""], featInRanger: true, asiInWarlock: 0, checked: [true, false, false] }, "multiclass options are drawn in their own containers from options");
 
-    // 提醒：角色有兩個以上職業時，沒寫職業名的提醒前面加「職業名：」。
+    // 提醒：角色有兩個以上職業時，沒寫職業名的提醒前面加職業名（直接接項目，C7 統一）。
     const loadedReminders = await reminders();
-    for (const text of ["聖騎士：等級 4 專長尚未選擇。", "遊俠：戰鬥風格尚未選擇。", "聖騎士戰鬥風格類型尚未選擇。", "遊俠武器精通尚未選完（0/2）。"]) {
+    for (const text of ["聖騎士等級 4 專長尚未選擇。", "遊俠戰鬥風格尚未選擇。", "聖騎士戰鬥風格類型尚未選擇。", "遊俠武器精通尚未選完（0/2）。"]) {
       assert(loadedReminders.includes(text), `reminder ${text}: ${JSON.stringify(loadedReminders)}`);
     }
 
@@ -8479,6 +8479,126 @@ function multiclassCharacter(extra = {}) {
     __hitDiceUsed: { fighter: 2, wizard: 1 }, ...extra };
 }
 
+// 兼職 C5：熟練加值看總等級；兼職加入的職業只拿兼職那一份熟練（護甲、武器、工具列、技能提醒）；專長格（收納處、標題、存讀、移除確認）；最大 HP。
+async function verifyMulticlassProficienciesAndHp(browser, url) {
+  const page = await newUiPage(browser);
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.inspectCharacterMulticlass && window.ProficiencyCheck && window.MulticlassUI);
+    const base = { race: "human", background: "soldier", str: "14", dex: "14", con: "14", int: "14", wis: "10", cha: "10" };
+    const result = await page.evaluate(base => {
+      const mc = (start, level, classes, extra = {}) => ({ ...base, class: start, level: String(level), __multiclass: { enabled: true, classes }, ...extra });
+      const issues = () => (window.ProficiencyCheck.getIssues() || []).map(issue => issue.message);
+      const toolLabels = () => [...document.querySelectorAll("#tool-proficiency-list > .tool-proficiency-row > label")].map(label => label.textContent);
+      const armor = () => [...getArmorTrainingProficiencies()].sort();
+      const classFeatLabels = () => getDerivedFeatSpecs().filter(spec => spec.source === "class").map(spec => spec.label);
+      const out = {};
+      // 單職業：明細、標題、工具列照舊。
+      applyStateObject({ ...base, class: "fighter", level: "5" });
+      const singleTip = getMaxHpCalculationTip();
+      out.single = { hp: document.getElementById("hp-display").value, summary: singleTip.summary, rows: singleTip.rows.map(row => row.label), notes: singleTip.notes,
+        feats: classFeatLabels(), tools: toolLabels(), proficiency: getProficiencyBonus() };
+      // 兼職的 HP：起始戰士 5、法師 3、盜賊 1、待選 2（待選不算 HP，說明多一句）；熟練加值看總等級 9。
+      applyStateObject(mc("fighter", 5, [{ classId: "wizard", level: 3 }, { classId: "rogue", level: 1 }, { classId: "", level: 2 }]));
+      const tip = getMaxHpCalculationTip();
+      out.multi = { hp: document.getElementById("hp-display").value, summary: tip.summary, rows: tip.rows.map(row => [row.label, row.detail, row.expression, row.value]),
+        notes: tip.notes, proficiency: getProficiencyBonus(), label: getProficiencyBonusLabel() };
+      // 龍族體魄看術士的職業等級。
+      applyStateObject(mc("fighter", 2, [{ classId: "sorcerer", level: 3, subclassId: "sorcerer-draconic" }]));
+      out.draconic = getMaxHpCalculationTip().rows.filter(row => row.label === "龍族體魄").map(row => [row.detail, row.expression, row.value]);
+      // 護甲、武器：法師起始＋戰士兼職拿輕甲、中甲、盾牌與軍用武器，沒有重甲；盜賊兼職不拿靈巧的軍用武器。
+      applyStateObject(mc("wizard", 3, [{ classId: "fighter", level: 4 }]));
+      out.wizardFighter = { armor: armor(), weapons: [...getWeaponCategoryProficiencies()].sort(), greataxe: isWeaponProficient(getWeaponByName("巨斧")) };
+      applyStateObject(mc("wizard", 3, [{ classId: "rogue", level: 1 }]));
+      out.wizardRogue = { armor: armor(), rapier: isWeaponProficient(getWeaponByName("刺劍")) };
+      applyStateObject(mc("rogue", 3, [{ classId: "wizard", level: 1 }]));
+      out.rogueWizard = { armor: armor(), rapier: isWeaponProficient(getWeaponByName("刺劍")) };
+      // 工具列與缺項提醒：盜賊起始＋吟遊詩人兼職＋戰士兼職。
+      applyStateObject(mc("rogue", 1, [{ classId: "bard", level: 1 }, { classId: "fighter", level: 1 }]));
+      out.tools = { labels: toolLabels(), issues: issues() };
+      const bardSelect = document.getElementById("multiclass-tool-bard-1");
+      out.bardSelect = { transient: bardSelect?.dataset.stateTransient, options: [...(bardSelect?.options || [])].filter(option => option.value).length };
+      bardSelect.value = [...bardSelect.options].find(option => option.value && !option.disabled).value;
+      bardSelect.dispatchEvent(new Event("change"));
+      const picked = bardSelect.value;
+      const saved = collectStateObject();
+      out.toolSaved = { picked, options: saved.__multiclass.classes[0].options, topLevel: Object.keys(saved).filter(key => key.startsWith("multiclass-tool-")) };
+      applyStateObject({ ...base, class: "fighter", level: "1" });
+      applyStateObject(saved);
+      out.toolRestored = document.getElementById("multiclass-tool-bard-1")?.value === picked && !issues().some(message => message.includes("兼職樂器"));
+      // 兼職盜賊的盜賊工具：起始職業已經給了就不出現。
+      applyStateObject(mc("wizard", 1, [{ classId: "rogue", level: 1 }]));
+      out.rogueTool = { labels: toolLabels(), value: document.getElementById("multiclass-tool-rogue-1")?.value || "" };
+      // 技能提醒：法師起始＋盜賊兼職（技能 1 項、專精 2 項看盜賊等級）。
+      out.skills = issues();
+      // 專長格：戰士 4 起始＋法師 4 兼職；兼職的下拉在收納處、照常存讀。
+      applyStateObject(mc("fighter", 4, [{ classId: "wizard", level: 4 }]));
+      out.feats = { labels: classFeatLabels(), holder: [...document.querySelectorAll("#multiclass-feat-choices select")].map(select => select.id),
+        fighterInSection: Boolean(document.getElementById("feat-choice-fighter-level-4")?.closest("#classFeatures")) };
+      const row = document.getElementById("derived-feat-wizard-level-4");
+      row.value = [...row.options].find(option => option.value && !option.disabled).value;
+      row.dispatchEvent(new Event("change"));
+      const featState = collectStateObject();
+      out.featSaved = { value: featState["feat-choice-wizard-level-4"], picked: row.value, selections: getClassFeatChoiceSelections("wizard") };
+      applyStateObject({ ...base, class: "fighter", level: "1" });
+      applyStateObject(featState);
+      out.featRestored = document.getElementById("feat-choice-wizard-level-4")?.value === out.featSaved.picked;
+      // 德魯伊＋盜賊：固定語言欄不重複 ID。
+      applyStateObject(mc("druid", 1, [{ classId: "rogue", level: 1 }]));
+      out.languages = { count: document.querySelectorAll("[id='language-extra-1']").length, dup: [...document.querySelectorAll("#extra-language-container select")].filter(select => select.dataset.stateTransient === "true").length };
+      return out;
+    }, base);
+
+    assert.deepEqual(result.single, { hp: "44", summary: "戰士 5 級，生命骰 D10，體質 14（調整值 +2）", rows: ["1 級：生命骰最大值", "2 級起每級固定值", "體質調整值 × 等級"],
+      notes: ["升級時也可以改用擲骰（d10 + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。"], feats: ["戰鬥風格", "４級專長"], tools: ["背景提供"], proficiency: 3 },
+    "single-class HP breakdown, feat row titles and tool rows stay the same");
+    assert.equal(result.multi.hp, "69", "multiclass max HP: starting class level 1 at full, then each class's own hit die");
+    assert.equal(result.multi.summary, "戰士 5 級／法師 3 級／盜賊 1 級（總等級 9），體質 14（調整值 +2）");
+    assert.deepEqual(result.multi.rows, [
+      ["1 級：生命骰最大值", "起始職業戰士 D10 的最大值", "10", "10"], ["戰士 2 級起每級固定值", "10 ÷ 2 + 1 = 6，共 4 個等級", "6 × 4", "24"],
+      ["法師每級固定值", "6 ÷ 2 + 1 = 4，共 3 個等級", "4 × 3", "12"], ["盜賊每級固定值", "8 ÷ 2 + 1 = 5，共 1 個等級", "5 × 1", "5"],
+      ["體質調整值 × 總等級", "", "+2 × 9", "18"]], "multiclass HP rows list each class");
+    assert.deepEqual(result.multi.notes, ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請在選單關閉「自動計算」。",
+      "有 2 級屬於還沒選職業或這個裝置找不到的職業，它們沒有生命骰，所以不算進最大 HP。"], "multiclass HP notes");
+    assert.deepEqual([result.multi.proficiency, result.multi.label], [4, "熟練加值（9 級）"], "proficiency bonus uses the total level");
+    assert.deepEqual(result.draconic, [["子職：每個術士等級 +1", "1 × 3", "3"]], "draconic resilience counts sorcerer levels");
+    assert.deepEqual(result.wizardFighter, { armor: ["中甲", "盾牌", "輕甲"], weapons: ["martial", "simple"], greataxe: true },
+      "a fighter multiclass grants light and medium armor, shields and martial weapons, not heavy armor");
+    assert.deepEqual(result.wizardRogue, { armor: ["輕甲"], rapier: false }, "a rogue multiclass grants light armor only, not finesse martial weapons");
+    assert.deepEqual(result.rogueWizard, { armor: ["輕甲"], rapier: true }, "the starting rogue keeps its full weapon proficiencies");
+    assert.deepEqual(result.tools.labels, ["背景提供", "職業提供 #1", "兼職：吟遊詩人"], "one tool row per multiclass with tools (the starting class row keeps its label)");
+    assert.ok(result.tools.issues.includes("吟遊詩人兼職樂器尚未選擇。"), `missing multiclass instrument: ${result.tools.issues.join(" / ")}`);
+    assert.deepEqual([result.bardSelect.transient, result.bardSelect.options > 0], ["true", true], "the multiclass tool select is a transient mirror with instruments");
+    assert.deepEqual([result.toolSaved.options, result.toolSaved.topLevel], [{ values: { "multiclass-tool-1": result.toolSaved.picked }, lists: {} }, []],
+      "the multiclass tool choice is stored in that class's options, not as a top-level field");
+    assert.ok(result.toolRestored, "the multiclass tool choice restores from the save");
+    assert.deepEqual(result.rogueTool, { labels: ["背景提供", "兼職：盜賊"], value: "盜賊工具" }, "a multiclass rogue shows thieves' tools");
+    assert.ok(result.skills.includes("盜賊兼職技能尚未選擇。") && result.skills.includes("盜賊專精尚未選完（0/2）。"), `multiclass skill reminders: ${result.skills.join(" / ")}`);
+    assert.deepEqual(result.feats, { labels: ["戰鬥風格（戰士）", "４級專長（戰士）", "４級專長（法師）"], holder: ["feat-choice-wizard-level-4"], fighterInSection: true },
+      "multiclass feat slots: titles name the class; the other class's select lives in the holder");
+    assert.equal(result.featSaved.value, result.featSaved.picked, "the multiclass feat choice is saved as its top-level field");
+    assert.deepEqual(result.featSaved.selections.map(item => item.label), ["４級專長（法師）"], "the wizard's feat choices are listed for the remove dialog");
+    assert.ok(result.featRestored, "the multiclass feat choice restores from the save");
+    assert.deepEqual(result.languages, { count: 1, dup: 1 }, "Druidic and Thieves' Cant do not share an id");
+
+    // 移除兼職的確認視窗寫出會清掉的專長（M1）。
+    await page.evaluate(state => applyStateObject(state), { ...base, class: "fighter", level: "4", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 4 }] },
+      "feat-choice-wizard-level-4": result.featSaved.picked });
+    await page.evaluate(() => showTab("basic"));
+    await page.locator(".multiclass-remove").first().click();
+    const body = (await page.locator(".app-dialog").filter({ hasText: "移除兼職法師？" }).locator(".app-dialog__body").textContent()).trim();
+    const featName = await page.evaluate(id => getFeatName(id), result.featSaved.picked);
+    assert.ok(body.includes(`「４級專長（法師）」選的${featName}`), `remove dialog lists the feat: ${body}`);
+    await page.locator(".app-dialog").filter({ hasText: "移除兼職法師？" }).getByRole("button", { name: "取消", exact: true }).click();
+    assert.deepEqual(pageErrors, [], "no page errors");
+    console.log("Multiclass C5: proficiency bonus by total level, multiclass armor/weapon/tool/skill proficiencies, multiclass feat slots, per-class max HP.");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyMulticlassSaveFormat(browser, url) {
   const page = await newUiPage(browser);
   const pageErrors = [];
@@ -16481,9 +16601,9 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
-    if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
+    if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

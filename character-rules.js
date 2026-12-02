@@ -216,6 +216,19 @@
     return getClassRules(classId)?.multiclass || null;
   }
 
+  /**
+   * 兼職（C5）：角色的職業熟練來源 [{ classId, starting, proficiencies }]，照 getCharacterClassEntries() 的順序。
+   * 起始職業是職業的全套 proficiencies；其他職業只有兼職那一份（multiclass.proficiencies，武僧、術士、法師是空的）。
+   * 護甲訓練、武器熟練、職業工具一律經這裡；豁免只看起始職業（getClassSaveProficiencies）。state 同 getCharacterClassEntries。
+   */
+  function getCharacterProficiencySources(state) {
+    return getCharacterClassEntries(state).map((entry, index) => ({
+      classId: entry.classId,
+      starting: index === 0,
+      proficiencies: (index === 0 ? getClassProficiencies(entry.classId) : getClassMulticlassProficiencies(entry.classId)?.proficiencies) || {}
+    }));
+  }
+
   /** 兼職先決條件看的關鍵屬性：{ all: [屬性代號…] }（全部）或 { any: [屬性代號…] }（擇一）；沒有職業資料時是 null。 */
   function getClassPrimaryAbilities(classId) {
     return getClassRules(classId)?.primaryAbility || null;
@@ -803,9 +816,11 @@
       const value = entry.value || {};
       const item = { name: entry.name, kindLabel: entry.kindLabel };
       if (Number.isInteger(value.fixed)) return { ...item, fixed: value.fixed };
+      // 兼職（C5）：找不到對應的職業時不退回第一筆（會拿錯職業的等級），照角色等級算。
+      const byClassId = () => entry.source?.classId ? entries.find(other => other.classId === entry.source.classId) || null : null;
       const classEntry = entry.source?.kind === "subclass"
-        ? entries.find(other => other.subclassId && String(entry.source.id).startsWith(`${other.subclassId}-`)) || entries[0]
-        : entry.source?.kind === "invocation" ? entries.find(other => other.classId === "warlock") || entries[0]
+        ? entries.find(other => other.subclassId && String(entry.source.id).startsWith(`${other.subclassId}-`)) || byClassId()
+        : entry.source?.kind === "invocation" ? entries.find(other => other.classId === "warlock") || null
           // 選項庫的選項（21.37）：掛職業、子職的照那個職業的等級，掛專長、種族照角色等級。
           : entry.source?.kind === "option" && entry.source.classId ? entries.find(other => other.classId === entry.source.classId) || null : null;
       return { ...item, perLevel: Number.isInteger(value.perLevel) ? value.perLevel : 0,
@@ -1346,13 +1361,34 @@
     const { Y: firstLevelHp, Z: laterLevelHp } = getHitDiceValues(className);
     const rows = [];
     const add = (label, detail, expression, value) => rows.push({ label, detail, expression, value });
+    // 兼職（C5）：options.classes 是 getCharacterClassEntries()（第一筆是起始職業）；兩筆以上時每個職業照自己的生命骰，
+    // 只有起始職業拿 1 級 HP。沒給或只有一筆時照單職業的算法，明細逐字不變。
+    const classes = (Array.isArray(options.classes) ? options.classes : []).filter(entry => getClassRules(entry?.classId));
+    const multiclass = classes.length > 1;
 
-    add("1 級：生命骰最大值", `d${firstLevelHp} 的最大值`, String(firstLevelHp), firstLevelHp);
-    if (normalizedLevel > 1) {
-      add("2 級起每級固定值", `${firstLevelHp} ÷ 2 + 1 = ${laterLevelHp}，共 ${normalizedLevel - 1} 個等級`,
-        `${laterLevelHp} × ${normalizedLevel - 1}`, laterLevelHp * (normalizedLevel - 1));
+    if (multiclass) {
+      const [starting, ...others] = classes;
+      const startingName = getClassRules(starting.classId).name;
+      const { Y: startY, Z: startZ } = getHitDiceValues(starting.classId);
+      add("1 級：生命骰最大值", `起始職業${startingName} D${startY} 的最大值`, String(startY), startY);
+      if (starting.level > 1) {
+        add(`${startingName} 2 級起每級固定值`, `${startY} ÷ 2 + 1 = ${startZ}，共 ${starting.level - 1} 個等級`,
+          `${startZ} × ${starting.level - 1}`, startZ * (starting.level - 1));
+      }
+      others.forEach((entry) => {
+        const { Y, Z } = getHitDiceValues(entry.classId);
+        add(`${getClassRules(entry.classId).name}每級固定值`, `${Y} ÷ 2 + 1 = ${Z}，共 ${entry.level} 個等級`, `${Z} × ${entry.level}`, Z * entry.level);
+      });
+      add("體質調整值 × 總等級", "", `${formatSignedValue(constitutionModifier) || "0"} × ${normalizedLevel}`, constitutionModifier * normalizedLevel);
+    } else {
+      // 生命骰的種類寫大寫「D10」（同數值頁與跑團的生命骰；骰式照舊小寫，C7 統一）。
+      add("1 級：生命骰最大值", `D${firstLevelHp} 的最大值`, String(firstLevelHp), firstLevelHp);
+      if (normalizedLevel > 1) {
+        add("2 級起每級固定值", `${firstLevelHp} ÷ 2 + 1 = ${laterLevelHp}，共 ${normalizedLevel - 1} 個等級`,
+          `${laterLevelHp} × ${normalizedLevel - 1}`, laterLevelHp * (normalizedLevel - 1));
+      }
+      add("體質調整值 × 等級", "", `${formatSignedValue(constitutionModifier) || "0"} × ${normalizedLevel}`, constitutionModifier * normalizedLevel);
     }
-    add("體質調整值 × 等級", "", `${formatSignedValue(constitutionModifier) || "0"} × ${normalizedLevel}`, constitutionModifier * normalizedLevel);
 
     const race = getRaceRules(options.race);
     const racePerLevel = race?.hpPerLevel || 0;
@@ -1360,7 +1396,13 @@
       const traitNames = (race.traits || []).filter(trait => trait.hpPerLevel).map(trait => trait.name);
       add(traitNames.join("、") || race.name, `種族：每級 +${racePerLevel}`, `${racePerLevel} × ${normalizedLevel}`, racePerLevel * normalizedLevel);
     }
-    if (hasClassFeature(className, "sorcerer-draconic-resilience", normalizedLevel, options.subclass)) {
+    // 龍族體魄：「每當你提升一個術士等級」，看術士的職業等級（兼職時術士可能不是起始職業）。
+    if (multiclass) {
+      const sorcerer = classes.find(entry => entry.classId === "sorcerer");
+      if (sorcerer && hasClassFeature("sorcerer", "sorcerer-draconic-resilience", sorcerer.level, sorcerer.subclassId)) {
+        add(getClassFeatureName("sorcerer", "sorcerer-draconic-resilience", sorcerer.subclassId), "子職：每個術士等級 +1", `1 × ${sorcerer.level}`, sorcerer.level);
+      }
+    } else if (hasClassFeature(className, "sorcerer-draconic-resilience", normalizedLevel, options.subclass)) {
       add(getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass), "子職：每級 +1", `1 × ${normalizedLevel}`, normalizedLevel);
     }
     // 效果來源的最大 HP（getActiveEffectHitPoints()，含內容檔專長強韌體魄的每級 +2）：每級的照職業等級（子職）或角色等級，固定的直接加。
@@ -1382,7 +1424,10 @@
     listed.forEach(source => add(source.label, `魔法物品：每級 ${formatSignedValue(source.perLevel)}`,
       `${source.perLevel} × ${normalizedLevel}`, source.perLevel * normalizedLevel));
 
-    return { total: rows.reduce((sum, row) => sum + row.value, 0), hitDie: firstLevelHp, level: normalizedLevel, rows };
+    return { total: rows.reduce((sum, row) => sum + row.value, 0), hitDie: firstLevelHp, level: normalizedLevel, rows,
+      // 各職業的生命骰（C4 的生命骰視窗也可以用）；單職業時是起始職業一筆。
+      classes: (multiclass ? classes : [{ classId: className, level: normalizedLevel }]).filter(entry => getClassRules(entry.classId))
+        .map(entry => ({ classId: entry.classId, name: getClassRules(entry.classId).name, level: entry.level, hitDie: getHitDiceValues(entry.classId).Y })) };
   }
 
   /** 計算最大生命值，包含矮人與術士的專案既有加值規則（明細見 getCharacterMaxHpBreakdown）。 */
@@ -2906,6 +2951,7 @@
     getMulticlassSpellSlots,
     getClassShortName,
     getClassMulticlassProficiencies,
+    getCharacterProficiencySources,
     getClassPrimaryAbilities,
     getPreparedSpellLimit,
     getClassCantripLimit,
