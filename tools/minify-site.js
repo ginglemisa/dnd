@@ -1,0 +1,122 @@
+// 部署時壓縮發布目錄（GitHub Actions 的 Jekyll 建置之後、tools/pwa-release.js 之前）：node tools/minify-site.js _site
+// 就地去掉本站自己的 HTML、JS、CSS 的空白、換行與註解；repo 原始碼維持可讀，壓縮後的檔案不提交。
+// 只壓根目錄的 *.html、*.js（含 *.generated.js）、*.css 與 css/*.css；不壓：
+// - 已經壓過的第三方檔（*.min.js）、sw.js（pwa-release.js 之後會用 repo 的範本重寫）、
+// - 離線單檔 twd20.html（這次不壓）、從私人 repo 併入的 /al/*.html 與 ddex01xx.html（不是這個 repo 的程式）、
+// - 子資料夾（tools/、content/、cloudflare/ 等跟著 git archive 進發布目錄，網站不載入）。
+// iOS 15（Safari 15.4）：terser ecma 2020、safari10；傳統 <script> 共用全域，頂層名稱一律不縮（toplevel: false），
+// 函式與類別名稱保留、不做 unsafe 壓縮。HTML 只收合空白（保留一個空白，pre／textarea 不動）、拿掉註解，屬性一律不動。
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const zlib = require("node:zlib");
+const { minify: minifyJs } = require("terser");
+const CleanCSS = require("clean-css");
+const { minify: minifyHtml } = require("html-minifier-terser");
+
+const TERSER_OPTIONS = Object.freeze({
+  ecma: 2020,
+  module: false,
+  toplevel: false,
+  safari10: true,
+  keep_classnames: true,
+  keep_fnames: true,
+  compress: { passes: 1, typeofs: false, unsafe: false, keep_fargs: true, keep_infinity: true },
+  mangle: { toplevel: false, safari10: true },
+  // 授權註解（/*! … */、@license）保留。
+  format: { comments: "some", ascii_only: false }
+});
+
+// clean-css 第 1 級：只做單一規則內的安全改寫（空白、註解、數值寫法），不合併或搬動規則，覆蓋順序不變。
+const cleanCss = new CleanCSS({ level: 1, compatibility: "*", inline: false, rebase: false });
+
+function minifyCss(source, file) {
+  const output = cleanCss.minify(source);
+  if (output.errors.length) throw new Error(`${file}: ${output.errors.join("; ")}`);
+  if (output.warnings.length) console.log(`::warning file=${file}::${output.warnings.join("; ")}`);
+  return output.styles;
+}
+
+const HTML_OPTIONS = Object.freeze({
+  collapseWhitespace: true,
+  conservativeCollapse: true,
+  removeComments: true,
+  // 屬性（值、引號、預設值、data-*）都不動：CSS 選擇器與程式會比對它們（例如 input[type="text"]）。
+  removeAttributeQuotes: false,
+  removeRedundantAttributes: false,
+  removeEmptyAttributes: false,
+  collapseBooleanAttributes: false,
+  removeOptionalTags: false,
+  decodeEntities: false,
+  keepClosingSlash: true,
+  minifyCSS: text => minifyCss(text, "inline style"),
+  minifyJS: { ...TERSER_OPTIONS }
+});
+
+const SKIP = new Set(["sw.js", "twd20.html"]);
+
+function listFiles(root) {
+  const files = [];
+  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const name = entry.name;
+    if (SKIP.has(name) || name.endsWith(".min.js") || /^ddex\d+\.html$/u.test(name)) continue;
+    if ([".html", ".js", ".css"].includes(path.extname(name))) files.push(name);
+  }
+  const cssDir = path.join(root, "css");
+  if (fs.existsSync(cssDir)) {
+    for (const name of fs.readdirSync(cssDir)) if (name.endsWith(".css")) files.push(`css/${name}`);
+  }
+  return files.sort();
+}
+
+async function minifyFile(root, file) {
+  const full = path.join(root, file);
+  const source = fs.readFileSync(full, "utf8");
+  let output;
+  if (file.endsWith(".js")) {
+    const result = await minifyJs({ [file]: source }, TERSER_OPTIONS);
+    output = result.code;
+  } else if (file.endsWith(".css")) output = minifyCss(source, file);
+  else output = await minifyHtml(source, HTML_OPTIONS);
+  if (typeof output !== "string" || (source.trim() && !output.trim())) throw new Error(`${file}: 壓縮結果是空的`);
+  fs.writeFileSync(full, output);
+  return { file, before: Buffer.byteLength(source), after: Buffer.byteLength(output),
+    gzipBefore: zlib.gzipSync(source).length, gzipAfter: zlib.gzipSync(output).length };
+}
+
+function formatBytes(bytes) {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(2)} MiB` : `${(bytes / 1024).toFixed(1)} KiB`;
+}
+
+async function main() {
+  const root = path.resolve(process.argv[2] || "");
+  if (!process.argv[2]) throw new Error("請指定發布目錄，例如 node tools/minify-site.js _site");
+  if (root === path.resolve(__dirname, "..")) throw new Error("請指定發布目錄，不要壓縮 repo 原始碼");
+  const results = [];
+  for (const file of listFiles(root)) results.push(await minifyFile(root, file));
+  const totals = {};
+  for (const result of results) {
+    const type = path.extname(result.file).slice(1);
+    for (const key of [type, "all"]) {
+      totals[key] ??= { files: 0, before: 0, after: 0, gzipBefore: 0, gzipAfter: 0 };
+      totals[key].files += 1;
+      for (const field of ["before", "after", "gzipBefore", "gzipAfter"]) totals[key][field] += result[field];
+    }
+  }
+  for (const [type, total] of Object.entries(totals)) {
+    console.log(`${type.padEnd(4)} ${String(total.files).padStart(3)} 個：${formatBytes(total.before)} → ${formatBytes(total.after)}`
+      + `（gzip ${formatBytes(total.gzipBefore)} → ${formatBytes(total.gzipAfter)}）`);
+  }
+  if (process.argv.includes("--verbose")) {
+    for (const result of results) console.log(`  ${result.file}: ${formatBytes(result.before)} → ${formatBytes(result.after)}`);
+  }
+}
+
+if (require.main === module) {
+  main().catch(error => {
+    console.error(error);
+    process.exit(1);
+  });
+}
+module.exports = { listFiles, TERSER_OPTIONS, HTML_OPTIONS };

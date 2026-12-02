@@ -11,7 +11,7 @@
 
 ## 架構
 
-* 原生 HTML／CSS／JavaScript 靜態網站，`index.html` 以傳統 `<script>` 依序載入全域模組。未經使用者同意，不新增前端框架、runtime dependency 或測試框架；開發依賴僅 `yaml`、`ajv`、Playwright。
+* 原生 HTML／CSS／JavaScript 靜態網站，`index.html` 以傳統 `<script>` 依序載入全域模組。未經使用者同意，不新增前端框架、runtime dependency 或測試框架；開發依賴僅 `yaml`、`ajv`、Playwright，以及只在部署時壓縮用的 `terser`、`clean-css`、`html-minifier-terser`（2026-12-02 使用者同意）。
 * 載入順序與每個標籤是否 `defer` 屬於契約：部分自 `index.html` 搬出的模組（如 `sheet-spells.js`、`rule-tips.js`）為同步載入，留在原本行內程式的位置：頂層可綁定在它之前已解析的 DOM、建立浮層並註冊事件，時機與順序和原本相同；`defer` 模組的 API 只在事件或呼叫時使用。驗證腳本與離線建置都依賴這個配置。變更全域 API、DOM ID、data attribute、檔名或載入順序時，搜尋並同步所有 JS、CSS、驗證腳本與 `build-offline-nopdf.ps1`。
 * 唯一的建置是內容檔：職業、子職、專長、背景、種族、法術、怪物、魔法物品與裝備（含工具）都寫在 `content/` 的 YAML，`npm run build` 驗證後產生下列檔案。寫法見 [content/README.md](content/README.md)。產物不提交、不手改；網站只經讀取 API 使用，不從顯示文字反推規則。
   * `class-content.generated.js`：`classFeatures`（職業頁 HTML）、`classTabletopText`、`classRules`，經 `character-rules.js` 的 `getClassRules()` 等讀取；兼職規則 `classMulticlassRules`（`content/srd/rules/multiclass.yaml`：兼職施法者表、關鍵屬性最低值）經 `getMulticlassRules()`／`getMulticlassSpellSlots()` 讀取，職業的兼職熟練、縮寫與關鍵屬性在 `classRules`（`getClassMulticlassProficiencies()`、`getClassShortName()`、`getClassPrimaryAbilities()`）。
@@ -91,6 +91,7 @@
 ## 部署與離線版
 
 * 回歸測試只在本機推送前執行。GitHub Actions（`.github/workflows/site.yml`）在 push 到 `main` 時建置、產生離線角色卡並部署 GitHub Pages，不跑回歸測試。
+* **部署時壓縮**：Jekyll 建置之後、`tools/pwa-release.js` 之前，`node tools/minify-site.js _site` 就地壓縮發布目錄裡本站的 HTML、JS、CSS（根目錄的 `*.html`、`*.js`、`*.css` 與 `css/`；不壓 `*.min.js`、`sw.js`、`twd20.html`、私人 repo 併入的 `/al/` 與 `ddex01xx.html`），repo 原始碼維持可讀、壓縮結果不提交。terser 只縮區域變數（傳統 script 共用全域，頂層名稱不縮）、`ecma: 2020`、`safari10`、不做 unsafe 壓縮；HTML 只收合空白、拿掉註解，屬性一律不動。接著 `node tools/check-site.js _site` 開頁檢查壓縮後的網站（console error、資源 404、主要全域物件、法術頁、跑團模式、延遲載入的資料），不通過就不部署。程式不得依賴原始碼的排版、註解或函式原始碼文字；新增角色卡必要的全域物件或延遲載入資料時，一併加進 `check-site.js`。本機要確認壓縮結果時，用模擬的發布目錄（`git archive` 的檔案加上建置產物）跑這兩支。
 * **主畫面安裝與離線跑團**：`manifest.webmanifest` 固定從首頁啟動；`pwa.js` 只在正式站首頁啟用安裝選單與 `/sw.js`。部署在 Jekyll 完成後執行 `node tools/pwa-release.js _site`，將核心資源及實際檔案雜湊寫入發布用 worker。新增角色卡必要程式（含延遲載入的規則資料）時同步該清單。`index.html` 不可出現 email 地址：Cloudflare 的電子郵件地址混淆會在每次回應改寫它，首頁雜湊永遠不合、離線資料永遠下載不完；mailto 由 JS 補上（頁尾見 `legal-modal.js`）。新版整套下載成功後一律自動換上，由 `pwa.js` 挑沒在操作的時機整頁重新載入（規則見 BEHAVIOR.md「網站自動更新」）。PDF 匯出程式在核心清單裡；範本與字型（約 19 MB）另列在 `pdfAssetNames`，只有已安裝的 App 在核心下載完後另外下載到固定快取，依雜湊判斷要不要重抓，替換同名檔不必改快取名稱；新增或改名 PDF 範本、字型時同步該清單與 `pdf-export.js`。冒險者聯盟規則頁（`/al/`）一律走網路、不存離線。單檔下載版內嵌 favicon 並移除安裝入口。
 * `twd20.html` 是 Actions 產生的衍生產物，不提交、不手改。離線版除了停用 PDF 匯出，功能應與網頁版相同；不含私人內容，分享只產生正式站的永久網址。
 * 改動可能影響離線版（載入順序、內嵌的 script／CSS／圖片、新增產物檔、路徑或離線分享）時，自行在本機執行 `npm run build:offline`（先 `npm run build`；腳本內含自身驗證），測完刪除產物。
