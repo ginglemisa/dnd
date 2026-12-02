@@ -2205,6 +2205,19 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   color: var(--accent);
 }
 
+/* 契術師：衝出舞台的契約詞（畫在頁面最上層，位置由 class-ritual.js 對準舞台中心；不擋點擊）。 */
+.class-ritual-burst {
+  position: fixed;
+  z-index: calc(var(--z-dialog, 10) + 1);
+  pointer-events: none;
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--accent);
+  will-change: transform, opacity;
+}
+
 /* 吟遊詩人：彎道（色帶上的字）。字級是 SVG 的單位（viewBox 320 寬）。 */
 .class-ritual-ribbon,
 .class-ritual-orbit {

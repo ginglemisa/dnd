@@ -537,6 +537,8 @@
 
   // 契術師：59 Slow creep（慢慢逼近）改寫。每組是「低語＋契約詞」：低語很慢地變大、微微發抖 4.5 秒，
   // 接著換成另一個詞（契約詞）用強調色衝到臉上、抖一下再淡出（使用者 12-02：發抖的字和衝上臉的字不一樣）。
+  // 契約詞要衝出舞台的框（使用者 12-02）：視窗內文會捲動、超出的部分會被切掉，所以契約詞畫在頁面最上層
+  // （fixed，疊在視窗上面、不擋點擊），中心對準舞台，衝到舞台高度的 1.3 倍左右。
   const WARLOCK_PACTS = Object.freeze([
     ["我能給你凡人無法觸及的力量", "契成"],
     ["讓我替你打開深淵的門", "墮落"],
@@ -549,12 +551,17 @@
   function warlockEffect(root) {
     const pile = el("div", "class-ritual-pile class-ritual-serif");
     const whisper = el("div", "class-ritual-word");
-    const word = el("div", "class-ritual-word class-ritual-word--accent");
-    pile.append(whisper, word);
+    pile.appendChild(whisper);
     root.appendChild(pile);
+    const burst = el("div", "class-ritual-burst");
+    burst.setAttribute("aria-hidden", "true");
     const D = 5.6;
     const creep = 4.5;
     let shown = -1;
+    let pact = "";
+    const hideBurst = () => {
+      if (burst.isConnected) burst.remove();
+    };
     return {
       settleAt: 1,
       loop: true,
@@ -564,27 +571,41 @@
         const step = Math.floor(t * 20);
         if (index !== shown) {
           shown = index;
-          const [line, pact] = pickAt(WARLOCK_PACTS, index);
+          const [line, word] = pickAt(WARLOCK_PACTS, index);
           whisper.textContent = line;
-          whisper.style.fontSize = fitSize(line, 34, 60);
-          word.textContent = pact;
-          word.style.fontSize = fitSize(pact, 30, 60);
+          whisper.style.fontSize = fitSize(line, 44, 76);
+          pact = word;
         }
         if (tt < creep) {
           const p = tt / creep;
           const jitter = 0.3 + p;
           whisper.style.opacity = lerp(0.15, 1, p).toFixed(3);
           whisper.style.transform = `translate(${((rnd(step, 1, 7) - 0.5) * jitter).toFixed(2)}cqmin, ${((rnd(step, 2, 7) - 0.5) * jitter).toFixed(2)}cqmin) scale(${lerp(0.5, 1.1, p * p).toFixed(4)})`;
-          word.style.opacity = "0";
+          hideBurst();
           return;
         }
         whisper.style.opacity = "0";
+        const box = root.getBoundingClientRect();
+        if (!box.height) {
+          hideBurst();
+          return;
+        }
+        if (!burst.isConnected) document.body.appendChild(burst);
+        setText(burst, pact);
+        // 衝到舞台高度的 1.26 倍（寬度超出舞台），之後抖著再慢慢逼近一點。字級直接用最大的大小、只縮不放（放大的字會糊）。
+        const unit = box.height / 100;
         const rush = seg(tt, creep, creep + 0.18);
-        const shake = rush >= 1 ? (1 - seg(tt, creep + 0.18, creep + 0.6)) * 1.6 : 0;
-        word.style.opacity = String(1 - seg(tt, 5.25, D));
-        word.style.transform = `translate(${((rnd(step, 3, 7) - 0.5) * shake).toFixed(2)}cqmin, ${((rnd(step, 4, 7) - 0.5) * shake).toFixed(2)}cqmin) scale(${lerp(0.4, 1.8, ease.in(rush)).toFixed(3)})`;
+        const shake = rush >= 1 ? (1 - seg(tt, creep + 0.18, creep + 0.7)) * 2.4 : 0;
+        const scale = rush < 1 ? lerp(0.4, 4.2, ease.in(rush)) : lerp(4.2, 4.6, seg(tt, creep + 0.18, D));
+        burst.style.left = `${(box.left + box.width / 2).toFixed(1)}px`;
+        burst.style.top = `${(box.top + box.height / 2).toFixed(1)}px`;
+        burst.style.fontSize = `${(126 * unit).toFixed(1)}px`;
+        burst.style.opacity = String(1 - seg(tt, 5.25, D));
+        burst.style.transform = `translate(-50%, -50%) translate(${((rnd(step, 3, 7) - 0.5) * shake * unit).toFixed(1)}px, ${((rnd(step, 4, 7) - 0.5) * shake * unit).toFixed(1)}px) scale(${(scale / 4.2).toFixed(4)})`;
       },
-      done() {}
+      done() {
+        hideBurst();
+      }
     };
   }
 
