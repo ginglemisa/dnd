@@ -1592,7 +1592,8 @@
     const maximumHp = readMaximumHp();
     const hitDice = Number(value("lifedicen"));
     const optionGroups = getRestOptionGroups();
-    const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, value("con"),
+    const hitDiceRemaining = (globalScope.getCharacterHitDice?.() || []).map(item => [item.classId, item.remaining]);
+    const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, hitDiceRemaining, value("con"),
       controls.map(id => [id, document.getElementById(id)?.checked, document.getElementById(id)?.disabled]), optionGroups]);
     // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。
     const shortRestExhaustion = globalScope.getClassShortRestExhaustionRecovery?.(options.className, options.level) || 0;
@@ -1600,45 +1601,63 @@
       ready: Boolean(options.className && Number(options.level) >= 1) };
   }
 
+  // 生命骰（C4）：每個職業一筆（沒開兼職時只有起始職業，見 character-rules.js 的 getCharacterHitDice()），
+  // 各帶這個職業的骰式；remaining 是合計。die／expression 是第一筆（只有一個職業時就是那一種）。
   function getHitDiceContext() {
-    // 生命骰的種類看起始職業（兼職依職業分開在 C4）。
-    const die = globalScope.getHitDiceValues(getPrimaryClassEntry()?.classId || "")?.Y || 0;
     const constitution = getDruidForm()?.abilities.con ?? readAbilityScore("con") ?? 10;
     const modifier = globalScope.calculateAbilityModifier(constitution);
-    return { hp: readCurrentHp(), maximumHp: readMaximumHp(),
-      remaining: Number(document.getElementById("lifedicen")?.value || 0), die,
-      expression: `1d${die}${modifier > 0 ? "+" : ""}${modifier || ""}` };
+    const bonus = `${modifier > 0 ? "+" : ""}${modifier || ""}`;
+    const entries = (globalScope.getCharacterHitDice?.() || []).map(item => ({ ...item, expression: `1d${item.die}${bonus}` }));
+    return { hp: readCurrentHp(), maximumHp: readMaximumHp(), entries, multiple: entries.length > 1,
+      remaining: entries.reduce((sum, item) => sum + item.remaining, 0),
+      die: entries[0]?.die || 0, expression: entries[0]?.expression || "" };
   }
 
-  function spendHitDice({ count = 1, manualHealing = null, preserveConditions = false, forceRoll = false } = {}) {
+  // classId：只擲這個職業的骰子；沒給時從大的骰子開始擲（同種照職業順序，C4 A3）。
+  function spendHitDice({ count = 1, classId = "", manualHealing = null, preserveConditions = false, forceRoll = false } = {}) {
     const context = getHitDiceContext();
     const fail = reason => ({ ok: false, reason });
-    if (context.hp === null || !(context.maximumHp > 0) || !context.die) return fail("請先設定有效的 HP、職業與等級。");
+    if (context.hp === null || !(context.maximumHp > 0) || !context.entries.length) return fail("請先設定有效的 HP、職業與等級。");
     if (context.hp >= context.maximumHp) return fail("生命值已全滿。");
-    if (context.remaining < 1) return fail("生命骰已用盡。");
+    const pool = classId ? context.entries.filter(item => item.classId === classId)
+      : [...context.entries].sort((a, b) => b.die - a.die);
+    if (!pool.length) return fail("請先設定有效的 HP、職業與等級。");
+    if (!pool.some(item => item.remaining > 0)) return fail(classId && context.multiple ? `${pool[0].name}的生命骰已用盡。` : "生命骰已用盡。");
     if (!Number.isSafeInteger(count) || count < 1) return fail("請選擇有效的生命骰數量。");
     if (manualHealing !== null && (!Number.isSafeInteger(manualHealing) || manualHealing < 1 || manualHealing > 999 || count !== 1)) return fail("請輸入本顆恢復的 HP（1～999）。");
     if (manualHealing === null && !forceRoll && !globalScope.DiceRoller?.isEnabled()) return fail("請啟用擲骰，或輸入實體骰的回血結果。");
     let hp = context.hp;
     const records = [];
-    for (let index = 0; index < Math.min(count, context.remaining) && hp < context.maximumHp; index += 1) {
+    const spentByClass = new Map();
+    for (let index = 0; index < count && hp < context.maximumHp; index += 1) {
+      const entry = pool.find(item => item.remaining > 0);
+      if (!entry) break;
+      const label = context.multiple ? `生命骰（${entry.name} D${entry.die}）` : `第 ${index + 1} 顆生命骰`;
       const result = manualHealing === null
-        ? globalScope.DiceRoller?.rollExpression(context.expression, { label: `第 ${index + 1} 顆生命骰`, notify: false, force: forceRoll })
+        ? globalScope.DiceRoller?.rollExpression(entry.expression, { label, notify: false, force: forceRoll })
         : { total: manualHealing, expression: "手動" };
       if (!Number.isFinite(result?.total)) break;
       const healed = Math.max(1, result.total);
       hp = Math.min(context.maximumHp, hp + healed);
-      records.push(`${result.equation || result.total}；恢復 ${healed} HP；HP ${hp}/${context.maximumHp}`);
+      entry.remaining -= 1;
+      spentByClass.set(entry.classId, (spentByClass.get(entry.classId) || 0) + 1);
+      records.push(`${context.multiple ? `${entry.name} D${entry.die}：` : ""}${result.equation || result.total}；恢復 ${healed} HP；HP ${hp}/${context.maximumHp}`);
     }
     if (!records.length) return fail("無法擲生命骰，請再試一次。");
     undoSnapshot = null;
     setCurrentHp(hp);
-    const control = document.getElementById("lifedicen");
-    control.value = String(context.remaining - records.length);
-    dispatchCanonicalCastUpdate(control);
+    let control = null;
+    spentByClass.forEach((spent, id) => {
+      const entry = context.entries.find(item => item.classId === id);
+      control = globalScope.setCharacterHitDiceRemaining?.(id, entry.remaining) || control;
+    });
+    if (control) dispatchCanonicalCastUpdate(control);
     if (!preserveConditions) handleHpSourceChange();
     markStateChanged(`已消耗 ${records.length} 顆生命骰，HP ${hp}/${context.maximumHp}。`);
-    return { ok: true, records, spent: records.length, hp };
+    const spent = context.entries.filter(item => spentByClass.has(item.classId))
+      .map(item => ({ classId: item.classId, name: item.name, die: item.die, count: spentByClass.get(item.classId) }));
+    return { ok: true, records, spent: records.length, spentByClass: spent, hp,
+      remaining: context.entries.reduce((sum, item) => sum + item.remaining, 0) };
   }
 
   // 牧師 20 級「高等神聖干預」：施放祈願術後要等待的長休次數（資源 cleric-greater-divine-intervention 的已勾格數）。
@@ -1737,6 +1756,8 @@
         combatState.druid.companion = false;
       }
       setCurrentHp(context.maximumHp);
+      // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。
+      globalScope.resetCharacterHitDiceUsed?.();
       hitDice.value = String(context.level);
     }
     controls.forEach(({ control, checked }) => { control.checked = checked; });
