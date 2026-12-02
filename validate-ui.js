@@ -15331,9 +15331,181 @@ async function verifyOfflineCache(browser) {
   }
 }
 
+// 多分頁（BEHAVIOR.md「多個分頁同時開著」）：同一個瀏覽器環境只有一個分頁自動存檔；暫停的分頁不寫角色資料、
+// 改在這個分頁編輯（原地接手、衝突時兩種選法）、存檔分頁關掉後接手（存檔沒變原地恢復、變了停住）、重新整理保留存檔分頁、
+// 暫停分頁的匯入與清除紀錄、分享頁不參與、沒有 Web Locks 時維持舊行為。
+async function verifyTabLock(browser, url) {
+  const { context, page: first, newTab } = await newUiContext(browser, { reducedMotion: "reduce" });
+  const ready = p => p.waitForFunction(() => typeof autosaveLockState !== "undefined" && ["owner", "paused", "stale"].includes(autosaveLockState)
+    && document.readyState === "complete");
+  const open = async p => { await p.goto(url); await ready(p); return p; };
+  const lockState = p => p.evaluate(() => autosaveLockState);
+  const bar = p => p.evaluate(() => {
+    const el = document.getElementById("tab-lock-bar");
+    return el.hidden ? null : { state: el.dataset.state, title: document.getElementById("tab-lock-bar-title").textContent,
+      text: document.getElementById("tab-lock-bar-text").textContent, primary: document.getElementById("tab-lock-primary").textContent,
+      keep: !document.getElementById("tab-lock-keep").hidden };
+  });
+  const savedNote = p => p.evaluate(() => JSON.parse(localStorage.getItem("dndchar_autosave_v1") || "{}")["skill-extra"] ?? null);
+  const shownNote = p => p.evaluate(() => document.getElementById("skill-extra").value);
+  // 玩家的修改：先有一次真的按鍵（暫停時用來分辨讀檔後的自動計算），再改欄位、馬上存。
+  const edit = async (p, text) => {
+    await p.keyboard.press("Shift");
+    await p.evaluate(text => {
+      const el = document.getElementById("skill-extra");
+      el.value = text;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      flushPendingAutosave();
+    }, text);
+  };
+  const toasts = p => p.evaluate(() => Array.from(document.querySelectorAll(".app-toast")).map(toast => toast.textContent));
+  const pausedText = "這個分頁暫停自動存檔，以免兩個分頁互相覆蓋。在這裡做的修改不會自動存檔；要保留修改，請按「改在這個分頁編輯」。";
+  try {
+    await open(first);
+    assert.equal(await lockState(first), "owner", "the first tab saves");
+    assert.equal(await bar(first), null);
+    await edit(first, "A1");
+    assert.equal(await savedNote(first), "A1");
+
+    // 第二個分頁：暫停，提示條；改了不存，toast 一次；角色資料那幾格只留在頁面記憶體，其他格照常寫。
+    const second = await open(await newTab());
+    assert.equal(await lockState(second), "paused", "a second tab pauses autosave");
+    assert.deepEqual(await bar(second), { state: "paused", title: "角色卡已在另一個分頁開著", text: `${pausedText}只是要查看的話，不用做任何事。`,
+      primary: "改在這個分頁編輯", keep: false });
+    assert.equal(await shownNote(second), "A1");
+    assert.deepEqual(await toasts(second), [], "loading in a paused tab is not an edit");
+    await edit(second, "B1");
+    assert.equal(await savedNote(first), "A1", "a paused tab never writes the character save");
+    assert.equal(await second.evaluate(() => JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY))["skill-extra"]), "B1", "a paused tab reads its own pending save");
+    assert.deepEqual(await second.evaluate(() => [dndStorage.setItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY, JSON.stringify({ notes: "B" })),
+      localStorage.getItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY), dndStorage.setItem(ACTIVE_TAB_KEY, "skills"), localStorage.getItem(ACTIVE_TAB_KEY)]),
+    [true, null, true, "skills"], "only the character keys are held back");
+    await edit(second, "B2");
+    assert.deepEqual((await toasts(second)).filter(text => text.includes("剛才的修改還沒存檔")),
+      ["這個分頁暫停自動存檔，剛才的修改還沒存檔。要保留這些修改，請按上方的「改在這個分頁編輯」。"], "the first edit in a paused tab warns once");
+
+    // 存檔分頁又存了：暫停分頁按「改在這個分頁編輯」，兩邊都改過 → 問要保留哪一邊；選「用這個分頁的內容存檔」原地接手。
+    await edit(first, "A2");
+    await second.locator("#tab-lock-primary").click();
+    const conflict = second.locator(".app-dialog", { hasText: "要保留哪一邊的修改？" });
+    await conflict.waitFor();
+    assert.match(await conflict.textContent(), /「載入最新存檔」會捨棄這個分頁的修改；「用這個分頁的內容存檔」會覆蓋另一個分頁的修改。/u);
+    await conflict.getByRole("button", { name: "用這個分頁的內容存檔" }).click();
+    await second.waitForFunction(() => autosaveLockState === "owner");
+    assert.equal(await savedNote(second), "B2", "keeping this tab's content saves it");
+    assert.equal(await second.evaluate(() => JSON.parse(localStorage.getItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY)).notes), "B", "held-back keys are written on takeover");
+    assert(!(await bar(second)));
+    await first.waitForFunction(() => autosaveLockState === "paused");
+    assert.deepEqual(await bar(first), { state: "paused", title: "角色卡已改在另一個分頁編輯", text: pausedText, primary: "改在這個分頁編輯", keep: false });
+    await edit(first, "A3");
+    assert.equal(await savedNote(first), "B2", "the replaced tab stops writing");
+
+    // 被接手的分頁再按一次：存檔比畫面新、這頁也改了 → 選「載入最新存檔」重新整理，新頁拿鎖、顯示最新存檔。
+    await first.locator("#tab-lock-primary").click();
+    await first.locator(".app-dialog", { hasText: "要保留哪一邊的修改？" }).getByRole("button", { name: "載入最新存檔" }).click();
+    await first.waitForFunction(() => typeof autosaveLockState !== "undefined" && autosaveLockState === "owner" && document.getElementById("skill-extra").value === "B2");
+    await first.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast")).some(toast => toast.textContent === "已改在這個分頁編輯，另一個分頁暫停自動存檔。"));
+    await second.waitForFunction(() => autosaveLockState === "paused");
+
+    // 存檔分頁重新整理：還是存檔分頁，暫停的分頁不跳「另一個分頁已關閉」。
+    await first.reload();
+    await ready(first);
+    assert.equal(await lockState(first), "owner", "reloading keeps the saving tab");
+    await second.waitForTimeout(1200);
+    assert.equal(await lockState(second), "paused");
+    assert(!(await toasts(second)).some(text => text.includes("另一個分頁已關閉")), "a reload of the saving tab is not a close");
+
+    // 存檔分頁關掉、它最後存的比暫停分頁的畫面新 → 停住，提示條換成「載入最新存檔」；這頁再改 → 多一顆「用這個分頁的內容存檔」。
+    await edit(first, "A4");
+    await first.close();
+    await second.waitForFunction(() => autosaveLockState === "stale");
+    assert.deepEqual(await bar(second), { state: "stale", title: "另一個分頁已關閉",
+      text: "角色資料在另一個分頁更新過，這個分頁顯示的是舊的內容。載入最新存檔後，就會恢復自動存檔。", primary: "載入最新存檔", keep: false });
+    await edit(second, "B3");
+    assert.equal(await savedNote(second), "A4", "a stale tab does not write");
+    assert.deepEqual(await bar(second), { state: "stale", title: "另一個分頁已關閉",
+      text: "角色資料在另一個分頁更新過，這個分頁在暫停期間的修改也還沒存檔。「載入最新存檔」會捨棄這個分頁的修改；「用這個分頁的內容存檔」會覆蓋另一個分頁的修改。",
+      primary: "載入最新存檔", keep: true });
+    await second.locator("#tab-lock-primary").click();
+    await second.waitForFunction(() => typeof autosaveLockState !== "undefined" && autosaveLockState === "owner" && document.getElementById("skill-extra").value === "A4");
+
+    // 存檔沒變時接手：原地恢復（不重新整理），有改的話馬上存。
+    const third = await open(await newTab());
+    assert.equal(await lockState(third), "paused");
+    await edit(third, "C1");
+    await second.close();
+    await third.waitForFunction(() => autosaveLockState === "owner");
+    assert.equal(await savedNote(third), "C1", "the waiting tab takes over in place and saves its edits");
+    assert((await toasts(third)).includes("另一個分頁已關閉，這個分頁恢復自動存檔，剛才的修改已存檔。"));
+
+    // 暫停的分頁匯入 JSON：確認視窗多一段，匯入後由它存檔，原本的分頁暫停。
+    const importer = await open(await newTab());
+    assert.equal(await lockState(importer), "paused");
+    await importer.locator("#utility-menu-toggle").click();
+    await importer.locator("#import-json-btn").click();
+    const importDialog = importer.locator(".app-dialog", { hasText: "匯入 JSON 將取代目前角色" });
+    await importDialog.waitFor();
+    assert.match(await importDialog.textContent(), /匯入後會改在這個分頁編輯，另一個分頁會暫停自動存檔。/u);
+    await importDialog.getByRole("button", { name: "取消" }).click();
+    const imported = await third.evaluate(() => ({ ...collectStateObject(), "skill-extra": "匯入的角色" }));
+    await Promise.all([importer.waitForEvent("load"), importer.locator("#import-json-file").setInputFiles({ name: "tab.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) })]);
+    await importer.waitForFunction(() => typeof autosaveLockState !== "undefined" && autosaveLockState === "owner" && !sessionStorage.getItem("dnd.pendingJsonImport.v1")
+      && document.readyState === "complete" && document.getElementById("skill-extra").value === "匯入的角色");
+    assert.equal(await savedNote(importer), "匯入的角色");
+    await third.waitForFunction(() => autosaveLockState === "paused");
+    await third.evaluate(() => saveAllFields());
+    assert.equal(await savedNote(importer), "匯入的角色", "the tab that lost the lock cannot write the old character back");
+
+    // 暫停的分頁清除紀錄：確認視窗多一段；先搶鎖再清除，原本的分頁之後也寫不回舊角色。
+    await third.locator("#utility-menu-toggle").click();
+    await third.locator("#clear-storage-btn").click();
+    const clearDialog = third.locator(".app-dialog", { hasText: "清除本機角色紀錄" });
+    await clearDialog.waitFor();
+    assert.match(await clearDialog.textContent(), /清除後會改在這個分頁編輯。另一個分頁會暫停自動存檔，那邊畫面上的角色不會再存回來。/u);
+    await Promise.all([third.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
+    await ready(third);
+    assert.equal(await lockState(third), "owner");
+    await importer.waitForFunction(() => autosaveLockState === "paused");
+    await importer.evaluate(() => { saveAllFields(); flushPendingAutosave(); });
+    assert.notEqual(await savedNote(third), "匯入的角色", "clearing in a paused tab is not undone by the other tab");
+
+    // 分享頁不參與；同一個環境的存檔分頁不受影響。
+    const share = await newTab();
+    const hash = await third.evaluate(() => encodeStateToHash(collectShareState()));
+    await share.goto(url + hash);
+    await share.waitForFunction(() => window.SHARE_MODE === true && document.readyState === "complete");
+    assert.deepEqual([await lockState(share), await bar(share)], ["unsupported", null], "share pages take no lock");
+    assert.equal(await lockState(third), "owner");
+    await share.close();
+    await importer.close();
+  } finally {
+    await context.close();
+  }
+
+  // 沒有 Web Locks（或拿鎖出錯）：照舊每個分頁都存，不顯示提示。
+  const legacy = await browser.newContext();
+  try {
+    await legacy.addInitScript(() => { try { Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined }); } catch {} });
+    const pages = [];
+    for (let i = 0; i < 2; i += 1) {
+      const p = await prepareUiPage(await legacy.newPage(), false);
+      await p.goto(url);
+      await p.waitForFunction(() => typeof autosaveLockState !== "undefined" && document.readyState === "complete");
+      pages.push(p);
+    }
+    assert.deepEqual(await Promise.all(pages.map(lockState)), ["unsupported", "unsupported"]);
+    assert.deepEqual(await Promise.all(pages.map(bar)), [null, null]);
+    await edit(pages[1], "沒有鎖");
+    assert.equal(await savedNote(pages[0]), "沒有鎖", "without Web Locks every tab saves as before");
+  } finally {
+    await legacy.close();
+  }
+  console.log("Tab lock: second tab pauses (bar, held-back character keys, one-time edit warning), take over in place and on conflict (keep / load latest), reload keeps the saving tab, close → stale or in-place resume, import and clear from a paused tab, share pages and browsers without Web Locks passed.");
+}
+
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--share-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--share-only", "--offline-cache-only", "--tab-lock-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -15361,6 +15533,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) await verifyTabLock(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

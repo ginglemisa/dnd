@@ -8671,8 +8671,10 @@ async function importStateFromJsonFile(file) {
   try {
     // libraryConfirmed：這一頁已比對過內容庫（有會被移除的作品時玩家已確認），新頁面才整塊取代；沒有這個標記的暫存（舊版頁面發起的）改成只加入。
     // previous 另外備份內容庫那一格（它不在 APP_STORAGE_KEYS），失敗時寫回。
+    // 舊紀錄副本讀本機實際的內容（暫停存檔的分頁 dndStorage 會先給這一頁的暫存）。
+    const storedValue = key => (window.dndStorage.raw || window.dndStorage).getItem(key);
     const staged = JSON.stringify({ version: 1, id: crypto.randomUUID(), data, ...(replacesLibrary ? { libraryConfirmed: true } : {}),
-      previous: { ...Object.fromEntries(APP_STORAGE_KEYS.map(key => [key, window.dndStorage.getItem(key)])),
+      previous: { ...Object.fromEntries(APP_STORAGE_KEYS.map(key => [key, storedValue(key)])),
         [USER_CONTENT_LIBRARY_KEY]: window.dndStorage.getItem(USER_CONTENT_LIBRARY_KEY) } });
     // Keep local records intact until the next page can read the staging copy.
     // Failure here leaves the current character and unsaved edits untouched.
@@ -8825,13 +8827,16 @@ let autosavePausedReason = ""; // other（開頁時已有存檔分頁）| stolen
 let autosaveLockWaiting = false;
 let autosaveLockGeneration = 0; // 每次拿到或失去鎖加 1：等待接手的計時器用來判斷中間有沒有被搶走
 const pausedWrites = new Map();
-let pausedSnapshot = new Map(); // 暫停時本機那幾格的內容：比對另一個分頁有沒有存過
+// 這一頁最後讀到（開頁時）或寫入（存檔分頁時）的內容：畫面就是這一份。暫停時拿它比對另一個分頁有沒有存過
+// （不能用被接手當下的本機內容：那時對方可能已經存了一次，這一頁的畫面卻沒有）。
+let lastSyncedLockKeys = new Map();
+let pausedSnapshot = new Map();
 let pausedBaseline = new Map(); // 比對這一頁有沒有改：還沒操作前的寫入（讀檔後的自動計算）算進基準
 let pausedGestureSeen = false;
 let pausedEditNoticeShown = false;
 
 function isCharacterStorageGuarded() {
-  return autosaveLockState === "paused" || autosaveLockState === "stale";
+  return autosaveLockState === "paused" || autosaveLockState === "stale" || autosaveLockState === "starting";
 }
 
 function readRawLockKeys() {
@@ -8864,7 +8869,11 @@ const characterStorageGuard = {
   write(key, value) {
     if (!AUTOSAVE_LOCK_KEYS.has(key)) return undefined;
     if (autosaveLockState === "owner" && autosaveOwnerTokenTaken()) handleAutosaveLockLost();
-    if (!isCharacterStorageGuarded()) return undefined;
+    if (!isCharacterStorageGuarded()) {
+      const saved = value === null ? window.dndStorage.raw.removeItem(key) : window.dndStorage.raw.setItem(key, value);
+      if (saved) lastSyncedLockKeys.set(key, value);
+      return saved;
+    }
     pausedWrites.set(key, value);
     if (!pausedGestureSeen) pausedBaseline.set(key, value);
     afterPausedWrite();
@@ -8943,15 +8952,20 @@ function becomeAutosaveOwner() {
   renderTabLockBar();
 }
 
-function enterAutosavePaused(reason) {
-  autosaveLockState = "paused";
-  autosavePausedReason = reason;
+function beginPausedWrites(reason) {
   pausedWrites.clear();
-  pausedSnapshot = readRawLockKeys();
+  pausedSnapshot = new Map(lastSyncedLockKeys);
   pausedBaseline = new Map(pausedSnapshot);
   // 被接手時這一頁已經存過自己的內容：之後再寫進來的（計時器裡還沒存的輸入）都算這一頁的修改。
   pausedGestureSeen = reason === "stolen";
   pausedEditNoticeShown = false;
+}
+
+function enterAutosavePaused(reason) {
+  // 開頁寬限（starting）時已經開始暫存、stale（拿著鎖但沒寫）時暫存還在：沿用。
+  if (autosaveLockState !== "starting" && autosaveLockState !== "stale") beginPausedWrites(reason);
+  autosaveLockState = "paused";
+  autosavePausedReason = reason;
   renderTabLockBar();
   waitForAutosaveLock();
 }
@@ -8987,7 +9001,7 @@ function resumeAutosaveInPlace() {
 // 排隊的鎖拿到了（存檔分頁關掉）：本機和暫停時一樣就原地恢復，不一樣就等玩家選。
 function handleAutosaveLockAcquired() {
   if (autosaveLockState === "starting") {
-    becomeAutosaveOwner();
+    resumeAutosaveInPlace();
     return;
   }
   if (autosaveLockState !== "paused") return;
@@ -9082,7 +9096,7 @@ let tabLockBarRendered = "";
 function renderTabLockBar() {
   const bar = document.getElementById("tab-lock-bar");
   if (!bar) return;
-  if (!isCharacterStorageGuarded()) {
+  if (autosaveLockState !== "paused" && autosaveLockState !== "stale") {
     bar.hidden = true;
     tabLockBarRendered = "";
     return;
@@ -9129,6 +9143,7 @@ function setupTabLockBar() {
 async function startAutosaveLock() {
   if (SHARE_MODE || typeof navigator.locks?.request !== "function" || typeof window.dndStorage?.setWriteGuard !== "function") return;
   const takeover = readAutosaveTakeoverFlag();
+  lastSyncedLockKeys = readRawLockKeys();
   const request = requestAutosaveLock(takeover ? { steal: true } : { ifAvailable: true });
   window.dndStorage.setWriteGuard(characterStorageGuard);
   setupTabLockBar();
@@ -9162,13 +9177,11 @@ async function startAutosaveLock() {
       apply(granted);
       return;
     }
+    beginPausedWrites("other");
     autosaveLockState = "starting";
     waitForAutosaveLock();
     await new Promise(resolve => { window.setTimeout(resolve, AUTOSAVE_LOCK_STARTUP_GRACE_MS); });
-    if (autosaveLockState === "starting") {
-      autosaveLockState = "unsupported";
-      apply(false);
-    }
+    if (autosaveLockState === "starting") enterAutosavePaused("other");
   };
   let timer = null;
   try {
