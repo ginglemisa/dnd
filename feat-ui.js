@@ -553,9 +553,10 @@ function appendFeatChoice(container, spec, previousValue = "") {
   else container.append(wrap);
 }
 
-// 某個職業的專長格目前選了什麼（兼職的移除、換職業確認列出會清掉的專長，multiclass-ui.js）：[{ label（專長列的標題）, name（專長名稱） }]。
+// 某個職業的屬性值提升／傳奇恩惠專長格（feat: level）目前選了什麼（兼職的移除、換職業確認列出會清掉的專長，multiclass-ui.js）：
+// [{ label（專長列的標題）, name（專長名稱） }]。戰鬥風格不列：兼職的戰鬥風格在職業選項裡，由 C3-a 的「職業選項」句說明。
 function getClassFeatChoiceSelections(classId) {
-  return getDerivedFeatSpecs().filter(spec => spec.source === "class" && spec.classId === classId && spec.value)
+  return getDerivedFeatSpecs().filter(spec => spec.source === "class" && spec.type === "level" && spec.classId === classId && spec.value)
     .map(spec => ({ label: spec.label, name: window.getFeatName?.(spec.value) || spec.value }));
 }
 
