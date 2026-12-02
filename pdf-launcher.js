@@ -250,7 +250,9 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
     const activeBookIds = savedBook?.version >= 2
       ? (manualBook ? savedBook.manualSpellIds : savedBook.wizardSpellIds)
       : savedBook?.spellIds;
-    const includeSpellbookStep = state?.class === "wizard" || (manualBook && activeBookIds?.length > 0);
+    // 兼職（C7）：兼職的法師也問要不要印法術書。
+    const includeSpellbookStep = state?.class === "wizard" || Boolean(state && window.getCharacterClassEntries?.(state).some(entry => entry.classId === "wizard"))
+      || (manualBook && activeBookIds?.length > 0);
     if (includeSpellbookStep) steps.push("spellbook");
     const result={
       characterName:window.TabletopMode?.getCharacterName?.() || "",
