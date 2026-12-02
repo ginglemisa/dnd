@@ -95,9 +95,22 @@ features:
       key: sorcerer-innate-sorcery
       uses: 2
       recover: {long: all}
+    state:
+      label: 天生術法
+      startHint: 可以用附贈動作啟動天生術法。
+      start: {resource: sorcerer-innate-sorcery}
+      endsOn: [shortRest]
+      duration: 天生術法持續 1 分鐘
+      summary: |
+        術士法術的豁免 DC +1（已算進法術頁）。
+        術士法術的攻擊檢定有優勢（請自己擲兩次）。
+    stateGrants:
+      - state: sorcerer-innate-sorcery
+        grants: {spellBonus: {dc: 1, classId: sorcerer}}
     actions:
       - mode: bonus
         key: dynamic-bonus-class-1lqwnvp
+        state: start
         resource: sorcerer-innate-sorcery
         append: [sorcerer-arcane-apotheosis]
     text: |

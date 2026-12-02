@@ -94,7 +94,8 @@
     const all = [...officialOptions, ...(globalScope.TabletopDruid?.getActionOptions?.(mode) || []), ...getMagicItemActionOptions(mode), ...customOptions];
     return {
       all,
-      visible: all.filter(option => !hiddenKeys.has(option.preferenceKey)
+      visible: all.filter(option => (!option.while || globalScope.TabletopMode?.isStateActive(option.while))
+        && !hiddenKeys.has(option.preferenceKey)
         && !(option.legacyKeys || []).some(key => hiddenKeys.has(getOfficialHiddenKey(mode, key))))
     };
   }
@@ -258,6 +259,7 @@
       ? globalScope.calculateHandAttacks?.({
         shillelaghHand: globalScope.TabletopMode?.getActiveShillelaghHand?.() ?? null,
         magicEffects: globalScope.TabletopMode?.getMagicEffects?.() || undefined,
+        effectSources: globalScope.TabletopMode?.getEffectSources?.(),
         ...(globalScope.getTabletopAttackAbilityModifiers?.() || {})
       })?.find(item => item.key === hand)
       : null;
@@ -729,6 +731,7 @@
       appendMagicItemActionControl(description, option);
       return description;
     }
+    if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
     if (option.featureId) appendFontOfMagicControl(description, option);
     const resource = getActionResourceState(option);
     // 自訂子職的按鈕扣的資源還沒有（例如職業資源要更高等級才有）：照樣寫出來，但不能用。
@@ -1009,28 +1012,34 @@
       remaining: spec.maximum - spent,
       // 點數池（自訂子職按鈕扣專注點、術法點…）一次扣 resourceCost 點（1～5）；次數類一律 1。
       cost: points ? Math.min(5, Math.max(1, Number.parseInt(option.resourceCost, 10) || 1)) : 1,
-      points
+      points,
+      recovery: spec.recovery
     };
   }
 
-  function consumeActionResource(option) {
+  function consumeActionResource(option, { deferUpdate = false } = {}) {
     const resource = getActionResourceState(option);
     if (!resource || resource.remaining < resource.cost) return null;
 
+    let changedControl = null;
     if (resource.kind === "canonical") {
       const input = Array.from(document.querySelectorAll(`#${resource.key} input[type="checkbox"]`))
         .find(candidate => !candidate.disabled && !candidate.hidden && !candidate.checked);
       if (!input || typeof globalScope.TabletopResources?.setCanonicalCheckbox !== "function") return null;
-      globalScope.TabletopResources.setCanonicalCheckbox(input, true);
+      if (deferUpdate) {
+        input.checked = true;
+        changedControl = input;
+      } else globalScope.TabletopResources.setCanonicalCheckbox(input, true);
     } else if (!globalScope.TabletopMode?.setBuiltInResourceSpent?.(
       resource.key,
       resource.maximum - resource.remaining + resource.cost,
-      resource.maximum
+      resource.maximum,
+      { silent: deferUpdate }
     )) {
       return null;
     }
 
-    return getActionResourceState(option);
+    return { ...getActionResourceState(option), changedControl };
   }
 
   // 兼職（C7，決定 38）：「契約魔法」卡的契約法術位也能用（pact: true，排在最後）。
@@ -1393,6 +1402,10 @@
           createElement("strong", "", api.getButtonLabel(option)),
           createElement("span", "tabletop-source-tag", option.customActionId ? "自訂" : (option.buttonTag || option.source || "內建"))
         );
+        if (option.while) {
+          const name = globalScope.UserContent?.getToggleStateLabel?.(option.while) || option.while;
+          copy.appendChild(createElement("span", "tabletop-source-tag", name + "才出現"));
+        }
         visibility.append(checkbox, copy);
         row.appendChild(visibility);
 
@@ -2002,7 +2015,9 @@ function render() {
     render();
   }
 
-  globalScope.TabletopActions = Object.freeze({ getMode: () => currentMode, setMode });
+  globalScope.TabletopActions = Object.freeze({
+    getMode: () => currentMode, setMode, getActionResourceState, consumeActionResource
+  });
 
   if (typeof document !== "undefined") {
     document.addEventListener("DOMContentLoaded", init);

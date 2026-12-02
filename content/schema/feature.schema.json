@@ -9,6 +9,68 @@
       "description": "小寫英文、數字與連字號。"
     },
     "level": { "type": "integer", "minimum": 1, "maximum": 20 },
+    "stateId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9:_-]{0,99}$" },
+    "stateGrants": {
+      "type": "array", "minItems": 1,
+      "description": "只在跑團的指定狀態開啟時生效。",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["state", "grants"],
+        "properties": { "state": { "$ref": "#/definitions/stateId" }, "grants": { "$ref": "#/definitions/toggleGrants" } }
+      }
+    },
+    "toggleGrants": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "resistances": { "$ref": "#/definitions/resistances" },
+        "immunities": { "$ref": "#/definitions/resistances" },
+        "conditionImmunities": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/definitions/id" } },
+        "advantage": { "$ref": "#/definitions/advantage" },
+        "disadvantage": { "$ref": "#/definitions/advantage" },
+        "darkvision": { "type": "integer", "minimum": 5, "maximum": 300, "multipleOf": 5 },
+        "movement": { "$ref": "feat.schema.json#/properties/grants/properties/movement" },
+        "acBonus": { "$ref": "feat.schema.json#/properties/grants/properties/acBonus" },
+        "unarmoredAc": { "$ref": "feat.schema.json#/properties/grants/properties/unarmoredAc" },
+        "saveBonus": { "$ref": "feat.schema.json#/properties/grants/properties/saveBonus" },
+        "checkBonus": { "$ref": "feat.schema.json#/properties/grants/properties/checkBonus" },
+        "initiativeBonus": { "$ref": "feat.schema.json#/properties/grants/properties/initiativeBonus" },
+        "speedBonus": { "$ref": "feat.schema.json#/properties/grants/properties/speedBonus" },
+        "attackBonus": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "attack": { "$ref": "#/definitions/toggleBonusValue" },
+            "damage": { "$ref": "#/definitions/toggleBonusValue" },
+            "weapons": { "enum": ["melee", "meleeWeapon", "ranged"] },
+            "ability": { "enum": ["str", "dex"] }
+          },
+          "anyOf": [{ "required": ["attack"] }, { "required": ["damage"] }]
+        },
+        "spellBonus": {
+          "type": "object", "additionalProperties": false,
+          "properties": {
+            "attack": { "type": "integer", "minimum": 1, "maximum": 10 },
+            "dc": { "type": "integer", "minimum": 1, "maximum": 10 },
+            "classId": { "$ref": "#/definitions/id" }
+          },
+          "anyOf": [{ "required": ["attack"] }, { "required": ["dc"] }]
+        },
+        "wildShapeAc": {
+          "type": "object", "additionalProperties": false, "required": ["base", "ability"],
+          "properties": { "base": { "type": "integer", "minimum": 10, "maximum": 20 }, "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] } }
+        },
+        "wildShapeTempHp": {
+          "type": "object", "additionalProperties": false, "required": ["multiplier"],
+          "properties": { "multiplier": { "type": "integer", "minimum": 2, "maximum": 5 } }
+        },
+        "wildShapeCasting": { "const": true }
+      }
+    },
+    "toggleBonusValue": {
+      "oneOf": [
+        { "$ref": "feat.schema.json#/properties/grants/properties/acBonus/properties/value" },
+        { "type": "object", "additionalProperties": false, "required": ["progression"],
+          "properties": { "progression": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*$" } } }
+      ]
+    },
     "extraAttack": {
       "type": "object",
       "additionalProperties": false,
@@ -52,12 +114,61 @@
       "items": { "$ref": "#/definitions/srdFeature" },
       "description": "SRD 能力，依等級排列。"
     },
+    "stateEndTriggers": {
+      "type": "array", "uniqueItems": true,
+      "items": { "enum": ["incapacitated", "unconscious", "heavyArmor", "armor", "shortRest"] }
+    },
+    "toggleState": {
+      "type": "object", "additionalProperties": false, "required": ["label"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1 },
+        "activeLabel": { "type": "string", "minLength": 1 },
+        "startLabel": { "type": "string", "minLength": 1 },
+        "endLabel": { "type": "string", "minLength": 1 },
+        "startHint": { "type": "string", "minLength": 1 },
+        "start": {
+          "type": "object", "additionalProperties": false,
+          "dependencies": { "cost": ["resource"] },
+          "properties": {
+            "resource": { "$ref": "#/definitions/id" },
+            "cost": { "type": "integer", "minimum": 1, "maximum": 5 },
+            "requires": { "type": "array", "uniqueItems": true, "items": { "const": "notHeavyArmor" } }
+          }
+        },
+        "endsOn": { "$ref": "#/definitions/stateEndTriggers" },
+        "endsOnByLevel": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["level", "endsOn"],
+            "properties": {
+              "level": { "$ref": "#/definitions/level" },
+              "endsOn": { "$ref": "#/definitions/stateEndTriggers" }
+            }
+          }
+        },
+        "blocksCasting": { "type": "boolean" },
+        "endsConcentration": { "type": "boolean" },
+        "duration": { "type": "string", "minLength": 1 },
+        "durationByLevel": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["level", "duration"],
+            "properties": {
+              "level": { "$ref": "#/definitions/level" },
+              "duration": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "summary": { "type": "string", "minLength": 1 }
+      }
+    },
     "feature": {
       "type": "object",
       "description": "一項能力。有 name 時是一般能力；沒有 name 時是只顯示文字的等級補充說明。",
       "additionalProperties": false,
       "required": ["level", "text"],
       "properties": {
+        "state": { "$ref": "#/definitions/toggleState" },
         "id": { "$ref": "#/definitions/id", "description": "能力 ID（全職業唯一），輸出為能力段落的 data-feature-id。舊版已有的照抄。" },
         "level": { "$ref": "#/definitions/level", "description": "取得此能力的等級。" },
         "name": { "type": "string", "minLength": 1, "description": "能力名稱；標題「等級 N：名稱」由等級自動組成。" },
@@ -70,6 +181,7 @@
         "cantripChoiceLabel": { "type": "string", "minLength": 1, "description": "升級時額外學會職業戲法的選單標籤（例如「施法補充」，顯示為「施法補充：額外吟遊詩人戲法」），選單的等級取自這個能力的 level，該等級的特性表 cantrips 須比前一級多。寫在有名稱的能力時接在 afterFeatChoice 之後（例如 4 級屬性值提升），寫在無名補充段落時接在 text 之後（例如 10 級施法補充）；那段文字須以粗體寫出同樣的標籤。" },
         "feat": { "enum": ["level", "style"], "description": "此能力給予專長選擇，專長選單接在能力段落內：level 為屬性值提升（可選一般專長，存檔欄位為「職業-level-等級」），style 為戰鬥風格專長。" },
         "hint": { "$ref": "#/definitions/hint" },
+        "stateGrants": { "$ref": "#/definitions/stateGrants" },
         "attackNote": { "type": "string", "minLength": 1, "description": "達到能力等級就自動加進武器攻擊備註的文字（例如聖光打擊「+1d8光耀傷害」），不需勾選。會存進角色資料、移除時靠相同字串比對：不可改字（class-id-baseline.json 的 attackNotes）。" },
         "attackNoteWeapons": { "enum": ["melee"], "description": "attackNote 只加在哪類武器：melee 為近戰武器（含武僧的「武藝」），遠程武器不加。省略時所有武器攻擊都加。" },
         "resistances":{ "$ref": "#/definitions/resistances", "description": "達到能力等級就有的傷害抗性，列在跑團總覽的「抗性」。" },
@@ -273,6 +385,7 @@
           "patternProperties": { "^(1[0-9]|20|[2-9])$": { "type": "string", "minLength": 1 } },
           "description": "職業等級達到鍵值後改用的攻擊備註（例如神聖打擊 14 級「+2d8光/黯傷害」），取代 attackNote；同樣存進角色資料、不可改字。須有 attackNote。"
         },
+        "stateGrants": { "$ref": "#/definitions/stateGrants" },
         "grants": { "$ref": "#/definitions/grants", "description": "勾選此選項（且達到能力等級）時獲得的項目，例如守護者的軍用武器與重甲。" }
       }
     },
@@ -374,6 +487,7 @@
           "description": "顯示的頁籤：overview 總覽、skills 技能（豁免與檢定）、spells 法術、weapons 動作頁的武器提示。"
         },
         "hideWhenIncapacitated": { "const": true, "description": "失能時隱藏（例如險境感知、反射閃避）。只影響總覽與技能頁籤。" },
+        "while": { "$ref": "#/definitions/stateId" },
         "group": { "enum": ["defense", "ability"], "description": "跑團總覽與技能頁的分組：defense 防禦（豁免優勢、閃避、減傷、免疫這類），ability 能力提醒（省略時）。只影響總覽與技能頁籤，panels 要含 overview 或 skills。" }
       }
     },
@@ -482,6 +596,8 @@
         },
         "level": { "$ref": "#/definitions/level", "description": "按鈕出現的等級；省略時同能力等級。" },
         "resource": { "type": "string", "description": "按鈕消耗的資源 key。" },
+        "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "使用能力消耗的點數，省略為 1。" },
+        "state": { "const": "start", "description": "跑團按鈕啟動同一個能力的開關狀態。" },
         "source": { "enum": ["invocation"], "description": "invocation：魔能祈喚本身的按鈕（只用於契術師魔能祈喚附錄的小節）。按鈕來源顯示為「魔能祈喚」，說明為整段祈喚文字，須已選擇此祈喚才出現。" },
         "selectedOptionOnly": { "const": true, "description": "跑團說明只顯示目前勾選的選項段落（例如狩獵目標）；未勾選時提示「請在職業能力中選擇能力名稱。」。只用於有 options 的能力層按鈕。" },
         "tabletopHidden": { "const": true, "description": "跑團模式不顯示此按鈕（例如本能飛撲已併入狂暴說明，只保留 key 給舊偏好）。" },

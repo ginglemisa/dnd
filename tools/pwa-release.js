@@ -8,7 +8,7 @@ const { createHash } = require("node:crypto");
 const scriptNames = `
   analytics scroll-to-top dice-roller magic-items
   tool-content.generated equipment-text.generated equipment-notes spell-list condition action-panel character-rules app-dialog
-  adventure-journal tabletop-mode tabletop-druid tabletop-resources tabletop-actions
+  adventure-journal tabletop-mode creature-dialog tabletop-states tabletop-druid tabletop-resources tabletop-actions
   tabletop-spells tabletop-custom-spells legal-modal legal-about onboarding-tour quick-build
   spellbook spell-management share-readonly class-option-memory proficiency-check multiclass-ui class-ritual page-swipe
   deity-info al-rules sheet-utils feat-ui spell-sources class-features-ui equipment-content.generated

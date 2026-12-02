@@ -10332,6 +10332,149 @@ async function verifyUserSubclassShare(browser, url) {
   }
 }
 
+// 自創開關狀態：能力、條件給予、跑團按鈕與提示在同一個作品內引用。
+async function verifyUserToggleStates(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 375, height: 810 }, reducedMotion: "reduce" });
+  const id = "user-sc-statels1";
+  const toggleId = id + "-f1";
+  const subclass = { id, class: "fighter", name: "燼鋼護衛", shortName: "燼鋼", featureSeq: 2, features: [
+    { n: 1, level: 3, name: "燼鋼姿態", text: "舉起護盾，讓餘燼覆蓋你。", state: { label: "燼鋼", start: { use: { from: "self" } },
+      endsOn: ["shortRest"], blocksCasting: true, temporaryHp: { kind: "classLevel", multiplier: 2 } },
+    resource: { uses: { kind: "fixed", count: 2 }, recover: { short: "all" } },
+    stateGrants: [{ state: toggleId, grants: { acBonus: { value: 2 }, resistances: ["fire"] } }] },
+    { n: 2, level: 7, name: "揚燼", text: "你可以揮出一陣餘燼。", hint: { panels: ["overview"], while: toggleId },
+      actions: [{ n: 1, label: "揚燼", mode: "bonus", level: 7, while: toggleId }], actionSeq: 1 }
+  ] };
+  const character = { class: "fighter", level: "7", race: "human", background: "soldier", subclass: id,
+    hp: "40", __userContent: { version: 1, feats: [], subclasses: [subclass] } };
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode?.getStateDefinitions);
+    await page.locator("#legal-ack-btn").click();
+    const validation = await page.evaluate(data => {
+      const work = data.__userContent.subclasses[0];
+      const first = work.features[0];
+      const second = work.features[1];
+      const accepts = (features) => {
+        try {
+          validateCharacterState({ ...data, __userContent: { ...data.__userContent, subclasses: [{ ...work, features }] } });
+          return true;
+        } catch (_error) { return false; }
+      };
+      const modified = patch => [{ ...first, ...patch }, second];
+      const grant = first.stateGrants[0];
+      return [
+        accepts(work.features),
+        accepts(modified({ state: { ...first.state, label: "長到不能存入的名稱" } })),
+        accepts(modified({ state: { ...first.state, endsOn: ["unknown"] } })),
+        accepts(modified({ stateGrants: [grant, grant, grant] })),
+        accepts(modified({ stateGrants: [{ ...grant, state: "user-sc-other001-f1" }] })),
+        accepts(modified({ stateGrants: [{ ...grant, grants: { skills: ["運動"] } }] })),
+        accepts(modified({ stateGrants: [{ ...grant, grants: { resistances: { choose: 1 } } }] })),
+        accepts(modified({ stateGrants: [{ ...grant, grants: { wildShapeCasting: true } }] })),
+        accepts([first, { ...second, hint: { ...second.hint, while: "missing" } }])
+      ];
+    }, character);
+    assert.deepEqual(validation, [true, false, false, false, false, false, false, false, false]);
+    await page.evaluate(data => applyCharacterWithLibrary(data), character);
+    const snapshots = await page.evaluate(stateId => {
+      const read = () => ({
+        sources: getActiveEffectSources().some(entry => entry.state === stateId),
+        tabletopSources: TabletopMode.getEffectSources().filter(entry => entry.state === stateId).map(entry => entry.effects),
+        hints: TabletopMode.getClassHintEntries("overview").some(entry => entry.label === "揚燼"),
+        actions: ActionPanel.getTabletopOptions("bonus").find(entry => entry.key === stateId.replace(/f1$/u, "f2-a1"))?.while
+      });
+      const before = read();
+      const started = TabletopMode.startState(stateId);
+      const after = read();
+      const state = TabletopMode.collectState();
+      const share = collectShareState();
+      const rest = TabletopMode.commitRest("shortRest", {}, TabletopMode.getRestContext().token);
+      return { before, started, after, tempHp: state.temporaryHp, spent: state.builtInResourceUsage[stateId + "-r"],
+        retainedState: Boolean(share.activeStates), sharedFeature: share.__userContent.subclasses[0].features[0].state?.label,
+        rest, afterRest: read() };
+    }, toggleId);
+    assert.deepEqual(snapshots.before, { sources: false, tabletopSources: [], hints: false, actions: toggleId });
+    assert.equal(snapshots.started.ok, true);
+    assert.deepEqual(snapshots.after, { sources: false, tabletopSources: [{ resistances: ["fire"], acBonus: { value: 2 } }], hints: true, actions: toggleId });
+    assert.deepEqual([snapshots.tempHp, snapshots.spent, snapshots.retainedState, snapshots.sharedFeature], [14, 1, false, "燼鋼"]);
+    assert.deepEqual(snapshots.rest.endedStates, [toggleId]);
+    assert.deepEqual(snapshots.afterRest, snapshots.before);
+
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); TabletopActions.setMode("bonus"); });
+    const conditionalAction = page.locator('[data-action-option-key="' + id + '-f2-a1"]');
+    assert.equal(await conditionalAction.count(), 0);
+    await page.locator("#tabletop-action-manage").click();
+    const manager = page.locator('.app-dialog[data-variant="action-manager"]');
+    assert.equal(await manager.getByText("燼鋼中才出現", { exact: true }).isVisible(), true);
+    await manager.locator(".app-dialog__close").click();
+    await page.evaluate(stateId => TabletopMode.startState(stateId), toggleId);
+    await conditionalAction.waitFor();
+    await page.evaluate(stateId => { TabletopMode.endState(stateId); TabletopMode.setMode("sheet"); }, toggleId);
+
+    await page.evaluate(subclassId => { void UserContent.openSubclassEditor(subclassId); }, id);
+    const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
+    await editor.waitFor();
+    const first = editor.locator(".user-subclass-feature").first();
+    if (await first.getAttribute("open") === null) await first.locator("summary").first().click();
+    const section = first.locator(".user-content-state-grants");
+    await section.getByRole("button", { name: "＋ 加上狀態中才有的效果" }).click();
+    assert.equal(await section.getByRole("button", { name: "＋ 加上狀態中才有的效果" }).isDisabled(), true);
+    await editor.getByRole("button", { name: "儲存子職" }).click();
+    assert.equal(await section.getByText("請選擇狀態。", { exact: true }).isVisible(), true);
+    await section.getByRole("button", { name: "刪除這組效果" }).last().click();
+    await first.getByLabel("狀態名稱", { exact: true }).fill("燼鋼化身");
+    assert.equal(await section.getByLabel("狀態", { exact: true }).locator("option:checked").textContent(), "燼鋼化身中");
+    const geometry = await editor.evaluate(dialog => {
+      const body = dialog.querySelector(".app-dialog__body");
+      return [dialog.getBoundingClientRect().width <= innerWidth, body.scrollWidth <= body.clientWidth + 1];
+    });
+    assert.deepEqual(geometry, [true, true], "the added editors fit within the 375 px dialog");
+    await editor.getByRole("button", { name: "儲存子職" }).click();
+    await editor.waitFor({ state: "hidden" });
+    await page.evaluate(subclassId => { void UserContent.openSubclassEditor(subclassId); }, id);
+    await editor.waitFor();
+    assert.equal(await editor.locator(".user-subclass-feature").first().getByLabel("狀態名稱", { exact: true }).inputValue(), "燼鋼化身");
+    await editor.locator(".app-dialog__close").click();
+    await editor.waitFor({ state: "hidden" });
+
+    const afterMerge = await page.evaluate(data => {
+      const result = UserContent.mergeLibrary(data.__userContent);
+      const copy = UserContent.getSubclasses().find(item => item.id !== data.subclass);
+      return { ok: result.ok, copied: copy ? [copy.id + "-f1", copy.features[0].stateGrants[0].state,
+        copy.features[1].hint.while, copy.features[1].actions[0].while] : [] };
+    }, character);
+    assert.equal(afterMerge.ok, true);
+    assert.equal(afterMerge.copied.length, 4);
+    assert.equal(new Set(afterMerge.copied).size, 1, "a copied subclass's local state references follow its new ID");
+    const sharedHash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const sharedUrl = new URL(url);
+    sharedUrl.hash = sharedHash;
+    const shared = await newUiPage(browser);
+    try {
+      await shared.goto(sharedUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && window.TabletopMode?.getStateDefinitions);
+      const sharedResult = await shared.evaluate(stateId => {
+        const key = "dnd.userContentLibrary.v1";
+        const before = localStorage.getItem(key);
+        const started = TabletopMode.startState(stateId);
+        return [started.ok, TabletopMode.isStateActive(stateId), before, localStorage.getItem(key)];
+      }, toggleId);
+      assert.deepEqual(sharedResult, [true, true, null, null], "a share page can activate a shared custom state without storing the work on the device");
+    } finally { await shared.close(); }
+    await page.evaluate(({ stateId, subclassId }) => {
+      TabletopMode.startState(stateId);
+      void UserContent.openSubclassEditor(subclassId);
+    }, { stateId: toggleId, subclassId: id });
+    await editor.getByRole("button", { name: "刪除這個子職" }).click();
+    await page.getByRole("button", { name: "刪除", exact: true }).click();
+    await editor.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(stateId => TabletopMode.collectState().activeStates?.some(entry => entry.id === stateId) || false, toggleId), false,
+      "deleting the source work removes the active state from the character save");
+    console.log("User toggle states: import validation, resource, temporary HP, conditional effects and hints, short rest, editing at 375px, duplicate IDs and share mode passed.");
+  } finally { await page.close(); }
+}
+
 // ── 成為施法者（兼職 B2，MULTICLASS-PLAN 決定 22、B1 定案）：野蠻人、戰士、武僧、盜賊的自創子職可以施法 ──
 function castingSubclassContent(subclassExtra = {}) {
   return { version: 1, feats: [], subclasses: [{ id: "user-sc-rustcast", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 1,
@@ -11294,6 +11437,63 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
 
 // 魔力泉湧的臨時法術位（4d-2，規劃 21.22）：跑團狀態 createdSpellSlots，autosave、JSON 帶，分享不帶；沒有時省略；
 // 匯入預檢只收 1～5 環、整數、count 1～20、used 0～count，不合格整份拒絕。分享頁照樣可以轉換，只在頁面記憶體。
+async function verifyToggleStateSavesAndShare(browser, url) {
+  const page = await newUiPage(browser);
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.TabletopStates && document.readyState === "complete");
+    const hash = await page.evaluate(async () => {
+      const id = "barbarian-rage";
+      applyStateObject({ class: "barbarian", level: "5", race: "human", hp: "15" });
+      assertState(!Object.hasOwn(collectStateObject(), "activeStates"), "inactive state omitted");
+      for (const activeStates of [{}, [{ id: "x", extra: true }], [{ id }, { id }],
+        [{ id: "spell-polymorph", by: "unknown" }], [{ id: "spell-polymorph", used: { bite: 0 } }],
+        [{ id: "spell-polymorph", used: { "bad id": 1 } }], Array.from({ length: 21 }, (_, i) => ({ id: "test-" + i }))]) {
+        let message = "";
+        try { validateCharacterState({ activeStates }); } catch (error) { message = error.message; }
+        assertState(message === "開關狀態格式不正確", "malformed states rejected");
+      }
+      validateCharacterState({ activeStates: [{ id: "spell-polymorph", form: "brown_bear", by: "self", used: { bite: 1 } }] });
+      assertState(TabletopMode.startState(id).ok, "rage starts");
+      const json = JSON.parse(collectJsonExportText().text);
+      assertState(json.activeStates?.[0]?.id === id && json.__saveVersion === CHARACTER_STATE_VERSION, "export carries the state");
+      TabletopMode.applyState({});
+      applyStateObject(migrateCharacterState(validateCharacterState(json)));
+      assertState(TabletopMode.isStateActive(id), "JSON restore keeps Rage");
+      saveAllFields();
+      const share = collectShareState();
+      assertState(!Object.hasOwn(share, "activeStates"), "share excludes active states");
+      return encodeStateToHash(share);
+
+      function assertState(condition, label) { if (!condition) throw new Error(label); }
+    });
+    await page.reload();
+    await page.waitForFunction(() => TabletopMode.isStateActive("barbarian-rage") && !autosaveRestoreBlocked);
+    assert.deepEqual(await page.evaluate(() => TabletopMode.collectState().activeStates), [{ id: "barbarian-rage" }]);
+    const shared = await newUiPage(browser);
+    try {
+      const sharedUrl = new URL(url);
+      sharedUrl.hash = hash;
+      await shared.goto(sharedUrl.href);
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class")?.value === "barbarian");
+      await shared.locator("#legal-ack-btn").click();
+      await shared.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
+      const before = await shared.evaluate(() => localStorage.getItem("dndchar_autosave_v1"));
+      await shared.locator("#tabletop-state-overview").getByRole("button", { name: "進入狂暴", exact: true }).click();
+      await shared.getByRole("alertdialog", { name: "進入狂暴？" }).getByRole("button", { name: "進入狂暴", exact: true }).click();
+      await shared.waitForFunction(() => TabletopMode.isStateActive("barbarian-rage"));
+      assert.equal(await shared.evaluate(() => localStorage.getItem("dndchar_autosave_v1")), before);
+      await shared.locator("#tabletop-state-overview").getByRole("button", { name: "結束狂暴", exact: true }).click();
+      await shared.waitForFunction(() => !TabletopMode.isStateActive("barbarian-rage"));
+    } finally {
+      await shared.close();
+    }
+  } finally {
+    await page.close();
+  }
+  console.log("Toggle state character JSON, autosave, validation and in-memory share play passed.");
+}
+
 async function verifyFontOfMagicSaves(browser, url) {
   const page = await newUiPage(browser);
   try {
@@ -17163,6 +17363,8 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
+    if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
     if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) await verifyTabLock(browser, url);
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
     if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }

@@ -669,3 +669,11 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
     .quick-build-flow-section + .quick-build-flow-section) {
   border-color: var(--border-decoration);
 }
+
+/* 跑團的開關狀態沿用荒野形態的狀態卡、次數格與狀態列。 */
+.tabletop-state-card__ready { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .65rem; }
+.tabletop-state-card__ready button { margin-left: auto; }
+.tabletop-state-card .druid-card__head { flex-wrap: wrap; align-items: center; gap: .3rem .75rem; }
+.tabletop-state-card__summary { margin: 0; padding-inline-start: 1.75rem; }
+.tabletop-state-card__timing { color: var(--text-muted); }
+.tabletop-state-confirm p { margin: 0 0 .55rem; }

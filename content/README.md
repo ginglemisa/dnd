@@ -375,6 +375,12 @@ resource:
 
 - `masteryOptions: [推離, 削弱, 緩速]`：取得此能力後，用能使用精通屬性的武器攻擊時可以改用的精通屬性（戰士「戰術大師」）。跑團行動頁的武器備註在武器本身的精通後面，列出其中武器沒有的幾種。網站經 `getClassMasteryOptions()` 讀取。
 
+## 跑團開關狀態
+
+職業或子職能力用自己的 `id` 登記為狀態，`state.label` 是總覽的名稱。開始所需的資源、消耗點數和穿戴條件寫在 `state.start`，同一能力的動作可用 `state: start` 開關。狀態的效果摘要與純顯示時限分別寫在 `state.summary` 和 `state.duration`。提前結束的條件寫在 `endsOn`，也可依能力擁有者的職業等級寫 `endsOnByLevel`。
+
+能力、職業勾選選項或專長的條件給予寫成 `stateGrants: [{ state: 狀態 ID, grants: { … } }]`。`hint.while` 與專長 `hints[].while` 用相同的狀態 ID。建置檢查引用與各種給予的形狀。固定數值、抗性、優勢等暫時給予可用，熟練、語言、最大 HP 等常駐給予寫在原有的 `grants`。荒野形態專用給予用 `druid-wild-shape`。武器、徒手、技能與法術的狀態加值由跑團畫面套用。
+
 ## 抗性與休息
 
 - `resistances: [poison]`：達到能力等級就有的傷害抗性；寫在選項上時勾選該選項才有。

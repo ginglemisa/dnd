@@ -382,6 +382,33 @@ function sheetScreens({ extreme }) {
       { name: "兼職視窗", open: async page => { await page.evaluate(() => { void window.MulticlassUI.openAddDialog("monk"); }); await page.locator(".app-dialog").last().waitFor(); }, root: lastDialog },
       { name: "生命骰視窗", open: async page => { await page.evaluate(() => { void window.MulticlassUI.openHitDiceDialog(); }); await page.locator(".app-dialog").last().waitFor(); }, root: lastDialog }
     );
+  } else {
+    const openPolymorphCard = async page => {
+      await panel("overview")(page);
+      await page.evaluate(() => {
+        if (TabletopMode.isStateActive("spell-polymorph")) return;
+        const result = TabletopMode.startState("spell-polymorph", { form: "brown_bear", by: "other" });
+        if (!result.ok) throw new Error(result.message);
+      });
+      await page.locator(".polymorph-card").waitFor();
+    };
+    screens.push(
+      { name: "跑團：變形術精簡卡", open: openPolymorphCard, root: ".polymorph-card" },
+      { name: "生物視窗：棕熊", open: async page => {
+        await openPolymorphCard(page);
+        await page.locator("[data-polymorph-view]").click();
+        await page.locator('.app-dialog[data-variant="creature-sheet"]').waitFor();
+        assert.equal(await page.locator(".creature-sheet__details").evaluate(details => details.open), true);
+      }, root: lastDialog },
+      { name: "生物視窗：成年金龍", open: async page => {
+        await page.evaluate(() => {
+          TabletopMode.endState("spell-polymorph");
+          void CreatureDialog.open({ creatureId: "adult_gold_dragon" });
+        });
+        await page.locator('.app-dialog[data-variant="creature-sheet"]').waitFor();
+        assert.equal(await page.locator(".creature-sheet__details").evaluate(details => details.open), false);
+      }, root: lastDialog }
+    );
   }
   return screens;
 }

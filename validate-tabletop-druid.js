@@ -8,6 +8,140 @@ const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 
+async function checkPolymorph(browser, baseUrl) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  try {
+    await page.goto(`${baseUrl}/index.html?analytics=owner`);
+    await page.waitForFunction(() => Boolean(window.TabletopPolymorph));
+    await page.check("#legal-dismiss");
+    await page.click("#legal-close-btn");
+    await page.evaluate(() => {
+      applyStateObject({ __autoCalculatedChecks: true, class: "wizard", level: "7", hp: "20", con: "14", int: "18" });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+      TabletopMode.setConcentrationSpellId("bless");
+    });
+    const state = () => page.evaluate(() => TabletopMode.collectState());
+    const spent = () => page.evaluate(() => document.querySelectorAll('[id^="spellslot"] input:checked').length);
+    const openCast = async () => {
+      await page.evaluate(() => {
+        const spellId = "polymorph";
+        void TabletopSpells.showSpellDetail({ spellId, spell: SpellCatalog.getSpell(spellId), source: "職業", spellClass: "wizard" });
+      });
+      await page.getByRole("button", { name: "施法", exact: true }).click();
+      await page.getByLabel("自己（在跑團模式顯示變形卡）").check();
+      await page.getByRole("button", { name: "施法", exact: true }).click();
+      await page.getByRole("heading", { name: "選擇變形的野獸" }).waitFor();
+    };
+    const pick = id => page.locator(`[data-creature-id="${id}"] .bestiary-viewer__choose`).click();
+    const usedBefore = await spent();
+    await openCast();
+    assert.equal(await spent(), usedBefore, "picking has not spent the slot");
+    assert.equal((await state()).concentrationSpellId, "bless", "picking has not changed concentration");
+    assert.equal(await page.locator('[data-creature-id="tyrannosaurus_rex"]').count(), 0, "cannot select CR above character level");
+    assert.equal(await page.locator('[data-creature-id="swarm_of_rats"]').count(), 0, "cannot select a swarm");
+    await page.keyboard.press("Escape");
+    await page.getByText(/沒有選野獸，所以這次施法已經取消/).waitFor();
+    assert.equal(await spent(), usedBefore);
+    assert.equal((await state()).concentrationSpellId, "bless");
+
+    await page.evaluate(() => TabletopMode.setTemporaryHp(60));
+    await openCast();
+    await pick("brown_bear");
+    const card = page.locator(".polymorph-card");
+    await card.waitFor();
+    const bearHp = await page.evaluate(() => BestiaryCatalog.getTabletopView("brown_bear").hpAverage);
+    assert.match(await card.innerText(), new RegExp(`60／${bearHp}`), "higher temporary HP is preserved");
+    assert.equal(await spent(), usedBefore + 1);
+    assert.equal((await state()).concentrationSpellId, "polymorph");
+    assert.equal(await page.evaluate(() => TabletopMode.getCastingBlocker().blocked), true);
+    assert.equal(await page.evaluate(() => "activeStates" in collectShareState()), false);
+
+    await card.getByRole("button", { name: "查看棕熊的資料卡" }).click();
+    const creature = page.locator('.app-dialog[data-variant="creature-sheet"]');
+    await creature.waitFor();
+    const hp = creature.getByRole("textbox", { name: "HP 數字" });
+    const applyHp = async (amount, name) => {
+      await hp.fill(String(amount));
+      await creature.getByRole("button", { name, exact: true }).click();
+    };
+    await applyHp(3, "受傷");
+    assert.equal((await state()).temporaryHp, 57);
+    await applyHp(2, "治療");
+    assert.equal(await page.evaluate(() => TabletopMode.getLifeStatus().currentHp), 22);
+    await applyHp(50, "設為臨時 HP");
+    assert.equal((await state()).temporaryHp, 50);
+    await applyHp(50, "受傷");
+    await creature.waitFor({ state: "hidden" });
+    assert.equal((await state()).activeStates, undefined);
+    await page.locator("#tabletop-undo").click();
+    await card.waitFor();
+    assert.equal((await state()).temporaryHp, 50);
+    await page.evaluate(() => TabletopMode.setConcentrationSpellId("bless"));
+    await card.waitFor({ state: "hidden" });
+    assert.equal((await state()).temporaryHp, 0, "replacing concentration clears temporary HP");
+
+    await page.locator("#tabletop-condition-manage").click();
+    await page.locator("#tabletop-condition-modal").getByRole("button", { name: "選擇野獸" }).click();
+    await pick("giant_octopus");
+    await card.waitFor();
+    assert.equal((await state()).concentrationSpellId, "bless", "another caster does not replace concentration");
+    await card.getByRole("button", { name: /查看.*的資料卡/ }).click();
+    await creature.locator('[data-creature-action="ink"]').getByRole("checkbox").check();
+    assert.deepEqual((await state()).activeStates[0].used, { ink: 1 });
+    await creature.getByRole("button", { name: "關閉", exact: true }).click();
+    await page.evaluate(() => {
+      const saved = JSON.parse(JSON.stringify(collectStateObject()));
+      validateCharacterState(saved);
+      TabletopMode.applyState(saved);
+      saveAllFields();
+    });
+    await page.reload();
+    await page.waitForFunction(() => TabletopMode.getActiveStateRecord("spell-polymorph")?.used?.ink === 1);
+    assert.equal((await state()).activeStates[0].by, "other");
+    await page.evaluate(() => {
+      TabletopMode.endState("spell-polymorph");
+      const result = TabletopMode.startState("spell-polymorph", { form: "ape", by: "other" });
+      if (!result.ok) throw new Error(result.message);
+      DiceRoller.setEnabled(false);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    });
+    await card.getByRole("button", { name: /查看.*的資料卡/ }).click();
+    const rechargeable = creature.locator('[data-creature-action="attack-1"]');
+    const checkbox = rechargeable.getByRole("checkbox");
+    await checkbox.check();
+    const manualRecharge = rechargeable.getByRole("button", { name: "標記為已充能" });
+    assert.equal(await rechargeable.locator(".tabletop-inline-roll").first().isDisabled(), true);
+    await manualRecharge.click();
+    assert.equal(await checkbox.isChecked(), false);
+    assert.equal((await state()).activeStates[0].used, undefined);
+    await creature.getByRole("button", { name: "關閉", exact: true }).click();
+    await page.evaluate(() => {
+      DiceRoller.setEnabled(true);
+      const original = crypto.getRandomValues;
+      window.restoreRechargeRandom = () => { crypto.getRandomValues = original; };
+      crypto.getRandomValues = items => { items[0] = window.rechargeDieValue; return items; };
+      window.rechargeDieValue = 2;
+    });
+    await card.getByRole("button", { name: /查看.*的資料卡/ }).click();
+    await checkbox.check();
+    const rollRecharge = rechargeable.getByRole("button", { name: /擲骰決定.*充能/ });
+    await rollRecharge.click();
+    assert.equal(await checkbox.isChecked(), true, "failed recharge leaves the ability used");
+    await page.evaluate(() => { window.rechargeDieValue = 5; });
+    await rollRecharge.click();
+    assert.equal(await checkbox.isChecked(), false, "successful recharge restores the ability");
+    await page.evaluate(() => window.restoreRechargeRandom());
+    assert.deepEqual(pageErrors, [], "polymorph browser runtime errors");
+    console.log("Polymorph: targets, cancellation, concentration, temporary HP, undo, save, sharing and creature usage passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 // The same browser harness covers persistent effects on normal and beast stats.
 async function checkPersistentSpells(page) {
   await page.evaluate(() => {
@@ -1421,6 +1555,7 @@ async function main() {
     await checkWildShapeMagicWeaponCard(page);
     await checkMagicItemButtonsInWildShape(page);
     await checkHighLevelDruid(page);
+    await checkPolymorph(browser, `http://127.0.0.1:${server.address().port}`);
     await checkLegacyDruidSaves(browser, `http://127.0.0.1:${server.address().port}`);
     await checkCustomBeastsAndCrGrant(browser, `http://127.0.0.1:${server.address().port}`);
     assert.deepEqual(errors, [], "browser runtime errors");

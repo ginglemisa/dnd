@@ -104,21 +104,11 @@
     return (beast.senseList || []).map(sense => `${sense.label} ${sense.feet} 呎`);
   }
 
-  function damageText(damage) {
-    return damage.expression ? `${damage.expression} ${damage.type}` : `${damage.fixed} ${damage.type}`;
-  }
-
   // 形態卡片的主要攻擊一行：「咬擊 +4・1d6+2 穿刺傷害」；沒有攻擊檢定的野獸列第一個動作名稱。
   function mainAttackLine(beast) {
     const attack = beast.actions.find(action => Number.isFinite(action.hit));
     if (!attack) return beast.actions[0]?.name || "";
-    return `${attack.name} ${signed(attack.hit)}・${(attack.damage || []).map(damageText).join(" + ")}`;
-  }
-
-  function attackReachText(action) {
-    const attack = action.attack || {};
-    const distance = [attack.reach ? `觸及 ${attack.reach} 呎` : "", attack.range ? `射程 ${attack.range.join("／")} 呎` : ""].filter(Boolean).join("或");
-    return [attack.kind, distance].filter(Boolean).join("・");
+    return `${attack.name} ${signed(attack.hit)}・${(attack.damage || []).map(globalScope.CreatureDialog.damageText).join(" + ")}`;
   }
 
   // 剩餘次數：「剩 2／3」＋小方框（打勾＝用掉，跟法術位、資源頁一樣；5e 使用者決定）。
@@ -361,6 +351,10 @@
   // 變形：沒有可用的已知形態時，視窗內說明並提供「選擇已知形態」；選完回到變形視窗。
   async function openShape(trigger) {
     if (!api() || context().level < 2) return false;
+    if (api().isStateActive("spell-polymorph")) {
+      globalScope.AppDialog.notify("變形術中不能使用荒野形態。請先解除變形。", { tone: "warning" });
+      return false;
+    }
     for (;;) {
       const result = await shapeDialog(trigger);
       if (result !== "known") return Boolean(result?.ok);
@@ -443,10 +437,12 @@
     const cards = known.map(item => createFormCard(item, c, groupName));
     let selected = cards.some(card => card.key === c.druid.formKey) ? c.druid.formKey : cards[0].key;
     list.append(...cards.map(card => card.card));
-    const effects = el("p", `變形後：臨時 HP ${c.level}・最長 ${c.rules.hours} 小時・${c.rules.beastSpells ? "可施法（材料標價或會消耗的除外）" : "不能施法（專注照常維持）"}`, "druid-shape__effects");
+    const tempHpGain = api().getDruidTemporaryHpGain?.(c.level) ?? c.level;
+    const canCast = api().canCastInDruidForm?.(c.rules) ?? c.rules.beastSpells;
+    const effects = el("p", `變形後：臨時 HP ${tempHpGain}・最長 ${c.rules.hours} 小時・${canCast ? "可施法（材料標價或會消耗的除外）" : "不能施法（專注照常維持）"}`, "druid-shape__effects");
     content.append(manage, list, effects);
     const temporaryHp = api().collectState().temporaryHp;
-    const keep = temporaryHp > 0 ? checkField(content, `保留目前的 ${temporaryHp} 點臨時 HP（不勾選則換成 ${c.level} 點，不相加）`, temporaryHp >= c.level) : null;
+    const keep = temporaryHp > 0 ? checkField(content, `保留目前的 ${temporaryHp} 點臨時 HP（不勾選則換成 ${tempHpGain} 點，不相加）`, temporaryHp >= tempHpGain) : null;
 
     const advanced = el("details", "", "druid-advanced");
     const summary = el("summary");
@@ -759,22 +755,8 @@
     const beast = form();
     const action = beast?.actions.find(item => item.id === option.beastActionId);
     if (!action?.textParts) { target.textContent = option.description; return; }
-    appendTextParts(target, action.textParts, `${nameOf(beast.key)}${action.name}`, action.recovery && isUsed(beast, action));
+    globalScope.CreatureDialog.appendTextParts(target, action.textParts, `${nameOf(beast.key)}${action.name}`, action.recovery && isUsed(beast, action));
   }
-
-  // 說明分段（bestiary.js 的 textParts）：文字照原文，骰子畫成可按的骰子（跟喝藥水說明裡的骰子同一個樣子），後面接傷害類型。
-  function appendTextParts(target, parts, rollLabel, disabled = false) {
-    for (const part of parts) {
-      if (!part.dice) { target.append(document.createTextNode(part.text)); continue; }
-      const roll = el("button", part.dice, "tabletop-dice-expression");
-      roll.type = "button";
-      roll.disabled = Boolean(disabled) || !diceEnabled();
-      roll.setAttribute("aria-label", !diceEnabled() ? `${part.dice}；請先開啟擲骰系統` : `擲${rollLabel}：${part.dice} ${part.after}`);
-      roll.addEventListener("click", () => globalScope.DiceRoller?.rollExpression?.(part.dice, { label: `${rollLabel}：${part.dice} ${part.after}` }));
-      target.append(roll, document.createTextNode(` ${part.after}`));
-    }
-  }
-
 
   // 「可用選項」裡的野獸動作（沒有攻擊檢定）：豁免、傷害擲骰與使用限制；說明句子裡的骰子已經在說明裡（inText），不另放按鈕。
   function appendBeastAction(target, beast, action) {
@@ -793,64 +775,11 @@
     target.appendChild(controls);
   }
 
-  function weaponField(list, term, ...children) {
-    const item = el("div", "", "tabletop-weapon-field");
-    const description = el("dd");
-    description.append(...children);
-    item.append(el("dt", term, "sr-only"), description);
-    list.appendChild(item);
-    return item;
-  }
-
-  function inlineRoll(text, label, roll, disabled) {
-    const control = el("button", text, "tabletop-inline-roll");
-    control.type = "button";
-    control.disabled = disabled || !diceEnabled();
-    control.setAttribute("aria-label", !diceEnabled() ? `${label}；請先開啟擲骰系統` : `擲${label}`);
-    control.addEventListener("click", roll);
-    return control;
-  }
-
   // 原初打擊勾選且可用時的攻擊備註：取自內容檔的 attackNote（15 級起 attackNoteByLevel），和武器卡備註同一段字。
   function primalStrikeNote() {
     const id = "druid-elemental-fury-primal-strike";
     if (!globalScope.isClassOptionControlAvailable?.(id) || !document.getElementById(id)?.checked) return "";
     return globalScope.getClassOptionAttackNote?.(id) || "";
-  }
-
-  // 野獸攻擊卡：和武器卡同一個骨架（名稱、命中、傷害、備註），備註是攻擊方式、動作自己的短效果句（句子裡的骰子可以按）與原初打擊。
-  function createBeastAttackCard(beast, action, primalNote) {
-    const used = Boolean(action.recovery && isUsed(beast, action));
-    const card = el("section", "", "weapon-attack-card tabletop-weapon-attack-card druid-beast-attack-card");
-    card.dataset.beastAction = action.id;
-    card.setAttribute("aria-label", `${action.name}野獸攻擊`);
-    const list = el("dl", "", "weapon-attack-fields tabletop-weapon-fields");
-    const rollLabel = `${nameOf(beast.key)}${action.name}`;
-    weaponField(list, "名稱", el("span", action.name, "druid-beast-attack-card__name"));
-    weaponField(list, "命中", inlineRoll(signed(action.hit), `${rollLabel}命中`, () => globalScope.DiceRoller?.roll?.({
-      count: 1, sides: 20, modifier: action.hit, includeModifier: true, label: `${rollLabel}命中` }), used));
-    weaponField(list, "傷害", ...(action.damage || []).map(damage => damage.expression
-      ? inlineRoll(damageText(damage), `${rollLabel}傷害 ${damageText(damage)}`, () => globalScope.DiceRoller?.rollExpression?.(damage.expression, { label: `${rollLabel}：${damageText(damage)}` }), used)
-      : el("span", damageText(damage), "druid-beast-attack-card__fixed")));
-    const note = el("div", "", "druid-beast-attack-card__note");
-    note.append(el("span", attackReachText(action), "druid-beast-attack-card__reach"));
-    if (action.textParts) {
-      const effect = el("span", "", "druid-beast-attack-card__effect");
-      appendTextParts(effect, action.textParts, rollLabel, used);
-      note.append(effect);
-    } else if (action.text) note.append(el("span", action.text, "druid-beast-attack-card__effect"));
-    if (primalNote) note.append(el("span", primalNote, "druid-beast-attack-card__effect"));
-    const extras = [];
-    for (const item of (action.conditional || []).filter(entry => !entry.inText)) {
-      const row = el("div", "", "druid-button-row");
-      rollButton(row, `${item.name} ${item.expression}（條件成立時）`, item.expression).disabled ||= used;
-      extras.push(row);
-    }
-    if (action.recovery) extras.push(createRecoveryControls(beast, action));
-    const noteField = weaponField(list, "備註", note, ...extras);
-    noteField.classList.add("druid-beast-attack-card__note-field");
-    card.append(list);
-    return card;
   }
 
   // 行動頁武器區：野獸的攻擊卡（特性只在總覽的狀態卡寫一次，5e）＋穿戴／持用的武器。
@@ -863,8 +792,14 @@
     if (!diceEnabled()) wrap.append(diceOffNote());
     const primalNote = primalStrikeNote();
     const attacks = beast.actions.filter(item => Number.isFinite(item.hit));
-    wrap.append(...attacks.map(action => createBeastAttackCard(beast, action, primalNote)));
+    wrap.append(...attacks.map(action => globalScope.CreatureDialog.createBeastAttackCard(action, {
+      creatureName: nameOf(beast.key),
+      used: Boolean(action.recovery && isUsed(beast, action)),
+      primalNote,
+      recoveryControl: action.recovery ? createRecoveryControls(beast, action) : null
+    })));
     if (!attacks.length) wrap.append(el("p", "這種形態沒有攻擊；能做的事在下面的「可用選項」。", "druid-resource-note"));
+    if (api().isStateActive?.("barbarian-rage")) wrap.append(el("p", "野獸攻擊的狂暴傷害由 DM 裁定後另加。", "druid-resource-note"));
     const main2Shield = document.getElementById("offHandAsMain")?.checked === true
       && globalScope.isEffectiveEquippedShield?.();
     const hands = main2Shield ? ["main"] : ["main", "off"];
@@ -908,7 +843,7 @@
     } else if (missingKey) {
       mount.append(el("p", "這隻自創生物被刪除了，或不在這台裝置上。數值照原形算；資料回來後會自動恢復。", "druid-card__warning"));
     } else {
-      mount.append(el("p", `附贈動作變成已知的野獸：最長 ${c.rules.hours} 小時，獲得 ${c.level} 點臨時 HP。`, "druid-card__note"));
+      mount.append(el("p", `附贈動作變成已知的野獸：最長 ${c.rules.hours} 小時，獲得 ${api().getDruidTemporaryHpGain?.(c.level) ?? c.level} 點臨時 HP。`, "druid-card__note"));
     }
     if (c.incapacitated) mount.append(el("p", "失能時無法使用荒野形態。", "druid-card__warning"));
     else if (!c.remaining) mount.append(el("p", "荒野形態已用完：短休恢復 1 次，長休全部恢復。", "druid-card__warning"));
@@ -959,7 +894,8 @@
     }
     mount.append(copy, actions);
     if (shaped && panel === "spells") {
-      mount.append(el("p", c.rules.beastSpells ? "獸形施法：可以施法，材料成分標有價格或會消耗的法術除外。" : "荒野形態中不能施法；正在維持的專注照常維持。", "druid-strip__note"));
+      const canCast = api().canCastInDruidForm?.(c.rules) ?? c.rules.beastSpells;
+      mount.append(el("p", canCast ? "獸形施法：可以施法，材料成分標有價格或會消耗的法術除外。" : "荒野形態中不能施法；正在維持的專注照常維持。", "druid-strip__note"));
     }
     return true;
   }

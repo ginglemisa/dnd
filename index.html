@@ -131,7 +131,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261202-table-fit">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-overview-collapse">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261203-name-en">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261203-toggle-states">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6-tabs">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -140,14 +140,14 @@
   <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261202-hud-fix">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
-  <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
+  <link rel="stylesheet" href="css/late-overrides.css?v=20261203-toggle-states">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261130-user-gear" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
-  <script src="bestiary.js?v=20261130-wild-shape-ui" defer></script>
+  <script src="bestiary.js?v=20261203-toggle-states" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
   <script src="class-content.private.generated.js" defer></script>
   <script src="race-content.generated.js?v=1f805d54bcfe" defer></script>
@@ -159,17 +159,20 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261202-multiclass-c7" defer></script>
-  <script src="character-rules.js?v=20261202-multiclass-c6-mobile2" defer></script>
+  <script src="action-panel.js?v=20261203-toggle-states" defer></script>
+  <script src="character-rules.js?v=20261203-toggle-states" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261202-short-rest-spells" defer></script>
+  <script src="user-content.js?v=20261203-toggle-states" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261202-multiclass-c6-mobile2" defer></script>
-  <script src="tabletop-druid.js?v=20261202-multiclass-c7d" defer></script>
-  <script src="tabletop-resources.js?v=20261202-multiclass-c7d" defer></script>
-  <script src="tabletop-actions.js?v=20261202-multiclass-c7d" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261202-multiclass-c6" defer></script>
-  <script src="tabletop-spells.js?v=20261202-multiclass-c6-mobile" defer></script>
+  <script src="tabletop-mode.js?v=20261203-toggle-states" defer></script>
+  <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
+  <script src="creature-dialog.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-states.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-druid.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-resources.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-actions.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261203-toggle-states" defer></script>
+  <script src="tabletop-spells.js?v=20261203-toggle-states" defer></script>
   <script src="legal-modal.js?v=20261202-animated-text" defer></script>
   <script src="onboarding-tour.js?v=20261202-overview-reveal" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
@@ -384,6 +387,7 @@
 
     <section id="tabletop-panel-overview" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-overview" data-tabletop-panel="overview">
       <section id="tabletop-druid-overview" class="druid-card" aria-label="荒野形態" hidden></section>
+      <section id="tabletop-state-overview" aria-label="開關狀態" hidden></section>
 
     <div id="tabletop-ability-modifiers" class="tabletop-ability-modifiers" aria-label="六大屬性加值"></div>
 
@@ -428,6 +432,7 @@
           <button type="submit" name="life-operation" value="heal" class="tabletop-action-button tabletop-action-button--heal">治療</button>
         </div>
         <p id="tabletop-life-error" class="tabletop-field-error" aria-live="polite"></p>
+        <button type="button" id="tabletop-undo" class="tabletop-compact-button tabletop-undo" data-state-transient="true" disabled>復原上一筆</button>
       </form>
 
       <form id="tabletop-temporary-hp-form" class="tabletop-temporary-hp-form" novalidate hidden>
@@ -508,6 +513,7 @@
 
     <section id="tabletop-panel-skills" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-skills" data-tabletop-panel="skills" hidden>
       <section id="tabletop-druid-skills" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <div id="tabletop-state-skills" hidden></div>
       <section class="tabletop-section tabletop-saving-throws" aria-labelledby="tabletop-saving-throws-title">
         <div class="tabletop-section-heading"><h2 id="tabletop-saving-throws-title">屬性豁免</h2></div>
         <p id="tabletop-saving-throw-note" class="tabletop-stat-effect-note tabletop-stat-effect-note--skills" hidden></p>
@@ -531,6 +537,7 @@
 
     <section id="tabletop-panel-actions" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-actions" data-tabletop-panel="actions" hidden>
       <section id="tabletop-druid-actions" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <div id="tabletop-state-actions" hidden></div>
       <p id="tabletop-actions-notice" class="tabletop-panel-intro tabletop-panel-notice" hidden></p>
 
       <section class="tabletop-section" aria-label="武器攻擊">
@@ -574,6 +581,7 @@
         <h2>法術</h2>
       </header>
       <section id="tabletop-druid-spells" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <div id="tabletop-state-spells" hidden></div>
       <div id="tabletop-concentration-spells" class="tabletop-concentration-list tabletop-concentration-list--spells" aria-live="polite" hidden></div>
       <div id="tabletop-spells-empty" class="tabletop-empty-state" hidden></div>
       <div id="tabletop-spells-content">
@@ -2287,7 +2295,7 @@ function updateSpeedDisplay() {
 }
 
 // 速度的計算選項：角色卡數字與計算說明視窗共用。
-function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
+function getSpeedCalculationOptions(magic = getActiveMagicEffects(), sources) {
   const armorName = document.getElementById("armor")?.value || "";
   const armor = getArmorByName(armorName);
   return {
@@ -2299,11 +2307,11 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
     isWearingArmor: Boolean(armorName) && !isShieldItem(armorName),
     isWearingHeavyArmor: armor?.分類 === "重甲",
     armorStrengthRequirement: armor?.力量需求,
-    ...getMagicSpeedOptions(magic),
+    ...getMagicSpeedOptions(magic, sources),
     strengthScore: getEffectiveAbilityValue("str", magic),
     hasShield: isShieldItem(armorName) || isEffectiveEquippedShield(),
     // 效果來源的速度加值（第 7 步；迅捷步法寫在內容檔）：PDF 速度欄也帶同一份（pdf-launcher.js）。
-    effectSpeedBonuses: getEffectSpeedBonuses(magic)
+    effectSpeedBonuses: getEffectSpeedBonuses(magic, sources)
   };
 }
 
@@ -2312,22 +2320,23 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
 function getEffectBonusContext(magic = getActiveMagicEffects(), abilityScore = null) {
   return {
     proficiencyBonus: getProficiencyBonus(magic),
+    classProgression: (classId, column) => getClassProgressionValue(classId, column, getCharacterClassLevel(classId)),
     abilityModifier: ability => abilityScore ? calculateAbilityModifier(abilityScore(ability)) : getModifier(ability, magic)
   };
 }
 
 // 效果來源的速度加值：[{ name, kindLabel, value, condition }]（條件由速度的算式判斷）。角色卡、PDF、荒野形態共用。
-function getEffectSpeedBonuses(magic = getActiveMagicEffects()) {
-  return window.getActiveEffectBonusList?.("speedBonus", getEffectBonusContext(magic)) || [];
+function getEffectSpeedBonuses(magic = getActiveMagicEffects(), sources, abilityScore = null) {
+  return window.getActiveEffectBonusList?.("speedBonus", getEffectBonusContext(magic, abilityScore), sources) || [];
 }
 
 // 效果來源的 AC 選項（AC 加值、無甲 AC、中甲敏捷上限），給 getArmorClassBreakdown；荒野形態傳野獸的屬性（abilityScore）。
-function getEffectArmorClassOptions(magic = getActiveMagicEffects(), abilityScore = null) {
+function getEffectArmorClassOptions(magic = getActiveMagicEffects(), abilityScore = null, sources) {
   const context = getEffectBonusContext(magic, abilityScore);
   return {
-    effectAcBonuses: window.getActiveEffectBonusList?.("acBonus", context) || [],
-    effectUnarmoredAc: window.getActiveEffectUnarmoredAc?.(context) || [],
-    mediumArmorDexMax: window.getActiveEffectMediumArmorDexMax?.() || null
+    effectAcBonuses: window.getActiveEffectBonusList?.("acBonus", context, sources) || [],
+    effectUnarmoredAc: window.getActiveEffectUnarmoredAc?.(context, sources) || [],
+    mediumArmorDexMax: window.getActiveEffectMediumArmorDexMax?.(sources) || null
   };
 }
 
@@ -2335,8 +2344,8 @@ function getEffectArmorClassOptions(magic = getActiveMagicEffects(), abilityScor
 // 角色卡速度欄與 PDF 速度欄共用（pdf-launcher.js 帶進匯出選項）。
 // 速度至少：魔法物品與效果來源的 movement.minimum（getActiveEffectMovement()）取最大；計算說明的那一列寫出來源
 // （給予的寫「疾行者（專長）」，魔法物品照舊寫「魔法物品」）。
-function getMagicSpeedOptions(magic = getActiveMagicEffects()) {
-  const granted = window.getActiveEffectMovement?.()?.minimum || [];
+function getMagicSpeedOptions(magic = getActiveMagicEffects(), sources) {
+  const granted = window.getActiveEffectMovement?.(sources)?.minimum || [];
   const grantedMinimum = granted.reduce((best, item) => Math.max(best, item.value), 0);
   const minimumSpeed = Math.max(magic.movement.minimum || 0, grantedMinimum);
   const winners = grantedMinimum && grantedMinimum >= (magic.movement.minimum || 0)
@@ -2988,7 +2997,7 @@ function updateACDisplay() {
 }
 
 // AC 的計算選項：角色卡數字與計算說明視窗共用。
-function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
+function getArmorClassCalculationOptions(magic = getActiveMagicEffects(), sources) {
   const armorName = document.getElementById("armor")?.value;
   const hasArmor = Boolean(armorName) && !isShieldItem(armorName);
   const hasArmorShield = isShieldItem(armorName);
@@ -3024,7 +3033,7 @@ function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
     unarmoredBaseAc: magic.unarmoredAc,
     magicBonuses,
     // 效果來源（第 7 步）：AC 加值（防禦寫在內容檔）、無甲 AC、中甲敏捷上限。
-    ...getEffectArmorClassOptions(magic)
+    ...getEffectArmorClassOptions(magic, null, sources)
   };
 }
 // 計算AC底部
@@ -3948,7 +3957,6 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="inventory.js?v=20261201-library-copy" defer></script>
 <script src="inventory-ui.js?v=20261201-multiclass-library-copy" defer></script>
 <script src="magic-item-shop.js?v=20261203-name-en" defer></script>
-<script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
 
 <script>
 // 屬性調整值用有效值（屬性欄的原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -4002,7 +4010,7 @@ function getProficiencyBonusLabel(effects = getActiveMagicEffects()) {
 
 // 施法調整、豁免難度、命中加值的明細；沒選施法屬性時為 null。
 // abilityOverride：另一個施法屬性（給予法術的來源自己的施法屬性，跑團另算 DC 與攻擊；tabletop-spells.js）。
-function getSpellCastingBreakdown(abilityOverride = "") {
+function getSpellCastingBreakdown(abilityOverride = "", { sources, classId = "" } = {}) {
   const ability = abilityOverride || document.getElementById("spellcasting-ability")?.value;
   if (!ability) return null;
   const modifier = getModifier(ability);
@@ -4012,7 +4020,8 @@ function getSpellCastingBreakdown(abilityOverride = "") {
   // 魔法物品的加值只在自動計算開啟時算進去，關閉時比照 AC，玩家自己填的數字不動。
   const magic = isAutomaticKeyStatsEnabled() ? effects : { spellAttack: 0, spellSaveDc: 0, sources: [] };
   // 效果來源的法術加值（第 7 步）：同魔法物品，只在自動計算開啟時算。
-  const spellBonuses = isAutomaticKeyStatsEnabled() ? window.getActiveEffectSpellBonuses?.() || [] : [];
+  const spellBonuses = (window.getActiveEffectSpellBonuses?.(sources) || [])
+    .filter(item => (!item.classId || item.classId === classId) && (item.state || isAutomaticKeyStatsEnabled()));
   const effectRows = part => spellBonuses.filter(item => item[part]).map(item => ({ label: window.formatEffectBonusLabel(item), value: item[part] }));
   const saveDcRows = [{ label: "基礎", value: 8, text: "8" }, proficiency, abilityRow,
     ...getMagicBonusRows(magic, source => source.spellSaveDc, magic.spellSaveDc), ...effectRows("dc")];
@@ -4134,23 +4143,23 @@ function writeDerivedCheckValue(input, value) {
 }
 
 // 豁免的明細：屬性調整值、熟練加值（有熟練時）、魔法物品。守護靈氣的豁免加值只在跑團模式顯示（失能時移除），角色卡保留一般數值。
-function getSaveBreakdown(ability, proficient, effects = getActiveMagicEffects()) {
+function getSaveBreakdown(ability, proficient, effects = getActiveMagicEffects(), sources, abilityScore = null) {
   const rows = [{ label: `${CharacterAbilityLabels[ability] || ""}調整值`, value: getModifier(ability, effects) }];
   if (proficient) rows.push({ label: getProficiencyBonusLabel(effects), value: getProficiencyBonus(effects) });
   rows.push(...getMagicBonusRows(effects, source => source.saves, effects.saves));
   // 效果來源的豁免加值（第 7 步）：全部豁免或指定的豁免。
-  rows.push(...getEffectCheckRows("saveBonus", "saves", ability, effects));
+  rows.push(...getEffectCheckRows("saveBonus", "saves", ability, effects, sources, abilityScore));
   return { total: sumCalculationRows(rows), rows };
 }
 
 // 效果來源的豁免、檢定、先攻加值（第 7 步）的明細行：「守誓之心（子職・魅力調整值）」。target 省略時只算範圍是全部的（先攻的所有屬性檢定）。
-function getEffectCheckRows(key, targetKey, target, effects = getActiveMagicEffects()) {
-  return (window.getActiveEffectTargetedBonuses?.(key, targetKey, target, getEffectBonusContext(effects)) || [])
+function getEffectCheckRows(key, targetKey, target, effects = getActiveMagicEffects(), sources, abilityScore = null) {
+  return (window.getActiveEffectTargetedBonuses?.(key, targetKey, target, getEffectBonusContext(effects, abilityScore), sources) || [])
     .filter(item => item.value).map(item => ({ label: window.formatEffectBonusLabel(item), value: item.value }));
 }
 
-function getSaveTotal(ability, proficient, effects = getActiveMagicEffects()) {
-  return getSaveBreakdown(ability, proficient, effects).total;
+function getSaveTotal(ability, proficient, effects = getActiveMagicEffects(), sources, abilityScore) {
+  return getSaveBreakdown(ability, proficient, effects, sources, abilityScore).total;
 }
 
 function getNextSaveText(ability) {
@@ -4324,21 +4333,22 @@ function updatePassivePerceptionDisplay() {
 
 // 先攻的計算值；敏捷空白或無法判讀時為 null。effects 同 getModifier。
 // 魔法物品的所有屬性檢定加值（幸運石，effects.checks）也加在先攻（使用者決定）；角色卡、跑團與 PDF 都讀這個值。
-function getInitiativeTotal(effects = getActiveMagicEffects()) {
-  return getInitiativeBreakdown(effects)?.total ?? null;
+function getInitiativeTotal(effects = getActiveMagicEffects(), sources, abilityScore) {
+  return getInitiativeBreakdown(effects, sources, abilityScore)?.total ?? null;
 }
 
 // 先攻的明細：敏捷調整值、魔法物品的所有檢定加值、效果來源的先攻加值（警覺的熟練加值寫在專長內容檔）與所有屬性檢定加值；
 // 敏捷空白或無法判讀時為 null。萬事通只加在技能檢定（SRD；使用者 2026-11-30 決定），先攻不加。
-function getInitiativeBreakdown(effects = getActiveMagicEffects()) {
+function getInitiativeBreakdown(effects = getActiveMagicEffects(), sources, abilityScore = null) {
   const dexScore = Number.parseInt(getEffectiveAbilityValue("dex", effects), 10);
-  if (!Number.isFinite(dexScore)) return null;
-  const rows = [{ label: "敏捷調整值", value: calculateAbilityModifier(dexScore) }];
+  if (!Number.isFinite(dexScore) && !sources) return null;
+  const rows = [{ label: "敏捷調整值", value: calculateAbilityModifier(Number.isFinite(dexScore) ? dexScore : 10) }];
   rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
   // 魔法物品的先攻加值（自訂物品的奇物，第 7c 步）。
   rows.push(...getMagicBonusRows(effects, source => source.initiative, effects.initiative));
   // 效果來源的先攻加值與「所有屬性檢定」的檢定加值（第 7 步）。
-  rows.push(...getEffectCheckRows("initiativeBonus", "", undefined, effects), ...getEffectCheckRows("checkBonus", "skills", undefined, effects));
+  rows.push(...getEffectCheckRows("initiativeBonus", "", undefined, effects, sources, abilityScore),
+    ...getEffectCheckRows("checkBonus", "skills", undefined, effects, sources, abilityScore));
   return { total: sumCalculationRows(rows), rows };
 }
 
@@ -4350,12 +4360,12 @@ function updateAutomaticInitiative() {
 }
 
 // 技能檢定的計算值（Map：技能 → 數字）。effects 同 getModifier；魔法物品的技能加值（skills）與所有檢定加值（checks）也加在這裡。
-function getSkillTotals(effects = getActiveMagicEffects()) {
-  return new Map([...getSkillBreakdowns(effects)].map(([skill, breakdown]) => [skill, breakdown.total]));
+function getSkillTotals(effects = getActiveMagicEffects(), sources, abilityScore, onlySkill) {
+  return new Map([...getSkillBreakdowns(effects, sources, abilityScore, onlySkill)].map(([skill, breakdown]) => [skill, breakdown.total]));
 }
 
 // 技能檢定的明細（Map：技能 → { total, rows }）：屬性調整值、熟練或專精、萬事通、職業選項的檢定加值、魔法物品。
-function getSkillBreakdowns(effects = getActiveMagicEffects()) {
+function getSkillBreakdowns(effects = getActiveMagicEffects(), sources, abilityScore = null, onlySkill = "") {
   const skillMap = CharacterSkillAbilities;
   const breakdowns = new Map();
 
@@ -4371,7 +4381,7 @@ function getSkillBreakdowns(effects = getActiveMagicEffects()) {
     skillCheckBonuses.push({ label: option?.name || feature.name, skills: grants.checkBonus.skills, value: bonus });
   });
 
-  for (const skill in skillMap) {
+  for (const skill of onlySkill ? [onlySkill] : Object.keys(skillMap)) {
     const ab = skillMap[skill];
     const profInput = document.getElementById("prof-" + skill);
     const expInput = document.getElementById("exp-" + skill);
@@ -4383,14 +4393,14 @@ function getSkillBreakdowns(effects = getActiveMagicEffects()) {
     else if (profInput.checked) rows.push({ label: proficiencyLabel, value: proficiencyBonus });
     // 萬事通（SRD）：沒有熟練、也沒有因為其他原因加上熟練加值（效果來源的「檢定＋熟練加值」）的技能檢定才加。
     const jackOfAllTradesBonus = getJackOfAllTradesBonus(
-      "bard", bardLevel, profInput.checked || expInput.checked || window.isProficiencyEffectBonus?.("checkBonus", "skills", skill) === true, proficiencyBonus
+      "bard", bardLevel, profInput.checked || expInput.checked || window.isProficiencyEffectBonus?.("checkBonus", "skills", skill, sources) === true, proficiencyBonus
     );
     if (jackOfAllTradesBonus) rows.push({ label: "萬事通（熟練加值的一半）", value: jackOfAllTradesBonus });
     skillCheckBonuses.filter(item => item.skills.includes(skill)).forEach(item => rows.push({ label: item.label, value: item.value }));
     rows.push(...getMagicBonusRows(effects, source => source.skills?.[skill], effects.skills?.[skill]));
     rows.push(...getMagicBonusRows(effects, source => source.checks, effects.checks));
     // 效果來源的檢定加值（第 7 步）：所有屬性檢定或指定的技能。
-    rows.push(...getEffectCheckRows("checkBonus", "skills", skill, effects));
+    rows.push(...getEffectCheckRows("checkBonus", "skills", skill, effects, sources, abilityScore));
     breakdowns.set(skill, { total: sumCalculationRows(rows), rows });
   }
   return breakdowns;
@@ -4398,16 +4408,17 @@ function getSkillBreakdowns(effects = getActiveMagicEffects()) {
 
 // 技能（skill-*）、豁免（save-*）與先攻（initiative-input）的計算值；不是這三種或屬性空白時為 null。
 // 跑團的荒野形態以 effects 傳只含穿戴中護甲與盾牌的結果，比較兩者就是其他魔法物品加上的部分（tabletop-mode.js）。
-function getDerivedCheckTotal(id, effects = getActiveMagicEffects()) {
+function getDerivedCheckTotal(id, effects = getActiveMagicEffects(), sources, abilityScore) {
   if (/^save-(str|dex|con|int|wis|cha)$/.test(id)) {
     const ability = id.slice(5);
-    return isAbilityScoreBlank(ability) ? null : getSaveTotal(ability, document.getElementById("prof-" + ability)?.checked === true, effects);
+    return !sources && isAbilityScoreBlank(ability) ? null : getSaveTotal(ability, document.getElementById("prof-" + ability)?.checked === true, effects, sources, abilityScore);
   }
   if (id.startsWith("skill-")) {
     const skill = id.slice(6);
-    return Object.hasOwn(CharacterSkillAbilities, skill) && !isAbilityScoreBlank(CharacterSkillAbilities[skill]) ? getSkillTotals(effects).get(skill) ?? null : null;
+    return Object.hasOwn(CharacterSkillAbilities, skill) && (sources || !isAbilityScoreBlank(CharacterSkillAbilities[skill]))
+      ? getSkillTotals(effects, sources, abilityScore, skill).get(skill) ?? null : null;
   }
-  if (id === "initiative-input") return getInitiativeTotal(effects);
+  if (id === "initiative-input") return getInitiativeTotal(effects, sources, abilityScore);
   return null;
 }
 
@@ -5969,16 +5980,16 @@ function buildStealthPenaltyDetail(penalty) {
 // 護甲與重型武器造成的劣勢（getEquipmentRollModeDisadvantages()，和角色卡圓框 D 同一份）只拿來抵銷同一項的優勢，跑團不顯示它們自己的「劣勢」標籤
 // （使用者決定）；荒野形態期間不算（用野獸的數值）。只是顯示，擲骰不會自動擲兩次。角色卡改用圓框 A／D（updateRollModeMarks）。
 // 回傳 { 標記鍵（技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration）: { mode, sources } }。
-function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = false } = {}) {
+function getTabletopRollModes(magic = getActiveMagicEffects(), { wildShape = false, sources } = {}) {
   const advantages = {};
   // 職業與等級經 getCharacterClassEntries()／getCharacterTotalLevel()（兼職預備），不直接讀 #class／#level。
   const contentAdvantages = window.getContentAdvantages?.({ classes: window.getCharacterClassEntries?.() || [],
     totalLevel: window.getCharacterTotalLevel?.() || 0, race: document.getElementById("race")?.value || "" }) || {};
-  [contentAdvantages, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.() || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
+  [contentAdvantages, getMagicItemAdvantages(magic), window.getActiveEffectAdvantages?.(sources) || {}].forEach(source => Object.entries(source).forEach(([target, labels]) => {
     advantages[target] = [...new Set([...(advantages[target] || []), ...labels])];
   }));
   const equipmentDisadvantages = wildShape ? {} : window.getEquipmentRollModeDisadvantages?.(getEquipmentRollModeContext(magic)) || {};
-  return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.() || {}, equipmentDisadvantages);
+  return window.combineRollModes(advantages, window.getActiveEffectDisadvantages?.(sources) || {}, equipmentDisadvantages);
 }
 
 // 「優勢」「劣勢」小標籤：mode 是 advantage 或 disadvantage；滑鼠提示「優勢：來源、來源」，報讀接在後面。
@@ -6310,7 +6321,7 @@ function calculateHandAttacks(options = {}) {
     const dexMod = options.dexModifier ?? getModifier("dex");
     if (isUnarmedHandChoice(getEquipmentRuleName(weapon))) {
       return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
-        damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
+        effectSources: options.effectSources, damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
     }
     const isRanged = isRangedWeapon(weapon);
     const isDexEligible = weaponHasProp(weapon, "靈巧");
@@ -6331,26 +6342,26 @@ function calculateHandAttacks(options = {}) {
       ? getPreparedShillelaghEffect(weaponName, strMod, damageType)
       : null;
 
-    let attackAbilityMod;
+    let ability = "str";
+    let attackAbilityMod = strMod;
     if (shillelaghEffect) {
       attackAbilityMod = shillelaghEffect.abilityModifier;
-    } else if (useMonkProficientFormula) {
-      attackAbilityMod = Math.max(strMod, dexMod);
-    } else if (improvisedThrown) {
+      if (attackAbilityMod > strMod) ability = document.getElementById("spellcasting-ability")?.value || "";
+    } else if (useMonkProficientFormula ? dexMod > strMod : improvisedThrown || isRanged || (isDexEligible && dexMod > strMod)) {
+      ability = "dex";
       attackAbilityMod = dexMod;
-    } else if (isRanged) {
-      attackAbilityMod = dexMod;
-    } else if (isDexEligible) {
-      attackAbilityMod = Math.max(strMod, dexMod);
-    } else {
-      attackAbilityMod = strMod;
     }
     const charismaMod = getModifier("cha");
     const usePactCharisma = pactWeapon && !shillelaghEffect && !useMonkProficientFormula && charismaMod > attackAbilityMod;
-    if (usePactCharisma) attackAbilityMod = charismaMod;
+    if (usePactCharisma) {
+      ability = "cha";
+      attackAbilityMod = charismaMod;
+    }
 
     // 效果來源的攻擊加值（第 7 步）：遠程看武器定義（同箭術：投擲的近戰武器、臨時武器算近戰）；傷害和魔法加值一樣，副手不加調整值時照加。
-    const effectAttack = getEffectAttackBonuses(magicEffects, isRanged);
+    const effectAttack = getEffectAttackBonuses(magicEffects, isRanged, {
+      ability, meleeWeapon: getWeaponDefinition(weapon)?.kind === "melee", sources: options.effectSources
+    });
     const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
     const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
     // 箭術（遠程命中 +2）寫在專長內容檔的給予，算在效果來源的攻擊加值裡。
@@ -6602,10 +6613,10 @@ function openUnarmedStrikeDialog(kind, trigger) {
  */
 // 效果來源的攻擊加值（第 7 步）適用這次攻擊的部分：{ attack, damage, sources: [{ label（「鏽紋精通（子職・近戰）」）, attack, damage }] }。
 // ranged：遠程武器（武器定義的遠程）；近戰武器（含投擲時）、臨時武器、徒手是 false。計算說明的命中、傷害各列一行（和魔法物品的 sources 同一個形狀）。
-function getEffectAttackBonuses(magicEffects, ranged) {
-  const items = (window.getActiveEffectAttackBonuses?.(getEffectBonusContext(magicEffects)) || [])
-    .filter(item => window.isEffectAttackBonusApplicable(item, ranged) && (item.attack || item.damage));
-  const range = weapons => ({ melee: "近戰", ranged: "遠程" })[weapons] || "";
+function getEffectAttackBonuses(magicEffects, ranged, { ability, meleeWeapon = false, sources } = {}) {
+  const items = (window.getActiveEffectAttackBonuses?.(getEffectBonusContext(magicEffects), sources) || [])
+    .filter(item => window.isEffectAttackBonusApplicable(item, ranged, ability, { meleeWeapon }) && (item.attack || item.damage));
+  const range = weapons => ({ melee: "近戰", meleeWeapon: "近戰武器", ranged: "遠程" })[weapons] || "";
   return {
     attack: items.reduce((total, item) => total + item.attack, 0),
     damage: items.reduce((total, item) => total + item.damage, 0),
@@ -6615,7 +6626,7 @@ function getEffectAttackBonuses(magicEffects, ranged) {
   };
 }
 
-function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting, damageTypeChoice = "" }) {
+function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting, damageTypeChoice = "", effectSources }) {
   const name = weapon.名稱;
   const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
   const pb = getProficiencyBonus(magicEffects);
@@ -6631,7 +6642,7 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
   const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
   const applyMod = monk || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
   // 效果來源的攻擊加值（第 7 步）：徒手算近戰。
-  const effectAttack = getEffectAttackBonuses(magicEffects, false);
+  const effectAttack = getEffectAttackBonuses(magicEffects, false, { ability: useDex ? "dex" : "str", sources: effectSources });
   const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
   const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
   const hit = formatSigned(abilityModifier + pb + magicAttack);
@@ -6709,6 +6720,7 @@ function getUnarmedStrikeSummary({ tabletop = false } = {}) {
   const weapon = monk ? getMonkMartialArtsWeapon() : getFixedHandChoiceWeapons()[0];
   const result = calculateUnarmedAttack({
     hand: { key: "main", usesMainHandRules: true }, weapon, magicHand, magicEffects,
+    effectSources: tabletop ? window.TabletopMode?.getEffectSources?.() : undefined,
     strMod: abilities.strModifier ?? getModifier("str"), dexMod: abilities.dexModifier ?? getModifier("dex"), hasTwoWeaponFighting: false,
     damageTypeChoice: monk && isMonkUnarmedDamageChoiceAvailable() ? "monk" : ""
   });
@@ -7607,6 +7619,23 @@ function isValidCreatedSpellSlots(value) {
     && Number.isInteger(entry.used) && entry.used >= 0 && entry.used <= entry.count);
 }
 
+function isValidActiveStates(value) {
+  if (!Array.isArray(value) || value.length > 20) return false;
+  const isRecord = item => Boolean(item && typeof item === "object" && !Array.isArray(item));
+  const ids = new Set();
+  return value.every(entry => {
+    if (!isRecord(entry) || typeof entry.id !== "string" || !/^[a-z0-9][a-z0-9:_-]{0,99}$/i.test(entry.id)
+      || ids.has(entry.id) || Object.keys(entry).some(key => !["id", "form", "by", "used"].includes(key))) return false;
+    ids.add(entry.id);
+    if ("form" in entry && (typeof entry.form !== "string" || !entry.form.length || entry.form.length > 100)) return false;
+    if ("by" in entry && entry.by !== "self" && entry.by !== "other") return false;
+    if ("used" in entry && (!isRecord(entry.used) || Object.keys(entry.used).length > 30
+      || Object.entries(entry.used).some(([key, count]) =>
+        !/^[a-z0-9][a-z0-9_-]{0,59}$/i.test(key) || !Number.isInteger(count) || count < 1 || count > 20))) return false;
+    return true;
+  });
+}
+
 // 不受單一文字 256 K 字防線限制、只算進總量的欄位：金錢紀錄（「復原上一筆」最多 10 份快照（舊存檔可能有 20 份）、每份帶最多 100 筆交易，
 // 購買的交易名稱列出所有品項，長期使用會超過單一文字的防線；21.36 F1）。
 const LONG_TEXT_STATE_KEYS = new Set(["money-log-data", "money-history-data"]);
@@ -7648,6 +7677,7 @@ function validateCharacterState(data) {
         if (depth === 0 && key === "__inventory" && !isValidInventoryState(child)) throw new TypeError("物品欄格式不正確或物品過多");
         if (depth === 0 && key === "magic-item-acquire" && typeof child !== "boolean") throw new TypeError("魔法物品開關格式不正確");
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
+        if (depth === 0 && key === "activeStates" && !isValidActiveStates(child)) throw new TypeError("開關狀態格式不正確");
         if (depth === 0 && key === "createdSpellSlots" && !isValidCreatedSpellSlots(child)) throw new TypeError("魔力泉湧的臨時法術位格式不正確");
         if (depth === 0 && (key === SPELL_SLOTS_USED_STATE_KEY || key === RACE_RESOURCES_USED_STATE_KEY) && !isUsedCountMap(child)) throw new TypeError("已用次數格式不正確");
         if (depth === 0 && key === PACT_SLOTS_USED_STATE_KEY && !isValidPactSlotsUsed(child)) throw new TypeError("契約法術位用量格式不正確");
@@ -8005,6 +8035,7 @@ const SHARE_TABLETOP_STATE_KEYS = new Set([
   "deathSaveStable",
   "heroicSacrifice",
   "activeConditions",
+  "activeStates",
   "exhaustionLevel",
   "concentrationSpellId",
   "endedConcentrations",

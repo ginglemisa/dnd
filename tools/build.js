@@ -10,7 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ContentError } = require("./content/errors");
-const { useSpellContent, useBestiaryContent, useEquipmentContent } = require("./content/site-sources");
+const { useSpellContent, useBestiaryContent, useEquipmentContent, loadConditionLabels, loadRollModeTargets, loadSkillAbilities } = require("./content/site-sources");
 const { loadEquipment } = require("./equipment-content/load");
 const { checkEquipmentIdBaseline } = require("./equipment-content/id-baseline");
 const { writeEquipmentData } = require("./equipment-content/site-data");
@@ -105,6 +105,67 @@ function checkFeatSpells(feats, spells) {
   if (problems.length) throw new ContentError(`專長的給予法術不正確：\n- ${problems.join("\n- ")}`);
 }
 
+// Conditional grants can reference another class's state, so validate after loading the entire pack.
+function checkStateGrants(classes, feats, spells) {
+  const errors = [];
+  const states = new Set(["druid-wild-shape", ...(spells.has("polymorph") ? ["spell-polymorph"] : [])]);
+  for (const classDef of classes.values()) {
+    for (const owner of [classDef, ...classDef.subclasses]) {
+      for (const feature of owner.features) {
+        if (!feature.state) continue;
+        if (!feature.id || !feature.name) errors.push(`${owner.file}：state 須寫在有名稱和 ID 的能力上`);
+        else if (states.has(feature.id)) errors.push(`${owner.file}：狀態 ID「${feature.id}」重複`);
+        else states.add(feature.id);
+      }
+    }
+  }
+  const checkId = (id, where) => {
+    if (id && !states.has(id)) errors.push(`${where}：沒有定義狀態「${id}」`);
+  };
+  const targets = new Set(loadRollModeTargets());
+  const conditions = loadConditionLabels();
+  const skills = loadSkillAbilities();
+  const check = (item, where, classDef) => {
+    [item.hint, ...(item.hints || [])].forEach(hint => checkId(hint?.while, where));
+    const seen = new Set();
+    for (const { state, grants } of item.stateGrants || []) {
+      checkId(state, where);
+      if (seen.has(state)) errors.push(`${where}：stateGrants 重複使用狀態「${state}」`);
+      seen.add(state);
+      if (state !== "druid-wild-shape" && (grants.wildShapeAc || grants.wildShapeTempHp || grants.wildShapeCasting)) {
+        errors.push(`${where}：荒野形態專用給予須指定 druid-wild-shape`);
+      }
+      for (const target of [...(grants.advantage || []), ...(grants.disadvantage || [])]) {
+        if (!targets.has(target)) errors.push(`${where}：不認得的優勢或劣勢目標「${target}」`);
+      }
+      for (const condition of grants.conditionImmunities || []) {
+        if (!Object.hasOwn(conditions, condition)) errors.push(`${where}：不認得的狀態免疫「${condition}」`);
+      }
+      for (const skill of grants.checkBonus?.skills || []) {
+        if (!Object.hasOwn(skills, skill)) errors.push(`${where}：不認得的技能「${skill}」`);
+      }
+      if (grants.movement?.hover && grants.movement.fly === undefined) errors.push(`${where}：懸停須同時有飛行速度`);
+      if (grants.spellBonus?.classId && !classes.has(grants.spellBonus.classId)) errors.push(`${where}：法術加值的職業 ID 不存在`);
+      for (const bonus of [grants.attackBonus?.attack, grants.attackBonus?.damage]) {
+        if (bonus?.progression && !Object.hasOwn(classDef?.progression || {}, bonus.progression)) {
+          errors.push(`${where}：本職業沒有特性表欄位「${bonus.progression}」`);
+        }
+      }
+    }
+  };
+  for (const classDef of classes.values()) {
+    for (const owner of [classDef, ...classDef.subclasses]) {
+      for (const feature of owner.features) {
+        const where = `${owner.file}（${feature.name || feature.id || feature.level}）`;
+        check(feature, where, classDef);
+        for (const option of feature.options || []) check(option, `${where} ${option.id}`, classDef);
+      }
+    }
+  }
+  for (const feat of feats.values()) check(feat, feat.file);
+  if (errors.length) throw new ContentError(`開關狀態內容檢查失敗：\n- ${errors.join("\n- ")}`);
+}
+
 function build({ quiet = false, updateIdBaseline = false, stampVersion = false, publicOnly = stampVersion } = {}) {
   const log = quiet ? () => {} : console.log;
   // 裝備與工具最先載入：魔法物品的基本款、職業與背景的工具與套組，都讀取建置中的裝備內容（不讀舊的產生檔）。
@@ -145,6 +206,8 @@ function build({ quiet = false, updateIdBaseline = false, stampVersion = false, 
   const packs = ["srd", "private"].filter(pack => fs.existsSync(path.join(__dirname, "..", "content", pack)));
   const privateClasses = packs.includes("private") && !publicOnly ? classes : null;
   const { classes: publicClasses, multiclassRules: publicMulticlassRules } = loadContent({ packs: ["srd"] });
+  checkStateGrants(publicClasses, feats, spells);
+  if (privateClasses) checkStateGrants(privateClasses, feats, spells);
   const changed = [
     ...writeEquipmentData(equipment, { stampIndex: stampVersion }),
     ...writeMagicItemData(magicItems, { stampIndex: stampVersion }),

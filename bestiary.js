@@ -461,6 +461,23 @@
     };
     const sections = [...SECTIONS.slice(1).flatMap(([key]) => (creature[key] || []).map(entry => ({ entry, mode: MODE[key] }))),
       ...(creature.legendary?.actions || []).map(entry => ({ entry, mode: "legendary" }))];
+    const actionEntry = ({ entry, mode }) => {
+      const text = extraText(entry);
+      const parts = text ? textParts(entry) : null;
+      return {
+        name: entry.name,
+        ...(text ? { text } : {}),
+        ...(parts ? { textParts: parts } : {}),
+        ...(entry.attack ? { hit: entry.attack.bonus, attack: { kind: ATTACK[entry.attack.kind], ...(entry.attack.reach ? { reach: entry.attack.reach } : {}), ...(entry.attack.range ? { range: [...entry.attack.range] } : {}) } } : {}),
+        ...(damageOf(entry) ? { damage: damageOf(entry) } : {}),
+        ...(conditional(entry).length ? { conditional: conditional(entry) } : {}),
+        id: entry.id,
+        mode,
+        ...(RECOVERY(entry.uses) ? { recovery: RECOVERY(entry.uses) } : {}),
+        ...(entry.uses?.perDay ? { uses: entry.uses.perDay } : {}),
+        ...(entry.save ? { save: { ability: ABILITY[entry.save.ability], dc: entry.save.dc } } : {})
+      };
+    };
     const statLines = [
       ...(creature.traits || []).map(entry => `${entry.name}${plain(suffixText(ctx, entry))}：${plain(entryBody(ctx, entry))}`),
       ...[["抗性", defenseText(ctx, creature.damageResistances, creature.defenseNotes?.resistances, "damage")],
@@ -476,6 +493,8 @@
       size_type: plain(typeLine(ctx)).replace(/，[^，]*$/, ""),
       ac: creature.ac,
       hp: `${creature.hp.average} (${creature.hp.dice})`,
+      hpAverage: creature.hp.average,
+      passivePerception: creature.passivePerception,
       speed: plain(speedText(ctx)).replace(/，/g, "、"),
       ability: Object.keys(ABILITY).map(key => `${ABILITY_SHORT[key]}${creature.abilities[key]}(${signed(modifier(creature.abilities[key])).replace("−", "-")})`).join("、"),
       savingThrows: Object.entries(creature.saves || {}).map(([key, value]) => `${ABILITY[key]}${signed(value).replace("−", "-")}`).join("、") || "—",
@@ -488,23 +507,9 @@
       skills: { ...(creature.skills || {}) },
       speeds,
       senseList: Object.keys(SENSE).filter(sense => creature.senses?.[sense] !== undefined).map(sense => ({ label: SENSE[sense], feet: creature.senses[sense] })),
-      actions: sections.map(({ entry, mode }) => {
-        const text = extraText(entry);
-        const parts = text ? textParts(entry) : null;
-        return {
-          name: entry.name,
-          ...(text ? { text } : {}),
-          ...(parts ? { textParts: parts } : {}),
-          ...(entry.attack ? { hit: entry.attack.bonus, attack: { kind: ATTACK[entry.attack.kind], ...(entry.attack.reach ? { reach: entry.attack.reach } : {}), ...(entry.attack.range ? { range: [...entry.attack.range] } : {}) } } : {}),
-          ...(damageOf(entry) ? { damage: damageOf(entry) } : {}),
-          ...(conditional(entry).length ? { conditional: conditional(entry) } : {}),
-          id: entry.id,
-          mode,
-          ...(RECOVERY(entry.uses) ? { recovery: RECOVERY(entry.uses) } : {}),
-          ...(entry.uses?.perDay ? { uses: entry.uses.perDay } : {}),
-          ...(entry.save ? { save: { ability: ABILITY[entry.save.ability], dc: entry.save.dc } } : {})
-        };
-      }),
+      actions: sections.map(actionEntry),
+      traitActions: (creature.traits || []).map(entry => actionEntry({ entry, mode: "trait" })),
+      legendaryUses: creature.legendary?.uses || 0,
       conditionalDamage: sections.flatMap(({ entry }) => conditional(entry)),
       traitList: (creature.traits || []).map(entry => ({ name: entry.name, text: plain(entryBody(ctx, entry)) })),
       key: creature.id

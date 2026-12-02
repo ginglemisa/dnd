@@ -19,7 +19,7 @@ function loadFeats() {
   const errors = [];
   const privateDir = path.join(CONTENT_DIR, "private", "feats");
   if (fs.existsSync(privateDir)) errors.push("content/private/feats/：私人內容包尚未支援專長（私人資料檔只放職業資料），請移除此資料夾");
-  const validate = createSchemaValidators(["feat"]).feat;
+  const validate = createSchemaValidators(["feature", "feat"]).feat;
   const byId = new Map();
   for (const file of listYaml(path.join(CONTENT_DIR, "srd", "feats"))) {
     const where = path.relative(ROOT, file).replace(/\\/g, "/");

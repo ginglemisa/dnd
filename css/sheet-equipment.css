@@ -4752,6 +4752,120 @@ button.inventory-arrange-done {
   width: min(100%, 40rem);
 }
 
+.app-dialog[data-variant="creature-sheet"] .app-dialog__surface {
+  width: min(100%, 40rem);
+}
+
+.creature-sheet,
+.creature-sheet__heading,
+.creature-sheet__ability,
+.creature-sheet__details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.creature-sheet,
+.creature-sheet__group {
+  display: grid;
+  gap: .65rem;
+}
+
+.app-dialog__body .creature-sheet p,
+.app-dialog__body .creature-sheet h3,
+.app-dialog__body .creature-sheet h4,
+.creature-sheet__heading p,
+.polymorph-condition p {
+  margin: 0;
+}
+
+.creature-sheet__heading p,
+.creature-sheet__meta,
+.creature-sheet__ability small {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.creature-sheet__notes,
+.creature-sheet__ability {
+  display: grid;
+  gap: .35rem;
+}
+
+.creature-sheet__ability,
+.creature-sheet__hp {
+  padding: .6rem .7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.creature-sheet__hp {
+  display: grid;
+  gap: .45rem;
+}
+
+.creature-sheet__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  min-width: 0;
+}
+
+.creature-sheet__controls button {
+  white-space: nowrap;
+}
+
+.creature-sheet__controls input:not([type="checkbox"]) {
+  width: 6em;
+  min-height: 2.1rem;
+  font: inherit;
+}
+
+.creature-sheet__error {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+
+.creature-sheet__error:empty {
+  display: none;
+}
+
+.creature-sheet__details summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.creature-sheet__details .beast-card {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.polymorph-card .polymorph-card__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem 1rem;
+  margin: 0;
+}
+
+.polymorph-card p,
+.polymorph-card dd {
+  margin: 0;
+}
+
+.polymorph-card dt {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+.polymorph-condition {
+  display: grid;
+  gap: .35rem;
+  padding-top: .55rem;
+  margin-top: .55rem;
+  border-top: 1px solid var(--border);
+}
+
 .bestiary-card__heading {
   display: grid;
   gap: 0.1rem;

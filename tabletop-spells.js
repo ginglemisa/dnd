@@ -211,8 +211,29 @@
     return button;
   }
 
-  // 兼職（C6）：起始職業以外還有會施法的職業時，照施法屬性分組（12-02 手機排版定案）：豁免 DC 與命中只跟施法屬性有關，
-  // 同一組的數字一定一樣，一組一列「智力｜豁免 DC 17・命中 +9」，下面一行是用這個屬性的職業；還沒選施法屬性的職業另列一行。
+  function getPrimaryCastNumbers(classId) {
+    const bonuses = (globalScope.getActiveEffectSpellBonuses?.(globalScope.TabletopMode?.getEffectSources?.()) || [])
+      .filter(item => item.state && (!item.classId || item.classId === classId));
+    const value = (id, part) => {
+      const original = getFieldValue(id);
+      const base = parseModifier(original);
+      const adjustment = bonuses.reduce((total, item) => total + item[part], 0);
+      if (!adjustment || base === null) return original;
+      return part === "attack" ? signedCastNumber(base + adjustment) : String(base + adjustment);
+    };
+    return {
+      saveDc: value("spell-save-dc", "dc"),
+      attack: value("spell-attack-bonus", "attack"),
+      modified: bonuses.some(item => item.dc || item.attack)
+    };
+  }
+
+  function signedCastNumber(value) {
+    return `${value >= 0 ? "+" : ""}${value}`;
+  }
+
+  // 兼職的施法摘要依「施法屬性、DC、命中」分組，職業專屬的狀態加值可能另成一組。
+  // 一組一列「智力｜豁免 DC 17・命中 +9」，接著列出套用這組數值的職業。還沒選施法屬性的職業另列一行。
   // 第一列（起始職業或「其他來源」）照舊讀法術頁那一格的數字（關掉自動計算時可能是手填的，和照算的不同就分開一組）。
   function renderMulticlassCastingSummary(rowClasses) {
     const groups = [];
@@ -229,14 +250,14 @@
     if (typeof globalScope.isPrimarySpellcastingRowNeeded !== "function" || globalScope.isPrimarySpellcastingRowNeeded()) {
       const name = startingCasts ? globalScope.getClassRules?.(starting)?.name || starting : "其他來源";
       const ability = getFieldValue("spellcasting-ability");
-      add(name, ability, ability ? getSelectedLabel("spellcasting-ability") : "", getFieldValue("spell-save-dc"), getFieldValue("spell-attack-bonus"));
+      const numbers = getPrimaryCastNumbers(startingCasts ? starting : "");
+      add(name, ability, ability ? getSelectedLabel("spellcasting-ability") : "", numbers.saveDc, numbers.attack);
     }
     rowClasses.forEach(({ classId }) => {
       const ability = globalScope.getCharacterSpellcastingAbility?.(classId) || "";
-      const breakdown = ability ? globalScope.getSpellCastingBreakdown?.(ability) : null;
-      const signed = value => `${value >= 0 ? "+" : ""}${value}`;
+      const breakdown = ability ? globalScope.getSpellCastingBreakdown?.(ability, { classId, sources: globalScope.TabletopMode?.getEffectSources?.() }) : null;
       add(globalScope.getClassRules?.(classId)?.name || classId, ability, globalScope.CharacterAbilityLabels?.[ability] || "",
-        breakdown ? String(breakdown.saveDc.total) : "", breakdown ? signed(breakdown.attack.total) : "");
+        breakdown ? String(breakdown.saveDc.total) : "", breakdown ? signedCastNumber(breakdown.attack.total) : "");
     });
     const rows = groups.map(group => {
       const row = createElement("div", "tabletop-casting-summary__item tabletop-casting-summary__item--group");
@@ -266,10 +287,12 @@
       renderMulticlassCastingSummary(rowClasses);
       return;
     }
+    const caster = (globalScope.getCharacterCasterEntries?.() || [])[0];
+    const numbers = getPrimaryCastNumbers(caster?.classId || "");
     const rows = [
       ["施法屬性", getSelectedLabel("spellcasting-ability")],
-      ["法術豁免 DC", getFieldValue("spell-save-dc") || "—"],
-      ["法術命中加值", getFieldValue("spell-attack-bonus") || "—"]
+      ["法術豁免 DC", numbers.saveDc || "—"],
+      ["法術命中加值", numbers.attack || "—"]
     ].map(([term, value]) => {
       const row = createElement("div", "tabletop-casting-summary__item");
       const name = createElement("dt");
@@ -446,18 +469,30 @@
   }
 
   function getEntryCastNumbers(entry) {
-    const ability = entry?.castAbility || getEntryClassAbility(entry);
-    if (!ability || entry.itemSpell || ability === getFieldValue("spellcasting-ability")) return null;
-    const breakdown = globalScope.getSpellCastingBreakdown?.(ability);
-    if (!breakdown) return null;
+    if (!entry || entry.itemSpell) return null;
+    const classId = !entry.spellSource || entry.spellSource === "manual" || CLASS_OWNED_SOURCES.has(entry.spellSource)
+      ? entry.spellClass || "" : "";
+    const primaryAbility = getFieldValue("spellcasting-ability");
+    const ability = entry.castAbility || getEntryClassAbility(entry) || primaryAbility;
+    if (!ability) return null;
     const label = globalScope.CharacterAbilityLabels?.[ability] || ability;
+    const primary = getPrimaryCastNumbers(classId);
+    if (ability === primaryAbility) {
+      if (!primary.modified) return null;
+      const numbers = { saveDc: parseModifier(primary.saveDc), attackBonus: parseModifier(primary.attack) };
+      const modifier = parseModifier(getFieldValue("spell-adjustment")) ?? 0;
+      return { ability, label, modifier, ...numbers, text: `${label}・${formatCastNumbers(numbers)}` };
+    }
+    const breakdown = globalScope.getSpellCastingBreakdown?.(ability, { classId, sources: globalScope.TabletopMode?.getEffectSources?.() });
+    if (!breakdown) return null;
     const numbers = { saveDc: breakdown.saveDc.total, attackBonus: breakdown.attack.total };
     return { ability, label, modifier: breakdown.modifier, ...numbers, text: `${label}・${formatCastNumbers(numbers)}` };
   }
 
   function createSpellDetailContent(spell, entry = null) {
     const content = createElement("div", "tabletop-spell-detail");
-    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) content.appendChild(createElement("p", "druid-resource-note", "荒野形態期間不能施法；既有專注與法術效果保留。"));
+    const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+    if (blocker?.blocked) content.appendChild(createElement("p", "druid-resource-note", blocker.note));
     else if (globalScope.TabletopMode?.getDruidForm?.()) content.appendChild(createElement("p", "druid-resource-note", "獸形施法：野獸形態可以施法，但材料成分標有價格或會消耗材料的法術不行。"));
     content.appendChild(createElement("p", "tabletop-spell-detail__english", spell.nameEn));
     if (entry?.itemSpell) {
@@ -764,6 +799,9 @@
     let restoresOtherCreatureHitPoints = blessedHealerEligible;
     const persistentEffect = globalScope.TabletopMode?.getPersistentSpellEffects?.().find(effect => effect.spellId === entry.spellId);
     let effectSelf = true;
+    const polymorph = entry.spellId === "polymorph" && requiresConcentration(entry);
+    const fixedPolymorphForm = entry.itemSpell?.itemId === "cloak-of-the-bat" ? "bat" : "";
+    let polymorphTarget = fixedPolymorphForm || !globalScope.TabletopPolymorph?.getBlocker?.() ? "self" : "other";
     const scrollNumbers = scroll ? `豁免 DC ${scroll.saveDc}・攻擊 +${scroll.attackBonus}` : "";
     let itemCost = item?.choices[0]?.cost ?? 0;
     const getItemChoice = () => item?.choices.find(choice => choice.cost === itemCost) || null;
@@ -956,6 +994,32 @@
         content.appendChild(targets);
       }
 
+      if (polymorph) {
+        const targets = createElement("fieldset", "tabletop-cast-form__methods");
+        targets.appendChild(createElement("legend", "", "變形對象"));
+        const options = [["self", "自己（在跑團模式顯示變形卡）"]];
+        if (!fixedPolymorphForm) options.push(["other", "其他生物"]);
+        const blocked = globalScope.TabletopPolymorph?.getBlocker?.();
+        for (const [value, text] of options) {
+          const label = createElement("label", "tabletop-cast-form__choice");
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = "tabletop-cast-polymorph-target";
+          input.value = value;
+          input.checked = polymorphTarget === value;
+          input.disabled = value === "self" && Boolean(blocked);
+          input.addEventListener("change", () => {
+            polymorphTarget = input.value;
+            clearError();
+            updateSummary();
+          });
+          label.append(input, document.createTextNode(text));
+          targets.appendChild(label);
+        }
+        if (blocked) targets.append(createElement("small", "", blocked));
+        content.append(targets);
+      }
+
       const summary = document.createElement("dl");
       summary.className = "tabletop-cast-summary";
       summary.dataset.castSummary = "true";
@@ -1035,6 +1099,7 @@
           ? `以智力作為施法屬性；先通過智力（奧祕）檢定 DC ${scroll.checkDc}，失敗時卷軸瓦解，請取消施法並自行刪除卷軸。`
           : "以智力作為施法屬性；戲法與 1 環法術可以直接施放。")] : []),
         createSummaryRow("專注", concentration),
+        ...(polymorph && polymorphTarget === "self" ? [createSummaryRow("變形術", "選好野獸後才會消耗資源並開始專注。")] : []),
         ...(entry.itemSpell?.action.note ? [createSummaryRow("備註", entry.itemSpell.action.note)] : []),
         ...(persistentEffect ? [createSummaryRow("持續效果", effectSelf
           ? persistentEffect.summary
@@ -1043,12 +1108,12 @@
     };
 
     render();
-    return globalScope.AppDialog.showContent({
+    const configuration = await globalScope.AppDialog.showContent({
       title: `施放${entry.spell.nameZh}`,
       content,
       cancelLabel: "取消",
       confirmLabel: "施法",
-      initialFocus: (item?.choices.length || 0) > 1 || Boolean(persistentEffect) || selectableTypes.length > 1
+      initialFocus: (item?.choices.length || 0) > 1 || Boolean(persistentEffect) || polymorph || selectableTypes.length > 1
         || (blessedHealerEligible && castOptions?.methods.some(method => ["slot", "pact-slot"].includes(method.id)))
         || (!cantrip && ((castOptions?.methods.length || 0) > 1 || (castOptions?.slots.length || 0) > 1))
         ? "content"
@@ -1067,8 +1132,9 @@
           render();
           return false;
         }
-        if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
-          errorMessage = "荒野形態期間不能施法；未消耗資源。";
+        const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+        if (blocker?.blocked) {
+          errorMessage = blocker.reason + "未消耗資源。";
           render();
           return false;
         }
@@ -1085,6 +1151,20 @@
           errorMessage = "目前沒有可用施法方式。";
           render();
           return false;
+        }
+        const selection = {
+          method: methodId,
+          slotLevel: methodId === "slot" ? Number(slotLevel) : 0,
+          resourceId: getResourceId()
+        };
+        if (polymorph && polymorphTarget === "self") {
+          const blocked = globalScope.TabletopPolymorph?.getBlocker?.();
+          if (blocked) {
+            errorMessage = blocked;
+            render();
+            return false;
+          }
+          return { choosePolymorphForm: true, fixedPolymorphForm, selection, itemChoice: getItemChoice() };
         }
         if (item) return commitItemSpell(entry, getItemChoice(), {
           effectSelf: Boolean(persistentEffect) && effectSelf,
@@ -1106,11 +1186,6 @@
           restoresOtherCreatureHitPoints: false,
           scroll
         });
-        const selection = {
-          method: methodId,
-          slotLevel: methodId === "slot" ? Number(slotLevel) : 0,
-          resourceId: getResourceId()
-        };
         const committed = globalScope.TabletopMode?.commitSpellCastResource?.(entry, selection);
         if (!committed?.ok) {
           castOptions = globalScope.TabletopMode?.getSpellCastOptions?.(entry);
@@ -1130,6 +1205,42 @@
         });
       }
     });
+    if (!configuration?.choosePolymorphForm) return configuration;
+    const polymorphForm = await globalScope.TabletopPolymorph?.pickForm?.(
+      getStableSpellTrigger(entry, trigger), configuration.fixedPolymorphForm
+    );
+    if (!polymorphForm) {
+      const message = !item && !scroll
+        ? "你沒有選野獸，所以這次施法已經取消，法術位沒有用掉，也沒有開始專注。"
+        : "你沒有選野獸，所以這次施法已經取消，沒有消耗資源，也沒有開始專注。";
+      globalScope.AppDialog?.notify(message);
+      return false;
+    }
+
+    const mode = globalScope.TabletopMode;
+    const blocker = mode?.getCastingBlocker?.();
+    const ready = mode?.getStateStartDetails?.("spell-polymorph", { form: polymorphForm, by: "self" });
+    if (blocker?.blocked || !ready?.ok) {
+      globalScope.AppDialog?.notify(blocker?.reason || ready?.message || "目前不能變形。", { tone: "warning" });
+      return false;
+    }
+
+    if (item) {
+      const result = commitItemSpell(entry, configuration.itemChoice, {
+        onError: message => globalScope.AppDialog?.notify(message, { tone: "warning" })
+      });
+      return result ? Object.freeze({ ...result, polymorphForm }) : false;
+    }
+    if (scroll) return Object.freeze({
+      ok: true, method: "scroll", effectiveLevel: entry.spell.level,
+      resourceLabel: getMethod().resourceLabel, scroll, polymorphForm
+    });
+    const result = mode.commitSpellCastResource(entry, configuration.selection);
+    if (!result.ok) {
+      globalScope.AppDialog?.notify("施法資源已變更，未消耗其他格。請重新施法。", { tone: "warning" });
+      return false;
+    }
+    return Object.freeze({ ...result, polymorphForm });
   }
 
   // 確認施法時扣物品的次數池（alsoPool 另扣 1 次）；次數在視窗開著時被改到不夠時不扣、留在視窗。
@@ -1231,11 +1342,15 @@
   }
 
   async function completeCast(entry, castResult, trigger = null) {
+    if (castResult.polymorphForm) {
+      const result = globalScope.TabletopMode.startState("spell-polymorph", { form: castResult.polymorphForm, by: "self" });
+      if (!result.ok) globalScope.AppDialog?.notify(result.message, { tone: "warning" });
+    }
     if (castResult.effectSelf) {
       globalScope.TabletopMode?.setPersistentSpellEffect(entry.spellId, true);
     }
     const currentId = globalScope.TabletopMode?.getConcentrationSpellId?.() || "";
-    if (requiresConcentration(entry, castResult) && currentId !== entry.spellId) {
+    if (!castResult.polymorphForm && requiresConcentration(entry, castResult) && currentId !== entry.spellId) {
       const message = currentId
         ? `已將專注替換為${entry.spell.nameZh}。`
         : `開始專注於${entry.spell.nameZh}。`;
@@ -1348,8 +1463,9 @@
   }
 
   async function castSpell(entry, trigger) {
-    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
-      globalScope.AppDialog?.notify("荒野形態期間不能施法；既有專注仍保留。");
+    const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+    if (blocker?.blocked) {
+      globalScope.AppDialog?.notify(blocker.reason, { tone: "warning" });
       return;
     }
     if (isWildCompanionEntry(entry)) {
@@ -1374,8 +1490,9 @@
   // 從魔法物品施放：不耗法術位，確認後扣物品的次數池；擲骰開著時自動擲骰（物品固定的 DC／攻擊寫在擲骰說明）。
   // afterCommit()：扣完次數、擲骰前呼叫（物品欄關閉物品視窗），回傳之後要還焦點的元素。
   async function castItemSpell(entry, trigger = null, { afterCommit = null } = {}) {
-    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
-      globalScope.AppDialog?.notify("荒野形態期間不能施法；未消耗次數。");
+    const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+    if (blocker?.blocked) {
+      globalScope.AppDialog?.notify(blocker.reason, { tone: "warning" });
       return false;
     }
     const state = getItemSpellState(entry);
@@ -1394,14 +1511,15 @@
 
   // 物品欄的法術卷軸施法：資格由呼叫端檢查。commit() 在玩家確認後用掉卷軸，回傳之後要還焦點的元素；用不掉時回傳 null，不施法。
   async function castSpellScroll(spellId, { scroll, trigger = null, commit } = {}) {
-    if (globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) {
-      globalScope.AppDialog?.notify("荒野形態期間不能施法；卷軸未消耗。");
+    const blocker = globalScope.TabletopMode?.getCastingBlocker?.();
+    if (blocker?.blocked) {
+      globalScope.AppDialog?.notify(blocker.reason, { tone: "warning" });
       return false;
     }
     const spell = globalScope.SpellCatalog.getSpell(spellId);
     if (!spell || !scroll || typeof commit !== "function") return false;
     // 自創法術的卷軸走自創法術的施法流程（只處理專注與卷軸，不自動擲骰）。
-    if (spell.source === "user") return globalScope.TabletopCustomSpells?.castFromScroll?.(spellId, { scroll, trigger, commit }) === true;
+    if (spell.source === "user") return (await globalScope.TabletopCustomSpells?.castFromScroll?.(spellId, { scroll, trigger, commit })) === true;
     const entry = Object.freeze({ spellId, spell, sourceKey: `spell-scroll:${spellId}`, sourceLabel: "法術卷軸", spellClass: "" });
     const castResult = await requestCastConfiguration(entry, trigger, false, scroll);
     if (!castResult?.ok) return false;
@@ -1433,7 +1551,7 @@
       intent: "secondary"
     });
     const castable = entry?.itemSpell ? !getItemSpellState(entry).blocked : entry && canCastSpellFromTabletop(spellId);
-    if (castable && !globalScope.TabletopMode?.isWildShapeCastingBlocked?.()) actions.push({
+    if (castable && !globalScope.TabletopMode?.getCastingBlocker?.().blocked) actions.push({
       label: "施法",
       value: "cast",
       intent: "primary"

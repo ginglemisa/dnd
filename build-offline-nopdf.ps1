@@ -550,6 +550,13 @@ assert(!html.includes("async function createShortShareUrl("));
 for (const match of html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
   new vm.Script(match[1]);
 }
+const stateScripts = ["tabletop-mode.js", "bestiary-viewer.js", "creature-dialog.js", "tabletop-states.js", "tabletop-druid.js"];
+let previousStateScript = -1;
+for (const file of stateScripts) {
+  const index = html.indexOf('data-offline-source="' + file + '?');
+  assert(index > previousStateScript, file + " must be embedded in load order");
+  previousStateScript = index;
+}
 // Embedded scripts were rewritten above (for example the PDF loader stub).
 for (const match of html.matchAll(/<script\b[^>]*\bsrc="data:text\/javascript;charset=utf-8;base64,([^"]+)"[^>]*\bdata-offline-source="([^"]+)"/gi)) {
   new vm.Script(Buffer.from(match[1], "base64").toString("utf8"), { filename: match[2] });
