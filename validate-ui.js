@@ -10760,6 +10760,112 @@ function userGrantedSpellCharacter(extra = {}) {
     "spellcasting-ability": "wis", "derived-feat-ranger-level-4": "user-feat-grants01", __userContent: userGrantedSpellContent(), ...extra };
 }
 
+// 「在角色卡顯示『給予法術』那一行」（12-02）：作品的 hideSpellLine 只收布林（true 留、false 不寫），專長、子職能力、種族特質、選項庫選項與魔能祈喚都有；
+// 不顯示時角色卡那一行拿掉，法術照常給；autosave、JSON、分享都保留；編輯視窗的勾選框預設勾著、沒有法術時不出現。
+async function verifyUserSpellLine(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const hiddenContent = () => {
+    const content = userGrantedSpellContent();
+    content.feats[0].hideSpellLine = true;
+    content.subclasses[0].features[0].hideSpellLine = true;
+    content.races[0].traits[0].hideSpellLine = true;
+    return content;
+  };
+  const lines = () => page.evaluate(() => ({
+    feat: Array.from(document.getElementById("derived-feat-ranger-level-4").closest(".form-row").querySelectorAll(".feat-desc-grants"), line => line.textContent),
+    subclass: Array.from(document.querySelectorAll('#classFeatures section[data-feature-id="user-sc-grants01-f1"] .user-grant-line'), line => line.textContent),
+    race: Array.from(document.querySelectorAll('[data-user-feature="user-race-grants01-t1"] .user-grant-line'), line => line.textContent).filter(text => text.startsWith("給予法術")),
+    granted: SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => entry.sourceKey).sort()
+  }));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    // 格式：只收布林；true 留著、false 不寫；其他型別整份拒絕。
+    assert.deepEqual(await page.evaluate(content => {
+      const feat = content.feats[0];
+      const subclass = content.subclasses[0];
+      const race = content.races[0];
+      const invocation = { id: "user-co-spline01", kind: "invocation", name: "林語之契", text: "你學會迷蹤步。", spell: { id: "misty-step", use: "at-will" } };
+      const inspect = patch => UserContent.inspectLibrary({ ...content, ...patch }).library;
+      const kept = value => [inspect({ feats: [{ ...feat, hideSpellLine: value }] })?.feats[0].hideSpellLine,
+        inspect({ subclasses: [{ ...subclass, features: [{ ...subclass.features[0], hideSpellLine: value }] }] })?.subclasses[0].features[0].hideSpellLine,
+        inspect({ races: [{ ...race, traits: [{ ...race.traits[0], hideSpellLine: value }] }] })?.races[0].traits[0].hideSpellLine,
+        inspect({ classOptions: [{ ...invocation, hideSpellLine: value }] })?.classOptions[0].hideSpellLine];
+      return { kept: kept(true), dropped: kept(false), rejected: [inspect({ feats: [{ ...feat, hideSpellLine: "yes" }] }), inspect({ classOptions: [{ ...invocation, hideSpellLine: 1 }] })],
+        option: UserContent.normalizeGrantedSpells({ spellSeq: 1, spells: [{ n: 1, spell: "misty-step", use: "prepared" }], hideSpellLine: true }, 2)?.hideSpellLine };
+    }, userGrantedSpellContent()), { kept: [true, true, true, true], dropped: [undefined, undefined, undefined, undefined], rejected: [null, null], option: true },
+    "hideSpellLine only takes a boolean, keeps true and drops false");
+
+    // 角色卡：預設有那一行；不顯示時專長、子職、種族都拿掉，給的法術照常在法術頁。
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userGrantedSpellCharacter());
+    const shown = await lines();
+    assert.deepEqual([shown.feat.length, shown.subclass.length, shown.race.length], [1, 1, 1], "the spell lines show by default");
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userGrantedSpellCharacter({ __userContent: hiddenContent() }));
+    const hidden = await lines();
+    assert.deepEqual([hidden.feat, hidden.subclass, hidden.race, hidden.granted], [[], [], [], shown.granted], "hiding the line keeps the granted spells");
+    // autosave、JSON、分享都保留。
+    await page.reload();
+    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
+    assert.deepEqual((await lines()).feat, [], "autosave keeps the setting");
+    assert.deepEqual(await page.evaluate(() => {
+      const json = JSON.parse(collectJsonExportText().text).__userContent;
+      const share = collectShareState().__userContent;
+      return [json.feats[0].hideSpellLine, json.subclasses[0].features[0].hideSpellLine, json.races[0].traits[0].hideSpellLine,
+        share.feats[0].hideSpellLine, share.subclasses[0].features[0].hideSpellLine, share.races[0].traits[0].hideSpellLine];
+    }), [true, true, true, true, true, true], "JSON and the share link carry the setting");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto("about:blank");
+    await page.goto(url + hash);
+    await page.waitForFunction(() => window.SHARE_MODE === true && !autosaveSuspended);
+    assert.deepEqual((await lines()).feat, [], "the share page follows the work");
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent?.getState() && !autosaveRestoreBlocked);
+
+    // 魔能祈喚：職業頁卡片的「法術：…」那一段照設定。
+    const invocationCard = hide => page.evaluate(hide => {
+      UserContent.replaceLibrary({ version: 1, feats: [], classOptions: [{ id: "user-co-spline01", kind: "invocation", name: "林語之契", text: "你學會迷蹤步。",
+        spell: { id: "misty-step", use: "at-will" }, ...(hide ? { hideSpellLine: true } : {}) }] });
+      applyStateObject({ class: "warlock", level: "5", race: "human", background: "sage", __userClassOptions: { invocations: ["user-co-spline01"] } });
+      return Array.from(document.querySelectorAll(".user-class-option__grants"), line => line.textContent).join("|");
+    }, hide);
+    assert.equal(await invocationCard(false), "法術：迷蹤步（隨意施放）|法術：迷蹤步（隨意施放）", "an invocation shows its spell on the card and in the summary by default");
+    assert.equal(await invocationCard(true), "", "an invocation can hide its spell line");
+
+    // 編輯視窗：勾選框在給予法術區塊最後，預設勾著；沒有法術列時不出現；取消勾選存檔寫 hideSpellLine，再勾回去拿掉。
+    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userGrantedSpellCharacter());
+    const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+    const openEditor = async () => {
+      await page.evaluate(() => { void UserContent.openFeatEditor("user-feat-grants01"); });
+      await editor.waitFor();
+    };
+    await openEditor();
+    assert.deepEqual(await editor.evaluate(dialog => {
+      const box = dialog.querySelector(".user-content-spell-grants");
+      const input = dialog.querySelector("#user-feat-show-spell-line");
+      return { last: box.lastElementChild.contains(input), checked: input.checked, transient: input.dataset.stateTransient, label: input.closest("label").textContent,
+        hidden: input.closest(".user-content-choice-row").hidden };
+    }), { last: true, checked: true, transient: "true", label: "在角色卡顯示「給予法術」那一行", hidden: false }, "the show-spell-line box sits at the bottom of the granted spells");
+    await editor.locator("#user-feat-show-spell-line").uncheck();
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.deepEqual([await page.evaluate(() => UserContent.getState().feats[0].hideSpellLine), (await lines()).feat], [true, []], "unchecking saves hideSpellLine");
+    await openEditor();
+    assert.equal(await editor.locator("#user-feat-show-spell-line").isChecked(), false, "the editor remembers the setting");
+    await editor.locator("#user-feat-show-spell-line").check();
+    await editor.locator(".app-dialog__button--primary").click();
+    await editor.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => Object.hasOwn(UserContent.getState().feats[0], "hideSpellLine")), false, "checking it again removes the field");
+    // 沒有法術列：勾選框不出現。
+    await page.evaluate(() => { void UserContent.openFeatEditor(); });
+    await editor.waitFor();
+    assert.equal(await editor.locator("#user-feat-show-spell-line").isHidden(), true, "no spell rows, no toggle");
+    await editor.getByRole("button", { name: "取消" }).click();
+    console.log("Granted spell line toggle: format, feat/subclass/race/invocation display, autosave/JSON/share and the editor passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 // 資料：格式檢查；角色卡的法術清單（來源識別碼、施放方式、免費次數、施法屬性）、玩家選（專長列下拉、__userContentPicks）、缺項提醒、說明的一行、
 // 「有施法來源」；autosave、JSON、分享都帶玩家選，分享帶上作品指定的自創法術。
 async function verifyUserGrantedSpells(browser, url) {
@@ -16925,7 +17031,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) await verifyTabLock(browser, url);
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
     if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
