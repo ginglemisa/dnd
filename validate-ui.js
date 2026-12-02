@@ -8223,6 +8223,60 @@ async function verifyMulticlassSaveFormat(browser, url) {
   } finally { await page.close(); }
 }
 
+// 兼職 C7：讀檔與分享看所有職業（兼職德魯伊的已知形態、兼職契術師的契約武器不補進物品欄、兼職武僧的「武藝」），PDF 寫所有職業。
+async function verifyMulticlassC7Data(browser, url) {
+  const page = await newUiPage(browser);
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.TabletopMode && window.inspectCharacterMulticlass && window.Inventory);
+    const base = { level: "3", race: "human", background: "soldier", str: "14", dex: "16", con: "14", int: "10", wis: "12", cha: "10", hp: "30" };
+    const result = await page.evaluate(base => {
+      const withClass = (classId, extra) => ({ ...base, class: "fighter", __multiclass: { enabled: true, classes: [{ classId, level: 2, subclassId: "" }] }, ...extra });
+      applyStateObject(withClass("druid", { druid: { knownForms: ["wolf"] } }));
+      const druid = collectShareState().druid;
+      applyStateObject({ ...base, class: "fighter", druid: { knownForms: ["wolf"] } });
+      const noDruid = Object.hasOwn(collectShareState(), "druid");
+      const hasLongsword = () => JSON.stringify(Inventory.entries()).includes("長劍");
+      applyStateObject(withClass("warlock", { mainHand: "長劍", mainHandPactWeapon: true }));
+      const pact = hasLongsword();
+      applyStateObject({ ...base, class: "fighter", mainHand: "長劍", mainHandPactWeapon: true });
+      const notPact = hasLongsword();
+      applyStateObject(withClass("monk", { mainHand: "徒手" }));
+      const monk = document.getElementById("mainHand").value;
+      return { druid, noDruid, pact, notPact, monk };
+    }, base);
+    assert.deepEqual(result, { druid: { knownForms: ["wolf"] }, noDruid: false, pact: false, notPact: true, monk: "武藝" },
+      "loading and sharing look at every class (druid forms, pact weapon hand, martial arts)");
+
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const pdf = await page.evaluate(base => {
+      applyStateObject({ ...base, class: "barbarian", level: "5",
+        __multiclass: { enabled: true, classes: [{ classId: "monk", level: 3, subclassId: "" }, { classId: "cleric", level: 2, subclassId: "" }] } });
+      const state = collectStateObject({ includeDerivedSpellRows: true });
+      const third = buildPdfFieldPayload(state, {});
+      const official = buildPdfFieldPayload(state, { sheetTemplate: "official" });
+      applyStateObject({ ...base, class: "barbarian", level: "5" });
+      const single = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
+      return {
+        third: [third.Subclass1, third.Class1, third.Level1, third.hp_dice_max1, third.proficiencyBonus1],
+        official: [official.class, official.sub, official.LV, official["max-hd"]],
+        blocks: `${third.classFeatures1}\n${third.classFeatures2}`.split("\n").filter(line => line.startsWith("【")),
+        single: [single.Subclass1, single.Level1, single.hp_dice_max1, single.classFeatures1.startsWith("【")]
+      };
+    }, base);
+    assert.deepEqual(pdf, {
+      third: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "12／8", "+4"],
+      official: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "5d12+5d8"],
+      blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
+      single: ["野蠻人", "5", "12", false]
+    }, "the PDF writes every class; a single class stays as before");
+    assert.deepEqual(pageErrors, [], "no page errors");
+    console.log("Multiclass C7: load/share use every class (druid forms, pact weapon, martial arts); PDF class, subclass, level, hit dice and feature blocks passed.");
+  } finally { await page.close(); }
+}
+
 // 兼職 C2：特性視窗的「兼職」開關與三個確認視窗、數值頁的兼職區塊（新增、移除、換職業、子職與地貌）、畫面先擋重複職業與超過 20 級、
 // 總等級（畫面用的加總含待選與找不到的職業）、屬性 13 的提醒，與三條存檔路、分享頁唯讀。
 async function verifyMulticlassSheetUi(browser, url) {
@@ -15944,7 +15998,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassC7Data(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
