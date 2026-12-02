@@ -825,8 +825,15 @@ async function verifyAppearanceAndLayout(browser, page, url) {
       const lockedLook = await valueLook();
       assert.deepEqual(lockedLook.map(look => look.split("|")[0]), ["true", "true"], "locked sections keep their numbers read-only in manual mode");
       await page.evaluate(() => { document.getElementById("save-wis").value = "+9"; document.getElementById("skill-運動").value = "+9"; });
+      // 晃動標記在 0.32 秒的動畫結束就拿掉；點完、打字再讀，機器忙時會錯過。改成記下「晃過」（加上 is-nudged 的那一刻）。
+      await page.evaluate(() => {
+        window.rankLockNudges = {};
+        document.querySelectorAll(".skill-rank-lock[data-rank-lock]").forEach(el => new MutationObserver(() => {
+          if (el.classList.contains("is-nudged")) window.rankLockNudges[el.dataset.rankLock] = true;
+        }).observe(el, { attributes: true, attributeFilter: ["class"] }));
+      });
       for (const [id, button, lock] of [["save-wis", "calculate-saves-button", "saves"], ["skill-運動", "calculate-skills-button", "skills"]]) {
-        const nudged = () => page.evaluate(name => { const el = document.querySelector(`.skill-rank-lock[data-rank-lock="${name}"]`); const result = el.classList.contains("is-nudged"); el.classList.remove("is-nudged"); return result; }, lock);
+        const nudged = () => page.evaluate(name => { const result = window.rankLockNudges[name] === true; window.rankLockNudges[name] = false; return result; }, lock);
         await nudged();
         await page.locator(`#${id}`).click();
         await page.keyboard.type("1");
