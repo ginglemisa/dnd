@@ -7,7 +7,6 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { confirmClassChoice } = require("./tools/regression-class-confirm");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 const MEMORY_KEY = "dnd.spellManagementMemories.v1";
@@ -47,7 +46,6 @@ async function chooseAsPlayer(page, id, value) {
   }, { id, value });
   await page.locator(`#${id}`).focus();
   await page.keyboard.press(key);
-  if (id === "class") await confirmClassChoice(page);
   assert.equal(await page.locator(`#${id}`).inputValue(), value, "native keyboard commits the player choice");
   await page.evaluate(() => showTab("spells"));
 }

@@ -284,7 +284,7 @@
       select.appendChild(missing);
     }
     select.value = entry.classId || "";
-    select.addEventListener("change", () => { void changeEntryClass(index, select); });
+    select.addEventListener("change", () => changeEntryClass(index, select));
     return select;
   }
 
@@ -509,34 +509,13 @@
     announce(info.kind === "known" ? `已移除兼職${info.name}。` : "已移除兼職。");
   }
 
-  async function changeEntryClass(index, select) {
+  function changeEntryClass(index, select) {
     const entry = getEntries()[index];
     if (!entry || inShareMode()) return;
     const value = select.value;
     if (value === entry.classId) return;
-    const before = describeEntry(entry);
     const level = clampLevel(entry.level);
-    // 只在會丟東西時確認（B6）：選過子職、有職業選項、用掉生命骰。
-    const loss = describeLoss(entry, { resolvedSubclass: false });
-    if (before.kind !== "pending" && loss.length) {
-      const toName = className(value);
-      const fromLabel = before.kind === "known" ? `兼職${before.name}` : "這個兼職";
-      const message = before.kind === "known" && loss.length
-        ? `${before.name}的${joinWith(loss, "與")}會一起清除，等級維持 ${level} 級。`
-        : `這個兼職原本的資料會一起清除，等級維持 ${level} 級。`;
-      const confirmed = await globalScope.AppDialog?.requestDecision({
-        title: value ? `把${fromLabel}改成${toName}？` : `把${fromLabel}改回待選？`,
-        message,
-        cancelLabel: "取消",
-        confirmLabel: value ? `改成${toName}` : "改回待選",
-        intent: "danger",
-        trigger: select
-      });
-      if (!confirmed) {
-        select.value = entry.classId;
-        return;
-      }
-    }
+    // 換職業不跳視窗（C3：數值頁的下拉一律不確認）：清掉那一組的子職、職業選項與生命骰用量，等級不變。
     if (entry.classId) globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
     const next = withEntries(classes => { classes[index] = { classId: value, level }; });
     if (next && commit(next)) byId(`multiclass-class-${index}`)?.focus({ preventScroll: true });

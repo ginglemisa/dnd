@@ -7,7 +7,6 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
-const { confirmClassChoice } = require("./tools/regression-class-confirm");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
@@ -3221,79 +3220,6 @@ async function verifyUserBackground(browser, url) {
   }
 }
 
-// 兼職 C3：數值頁職業下拉的確認視窗（D5、C4①）與「選這個職業」的動畫（D2、D4、D7）。
-// 確認視窗只攔玩家的操作：Playwright 的 selectOption 派的是程式事件（isTrusted 為 false），和讀檔、快速創角一樣直接換，
-// 所以其他腳本的 selectOption 不受影響；這裡用鍵盤在收著的下拉上換值（受信任的 change）來走玩家的路。
-async function verifyClassSelectConfirm(browser, url) {
-  const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
-  try {
-    await page.goto(url);
-    await page.locator("#legal-close-btn").click();
-    const select = page.locator("#class");
-    const dialog = page.locator(".app-dialog");
-    const title = dialog.locator(".app-dialog__title, h2").first();
-    const pressOnClass = async key => {
-      await select.focus();
-      await page.keyboard.press(key);
-      await dialog.waitFor();
-    };
-    await pressOnClass("ArrowDown");
-    assert.equal(await title.textContent(), "選擇野蠻人作為職業？");
-    assert.equal(await select.inputValue(), "", "the dropdown stays on the confirmed value while the dialog is open");
-    assert.equal(await dialog.locator(".class-ritual-stage").count(), 0, "the dropdown confirm has no animation");
-    await dialog.getByRole("button", { name: "取消", exact: true }).click();
-    await dialog.waitFor({ state: "detached" });
-    assert.equal(await select.inputValue(), "", "cancel keeps the class unset");
-    assert.equal(await select.evaluate(el => el === document.activeElement), true, "cancel returns focus to the dropdown");
-    await pressOnClass("ArrowDown");
-    await dialog.getByRole("button", { name: "成為野蠻人", exact: true }).click();
-    await dialog.waitFor({ state: "detached" });
-    assert.equal(await select.inputValue(), "barbarian", "confirm sets the class");
-    await pressOnClass("ArrowDown");
-    assert.equal(await title.textContent(), "把職業改成吟遊詩人？");
-    assert.match(await dialog.textContent(), /野蠻人的子職與職業選項會記在這台裝置上，之後改回野蠻人時會自動還原。/);
-    await dialog.getByRole("button", { name: "改成吟遊詩人", exact: true }).click();
-    await dialog.waitFor({ state: "detached" });
-    assert.equal(await select.inputValue(), "bard");
-    await pressOnClass("ArrowUp");
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" });
-    assert.equal(await select.inputValue(), "bard", "Esc keeps the class");
-    await pressOnClass("Home");
-    assert.equal(await title.textContent(), "把職業改回待選？");
-    await dialog.getByRole("button", { name: "改回待選", exact: true }).click();
-    await dialog.waitFor({ state: "detached" });
-    assert.equal(await select.inputValue(), "");
-    // 程式的路（selectOption、讀檔）不跳視窗。
-    await select.selectOption("cleric");
-    assert.equal(await select.inputValue(), "cleric");
-    assert.equal(await dialog.count(), 0, "programmatic changes are not intercepted");
-    await page.evaluate(() => window.applyStateObject({ class: "wizard", level: "3" }));
-    assert.equal(await select.inputValue(), "wizard");
-    await pressOnClass("ArrowUp");
-    assert.equal(await title.textContent(), "把職業改成契術師？");
-    assert.match(await dialog.textContent(), /從法師改成契術師/, "the confirm starts from the loaded value, not the earlier one");
-    await dialog.getByRole("button", { name: "取消", exact: true }).click();
-    await dialog.waitFor({ state: "detached" });
-    assert.equal(await select.inputValue(), "wizard");
-    // 減少動態效果：「選這個職業」同一個確認視窗、沒有舞台。
-    await page.evaluate(() => window.applyStateObject({ class: "", level: "" }));
-    await page.locator('[data-character-features-tab="creation"]').click();
-    const modal = page.locator("#character-features-modal");
-    await modal.locator('#character-features-picker [data-feature-picker="class"] [data-picker-value="monk"]').click();
-    await modal.locator("#class-choose-btn").click();
-    await dialog.filter({ has: page.locator(".class-ritual") }).waitFor();
-    assert.equal(await page.locator(".class-ritual-stage").count(), 0, "reduced motion shows no stage");
-    assert.equal(await page.locator(".class-ritual__opening").isVisible(), true);
-    await page.getByRole("button", { name: "成為武僧", exact: true }).click();
-    assert.equal(await select.inputValue(), "monk", "choosing from the class tab does not open the dropdown confirm");
-    assert.equal(await page.locator(".app-dialog .class-ritual").count(), 0);
-    console.log("Class dropdown confirm: player changes ask first (choose, change, back to unset), cancel/Esc keep the class, programmatic paths pass, reduced motion has no stage.");
-  } finally {
-    await page.close();
-  }
-}
-
 // D7：唯一開動畫的測試（其他測試都在減少動態效果下跑）。
 async function verifyClassRitualAnimation(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "no-preference" });
@@ -4597,8 +4523,7 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
     }, { id, value });
     await page.locator(`#${id}`).focus();
     await page.keyboard.press(key);
-    if (id === "class") await confirmClassChoice(page);
-    assert.equal(await page.locator(`#${id}`).inputValue(), value, "native keyboard commits the player choice");
+      assert.equal(await page.locator(`#${id}`).inputValue(), value, "native keyboard commits the player choice");
   };
   const closePrompt = async () => {
     await modal.getByRole("button", { name: "關閉", exact: true }).click();
@@ -5696,8 +5621,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
     }, { id, next });
     await page.locator(`#${id}`).focus();
     await page.keyboard.press(key);
-    if (id === "class") await confirmClassChoice(page);
-    assert.equal(await page.locator(`#${id}`).inputValue(), next);
+      assert.equal(await page.locator(`#${id}`).inputValue(), next);
   };
   const ready = () => page.waitForFunction(() => window.TabletopMode && window.ClassOptionMemory && derivedChecksReady);
   const reminders = () => page.evaluate(() => buildPdfPrecheckMessages().map(entry => entry.message));
@@ -6208,8 +6132,7 @@ async function verifyClassOptionMemory(browser, url) {
     }, { id, next });
     await page.locator(`#${id}`).focus();
     await page.keyboard.press(key);
-    if (id === "class") await confirmClassChoice(page);
-    assert.equal(await page.locator(`#${id}`).inputValue(), next, "native keyboard commits the player choice");
+      assert.equal(await page.locator(`#${id}`).inputValue(), next, "native keyboard commits the player choice");
   };
   try {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
@@ -6393,7 +6316,6 @@ async function chooseSelectAsPlayer(page, id, next) {
   }, { id, next });
   await page.locator(`#${id}`).focus();
   await page.keyboard.press(key);
-  if (id === "class") await confirmClassChoice(page);
   return key;
 }
 
@@ -11506,7 +11428,6 @@ async function verifyOptionLibraries(browser, url) {
       }, next);
       await page.locator("#class").focus();
       await page.keyboard.press(key);
-      await confirmClassChoice(page);
     };
     await chooseAsPlayer("fighter");
     assert.deepEqual(await page.evaluate(() => collectStateObject().__userClassOptions), { libraries: { "user-ol-crow0003": ["user-ol-crow0003-o2"] } }, "leaving the class clears its libraries");
@@ -16102,7 +16023,6 @@ async function main() {
       await verifyUserGrantedSpellEditor(browser, url);
       await verifyUserClassOptionCardLayout(browser, url);
       await verifyCharacterFeatures(browser, url);
-      await verifyClassSelectConfirm(browser, url);
       await verifyClassRitualAnimation(browser, url);
       await verifyClassSrdVersion(browser, url);
       await verifyClassFeatureTableJumps(browser, url);
