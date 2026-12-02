@@ -722,7 +722,7 @@
   border-top: 1px dashed var(--border-strong);
 }
 
-/* 職業圖示右下角的標記：角色擁有的職業（B14、B15）。起始職業是五角星、兼職是圓點（同強調色；使用者 12-02）。 */
+/* 快選右下角的標記：職業是角色擁有的（B14、B15；起始職業五角星、兼職圓點），背景、種族是角色目前的（圓點）；同強調色（使用者 12-02）。 */
 .character-features-picker .character-features-picker__option {
   position: relative;
 }
@@ -751,6 +751,13 @@
 .character-feature-panel[data-class-character-table] > #classCreationInfo,
 .character-feature-panel:not([data-class-character-table]) > #classCharacterTable,
 #classCharacterTable:empty {
+  display: none;
+}
+
+/* 背景、種族頁看的不是角色目前的那一個時（兼職 C3 延伸）：角色的那一份（有控制項）收著，顯示只有文字的版本。 */
+.character-feature-panel[data-origin-view-other] > :is(#backgroundFeatures, #raceFeatures),
+.character-feature-panel:not([data-origin-view-other]) > .origin-view-output,
+.origin-view-output:empty {
   display: none;
 }
 

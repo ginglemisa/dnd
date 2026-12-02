@@ -1710,13 +1710,14 @@ function buildClassViewSubclass(ctx) {
   return wrap;
 }
 
+// 讀屏與語音操作直接念畫面上的字（「選擇職業：聖騎士」），不另設 aria-label；較長的說明放滑鼠提示（title）。
 function createClassViewButton(text, { accent = false, label = "" } = {}) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = `class-view-row__button${accent ? " class-view-row__button--accent" : ""}`;
   button.textContent = text;
   button.dataset.pageSwipe = "off";
-  if (label) button.setAttribute("aria-label", label);
+  if (label) button.title = label;
   return button;
 }
 
@@ -2214,6 +2215,150 @@ document.addEventListener("change", event => {
   scheduleMulticlassFeatureCapture(classId);
 });
 
+// ===== 背景、種族的「正在看的」（兼職 C3 延伸，使用者 12-02）=====
+// 角色能力視窗的「背景」「種族」頁籤照職業的做法：點快選只換查看的內容，不改角色；看的不是角色目前的背景／種族時，
+// 內容畫成只有文字的版本（#backgroundViewFeatures／#raceViewFeatures，同 toClassViewText：沒有控制項、沒有 ID、(A)(B) 是文字），
+// 角色目前的那一份照舊在 #backgroundFeatures／#raceFeatures（有控制項），只是收著。標題下一行右邊：角色還沒選時「選擇背景：〇〇」
+// （直接設定、跳一句提示），已選、看的是另一個時「更換背景：〇〇」（先確認）；看的就是角色目前的那個時不放。沒有動畫。
+// 換背景／種族照數值頁下拉那條路（committed change：背景選擇記憶、技能自動勾選、入口教學照常）。都只在頁面記憶體，不存檔、不分享。
+const ORIGIN_VIEW_FIELDS = Object.freeze({
+  background: Object.freeze({ label: "背景", panel: "background-features-section", output: "backgroundFeatures", view: "backgroundViewFeatures" }),
+  race: Object.freeze({ label: "種族", panel: "race-features-section", output: "raceFeatures", view: "raceViewFeatures" })
+});
+const originViewIds = { background: "", race: "" };
+
+// 提示與確認視窗只寫名稱，不帶來源標籤（「耕者(擴充)」寫「耕者」；自創作品在一般頁面本來就不帶「自創」）。
+function getOriginPlainName(field, option) {
+  const text = option?.text || "";
+  const source = field === "background" ? window.getBackgroundSource?.(option?.value) : window.getRaceRules?.(option?.value)?.source;
+  const label = source ? window.getContentSourceLabel?.(source) || "" : "";
+  const suffix = label ? `(${label})` : "";
+  return suffix && text.endsWith(suffix) ? text.slice(0, -suffix.length) : text;
+}
+
+function getOriginOption(field, value) {
+  return value ? Array.from(document.getElementById(field)?.options || []).find(option => option.value === value) || null : null;
+}
+
+/** 「背景」「種族」頁正在看的值（沒在看別的時是角色目前的值）。 */
+function getOriginViewValue(field) {
+  const current = document.getElementById(field)?.value || "";
+  const viewed = originViewIds[field];
+  return viewed && getOriginOption(field, viewed) ? viewed : current;
+}
+window.getOriginViewValue = getOriginViewValue;
+
+function setOriginView(field, value) {
+  originViewIds[field] = value || "";
+  renderOriginView(field);
+}
+
+// 看別的背景、種族時的文字版內容（照角色卡畫法畫一份，再拿掉控制項與 ID）。
+function buildOriginViewContent(field, value) {
+  const scratch = document.createElement("div");
+  if (field === "background") {
+    if (typeof renderBackgroundFeatureInto !== "function") return null;
+    renderBackgroundFeatureInto(scratch, value);
+  } else {
+    const html = typeof getRaceText === "function" ? getRaceText(value)?.html : "";
+    if (!html) return null;
+    // 自訂種族是玩家寫的文字：不把裡面的法術名稱變成連結（同角色卡的種族頁）。
+    const userRace = window.UserContent?.isUserRaceId?.(value) === true;
+    scratch.innerHTML = userRace ? html : highlightSpellNamesInClassFeature(html, { skipClickableNames: ["黑暗視覺"] });
+    if (typeof enhanceRaceFeatureTables === "function") enhanceRaceFeatureTables(scratch);
+  }
+  return toClassViewText(scratch.innerHTML);
+}
+
+// 選擇或更換背景／種族：還沒選時直接設定並跳一句提示，已選時先確認（同數值頁下拉換值的那條路）。
+async function chooseOriginFromView(field, value, trigger) {
+  const config = ORIGIN_VIEW_FIELDS[field];
+  const select = document.getElementById(field);
+  const option = getOriginOption(field, value);
+  if (!config || !select || select.disabled || !option || option.disabled || window.SHARE_MODE === true) return;
+  const name = getOriginPlainName(field, option);
+  const fromName = select.value ? getOriginPlainName(field, select.selectedOptions[0]) : "";
+  if (fromName) {
+    const message = field === "background"
+      ? [
+        `角色的背景會從${fromName}換成${name}。起源專長、技能熟練與工具熟練都會照${name}重新設定，${fromName}自動勾上的技能會取消勾選。`,
+        `${fromName}的工具、魔法學徒法術等選擇會記在這台裝置上，之後換回${fromName}時會自動還原。`,
+        `屬性值不會自動調整。如果已經照${fromName}分配了屬性加值，請改照${name}可以加的屬性重新分配。`
+      ]
+      : [
+        `角色的種族會從${fromName}換成${name}。`,
+        `速度、體型、感官、種族法術與種族特質都會照${name}重新計算。${fromName}的血統等選擇會保留在角色資料裡，之後換回${fromName}時會自動還原。`
+      ];
+    // 一段一行，段落之間空一行（.app-dialog__body p 是 pre-line；文案審過，第一句之後換段）。
+    const confirmed = await window.AppDialog?.requestDecision({
+      title: `把${config.label}換成${name}？`,
+      message: message.join("\n\n"),
+      cancelLabel: "取消",
+      confirmLabel: `更換${config.label}`,
+      trigger
+    });
+    if (!confirmed) return;
+  }
+  if (select.disabled || select.value === value || option.disabled) return;
+  select.value = value;
+  const change = new Event("change", { bubbles: true });
+  change.dndCharacterSelectionCommitted = true;
+  select.dispatchEvent(change);
+  originViewIds[field] = "";
+  renderOriginView(field);
+  if (!fromName) window.AppDialog?.notify(`已將${config.label}設為${name}。`);
+}
+
+function renderOriginViewRow(field, panel, current, viewed) {
+  const config = ORIGIN_VIEW_FIELDS[field];
+  const title = panel.querySelector(`:scope > [data-feature-title="${field}"]`);
+  let row = panel.querySelector(":scope > .class-view-row");
+  const select = document.getElementById(field);
+  const option = getOriginOption(field, viewed);
+  const show = Boolean(title) && !title.hidden && Boolean(option) && !option.disabled && viewed !== current
+    && window.SHARE_MODE !== true && !select?.disabled;
+  if (!show) {
+    row?.remove();
+    title?.classList.remove("has-class-view-row");
+    return;
+  }
+  if (!row) {
+    row = document.createElement("div");
+    row.className = "class-view-row";
+    title.after(row);
+  }
+  const plainName = getOriginPlainName(field, option);
+  const button = createClassViewButton(current ? `更換${config.label}：${plainName}` : `選擇${config.label}：${plainName}`, {
+    accent: true,
+    label: current ? `把角色的${config.label}換成${plainName}` : `選擇${plainName}作為角色的${config.label}`
+  });
+  button.dataset.originViewAction = current ? "change" : "choose";
+  button.addEventListener("click", () => { void chooseOriginFromView(field, viewed, button); });
+  row.replaceChildren(Object.assign(document.createElement("span"), { className: "class-view-row__subclass" }), button);
+  title.classList.add("has-class-view-row");
+}
+
+/** 依正在看的背景／種族重畫那一頁（不給 field 時兩頁都畫）。 */
+function renderOriginView(field) {
+  (field ? [field] : Object.keys(ORIGIN_VIEW_FIELDS)).forEach(key => {
+    const config = ORIGIN_VIEW_FIELDS[key];
+    const panel = document.getElementById(config.panel);
+    const view = document.getElementById(config.view);
+    if (!panel || !view) return;
+    const current = document.getElementById(key)?.value || "";
+    // 選單裡已經沒有的值（其他分頁刪了作品）：回到角色目前的。
+    if (originViewIds[key] && !getOriginOption(key, originViewIds[key])) originViewIds[key] = "";
+    const viewed = getOriginViewValue(key);
+    const other = Boolean(viewed) && viewed !== current;
+    panel.toggleAttribute("data-origin-view-other", other);
+    view.replaceChildren(...(other ? [buildOriginViewContent(key, viewed)].filter(Boolean) : []));
+    syncCharacterFeatureTitles();
+    renderOriginViewRow(key, panel, current, viewed);
+  });
+  syncCharacterFeaturePicker();
+}
+window.renderOriginView = renderOriginView;
+
 function syncCharacterFeatureTitles() {
   document.querySelectorAll("[data-feature-title]").forEach(title => {
     const field = title.dataset.featureTitle;
@@ -2226,9 +2371,11 @@ function syncCharacterFeatureTitles() {
         : panel.id === "eldritch-invocations-section" ? getCharacterAppendixOwner("invocations")
           : panel.dataset.optionLibraryClass || "";
     const viewId = viewing ? getCharacterFeatureViewClass() : ownerId;
+    // 「背景」「種族」頁的標題是正在看的背景／種族（兼職 C3 延伸）。
+    const originField = field === "background" || field === "race";
     const option = viewing || viewId
       ? Array.from(document.getElementById("class")?.options || []).find(item => item.value && item.value === viewId) || null
-      : document.getElementById(field)?.selectedOptions[0];
+      : originField ? getOriginOption(field, getOriginViewValue(field)) : document.getElementById(field)?.selectedOptions[0];
     const value = option?.value || "";
     // 自創種族、自創背景（與找不到的作品）沒有英文名：標題旁不寫任何字（21.24；分享頁的「(自創)」已在名稱後）。
     const userWork = (field === "race" || field === "background")
@@ -2257,7 +2404,7 @@ function renderCharacterFeaturePicker() {
     const button = option => {
       const value = escapeHtml(option.value);
       const icon = field === "class" ? buildCharacterFeatureIcon(option.value, "character-features-picker__icon") : "";
-      const ownedDot = field === "class" ? '<span class="character-features-picker__owned" aria-hidden="true" hidden></span>' : "";
+      const ownedDot = '<span class="character-features-picker__owned" aria-hidden="true" hidden></span>';
       return `<button type="button" class="character-features-picker__option" data-picker-value="${value}" aria-pressed="false" aria-label="${escapeHtml(option.text)}" tabindex="-1">${icon}<span class="character-features-picker__label">${escapeHtml(getCharacterFeaturePickerLabel(field, option))}</span>${ownedDot}</button>`;
     };
     // 自創種族、自創背景（選單最後一組）放第二列，空間夠時寫全名、不夠時只寫第一個字（syncCharacterFeaturePickerUserLabels）；找不到的作品不列。
@@ -2430,7 +2577,7 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
     const select = document.getElementById(group.dataset.featurePicker);
     const buttons = Array.from(group.querySelectorAll("[data-picker-value]"));
     const isClass = group.dataset.featurePicker === "class";
-    const selected = isClass ? getCharacterFeatureViewClass() : select?.value;
+    const selected = isClass ? getCharacterFeatureViewClass() : getOriginViewValue(group.dataset.featurePicker);
     const current = buttons.find(button => button.dataset.pickerValue === selected);
     // 角色擁有的職業：起始職業（index -1）與兼職分開標（使用者 12-02）。
     const owned = isClass ? new Map(getOwnedClassViewEntries().map(entry => [entry.classId, entry.index === -1 ? "starting" : "multiclass"])) : null;
@@ -2456,8 +2603,19 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
           else delete dot.dataset.ownedKind;
         }
       } else {
-        // 分享模式鎖定下拉選單時，快速選擇列一併停用。
-        button.disabled = !select || select.disabled;
+        // 背景、種族的快選只換正在看的（兼職 C3 延伸）：分享頁也可以點。角色目前的那一個右下角一個圓點，
+        // 讀屏接「（角色的背景）」「（角色的種族）」。
+        const isCurrent = Boolean(select?.value) && button.dataset.pickerValue === select.value;
+        const option = getOriginOption(group.dataset.featurePicker, button.dataset.pickerValue);
+        const fullName = option?.text || button.getAttribute("aria-label") || "";
+        button.disabled = !select;
+        button.setAttribute("aria-label", `${fullName}${isCurrent ? `（角色的${ORIGIN_VIEW_FIELDS[group.dataset.featurePicker]?.label || ""}）` : ""}`);
+        const dot = button.querySelector(".character-features-picker__owned");
+        if (dot) {
+          dot.hidden = !isCurrent;
+          if (isCurrent) dot.dataset.ownedKind = "current";
+          else delete dot.dataset.ownedKind;
+        }
       }
       button.tabIndex = button === focusTarget ? 0 : -1;
     });
@@ -2473,14 +2631,10 @@ function chooseCharacterFeaturePickerOption(button) {
     setClassView(value);
     return;
   }
-  if (!select || select.disabled || button.disabled || select.value === value) return;
-  if (!Array.from(select.options).some(option => option.value === value)) return;
-  select.value = value;
-  const change = new Event("change", { bubbles: true });
-  // 與玩家直接操作下拉選單相同，讓職業選項記憶與缺項提示照常運作。
-  change.dndCharacterSelectionCommitted = true;
-  select.dispatchEvent(change);
-  syncCharacterFeaturePicker();
+  // 背景、種族的快選也只換正在看的（兼職 C3 延伸，使用者 12-02）；換背景、種族走數值頁下拉或標題下的「選擇」「更換」。
+  if (!select || button.disabled || !Object.hasOwn(ORIGIN_VIEW_FIELDS, select.id)) return;
+  if (!getOriginOption(select.id, value) || value === getOriginViewValue(select.id)) return;
+  setOriginView(select.id, value === select.value ? "" : value);
 }
 
 // 「特性」頁籤的等級跳轉列：四個等級格（1–4、5–10、11–16、17–20）捲動目前顯示的特性內容（網站版或 SRD 版），
@@ -2667,6 +2821,8 @@ function bindCharacterFeaturePicker() {
   });
   bindEventById("class", "change", () => setCharacterFeatureSubclassFilter(false));
   ["class", "background", "race"].forEach(id => bindEventById(id, "change", () => { syncCharacterFeaturePicker(); syncCharacterFeatureTitles(); }));
+  // 角色的背景、種族換了（數值頁下拉、讀檔、選擇或更換）：正在看的跟著回到角色目前的。
+  ["background", "race"].forEach(id => bindEventById(id, "change", () => { originViewIds[id] = ""; renderOriginView(id); }));
   syncCharacterFeaturePicker();
   syncCharacterFeatureTitles();
 }
@@ -2809,6 +2965,10 @@ function openCharacterFeatures(tab = "class", trigger, options = {}) {
   if (!content || !mount || !nav || !window.AppDialog) return false;
   classViewId = options.classId || getStartingClassValue() || classViewId;
   classViewHigh = false;
+  // 背景、種族每次打開都看角色目前的（兼職 C3 延伸）。
+  originViewIds.background = "";
+  originViewIds.race = "";
+  renderOriginView();
   classViewOriginalTable = false;
   renderClassView();
   // 職業頁每次開啟都先顯示網站版（同法術與野獸詳情的版本切換）。
