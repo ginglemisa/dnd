@@ -9,7 +9,9 @@ twD20 是 Reggie Tsai 製作的手機角卡網站，協助新手快速建立 1�
 ## 主要功能
 
 - **創角與角色卡**：27 購點、屬性擲骰、快速創角與導覽，自動整理數值、技能、裝備、動作及法術。
-- **法術查閱**：法術詳情可切換「網站版」與「SRD 版」（SRD 5.2.1 直譯），並可查閱 SRD 全部法術（戲法至九環）。
+- **兼職**：在工具選單打開「開放兼職」後，可以加入其他職業；等級、生命骰、熟練、專長、法術位與職業資源照各職業分開計算。
+- **規則查閱**：職業與法術可切換「網站版」與「SRD 版」（SRD 5.2.1 直譯），並可查閱 SRD 全部法術、魔法物品與怪物資料。
+- **自創房規資料庫**：自創專長、子職、種族、背景、法術、物品、生物、魔能祈喚、超魔法與選項庫，存在這台裝置，角色卡可以直接選用。
 - **跑團模式**：管理生命值、狀態、死亡豁免、專注、法術位與職業資源，操作武器攻擊、施法及擲骰。
 - **保存與輸出**：本機自動儲存、JSON 匯入／匯出、分享網址、QR Code 與 PDF 角色卡。
 - **冒險日誌**：記錄團錄與獎勵，支援書頁閱讀、全文搜尋及整本匯入／匯出。
@@ -19,17 +21,19 @@ twD20 是 Reggie Tsai 製作的手機角卡網站，協助新手快速建立 1�
 
 角色與冒險日誌保存在目前瀏覽器。清除網站資料、更換瀏覽器、App 或裝置可能遺失紀錄，請定期匯出 JSON 備份。
 
-**角色與日誌須分別匯出**；角色 JSON 不包含日誌、頭像。
+**角色與日誌須分別匯出**；角色 JSON 包含頭像與整個自創房規資料庫，不包含日誌。
 
-匯入角色 JSON 會取代目前角色，並重設相關本機紀錄與偏好；日誌及外觀設定會保留。
+匯入角色 JSON 會取代目前角色，並重設相關本機紀錄與偏好；檔案裡的自創房規資料庫會取代這台裝置上的，有作品會被移除時會先確認。日誌及外觀設定會保留。
+
+同一個瀏覽器同時開好幾個角色卡分頁時，只有一個分頁會自動存檔，其他分頁會顯示提示，避免互相覆蓋。
 
 匯入日誌則會經確認後取代整本日誌，請先備份。
 
 「分享角卡」可選擇資料直接包含在網址中的**永久網址**，或保存 **90 天**的 **TWD20 短網址**。
 
-分享模式是唯讀角色卡：可以操作 HP、法術位、物品裝備與跑團模式，但不能更改角色能力，也不會覆蓋你裝置上的角色卡與設定。重新整理或離開後變更就會消失，要保留請匯出 JSON 或 PDF。跑團自訂按鈕、隱藏按鈕、戰鬥筆記與自創法術會隨連結分享；角色圖片不會。
+分享模式是唯讀角色卡：可以操作 HP、法術位、物品裝備與跑團模式，但不能更改角色能力，也不會覆蓋你裝置上的角色卡與設定。重新整理或離開後變更就會消失，要保留請匯出 JSON 或 PDF。跑團自訂按鈕、隱藏按鈕、戰鬥筆記，以及角色用到的自創房規資料庫作品會隨連結分享；角色圖片不會。
 
-日誌不隨角色分享，清除角色紀錄也不會刪除日誌。
+日誌不隨角色分享，清除角色紀錄也不會刪除日誌；自創房規資料庫預設也會保留，要一起刪除時需另外勾選。
 
 本站使用 Google Analytics 觀察整體使用情況，供更新參考，不用於商業行為；分享網址停用追蹤。
 
@@ -45,7 +49,7 @@ twD20 是 Reggie Tsai 製作的手機角卡網站，協助新手快速建立 1�
 - [SRD 中文角色紙](https://tinyurl.com/srd5etw)，排版：[赤赤@AkaA](https://x.com/AkaAAkaAka)；[無表格 PDF／原 PNG](https://drive.google.com/drive/folders/1brrzdbRcxMvxHcYYjyzs2N_8aPaQewW6?usp=sharing)
 - [pdf-lib](https://github.com/Hopding/pdf-lib)、[fontkit](https://github.com/Hopding/fontkit)
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)（Kazuhiko Arase，MIT；`qrcode-generator.js` 保留原檔）；QR Code 是 DENSO WAVE 的註冊商標
-- [claude-animated-text](https://github.com/pound0423/claude-animated-text)（MIT，Copyright (c) 2026 pound (POUND0423)）：「選這個職業」視窗的文字動畫改寫自其中的效果，`class-ritual.js` 檔頭保留完整的著作權與授權聲明
+- [claude-animated-text](https://github.com/pound0423/claude-animated-text)（MIT，Copyright (c) 2026 pound (POUND0423)）：「選擇職業」視窗的文字動畫改寫自其中的效果，`class-ritual.js` 檔頭保留完整的著作權與授權聲明
 - 職業圖示：[game-icons.net](https://game-icons.net/)，採 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)；已移除背景並改為隨主題變色的單色圖示
   - Lorc：Battle axe（野蠻人）、Music spell（吟遊詩人）、Holy symbol（牧師）、Sprout disc（德魯伊）、Sword wound（戰士）、Punch blast（武僧）、Winged sword（聖騎士）、Target arrows（遊俠）、Cloak and Dagger（盜賊）、Fireball（術士）、Transfuse（契術師）
   - Delapouite：Spell book（法師）
