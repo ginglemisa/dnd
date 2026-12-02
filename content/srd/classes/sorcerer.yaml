@@ -11,6 +11,7 @@ primaryAbility:
   all: [魅力]
 spellcasting:
   progression: full
+  ability: 魅力
 hitDie: 6
 saves: [體質, 魅力]
 skills:

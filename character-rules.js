@@ -1911,6 +1911,17 @@
     return valid(item?.options?.values?.[MULTICLASS_SPELLCASTING_ABILITY_KEY]);
   }
 
+  /**
+   * 職業（＋子職）通常用的施法屬性（"int"／"wis"／"cha"），只用來提示，不自動帶入（12-02）：職業內容檔的 spellcasting.ability，
+   * 本身不會施法、子職讓它施法時是子職設定的 ability；都沒有時空字串。entry 是一筆 { classId, subclassId }。
+   */
+  function getClassUsualSpellcastingAbility(entry) {
+    const classId = entry?.classId || "";
+    const casting = getSubclassSpellcastingRules(classId, entry?.subclassId || "");
+    const ability = casting?.ability || getClassRules(classId)?.spellcastingAbility || "";
+    return SPELLCASTING_ABILITY_IDS.includes(ability) ? ability : "";
+  }
+
   /** 設定兼職職業（起始職業以外）的施法屬性（法術頁那一列的下拉）；ability 空字串是待選。不合格、沒有這一筆或分享頁回傳 false。 */
   function setCharacterSpellcastingAbility(classId, ability) {
     if (isShareMode() || (ability && !SPELLCASTING_ABILITY_IDS.includes(ability))) return false;
@@ -3038,6 +3049,7 @@
     getCharacterSpellSlots,
     getCharacterSpellcastingAbility,
     setCharacterSpellcastingAbility,
+    getClassUsualSpellcastingAbility,
     getCharacterClassControlValue,
     getClassShortName,
     getClassMulticlassProficiencies,

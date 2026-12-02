@@ -668,7 +668,11 @@
     }
     syncCasterNote();
     if (multi) {
-      tabNote.textContent = `${tabClassIds.filter(classId => casterEntries.some(entry => entry.classId === classId)).map(classLabel).join("和")}的準備名額分開計算；同一個法術只能由其中一個職業準備。`;
+      // 2 個施法職業時寫職業名，3 個以上改成通用的一句（12-02 手機排版定案；以前用「和」把每個職業接起來）。
+      const casterNames = tabClassIds.filter(classId => casterEntries.some(entry => entry.classId === classId)).map(classLabel);
+      tabNote.textContent = casterNames.length === 2
+        ? `${casterNames[0]}和${casterNames[1]}的準備名額分開計算；同一個法術只能由其中一個職業準備。`
+        : "各職業的準備名額分開計算；同一個法術只能由其中一個職業準備。";
       tabClassIds.forEach(classId => {
         const tab = node("button", "spell-prepared-class-tab");
         tab.type = "button";
@@ -705,13 +709,43 @@
         const totals = api.getPreparationCounts(draftSnapshot.editable.filter(item => !draftSnapshot.sourceLabels.has(item.spellId)),
           { ...availability(), classId });
         const over = !entry.removed && (totals.prepared > (tabLimits.prepared ?? 0) || totals.cantrips > (tabLimits.cantrips ?? 0));
-        const name = entry.removed ? `${classLabel(classId)}（已移除）` : `${classLabel(classId)} ${entry.level}`;
-        tab.textContent = over ? `${name} ！` : name;
+        // 職業名照特性頁職業頁籤的縮寫（全名 → 兩字 → 一字，整列同一段，見 fitTabLabels）；後面接等級或「（已移除）」、超額時「！」。
+        const labels = typeof globalScope.getClassTabLabels === "function" ? globalScope.getClassTabLabels(classId)
+          : { full: classLabel(classId), medium: classLabel(classId), narrow: classLabel(classId) };
+        const suffix = `${entry.removed ? "（已移除）" : ` ${entry.level}`}${over ? " ！" : ""}`;
+        const key = JSON.stringify([labels, suffix]);
+        if (tab.dataset.labelKey !== key) {
+          tab.dataset.labelKey = key;
+          tab.replaceChildren(...["full", "medium", "narrow"].map(fit => node("span", `spell-prepared-class-tab__name spell-prepared-class-tab__name--${fit}`, labels[fit])),
+            node("span", "spell-prepared-class-tab__suffix", suffix));
+          tab.querySelectorAll("span").forEach(span => span.setAttribute("aria-hidden", "true"));
+        }
+        tab.title = entry.removed ? `${classLabel(classId)}（已移除）` : `${classLabel(classId)} ${entry.level} 級`;
         tab.setAttribute("aria-label", entry.removed ? `${classLabel(classId)}（已移除）`
           : `${classLabel(classId)} ${entry.level} 級${over ? "，準備的法術超過上限" : ""}`);
         tab.setAttribute("aria-selected", String(classId === currentClass));
         tab.tabIndex = classId === currentClass ? 0 : -1;
       });
+      fitTabLabels();
+    }
+    // 頁籤列限制在視窗寬內：每一格放不下時整列換下一段縮寫（全名 → 兩字 → 一字），一字還放不下才只有頁籤列左右滑
+    // （同 class-features-ui.js 的 syncCharacterFeatureClassTabLabels）。視窗還沒打開（量不到寬度）時先不量，打開後與寬度改變時再量。
+    function fitTabLabels() {
+      if (tabList.hidden || !tabList.isConnected || !tabList.offsetParent) return;
+      const tabs = Array.from(tabList.querySelectorAll("[role='tab']"));
+      const overflows = () => tabs.some(tab => tab.scrollWidth > tab.clientWidth + 1);
+      tabList.dataset.labelFit = "full";
+      for (const fit of ["medium", "narrow"]) {
+        if (!overflows()) break;
+        tabList.dataset.labelFit = fit;
+      }
+      if (overflows()) tabList.dataset.labelFit = "scroll";
+      const selected = tabList.querySelector("[aria-selected='true']");
+      if (tabList.dataset.labelFit === "scroll" && selected) {
+        const left = selected.offsetLeft - tabList.offsetLeft;
+        if (left < tabList.scrollLeft) tabList.scrollLeft = left;
+        else if (left + selected.offsetWidth > tabList.scrollLeft + tabList.clientWidth) tabList.scrollLeft = left + selected.offsetWidth - tabList.clientWidth;
+      }
     }
     function selectTab(classId) {
       if (classId === currentClass) return;
@@ -724,6 +758,7 @@
       refresh(true, true);
     }
     let updateClassTableLink = () => {};
+    let tabObserver = null;
     const manualToggle = node("label", "spell-prepared-manual-toggle");
     const manualInput = node("input");
     manualInput.type = "checkbox";
@@ -1044,8 +1079,11 @@
         if (classTableLink?.previousSibling) classTableLink.previousSibling.hidden = classTableLink.hidden;
       };
       updateClassTableLink();
+      fitTabLabels();
+      tabObserver = multi && globalScope.ResizeObserver ? new globalScope.ResizeObserver(() => fitTabLabels()) : null;
+      tabObserver?.observe(tabList);
       return await decision;
-    } finally { sourceObserver?.disconnect(); globalScope.__preparedManagerClassEntry = null; }
+    } finally { sourceObserver?.disconnect(); tabObserver?.disconnect(); globalScope.__preparedManagerClassEntry = null; }
   }
 
   async function openTomeSelection(options = {}) {

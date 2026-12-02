@@ -290,6 +290,8 @@ function checkClass(classDef, errors) {
     .forEach(value => errors.push(`${classDef.file}：特性表欄位 spellSlotLevel 的值 ${value} 須介於 1～9`));
   checkProficiencies(classDef, errors, id => claim(persistedIds, id, classDef.file, "工具欄位 ID"));
   checkMulticlass(classDef, errors);
+  // 職業通常用的施法屬性（只用來提示）：不會施法的職業不寫。私人職業可以不寫（沒有提示）。
+  if (classDef.spellcasting.ability && classDef.spellcasting.progression === "none") errors.push(`${classDef.file}：不會施法的職業不能寫 spellcasting.ability`);
   // 子職的施法（三分之一施法）只給原本不會施法的職業：會施法的職業再疊一份，法術位就算不清楚。
   classDef.subclasses.filter(subclass => subclass.spellcasting && classDef.spellcasting.progression !== "none")
     .forEach(subclass => errors.push(`${subclass.file}：spellcasting 只能寫在不會施法的職業（${classDef.id} 是 ${classDef.spellcasting.progression}）的子職`));

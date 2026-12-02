@@ -1678,9 +1678,12 @@ async function verifyMulticlassSpellcasting(browser, url) {
         ...Array.from(document.querySelectorAll("#spell-casting-class-rows [data-casting-class]"), row => row.dataset.castingClass)];
       out.requirement = getPreparedSpellRequirement();
       out.list = document.getElementById("spell-current-list").textContent;
+      const hintOf = () => { const hint = document.getElementById("spellcasting-ability-mc-wizard-hint"); return hint.hidden ? "" : hint.textContent; };
+      out.hintBefore = hintOf();
       const select = document.getElementById("spellcasting-ability-mc-wizard");
       select.value = "int"; select.dispatchEvent(new Event("change", { bubbles: true }));
       await wait();
+      out.hintAfter = hintOf();
       out.requirementAfter = getPreparedSpellRequirement();
       out.wizardNumbers = Array.from(document.querySelectorAll('#spell-casting-class-rows [data-casting-class="wizard"] input'), input => input.value);
       out.savedAbility = collectStateObject().__multiclass.classes[0].options;
@@ -1722,6 +1725,7 @@ async function verifyMulticlassSpellcasting(browser, url) {
     assert.equal(result.requirement, "請先選好法師的施法屬性，才能使用『準備法術』。", "C6：兼職職業沒選施法屬性時擋準備法術");
     assert.equal(result.list, "法術清單：德魯伊、法師", "C6：法術清單列出施法職業");
     assert.equal(result.requirementAfter, "", "C6：選好後可以準備");
+    assert.deepEqual([result.hintBefore, result.hintAfter], ["通常用智力", ""], "C6：兼職職業還沒選施法屬性時提示通常用的屬性，選了就收起（不自動帶入）");
     assert.deepEqual(result.wizardNumbers, ["+2", "14", "+6"], "C6：法師那一列用智力算（總等級 10，熟練 +4）");
     assert.deepEqual([result.savedAbility, result.sharedAbility], Array(2).fill({ values: { "mc-spellcasting-ability": "int" }, lists: {} }), "C6：兼職施法屬性存在那一筆的 options（autosave／JSON／分享）");
     assert.deepEqual(result.castNumbers, ["智力・豁免 DC 14・攻擊 +6", null], "C6：跑團的兼職職業法術用那個職業的施法屬性，起始職業的照角色卡");
@@ -1748,7 +1752,10 @@ async function verifyMulticlassSpellcasting(browser, url) {
     await page.locator("#spell-prepare").click();
     const tabs = page.locator(".spell-prepared-class-tab");
     await tabs.first().waitFor();
-    assert.deepEqual(await tabs.allTextContents(), ["德魯伊 5", "法師 3"], "C6：準備法術視窗的職業頁籤");
+    // 頁籤裡有全名、兩字、一字三段（照寬度只顯示一段），讀屏與滑鼠提示是全名（12-02 手機排版）。
+    assert.deepEqual(await tabs.evaluateAll(items => items.map(tab => [tab.title, tab.getAttribute("aria-label")])),
+      [["德魯伊 5 級", "德魯伊 5 級"], ["法師 3 級", "法師 3 級"]], "C6：準備法術視窗的職業頁籤");
+    assert.equal(await page.locator(".spell-prepared-class-note").textContent(), "德魯伊和法師的準備名額分開計算；同一個法術只能由其中一個職業準備。", "C6：2 職業的說明句");
     assert.equal(await page.locator(".spell-prepared-draft-counts").textContent(), "戲法 0／3｜一至三環 1／9", "C6：德魯伊頁籤的名額");
     await tabs.nth(1).click();
     assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true", "C6：換到法師頁籤");
@@ -1780,6 +1787,50 @@ async function verifyMulticlassSpellcasting(browser, url) {
     assert.deepEqual([levelUp.inContainer, levelUp.starting, levelUp.options > 0, levelUp.set], [true, true, true, true], "C6：兼職法師的升級額外戲法選單在它的容器、可以選");
     assert.deepEqual([levelUp.entry?.spellClass, levelUp.entry?.classFeatureCantrip], ["wizard", "class-wizard-level-4"], "C6：升級額外戲法記法師、帶法師的標記");
     assert.deepEqual(levelUp.druidState, [false], "C6：法師的戲法不算德魯伊的升級額外戲法");
+    // 手機排版（12-02）：8 個施法職業時施法能力是一張表（欄名只在第一列）、法術清單可以換行、準備法術視窗不被頁籤撐寬。
+    await page.setViewportSize({ width: 375, height: 812 });
+    const eight = await page.evaluate(async base => {
+      const classes = ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock"].map(classId => ({ classId, level: 1,
+        options: { values: { "mc-spellcasting-ability": classId === "bard" ? "cha" : "int" } } }));
+      applyStateObject({ ...base, class: "wizard", level: "1", "spellcasting-ability": "int", __multiclass: { enabled: true, classes } });
+      await new Promise(resolve => setTimeout(resolve, 200));
+      showTab("spells");
+      const blocks = [document.getElementById("spell-casting-stats-wrap"), ...document.querySelectorAll("#spell-casting-class-rows [data-casting-class]")];
+      const list = document.getElementById("spell-current-list");
+      return { heads: blocks.map(block => block.classList.contains("spell-casting-stats--head")),
+        labelsShown: blocks.map(block => Array.from(block.querySelectorAll(".stat-label")).some(label => label.offsetParent)),
+        rowHeight: Math.round(blocks[1].getBoundingClientRect().height),
+        listWraps: list.classList.contains("spell-current-list--wrap") && list.getBoundingClientRect().right <= innerWidth };
+    }, base);
+    assert.deepEqual(eight.heads, [true, ...Array(7).fill(false)], "C6 手機：表頭只在第一列");
+    assert.deepEqual(eight.labelsShown, [true, ...Array(7).fill(false)], "C6 手機：兼職那幾列不重複欄名");
+    assert.ok(eight.rowHeight < 60, `C6 手機：兼職一列不超過一行（${eight.rowHeight}px）`);
+    assert.equal(eight.listWraps, true, "C6 手機：法術清單換行、不超出右邊");
+    await page.locator("#spell-prepare").click();
+    await page.locator(".spell-prepared-class-tab").first().waitFor();
+    const dialog = await page.evaluate(() => {
+      const body = document.querySelector(".spell-prepared-manager");
+      const tabList = body.querySelector(".spell-prepared-class-tabs");
+      return { note: body.querySelector(".spell-prepared-class-note").textContent, fit: tabList.dataset.labelFit,
+        bodyFits: body.scrollWidth <= body.clientWidth + 1, tabsFit: tabList.getBoundingClientRect().right <= body.getBoundingClientRect().right + 1 };
+    });
+    assert.equal(dialog.note, "各職業的準備名額分開計算；同一個法術只能由其中一個職業準備。", "C6 手機：3 個以上職業的說明句");
+    assert.ok(["medium", "narrow", "scroll"].includes(dialog.fit), `C6 手機：8 個頁籤縮寫（${dialog.fit}）`);
+    assert.deepEqual([dialog.bodyFits, dialog.tabsFit], [true, true], "C6 手機：頁籤不把視窗撐寬");
+    await page.keyboard.press("Escape");
+    // 跑團標題：兩個以上職業時「多職 · 等級 <總等級> · 種族」，單職業照舊（12-02）。
+    const headers = await page.evaluate(async base => {
+      const read = () => { TabletopMode.refresh(); return document.getElementById("tabletop-character-summary").textContent; };
+      TabletopMode.setMode("tabletop");
+      const multi = read();
+      applyStateObject({ ...base, class: "wizard", level: "3", "spellcasting-ability": "int" });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      const single = read();
+      TabletopMode.setMode("sheet");
+      return [multi, single];
+    }, base);
+    assert.deepEqual(headers, ["多職 · 等級 8 · 人類", "法師 · 等級 3 · 人類"], "C6：跑團標題兼職時寫多職與總等級");
+    await page.setViewportSize({ width: 1100, height: 850 });
     assert.deepEqual(errors, [], "C6：沒有執行錯誤");
     console.log("Multiclass spellcasting (C6): merged slots, pact card, per-class abilities and limits, prepare tabs, rest and casting passed.");
   } finally { await page.close(); }

@@ -543,6 +543,8 @@ function updatePreparedSpellCounts() {
   if (currentList) {
     currentList.textContent = manual ? "法術清單：手動管理" : multiCasting ? `法術清單：${multiListLabel}`
       : classValue ? `法術清單：${listLabel}` : "法術清單：請先選擇職業";
+    // 兩個以上施法職業時職業名可能很長，可以換行（單職業照舊一行）。
+    currentList.classList.toggle("spell-current-list--wrap", !manual && multiCasting);
     // 角色不能施法（例如戰士、找不到會施法的自創子職）時沒有法術清單可言，不顯示這一行；手動管理照舊。
     currentList.hidden = !manual && Boolean(classValue) && !hasSpellcastingCapability();
   }
@@ -799,13 +801,20 @@ function getMulticlassCastingRowClasses() {
 function buildSpellCastingClassRow(classId) {
   const label = getSpellClassLabel(classId);
   const row = document.createElement("div");
-  row.className = "spell-casting-stats spell-casting-stats--class";
+  row.className = "spell-casting-stats spell-casting-stats--class spell-casting-stats--multiclass";
   row.dataset.castingClass = classId;
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", `${label}的施法能力`);
   const name = document.createElement("div");
   name.className = "spell-casting-class-name";
-  name.textContent = label;
+  // 還沒選施法屬性時，職業名下面一行灰字「通常用感知」（只提示、不自動帶入；12-02 使用者定案）。
+  const hint = document.createElement("span");
+  hint.className = "spell-casting-class-name__hint";
+  hint.id = `spellcasting-ability-mc-${classId}-hint`;
+  hint.hidden = true;
+  const body = Object.assign(document.createElement("span"), { className: "spell-casting-class-name__body" });
+  body.append(Object.assign(document.createElement("span"), { className: "spell-casting-class-name__label", textContent: label }), hint);
+  name.appendChild(body);
   const field = (labelText, control) => {
     const wrap = document.createElement("div");
     wrap.className = "spell-casting-field";
@@ -865,6 +874,9 @@ function updateSpellCastingClassRows() {
   if (show) wrap.setAttribute("aria-label", startingCasts ? `${getSpellClassLabel(startingClass)}的施法能力` : `${OTHER_SPELL_SOURCE_LABEL}的施法能力。${OTHER_SPELL_SOURCE_TIP}`);
   else wrap.setAttribute("aria-label", "施法能力計算");
   container.hidden = !show;
+  // 緊湊表（手機排版，12-02 使用者定案）：表頭只出現一次，在第一個看得到的一列（第一列收起時是第一個兼職職業）。
+  const headIsPrimary = show && !wrap.hidden;
+  wrap.classList.toggle("spell-casting-stats--head", headIsPrimary);
   const wanted = others.map(entry => entry.classId);
   Array.from(container.children).forEach(row => { if (!wanted.includes(row.dataset.castingClass)) row.remove(); });
   wanted.forEach((classId, index) => {
@@ -875,10 +887,18 @@ function updateSpellCastingClassRows() {
     const select = row.querySelector("select");
     if (select.value !== ability) select.value = ability;
     select.disabled = window.SHARE_MODE === true;
+    // 職業（子職讓它施法時是子職）通常用的施法屬性：只在還沒選時提示。
+    const usual = window.getClassUsualSpellcastingAbility?.(others.find(entry => entry.classId === classId)) || "";
+    const hint = row.querySelector(".spell-casting-class-name__hint");
+    hint.textContent = usual ? `通常用${window.CharacterAbilityLabels?.[usual] || ""}` : "";
+    hint.hidden = Boolean(ability) || !usual;
+    if (hint.hidden) select.removeAttribute("aria-describedby");
+    else select.setAttribute("aria-describedby", hint.id);
     const breakdown = ability && typeof getSpellCastingBreakdown === "function" ? getSpellCastingBreakdown(ability) : null;
     const signed = value => (typeof formatSignedValue === "function" ? formatSignedValue(value) : `${value >= 0 ? "+" : ""}${value}`);
     const values = { modifier: breakdown ? signed(breakdown.modifier) : "—", saveDc: breakdown ? String(breakdown.saveDc.total) : "—",
       attack: breakdown ? signed(breakdown.attack.total) : "—" };
+    row.classList.toggle("spell-casting-stats--head", !headIsPrimary && index === 0);
     row.querySelectorAll("[data-casting-number]").forEach(input => {
       input.value = values[input.dataset.castingNumber];
       if (ability) input.dataset.spellAbility = ability;

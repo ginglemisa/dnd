@@ -11,6 +11,7 @@ primaryAbility:
   all: [敏捷, 感知]
 spellcasting:
   progression: half
+  ability: 感知
 hitDie: 10
 saves: [力量, 敏捷]
 skills:

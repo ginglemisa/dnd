@@ -62,6 +62,8 @@ function classRules(classDef, appendixHtml = []) {
     hitDie: classDef.hitDie,
     saves: classDef.saves.map(name => ABILITY_CODES[name]),
     spellcasting: classDef.spellcasting.progression,
+    // 職業通常用的施法屬性（屬性代號）：只用來提示，角色的施法屬性照舊由玩家選（兼職 C6，12-02）。
+    ...(classDef.spellcasting.ability ? { spellcastingAbility: ABILITY_CODES[classDef.spellcasting.ability] } : {}),
     profile: {
       weapons: profileText(classDef.weapons, `${classDef.file} weapons`),
       armor: profileText(classDef.armor, `${classDef.file} armor`)
