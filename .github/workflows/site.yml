@@ -4,6 +4,8 @@
 #   class-content.private.generated.js 在上線建置一律是空檔（網站固定會載入它；私人內容包只存在使用者電腦）。
 # - 內容檔有錯時 npm run build 會失敗，不會部署，正式站維持上一個版本。
 # - 發布內容為此 commit 的 repo 檔案加上產生的檔案，以 GitHub Pages 原本使用的 Jekyll 建置。
+# - Jekyll 之後壓縮本站自己的 HTML、JS、CSS（tools/minify-site.js；repo 原始碼維持可讀），再開頁檢查壓縮後的網站
+#   （tools/check-site.js，用 runner 內建的 Chrome），不通過就不部署；最後才依實際檔案算 PWA 的雜湊。
 # - al/DnDALPG.html、al/DnDALDMG.html、al/DnDALSR.html、ddex0101.html～ddex0110.html、5e_char_sheet_of.pdf 與 fonts/AdobeFanHeitiStd-Bold.otf 來自私人 repo，部署時才取得，需要 secret PRIVATE_PAGES_DEPLOY_KEY；更新或刪除這些檔案後要手動重跑此流程。
 name: 網站上線
 
@@ -102,6 +104,18 @@ jobs:
         with:
           source: ./_publish
           destination: ./_site
+
+      - name: 壓縮網站程式（本站的 HTML、JS、CSS）
+        run: |
+          # Jekyll 容器產生的檔案可能由 root 擁有，壓縮要就地改寫。
+          sudo chown -R "$(id -u)" _site
+          node tools/minify-site.js _site
+
+      - name: 開頁檢查（壓縮後的網站，不通過就不部署）
+        env:
+          # ubuntu runner 內建 Google Chrome，不必另外下載 Playwright 的 Chromium。
+          DND_BROWSER_CHANNEL: chrome
+        run: node tools/check-site.js _site
 
       - name: 依實際發布內容建立離線角色卡快取版本
         run: |

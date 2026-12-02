@@ -4,11 +4,14 @@
     "dev": "node tools/dev-server.js",
     "test": "node tools/build.js && node tools/run-validations.js",
     "assets:private": "node tools/copy-private-assets.js",
-    "build:offline":"pwsh -NoProfile -File build-offline-nopdf.ps1"
+    "build:offline": "pwsh -NoProfile -File build-offline-nopdf.ps1"
   },
   "devDependencies": {
     "ajv": "^8.20.0",
+    "clean-css": "^5.3.3",
+    "html-minifier-terser": "^7.2.0",
     "playwright": "^1.63.0",
+    "terser": "^5.51.4",
     "yaml": "^2.9.1"
   }
 }
