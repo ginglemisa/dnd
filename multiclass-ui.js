@@ -823,6 +823,11 @@
     byId("multiclass-toggle")?.addEventListener("change", event => { void handleMenuSwitch(event); });
     collapsed = readCollapsed();
     byId("class-card-toggle")?.addEventListener("click", toggleCollapsed);
+    // 收合後的「職業」「等級」：同展開時的「職業 ›」「等級 ›」（另用 data-class-card-tab，免得和那兩個標題重複）。
+    document.querySelectorAll("#class-card-summary [data-class-card-tab]").forEach(button => button.addEventListener("click", () => {
+      globalScope.markFieldDetailsIntroSeen?.();
+      globalScope.openCharacterFeatures?.(button.dataset.classCardTab, button);
+    }));
     // 收合後的文字跟著起始職業、等級、子職變（在 index.html 的處理之後，子職列是否出現已經算好）。
     ["class", "level", "subclass"].forEach(id => byId(id)?.addEventListener("change", renderSummary));
     // 起始職業、等級、子職改變後重算停用選項與標籤（在 index.html 的處理之後）；不合法的值退回上一個合法的值。

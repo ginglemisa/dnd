@@ -2245,9 +2245,9 @@ function maybeOpenFieldDetailsIntro(event) {
 function showFieldDetailsReopenTip() {
   void window.onboardingTour?.showTip?.({
     text: "點標題可以再次打開說明",
-    // 只亮看得到、會打開角色能力視窗的標題（收合後的「職業 ／ 等級」、兼職那一組的標題不算）。
-    getTargets: () => Array.from(document.querySelectorAll("#tab-basic .mini-stat-label--features[data-character-features-tab]")).filter(label => label.getClientRects().length > 0),
-    onTargetClick: label => openCharacterFeatures(label.dataset.characterFeaturesTab, label)
+    // 只亮看得到的職業、等級、背景、種族標題（數值頁職業卡片收合時是「職業 ／ 等級」兩個詞；兼職那一組的標題不算）。
+    getTargets: () => Array.from(document.querySelectorAll("#tab-basic .mini-stat-label--features:is([data-character-features-tab], [data-class-card-tab])")).filter(label => label.getClientRects().length > 0),
+    onTargetClick: label => openCharacterFeatures(label.dataset.characterFeaturesTab || label.dataset.classCardTab, label)
   });
 }
 
