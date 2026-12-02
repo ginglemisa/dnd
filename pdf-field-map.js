@@ -438,15 +438,20 @@
     return entries.length > 1 ? String(entries.reduce((total, entry) => total + entry.level, 0)) : state.level;
   }
 
-  // 生命骰：同種骰子合併，照職業順序 [{ die, count }]。
+  // 生命骰：同種骰子合併，照職業順序 [{ die, count }]（最大值，不看用量）。和數值頁同一個來源：character-rules.js 的
+  // getCharacterHitDice()（C4，讀頁面目前的角色）；傳進來的角色資料和頁面的職業對不上時（或沒有那個函式）從角色資料算。
   function getPdfHitDiceGroups(state) {
+    const entries = getPdfClassEntries(state);
+    const sheet = typeof globalScope.getCharacterHitDice === 'function' ? globalScope.getCharacterHitDice() : [];
+    const matches = sheet.length === entries.length && sheet.every((item, index) => item.classId === entries[index].classId && item.level === entries[index].level);
+    const dice = matches ? sheet.map((item) => ({ die: item.die, level: item.level }))
+      : entries.map((entry) => ({ die: Number(getClassRules(entry.classId)?.hitDie) || 0, level: entry.level }));
     const groups = [];
-    getPdfClassEntries(state).forEach((entry) => {
-      const die = Number(getClassRules(entry.classId)?.hitDie) || 0;
+    dice.forEach(({ die, level }) => {
       if (!die) return;
       const group = groups.find((item) => item.die === die);
-      if (group) group.count += entry.level;
-      else groups.push({ die, count: entry.level });
+      if (group) group.count += level;
+      else groups.push({ die, count: level });
     });
     return groups;
   }

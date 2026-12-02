@@ -423,13 +423,14 @@ function getClassFeatGrantLevels(cls) {
 }
 
 // 專長選單接在給予專長的能力段落內：屬性值提升（feat: level）、戰鬥風格（feat: style，或勾選後給予專長的選項）。
-// 角色各職業的能力裡找（現在只有一個職業；兼職時職業頁分開，C3）。
+// 只在給這一格的職業（spec.classId）的能力與它的「特性」容器裡找（兼職 C3-a：兩個職業同一級都有屬性值提升時各接各的）。
 function getClassFeatChoiceSection(spec) {
-  const feature = (window.getCharacterClassEntries?.() || []).flatMap(entry => window.getClassFeatureRules?.(entry.classId) || [])
+  const feature = (window.getClassFeatureRules?.(spec.classId) || [])
     .find(item => item.level === spec.level && (spec.type === "level"
       ? item.feat === "level"
       : item.feat === "style" || (item.options || []).some(option => option.featChoice)));
-  return feature ? document.querySelector(`#classFeatures section[data-feature-id="${feature.id}"]`) : null;
+  const container = typeof getClassFeatureContainer === "function" ? getClassFeatureContainer(spec.classId) : document.getElementById("classFeatures");
+  return feature && container ? container.querySelector(`section[data-feature-id="${CSS.escape(feature.id)}"]`) : null;
 }
 
 function getFeatChoiceSpecs() {
@@ -444,16 +445,17 @@ function getFeatChoiceSpecs() {
 }
 
 function appendClassFeatChoiceSpecs(specs, cls, level) {
+  // classId：給這一格的職業（專長選單接在那個職業的「特性」頁，提醒的職業名前綴也看它；兼職 C3-a）。
   if (cls === "fighter" && level >= 1) {
-    specs.push({ key: "fighting-style-fighter", source: "class", label: "戰鬥風格", type: "style", level: 1, active: true });
-    if (window.hasClassFeature?.("fighter", "fighter-additional-fighting-style", level)) specs.push({ key: "fighting-style-fighter-2", source: "class", label: "戰鬥風格2", headingLabel: "額外戰鬥風格", type: "style", level: 7, active: true });
+    specs.push({ key: "fighting-style-fighter", source: "class", classId: cls, label: "戰鬥風格", type: "style", level: 1, active: true });
+    if (window.hasClassFeature?.("fighter", "fighter-additional-fighting-style", level)) specs.push({ key: "fighting-style-fighter-2", source: "class", classId: cls, label: "戰鬥風格2", headingLabel: "額外戰鬥風格", type: "style", level: 7, active: true });
   }
   if (["paladin", "ranger"].includes(cls) && level >= 2) {
-    specs.push({ key: `fighting-style-${cls}`, source: "class", label: "戰鬥風格", type: "style", level: 2, active: Boolean(document.getElementById(`${cls}-fighting-style`)?.checked) });
+    specs.push({ key: `fighting-style-${cls}`, source: "class", classId: cls, label: "戰鬥風格", type: "style", level: 2, active: window.isCharacterClassOptionChecked?.(`${cls}-fighting-style`) === true });
   }
   // 屬性值提升等給予專長的等級：職業內容檔中標記 feat: level 的能力。
   getClassFeatGrantLevels(cls).filter(grantLevel => level >= grantLevel).forEach(grantLevel => {
-    specs.push({ key: `${cls}-level-${grantLevel}`, source: "class", label: `等級 ${grantLevel} 專長`, type: "level", level: grantLevel, active: true });
+    specs.push({ key: `${cls}-level-${grantLevel}`, source: "class", classId: cls, label: `等級 ${grantLevel} 專長`, type: "level", level: grantLevel, active: true });
   });
   if (cls === "warlock" && level >= 2) {
     // 只算生效的勾選（先決條件不符的保留但不給專長格；class-features-ui.js 的 isEffectiveInvocationInput）。
@@ -531,8 +533,10 @@ function appendFeatChoice(container, spec, previousValue = "") {
   else container.append(wrap);
 }
 
-function renderClassFeatChoices() {
-  getFeatChoiceSpecs().filter(spec => spec.source === "class").forEach(spec => appendFeatChoice(getClassFeatChoiceSection(spec), spec));
+// classId：只補這個職業的專長選單（它的容器剛重畫；省略時補全部）；include：再篩一次（兼職的容器不放屬性值提升的格子，C5）。
+function renderClassFeatChoices(classId, include = () => true) {
+  getFeatChoiceSpecs().filter(spec => spec.source === "class" && (!classId || spec.classId === classId) && include(spec))
+    .forEach(spec => appendFeatChoice(getClassFeatChoiceSection(spec), spec));
 }
 
 // 給予起源專長的種族特質；省略 race 時為全部種族。

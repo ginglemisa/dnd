@@ -465,7 +465,8 @@
    * 兼職（C7）：某個職業的一個職業選項值（控制項 ID，例如 druid-land、cleric-blessed-strikes-potent-spellcasting）。
    * 起始職業讀頁面上的控制項（勾選框回傳 checked，其他回傳 value）；兼職的職業讀那一筆 __multiclass 的 options.values。
    * state 給角色資料物件（存檔、PDF）時：起始職業讀 state[控制項 ID]，兼職讀 state.__multiclass 那一筆。找不到時 undefined。
-   * 規則程式讀其他職業的選項一律經這裡（兼職職業的選項怎麼存由 C3-a 決定，改存法時只改這一支）。
+   * 規則程式讀其他職業的選項值（下拉、文字）經這裡；只問勾選框有沒有勾時用 isCharacterClassOptionChecked()（C3-a）。
+   * 兼職職業的 options.values 只存勾著的勾選框與下拉的值（C3-a），沒有存的回傳 undefined。
    */
   function getCharacterClassOptionValue(classId, controlId, state) {
     if (!classId || !controlId) return undefined;
@@ -497,6 +498,32 @@
     return true;
   }
 
+  // 職業選項（內容檔職業或子職能力的 options[].id）屬於哪個職業；找不到時空字串。
+  function getClassOptionOwnerClass(optionId) {
+    const all = typeof classRules === "undefined" ? null : classRules;
+    if (!optionId || !all) return "";
+    const hasOption = feature => (feature?.options || []).some(option => option.id === optionId);
+    return Object.keys(all).find(classId => {
+      const rules = all[classId];
+      return (rules?.features || []).some(hasOption) || (rules?.subclasses || []).some(subclass => (subclass.features || []).some(hasOption));
+    }) || "";
+  }
+
+  /**
+   * 兼職 C3-a：玩家有沒有勾某個職業選項。isCharacterClassOptionChecked(optionId) → boolean。
+   * optionId 是職業內容檔能力選項的 ID（就是那個勾選框的 ID，例如 "paladin-fighting-style"、"ranger-druidic-warrior"、"cleric-guardian"）。
+   * 角色有這個選項所屬的職業（getCharacterClassEntries）而且勾著才是 true：起始職業讀頁面上的勾選框；兼職的職業讀 __multiclass 那一筆的
+   * options.values（特性視窗的容器還沒畫好時也對；容器畫好後兩邊一致）。不看能力等級與子職條件（要看時另外經 class-features-ui.js 的
+   * isClassOptionRequirementMet()）。讀勾選的規則（戰鬥風格、選項的給予…）要分職業時用這支，不要直接 document.getElementById(id).checked。
+   */
+  function isCharacterClassOptionChecked(optionId) {
+    const owner = getClassOptionOwnerClass(optionId);
+    if (!owner || !hasCharacterClass(owner)) return false;
+    const starting = getCharacterStartingClassEntry()?.classId || "";
+    if (owner === starting) return globalScope.document?.getElementById?.(optionId)?.checked === true;
+    return getCharacterMulticlassOptions(owner)?.values?.[optionId] === true;
+  }
+
   /** 開了兼職時某個職業用掉的生命骰（0～那個職業的職業等級）；沒開兼職或沒有這個職業時 0（沒開時照舊看 #lifedicen）。 */
   function getCharacterHitDiceUsed(classId) {
     if (!characterMulticlass) return 0;
@@ -512,6 +539,45 @@
     if (count) characterHitDiceUsed[classId] = count;
     else delete characterHitDiceUsed[classId];
     return true;
+  }
+
+  /** 長休（全部回滿）：清掉所有職業的生命骰用量。沒開兼職時沒有用量，#lifedicen 由呼叫端設回等級。 */
+  function resetCharacterHitDiceUsed() {
+    characterHitDiceUsed = {};
+  }
+
+  /** 清掉角色已經沒有的職業的用量（起始職業換成別的職業時；移除、換兼職的職業由 multiclass-ui.js 先清）。 */
+  function pruneCharacterHitDiceUsed() {
+    if (!characterMulticlass) return;
+    const owned = new Set(getCharacterClassEntries().map(entry => entry.classId));
+    Object.keys(characterHitDiceUsed).forEach(classId => { if (!owned.has(classId)) delete characterHitDiceUsed[classId]; });
+  }
+
+  /**
+   * 角色的生命骰（C4），數值頁按鈕與視窗、跑團的生命骰列、短休與長休共用：[{ classId, name, level, die, used, remaining }]。
+   * 開了兼職：每個認得的職業一筆（照職業順序，起始職業在前；待選與找不到的職業沒有），用量讀 __hitDiceUsed。
+   * 沒開：起始職業一筆，數量是總等級、剩餘讀 #lifedicen（照舊）。沒選職業、等級未填或職業沒有生命骰時是空陣列。
+   */
+  function getCharacterHitDice() {
+    const entries = getCharacterClassEntries();
+    if (!entries.length) return [];
+    const describe = (classId, level, remaining) => {
+      const rules = getClassRules(classId);
+      const die = Number(rules?.hitDie) || 0;
+      if (!die || !(level >= 1)) return null;
+      const left = Math.min(level, Math.max(0, remaining));
+      return { classId, name: rules.name || "", level, die, used: level - left, remaining: left };
+    };
+    if (!characterMulticlass) {
+      const level = getCharacterTotalLevel(null, { blank: 0 });
+      const control = globalScope.document?.getElementById?.("lifedicen");
+      const item = describe(entries[0].classId, level, Number.parseInt(control?.value || "0", 10) || 0);
+      return item ? [item] : [];
+    }
+    return entries.flatMap(({ classId, level }) => {
+      const item = describe(classId, level, level - getCharacterHitDiceUsed(classId));
+      return item ? [item] : [];
+    });
   }
 
   /** 讀檔（autosave、JSON、分享，已經過預檢與版本轉換）時換上角色資料的兼職欄位；沒有時是沒開兼職（不留上一張角色的）。 */
@@ -2769,8 +2835,12 @@
     getCharacterMulticlassOptions,
     getCharacterClassOptionValue,
     setCharacterMulticlassOptions,
+    isCharacterClassOptionChecked,
     getCharacterHitDiceUsed,
     setCharacterHitDiceUsed,
+    resetCharacterHitDiceUsed,
+    pruneCharacterHitDiceUsed,
+    getCharacterHitDice,
     restoreCharacterMulticlassState,
     collectCharacterMulticlassState,
     getEffectSourceKindLabel,

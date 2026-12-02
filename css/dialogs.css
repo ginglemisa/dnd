@@ -1888,6 +1888,157 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   margin-top: 16px;
 }
 
+/* 生命骰視窗（C4，multiclass-ui.js 的 openHitDiceDialog）：每個職業一張卡，桌機自動排兩欄、手機一欄。 */
+.hit-dice-dialog {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.hit-dice-dialog__intro,
+.hit-dice-dialog__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.hit-dice-dialog__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+}
+
+.hit-dice-card {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.85rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.hit-dice-card__head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.hit-dice-card__name {
+  font-weight: 800;
+}
+
+.hit-dice-card__level {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* 骰子種類的文字標籤（決定 14：不用圖片）。 */
+.hit-die-chip {
+  margin-left: auto;
+  padding: 0.05rem 0.55rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.hit-dice-card__value {
+  display: block;
+  color: var(--accent);
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.hit-dice-card__pips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}
+
+.hit-dice-card__pip {
+  width: 0.85rem;
+  height: 0.85rem;
+  border: 1.5px solid var(--accent);
+  border-radius: 3px;
+}
+
+.hit-dice-card__pip.is-filled {
+  background: var(--accent);
+}
+
+.hit-dice-card__buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.hit-dice-card__adjust {
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.hit-dice-card__adjust:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.hit-dice-card__adjust:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.hit-dice-dialog__total {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+}
+
+/* 手機：大字與 －／＋ 排在同一行，省高度。 */
+@media (max-width: 479px) {
+  .hit-dice-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  .hit-dice-card__head,
+  .hit-dice-card__pips {
+    grid-column: 1 / -1;
+  }
+
+  .hit-dice-card__value {
+    grid-row: 2;
+    text-align: left;
+  }
+
+  .hit-dice-card__pips {
+    grid-row: 3;
+    justify-content: flex-start;
+  }
+
+  .hit-dice-card__buttons {
+    grid-row: 2;
+    grid-column: 2;
+    grid-template-columns: repeat(2, 44px);
+  }
+}
+
 .sr-only {
   position: absolute !important;
   width: 1px;
