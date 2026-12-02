@@ -129,10 +129,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c3a">
+  <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c5-mobile">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-multiclass-c4">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261203-swipe-top">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c5-mobile">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261202-multiclass-c4">
@@ -1656,7 +1656,7 @@
   </div>
 
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
-  <script src="feat-ui.js?v=20261202-multiclass-c5"></script>
+  <script src="feat-ui.js?v=20261202-multiclass-c5-mobile"></script>
   <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
   <script src="class-features-ui.js?v=20261202-multiclass-c7d"></script>
   <script>
@@ -2607,7 +2607,13 @@ function refreshToolProficiencyRows() {
     const label = row.querySelector("label");
     if (!select || !label) return;
     if (row.dataset.toolSource === "multiclass") {
-      label.textContent = `兼職：${window.getClassRules?.(row.dataset.toolClass)?.name || ""}`;
+      // 「兼職提供」＋下一行小灰字的職業名（手機的標籤欄放不下「兼職：吟遊詩人」）；讀屏念「兼職提供（吟遊詩人）」。
+      const name = window.getClassRules?.(row.dataset.toolClass)?.name || "";
+      const sub = document.createElement("span");
+      sub.className = "tool-proficiency-class";
+      sub.textContent = name;
+      label.replaceChildren("兼職提供", sub);
+      select.setAttribute("aria-label", `兼職提供（${name}）`);
     } else if (isDerivedToolProficiencyRow(row)) {
       classIndex += 1;
       // 兼職時也照舊寫「職業提供」（「吟遊詩人提供 #1」在 375 寬會折成兩行，C5 文案審查 S2 的但書）。
