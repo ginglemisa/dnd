@@ -2710,7 +2710,9 @@
       if (!target) return false;
       const featurePanel = target.closest("[data-feature-panel]");
       if (featurePanel) {
-        window.openCharacterFeatures?.(featurePanel.dataset.featurePanel);
+        // 兼職職業的選項在它自己的容器（class-features-ui.js，C3-a）：打開時看那個職業。
+        const classId = target.closest(".class-features-extra")?.dataset.classFeaturesClass || "";
+        window.openCharacterFeatures?.(featurePanel.dataset.featurePanel, undefined, classId ? { classId } : {});
         await waitForLayoutStability();
       }
       const details = target.closest("details");

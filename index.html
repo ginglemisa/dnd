@@ -115,9 +115,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c3">
+  <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c3a">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-multiclass-c3">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-multiclass-c3">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-multiclass-c3a">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/utility.css?v=20261201-menu-tweak">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -146,9 +146,9 @@
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="character-rules.js?v=20261201-multiclass-c1" defer></script>
+  <script src="character-rules.js?v=20261202-multiclass-c3a" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-multiclass-library-copy" defer></script>
+  <script src="user-content.js?v=20261202-multiclass-c3a" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
   <script src="tabletop-mode.js?v=20261201-multiclass-option-library" defer></script>
   <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
@@ -157,14 +157,14 @@
   <script src="tabletop-custom-spells.js?v=20261201-library-copy" defer></script>
   <script src="tabletop-spells.js?v=20261201-multiclass-a3" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
-  <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
+  <script src="onboarding-tour.js?v=20261202-multiclass-c3a" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261201-multiclass-b2-fixes" defer></script>
   <script src="spell-management.js?v=20261201-multiclass-b2" defer></script>
   <script src="share-readonly.js?v=20261201-multiclass-c2" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
-  <script src="multiclass-ui.js?v=20261202-multiclass-c3" defer></script>
+  <script src="multiclass-ui.js?v=20261202-multiclass-c3a" defer></script>
   <script src="class-ritual.js?v=20261202-multiclass-c3" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -1003,6 +1003,8 @@
     <div class="character-features-picker__group character-features-picker__group--class" role="toolbar" aria-label="選擇職業" data-feature-picker="class" hidden></div>
     <div class="character-features-picker__group character-features-picker__group--background" role="toolbar" aria-label="選擇背景" data-feature-picker="background" hidden></div>
     <div class="character-features-picker__group character-features-picker__group--race" role="toolbar" aria-label="選擇種族" data-feature-picker="race" hidden></div>
+    <!-- 兼職 C3-a：「特性」頁籤的職業頁籤列（角色擁有兩個以上職業時，class-features-ui.js 的 syncCharacterFeatureClassTabs 畫）。 -->
+    <div class="character-features-picker__group character-features-picker__group--class-tabs" role="tablist" aria-label="選擇要查看的職業" data-feature-class-nav hidden></div>
     <div class="character-features-picker__group character-features-picker__group--level" role="toolbar" aria-label="跳到等級區段" data-feature-level-nav hidden>
       <button type="button" class="character-features-picker__option" data-level-nav="1-4" aria-label="跳到 1–4 級" tabindex="-1"><span class="character-features-picker__label">1–4</span></button>
       <button type="button" class="character-features-picker__option" data-level-nav="5-10" aria-label="跳到 5–10 級" tabindex="-1"><span class="character-features-picker__label">5–10</span></button>
@@ -1632,9 +1634,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
-  <script src="feat-ui.js?v=20261201-multiclass-library-copy"></script>
+  <script src="feat-ui.js?v=20261202-multiclass-c3a"></script>
   <script src="spell-sources.js?v=20261201-multiclass-option-library"></script>
-  <script src="class-features-ui.js?v=20261202-multiclass-c3"></script>
+  <script src="class-features-ui.js?v=20261202-multiclass-c3a"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2921,7 +2923,7 @@ function markPreparedSpellOptions(root = document, preparedIds = new Set(
   (window.SpellManagement?.getEntries({ availableOnly: true }) || []).map(entry => entry.spellId))) {
   const selects = root.matches?.("select") ? [root] : root.querySelectorAll("select");
   selects.forEach(select => {
-    const classChoice = Boolean(select.closest("#classFeatures, #eldritch-invocations-output, .class-feature-additional-choices"));
+    const classChoice = Boolean(select.closest("#classFeatures, .class-features-extra, #eldritch-invocations-output, .class-feature-additional-choices"));
     const inDialog = Boolean(select.closest(".app-dialog, .spellbook-tome-manager"));
     Array.from(select.options).forEach(option => {
       const spell = SpellCatalog.getSpell(option.value);
@@ -5589,7 +5591,7 @@ function syncWeaponDamageTypeControls() {
   });
   const blade = document.querySelector('#eldritch-invocations-output input[data-invocation-id="warlock-pact-of-the-blade"]');
   mountWeaponDamageTypePicker(blade?.closest(".feature-choice-card"), "pact", pactAvailable);
-  mountWeaponDamageTypePicker(document.querySelector('#classFeatures [data-feature-id="monk-empowered-strikes"]'), "monk", isMonkUnarmedDamageChoiceAvailable());
+  mountWeaponDamageTypePicker(document.querySelector(':is(#classFeatures, .class-features-extra) [data-feature-id="monk-empowered-strikes"]'), "monk", isMonkUnarmedDamageChoiceAvailable());
   document.querySelectorAll("select[data-weapon-damage-type-choice]").forEach(syncWeaponDamageTypeSelect);
   syncUnarmedStrikeSourceControls();
 }
@@ -6963,7 +6965,7 @@ document.addEventListener("change", (e) => {
       || target.id === "druid-land"
       || target.dataset.classCantripKey || target.classList.contains("circle-checkbox")
       || target.dataset.skillRank || target.id.startsWith("feat-choice-")
-      || target.closest("#classFeatures, #metamagicOptions, #eldritch-invocations-output, #feats-area, .language-card, #tool-proficiency-list")) {
+      || target.closest("#classFeatures, .class-features-extra, #metamagicOptions, #eldritch-invocations-output, #feats-area, .language-card, #tool-proficiency-list")) {
     updateClassFeatureChoiceReminder();
   }
 });
@@ -7770,29 +7772,39 @@ const SHARE_AUTOMATIC_KEY_STAT_IDS = new Set([
   "passive-perception"
 ]);
 
+// 職業控制項要不要分享（起始職業的頂層欄位與兼職那一筆的 options.values 共用，兼職 C3-a）：entry 是 { classId, level, subclassId }。
+// 不是職業控制項時回傳 null（交給呼叫端的其他規則）。
+function isClassFieldRelevant(id, { classId, level, subclassId }) {
+  if (id === "druid-land") return Boolean(window.hasClassFeature?.(classId, "druid-circle-of-the-land-spells", level, subclassId));
+  if (id === "ranger-fighting-style" || id === "ranger-druidic-warrior") return classId === "ranger" && level >= 2;
+  if (id.startsWith("ranger-hunters-prey-")) return classId === "ranger" && level >= 3;
+  if (id.startsWith("ranger-defensive-tactics-")) return classId === "ranger" && level >= 7;
+  if (id === "paladin-fighting-style" || id === "paladin-blessed-warrior") return classId === "paladin" && level >= 2;
+  if (id.startsWith("cleric-")) return classId === "cleric";
+  if (id.startsWith("druid-")) return classId === "druid";
+  if (id.startsWith("monk-tool-proficiency-")) return classId === "monk";
+  if (id === "rogue-fixed-tool-proficiency") return classId === "rogue";
+  if (id === "sorcerer-elemental-affinity-damage-type" || id.startsWith("metamagic-option-")) return classId === "sorcerer";
+  if (id === "pactWeaponDamageType" || Object.values(PACT_WEAPON_HANDS).some(config => id === config.checkboxId)) return classId === "warlock";
+  if (id === "monkUnarmedDamageType") return classId === "monk";
+  if (id.startsWith("eldritch-invocation-")) return classId === "warlock";
+  if (id.startsWith("bard-instrument-")) return classId === "bard";
+  return null;
+}
+
 function isShareFieldRelevant(id, data) {
   const classValue = data.class || "";
   const level = Number.parseInt(data.level || "0", 10) || 0;
   const raceValue = data.race || "";
 
   if (id === "subclass") return Boolean(classValue);
-  if (id === "druid-land") return Boolean(window.hasClassFeature?.(classValue, "druid-circle-of-the-land-spells", level, data.subclass));
   // 血統選單只在該種族時分享；血統選項的自選戲法只在選了該選項時分享。
   const raceChoice = Object.entries(getAllRaceRules()).find(([, rules]) => rules.choice?.id === id);
   if (raceChoice) return raceValue === raceChoice[0];
   const cantripChoice = getRaceCantripChoices().find(choice => choice.field === id);
   if (cantripChoice) return raceValue === cantripChoice.race && data[cantripChoice.choiceId] === cantripChoice.value;
-  if (id === "ranger-fighting-style" || id === "ranger-druidic-warrior") return classValue === "ranger" && level >= 2;
-  if (id.startsWith("ranger-hunters-prey-")) return classValue === "ranger" && level >= 3;
-  if (id.startsWith("ranger-defensive-tactics-")) return classValue === "ranger" && level >= 7;
-  if (id === "paladin-fighting-style" || id === "paladin-blessed-warrior") return classValue === "paladin" && level >= 2;
-  if (id.startsWith("cleric-")) return classValue === "cleric";
-  if (id.startsWith("druid-")) return classValue === "druid";
-  if (id.startsWith("monk-tool-proficiency-")) return classValue === "monk";
-  if (id === "rogue-fixed-tool-proficiency") return classValue === "rogue";
-  if (id === "sorcerer-elemental-affinity-damage-type" || id.startsWith("metamagic-option-")) return classValue === "sorcerer";
-  if (id === "pactWeaponDamageType" || Object.values(PACT_WEAPON_HANDS).some(config => id === config.checkboxId)) return classValue === "warlock";
-  if (id === "monkUnarmedDamageType") return classValue === "monk";
+  const classField = isClassFieldRelevant(id, { classId: classValue, level, subclassId: data.subclass });
+  if (classField !== null) return classField;
   // 臨時武器的投擲勾選與傷害類型：那一手（任一手）拿臨時武器時才分享。
   if (id === IMPROVISED_THROWN_TOGGLES.main) return data.mainHand === IMPROVISED_WEAPON_NAME;
   if (id === IMPROVISED_THROWN_TOGGLES.off) return data.offHand === IMPROVISED_WEAPON_NAME;
@@ -7801,9 +7813,6 @@ function isShareFieldRelevant(id, data) {
   if (id === UNARMED_STRIKE_SOURCE_FIELD) return [data.mainHand, data.offHand].some(isUnarmedHandChoice);
   // 異獸之友的夥伴（5b）：角色有這個專長（選了而且可用）時才帶。
   if (id === "beastCompanion") return typeof hasSelectedFeat === "function" && hasSelectedFeat("異獸之友");
-  if (id.startsWith("eldritch-invocation-") || id.startsWith("bard-instrument-")) {
-    return id.startsWith("eldritch-invocation-") ? classValue === "warlock" : classValue === "bard";
-  }
   if (id === "language-extra-1" && (classValue === "druid" || classValue === "rogue")) return false;
   return true;
 }
@@ -7843,6 +7852,21 @@ function collectShareState() {
       delete data[id];
     }
   });
+
+  // 兼職的職業選項（C3-a）：每一筆照那個職業與它的等級、子職篩（同起始職業的規則：例如遊俠 1 級不帶戰鬥風格）。
+  if (Array.isArray(data.__multiclass?.classes)) {
+    data.__multiclass = { ...data.__multiclass, classes: data.__multiclass.classes.map(entry => {
+      if (!entry.options) return entry;
+      const scope = { classId: entry.classId, level: Number.parseInt(entry.level, 10) || 0, subclassId: entry.subclassId || "" };
+      const values = Object.fromEntries(Object.entries(entry.options.values || {})
+        .filter(([id, value]) => value !== false && value !== "" && isClassFieldRelevant(id, scope) !== false));
+      const lists = entry.options.lists || {};
+      const next = { ...entry };
+      if (Object.keys(values).length || Object.keys(lists).length) next.options = { values, lists };
+      else delete next.options;
+      return next;
+    }) };
+  }
 
   if (hasActionPreferences) data.__tabletopActionPreferences = actionPreferences;
   const sharedUserContent = window.UserContent?.getShareState(data);
@@ -7980,6 +8004,8 @@ function applyStateObjectNow(data) {
     window.UserContent?.setClassOptionPicksState?.(data[USER_CLASS_OPTIONS_STATE_KEY]);
     // 兼職（C1）：先換上其他職業，後面依職業重算的都看得到；沒有這兩個欄位時是沒開兼職（不留上一張角色的）。
     window.restoreCharacterMulticlassState?.(data);
+    // 兼職職業的「特性」容器（C3-a）照新的兼職重畫：上一張角色的容器先拿掉，下面逐欄套用時才不會撞到同 ID 的控制項。
+    window.renderMulticlassFeatureContainers?.();
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);
@@ -8072,12 +8098,15 @@ function applyStateObjectNow(data) {
     const restoringFullFeatState = Object.hasOwn(data, "feats-area-count") || data.__shareStateVersion === SHARE_STATE_VERSION;
     getFeatChoiceSpecs().forEach(spec => {
       const select = document.getElementById(getFeatChoiceId(spec.key));
-      if (!select) return;
+      // 兼職職業的專長選單：值在 __multiclass 那一筆的 options（下面重畫兼職容器時套回）。
+      if (!select || select.dataset.multiclassOption) return;
       const value = data[select.id] ?? data[`derived-feat-${spec.key}`] ?? (restoringFullFeatState ? "" : select.value);
       // 未達等級而沒列出的傳奇恩惠（等級調降前選的）先補回選項再還原。
       if (typeof value === "string") syncFeatChoiceSelectOptions(select, value, spec);
       select.value = value;
     });
+    // 兼職職業的職業選項（C3-a）：上面的祈喚、苦痛魔爆照頂層資料重畫過，最後再照各職業的 options 套一次。
+    window.renderMulticlassFeatureContainers?.();
     syncDerivedFeatRows();
     restoreDerivedFeatMagicValues(data);
     updateClassFeatureOptionVisibility();
