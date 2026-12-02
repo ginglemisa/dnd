@@ -8786,7 +8786,7 @@ async function verifyMulticlassC7Data(browser, url) {
         __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 3, subclassId: "", options: { values: { "mc-spellcasting-ability": "cha" } } }] } });
       const caster = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }),
         { spellCastingRows: [{ classId: "warlock", ability: "cha", modifier: "+0", saveDc: "10", attack: "+2" }] });
-      const spells = [caster.spell_cast_attri1, caster.spell_cast_DC1.split("／").length, String(caster.extra1).includes("契約法術位：2 環 2 個（短休或長休後恢復）。")];
+      const spells = [caster.spell_cast_attri1, caster.spell_cast_DC1.split("／").at(-1), String(caster.extra1).includes("契約法術位：2 環 2 個（短休或長休後恢復）。")];
       applyStateObject({ ...base, class: "barbarian", level: "5" });
       const single = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
       return {
@@ -8804,7 +8804,7 @@ async function verifyMulticlassC7Data(browser, url) {
       blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
       single: ["野蠻人", "5", "12", false],
       proficiencies: ["簡易武器和軍用武器", true, true, false, true, true],
-      spells: ["魅力／魅力", 2, true]
+      spells: ["魅力／魅力", "10", true]
     }, "the PDF writes every class; a single class stays as before");
     assert.deepEqual(pageErrors, [], "no page errors");
     console.log("Multiclass C7: load/share use every class (druid forms, pact weapon, martial arts); PDF class, subclass, level, hit dice and feature blocks passed.");

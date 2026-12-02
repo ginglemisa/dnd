@@ -7081,7 +7081,8 @@ async function verifyMulticlassC7(browser, url) {
     const setup = (startClass, level, classes, scores = [14, 16, 14, 10, 12, 10]) => page.evaluate(({ startClass, level, classes, scores }) => {
       const field = (id, value) => { const el = document.getElementById(id); el.value = String(value); el.dispatchEvent(new Event("change", { bubbles: true })); };
       if (isCharacterMulticlassEnabled()) { setCharacterMulticlassState({ enabled: true, classes: [] }); setCharacterMulticlassState(null); }
-      field("race", "human"); field("class", startClass); field("level", String(level));
+      // 背景清空：前面讀進的角色（契約法術位那段）帶了背景，背景的屬性加值會改到 AC。
+      field("background", ""); field("race", "human"); field("class", startClass); field("level", String(level));
       ["str", "dex", "con", "int", "wis", "cha"].forEach((ability, index) => field(ability, scores[index]));
       if (classes) setCharacterMulticlassState({ enabled: true, classes });
       updateACDisplay();
@@ -7112,9 +7113,13 @@ async function verifyMulticlassC7(browser, url) {
     });
     assert.deepEqual(headings, ["牧師 3 級", "聖騎士 3 級", "術士 2 級"], "class headings in the resource panel");
     // 術士 3＋契術師 3（接 C6）：魔力泉湧的「法術位換點數」多一列契約法術位，扣的是「契約魔法」卡的格子。
+    // 「契約魔法」卡要職業、等級、種族、背景都選了才出現：補選背景（不用讀檔：讀檔會關掉自動計算，影響後面的 AC 案例）。
     await setup("sorcerer", 3, [{ classId: "warlock", level: 3 }]);
     const pactPoints = await page.evaluate(async () => {
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const background = document.getElementById("background");
+      background.value = "sage";
+      background.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 300));
       const row = TabletopMode.getFontOfMagicContext().toPoints.find(item => item.pact);
       const before = [...document.querySelectorAll("#pactslot-row input[type=checkbox]:checked")].length;
       const result = row ? TabletopMode.convertSpellSlotToPoints(row.level, { pact: true }) : null;
