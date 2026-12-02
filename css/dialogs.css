@@ -2177,6 +2177,168 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   color: var(--accent);
 }
 
+/* 疊在舞台正中央的一行大字（遊俠、盜賊、術士、契術師）。 */
+.class-ritual-pile {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.class-ritual-pile > * {
+  grid-area: 1 / 1;
+}
+
+.class-ritual-word {
+  font-family: var(--font-heading, sans-serif);
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.class-ritual-serif .class-ritual-word {
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+}
+
+.class-ritual-word--accent {
+  color: var(--accent);
+}
+
+/* 吟遊詩人：彎道（色帶上的字）。字級是 SVG 的單位（viewBox 320 寬）。 */
+.class-ritual-ribbon,
+.class-ritual-orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.class-ritual-ribbon__band {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 26;
+}
+
+.class-ritual-ribbon__text,
+.class-ritual-ribbon__measure {
+  font-family: var(--font-heading, sans-serif);
+  font-size: 15px;
+  font-weight: 900;
+  fill: var(--on-accent);
+}
+
+.class-ritual-ribbon__measure {
+  visibility: hidden;
+}
+
+/* 德魯伊：環繞（中央大字、外圈一句繞著轉）。 */
+.class-ritual-orbit__ring,
+.class-ritual-orbit__center {
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-weight: 900;
+}
+
+.class-ritual-orbit__ring {
+  fill: var(--text);
+}
+
+.class-ritual-orbit__center {
+  fill: var(--accent);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* 牧師：上下兩行（左上、右下輪流亮，底線跟著唱）。 */
+.class-ritual-dual {
+  position: absolute;
+  font-family: var(--font-heading, sans-serif);
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.class-ritual-dual--a { left: 8cqw; top: 20cqh; }
+.class-ritual-dual--b { right: 8cqw; bottom: 20cqh; }
+
+.class-ritual-dual > i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -0.16em;
+  height: 0.1em;
+  background: var(--accent);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+}
+
+/* 戰士：蓋章（三顆歪印章）。 */
+.class-ritual-stamps {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3cqmin 4.5cqw;
+  padding: 0 4cqw;
+}
+
+.class-ritual-stamp {
+  display: block;
+  padding: 0.1em 0.3em;
+  border: 0.13em solid currentColor;
+  border-radius: 0.16em;
+  color: var(--accent);
+  font-family: var(--font-heading, sans-serif);
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.class-ritual-stamp:nth-child(2) {
+  color: var(--text);
+}
+
+/* 武僧：逐字重擊（一個大字）。 */
+.class-ritual-hit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-heading, sans-serif);
+  font-size: 62cqmin;
+  font-weight: 900;
+  line-height: 1;
+  will-change: transform, opacity;
+}
+
+/* 法師：打字機（固定兩行高，長句換行，從上一行開始打）。 */
+.class-ritual-type {
+  position: absolute;
+  left: 8cqw;
+  right: 8cqw;
+  top: 50%;
+  min-height: 2.6em;
+  transform: translateY(-50%);
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-size: 12cqmin;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.class-ritual-type__caret {
+  display: inline-block;
+  width: 0.09em;
+  height: 1em;
+  margin-left: 0.08em;
+  background: var(--accent);
+  vertical-align: -0.13em;
+}
+
 .class-ritual__opening {
   margin: 0 0 0.6rem;
   font-weight: 700;

@@ -3,13 +3,15 @@
  *
  * 角色還沒有職業時，角色能力視窗「職業」頁籤的「選這個職業」打開這個視窗；按「成為〇〇」才由呼叫端設定職業。
  * 動畫只在這裡出現：瀏覽器不支援容器查詢單位（舊 iPhone，功能偵測）或開了「減少動態效果」時不播，視窗與文字相同。
- * 名稱登場後落定；聖騎士兩側的字在視窗開著時持續流動（循環播放）。點一下舞台直接跳到落定；按鈕一開始就能按。
- * 目前有效果的是聖騎士、野蠻人（使用者 12-02 一個一個看效果），其他職業是同一個視窗、沒有舞台。
+ * 每個職業一種效果、文字由使用者 12-02 指定；效果都循環播放到視窗關掉，「落定」只決定開場句什麼時候淡入。
+ * 點一下舞台直接跳到落定；按鈕一開始就能按。
  *
  * 引擎（ENGINE 段）不依賴網站其他檔案，`.mockup/multiclass-c3/paladin-demo.html` 的展示頁複製同一段。
  *
  * 文字動畫改寫自 claude-animated-text（https://github.com/pound0423/claude-animated-text）的
- * 「15 Depth columns」「46 Lyric scroll」與小工具（clamp、lerp、seg、緩動、直書跑馬燈 mq），原授權如下：
+ * 「02 Hit by hit」「03 Stamp」「07 Fly through」「13 Path ribbon」「15 Depth columns」「19 Typewriter」「35 Orbit ring」
+ * 「39 Slice in」「43 Two-line karaoke」「46 Lyric scroll」「59 Slow creep」「60 Double vision」
+ * 與小工具（clamp、lerp、seg、緩動、rnd、fit、直書跑馬燈 mq），原授權如下：
  *
  * MIT License
  *
@@ -41,7 +43,8 @@
   const lerp = (a, b, p) => a + (b - a) * p;
   const seg = (t, a, b) => clamp((t - a) / (b - a));
   const ease = Object.freeze({
-    out: p => 1 - Math.pow(1 - p, 3)
+    out: p => 1 - Math.pow(1 - p, 3),
+    in: p => p * p * p
   });
   const el = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -172,7 +175,480 @@
     };
   }
 
-  const EFFECTS = Object.freeze({ barbarian: barbarianEffect, paladin: paladinEffect });
+  // ===== 其他十個職業（使用者 12-02 指定效果編號與文字） =====
+  const rnd = (a, b, c) => {
+    const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const pickAt = (list, index) => list[((index % list.length) + list.length) % list.length];
+  // 一行字放得進舞台：min(max cqmin, width cqw / 字寬)（展示頁的 fit）。
+  const fitSize = (text, max, width) => `min(${max}cqmin, ${(width / Math.max(textWidth(text), 1)).toFixed(2)}cqw)`;
+  const setText = (node, text) => {
+    if (node.textContent !== text) node.textContent = text;
+  };
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  let svgUid = 0;
+  const svgEl = (tag, attrs = {}, text) => {
+    const node = document.createElementNS(SVG_NS, tag);
+    Object.entries(attrs).forEach(([name, value]) => node.setAttribute(name, String(value)));
+    if (text != null) node.textContent = text;
+    return node;
+  };
+
+  // 吟遊詩人：13 Path ribbon（彎道）。一整段搭訕詞沿著彎曲的色帶從右往左流過，流完接回開頭。
+  // 每秒流過 36 個單位（約 2.4 個字；展示頁是 24，整段約 230 字太慢）。
+  const BARD_LINE = "這位美麗的女士請原諒我的冒昧但當我踏進這間酒館的那一刻我便知道命運女神一定偷偷修改了我的人生劇本因為即便我曾見過精靈王國的月光矮人王冠上的寶石以及金龍巢穴中堆積如山的財寶也沒有任何事物能與妳的雙眼相提並論倘若妳願意賞光與我共飲一杯我將為妳譜寫一首足以流傳千年的歌謠當然如果妳不喜歡音樂我也略懂舞蹈詩詞廚藝按摩與二十七種不同風格的情話另外我想冒昧請教一下站在妳身後那位拿著菜刀面色不善的先生是妳的丈夫還是我今晚的任務　　　";
+  const BARD_SPEED = 36;
+
+  function bardEffect(root) {
+    const id = `class-ritual-path-${++svgUid}`;
+    const svg = svgEl("svg", { class: "class-ritual-ribbon", viewBox: "0 0 320 180", preserveAspectRatio: "xMidYMid slice" });
+    const path = svgEl("path", { id, class: "class-ritual-ribbon__band", d: "M-60 128 C 30 20, 110 30, 165 92 S 300 170, 390 50" });
+    const text = svgEl("text", { class: "class-ritual-ribbon__text", dy: "5.4" });
+    const textPath = svgEl("textPath", { href: `#${id}` }, BARD_LINE + BARD_LINE);
+    const measure = svgEl("text", { class: "class-ritual-ribbon__measure", x: 0, y: -60 }, BARD_LINE);
+    text.appendChild(textPath);
+    svg.append(path, text, measure);
+    root.appendChild(svg);
+    // 開頭從舞台右緣出現：找出色帶上 x 剛好到右緣的位置。
+    let lead = 0;
+    let length = 0;
+    let frames = 0;
+    try {
+      const total = path.getTotalLength();
+      lead = total;
+      for (let d = total; d > 0; d -= 4) {
+        if (path.getPointAtLength(d).x <= 326) { lead = d; break; }
+      }
+    } catch (error) { lead = 0; }
+    return {
+      settleAt: 0.5,
+      loop: true,
+      frame(t) {
+        // 字型晚到時寬度會變，每 90 格重量一次（展示頁的做法）。
+        if (!length || frames++ % 90 === 0) {
+          try { length = measure.getComputedTextLength() || length; } catch (error) { /* 量不到就沿用上次 */ }
+        }
+        if (length) textPath.setAttribute("startOffset", (lead - ((t * BARD_SPEED) % length)).toFixed(2));
+        svg.style.opacity = String(seg(t, 0, 0.4));
+      },
+      done() {}
+    };
+  }
+
+  // 牧師：43 Two-line karaoke（上下兩行）。每句拆成上下兩段：左上一段、右下一段輪流亮起、底線跟著唱；
+  // 速度是展示頁的兩倍（每段 1.1 秒；使用者 12-02），唱完最後一句接回第一句。
+  const CLERIC_LINES = Object.freeze([
+    ["願神明原諒你，", "我還在努力"],
+    ["你怎麼又剩", "一滴血了？"],
+    ["今日的神術額度", "已經用完了"],
+    ["孩子，", "神沒有遺棄你"],
+    ["救人是我的職責，", "罵人是我的自由"],
+    ["唉……", "願來世的你聰明一點"],
+    ["神啊，", "今天也是美好的一天！"],
+    ["祈禱之前，", "請先把血止住"],
+    ["我相信每個靈魂", "都有向善的可能"],
+    ["神給了你雙腿，", "你倒是跑啊！"],
+    ["復活也是需要成本的", "好嗎？"],
+    ["願逝者安息，", "願生者不再悲傷"],
+    ["今天的奉獻箱", "也是空的呢"],
+    ["奇怪，", "今天怎麼這麼安靜？"],
+    ["感謝神明！", "今晚終於有熱湯喝了！"]
+  ]);
+
+  function clericEffect(root) {
+    const segments = CLERIC_LINES.flat();
+    const size = `min(19cqmin, ${(72 / Math.max(...segments.map(textWidth))).toFixed(2)}cqw)`;
+    const make = side => {
+      const row = el("div", `class-ritual-dual class-ritual-dual--${side}`);
+      const text = el("span");
+      const bar = el("i");
+      row.append(text, bar);
+      row.style.fontSize = size;
+      root.appendChild(row);
+      return { row, text, bar };
+    };
+    const top = make("a");
+    const bottom = make("b");
+    const D = 2.2;
+    return {
+      settleAt: 0.5,
+      loop: true,
+      frame(t) {
+        const u = t * 2;
+        const step = Math.floor(u / D);
+        const tt = u % D;
+        const topActive = step % 2 === 0;
+        const fadeIn = seg(tt, 0, 0.3);
+        const progress = seg(tt, 0.15, D - 0.25);
+        setText(top.text, pickAt(segments, 2 * Math.floor((step + 1) / 2)));
+        setText(bottom.text, pickAt(segments, 2 * Math.floor(step / 2) + 1));
+        [[top, topActive], [bottom, !topActive]].forEach(([line, active]) => {
+          line.row.style.opacity = active ? "1" : (0.3 * fadeIn).toFixed(3);
+          line.bar.style.transform = `scaleX(${active ? progress.toFixed(3) : 0})`;
+        });
+      },
+      done() {}
+    };
+  }
+
+  // 德魯伊：35 Orbit ring（環繞）。中央「萬物共生」，外圈一句繞著轉（每 12 秒一圈）。
+  const DRUID_CENTER = "萬物共生";
+  const DRUID_RING = "天行有常，不為堯存，不為桀亡。方生方死，方死方生。";
+
+  function druidEffect(root) {
+    const id = `class-ritual-orbit-${++svgUid}`;
+    const svg = svgEl("svg", { class: "class-ritual-orbit", viewBox: "0 0 320 180" });
+    const defs = svgEl("defs");
+    defs.appendChild(svgEl("path", { id, d: "M96,90 a64,64 0 1,1 128,0 a64,64 0 1,1 -128,0" }));
+    const group = svgEl("g");
+    const count = Array.from(DRUID_RING).length;
+    const ring = svgEl("text", { class: "class-ritual-orbit__ring", "font-size": Math.min(14, 392 / textWidth(DRUID_RING)).toFixed(2) });
+    ring.appendChild(svgEl("textPath", { href: `#${id}` }, DRUID_RING));
+    group.appendChild(ring);
+    const center = svgEl("text", { class: "class-ritual-orbit__center", x: 160, y: 91, "font-size": Math.min(40, 98 / textWidth(DRUID_CENTER)).toFixed(2) }, DRUID_CENTER);
+    svg.append(defs, group, center);
+    root.appendChild(svg);
+    let spacing = 0;
+    let frames = 0;
+    return {
+      settleAt: 0.6,
+      loop: true,
+      frame(t) {
+        // 字距撐滿一整圈（圓周約 401）；字型晚到時每 90 格重算一次。
+        if (frames++ % 90 === 0) {
+          try {
+            const measured = ring.getComputedTextLength();
+            if (measured) {
+              spacing = Math.max(0, (401 - (measured - spacing * count)) / count);
+              ring.style.letterSpacing = `${spacing.toFixed(3)}px`;
+            }
+          } catch (error) { /* 量不到就維持 */ }
+        }
+        group.setAttribute("transform", `rotate(${((t * 30) % 360).toFixed(2)} 160 90)`);
+        center.style.opacity = String(seg(t, 0, 0.6));
+        group.style.opacity = String(seg(t, 0, 0.4));
+      },
+      done() {}
+    };
+  }
+
+  // 戰士：03 Stamp（蓋章）。一次三個招式名，歪歪的一顆一顆蓋上去，3.6 秒換下一組。
+  const FIGHTER_MOVES = Object.freeze(["曲斬", "瞥斬", "翼斬", "王冠斬", "背刃斬", "二重斬", "逆刺", "俯刺", "截刺", "袈裟斬", "唐竹割", "反換線", "公牛式", "愚者式", "鐵犁式"]);
+
+  function fighterEffect(root) {
+    const row = el("div", "class-ritual-stamps");
+    const rotate = [-9, 5, -4];
+    const shift = [-7, 9, -3];
+    const size = fitSize(FIGHTER_MOVES.reduce((a, b) => (textWidth(b) > textWidth(a) ? b : a)), 17, 23);
+    const stamps = [0, 1, 2].map(() => {
+      const stamp = el("b", "class-ritual-stamp");
+      stamp.style.fontSize = size;
+      return row.appendChild(stamp);
+    });
+    root.appendChild(row);
+    const D = 3.6;
+    let shown = -1;
+    return {
+      settleAt: 1.6,
+      loop: true,
+      frame(t) {
+        const group = Math.floor(t / D);
+        const tt = t % D;
+        const out = seg(tt, 3.2, 3.5);
+        if (group !== shown) {
+          shown = group;
+          stamps.forEach((stamp, i) => setText(stamp, pickAt(FIGHTER_MOVES, group * 3 + i)));
+        }
+        stamps.forEach((stamp, i) => {
+          const p = seg(tt, 0.25 + i * 0.6, 0.39 + i * 0.6);
+          stamp.style.opacity = String((p > 0 ? 1 : 0) * (1 - out));
+          stamp.style.transform = `translateY(${shift[i]}cqh) rotate(${rotate[i]}deg) scale(${lerp(2.6, 1, ease.in(p)).toFixed(3)})`;
+        });
+      },
+      done() {}
+    };
+  }
+
+  // 武僧：02 Hit by hit（逐字重擊）。一次一個大字砸在正中央，打完 20 個字停半秒再從頭。
+  const MONK_TEXT = "疾風連擊閃轉騰挪疾步如風凝神入微返本歸元";
+
+  function monkEffect(root) {
+    const glyph = el("div", "class-ritual-hit");
+    root.appendChild(glyph);
+    const chars = Array.from(MONK_TEXT);
+    const D = 0.42;
+    const total = chars.length * D + 0.5;
+    return {
+      settleAt: 1.7,
+      loop: true,
+      frame(t) {
+        const tt = t % total;
+        const index = tt < chars.length * D ? Math.floor(tt / D) : -1;
+        if (index < 0) {
+          glyph.style.opacity = "0";
+          return;
+        }
+        setText(glyph, chars[index]);
+        const p = ease.out(seg(tt - index * D, 0, 0.13));
+        glyph.style.opacity = "1";
+        glyph.style.transform = `scale(${lerp(2.4, 1, p).toFixed(3)}) rotate(${((index % 2 ? 1 : -1) * lerp(7, 0, p)).toFixed(2)}deg)`;
+      },
+      done() {}
+    };
+  }
+
+  // 遊俠：07 Fly through（穿過去）。一個詞放大穿過鏡頭，露出下一個詞，一個接一個。
+  const RANGER_WORDS = Object.freeze(["搭箭", "張弓", "誘敵", "溯蹤", "警戒", "破風", "斥候", "追獵", "足印", "索敵", "識途", "尋跡"]);
+
+  function rangerEffect(root) {
+    const pile = el("div", "class-ritual-pile");
+    const front = el("div", "class-ritual-word");
+    const back = el("div", "class-ritual-word");
+    pile.append(back, front);
+    root.appendChild(pile);
+    const D = 1.9;
+    const hold = 1.25;
+    let shown = -1;
+    return {
+      settleAt: hold,
+      loop: true,
+      frame(t) {
+        const index = Math.floor(t / D);
+        const tt = t % D;
+        if (index !== shown) {
+          shown = index;
+          const now = pickAt(RANGER_WORDS, index);
+          const next = pickAt(RANGER_WORDS, index + 1);
+          front.textContent = now;
+          back.textContent = next;
+          front.style.fontSize = fitSize(now, 44, 76);
+          back.style.fontSize = fitSize(next, 44, 76);
+        }
+        const q = seg(tt, hold, D);
+        front.style.transform = `scale(${(1 + ease.in(q) * 16).toFixed(3)})`;
+        front.style.opacity = String(1 - seg(q, 0.75, 1));
+        back.style.transform = `scale(${lerp(0.35, 1, ease.out(q)).toFixed(3)})`;
+        back.style.opacity = String(seg(q, 0.15, 0.6));
+      },
+      done() {}
+    };
+  }
+
+  // 盜賊：39 Slice in（橫條拼字）。每句切成 6 條橫條，左右交錯滑進來拼好、再滑出去。
+  // 每句 3.4 秒（展示頁是 2.6 秒；句子比展示頁的詞長，多留時間讀）。
+  const ROGUE_LINES = Object.freeze(["旋轉、跳躍、完美落地", "屋頂比街道好走多了", "月黑風高，天氣涼爽", "腳步要輕，刀要快", "規矩是給走正門的人用的", "保持優雅，即使正在逃命", "今晚的月色，很適合工作"]);
+
+  function rogueEffect(root) {
+    const pile = el("div", "class-ritual-pile");
+    const N = 6;
+    const slices = [];
+    for (let i = 0; i < N; i += 1) {
+      const slice = el("div", "class-ritual-word");
+      slice.style.clipPath = `inset(${(i * 100 / N - 0.4).toFixed(2)}% -80% ${(100 - (i + 1) * 100 / N - 0.4).toFixed(2)}% -80%)`;
+      pile.appendChild(slice);
+      slices.push(slice);
+    }
+    root.appendChild(pile);
+    const D = 3.4;
+    let shown = -1;
+    return {
+      settleAt: 0.7,
+      loop: true,
+      frame(t) {
+        const index = Math.floor(t / D);
+        const tt = t % D;
+        if (index !== shown) {
+          shown = index;
+          const line = pickAt(ROGUE_LINES, index);
+          slices.forEach(slice => {
+            slice.textContent = line;
+            slice.style.fontSize = fitSize(line, 44, 76);
+          });
+        }
+        slices.forEach((slice, j) => {
+          const p = ease.out(seg(tt, j * 0.06, 0.4 + j * 0.06));
+          const q = ease.in(seg(tt, 2.7 + j * 0.05, 3.1 + j * 0.05));
+          const dir = j % 2 ? 1 : -1;
+          slice.style.transform = `translateX(${(dir * lerp(115, 0, p) - dir * q * 115).toFixed(2)}cqw)`;
+        });
+      },
+      done() {}
+    };
+  }
+
+  // 術士：60 Double vision（重影抽搐）。咒文一段一段出現，字後面兩層重影不定時抽動；速度是展示頁的兩倍（使用者 12-02）。
+  const SORCERER_PHRASES = Object.freeze(["比暮色更加深邃", "比龍血更加熾烈", "沉眠於吾血脈之中的古老力量", "以萬世之前的龍族之名", "以烈焰與灰燼所立下的誓約", "讓群星黯淡", "讓大地顫抖", "將阻擋於吾身前的一切愚昧之物", "連同其存在的痕跡", "一併歸於永恆的虛無", "終焉龍炎"]);
+
+  function sorcererEffect(root) {
+    const pile = el("div", "class-ritual-pile class-ritual-serif");
+    const ghostA = el("div", "class-ritual-word class-ritual-word--accent");
+    const ghostB = el("div", "class-ritual-word");
+    const main = el("div", "class-ritual-word");
+    pile.append(ghostA, ghostB, main);
+    root.appendChild(pile);
+    const D = 3.4;
+    const move = (x, y) => `translate(${x.toFixed(2)}cqmin, ${y.toFixed(2)}cqmin)`;
+    let shown = -1;
+    return {
+      settleAt: 0.5,
+      loop: true,
+      frame(t) {
+        const u = t * 2;
+        const index = Math.floor(u / D);
+        const step = Math.floor(u * 24);
+        const twitch = rnd(Math.floor(u * 3), 1, 9) < 0.32;
+        if (index !== shown) {
+          shown = index;
+          const phrase = pickAt(SORCERER_PHRASES, index);
+          [ghostA, ghostB, main].forEach(node => {
+            node.textContent = phrase;
+            node.style.fontSize = fitSize(phrase, 36, 78);
+          });
+        }
+        if (twitch) {
+          ghostA.style.transform = move((rnd(step, 1, 8) - 0.5) * 12, (rnd(step, 2, 8) - 0.5) * 4);
+          ghostB.style.transform = move((rnd(step, 3, 8) - 0.5) * 12, (rnd(step, 4, 8) - 0.5) * 4);
+          main.style.transform = move((rnd(step, 5, 8) - 0.5) * 2, 0);
+          ghostA.style.opacity = "0.7";
+          ghostB.style.opacity = "0.4";
+        } else {
+          ghostA.style.transform = move(Math.sin(u * 1.3) * 1.4, Math.cos(u * 1.1) * 0.9);
+          ghostB.style.transform = move(-Math.sin(u * 1.1) * 1.6, Math.cos(u * 1.5) * 0.7);
+          main.style.transform = "none";
+          ghostA.style.opacity = "0.45";
+          ghostB.style.opacity = "0.22";
+        }
+      },
+      done() {}
+    };
+  }
+
+  // 契術師：59 Slow creep（慢慢逼近）改寫。每組是「低語＋契約詞」：低語很慢地變大、微微發抖 4.5 秒，
+  // 接著換成另一個詞（契約詞）用強調色衝到臉上、抖一下再淡出（使用者 12-02：發抖的字和衝上臉的字不一樣）。
+  const WARLOCK_PACTS = Object.freeze([
+    ["我能給你凡人無法觸及的力量", "契成"],
+    ["讓我替你打開深淵的門", "墮落"],
+    ["毋須祈禱，神不聞不聽", "入魔"],
+    ["今後你不必畏懼死亡", "永囚"],
+    ["如今，該輪到你替我開門了", "降臨"],
+    ["而我將以你的名字行走世間", "取代"]
+  ]);
+
+  function warlockEffect(root) {
+    const pile = el("div", "class-ritual-pile class-ritual-serif");
+    const whisper = el("div", "class-ritual-word");
+    const word = el("div", "class-ritual-word class-ritual-word--accent");
+    pile.append(whisper, word);
+    root.appendChild(pile);
+    const D = 5.6;
+    const creep = 4.5;
+    let shown = -1;
+    return {
+      settleAt: 1,
+      loop: true,
+      frame(t) {
+        const index = Math.floor(t / D);
+        const tt = t % D;
+        const step = Math.floor(t * 20);
+        if (index !== shown) {
+          shown = index;
+          const [line, pact] = pickAt(WARLOCK_PACTS, index);
+          whisper.textContent = line;
+          whisper.style.fontSize = fitSize(line, 34, 60);
+          word.textContent = pact;
+          word.style.fontSize = fitSize(pact, 30, 60);
+        }
+        if (tt < creep) {
+          const p = tt / creep;
+          const jitter = 0.3 + p;
+          whisper.style.opacity = lerp(0.15, 1, p).toFixed(3);
+          whisper.style.transform = `translate(${((rnd(step, 1, 7) - 0.5) * jitter).toFixed(2)}cqmin, ${((rnd(step, 2, 7) - 0.5) * jitter).toFixed(2)}cqmin) scale(${lerp(0.5, 1.1, p * p).toFixed(4)})`;
+          word.style.opacity = "0";
+          return;
+        }
+        whisper.style.opacity = "0";
+        const rush = seg(tt, creep, creep + 0.18);
+        const shake = rush >= 1 ? (1 - seg(tt, creep + 0.18, creep + 0.6)) * 1.6 : 0;
+        word.style.opacity = String(1 - seg(tt, 5.25, D));
+        word.style.transform = `translate(${((rnd(step, 3, 7) - 0.5) * shake).toFixed(2)}cqmin, ${((rnd(step, 4, 7) - 0.5) * shake).toFixed(2)}cqmin) scale(${lerp(0.4, 1.8, ease.in(rush)).toFixed(3)})`;
+      },
+      done() {}
+    };
+  }
+
+  // 法師：19 Typewriter（打字機）。研究日誌一句一句打出來、停一下、刪掉、再打下一句；速度是展示頁的兩倍（使用者 12-02）。
+  // 舞台固定兩行高，長句自動換行。
+  const WIZARD_LINES = Object.freeze([
+    "今日終於參透了時間與空間的交互作用",
+    "理論上我已能將物體傳送至視線之外的任何地方",
+    "但我已經三天找不到自己的眼鏡",
+    "今日研究毫無進展",
+    "我懷疑自己的才智是否已達極限",
+    "也許凡人智慧終究無法理解宇宙真理",
+    "但吃完午餐後那種感覺就消失了（嗝）",
+    "今日成功降低了隱形術的環位",
+    "這項突破足以改寫近兩百年的規則理論",
+    "以後房東敲門就方便多了",
+    "嘗試召喚來自異界的高等智慧生命",
+    "我使用精密的法陣與昂貴的觸媒",
+    "以及大量學術相關問題",
+    "牠問我這個世界有沒有女孩子",
+    "學徒問我追求魔法的最高境界是什麼",
+    "我告訴他是擺脫物質世界的束縛",
+    "追求獲得真正的自由",
+    "然後拜託他借我五枚銀幣吃晚餐"
+  ]);
+
+  function wizardEffect(root) {
+    const box = el("div", "class-ritual-type");
+    const text = el("span");
+    const caret = el("i", "class-ritual-type__caret");
+    box.append(text, caret);
+    root.appendChild(box);
+    const lines = WIZARD_LINES.map(line => Array.from(line));
+    // 每句：打字（每秒 7 字）＋停 1.1 秒＋刪字（每秒 18 字）＋空 0.35 秒（展示頁的節奏），再整體加快兩倍。
+    const durations = lines.map(chars => chars.length / 7 + 1.1 + chars.length / 18 + 0.35);
+    const total = durations.reduce((a, b) => a + b, 0);
+    return {
+      settleAt: 0.5,
+      loop: true,
+      frame(t) {
+        const u = t * 2;
+        let tt = u % total;
+        let k = 0;
+        while (k < durations.length - 1 && tt >= durations[k]) {
+          tt -= durations[k];
+          k += 1;
+        }
+        const chars = lines[k];
+        const n = chars.length;
+        const typing = n / 7;
+        let shownChars;
+        if (tt < typing) shownChars = Math.floor(tt * 7) + 1;
+        else if (tt < typing + 1.1) shownChars = n;
+        else shownChars = Math.max(0, n - Math.floor((tt - typing - 1.1) * 18));
+        setText(text, chars.slice(0, Math.min(n, shownChars)).join(""));
+        caret.style.opacity = tt > typing && tt < typing + 1.1 ? (Math.floor(u * 2.5) % 2 ? "0" : "1") : "1";
+      },
+      done() {}
+    };
+  }
+
+  const EFFECTS = Object.freeze({
+    barbarian: barbarianEffect,
+    bard: bardEffect,
+    cleric: clericEffect,
+    druid: druidEffect,
+    fighter: fighterEffect,
+    monk: monkEffect,
+    paladin: paladinEffect,
+    ranger: rangerEffect,
+    rogue: rogueEffect,
+    sorcerer: sorcererEffect,
+    warlock: warlockEffect,
+    wizard: wizardEffect
+  });
 
   function canAnimate(classId) {
     if (!EFFECTS[classId]) return false;
