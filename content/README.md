@@ -20,14 +20,14 @@
 | 怪物資料庫（SRD 5.2.1 全部怪物，新格式） | `content/srd/bestiary/<id>.yaml`、`content/srd/bestiary/_shared.yaml` |
 | 公開魔法物品（一件一檔） | `content/srd/magic-items/<id>.yaml` |
 | 裝備與工具（七個固定檔名） | `content/srd/equipment/weapons.yaml` 等，見「裝備與工具」 |
-| 私人內容包（不進公開 repo） | `content/private/classes/`、`content/private/subclasses/` |
+| 私人內容包（不進公開 repo；使用方法見 [content/private/README.md](private/README.md)） | `content/private/classes/`、`content/private/subclasses/` |
 | 私人法術（格式已訂、尚未啟用） | `content/private/spells/<法術 ID>.yaml` |
 | 私人內容包補充既有職業（目前只有 `multiclass`；公開職業都已經寫了，不能再補） | `content/private/class-extensions/<職業 ID>.yaml` |
 | 格式定義（JSON Schema） | `content/schema/` |
 
-`content/private/` 整個資料夾被 git 忽略，只存在你的電腦；公開網站不會出現私人內容。兼職規則只能有一份：`content/srd/rules/multiclass.yaml` 已經有了，私人內容包再放 `rules/multiclass.yaml` 時建置失敗。
+`content/private/` 在 git 裡只有資料夾結構（`README.md` 與各子資料夾的 `.gitkeep`），放進去的內容檔一律被 git 忽略，只存在你的電腦；公開網站不會出現私人內容。兼職規則只能有一份：`content/srd/rules/multiclass.yaml` 已經有了，私人內容包再放 `rules/multiclass.yaml` 時建置失敗。
 
-本機執行 `npm run build`（或 `npm run dev`）時，私人內容包的子職與 `class-extensions/` 會寫進根目錄的 `class-content.private.generated.js`（同樣被 git 忽略），網站在公開資料之後載入它，你的電腦上就看得到私人子職（例如子職選單出現兩個以上的選項）。沒有私人內容包、上線建置或執行 `npm run build -- --public-only` 時，這個檔案是空的，網站只有公開內容；離線角色卡一律只含公開內容。私人內容包的持久化 ID 另列在 `content/private/class-id-baseline.json`。
+本機執行 `npm run build`（或 `npm run dev`）時，私人內容包的子職與 `class-extensions/` 會寫進根目錄的 `class-content.private.generated.js`（同樣被 git 忽略），網站在公開資料之後載入它，你的電腦上就看得到私人子職（例如子職選單出現兩個以上的選項）。私人內容包裡沒有職業與子職、上線建置或執行 `npm run build -- --public-only` 時，這個檔案是空的，網站只有公開內容；離線角色卡一律只含公開內容。私人內容包的持久化 ID 另列在 `content/private/class-id-baseline.json`。
 
 私人內容包目前不支援背景與種族：選單是 `index.html` 的固定選項，沒有加入私人選項的方式。也不支援專長：私人資料檔只放職業資料。`content/private/backgrounds/`、`content/private/races/`、`content/private/feats/` 存在時建置會失敗。私人法術（`content/private/spells/`）的格式已訂好，但尚未啟用：建置不讀取這個資料夾（見下方「法術」）。
 
