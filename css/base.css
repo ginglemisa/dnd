@@ -1532,6 +1532,27 @@ details > summary::-webkit-details-marker,
   font-size: clamp(0.72rem, 1.55vw, 0.84rem) !important;
 }
 
+/* 桌機（視窗夠寬）：職業特性那一欄可以在「、」「，」後面換行，整張表放進框裡、不用左右捲；
+   手機照舊一行到底、左右滑看完整張表。拿掉熟練加值欄的表（兼職）職業特性在第二欄。 */
+@media (min-width: 720px) {
+  .class-feature-table {
+    width: auto;
+  }
+
+  /* 欄多的施法職業（牧師、德魯伊、吟遊詩人等 15 欄）左右內距收一點，表頭維持一行。 */
+  .class-feature-table th,
+  .class-feature-table td {
+    padding-inline: 0.34rem !important;
+  }
+
+  .class-feature-table:not(.class-feature-table--no-proficiency) td:nth-child(3),
+  .class-feature-table--no-proficiency td:nth-child(2) {
+    white-space: normal;
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
+}
+
 /* 吟遊詩人表新增四環法術位後，讓四個法術位欄維持一致寬度。 */
 [data-class-feature-table="bard"] .class-feature-table th:nth-child(n + 7),
 [data-class-feature-table="bard"] .class-feature-table td:nth-child(n + 7) {
