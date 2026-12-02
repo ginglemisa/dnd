@@ -311,6 +311,7 @@
         "level": { "$ref": "feature.schema.json#/definitions/level", "description": "可選擇此小節的最低職業等級（例如魔能祈喚的「契術師等級 5+」）；省略為 1。" },
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "超魔法（kind: metamagic）消耗的術法點，跑團超魔法區的「使用」按鈕照這個數扣點；每個超魔法都要寫，detail 須寫成「－消耗：N 術法點」與它一致。" },
         "repeatable": { "const": true, "description": "可重複選擇（例如苦痛魔爆）。" },
+        "extraAttack": { "$ref": "feature.schema.json#/definitions/extraAttack", "description": "魔能祈喚（kind: invocations）勾了而且生效時的額外攻擊次數（饑渴魔刃、饕餮魔刃）。" },
         "spell": {
           "type": "object",
           "additionalProperties": false,

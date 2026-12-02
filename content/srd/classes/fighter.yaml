@@ -151,6 +151,7 @@ features:
   - id: fighter-extra-attack
     level: 5
     name: 額外攻擊
+    extraAttack: {attacks: 2}
     pdfMerge: true
     actions:
       - mode: action
@@ -216,6 +217,7 @@ features:
   - id: fighter-two-extra-attacks
     level: 11
     name: 兩次額外攻擊
+    extraAttack: {attacks: 3}
     text: |
       你在自己的回合執行**攻擊動作**時，可以攻擊 **3 次**。
   - id: fighter-ability-score-improvement-12
@@ -266,6 +268,7 @@ features:
   - id: fighter-three-extra-attacks
     level: 20
     name: 三次額外攻擊
+    extraAttack: {attacks: 4}
     text: |
       你在自己的回合執行**攻擊動作**時，可以攻擊 **4 次**。
 srd:
