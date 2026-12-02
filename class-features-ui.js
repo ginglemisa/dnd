@@ -1955,6 +1955,8 @@ function getClassStaticControlIds(classId) {
 // 記憶裡的這個 ID 是不是這個職業「特性」頁（或它的附錄）的控制項（起始職業的記憶還有工具、語言這些數值頁的欄位，兼職不收）。
 function isMulticlassOptionKey(classId, id) {
   if (id === "druid-land") return classId === "druid";
+  // 兼職工具列的選擇（C5，index.html 的 syncMulticlassToolRows）：和其他職業選項一樣記在這台裝置、加回時還原。
+  if (/^multiclass-tool-[1-9]$/u.test(id)) return true;
   if (getClassStaticControlIds(classId).has(id)) return true;
   // 屬性值提升的專長格（feat-choice-<職業>-level-N）是頂層欄位（C5），不進 options。
   if (id.startsWith(`feat-choice-fighting-style-${classId}`)) return true;
@@ -3659,7 +3661,8 @@ function getClassOptionFeatureControls() {
 }
 
 function getClassOptionToolSelects() {
-  return getToolProficiencyRows().filter(row => isDerivedToolProficiencyRow(row) && !row.dataset.fixedClassTool)
+  // 只有起始職業的職業列（兼職的工具列存在 __multiclass 的 options，C5）。
+  return getToolProficiencyRows().filter(row => row.dataset.toolSource === "class" && !row.dataset.fixedClassTool)
     .map(row => row.querySelector("select")).filter(select => select?.id);
 }
 

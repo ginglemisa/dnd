@@ -146,7 +146,7 @@
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="character-rules.js?v=20261202-multiclass-c6-c4" defer></script>
+  <script src="character-rules.js?v=20261202-multiclass-c6-c5" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="user-content.js?v=20261202-multiclass-c3a" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
@@ -163,8 +163,8 @@
   <script src="spell-management.js?v=20261202-multiclass-c6" defer></script>
   <script src="share-readonly.js?v=20261202-multiclass-c6" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
-  <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
-  <script src="multiclass-ui.js?v=20261202-multiclass-c4" defer></script>
+  <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
+  <script src="multiclass-ui.js?v=20261202-multiclass-c5b" defer></script>
   <script src="class-ritual.js?v=20261202-multiclass-c3" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -977,6 +977,9 @@
     </label>
   </div>
   <div id="feats-area"></div>
+  <!-- 兼職加入的職業給的專長格（feat-choice-<職業>-*，feat-ui.js 的 getClassFeatChoiceSection）：特性頁的兼職職業只有文字，
+       下拉收在這裡、照常進存檔；玩家在上面專長列的那一列選。 -->
+  <div id="multiclass-feat-choices" hidden></div>
   <button type="button" id="feat-add-empty" class="btn" hidden>新增專長</button>
   <!-- 異獸之友的夥伴（通用的生物 ID，feat-ui.js 的 syncBeastCompanionBlocks）：不綁在專長列，拿掉專長時值保留。 -->
   <input type="text" id="beastCompanion" value="" hidden>
@@ -1638,9 +1641,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
-  <script src="feat-ui.js?v=20261202-multiclass-c3a"></script>
+  <script src="feat-ui.js?v=20261202-multiclass-c5"></script>
   <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
-  <script src="class-features-ui.js?v=20261202-multiclass-c6"></script>
+  <script src="class-features-ui.js?v=20261202-multiclass-c6-c5"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1717,10 +1720,11 @@ function updateHPDisplay() {
 }
 
 // 最大 HP 的計算選項：角色卡數字與計算說明視窗共用。
-// 兼職預備（A3）：1 級的生命骰看起始職業、等級看總等級（沒選職業時照等級欄，空白當 1 級）；兼職各職業分開算在 C5。
+// 1 級的生命骰看起始職業、等級看總等級（沒選職業時照等級欄，空白當 1 級）；兼職時 classes 讓每個職業照自己的生命骰（C5）。
 function getMaxHpCalculationOptions(magic = getActiveMagicEffects()) {
   return {
     className: getCharacterStartingClassEntry()?.classId || "",
+    classes: getCharacterClassEntries(),
     level: getCharacterTotalLevel(null, { withoutClass: true }),
     constitutionScore: getEffectiveAbilityValue("con", magic) || "10",
     race: document.getElementById("race").value,
@@ -2494,6 +2498,16 @@ function updateExtraLanguageFields() {
       return pick.fields.map(id => ({ id, fixedValue: "", fixedLabel: "", options }));
     })
   ]);
+  // 兼職（C5）：德魯伊的德魯伊語與盜賊的盜賊黑話共用 language-extra-1；兩個都在身上時，第二個固定語言改用另一個 ID、
+  // 不進存檔（固定值不用存），頁面上不出現重複的 ID。
+  const usedFieldIds = new Set();
+  fields.forEach((field, index) => {
+    if (usedFieldIds.has(field.id) && field.fixedValue) {
+      field.id = `${field.id}-dup-${index + 1}`;
+      field.transient = true;
+    }
+    usedFieldIds.add(field.id);
+  });
 
   if (!fields.length) {
     container.innerHTML = "";
@@ -2506,7 +2520,7 @@ function updateExtraLanguageFields() {
     const optionsHtml = field.fixedValue
       ? `<option value="${field.fixedValue}">${field.fixedLabel}</option>`
       : `<option value="">-- 請選擇 --</option>${createLanguageOptionsHtml(field.options)}`;
-    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}>${optionsHtml}</select></div>`;
+    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}${field.transient ? ' data-state-transient="true"' : ""}>${optionsHtml}</select></div>`;
   }).join("");
 
   container.innerHTML = `<div>${extraFieldsHtml}</div>`;
@@ -2530,8 +2544,10 @@ function getToolProficiencyCatalog() {
 
 // 職業工具欄位（內容檔的 proficiencies.tools）：固定工具（fixedTool，欄位 ID 為 idPrefix）
 // 或從工具組選 count 種（options，欄位 ID 為 idPrefix 加序號）。
-function getClassToolSpec(classValue) {
-  const tools = window.getClassProficiencies?.(classValue)?.tools;
+// multiclass: true 讀兼職那一份（multiclass.proficiencies.tools，沒有 field：兼職列的值存在那一筆的 options，見 syncMulticlassToolRows）。
+function getClassToolSpec(classValue, { multiclass = false } = {}) {
+  const tools = multiclass ? window.getClassMulticlassProficiencies?.(classValue)?.proficiencies?.tools
+    : window.getClassProficiencies?.(classValue)?.tools;
   if (!tools) return null;
   if (tools.fixed) return { count: 1, fixedTool: tools.fixed, idPrefix: tools.field };
   const groups = getToolProficiencyCatalog().groups;
@@ -2559,6 +2575,11 @@ function isDerivedToolProficiencyRow(row) {
   return Boolean(row?.dataset?.toolSource);
 }
 
+// 起始職業的職業工具列（data-tool-source="class"）；兼職的職業是 "multiclass"。
+function isClassToolProficiencyRow(row) {
+  return row?.dataset?.toolSource === "class";
+}
+
 function getManualToolProficiencyRows() {
   return getToolProficiencyRows().filter(row => !isDerivedToolProficiencyRow(row));
 }
@@ -2570,8 +2591,11 @@ function refreshToolProficiencyRows() {
     const select = row.querySelector("select");
     const label = row.querySelector("label");
     if (!select || !label) return;
-    if (isDerivedToolProficiencyRow(row)) {
+    if (row.dataset.toolSource === "multiclass") {
+      label.textContent = `兼職：${window.getClassRules?.(row.dataset.toolClass)?.name || ""}`;
+    } else if (isDerivedToolProficiencyRow(row)) {
       classIndex += 1;
+      // 兼職時也照舊寫「職業提供」（「吟遊詩人提供 #1」在 375 寬會折成兩行，C5 文案審查 S2 的但書）。
       label.textContent = `職業提供 #${classIndex}`;
     } else {
       select.id = `tool-proficiency-${manualIndex}`;
@@ -2628,18 +2652,19 @@ function removeDuplicateToolProficiencies() {
     if (!select?.value) return;
     if (seen.has(select.value) && select.id !== "tool-proficiency-0") {
       select.value = "";
+      if (row.dataset.toolSource === "multiclass") writeMulticlassToolValue(row);
       return;
     }
     seen.add(select.value);
   });
 }
 
-function createClassToolRow(classValue, spec, slot) {
+function createClassToolRow(classValue, spec, slot, source = "class") {
   const list = document.getElementById("tool-proficiency-list");
   if (!list) return null;
   const row = document.createElement("div");
   row.className = "tool-proficiency-row tool-proficiency-row--derived";
-  row.dataset.toolSource = "class";
+  row.dataset.toolSource = source;
   row.dataset.toolSlot = String(slot);
   row.dataset.toolClass = classValue;
   if (spec.fixedTool) row.dataset.fixedClassTool = classValue;
@@ -2647,8 +2672,16 @@ function createClassToolRow(classValue, spec, slot) {
     ? `<option value="${spec.fixedTool}">${spec.fixedTool}</option>`
     : createToolOptionsHtml(spec.options);
   row.innerHTML = `<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select"${spec.fixedTool ? " disabled" : ""}>${options}</select></div>`;
-  row.querySelector("select").id = spec.fixedTool ? spec.idPrefix : `${spec.idPrefix}${slot}`;
-  row.querySelector("select")?.addEventListener("change", () => {
+  const select = row.querySelector("select");
+  if (source === "multiclass") {
+    // 兼職列是那一筆 options 的鏡像：不進存檔掃描（三條存檔路都靠 __multiclass 帶）。
+    select.id = `multiclass-tool-${classValue}-${slot}`;
+    select.dataset.stateTransient = "true";
+  } else {
+    select.id = spec.fixedTool ? spec.idPrefix : `${spec.idPrefix}${slot}`;
+  }
+  select.addEventListener("change", () => {
+    if (source === "multiclass") writeMulticlassToolValue(row);
     removeDuplicateToolProficiencies();
     syncToolProficiencyOptions();
     scheduleSaveAllFields();
@@ -2659,28 +2692,83 @@ function createClassToolRow(classValue, spec, slot) {
   return row;
 }
 
+// 兼職工具列的值存在那一筆兼職的 options.values["multiclass-tool-<n>"]（C5）。
+const MULTICLASS_TOOL_KEY_PREFIX = "multiclass-tool-";
+
+function readMulticlassToolValue(classId, slot) {
+  const value = window.getCharacterMulticlassOptions?.(classId)?.values?.[`${MULTICLASS_TOOL_KEY_PREFIX}${slot}`];
+  return typeof value === "string" ? value : "";
+}
+
+// 玩家改了兼職工具列（或重複被清掉）時寫回 options：先讀那一筆原本的紀錄、只改這一個鍵。分享頁不寫（API 會擋）。
+function writeMulticlassToolValue(row) {
+  const classId = row?.dataset?.toolClass;
+  const select = row?.querySelector("select");
+  if (!classId || !select || row.dataset.fixedClassTool) return;
+  const record = window.getCharacterMulticlassOptions?.(classId) || {};
+  const values = { ...(record.values || {}) };
+  const lists = record.lists || {};
+  const key = `${MULTICLASS_TOOL_KEY_PREFIX}${row.dataset.toolSlot}`;
+  if (values[key] === (select.value || undefined)) return;
+  if (select.value) values[key] = select.value;
+  else delete values[key];
+  const empty = !Object.keys(values).length && !Object.keys(lists).length;
+  if (window.setCharacterMulticlassOptions?.(classId, empty ? null : { values, lists })) scheduleSaveAllFields();
+}
+
+// 兼職加入的職業的工具熟練（multiclass.proficiencies.tools）：一個職業一列，接在起始職業的職業列後面。
+// 固定工具已由背景、手動列或其他職業列提供時不出現（同起始職業盜賊的去重）。
+// 值從 options 填回；不在清單裡的保留在 options（下拉顯示未選、提醒缺項），玩家改了才覆寫。
+function syncMulticlassToolRows(list, beforeRow) {
+  const desired = [];
+  (window.getCharacterClassEntries?.() || []).slice(1).forEach(({ classId }) => {
+    const spec = getClassToolSpec(classId, { multiclass: true });
+    if (!spec) return;
+    const present = spec.fixedTool && getToolProficiencyRows().some(row => row.dataset.toolSource !== "multiclass"
+      && row.querySelector("select")?.value === spec.fixedTool);
+    for (let slot = 1; slot <= (present ? 0 : spec.count || 0); slot += 1) desired.push({ classId, spec, slot });
+  });
+  const keyOf = (classId, slot) => `${classId}:${slot}`;
+  const wanted = new Set(desired.map(item => keyOf(item.classId, item.slot)));
+  getToolProficiencyRows().filter(row => row.dataset.toolSource === "multiclass").forEach(row => {
+    if (!wanted.has(keyOf(row.dataset.toolClass, row.dataset.toolSlot))) row.remove();
+  });
+  desired.forEach(({ classId, spec, slot }) => {
+    const row = getToolProficiencyRows().find(candidate => candidate.dataset.toolSource === "multiclass"
+      && candidate.dataset.toolClass === classId && Number(candidate.dataset.toolSlot) === slot)
+      || createClassToolRow(classId, spec, slot, "multiclass");
+    if (!row) return;
+    const select = row.querySelector("select");
+    const stored = spec.fixedTool || readMulticlassToolValue(classId, slot);
+    select.value = stored;
+    if (select.value !== stored) select.value = "";
+    list.insertBefore(row, beforeRow);
+  });
+}
+
 function syncClassToolRows() {
   const list = document.getElementById("tool-proficiency-list");
   if (!list) return;
-  // 職業的工具熟練：起始職業的全套（兼職加入的職業另算，C5）。
+  // 職業的工具熟練：起始職業的全套；兼職加入的職業只有兼職那一份（syncMulticlassToolRows）。
   const classValue = getCharacterStartingClassEntry()?.classId || "";
   const spec = getClassToolSpec(classValue);
   // 固定工具若已由背景或手動列提供，沿用既有盜賊的去重行為。
   const fixedAlreadyPresent = spec?.fixedTool && getManualToolProficiencyRows()
     .some(row => row.querySelector("select")?.value === spec.fixedTool);
   const count = fixedAlreadyPresent ? 0 : spec?.count || 0;
-  getToolProficiencyRows().filter(isDerivedToolProficiencyRow).forEach(row => {
+  getToolProficiencyRows().filter(isClassToolProficiencyRow).forEach(row => {
     if (row.dataset.toolClass !== classValue || Number(row.dataset.toolSlot) > count) row.remove();
   });
   const firstManualExtra = getManualToolProficiencyRows()[1] || null;
   for (let slot = 1; slot <= count; slot += 1) {
-    const row = getToolProficiencyRows().find(candidate => isDerivedToolProficiencyRow(candidate)
+    const row = getToolProficiencyRows().find(candidate => isClassToolProficiencyRow(candidate)
       && Number(candidate.dataset.toolSlot) === slot) || createClassToolRow(classValue, spec, slot);
     if (row) {
       if (spec.fixedTool) row.querySelector("select").value = spec.fixedTool;
       list.insertBefore(row, firstManualExtra);
     }
   }
+  syncMulticlassToolRows(list, firstManualExtra);
   refreshToolProficiencyRows();
   removeDuplicateToolProficiencies();
   syncToolProficiencyOptions();
@@ -2764,7 +2852,7 @@ function replaceToolProficiencies(values, options = {}) {
   const classToolValues = spec?.fixedTool ? [spec.fixedTool] : spec
     ? uniqueValues.filter(value => value !== backgroundValue && spec.options.includes(value)).slice(0, spec.count)
     : [];
-  getToolProficiencyRows().filter(isDerivedToolProficiencyRow).forEach((row, index) => {
+  getToolProficiencyRows().filter(isClassToolProficiencyRow).forEach((row, index) => {
     row.querySelector("select").value = classToolValues[index] || "";
   });
   const additionalValues = uniqueValues.filter(value => value !== backgroundValue && !classToolValues.includes(value));
@@ -4343,10 +4431,26 @@ function getMaxHpCalculationTip() {
   const breakdown = getCharacterMaxHpBreakdown(options);
   const className = document.getElementById("class")?.selectedOptions[0]?.textContent.trim() || "";
   const constitutionModifier = calculateAbilityModifier(options.constitutionScore);
+  const constitutionText = `體質 ${options.constitutionScore}（調整值 ${formatSigned(constitutionModifier)}）`;
+  // 兼職（C5）：兩個以上職業時列出各職業的等級；待選與這台裝置找不到的職業沒有生命骰，不算進最大 HP（另寫一句）。
+  if (breakdown.classes.length > 1) {
+    const uncounted = (window.getCharacterMulticlassState?.()?.classes || [])
+      .filter(item => !item?.classId || !window.getClassRules?.(item.classId))
+      .reduce((sum, item) => sum + (Number.parseInt(item?.level, 10) || 0), 0);
+    return {
+      kind: "dialog",
+      title: "最大 HP",
+      summary: `${breakdown.classes.map(entry => `${entry.name} ${entry.level} 級`).join("／")}（總等級 ${breakdown.level}），${constitutionText}`,
+      rows: breakdown.rows.map(row => ({ ...row, value: String(row.value) })),
+      total: { label: "最大 HP", value: String(breakdown.total) },
+      notes: ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請在選單關閉「自動計算」。",
+        ...(uncounted ? [`有 ${uncounted} 級屬於還沒選職業或這個裝置找不到的職業，它們沒有生命骰，所以不算進最大 HP。`] : [])]
+    };
+  }
   return {
     kind: "dialog",
     title: "最大 HP",
-    summary: `${className} ${breakdown.level} 級，生命骰 d${breakdown.hitDie}，體質 ${options.constitutionScore}（調整值 ${formatSigned(constitutionModifier)}）`,
+    summary: `${className} ${breakdown.level} 級，生命骰 d${breakdown.hitDie}，${constitutionText}`,
     rows: breakdown.rows.map(row => ({ ...row, value: String(row.value) })),
     total: { label: "最大 HP", value: String(breakdown.total) },
     notes: [`升級時也可以改用擲骰（d${breakdown.hitDie} + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。`]
@@ -5368,7 +5472,8 @@ function getActiveClassGrants() {
 // 護甲訓練（護甲資料的分類名稱）：職業、生效中選項的 grants，加上效果來源（getActiveEffectSources()：自訂專長與專長）目前生效的 grants。
 // includeUserContent: false 只算職業的（專長資格判斷自己依順序加上自訂專長給的，見 feat-ui.js 的 getFeatUsageEntries）。
 function getArmorTrainingProficiencies({ includeUserContent = true } = {}) {
-  const classArmor = getCharacterClassEntries().flatMap(entry => window.getClassProficiencies?.(entry.classId)?.armor || []);
+  // 起始職業的全套、兼職加入的職業只有兼職那一份（C5，getCharacterProficiencySources()）。
+  const classArmor = getCharacterProficiencySources().flatMap(source => source.proficiencies.armor || []);
   const armor = [...classArmor, ...getActiveClassGrants().flatMap(item => item.grants.armor || []),
     ...(includeUserContent ? window.getActiveEffectSummary?.()?.armor || [] : [])];
   return new Set(armor.map(id => ARMOR_TRAINING_LABELS[id]));
@@ -5377,9 +5482,9 @@ function getArmorTrainingProficiencies({ includeUserContent = true } = {}) {
 // 整個類別的武器熟練（simple、martial；自訂專長的先決條件「軍用武器熟練」讀）：職業的武器類別、生效中選項的 grants（守護者、哨衛），
 // 以及效果來源的 grants（getActiveEffectSummary()）；盜賊、武僧那種只熟練部分軍用武器（martialWithProperty）不算。
 // includeUserContent: false 只算職業的（專長資格判斷自己依順序加上專長給的，見 feat-ui.js 的 getFeatUsageEntries）。
-// 兼職預備：職業一律經 getCharacterClassEntries()。
+// 兼職（C5）：起始職業的全套、兼職加入的職業只有兼職那一份（getCharacterProficiencySources()）。
 function getWeaponCategoryProficiencies({ includeUserContent = true } = {}) {
-  const classCategories = (window.getCharacterClassEntries?.() || []).flatMap(entry => window.getClassProficiencies?.(entry.classId)?.weapons?.categories || []);
+  const classCategories = (window.getCharacterProficiencySources?.() || []).flatMap(source => source.proficiencies.weapons?.categories || []);
   return new Set([...classCategories, ...getActiveClassGrants().flatMap(item => item.grants.weapons || []),
     ...(includeUserContent ? window.getActiveEffectSummary?.()?.weaponCategories || [] : [])]);
 }
@@ -5420,7 +5525,8 @@ function isWeaponProficient(weapon) {
   const definition = getWeaponDefinition(weapon);
   if (!definition) return false;
   if (isEquipmentItemGranted(effectSummary?.weaponItems, weapon)) return true;
-  const classWeapons = getCharacterClassEntries().map(entry => window.getClassProficiencies?.(entry.classId)?.weapons || {});
+  // 兼職加入的職業只有兼職那一份（盜賊兼職不拿靈巧、輕型的軍用武器）。
+  const classWeapons = getCharacterProficiencySources().map(source => source.proficiencies.weapons || {});
   const categories = new Set([...classWeapons.flatMap(proficiencies => proficiencies.categories || []),
     ...getActiveClassGrants().flatMap(item => item.grants.weapons || []), ...(effectSummary?.weaponCategories || [])]);
   if (categories.has(definition.category)) return true;
