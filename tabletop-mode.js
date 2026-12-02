@@ -606,10 +606,21 @@
    *   toSlots: [{ level, cost, minLevel, levelMet, affordable, hasRow, fillsUsed, full }]（照生成表） }。
    */
   function getFontOfMagicContext() {
-    const entry = globalScope.getCharacterClassEntries?.()?.[0];
-    const rules = entry ? globalScope.getClassRules?.(entry.classId) : null;
-    const feature = (rules?.features || []).find(item => Array.isArray(item.slotCreation) && item.resource?.kind === "points"
-      && item.resource.key && (Number(item.level) || 1) <= entry.level);
+    // 兼職（C7）：有生成法術位能力（slotCreation 點數池）的那個職業那一筆，不一定是起始職業；等級門檻看那個職業的職業等級。
+    let entry = null;
+    let rules = null;
+    let feature = null;
+    for (const candidate of globalScope.getCharacterClassEntries?.() || []) {
+      const candidateRules = globalScope.getClassRules?.(candidate.classId);
+      const found = (candidateRules?.features || []).find(item => Array.isArray(item.slotCreation) && item.resource?.kind === "points"
+        && item.resource.key && (Number(item.level) || 1) <= candidate.level);
+      if (found) {
+        entry = candidate;
+        rules = candidateRules;
+        feature = found;
+        break;
+      }
+    }
     const spec = feature && getRestContext().specs.find(item => item.key === feature.resource.key && item.target?.type === "builtIn");
     if (!spec || !(spec.maximum > 0)) return Object.freeze({ available: false });
     const remaining = spec.maximum - Math.min(spec.maximum, getBuiltInResourceSpent(spec.key));
@@ -1535,14 +1546,15 @@
         .map(item => item.canonical.id).filter(id => id !== "druid-natural-recovery-used");
       return ids.length ? [{ key: source.key, label: globalScope.SpellCatalog?.getDisplayName?.(entry.spellId) || "免費施法", ids, shortRest: source.shortRest === true }] : [];
     });
-    // 兼職預備（A3）：getCharacterResourceSpecs 只吃一個職業與一個等級（種族、熟練加值看總等級，職業資源看職業等級，兼職在 C7 分開）：
-    // 職業是起始職業，等級是總等級（沒選職業時照等級欄，空白時是空字串＝還沒準備好）。
+    // 兼職（C7）：職業資源逐一看各職業（classEntries，每個職業用自己的職業等級）；level 是總等級（種族、熟練加值；
+    // 沒選職業時照等級欄，空白時是空字串＝還沒準備好）。className 是起始職業（法術位的短休恢復照舊看它，C6）。
+    const classEntries = getClassEntries();
     const options = {
-      className: getPrimaryClassEntry()?.classId || "", race: value("race"),
+      className: classEntries[0]?.classId || "", classEntries, race: value("race"),
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: readAbilityScore("wis") || "", charismaScore: readAbilityScore("cha") || "",
       proficiencyBonus: globalScope.getProficiencyBonus?.(getMagicEffects() || undefined),
-      raceChoice: getSelectedRaceChoice(), druidLand: value("druid-land"),
+      raceChoice: getSelectedRaceChoice(), druidLand: getDruidLandValue(),
       hasTravelCompanion: Boolean(globalScope.hasSelectedFeat?.("最佳旅伴")),
       spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id) })),
       freeSpellUses
@@ -1555,8 +1567,9 @@
     const optionGroups = getRestOptionGroups();
     const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, value("con"),
       controls.map(id => [id, document.getElementById(id)?.checked, document.getElementById(id)?.disabled]), optionGroups]);
-    // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。
-    const shortRestExhaustion = globalScope.getClassShortRestExhaustionRecovery?.(options.className, options.level) || 0;
+    // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。每個職業看自己的職業等級與子職（兼職 C7）。
+    const shortRestExhaustion = classEntries.reduce((total, entry) =>
+      total + (globalScope.getClassShortRestExhaustionRecovery?.(entry.classId, entry.level, entry.subclassId) || 0), 0);
     return { specs, slots, optionGroups, hp, maximumHp, hitDice, token, level: Number(options.level), race: options.race, shortRestExhaustion,
       ready: Boolean(options.className && Number(options.level) >= 1) };
   }
@@ -1873,10 +1886,19 @@
     };
   }
 
+  // 德魯伊那一筆的大地結社地貌（兼職 C7）：起始職業讀 #druid-land，兼職的德魯伊讀那一筆的職業選項
+  // （character-rules.js 的 getCharacterClassOptionValue）；角色沒有德魯伊或沒有那個函式時照舊讀 #druid-land。
+  function getDruidLandValue() {
+    const value = globalScope.getCharacterClassOptionValue?.("druid", "druid-land");
+    if (value !== undefined) return String(value || "");
+    return document.getElementById("druid-land")?.value || "";
+  }
+
   function getDruidContext() {
     const field = id => typeof document === "undefined" ? "" : document.getElementById(id)?.value || "";
     // 德魯伊的職業等級（不是德魯伊或等級未填時 0）。
-    const level = typeof document === "undefined" ? 0 : getClassEntry("druid", { blank: 0 })?.level ?? 0;
+    const druidEntry = typeof document === "undefined" ? null : getClassEntry("druid", { blank: 0 });
+    const level = druidEntry?.level ?? 0;
     const rules = globalScope.getDruidWildShapeRules?.(level) || { known: 0, maximum: 0, hours: 0 };
     const druid = normalizeDruidState(combatState.druid);
     const slots = getCanonicalSpellSlotGroups();
@@ -1885,7 +1907,8 @@
     const remaining = Math.max(0, rules.maximum - getBuiltInResourceSpent("druid-wild-shape"));
     return { level, rules, druid, slots, incapacitated, remaining,
       token: JSON.stringify([level, druid, slots, combatState.builtInResourceUsage, combatState.temporaryHp,
-        incapacitated, field("subclass"), field("druid-land"), ["str", "dex", "con", "wis", "armor", "mainHand", "offHand"].map(field)]) };
+        // 德魯伊的子職與地貌：兼職德魯伊看那一筆（C7），起始職業照舊是 #subclass、#druid-land。
+        incapacitated, druidEntry?.subclassId ?? field("subclass"), typeof document === "undefined" ? "" : getDruidLandValue(), ["str", "dex", "con", "wis", "armor", "mainHand", "offHand"].map(field)]) };
   }
 
   // 角色自己的屬性值：有效值（屬性欄原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。

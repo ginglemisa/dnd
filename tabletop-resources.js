@@ -732,9 +732,12 @@
 
   function getAutomaticResourceSpecs() {
     if (typeof globalScope.getCharacterResourceSpecs !== "function") return [];
-    // 同 tabletop-mode.js 的 getRestContext：職業是起始職業、等級是總等級（沒選職業時照等級欄，空白時是空字串），兼職在 C7 分開。
+    // 同 tabletop-mode.js 的 getRestContext：職業資源逐一看各職業的職業等級（classEntries，兼職 C7），level 是總等級
+    // （種族、熟練加值；沒選職業時照等級欄，空白時是空字串）。
+    const classEntries = globalScope.getCharacterClassEntries?.() || [];
     return globalScope.getCharacterResourceSpecs({
-      className: globalScope.getCharacterStartingClassEntry?.()?.classId || "",
+      className: classEntries[0]?.classId || "",
+      classEntries,
       race: document.getElementById("race")?.value || "",
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
@@ -792,6 +795,14 @@
     return groups.length;
   }
 
+  // 兼職（C7）：角色資源依職業分組時的職業小標（純文字）。
+  function createClassResourceHeading(classId, level) {
+    const heading = createElement("h4", "tabletop-resource-class-heading",
+      `${globalScope.getClassRules?.(classId)?.name || classId}${Number.isInteger(level) ? ` ${level}` : ""}`);
+    if (Number.isInteger(level)) heading.appendChild(createElement("span", "sr-only", " 級"));
+    return heading;
+  }
+
   function renderBuiltInResources() {
     if (!elements.builtInResources) return;
     const focusedRest = document.activeElement?.dataset?.rest;
@@ -812,14 +823,27 @@
       group.canonicalInputs
     )));
 
-    getAutomaticResourceSpecs().forEach(spec => {
+    const automaticRows = getAutomaticResourceSpecs().flatMap(spec => {
       // 德魯伊的自然恢復與野性復甦由 tabletop-druid.js 畫成一列（按鈕與已使用勾選在一起）。
       const resource = globalScope.TabletopDruid?.createResourceRow?.(spec.key)
         || (spec.kind === "points"
         ? createPointPoolRow(spec)
         : createStoredUseRow(spec));
-      if (resource) rows.push(resource);
+      return resource ? [{ classId: spec.classId || "", resource }] : [];
     });
+    // 兼職（C7）：兩個以上職業各有資源時，職業資源照職業順序分段、每段前一行職業小標（「野蠻人 5」，讀屏念「野蠻人 5 級」）；
+    // 不屬於職業的（專長、選項庫）這時排在職業各段前面，免得看起來像最後一個職業的。只有一個職業有資源時照舊。
+    const resourceClasses = [...new Set(automaticRows.map(row => row.classId).filter(Boolean))];
+    if (resourceClasses.length > 1) {
+      const classLevels = new Map((globalScope.getCharacterClassEntries?.() || []).map(entry => [entry.classId, entry.level]));
+      automaticRows.filter(row => !row.classId).forEach(row => rows.push(row.resource));
+      resourceClasses.forEach(classId => {
+        rows.push(createClassResourceHeading(classId, classLevels.get(classId)));
+        automaticRows.filter(row => row.classId === classId).forEach(row => rows.push(row.resource));
+      });
+    } else {
+      automaticRows.forEach(row => rows.push(row.resource));
+    }
 
     elements.builtInResources.replaceChildren(...rows);
     if (focusedRest) elements.builtInResources.querySelector(`[data-rest="${focusedRest}"]`)?.focus({ preventScroll: true });

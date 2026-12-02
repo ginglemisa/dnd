@@ -461,6 +461,28 @@
     return options ? cloneJson(options) : null;
   }
 
+  /**
+   * 兼職（C7）：某個職業的一個職業選項值（控制項 ID，例如 druid-land、cleric-blessed-strikes-potent-spellcasting）。
+   * 起始職業讀頁面上的控制項（勾選框回傳 checked，其他回傳 value）；兼職的職業讀那一筆 __multiclass 的 options.values。
+   * state 給角色資料物件（存檔、PDF）時：起始職業讀 state[控制項 ID]，兼職讀 state.__multiclass 那一筆。找不到時 undefined。
+   * 規則程式讀其他職業的選項一律經這裡（兼職職業的選項怎麼存由 C3-a 決定，改存法時只改這一支）。
+   */
+  function getCharacterClassOptionValue(classId, controlId, state) {
+    if (!classId || !controlId) return undefined;
+    const fromState = state && typeof state === "object";
+    const startingClass = String((fromState ? state.class : globalScope.document?.getElementById?.("class")?.value) || "");
+    if (classId === startingClass) {
+      if (fromState) return state[controlId];
+      const control = globalScope.document?.getElementById?.(controlId);
+      if (!control) return undefined;
+      return control.type === "checkbox" ? control.checked : control.value;
+    }
+    const multiclass = fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
+    if (!isPlainObject(multiclass) || multiclass.enabled !== true || !Array.isArray(multiclass.classes)) return undefined;
+    const values = multiclass.classes.find(item => item?.classId === classId)?.options?.values;
+    return isPlainObject(values) && Object.hasOwn(values, controlId) ? values[controlId] : undefined;
+  }
+
   /** 存某個兼職職業的職業選項（特性視窗切換職業時，C3）；record 為 null 時清掉。不合格、沒有這一筆或分享頁回傳 false。 */
   function setCharacterMulticlassOptions(classId, record) {
     if (isShareMode()) return false;
@@ -1364,12 +1386,23 @@
     return { when: restChoice.when, effect: "spellSlots", budget, ...(restChoice.maxSlotLevel ? { maximumSlotLevel: restChoice.maxSlotLevel } : {}) };
   }
 
-  /** 依目前職業、種族、等級與屬性計算跑團模式應顯示的內建資源。 */
+  /**
+   * 依目前職業、種族、等級與屬性計算跑團模式應顯示的內建資源。
+   * level 是總等級（種族資源、熟練加值、最佳旅伴看這個）。職業資源（兼職 C7）逐一看 options.classEntries
+   * （getCharacterClassEntries() 的形狀 [{ classId, level, subclassId }]），每個職業用自己的職業等級與子職；
+   * 沒給 classEntries 時照舊從 className／level／subclass 組一筆。職業資源的 spec 另帶 classId（跑團資源區依職業分組）；
+   * 兩個以上職業的資源標籤相同時（牧師與聖騎士的引導神力），標籤後加「（職業名）」。
+   * options.druidLand：德魯伊那一筆的大地結社地貌（自然恢復）。
+   */
   function getCharacterResourceSpecs(options = {}) {
     const className = String(options.className || "").trim();
     const race = String(options.race || "").trim();
     const level = Number.parseInt(options.level, 10);
     if (!Number.isInteger(level) || level < 1) return [];
+    const classEntries = Array.isArray(options.classEntries)
+      ? options.classEntries.filter(entry => entry && getClassRules(entry.classId))
+        .map(entry => ({ classId: entry.classId, level: Number.parseInt(entry.level, 10) || 0, subclassId: entry.subclassId }))
+      : (className ? [{ classId: className, level, subclassId: options.subclass }] : []);
     // options.proficiencyBonus：角色卡算好的熟練加值（含魔法物品）；沒給時依等級。
     const proficiency = Number.isFinite(options.proficiencyBonus) ? options.proficiencyBonus : calculateProficiencyBonus(level);
     const resources = [];
@@ -1408,10 +1441,10 @@
       addUses(resource.key, resource.label, raceUses(resource.uses), recoveryNoteFor(resource.uses, shortRest), shortRest);
     });
 
-    // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現。
-    const valueContext = { level, proficiencyBonus: proficiency, abilityScores: { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 } };
+    // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現；每個職業看自己的職業等級（兼職 C7）。
+    const abilityScores = { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 };
     // 自訂子職能力的次數（user-content.js 的 userUses）：固定、熟練加值、屬性調整值（至少 1）、等級表數字欄在這一級的值（往後沿用，還沒有值時 0＝不出現）。
-    const userUses = uses => {
+    const userUses = (uses, classLevel) => {
       if (uses.kind === "fixed") return uses.count;
       if (uses.kind === "proficiency") return proficiency;
       if (uses.kind === "ability") {
@@ -1419,25 +1452,42 @@
         return Math.max(1, Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2));
       }
       let value = 0;
-      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= level && Number.isInteger(entry)) value = entry;
+      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= classLevel && Number.isInteger(entry)) value = entry;
       return value;
     };
-    for (const feature of getClassFeatureRules(className)) {
-      const resource = feature.resource;
-      if (!resource || level < feature.level) continue;
-      const maximum = resource.userUses ? userUses(resource.userUses)
-        : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(className, resource.uses, valueContext);
-      if (resource.userUses && !(maximum >= 1)) continue;
-      let recover = resource.recover;
-      for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= level) recover = entry;
-      const shortRest = recover.short ?? null;
-      const recoveryNote = resource.note ? formatClassResourceNote(className, resource.note, valueContext)
-        : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest);
-      const label = resource.label || feature.name;
-      if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
-      else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext),
-        Number.isInteger(recover.long) ? recover.long : "all");
+    for (const { classId, level: classLevel, subclassId } of classEntries) {
+      const valueContext = { level: classLevel, proficiencyBonus: proficiency, abilityScores };
+      const first = resources.length;
+      for (const feature of getClassFeatureRules(classId, subclassId)) {
+        const resource = feature.resource;
+        if (!resource || classLevel < feature.level) continue;
+        const maximum = resource.userUses ? userUses(resource.userUses, classLevel)
+          : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(classId, resource.uses, valueContext);
+        if (resource.userUses && !(maximum >= 1)) continue;
+        let recover = resource.recover;
+        for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= classLevel) recover = entry;
+        const shortRest = recover.short ?? null;
+        const recoveryNote = resource.note ? formatClassResourceNote(classId, resource.note, valueContext)
+          : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest);
+        const label = resource.label || feature.name;
+        if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
+        else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(classId, resource.restChoice, valueContext),
+          Number.isInteger(recover.long) ? recover.long : "all");
+      }
+      for (let index = first; index < resources.length; index += 1) resources[index].classId = classId;
     }
+    // 同名的職業資源（兩個以上職業，例如牧師與聖騎士的引導神力）：標籤後加「（職業名）」，資源列、休息視窗與確認視窗共用。
+    const classLabelOwners = new Map();
+    resources.forEach(resource => {
+      if (!resource.classId) return;
+      if (!classLabelOwners.has(resource.label)) classLabelOwners.set(resource.label, new Set());
+      classLabelOwners.get(resource.label).add(resource.classId);
+    });
+    resources.forEach(resource => {
+      if (resource.classId && classLabelOwners.get(resource.label).size > 1) {
+        resource.label = `${resource.label}（${getClassRules(resource.classId)?.name || resource.classId}）`;
+      }
+    });
     // 專長資源：專長規則的 resource（角色卡上的自訂專長，user-content.js；內容檔專長的 resource，feat-content.generated.js；
     // 最佳旅伴這類休息時的選擇仍在下面另外處理），
     // 選了而且可用的專長才出現。featIds 省略時讀角色卡的專長選擇（feat-ui.js 的 getFeatUsageEntries）。
@@ -1475,7 +1525,8 @@
       if (resource.requiresChoice && !options.raceChoice) return;
       addControls(resource.key, resource.label, Array.from({ length: raceUses(resource.uses) }, (_, i) => `${resource.checkbox}${i + 1}`));
     });
-    if (hasClassFeature(className, "druid-natural-recovery", level, options.subclass) && options.druidLand) {
+    const druid = classEntries.find(entry => entry.classId === "druid");
+    if (druid && hasClassFeature("druid", "druid-natural-recovery", druid.level, druid.subclassId) && options.druidLand) {
       addControls("druid-natural-recovery-free", "自然恢復（免費施法）", ["druid-natural-recovery-used"]);
     }
     for (const group of options.spellSlotGroups || []) {
@@ -2688,6 +2739,7 @@
     getCharacterMulticlassState,
     setCharacterMulticlassState,
     getCharacterMulticlassOptions,
+    getCharacterClassOptionValue,
     setCharacterMulticlassOptions,
     getCharacterHitDiceUsed,
     setCharacterHitDiceUsed,

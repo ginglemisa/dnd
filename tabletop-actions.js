@@ -951,9 +951,12 @@
 
   function getCharacterResourceSpecs() {
     if (typeof globalScope.getCharacterResourceSpecs !== "function") return [];
-    // 同 tabletop-mode.js 的 getRestContext：職業是起始職業、等級是總等級（沒選職業時照等級欄，空白時是空字串），兼職在 C7 分開。
+    // 同 tabletop-mode.js 的 getRestContext：職業資源逐一看各職業的職業等級（classEntries，兼職 C7），level 是總等級
+    // （種族、熟練加值；沒選職業時照等級欄，空白時是空字串）。
+    const classEntries = globalScope.getCharacterClassEntries?.() || [];
     return globalScope.getCharacterResourceSpecs({
-      className: getClassEntries()[0]?.classId || "",
+      className: classEntries[0]?.classId || "",
+      classEntries,
       race: document.getElementById("race")?.value || "",
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
