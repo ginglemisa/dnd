@@ -93,6 +93,7 @@
       call("syncOriginAndSubclassDerivedSpellRows");
       call("updateSpellsByClassLevel");
       call("updateExtraLanguageFields");
+      call("syncClassToolRows");
       call("refreshDerivedChecks");
     };
     if (typeof globalScope.withCharacterUpdateBatch === "function") globalScope.withCharacterUpdateBatch(run);
@@ -468,8 +469,16 @@
       if (subclass) items.push(`子職${subclass.name}`);
     }
     const options = entry.options;
-    if (options && (Object.keys(options.values || {}).length || Object.keys(options.lists || {}).length)) items.push("特性視窗中的選擇");
+    // 兼職工具的選擇（C5）也存在 options，但不是特性視窗裡的選擇，另外列。
+    const toolValues = Object.entries(options?.values || {}).filter(([key]) => key.startsWith("multiclass-tool-")).map(([, value]) => value);
+    const featureValues = Object.keys(options?.values || {}).filter(key => !key.startsWith("multiclass-tool-"));
+    if (featureValues.length || Object.keys(options?.lists || {}).length) items.push("特性視窗中的選擇");
     if (entry.classId && (globalScope.getCharacterHitDiceUsed?.(entry.classId) || 0) > 0) items.push("生命骰的使用紀錄");
+    if (toolValues.length) items.push(`工具熟練的選擇（${toolValues.join("、")}）`);
+    // 這個職業給的專長格選了的專長（C5，M1）：一個寫「「４級專長（法師）」選的警覺」，兩個以上寫「法師的 2 個專長選擇」。
+    const feats = entry.classId && typeof globalScope.getClassFeatChoiceSelections === "function" ? globalScope.getClassFeatChoiceSelections(entry.classId) : [];
+    if (feats.length === 1) items.push(`「${feats[0].label}」選的${feats[0].name}`);
+    else if (feats.length > 1) items.push(`${className(entry.classId)}的 ${feats.length} 個專長選擇`);
     return items;
   }
 

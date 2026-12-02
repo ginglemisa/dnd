@@ -2683,7 +2683,8 @@ function getClassOptionFeatureControls() {
 }
 
 function getClassOptionToolSelects() {
-  return getToolProficiencyRows().filter(row => isDerivedToolProficiencyRow(row) && !row.dataset.fixedClassTool)
+  // 只有起始職業的職業列（兼職的工具列存在 __multiclass 的 options，C5）。
+  return getToolProficiencyRows().filter(row => row.dataset.toolSource === "class" && !row.dataset.fixedClassTool)
     .map(row => row.querySelector("select")).filter(select => select?.id);
 }
 
