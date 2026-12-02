@@ -743,6 +743,8 @@ async function openAgonizingBlastModal(invocationIndex, trigger) {
       modalSlots.forEach(({ control, sourceSelect }) => { sourceSelect.value = control.value; });
       syncAgonizingBlastSelections();
       updateWarlockInvocationSummary();
+      // 兼職的契術師：選的戲法收進那個職業的 options（這裡不派 change，C3-a）。
+      scheduleMulticlassFeatureCapture(getMulticlassAppendixOwner("invocations"));
       if (typeof scheduleSaveAllFields === "function") scheduleSaveAllFields();
       return true;
     }
