@@ -10418,8 +10418,8 @@ async function verifyUserToggleStates(browser, url) {
     const first = editor.locator(".user-subclass-feature").first();
     if (await first.getAttribute("open") === null) await first.locator("summary").first().click();
     const section = first.locator(".user-content-state-grants");
-    await section.getByRole("button", { name: "＋ 加上狀態中才有的效果" }).click();
-    assert.equal(await section.getByRole("button", { name: "＋ 加上狀態中才有的效果" }).isDisabled(), true);
+    await section.getByRole("button", { name: "＋ 新增一組效果" }).click();
+    assert.equal(await section.getByRole("button", { name: "＋ 新增一組效果" }).isDisabled(), true);
     await editor.getByRole("button", { name: "儲存子職" }).click();
     assert.equal(await section.getByText("請選擇狀態。", { exact: true }).isVisible(), true);
     await section.getByRole("button", { name: "刪除這組效果" }).last().click();
@@ -13606,8 +13606,8 @@ async function verifyUserSubclassResourceEditor(browser, url) {
     const secondFeature = editor.locator(".user-subclass-feature").nth(1);
     assert.deepEqual(await secondFeature.evaluate(details => Array.from(details.querySelectorAll('select[id^="user-sc-action-use-"]'), select => [select.value,
       Array.from(select.options, option => option.textContent), select.parentElement.querySelector('select[id^="user-sc-action-cost-"]').hidden])), [
-      ["f:1", ["不扣", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true],
-      ["c:fighter-second-wind", ["不扣", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true]], "buttons can spend another feature's uses or an allowed class resource");
+      ["f:1", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true],
+      ["c:fighter-second-wind", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true]], "buttons can spend another feature's uses or an allowed class resource");
     // 給予說明：預設一句；加了玩家選的抗性、技能熟練才多一句。
     const notes = () => firstFeature.evaluate(details => Array.from(details.querySelectorAll(".user-content-grant-notes [data-grant-note]")).filter(line => !line.hidden).map(line => line.textContent));
     assert.deepEqual(await notes(), ["達到這項能力的等級才生效。"], "the grant note starts with one line");

@@ -5778,7 +5778,7 @@
         grantRows.forEach((row) => {
           // 這裡不能用的項目（換了物品種類、職業）：擋下並請玩家刪掉（荒野形態 CR 上限有自己的說法）。
           if (row.key !== "wildShapeMaxCr" && !allowGrant(row.key)) {
-            flag?.(stateGrants ? "這一項不能放在狀態中才有的效果裡，請刪掉這一行。"
+            flag?.(stateGrants ? "這項效果無法依狀態套用，請移除。"
               : itemEffects ? "這種物品不能有這個效果，請刪掉這一行。" : "這裡不能用這一項，請刪掉這一行。", row.edit);
             return;
           }
@@ -7785,7 +7785,7 @@
         choices.forEach(([id, name]) => group.appendChild(new Option(name, id)));
         select.appendChild(group);
       });
-      if (selected && !isValid()) select.appendChild(new Option("（這個狀態已不在，請改選）", selected));
+      if (selected && !isValid()) select.appendChild(new Option("（找不到原狀態，請改選）", selected));
       select.value = selected;
     }
     function isValid() {
@@ -7800,10 +7800,10 @@
   function createStateGrantEditor({ prefix, nextIndex, value = [], stateChoices = defaultStateChoices }) {
     const box = element("fieldset", "user-content-box user-content-compact user-content-state-grants");
     const list = element("div", "user-content-grant-list");
-    const add = element("button", "user-content-add", "＋ 加上狀態中才有的效果");
+    const add = element("button", "user-content-add", "＋ 新增一組效果");
     add.type = "button";
-    const limit = element("p", "user-content-note", "狀態中才有的效果最多 2 組，請刪掉多的那一組。");
-    const note = element("p", "user-content-note", "這些效果只在跑團模式、而且狀態開著時才算；角色卡和 PDF 不會算進去。");
+    const limit = element("p", "user-content-note", "已達 2 組上限。刪除一組後即可新增。");
+    const note = element("p", "user-content-note", "指定的狀態在跑團模式生效時，才會套用效果。");
     let rows = [];
     function updateLimit() {
       add.disabled = rows.length >= STATE_GRANT_MAX;
@@ -7834,7 +7834,7 @@
     add.addEventListener("click", () => addRow({}, true));
     value.forEach(entry => addRow(entry));
     updateLimit();
-    box.append(element("legend", "", "狀態中才有的效果（選填）"), note, list, add, limit);
+    box.append(element("legend", "", "依狀態套用的效果（選填）"), note, list, add, limit);
     return {
       box,
       sync() {
@@ -7872,7 +7872,7 @@
     group.setAttribute("aria-label", "跑團提示的分組");
     const groupLine = compactLine("分組", group, element("span", "user-content-note", "只影響總覽與技能頁"));
     const picker = stateChoices ? createToggleStatePicker(prefix + "-while-" + index, value.hint?.while, stateChoices) : null;
-    const stateField = picker && labeled("只在狀態中顯示", picker.select);
+    const stateField = picker && labeled("只在指定狀態下顯示", picker.select);
     const syncGroup = () => {
       if (stateField) stateField.hidden = !panels.some(check => check.input.checked);
       groupLine.line.hidden = !panels.some(check => ["overview", "skills"].includes(check.input.value) && check.input.checked);
@@ -8566,7 +8566,7 @@
       };
     }
 
-    // 「使用時扣」的選項（全部能力的按鈕一起重列：能力的資源開關、名稱、點數池改了都要換）。值：""（不扣）、self、f:<能力 n>、c:<職業資源 key>。
+    // 「使用時消耗」的選項（全部能力的按鈕一起重列：能力的資源開關、名稱、點數池改了都要換）。值：""（不扣）、self、f:<能力 n>、c:<職業資源 key>。
     function useTargets(row) {
       const targets = [];
       if (row.resourceEditor?.enabled.checked && !row.supplement.checked) {
@@ -8608,12 +8608,12 @@
     function createFeatureUseEditor(row, fieldId, existingUse, label, onChange = null) {
       const initialUse = existingUse ? existingUse.from === "self" ? "self"
         : existingUse.from === "feature" ? "f:" + existingUse.n : "c:" + existingUse.key : "";
-      const select = selectInput(fieldId("use"), [["", "不扣"]], "");
+      const select = selectInput(fieldId("use"), [["", "不消耗"]], "");
       select.setAttribute("aria-label", label);
       const message = attachFieldMessage(select);
       const cost = selectInput(fieldId("cost"), Array.from({ length: SUBCLASS_LIMITS.poolCost }, (_, offset) => [String(offset + 1), String(offset + 1)]),
         String(existingUse?.cost || 1));
-      cost.setAttribute("aria-label", "扣幾點");
+      cost.setAttribute("aria-label", "消耗點數");
       const unit = element("span", "user-content-choice-text");
       const box = element("div", "user-content-choice-row user-subclass-action-use");
       box.append(element("span", "user-content-choice-text", label), select, cost, unit);
@@ -8622,7 +8622,7 @@
       select.addEventListener("change", () => { selected = select.value; sync(); onChange?.(); });
       function sync() {
         const targets = useTargets(row);
-        select.replaceChildren(new Option("不扣", ""), ...targets.map(target => new Option(target.text, target.value)));
+        select.replaceChildren(new Option("不消耗", ""), ...targets.map(target => new Option(target.text, target.value)));
         if (selected && !targets.some(target => target.value === selected)) select.appendChild(new Option("（這項資源已不在，請改選）", selected));
         select.value = selected;
         const target = targets.find(item => item.value === selected);
@@ -8648,17 +8648,17 @@
       const prefix = "user-sc-state-" + index;
       const box = element("fieldset", "user-content-box user-content-compact user-subclass-state");
       box.appendChild(element("legend", "", "開關狀態（選填）"));
-      const enabled = choice("checkbox", { id: prefix + "-enabled", checked: Boolean(definition), text: "這項能力是可以開關的狀態" });
+      const enabled = choice("checkbox", { id: prefix + "-enabled", checked: Boolean(definition), text: "在跑團模式中手動啟用或結束" });
       const limitNote = element("p", "user-content-note", "每個子職最多 3 個開關狀態。");
       const fieldsBox = element("div", "user-content-list");
       const label = textInput(prefix + "-label", definition?.label || "", 6, { truncate: false });
       const preview = element("p", "user-content-note");
-      const resource = createFeatureUseEditor(row, name => prefix + "-" + name, definition?.start?.use, "開始時扣");
+      const resource = createFeatureUseEditor(row, name => prefix + "-" + name, definition?.start?.use, "啟用時消耗");
       const endsOn = Object.entries(CUSTOM_STATE_ENDS_ON).map(([key, text]) =>
         compactCheck(prefix + "-" + key, key, definition?.endsOn?.includes(key) === true, text));
       const endings = element("div", "user-content-ticks");
       endings.append(...endsOn.map(check => check.label));
-      const casting = choice("checkbox", { id: prefix + "-casting", checked: definition?.blocksCasting === true, text: "狀態中不能施法（進入時也會結束專注）" });
+      const casting = choice("checkbox", { id: prefix + "-casting", checked: definition?.blocksCasting === true, text: "啟用時結束專注，生效期間無法施法" });
       const hp = definition?.temporaryHp;
       const hpChoice = selectInput(prefix + "-hp-kind", [["", "不獲得"], ["classLevel", "職業等級 × N"], ["level", "角色等級 × N"], ["fixed", "固定 N"]], hp?.kind || "");
       const multiplier = numberInput(prefix + "-hp-multiplier", hp?.multiplier || 1, 1, 5);
@@ -8675,9 +8675,9 @@
       enabled.input.addEventListener("change", () => { refresh(); syncToggleOptions(); });
       label.addEventListener("input", () => { refresh(); syncToggleOptions(); });
       hpChoice.addEventListener("change", refresh);
-      fieldsBox.append(labeled("狀態名稱", label), preview, resource.box, compactLine("遇到這些情況時自動結束", endings).line,
-        element("p", "user-content-note", "長休後一定會結束。網站不會幫你計時，持續多久請寫在能力說明裡。"),
-        casting.row, labeled("開始時獲得臨時 HP", hpChoice), multiplierField, fixedField);
+      fieldsBox.append(labeled("狀態名稱", label), preview, resource.box, compactLine("自動結束條件", endings).line,
+        element("p", "user-content-note", "長休後會自動結束。請在能力說明填寫時限，跑團時自行計時。"),
+        casting.row, labeled("啟用時獲得臨時 HP", hpChoice), multiplierField, fixedField);
       box.append(enabled.row, limitNote, fieldsBox);
       refresh();
       return {
@@ -8748,7 +8748,7 @@
         const level = numberInput(`user-sc-action-level-${index}`, current.level, 1, MAX_LEVEL);
         const grid = element("div", "user-content-action-grid");
         grid.append(labeled("分頁", mode), labeled("按鈕名稱", label, labelCounter.output), labeled("幾級起出現", level));
-        const resource = createFeatureUseEditor(row, name => "user-sc-action-" + name + "-" + index, current.use, "使用時扣", updateDicePreview);
+        const resource = createFeatureUseEditor(row, name => "user-sc-action-" + name + "-" + index, current.use, "使用時消耗", updateDicePreview);
         const statePicker = createToggleStatePicker("user-sc-action-while-" + index, current.while, subclassStateChoices);
         const syncUse = () => { resource.sync(); updateDicePreview(); };
         // 骰式：照自訂專長（不截斷、即時預覽、(i)），另外認得這個子職的名稱（編輯中的等級表與職業）。
@@ -8795,7 +8795,7 @@
           syncActionLimits();
           addAction.focus();
         });
-        fieldset.append(legend, grid, resource.box, labeled("只在狀態中出現", statePicker.select), diceField, remove);
+        fieldset.append(legend, grid, resource.box, labeled("只在指定狀態下顯示", statePicker.select), diceField, remove);
         list.appendChild(fieldset);
         row.actionRows.push(entry);
         syncUse();

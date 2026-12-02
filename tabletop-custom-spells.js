@@ -213,7 +213,7 @@
       resolveConfirm() {
         const blocker = mode.getCastingBlocker?.();
         if (blocker?.blocked) {
-          errorMessage = blocker.reason + "未消耗資源。";
+          errorMessage = blocker.reason + "施法資源維持原狀。";
           render();
           return false;
         }

@@ -31,9 +31,9 @@ async function checkPolymorph(browser, baseUrl) {
         void TabletopSpells.showSpellDetail({ spellId, spell: SpellCatalog.getSpell(spellId), source: "職業", spellClass: "wizard" });
       });
       await page.getByRole("button", { name: "施法", exact: true }).click();
-      await page.getByLabel("自己（在跑團模式顯示變形卡）").check();
+      await page.getByLabel("自己").check();
       await page.getByRole("button", { name: "施法", exact: true }).click();
-      await page.getByRole("heading", { name: "選擇變形的野獸" }).waitFor();
+      await page.getByRole("heading", { name: "選擇變形後的野獸" }).waitFor();
     };
     const pick = id => page.locator(`[data-creature-id="${id}"] .bestiary-viewer__choose`).click();
     const usedBefore = await spent();
@@ -43,7 +43,7 @@ async function checkPolymorph(browser, baseUrl) {
     assert.equal(await page.locator('[data-creature-id="tyrannosaurus_rex"]').count(), 0, "cannot select CR above character level");
     assert.equal(await page.locator('[data-creature-id="swarm_of_rats"]').count(), 0, "cannot select a swarm");
     await page.keyboard.press("Escape");
-    await page.getByText(/沒有選野獸，所以這次施法已經取消/).waitFor();
+    await page.getByText("已取消施放變形術。施法資源與目前的專注維持原狀。").waitFor();
     assert.equal(await spent(), usedBefore);
     assert.equal((await state()).concentrationSpellId, "bless");
 
@@ -62,7 +62,7 @@ async function checkPolymorph(browser, baseUrl) {
     await card.getByRole("button", { name: "查看棕熊的資料卡" }).click();
     const creature = page.locator('.app-dialog[data-variant="creature-sheet"]');
     await creature.waitFor();
-    const hp = creature.getByRole("textbox", { name: "HP 數字" });
+    const hp = creature.getByRole("textbox", { name: "輸入 HP 數值" });
     const applyHp = async (amount, name) => {
       await hp.fill(String(amount));
       await creature.getByRole("button", { name, exact: true }).click();
@@ -128,7 +128,7 @@ async function checkPolymorph(browser, baseUrl) {
     });
     await card.getByRole("button", { name: /查看.*的資料卡/ }).click();
     await checkbox.check();
-    const rollRecharge = rechargeable.getByRole("button", { name: /擲骰決定.*充能/ });
+    const rollRecharge = rechargeable.getByRole("button", { name: /擲骰充能：.*擲出/ });
     await rollRecharge.click();
     assert.equal(await checkbox.isChecked(), true, "failed recharge leaves the ability used");
     await page.evaluate(() => { window.rechargeDieValue = 5; });

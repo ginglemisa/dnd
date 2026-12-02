@@ -46,7 +46,7 @@
       const roll = el("button", part.dice, "tabletop-dice-expression");
       roll.type = "button";
       roll.disabled = Boolean(disabled) || !diceEnabled();
-      roll.setAttribute("aria-label", !diceEnabled() ? `${part.dice}；請先開啟擲骰系統` : `擲${rollLabel}：${part.dice} ${part.after}`);
+      roll.setAttribute("aria-label", !diceEnabled() ? `${part.dice}（請先開啟擲骰系統）` : `擲${rollLabel}：${part.dice} ${part.after}`);
       roll.addEventListener("click", () => globalScope.DiceRoller?.rollExpression?.(part.dice, { label: `${rollLabel}：${part.dice} ${part.after}` }));
       target.append(roll, document.createTextNode(` ${part.after}`));
     }
@@ -65,14 +65,14 @@
     const control = el("button", text, "tabletop-inline-roll");
     control.type = "button";
     control.disabled = disabled || !diceEnabled();
-    control.setAttribute("aria-label", !diceEnabled() ? `${label}；請先開啟擲骰系統` : `擲${label}`);
+    control.setAttribute("aria-label", !diceEnabled() ? `${label}（請先開啟擲骰系統）` : `擲${label}`);
     control.addEventListener("click", roll);
     return control;
   }
 
   function rollButton(target, label, expression) {
     const control = button(label, () => globalScope.DiceRoller?.rollExpression(expression, { label }), !diceEnabled());
-    control.setAttribute("aria-label", control.disabled ? `${label}；請先開啟擲骰系統` : `擲${label}`);
+    control.setAttribute("aria-label", control.disabled ? `${label}（請先開啟擲骰系統）` : `擲${label}`);
     target.append(control);
     return control;
   }
@@ -152,12 +152,12 @@
     const threshold = recoveryThreshold(action);
     const recharge = threshold ? button("", () => {
       if (!diceEnabled()) {
-        if (usage.set(action.id, 0)) notify(`${action.name}已經可以再用。`, "success");
+        if (usage.set(action.id, 0)) notify(`${action.name}已恢復使用。`, "success");
       } else {
         const rolled = globalScope.DiceRoller?.rollExpression?.("1d6", { label: `${action.name}充能`, notify: false });
         if (!rolled) return;
-        if (rolled.total < threshold) notify(`擲出 ${rolled.total}，${action.name}還沒充能。`, "warning");
-        else if (usage.set(action.id, 0)) notify(`擲出 ${rolled.total}，${action.name}充能了，可以再用。`, "success");
+        if (rolled.total < threshold) notify(`擲出 ${rolled.total}，${action.name}充能失敗。`, "warning");
+        else if (usage.set(action.id, 0)) notify(`擲出 ${rolled.total}，${action.name}已充能，可以再用。`, "success");
       }
       refresh();
     }) : null;
@@ -171,7 +171,7 @@
       recharge.textContent = diceEnabled() ? "擲骰充能" : "標記為已充能";
       const numbers = [4, 5, 6].filter(value => value >= threshold).join(" 或 ");
       recharge.setAttribute("aria-label", diceEnabled()
-        ? `擲骰決定${action.name}是否充能，擲出 ${numbers} 就充能`
+        ? `擲骰充能：${action.name}（擲出 ${numbers} 時成功）`
         : "標記為已充能");
     }
 
@@ -229,7 +229,8 @@
     input.type = "text";
     input.inputMode = "numeric";
     input.dataset.stateTransient = "true";
-    input.setAttribute("aria-label", "HP 數字");
+    input.placeholder = "數值";
+    input.setAttribute("aria-label", "輸入 HP 數值");
     const error = el("p", "", "creature-sheet__error");
     error.setAttribute("role", "status");
     error.id = "creature-sheet-hp-error";
@@ -287,7 +288,7 @@
     const content = el("div", "", "creature-sheet");
     const subtitle = creature ? `${creature.size_type}・CR ${creature.cr}` : "";
     if (!creature) {
-      content.append(el("p", missingMessage || "找不到這隻生物的資料，可能已經從自創房規資料庫刪除。"));
+      content.append(el("p", missingMessage || "找不到這隻生物的資料。"));
     } else {
       const lines = Array.isArray(notes) ? notes : [notes];
       if (lines.length) {
@@ -303,7 +304,7 @@
         const section = el("section", "", "creature-sheet__group");
         section.append(el("h3", label));
         if (mode === "legendary" && creature.legendaryUses) {
-          section.append(el("p", `每輪可以用 ${creature.legendaryUses} 次。網站不會幫你記次數，請自己記。`, "creature-sheet__meta"));
+          section.append(el("p", `每輪可用 ${creature.legendaryUses} 次，請自行記錄。`, "creature-sheet__meta"));
         }
         entriesInGroup.forEach(entry => appendAbility(section, entry, { usage, refreshers }));
         content.append(section);
@@ -363,8 +364,8 @@
 
   const getPolymorph = () => tabletop()?.getActiveStateRecord?.(POLYMORPH_ID);
   const polymorphBlocker = () => {
-    if (tabletop()?.getDruidForm()) return "荒野形態中不能再套用變形術。要套用的話，請先解除荒野形態。";
-    if (getPolymorph()) return "你已經在變形術中。要換一隻野獸，請先解除變形。";
+    if (tabletop()?.getDruidForm()) return "請先解除荒野形態，再套用變形術。";
+    if (getPolymorph()) return "請先解除目前的變形，再選擇野獸。";
     return "";
   };
   const eligible = (row, level) => globalScope.isDruidWildShapeCandidate?.(row, level);
@@ -377,22 +378,22 @@
     const row = catalog()?.getRow(form);
     const creature = catalog()?.getTabletopView(form);
     if (!["self", "other"].includes(by) || !eligible(row, level) || !creature?.hpAverage) {
-      return { ok: false, message: "請選擇挑戰等級符合角色等級的野獸。" };
+      return { ok: false, message: "請選擇挑戰等級不超過角色等級的野獸。" };
     }
     return { ok: true, record: { id: POLYMORPH_ID, form, by }, temporaryHp: creature.hpAverage };
   }
 
   function endReason(record, combatState) {
-    if (!combatState.temporaryHp) return "變形術的臨時 HP 用完了，變形術結束。";
-    if (record.by === "self" && combatState.concentrationSpellId !== "polymorph") return "專注結束，變形術也結束。";
+    if (!combatState.temporaryHp) return "臨時 HP 歸零，變形術結束。";
+    if (record.by === "self" && combatState.concentrationSpellId !== "polymorph") return "專注結束，已解除變形。";
     return "";
   }
 
   function pickForm(trigger, fixedForm = "") {
     const level = globalScope.getCharacterTotalLevel?.() || 0;
     return globalScope.BestiaryViewer?.openPicker?.({
-      title: "選擇變形的野獸",
-      banner: el("p", `只能選挑戰等級不超過你等級（${level}）的野獸。`, "creature-sheet__picker-note"),
+      title: "選擇變形後的野獸",
+      banner: el("p", `可選上限為挑戰等級（CR）${level}，等同角色等級。`, "creature-sheet__picker-note"),
       crCap: level,
       eligible: row => eligible(row, level) && (!fixedForm || row.id === fixedForm),
       trigger
@@ -418,7 +419,7 @@
       const started = tabletop().startState(POLYMORPH_ID, { form, by: "other" });
       if (!started.ok) notify(started.message, "warning");
     }, Boolean(reason));
-    controls.append(el("p", "被別人的變形術變成野獸了嗎？"), launch);
+    controls.append(el("p", "套用其他生物施放的變形術"), launch);
     area.replaceChildren(controls);
     if (reason) area.append(el("p", reason, "creature-sheet__meta"));
   }
@@ -426,15 +427,15 @@
   function openPolymorph(record, trigger) {
     const creature = catalog()?.getTabletopView(record.form);
     const notes = [
-      `你暫時變成${recordName(record)}，不能說話，也不能施法。身上的裝備融入新形態，不會發揮效果。`,
-      record.by === "self" ? "臨時 HP 用完，或你停止專注時，變形術就會結束。"
-        : "臨時 HP 用完，或施法者停止專注時，變形術就會結束。施法者停止專注時，網站不會知道，請自己按「解除變形」。"
+      "變形期間無法說話或施法，裝備會融入新形態並暫時失效。",
+      record.by === "self" ? "臨時 HP 歸零或失去專注時，會自動解除變形。"
+        : "臨時 HP 歸零時會自動解除變形。施法者失去專注時，請按「解除變形」。"
     ];
     const entries = creature ? [...creature.traitActions, ...creature.actions] : [];
     const isAvailable = () => getPolymorph()?.form === record.form;
     return open({
       creatureId: record.form, trigger, notes, isAvailable,
-      missingMessage: "找不到這隻生物的資料，可能已經從自創房規資料庫刪除。你還是可以按「解除變形」結束變形術。",
+      missingMessage: "找不到這隻生物的資料。可按「解除變形」結束效果。",
       hp: { binding: "character", temporaryMaximum: creature?.hpAverage },
       usage: {
         get: () => getPolymorph()?.used || {},
