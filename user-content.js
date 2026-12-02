@@ -1504,7 +1504,7 @@
     proficiency: "每長休免費「熟練加值」次（也能用法術位）", atWill: "隨意施放（不耗法術位）" });
   // 簡短的寫法（說明裡「給予法術」那一行）。
   const GRANTED_SPELL_USE_SHORT = Object.freeze({ prepared: "始終準備", longRest: "每長休免費 1 次，也能用法術位", proficiency: "每長休免費熟練加值次，也能用法術位", atWill: "隨意施放" });
-  const GRANTED_SPELL_MAX = Object.freeze({ feat: 4, race: 3, subclass: 10, option: 2 }); // option：選項庫的選項（21.37，同 OPTION_LIBRARY_LIMITS.spells）
+  const GRANTED_SPELL_MAX = Object.freeze({ feat: 5, race: 3, subclass: 10, option: 2 }); // option：選項庫的選項（21.37，同 OPTION_LIBRARY_LIMITS.spells）
   const GRANTED_SPELL_SEQ_MAX = 999;
   const GRANTED_SPELL_ROW_KEYS = Object.freeze(["n", "level", "spell", "pick", "use"]);
   const SPELL_PICK_KEYS = Object.freeze(["ring", "classes", "schools", "ritual"]);

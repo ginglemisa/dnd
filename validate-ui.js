@@ -10884,7 +10884,7 @@ async function verifyUserGrantedSpells(browser, url) {
         accepts(withFeat({ spells: [{ n: 1, spell: "misty-step", pick: { ring: 1 }, use: "prepared" }] })),
         accepts(withFeat({ spells: [{ n: 1, pick: { ring: 0, ritual: true }, use: "prepared" }] })),
         accepts(withFeat({ spells: [{ n: 1, spell: "misty-step", use: "shortRest" }] })),
-        accepts(withFeat({ spellSeq: 5, spells: [1, 2, 3, 4, 5].map(n => ({ n, spell: "misty-step", use: "prepared" })) })),
+        accepts(withFeat({ spellSeq: 6, spells: [1, 2, 3, 4, 5, 6].map(n => ({ n, spell: "misty-step", use: "prepared" })) })),
         accepts(withFeat({ spellAbility: { kind: "choose", from: ["cha"] } })),
         accepts(withFeature({ spells: [{ n: 1, level: 2, spell: "misty-step", use: "prepared" }] })),
         accepts({ subclasses: [{ ...subclass, featureSeq: 2, features: [...subclass.features, { n: 2, level: 3, name: "", text: "補充。", spellSeq: 1, spells: [{ n: 1, spell: "misty-step", use: "prepared" }] }] }] }),
@@ -10896,7 +10896,11 @@ async function verifyUserGrantedSpells(browser, url) {
         UserContent.isValidPickState({ "derived-feat-ranger-level-4-user-pick-spell3-2": "charm-person" })];
     }, userGrantedSpellContent()),
     [true, false, false, false, false, false, false, false, false, false, true, false, false, true, false],
-    "granted spells: n within spellSeq, a fixed spell or a pick, no ritual cantrips, four uses, at most 4 per feat, 2+ abilities to choose, row levels from the feature level, none on supplements; one pick slot each");
+    "granted spells: n within spellSeq, a fixed spell or a pick, no ritual cantrips, four uses, at most 5 per feat, 2+ abilities to choose, row levels from the feature level, none on supplements; one pick slot each");
+    // 專長最多 5 列（12-02 由 4 列提高）：5 列收、6 列整份拒絕（上面那一格）。
+    assert.equal(await page.evaluate(content => Boolean(UserContent.normalizeLibrary({ ...content,
+      feats: [{ ...content.feats[0], spellSeq: 5, spells: [1, 2, 3, 4, 5].map(n => ({ n, spell: "misty-step", use: "prepared" })) }] })), userGrantedSpellContent()),
+    true, "a feat can grant up to 5 spells");
 
     await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userGrantedSpellCharacter());
     const sheet = () => page.evaluate(() => ({
@@ -13090,7 +13094,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
       node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
       node.previousElementSibling.classList.contains("user-content-grants")]),
     ["給予法術（選填）", "法術會列在法術頁，標示「林語者（專長）」，不占準備名額。設成「玩家選」的法術和施法屬性，由角色在角色卡的專長欄位挑選，自創法術也能選。",
-      "＋新增法術（0／4）", true, true], "the box sits under the grants, names the feat in its note, and hides the ability line until a spell is added");
+      "＋新增法術（0／5）", true, true], "the box sits under the grants, names the feat in its note, and hides the ability line until a spell is added");
     await box.locator(".user-content-spell-grants__add").click();
     // 沒選法術就存：錯誤寫在「選擇法術」按鈕下方。
     await editor.locator(".app-dialog__button--primary").click();
@@ -13119,7 +13123,7 @@ async function verifyUserGrantedSpellEditor(browser, url) {
     await third.locator(".user-content-spell-row__remove").click();
     assert.deepEqual(await box.evaluate(node => [node.querySelector(".user-content-spell-grants__add").textContent, node.querySelector(".user-content-line").hidden,
       Array.from(node.querySelectorAll(':scope > .user-content-line input[id$="-spell-ability-choose"], :scope > .user-content-line input[id*="-spell-ability-from-"]:checked'), input => input.value)]),
-    ["＋新增法術（2／4）", false, ["choose", "int", "wis", "cha"]], "the ability line defaults to a choice of intelligence, wisdom and charisma");
+    ["＋新增法術（2／5）", false, ["choose", "int", "wis", "cha"]], "the ability line defaults to a choice of intelligence, wisdom and charisma");
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
     const saved = await page.evaluate(() => UserContent.getFeats()[0]);
