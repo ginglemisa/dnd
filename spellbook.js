@@ -1036,7 +1036,8 @@
       dialog.querySelector(".app-dialog__actions").prepend(clear);
       // 子職讓職業施法（成為施法者）時，職業特性表是那個職業的（沒有戲法、準備數），不放這個連結。
       // 兼職：職業頁只畫起始職業，其他職業的頁籤不放這個連結。
-      attachSpellBrowserHeader(body, true);
+      // 單職業照舊：子職施法時不放連結；兼職時放著，換頁籤再決定顯示。
+      attachSpellBrowserHeader(body, multi || !caster?.active);
       const classTableLink = body.closest(".app-dialog")?.querySelector(".spell-prepared-class-table");
       updateClassTableLink = () => {
         if (classTableLink) classTableLink.hidden = Boolean(caster?.active) || (multi && currentClass !== startingEntry?.classId);
