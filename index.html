@@ -9314,19 +9314,21 @@ function handleAutosaveLockLost() {
   enterAutosavePaused("stolen");
 }
 
-// 暫存的修改寫回本機、恢復自動存檔。角色存檔另外整份重存（照常檢查大小、失敗照常提示）。
-function resumeAutosaveInPlace() {
+// 暫存的修改寫回本機、恢復自動存檔。
+// saveNow：玩家接手或另一個分頁關掉時，角色存檔整份重存一次（含計時器裡還沒存的輸入；照常檢查大小、失敗照常提示）。
+// 開頁拿到鎖（starting）不提前存：只寫回暫存，排定的存檔照原本的計時器（和沒有多分頁偵測時一樣）。
+function resumeAutosaveInPlace({ saveNow = true } = {}) {
   const writes = [...pausedWrites];
   pausedWrites.clear();
   becomeAutosaveOwner();
-  let saveCharacter = autosaveDirty;
+  let saveCharacter = saveNow && autosaveDirty;
   writes.forEach(([key, value]) => {
-    if (key === AUTO_SAVE_KEY) {
+    if (key === AUTO_SAVE_KEY && saveNow) {
       saveCharacter = true;
       return;
     }
-    if (value === null) window.dndStorage.removeItem(key);
-    else window.dndStorage.setItem(key, value);
+    const saved = value === null ? window.dndStorage.removeItem(key) : window.dndStorage.setItem(key, value);
+    if (!saved && key === AUTO_SAVE_KEY) noticeAutosaveFailure("storage", "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。");
   });
   if (saveCharacter) saveAllFields();
 }
@@ -9334,7 +9336,7 @@ function resumeAutosaveInPlace() {
 // 排隊的鎖拿到了（存檔分頁關掉）：本機和暫停時一樣就原地恢復，不一樣就等玩家選。
 function handleAutosaveLockAcquired() {
   if (autosaveLockState === "starting") {
-    resumeAutosaveInPlace();
+    resumeAutosaveInPlace({ saveNow: false });
     return;
   }
   if (autosaveLockState !== "paused") return;
@@ -9510,7 +9512,7 @@ function startAutosaveLock() {
   });
   // 拿鎖出錯（例如瀏覽器不讓這個網址用）：照舊每個分頁都存。
   const giveUp = error => {
-    if (autosaveLockState === "starting") resumeAutosaveInPlace();
+    if (autosaveLockState === "starting") resumeAutosaveInPlace({ saveNow: false });
     autosaveLockState = "unsupported";
     window.dndStorage.setWriteGuard(null);
     renderTabLockBar();
@@ -9528,13 +9530,13 @@ function startAutosaveLock() {
   const timer = window.setTimeout(() => {
     // 逾時：先照舊行為（暫存寫回去），結果晚到時再套用。
     if (autosaveLockState !== "starting") return;
-    resumeAutosaveInPlace();
+    resumeAutosaveInPlace({ saveNow: false });
     autosaveLockState = "unsupported";
   }, AUTOSAVE_LOCK_TIMEOUT_MS);
   request.then(granted => {
     window.clearTimeout(timer);
     if (granted) {
-      if (autosaveLockState === "starting") resumeAutosaveInPlace();
+      if (autosaveLockState === "starting") resumeAutosaveInPlace({ saveNow: false });
       else if (autosaveLockState === "unsupported") becomeAutosaveOwner();
       return;
     }
