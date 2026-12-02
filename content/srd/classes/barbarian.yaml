@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: barbarian
 name: 野蠻人
-shortName: { medium: 野蠻, narrow: 蠻 }
+shortName: { medium: 野蠻, narrow: 蠻, pdf: 蠻 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: berserker

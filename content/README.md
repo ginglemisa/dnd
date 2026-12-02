@@ -302,7 +302,7 @@ srd:
 
 ## 職業層級的欄位
 
-- `shortName`：`{ medium: 野蠻, narrow: 蠻 }`，兼職時特性視窗的職業頁籤依寬度選用（全名 → 兩字 → 一字）；網站經 `character-rules.js` 的 `getClassShortName()` 讀取。
+- `shortName`：`{ medium: 野蠻, narrow: 蠻, pdf: 蠻 }`，兼職時特性視窗的職業頁籤依寬度選用（全名 → 兩字 → 一字）；`pdf` 是 PDF 角色紙職業欄的一字簡稱（兩個以上職業時「蠻5/僧3」，可以和 `narrow` 不同：武僧是「僧」，沒寫時用 `narrow`）；網站經 `character-rules.js` 的 `getClassShortName()` 讀取。
 - `primaryAbility`：`{ all: [敏捷, 感知] }` 顯示為「敏捷與感知」；`{ any: [力量, 敏捷] }` 顯示為「力量或敏捷」。也是兼職先決條件看的屬性（`getClassPrimaryAbilities()`，最低值是兼職規則的 `minimumScore`）。
 - `spellcasting.progression`：`full`（全施法者）、`half`（半施法者）、`pact`（契約魔法）、`none`（子職可以再給三分之一施法，見「子職」）。
 - `progression.<欄位>.format`：特性表顯示格式，`{}` 代入數值，例如 `+{}`（+2）、`{}d6`（1d6）、`1d{}`（1d8，數值是骰面）。

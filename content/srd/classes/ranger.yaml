@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: ranger
 name: 遊俠
-shortName: { medium: 遊俠, narrow: 遊 }
+shortName: { medium: 遊俠, narrow: 遊, pdf: 遊 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: hunter

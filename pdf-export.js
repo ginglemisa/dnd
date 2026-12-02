@@ -60,6 +60,9 @@
       minFontSize: 6,
       fieldMinFontSizes: {
         name: 8,
+        // 職業、子職欄：最低 8 pt，再放不下就截斷（fitClassNameField，四種版面同一套）。
+        class: 8,
+        sub: 8,
         'class-a-1': 7,
         'class-a-2': 7,
         'speice-trat': 7,
@@ -155,8 +158,9 @@
       minFontSize: 7,
       fieldMinFontSizes: {
         Name1: 7,
-        Class1: 7,
-        Subclass1: 7,
+        // 職業、子職欄：最低 8 pt，再放不下就截斷（fitClassNameField）。
+        Class1: 8,
+        Subclass1: 8,
         Background2: 7,
         Specie1: 7,
         alignment1: 7,
@@ -214,7 +218,8 @@
     }),
     compact: createPdfLayoutSettings({
       minFontSize: 4,
-      fieldMinFontSizes: { Name1: 9, equipment1: 9, extra1: 9 },
+      // 職業、子職欄：最低 8 pt，再放不下就截斷（fitClassNameField）。
+      fieldMinFontSizes: { Name1: 9, equipment1: 9, extra1: 9, Class1: 8, Subclass1: 8 },
       horizontalPadding: 3,
       verticalPadding: 2,
       lineHeightFactor: 1.2,
@@ -1141,17 +1146,44 @@
     });
   }
 
-  function truncateTextToWidth(text, cjkFont, fontSize, usableWidth) {
+  // suffix：截斷時接在最後的字（預設「…」；職業、子職欄用半形「...」）。接上之後整段仍在 usableWidth 內。
+  function truncateTextToWidth(text, cjkFont, fontSize, usableWidth, suffix = '…') {
     const normalizedText = String(text || '').replace(/\r?\n/g, ' ').trim();
     if (cjkFont.widthOfTextAtSize(normalizedText, fontSize) <= usableWidth) return normalizedText;
 
-    const suffix = '…';
     let shortened = '';
     for (const character of normalizedText) {
       if (cjkFont.widthOfTextAtSize(`${shortened}${character}${suffix}`, fontSize) > usableWidth) break;
       shortened += character;
     }
     return shortened ? `${shortened}${suffix}` : suffix;
+  }
+
+  // 職業、子職欄（橫式 Class1／Subclass1、官方直式 class／sub；四種版面同一套，使用者 12-02）：先降字級，最低 8 pt，之後不再降；
+  // 8 pt 還放不下時截斷，在放得下的最後一個字後面寫半形「...」（「...」本身也在框內）。兼職時的簡寫在 pdf-field-map.js。
+  const CLASS_NAME_FIELDS = Object.freeze(['Class1', 'Subclass1', 'class', 'sub']);
+  const CLASS_NAME_MIN_FONT_SIZE = 8;
+  // 這一次匯出在 8 pt 截斷過的職業、子職欄（fitPayloadTextFields 開頭清空；可編輯版的外觀字級讀它）。
+  const truncatedClassNameFields = new Set();
+
+  function fitClassNameField(field, cjkFont, preferredSize, layoutSettings) {
+    const text = (field.getText?.() || '').replace(/\r?\n/g, ' ').trim();
+    const rectangle = getTextFieldRectangle(field);
+    const preferred = Math.max(CLASS_NAME_MIN_FONT_SIZE, preferredSize || CLASS_NAME_MIN_FONT_SIZE);
+    if (!text || !rectangle) return preferred;
+    const usableWidth = Math.max(1, rectangle.width - layoutSettings.horizontalPadding);
+    const usableHeight = Math.max(1, rectangle.height - layoutSettings.verticalPadding);
+    const lineHeightFactor = layoutSettings.fieldLineHeightFactors[field.getName()] || layoutSettings.lineHeightFactor;
+    const width = cjkFont.widthOfTextAtSize(text, preferred);
+    const maxByWidth = width > 0 ? preferred * (usableWidth / width) : preferred;
+    const maxByHeight = usableHeight / Math.max(0.001, cjkFont.heightAtSize(1) * lineHeightFactor);
+    const fitted = Math.floor(Math.min(preferred, maxByWidth, maxByHeight) * 10 + 1e-6) / 10;
+    if (fitted >= CLASS_NAME_MIN_FONT_SIZE) return fitted;
+    if (cjkFont.widthOfTextAtSize(text, CLASS_NAME_MIN_FONT_SIZE) > usableWidth) {
+      field.setText(truncateTextToWidth(text, cjkFont, CLASS_NAME_MIN_FONT_SIZE, usableWidth, '...'));
+      truncatedClassNameFields.add(field.getName());
+    }
+    return CLASS_NAME_MIN_FONT_SIZE;
   }
 
   function fitWidthOnlyField(field, cjkFont, preferredSize, layoutSettings) {
@@ -1357,6 +1389,7 @@
   }
 
   function fitPayloadTextFields(form, payload, cjkFont, layoutSettings) {
+    truncatedClassNameFields.clear();
     Object.entries(payload).forEach(([fieldName, value]) => {
       if (typeof value === 'boolean') return;
       try {
@@ -1368,7 +1401,9 @@
         if (layoutSettings.measuredWrapFields.includes(fieldName)) return;
         const preferredSize = getPreferredFontSize(fieldName, field, layoutSettings);
         const matchingRule = getMatchingPatternFontRule(fieldName, layoutSettings);
-        const fontSize = layoutSettings.fixedFontSizes[fieldName] || matchingRule?.fixed
+        const fontSize = CLASS_NAME_FIELDS.includes(fieldName)
+          ? fitClassNameField(field, cjkFont, preferredSize, layoutSettings)
+          : layoutSettings.fixedFontSizes[fieldName] || matchingRule?.fixed
           ? preferredSize
           : layoutSettings.widthOnlyFitFields.includes(fieldName)
             ? fitWidthOnlyField(field, cjkFont, preferredSize, layoutSettings)
@@ -1437,6 +1472,8 @@
   });
 
   function getEditableAppearanceFontSize(field, cjkFont, preferredSize, layoutSettings) {
+    // 職業、子職欄在 8 pt 截斷過的：外觀也停在 8 pt（縮短的文字不再放大）。
+    if (truncatedClassNameFields.has(field.getName())) return CLASS_NAME_MIN_FONT_SIZE;
     if (field.isMultiline()) {
       return getFittedFontSize(field, cjkFont, preferredSize, layoutSettings);
     }

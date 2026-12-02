@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: sorcerer
 name: 術士
-shortName: { medium: 術士, narrow: 術 }
+shortName: { medium: 術士, narrow: 術, pdf: 術 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: draconic

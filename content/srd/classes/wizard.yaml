@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: wizard
 name: 法師
-shortName: { medium: 法師, narrow: 法 }
+shortName: { medium: 法師, narrow: 法, pdf: 法 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: evoker
