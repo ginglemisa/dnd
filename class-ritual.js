@@ -237,30 +237,29 @@
   }
 
   // 牧師：45 Soft rise（柔焦浮現）。一次一句，每個字依序從模糊裡浮上來，停一下再一起散掉；
-  // 字太多（超過 9 個字寬）的句子分成上下兩行（使用者 12-02）。速度是展示頁的兩倍，唱完最後一句接回第一句。
+  // 每句都分成上下兩行、用換行代替逗號（使用者 12-02）。速度是展示頁的兩倍，唱完最後一句接回第一句。
   const CLERIC_LINES = Object.freeze([
-    ["願神明原諒你，", "我還在努力"],
+    ["願神明原諒你", "我還在努力"],
     ["你怎麼又剩", "一滴血了？"],
     ["今日的神術額度", "已經用完了"],
-    ["孩子，", "神沒有遺棄你"],
-    ["救人是我的職責，", "罵人是我的自由"],
+    ["孩子", "神沒有遺棄你"],
+    ["救人是我的職責", "罵人是我的自由"],
     ["唉……", "願來世的你聰明一點"],
-    ["神啊，", "今天也是美好的一天！"],
-    ["祈禱之前，", "請先把血止住"],
+    ["神啊", "今天也是美好的一天！"],
+    ["祈禱之前", "請先把血止住"],
     ["我相信每個靈魂", "都有向善的可能"],
-    ["神給了你雙腿，", "你倒是跑啊！"],
+    ["神給了你雙腿", "你倒是跑啊！"],
     ["復活也是需要成本的", "好嗎？"],
-    ["願逝者安息，", "願生者不再悲傷"],
+    ["願逝者安息", "願生者不再悲傷"],
     ["今天的奉獻箱", "也是空的呢"],
-    ["奇怪，", "今天怎麼這麼安靜？"],
+    ["奇怪", "今天怎麼這麼安靜？"],
     ["感謝神明！", "今晚終於有熱湯喝了！"]
   ]);
-  const CLERIC_ONE_ROW = 9;
 
   function clericEffect(root) {
     const box = el("div", "class-ritual-soft");
     root.appendChild(box);
-    const sentences = CLERIC_LINES.map(([first, second]) => (textWidth(first + second) <= CLERIC_ONE_ROW ? [first + second] : [first, second]));
+    const sentences = CLERIC_LINES;
     // 每句：字一個接一個浮上來（每字錯開 0.09 秒），整句停留，最後 0.7 秒散掉（展示頁的節奏），再整體加快兩倍。
     const durations = sentences.map(rows => Array.from(rows.join("")).length * 0.09 + 3);
     const total = durations.reduce((a, b) => a + b, 0);
@@ -343,7 +342,7 @@
     };
   }
 
-  // 戰士：03 Stamp（蓋章）。一次三個招式名，歪歪的一顆一顆蓋上去，3.6 秒換下一組。
+  // 戰士：03 Stamp（蓋章）。一次三個招式名，歪歪的一顆一顆蓋上去；速度是展示頁的兩倍（使用者 12-02，1.8 秒換下一組）。
   const FIGHTER_MOVES = Object.freeze(["曲斬", "瞥斬", "翼斬", "王冠斬", "背刃斬", "二重斬", "逆刺", "俯刺", "截刺", "袈裟斬", "唐竹割", "反換線", "公牛式", "愚者式", "鐵犁式"]);
 
   function fighterEffect(root) {
@@ -358,13 +357,15 @@
     });
     root.appendChild(row);
     const D = 3.6;
+    const SPEED = 2;
     let shown = -1;
     return {
-      settleAt: 1.6,
+      settleAt: 1.6 / SPEED,
       loop: true,
       frame(t) {
-        const group = Math.floor(t / D);
-        const tt = t % D;
+        const u = t * SPEED;
+        const group = Math.floor(u / D);
+        const tt = u % D;
         const out = seg(tt, 3.2, 3.5);
         if (group !== shown) {
           shown = group;
@@ -380,7 +381,7 @@
     };
   }
 
-  // 武僧：02 Hit by hit（逐字重擊）。一次一個大字砸在正中央，打完 20 個字停半秒再從頭。
+  // 武僧：02 Hit by hit（逐字重擊）。一次一個大字砸在正中央，打完 20 個字停一下再從頭；速度是展示頁的 1.75 倍（使用者 12-02，每字 0.24 秒）。
   const MONK_TEXT = "疾風連擊閃轉騰挪疾步如風凝神入微返本歸元";
 
   function monkEffect(root) {
@@ -389,11 +390,12 @@
     const chars = Array.from(MONK_TEXT);
     const D = 0.42;
     const total = chars.length * D + 0.5;
+    const SPEED = 1.75;
     return {
-      settleAt: 1.7,
+      settleAt: 1.7 / SPEED,
       loop: true,
       frame(t) {
-        const tt = t % total;
+        const tt = (t * SPEED) % total;
         const index = tt < chars.length * D ? Math.floor(tt / D) : -1;
         if (index < 0) {
           glyph.style.opacity = "0";
@@ -448,7 +450,7 @@
   }
 
   // 盜賊：39 Slice in（橫條拼字）。每句切成 6 條橫條，左右交錯滑進來拼好、再滑出去。
-  // 每句 3.4 秒（展示頁是 2.6 秒；句子比展示頁的詞長，多留時間讀）。
+  // 節奏照每句 3.4 秒排（展示頁是 2.6 秒），再加快兩倍（使用者 12-02，每句 1.7 秒）。
   const ROGUE_LINES = Object.freeze(["旋轉、跳躍、完美落地", "屋頂比街道好走多了", "月黑風高，天氣涼爽", "腳步要輕，刀要快", "規矩是給走正門的人用的", "保持優雅，即使正在逃命", "今晚的月色，很適合工作"]);
 
   function rogueEffect(root) {
@@ -463,13 +465,15 @@
     }
     root.appendChild(pile);
     const D = 3.4;
+    const SPEED = 2;
     let shown = -1;
     return {
-      settleAt: 0.7,
+      settleAt: 0.7 / SPEED,
       loop: true,
       frame(t) {
-        const index = Math.floor(t / D);
-        const tt = t % D;
+        const u = t * SPEED;
+        const index = Math.floor(u / D);
+        const tt = u % D;
         if (index !== shown) {
           shown = index;
           const line = pickAt(ROGUE_LINES, index);
@@ -536,8 +540,8 @@
     };
   }
 
-  // 契術師：59 Slow creep（慢慢逼近）改寫。每組是「低語＋契約詞」：低語很慢地變大、微微發抖 4.5 秒，
-  // 接著換成另一個詞（契約詞）用強調色衝到臉上、抖一下再淡出（使用者 12-02：發抖的字和衝上臉的字不一樣）。
+  // 契術師：59 Slow creep（慢慢逼近）改寫。每組是「低語＋契約詞」：低語很慢地變大、微微發抖 3.6 秒（展示頁 4.5 秒，使用者 12-02 加快 1.25 倍），
+  // 接著換成另一個詞（契約詞）用強調色衝到臉上、抖一下再淡出，這段 1.1 秒照舊（使用者 12-02：發抖的字和衝上臉的字不一樣）。
   // 契約詞要衝出舞台的框（使用者 12-02）：視窗內文會捲動、超出的部分會被切掉，所以契約詞畫在頁面最上層
   // （fixed，疊在視窗上面、不擋點擊），中心對準舞台，衝到舞台高度的 1.3 倍左右。
   const WARLOCK_PACTS = Object.freeze([
@@ -546,7 +550,7 @@
     ["毋須祈禱，神不聞不聽", "入魔"],
     ["今後你不必畏懼死亡", "永囚"],
     ["如今，該輪到你替我開門了", "降臨"],
-    ["而我將以你的名字行走世間", "取代"]
+    ["而我將以你的名字行走世間", "奪舍"]
   ]);
 
   function warlockEffect(root) {
@@ -556,8 +560,8 @@
     root.appendChild(pile);
     const burst = el("div", "class-ritual-burst");
     burst.setAttribute("aria-hidden", "true");
-    const D = 5.6;
-    const creep = 4.5;
+    const creep = 3.6;
+    const D = creep + 1.1;
     let shown = -1;
     let pact = "";
     const hideBurst = () => {
@@ -601,7 +605,7 @@
         burst.style.left = `${(box.left + box.width / 2).toFixed(1)}px`;
         burst.style.top = `${(box.top + box.height / 2).toFixed(1)}px`;
         burst.style.fontSize = `${(126 * unit).toFixed(1)}px`;
-        burst.style.opacity = String(1 - seg(tt, 5.25, D));
+        burst.style.opacity = String(1 - seg(tt, creep + 0.75, D));
         burst.style.transform = `translate(-50%, -50%) translate(${((rnd(step, 3, 7) - 0.5) * shake * unit).toFixed(1)}px, ${((rnd(step, 4, 7) - 0.5) * shake * unit).toFixed(1)}px) scale(${(scale / 4.2).toFixed(4)})`;
       },
       done() {
