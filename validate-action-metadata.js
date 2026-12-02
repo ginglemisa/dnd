@@ -6191,16 +6191,22 @@ async function verifyUserFeatDice(browser, url) {
     try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {}
     window.__userDiceRolls = [];
     addEventListener("diceroll", event => window.__userDiceRolls.push([event.detail.label, event.detail.expression || ""]));
+    // 每一則出現過的 toast 文字：toast 5.2 秒就消失、最多同時 3 則，機器忙時輪詢可能來不及看到。
+    window.__shownToasts = [];
+    new MutationObserver(() => document.querySelectorAll(".app-toast__message").forEach(message => {
+      if (message.textContent && !window.__shownToasts.includes(message.textContent)) window.__shownToasts.push(message.textContent);
+    })).observe(document, { subtree: true, childList: true, characterData: true });
   });
   page.on("pageerror", error => errors.push(String(error)));
   const content = { version: 1, feats: [{ id: "user-feat-dicefeat", name: "銳眼", type: "general",
     effects: [{ name: "銳眼之擊", text: "額外造成 1d6+{感知} 傷害，DC {DC感知}。" }, { name: "蠻力", text: "力量擲骰。" }, { name: "法擊", text: "法術攻擊。" }],
     actionSeq: 3, actions: [{ n: 1, mode: "bonus", label: "銳眼之擊", level: 1, dice: "1d8+{感知}" }, { n: 2, mode: "action", label: "蠻力", level: 1, dice: "{力量}d6+2" },
       { n: 3, mode: "reaction", label: "法擊", level: 1, dice: "1d20+{法術攻擊}" }] }] };
-  // toast 的文字在下一個 requestAnimationFrame 才填入，等它出現再檢查（點完馬上讀，機器忙時會讀到空白）。
+  // toast 的文字在下一個 requestAnimationFrame 才填入，等它出現再檢查（點完馬上讀，機器忙時會讀到空白）；
+  // 比對出現過的 toast（__shownToasts），不會因為它已經消失或被新的擠掉而錯過。
   const toastWith = async (text, message) => {
-    const read = () => page.locator(".app-toast").allTextContents();
-    await page.locator(".app-toast", { hasText: text }).first().waitFor({ timeout: 5000 }).catch(() => {});
+    const read = () => page.evaluate(() => window.__shownToasts);
+    await page.waitForFunction(text => window.__shownToasts.some(item => item.includes(text)), text, { timeout: 15000 }).catch(() => {});
     assert((await read()).some(item => item.includes(text)), `${message}: ${JSON.stringify(await read())}`);
   };
   const description = mode => page.locator(`#tabletop-action-panel-${mode} .tabletop-action-description`);

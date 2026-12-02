@@ -22,9 +22,11 @@ async function closeLegalNoticeIfBlocking(locator, action) {
       return Boolean(modal) && getComputedStyle(modal).display !== "none";
     });
     if (!open) return;
-    // 目標在視窗裡面就不關；一時找不到目標（還沒出現）當作在視窗外面。
-    const inside = await locator.first().evaluate(element => Boolean(element.closest("#legal-modal")), null, { timeout: 250 }).catch(() => false);
-    if (inside) return;
+    // 目標在視窗裡面就不關。evaluateAll 不等元素出現，機器再忙也不會因為逾時誤判成「在外面」；
+    // 目標還沒出現時，等它出現再判斷（原本的操作本來就會等它），等不到才當作在視窗外面。
+    const isInside = () => locator.evaluateAll(elements => Boolean(elements[0]?.closest("#legal-modal")));
+    if (!await locator.count()) await locator.first().waitFor({ state: "attached", timeout: 10000 }).catch(() => {});
+    if (await isInside()) return;
     await page.evaluate(() => {
       const modal = document.getElementById("legal-modal");
       document.getElementById("legal-close-btn")?.click();

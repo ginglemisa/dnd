@@ -15,7 +15,8 @@ const SCRIPTS = [
   "validate-ability-roll.js",
   "validate-onboarding.js",
   "validate-tabletop-rest.js",
-  "validate-ui.js"
+  "validate-ui.js",
+  "validate-layout.js"
 ];
 
 const privateAssets = require("./copy-private-assets");

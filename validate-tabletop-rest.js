@@ -710,8 +710,11 @@ async function main() {
     await page.getByRole("heading", { name: "短休：生命骰", exact: true }).waitFor();
     const buttons = dialog.locator(".app-dialog__actions button");
     assert.deepEqual(await buttons.allTextContents(), ["擲骰", "用盡生命骰", "結束"]);
+    // 這個測試頁是桌機滑鼠：剛才按「完成短休」的滑鼠還停在原處，新視窗的按鈕換到那個位置時會進入懸停（經典外觀懸停上移 1px），
+    // 什麼時候套上看機器忙不忙。手機沒有懸停，先把滑鼠移開再量排列。
+    await page.mouse.move(0, 0);
     const buttonBounds = await stableRects(dialog, ".app-dialog__actions button");
-    assert(buttonBounds.every(box => Math.abs(box.y - buttonBounds[0].y) < 1) && buttonBounds[0].x < buttonBounds[1].x && buttonBounds[1].x < buttonBounds[2].x, "mobile buttons stay on one row");
+    assert(buttonBounds.every(box => Math.abs(box.y - buttonBounds[0].y) < 1) && buttonBounds[0].x < buttonBounds[1].x && buttonBounds[1].x < buttonBounds[2].x, `mobile buttons stay on one row: ${JSON.stringify(buttonBounds)}`);
     await dialog.evaluate(el => { window.restHitDiceDialog = el; });
     await dialog.getByRole("button", { name: "擲骰", exact: true }).click();
     await page.waitForFunction(() => document.getElementById("lifedicen").value === "2");
