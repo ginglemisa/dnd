@@ -1874,14 +1874,10 @@ html[data-theme="dark"] .pdf-export-status--error .pdf-export-flow-modal__error 
   color: var(--accent-strong);
 }
 
-.basic-pair-field--race { position: relative; }
-
+/* 「隱藏警告」（兼職 C3 收合擴充）：在數值頁最上面一框的上方靠右（index.html 的 .basic-identity-tools），不再疊在種族標題列。 */
 #tab-basic button.character-choice-warning-toggle {
   --manual-spell-reminder-color: var(--warning);
   display: inline;
-  position: absolute;
-  top: 0;
-  right: 0;
   margin: 0;
   color: var(--warning);
   font-weight: 700;

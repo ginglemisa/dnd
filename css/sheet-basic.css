@@ -226,13 +226,51 @@
   flex-basis: 100%;
 }
 
-/* 收合（兼職 C3，multiclass-ui.js）：右上角的小箭頭和「等級 ›」同一行、同高（19px），點擊範圍往外擴（B16）；
-   收合後只剩「職業 ／ 等級」與一行文字（字只比標題大一點），子職附帶的選項照樣顯示、可以選，上面加小標題（data-collapsed-label）。 */
-.basic-pair-card--class-level {
+/* 數值頁最上面一框（兼職 C3 收合，使用者 12-02 擴充）：角色名稱／陣營、職業／等級（含兼職）、背景／種族三列在同一個外框
+   （#basic-identity-box，外觀照 .mini-stat-card），框裡三列不再各自有框，列和列之間一條分隔線（同子職列）。
+   右上角的小箭頭和「陣營」同一行、同高（19px），點擊範圍往外擴（B16），一次收合三列；收合後每列只剩標題與一行文字
+   （字只比標題大一點），子職附帶的選項照樣顯示、可以選，上面加小標題（data-collapsed-label）。 */
+#tab-basic .basic-identity-box {
   position: relative;
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
 }
 
-#tab-basic .mini-stat-card .class-card-toggle {
+#tab-basic .basic-identity-box .mini-stat-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+#tab-basic .basic-identity-box > .basic-row + .basic-row {
+  padding-top: 0.85rem;
+}
+
+:where(html:not([data-ui-theme="warm"])) #tab-basic .basic-identity-box > .basic-row + .basic-row {
+  border-top: 1px solid rgba(151, 168, 201, 0.2);
+}
+
+:where(html[data-ui-theme="warm"]) #tab-basic .basic-identity-box > .basic-row + .basic-row {
+  border-top: 1px solid var(--border);
+}
+
+/* 「隱藏警告」：在外框上方、靠右；沒有警告時（按鈕隱藏）這一列不佔位。 */
+.basic-identity-tools {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  margin-bottom: -0.35rem;
+}
+
+.basic-identity-tools:not(:has(> :not([hidden]))) {
+  display: none;
+}
+
+#tab-basic .mini-stat-card .basic-overview-toggle,
+#tab-basic .basic-identity-box > .basic-overview-toggle {
   position: absolute;
   top: 0.85rem;
   right: 0.85rem;
@@ -253,13 +291,13 @@
   color: var(--text-muted);
 }
 
-#tab-basic .mini-stat-card .class-card-toggle::before {
+#tab-basic .basic-identity-box > .basic-overview-toggle::before {
   content: "";
   position: absolute;
   inset: -7px -6px;
 }
 
-#tab-basic .mini-stat-card .class-card-toggle:hover {
+#tab-basic .basic-identity-box > .basic-overview-toggle:hover {
   transform: none;
   translate: none;
   border: 0;
@@ -268,51 +306,59 @@
   color: var(--text);
 }
 
-.class-card-toggle svg {
+.basic-overview-toggle svg {
   width: 14px;
   height: 14px;
   transition: transform 160ms ease;
 }
 
-.class-card-toggle[aria-expanded="false"] svg {
+.basic-overview-toggle[aria-expanded="false"] svg {
   transform: rotate(180deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .class-card-toggle svg {
+  .basic-overview-toggle svg {
     transition: none;
   }
 }
 
-.class-card-summary {
-  grid-column: 1 / -1;
-  min-width: 0;
+/* 展開時「陣營」標題右邊留給箭頭。 */
+#tab-basic .basic-identity-box .basic-pair-field--alignment > .mini-stat-label {
   padding-right: 2rem;
 }
 
-.class-card-summary[hidden] {
+.basic-summary {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.basic-summary--first {
+  padding-right: 2rem;
+}
+
+.basic-summary[hidden] {
   display: none;
 }
 
-.class-card-summary__head {
+.basic-summary__head {
   display: flex;
   align-items: center;
   gap: 0.35rem;
   min-height: 19px;
 }
 
-.class-card-summary__head .mini-stat-label {
+.basic-summary__head .mini-stat-label {
   width: auto;
   margin: 0;
 }
 
-.class-card-summary__slash {
+.basic-summary__slash {
   color: var(--text-muted);
   font-size: var(--fs-xs);
   font-weight: 700;
 }
 
-.class-card-summary__text {
+.basic-summary__text {
   margin: 0.3rem 0 0;
   color: var(--text);
   font-size: 0.9rem;
@@ -320,29 +366,30 @@
   line-height: 1.5;
 }
 
-.class-card-summary__segment {
+.basic-summary__segment {
   display: inline-block;
   max-width: 100%;
 }
 
-.basic-pair-card--class-level[data-class-collapsed] > :is(.basic-pair-field--class, .basic-pair-field--level, .multiclass-footer),
-.basic-pair-card--class-level[data-class-collapsed] .class-feature-option--subclass,
-.basic-pair-card--class-level[data-class-collapsed] .multiclass-entry > :not(.class-feature-options) {
+.basic-identity-box[data-collapsed] :is(.basic-pair-card--identity, .basic-pair-card--equal) > :is(.basic-pair-field, .race-options),
+.basic-identity-box[data-collapsed] .basic-pair-card--class-level > :is(.basic-pair-field--class, .basic-pair-field--level, .multiclass-footer),
+.basic-identity-box[data-collapsed] .class-feature-option--subclass,
+.basic-identity-box[data-collapsed] .multiclass-entry > :not(.class-feature-options) {
   display: none;
 }
 
-.basic-pair-card--class-level[data-class-collapsed] :is(.class-feature-options, .multiclass-entry) {
+.basic-identity-box[data-collapsed] :is(.class-feature-options, .multiclass-entry) {
   padding-top: 0;
   border-top: 0;
 }
 
-.basic-pair-card--class-level[data-class-collapsed] .class-feature-options:not(:has(> .class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))),
-.basic-pair-card--class-level[data-class-collapsed] .multiclass-entry:not(:has(.class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))),
-.basic-pair-card--class-level[data-class-collapsed] .multiclass-entries:not(:has(.class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))) {
+.basic-identity-box[data-collapsed] .class-feature-options:not(:has(> .class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))),
+.basic-identity-box[data-collapsed] .multiclass-entry:not(:has(.class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))),
+.basic-identity-box[data-collapsed] .multiclass-entries:not(:has(.class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))) {
   display: none;
 }
 
-.basic-pair-card--class-level[data-class-collapsed] .class-feature-option[data-collapsed-label]::before {
+.basic-identity-box[data-collapsed] .class-feature-option[data-collapsed-label]::before {
   content: attr(data-collapsed-label);
   display: block;
   margin: 0 0 0.35rem;

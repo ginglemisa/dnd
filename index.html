@@ -130,9 +130,9 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c3a">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-multiclass-c4">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-overview-collapse">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261203-swipe-top">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-overview-collapse">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261202-multiclass-c4">
@@ -171,14 +171,14 @@
   <script src="tabletop-custom-spells.js?v=20261202-multiclass-c6" defer></script>
   <script src="tabletop-spells.js?v=20261202-multiclass-c6" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
-  <script src="onboarding-tour.js?v=20261202-multiclass-c3a" defer></script>
+  <script src="onboarding-tour.js?v=20261202-overview-collapse" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261202-multiclass-c6" defer></script>
   <script src="spell-management.js?v=20261202-multiclass-c6" defer></script>
   <script src="share-readonly.js?v=20261202-multiclass-c6" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
   <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
-  <script src="multiclass-ui.js?v=20261202-multiclass-c5b" defer></script>
+  <script src="multiclass-ui.js?v=20261202-overview-collapse" defer></script>
   <script src="class-ritual.js?v=20261202-multiclass-c3" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -666,8 +666,24 @@
 <div id="tab-basic" class="tab-content active" role="tabpanel" aria-label="數值頁">
 <div class="basic-overview">
   <div class="section basic-overview-group">
+    <!-- 「隱藏警告」（兼職 C3 收合擴充，使用者 12-02）：在角色名稱到種族的外框上方、靠右；下面的警告清單照常在外框下面。 -->
+    <div class="basic-identity-tools">
+      <button type="button" id="character-choice-warning-toggle" class="character-choice-warning-toggle" aria-controls="class-feature-choice-reminder" aria-expanded="true" hidden>隱藏警告</button>
+    </div>
+    <!-- 角色名稱／陣營、職業／等級（含兼職）、背景／種族三列合成一個外框（multiclass-ui.js 的收合）：右上角的小箭頭和「陣營」同一行，
+         一顆按鈕收合三列，收合後每列只剩標題與一行文字；狀態記在裝置（dnd.basicOverviewCollapsed.v1）。 -->
+    <div id="basic-identity-box" class="mini-stat-card basic-identity-box">
+    <button type="button" id="basic-overview-toggle" class="basic-overview-toggle" aria-expanded="true" aria-controls="basic-identity-box" aria-label="收合角色基本資料"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="basic-row basic-row--identity">
     <div class="mini-stat-card basic-pair-card basic-pair-card--identity">
+      <div id="identity-summary" class="basic-summary basic-summary--first" hidden>
+        <div class="basic-summary__head">
+          <span class="mini-stat-label">角色名稱</span>
+          <span class="basic-summary__slash" aria-hidden="true">／</span>
+          <span class="mini-stat-label">陣營</span>
+        </div>
+        <p id="identity-summary-text" class="basic-summary__text"></p>
+      </div>
       <div class="basic-pair-field basic-pair-field--name">
         <div id="character-name-label" class="mini-stat-label">角色名稱</div>
         <button type="button" id="character-name-display" class="character-name-display is-placeholder" aria-labelledby="character-name-label character-name-display"><span class="character-name-display__text">點我輸入</span></button>
@@ -691,15 +707,13 @@
     </div>
     <div class="basic-row basic-row--class-level">
     <div class="mini-stat-card basic-pair-card basic-pair-card--class-level">
-      <!-- 收合（兼職 C3，multiclass-ui.js）：右上角的小箭頭和「等級 ›」同一行；收合後只剩「職業 ／ 等級」與一行文字，狀態記在裝置。 -->
-      <button type="button" id="class-card-toggle" class="class-card-toggle" aria-expanded="true" aria-label="收合職業區塊"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <div id="class-card-summary" class="class-card-summary" hidden>
-        <div class="class-card-summary__head">
-          <button type="button" class="mini-stat-label mini-stat-label--features" data-class-card-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業">職業</button>
-          <span class="class-card-summary__slash" aria-hidden="true">／</span>
-          <button type="button" class="mini-stat-label mini-stat-label--features" data-class-card-tab="class" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業特性">等級</button>
+      <div id="class-card-summary" class="basic-summary" hidden>
+        <div class="basic-summary__head">
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-overview-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業">職業</button>
+          <span class="basic-summary__slash" aria-hidden="true">／</span>
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-overview-tab="class" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業特性">等級</button>
         </div>
-        <p id="class-card-summary-text" class="class-card-summary__text"></p>
+        <p id="class-card-summary-text" class="basic-summary__text"></p>
       </div>
       <div class="basic-pair-field basic-pair-field--class">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業"><span data-class-field-label>職業</span><span class="field-details-arrow" aria-hidden="true">›</span></button>
@@ -766,6 +780,14 @@
 
   <div class="basic-row basic-row--origin">
     <div class="mini-stat-card basic-pair-card basic-pair-card--equal">
+      <div id="origin-summary" class="basic-summary" hidden>
+        <div class="basic-summary__head">
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-overview-tab="background" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看背景能力">背景</button>
+          <span class="basic-summary__slash" aria-hidden="true">／</span>
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-overview-tab="race" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看種族能力">種族</button>
+        </div>
+        <p id="origin-summary-text" class="basic-summary__text"></p>
+      </div>
       <div class="basic-pair-field">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="background" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看背景能力">背景<span class="field-details-arrow" aria-hidden="true">›</span></button>
         <select id="background">
@@ -782,7 +804,6 @@
       </div>
       <div class="basic-pair-field basic-pair-field--race">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="race" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看種族能力">種族<span class="field-details-arrow" aria-hidden="true">›</span></button>
-        <button type="button" id="character-choice-warning-toggle" class="character-choice-warning-toggle" aria-controls="class-feature-choice-reminder" aria-expanded="true" hidden>隱藏警告</button>
         <div class="race-select-control">
         <select id="race">
           <option value="">待選</option>
@@ -880,9 +901,10 @@
       <option value="小型">小型</option>
     </select>
     </div>
-    <div id="class-feature-choice-reminder" class="character-features-hint" role="status" aria-live="polite" hidden></div>
     </div>
   </div>
+    </div>
+    <div id="class-feature-choice-reminder" class="character-features-hint" role="status" aria-live="polite" hidden></div>
 
   <p id="manual-spell-hint-basic" class="manual-spell-source-hint" hidden></p>
   </div>
@@ -1658,7 +1680,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261202-multiclass-c5"></script>
   <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
-  <script src="class-features-ui.js?v=20261202-multiclass-c7d"></script>
+  <script src="class-features-ui.js?v=20261202-overview-collapse"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -7706,7 +7728,7 @@ const APP_STORAGE_KEYS = Object.freeze([
   CLASS_CORE_CREATION_INFO_STATE_KEY,
   FEATURE_CHOICE_DISCLOSURE_STATE_KEY,
   FEAT_DISCLOSURE_STATE_KEY,
-  "dnd.classCardCollapsed.v1",
+  "dnd.basicOverviewCollapsed.v1",
   SPELL_OVERVIEW_DISCLOSURE_STATE_KEY,
   "dnd.tabletopSpellGroupDisclosure.v1",
   "dnd.tabletopHintGroupDisclosure.v1",

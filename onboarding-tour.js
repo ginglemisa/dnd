@@ -785,6 +785,8 @@
       if (kind === "sheet") {
         this.captureSpellPreviewState();
         this.captureSearchState();
+        // 數值頁最上面一框收合時，導覽期間先展開（只在畫面，不改裝置記住的收合狀態；結束時照記住的狀態）。
+        window.MulticlassUI?.setTourExpanded?.(true);
       }
       this.lockBackgroundInteraction();
       this.lockUserScroll();
@@ -1078,6 +1080,7 @@
     stop({ resetView = true, completed = false } = {}) {
       if (!this.active) return;
       this.transitionId++;
+      window.MulticlassUI?.setTourExpanded?.(false);
       if (this.identityDetailsOpen) {
         // Close the dialog first so its inert snapshot cannot re-lock the page
         // after the tour restores the original background state.
