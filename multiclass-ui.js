@@ -438,7 +438,9 @@
   }
 
   // 會一起清掉的東西（只列真的有的）：子職名稱、特性視窗中的選擇、生命骰的使用紀錄。
-  function describeLoss(entry, { resolvedSubclass }) {
+  // 移除時會清掉的東西（子職、生命骰的使用紀錄）。職業選項另外說（C3-a 定案 A6：記在這台裝置上）；
+  // 這台裝置記不住時（沒有職業選項記憶）才當成會清掉的「特性視窗中的選擇」。
+  function describeLoss(entry, { resolvedSubclass, canRemember = true }) {
     const rules = getRules(entry.classId);
     const items = [];
     if (rules) {
@@ -447,11 +449,18 @@
       const subclass = level >= rules.subclassLevel && subclassId ? rules.subclasses.find(item => item.id === subclassId) : null;
       if (subclass) items.push(`子職${subclass.name}`);
     }
-    const options = entry.options;
-    if (options && (Object.keys(options.values || {}).length || Object.keys(options.lists || {}).length)) items.push("特性視窗中的選擇");
+    if (!canRemember && hasClassOptions(entry)) items.push("特性視窗中的選擇");
     if (entry.classId && (globalScope.getCharacterHitDiceUsed?.(entry.classId) || 0) > 0) items.push("生命骰的使用紀錄");
     return items;
   }
+
+  function hasClassOptions(entry) {
+    if (typeof globalScope.hasMulticlassClassOptions === "function") return globalScope.hasMulticlassClassOptions(entry.classId);
+    const options = entry.options;
+    return Boolean(options && (Object.keys(options.values || {}).length || Object.keys(options.lists || {}).length));
+  }
+
+  const canRememberClassOptions = () => Boolean(globalScope.ClassOptionMemory) && typeof globalScope.rememberMulticlassClassOptions === "function";
 
   async function removeEntry(index, trigger) {
     if (inShareMode()) return;
@@ -462,13 +471,14 @@
     const level = clampLevel(entry.level);
     if (info.kind !== "pending") {
       const total = getDisplayTotal(entries);
-      const after = total === null ? "" : `移除後總等級變成 ${total - level} 級。`;
+      const after = total === null ? "" : `移除後，總等級會變成 ${total - level} 級。`;
       let message;
       if (info.kind === "known") {
-        const loss = describeLoss(entry, { resolvedSubclass: true });
-        message = loss.length
-          ? `${info.name} ${level} 級會從角色移除，它的${joinWith(loss, "與")}也會一起清除。${after}`
-          : `${info.name} ${level} 級會從角色移除。${after}`;
+        // 三句：清掉什麼、留下什麼（職業選項記在這台裝置，A6）、移除後的總等級（UI 審查 M1、S1）。
+        const canRemember = canRememberClassOptions();
+        const loss = describeLoss(entry, { resolvedSubclass: true, canRemember });
+        const kept = canRemember && hasClassOptions(entry) ? `${info.name}的職業選項會先記在這台裝置上，之後再加入${info.name}時會自動還原。` : "";
+        message = `${info.name} ${level} 級會從角色移除${loss.length ? `，它的${joinWith(loss, "和")}也會一起清除` : ""}。${kept}${after}`;
       } else {
         message = `這個兼職（${level} 級）會從角色移除。${after}`;
       }
@@ -482,7 +492,11 @@
       });
       if (!confirmed) return;
     }
-    if (entry.classId) globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
+    if (entry.classId) {
+      globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
+      // 職業選項記進這台裝置，頂層裡屬於它的選擇（自訂祈喚、選項庫、職業特性戲法…）一起清掉（C3-a 定案 A6）。
+      globalScope.rememberMulticlassClassOptions?.(entry.classId);
+    }
     const next = withEntries(classes => classes.splice(index, 1));
     if (!next || !commit(next)) return;
     focusAndReveal(byId("multiclass-add-btn")?.disabled ? byId(`multiclass-class-${Math.max(0, index - 1)}`) || byId("class") : byId("multiclass-add-btn"));
@@ -495,15 +509,28 @@
     const value = select.value;
     if (value === entry.classId) return;
     const level = clampLevel(entry.level);
-    // 換職業不跳視窗（C3：數值頁的下拉一律不確認）：清掉那一組的子職、職業選項與生命骰用量，等級不變。
-    if (entry.classId) globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
-    const next = withEntries(classes => { classes[index] = { classId: value, level }; });
-    if (next && commit(next)) byId(`multiclass-class-${index}`)?.focus({ preventScroll: true });
+    // 換職業不跳視窗（C3：數值頁的下拉一律不確認）：清掉那一組的子職與生命骰用量，等級不變；
+    // 原本職業的選項記在這台裝置，新的職業有記住的選擇時自動還原（C3-a 定案 A6）。
+    if (entry.classId) {
+      globalScope.setCharacterHitDiceUsed?.(entry.classId, 0);
+      globalScope.rememberMulticlassClassOptions?.(entry.classId);
+    }
+    const memory = value ? globalScope.getMulticlassClassOptionMemory?.(value) || null : null;
+    const next = withEntries(classes => { classes[index] = { classId: value, level, ...(memory || {}) }; });
+    if (!next || !commit(next)) return;
+    if (memory) globalScope.restoreMulticlassStructuredOptions?.(value);
+    const rendered = byId(`multiclass-class-${index}`);
+    rendered?.focus({ preventScroll: true });
+    // 選了職業：有沒選的職業選項時跳「補齊職業選項」，只列這個職業（C3-a 定案 A5）。
+    if (value) globalScope.scheduleMulticlassFeatureChoicePrompt?.(value, rendered);
   }
 
   function changeEntryLevel(index, value) {
+    const before = getEntries()[index];
     const next = withEntries(classes => { if (classes[index]) classes[index].level = clampLevel(value); });
-    if (next) commit(next);
+    if (!next || !commit(next)) return;
+    // 升等級：同上（降等級不跳）。
+    if (before?.classId && clampLevel(value) > clampLevel(before.level)) globalScope.scheduleMulticlassFeatureChoicePrompt?.(before.classId, byId(`multiclass-level-${index}`));
   }
 
   function changeEntrySubclass(index, value) {
@@ -694,9 +721,13 @@
     });
     // 視窗開著時資料可能變了（其他分頁、讀檔）：按下去時再檢查一次。
     if (!confirmed || !canAddClass(classId)) return false;
-    const next = withEntries(classes => classes.push({ classId, level: 1 }));
+    // 這台裝置記住過這個職業的選擇時自動還原（C3-a 定案 A6）。
+    const memory = globalScope.getMulticlassClassOptionMemory?.(classId) || null;
+    const next = withEntries(classes => classes.push({ classId, level: 1, ...(memory || {}) }));
     if (!next || !commit(next)) return false;
+    if (memory) globalScope.restoreMulticlassStructuredOptions?.(classId);
     globalScope.AppDialog.notify(`已加入兼職：${rules.name} 1 級。可以在數值頁調整等級。`);
+    globalScope.scheduleMulticlassFeatureChoicePrompt?.(classId, trigger);
     return true;
   }
 
