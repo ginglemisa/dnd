@@ -727,9 +727,12 @@ const captureName = (appearance, viewport) => `${appearance.id}-${viewport.width
 // 用網站自己的主題開關（change／click 事件）切換外觀，不直接改屬性。
 function switchAppearance({ theme, mode }) {
   const root = document.documentElement;
-  const toggle = document.getElementById("theme-toggle");
-  if ((root.dataset.uiTheme === "warm") !== (theme === "warm") && toggle) {
-    toggle.checked = theme === "warm";
+  // C3 起主題是開關「切換主題」（#classic-theme-toggle，勾著是經典）；比對舊版（基準）時還是單選鈕 #theme-toggle（勾著是暖紙）。
+  const classicToggle = document.getElementById("classic-theme-toggle");
+  const legacyToggle = document.getElementById("theme-toggle");
+  if ((root.dataset.uiTheme === "warm") !== (theme === "warm") && (classicToggle || legacyToggle)) {
+    const toggle = classicToggle || legacyToggle;
+    toggle.checked = classicToggle ? theme !== "warm" : theme === "warm";
     toggle.dispatchEvent(new Event("change", { bubbles: true }));
   }
   if ((root.dataset.theme === "dark") !== (mode === "dark")) document.getElementById("color-mode-toggle")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
