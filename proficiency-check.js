@@ -4,7 +4,7 @@
  * - 只做提醒：讀技能頁的熟練／專精勾選框與工具列，不寫存檔、不改任何欄位，也沒有自己的狀態。
  *   呼叫端一律寫成 window.ProficiencyCheck?.getIssues()，拿掉這個檔案（index.html 的 script 標籤）時
  *   職業缺項提醒與 PDF 匯出前檢查會退回原本的「技能熟練未滿 4 項」「專精總數」「吟遊詩人樂器」三條。
- * - 來源一律讀內容檔的規則：背景 skills／tool、職業 skills 與 proficiencies.tools、職業與子職能力 picks 的
+ * - 來源一律讀內容檔的規則：背景 skills／tool、職業 skills 與 proficiencies.tools（兼職：起始職業以外的職業讀 multiclass.skills 與兼職工具列）、職業與子職能力 picks 的
  *   skill／expertise、種族特質的 skillChoice、專長的 skillChoice，以及角色卡自訂內容目前生效的 grants
  *   （character-rules.js 的 getActiveEffectSources()：選的技能給的熟練與專精是指名的名額、工具熟練是幾個名額；之後的子職能力、種族特質也從這裡來）。不從顯示文字反推。
  * - 技能分不出是哪個來源給的，所以用配對：每個來源拆成名額，已勾的技能分配進名額，配不到技能的名額就是缺項。
@@ -23,7 +23,7 @@
   const TOOL_PREFIX = "tool:";
   const SKILL_TARGET = Object.freeze({ tab: "skills", selector: "#skill-bonus-section" });
   // user*：自訂內容與專長 grants 的給予（getActiveEffectSources()，依來源分組，不分專長或子職）。
-  const GROUP_ORDER = Object.freeze(["background", "classSkills", "feature", "race", "feat", "userSkill", "userNamedSkill", "eitherFeat", "userEither", "userTool",
+  const GROUP_ORDER = Object.freeze(["background", "classSkills", "multiclassSkills", "feature", "race", "feat", "userSkill", "userNamedSkill", "eitherFeat", "userEither", "userTool",
     "expertise", "featExpertise", "userExpertise", "userNamedExpertise"]);
   const MAX_LISTED_OPTIONS = 4;
   const TOOL_TARGET = Object.freeze({ tab: "skills", selector: "#tool-proficiency-list" });
@@ -99,6 +99,9 @@
     const manual = rows.filter(row => !row.dataset.toolSource);
     return {
       classSelects: rows.filter(row => row.dataset.toolSource === "class" && !row.dataset.fixedClassTool).map(selectOf).filter(Boolean),
+      // 兼職加入的職業的工具列（index.html 的 syncMulticlassToolRows）：{ classId, select }。
+      multiclassSelects: rows.filter(row => row.dataset.toolSource === "multiclass" && !row.dataset.fixedClassTool)
+        .map(row => ({ classId: row.dataset.toolClass, select: selectOf(row) })).filter(item => item.select),
       extraTools: manual.slice(1).map(row => selectOf(row)?.value || "").filter(Boolean)
     };
   }
@@ -131,18 +134,33 @@
 
     (backgroundRules.skills || []).forEach(skill => addSlots(skillSlots, { kind: "background", skill }, 1, { skills: new Set([skill]) }));
 
-    const classSkills = classRules.skills;
-    if (classSkills?.choose) addSlots(skillSlots, { kind: "classSkills" }, classSkills.choose, { skills: toSkillSet(classSkills.from) });
-    globalScope.getClassPicks(className, level, { kind: "skill" }).forEach(({ feature, pick, count }) => {
-      addSlots(skillSlots, { kind: "feature", name: feature.name }, count, { skills: toSkillSet(pick.from === "class" ? classSkills?.from : pick.from) });
-    });
-    const expertiseGroup = { kind: "expertise" };
-    globalScope.getClassPicks(className, level, { kind: "expertise" }).forEach(({ pick, count }) => {
-      addSlots(expertiseSlots, expertiseGroup, count, { skills: toSkillSet(pick.from) });
+    // 兼職（C5）：每個職業看自己的職業等級與子職；職業技能只有起始職業拿，兼職加入的職業拿 multiclass.skills 個（從那個職業的技能清單選）。
+    // 名額的 group 帶職業名稱（className），提醒寫那個職業。沒有 getCharacterClassEntries 時照舊只算起始職業。
+    const entries = typeof globalScope.getCharacterClassEntries === "function" ? globalScope.getCharacterClassEntries()
+      : [{ classId: className, level, subclassId: undefined }];
+    const totalLevel = typeof globalScope.getCharacterTotalLevel === "function" ? globalScope.getCharacterTotalLevel() || level : level;
+    entries.forEach((entry, index) => {
+      const rules = globalScope.getClassRules?.(entry.classId);
+      if (!rules) return;
+      const classSkills = rules.skills;
+      if (index === 0) {
+        if (classSkills?.choose) addSlots(skillSlots, { kind: "classSkills", className: rules.name }, classSkills.choose, { skills: toSkillSet(classSkills.from) });
+      } else {
+        const count = Number(globalScope.getClassMulticlassProficiencies?.(entry.classId)?.skills) || 0;
+        if (count) addSlots(skillSlots, { kind: "multiclassSkills", className: rules.name }, count, { skills: toSkillSet(classSkills?.from) });
+      }
+      globalScope.getClassPicks(entry.classId, entry.level, { kind: "skill", subclassId: entry.subclassId }).forEach(({ feature, pick, count }) => {
+        addSlots(skillSlots, { kind: "feature", name: feature.name, className: rules.name }, count, { skills: toSkillSet(pick.from === "class" ? classSkills?.from : pick.from) });
+      });
+      const expertiseGroup = { kind: "expertise", className: rules.name };
+      globalScope.getClassPicks(entry.classId, entry.level, { kind: "expertise", subclassId: entry.subclassId }).forEach(({ pick, count }) => {
+        addSlots(expertiseSlots, expertiseGroup, count, { skills: toSkillSet(pick.from) });
+      });
     });
 
+    // 種族特質的等級門檻看總等級（兼職時大於起始職業的等級）。
     const raceRules = globalScope.getRaceRules?.(value("race"));
-    (raceRules?.traits || []).filter(trait => trait.skillChoice && (trait.level || 1) <= level).forEach(trait => {
+    (raceRules?.traits || []).filter(trait => trait.skillChoice && (trait.level || 1) <= totalLevel).forEach(trait => {
       addSlots(skillSlots, { kind: "race", name: `${raceRules.name}${trait.name}` }, 1, { skills: toSkillSet(trait.skillChoice) });
     });
 
@@ -241,9 +259,10 @@
       return options.length && options.length <= MAX_LISTED_OPTIONS ? `${lead}可選：${options.join("、")}` : "";
     };
     // 提醒與技能頁提示列共用的來源名稱。
-    const sourceLabel = group => group.kind === "classSkills" ? `${classRules.name}技能`
-      : group.kind === "feature" ? `${classRules.name}${group.name}的技能`
-      : group.kind === "expertise" ? `${classRules.name}專精`
+    const sourceLabel = group => group.kind === "classSkills" ? `${group.className}技能`
+      : group.kind === "multiclassSkills" ? `${group.className}兼職技能`
+      : group.kind === "feature" ? `${group.className}${group.name}的技能`
+      : group.kind === "expertise" ? `${group.className}專精`
       : group.kind === "featExpertise" || group.kind === "userExpertise" ? `${group.name}的專精`
       : group.kind === "userTool" ? `${group.name}的工具`
       : group.kind === "userNamedSkill" ? `${group.name}的技能熟練`
@@ -255,7 +274,8 @@
       if (!options.length) return {};
       // keepHighlight：標示一直留著，直到換分頁、再按一次「前往」、按提示列的關閉，或這個來源補滿。
       // held：技能頁提示列的文字（來源：再選 N 項）；勾選改變時 refresh() 重新檢查，回傳同一個來源目前的缺項。
-      const key = `${group.kind}:${group.name || ""}`;
+      // 兼職時同一種來源可能有好幾個職業（各職業的專精），key 帶職業名稱分開。
+      const key = `${group.kind}:${group.className || ""}:${group.name || ""}`;
       return {
         keepHighlight: true,
         highlightSelector: options.map(skill => `#tab-skills .skill-tip[data-skill="${skill}"]`).join(", "),
@@ -319,6 +339,13 @@
         ...(emptyClassTools[0].id ? { focusSelector: `#${emptyClassTools[0].id}` } : {})
       });
     }
+    // 兼職的工具（一個職業一列）：「吟遊詩人兼職樂器尚未選擇。」
+    tools.multiclassSelects.filter(item => !item.select.value).forEach(({ classId, select }) => {
+      const rules = globalScope.getClassRules?.(classId);
+      const chooseFrom = globalScope.getClassMulticlassProficiencies?.(classId)?.proficiencies?.tools?.chooseFrom || [];
+      const groupLabel = chooseFrom.length === 1 ? globalScope.ToolProficiencyCatalog?.groups.find(group => group.id === chooseFrom[0])?.label : "";
+      issues.push({ ...TOOL_TARGET, message: `${rules?.name || ""}兼職${groupLabel || "工具"}尚未選擇。`, focusSelector: `#${select.id}` });
+    });
 
     // 多勾：指得出是哪幾項就寫名稱，只確定其中幾項寫「包含」，都分不出來只寫數量；
     // 「前往」標出可能多勾的技能，勾選改變時重新檢查。
