@@ -543,6 +543,8 @@ function updatePreparedSpellCounts() {
   if (currentList) {
     currentList.textContent = manual ? "法術清單：手動管理" : multiCasting ? `法術清單：${multiListLabel}`
       : classValue ? `法術清單：${listLabel}` : "法術清單：請先選擇職業";
+    // 兩個以上施法職業時職業名可能很長，可以換行（單職業照舊一行）。
+    currentList.classList.toggle("spell-current-list--wrap", !manual && multiCasting);
     // 角色不能施法（例如戰士、找不到會施法的自創子職）時沒有法術清單可言，不顯示這一行；手動管理照舊。
     currentList.hidden = !manual && Boolean(classValue) && !hasSpellcastingCapability();
   }
@@ -799,7 +801,7 @@ function getMulticlassCastingRowClasses() {
 function buildSpellCastingClassRow(classId) {
   const label = getSpellClassLabel(classId);
   const row = document.createElement("div");
-  row.className = "spell-casting-stats spell-casting-stats--class";
+  row.className = "spell-casting-stats spell-casting-stats--class spell-casting-stats--multiclass";
   row.dataset.castingClass = classId;
   row.setAttribute("role", "group");
   row.setAttribute("aria-label", `${label}的施法能力`);
@@ -865,6 +867,9 @@ function updateSpellCastingClassRows() {
   if (show) wrap.setAttribute("aria-label", startingCasts ? `${getSpellClassLabel(startingClass)}的施法能力` : `${OTHER_SPELL_SOURCE_LABEL}的施法能力。${OTHER_SPELL_SOURCE_TIP}`);
   else wrap.setAttribute("aria-label", "施法能力計算");
   container.hidden = !show;
+  // 緊湊表（手機排版，12-02 使用者定案）：表頭只出現一次，在第一個看得到的一列（第一列收起時是第一個兼職職業）。
+  const headIsPrimary = show && !wrap.hidden;
+  wrap.classList.toggle("spell-casting-stats--head", headIsPrimary);
   const wanted = others.map(entry => entry.classId);
   Array.from(container.children).forEach(row => { if (!wanted.includes(row.dataset.castingClass)) row.remove(); });
   wanted.forEach((classId, index) => {
@@ -879,6 +884,7 @@ function updateSpellCastingClassRows() {
     const signed = value => (typeof formatSignedValue === "function" ? formatSignedValue(value) : `${value >= 0 ? "+" : ""}${value}`);
     const values = { modifier: breakdown ? signed(breakdown.modifier) : "—", saveDc: breakdown ? String(breakdown.saveDc.total) : "—",
       attack: breakdown ? signed(breakdown.attack.total) : "—" };
+    row.classList.toggle("spell-casting-stats--head", !headIsPrimary && index === 0);
     row.querySelectorAll("[data-casting-number]").forEach(input => {
       input.value = values[input.dataset.castingNumber];
       if (ability) input.dataset.spellAbility = ability;

@@ -211,38 +211,57 @@
     return button;
   }
 
-  // 兼職（C6）：起始職業以外還有會施法的職業時，每個施法職業一列（「法師｜智力・DC 12・命中 +4」）。
+  // 兼職（C6）：起始職業以外還有會施法的職業時，照施法屬性分組（12-02 手機排版定案）：豁免 DC 與命中只跟施法屬性有關，
+  // 同一組的數字一定一樣，一組一列「智力｜豁免 DC 17・命中 +9」，下面一行是用這個屬性的職業；還沒選施法屬性的職業另列一行。
+  // 第一列（起始職業或「其他來源」）照舊讀法術頁那一格的數字（關掉自動計算時可能是手填的，和照算的不同就分開一組）。
   function renderMulticlassCastingSummary(rowClasses) {
-    const rows = [];
-    const add = (name, abilityLabel, saveDc, attack) => {
-      const row = createElement("div", "tabletop-casting-summary__item tabletop-casting-summary__item--class");
-      const term = createElement("dt", "", name);
-      const value = createElement("dd");
-      value.append(document.createTextNode(`${abilityLabel || "—"}・豁免 DC ${saveDc || "—"}・命中 `));
-      value.appendChild(attack ? createSpellAttackRollButton(`${name}的法術命中加值`, attack) : document.createTextNode("—"));
-      row.append(term, value);
-      rows.push(row);
+    const groups = [];
+    const missing = [];
+    const add = (name, ability, abilityLabel, saveDc, attack) => {
+      if (!ability) { missing.push(name); return; }
+      const key = `${ability}\u0000${saveDc}\u0000${attack}`;
+      const group = groups.find(item => item.key === key);
+      if (group) group.names.push(name);
+      else groups.push({ key, abilityLabel, saveDc, attack, names: [name] });
     };
     const starting = globalScope.getCharacterStartingClassEntry?.()?.classId || "";
     const startingCasts = (globalScope.getCharacterCasterEntries?.() || []).some(entry => entry.classId === starting);
     if (typeof globalScope.isPrimarySpellcastingRowNeeded !== "function" || globalScope.isPrimarySpellcastingRowNeeded()) {
       const name = startingCasts ? globalScope.getClassRules?.(starting)?.name || starting : "其他來源";
       const ability = getFieldValue("spellcasting-ability");
-      add(name, ability ? getSelectedLabel("spellcasting-ability") : "", getFieldValue("spell-save-dc"), getFieldValue("spell-attack-bonus"));
+      add(name, ability, ability ? getSelectedLabel("spellcasting-ability") : "", getFieldValue("spell-save-dc"), getFieldValue("spell-attack-bonus"));
     }
     rowClasses.forEach(({ classId }) => {
       const ability = globalScope.getCharacterSpellcastingAbility?.(classId) || "";
       const breakdown = ability ? globalScope.getSpellCastingBreakdown?.(ability) : null;
       const signed = value => `${value >= 0 ? "+" : ""}${value}`;
-      add(globalScope.getClassRules?.(classId)?.name || classId, globalScope.CharacterAbilityLabels?.[ability] || "",
+      add(globalScope.getClassRules?.(classId)?.name || classId, ability, globalScope.CharacterAbilityLabels?.[ability] || "",
         breakdown ? String(breakdown.saveDc.total) : "", breakdown ? signed(breakdown.attack.total) : "");
     });
+    const rows = groups.map(group => {
+      const row = createElement("div", "tabletop-casting-summary__item tabletop-casting-summary__item--group");
+      const term = createElement("dt", "", group.abilityLabel);
+      const value = createElement("dd");
+      value.append(document.createTextNode(`豁免 DC ${group.saveDc || "—"}・命中 `));
+      value.appendChild(group.attack ? createSpellAttackRollButton(`${group.abilityLabel}的法術命中加值`, group.attack) : document.createTextNode("—"));
+      const classes = createElement("dd", "tabletop-casting-summary__classes", group.names.join("、"));
+      row.append(term, value, classes);
+      return row;
+    });
+    if (missing.length) {
+      const row = createElement("div", "tabletop-casting-summary__item tabletop-casting-summary__item--missing");
+      row.append(createElement("dt", "", "未選施法屬性"),
+        createElement("dd", "", `${missing.join("、")}：請到角色卡的法術頁選擇施法屬性。`));
+      rows.push(row);
+    }
+    elements.castingSummary.classList.add("tabletop-casting-summary--groups");
     elements.castingSummary.replaceChildren(...rows);
   }
 
   function renderCastingSummary() {
     if (!elements.castingSummary) return;
     const rowClasses = typeof globalScope.getMulticlassCastingRowClasses === "function" ? globalScope.getMulticlassCastingRowClasses() : [];
+    elements.castingSummary.classList.remove("tabletop-casting-summary--groups");
     if (rowClasses.length) {
       renderMulticlassCastingSummary(rowClasses);
       return;

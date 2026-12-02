@@ -1748,7 +1748,10 @@ async function verifyMulticlassSpellcasting(browser, url) {
     await page.locator("#spell-prepare").click();
     const tabs = page.locator(".spell-prepared-class-tab");
     await tabs.first().waitFor();
-    assert.deepEqual(await tabs.allTextContents(), ["德魯伊 5", "法師 3"], "C6：準備法術視窗的職業頁籤");
+    // 頁籤裡有全名、兩字、一字三段（照寬度只顯示一段），讀屏與滑鼠提示是全名（12-02 手機排版）。
+    assert.deepEqual(await tabs.evaluateAll(items => items.map(tab => [tab.title, tab.getAttribute("aria-label")])),
+      [["德魯伊 5 級", "德魯伊 5 級"], ["法師 3 級", "法師 3 級"]], "C6：準備法術視窗的職業頁籤");
+    assert.equal(await page.locator(".spell-prepared-class-note").textContent(), "德魯伊和法師的準備名額分開計算；同一個法術只能由其中一個職業準備。", "C6：2 職業的說明句");
     assert.equal(await page.locator(".spell-prepared-draft-counts").textContent(), "戲法 0／3｜一至三環 1／9", "C6：德魯伊頁籤的名額");
     await tabs.nth(1).click();
     assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true", "C6：換到法師頁籤");
@@ -1780,6 +1783,38 @@ async function verifyMulticlassSpellcasting(browser, url) {
     assert.deepEqual([levelUp.inContainer, levelUp.starting, levelUp.options > 0, levelUp.set], [true, true, true, true], "C6：兼職法師的升級額外戲法選單在它的容器、可以選");
     assert.deepEqual([levelUp.entry?.spellClass, levelUp.entry?.classFeatureCantrip], ["wizard", "class-wizard-level-4"], "C6：升級額外戲法記法師、帶法師的標記");
     assert.deepEqual(levelUp.druidState, [false], "C6：法師的戲法不算德魯伊的升級額外戲法");
+    // 手機排版（12-02）：8 個施法職業時施法能力是一張表（欄名只在第一列）、法術清單可以換行、準備法術視窗不被頁籤撐寬。
+    await page.setViewportSize({ width: 375, height: 812 });
+    const eight = await page.evaluate(async base => {
+      const classes = ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock"].map(classId => ({ classId, level: 1,
+        options: { values: { "mc-spellcasting-ability": classId === "bard" ? "cha" : "int" } } }));
+      applyStateObject({ ...base, class: "wizard", level: "1", "spellcasting-ability": "int", __multiclass: { enabled: true, classes } });
+      await new Promise(resolve => setTimeout(resolve, 200));
+      showTab("spells");
+      const blocks = [document.getElementById("spell-casting-stats-wrap"), ...document.querySelectorAll("#spell-casting-class-rows [data-casting-class]")];
+      const list = document.getElementById("spell-current-list");
+      return { heads: blocks.map(block => block.classList.contains("spell-casting-stats--head")),
+        labelsShown: blocks.map(block => Array.from(block.querySelectorAll(".stat-label")).some(label => label.offsetParent)),
+        rowHeight: Math.round(blocks[1].getBoundingClientRect().height),
+        listWraps: list.classList.contains("spell-current-list--wrap") && list.getBoundingClientRect().right <= innerWidth };
+    }, base);
+    assert.deepEqual(eight.heads, [true, ...Array(7).fill(false)], "C6 手機：表頭只在第一列");
+    assert.deepEqual(eight.labelsShown, [true, ...Array(7).fill(false)], "C6 手機：兼職那幾列不重複欄名");
+    assert.ok(eight.rowHeight < 60, `C6 手機：兼職一列不超過一行（${eight.rowHeight}px）`);
+    assert.equal(eight.listWraps, true, "C6 手機：法術清單換行、不超出右邊");
+    await page.locator("#spell-prepare").click();
+    await page.locator(".spell-prepared-class-tab").first().waitFor();
+    const dialog = await page.evaluate(() => {
+      const body = document.querySelector(".spell-prepared-manager");
+      const tabList = body.querySelector(".spell-prepared-class-tabs");
+      return { note: body.querySelector(".spell-prepared-class-note").textContent, fit: tabList.dataset.labelFit,
+        bodyFits: body.scrollWidth <= body.clientWidth + 1, tabsFit: tabList.getBoundingClientRect().right <= body.getBoundingClientRect().right + 1 };
+    });
+    assert.equal(dialog.note, "各職業的準備名額分開計算；同一個法術只能由其中一個職業準備。", "C6 手機：3 個以上職業的說明句");
+    assert.ok(["medium", "narrow", "scroll"].includes(dialog.fit), `C6 手機：8 個頁籤縮寫（${dialog.fit}）`);
+    assert.deepEqual([dialog.bodyFits, dialog.tabsFit], [true, true], "C6 手機：頁籤不把視窗撐寬");
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1100, height: 850 });
     assert.deepEqual(errors, [], "C6：沒有執行錯誤");
     console.log("Multiclass spellcasting (C6): merged slots, pact card, per-class abilities and limits, prepare tabs, rest and casting passed.");
   } finally { await page.close(); }

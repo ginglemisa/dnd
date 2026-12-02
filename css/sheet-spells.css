@@ -707,9 +707,13 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
 }
 
 /* 兼職（C6）：準備法術視窗的職業頁籤（spellbook.js 的 openPreparedManager）：平均分寬、不換行，選中的頁籤底線用強調色。 */
+/* 頁籤列限制在視窗寬內（min-width: 0：不再被八個頁籤撐寬整個視窗）；縮寫照 data-label-fit（spellbook.js 的 fitTabLabels，
+   同特性頁的職業頁籤）：full／medium／narrow 只顯示那一段名稱，scroll 時頁籤照內容寬、只有這一列左右滑。 */
 .spell-prepared-class-tabs {
   display: flex;
   gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   margin: 0 0 6px;
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
@@ -719,7 +723,8 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
 }
 .spell-prepared-class-tab {
   flex: 1 1 0;
-  min-width: max-content;
+  min-width: 0;
+  overflow: hidden;
   min-height: 40px;
   padding: 6px 10px;
   border: 0;
@@ -734,6 +739,15 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
 .spell-prepared-class-tab[aria-selected="true"] {
   border-bottom-color: var(--accent);
   color: var(--accent-strong);
+}
+.spell-prepared-class-tabs[data-label-fit="scroll"] .spell-prepared-class-tab {
+  flex: 0 0 auto;
+  min-width: max-content;
+}
+.spell-prepared-class-tabs:not([data-label-fit="medium"]):not([data-label-fit="narrow"]):not([data-label-fit="scroll"]) .spell-prepared-class-tab__name:not(.spell-prepared-class-tab__name--full),
+.spell-prepared-class-tabs[data-label-fit="medium"] .spell-prepared-class-tab__name:not(.spell-prepared-class-tab__name--medium),
+.spell-prepared-class-tabs:is([data-label-fit="narrow"], [data-label-fit="scroll"]) .spell-prepared-class-tab__name:not(.spell-prepared-class-tab__name--narrow) {
+  display: none;
 }
 .spell-prepared-class-note,
 .spell-prepared-class-removed {
@@ -2100,13 +2114,51 @@ button.spell-picked-jump:active {
   gap: 0.45rem;
 }
 
-/* 兼職（C6）：施法能力逐職業一列（sheet-spells.js 的 updateSpellCastingClassRows）；職業名稱占整列，下面照舊四格。 */
+/* 兼職（C6）：兩個以上施法職業時施法能力是一張緊湊表（sheet-spells.js 的 updateSpellCastingClassRows，12-02 手機排版定案）：
+   每一列「職業｜施法屬性｜施法調整｜豁免難度｜命中加值」，欄名只在第一列（--head）出現；單職業照舊是四格大欄位。
+   第一列是原本 #spellcasting-ability 那四格（關掉自動計算時照舊可以手填），下面每個會施法的兼職職業一列。 */
 .spell-casting-class-name {
-  grid-column: 1 / -1;
-  margin-bottom: -0.35rem;
   color: var(--accent-strong);
   font-size: var(--fs-sm);
   font-weight: 800;
+}
+.spell-casting-stats.spell-casting-stats--multiclass {
+  grid-template-columns: 4.6em repeat(4, minmax(0, 1fr));
+  gap: 0.2rem 0.4rem;
+  margin-bottom: 0.25rem;
+  align-items: end;
+}
+.spell-casting-class-rows:not([hidden]) {
+  margin-bottom: 1rem;
+}
+.spell-casting-stats--multiclass .spell-casting-field {
+  gap: 0.2rem;
+}
+.spell-casting-stats--multiclass .spell-casting-class-name {
+  line-height: 34px;
+  white-space: nowrap;
+}
+.spell-casting-stats--multiclass.spell-casting-stats--head .spell-casting-class-name::before {
+  content: "職業";
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.3;
+}
+.spell-casting-stats--multiclass:not(.spell-casting-stats--head) .stat-label {
+  display: none;
+}
+.spell-casting-stats.spell-casting-stats--multiclass select,
+.spell-casting-stats.spell-casting-stats--multiclass input {
+  min-height: 34px;
+  padding: 2px;
+  font-size: var(--fs-md);
+}
+/* 兩個以上施法職業時「法術清單：…」可以換行（css/tabletop.css 的 .spell-current-list 是不換行）。 */
+.spell-current-list.spell-current-list--wrap {
+  flex-basis: 100%;
+  white-space: normal;
 }
 .spell-casting-class-name[hidden],
 .spell-casting-class-rows[hidden] {

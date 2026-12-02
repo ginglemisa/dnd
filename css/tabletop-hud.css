@@ -1629,6 +1629,26 @@ button.tabletop-hint-row__toggle:focus-visible {
   font-size: var(--fs-base);
 }
 
+/* 兼職（C6）：照施法屬性分組（tabletop-spells.js 的 renderMulticlassCastingSummary，12-02 手機排版定案）：
+   一組一張「智力｜豁免 DC 17・命中 +9」，下面一行是用這個屬性的職業；手機一欄，寬的時候並排；還沒選施法屬性的另一行。 */
+.tabletop-casting-summary.tabletop-casting-summary--groups {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+.tabletop-casting-summary--groups .tabletop-casting-summary__item {
+  min-height: 0;
+  padding: 0.4rem 0.55rem;
+  text-align: left;
+}
+.tabletop-casting-summary--groups dt {
+  font-size: var(--fs-sm);
+}
+.tabletop-casting-summary--groups dd.tabletop-casting-summary__classes,
+.tabletop-casting-summary--groups .tabletop-casting-summary__item--missing dd {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
 .tabletop-resource-row {
   flex-direction: row;
   align-items: center;
