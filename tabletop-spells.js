@@ -1734,6 +1734,8 @@
 
   globalScope.TabletopSpells = Object.freeze({
     getSelectedSpellEntries,
+    // 法術用的施法數字和角色卡第一列不同時（給予法術的來源、兼職職業的法術）：{ ability, label, modifier, saveDc, attackBonus, text }；相同時 null。
+    getEntryCastNumbers,
     isSpellCurrentlySelected,
     showSpellDetail,
     castSpellScroll,

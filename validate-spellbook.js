@@ -1646,6 +1646,120 @@ async function verifyFamiliarReferences(browser, url) {
   }
 }
 
+// 兼職 C6：法術位合併與契約魔法卡、各職業的施法屬性與準備名額、準備法術視窗的職業頁籤、分享與存檔。
+async function verifyMulticlassSpellcasting(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await page.addInitScript(() => {
+      localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
+      localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
+    });
+    await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries && window.Spellbook);
+    const base = { background: "sage", race: "human", wis: "16", int: "14", cha: "14" };
+    const result = await page.evaluate(async base => {
+      const wait = () => new Promise(resolve => setTimeout(resolve, 150));
+      const out = {};
+      applyStateObject({ ...base, class: "druid", level: "5", "spellcasting-ability": "wis",
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }, { classId: "fighter", level: 2 }] },
+        __spellManagement: { version: 2, manual: false, entries: [{ spellId: "cure-wounds", spellClass: "druid", level: 1 }, { spellId: "magic-missile", spellClass: "wizard", level: 1 }] } });
+      await wait();
+      showTab("spells");
+      out.slots = [1, 2, 3, 4, 5].map(ring => Array.from(document.querySelectorAll(`#spellslot${ring}-row input`)).filter(box => !box.disabled).length);
+      out.pactHidden = document.getElementById("picked-pact").closest(".spell-picked-box").hidden;
+      out.rows = [document.getElementById("spell-casting-primary-name").textContent,
+        ...Array.from(document.querySelectorAll("#spell-casting-class-rows [data-casting-class]"), row => row.dataset.castingClass)];
+      out.requirement = getPreparedSpellRequirement();
+      out.list = document.getElementById("spell-current-list").textContent;
+      const select = document.getElementById("spellcasting-ability-mc-wizard");
+      select.value = "int"; select.dispatchEvent(new Event("change", { bubbles: true }));
+      await wait();
+      out.requirementAfter = getPreparedSpellRequirement();
+      out.wizardNumbers = Array.from(document.querySelectorAll('#spell-casting-class-rows [data-casting-class="wizard"] input'), input => input.value);
+      out.savedAbility = collectStateObject().__multiclass.classes[0].options;
+      out.sharedAbility = collectShareState().__multiclass?.classes?.[0]?.options;
+      out.tags = Array.from(document.querySelectorAll("#picked-level1 .spell-picked-item"), item => item.textContent.trim());
+      const selected = TabletopSpells.getSelectedSpellEntries();
+      out.castNumbers = ["magic-missile", "cure-wounds"].map(id => TabletopSpells.getEntryCastNumbers(selected.find(entry => entry.spellId === id))?.text || null);
+      out.limits = SpellManagement.getLimitsByClass().map(limits => [limits.classId, limits.cantrips, limits.prepared, limits.maxLevel]);
+      out.addShield = SpellManagement.addPlayerSpell("shield", { spellClass: "wizard" });
+      out.addSameSpell = SpellManagement.addPlayerSpell("cure-wounds", { spellClass: "wizard" });
+      out.addFireball = SpellManagement.addPlayerSpell("fireball", { spellClass: "wizard" });
+      out.counts = ["druid", "wizard"].map(classId => SpellManagement.getPreparationCounts(undefined, { classId }).prepared);
+      // 拿掉法師：法師準備的法術保留、不能用（說明是哪個職業）。
+      setCharacterMulticlassState({ enabled: true, classes: [{ classId: "fighter", level: 2 }] });
+      out.removedReason = SpellManagement.getAvailabilityReason({ spellId: "shield", spellClass: "wizard", level: 1 });
+      out.keptAfterRemove = SpellManagement.getPlayerEntries().map(entry => entry.spellId);
+      // 契術師 5／聖騎士 2：一般法術位照聖騎士自己的表，契約另一張卡。
+      applyStateObject({ ...base, class: "warlock", level: "5", "spellcasting-ability": "cha",
+        __multiclass: { enabled: true, classes: [{ classId: "paladin", level: 2 }] }, __pactSlotsUsed: 1 });
+      await wait();
+      out.pact = { hidden: document.getElementById("picked-pact").closest(".spell-picked-box").hidden, title: document.getElementById("pactslot-title").textContent,
+        boxes: Array.from(document.querySelectorAll("#pactslot-row input"), box => `${box.disabled ? "-" : box.checked ? "x" : "o"}`).join(""),
+        ring1: Array.from(document.querySelectorAll("#spellslot1-row input")).filter(box => !box.disabled).length,
+        ring3: Array.from(document.querySelectorAll("#spellslot3-row input")).filter(box => !box.disabled).length,
+        saved: collectStateObject().__pactSlotsUsed, shared: Object.hasOwn(collectShareState(), "__pactSlotsUsed") };
+      out.rejected = [5, -1, 1.5, "1"].map(value => { try { validateCharacterState({ __pactSlotsUsed: value }); return false; } catch (_error) { return true; } });
+      out.restSpecs = TabletopMode.getRestContext().specs.filter(spec => /slots/u.test(spec.key)).map(spec => [spec.key, spec.recovery.shortRest]);
+      const rebuke = { spellId: "hellish-rebuke", spellClass: "warlock", spell: SpellCatalog.getSpell("hellish-rebuke"), castMode: "slot", fixedCastLevel: 1 };
+      const options = TabletopMode.getSpellCastOptions(rebuke);
+      out.castMethods = options.methods.map(method => [method.id, method.effectiveLevel]);
+      out.defaultMethod = options.defaultMethod;
+      out.pactCommit = TabletopMode.commitSpellCastResource(rebuke, { method: "pact-slot", resourceId: options.methods.find(method => method.id === "pact-slot").resourceId }).ok;
+      out.pactUsedAfter = collectStateObject().__pactSlotsUsed;
+      return out;
+    }, base);
+    assert.deepEqual(result.slots, [4, 3, 3, 2, 0], "C6：德魯伊 5／法師 3 合併法術位（施法等級 8）");
+    assert.equal(result.pactHidden, true, "C6：沒有契約時沒有契約魔法卡");
+    assert.deepEqual(result.rows, ["德魯伊", "wizard"], "C6：施法能力第一列是起始職業，戰士不列");
+    assert.equal(result.requirement, "請先選好法師的施法屬性，才能使用『準備法術』。", "C6：兼職職業沒選施法屬性時擋準備法術");
+    assert.equal(result.list, "法術清單：德魯伊、法師", "C6：法術清單列出施法職業");
+    assert.equal(result.requirementAfter, "", "C6：選好後可以準備");
+    assert.deepEqual(result.wizardNumbers, ["+2", "14", "+6"], "C6：法師那一列用智力算（總等級 10，熟練 +4）");
+    assert.deepEqual([result.savedAbility, result.sharedAbility], Array(2).fill({ values: { "mc-spellcasting-ability": "int" }, lists: {} }), "C6：兼職施法屬性存在那一筆的 options（autosave／JSON／分享）");
+    assert.deepEqual(result.castNumbers, ["智力・豁免 DC 14・攻擊 +6", null], "C6：跑團的兼職職業法術用那個職業的施法屬性，起始職業的照角色卡");
+    assert.deepEqual(result.tags.filter(text => /療傷術|魔法飛彈/u.test(text)), ["療傷術[德]", "魔法飛彈[法]"], "C6：玩家準備的法術標職業縮寫");
+    assert.deepEqual(result.limits, [["druid", 3, 9, 3], ["wizard", 3, 6, 2]], "C6：各職業自己的名額與環階");
+    assert.deepEqual([result.addShield, result.addSameSpell, result.addFireball], [true, false, false], "C6：同一個法術只能一個職業準備；法師 3 級不能準備三環");
+    assert.deepEqual(result.counts, [1, 2], "C6：準備數逐職業");
+    assert.equal(result.removedReason, "角色目前沒有法師這個職業。", "C6：拿掉職業後說明原因");
+    assert.ok(result.keptAfterRemove.includes("shield"), "C6：拿掉職業後準備的法術保留");
+    assert.deepEqual(result.pact, { hidden: false, title: "契約魔法・三環", boxes: "xo--", ring1: 2, ring3: 0, saved: 1, shared: false }, "C6：契約魔法卡與用量（autosave 帶、分享不帶）");
+    assert.deepEqual(result.rejected, [true, true, true, true], "C6：契約法術位用量不合格整份拒絕");
+    assert.deepEqual(result.restSpecs, [["spell-slots-1", null], ["pact-slots", "all"]], "C6：只有契約法術位短休恢復");
+    assert.deepEqual(result.castMethods, [["slot", 1], ["pact-slot", 3]], "C6：施法方式有一般法術位與契約法術位");
+    assert.equal(result.defaultMethod, "slot", "C6：預設環階低的那種");
+    assert.deepEqual([result.pactCommit, result.pactUsedAfter], [true, 2], "C6：用契約法術位施法扣契約那一格");
+    // 準備法術視窗的職業頁籤：換頁籤換名額；另一個職業準備的法術勾著、停用。
+    await page.evaluate(async base => {
+      applyStateObject({ ...base, class: "druid", level: "5", "spellcasting-ability": "wis",
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3, options: { values: { "mc-spellcasting-ability": "int" } } }] },
+        __spellManagement: { version: 2, manual: false, entries: [{ spellId: "cure-wounds", spellClass: "druid", level: 1 }, { spellId: "magic-missile", spellClass: "wizard", level: 1 }] } });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      showTab("spells");
+    }, base);
+    await page.locator("#spell-prepare").click();
+    const tabs = page.locator(".spell-prepared-class-tab");
+    await tabs.first().waitFor();
+    assert.deepEqual(await tabs.allTextContents(), ["德魯伊 5", "法師 3"], "C6：準備法術視窗的職業頁籤");
+    assert.equal(await page.locator(".spell-prepared-draft-counts").textContent(), "戲法 0／3｜一至三環 1／9", "C6：德魯伊頁籤的名額");
+    await tabs.nth(1).click();
+    assert.equal(await tabs.nth(1).getAttribute("aria-selected"), "true", "C6：換到法師頁籤");
+    assert.equal(await page.locator(".spell-prepared-draft-counts").textContent(), "戲法 0／3｜一至二環 1／6", "C6：法師頁籤的名額");
+    await page.locator(".spellbook-manager input[type=search]").fill("Cure Wounds");
+    const cure = page.locator('.spell-picker-option:has(button[data-spell-id="cure-wounds"])');
+    assert.equal(await cure.count(), 0, "C6：療傷術不在法師清單（不出現在法師頁籤）");
+    await page.locator(".spellbook-manager input[type=search]").fill("Shield");
+    await page.locator('.spell-picker-option:has(button[data-spell-id="shield"]) input').check();
+    await page.locator(".app-dialog__button--primary", { hasText: "儲存" }).click();
+    assert.deepEqual(await page.evaluate(() => SpellManagement.getPlayerEntries().map(entry => [entry.spellId, entry.spellClass])),
+      [["cure-wounds", "druid"], ["magic-missile", "wizard"], ["shield", "wizard"]], "C6：在法師頁籤勾的記法師");
+    assert.deepEqual(errors, [], "C6：沒有執行錯誤");
+    console.log("Multiclass spellcasting (C6): merged slots, pact card, per-class abilities and limits, prepare tabs, rest and casting passed.");
+  } finally { await page.close(); }
+}
+
 async function verifyPreparedAbilityGate(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
   try {
@@ -2884,6 +2998,7 @@ async function main() {
     await verifyManualSourceIsolation(browser, restoreUrl.href);
     await verifySynchronousRestore(browser, restoreUrl.href);
     await verifyPreparedAbilityGate(browser, restoreUrl.href);
+    await verifyMulticlassSpellcasting(browser, restoreUrl.href);
     await verifyFamiliarReferences(browser, restoreUrl.href);
     await verifyReferenceOnlyPreparation(browser, restoreUrl.href);
     const page = await browser.newPage({ viewport: { width: 1100, height: 850 } });
