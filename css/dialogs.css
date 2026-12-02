@@ -2233,3 +2233,340 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   }
 }
 
+
+/* 「選這個職業」的確認視窗（class-ritual.js）：舞台是職業名稱的文字動畫，只在支援容器查詢、沒開減少動態效果時建立。
+   舞台的尺寸都用容器查詢單位（cqmin＝舞台高度），跟著舞台縮放。開場句一開始就出現、沒有動畫。 */
+.class-ritual-stage {
+  position: relative;
+  container-type: size;
+  aspect-ratio: 2 / 1;
+  width: 100%;
+  overflow: hidden;
+  margin: 0 0 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--text);
+  line-height: 1;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+.class-ritual-stage__fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.class-ritual-depth {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  gap: 5cqmin;
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-weight: 700;
+}
+
+.class-ritual-mq {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.class-ritual-mq__track {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  will-change: transform;
+}
+
+.class-ritual-mq__track > span {
+  flex: none;
+  writing-mode: vertical-rl;
+}
+
+.class-ritual-mq--far { font-size: 7cqmin; opacity: 0.3; }
+.class-ritual-mq--side { font-size: 10cqmin; opacity: 0.5; }
+.class-ritual-mq--near { font-size: 13cqmin; opacity: 0.72; }
+
+.class-ritual-depth__middle {
+  align-self: center;
+  writing-mode: vertical-rl;
+  font-size: 20cqmin;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* 野蠻人：歌詞捲動（台詞一直列，正中央那句是強調色）。 */
+.class-ritual-lyrics {
+  position: absolute;
+  inset: 0;
+  font-family: var(--font-heading, sans-serif);
+  font-weight: 900;
+  text-align: center;
+}
+
+.class-ritual-lyrics > div {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  margin-top: -0.55em;
+  line-height: 1.1;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.class-ritual-lyrics > .is-current {
+  color: var(--accent);
+}
+
+/* 疊在舞台正中央的一行大字（遊俠、盜賊、術士、契術師）。 */
+.class-ritual-pile {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.class-ritual-pile > * {
+  grid-area: 1 / 1;
+}
+
+.class-ritual-word {
+  font-family: var(--font-heading, sans-serif);
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.class-ritual-serif .class-ritual-word {
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+}
+
+.class-ritual-word--accent {
+  color: var(--accent);
+}
+
+/* 契術師：衝出舞台的契約詞（畫在頁面最上層，位置由 class-ritual.js 對準舞台中心；不擋點擊）。 */
+.class-ritual-burst {
+  position: fixed;
+  z-index: calc(var(--z-dialog, 10) + 1);
+  pointer-events: none;
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--accent);
+  will-change: transform, opacity;
+}
+
+/* 吟遊詩人：彎道（色帶上的字）。字級是 SVG 的單位（viewBox 320 寬）。 */
+.class-ritual-ribbon,
+.class-ritual-orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.class-ritual-ribbon__band {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 26;
+}
+
+.class-ritual-ribbon__text,
+.class-ritual-ribbon__measure {
+  font-family: var(--font-heading, sans-serif);
+  font-size: 15px;
+  font-weight: 900;
+  fill: var(--on-accent);
+}
+
+.class-ritual-ribbon__measure {
+  visibility: hidden;
+}
+
+/* 德魯伊：環繞（中央大字、外圈一句繞著轉）。 */
+.class-ritual-orbit__ring,
+.class-ritual-orbit__center {
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-weight: 900;
+}
+
+.class-ritual-orbit__ring {
+  fill: var(--text);
+}
+
+.class-ritual-orbit__center {
+  fill: var(--accent);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+/* 牧師：柔焦浮現（一句一行或上下兩行，每個字各自浮上來）。 */
+.class-ritual-soft {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.class-ritual-soft__row > span {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+/* 戰士：蓋章（三顆歪印章）。 */
+.class-ritual-stamps {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 3cqmin 4.5cqw;
+  padding: 0 4cqw;
+}
+
+.class-ritual-stamp {
+  display: block;
+  padding: 0.1em 0.3em;
+  border: 0.13em solid currentColor;
+  border-radius: 0.16em;
+  color: var(--accent);
+  font-family: var(--font-heading, sans-serif);
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.class-ritual-stamp:nth-child(2) {
+  color: var(--text);
+}
+
+/* 武僧：逐字重擊（一個大字）。 */
+.class-ritual-hit {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-heading, sans-serif);
+  font-size: 62cqmin;
+  font-weight: 900;
+  line-height: 1;
+  will-change: transform, opacity;
+}
+
+/* 法師：打字機（固定兩行高，長句換行，從上一行開始打）。 */
+.class-ritual-type {
+  position: absolute;
+  left: 8cqw;
+  right: 8cqw;
+  top: 50%;
+  min-height: 2.6em;
+  transform: translateY(-50%);
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
+  font-size: 12cqmin;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.class-ritual-type__caret {
+  display: inline-block;
+  width: 0.09em;
+  height: 1em;
+  margin-left: 0.08em;
+  background: var(--accent);
+  vertical-align: -0.13em;
+}
+
+.class-ritual__opening {
+  margin: 0 0 0.6rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.class-ritual__note {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+/* 兼職視窗（兼職 C3，multiclass-ui.js 的 openAddDialog）：開頭一句、屬性 13 的提醒、核心創角資訊與 1 級特性兩張表、施法職業的備註。 */
+.multiclass-add {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.multiclass-add p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.multiclass-add__warning {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  background: var(--warning-soft);
+  color: var(--warning);
+  font-weight: 700;
+}
+
+.multiclass-add__heading {
+  margin: 0.25rem 0 0;
+  padding-left: 0.6rem;
+  border-left: 4px solid var(--accent);
+  color: var(--text);
+  font-size: var(--fs-md);
+  line-height: 1.35;
+}
+
+.multiclass-add__table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface-strong);
+  font-size: var(--fs-sm);
+}
+
+.multiclass-add__table :is(th, td) {
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.multiclass-add__table th {
+  background: var(--surface-muted);
+  color: var(--text);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.multiclass-add__table--level :is(th, td):not(:first-child) {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.multiclass-add__note {
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+}

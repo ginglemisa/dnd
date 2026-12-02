@@ -571,62 +571,142 @@
   align-self: center;
 }
 
-/* 「特性」頁籤標題列右側的「兼職」開關（multiclass-ui.js，決定 3）：和「網站版｜SRD 版」收在同一個容器，一起靠右、放不下時一起換行；
-   兩者之間不加「｜」，留約 1.5 個字寬（B1、N1）。字級字重同版本頁籤；沒開灰字、開著強調色。懸停不變色（iPhone 點完會停在懸停），
-   只在有滑鼠時加底線（B4）。 */
-.character-feature-title > .character-feature-title__actions {
+/* 職業頁標題下的一行（兼職 C3，class-features-ui.js 的 renderClassViewRows）：在標題雙底線上面，算標題的一部分（B10）。
+   左邊「子職：…」（有自創子職的角色職業才是下拉，寬度照選著的名稱，B19／C9），右邊按鈕靠右、對齊「網站版｜SRD 版」，
+   放不下時換到下一行仍靠右。文字、下拉、按鈕都是 36px 高。 */
+.character-feature-panel > .character-feature-title.has-class-view-row {
+  margin-bottom: 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 0;
+  box-shadow: none;
+}
+
+.character-feature-panel > .class-view-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.5em;
-  margin: 0 0 0 auto;
-  align-self: center;
-  font-size: var(--fs-xs);
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin: 0 0 1.1rem;
+  padding: 0 0 0.7rem;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 0 var(--surface-strong), 0 3px 0 -1px var(--accent-soft);
 }
 
-.character-feature-title__actions > .class-version-switch {
-  margin: 0;
-}
-
-.multiclass-switch {
-  width: auto;
+.class-view-row__subclass {
+  display: inline-flex;
+  align-items: center;
   min-width: 0;
-  min-height: 24px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
+  max-width: 100%;
+  min-height: 2.25rem;
+  color: var(--text-body);
+  font-size: var(--fs-base);
   font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.02em;
 }
 
-.character-feature-title__actions .multiclass-switch:hover,
-.character-feature-title__actions .multiclass-switch:active {
-  transform: none;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
+.class-view-row__label {
+  flex: none;
   color: var(--text-muted);
+  font-weight: 700;
 }
 
-.character-feature-title__actions .multiclass-switch[aria-checked="true"] {
+.character-feature-panel .class-view-row__select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  height: 2.25rem;
+  margin: 0;
+  padding: 0 0.3rem 0 0.5rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-base));
+  font-weight: 800;
+  text-overflow: ellipsis;
+}
+
+.character-feature-panel .class-view-row__button {
+  width: auto;
+  min-height: 2.25rem;
+  margin: 0 0 0 auto;
+  padding: 0 0.75rem;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* 「選擇職業」「更換職業」「兼職」用強調色，「查看高等級特性」用一般字色（B11）。 */
+.character-feature-panel .class-view-row__button--accent:not(:disabled) {
   color: var(--accent-strong);
 }
 
-@media (hover: hover) {
-  .multiclass-switch:hover {
-    text-decoration: underline;
-    text-underline-offset: 0.18em;
-  }
+.class-view-row__note {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: right;
 }
 
-.multiclass-switch:focus-visible {
-  outline: 2px solid var(--accent-strong);
-  outline-offset: 2px;
+/* 看的不是起始職業時：起始職業的內容（有控制項）收起來，改顯示只有文字的版本；「補齊職業選項」視窗借走 #classFeatures 時不受影響。 */
+.character-feature-panel[data-class-view-other] > :is(#classCreationInfo, #classFeatures, #classFeaturesHigh),
+.character-feature-panel:not([data-class-view-other]) > .class-view-output,
+.class-view-output:empty,
+.class-feature-high-output[hidden] {
+  display: none;
+}
+
+#character-features .class-view-output .class-feature-content > .class-feature-section:first-child,
+#character-features .class-feature-high-output .class-feature-content > .class-feature-section:first-child {
+  padding-top: 0.25rem;
+  border-top: 0;
+}
+
+#classViewCreation > section + section {
+  margin-top: 1.4rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+}
+
+#classViewCreation > section > h3 {
+  margin: 0 0 0.6rem;
+  font-size: var(--fs-lg);
+}
+
+/* 「查看高等級特性」：目前等級以後的段落前面一條虛線分隔線（B5）。 */
+.class-view-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 1.2rem 0 0.9rem;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  font-weight: 800;
+}
+
+.class-view-divider::before,
+.class-view-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--border-strong);
+}
+
+/* 職業圖示右下角的小點：角色擁有的職業（B14、B15）。 */
+.character-features-picker .character-features-picker__option {
+  position: relative;
+}
+
+.character-features-picker__owned {
+  position: absolute;
+  right: 0.3rem;
+  bottom: 0.3rem;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.character-features-picker__owned[hidden] {
+  display: none;
 }
 
 /* SRD 版顯示時隱藏網站版的輸出區（只限仍在頁籤內時；補齊職業選項視窗借走 #classFeatures 時照常顯示）。 */
