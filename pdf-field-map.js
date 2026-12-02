@@ -456,9 +456,15 @@
     return groups;
   }
 
-  // 那一筆的子職名稱（兼職的子職欄）。
-  function getPdfEntrySubclassLabel(entry) {
-    return getClassRules(entry.classId)?.subclasses?.find((item) => item.id === entry.subclassId)?.name || '';
+  // 那一筆的子職名稱（兼職的子職欄）；short：簡稱（子職內容檔的 shortName；自創子職沒有簡稱時用全名）。
+  function getPdfEntrySubclassLabel(entry, { short = false } = {}) {
+    const subclass = getClassRules(entry.classId)?.subclasses?.find((item) => item.id === entry.subclassId);
+    return (short && subclass?.shortName) || subclass?.name || '';
+  }
+
+  // 職業簡稱（兼職的職業欄，第 3 節縮寫表的「中等寬度」：野蠻、吟遊、小德…）；沒有簡稱時用全名。
+  function getPdfClassShortName(classId) {
+    return globalScope.getClassShortName?.(classId, 'medium') || getClassLabel(classId);
   }
 
   // 目前職業此等級生效的 grants（能力層與勾選中的選項，例如守護者、哨衛），等級未填時同網站視為 1 級。
@@ -1408,14 +1414,15 @@ function isWeaponRowEmpty(payload, slot) {
     payload.Class1 = (Number.isFinite(levelNumber) && levelNumber >= (getClassRules(classKey)?.subclassLevel ?? 3))
       ? getSubclassLabel(classKey)
       : '';
-    // 兼職（C7）：兩個以上職業時職業欄「野蠻人 5／武僧 3」、子職欄是到子職等級的職業的子職（用「／」接）、等級欄是總等級、
+    // 兼職（C7）：兩個以上職業時職業欄、子職欄一律用簡寫、半形「/」分隔（使用者 12-02）：職業欄「野蠻5/武僧3」（職業簡稱 getClassShortName(, "medium")
+    // 緊接職業等級）、子職欄「狂戰/散打」（子職的 shortName，自創子職沒有簡稱時寫全名；還沒到子職等級的職業不列）；等級欄是總等級、
     // 第三方範本（橫式）的生命骰欄空著（使用者 12-02：那一格只放得下一種骰子；官方角色卡的總數在 convertPayloadToOfficialSheet）。
     const classStates = getPdfClassStates(state);
     const multiclass = classStates.length > 1;
     if (multiclass) {
-      payload.Subclass1 = classStates.map(({ entry }) => `${getClassLabel(entry.classId)} ${entry.level}`).join('／');
+      payload.Subclass1 = classStates.map(({ entry }) => `${getPdfClassShortName(entry.classId)}${entry.level}`).join('/');
       payload.Class1 = classStates.flatMap(({ entry }) => entry.level >= (getClassRules(entry.classId)?.subclassLevel ?? 3)
-        ? [getPdfEntrySubclassLabel(entry)] : []).filter(Boolean).join('／');
+        ? [getPdfEntrySubclassLabel(entry, { short: true })] : []).filter(Boolean).join('/');
       payload.Level1 = getPdfTotalLevelText(state);
       payload.hp_dice_max1 = '';
     }
