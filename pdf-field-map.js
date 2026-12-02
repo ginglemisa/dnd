@@ -280,17 +280,19 @@
     const choiceId = globalScope.getRaceRules?.(raceKey)?.choice?.id;
     const option = choiceId ? globalScope.getRaceChoiceOption?.(raceKey, normalizeText(options[globalScope.getRaceChoiceOptionKey(choiceId)])) : null;
     const constitutionModifier = getAbilityModifierNumber(state?.con);
+    // 種族特質看總等級（兼職 C7；單職業照舊是等級欄）。
+    const totalLevel = state ? getPdfTotalLevelText(state) : undefined;
     const values = {
-      proficiency: getPdfProficiencyValueByLevel(state?.level),
+      proficiency: getPdfProficiencyValueByLevel(totalLevel),
       choice: option?.pdfLabel || pdf?.choiceFallback || '',
       conModifier: formatFormulaModifier(constitutionModifier),
-      breathSaveDc: getDragonbornBreathSaveDc(state?.level, constitutionModifier),
-      breathDice: getDragonbornBreathDamageDice(state?.level)
+      breathSaveDc: getDragonbornBreathSaveDc(totalLevel, constitutionModifier),
+      breathDice: getDragonbornBreathDamageDice(totalLevel)
     };
     const fill = (line) => line.replace(/\{([A-Za-z]+)\}/g, (all, name) => values[name] ?? all);
     const expand = (lines) => lines.flatMap((line) => {
       if (typeof line === 'string') return [fill(line)];
-      if (line.lines) return shouldShowAtOrAboveSelectedLevel(state?.level, line.minLevel) ? expand(line.lines) : [];
+      if (line.lines) return shouldShowAtOrAboveSelectedLevel(totalLevel, line.minLevel) ? expand(line.lines) : [];
       return (option ? (pdf.options?.[option.value]?.[line.choice] || []) : line.fallback).map(fill);
     });
     const lines = pdf ? expand(pdf.lines) : [];
@@ -401,8 +403,71 @@
     return hitDie ? String(hitDie) : '';
   }
 
+  // ── 兼職（C7）：PDF 從角色資料物件讀所有職業 ──
+  // 職業清單：character-rules.js 的 getCharacterClassEntries(state)（起始職業在第一筆，開了兼職時接著其他職業）。
+  // 兩個以上職業時才走兼職的寫法；一個職業（含沒開兼職）時一律照舊，輸出和以前逐字相同。
+  function getPdfClassEntries(state) {
+    return globalScope.getCharacterClassEntries?.(state) || [];
+  }
+
+  // 每個職業看的角色資料：class、level、subclass 換成那個職業、它的職業等級與子職，兼職職業的職業選項
+  // （__multiclass 那一筆的 options.values）蓋在上面。單職業時只有一筆、就是 state 本身。
+  function getPdfClassStates(state) {
+    const entries = getPdfClassEntries(state);
+    if (entries.length < 2) return [{ entry: entries[0] || null, state }];
+    return entries.map((entry, index) => {
+      const values = index === 0 ? null
+        : state.__multiclass?.classes?.find((item) => item?.classId === entry.classId)?.options?.values;
+      return {
+        entry,
+        state: { ...state, ...(values && typeof values === 'object' ? values : {}), class: entry.classId, level: String(entry.level), subclass: entry.subclassId }
+      };
+    });
+  }
+
+  // 某個職業看的角色資料；角色沒有這個職業時 null（單職業時照舊：state.class 是這個職業才回傳 state）。
+  function getPdfClassState(state, classId) {
+    const classStates = getPdfClassStates(state);
+    if (classStates.length < 2) return normalizeText(state.class) === classId ? state : null;
+    return classStates.find((item) => item.entry.classId === classId)?.state || null;
+  }
+
+  // 總等級的文字：兼職時是各職業等級加總；單職業照舊是等級欄。
+  function getPdfTotalLevelText(state) {
+    const entries = getPdfClassEntries(state);
+    return entries.length > 1 ? String(entries.reduce((total, entry) => total + entry.level, 0)) : state.level;
+  }
+
+  // 生命骰：同種骰子合併，照職業順序 [{ die, count }]（最大值，不看用量）。和數值頁同一個來源：character-rules.js 的
+  // getCharacterHitDice()（C4，讀頁面目前的角色）；傳進來的角色資料和頁面的職業對不上時（或沒有那個函式）從角色資料算。
+  function getPdfHitDiceGroups(state) {
+    const entries = getPdfClassEntries(state);
+    const sheet = typeof globalScope.getCharacterHitDice === 'function' ? globalScope.getCharacterHitDice() : [];
+    const matches = sheet.length === entries.length && sheet.every((item, index) => item.classId === entries[index].classId && item.level === entries[index].level);
+    const dice = matches ? sheet.map((item) => ({ die: item.die, level: item.level }))
+      : entries.map((entry) => ({ die: Number(getClassRules(entry.classId)?.hitDie) || 0, level: entry.level }));
+    const groups = [];
+    dice.forEach(({ die, level }) => {
+      if (!die) return;
+      const group = groups.find((item) => item.die === die);
+      if (group) group.count += level;
+      else groups.push({ die, count: level });
+    });
+    return groups;
+  }
+
+  // 那一筆的子職名稱（兼職的子職欄）。
+  function getPdfEntrySubclassLabel(entry) {
+    return getClassRules(entry.classId)?.subclasses?.find((item) => item.id === entry.subclassId)?.name || '';
+  }
+
   // 目前職業此等級生效的 grants（能力層與勾選中的選項，例如守護者、哨衛），等級未填時同網站視為 1 級。
+  // 兼職（C7）：每個職業看自己的職業等級、子職與勾選（getPdfClassStates）。
   function getActiveClassGrantsForPdf(state) {
+    const classStates = state ? getPdfClassStates(state) : [];
+    if (classStates.length > 1) {
+      return classStates.flatMap(({ entry, state: classState }) => getClassGrants(entry.classId, entry.level, (id) => classState[id] === true, entry.subclassId));
+    }
     const classKey = normalizeText(state?.class);
     const level = getSelectedLevelNumber(state?.level) || 1;
     return getClassGrants(classKey, level, (id) => state?.[id] === true);
@@ -412,11 +477,19 @@
   // buildPdfFieldPayload 執行期間放在這裡（同 pdfMagicProficiencyBonus）。網站的護甲訓練、武器熟練讀的是同一個來源。
   let pdfUserGrants = null;
 
+  // 兼職（C7）：兩個以上職業時各職業的熟練來源（C5 的 getCharacterProficiencySources(state)：起始職業全套、其他職業只有兼職那一份）；
+  // 單職業時 null（照舊讀起始職業的 proficiencies）。
+  function getPdfProficiencySources(state) {
+    if (!state || getPdfClassEntries(state).length < 2 || typeof globalScope.getCharacterProficiencySources !== 'function') return null;
+    return globalScope.getCharacterProficiencySources(state);
+  }
+
   // 護甲訓練（light／medium／heavy／shield）：職業內容檔 proficiencies.armor、選項 grants.armor，加上自訂內容給的。
   function getClassArmorTrainingForPdf(state) {
     const classKey = normalizeText(state?.class);
+    const sources = getPdfProficiencySources(state);
     return [...new Set([
-      ...(getClassRules(classKey)?.proficiencies?.armor || []),
+      ...(sources ? sources.flatMap((source) => source.proficiencies.armor || []) : getClassRules(classKey)?.proficiencies?.armor || []),
       ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.armor || []),
       ...(pdfUserGrants?.armor || [])
     ])];
@@ -430,7 +503,10 @@
   function getWeaponProficiencyTextForPdf(state) {
     const classKey = normalizeText(state?.class);
     const categories = getClassRules(classKey)?.proficiencies?.weapons?.categories || [];
-    const extra = [...new Set([...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])])]
+    // 兼職（C7）：其他職業兼職那一份的武器類別（例如法師兼職戰士的軍用武器）和選項給予一樣接在起始職業的文字後面。
+    const multiclassCategories = (getPdfProficiencySources(state) || []).filter((source) => !source.starting)
+      .flatMap((source) => source.proficiencies.weapons?.categories || []);
+    const extra = [...new Set([...multiclassCategories, ...getActiveClassGrantsForPdf(state).flatMap((item) => item.grants.weapons || []), ...(pdfUserGrants?.weaponCategories || [])])]
       .filter((category) => !categories.includes(category) && WEAPON_CATEGORY_LABELS[category])
       .map((category) => WEAPON_CATEGORY_LABELS[category]);
     const propertyLabel = id => (globalScope.EQUIPMENT_WEAPON_PROPERTIES || []).find(property => property.id === id)?.label || id;
@@ -480,6 +556,14 @@
         return aGroup - bGroup || slot(a) - slot(b);
       })
       .map((key) => normalizeText(state[key]))
+      // 兼職（C7）：其他職業兼職那一份的工具（C5）接在後面：固定工具（例如盜賊工具），與那一筆選的 options.values["multiclass-tool-<n>"]。
+      .concat(getPdfClassEntries(state).slice(1).flatMap((entry) => {
+        const fixed = globalScope.getClassMulticlassProficiencies?.(entry.classId)?.proficiencies?.tools?.fixed;
+        const values = state.__multiclass?.classes?.find((item) => item?.classId === entry.classId)?.options?.values || {};
+        const picked = Object.keys(values).filter((key) => /^multiclass-tool-\d+$/u.test(key))
+          .sort((a, b) => Number(a.split('-').at(-1)) - Number(b.split('-').at(-1))).map((key) => normalizeText(values[key]));
+        return [normalizeText(fixed), ...picked];
+      }))
       .filter((value) => {
         if (!value || seen.has(value)) return false;
         seen.add(value);
@@ -793,7 +877,7 @@
     if (castMode === 'at-will') return '隨意';
     if (castMode === 'at-will-or-slot') return '隨意(升環耗位)';
     const count = entry?.freeUses === 'proficiency'
-      ? getProficiencyBonusNumberByLevel(state?.level)
+      ? getProficiencyBonusNumberByLevel(state ? getPdfTotalLevelText(state) : undefined)
       : Number(entry?.freeUses);
     if (!Number.isInteger(count) || count < 1) return '';
     return `免費${count}/${entry.freeUsesRecover === 'short' ? '短休' : '長休'}`;
@@ -869,7 +953,12 @@
     'eldritch-blast': Object.freeze({ name: '魔能爆', mode: 'attack', dmg: '1d10 力場', note: '120呎', note5: '120呎/2束分別攻擊', note11: '120呎/3束分別攻擊', note17: '120呎/4束分別攻擊' })
   });
 
+  // 兼職（C7）：牧師、德魯伊各看自己的職業等級與勾選。
   function shouldApplyPotentSpellcasting(spellId, state) {
+    return getPdfClassStates(state).some((item) => shouldApplyClassPotentSpellcasting(spellId, item.state));
+  }
+
+  function shouldApplyClassPotentSpellcasting(spellId, state) {
     const level = getSelectedLevelNumber(state.level);
     if (level === null || level < 7) return false;
     if (
@@ -888,7 +977,10 @@
   }
 
   // 勾選中而且生效的苦痛魔爆（eldritch-invocation-<序號>-<次數>）與它套用的戲法（同 ID 加 -cantrip）。
-  function getAgonizingBlastCantripIds(state) {
+  // 兼職（C7）：讀契術師那一筆（祈喚的勾選與契術師等級）；單職業照舊讀 state。
+  function getAgonizingBlastCantripIds(sourceState) {
+    const state = getPdfClassStates(sourceState).length > 1 ? getPdfClassState(sourceState, 'warlock') : sourceState;
+    if (!state) return new Set();
     const isEffective = getPdfInvocationEffectiveness(state);
     return new Set(Object.keys(state).flatMap((key) => {
       const matched = key.match(/^(eldritch-invocation-(\d+)-\d+)-cantrip$/);
@@ -899,7 +991,8 @@
 
   function getDamageCantripExportValues(config, row, state) {
     const { spellId } = row;
-    const level = getSelectedLevelNumber(state.level);
+    // 戲法升級看總等級（兼職 C7；單職業照舊是等級欄）。
+    const level = getSelectedLevelNumber(getPdfTotalLevelText(state));
     // 戲法升級：5、11、17 級起改用 dmg5／dmg11／dmg17 與 note5／note11／note17（取已達到的最高一級）。
     const pickTier = (prefix) => [17, 11, 5].map(tier => level !== null && level >= tier ? config[`${prefix}${tier}`] : null).find(Boolean);
     const baseDamage = pickTier('dmg') || config.dmg;
@@ -1240,6 +1333,8 @@ function isWeaponRowEmpty(payload, slot) {
       raceChoice: getPdfRaceChoiceValue(state, options),
       className: state.class,
       level: state.level,
+      // 兼職（C7）：職業的速度加值每個職業看自己的職業等級（單職業照舊用 className／level）。
+      ...(getPdfClassEntries(state).length > 1 ? { classEntries: getPdfClassEntries(state) } : {}),
       isWearingArmor: Boolean(armorName) && !isShield(armorName),
       isWearingHeavyArmor: armor?.分類 === '重甲',
       armorStrengthRequirement: armor?.力量需求,
@@ -1313,12 +1408,34 @@ function isWeaponRowEmpty(payload, slot) {
     payload.Class1 = (Number.isFinite(levelNumber) && levelNumber >= (getClassRules(classKey)?.subclassLevel ?? 3))
       ? getSubclassLabel(classKey)
       : '';
+    // 兼職（C7）：兩個以上職業時職業欄「野蠻人 5／武僧 3」、子職欄是到子職等級的職業的子職（用「／」接）、等級欄是總等級、
+    // 生命骰欄是同種合併的骰子大小「12／8」（官方角色卡的總數在 convertPayloadToOfficialSheet）。
+    const classStates = getPdfClassStates(state);
+    const multiclass = classStates.length > 1;
+    if (multiclass) {
+      payload.Subclass1 = classStates.map(({ entry }) => `${getClassLabel(entry.classId)} ${entry.level}`).join('／');
+      payload.Class1 = classStates.flatMap(({ entry }) => entry.level >= (getClassRules(entry.classId)?.subclassLevel ?? 3)
+        ? [getPdfEntrySubclassLabel(entry)] : []).filter(Boolean).join('／');
+      payload.Level1 = getPdfTotalLevelText(state);
+      payload.hp_dice_max1 = getPdfHitDiceGroups(state).map((group) => String(group.die)).join('／');
+    }
     payload.Background2 = getOfficialSheetName(OFFICIAL_SHEET_BACKGROUND_NAMES, backgroundKey, options)
       || getBuiltInBackground(backgroundKey)?.rules.name
       || payload.Background2;
     payload.Specie1 = globalScope.getRaceRules?.(normalizeText(state.race))?.name || payload.Specie1;
     payload.alignment1 = ALIGNMENT_LABELS[normalizeText(state.alignment)] || payload.alignment1;
     payload.spell_cast_attri1 = SPELL_CAST_ABILITY_LABELS[normalizeText(state['spellcasting-ability'])] || payload.spell_cast_attri1;
+    // 兼職（C7，決定 38）：兼職職業各有一列施法能力時，四格照職業順序用「／」接（「感知／智力」「14／13」）。
+    // 兼職那幾列由匯出流程帶法術頁算好的值（options.spellCastingRows：[{ ability, modifier, saveDc, attack }]）；第一列（起始職業或其他來源）沒選施法屬性時不寫。
+    const castingRows = Array.isArray(options.spellCastingRows) ? options.spellCastingRows.filter((row) => row && SPELL_CAST_ABILITY_LABELS[row.ability]) : [];
+    if (castingRows.length) {
+      const primary = Boolean(SPELL_CAST_ABILITY_LABELS[normalizeText(state['spellcasting-ability'])]);
+      const joinRows = (first, values) => [primary ? first : '', ...values].map(normalizeText).filter(Boolean).join('／');
+      payload.spell_cast_attri1 = joinRows(payload.spell_cast_attri1, castingRows.map((row) => SPELL_CAST_ABILITY_LABELS[row.ability]));
+      payload.spell_cast_Mod1 = joinRows(payload.spell_cast_Mod1, castingRows.map((row) => row.modifier));
+      payload.spell_cast_DC1 = joinRows(payload.spell_cast_DC1, castingRows.map((row) => row.saveDc));
+      payload.spell_cast_toHit1 = joinRows(payload.spell_cast_toHit1, castingRows.map((row) => row.attack));
+    }
 
     payload.str1 = getSignedAbilityModifier(state.str);
     payload.dex1 = getSignedAbilityModifier(state.dex);
@@ -1327,7 +1444,8 @@ function isWeaponRowEmpty(payload, slot) {
     payload.wis1 = getSignedAbilityModifier(state.wis);
     payload.cha1 = getSignedAbilityModifier(state.cha);
 
-    const profBonus = getProficiencyBonusByLevel(level);
+    // 熟練加值看總等級（兼職 C7；單職業照舊是等級欄）。
+    const profBonus = getProficiencyBonusByLevel(getPdfTotalLevelText(state));
     payload.proficiencyBonus1 = profBonus;
 
     const selectedToolNames = collectToolProficiencyNames(state);
@@ -1353,24 +1471,32 @@ function isWeaponRowEmpty(payload, slot) {
     payload.language1 = [...new Set([...getStateBaseLanguageLabelsForPdf(state), ...grantedLanguages].filter(Boolean))]
       .join(', ');
 
-    const mergedClassFeatureLines = mergeClassFeatureHeadings(
-      insertSelectedClassFeatureChoices(
-        getClassFeatureHeadings(classKey, level),
-        classKey,
-        state
-      ),
-      classKey
-    );
-    // The official language field holds Common and every class language, so
-    // class features keep only their own headings there.
-    const classFeatureLines = official
-      ? mergedClassFeatureLines
-      : insertClassLanguageLines(mergedClassFeatureLines, classKey, state);
+    // 職業特性欄：兩個以上職業時每個職業一段，段首一行「【野蠻人 5 級】」，段內各看自己的職業等級、子職與選項（兼職 C7）。
+    const classFeatureBlocks = (multiclass ? classStates : [{ entry: null, state }]).map((item) => {
+      const blockClass = item.entry ? item.entry.classId : classKey;
+      const blockState = item.state;
+      const merged = mergeClassFeatureHeadings(
+        insertSelectedClassFeatureChoices(
+          getClassFeatureHeadings(blockClass, item.entry ? blockState.level : level),
+          blockClass,
+          blockState
+        ),
+        blockClass
+      );
+      // The official language field holds Common and every class language, so
+      // class features keep only their own headings there.
+      const lines = official ? merged : insertClassLanguageLines(merged, blockClass, blockState);
+      return {
+        lines: item.entry ? [`【${getClassLabel(blockClass)} ${item.entry.level} 級】`, ...lines] : lines,
+        languages: getClassLanguageLabels(merged, blockClass, blockState)
+      };
+    });
+    const classFeatureLines = classFeatureBlocks.flatMap((block) => block.lines);
     if (official) {
       payload.language1 = [...new Set([
         '通用語',
         ...getStateBaseLanguageLabelsForPdf(state),
-        ...getClassLanguageLabels(mergedClassFeatureLines, classKey, state),
+        ...classFeatureBlocks.flatMap((block) => block.languages),
         ...grantedLanguages
       ].filter(Boolean))].join('、');
     }
@@ -1382,14 +1508,17 @@ function isWeaponRowEmpty(payload, slot) {
     payload.classFeatures2 = classFeatureResult1.overflow;
 
     const extraClassLines = [];
-    if (classKey === 'sorcerer') {
-      const metamagicNames = getSelectedMetamagicNames(state);
+    // 兼職（C7）：有這個職業就列，讀那個職業的勾選（單職業照舊只看 state.class）。
+    const sorcererState = getPdfClassState(state, 'sorcerer');
+    if (sorcererState) {
+      const metamagicNames = getSelectedMetamagicNames(sorcererState);
       if (metamagicNames.length) {
         extraClassLines.push(`超魔法：${metamagicNames.join(',')}`);
       }
     }
-    if (classKey === 'warlock') {
-      const invocationNames = getSelectedEldritchInvocationNames(state);
+    const warlockState = getPdfClassState(state, 'warlock');
+    if (warlockState) {
+      const invocationNames = getSelectedEldritchInvocationNames(warlockState);
       if (invocationNames.length) {
         extraClassLines.push(`魔能祈喚：${invocationNames.join(',')}`);
       }
@@ -1521,6 +1650,10 @@ function isWeaponRowEmpty(payload, slot) {
     if (overflowToolNames.length > 0) {
       extraNotes.push(`其他工具熟練：${overflowToolNames.join('、')}`);
     }
+    // 兼職（C7，決定 38）：契約法術位和其他職業的法術位都有時，角色紙每環只有一格（寫一般法術位），契約法術位寫在備註。
+    if (characterSlots?.pact) {
+      extraNotes.push(`契約法術位：${characterSlots.pact.level} 環 ${characterSlots.pact.count} 個（短休或長休後恢復）。`);
+    }
     if (remainingSpellRows.length > 0) {
       const remainingSpellText = remainingSpellRows
         // 可免費或隨意施放的法術在名稱後加「*」，次數見角色卡。
@@ -1532,7 +1665,8 @@ function isWeaponRowEmpty(payload, slot) {
     const spellNotesText = normalizeText(state['spell-notes']);
     const manualSpellbook = state.__spellManagement?.version === 2
       ? state.__spellManagement.manual === true : state['manual-spell-management'] === true;
-    const showSpellbook = manualSpellbook || state.class === 'wizard';
+    // 兼職（C7）：兼職的法師也有法術書。
+    const showSpellbook = manualSpellbook || state.class === 'wizard' || getPdfClassEntries(state).some((entry) => entry.classId === 'wizard');
     const bookState = state.__wizardSpellbook;
     const bookIds = bookState?.version >= 2
       ? (manualSpellbook ? bookState.manualSpellIds : bookState.wizardSpellIds)
@@ -1709,6 +1843,9 @@ function isWeaponRowEmpty(payload, slot) {
     const hitDie = normalizeText(payload.hp_dice_max1);
     const levelNumber = getSelectedLevelNumber(state.level);
     official['max-hd'] = hitDie ? `${levelNumber || ''}d${hitDie}` : '';
+    // 兼職（C7）：同種合併、照職業順序「5d12+5d8」（骰式用半形加號）。
+    const hitDiceGroups = getPdfClassEntries(state).length > 1 ? getPdfHitDiceGroups(state) : [];
+    if (hitDiceGroups.length) official['max-hd'] = hitDiceGroups.map((group) => `${group.count}d${group.die}`).join('+');
     // The official sheet has no notes field, so notes follow the equipment.
     official.Equip = [payload.equipment1, payload.extra1]
       .map(normalizeText)

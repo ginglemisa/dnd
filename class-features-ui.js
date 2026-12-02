@@ -4135,12 +4135,13 @@ function migrateLegacyClassOptionResidue() {
 function getClassFeatureChoiceIssues() {
   const issues = [];
   const manualSpells = window.SpellManagement?.isManual() === true;
-  // 起始職業（等級未填時職業選項不提醒）；兼職時每個職業各自檢查（C3-a），角色有兩個以上職業時沒寫職業名的提醒前面加「職業名：」。
+  // 起始職業（等級未填時職業選項不提醒）；兼職時每個職業各自檢查（C3-a），角色有兩個以上職業時沒寫職業名的提醒前面加職業名
+  // （直接接項目，照現有的「盜賊專精尚未選完」「術士超魔法尚未選完」；C7 統一：原本是「職業名：」）。
   const reminderEntry = window.isCharacterLevelSet?.() ? window.getCharacterStartingClassEntry?.() || null : null;
   const selectedClass = reminderEntry?.classId || "";
   const selectedLevel = reminderEntry ? reminderEntry.level : NaN;
   const classEntries = reminderEntry ? window.getCharacterClassEntries?.() || [reminderEntry] : [];
-  const classPrefix = classId => classEntries.length >= 2 ? `${window.getClassRules?.(classId)?.name || ""}：` : "";
+  const classPrefix = classId => classEntries.length >= 2 ? window.getClassRules?.(classId)?.name || "" : "";
   const pushGeneral = issue => issues.push({ reminderType: "general", ...issue });
   const incompleteMagicRow = Array.from(document.querySelectorAll("#feats-area > .form-row"))
     .find(row => getFeatSelectFromRow(row)?.value === MAGIC_INITIATE_FEAT_NAME

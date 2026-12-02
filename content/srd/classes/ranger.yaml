@@ -141,6 +141,7 @@ features:
   - id: ranger-extra-attack
     level: 5
     name: 額外攻擊
+    extraAttack: {attacks: 2}
     actions:
       - mode: action
         key: dynamic-action-ranger-113ebtz

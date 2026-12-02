@@ -125,7 +125,7 @@
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261202-multiclass-c4">
-  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
+  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
@@ -145,15 +145,15 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261201-multiclass-option-library" defer></script>
-  <script src="character-rules.js?v=20261202-multiclass-c6-c5" defer></script>
+  <script src="action-panel.js?v=20261202-multiclass-c7" defer></script>
+  <script src="character-rules.js?v=20261202-multiclass-c7d" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
   <script src="user-content.js?v=20261202-multiclass-c3a" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261202-multiclass-c6-c4" defer></script>
-  <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
-  <script src="tabletop-resources.js?v=20261202-multiclass-c6-c4" defer></script>
-  <script src="tabletop-actions.js?v=20261201-multiclass-option-library" defer></script>
+  <script src="tabletop-mode.js?v=20261202-multiclass-c7d" defer></script>
+  <script src="tabletop-druid.js?v=20261202-multiclass-c7d" defer></script>
+  <script src="tabletop-resources.js?v=20261202-multiclass-c7d" defer></script>
+  <script src="tabletop-actions.js?v=20261202-multiclass-c7d" defer></script>
   <script src="tabletop-custom-spells.js?v=20261202-multiclass-c6" defer></script>
   <script src="tabletop-spells.js?v=20261202-multiclass-c6" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
@@ -1643,7 +1643,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261202-multiclass-c5"></script>
   <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
-  <script src="class-features-ui.js?v=20261202-multiclass-c6-c5"></script>
+  <script src="class-features-ui.js?v=20261202-multiclass-c7d"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -2252,8 +2252,8 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
     baseSpeed: document.getElementById("speed-input")?.value,
     race: document.getElementById("race")?.value || "",
     raceChoice: getSelectedRaceChoiceValue(),
-    // 兼職預備（A3）：職業的速度能力看那個職業的職業等級；這個算式只吃一個職業（起始職業），兼職在 C7。
-    ...getSingleClassRuleOptions(),
+    // 兼職（C7）：職業的速度能力（無甲移動、快速移動、越野）每個職業看自己的職業等級，條件成立的都加。
+    classEntries: getCharacterClassEntries(),
     isWearingArmor: Boolean(armorName) && !isShieldItem(armorName),
     isWearingHeavyArmor: armor?.分類 === "重甲",
     armorStrengthRequirement: armor?.力量需求,
@@ -2963,8 +2963,8 @@ function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
     // 畫面上的名稱（自訂物品去掉「(自訂)」，分享頁寫「名稱(自創)」）。
     armorLabel: window.MagicItemCatalog?.getShownName?.(armorName) ?? armorName,
     hasArmor,
-    // 兼職預備（A3）：無甲防禦等職業能力看那個職業的職業等級；這個算式只吃一個職業（起始職業），AC 擇一在 C7。
-    ...getSingleClassRuleOptions(),
+    // 兼職（C7）：無甲防禦、龍族韌性每個職業看自己的職業等級與子職，有兩種以上時擇最高（getArmorClassBreakdown）。
+    classEntries: getCharacterClassEntries(),
     dexterityScore: getEffectiveAbilityValue("dex", magic) || "10",
     constitutionScore: getEffectiveAbilityValue("con", magic) || "10",
     wisdomScore: getEffectiveAbilityValue("wis", magic) || "10",
@@ -4450,7 +4450,7 @@ function getMaxHpCalculationTip() {
   return {
     kind: "dialog",
     title: "最大 HP",
-    summary: `${className} ${breakdown.level} 級，生命骰 d${breakdown.hitDie}，${constitutionText}`,
+    summary: `${className} ${breakdown.level} 級，生命骰 D${breakdown.hitDie}，${constitutionText}`,
     rows: breakdown.rows.map(row => ({ ...row, value: String(row.value) })),
     total: { label: "最大 HP", value: String(breakdown.total) },
     notes: [`升級時也可以改用擲骰（d${breakdown.hitDie} + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。`]
@@ -4612,7 +4612,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261202-multiclass-c6"></script>
+<script src="pdf-launcher.js?v=20261202-multiclass-c7d"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -5455,13 +5455,6 @@ function isMonkMartialArtsActive(weaponName = "") {
 
 // 護甲訓練的內容檔 ID → 護甲資料的分類名稱（special 只有給予有：特殊護甲只有明確給予才受過訓練）。
 const ARMOR_TRAINING_LABELS = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌", special: "特殊" });
-
-// 兼職預備（A3）：只吃一個職業的舊算式（AC、速度）用的 { className, level }：起始職業與它的職業等級
-// （等級未填時視為 1 級；沒選職業時職業是空字串）。兼職時這些算式要改成每個職業都看（C7）。
-function getSingleClassRuleOptions() {
-  const entry = getCharacterStartingClassEntry();
-  return { className: entry?.classId || "", level: entry?.level ?? 1 };
-}
 
 // 各職業此等級生效的 grants（能力層與勾選中的選項，例如守護者、哨衛）：每個職業看自己的職業等級。
 function getActiveClassGrants() {
@@ -7976,6 +7969,11 @@ const SHARE_AUTOMATIC_KEY_STAT_IDS = new Set([
   "passive-perception"
 ]);
 
+// 讀檔、分享用的角色資料物件有沒有這個職業（起始職業或兼職；character-rules.js 的 getCharacterClassEntries(state)，兼職 C7）。
+function stateHasClass(data, classId) {
+  return getCharacterClassEntries(data).some(entry => entry.classId === classId);
+}
+
 // 職業控制項要不要分享（起始職業的頂層欄位與兼職那一筆的 options.values 共用，兼職 C3-a）：entry 是 { classId, level, subclassId }。
 // 不是職業控制項時回傳 null（交給呼叫端的其他規則）。
 function isClassFieldRelevant(id, { classId, level, subclassId }) {
@@ -8026,7 +8024,8 @@ function collectShareState() {
   // 自訂專長另外處理：等其他欄位篩完，只帶分享資料裡有被選到的那幾個。
   delete data.__userContent;
   // Share character choices, preserving the existing exclusion of live combat state.
-  if (data.class === "druid" && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
+  // 兼職（C7）：角色有德魯伊這個職業（起始或兼職）就分享已知形態。
+  if (stateHasClass(data, "druid") && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
   else delete data.druid;
   data.__shareStateVersion = SHARE_STATE_VERSION;
   // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享；全空時省略，不讓網址變長。頭像不分享。自創法術在內容庫（__userContent，只帶用到的）。
@@ -8140,11 +8139,11 @@ function applyClassFeatureCantrips(choices) {
 
 // 物品欄先於裝備欄位還原，裝備下拉才有對應選項。已裝備的武器、護甲與盾牌不在物品欄時補進物品欄（舊資料沒有 __inventory 時從空的開始）；
 // 仍對不上的選擇（例如不在目錄的名稱）在下拉保留並標示「不在物品欄」，不替玩家清掉。
-// 契術師勾選「契約」的那一手是召喚的契約武器，不補進物品欄（祈喚此時還沒還原，只看職業與勾選）。
+// 契術師勾選「契約」的那一手是召喚的契約武器，不補進物品欄（祈喚此時還沒還原，只看職業與勾選；兼職的契術師也算，C7）。
 function restoreInventoryState(data) {
   if (!window.Inventory) return;
   pendingEquipmentValues = { mainHand: String(data.mainHand || ""), offHand: String(data.offHand || ""), armor: String(data.armor || "") };
-  const pactHand = data.class !== "warlock" ? "" : (data.mainHandPactWeapon === true ? "main" : (data.offHandPactWeapon === true ? "off" : ""));
+  const pactHand = !stateHasClass(data, "warlock") ? "" : (data.mainHandPactWeapon === true ? "main" : (data.offHandPactWeapon === true ? "off" : ""));
   const hasInventory = Object.hasOwn(data, "__inventory");
   if (hasInventory) window.Inventory.restore(data.__inventory);
   window.Inventory.ensureEquipped({
@@ -8185,7 +8184,8 @@ function applyStateObjectNow(data) {
   // 異獸之友的夥伴（5b）：舊資料、分享省略時沒有這個欄位，補成空的，不留著上一個角色的值。
   if (!Object.hasOwn(data, "beastCompanion")) data = { ...data, beastCompanion: "" };
   // 徒手與武藝一一對應：讀檔時照職業對換（非武僧的「武藝」變「徒手」、武僧的「徒手」變「武藝」），是裝備欄位讀檔不轉換的唯一例外。
-  const unarmedChoice = data.class === "monk" ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
+  // 兼職（C7）：兼職的武僧也是「武藝」（同角色卡的 isMonkClassSelected()）。
+  const unarmedChoice = stateHasClass(data, "monk") ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
   ["mainHand", "offHand"].forEach(id => {
     if (isUnarmedHandChoice(data[id]) && data[id] !== unarmedChoice) data = { ...data, [id]: unarmedChoice };
   });

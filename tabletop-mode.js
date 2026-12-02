@@ -640,10 +640,21 @@
    *   toSlots: [{ level, cost, minLevel, levelMet, affordable, hasRow, fillsUsed, full }]（照生成表） }。
    */
   function getFontOfMagicContext() {
-    const entry = globalScope.getCharacterClassEntries?.()?.[0];
-    const rules = entry ? globalScope.getClassRules?.(entry.classId) : null;
-    const feature = (rules?.features || []).find(item => Array.isArray(item.slotCreation) && item.resource?.kind === "points"
-      && item.resource.key && (Number(item.level) || 1) <= entry.level);
+    // 兼職（C7）：有生成法術位能力（slotCreation 點數池）的那個職業那一筆，不一定是起始職業；等級門檻看那個職業的職業等級。
+    let entry = null;
+    let rules = null;
+    let feature = null;
+    for (const candidate of globalScope.getCharacterClassEntries?.() || []) {
+      const candidateRules = globalScope.getClassRules?.(candidate.classId);
+      const found = (candidateRules?.features || []).find(item => Array.isArray(item.slotCreation) && item.resource?.kind === "points"
+        && item.resource.key && (Number(item.level) || 1) <= candidate.level);
+      if (found) {
+        entry = candidate;
+        rules = candidateRules;
+        feature = found;
+        break;
+      }
+    }
     const spec = feature && getRestContext().specs.find(item => item.key === feature.resource.key && item.target?.type === "builtIn");
     if (!spec || !(spec.maximum > 0)) return Object.freeze({ available: false });
     const remaining = spec.maximum - Math.min(spec.maximum, getBuiltInResourceSpent(spec.key));
@@ -657,6 +668,16 @@
         createdRemaining: controls.filter(control => control.created && !control.checked).length,
         after, wasted: remaining + group.level - after });
     });
+    // 兼職（C7，決定 38）：契約法術位也是法術位（規則資料寫「消耗 1 個法術位」；只限契約的才寫「契術師法術位」），
+    // 另一張「契約魔法」卡有剩時多一列（pact: true，排在最後）。
+    const pactGroup = getCanonicalPactSlotGroup();
+    if (pactGroup) {
+      const controls = pactGroup.controls.filter(control => !control.disabled);
+      const left = controls.filter(control => !control.checked).length;
+      const after = Math.min(spec.maximum, remaining + pactGroup.level);
+      toPoints.push(Object.freeze({ level: pactGroup.level, pact: true, remaining: left, total: controls.length, slotRemaining: left, slotTotal: controls.length,
+        createdRemaining: 0, after, wasted: remaining + pactGroup.level - after }));
+    }
     const toSlots = feature.slotCreation.map(row => {
       const group = groups.find(item => item.level === row.slotLevel);
       const created = combatState.createdSpellSlots[row.slotLevel];
@@ -678,14 +699,19 @@
   }
 
   /** 法術位轉為術法點（無需動作）：消耗 1 個 level 環法術位（先用臨時的），得到 level 點；超過上限的部分作廢。 */
-  function convertSpellSlotToPoints(level) {
+  // options.pact：用契約法術位（「契約魔法」卡，兼職 C7）。
+  function convertSpellSlotToPoints(level, options = {}) {
     const context = getFontOfMagicContext();
     const fail = reason => Object.freeze({ ok: false, reason });
     if (!context.available) return fail("目前沒有魔力泉湧。");
-    const row = context.toPoints.find(item => item.level === level);
-    if (!row) return fail("沒有這一環的法術位。");
-    if (!row.remaining) return fail(`${SPELL_LEVEL_NAMES[level]}法術位都用完了。`);
-    const control = getCastSlotGroups().find(group => group.level === level).controls.find(item => !item.checked && !item.disabled);
+    const pact = options.pact === true;
+    const row = context.toPoints.find(item => item.level === level && Boolean(item.pact) === pact);
+    const slotName = `${SPELL_LEVEL_NAMES[level]}${pact ? "契約" : ""}法術位`;
+    if (!row) return fail(`沒有這一環的${pact ? "契約" : ""}法術位。`);
+    if (!row.remaining) return fail(`${slotName}都用完了。`);
+    const control = (pact ? getCanonicalPactSlotGroup() : getCastSlotGroups().find(group => group.level === level))
+      ?.controls.find(item => !item.checked && !item.disabled);
+    if (!control) return fail("法術位已變更，請再試一次。");
     if (control.created) {
       if (!useCreatedSpellSlot(level)) return fail("法術位已變更，請再試一次。");
     } else {
@@ -696,7 +722,7 @@
     }
     setPoolRemaining(context, row.after);
     markStateChanged();
-    const message = `用 1 個${SPELL_LEVEL_NAMES[level]}法術位換 ${level} 點${context.label}（${context.remaining} → ${row.after}${row.wasted ? "，上限" : ""}）`
+    const message = `用 1 個${slotName}換 ${level} 點${context.label}（${context.remaining} → ${row.after}${row.wasted ? "，上限" : ""}）`
       + `${row.wasted ? `，浪費 ${row.wasted} 點` : ""}。無需動作。`;
     return Object.freeze({ ok: true, before: context.remaining, after: row.after, wasted: row.wasted, usedCreated: Boolean(control.created), message });
   }
@@ -1573,14 +1599,15 @@
         .map(item => item.canonical.id).filter(id => id !== "druid-natural-recovery-used");
       return ids.length ? [{ key: source.key, label: globalScope.SpellCatalog?.getDisplayName?.(entry.spellId) || "免費施法", ids, shortRest: source.shortRest === true }] : [];
     });
-    // 兼職預備（A3）：getCharacterResourceSpecs 只吃一個職業與一個等級（種族、熟練加值看總等級，職業資源看職業等級，兼職在 C7 分開）：
-    // 職業是起始職業，等級是總等級（沒選職業時照等級欄，空白時是空字串＝還沒準備好）。
+    // 兼職（C7）：職業資源逐一看各職業（classEntries，每個職業用自己的職業等級）；level 是總等級（種族、熟練加值；
+    // 沒選職業時照等級欄，空白時是空字串＝還沒準備好）。className 是起始職業（法術位的短休恢復照舊看它，C6）。
+    const classEntries = getClassEntries();
     const options = {
-      className: getPrimaryClassEntry()?.classId || "", race: value("race"),
+      className: classEntries[0]?.classId || "", classEntries, race: value("race"),
       level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: readAbilityScore("wis") || "", charismaScore: readAbilityScore("cha") || "",
       proficiencyBonus: globalScope.getProficiencyBonus?.(getMagicEffects() || undefined),
-      raceChoice: getSelectedRaceChoice(), druidLand: value("druid-land"),
+      raceChoice: getSelectedRaceChoice(), druidLand: getDruidLandValue(),
       hasTravelCompanion: Boolean(globalScope.hasSelectedFeat?.("最佳旅伴")),
       spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id), ...(group.pact ? { pact: true } : {}) })),
       ...(typeof slotsArePact === "boolean" ? { slotsArePact } : {}),
@@ -1595,8 +1622,9 @@
     const hitDiceRemaining = (globalScope.getCharacterHitDice?.() || []).map(item => [item.classId, item.remaining]);
     const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, hitDiceRemaining, value("con"),
       controls.map(id => [id, document.getElementById(id)?.checked, document.getElementById(id)?.disabled]), optionGroups]);
-    // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。
-    const shortRestExhaustion = globalScope.getClassShortRestExhaustionRecovery?.(options.className, options.level) || 0;
+    // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。每個職業看自己的職業等級與子職（兼職 C7）。
+    const shortRestExhaustion = classEntries.reduce((total, entry) =>
+      total + (globalScope.getClassShortRestExhaustionRecovery?.(entry.classId, entry.level, entry.subclassId) || 0), 0);
     return { specs, slots, optionGroups, hp, maximumHp, hitDice, token, level: Number(options.level), race: options.race, shortRestExhaustion,
       ready: Boolean(options.className && Number(options.level) >= 1) };
   }
@@ -1933,19 +1961,31 @@
     };
   }
 
+  // 德魯伊那一筆的大地結社地貌（兼職 C7）：起始職業讀 #druid-land，兼職的德魯伊讀那一筆的職業選項
+  // （character-rules.js 的 getCharacterClassOptionValue）；角色沒有德魯伊或沒有那個函式時照舊讀 #druid-land。
+  function getDruidLandValue() {
+    const value = globalScope.getCharacterClassOptionValue?.("druid", "druid-land");
+    if (value !== undefined) return String(value || "");
+    return document.getElementById("druid-land")?.value || "";
+  }
+
   function getDruidContext() {
     const field = id => typeof document === "undefined" ? "" : document.getElementById(id)?.value || "";
     // 德魯伊的職業等級（不是德魯伊或等級未填時 0）。
-    const level = typeof document === "undefined" ? 0 : getClassEntry("druid", { blank: 0 })?.level ?? 0;
+    const druidEntry = typeof document === "undefined" ? null : getClassEntry("druid", { blank: 0 });
+    const level = druidEntry?.level ?? 0;
     const rules = globalScope.getDruidWildShapeRules?.(level) || { known: 0, maximum: 0, hours: 0 };
     const druid = normalizeDruidState(combatState.druid);
     const slots = getCanonicalSpellSlotGroups();
+    // 兼職（C7，決定 38）：「契約魔法」卡（契約法術位）也能付荒野夥伴、野性復甦；恢復一環法術位只恢復一般法術位。
+    const pactSlots = typeof document === "undefined" ? null : getCanonicalPactSlotGroup();
     const incapacitated = combatState.heroicSacrifice || combatState.activeConditions.some(key =>
       ["incapacitated", "paralyzed", "petrified", "stunned", "unconscious"].includes(key));
     const remaining = Math.max(0, rules.maximum - getBuiltInResourceSpent("druid-wild-shape"));
-    return { level, rules, druid, slots, incapacitated, remaining,
-      token: JSON.stringify([level, druid, slots, combatState.builtInResourceUsage, combatState.temporaryHp,
-        incapacitated, field("subclass"), field("druid-land"), ["str", "dex", "con", "wis", "armor", "mainHand", "offHand"].map(field)]) };
+    return { level, rules, druid, slots, pactSlots, incapacitated, remaining,
+      token: JSON.stringify([level, druid, slots, pactSlots, combatState.builtInResourceUsage, combatState.temporaryHp,
+        // 德魯伊的子職與地貌：兼職德魯伊看那一筆（C7），起始職業照舊是 #subclass、#druid-land。
+        incapacitated, druidEntry?.subclassId ?? field("subclass"), typeof document === "undefined" ? "" : getDruidLandValue(), ["str", "dex", "con", "wis", "armor", "mainHand", "offHand"].map(field)]) };
   }
 
   // 角色自己的屬性值：有效值（屬性欄原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -2158,7 +2198,7 @@
   // Validate every component before mutating any resource. One save/event follows the complete operation.
   function commitDruidOperation(operation, selection = {}, token = "") {
     const context = getDruidContext();
-    const { level, rules, remaining, slots, incapacitated } = context;
+    const { level, rules, remaining, slots, pactSlots, incapacitated } = context;
     const fail = message => ({ ok: false, message });
     if (level < 2) return fail("目前角色沒有荒野形態能力。");
     if (token && token !== context.token) return fail("角色或資源已變更，請重新開啟操作；未消耗資源。");
@@ -2167,7 +2207,7 @@
     const updates = [];
     let temporaryHp = combatState.temporaryHp;
     const takeWild = () => { usage["druid-wild-shape"] = rules.maximum - remaining + 1; };
-    const availableSlot = slots.flatMap(group => group.controls.map(control => ({ ...control, level: group.level })))
+    const availableSlot = [...slots, ...(pactSlots ? [pactSlots] : [])].flatMap(group => group.controls.map(control => ({ ...control, level: group.level })))
       .find(control => control.id === selection.slotId && !control.checked && !control.disabled);
     const recoveryKey = "druid-natural-recovery-spell-slots";
     const resurgenceKey = "druid-wild-resurgence-spell-slot";

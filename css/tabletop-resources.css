@@ -74,6 +74,21 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] #tabletop-panel-resources 
   line-height: 1.25;
 }
 
+/* 兼職（C7）：角色資源依職業分組時的職業小標（純文字，比資源列標題小一級、次要文字色）。 */
+#tabletop-panel-resources .tabletop-resource-class-heading {
+  margin: 0;
+  padding: 1.1rem 0.15rem 0.15rem;
+  color: var(--resource-caption);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+#tabletop-panel-resources .tabletop-resource-class-heading:first-child {
+  padding-top: 0.35rem;
+}
+
 .tabletop-hit-die-heading {
   display: flex;
   align-items: center;

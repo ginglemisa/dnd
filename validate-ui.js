@@ -165,9 +165,9 @@ async function verifyMulticlassClassOptions(browser, url) {
     }), { containers: [["classFeatures-ranger", true], ["classFeatures-warlock", true]], ranger: [true, "true", "ranger"], invocation: [true, "true", "warlock"],
       paladin: [false, "", ""], featInRanger: true, asiInWarlock: 0, checked: [true, false, false] }, "multiclass options are drawn in their own containers from options");
 
-    // 提醒：角色有兩個以上職業時，沒寫職業名的提醒前面加「職業名：」。
+    // 提醒：角色有兩個以上職業時，沒寫職業名的提醒前面加職業名（直接接項目，C7 統一）。
     const loadedReminders = await reminders();
-    for (const text of ["聖騎士：等級 4 專長尚未選擇。", "遊俠：戰鬥風格尚未選擇。", "聖騎士戰鬥風格類型尚未選擇。", "遊俠武器精通尚未選完（0/2）。"]) {
+    for (const text of ["聖騎士等級 4 專長尚未選擇。", "遊俠戰鬥風格尚未選擇。", "聖騎士戰鬥風格類型尚未選擇。", "遊俠武器精通尚未選完（0/2）。"]) {
       assert(loadedReminders.includes(text), `reminder ${text}: ${JSON.stringify(loadedReminders)}`);
     }
 
@@ -8551,13 +8551,13 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
       return out;
     }, base);
 
-    assert.deepEqual(result.single, { hp: "44", summary: "戰士 5 級，生命骰 d10，體質 14（調整值 +2）", rows: ["1 級：生命骰最大值", "2 級起每級固定值", "體質調整值 × 等級"],
+    assert.deepEqual(result.single, { hp: "44", summary: "戰士 5 級，生命骰 D10，體質 14（調整值 +2）", rows: ["1 級：生命骰最大值", "2 級起每級固定值", "體質調整值 × 等級"],
       notes: ["升級時也可以改用擲骰（d10 + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。"], feats: ["戰鬥風格", "４級專長"], tools: ["背景提供"], proficiency: 3 },
     "single-class HP breakdown, feat row titles and tool rows stay the same");
     assert.equal(result.multi.hp, "69", "multiclass max HP: starting class level 1 at full, then each class's own hit die");
     assert.equal(result.multi.summary, "戰士 5 級／法師 3 級／盜賊 1 級（總等級 9），體質 14（調整值 +2）");
     assert.deepEqual(result.multi.rows, [
-      ["1 級：生命骰最大值", "起始職業戰士 d10 的最大值", "10", "10"], ["戰士 2 級起每級固定值", "10 ÷ 2 + 1 = 6，共 4 個等級", "6 × 4", "24"],
+      ["1 級：生命骰最大值", "起始職業戰士 D10 的最大值", "10", "10"], ["戰士 2 級起每級固定值", "10 ÷ 2 + 1 = 6，共 4 個等級", "6 × 4", "24"],
       ["法師每級固定值", "6 ÷ 2 + 1 = 4，共 3 個等級", "4 × 3", "12"], ["盜賊每級固定值", "8 ÷ 2 + 1 = 5，共 1 個等級", "5 × 1", "5"],
       ["體質調整值 × 總等級", "", "+2 × 9", "18"]], "multiclass HP rows list each class");
     assert.deepEqual(result.multi.notes, ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請在選單關閉「自動計算」。",
@@ -8738,6 +8738,76 @@ async function verifyMulticlassSaveFormat(browser, url) {
     } finally { await casterShare.close(); }
     assert.deepEqual(pageErrors, [], "no page errors with several classes");
     console.log("Multiclass save format: version 7, other classes and their options on autosave/JSON/share, hit dice used per class (not shared), validation rejects bad data as a whole.");
+  } finally { await page.close(); }
+}
+
+// 兼職 C7：讀檔與分享看所有職業（兼職德魯伊的已知形態、兼職契術師的契約武器不補進物品欄、兼職武僧的「武藝」），PDF 寫所有職業。
+async function verifyMulticlassC7Data(browser, url) {
+  const page = await newUiPage(browser);
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.TabletopMode && window.inspectCharacterMulticlass && window.Inventory);
+    const base = { level: "3", race: "human", background: "soldier", str: "14", dex: "16", con: "14", int: "10", wis: "12", cha: "10", hp: "30" };
+    const result = await page.evaluate(base => {
+      const withClass = (classId, extra) => ({ ...base, class: "fighter", __multiclass: { enabled: true, classes: [{ classId, level: 2, subclassId: "" }] }, ...extra });
+      applyStateObject(withClass("druid", { druid: { knownForms: ["wolf"] } }));
+      const druid = collectShareState().druid;
+      applyStateObject({ ...base, class: "fighter", druid: { knownForms: ["wolf"] } });
+      const noDruid = Object.hasOwn(collectShareState(), "druid");
+      const hasLongsword = () => JSON.stringify(Inventory.entries()).includes("長劍");
+      applyStateObject(withClass("warlock", { mainHand: "長劍", mainHandPactWeapon: true }));
+      const pact = hasLongsword();
+      applyStateObject({ ...base, class: "fighter", mainHand: "長劍", mainHandPactWeapon: true });
+      const notPact = hasLongsword();
+      applyStateObject(withClass("monk", { mainHand: "徒手" }));
+      const monk = document.getElementById("mainHand").value;
+      return { druid, noDruid, pact, notPact, monk };
+    }, base);
+    assert.deepEqual(result, { druid: { knownForms: ["wolf"] }, noDruid: false, pact: false, notPact: true, monk: "武藝" },
+      "loading and sharing look at every class (druid forms, pact weapon hand, martial arts)");
+
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const pdf = await page.evaluate(base => {
+      applyStateObject({ ...base, class: "barbarian", level: "5",
+        __multiclass: { enabled: true, classes: [{ classId: "monk", level: 3, subclassId: "" }, { classId: "cleric", level: 2, subclassId: "" }] } });
+      const state = collectStateObject({ includeDerivedSpellRows: true });
+      const third = buildPdfFieldPayload(state, {});
+      const official = buildPdfFieldPayload(state, { sheetTemplate: "official" });
+      // 熟練（C5 的兼職熟練）：法師 3＋戰士 2 多了軍用武器、輕甲、中甲與盾牌（沒有重甲）；法師＋盜賊多了盜賊工具。
+      applyStateObject({ ...base, class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 2, subclassId: "" }] } });
+      const fighter = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
+      applyStateObject({ ...base, class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 2, subclassId: "" }] } });
+      const rogue = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
+      const proficiencies = [fighter.weaponsProficiency1, fighter.chk_light1, fighter.chk_medium1, fighter.chk_heavy1, fighter.chk_shld1, rogue.toolsProficiency1.includes("盜賊工具")];
+      // 法術（接 C6）：術士 3＋契術師 3，契約法術位寫在備註；兼職那一列施法能力照順序用「／」接。
+      applyStateObject({ ...base, class: "sorcerer", level: "3", "spellcasting-ability": "cha",
+        __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 3, subclassId: "", options: { values: { "mc-spellcasting-ability": "cha" } } }] } });
+      const caster = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }),
+        { spellCastingRows: [{ classId: "warlock", ability: "cha", modifier: "+0", saveDc: "10", attack: "+2" }] });
+      const spells = [caster.spell_cast_attri1, caster.spell_cast_DC1.split("／").at(-1), String(caster.extra1).includes("契約法術位：2 環 2 個（短休或長休後恢復）。")];
+      applyStateObject({ ...base, class: "barbarian", level: "5" });
+      const single = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
+      return {
+        third: [third.Subclass1, third.Class1, third.Level1, third.hp_dice_max1, third.proficiencyBonus1],
+        official: [official.class, official.sub, official.LV, official["max-hd"]],
+        blocks: `${third.classFeatures1}\n${third.classFeatures2}`.split("\n").filter(line => line.startsWith("【")),
+        single: [single.Subclass1, single.Level1, single.hp_dice_max1, single.classFeatures1.startsWith("【")],
+        proficiencies,
+        spells
+      };
+    }, base);
+    assert.deepEqual(pdf, {
+      third: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "12／8", "+4"],
+      official: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "5d12+5d8"],
+      blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
+      single: ["野蠻人", "5", "12", false],
+      proficiencies: ["簡易武器和軍用武器", true, true, false, true, true],
+      spells: ["魅力／魅力", "10", true]
+    }, "the PDF writes every class; a single class stays as before");
+    assert.deepEqual(pageErrors, [], "no page errors");
+    console.log("Multiclass C7: load/share use every class (druid forms, pact weapon, martial arts); PDF class, subclass, level, hit dice and feature blocks passed.");
   } finally { await page.close(); }
 }
 
@@ -16547,9 +16617,9 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
-    if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); }
+    if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

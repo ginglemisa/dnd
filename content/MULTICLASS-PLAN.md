@@ -49,6 +49,7 @@
 | 35 | 兼職：法術（C6） | A 組全部照建議：每個職業照自己的表決定能準備到幾環（A1）；`#spellcasting-ability` 那一格屬於起始職業，起始職業不會施法時叫「其他來源」、只在專長／種族／給予法術用得到時出現，兼職職業各自一格（A2）；同一個法術只能由一個職業準備（A3）；從職業頁點法術時兩個以上清單有就先問職業（A4）；契約＋其他法術位時另一張「契約魔法」卡，只有契約時照舊（A5）；兼職職業沒選施法屬性也擋準備法術（A6）。B、C 組照建議（`__pactSlotsUsed`、施法屬性存在 `options.values["mc-spellcasting-ability"]`、職業記憶只換起始職業那幾筆、和 C7 的分工）。文字照 UI 顧問的審查（`multiclass-c6/copy-review.md`） | 使用者／主管 2026-12-02 |
 | 36 | 兼職：生命骰（C4） | 長休所有職業全部回滿（同單職業；交辦單的「一半」是誤寫）；骰子種類用文字標籤「D10」、不用圖片（決定 14）；短休「用盡生命骰」從大的骰子開始；跑團每列的 💗 只用那一列的骰子；開了兼職時 `#lifedicen` 是剩餘合計的鏡像，開關兼職時和 `__hitDiceUsed` 互轉；B 組照建議（升級時用量不變、資源格只顯示、待選與找不到的職業不畫卡片）。畫面文字照 UI 顧問的審查（W1～W4、S1～S8）。見 BEHAVIOR.md「兼職的生命骰」 | 使用者／主管 2026-12-02 |
 | 37 | 兼職：熟練、專長格、HP（C5） | 兩個職業都有戰鬥風格時各給一格（照 multiclass.yaml，專案資料沒有「同名能力不疊加」；不可重複的專長照舊不能選兩次）；兼職職業的屬性值提升專長在數值頁專長列選（下拉收在隱藏的 `#multiclass-feat-choices`，頂層 ID 照存）；工具卡片每個兼職職業一列「兼職：職業名」（值存那一筆 `options.values["multiclass-tool-<n>"]`）；兼職技能只提醒、不自動勾。其他細節照 C5 DECISIONS 的建議、文字照 UI 顧問的審查（起始職業工具列的標籤不改：375 寬放不下） | 使用者／主管 2026-12-02 |
+| 38 | 兼職：跑團資源、AC、額外攻擊、PDF（C7） | A 組全部照建議（主管 12-02）：不同職業的速度加值條件成立的都加（規則資料只寫 AC、額外攻擊不疊加）；AC 的職業算法要讀的屬性取聯集，任一空白就留空；額外攻擊只留次數最多的按鈕，只限契約武器的饑渴／饕餮魔刃次數比較多時另外留（次數寫進內容檔 `extraAttack`）；PDF 生命骰第三方範本「12／8」、官方「5d12+5d8」；跑團資源區兩個以上職業有資源時加職業小標。B、C 組照建議：同名資源標籤加「（職業名）」、各算各的次數；野蠻人體質負的照舊用無甲防禦；PDF 特性欄段首「【野蠻人 5 級】」；PDF 的熟練（C5）、法術位（C6）由匯出流程帶頁面算好的值。畫面文字照 UI 顧問的審查（S1～S3）。實作時另定：分組時專長、選項庫的資源排在各職業段之前。收尾統一（主管交辦，照網站現有多數寫法）：兩個以上職業時提醒前面的職業名直接接項目、不加冒號（「遊俠戰鬥風格尚未選擇。」，同「盜賊專精尚未選完」「術士超魔法尚未選完」與 C5 的「盜賊兼職技能尚未選擇」；C3-a 原本是「遊俠：…」）；生命骰的種類一律大寫「D10」（數值頁、跑團、C4 都是），HP 計算說明的「生命骰 d10」「d10 的最大值」跟著改，骰式（「1d8+3」、「改用擲骰（d10 + 體質調整值）」、PDF「5d12+5d8」）照舊小寫。接 C6：PDF 的契約法術位寫在備註一行、兼職的施法能力四格照職業順序用「／」接；「消耗 1 個法術位」的能力（激勵之源、荒野夥伴、野性復甦、魔力泉湧換點數）也能用契約法術位（照規則資料：限定契約的才寫「契術師法術位」，兼職規則也沒把契約排除在法術位之外；同 C6 的生命門徒、神佑醫者）。見 BEHAVIOR.md「兼職：跑團資源、AC、額外攻擊、PDF」 |
 
 ## 2. 規則對照（SRD 5.2.1）
 
@@ -116,8 +117,8 @@
 
 | 檔案 | 函式 | 會怎樣算錯 | 步 |
 | --- | --- | --- | --- |
-| index.html | `collectShareState()` 的德魯伊 `data.druid` | 判斷讀 `data.class`（起始職業）：兼職德魯伊的已知形態不分享（`isShareFieldRelevant()` 已在 C3-a 拆出 `isClassFieldRelevant()`，兼職的 `options` 照那個職業的等級篩） | C7 |
-| index.html | `restoreInventoryState()` 的契約武器 | 只在起始職業是契術師時不把契約那一手補進物品欄 | C7 |
+| index.html | `collectShareState()` 的德魯伊 `data.druid` | 判斷讀 `data.class`（起始職業）：兼職德魯伊的已知形態不分享（`isShareFieldRelevant()` 已在 C3-a 拆出 `isClassFieldRelevant()`，兼職的 `options` 照那個職業的等級篩） | C7 已改（`stateHasClass()`） |
+| index.html | `restoreInventoryState()` 的契約武器 | 只在起始職業是契術師時不把契約那一手補進物品欄 | | C7 已改 |
 | class-features-ui.js | `getCurrentClassOptionOwner()`、`syncLevelOptions()`、`syncSubclassOptions()`、起始職業的選項記憶 | 照舊只管起始職業（`#class`／`#level`／`#subclass`）；兼職的職業頁與職業選項在 C3-a 做完（常駐容器、`options`、換掉或移除時的記憶） | — |
 | class-features-ui.js | 升級額外戲法（4、10 級） | 只有起始職業（能力自選法術、缺項提醒、找不到的自創子職提示已在 C3-a 逐職業處理） | C6 |
 | tabletop-resources.js、tabletop-mode.js、index.html | 跑團生命骰列、短休擲骰（`getHitDiceContext()`）、`updateHitDieLabel()`、`syncHitDiceCountToLevel()` | **C4 已改**：一律經 `getCharacterHitDice()` | C4 |
@@ -131,11 +132,11 @@
 | share-readonly.js | `currentClass`、`getSpellChangeRule()` | 換法術規則只看起始職業 | C6 **完成**（逐職業） |
 | character-rules.js | `getCharacterResourceSpecs()` 的 `druid-natural-recovery-free` | 自然恢復的免費施放只在起始職業是德魯伊時算（`className`、`options.druidLand`） | C7（C6 的法術頁已照兼職德魯伊算） |
 | index.html | `isMissingUserSubclassWithSpells()` | 兼職職業的自創子職找不到時，法術頁不另外說明（照「另保留 N 個目前不可用的選擇」） | 之後 |
-| index.html | `getSingleClassRuleOptions()`（AC、速度） | 無甲防禦、快速移動等只看起始職業 | C7 |
-| character-rules.js | `getArmorClassFormula()`、`getArmorClassBreakdown()` | 只吃一個職業，沒有「多種算法擇最高」 | C7 |
-| character-rules.js、tabletop-mode.js、tabletop-resources.js、tabletop-actions.js | `getCharacterResourceSpecs()`（`getRestContext()`、`getAutomaticResourceSpecs()`、動作的次數） | 只吃起始職業＋總等級：起始職業的資源用總等級算（數量變多），其他職業的資源沒有 | C7 |
-| tabletop-mode.js | `getFontOfMagicContext()`（約 609 行 `[0]`） | 術士不是起始職業時魔力泉湧當成沒有 | C7 |
-| pdf-field-map.js、pdf-launcher.js | 全部讀 `state.class`／`state.level` | PDF 只寫起始職業與它的等級，生命骰、熟練、強效施法、法術位都只看起始職業 | C7 |
+| index.html | `getSingleClassRuleOptions()`（AC、速度） | 無甲防禦、快速移動等只看起始職業 | C7 已改（函式刪掉，改傳 `classEntries`） |
+| character-rules.js | `getArmorClassFormula()`、`getArmorClassBreakdown()` | 只吃一個職業，沒有「多種算法擇最高」 | C7 已改 |
+| character-rules.js、tabletop-mode.js、tabletop-resources.js、tabletop-actions.js | `getCharacterResourceSpecs()`（`getRestContext()`、`getAutomaticResourceSpecs()`、動作的次數） | 只吃起始職業＋總等級：起始職業的資源用總等級算（數量變多），其他職業的資源沒有 | C7 已改（法術位的契約短休恢復在 C6） |
+| tabletop-mode.js | `getFontOfMagicContext()`（約 609 行 `[0]`） | 術士不是起始職業時魔力泉湧當成沒有 | C7 已改 |
+| pdf-field-map.js、pdf-launcher.js | 全部讀 `state.class`／`state.level` | PDF 只寫起始職業與它的等級，生命骰、熟練、強效施法、法術位都只看起始職業 | C7 已改職業、子職、等級、生命骰、特性欄、強效施法、祈喚、熟練加值；護甲／武器熟練（C5）與法術位（C6）由匯出流程帶頁面算好的值 |
 
 已經逐一處理每個職業、不用改的約 20 處（例：`getActiveClassGrants()`、武器精通、同調上限、`hasSpellcastingCapabilityForSelections()`、法術來源、`getClassHintEntries()`、選項庫的掛位置、`getFeatChoiceSpecs()`）。
 
@@ -200,5 +201,5 @@
 | C4 | 生命骰按鈕與視窗、短休、長休、跑團；**完成**（分支 `claude/mc-c4-2954ec`，決定 36，見 BEHAVIOR.md「兼職的生命骰」） |
 | C5 | 熟練加值看總等級；兼職熟練、專長欄位（屬性提升）、HP；**完成**（分支 `claude/mc-c5-bcc25d`，決定 37，見 BEHAVIOR.md「兼職的熟練、專長格與 HP」） |
 | C6 | 法術：合併法術位（三分之一捨去）、契約另算、各職業的施法屬性與準備數；**完成**（分支 `claude/mc-c6-3b6f2b`，決定 35，見 BEHAVIOR.md「兼職的法術」） |
-| C7 | 跑團資源與動作、AC 擇一、額外攻擊不疊加、PDF |
+| C7 | 跑團資源與動作、AC 擇一、額外攻擊不疊加、PDF（分支 `claude/mc-c7-f3dea6`，見 BEHAVIOR.md「兼職：跑團資源、AC、額外攻擊、PDF」） |
 | C8 | 上線前：完整回歸、離線版、手機、四種外觀、使用者驗收 |

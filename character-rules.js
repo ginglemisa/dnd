@@ -474,6 +474,29 @@
     return options ? cloneJson(options) : null;
   }
 
+  /**
+   * 兼職（C7）：某個職業的一個職業選項值（控制項 ID，例如 druid-land、cleric-blessed-strikes-potent-spellcasting）。
+   * 起始職業讀頁面上的控制項（勾選框回傳 checked，其他回傳 value）；兼職的職業讀那一筆 __multiclass 的 options.values。
+   * state 給角色資料物件（存檔、PDF）時：起始職業讀 state[控制項 ID]，兼職讀 state.__multiclass 那一筆。找不到時 undefined。
+   * 規則程式讀其他職業的選項值（下拉、文字）經這裡；只問勾選框有沒有勾時用 isCharacterClassOptionChecked()（C3-a）。
+   * 兼職職業的 options.values 只存勾著的勾選框與下拉的值（C3-a），沒有存的回傳 undefined。
+   */
+  function getCharacterClassOptionValue(classId, controlId, state) {
+    if (!classId || !controlId) return undefined;
+    const fromState = state && typeof state === "object";
+    const startingClass = String((fromState ? state.class : globalScope.document?.getElementById?.("class")?.value) || "");
+    if (classId === startingClass) {
+      if (fromState) return state[controlId];
+      const control = globalScope.document?.getElementById?.(controlId);
+      if (!control) return undefined;
+      return control.type === "checkbox" ? control.checked : control.value;
+    }
+    const multiclass = fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
+    if (!isPlainObject(multiclass) || multiclass.enabled !== true || !Array.isArray(multiclass.classes)) return undefined;
+    const values = multiclass.classes.find(item => item?.classId === classId)?.options?.values;
+    return isPlainObject(values) && Object.hasOwn(values, controlId) ? values[controlId] : undefined;
+  }
+
   /** 存某個兼職職業的職業選項（特性視窗切換職業時，C3）；record 為 null 時清掉。不合格、沒有這一筆或分享頁回傳 false。 */
   function setCharacterMulticlassOptions(classId, record) {
     if (isShareMode()) return false;
@@ -1347,7 +1370,7 @@
       const [starting, ...others] = classes;
       const startingName = getClassRules(starting.classId).name;
       const { Y: startY, Z: startZ } = getHitDiceValues(starting.classId);
-      add("1 級：生命骰最大值", `起始職業${startingName} d${startY} 的最大值`, String(startY), startY);
+      add("1 級：生命骰最大值", `起始職業${startingName} D${startY} 的最大值`, String(startY), startY);
       if (starting.level > 1) {
         add(`${startingName} 2 級起每級固定值`, `${startY} ÷ 2 + 1 = ${startZ}，共 ${starting.level - 1} 個等級`,
           `${startZ} × ${starting.level - 1}`, startZ * (starting.level - 1));
@@ -1358,7 +1381,8 @@
       });
       add("體質調整值 × 總等級", "", `${formatSignedValue(constitutionModifier) || "0"} × ${normalizedLevel}`, constitutionModifier * normalizedLevel);
     } else {
-      add("1 級：生命骰最大值", `d${firstLevelHp} 的最大值`, String(firstLevelHp), firstLevelHp);
+      // 生命骰的種類寫大寫「D10」（同數值頁與跑團的生命骰；骰式照舊小寫，C7 統一）。
+      add("1 級：生命骰最大值", `D${firstLevelHp} 的最大值`, String(firstLevelHp), firstLevelHp);
       if (normalizedLevel > 1) {
         add("2 級起每級固定值", `${firstLevelHp} ÷ 2 + 1 = ${laterLevelHp}，共 ${normalizedLevel - 1} 個等級`,
           `${laterLevelHp} × ${normalizedLevel - 1}`, laterLevelHp * (normalizedLevel - 1));
@@ -1473,12 +1497,23 @@
     return { when: restChoice.when, effect: "spellSlots", budget, ...(restChoice.maxSlotLevel ? { maximumSlotLevel: restChoice.maxSlotLevel } : {}) };
   }
 
-  /** 依目前職業、種族、等級與屬性計算跑團模式應顯示的內建資源。 */
+  /**
+   * 依目前職業、種族、等級與屬性計算跑團模式應顯示的內建資源。
+   * level 是總等級（種族資源、熟練加值、最佳旅伴看這個）。職業資源（兼職 C7）逐一看 options.classEntries
+   * （getCharacterClassEntries() 的形狀 [{ classId, level, subclassId }]），每個職業用自己的職業等級與子職；
+   * 沒給 classEntries 時照舊從 className／level／subclass 組一筆。職業資源的 spec 另帶 classId（跑團資源區依職業分組）；
+   * 兩個以上職業的資源標籤相同時（牧師與聖騎士的引導神力），標籤後加「（職業名）」。
+   * options.druidLand：德魯伊那一筆的大地結社地貌（自然恢復）。
+   */
   function getCharacterResourceSpecs(options = {}) {
     const className = String(options.className || "").trim();
     const race = String(options.race || "").trim();
     const level = Number.parseInt(options.level, 10);
     if (!Number.isInteger(level) || level < 1) return [];
+    const classEntries = Array.isArray(options.classEntries)
+      ? options.classEntries.filter(entry => entry && getClassRules(entry.classId))
+        .map(entry => ({ classId: entry.classId, level: Number.parseInt(entry.level, 10) || 0, subclassId: entry.subclassId }))
+      : (className ? [{ classId: className, level, subclassId: options.subclass }] : []);
     // options.proficiencyBonus：角色卡算好的熟練加值（含魔法物品）；沒給時依等級。
     const proficiency = Number.isFinite(options.proficiencyBonus) ? options.proficiencyBonus : calculateProficiencyBonus(level);
     const resources = [];
@@ -1517,10 +1552,10 @@
       addUses(resource.key, resource.label, raceUses(resource.uses), recoveryNoteFor(resource.uses, shortRest), shortRest);
     });
 
-    // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現。
-    const valueContext = { level, proficiencyBonus: proficiency, abilityScores: { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 } };
+    // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現；每個職業看自己的職業等級（兼職 C7）。
+    const abilityScores = { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 };
     // 自訂子職能力的次數（user-content.js 的 userUses）：固定、熟練加值、屬性調整值（至少 1）、等級表數字欄在這一級的值（往後沿用，還沒有值時 0＝不出現）。
-    const userUses = uses => {
+    const userUses = (uses, classLevel) => {
       if (uses.kind === "fixed") return uses.count;
       if (uses.kind === "proficiency") return proficiency;
       if (uses.kind === "ability") {
@@ -1528,25 +1563,42 @@
         return Math.max(1, Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2));
       }
       let value = 0;
-      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= level && Number.isInteger(entry)) value = entry;
+      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= classLevel && Number.isInteger(entry)) value = entry;
       return value;
     };
-    for (const feature of getClassFeatureRules(className)) {
-      const resource = feature.resource;
-      if (!resource || level < feature.level) continue;
-      const maximum = resource.userUses ? userUses(resource.userUses)
-        : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(className, resource.uses, valueContext);
-      if (resource.userUses && !(maximum >= 1)) continue;
-      let recover = resource.recover;
-      for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= level) recover = entry;
-      const shortRest = recover.short ?? null;
-      const recoveryNote = resource.note ? formatClassResourceNote(className, resource.note, valueContext)
-        : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest);
-      const label = resource.label || feature.name;
-      if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
-      else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext),
-        Number.isInteger(recover.long) ? recover.long : "all");
+    for (const { classId, level: classLevel, subclassId } of classEntries) {
+      const valueContext = { level: classLevel, proficiencyBonus: proficiency, abilityScores };
+      const first = resources.length;
+      for (const feature of getClassFeatureRules(classId, subclassId)) {
+        const resource = feature.resource;
+        if (!resource || classLevel < feature.level) continue;
+        const maximum = resource.userUses ? userUses(resource.userUses, classLevel)
+          : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(classId, resource.uses, valueContext);
+        if (resource.userUses && !(maximum >= 1)) continue;
+        let recover = resource.recover;
+        for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= classLevel) recover = entry;
+        const shortRest = recover.short ?? null;
+        const recoveryNote = resource.note ? formatClassResourceNote(classId, resource.note, valueContext)
+          : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest);
+        const label = resource.label || feature.name;
+        if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
+        else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(classId, resource.restChoice, valueContext),
+          Number.isInteger(recover.long) ? recover.long : "all");
+      }
+      for (let index = first; index < resources.length; index += 1) resources[index].classId = classId;
     }
+    // 同名的職業資源（兩個以上職業，例如牧師與聖騎士的引導神力）：標籤後加「（職業名）」，資源列、休息視窗與確認視窗共用。
+    const classLabelOwners = new Map();
+    resources.forEach(resource => {
+      if (!resource.classId) return;
+      if (!classLabelOwners.has(resource.label)) classLabelOwners.set(resource.label, new Set());
+      classLabelOwners.get(resource.label).add(resource.classId);
+    });
+    resources.forEach(resource => {
+      if (resource.classId && classLabelOwners.get(resource.label).size > 1) {
+        resource.label = `${resource.label}（${getClassRules(resource.classId)?.name || resource.classId}）`;
+      }
+    });
     // 專長資源：專長規則的 resource（角色卡上的自訂專長，user-content.js；內容檔專長的 resource，feat-content.generated.js；
     // 最佳旅伴這類休息時的選擇仍在下面另外處理），
     // 選了而且可用的專長才出現。featIds 省略時讀角色卡的專長選擇（feat-ui.js 的 getFeatUsageEntries）。
@@ -1584,7 +1636,8 @@
       if (resource.requiresChoice && !options.raceChoice) return;
       addControls(resource.key, resource.label, Array.from({ length: raceUses(resource.uses) }, (_, i) => `${resource.checkbox}${i + 1}`));
     });
-    if (hasClassFeature(className, "druid-natural-recovery", level, options.subclass) && options.druidLand) {
+    const druid = classEntries.find(entry => entry.classId === "druid");
+    if (druid && hasClassFeature("druid", "druid-natural-recovery", druid.level, druid.subclassId) && options.druidLand) {
       addControls("druid-natural-recovery-free", "自然恢復（免費施法）", ["druid-natural-recovery-used"]);
     }
     // 法術位（兼職 C6）：短休恢復看「是不是契約法術位」，不看起始職業。spellSlotGroups 每組 { level, ids, pact? }：
@@ -1873,17 +1926,12 @@
 
   /**
    * 職業選項控制項的值（例如大地結社地貌 druid-land）：起始職業讀頁面上的控制項，兼職的職業讀那一筆的 options.values（C1）。
-   * 角色沒有這個職業時是空字串。
+   * 角色沒有這個職業時是空字串。同 getCharacterClassOptionValue()（C7；那支另外吃存檔物件、沒有值時回傳 undefined），這裡只把沒有值換成空字串。
    */
   function getCharacterClassControlValue(classId, controlId) {
-    const startingClass = String(globalScope.document?.getElementById?.("class")?.value || "");
-    if (classId && classId === startingClass) {
-      const control = globalScope.document?.getElementById?.(controlId);
-      return control ? (control.type === "checkbox" ? control.checked : String(control.value || "")) : "";
-    }
-    const item = characterMulticlass?.classes?.find(entry => classId && entry.classId === classId);
-    const value = item?.options?.values?.[controlId];
-    return value === undefined ? "" : value;
+    const value = getCharacterClassOptionValue(classId, controlId);
+    if (value === undefined || value === null) return "";
+    return typeof value === "boolean" ? value : String(value);
   }
 
   /** 計算聖騎士守護靈氣提供的豁免加值。 */
@@ -2331,11 +2379,10 @@
   /**
    * calculateArmorClass 採用的算法（kind）與它讀的屬性（abilities，屬性欄 id）。兩者共用同一份判斷：
    * 角色卡在自動計算時，任一個要讀的屬性空白就讓 AC 留空（重甲不讀屬性，照算）。
-   * 選項同 calculateArmorClass（armor、className、level、subclass、hasAnyShield）；未知的護甲分類 kind 為 null。
+   * 選項同 calculateArmorClass（armor、classEntries 或 className／level／subclass、hasAnyShield）；未知的護甲分類 kind 為 null。
+   * 兼職有兩種以上職業算法時 kind 是 "classes"、另帶 formulas（getClassUnarmoredFormulas()）。
    */
   function getArmorClassFormula(options = {}) {
-    const className = String(options.className || "").trim();
-    const level = Number.parseInt(options.level, 10) || 1;
     const armor = options.armor || null;
     if (armor) {
       if (armor.分類 === "重甲") return { kind: "heavy", abilities: [] };
@@ -2347,10 +2394,34 @@
       }
       return { kind: null, abilities: [] };
     }
-    if (hasClassFeature(className, "sorcerer-draconic-resilience", level, options.subclass)) return { kind: "draconic", abilities: ["dex", "cha"] };
-    if (!options.hasAnyShield && className === "monk") return { kind: "monk", abilities: ["dex", "wis"] };
-    if (className === "barbarian") return { kind: "barbarian", abilities: ["dex", "con"] };
-    return { kind: "unarmored", abilities: ["dex"] };
+    const formulas = getClassUnarmoredFormulas(options);
+    if (!formulas.length) return { kind: "unarmored", abilities: ["dex"] };
+    if (formulas.length === 1) return { kind: formulas[0].kind, abilities: [...formulas[0].abilities] };
+    // 兼職（C7）：兩種以上職業算法時擇最高（getArmorClassBreakdown 比），要讀的屬性是所有職業算法的聯集（任一空白就留空）。
+    return { kind: "classes", abilities: [...new Set(formulas.flatMap(item => item.abilities))], formulas };
+  }
+
+  /**
+   * 沒穿護甲時職業給的 AC 算法：[{ kind: draconic|monk|barbarian, classId, subclassId, abilities }]。
+   * options.classEntries（getCharacterClassEntries() 的形狀，兼職 C7）逐一看，每個職業用自己的職業等級與子職；
+   * 沒給時照舊用 className／level／subclass 一筆。武僧要沒持盾（hasAnyShield）。同一種算法只列一次。
+   */
+  function getClassUnarmoredFormulas(options = {}) {
+    const entries = Array.isArray(options.classEntries) ? options.classEntries
+      : [{ classId: String(options.className || "").trim(), level: options.level, subclassId: options.subclass }];
+    const formulas = [];
+    const add = (kind, entry, abilities) => {
+      if (!formulas.some(item => item.kind === kind)) formulas.push({ kind, classId: entry.classId, subclassId: entry.subclassId, abilities });
+    };
+    entries.forEach(entry => {
+      const classId = String(entry?.classId || "").trim();
+      if (!classId) return;
+      const level = Number.parseInt(entry.level, 10) || 1;
+      if (hasClassFeature(classId, "sorcerer-draconic-resilience", level, entry.subclassId)) add("draconic", entry, ["dex", "cha"]);
+      if (!options.hasAnyShield && classId === "monk") add("monk", entry, ["dex", "wis"]);
+      if (classId === "barbarian") add("barbarian", entry, ["dex", "con"]);
+    });
+    return formulas;
   }
 
   /**
@@ -2363,7 +2434,6 @@
    * 有效果來源的無甲 AC 時另回傳 notes（沒採用的算法）；採用了它而且它讀另一項屬性時另回傳 abilities（屬性欄 id，角色卡判斷留空用）。
    */
   function getArmorClassBreakdown(options = {}) {
-    const className = String(options.className || "").trim();
     const dexModifier = calculateAbilityModifier(options.dexterityScore);
     const constitutionModifier = calculateAbilityModifier(options.constitutionScore);
     const wisdomModifier = calculateAbilityModifier(options.wisdomScore);
@@ -2402,23 +2472,30 @@
     } else {
       // 沒穿護甲：職業的算法、魔法物品的基礎 AC、效果來源的無甲 AC 擇優（一樣高時用前面的）。
       // name 是計算說明「沒採用的算法」那一行的寫法。
-      let candidate;
-      if (kind === "draconic") {
-        const feature = getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass);
-        candidate = { name: `${feature}（10＋敏捷＋魅力）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`,
-          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)] };
-      } else if (kind === "monk") {
-        const feature = getClassFeatureName(className, "monk-unarmored-defense");
-        candidate = { name: `${feature}（10＋敏捷＋感知）`, summary: `沒穿護甲也沒持盾，有${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`,
-          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)] };
-      } else if (kind === "barbarian") {
-        const feature = getClassFeatureName(className, "barbarian-unarmored-defense");
-        candidate = { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
+      // 職業的算法（兼職 C7：每個職業各一種，全部當候選）；兩種以上時同名的「無甲防禦」前加職業名、summary 寫「用…」。
+      const classFormulas = getClassUnarmoredFormulas(options);
+      const severalClasses = classFormulas.length > 1;
+      const classCandidate = ({ kind: formulaKind, classId, subclassId }) => {
+        const owner = getClassRules(classId)?.name || "";
+        const named = feature => severalClasses && owner ? `${owner}的${feature}` : feature;
+        const verb = severalClasses ? "用" : "有";
+        if (formulaKind === "draconic") {
+          // 龍族韌性的名稱本來就不重複，不加職業名。
+          const feature = getClassFeatureName(classId, "sorcerer-draconic-resilience", subclassId);
+          return { name: `${feature}（10＋敏捷＋魅力）`, summary: `沒穿護甲，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`,
+            rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)] };
+        }
+        if (formulaKind === "monk") {
+          const feature = named(getClassFeatureName(classId, "monk-unarmored-defense"));
+          return { name: `${feature}（10＋敏捷＋感知）`, summary: `沒穿護甲也沒持盾，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`,
+            rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)] };
+        }
+        const feature = named(getClassFeatureName(classId, "barbarian-unarmored-defense"));
+        return { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
           rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("體質", constitutionModifier)] };
-      } else {
-        candidate = { name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] };
-      }
-      const candidates = [candidate];
+      };
+      const candidates = classFormulas.length ? classFormulas.map(classCandidate)
+        : [{ name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] }];
       // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷。
       const unarmoredBaseAc = Number(options.unarmoredBaseAc) || 0;
       if (unarmoredBaseAc) {
@@ -2444,8 +2521,8 @@
       const best = candidates.reduce((winner, next) => sum(next.rows) > sum(winner.rows) ? next : winner, candidates[0]);
       ({ summary, rows } = best);
       extraAbilities = best.abilities || [];
-      // 有效果來源的無甲 AC 時，最下面列出沒採用的算法（21.33）。
-      if (effectFormulas.length) {
+      // 有效果來源的無甲 AC（21.33），或兼職有兩種以上職業算法（C7）時，最下面列出沒採用的算法。
+      if (effectFormulas.length || severalClasses) {
         const unused = candidates.filter(item => item !== best).map(item => `${item.name}${sum(item.rows)}`);
         if (unused.length) notes = [`沒採用的算法：${unused.join("、")}。`];
       }
@@ -2556,26 +2633,25 @@
       value: baseSpeed
     }];
 
-    const monkBonusApplies = className === "monk"
-      && Number.isFinite(level)
-      && level >= 2
-      && !options.isWearingArmor
-      && !options.hasShield;
-    const barbarianBonusApplies = className === "barbarian"
-      && Number.isFinite(level)
-      && level >= 5
-      && !options.isWearingHeavyArmor;
-    const rangerBonusApplies = className === "ranger"
-      && Number.isFinite(level)
-      && level >= 6
-      && !options.isWearingHeavyArmor;
-
-    if (monkBonusApplies) {
-      const bonus = getClassProgressionValue("monk", "unarmoredMovement", level) || 0;
+    // 職業的速度加值：每個職業看自己的職業等級，條件成立的都加（兼職 C7，決定 A1；options.classEntries，沒給時照舊用 className／level）。
+    const classLevelOf = classId => {
+      if (Array.isArray(options.classEntries)) {
+        const entryLevel = Number.parseInt(options.classEntries.find(entry => entry?.classId === classId)?.level, 10);
+        return Number.isFinite(entryLevel) ? entryLevel : NaN;
+      }
+      return className === classId ? level : NaN;
+    };
+    const monkLevel = classLevelOf("monk");
+    const barbarianLevel = classLevelOf("barbarian");
+    const rangerLevel = classLevelOf("ranger");
+    if (monkLevel >= 2 && !options.isWearingArmor && !options.hasShield) {
+      const bonus = getClassProgressionValue("monk", "unarmoredMovement", monkLevel) || 0;
       if (bonus) rows.push({ label: getClassFeatureName("monk", "monk-unarmored-movement"), detail: "沒穿護甲、沒持盾", value: bonus });
-    } else if (barbarianBonusApplies) {
+    }
+    if (barbarianLevel >= 5 && !options.isWearingHeavyArmor) {
       rows.push({ label: getClassFeatureName("barbarian", "barbarian-fast-movement"), detail: "沒穿重甲", value: 10 });
-    } else if (rangerBonusApplies) {
+    }
+    if (rangerLevel >= 6 && !options.isWearingHeavyArmor) {
       rows.push({ label: getClassFeatureName("ranger", "ranger-roving"), detail: "沒穿重甲", value: 10 });
     }
     // 效果來源的速度加值（getActiveEffectBonusList("speedBonus")，含內容檔專長迅捷步法的 +10）：條件看護甲與盾牌。
@@ -2887,6 +2963,7 @@
     getCharacterMulticlassState,
     setCharacterMulticlassState,
     getCharacterMulticlassOptions,
+    getCharacterClassOptionValue,
     setCharacterMulticlassOptions,
     isCharacterClassOptionChecked,
     getCharacterHitDiceUsed,

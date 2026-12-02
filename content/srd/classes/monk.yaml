@@ -172,6 +172,7 @@ features:
   - id: monk-extra-attack
     level: 5
     name: 額外攻擊
+    extraAttack: {attacks: 2}
     pdfMerge: true
     actions:
       - mode: action

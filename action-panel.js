@@ -647,6 +647,44 @@
     return resolveFeatureRules(getRaceActionRules(raceName), mode, "race", () => "", getCharacterLevel());
   }
 
+  // 兼職（C7）：不同職業給的額外攻擊不疊加（content/srd/rules/multiclass.yaml）。按鈕的能力有 extraAttack（內容檔）時，
+  // 每個職業算出它的攻擊次數（那個職業達到等級的 extraAttack 取最大），只留次數最多的那個職業的按鈕（一樣多時留前面的職業）；
+  // 只限契約武器的（饑渴魔刃、饕餮魔刃，pactWeapon）次數比任何武器的最多次數還多時才另外留。只有一個來源時什麼都不藏。
+  function withoutStackedExtraAttacks(entries) {
+    const classEntries = getClassEntries();
+    const sources = new Map();
+    const owners = new Map();
+    entries.forEach(entry => {
+      if (!entry.featureId) return;
+      // 魔能祈喚的按鈕（來源可能標成職業或魔能祈喚）：契術師附錄小節的 extraAttack。
+      const part = (globalScope.getClassRules?.("warlock")?.appendix || []).flatMap(item => item.parts || [])
+        .find(item => item.id === entry.featureId && item.extraAttack);
+      if (part) {
+        const source = sources.get("pact") || { attacks: 0, pact: true };
+        source.attacks = Math.max(source.attacks, part.extraAttack.attacks);
+        sources.set("pact", source);
+        owners.set(entry, "pact");
+        return;
+      }
+      if (entry.source !== FEATURE_SOURCE_LABELS.class) return;
+      const owner = classEntries.find(({ classId }) => (globalScope.getClassFeatureRules?.(classId) || [])
+        .some(feature => feature.id === entry.featureId && feature.extraAttack));
+      if (!owner) return;
+      if (!sources.has(owner.classId)) {
+        const attacks = Math.max(0, ...(globalScope.getClassFeatureRules?.(owner.classId) || [])
+          .filter(feature => feature.extraAttack && feature.level <= owner.level).map(feature => feature.extraAttack.attacks));
+        sources.set(owner.classId, { attacks, pact: false });
+      }
+      owners.set(entry, owner.classId);
+    });
+    if (sources.size < 2) return entries;
+    const anyWeapon = [...sources.entries()].filter(([, source]) => !source.pact);
+    const best = anyWeapon.reduce((winner, next) => next[1].attacks > winner[1].attacks ? next : winner, anyWeapon[0] || [null, { attacks: 0 }]);
+    const keep = new Set(best[0] ? [best[0]] : []);
+    if ((sources.get("pact")?.attacks || 0) > best[1].attacks) keep.add("pact");
+    return entries.filter(entry => !owners.has(entry) || keep.has(owners.get(entry)));
+  }
+
   function getDynamicOptions(mode) {
     if (mode !== "action" && mode !== "bonus" && mode !== "reaction" && mode !== "movement") return [];
     const entries = [
@@ -659,7 +697,7 @@
       ...(globalScope.UserContent?.getOptionLibraryActionEntries?.(mode) || [])
     ];
     const seen = new Set();
-    return entries.filter(entry => {
+    return withoutStackedExtraAttacks(entries).filter(entry => {
       const fingerprint = `${entry.source}|${entry.label}|${entry.description}`.replace(/\s+/g, " ");
       if (seen.has(fingerprint)) return false;
       seen.add(fingerprint);
