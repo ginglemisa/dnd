@@ -111,8 +111,8 @@
 
 | 檔案 | 函式 | 會怎樣算錯 | 步 |
 | --- | --- | --- | --- |
-| index.html | `isShareFieldRelevant()`、`collectShareState()` 的德魯伊 `data.druid` | 判斷讀 `data.class`／`data.level`（起始職業）：其他職業的頂層控制項（例如兼職德魯伊的 `druid-land`）與兼職德魯伊的已知形態不分享 | C3／C7 |
-| index.html | `restoreInventoryState()` 的契約武器 | 只在起始職業是契術師時不把契約那一手補進物品欄 | C7 |
+| index.html | `isShareFieldRelevant()`、`collectShareState()` 的德魯伊 `data.druid` | 判斷讀 `data.class`／`data.level`（起始職業）：其他職業的頂層控制項（例如兼職德魯伊的 `druid-land`）與兼職德魯伊的已知形態不分享 | C3／C7（已知形態 C7 已改：`stateHasClass()`） |
+| index.html | `restoreInventoryState()` 的契約武器 | 只在起始職業是契術師時不把契約那一手補進物品欄 | C7 已改 |
 | class-features-ui.js | `getCurrentClassOptionOwner()`、`updateClassFeature()`、`syncLevelOptions()`、`syncSubclassOptions()`、選項記憶 | 一律讀 `#class`／`#level`／`#subclass`，職業頁與職業選項只處理起始職業；其他職業的選項只存在 `__multiclass` 的 `options`，還沒有畫面 | C2／C3 |
 | class-features-ui.js | 升級戲法、能力自選法術、缺項提醒 | 只看起始職業 | C3／C6 |
 | user-content.js | 找不到的自創子職提示（職業頁） | 只對起始職業 | C3 |
@@ -126,11 +126,11 @@
 | sheet-spells.js、index.html | 法術位（`getSpellSlotCounts(getSpellCastingClassEntry())`）、`resetSpellSlotsAfterCharacterChange()` | 只算起始職業，沒用兼職施法者表合併，契約沒分開 | C6 |
 | spell-management.js、spellbook.js、sheet-spells.js | `getLimits()`、`castingEntry`、`getSpellPrepareWarning()` | 準備數、戲法數只有起始職業一組；兼職職業準備的法術判成不能用 | C6 |
 | share-readonly.js | `currentClass`、`getSpellChangeRule()` | 換法術規則只看起始職業 | C6 |
-| index.html | `getSingleClassRuleOptions()`（AC、速度） | 無甲防禦、快速移動等只看起始職業 | C7 |
-| character-rules.js | `getArmorClassFormula()`、`getArmorClassBreakdown()` | 只吃一個職業，沒有「多種算法擇最高」 | C7 |
-| character-rules.js、tabletop-mode.js、tabletop-resources.js、tabletop-actions.js | `getCharacterResourceSpecs()`（`getRestContext()`、`getAutomaticResourceSpecs()`、動作的次數） | 只吃起始職業＋總等級：起始職業的資源用總等級算（數量變多），其他職業的資源沒有 | C7 |
-| tabletop-mode.js | `getFontOfMagicContext()`（約 609 行 `[0]`） | 術士不是起始職業時魔力泉湧當成沒有 | C7 |
-| pdf-field-map.js、pdf-launcher.js | 全部讀 `state.class`／`state.level` | PDF 只寫起始職業與它的等級，生命骰、熟練、強效施法、法術位都只看起始職業 | C7 |
+| index.html | `getSingleClassRuleOptions()`（AC、速度） | 無甲防禦、快速移動等只看起始職業 | C7 已改（函式刪掉，改傳 `classEntries`） |
+| character-rules.js | `getArmorClassFormula()`、`getArmorClassBreakdown()` | 只吃一個職業，沒有「多種算法擇最高」 | C7 已改 |
+| character-rules.js、tabletop-mode.js、tabletop-resources.js、tabletop-actions.js | `getCharacterResourceSpecs()`（`getRestContext()`、`getAutomaticResourceSpecs()`、動作的次數） | 只吃起始職業＋總等級：起始職業的資源用總等級算（數量變多），其他職業的資源沒有 | C7 已改（法術位的契約短休恢復在 C6） |
+| tabletop-mode.js | `getFontOfMagicContext()`（約 609 行 `[0]`） | 術士不是起始職業時魔力泉湧當成沒有 | C7 已改 |
+| pdf-field-map.js、pdf-launcher.js | 全部讀 `state.class`／`state.level` | PDF 只寫起始職業與它的等級，生命骰、熟練、強效施法、法術位都只看起始職業 | C7 已改職業、子職、等級、生命骰、特性欄、強效施法、祈喚、熟練加值；護甲／武器熟練（C5）與法術位（C6）由匯出流程帶頁面算好的值 |
 
 已經逐一處理每個職業、不用改的約 20 處（例：`getActiveClassGrants()`、武器精通、同調上限、`hasSpellcastingCapabilityForSelections()`、法術來源、`getClassHintEntries()`、選項庫的掛位置、`getFeatChoiceSpecs()`）。
 
@@ -194,5 +194,5 @@
 | C4 | 生命骰按鈕與視窗、短休、長休、跑團（mockup；骰子圖這時定） |
 | C5 | 熟練加值看總等級；兼職熟練、專長欄位（屬性提升）、HP |
 | C6 | 法術：合併法術位（三分之一捨去）、契約另算、各職業的施法屬性與準備數 |
-| C7 | 跑團資源與動作、AC 擇一、額外攻擊不疊加、PDF |
+| C7 | 跑團資源與動作、AC 擇一、額外攻擊不疊加、PDF（分支 `claude/mc-c7-f3dea6`，見 BEHAVIOR.md「兼職：跑團資源、AC、額外攻擊、PDF」） |
 | C8 | 上線前：完整回歸、離線版、手機、四種外觀、使用者驗收 |
