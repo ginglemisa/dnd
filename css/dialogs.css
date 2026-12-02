@@ -2084,7 +2084,7 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
 
 
 /* 「選這個職業」的確認視窗（class-ritual.js）：舞台是職業名稱的文字動畫，只在支援容器查詢、沒開減少動態效果時建立。
-   舞台的尺寸都用容器查詢單位（cqmin＝舞台高度），跟著舞台縮放。開場句在名稱落定後淡入（is-pending → is-shown）。 */
+   舞台的尺寸都用容器查詢單位（cqmin＝舞台高度），跟著舞台縮放。開場句一開始就出現、沒有動畫。 */
 .class-ritual-stage {
   position: relative;
   container-type: size;
@@ -2352,15 +2352,6 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   margin: 0 0 0.6rem;
   font-weight: 700;
   line-height: 1.6;
-}
-
-.class-ritual__opening.is-pending {
-  opacity: 0;
-  transition: opacity 0.45s ease;
-}
-
-.class-ritual__opening.is-pending.is-shown {
-  opacity: 1;
 }
 
 .class-ritual__note {

@@ -3,7 +3,7 @@
  *
  * 角色還沒有職業時，角色能力視窗「職業」頁籤的「選這個職業」打開這個視窗；按「成為〇〇」才由呼叫端設定職業。
  * 動畫只在這裡出現：瀏覽器不支援容器查詢單位（舊 iPhone，功能偵測）或開了「減少動態效果」時不播，視窗與文字相同。
- * 每個職業一種效果、文字由使用者 12-02 指定；效果都循環播放到視窗關掉，「落定」只決定開場句什麼時候淡入。
+ * 每個職業一種效果、文字由使用者 12-02 指定；效果都循環播放到視窗關掉；「落定」是開頭登場完成的時間（舞台的 data-ritual-state）。開場句、說明句一開始就出現、沒有動畫（使用者 12-02）。
  * 點一下舞台直接跳到落定；按鈕一開始就能按。
  *
  * 引擎（ENGINE 段）不依賴網站其他檔案，`.mockup/multiclass-c3/paladin-demo.html` 的展示頁複製同一段。
@@ -197,6 +197,7 @@
 
   // 吟遊詩人：13 Path ribbon（彎道）。一整段搭訕詞沿著彎曲的色帶從右往左流過，流完接回開頭。
   // 每秒流過 72 個單位（約 4.8 個字；展示頁是 24，使用者 12-02 先加快到 36、再加快兩倍）。
+  const BARD_LINE = "這位美麗的女士請原諒我的冒昧但當我踏進這間酒館的那一刻我便知道命運女神一定偷偷修改了我的人生劇本因為即便我曾見過精靈王國的月光矮人王冠上的寶石以及金龍巢穴中堆積如山的財寶也沒有任何事物能與妳的雙眼相提並論倘若妳願意賞光與我共飲一杯我將為妳譜寫一首足以流傳千年的歌謠當然如果妳不喜歡音樂我也略懂舞蹈詩詞廚藝按摩與二十七種不同風格的情話另外我想冒昧請教一下站在妳身後那位拿著菜刀面色不善的先生是妳的丈夫還是我今晚的任務　　　";
   const BARD_SPEED = 72;
 
   function bardEffect(root) {
@@ -779,7 +780,7 @@
     wizard: "你在書頁與符文之間鑽研多年，終於掌握了改寫現實的咒語。"
   });
 
-  // 視窗內容（舞台＋開場句＋說明句）。有舞台時開場句在名稱落定後淡入（跳過時立刻出現）。
+  // 視窗內容（舞台＋開場句＋說明句）。開場句與說明句一開始就出現、沒有動畫（使用者 12-02）。
   // 回傳 { element, stage（沒有舞台時 null）, animated }。
   function buildContent(classId, className) {
     const content = el("div", "class-ritual");
@@ -787,9 +788,8 @@
     const opening = OPENING_LINES[classId] ? el("p", "class-ritual__opening", OPENING_LINES[classId]) : null;
     let stage = null;
     if (animated) {
-      stage = createStage(classId, { onSettle: () => opening?.classList.add("is-shown") });
+      stage = createStage(classId);
       content.appendChild(stage.element);
-      opening?.classList.add("is-pending");
     }
     if (opening) content.appendChild(opening);
     content.appendChild(el("p", "class-ritual__note", `角色職業會設為${className}，職業能力可以在「特性」頁籤查看與選擇。`));
