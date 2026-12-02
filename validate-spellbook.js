@@ -1761,6 +1761,25 @@ async function verifyMulticlassSpellcasting(browser, url) {
     await page.locator(".app-dialog__button--primary", { hasText: "儲存" }).click();
     assert.deepEqual(await page.evaluate(() => SpellManagement.getPlayerEntries().map(entry => [entry.spellId, entry.spellClass])),
       [["cure-wounds", "druid"], ["magic-missile", "wizard"], ["shield", "wizard"]], "C6：在法師頁籤勾的記法師");
+    // 升級額外戲法（4 級）：兼職法師在它自己的容器有一份選單，選的戲法記法師、名額照法師（C3-a 留給 C6 的）。
+    const levelUp = await page.evaluate(async base => {
+      applyStateObject({ ...base, class: "druid", level: "4", "spellcasting-ability": "wis",
+        __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 4, options: { values: { "mc-spellcasting-ability": "int" } } }] },
+        __spellManagement: { version: 2, manual: false, entries: [] } });
+      await new Promise(resolve => setTimeout(resolve, 150));
+      const select = document.getElementById("class-level-up-cantrip-wizard-4");
+      const out = { inContainer: Boolean(select?.closest("#classFeatures-wizard")), starting: Boolean(document.querySelector("#classFeatures #class-level-up-cantrip")),
+        options: select ? Array.from(select.options).filter(option => option.value).length : 0 };
+      // 法師戲法名額 4（4 級）：先放 3 個法師戲法，再用升級選單選第 4 個。
+      SpellManagement.setPlayerEntries(["light", "mage-hand", "message"].map(spellId => ({ spellId, spellClass: "wizard", level: 0 })));
+      out.set = setLevelUpCantrip(4, "fire-bolt", "wizard");
+      out.entry = SpellManagement.getPlayerEntries().find(entry => entry.spellId === "fire-bolt");
+      out.druidState = getLevelUpCantripStates().filter(state => state.className === "druid").map(state => Boolean(state.entry));
+      return out;
+    }, base);
+    assert.deepEqual([levelUp.inContainer, levelUp.starting, levelUp.options > 0, levelUp.set], [true, true, true, true], "C6：兼職法師的升級額外戲法選單在它的容器、可以選");
+    assert.deepEqual([levelUp.entry?.spellClass, levelUp.entry?.classFeatureCantrip], ["wizard", "class-wizard-level-4"], "C6：升級額外戲法記法師、帶法師的標記");
+    assert.deepEqual(levelUp.druidState, [false], "C6：法師的戲法不算德魯伊的升級額外戲法");
     assert.deepEqual(errors, [], "C6：沒有執行錯誤");
     console.log("Multiclass spellcasting (C6): merged slots, pact card, per-class abilities and limits, prepare tabs, rest and casting passed.");
   } finally { await page.close(); }
