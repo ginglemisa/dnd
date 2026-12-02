@@ -1163,6 +1163,8 @@
   // 8 pt 還放不下時截斷，在放得下的最後一個字後面寫半形「...」（「...」本身也在框內）。兼職時的簡寫在 pdf-field-map.js。
   const CLASS_NAME_FIELDS = Object.freeze(['Class1', 'Subclass1', 'class', 'sub']);
   const CLASS_NAME_MIN_FONT_SIZE = 8;
+  // 這一次匯出在 8 pt 截斷過的職業、子職欄（fitPayloadTextFields 開頭清空；可編輯版的外觀字級讀它）。
+  const truncatedClassNameFields = new Set();
 
   function fitClassNameField(field, cjkFont, preferredSize, layoutSettings) {
     const text = (field.getText?.() || '').replace(/\r?\n/g, ' ').trim();
@@ -1179,6 +1181,7 @@
     if (fitted >= CLASS_NAME_MIN_FONT_SIZE) return fitted;
     if (cjkFont.widthOfTextAtSize(text, CLASS_NAME_MIN_FONT_SIZE) > usableWidth) {
       field.setText(truncateTextToWidth(text, cjkFont, CLASS_NAME_MIN_FONT_SIZE, usableWidth, '...'));
+      truncatedClassNameFields.add(field.getName());
     }
     return CLASS_NAME_MIN_FONT_SIZE;
   }
@@ -1386,6 +1389,7 @@
   }
 
   function fitPayloadTextFields(form, payload, cjkFont, layoutSettings) {
+    truncatedClassNameFields.clear();
     Object.entries(payload).forEach(([fieldName, value]) => {
       if (typeof value === 'boolean') return;
       try {
@@ -1468,6 +1472,8 @@
   });
 
   function getEditableAppearanceFontSize(field, cjkFont, preferredSize, layoutSettings) {
+    // 職業、子職欄在 8 pt 截斷過的：外觀也停在 8 pt（縮短的文字不再放大）。
+    if (truncatedClassNameFields.has(field.getName())) return CLASS_NAME_MIN_FONT_SIZE;
     if (field.isMultiline()) {
       return getFittedFontSize(field, cjkFont, preferredSize, layoutSettings);
     }

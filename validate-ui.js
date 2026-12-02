@@ -8741,6 +8741,53 @@ async function verifyMulticlassSaveFormat(browser, url) {
   } finally { await page.close(); }
 }
 
+// PDF 職業、子職欄（使用者 12-02）：最低 8 pt，再放不下截斷加半形「...」；兩個以上職業用一字簡寫。只用公開的橫式範本
+// （verifyPdf 之後、頁面已載入 pdf-lib 與 pdf-export.js）：單職業維持全名、四職業截斷後兩種版面都停在 8 pt。
+async function verifyPdfClassNameFit(page) {
+  const result = await page.evaluate(async () => {
+    const create = URL.createObjectURL.bind(URL);
+    let blob;
+    URL.createObjectURL = value => { blob = value; return create(value); };
+    const read = form => ["Subclass1", "Class1"].map(name => {
+      const field = form.getTextField(name);
+      const size = ((field.acroField.getDefaultAppearance?.() || "").match(/([\d.]+)\s+Tf/) || [])[1] || "";
+      return `${field.getText()}|${size}`;
+    });
+    const flatten = PDFLib.PDFForm.prototype.flatten;
+    let compact = null;
+    PDFLib.PDFForm.prototype.flatten = function (options) { compact = read(this); return flatten.call(this, options); };
+    const base = { race: "human", background: "soldier", str: "14", dex: "14", con: "14", int: "14", wis: "14", cha: "14" };
+    const out = {};
+    try {
+      for (const [key, state] of Object.entries({
+        single: { ...base, class: "barbarian", level: "5" },
+        four: { ...base, class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3, subclassId: "" },
+          { classId: "cleric", level: 3, subclassId: "" }, { classId: "rogue", level: 3, subclassId: "" }] } }
+      })) {
+        applyStateObject(state);
+        const collected = collectStateObject({ includeDerivedSpellRows: true });
+        await exportCharacterPdfFromState(collected, { outputMode: "compact", characterName: "測試", englishName: "" });
+        const editableBlob = await exportCharacterPdfFromState(collected, { outputMode: "editable", characterName: "測試", englishName: "" }).then(() => blob);
+        out[key] = { compact, editable: read((await PDFLib.PDFDocument.load(await editableBlob.arrayBuffer())).getForm()) };
+      }
+    } finally {
+      PDFLib.PDFForm.prototype.flatten = flatten;
+      URL.createObjectURL = create;
+      applyStateObject({});
+    }
+    return out;
+  });
+  assert.deepEqual(result.single.compact, ["野蠻人|9.7", "狂戰士道途|9.7"], "a single class keeps the full names");
+  for (const mode of ["compact", "editable"]) {
+    result.four[mode].forEach((value, index) => {
+      const [text, size] = value.split("|");
+      assert.ok(text.endsWith("...") && size === "8", `four classes are cut with ... at 8 pt (${mode} ${index}): ${value}`);
+    });
+    assert.ok(result.four[mode][0].startsWith("戰5/法3/"), `one-character class names (${mode}): ${result.four[mode][0]}`);
+  }
+  console.log("PDF class and subclass fields: full names for one class, one-character names and ... at 8 pt for four classes (third-party compact and editable) passed.");
+}
+
 // 兼職 C7：讀檔與分享看所有職業（兼職德魯伊的已知形態、兼職契術師的契約武器不補進物品欄、兼職武僧的「武藝」），PDF 寫所有職業。
 async function verifyMulticlassC7Data(browser, url) {
   const page = await newUiPage(browser);
@@ -16671,6 +16718,7 @@ async function main() {
       try {
         await page.goto(url);
         await verifyPdf(page, sections.has("--pdf-fields-only"));
+        if (!sections.has("--pdf-fields-only")) await verifyPdfClassNameFit(page);
       } finally { await page.close(); }
     }
     assert.deepEqual(browserErrors, [], "UI browser errors");
