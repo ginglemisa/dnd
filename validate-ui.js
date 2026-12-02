@@ -3504,13 +3504,13 @@ async function verifyClassViewRow(browser, url) {
       return sections.length > 0 && sections.every(section => section.dataset.featureLevel === "1") && !document.getElementById("classFeatures-wizard").hidden
         && document.querySelectorAll("#classViewFeatures section").length === 0;
     })], ["查看高等級特性", true], "the new multiclass is owned: level 1 features in its own container, no subclass before level 3");
-    // 起始職業實心點、兼職空心圈，讀屏分得出（使用者 12-02）。
+    // 起始職業五角星、兼職圓點，讀屏分得出（使用者 12-02）。
     assert.deepEqual(await page.evaluate(() => Array.from(document.querySelectorAll('#character-features-picker [data-feature-picker="class"] [data-picker-value]'))
       .filter(button => !button.querySelector(".character-features-picker__owned").hidden).map(button => {
         const dot = button.querySelector(".character-features-picker__owned");
-        return [button.getAttribute("aria-label"), dot.dataset.ownedKind, getComputedStyle(dot).backgroundColor === "rgba(0, 0, 0, 0)"];
+        return [button.getAttribute("aria-label"), dot.dataset.ownedKind, getComputedStyle(dot).clipPath.startsWith("polygon"), getComputedStyle(dot).borderRadius];
       })),
-    [["聖騎士（角色的起始職業）", "starting", false], ["法師（角色的兼職）", "multiclass", true]], "the starting class has a filled dot, the multiclass a ring");
+    [["聖騎士（角色的起始職業）", "starting", true, "0px"], ["法師（角色的兼職）", "multiclass", false, "50%"]], "the starting class has a star, the multiclass a dot");
     // 已兼職的職業，「職業」頁網站版預設是兼職表格；「顯示原表格」⇄「顯示兼職表格」切換（使用者 12-02）。
     await tab("creation");
     const creationTable = () => page.evaluate(() => [document.querySelector('#class-creation-panel [data-class-view-action="creation-table"]')?.textContent,

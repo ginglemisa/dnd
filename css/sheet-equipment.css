@@ -720,7 +720,7 @@
   border-top: 1px dashed var(--border-strong);
 }
 
-/* 職業圖示右下角的標記：角色擁有的職業（B14、B15）。起始職業是實心點、兼職是空心圈（同大小、同強調色；使用者 12-02）。 */
+/* 職業圖示右下角的標記：角色擁有的職業（B14、B15）。起始職業是五角星、兼職是圓點（同強調色；使用者 12-02）。 */
 .character-features-picker .character-features-picker__option {
   position: relative;
 }
@@ -729,16 +729,20 @@
   position: absolute;
   right: 0.3rem;
   bottom: 0.3rem;
-  box-sizing: border-box;
   width: 8px;
   height: 8px;
-  border: 2px solid var(--accent);
   border-radius: 50%;
   background: var(--accent);
 }
 
-.character-features-picker__owned[data-owned-kind="multiclass"] {
-  background: transparent;
+/* 五角星用 clip-path 從同一塊強調色剪出來（iOS 15 支援），比圓點大一點才看得出星形。 */
+.character-features-picker__owned[data-owned-kind="starting"] {
+  right: 0.25rem;
+  bottom: 0.25rem;
+  width: 11px;
+  height: 11px;
+  border-radius: 0;
+  clip-path: polygon(50% 0%, 61.8% 35.4%, 98% 35.4%, 68.7% 57.3%, 79.4% 91%, 50% 70%, 20.6% 91%, 31.3% 57.3%, 2% 35.4%, 38.2% 35.4%);
 }
 
 /* 角色已兼職的職業「職業」頁的「顯示原表格／顯示兼職表格」只換網站版：SRD 版時收起。 */

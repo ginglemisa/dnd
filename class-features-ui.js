@@ -2364,7 +2364,7 @@ function syncCharacterFeaturePicker(tab = document.querySelector('.character-fea
       button.setAttribute("aria-pressed", String(button === current));
       if (isClass) {
         // 職業圖示只換正在看的職業，不改角色：分享頁也可以點（C7）。角色擁有的職業右下角一個標記（B14、B15）：
-        // 起始職業實心點、兼職空心圈；讀屏接「（角色的起始職業）」「（角色的兼職）」（沒開兼職時「（角色的職業）」）。
+        // 起始職業五角星、兼職圓點；讀屏接「（角色的起始職業）」「（角色的兼職）」（沒開兼職時「（角色的職業）」）。
         const option = Array.from(select?.options || []).find(item => item.value === button.dataset.pickerValue);
         const kind = owned.get(button.dataset.pickerValue) || "";
         const suffix = kind === "multiclass" ? "（角色的兼職）" : kind ? (multiclassOn ? "（角色的起始職業）" : "（角色的職業）") : "";
