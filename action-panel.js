@@ -137,12 +137,12 @@
   // 說明段落依段落 ID 讀 classTabletopText，不解析職業頁標題或內文。附錄小節的 source: invocation 按鈕是魔能祈喚本身。
   const classActionRuleCache = new Map();
 
-  function getClassActionLabel(label, fallback) {
+  function getClassActionLabel(label, fallback, className) {
     if (typeof label === "string") return label;
     if (!label?.byLevel) return fallback;
     return () => {
       let text = fallback;
-      for (const [from, entry] of Object.entries(label.byLevel)) if (getCharacterLevel() >= Number(from)) text = entry;
+      for (const [from, entry] of Object.entries(label.byLevel)) if (getClassRuleLevel(className) >= Number(from)) text = entry;
       return text;
     };
   }
@@ -165,7 +165,7 @@
         mode: action.mode,
         level: action.level ?? level,
         key: action.key,
-        label: getClassActionLabel(action.label, plainLabel ? name : `等級 ${level}：${name}${suffix}`),
+        label: getClassActionLabel(action.label, plainLabel ? name : `等級 ${level}：${name}${suffix}`, className),
         descriptionIds: Object.freeze([descriptionId, ...(action.append || []).filter(id => featureLevels.has(id))
           .map(id => Object.freeze({ id, level: featureLevels.get(id) }))]),
         source: action.source === "invocation" ? "invocation" : "class",
@@ -243,8 +243,24 @@
     return (hash >>> 0).toString(36);
   }
 
+  // 兼職預備（A3）：總等級（專長、種族看這個；沒選職業時照等級欄，等級未填時 1 級），經 character-rules.js。
   function getCharacterLevel() {
-    return Number(document.getElementById("level")?.value) || 1;
+    return Number(globalScope.getCharacterTotalLevel?.(null, { withoutClass: true })) || 1;
+  }
+
+  // 角色的職業（character-rules.js 的 getCharacterClassEntries()；現在只有一筆）。
+  function getClassEntries() {
+    return globalScope.getCharacterClassEntries?.() || [];
+  }
+
+  // 某個職業的職業等級：角色沒有這個職業時 0，等級未填時 1 級。
+  function getClassLevel(className) {
+    return Number(globalScope.getCharacterClassLevel?.(className)) || 0;
+  }
+
+  // 職業能力（按鈕、說明的等級門檻與數值）看的等級：角色有這個職業時是它的職業等級，否則照總等級（查閱別的職業的段落時，舊行為）。
+  function getClassRuleLevel(className) {
+    return getClassLevel(className) || getCharacterLevel();
   }
 
   // 角色卡的熟練加值（含魔法物品，index.html 的 getProficiencyBonus）；沒有時依等級。
@@ -265,7 +281,7 @@
       return rules.actions.flatMap(action => {
         if (action.mode !== mode || getCharacterLevel() < action.level) return [];
         let description = globalScope.getFeatText(feat).actions[action.key];
-        if (action.proficiencyValue && document.getElementById("level")?.value) {
+        if (action.proficiencyValue && globalScope.isCharacterLevelSet?.()) {
           description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));
         }
         // 角色卡上的自訂專長（user-content.js）：說明的 {名稱} 在角色卡換成文字，跑團由 UserContent 代入數值並顯示骰式按鈕。
@@ -361,13 +377,13 @@
   // 魔能祈喚本身的按鈕（內容檔附錄小節的 source: invocation 動作）：說明為整段祈喚文字。
   // 自訂魔能祈喚（4d）的按鈕接在內建後面：說明照自訂內容（數值填空、骰式可點），不扣資源。
   function getSelectedInvocationEntries(mode) {
-    if (typeof eldritchInvocations === "undefined" || document.getElementById("class")?.value !== "warlock") return [];
+    if (typeof eldritchInvocations === "undefined" || !getClassLevel("warlock")) return [];
     return [...getBuiltinInvocationEntries(mode), ...(globalScope.UserContent?.getClassOptionActionEntries?.(mode, FEATURE_SOURCE_LABELS.invocation) || [])];
   }
 
   function getBuiltinInvocationEntries(mode) {
     return getClassActionRules("warlock").filter(rule => rule.source === "invocation" && rule.mode === mode).flatMap(rule => {
-      if (getCharacterLevel() < rule.level || !hasSelectedEldritchInvocation(rule.invocation)) return [];
+      if (getClassRuleLevel("warlock") < rule.level || !hasSelectedEldritchInvocation(rule.invocation)) return [];
       if (rule.requiresInvocation && !hasSelectedEldritchInvocation(rule.requiresInvocation)) return [];
       const invocation = eldritchInvocations.find(entry => entry.id === rule.invocation);
       if (!invocation) return [];
@@ -383,7 +399,7 @@
   }
 
   function getSelectedMetamagicEntries(mode) {
-    if (mode !== "bonus" || document.getElementById("class")?.value !== "sorcerer" || getCharacterLevel() < 2) return [];
+    if (mode !== "bonus" || getClassLevel("sorcerer") < 2) return [];
 
     return Array.from(
       document.querySelectorAll("#metamagicOptions input[data-metamagic-name]:checked")
@@ -427,11 +443,11 @@
   // tabletop 為各段落的跑團動作說明，summaries 為跑團總覽與 tabletop 不同時的版本。網站只處理一種標記：
   // - data-tabletop-value="名稱"：內文是通用文字，跑團改顯示該職業內容檔數值（特性表欄位、values）
   //   依目前等級與屬性值算出的文字（character-rules.js 的 getClassValueText，套用 format）；無值時保留通用文字。
-  function getClassValueContext() {
-    const field = id => String(document.getElementById(id)?.value || "").trim();
+  // 職業說明的數值（內容檔 values）：看這個職業的職業等級；等級未填時另外標記（levelBlank）。
+  function getClassValueContext(className) {
     return {
-      level: getCharacterLevel(),
-      levelBlank: !field("level"),
+      level: getClassRuleLevel(className),
+      levelBlank: !globalScope.isCharacterLevelSet?.(),
       proficiencyBonus: getProficiencyBonus(),
       abilityScores: Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id => [id, readAbilityScore(id)]))
     };
@@ -528,7 +544,7 @@
       return globalScope.UserContent.renderUserFeatureTabletopText(userText.dataset.userFeature, userText.dataset.userText, { overview });
     }
     const copy = block.cloneNode(true);
-    const context = getClassValueContext();
+    const context = getClassValueContext(className);
     copy.querySelectorAll("[data-tabletop-value]").forEach(element => resolveTabletopValue(element, className, context));
     return classDescriptionToPlainText(copy);
   }
@@ -536,7 +552,7 @@
   // descriptionIds 為 "id" 或 ["id", { id, level }]；已達等級的段落依序以空行串接。
   // 任一需要的段落缺少時回傳空字串：按鈕不出現（建置與回歸檢查會回報缺少的段落）。
   function getClassActionDescription(className, descriptionIds) {
-    const level = getCharacterLevel();
+    const level = getClassRuleLevel(className);
     const parts = [];
     for (const item of [].concat(descriptionIds || [])) {
       const isGated = Boolean(item) && typeof item === "object";
@@ -588,11 +604,11 @@
     return issues;
   }
 
-  function resolveFeatureRules(rules, mode, source, describe) {
-    const level = getCharacterLevel();
+  // level：職業按鈕是那個職業的職業等級，種族按鈕是總等級。
+  function resolveFeatureRules(rules, mode, source, describe, level) {
     return rules.flatMap(rule => {
       if (rule.mode !== mode || level < rule.level) return [];
-      if (rule.className && document.getElementById("class")?.value !== rule.className) return [];
+      if (rule.className && !getClassLevel(rule.className)) return [];
       if (rule.choiceId && document.getElementById(rule.choiceId)?.value !== rule.choiceValue) return [];
       if (rule.checkedId && !document.getElementById(rule.checkedId)?.checked) return [];
       if (rule.invocation && !hasSelectedEldritchInvocation(rule.invocation)) return [];
@@ -619,15 +635,54 @@
     });
   }
 
+  // 每個職業看自己的職業等級。
   function getExplicitClassEntries(mode) {
-    const className = document.getElementById("class")?.value || "";
-    return resolveFeatureRules(getClassActionRules(className).filter(rule => rule.source === "class"), mode, "class",
-      rule => getClassActionDescription(className, rule.descriptionIds));
+    return getClassEntries().flatMap(({ classId: className }) =>
+      resolveFeatureRules(getClassActionRules(className).filter(rule => rule.source === "class"), mode, "class",
+        rule => getClassActionDescription(className, rule.descriptionIds), getClassRuleLevel(className)));
   }
 
   function getExplicitRaceEntries(mode) {
     const raceName = document.getElementById("race")?.value || "";
-    return resolveFeatureRules(getRaceActionRules(raceName), mode, "race", () => "");
+    return resolveFeatureRules(getRaceActionRules(raceName), mode, "race", () => "", getCharacterLevel());
+  }
+
+  // 兼職（C7）：不同職業給的額外攻擊不疊加（content/srd/rules/multiclass.yaml）。按鈕的能力有 extraAttack（內容檔）時，
+  // 每個職業算出它的攻擊次數（那個職業達到等級的 extraAttack 取最大），只留次數最多的那個職業的按鈕（一樣多時留前面的職業）；
+  // 只限契約武器的（饑渴魔刃、饕餮魔刃，pactWeapon）次數比任何武器的最多次數還多時才另外留。只有一個來源時什麼都不藏。
+  function withoutStackedExtraAttacks(entries) {
+    const classEntries = getClassEntries();
+    const sources = new Map();
+    const owners = new Map();
+    entries.forEach(entry => {
+      if (!entry.featureId) return;
+      // 魔能祈喚的按鈕（來源可能標成職業或魔能祈喚）：契術師附錄小節的 extraAttack。
+      const part = (globalScope.getClassRules?.("warlock")?.appendix || []).flatMap(item => item.parts || [])
+        .find(item => item.id === entry.featureId && item.extraAttack);
+      if (part) {
+        const source = sources.get("pact") || { attacks: 0, pact: true };
+        source.attacks = Math.max(source.attacks, part.extraAttack.attacks);
+        sources.set("pact", source);
+        owners.set(entry, "pact");
+        return;
+      }
+      if (entry.source !== FEATURE_SOURCE_LABELS.class) return;
+      const owner = classEntries.find(({ classId }) => (globalScope.getClassFeatureRules?.(classId) || [])
+        .some(feature => feature.id === entry.featureId && feature.extraAttack));
+      if (!owner) return;
+      if (!sources.has(owner.classId)) {
+        const attacks = Math.max(0, ...(globalScope.getClassFeatureRules?.(owner.classId) || [])
+          .filter(feature => feature.extraAttack && feature.level <= owner.level).map(feature => feature.extraAttack.attacks));
+        sources.set(owner.classId, { attacks, pact: false });
+      }
+      owners.set(entry, owner.classId);
+    });
+    if (sources.size < 2) return entries;
+    const anyWeapon = [...sources.entries()].filter(([, source]) => !source.pact);
+    const best = anyWeapon.reduce((winner, next) => next[1].attacks > winner[1].attacks ? next : winner, anyWeapon[0] || [null, { attacks: 0 }]);
+    const keep = new Set(best[0] ? [best[0]] : []);
+    if ((sources.get("pact")?.attacks || 0) > best[1].attacks) keep.add("pact");
+    return entries.filter(entry => !owners.has(entry) || keep.has(owners.get(entry)));
   }
 
   function getDynamicOptions(mode) {
@@ -642,7 +697,7 @@
       ...(globalScope.UserContent?.getOptionLibraryActionEntries?.(mode) || [])
     ];
     const seen = new Set();
-    return entries.filter(entry => {
+    return withoutStackedExtraAttacks(entries).filter(entry => {
       const fingerprint = `${entry.source}|${entry.label}|${entry.description}`.replace(/\s+/g, " ");
       if (seen.has(fingerprint)) return false;
       seen.add(fingerprint);
@@ -728,17 +783,23 @@ function getModeOptions(mode) {
     );
   }
 
+  // 角色各職業的職業按鈕裡找這個按鈕：{ rule, className }，沒有時 null。
   function getCurrentClassActionRule(option) {
     if (option.source !== FEATURE_SOURCE_LABELS.class) return null;
-    return getClassActionRules(document.getElementById("class")?.value || "").find(rule => rule.key === option.key) || null;
+    for (const { classId: className } of getClassEntries()) {
+      const rule = getClassActionRules(className).find(item => item.key === option.key);
+      if (rule) return { rule, className };
+    }
+    return null;
   }
 
   function getTabletopDescription(option) {
     let description = option.description;
-    const selectedOnly = getCurrentClassActionRule(option)?.selectedOptionOnly;
+    const current = getCurrentClassActionRule(option);
+    const selectedOnly = current?.rule.selectedOptionOnly;
     if (selectedOnly) {
       // 跑團只顯示目前勾選的選項段落（例如狩獵目標）。
-      const className = document.getElementById("class")?.value || "";
+      const className = current.className;
       const choice = selectedOnly.options.find(item => document.getElementById(item.inputId)?.checked);
       description = (choice && getClassActionDescription(className, choice.blockId)) || `請在職業能力中選擇${selectedOnly.name}。`;
     }
@@ -747,8 +808,7 @@ function getModeOptions(mode) {
 
   // 跑團分頁：內容檔的 tabletopAlso 讓按鈕另外列在其他分頁（例如吟遊詩人激勵也列在動作）；tabletopHidden 不顯示。
   function getTabletopAlsoOptions(mode) {
-    const className = document.getElementById("class")?.value || "";
-    const rules = getClassActionRules(className).filter(rule => rule.tabletopAlso === mode);
+    const rules = getClassEntries().flatMap(({ classId }) => getClassActionRules(classId)).filter(rule => rule.tabletopAlso === mode);
     return [...new Set(rules.map(rule => rule.mode))].flatMap(otherMode => getModeOptions(otherMode)
       .filter(option => rules.some(rule => rule.mode === otherMode && rule.key === option.key)));
   }
@@ -764,13 +824,13 @@ function getModeOptions(mode) {
     return Object.freeze(
       [...(mode === "action" ? TABLETOP_ACTION_OPTIONS : []), ...(mode === "movement" ? TABLETOP_MOVEMENT_OPTIONS : []), ...getModeOptions(mode), ...getTabletopAlsoOptions(mode)]
         .filter(option => {
-          if (getCurrentClassActionRule(option)?.tabletopHidden) return false;
+          if (getCurrentClassActionRule(option)?.rule.tabletopHidden) return false;
           if (mode !== "movement") return true;
           if (option.key === "special-speeds" || option.key === "speed-changes") return false;
           return option.key !== "flying"
             || (globalScope.getRaceRules?.(document.getElementById("race")?.value || "")?.traits || []).some(trait => trait.flight && getCharacterLevel() >= trait.level)
             || Boolean(globalScope.TabletopMode?.getDruidForm?.()?.speeds?.["飛行"] || globalScope.TabletopMode?.getDruidForm?.()?.speeds?.["游泳"])
-            || (document.getElementById("class")?.value === "wizard" && globalScope.TabletopSpells?.isSpellCurrentlySelected?.("fly"));
+            || (getClassLevel("wizard") > 0 && globalScope.TabletopSpells?.isSpellCurrentlySelected?.("fly"));
         })
         .map(option => Object.freeze(getTabletopDescription(option.key === "unarmed" ? withUnarmedStrikeNumbers(option, { tabletop: true }) : option)))
     );

@@ -12,6 +12,16 @@
     "$schema": { "type": "string" },
     "id": { "$ref": "feature.schema.json#/definitions/id", "description": "職業 key，與存檔的 class 值相同：不可改名。" },
     "name": { "type": "string", "minLength": 1, "description": "職業名稱。" },
+    "shortName": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["medium", "narrow"],
+      "description": "職業的縮寫（兼職時特性視窗的職業頁籤依寬度選用：全名 → medium → narrow）。",
+      "properties": {
+        "medium": { "type": "string", "minLength": 1, "maxLength": 2, "description": "中等寬度用的兩字縮寫，例如「野蠻」。" },
+        "narrow": { "type": "string", "minLength": 1, "maxLength": 1, "description": "極窄時用的一字縮寫，例如「蠻」。" }
+      }
+    },
     "maxLevel": { "$ref": "feature.schema.json#/definitions/level", "description": "內容收錄到的最高等級；特性表列數依此產生。" },
     "subclassLevel": { "$ref": "feature.schema.json#/definitions/level", "description": "選擇子職的等級。" },
     "defaultSubclass": { "$ref": "feature.schema.json#/definitions/id", "description": "舊存檔沒有子職欄位時使用的子職 ID。" },
@@ -90,6 +100,7 @@
         }
       }
     },
+    "multiclass": { "$ref": "#/definitions/multiclass" },
     "equipment": {
       "type": "object",
       "additionalProperties": false,
@@ -300,6 +311,7 @@
         "level": { "$ref": "feature.schema.json#/definitions/level", "description": "可選擇此小節的最低職業等級（例如魔能祈喚的「契術師等級 5+」）；省略為 1。" },
         "cost": { "type": "integer", "minimum": 1, "maximum": 5, "description": "超魔法（kind: metamagic）消耗的術法點，跑團超魔法區的「使用」按鈕照這個數扣點；每個超魔法都要寫，detail 須寫成「－消耗：N 術法點」與它一致。" },
         "repeatable": { "const": true, "description": "可重複選擇（例如苦痛魔爆）。" },
+        "extraAttack": { "$ref": "feature.schema.json#/definitions/extraAttack", "description": "魔能祈喚（kind: invocations）勾了而且生效時的額外攻擊次數（饑渴魔刃、饕餮魔刃）。" },
         "spell": {
           "type": "object",
           "additionalProperties": false,
@@ -348,6 +360,39 @@
       "minItems": 1,
       "uniqueItems": true,
       "items": { "enum": ["力量", "敏捷", "體質", "智力", "感知", "魅力"] }
+    },
+    "multiclass": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "兼職：之後才加入這個職業時，從核心特質取得的項目（生命骰一律取得，不必寫）；1 級能力另照特性表取得。只有生命骰的職業寫 {}。weapons／armor／tools 文字只供顯示，機制看 proficiencies。",
+      "properties": {
+        "weapons": { "type": "string", "minLength": 1, "description": "取得的武器熟練（顯示文字）。" },
+        "armor": { "type": "string", "minLength": 1, "description": "取得的護甲訓練（顯示文字）。" },
+        "tools": { "type": "string", "minLength": 1, "description": "取得的工具熟練（顯示文字）。" },
+        "skills": { "type": "integer", "minimum": 1, "description": "從這個職業的技能清單（skills.from）選幾項技能熟練。" },
+        "proficiencies": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "熟練的機制資料，形狀同職業的 proficiencies（工具不寫存檔欄位）；有寫的項目才給。",
+          "properties": {
+            "weapons": { "$ref": "#/properties/proficiencies/properties/weapons" },
+            "armor": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["light", "medium", "heavy", "shield"] }, "description": "護甲訓練。" },
+            "tools": {
+              "description": "工具熟練。fixed：固定的工具；chooseFrom：從工具組（content/srd/equipment/tools.yaml 的工具組 ID）選 count 種。",
+              "oneOf": [
+                { "type": "object", "additionalProperties": false, "required": ["fixed"], "properties": { "fixed": { "type": "string", "minLength": 1 } } },
+                {
+                  "type": "object", "additionalProperties": false, "required": ["chooseFrom", "count"],
+                  "properties": {
+                    "chooseFrom": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "feature.schema.json#/definitions/id" } },
+                    "count": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: warlock
 name: 契術師
+shortName: { medium: 契術, narrow: 契 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: fiend
@@ -21,6 +22,10 @@ armor: 輕甲
 proficiencies:
   weapons: { categories: [simple] }
   armor: [light]
+multiclass:
+  armor: 輕甲
+  proficiencies:
+    armor: [light]
 equipment:
   A:
     items: [皮甲, 鐮刀, 匕首 ×2, 奧術法器（寶珠）, 書籍（玄祕學識）, 學者套組]
@@ -436,6 +441,7 @@ appendix:
         prerequisite: 5 級以上契術師、「刃之魔契」祈喚
         level: 5
         requires: warlock-pact-of-the-blade
+        extraAttack: {attacks: 2, pactWeapon: true}
         actions:
           - mode: action
             key: dynamic-action-warlock-curated-thirsting-blade
@@ -501,6 +507,7 @@ appendix:
         prerequisite: 12 級以上契術師、「饑渴魔刃」祈喚
         level: 12
         requires: warlock-thirsting-blade
+        extraAttack: {attacks: 3, pactWeapon: true}
         actions:
           - mode: action
             key: dynamic-action-warlock-curated-devouring-blade

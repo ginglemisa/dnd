@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: monk
 name: 武僧
+shortName: { medium: 武僧, narrow: 武 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: open-hand
@@ -22,6 +23,7 @@ proficiencies:
   weapons: { categories: [simple], martialWithProperty: [輕型] }
   armor: []
   tools: { chooseFrom: [artisan, instrument], count: 1, field: monk-tool-proficiency- }
+multiclass: {}  # 兼職只取得生命骰
 equipment:
   A:
     items: [短矛, 匕首 ×5, { choose: 工具熟練項所選的工匠工具或樂器, tools: [artisan, instrument] }, 探索套組]
@@ -170,6 +172,7 @@ features:
   - id: monk-extra-attack
     level: 5
     name: 額外攻擊
+    extraAttack: {attacks: 2}
     pdfMerge: true
     actions:
       - mode: action

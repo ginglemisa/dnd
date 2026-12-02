@@ -285,6 +285,77 @@ for (const className of ["paladin", "ranger"]) {
   assert.equal(rulesSandbox.window.getClassProgressionValue("sorcerer", "sorceryPoints", level), level, `術士 ${level} 級術法點`);
 });
 assert.deepEqual([2, 9, 10, 16, 17, 20].map(level => rulesSandbox.window.getMetamagicSelectionLimit(level)), [2, 2, 4, 4, 6, 6], "超魔法數量 2／10／17 級");
+
+// 兼職預備（A3）：職業與等級的讀法（給角色資料物件；角色卡欄位同樣的規則由 validate-ui.js 的 --data-only 經畫面驗證）。
+{
+  const rules = rulesSandbox.window;
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const fighter = level => ({ class: "fighter", level, subclass: "" });
+  assert.equal(rules.getCharacterTotalLevel(fighter("5")), 5, "總等級：單一職業就是職業等級");
+  assert.equal(rules.getCharacterClassLevel("fighter", fighter("5")), 5, "戰士的職業等級");
+  assert.equal(rules.getCharacterClassLevel("wizard", fighter("5")), 0, "沒有這個職業時職業等級是 0");
+  assert.equal(rules.hasCharacterClass("fighter", fighter("5")), true, "有這個職業");
+  assert.equal(rules.hasCharacterClass("wizard", fighter("5")), false, "沒有這個職業");
+  // 空白、讀不懂、超過 20：照 getCharacterClassEntries（空白當 1 級、上限 20）；blank 給數字時照舊程式的讀法。
+  for (const raw of ["", "abc", undefined]) {
+    assert.equal(rules.getCharacterTotalLevel(fighter(raw)), 1, `等級「${raw}」的總等級當 1 級`);
+    assert.equal(rules.getCharacterTotalLevel(fighter(raw), { blank: 0 }), 0, `等級「${raw}」給 blank: 0 時是 0`);
+    assert.equal(rules.getCharacterClassLevel("fighter", fighter(raw), { blank: 0 }), 0, `等級「${raw}」的職業等級給 blank: 0 時是 0`);
+    assert.equal(rules.getCharacterClassEntries(fighter(raw), { blank: 0 })[0].level, 0, `等級「${raw}」的清單給 blank: 0 時是 0`);
+    assert.equal(rules.isCharacterLevelSet(fighter(raw)), false, `等級「${raw}」算沒填`);
+  }
+  assert.equal(rules.getCharacterTotalLevel(fighter("25")), 20, "超過 20 級當 20 級");
+  assert.equal(rules.getCharacterTotalLevel(fighter("25"), { blank: 0 }), 20, "有填等級時 blank 不影響");
+  assert.equal(rules.isCharacterLevelSet(fighter("3")), true, "有填等級");
+  // 沒選職業：總等級預設 0，withoutClass 照樣讀等級欄（空白時同 blank，不給時當 1 級）；職業等級與起始職業都沒有。
+  const noClass = level => ({ class: "", level, subclass: "" });
+  assert.equal(rules.getCharacterTotalLevel(noClass("7")), 0, "沒選職業的總等級是 0");
+  assert.equal(rules.getCharacterTotalLevel(noClass("7"), { withoutClass: true }), 7, "沒選職業時 withoutClass 讀等級欄");
+  assert.equal(rules.getCharacterTotalLevel(noClass(""), { withoutClass: true }), 1, "沒選職業、等級空白時當 1 級");
+  assert.equal(rules.getCharacterTotalLevel(noClass(""), { withoutClass: true, blank: 0 }), 0, "沒選職業、等級空白、blank: 0 時是 0");
+  assert.equal(rules.getCharacterClassLevel("fighter", noClass("7")), 0, "沒選職業時職業等級是 0");
+  assert.equal(rules.getCharacterStartingClassEntry(noClass("7")), null, "沒選職業時沒有起始職業");
+  assert.deepEqual(plain(rules.getCharacterClassEntries({ class: "not-a-class", level: "3" })), [], "找不到的職業當成沒選");
+  // 找不到的自訂子職當成沒有子職；子職空白時是預設子職。
+  assert.deepEqual(plain(rules.getCharacterStartingClassEntry({ class: "fighter", level: "7", subclass: "user-sc-gone0000" })),
+    { classId: "fighter", level: 7, subclassId: "" }, "找不到的自訂子職當成沒有子職");
+  assert.equal(rules.getCharacterStartingClassEntry(fighter("3")).subclassId, rules.getClassRules("fighter").defaultSubclass, "子職空白時是預設子職");
+  // 擲骰標記：classes／totalLevel 的寫法和舊的 className／level／subclassId 結果相同。
+  const oldMarks = rules.getRollModeMarks({ className: "barbarian", level: "7", subclassId: "", race: "dwarf" });
+  const newMarks = rules.getRollModeMarks({ classes: [{ classId: "barbarian", level: 7, subclassId: "" }], totalLevel: 7, race: "dwarf" });
+  assert.ok(Object.keys(oldMarks).length > 0, "野蠻人 7 級有優勢標記");
+  assert.deepEqual(plain(newMarks), plain(oldMarks), "擲骰標記的新舊寫法相同");
+  // 兼職（C1）：開了兼職時清單是起始職業＋__multiclass 的其他職業，總等級加總；職業待選、找不到的、重複的不列；沒開或關著時只有起始職業。
+  const multi = (classes, extra = {}) => ({ class: "fighter", level: "5", subclass: "", __multiclass: { enabled: true, classes }, ...extra });
+  const mcState = multi([{ classId: "wizard", level: 3 }, { classId: "", level: 1 }, { classId: "not-a-class", level: 2 }, { classId: "rogue", level: 2, subclassId: "user-sc-gone0000" }]);
+  assert.deepEqual(plain(rules.getCharacterClassEntries(mcState)), [
+    { classId: "fighter", level: 5, subclassId: rules.getClassRules("fighter").defaultSubclass },
+    { classId: "wizard", level: 3, subclassId: rules.getClassRules("wizard").defaultSubclass },
+    { classId: "rogue", level: 2, subclassId: "" }], "兼職：起始職業在第一筆，接著其他職業；待選與找不到的職業不列，找不到的自訂子職當成沒有子職");
+  assert.equal(rules.getCharacterTotalLevel(mcState), 10, "兼職的總等級是職業等級加總");
+  assert.equal(rules.getCharacterClassLevel("wizard", mcState), 3, "兼職職業的職業等級");
+  assert.equal(rules.hasCharacterClass("rogue", mcState), true, "有兼職的職業");
+  assert.equal(rules.getCharacterStartingClassEntry(mcState).classId, "fighter", "起始職業還是第一筆");
+  assert.equal(rules.getCharacterTotalLevel(multi([{ classId: "wizard", level: 3 }]), { blank: 0 }), 8, "blank 只影響起始職業的等級欄");
+  assert.equal(rules.getCharacterTotalLevel({ ...multi([{ classId: "wizard", level: 3 }]), level: "" }, { blank: 0 }), 3, "起始職業等級空白、blank: 0 時只算兼職");
+  assert.deepEqual(plain(rules.getCharacterClassEntries(multi([{ classId: "fighter", level: 2 }, { classId: "wizard", level: 1 }, { classId: "wizard", level: 4 }]))).map(entry => [entry.classId, entry.level]),
+    [["fighter", 5], ["wizard", 1]], "和起始職業或前面重複的職業不列（預檢會擋，這裡只是不出錯）");
+  assert.equal(rules.getCharacterClassEntries({ ...mcState, __multiclass: { enabled: false, classes: [] } }).length, 1, "兼職關著時只有起始職業");
+  assert.equal(rules.getCharacterClassEntries(multi([])).length, 1, "開著但只有起始職業");
+  assert.deepEqual(plain(rules.getCharacterClassEntries({ ...mcState, class: "" })), [], "沒選起始職業時兼職的職業也不算");
+  assert.equal(rules.isCharacterMulticlassEnabled(mcState), true, "開了兼職");
+  assert.equal(rules.isCharacterMulticlassEnabled(fighter("5")), false, "沒有 __multiclass 是沒開");
+  // 預檢：不合格回傳說明，合格是空字串。
+  const inspect = rules.inspectCharacterMulticlass;
+  assert.equal(inspect(mcState), "", "合格的兼職資料");
+  assert.equal(inspect(fighter("5")), "", "沒有兼職欄位");
+  assert.match(inspect(multi([{ classId: "wizard", level: 1 }, { classId: "wizard", level: 1 }])), /兩次/u, "同一個職業兩次");
+  assert.match(inspect(multi([{ classId: "fighter", level: 1 }])), /兩次/u, "和起始職業相同");
+  assert.match(inspect(multi([{ classId: "wizard", level: 15 }, { classId: "", level: 1 }])), /超過 20/u, "待選的那一筆也算進 20 級");
+  assert.match(inspect(multi([{ classId: "wizard", level: 1, subclassId: rules.getClassRules("fighter").defaultSubclass }])), /子職/u, "別的職業的子職");
+  assert.equal(inspect(multi([{ classId: "wizard", level: 15 }])), "", "剛好 20 級");
+  assert.match(inspect(multi([{ classId: "wizard", level: 1 }], { __hitDiceUsed: { wizard: 21 } })), /生命骰/u, "生命骰用量超過 20");
+}
 // 契術師 11–20 級：契約法術位 11 級 3 個、17 級 4 個，環階一直是 5 環；準備法術到 15；魔能祈喚 12／15／18 級 8／9／10 個；
 // 祕法回流恢復量：法術位一半（進位），20 級魔能大成改為全部。
 [
@@ -314,6 +385,195 @@ assert.deepEqual([10, 11, 12, 13, 15, 17].map(level => rulesSandbox.window.getCl
     ["融身入影", 5], ["深海饋贈", 5], ["共視感官", 5], ["魔能斬擊", 5], ["饑渴魔刃", 5], ["鏈主賦能", 5], ["墳墓低語", 7], ["庇佑饋贈", 9],
     ["啜飲生機", 9], ["神遊遠域", 9], ["饕餮魔刃", 12], ["洞幽燭微", 15]
   ], "魔能祈喚小節順序（存檔編號）與可選等級");
+}
+// 兼職預備（A1、A2）：法術位函式也吃一筆 { classId, level, subclassId }；兼職施法者表；子職的三分之一施法。
+{
+  const rulesWindow = rulesSandbox.window;
+  const plain = value => JSON.parse(JSON.stringify(value));
+  const classRulesData = vm.runInContext("classRules", rulesSandbox);
+  // 十二個職業 1～20 級：舊寫法（職業 ID＋等級）與一筆的寫法（每個子職都試）都和特性表欄位相同（全施法、半施法照 spellSlots1～9，契約魔法照 spellSlots／spellSlotLevel）。
+  const column = (className, name, level) => {
+    let value = null;
+    Object.entries(classRulesData[className].progression[name]?.byLevel || {}).forEach(([from, entry]) => { if (Number(from) <= level) value = entry; });
+    return value;
+  };
+  assert.equal(Object.keys(classRulesData).length, 12, "十二個職業");
+  for (const [className, rules] of Object.entries(classRulesData)) {
+    for (let level = 1; level <= 20; level += 1) {
+      const expected = rules.spellcasting === "none" ? Array(9).fill(0)
+        : rules.spellcasting === "pact" ? Array.from({ length: 9 }, (_, index) => index + 1 === column(className, "spellSlotLevel", level) ? column(className, "spellSlots", level) || 0 : 0)
+        : Array.from({ length: 9 }, (_, index) => column(className, `spellSlots${index + 1}`, level) || 0);
+      assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(className, level)), expected, `${className} ${level} 級法術位照特性表`);
+      for (const subclassId of ["", ...rules.subclasses.map(subclass => subclass.id)]) {
+        assert.deepEqual(plain(rulesWindow.getSpellSlotCounts({ classId: className, level, subclassId })), expected, `${className}（${subclassId || "沒有子職"}）${level} 級：一筆的寫法結果相同`);
+      }
+      const highest = expected.reduce((max, count, index) => count > 0 ? index + 1 : max, 0);
+      for (let ring = 1; ring <= 9; ring += 1) {
+        assert.equal(rulesWindow.classCanAccessSpellLevel({ classId: className, level, subclassId: rules.defaultSubclass }, ring), ring <= highest, `${className} ${level} 級可用 ${ring} 環（一筆的寫法）`);
+        assert.equal(rulesWindow.classCanAccessSpellLevel(className, level, ring), ring <= highest, `${className} ${level} 級可用 ${ring} 環`);
+      }
+    }
+  }
+  // 兼職施法者表（SRD 5.2.1 Multiclass Spellcaster: Spell Slots per Spell Level）：20 列，超過 20 照 20 級、0 級沒有法術位。
+  const multiclassTable = [
+    [2], [3], [4, 2], [4, 3], [4, 3, 2], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 2], [4, 3, 3, 3, 1], [4, 3, 3, 3, 2],
+    [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 2, 1, 1, 1],
+    [4, 3, 3, 3, 2, 1, 1, 1, 1], [4, 3, 3, 3, 3, 1, 1, 1, 1], [4, 3, 3, 3, 3, 2, 1, 1, 1], [4, 3, 3, 3, 3, 2, 2, 1, 1]
+  ].map(row => Array.from({ length: 9 }, (_, index) => row[index] || 0));
+  assert.equal(Object.keys(rulesWindow.getMulticlassRules().spellSlots).length, 20, "兼職施法者表有 20 列");
+  multiclassTable.forEach((row, index) => assert.deepEqual(plain(rulesWindow.getMulticlassSpellSlots(index + 1)), row, `兼職施法者表 ${index + 1} 級`));
+  assert.deepEqual([0, -1, 2.5, "x"].map(level => plain(rulesWindow.getMulticlassSpellSlots(level))), Array(4).fill(Array(9).fill(0)), "兼職施法者表：不是 1 以上的整數時沒有法術位");
+  assert.deepEqual(plain(rulesWindow.getMulticlassSpellSlots(25)), multiclassTable[19], "兼職施法者表：超過 20 照 20 級");
+  assert.equal(rulesWindow.getMulticlassRules().minimumScore, 13, "兼職的關鍵屬性最低 13");
+  // 全施法者自己的表和兼職施法者表一樣；半施法者是兼職施法者表查「等級除以 2 進位」（重現表格的算式，C6 的合併照這個）。
+  for (let level = 1; level <= 20; level += 1) {
+    assert.deepEqual(plain(rulesWindow.getSpellSlotCounts("wizard", level)), multiclassTable[level - 1], `法師 ${level} 級＝兼職施法者表`);
+    assert.deepEqual(plain(rulesWindow.getSpellSlotCounts("paladin", level)), multiclassTable[Math.ceil(level / 2) - 1], `聖騎士 ${level} 級＝兼職施法者表 ${Math.ceil(level / 2)} 級`);
+    assert.equal(rulesWindow.getClassEntryCasterLevel({ classId: "ranger", level, subclassId: "" }), Math.ceil(level / 2), `遊俠 ${level} 級的施法等級`);
+    assert.equal(rulesWindow.getClassEntryCasterLevel("bard", level), level, `吟遊詩人 ${level} 級的施法等級`);
+    assert.equal(rulesWindow.getClassEntryCasterLevel("warlock", level), 0, "契約魔法不算進兼職施法者表");
+  }
+  // 職業的縮寫、兼職熟練與關鍵屬性（A1）。
+  assert.deepEqual(Object.keys(classRulesData).map(id => [rulesWindow.getClassShortName(id), rulesWindow.getClassShortName(id, "medium"), rulesWindow.getClassShortName(id, "narrow")]), [
+    ["野蠻人", "野蠻", "蠻"], ["吟遊詩人", "吟遊", "詩"], ["牧師", "牧師", "牧"], ["德魯伊", "小德", "德"], ["戰士", "戰士", "戰"], ["武僧", "武僧", "武"],
+    ["聖騎士", "聖騎", "聖"], ["遊俠", "遊俠", "遊"], ["盜賊", "盜賊", "盜"], ["術士", "術士", "術"], ["契術師", "契術", "契"], ["法師", "法師", "法"]
+  ], "職業縮寫：全名、兩字、一字");
+  // SRD 5.2.1 classes.md 各職業「As a Multiclass Character」：生命骰以外取得的熟練。
+  assert.deepEqual(plain(Object.fromEntries(Object.keys(classRulesData).map(id => {
+    const { skills, proficiencies = {} } = rulesWindow.getClassMulticlassProficiencies(id);
+    return [id, { skills: skills || 0, weapons: proficiencies.weapons?.categories || [], armor: proficiencies.armor || [], tools: proficiencies.tools || null }];
+  }))), {
+    barbarian: { skills: 0, weapons: ["martial"], armor: ["shield"], tools: null },
+    bard: { skills: 1, weapons: [], armor: ["light"], tools: { chooseFrom: ["instrument"], count: 1 } },
+    cleric: { skills: 0, weapons: [], armor: ["light", "medium", "shield"], tools: null },
+    druid: { skills: 0, weapons: [], armor: ["light", "shield"], tools: null },
+    fighter: { skills: 0, weapons: ["martial"], armor: ["light", "medium", "shield"], tools: null },
+    monk: { skills: 0, weapons: [], armor: [], tools: null },
+    paladin: { skills: 0, weapons: ["martial"], armor: ["light", "medium", "shield"], tools: null },
+    ranger: { skills: 1, weapons: ["martial"], armor: ["light", "medium", "shield"], tools: null },
+    rogue: { skills: 1, weapons: [], armor: ["light"], tools: { fixed: "盜賊工具" } },
+    sorcerer: { skills: 0, weapons: [], armor: [], tools: null },
+    warlock: { skills: 0, weapons: [], armor: ["light"], tools: null },
+    wizard: { skills: 0, weapons: [], armor: [], tools: null }
+  }, "十二個職業的兼職熟練");
+  assert.deepEqual(plain(["fighter", "monk", "wizard"].map(id => rulesWindow.getClassPrimaryAbilities(id))), [{ any: ["str", "dex"] }, { all: ["dex", "wis"] }, { all: ["int"] }], "兼職先決條件的關鍵屬性");
+  // 假的三分之一施法子職（內容檔寫 spellcasting: { progression: third }，產物是 "third"）：子職取得的 3 級起，
+  // 單職業照「職業等級除以 3 進位」查兼職施法者表，重現子職自己的表；兼職合併時除以 3 捨去。
+  const fighterSubclasses = classRulesData.fighter.subclasses;
+  classRulesData.fighter.subclasses = [...fighterSubclasses, { id: "test-third", name: "測試", shortName: "測試", spellcasting: "third", features: [] }];
+  try {
+    const third = level => ({ classId: "fighter", level, subclassId: "test-third" });
+    const expectedThird = [[], [], [2], [3], [3], [3], [4, 2], [4, 2], [4, 2], [4, 3], [4, 3], [4, 3], [4, 3, 2], [4, 3, 2], [4, 3, 2], [4, 3, 3], [4, 3, 3], [4, 3, 3], [4, 3, 3, 1], [4, 3, 3, 1]];
+    expectedThird.forEach((slots, index) => {
+      const level = index + 1;
+      assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(third(level))), Array.from({ length: 9 }, (_, ring) => slots[ring] || 0), `三分之一施法子職 ${level} 級法術位`);
+      assert.equal(rulesWindow.getClassEntrySpellcasting(third(level)), level >= 3 ? "third" : "none", `三分之一施法子職 ${level} 級的施法方式`);
+      assert.equal(rulesWindow.getClassEntryCasterLevel(third(level), { multiclass: true }), Math.floor(level / 3), `三分之一施法 ${level} 級：兼職合併時除以 3 捨去`);
+      assert.equal(rulesWindow.classCanAccessSpellLevel(third(level), 1), level >= 3, `三分之一施法子職 ${level} 級可用 1 環`);
+      assert.equal(rulesWindow.classCanAccessSpellLevel(third(level), 4), level >= 19, `三分之一施法子職 ${level} 級可用 4 環`);
+    });
+    assert.deepEqual(plain(rulesWindow.getSpellSlotCounts("fighter", 7)), Array(9).fill(0), "舊寫法不看子職");
+    assert.deepEqual(plain(rulesWindow.getSpellSlotCounts({ classId: "fighter", level: 7, subclassId: "champion" })), Array(9).fill(0), "不會施法的子職沒有法術位");
+    assert.equal(rulesWindow.hasSpellcastingCapabilityForSelections({ classEntries: [third(3)] }), true, "三分之一施法子職 3 級具施法能力");
+    assert.equal(rulesWindow.hasSpellcastingCapabilityForSelections({ className: "fighter", level: 3, subclass: "test-third" }), true, "只給職業 ID 時也可以帶子職與等級");
+    // 兼職 C6：getCharacterSpellSlots(state) 合併法術位（決定 18）、契約另算、只有一個施法職業照自己的表。
+    const state = (startClass, level, others = [], extra = {}) => ({ class: startClass, level: String(level), subclass: "", ...extra,
+      ...(others.length || extra.on ? { __multiclass: { enabled: true, classes: others } } : {}) });
+    const slots = value => plain(rulesWindow.getCharacterSpellSlots(value));
+    const row = list => Array.from({ length: 9 }, (_, index) => list[index] || 0);
+    assert.deepEqual(slots(state("druid", 5, [{ classId: "wizard", level: 3 }])), { slots: row([4, 3, 3, 2]), pact: null, slotsArePact: false }, "C6：全＋全 5＋3＝8");
+    assert.deepEqual(slots(state("paladin", 3, [{ classId: "ranger", level: 3 }])).slots, row([4, 3]), "C6：半施法各自進位 2＋2＝4");
+    assert.deepEqual(slots(state("wizard", 2, [{ classId: "paladin", level: 1 }])).slots, row([4, 2]), "C6：全 2＋半 1（進位 1）＝3");
+    assert.deepEqual(slots(state("wizard", 4, [{ classId: "fighter", level: 5, subclassId: "test-third" }])).slots, row([4, 3, 2]), "C6：三分之一捨去 5→1，4＋1＝5");
+    assert.deepEqual(slots(state("wizard", 4, [{ classId: "fighter", level: 2, subclassId: "test-third" }])).slots, row([4, 3]), "C6：三分之一還沒到子職等級不算施法職業（照法師自己的表）");
+    assert.deepEqual(slots(state("barbarian", 3, [{ classId: "fighter", level: 4, subclassId: "test-third" }])).slots, row([3]),
+      "C6：只有一個施法職業（三分之一）照自己的表（4 級進位 2）");
+    assert.deepEqual(slots(state("wizard", 3, [{ classId: "fighter", level: 4, subclassId: "champion" }])).slots, row([4, 2]), "C6：不會施法的兼職職業不影響");
+    assert.deepEqual(slots(state("warlock", 5, [{ classId: "paladin", level: 2 }])), { slots: row([2]), pact: { level: 3, count: 2 }, slotsArePact: false }, "C6：契約另算，聖騎士照自己的表");
+    assert.deepEqual(slots(state("paladin", 2, [{ classId: "warlock", level: 5 }])).pact, { level: 3, count: 2 }, "C6：契術師不是起始職業也另算");
+    assert.deepEqual(slots(state("warlock", 5, [{ classId: "fighter", level: 2 }])), { slots: row([0, 0, 2]), pact: null, slotsArePact: true }, "C6：只有契約時放在一般法術位、標 slotsArePact");
+    assert.deepEqual(slots(state("warlock", 5)), { slots: row([0, 0, 2]), pact: null, slotsArePact: true }, "C6：單職業契術師和以前一樣");
+    assert.deepEqual(slots(state("wizard", 5, [], { on: true })).slots, plain(rulesWindow.getSpellSlotCounts("wizard", 5)), "C6：開了兼職但只有起始職業時照單職業");
+    assert.deepEqual(slots(state("fighter", 5)).slots, row([]), "C6：不會施法沒有法術位");
+    assert.deepEqual(plain(rulesWindow.getCharacterCasterEntries(state("druid", 5, [{ classId: "wizard", level: 3 }, { classId: "fighter", level: 2 }]))
+      .map(entry => [entry.classId, entry.progression])), [["druid", "full"], ["wizard", "full"]], "C6：會施法的職業（起始職業在前）");
+    // 兼職職業的施法屬性存在那一筆的 options.values["mc-spellcasting-ability"]；起始職業讀 spellcasting-ability。
+    const withAbility = state("druid", 5, [{ classId: "wizard", level: 3, options: { values: { "mc-spellcasting-ability": "int" } } },
+      { classId: "cleric", level: 1, options: { values: { "mc-spellcasting-ability": "str" } } }], { "spellcasting-ability": "wis" });
+    assert.deepEqual(["druid", "", "wizard", "cleric", "bard"].map(id => rulesWindow.getCharacterSpellcastingAbility(id, withAbility)), ["wis", "wis", "int", "", ""],
+      "C6：各職業的施法屬性（不認得的值與沒有的職業是空字串）");
+  } finally {
+    classRulesData.fighter.subclasses = fighterSubclasses;
+  }
+  // 兼職 C6：法術位的短休恢復看契約旗標，不看起始職業（getCharacterResourceSpecs 的 spellSlotGroups[].pact、slotsArePact）。
+  {
+    const specs = options => plain(rulesWindow.getCharacterResourceSpecs({ className: "paladin", level: 7, race: "", ...options })
+      .filter(spec => /slots/u.test(spec.key)).map(spec => [spec.key, spec.recovery.shortRest]));
+    assert.deepEqual(specs({ spellSlotGroups: [{ level: 1, ids: ["spellslot1-1"] }, { level: 3, ids: ["pactslot-1"], pact: true }], slotsArePact: false }),
+      [["spell-slots-1", null], ["pact-slots", "all"]], "C6：起始職業不是契術師時契約法術位也短休恢復");
+    assert.deepEqual(specs({ className: "warlock", spellSlotGroups: [{ level: 1, ids: ["spellslot1-1"] }, { level: 3, ids: ["pactslot-1"], pact: true }], slotsArePact: false }),
+      [["spell-slots-1", null], ["pact-slots", "all"]], "C6：起始職業是契術師時一般法術位不短休恢復");
+    assert.deepEqual(specs({ className: "warlock", spellSlotGroups: [{ level: 3, ids: ["spellslot3-1"] }] }), [["spell-slots-3", "all"]], "C6：舊呼叫端（沒給 slotsArePact）照起始職業");
+    assert.deepEqual(specs({ className: "fighter", spellSlotGroups: [{ level: 3, ids: ["spellslot3-1"] }], slotsArePact: true }), [["spell-slots-3", "all"]], "C6：只有契約法術位（起始職業不是契術師）短休恢復");
+  }
+  // 成為施法者（B2）：子職的 spellcastingRules（法術清單、施法屬性、戲法與準備法術的每級數字）。
+  // 內容檔子職與自創子職掛上後都是這個形狀；準備數、戲法數、戲法可不可以選、法術清單都看子職，子職取得的等級以前沒有。
+  const casterSubclass = (id, list, cantrips) => ({ id, name: "測試施法", shortName: "測施", spellcasting: "third",
+    spellcastingRules: { list, ability: "int", cantrips, prepared: { 3: 3, 4: 4, 7: 5 } }, features: [] });
+  classRulesData.fighter.subclasses = [...fighterSubclasses, casterSubclass("test-caster", "wizard", { 3: 2, 10: 3 }),
+    casterSubclass("test-paladin-list", "paladin", {})];
+  try {
+    const entry = (level, subclassId = "test-caster") => ({ classId: "fighter", level, subclassId });
+    [[1, null, 0], [2, null, 0], [3, 3, 2], [4, 4, 2], [6, 4, 2], [7, 5, 2], [10, 5, 3], [20, 5, 3]].forEach(([level, prepared, cantrips]) => {
+      assert.equal(rulesWindow.getPreparedSpellLimit(entry(level)), prepared, `成為施法者 ${level} 級的準備法術數`);
+      assert.equal(rulesWindow.getClassCantripLimit(entry(level)), cantrips, `成為施法者 ${level} 級的戲法數`);
+      assert.equal(rulesWindow.classCanAccessSpellLevel(entry(level), 0), level >= 3, `成為施法者 ${level} 級可以選戲法`);
+    });
+    assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(entry(3))), [2, 0, 0, 0, 0, 0, 0, 0, 0], "成為施法者 3 級法術位照三分之一施法");
+    assert.deepEqual(plain(rulesWindow.getClassSpellListIds("fighter", 3, "test-caster")), ["wizard"], "成為施法者的法術清單是子職選的");
+    assert.equal(rulesWindow.getClassBaseSpellListId("fighter", "test-caster"), "wizard", "戲法也用子職選的清單");
+    assert.equal(rulesWindow.getClassBaseSpellListId("fighter", "champion"), "fighter", "不會施法的子職照職業自己");
+    assert.equal(rulesWindow.getClassBaseSpellListId("wizard", "evoker"), "wizard", "會施法的職業照職業自己");
+    assert.equal(rulesWindow.getSubclassSpellcastingRules("fighter", "test-third"), null, "只有 third、沒有設定的子職不算成為施法者");
+    assert.equal(rulesWindow.getPreparedSpellLimit(entry(5, "test-paladin-list")), 4, "清單沒有戲法時準備數照常");
+    assert.equal(rulesWindow.getClassCantripLimit(entry(5, "test-paladin-list")), 0, "清單沒有戲法時戲法數 0");
+    assert.equal(rulesWindow.classCanAccessSpellLevel(entry(5, "test-paladin-list"), 0), false, "清單沒有戲法時不能選戲法");
+    assert.equal(rulesWindow.getPreparedSpellLimit("fighter", 5), null, "舊寫法不看子職");
+    assert.equal(rulesWindow.getPreparedSpellLimit(entry(5, "missing-subclass")), null, "找不到的子職沒有準備數");
+    // 唯讀法術位預覽（從子職取得的等級列起）與 getSpellSlotCounts 的三分之一施法一致。
+    for (let level = 3; level <= 20; level += 1) {
+      assert.deepEqual(plain(rulesWindow.getThirdCasterSpellSlots(level)), plain(rulesWindow.getSpellSlotCounts(entry(level))), `成為施法者 ${level} 級的法術位預覽`);
+    }
+  } finally {
+    classRulesData.fighter.subclasses = fighterSubclasses;
+  }
+  // 野蠻人、武僧、盜賊的子職也一樣（四個不會施法的職業都是 3 級取得子職）。
+  ["barbarian", "monk", "rogue"].forEach(classId => {
+    const original = classRulesData[classId].subclasses;
+    classRulesData[classId].subclasses = [...original, casterSubclass("test-caster", "druid", { 3: 2 })];
+    try {
+      const entry = level => ({ classId, level, subclassId: "test-caster" });
+      assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(entry(2))), Array(9).fill(0), `${classId} 2 級還沒有法術位`);
+      assert.deepEqual(plain(rulesWindow.getSpellSlotCounts(entry(7))).slice(0, 3), [4, 2, 0], `${classId} 成為施法者 7 級法術位`);
+      assert.deepEqual([rulesWindow.getPreparedSpellLimit(entry(7)), rulesWindow.getClassCantripLimit(entry(7))], [5, 2], `${classId} 成為施法者 7 級準備數與戲法數`);
+      assert.deepEqual(plain(rulesWindow.getClassSpellListIds(classId, 7, "test-caster")), ["druid"], `${classId} 成為施法者的法術清單`);
+    } finally {
+      classRulesData[classId].subclasses = original;
+    }
+  });
+  // 會施法的職業：新寫法（帶子職）的準備數、戲法數、戲法與法術清單和舊寫法完全相同（單職業結果不變）。
+  Object.keys(classRulesData).forEach(classId => {
+    const subclasses = classRulesData[classId].subclasses.map(subclass => subclass.id);
+    for (let level = 0; level <= 20; level += 1) {
+      subclasses.forEach(subclassId => {
+        const entry = { classId, level, subclassId };
+        assert.equal(rulesWindow.getPreparedSpellLimit(entry), rulesWindow.getPreparedSpellLimit(classId, level), `${classId} ${level} 級（${subclassId}）準備數不變`);
+        assert.equal(rulesWindow.getClassCantripLimit(entry), rulesWindow.getClassCantripLimit(classId, level), `${classId} ${level} 級（${subclassId}）戲法數不變`);
+        assert.equal(rulesWindow.classCanAccessSpellLevel(entry, 0), rulesWindow.classCanAccessSpellLevel(classId, level, 0), `${classId} ${level} 級（${subclassId}）戲法不變`);
+        assert.equal(rulesWindow.getClassBaseSpellListId(classId, subclassId), classId, `${classId}（${subclassId}）的法術清單是自己`);
+      });
+    }
+  });
 }
 // 聖騎士守護靈氣的豁免加值到 20 級都照魅力調整值（至少 +1）。
 assert.deepEqual([5, 6, 18, 20].map(level => rulesSandbox.window.getPaladinAuraSavingThrowBonus("paladin", level, 18)), [0, 4, 4, 4], "守護靈氣豁免加值 6～20 級");

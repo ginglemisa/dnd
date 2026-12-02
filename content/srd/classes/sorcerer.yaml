@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=../../schema/class.schema.json
 id: sorcerer
 name: 術士
+shortName: { medium: 術士, narrow: 術 }
 maxLevel: 20
 subclassLevel: 3
 defaultSubclass: draconic
@@ -21,6 +22,7 @@ armor: 無
 proficiencies:
   weapons: { categories: [simple] }
   armor: []
+multiclass: {}  # 兼職只取得生命骰
 equipment:
   A:
     items: [短矛, 匕首 ×2, 奧術法器（水晶）, 地城套組]

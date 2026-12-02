@@ -2821,7 +2821,11 @@ async function verifyAutomaticFeatRows(browser, url) {
     const collapsedState = await page.evaluate(() => JSON.stringify(collectStateObject()));
     await humanFeatRow.locator(".feat-disclosure-toggle").click();
     assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), collapsedState, "disclosure never changes character JSON");
+    // 具施法能力（規劃稿決定 23）：戰士、士兵背景（兇蠻打手）、人類本身都不會施法；種族給的專長選擇格選魔法學徒就算。
+    const spellcastingCapability = () => page.evaluate(() => [meetsSpellcastingPrerequisite(), hasSpellcastingCapability()]);
+    assert.deepEqual(await spellcastingCapability(), [false, false], "fighter / soldier / human without Magic Initiate has no spellcasting");
     await chooseFeat("#derived-feat-human-origin", "魔法學徒");
+    assert.deepEqual(await spellcastingCapability(), [true, true], "Magic Initiate in a race feat choice counts as spellcasting");
     await humanFeatRow.locator(".feat-disclosure-toggle").click();
     const magicReminder = page.locator("#class-feature-choice-reminder").getByRole("button", { name: "魔法學徒法術尚未選完前往補填" });
     assert.equal(await magicReminder.isVisible(), true, "Magic Initiate warning appears below race/background");
@@ -2884,7 +2888,29 @@ async function verifyAutomaticFeatRows(browser, url) {
     await chooseFeat("#feat-0", "魔法學徒");
     assert.equal(await page.evaluate(() => getClassFeatureChoiceIssues().some(issue => issue.message === "魔法學徒法術尚未選完")), true,
       "manual Magic Initiate participates in the shared missing-choice warning");
+    assert.deepEqual(await spellcastingCapability(), [true, true], "Magic Initiate in a manual feat row counts as spellcasting");
     await chooseFeat("#feat-0", "醫療兵");
+    assert.deepEqual(await spellcastingCapability(), [false, false], "replacing the manual Magic Initiate removes spellcasting");
+    // 子職會施法（三分之一施法，A2）也算：假的子職掛進 classRules、選在 #subclass；子職取得的 3 級以前不算。
+    assert.deepEqual(await page.evaluate(() => {
+      const rules = classRules.fighter;
+      const original = rules.subclasses;
+      const select = document.getElementById("subclass");
+      const previous = select.value;
+      rules.subclasses = [...original, { id: "test-third", name: "測試", shortName: "測試", spellcasting: "third", features: [] }];
+      select.add(new Option("測試", "test-third"));
+      select.value = "test-third";
+      try {
+        return [meetsSpellcastingPrerequisite(), hasSpellcastingCapability(),
+          hasSpellcastingCapabilityForSelections({ classEntries: [{ classId: "fighter", level: 2, subclassId: "test-third" }], background: "soldier", race: "human" }),
+          hasSpellcastingCapabilityForSelections({ classEntries: [{ classId: "fighter", level: 3, subclassId: "champion" }], background: "soldier", race: "human" })];
+      } finally {
+        select.querySelector('option[value="test-third"]').remove();
+        select.value = previous;
+        rules.subclasses = original;
+      }
+    }), [true, true, false, false], "a spellcasting subclass counts from the subclass level");
+    assert.deepEqual(await spellcastingCapability(), [false, false], "the test subclass is removed");
     await rows.last().locator('[data-feat-action="add"]').click();
     await chooseFeat("#feat-1", "防禦");
     assert.equal(await page.inputValue("#feat-1"), "防禦", "self-management removes automatic option restrictions");
@@ -7044,6 +7070,110 @@ async function verifyJackOfAllTradesSrd(browser, url) {
   console.log("Jack of All Trades (SRD): unproficient skills only, no initiative, no double proficiency; Alert from the feat content passed.");
 }
 
+// 兼職 C7：職業資源照各職業的職業等級、同名資源加職業名、魔力泉湧、短休減力竭、AC 擇最高、速度加值、額外攻擊不疊加、跑團資源小標。
+async function verifyMulticlassC7(browser, url) {
+  const page = await browser.newPage(), errors = [];
+  await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode && !!window.MulticlassUI);
+    const setup = (startClass, level, classes, scores = [14, 16, 14, 10, 12, 10]) => page.evaluate(({ startClass, level, classes, scores }) => {
+      const field = (id, value) => { const el = document.getElementById(id); el.value = String(value); el.dispatchEvent(new Event("change", { bubbles: true })); };
+      if (isCharacterMulticlassEnabled()) { setCharacterMulticlassState({ enabled: true, classes: [] }); setCharacterMulticlassState(null); }
+      // 背景清空：前面讀進的角色（契約法術位那段）帶了背景，背景的屬性加值會改到 AC。
+      field("background", ""); field("race", "human"); field("class", startClass); field("level", String(level));
+      ["str", "dex", "con", "int", "wis", "cha"].forEach((ability, index) => field(ability, scores[index]));
+      if (classes) setCharacterMulticlassState({ enabled: true, classes });
+      updateACDisplay();
+    }, { startClass, level, classes, scores });
+    const builtIn = () => page.evaluate(() => TabletopMode.getRestContext().specs.filter(spec => spec.target.type === "builtIn")
+      .map(spec => [spec.key, spec.label, spec.maximum, spec.classId]));
+
+    // 單職業：資源和以前一樣（key、數量），職業資源帶 classId。
+    await setup("fighter", 5);
+    assert.deepEqual(await builtIn(), [["fighter-second-wind", "回氣", 3, "fighter"], ["fighter-action-surge", "動作如潮", 1, "fighter"]], "single-class fighter resources");
+    // 戰士 5＋武僧 3：起始職業不吃總等級（動作如潮不會變 8 級的數量），武僧專注點照武僧 3 級。
+    await setup("fighter", 5, [{ classId: "monk", level: 3 }]);
+    assert.deepEqual(await builtIn(), [["fighter-second-wind", "回氣", 3, "fighter"], ["fighter-action-surge", "動作如潮", 1, "fighter"],
+      ["monk-focus-points", "專注點", 3, "monk"], ["monk-uncanny-metabolism", "吐故納新", 1, "monk"]], "each class uses its own class level");
+    // 牧師＋聖騎士：同名的引導神力加職業名；兼職術士有魔力泉湧。
+    await setup("cleric", 3, [{ classId: "paladin", level: 3 }, { classId: "sorcerer", level: 2 }]);
+    const labels = (await builtIn()).map(item => item[1]);
+    assert.ok(labels.includes("引導神力（牧師）") && labels.includes("引導神力（聖騎士）"), "same-named resources name their class");
+    assert.ok(!labels.includes("聖療（聖騎士）"), "unique labels stay as they are");
+    assert.equal(await page.evaluate(() => TabletopMode.getFontOfMagicContext().available), true, "Font of Magic from a secondary sorcerer");
+    // 跑團資源區：兩個以上職業有資源時依職業分段加小標，讀屏念「N 級」。
+    const headings = await page.evaluate(async () => {
+      TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); TabletopResources.refresh();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const list = [...document.querySelectorAll("#tabletop-built-in-resources .tabletop-resource-class-heading")].map(item => item.textContent);
+      TabletopMode.setMode("sheet");
+      return list;
+    });
+    assert.deepEqual(headings, ["牧師 3 級", "聖騎士 3 級", "術士 2 級"], "class headings in the resource panel");
+    // 術士 3＋契術師 3（接 C6）：魔力泉湧的「法術位換點數」多一列契約法術位，扣的是「契約魔法」卡的格子。
+    // 「契約魔法」卡要職業、等級、種族、背景都選了才出現：補選背景（不用讀檔：讀檔會關掉自動計算，影響後面的 AC 案例）。
+    await setup("sorcerer", 3, [{ classId: "warlock", level: 3 }]);
+    const pactPoints = await page.evaluate(async () => {
+      const background = document.getElementById("background");
+      background.value = "sage";
+      background.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 300));
+      const row = TabletopMode.getFontOfMagicContext().toPoints.find(item => item.pact);
+      const before = [...document.querySelectorAll("#pactslot-row input[type=checkbox]:checked")].length;
+      const result = row ? TabletopMode.convertSpellSlotToPoints(row.level, { pact: true }) : null;
+      return { level: row?.level, ok: result?.ok, used: [...document.querySelectorAll("#pactslot-row input[type=checkbox]:checked")].length - before };
+    });
+    assert.deepEqual(pactPoints, { level: 2, ok: true, used: 1 }, "Font of Magic can spend a pact slot");
+    // 遊俠 9＋戰士 1（總等級 10）：不知疲倦看遊俠等級，短休不減力竭。
+    await setup("ranger", 9, [{ classId: "fighter", level: 1 }]);
+    assert.equal(await page.evaluate(() => TabletopMode.getRestContext().shortRestExhaustion), 0, "Tireless follows the ranger level");
+
+    // AC：野蠻人 5＋武僧 3 沒穿護甲，擇最高並列出沒採用的算法；體質空白時留空。
+    await setup("barbarian", 5, [{ classId: "monk", level: 3 }]);
+    const tip = await page.evaluate(() => getArmorClassCalculationTip());
+    assert.equal(tip.summary, "沒穿護甲，用野蠻人的無甲防禦：10 ＋ 敏捷調整值 ＋ 體質調整值。", "the best unarmored formula is used");
+    assert.deepEqual(tip.notes, ["沒採用的算法：武僧的無甲防禦（10＋敏捷＋感知）14。"], "the unused formula is listed");
+    assert.equal(await page.evaluate(() => document.getElementById("ac-display").value), "15", "multiclass AC");
+    assert.deepEqual(await page.evaluate(() => getSpeedCalculationTip().rows.map(row => row.label)), ["基礎速度", "無甲移動", "快速移動"], "both class speed bonuses apply");
+    await page.evaluate(() => { const con = document.getElementById("con"); con.value = ""; con.dispatchEvent(new Event("change", { bubbles: true })); updateACDisplay(); });
+    assert.equal(await page.evaluate(() => document.getElementById("ac-display").value), "", "a blank ability any class formula reads leaves AC blank");
+    // 單職業野蠻人：計算說明照舊（「有無甲防禦」、不列沒採用的算法）。
+    await setup("barbarian", 5);
+    const single = await page.evaluate(() => getArmorClassCalculationTip());
+    assert.equal(single.summary, "沒穿護甲，有無甲防禦：10 ＋ 敏捷調整值 ＋ 體質調整值。", "single-class AC summary unchanged");
+    assert.equal(single.notes, undefined, "single-class AC has no unused-formula note");
+
+    // 額外攻擊：戰士 11＋野蠻人 5 只留戰士的；契術師 12 饕餮魔刃＋戰士 5 兩組都留，契術師 5 饑渴魔刃＋戰士 5 只留戰士。
+    const extra = () => page.evaluate(() => ActionPanel.getTabletopOptions("action").filter(option => /額外攻擊|魔刃/.test(option.label)).map(option => option.key));
+    await setup("fighter", 11, [{ classId: "barbarian", level: 5 }]);
+    assert.deepEqual(await extra(), ["dynamic-action-fighter-113ebtz"], "only the most attacks stays");
+    await setup("warlock", 12, [{ classId: "fighter", level: 5 }]);
+    await page.evaluate(() => {
+      const parts = getClassRules("warlock").appendix.find(item => item.kind === "invocations").parts;
+      ["warlock-pact-of-the-blade", "warlock-thirsting-blade", "warlock-devouring-blade"].forEach(id => {
+        const box = document.getElementById(`eldritch-invocation-${parts.findIndex(part => part.id === id)}-1`);
+        box.checked = true;
+        box.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+    assert.deepEqual(await extra(), ["dynamic-action-warlock-curated-thirsting-blade", "dynamic-action-warlock-curated-devouring-blade", "dynamic-action-fighter-113ebtz"],
+      "a pact-weapon source with more attacks stays beside the fighter");
+    await page.evaluate(() => {
+      const parts = getClassRules("warlock").appendix.find(item => item.kind === "invocations").parts;
+      const box = document.getElementById(`eldritch-invocation-${parts.findIndex(part => part.id === "warlock-devouring-blade")}-1`);
+      box.checked = false;
+      box.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.deepEqual(await extra(), ["dynamic-action-fighter-113ebtz"], "Thirsting Blade does not stack with Extra Attack");
+    assert.deepEqual(errors, [], "no page errors");
+  } finally {
+    await page.close();
+  }
+  console.log("Multiclass C7: class resources per class level, same-named labels, Font of Magic, Tireless, AC/speed, Extra Attack and resource headings passed.");
+}
+
 async function main() {
   verifyUserDiceTemplates();
   verifyUserGrantShapes();
@@ -7105,6 +7235,7 @@ async function main() {
     await verifyJackOfAllTradesSrd(browser, url);
     await verifyUserItemFixedBonuses(browser, url);
     await verifyUnarmedStrikes(browser, url);
+    await verifyMulticlassC7(browser, url);
     console.log("Class tabletop descriptions, alerts, choices, resource conversion and recovery passed.");
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Tabletop + legacy UI, custom/hidden actions, JSON/share/autosave round trips passed.");

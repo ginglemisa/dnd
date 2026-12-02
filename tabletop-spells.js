@@ -198,8 +198,55 @@
       : "—";
   }
 
+  // 法術命中加值的擲骰按鈕（施法摘要用）。
+  function createSpellAttackRollButton(term, value) {
+    const modifier = parseModifier(value);
+    const button = createElement("button", "tabletop-inline-roll", value);
+    button.type = "button";
+    button.disabled = modifier === null || !globalScope.DiceRoller?.isEnabled?.();
+    button.setAttribute("aria-label", button.disabled ? `${term}；請先開啟擲骰系統` : `擲${term}`);
+    button.addEventListener("click", () => {
+      globalScope.DiceRoller?.roll?.({ count: 1, sides: 20, modifier, includeModifier: true, label: term });
+    });
+    return button;
+  }
+
+  // 兼職（C6）：起始職業以外還有會施法的職業時，每個施法職業一列（「法師｜智力・DC 12・命中 +4」）。
+  function renderMulticlassCastingSummary(rowClasses) {
+    const rows = [];
+    const add = (name, abilityLabel, saveDc, attack) => {
+      const row = createElement("div", "tabletop-casting-summary__item tabletop-casting-summary__item--class");
+      const term = createElement("dt", "", name);
+      const value = createElement("dd");
+      value.append(document.createTextNode(`${abilityLabel || "—"}・豁免 DC ${saveDc || "—"}・命中 `));
+      value.appendChild(attack ? createSpellAttackRollButton(`${name}的法術命中加值`, attack) : document.createTextNode("—"));
+      row.append(term, value);
+      rows.push(row);
+    };
+    const starting = globalScope.getCharacterStartingClassEntry?.()?.classId || "";
+    const startingCasts = (globalScope.getCharacterCasterEntries?.() || []).some(entry => entry.classId === starting);
+    if (typeof globalScope.isPrimarySpellcastingRowNeeded !== "function" || globalScope.isPrimarySpellcastingRowNeeded()) {
+      const name = startingCasts ? globalScope.getClassRules?.(starting)?.name || starting : "其他來源";
+      const ability = getFieldValue("spellcasting-ability");
+      add(name, ability ? getSelectedLabel("spellcasting-ability") : "", getFieldValue("spell-save-dc"), getFieldValue("spell-attack-bonus"));
+    }
+    rowClasses.forEach(({ classId }) => {
+      const ability = globalScope.getCharacterSpellcastingAbility?.(classId) || "";
+      const breakdown = ability ? globalScope.getSpellCastingBreakdown?.(ability) : null;
+      const signed = value => `${value >= 0 ? "+" : ""}${value}`;
+      add(globalScope.getClassRules?.(classId)?.name || classId, globalScope.CharacterAbilityLabels?.[ability] || "",
+        breakdown ? String(breakdown.saveDc.total) : "", breakdown ? signed(breakdown.attack.total) : "");
+    });
+    elements.castingSummary.replaceChildren(...rows);
+  }
+
   function renderCastingSummary() {
     if (!elements.castingSummary) return;
+    const rowClasses = typeof globalScope.getMulticlassCastingRowClasses === "function" ? globalScope.getMulticlassCastingRowClasses() : [];
+    if (rowClasses.length) {
+      renderMulticlassCastingSummary(rowClasses);
+      return;
+    }
     const rows = [
       ["施法屬性", getSelectedLabel("spellcasting-ability")],
       ["法術豁免 DC", getFieldValue("spell-save-dc") || "—"],
@@ -370,8 +417,17 @@
    * 給予法術的來源自己的施法屬性（entry.castAbility，spell-sources.js）和角色卡不同時：{ ability, label, modifier, saveDc, attackBonus, text }；
    * 一樣或沒有時 null（用角色卡的數字）。魔法物品的法術加值照算（同角色卡，getSpellCastingBreakdown）。
    */
+  // 兼職（C6）：屬於起始職業以外會施法的職業的法術（玩家準備的，或職業、子職、魔能祈喚、書之魔契的來源）用那個職業的施法屬性。
+  const CLASS_OWNED_SOURCES = new Set(["class", "subclass", "eldritch-invocation", "pact-tome"]);
+  function getEntryClassAbility(entry) {
+    if (!entry?.spellClass || (entry.spellSource && entry.spellSource !== "manual" && !CLASS_OWNED_SOURCES.has(entry.spellSource))) return "";
+    if (globalScope.SpellManagement?.isManual?.()) return "";
+    const rowClasses = typeof globalScope.getMulticlassCastingRowClasses === "function" ? globalScope.getMulticlassCastingRowClasses() : [];
+    return rowClasses.some(item => item.classId === entry.spellClass) ? globalScope.getCharacterSpellcastingAbility?.(entry.spellClass) || "" : "";
+  }
+
   function getEntryCastNumbers(entry) {
-    const ability = entry?.castAbility || "";
+    const ability = entry?.castAbility || getEntryClassAbility(entry);
     if (!ability || entry.itemSpell || ability === getFieldValue("spellcasting-ability")) return null;
     const breakdown = globalScope.getSpellCastingBreakdown?.(ability);
     if (!breakdown) return null;
@@ -504,9 +560,21 @@
     });
   }
 
+  // 兼職預備（A3）：總等級（戲法傷害成長看這個；沒選職業時照等級欄，等級未填時 1 級），經 character-rules.js；
+  // 純 Node 驗證（validate-tabletop-spellcasting.js）沒有那個函式時讀角色卡欄位。
   function getCharacterLevel() {
+    if (typeof globalScope.getCharacterTotalLevel === "function") return Math.max(1, globalScope.getCharacterTotalLevel(null, { withoutClass: true }) || 1);
     return Math.max(1, Number.parseInt(document.getElementById("level")?.value || "1", 10) || 1);
   }
+
+  // 某個職業的職業等級（職業能力看這個）：角色沒有這個職業時 0，等級未填時 1 級（同 getCharacterLevel）。純 Node 驗證時讀角色卡欄位。
+  function getClassLevel(classId) {
+    if (typeof globalScope.getCharacterClassLevel === "function") return globalScope.getCharacterClassLevel(classId);
+    return (document.getElementById("class")?.value || "") === classId ? getCharacterLevel() : 0;
+  }
+
+  // 有這個職業時是職業 ID，否則空字串（只吃一個職業的舊函式用，例如 buildBlessedHealerRecovery）。
+  const classIdIfPresent = classId => getClassLevel(classId) > 0 ? classId : "";
 
   // 屬性用有效值（含魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
   function getAbilityModifier(abilityId) {
@@ -526,7 +594,8 @@
     const characterLevel = Number.parseInt(spec.characterLevel, 10) || 0;
     const castMethod = String(spec.castMethod || "");
     const effectiveLevel = Number.parseInt(spec.effectiveLevel, 10) || 0;
-    if (!hasSubclassFeature(className, "cleric-disciple-of-life", characterLevel, "cleric", 3) || castMethod !== "slot" || effectiveLevel < 1) {
+    // 契約法術位（兼職，C6）也是法術位。
+    if (!hasSubclassFeature(className, "cleric-disciple-of-life", characterLevel, "cleric", 3) || !["slot", "pact-slot"].includes(castMethod) || effectiveLevel < 1) {
       return null;
     }
     return Object.freeze({
@@ -546,7 +615,7 @@
     const effectiveLevel = Number.parseInt(spec.effectiveLevel, 10) || 0;
     if (
       !hasSubclassFeature(className, "cleric-blessed-healer", characterLevel, "cleric", 6)
-      || castMethod !== "slot"
+      || !["slot", "pact-slot"].includes(castMethod)
       || effectiveLevel < 1
       || spec.restoresOtherCreatureHitPoints !== true
     ) return null;
@@ -559,8 +628,6 @@
 
   function getSpellOutcomeModifiers(entry, castResult) {
     const modifiers = [];
-    const className = document.getElementById("class")?.value || "";
-    const level = getCharacterLevel();
     const damageType = castResult.damageType;
     const selectableDamageTypes = globalScope.SpellCatalog.getSelectableCastDamageTypes(entry.spellId);
     const castDamageTypes = selectableDamageTypes.length > 1
@@ -574,8 +641,7 @@
     if (
       isDamageCantrip
       && entry.spellClass === "cleric"
-      && className === "cleric"
-      && level >= 7
+      && getClassLevel("cleric") >= 7
       && document.getElementById("cleric-blessed-strikes-potent-spellcasting")?.checked
     ) modifiers.push({
       id: "cleric-potent-spellcasting",
@@ -587,8 +653,7 @@
     if (
       isDamageCantrip
       && entry.spellClass === "druid"
-      && className === "druid"
-      && level >= 7
+      && getClassLevel("druid") >= 7
       && document.getElementById("druid-elemental-fury-potent-spellcasting")?.checked
     ) modifiers.push({
       id: "druid-potent-spellcasting",
@@ -598,7 +663,7 @@
     });
 
     const elementalType = document.getElementById("sorcerer-elemental-affinity-damage-type")?.value || "";
-    if (hasSubclassFeature(className, "sorcerer-elemental-affinity", level, "sorcerer", 6) && elementalType && castDamageTypes.includes(elementalType)) {
+    if (hasSubclassFeature(classIdIfPresent("sorcerer"), "sorcerer-elemental-affinity", getClassLevel("sorcerer"), "sorcerer", 6) && elementalType && castDamageTypes.includes(elementalType)) {
       modifiers.push({
         id: "sorcerer-elemental-affinity",
         label: "元素親和",
@@ -610,7 +675,7 @@
 
     // 塑能師 10 級「強效塑能」：施放塑能學派的法師法術時，一次傷害擲骰加智力調整值。
     if (
-      hasSubclassFeature(className, "wizard-empowered-evocation", level, "wizard", 10)
+      hasSubclassFeature(classIdIfPresent("wizard"), "wizard-empowered-evocation", getClassLevel("wizard"), "wizard", 10)
       && entry.spellClass === "wizard"
       && globalScope.SpellCatalog.getSchool?.(entry.spellId) === "evocation"
     ) modifiers.push({
@@ -633,8 +698,8 @@
     });
 
     const lifeDisciple = buildLifeDiscipleModifier({
-      className,
-      characterLevel: level,
+      className: classIdIfPresent("cleric"),
+      characterLevel: getClassLevel("cleric"),
       castMethod: castResult.method,
       effectiveLevel: castResult.effectiveLevel
     });
@@ -669,8 +734,8 @@
       "can-restore-other-creature-hit-points"
     );
     const blessedHealerEligible = !scroll && !item && canRestoreOtherCreatureHitPoints && Boolean(buildBlessedHealerRecovery({
-      className: document.getElementById("class")?.value || "",
-      characterLevel: getCharacterLevel(),
+      className: classIdIfPresent("cleric"),
+      characterLevel: getClassLevel("cleric"),
       castMethod: "slot",
       effectiveLevel: entry.spell.level,
       restoresOtherCreatureHitPoints: true
@@ -887,7 +952,7 @@
       const slotField = content.querySelector("[data-cast-slot-field]");
       if (slotField) slotField.hidden = methodId !== "slot";
       const blessedHealerField = content.querySelector("[data-blessed-healer-target-field]");
-      if (blessedHealerField) blessedHealerField.hidden = methodId !== "slot";
+      if (blessedHealerField) blessedHealerField.hidden = !["slot", "pact-slot"].includes(methodId);
       updateSummary();
     };
 
@@ -901,6 +966,7 @@
       let resource = "不消耗資源";
       if (methodId === "free") resource = method?.resourceLabel || "免費施法次數";
       else if (methodId === "slot") resource = slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位";
+      else if (methodId === "pact-slot") resource = method?.resourceLabel || "契約法術位";
       else if (methodId === "ritual") resource = `不消耗法術位；${metadata.ritualExtraTime}`;
       else if (methodId === "scroll") resource = "1 張卷軸（施法後消失）";
       else if (methodId.startsWith("feature-")) resource = getMethod()?.resourceLabel || "能力次數";
@@ -917,8 +983,8 @@
         : entry.itemSpell?.action.concentration === false ? "不需專注（物品）" : "不需專注";
       const blessedHealer = blessedHealerEligible
         ? buildBlessedHealerRecovery({
-            className: document.getElementById("class")?.value || "",
-            characterLevel: getCharacterLevel(),
+            className: classIdIfPresent("cleric"),
+            characterLevel: getClassLevel("cleric"),
             castMethod: methodId,
             effectiveLevel,
             restoresOtherCreatureHitPoints
@@ -964,7 +1030,7 @@
       cancelLabel: "取消",
       confirmLabel: "施法",
       initialFocus: (item?.choices.length || 0) > 1 || Boolean(persistentEffect) || selectableTypes.length > 1
-        || (blessedHealerEligible && castOptions?.methods.some(method => method.id === "slot"))
+        || (blessedHealerEligible && castOptions?.methods.some(method => ["slot", "pact-slot"].includes(method.id)))
         || (!cantrip && ((castOptions?.methods.length || 0) > 1 || (castOptions?.slots.length || 0) > 1))
         ? "content"
         : "primary",
@@ -1040,7 +1106,7 @@
           effectSelf: Boolean(persistentEffect) && effectSelf,
           damageType,
           restoresOtherCreatureHitPoints: blessedHealerEligible
-            && methodId === "slot"
+            && ["slot", "pact-slot"].includes(methodId)
             && restoresOtherCreatureHitPoints
         });
       }
@@ -1105,7 +1171,7 @@
       ? globalScope.calculateAbilityModifier?.(globalScope.getEffectiveAbilityValue?.(castResult.scroll.ability) || 10) ?? 0
       : castNumbers ? castNumbers.modifier : parseModifier(getFieldValue("spell-adjustment")) ?? 0;
     // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
-    const supremeHealing = hasSubclassFeature(document.getElementById("class")?.value || "", "cleric-supreme-healing", getCharacterLevel(), "cleric", 17);
+    const supremeHealing = hasSubclassFeature(classIdIfPresent("cleric"), "cleric-supreme-healing", getClassLevel("cleric"), "cleric", 17);
     return globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, {
       effectiveLevel: castResult.effectiveLevel,
       characterLevel: getCharacterLevel(),
@@ -1158,8 +1224,8 @@
     }
 
     const blessedHealer = buildBlessedHealerRecovery({
-      className: document.getElementById("class")?.value || "",
-      characterLevel: getCharacterLevel(),
+      className: classIdIfPresent("cleric"),
+      characterLevel: getClassLevel("cleric"),
       castMethod: castResult.method,
       effectiveLevel: castResult.effectiveLevel,
       restoresOtherCreatureHitPoints: Boolean(
@@ -1668,6 +1734,8 @@
 
   globalScope.TabletopSpells = Object.freeze({
     getSelectedSpellEntries,
+    // 法術用的施法數字和角色卡第一列不同時（給予法術的來源、兼職職業的法術）：{ ability, label, modifier, saveDc, attackBonus, text }；相同時 null。
+    getEntryCastNumbers,
     isSpellCurrentlySelected,
     showSpellDetail,
     castSpellScroll,

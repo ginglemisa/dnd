@@ -163,7 +163,39 @@
   min-height: 3rem;
 }
 
-/* 子職與大地結社地貌排在同一列（太窄時換行）；兩個都隱藏時整列連同分隔線一起隱藏。 */
+/* 開了兼職時的生命骰按鈕（C4，決定 13）：外框、高度、字重同原本的下拉，沒有下拉箭頭；按了開生命骰視窗。 */
+#tab-basic .mini-stat-card .hit-dice-button {
+  width: 100%;
+  min-width: 0;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  color: var(--text);
+  box-shadow: none;
+  font-size: var(--fs-base);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: none;
+  translate: none;
+  cursor: pointer;
+}
+
+#tab-basic .mini-stat-card .hit-dice-button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html #tab-basic .mini-stat-card .hit-dice-button:not(:disabled):hover {
+    border-color: var(--accent);
+  }
+}
+
+/* 子職列：子職本身一格；子職附帶的選項（大地結社地貌這類，C3 定案 A8、C11）整行寬、接在子職下面。全部隱藏時整列連同分隔線一起隱藏。 */
 .basic-pair-card--class-level .class-feature-options {
   grid-column: 1 / -1;
   display: flex;
@@ -190,11 +222,309 @@
   margin: 0;
 }
 
+.basic-pair-card--class-level .class-feature-option:not(.class-feature-option--subclass) {
+  flex-basis: 100%;
+}
+
+/* 收合（兼職 C3，multiclass-ui.js）：右上角的小箭頭和「等級 ›」同一行、同高（19px），點擊範圍往外擴（B16）；
+   收合後只剩「職業 ／ 等級」與一行文字（字只比標題大一點），子職附帶的選項照樣顯示、可以選，上面加小標題（data-collapsed-label）。 */
+.basic-pair-card--class-level {
+  position: relative;
+}
+
+#tab-basic .mini-stat-card .class-card-toggle {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  min-width: 0;
+  height: 19px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+#tab-basic .mini-stat-card .class-card-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -7px -6px;
+}
+
+#tab-basic .mini-stat-card .class-card-toggle:hover {
+  transform: none;
+  translate: none;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+}
+
+.class-card-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform 160ms ease;
+}
+
+.class-card-toggle[aria-expanded="false"] svg {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .class-card-toggle svg {
+    transition: none;
+  }
+}
+
+.class-card-summary {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding-right: 2rem;
+}
+
+.class-card-summary[hidden] {
+  display: none;
+}
+
+.class-card-summary__head {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 19px;
+}
+
+.class-card-summary__head .mini-stat-label {
+  width: auto;
+  margin: 0;
+}
+
+.class-card-summary__slash {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+}
+
+.class-card-summary__text {
+  margin: 0.3rem 0 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.class-card-summary__segment {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.basic-pair-card--class-level[data-class-collapsed] > :is(.basic-pair-field--class, .basic-pair-field--level, .multiclass-footer),
+.basic-pair-card--class-level[data-class-collapsed] .class-feature-option--subclass,
+.basic-pair-card--class-level[data-class-collapsed] .multiclass-entry > :not(.class-feature-options) {
+  display: none;
+}
+
+.basic-pair-card--class-level[data-class-collapsed] :is(.class-feature-options, .multiclass-entry) {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.basic-pair-card--class-level[data-class-collapsed] .class-feature-options:not(:has(> .class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))),
+.basic-pair-card--class-level[data-class-collapsed] .multiclass-entry:not(:has(.class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))),
+.basic-pair-card--class-level[data-class-collapsed] .multiclass-entries:not(:has(.class-feature-option:not(.is-hidden):not(.class-feature-option--subclass))) {
+  display: none;
+}
+
+.basic-pair-card--class-level[data-class-collapsed] .class-feature-option[data-collapsed-label]::before {
+  content: attr(data-collapsed-label);
+  display: block;
+  margin: 0 0 0.35rem;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
 .basic-pair-card--class-level .class-feature-option select {
   width: 100%;
   margin: 0;
   font-weight: 800;
   text-align: left;
+}
+
+/* 兼職（C2，multiclass-ui.js）：開了兼職時，職業卡片在起始職業下面接著每個兼職一組（「兼職 ›…移除｜等級 ›」、下拉、子職列），
+   最下面一列是「＋新增兼職」與總等級；欄線和上面的「職業｜等級」對齊，組和組之間的分隔線同子職列。沒開兼職時都不出現、不預留空間。 */
+.multiclass-entries,
+.multiclass-footer {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.multiclass-entries {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.multiclass-entries[hidden],
+.multiclass-footer[hidden] {
+  display: none;
+}
+
+.multiclass-entry,
+.multiclass-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(7.5rem, 35%);
+  gap: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.multiclass-footer {
+  align-items: start;
+}
+
+:where(html:not([data-ui-theme="warm"])) :is(.multiclass-entry, .multiclass-footer) {
+  border-top: 1px solid rgba(151, 168, 201, 0.2);
+}
+
+:where(html[data-ui-theme="warm"]) :is(.multiclass-entry, .multiclass-footer) {
+  border-top: 1px solid var(--border);
+}
+
+.multiclass-entry .basic-pair-field {
+  min-width: 0;
+}
+
+.multiclass-entry select,
+.multiclass-entry select option {
+  font-weight: 800;
+}
+
+.multiclass-entry select {
+  width: 100%;
+  min-height: 2.9rem;
+  margin: 0;
+}
+
+/* 標籤列：「兼職 ›」靠左，「移除」在同一欄的右端；右欄「等級 ›」另起，中間留欄距加上「移除」右邊的空白（S3）。 */
+.multiclass-entry__label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 24px;
+  margin-bottom: 0.35rem;
+}
+
+.multiclass-entry__label-row > .mini-stat-label {
+  margin-bottom: 0;
+}
+
+.multiclass-entry__level > .mini-stat-label {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+/* C3 起兼職那一組的「兼職 ›」「等級 ›」是按鈕（打開那個職業的角色能力視窗），高度照標籤列。 */
+#tab-basic .multiclass-entry__level > button.mini-stat-label {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+#tab-basic .mini-stat-card .multiclass-remove {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 24px;
+  margin: 0 0.4rem 0 0;
+  padding: 0 0.35em;
+  border: 0;
+  border-radius: var(--radius-sm, 4px);
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+#tab-basic .mini-stat-card .multiclass-remove:hover {
+  transform: none;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .multiclass-remove:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+}
+
+.multiclass-remove:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* 子職列：照起始職業的子職列，但不再畫分隔線（每一組上面已經有一條）。 */
+.basic-pair-card--class-level .multiclass-entry > .class-feature-options {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.multiclass-entry__note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+/* 「兼職」標題下的「新增職業」（C3，取代 C2 的虛線「＋新增兼職」）：一般的實線框按鈕（B6）；停用照全站按鈕的停用樣子。 */
+#tab-basic .mini-stat-card .multiclass-add {
+  width: 100%;
+  min-height: 2.9rem;
+  margin: 0;
+  font-weight: 800;
+}
+
+.multiclass-add[hidden] {
+  display: none;
+}
+
+.multiclass-footer__note {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.multiclass-footer__note[hidden] {
+  display: none;
+}
+
+/* 總等級：自動算出的數字（--auto-value），點了開計算浮層；不是可以輸入的欄位。 */
+#tab-basic .multiclass-total {
+  min-height: 2.9rem;
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  caret-color: transparent;
+  color: var(--auto-value);
+  font-size: var(--fs-lg);
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
 }
 
 .basic-pair-card--equal {
@@ -275,7 +605,9 @@
 @media (max-width: 359.98px) {
   .basic-pair-card--identity,
   .basic-pair-card--class-level,
-  .basic-pair-card--equal {
+  .basic-pair-card--equal,
+  .multiclass-entry,
+  .multiclass-footer {
     grid-template-columns: minmax(0, 1fr);
   }
 

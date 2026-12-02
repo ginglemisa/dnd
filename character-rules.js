@@ -189,6 +189,51 @@
     return value ?? null;
   }
 
+  // 兼職規則：class-content.generated.js 的 classMulticlassRules（content/srd/rules/multiclass.yaml：關鍵屬性最低值、說明、兼職施法者表）。
+  function getMulticlassRules() {
+    return typeof classMulticlassRules === "undefined" ? null : classMulticlassRules;
+  }
+
+  /** 兼職施法者表：施法等級 1～20 的一至九環法術位（固定 9 格）；0 以下、不是整數或沒有規則資料時全部是 0，超過 20 照 20 級。 */
+  function getMulticlassSpellSlots(casterLevel) {
+    const level = Math.min(20, Number(casterLevel));
+    const row = Number.isInteger(level) && level >= 1 ? getMulticlassRules()?.spellSlots?.[level] : null;
+    return Array.from({ length: MAX_SPELL_SLOT_LEVEL }, (_, index) => row?.[index] || 0);
+  }
+
+  /** 職業的縮寫（兼職時特性視窗的職業頁籤）：width 是 "medium"（兩字）或 "narrow"（一字），其他值或沒有縮寫時回傳全名；沒有職業資料時是空字串。 */
+  function getClassShortName(classId, width) {
+    const rules = getClassRules(classId);
+    if (!rules) return "";
+    return (width === "medium" || width === "narrow") && rules.shortName?.[width] || rules.name;
+  }
+
+  /**
+   * 兼職：之後才加入這個職業時取得的項目（內容檔的 multiclass；生命骰一律取得，不在這裡）：weapons／armor／tools 顯示文字、
+   * skills 從職業技能清單選幾項、proficiencies 熟練的機制資料（形狀同職業的 proficiencies，工具沒有存檔欄位）。沒有資料時是 null。
+   */
+  function getClassMulticlassProficiencies(classId) {
+    return getClassRules(classId)?.multiclass || null;
+  }
+
+  /**
+   * 兼職（C5）：角色的職業熟練來源 [{ classId, starting, proficiencies }]，照 getCharacterClassEntries() 的順序。
+   * 起始職業是職業的全套 proficiencies；其他職業只有兼職那一份（multiclass.proficiencies，武僧、術士、法師是空的）。
+   * 護甲訓練、武器熟練、職業工具一律經這裡；豁免只看起始職業（getClassSaveProficiencies）。state 同 getCharacterClassEntries。
+   */
+  function getCharacterProficiencySources(state) {
+    return getCharacterClassEntries(state).map((entry, index) => ({
+      classId: entry.classId,
+      starting: index === 0,
+      proficiencies: (index === 0 ? getClassProficiencies(entry.classId) : getClassMulticlassProficiencies(entry.classId)?.proficiencies) || {}
+    }));
+  }
+
+  /** 兼職先決條件看的關鍵屬性：{ all: [屬性代號…] }（全部）或 { any: [屬性代號…] }（擇一）；沒有職業資料時是 null。 */
+  function getClassPrimaryAbilities(classId) {
+    return getClassRules(classId)?.primaryAbility || null;
+  }
+
   // 自訂子職的值（user-sc-…）：這台裝置的內容庫找不到它時規則當成沒有子職（規劃 15.5），不退回預設子職。
   const isMissingUserSubclass = (rules, value) => /^user-sc-[a-z0-9]{8}$/u.test(String(value || "")) && !rules.subclasses.some(item => item.id === value);
 
@@ -200,35 +245,371 @@
     const rules = getClassRules(className);
     if (!rules) return "";
     const doc = globalScope.document;
-    const selected = doc?.getElementById?.("class")?.value === className ? doc.getElementById("subclass")?.value || "" : "";
+    const startingClass = doc?.getElementById?.("class")?.value || "";
+    // 兼職（C1）：起始職業以外的職業看 __multiclass 那一筆的子職。
+    const other = className !== startingClass && characterMulticlass?.classes?.find(item => item?.classId === className);
+    if (other) return resolveEntrySubclass(rules, other.subclassId);
+    const selected = startingClass === className ? doc.getElementById("subclass")?.value || "" : "";
     if (isMissingUserSubclass(rules, selected)) return "";
     return rules.subclasses.some(item => item.id === selected) ? selected : rules.defaultSubclass;
   }
 
   /**
-   * 兼職預備：角色所有職業的清單，每筆 { classId, level, subclassId }（職業等級；子職照 getSelectedSubclassId 的判斷）。
-   * 目前角色只有一個職業，清單最多一筆；沒選職業時是空陣列。自訂內容的新程式一律經這裡與 getCharacterTotalLevel() 取得職業與等級，
+   * 角色所有職業的清單，每筆 { classId, level, subclassId }（職業等級；子職照 getSelectedSubclassId 的判斷）。
+   * 起始職業（class／level／subclass）在第一筆；開了兼職時接著 __multiclass 的其他職業（照加入順序，職業待選、找不到的職業不列）。
+   * 沒選起始職業時是空陣列（兼職的職業也不算）。自訂內容的新程式一律經這裡與 getCharacterTotalLevel() 取得職業與等級，
    * 不直接讀 #class／#level。state 省略時讀角色卡目前的欄位；給角色資料物件（存檔、匯入、存檔版本轉換）時讀它的 class、level、subclass。
    */
-  function getCharacterClassEntries(state) {
+  function getCharacterClassEntries(state, options) {
     const doc = globalScope.document;
     const fromState = state && typeof state === "object";
     const classId = String((fromState ? state.class : doc?.getElementById?.("class")?.value) || "");
     if (!classId || !getClassRules(classId)) return [];
     const rawLevel = fromState ? state.level : doc?.getElementById?.("level")?.value;
-    const level = Math.min(20, Math.max(1, Number.parseInt(rawLevel, 10) || 1));
+    // options.blank（A3）：等級欄空白（或讀不懂）時這一筆的 level 用這個數字，照舊程式直接讀 #level 的讀法（例如空白算 0 級）。
+    const blank = options && Object.hasOwn(options, "blank") && !Number.isInteger(Number.parseInt(rawLevel, 10));
+    const level = blank ? options.blank : Math.min(20, Math.max(1, Number.parseInt(rawLevel, 10) || 1));
     let subclassId = getSelectedSubclassId(classId);
     if (fromState) {
       const rules = getClassRules(classId);
-      subclassId = isMissingUserSubclass(rules, state.subclass) ? ""
-        : rules.subclasses.some(item => item.id === state.subclass) ? state.subclass : rules.defaultSubclass;
+      subclassId = resolveEntrySubclass(rules, state.subclass);
     }
-    return [{ classId, level, subclassId }];
+    return [{ classId, level, subclassId }, ...getOtherClassEntries(fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass, classId)];
   }
 
-  /** 兼職預備：總等級（角色等級）＝所有職業等級的加總；沒選職業時為 0。state 同 getCharacterClassEntries。 */
-  function getCharacterTotalLevel(state) {
-    return getCharacterClassEntries(state).reduce((total, entry) => total + entry.level, 0);
+  // 等級欄（state.level 或 #level）的數字（1～20）；空白或讀不懂時 null。
+  function readCharacterLevelField(state) {
+    const raw = state && typeof state === "object" ? state.level : globalScope.document?.getElementById?.("level")?.value;
+    const level = Number.parseInt(raw, 10);
+    return Number.isInteger(level) ? Math.min(20, Math.max(1, level)) : null;
+  }
+
+  /**
+   * 兼職預備：總等級（角色等級）＝所有職業等級的加總；沒選職業時為 0。state 同 getCharacterClassEntries。
+   * 看總等級的規則（熟練加值、種族與專長看的等級、戲法傷害成長、經驗值）一律經這裡。
+   * options（A3，照舊程式直接讀 #level 的兩種邊角；不給時照上面）：
+   *   blank：等級欄空白時用這個數字（同 getCharacterClassEntries 的 options.blank；不給時空白當 1 級）；
+   *   withoutClass: true：沒選職業時照樣讀等級欄（不給時是 0），空白時同 blank（不給 blank 時當 1 級）。
+   */
+  function getCharacterTotalLevel(state, options) {
+    const opts = options || {};
+    const entries = getCharacterClassEntries(state, opts);
+    if (entries.length) return entries.reduce((total, entry) => total + entry.level, 0);
+    if (!opts.withoutClass) return 0;
+    return readCharacterLevelField(state) ?? (Object.hasOwn(opts, "blank") ? opts.blank : 1);
+  }
+
+  /**
+   * 兼職預備（A3）：角色在某個職業的職業等級；角色沒有這個職業（或沒選職業）時是 0。
+   * 職業能力、子職能力、戲法數、準備數、法術位、職業資源看的等級一律經這裡或 getCharacterClassEntries() 那一筆的 level。
+   * options 同 getCharacterClassEntries（blank：等級欄空白時回傳這個數字；不給時空白當 1 級）。
+   */
+  function getCharacterClassLevel(classId, state, options) {
+    return getCharacterClassEntries(state, options).find(item => item.classId === classId)?.level ?? 0;
+  }
+
+  /** 兼職預備（A3）：角色有沒有這個職業（任何職業等級）。 */
+  function hasCharacterClass(classId, state) {
+    return getCharacterClassEntries(state).some(item => item.classId === classId);
+  }
+
+  /**
+   * 兼職預備（A3）：起始職業（總等級 1 的那個職業）那一筆；沒選職業時 null。
+   * 只有起始職業拿的東西經這裡：1 級的最大 HP、豁免熟練、職業的全套熟練（工具、技能、護甲、武器；兼職加入的職業另算，C5）。
+   * 兼職時是 getCharacterClassEntries() 的第一筆。options 同 getCharacterClassEntries（blank）。
+   * 單職業時也當成「準備法術的職業」（法術頁、法術書、法術管理；兼職時每個法術屬於某個職業，C6）。
+   */
+  function getCharacterStartingClassEntry(state, options) {
+    return getCharacterClassEntries(state, options)[0] || null;
+  }
+
+  /** 兼職預備（A3）：等級欄有沒有填（舊程式「等級未填」時不算的地方用）。 */
+  function isCharacterLevelSet(state) {
+    return readCharacterLevelField(state) !== null;
+  }
+
+  // ── 兼職的存檔欄位（C1，存檔第 7 版） ──
+  // 起始職業照舊是 class／level／subclass（它的職業等級與子職），沒開兼職時存檔和以前一樣、不寫下面兩個欄位。
+  // __multiclass：{ enabled: true, classes: [{ classId, level, subclassId?, options? }] }，classes 是起始職業以外的職業（照加入順序）：
+  //   classId 是職業 ID，空字串是「職業待選」（新加的兼職；規則當成沒有這一筆）；level 是那個職業的職業等級 1～20；
+  //   subclassId 照起始職業的 subclass（空白＝預設子職；找不到的自創子職保留原值、規則當成沒有子職）；
+  //   options 是那個職業的職業選項 { values: { 控制項 ID: 布林或字串 }, lists: { 名稱: [字串…] } }（形狀同 class-option-memory.js 的紀錄，
+  //   不含 level），起始職業的選項照舊是頁面上的控制項。開著但只有起始職業是合法的（classes 空陣列）；有其他職業時不能關（決定 4）。
+  //   總等級不存，用算的；所有職業等級（含待選的那一筆與起始職業）加起來最多 20，同一個職業不能出現兩次。
+  // __hitDiceUsed：開了兼職時各職業用掉幾顆生命骰 { 職業 ID: 0～20 }（計數類，0 省略；剩餘＝職業等級－用掉）；分享不帶（同 #lifedicen）。
+  const MULTICLASS_STATE_KEY = "__multiclass";
+  const HIT_DICE_USED_STATE_KEY = "__hitDiceUsed";
+  const MULTICLASS_LIMITS = Object.freeze({ classes: 19, optionValues: 256, optionLists: 16, listItems: 64, text: 200 });
+  const MULTICLASS_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+  const MULTICLASS_OPTION_KEY_PATTERN = /^[A-Za-z0-9_-]{1,120}$/u;
+  const MULTICLASS_ENTRY_KEYS = new Set(["classId", "level", "subclassId", "options"]);
+  let characterMulticlass = null;   // 角色卡目前的兼職資料（開著時才有）
+  let characterHitDiceUsed = {};
+  const isPlainObject = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+  const cloneJson = value => JSON.parse(JSON.stringify(value));
+
+  // 職業等級的數字：同 getCharacterClassEntries 讀等級欄（空白或讀不懂當 1 級、上限 20）。
+  const clampClassLevel = raw => Math.min(20, Math.max(1, Number.parseInt(raw, 10) || 1));
+
+  /** 職業選項紀錄的形狀（__multiclass 每一筆的 options）；不合格回傳錯誤說明，合格是空字串。 */
+  function inspectClassOptionRecord(record) {
+    if (!isPlainObject(record) || !Object.keys(record).every(key => key === "values" || key === "lists")) return "職業選項格式不正確";
+    const values = record.values === undefined ? {} : record.values;
+    const lists = record.lists === undefined ? {} : record.lists;
+    if (!isPlainObject(values) || !isPlainObject(lists)) return "職業選項格式不正確";
+    const valueEntries = Object.entries(values), listEntries = Object.entries(lists);
+    if (valueEntries.length > MULTICLASS_LIMITS.optionValues || listEntries.length > MULTICLASS_LIMITS.optionLists) return "職業選項太多";
+    const text = value => typeof value === "string" && value.length <= MULTICLASS_LIMITS.text;
+    if (!valueEntries.every(([key, value]) => MULTICLASS_OPTION_KEY_PATTERN.test(key) && (typeof value === "boolean" || text(value)))) return "職業選項格式不正確";
+    if (!listEntries.every(([key, list]) => MULTICLASS_OPTION_KEY_PATTERN.test(key) && Array.isArray(list)
+      && list.length <= MULTICLASS_LIMITS.listItems && list.every(item => text(item) && item))) return "職業選項格式不正確";
+    return "";
+  }
+
+  // 子職是不是「別的職業」的子職（內建、內容檔或已掛上的自創子職）：這種寫錯的值整份拒絕；認不得的值（別台裝置的自創或私人子職）保留。
+  function belongsToOtherClass(classId, subclassId) {
+    const all = typeof classRules === "undefined" ? null : classRules;
+    return Boolean(all) && Object.entries(all).some(([id, rules]) => id !== classId && (rules?.subclasses || []).some(item => item.id === subclassId));
+  }
+
+  /**
+   * 兼職存檔欄位的檢查（匯入、分享、autosave 的預檢，與角色卡寫入前）：data 是整份角色資料（看 class、level、__multiclass、__hitDiceUsed）。
+   * 不合格回傳錯誤說明（整份拒絕），合格是空字串。屬性 13 的先決條件只提醒、不在這裡擋（決定 6）。
+   */
+  function inspectCharacterMulticlass(data) {
+    if (!isPlainObject(data)) return "";
+    if (Object.hasOwn(data, HIT_DICE_USED_STATE_KEY)) {
+      const used = data[HIT_DICE_USED_STATE_KEY];
+      if (!isPlainObject(used) || Object.keys(used).length > 20
+        || !Object.entries(used).every(([key, count]) => MULTICLASS_ID_PATTERN.test(key) && Number.isInteger(count) && count >= 0 && count <= 20)) return "生命骰用量格式不正確";
+    }
+    if (!Object.hasOwn(data, MULTICLASS_STATE_KEY)) return "";
+    const multiclass = data[MULTICLASS_STATE_KEY];
+    if (!isPlainObject(multiclass) || !Object.keys(multiclass).every(key => key === "enabled" || key === "classes")
+      || typeof multiclass.enabled !== "boolean" || !Array.isArray(multiclass.classes)) return "兼職資料格式不正確";
+    const classes = multiclass.classes;
+    if (classes.length > MULTICLASS_LIMITS.classes) return "兼職的職業太多";
+    if (!multiclass.enabled && classes.length) return "兼職沒開卻有其他職業";
+    const startingClass = String(data.class || "");
+    const seen = new Set(startingClass ? [startingClass] : []);
+    let total = clampClassLevel(data.level);
+    for (const item of classes) {
+      if (!isPlainObject(item) || !Object.keys(item).every(key => MULTICLASS_ENTRY_KEYS.has(key))) return "兼職資料格式不正確";
+      if (typeof item.classId !== "string" || (item.classId && !MULTICLASS_ID_PATTERN.test(item.classId))) return "兼職的職業格式不正確";
+      if (!Number.isInteger(item.level) || item.level < 1 || item.level > 20) return "兼職的職業等級要是 1～20";
+      if (item.classId) {
+        if (seen.has(item.classId)) return "同一個職業不能出現兩次";
+        seen.add(item.classId);
+      }
+      total += item.level;
+      if (item.subclassId !== undefined && (typeof item.subclassId !== "string" || (item.subclassId && !MULTICLASS_ID_PATTERN.test(item.subclassId)))) return "兼職的子職格式不正確";
+      if (item.subclassId && (!item.classId || belongsToOtherClass(item.classId, item.subclassId))) return "兼職的子職不屬於那個職業";
+      if (item.options !== undefined) {
+        const error = inspectClassOptionRecord(item.options);
+        if (error) return error;
+      }
+    }
+    if (total > 20) return "所有職業等級加起來超過 20";
+    return "";
+  }
+
+  // 一筆兼職職業的子職：同起始職業從存檔讀的判斷（找不到的自創子職是沒有子職，不認得的值是預設子職）。
+  function resolveEntrySubclass(rules, value) {
+    if (isMissingUserSubclass(rules, value)) return "";
+    return rules.subclasses.some(item => item.id === value) ? value : rules.defaultSubclass;
+  }
+
+  // 起始職業以外的職業（規則看得到的：職業待選、找不到的職業、和前面重複的都略過）。
+  function getOtherClassEntries(multiclass, startingClass) {
+    if (!isPlainObject(multiclass) || multiclass.enabled !== true || !Array.isArray(multiclass.classes)) return [];
+    const seen = new Set([startingClass]);
+    return multiclass.classes.flatMap(item => {
+      const classId = String(item?.classId || "");
+      const rules = classId && !seen.has(classId) ? getClassRules(classId) : null;
+      if (!rules) return [];
+      seen.add(classId);
+      return [{ classId, level: clampClassLevel(item.level), subclassId: resolveEntrySubclass(rules, item.subclassId) }];
+    });
+  }
+
+  /** 角色有沒有開兼職。state 省略時看角色卡目前的資料，給角色資料物件時看它的 __multiclass。 */
+  function isCharacterMulticlassEnabled(state) {
+    const multiclass = state && typeof state === "object" ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
+    return isPlainObject(multiclass) && multiclass.enabled === true;
+  }
+
+  /** 角色卡目前的兼職資料（存檔的形狀，複本）；沒開時 null。 */
+  function getCharacterMulticlassState() {
+    return characterMulticlass ? cloneJson(characterMulticlass) : null;
+  }
+
+  // 角色卡目前的起始職業與等級欄（寫入前的檢查用）。
+  function readSheetStartingFields() {
+    const doc = globalScope.document;
+    return { class: doc?.getElementById?.("class")?.value || "", level: doc?.getElementById?.("level")?.value || "" };
+  }
+
+  const isShareMode = () => globalScope.SHARE_MODE === true;
+
+  /**
+   * 改角色卡的兼職資料（數值頁職業區塊、開關用，C2）：value 是 __multiclass 的形狀，null 是關閉（還有其他職業時不能關，決定 4）。
+   * 不合格、分享頁或關不掉時不改、回傳 false。不會自動存檔，呼叫端照一般欄位排程存檔。
+   */
+  function setCharacterMulticlassState(value) {
+    if (isShareMode()) return false;
+    if (value === null || value === undefined) {
+      if (characterMulticlass?.classes?.length) return false;
+      characterMulticlass = null;
+      characterHitDiceUsed = {};
+      return true;
+    }
+    if (inspectCharacterMulticlass({ ...readSheetStartingFields(), [MULTICLASS_STATE_KEY]: value }) || value.enabled !== true) return false;
+    characterMulticlass = cloneJson(value);
+    return true;
+  }
+
+  /** 某個兼職職業（起始職業以外）存著的職業選項 { values, lists }（複本）；沒有這一筆或沒存時 null。 */
+  function getCharacterMulticlassOptions(classId) {
+    const options = characterMulticlass?.classes?.find(item => classId && item.classId === classId)?.options;
+    return options ? cloneJson(options) : null;
+  }
+
+  /**
+   * 兼職（C7）：某個職業的一個職業選項值（控制項 ID，例如 druid-land、cleric-blessed-strikes-potent-spellcasting）。
+   * 起始職業讀頁面上的控制項（勾選框回傳 checked，其他回傳 value）；兼職的職業讀那一筆 __multiclass 的 options.values。
+   * state 給角色資料物件（存檔、PDF）時：起始職業讀 state[控制項 ID]，兼職讀 state.__multiclass 那一筆。找不到時 undefined。
+   * 規則程式讀其他職業的選項值（下拉、文字）經這裡；只問勾選框有沒有勾時用 isCharacterClassOptionChecked()（C3-a）。
+   * 兼職職業的 options.values 只存勾著的勾選框與下拉的值（C3-a），沒有存的回傳 undefined。
+   */
+  function getCharacterClassOptionValue(classId, controlId, state) {
+    if (!classId || !controlId) return undefined;
+    const fromState = state && typeof state === "object";
+    const startingClass = String((fromState ? state.class : globalScope.document?.getElementById?.("class")?.value) || "");
+    if (classId === startingClass) {
+      if (fromState) return state[controlId];
+      const control = globalScope.document?.getElementById?.(controlId);
+      if (!control) return undefined;
+      return control.type === "checkbox" ? control.checked : control.value;
+    }
+    const multiclass = fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
+    if (!isPlainObject(multiclass) || multiclass.enabled !== true || !Array.isArray(multiclass.classes)) return undefined;
+    const values = multiclass.classes.find(item => item?.classId === classId)?.options?.values;
+    return isPlainObject(values) && Object.hasOwn(values, controlId) ? values[controlId] : undefined;
+  }
+
+  /** 存某個兼職職業的職業選項（特性視窗切換職業時，C3）；record 為 null 時清掉。不合格、沒有這一筆或分享頁回傳 false。 */
+  function setCharacterMulticlassOptions(classId, record) {
+    if (isShareMode()) return false;
+    const item = characterMulticlass?.classes?.find(entry => classId && entry.classId === classId);
+    if (!item) return false;
+    if (record === null || record === undefined) {
+      delete item.options;
+      return true;
+    }
+    if (inspectClassOptionRecord(record)) return false;
+    item.options = { values: { ...(record.values || {}) }, lists: cloneJson(record.lists || {}) };
+    return true;
+  }
+
+  // 職業選項（內容檔職業或子職能力的 options[].id）屬於哪個職業；找不到時空字串。
+  function getClassOptionOwnerClass(optionId) {
+    const all = typeof classRules === "undefined" ? null : classRules;
+    if (!optionId || !all) return "";
+    const hasOption = feature => (feature?.options || []).some(option => option.id === optionId);
+    return Object.keys(all).find(classId => {
+      const rules = all[classId];
+      return (rules?.features || []).some(hasOption) || (rules?.subclasses || []).some(subclass => (subclass.features || []).some(hasOption));
+    }) || "";
+  }
+
+  /**
+   * 兼職 C3-a：玩家有沒有勾某個職業選項。isCharacterClassOptionChecked(optionId) → boolean。
+   * optionId 是職業內容檔能力選項的 ID（就是那個勾選框的 ID，例如 "paladin-fighting-style"、"ranger-druidic-warrior"、"cleric-guardian"）。
+   * 角色有這個選項所屬的職業（getCharacterClassEntries）而且勾著才是 true：起始職業讀頁面上的勾選框；兼職的職業讀 __multiclass 那一筆的
+   * options.values（特性視窗的容器還沒畫好時也對；容器畫好後兩邊一致）。不看能力等級與子職條件（要看時另外經 class-features-ui.js 的
+   * isClassOptionRequirementMet()）。讀勾選的規則（戰鬥風格、選項的給予…）要分職業時用這支，不要直接 document.getElementById(id).checked。
+   */
+  function isCharacterClassOptionChecked(optionId) {
+    const owner = getClassOptionOwnerClass(optionId);
+    if (!owner || !hasCharacterClass(owner)) return false;
+    const starting = getCharacterStartingClassEntry()?.classId || "";
+    if (owner === starting) return globalScope.document?.getElementById?.(optionId)?.checked === true;
+    return getCharacterMulticlassOptions(owner)?.values?.[optionId] === true;
+  }
+
+  /** 開了兼職時某個職業用掉的生命骰（0～那個職業的職業等級）；沒開兼職或沒有這個職業時 0（沒開時照舊看 #lifedicen）。 */
+  function getCharacterHitDiceUsed(classId) {
+    if (!characterMulticlass) return 0;
+    const level = getCharacterClassLevel(classId);
+    return Math.min(level, characterHitDiceUsed[classId] || 0);
+  }
+
+  /** 設定某個職業用掉的生命骰（夾在 0～職業等級）；沒開兼職或沒有這個職業時回傳 false。分享頁也可以改（同 #lifedicen，只在頁面記憶體）。 */
+  function setCharacterHitDiceUsed(classId, used) {
+    const level = characterMulticlass ? getCharacterClassLevel(classId) : 0;
+    if (!level || !Number.isFinite(Number(used))) return false;
+    const count = Math.min(level, Math.max(0, Math.trunc(Number(used))));
+    if (count) characterHitDiceUsed[classId] = count;
+    else delete characterHitDiceUsed[classId];
+    return true;
+  }
+
+  /** 長休（全部回滿）：清掉所有職業的生命骰用量。沒開兼職時沒有用量，#lifedicen 由呼叫端設回等級。 */
+  function resetCharacterHitDiceUsed() {
+    characterHitDiceUsed = {};
+  }
+
+  /** 清掉角色已經沒有的職業的用量（起始職業換成別的職業時；移除、換兼職的職業由 multiclass-ui.js 先清）。 */
+  function pruneCharacterHitDiceUsed() {
+    if (!characterMulticlass) return;
+    const owned = new Set(getCharacterClassEntries().map(entry => entry.classId));
+    Object.keys(characterHitDiceUsed).forEach(classId => { if (!owned.has(classId)) delete characterHitDiceUsed[classId]; });
+  }
+
+  /**
+   * 角色的生命骰（C4），數值頁按鈕與視窗、跑團的生命骰列、短休與長休共用：[{ classId, name, level, die, used, remaining }]。
+   * 開了兼職：每個認得的職業一筆（照職業順序，起始職業在前；待選與找不到的職業沒有），用量讀 __hitDiceUsed。
+   * 沒開：起始職業一筆，數量是總等級、剩餘讀 #lifedicen（照舊）。沒選職業、等級未填或職業沒有生命骰時是空陣列。
+   */
+  function getCharacterHitDice() {
+    const entries = getCharacterClassEntries();
+    if (!entries.length) return [];
+    const describe = (classId, level, remaining) => {
+      const rules = getClassRules(classId);
+      const die = Number(rules?.hitDie) || 0;
+      if (!die || !(level >= 1)) return null;
+      const left = Math.min(level, Math.max(0, remaining));
+      return { classId, name: rules.name || "", level, die, used: level - left, remaining: left };
+    };
+    if (!characterMulticlass) {
+      const level = getCharacterTotalLevel(null, { blank: 0 });
+      const control = globalScope.document?.getElementById?.("lifedicen");
+      const item = describe(entries[0].classId, level, Number.parseInt(control?.value || "0", 10) || 0);
+      return item ? [item] : [];
+    }
+    return entries.flatMap(({ classId, level }) => {
+      const item = describe(classId, level, level - getCharacterHitDiceUsed(classId));
+      return item ? [item] : [];
+    });
+  }
+
+  /** 讀檔（autosave、JSON、分享，已經過預檢與版本轉換）時換上角色資料的兼職欄位；沒有時是沒開兼職（不留上一張角色的）。 */
+  function restoreCharacterMulticlassState(data) {
+    const multiclass = isPlainObject(data) ? data[MULTICLASS_STATE_KEY] : null;
+    characterMulticlass = isPlainObject(multiclass) && multiclass.enabled === true ? cloneJson(multiclass) : null;
+    const used = isPlainObject(data) ? data[HIT_DICE_USED_STATE_KEY] : null;
+    characterHitDiceUsed = characterMulticlass && isPlainObject(used) ? Object.fromEntries(Object.entries(used).filter(([, count]) => count > 0)) : {};
+  }
+
+  /** 收集角色資料時的兼職欄位（collectStateObject）：沒開兼職時是空物件，存檔和以前一樣；生命骰只留角色現在有的職業。 */
+  function collectCharacterMulticlassState() {
+    if (!characterMulticlass) return {};
+    const used = {};
+    getCharacterClassEntries().forEach(({ classId }) => {
+      const count = getCharacterHitDiceUsed(classId);
+      if (count) used[classId] = count;
+    });
+    return { [MULTICLASS_STATE_KEY]: cloneJson(characterMulticlass), [HIT_DICE_USED_STATE_KEY]: used };
   }
 
   // ── 效果來源（規劃稿 20.2）：專長（之後子職、種族）給的效果，讀取端的唯一入口 ──
@@ -435,9 +816,11 @@
       const value = entry.value || {};
       const item = { name: entry.name, kindLabel: entry.kindLabel };
       if (Number.isInteger(value.fixed)) return { ...item, fixed: value.fixed };
+      // 兼職（C5）：找不到對應的職業時不退回第一筆（會拿錯職業的等級），照角色等級算。
+      const byClassId = () => entry.source?.classId ? entries.find(other => other.classId === entry.source.classId) || null : null;
       const classEntry = entry.source?.kind === "subclass"
-        ? entries.find(other => other.subclassId && String(entry.source.id).startsWith(`${other.subclassId}-`)) || entries[0]
-        : entry.source?.kind === "invocation" ? entries.find(other => other.classId === "warlock") || entries[0]
+        ? entries.find(other => other.subclassId && String(entry.source.id).startsWith(`${other.subclassId}-`)) || byClassId()
+        : entry.source?.kind === "invocation" ? entries.find(other => other.classId === "warlock") || null
           // 選項庫的選項（21.37）：掛職業、子職的照那個職業的等級，掛專長、種族照角色等級。
           : entry.source?.kind === "option" && entry.source.classId ? entries.find(other => other.classId === entry.source.classId) || null : null;
       return { ...item, perLevel: Number.isInteger(value.perLevel) ? value.perLevel : 0,
@@ -557,10 +940,9 @@
     return ATTUNEMENT_LIMIT_BASE;
   }
 
-  /** 角色卡目前職業與等級的同調上限（讀 #class、#level；不在瀏覽器時為一般上限）。 */
+  /** 角色卡目前職業與等級的同調上限（每個職業各看自己的職業等級，取最大；不在瀏覽器時為一般上限）。 */
   function getCharacterAttunementLimit() {
-    const doc = globalScope.document;
-    return getAttunementLimit(doc?.getElementById?.("class")?.value || "", doc?.getElementById?.("level")?.value || "");
+    return getCharacterClassEntries().reduce((limit, entry) => Math.max(limit, getAttunementLimit(entry.classId, entry.level)), ATTUNEMENT_LIMIT_BASE);
   }
 
   /**
@@ -573,7 +955,32 @@
     const extra = getClassFeatureRules(className, subclassId)
       .filter(feature => numericLevel >= feature.level && Array.isArray(feature.extraSpellLists))
       .flatMap(feature => feature.extraSpellLists);
-    return [...new Set([className, ...extra])];
+    return [...new Set([getClassBaseSpellListId(className, subclassId), ...extra])];
+  }
+
+  /**
+   * 子職讓不會施法的職業施法（成為施法者，B2）的設定：{ list, ability, cantrips: { 等級: 數量 }, prepared: { 等級: 數量 } }。
+   * 職業本身會施法、子職沒有設定或找不到時是 null（不看等級；施法從職業的 subclassLevel 起，見 getClassEntrySpellcasting()）。
+   */
+  function getSubclassSpellcastingRules(className, subclassId) {
+    const rules = getClassRules(className);
+    if (!rules || !subclassId || (rules.spellcasting && rules.spellcasting !== "none")) return null;
+    const subclass = (rules.subclasses || []).find(item => item.id === subclassId);
+    return subclass?.spellcasting && subclass.spellcasting !== "none" && subclass.spellcastingRules ? subclass.spellcastingRules : null;
+  }
+
+  /** 準備法術與戲法用的法術清單（職業 ID）：通常是職業自己；子職讓職業施法時是子職選的清單（戲法也是）。 */
+  function getClassBaseSpellListId(className, subclassId) {
+    return getSubclassSpellcastingRules(className, subclassId)?.list || className;
+  }
+
+  // 子職施法設定的每級數字（{ 等級: 數量 }，只寫有變的等級）在某一級的值；那一級以前沒有值時 null。
+  function getSubclassSpellcastingValue(byLevel, level) {
+    const numericLevel = Number(level);
+    if (!byLevel || !Number.isFinite(numericLevel)) return null;
+    let value = null;
+    Object.keys(byLevel).map(Number).sort((a, b) => a - b).forEach(from => { if (from <= numericLevel) value = byLevel[from]; });
+    return value;
   }
 
   /**
@@ -894,16 +1301,32 @@
       || Object.hasOwn(rules?.progression || {}, name) || Object.hasOwn(rules?.values || {}, name);
   }
 
-  function getPreparedSpellLimit(className, level) {
-    if (!Number.isInteger(Number(level)) || !Object.hasOwn(getClassRules(className)?.progression || {}, "preparedSpells")) return null;
-    return getClassProgressionValue(className, "preparedSpells", Number(level));
+  /**
+   * 準備法術數量上限：getPreparedSpellLimit(職業 ID, 職業等級)（舊寫法，不看子職），或 getPreparedSpellLimit({ classId, level, subclassId })。
+   * 職業特性表有 preparedSpells 欄時照它；子職讓職業施法（B2）時照子職的設定（子職取得的等級以前 null）；都沒有時 null。
+   */
+  function getPreparedSpellLimit(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    if (!Number.isInteger(entry.level)) return null;
+    if (Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "preparedSpells")) {
+      return getClassProgressionValue(entry.classId, "preparedSpells", entry.level);
+    }
+    const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
+    if (!casting || getClassEntrySpellcasting(entry) === "none") return null;
+    return getSubclassSpellcastingValue(casting.prepared, entry.level);
   }
 
-  function getClassCantripLimit(className, level) {
-    const numericLevel = Number(level);
-    if (!Number.isInteger(numericLevel) || numericLevel < 1) return 0;
+  /** 戲法數量上限：寫法同 getPreparedSpellLimit()；職業特性表的 cantrips 欄，或子職施法設定的戲法（沒有時 0）。 */
+  function getClassCantripLimit(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    if (!Number.isInteger(entry.level) || entry.level < 1) return 0;
     // Origin/ability cantrips are independent sources and do not enlarge the spellcasting allowance.
-    return getClassProgressionValue(className, "cantrips", numericLevel) || 0;
+    if (Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "cantrips")) {
+      return getClassProgressionValue(entry.classId, "cantrips", entry.level) || 0;
+    }
+    const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
+    if (!casting || getClassEntrySpellcasting(entry) === "none") return 0;
+    return getSubclassSpellcastingValue(casting.cantrips, entry.level) || 0;
   }
 
   /** 將屬性值換算成屬性調整值；無效輸入視為 0。 */
@@ -938,13 +1361,34 @@
     const { Y: firstLevelHp, Z: laterLevelHp } = getHitDiceValues(className);
     const rows = [];
     const add = (label, detail, expression, value) => rows.push({ label, detail, expression, value });
+    // 兼職（C5）：options.classes 是 getCharacterClassEntries()（第一筆是起始職業）；兩筆以上時每個職業照自己的生命骰，
+    // 只有起始職業拿 1 級 HP。沒給或只有一筆時照單職業的算法，明細逐字不變。
+    const classes = (Array.isArray(options.classes) ? options.classes : []).filter(entry => getClassRules(entry?.classId));
+    const multiclass = classes.length > 1;
 
-    add("1 級：生命骰最大值", `d${firstLevelHp} 的最大值`, String(firstLevelHp), firstLevelHp);
-    if (normalizedLevel > 1) {
-      add("2 級起每級固定值", `${firstLevelHp} ÷ 2 + 1 = ${laterLevelHp}，共 ${normalizedLevel - 1} 個等級`,
-        `${laterLevelHp} × ${normalizedLevel - 1}`, laterLevelHp * (normalizedLevel - 1));
+    if (multiclass) {
+      const [starting, ...others] = classes;
+      const startingName = getClassRules(starting.classId).name;
+      const { Y: startY, Z: startZ } = getHitDiceValues(starting.classId);
+      add("1 級：生命骰最大值", `起始職業${startingName} D${startY} 的最大值`, String(startY), startY);
+      if (starting.level > 1) {
+        add(`${startingName} 2 級起每級固定值`, `${startY} ÷ 2 + 1 = ${startZ}，共 ${starting.level - 1} 個等級`,
+          `${startZ} × ${starting.level - 1}`, startZ * (starting.level - 1));
+      }
+      others.forEach((entry) => {
+        const { Y, Z } = getHitDiceValues(entry.classId);
+        add(`${getClassRules(entry.classId).name}每級固定值`, `${Y} ÷ 2 + 1 = ${Z}，共 ${entry.level} 個等級`, `${Z} × ${entry.level}`, Z * entry.level);
+      });
+      add("體質調整值 × 總等級", "", `${formatSignedValue(constitutionModifier) || "0"} × ${normalizedLevel}`, constitutionModifier * normalizedLevel);
+    } else {
+      // 生命骰的種類寫大寫「D10」（同數值頁與跑團的生命骰；骰式照舊小寫，C7 統一）。
+      add("1 級：生命骰最大值", `D${firstLevelHp} 的最大值`, String(firstLevelHp), firstLevelHp);
+      if (normalizedLevel > 1) {
+        add("2 級起每級固定值", `${firstLevelHp} ÷ 2 + 1 = ${laterLevelHp}，共 ${normalizedLevel - 1} 個等級`,
+          `${laterLevelHp} × ${normalizedLevel - 1}`, laterLevelHp * (normalizedLevel - 1));
+      }
+      add("體質調整值 × 等級", "", `${formatSignedValue(constitutionModifier) || "0"} × ${normalizedLevel}`, constitutionModifier * normalizedLevel);
     }
-    add("體質調整值 × 等級", "", `${formatSignedValue(constitutionModifier) || "0"} × ${normalizedLevel}`, constitutionModifier * normalizedLevel);
 
     const race = getRaceRules(options.race);
     const racePerLevel = race?.hpPerLevel || 0;
@@ -952,7 +1396,13 @@
       const traitNames = (race.traits || []).filter(trait => trait.hpPerLevel).map(trait => trait.name);
       add(traitNames.join("、") || race.name, `種族：每級 +${racePerLevel}`, `${racePerLevel} × ${normalizedLevel}`, racePerLevel * normalizedLevel);
     }
-    if (hasClassFeature(className, "sorcerer-draconic-resilience", normalizedLevel, options.subclass)) {
+    // 龍族體魄：「每當你提升一個術士等級」，看術士的職業等級（兼職時術士可能不是起始職業）。
+    if (multiclass) {
+      const sorcerer = classes.find(entry => entry.classId === "sorcerer");
+      if (sorcerer && hasClassFeature("sorcerer", "sorcerer-draconic-resilience", sorcerer.level, sorcerer.subclassId)) {
+        add(getClassFeatureName("sorcerer", "sorcerer-draconic-resilience", sorcerer.subclassId), "子職：每個術士等級 +1", `1 × ${sorcerer.level}`, sorcerer.level);
+      }
+    } else if (hasClassFeature(className, "sorcerer-draconic-resilience", normalizedLevel, options.subclass)) {
       add(getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass), "子職：每級 +1", `1 × ${normalizedLevel}`, normalizedLevel);
     }
     // 效果來源的最大 HP（getActiveEffectHitPoints()，含內容檔專長強韌體魄的每級 +2）：每級的照職業等級（子職）或角色等級，固定的直接加。
@@ -974,7 +1424,10 @@
     listed.forEach(source => add(source.label, `魔法物品：每級 ${formatSignedValue(source.perLevel)}`,
       `${source.perLevel} × ${normalizedLevel}`, source.perLevel * normalizedLevel));
 
-    return { total: rows.reduce((sum, row) => sum + row.value, 0), hitDie: firstLevelHp, level: normalizedLevel, rows };
+    return { total: rows.reduce((sum, row) => sum + row.value, 0), hitDie: firstLevelHp, level: normalizedLevel, rows,
+      // 各職業的生命骰（C4 的生命骰視窗也可以用）；單職業時是起始職業一筆。
+      classes: (multiclass ? classes : [{ classId: className, level: normalizedLevel }]).filter(entry => getClassRules(entry.classId))
+        .map(entry => ({ classId: entry.classId, name: getClassRules(entry.classId).name, level: entry.level, hitDie: getHitDiceValues(entry.classId).Y })) };
   }
 
   /** 計算最大生命值，包含矮人與術士的專案既有加值規則（明細見 getCharacterMaxHpBreakdown）。 */
@@ -1044,12 +1497,23 @@
     return { when: restChoice.when, effect: "spellSlots", budget, ...(restChoice.maxSlotLevel ? { maximumSlotLevel: restChoice.maxSlotLevel } : {}) };
   }
 
-  /** 依目前職業、種族、等級與屬性計算跑團模式應顯示的內建資源。 */
+  /**
+   * 依目前職業、種族、等級與屬性計算跑團模式應顯示的內建資源。
+   * level 是總等級（種族資源、熟練加值、最佳旅伴看這個）。職業資源（兼職 C7）逐一看 options.classEntries
+   * （getCharacterClassEntries() 的形狀 [{ classId, level, subclassId }]），每個職業用自己的職業等級與子職；
+   * 沒給 classEntries 時照舊從 className／level／subclass 組一筆。職業資源的 spec 另帶 classId（跑團資源區依職業分組）；
+   * 兩個以上職業的資源標籤相同時（牧師與聖騎士的引導神力），標籤後加「（職業名）」。
+   * options.druidLand：德魯伊那一筆的大地結社地貌（自然恢復）。
+   */
   function getCharacterResourceSpecs(options = {}) {
     const className = String(options.className || "").trim();
     const race = String(options.race || "").trim();
     const level = Number.parseInt(options.level, 10);
     if (!Number.isInteger(level) || level < 1) return [];
+    const classEntries = Array.isArray(options.classEntries)
+      ? options.classEntries.filter(entry => entry && getClassRules(entry.classId))
+        .map(entry => ({ classId: entry.classId, level: Number.parseInt(entry.level, 10) || 0, subclassId: entry.subclassId }))
+      : (className ? [{ classId: className, level, subclassId: options.subclass }] : []);
     // options.proficiencyBonus：角色卡算好的熟練加值（含魔法物品）；沒給時依等級。
     const proficiency = Number.isFinite(options.proficiencyBonus) ? options.proficiencyBonus : calculateProficiencyBonus(level);
     const resources = [];
@@ -1088,10 +1552,10 @@
       addUses(resource.key, resource.label, raceUses(resource.uses), recoveryNoteFor(resource.uses, shortRest), shortRest);
     });
 
-    // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現。
-    const valueContext = { level, proficiencyBonus: proficiency, abilityScores: { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 } };
+    // 職業資源：職業內容檔各能力（含子職）的 resource，達到能力等級才出現；每個職業看自己的職業等級（兼職 C7）。
+    const abilityScores = { wis: options.wisdomScore ?? 10, cha: options.charismaScore ?? 10 };
     // 自訂子職能力的次數（user-content.js 的 userUses）：固定、熟練加值、屬性調整值（至少 1）、等級表數字欄在這一級的值（往後沿用，還沒有值時 0＝不出現）。
-    const userUses = uses => {
+    const userUses = (uses, classLevel) => {
       if (uses.kind === "fixed") return uses.count;
       if (uses.kind === "proficiency") return proficiency;
       if (uses.kind === "ability") {
@@ -1099,25 +1563,42 @@
         return Math.max(1, Math.floor(((Number.isInteger(score) ? score : 10) - 10) / 2));
       }
       let value = 0;
-      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= level && Number.isInteger(entry)) value = entry;
+      for (const [from, entry] of Object.entries(uses.byLevel || {})) if (Number(from) <= classLevel && Number.isInteger(entry)) value = entry;
       return value;
     };
-    for (const feature of getClassFeatureRules(className)) {
-      const resource = feature.resource;
-      if (!resource || level < feature.level) continue;
-      const maximum = resource.userUses ? userUses(resource.userUses)
-        : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(className, resource.uses, valueContext);
-      if (resource.userUses && !(maximum >= 1)) continue;
-      let recover = resource.recover;
-      for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= level) recover = entry;
-      const shortRest = recover.short ?? null;
-      const recoveryNote = resource.note ? formatClassResourceNote(className, resource.note, valueContext)
-        : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest);
-      const label = resource.label || feature.name;
-      if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
-      else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(className, resource.restChoice, valueContext),
-        Number.isInteger(recover.long) ? recover.long : "all");
+    for (const { classId, level: classLevel, subclassId } of classEntries) {
+      const valueContext = { level: classLevel, proficiencyBonus: proficiency, abilityScores };
+      const first = resources.length;
+      for (const feature of getClassFeatureRules(classId, subclassId)) {
+        const resource = feature.resource;
+        if (!resource || classLevel < feature.level) continue;
+        const maximum = resource.userUses ? userUses(resource.userUses, classLevel)
+          : typeof resource.uses === "number" ? resource.uses : evaluateClassValue(classId, resource.uses, valueContext);
+        if (resource.userUses && !(maximum >= 1)) continue;
+        let recover = resource.recover;
+        for (const [from, entry] of Object.entries(resource.recoverByLevel || {})) if (Number(from) <= classLevel) recover = entry;
+        const shortRest = recover.short ?? null;
+        const recoveryNote = resource.note ? formatClassResourceNote(classId, resource.note, valueContext)
+          : recoveryNoteFor(resource.userUses ? maximum : resource.uses, shortRest);
+        const label = resource.label || feature.name;
+        if (resource.kind === "points") addPoints(resource.key, label, maximum, recoveryNote, shortRest);
+        else addUses(resource.key, label, maximum, recoveryNote, shortRest, getClassResourceRestChoice(classId, resource.restChoice, valueContext),
+          Number.isInteger(recover.long) ? recover.long : "all");
+      }
+      for (let index = first; index < resources.length; index += 1) resources[index].classId = classId;
     }
+    // 同名的職業資源（兩個以上職業，例如牧師與聖騎士的引導神力）：標籤後加「（職業名）」，資源列、休息視窗與確認視窗共用。
+    const classLabelOwners = new Map();
+    resources.forEach(resource => {
+      if (!resource.classId) return;
+      if (!classLabelOwners.has(resource.label)) classLabelOwners.set(resource.label, new Set());
+      classLabelOwners.get(resource.label).add(resource.classId);
+    });
+    resources.forEach(resource => {
+      if (resource.classId && classLabelOwners.get(resource.label).size > 1) {
+        resource.label = `${resource.label}（${getClassRules(resource.classId)?.name || resource.classId}）`;
+      }
+    });
     // 專長資源：專長規則的 resource（角色卡上的自訂專長，user-content.js；內容檔專長的 resource，feat-content.generated.js；
     // 最佳旅伴這類休息時的選擇仍在下面另外處理），
     // 選了而且可用的專長才出現。featIds 省略時讀角色卡的專長選擇（feat-ui.js 的 getFeatUsageEntries）。
@@ -1155,11 +1636,17 @@
       if (resource.requiresChoice && !options.raceChoice) return;
       addControls(resource.key, resource.label, Array.from({ length: raceUses(resource.uses) }, (_, i) => `${resource.checkbox}${i + 1}`));
     });
-    if (hasClassFeature(className, "druid-natural-recovery", level, options.subclass) && options.druidLand) {
+    const druid = classEntries.find(entry => entry.classId === "druid");
+    if (druid && hasClassFeature("druid", "druid-natural-recovery", druid.level, druid.subclassId) && options.druidLand) {
       addControls("druid-natural-recovery-free", "自然恢復（免費施法）", ["druid-natural-recovery-used"]);
     }
+    // 法術位（兼職 C6）：短休恢復看「是不是契約法術位」，不看起始職業。spellSlotGroups 每組 { level, ids, pact? }：
+    // pact: true 是另一張「契約魔法」卡（兼職時契約＋其他法術位，key pact-slots）；options.slotsArePact 是 true 時一般那幾組就是契約法術位
+    // （getCharacterSpellSlots() 的 slotsArePact）。沒給 slotsArePact 時照舊看 className 是不是契術師（舊呼叫端）。
+    const slotsArePact = typeof options.slotsArePact === "boolean" ? options.slotsArePact : className === "warlock";
     for (const group of options.spellSlotGroups || []) {
-      addControls(`spell-slots-${group.level}`, `${group.level} 環法術位`, [...group.ids], className === "warlock" ? "all" : null);
+      if (group.pact) addControls("pact-slots", `契約法術位（${group.level} 環）`, [...group.ids], "all");
+      else addControls(`spell-slots-${group.level}`, `${group.level} 環法術位`, [...group.ids], slotsArePact ? "all" : null);
     }
     for (const group of options.freeSpellUses || []) {
       addControls(`free-${group.key}`, group.label, [...group.ids], group.shortRest ? "all" : null);
@@ -1183,16 +1670,27 @@
     return getClassRules(classId)?.saves || [];
   }
 
-  /** 判斷職業、背景、種族或魔法學徒專長是否提供施法能力。 */
+  /**
+   * 判斷是否具施法能力（規劃稿決定 23）：職業或子職會施法、背景的起源專長是魔法學徒這類（grantsSpellcasting）、會魔法的種族、
+   * 另外選了魔法學徒（hasMagicInitiate：專長選擇格或手動專長列，由呼叫端算）、有給予法術（hasGrantedSpells）都算。
+   * 職業：classEntries（getCharacterClassEntries() 的形狀，兼職時每一筆都看）優先；只給 className 時，子職與等級取 subclass、level，
+   * 沒給的話是角色卡目前的那個職業就照 getCharacterClassEntries()，否則只看職業本身。
+   * 職業、背景、種族有一項還沒選（或找不到資料）時不判定，回傳 true。
+   */
   function hasSpellcastingCapabilityForSelections(options = {}) {
     const className = String(options.className || "").trim();
     const background = String(options.background || "").trim();
     const raceRule = getRaceRules(String(options.race || "").trim());
-    const spellcasting = getClassRules(className)?.spellcasting;
+    let classEntries;
+    if (Array.isArray(options.classEntries)) classEntries = options.classEntries;
+    else if (!className) classEntries = [];
+    else if (options.subclass !== undefined || options.level !== undefined) classEntries = [{ classId: className, level: options.level, subclassId: options.subclass }];
+    else classEntries = [getCharacterClassEntries().find(entry => entry.classId === className) || { classId: className, level: 0, subclassId: "" }];
+    const classesKnown = classEntries.length > 0 && classEntries.every(entry => getClassRules(entry?.classId));
     // 內建與自訂背景都看起源專長的 grantsSpellcasting（例如魔法學徒）；未選擇或自訂背景尚未設定時不判定。
     const backgroundRule = getBackgroundRules(background);
 
-    if (spellcasting && spellcasting !== "none") return true;
+    if (classEntries.some(entry => getClassEntrySpellcasting(entry) !== "none")) return true;
     if (getFeatRules(backgroundRule?.feat.id)?.grantsSpellcasting) return true;
     if (raceRule?.spellcasting) return true;
     if (options.hasMagicInitiate) return true;
@@ -1200,7 +1698,7 @@
     if (options.hasGrantedSpells) return true;
 
     return !(
-      spellcasting === "none"
+      classesKnown
       && backgroundRule
       && raceRule
     );
@@ -1209,7 +1707,8 @@
   /** 回傳目前角色卡允許選擇的超魔法數量。 */
   // 超魔法可勾選數量：術士內容檔的 values.metamagicKnown（依等級）；沒給等級時讀角色卡目前等級。
   function getMetamagicSelectionLimit(level) {
-    const numericLevel = Number.parseInt(level ?? globalScope.document?.getElementById?.("level")?.value, 10) || 1;
+    // 沒給等級時看術士的職業等級（呼叫端都只在術士時呼叫）。
+    const numericLevel = Number.parseInt(level ?? getCharacterClassLevel("sorcerer"), 10) || 1;
     const value = hasClassValue("sorcerer", "metamagicKnown") ? evaluateClassValue("sorcerer", "metamagicKnown", { level: numericLevel }) : null;
     return Number.isFinite(value) && value > 0 ? value : 2;
   }
@@ -1260,16 +1759,69 @@
   // 法術環階的上限（SRD 的九環）。各職業實際有幾環法術位全看特性表欄位，這裡只決定陣列長度。
   const MAX_SPELL_SLOT_LEVEL = 9;
 
+  // 法術位相關函式的第一個參數：職業 ID（舊寫法，配等級參數；不看子職）或一筆 { classId, level, subclassId }（getCharacterClassEntries() 的形狀）。
+  // 回傳 { classId, level, subclassId }；舊寫法的 level 照原樣（不是整數時法術位是 0），subclassId 是空字串。
+  function toSpellcastingEntry(classOrEntry, level) {
+    if (classOrEntry && typeof classOrEntry === "object") {
+      return { classId: String(classOrEntry.classId || ""), level: Number(classOrEntry.level), subclassId: String(classOrEntry.subclassId || "") };
+    }
+    return { classId: String(classOrEntry || ""), level: Number(level), subclassId: "" };
+  }
+
   /**
-   * 取得指定職業與等級的一至九環法術位數量（固定 9 格，沒有的環階為 0），依特性表欄位：spellSlots1～spellSlots9（各環數量），
-   * 契約魔法（spellcasting: pact）為 spellSlots（數量）與 spellSlotLevel（環階）。
+   * 一筆職業（{ classId, level, subclassId }，或職業 ID 加等級）在那個職業等級的施法方式："full"／"half"／"pact"（照職業的內容檔），
+   * 或 "third"（職業本身不會施法、子職會：從職業的 subclassLevel 起），其他都是 "none"。子職只在 classRules 的子職帶 spellcasting 時算
+   * （內容檔子職與之後的自訂子職；SRD 子職都沒有）。
    */
-  function getSpellSlotCounts(className, level) {
-    const numericLevel = Number(level);
+  function getClassEntrySpellcasting(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    const rules = getClassRules(entry.classId);
+    if (!rules) return "none";
+    if (rules.spellcasting && rules.spellcasting !== "none") return rules.spellcasting;
+    const subclass = entry.subclassId ? rules.subclasses.find(item => item.id === entry.subclassId) : null;
+    if (!subclass?.spellcasting || subclass.spellcasting === "none") return "none";
+    return Number.isInteger(entry.level) && entry.level >= rules.subclassLevel ? subclass.spellcasting : "none";
+  }
+
+  /**
+   * 查兼職施法者表用的施法等級（法術位）：全施法＝職業等級、半施法＝除以 2 無條件進位、契約魔法與不施法＝0。
+   * 三分之一施法：單職業（預設）時除以 3 無條件進位，這樣查兼職施法者表就重現子職自己的法術位表（是重現該表的算式，不是規則條文）；
+   * multiclass: true（兼職合併法術位，C6 接）時照規劃稿決定 18 除以 3 無條件捨去。子職取得的等級以前是 0。
+   */
+  function getClassEntryCasterLevel(classOrEntry, levelOrOptions, maybeOptions) {
+    const fromEntry = classOrEntry && typeof classOrEntry === "object";
+    const entry = toSpellcastingEntry(classOrEntry, fromEntry ? undefined : levelOrOptions);
+    const options = (fromEntry ? levelOrOptions : maybeOptions) || {};
+    if (!Number.isInteger(entry.level) || entry.level < 1) return 0;
+    const progression = getClassEntrySpellcasting(entry);
+    if (progression === "full") return entry.level;
+    if (progression === "half") return Math.ceil(entry.level / 2);
+    if (progression === "third") return options.multiclass ? Math.floor(entry.level / 3) : Math.ceil(entry.level / 3);
+    return 0;
+  }
+
+  /** 單職業的三分之一施法在某個職業等級的法術位（固定 9 格；自創子職編輯視窗的預覽用，結果同 getSpellSlotCounts() 的 third）。 */
+  function getThirdCasterSpellSlots(classLevel) {
+    const level = Number(classLevel);
+    return getMulticlassSpellSlots(Number.isInteger(level) && level >= 1 ? Math.ceil(level / 3) : 0);
+  }
+
+  /**
+   * 取得一個職業的一至九環法術位數量（固定 9 格，沒有的環階為 0）。寫法：getSpellSlotCounts(職業 ID, 職業等級)（舊寫法，不看子職），
+   * 或 getSpellSlotCounts({ classId, level, subclassId })。
+   * 全施法、半施法照職業的特性表欄位 spellSlots1～spellSlots9，契約魔法（spellcasting: pact）照 spellSlots（數量）與 spellSlotLevel（環階）；
+   * 子職的三分之一施法沒有自己的表，照 getClassEntryCasterLevel() 查兼職施法者表。兼職的合併（C6）另外算。
+   */
+  function getSpellSlotCounts(classOrEntry, level) {
+    const entry = toSpellcastingEntry(classOrEntry, level);
+    const numericLevel = entry.level;
+    const className = entry.classId;
     const rules = getClassRules(className);
     const rings = Array.from({ length: MAX_SPELL_SLOT_LEVEL }, (_, index) => index + 1);
-    if (!Number.isInteger(numericLevel) || !rules || rules.spellcasting === "none") return rings.map(() => 0);
-    if (rules.spellcasting === "pact") {
+    const progression = getClassEntrySpellcasting(entry);
+    if (!Number.isInteger(numericLevel) || !rules || progression === "none") return rings.map(() => 0);
+    if (progression === "third") return getMulticlassSpellSlots(getClassEntryCasterLevel(entry));
+    if (progression === "pact") {
       const slotLevel = getClassProgressionValue(className, "spellSlotLevel", numericLevel);
       const count = getClassProgressionValue(className, "spellSlots", numericLevel) || 0;
       return rings.map(spellLevel => (spellLevel === slotLevel ? count : 0));
@@ -1277,18 +1829,109 @@
     return rings.map(spellLevel => getClassProgressionValue(className, `spellSlots${spellLevel}`, numericLevel) || 0);
   }
 
-  /** 判斷職業在指定角色等級是否可使用某一法術環階（看特性表的法術位）。 */
-  function classCanAccessSpellLevel(className, characterLevel, spellLevel) {
+  /**
+   * 判斷職業在指定職業等級是否可使用某一法術環階（看法術位）。寫法：classCanAccessSpellLevel(職業 ID, 職業等級, 環階)（舊寫法），
+   * 或 classCanAccessSpellLevel({ classId, level, subclassId }, 環階)。戲法看職業特性表有沒有 cantrips 欄。
+   */
+  function classCanAccessSpellLevel(classOrEntry, levelOrSpellLevel, maybeSpellLevel) {
+    const fromEntry = classOrEntry && typeof classOrEntry === "object";
+    const entry = toSpellcastingEntry(classOrEntry, fromEntry ? undefined : levelOrSpellLevel);
+    const spellLevel = fromEntry ? levelOrSpellLevel : maybeSpellLevel;
     const numericSpellLevel = Number(spellLevel);
     if (!Number.isInteger(numericSpellLevel) || numericSpellLevel < 0 || numericSpellLevel > MAX_SPELL_SLOT_LEVEL) return false;
-    if (numericSpellLevel === 0) return Object.hasOwn(getClassRules(className)?.progression || {}, "cantrips");
+    if (numericSpellLevel === 0) {
+      if (Object.hasOwn(getClassRules(entry.classId)?.progression || {}, "cantrips")) return true;
+      // 子職讓職業施法（B2）：子職取得的等級起，設定裡有戲法才算。
+      const casting = getSubclassSpellcastingRules(entry.classId, entry.subclassId);
+      return Boolean(casting && Object.keys(casting.cantrips || {}).length && getClassEntrySpellcasting(entry) !== "none");
+    }
 
-    const slotCounts = getSpellSlotCounts(className, characterLevel);
+    const slotCounts = getSpellSlotCounts(entry);
     const highestSpellLevel = slotCounts.reduce(
       (highest, count, index) => count > 0 ? index + 1 : highest,
       0
     );
     return numericSpellLevel <= highestSpellLevel;
+  }
+
+  // ── 兼職的法術（C6） ──
+  // 兼職職業（起始職業以外）的施法屬性存在 __multiclass 那一筆的 options.values（C1 的格式不改）。鍵刻意不是頁面控制項的 ID：
+  // C3 若把 options 換入頁面上的控制項，不會撞到起始職業的 #spellcasting-ability。
+  const MULTICLASS_SPELLCASTING_ABILITY_KEY = "mc-spellcasting-ability";
+  const SPELLCASTING_ABILITY_IDS = Object.freeze(["int", "wis", "cha"]);
+
+  /**
+   * 角色會施法的職業：getCharacterClassEntries() 裡施法方式（getClassEntrySpellcasting，看職業＋子職）不是 none 的，
+   * 每筆 { classId, level, subclassId, progression }（progression 是 full／half／third／pact）。起始職業在前；state、options 同 getCharacterClassEntries。
+   */
+  function getCharacterCasterEntries(state, options) {
+    return getCharacterClassEntries(state, options).map(entry => ({ ...entry, progression: getClassEntrySpellcasting(entry) }))
+      .filter(entry => entry.progression !== "none");
+  }
+
+  /**
+   * 角色的法術位（兼職合併，MULTICLASS-PLAN 決定 18）：{ slots: [9 格], pact: { level, count } | null, slotsArePact }。
+   * - 一般法術位：會施法的職業（契約以外）只有一個時照那個職業自己的表（getSpellSlotCounts，三分之一施法照單職業的算法）；
+   *   兩個以上時每個職業的施法等級（全算／÷2 進位／÷3 捨去）相加，查兼職施法者表。
+   * - 契約魔法另算（契術師自己的表），不加進施法等級。
+   * - 只有契約、沒有一般法術位時（單職業契術師、契術師＋不施法的職業）slots 就是契約法術位、pact 是 null、slotsArePact 是 true
+   *   （和以前單職業的樣子相同：契約法術位放在那一環的卡片裡，短休恢復）；兩種都有時 pact 另給（法術頁另一張「契約魔法」卡）。
+   * state、options 同 getCharacterClassEntries（法術頁照舊傳 { blank: 0 }：等級空白算 0 級）。
+   */
+  function getCharacterSpellSlots(state, options) {
+    const empty = Array.from({ length: MAX_SPELL_SLOT_LEVEL }, () => 0);
+    const casters = getCharacterCasterEntries(state, options);
+    const regular = casters.filter(entry => entry.progression !== "pact");
+    const pactEntry = casters.find(entry => entry.progression === "pact");
+    let slots = empty;
+    if (regular.length === 1) slots = getSpellSlotCounts(regular[0]);
+    else if (regular.length > 1) {
+      slots = getMulticlassSpellSlots(regular.reduce((total, entry) => total + getClassEntryCasterLevel(entry, { multiclass: true }), 0));
+    }
+    const pactCounts = pactEntry ? getSpellSlotCounts(pactEntry) : empty;
+    const pactIndex = pactCounts.findIndex(count => count > 0);
+    if (pactIndex < 0) return { slots: [...slots], pact: null, slotsArePact: false };
+    if (!slots.some(Boolean)) return { slots: [...pactCounts], pact: null, slotsArePact: true };
+    return { slots: [...slots], pact: { level: pactIndex + 1, count: pactCounts[pactIndex] }, slotsArePact: false };
+  }
+
+  /**
+   * 法術屬於某個職業時用的施法屬性（"int"／"wis"／"cha"，沒選是空字串）：起始職業（classId 空字串或是起始職業）讀角色卡的
+   * #spellcasting-ability（state 時讀 state["spellcasting-ability"]），兼職的職業讀那一筆的 options.values["mc-spellcasting-ability"]。
+   */
+  function getCharacterSpellcastingAbility(classId, state) {
+    const fromState = isPlainObject(state);
+    const startingClass = fromState ? String(state.class || "") : String(globalScope.document?.getElementById?.("class")?.value || "");
+    const valid = value => SPELLCASTING_ABILITY_IDS.includes(value) ? value : "";
+    if (!classId || classId === startingClass) {
+      return valid(fromState ? state["spellcasting-ability"] : globalScope.document?.getElementById?.("spellcasting-ability")?.value);
+    }
+    const multiclass = fromState ? state[MULTICLASS_STATE_KEY] : characterMulticlass;
+    const item = isPlainObject(multiclass) && Array.isArray(multiclass.classes) ? multiclass.classes.find(entry => entry?.classId === classId) : null;
+    return valid(item?.options?.values?.[MULTICLASS_SPELLCASTING_ABILITY_KEY]);
+  }
+
+  /** 設定兼職職業（起始職業以外）的施法屬性（法術頁那一列的下拉）；ability 空字串是待選。不合格、沒有這一筆或分享頁回傳 false。 */
+  function setCharacterSpellcastingAbility(classId, ability) {
+    if (isShareMode() || (ability && !SPELLCASTING_ABILITY_IDS.includes(ability))) return false;
+    const item = characterMulticlass?.classes?.find(entry => classId && entry.classId === classId);
+    if (!item) return false;
+    const values = { ...(item.options?.values || {}) };
+    if (ability) values[MULTICLASS_SPELLCASTING_ABILITY_KEY] = ability;
+    else delete values[MULTICLASS_SPELLCASTING_ABILITY_KEY];
+    const record = { values, lists: cloneJson(item.options?.lists || {}) };
+    if (!Object.keys(values).length && !Object.keys(record.lists).length) return setCharacterMulticlassOptions(classId, null);
+    return setCharacterMulticlassOptions(classId, record);
+  }
+
+  /**
+   * 職業選項控制項的值（例如大地結社地貌 druid-land）：起始職業讀頁面上的控制項，兼職的職業讀那一筆的 options.values（C1）。
+   * 角色沒有這個職業時是空字串。同 getCharacterClassOptionValue()（C7；那支另外吃存檔物件、沒有值時回傳 undefined），這裡只把沒有值換成空字串。
+   */
+  function getCharacterClassControlValue(classId, controlId) {
+    const value = getCharacterClassOptionValue(classId, controlId);
+    if (value === undefined || value === null) return "";
+    return typeof value === "boolean" ? value : String(value);
   }
 
   /** 計算聖騎士守護靈氣提供的豁免加值。 */
@@ -1659,7 +2302,7 @@
    * 永久、無條件的優勢與劣勢（角色卡文字右側的圓框 A／D），純計算：畫面上的裝備與數值由呼叫端整理成 context。
    * 來源：職業能力與種族特質的 advantage（內容檔，getContentAdvantages）、魔法物品的無條件優勢（getMagicItemAdvantages）、自訂專長給的優勢、
    * 穿著的護甲（隱匿劣勢、未受過訓練時力量與敏捷的 D20 檢定）、重型武器（近戰力量、遠程敏捷未達 13）。
-   * context：{ className, level, subclassId, race,
+   * context：{ classes（getCharacterClassEntries() 的形狀）, totalLevel（種族特質看的總等級）, race（舊寫法 className、level、subclassId 也認得）,
    *   armor: { name, trained, stealthDisadvantage } 或 null（沒穿護甲；trained、stealthDisadvantage 已含精靈鏈甲與祕銀護甲），
    *   hands: [{ key: "main"|"off", weaponName, heavy, ranged, attackAbility }]（attackAbility 為命中用的屬性 ID，橡棍術、契約武器可能是 wis、cha），
    *   abilityScores: { str, dex }（有效值數字，屬性欄空白時為 null）, weaponAutomation（武器攻擊自動化；關閉時不判斷重型武器）,
@@ -1677,9 +2320,12 @@
     };
     // 目標換成標記鍵（豁免、屬性檢定、死亡豁免、專注；屬性檢定連那個屬性的技能，見 expandRollModeTarget）。
     const addTarget = (target, kind, label) => expandRollModeTarget(target, label).forEach(({ key, label: text }) => add(key, kind, text));
+    // classes（getCharacterClassEntries() 的形狀）與 totalLevel 優先；舊寫法 className、level、subclassId 當成只有一個職業。
     const level = Number.parseInt(context.level, 10) || 0;
-    const contentAdvantages = getContentAdvantages({ classes: context.className ? [{ classId: context.className, level, subclassId: context.subclassId }] : [],
-      totalLevel: level, race: context.race });
+    const classes = Array.isArray(context.classes) ? context.classes
+      : context.className ? [{ classId: context.className, level, subclassId: context.subclassId }] : [];
+    const totalLevel = Number.isInteger(context.totalLevel) ? context.totalLevel : level;
+    const contentAdvantages = getContentAdvantages({ classes, totalLevel, race: context.race });
     Object.entries(contentAdvantages).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
     Object.entries(context.magicAdvantages || {}).forEach(([target, labels]) => labels.forEach(label => addTarget(target, "advantage", label)));
     // 效果來源給的優勢與劣勢（getActiveEffectAdvantages()／getActiveEffectDisadvantages()：目標同內容檔的 advantage，來源已寫成「名稱（種類）」）。
@@ -1733,11 +2379,10 @@
   /**
    * calculateArmorClass 採用的算法（kind）與它讀的屬性（abilities，屬性欄 id）。兩者共用同一份判斷：
    * 角色卡在自動計算時，任一個要讀的屬性空白就讓 AC 留空（重甲不讀屬性，照算）。
-   * 選項同 calculateArmorClass（armor、className、level、subclass、hasAnyShield）；未知的護甲分類 kind 為 null。
+   * 選項同 calculateArmorClass（armor、classEntries 或 className／level／subclass、hasAnyShield）；未知的護甲分類 kind 為 null。
+   * 兼職有兩種以上職業算法時 kind 是 "classes"、另帶 formulas（getClassUnarmoredFormulas()）。
    */
   function getArmorClassFormula(options = {}) {
-    const className = String(options.className || "").trim();
-    const level = Number.parseInt(options.level, 10) || 1;
     const armor = options.armor || null;
     if (armor) {
       if (armor.分類 === "重甲") return { kind: "heavy", abilities: [] };
@@ -1749,10 +2394,34 @@
       }
       return { kind: null, abilities: [] };
     }
-    if (hasClassFeature(className, "sorcerer-draconic-resilience", level, options.subclass)) return { kind: "draconic", abilities: ["dex", "cha"] };
-    if (!options.hasAnyShield && className === "monk") return { kind: "monk", abilities: ["dex", "wis"] };
-    if (className === "barbarian") return { kind: "barbarian", abilities: ["dex", "con"] };
-    return { kind: "unarmored", abilities: ["dex"] };
+    const formulas = getClassUnarmoredFormulas(options);
+    if (!formulas.length) return { kind: "unarmored", abilities: ["dex"] };
+    if (formulas.length === 1) return { kind: formulas[0].kind, abilities: [...formulas[0].abilities] };
+    // 兼職（C7）：兩種以上職業算法時擇最高（getArmorClassBreakdown 比），要讀的屬性是所有職業算法的聯集（任一空白就留空）。
+    return { kind: "classes", abilities: [...new Set(formulas.flatMap(item => item.abilities))], formulas };
+  }
+
+  /**
+   * 沒穿護甲時職業給的 AC 算法：[{ kind: draconic|monk|barbarian, classId, subclassId, abilities }]。
+   * options.classEntries（getCharacterClassEntries() 的形狀，兼職 C7）逐一看，每個職業用自己的職業等級與子職；
+   * 沒給時照舊用 className／level／subclass 一筆。武僧要沒持盾（hasAnyShield）。同一種算法只列一次。
+   */
+  function getClassUnarmoredFormulas(options = {}) {
+    const entries = Array.isArray(options.classEntries) ? options.classEntries
+      : [{ classId: String(options.className || "").trim(), level: options.level, subclassId: options.subclass }];
+    const formulas = [];
+    const add = (kind, entry, abilities) => {
+      if (!formulas.some(item => item.kind === kind)) formulas.push({ kind, classId: entry.classId, subclassId: entry.subclassId, abilities });
+    };
+    entries.forEach(entry => {
+      const classId = String(entry?.classId || "").trim();
+      if (!classId) return;
+      const level = Number.parseInt(entry.level, 10) || 1;
+      if (hasClassFeature(classId, "sorcerer-draconic-resilience", level, entry.subclassId)) add("draconic", entry, ["dex", "cha"]);
+      if (!options.hasAnyShield && classId === "monk") add("monk", entry, ["dex", "wis"]);
+      if (classId === "barbarian") add("barbarian", entry, ["dex", "con"]);
+    });
+    return formulas;
   }
 
   /**
@@ -1765,7 +2434,6 @@
    * 有效果來源的無甲 AC 時另回傳 notes（沒採用的算法）；採用了它而且它讀另一項屬性時另回傳 abilities（屬性欄 id，角色卡判斷留空用）。
    */
   function getArmorClassBreakdown(options = {}) {
-    const className = String(options.className || "").trim();
     const dexModifier = calculateAbilityModifier(options.dexterityScore);
     const constitutionModifier = calculateAbilityModifier(options.constitutionScore);
     const wisdomModifier = calculateAbilityModifier(options.wisdomScore);
@@ -1804,23 +2472,30 @@
     } else {
       // 沒穿護甲：職業的算法、魔法物品的基礎 AC、效果來源的無甲 AC 擇優（一樣高時用前面的）。
       // name 是計算說明「沒採用的算法」那一行的寫法。
-      let candidate;
-      if (kind === "draconic") {
-        const feature = getClassFeatureName(className, "sorcerer-draconic-resilience", options.subclass);
-        candidate = { name: `${feature}（10＋敏捷＋魅力）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`,
-          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)] };
-      } else if (kind === "monk") {
-        const feature = getClassFeatureName(className, "monk-unarmored-defense");
-        candidate = { name: `${feature}（10＋敏捷＋感知）`, summary: `沒穿護甲也沒持盾，有${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`,
-          rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)] };
-      } else if (kind === "barbarian") {
-        const feature = getClassFeatureName(className, "barbarian-unarmored-defense");
-        candidate = { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，有${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
+      // 職業的算法（兼職 C7：每個職業各一種，全部當候選）；兩種以上時同名的「無甲防禦」前加職業名、summary 寫「用…」。
+      const classFormulas = getClassUnarmoredFormulas(options);
+      const severalClasses = classFormulas.length > 1;
+      const classCandidate = ({ kind: formulaKind, classId, subclassId }) => {
+        const owner = getClassRules(classId)?.name || "";
+        const named = feature => severalClasses && owner ? `${owner}的${feature}` : feature;
+        const verb = severalClasses ? "用" : "有";
+        if (formulaKind === "draconic") {
+          // 龍族韌性的名稱本來就不重複，不加職業名。
+          const feature = getClassFeatureName(classId, "sorcerer-draconic-resilience", subclassId);
+          return { name: `${feature}（10＋敏捷＋魅力）`, summary: `沒穿護甲，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 魅力調整值。`,
+            rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("魅力", charismaModifier)] };
+        }
+        if (formulaKind === "monk") {
+          const feature = named(getClassFeatureName(classId, "monk-unarmored-defense"));
+          return { name: `${feature}（10＋敏捷＋感知）`, summary: `沒穿護甲也沒持盾，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 感知調整值。`,
+            rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("感知", wisdomModifier)] };
+        }
+        const feature = named(getClassFeatureName(classId, "barbarian-unarmored-defense"));
+        return { name: `${feature}（10＋敏捷＋體質）`, summary: `沒穿護甲，${verb}${feature}：10 ＋ 敏捷調整值 ＋ 體質調整值。`,
           rows: [base("基礎", feature), ability("敏捷", dexModifier), ability("體質", constitutionModifier)] };
-      } else {
-        candidate = { name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] };
-      }
-      const candidates = [candidate];
+      };
+      const candidates = classFormulas.length ? classFormulas.map(classCandidate)
+        : [{ name: "一般（10＋敏捷）", summary: "沒穿護甲：10 ＋ 敏捷調整值。", rows: [base("基礎"), ability("敏捷", dexModifier)] }];
       // 大法師法袍：沒穿護甲時基礎 AC 15＋敏捷。
       const unarmoredBaseAc = Number(options.unarmoredBaseAc) || 0;
       if (unarmoredBaseAc) {
@@ -1846,8 +2521,8 @@
       const best = candidates.reduce((winner, next) => sum(next.rows) > sum(winner.rows) ? next : winner, candidates[0]);
       ({ summary, rows } = best);
       extraAbilities = best.abilities || [];
-      // 有效果來源的無甲 AC 時，最下面列出沒採用的算法（21.33）。
-      if (effectFormulas.length) {
+      // 有效果來源的無甲 AC（21.33），或兼職有兩種以上職業算法（C7）時，最下面列出沒採用的算法。
+      if (effectFormulas.length || severalClasses) {
         const unused = candidates.filter(item => item !== best).map(item => `${item.name}${sum(item.rows)}`);
         if (unused.length) notes = [`沒採用的算法：${unused.join("、")}。`];
       }
@@ -1958,26 +2633,25 @@
       value: baseSpeed
     }];
 
-    const monkBonusApplies = className === "monk"
-      && Number.isFinite(level)
-      && level >= 2
-      && !options.isWearingArmor
-      && !options.hasShield;
-    const barbarianBonusApplies = className === "barbarian"
-      && Number.isFinite(level)
-      && level >= 5
-      && !options.isWearingHeavyArmor;
-    const rangerBonusApplies = className === "ranger"
-      && Number.isFinite(level)
-      && level >= 6
-      && !options.isWearingHeavyArmor;
-
-    if (monkBonusApplies) {
-      const bonus = getClassProgressionValue("monk", "unarmoredMovement", level) || 0;
+    // 職業的速度加值：每個職業看自己的職業等級，條件成立的都加（兼職 C7，決定 A1；options.classEntries，沒給時照舊用 className／level）。
+    const classLevelOf = classId => {
+      if (Array.isArray(options.classEntries)) {
+        const entryLevel = Number.parseInt(options.classEntries.find(entry => entry?.classId === classId)?.level, 10);
+        return Number.isFinite(entryLevel) ? entryLevel : NaN;
+      }
+      return className === classId ? level : NaN;
+    };
+    const monkLevel = classLevelOf("monk");
+    const barbarianLevel = classLevelOf("barbarian");
+    const rangerLevel = classLevelOf("ranger");
+    if (monkLevel >= 2 && !options.isWearingArmor && !options.hasShield) {
+      const bonus = getClassProgressionValue("monk", "unarmoredMovement", monkLevel) || 0;
       if (bonus) rows.push({ label: getClassFeatureName("monk", "monk-unarmored-movement"), detail: "沒穿護甲、沒持盾", value: bonus });
-    } else if (barbarianBonusApplies) {
+    }
+    if (barbarianLevel >= 5 && !options.isWearingHeavyArmor) {
       rows.push({ label: getClassFeatureName("barbarian", "barbarian-fast-movement"), detail: "沒穿重甲", value: 10 });
-    } else if (rangerBonusApplies) {
+    }
+    if (rangerLevel >= 6 && !options.isWearingHeavyArmor) {
       rows.push({ label: getClassFeatureName("ranger", "ranger-roving"), detail: "沒穿重甲", value: 10 });
     }
     // 效果來源的速度加值（getActiveEffectBonusList("speedBonus")，含內容檔專長迅捷步法的 +10）：條件看護甲與盾牌。
@@ -2280,6 +2954,25 @@
     getSelectedSubclassId,
     getCharacterClassEntries,
     getCharacterTotalLevel,
+    getCharacterClassLevel,
+    hasCharacterClass,
+    getCharacterStartingClassEntry,
+    isCharacterLevelSet,
+    inspectCharacterMulticlass,
+    isCharacterMulticlassEnabled,
+    getCharacterMulticlassState,
+    setCharacterMulticlassState,
+    getCharacterMulticlassOptions,
+    getCharacterClassOptionValue,
+    setCharacterMulticlassOptions,
+    isCharacterClassOptionChecked,
+    getCharacterHitDiceUsed,
+    setCharacterHitDiceUsed,
+    resetCharacterHitDiceUsed,
+    pruneCharacterHitDiceUsed,
+    getCharacterHitDice,
+    restoreCharacterMulticlassState,
+    collectCharacterMulticlassState,
     getEffectSourceKindLabel,
     formatEffectSourceLabel,
     getActiveEffectSources,
@@ -2312,6 +3005,9 @@
     getAttunementLimit,
     getCharacterAttunementLimit,
     getClassSpellListIds,
+    getClassBaseSpellListId,
+    getSubclassSpellcastingRules,
+    getThirdCasterSpellSlots,
     getClassMasteryOptions,
     getClassFreeCastFeatures,
     getClassResistances,
@@ -2334,6 +3030,19 @@
     getClassSpellChoices,
     getClassSpellChoiceKeys,
     getSpellSlotCounts,
+    getClassEntrySpellcasting,
+    getClassEntryCasterLevel,
+    getMulticlassRules,
+    getMulticlassSpellSlots,
+    getCharacterCasterEntries,
+    getCharacterSpellSlots,
+    getCharacterSpellcastingAbility,
+    setCharacterSpellcastingAbility,
+    getCharacterClassControlValue,
+    getClassShortName,
+    getClassMulticlassProficiencies,
+    getCharacterProficiencySources,
+    getClassPrimaryAbilities,
     getPreparedSpellLimit,
     getClassCantripLimit,
     hasSpellcastingCapabilityForSelections,

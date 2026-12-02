@@ -41,34 +41,56 @@
 
   const inShareMode = () => globalScope.SHARE_MODE === true;
   const field = id => document.getElementById(id);
-  const currentClass = () => field("class")?.value || "";
+  // 換法術看那個法術屬於的職業：沒有兼職時是起始職業。
+  const currentClass = () => globalScope.getCharacterStartingClassEntry?.()?.classId || "";
+  // 兼職（C6）：兩個以上職業會施法時逐職業看這張表（準備法術視窗的職業頁籤）；沒指定職業時，任何一個施法職業能換就算能換。
+  const casterClasses = () => {
+    if (globalScope.isCharacterMulticlassEnabled?.() !== true) return [];
+    const classes = (globalScope.getCharacterCasterEntries?.() || []).map(entry => entry.classId);
+    return classes.length > 1 ? classes : [];
+  };
+  const ruleOf = className => Object.hasOwn(SPELL_CHANGE, className) ? SPELL_CHANGE[className] : null;
 
-  function getSpellChangeRule(className = currentClass()) {
-    return Object.hasOwn(SPELL_CHANGE, className) ? SPELL_CHANGE[className] : null;
+  function getSpellChangeRule(className) {
+    if (className !== undefined) return ruleOf(className);
+    const classes = casterClasses();
+    return classes.length ? classes.map(ruleOf).find(Boolean) || null : ruleOf(currentClass());
   }
 
-  // level：0 為戲法，其他為環階法術。
-  function canChangeSpell(level) {
+  // level：0 為戲法，其他為環階法術；className 省略時同 getSpellChangeRule()（兼職時任何一個施法職業能換就算）。
+  function canChangeSpell(level, className) {
     if (!inShareMode()) return true;
-    const rule = getSpellChangeRule();
-    return Boolean(rule && (Number(level) === 0 ? rule.cantrips : rule.prepared));
+    const allows = rule => Boolean(rule && (Number(level) === 0 ? rule.cantrips : rule.prepared));
+    const classes = className === undefined ? casterClasses() : [];
+    if (classes.length) return classes.some(id => allows(ruleOf(id)));
+    return allows(className === undefined ? ruleOf(currentClass()) : ruleOf(className));
   }
 
-  // 法師只能準備法術書內的法術；已準備但不在書內的舊資料仍可取消。
-  function canPrepareSpell(spellId) {
+  // 法師只能準備法術書內的法術；已準備但不在書內的舊資料仍可取消。className 是要算哪個職業準備（兼職，C6）。
+  function canPrepareSpell(spellId, className) {
     if (!inShareMode()) return true;
     const spell = globalScope.SpellCatalog?.getSpell(spellId);
-    if (!spell || !canChangeSpell(spell.level)) return false;
-    if (currentClass() !== "wizard" || spell.level === 0) return true;
-    return globalScope.Spellbook?.getState().spellIds.includes(spellId) === true
+    if (!spell) return false;
+    const inBook = () => globalScope.Spellbook?.getState().spellIds.includes(spellId) === true
       || globalScope.SpellManagement?.getPlayerEntries().some(entry => entry.spellId === spellId) === true;
+    const classes = className === undefined ? (casterClasses().length ? casterClasses() : [currentClass()]) : [className];
+    return classes.some(id => canChangeSpell(spell.level, id) && (id !== "wizard" || spell.level === 0 || inBook()));
   }
 
-  // 法術頁「準備法術」按鈕隱藏時的一行說明。
-  function getPreparedNote() {
-    const className = currentClass();
-    if (!inShareMode() || getSpellChangeRule(className) || !className) return "";
-    if (Object.hasOwn(LEVEL_UP_ONLY, className)) return `${LEVEL_UP_ONLY[className]}只有升級時能換法術，分享模式不可更改。`;
+  // 法術頁「準備法術」按鈕隱藏時的一行說明；className 給的時候只說那個職業（準備法術視窗的頁籤）。
+  function getPreparedNote(className) {
+    if (!inShareMode()) return "";
+    const classes = className !== undefined ? [className] : casterClasses();
+    if (classes.length > 1) {
+      if (classes.some(ruleOf)) return "";
+      const names = classes.map(id => globalScope.getClassRules?.(id)?.name || id);
+      const join = list => list.length <= 1 ? list.join("") : `${list.slice(0, -1).join("、")}和${list[list.length - 1]}`;
+      if (classes.every(id => Object.hasOwn(LEVEL_UP_ONLY, id))) return `${join(classes.map(id => LEVEL_UP_ONLY[id]))}只有升級時能換法術，分享模式不可更改。`;
+      return `這些職業的法術在分享模式不可更改：${names.join("、")}。`;
+    }
+    const id = classes[0] ?? currentClass();
+    if (ruleOf(id) || !id) return "";
+    if (Object.hasOwn(LEVEL_UP_ONLY, id)) return `${LEVEL_UP_ONLY[id]}只有升級時能換法術，分享模式不可更改。`;
     return globalScope.hasSpellcastingCapability?.() ? "分享模式不可更改這個職業的法術。" : "";
   }
 
@@ -109,7 +131,8 @@
     const restOptionIds = getRestChangeOptionIds();
     document.querySelectorAll(LOCK_SCOPE).forEach(scope => {
       scope.querySelectorAll(CONTROLS).forEach(control => {
-        if (IDENTITY_SELECTS.has(control.id) || isEditable(control, restOptionIds)) return;
+        // 兼職的職業、等級、子職下拉（multiclass-ui.js，data-share-identity）同身分下拉：自己用 disabled 鎖，不用 inert。
+        if (IDENTITY_SELECTS.has(control.id) || control.dataset.shareIdentity === "true" || isEditable(control, restOptionIds)) return;
         lockControl(control);
       });
     });

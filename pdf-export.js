@@ -1536,6 +1536,8 @@
       userGrants: exportOptions.userGrants || null,
       // 效果來源的速度加值（第 7 步，pdf-launcher.js 帶入；條件由速度的算式判斷）。
       effectSpeedBonuses: exportOptions.effectSpeedBonuses,
+      // 兼職（C7）：法術頁兼職職業的施法能力列（pdf-launcher.js 帶入）。
+      spellCastingRows: exportOptions.spellCastingRows || [],
       // 魔法物品：屬性有效值、熟練加值與速度選項（pdf-launcher.js 帶入），存檔本身不變。
       abilityScores: exportOptions.abilityScores,
       magicProficiencyBonus: exportOptions.magicProficiencyBonus,

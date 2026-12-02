@@ -1826,6 +1826,43 @@ button.tabletop-hint-row__toggle:focus-visible {
   font-weight: 700;
 }
 
+/* 兩個以上職業時選這次擲哪一種生命骰（C4）。 */
+.tabletop-rest-hit-dice-picker {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: 0.9rem;
+}
+
+.tabletop-rest-hit-dice-picker__heading {
+  margin: 0;
+  font-weight: 700;
+}
+
+.tabletop-rest-hit-dice-picker__options {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.tabletop-rest-hit-dice-picker__option {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.tabletop-rest-hit-dice-picker__option:has(input:disabled) {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.tabletop-rest-hit-dice-picker__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
 .app-dialog[data-variant="rest-hit-dice"] .app-dialog__actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

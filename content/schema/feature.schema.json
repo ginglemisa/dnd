@@ -9,6 +9,16 @@
       "description": "小寫英文、數字與連字號。"
     },
     "level": { "type": "integer", "minimum": 1, "maximum": 20 },
+    "extraAttack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["attacks"],
+      "properties": {
+        "attacks": { "type": "integer", "minimum": 2, "maximum": 6, "description": "執行攻擊動作時一共可以攻擊幾次（額外攻擊 2、兩次額外攻擊 3…）。" },
+        "pactWeapon": { "const": true, "description": "只限契約武器（饑渴魔刃、饕餮魔刃）。" }
+      },
+      "description": "額外攻擊的次數（兼職 C7）：不同來源不疊加，動作頁只留次數最多的按鈕（action-panel.js）；只限契約武器的那顆只在次數比任何武器的最多次數還多時才另外留。只有一個來源時不影響畫面。"
+    },
     "text": {
       "type": "string",
       "minLength": 1,
@@ -93,6 +103,7 @@
           },
           "description": "依下拉選單目前的值給予的傷害抗性（例如自然守護依大地結社的地貌），列在跑團總覽的「抗性」。"
         },
+        "extraAttack": { "$ref": "#/definitions/extraAttack" },
         "pdfMerge": { "const": true, "description": "PDF 角色紙的職業特性欄：同等級標記 pdfMerge 的能力合併成一行，依職業頁順序以「、」連接（例如「等級 1：狂暴、無甲防禦」）。" },
         "behavior": { "$ref": "#/definitions/id", "description": "特殊排版：tools/class-content/behaviors/<名稱>.js，排版 text 中標題寫成「#### 標題 {#名稱}」的小節（例如 wild-shape-known-forms 產生已知形態區塊與野獸清單）。" },
         "choose": { "type": "integer", "minimum": 1, "description": "要從 options 選幾項；1 表示選項互斥（勾選一項時取消其他項）。" },

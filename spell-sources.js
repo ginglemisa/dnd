@@ -97,9 +97,14 @@ function setBardMagicalDiscoverySelection(selection, options = {}) {
   }
 }
 
+// 兼職預備（A3）：角色在某個職業的那一筆（等級未填時 0 級）；沒有這個職業時 null。
+function getSpellSourceClassEntry(classId) {
+  return (window.getCharacterClassEntries?.(null, { blank: 0 }) || []).find(entry => entry.classId === classId) || null;
+}
+
+// 吟遊詩人的法術位（職業＋子職；只有吟遊詩人的職業頁有這組控制項）。
 function getBardMagicalDiscoveryMaxSpellLevel() {
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-  return getSpellSlotCounts("bard", level).reduce(
+  return getSpellSlotCounts(getSpellSourceClassEntry("bard") || { classId: "bard", level: 0, subclassId: "" }).reduce(
     (highest, count, index) => count > 0 ? index + 1 : highest,
     0
   );
@@ -256,9 +261,8 @@ function renderBardMagicalDiscoveryControls() {
 }
 
 function getBardMagicalDiscoveryDerivedSpellSpecs() {
-  const classValue = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-  if (classValue !== "bard" || level < 6) return [];
+  // 吟遊詩人的職業等級（不是吟遊詩人時 0）。
+  if ((getSpellSourceClassEntry("bard")?.level || 0) < 6) return [];
   const maxSpellLevel = getBardMagicalDiscoveryMaxSpellLevel();
   return bardMagicalDiscoverySelection.flatMap((selection, index) => {
     const spell = SpellCatalog.getSpell(selection.spellId);
@@ -628,12 +632,13 @@ function getCurrentSpellSourceEntries() {
 // 2 環以上要先通過智力（奧祕）檢定（checkDc＝10＋法術環階，0 表示不用檢定）；網站只提示，不自動擲、不阻擋。
 function getSpellScrollAccess(spellId) {
   if (window.SpellManagement?.isManual()) return { allowed: true, reason: "manual" };
-  const classValue = document.getElementById("class")?.value || "";
-  if (classValue && SpellCatalog.getClassIds(spellId).includes(classValue)) return { allowed: true, reason: "class" };
+  // 每個職業看自己的職業等級（等級未填時 0 級）。
+  const classEntries = window.getCharacterClassEntries?.(null, { blank: 0 }) || [];
+  const spellClassIds = SpellCatalog.getClassIds(spellId);
+  if (classEntries.some(entry => spellClassIds.includes(entry.classId))) return { allowed: true, reason: "class" };
   const source = getCurrentSpellSourceEntries().find(entry => entry.spellId === spellId);
   if (source) return { allowed: true, reason: "source", label: String(source.sourceLabel || "").replace(/^來源：/u, "") };
-  const level = document.getElementById("level")?.value || "";
-  if (classValue && window.hasClassFeature?.(classValue, "rogue-use-magic-device", level)) {
+  if (classEntries.some(entry => window.hasClassFeature?.(entry.classId, "rogue-use-magic-device", entry.level))) {
     const spellLevel = SpellCatalog.getSpell(spellId)?.level ?? 0;
     return { allowed: true, reason: "magic-device", label: "物盡其用", ability: "int", checkDc: spellLevel >= 2 ? 10 + spellLevel : 0 };
   }
@@ -687,7 +692,8 @@ function getAreaIdForSpellRing(ring) {
 // 種族法術（種族內容檔）：選了血統選項後，依序為種族特質的法術、血統選項的自選戲法、血統法術；
 // 來源識別碼含順序編號，列在 race-id-baseline.json。
 function getRacialDerivedSpellSpecs() {
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+  // 種族特質看總等級（沒選職業時照等級欄，空白時 0）。
+  const level = window.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
   const race = document.getElementById("race")?.value || "";
   const rules = window.getRaceRules?.(race);
   const lineage = rules?.choice ? document.getElementById(rules.choice.id)?.value || "" : "";
@@ -717,12 +723,10 @@ function getRacialDerivedSpellSpecs() {
   }));
 }
 
+// 每個職業看自己的職業等級；等級未填時沒有。
 function getClassAlwaysPreparedSpellSpecs() {
-  const levelValue = document.getElementById("level")?.value || "";
-  const classValue = document.getElementById("class")?.value || "";
-  const level = Number.parseInt(levelValue || "0", 10) || 0;
-  if (!level) return [];
-  return [...getClassBaseSpellSpecs(classValue, level), ...getClassFeatureCantripSpecs(classValue, level), ...getClassSpellChoiceSpecs(classValue, level)];
+  return (window.getCharacterClassEntries?.(null, { blank: 0 }) || []).filter(entry => entry.level).flatMap(({ classId, level }) =>
+    [...getClassBaseSpellSpecs(classId, level), ...getClassFeatureCantripSpecs(classId, level), ...getClassSpellChoiceSpecs(classId, level)]);
 }
 
 // 能力自選法術（內容檔 spellChoices，例如法師爐火純青、成名法術）：可選的法術。
@@ -936,9 +940,12 @@ function getSubclassSpellFreeUses(classValue, freeUses, level) {
   return Number.isFinite(value) ? value : "";
 }
 
+// 每個職業看自己的職業等級與子職（等級未填時 0 級）。
 function getSubclassSpellGrantSpecs() {
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-  const classValue = document.getElementById("class")?.value || "";
+  return (window.getCharacterClassEntries?.(null, { blank: 0 }) || []).flatMap(({ classId, level }) => getSubclassSpellGrantSpecsFor(classId, level));
+}
+
+function getSubclassSpellGrantSpecsFor(classValue, level) {
   const subclass = window.getSelectedSubclass?.(classValue);
   if (!subclass) return [];
   const className = document.querySelector(`#class option[value="${classValue}"]`)?.textContent?.trim() || "職業";
@@ -946,7 +953,10 @@ function getSubclassSpellGrantSpecs() {
     let name = feature.spellSourceKey || subclass.name;
     let spells = feature.spells || [];
     if (feature.spellsByChoice) {
-      const value = document.getElementById(feature.spellsByChoice.control)?.value || "";
+      // 起始職業讀頁面上的控制項，兼職的職業讀 __multiclass 那一筆的 options（例如兼職德魯伊的地貌，C6）。
+      const value = String((window.getCharacterClassControlValue
+        ? window.getCharacterClassControlValue(classValue, feature.spellsByChoice.control)
+        : document.getElementById(feature.spellsByChoice.control)?.value) || "");
       const choice = feature.spellsByChoice.choices.find(item => item.value === value);
       if (!choice) return [];
       name = `${name}・${choice.name}`;
@@ -976,7 +986,7 @@ function getSubclassSpellGrantSpecs() {
 }
 
 function getEldritchInvocationDerivedSpellSpecs() {
-  if (document.getElementById("class")?.value !== "warlock") return [];
+  if (!window.hasCharacterClass?.("warlock")) return [];
   const specs = eldritchInvocations.flatMap((invocation, index) => {
     if (!invocation.spellId || !isEffectiveInvocationInput(document.getElementById(getInvocationCheckboxId(index, 1)))) return [];
     const spell = SpellCatalog.getSpell(invocation.spellId);

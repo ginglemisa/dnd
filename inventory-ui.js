@@ -2287,7 +2287,8 @@
       const items = rules.equipment.A.items.map(item => item.toolChoice ? toolGroupItem(`${group?.label || "工具"}擇一`, [rules.tool.chooseFrom]) : item);
       return { title: `${rules.name}背景裝備`, A: [{ id: "default", label: "", items, gold: rules.equipment.A.gold }], B: rules.equipment.B };
     }
-    const id = fieldValue("class");
+    // 職業的初始裝備只有起始職業拿（兼職預備：經 character-rules.js；兼職加入的職業沒有）。
+    const id = globalScope.getCharacterStartingClassEntry?.()?.classId || "";
     const rules = globalScope.getClassRules?.(id);
     if (!rules?.equipment) return null;
     const A = rules.equipment.A.map(option => ({ ...option, items: option.items.map(item => item.tools ? toolGroupItem(item.choose, item.tools) : item) }));

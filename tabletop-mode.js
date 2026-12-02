@@ -356,9 +356,27 @@
       resourceLabel: `${slots[0].level} 環法術位`
     }));
 
+    // 兼職（C6）：契約魔法卡（契約法術位和其他職業的法術位都有時）另一種施法方式，一律以契約環階施放。
+    const pactGroup = spec.pactGroup;
+    const pactLevel = Number.parseInt(pactGroup?.level, 10);
+    const pactAvailable = (Array.isArray(pactGroup?.controls) ? pactGroup.controls : []).filter(control => control?.id && !control.checked && !control.disabled);
+    const pactMethod = !atWill && !ritualOnly && Number.isSafeInteger(pactLevel) && pactLevel >= baseLevel
+      && !(atWillOrSlot && pactLevel <= fixedCastLevel) && pactAvailable.length ? freezeCastOption({
+        id: "pact-slot",
+        label: "契約法術位",
+        effectiveLevel: pactLevel,
+        resourceId: String(pactAvailable[0].id),
+        resourceLabel: `契約法術位（剩餘 ${pactAvailable.length}）`,
+        available: pactAvailable.length,
+        hasUpcastEffect: pactLevel === baseLevel || Boolean(spec.hasUpcastEffect)
+      }) : null;
+    if (pactMethod) methods.push(pactMethod);
+
+    // 兩種法術位都能用時預設環階低的那種，同環時預設契約（短休就回來；C6 的 B2）。
+    const slotDefault = pactMethod && (!slots.length || pactLevel <= slots[0].level) ? pactMethod : methods.find(method => method.id === "slot");
     const defaultMethod = methods.find(method => method.id === "free")
       || methods.find(method => method.id === "at-will")
-      || methods.find(method => method.id === "slot")
+      || slotDefault
       || methods.find(method => method.id === "ritual")
       || null;
     return Object.freeze({
@@ -383,17 +401,34 @@
     });
   }
 
-  function getFiendishVigorCastLevel({ spellId, className, characterLevel, selected } = {}) {
+  // 兼職（C6）：法術頁的「契約魔法」卡（契約法術位和其他職業的法術位都有時）：{ level, pact: true, controls }；沒有這張卡時 null。
+  // 只有契約法術位時照舊在那一環的卡片裡（getCanonicalSpellSlotGroups）。
+  function getCanonicalPactSlotGroup() {
+    if (typeof document === "undefined") return null;
+    const row = document.getElementById("pactslot-row");
+    const card = row?.closest(".spell-picked-box");
+    if (!row || !card || card.hidden || row.classList.contains("is-hidden")) return null;
+    const level = globalScope.getCharacterSpellSlots?.(null, { blank: 0 })?.pact?.level || 0;
+    const controls = Array.from(row.querySelectorAll('input[type="checkbox"][id]'))
+      .filter(input => !input.hidden && input.style.display !== "none")
+      .map(input => ({ id: input.id, checked: input.checked, disabled: input.disabled }));
+    return level && controls.length ? { level, pact: true, controls } : null;
+  }
+
+  function getFiendishVigorCastLevel({ spellId, className, characterLevel, subclassId = "", selected } = {}) {
     if (spellId !== "false-life" || className !== "warlock" || characterLevel < 2 || !selected) return 0;
-    const slots = globalScope.getSpellSlotCounts?.("warlock", characterLevel) || [];
+    const slots = globalScope.getSpellSlotCounts?.({ classId: "warlock", level: characterLevel, subclassId }) || [];
     return slots.reduce((level, count, index) => count > 0 ? index + 1 : level, 0);
   }
 
   function getCurrentFiendishVigorCastLevel(entry) {
+    // 契術師的職業等級（等級未填時 0 級）。
+    const warlock = typeof document !== "undefined" ? getClassEntry("warlock", { blank: 0 }) : null;
     return getFiendishVigorCastLevel({
       spellId: entry.spellId,
-      className: typeof document !== "undefined" ? document.getElementById("class")?.value : "",
-      characterLevel: typeof document !== "undefined" ? Number(document.getElementById("level")?.value) : 0,
+      className: warlock?.classId || "",
+      characterLevel: warlock?.level ?? 0,
+      subclassId: warlock?.subclassId || "",
       selected: globalScope.hasWarlockInvocation?.("warlock-fiendish-vigor")
     });
   }
@@ -406,8 +441,9 @@
 
   function getFreeCastFeatureMethods(spell) {
     if (typeof document === "undefined" || !spell) return [];
-    const features = globalScope.getClassFreeCastFeatures?.(document.getElementById("class")?.value || "",
-      Number(document.getElementById("level")?.value) || 0) || [];
+    // 每個職業看自己的職業等級（等級未填時 0 級）。
+    const features = getClassEntries({ blank: 0 }).flatMap(entry =>
+      globalScope.getClassFreeCastFeatures?.(entry.classId, entry.level, entry.subclassId) || []);
     const lists = globalScope.SpellCatalog?.getClassIds?.(spell.spellId) || [];
     const times = (globalScope.SpellCatalog?.getCastingTimes?.(spell.spellId) || []).map(time => typeof time === "string" ? time : time?.unit || "");
     return features.filter(feature => spell.level <= feature.maxLevel
@@ -432,7 +468,8 @@
       ritualAllowed: true,
       ritualExtraTime: "額外 10 分鐘",
       hasUpcastEffect: true,
-      slotGroups: getCastSlotGroups()
+      slotGroups: getCastSlotGroups(),
+      pactGroup: getCanonicalPactSlotGroup()
     });
     const spell = entry.spell || globalScope.SpellCatalog?.getSpell?.(entry.spellId);
     const metadata = globalScope.SpellCatalog?.getCastMetadata?.(spell?.spellId);
@@ -458,7 +495,8 @@
         disabled: Boolean(control.canonical?.disabled),
         label: control.label || control.title || "免費施法次數"
       })),
-      slotGroups: getCastSlotGroups()
+      slotGroups: getCastSlotGroups(),
+      pactGroup: getCanonicalPactSlotGroup()
     });
   }
 
@@ -602,10 +640,21 @@
    *   toSlots: [{ level, cost, minLevel, levelMet, affordable, hasRow, fillsUsed, full }]（照生成表） }。
    */
   function getFontOfMagicContext() {
-    const entry = globalScope.getCharacterClassEntries?.()?.[0];
-    const rules = entry ? globalScope.getClassRules?.(entry.classId) : null;
-    const feature = (rules?.features || []).find(item => Array.isArray(item.slotCreation) && item.resource?.kind === "points"
-      && item.resource.key && (Number(item.level) || 1) <= entry.level);
+    // 兼職（C7）：有生成法術位能力（slotCreation 點數池）的那個職業那一筆，不一定是起始職業；等級門檻看那個職業的職業等級。
+    let entry = null;
+    let rules = null;
+    let feature = null;
+    for (const candidate of globalScope.getCharacterClassEntries?.() || []) {
+      const candidateRules = globalScope.getClassRules?.(candidate.classId);
+      const found = (candidateRules?.features || []).find(item => Array.isArray(item.slotCreation) && item.resource?.kind === "points"
+        && item.resource.key && (Number(item.level) || 1) <= candidate.level);
+      if (found) {
+        entry = candidate;
+        rules = candidateRules;
+        feature = found;
+        break;
+      }
+    }
     const spec = feature && getRestContext().specs.find(item => item.key === feature.resource.key && item.target?.type === "builtIn");
     if (!spec || !(spec.maximum > 0)) return Object.freeze({ available: false });
     const remaining = spec.maximum - Math.min(spec.maximum, getBuiltInResourceSpent(spec.key));
@@ -619,6 +668,16 @@
         createdRemaining: controls.filter(control => control.created && !control.checked).length,
         after, wasted: remaining + group.level - after });
     });
+    // 兼職（C7，決定 38）：契約法術位也是法術位（規則資料寫「消耗 1 個法術位」；只限契約的才寫「契術師法術位」），
+    // 另一張「契約魔法」卡有剩時多一列（pact: true，排在最後）。
+    const pactGroup = getCanonicalPactSlotGroup();
+    if (pactGroup) {
+      const controls = pactGroup.controls.filter(control => !control.disabled);
+      const left = controls.filter(control => !control.checked).length;
+      const after = Math.min(spec.maximum, remaining + pactGroup.level);
+      toPoints.push(Object.freeze({ level: pactGroup.level, pact: true, remaining: left, total: controls.length, slotRemaining: left, slotTotal: controls.length,
+        createdRemaining: 0, after, wasted: remaining + pactGroup.level - after }));
+    }
     const toSlots = feature.slotCreation.map(row => {
       const group = groups.find(item => item.level === row.slotLevel);
       const created = combatState.createdSpellSlots[row.slotLevel];
@@ -640,14 +699,19 @@
   }
 
   /** 法術位轉為術法點（無需動作）：消耗 1 個 level 環法術位（先用臨時的），得到 level 點；超過上限的部分作廢。 */
-  function convertSpellSlotToPoints(level) {
+  // options.pact：用契約法術位（「契約魔法」卡，兼職 C7）。
+  function convertSpellSlotToPoints(level, options = {}) {
     const context = getFontOfMagicContext();
     const fail = reason => Object.freeze({ ok: false, reason });
     if (!context.available) return fail("目前沒有魔力泉湧。");
-    const row = context.toPoints.find(item => item.level === level);
-    if (!row) return fail("沒有這一環的法術位。");
-    if (!row.remaining) return fail(`${SPELL_LEVEL_NAMES[level]}法術位都用完了。`);
-    const control = getCastSlotGroups().find(group => group.level === level).controls.find(item => !item.checked && !item.disabled);
+    const pact = options.pact === true;
+    const row = context.toPoints.find(item => item.level === level && Boolean(item.pact) === pact);
+    const slotName = `${SPELL_LEVEL_NAMES[level]}${pact ? "契約" : ""}法術位`;
+    if (!row) return fail(`沒有這一環的${pact ? "契約" : ""}法術位。`);
+    if (!row.remaining) return fail(`${slotName}都用完了。`);
+    const control = (pact ? getCanonicalPactSlotGroup() : getCastSlotGroups().find(group => group.level === level))
+      ?.controls.find(item => !item.checked && !item.disabled);
+    if (!control) return fail("法術位已變更，請再試一次。");
     if (control.created) {
       if (!useCreatedSpellSlot(level)) return fail("法術位已變更，請再試一次。");
     } else {
@@ -658,7 +722,7 @@
     }
     setPoolRemaining(context, row.after);
     markStateChanged();
-    const message = `用 1 個${SPELL_LEVEL_NAMES[level]}法術位換 ${level} 點${context.label}（${context.remaining} → ${row.after}${row.wasted ? "，上限" : ""}）`
+    const message = `用 1 個${slotName}換 ${level} 點${context.label}（${context.remaining} → ${row.after}${row.wasted ? "，上限" : ""}）`
       + `${row.wasted ? `，浪費 ${row.wasted} 點` : ""}。無需動作。`;
     return Object.freeze({ ok: true, before: context.remaining, after: row.after, wasted: row.wasted, usedCreated: Boolean(control.created), message });
   }
@@ -1495,8 +1559,6 @@
   // 以及自訂子職可以換的單選組（type: userOptions，選擇存在 __userContentPicks，由 UserContent 讀寫）。
   // 職業選項的勾選狀態讀取選項 ID 對應的勾選框；選項說明只供顯示，取自該選項的跑團段落（段落 ID 規則同 action-panel.js）。
   function getRestOptionGroups() {
-    const className = document.getElementById("class")?.value || "";
-    const level = Number(document.getElementById("level")?.value || 0);
     const selects = Array.from(document.querySelectorAll("select[data-rest-change]")).flatMap(source => {
       const when = source.dataset.restChange;
       if (!["shortRest", "longRest", "either"].includes(when)) return [];
@@ -1506,15 +1568,18 @@
         value: source.value, choices: Array.from(source.options).filter(option => !option.disabled && !option.hidden)
           .map(option => ({ value: option.value, label: option.textContent })) }];
     });
-    const subclass = globalScope.getSelectedSubclass?.(className);
-    const features = (globalScope.getClassFeatureRules?.(className) || []).flatMap(feature => {
-      if (feature.changeOn !== "rest" || feature.level > level) return [];
-      const inputs = feature.options.map(option => document.getElementById(option.id));
-      if (inputs.some(input => !(input instanceof HTMLInputElement) || input.disabled)) return [];
-      return [{ key: feature.id, when: "either", type: "checkboxes",
-        label: `等級 ${feature.level}：${feature.name}${feature.subclass ? `（${subclass?.shortName || ""}子職）` : ""}`,
-        choices: feature.options.map((option, index) => ({ id: option.id, checked: inputs[index].checked, label: option.name,
-          detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
+    // 每個職業看自己的職業等級（等級未填時 0 級）。
+    const features = getClassEntries({ blank: 0 }).flatMap(({ classId: className, level }) => {
+      const subclass = globalScope.getSelectedSubclass?.(className);
+      return (globalScope.getClassFeatureRules?.(className) || []).flatMap(feature => {
+        if (feature.changeOn !== "rest" || feature.level > level) return [];
+        const inputs = feature.options.map(option => document.getElementById(option.id));
+        if (inputs.some(input => !(input instanceof HTMLInputElement) || input.disabled)) return [];
+        return [{ key: feature.id, when: "either", type: "checkboxes",
+          label: `等級 ${feature.level}：${feature.name}${feature.subclass ? `（${subclass?.shortName || ""}子職）` : ""}`,
+          choices: feature.options.map((option, index) => ({ id: option.id, checked: inputs[index].checked, label: option.name,
+            detail: globalScope.ActionPanel?.getClassDescription?.(className, `${className}-${option.id.slice(feature.id.length + 1)}`) || "" })) }];
+      });
     });
     return [...selects, ...features, ...(globalScope.UserContent?.getRestOptionGroups?.() || [])];
   }
@@ -1523,6 +1588,10 @@
     const value = id => document.getElementById(id)?.value || "";
     const slots = getCanonicalSpellSlotGroups().map(group => ({ ...group,
       controls: group.controls.filter(control => !control.disabled) }));
+    // 兼職（C6）：契約魔法卡另一組（短休恢復）；只有契約法術位時一般那幾組就是契約法術位（slotsArePact）。
+    const pactGroup = getCanonicalPactSlotGroup();
+    if (pactGroup) slots.push({ ...pactGroup, controls: pactGroup.controls.filter(control => !control.disabled) });
+    const slotsArePact = globalScope.getCharacterSpellSlots?.(null, { blank: 0 })?.slotsArePact;
     const freeSpellUses = (globalScope.SpellManagement?.getEntries({ availableOnly: true }) || []).flatMap(entry => {
       const source = globalScope.getFreeSpellUseSpec?.(entry);
       if (!entry.spellId || !source) return [];
@@ -1530,13 +1599,18 @@
         .map(item => item.canonical.id).filter(id => id !== "druid-natural-recovery-used");
       return ids.length ? [{ key: source.key, label: globalScope.SpellCatalog?.getDisplayName?.(entry.spellId) || "免費施法", ids, shortRest: source.shortRest === true }] : [];
     });
+    // 兼職（C7）：職業資源逐一看各職業（classEntries，每個職業用自己的職業等級）；level 是總等級（種族、熟練加值；
+    // 沒選職業時照等級欄，空白時是空字串＝還沒準備好）。className 是起始職業（法術位的短休恢復照舊看它，C6）。
+    const classEntries = getClassEntries();
     const options = {
-      className: value("class"), race: value("race"), level: value("level"),
+      className: classEntries[0]?.classId || "", classEntries, race: value("race"),
+      level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: readAbilityScore("wis") || "", charismaScore: readAbilityScore("cha") || "",
       proficiencyBonus: globalScope.getProficiencyBonus?.(getMagicEffects() || undefined),
-      raceChoice: getSelectedRaceChoice(), druidLand: value("druid-land"),
+      raceChoice: getSelectedRaceChoice(), druidLand: getDruidLandValue(),
       hasTravelCompanion: Boolean(globalScope.hasSelectedFeat?.("最佳旅伴")),
-      spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id) })),
+      spellSlotGroups: slots.map(group => ({ level: group.level, ids: group.controls.map(control => control.id), ...(group.pact ? { pact: true } : {}) })),
+      ...(typeof slotsArePact === "boolean" ? { slotsArePact } : {}),
       freeSpellUses
     };
     const specs = globalScope.getCharacterResourceSpecs(options);
@@ -1545,52 +1619,73 @@
     const maximumHp = readMaximumHp();
     const hitDice = Number(value("lifedicen"));
     const optionGroups = getRestOptionGroups();
-    const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, value("con"),
+    const hitDiceRemaining = (globalScope.getCharacterHitDice?.() || []).map(item => [item.classId, item.remaining]);
+    const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, hitDiceRemaining, value("con"),
       controls.map(id => [id, document.getElementById(id)?.checked, document.getElementById(id)?.disabled]), optionGroups]);
-    // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。
-    const shortRestExhaustion = globalScope.getClassShortRestExhaustionRecovery?.(options.className, options.level) || 0;
+    // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。每個職業看自己的職業等級與子職（兼職 C7）。
+    const shortRestExhaustion = classEntries.reduce((total, entry) =>
+      total + (globalScope.getClassShortRestExhaustionRecovery?.(entry.classId, entry.level, entry.subclassId) || 0), 0);
     return { specs, slots, optionGroups, hp, maximumHp, hitDice, token, level: Number(options.level), race: options.race, shortRestExhaustion,
       ready: Boolean(options.className && Number(options.level) >= 1) };
   }
 
+  // 生命骰（C4）：每個職業一筆（沒開兼職時只有起始職業，見 character-rules.js 的 getCharacterHitDice()），
+  // 各帶這個職業的骰式；remaining 是合計。die／expression 是第一筆（只有一個職業時就是那一種）。
   function getHitDiceContext() {
-    const die = globalScope.getHitDiceValues(document.getElementById("class")?.value)?.Y || 0;
     const constitution = getDruidForm()?.abilities.con ?? readAbilityScore("con") ?? 10;
     const modifier = globalScope.calculateAbilityModifier(constitution);
-    return { hp: readCurrentHp(), maximumHp: readMaximumHp(),
-      remaining: Number(document.getElementById("lifedicen")?.value || 0), die,
-      expression: `1d${die}${modifier > 0 ? "+" : ""}${modifier || ""}` };
+    const bonus = `${modifier > 0 ? "+" : ""}${modifier || ""}`;
+    const entries = (globalScope.getCharacterHitDice?.() || []).map(item => ({ ...item, expression: `1d${item.die}${bonus}` }));
+    return { hp: readCurrentHp(), maximumHp: readMaximumHp(), entries, multiple: entries.length > 1,
+      remaining: entries.reduce((sum, item) => sum + item.remaining, 0),
+      die: entries[0]?.die || 0, expression: entries[0]?.expression || "" };
   }
 
-  function spendHitDice({ count = 1, manualHealing = null, preserveConditions = false, forceRoll = false } = {}) {
+  // classId：只擲這個職業的骰子；沒給時從大的骰子開始擲（同種照職業順序，C4 A3）。
+  function spendHitDice({ count = 1, classId = "", manualHealing = null, preserveConditions = false, forceRoll = false } = {}) {
     const context = getHitDiceContext();
     const fail = reason => ({ ok: false, reason });
-    if (context.hp === null || !(context.maximumHp > 0) || !context.die) return fail("請先設定有效的 HP、職業與等級。");
+    if (context.hp === null || !(context.maximumHp > 0) || !context.entries.length) return fail("請先設定有效的 HP、職業與等級。");
     if (context.hp >= context.maximumHp) return fail("生命值已全滿。");
-    if (context.remaining < 1) return fail("生命骰已用盡。");
+    const pool = classId ? context.entries.filter(item => item.classId === classId)
+      : [...context.entries].sort((a, b) => b.die - a.die);
+    if (!pool.length) return fail("請先設定有效的 HP、職業與等級。");
+    if (!pool.some(item => item.remaining > 0)) return fail(classId && context.multiple ? `${pool[0].name}的生命骰已用盡。` : "生命骰已用盡。");
     if (!Number.isSafeInteger(count) || count < 1) return fail("請選擇有效的生命骰數量。");
     if (manualHealing !== null && (!Number.isSafeInteger(manualHealing) || manualHealing < 1 || manualHealing > 999 || count !== 1)) return fail("請輸入本顆恢復的 HP（1～999）。");
     if (manualHealing === null && !forceRoll && !globalScope.DiceRoller?.isEnabled()) return fail("請啟用擲骰，或輸入實體骰的回血結果。");
     let hp = context.hp;
     const records = [];
-    for (let index = 0; index < Math.min(count, context.remaining) && hp < context.maximumHp; index += 1) {
+    const spentByClass = new Map();
+    for (let index = 0; index < count && hp < context.maximumHp; index += 1) {
+      const entry = pool.find(item => item.remaining > 0);
+      if (!entry) break;
+      const label = context.multiple ? `生命骰（${entry.name} D${entry.die}）` : `第 ${index + 1} 顆生命骰`;
       const result = manualHealing === null
-        ? globalScope.DiceRoller?.rollExpression(context.expression, { label: `第 ${index + 1} 顆生命骰`, notify: false, force: forceRoll })
+        ? globalScope.DiceRoller?.rollExpression(entry.expression, { label, notify: false, force: forceRoll })
         : { total: manualHealing, expression: "手動" };
       if (!Number.isFinite(result?.total)) break;
       const healed = Math.max(1, result.total);
       hp = Math.min(context.maximumHp, hp + healed);
-      records.push(`${result.equation || result.total}；恢復 ${healed} HP；HP ${hp}/${context.maximumHp}`);
+      entry.remaining -= 1;
+      spentByClass.set(entry.classId, (spentByClass.get(entry.classId) || 0) + 1);
+      records.push(`${context.multiple ? `${entry.name} D${entry.die}：` : ""}${result.equation || result.total}；恢復 ${healed} HP；HP ${hp}/${context.maximumHp}`);
     }
     if (!records.length) return fail("無法擲生命骰，請再試一次。");
     undoSnapshot = null;
     setCurrentHp(hp);
-    const control = document.getElementById("lifedicen");
-    control.value = String(context.remaining - records.length);
-    dispatchCanonicalCastUpdate(control);
+    let control = null;
+    spentByClass.forEach((spent, id) => {
+      const entry = context.entries.find(item => item.classId === id);
+      control = globalScope.setCharacterHitDiceRemaining?.(id, entry.remaining) || control;
+    });
+    if (control) dispatchCanonicalCastUpdate(control);
     if (!preserveConditions) handleHpSourceChange();
     markStateChanged(`已消耗 ${records.length} 顆生命骰，HP ${hp}/${context.maximumHp}。`);
-    return { ok: true, records, spent: records.length, hp };
+    const spent = context.entries.filter(item => spentByClass.has(item.classId))
+      .map(item => ({ classId: item.classId, name: item.name, die: item.die, count: spentByClass.get(item.classId) }));
+    return { ok: true, records, spent: records.length, spentByClass: spent, hp,
+      remaining: context.entries.reduce((sum, item) => sum + item.remaining, 0) };
   }
 
   // 牧師 20 級「高等神聖干預」：施放祈願術後要等待的長休次數（資源 cleric-greater-divine-intervention 的已勾格數）。
@@ -1689,6 +1784,8 @@
         combatState.druid.companion = false;
       }
       setCurrentHp(context.maximumHp);
+      // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。
+      globalScope.resetCharacterHitDiceUsed?.();
       hitDice.value = String(context.level);
     }
     controls.forEach(({ control, checked }) => { control.checked = checked; });
@@ -1864,18 +1961,31 @@
     };
   }
 
+  // 德魯伊那一筆的大地結社地貌（兼職 C7）：起始職業讀 #druid-land，兼職的德魯伊讀那一筆的職業選項
+  // （character-rules.js 的 getCharacterClassOptionValue）；角色沒有德魯伊或沒有那個函式時照舊讀 #druid-land。
+  function getDruidLandValue() {
+    const value = globalScope.getCharacterClassOptionValue?.("druid", "druid-land");
+    if (value !== undefined) return String(value || "");
+    return document.getElementById("druid-land")?.value || "";
+  }
+
   function getDruidContext() {
     const field = id => typeof document === "undefined" ? "" : document.getElementById(id)?.value || "";
-    const level = field("class") === "druid" ? Number(field("level")) || 0 : 0;
+    // 德魯伊的職業等級（不是德魯伊或等級未填時 0）。
+    const druidEntry = typeof document === "undefined" ? null : getClassEntry("druid", { blank: 0 });
+    const level = druidEntry?.level ?? 0;
     const rules = globalScope.getDruidWildShapeRules?.(level) || { known: 0, maximum: 0, hours: 0 };
     const druid = normalizeDruidState(combatState.druid);
     const slots = getCanonicalSpellSlotGroups();
+    // 兼職（C7，決定 38）：「契約魔法」卡（契約法術位）也能付荒野夥伴、野性復甦；恢復一環法術位只恢復一般法術位。
+    const pactSlots = typeof document === "undefined" ? null : getCanonicalPactSlotGroup();
     const incapacitated = combatState.heroicSacrifice || combatState.activeConditions.some(key =>
       ["incapacitated", "paralyzed", "petrified", "stunned", "unconscious"].includes(key));
     const remaining = Math.max(0, rules.maximum - getBuiltInResourceSpent("druid-wild-shape"));
-    return { level, rules, druid, slots, incapacitated, remaining,
-      token: JSON.stringify([level, druid, slots, combatState.builtInResourceUsage, combatState.temporaryHp,
-        incapacitated, field("subclass"), field("druid-land"), ["str", "dex", "con", "wis", "armor", "mainHand", "offHand"].map(field)]) };
+    return { level, rules, druid, slots, pactSlots, incapacitated, remaining,
+      token: JSON.stringify([level, druid, slots, pactSlots, combatState.builtInResourceUsage, combatState.temporaryHp,
+        // 德魯伊的子職與地貌：兼職德魯伊看那一筆（C7），起始職業照舊是 #subclass、#druid-land。
+        incapacitated, druidEntry?.subclassId ?? field("subclass"), typeof document === "undefined" ? "" : getDruidLandValue(), ["str", "dex", "con", "wis", "armor", "mainHand", "offHand"].map(field)]) };
   }
 
   // 角色自己的屬性值：有效值（屬性欄原值加上生效中的魔法物品，character-rules.js 的 getEffectiveAbilityValue）。
@@ -2088,7 +2198,7 @@
   // Validate every component before mutating any resource. One save/event follows the complete operation.
   function commitDruidOperation(operation, selection = {}, token = "") {
     const context = getDruidContext();
-    const { level, rules, remaining, slots, incapacitated } = context;
+    const { level, rules, remaining, slots, pactSlots, incapacitated } = context;
     const fail = message => ({ ok: false, message });
     if (level < 2) return fail("目前角色沒有荒野形態能力。");
     if (token && token !== context.token) return fail("角色或資源已變更，請重新開啟操作；未消耗資源。");
@@ -2097,7 +2207,7 @@
     const updates = [];
     let temporaryHp = combatState.temporaryHp;
     const takeWild = () => { usage["druid-wild-shape"] = rules.maximum - remaining + 1; };
-    const availableSlot = slots.flatMap(group => group.controls.map(control => ({ ...control, level: group.level })))
+    const availableSlot = [...slots, ...(pactSlots ? [pactSlots] : [])].flatMap(group => group.controls.map(control => ({ ...control, level: group.level })))
       .find(control => control.id === selection.slotId && !control.checked && !control.disabled);
     const recoveryKey = "druid-natural-recovery-spell-slots";
     const resurgenceKey = "druid-wild-resurgence-spell-slot";
@@ -2780,9 +2890,9 @@
 
   // 契術師「洞幽燭微」祈喚（15 級以上）：30 呎真實視覺。荒野形態等其他感官來源不在這裡。
   function getWitchSightEntry() {
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
-    const hasWitchSight = document.getElementById("class")?.value === "warlock"
-      && characterLevel >= 15
+    // 契術師的職業等級（等級未填時 0 級）。
+    const warlockLevel = getClassEntry("warlock", { blank: 0 })?.level ?? 0;
+    const hasWitchSight = warlockLevel >= 15
       && Boolean(globalScope.hasWarlockInvocation?.("warlock-witch-sight"));
     return hasWitchSight ? { label: "真實視覺", value: "30 呎" } : null;
   }
@@ -2872,11 +2982,20 @@
     return damageType && hasSubclassFeature(className, "sorcerer-elemental-affinity", level, "sorcerer", 6) ? damageType : "";
   }
 
-  // 角色的職業與等級（character-rules.js 的 getCharacterClassEntries()；純 Node 驗證沒有那個函式時讀角色卡欄位）。
-  function getClassEntries() {
-    if (typeof globalScope.getCharacterClassEntries === "function") return globalScope.getCharacterClassEntries();
+  // 角色的職業與等級（character-rules.js 的 getCharacterClassEntries()，options 同它的 blank；純 Node 驗證沒有那個函式時讀角色卡欄位）。
+  function getClassEntries(options) {
+    if (typeof globalScope.getCharacterClassEntries === "function") return globalScope.getCharacterClassEntries(null, options);
     const classId = document.getElementById("class")?.value || "";
     return classId ? [{ classId, level: Number.parseInt(document.getElementById("level")?.value || "", 10) || 0, subclassId: "" }] : [];
+  }
+
+  // 兼職預備（A3）：某個職業那一筆（沒有這個職業時 null）、起始職業那一筆（沒選職業時 null）。
+  function getClassEntry(classId, options) {
+    return getClassEntries(options).find(entry => entry.classId === classId) || null;
+  }
+
+  function getPrimaryClassEntry(options) {
+    return getClassEntries(options)[0] || null;
   }
 
   function buildSorcererElementalAffinityEntry({ className, characterLevel, damageType }) {
@@ -2903,7 +3022,8 @@
 
   // 熟練加值含魔法物品（index.html 的 getProficiencyBonus）；荒野形態只算穿戴中的護甲與盾牌。
   function getCharacterProficiencyBonus() {
-    const level = Number.parseInt(document.getElementById("level")?.value || "", 10);
+    // 熟練加值看總等級（沒選職業時照等級欄；等級未填時沒有）。
+    const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: null }) ?? null;
     if (!Number.isInteger(level) || level < 1) return null;
     const proficiencyBonus = Number(globalScope.getProficiencyBonus?.(getMagicEffects()) ?? globalScope.calculateProficiencyBonus?.(level));
     return Number.isFinite(proficiencyBonus) ? proficiencyBonus : null;
@@ -2919,21 +3039,21 @@
   // 文字取自 summary（沒有時為職業頁段落），依職業頁順序；hideWhenIncapacitated 的提示在失能時隱藏。
   // 總覽與技能頁的分組看 hint.group（defense 防禦，省略＝能力提醒）。
   function getClassHintEntries(panel) {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    return (globalScope.getClassFeatureRules?.(selectedClass) || []).filter(feature => feature.level <= characterLevel).flatMap(feature => {
-      const hints = [];
-      // 自訂子職能力的單選組選了選項時，標題接選項名稱（「鏽紋刻印（寒鏽）」，user-content.js）。
-      if (feature.hint?.panels.includes(panel)) {
-        hints.push({ label: globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name, descriptionId: feature.id, hint: feature.hint });
-      }
-      (feature.options || []).forEach(option => {
-        if (!option.hint?.panels.includes(panel) || !document.getElementById(option.id)?.checked) return;
-        hints.push({ label: option.name, descriptionId: `${selectedClass}-${option.id.slice(feature.id.length + 1)}`, hint: option.hint });
-      });
-      return hints.map(({ label, descriptionId, hint }) => getClassOverviewEntry(label, selectedClass, descriptionId,
-        { group: getHintGroupKey(hint.group), ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) }));
-    }).concat((globalScope.getEffectiveBuiltinInvocations?.() || []).filter(invocation => invocation.hint?.panels.includes(panel))
+    // 每個職業看自己的職業等級（等級未填時 0 級）。
+    return getClassEntries({ blank: 0 }).flatMap(({ classId: selectedClass, level: characterLevel }) =>
+      (globalScope.getClassFeatureRules?.(selectedClass) || []).filter(feature => feature.level <= characterLevel).flatMap(feature => {
+        const hints = [];
+        // 自訂子職能力的單選組選了選項時，標題接選項名稱（「鏽紋刻印（寒鏽）」，user-content.js）。
+        if (feature.hint?.panels.includes(panel)) {
+          hints.push({ label: globalScope.UserContent?.getSubclassFeatureLabel?.(feature.id) || feature.name, descriptionId: feature.id, hint: feature.hint });
+        }
+        (feature.options || []).forEach(option => {
+          if (!option.hint?.panels.includes(panel) || !document.getElementById(option.id)?.checked) return;
+          hints.push({ label: option.name, descriptionId: `${selectedClass}-${option.id.slice(feature.id.length + 1)}`, hint: option.hint });
+        });
+        return hints.map(({ label, descriptionId, hint }) => getClassOverviewEntry(label, selectedClass, descriptionId,
+          { group: getHintGroupKey(hint.group), ...(hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) }));
+      })).concat((globalScope.getEffectiveBuiltinInvocations?.() || []).filter(invocation => invocation.hint?.panels.includes(panel))
       // 內建魔能祈喚（勾著而且生效）的 hint：標題為祈喚名稱，文字為小節的 summary（class-features-ui.js）。
       .map(invocation => getClassOverviewEntry(invocation.name, "warlock", invocation.id,
         { group: getHintGroupKey(invocation.hint.group), ...(invocation.hint.hideWhenIncapacitated ? { hiddenWhenIncapacitated: true } : {}) })))
@@ -2941,15 +3061,14 @@
   }
 
   // 角色目前職業（含子職）在此等級已取得的能力，依職業內容檔的能力 ID 判斷，不讀職業頁標題。
+  // 每個職業看自己的職業等級（等級未填時 0 級）。
   function hasCurrentClassFeature(featureId) {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    return (globalScope.getClassFeatureRules?.(selectedClass) || []).some(feature => feature.id === featureId && feature.level <= characterLevel);
+    return getClassEntries({ blank: 0 }).some(({ classId, level }) =>
+      (globalScope.getClassFeatureRules?.(classId) || []).some(feature => feature.id === featureId && feature.level <= level));
   }
 
   function getPaladinAuraOverviewEntry() {
-    const selectedClass = document.getElementById("class")?.value || "";
-    if (selectedClass !== "paladin" || !hasCurrentClassFeature("paladin-aura-of-protection")) return null;
+    if (!getClassEntry("paladin") || !hasCurrentClassFeature("paladin-aura-of-protection")) return null;
     const rawCharisma = String(readAbilityScore("cha") || "").trim();
     const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
     const bonus = Math.max(1, Number.isFinite(charismaModifier) ? charismaModifier : 0);
@@ -2965,9 +3084,10 @@
   }
 
   function getWarlockDarkOnesBlessingOverviewEntry() {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    if (selectedClass !== "warlock" || !hasCurrentClassFeature("warlock-dark-ones-blessing")) return null;
+    // 臨時 HP 看契術師的職業等級（等級未填時 0 級）。
+    const warlock = getClassEntry("warlock", { blank: 0 });
+    if (!warlock || !hasCurrentClassFeature("warlock-dark-ones-blessing")) return null;
+    const characterLevel = warlock.level;
     const rawCharisma = String(readAbilityScore("cha") || "").trim();
     const charismaModifier = rawCharisma ? globalScope.calculateAbilityModifier?.(rawCharisma) : 0;
     const temporaryHp = Math.max(1, characterLevel + (Number.isFinite(charismaModifier) ? charismaModifier : 0));
@@ -2978,9 +3098,9 @@
   }
 
   function getSorcererElementalAffinitySpellEntry() {
-    const selectedClass = document.getElementById("class")?.value || "";
-    const characterLevel = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
-    if (!hasSubclassFeature(selectedClass, "sorcerer-elemental-affinity", characterLevel, "sorcerer", 6)) return null;
+    // 術士的職業等級（等級未填時 0 級）。
+    const sorcerer = getClassEntry("sorcerer", { blank: 0 });
+    if (!sorcerer || !hasSubclassFeature(sorcerer.classId, "sorcerer-elemental-affinity", sorcerer.level, "sorcerer", 6)) return null;
     const damageTypeSelect = document.getElementById("sorcerer-elemental-affinity-damage-type");
     if (!damageTypeSelect?.value) return null;
     const damageType = String(damageTypeSelect.selectedOptions?.[0]?.textContent || "").trim();
@@ -3008,7 +3128,8 @@
     ].filter(Boolean);
     // 種族特質的跑團提示（種族內容檔的 hint）：標題為特質名稱，文字為 raceText 的 hints，頁籤為 hint.panels，分組為 hint.group。
     const raceHints = globalScope.getRaceText?.(race)?.hints || {};
-    const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+    // 種族特質看總等級（沒選職業時照等級欄，空白時 0）。
+    const level = globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
     const racialDefenses = (globalScope.getRaceRules?.(race)?.traits || [])
       .filter(trait => trait.hint && Math.max(level, 1) >= trait.level)
       .flatMap(trait => trait.hint.panels.map(summaryPanel => ({ label: trait.name, detail: raceHints[trait.id], summaryPanel, group: getHintGroupKey(trait.hint.group) })));
@@ -3029,9 +3150,11 @@
     const id = `save-${ability}`;
     const value = getDruidEffectiveValue(id, getReadOnlySourceValue(document.getElementById(id)));
     if (isIncapacitated()) return value;
+    // 守護靈氣看聖騎士的職業等級。
+    const paladin = getClassEntry("paladin", { blank: 0 });
     const auraBonus = Number(globalScope.getPaladinAuraSavingThrowBonus?.(
-      document.getElementById("class")?.value || "",
-      document.getElementById("level")?.value || "0",
+      paladin?.classId || "",
+      paladin?.level ?? 0,
       readAbilityScore("cha") || "10"
     )) || 0;
     const modifier = parseRollModifier(value);
@@ -3081,13 +3204,12 @@
 
   // 公開 API 相容：神佑醫者的提示（同職業內容檔 hint 的文字）。
   function getBlessedHealerEntry() {
-    if (document.getElementById("class")?.value !== "cleric" || !hasCurrentClassFeature("cleric-blessed-healer")) return null;
+    if (!getClassEntry("cleric") || !hasCurrentClassFeature("cleric-blessed-healer")) return null;
     return getClassOverviewEntry("神佑醫者", "cleric", "cleric-blessed-healer");
   }
 
   function getClassChoiceAlerts() {
-    const selectedClass = document.getElementById("class")?.value;
-    if (!["cleric", "druid", "paladin", "ranger", "warlock", "sorcerer"].includes(selectedClass)) return [];
+    if (!getClassEntries().some(entry => ["cleric", "druid", "paladin", "ranger", "warlock", "sorcerer"].includes(entry.classId))) return [];
     return (globalScope.buildPdfPrecheckMessages?.() || [])
       .filter(entry => /神聖使命|原初使命|神佑打擊|元素狂怒|防守戰術|戰鬥風格|受祝福的勇者|德魯伊教戰士|魔能祈喚|超魔法/.test(entry.message))
       .map(entry => ({ label: "職業選項", detail: entry.message, warning: true, choiceTarget: entry }));
@@ -6635,6 +6757,7 @@
     getConditionRuleEntries,
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
+    getCanonicalPactSlotGroup,
     getCreatedSpellSlots,
     setCreatedSpellSlotUsed,
     getFontOfMagicContext,

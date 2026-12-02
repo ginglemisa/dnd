@@ -29,6 +29,11 @@
   let initialized = false;
   let actionPreferencesKey = "";
 
+  // 兼職預備（A3）：角色的職業與等級經 character-rules.js。getClassEntry(職業 ID)：那個職業那一筆（沒有時 null）；
+  // options 同 getCharacterClassEntries（blank：等級未填時的職業等級）。
+  const getClassEntries = options => globalScope.getCharacterClassEntries?.(null, options) || [];
+  const getClassEntry = (classId, options) => getClassEntries(options).find(entry => entry.classId === classId) || null;
+
   function createElement(tagName, className = "", text = "") {
     const element = document.createElement(tagName);
     if (className) element.className = className;
@@ -264,7 +269,8 @@
       held,
       // 能力給的替換精通（內容檔 masteryOptions，例如戰術大師）：這把武器能用精通時才有，和武器本身重複的不列。
       masteryOptions: masteryName
-        ? (globalScope.getClassMasteryOptions?.(document.getElementById("class")?.value || "", document.getElementById("level")?.value || "") || [])
+        ? [...new Set(getClassEntries({ blank: 0 }).flatMap(entry =>
+          globalScope.getClassMasteryOptions?.(entry.classId, entry.level, entry.subclassId) || []))]
           .filter(name => name !== masteryName)
         : [],
       ammo: beast ? null : getHandAmmo(hand),
@@ -757,7 +763,7 @@
       );
       useButton.addEventListener("click", () => requestActionResourceUse(option, useButton));
       control.appendChild(status);
-      if (option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs" && Number(document.getElementById("level")?.value) >= 5) {
+      if (option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs" && (getClassEntry("bard", { blank: 0 })?.level ?? 0) >= 5) {
         const restoreButton = createElement("button", "tabletop-compact-button", "激勵之源");
         restoreButton.type = "button";
         restoreButton.disabled = resource.remaining >= resource.maximum || !getInspirationSlots().length;
@@ -766,8 +772,8 @@
       }
       // 卓越激勵（18 級）：擲先攻時剩餘不到 2 次，恢復到 2 次（次數上限不到 2 時恢復到上限）。
       if (option.resourceKey === "bard-inspiration" && option.key === "dynamic-bonus-class-r7asqs"
-        && globalScope.hasClassFeature?.("bard", "bard-superior-inspiration", document.getElementById("level")?.value)
-        && document.getElementById("class")?.value === "bard") {
+        && getClassEntry("bard")
+        && globalScope.hasClassFeature?.("bard", "bard-superior-inspiration", getClassEntry("bard", { blank: 0 }).level)) {
         const superiorButton = createElement("button", "tabletop-compact-button", "卓越激勵");
         superiorButton.type = "button";
         superiorButton.disabled = resource.remaining >= Math.min(2, resource.maximum);
@@ -886,11 +892,13 @@
       const toPoints = createFontOfMagicSection(`法術位 → ${context.label}`, "無需動作");
       context.toPoints.forEach(row => {
         const ring = FONT_OF_MAGIC_RING_NAMES[row.level];
-        const slots = `法術位剩 ${row.slotRemaining}/${row.slotTotal}${row.createdRemaining ? `＋臨時 ${row.createdRemaining}・先用臨時的` : ""}`;
+        // 兼職（C7）：契約法術位那一列（「契約魔法」卡）寫「契約法術位」。
+        const slotName = row.pact ? "契約法術位" : "法術位";
+        const slots = `${slotName}剩 ${row.slotRemaining}/${row.slotTotal}${row.createdRemaining ? `＋臨時 ${row.createdRemaining}・先用臨時的` : ""}`;
         toPoints.appendChild(createFontOfMagicRow({
-          key: `points-${row.level}`, ring, verb: "轉換",
-          text: `用 1 個${ring}法術位 → +${row.level} 點`,
-          reason: row.remaining ? "" : `${ring}法術位都用完了`,
+          key: `points-${row.pact ? "pact-" : ""}${row.level}`, ring, verb: "轉換",
+          text: `用 1 個${ring}${slotName} → +${row.level} 點`,
+          reason: row.remaining ? "" : `${ring}${slotName}都用完了`,
           details: row.wasted
             ? [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點，` }, { text: `浪費 ${row.wasted} 點`, strong: true }]
             : [{ text: `${slots}・換後 ${row.after}/${context.maximum} 點` }],
@@ -899,12 +907,12 @@
             // 只有會浪費點數時先確認：前兩行是變化，空一行後整段警示（規則的兩種讀法，請先問 DM）。
             if (row.wasted) {
               const confirmed = await globalScope.AppDialog.showContent({
-                title: `${ring}法術位換點數`, trigger: button, cancelLabel: "取消", confirmLabel: "轉換",
-                content: createFontOfMagicConfirm(ring, context, row)
+                title: `${ring}${slotName}換點數`, trigger: button, cancelLabel: "取消", confirmLabel: "轉換",
+                content: createFontOfMagicConfirm(`${ring}${row.pact ? "契約" : ""}`, context, row)
               });
               if (!confirmed) return null;
             }
-            return mode.convertSpellSlotToPoints(row.level);
+            return mode.convertSpellSlotToPoints(row.level, { pact: Boolean(row.pact) });
           })
         }));
       });
@@ -945,10 +953,14 @@
 
   function getCharacterResourceSpecs() {
     if (typeof globalScope.getCharacterResourceSpecs !== "function") return [];
+    // 同 tabletop-mode.js 的 getRestContext：職業資源逐一看各職業的職業等級（classEntries，兼職 C7），level 是總等級
+    // （種族、熟練加值；沒選職業時照等級欄，空白時是空字串）。
+    const classEntries = globalScope.getCharacterClassEntries?.() || [];
     return globalScope.getCharacterResourceSpecs({
-      className: document.getElementById("class")?.value || "",
+      className: classEntries[0]?.classId || "",
+      classEntries,
       race: document.getElementById("race")?.value || "",
-      level: document.getElementById("level")?.value || "",
+      level: globalScope.getCharacterTotalLevel?.(null, { withoutClass: true, blank: "" }) ?? "",
       wisdomScore: (globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10",
       charismaScore: (globalScope.getEffectiveAbilityValue?.("cha") ?? document.getElementById("cha")?.value) || "10",
       // 荒野形態時熟練加值依變身時的選擇（TabletopMode.getMagicEffects）。
@@ -1021,10 +1033,12 @@
     return getActionResourceState(option);
   }
 
+  // 兼職（C7，決定 38）：「契約魔法」卡的契約法術位也能用（pact: true，排在最後）。
   function getInspirationSlots() {
-    return (globalScope.TabletopMode?.getCanonicalSpellSlotGroups?.() || []).flatMap(group => {
+    const pactGroup = globalScope.TabletopMode?.getCanonicalPactSlotGroup?.();
+    return [...(globalScope.TabletopMode?.getCanonicalSpellSlotGroups?.() || []), ...(pactGroup ? [pactGroup] : [])].flatMap(group => {
       const available = group.controls.filter(control => !control.checked && !control.disabled);
-      return available.length ? [{ level: group.level, id: available[0].id, remaining: available.length }] : [];
+      return available.length ? [{ level: group.level, pact: Boolean(group.pact), id: available[0].id, remaining: available.length }] : [];
     });
   }
 
@@ -1041,7 +1055,7 @@
         select = document.createElement("select");
         select.dataset.stateTransient = "true";
         slots.forEach(slot => {
-          const item = createElement("option", "", `${slot.level} 環（剩餘 ${slot.remaining}）`);
+          const item = createElement("option", "", `${slot.pact ? "契約法術位 " : ""}${slot.level} 環（剩餘 ${slot.remaining}）`);
           item.value = slot.id;
           select.appendChild(item);
         });
@@ -1052,7 +1066,7 @@
     if (!result) return;
     const current = getActionResourceState(option);
     const available = getInspirationSlots().find(slot => slot.id === select.value);
-    if (document.getElementById("class")?.value !== "bard" || Number(document.getElementById("level")?.value) < 5 || !available || !current || current.remaining >= current.maximum) {
+    if ((getClassEntry("bard", { blank: 0 })?.level ?? 0) < 5 || !available || !current || current.remaining >= current.maximum) {
       globalScope.AppDialog?.notify("資源已變更，未消耗法術位。", { tone: "error" });
       return;
     }
@@ -1065,7 +1079,7 @@
       globalScope.TabletopMode.setBuiltInResourceSpent(current.key, current.maximum - current.remaining - 1, current.maximum);
     }
     globalScope.TabletopResources.setCanonicalCheckbox(slotInput, true);
-    globalScope.AppDialog?.notify(`已消耗 ${available.level} 環法術位，恢復 1 次吟遊詩人激勵。`, { tone: "success" });
+    globalScope.AppDialog?.notify(`已消耗 ${available.level} 環${available.pact ? "契約" : ""}法術位，恢復 1 次吟遊詩人激勵。`, { tone: "success" });
     renderActionPanel(currentMode);
   }
 
@@ -1134,7 +1148,8 @@
       if (rage) globalScope.TabletopMode.setBuiltInResourceSpent(rage.key, 0, rage.maximum);
     }
     if (option.resourceKey === "monk-wholeness") {
-      const level = Number(document.getElementById("level")?.value);
+      // 武僧的職業等級（等級未填時 0 級）。
+      const level = getClassEntry("monk", { blank: 0 })?.level ?? 0;
       const die = globalScope.getMonkMartialArtsDieByLevel(level);
       const wisdom = globalScope.calculateAbilityModifier((globalScope.getEffectiveAbilityValue?.("wis") ?? document.getElementById("wis")?.value) || "10");
       const expression = `${die}${wisdom >= 0 ? "+" : ""}${wisdom}`;
@@ -1148,7 +1163,7 @@
     }
     // 回氣：擲 1d10 + 戰士等級，結果直接恢復生命值（不超過上限）。
     if (option.resourceKey === "fighter-second-wind") {
-      const expression = `1d10+${Number.parseInt(document.getElementById("level")?.value || "", 10) || 1}`;
+      const expression = `1d10+${getClassEntry("fighter")?.level || 1}`;
       const rolled = globalScope.DiceRoller?.isEnabled?.()
         ? globalScope.DiceRoller.rollExpressionsInModal([
           { expression, label: "回氣恢復生命值", detail: "結果已恢復到目前生命值（不超過上限）。" }
@@ -1663,7 +1678,7 @@
     const output = document.getElementById("tabletop-metamagic-options");
     if (!section || !output) return;
 
-    const isSorcerer = document.getElementById("class")?.value === "sorcerer";
+    const isSorcerer = Boolean(getClassEntry("sorcerer"));
     section.hidden = !isSorcerer;
 
     if (!isSorcerer) {

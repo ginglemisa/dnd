@@ -129,17 +129,17 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261201-menu-tweak">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261201-user-background">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261201-menu-tweak">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261130-m4-picker">
+  <link rel="stylesheet" href="css/base.css?v=20261202-multiclass-c3a">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-multiclass-c4">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261202-multiclass-c3a">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261126-a-layer-grants">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261202-multiclass-c4">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261201-option-library">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261128-font-of-magic-2">
-  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261125-weapon-switch">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261201-multiclass-b2-fixes">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261202-multiclass-c4">
+  <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261130-wild-shape-ui2">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
@@ -159,25 +159,27 @@
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261201-option-library" defer></script>
-  <script src="character-rules.js?v=20261201-option-library" defer></script>
+  <script src="action-panel.js?v=20261202-multiclass-c7" defer></script>
+  <script src="character-rules.js?v=20261202-multiclass-c7d" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261201-library-copy" defer></script>
+  <script src="user-content.js?v=20261202-multiclass-c3a" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261201-option-library" defer></script>
-  <script src="tabletop-druid.js?v=20261130-wild-shape-ui2" defer></script>
-  <script src="tabletop-resources.js?v=20261128-font-of-magic" defer></script>
-  <script src="tabletop-actions.js?v=20261201-option-library" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261201-library-copy" defer></script>
-  <script src="tabletop-spells.js?v=20261129-cast-ability" defer></script>
+  <script src="tabletop-mode.js?v=20261202-multiclass-c7d" defer></script>
+  <script src="tabletop-druid.js?v=20261202-multiclass-c7d" defer></script>
+  <script src="tabletop-resources.js?v=20261202-multiclass-c7d" defer></script>
+  <script src="tabletop-actions.js?v=20261202-multiclass-c7d" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261202-multiclass-c6" defer></script>
+  <script src="tabletop-spells.js?v=20261202-multiclass-c6" defer></script>
   <script src="legal-modal.js?v=20261124-level-20" defer></script>
-  <script src="onboarding-tour.js?v=20261120-extra-reminder" defer></script>
+  <script src="onboarding-tour.js?v=20261202-multiclass-c3a" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
-  <script src="spellbook.js?v=20261129-granted-spells" defer></script>
-  <script src="spell-management.js?v=20261125-custom-spells" defer></script>
-  <script src="share-readonly.js?v=20261126-weapon-definitions" defer></script>
+  <script src="spellbook.js?v=20261202-multiclass-c6" defer></script>
+  <script src="spell-management.js?v=20261202-multiclass-c6" defer></script>
+  <script src="share-readonly.js?v=20261202-multiclass-c6" defer></script>
   <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
-  <script src="proficiency-check.js?v=20261126-user-subclass" defer></script>
+  <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
+  <script src="multiclass-ui.js?v=20261202-multiclass-c5b" defer></script>
+  <script src="class-ritual.js?v=20261202-multiclass-c3" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
   <script src="al-rules.js?v=20261202-no-draft" defer></script>
@@ -235,25 +237,23 @@
             <input id="scroll-buttons-toggle" type="checkbox" role="switch" data-state-transient="true">
             <span class="utility-menu__switch" aria-hidden="true"></span>
           </label>
+          <!-- 主題（C3 定案 B1、A16、C12）：開關開著是經典、關著是暖紙（預設），存在裝置（dnd.uiTheme.v1）。 -->
+          <label class="utility-menu__setting utility-menu__setting--theme">
+            <span>切換主題</span>
+            <input id="classic-theme-toggle" type="checkbox" role="switch" data-state-transient="true">
+            <span class="utility-menu__switch" aria-hidden="true"></span>
+          </label>
+          <!-- 開放兼職（C3 定案 A9、A10、B1、B2）：跟著角色（__multiclass.enabled），由 multiclass-ui.js 同步與寫入；本身不存。 -->
+          <label class="utility-menu__setting utility-menu__setting--multiclass">
+            <span>開放兼職</span>
+            <input id="multiclass-toggle" type="checkbox" role="switch" data-state-transient="true">
+            <span class="utility-menu__switch" aria-hidden="true"></span>
+          </label>
           <label class="utility-menu__setting utility-menu__setting--dark">
             <span>暗色模式</span>
             <input id="color-mode-toggle" type="checkbox" role="switch" data-state-transient="true">
             <span class="utility-menu__switch" aria-hidden="true"></span>
           </label>
-        </div>
-        <div class="utility-menu__theme-row">
-          <span id="utility-menu-theme-title" class="utility-menu__theme-title">主題</span>
-          <!-- 原生單選鈕：方向鍵切換。#theme-toggle 是「暖紙」那一個，checked 代表暖紙主題。 -->
-          <div class="utility-menu__segmented" role="radiogroup" aria-labelledby="utility-menu-theme-title">
-            <label class="utility-menu__segment">
-              <input id="theme-classic-option" type="radio" name="utility-menu-ui-theme" value="classic" data-state-transient="true">
-              <span>經典</span>
-            </label>
-            <label class="utility-menu__segment">
-              <input id="theme-toggle" type="radio" name="utility-menu-ui-theme" value="warm" data-state-transient="true">
-              <span>暖紙</span>
-            </label>
-          </div>
         </div>
       </fieldset>
 
@@ -691,8 +691,18 @@
     </div>
     <div class="basic-row basic-row--class-level">
     <div class="mini-stat-card basic-pair-card basic-pair-card--class-level">
+      <!-- 收合（兼職 C3，multiclass-ui.js）：右上角的小箭頭和「等級 ›」同一行；收合後只剩「職業 ／ 等級」與一行文字，狀態記在裝置。 -->
+      <button type="button" id="class-card-toggle" class="class-card-toggle" aria-expanded="true" aria-label="收合職業區塊"><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div id="class-card-summary" class="class-card-summary" hidden>
+        <div class="class-card-summary__head">
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-class-card-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業">職業</button>
+          <span class="class-card-summary__slash" aria-hidden="true">／</span>
+          <button type="button" class="mini-stat-label mini-stat-label--features" data-class-card-tab="class" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業特性">等級</button>
+        </div>
+        <p id="class-card-summary-text" class="class-card-summary__text"></p>
+      </div>
       <div class="basic-pair-field basic-pair-field--class">
-        <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業">職業<span class="field-details-arrow" aria-hidden="true">›</span></button>
+        <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="creation" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看職業"><span data-class-field-label>職業</span><span class="field-details-arrow" aria-hidden="true">›</span></button>
         <select id="class">
           <option value="">待選</option>
           <option value="barbarian">野蠻人</option>
@@ -724,10 +734,10 @@
         </select>
       </div>
       <div class="class-feature-options">
-        <div id="subclass-control" class="class-feature-option is-hidden">
+        <div id="subclass-control" class="class-feature-option class-feature-option--subclass is-hidden">
           <select id="subclass" aria-label="子職"></select>
         </div>
-        <div id="druid-land-control" class="class-feature-option is-hidden">
+        <div id="druid-land-control" class="class-feature-option is-hidden" data-collapsed-label="大地結社地貌">
           <select id="druid-land" aria-label="大地結社地貌" data-rest-change="longRest">
             <option value="">--地貌--</option>
             <option value="arid">旱地</option>
@@ -736,6 +746,20 @@
             <option value="tropical">熱帶</option>
           </select>
         </div>
+      </div>
+      <!-- 兼職（C2，multiclass-ui.js）：開了兼職才出現。每個兼職一組；下拉只是 __multiclass 的鏡像（data-state-transient）。 -->
+      <div id="multiclass-entries" class="multiclass-entries" hidden></div>
+      <div id="multiclass-footer" class="multiclass-footer" hidden>
+        <div class="multiclass-footer__add">
+          <span class="mini-stat-label">兼職</span>
+          <button type="button" id="multiclass-add-btn" class="multiclass-add">新增職業</button>
+          <p id="multiclass-add-note" class="multiclass-footer__note" hidden></p>
+        </div>
+        <div class="basic-pair-field multiclass-footer__total">
+          <label class="mini-stat-label" for="character-total-level">總等級</label>
+          <input id="character-total-level" class="multiclass-total" type="text" value="" readonly data-state-transient="true" data-calculation="total-level">
+        </div>
+        <p id="multiclass-status" class="sr-only" role="status" aria-live="polite"></p>
       </div>
     </div>
   </div>
@@ -888,6 +912,7 @@
           <option value="7">7</option>
           <option value="8">8</option>
         </select>
+        <button type="button" id="hit-dice-button" class="hit-dice-button" aria-haspopup="dialog" hidden>—</button>
       </div>
       </div>
     </div>
@@ -967,6 +992,9 @@
     </label>
   </div>
   <div id="feats-area"></div>
+  <!-- 兼職加入的職業給的專長格（feat-choice-<職業>-*，feat-ui.js 的 getClassFeatChoiceSection）：特性頁的兼職職業只有文字，
+       下拉收在這裡、照常進存檔；玩家在上面專長列的那一列選。 -->
+  <div id="multiclass-feat-choices" hidden></div>
   <button type="button" id="feat-add-empty" class="btn" hidden>新增專長</button>
   <!-- 異獸之友的夥伴（通用的生物 ID，feat-ui.js 的 syncBeastCompanionBlocks）：不綁在專長列，拿掉專長時值保留。 -->
   <input type="text" id="beastCompanion" value="" hidden>
@@ -994,6 +1022,8 @@
     <div class="character-features-picker__group character-features-picker__group--class" role="toolbar" aria-label="選擇職業" data-feature-picker="class" hidden></div>
     <div class="character-features-picker__group character-features-picker__group--background" role="toolbar" aria-label="選擇背景" data-feature-picker="background" hidden></div>
     <div class="character-features-picker__group character-features-picker__group--race" role="toolbar" aria-label="選擇種族" data-feature-picker="race" hidden></div>
+    <!-- 兼職 C3-a：「特性」頁籤的職業頁籤列（角色擁有兩個以上職業時，class-features-ui.js 的 syncCharacterFeatureClassTabs 畫）。 -->
+    <div class="character-features-picker__group character-features-picker__group--class-tabs" role="tablist" aria-label="選擇要查看的職業" data-feature-class-nav hidden></div>
     <div class="character-features-picker__group character-features-picker__group--level" role="toolbar" aria-label="跳到等級區段" data-feature-level-nav hidden>
       <button type="button" class="character-features-picker__option" data-level-nav="1-4" aria-label="跳到 1–4 級" tabindex="-1"><span class="character-features-picker__label">1–4</span></button>
       <button type="button" class="character-features-picker__option" data-level-nav="5-10" aria-label="跳到 5–10 級" tabindex="-1"><span class="character-features-picker__label">5–10</span></button>
@@ -1005,12 +1035,16 @@
   </div>
 <div class="section character-feature-panel" id="class-creation-panel" role="tabpanel" aria-labelledby="character-features-tab-creation" data-feature-panel="creation" hidden inert>
   <h3 class="character-feature-title" data-feature-title="class" hidden></h3>
-  <div class="output" id="classCreationInfo">請先選擇職業</div>
+  <div class="output" id="classCreationInfo">點上方的職業圖示，可以查看各職業的說明。</div>
+  <!-- 兼職 C3：看的不是起始職業時（class-features-ui.js 的 renderClassView），「職業」「特性」兩頁改顯示只有文字的版本。 -->
+  <div class="output class-view-output" id="classViewCreation"></div>
   <div class="output class-srd-output" id="classCreationSrd" hidden></div>
 </div>
 <div class="section character-feature-panel" id="class-abilities-panel" role="tabpanel" aria-labelledby="character-features-tab-class" data-feature-panel="class">
   <h3 class="character-feature-title" data-feature-title="class" hidden></h3>
   <div class="output" id="classFeatures">請先選擇職業</div>
+  <div class="output class-feature-high-output" id="classFeaturesHigh" hidden></div>
+  <div class="output class-view-output" id="classViewFeatures"></div>
   <div class="output class-srd-output" id="classFeaturesSrd" hidden></div>
 </div>
 <div class="section is-hidden character-feature-panel" id="metamagic-options-section" role="tabpanel" aria-labelledby="character-features-tab-metamagic" data-feature-panel="metamagic" hidden inert>
@@ -1542,6 +1576,7 @@
 <div id="tab-spells" class="tab-content" role="tabpanel" aria-label="法術頁" hidden>
     <div class="section spell-overview-section">
   <div id="spell-casting-stats-wrap" class="spell-casting-stats" aria-label="施法能力計算">
+    <div id="spell-casting-primary-name" class="spell-casting-class-name" hidden></div>
     <div class="spell-casting-field">
       <div class="stat-label">施法屬性</div>
       <select id="spellcasting-ability">
@@ -1564,6 +1599,8 @@
       <input type="text" id="spell-attack-bonus" data-calculation="spell-attack" inputmode="numeric" aria-label="命中加值" maxlength="4" placeholder="">
     </div>
   </div>
+  <!-- 兼職（C6）：起始職業以外每個會施法的職業一列（sheet-spells.js 的 updateSpellCastingClassRows）。 -->
+  <div id="spell-casting-class-rows" class="spell-casting-class-rows" hidden></div>
   <p id="manual-spell-hint-sheet" class="manual-spell-source-hint" hidden></p>
   <div id="spell-overview-management-wrap">
   <p id="no-spellcasting-capability-message" class="spell-capability-warning" role="status" aria-live="polite" hidden>目前角色沒有施法能力；你仍可使用搜尋與查閱功能閱讀法術。</p>
@@ -1619,9 +1656,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
-  <script src="feat-ui.js?v=20261201-library-copy"></script>
-  <script src="spell-sources.js?v=20261201-option-library"></script>
-  <script src="class-features-ui.js?v=20261201-library-copy"></script>
+  <script src="feat-ui.js?v=20261202-multiclass-c5"></script>
+  <script src="spell-sources.js?v=20261202-multiclass-c6"></script>
+  <script src="class-features-ui.js?v=20261202-multiclass-c7d"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -1689,9 +1726,8 @@ function openSpellPrimer(trigger) {
 
 function updateHPDisplay() {
   if (!isAutomaticKeyStatsEnabled()) return;
-  const classValue = document.getElementById("class").value;
   // 職業、等級、體質任一項沒填時只讓這一格留空；下面補等級 1、體質 10 的算法照舊保留。
-  if (!classValue || !document.getElementById("level").value || !getEffectiveAbilityValue("con")) {
+  if (!getCharacterStartingClassEntry() || !isCharacterLevelSet() || !getEffectiveAbilityValue("con")) {
     document.getElementById("hp-display").value = "";
     return;
   }
@@ -1699,10 +1735,12 @@ function updateHPDisplay() {
 }
 
 // 最大 HP 的計算選項：角色卡數字與計算說明視窗共用。
+// 1 級的生命骰看起始職業、等級看總等級（沒選職業時照等級欄，空白當 1 級）；兼職時 classes 讓每個職業照自己的生命骰（C5）。
 function getMaxHpCalculationOptions(magic = getActiveMagicEffects()) {
   return {
-    className: document.getElementById("class").value,
-    level: document.getElementById("level").value || "1",
+    className: getCharacterStartingClassEntry()?.classId || "",
+    classes: getCharacterClassEntries(),
+    level: getCharacterTotalLevel(null, { withoutClass: true }),
     constitutionScore: getEffectiveAbilityValue("con", magic) || "10",
     race: document.getElementById("race").value,
     // 效果來源的最大 HP（第 7 步：每級或固定；強韌體魄寫在內容檔）。
@@ -1816,6 +1854,9 @@ function setupAutomaticKeyStats() {
 function bindHPDisplayEvents() {
   bindEventById("class", "change", updateHPDisplay);
   bindEventById("level", "change", updateHPDisplay);
+  // 生命骰（C4）：#lifedicen 改了（跑團、休息、讀檔）就重畫數值頁的按鈕；按鈕開生命骰視窗。
+  bindEventById("lifedicen", "change", syncHitDiceButton);
+  bindEventById("hit-dice-button", "click", event => window.MulticlassUI?.openHitDiceDialog?.(event.currentTarget));
   bindEventById("race", "change", updateHPDisplay);
   bindEventById("con", "input", updateHPDisplay);
 }
@@ -1988,7 +2029,7 @@ function bindCoreCharacterEvents() {
   bindEventById("cha", "input", updateACDisplay);
   ["str", "dex", "con", "int", "wis", "cha"].forEach(id => bindEventById(id, "change", syncDerivedFeatRows));
   bindEventById("armor", "change", updateArmorInfo);
-  bindEventById("class", "change", event => {beginClassOptionTransition(event);syncLevelOptions();syncSubclassOptions();updateHitDieLabel();resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();syncClassToolRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExpertiseVisibility();updateExtraLanguageFields();syncClassSaveProficiencies();finishClassOptionTransition();});
+  bindEventById("class", "change", event => {beginClassOptionTransition(event);syncLevelOptions();syncSubclassOptions();updateHitDieLabel();syncHitDiceCountToLevel({ preserveCurrent: true });resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();syncClassToolRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExpertiseVisibility();updateExtraLanguageFields();syncClassSaveProficiencies();finishClassOptionTransition();});
   bindEventById("level", "change", event => {beginClassOptionTransition(event);syncHitDiceCountToLevel();syncProficiencyUseChecks();updateAutomaticInitiative();resetSpellSlotsAfterCharacterChange();refreshWeaponSelections();updateClassFeature();updateClassFeatureOptionVisibility();syncDerivedFeatRows();updateACDisplay();updateSpeedDisplay();updateEldritchInvocationSectionVisibility();populateHandAttacks();syncOriginAndSubclassDerivedSpellRows();updateSpellsByClassLevel();updateExtraLanguageFields();finishClassOptionTransition();});
   // 子職決定職業詳情、動作、資源、衍生法術與數值；與職業／等級同一套重算。
   bindEventById("subclass", "change", applySubclassChange);
@@ -2123,16 +2164,24 @@ function bindRaceCantripViewButtons() {
 }
 
 function updateHitDieLabel() {
-  const classValue = document.getElementById("class")?.value || "";
+  // 生命骰的種類：沒開兼職看起始職業；開了兼職時每個職業同一種才寫（C4 B1），不同種只寫「生命骰」。
   const hitDieLabel = document.getElementById("hit-die-label");
   if (!hitDieLabel) return;
-  const { Y: hitDieSize } = getHitDiceValues(classValue);
+  let hitDieSize = 0;
+  if (window.isCharacterMulticlassEnabled?.()) {
+    const sizes = new Set((window.getCharacterHitDice?.() || []).map(item => item.die));
+    hitDieSize = sizes.size === 1 ? [...sizes][0] : 0;
+  } else {
+    hitDieSize = getHitDiceValues(getCharacterStartingClassEntry()?.classId || "").Y;
+  }
   const hitDieSizeLabel = hitDieLabel.querySelector(".hit-die-size");
   if (hitDieSizeLabel) hitDieSizeLabel.textContent = hitDieSize ? ` D${hitDieSize}` : "";
 }
 
 function syncHitDiceCountToLevel({ preserveCurrent = false } = {}) {
-  const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
+  // 生命骰總數＝總等級（沒選職業時照等級欄，空白時 0）。
+  // 開了兼職（C4）：每個職業的用量在 __hitDiceUsed，#lifedicen 只是「剩餘合計」的鏡像（隱藏，讀檔時也由用量重算）。
+  const level = getCharacterTotalLevel(null, { withoutClass: true, blank: 0 });
   const hitDiceCount = document.getElementById("lifedicen");
   if (!hitDiceCount) return;
   Array.from(hitDiceCount.options).forEach(option => {
@@ -2140,8 +2189,61 @@ function syncHitDiceCountToLevel({ preserveCurrent = false } = {}) {
     option.disabled = unavailable;
     option.hidden = unavailable;
   });
-  const current = Number.parseInt(hitDiceCount.value || "0", 10) || 0;
-  hitDiceCount.value = String(preserveCurrent ? Math.min(current, level) : level);
+  if (window.isCharacterMulticlassEnabled?.()) {
+    window.pruneCharacterHitDiceUsed?.();
+    const remaining = (window.getCharacterHitDice?.() || []).reduce((sum, item) => sum + item.remaining, 0);
+    hitDiceCount.value = String(Math.min(remaining, level));
+  } else {
+    const current = Number.parseInt(hitDiceCount.value || "0", 10) || 0;
+    hitDiceCount.value = String(preserveCurrent ? Math.min(current, level) : level);
+  }
+  syncHitDiceButton();
+}
+
+/**
+ * 設定某個職業剩下幾顆生命骰（C4；數值頁的生命骰視窗、跑團的生命骰列與短休共用）：
+ * 開了兼職寫 __hitDiceUsed 再重算 #lifedicen 鏡像；沒開時直接改 #lifedicen。成功回傳 #lifedicen，
+ * 呼叫端照舊對它送 input／change（自動存檔、跑團重畫）。分享頁也可以改（只在頁面記憶體）。
+ */
+function setCharacterHitDiceRemaining(classId, remaining) {
+  const control = document.getElementById("lifedicen");
+  const item = (window.getCharacterHitDice?.() || []).find(entry => entry.classId === classId);
+  if (!(control instanceof HTMLSelectElement) || !item || !Number.isFinite(Number(remaining))) return null;
+  const next = Math.min(item.level, Math.max(0, Math.trunc(Number(remaining))));
+  if (window.isCharacterMulticlassEnabled?.()) {
+    if (!window.setCharacterHitDiceUsed?.(classId, item.level - next)) return null;
+    syncHitDiceCountToLevel({ preserveCurrent: true });
+    return control;
+  }
+  const option = Array.from(control.options).find(candidate => Number(candidate.value) === next && !candidate.disabled);
+  if (!option) return null;
+  control.value = option.value;
+  return control;
+}
+
+// 數值頁的生命骰（決定 13）：開了兼職時下拉換成按鈕「剩餘／最大」，按了開生命骰視窗（multiclass-ui.js）。
+function syncHitDiceButton() {
+  const select = document.getElementById("lifedicen");
+  const button = document.getElementById("hit-dice-button");
+  if (!select || !button) return;
+  const on = window.isCharacterMulticlassEnabled?.() === true;
+  select.hidden = on;
+  button.hidden = !on;
+  updateHitDieLabel();
+  if (!on) return;
+  const dice = window.getCharacterHitDice?.() || [];
+  if (!dice.length) {
+    button.textContent = "—";
+    button.disabled = true;
+    button.setAttribute("aria-label", "生命骰，請先選擇起始職業");
+    return;
+  }
+  const remaining = dice.reduce((sum, item) => sum + item.remaining, 0);
+  const maximum = dice.reduce((sum, item) => sum + item.level, 0);
+  const sizes = new Set(dice.map(item => item.die));
+  button.disabled = false;
+  button.textContent = `${remaining}／${maximum}`;
+  button.setAttribute("aria-label", `生命骰${sizes.size === 1 ? ` D${dice[0].die}` : ""}：剩 ${remaining} 顆，共 ${maximum} 顆`);
 }
 
 function updateSpeedDisplay() {
@@ -2165,8 +2267,8 @@ function getSpeedCalculationOptions(magic = getActiveMagicEffects()) {
     baseSpeed: document.getElementById("speed-input")?.value,
     race: document.getElementById("race")?.value || "",
     raceChoice: getSelectedRaceChoiceValue(),
-    className: document.getElementById("class")?.value,
-    level: document.getElementById("level")?.value,
+    // 兼職（C7）：職業的速度能力（無甲移動、快速移動、越野）每個職業看自己的職業等級，條件成立的都加。
+    classEntries: getCharacterClassEntries(),
     isWearingArmor: Boolean(armorName) && !isShieldItem(armorName),
     isWearingHeavyArmor: armor?.分類 === "重甲",
     armorStrengthRequirement: armor?.力量需求,
@@ -2389,7 +2491,7 @@ function updateExtraLanguageFields() {
   const container = document.getElementById("extra-language-container");
   if (!container) return;
 
-  const classValue = document.getElementById("class")?.value || "";
+  const classValue = getCharacterStartingClassEntry()?.classId || "";
   // 額外語言以職業為範圍：換職業不沿用同 ID 的值，其他職業的選擇由職業選項記憶保存。
   const previousValues = container.dataset.languageClass === classValue
     ? new Map([...container.querySelectorAll("select")].map(select => [select.id, select.value])) : new Map();
@@ -2397,7 +2499,9 @@ function updateExtraLanguageFields() {
 
   // 欄位來自職業內容檔：能力的 grants.languages 是固定語言，picks 的 language 是自選語言（from: any 為一般與稀有語言，排除 exclude）。
   const allLanguageOptions = [...BASE_LANGUAGE_OPTIONS, ...EXTRA_LANGUAGE_OPTIONS];
-  const fields = (window.getClassFeatureRules?.(classValue) || []).filter(feature => getClassRulesLevel() >= feature.level).flatMap(feature => [
+  // 每個職業看自己的職業等級（等級未填時視為 1 級）。
+  const fields = getCharacterClassEntries().flatMap(entry => (window.getClassFeatureRules?.(entry.classId) || [])
+    .filter(feature => entry.level >= feature.level)).flatMap(feature => [
     ...(feature.grants?.languages || []).map(language => ({
       id: language.field,
       fixedValue: language.id,
@@ -2409,6 +2513,16 @@ function updateExtraLanguageFields() {
       return pick.fields.map(id => ({ id, fixedValue: "", fixedLabel: "", options }));
     })
   ]);
+  // 兼職（C5）：德魯伊的德魯伊語與盜賊的盜賊黑話共用 language-extra-1；兩個都在身上時，第二個固定語言改用另一個 ID、
+  // 不進存檔（固定值不用存），頁面上不出現重複的 ID。
+  const usedFieldIds = new Set();
+  fields.forEach((field, index) => {
+    if (usedFieldIds.has(field.id) && field.fixedValue) {
+      field.id = `${field.id}-dup-${index + 1}`;
+      field.transient = true;
+    }
+    usedFieldIds.add(field.id);
+  });
 
   if (!fields.length) {
     container.innerHTML = "";
@@ -2421,7 +2535,7 @@ function updateExtraLanguageFields() {
     const optionsHtml = field.fixedValue
       ? `<option value="${field.fixedValue}">${field.fixedLabel}</option>`
       : `<option value="">-- 請選擇 --</option>${createLanguageOptionsHtml(field.options)}`;
-    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}>${optionsHtml}</select></div>`;
+    return `<div class="language-extra-row">${label}<select id="${field.id}" ${disabledAttr}${field.transient ? ' data-state-transient="true"' : ""}>${optionsHtml}</select></div>`;
   }).join("");
 
   container.innerHTML = `<div>${extraFieldsHtml}</div>`;
@@ -2445,8 +2559,10 @@ function getToolProficiencyCatalog() {
 
 // 職業工具欄位（內容檔的 proficiencies.tools）：固定工具（fixedTool，欄位 ID 為 idPrefix）
 // 或從工具組選 count 種（options，欄位 ID 為 idPrefix 加序號）。
-function getClassToolSpec(classValue) {
-  const tools = window.getClassProficiencies?.(classValue)?.tools;
+// multiclass: true 讀兼職那一份（multiclass.proficiencies.tools，沒有 field：兼職列的值存在那一筆的 options，見 syncMulticlassToolRows）。
+function getClassToolSpec(classValue, { multiclass = false } = {}) {
+  const tools = multiclass ? window.getClassMulticlassProficiencies?.(classValue)?.proficiencies?.tools
+    : window.getClassProficiencies?.(classValue)?.tools;
   if (!tools) return null;
   if (tools.fixed) return { count: 1, fixedTool: tools.fixed, idPrefix: tools.field };
   const groups = getToolProficiencyCatalog().groups;
@@ -2474,6 +2590,11 @@ function isDerivedToolProficiencyRow(row) {
   return Boolean(row?.dataset?.toolSource);
 }
 
+// 起始職業的職業工具列（data-tool-source="class"）；兼職的職業是 "multiclass"。
+function isClassToolProficiencyRow(row) {
+  return row?.dataset?.toolSource === "class";
+}
+
 function getManualToolProficiencyRows() {
   return getToolProficiencyRows().filter(row => !isDerivedToolProficiencyRow(row));
 }
@@ -2485,8 +2606,11 @@ function refreshToolProficiencyRows() {
     const select = row.querySelector("select");
     const label = row.querySelector("label");
     if (!select || !label) return;
-    if (isDerivedToolProficiencyRow(row)) {
+    if (row.dataset.toolSource === "multiclass") {
+      label.textContent = `兼職：${window.getClassRules?.(row.dataset.toolClass)?.name || ""}`;
+    } else if (isDerivedToolProficiencyRow(row)) {
       classIndex += 1;
+      // 兼職時也照舊寫「職業提供」（「吟遊詩人提供 #1」在 375 寬會折成兩行，C5 文案審查 S2 的但書）。
       label.textContent = `職業提供 #${classIndex}`;
     } else {
       select.id = `tool-proficiency-${manualIndex}`;
@@ -2543,18 +2667,19 @@ function removeDuplicateToolProficiencies() {
     if (!select?.value) return;
     if (seen.has(select.value) && select.id !== "tool-proficiency-0") {
       select.value = "";
+      if (row.dataset.toolSource === "multiclass") writeMulticlassToolValue(row);
       return;
     }
     seen.add(select.value);
   });
 }
 
-function createClassToolRow(classValue, spec, slot) {
+function createClassToolRow(classValue, spec, slot, source = "class") {
   const list = document.getElementById("tool-proficiency-list");
   if (!list) return null;
   const row = document.createElement("div");
   row.className = "tool-proficiency-row tool-proficiency-row--derived";
-  row.dataset.toolSource = "class";
+  row.dataset.toolSource = source;
   row.dataset.toolSlot = String(slot);
   row.dataset.toolClass = classValue;
   if (spec.fixedTool) row.dataset.fixedClassTool = classValue;
@@ -2562,8 +2687,16 @@ function createClassToolRow(classValue, spec, slot) {
     ? `<option value="${spec.fixedTool}">${spec.fixedTool}</option>`
     : createToolOptionsHtml(spec.options);
   row.innerHTML = `<label></label><div class="tool-proficiency-control"><select class="tool-proficiency-select"${spec.fixedTool ? " disabled" : ""}>${options}</select></div>`;
-  row.querySelector("select").id = spec.fixedTool ? spec.idPrefix : `${spec.idPrefix}${slot}`;
-  row.querySelector("select")?.addEventListener("change", () => {
+  const select = row.querySelector("select");
+  if (source === "multiclass") {
+    // 兼職列是那一筆 options 的鏡像：不進存檔掃描（三條存檔路都靠 __multiclass 帶）。
+    select.id = `multiclass-tool-${classValue}-${slot}`;
+    select.dataset.stateTransient = "true";
+  } else {
+    select.id = spec.fixedTool ? spec.idPrefix : `${spec.idPrefix}${slot}`;
+  }
+  select.addEventListener("change", () => {
+    if (source === "multiclass") writeMulticlassToolValue(row);
     removeDuplicateToolProficiencies();
     syncToolProficiencyOptions();
     scheduleSaveAllFields();
@@ -2574,27 +2707,83 @@ function createClassToolRow(classValue, spec, slot) {
   return row;
 }
 
+// 兼職工具列的值存在那一筆兼職的 options.values["multiclass-tool-<n>"]（C5）。
+const MULTICLASS_TOOL_KEY_PREFIX = "multiclass-tool-";
+
+function readMulticlassToolValue(classId, slot) {
+  const value = window.getCharacterMulticlassOptions?.(classId)?.values?.[`${MULTICLASS_TOOL_KEY_PREFIX}${slot}`];
+  return typeof value === "string" ? value : "";
+}
+
+// 玩家改了兼職工具列（或重複被清掉）時寫回 options：先讀那一筆原本的紀錄、只改這一個鍵。分享頁不寫（API 會擋）。
+function writeMulticlassToolValue(row) {
+  const classId = row?.dataset?.toolClass;
+  const select = row?.querySelector("select");
+  if (!classId || !select || row.dataset.fixedClassTool) return;
+  const record = window.getCharacterMulticlassOptions?.(classId) || {};
+  const values = { ...(record.values || {}) };
+  const lists = record.lists || {};
+  const key = `${MULTICLASS_TOOL_KEY_PREFIX}${row.dataset.toolSlot}`;
+  if (values[key] === (select.value || undefined)) return;
+  if (select.value) values[key] = select.value;
+  else delete values[key];
+  const empty = !Object.keys(values).length && !Object.keys(lists).length;
+  if (window.setCharacterMulticlassOptions?.(classId, empty ? null : { values, lists })) scheduleSaveAllFields();
+}
+
+// 兼職加入的職業的工具熟練（multiclass.proficiencies.tools）：一個職業一列，接在起始職業的職業列後面。
+// 固定工具已由背景、手動列或其他職業列提供時不出現（同起始職業盜賊的去重）。
+// 值從 options 填回；不在清單裡的保留在 options（下拉顯示未選、提醒缺項），玩家改了才覆寫。
+function syncMulticlassToolRows(list, beforeRow) {
+  const desired = [];
+  (window.getCharacterClassEntries?.() || []).slice(1).forEach(({ classId }) => {
+    const spec = getClassToolSpec(classId, { multiclass: true });
+    if (!spec) return;
+    const present = spec.fixedTool && getToolProficiencyRows().some(row => row.dataset.toolSource !== "multiclass"
+      && row.querySelector("select")?.value === spec.fixedTool);
+    for (let slot = 1; slot <= (present ? 0 : spec.count || 0); slot += 1) desired.push({ classId, spec, slot });
+  });
+  const keyOf = (classId, slot) => `${classId}:${slot}`;
+  const wanted = new Set(desired.map(item => keyOf(item.classId, item.slot)));
+  getToolProficiencyRows().filter(row => row.dataset.toolSource === "multiclass").forEach(row => {
+    if (!wanted.has(keyOf(row.dataset.toolClass, row.dataset.toolSlot))) row.remove();
+  });
+  desired.forEach(({ classId, spec, slot }) => {
+    const row = getToolProficiencyRows().find(candidate => candidate.dataset.toolSource === "multiclass"
+      && candidate.dataset.toolClass === classId && Number(candidate.dataset.toolSlot) === slot)
+      || createClassToolRow(classId, spec, slot, "multiclass");
+    if (!row) return;
+    const select = row.querySelector("select");
+    const stored = spec.fixedTool || readMulticlassToolValue(classId, slot);
+    select.value = stored;
+    if (select.value !== stored) select.value = "";
+    list.insertBefore(row, beforeRow);
+  });
+}
+
 function syncClassToolRows() {
   const list = document.getElementById("tool-proficiency-list");
   if (!list) return;
-  const classValue = document.getElementById("class")?.value || "";
+  // 職業的工具熟練：起始職業的全套；兼職加入的職業只有兼職那一份（syncMulticlassToolRows）。
+  const classValue = getCharacterStartingClassEntry()?.classId || "";
   const spec = getClassToolSpec(classValue);
   // 固定工具若已由背景或手動列提供，沿用既有盜賊的去重行為。
   const fixedAlreadyPresent = spec?.fixedTool && getManualToolProficiencyRows()
     .some(row => row.querySelector("select")?.value === spec.fixedTool);
   const count = fixedAlreadyPresent ? 0 : spec?.count || 0;
-  getToolProficiencyRows().filter(isDerivedToolProficiencyRow).forEach(row => {
+  getToolProficiencyRows().filter(isClassToolProficiencyRow).forEach(row => {
     if (row.dataset.toolClass !== classValue || Number(row.dataset.toolSlot) > count) row.remove();
   });
   const firstManualExtra = getManualToolProficiencyRows()[1] || null;
   for (let slot = 1; slot <= count; slot += 1) {
-    const row = getToolProficiencyRows().find(candidate => isDerivedToolProficiencyRow(candidate)
+    const row = getToolProficiencyRows().find(candidate => isClassToolProficiencyRow(candidate)
       && Number(candidate.dataset.toolSlot) === slot) || createClassToolRow(classValue, spec, slot);
     if (row) {
       if (spec.fixedTool) row.querySelector("select").value = spec.fixedTool;
       list.insertBefore(row, firstManualExtra);
     }
   }
+  syncMulticlassToolRows(list, firstManualExtra);
   refreshToolProficiencyRows();
   removeDuplicateToolProficiencies();
   syncToolProficiencyOptions();
@@ -2674,11 +2863,11 @@ function replaceToolProficiencies(values, options = {}) {
   updateBackgroundToolRow(options.backgroundTool || "");
   syncClassToolRows();
   const backgroundValue = document.getElementById("tool-proficiency-0")?.value || "";
-  const spec = getClassToolSpec(document.getElementById("class")?.value);
+  const spec = getClassToolSpec(getCharacterStartingClassEntry()?.classId);
   const classToolValues = spec?.fixedTool ? [spec.fixedTool] : spec
     ? uniqueValues.filter(value => value !== backgroundValue && spec.options.includes(value)).slice(0, spec.count)
     : [];
-  getToolProficiencyRows().filter(isDerivedToolProficiencyRow).forEach((row, index) => {
+  getToolProficiencyRows().filter(isClassToolProficiencyRow).forEach((row, index) => {
     row.querySelector("select").value = classToolValues[index] || "";
   });
   const additionalValues = uniqueValues.filter(value => value !== backgroundValue && !classToolValues.includes(value));
@@ -2714,8 +2903,9 @@ function classHasExpertisePick(classValue) {
 
 // 專精失效（換職業、移除專長）時退回熟練，不會變成未熟練。載入途中不改勾選，還原完成後才判斷一次。
 function updateExpertiseVisibility({ refresh = true } = {}) {
-  const classValue = document.getElementById("class")?.value || "";
-  const classGrantsExpertise = classHasExpertisePick(classValue);
+  // 任何一個職業有專精選擇就顯示（沒選職業時也顯示，同 classHasExpertisePick("")）。
+  const classEntries = getCharacterClassEntries();
+  const classGrantsExpertise = !classEntries.length || classEntries.some(entry => classHasExpertisePick(entry.classId));
   const hasSearchExpertFeat = hasSelectedFeat("尋物好手");
   // 效果來源（getActiveEffectSources()）給的技能專精（grants.expertise，以及技能熟練的「已熟練改專精」）：那幾個技能能勾專精。
   const customExpertiseSkills = new Set(window.getActiveEffectSummary?.()?.expertiseSkills || []);
@@ -2788,8 +2978,8 @@ function getArmorClassCalculationOptions(magic = getActiveMagicEffects()) {
     // 畫面上的名稱（自訂物品去掉「(自訂)」，分享頁寫「名稱(自創)」）。
     armorLabel: window.MagicItemCatalog?.getShownName?.(armorName) ?? armorName,
     hasArmor,
-    className: document.getElementById("class")?.value,
-    level: document.getElementById("level")?.value || "1",
+    // 兼職（C7）：無甲防禦、龍族韌性每個職業看自己的職業等級與子職，有兩種以上時擇最高（getArmorClassBreakdown）。
+    classEntries: getCharacterClassEntries(),
     dexterityScore: getEffectiveAbilityValue("dex", magic) || "10",
     constitutionScore: getEffectiveAbilityValue("con", magic) || "10",
     wisdomScore: getEffectiveAbilityValue("wis", magic) || "10",
@@ -2902,7 +3092,7 @@ function markPreparedSpellOptions(root = document, preparedIds = new Set(
   (window.SpellManagement?.getEntries({ availableOnly: true }) || []).map(entry => entry.spellId))) {
   const selects = root.matches?.("select") ? [root] : root.querySelectorAll("select");
   selects.forEach(select => {
-    const classChoice = Boolean(select.closest("#classFeatures, #eldritch-invocations-output, .class-feature-additional-choices"));
+    const classChoice = Boolean(select.closest("#classFeatures, .class-features-extra, #eldritch-invocations-output, .class-feature-additional-choices"));
     const inDialog = Boolean(select.closest(".app-dialog, .spellbook-tome-manager"));
     Array.from(select.options).forEach(option => {
       const spell = SpellCatalog.getSpell(option.value);
@@ -3721,7 +3911,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261129-shop-confirm" defer></script>
 <script src="inventory.js?v=20261201-library-copy" defer></script>
-<script src="inventory-ui.js?v=20261201-library-copy" defer></script>
+<script src="inventory-ui.js?v=20261201-multiclass-library-copy" defer></script>
 <script src="magic-item-shop.js?v=20261130-user-items" defer></script>
 <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
 
@@ -3733,8 +3923,9 @@ function getModifier(statId, effects) {
 }
 
 /** 依等級回傳熟練加值，加上魔法物品（艾恩石精進，getActiveMagicEffects().proficiencyBonus）；effects 同 getModifier。 */
+// 熟練加值看總等級（沒選職業時照等級欄，空白當 1 級）。
 function getProficiencyBonus(effects = getActiveMagicEffects()) {
-  const lvl = parseInt(document.getElementById("level")?.value || "1", 10);
+  const lvl = getCharacterTotalLevel(null, { withoutClass: true });
   return calculateProficiencyBonus(lvl) + (effects.proficiencyBonus || 0);
 }
 
@@ -3769,7 +3960,7 @@ function getMagicBonusRows(effects, readValue, total) {
 
 // 「熟練加值（5 級）」；魔法物品提高熟練加值時加上物品名稱（艾恩石精進）。
 function getProficiencyBonusLabel(effects = getActiveMagicEffects()) {
-  const level = parseInt(document.getElementById("level")?.value || "1", 10);
+  const level = getCharacterTotalLevel(null, { withoutClass: true });
   const items = (effects?.sources || []).filter(source => source.proficiencyBonus).map(source => source.label);
   return `熟練加值（${level} 級${items.length ? `，含${items.join("、")}` : ""}）`;
 }
@@ -3810,6 +4001,8 @@ function updateSpellCastingStats() {
   const inputs = AUTOMATIC_SPELL_STAT_IDS.map(id => document.getElementById(id));
   if (inputs.some(input => !input)) return;
   if (isAutomaticKeyStatsEnabled()) getNextSpellCastingTexts().forEach((text, index) => { inputs[index].value = text; });
+  // 兼職職業那幾列的數字一律照算（C6）。
+  if (typeof updateSpellCastingClassRows === "function") updateSpellCastingClassRows();
   if (typeof populateHandAttacks === "function") populateHandAttacks();
 }
 
@@ -3828,18 +4021,42 @@ function bindSpellCastingStatsEvents() {
   });
 }
 
+// 具施法能力（規劃稿決定 23）：職業或子職會施法（classEntries）、背景或專長列的魔法學徒、會魔法的種族、給予法術；法術自行管理時一律算。
 function hasSpellcastingCapability() {
   if (window.SpellManagement?.isManual()) return true;
-  const classValue = document.getElementById("class")?.value || "";
   const backgroundValue = document.getElementById("background")?.value || "";
   const raceValue = document.getElementById("race")?.value || "";
   return hasSpellcastingCapabilityForSelections({
-    className: classValue,
+    classEntries: getCharacterClassEntries(),
     background: backgroundValue,
     race: raceValue,
     hasMagicInitiate: hasMagicInitiateFeatSelected(),
     hasGrantedSpells: window.UserContent?.hasActiveGrantedSpellSource?.() === true
   });
+}
+
+// 法術頁施法能力的第一列（#spellcasting-ability 那四格）要不要出現（兼職 C6 的 A2）：起始職業會施法、或專長／種族／給予法術用得到時要；
+// 開了兼職、起始職業不會施法、只有兼職的職業會施法時，這一列叫「其他來源」，用不到就收起（兼職職業各自一列）。
+function isPrimarySpellcastingRowNeeded() {
+  if (window.SpellManagement?.isManual()) return true;
+  const entries = getCharacterClassEntries();
+  if (!window.isCharacterMulticlassEnabled?.() || entries.length < 2) return true;
+  return hasSpellcastingCapabilityForSelections({
+    classEntries: entries.slice(0, 1),
+    background: document.getElementById("background")?.value || "",
+    race: document.getElementById("race")?.value || "",
+    hasMagicInitiate: hasMagicInitiateFeatSelected(),
+    hasGrantedSpells: window.UserContent?.hasActiveGrantedSpellSource?.() === true
+  });
+}
+
+// 角色選的自創子職找不到（職業本身不會施法），而且存著玩家準備的法術：那個子職可能是會施法的（成為施法者，B2）。
+function isMissingUserSubclassWithSpells() {
+  const entry = window.getCharacterStartingClassEntry?.(null, { blank: 0 });
+  const value = document.getElementById("subclass")?.value || "";
+  const progression = entry ? getClassRules(entry.classId)?.spellcasting : "";
+  if (!entry || entry.subclassId || !value.startsWith("user-sc-") || (progression && progression !== "none")) return false;
+  return (window.SpellManagement?.getPlayerEntries?.() || []).length > 0;
 }
 
 function updateSpellCastingStatsVisibility() {
@@ -3852,8 +4069,19 @@ function updateSpellCastingStatsVisibility() {
   // 一般模式保留法術頁供規則查閱；跑團模式則依施法能力與專注紀錄決定是否顯示。
   if (spellTab) spellTab.style.display = "";
   if (spellTabButton) spellTabButton.style.display = "";
-  if (capabilityMessage) capabilityMessage.hidden = canCast;
-  if (castingStats) castingStats.hidden = !canCast;
+  if (capabilityMessage) {
+    capabilityMessage.hidden = canCast;
+    // 找不到角色選的自創子職、而且角色存著準備的法術時（成為施法者，B2）換成說明原因的一句。
+    if (!capabilityMessage.dataset.defaultText) capabilityMessage.dataset.defaultText = capabilityMessage.textContent;
+    const missing = !canCast && isMissingUserSubclassWithSpells();
+    const kept = missing ? (window.SpellManagement?.getPlayerEntries?.() || []).length : 0;
+    capabilityMessage.textContent = missing
+      ? `這個裝置的資料庫裡找不到角色選的自創子職，因此角色目前無法施法。已準備的 ${kept} 個法術會保留，將這個子職加入資料庫後即可恢復；也可以在「準備法術」查看或取消。`
+      : capabilityMessage.dataset.defaultText;
+    capabilityMessage.classList.toggle("user-subclass-missing", missing);
+  }
+  if (castingStats) castingStats.hidden = !canCast || !isPrimarySpellcastingRowNeeded();
+  if (typeof updateSpellCastingClassRows === "function") updateSpellCastingClassRows();
   updateSpellOverviewManagementVisibility();
   // 「準備法術」是否需要施法屬性與此欄位顯示同步。
   updatePreparedSpellCounts();
@@ -3905,7 +4133,8 @@ function fillSaves() {
 
 // 目前職業的豁免熟練：快速創角與從未計算過的舊存檔用，只勾這個職業的項目。
 function applyClassSaveProficiencies() {
-  const selectedClass = document.getElementById("class")?.value || "";
+  // 豁免熟練只有起始職業給（兼職加入的職業不給）。
+  const selectedClass = getCharacterStartingClassEntry()?.classId || "";
   if (!selectedClass) return;
   const proficient = new Set(getClassSaveProficiencies(selectedClass));
   SAVE_ABILITY_IDS.forEach(ability => {
@@ -3918,7 +4147,7 @@ function applyClassSaveProficiencies() {
 // 換職業：移除舊職業給的豁免熟練、勾上新職業的，玩家另外勾的保留；選回空白職業時不動。
 function syncClassSaveProficiencies() {
   if (!derivedChecksReady || characterStateLoadDepth) return;
-  const selectedClass = document.getElementById("class")?.value || "";
+  const selectedClass = getCharacterStartingClassEntry()?.classId || "";
   if (!selectedClass || selectedClass === saveProficiencyClass) return;
   // 自訂內容（專長）給的豁免熟練留著。
   getClassSaveProficiencies(saveProficiencyClass).filter(ability => !userGrantedSaves.has(ability)).forEach(ability => {
@@ -3945,7 +4174,7 @@ const USER_CLASS_OPTIONS_STATE_KEY = "__userClassOptions";
 function syncUserGrantedSaves() {
   if (!derivedChecksReady || characterStateLoadDepth) return;
   const next = getUserContentSaves();
-  const classSaves = new Set(getClassSaveProficiencies(document.getElementById("class")?.value || ""));
+  const classSaves = new Set(getClassSaveProficiencies(getCharacterStartingClassEntry()?.classId || ""));
   let changed = false;
   userGrantedSaves.forEach(ability => {
     if (next.has(ability) || !userTickedSaves.has(ability)) return;
@@ -4095,8 +4324,8 @@ function getSkillBreakdowns(effects = getActiveMagicEffects()) {
   const skillMap = CharacterSkillAbilities;
   const breakdowns = new Map();
 
-  const selectedClass = document.getElementById("class")?.value || "";
-  const level = parseInt(document.getElementById("level")?.value || "1", 10);
+  // 萬事通看吟遊詩人的職業等級（不是吟遊詩人時 0）。
+  const bardLevel = getCharacterClassLevel("bard");
   const proficiencyBonus = getProficiencyBonus(effects);
   const proficiencyLabel = getProficiencyBonusLabel(effects);
   // 選項的 grants.checkBonus（魔術使、巫祝）：這些技能檢定加上屬性調整值（至少 min）。
@@ -4119,7 +4348,7 @@ function getSkillBreakdowns(effects = getActiveMagicEffects()) {
     else if (profInput.checked) rows.push({ label: proficiencyLabel, value: proficiencyBonus });
     // 萬事通（SRD）：沒有熟練、也沒有因為其他原因加上熟練加值（效果來源的「檢定＋熟練加值」）的技能檢定才加。
     const jackOfAllTradesBonus = getJackOfAllTradesBonus(
-      selectedClass, level, profInput.checked || expInput.checked || window.isProficiencyEffectBonus?.("checkBonus", "skills", skill) === true, proficiencyBonus
+      "bard", bardLevel, profInput.checked || expInput.checked || window.isProficiencyEffectBonus?.("checkBonus", "skills", skill) === true, proficiencyBonus
     );
     if (jackOfAllTradesBonus) rows.push({ label: "萬事通（熟練加值的一半）", value: jackOfAllTradesBonus });
     skillCheckBonuses.filter(item => item.skills.includes(skill)).forEach(item => rows.push({ label: item.label, value: item.value }));
@@ -4154,6 +4383,8 @@ function getCalculationTip(trigger) {
   const type = trigger?.dataset?.calculation;
   const field = trigger?.dataset?.calculationField ? document.getElementById(trigger.dataset.calculationField) : trigger;
   if (!type || !String(field?.value ?? "").trim()) return null;
+  // 兼職的總等級（C2）：不是自動計算的數字，自動計算關閉時也可以看。
+  if (type === "total-level") return window.MulticlassUI?.getTotalLevelTip?.() || null;
   if (type === "attack-hit" || type === "attack-damage") return getAttackCalculationTip(trigger);
   if (!isAutomaticKeyStatsEnabled() || document.documentElement.dataset.viewMode === "tabletop") return null;
   if (type === "max-hp") return getMaxHpCalculationTip();
@@ -4176,8 +4407,12 @@ function getCalculationTip(trigger) {
     if (!Object.hasOwn(CharacterSkillAbilities, skill) || isAbilityScoreBlank(CharacterSkillAbilities[skill])) return null;
     return buildCalculationPopupTip(`${skill}計算`, getSkillBreakdowns().get(skill));
   }
-  if (type === "spell-save-dc") return buildCalculationPopupTip("法術豁免難度計算", getSpellCastingBreakdown()?.saveDc, String);
-  if (type === "spell-attack") return buildCalculationPopupTip("法術命中計算", getSpellCastingBreakdown()?.attack);
+  // 兼職職業那一列（C6，sheet-spells.js 的 updateSpellCastingClassRows）：用那一列的施法屬性；沒選時沒有浮層。
+  const classRow = trigger.closest?.(".spell-casting-stats--class");
+  if (classRow && !trigger.dataset.spellAbility) return null;
+  const spellAbility = classRow ? trigger.dataset.spellAbility : "";
+  if (type === "spell-save-dc") return buildCalculationPopupTip("法術豁免難度計算", getSpellCastingBreakdown(spellAbility)?.saveDc, String);
+  if (type === "spell-attack") return buildCalculationPopupTip("法術命中計算", getSpellCastingBreakdown(spellAbility)?.attack);
   return null;
 }
 
@@ -4211,10 +4446,26 @@ function getMaxHpCalculationTip() {
   const breakdown = getCharacterMaxHpBreakdown(options);
   const className = document.getElementById("class")?.selectedOptions[0]?.textContent.trim() || "";
   const constitutionModifier = calculateAbilityModifier(options.constitutionScore);
+  const constitutionText = `體質 ${options.constitutionScore}（調整值 ${formatSigned(constitutionModifier)}）`;
+  // 兼職（C5）：兩個以上職業時列出各職業的等級；待選與這台裝置找不到的職業沒有生命骰，不算進最大 HP（另寫一句）。
+  if (breakdown.classes.length > 1) {
+    const uncounted = (window.getCharacterMulticlassState?.()?.classes || [])
+      .filter(item => !item?.classId || !window.getClassRules?.(item.classId))
+      .reduce((sum, item) => sum + (Number.parseInt(item?.level, 10) || 0), 0);
+    return {
+      kind: "dialog",
+      title: "最大 HP",
+      summary: `${breakdown.classes.map(entry => `${entry.name} ${entry.level} 級`).join("／")}（總等級 ${breakdown.level}），${constitutionText}`,
+      rows: breakdown.rows.map(row => ({ ...row, value: String(row.value) })),
+      total: { label: "最大 HP", value: String(breakdown.total) },
+      notes: ["升級時也可以改用擲骰：擲升級那個職業的生命骰，再加體質調整值。\n若採用此規則，請在選單關閉「自動計算」。",
+        ...(uncounted ? [`有 ${uncounted} 級屬於還沒選職業或這個裝置找不到的職業，它們沒有生命骰，所以不算進最大 HP。`] : [])]
+    };
+  }
   return {
     kind: "dialog",
     title: "最大 HP",
-    summary: `${className} ${breakdown.level} 級，生命骰 d${breakdown.hitDie}，體質 ${options.constitutionScore}（調整值 ${formatSigned(constitutionModifier)}）`,
+    summary: `${className} ${breakdown.level} 級，生命骰 D${breakdown.hitDie}，${constitutionText}`,
     rows: breakdown.rows.map(row => ({ ...row, value: String(row.value) })),
     total: { label: "最大 HP", value: String(breakdown.total) },
     notes: [`升級時也可以改用擲骰（d${breakdown.hitDie} + 體質調整值）。\n若採用此規則，請在選單關閉「自動計算」。`]
@@ -4336,7 +4587,7 @@ function matchesDerivedCheck(input, acceptedTotals) {
 
 // 舊資料的數字是否都算得出來：空白、新算法或舊算法（空白屬性視為 10、豁免熟練由職業決定）都算正確。
 function isLegacyDerivedChecksCurrent() {
-  const classSaves = new Set(getClassSaveProficiencies(document.getElementById("class")?.value || ""));
+  const classSaves = new Set(getClassSaveProficiencies(getCharacterStartingClassEntry()?.classId || ""));
   const savesMatch = SAVE_ABILITY_IDS.every(ability => matchesDerivedCheck(document.getElementById("save-" + ability), [
     getSaveTotal(ability, document.getElementById("prof-" + ability)?.checked === true),
     getSaveTotal(ability, classSaves.has(ability))
@@ -4356,7 +4607,7 @@ function finishDerivedChecksLoad(data) {
   scheduleRollModeMarks();
   updateExpertiseVisibility({ refresh: false });
   document.querySelectorAll(DERIVED_CHECK_INPUT_SELECTOR).forEach(normalizeDerivedCheckInput);
-  saveProficiencyClass = document.getElementById("class")?.value || "";
+  saveProficiencyClass = getCharacterStartingClassEntry()?.classId || "";
   userGrantedSaves = getUserContentSaves();
   if (isAutomaticKeyStatsEnabled()) {
     if (data?.[DERIVED_CHECKS_STATE_KEY] === true) {
@@ -4376,7 +4627,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261201-option-library"></script>
+<script src="pdf-launcher.js?v=20261202-multiclass-c7d"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -4406,10 +4657,11 @@ function getAllWeapons(includeShield = false) {
   return list;
 }
 function isMonkClassSelected() {
-  return (document.getElementById("class")?.value || "") === "monk";
+  return hasCharacterClass("monk");
 }
+// 武藝骰看武僧的職業等級（呼叫端都只在武僧時呼叫；等級未填時視為 1 級）。
 function getMonkMartialArtsDie() {
-  const level = Number(document.getElementById("level")?.value || 1);
+  const level = getCharacterClassLevel("monk") || 1;
   return getMonkMartialArtsDieByLevel(level);
 }
 // 6 級真力駐拳可改為力場傷害，由武器傷害類型選擇（getHandDamageTypeChoiceKind）套用。
@@ -5174,7 +5426,8 @@ function getPreparedShillelaghEffect(weaponName, strengthModifier, damageType) {
   return getShillelaghWeaponEffect({
     weaponName: getEquipmentBaseName(weaponName),
     isPrepared: true,
-    level: document.getElementById("level")?.value || "1",
+    // 戲法傷害成長看總等級（沒選職業時照等級欄，空白當 1 級）。
+    level: getCharacterTotalLevel(null, { withoutClass: true }),
     strengthModifier,
     spellcastingModifier: spellcastingAbility ? getModifier(spellcastingAbility) : null,
     damageType
@@ -5192,8 +5445,7 @@ function isMonkWeapon(weapon) {
 }
 
 function isMonkMartialArtsActive(weaponName = "") {
-  const cls = document.getElementById("class")?.value || "";
-  if (cls !== "monk") return false;
+  if (!hasCharacterClass("monk")) return false;
 
   const armorName = document.getElementById("armor")?.value || "";
   const mainHandName = document.getElementById("mainHand")?.value || "";
@@ -5219,22 +5471,18 @@ function isMonkMartialArtsActive(weaponName = "") {
 // 護甲訓練的內容檔 ID → 護甲資料的分類名稱（special 只有給予有：特殊護甲只有明確給予才受過訓練）。
 const ARMOR_TRAINING_LABELS = Object.freeze({ light: "輕甲", medium: "中甲", heavy: "重甲", shield: "盾牌", special: "特殊" });
 
-// 職業熟練與選擇依內容檔判斷時的等級：等級未填時視為 1 級（1 級能力與選項照常生效）。
-function getClassRulesLevel() {
-  return Number.parseInt(document.getElementById("level")?.value || "", 10) || 1;
-}
-
-// 目前職業此等級生效的 grants（能力層與勾選中的選項，例如守護者、哨衛）。
+// 各職業此等級生效的 grants（能力層與勾選中的選項，例如守護者、哨衛）：每個職業看自己的職業等級。
 function getActiveClassGrants() {
-  const cls = document.getElementById("class")?.value || "";
-  return window.getClassGrants?.(cls, getClassRulesLevel(), id => document.getElementById(id)?.checked === true) || [];
+  return getCharacterClassEntries().flatMap(entry =>
+    window.getClassGrants?.(entry.classId, entry.level, id => document.getElementById(id)?.checked === true, entry.subclassId) || []);
 }
 
 // 護甲訓練（護甲資料的分類名稱）：職業、生效中選項的 grants，加上效果來源（getActiveEffectSources()：自訂專長與專長）目前生效的 grants。
 // includeUserContent: false 只算職業的（專長資格判斷自己依順序加上自訂專長給的，見 feat-ui.js 的 getFeatUsageEntries）。
 function getArmorTrainingProficiencies({ includeUserContent = true } = {}) {
-  const cls = document.getElementById("class")?.value || "";
-  const armor = [...(window.getClassProficiencies?.(cls)?.armor || []), ...getActiveClassGrants().flatMap(item => item.grants.armor || []),
+  // 起始職業的全套、兼職加入的職業只有兼職那一份（C5，getCharacterProficiencySources()）。
+  const classArmor = getCharacterProficiencySources().flatMap(source => source.proficiencies.armor || []);
+  const armor = [...classArmor, ...getActiveClassGrants().flatMap(item => item.grants.armor || []),
     ...(includeUserContent ? window.getActiveEffectSummary?.()?.armor || [] : [])];
   return new Set(armor.map(id => ARMOR_TRAINING_LABELS[id]));
 }
@@ -5242,9 +5490,9 @@ function getArmorTrainingProficiencies({ includeUserContent = true } = {}) {
 // 整個類別的武器熟練（simple、martial；自訂專長的先決條件「軍用武器熟練」讀）：職業的武器類別、生效中選項的 grants（守護者、哨衛），
 // 以及效果來源的 grants（getActiveEffectSummary()）；盜賊、武僧那種只熟練部分軍用武器（martialWithProperty）不算。
 // includeUserContent: false 只算職業的（專長資格判斷自己依順序加上專長給的，見 feat-ui.js 的 getFeatUsageEntries）。
-// 兼職預備：職業一律經 getCharacterClassEntries()。
+// 兼職（C5）：起始職業的全套、兼職加入的職業只有兼職那一份（getCharacterProficiencySources()）。
 function getWeaponCategoryProficiencies({ includeUserContent = true } = {}) {
-  const classCategories = (window.getCharacterClassEntries?.() || []).flatMap(entry => window.getClassProficiencies?.(entry.classId)?.weapons?.categories || []);
+  const classCategories = (window.getCharacterProficiencySources?.() || []).flatMap(source => source.proficiencies.weapons?.categories || []);
   return new Set([...classCategories, ...getActiveClassGrants().flatMap(item => item.grants.weapons || []),
     ...(includeUserContent ? window.getActiveEffectSummary?.()?.weaponCategories || [] : [])]);
 }
@@ -5279,19 +5527,19 @@ function isWeaponProficient(weapon) {
   const weaponName = getEquipmentRuleName(weapon);
   if (!weapon || weaponName === "盾牌") return false;
   if (weaponName === UNARMED_STRIKE_NAME) return true;
-  const cls = document.getElementById("class")?.value || "";
   const effectSummary = window.getActiveEffectSummary?.();
   if (isImprovisedWeaponName(weaponName)) return effectSummary?.improvisedWeapons === true;
-  if (cls === "monk" && weaponName === "武藝") return true;
+  if (hasCharacterClass("monk") && weaponName === "武藝") return true;
   const definition = getWeaponDefinition(weapon);
   if (!definition) return false;
   if (isEquipmentItemGranted(effectSummary?.weaponItems, weapon)) return true;
-  const proficiencies = window.getClassProficiencies?.(cls)?.weapons || {};
-  const categories = new Set([...(proficiencies.categories || []), ...getActiveClassGrants().flatMap(item => item.grants.weapons || []),
-    ...(effectSummary?.weaponCategories || [])]);
+  // 兼職加入的職業只有兼職那一份（盜賊兼職不拿靈巧、輕型的軍用武器）。
+  const classWeapons = getCharacterProficiencySources().map(source => source.proficiencies.weapons || {});
+  const categories = new Set([...classWeapons.flatMap(proficiencies => proficiencies.categories || []),
+    ...getActiveClassGrants().flatMap(item => item.grants.weapons || []), ...(effectSummary?.weaponCategories || [])]);
   if (categories.has(definition.category)) return true;
-  const classGroups = proficiencies.martialWithProperty?.length
-    ? [{ categories: ["martial"], properties: proficiencies.martialWithProperty.map(getWeaponPropertyId) }] : [];
+  const classGroups = classWeapons.filter(proficiencies => proficiencies.martialWithProperty?.length)
+    .map(proficiencies => ({ categories: ["martial"], properties: proficiencies.martialWithProperty.map(getWeaponPropertyId) }));
   return [...classGroups, ...(effectSummary?.weaponWithProperty || [])].some(group => isWeaponInPropertyGroup(definition, group));
 }
 
@@ -5313,7 +5561,7 @@ const LEGACY_PACT_DAMAGE_IDS = Object.freeze({ main: "mainHandPactDamage", off: 
 const LEGACY_PACT_DAMAGE_VALUES = Object.freeze({ "": "normal", 黯蝕: "necrotic", 心靈: "psychic", 光耀: "radiant" });
 
 function canUsePactWeapon() {
-  return document.getElementById("class")?.value === "warlock" && hasWarlockInvocation("warlock-pact-of-the-blade");
+  return hasCharacterClass("warlock") && hasWarlockInvocation("warlock-pact-of-the-blade");
 }
 
 function getPactWeaponHandWeapon(hand) {
@@ -5420,8 +5668,7 @@ function setWeaponDamageTypeChoice(kind, value) {
 }
 
 function isMonkUnarmedDamageChoiceAvailable() {
-  const cls = document.getElementById("class")?.value || "";
-  return cls === "monk" && Boolean(window.hasClassFeature?.(cls, "monk-empowered-strikes", getClassRulesLevel()));
+  return hasCharacterClass("monk") && Boolean(window.hasClassFeature?.("monk", "monk-empowered-strikes", getCharacterClassLevel("monk")));
 }
 
 function getWeaponOwnDamageType(weapon) {
@@ -5546,7 +5793,7 @@ function syncWeaponDamageTypeControls() {
   });
   const blade = document.querySelector('#eldritch-invocations-output input[data-invocation-id="warlock-pact-of-the-blade"]');
   mountWeaponDamageTypePicker(blade?.closest(".feature-choice-card"), "pact", pactAvailable);
-  mountWeaponDamageTypePicker(document.querySelector('#classFeatures [data-feature-id="monk-empowered-strikes"]'), "monk", isMonkUnarmedDamageChoiceAvailable());
+  mountWeaponDamageTypePicker(document.querySelector(':is(#classFeatures, .class-features-extra) [data-feature-id="monk-empowered-strikes"]'), "monk", isMonkUnarmedDamageChoiceAvailable());
   document.querySelectorAll("select[data-weapon-damage-type-choice]").forEach(syncWeaponDamageTypeSelect);
   syncUnarmedStrikeSourceControls();
 }
@@ -5573,8 +5820,8 @@ const attackCalculationDetails = { main: null, off: null };
 // 有武器精通選擇（內容檔 picks 的 weaponMastery）的職業才顯示武器的精通標籤。
 // 效果來源給了武器精通名額（getActiveEffectSummary() 的 weaponMastery）也算。
 function hasWeaponMasteryFeature() {
-  const cls = document.getElementById("class")?.value || "";
-  return (window.getClassPicks?.(cls, getClassRulesLevel(), { kind: "weaponMastery" }) || []).length > 0
+  return getCharacterClassEntries().some(entry =>
+    (window.getClassPicks?.(entry.classId, entry.level, { kind: "weaponMastery", subclassId: entry.subclassId }) || []).length > 0)
     || (window.getActiveEffectSummary?.()?.weaponMastery || 0) > 0;
 }
 
@@ -5781,9 +6028,9 @@ function getEquipmentRollModeContext(magic = getActiveMagicEffects()) {
 
 function getRollModeContext(magic = getActiveMagicEffects()) {
   return {
-    className: document.getElementById("class")?.value || "",
-    level: document.getElementById("level")?.value || "",
-    subclassId: document.getElementById("subclass")?.value || "",
+    // 職業能力看各自的職業等級、種族特質看總等級；等級未填時算 0 級（沒有任何能力），沒選職業時總等級照等級欄。
+    classes: getCharacterClassEntries(null, { blank: 0 }),
+    totalLevel: getCharacterTotalLevel(null, { withoutClass: true, blank: 0 }),
     race: document.getElementById("race")?.value || "",
     ...getEquipmentRollModeContext(magic),
     magicAdvantages: getMagicItemAdvantages(magic),
@@ -6021,7 +6268,6 @@ function calculateHandAttacks(options = {}) {
       return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
         damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
     }
-    const cls = document.getElementById("class")?.value || "";
     const isRanged = isRangedWeapon(weapon);
     const isDexEligible = weaponHasProp(weapon, "靈巧");
     // 臨時武器：近戰用力量，投擲用敏捷（使用者決定）；熟練只有被給予臨時武器熟練才算（isWeaponProficient）。
@@ -6036,7 +6282,7 @@ function calculateHandAttacks(options = {}) {
     const versatileDie = getHandVersatileDie(weapon, hand.key);
     const weaponDamage = `${versatileDie || oneHandedDie} ${damageType}`;
     const proficient = pactWeapon ? true : isHandWeaponProficient(weapon, magicHand, magicEffects);
-    const useMonkProficientFormula = cls === "monk" && proficient && isMonkMartialArtsActive(weaponName) && isMonkWeapon(weapon);
+    const useMonkProficientFormula = hasCharacterClass("monk") && proficient && isMonkMartialArtsActive(weaponName) && isMonkWeapon(weapon);
     const shillelaghEffect = hand.key === shillelaghTargetHand
       ? getPreparedShillelaghEffect(weaponName, strMod, damageType)
       : null;
@@ -6694,7 +6940,7 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261130-druid-bestiary"></script>
+<script src="sheet-spells.js?v=20261202-multiclass-c6"></script>
 <script src="rule-tips.js?v=20261130-druid-bestiary"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
@@ -6771,15 +7017,12 @@ function setupUtilityMenu() {
   let isOpen = false;
   const themeKey = "dnd.theme.v1";
   const uiThemeKey = "dnd.uiTheme.v1";
-  // 主題是一組單選鈕：#theme-toggle 是「暖紙」，沒勾就是經典。
-  const themeToggle = document.getElementById("theme-toggle");
-  const classicThemeOption = document.getElementById("theme-classic-option");
+  // 主題是一個開關「切換主題」（C3 定案 A16）：#classic-theme-toggle 勾著是經典、沒勾是暖紙（預設）。
+  const classicThemeToggle = document.getElementById("classic-theme-toggle");
   const colorModeToggle = document.getElementById("color-mode-toggle");
 
   const updateThemeControls = () => {
-    const warm = document.documentElement.dataset.uiTheme === "warm";
-    if (themeToggle) themeToggle.checked = warm;
-    if (classicThemeOption) classicThemeOption.checked = !warm;
+    if (classicThemeToggle) classicThemeToggle.checked = document.documentElement.dataset.uiTheme !== "warm";
     if (colorModeToggle) colorModeToggle.checked = document.documentElement.dataset.theme === "dark";
   };
 
@@ -6798,13 +7041,13 @@ function setupUtilityMenu() {
 
   applyTheme(document.documentElement.dataset.theme, { persist: false });
   const applyUiTheme = () => {
-    const nextTheme = themeToggle?.checked ? "warm" : "classic";
+    const nextTheme = classicThemeToggle?.checked ? "classic" : "warm";
     document.documentElement.dataset.uiTheme = nextTheme;
     window.dndStorage.setItem(uiThemeKey, nextTheme);
     updateThemeControls();
+    window.AppDialog?.notify(`已切換主題：${nextTheme === "warm" ? "暖紙" : "經典"}`);
   };
-  themeToggle?.addEventListener("change", applyUiTheme);
-  classicThemeOption?.addEventListener("change", applyUiTheme);
+  classicThemeToggle?.addEventListener("change", applyUiTheme);
   colorModeToggle?.addEventListener("change", () => {
     applyTheme(colorModeToggle.checked ? "dark" : "light");
   });
@@ -6924,7 +7167,7 @@ document.addEventListener("change", (e) => {
       || target.id === "druid-land"
       || target.dataset.classCantripKey || target.classList.contains("circle-checkbox")
       || target.dataset.skillRank || target.id.startsWith("feat-choice-")
-      || target.closest("#classFeatures, #metamagicOptions, #eldritch-invocations-output, #feats-area, .language-card, #tool-proficiency-list")) {
+      || target.closest("#classFeatures, .class-features-extra, #metamagicOptions, #eldritch-invocations-output, #feats-area, .language-card, #tool-proficiency-list")) {
     updateClassFeatureChoiceReminder();
   }
 });
@@ -6939,11 +7182,14 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入，避免舊版網頁讀錯後覆寫存檔。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 6;
+const CHARACTER_STATE_VERSION = 7;
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
 const RACE_RESOURCES_USED_STATE_KEY = "__raceResourcesUsed"; // { 種族資源 key: 已用次數 }
+// 兼職（C6）：契約法術位另一張卡（契約＋其他職業的法術位都有時）用了幾格，整數 1～4（0 省略）；只有契約時照舊記在 __spellSlotsUsed。
+const PACT_SLOTS_USED_STATE_KEY = "__pactSlotsUsed";
+const isValidPactSlotsUsed = value => Number.isInteger(value) && value >= 0 && value <= 4;
 const USED_COUNT_MAX = 99;
 function isUsedCountMap(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -7196,10 +7442,16 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 4 → 5：自創法術從跑團偏好搬進自訂內容庫與角色的法術選擇（規劃第 16.5 節）。
   migrateLegacyCustomSpells,
   // 5 → 6：自訂背景從角色資料（__customBackground）搬進自訂內容庫，背景的值換成作品 ID（規劃 21.35）。
-  migrateLegacyCustomBackground
+  migrateLegacyCustomBackground,
+  // 6 → 7：內容不變。兼職（__multiclass、__hitDiceUsed）只是新增欄位，但舊頁面讀到兼職資料會默默只剩起始職業、存回時丟掉其他職業，
+  // 所以加一版，讓舊頁面看到就不載入、不覆寫（兼職規劃決定 20）。
+  data => data
 ]);
 function isUsedCountCheckbox(el) {
-  return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
+  return el.type === "checkbox" && (/^(?:spellslot\d+-\d+|pactslot-\d+|free-spell-use-.+)$/.test(el.id) || Boolean(getRaceResourceOfCheckboxId(el.id)));
+}
+function getPactSlotBoxes() {
+  return Array.from(document.querySelectorAll('#pactslot-row input[type="checkbox"][id^="pactslot-"]'));
 }
 function getSpellSlotBoxGroups() {
   return Array.from(document.querySelectorAll('[id^="spellslot"][id$="-row"]')).flatMap(row => {
@@ -7354,6 +7606,7 @@ function validateCharacterState(data) {
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
         if (depth === 0 && key === "createdSpellSlots" && !isValidCreatedSpellSlots(child)) throw new TypeError("魔力泉湧的臨時法術位格式不正確");
         if (depth === 0 && (key === SPELL_SLOTS_USED_STATE_KEY || key === RACE_RESOURCES_USED_STATE_KEY) && !isUsedCountMap(child)) throw new TypeError("已用次數格式不正確");
+        if (depth === 0 && key === PACT_SLOTS_USED_STATE_KEY && !isValidPactSlotsUsed(child)) throw new TypeError("契約法術位用量格式不正確");
         if (key === "sourceTag" && (typeof child !== "string" || child.length > 256)) throw new TypeError("法術來源標籤格式不正確");
         if (key === "entries" && Array.isArray(child)) {
           if (child.length > CHARACTER_DATA_LIMITS.entries) throw new RangeError("角色清單項目過多");
@@ -7390,6 +7643,10 @@ function validateCharacterState(data) {
   }
   // 自訂背景：第 6 版以前在角色資料（__customBackground，轉換時搬進內容庫，不合格的只丟掉背景）；第 6 版起在內容庫，還帶這個欄位就整份拒絕。
   if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自創背景資料格式不正確");
+  // 兼職（__multiclass、__hitDiceUsed；character-rules.js 的 inspectCharacterMulticlass）：格式、同一個職業兩次、等級加起來超過 20、
+  // 別的職業的子職都整份拒絕。屬性 13 的先決條件只提醒、不擋。
+  const multiclassError = window.inspectCharacterMulticlass?.(data);
+  if (multiclassError) throw new TypeError(`兼職資料不正確：${multiclassError}`);
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
   if (legacyCustomSpellIds !== undefined && (!Array.isArray(legacyCustomSpellIds) || legacyCustomSpellIds.length > LEGACY_CUSTOM_SPELL_LIMIT
@@ -7449,6 +7706,7 @@ const APP_STORAGE_KEYS = Object.freeze([
   CLASS_CORE_CREATION_INFO_STATE_KEY,
   FEATURE_CHOICE_DISCLOSURE_STATE_KEY,
   FEAT_DISCLOSURE_STATE_KEY,
+  "dnd.classCardCollapsed.v1",
   SPELL_OVERVIEW_DISCLOSURE_STATE_KEY,
   "dnd.tabletopSpellGroupDisclosure.v1",
   "dnd.tabletopHintGroupDisclosure.v1",
@@ -7631,8 +7889,12 @@ function collectStateObject(options = {}) {
   });
   data[SPELL_SLOTS_USED_STATE_KEY] = collectUsedCounts(getSpellSlotBoxGroups());
   data[RACE_RESOURCES_USED_STATE_KEY] = collectUsedCounts(getRaceResourceBoxGroups());
+  const pactSlotsUsed = getPactSlotBoxes().filter(box => box.checked).length;
+  if (pactSlotsUsed) data[PACT_SLOTS_USED_STATE_KEY] = pactSlotsUsed;
   data[CHARACTER_STATE_VERSION_KEY] = CHARACTER_STATE_VERSION;
   data[CHARACTER_SIZE_STATE_KEY] = characterSize;
+  // 兼職（C1）：開了兼職才寫 __multiclass（其他職業）與 __hitDiceUsed（各職業用掉的生命骰）；沒開時存檔和以前一樣。
+  Object.assign(data, window.collectCharacterMulticlassState?.() || {});
   // 標記存在代表這份資料已經過自動計算判斷；判斷前（例如匯入途中先存檔）不寫，留給下次載入判斷。
   if (derivedChecksStateKnown) data[DERIVED_CHECKS_STATE_KEY] = true;
   // 自訂內容的作品存在裝置上的內容庫（user-content.js），角色只記選了哪個：autosave 不寫 __userContent，
@@ -7680,9 +7942,11 @@ const SHARE_ALWAYS_INCLUDED_IDS = new Set([
 // 2. 要存、但不隨分享連結帶出去的當下狀態：列在這裡（跑團狀態另見 SHARE_TABLETOP_STATE_KEYS）。
 const SHARE_OMITTED_IDS = new Set([
   "lifedicen",
+  "__hitDiceUsed", // 兼職時各職業用掉的生命骰（同 #lifedicen 不分享）
   "heroic-inspiration",
   "druid-natural-recovery-used",
   SPELL_SLOTS_USED_STATE_KEY,
+  PACT_SLOTS_USED_STATE_KEY, // 兼職的契約法術位用量（C6，同法術位不分享）
   RACE_RESOURCES_USED_STATE_KEY,
   "__deletedSpellRowCache"
 ]);
@@ -7720,29 +7984,44 @@ const SHARE_AUTOMATIC_KEY_STAT_IDS = new Set([
   "passive-perception"
 ]);
 
+// 讀檔、分享用的角色資料物件有沒有這個職業（起始職業或兼職；character-rules.js 的 getCharacterClassEntries(state)，兼職 C7）。
+function stateHasClass(data, classId) {
+  return getCharacterClassEntries(data).some(entry => entry.classId === classId);
+}
+
+// 職業控制項要不要分享（起始職業的頂層欄位與兼職那一筆的 options.values 共用，兼職 C3-a）：entry 是 { classId, level, subclassId }。
+// 不是職業控制項時回傳 null（交給呼叫端的其他規則）。
+function isClassFieldRelevant(id, { classId, level, subclassId }) {
+  if (id === "druid-land") return Boolean(window.hasClassFeature?.(classId, "druid-circle-of-the-land-spells", level, subclassId));
+  if (id === "ranger-fighting-style" || id === "ranger-druidic-warrior") return classId === "ranger" && level >= 2;
+  if (id.startsWith("ranger-hunters-prey-")) return classId === "ranger" && level >= 3;
+  if (id.startsWith("ranger-defensive-tactics-")) return classId === "ranger" && level >= 7;
+  if (id === "paladin-fighting-style" || id === "paladin-blessed-warrior") return classId === "paladin" && level >= 2;
+  if (id.startsWith("cleric-")) return classId === "cleric";
+  if (id.startsWith("druid-")) return classId === "druid";
+  if (id.startsWith("monk-tool-proficiency-")) return classId === "monk";
+  if (id === "rogue-fixed-tool-proficiency") return classId === "rogue";
+  if (id === "sorcerer-elemental-affinity-damage-type" || id.startsWith("metamagic-option-")) return classId === "sorcerer";
+  if (id === "pactWeaponDamageType" || Object.values(PACT_WEAPON_HANDS).some(config => id === config.checkboxId)) return classId === "warlock";
+  if (id === "monkUnarmedDamageType") return classId === "monk";
+  if (id.startsWith("eldritch-invocation-")) return classId === "warlock";
+  if (id.startsWith("bard-instrument-")) return classId === "bard";
+  return null;
+}
+
 function isShareFieldRelevant(id, data) {
   const classValue = data.class || "";
   const level = Number.parseInt(data.level || "0", 10) || 0;
   const raceValue = data.race || "";
 
   if (id === "subclass") return Boolean(classValue);
-  if (id === "druid-land") return Boolean(window.hasClassFeature?.(classValue, "druid-circle-of-the-land-spells", level, data.subclass));
   // 血統選單只在該種族時分享；血統選項的自選戲法只在選了該選項時分享。
   const raceChoice = Object.entries(getAllRaceRules()).find(([, rules]) => rules.choice?.id === id);
   if (raceChoice) return raceValue === raceChoice[0];
   const cantripChoice = getRaceCantripChoices().find(choice => choice.field === id);
   if (cantripChoice) return raceValue === cantripChoice.race && data[cantripChoice.choiceId] === cantripChoice.value;
-  if (id === "ranger-fighting-style" || id === "ranger-druidic-warrior") return classValue === "ranger" && level >= 2;
-  if (id.startsWith("ranger-hunters-prey-")) return classValue === "ranger" && level >= 3;
-  if (id.startsWith("ranger-defensive-tactics-")) return classValue === "ranger" && level >= 7;
-  if (id === "paladin-fighting-style" || id === "paladin-blessed-warrior") return classValue === "paladin" && level >= 2;
-  if (id.startsWith("cleric-")) return classValue === "cleric";
-  if (id.startsWith("druid-")) return classValue === "druid";
-  if (id.startsWith("monk-tool-proficiency-")) return classValue === "monk";
-  if (id === "rogue-fixed-tool-proficiency") return classValue === "rogue";
-  if (id === "sorcerer-elemental-affinity-damage-type" || id.startsWith("metamagic-option-")) return classValue === "sorcerer";
-  if (id === "pactWeaponDamageType" || Object.values(PACT_WEAPON_HANDS).some(config => id === config.checkboxId)) return classValue === "warlock";
-  if (id === "monkUnarmedDamageType") return classValue === "monk";
+  const classField = isClassFieldRelevant(id, { classId: classValue, level, subclassId: data.subclass });
+  if (classField !== null) return classField;
   // 臨時武器的投擲勾選與傷害類型：那一手（任一手）拿臨時武器時才分享。
   if (id === IMPROVISED_THROWN_TOGGLES.main) return data.mainHand === IMPROVISED_WEAPON_NAME;
   if (id === IMPROVISED_THROWN_TOGGLES.off) return data.offHand === IMPROVISED_WEAPON_NAME;
@@ -7751,9 +8030,6 @@ function isShareFieldRelevant(id, data) {
   if (id === UNARMED_STRIKE_SOURCE_FIELD) return [data.mainHand, data.offHand].some(isUnarmedHandChoice);
   // 異獸之友的夥伴（5b）：角色有這個專長（選了而且可用）時才帶。
   if (id === "beastCompanion") return typeof hasSelectedFeat === "function" && hasSelectedFeat("異獸之友");
-  if (id.startsWith("eldritch-invocation-") || id.startsWith("bard-instrument-")) {
-    return id.startsWith("eldritch-invocation-") ? classValue === "warlock" : classValue === "bard";
-  }
   if (id === "language-extra-1" && (classValue === "druid" || classValue === "rogue")) return false;
   return true;
 }
@@ -7763,7 +8039,8 @@ function collectShareState() {
   // 自訂專長另外處理：等其他欄位篩完，只帶分享資料裡有被選到的那幾個。
   delete data.__userContent;
   // Share character choices, preserving the existing exclusion of live combat state.
-  if (data.class === "druid" && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
+  // 兼職（C7）：角色有德魯伊這個職業（起始或兼職）就分享已知形態。
+  if (stateHasClass(data, "druid") && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
   else delete data.druid;
   data.__shareStateVersion = SHARE_STATE_VERSION;
   // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享；全空時省略，不讓網址變長。頭像不分享。自創法術在內容庫（__userContent，只帶用到的）。
@@ -7793,6 +8070,21 @@ function collectShareState() {
       delete data[id];
     }
   });
+
+  // 兼職的職業選項（C3-a）：每一筆照那個職業與它的等級、子職篩（同起始職業的規則：例如遊俠 1 級不帶戰鬥風格）。
+  if (Array.isArray(data.__multiclass?.classes)) {
+    data.__multiclass = { ...data.__multiclass, classes: data.__multiclass.classes.map(entry => {
+      if (!entry.options) return entry;
+      const scope = { classId: entry.classId, level: Number.parseInt(entry.level, 10) || 0, subclassId: entry.subclassId || "" };
+      const values = Object.fromEntries(Object.entries(entry.options.values || {})
+        .filter(([id, value]) => value !== false && value !== "" && isClassFieldRelevant(id, scope) !== false));
+      const lists = entry.options.lists || {};
+      const next = { ...entry };
+      if (Object.keys(values).length || Object.keys(lists).length) next.options = { values, lists };
+      else delete next.options;
+      return next;
+    }) };
+  }
 
   if (hasActionPreferences) data.__tabletopActionPreferences = actionPreferences;
   const sharedUserContent = window.UserContent?.getShareState(data);
@@ -7862,11 +8154,11 @@ function applyClassFeatureCantrips(choices) {
 
 // 物品欄先於裝備欄位還原，裝備下拉才有對應選項。已裝備的武器、護甲與盾牌不在物品欄時補進物品欄（舊資料沒有 __inventory 時從空的開始）；
 // 仍對不上的選擇（例如不在目錄的名稱）在下拉保留並標示「不在物品欄」，不替玩家清掉。
-// 契術師勾選「契約」的那一手是召喚的契約武器，不補進物品欄（祈喚此時還沒還原，只看職業與勾選）。
+// 契術師勾選「契約」的那一手是召喚的契約武器，不補進物品欄（祈喚此時還沒還原，只看職業與勾選；兼職的契術師也算，C7）。
 function restoreInventoryState(data) {
   if (!window.Inventory) return;
   pendingEquipmentValues = { mainHand: String(data.mainHand || ""), offHand: String(data.offHand || ""), armor: String(data.armor || "") };
-  const pactHand = data.class !== "warlock" ? "" : (data.mainHandPactWeapon === true ? "main" : (data.offHandPactWeapon === true ? "off" : ""));
+  const pactHand = !stateHasClass(data, "warlock") ? "" : (data.mainHandPactWeapon === true ? "main" : (data.offHandPactWeapon === true ? "off" : ""));
   const hasInventory = Object.hasOwn(data, "__inventory");
   if (hasInventory) window.Inventory.restore(data.__inventory);
   window.Inventory.ensureEquipped({
@@ -7893,6 +8185,8 @@ function applyStateObject(data) {
     pendingDerivedChecksLoad = data;
     if (data[DERIVED_CHECKS_STATE_KEY] === true) derivedChecksStateKnown = true;
   }
+  // 兼職（C2）：數值頁的兼職區塊與特性視窗的開關照讀進來的資料重畫（沒有 __multiclass 時回到單職的樣子）。
+  window.MulticlassUI?.render?.();
   return result;
 }
 
@@ -7905,7 +8199,8 @@ function applyStateObjectNow(data) {
   // 異獸之友的夥伴（5b）：舊資料、分享省略時沒有這個欄位，補成空的，不留著上一個角色的值。
   if (!Object.hasOwn(data, "beastCompanion")) data = { ...data, beastCompanion: "" };
   // 徒手與武藝一一對應：讀檔時照職業對換（非武僧的「武藝」變「徒手」、武僧的「徒手」變「武藝」），是裝備欄位讀檔不轉換的唯一例外。
-  const unarmedChoice = data.class === "monk" ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
+  // 兼職（C7）：兼職的武僧也是「武藝」（同角色卡的 isMonkClassSelected()）。
+  const unarmedChoice = stateHasClass(data, "monk") ? MONK_UNARMED_NAME : UNARMED_STRIKE_NAME;
   ["mainHand", "offHand"].forEach(id => {
     if (isUnarmedHandChoice(data[id]) && data[id] !== unarmedChoice) data = { ...data, [id]: unarmedChoice };
   });
@@ -7926,6 +8221,10 @@ function applyStateObjectNow(data) {
     // 沒有這個欄位（舊資料、沒選過）時清空，不留上一張角色選的值。
     window.UserContent?.setContentPicksState?.(data[USER_CONTENT_PICKS_STATE_KEY]);
     window.UserContent?.setClassOptionPicksState?.(data[USER_CLASS_OPTIONS_STATE_KEY]);
+    // 兼職（C1）：先換上其他職業，後面依職業重算的都看得到；沒有這兩個欄位時是沒開兼職（不留上一張角色的）。
+    window.restoreCharacterMulticlassState?.(data);
+    // 兼職職業的「特性」容器（C3-a）照新的兼職重畫：上一張角色的容器先拿掉，下面逐欄套用時才不會撞到同 ID 的控制項。
+    window.renderMulticlassFeatureContainers?.();
     window.SpellManagement?.beforeApplyState(data);
     if (data.__shareStateVersion === SHARE_STATE_VERSION) {
       resetOmittedShareCheckboxes(data);
@@ -8018,12 +8317,15 @@ function applyStateObjectNow(data) {
     const restoringFullFeatState = Object.hasOwn(data, "feats-area-count") || data.__shareStateVersion === SHARE_STATE_VERSION;
     getFeatChoiceSpecs().forEach(spec => {
       const select = document.getElementById(getFeatChoiceId(spec.key));
-      if (!select) return;
+      // 兼職職業的專長選單：值在 __multiclass 那一筆的 options（下面重畫兼職容器時套回）。
+      if (!select || select.dataset.multiclassOption) return;
       const value = data[select.id] ?? data[`derived-feat-${spec.key}`] ?? (restoringFullFeatState ? "" : select.value);
       // 未達等級而沒列出的傳奇恩惠（等級調降前選的）先補回選項再還原。
       if (typeof value === "string") syncFeatChoiceSelectOptions(select, value, spec);
       select.value = value;
     });
+    // 兼職職業的職業選項（C3-a）：上面的祈喚、苦痛魔爆照頂層資料重畫過，最後再照各職業的 options 套一次。
+    window.renderMulticlassFeatureContainers?.();
     syncDerivedFeatRows();
     restoreDerivedFeatMagicValues(data);
     updateClassFeatureOptionVisibility();
@@ -8051,6 +8353,9 @@ function applyStateObjectNow(data) {
       if (control?.type === "checkbox") control.checked = !!value;
     });
     restoreUsedCounts(getSpellSlotBoxGroups(), data[SPELL_SLOTS_USED_STATE_KEY]);
+    // 契約法術位（兼職 C6）：從第一格填回（只有顯示中的格子；沒有這個欄位是 0）。
+    const pactSlotsUsed = isValidPactSlotsUsed(data[PACT_SLOTS_USED_STATE_KEY]) ? data[PACT_SLOTS_USED_STATE_KEY] : 0;
+    getPactSlotBoxes().forEach((box, index) => { box.checked = !box.disabled && index < pactSlotsUsed; });
     restoreUsedCounts(getRaceResourceBoxGroups(), data[RACE_RESOURCES_USED_STATE_KEY]);
     window.SpellManagement?.restoreState(data);
     updatePickedSpellBoxes();

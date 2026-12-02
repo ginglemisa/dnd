@@ -18,11 +18,27 @@
   let pendingData = null, migrationPending = false, migrationNotice = false, hooks = {};
   const clone = value => JSON.parse(JSON.stringify(value));
   const field = id => document.getElementById(id);
+  // 控制項的原值：職業記憶與「換職業／等級」的偵測用（畫面，C2 重做職業區塊時一起改）。算規則的地方經 castingEntry()。
   const currentClass = () => field("class")?.value || "";
   const currentLevel = () => field("level")?.value || "";
+  // 兼職預備（A3）：準備法術的職業那一筆（現在是起始職業，兼職時每個法術屬於某個職業，C6）；等級未填時 0 級，沒選職業時 null。
+  const castingEntry = () => globalScope.getCharacterStartingClassEntry?.(null, { blank: 0 }) || null;
+  // 兼職（C6）：每個準備的法術屬於某個職業（spellClass，空字串＝起始職業）。開了兼職時，spellClass 是起始職業以外的職業的那幾筆
+  // 照那個職業算（名額、法術清單、環階）；角色沒有那個職業時保留、不能用。沒開兼職時照舊全部當起始職業。
+  const multiclassOn = () => globalScope.isCharacterMulticlassEnabled?.() === true;
+  const classEntryOf = classId => (globalScope.getCharacterClassEntries?.(null, { blank: 0 }) || []).find(entry => entry.classId === classId) || null;
+  const isOtherClassEntry = (entry, startingClass = currentClass()) => multiclassOn()
+    && Boolean(entry?.spellClass) && entry.spellClass !== startingClass && CLASS_IDS.has(entry.spellClass);
+  const spellClassOf = entry => multiclassOn() && entry?.spellClass ? entry.spellClass : (castingEntry()?.classId || "");
   const inShareMode = () => globalScope.SHARE_MODE === true;
   const isRestoring = () => restoring || batchDepth > 0 || hooks.isRestoring?.() === true;
   const catalog = () => globalScope.SpellCatalog;
+  // 子職讓職業施法（B2）時的名稱：{ subclass: 子職名稱, list: 清單的職業名稱 }；查不到名稱時 null。
+  function subclassCasterLabels(classId, subclassId, listId) {
+    const subclass = (globalScope.getClassRules?.(classId)?.subclasses || []).find(item => item.id === subclassId);
+    const list = globalScope.getClassRules?.(listId)?.name;
+    return subclass?.name && list ? { subclass: subclass.name, list } : null;
+  }
   const sourceKeyOf = entry => String(entry?.sourceKey || entry?.key || "");
   const safeKey = value => String(value).replace(/[^A-Za-z0-9_-]/g, char => `u${char.codePointAt(0).toString(16)}`);
   const freeUseId = (key, index) => `free-spell-use-${safeKey(key)}-${Number(index) + 1}`;
@@ -69,17 +85,24 @@
     }));
   }
 
+  // options.classId（兼職，C6）：那個職業的名額（職業等級、子職照角色卡）；不給時照舊是起始職業（或 className／level）。
   function getLimits(options = {}) {
-    const className = options.className ?? options.class ?? currentClass();
-    const level = Number(options.level ?? currentLevel());
+    const live = options.classId ? classEntryOf(options.classId) || { classId: options.classId, level: 0, subclassId: "" } : castingEntry();
+    const className = options.className ?? options.class ?? (live?.classId || "");
+    const level = Number(options.level ?? (live?.level ?? 0));
     const accessible = globalScope.CharacterRules?.classCanAccessSpellLevel || globalScope.classCanAccessSpellLevel;
-    // 最高可準備環階：職業法術位開放的環階，以角色可用法術的最高環階為上限（法術有網站版才算）。
+    // 最高可準備環階：職業法術位開放的環階（職業＋子職），以角色可用法術的最高環階為上限（法術有網站版才算）。
+    const spellcaster = { classId: className, level, subclassId: className === live?.classId ? live.subclassId : "" };
     let maxLevel = 0;
     const topRing = catalog()?.getMaxLevel?.() || 0;
-    for (let ring = 1; ring <= topRing; ring += 1) if (accessible?.(className, level, ring)) maxLevel = ring;
+    for (let ring = 1; ring <= topRing; ring += 1) if (accessible?.(spellcaster, ring)) maxLevel = ring;
     const getPrepared = globalScope.CharacterRules?.getPreparedSpellLimit || globalScope.getPreparedSpellLimit;
-    return { cantrips: globalScope.getClassCantripLimit?.(className, level) || 0,
-      prepared: getPrepared?.(className, level) ?? 0, maxLevel };
+    return { cantrips: globalScope.getClassCantripLimit?.(spellcaster) || 0,
+      prepared: getPrepared?.(spellcaster) ?? 0, maxLevel };
+  }
+  // 會施法的職業各自的名額 [{ classId, cantrips, prepared, maxLevel }]（起始職業在前）。
+  function getLimitsByClass() {
+    return (globalScope.getCharacterCasterEntries?.(null, { blank: 0 }) || []).map(entry => ({ classId: entry.classId, ...getLimits({ classId: entry.classId }) }));
   }
   const canManage = () => ["class", "level", "background", "race"].every(id => Boolean(field(id)?.value));
   // 職業記憶只需職業與等級；準備法術等完整管理仍需 canManage。
@@ -94,12 +117,31 @@
     if (mode || entry.spellSource) return "";
     const automatic = state?.__spellManagement?.entries || sources;
     if (automatic.some(item => item.spellSource && item.spellId === entry.spellId)) return "已由來源準備此法術；原玩家選擇仍保留。";
-    const cls = state?.class ?? currentClass(), level = Number(state?.level ?? currentLevel());
-    // 一環以上可用 extraSpellLists 的法表（吟遊詩人「魔法奧祕」）；戲法只看自己的職業法表。
-    const lists = spell.level > 0 ? globalScope.getClassSpellListIds?.(cls, level) || [cls] : [cls];
-    if (!catalog().getClassIds(entry.spellId).some(id => lists.includes(id))) return "目前職業法表不包含此法術。";
+    // 存檔資料（state）照舊只看它的職業與等級；角色卡看準備法術的職業那一筆（法術位看職業＋子職）。
+    const live = castingEntry();
+    // 兼職（C6）：法術屬於起始職業以外的職業時，照角色那個職業那一筆；開了兼職而角色沒有那個職業時保留、不能用。
+    const startingClass = state?.class ?? (live?.classId || "");
+    const stateMulticlass = state ? globalScope.isCharacterMulticlassEnabled?.(state) === true : multiclassOn();
+    const otherClass = stateMulticlass && entry.spellClass && entry.spellClass !== startingClass ? entry.spellClass : "";
+    let other = null;
+    if (otherClass) {
+      other = (globalScope.getCharacterClassEntries?.(state || null, { blank: 0 }) || []).find(item => item.classId === otherClass) || null;
+      if (!other && CLASS_IDS.has(otherClass)) return `角色目前沒有${globalScope.getClassRules?.(otherClass)?.name || otherClass}這個職業。`;
+    }
+    const cls = other ? other.classId : startingClass, level = other ? other.level : Number(state?.level ?? (live?.level ?? 0));
+    // 存檔資料只在職業本身不會施法時看它的子職（子職讓職業施法，B2）；其他職業照舊不看子職。
+    const stateSubclass = state && globalScope.getSubclassSpellcastingRules?.(cls, state.subclass || "") ? String(state.subclass) : "";
+    const subclassId = other ? other.subclassId
+      : cls === live?.classId && (state?.class === undefined || state?.class === null) ? live.subclassId : stateSubclass;
+    // 一環以上可用 extraSpellLists 的法表（吟遊詩人「魔法奧祕」）；戲法只看自己的法術清單（子職讓職業施法時是子職選的清單）。
+    const baseList = globalScope.getClassBaseSpellListId?.(cls, subclassId) || cls;
+    const lists = spell.level > 0 ? globalScope.getClassSpellListIds?.(cls, level, subclassId || undefined) || [baseList] : [baseList];
+    if (!catalog().getClassIds(entry.spellId).some(id => lists.includes(id))) {
+      const caster = baseList !== cls ? subclassCasterLabels(cls, subclassId, baseList) : null;
+      return caster ? `${caster.subclass}使用${caster.list}的法術清單，其中不包含這個法術。` : "目前職業法表不包含此法術。";
+    }
     const accessible = globalScope.CharacterRules?.classCanAccessSpellLevel || globalScope.classCanAccessSpellLevel;
-    if (!level || !accessible?.(cls, level, spell.level)) return "目前等級尚未開放此法術環階。";
+    if (!level || !accessible?.({ classId: cls, level, subclassId }, spell.level)) return "目前等級尚未開放此法術環階。";
     return "";
   }
   const isEntryAvailable = (entry, options = {}) => Boolean(entry?.spellId) && !getAvailabilityReason(entry, options);
@@ -119,8 +161,10 @@
     });
   }
   const getSheetEntries = (options = {}) => [...getEntries(options), ...getLegacyEntries(options)];
+  // options.classId（兼職，C6）：只數屬於那個職業的（spellClass 空字串＝起始職業）。
   function getPreparationCounts(entries = players, options = {}) {
-    const counted = entries.filter(entry => !entry.spellSource && isEntryAvailable(entry, options));
+    const counted = entries.filter(entry => !entry.spellSource && isEntryAvailable(entry, options)
+      && (!options.classId || spellClassOf(entry) === options.classId));
     return { cantrips: counted.filter(entry => Number(entry.level) === 0).length,
       prepared: counted.filter(entry => Number(entry.level) > 0).length };
   }
@@ -163,8 +207,9 @@
     if (inShareMode() || isRestoring() || !hasClassAndLevel()) return true;
     const next = clone(readMemories());
     if (manual) next.manual = { initialized: true, entries: clone(players), freeUses: currentFreeUses() };
+    // 兼職職業準備的不進職業記憶（存在角色的清單裡，C6 的 C2）。
     else if (CLASS_IDS.has(ownerClass)) next.classes[ownerClass] = {
-      initialized: true, level: Number(currentLevel()) || next.classes[ownerClass]?.level || 0, entries: clone(players) };
+      initialized: true, level: Number(currentLevel()) || next.classes[ownerClass]?.level || 0, entries: clone(players.filter(entry => !isOtherClassEntry(entry, ownerClass))) };
     else return true;
     const persisted = writeMemories(next);
     if (persisted && migrationPending) {
@@ -252,12 +297,14 @@
   function addPlayerSpell(spellId, options = {}) {
     if (!canManage()) return false;
     if (inShareMode() && !isRestoring() && globalScope.ShareReadonly?.canPrepareSpell(spellId) !== true) return false;
-    const entry = normalizeEntry({ ...options, spellId, spellClass: options.spellClass || currentClass() });
+    const entry = normalizeEntry({ ...options, spellId, spellClass: options.spellClass || castingEntry()?.classId || "" });
     if (!entry || !catalog()?.getSpell(entry.spellId) || getEntries().some(item => item.spellId === entry.spellId)) return false;
     if (!manual) {
       if (!isEntryAvailable(entry)) return false;
-      const limits = getLimits();
-      const count = getPreparationCounts()[entry.level === 0 ? "cantrips" : "prepared"];
+      // 兼職（C6）：名額看那個法術屬於的職業。
+      const scope = multiclassOn() ? { classId: spellClassOf(entry) } : {};
+      const limits = getLimits(scope);
+      const count = getPreparationCounts(players, scope)[entry.level === 0 ? "cantrips" : "prepared"];
       if (count >= (entry.level === 0 ? limits.cantrips : limits.prepared)) return false;
     }
     players.push(entry); changed({ players: true }); return true;
@@ -301,7 +348,12 @@
     }
     // Keep all saved selections when class or level changes. Availability is
     // evaluated separately, so higher-level spells can become usable again.
-    if (!manual && nextClass) { players = normalizeEntries(target); ownerClass = nextClass; }
+    // 換起始職業時只換掉起始職業的清單，兼職職業準備的留著（C6 的 C2）。
+    if (!manual && nextClass) {
+      const kept = input.id === "class" ? players.filter(entry => isOtherClassEntry(entry, activeClass) && entry.spellClass !== nextClass) : [];
+      players = [...normalizeEntries(target).filter(entry => !isOtherClassEntry(entry, nextClass)), ...kept];
+      ownerClass = nextClass;
+    }
     activeClass = nextClass; activeLevel = nextLevel; activeBackground = nextBackground; activeRace = nextRace;
     replayChange(input, event.isTrusted || event.dndCharacterSelectionCommitted === true); changed({ character: true });
   }
@@ -338,9 +390,13 @@
     });
   }
   // 切換模式時載入的清單；previewMode 供準備法術視窗預覽，不改動目前狀態。
+  // 回到自動管理時，兼職職業準備的從目前清單帶回來（它們不進職業記憶，C6）。
   function modeTarget(next, initial = getEntries()) {
     const memory = readMemories();
-    return next ? memory.manual?.entries || initial : currentClass() ? memory.classes[currentClass()]?.entries || [] : [];
+    if (next) return memory.manual?.entries || initial;
+    if (!currentClass()) return [];
+    return [...(memory.classes[currentClass()]?.entries || []).filter(entry => !isOtherClassEntry(entry)),
+      ...initial.filter(entry => !entry.spellSource && isOtherClassEntry(entry))];
   }
   function previewMode(next) {
     next = next === true;
@@ -453,7 +509,7 @@
     ownerClass = CLASS_IDS.has(currentClass()) ? currentClass() : ""; syncActiveSelection();
     const next = clone(readMemories());
     if (manual) next.manual = { initialized: true, entries: clone(players), freeUses: currentFreeUses() };
-    else if (ownerClass) next.classes[ownerClass] = { initialized: true, level: Number(currentLevel()) || 0, entries: clone(players) };
+    else if (ownerClass) next.classes[ownerClass] = { initialized: true, level: Number(currentLevel()) || 0, entries: clone(players.filter(entry => !isOtherClassEntry(entry, ownerClass))) };
     const persisted = inShareMode() || writeMemories(next), legacyMigrated = migrationPending && persisted;
     migrationNotice = legacyMigrated;
     if (persisted) migrationPending = false;
@@ -524,7 +580,7 @@
     catch (error) { endRestoreBatch(); throw error; }
   }
   globalScope.SpellManagement = Object.freeze({ version: VERSION, storageKeys: Object.freeze([MEMORY_KEY, NOTICE_KEY]),
-    configure(options = {}) { hooks = { ...hooks, ...options }; }, isManual: () => manual, isSwitching: () => switching, canManage, getLimits,
+    configure(options = {}) { hooks = { ...hooks, ...options }; }, isManual: () => manual, isSwitching: () => switching, canManage, getLimits, getLimitsByClass, spellClassOf,
     normalizeEntry, normalizeEntries, entryKey, getEntries, getLegacyEntries, getSheetEntries, getPreparationCounts,
     getLegacySpellIds: () => [...legacy], setLegacySpellIds, legacySource: LEGACY_SOURCE,
     // 法術目錄的自創法術換了（內容庫寫入、其他分頁改了內容庫）：法術頁、準備視窗、跑團等聽 spellmanagementchange 重畫。
