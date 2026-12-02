@@ -356,7 +356,7 @@
 
 /* 「特性」頁籤的職業頁籤列（兼職 C3-a）：外觀同等級列的格子，在等級列上面；每格「職業名 等級」一行。
    data-label-fit 是整列的寫法（full／medium／narrow，JS 量寬度），scroll 時只有這一列左右滑。 */
-.character-features-picker__group--class-tabs + .character-features-picker__group--level { margin-top: 0.45rem; }
+.character-features-picker__group--class-tabs:not([hidden]) + .character-features-picker__group--level { margin-top: 0.45rem; }
 .character-features-picker .character-features-picker__option.character-features-class-tab {
   flex-direction: row;
   gap: 0.3em;
