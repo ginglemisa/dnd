@@ -1977,10 +1977,36 @@ async function swipeToast(page, index, direction, distance) {
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + direction * distance, y }] });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  // Scripted timestamps 16 ms apart: the same swipe speed however busy the machine is.
+  const start = Date.now() / 1000;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", timestamp: start, touchPoints: [{ x, y }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", timestamp: start + 0.016, touchPoints: [{ x: x + direction * distance, y }] });
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", timestamp: start + 0.032, touchPoints: [] });
   await cdp.detach();
+}
+
+// Toasts fill in their text on the next frame and slide or fade for 220 ms. Wait until every toast shows its text,
+// none is leaving and no motion is running, instead of a fixed pause that a busy machine can outlast.
+async function waitToastsIdle(page) {
+  await page.waitForFunction(() => Array.from(document.querySelectorAll("#app-toast .app-toast")).every(toast =>
+    toast.querySelector(".app-toast__message")?.textContent && !toast.dataset.dismissing
+    && toast.getAnimations({ subtree: true }).every(animation => animation.playState !== "running")));
+}
+
+// The slide that fills a removed toast's gap starts in the same task as the removal: note then whether the newest
+// toast is sliding, so a busy machine cannot let the 220 ms motion finish before the test looks.
+async function watchToastReflow(page) {
+  await page.evaluate(() => {
+    window.toastReflowSeen = null;
+    const stack = document.getElementById("app-toast");
+    const observer = new MutationObserver(records => {
+      if (!records.some(record => record.removedNodes.length)) return;
+      observer.disconnect();
+      window.toastReflowSeen = Boolean(stack.lastElementChild?.getAnimations().some(animation =>
+        animation.effect.getKeyframes().some(frame => frame.translate)));
+    });
+    observer.observe(stack, { childList: true });
+  });
 }
 
 async function dragToast(page, index, distance) {
@@ -1995,22 +2021,29 @@ async function dragToast(page, index, distance) {
 }
 
 // Real touch input over CDP, so touch-action, browser panning and pointercancel behave as on a phone.
+// Every event carries a scripted timestamp (the page's event.timeStamp follows it), so the swipe and flick
+// speeds the page computes are the ones the test asks for, however slowly a busy machine delivers the events.
+// send(type, points, afterMs): afterMs after the previous event; without it, the real time (never before the previous event).
 async function openTouch(page) {
   const cdp = await page.context().newCDPSession(page);
-  const send = (type, points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  let clock = 0;
+  const send = (type, points, afterMs) => {
+    clock = afterMs === undefined ? Math.max(Date.now(), clock + 1) : clock + afterMs;
+    return cdp.send("Input.dispatchTouchEvent", { type, timestamp: clock / 1000, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  };
   return {
     send,
-    // stepMs 0 is a flick; a hold before release drops the velocity to zero.
+    // stepMs 0 is a flick (4 ms apart); a hold before release drops the velocity to zero.
     async drag([x0, y0], [x1, y1], { steps = 8, stepMs = 16, hold = 0, release = true } = {}) {
       await send("touchStart", [[x0, y0]]);
       for (let step = 1; step <= steps; step++) {
         if (stepMs) await page.waitForTimeout(stepMs);
-        await send("touchMove", [[x0 + (x1 - x0) * step / steps, y0 + (y1 - y0) * step / steps]]);
+        await send("touchMove", [[x0 + (x1 - x0) * step / steps, y0 + (y1 - y0) * step / steps]], stepMs || 4);
       }
       if (hold) await page.waitForTimeout(hold);
-      if (release) await send("touchEnd", []);
+      if (release) await send("touchEnd", [], hold || 4);
     },
-    end: () => send("touchEnd", []),
+    end: afterMs => send("touchEnd", [], afterMs),
     close: () => cdp.detach()
   };
 }
@@ -2563,7 +2596,7 @@ async function verifyToasts(browser) {
     AppDialog.notify("第二則", { duration: 10000, variant: "dice-roll" });
     AppDialog.notify("第三則", { duration: 10000 });
   });
-  await desktop.waitForTimeout(250);
+  await waitToastsIdle(desktop);
   assert.deepEqual(await toastMessages(desktop), ["第一則", "第二則", "第三則"]);
   await assertStackOrder(desktop);
   assert.equal(await desktop.locator("#app-toast").evaluate(stack => {
@@ -2576,19 +2609,18 @@ async function verifyToasts(browser) {
     toasts[1].getBoundingClientRect().left < toasts[2].getBoundingClientRect().left
   ), true, "Dice roll toast should keep its left alignment");
   await desktop.evaluate(() => AppDialog.notify("第四則", { duration: 10000 }));
-  await desktop.waitForTimeout(250);
+  await waitToastsIdle(desktop);
   assert.deepEqual(await toastMessages(desktop), ["第二則", "第三則", "第四則"]);
   await assertStackOrder(desktop);
+  await watchToastReflow(desktop);
   await dragToast(desktop, 1, -160);
   await desktop.waitForFunction(() => document.querySelectorAll("#app-toast .app-toast").length === 2);
-  assert.equal(await desktop.locator(".app-toast").last().evaluate(toast =>
-    toast.getAnimations().some(animation => animation.effect.getKeyframes().some(frame => frame.translate))
-  ), true, "Remaining toast should animate into the empty space");
-  await desktop.waitForTimeout(250);
+  assert.equal(await desktop.evaluate(() => window.toastReflowSeen), true, "Remaining toast should animate into the empty space");
+  await waitToastsIdle(desktop);
   assert.deepEqual(await toastMessages(desktop), ["第二則", "第四則"]);
   await assertStackOrder(desktop);
   await dragToast(desktop, 0, 56);
-  await desktop.waitForTimeout(250);
+  await waitToastsIdle(desktop);
   assert.deepEqual(await toastMessages(desktop), ["第二則", "第四則"], "A quick short mouse drag still keeps the toast");
   assert.deepEqual(errors, []);
   await desktop.close();
@@ -2603,33 +2635,34 @@ async function verifyToasts(browser) {
     AppDialog.notify("乙", { duration: 10000 });
     AppDialog.notify("丙", { duration: 10000 });
   });
-  await mobile.waitForTimeout(250);
+  await waitToastsIdle(mobile);
+  await watchToastReflow(mobile);
   await swipeToast(mobile, 1, 1, 160);
   await mobile.waitForFunction(() => document.querySelectorAll("#app-toast .app-toast").length === 2);
-  assert.equal(await mobile.locator(".app-toast").last().evaluate(toast =>
-    toast.getAnimations().some(animation => animation.effect.getKeyframes().some(frame => frame.translate))
-  ), true, "Toast above a swiped item should slide down");
-  await mobile.waitForTimeout(250);
+  assert.equal(await mobile.evaluate(() => window.toastReflowSeen), true, "Toast above a swiped item should slide down");
+  await waitToastsIdle(mobile);
   assert.deepEqual(await toastMessages(mobile), ["甲", "丙"]);
   await assertStackOrder(mobile);
   await swipeToast(mobile, 0, -1, 160);
   await mobile.waitForFunction(() => document.querySelectorAll("#app-toast .app-toast").length === 1);
+  await waitToastsIdle(mobile);
   assert.deepEqual(await toastMessages(mobile), ["丙"]);
   await swipeToast(mobile, 0, 1, 30);
+  await waitToastsIdle(mobile);
   assert.deepEqual(await toastMessages(mobile), ["丙"], "Short swipe must keep the toast");
   // 甩動：距離短但夠快就滑除；同樣距離慢慢拖、或拖遠後甩回來則保留。
   await mobile.evaluate(() => AppDialog.notify("甩動", { duration: 10000 }));
-  await mobile.waitForTimeout(250);
+  await waitToastsIdle(mobile);
   const touch = await openTouch(mobile);
   const flickBox = await mobile.locator("#app-toast .app-toast").nth(1).boundingBox();
   const [flickX, flickY] = [flickBox.x + 40, flickBox.y + flickBox.height / 2];
   await touch.drag([flickX, flickY], [flickX + 56, flickY], { steps: 7, stepMs: 50 });
-  await mobile.waitForTimeout(250);
+  await waitToastsIdle(mobile);
   assert.deepEqual(await toastMessages(mobile), ["丙", "甩動"], "A slow short drag keeps the toast");
   await touch.drag([flickX, flickY], [flickX + 220, flickY], { steps: 4, stepMs: 30, release: false });
-  for (const back of [190, 160, 130, 100]) { await mobile.waitForTimeout(25); await touch.send("touchMove", [[flickX + back, flickY]]); }
-  await touch.end();
-  await mobile.waitForTimeout(250);
+  for (const back of [190, 160, 130, 100]) { await mobile.waitForTimeout(25); await touch.send("touchMove", [[flickX + back, flickY]], 25); }
+  await touch.end(4);
+  await waitToastsIdle(mobile);
   assert.deepEqual(await toastMessages(mobile), ["丙", "甩動"], "Flicking back keeps the toast");
   await touch.drag([flickX, flickY], [flickX + 56, flickY], { steps: 2, stepMs: 0 });
   await mobile.waitForFunction(() => document.querySelectorAll("#app-toast .app-toast").length === 1);
@@ -2679,7 +2712,9 @@ async function verifyToastPointerIsolation(page, touch) {
     button.addEventListener("click", () => { window.toastUnderlyingClicks++; });
     document.body.append(button);
   });
-  const message = page.locator(".app-toast__message").last();
+  // The text arrives on the next frame; until then the message is an empty, zero-height line.
+  const message = page.locator(".app-toast__message", { hasText: "隔離測試" });
+  await message.waitFor();
   assert.equal(await message.evaluate(el => {
     const rect = el.getBoundingClientRect();
     return !el.closest("[inert]") && el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
@@ -2690,6 +2725,7 @@ async function verifyToastPointerIsolation(page, touch) {
   await page.evaluate(() => { void AppDialog.showContent({ title: "巢狀測試" }); });
   assert.equal(await page.locator("#app-toast").evaluate(el => el.inert), false, "Nested dialogs must not disable existing toasts");
   await page.evaluate(() => AppDialog.notify("視窗內提示", { duration: 10000 }));
+  await waitToastsIdle(page);
   if (touch) await swipeToast(page, 1, 1, 160);
   else await dragToast(page, 1, 160);
   await page.waitForFunction(() => document.querySelectorAll(".app-toast").length === 1);
@@ -2792,14 +2828,17 @@ async function verifyDialogBackgroundOwnership(page) {
 }
 
 async function verifyToastHold(page) {
-  const selector = ".app-toast__message";
-  await page.evaluate(() => AppDialog.notify("按住保留", { duration: 800 }));
-  const box = await page.locator(selector).boundingBox();
-  assert(box);
+  // The touch must land before the toast expires: open the input session first and touch as soon as the text is
+  // in; 2 s leaves a busy machine time to get there, and the hold is still longer than the whole timeout.
   const cdp = await page.context().newCDPSession(page);
   try {
+    await page.evaluate(() => AppDialog.notify("按住保留", { duration: 2000 }));
+    const message = page.locator(".app-toast__message", { hasText: "按住保留" });
+    await message.waitFor();
+    const box = await message.boundingBox();
+    assert(box);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(2500);
     assert.deepEqual(await toastMessages(page), ["按住保留"], "Holding any part of the toast must pause its timeout");
     // Cancellation must resume the remaining timer.
     await cdp.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
@@ -5128,10 +5167,21 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
         }
       }
       const forward = guidance.getByRole("button", { name: "前往自行管理", exact: true });
+      // 跳過去的標示只亮 1.8 秒：先記下它亮過，機器忙、輪詢晚到時才不會錯過。
+      await page.evaluate(() => {
+        const section = document.getElementById("feat-management-section");
+        window.featJumpHighlighted = false;
+        const observer = new MutationObserver(() => {
+          if (!section.classList.contains("onboarding-jump-target")) return;
+          window.featJumpHighlighted = true;
+          observer.disconnect();
+        });
+        observer.observe(section, { attributes: true, attributeFilter: ["class"] });
+      });
       await forward.focus();
       await page.keyboard.press("Enter");
       await page.waitForFunction(() => !document.getElementById("character-features-modal")
-        && document.getElementById("feat-management-section").classList.contains("onboarding-jump-target")
+        && window.featJumpHighlighted
         && (document.activeElement?.closest("#feats-area") || document.activeElement?.id === "feat-add-empty"));
       assert.deepEqual(await page.evaluate(() => collectStateObject()), before, "manual guidance navigation preserves all selections");
     }
