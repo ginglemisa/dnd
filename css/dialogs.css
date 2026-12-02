@@ -2249,27 +2249,23 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   dominant-baseline: central;
 }
 
-/* 牧師：上下兩行（左上、右下輪流亮，底線跟著唱）。 */
-.class-ritual-dual {
+/* 牧師：柔焦浮現（一句一行或上下兩行，每個字各自浮上來）。 */
+.class-ritual-soft {
   position: absolute;
-  font-family: var(--font-heading, sans-serif);
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: "Songti TC", "Noto Serif TC", "Noto Serif CJK TC", "PMingLiU", serif;
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.25;
   white-space: nowrap;
 }
 
-.class-ritual-dual--a { left: 8cqw; top: 20cqh; }
-.class-ritual-dual--b { right: 8cqw; bottom: 20cqh; }
-
-.class-ritual-dual > i {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -0.16em;
-  height: 0.1em;
-  background: var(--accent);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
+.class-ritual-soft__row > span {
+  display: inline-block;
+  will-change: transform, opacity, filter;
 }
 
 /* 戰士：蓋章（三顆歪印章）。 */

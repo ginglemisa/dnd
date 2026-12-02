@@ -10,7 +10,7 @@
  *
  * 文字動畫改寫自 claude-animated-text（https://github.com/pound0423/claude-animated-text）的
  * 「02 Hit by hit」「03 Stamp」「07 Fly through」「13 Path ribbon」「15 Depth columns」「19 Typewriter」「35 Orbit ring」
- * 「39 Slice in」「43 Two-line karaoke」「46 Lyric scroll」「59 Slow creep」「60 Double vision」
+ * 「39 Slice in」「45 Soft rise」「46 Lyric scroll」「59 Slow creep」「60 Double vision」
  * 與小工具（clamp、lerp、seg、緩動、rnd、fit、直書跑馬燈 mq），原授權如下：
  *
  * MIT License
@@ -196,9 +196,8 @@
   };
 
   // 吟遊詩人：13 Path ribbon（彎道）。一整段搭訕詞沿著彎曲的色帶從右往左流過，流完接回開頭。
-  // 每秒流過 36 個單位（約 2.4 個字；展示頁是 24，整段約 230 字太慢）。
-  const BARD_LINE = "這位美麗的女士請原諒我的冒昧但當我踏進這間酒館的那一刻我便知道命運女神一定偷偷修改了我的人生劇本因為即便我曾見過精靈王國的月光矮人王冠上的寶石以及金龍巢穴中堆積如山的財寶也沒有任何事物能與妳的雙眼相提並論倘若妳願意賞光與我共飲一杯我將為妳譜寫一首足以流傳千年的歌謠當然如果妳不喜歡音樂我也略懂舞蹈詩詞廚藝按摩與二十七種不同風格的情話另外我想冒昧請教一下站在妳身後那位拿著菜刀面色不善的先生是妳的丈夫還是我今晚的任務　　　";
-  const BARD_SPEED = 36;
+  // 每秒流過 72 個單位（約 4.8 個字；展示頁是 24，使用者 12-02 先加快到 36、再加快兩倍）。
+  const BARD_SPEED = 72;
 
   function bardEffect(root) {
     const id = `class-ritual-path-${++svgUid}`;
@@ -236,8 +235,8 @@
     };
   }
 
-  // 牧師：43 Two-line karaoke（上下兩行）。每句拆成上下兩段：左上一段、右下一段輪流亮起、底線跟著唱；
-  // 速度是展示頁的兩倍（每段 1.1 秒；使用者 12-02），唱完最後一句接回第一句。
+  // 牧師：45 Soft rise（柔焦浮現）。一次一句，每個字依序從模糊裡浮上來，停一下再一起散掉；
+  // 字太多（超過 9 個字寬）的句子分成上下兩行（使用者 12-02）。速度是展示頁的兩倍，唱完最後一句接回第一句。
   const CLERIC_LINES = Object.freeze([
     ["願神明原諒你，", "我還在努力"],
     ["你怎麼又剩", "一滴血了？"],
@@ -255,37 +254,47 @@
     ["奇怪，", "今天怎麼這麼安靜？"],
     ["感謝神明！", "今晚終於有熱湯喝了！"]
   ]);
+  const CLERIC_ONE_ROW = 9;
 
   function clericEffect(root) {
-    const segments = CLERIC_LINES.flat();
-    const size = `min(19cqmin, ${(72 / Math.max(...segments.map(textWidth))).toFixed(2)}cqw)`;
-    const make = side => {
-      const row = el("div", `class-ritual-dual class-ritual-dual--${side}`);
-      const text = el("span");
-      const bar = el("i");
-      row.append(text, bar);
-      row.style.fontSize = size;
-      root.appendChild(row);
-      return { row, text, bar };
-    };
-    const top = make("a");
-    const bottom = make("b");
-    const D = 2.2;
+    const box = el("div", "class-ritual-soft");
+    root.appendChild(box);
+    const sentences = CLERIC_LINES.map(([first, second]) => (textWidth(first + second) <= CLERIC_ONE_ROW ? [first + second] : [first, second]));
+    // 每句：字一個接一個浮上來（每字錯開 0.09 秒），整句停留，最後 0.7 秒散掉（展示頁的節奏），再整體加快兩倍。
+    const durations = sentences.map(rows => Array.from(rows.join("")).length * 0.09 + 3);
+    const total = durations.reduce((a, b) => a + b, 0);
+    let shown = -1;
+    let chars = [];
     return {
-      settleAt: 0.5,
+      settleAt: 0.9,
       loop: true,
       frame(t) {
         const u = t * 2;
-        const step = Math.floor(u / D);
-        const tt = u % D;
-        const topActive = step % 2 === 0;
-        const fadeIn = seg(tt, 0, 0.3);
-        const progress = seg(tt, 0.15, D - 0.25);
-        setText(top.text, pickAt(segments, 2 * Math.floor((step + 1) / 2)));
-        setText(bottom.text, pickAt(segments, 2 * Math.floor(step / 2) + 1));
-        [[top, topActive], [bottom, !topActive]].forEach(([line, active]) => {
-          line.row.style.opacity = active ? "1" : (0.3 * fadeIn).toFixed(3);
-          line.bar.style.transform = `scaleX(${active ? progress.toFixed(3) : 0})`;
+        let tt = u % total;
+        let index = 0;
+        while (index < durations.length - 1 && tt >= durations[index]) {
+          tt -= durations[index];
+          index += 1;
+        }
+        if (index !== shown) {
+          shown = index;
+          const rows = sentences[index];
+          box.style.fontSize = fitSize(rows.reduce((a, b) => (textWidth(b) > textWidth(a) ? b : a)), 28, 84);
+          box.textContent = "";
+          chars = [];
+          rows.forEach(text => {
+            const row = el("div", "class-ritual-soft__row");
+            Array.from(text).forEach(ch => chars.push(row.appendChild(el("span", null, ch))));
+            box.appendChild(row);
+          });
+        }
+        const out = seg(tt, durations[index] - 0.7, durations[index]);
+        chars.forEach((span, j) => {
+          const p = ease.out(seg(tt, 0.1 + j * 0.09, 0.9 + j * 0.09));
+          const blur = (1 - p) * 1.4 + out * 1.6;
+          span.style.transform = `translateY(${((1 - p) * 6 - out * 3).toFixed(2)}cqmin)`;
+          span.style.opacity = (p * (1 - out)).toFixed(3);
+          span.style.filter = blur > 0.02 ? `blur(${blur.toFixed(2)}cqmin)` : "none";
         });
       },
       done() {}
@@ -398,7 +407,7 @@
     };
   }
 
-  // 遊俠：07 Fly through（穿過去）。一個詞放大穿過鏡頭，露出下一個詞，一個接一個。
+  // 遊俠：07 Fly through（穿過去）。一個詞放大穿過鏡頭，露出下一個詞，一個接一個；速度是展示頁的 2.5 倍（使用者 12-02，每個詞約 0.76 秒）。
   const RANGER_WORDS = Object.freeze(["搭箭", "張弓", "誘敵", "溯蹤", "警戒", "破風", "斥候", "追獵", "足印", "索敵", "識途", "尋跡"]);
 
   function rangerEffect(root) {
@@ -409,13 +418,15 @@
     root.appendChild(pile);
     const D = 1.9;
     const hold = 1.25;
+    const SPEED = 2.5;
     let shown = -1;
     return {
-      settleAt: hold,
+      settleAt: hold / SPEED,
       loop: true,
       frame(t) {
-        const index = Math.floor(t / D);
-        const tt = t % D;
+        const u = t * SPEED;
+        const index = Math.floor(u / D);
+        const tt = u % D;
         if (index !== shown) {
           shown = index;
           const now = pickAt(RANGER_WORDS, index);
