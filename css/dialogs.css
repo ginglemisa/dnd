@@ -2511,10 +2511,13 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   line-height: 1.6;
 }
 
-/* 兼職視窗（兼職 C3，multiclass-ui.js 的 openAddDialog）：開頭一句、屬性 13 的提醒、核心創角資訊與 1 級特性兩張表、施法職業的備註。 */
+/* 兼職的核心創角資訊＋1 級特性表（兼職 C3，multiclass-ui.js 的 buildMulticlassInfo）：兼職視窗與角色已兼職的職業在「職業」頁
+   （網站版）顯示的同一份。兩張表照職業頁的「核心創角資訊」（.class-core-profile-table，base.css）與「特性表格」（.class-feature-table）；
+   小標題照職業頁「職業」頁籤的區塊標題，區塊之間一條分隔線。 */
 .multiclass-add {
   display: grid;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .multiclass-add p {
@@ -2531,42 +2534,40 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   font-weight: 700;
 }
 
-.multiclass-add__heading {
-  margin: 0.25rem 0 0;
-  padding-left: 0.6rem;
-  border-left: 4px solid var(--accent);
+.multiclass-add > section {
+  min-width: 0;
+}
+
+.multiclass-add > section + section {
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--border);
+}
+
+.multiclass-add > section > h3 {
+  margin: 0 0 0.6rem;
   color: var(--text);
-  font-size: var(--fs-md);
-  line-height: 1.35;
+  font-size: var(--fs-lg);
 }
 
-.multiclass-add__table {
-  width: 100%;
-  border-collapse: collapse;
-  background: var(--surface-strong);
-  font-size: var(--fs-sm);
+.multiclass-add .class-feature-table-wrap {
+  margin: 0;
 }
 
-.multiclass-add__table :is(th, td) {
-  padding: 0.4rem 0.55rem;
-  border: 1px solid var(--border);
+/* 第一欄是職業特性（職業頁特性表的說明欄在第三欄）：說明欄靠左，其他數字欄置中。 */
+.multiclass-add__level-table th:first-child,
+.multiclass-add__level-table td:first-child {
   text-align: left;
-  vertical-align: top;
+  line-height: 1.5;
 }
 
-.multiclass-add__table th {
-  background: var(--surface-muted);
-  color: var(--text);
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.multiclass-add__table--level :is(th, td):not(:first-child) {
+.multiclass-add__level-table th:nth-child(3),
+.multiclass-add__level-table td:nth-child(3) {
   text-align: center;
-  white-space: nowrap;
+  line-height: 1.42;
 }
 
 .multiclass-add__note {
+  margin-top: 0.5rem !important;
   color: var(--text-muted);
   font-size: var(--fs-sm);
 }

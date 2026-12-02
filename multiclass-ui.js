@@ -645,14 +645,14 @@
     return node;
   }
 
-  function buildTable(rows) {
-    const table = el("table", "multiclass-add__table");
+  // 兼職的核心創角資訊：照職業頁「核心創角資訊」表的寫法（.class-core-profile-table，兩欄、第一欄是標題）。
+  function buildTable(rows, label) {
+    const table = el("table", "class-core-profile-table");
+    table.setAttribute("aria-label", label);
     const body = document.createElement("tbody");
-    rows.forEach(([label, value]) => {
+    rows.forEach(([name, value]) => {
       const row = document.createElement("tr");
-      const head = el("th", "", label);
-      head.scope = "row";
-      row.append(head, el("td", "", value));
+      row.append(el("td", "", name), el("td", "", value));
       body.appendChild(row);
     });
     table.appendChild(body);
@@ -670,13 +670,15 @@
     return rows;
   }
 
-  // 1 級的職業特性表：職業特性（1 級能力名稱）＋ progression 第 1 級有數字、不是 hidden 的欄（不放熟練加值：看總等級）。
+  // 1 級的職業特性表：照職業頁「特性表格」的寫法（.class-feature-table，外面一層 .class-feature-table-wrap）；
+  // 職業特性（1 級能力名稱）＋ progression 第 1 級有數字、不是 hidden 的欄（不放熟練加值：看總等級）。
   function buildLevelOneTable(rules) {
     const columns = Object.values(rules.progression || {})
       .filter(column => column && !column.hidden && column.byLevel && column.byLevel[1] !== null && column.byLevel[1] !== undefined)
       .map(column => ({ label: column.label, value: String(column.format ? column.format.replace("{}", column.byLevel[1]) : column.byLevel[1]) }));
     const features = (rules.features || []).filter(feature => feature.level === 1 && !feature.hidden).map(feature => feature.name).join("、") || "—";
-    const table = el("table", "multiclass-add__table multiclass-add__table--level");
+    const wrap = el("div", "class-feature-table-wrap");
+    const table = el("table", "class-feature-table multiclass-add__level-table");
     const head = document.createElement("thead");
     const headRow = document.createElement("tr");
     ["職業特性", ...columns.map(column => column.label)].forEach(label => {
@@ -690,30 +692,40 @@
     [features, ...columns.map(column => column.value)].forEach(value => row.appendChild(el("td", "", value)));
     body.appendChild(row);
     table.append(head, body);
-    return table;
+    wrap.appendChild(table);
+    return wrap;
   }
 
-  function buildAddDialogContent(classId, rules, total) {
+  /**
+   * 兼職的核心創角資訊＋1 級特性表（C3：兼職視窗，與角色已兼職的職業在「職業」頁網站版預設顯示的同一份）。
+   * options.total：給了就是兼職視窗，開頭寫總等級的變化、屬性不到 13 時一行提醒；職業頁不給。
+   */
+  function buildMulticlassInfo(classId, options = {}) {
+    const rules = getRules(classId);
+    if (!rules) return null;
     const name = rules.name;
     const minimum = globalScope.getMulticlassRules?.()?.minimumScore;
     const content = el("div", "multiclass-add");
-    content.appendChild(el("p", "multiclass-add__lead", `將${name} 1 級加入兼職，角色總等級 ${total} → ${total + 1}。`));
-    const prerequisite = Number.isInteger(minimum) ? checkClassPrerequisite(classId, minimum) : null;
-    if (prerequisite) content.appendChild(el("p", "multiclass-add__warning", `兼職${name}需要${prerequisite.text}。仍然可以加入，數值頁的提醒清單會列出這一項。`));
-    content.appendChild(el("h3", "multiclass-add__heading", "兼職的核心創角資訊"));
+    if (Number.isInteger(options.total)) {
+      content.appendChild(el("p", "multiclass-add__lead", `將${name} 1 級加入兼職，角色總等級 ${options.total} → ${options.total + 1}。`));
+      const prerequisite = Number.isInteger(minimum) ? checkClassPrerequisite(classId, minimum) : null;
+      if (prerequisite) content.appendChild(el("p", "multiclass-add__warning", `兼職${name}需要${prerequisite.text}。仍然可以加入，數值頁的提醒清單會列出這一項。`));
+    }
     const requirement = describeRequirement(globalScope.getClassPrimaryAbilities?.(classId));
     const abilityNames = requirement ? joinWith(requirement.abilities.map(code => ABILITY_LABELS[code]), requirement.any ? "或" : "與") : "—";
     const gains = getMulticlassGainRows(classId);
-    content.appendChild(buildTable([
+    const core = el("section", "class-core-creation-info multiclass-add__core");
+    core.append(el("h3", "", "兼職的核心創角資訊"), buildTable([
       ["關鍵屬性", Number.isInteger(minimum) ? `${abilityNames}（兼職需要 ${minimum} 以上）` : abilityNames],
       ["生命骰", `D${rules.hitDie}，加入後多一顆`],
       ...(gains.length ? gains : [["熟練", `不會獲得（兼職${name}只取得生命骰）`]]),
       ["不會獲得", `豁免熟練、初始裝備${gains.length ? "，以及兼職沒有列出的熟練" : ""}`]
-    ]));
-    content.appendChild(el("h3", "multiclass-add__heading", "1 級的職業特性"));
-    content.appendChild(buildLevelOneTable(rules));
+    ], `兼職${name}的核心創角資訊`));
+    const level = el("section", "class-feature-table-details multiclass-add__level");
+    level.append(el("h3", "", "1 級的職業特性"), buildLevelOneTable(rules));
     // 契約魔法（契術師）的法術位另外算，不和其他施法職業合併，不寫這一句。
-    if (["full", "half", "third"].includes(rules.spellcasting)) content.appendChild(el("p", "multiclass-add__note", "法術位與其他施法職業合併計算"));
+    if (["full", "half", "third"].includes(rules.spellcasting)) level.appendChild(el("p", "multiclass-add__note", "法術位與其他施法職業合併計算"));
+    content.append(core, level);
     return content;
   }
 
@@ -732,7 +744,7 @@
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `加入兼職：${rules.name}`,
       variant: "multiclass-add",
-      content: buildAddDialogContent(classId, rules, getDisplayTotal()),
+      content: buildMulticlassInfo(classId, { total: getDisplayTotal() }),
       cancelLabel: "取消",
       confirmLabel: `加入${rules.name}`,
       trigger
@@ -1048,7 +1060,7 @@
     });
   }
 
-  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, setTourExpanded, revealOverview, revealOverviewFor, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
+  globalScope.MulticlassUI = Object.freeze({ render, syncMenuSwitch, openAddDialog, buildMulticlassInfo, setTourExpanded, revealOverview, revealOverviewFor, getPrerequisiteIssues, getTotalLevelTip, getDisplayTotal, openHitDiceDialog });
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });

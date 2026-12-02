@@ -720,7 +720,7 @@
   border-top: 1px dashed var(--border-strong);
 }
 
-/* 職業圖示右下角的小點：角色擁有的職業（B14、B15）。 */
+/* 職業圖示右下角的標記：角色擁有的職業（B14、B15）。起始職業是實心點、兼職是空心圈（同大小、同強調色；使用者 12-02）。 */
 .character-features-picker .character-features-picker__option {
   position: relative;
 }
@@ -729,10 +729,21 @@
   position: absolute;
   right: 0.3rem;
   bottom: 0.3rem;
-  width: 7px;
-  height: 7px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--accent);
   border-radius: 50%;
   background: var(--accent);
+}
+
+.character-features-picker__owned[data-owned-kind="multiclass"] {
+  background: transparent;
+}
+
+/* 角色已兼職的職業「職業」頁的「顯示原表格／顯示兼職表格」只換網站版：SRD 版時收起。 */
+.character-feature-panel[data-content-version="srd"] [data-class-view-action="creation-table"] {
+  display: none;
 }
 
 .character-features-picker__owned[hidden] {
