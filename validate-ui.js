@@ -8775,20 +8775,28 @@ async function verifyMulticlassC7Data(browser, url) {
       const state = collectStateObject({ includeDerivedSpellRows: true });
       const third = buildPdfFieldPayload(state, {});
       const official = buildPdfFieldPayload(state, { sheetTemplate: "official" });
+      // 熟練（C5 的兼職熟練）：法師 3＋戰士 2 多了軍用武器、輕甲、中甲與盾牌（沒有重甲）；法師＋盜賊多了盜賊工具。
+      applyStateObject({ ...base, class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 2, subclassId: "" }] } });
+      const fighter = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
+      applyStateObject({ ...base, class: "wizard", level: "3", __multiclass: { enabled: true, classes: [{ classId: "rogue", level: 2, subclassId: "" }] } });
+      const rogue = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
+      const proficiencies = [fighter.weaponsProficiency1, fighter.chk_light1, fighter.chk_medium1, fighter.chk_heavy1, fighter.chk_shld1, rogue.toolsProficiency1.includes("盜賊工具")];
       applyStateObject({ ...base, class: "barbarian", level: "5" });
       const single = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }), {});
       return {
         third: [third.Subclass1, third.Class1, third.Level1, third.hp_dice_max1, third.proficiencyBonus1],
         official: [official.class, official.sub, official.LV, official["max-hd"]],
         blocks: `${third.classFeatures1}\n${third.classFeatures2}`.split("\n").filter(line => line.startsWith("【")),
-        single: [single.Subclass1, single.Level1, single.hp_dice_max1, single.classFeatures1.startsWith("【")]
+        single: [single.Subclass1, single.Level1, single.hp_dice_max1, single.classFeatures1.startsWith("【")],
+        proficiencies
       };
     }, base);
     assert.deepEqual(pdf, {
       third: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "12／8", "+4"],
       official: ["野蠻人 5／武僧 3／牧師 2", "狂戰士道途／散打鬥士", "10", "5d12+5d8"],
       blocks: ["【野蠻人 5 級】", "【武僧 3 級】", "【牧師 2 級】"],
-      single: ["野蠻人", "5", "12", false]
+      single: ["野蠻人", "5", "12", false],
+      proficiencies: ["簡易武器和軍用武器", true, true, false, true, true]
     }, "the PDF writes every class; a single class stays as before");
     assert.deepEqual(pageErrors, [], "no page errors");
     console.log("Multiclass C7: load/share use every class (druid forms, pact weapon, martial arts); PDF class, subclass, level, hit dice and feature blocks passed.");
