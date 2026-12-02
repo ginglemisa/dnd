@@ -1852,7 +1852,8 @@ function renderMulticlassFeatureContainer(entry, container) {
   template.innerHTML = highlightSpellNamesInClassFeature(getClassFeatureHtmlBeforeLevel(classFeatures[entry.classId], entry.level + 1, entry.subclassId));
   const abilities = template.content.querySelector('[data-class-feature-panel="class"]');
   container.replaceChildren(abilities || document.createTextNode("無資料"));
-  renderClassFeatChoices(entry.classId);
+  // 屬性值提升（含傳奇恩惠）的專長格放在數值頁的隱藏收納處、頂層 ID（C5），這裡只畫戰鬥風格這類專長選單；屬性值提升段落只有文字。
+  renderClassFeatChoices(entry.classId, spec => spec.type !== "level");
   renderMissionCantripChoices(container);
   // 自創子職的段落與玩家選；找不到的自創子職寫一句說明（照這個職業存的子職原值）。
   window.UserContent?.decorateSubclassFeatures?.(container, { classId: entry.classId, level: entry.level, subclassId: entry.rawSubclassId || "" });
@@ -1901,7 +1902,9 @@ window.renderMulticlassFeatureContainers = renderMulticlassFeatureContainers;
 
 /**
  * 把一個兼職職業畫面上的選擇收進 __multiclass 那一筆的 options（玩家改了容器或附錄裡的控制項時）。
- * 合併式：畫面上沒有的控制項（等級降低暫時拿掉的）保留存著的值；下拉存著的值不在選單裡（例如武器暫時沒有熟練）時也保留。
+ * 合併式：只改這個職業容器與附錄裡有的控制項的鍵，其他鍵原樣保留——別處存在同一份 options 的值（數值頁的兼職德魯伊地貌
+ * druid-land、C5 的兼職工具 multiclass-tool-<n>）、畫面上沒有的控制項（等級降低暫時拿掉的）；下拉存著的值不在選單裡
+ * （例如武器暫時沒有熟練）時也保留。唯一例外是換了子職後別的子職的選項（職業選項的 ID）會拿掉。
  */
 function captureMulticlassFeatureOptions(classId) {
   if (!classId || window.SHARE_MODE === true || autosaveSuspended) return false;
@@ -1951,7 +1954,8 @@ function getClassStaticControlIds(classId) {
 function isMulticlassOptionKey(classId, id) {
   if (id === "druid-land") return classId === "druid";
   if (getClassStaticControlIds(classId).has(id)) return true;
-  if (id.startsWith(`feat-choice-${classId}-level-`) || id.startsWith(`feat-choice-fighting-style-${classId}`)) return true;
+  // 屬性值提升的專長格（feat-choice-<職業>-level-N）是頂層欄位（C5），不進 options。
+  if (id.startsWith(`feat-choice-fighting-style-${classId}`)) return true;
   if (id.endsWith("-cantrip") && getClassOptionRules().availability.get(id.slice(0, -"-cantrip".length))?.className === classId) return true;
   if (classId === "warlock" && (isEldritchInvocationCheckboxId(id) || isAgonizingBlastSelectId(id) || id.startsWith("feat-choice-lessons-"))) return true;
   return classId === "sorcerer" && id.startsWith("metamagic-option-");

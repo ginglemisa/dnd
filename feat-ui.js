@@ -533,9 +533,9 @@ function appendFeatChoice(container, spec, previousValue = "") {
   else container.append(wrap);
 }
 
-// classId：只補這個職業的專長選單（它的容器剛重畫；省略時補全部）。
-function renderClassFeatChoices(classId) {
-  getFeatChoiceSpecs().filter(spec => spec.source === "class" && (!classId || spec.classId === classId))
+// classId：只補這個職業的專長選單（它的容器剛重畫；省略時補全部）；include：再篩一次（兼職的容器不放屬性值提升的格子，C5）。
+function renderClassFeatChoices(classId, include = () => true) {
+  getFeatChoiceSpecs().filter(spec => spec.source === "class" && (!classId || spec.classId === classId) && include(spec))
     .forEach(spec => appendFeatChoice(getClassFeatChoiceSection(spec), spec));
 }
 

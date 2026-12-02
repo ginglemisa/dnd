@@ -160,9 +160,10 @@ async function verifyMulticlassClassOptions(browser, url) {
       return { containers: Array.from(document.querySelectorAll(".class-features-extra"), container => [container.id, container.hidden]),
         ranger: control("ranger-fighting-style"), invocation: control("eldritch-invocation-1-1"), paladin: control("paladin-fighting-style"),
         featInRanger: Boolean(document.querySelector("#classFeatures-ranger #feat-choice-fighting-style-ranger")),
+        asiInWarlock: document.querySelectorAll('#classFeatures-warlock [id^="feat-choice-warlock-level-"]').length,
         checked: ["ranger-fighting-style", "paladin-fighting-style", "cleric-guardian"].map(id => isCharacterClassOptionChecked(id)) };
     }), { containers: [["classFeatures-ranger", true], ["classFeatures-warlock", true]], ranger: [true, "true", "ranger"], invocation: [true, "true", "warlock"],
-      paladin: [false, "", ""], featInRanger: true, checked: [true, false, false] }, "multiclass options are drawn in their own containers from options");
+      paladin: [false, "", ""], featInRanger: true, asiInWarlock: 0, checked: [true, false, false] }, "multiclass options are drawn in their own containers from options");
 
     // 提醒：角色有兩個以上職業時，沒寫職業名的提醒前面加「職業名：」。
     const loadedReminders = await reminders();
@@ -203,6 +204,15 @@ async function verifyMulticlassClassOptions(browser, url) {
     await page.locator("#ranger-fighting-style").check();
     await page.waitForTimeout(20);
     assert.deepEqual((await state()).classes[0].options, { values: { "ranger-fighting-style": true }, lists: {} }, "checking stores it again");
+    // 合併式：別處存在同一份 options 的鍵（C2 的兼職德魯伊地貌、C5 的兼職工具）在容器改了選擇時保留。
+    await page.evaluate(() => setCharacterMulticlassOptions("ranger", { values: { ...getCharacterMulticlassOptions("ranger").values, "druid-land": "arid", "multiclass-tool-1": "盜賊工具" }, lists: {} }));
+    await page.locator("#ranger-fighting-style").uncheck();
+    await page.waitForTimeout(20);
+    assert.deepEqual((await state()).classes[0].options, { values: { "druid-land": "arid", "multiclass-tool-1": "盜賊工具" }, lists: {} }, "keys stored elsewhere survive a container change");
+    await page.evaluate(() => setCharacterMulticlassOptions("ranger", { values: {}, lists: {} }));
+    await page.locator("#ranger-fighting-style").check();
+    await page.waitForTimeout(20);
+    assert.deepEqual((await state()).classes[0].options, { values: { "ranger-fighting-style": true }, lists: {} }, "back to only the fighting style");
     // 查看高等級特性：兼職的高等級文字接在它自己的容器後面（只有文字）。
     await page.locator('#class-abilities-panel [data-class-view-action="high"]').click();
     assert.deepEqual(await page.evaluate(() => { const high = document.querySelector('.class-features-extra-high[data-class-features-class="ranger"]');
