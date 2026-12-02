@@ -2352,7 +2352,8 @@ async function verifyPageSwipe(browser, url) {
     assert(versionSwitch, "the class page shows the site/SRD switch");
     const switchY = versionSwitch.y + versionSwitch.height / 2;
     await stays("a swipe from the site/SRD switch", () => touch.drag([versionSwitch.x + versionSwitch.width / 2, switchY], [left, switchY], { steps: 4, stepMs: 0 }));
-    await page.evaluate(() => window.getSelection().selectAllChildren(document.querySelector("#classCreationInfo p")));
+    // 「職業」頁網站版預設是角色的表格（#classCharacterTable，C3），選看得到的那一段字。
+    await page.evaluate(() => window.getSelection().selectAllChildren(Array.from(document.querySelectorAll("#classCharacterTable p, #classCreationInfo p")).find(node => node.getClientRects().length)));
     y = await startY();
     await stays("a swipe while text is selected", () => touch.drag([right, y], [left, y], { stepMs: 30, hold: 150 }));
     await page.evaluate(() => window.getSelection().removeAllRanges());
@@ -3422,7 +3423,12 @@ async function verifyClassViewRow(browser, url) {
 
     // 角色擁有的職業：「職業」頁右邊留白（A4），「特性」頁「查看高等級特性」接著列出更高等級（B5）。
     await page.locator("#level").selectOption("5");
-    assert.equal(await rowText("creation"), "子職：奉獻之誓", "the class tab has no button for the owned class");
+    // 「職業」頁：角色擁有的職業預設是角色的表格，右邊「顯示原表格」（使用者 12-02；取代 A4 的留白）。
+    assert.equal(await rowText("creation"), "子職：奉獻之誓顯示原表格", "the class tab offers the original table for the owned class");
+    assert.deepEqual(await page.evaluate(() => [Array.from(document.querySelectorAll("#classCharacterTable section > h3"), node => node.textContent),
+      Array.from(document.querySelectorAll("#classCharacterTable .class-feature-table tbody tr"), row => row.cells[0].textContent).join(),
+      Array.from(document.querySelectorAll("#classCharacterTable .class-feature-table thead th"), cell => cell.textContent).slice(0, 2)]),
+    [["核心創角資訊", "1～5 級的職業特性"], "1,2,3,4,5", ["等級", "熟練加值"]], "the character table lists the levels up to the class level");
     await tab("class");
     assert.equal(await rowText("class"), "子職：奉獻之誓查看高等級特性");
     await action("class", "high").click();
@@ -3475,8 +3481,10 @@ async function verifyClassViewRow(browser, url) {
       // 兩張表照職業頁的寫法（使用者 12-02）：核心創角資訊 .class-core-profile-table、1 級特性 .class-feature-table。
       Array.from(root.querySelectorAll(".multiclass-add > section > h3"), node => node.textContent),
       Array.from(root.querySelectorAll(".class-core-profile-table tr"), row => row.textContent),
-      Array.from(root.querySelectorAll(".class-feature-table-wrap > .class-feature-table th"), cell => cell.textContent),
-      Array.from(root.querySelectorAll(".class-feature-table-wrap > .class-feature-table td"), cell => cell.textContent),
+      Array.from(root.querySelectorAll(".class-feature-table-wrap > .class-feature-table th"), cell => cell.textContent).slice(0, 5),
+      Array.from(root.querySelectorAll(".class-feature-table-wrap > .class-feature-table td"), cell => cell.textContent).slice(0, 5),
+      root.querySelectorAll(".class-feature-table tbody tr").length,
+      root.querySelectorAll(".class-feature-jump").length,
       root.querySelector(".multiclass-add__note")?.textContent,
       root.querySelector(".class-ritual-stage") === null
     ]), [
@@ -3484,8 +3492,11 @@ async function verifyClassViewRow(browser, url) {
       "兼職法師需要智力達 13 以上（目前 8）。仍然可以加入，數值頁的提醒清單會列出這一項。",
       ["兼職的核心創角資訊", "1 級的職業特性"],
       ["關鍵屬性智力（兼職需要 13 以上）", "生命骰D6，加入後多一顆", "熟練不會獲得（兼職法師只取得生命骰）", "不會獲得豁免熟練、初始裝備"],
-      ["職業特性", "戲法", "準備法術", "１環"],
-      ["施法、儀式精通、奧術回想", "3", "4", "2"],
+      // 職業頁那一張特性表只留 1 級、拿掉熟練加值欄；視窗裡沒有「特性」頁可跳，能力名稱是一般文字。
+      ["等級", "職業特性", "戲法", "準備法術", "１環"],
+      ["1", "施法，儀式精通，奧術回想", "3", "4", "2"],
+      1,
+      0,
       "法術位與其他施法職業合併計算",
       true
     ], "the multiclass dialog reads the class rules");
@@ -3511,13 +3522,13 @@ async function verifyClassViewRow(browser, url) {
         return [button.getAttribute("aria-label"), dot.dataset.ownedKind, getComputedStyle(dot).clipPath.startsWith("polygon"), getComputedStyle(dot).borderRadius];
       })),
     [["聖騎士（角色的起始職業）", "starting", true, "0px"], ["法師（角色的兼職）", "multiclass", false, "50%"]], "the starting class has a star, the multiclass a dot");
-    // 已兼職的職業，「職業」頁網站版預設是兼職表格；「顯示原表格」⇄「顯示兼職表格」切換（使用者 12-02）。
+    // 已兼職的職業，「職業」頁網站版預設是兼職表格；「顯示原表格」⇄「顯示角色表格」切換（使用者 12-02）。
     await tab("creation");
     const creationTable = () => page.evaluate(() => [document.querySelector('#class-creation-panel [data-class-view-action="creation-table"]')?.textContent,
       document.querySelector("#classViewCreation h3")?.textContent, document.querySelectorAll("#classViewCreation .multiclass-add").length]);
     assert.deepEqual(await creationTable(), ["顯示原表格", "兼職的核心創角資訊", 1], "an owned multiclass shows the multiclass table first");
     await action("creation", "creation-table").click();
-    assert.deepEqual(await creationTable(), ["顯示兼職表格", "核心創角資訊", 0], "the button switches to the class's own table");
+    assert.deepEqual(await creationTable(), ["顯示角色表格", "核心創角資訊", 0], "the button switches to the class's own table");
     await action("creation", "creation-table").click();
     assert.deepEqual(await creationTable(), ["顯示原表格", "兼職的核心創角資訊", 1]);
     await tab("class");
@@ -3851,9 +3862,11 @@ async function verifyCharacterFeatures(browser, url) {
     }), true, "tabs replace the visible title and stay beside the close button above scrolling content");
     assert.equal((await modal.locator("#classFeatures").textContent()).includes("等級 2：靈巧動作"), false);
     await page.keyboard.press("Home");
-    assert.equal(await modal.locator("#classCreationInfo").isVisible(), true);
+    // 起始職業的「職業」頁網站版預設是角色的表格（C3，使用者 12-02）：原本的 #classCreationInfo 收著。
+    assert.equal(await modal.locator("#classCharacterTable").isVisible(), true);
+    assert.equal(await modal.locator("#classCreationInfo").isVisible(), false);
     assert.equal(await modal.locator("#classFeatures").isVisible(), false);
-    assert.equal(await modal.locator("#classCreationInfo .class-feature-table").isVisible(), true, "saved collapsed state no longer hides tables");
+    assert.equal(await modal.locator("#classCharacterTable .class-feature-table").isVisible(), true, "saved collapsed state no longer hides tables");
     await page.keyboard.press("ArrowRight");
     assert.equal(await modal.locator("#classFeatures").isVisible(), true);
     await page.keyboard.press("ArrowRight");
@@ -3898,13 +3911,13 @@ async function verifyCharacterFeatures(browser, url) {
     // 法師有 SRD 版後，標題列尾端多了「網站版｜SRD 版」開關：只比對職業名稱的兩個部分。
     assert.deepEqual(await modal.locator('#class-creation-panel [data-feature-title="class"] :is(.character-feature-title__name, .character-feature-title__en)').allTextContents(), ["法師", "Wizard"], "table panel title follows the viewed class");
     assert.equal(await picker.locator('[data-feature-picker="class"] [aria-pressed="true"]').getAttribute("aria-label"), "法師");
-    assert.equal(await modal.locator("#classCreationInfo").isVisible(), false, "the starting class table is hidden while viewing another class");
+    assert.deepEqual([await modal.locator("#classCreationInfo").isVisible(), await modal.locator("#classCharacterTable").isVisible()], [false, false], "the starting class table is hidden while viewing another class");
     assert.equal((await modal.locator("#classViewCreation").textContent()).includes("法師"), true, "open table follows the viewed class");
     assert.equal(await modal.locator("#classViewCreation").evaluate(el => el.querySelectorAll("input, select, textarea, [id], [data-starting-equipment]").length), 0, "the viewed class is text only");
     assert.equal(await modal.locator('#class-creation-panel [data-class-view-action="change"]').textContent(), "更換職業：法師");
     await pickerOptions("class").filter({ hasText: "盜" }).click();
     assert.equal(await page.locator("#class").inputValue(), "rogue");
-    assert.equal(await modal.locator("#classCreationInfo").isVisible(), true);
+    assert.equal(await modal.locator("#classCharacterTable").isVisible(), true);
     await modal.getByRole("tab", { name: "背景", exact: true }).click();
     // 內建 8 個一列（沒有「自訂」，自創背景在內容庫，21.35）；每格放全名與第一個字兩種，寬度夠時只顯示全名，無障礙名稱一律全名。
     const builtInBackgrounds = ["侍僧", "罪犯", "賢者", "士兵", "耕者", "孤芳", "拾荒客", "說書人"];
@@ -4233,7 +4246,8 @@ async function verifyClassSrdVersion(browser, url) {
     // 切回網站版：內容與存檔都沒變。
     await set("level", "");
     await modal.locator('#class-creation-panel .class-version-switch [data-spell-version="site"]').click();
-    assert.equal(await modal.locator("#classCreationInfo").isVisible(), true);
+    // 網站版預設是角色的表格（C3），原本的創角內容（#classCreationInfo）照舊在、沒有被改動。
+    assert.equal(await modal.locator("#classCharacterTable").isVisible(), true);
     assert.equal(await modal.locator("#classCreationSrd").isVisible(), false);
     await showTab("class");
     assert.equal(await pressed("class"), "site");
@@ -4561,7 +4575,8 @@ async function verifyClassFeatureTableJumps(browser, url) {
     select.value = value;
     select.dispatchEvent(new Event("change", { bubbles: true }));
   }, [id, value]);
-  const link = text => modal.locator("#classCreationInfo .class-feature-jump", { hasText: text }).first();
+  // 「職業」頁網站版預設是角色的表格（#classCharacterTable，C3），能力名稱照樣可以跳；點看得到的那一個。
+  const link = text => modal.locator(":is(#classCharacterTable, #classCreationInfo) .class-feature-jump:visible", { hasText: text }).first();
   const landed = () => page.evaluate(() => {
     const body = document.querySelector("#character-features-modal .app-dialog__body");
     const top = body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).paddingTop);
@@ -4604,7 +4619,7 @@ async function verifyClassFeatureTableJumps(browser, url) {
     await link("引導神力").click();
     assert.deepEqual(await landed(), { tab: "class", id: "cleric-channel-divinity", level: 2, subclass: null, focused: true }, "a feature name jumps to its section");
     await modal.locator('[data-feature-tab="creation"]').click();
-    const subclassLink = modal.locator('#classCreationInfo tr:nth-child(6) .class-feature-jump', { hasText: "子職特性" });
+    const subclassLink = modal.locator('#classCharacterTable tr:nth-child(6) .class-feature-jump', { hasText: "子職特性" });
     await subclassLink.click();
     const state6 = await landed();
     assert.deepEqual([state6.tab, state6.level, Boolean(state6.subclass)], ["class", 6, true], "子職特性 jumps to the current subclass feature at that level");
@@ -4614,9 +4629,11 @@ async function verifyClassFeatureTableJumps(browser, url) {
     await page.keyboard.press("Enter");
     assert.deepEqual(await landed(), { tab: "class", id: "cleric-divine-order", level: 1, subclass: null, focused: true }, "Enter on a feature name jumps too");
 
-    // 等級未到：留在「職業」頁籤，以 toast 說明。
+    // 等級未到：留在「職業」頁籤，以 toast 說明（角色的表格只列到目前等級，切到原表格點 5 級的能力）。
     await set("level", "4");
     await modal.locator('[data-feature-tab="creation"]').click();
+    assert.equal(await modal.locator("#classCharacterTable .class-feature-jump", { hasText: "焚燒不死生物" }).count(), 0, "the character table stops at the current level");
+    await modal.locator('#class-creation-panel [data-class-view-action="creation-table"]').click();
     await link("焚燒不死生物").click();
     assert.equal((await landed()).tab, "creation", "a feature above the character level does not switch tabs");
     await page.locator("#app-toast .app-toast__message", { hasText: "角色等級 5 才會在「特性」頁列出這項能力。" }).waitFor()
@@ -5538,7 +5555,7 @@ async function verifyFeatureReferences(browser, url) {
       await page.setViewportSize({ width, height: 900 });
       await opener.click();
       await modal.getByRole("tab", { name: "職業", exact: true }).click();
-      await modal.locator("#classCreationInfo .skill-tip").first().click();
+      await modal.locator(":is(#classCharacterTable, #classCreationInfo) .skill-tip:visible").first().click();
       await assertOnTop(page.locator("#skillPopup"));
       await page.locator("#skillPopup .close").click();
       await modal.getByRole("tab", { name: "特性", exact: true }).click();
