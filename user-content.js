@@ -6959,7 +6959,7 @@
   function afterSubclassChoiceChange(section) {
     invalidateGrants();
     if (section) renderSubclassFeatureSection(section);
-    else if (typeof document !== "undefined") document.querySelectorAll("#classFeatures section[data-user-feature], #raceFeatures section[data-user-feature]").forEach(renderSubclassFeatureSection);
+    else if (typeof document !== "undefined") document.querySelectorAll("#classFeatures section[data-user-feature], .class-features-extra section[data-user-feature], #raceFeatures section[data-user-feature]").forEach(renderSubclassFeatureSection);
     globalScope.refreshFeatDerivedEffects?.();
     globalScope.updateWeaponMasteryBadges?.();
     globalScope.syncClassPickChoices?.();
@@ -7114,17 +7114,18 @@
    * 職業頁畫好之後（class-features-ui.js 的 updateClassFeature）：自訂子職能力的段落換成目前選的值並加上玩家選的下拉；
    * 角色選的自訂子職找不到時，在「選擇子職」段落後面加一句說明。
    */
-  function decorateSubclassFeatures(container) {
+  // owner：兼職職業的容器（C3-a）傳 { classId, level, subclassId（存檔裡的子職原值） }；省略時是起始職業（#class、#level、#subclass）。
+  function decorateSubclassFeatures(container, owner = null) {
     if (!container || typeof document === "undefined") return;
     container.querySelectorAll("section[data-user-feature]").forEach(renderSubclassFeatureSection);
     // 說明裡的 {生物名稱}（5c）。
     container.querySelectorAll("section[data-user-feature]").forEach(section => globalScope.BestiaryViewer?.linkCreatureNames?.(section));
     container.querySelectorAll(".user-subclass-missing-section").forEach(item => item.remove());
-    const select = document.getElementById("subclass");
-    const classId = document.getElementById("class")?.value || "";
+    const subclassId = owner ? owner.subclassId || "" : document.getElementById("subclass")?.value || "";
+    const classId = owner ? owner.classId : document.getElementById("class")?.value || "";
     const rules = globalScope.getClassRules?.(classId);
-    if (!select || !rules || !isUserSubclassId(select.value) || rules.subclasses.some(item => item.id === select.value)) return;
-    const level = Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
+    if (!rules || !isUserSubclassId(subclassId) || rules.subclasses.some(item => item.id === subclassId)) return;
+    const level = owner ? owner.level : Number.parseInt(document.getElementById("level")?.value || "", 10) || 0;
     const entry = rules.features.find(feature => feature.type === "subclass");
     if (!entry || entry.level > level) return;
     const anchor = container.querySelector(`section[data-feature-id="${CSS.escape(entry.id)}"]`);

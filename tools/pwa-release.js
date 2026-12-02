@@ -10,7 +10,7 @@ const scriptNames = `
   tool-content.generated equipment-text.generated equipment-notes spell-list condition action-panel character-rules app-dialog
   adventure-journal tabletop-mode tabletop-druid tabletop-resources tabletop-actions
   tabletop-spells tabletop-custom-spells legal-modal legal-about onboarding-tour quick-build
-  spellbook spell-management share-readonly class-option-memory proficiency-check multiclass-ui page-swipe
+  spellbook spell-management share-readonly class-option-memory proficiency-check multiclass-ui class-ritual page-swipe
   deity-info al-rules sheet-utils feat-ui spell-sources class-features-ui equipment-content.generated
   search equipment-shop inventory inventory-ui magic-item-shop bestiary-viewer pdf-launcher sheet-spells rule-tips
   pwa user-content background-content.generated class-content.generated
