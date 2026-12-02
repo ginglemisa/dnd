@@ -724,9 +724,11 @@
               "prepared",
               "longRest",
               "proficiency",
+              "shortRest",
+              "shortRestProficiency",
               "atWill"
             ],
-            "description": "施放方式：prepared 始終準備（用法術位）、longRest 每長休免費 1 次、proficiency 每長休免費熟練加值次（都也能用法術位）、atWill 隨意施放（不耗法術位）。戲法照戲法施放。"
+            "description": "施放方式：prepared 始終準備（用法術位）、longRest 每長休免費 1 次、proficiency 每長休免費熟練加值次、shortRest 每短休或長休免費 1 次、shortRestProficiency 每短休或長休免費熟練加值次（都也能用法術位）、atWill 隨意施放（不耗法術位）。戲法照戲法施放。"
           },
           "level": {
             "type": "integer",

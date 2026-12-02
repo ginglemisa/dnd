@@ -602,7 +602,9 @@ function getUserGrantedSpellSpecs() {
     const kind = GRANTED_SPELL_KINDS[entry.kind];
     if (!spell || !kind) return [];
     const ring = spell.level === 0 ? "cantrips" : spell.level;
-    const freeUses = spell.level === 0 ? "" : entry.use === "longRest" ? 1 : entry.use === "proficiency" ? "proficiency" : "";
+    // 免費次數：每長休或每短休（短休版短休或長休都恢復，freeUsesRecover: "short"，同成名法術）1 次或熟練加值次。
+    const freeUses = spell.level === 0 ? "" : ["longRest", "shortRest"].includes(entry.use) ? 1 : ["proficiency", "shortRestProficiency"].includes(entry.use) ? "proficiency" : "";
+    const shortRest = spell.level > 0 && ["shortRest", "shortRestProficiency"].includes(entry.use);
     return [{
       ring,
       spellId: entry.spellId,
@@ -614,6 +616,7 @@ function getUserGrantedSpellSpecs() {
       sourceTag: kind.tag,
       spellClass: entry.classId || "",
       freeUses,
+      ...(shortRest ? { freeUsesRecover: "short" } : {}),
       castMode: spell.level === 0 ? "cantrip" : entry.use === "atWill" ? "at-will" : freeUses ? "free-or-slot" : "slot",
       fixedCastLevel: spell.level,
       ritualAllowed: spell.level > 0 && entry.use !== "atWill",
