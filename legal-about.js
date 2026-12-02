@@ -77,6 +77,7 @@
               <li>Delapouite：Spell book（法師）</li>
             </ul>
           </li>
+          <li>「選擇職業」視窗的文字動畫：改寫自 <a href="https://github.com/POUND0423/claude-animated-text" target="_blank" rel="noopener">claude-animated-text</a> 的效果，採 <a href="https://opensource.org/license/mit" target="_blank" rel="noopener">MIT License</a> 授權；Copyright (c) 2026 pound (POUND0423)。完整的著作權與授權聲明保留在 <code>class-ritual.js</code> 檔頭。</li>
         </ul>
 
         <h3>免責聲明</h3>

@@ -8,7 +8,7 @@
  *
  * 引擎（ENGINE 段）不依賴網站其他檔案，`.mockup/multiclass-c3/paladin-demo.html` 的展示頁複製同一段。
  *
- * 文字動畫改寫自 claude-animated-text（https://github.com/pound0423/claude-animated-text）的
+ * 文字動畫改寫自 claude-animated-text（https://github.com/POUND0423/claude-animated-text）的
  * 「02 Hit by hit」「03 Stamp」「07 Fly through」「13 Path ribbon」「15 Depth columns」「19 Typewriter」「35 Orbit ring」
  * 「39 Slice in」「45 Soft rise」「46 Lyric scroll」「59 Slow creep」「60 Double vision」
  * 與小工具（clamp、lerp、seg、緩動、rnd、fit、直書跑馬燈 mq），原授權如下：
