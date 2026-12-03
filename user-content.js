@@ -564,6 +564,7 @@
     wildShapeCasting: { label: "荒野形態施法", modes: [], stateOnly: true },
     // B 層固定加值（第 7 步）：「＋新增給予」選單的第二組「數值加值（會改角色卡上的數字）」。
     acBonus: { label: "AC 加值", modes: [], bonus: true },
+    acMinimum: { label: "AC 下限", modes: [], bonus: true },
     unarmoredAc: { label: "無甲 AC", modes: [], bonus: true },
     mediumArmorDexMax: { label: "敏捷上限", modes: [], bonus: true },
     saveBonus: { label: "豁免加值", modes: [], bonus: true },
@@ -624,6 +625,7 @@
   });
   const SPEED_BONUS = Object.freeze({ min: 5, max: 60 });
   const UNARMORED_AC_BASE = Object.freeze({ min: 11, max: 20 });
+  const AC_MINIMUM_BASE = Object.freeze({ min: 1, max: 30 });
   const HIT_POINT_BONUS = Object.freeze({ perLevel: 5, fixed: 50 });
   const MEDIUM_ARMOR_DEX_MAX = 3;
   // 自訂物品的屬性值（7c）：設為 11～30，或 +1～+10 最高 11～30（照內建魔法物品的 set／bonus＋max）。
@@ -642,11 +644,19 @@
   function normalizeBonusGrant(key, value, budget, { stateGrants = false } = {}) {
     if (value === undefined) return undefined;
     if (key === "mediumArmorDexMax") return value === MEDIUM_ARMOR_DEX_MAX ? value : null;
-    const known = { acBonus: ["value", "condition"], speedBonus: ["value", "condition"], unarmoredAc: ["ability", "base", "condition"],
+    const known = { acBonus: ["value", "condition"], acMinimum: ["base", "ability", "wildShapeOnly"],
+      speedBonus: ["value", "condition"], unarmoredAc: ["ability", "base", "condition"],
       hitPoints: ["perLevel", "fixed"], saveBonus: ["value", "saves"], checkBonus: ["value", "skills"], initiativeBonus: ["value"],
       attackBonus: ["attack", "damage", "weapons", ...(stateGrants ? ["ability"] : [])], spellBonus: ["attack", "dc"] }[key];
     const extras = takeExtras(value, known, budget);
     if (!extras) return null;
+    if (key === "acMinimum") {
+      if (!Number.isInteger(value.base) || value.base < AC_MINIMUM_BASE.min || value.base > AC_MINIMUM_BASE.max ||
+        (value.ability !== undefined && !abilityIds().includes(value.ability)) ||
+        (value.wildShapeOnly !== undefined && typeof value.wildShapeOnly !== "boolean")) return null;
+      return { base: value.base, ...(value.ability ? { ability: value.ability } : {}),
+        ...(value.wildShapeOnly ? { wildShapeOnly: true } : {}), ...extras };
+    }
     // 7b：豁免、檢定、先攻（範圍沒寫是全部）、攻擊（命中、傷害至少一個）、法術（只有固定數字）。
     if (["saveBonus", "checkBonus", "initiativeBonus"].includes(key)) {
       const bonus = normalizeBonusValue(value.value);
@@ -698,7 +708,7 @@
     if (!Number.isInteger(value[name]) || value[name] < 1 || value[name] > max) return null;
     return { [name]: value[name], ...extras };
   }
-  const BONUS_GRANT_KEYS = Object.freeze(["acBonus", "unarmoredAc", "mediumArmorDexMax", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "hitPoints",
+  const BONUS_GRANT_KEYS = Object.freeze(["acBonus", "acMinimum", "unarmoredAc", "mediumArmorDexMax", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "hitPoints",
     "attackBonus", "spellBonus"]);
   const ATTACK_BONUS_WEAPONS = Object.freeze(["melee", "ranged"]);
   const ATTACK_BONUS_WEAPON_LABELS = Object.freeze({ "": "所有武器（含徒手）", melee: "近戰武器（含徒手）", ranged: "遠程武器" });
@@ -758,7 +768,7 @@
     "paladin-holy-nimbus": { classId: "paladin", label: "聖潔光輪中" }
   });
   const STATE_GRANT_KEYS = new Set(["resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision",
-    "movement", "acBonus", "unarmoredAc", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "attackBonus", "spellBonus"]);
+    "movement", "acBonus", "acMinimum", "unarmoredAc", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "attackBonus", "spellBonus"]);
   const WILD_SHAPE_STATE_GRANT_KEYS = new Set(["wildShapeAc", "wildShapeTempHp", "wildShapeCasting"]);
   const STATE_GRANT_MAX = 2;
   const SUBCLASS_STATE_MAX = 3;
@@ -788,7 +798,8 @@
       if (hasPlayerPickGrant(grants)) return null;
       if (grants.attackBonus && Object.hasOwn(grants.attackBonus, "ability") && !["str", "dex"].includes(grants.attackBonus.ability)) return null;
       if (grants.spellBonus && Object.hasOwn(grants.spellBonus, "classId")) return null;
-      const normalized = normalizeGrants(grants, budget, { stateGrants: true });
+      // 這組狀態給予也可能只有荒野形態專用效果，上面已驗證。
+      const normalized = Object.keys(grants).length ? normalizeGrants(grants, budget, { stateGrants: true }) : {};
       if (!normalized) return null;
       entries.push({ state: entry.state, grants: { ...normalized, ...wildShape } });
     }
@@ -2964,6 +2975,10 @@
     if (key === "darkvision") return `${label}：${value} 呎`;
     if (key === "deathSaveMinimum") return `${label}：原骰 ${value - 1} 以下算 ${value}`;
     if (key === "wildShapeMaxCr") return isWildShapeCrValue(value) ? `${label}：${wildShapeCrText(value)}` : "";
+    if (key === "acMinimum") {
+      const modifier = value.ability ? `＋${ABILITY_LABELS[value.ability]}調整值` : "";
+      return `${label}：${value.base}${modifier}${value.wildShapeOnly ? "（荒野形態中）" : ""}`;
+    }
     if (key === "wildShapeAc") return label + "：" + value.base + "＋" + ABILITY_LABELS[value.ability] + "調整值";
     if (key === "wildShapeTempHp") return label + "：德魯伊等級 × " + value.multiplier;
     if (key === "wildShapeCasting") return label + "：可以施法";
@@ -5184,7 +5199,13 @@
         line.body.append(element("span", "user-content-choice-text", "原骰低於"), row.extra.minimum, element("span", "user-content-choice-text", "時算這個數字"));
         panel.append(line.line, fieldMessages.get(row.extra.minimum));
       }
-      // 荒野形態 CR 上限：德魯伊等級 ÷ 2／3／4（無條件捨去，至少幾）或固定 CR。
+      if (key === "acMinimum") {
+        row.extra.base = numberInput(`${prefix}-grant-ac-minimum-${index}`, value?.base ?? 13, AC_MINIMUM_BASE.min, AC_MINIMUM_BASE.max);
+        row.extra.ability = selectInput(`${prefix}-grant-ac-minimum-ability-${index}`, [["", "不加"], ...ABILITIES], value ? value.ability || "" : "wis");
+        row.extra.form = selectInput(`${prefix}-grant-ac-minimum-form-${index}`, [["", "不限"], ["wildShape", "荒野形態中"]], value?.wildShapeOnly ? "wildShape" : "");
+        panel.append(labeled("基礎 AC 下限", row.extra.base), fieldMessages.get(row.extra.base),
+          labeled("加上屬性調整值", row.extra.ability), labeled("生效形態", row.extra.form));
+      }
       if (key === "wildShapeAc") {
         row.extra.base = numberInput(prefix + "-grant-wild-ac-" + index, value?.base ?? 13, 10, 20);
         row.extra.ability = selectInput(prefix + "-grant-wild-ac-ability-" + index, ABILITIES, value?.ability || "wis");
@@ -5196,6 +5217,7 @@
         panel.append(labeled("獲得的臨時 HP", row.extra.multiplier));
       }
       if (key === "wildShapeCasting") panel.append(element("p", "user-content-note", "荒野形態中可以施法。"));
+      // 荒野形態 CR 上限：德魯伊等級 ÷ 2／3／4（無條件捨去，至少幾）或固定 CR。
       if (key === "wildShapeMaxCr") {
         const current = isWildShapeCrValue(value) ? value : { divisor: 3, minimum: "1" };
         const kindLine = compactLine("算法");
@@ -5558,13 +5580,16 @@
         const feet = feetValue(row.extra.feet, true);
         return Number.isInteger(feet) ? { darkvision: feet } : {};
       }
-      if (key === "wildShapeAc") {
+      if (key === "acMinimum" || key === "wildShapeAc") {
         const base = Number(row.extra.base.value);
-        if (!Number.isInteger(base) || base < 10 || base > 20) {
-          flag?.("基礎 AC 請填 10～20。", row.extra.base);
+        const { min, max } = key === "acMinimum" ? AC_MINIMUM_BASE : { min: 10, max: 20 };
+        if (!Number.isInteger(base) || base < min || base > max) {
+          flag?.(`基礎 AC 請填 ${min}～${max}。`, row.extra.base);
           return {};
         }
-        return { wildShapeAc: { base, ability: row.extra.ability.value } };
+        const ability = row.extra.ability.value;
+        return { [key]: { base, ...(ability ? { ability } : {}),
+          ...(row.extra.form?.value === "wildShape" ? { wildShapeOnly: true } : {}) } };
       }
       if (key === "wildShapeTempHp") return { wildShapeTempHp: { multiplier: Number(row.extra.multiplier.value) } };
       if (key === "wildShapeCasting") return { wildShapeCasting: true };
@@ -16078,7 +16103,7 @@
   // - armor（新護甲，6b）：armor { category: light|medium|heavy|shield|special, ac（11～18，盾牌沒有，固定 +2）, dex（只有 special：full／max2／none）,
   //   strength?（13／15）, stealthDisadvantage?: true, weight? }。全部欄位只收內建裝備出現過的值（規劃 21.32 第 4、5 項）。
   // 共通：name（≤12，結尾的「(2)」不算）、rarity（魔法物品的稀有度鍵）、text?（≤1000，數值填空）、attunement?: true、
-  // grants?（只收不改數字的九種效果、只有固定值：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
+  // grants?（固定效果：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
   // effects?（第 7c 步 B 層的數值加值，形狀照魔法物品 schema 的 effects，由 getActiveMagicEffects() 算；只有固定數字）：
   //   武器（新武器、基本款是武器）：attack、damage（1～10，只加這一把）；護甲與盾牌：ac（1～10，穿著、拿著才算）；
   //   奇物：ac、acCondition（"unarmored"：沒穿護甲也沒拿盾牌時才算 AC）、unarmoredAc（11～20，沒穿護甲時的基礎 AC＋敏捷）、saves（全部豁免）、
@@ -16327,7 +16352,7 @@
   const ITEM_RARITIES = Object.freeze(["common", "uncommon", "rare", "very-rare", "legendary", "artifact"]);
   const ITEM_RARITY_FALLBACK = Object.freeze({ common: "常見", uncommon: "非常見", rare: "稀有", "very-rare": "極稀有", legendary: "傳說", artifact: "神器" });
   // 不改數字的效果（規劃 21.32 第 3 項）：語言（含自己寫的名稱）、傷害抗性、傷害免疫、狀態免疫、檢定優勢、檢定劣勢、黑暗視覺、移動、死亡豁免最低值。
-  const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum"]);
+  const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "acMinimum"]);
   const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "weapon", "armor", "grants", "hideGrantLine",
     "summary", "hint", "effects", "pool", "spells", "uses", "actionSeq"]);
   // 第 6c 步：次數池與從物品施法（規劃 21.34）。四種物品都可以有；轉成內建魔法物品同一種 pools／actions（toItemRule），
@@ -16626,22 +16651,25 @@
   let itemGrantCache = null;
   // 物品欄一變（穿戴、同調、裝備、刪除）就重算：inventory:change 是同步派送的，同一個流程裡接著讀也是新的。
   if (typeof document !== "undefined") document.addEventListener("inventory:change", () => { itemGrantCache = null; });
-  function getActiveItemEffectSources() {
-    if (itemGrantCache) return itemGrantCache;
+  function getActiveItemEffectSources({ wildShape } = {}) {
     if (!(state.items || []).some(item => item.grants)) return [];
     const inventory = globalScope.Inventory;
     if (!inventory || typeof globalScope.isMagicItemEntryActive !== "function") return [];
-    const wildShape = globalScope.TabletopMode?.getWildShapeEquipmentWear?.() || null;
-    const context = wildShape ? { wildShape } : {};
+    if (wildShape === undefined) wildShape = globalScope.TabletopMode?.getWildShapeEquipmentWear?.();
+    // 變身、解除或換穿戴時，同一串同步更新也可能讀到兩種裝備狀態。
+    const wearKey = wildShape ? ["armor", "main", "off", "other"].map(slot => Number(wildShape[slot] === true)).join("") : "";
+    if (itemGrantCache?.wearKey === wearKey) return itemGrantCache.sources;
+    const context = { wildShape };
     const seen = new Set();
-    itemGrantCache = inventory.entries().flatMap((entry) => {
+    const sources = inventory.entries().flatMap((entry) => {
       const item = isUserItemId(entry.magic?.id) ? itemById(entry.magic.id) : null;
       if (!item?.grants || seen.has(item.id) || !globalScope.isMagicItemEntryActive(entry, context)) return [];
       seen.add(item.id);
       return [{ source: { kind: "item", id: item.id, label: item.name }, effects: copyState(item.grants) }];
     });
+    itemGrantCache = { wearKey, sources };
     Promise.resolve().then(() => { itemGrantCache = null; });
-    return itemGrantCache;
+    return sources;
   }
 
   // 自訂物品的跑團提示（生效中的；接在自訂專長、自訂魔能祈喚後面，getUserFeatHintEntries 讀）。

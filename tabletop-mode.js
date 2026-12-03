@@ -1710,12 +1710,14 @@
     return !armorName || Boolean(globalScope.isShieldItem?.(armorName));
   }
 
+  const MAGE_ARMOR_BASE_AC = 13;
+
   function getMageArmorEffect() {
     const dexterity = getDruidForm()?.abilities.dex ?? readAbilityScore("dex") ?? 10;
     const modifier = globalScope.calculateAbilityModifier(dexterity);
     // 法師護甲取代護甲的計算，戒指、斗篷等魔法物品的加值仍要算（荒野形態依變身時「其他」格的選擇）。
     const magicBonus = getMagicEffects()?.ac.other || 0;
-    return { active: combatState.mageArmorActive, ac: 13 + modifier + magicBonus, dexterityModifier: modifier };
+    return { active: combatState.mageArmorActive, ac: MAGE_ARMOR_BASE_AC + modifier + magicBonus, dexterityModifier: modifier };
   }
 
   const PERSISTENT_SPELL_EFFECTS = Object.freeze([
@@ -2412,7 +2414,7 @@
   }
 
   function getStateStatKeys(id) {
-    if (id === "ac-display") return ["acBonus", "unarmoredAc", "wildShapeAc"];
+    if (id === "ac-display") return ["acBonus", "acMinimum", "unarmoredAc", "wildShapeAc"];
     if (id === "speed-display") return ["speedBonus", "movement"];
     if (id === "initiative-input") return ["initiativeBonus", "checkBonus"];
     if (id.startsWith("save-")) return ["saveBonus"];
@@ -2420,21 +2422,29 @@
     return [];
   }
 
-  function getStateStatDifference(id, sources, magic, abilityScore) {
+  function getStateStatDifference(id, sources, magic, abilityScore, manualAc) {
     const keys = getStateStatKeys(id);
     if (!keys.length) return 0;
     sources ||= getEffectSources();
     if (!sources.some(entry => entry.state && keys.some(key => entry.effects?.[key]))) return 0;
     const permanent = sources.filter(entry => !entry.state);
     const effects = magic || getMagicEffects() || undefined;
-    const calculate = active => {
-      if (id === "ac-display") return globalScope.calculateArmorClass?.(globalScope.getArmorClassCalculationOptions?.(effects, active));
+    const useManualAc = Number.isFinite(manualAc) && !globalScope.isAutomaticKeyStatsEnabled?.()
+      && sources.some(entry => entry.state && entry.effects?.acMinimum && !entry.effects.acMinimum.wildShapeOnly);
+    const calculate = (active, baseAcOffset = 0) => {
+      if (id === "ac-display") {
+        const options = globalScope.getArmorClassCalculationOptions(effects, active);
+        if (useManualAc) options.effectAcMinimums = options.effectAcMinimums.filter(item => item.state);
+        return globalScope.calculateArmorClass({ ...options, baseAcOffset });
+      }
       if (id === "speed-display") return globalScope.getCharacterSpeedBreakdown?.(globalScope.getSpeedCalculationOptions?.(effects, active))?.total;
       return globalScope.getDerivedCheckTotal?.(id === "passive-perception" ? "skill-察覺" : id, effects, active, abilityScore);
     };
     const before = calculate(permanent);
-    const after = calculate(sources);
-    return Number.isFinite(before) && Number.isFinite(after) ? after - before : 0;
+    if (!Number.isFinite(before)) return 0;
+    const baseline = useManualAc ? manualAc : before;
+    const after = calculate(sources, baseline - before);
+    return Number.isFinite(after) ? after - baseline : 0;
   }
 
   function getStateStatLabels(sources, keys) {
@@ -2442,14 +2452,19 @@
     return ids.size ? getStateDefinitions().filter(state => ids.has(state.id)).map(state => state.activeLabel) : [];
   }
 
-  function getDruidEffectiveValue(id, fallback, effectSources) {
+  function getDruidEffectiveValue(id, fallback, effectSources, compareMageArmor = false) {
     const read = key => document.getElementById(key)?.value || "0";
     const original = fallback ?? read(id);
     const beast = getDruidForm();
     if (!beast) {
+      if (id === "ac-display" && compareMageArmor) {
+        const options = globalScope.getArmorClassCalculationOptions(getMagicEffects(), effectSources);
+        options.unarmoredBaseAc = Math.max(options.unarmoredBaseAc || 0, MAGE_ARMOR_BASE_AC);
+        return String(globalScope.calculateArmorClass(options) ?? original);
+      }
       const base = parseRollModifier(id === "speed-display" ? String(original).replace(/\s*呎$/u, "") : original);
       if (base === null) return original;
-      const adjustment = getStateStatDifference(id, effectSources);
+      const adjustment = getStateStatDifference(id, effectSources, null, null, id === "ac-display" ? base : undefined);
       if (!adjustment) return original;
       if (id === "speed-display") return `${base + adjustment} 呎`;
       if (id === "ac-display" || id === "passive-perception") return String(base + adjustment);
@@ -2499,12 +2514,13 @@
       // 效果來源（第 7 步）：AC 加值照變身時的穿戴算條件、屬性調整值用這時的屬性；中甲敏捷上限只在穿著護甲時；
       // 無甲 AC 不和野獸的 AC 比（21.33）。
       const sources = effectSources || getEffectSources();
-      const effectOptions = globalScope.getEffectArmorClassOptions?.(formEffects, score, sources) || {};
+      const effectOptions = globalScope.getEffectArmorClassOptions?.(formEffects, score, sources, { wildShape: true }) || {};
       const worn = getDruidWornState();
       if (armor) return String(globalScope.calculateArmorClass({ armor, hasArmor: true, className: "druid",
         dexterityScore: score("dex"), constitutionScore: score("con"), wisdomScore: score("wis"), charismaScore: score("cha"),
         hasShield: shield, hasAnyShield: worn.shield, magicBonus: (magicAc?.armor || 0) + shieldMagic + otherMagic,
-        effectAcBonuses: effectOptions.effectAcBonuses, mediumArmorDexMax: effectOptions.mediumArmorDexMax }));
+        effectAcBonuses: effectOptions.effectAcBonuses, effectAcMinimums: effectOptions.effectAcMinimums,
+        mediumArmorDexMax: effectOptions.mediumArmorDexMax }));
       // 沒穿護甲時，大法師法袍等的基礎 AC（unarmoredAc＋敏捷）和野獸的 AC 取較高。
       const unarmored = formEffects?.unarmoredAc ? formEffects.unarmoredAc + mod("dex") : 0;
       const effectAc = (effectOptions.effectAcBonuses || []).filter(item => globalScope.isEffectConditionMet?.(item.condition, { ...worn, armor: false }))
@@ -2516,7 +2532,9 @@
       const stateFormulas = (effectOptions.effectUnarmoredAc || [])
         .filter(item => item.state && globalScope.isEffectConditionMet?.(item.condition, worn))
         .map(item => item.base + mod("dex") + (item.abilityModifier || 0));
-      return String(Math.max(Number(beast.ac), unarmored, ...beastFloors, ...stateFormulas) + (shield ? 2 + shieldMagic : 0) + otherMagic + effectAc);
+      const minimums = (effectOptions.effectAcMinimums || []).map(item => item.total);
+      if (compareMageArmor) minimums.push(MAGE_ARMOR_BASE_AC + mod("dex"));
+      return String(Math.max(Number(beast.ac), unarmored, ...beastFloors, ...stateFormulas, ...minimums) + (shield ? 2 + shieldMagic : 0) + otherMagic + effectAc);
     }
     return original;
   }
@@ -4128,15 +4146,17 @@
     const note = (labels, stat) => { if (labels.length) stateNotes.push(`${labels.join("、")}（${stat}）`); };
     for (const element of [elements.ac, elements.speed, elements.passivePerception]) element.removeAttribute("aria-describedby");
     const baseAcText = getDisplayValue("ac-display");
-    const acText = getDruidEffectiveValue("ac-display", baseAcText, sources);
-    elements.ac.textContent = acText;
     const mageArmor = getMageArmorEffect();
     const formMarks = getDruidFormMarks();
+    const compareMageArmor = mageArmor.active && sources.some(({ effects }) =>
+      (effects?.acMinimum && (!effects.acMinimum.wildShapeOnly || formMarks.length)) || (formMarks.length && effects?.wildShapeAc));
+    const acText = getDruidEffectiveValue("ac-display", baseAcText, sources, compareMageArmor);
+    elements.ac.textContent = acText;
     let acLabels = labelsFor("ac-display");
-    const permanentAcText = acLabels.length ? getDruidEffectiveValue("ac-display", baseAcText, permanent) : acText;
+    const permanentAcText = acLabels.length ? getDruidEffectiveValue("ac-display", baseAcText, permanent, compareMageArmor) : acText;
     const difference = Number(acText) - Number(permanentAcText);
     const applyBarkskin = value => combatState.barkskinActive && Number.isFinite(value) ? Math.max(17, value) : value;
-    const baseAc = mageArmor.active ? mageArmor.ac + (Number.isFinite(difference) ? difference : 0) : Number(acText);
+    const baseAc = mageArmor.active && !compareMageArmor ? mageArmor.ac + (Number.isFinite(difference) ? difference : 0) : Number(acText);
     const ac = applyBarkskin(baseAc);
     if (!Number.isFinite(difference) || !difference || ac === applyBarkskin(baseAc - difference)) acLabels = [];
     if (mageArmor.active || combatState.barkskinActive || formMarks.length || acLabels.length) {

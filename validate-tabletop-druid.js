@@ -662,6 +662,152 @@ async function checkWildShapeFixedBonuses(page) {
   console.log("Fixed bonuses in wild shape: speed, AC conditions, no unarmored AC comparison and PDF speed passed.");
 }
 
+async function checkCustomAcMinimum(browser, baseUrl) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 820 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.addInitScript(() => localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"));
+  try {
+    await page.goto(`${baseUrl}/index.html?analytics=owner`);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode);
+    await page.locator("#legal-close-btn").click();
+    const druid = { id: "user-sc-acfloor1", class: "druid", name: "星沼結社", shortName: "星沼", featureSeq: 1,
+      features: [{ n: 1, level: 3, name: "星沼形態", text: "星光庇護你的荒野形態。" }] };
+    const fighter = { id: "user-sc-acfloor2", class: "fighter", name: "燼鐵衛士", shortName: "燼鐵", featureSeq: 1,
+      features: [{ n: 1, level: 3, name: "燼鐵姿態", text: "餘燼護住你。", state: { label: "燼鐵" },
+        stateGrants: [{ state: "user-sc-acfloor2-f1", grants: { acMinimum: { base: 16 } } }] }] };
+    await page.evaluate(subclasses => UserContent.replaceLibrary({ version: 1, subclasses }), [druid, fighter]);
+    await page.evaluate(id => { void UserContent.openSubclassEditor(id); }, druid.id);
+    const editor = page.locator('.app-dialog[data-variant="user-subclass-editor"]');
+    const feature = editor.locator(".user-subclass-feature").first();
+    if (await feature.getAttribute("open") === null) await feature.locator("summary").first().click();
+    await feature.locator("fieldset.user-content-grants > select[id$='-grant-add']").first().selectOption("acMinimum");
+    const row = feature.locator('[data-grant="acMinimum"]');
+    assert.equal(await row.getByLabel("基礎 AC 下限").inputValue(), "13");
+    assert.deepEqual(await row.getByLabel("加上屬性調整值").locator("option").evaluateAll(options => options.map(option => option.value)),
+      ["", "str", "dex", "con", "int", "wis", "cha"]);
+    await row.getByLabel("生效形態").selectOption("wildShape");
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await row.evaluate(element => element.scrollWidth <= element.clientWidth + 1), true, `the grant fits at ${width} px`);
+    }
+    await editor.getByRole("button", { name: "儲存子職" }).click();
+    await editor.waitFor({ state: "hidden" });
+    const grant = { base: 13, ability: "wis", wildShapeOnly: true };
+    const state = { __autoCalculatedChecks: true, class: "druid", level: "3", subclass: druid.id, race: "human",
+      str: "10", dex: "12", con: "10", int: "10", wis: "16", cha: "8", hp: "24" };
+    const ac = () => page.locator("#tabletop-ac").innerText();
+    const sheetAc = () => page.locator("#ac-display").inputValue();
+    const shape = (key, equipment) => page.evaluate(({ key, equipment }) => {
+      TabletopMode.setBuiltInResourceSpent("druid-wild-shape", 0, 2);
+      const result = TabletopMode.commitDruidOperation("shape", { key, equipment });
+      if (!result.ok) throw new Error(result.message);
+    }, { key, equipment });
+    await page.evaluate(state => {
+      applyStateObject(state);
+      TabletopMode.applyState({ druid: { knownForms: ["cat", "giant_crab"] } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    }, state);
+    assert.equal(await ac(), "11");
+    await shape("cat");
+    assert.equal(await ac(), "16");
+    assert.equal(await sheetAc(), "11");
+    await page.evaluate(() => TabletopMode.setMageArmorActive(true));
+    assert.equal(await ac(), "16", "Mage Armor and the grant are competing base AC formulas");
+    await page.evaluate(() => TabletopMode.setMageArmorActive(false));
+    await page.evaluate(() => saveAllFields());
+    await page.reload();
+    await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "cat");
+    await page.locator("#legal-close-btn").click();
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
+    assert.equal(await ac(), "16", "autosave restores the current form and its floor");
+    const exported = await page.evaluate(async () => {
+      const share = collectShareState();
+      return { text: collectJsonExportText().text, hash: await encodeStateToHash(share) };
+    });
+    assert.ok(exported.text, "the backup passes export validation");
+    for (const kind of ["JSON", "share"]) {
+      const restored = await browser.newPage();
+      restored.on("pageerror", error => errors.push(error.message));
+      try {
+        await restored.addInitScript(() => localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"));
+        await restored.goto(`${baseUrl}/index.html?analytics=owner${kind === "share" ? exported.hash : ""}`);
+        if (kind === "JSON") {
+          await Promise.all([restored.waitForEvent("load"), restored.locator("#import-json-file").setInputFiles({
+            name: "ac-minimum.json", mimeType: "application/json", buffer: Buffer.from(exported.text)
+          })]);
+        }
+        await restored.waitForFunction(id => document.getElementById("subclass").value === id, druid.id);
+        assert.deepEqual(await restored.evaluate(id =>
+          getActiveEffectSources().find(entry => entry.source.id === id + "-f1")?.effects.acMinimum, druid.id), grant);
+        assert.equal(await restored.evaluate(() => TabletopMode.getDruidForm()?.key || ""), kind === "JSON" ? "cat" : "");
+      } finally {
+        await restored.close();
+      }
+    }
+
+    await page.evaluate(() => {
+      TabletopMode.commitDruidOperation("end");
+      document.getElementById("wis").value = "8";
+      document.getElementById("wis").dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    assert.equal(await ac(), "11", "leaving the form removes the floor");
+    await shape("giant_crab");
+    assert.equal(await ac(), "15", "a higher beast AC wins against a floor with a negative modifier");
+
+    const item = { id: "user-item-acfloor3", kind: "wondrous", name: "星沼護石", rarity: "rare", use: "worn",
+      grants: { acMinimum: { base: 17, ability: "dex" } } };
+    await page.evaluate(({ state, item }) => {
+      TabletopMode.applyState({});
+      UserContent.replaceLibrary({ ...UserContent.getExportState(), items: [item] });
+      applyStateObject({ ...state, offHand: "盾牌", __inventory: { version: 1, items: [
+        { uid: "shield", itemId: "盾牌", quantity: 1 },
+        { uid: "charm", quantity: 1, worn: true, magic: { id: item.id } }
+      ] } });
+      TabletopMode.commitDruidOperation("known", { keys: ["cat"] });
+    }, { state, item });
+    assert.equal(await sheetAc(), "20", "the item uses the character's Dexterity in the original form");
+    await shape("cat", { armor: "merge", main: "merge", off: "wear", other: "merge" });
+    assert.equal(await ac(), "18", "the merged item grants nothing and the shield adds 2 once");
+    await shape("cat", { armor: "merge", main: "merge", off: "wear", other: "wear" });
+    assert.equal(await ac(), "21", "the higher worn item floor uses the beast's Dexterity, plus the shield");
+
+    await page.evaluate(({ state, fighter }) => {
+      TabletopMode.applyState({});
+      applyStateObject({ ...state, class: "fighter", subclass: fighter, offHand: "", __inventory: { version: 1, items: [] } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    }, { state, fighter: fighter.id });
+    assert.equal(await ac(), "11");
+    assert.equal(await page.evaluate(id => TabletopMode.startState(id).ok, fighter.id + "-f1"), true);
+    assert.equal(await ac(), "16", "a non-Druid's custom state can grant a fixed AC floor");
+    await page.evaluate(id => TabletopMode.endState(id), fighter.id + "-f1");
+    assert.equal(await ac(), "11");
+    assert.equal(await page.evaluate(id => {
+      document.getElementById("auto-calculate-key-stats-toggle").checked = false;
+      syncAutomaticKeyStatsMode();
+      document.getElementById("ac-display").value = "20";
+      TabletopMode.startState(id);
+      return TabletopMode.getDruidEffectiveValue("ac-display");
+    }, fighter.id + "-f1"), "20", "a lower state floor does not raise a higher manually entered AC");
+
+    assert.deepEqual(await page.evaluate(subclass => {
+      const shapeGrant = { state: "druid-wild-shape", grants: { wildShapeAc: { base: 13, ability: "wis" } } };
+      const legacy = { ...subclass, features: [{ ...subclass.features[0], stateGrants: [shapeGrant] }] };
+      return [
+        UserContent.normalizeLibrary({ version: 1, subclasses: [legacy] })?.subclasses[0].features[0].stateGrants[0],
+        ...[{ base: 0 }, { base: 13.5 }, { base: 13, ability: "invalid" }, { base: 13, wildShapeOnly: "true" }]
+          .map(acMinimum => UserContent.normalizeGrants({ acMinimum }))
+      ];
+    }, druid), [{ state: "druid-wild-shape", grants: { wildShapeAc: { base: 13, ability: "wis" } } }, null, null, null, null]);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+  console.log("Custom AC minimum: editor, Wild Shape, gear, Mage Armor, autosave, JSON import, share and a Fighter's custom state passed.");
+}
+
 // 舊存檔的德魯伊狀態（5d：荒野形態改讀怪物資料庫，生物 ID 與條目 ID 沿用舊的 91 隻，不遷移）：
 // 第 0 版到目前版本的已知形態（含清單外的北極熊與查不到資料的 key）、變形中的形態、野獸資源 beastUsed、裝備處置與跑團動作偏好，
 // 在 autosave、JSON 匯入、分享連結三條路都照原值還原；查不到資料的 key 不丟掉。
@@ -1555,6 +1701,7 @@ async function main() {
     await checkWildShapeMagicWeaponCard(page);
     await checkMagicItemButtonsInWildShape(page);
     await checkHighLevelDruid(page);
+    await checkCustomAcMinimum(browser, `http://127.0.0.1:${server.address().port}`);
     await checkPolymorph(browser, `http://127.0.0.1:${server.address().port}`);
     await checkLegacyDruidSaves(browser, `http://127.0.0.1:${server.address().port}`);
     await checkCustomBeastsAndCrGrant(browser, `http://127.0.0.1:${server.address().port}`);

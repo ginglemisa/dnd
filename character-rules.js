@@ -638,13 +638,13 @@
    * 專長來源另帶 picks（那一格選的值）、masteries（那一格選的精通武器）、row（專長列），source.builtin 標內容檔專長。
    * 回傳新的陣列（每筆物件與快取共用，不要改它）。
    */
-  function getActiveEffectSources({ states } = {}) {
+  function getActiveEffectSources({ states, wildShape } = {}) {
     // 內建魔能祈喚（內容檔小節的 grants，勾著而且生效；class-features-ui.js）排最前面：黑暗視覺等的來源順序同以前寫死的魔鬼視界。
     const options = states?.length ? { includeStates: true } : undefined;
     const sources = [...(globalScope.getActiveBuiltinInvocationEffectSources?.() || []), ...(globalScope.UserContent?.getActiveFeatEffectSources?.(options) || []), ...(globalScope.UserContent?.getActiveSubclassEffectSources?.(options) || []),
       ...(globalScope.UserContent?.getActiveClassOptionEffectSources?.(options) || []), ...(globalScope.UserContent?.getActiveOptionLibraryEffectSources?.(options) || []),
       ...(globalScope.UserContent?.getActiveRaceEffectSources?.(options) || []),
-      ...(globalScope.UserContent?.getActiveItemEffectSources?.() || [])];
+      ...(globalScope.UserContent?.getActiveItemEffectSources?.({ wildShape }) || [])];
     if (!states?.length) return sources.filter(entry => !entry.state);
     return [...getActiveClassStateEffectSources(), ...sources].filter(entry => !entry.state || states.includes(entry.state));
   }
@@ -863,6 +863,15 @@
       const ability = Object.hasOwn(EFFECT_ABILITY_LABELS, value.ability) ? value.ability : "";
       return { name: entry.name, kindLabel: entry.kindLabel, label: entry.label, state: entry.state, base: ability ? 10 : Number(value.base) || 10,
         ...(ability ? { ability, abilityModifier: Number(context.abilityModifier?.(ability)) || 0 } : {}), condition: value.condition || "noArmor" };
+    });
+  }
+
+  function getActiveEffectAcMinimums(context, sources, { wildShape = false } = {}) {
+    return getActiveEffectBonusEntries("acMinimum", sources).flatMap(({ value, label, state }) => {
+      if (value.wildShapeOnly && !wildShape) return [];
+      const { base, ability } = value;
+      const modifier = ability ? context.abilityModifier(ability) : 0;
+      return [{ base, label, state, ability, modifier, total: base + modifier }];
     });
   }
 
@@ -2576,6 +2585,20 @@
       }
     }
 
+    // 手填 AC 在比較狀態給予的下限時，保留玩家與一般算法的差額。
+    if (options.baseAcOffset) rows.push({ label: "手填 AC 差額", detail: "", value: options.baseAcOffset });
+    // 先選基礎 AC，盾牌、魔法物品與其他 AC 加值在之後各算一次。
+    const minimum = options.effectAcMinimums?.reduce((best, candidate) => !best || candidate.total > best.total ? candidate : best, null);
+    const usesMinimum = Boolean(minimum && minimum.total > sum(rows));
+    if (usesMinimum) {
+      const abilityLabel = EFFECT_ABILITY_LABELS[minimum.ability];
+      summary = `使用「${minimum.label}」的基礎 AC 下限 ${minimum.base}${abilityLabel ? `＋${abilityLabel}調整值` : ""}。`;
+      rows = [{ label: "基礎 AC 下限", detail: minimum.label, value: minimum.base }];
+      if (abilityLabel) rows.push(ability(abilityLabel, minimum.modifier));
+      extraAbilities = minimum.ability ? [minimum.ability] : [];
+      notes = [];
+    }
+
     if (options.hasShield) rows.push({ label: "盾牌", detail: "", value: 2 });
     else if (options.hasAnyShield && options.shieldNote) rows.push({ label: "盾牌", detail: options.shieldNote, value: 0 });
     // 效果來源的 AC 加值（getActiveEffectBonusList("acBonus")，含內容檔專長防禦的穿著護甲時 +1）：條件看有沒有穿護甲、拿盾牌（沒受盾牌訓練也算拿著）。
@@ -2587,7 +2610,8 @@
     const magicBonuses = Array.isArray(options.magicBonuses) ? options.magicBonuses
       : magicBonus ? [{ label: "魔法物品", value: magicBonus }] : [];
     magicBonuses.filter(item => item.value).forEach(item => rows.push({ label: item.label, detail: "魔法物品", value: item.value }));
-    return { total: sum(rows), summary, rows, ...(notes.length ? { notes } : {}), ...(extraAbilities.length ? { abilities: extraAbilities } : {}) };
+    return { total: sum(rows), summary, rows, ...(notes.length ? { notes } : {}),
+      ...(usesMinimum || extraAbilities.length ? { abilities: extraAbilities } : {}), ...(usesMinimum ? { usesMinimum } : {}) };
   }
 
   /**
@@ -2869,7 +2893,8 @@
   function getDruidWildShapeCrGrants() {
     const entry = getCharacterClassEntries().find(item => item.classId === "druid");
     if (!entry) return [];
-    const grants = getActiveEffectSources().filter(item => item.source?.kind === "subclass" && isWildShapeCrGrant(item.effects?.wildShapeMaxCr))
+    // CR 決定目前形態是否有效，這裡讀子職來源時不需要反查形態的穿戴。
+    const grants = getActiveEffectSources({ wildShape: null }).filter(item => item.source?.kind === "subclass" && isWildShapeCrGrant(item.effects?.wildShapeMaxCr))
       .map(item => ({ grant: item.effects.wildShapeMaxCr, label: formatEffectSourceLabel(item.source), level: 0 }));
     getClassFeatureRules("druid", entry.subclassId).filter(feature => isWildShapeCrGrant(feature.wildShapeMaxCr))
       .forEach(feature => grants.push({ grant: feature.wildShapeMaxCr, label: formatEffectSourceLabel({ kind: feature.subclass ? "subclass" : "class", label: feature.name }), level: feature.level }));
@@ -3039,6 +3064,7 @@
     getActiveEffectBonusList,
     getActiveEffectHitPoints,
     getActiveEffectUnarmoredAc,
+    getActiveEffectAcMinimums,
     getActiveEffectMediumArmorDexMax,
     getActiveEffectTargetedBonuses,
     isProficiencyEffectBonus,

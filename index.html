@@ -160,11 +160,11 @@
   <script src="spell-list.js?v=20261201-library-copy" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261203-toggle-states" defer></script>
-  <script src="character-rules.js?v=20261203-toggle-states" defer></script>
+  <script src="character-rules.js?v=20261203-ac-minimum" defer></script>
   <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261203-toggle-copy" defer></script>
+  <script src="user-content.js?v=20261203-ac-minimum" defer></script>
   <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261203-toggle-copy" defer></script>
+  <script src="tabletop-mode.js?v=20261203-ac-minimum" defer></script>
   <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
   <script src="creature-dialog.js?v=20261203-state-disclosure" defer></script>
   <script src="tabletop-states.js?v=20261203-state-disclosure" defer></script>
@@ -2332,11 +2332,12 @@ function getEffectSpeedBonuses(magic = getActiveMagicEffects(), sources, ability
   return window.getActiveEffectBonusList?.("speedBonus", getEffectBonusContext(magic, abilityScore), sources) || [];
 }
 
-// 效果來源的 AC 選項（AC 加值、無甲 AC、中甲敏捷上限），給 getArmorClassBreakdown；荒野形態傳野獸的屬性（abilityScore）。
-function getEffectArmorClassOptions(magic = getActiveMagicEffects(), abilityScore = null, sources) {
+// 荒野形態傳入形態的有效屬性與效果來源，角色卡則照原形與平時的裝備計算。
+function getEffectArmorClassOptions(magic = getActiveMagicEffects(), abilityScore = null, sources = getActiveEffectSources({ wildShape: null }), form) {
   const context = getEffectBonusContext(magic, abilityScore);
   return {
     effectAcBonuses: window.getActiveEffectBonusList?.("acBonus", context, sources) || [],
+    effectAcMinimums: window.getActiveEffectAcMinimums?.(context, sources, form) || [],
     effectUnarmoredAc: window.getActiveEffectUnarmoredAc?.(context, sources) || [],
     mediumArmorDexMax: window.getActiveEffectMediumArmorDexMax?.(sources) || null
   };
@@ -2988,7 +2989,7 @@ function updateACDisplay() {
   // 效果來源的無甲 AC 採用了另一項屬性時（breakdown.abilities），那一項空白也留空。
   const formula = getArmorClassFormula(options);
   const breakdown = getArmorClassBreakdown(options);
-  const abilities = [...formula.abilities, ...(breakdown?.abilities || [])];
+  const abilities = breakdown?.usesMinimum ? breakdown.abilities : [...formula.abilities, ...(breakdown?.abilities || [])];
   if (!(options.hasArmor && !options.armor) && abilities.some(ability => !getEffectiveAbilityValue(ability, magic))) {
     document.getElementById("ac-display").value = "";
     updateEquipmentLoadoutSummary();
