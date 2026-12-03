@@ -9,6 +9,7 @@
     shortRest: "完成短休"
   });
   let confirmationOpen = false;
+  const collapsedOverviewStates = new Set();
 
   function element(tag, className, text) {
     const node = document.createElement(tag);
@@ -106,25 +107,61 @@
     });
   }
 
-  function renderOverviewCard(mount, definition, active) {
+  function createOverviewCard(mount, compact, definition, active, {
+    title = active ? definition.activeLabel : definition.label, className = "", metadata
+  } = {}) {
     const { id, label, activeLabel } = definition;
-    const mode = globalScope.TabletopMode;
-    if (definition.owner?.kind === "spell") {
-      if (active && id === "spell-polymorph") globalScope.TabletopPolymorph?.renderOverview(mount);
-      return;
+    const collapsed = collapsedOverviewStates.has(id);
+    const toggle = element("button", "tabletop-state-card__toggle", title);
+    toggle.type = "button";
+    toggle.dataset.stateDisclosure = id;
+    toggle.setAttribute("aria-expanded", String(!collapsed));
+    if (active && title !== activeLabel) toggle.setAttribute("aria-label", label + "：" + title);
+    toggle.classList.toggle("is-active", active);
+    toggle.addEventListener("click", () => {
+      if (collapsed) collapsedOverviewStates.delete(id);
+      else collapsedOverviewStates.add(id);
+      toggle.focus({ preventScroll: true });
+      render(["overview"]);
+      document.activeElement?.scrollIntoView({ block: "nearest" });
+    });
+    if (collapsed) {
+      compact.append(toggle);
+      return null;
     }
-    const card = element("section", "druid-card tabletop-state-card" + (active ? " is-shaped" : " tabletop-state-card--ready"));
+
+    const card = element("section", "druid-card tabletop-state-card" + (active ? " is-shaped" : " tabletop-state-card--ready") + className);
     card.dataset.tabletopState = id;
-    card.setAttribute("aria-label", active ? activeLabel : label + "未啟用");
+    card.setAttribute("aria-label", active ? toggle.getAttribute("aria-label") || title : label + "未啟用");
     const head = element("div", "druid-card__head");
     const heading = element("div", "druid-card__title");
-    heading.append(element(active ? "span" : "h3", active ? "tabletop-eyebrow" : "", label));
-    if (active) heading.append(element("h3", "", activeLabel));
+    if (active) heading.append(element("span", "tabletop-eyebrow", label));
+    const name = element("h3");
+    name.append(toggle);
+    heading.append(name);
+    if (metadata) heading.append(metadata);
     head.append(heading);
+    card.append(head);
+    mount.append(card);
+    return { card, head };
+  }
+
+  function renderOverviewCard(mount, compact, definition, active) {
+    const { id } = definition;
+    const mode = globalScope.TabletopMode;
+    if (definition.owner?.kind === "spell") {
+      if (active && id === "spell-polymorph") {
+        globalScope.TabletopPolymorph?.renderOverview((title, metadata) =>
+          createOverviewCard(mount, compact, definition, active, { title, metadata, className: " polymorph-card" })?.card);
+      }
+      return;
+    }
+    const overview = createOverviewCard(mount, compact, definition, active);
+    if (!overview) return;
+    const { card, head } = overview;
     if (active) {
       const resource = stateResource(definition);
       if (resource) head.append(usagePips(resource));
-      card.append(head);
       const summary = String(definition.summary || "").split("\n").map(line => line.trim()).filter(Boolean);
       if (summary.length) {
         const list = element("ul", "druid-card__traits tabletop-state-card__summary");
@@ -142,9 +179,8 @@
       const hint = details.ok ? definition.startHint : details.message;
       if (hint) ready.append(element("p", details.ok ? "druid-card__note" : "druid-card__warning", hint));
       ready.append(startButton(definition, details));
-      card.append(head, ready);
+      card.append(ready);
     }
-    mount.append(card);
   }
 
   function renderStrip(mount, definition, panel) {
@@ -169,21 +205,26 @@
     mount.append(strip);
   }
 
-  function render() {
+  function render(panels = ["overview", "skills", "actions", "spells"]) {
     const mode = globalScope.TabletopMode;
     const definitions = mode.getStateDefinitions().filter(definition => !definition.derived);
     const active = new Set(mode.getActiveStateIds());
-    for (const panel of ["overview", "skills", "actions", "spells"]) {
+    for (const panel of panels) {
       const mount = document.getElementById("tabletop-state-" + panel);
       if (!mount) continue;
-      const focusId = mount.contains(document.activeElement) && document.activeElement.dataset.stateControl;
+      const focus = mount.contains(document.activeElement) ? document.activeElement : null;
+      const focusId = focus?.dataset.stateControl;
+      const disclosureId = focus?.dataset.stateDisclosure;
+      const compact = panel === "overview" ? element("div", "tabletop-state-overview__collapsed") : null;
       mount.replaceChildren();
       for (const definition of definitions) {
         const enabled = active.has(definition.id);
-        if (panel === "overview" && (enabled || !definition.hideWhenInactive)) renderOverviewCard(mount, definition, enabled);
+        if (compact && (enabled || !definition.hideWhenInactive)) renderOverviewCard(mount, compact, definition, enabled);
         if (panel !== "overview" && enabled) renderStrip(mount, definition, panel);
       }
+      if (compact?.childElementCount) mount.prepend(compact);
       mount.hidden = !mount.childElementCount;
+      if (disclosureId) mount.querySelector("[data-state-disclosure=\"" + disclosureId + "\"]")?.focus({ preventScroll: true });
       if (focusId) mount.querySelector("[data-state-control=\"" + focusId + "\"]")?.focus({ preventScroll: true });
     }
   }

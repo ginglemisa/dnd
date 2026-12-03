@@ -13,24 +13,17 @@ function getFeatMenuOptions(filter = () => true) {
     .map(([id, rule]) => ({ value: id, label: window.getFeatText(id).label, ...(rule.source === "user" ? { user: true } : {}) }));
 }
 
-// 傳奇恩惠（type: epic）角色等級未達門檻（19 級）時，不列在自動與自行管理的專長選單上（自行管理連「傳奇恩惠」分類也不列）；
-// 專長資料照常存在，升到 19 級就出現。已選的值保留並照常列出，由資格警示提醒。其他類別的先決條件照舊不在選單上阻擋。
+// 自動管理的選單在角色未滿 19 級時隱藏傳奇恩惠；已選的值保留並顯示資格警示。
 // 兼職預備（A3）：專長看總等級（沒選職業時照等級欄，等級未填時 0）。
 function getFeatCharacterLevel() {
   return window.getCharacterTotalLevel?.(null, { withoutClass: true, blank: 0 }) || 0;
 }
 
-function isFeatTypeLevelLocked(type) {
-  if (type !== "epic") return false;
-  return getFeatCharacterLevel() < window.getFeatTypeMinLevel(type);
-}
-
-function isFeatLevelLocked(featId) {
-  return isFeatTypeLevelLocked(window.getFeatRules?.(featId)?.type);
-}
-
 // keepValue：目前已選的專長，即使未達等級也照常列出。
-const isFeatHiddenFromMenu = (featId, keepValue = "") => featId !== keepValue && isFeatLevelLocked(featId);
+function isFeatHiddenFromMenu(featId, keepValue = "") {
+  const type = window.getFeatRules?.(featId)?.type;
+  return featId !== keepValue && type === "epic" && getFeatCharacterLevel() < window.getFeatTypeMinLevel(type);
+}
 
 function getFeatOptionsHtml(keepValue = "") {
   return `<option value="">-- 請選擇 --</option>` +
@@ -121,37 +114,19 @@ function getManualFeatCategory(value, savedType) {
   return window.getFeatTypes?.().includes(savedType) ? savedType : "";
 }
 
-// keepCategory：列上目前的分類，即使未達等級也照常列出。
-function getManualFeatCategoryValues(includeOther, keepCategory = "") {
-  return (window.getFeatTypes?.() || []).filter(type => type === keepCategory || !isFeatTypeLevelLocked(type))
-    .concat(includeOther ? [OTHER_FEAT_CATEGORY] : []);
-}
-
-function getManualFeatCategoryOptionsHtml(includeOther, keepCategory = "") {
+function getManualFeatCategoryOptionsHtml(includeOther) {
+  const types = (window.getFeatTypes?.() || []).concat(includeOther ? [OTHER_FEAT_CATEGORY] : []);
   return '<option value="">-- 請選擇分類 --</option>'
-    + getManualFeatCategoryValues(includeOther, keepCategory).map(type => type === OTHER_FEAT_CATEGORY
+    + types.map(type => type === OTHER_FEAT_CATEGORY
       ? `<option value="${OTHER_FEAT_CATEGORY}">其他</option>`
       : `<option value="${escapeHtml(type)}">${escapeHtml(window.getFeatTypeLabel(type).short)}</option>`).join("");
 }
 
-// 等級改變後重列自行管理列的分類選單（例如升到 19 級出現「傳奇恩惠」）；選項沒變時不動 DOM。
-function syncManualFeatCategoryOptions(row) {
-  const category = getManualFeatCategorySelect(row);
-  if (!category) return;
-  const value = category.value;
-  const includeOther = Array.from(category.options).some(option => option.value === OTHER_FEAT_CATEGORY);
-  const desired = getManualFeatCategoryValues(includeOther, value);
-  const current = Array.from(category.options).slice(1).map(option => option.value);
-  if (current.length === desired.length && current.every((type, index) => type === desired[index])) return;
-  category.innerHTML = getManualFeatCategoryOptionsHtml(includeOther, value);
-  category.value = value;
-}
-
 // 自行管理的專長選單只列該分類的專長，選項不加類別字樣；「其他」只有列上的舊專長名稱（由 restoreFeatSelectValue 加入）。
-function getManualFeatOptionsHtml(category, keepValue = "") {
+function getManualFeatOptionsHtml(category) {
   if (!category) return '<option value="">請先選擇分類</option>';
   return '<option value="">-- 請選擇 --</option>' + userGroupedOptionsHtml(Object.entries(window.getAllFeatRules?.() || {})
-    .filter(([id, rule]) => rule.type === category && !isFeatHiddenFromMenu(id, keepValue))
+    .filter(([, rule]) => rule.type === category)
     // 擴充專長在名稱後面標「(擴充)」；自創專長收進最後一組「自創專長」，只寫名稱（分享頁才加「(自創)」）。
     .map(([id, rule]) => ({ value: id, label: window.formatContentSourceName(window.getFeatName(id), rule.source), ...(rule.source === "user" ? { user: true } : {}) })), "feat");
 }
@@ -305,11 +280,11 @@ function restoreManagedFeatRows(entries, memories = []) {
     if (entry.type === OTHER_FEAT_CATEGORY && !memory.otherValue) memory.otherValue = entry.value;
     manualFeatRowMemory.set(row, memory);
     const category = getManualFeatCategorySelect(row);
-    category.innerHTML = getManualFeatCategoryOptionsHtml(Boolean(memory.otherValue), entry.type);
+    category.innerHTML = getManualFeatCategoryOptionsHtml(Boolean(memory.otherValue));
     category.value = entry.type;
     category.dataset.previousCategory = category.value;
     const select = getFeatSelectFromRow(row);
-    setCharacterHtml(select, getManualFeatOptionsHtml(category.value, entry.value));
+    setCharacterHtml(select, getManualFeatOptionsHtml(category.value));
     restoreFeatSelectValue(select, entry.value);
     select.dataset.previousValue = select.value;
     updateMagicInitiateControlsForRow(row, { sync: false });
@@ -359,10 +334,8 @@ function applyManualFeatCategory(row) {
   const previousValue = select.dataset.previousValue || "";
   if (category.dataset.previousCategory) memory.categories[category.dataset.previousCategory] = select.value;
   category.dataset.previousCategory = category.value;
-  // 離開未達等級的「傳奇恩惠」分類後就不再列出。
-  syncManualFeatCategoryOptions(row);
   const next = category.value === OTHER_FEAT_CATEGORY ? memory.otherValue : memory.categories[category.value] || "";
-  setCharacterHtml(select, getManualFeatOptionsHtml(category.value, next));
+  setCharacterHtml(select, getManualFeatOptionsHtml(category.value));
   if (category.value === OTHER_FEAT_CATEGORY) restoreFeatSelectValue(select, next);
   else select.value = Array.from(select.options).some(option => option.value === next) ? next : "";
   select.disabled = !category.value;
@@ -1208,11 +1181,10 @@ function updateFeatControlStates() {
     if (select) {
       const choice = isDerivedFeatRow(row) ? document.getElementById(getFeatChoiceId(row.dataset.sourceKey)) : null;
       select.disabled = !enabled && (!choice || choice.disabled);
-      if (enabled) syncManualFeatCategoryOptions(row);
       const category = getManualFeatCategorySelect(row)?.value || "";
       if (enabled) {
         const value = select.value;
-        setCharacterHtml(select, getManualFeatOptionsHtml(category, value));
+        setCharacterHtml(select, getManualFeatOptionsHtml(category));
         restoreFeatSelectValue(select, value);
         select.disabled = !category;
       }
@@ -1425,7 +1397,7 @@ function refreshFeatMenusForContentChange() {
       const select = getFeatSelectFromRow(row);
       if (!category || !select) return;
       const value = select.value;
-      setCharacterHtml(select, getManualFeatOptionsHtml(category.value, value));
+      setCharacterHtml(select, getManualFeatOptionsHtml(category.value));
       if (category.value === OTHER_FEAT_CATEGORY) restoreFeatSelectValue(select, value);
       else select.value = Array.from(select.options).some(option => option.value === value) ? value : "";
       select.dataset.previousValue = select.value;

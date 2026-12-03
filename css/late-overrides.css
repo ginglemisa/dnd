@@ -663,6 +663,58 @@ body[data-manual-spells] :is(.magic-initiate-controls, .class-feature-mission-ca
 }
 
 /* 跑團的開關狀態沿用荒野形態的狀態卡、次數格與狀態列。 */
+.tabletop-state-overview__collapsed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .45rem;
+  margin: .75rem .75rem .85rem;
+}
+
+.tabletop-state-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  width: auto;
+  max-width: 100%;
+  min-height: 2.65rem;
+  padding: .2rem .55rem;
+  font-size: var(--fs-lg);
+  line-height: 1.3;
+  text-align: start;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+
+.tabletop-state-card__toggle::after {
+  content: "";
+  flex: none;
+  width: .4rem;
+  height: .4rem;
+  border: solid var(--text-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.tabletop-state-card__toggle[aria-expanded="true"] {
+  min-height: 2rem;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.tabletop-state-card__toggle[aria-expanded="true"]::after {
+  transform: rotate(225deg);
+}
+
+.tabletop-state-card__toggle[aria-expanded="false"].is-active {
+  border-color: var(--accent-strong);
+}
+
+.tabletop-state-card__toggle:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .tabletop-state-card__ready { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem .65rem; }
 .tabletop-state-card__ready button { margin-left: auto; }
 .tabletop-state-card .druid-card__head { flex-wrap: wrap; align-items: center; gap: .3rem .75rem; }

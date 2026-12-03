@@ -3420,8 +3420,8 @@ async function verifyManualFeatCategories(browser, url) {
     await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] },
       class: "fighter", level: "4", race: "human", background: "soldier", "manual-feat-management": true, __managedFeatRows: [] }));
     await page.locator("#feat-add-empty").click();
-    assert.deepEqual(await options("feat-0-category"), [["", "-- 請選擇分類 --"], ["origin", "起源"], ["general", "通用"], ["style", "戰鬥風格"]],
-      "categories come from feat types; 其他 is not offered for new rows; 傳奇恩惠 is not listed below level 19");
+    assert.deepEqual(await options("feat-0-category"), [["", "-- 請選擇分類 --"], ["origin", "起源"], ["general", "通用"], ["style", "戰鬥風格"], ["epic", "傳奇恩惠"]],
+      "manual mode offers every feat category at level 4; 其他 is reserved for legacy rows");
     assert.deepEqual([await page.locator("#feat-0").isDisabled(), await options("feat-0")], [true, [["", "請先選擇分類"]]], "feat waits for a category");
     await page.selectOption("#feat-0-category", "origin");
     const originOptions = await options("feat-0");
@@ -3491,7 +3491,7 @@ async function verifyManualFeatCategories(browser, url) {
     assert.equal(await page.locator('#feat-0-category option[value="other"]').count(), 0, "after saving a replacement the legacy name is gone");
     assert.equal(await page.inputValue("#feat-0"), "屬性值提升");
 
-    // 傳奇恩惠：未滿 19 級時，自行管理的分類與自動管理的等級專長選單都不列出（不是列出但停用）；已選的值保留並照常列出，自動管理顯示資格警示。
+    // 傳奇恩惠：自行管理不看等級。自動管理未滿 19 級時只保留已選的恩惠，並顯示資格警示。
     const epicBoons = ["戰鬥造詣恩惠", "次元旅行恩惠", "命運恩惠", "勢不可擋恩惠", "法術回憶恩惠", "暗夜精魂恩惠", "真實視覺恩惠"];
     const optionStates = id => page.locator(`#${id} option`).evaluateAll(options => options.slice(1).map(option => [option.value, option.disabled]));
     const listedEpicBoons = async id => (await optionStates(id)).filter(([value]) => epicBoons.includes(value));
@@ -3503,10 +3503,13 @@ async function verifyManualFeatCategories(browser, url) {
     }, level);
     await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] },
       class: "fighter", level: "4", "manual-feat-management": true, __managedFeatRows: [{ type: "epic", value: "" }] }));
-    assert.equal(await page.inputValue("#feat-0-category"), "epic", "a row's current epic category is kept below level 19");
-    assert.deepEqual(await optionStates("feat-0"), [], "manual epic boons are not listed below level 19");
+    assert.equal(await page.inputValue("#feat-0-category"), "epic", "a saved epic category is restored below level 19");
+    assert.deepEqual(await optionStates("feat-0"), epicBoons.map(id => [id, false]), "manual mode lists every epic boon below level 19");
+    await page.selectOption("#feat-0", "命運恩惠");
+    assert.equal(await page.evaluate(() => getFeatUsageEntries().some(entry => entry.value === "命運恩惠" && entry.usable)), true);
     await page.selectOption("#feat-0-category", "general");
-    assert.equal(await page.locator('#feat-0-category option[value="epic"]').count(), 0, "the epic category disappears once the row leaves it below level 19");
+    await page.selectOption("#feat-0-category", "epic");
+    assert.equal(await page.inputValue("#feat-0"), "命運恩惠", "switching back to the epic category restores the selection");
     assert.equal(await page.evaluate(() => getFeatText("法術回憶恩惠").plain.split(/\r?\n/u)[1]), "傳奇恩惠專長（19 級以上；具施法或契約魔法能力）");
     await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] },
       class: "fighter", level: "4", race: "human", background: "soldier", "manual-feat-management": false, "feat-choice-fighter-level-4": "真實視覺恩惠" }));
@@ -3528,11 +3531,7 @@ async function verifyManualFeatCategories(browser, url) {
     await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] },
       class: "fighter", level: "4", "manual-feat-management": true, __managedFeatRows: [{ type: "epic", value: "命運恩惠" }] }));
     assert.equal(await page.inputValue("#feat-0"), "命運恩惠", "a manual epic boon below level 19 is kept");
-    assert.deepEqual(await optionStates("feat-0"), [["命運恩惠", false]], "the manual menu lists only the kept epic boon below level 19");
-    await setTestLevel("19");
-    assert.deepEqual(await optionStates("feat-0"), epicBoons.map(id => [id, false]), "level 19 lists all manual epic boons");
-    await page.evaluate(() => createSingleFeatRow());
-    assert.equal(await page.locator('#feat-1-category option[value="epic"]').count(), 1, "level 19 lists the epic category for new rows");
+    assert.deepEqual(await optionStates("feat-0"), epicBoons.map(id => [id, false]), "restoring a selected boon leaves the full category available");
     await page.evaluate(() => applyStateObject({ __spellManagement: { version: 2, manual: false, entries: [] }, class: "fighter", level: "4", "manual-feat-management": true,
       __managedFeatRows: [{ type: "general", value: "屬性值提升" }] }));
 
@@ -5514,7 +5513,7 @@ async function verifyUserFeatEligibility(browser, url) {
     // 類別：起源專長放在種族的起源專長；戰鬥風格不放在等級專長。
     assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-origin01", "human-origin"), true, "a custom origin feat fits the human origin slot");
     assert.equal(await eligible({ class: "fighter", level: "4" }, "user-feat-style001", "fighter-level-4"), false, "a style feat never fits a level feat slot");
-    // 傳奇恩惠：19 級才列出。
+    // 傳奇恩惠：自動管理在 19 級才列出，自行管理不看等級。
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "18", __userContent: content }), [base, content]);
     assert.equal((await menu("feat-choice-fighter-level-16")).some(([value]) => value === "user-feat-epicboon"), false, "a custom epic boon is not listed below level 19");
     await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "19", __userContent: content }), [base, content]);
@@ -5531,6 +5530,9 @@ async function verifyUserFeatEligibility(browser, url) {
     }), true, "custom feats come after every built-in feat");
     assert.deepEqual(await menu("feat-choice-fighting-style-fighter"), [["user-feat-style001", "旋風架式(戰鬥風格)"]], "custom style feats join the fighting style menu");
     assert.deepEqual(await menu("feat-choice-human-origin"), [["user-feat-origin01", "夜行者(起源)"]], "custom origin feats join the human origin menu");
+    await page.evaluate(([base, content]) => applyCharacterWithLibrary({ ...base, class: "fighter", level: "4",
+      __userContent: content, "manual-feat-management": true, __managedFeatRows: [{ type: "epic" }] }), [base, content]);
+    assert.deepEqual(await menu("feat-0"), [["user-feat-epicboon", "命運之賜"]], "manual mode offers custom epic boons at level 4");
     // 可重複：不可重複的專長選兩次會警示，可重複的不會。
     const duplicates = picks => page.evaluate(([base, content, picks]) => {
       applyCharacterWithLibrary({ ...base, class: "fighter", level: "8", __userContent: content, "feat-choice-fighter-level-4": picks[0], "feat-choice-fighter-level-6": picks[1] });
@@ -7399,6 +7401,38 @@ async function verifyRageStateLifecycle(browser, url) {
     await relent.getByRole("button", { name: "失敗", exact: true }).click();
     assert.equal((await nextDamage).ok, true);
     assert.equal(await active(), false);
+
+    await setup(6, { __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 14, subclassId: "draconic" }] } });
+    const overview = page.locator("#tabletop-state-overview");
+    const compact = overview.locator(".tabletop-state-overview__collapsed");
+    const titles = {
+      rage: overview.getByRole("button", { name: "狂暴", exact: true }),
+      innate: overview.getByRole("button", { name: "天生術法", exact: true }),
+      wings: overview.getByRole("button", { name: "龍族之翼", exact: true }),
+      bear: overview.getByRole("button", { name: "變形術：棕熊", exact: true })
+    };
+    assert.equal(await titles.rage.getAttribute("aria-expanded"), "true");
+    await titles.rage.press("Enter");
+    assert.equal(await titles.rage.getAttribute("aria-expanded"), "false");
+    assert.equal(await titles.rage.evaluate(button => button === document.activeElement), true);
+    assert.equal(await card.count(), 0, "the collapsed card leaves only its title");
+    await titles.wings.click();
+    assert.deepEqual(await compact.getByRole("button").allTextContents(), ["狂暴", "龍族之翼"]);
+    assert.equal(await titles.innate.getAttribute("aria-expanded"), "true");
+    assert.equal(await page.evaluate(() => TabletopMode.startState("spell-polymorph", { form: "brown_bear", by: "other" }).ok), true);
+    assert.equal(await titles.rage.getAttribute("aria-expanded"), "false", "state updates preserve collapsed cards");
+    await titles.innate.click();
+    await titles.bear.click();
+    assert.equal(await overview.locator(".polymorph-card").count(), 0);
+    const compactRows = () => compact.getByRole("button").evaluateAll(buttons => new Set(buttons.map(button => Math.round(button.getBoundingClientRect().top))).size);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    assert.equal(await compactRows(), 1, "collapsed titles line up horizontally");
+    await page.setViewportSize({ width: 375, height: 800 });
+    assert.ok(await compactRows() > 1, "collapsed titles wrap on a narrow screen");
+    await titles.bear.press("Space");
+    assert.equal(await titles.bear.getAttribute("aria-expanded"), "true");
+    assert.match(await overview.locator(".polymorph-card").innerText(), /臨時 HP/);
+    assert.equal(await page.evaluate(() => TabletopMode.isStateActive("spell-polymorph")), true, "disclosure preserves the active state");
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

@@ -461,17 +461,14 @@
     });
   }
 
-  function renderOverview(mount) {
+  function renderOverview(createCard) {
     const record = getPolymorph();
     if (!record) return;
     const creature = catalog()?.getTabletopView(record.form);
     const name = recordName(record);
-    const card = el("section", "", "druid-card is-shaped polymorph-card");
-    card.setAttribute("aria-label", `變形術：${name}`);
-    const head = el("div", "", "druid-card__title");
-    head.append(el("span", "變形術", "tabletop-eyebrow"), el("h3", name));
-    if (creature) head.append(el("p", `${creature.size_type}・CR ${creature.cr}`, "creature-sheet__meta"));
-    card.append(head);
+    const metadata = creature ? el("p", `${creature.size_type}・CR ${creature.cr}`, "creature-sheet__meta") : null;
+    const card = createCard(name, metadata);
+    if (!card) return;
     if (creature) {
       const stats = el("dl", "", "polymorph-card__stats");
       const temporary = tabletop().getLifeStatus().temporaryHp;
@@ -493,7 +490,6 @@
     dismiss.setAttribute("aria-label", "解除變形術");
     actions.append(view, dismiss);
     card.append(actions);
-    mount.append(card);
   }
 
   globalScope.CreatureDialog = Object.freeze({ open, appendTextParts, damageText, createBeastAttackCard });
