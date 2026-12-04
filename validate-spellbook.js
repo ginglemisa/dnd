@@ -2463,7 +2463,7 @@ async function verifyLevelChangesAndMigration(page, url) {
     const ownerUrl = new URL(location.href); ownerUrl.searchParams.set("analytics", "owner"); history.replaceState(null, "", ownerUrl);
   });
   await page.locator("#utility-menu-toggle").click(); await page.locator("#clear-storage-btn").click();
-  await page.getByRole("button", { name: "刪除角色卡", exact: true }).click();
+  await page.getByRole("button", { name: "刪除角色", exact: true }).click();
   await page.locator("#workspace-home").waitFor();
   assert.equal(await page.evaluate(key => dndStorage.getItem(key), MEMORY_KEY), null);
   assert.equal(await page.evaluate(key => dndStorage.getItem(key), NOTICE_KEY), "true", "deleting a character retains the device-wide preference");

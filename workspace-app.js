@@ -5,6 +5,7 @@
   const cards = globalScope.WorkspaceCharacters;
   const ui = () => globalScope.WorkspaceUI;
   const backup = () => globalScope.WorkspaceBackup;
+  const journal = () => globalScope.AdventureJournal;
   let home = false;
   let bound = false;
   let fileTrigger;
@@ -120,6 +121,77 @@
     };
   }
 
+  function journalNotice() {
+    return data.transaction(["settings", "journalMeta"], "readonly", (tx, done, abort) => {
+      const marker = tx.objectStore("settings").get(cards.JOURNAL_MIGRATION);
+      data.receive(tx.objectStore("journalMeta").get(journal().pendingOwner), pending => {
+        done({ pages: pending?.order?.length || 0, revision: pending?.revision, invalid: marker.result?.invalid === true });
+      }, abort);
+    });
+  }
+
+  async function assignOldJournal(notice, roles, trigger) {
+    const owner = await ui().chooseJournalOwner({ roles, pages: notice.pages, trigger });
+    if (!owner) return;
+    const api = journal();
+    try {
+      await data.transaction(["characters", ...data.JOURNAL_STORES], "readwrite", (tx, done, abort) => {
+        data.receive(tx.objectStore("characters").getKey(owner), role => {
+          if (role === undefined) throw data.issue("conflict", "選擇的角色已變更。請重新選擇角色。");
+          api.readFrom(tx, api.pendingOwner, pending => {
+            if (pending.revision !== notice.revision || !pending.book.entries.length) {
+              throw data.issue("conflict", "舊日誌已在另一個分頁變更。請重新確認分配對象。");
+            }
+            api.readFrom(tx, owner, current => {
+              const merged = api.mergeBooks(current.book, pending.book).book;
+              const bytes = data.bytes(merged);
+              if (bytes > Math.max(data.LIMITS.journalBytes, current.bytes, pending.bytes)) {
+                throw data.issue("capacity", "兩本合併後的容量超過單本上限。請選擇其他角色，或先匯出舊日誌。");
+              }
+              api.measureUsageIn(tx, total => {
+                if (total - current.bytes - pending.bytes + bytes > Math.max(total, data.LIMITS.allJournalBytes)) {
+                  throw data.issue("capacity", "分配後的日誌總容量超過上限。請先匯出舊日誌，或選擇其他角色。");
+                }
+                api.replaceIn(tx, owner, current.revision, merged, () => api.removeIn(tx, api.pendingOwner, done, abort),
+                  abort, { skipCapacity: true });
+              }, abort);
+            }, abort);
+          }, abort);
+        }, abort);
+      });
+      data.publish("journal");
+      globalScope.AppDialog.notify("舊冒險日誌已加入所選角色。", { tone: "success" });
+    } catch (error) {
+      await ui().showError({ title: "無法分配舊日誌", message: error.message, trigger });
+    }
+  }
+
+  async function offerPendingJournal() {
+    if (SHARE_MODE || !cards.getActive()) return;
+    const wizard = byId("quick-build-wizard");
+    if (wizard?.classList.contains("open")) {
+      const observer = new MutationObserver(() => {
+        if (wizard.classList.contains("open")) return;
+        observer.disconnect();
+        void offerPendingJournal();
+      });
+      observer.observe(wizard, { attributes: true, attributeFilter: ["class"] });
+      return;
+    }
+    try {
+      const [notice, records] = await Promise.all([journalNotice(), cards.list()]);
+      if (!notice.pages || records.length !== 1 || records[0].id !== cards.getActive()?.id) return;
+      const key = `twd20.pendingJournalOffer.${records[0].id}.${notice.revision}`;
+      try {
+        if (sessionStorage.getItem(key)) return;
+        sessionStorage.setItem(key, "1");
+      } catch (_error) { /* The manual assignment remains available on the character home. */ }
+      await assignOldJournal(notice, records.map(role => describe(role)), byId("utility-menu-toggle"));
+    } catch (error) {
+      console.warn("無法取得待分配的舊日誌", error);
+    }
+  }
+
   async function showHome({ focus = false } = {}) {
     home = true;
     const handlers = {
@@ -135,15 +207,20 @@
       },
       onImport: chooseFile,
       onExport: chooseExport,
-      onJournal: trigger => globalScope.AdventureJournal.open(trigger),
       onLibrary: trigger => user().openLibraryOverview(trigger),
       onRetry: () => location.reload()
     };
     ui().showHome({ ...handlers, loading: true });
     try {
-      const records = await cards.list();
+      const [records, oldJournal] = await Promise.all([cards.list(), journalNotice()]);
       records.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
-      ui().showHome({ ...handlers, characters: records.map(role => describe(role)), focus });
+      const characters = records.map(role => describe(role));
+      ui().showHome({ ...handlers, characters, focus, oldJournal,
+        onAssignJournal: trigger => assignOldJournal(oldJournal, characters, trigger),
+        onExportOldJournal: trigger => oldJournal.pages
+          ? backup().download("journal", { trigger, owner: journal().pendingOwner })
+          : journal().downloadLegacyRaw(trigger)
+      });
     } catch (_error) {
       ui().showHome({ ...handlers, error: true, focus });
     }
@@ -158,7 +235,10 @@
       afterImport(result, type, mode) {
         if (SHARE_MODE) return;
         if (mode === "replace" && type === "all" && cards.getActive()) cards.navigate(null);
-        else if (type === "character" && result.roles[0]) cards.navigate(result.roles[0].id);
+        else if (type === "character") {
+          const id = result.roles[0]?.id || result.existingRoleId;
+          if (id && id !== cards.getActive()?.id) cards.navigate(id);
+        }
       }
     });
     byId("import-json-file")?.addEventListener("change", event => {
@@ -175,20 +255,23 @@
     byId("clear-storage-btn")?.addEventListener("click", async event => {
       if (SHARE_MODE || !cards.getActive()) return;
       const trigger = event.currentTarget;
-      const confirmed = await globalScope.AppDialog.requestDecision({
-        title: "刪除這張角色卡？",
-        message: "將從這台裝置移除「" + nameOf(collectStateObject()) + "」。共用自創房規和冒險日誌會保留。",
-        cancelLabel: "取消", confirmLabel: "刪除角色卡", intent: "danger", trigger
-      });
-      if (!confirmed) return;
       try {
+        const role = cards.getActive();
+        const revision = await data.transaction(["journalMeta"], "readonly", (tx, done, abort) => {
+          data.receive(tx.objectStore("journalMeta").get(role.id), meta => done(meta?.revision ?? 0), abort);
+        });
+        const confirmed = await ui().confirmCharacterDeletion({ name: nameOf(collectStateObject()), trigger,
+          onBackup: control => backup().download("character", { trigger: control }) });
+        if (!confirmed) return;
+        if (!await flushPendingAutosave()) return;
         cancelPendingAutosaveForClear();
-        await cards.removeActive();
+        await cards.removeActive(revision);
         data.publish("characters");
+        data.publish("journal");
         cards.navigate(null);
       } catch (error) {
         autosaveClearing = false;
-        await ui().showError({ title: "無法刪除角色卡", message: error.message, trigger });
+        await ui().showError({ title: "無法刪除角色", message: error.message, trigger });
       }
     });
     byId("save-shared-character-btn")?.addEventListener("click", async event => {
@@ -209,7 +292,7 @@
       }
     });
     data.subscribe(topic => {
-      if (home && !SHARE_MODE && (topic === "characters" || topic === "library")) void showHome();
+      if (home && !SHARE_MODE && ["characters", "library", "journal"].includes(topic)) void showHome();
     });
   }
 
@@ -239,9 +322,11 @@
     } catch (error) {
       autosaveRestoreBlocked = true;
       home = true;
-      const message = error?.newerCharacterState ? NEWER_CHARACTER_STATE_HINT :
+      const message = error?.journalBlocked ? error.message : error?.newerCharacterState ? NEWER_CHARACTER_STATE_HINT :
         role ? "這張角色卡的資料無法讀取。原存檔已保留。" : true;
-      ui().showHome({ error: message, onBack: role ? () => cards.navigate(null) : undefined });
+      const oldJournalRaw = !role && globalScope.dndStorage.raw.getItem("dnd.adventureJournal.v1");
+      ui().showHome({ error: message, onBack: role ? () => cards.navigate(null) : undefined,
+        onExportOldJournal: oldJournalRaw ? trigger => journal().downloadLegacyRaw(trigger) : undefined });
       console.warn("本機角色資料載入失敗", error);
     }
   }
@@ -250,6 +335,8 @@
     setup();
     const button = byId("save-shared-character-btn");
     if (button) button.hidden = false;
+    const journalButton = byId("adventure-journal-btn");
+    if (journalButton) journalButton.hidden = true;
   }
 
   async function resumeLegacyImport() {
@@ -272,7 +359,7 @@
     const bar = byId("tab-lock-bar");
     if (!bar || !bar.hidden) return;
     byId("tab-lock-bar-title").textContent = "另一個分頁已儲存這張角色卡。";
-    byId("tab-lock-bar-text").textContent = "這個分頁的修改尚未儲存。載入最新存檔會捨棄這個分頁的修改。你可以先用「匯出 JSON → 純角色資料」備份。";
+    byId("tab-lock-bar-text").textContent = "這個分頁的修改尚未儲存。載入最新存檔會捨棄這個分頁的修改。你可以先用「匯出 JSON → 角色備份」備份。";
     const button = byId("tab-lock-primary");
     button.textContent = "載入最新存檔";
     button.addEventListener("click", async () => {
@@ -285,5 +372,5 @@
     bar.hidden = false;
   }
 
-  globalScope.WorkspaceApp = Object.freeze({ start, setupShare, showConflict, resumeLegacyImport, chooseExport });
+  globalScope.WorkspaceApp = Object.freeze({ start, setupShare, showConflict, resumeLegacyImport, chooseExport, offerPendingJournal });
 })(window);

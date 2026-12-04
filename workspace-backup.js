@@ -4,8 +4,9 @@
   const db = globalScope.Twd20Data;
   const characters = globalScope.WorkspaceCharacters;
   const FORMAT = "twd20-backup";
+  const VERSION = 2;
   const scopes = {
-    character: ["characters", "library"], library: ["characters", "library"],
+    character: ["characters", "library", "journal"], library: ["characters", "library"],
     journal: ["journal"], all: ["characters", "library", "journal"]
   };
   const suffix = { character: "角色", library: "自創房規", journal: "冒險日誌", all: "全部備份" };
@@ -17,6 +18,10 @@
   const miB = bytes => (bytes / (1024 * 1024)).toFixed(2) + " MiB";
   const quotas = error => error?.name === "QuotaExceededError";
   const settingsLimit = 1536 * 1024;
+  const emptyBook = () => ({ kind: "twd20-adventure-journal", version: 1, entries: [] });
+  const pendingOwner = () => journal().pendingOwner;
+  const journalRecord = book => ({ book, bytes: book.entries.length ? db.bytes(book) : 0 });
+  const readBook = value => journalRecord(journal().validate(value));
 
   function validateSettings(settings) {
     if (!settings || typeof settings !== "object" || Array.isArray(settings) ||
@@ -64,23 +69,49 @@
     if (avatar !== undefined) settings["dnd.tabletopAvatar.v1"] = avatar;
     if (preferences !== undefined) settings["dnd.tabletopActionPreferences.v1"] = JSON.stringify(preferences);
     const library = works === undefined ? null : readLibrary(works);
-    return { type: "character", roles: [normalizeRole(characters.createRecord(state, settings), library)], library };
+    return { type: "character", roles: [normalizeRole(characters.createRecord(state, settings), library)], library, journals: new Map() };
   }
 
   function parse(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("請選擇 twD20 匯出的 JSON 檔案。");
-    if (value.kind === "twd20-adventure-journal") return { type: "journal", book: journal().validate(value) };
+    if (value.kind === "twd20-adventure-journal") return { type: "journal", journal: readBook(value) };
     if (value.format === FORMAT) {
-      if (value.version !== 1 || !["character", "library", "all"].includes(value.type)) throw new Error("這個版本的備份無法讀取。");
+      if (![1, VERSION].includes(value.version) || !["character", "library", "all"].includes(value.type)) {
+        throw new Error("這個版本的備份無法讀取。");
+      }
       const library = readLibrary(value.library);
       if (value.type === "library") return { type: "library", library };
-      if (value.type === "character") return { type: "character", roles: [normalizeRole(value.character, library)], library };
+      const journals = new Map();
+      if (value.type === "character") {
+        const role = normalizeRole(value.character, library);
+        if (Object.hasOwn(value, "journal")) journals.set(role.id, readBook(value.journal));
+        return { type: "character", roles: [role], library, journals };
+      }
       if (!Array.isArray(value.characters) || value.characters.length > db.LIMITS.characters) {
         throw db.issue("capacity", "檔案中的角色卡超過 32 張，或角色清單格式不正確。");
       }
       const roles = value.characters.map(role => normalizeRole(role, library));
-      if (new Set(roles.map(item => item.id)).size !== roles.length) throw new Error("備份中有重複的角色卡 ID。");
-      return { type: "all", roles, library, book: journal().validate(value.journal) };
+      const roleIds = new Set(roles.map(item => item.id));
+      if (roleIds.size !== roles.length) throw new Error("備份中有重複的角色卡 ID。");
+      if (value.version === 1) {
+        const legacy = readBook(value.journal);
+        if (legacy.book.entries.length) journals.set(roles.length === 1 ? roles[0].id : pendingOwner(), legacy);
+      } else {
+        if (!Array.isArray(value.journals) || value.journals.length > roleIds.size) {
+          throw new Error("備份的角色日誌清單格式不正確。");
+        }
+        for (const item of value.journals) {
+          if (!item || !roleIds.has(item.roleId) || journals.has(item.roleId)) {
+            throw new Error("備份中的日誌必須屬於檔案內的角色，每張角色卡最多一本日誌。");
+          }
+          journals.set(item.roleId, readBook(item.book));
+        }
+        if (Object.hasOwn(value, "unassignedJournal")) {
+          const unassigned = readBook(value.unassignedJournal);
+          if (unassigned.book.entries.length) journals.set(pendingOwner(), unassigned);
+        }
+      }
+      return { type: "all", roles, library, journals };
     }
     if (Number.isInteger(value.version) && user().KINDS.some(kind => Array.isArray(value[kind]))) {
       return { type: "library", library: readLibrary(value) };
@@ -108,11 +139,10 @@
     };
     if (parts.includes("characters")) db.receive(tx.objectStore("characters").getAll(), value => keep("roles", value), abort);
     if (parts.includes("library")) db.readLibraryFrom(tx, value => keep("library", value), abort);
-    if (parts.includes("journal")) journal().readFrom(tx, value => keep("journal", value), abort);
+    if (parts.includes("journal")) journal().readAllFrom(tx, value => keep("journals", value), abort);
   }
 
-  async function snapshot(parts) {
-    if (parts.includes("journal")) await journal().ready();
+  function snapshot(parts) {
     return db.transaction(storesFor(parts), "readonly", (tx, done, abort) => readFrom(tx, parts, done, abort));
   }
 
@@ -141,20 +171,53 @@
     return visit(value);
   }
 
-  function mergeRoles(current, incoming, remaps, type, library) {
-    const existing = new Map(current.map(role => [role.id, role]));
-    return (incoming || []).flatMap(role => {
+  function sameBook(first, second) {
+    return (first?.book.entries.length || 0) === (second?.book.entries.length || 0)
+      && (!first?.book.entries.length || JSON.stringify(first.book) === JSON.stringify(second.book));
+  }
+
+  function remappedId(id, suffix) {
+    if (id.length <= 66) return `${id}-import-${suffix}`;
+    const hash = [...id].reduce((value, char) => Math.imul(value ^ char.charCodeAt(0), 16777619), 2166136261);
+    return `${id.slice(0, 56)}-${(hash >>> 0).toString(36)}-import-${suffix}`;
+  }
+
+  function mergeRoles(current, incoming, remaps, library, { wholesale = false, forceNew = false } = {}) {
+    const existing = new Map((wholesale ? [] : current.roles || []).map(role => [role.id, role]));
+    const input = incoming.roles || [];
+    const reserved = new Set(input.map(role => role.id));
+    const assignments = new Map();
+    const roles = [];
+    let existingRoleId;
+    for (const role of input) {
       const state = workReferences(role.state, remaps);
       const settings = Object.fromEntries(Object.entries(role.settings).map(([key, raw]) => {
         if (!key.endsWith("Memories.v1") && key !== "dnd.spellManagementBackup.v1") return [key, raw];
         try { return [key, JSON.stringify(workReferences(JSON.parse(raw), remaps))]; }
         catch (_error) { return [key, raw]; }
       }));
-      const old = existing.get(role.id);
-      if (type === "all" && old && stable(old.state) === stable(state) && stable(old.settings) === stable(settings)) return [];
-      const id = type === "all" && !old ? role.id : db.id();
-      return [characters.createRecord(normalizeRole({ ...role, state, settings }, library).state, settings, { id, updatedAt: role.updatedAt })];
-    });
+      const normalized = normalizeRole({ ...role, state, settings }, library);
+      const incomingBook = incoming.journals.get(role.id);
+      const keepLocalBook = incoming.type === "character" && !incomingBook;
+      const matches = old => !forceNew && stable(old.state) === stable(normalized.state)
+        && stable(old.settings) === stable(settings)
+        && (keepLocalBook || sameBook(current.journals?.get(old.id), incomingBook));
+      let id = role.id;
+      let suffix = 1;
+      while (existing.has(id) || (id !== role.id && reserved.has(id))) {
+        if ((id === role.id || !reserved.has(id)) && existing.has(id) && matches(existing.get(id))) break;
+        id = remappedId(role.id, suffix++);
+      }
+      if (existing.has(id)) {
+        if (incoming.type === "character") existingRoleId = id;
+        continue;
+      }
+      const next = characters.createRecord(normalized.state, settings, { id, updatedAt: role.updatedAt });
+      existing.set(id, next);
+      roles.push(next);
+      assignments.set(role.id, id);
+    }
+    return { roles, assignments, existingRoleId };
   }
 
   function stable(value) {
@@ -185,64 +248,162 @@
     return "檔案中的自創房規無法與目前的作品完整合併。";
   }
 
-  function plan(current, incoming) {
-    const { type } = incoming;
-    const local = current.library ? inspectStored(current.library) : null;
+  function planWorks(local, incoming) {
     const problems = [];
-    let mergeWorks = null;
+    let value = null;
     let remaps = [];
-    let addedWorks = 0;
-    let libraryTooLarge = false;
-    if (incoming.library) {
-      const outcome = user().planMerge(local, incoming.library, { limits: "file" });
+    let added = 0;
+    if (incoming) {
+      const outcome = user().planMerge(local, incoming, { limits: "file" });
       if (!outcome.ok) {
         if (!["limit", "capacity", "bytes"].includes(outcome.reason)) throw new Error(capacityText(outcome));
         problems.push(capacityText(outcome));
-        libraryTooLarge = true;
       } else {
-        mergeWorks = outcome.library;
-        addedWorks = outcome.added?.length || 0;
+        value = outcome.library;
+        added = outcome.added?.length || 0;
         remaps = [...(outcome.renamed || []), ...(outcome.referenceRemaps || [])];
-        if (db.bytes(mergeWorks) > db.LIMITS.libraryBytes) {
+        if (db.bytes(value) > db.LIMITS.libraryBytes) {
           problems.push("合併後的自創房規超過 " + miB(db.LIMITS.libraryBytes) + "。");
-          libraryTooLarge = true;
         }
       }
     }
-    const roles = mergeRoles(current.roles || [], incoming.roles, remaps, type, mergeWorks || incoming.library);
-    const roleCount = (current.roles?.length || 0) + roles.length;
-    if (roleCount > db.LIMITS.characters) problems.push("合併後有 " + roleCount + " 張角色卡，上限是 32 張。");
-    const mergedJournal = incoming.book ? journal().mergeBooks(current.journal.book, incoming.book) : null;
-    if (mergedJournal && db.bytes(mergedJournal.book) > db.LIMITS.backupBytes) problems.push("合併後的冒險日誌超過 " + miB(db.LIMITS.backupBytes) + "。");
-    const wholesale = type === "all";
-    const roleChoices = type === "character" && roleCount > db.LIMITS.characters
-      ? current.roles.map(role => hooks.describeCharacter(role, local)) : [];
-    const replaceLibrary = Boolean(incoming.library && (wholesale || type === "library" || libraryTooLarge));
-    const changes = replaceLibrary ? user().compareLibraries(local, incoming.library) : null;
-    const exports = [
-      ...(incoming.roles ? [{ label: "新增角色卡", value: roles.length + " 張" }] : []),
-      ...(mergeWorks ? [{ label: "新增自創房規", value: addedWorks + " 筆" }] : []),
-      ...(incoming.library ? [{ label: "自創房規容量", value: miB(db.bytes(local)) + " → " + miB(db.bytes(mergeWorks || incoming.library)) }] : []),
-      ...(incoming.book ? [{ label: "新增冒險日誌", value: mergedJournal.added.length + " 頁" }] : [])
+    return { value, remaps, added, problems };
+  }
+
+  const pages = record => record?.book.entries.length || 0;
+  const journalBytes = record => record?.book.entries.length ? record.bytes ?? db.bytes(record.book) : 0;
+  const total = (records, measure) => [...records].reduce((sum, item) => sum + measure(item), 0);
+
+  function planJournalWrites(current, incoming, roles, { wholesale = false, selectedId, replaceJournal = false } = {}) {
+    const previous = current.journals || new Map();
+    const next = wholesale ? new Map() : new Map(previous);
+    const changes = new Map();
+    const inputs = new Map();
+    const set = (owner, candidate, added) => {
+      next.set(owner, candidate);
+      changes.set(owner, { record: candidate, added });
+    };
+    const remove = owner => {
+      next.delete(owner);
+      if (previous.has(owner)) changes.set(owner, { record: null });
+    };
+    const merge = (owner, record) => {
+      inputs.set(owner, record);
+      const combined = journal().mergeBooks(previous.get(owner)?.book || emptyBook(), record.book);
+      if (combined.added.length) set(owner, journalRecord(combined.book), combined.added);
+    };
+    const replace = (owner, record) => {
+      inputs.set(owner, record);
+      set(owner, record);
+    };
+    if (wholesale) {
+      const retained = new Set(roles.roles.map(role => role.id));
+      for (const owner of previous.keys()) if (!retained.has(owner)) remove(owner);
+    }
+    if (selectedId) remove(selectedId);
+    for (const [source, destination] of roles.assignments) {
+      const record = incoming.journals.get(source) || (selectedId ? previous.get(selectedId) : undefined);
+      // An imported ID can match a formerly deleted role. Start a new generation even for an empty book.
+      replace(destination, record || journalRecord(emptyBook()));
+    }
+    const pending = incoming.journals?.get(pendingOwner());
+    if (pending) {
+      if (wholesale) replace(pendingOwner(), pending);
+      else merge(pendingOwner(), pending);
+    }
+    if (incoming.journal) {
+      if (replaceJournal) replace(incoming.owner, incoming.journal);
+      else merge(incoming.owner, incoming.journal);
+    }
+    return { next, changes, inputs };
+  }
+
+  function journalCapacity(current, incoming, planned) {
+    const before = current.journals || new Map();
+    const previousBytes = total(before.values(), journalBytes);
+    const sourceBytes = incoming.journal ? journalBytes(incoming.journal)
+      : total(incoming.journals?.values() || [], journalBytes);
+    const nextBytes = total(planned.next.values(), journalBytes);
+    // Restore oversized legacy books or keep existing ones without adding to the overage.
+    const limit = Math.max(db.LIMITS.allJournalBytes, previousBytes, sourceBytes);
+    const problems = [];
+    if (nextBytes > limit) problems.push("合併後的冒險日誌共需要 " + miB(nextBytes) + "，可用上限是 " + miB(limit) + "。");
+    for (const [owner, { record }] of planned.changes) {
+      const bookLimit = Math.max(db.LIMITS.journalBytes, journalBytes(before.get(owner)), journalBytes(planned.inputs.get(owner)));
+      if (journalBytes(record) > bookLimit) {
+        const who = owner === pendingOwner() ? "待分配的冒險日誌" : "單本冒險日誌";
+        problems.push("合併後的" + who + "需要 " + miB(journalBytes(record)) + "，可用上限是 " + miB(bookLimit) + "。");
+      }
+    }
+    return problems;
+  }
+
+  function plan(current, incoming) {
+    const { type } = incoming;
+    const local = current.library ? inspectStored(current.library) : null;
+    const works = planWorks(local, incoming.library);
+    const mergedRoles = mergeRoles(current, incoming, works.remaps, works.value || incoming.library);
+    const roleCount = (current.roles?.length || 0) + mergedRoles.roles.length;
+    const tooManyRoles = roleCount > db.LIMITS.characters;
+    const mergedJournals = planJournalWrites(current, incoming, mergedRoles);
+    const journalProblems = journalCapacity(current, incoming, mergedJournals);
+    const problems = [
+      ...works.problems,
+      ...(tooManyRoles ? ["合併後有 " + roleCount + " 張角色卡，上限是 32 張。"] : []),
+      ...journalProblems
     ];
-    const canReplace = problems.length > 0 && (wholesale || incoming.book || roleChoices.length || replaceLibrary);
+    const wholesale = type === "all";
+    const roleChoices = [];
+    const replacements = new Map();
+    const replaceLibrary = Boolean(incoming.library && (wholesale || type === "library" || works.problems.length));
+    const replaceRoles = type === "character" && (tooManyRoles || journalProblems.length > 0);
+    if (problems.length) {
+      const replacementRoles = mergeRoles(current, incoming, replaceLibrary ? [] : works.remaps,
+        replaceLibrary ? incoming.library : works.value, { wholesale, forceNew: replaceRoles });
+      const candidates = replaceRoles ? current.roles.map(role => role.id) : [null];
+      for (const selectedId of candidates) {
+        const journals = planJournalWrites(current, incoming, replacementRoles, { wholesale, selectedId, replaceJournal: type === "journal" });
+        const remaining = (wholesale ? 0 : current.roles?.length || 0) + replacementRoles.roles.length - (selectedId ? 1 : 0);
+        if (remaining > db.LIMITS.characters || journalCapacity(current, incoming, journals).length) continue;
+        replacements.set(selectedId, { ...replacementRoles, journals, library: replaceLibrary ? incoming.library : works.value, wholesale, selectedId });
+        if (selectedId) {
+          const role = current.roles.find(item => item.id === selectedId);
+          roleChoices.push({ ...hooks.describeCharacter(role, local), journalPages: pages(current.journals.get(selectedId)) });
+        }
+      }
+    }
+    const changes = replaceLibrary ? user().compareLibraries(local, incoming.library) : null;
+    const embeddedBook = type === "character" ? incoming.journals.get(incoming.roles[0].id) : null;
+    const expectedPages = incoming.journals ? total(incoming.journals.values(), pages) : 0;
+    const oldPages = current.journals ? total(current.journals.values(), pages) : 0;
+    const addedPages = [...mergedJournals.changes.values()].reduce((sum, { record, added }) => sum + (added?.length ?? pages(record)), 0);
+    const exports = [
+      ...(incoming.roles ? [{ label: "新增角色卡", value: mergedRoles.roles.length + " 張" }] : []),
+      ...(works.value ? [{ label: "新增自創房規", value: works.added + " 筆" }] : []),
+      ...(incoming.library ? [{ label: "自創房規容量", value: miB(db.bytes(local)) + " → " + miB(db.bytes(works.value || incoming.library)) }] : []),
+      ...(embeddedBook ? [{ label: "隨附冒險日誌", value: pages(embeddedBook) + " 頁" }] : []),
+      ...(type === "journal" || wholesale ? [{ label: "新增冒險日誌", value: addedPages + " 頁" }] : []),
+      ...(incoming.journals?.has(pendingOwner()) ? [{ label: "待分配的冒險日誌", value: pages(incoming.journals.get(pendingOwner())) + " 頁" }] : [])
+    ];
     const replacementChanges = [
       ...(wholesale ? ["角色卡 · " + current.roles.length + " 張 → " + incoming.roles.length + " 張"] : []),
       ...(replaceLibrary ? ["自創房規資料庫 · " + Object.values(user().countLibrary(local)).reduce((sum, n) => sum + n, 0)
         + " 筆 → " + Object.values(user().countLibrary(incoming.library)).reduce((sum, n) => sum + n, 0) + " 筆"] : []),
-      ...(incoming.book ? ["冒險日誌 · " + current.journal.book.entries.length + " 頁 → " + incoming.book.entries.length + " 頁"] : []),
+      ...(type === "journal" ? ["目前角色的冒險日誌 · " + pages(current.journals.get(incoming.owner)) + " 頁 → " + pages(incoming.journal) + " 頁"] : []),
+      ...(wholesale ? ["全部冒險日誌 · " + oldPages + " 頁 → " + expectedPages + " 頁（包含待分配的日誌）"] : []),
       ...((changes?.removed || []).map(work => "移除 " + work.name)),
       ...((changes?.changed || []).map(work => "取代 " + work.name))
     ];
     const affected = affectedRoles(current.roles || [], local, [...(changes?.removed || []), ...(changes?.changed || [])]);
-    const replacement = canReplace ? {
+    const replacement = replacements.size ? {
       title: wholesale ? "取代全部備份資料？" : type === "journal" ? "取代整本冒險日誌？"
         : roleChoices.length ? (replaceLibrary ? "取代角色卡與房規庫？" : "取代一張角色卡？") : "取代自創房規資料庫？",
       description: roleChoices.length
-        ? "這個瀏覽器已存 " + current.roles.length + " 張角色卡。請選擇一張要移除的角色卡，再匯入檔案中的角色。"
+        ? "請選擇要取代的角色卡。確認後會匯入檔案中的角色。"
         : "下列現有資料將換成檔案中的版本。請先匯出目前資料的備份。",
       changes: replacementChanges,
       roleChoices,
+      ...(roleChoices.length ? { journalEffect: embeddedBook ? "replace" : "preserve", journalPages: pages(embeddedBook) } : {}),
       consequence: roleChoices.length && replaceLibrary
         ? "其他角色卡會保留。移除的作品會停止套用，換版的作品會改用檔案版本。" : "",
       affectedCharacters: wholesale ? current.roles.map(role => stateName(role.state))
@@ -250,70 +411,97 @@
       confirmLabel: wholesale ? "取代全部資料" : type === "journal" ? "取代冒險日誌"
         : roleChoices.length ? (replaceLibrary ? "取代角色與房規並匯入" : "取代角色並匯入") : "取代自創房規資料庫"
     } : null;
-    return { roles, mergeWorks, mergedJournal, problems, summary: exports, replacement, replaceLibrary };
+    const merge = { ...mergedRoles, library: works.value, journals: mergedJournals };
+    return { merge, problems, summary: exports, replacement, replacements };
   }
 
   function unchanged(before, after) {
     const roles = snapshot => snapshot.roles?.map(({ id, revision }) => [id, revision]);
+    const journals = snapshot => snapshot.journals && [...snapshot.journals.entries()]
+      .map(([owner, { revision, generation }]) => [owner, revision, generation]).sort();
     return stable(roles(before)) === stable(roles(after))
-      && before.library?.revision === after.library?.revision && before.journal?.revision === after.journal?.revision;
+      && before.library?.revision === after.library?.revision
+      && stable(journals(before)) === stable(journals(after));
   }
 
-  function commit(parts, before, incoming, preview, mode, roleId) {
+  function commit(parts, before, update) {
     return db.transaction(storesFor(parts), "readwrite", (tx, done, abort) => {
       readFrom(tx, parts, latest => {
         if (!unchanged(before, latest)) throw db.issue("conflict", "預覽後有資料在其他分頁變更。請重新選取檔案。");
-        const replacing = mode === "replace";
-        const wholesale = replacing && incoming.type === "all";
         const target = latest.roles ? tx.objectStore("characters") : null;
-        const replaceWorks = replacing && preview.replaceLibrary;
-        const roles = wholesale || replaceWorks
-          ? mergeRoles(wholesale ? [] : latest.roles || [], incoming.roles, [], incoming.type, incoming.library) : preview.roles;
+        const { roles, existingRoleId, journals, library, wholesale, selectedId } = update;
         if (wholesale) target.clear();
-        if (replacing && preview.replacement.roleChoices.length) {
-          if (!preview.replacement.roleChoices.some(role => role.id === roleId)) throw new Error("請選擇要取代的角色卡。");
-          target.delete(roleId);
-        }
+        if (selectedId) target.delete(selectedId);
         roles.forEach(role => target.add(role));
-        const library = replaceWorks ? incoming.library : preview.mergeWorks;
         if (library && stable(library) !== stable(latest.library.value)) db.writeLibraryIn(tx, latest.library, library);
-        const finish = () => done({ roles, library: Boolean(library), journal: Boolean(incoming.book) });
-        if (!incoming.book) { finish(); return; }
-        if (replacing) journal().replaceIn(tx, latest.journal.revision, incoming.book, finish, abort);
-        else if (preview.mergedJournal.added.length) {
-          journal().appendTo(tx, latest.journal.revision, preview.mergedJournal.added, finish, abort);
-        } else finish();
+        const operations = journals.changes.entries();
+        const writeNext = () => {
+          const operation = operations.next();
+          if (operation.done) {
+            done({ roles, existingRoleId, library: Boolean(library), journal: journals.changes.size > 0 });
+            return;
+          }
+          const [owner, { record, added }] = operation.value;
+          if (!record) { journal().removeIn(tx, owner, writeNext, abort); return; }
+          const revision = latest.journals.get(owner)?.revision || 0;
+          // The transaction compared every revision used by the group capacity preview.
+          const options = { skipCapacity: true };
+          if (added) journal().appendTo(tx, owner, revision, added, writeNext, abort, options);
+          else journal().replaceIn(tx, owner, revision, record.book, writeNext, abort, options);
+        };
+        writeNext();
       }, abort);
     });
   }
 
   function serialize(type, supplied) {
     if (type === "journal") return supplied.book;
-    const envelope = { format: FORMAT, version: 1, type, library: supplied.library };
-    if (type === "character") envelope.character = supplied.role;
-    if (type === "all") { envelope.characters = supplied.roles; envelope.journal = supplied.book; }
+    const envelope = { format: FORMAT, version: type === "library" ? 1 : VERSION, type, library: supplied.library };
+    if (type === "character") {
+      envelope.character = supplied.role;
+      if (supplied.book) envelope.journal = supplied.book;
+    }
+    if (type === "all") {
+      envelope.characters = supplied.roles;
+      envelope.journals = supplied.roles.flatMap(role => {
+        const record = supplied.journals.get(role.id);
+        return pages(record) ? [{ roleId: role.id, book: record.book }] : [];
+      });
+      const unassigned = supplied.journals.get(pendingOwner());
+      if (pages(unassigned)) envelope.unassignedJournal = unassigned.book;
+    }
     return envelope;
   }
 
-  async function download(type, { trigger } = {}) {
+  function readJournal(owner) {
+    return db.transaction(db.JOURNAL_STORES, "readonly", (tx, done, abort) => journal().readFrom(tx, owner, done, abort));
+  }
+
+  async function download(type, { trigger, owner, includeJournal = true } = {}) {
     try {
       let supplied;
       if (type === "character") {
         const { role, library } = await hooks.currentCharacter();
+        const sharing = typeof SHARE_MODE !== "undefined" && SHARE_MODE;
+        const book = includeJournal && !sharing ? (await readJournal(role.id)).book : undefined;
         supplied = { role: normalizeRole(role, library),
-          library: user().getBackupDependencies(role.state, library, { settings: role.settings }) || emptyLibrary() };
+          library: user().getBackupDependencies(role.state, library, { settings: role.settings }) || emptyLibrary(), book };
+      } else if (type === "journal") {
+        const target = owner || characters.getActive()?.id;
+        if (!target) throw new Error("請先開啟要匯出的角色卡，再從該角色的冒險日誌匯出。");
+        supplied = { book: (await readJournal(target)).book };
       } else {
-        if (type !== "journal" && !await hooks.flush()) return false;
+        if (!await hooks.flush()) return false;
         const parts = scopes[type].filter(part => type !== "library" || part !== "characters");
         const current = await snapshot(parts);
         const library = current.library ? inspectStored(current.library) : null;
-        supplied = { roles: current.roles?.map(role => normalizeRole(role, library)), library, book: current.journal?.book };
+        supplied = { roles: current.roles?.map(role => normalizeRole(role, library)), library, journals: current.journals };
       }
       const value = serialize(type, supplied);
       parse(value);
-      const text = JSON.stringify(value);
-      if (db.bytes(text) > db.LIMITS.backupBytes) throw db.issue("capacity", "這份備份超過 " + miB(db.LIMITS.backupBytes) + "。");
-      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const blob = new Blob([JSON.stringify(value)], { type: "application/json" });
+      if (blob.size > db.LIMITS.backupBytes) throw db.issue("capacity", "這份備份超過 " + miB(db.LIMITS.backupBytes) + "。");
+      const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
       link.download = "twD20-" + suffix[type] + "-" + new Date().toISOString().slice(0, 10) + ".json";
@@ -335,10 +523,28 @@
     return globalScope.AppDialog.showMessage({ title, message, trigger, confirmLabel: "知道了" });
   }
 
-  async function importData(value, { trigger, fileName = "", allowedKinds, fromShare = false, chooseAnother } = {}) {
+  const verifiedFileSize = Symbol("verified backup size");
+
+  async function importData(value, options = {}) {
+    const { trigger, fileName = "", allowedKinds, fromShare = false, chooseAnother } = options;
     try {
+      if (!options[verifiedFileSize] && db.bytes(value) > db.LIMITS.backupBytes) {
+        throw db.issue("capacity", "這份檔案超過 " + miB(db.LIMITS.backupBytes) + "。");
+      }
       const incoming = parse(value);
       if (allowedKinds && !allowedKinds.includes(incoming.type)) throw new Error("這個入口無法匯入這一種備份。");
+      if (fromShare) {
+        if (incoming.type !== "character") throw new Error("分享只能另存一張角色卡。");
+        incoming.journals.clear();
+      }
+      if (incoming.type === "journal") {
+        incoming.owner = characters.getActive()?.id;
+        if (!incoming.owner) {
+          await globalScope.WorkspaceUI.showError({ title: "請先開啟角色卡", trigger,
+            message: "請先開啟要匯入的角色，再從該角色的冒險日誌匯入 JSON。" });
+          return false;
+        }
+      }
       if (incoming.type !== "journal" && !await hooks.flush()) return false;
       const parts = scopes[incoming.type];
       const current = await snapshot(parts);
@@ -350,16 +556,20 @@
         kind: incoming.type, fromShare, fileName, summary: preview.summary, limits: preview.problems,
         canReplace: Boolean(replacement), replacement,
         ...(fromShare ? { title: "另存為我的角色", confirmLabel: "另存新角色" }
-          : incoming.type === "character" ? { description: "匯入完成後會開啟新角色卡。" } : {})
+          : incoming.type === "character" && !preview.problems.length ? {
+            description: preview.merge.existingRoleId ? "這份角色資料已在這台裝置，不會重複新增。" : "匯入完成後會開啟新角色卡。"
+          } : {})
       }, {
         trigger,
-        onBackup: backupTrigger => download(backupType, { trigger: backupTrigger }),
+        onBackup: backupTrigger => download(backupType, { trigger: backupTrigger, owner: incoming.owner }),
         onChooseAnother: chooseAnother || (() => hooks.chooseFile(trigger))
       });
       const mode = typeof choice === "string" ? choice : choice?.mode;
       if (mode !== "merge" && mode !== "replace") return false;
-      if (mode === "replace" && !preview.replacement || mode === "merge" && preview.problems.length) return false;
-      const result = await commit(parts, current, incoming, preview, mode, choice?.roleId);
+      const update = mode === "replace" ? preview.replacements.get(choice?.roleId || null)
+        : preview.problems.length ? null : preview.merge;
+      if (!update) return false;
+      const result = await commit(parts, current, update);
       if (result.library) db.publish("library");
       if (result.roles.length || (mode === "replace" && incoming.type === "all")) db.publish("characters");
       if (result.journal) db.publish("journal");
@@ -382,7 +592,7 @@
         if (!library) throw new Error("這份備份沒有自創房規資料。");
         value = { format: FORMAT, version: 1, type: "library", library };
       }
-      return await importData(value, { ...options, fileName: file.name });
+      return await importData(value, { ...options, fileName: file.name, [verifiedFileSize]: true });
     } catch (error) {
       if (error instanceof SyntaxError) {
         await globalScope.WorkspaceUI.showError({

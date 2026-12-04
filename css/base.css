@@ -789,10 +789,22 @@ html.journal-open { overflow: hidden; }
 .journal-header h2 {
   flex: 1 1 auto;
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   margin: 0;
   font-size: var(--fs-2xl);
   color: var(--qb-text);
+}
+.journal-character,
+.journal-capacity {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 20px;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-sm);
+  color: var(--qb-text);
+}
+.journal-capacity {
+  color: var(--warning);
 }
 .journal-toolbar {
   display: flex;
@@ -1027,6 +1039,7 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .adventure-journal .journa
 :where(html[data-ui-theme="warm"]) .journal-prose { border-left: 2px solid var(--qb-border); padding-left: 16px; }
 @media (max-width: 540px) {
   .journal-header { --journal-tool-size: 40px; padding: 12px; }
+  .journal-character, .journal-capacity { padding-inline: 12px; }
   .journal-header h2 { font-size: var(--fs-xl); }
   .adventure-journal .journal-icon-button { width: 40px; height: 40px; padding: 9px; flex-basis: 40px; }
   .journal-body { padding: 16px; }

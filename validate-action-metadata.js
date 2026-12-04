@@ -774,7 +774,7 @@ async function deleteWorkspaceCharacter(page, url) {
   const deleted = await page.evaluate(() => WorkspaceCharacters.getActive().id);
   await page.locator("#utility-menu-toggle").click();
   await page.locator("#clear-storage-btn").click();
-  await page.getByRole("button", { name: "刪除角色卡", exact: true }).click();
+  await page.getByRole("button", { name: "刪除角色", exact: true }).click();
   await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).waitFor();
   assert.equal(await page.evaluate(id => WorkspaceCharacters.get(id), deleted), undefined, "the chosen card was deleted");
   await gotoWorkspaceSheet(page, url);

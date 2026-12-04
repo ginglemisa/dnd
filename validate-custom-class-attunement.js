@@ -103,7 +103,7 @@ async function verifyAttuning(browser, url) {
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#export-json-btn").click();
     const [download] = await Promise.all([
-      page.waitForEvent("download"), page.getByRole("button", { name: "純角色資料", exact: true }).click()
+      page.waitForEvent("download"), page.getByRole("button", { name: "角色備份", exact: true }).click()
     ]);
     const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
     const exportedState = exported.character.state;

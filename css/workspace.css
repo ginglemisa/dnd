@@ -110,6 +110,16 @@
   margin-top: 0.25rem;
 }
 
+.workspace-home__pending-journal {
+  margin-top: 1rem;
+  padding-block: 0.75rem;
+  border-block: 1px solid var(--border-strong);
+}
+
+.workspace-home__pending-journal .workspace-home__tools {
+  margin-top: 0.4rem;
+}
+
 .workspace-home__roles {
   margin: 1.35rem 0 0;
   padding: 0;

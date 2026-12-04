@@ -5811,24 +5811,41 @@ async function verifyAdventureJournal(browser, url) {
   const open = async (page, loadTimeout = 10000) => {
     await page.waitForFunction(() => Boolean(window.onboardingTour));
     if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
-    const home = page.locator(".workspace-home button").filter({ hasText: /^冒險日誌$/u });
-    if (await home.isVisible()) {
-      await home.click();
-    } else {
-      if (!await page.locator("#adventure-journal-btn").isVisible()) await page.locator("#utility-menu-toggle").click();
-      await page.locator("#adventure-journal-btn").click();
-    }
+    const role = page.locator("#workspace-home .workspace-character").first();
+    if (await role.isVisible()) await role.click();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    if (!await page.locator("#adventure-journal-btn").isVisible()) await page.locator("#utility-menu-toggle").click();
+    await page.locator("#adventure-journal-btn").click();
     await page.waitForFunction(() => document.querySelector("#adventure-journal")?.getAttribute("aria-busy") === "false", undefined, { timeout: loadTimeout });
   };
   const action = (page, name) => page.locator(`#adventure-journal [data-journal-action="${name}"]`);
   const readBook = page => page.evaluate(async () => {
-    const result = await Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readonly", AdventureJournal.readFrom);
+    const owner = WorkspaceCharacters.getActive().id;
+    const result = await Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readonly",
+      (tx, done, fail) => AdventureJournal.readFrom(tx, owner, done, fail));
     return { ...result, pageVersions: Object.fromEntries(result.pageVersions) };
   });
-  const seed = async page => {
+  const roleSource = { __saveVersion: 9, characterName: "角色甲" };
+  const seed = async (page, { book = fixture, failure } = {}) => {
+    await page.addInitScript(({ key, book, role, failure }) => {
+      if (!localStorage.getItem("journal-test-seeded")) {
+        localStorage.setItem("journal-test-seeded", "yes");
+        localStorage.setItem(key, failure === "invalid" ? "{broken JSON" : JSON.stringify(book));
+        localStorage.setItem("dndchar_autosave_v1", JSON.stringify(role));
+      }
+      if (sessionStorage.getItem("journal-test-retry")) return;
+      if (failure === "unavailable") IDBFactory.prototype.open = () => { throw new DOMException("denied", "SecurityError"); };
+      if (failure === "migration") {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...args) {
+          const request = put.apply(this, args);
+          if (this.name === "journalPages") this.transaction.abort();
+          return request;
+        };
+      }
+    }, { key: legacyKey, book, role: roleSource, failure });
     await page.goto(url);
-    await page.waitForFunction(() => Boolean(window.onboardingTour));
-    await page.evaluate(({ key, data }) => dndStorage.setItem(key, JSON.stringify(data)), { key: legacyKey, data: fixture });
   };
   const search = async (page, value, enter = false) => {
     await page.locator("#journal-search").fill(value);
@@ -5846,9 +5863,11 @@ async function verifyAdventureJournal(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
     await seed(page);
+    await page.locator("#workspace-home .workspace-character").first().click();
+    await page.waitForFunction(() => document.getElementById("alignment")?.dataset.autosaveBound === "true");
     const character = await page.evaluate(() => ({ state: collectStateObject(), share: collectShareState() }));
     await open(page);
-    assert.equal(await page.evaluate(key => dndStorage.getItem(key), legacyKey), null, "migration removes legacy only after commit");
+    assert.deepEqual(await page.evaluate(key => JSON.parse(dndStorage.raw.getItem(key)), legacyKey), fixture, "migration keeps the original readable source");
     const migrated = await readBook(page);
     assert.equal(migrated.book.version, 1);
     assert.equal(migrated.book.entries[0].notes, fixture.entries[0].notes);
@@ -5994,48 +6013,40 @@ async function verifyAdventureJournal(browser, url) {
   for (const failure of ["unavailable", "migration", "invalid"]) {
     const page = await newUiPage(browser);
     try {
-      await seed(page);
-      if (failure === "unavailable") await page.evaluate(() => {
-        window.journalOriginalOpen = IDBFactory.prototype.open;
-        IDBFactory.prototype.open = () => { throw new DOMException("denied", "SecurityError"); };
-      });
-      if (failure === "migration") await page.evaluate(() => {
-        window.journalOriginalPut = IDBObjectStore.prototype.put;
-        IDBObjectStore.prototype.put = function (...args) {
-          const request = window.journalOriginalPut.apply(this, args);
-          if (this.name === "journalPages") this.transaction.abort();
-          return request;
-        };
-      });
-      if (failure === "invalid") await page.evaluate(key => dndStorage.setItem(key, "{broken JSON"), legacyKey);
-      await open(page);
+      await seed(page, { failure });
       assert.equal(await page.evaluate(key => dndStorage.getItem(key), legacyKey), failure === "invalid" ? "{broken JSON" : JSON.stringify(fixture), `${failure}: original preserved`);
-      assert.equal(await action(page, "add").isDisabled(), true);
-      const backup = await download(page);
-      if (failure === "invalid") assert.equal(backup, "{broken JSON", "invalid data can be exported verbatim");
-      else assert.equal(JSON.parse(backup).entries[0].notes, fixture.entries[0].notes);
+      const [original] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "匯出舊日誌", exact: true }).click()]);
+      const originalText = fs.readFileSync(await original.path(), "utf8");
+      if (failure === "invalid") assert.equal(originalText, "{broken JSON", "invalid data can be exported verbatim");
+      else assert.equal(JSON.parse(originalText).entries[0].notes, fixture.entries[0].notes);
       if (failure === "invalid") {
+        await open(page);
         await page.locator("#journal-import-file").setInputFiles({ name: "recovery.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
-        await page.getByRole("button", { name: "取代整本日誌", exact: true }).click();
+        await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+        await page.getByText("已完成匯入。", { exact: true }).waitFor();
       } else {
-        await page.evaluate(() => {
-          if (window.journalOriginalOpen) IDBFactory.prototype.open = window.journalOriginalOpen;
-          if (window.journalOriginalPut) IDBObjectStore.prototype.put = window.journalOriginalPut;
-        });
-        await action(page, "retry-load").click();
+        await page.evaluate(() => sessionStorage.setItem("journal-test-retry", "yes"));
+        await page.getByRole("button", { name: "重新整理", exact: true }).click();
+        await page.locator("#workspace-home .workspace-character").first().waitFor();
+        await open(page);
       }
       await page.waitForFunction(() => !document.querySelector('[data-journal-action="add"]').disabled);
       assert.equal((await readBook(page)).book.entries.length, 2);
-      assert.equal(await page.evaluate(key => dndStorage.getItem(key), legacyKey), null);
+      assert.equal(await page.evaluate(key => dndStorage.raw.getItem(key), legacyKey), failure === "invalid" ? "{broken JSON" : JSON.stringify(fixture));
     } finally { await page.close(); }
   }
   console.log("Journal: unavailable IndexedDB, aborted migration and malformed legacy backup/recovery passed.");
 
-  const legacyDbPage = await newUiPage(browser);
+  const legacyDbContext = await browser.newContext();
+  const legacyDbPage = await legacyDbContext.newPage();
   try {
-    await legacyDbPage.goto(url);
+    const legacyTab = await legacyDbContext.newPage();
+    const blank = new URL(url);
+    blank.pathname = "/legacy-fixture-placeholder";
+    await legacyTab.goto(blank.href);
     const old = { ...fixture, entries: [...fixture.entries].reverse() };
-    await legacyDbPage.evaluate(book => new Promise((resolve, reject) => {
+    await legacyTab.evaluate(({ book, role }) => new Promise((resolve, reject) => {
+      localStorage.setItem("dndchar_autosave_v1", JSON.stringify(role));
       const opening = indexedDB.open("twd20-adventure-journal", 1);
       opening.onupgradeneeded = () => opening.result.createObjectStore("books");
       opening.onerror = () => reject(opening.error);
@@ -6047,12 +6058,13 @@ async function verifyAdventureJournal(browser, url) {
         tx.oncomplete = () => resolve();
         tx.onabort = () => { db.close(); reject(tx.error); };
       };
-    }), old);
-    await open(legacyDbPage);
-    assert.equal(await action(legacyDbPage, "add").isDisabled(), true);
+    }), { book: old, role: roleSource });
+    await legacyDbPage.goto(url);
     await legacyDbPage.getByText("請關閉其他舊版日誌分頁後重試。", { exact: true }).waitFor();
-    await legacyDbPage.evaluate(() => window.legacyJournalConnection.close());
-    await action(legacyDbPage, "retry-load").click();
+    await legacyTab.evaluate(() => window.legacyJournalConnection.close());
+    await legacyDbPage.getByRole("button", { name: "重新整理", exact: true }).click();
+    await legacyDbPage.locator("#workspace-home .workspace-character").first().waitFor();
+    await open(legacyDbPage);
     await legacyDbPage.waitForFunction(() => !document.querySelector('[data-journal-action="add"]').disabled);
     assert.deepEqual((await readBook(legacyDbPage)).book.entries.map(entry => entry.id), old.entries.map(entry => entry.id),
       "old IndexedDB migration preserves IDs and page order");
@@ -6062,7 +6074,7 @@ async function verifyAdventureJournal(browser, url) {
       openLegacy.onerror = () => resolve(openLegacy.error.name);
       openLegacy.onsuccess = () => { openLegacy.result.close(); resolve("opened"); };
     })), "VersionError", "a stale bundle cannot write the migrated legacy book");
-  } finally { await legacyDbPage.close(); }
+  } finally { await legacyDbContext.close(); }
 
   const concurrentContext = await browser.newContext();
   const concurrent = await concurrentContext.newPage();
@@ -6105,9 +6117,10 @@ async function verifyAdventureJournal(browser, url) {
       await concurrent.locator("#journal-notes").fill("舊日誌草稿");
       await other.evaluate(async () => {
         const stores = Twd20Data.JOURNAL_STORES;
-        const current = await Twd20Data.transaction(stores, "readonly", AdventureJournal.readFrom);
+        const owner = WorkspaceCharacters.getActive().id;
+        const current = await Twd20Data.transaction(stores, "readonly", (tx, done, fail) => AdventureJournal.readFrom(tx, owner, done, fail));
         await Twd20Data.transaction(stores, "readwrite", (tx, done, fail) =>
-          AdventureJournal.replaceIn(tx, current.revision, { ...current.book, entries: [current.book.entries[1]] }, done, fail));
+          AdventureJournal.replaceIn(tx, owner, current.revision, { ...current.book, entries: [current.book.entries[1]] }, done, fail));
       });
       await action(concurrent, "save").click();
       await concurrent.getByText("其他分頁已更新日誌。", { exact: false }).waitFor();
@@ -6118,10 +6131,9 @@ async function verifyAdventureJournal(browser, url) {
 
   const large = await newUiPage(browser, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   try {
-    await large.goto(url);
     const bulk = { ...fixture, entries: Array.from({ length: 1000 }, (_, index) => ({ ...fixture.entries[0], id: `bulk-${index}`, adventureName: `第${index + 1}場冒險：${"長名稱".repeat(12)}`, notes: `${"旅途紀錄".repeat(250)}共同關鍵字` })) };
-    await large.evaluate(({ key, data }) => dndStorage.setItem(key, JSON.stringify(data)), { key: legacyKey, data: bulk });
     const migrationStart = Date.now();
+    await seed(large, { book: bulk });
     await open(large, 45000);
     const migrationDuration = Date.now() - migrationStart;
     await action(large, "toggle-search").tap();
@@ -6862,7 +6874,7 @@ async function verifyClassOptionMemory(browser, url) {
     // Deleting the card leaves a new card with its own memories.
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#clear-storage-btn").click();
-    await page.getByRole("button", { name: "刪除角色卡", exact: true }).click();
+    await page.getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
     await gotoWorkspaceSheet(page, url);
     assert.equal(await memory(), null);
@@ -7590,7 +7602,7 @@ async function verifyFirstLoadDefaults(browser, url) {
     assert.deepEqual(await state(page), [false, "true"], "the player's own choices survive a reload without an autosave");
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#clear-storage-btn").click();
-    await page.getByRole("alertdialog", { name: "刪除這張角色卡？", exact: true }).getByRole("button", { name: "刪除角色卡", exact: true }).click();
+    await page.getByRole("alertdialog", { name: "刪除角色？", exact: true }).getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
     await gotoWorkspaceSheet(page, url);
     assert.deepEqual(await state(page), [false, "true"], "deleting a card keeps both device switches for the next card");
@@ -8579,7 +8591,7 @@ async function verifySaveFormat(browser, url) {
       if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#utility-menu-toggle").click();
       await page.locator("#export-json-btn").click();
       const [download] = await Promise.all([page.waitForEvent("download"),
-        page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "純角色資料", exact: true }).click()]);
+        page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
       return JSON.parse(await fs.promises.readFile(await download.path(), "utf8")).character.state;
     };
     const importCharacter = async (value, name) => {
@@ -17134,7 +17146,7 @@ async function verifyJsonImportTransaction(browser, url) {
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#export-json-btn").click();
     const [download] = await Promise.all([page.waitForEvent("download"),
-      page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "純角色資料", exact: true }).click()]);
+      page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
     assert.equal(backup.character.settings[avatarKey], avatar);
     assert.deepEqual(JSON.parse(backup.character.settings[actionKey]), preferences);
@@ -17143,7 +17155,7 @@ async function verifyJsonImportTransaction(browser, url) {
     const removed = await active();
     if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#utility-menu-toggle").click();
     await page.locator("#clear-storage-btn").click();
-    await page.getByRole("button", { name: "刪除角色卡", exact: true }).click();
+    await page.getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.locator("#workspace-home .workspace-home__roles").waitFor();
     assert.equal((await records()).some(record => record.id === removed), false);
     assert.equal((await records()).some(record => record.id === originId), true);

@@ -13,7 +13,7 @@ async function exportRoleJson(page) {
   await page.locator("#utility-menu-toggle").click();
   await page.locator("#export-json-btn").click();
   const [download] = await Promise.all([
-    page.waitForEvent("download"), page.getByRole("button", { name: "純角色資料", exact: true }).click()
+    page.waitForEvent("download"), page.getByRole("button", { name: "角色備份", exact: true }).click()
   ]);
   return fs.promises.readFile(await download.path(), "utf8");
 }

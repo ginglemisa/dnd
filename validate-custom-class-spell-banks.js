@@ -249,7 +249,7 @@ async function testSpellAuthoring(browser, url) {
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#export-json-btn").click();
     const [download] = await Promise.all([page.waitForEvent("download"),
-      page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "純角色資料", exact: true }).click()]);
+      page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
     assert.equal(backup.library.version, 3);
     assert.deepEqual(backup.library.spells.find(spell => spell.spellId === authored.spellId).resolution, expected);

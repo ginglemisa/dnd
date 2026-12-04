@@ -5,11 +5,17 @@
   const DATABASE = "twd20-workspace";
   const LIBRARY_STORES = Object.freeze(["settings", "works"]);
   const JOURNAL_STORES = Object.freeze(["journalMeta", "journalPages"]);
+  const JOURNAL_KIND = "twd20-adventure-journal";
+  const PENDING_JOURNAL_OWNER = "\u0000pending-journal";
+  const JOURNAL_COPIED_KEY = "workspace-journal-copied";
+  const JOURNAL_INVALID_KEY = "workspace-journal-invalid-source";
   const LIMITS = Object.freeze({
     characters: 32,
     characterBytes: 2 * 1024 * 1024,
     libraryBytes: 16 * 1024 * 1024,
-    backupBytes: 128 * 1024 * 1024
+    journalBytes: 8 * 1024 * 1024,
+    allJournalBytes: 24 * 1024 * 1024,
+    backupBytes: 160 * 1024 * 1024
   });
   const encoder = new TextEncoder();
   const topics = new Set();
@@ -43,23 +49,60 @@
     return Object.assign(new Error(message), { code });
   }
 
+  function upgradeJournals(tx) {
+    const metadata = tx.objectStore("journalMeta");
+    const pages = tx.objectStore("journalPages");
+    const settings = tx.objectStore("settings");
+    const oldMeta = metadata.get("main");
+    receive(pages.getAll(), records => {
+      const original = oldMeta.result;
+      if (original === undefined && !records.length) return;
+      const byId = new Map(records.map(record => [record.id, record]));
+      let book;
+      if (Array.isArray(original?.order) && original.order.length === byId.size
+        && new Set(original.order).size === byId.size && original.order.every(id => byId.get(id)?.entry?.id === id)) {
+        const incoming = { kind: JOURNAL_KIND, version: 1, entries: original.order.map(id => byId.get(id).entry) };
+        try { book = globalScope.AdventureJournal?.validate(incoming) || incoming; } catch (_invalid) { /* Archive below. */ }
+      }
+      if (!book) settings.put({ meta: original, pages: records }, JOURNAL_INVALID_KEY);
+      settings.put(true, JOURNAL_COPIED_KEY);
+      pages.clear();
+      metadata.delete("main");
+      if (!book?.entries.length) return;
+      const owner = PENDING_JOURNAL_OWNER;
+      const revision = Number.isSafeInteger(original.revision) && original.revision >= 1 ? original.revision : 1;
+      metadata.put({ owner, order: original.order, revision, generation: original.generation ?? id(), bytes: bytes(book) }, owner);
+      book.entries.forEach(entry => {
+        const previous = byId.get(entry.id).revision;
+        const pageRevision = Number.isSafeInteger(previous) && previous >= 1 && previous <= revision ? previous : revision;
+        pages.add({ id: [owner, entry.id], owner, revision: pageRevision, entry });
+      });
+    }, () => tx.abort());
+  }
+
   function open() {
     if (connection) return connection;
     connection = new Promise((resolve, reject) => {
-      const request = indexedDB.open(DATABASE, 1);
+      const request = indexedDB.open(DATABASE, 2);
       let blocked = false;
       request.onblocked = () => {
         blocked = true;
         reject(issue("blocked", "請關閉其他開著 twD20 的分頁，再重新整理。"));
       };
-      request.onupgradeneeded = () => {
+      request.onupgradeneeded = event => {
         if (blocked) { request.transaction.abort(); return; }
         const db = request.result;
-        db.createObjectStore("characters", { keyPath: "id" });
-        db.createObjectStore("settings");
-        db.createObjectStore("works", { keyPath: "key" });
-        db.createObjectStore("journalMeta");
-        db.createObjectStore("journalPages", { keyPath: "id" });
+        const tx = request.transaction;
+        if (event.oldVersion === 0) {
+          db.createObjectStore("characters", { keyPath: "id" });
+          db.createObjectStore("settings");
+          db.createObjectStore("works", { keyPath: "key" });
+          db.createObjectStore("journalMeta");
+          db.createObjectStore("journalPages", { keyPath: "id" });
+        }
+        tx.objectStore("journalMeta").createIndex("bytes", "bytes");
+        tx.objectStore("journalPages").createIndex("owner", "owner");
+        if (event.oldVersion === 1) upgradeJournals(tx);
       };
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
@@ -167,7 +210,8 @@
   const bytes = value => encoder.encode(typeof value === "string" ? value : JSON.stringify(value)).byteLength;
 
   globalScope.Twd20Data = Object.freeze({
-    DATABASE, LIMITS, LIBRARY_STORES, JOURNAL_STORES, open, transaction, receive,
+    DATABASE, LIMITS, LIBRARY_STORES, JOURNAL_STORES, JOURNAL_KIND, PENDING_JOURNAL_OWNER,
+    JOURNAL_COPIED_KEY, JOURNAL_INVALID_KEY, open, transaction, receive,
     readLibraryFrom, writeLibraryIn, readLibrary, changeLibrary, publish, subscribe, id, bytes, issue
   });
 })(window);

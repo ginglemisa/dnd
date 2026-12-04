@@ -123,7 +123,7 @@ async function closeLegalNotice(page) {
 async function exportCharacter(page) {
   await openMenu(page);
   await page.locator("#export-json-btn").click();
-  const [download] = await Promise.all([page.waitForEvent("download"), action(page, "純角色資料").click()]);
+  const [download] = await Promise.all([page.waitForEvent("download"), action(page, "角色備份").click()]);
   return download;
 }
 

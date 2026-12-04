@@ -10,6 +10,9 @@ require("./tools/regression-legal-notice");
 
 const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
 const format = { format: "twd20-backup", version: 1 };
+const journalFixture = (notes = "日誌原文", id = "journal-1") => ({ kind: "twd20-adventure-journal", version: 1, entries: [{ id,
+  characterName: "潮汐守衛", classLevel: "3", race: "", adventureDate: "2026-12-04", adventureName: "開場",
+  dmName: "", notes, gold: null, downtime: null, magicItems: "" }] });
 const classId = "user-cl-00000001";
 const subId = "user-sc-00000001";
 const limit = 16 * 1024 * 1024;
@@ -83,6 +86,31 @@ async function importFile(page, value, { confirm = true } = {}) {
   await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
 }
 
+async function openJournal(page) {
+  if (!await page.locator("#adventure-journal-btn").isVisible()) await page.locator("#utility-menu-toggle").click();
+  await page.locator("#adventure-journal-btn").click();
+  const journal = page.locator("#adventure-journal");
+  await journal.locator('[data-journal-action="export"]').waitFor();
+  await page.waitForFunction(() => document.getElementById("adventure-journal")?.getAttribute("aria-busy") === "false");
+  return journal;
+}
+
+async function importJournal(page, value) {
+  const journal = await openJournal(page);
+  await page.evaluate(() => AppDialog.dismissToasts({}));
+  await journal.locator("#journal-import-file").setInputFiles({ name: "journal.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
+  await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+  await page.getByRole("dialog", { name: "匯入預覽", exact: true }).waitFor({ state: "hidden" });
+  await page.getByText("已完成匯入。", { exact: true }).first().waitFor();
+  await page.waitForFunction(() => document.getElementById("adventure-journal")?.getAttribute("aria-busy") === "false");
+  return journal;
+}
+
+async function exportJournal(page, journal) {
+  const [download] = await Promise.all([page.waitForEvent("download"), journal.locator('[data-journal-action="export"]').click()]);
+  return JSON.parse(await fs.readFile(await download.path(), "utf-8"));
+}
+
 function sample() {
   const authored = makeWorkspaceLibrary();
   const original = authored.classes[0];
@@ -105,12 +133,14 @@ async function verifyLegacyMigrationRetry(browser, url) {
         material: true, materials: "水晶", duration: "minute", durationText: "", concentration: true, hidden: false,
         description: "過去的法術效果。", showOnSheet: true, countsAsPrepared: true }
     ] };
-    await page.addInitScript(({ state, preferences }) => {
+    const legacyBook = journalFixture("舊版本跟著角色搬遷");
+    await page.addInitScript(({ state, preferences, legacyBook }) => {
       if (!sessionStorage.getItem("seeded-legacy-migration")) {
         sessionStorage.setItem("seeded-legacy-migration", "yes");
         sessionStorage.setItem("fail-legacy-migration", "yes");
         localStorage.setItem("dndchar_autosave_v1", JSON.stringify(state));
         localStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify(preferences));
+        localStorage.setItem("dnd.adventureJournal.v1", JSON.stringify(legacyBook));
       }
       if (sessionStorage.getItem("fail-legacy-migration")) {
         const add = IDBObjectStore.prototype.add;
@@ -119,11 +149,12 @@ async function verifyLegacyMigrationRetry(browser, url) {
           return add.apply(this, args);
         };
       }
-    }, { state, preferences });
+    }, { state, preferences, legacyBook });
     await page.goto(url);
     await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
     assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dndchar_autosave_v1"))), state);
     assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dnd.tabletopActionPreferences.v1"))), preferences);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dnd.adventureJournal.v1"))), legacyBook);
     assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list()), []);
     assert.equal(await page.evaluate(() => Twd20Data.readLibrary().then(item => item.value)), null);
     await page.evaluate(() => sessionStorage.removeItem("fail-legacy-migration"));
@@ -144,6 +175,8 @@ async function verifyLegacyMigrationRetry(browser, url) {
     assert.ok(migrated.state.__spellManagement.entries.some(entry => entry.spellId === "custom-spell-old-tide"));
     assert.equal(migrated.preferences.notes, "保留跑團筆記");
     assert.equal(Object.hasOwn(migrated.preferences, "customSpells"), false);
+    assert.deepEqual((await exportFile(page, "角色備份")).journal.entries.map(({ id, notes }) => ({ id, notes })),
+      legacyBook.entries.map(({ id, notes }) => ({ id, notes })), "the original journal migrates with its first character");
     await page.reload();
     await waitCard(page);
     assert.equal(await page.evaluate(() => WorkspaceCharacters.list().then(roles => roles.length)), 1);
@@ -205,7 +238,7 @@ async function verifyWorkspace(browser, url) {
       TabletopMode.setMode("sheet");
       return await saveAllFields();
     }), true);
-    const single = await exportFile(page, "純角色資料");
+    const single = await exportFile(page, "角色備份");
     assert.equal(single.type, "character");
     assert.equal(single.character.state.__saveVersion, 9);
     assert.equal(single.character.state.__multiclass.classes[0].classId, "wizard");
@@ -262,21 +295,25 @@ async function verifyWorkspace(browser, url) {
     assert.equal(await page.evaluate(id => UserContent.getClassRecord(id).features[0].text, remapped.class), "撞號的新作品");
     assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().customActions[0].resolution), resolution);
 
-    const journal = { kind: "twd20-adventure-journal", version: 1, entries: [{ id: "journal-1",
-      characterName: "潮汐守衛", classLevel: "3", race: "", adventureDate: "2026-12-04", adventureName: "開場",
-      dmName: "", notes: "日誌原文", gold: null, downtime: null, magicItems: "" }] };
-    await importFile(page, journal);
-    await page.getByRole("dialog", { name: "匯入預覽", exact: true }).waitFor({ state: "hidden" });
-    const book = await exportFile(page, "冒險日誌");
+    const journal = await importJournal(page, journalFixture());
+    const book = await exportJournal(page, journal);
     assert.equal(book.entries[0].id, "journal-1");
     assert.equal(book.entries[0].notes, "日誌原文");
+    await journal.locator('[data-journal-action="close"]').click();
+    const differentJournal = await importJournal(other, journalFixture("另一角色同頁 ID 的獨立內容"));
+    assert.equal((await exportJournal(other, differentJournal)).entries[0].notes, "另一角色同頁 ID 的獨立內容");
+    await differentJournal.locator('[data-journal-action="close"]').click();
+    assert.deepEqual((await exportFile(page, "角色備份")).journal, book);
     const works = await exportFile(page, "自創房規資料庫");
     const full = await exportFile(page, "全部");
     assert.equal(full.characters.length, 3);
     assert.deepEqual(full.library, works.library);
-    assert.deepEqual(full.journal, book);
+    const roleId = new URL(page.url()).searchParams.get("character");
+    assert.deepEqual(full.journals.find(entry => entry.roleId === roleId).book, book);
+    assert.equal(full.journals.find(entry => entry.roleId === secondId).book.entries[0].notes, "另一角色同頁 ID 的獨立內容");
 
     const shared = await page.evaluate(() => collectShareState());
+    assert.equal(JSON.stringify(shared).includes("日誌原文"), false);
     const short = new URL(url);
     short.hash = "#share=AbCd123";
     await context.route("https://twd20-url.ginglemisa.workers.dev/api/share/AbCd123", route => route.fulfill({
@@ -294,18 +331,18 @@ async function verifyWorkspace(browser, url) {
     await viewer.locator("#save-shared-character-btn").click();
     await viewer.getByRole("button", { name: "另存新角色", exact: true }).click();
     await viewer.waitForFunction(() => WorkspaceCharacters.list().then(items => items.length === 4));
-    console.log("Workspace: v8 migration, character-only dependencies, collision remapping, distinct and same-card tabs, journal export, four backup scopes and readonly shortcode passed.");
-    return { single, works, book, full };
+    console.log("Workspace: v8 migration, character-only dependencies, collision remapping, distinct and same-card tabs, three backup options, standalone journals and readonly shortcode passed.");
+    return { single, works, book, full, roleId };
   } finally { await context.close(); }
 }
 
 async function inspectCurrent(page) {
   return page.evaluate(async () => {
-    const [roles, library, journal] = await Promise.all([
+    const [roles, library, journals] = await Promise.all([
       WorkspaceCharacters.list(), Twd20Data.readLibrary(),
-      Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readonly", AdventureJournal.readFrom)
+      Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readonly", AdventureJournal.readAllFrom)
     ]);
-    return { roles, library: library.value, journal: journal.book };
+    return { roles, library: library.value, journals: [...journals].map(([owner, state]) => [owner, state.book]) };
   });
 }
 
@@ -317,7 +354,7 @@ async function dismissImportFailure(page) {
   return content;
 }
 
-async function verifyBackupTransactions(browser, url, { full, single, works, book }) {
+async function verifyBackupTransactions(browser, url, { full, single, works, book, roleId }) {
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
@@ -328,16 +365,19 @@ async function verifyBackupTransactions(browser, url, { full, single, works, boo
     await importFile(page, works);
     await page.getByRole("dialog", { name: "匯入預覽" }).waitFor({ state: "hidden" });
     assert.deepEqual(await exportFile(page, "自創房規資料庫"), works);
-    await importFile(page, book);
-    await page.getByRole("dialog", { name: "匯入預覽" }).waitFor({ state: "hidden" });
-    assert.deepEqual(await exportFile(page, "冒險日誌"), book);
+    await page.goto(roleUrl(url, roleId));
+    await waitCard(page);
+    const journal = await importJournal(page, book);
+    assert.deepEqual(await exportJournal(page, journal), book);
+    await journal.locator('[data-journal-action="close"]').click();
+    await enterHome(page, url);
     const before = await inspectCurrent(page);
 
     // Fail after writes to earlier stores have already been queued in the same transaction.
     const changed = structuredClone(full);
     changed.characters = [{ ...single.character, id: "transaction-new", state: { ...single.character.state, characterName: "必須回滾" } }];
     changed.library.feats.push(makeWorkspaceLibrary().feats[0]);
-    changed.journal.entries[0].id = "journal-after-failure";
+    changed.journals = [{ roleId: "transaction-new", book: journalFixture("寫入失敗的日誌", "journal-after-failure") }];
     await page.evaluate(() => {
       const original = IDBObjectStore.prototype.put;
       window.undoWorkspaceFailure = () => { IDBObjectStore.prototype.put = original; };
@@ -351,10 +391,11 @@ async function verifyBackupTransactions(browser, url, { full, single, works, boo
     await page.evaluate(() => window.undoWorkspaceFailure());
     assert.deepEqual(await inspectCurrent(page), before, "an injected journal write failure aborts the roles and works already queued");
 
-    const replacement = { ...format, type: "all", library: { version: 2 },
+    const replacement = { ...format, version: 2, type: "all", library: { version: 2 },
       characters: Array.from({ length: 32 }, (_, i) => ({ id: "replacement-" + i, updatedAt: i,
         state: { __saveVersion: 8, characterName: "取代角色 " + i }, settings: {} })),
-      journal: { ...book, entries: [] } };
+      journals: [{ roleId: "replacement-1", book: journalFixture("現有日誌將被明確取代") },
+        { roleId: "replacement-3", book: journalFixture("舊角色檔未附日誌，這頁應保留") }] };
     const openReplacement = async () => {
       await importFile(page, replacement, { confirm: false });
       await page.getByRole("button", { name: "查看取代影響", exact: true }).click();
@@ -390,7 +431,7 @@ async function verifyBackupTransactions(browser, url, { full, single, works, boo
     const after = await inspectCurrent(page);
     assert.ok(after.roles.every(role => role.id.startsWith("replacement-")));
     assert.equal(after.library.classes.length, 0);
-    assert.deepEqual(after.journal.entries, []);
+    assert.equal(after.journals.filter(([, journal]) => journal.entries.length).length, 2);
 
     await importFile(page, single, { confirm: false });
     await page.getByRole("button", { name: "查看取代影響", exact: true }).click();
@@ -407,6 +448,7 @@ async function verifyBackupTransactions(browser, url, { full, single, works, boo
     assert.equal(afterOne.roles.some(role => role.id === "replacement-1"), false);
     assert.equal(afterOne.roles.some(role => role.id === "replacement-2"), true);
     assert.equal(afterOne.library.classes[0].id, classId);
+    assert.equal(afterOne.journals.some(([id]) => id === "replacement-1"), false);
 
     const largerLibrary = makeWorkspaceLibrary();
     assert.equal(await page.evaluate(async value => (await UserContent.replaceLibrary(value)).ok, largerLibrary), true);
@@ -427,6 +469,18 @@ async function verifyBackupTransactions(browser, url, { full, single, works, boo
     assert.equal(afterBoth.roles.some(role => role.id === "replacement-3"), true);
     assert.equal(afterBoth.library.classes.length, 1);
     assert.equal(afterBoth.library.classes[0].features[0].text, "與已滿的資料庫不同的版本");
+    const oldRoleFile = { ...format, type: "character", library: { version: 3 }, character: {
+      id: "old-character-only", updatedAt: 0, state: { __saveVersion: 8, characterName: "只有角色的備份" }, settings: {} } };
+    await importFile(page, oldRoleFile, { confirm: false });
+    await page.getByRole("button", { name: "查看取代影響", exact: true }).click();
+    const preserve = page.getByRole("alertdialog", { name: "取代一張角色卡？", exact: true });
+    await preserve.getByRole("combobox").selectOption("replacement-3");
+    await preserve.getByText(/原有的冒險日誌會保留/u).waitFor();
+    await preserve.getByRole("checkbox", { name: /略過備份/ }).check();
+    await preserve.getByRole("button", { name: "取代角色並匯入", exact: true }).click();
+    await page.waitForURL(next => next.searchParams.get("character") === "old-character-only");
+    await waitCard(page);
+    assert.equal((await exportFile(page, "角色備份")).journal.entries[0].notes, "舊角色檔未附日誌，這頁應保留");
     console.log("Workspace: all/library/journal reimport, replacement confirmation and cancellation, quota rollback and successful atomic replacement passed.");
   } finally { await context.close(); }
 }
@@ -457,6 +511,119 @@ async function verifyCapacity(browser, url) {
   } finally { await context.close(); }
 }
 
+async function verifyJournalAssignmentAndDeletion(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const oldBook = journalFixture("只有舊日誌，等玩家選擇角色");
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(book => {
+      if (sessionStorage.getItem("unassigned-seeded")) return;
+      sessionStorage.setItem("unassigned-seeded", "yes");
+      localStorage.setItem("dnd.adventureJournal.v1", JSON.stringify(book));
+    }, oldBook);
+    await enterHome(page, url);
+    const oldExport = page.getByRole("button", { name: "匯出舊日誌", exact: true });
+    const [download] = await Promise.all([page.waitForEvent("download"), oldExport.click()]);
+    assert.equal(JSON.parse(await fs.readFile(await download.path(), "utf-8")).entries[0].notes, oldBook.entries[0].notes);
+    await createCard(page);
+    const firstUrl = page.url();
+    const firstId = new URL(firstUrl).searchParams.get("character");
+    const offer = page.getByRole("dialog", { name: /舊日誌/u });
+    await offer.getByRole("button", { name: "稍後", exact: true }).click();
+    await changeName(page, "保留日誌角色");
+    await enterHome(page, url);
+    await page.getByRole("button", { name: "分配舊日誌", exact: true }).click();
+    const assignment = page.getByRole("dialog", { name: /分配舊日誌/u });
+    await assignment.getByRole("combobox").selectOption(firstId);
+    await assignment.getByRole("button", { name: "分配日誌", exact: true }).click();
+    await oldExport.waitFor({ state: "hidden" });
+    await createCard(page);
+    const secondId = new URL(page.url()).searchParams.get("character");
+    await changeName(page, "要刪除的角色");
+    const journal = await importJournal(page, journalFixture("要刪的是這本"));
+    await journal.locator('[data-journal-action="close"]').click();
+    const stale = await context.newPage();
+    await stale.goto(roleUrl(url, secondId));
+    await waitCard(stale);
+    const staleJournal = await openJournal(stale);
+    await staleJournal.locator('[data-journal-action="edit"]').click();
+    await staleJournal.locator("#journal-notes").fill("另一分頁尚未保存");
+    await page.locator("#utility-menu-toggle").click();
+    await page.getByRole("button", { name: "刪除角色", exact: true }).click();
+    const deletion = page.getByRole("alertdialog", { name: "刪除角色？", exact: true });
+    await deletion.getByText(/要刪除的角色.*冒險日誌/u).waitFor();
+    const [backup] = await Promise.all([page.waitForEvent("download"), deletion.getByRole("button", { name: "匯出角色備份", exact: true }).click()]);
+    const saved = JSON.parse(await fs.readFile(await backup.path(), "utf-8"));
+    assert.equal(saved.character.id, secondId);
+    assert.equal(saved.journal.entries[0].notes, "要刪的是這本");
+    await deletion.getByRole("button", { name: "刪除角色", exact: true }).click();
+    await page.getByRole("button", { name: /保留日誌角色/u }).waitFor();
+    await staleJournal.locator('[data-journal-action="save"]').click();
+    await stale.getByText(/原存檔已保留|其他分頁已更新|角色.*刪除/u).last().waitFor();
+    assert.equal(await staleJournal.locator("#journal-notes").inputValue(), "另一分頁尚未保存");
+    const after = await inspectCurrent(page);
+    assert.deepEqual(after.roles.map(role => role.id), [firstId]);
+    assert.deepEqual(after.journals.map(([id, book]) => [id, book.entries[0].notes]), [[firstId, oldBook.entries[0].notes]]);
+    await stale.close();
+
+    await createCard(page);
+    const emptyId = new URL(page.url()).searchParams.get("character");
+    const oldPage = await context.newPage();
+    await oldPage.goto(roleUrl(url, emptyId));
+    await waitCard(oldPage);
+    const emptyJournal = await openJournal(oldPage);
+    await emptyJournal.getByRole("button", { name: "新增一頁", exact: true }).click();
+    await emptyJournal.locator("#journal-notes").fill("被刪角色尚未提交的首頁");
+    await page.locator("#utility-menu-toggle").click();
+    await page.getByRole("button", { name: "刪除角色", exact: true }).click();
+    await page.getByRole("alertdialog", { name: "刪除角色？", exact: true }).getByRole("button", { name: "刪除角色", exact: true }).click();
+    await page.locator("#workspace-home .workspace-home__actions").waitFor();
+    await importFile(page, { ...format, type: "character", library: { version: 3 },
+      character: { id: emptyId, updatedAt: 0, state: { __saveVersion: 9, characterName: "同 ID 重建的角色" }, settings: {} } });
+    await page.waitForURL(next => next.searchParams.get("character") === emptyId);
+    await waitCard(page);
+    await emptyJournal.locator('[data-journal-action="save"]').click();
+    await oldPage.getByText(/其他分頁已更新日誌/u).last().waitFor();
+    assert.equal(await emptyJournal.locator("#journal-notes").inputValue(), "被刪角色尚未提交的首頁");
+    assert.deepEqual((await exportFile(page, "角色備份")).journal.entries, [], "reusing a deleted ID cannot resurrect an unsaved empty-book draft");
+    console.log("Workspace: unassigned journal export and assignment, per-card deletion and backup, independent identical page IDs passed.");
+  } finally { await context.close(); }
+}
+
+async function verifyJournalCapacity(browser, url) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await enterHome(page, url);
+    const roles = Array.from({ length: 4 }, (_, index) => ({ id: `large-journal-${index}`, updatedAt: index,
+      state: { __saveVersion: 9, characterName: `大型日誌 ${index}` }, settings: {} }));
+    const payload = "團".repeat(2600000);
+    const fixture = { ...format, version: 2, type: "all", characters: roles,
+      library: makeWorkspaceLibrary({ targetBytes: limit - 4096 }),
+      journals: roles.slice(0, 3).map(({ id }, index) => ({ roleId: id, book: journalFixture(index + payload) })) };
+    await importFile(page, fixture);
+    await page.waitForFunction(() => WorkspaceCharacters.list().then(roles => roles.length === 4));
+    await page.goto(roleUrl(url, roles[3].id));
+    await waitCard(page);
+    await page.locator("#import-json-file").setInputFiles({ name: "over-journal-cap.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(journalFixture("團".repeat(700000)))) });
+    await page.getByRole("dialog", { name: "這份檔案超過上限", exact: true }).waitFor();
+    await page.keyboard.press("Escape");
+    const file = await exportFile(page, "全部");
+    assert.equal(file.journals.filter(({ book }) => book.entries.length > 0).length, 3);
+    assert.ok(Buffer.byteLength(JSON.stringify(file)) > 38 * 1024 * 1024);
+    const clean = await browser.newContext();
+    try {
+      const target = await clean.newPage();
+      await enterHome(target, url);
+      await importFile(target, file);
+      await target.waitForFunction(() => WorkspaceCharacters.list().then(roles => roles.length === 4));
+      assert.deepEqual(await exportFile(target, "全部"), file);
+    } finally { await clean.close(); }
+    console.log("Workspace: multi-megabyte character journals and a near-limit library round-trip. Aggregate overflow leaves the existing books intact.");
+  } finally { await context.close(); }
+}
+
 async function main() {
   const server = serve();
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -468,8 +635,12 @@ async function main() {
       await verifyLegacyMigrationRetry(browser, url);
       const examples = await verifyWorkspace(browser, url);
       await verifyBackupTransactions(browser, url, examples);
+      await verifyJournalAssignmentAndDeletion(browser, url);
     }
-    if (!process.argv.includes("--no-capacity")) await verifyCapacity(browser, url);
+    if (!process.argv.includes("--no-capacity")) {
+      await verifyCapacity(browser, url);
+      await verifyJournalCapacity(browser, url);
+    }
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));

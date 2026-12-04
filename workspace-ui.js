@@ -2,11 +2,11 @@
   "use strict";
 
   const EXPORT_CHOICES = [
-    ["character", "純角色資料", "匯出目前這張角色卡，以及它需要的自創房規。"],
+    ["character", "角色備份", "匯出目前角色、所需的自創房規與這個角色的冒險日誌。"],
     ["library", "自創房規資料庫", "匯出這台裝置上的全部自創房規。"],
-    ["journal", "冒險日誌", "匯出整本冒險日誌。"],
-    ["all", "全部", "匯出所有角色卡、自創房規和冒險日誌。"]
+    ["all", "全部", "匯出所有角色卡、各角色的冒險日誌和自創房規。"]
   ];
+  const SHARE_EXPORT_CHOICES = [["character", "純角色資料", "匯出目前這張角色卡，以及它需要的自創房規。"]];
   const CREATE_CHOICES = [
     ["quick", "快速創角 LV1", "一步步建立 1 級角色。"],
     ["blank", "建立空白角色", "開啟空白角色卡，自行填寫等級與數值。"]
@@ -56,7 +56,7 @@
           list.append(control);
         }
         body.append(list);
-        if (!hasCharacter) body.append(note("要匯出純角色資料，請先開啟一張角色卡。"));
+        if (!hasCharacter) body.append(note("要備份單張角色卡，請先開啟這張角色卡。"));
       }
     });
   }
@@ -64,7 +64,7 @@
   function chooseExport({ hasCharacter = true, shareMode = false, trigger } = {}) {
     return showChoices({
       title: "匯出 JSON", trigger, hasCharacter,
-      choices: shareMode ? EXPORT_CHOICES.slice(0, 1) : EXPORT_CHOICES
+      choices: shareMode ? SHARE_EXPORT_CHOICES : EXPORT_CHOICES
     });
   }
 
@@ -91,7 +91,8 @@
   }
 
   function showHome({ characters = [], loading = false, error = false, onOpen, onCreate,
-    onImport, onExport, onLibrary, onJournal, onBack, onRetry = () => location.reload(), focus = true } = {}) {
+    onImport, onExport, onLibrary, oldJournal, onAssignJournal, onExportOldJournal,
+    onBack, onRetry = () => location.reload(), focus = true } = {}) {
     const wasVisible = home?.isConnected;
     if (!home) home = element("main", "workspace-home");
     home.id = "workspace-home";
@@ -146,6 +147,7 @@
         const recovery = element("div", "workspace-home__recovery");
         if (onBack) recovery.append(button("返回角色首頁", "workspace-home__primary", onBack));
         recovery.append(button("重新整理", onBack ? "workspace-home__secondary" : "workspace-home__primary", onRetry));
+        if (onExportOldJournal) recovery.append(button("匯出舊日誌", "workspace-home__secondary", onExportOldJournal));
         empty.append(element("h2", null, "無法開啟本機資料"),
           element("p", null, typeof error === "string" ? error : "請重新整理後再試。"), recovery);
       } else if (loading) {
@@ -167,10 +169,21 @@
     if (!loading && !error) {
       const tools = element("nav", "workspace-home__tools");
       tools.setAttribute("aria-label", "資料");
-      for (const [label, action] of [["匯出 JSON", onExport], ["自創房規資料庫", onLibrary], ["冒險日誌", onJournal]]) {
+      for (const [label, action] of [["匯出 JSON", onExport], ["自創房規資料庫", onLibrary]]) {
         if (action) tools.append(button(label, "workspace-home__link", action));
       }
       home.append(tools);
+      if (oldJournal?.pages || oldJournal?.invalid) {
+        const pending = element("section", "workspace-home__pending-journal");
+        pending.append(element("p", null, oldJournal.pages ? `有一本舊冒險日誌待分配（${oldJournal.pages} 頁）。`
+          : "舊冒險日誌無法讀取。原始資料已保留，可先匯出備份。"));
+        const actions = element("div", "workspace-home__tools");
+        if (oldJournal.pages && characters.length) actions.append(button("分配舊日誌", "workspace-home__link", onAssignJournal));
+        if (onExportOldJournal) actions.append(button("匯出舊日誌", "workspace-home__link", onExportOldJournal));
+        if (oldJournal.pages && !characters.length) pending.append(element("p", null, "新增或匯入角色後，就能分配這本日誌。"));
+        pending.append(actions);
+        home.append(pending);
+      }
       const notice = window.WorkspaceStorageNotice;
       if (notice?.showBackup()) {
         const backup = element("div", "workspace-home__backup-note");
@@ -203,6 +216,53 @@
     const date = new Date(role.updatedAt ?? NaN);
     const time = Number.isFinite(date.getTime()) ? timestamp.format(date) : "";
     return [role.name || "未命名角色", rules, time].filter(Boolean).join("｜");
+  }
+
+  async function chooseJournalOwner({ roles, pages, trigger }) {
+    const pick = roles.length === 1 ? roles[0].id : "";
+    let roleId = pick;
+    const confirmed = await window.AppDialog.showContent({
+      title: "分配舊日誌", message: `將 ${pages} 頁舊日誌加入所選角色。該角色原有的日誌頁會保留。`,
+      trigger, cancelLabel: "稍後", confirmLabel: "分配日誌", confirmDisabled: !pick, variant: "workspace-import",
+      renderContent(body, dialog) {
+        const label = element("label", "workspace-dialog__role-picker", "選擇接收舊日誌的角色");
+        const select = element("select");
+        select.dataset.stateTransient = "true";
+        select.append(new Option("請選擇角色卡", ""));
+        for (const role of roles) select.append(new Option(replacementRoleLabel(role), role.id));
+        select.value = pick;
+        select.addEventListener("change", () => {
+          roleId = select.value;
+          dialog.setConfirmDisabled(!roleId);
+        });
+        label.append(select);
+        body.append(label);
+      }
+    });
+    return confirmed ? roleId : null;
+  }
+
+  function confirmCharacterDeletion({ name, trigger, onBackup }) {
+    return window.AppDialog.requestDecision({
+      title: "刪除角色？", message: `將從這台裝置刪除「${name}」及其冒險日誌。`,
+      trigger, cancelLabel: "取消", confirmLabel: "刪除角色", intent: "danger", variant: "workspace-import", allowNested: true,
+      renderContent(body, dialog) {
+        const status = note("");
+        status.setAttribute("role", "status");
+        const control = button("匯出角色備份", "app-dialog__button app-dialog__button--secondary workspace-dialog__backup", async () => {
+          control.disabled = true;
+          dialog.setConfirmDisabled(true);
+          try {
+            status.textContent = await onBackup(control) ? "已開始下載備份。" : "無法下載備份，請重試。";
+          } finally {
+            control.disabled = false;
+            dialog.setConfirmDisabled(false);
+            control.focus({ preventScroll: true });
+          }
+        });
+        body.append(control, status);
+      }
+    });
   }
 
   function affectedRoles(characters) {
@@ -264,7 +324,12 @@
           selection.hidden = true;
           select.addEventListener("change", () => {
             roleId = select.value;
-            selection.textContent = roleId ? `將移除「${select.selectedOptions[0].text}」。其他角色卡會保留。` : "";
+            const role = roleChoices.find(candidate => candidate.id === roleId);
+            const name = role && replacementRoleLabel(role);
+            selection.textContent = !role ? "" : replacement.journalEffect === "replace"
+              ? `將取代「${name}」的角色卡和冒險日誌（日誌從 ${role.journalPages || 0} 頁換成 ${replacement.journalPages || 0} 頁）。`
+              : replacement.journalEffect === "preserve" ? `將取代「${name}」的角色卡，原有的冒險日誌會保留。`
+                : `將移除「${name}」。其他角色卡會保留。`;
             selection.hidden = !roleId;
             renderAffected();
             updateConfirm();
@@ -364,5 +429,6 @@
     return confirmed;
   }
 
-  window.WorkspaceUI = Object.freeze({ showHome, hideHome, chooseExport, reviewImport, confirmWorkRemoval, showError });
+  window.WorkspaceUI = Object.freeze({ showHome, hideHome, chooseExport, chooseJournalOwner,
+    reviewImport, confirmWorkRemoval, confirmCharacterDeletion, showError });
 })();

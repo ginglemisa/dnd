@@ -15,10 +15,10 @@
 	      }
 	    });
 	    // 分享連結（含讀取失敗的）開的頁面不讀也不寫看的人裝置上的資料，這頁的設定只留在頁面記憶體。
-	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、冒險日誌（獨立於角色）的舊資料搬遷、怪物資料的書籤（bestiary-viewer.js，看的人的裝置偏好）。
+	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、怪物資料的書籤（bestiary-viewer.js，看的人的裝置偏好）。
 	    // 開頁狀態：擲骰開啟、負重不顯示（dnd.inventoryWeightHidden.v1）、其他都用預設值。
 	    const isSharePage = /^#(?:s2?|share)=/.test(location.hash);
-	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.adventureJournal.v1", "dnd.bestiaryBookmarks.v1"]);
+	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.bestiaryBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"], ["dnd.inventoryWeightHidden.v1", "true"]]);
 	    // 多分頁（BEHAVIOR.md「多個分頁同時開著」）：暫停存檔的分頁由 index.html 的 autosave 區塊掛上 guard，
     // 角色資料那幾格的寫入先留在頁面記憶體（guard.write 回傳 true／false；回傳 undefined 表示照常寫進本機），讀取先看暫存。
@@ -134,7 +134,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261202-table-fit">
+  <link rel="stylesheet" href="css/base.css?v=20261204-character-journals">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261204-mobile-preview-fixes">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6-tabs">
@@ -148,7 +148,7 @@
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261204-resolution">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
-  <link rel="stylesheet" href="css/workspace.css?v=20261204-workspace-backup-note">
+  <link rel="stylesheet" href="css/workspace.css?v=20261204-character-journals">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261204-resolution" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
@@ -170,17 +170,17 @@
   <script src="character-rules.js?v=20261204-workspace" defer></script>
   <script src="app-dialog.js?v=20261204-user-class-spell-storage" defer></script>
   <script src="subclass-control.js?v=20261204-workspace" defer></script>
-  <script src="workspace-data.js?v=20261204-workspace" defer></script>
-  <script src="workspace-characters.js?v=20261204-workspace" defer></script>
-  <script src="workspace-backup.js?v=20261204-workspace" defer></script>
-  <script src="workspace-ui.js?v=20261204-workspace-backup-note" defer></script>
-  <script src="workspace-app.js?v=20261204-workspace-recovery" defer></script>
+  <script src="workspace-data.js?v=20261204-character-journals" defer></script>
+  <script src="workspace-characters.js?v=20261204-character-journals" defer></script>
+  <script src="workspace-backup.js?v=20261204-character-journals" defer></script>
+  <script src="workspace-ui.js?v=20261204-character-journals" defer></script>
+  <script src="workspace-app.js?v=20261204-character-journals" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
   <script src="tabletop-resolution.js?v=20261204-resolution" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261204-resolution" defer></script>
   <script src="user-content.js?v=20261204-resolution" defer></script>
   <script src="user-class-editor.js?v=20261204-workspace" defer></script>
-  <script src="adventure-journal.js?v=20261204-workspace" defer></script>
+  <script src="adventure-journal.js?v=20261204-character-journals" defer></script>
   <script src="tabletop-mode.js?v=20261204-resolution" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261203-state-disclosure" defer></script>
@@ -323,7 +323,7 @@
         <div class="utility-menu__grid">
           <!-- 「加入主畫面」在左、「清除紀錄」在右；不顯示「加入主畫面」時（pwa.js）「清除紀錄」獨占一整列。 -->
           <button type="button" id="pwa-menu-btn" class="utility-menu__button" aria-haspopup="dialog" hidden>加入主畫面</button>
-          <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">刪除這張角色卡</button>
+          <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">刪除角色</button>
         </div>
       </section>
 
@@ -8933,7 +8933,7 @@ async function copyShareUrl() {
       initialFocus: "content"
     });
     if (shareUrl?.exportCharacter) {
-      await window.WorkspaceBackup.download("character", { trigger: document.getElementById("utility-menu-toggle") });
+      await window.WorkspaceBackup.download("character", { trigger: document.getElementById("utility-menu-toggle"), includeJournal: false });
     } else if (typeof shareUrl === "string") {
       // Scanning the QR code never reaches the copy button, so count the share here.
       window.twAnalytics?.track?.("character_shared");
@@ -11076,8 +11076,9 @@ window.addEventListener("DOMContentLoaded", async function() {
   setupSheetDownloadDialog();
   if (!SHARE_MODE && window.WorkspaceCharacters.getActive() && window.WorkspaceCharacters.consumeQuickStart()) {
     await window.quickBuild?.open?.();
+    void window.WorkspaceApp.offerPendingJournal();
   } else {
-    void window.WorkspaceApp.resumeLegacyImport();
+    void window.WorkspaceApp.resumeLegacyImport().then(window.WorkspaceApp.offerPendingJournal);
   }
 });
 </script>
