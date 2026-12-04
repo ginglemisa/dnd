@@ -15096,7 +15096,123 @@ async function verifyUserLibraryMerge(browser, url) {
   }
 }
 
-// 「自創房規資料庫」總覽的版面：說明五句、桌機各列的欄對齊、手機每筆左邊兩行（沒用到不佔第二行）而「編輯」在右邊、不橫向捲動；
+// 內容庫安裝建議的觸發時機與記錄。以 AppDialog 模擬安裝建議，讓這組測試能在本機驗證內容庫流程。
+async function verifyLibraryOverviewInstallReminder(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { reducedMotion: "reduce" });
+  const key = "dnd.userLibraryInstallGuideSeen.v1";
+  const libraryKey = "dnd.userContentLibrary.v1";
+  const feat = { id: "user-feat-insttest", name: "初版專長", type: "general", effects: [{ name: "效果", text: "說明" }] };
+  const overview = tab => tab.locator('.app-dialog[data-variant="user-library-overview"]');
+  const reminder = tab => tab.locator('.app-dialog[data-variant="library-install-test"]');
+  const record = tab => tab.evaluate(key => dndStorage.getItem(key), key);
+  const ready = async tab => {
+    await tab.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await tab.evaluate(() => {
+      window.LibraryInstallGuide = {
+        getPlatform: () => "ios",
+        open(_platform, { trigger }) {
+          void AppDialog.showContent({ title: "安裝建議測試", variant: "library-install-test", trigger, cancelLabel: "稍後" });
+          return true;
+        }
+      };
+    });
+  };
+  const openOverview = async tab => {
+    await tab.evaluate(() => { window.testLibraryOverview = UserContent.openLibraryOverview(); });
+    await overview(tab).waitFor();
+  };
+  const closeOverview = async (tab, method = "footer") => {
+    if (method === "escape") await tab.keyboard.press("Escape");
+    else if (method === "cross") await overview(tab).getByRole("button", { name: "關閉訊息", exact: true }).click();
+    else await overview(tab).getByRole("button", { name: "關閉", exact: true }).click();
+    await tab.evaluate(() => window.testLibraryOverview);
+  };
+  const closeReminder = async tab => {
+    await reminder(tab).getByRole("button", { name: "稍後", exact: true }).click();
+    assert.equal(await tab.evaluate(() => document.activeElement.id), "utility-menu-toggle", "focus returns to the menu after the reminder");
+  };
+  const assertUnseen = async tab => {
+    assert.equal(await reminder(tab).count(), 0);
+    assert.equal(await record(tab), null);
+  };
+  const clearRecords = async removeLibrary => {
+    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
+    const confirm = page.getByRole("alertdialog", { name: "清除本機角色紀錄", exact: true });
+    if (removeLibrary) await confirm.locator("#clear-user-library").check();
+    await Promise.all([page.waitForEvent("load"), confirm.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
+    await ready(page);
+  };
+  try {
+    await page.goto(url);
+    await ready(page);
+    await page.evaluate(key => { dndStorage.setItem(key, "{壞掉"); UserContent.load(); }, libraryKey);
+    await openOverview(page);
+    await closeOverview(page, "escape");
+    await assertUnseen(page);
+    await page.evaluate(([key, feat]) => { dndStorage.setItem(key, JSON.stringify({ version: 1, feats: [feat] })); UserContent.load(); }, [libraryKey, feat]);
+    await openOverview(page);
+    await assertUnseen(page);
+    const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+    await overview(page).getByRole("button", { name: `編輯${feat.name}` }).click();
+    await editor.getByRole("button", { name: "關閉訊息", exact: true }).click();
+    await overview(page).getByRole("button", { name: "＋新增自創專長" }).click();
+    await editor.getByRole("button", { name: "關閉訊息", exact: true }).click();
+    await overview(page).locator('[data-official-library="invocation"]').getByRole("button", { name: /查看官方選項/u }).click();
+    await page.locator('.app-dialog[data-variant="user-official-options"]').getByRole("button", { name: "關閉", exact: true }).click();
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), overview(page).getByRole("button", { name: "從 JSON 檔加入" }).click()]);
+    await chooser.setFiles({ name: "same-work.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ __userContent: { version: 1, feats: [feat] } })) });
+    const merged = page.locator('.app-dialog[data-variant="user-library-merge"]');
+    await merged.getByRole("button", { name: "知道了", exact: true }).click();
+    await assertUnseen(page);
+    await closeOverview(page);
+    await reminder(page).waitFor();
+    assert.equal(await record(page), "true", "opening the reminder records it before any response");
+    await closeReminder(page);
+
+    const tab = await newTab();
+    await tab.goto(url);
+    await ready(tab);
+    await openOverview(tab);
+    await closeOverview(tab, "cross");
+    assert.equal(await reminder(tab).count(), 0, "a second same-origin tab sees the marker");
+    await clearRecords(false);
+    assert.equal(await record(page), "true", "clearing only the character leaves the marker");
+    await page.evaluate(([key, feat]) => { UserContent.replaceLibrary({ version: 1, feats: [feat] }); window.testStorage = dndStorage;
+      window.dndStorage = { ...dndStorage, removeItem: name => name === key ? false : testStorage.removeItem(name) }; }, [libraryKey, feat]);
+    assert.deepEqual(await page.evaluate(() => { const ok = UserContent.clearLibrary(); window.dndStorage = testStorage; return [ok, UserContent.getFeats().length]; }), [false, 1]);
+    assert.equal(await record(page), "true", "a failed library clear keeps the marker");
+    await clearRecords(true);
+    await assertUnseen(page);
+
+    await openOverview(page);
+    await closeOverview(page, "cross");
+    await reminder(page).waitFor();
+    await closeReminder(page);
+    assert.equal(await page.evaluate(() => UserContent.clearLibrary()), true);
+
+    await Promise.all([openOverview(page), openOverview(tab)]);
+    await Promise.all([closeOverview(page), closeOverview(tab, "escape")]);
+    const [firstCount, secondCount] = await Promise.all([reminder(page).count(), reminder(tab).count()]);
+    assert.equal(firstCount + secondCount, 1, "simultaneous closes show the reminder in only one tab");
+    assert.equal(await page.evaluate(async key => (await navigator.locks.query()).held.some(lock => lock.name === key), key), false,
+      "the reminder leaves its lock free while the player decides");
+    await closeReminder(firstCount ? page : tab);
+    assert.equal(await page.evaluate(() => UserContent.clearLibrary()), true);
+
+    await openOverview(page);
+    await page.evaluate(key => { window.testStorage = dndStorage; window.dndStorage = { ...dndStorage,
+      setItem: (name, value) => name === key ? false : testStorage.setItem(name, value) }; }, key);
+    await closeOverview(page, "escape");
+    await reminder(page).waitFor();
+    await closeReminder(page);
+    await openOverview(page);
+    await closeOverview(page);
+    await assertUnseen(page);
+    console.log("Content library install reminder: real exits, child dialogs, JSON merge, tab and reload persistence, failed writes, focus and clear passed.");
+  } finally { await context.close(); }
+}
+
+// 「自創房規資料庫」總覽的版面：備份提示、三點說明、桌機各列的欄對齊、手機每筆左邊兩行（沒用到不佔第二行）而「編輯」在右邊、不橫向捲動；
 // 收合在重畫（其他寫入）之間保留；控制項不進存檔；Esc 關閉。
 async function verifyUserLibraryOverviewLayout(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
@@ -15120,9 +15236,9 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     const backupReminder = overview.getByText("作品只儲存在這個瀏覽器。清除瀏覽資料、換瀏覽器或裝置後可能找不到。請到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。", { exact: true });
     assert.equal(await backupReminder.isVisible(), true, "the overview highlights where the works live and how to back them up");
     assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
-      "匯入 JSON 時，資料庫會整個換成檔案裡的內容。",
-      "分享角色時，只會帶上這個角色用到的作品。「從 JSON 檔加入」只會加入作品，不會更換角色。",
-      "下載的離線單檔版有自己的資料庫，和網站上的不互通。"], "the overview explains import, sharing, and the offline library");
+      "匯入 JSON 時，資料庫會換成檔案裡的內容。",
+      "分享角色只帶用到的作品；「從 JSON 檔加入」只加入作品，不更換角色。",
+      "下載的離線單檔版有自己的資料庫，與網站不互通。"], "the overview explains import, sharing, and the offline library");
     assert.deepEqual(await overview.locator(".app-dialog__actions button").allTextContents(), ["從 JSON 檔加入", "關閉"]);
     assert.equal(await page.evaluate(() => document.getElementById("user-library-merge-file").dataset.stateTransient), "true", "the merge file input never enters the save");
     assert.equal(await page.evaluate(() => document.querySelector('.app-dialog[data-variant="user-library-overview"]').contains(document.activeElement)), true, "focus starts inside the overview");
@@ -17520,6 +17636,7 @@ async function main() {
       await verifyUserBackgroundEditor(browser, url);
       await verifyUserFeatDialogs(browser, url);
       await verifyUserLibraryOverviewLayout(browser, url);
+      await verifyLibraryOverviewInstallReminder(browser, url);
       await verifyOfficialOptionsViewer(browser, url);
       await verifyBestiaryViewer(browser, url);
       await verifyUserCreatureEditor(browser, url);

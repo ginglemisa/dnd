@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { chromium } = require("playwright");
+const { chromium, devices, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
 
 const TABLETOP_COPY = [
@@ -626,7 +626,147 @@ async function verifyLegacyArcanaDraft(browser, url) {
   await page.close();
 }
 
+async function verifyLibraryInstallGuide() {
+  const output = process.env.DND_LIBRARY_INSTALL_SCREENSHOTS;
+  if (output) fs.mkdirSync(output, { recursive: true });
+  for (const [engine, device, platform] of [
+    [chromium, devices["Pixel 7"], "android"], [webkit, devices["iPhone 13"], "ios"]
+  ]) {
+    const browser = await engine.launch();
+    try {
+      for (const width of [320, 375, 1280]) {
+        const context = await browser.newContext({ ...device, viewport: { width, height: 720 }, serviceWorkers: "block" });
+        try {
+          await context.route("**/*", route => {
+            const url = new URL(route.request().url());
+            const preview = url.hostname === "preview.github.io";
+            if (!preview && url.hostname !== "twd20.com") return route.abort();
+            const pathname = preview ? url.pathname.replace(/^\/dnd-codex\//, "/") : url.pathname;
+            const file = path.resolve(__dirname, `.${pathname === "/" ? "/index.html" : pathname}`);
+            if (!file.startsWith(__dirname + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
+            return route.fulfill({ path: file });
+          });
+          const page = await context.newPage();
+          const errors = [];
+          page.on("pageerror", error => errors.push(String(error)));
+          const toggle = page.locator("#utility-menu-toggle");
+          const reminder = page.locator('.app-dialog[data-variant="library-install-reminder"]');
+          const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+          const open = () => page.evaluate(platform => window.LibraryInstallGuide.open(platform), platform);
+          const screenshot = (name) => output && page.screenshot({ path: path.join(output, `${platform}-${width}-${name}.png`), animations: "disabled" });
+          async function openOverview() {
+            await toggle.tap();
+            await page.locator("#user-library-btn").tap();
+            await overview.waitFor();
+          }
+          await page.goto("https://twd20.com/?analytics=owner");
+          await page.locator("#legal-ack-btn").click();
+          assert.equal(await page.evaluate(() => LibraryInstallGuide.getPlatform()), platform);
+
+          await page.evaluate(() => UserContent.replaceLibrary({ version: 2, feats: [
+            { id: "user-feat-insttest", name: "旅人專長", type: "general", effects: [{ name: "效果", text: "說明" }] }
+          ] }));
+          await openOverview();
+          await screenshot("overview");
+          await overview.getByRole("button", { name: "關閉", exact: true }).tap();
+          await reminder.getByRole("button", { name: "稍後再說" }).click();
+          assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+          assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+          await openOverview();
+          await overview.getByRole("button", { name: "關閉", exact: true }).tap();
+          await page.waitForFunction(() => !document.querySelector('.app-dialog[data-variant="user-library-overview"]'));
+          assert.equal(await page.evaluate(async () => {
+            const key = "dnd.userLibraryInstallGuideSeen.v1";
+            if (navigator.locks?.request) await navigator.locks.request(key, () => {});
+            return dndStorage.getItem(key);
+          }), "true");
+          assert.equal(await reminder.count(), 0);
+
+          assert.equal(await open(), true);
+          const confirm = reminder.getByRole("button", { name: platform === "ios" ? "查看加入步驟" : "查看加入方式" });
+          await confirm.waitFor();
+          await screenshot("reminder");
+          assert.equal((await reminder.textContent()).includes("累計 7 天"), platform === "ios");
+          await confirm.click();
+          if (platform === "ios") {
+            const steps = page.locator('.app-dialog[data-variant="library-install-steps"]');
+            await steps.waitFor();
+            assert.equal(await steps.getByRole("listitem").count(), 4);
+            assert.match(await steps.textContent(), /分享.*加入主畫面.*網頁 App.*匯出JSON.*匯入JSON/s);
+            assert.equal(await steps.locator("ol").evaluate(list => list.scrollWidth <= list.clientWidth), true);
+            await screenshot("steps");
+            await steps.getByRole("button", { name: "完成" }).click();
+            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+          } else {
+            const button = page.locator("#pwa-menu-btn");
+            async function ready() {
+              await page.waitForFunction(() => onboardingTour.active && !onboardingTour.isTransitioning && onboardingTour.activeHoles.length === 1, null, { timeout: 5000 }).catch(async error => {
+                const state = await page.evaluate(() => ({
+                  active: onboardingTour.active, kind: onboardingTour.kind, holes: onboardingTour.activeHoles,
+                  menu: document.getElementById("utility-menu-toggle").getAttribute("aria-expanded"),
+                  button: document.getElementById("pwa-menu-btn").getBoundingClientRect().toJSON(),
+                  dialogs: [...document.querySelectorAll(".app-dialog")].map(dialog => dialog.dataset.variant)
+                }));
+                throw new Error(JSON.stringify({ state, errors }), { cause: error });
+              });
+            }
+            await ready();
+            assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+            assert.equal(await button.evaluate(element => {
+              const rect = element.getBoundingClientRect();
+              return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+            }), true, "menu install button receives pointer events through the guide");
+            await screenshot("menu");
+            await page.locator("#tour-next-btn").tap();
+            assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+            assert.equal(await open(), true);
+            await confirm.tap();
+            await ready();
+            await page.keyboard.press("Escape");
+            assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+            await page.evaluate(() => {
+              const installPrompt = new Event("beforeinstallprompt", { cancelable: true });
+              installPrompt.prompt = () => { window.installPromptRequested = true; };
+              installPrompt.userChoice = Promise.resolve({ outcome: "accepted" });
+              window.dispatchEvent(installPrompt);
+            });
+            assert.equal(await open(), true);
+            await confirm.tap();
+            await ready();
+            await button.tap();
+            const install = page.getByRole("dialog", { name: "加入主畫面", exact: true });
+            await install.waitFor();
+            assert.equal(await page.evaluate(() => window.installPromptRequested), undefined);
+            await install.getByRole("button", { name: "安裝", exact: true }).tap();
+            assert.equal(await page.evaluate(() => window.installPromptRequested), true);
+          }
+          assert.equal(await page.evaluate(() => {
+            Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+            return LibraryInstallGuide.getPlatform();
+          }), null);
+          assert.equal(await page.evaluate(() => {
+            delete navigator.standalone;
+            history.replaceState(null, "", "#s2=example");
+            return LibraryInstallGuide.getPlatform();
+          }), null);
+          assert.deepEqual(errors, []);
+          await page.goto("https://preview.github.io/dnd-codex/");
+          assert.equal(await page.evaluate(() => window.LibraryInstallGuide.getPlatform()), null);
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+  console.log("Library install guide: Chromium Android and WebKit iOS at 320/375/1280, real menu click, focus, standalone, sharing and preview boundaries passed.");
+}
+
 async function main() {
+  if (process.argv.includes("--library-install-only")) return verifyLibraryInstallGuide();
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
     const file = path.resolve(__dirname, `.${pathname === "/" ? "/index.html" : pathname}`);

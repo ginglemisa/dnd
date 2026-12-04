@@ -2128,7 +2128,6 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   text-decoration-style: solid;
 }
 
-/* 計算說明視窗（rule-tips.js，最大 HP、AC、速度）：一句算法說明、每行一個來源（名稱、補充、算式、數值）、總和與附註。 */
 .pwa-install-guide {
   display: grid;
   gap: 0.65rem;
@@ -2140,6 +2139,42 @@ html[data-theme="dark"] :is(.feat-desc-subtitle, .feat-desc-grants) {
   font-weight: 700;
 }
 
+.pwa-install-steps {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pwa-install-steps li {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr;
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.pwa-install-steps strong {
+  white-space: nowrap;
+}
+
+.pwa-install-steps svg {
+  box-sizing: border-box;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--accent-strong);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 計算說明視窗（rule-tips.js，最大 HP、AC、速度）：一句算法說明、每行一個來源（名稱、補充、算式、數值）、總和與附註。 */
 .app-dialog[data-variant="calculation"] .app-dialog__surface {
   width: min(100%, 28rem);
 }

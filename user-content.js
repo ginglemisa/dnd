@@ -27,6 +27,7 @@
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
   const LIBRARY_MIGRATIONS = Object.freeze({ 1: library => ({ classes: [], ...library }) });
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
+  const INSTALL_GUIDE_SEEN_KEY = "dnd.userLibraryInstallGuideSeen.v1";
   // 內容庫的頂層種類（一次定好）：每一種都有實作（backgrounds 是自訂背景，第 8 步；之前的頁面把它當成還沒實作的種類原樣保存）。
   // items 是自訂物品（6a：奇物、魔法武器・護甲；5e 以前的頁面把它當成還沒實作的種類原樣保存）。
   // classOptions 是自訂職業選項（魔能祈喚、超魔法，4d）；creatures 是自訂生物（5c，不加 version：1b 起的頁面把它當成不認得的種類原樣保存）。
@@ -180,6 +181,7 @@
   // 目前掛在 featRules／featText 上的自訂專長 ID（拿下時用）。
   let appliedFeatIds = [];
   let overviewOpen = false;
+  let installGuideShownInPage = false;
   // 角色勾的自訂職業選項（__userClassOptions，4d）與生效清單的快取（見「自訂職業選項」一節）。
   let classOptionPicks = { invocations: [], metamagic: [] };
   let classOptionCache = null;
@@ -4494,7 +4496,13 @@
   /** 清除紀錄勾了「同時刪除自訂內容」：拿掉內容庫那一格（讀不懂時也可以，這是唯一的救法）。 */
   function clearLibrary() {
     if (writesLocked) return false;
-    try { return globalScope.dndStorage?.removeItem(LIBRARY_KEY) === true; } catch (_error) { return false; }
+    const storage = globalScope.dndStorage;
+    try {
+      if (storage?.removeItem(LIBRARY_KEY) !== true) return false;
+    } catch (_error) { return false; }
+    installGuideShownInPage = false;
+    try { storage.removeItem(INSTALL_GUIDE_SEEN_KEY); } catch (_error) { /* 資料庫已清空。 */ }
+    return true;
   }
 
   /**
@@ -19477,9 +19485,9 @@
   // 職業選項一組有兩個「＋新增」（魔能祈喚、超魔法）。
   const CLASS_OPTION_ADD_BUTTONS = Object.freeze([["invocation", "＋新增魔能祈喚"], ["metamagic", "＋新增超魔法"]]);
   const OVERVIEW_NOTES = Object.freeze([
-    "匯入 JSON 時，資料庫會整個換成檔案裡的內容。",
-    "分享角色時，只會帶上這個角色用到的作品。「從 JSON 檔加入」只會加入作品，不會更換角色。",
-    "下載的離線單檔版有自己的資料庫，和網站上的不互通。"
+    "匯入 JSON 時，資料庫會換成檔案裡的內容。",
+    "分享角色只帶用到的作品；「從 JSON 檔加入」只加入作品，不更換角色。",
+    "下載的離線單檔版有自己的資料庫，與網站不互通。"
   ]);
   // 底部按鈕列的「從 JSON 檔加入」（AppDialog 的 actions 第 0 個）。
   const MERGE_ACTION_INDEX = 0;
@@ -19676,12 +19684,13 @@
     return row;
   }
 
-  // 總覽：說明、各類一組（可收合，標題寫數量）、底部「從 JSON 檔加入」「關閉」。回傳 { edit: 專長 ID }、"new" 或 false（關閉）。
+  // 總覽回傳編輯／新增的選項、LEAVE_OVERVIEW（玩家關閉）或 false（被其他視窗取代）。
   // 其他分頁改了內容庫、或從 JSON 檔加入之後重畫；內容庫讀不懂時最上面一個黃框，「編輯」「＋新增」「從 JSON 檔加入」停用。
   // reopened：從編輯視窗回來時重新打開。這時連點「儲存」的第二下（click 的 detail ≥ 2）可能落在總覽的按鈕上
   // （總覽變高後「關閉」剛好在「儲存」的位置），打開後 OVERVIEW_SETTLE_MS 內這種點擊不理會；單獨的一下照常。
   const OVERVIEW_SETTLE_MS = 600;
-  function showOverview(trigger, { reopened = false } = {}) {
+  const LEAVE_OVERVIEW = Symbol("leave overview");
+  async function showOverview(trigger, { reopened = false } = {}) {
     const openedAt = typeof performance === "undefined" ? 0 : performance.now();
     const swallowRepeatClick = event => {
       if (!reopened || event.detail < 2 || performance.now() - openedAt >= OVERVIEW_SETTLE_MS) return;
@@ -19693,14 +19702,17 @@
       document.addEventListener("click", swallowRepeatClick, true);
       globalScope.setTimeout(() => document.removeEventListener("click", swallowRepeatClick, true), OVERVIEW_SETTLE_MS);
     }
-    return globalScope.AppDialog.showContent({
+    let playerRequestedClose = false;
+    const choice = await globalScope.AppDialog.showContent({
       title: "自創房規資料庫（這台裝置）", variant: "user-library-overview", trigger, initialFocus: "content",
       // 「從 JSON 檔加入」的結果疊在總覽上面；連點「儲存專長」時多出來的那一下不因點背景而關閉總覽。
       allowNested: true, dismissOnBackdrop: false,
+      // 只有叉與 Esc 走 confirmClose。AppDialog 直接取代視窗時也回傳 false，但不會呼叫這裡。
+      confirmClose: () => { playerRequestedClose = true; return true; },
       onClose: () => { activeOverview = null; },
       actions: [
         { label: "從 JSON 檔加入", disabled: libraryStatus !== "ok", resolve: () => { pickMergeFile(); return false; } },
-        { label: "關閉", value: false }
+        { label: "關閉", value: LEAVE_OVERVIEW }
       ],
       renderContent(body, dialog) {
         const banner = element("div", "user-library-banner");
@@ -19814,6 +19826,31 @@
         body.append(banner, backupReminder, notes, groups);
       }
     });
+    return choice === false && playerRequestedClose ? LEAVE_OVERVIEW : choice;
+  }
+
+  async function maybeShowLibraryInstallGuide(trigger) {
+    if (globalScope.SHARE_MODE === true || globalScope.location?.protocol === "file:" || writesLocked || libraryStatus !== "ok") return;
+    const guide = globalScope.LibraryInstallGuide;
+    if (!guide?.getPlatform()) return;
+    const storage = globalScope.dndStorage;
+    const show = () => {
+      if (installGuideShownInPage || storage?.getItem(INSTALL_GUIDE_SEEN_KEY) === "true" || document.querySelector(".app-dialog")) return;
+      const platform = guide.getPlatform();
+      // 鎖到手時再確認，避免蓋掉玩家剛打開的視窗，或在其他分頁把資料庫換成讀不懂的版本後顯示。
+      if (!platform || readStoredLibrary().status !== "ok" || !guide.open(platform, { trigger })) return;
+      installGuideShownInPage = true;
+      try {
+        if (storage?.setItem(INSTALL_GUIDE_SEEN_KEY, "true") === true) installGuideShownInPage = false;
+      } catch (_error) { /* 無法寫入時用頁面記憶。 */ }
+    };
+    // 同源分頁共用一次。只鎖檢查、顯示與記錄，不等玩家關閉提醒。
+    const locks = globalScope.navigator?.locks;
+    if (typeof locks?.request === "function") {
+      try { await locks.request(INSTALL_GUIDE_SEEN_KEY, show); return; }
+      catch (_error) { /* 不能取得鎖時仍讀共享的記錄。 */ }
+    }
+    show();
   }
 
   /** 選單「角色資料」區的「自創房規資料庫」：總覽 → 編輯 → 回到總覽，直到玩家關閉總覽。分享模式沒有這個入口。 */
@@ -19843,7 +19880,10 @@
         else if (choice === "newItem") await openItemEditor(null, trigger);
         else if (choice?.editItem) await openItemEditor(choice.editItem, trigger);
         else if (choice?.editCreature) await openCreatureEditor(choice.editCreature, trigger);
-        else break;
+        else {
+          if (choice === LEAVE_OVERVIEW) await maybeShowLibraryInstallGuide(trigger);
+          break;
+        }
       }
     } finally {
       overviewOpen = false;
