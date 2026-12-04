@@ -7925,12 +7925,16 @@ async function verifyInventoryPersistence(browser, url) {
     const equippedSnapshot = target => target.evaluate(() => {
       const select = document.getElementById("mainHand");
       return {
-        option: select.selectedOptions[0].textContent, off: document.getElementById("offHand").value, state: Inventory.getState().items,
+        option: select.value, optionLabel: select.selectedOptions[0].textContent,
+        off: document.getElementById("offHand").value, state: Inventory.getState().items,
         slots: Inventory.entries().filter(entry => entry.slot).map(entry => entry.uid), hit: document.getElementById("atk-main-hit").value,
         ac: document.getElementById("ac-display").value, equipped: [...document.querySelectorAll('[data-inventory-group="equipped"] .inventory-tag')].map(tag => tag.dataset.inventoryUid)
       };
     });
-    const equippedExpected = { option: "長劍+2", off: "戰法魔杖+1", state: equippedState.__inventory.items, slots: ["plus", "wand"], hit: "+8", ac: "13", equipped: ["plus", "wand", "ring"] };
+    const equippedExpected = {
+      option: "長劍+2", optionLabel: "長劍+2（Weapon, +1, +2, or +3）", off: "戰法魔杖+1",
+      state: equippedState.__inventory.items, slots: ["plus", "wand"], hit: "+8", ac: "13", equipped: ["plus", "wand", "ring"]
+    };
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, equippedState);
     assert.deepEqual(await equippedSnapshot(page), equippedExpected, "a magic item equipped next to its plain twin loads as itself");
     await reloadCard();
@@ -10001,7 +10005,7 @@ function userFeatCharacter(extra = {}) {
 
 // 目前版本的整份內容庫（沒有作品的種類是空陣列）。
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 2, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: 3, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -15052,29 +15056,29 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = load([]);
-  assert.equal(current.VERSION, 2);
-  assert.deepEqual([1, 2, 3, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
-    ["ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
+  assert.equal(current.VERSION, 3);
+  assert.deepEqual([1, 2, 3, 4, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
+    ["ok", "ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
   const old = { version: 1, feats: [feat], companions: [{ id: "user-pet-aaaaaaaa" }] };
   const before = JSON.stringify(old);
   const inspected = current.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  const expected = { version: 2, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
+  const expected = { version: 3, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
     companions: old.companions };
   assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
   assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
-  const updateVersion = ["const VERSION = 2;", "const VERSION = 3;"];
+  const updateVersion = ["const VERSION = 3;", "const VERSION = 4;"];
   const migrationStart = "function migrateLibrary(value) {";
-  const v3WithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
+  const v4WithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
     [migrationStart, `const LIBRARY_MIGRATIONS = Object.freeze({ ...previousMigrations,
-      2: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "三" })) }) });
+      3: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "四" })) }) });
     ${migrationStart}`]]);
-  assert.deepEqual(plain(v3WithMigration.inspectLibrary(old).library), { ...expected, version: 3, feats: [{ ...feat, name: "舊版三" }] },
+  assert.deepEqual(plain(v4WithMigration.inspectLibrary(old).library), { ...expected, version: 4, feats: [{ ...feat, name: "舊版四" }] },
     "migration runs every step through the current version");
-  // 第 3 版的程式少了第 2 版 → 第 3 版的轉換：第 1、2 版都讀不懂（不會悄悄當成空的）。
-  const v3 = load([updateVersion]);
-  assert.deepEqual([v3.inspectLibrary({ version: 1, feats: [] }).status, v3.inspectLibrary({ version: 2, feats: [] }).status], ["invalid", "invalid"],
+  // 少了第 3 版 → 第 4 版的轉換，所有舊版都讀不懂（不會悄悄當成空的）。
+  const v4 = load([updateVersion]);
+  assert.deepEqual([1, 2, 3].map(version => v4.inspectLibrary({ version, feats: [] }).status), ["invalid", "invalid", "invalid"],
     "a missing migration step makes the library unreadable");
   // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
   const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],

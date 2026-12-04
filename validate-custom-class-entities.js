@@ -94,6 +94,7 @@ async function open(page, url) {
       await add.click();
       await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
     }
+    await page.waitForURL(next => next.searchParams.has("character"));
   }
   await ready(page);
 }
@@ -148,7 +149,7 @@ async function verifyLegacyTab(browser, old, current, useLocks) {
     }, { role: ROLE, works: ARCHIVE_WORKS, entities: OWNED });
     assert.equal(saved, true);
     const protectedState = await readWorkspace(next);
-    assert.equal(protectedState.roles[0].state.__saveVersion, 8);
+    assert.equal(protectedState.roles[0].state.__saveVersion, 9);
     assert.equal(protectedState.roles[0].state.class, "fighter");
     assert.deepEqual(protectedState.roles[0].state.userClassEntities, OWNED);
     assert.deepEqual(protectedState.library.classes, []);

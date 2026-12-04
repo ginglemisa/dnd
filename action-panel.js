@@ -178,6 +178,7 @@
         ...(action.state === "start" ? { stateId: descriptionId } : {}),
         ...(action.while ? { while: action.while } : {}),
         ...(action.dice ? { dice: action.dice } : {}),
+        ...(action.resolution ? { resolution: action.resolution } : {}),
         ...(action.userFeature ? { userFeature: action.userFeature } : {}),
         ...(action.druidOperation ? { druidOperation: action.druidOperation } : {}),
         ...(action.invocation ? { invocation: action.invocation } : {}),
@@ -295,6 +296,7 @@
           return [{ key: action.key, label: fill(action.label), source: FEATURE_SOURCE_LABELS.feat, dynamic: true,
             description: globalScope.UserContent?.describeUserText?.(description) ?? description,
             userContent: true, userText: description, dice: action.dice || "",
+            ...(action.resolution ? { resolution: action.resolution } : {}),
             // 使用時扣 1 次：說明區的「使用能力」照職業資源（tabletop-actions.js 的 requestActionResourceUse）。
             ...(action.useResource && rules.resource ? { resourceKey: rules.resource.key } : {}) }];
         }
@@ -338,6 +340,15 @@
     return `將１次攻擊換為吐息\n15呎錐形 或 5呎寬、30呎長直線\n範圍內生物敏捷豁免 DC ${saveDc}\n失敗造成 ${getDragonbornBreathDamageDice(getCharacterLevel())} 點${option?.damage || ""}傷害，成功傷害減半。\n使用次數＝熟練加值，長休後恢復。`;
   }
 
+  function getDragonbornBreathResolution(option) {
+    if (!option) return [];
+    return [{
+      check: { kind: "target-save", abilities: ["dex"], dc: { source: "ability", ability: "con" } },
+      effect: { kind: "damage", formula: getDragonbornBreathDamageDice(getCharacterLevel()), damageType: option.resistance },
+      onSuccess: "half"
+    }];
+  }
+
   // 種族動作說明中依角色數值計算的部分（種族內容檔動作的 behavior）；option 為所選的血統選項。
   const RACE_ACTION_BEHAVIORS = Object.freeze({
     "dragonborn-breath": option => getDragonbornBreathDescription(option),
@@ -365,6 +376,12 @@
       ...(action.choiceValue ? { choiceId: rules.choice.id, choiceValue: action.choiceValue } : {}),
       ...(action.proficiencyValue ? { proficiencyValue: true } : {}),
       ...(action.tabletopOnly ? { tabletopOnly: true } : {}),
+      ...(action.resolution ? { resolution: action.resolution } : {}),
+      ...(action.behavior === "dragonborn-breath" ? {
+        resolveSteps: () => getDragonbornBreathResolution(globalScope.getRaceChoiceOption?.(
+          race, document.getElementById(rules.choice?.id)?.value || ""
+        ))
+      } : {}),
       // 自訂種族的按鈕（user-content.js 掛上）：扣的資源名稱、骰式，跑團照自訂內容顯示（數值填空、骰式可點、「使用能力」先扣再擲）。
       ...(action.userFeature ? { userFeature: action.userFeature, ...(action.dice ? { dice: action.dice } : {}),
         ...(action.resourceLabel ? { resourceLabel: action.resourceLabel } : {}) } : {}),
@@ -619,6 +636,7 @@
       let description = typeof rule.description === "function" ? rule.description() : rule.description || describe(rule);
       if (!description) return [];
       if (rule.proficiencyValue) description = description.replace(/熟練加值/gu, String(getProficiencyBonus()));
+      const resolvedSteps = rule.resolveSteps?.();
       return [{
         key: rule.key || `dynamic-${mode}-${source}-${rule.id}`,
         label: typeof rule.label === "function" ? rule.label() : rule.label,
@@ -630,6 +648,9 @@
         ...(rule.resourceCost ? { resourceCost: rule.resourceCost } : {}),
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
         ...(rule.while ? { while: rule.while } : {}),
+        ...(rule.resolution ? { resolution: rule.resolution } : {}),
+        ...(resolvedSteps?.length ? { resolution: resolvedSteps } : {}),
+        ...(rule.resolveSteps && !resolvedSteps?.length ? { resolutionUnavailable: "請先選擇龍族血統" } : {}),
         // 自訂子職的按鈕：說明區照自訂專長（數值填空、骰式可點、擲骰；有扣資源時「使用能力」先扣再擲）。
         ...(rule.userFeature ? { userFeature: rule.userFeature, userContent: true, dice: rule.dice || "",
           ...(rule.resourceLabel ? { resourceLabel: rule.resourceLabel } : {}) } : {}),

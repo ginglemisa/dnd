@@ -44,7 +44,7 @@ function checkSpell(spell, where, errors) {
   // save 寫兩種以上時照力敏體智感魅的順序（不重複由 schema 檢查）。
   const saveOrder = ["str", "dex", "con", "int", "wis", "cha"];
   // usesSpellcasting 只給 save、法術攻擊、abilityModifier 都沒有的法術（有了就重複）。
-  const castingOutcome = [...(spell.site?.outcomes || []), ...(spell.srd?.outcomes || [])].some(outcome => outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
+  const castingOutcome = [...(spell.site?.outcomes || []), ...(spell.srd?.outcomes || [])].some(outcome => outcome.save || outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
   if (spell.usesSpellcasting && (spell.save || castingOutcome)) errors.push(`${where}：已有 save 或用到施法屬性的 outcomes，不需要 usesSpellcasting`);
   if (Array.isArray(spell.save) && spell.save.join() !== saveOrder.filter(id => spell.save.includes(id)).join()) errors.push(`${where}：save 請照 str、dex、con、int、wis、cha 的順序`);
   if (spell.concentration && typeof spell.duration === "object" && spell.duration.upTo) errors.push(`${where}：專注法術已顯示「最長」，duration 不需寫 upTo`);
@@ -84,6 +84,11 @@ function checkOutcomes(spell, outcomes, where, errors) {
     const at = `${where}[${index}]`;
     if (outcome.kind !== "attack" && !outcome.formula && outcome.fixed === undefined) errors.push(`${at}：需要 formula 或 fixed`);
     if (outcome.kind === "attack" && (outcome.formula || outcome.fixed !== undefined)) errors.push(`${at}：attack 不寫 formula、fixed`);
+    if (outcome.attackMode && !outcome.attack) errors.push(`${at}：attackMode 需要先指定 attack`);
+    if (outcome.save && (outcome.attack || ![].concat(spell.save || []).includes(outcome.save))) errors.push(`${at}：效果豁免須列於法術的 save，且不能與這段攻擊並列`);
+    if (outcome.onSuccess && (!outcome.save || outcome.kind !== "damage")) errors.push(`${at}：onSuccess 需要有豁免的傷害`);
+    if (outcome.target && !["healing", "temporary-hp"].includes(outcome.kind)) errors.push(`${at}：target 只用於治療與臨時生命值`);
+    if (outcome.target === "choice" && outcome.kind !== "healing") errors.push(`${at}：只有治療可以設定施放時選擇目標`);
     const cantripFields = ["cantripAt5", "cantripAt11", "cantripAt17", "repeatAt5", "repeatAt11", "repeatAt17"];
     if (cantripFields.some(name => outcome[name] !== undefined) && spell.level !== 0) errors.push(`${at}：${cantripFields.join("、")} 只用於戲法`);
     // 戲法升級依 5 → 11 → 17 級逐級寫：後一級須有前一級，次數須遞增。

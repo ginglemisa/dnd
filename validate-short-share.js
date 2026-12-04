@@ -21,7 +21,7 @@ const featureId = classId + "-f1";
 const uid = "ic00a1b2c3d4e5f678901234";
 const multilingual = '霧刻師「潮汐」\n"quotes" \\ path / 日本語の夜明け / 한국어 / العربية / हिन्दी / 🧙🏽‍♀️🐉\n';
 const snapshot = {
-  __saveVersion: 8, __shareStateVersion: 1, class: classId, level: "4", int: "18",
+  __saveVersion: 9, __shareStateVersion: 1, class: classId, level: "4", int: "18",
   __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 2 }] },
   __inventory: {
     version: 1,
@@ -36,7 +36,7 @@ const snapshot = {
     }],
   },
   __userContent: {
-    version: 2,
+    version: 3,
     classes: [{
       id: classId, name: "霧刻師", shortName: { medium: "霧刻", narrow: "霧", pdf: "霧" },
       hitDie: 8, primaryAbility: { all: ["智力"] }, saves: ["敏捷", "智力"],
@@ -45,6 +45,10 @@ const snapshot = {
       featureSeq: 1, features: [{ n: 1, level: 1, name: "裝入霧紋", text: multilingual, spellStorage: { target: "weaponOrFocus", maxLevel: 2, castingTime: "action", uses: 2 } }],
     }],
   },
+  __tabletopActionPreferences: { version: 1, notes: "", hiddenKeys: [], customActions: [{
+    id: "mend", mode: "action", label: "修復術", description: "治療一道傷口。",
+    resolution: [{ effect: { kind: "healing", formula: "1d8", target: "choice" } }]
+  }] },
   "gear-extra": multilingual.repeat(200) + Array.from({ length: 8000 }, (_, i) => String.fromCharCode(0x4e00 + i)).join(""),
 };
 const json = JSON.stringify(snapshot);
@@ -167,6 +171,8 @@ async function testWorker(worker) {
   env.ENABLE_JSON_SHARE_CREATE = "true";
   await expectError(await send(post("[")), 400, "invalid_share");
   await expectError(await send(post(JSON.stringify({ ...snapshot, __saveVersion: 7 }))), 400, "invalid_share");
+  const prior = await getCode(await send(post(JSON.stringify({ __saveVersion: 8, __shareStateVersion: 1 }))));
+  assert.equal((await read(prior)).status, 200, "older pages can still create v8 shares");
   await expectError(await send(post(JSON.stringify({ ...snapshot, __shareStateVersion: 2 }))), 400, "invalid_share");
   await expectError(await send(post(JSON.stringify({ ...snapshot, __tabletopAvatar: "data:image/png;base64,AA" }))), 400, "invalid_share");
   await expectError(await send(post(json, { "Content-Type": "text/plain" })), 415, "invalid_content_type");
@@ -378,7 +384,7 @@ async function main() {
   const worker = await import("data:text/javascript;base64," + file.toString("base64"));
   await testWorker(worker.default);
   await testHelperErrors();
-  console.log("Short shares: legacy API, KV, OG, v8 limits, HTTP gzip, errors and browser helper passed.");
+  console.log("Short shares: legacy API, v8 and v9 snapshots, KV, OG, size limits, HTTP gzip, errors and browser helper passed.");
   if (args.length) await testLocalRuntime(args[1]);
 }
 

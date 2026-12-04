@@ -6,10 +6,12 @@
 
 對 [Worker 的建立端點](https://twd20-url.ginglemisa.workers.dev/api/create) 發送 `POST`，使用 `Content-Type: application/json`。只接受正式站的 Origin `https://twd20.com`。
 
-- 新版網頁直接送出 `collectShareState()` 的快照物件，頂層為 `__saveVersion: 8` 和 `__shareStateVersion: 1`。Worker 上限為 UTF-8 JSON **2 MiB** 和 gzip **256 KiB**。壓縮後的二進位 `ArrayBuffer` 寫入 KV，metadata 記錄格式、壓縮方式和原始位元組數。角色規則和欄位的完整驗證由網站執行。 [Workers 壓縮 API](https://developers.cloudflare.com/workers/runtime-apis/web-standards/#compression-streams) · [KV 二進位寫入](https://developers.cloudflare.com/kv/api/write-key-value-pairs/)
+- 新版網頁直接送出 `collectShareState()` 的快照物件，頂層為 `__saveVersion: 9` 和 `__shareStateVersion: 1`，也接受舊頁面的第 8 版快照。Worker 上限為 UTF-8 JSON **2 MiB** 和 gzip **256 KiB**。壓縮後的二進位 `ArrayBuffer` 寫入 KV，metadata 記錄格式、壓縮方式和原始位元組數。角色規則和欄位的完整驗證由網站執行。 [Workers 壓縮 API](https://developers.cloudflare.com/workers/runtime-apis/web-standards/#compression-streams) · [KV 二進位寫入](https://developers.cloudflare.com/kv/api/write-key-value-pairs/)
 - 舊網頁可繼續送 `{"hash":"#s2=..."}`。字串長度為 5～10,000 字元，不可包含換行。舊字串照原格式寫入。
 - 成功回傳 `201` 與 `{"shortUrl":"https://twd20.com/s/Id1MqVp"}`。
 - 建立 API 依來源 IP 限制每 60 秒 20 次。Origin 檢查通過後、解析及存取 KV 前執行限流。IP 取自 `CF-Connecting-IP`，缺值使用 `unknown`。`429` 附 `Retry-After: 60`。預檢、短址轉址與讀取 JSON 不計入這項限流。Cloudflare 的計數依邊緣位置分開執行。 [Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+
+先部署接受第 9 版快照的 Worker，再上線會送出第 9 版快照的網頁。
 
 ## 開啟短網址
 

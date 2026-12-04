@@ -145,11 +145,12 @@
   <link rel="stylesheet" href="css/tabletop.css?v=20261204-mobile-official-tips">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261203-hp-undo">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
+  <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261204-resolution">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <link rel="stylesheet" href="css/workspace.css?v=20261204-workspace-backup-note">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
-  <script src="dice-roller.js?v=20261204-user-class-alchemy" defer></script>
+  <script src="dice-roller.js?v=20261204-resolution" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261130-user-gear" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
@@ -163,9 +164,9 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261204-user-class-casting" defer></script>
+  <script src="spell-list.js?v=20261204-resolution" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261204-class-content-revision" defer></script>
+  <script src="action-panel.js?v=20261204-resolution" defer></script>
   <script src="character-rules.js?v=20261204-workspace" defer></script>
   <script src="app-dialog.js?v=20261204-user-class-spell-storage" defer></script>
   <script src="subclass-control.js?v=20261204-workspace" defer></script>
@@ -175,18 +176,20 @@
   <script src="workspace-ui.js?v=20261204-workspace-backup-note" defer></script>
   <script src="workspace-app.js?v=20261204-workspace-recovery" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
-  <script src="user-content.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-resolution.js?v=20261204-resolution" defer></script>
+  <script src="tabletop-resolution-editor.js?v=20261204-resolution" defer></script>
+  <script src="user-content.js?v=20261204-resolution" defer></script>
   <script src="user-class-editor.js?v=20261204-workspace" defer></script>
   <script src="adventure-journal.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-mode.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-mode.js?v=20261204-resolution" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261203-state-disclosure" defer></script>
   <script src="tabletop-states.js?v=20261204-user-class-states" defer></script>
   <script src="tabletop-druid.js?v=20261203-toggle-copy" defer></script>
   <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-actions.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-spells.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-actions.js?v=20261204-resolution" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261204-resolution" defer></script>
+  <script src="tabletop-spells.js?v=20261204-resolution" defer></script>
   <script src="legal-modal.js?v=20261204-workspace" defer></script>
   <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
@@ -6357,9 +6360,11 @@ function calculateHandAttacks(options = {}) {
     }
     const strMod = options.strModifier ?? getModifier("str");
     const dexMod = options.dexModifier ?? getModifier("dex");
+    const abilityOverride = options.attackAbility?.hand === hand.key ? options.attackAbility : null;
     if (isUnarmedHandChoice(getEquipmentRuleName(weapon))) {
       return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
-        effectSources: options.effectSources, damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
+        effectSources: options.effectSources, abilityOverride, forceDamageAbility: options.forceDamageAbility,
+        damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
     }
     const isRanged = isRangedWeapon(weapon);
     const isDexEligible = weaponHasProp(weapon, "靈巧");
@@ -6395,6 +6400,10 @@ function calculateHandAttacks(options = {}) {
       ability = "cha";
       attackAbilityMod = charismaMod;
     }
+    if (abilityOverride) {
+      ability = abilityOverride.id;
+      attackAbilityMod = abilityOverride.modifier;
+    }
 
     // 效果來源的攻擊加值（第 7 步）：遠程看武器定義（同箭術：投擲的近戰武器、臨時武器算近戰）；傷害和魔法加值一樣，副手不加調整值時照加。
     const effectAttack = getEffectAttackBonuses(magicEffects, isRanged, {
@@ -6406,7 +6415,8 @@ function calculateHandAttacks(options = {}) {
     const hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
     const hit = formatSigned(hitBonus);
     // 傷害部分
-    const shouldApplyDamageMod = shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, attackAbilityMod, hand.usesMainHandRules);
+    const shouldApplyDamageMod = Boolean(abilityOverride && options.forceDamageAbility)
+      || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, attackAbilityMod, hand.usesMainHandRules);
     let damage = "";
     // 投擲不是雙手近戰，傷害骰不採兩用；武僧仍比較武藝骰。
     let thrownDie = oneHandedDie;
@@ -6433,7 +6443,9 @@ function calculateHandAttacks(options = {}) {
       // 副手不加屬性調整值時，魔法傷害加值仍要加，所以不併進 attackAbilityMod。
       damage = formatWeaponDamage(weaponDamage, (shouldApplyDamageMod ? attackAbilityMod : 0) + magicDamage, extraDamage);
     }
-    const abilityLabel = shillelaghEffect
+    const abilityLabel = abilityOverride
+      ? window.CharacterAbilityLabels?.[ability] || "施法屬性"
+      : shillelaghEffect
       ? shillelaghEffect.abilityLabel
       : usePactCharisma
       ? "魅力"
@@ -6447,6 +6459,7 @@ function calculateHandAttacks(options = {}) {
       damage,
       details: {
         weapon,
+        ability,
         abilityLabel,
         abilityModifier: attackAbilityMod,
         proficient,
@@ -6464,7 +6477,7 @@ function calculateHandAttacks(options = {}) {
         usesVersatileDie,
         thrownDie: usesVersatileDie && weaponHasProp(weapon, "投擲") ? thrownDie : "",
         damageModifier: useMonkProficientFormula || shouldApplyDamageMod ? attackAbilityMod : null,
-        omittedOffHandModifier: !useMonkProficientFormula && hand.key === "off" && !hand.usesMainHandRules && !hasTwoWeaponFighting && attackAbilityMod > 0,
+        omittedOffHandModifier: !useMonkProficientFormula && !shouldApplyDamageMod && attackAbilityMod > 0,
         damageType: shillelaghEffect?.damageType || damageType,
         // 可改傷害類型的能力（WEAPON_DAMAGE_TYPE_CHOICES 的 key）與武器原本的類型，供裝備摘要與 PDF 備註使用。
         damageTypeChoice,
@@ -6664,23 +6677,26 @@ function getEffectAttackBonuses(magicEffects, ranged, { ability, meleeWeapon = f
   };
 }
 
-function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting, damageTypeChoice = "", effectSources }) {
+function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
+  damageTypeChoice = "", effectSources, abilityOverride, forceDamageAbility = false }) {
   const name = weapon.名稱;
   const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
   const pb = getProficiencyBonus(magicEffects);
   // 用哪一種徒手攻擊（骰子、類型、屬性一起換）：getUnarmedStrikeChoice()。武藝生效時一律可用力量或敏捷較高者。
   const choice = getUnarmedStrikeChoice({ martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magicHand?.unarmed });
   const option = choice.selected;
-  const ability = monk ? "strOrDex" : option?.ability || "str";
-  const useDex = ability === "dex" || (ability === "strOrDex" && dexMod > strMod);
-  const abilityModifier = useDex ? dexMod : strMod;
-  const abilityLabel = useDex ? "敏捷" : "力量";
+  const choiceAbility = monk ? "strOrDex" : option?.ability || "str";
+  const useDex = choiceAbility === "dex" || (choiceAbility === "strOrDex" && dexMod > strMod);
+  const ability = abilityOverride?.id ?? (useDex ? "dex" : "str");
+  const abilityModifier = abilityOverride?.modifier ?? (useDex ? dexMod : strMod);
+  const abilityLabel = abilityOverride ? window.CharacterAbilityLabels?.[ability] || "施法屬性" : (useDex ? "敏捷" : "力量");
   const dieOption = option?.dice ? { dice: option.dice, label: option.diceLabel } : null;
   const originalDamageType = getDamageTypeLabel(option?.type || "bludgeoning");
   const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
-  const applyMod = monk || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
+  const applyMod = monk || Boolean(abilityOverride && forceDamageAbility)
+    || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
   // 效果來源的攻擊加值（第 7 步）：徒手算近戰。
-  const effectAttack = getEffectAttackBonuses(magicEffects, false, { ability: useDex ? "dex" : "str", sources: effectSources });
+  const effectAttack = getEffectAttackBonuses(magicEffects, false, { ability, sources: effectSources });
   const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
   const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
   const hit = formatSigned(abilityModifier + pb + magicAttack);
@@ -6697,6 +6713,7 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
     damage,
     details: {
       weapon,
+      ability,
       abilityLabel,
       abilityModifier,
       proficient: true,
@@ -6744,7 +6761,7 @@ function getTabletopAttackAbilityModifiers() {
  * 魔法物品的徒手效果取穿戴中的（unarmedStrike）。options.tabletop 時照跑團武器卡：荒野形態用野獸的屬性，魔法物品依變身時每一格的選擇。
  * 回傳 { name, hit, damage }；自動計算關閉時回傳 null。
  */
-function getUnarmedStrikeSummary({ tabletop = false } = {}) {
+function getUnarmedStrikeSummary({ tabletop = false, abilityOverride, includeDetails = false } = {}) {
   if (!isWeaponAttackAutomationEnabled()) return null;
   const magicEffects = (tabletop && window.TabletopMode?.getMagicEffects?.()) || getActiveMagicEffects();
   const abilities = tabletop ? getTabletopAttackAbilityModifiers() : {};
@@ -6758,10 +6775,12 @@ function getUnarmedStrikeSummary({ tabletop = false } = {}) {
   const weapon = monk ? getMonkMartialArtsWeapon() : getFixedHandChoiceWeapons()[0];
   const result = calculateUnarmedAttack({
     hand: { key: "main", usesMainHandRules: true }, weapon, magicHand, magicEffects,
+    abilityOverride,
     effectSources: tabletop ? window.TabletopMode?.getEffectSources?.() : undefined,
     strMod: abilities.strModifier ?? getModifier("str"), dexMod: abilities.dexModifier ?? getModifier("dex"), hasTwoWeaponFighting: false,
     damageTypeChoice: monk && isMonkUnarmedDamageChoiceAvailable() ? "monk" : ""
   });
+  if (includeDetails) return result;
   return { name: result.name, hit: result.hit, damage: result.damage };
 }
 
@@ -7307,7 +7326,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 8;
+const CHARACTER_STATE_VERSION = 9;
 const PROTECTED_AUTO_SAVE_MARKER = JSON.stringify({ [CHARACTER_STATE_VERSION_KEY]: CHARACTER_STATE_VERSION, __autosaveProtected: true });
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
@@ -7576,6 +7595,8 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 所以加一版，讓舊頁面看到就不載入、不覆寫（兼職規劃決定 20）。
   data => data,
   // 7 → 8：內容不變。舊頁面的起始職業下拉會清空陌生的自創職業，必須在還原前拒讀。
+  data => data,
+  // 8 → 9：舊頁面重寫跑團自訂按鈕時會丟掉結算步驟。
   data => data
 ]);
 function isUsedCountCheckbox(el) {
@@ -7837,6 +7858,11 @@ function validateCharacterState(data, { library } = {}) {
       || !window.TabletopMode?.logic?.normalizeCustomTabletopSpells
       || window.TabletopMode.logic.normalizeCustomTabletopSpells(customSpells).length !== customSpells.length)) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
+  }
+  const customActions = data.__tabletopActionPreferences?.customActions;
+  if (Array.isArray(customActions) && customActions.some(action => action && Object.hasOwn(action, "resolution")
+      && !window.TabletopResolution?.normalize(action.resolution))) {
+    throw new TypeError("自訂按鈕的結算資料不正確");
   }
   // 自訂背景：第 6 版以前在角色資料（__customBackground，轉換時搬進內容庫，不合格的只丟掉背景）；第 6 版起在內容庫，還帶這個欄位就整份拒絕。
   if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自創背景資料格式不正確");

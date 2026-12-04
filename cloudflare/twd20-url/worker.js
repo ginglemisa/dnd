@@ -197,10 +197,10 @@ async function readBoundedBytes(body, limit) {
   return size === bytes.byteLength ? bytes : bytes.slice(0, size);
 }
 
-// 完整角色規則驗證由網站執行；Worker 只接收 v8 的分享快照。
+// 完整角色規則驗證由網站執行；接受 v8 和 v9 網頁送出的分享快照。
 function isShareSnapshot(value) {
   return value && typeof value === "object" && !Array.isArray(value)
-    && value.__saveVersion === 8 && value.__shareStateVersion === 1
+    && (value.__saveVersion === 8 || value.__saveVersion === 9) && value.__shareStateVersion === 1
     && !Object.hasOwn(value, "__autosaveProtected")
     && !Object.hasOwn(value, "__tabletopAvatar");
 }

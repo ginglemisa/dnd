@@ -88,6 +88,8 @@
       const mode = String(entry.mode || "");
       const description = String(entry.description ?? "").trim().slice(0, CUSTOM_TABLETOP_ACTION_DESCRIPTION_MAX);
       if (!label || !description || !TABLETOP_ACTION_MODES.includes(mode)) return [];
+      const resolution = entry.resolution === undefined ? undefined : globalScope.TabletopResolution?.normalize(entry.resolution);
+      if (entry.resolution !== undefined && !resolution) return [];
 
       const rawId = typeof entry.id === "string" ? entry.id.trim().slice(0, 100) : "";
       const validId = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}$/.test(rawId);
@@ -100,7 +102,7 @@
         duplicateIndex += 1;
       }
       usedIds.add(id);
-      return [{ id, label, mode, description }];
+      return [{ id, label, mode, description, ...(resolution ? { resolution } : {}) }];
     });
   }
 

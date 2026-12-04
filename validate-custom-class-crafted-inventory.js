@@ -47,10 +47,10 @@ async function verifyCraftedEquipment(browser, url) {
       return { normal, crafted: made.created.uid, migrated, saved, previewUnchanged,
         legacySeed: JSON.parse(localStorage.getItem(legacy)), legacyProtected: localStorage.getItem(protectedKey) };
     }, { source: ORIGIN, legacy: LEGACY, protectedKey: PROTECTED });
-    assert.deepEqual(boot.migrated, { ...ROLE, __saveVersion: 8 });
+    assert.deepEqual(boot.migrated, { ...ROLE, __saveVersion: 9 });
     assert.deepEqual(boot.legacySeed, ROLE, "搬遷之後保留原始第七版 autosave，成品也不覆寫它");
     assert.equal(boot.legacyProtected, null, "成品存到角色資料庫，不另開舊保護格");
-    assert.equal(boot.saved.__saveVersion, 8);
+    assert.equal(boot.saved.__saveVersion, 9);
     assert.equal(boot.saved.__inventory.equipped, undefined);
     assert.equal(boot.previewUnchanged, true);
     assert.notEqual(boot.normal, boot.crafted);

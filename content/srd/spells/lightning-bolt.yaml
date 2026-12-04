@@ -15,7 +15,7 @@ save: dex
 site:
   material: 一點毛皮和一根水晶棒
   outcomes:
-    - { kind: damage, formula: 8d6, upcastDice: 1d6, damageType: lightning, autoOnCast: true, context: 區域傷害擲一次；豁免依規則處理 }
+    - { kind: damage, save: dex, onSuccess: half, formula: 8d6, upcastDice: 1d6, damageType: lightning, autoOnCast: true, context: 區域傷害擲一次 }
   body: |-
     - 一道閃電形成長100呎、寬5呎的直線區域，從你身上朝你選擇的方向射出
     - 直線區域內每個生物須進行敏捷豁免；失敗時受到8d6閃電傷害，成功時傷害減半

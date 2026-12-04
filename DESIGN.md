@@ -84,6 +84,7 @@
 | `dialogs.css` | 共用對話框與浮層，最後是少數全站斷點 |
 | `pdf-export.css` | PDF 輸出視窗 |
 | `tabletop.css`、`tabletop-hud.css`、`tabletop-resources.css` | 跑團模式、跑團戰鬥介面、跑團資源 |
+| `tabletop-resolution-editor.css` | 房規結算步驟編輯與治療對象欄位 |
 | `late-overrides.css` | 必須排在最後才生效的覆寫（多為暗色）；新規則不要放這裡 |
 | `quick-build.css` | 快速創角、法術詳情與契約之書視窗（元素由 `quick-build.js` 建立） |
 

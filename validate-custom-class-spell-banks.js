@@ -136,6 +136,154 @@ async function testSlotBanks(browser, url) {
   }
 }
 
+async function testSpellAuthoring(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce", serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => applyStateObject({ class: "wizard", level: "5", race: "human", background: "sage",
+      hp: "1", con: "14", int: "16", "spellcasting-ability": "int" }));
+    assert.ok(Number(await page.locator("#hp-display").inputValue()) >= 5, "the healing fixture has a maximum HP");
+    const legacy = {
+      spellId: "custom-spell-old-river", nameZh: "舊式河唱", level: 0, school: "塑能", castingTime: "action", ritual: false,
+      rangeType: "self", rangeFeet: 1, verbal: true, somatic: false, material: false, duration: "instant", concentration: false,
+      description: "原來的擲骰 1d6", classes: ["wizard"], originNote: "舊物件保留的欄位"
+    };
+    const importFile = async (target, data) => {
+      await target.locator("#import-json-file").setInputFiles({
+        name: "spells.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data))
+      });
+      await target.getByRole("button", { name: "合併並匯入", exact: true }).click();
+      await target.getByRole("dialog", { name: "匯入預覽", exact: true }).waitFor({ state: "hidden" });
+    };
+    await importFile(page, { version: 2, spells: [legacy] });
+    await page.waitForFunction(id => window.UserContent?.getSpells().some(spell => spell.spellId === id), legacy.spellId);
+
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    const group = overview.locator('.user-library-kind[data-kind="spells"]');
+    const editor = page.locator('.app-dialog[data-variant="action-editor"]');
+    const openOverview = async () => {
+      await page.locator("#utility-menu-toggle").click();
+      await page.locator("#user-library-btn").click();
+      await overview.waitFor();
+    };
+    const openGroup = async () => {
+      if (await group.getAttribute("open") === null) await group.locator("summary").click();
+    };
+    const edit = name => group.getByRole("button", { name: `編輯${name}`, exact: true }).click();
+    const readSpell = (target, name) => target.evaluate(value => UserContent.getSpells().find(spell => spell.nameZh === value), name);
+    await openOverview();
+    await openGroup();
+    await edit(legacy.nameZh);
+    await editor.locator("#tabletop-custom-spell-description").fill("編輯後仍可擲骰 1d6");
+    await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
+    await overview.waitFor();
+    const editedLegacy = await readSpell(page, legacy.nameZh);
+    assert.equal(editedLegacy.originNote, legacy.originNote);
+    assert.equal(Object.hasOwn(editedLegacy, "resolution"), false, "an old spell remains text and clickable dice after edit");
+
+    const spellName = "河霧恩澤";
+    await openGroup();
+    await group.getByRole("button", { name: "＋新增自創法術", exact: true }).click();
+    await editor.locator("#tabletop-custom-spell-nameZh").fill(spellName);
+    await editor.locator("#tabletop-custom-spell-description").fill("吹散水霧，賦予恩澤。");
+    await editor.getByLabel("法師", { exact: true }).check();
+    const editorSteps = editor.locator(".tabletop-resolution-editor");
+    await editorSteps.locator("summary").click();
+    const add = editorSteps.getByRole("button", { name: /新增結算步驟/ });
+    await add.click();
+    const healing = editorSteps.getByRole("group", { name: "步驟 1" });
+    await healing.getByLabel("效果", { exact: true }).selectOption("healing");
+    assert.equal(await healing.getByLabel("可以治療誰").inputValue(), "display");
+    await healing.getByLabel("可以治療誰").selectOption("choice");
+    await healing.getByLabel("數值", { exact: true }).selectOption("fixed");
+    await healing.getByLabel("固定值", { exact: true }).fill("4");
+    await add.click();
+    const temporary = editorSteps.getByRole("group", { name: "步驟 2" });
+    await temporary.getByLabel("效果", { exact: true }).selectOption("temporary-hp");
+    await temporary.getByLabel("數值", { exact: true }).selectOption("fixed");
+    await temporary.getByLabel("固定值", { exact: true }).fill("3");
+    await temporary.getByLabel("臨時 HP 套用").selectOption("self");
+    assert.match(await editorSteps.locator(".tabletop-resolution-editor__preview").innerText(), /治療量.*4[\s\S]*臨時 HP.*3/u);
+    assert.equal(await editor.evaluate(node => node.scrollWidth <= node.clientWidth + 1), true, "the expanded mobile editor fits");
+    await editor.getByRole("button", { name: "新增法術", exact: true }).click();
+    await overview.waitFor();
+    await openGroup();
+    await edit(spellName);
+    await editor.locator("#tabletop-custom-spell-description").fill("吹散兩片水霧，賦予恩澤。");
+    await editor.getByRole("button", { name: "儲存變更", exact: true }).click();
+    await overview.waitFor();
+    const authored = await readSpell(page, spellName);
+    const expected = [{ effect: { kind: "healing", fixed: 4, target: "choice" } },
+      { effect: { kind: "temporary-hp", fixed: 3, target: "self" } }];
+    assert.deepEqual(authored.resolution, expected);
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+
+    await page.evaluate(ids => {
+      for (const id of ids) if (!SpellManagement.addPlayerSpell(id)) throw new Error("無法準備測試法術");
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("spells");
+    }, [legacy.spellId, authored.spellId]);
+    const spellCard = page.locator(`#tabletop-selected-spells button[data-spell-id="${authored.spellId}"]`);
+    const detail = page.getByRole("dialog", { name: spellName, exact: true });
+    const castDialog = page.getByRole("dialog", { name: `施放${spellName}`, exact: true });
+    const dice = page.locator("#dice-roller-modal");
+    const cast = async target => {
+      await spellCard.click();
+      await detail.getByRole("button", { name: "施法", exact: true }).click();
+      await castDialog.getByLabel("這次治療誰？").selectOption(target);
+      await castDialog.getByRole("button", { name: "施法", exact: true }).click();
+      await dice.getByText(/治療量/u).waitFor();
+      await page.locator("#dice-roller-close").click();
+    };
+    await cast("display");
+    assert.equal(await page.locator("#hp").inputValue(), "1", "telling another player their healing never writes the caster's HP");
+    assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 3);
+    await cast("self");
+    assert.equal(await page.locator("#hp").inputValue(), "5");
+    assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 3, "reapplying temporary HP keeps the higher number");
+
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#export-json-btn").click();
+    const [download] = await Promise.all([page.waitForEvent("download"),
+      page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "純角色資料", exact: true }).click()]);
+    const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
+    assert.equal(backup.library.version, 3);
+    assert.deepEqual(backup.library.spells.find(spell => spell.spellId === authored.spellId).resolution, expected);
+    assert.equal(backup.library.spells.find(spell => spell.spellId === legacy.spellId).originNote, legacy.originNote);
+
+    const restorer = await browser.newPage();
+    try {
+      await gotoWorkspaceSheet(restorer, url);
+      const previous = new URL(restorer.url()).searchParams.get("character");
+      await importFile(restorer, backup);
+      await restorer.waitForURL(next => next.searchParams.has("character") && next.searchParams.get("character") !== previous);
+      await restorer.waitForFunction(id => window.WorkspaceCharacters?.getActive() &&
+        window.UserContent?.getSpells().some(spell => spell.spellId === id), authored.spellId);
+      assert.deepEqual((await readSpell(restorer, spellName)).resolution, expected);
+      assert.equal((await readSpell(restorer, legacy.nameZh)).originNote, legacy.originNote);
+    } finally {
+      await restorer.close();
+    }
+
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await context.newPage();
+    await viewer.goto(url + hash);
+    await viewer.waitForFunction(id => window.SHARE_MODE && window.UserContent?.getSpells().some(spell => spell.spellId === id), authored.spellId);
+    assert.deepEqual((await readSpell(viewer, spellName)).resolution, expected);
+    assert.equal((await readSpell(viewer, legacy.nameZh)).originNote, legacy.originNote);
+    assert.equal(await viewer.evaluate(() => UserContent.replaceLibrary({ version: 3 }).reason), "locked");
+    assert.equal(await viewer.locator("#user-library-btn").isVisible(), false);
+    assert.deepEqual(errors, []);
+    console.log("自創法術：手機建立與更編兩段結算、舊說明、治療自己或他人、臨時 HP、JSON 往返及分享通過。");
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -154,6 +302,7 @@ async function main() {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await testSlotBanks(browser, url);
+    await testSpellAuthoring(browser, url);
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

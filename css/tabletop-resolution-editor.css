@@ -1,0 +1,75 @@
+.tabletop-resolution-editor {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.45rem 0.65rem;
+}
+
+.tabletop-resolution-editor > summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+.tabletop-resolution-editor__body,
+.tabletop-resolution-editor__list,
+.tabletop-resolution-editor__grid {
+  display: grid;
+  gap: 0.55rem;
+  min-inline-size: 0;
+}
+
+.tabletop-resolution-editor__body {
+  margin-block-start: 0.55rem;
+}
+
+.tabletop-resolution-editor__step {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0.45rem 0.65rem 0.6rem;
+}
+
+.tabletop-resolution-editor__grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+}
+
+.tabletop-resolution-editor__field,
+.tabletop-resolution-target {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-inline-size: 0;
+}
+
+.tabletop-resolution-editor__field[hidden] {
+  display: none;
+}
+
+.tabletop-resolution-editor__field > :is(input, select),
+.tabletop-resolution-target > select {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.75rem;
+  margin: 0;
+  font-size: max(var(--ios-control-font-floor), 1rem);
+}
+
+.tabletop-resolution-editor__step > button {
+  margin-block-start: 0.5rem;
+}
+
+.tabletop-resolution-editor__body > button {
+  justify-self: start;
+}
+
+.tabletop-resolution-editor__preview {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.tabletop-resolution-editor__preview > ol {
+  margin-block: 0.25rem 0;
+  padding-inline-start: 1.5rem;
+}

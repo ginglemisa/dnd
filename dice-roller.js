@@ -825,23 +825,31 @@
           ? `${result.total}（固定值）`
           : result.equation;
         item.append(heading, equation);
-        if (entry.detail) {
+        if (entry.detail || entry.halfOnSuccess) {
           const detail = document.createElement("span");
           detail.className = "dice-roller-automated-result__detail";
-          detail.textContent = entry.detail;
+          const half = entry.halfOnSuccess ? `成功減半 ${Math.floor(Math.max(0, result.total) / 2)}` : "";
+          detail.textContent = [entry.detail, half].filter(Boolean).join("；");
           item.appendChild(detail);
         }
         list.appendChild(item);
       });
 
       const ariaText = rolls.map(({ entry, result }) => (
-        `${entry.label}：${result.fixed ? `${result.total}，固定值` : result.equation}`
+        `${entry.label}：${result.fixed ? `${result.total}，固定值` : result.equation}${entry.halfOnSuccess ? `；成功減半 ${Math.floor(Math.max(0, result.total) / 2)}` : ""}`
       )).join("；");
       stage.setAttribute("aria-label", `自動擲骰結果：${summary ? `${summary}。` : ""}${ariaText}`);
       stage.replaceChildren(list);
       totalOutput.textContent = rolls.length === 1 ? formatNumber(rolls[0].result.total) : "—";
       updateHistoryButton();
       stage.scrollTop = 0;
+    };
+
+    const recordFixedResult = (total, label) => {
+      if (!toggle.checked || !Number.isSafeInteger(total)) return null;
+      const expression = String(total);
+      addHistoryEntry({ expression, total, label });
+      return Object.freeze({ label, expression, values: Object.freeze([]), terms: Object.freeze([]), equation: expression, total, fixed: true });
     };
 
     const rollExpressionsInModal = (entries, options = {}) => {
@@ -861,7 +869,8 @@
           fixed: hasFixed ? fixed : null,
           min: entry?.min !== null && entry?.min !== undefined && Number.isFinite(Number(entry.min)) ? Number(entry.min) : null,
           label: String(entry?.label || `結果 ${index + 1}`).trim() || `結果 ${index + 1}`,
-          detail: String(entry?.detail || "").trim()
+          detail: String(entry?.detail || "").trim(),
+          halfOnSuccess: entry?.onSuccess === "half"
         });
       });
       const invalidIndex = normalizedEntries.findIndex(entry => !entry);
@@ -883,16 +892,8 @@
           });
           return result ? { entry, result } : null;
         }
-        const result = Object.freeze({
-          label: entry.label,
-          expression: String(entry.fixed),
-          values: Object.freeze([]),
-          terms: Object.freeze([]),
-          equation: String(entry.fixed),
-          total: entry.fixed,
-          fixed: true
-        });
-        addHistoryEntry({ expression: String(entry.fixed), total: entry.fixed, label: entry.label });
+        const result = recordFixedResult(entry.fixed, entry.label);
+        if (!result) return null;
         return { entry, result };
       });
       if (rolls.some(rollEntry => !rollEntry)) {
@@ -1158,6 +1159,7 @@
       recordPreparedTableRoll,
       rollExpressions,
       rollExpressionsInModal,
+      recordFixedResult,
       rollAnimated,
       rollAbilities
     });

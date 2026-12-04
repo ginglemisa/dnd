@@ -1366,6 +1366,100 @@ async function verifyManualWeaponVisibility(page, url) {
   console.log("Manual secondary weapons: empty equipment, shield, two-handed, main2, partial fields and clearing passed.");
 }
 
+async function verifySharedActionResolution(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await addUserLibraryHelper(page);
+  const rolls = page.locator("#dice-roller-stage");
+  const panel = page.locator("#tabletop-action-panel-action");
+  const choose = key => panel.locator(`[data-action-option-key="${key}"]`).click();
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(async () => {
+      await applyCharacterWithLibrary({
+        class: "fighter", level: "5", race: "dragonborn", background: "soldier",
+        str: "16", dex: "14", con: "16", "dragonborn-ancestry": "red_fire",
+        "feat-choice-fighting-style-fighter": "箭術",
+        "feat-choice-fighter-level-4": "user-feat-resolve1",
+        "weapon-attack-automation": true, mainHand: "標槍", offHand: "",
+        __inventory: { version: 1, items: [
+          { uid: "javelin", itemId: "標槍", quantity: 1 }, { uid: "bow", itemId: "長弓", quantity: 1 }
+        ] },
+        __userContent: { version: 1, feats: [{ id: "user-feat-resolve1", name: "救護", type: "general",
+          effects: [{ name: "急救", text: "恢復生命值。" }], resource: { uses: { kind: "fixed", count: 3 }, recover: { short: 0 } },
+          actionSeq: 1, actions: [{ n: 1, mode: "action", level: 1, label: "急救", useResource: true,
+            resolution: [{ effect: { kind: "healing", fixed: 4, target: "choice" } }] }] }] }
+      });
+      document.getElementById("hp-display").value = "40";
+      document.getElementById("hp").value = "10";
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      TabletopActions.setMode("action");
+    });
+
+    const attack = () => page.evaluate(() => {
+      const { attackBonus, mode, weaponKind } = TabletopActions.getResolutionAttack({ mode: "ranged", hand: "main" });
+      return [attackBonus, mode, weaponKind];
+    });
+    assert.deepEqual(await attack(), [6, "ranged", "melee"], "throwing a melee weapon does not receive Archery");
+    await page.locator('[data-weapon-resolution="main"]').filter({ hasText: "遠程" }).click();
+    await rolls.getByText(/遠程武器攻擊命中/u).first().waitFor();
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      const hand = document.getElementById("mainHand");
+      hand.value = "長弓";
+      hand.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.deepEqual(await attack(), [7, "ranged", "ranged"], "Archery applies once to the selected ranged weapon");
+
+    const basics = page.locator("#tabletop-basic-toggle");
+    if (await basics.getAttribute("aria-expanded") !== "true") await basics.click();
+    await choose("grapple");
+    await panel.locator('[data-action-resolution="grapple"]').click();
+    const grapple = page.getByRole("dialog", { name: "擒抱" });
+    assert.match(await grapple.innerText(), /力量／敏捷豁免.*由目標選擇屬性.*DC 14/u);
+    await grapple.getByRole("button", { name: "完成" }).click();
+    await choose("unarmed");
+    await panel.locator('[data-action-resolution="unarmed"]').click();
+    await rolls.getByText(/徒手攻擊命中/u).first().waitFor();
+    assert.match(await rolls.innerText(), /鈍擊/u);
+    await page.keyboard.press("Escape");
+
+    await choose("dynamic-action-race-1loctyz");
+    const use = () => panel.locator(".tabletop-action-resource-use").click();
+    const spentBreath = () => page.locator("#dragonborn-breath-uses input:checked").count();
+    await use();
+    await page.getByRole("alertdialog").getByRole("button", { name: "取消" }).click();
+    assert.equal(await spentBreath(), 0, "canceling breath preserves the use");
+    await use();
+    await page.getByRole("alertdialog").getByRole("button", { name: "使用能力" }).click();
+    await rolls.getByText(/火焰/u).first().waitFor();
+    const breathDamage = Number(await page.locator("#dice-roller-total-value").innerText());
+    assert.match(await rolls.innerText(), new RegExp(`成功減半 ${Math.floor(breathDamage / 2)}`, "u"));
+    assert.equal(await spentBreath(), 1, "the area damage roll consumes one breath use");
+    await page.keyboard.press("Escape");
+
+    await choose("user-feat-resolve1-a1");
+    const spentHealing = () => page.evaluate(() => TabletopMode.getBuiltInResourceSpent("user-feat-resolve1-r"));
+    await use();
+    const healing = page.getByRole("dialog", { name: "使用急救" });
+    await healing.getByLabel("這次治療誰？").selectOption("display");
+    await healing.getByRole("button", { name: "使用能力" }).click();
+    await rolls.getByText(/治療量/u).first().waitFor();
+    assert.equal(await page.inputValue("#hp"), "10", "the other target displays healing without changing the player HP");
+    assert.equal(await spentHealing(), 1);
+    await page.keyboard.press("Escape");
+    await use();
+    await healing.getByLabel("這次治療誰？").selectOption("self");
+    await healing.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => document.getElementById("hp").value === "14");
+    assert.equal(await spentHealing(), 2, "self healing applies and spends once");
+    console.log("Shared action resolution: weapon sources, grapple, breath, and authored healing targets passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyEquipmentLoadout(browser, url) {
   // Fresh storage and default scores keep the AC and restore fixtures independent.
   const page = await browser.newPage();
@@ -7624,6 +7718,7 @@ async function main() {
     console.log(`Action metadata: ${assertions} coverage assertions passed.`);
     await verifyUiAndPersistence(page, url);
     await verifyClassTabletopUpdates(page);
+    await verifySharedActionResolution(browser, url);
     await verifyConditionEffects(browser, url);
     await verifyDeathSaveMagicItems(browser, url);
     await verifyUnconsciousDropsHands(browser, url);

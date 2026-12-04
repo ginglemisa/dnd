@@ -183,6 +183,10 @@ globalThis.SpellCatalog = (() => {
           repeatLabel: outcome.repeatLabel || "",
           kind: outcome.kind,
           attack: outcome.attack || "",
+          ...(outcome.attackMode ? { attackMode: outcome.attackMode } : {}),
+          ...(outcome.save ? { save: outcome.save, onSuccess: outcome.onSuccess || "none" } : {}),
+          ...(outcome.target ? { target: outcome.target } : {}),
+          ...(outcome.attack === "weapon-spellcasting" && expression ? { weaponBonusDamage: expression } : {}),
           expression: rollExpression,
           fixed: rollFixed,
           damageType,
@@ -325,7 +329,7 @@ globalThis.SpellCatalog = (() => {
     if (typeof spellId !== "string" || !Object.hasOwn(spellRules, spellId)) return false;
     // usesSpellcasting：對抗你 DC 的屬性檢定、召喚物用你的攻擊或 DC、用你的施法調整值（內容檔標記）。
     return getSaveAbilities(spellId).length > 0 || spellRules[spellId].usesSpellcasting === true || (spellRules[spellId].outcomes || []).some(outcome =>
-      outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
+      outcome.save || outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
   }
 
   function getSpellIds(classId, level, options) {

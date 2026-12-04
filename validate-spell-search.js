@@ -55,6 +55,13 @@ async function main() {
       typeof window.searchAllSpells, typeof window.clearSpellSearchResults, typeof window.applyEquipmentFilter
     ]), ["function", "function", "function"], "toolbar and onboarding compatibility APIs are available");
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
+    if (process.argv.includes("--resolution-only")) {
+      await validateSpellResolution(page);
+      await validateItemSpells(page);
+      assert.deepEqual(errors, [], "no browser errors");
+      console.log("Spell resolution passed.");
+      return;
+    }
     if (process.argv.includes("--equipment-only")) {
       await validateEquipmentSearch(page);
       assert.deepEqual(errors, [], "no browser errors");
@@ -227,12 +234,129 @@ async function main() {
     await validateArtificerCatalog(browser);
     await validateReferenceOnlySpells(browser, `http://127.0.0.1:${server.address().port}/?analytics=owner`);
     await validateCustomSpellSearchAndScrolls(browser, `http://127.0.0.1:${server.address().port}/?analytics=owner`);
+    const resolutionPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    resolutionPage.on("pageerror", error => errors.push(String(error)));
+    try {
+      await resolutionPage.addInitScript(() => localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"));
+      await gotoWorkspaceSheet(resolutionPage, `http://127.0.0.1:${server.address().port}/?analytics=owner`);
+      await validateSpellResolution(resolutionPage);
+    } finally {
+      await resolutionPage.close();
+    }
     assert.deepEqual(errors, [], "no browser errors");
     console.log("Search passed: search.js and inline syntax, compatibility APIs, class aliases including Warlock variants and Artificer (absent and fixture data), levels, ordering, full-text fallback, empty/clear, keyboard, narrow viewport, spell detail/focus, equipment catalogs/details/rule links/shop checkout and tour state restoration.");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
   }
+}
+
+async function validateSpellResolution(page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const seed = (classId, spells, extra = {}) => page.evaluate(([classId, spells, extra]) => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: classId, level: "5", str: "8", dex: "12", con: "14", int: "18", wis: "16", cha: "10", hp: "1",
+      mainHand: "匕首", offHand: "", armor: "", "spellcasting-ability": classId === "wizard" ? "int" : "wis",
+      __spellSlotsUsed: {}, __inventory: { version: 1, items: [] },
+      __spellManagement: { version: 2, manual: false, entries: spells.map(spellId => ({ spellId, spellClass: classId })) }, ...extra });
+    DiceRoller.setEnabled(true);
+    TabletopMode.setMode("tabletop");
+    TabletopMode.setPanel("spells");
+  }, [classId, spells, extra]);
+  const spellButton = name => page.locator("#tabletop-selected-spells").getByRole("button", { name: new RegExp("^" + name + " ") });
+  const dialog = name => page.getByRole("dialog", { name, exact: true });
+  const openCast = async name => {
+    await spellButton(name).click();
+    await dialog(name).getByRole("button", { name: "施法", exact: true }).click();
+    return dialog(`施放${name}`);
+  };
+  const spent = ring => page.evaluate(ring => collectStateObject().__spellSlotsUsed?.[ring] || 0, ring);
+  const hp = () => page.locator("#hp").inputValue().then(Number);
+  const history = name => page.evaluate(name => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]")
+    .filter(row => row.label.startsWith(name)), name);
+  const complete = name => dialog(`${name}施法結果`).getByRole("button", { name: "完成", exact: true }).click();
+  const diceResult = name => page.locator("#dice-roller-title").filter({ hasText: `${name}施法結果` }).waitFor();
+
+  await seed("wizard", ["ice-knife", "true-strike", "false-life"]);
+  const ice = await openCast("寒冰破片");
+  await ice.getByRole("button", { name: "取消", exact: true }).click();
+  assert.equal(await spent(1), 0, "cancelling before confirmation spends nothing");
+  await openCast("寒冰破片");
+  const iceBefore = (await history("寒冰破片")).length;
+  await ice.getByLabel("使用環位").selectOption("2");
+  await ice.getByRole("button", { name: "施法", exact: true }).evaluate(button => {
+    button.click();
+    button.click();
+  });
+  await dialog("寒冰破片").getByRole("button", { name: "未命中", exact: true }).click();
+  const iceResult = dialog("寒冰破片施法結果");
+  await iceResult.waitFor();
+  assert.match(await iceResult.innerText(), /敏捷豁免.*DC 15/u);
+  const iceRolls = (await history("寒冰破片")).slice(0, -iceBefore || undefined);
+  assert.deepEqual(iceRolls.map(roll => roll.expression), ["2d6+1d6", "1d20+7"], "miss skips piercing and still rolls one upcast blast");
+  assert.equal(await spent(2), 1, "repeated confirmation spends one slot");
+  await complete("寒冰破片");
+
+  const trueStrike = await openCast("真擊術");
+  await trueStrike.getByLabel("施法武器").selectOption("main");
+  await trueStrike.getByLabel("本次攻擊方式").selectOption("ranged");
+  await trueStrike.getByLabel("武器傷害類型").selectOption("radiant");
+  const trueBefore = (await history("真擊術")).length;
+  await trueStrike.getByRole("button", { name: "施法", exact: true }).click();
+  const hit = page.getByRole("button", { name: "命中", exact: true });
+  await hit.click();
+  const trueResult = dialog("真擊術施法結果");
+  await trueResult.waitFor();
+  assert.match(await trueResult.innerText(), /遠程武器攻擊命中/u);
+  assert.match(await trueResult.innerText(), /額外光耀傷害/u);
+  assert.deepEqual((await history("真擊術")).slice(0, -trueBefore || undefined).map(roll => roll.expression),
+    ["1d6", "1d4+4", "1d20+7"], "uses the dagger with Intelligence and its separate radiant die");
+  await complete("真擊術");
+
+  await page.evaluate(() => TabletopMode.grantTemporaryHitPoints(30));
+  const falseLife = await openCast("虛假生命");
+  await falseLife.getByRole("button", { name: "施法", exact: true }).click();
+  await diceResult("虛假生命");
+  assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 30, "False Life keeps the higher temporary HP");
+  await page.locator("#dice-roller-close").click();
+
+  await seed("cleric", ["healing-word"], { level: "2" });
+  const healing = await openCast("治癒真言");
+  const healingChoice = healing.getByLabel("這次治療誰？");
+  await healing.getByRole("button", { name: "施法", exact: true }).click();
+  await healing.getByText("請先選這次治療的對象。").waitFor();
+  assert.equal(await spent(1), 0, "target choice is required before spending a slot");
+  await healingChoice.selectOption("display");
+  await healing.getByRole("button", { name: "施法", exact: true }).click();
+  await diceResult("治癒真言");
+  assert.equal(await hp(), 1, "healing someone else never changes caster HP");
+  const other = await history("治癒真言");
+  assert.equal(other[0].expression, "2d4+3");
+  await page.locator("#dice-roller-close").click();
+  await openCast("治癒真言");
+  await healingChoice.selectOption("self");
+  await healing.getByRole("button", { name: "施法", exact: true }).click();
+  await diceResult("治癒真言");
+  const self = await history("治癒真言");
+  assert.equal(self[0].expression, other[0].expression);
+  assert.equal(await hp(), 1 + self[0].total, "the same healing roll increases self HP");
+  assert.equal(await spent(1), 2, "each target choice spends just one slot");
+  await page.locator("#dice-roller-close").click();
+
+  await seed("cleric", ["healing-word"], { level: "6", subclass: "life" });
+  await openCast("治癒真言");
+  assert.equal(await healing.getByRole("checkbox", { name: /神佑醫者/u }).count(), 0, "Blessed Healer uses the same choice");
+  await healingChoice.selectOption("display");
+  const beforeBlessed = (await history("治癒真言")).length;
+  await healing.getByRole("button", { name: "施法", exact: true }).click();
+  await diceResult("治癒真言");
+  assert.equal(await hp(), 4, "only the 3 HP from Blessed Healer goes to the caster");
+  const blessedHistory = await history("治癒真言");
+  assert.equal(blessedHistory.length, beforeBlessed + 1);
+  assert.equal(blessedHistory[0].expression, "2d4+3+3", "Disciple of Life applies once to the same roll");
+  assert.equal(await spent(1), 1);
+  await page.locator("#dice-roller-close").click();
+  await page.evaluate(() => DiceRoller.setEnabled(false));
 }
 
 // 自創法術（16.2a）：搜尋與查閱列出（只有網站版，只寫名稱；查閱選單收在最後一組「自創法術」，搜尋排在同一環最後）；一般商店與魔法商店的法術卷軸可以買，
@@ -2425,8 +2549,6 @@ async function validateItemSpells(page) {
     await item.waitFor({ state: "detached" });
   };
   const spellRow = id => item.locator(`.inventory-action-row[data-item-spell="${id}"]`);
-  const lastToast = () => page.waitForFunction(() => document.querySelector("#app-toast > .app-toast:last-child .app-toast__message")?.textContent, null, { timeout: 2000 })
-    .then(handle => handle.jsonValue());
 
   // 內容檔：法術能力沒有按鈕欄位（不出現在跑團的動作頁）；每個法術都查得到（含只有 SRD 版的）。
   assert.deepEqual(await page.evaluate(() => MagicItemCatalog.getAll().flatMap(rule => MagicItemCatalog.getActions(rule.id).filter(action => action.spell)
@@ -2449,7 +2571,13 @@ async function validateItemSpells(page) {
   await confirmCast.click();
   await item.waitFor({ state: "detached" });
   assert.deepEqual(await page.evaluate(() => Inventory.getEntry("wand").charges), { charges: 5 }, "casting spends the chosen charges");
-  assert.match(await lastToast(), /^已施放火球術（4 環；火球魔杖，消耗 2 次充能（剩餘 5\/7））/u);
+  const fireballResult = page.getByRole("dialog", { name: "火球術施法結果" });
+  await fireballResult.waitFor();
+  const fireballSummary = await fireballResult.innerText();
+  assert.match(fireballSummary, /已施放火球術（4 環；火球魔杖，消耗 2 次充能（剩餘 5\/7））/u);
+  assert.match(fireballSummary, /敏捷豁免；DC 15/u);
+  assert.match(fireballSummary, /8d6\+1d6.*成功時減半/u);
+  await fireballResult.getByRole("button", { name: "完成", exact: true }).click();
   await page.waitForFunction(() => document.activeElement?.closest?.("[data-inventory-uid]")?.dataset.inventoryUid === "wand", null, { timeout: 2000 });
 
   // 魔杖沒拿在手上：物品沒有生效，按鈕反灰寫原因。

@@ -137,7 +137,7 @@ async function verifyLegacyMigrationRetry(browser, url) {
       count: (await WorkspaceCharacters.list()).length
     }));
     assert.equal(migrated.count, 1);
-    assert.equal(migrated.state.__saveVersion, 8);
+    assert.equal(migrated.state.__saveVersion, 9);
     assert.equal(migrated.state.background, migrated.library.backgrounds[0].id);
     assert.equal(migrated.library.backgrounds[0].name, "夜巡人");
     assert.equal(migrated.library.spells[0].spellId, "custom-spell-old-tide");
@@ -172,12 +172,63 @@ async function verifyWorkspace(browser, url) {
     const firstUrl = page.url();
     const firstId = new URL(firstUrl).searchParams.get("character");
     assert.equal(await page.locator("#class").inputValue(), classId);
+    const resolution = [
+      { effect: { kind: "healing", formula: "1d8", target: "choice" } },
+      { effect: { kind: "manual", text: "記下本次回復量。" } }
+    ];
+    const created = await page.evaluate(steps => {
+      const result = TabletopMode.addCustomTabletopAction({
+        mode: "action", label: "潮汐急救", description: "依擲骰結果回復生命值。", resolution: steps
+      });
+      DiceRoller.setEnabled(false);
+      document.getElementById("hp-display").value = "20";
+      document.getElementById("hp").value = "4";
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      TabletopActions.setMode("action");
+      return result;
+    }, resolution);
+    assert.equal(created.ok, true);
+    const actionId = `custom:${created.action.id}`;
+    const actionPanel = page.locator("#tabletop-action-panel-action");
+    await actionPanel.locator(`[data-action-option-key="${actionId}"]`).click();
+    await actionPanel.locator(`[data-action-resolution="${actionId}"]`).click();
+    await page.getByRole("dialog", { name: "潮汐急救" }).getByRole("button", { name: "自己", exact: true }).click();
+    const manual = page.getByRole("dialog", { name: "潮汐急救" });
+    await manual.getByLabel("手動擲骰總值").fill("7");
+    await manual.getByRole("button", { name: "確定", exact: true }).click();
+    await manual.getByText(/記下本次回復量/u).waitFor();
+    assert.equal(await page.inputValue("#hp"), "11");
+    await manual.getByRole("button", { name: "完成", exact: true }).click();
+    assert.equal(await page.evaluate(async () => {
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("sheet");
+      return await saveAllFields();
+    }), true);
     const single = await exportFile(page, "純角色資料");
     assert.equal(single.type, "character");
-    assert.equal(single.character.state.__saveVersion, 8);
+    assert.equal(single.character.state.__saveVersion, 9);
     assert.equal(single.character.state.__multiclass.classes[0].classId, "wizard");
     assert.equal(single.library.classes[0].id, classId);
     assert.equal(single.library.subclasses[0].id, subId);
+    const prefsKey = "dnd.tabletopActionPreferences.v1";
+    assert.deepEqual(JSON.parse(single.character.settings[prefsKey]).customActions[0].resolution, resolution);
+    const beforeOlderPage = await page.evaluate(id => WorkspaceCharacters.get(id), firstId);
+    assert.deepEqual(JSON.parse(beforeOlderPage.settings[prefsKey]).customActions[0].resolution, resolution);
+
+    const olderPage = await context.newPage();
+    await olderPage.route(firstUrl, async route => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const priorVersion = html.replace("const CHARACTER_STATE_VERSION = 9;", "const CHARACTER_STATE_VERSION = 8;");
+      assert.notEqual(priorVersion, html);
+      await route.fulfill({ response, body: priorVersion });
+    });
+    await olderPage.goto(firstUrl);
+    await olderPage.getByText(/這份角色資料是較新版本/u).waitFor();
+    await olderPage.close();
+    assert.deepEqual(await page.evaluate(id => WorkspaceCharacters.get(id), firstId), beforeOlderPage,
+      "a previous reader leaves the saved role and its resolution intact");
 
     const other = await context.newPage();
     await enterHome(other, url);
@@ -209,6 +260,7 @@ async function verifyWorkspace(browser, url) {
     assert.notEqual(remapped.subclass, subId);
     assert.equal(remapped.__hitDiceUsed[remapped.class], 1);
     assert.equal(await page.evaluate(id => UserContent.getClassRecord(id).features[0].text, remapped.class), "撞號的新作品");
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().customActions[0].resolution), resolution);
 
     const journal = { kind: "twd20-adventure-journal", version: 1, entries: [{ id: "journal-1",
       characterName: "潮汐守衛", classLevel: "3", race: "", adventureDate: "2026-12-04", adventureName: "開場",
@@ -237,6 +289,7 @@ async function verifyWorkspace(browser, url) {
     assert.equal(await viewer.locator("#class").inputValue(), remapped.class);
     assert.equal(await viewer.locator("#class").isDisabled(), true);
     assert.equal(await viewer.evaluate(() => WorkspaceCharacters.ready()), false);
+    assert.deepEqual(await viewer.evaluate(() => TabletopMode.getTabletopActionPreferences().customActions[0].resolution), resolution);
     assert.equal(await page.evaluate(() => WorkspaceCharacters.list().then(items => items.length)), 3);
     await viewer.locator("#save-shared-character-btn").click();
     await viewer.getByRole("button", { name: "另存新角色", exact: true }).click();
@@ -391,7 +444,7 @@ async function verifyCapacity(browser, url) {
     const file = await exportFile(page, "自創房規資料庫");
     const bytes = Buffer.byteLength(JSON.stringify(file.library));
     assert.ok(bytes > targetBytes - 1024 && bytes < limit, "the exported normalized library is near the UTF-8 limit");
-    assert.deepEqual(file.library, library);
+    assert.deepEqual(file.library, { ...library, version: 3 });
     const clean = await browser.newContext();
     try {
       const target = await clean.newPage();

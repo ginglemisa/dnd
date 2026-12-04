@@ -29,6 +29,7 @@
   let scheduledRender = 0;
   let initialized = false;
   let actionPreferencesKey = "";
+  const runningActions = new Set();
 
   // 兼職預備（A3）：角色的職業與等級經 character-rules.js。getClassEntry(職業 ID)：那個職業那一筆（沒有時 null）；
   // options 同 getCharacterClassEntries（blank：等級未填時的職業等級）。
@@ -86,6 +87,7 @@
         key: `custom:${action.id}`,
         label: action.label,
         description: action.description,
+        resolution: action.resolution,
         source: "自訂",
         buttonTag: "自訂",
         preferenceKey: getCustomHiddenKey(action.id),
@@ -304,6 +306,16 @@
       .some(property => String(property || "").includes(keyword));
   }
 
+  function projectHandAttacks(overrides = {}) {
+    return globalScope.calculateHandAttacks?.({
+      shillelaghHand: globalScope.TabletopMode?.getActiveShillelaghHand?.() ?? null,
+      magicEffects: globalScope.TabletopMode?.getMagicEffects?.() || undefined,
+      effectSources: globalScope.TabletopMode?.getEffectSources?.(),
+      ...(globalScope.getTabletopAttackAbilityModifiers?.() || {}),
+      ...overrides
+    }) || [];
+  }
+
   function getWeaponData(hand) {
     const prefix = hand === "main" ? "atk-main" : "atk-off";
     const mastery = document.getElementById(`${prefix}-mastery`);
@@ -313,12 +325,7 @@
     // 以及魔法物品效果（荒野形態時跟著每一格的選擇：那一手選持用時魔法武器的加值、額外傷害骰、傷害類型照算）。
     // 野獸的屬性由 index.html 的 getTabletopAttackAbilityModifiers 取得（「徒手」說明共用）。
     const projected = globalScope.isWeaponAttackAutomationEnabled?.()
-      ? globalScope.calculateHandAttacks?.({
-        shillelaghHand: globalScope.TabletopMode?.getActiveShillelaghHand?.() ?? null,
-        magicEffects: globalScope.TabletopMode?.getMagicEffects?.() || undefined,
-        effectSources: globalScope.TabletopMode?.getEffectSources?.(),
-        ...(globalScope.getTabletopAttackAbilityModifiers?.() || {})
-      })?.find(item => item.key === hand)
+      ? projectHandAttacks().find(item => item.key === hand)
       : null;
     // 防禦者的加值分配：荒野形態時不顯示步進器（武器加值依變身選擇照算）。
     const held = beast ? null : globalScope.Inventory?.entries().find(entry => entry.slot === (hand === "main" ? "mainHand" : "offHand"));
@@ -334,7 +341,7 @@
         : [],
       ammo: beast ? null : getHandAmmo(hand),
       label: hand === "main" ? "主手" : (isAlternateMain ? "主手2" : "副手"),
-      name: readField(`${prefix}-name`),
+      name: projected?.name || readField(`${prefix}-name`),
       hit: projected?.hit ?? (beast ? "" : readField(`${prefix}-hit`)),
       damage: projected?.damage ?? (beast ? "" : readField(`${prefix}-dmg`)),
       // 魔法武器的武器說明（內容檔 hints 的 panel: weapon），只在自動計算時有。
@@ -394,7 +401,7 @@
   }
 
   function parseModifier(value) {
-    const normalized = String(value || "").trim().replace(/−/g, "-");
+    const normalized = String(value ?? "").trim().replace(/−/g, "-");
     if (!/^[+-]?\d+$/.test(normalized)) return null;
     const modifier = Number(normalized);
     return Number.isSafeInteger(modifier) ? modifier : null;
@@ -404,6 +411,84 @@
   function getDamageRollExpression(value) {
     const normalized = String(value || "").trim().replace(/−/g, "-").replace(/(\d)\s*[^\d\s+-]+(?=\s*[+-]\s*\d)/gu, "$1");
     return normalized.match(/^\d+\s*d\s*\d+(?:\s*[+-]\s*(?:\d+\s*d\s*\d+|\d+))*/iu)?.[0] || "";
+  }
+
+  function readAttackAbilityModifier(ability) {
+    const form = globalScope.getTabletopAttackAbilityModifiers?.();
+    if (Number.isInteger(form?.[`${ability}Modifier`])) return form[`${ability}Modifier`];
+    const effects = globalScope.TabletopMode?.getMagicEffects?.() || undefined;
+    const score = parseModifier(globalScope.getEffectiveAbilityValue?.(ability, effects) ?? readField(ability));
+    return score === null ? null : Math.floor((score - 10) / 2);
+  }
+
+  function damageTypeId(label) {
+    return (globalScope.getDamageTypes?.() || []).find(id => globalScope.getDamageTypeLabel?.(id) === label) || "";
+  }
+
+  function damageAmount(base, modifier = 0) {
+    const fixed = parseModifier(base);
+    return fixed === null
+      ? { expression: `${base}${modifier === 0 ? "" : modifier > 0 ? `+${modifier}` : modifier}` }
+      : { fixed: Math.max(0, fixed + modifier) };
+  }
+
+  function getResolutionAttack({ kind = "weapon", mode, ability = "current", hand } = {}, options = {}) {
+    const availableHands = projectHandAttacks();
+    const isUnarmed = row => globalScope.isUnarmedHandChoice?.(globalScope.getEquipmentRuleName?.(row?.details?.weapon));
+    const chosen = hand || (kind === "unarmed" ? availableHands.find(isUnarmed)?.key : null) || "main";
+    const current = availableHands.find(item => item.key === chosen);
+    const overrideModifier = ability === "spellcasting" ? options.spellcastingModifier
+      : ability === "current" ? null : readAttackAbilityModifier(ability);
+    const id = ability === "spellcasting" ? options.spellcastingAbility : ability;
+    const manual = globalScope.isWeaponAttackAutomationEnabled?.() === false;
+    if (!manual && ability !== "current" && !Number.isInteger(overrideModifier)) return null;
+    const abilityOverride = !manual && ability !== "current" ? { id, modifier: overrideModifier } : null;
+    const freeStrike = kind === "unarmed" && !isUnarmed(current);
+    if (options.trueStrike && (isUnarmed(current) || !current?.details?.proficient)) return null;
+    if (kind === "weapon" && isUnarmed(current)) return null;
+    if (kind === "unarmed" && mode === "ranged") return null;
+    if (chosen === "off" && !freeStrike && !canShowSecondaryWeapon()) return null;
+    const resolved = freeStrike
+      ? globalScope.getUnarmedStrikeSummary?.({ tabletop: true, abilityOverride, includeDetails: true })
+      : abilityOverride
+        ? projectHandAttacks({
+          attackAbility: { hand: chosen, ...abilityOverride },
+          forceDamageAbility: options.trueStrike === true
+        }).find(item => item.key === chosen)
+        : current;
+    const details = resolved?.details;
+    const weaponKind = kind === "unarmed" || isUnarmed(resolved) ? "unarmed"
+      : globalScope.getWeaponDefinition?.(details?.weapon)?.kind || (details?.weapon ? "melee" : "");
+    const modes = weaponKind === "ranged" || details?.thrownRange ? ["ranged"]
+      : weaponKind === "melee" && weaponHasProperty(details?.weapon, "投擲") ? ["melee", "ranged"]
+        : weaponKind ? ["melee"] : ["melee", "ranged"];
+    const attackMode = mode || modes[0];
+    if (!modes.includes(attackMode)) return null;
+    // 純手填攻擊的兩格本身就是來源。改用其他攻擊屬性時沒有可替換的基底數字。
+    const fields = manual && !freeStrike ? getWeaponData(chosen) : null;
+    const attackBonus = parseModifier(fields?.hit ?? resolved?.hit);
+    const label = fields?.name || resolved?.name || (chosen === "off" ? "副手" : "主手");
+    if (attackBonus === null || (!fields && !details)) return null;
+    const radiantType = globalScope.getDamageTypeLabel?.("radiant");
+    let damage;
+    if (fields) {
+      const expression = getDamageRollExpression(fields.damage);
+      const fixed = parseModifier(fields.damage.match(/^\s*[+-]?\d+(?!\d|\s*d)(?=\s*(?:\p{L}|$))/iu)?.[0]);
+      damage = expression ? [{ expression }] : fixed !== null ? [{ fixed }] : [];
+      if (options.radiant) damage.forEach(part => { part.damageType = "radiant"; });
+    } else {
+      const base = attackMode === "ranged" && details.thrownDie ? details.thrownDie : details.baseDamage;
+      const modifier = (details.damageModifier || 0) + details.magicDamageBonus;
+      damage = [
+        ...(base ? [{ ...damageAmount(base, modifier), damageType: damageTypeId(options.radiant ? radiantType : details.damageType) }] : []),
+        ...details.extraDamage.map(extra => ({ expression: extra.dice, damageType: damageTypeId(extra.typeLabel), label: extra.label }))
+      ];
+    }
+    return {
+      attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
+      hand: chosen, label, mode: attackMode, modes, weaponKind, manual,
+      ...(attackMode === "ranged" && weaponKind !== "unarmed" && getHandAmmo(chosen) ? { spend: () => useHandAmmo(chosen) } : {})
+    };
   }
 
   // onRoll：擲骰之後呼叫（武器命中扣彈藥）。
@@ -603,6 +688,32 @@
     list.appendChild(item);
   }
 
+  function appendWeaponResolutionControls(section, weapon) {
+    const equipped = getEquippedWeapon(weapon.hand);
+    const kind = globalScope.isUnarmedHandChoice?.(globalScope.getEquipmentRuleName?.(equipped)) ? "unarmed" : "weapon";
+    const base = getResolutionAttack({ kind, hand: weapon.hand });
+    if (!base) return;
+    const controls = createElement("div", "tabletop-action-resource-control");
+    for (const mode of base.modes) {
+      const modeLabel = mode === "ranged" ? "遠程" : "近戰";
+      const text = base.modes.length === 1 ? "結算攻擊" : `結算${modeLabel}攻擊`;
+      const button = createElement("button", "tabletop-compact-button", text);
+      button.type = "button";
+      button.dataset.weaponResolution = weapon.hand;
+      button.setAttribute("aria-label", `結算${weapon.label}${weapon.name || ""}${modeLabel}攻擊`);
+      button.addEventListener("click", () => void requestActionResolutionUse({
+        key: `weapon:${weapon.hand}`,
+        label: `${weapon.label}${weapon.name || ""}・${modeLabel}攻擊`,
+        resolution: [{
+          check: { kind: "attack", attack: kind, hand: weapon.hand, mode, ability: "current" },
+          effect: base.damage.length ? { kind: "damage" } : { kind: "manual", text: "請依這次攻擊的數值處理傷害。" }
+        }]
+      }, button));
+      controls.append(button);
+    }
+    section.append(controls);
+  }
+
   function createWeaponSummary(weapon) {
     const section = createElement("section", "weapon-attack-card tabletop-weapon-attack-card");
     section.setAttribute("aria-label", `${weapon.label}武器攻擊`);
@@ -653,6 +764,7 @@
     }
     list.querySelectorAll("dt").forEach(term => term.classList.add("sr-only"));
     section.appendChild(list);
+    appendWeaponResolutionControls(section, weapon);
     const transfer = weapon.held ? globalScope.InventoryUI?.buildBonusTransferControl?.(weapon.held) : null;
     if (transfer) section.appendChild(transfer);
     return section;
@@ -845,6 +957,14 @@
       description.appendChild(control);
       return description;
     }
+    const resolution = getActionResolution(option);
+    if (!resource && resolution?.length && !option.resourceKey) {
+      const button = createElement("button", "tabletop-compact-button tabletop-primary-button", "結算");
+      button.type = "button";
+      button.dataset.actionResolution = option.key;
+      button.addEventListener("click", () => void requestActionResolutionUse(option, button));
+      description.appendChild(button);
+    }
     if (resource) {
       const control = createElement("div", "tabletop-action-resource-control");
       const status = createElement(
@@ -858,7 +978,8 @@
         "使用能力"
       );
       useButton.type = "button";
-      useButton.disabled = resource.remaining < resource.cost;
+      useButton.disabled = resource.remaining < resource.cost || Boolean(option.resolutionUnavailable);
+      if (option.resolutionUnavailable) status.textContent += ` · ${option.resolutionUnavailable}`;
       useButton.setAttribute(
         "aria-label",
         resource.remaining < resource.cost
@@ -1207,7 +1328,90 @@
     renderActionPanel(currentMode);
   }
 
-  async function requestActionResourceUse(option, trigger) {
+  function getActionResolution(option) {
+    if (option.resolution?.length) return option.resolution;
+    if (option.featureId === "fighter-second-wind") return [{
+      effect: { kind: "healing", formula: "1d10", add: { source: "class-level", classId: "fighter" }, target: "self" }
+    }];
+    if (option.key === "unarmed") return [{
+      check: { kind: "attack", attack: "unarmed", mode: "melee", ability: "current" },
+      effect: { kind: "damage" }
+    }];
+    if (option.key === "grapple" || option.key === "shove") {
+      const unarmed = globalScope.getMonkMartialArtsWeapon?.();
+      const canUseDexterity = unarmed && globalScope.isMonkMartialArtsActive?.(unarmed.名稱);
+      const strength = readAttackAbilityModifier("str");
+      const dexterity = canUseDexterity ? readAttackAbilityModifier("dex") : null;
+      const ability = dexterity !== null && (strength === null || dexterity > strength) ? "dex" : "str";
+      return [{
+        check: { kind: "target-save", abilities: ["str", "dex"], dc: { source: "ability", ability } },
+        effect: { kind: "manual", text: option.key === "grapple" ? "目標陷入擒抱狀態。" : "將目標推開 5 呎，或使其倒地。" },
+        onSuccess: "none"
+      }];
+    }
+    return undefined;
+  }
+
+  async function requestActionResolutionUse(option, trigger, readCurrentOption = null) {
+    const steps = getActionResolution(option);
+    const resolution = globalScope.TabletopResolution;
+    if (!steps?.length || !resolution) return;
+    const key = option.preferenceKey || option.key || option.userClassOption || option.userLibraryOption || trigger;
+    if (runningActions.has(key)) return;
+    const openedMode = currentMode;
+    const getCurrent = readCurrentOption || (option.preferenceKey
+      ? () => getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === option.preferenceKey)
+      : () => option);
+    const resource = getActionResourceState(option);
+    if (option.resourceKey && (!resource || resource.remaining < resource.cost)) return;
+    const snapshot = (action, pool) => JSON.stringify([action.key, action.label, getActionResolution(action), pool]);
+    const expected = snapshot(option, resource);
+    const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
+    const spend = resource ? `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）` : "";
+    runningActions.add(key);
+    try {
+      let healingTarget = null;
+      if (resource) {
+        const target = resolution.createHealingTargetControl?.(steps);
+        const dialog = {
+          title: `使用${title}`,
+          message: `${spend}。`,
+          cancelLabel: "取消",
+          confirmLabel: "使用能力",
+          dismissOnBackdrop: false,
+          trigger
+        };
+        const confirmed = target
+          ? await globalScope.AppDialog.showContent({
+            ...dialog,
+            renderContent: body => body.append(target.element),
+            resolveConfirm: () => target.read() || false
+          })
+          : await globalScope.AppDialog.requestDecision(dialog);
+        if (!confirmed) return;
+        if (target) healingTarget = confirmed;
+      }
+      await resolution.run(steps, {
+        title, trigger, summary: spend, sourceLabel: title, healingTarget,
+        onAttack: attack => attack.spend?.(),
+        commit() {
+          const current = getCurrent();
+          const currentResource = current && getActionResourceState(current);
+          if (!current || snapshot(current, currentResource) !== expected || (resource && !consumeActionResource(current))) {
+            globalScope.AppDialog?.notify("能力或資源已變更。這次沒有消耗資源，也沒有擲骰。", { tone: "warning" });
+            return false;
+          }
+          return true;
+        }
+      });
+    } finally {
+      runningActions.delete(key);
+    }
+  }
+
+  async function requestActionResourceUse(option, trigger, readCurrentOption = null) {
+    if (option.resolutionUnavailable) return;
+    if (getActionResolution(option)?.length) return requestActionResolutionUse(option, trigger, readCurrentOption);
     const resource = getActionResourceState(option);
     if (!resource || resource.remaining < resource.cost || typeof globalScope.AppDialog?.requestDecision !== "function") return;
     // 自訂內容的按鈕有骰式時，確認文字先寫出會擲什麼；扣成功之後才擲。
@@ -1288,21 +1492,6 @@
         ], { title: "混元體", trigger: document.getElementById("tabletop-action-tab-bonus") });
       } else {
         globalScope.AppDialog?.notify(`混元體：請手動擲 ${expression}，最少恢復 1 點生命值。`, { tone: "warning" });
-      }
-    }
-    // 回氣：擲 1d10 + 戰士等級，結果直接恢復生命值（不超過上限）。
-    if (option.resourceKey === "fighter-second-wind") {
-      const expression = `1d10+${getClassEntry("fighter")?.level || 1}`;
-      const rolled = globalScope.DiceRoller?.isEnabled?.()
-        ? globalScope.DiceRoller.rollExpressionsInModal([
-          { expression, label: "回氣恢復生命值", detail: "結果已恢復到目前生命值（不超過上限）。" }
-        ], { title: "回氣", trigger: document.getElementById("tabletop-action-tab-bonus") })
-        : null;
-      const healed = rolled?.ok ? globalScope.TabletopMode?.restoreHitPoints?.(rolled.results?.[0]?.total, { sourceLabel: "回氣" }) : null;
-      if (!healed?.ok) {
-        globalScope.AppDialog?.notify(rolled?.ok
-          ? "回氣：生命值資料無法自動更新，請依擲骰結果手動恢復生命值。"
-          : `回氣：請手動擲 ${expression}，並恢復生命值。`, { tone: "warning", duration: 7200 });
       }
     }
     // 不知疲倦：擲 1d8 + 感知調整值（至少 1 點），結果直接成為臨時生命值（和既有的取較高者）。
@@ -1918,10 +2107,11 @@
     let modeSelect = null;
     let descriptionInput = null;
     let error = null;
+    let resolutionEditor = null;
 
     const result = await globalScope.AppDialog.showContent({
       title: action ? "編輯自訂按鈕" : "新增自訂按鈕",
-      message: "說明中的骰式（2d6、1d8+{感知}）可以點來擲，名稱跑團時填上目前的數字（見說明旁的 i）；請先開啟擲骰功能。資源與生命值仍由你手動調整。",
+      message: "說明中的骰式（2d6、1d8+{感知}）可以點來擲，數值填空的名稱見說明旁的 i。",
       variant: "action-editor",
       cancelLabel: "取消",
       confirmLabel: action ? "儲存變更" : "新增按鈕",
@@ -1985,6 +2175,7 @@
         descriptionInput.setAttribute("aria-describedby", errorId);
         descriptionField.appendChild(descriptionInput);
         globalScope.UserContent?.attachNameTips?.(descriptionField, descriptionInput, { kind: "text", label: "說明" });
+        resolutionEditor = globalScope.TabletopResolutionEditor?.create(action?.resolution) || null;
 
         error = createElement("p", "tabletop-action-editor__error");
         error.id = errorId;
@@ -2002,7 +2193,9 @@
             ?.querySelector(".app-dialog__button--primary")
             ?.click();
         });
-        form.append(source, nameField, modeField, descriptionField, error);
+        form.append(source, nameField, modeField, descriptionField);
+        if (resolutionEditor) form.append(resolutionEditor.element);
+        form.append(error);
         body.appendChild(form);
       },
       resolveConfirm() {
@@ -2043,6 +2236,14 @@
         }
 
         const values = { label, mode, description };
+        if (resolutionEditor) {
+          try {
+            values.resolution = resolutionEditor.read();
+          } catch (invalid) {
+            error.textContent = invalid.message;
+            return false;
+          }
+        }
         const saved = action
           ? globalScope.TabletopMode?.updateCustomTabletopAction?.(action.id, values)
           : globalScope.TabletopMode?.addCustomTabletopAction?.(values);
@@ -2415,7 +2616,8 @@
     const custom = (globalScope.UserContent?.getActiveMetamagicOptions?.() || []).map(option => {
       const body = createElement("div", "feature-choice-card__body tabletop-metamagic-option__text");
       globalScope.UserContent.renderClassOptionTabletopText(body, option.id);
-      return { name: option.name, body, cost: option.cost, dice: option.dice, userClassOption: option.id, custom: true };
+      return { name: option.name, body, cost: option.cost, dice: option.dice, resolution: option.resolution,
+        userClassOption: option.id, custom: true };
     });
     const items = [...builtin, ...custom];
 
@@ -2435,21 +2637,35 @@
         article.appendChild(createElement("strong", "", item.name));
       }
       article.appendChild(item.body);
-      if (item.cost) article.appendChild(createMetamagicUseControl(item));
+      if (item.cost || item.resolution?.length) article.appendChild(createMetamagicUseControl(item));
       return article;
     }));
   }
 
   // 「使用」按鈕：扣 cost 點術法點（沒有術法點或不夠時停用並寫原因）。
-  function createMetamagicUseControl(item) {
-    const option = {
-      label: item.name, resourceKey: "sorcerer-sorcery-points", resourceCost: item.cost,
-      ...(item.custom ? { userContent: Boolean(item.dice), dice: item.dice || "", userClassOption: item.userClassOption } : {})
+  function getMetamagicUseOption(item) {
+    return {
+      label: item.name, ...(item.cost ? { resourceKey: "sorcerer-sorcery-points", resourceCost: item.cost } : {}),
+      resolution: item.resolution,
+      ...(item.userClassOption ? { userContent: Boolean(item.dice), dice: item.dice || "", userClassOption: item.userClassOption } : {})
     };
+  }
+
+  function createMetamagicUseControl(item) {
+    const option = getMetamagicUseOption(item);
+    const readCurrent = item.custom ? () => {
+      const current = globalScope.UserContent?.getActiveMetamagicOptions?.().find(entry => entry.id === item.userClassOption);
+      return current ? getMetamagicUseOption({ ...current, userClassOption: current.id }) : null;
+    } : null;
     const control = createElement("div", "tabletop-action-resource-control tabletop-metamagic-use");
     const resource = getActionResourceState(option);
     const button = createElement("button", "tabletop-compact-button tabletop-action-resource-use", "使用");
     button.type = "button";
+    if (!item.cost && item.resolution?.length) {
+      button.addEventListener("click", () => void requestActionResolutionUse(option, button, readCurrent));
+      control.append(button);
+      return control;
+    }
     if (!resource) {
       button.disabled = true;
       control.append(createElement("span", "tabletop-action-resource-status", `消耗 ${item.cost} 點術法點 · 還沒有術法點`), button);
@@ -2458,7 +2674,7 @@
     button.disabled = resource.remaining < resource.cost;
     button.setAttribute("aria-label", button.disabled ? `${item.name}；術法點不夠` : `使用${item.name}；將消耗 ${formatResourceCost(resource)}，剩餘 ${resource.remaining}/${resource.maximum}`);
     button.addEventListener("click", async () => {
-      await requestActionResourceUse(option, button);
+      await requestActionResourceUse(option, button, readCurrent);
       renderMetamagic();
     });
     control.append(createElement("span", "tabletop-action-resource-status", `消耗 ${formatResourceCost(resource)} · 剩餘 ${resource.remaining}/${resource.maximum}`), button);
@@ -2520,7 +2736,7 @@
         if (globalScope.TabletopMode?.appendCustomDiceText) globalScope.TabletopMode.appendCustomDiceText(body, card.text, card.name);
         else body.textContent = card.text;
         article.append(title, body);
-        if (card.cost || card.diceTemplate || card.missingTarget) article.appendChild(createOptionLibraryUseControl(card));
+        if (card.cost || card.diceTemplate || card.missingTarget || card.resolution?.length) article.appendChild(createOptionLibraryUseControl(card));
         globalScope.BestiaryViewer?.linkCreatureNames?.(article);
         list.appendChild(article);
       });
@@ -2529,12 +2745,23 @@
     }));
   }
 
+  function getLibraryUseOption(card) {
+    return { label: card.name, ...(card.cost ? { resourceKey: card.resourceKey, resourceCost: card.cost } : {}),
+      userContent: Boolean(card.diceTemplate), dice: card.diceTemplate, userLibraryOption: card.optionId,
+      key: card.pickId, resolution: card.resolution };
+  }
+
   function createOptionLibraryUseControl(card) {
     const control = createElement("div", "tabletop-action-resource-control tabletop-metamagic-use");
     const button = createElement("button", "tabletop-compact-button tabletop-action-resource-use", "使用");
     button.type = "button";
-    const option = { label: card.name, ...(card.cost ? { resourceKey: card.resourceKey, resourceCost: card.cost } : {}),
-      userContent: Boolean(card.diceTemplate), dice: card.diceTemplate, userLibraryOption: card.optionId };
+    const option = getLibraryUseOption(card);
+    const panel = globalScope.TabletopMode?.getPanel?.() === "spells" ? "spells" : "actions";
+    const readCurrent = () => {
+      const blocks = globalScope.UserContent?.getOptionLibraryTabletopBlocks?.(panel) || [];
+      const current = blocks.flatMap(block => block.cards).find(entry => entry.pickId === card.pickId && entry.optionId === card.optionId);
+      return current && !current.missingTarget ? getLibraryUseOption(current) : null;
+    };
     if (card.missingTarget) {
       button.disabled = true;
       control.append(createElement("span", "tabletop-action-resource-status", "找不到要扣的資源"), button);
@@ -2548,10 +2775,15 @@
       if (resource && button.disabled) status.appendChild(createElement("span", "tabletop-option-library__short", "次數不足"));
       button.setAttribute("aria-label", button.disabled ? `${card.name}；次數不足` : `使用${card.name}；將消耗 ${formatResourceCost(resource)}`);
       button.addEventListener("click", async () => {
-        await requestActionResourceUse(option, button);
+        await requestActionResourceUse(option, button, readCurrent);
         renderOptionLibraries();
       });
       control.append(status, button);
+      return control;
+    }
+    if (card.resolution?.length) {
+      button.addEventListener("click", () => void requestActionResolutionUse(option, button, readCurrent));
+      control.append(button);
       return control;
     }
     // 只擲骰：確認「擲 1d6。」後擲。
@@ -2721,7 +2953,7 @@ function render() {
   }
 
   globalScope.TabletopActions = Object.freeze({
-    getMode: () => currentMode, setMode, getActionResourceState, consumeActionResource
+    getMode: () => currentMode, setMode, getActionResourceState, consumeActionResource, getResolutionAttack
   });
 
   if (typeof document !== "undefined") {

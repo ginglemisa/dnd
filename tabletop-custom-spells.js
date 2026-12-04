@@ -5,7 +5,7 @@
  *   掛進法術目錄後和內建法術走同一條選擇路（準備、已知、法術書、手動管理、能力自選、搜尋、法術卷軸）。
  *   角色只記選了哪個（__spellManagement、法術書、卷軸的 spellId、能力自選的欄位）。
  * - 唯一入口是選單「自訂內容」總覽（openEditor 由總覽呼叫）；分享模式不能新增、編輯、刪除，詳情照常可看。
- * - 施法只處理法術位、儀式與專注，效果與骰式由玩家點擊擲骰；不自動擲骰、升環不改骰式。
+ * - 施法先處理法術位、儀式和專注，再執行作者設定的結算步驟。說明中的骰式仍可點擊擲骰。
  * - 數值填空（user-content.js 的名稱，規劃 4a-1）：跑團的詳情先把 {感知} 等名稱填上目前的數字再找骰式（{感知}d8 → 3d8 可點），
  *   角色卡與查閱換成文字（「感知調整值d8」）；{法術DC}／{法術命中} 用角色卡施法摘要的值（同自訂專長，21.17）。
  * - 使用者的文字只用 DOM API 顯示（textContent），不放進 innerHTML。
@@ -19,6 +19,7 @@
   const LEVELS = ["戲法", "一環", "二環", "三環", "四環", "五環", "六環", "七環", "八環", "九環"]
     .slice(0, Math.max(1, globalScope.SpellCatalog?.getMaxLevel?.() || 4) + 1);
   const SPELL_SCROLL_ID = "法術卷軸";
+  const activeCasts = new Set();
   const getRecord = spellId => content()?.getSpellRecord?.(spellId) || null;
   const element = (tag, className = "", text = "") => {
     const node = document.createElement(tag);
@@ -105,7 +106,8 @@
       list.appendChild(item);
     });
     body.append(meta, list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
-      element("p", "tabletop-spell-detail__source", "點擊骰式可擲骰。施法會扣除所選的資源並處理專注，法術效果請手動處理。"));
+      element("p", "tabletop-spell-detail__source", spell.resolution?.length ? "施法時會結算已設定的步驟，說明中的骰式也可點擊。"
+        : "點擊骰式可擲骰。施法會扣除所選的資源並處理專注，法術效果請手動處理。"));
     // Casting is offered only from tabletop mode; sheet readers stay read-only.
     const mode = globalScope.TabletopMode;
     const actions = [{ label: "關閉", value: "close" }];
@@ -129,8 +131,8 @@
     }
   }
 
-  // 所有來源沿用同一個資源驗證，效果由玩家處理。
-  function requestCast(spell, trigger, source) {
+  // 結算跟著這次施法的選擇。更換法術位時保留已選的治療對象。
+  function requestCast(spell, trigger, source, healingTarget) {
     const mode = globalScope.TabletopMode;
     const entry = { ...source, spellId: spell.spellId, customSpell: spell };
     const cantrip = spell.level === 0;
@@ -204,20 +206,33 @@
       const error = element("p", "tabletop-cast-form__error", errorMessage);
       error.setAttribute("role", "status");
       error.setAttribute("aria-live", "polite");
-      body.append(summary, error);
+      body.append(summary);
+      if (healingTarget) body.append(healingTarget.element);
+      body.append(error);
     };
     render();
     return globalScope.AppDialog.showContent({
       title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法", dismissOnBackdrop: false, trigger,
-      initialFocus: !cantrip && (castOptions.methods.length > 1 || castOptions.slots.length > 1) ? "content" : "primary",
+      initialFocus: healingTarget || (!cantrip && (castOptions.methods.length > 1 || castOptions.slots.length > 1)) ? "content" : "primary",
       resolveConfirm() {
+        const target = healingTarget?.read();
+        if (healingTarget && !target) {
+          errorMessage = "請選擇這次治療誰。";
+          render();
+          return false;
+        }
+        if (JSON.stringify(getRecord(spell.spellId)) !== JSON.stringify(spell)) {
+          errorMessage = "法術已變更，請取消後重新開啟。";
+          render();
+          return false;
+        }
         const blocker = mode.getCastingBlocker?.();
         if (blocker?.blocked) {
           errorMessage = blocker.reason + "施法資源維持原狀。";
           render();
           return false;
         }
-        if (cantrip) return { ok: true, effectiveLevel: 0, resourceLabel: "不消耗資源" };
+        if (cantrip) return { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源", healingTarget: target };
         const slot = castOptions.slots.find(item => item.level === Number(slotLevel));
         const method = castOptions.methods.find(item => item.id === methodId);
         const committed = method ? mode.commitSpellCastResource(entry, {
@@ -233,7 +248,7 @@
           render();
           return false;
         }
-        return committed;
+        return { ...committed, healingTarget: target };
       }
     });
   }
@@ -243,6 +258,16 @@
   }
 
   async function cast(spell, trigger, source) {
+    if (activeCasts.has(spell.spellId)) return;
+    activeCasts.add(spell.spellId);
+    try {
+      await castSelected(spell, trigger, source);
+    } finally {
+      activeCasts.delete(spell.spellId);
+    }
+  }
+
+  async function castSelected(spell, trigger, source) {
     const mode = globalScope.TabletopMode;
     const blocker = mode.getCastingBlocker?.();
     if (blocker?.blocked) {
@@ -250,21 +275,34 @@
       return;
     }
     const currentId = mode.getConcentrationSpellId?.() || "";
-    // A cantrip asks only when it would replace another concentration.
-    const result = spell.level === 0 && !(spell.concentration && currentId && currentId !== spell.spellId)
-      ? { ok: true, effectiveLevel: 0, resourceLabel: "不消耗資源" }
-      : await requestCast(spell, trigger, source);
+    const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
+    const canCastImmediately = spell.level === 0 && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
+    const result = canCastImmediately
+      ? { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源" }
+      : await requestCast(spell, trigger, source, healingTarget);
     if (!result?.ok) return;
     if (spell.concentration && currentId !== spell.spellId) {
       mode.setConcentrationSpellId(spell.spellId, currentId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`);
     }
     const effect = result.effectiveLevel ? `${result.effectiveLevel} 環` : "戲法";
     const resource = result.method === "free" ? mode.formatFreeSpellCastCost(source, { spent: true }) : result.resourceLabel;
-    globalScope.AppDialog.notify(`已施放${spell.nameZh}（${effect}）。${resource}。骰式請在法術說明中點擊擲骰。`, { tone: "success" });
+    const summary = `已施放${spell.nameZh}（${effect}）。${resource}。`;
+    if (await globalScope.TabletopSpells?.resolveCustomCast?.(spell, source, result, trigger, summary)) return;
+    globalScope.AppDialog.notify(`${summary}骰式請在法術說明中點擊擲骰。`, { tone: "success" });
   }
 
   // 從法術卷軸施放自創法術：確認後由物品欄扣掉卷軸（commit 回傳焦點目標，失敗回傳假值），再處理專注。
-  async function castFromScroll(spellId, { scroll, trigger = null, commit } = {}) {
+  async function castFromScroll(spellId, options) {
+    if (activeCasts.has(spellId)) return false;
+    activeCasts.add(spellId);
+    try {
+      return await castSelectedScroll(spellId, options);
+    } finally {
+      activeCasts.delete(spellId);
+    }
+  }
+
+  async function castSelectedScroll(spellId, { scroll, trigger = null, commit } = {}) {
     const spell = getRecord(spellId);
     const mode = globalScope.TabletopMode;
     if (!spell || !scroll || typeof commit !== "function") return false;
@@ -275,27 +313,51 @@
     }
     const currentId = mode.getConcentrationSpellId?.() || "";
     const numbers = `豁免 DC ${scroll.saveDc}・攻擊 +${scroll.attackBonus}`;
-    const body = element("dl", "tabletop-cast-summary");
+    const body = element("div", "tabletop-cast-form");
+    const summary = element("dl", "tabletop-cast-summary");
     [["法術", spell.nameZh], ["有效環位", spell.level ? `${spell.level} 環` : "戲法"], ["消耗", `法術卷軸，${numbers}`],
       ["專注", !spell.concentration ? "不需專注" : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
         : currentId === spell.spellId ? "繼續專注於同一法術" : "施法成功後開始專注"]].forEach(([term, detail]) => {
       const row = element("div", "tabletop-cast-summary__row");
       row.append(element("dt", "", term), element("dd", "", detail));
-      body.appendChild(row);
+      summary.appendChild(row);
     });
+    const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
+    const error = element("p", "tabletop-cast-form__error");
+    error.setAttribute("role", "status");
+    body.append(summary);
+    if (healingTarget) body.append(healingTarget.element);
+    body.append(error);
     const confirmed = await globalScope.AppDialog.showContent({ title: `施放${spell.nameZh}`, content: body, cancelLabel: "取消", confirmLabel: "施法",
-      dismissOnBackdrop: false, trigger, initialFocus: "primary", allowNested: true });
+      dismissOnBackdrop: false, trigger, initialFocus: healingTarget ? "content" : "primary", allowNested: true,
+      resolveConfirm() {
+        if (healingTarget && !healingTarget.read()) {
+          error.textContent = "請選擇這次治療誰。";
+          return false;
+        }
+        if (JSON.stringify(getRecord(spellId)) !== JSON.stringify(spell)) {
+          error.textContent = "法術已變更，請取消後重新開啟。";
+          return false;
+        }
+        return true;
+      }
+    });
     if (confirmed !== true) return false;
     const latestBlocker = mode.getCastingBlocker?.();
     if (latestBlocker?.blocked) {
       globalScope.AppDialog.notify(latestBlocker.reason, { tone: "warning" });
       return false;
     }
-    if (!commit()) return false;
+    const stableTrigger = commit();
+    if (!stableTrigger) return false;
     if (spell.concentration && currentId !== spell.spellId) {
       mode.setConcentrationSpellId(spell.spellId, currentId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`);
     }
-    globalScope.AppDialog.notify(`已施放${spell.nameZh}（法術卷軸）。骰式請在法術說明中點擊擲骰。`, { tone: "success" });
+    const success = `已施放${spell.nameZh}（法術卷軸）。`;
+    if (await globalScope.TabletopSpells?.resolveCustomCast?.(spell, { spellId }, {
+      method: "scroll", effectiveLevel: spell.level, scroll, healingTarget: healingTarget?.read()
+    }, stableTrigger instanceof HTMLElement ? stableTrigger : trigger, success)) return true;
+    globalScope.AppDialog.notify(`${success}骰式請在法術說明中點擊擲骰。`, { tone: "success" });
     return true;
   }
 
@@ -366,6 +428,7 @@
       duration: "instant", durationText: "", concentration: false, description: "", classes: [] };
     let error;
     let classFieldset;
+    let resolutionEditor;
     let deleteRequested = null;
     let dialogControls = null;
     // 開視窗時的這一筆（儲存時重讀內容庫比對：其他分頁改了或刪了時先問）。
@@ -526,6 +589,9 @@
         classFieldset.append(grid, tools,
           element("p", "tabletop-custom-spell-classes__hint", "勾的是哪些職業的法表有這個法術，不是角色的選擇。存好後到「準備法術」或法術書選它。"));
         form.appendChild(classFieldset);
+        resolutionEditor = globalScope.TabletopResolutionEditor.create(record?.resolution, { spell: true });
+        resolutionEditor.element.classList.add("tabletop-custom-spell-wide");
+        form.appendChild(resolutionEditor.element);
         if (record) {
           const remove = element("button", "user-content-delete tabletop-custom-spell-wide", "刪除這個法術");
           remove.type = "button";
@@ -600,6 +666,14 @@
         if (content().isBuiltInSpellName(next.nameZh)) return fail("nameZh", "已有同名的內建法術，請換一個名稱。");
         if (content().getSpells().some(spell => spell.spellId !== record?.spellId && spell.nameZh === next.nameZh)) {
           return fail("nameZh", "資料庫裡已有同名的自創法術，請換一個名稱。");
+        }
+        try {
+          next.resolution = resolutionEditor.read();
+        } catch (failure) {
+          resolutionEditor.element.open = true;
+          error.textContent = failure.message;
+          resolutionEditor.element.querySelector("input, select")?.focus();
+          return false;
         }
         // 多分頁：儲存時重讀那一格；這一筆被其他分頁存過或刪了時，問要放棄這裡的修改，還是覆蓋（刪了的話存回去）。
         let restore = false;

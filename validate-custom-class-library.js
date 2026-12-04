@@ -23,7 +23,7 @@ const context = vm.createContext({
 });
 context.window = context;
 for (const file of ["class-content.generated.js", "spell-content.generated.js", "spell-list.js", "character-rules.js",
-  "bestiary-index.generated.js", "bestiary.js", "user-content.js", "workspace-data.js"]) {
+  "bestiary-index.generated.js", "bestiary.js", "tabletop-resolution.js", "user-content.js", "workspace-data.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, file), "utf8"), context, { filename: file });
 }
 const api = context.UserContent;
@@ -73,6 +73,31 @@ const craftedSpell = {
   description: "你讓指尖發出一聲短促的回音。", classes: [casterId]
 };
 const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面閃爍" };
+
+{
+  const steps = [
+    { check: { kind: "target-save", abilities: ["str", "dex"], dc: { source: "ability", ability: "str" } }, effect: { kind: "manual", text: "失敗時受到束縛。" } },
+    { when: { step: 0, result: "failure" }, effect: { kind: "damage", formula: "2d6", damageType: "cold" } },
+    { effect: { kind: "healing", fixed: 3, target: "choice" } }
+  ];
+  const customized = {
+    ...record,
+    features: record.features.map((feature, index) => index ? feature : {
+      ...feature, actions: [{ ...feature.actions[0], dice: "1d6", resolution: steps, importedNote: "留著" }]
+    })
+  };
+  const spell = { ...craftedSpell, classes: ["wizard"], resolution: steps };
+  const migrated = inspect({ version: 2, classes: [record] });
+  assert.equal(migrated.library.version, 3);
+  assert.deepEqual(migrated.library.classes[0].features[0].actions, record.features[0].actions, "v2 actions stay unclassified");
+  const library = inspect({ version: 3, classes: [customized], spells: [spell] }).library;
+  assert.deepEqual(library.classes[0].features[0].actions[0], customized.features[0].actions[0]);
+  assert.deepEqual(library.spells[0].resolution, steps);
+  for (const resolution of [null, [{ when: { step: 0, result: "success" }, effect: { kind: "healing", fixed: 3 } }],
+    [{ effect: { kind: "damage", formula: "2d600" } }], [{ effect: { kind: "temporary-hp", fixed: 1, target: "choice" } }]]) {
+    assert.equal(inspect({ version: 3, spells: [{ ...spell, resolution }] }).status, "invalid", "malformed resolution rejects the whole library");
+  }
+}
 
 {
   const data = { version: 2, spells: [craftedSpell, unusedSpell], classes: [caster] };
@@ -826,7 +851,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   assert.equal(api.load(), "ok");
   assert.deepEqual(own(api.getExportState()).classes.map(({ features }) => features), [authored.features, unrelated.features]);
   assert.deepEqual(own(api.getExportState()).subclasses[0].features, existingSubclass.features);
-  assert.equal(api.getLibrary().version, 2);
+  assert.equal(api.getLibrary().version, 3);
 
   let character = { class: ownerId, level: "2", subclass: subclassId };
   const getCharacterClassEntries = context.getCharacterClassEntries;
@@ -893,7 +918,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   }
   assert.equal(replace(pack).ok, true);
   assert.equal(api.load(), "ok");
-  assert.equal(api.getLibrary().version, 2);
+  assert.equal(api.getLibrary().version, 3);
   assert.deepEqual(own(api.getExportState()).classes[0].features, authored.features);
 
   let character = { class: ownerId, level: "2" };
@@ -955,7 +980,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   }
   assert.equal(replace(pack).ok, true, "作品沒有製作方案也可以定義瀕死救援");
   assert.equal(api.load(), "ok");
-  assert.equal(api.getLibrary().version, 2);
+  assert.equal(api.getLibrary().version, 3);
   assert.deepEqual(own(api.getExportState()).classes[0].features, author.features);
   let character = { class: ownerId, level: "2" };
   const originalEntries = context.getCharacterClassEntries;
@@ -1276,13 +1301,13 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 {
   const migrated = inspect({ version: 1, annotation: "留存的備註", futureWorks: [{ "origin.note": "保留" }] });
   assert.equal(migrated.status, "ok");
-  assert.equal(migrated.library.version, 2);
+  assert.equal(migrated.library.version, 3);
   assert.deepEqual(migrated.library.classes, []);
   assert.deepEqual(migrated.library.futureWorks, [{ "origin.note": "保留" }]);
   assert.equal(migrated.library.annotation, "留存的備註");
   assert.equal(inspect({ version: 1, classes: [record] }).status, "ok");
   assert.equal(inspect({ version: 1, classes: [{ id: record.id }] }).status, "invalid");
-  assert.equal(inspect({ version: 3, classes: [] }).status, "newer");
+  assert.equal(inspect({ version: 4, classes: [] }).status, "newer");
   const legacyAttachment = { ...optionLibrary, attach: { kind: "class", id: "user-cl-demo" } };
   delete legacyAttachment.spend;
   const legacy = inspect({ version: 1, optionLibraries: [legacyAttachment] });
@@ -1414,10 +1439,10 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   assert.equal(stored, before);
   assert.equal(context.getClassRules(ownerId).hitDie, 10);
   failWrite = false;
-  stored = JSON.stringify({ version: 3, classes: [] });
+  stored = JSON.stringify({ version: 4, classes: [] });
   assert.equal(api.load(), "newer");
   assert.equal(api.removeClass(ownerId).reason, "newer");
-  assert.equal(stored, JSON.stringify({ version: 3, classes: [] }));
+  assert.equal(stored, JSON.stringify({ version: 4, classes: [] }));
   assert.equal(context.getClassRules(ownerId).hitDie, 10);
 }
 

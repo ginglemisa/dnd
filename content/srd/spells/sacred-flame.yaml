@@ -13,7 +13,7 @@ duration: instantaneous
 save: dex
 site:
   outcomes:
-    - { kind: damage, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: radiant, autoOnCast: true, context: 豁免依規則處理 }
+    - { kind: damage, save: dex, onSuccess: none, formula: 1d8, cantripAt5: 2d8, cantripAt11: 3d8, cantripAt17: 4d8, damageType: radiant, autoOnCast: true }
   body: |-
     - 如火焰般的光輝降臨在射程內一個你能看見的生物身上
     - 目標須進行敏捷豁免；失敗時受到1d8光耀傷害

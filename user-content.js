@@ -21,10 +21,13 @@
 (function attachUserContent(globalScope) {
   "use strict";
 
-  const VERSION = 2;
+  const VERSION = 3;
   // 內容庫的版本轉換（比照 index.html 的 CHARACTER_STATE_MIGRATIONS）：LIBRARY_MIGRATIONS[n] 把第 n 版轉成第 n+1 版，
   // 回傳新物件、不改傳入的資料；轉完才驗證。VERSION 加 1 時一定要補上一版到這一版的轉換：JSON 備份與分享連結會一直帶著舊版本。
-  const LIBRARY_MIGRATIONS = Object.freeze({ 1: library => ({ classes: [], ...library }) });
+  const LIBRARY_MIGRATIONS = Object.freeze({
+    1: library => ({ classes: [], ...library }),
+    2: library => ({ ...library })
+  });
   const LIBRARY_KEY = "dnd.userContentLibrary.v1";
   const INSTALL_GUIDE_SEEN_KEY = "dnd.userLibraryInstallGuideSeen.v1";
   // 內容庫的頂層種類（一次定好）：每一種都有實作（backgrounds 是自訂背景，第 8 步；之前的頁面把它當成還沒實作的種類原樣保存）。
@@ -154,7 +157,7 @@
   // 施法時間對照內容檔的形狀（動作頁、跑團依這個分組）；「自訂」施法時間沒有對應，當成沒有。
   const SPELL_CASTING_TIME_IDS = Object.freeze({ action: "action", bonus: "bonus-action", reaction: "reaction" });
   const SPELL_KEYS = Object.freeze(["spellId", "nameZh", "level", "school", "castingTime", "castingTimeText", "ritual", "rangeType", "rangeFeet",
-    "rangeText", "verbal", "somatic", "material", "materials", "duration", "durationText", "concentration", "description", "classes"]);
+    "rangeText", "verbal", "somatic", "material", "materials", "duration", "durationText", "concentration", "description", "classes", "resolution"]);
   // 跑團偏好時代的欄位：讀進來時直接拿掉（角色的選擇已經在轉換時搬到角色資料）。
   const SPELL_LEGACY_KEYS = Object.freeze(["version", "hidden", "showOnSheet", "countsAsPrepared"]);
   const SPELL_BOOLEAN_KEYS = Object.freeze(["ritual", "verbal", "somatic", "material", "concentration"]);
@@ -283,6 +286,23 @@
       if (budget.left < 0) return null;
     }
     return extras;
+  }
+
+  function normalizeResolutionField(value) {
+    if (value.resolution === undefined) return {};
+    const resolution = globalScope.TabletopResolution?.normalize?.(value.resolution);
+    return resolution ? { resolution } : null;
+  }
+
+  function readResolutionField(editor, flag) {
+    try {
+      const resolution = editor.read();
+      return resolution === undefined ? {} : { resolution };
+    } catch (error) {
+      editor.element.open = true;
+      flag(error.message, editor.element.querySelector("select, input"), false, "結算步驟");
+      return {};
+    }
   }
 
   const sortedAbilities = list => ABILITIES.map(([id]) => id).filter(id => list.includes(id));
@@ -1412,8 +1432,10 @@
     const numbers = new Set();
     const actions = [];
     for (const action of trait.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "dice", "use"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "dice", "use", "resolution"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (trait.actionSeq ?? 0) || numbers.has(action.n)) return null;
+      const resolution = normalizeResolutionField(action);
+      if (!resolution) return null;
       numbers.add(action.n);
       const label = cleanName(action.label);
       if (!label || !Object.hasOwn(ACTION_MODES, action.mode)) return null;
@@ -1429,7 +1451,7 @@
         if (use.n !== undefined && (!Number.isInteger(use.n) || use.n === trait.n)) return null;
         normalized.use = { from: use.from, ...(use.n !== undefined ? { n: use.n } : {}), ...useExtras };
       }
-      actions.push({ ...normalized, ...extras });
+      actions.push({ ...normalized, ...resolution, ...extras });
     }
     return actions;
   }
@@ -1579,10 +1601,10 @@
     metamagic: Object.freeze({ classId: "sorcerer", label: "超魔法", list: "metamagic", minLevel: 2 })
   });
   const CLASS_OPTION_LISTS = Object.freeze({ invocations: "invocation", metamagic: "metamagic" });
-  const CLASS_OPTION_KEYS = Object.freeze(["stateGrants", "id", "kind", "name", "text", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice"]);
+  const CLASS_OPTION_KEYS = Object.freeze(["stateGrants", "id", "kind", "name", "text", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions", "cost", "dice", "resolution"]);
   // 只有魔能祈喚、只有超魔法才有的欄位（寫了另一種的欄位整份拒絕，不當成不認得的欄位收下）。
   const INVOCATION_ONLY_KEYS = Object.freeze(["stateGrants", "prereq", "spell", "hideSpellLine", "summary", "hint", "grants", "hideGrantLine", "actionSeq", "actions"]);
-  const METAMAGIC_ONLY_KEYS = Object.freeze(["cost", "dice"]);
+  const METAMAGIC_ONLY_KEYS = Object.freeze(["cost", "dice", "resolution"]);
   const CLASS_OPTION_SPELL_USES = Object.freeze({ "at-will": "隨意施放", once: "每長休免費 1 次" });
   // 給予法術的法術 ID：內建法術（小寫英數與 -）或自創法術（custom-spell-…）。
   const CLASS_OPTION_SPELL_ID_PATTERN = /^(?:[a-z0-9][a-z0-9-]{0,79}|custom-spell-[A-Za-z0-9_.:-]{1,80})$/u;
@@ -1709,8 +1731,10 @@
     const numbers = new Set();
     const actions = [];
     for (const action of value.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "dice"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "dice", "resolution"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (value.actionSeq ?? 0) || numbers.has(action.n)) return null;
+      const resolution = normalizeResolutionField(action);
+      if (!resolution) return null;
       numbers.add(action.n);
       const label = cleanName(action.label);
       if (!label || !Object.hasOwn(ACTION_MODES, action.mode)) return null;
@@ -1719,7 +1743,7 @@
         if (typeof action.dice !== "string" || !parseDiceTemplate(action.dice.trim(), context).ok) return null;
         normalized.dice = action.dice.trim();
       }
-      actions.push({ ...normalized, ...extras });
+      actions.push({ ...normalized, ...resolution, ...extras });
     }
     return actions;
   }
@@ -1779,6 +1803,9 @@
       if (value.actionSeq !== undefined) option.actionSeq = value.actionSeq;
     } else {
       if (!Number.isInteger(value.cost) || value.cost < 1 || value.cost > CLASS_OPTION_LIMITS.cost) return null;
+      const resolution = normalizeResolutionField(value);
+      if (!resolution) return null;
+      Object.assign(option, resolution);
       option.cost = value.cost;
       if (value.dice !== undefined) {
         if (typeof value.dice !== "string" || !parseDiceTemplate(value.dice.trim(), context).ok) return null;
@@ -1946,10 +1973,12 @@
     const costOk = cost => cost === undefined || (Number.isInteger(cost) && cost >= 1 && cost <= OPTION_LIBRARY_LIMITS.cost && Boolean(spend));
     if (value.use !== undefined) {
       const use = value.use;
-      const useExtras = takeExtras(use, ["cost", "dice"], budget);
-      if (!useExtras || (use.cost === undefined && use.dice === undefined) || !costOk(use.cost)) return null;
+      const useExtras = takeExtras(use, ["cost", "dice", "resolution"], budget);
+      if (!useExtras || !costOk(use.cost)) return null;
+      const resolution = normalizeResolutionField(use);
+      if (!resolution || (use.cost === undefined && use.dice === undefined && !resolution.resolution?.length)) return null;
       if (use.dice !== undefined && !libraryDiceSyntaxOk(use.dice)) return null;
-      option.use = { ...(use.cost !== undefined ? { cost: use.cost } : {}), ...(use.dice !== undefined ? { dice: use.dice.trim() } : {}), ...useExtras };
+      option.use = { ...(use.cost !== undefined ? { cost: use.cost } : {}), ...(use.dice !== undefined ? { dice: use.dice.trim() } : {}), ...resolution, ...useExtras };
     }
     if (value.actionSeq !== undefined && (!Number.isInteger(value.actionSeq) || value.actionSeq < 1 || value.actionSeq > OPTION_LIBRARY_LIMITS.actionSeq)) return null;
     if (value.actions !== undefined) {
@@ -1957,14 +1986,16 @@
       const numbers = new Set();
       option.actions = [];
       for (const action of value.actions) {
-        const actionExtras = takeExtras(action, ["n", "mode", "label", "dice", "cost"], budget);
+        const actionExtras = takeExtras(action, ["n", "mode", "label", "dice", "cost", "resolution"], budget);
         if (!actionExtras || !Number.isInteger(action.n) || action.n < 1 || action.n > (value.actionSeq ?? 0) || numbers.has(action.n)) return null;
+        const resolution = normalizeResolutionField(action);
+        if (!resolution) return null;
         numbers.add(action.n);
         const label = cleanName(action.label);
         if (!label || !Object.hasOwn(ACTION_MODES, action.mode) || !costOk(action.cost)) return null;
         if (action.dice !== undefined && !libraryDiceSyntaxOk(action.dice)) return null;
         option.actions.push({ n: action.n, mode: action.mode, label, ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}),
-          ...(action.cost !== undefined ? { cost: action.cost } : {}), ...actionExtras });
+          ...(action.cost !== undefined ? { cost: action.cost } : {}), ...resolution, ...actionExtras });
       }
     }
     if (value.actionSeq !== undefined) option.actionSeq = value.actionSeq;
@@ -2294,8 +2325,10 @@
     const numbers = new Set();
     const actions = [];
     for (const action of item.actions) {
-      const extras = takeExtras(action, ["n", "mode", "label", "level", "dice", "use", "while"], budget);
+      const extras = takeExtras(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution"], budget);
       if (!extras || !Number.isInteger(action.n) || action.n < 1 || action.n > (item.actionSeq ?? 0) || numbers.has(action.n)) return null;
+      const resolution = normalizeResolutionField(action);
+      if (!resolution) return null;
       numbers.add(action.n);
       const label = cleanName(action.label);
       if (!label || !Object.hasOwn(ACTION_MODES, action.mode) || !Number.isInteger(action.level) || action.level < item.level || action.level > MAX_LEVEL) return null;
@@ -2313,7 +2346,7 @@
         if (!stateIds.has(action.while)) return null;
         normalized.while = action.while;
       }
-      actions.push({ ...normalized, ...extras });
+      actions.push({ ...normalized, ...resolution, ...extras });
     }
     return actions;
   }
@@ -2959,8 +2992,10 @@
       const actions = [];
       const numbers = new Set();
       for (const action of value.actions) {
-        const actionExtras = takeExtras(action, ["n", "mode", "label", "level", "dice", "useResource"], budget);
+        const actionExtras = takeExtras(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution"], budget);
         if (!actionExtras) return null;
+        const resolution = normalizeResolutionField(action);
+        if (!resolution) return null;
         if (!Number.isInteger(action.n) || action.n < 1 || action.n > (value.actionSeq ?? 0) || numbers.has(action.n)) return null;
         numbers.add(action.n);
         // 使用時扣 1 次：專長要有次數資源。
@@ -2971,7 +3006,7 @@
         // 骰式（選填）：存模板（「1d8+{感知}」），和編輯視窗用同一個 parseDiceTemplate 檢查；不填時不寫這個鍵。
         if (action.dice !== undefined && (typeof action.dice !== "string" || !action.dice.trim() || !parseDiceTemplate(action.dice.trim()).ok)) return null;
         actions.push({ n: action.n, mode: action.mode, label, level: action.level, ...(action.useResource ? { useResource: true } : {}),
-          ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}), ...actionExtras });
+          ...(action.dice !== undefined ? { dice: action.dice.trim() } : {}), ...resolution, ...actionExtras });
       }
       if (actions.length) feat.actions = actions;
     }
@@ -3011,7 +3046,8 @@
   function normalizeSpell(value, budget = { left: EXTRA_LIMIT }, candidateClasses = null) {
     if (!isPlainObject(value)) return null;
     const extras = takeExtras(value, [...SPELL_KEYS, ...SPELL_LEGACY_KEYS], budget);
-    if (!extras || typeof value.spellId !== "string" || !SPELL_ID_PATTERN.test(value.spellId)) return null;
+    const resolution = normalizeResolutionField(value);
+    if (!extras || !resolution || typeof value.spellId !== "string" || !SPELL_ID_PATTERN.test(value.spellId)) return null;
     const nameZh = cleanSpellName(value.nameZh);
     const description = cleanText(value.description, SPELL_LIMITS.description);
     if (!nameZh || !description) return null;
@@ -3045,7 +3081,7 @@
       rangeType: value.rangeType, rangeFeet: value.rangeFeet, rangeText: text.rangeText,
       verbal: value.verbal, somatic: value.somatic, material: value.material, materials: text.materials,
       duration: value.duration, durationText: text.durationText, concentration: value.concentration,
-      description, classes: spellClassesInOrder(classes), ...extras };
+      description, classes: spellClassesInOrder(classes), ...resolution, ...extras };
   }
 
   // 自創法術的標頭各項顯示字串（法術詳情、PDF 的 header 讀法和內建法術相同）。
@@ -3593,7 +3629,8 @@
       ...(feat.resource ? { resource: { key: `${feat.id}-r`, label: feat.resource.label || feat.name, uses: { ...feat.resource.uses },
         recover: { short: feat.resource.recover.short } } } : {}),
       actions: (feat.actions || []).map(action => ({ key: actionKey(feat, action), mode: action.mode, label: action.label, level: action.level,
-        ...(action.useResource ? { useResource: true } : {}), ...(action.dice ? { dice: action.dice } : {}) }))
+        ...(action.useResource ? { useResource: true } : {}), ...(action.dice ? { dice: action.dice } : {}),
+        ...(action.resolution ? { resolution: copyState(action.resolution) } : {}) }))
     };
   }
 
@@ -5324,7 +5361,7 @@
       if (!exists && current.spells.length >= ADD_LIMITS.spells) return { fail: { reason: "limit", kind: "spells", limit: ADD_LIMITS.spells, over: current.spells.length + 1 - ADD_LIMITS.spells } };
       const id = spellId || createSpellId(new Set(current.spells.map(spell => spell.spellId)));
       // 編輯時保留這一版不認得的欄位（之後的版本新增的）。
-      const spell = normalizeSpell({ ...extrasOf(previous, SPELL_KEYS), ...values, spellId: id },
+      const spell = normalizeSpell({ ...extrasOf(previous, SPELL_KEYS), resolution: previous?.resolution, ...values, spellId: id },
         { left: EXTRA_LIMIT }, new Map(current.classes.map(record => [record.id, record])));
       if (!spell) return { fail: { reason: "invalid" } };
       if (isBuiltInSpellName(spell.nameZh)) return { fail: { reason: "builtin" } };
@@ -7023,8 +7060,9 @@
       dice.addEventListener("input", updateDicePreview);
       updateDicePreview();
       const use = choice("checkbox", { id: `user-feat-action-use-${index}`, checked: value.useResource === true, text: "使用時扣 1 次次數資源" });
-      const row = { n: value.n, fieldset, legend, mode, label, level, dice, useResource: use.input,
-        extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "useResource"]) };
+      const resolutionEditor = globalScope.TabletopResolutionEditor.create(value.resolution);
+      const row = { n: value.n, fieldset, legend, mode, label, level, dice, useResource: use.input, resolutionEditor,
+        extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "useResource", "resolution"]) };
       const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
       remove.addEventListener("click", () => {
@@ -7041,7 +7079,7 @@
       const diceField = labeled("骰式（選填）", dice, diceCounter.output);
       attachNameTips(diceField, dice, { kind: "dice" });
       diceField.append(dicePreview, diceReminder);
-      fieldset.append(legend, grid, use.row, diceField, remove);
+      fieldset.append(legend, grid, use.row, diceField, resolutionEditor.element, remove);
       actionList.appendChild(fieldset);
       actionRows.push(row);
       syncResourceControls();
@@ -7637,7 +7675,7 @@
           if (!parsed.ok) flag(parsed.error, row.dice);
         }
         actions.push({ n: row.n, mode: row.mode.value, label, level, ...(feat.resource && row.useResource.checked ? { useResource: true } : {}),
-          ...(diceText ? { dice: diceText } : {}), ...row.extras });
+          ...(diceText ? { dice: diceText } : {}), ...readResolutionField(row.resolutionEditor, flag), ...row.extras });
       }
       // 出錯的欄位在收起的給予裡：先展開那一行，錯誤才看得到、焦點才進得去。
       errors.forEach(error => { const row = error.input?.closest?.(".user-content-grant"); if (row) grantExpanders.get(row)?.(); });
@@ -8142,6 +8180,7 @@
     return {
       mode: action.mode, key: `${subclassFeatureId(subclass, feature)}-a${action.n}`, label: action.label, level: action.level,
       userFeature: subclassFeatureId(subclass, feature), ...(action.dice ? { dice: action.dice } : {}), ...(action.while ? { while: action.while } : {}),
+      ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
       ...(target ? { resource: target.key, resourceLabel: target.label, ...(target.points ? { resourceCost: action.use.cost || 1 } : {}) } : {})
     };
   }
@@ -10431,15 +10470,16 @@
       diceField.append(dicePreview, diceReminder);
       const remove = element("button", "user-content-item__remove", "移除這個按鈕");
       remove.type = "button";
+      const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
       const entry = { n: current.n, fieldset, legend, mode, label, level, levelNote, resource, statePicker, dice, syncUse, updateDicePreview, syncDiceNotice,
-        extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "use", "while"]) };
+        resolutionEditor, extras: extrasOf(action, ["n", "mode", "label", "level", "dice", "use", "while", "resolution"]) };
       remove.addEventListener("click", () => {
         row.actionRows = row.actionRows.filter(item => item !== entry);
         fieldset.remove();
         actionListChanged();
         addAction.focus();
       });
-      fieldset.append(legend, grid, resource.box, labeled("只在指定狀態下顯示", statePicker.select), diceField, remove);
+      fieldset.append(legend, grid, resource.box, labeled("只在指定狀態下顯示", statePicker.select), diceField, resolutionEditor.element, remove);
       list.appendChild(fieldset);
       row.actionRows.push(entry);
       syncUse();
@@ -10474,7 +10514,7 @@
           const whileState = entry.statePicker.select.value;
           if (whileState && !entry.statePicker.isValid()) flag("請重新選擇狀態，或改為不限。", entry.statePicker.select);
           return { n: entry.n, mode: entry.mode.value, label, level, ...(diceText ? { dice: diceText } : {}),
-            ...(use ? { use } : {}), ...(whileState ? { while: whileState } : {}), ...entry.extras };
+            ...(use ? { use } : {}), ...(whileState ? { while: whileState } : {}), ...readResolutionField(entry.resolutionEditor, flag), ...entry.extras };
         });
       }
     };
@@ -11479,7 +11519,8 @@
         const target = raceActionTarget(race, trait, action.use);
         const key = `${raceTraitId(race, trait)}-a${action.n}`;
         return { id: key, key, mode: action.mode, label: action.label, level: trait.level, trait: raceTraitId(race, trait), userFeature: raceTraitId(race, trait),
-          ...(action.dice ? { dice: action.dice } : {}), ...(target ? { resource: target.key, resourceLabel: target.label } : {}) };
+          ...(action.dice ? { dice: action.dice } : {}), ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
+          ...(target ? { resource: target.key, resourceLabel: target.label } : {}) };
       }))
     };
   }
@@ -11700,7 +11741,11 @@
   // 自創法術看敘述有沒有 {法術DC}／{法術命中}（含舊名稱 {法術攻擊}）。
   const CASTING_NUMBER_NAMES = /\{(法術DC|法術命中|法術攻擊)\}/u;
   function spellUsesCastingNumbers(spellId) {
-    if (isUserSpellId(spellId)) return CASTING_NUMBER_NAMES.test((state.spells || []).find(spell => spell.spellId === spellId)?.description || "");
+    if (isUserSpellId(spellId)) {
+      const spell = state.spells.find(spell => spell.spellId === spellId);
+      return CASTING_NUMBER_NAMES.test(spell?.description || "") || Boolean(spell?.resolution?.some(({ check, effect }) =>
+        check?.attack === "spell" || check?.ability === "spellcasting" || check?.dc?.source === "spell" || effect?.add?.source === "spellcasting"));
+    }
     return globalScope.SpellCatalog?.usesCastingNumbers?.(spellId) === true;
   }
 
@@ -12163,15 +12208,16 @@
         diceField.appendChild(dicePreview);
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
+        const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
         const entry = { n: current.n, legend, mode, label, use, dice, syncUse, chosen: () => chosen,
-          extras: extrasOf(action, ["n", "mode", "label", "dice", "use"]), useExtras: extrasOf(action?.use, ["from", "n"]) };
+          resolutionEditor, extras: extrasOf(action, ["n", "mode", "label", "dice", "use", "resolution"]), useExtras: extrasOf(action?.use, ["from", "n"]) };
         remove.addEventListener("click", () => {
           row.actionRows = row.actionRows.filter(item => item !== entry);
           fieldset.remove();
           syncActionLimits();
           addAction.focus();
         });
-        fieldset.append(legend, grid, useRow, diceField, remove);
+        fieldset.append(legend, grid, useRow, diceField, resolutionEditor.element, remove);
         list.appendChild(fieldset);
         row.actionRows.push(entry);
         syncUse();
@@ -12200,7 +12246,8 @@
             if (chosen && !target) flag("這項次數已不在，請改選。", entry.use);
             else if (target && target.level > level) flag(`這項次數要到 ${target.level} 級才有，比這項特質（${level} 級）晚。`, entry.use);
             const use = !chosen ? null : chosen === "self" ? { from: "self" } : { from: "trait", n: Number(chosen.slice(2)) };
-            return { n: entry.n, mode: entry.mode.value, label, ...(diceText ? { dice: diceText } : {}), ...(use ? { use: { ...use, ...entry.useExtras } } : {}), ...entry.extras };
+            return { n: entry.n, mode: entry.mode.value, label, ...(diceText ? { dice: diceText } : {}), ...(use ? { use: { ...use, ...entry.useExtras } } : {}),
+              ...readResolutionField(entry.resolutionEditor, flag), ...entry.extras };
           });
         }
       };
@@ -13485,7 +13532,8 @@
 
   /** 跑團「超魔法」區（tabletop-actions.js）：生效的自訂超魔法 { id, name, cost, dice, text }。 */
   function getActiveMetamagicOptions() {
-    return activeClassOptions("metamagic").map(option => ({ id: option.id, name: option.name, cost: option.cost, dice: option.dice || "", text: option.text }));
+    return activeClassOptions("metamagic").map(option => ({ id: option.id, name: option.name, cost: option.cost, dice: option.dice || "", text: option.text,
+      ...(option.resolution ? { resolution: copyState(option.resolution) } : {}) }));
   }
 
   /** 自訂超魔法的說明（跑團）：數值填空成目前的數字、骰式可點。 */
@@ -13506,6 +13554,7 @@
     return activeClassOptions("invocations").flatMap(option => (option.actions || []).filter(action => action.mode === mode).map(action => ({
       key: `${option.id}-a${action.n}`, label: action.label, source: sourceLabel,
       description: effectPlain(option, { describe: true }), userContent: true, userText: option.text, dice: action.dice || "",
+      ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
       userClassOption: option.id, dynamic: true
     })));
   }
@@ -13687,6 +13736,7 @@
 
     let hintEditor = null;
     const actionRows = [];
+    let useResolutionEditor = null;
     let actionSeq = Math.max(draft.actionSeq || 0, ...(draft.actions || []).map(action => action.n));
     let addAction = null;
     let actionLimitNote = null;
@@ -13765,14 +13815,16 @@
         diceField.appendChild(preview);
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
-        const row = { n: current.n, legend, mode, label, dice, extras: extrasOf(action, ["n", "mode", "label", "dice"]) };
+        const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
+        const row = { n: current.n, legend, mode, label, dice, resolutionEditor,
+          extras: extrasOf(action, ["n", "mode", "label", "dice", "resolution"]) };
         remove.addEventListener("click", () => {
           actionRows.splice(actionRows.indexOf(row), 1);
           fieldset.remove();
           syncActionLimits();
           addAction.focus();
         });
-        fieldset.append(legend, grid, diceField, remove);
+        fieldset.append(legend, grid, diceField, resolutionEditor.element, remove);
         list.appendChild(fieldset);
         actionRows.push(row);
         syncActionLimits();
@@ -13798,7 +13850,9 @@
       const diceField = labeled("骰式（選填）", fields.dice, diceCounter.output);
       attachNameTips(diceField, fields.dice, { kind: "dice", context: editorContext });
       diceField.appendChild(preview);
-      content.append(diceField, element("p", "user-content-note", "跑團「超魔法」區的這張卡片會多一個「使用」按鈕，按下後先扣術法點，有骰式時再擲骰。職業頁會和內建超魔法一樣顯示「－消耗：N 術法點」。"));
+      useResolutionEditor = globalScope.TabletopResolutionEditor.create(draft.resolution);
+      content.append(diceField, useResolutionEditor.element,
+        element("p", "user-content-note", "跑團「超魔法」區的這張卡片會多一個「使用」按鈕，按下後先扣術法點。職業頁會和內建超魔法一樣顯示「－消耗：N 術法點」。"));
     }
 
     if (existing) {
@@ -13916,12 +13970,13 @@
             const parsed = parseDiceTemplate(diceText, context);
             if (!parsed.ok) flag(parsed.error, row.dice);
           }
-          return { n: row.n, mode: row.mode.value, label, ...(diceText ? { dice: diceText } : {}), ...row.extras };
+          return { n: row.n, mode: row.mode.value, label, ...(diceText ? { dice: diceText } : {}), ...readResolutionField(row.resolutionEditor, flag), ...row.extras };
         });
         if (actions.length) option.actions = actions;
         if (actionSeq > 0) option.actionSeq = actionSeq;
       } else {
         option.cost = Number(fields.cost.value);
+        Object.assign(option, readResolutionField(useResolutionEditor, flag));
         const diceText = stripControls(fields.dice.value).trim();
         if (diceText) {
           const parsed = parseDiceTemplate(diceText, context);
@@ -14736,6 +14791,7 @@
       const target = action.cost ? librarySpendTarget(library) : null;
       return { key: `${libraryOptionId(library, option)}-a${action.n}`, label: action.label, source: library.name,
         description: libraryPlainText(library, option), userContent: true, userText: option.text, dice: action.dice || "",
+        ...(action.resolution ? { resolution: copyState(action.resolution) } : {}),
         userLibraryOption: libraryOptionId(library, option), dynamic: true,
         ...(target ? { resourceKey: target.key, resourceCost: action.cost } : {}) };
     }));
@@ -14781,6 +14837,7 @@
             text: substituteUserText(option.summary || option.text, values, context),
             cost: option.use?.cost && target ? option.use.cost : 0, dice: option.use?.dice ? resolveLibraryDice(library, option.use.dice, context) : "",
             diceTemplate: option.use?.dice || "", missingTarget: Boolean(option.use?.cost && !target),
+            ...(option.use?.resolution ? { resolution: copyState(option.use.resolution) } : {}),
             resourceKey: target?.key || "", resourceLabel: target?.label || "", points: target?.points === true };
         }) };
     });
@@ -15491,7 +15548,8 @@
       attachNameTips(diceField, row.dice, { kind: "dice", context: editorContext });
       diceField.appendChild(dicePreview);
       const costNote = element("p", "user-content-note", "");
-      useFieldBox.append(compactLine("扣", row.cost, costUnit, fieldMessages.get(row.cost)).line, costNote, diceField);
+      row.useResolutionEditor = globalScope.TabletopResolutionEditor.create(value.use?.resolution);
+      useFieldBox.append(compactLine("扣", row.cost, costUnit, fieldMessages.get(row.cost)).line, costNote, diceField, row.useResolutionEditor.element);
       row.onSpendChange = () => {
         const label = spendLabel();
         syncCostSelect(row.cost);
@@ -15554,14 +15612,16 @@
         grid.append(labeled("分頁", mode), labeled("名稱", label, counter(label, () => OPTION_LIBRARY_LIMITS.name).output), labeled("骰式（選填）", dice), labeled("扣資源", cost));
         const remove = element("button", "user-content-item__remove", "移除這個按鈕");
         remove.type = "button";
-        const item = { n: current.n, legend, mode, label, dice, cost, extras: extrasOf(action, ["n", "mode", "label", "dice", "cost"]) };
+        const resolutionEditor = globalScope.TabletopResolutionEditor.create(current.resolution);
+        const item = { n: current.n, legend, mode, label, dice, cost, resolutionEditor,
+          extras: extrasOf(action, ["n", "mode", "label", "dice", "cost", "resolution"]) };
         remove.addEventListener("click", () => {
           row.actionRows.splice(row.actionRows.indexOf(item), 1);
           fieldset.remove();
           syncActions();
           addActionButton.focus();
         });
-        fieldset.append(legend, grid, remove);
+        fieldset.append(legend, grid, resolutionEditor.element, remove);
         actionList.appendChild(fieldset);
         row.actionRows.push(item);
         syncCostSelect(cost);
@@ -15836,7 +15896,11 @@
           const parsed = parseDiceTemplate(diceText, context);
           if (!parsed.ok) flag(parsed.error, row.dice, false, "骰式");
         }
-        if (cost || diceText) option.use = { ...extrasOf(row.original?.use, ["cost", "dice"]), ...(cost ? { cost } : {}), ...(diceText ? { dice: diceText } : {}) };
+        const resolution = readResolutionField(row.useResolutionEditor, flag);
+        if (cost || diceText || resolution.resolution?.length) {
+          option.use = { ...extrasOf(row.original?.use, ["cost", "dice", "resolution"]), ...(cost ? { cost } : {}),
+            ...(diceText ? { dice: diceText } : {}), ...resolution };
+        }
         Object.assign(option, row.hintEditor.read(flag, stripControls));
         const grants = row.grantEditor.read(flag, row.original?.grants);
         if (Object.keys(grants).length) option.grants = grants;
@@ -15853,7 +15917,8 @@
             if (!parsed.ok) flag(parsed.error, item.dice, false, "按鈕骰式");
           }
           const actionCost = item.cost.disabled ? 0 : Number(item.cost.value);
-          return { ...item.extras, n: item.n, mode: item.mode.value, label, ...(actionDice ? { dice: actionDice } : {}), ...(actionCost ? { cost: actionCost } : {}) };
+          return { ...item.extras, n: item.n, mode: item.mode.value, label, ...(actionDice ? { dice: actionDice } : {}),
+            ...(actionCost ? { cost: actionCost } : {}), ...readResolutionField(item.resolutionEditor, flag) };
         });
         if (actions.length) option.actions = actions;
         if (row.actionSeq() > 0) option.actionSeq = row.actionSeq();
