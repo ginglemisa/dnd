@@ -46,6 +46,23 @@
   display: none;
 }
 
+.tabletop-resolution-editor__scaling {
+  margin-block-start: 0.5rem;
+}
+
+.tabletop-resolution-editor__scaling > summary {
+  cursor: pointer;
+}
+
+.tabletop-resolution-editor__scaling > [hidden] {
+  display: none;
+}
+
+.tabletop-resolution-editor__scaling .user-content-note {
+  grid-column: 1 / -1;
+  margin-block: 0.35rem 0;
+}
+
 .tabletop-resolution-editor__field > :is(input, select),
 .tabletop-resolution-target > select {
   box-sizing: border-box;

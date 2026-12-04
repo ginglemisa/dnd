@@ -4964,6 +4964,114 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
   }
 }
 
+async function verifyCustomSpellScaling(browser, url) {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.addInitScript(() => localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"));
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => {
+      applyStateObject({ class: "wizard", level: "11", race: "human", background: "sage", "spellcasting-ability": "int", int: "16",
+        __spellManagement: { version: 2, manual: false, entries: [] } });
+      DiceRoller.setEnabled(true);
+    });
+    const editor = page.getByRole("dialog", { name: "新增自創法術", exact: true });
+    const addSpell = async (name, level) => {
+      await page.evaluate(() => { TabletopCustomSpells.openEditor(); });
+      await editor.getByLabel("法術名稱", { exact: true }).fill(name);
+      await editor.locator("#tabletop-custom-spell-level").selectOption(String(level));
+      await editor.locator("#tabletop-custom-spell-description").fill("向目標釋出能量。");
+      await editor.getByLabel("法師", { exact: true }).check();
+      await editor.getByText("結算步驟（選填）", { exact: true }).click();
+      await editor.getByRole("button", { name: "＋ 新增結算步驟" }).click();
+      await editor.getByLabel("骰式", { exact: true }).fill("1d6");
+      await editor.getByText(level ? "升環加成（選填）" : "戲法成長（選填）", { exact: true }).click();
+    };
+    const save = async () => {
+      await editor.getByRole("button", { name: "新增法術", exact: true }).click();
+      await editor.waitFor({ state: "detached" });
+    };
+
+    await addSpell("驗證戲法成長", 0);
+    await editor.getByLabel("5 級骰式", { exact: true }).fill("2d6");
+    await editor.getByLabel("11 級結算次數", { exact: true }).fill("2");
+    await editor.getByLabel("17 級骰式", { exact: true }).fill("4d6");
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await editor.locator(".tabletop-resolution-editor__scaling").evaluate(node =>
+        node.scrollWidth <= node.clientWidth + 1), true, `cantrip scaling fits ${width}`);
+    }
+    await save();
+    await addSpell("驗證升環結算", 1);
+    await editor.getByLabel("每環額外骰數", { exact: true }).fill("1d8");
+    await editor.getByLabel("每環額外固定值", { exact: true }).fill("2");
+    await editor.getByLabel("每環額外結算次數", { exact: true }).fill("1");
+    await editor.getByRole("button", { name: "＋ 新增結算步驟" }).click();
+    const extra = editor.getByRole("group", { name: "步驟 2", exact: true });
+    await extra.getByLabel("步驟名稱（選填）", { exact: true }).fill("射程（呎）");
+    await extra.getByLabel("效果", { exact: true }).selectOption("value");
+    await extra.getByLabel("數值", { exact: true }).selectOption("fixed");
+    await extra.getByLabel("固定值", { exact: true }).fill("20");
+    await extra.getByText("升環加成（選填）", { exact: true }).click();
+    await extra.getByLabel("每環額外固定值", { exact: true }).fill("10");
+    await save();
+    const spells = await page.evaluate(() => UserContent.getSpells());
+    assert.deepEqual(spells.map(spell => spell.resolution[0].scaling), [
+      { tiers: { 5: { formula: "2d6" }, 11: { repeat: 2 }, 17: { formula: "4d6" } } },
+      { perSlot: { dice: "1d8", fixed: 2, repeat: 1 } }
+    ]);
+    assert.deepEqual(await page.evaluate(ids => ids.map(id => SpellManagement.addPlayerSpell(id)), spells.map(spell => spell.spellId)), [true, true]);
+    assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+    await page.reload();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+    assert.deepEqual(await page.evaluate(() => UserContent.getSpells()), spells, "scaled spells reload from the library");
+    const cast = async (spell, ring) => {
+      const readHistory = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
+      const before = (await readHistory()).length;
+      const dialog = name => page.getByRole("dialog", { name, exact: true });
+      await page.locator(`#tabletop-selected-spells button[data-spell-id="${spell.spellId}"]`).click();
+      await dialog(spell.nameZh).getByRole("button", { name: "施法", exact: true }).click();
+      if (ring) {
+        const castDialog = dialog("施放" + spell.nameZh);
+        await castDialog.getByLabel("使用環位").selectOption(String(ring));
+        await castDialog.getByRole("button", { name: "施法", exact: true }).click();
+      }
+      await page.locator("#dice-roller-title").filter({ hasText: spell.nameZh + "施法結果" }).waitFor();
+      const history = await readHistory();
+      await page.keyboard.press("Escape");
+      return history.slice(0, history.length - before);
+    };
+    assert.deepEqual((await cast(spells[0])).map(row => row.expression), ["2d6", "2d6"]);
+    const upcast = await cast(spells[1], 3);
+    assert.deepEqual(upcast.filter(row => row.expression === "1d6+2d8+4").length, 3);
+    assert.equal(upcast.length, 4);
+    assert.equal(upcast.find(row => row.label.startsWith("射程（呎）"))?.total, 40);
+    assert.deepEqual(await page.evaluate(() => collectStateObject().__spellSlotsUsed), { 3: 1 });
+    const exported = await downloadCharacterJson(page);
+    const importedContext = await browser.newContext();
+    try {
+      const imported = await importedContext.newPage();
+      await gotoWorkspaceSheet(imported, url);
+      await imported.setInputFiles("#import-json-file", { name: "scaled-spells.json", mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify(exported)) });
+      await imported.getByRole("button", { name: "合併並匯入", exact: true }).click();
+      await imported.waitForFunction(() => window.UserContent?.getSpells().length === 2);
+      assert.deepEqual(await imported.evaluate(() => UserContent.getSpells()), spells, "JSON import restores scaling on a fresh device");
+    } finally {
+      await importedContext.close();
+    }
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const shared = await context.newPage();
+    await shared.goto(url + hash);
+    await shared.waitForFunction(() => SHARE_MODE && window.UserContent?.getSpells().length === 2);
+    assert.deepEqual(await shared.evaluate(() => UserContent.getSpells()), spells, "share restores both prepared scaling rules");
+    console.log("Custom spell scaling: editor, reload, actual rolls, slot use, JSON and share passed.");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyCustomSpellUi(browser, url) {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const page = await context.newPage();
@@ -7800,6 +7908,7 @@ async function main() {
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
+    await verifyCustomSpellScaling(browser, url);
     await verifyMergedActionUi(browser, url);
     await verifyCustomSpellUi(browser, url);
     await verifyFillValuesInSpellsAndActions(browser, url);

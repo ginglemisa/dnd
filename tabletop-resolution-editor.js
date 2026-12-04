@@ -25,8 +25,9 @@
     if (Object.hasOwn(choices, value)) select.value = value;
   }
 
-  function create(saved, { spell = false } = {}) {
+  function create(saved, { spellLevel } = {}) {
     const resolution = globalScope.TabletopResolution;
+    const spell = spellLevel !== undefined;
     const element = node("details", "tabletop-resolution-editor");
     const title = node("summary", "", "結算步驟（選填）");
     const body = node("div", "tabletop-resolution-editor__body");
@@ -44,11 +45,10 @@
     element.open = Boolean(saved?.length);
 
     function read() {
-      if (!edited && Array.isArray(saved)) return resolution.normalize(saved);
       if (!rows.length) return undefined;
-      const steps = rows.map(row => row.read());
-      const normalized = resolution.normalize(steps);
-      if (!normalized) throw new Error("請檢查結算步驟的數值和套用條件。");
+      const steps = !edited && Array.isArray(saved) ? saved : rows.map(row => row.read());
+      const normalized = resolution.normalize(steps, spellLevel);
+      if (!normalized) throw new Error("請檢查結算步驟的骰式、數值、次數和套用條件。");
       return normalized;
     }
 
@@ -61,7 +61,7 @@
       }
       try {
         const steps = read();
-        const descriptions = resolution.describeSteps?.(steps) ?? steps.map(step =>
+        const descriptions = resolution.describeSteps?.(steps, spellLevel) ?? steps.map(step =>
           [step.label, checks[step.check?.kind || "direct"], effects[step.effect?.kind || ""],
             step.effect?.formula || step.effect?.fixed].filter(value => value !== undefined && value !== "").join("・"));
         const summary = node("ol");
@@ -80,7 +80,7 @@
       const remove = node("button", "user-content-item__remove", "移除步驟");
       remove.type = "button";
       step.append(legend, grid, remove);
-      const input = (key, label, value, choices, { type = "text", maxLength } = {}) => {
+      const input = (key, label, value, choices, { type = "text", maxLength, parent = grid } = {}) => {
         const wrap = node("label", "tabletop-resolution-editor__field");
         const control = node(choices ? "select" : "input");
         control.dataset.stateTransient = "true";
@@ -96,7 +96,7 @@
           control.value = value ?? "";
         }
         wrap.append(node("span", "", label), control);
-        grid.append(wrap);
+        parent.append(wrap);
         fields[key] = { control, wrap };
         return control;
       };
@@ -128,7 +128,8 @@
       input("dcValue", "固定 DC", typeof dc === "number" ? dc : 10, null, { type: "number" });
       input("dcAbility", "DC 使用屬性", dc?.ability || "str", abilities);
       input("bonus", "固定判定加值（選填）", check.bonus, null, { type: "number" });
-      input("effect", "效果", value.effect ? effect.kind : value.check ? "" : "damage", effects);
+      input("effect", "效果", value.effect ? effect.kind : value.check ? "" : "damage",
+        spell ? { ...effects, value: "其他數值（只顯示）" } : effects);
       input("amountKind", "數值", effect.fixed !== undefined ? "fixed" : bySource ? "source" : "dice",
         { dice: "擲骰", fixed: "固定值", source: "目前武器／徒手傷害" });
       input("formula", "骰式", effect.formula, null, { maxLength: 100 }).placeholder = "例如 2d6+3";
@@ -154,6 +155,49 @@
         { display: "顯示臨時 HP", self: "套用自身臨時 HP" });
       input("text", "說明", effect.text, null, { maxLength: 400 });
       input("onSuccess", "豁免成功時", value.onSuccess || "none", { none: "無效果", half: "傷害減半" });
+      const scaling = node("details", "tabletop-resolution-editor__scaling");
+      const scalingTitle = node("summary");
+      const cantrip = node("div", "tabletop-resolution-editor__grid");
+      const upcast = node("div", "tabletop-resolution-editor__grid");
+      if (spell) {
+        scaling.open = Boolean(value.scaling);
+        scaling.append(scalingTitle, cantrip, upcast);
+        step.insertBefore(scaling, remove);
+        cantrip.append(node("p", "user-content-note", `填入該等級起使用的值，留空沿用前一級。每步最多結算 ${resolution.MAX_REPEATS} 次。`));
+        for (const level of resolution.CANTRIP_TIERS) {
+          const tier = value.scaling?.tiers?.[level];
+          input(`formula${level}`, `${level} 級骰式`, tier?.formula, null, { maxLength: 100, parent: cantrip }).placeholder = "例如 2d10";
+          input(`fixed${level}`, `${level} 級固定值`, tier?.fixed, null, { type: "number", parent: cantrip });
+          input(`text${level}`, `${level} 級效果說明`, tier?.text, null, { maxLength: 400, parent: cantrip });
+          input(`repeat${level}`, `${level} 級結算次數`, tier?.repeat, null, { type: "number", parent: cantrip }).placeholder = "例如 2";
+        }
+        const perSlot = value.scaling?.perSlot;
+        upcast.append(node("p", "user-content-note", `每比原環位高一環，就加上填入的骰數、固定值或額外次數。升至九環時，每個骰式最多 100 顆骰，每步最多結算 ${resolution.MAX_REPEATS} 次。`));
+        input("upcastDice", "每環額外骰數", perSlot?.dice, null, { maxLength: 12, parent: upcast }).placeholder = "例如 1d6";
+        input("upcastFixed", "每環額外固定值", perSlot?.fixed, null, { type: "number", parent: upcast }).placeholder = "例如 2";
+        input("upcastRepeat", "每環額外結算次數", perSlot?.repeat, null, { type: "number", parent: upcast }).placeholder = "例如 1";
+      }
+
+      function readScaling() {
+        if (!spell || scaling.hidden) return undefined;
+        const filled = keys => Object.fromEntries(keys.flatMap(([key, field]) => {
+          if (fields[field].control.disabled) return [];
+          const control = fields[field].control;
+          if (control.validity.badInput) throw new Error("請填入有效的法術成長數值。");
+          const value = control.value.trim();
+          return value ? [[key, control.type === "number" ? Number(value) : value]] : [];
+        }));
+        if (spellLevel === 0) {
+          const tiers = Object.fromEntries(resolution.CANTRIP_TIERS.flatMap(level => {
+            const values = filled(["formula", "fixed", "text", "repeat"].map(key => [key, key + level]));
+            return Object.keys(values).length ? [[level, values]] : [];
+          }));
+          return Object.keys(tiers).length ? { tiers } : undefined;
+        }
+        const perSlot = filled([["dice", "upcastDice"], ["fixed", "upcastFixed"], ["repeat", "upcastRepeat"]]);
+        return Object.keys(perSlot).length ? { perSlot } : undefined;
+      }
+
       const whenDraft = { value: value.when ? `${value.when.step}:${value.when.result}` : "" };
 
       const row = {
@@ -218,6 +262,23 @@
           show("temporaryTarget", effect === "temporary-hp");
           show("text", effect === "manual");
           show("onSuccess", save && effect === "damage");
+          if (spell) {
+            const isCantrip = spellLevel === 0;
+            const canUpcast = spellLevel > 0 && spellLevel < 9;
+            scaling.hidden = (!isCantrip && !canUpcast) || (!effect && kind === "direct");
+            scalingTitle.textContent = isCantrip ? "戲法成長（選填）" : "升環加成（選填）";
+            cantrip.hidden = !isCantrip;
+            upcast.hidden = !canUpcast;
+            for (const level of resolution.CANTRIP_TIERS) {
+              show(`formula${level}`, isCantrip && amount && amountKind === "dice");
+              show(`fixed${level}`, isCantrip && amount && amountKind === "fixed");
+              show(`text${level}`, isCantrip && effect === "manual");
+              show(`repeat${level}`, isCantrip);
+            }
+            show("upcastDice", canUpcast && amount && amountKind !== "source");
+            show("upcastFixed", canUpcast && amount && amountKind !== "source");
+            show("upcastRepeat", canUpcast);
+          }
         },
         checkKind: () => val("check"),
         dependsOn: index => whenDraft.value.split(":")[0] === String(index),
@@ -258,6 +319,8 @@
             }
             if (!fields.bonus.wrap.hidden && val("bonus") !== "") check.bonus = Number(val("bonus"));
           }
+          const scalingValues = readScaling();
+          if (scalingValues) result.scaling = scalingValues;
           const effectKind = val("effect");
           if (!effectKind) return result;
           const effect = result.effect = { kind: effectKind };
@@ -280,6 +343,7 @@
             if (effectKind === "damage" && (val("damageTarget") === "self" || value.effect?.target === "display")) effect.target = val("damageTarget");
             if (effectKind === "healing") effect.target = val("healingTarget");
             if (effectKind === "temporary-hp") effect.target = val("temporaryTarget");
+            if (effectKind === "value" && value.effect?.target === "display") effect.target = "display";
             if (value.effect?.kind === effectKind && value.effect.text !== undefined) effect.text = value.effect.text;
           }
           if (!fields.onSuccess.wrap.hidden && (val("onSuccess") === "half" || value.onSuccess === "none")) result.onSuccess = val("onSuccess");
@@ -320,7 +384,11 @@
     });
     (saved || []).forEach(value => addRow(value));
     refresh();
-    return { element, read };
+    return { element, read, setSpellLevel(level) {
+      spellLevel = level;
+      edited = true;
+      refresh();
+    } };
   }
 
   globalScope.TabletopResolutionEditor = Object.freeze({ create });

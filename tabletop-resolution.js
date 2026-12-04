@@ -2,9 +2,11 @@
   "use strict";
 
   const MAX_STEPS = 8;
+  const MAX_REPEATS = 20;
+  const CANTRIP_TIERS = Object.freeze([5, 11, 17]);
   const abilities = ["str", "dex", "con", "int", "wis", "cha"];
   const abilityLabels = { str: "力量", dex: "敏捷", con: "體質", int: "智力", wis: "感知", cha: "魅力" };
-  const kindLabels = { damage: "傷害", healing: "治療量", "temporary-hp": "臨時 HP", manual: "手動處理" };
+  const kindLabels = { damage: "傷害", healing: "治療量", "temporary-hp": "臨時 HP", value: "數值", manual: "手動處理" };
   const outcomeLabels = { hit: "命中", miss: "未命中", failure: "失敗", success: "成功" };
   const own = (object, key) => Object.hasOwn(object, key);
   const isInteger = (value, minimum, maximum) => Number.isSafeInteger(value) && value >= minimum && value <= maximum;
@@ -14,10 +16,13 @@
   const isText = (value, max) => typeof value === "string" && value.length <= max && !/[\u0000-\u001f\u007f]/u.test(value);
   const isAbility = value => abilities.includes(value);
   const member = (...values) => value => values.includes(value);
+  const compactDice = value => value.replace(/\s+/g, "").replace(/−/g, "-").toLowerCase();
+  const diceCount = formula => Array.from(compactDice(formula).matchAll(/(\d+)d\d+/g))
+    .reduce((count, match) => count + Number(match[1]), 0);
 
   function isDiceFormula(value) {
     if (!isText(value, 100)) return false;
-    const formula = value.replace(/\s+/g, "").replace(/−/g, "-").toLowerCase();
+    const formula = compactDice(value);
     const dice = /\d+d(?:100|20|12|10|8|6|4|3)/.source;
     if (!new RegExp("^" + dice + "(?:[+-](?:" + dice + "|\\d{1,3}))*$").test(formula)) return false;
     let count = 0;
@@ -27,6 +32,11 @@
       count += term;
     }
     return count <= 100;
+  }
+
+  function readExtraDice(value) {
+    const match = isText(value, 12) && compactDice(value).match(/^(\d{1,3})d(100|20|12|10|8|6|4|3)$/);
+    return match && isInteger(Number(match[1]), 1, 100) ? { count: Number(match[1]), sides: match[2] } : null;
   }
 
   function isDc(value) {
@@ -73,10 +83,10 @@
     }
   }
 
-  function isEffect(effect, check) {
+  function isEffect(effect, check, spellLevel) {
     if (!hasFields(effect, ["kind", "formula", "fixed", "add", "target", "damageType", "text", "min"])) return false;
     if (effect.kind === "manual") return hasFields(effect, ["kind", "text"]) && isText(effect.text, 400) && Boolean(effect.text.trim());
-    if (!own(kindLabels, effect.kind)) return false;
+    if (!own(kindLabels, effect.kind) || (effect.kind === "value" && !isInteger(spellLevel, 0, 9))) return false;
     const formula = own(effect, "formula");
     const fixed = own(effect, "fixed");
     const weapon = check?.kind === "attack" && member("weapon", "unarmed")(check.attack);
@@ -84,7 +94,8 @@
       && optional(effect, "formula", isDiceFormula)
       && optional(effect, "fixed", value => isInteger(value, 0, 999))
       && optional(effect, "add", isAdd)
-      && optional(effect, "target", value => member("display", "self")(value) || (effect.kind === "healing" && value === "choice"))
+      && optional(effect, "target", value => value === "display" || (effect.kind !== "value" && value === "self")
+        || (effect.kind === "healing" && value === "choice"))
       && optional(effect, "damageType", value => effect.kind === "damage" && isText(value, 32) && Boolean(value.trim()))
       && optional(effect, "text", value => isText(value, 400))
       && optional(effect, "min", value => isInteger(value, 0, 999));
@@ -96,16 +107,88 @@
     return value;
   }
 
-  function normalize(steps) {
+  function isScaling(scaling, step, spellLevel) {
+    const effect = step.effect;
+    const hasAmount = Boolean(effect?.formula) || effect?.fixed !== undefined;
+    if (spellLevel === 0) {
+      const tiers = scaling?.tiers;
+      return hasFields(scaling, ["tiers"]) && hasFields(tiers, CANTRIP_TIERS.map(String)) && Object.keys(tiers).length > 0
+        && Object.values(tiers).every(tier => hasFields(tier, ["formula", "fixed", "text", "repeat"]) && Object.keys(tier).length > 0
+          && optional(tier, "formula", value => Boolean(effect?.formula) && isDiceFormula(value))
+          && optional(tier, "fixed", value => effect?.fixed !== undefined && isInteger(value, 0, 999))
+          && optional(tier, "text", value => effect?.kind === "manual" && isText(value, 400) && Boolean(value.trim()))
+          && optional(tier, "repeat", value => isInteger(value, 1, MAX_REPEATS)));
+    }
+    if (!isInteger(spellLevel, 1, 8) || !hasFields(scaling, ["perSlot"])) return false;
+    const perSlot = scaling.perSlot;
+    if (!hasFields(perSlot, ["dice", "fixed", "repeat"]) || Object.keys(perSlot).length === 0) return false;
+    const extraDice = readExtraDice(perSlot.dice);
+    return optional(perSlot, "dice", () => hasAmount && extraDice !== null
+      && diceCount(effect.formula || "") + extraDice.count * (9 - spellLevel) <= 100)
+      && optional(perSlot, "fixed", value => hasAmount && isInteger(value, 1, 999))
+      && optional(perSlot, "repeat", value => isInteger(value, 1, MAX_REPEATS - 1)
+        && 1 + value * (9 - spellLevel) <= MAX_REPEATS);
+  }
+
+  function scaleStep(step, { spellLevel, characterLevel, effectiveLevel }) {
+    const scaling = step.scaling;
+    if (!scaling) return { step, repeat: 1 };
+    const effect = step.effect && { ...step.effect };
+    if (spellLevel === 0) {
+      const tier = Object.assign({}, ...CANTRIP_TIERS.filter(level => level <= characterLevel).map(level => scaling.tiers[level]));
+      const { repeat = 1, ...changes } = tier;
+      return { step: effect ? { ...step, effect: { ...effect, ...changes } } : step, repeat };
+    }
+    const difference = Math.max(0, Math.min(9, effectiveLevel) - spellLevel);
+    if (!difference) return { step, repeat: 1 };
+    const perSlot = scaling.perSlot;
+    const addedDice = readExtraDice(perSlot.dice);
+    const addedFixed = (perSlot.fixed || 0) * difference;
+    if (addedDice) {
+      const dice = `${addedDice.count * difference}d${addedDice.sides}`;
+      effect.formula = effect.formula ? effect.formula + "+" + dice : dice + (effect.fixed ? suffix(effect.fixed) : "");
+      delete effect.fixed;
+    }
+    if (addedFixed) {
+      if (!effect.formula) effect.fixed += addedFixed;
+      else effect.formula += addedFixed <= 999 ? suffix(addedFixed) : suffix(perSlot.fixed).repeat(difference);
+    }
+    return { step: effect ? { ...step, effect } : step, repeat: 1 + (perSlot.repeat || 0) * difference };
+  }
+
+  function resolveSpellSteps(steps, cast) {
+    const expanded = [];
+    const instances = [];
+    for (const original of steps || []) {
+      const { step, repeat } = scaleStep(original, cast);
+      // 依賴前一步結果時，每次判定都有自己的後續步驟。
+      const parents = step.when ? instances[step.when.step] : [null];
+      if (expanded.length + parents.length * repeat > MAX_STEPS * MAX_REPEATS) return null;
+      const indices = [];
+      for (const parent of parents) {
+        for (let index = 1; index <= repeat; index += 1) {
+          if (parent === null && repeat === 1) expanded.push(step);
+          else expanded.push({ ...step, ...(parent === null ? {} : { when: { ...step.when, step: parent } }),
+            repeatLabel: parents.length * repeat > 1 ? `第 ${indices.length + 1}／${parents.length * repeat} 次` : "" });
+          indices.push(expanded.length - 1);
+        }
+      }
+      instances.push(indices);
+    }
+    return expanded;
+  }
+
+  function normalize(steps, spellLevel) {
     if (!Array.isArray(steps) || steps.length > MAX_STEPS) return null;
     for (const [index, step] of steps.entries()) {
-      if (!hasFields(step, ["label", "detail", "check", "effect", "when", "onSuccess"])
+      if (!hasFields(step, ["label", "detail", "check", "effect", "when", "onSuccess", "scaling"])
         || !optional(step, "label", value => isText(value, 160))
         || !optional(step, "detail", value => isText(value, 600))
         || !optional(step, "check", isCheck)
-        || !optional(step, "effect", value => isEffect(value, step.check))
+        || !optional(step, "effect", value => isEffect(value, step.check, spellLevel))
         || (!step.effect && (!step.check || step.check.kind === "direct"))
-        || !optional(step, "onSuccess", member("half", "none"))) return null;
+        || !optional(step, "onSuccess", member("half", "none"))
+        || !optional(step, "scaling", value => isScaling(value, step, spellLevel))) return null;
       if (step.onSuccess === "half" && (step.effect?.kind !== "damage" || !member("target-save", "self-save")(step.check?.kind))) return null;
       if (step.when) {
         const { step: prior, result } = step.when;
@@ -113,6 +196,11 @@
         const checkKind = steps[prior].check?.kind;
         if (!checkKind || checkKind === "direct" || (checkKind === "attack" ? !member("hit", "miss")(result) : !member("success", "failure")(result))) return null;
       } else if (own(step, "when")) return null;
+    }
+    if (steps.some(step => step.scaling)) {
+      const casts = spellLevel === 0 ? CANTRIP_TIERS.map(characterLevel => ({ spellLevel, characterLevel, effectiveLevel: 0 }))
+        : [{ spellLevel, effectiveLevel: 9 }];
+      if (casts.some(cast => !resolveSpellSteps(steps, cast))) return null;
     }
     return cloneFrozen(steps);
   }
@@ -221,13 +309,13 @@
         else values.push(...(attack?.damage || []));
         if (!values.length && extra !== null) note = parts(note, "請使用武器或徒手的手動數值");
       }
-      const label = step.label || check.label || kindLabels[effect?.kind] || "結算";
+      const label = [step.label || check.label || kindLabels[effect?.kind] || "結算", step.repeatLabel].filter(Boolean).join("｜");
       return { step, label, check, attack, note: parts(note, effect?.kind !== "manual" && effect?.text), values };
     });
   }
 
-  function describeSteps(steps) {
-    return (normalize(steps) || []).map(({ label, check, effect, when, onSuccess }, index) => {
+  function describeSteps(steps, spellLevel) {
+    return (normalize(steps, spellLevel) || []).map(({ label, check, effect, when, onSuccess, scaling }, index) => {
       const ability = abilityLabels[check?.ability] || (check?.ability === "spellcasting" ? "施法屬性" : "");
       const attack = { weapon: "武器", unarmed: "徒手", spell: "法術" }[check?.attack] || "";
       const distance = { melee: "近戰", ranged: "遠程" }[check?.mode] || "";
@@ -237,11 +325,16 @@
       const dcLabel = typeof dc === "number" ? "DC " + dc : dc?.source === "spell" ? "施法 DC"
         : dc?.source === "ability" ? "DC 8＋熟練＋" + abilityLabels[dc.ability] : "";
       const amount = effect?.formula || effect?.fixed;
+      const tiers = Object.entries(scaling?.tiers || {}).map(([level, tier]) =>
+        level + " 級：" + [tier.formula ?? tier.fixed ?? tier.text, tier.repeat && tier.repeat + " 次"].filter(value => value !== undefined).join("、"));
+      const perSlot = scaling?.perSlot;
+      const upcast = perSlot && "每升一環：" + [perSlot.dice, perSlot.fixed, perSlot.repeat && perSlot.repeat + " 次"]
+        .filter(Boolean).map(value => "+" + value).join("、");
       return [label || "第 " + (index + 1) + " 步", when && "第 " + (when.step + 1) + " 步" + outcomeLabels[when.result] + "時",
         checkLabel, check?.kind === "attack" && ability, dcLabel, effect && kindLabels[effect.kind],
         amount === undefined ? "" : String(amount), effect?.kind === "manual" && effect.text,
         effect?.target === "self" && "套用自身", effect?.target === "choice" && "自己或他人",
-        onSuccess === "half" && "成功減半"].filter(Boolean).join("・");
+        onSuccess === "half" && "成功減半", ...tiers, upcast].filter(Boolean).join("・");
     });
   }
 
@@ -291,10 +384,10 @@
   function checkRows(item) {
     const { check, label } = item;
     if (check.kind === "direct") return [];
-    const row = { label: check.label, detail: check.detail };
+    const row = { label: [check.label, item.step.repeatLabel].filter(Boolean).join("｜"), detail: check.detail };
     if (check.kind === "target-save") return [row];
     if (check.bonus === null) return [{ ...row, detail: parts(row.detail, "缺少數值，請手動擲骰") }];
-    const displayLabel = label === row.label ? label : label + "｜" + row.label;
+    const displayLabel = label === row.label ? label : label + "｜" + check.label;
     return [{ ...row, label: displayLabel, expression: "1d20" + suffix(check.bonus) }];
   }
 
@@ -482,18 +575,20 @@
 
   const running = new Set();
   async function run(steps, options = {}) {
-    const normalized = normalize(steps);
+    const normalized = normalize(steps, options.spellCast?.spellLevel);
     if (!normalized?.length) return { ok: false, reason: "invalid-steps", results: [] };
+    const resolved = options.spellCast ? resolveSpellSteps(normalized, options.spellCast) : normalized;
+    if (!resolved) return { ok: false, reason: "invalid-steps", results: [] };
     const key = options.key ?? options.trigger;
     if (key && running.has(key)) return { ok: false, reason: "busy", results: [] };
     if (key) running.add(key);
     try {
       const target = await pickHealingTarget(normalized, options);
       if (!target || options.canApply?.() === false) return { ok: false, reason: "canceled", results: [] };
-      const plans = buildPlan(normalized, options);
+      const plans = buildPlan(resolved, options);
       const rows = plans.flatMap(item => [...checkRows(item), ...effectRows(item, target)]);
       if (!canRollRows(rows)) return { ok: false, reason: "invalid-expression", results: [] };
-      const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(normalized);
+      const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(resolved);
       if (ammoBlocker) {
         globalScope.AppDialog?.notify?.(ammoBlocker, { tone: "warning" });
         return { ok: false, reason: "ammunition", results: [] };
@@ -514,5 +609,6 @@
     }
   }
 
-  globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, normalize, describeSteps, present, run, applyEffect, createHealingTargetControl });
+  globalScope.TabletopResolution = Object.freeze({ MAX_STEPS, MAX_REPEATS, CANTRIP_TIERS, normalize, describeSteps,
+    resolveSpellSteps, present, run, applyEffect, createHealingTargetControl });
 })(typeof window !== "undefined" ? window : globalThis);

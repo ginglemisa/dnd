@@ -288,9 +288,9 @@
     return extras;
   }
 
-  function normalizeResolutionField(value) {
+  function normalizeResolutionField(value, spellLevel) {
     if (value.resolution === undefined) return {};
-    const resolution = globalScope.TabletopResolution?.normalize?.(value.resolution);
+    const resolution = globalScope.TabletopResolution?.normalize?.(value.resolution, spellLevel);
     return resolution ? { resolution } : null;
   }
 
@@ -3067,7 +3067,7 @@
   function normalizeSpell(value, budget = { left: EXTRA_LIMIT }, candidateClasses = null) {
     if (!isPlainObject(value)) return null;
     const extras = takeExtras(value, [...SPELL_KEYS, ...SPELL_LEGACY_KEYS], budget);
-    const resolution = normalizeResolutionField(value);
+    const resolution = normalizeResolutionField(value, value.level);
     if (!extras || !resolution || typeof value.spellId !== "string" || !SPELL_ID_PATTERN.test(value.spellId)) return null;
     const nameZh = cleanSpellName(value.nameZh);
     const description = cleanText(value.description, SPELL_LIMITS.description);

@@ -1619,11 +1619,22 @@
     return globalScope.TabletopResolution.present(buildRollEntries(entry, castResult, numbers, outcomes), options);
   }
 
+  function getCustomSpellCastContext(spell, { effectiveLevel = spell.level, storedSpell, numbers } = {}) {
+    return { spellLevel: spell.level, effectiveLevel, characterLevel: storedSpell ? numbers.characterLevel : getCharacterLevel() };
+  }
+
+  function getCustomCastAmmoBlocker(spell, castResult) {
+    if (!spell?.resolution?.length) return "";
+    const steps = globalScope.TabletopResolution.resolveSpellSteps(spell.resolution, getCustomSpellCastContext(spell, castResult));
+    return globalScope.TabletopActions?.getAttackAmmoBlocker?.(steps) || "";
+  }
+
   async function resolveCustomCast(spell, entry, castResult, trigger, summary) {
     if (!spell?.resolution?.length) return false;
     await globalScope.TabletopResolution.run(spell.resolution, {
       title: `${spell.nameZh}施法結果`, sourceLabel: spell.nameZh, trigger, summary,
       numbers: getResolutionCastNumbers(entry, castResult),
+      spellCast: getCustomSpellCastContext(spell, castResult),
       spellEffectBonuses: castResult.storedSpell ? {} : getSpellOutcomeBonuses(entry.spellClass),
       healingTarget: castResult.healingTarget
     });
@@ -1824,7 +1835,7 @@
             if (JSON.stringify(customSpell ? getCustomSpell() : globalScope.SpellCatalog.getSpell(spellId)) !== initialSpell
               || (concentration && mode.getConcentrationSpellId() !== currentId)) return { ok: false, message: STORED_SPELL_CHANGED };
             if (healingTarget && !healingTarget.read()) return { ok: false, message: "請先選這次治療的對象。" };
-            const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(customSpell?.resolution);
+            const ammoBlocker = getCustomCastAmmoBlocker(customSpell, { effectiveLevel: record.level, storedSpell: true, numbers: record.stats });
             if (ammoBlocker) return { ok: false, message: ammoBlocker };
             if (!inventory.spendStoredSpell(entry.itemSpell.uid, record)) return { ok: false, message: STORED_SPELL_CHANGED };
             if (concentration) mode.setConcentrationSpellId(spellId, "", { silent: true });
@@ -2246,6 +2257,7 @@
     // 法術用的施法數字和角色卡第一列不同時（給予法術的來源、兼職職業的法術）：{ ability, label, modifier, saveDc, attackBonus, text }；相同時 null。
     getEntryCastNumbers,
     getResolutionCastNumbers,
+    getCustomCastAmmoBlocker,
     resolveCustomCast,
     isSpellCurrentlySelected,
     showSpellDetail,
