@@ -7650,8 +7650,7 @@ async function verifyFirstLoadDefaults(browser, url) {
           assert(await note.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
           const noteBox = await note.boundingBox();
           const toolsBox = await visit.locator(".workspace-home__tools").boundingBox();
-          const licenseBox = await visit.locator(".workspace-home__footer").boundingBox();
-          assert(noteBox.y >= toolsBox.y + toolsBox.height && noteBox.y + noteBox.height <= licenseBox.y, "the notice sits between backups and the licence");
+          assert(noteBox.y >= toolsBox.y + toolsBox.height, "the backup notice follows the tools");
           assert((await install.boundingBox()).height >= 44, "the install target is large enough to tap");
           await install.click();
           const guide = visit.getByRole("dialog", { name: "加入主畫面", exact: true });

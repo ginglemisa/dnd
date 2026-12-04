@@ -111,6 +111,8 @@
     status.setAttribute("role", "status");
     brand.append(heading);
     masthead.append(brand);
+    const tools = element("nav", "workspace-home__tools");
+    tools.setAttribute("aria-label", "選角頁面工具");
 
     let opening = false;
     async function openAction(action, message) {
@@ -135,15 +137,18 @@
         }, "無法建立角色，請重試。");
       }), button("匯入 JSON", "workspace-home__secondary", onImport));
       top.append(intro, controls);
+      for (const [label, action] of [["匯出 JSON", onExport], ["自創房規資料庫", onLibrary]]) {
+        if (action) tools.append(button(label, "workspace-home__link", action));
+      }
     }
 
-    const footer = element("footer", "workspace-home__footer");
-    const legal = element("a", "legal-about-trigger", "授權聲明");
+    const legal = element("a", "workspace-home__link legal-about-trigger", "授權聲明");
     legal.href = "#legal-about-modal";
-    footer.append(legal);
+    tools.append(legal);
 
     home.replaceChildren(masthead);
     if (top.childElementCount) home.append(top);
+    home.append(tools);
     if (loading || error || !characters.length) {
       const empty = element("section", "workspace-home__empty");
       if (error) {
@@ -172,12 +177,6 @@
     }
 
     if (!loading && !error) {
-      const tools = element("nav", "workspace-home__tools");
-      tools.setAttribute("aria-label", "資料");
-      for (const [label, action] of [["匯出 JSON", onExport], ["自創房規資料庫", onLibrary]]) {
-        if (action) tools.append(button(label, "workspace-home__link", action));
-      }
-      home.append(tools);
       if (onExportOldCharacter) {
         const oldCharacter = element("div", "workspace-home__backup-note");
         oldCharacter.append(element("p", null, "無法搬遷的舊角色資料仍存於原處。"),
@@ -203,7 +202,7 @@
         home.append(backup);
       }
     }
-    home.append(status, footer);
+    home.append(status);
     if (!wasVisible) document.body.prepend(home);
     document.body.classList.add("workspace-home-open");
     if (focus && !loading) heading.focus();

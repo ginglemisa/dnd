@@ -341,8 +341,16 @@ async function verifyWorkspace(browser, url) {
       const heading = await title.boundingBox();
       assert(logo.x + logo.width <= heading.x && heading.x + heading.width <= width);
       assert(Math.abs(logo.y + logo.height / 2 - heading.y - heading.height / 2) <= 1);
+      assert(Math.abs(logo.height - heading.height) <= 2, "the single-line title and logo scale together");
       assert.equal(await title.evaluate(node => getComputedStyle(node).outlineStyle), "none");
       assert.equal(await page.locator("#spell-search-fab, #equipment-search-fab").filter({ visible: true }).count(), 0);
+      const tools = page.getByRole("navigation", { name: "選角頁面工具" });
+      assert.deepEqual(await tools.locator("button, a").allTextContents(), ["匯出 JSON", "自創房規資料庫", "授權聲明"]);
+      const actions = await page.locator(".workspace-home__actions").boundingBox();
+      const links = await tools.locator("button, a").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      const roles = await page.locator(".workspace-home__roles").boundingBox();
+      assert(links.every(link => link.y === links[0].y && link.y >= actions.y + actions.height && link.bottom <= roles.y));
+      assert(Math.abs(links[2].right - (roles.x + roles.width)) <= 1, "tools align to the right edge of the roster");
     }
     await page.getByRole("button", { name: "新增角色", exact: true }).click();
     await page.getByText("一步步建立 1 級角色，適合新手。", { exact: true }).waitFor();

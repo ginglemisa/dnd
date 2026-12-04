@@ -47,13 +47,14 @@
 }
 
 .workspace-home__brand {
+  --logo-width: clamp(7.2rem, 21vw, 13.5rem);
   display: flex;
   align-items: center;
   gap: clamp(0.75rem, 2vw, 1.5rem);
 }
 
 .workspace-home__brand .legal-modal-logo {
-  width: clamp(7.2rem, 21vw, 13.5rem);
+  width: var(--logo-width);
   margin: 0;
 }
 
@@ -71,9 +72,9 @@
   padding: 0;
   background: none;
   border: 0;
-  font-size: clamp(1.05rem, 2vw, 1.5rem);
-  letter-spacing: 0.06em;
-  line-height: 1.2;
+  font-size: calc(var(--logo-width) * 0.31);
+  letter-spacing: 0.02em;
+  line-height: 1.05;
 }
 
 .workspace-home__title:focus {
@@ -233,13 +234,19 @@
   }
 }
 
-.workspace-home__tools {
-  margin-top: 1rem;
-  column-gap: 1rem;
+.workspace-home > .workspace-home__tools {
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0 clamp(0.5rem, 2vw, 1rem);
+  margin-top: 0.25rem;
 }
 
-.workspace-home button.workspace-home__link,
-.workspace-home__footer a {
+.workspace-home__tools + .workspace-home__roles,
+.workspace-home__tools + .workspace-home__empty {
+  margin-top: 0.5rem;
+}
+
+.workspace-home .workspace-home__link {
   width: auto;
   min-height: 44px;
   padding: 0;
@@ -248,16 +255,12 @@
   box-shadow: none;
   color: var(--accent);
   font-size: var(--fs-md);
+  font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 0.22em;
 }
 
-.workspace-home__footer {
-  margin-top: auto;
-  padding: 1.7rem 0 0.7rem;
-}
-
-.workspace-home__footer a {
+.workspace-home a.workspace-home__link {
   display: inline-flex;
   align-items: center;
 }
