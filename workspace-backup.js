@@ -402,7 +402,7 @@
     const replacements = new Map();
     const replaceLibrary = Boolean(incoming.library && (wholesale || type === "library" || works.problems.length));
     const replaceRoles = type === "character" && (tooManyRoles || journalProblems.length > 0);
-    if (problems.length) {
+    if (type === "journal" || problems.length) {
       const replacementRoles = mergeRoles(current, incoming, replaceLibrary ? [] : works.remaps,
         replaceLibrary ? incoming.library : works.value, { wholesale, forceNew: replaceRoles });
       const candidates = replaceRoles ? current.roles.map(role => role.id) : [null];
@@ -428,7 +428,12 @@
       ...works.renamed.map(work => ({ label: user().kindLabel(work.kind) + "同名，將另存為", value: work.to })),
       ...(incoming.library ? [{ label: "自創房規容量", value: miB(db.bytes(local)) + " → " + miB(db.bytes(works.value || incoming.library)) }] : []),
       ...(embeddedBook ? [{ label: "隨附冒險日誌", value: pages(embeddedBook) + " 頁" }] : []),
-      ...(type === "journal" || wholesale ? [{ label: "新增冒險日誌", value: addedPages + " 頁" }] : []),
+      ...(type === "journal" ? [
+        { label: "目前日誌", value: pages(current.journals.get(incoming.owner)) + " 頁" },
+        { label: "匯入檔案", value: pages(incoming.journal) + " 頁" },
+        { label: "加在頁末時新增", value: addedPages + " 頁" }
+      ] : []),
+      ...(wholesale ? [{ label: "新增冒險日誌", value: addedPages + " 頁" }] : []),
       ...(incoming.journals?.has(pendingOwner()) ? [{ label: "待分配的冒險日誌", value: pages(incoming.journals.get(pendingOwner())) + " 頁" }] : [])
     ];
     const replacementChanges = [
