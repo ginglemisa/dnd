@@ -1,4 +1,4 @@
-/* Independent journal: no character state, sharing, or character autosave hooks. */
+/* Journal pages and v1 book JSON, independent of character state. */
 (function () {
   "use strict";
   const STORAGE_KEY = "dnd.adventureJournal.v1";
@@ -33,8 +33,10 @@
   let pageIndex = 0;
   let draft = null;
   let originalDraft = "";
+  let draftVersion = null;
   let newPage = false;
   let root, body, form, footer, pageCount;
+  let returnFocus;
   let opened = false;
   let busy = false;
   let background = [];
@@ -42,6 +44,9 @@
   let loadError = false;
   let storageUnavailable = false;
   let revision = 0;
+  let generation = 0;
+  let pageVersions = new Map();
+  let preparing;
   let searchPanel, searchInput, searchClear, searchSummary, searchResults;
   let searchOpen = false;
   let searchQuery = "";
@@ -105,11 +110,118 @@
       Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
   }
 
-  // Each operation opens and closes its own connection. Resolve only on transaction
-  // completion: request success alone does not guarantee a durable write.
-  function accessBook(mode, operation) {
+  function emptyMeta() {
+    return { revision: 0, generation: 0, order: [] };
+  }
+
+  function snapshotOf(meta, entries, versions) {
+    return { book: { ...emptyBook(), entries }, revision: meta.revision, generation: meta.generation, pageVersions: versions };
+  }
+
+  function bookConflict() {
+    return new Error("其他分頁已更新日誌。修改仍保留；請先複製編輯內容，再重新開啟日誌。");
+  }
+
+  function readFrom(tx, done, fail) {
+    const meta = tx.objectStore("journalMeta").get("main");
+    const pages = tx.objectStore("journalPages").getAll();
+    pages.onsuccess = () => {
+      try {
+        const current = meta.result || emptyMeta();
+        const records = new Map(pages.result.map(record => [record.id, record]));
+        if (records.size !== current.order.length || new Set(current.order).size !== records.size) {
+          throw new Error("日誌頁序和儲存的頁面不一致。");
+        }
+        const pageVersions = new Map();
+        const entries = current.order.map(id => {
+          const record = records.get(id);
+          if (record?.entry?.id !== id || !Number.isSafeInteger(record.revision) || record.revision < 1) {
+            throw new Error("日誌頁面資料無法讀取。");
+          }
+          pageVersions.set(id, record.revision);
+          return record.entry;
+        });
+        const verified = validateBook({ ...emptyBook(), entries });
+        done(snapshotOf(current, verified.entries, pageVersions));
+      } catch (error) { fail(error); }
+    };
+  }
+
+  function writeBook(tx, next, meta) {
+    const pages = tx.objectStore("journalPages");
+    pages.clear();
+    const versions = new Map();
+    next.entries.forEach(entry => {
+      pages.put({ id: entry.id, revision: meta.revision, entry });
+      versions.set(entry.id, meta.revision);
+    });
+    tx.objectStore("journalMeta").put(meta, "main");
+    return snapshotOf(meta, next.entries, versions);
+  }
+
+  function replaceIn(tx, expectedRevision, next, done, fail) {
+    const read = tx.objectStore("journalMeta").get("main");
+    read.onsuccess = () => {
+      try {
+        const current = read.result || emptyMeta();
+        if (current.revision !== expectedRevision) throw bookConflict();
+        const verified = validateBook(next);
+        done(writeBook(tx, verified, {
+          revision: current.revision + 1, generation: current.generation + 1, order: verified.entries.map(entry => entry.id)
+        }));
+      } catch (error) { fail(error); }
+    };
+  }
+
+  function appendTo(tx, expectedRevision, entries, done, fail) {
+    const meta = tx.objectStore("journalMeta");
+    const read = meta.get("main");
+    read.onsuccess = () => {
+      try {
+        const current = read.result || emptyMeta();
+        if (current.revision !== expectedRevision) throw bookConflict();
+        if (!entries.length) { done({ revision: current.revision }); return; }
+        const verified = validateBook({ ...emptyBook(), entries }).entries;
+        const pages = tx.objectStore("journalPages");
+        const next = { ...current, revision: current.revision + 1, order: [...current.order, ...verified.map(entry => entry.id)] };
+        verified.forEach(entry => pages.add({ id: entry.id, revision: next.revision, entry }));
+        meta.put(next, "main");
+        done({ revision: next.revision });
+      } catch (error) { fail(error); }
+    };
+  }
+
+  function mergeBooks(current, incoming) {
+    const entries = [...current.entries];
+    const byId = new Map(entries.map(entry => [entry.id, entry]));
+    const incomingIds = new Set(incoming.entries.map(entry => entry.id));
+    const added = [];
+    for (const entry of incoming.entries) {
+      const content = JSON.stringify(entry);
+      let id = entry.id;
+      let suffix = 1;
+      while (byId.has(id) || (id !== entry.id && incomingIds.has(id))) {
+        const existing = byId.get(id);
+        if ((id === entry.id || !incomingIds.has(id)) && existing && JSON.stringify({ ...existing, id: entry.id }) === content) {
+          id = null;
+          break;
+        }
+        id = `${entry.id}-import-${suffix++}`;
+      }
+      if (id === null) continue;
+      const next = { ...entry, id };
+      byId.set(id, next);
+      entries.push(next);
+      added.push(next);
+    }
+    return { book: { ...emptyBook(), entries }, added };
+  }
+
+  // Raise the legacy schema version without changing the original book. Already
+  // loaded v1 bundles can no longer write to the source after we start migrating.
+  function readLegacyBook() {
     return new Promise((resolve, reject) => {
-      let db, transaction, result, failure, settled = false;
+      let db, transaction, result, settled = false;
       const finish = error => {
         if (settled) return;
         settled = true;
@@ -122,31 +234,69 @@
         finish(new Error("日誌資料庫回應逾時，請重試。"));
       }, 10000);
       let request;
-      try { request = window.indexedDB.open(DATABASE_NAME, 1); }
+      try { request = window.indexedDB.open(DATABASE_NAME, 2); }
       catch (error) { finish(error); return; }
-      request.onblocked = () => finish(new Error("請關閉其他舊版日誌分頁後重試。"));
+      request.onblocked = () => finish(Object.assign(new Error("請關閉其他舊版日誌分頁後重試。"), { journalBlocked: true }));
       request.onerror = () => finish(request.error);
       request.onupgradeneeded = () => {
         if (settled) { request.transaction.abort(); return; }
-        request.result.createObjectStore("books");
+        if (!request.result.objectStoreNames.contains("books")) request.result.createObjectStore("books");
       };
       request.onsuccess = () => {
         db = request.result;
         if (settled) { db.close(); return; }
         db.onversionchange = () => db.close();
         try {
-          transaction = db.transaction("books", mode);
+          transaction = db.transaction("books", "readonly");
           transaction.oncomplete = () => finish();
-          transaction.onabort = () => finish(failure || transaction.error || new Error("日誌儲存已中止。"));
-          const store = transaction.objectStore("books");
-          const read = store.get("main");
-          read.onsuccess = () => {
-            try { result = operation(read.result, store); }
-            catch (error) { failure = error; transaction.abort(); }
-          };
+          transaction.onabort = () => finish(transaction.error || new Error("日誌儲存已中止。"));
+          const read = transaction.objectStore("books").get("main");
+          read.onsuccess = () => { result = read.result; };
         } catch (error) { finish(error); }
       };
     });
+  }
+
+  async function migrateLegacyBook() {
+    const storage = window.Twd20Data;
+    const current = await storage.transaction(["journalMeta"], "readonly", (tx, done) => {
+      const lookup = tx.objectStore("journalMeta").get("main");
+      lookup.onsuccess = () => done(lookup.result);
+    });
+    if (current) return;
+    const legacy = await readLegacyBook();
+    const localRaw = window.dndStorage.getItem(STORAGE_KEY);
+    const raw = legacy === undefined ? localRaw : JSON.stringify(legacy?.book ?? legacy);
+    let next;
+    try { next = raw === null ? emptyBook() : validateBook(JSON.parse(raw)); }
+    catch (error) { throw Object.assign(error, { journalRaw: raw, journalInvalid: true }); }
+    try {
+      await storage.transaction(storage.JOURNAL_STORES, "readwrite", (tx, done, fail) => {
+        const lookup = tx.objectStore("journalMeta").get("main");
+        lookup.onsuccess = () => {
+          if (lookup.result) return;
+          try {
+            if (raw === null) tx.objectStore("journalMeta").put(emptyMeta(), "main");
+            else done(writeBook(tx, next, { revision: 1, generation: 1, order: next.entries.map(entry => entry.id) }));
+          } catch (error) { fail(error); }
+        };
+      });
+    } catch (_error) {
+      throw Object.assign(new Error("舊日誌尚未完成轉存，原始資料仍保留。請重試，或先下載備份。"), { journalRaw: raw, journalMigration: true });
+    }
+    if (localRaw !== null && localRaw === raw && window.dndStorage.getItem(STORAGE_KEY) === localRaw) {
+      window.dndStorage.removeItem(STORAGE_KEY);
+    }
+  }
+
+  function ready() {
+    if (!preparing) preparing = migrateLegacyBook().catch(error => { preparing = null; throw error; });
+    return preparing;
+  }
+
+  function readCurrent() {
+    const storage = window.Twd20Data;
+    return storage.transaction(storage.JOURNAL_STORES, "readonly", readFrom);
   }
 
   function setStoragePending(pending) {
@@ -154,74 +304,51 @@
     root.setAttribute("aria-busy", String(pending));
   }
 
+  function acceptSnapshot(snapshot) {
+    book = snapshot.book;
+    revision = snapshot.revision;
+    generation = snapshot.generation;
+    pageVersions = snapshot.pageVersions;
+    searchIndex = null;
+    storedRaw = null;
+    loadError = false;
+  }
+
   async function load() {
     storedRaw = window.dndStorage.getItem(STORAGE_KEY);
     loadError = false;
     storageUnavailable = false;
     revision = 0;
+    generation = 0;
+    pageVersions = new Map();
     searchIndex = null;
     book = emptyBook();
-    let record;
     try {
-      record = await accessBook("readonly", value => value);
-    } catch (_error) {
-      storageUnavailable = true;
+      await ready();
+      acceptSnapshot(await readCurrent());
+    } catch (error) {
+      storedRaw = error.journalRaw ?? storedRaw;
+      loadError = error.journalInvalid === true;
+      storageUnavailable = !loadError;
       // Keep the legacy copy available for backup; never overwrite an unread DB.
       if (storedRaw) {
         try { book = validateBook(JSON.parse(storedRaw)); } catch (_invalid) { loadError = true; }
       }
-      window.AppDialog.notify("日誌儲存空間暫時無法讀取。原始資料仍保留，請重試；舊日誌可先下載備份。", { tone: "error" });
-      return;
-    }
-    if (record !== undefined) {
-      revision = record?.revision ?? 0;
-      storedRaw = JSON.stringify(record?.book ?? record);
-    }
-    try {
-      if (storedRaw !== null) book = validateBook(JSON.parse(storedRaw));
-    } catch (_error) {
-      loadError = true;
-      window.AppDialog.notify("本機日誌無法讀取，原始資料仍保留。請先匯出備份，再匯入有效日誌。", { tone: "error" });
-      return;
-    }
-    if (record === undefined && storedRaw !== null) {
-      const legacyRaw = storedRaw;
-      try {
-        // The second check and initial write share a transaction, so two tabs
-        // migrating simultaneously cannot replace one another's newer book.
-        record = await accessBook("readwrite", (current, store) => {
-          if (current !== undefined) return current;
-          const migrated = { revision: 1, book };
-          store.put(migrated, "main");
-          return migrated;
-        });
-        revision = record.revision;
-        storedRaw = JSON.stringify(record.book ?? record);
-        book = validateBook(record.book);
-        if (window.dndStorage.getItem(STORAGE_KEY) === legacyRaw) window.dndStorage.removeItem(STORAGE_KEY);
-      } catch (_error) {
-        storageUnavailable = true;
-        window.AppDialog.notify("舊日誌尚未完成轉存，原始資料仍保留。請重試，或先下載備份。", { tone: "error" });
-      }
+      const message = error.journalMigration || error.journalBlocked ? error.message : loadError
+        ? "本機日誌無法讀取，原始資料仍保留。請先匯出備份，再匯入有效日誌。"
+        : "日誌儲存空間暫時無法讀取。原始資料仍保留，請重試；舊日誌可先下載備份。";
+      window.AppDialog.notify(message, { tone: "error" });
     }
   }
 
-  async function persist(next) {
+  async function withStoragePending(operation) {
     if (storageUnavailable) return false;
     const focus = document.activeElement;
     setStoragePending(true);
     try {
-      const record = await accessBook("readwrite", (current, store) => {
-        if ((current?.revision ?? 0) !== revision) {
-          throw new Error("其他分頁已更新日誌。修改仍保留；請先複製編輯內容，再重新開啟日誌。");
-        }
-        const updated = { revision: (Number.isSafeInteger(revision) ? revision : 0) + 1, book: next };
-        store.put(updated, "main");
-        return updated;
-      });
-      revision = record.revision;
+      return await operation();
     } catch (error) {
-      const message = error.message.startsWith("其他分頁") ? error.message
+      const message = error?.message?.startsWith("其他分頁") ? error.message
         : "日誌未儲存：本機空間不足或瀏覽器禁止儲存。原始日誌與編輯內容仍保留，請重試。";
       window.AppDialog.notify(message, { tone: "error" });
       return false;
@@ -229,12 +356,47 @@
       setStoragePending(false);
       if (focus?.isConnected) focus.focus({ preventScroll: true });
     }
-    storedRaw = JSON.stringify(next);
-    book = next;
-    searchIndex = null;
-    loadError = false;
-    window.dndStorage.removeItem(STORAGE_KEY);
-    return true;
+  }
+
+  function persistPage(id, entry, expectedVersion, expectedGeneration) {
+    return withStoragePending(async () => {
+      const next = entry ? validateBook({ ...emptyBook(), entries: [entry] }).entries[0] : null;
+      const storage = window.Twd20Data;
+      const committed = await storage.transaction(storage.JOURNAL_STORES, "readwrite", (tx, done, fail) => {
+        const meta = tx.objectStore("journalMeta");
+        const pages = tx.objectStore("journalPages");
+        const readMeta = meta.get("main");
+        const readPage = pages.get(id);
+        readPage.onsuccess = () => {
+          try {
+            const current = readMeta.result || emptyMeta();
+            const previous = readPage.result;
+            if (current.generation !== expectedGeneration || (previous?.revision ?? null) !== expectedVersion) throw bookConflict();
+            const order = next ? (previous ? current.order : [...current.order, id]) : current.order.filter(pageId => pageId !== id);
+            const nextMeta = { ...current, order, revision: current.revision + 1 };
+            const version = nextMeta.revision;
+            if (next) pages.put({ id, revision: version, entry: next });
+            else pages.delete(id);
+            meta.put(nextMeta, "main");
+            done({ revision: nextMeta.revision, version });
+          } catch (error) { fail(error); }
+        };
+      });
+      const index = book.entries.findIndex(item => item.id === id);
+      if (next && index < 0) book.entries.push(next);
+      if (next && index >= 0) book.entries[index] = next;
+      if (!next && index >= 0) book.entries.splice(index, 1);
+      if (next) pageVersions.set(id, committed.version);
+      else pageVersions.delete(id);
+      searchIndex = null;
+      if (committed.revision === revision + 1) revision = committed.revision;
+      else {
+        // Only fetch the rest of the book when another tab changed it. Our own
+        // save has already committed, so a failed refresh does not undo it.
+        try { acceptSnapshot(await readCurrent()); } catch (_error) { /* On reopen or export, read from storage again. */ }
+      }
+      return true;
+    });
   }
 
   function button(label, action, icon) {
@@ -367,6 +529,7 @@
       if (!draft) return;
       const target = event.target;
       if (target.dataset.journalField) {
+        if (target.dataset.journalField === "adventureDate") target.setCustomValidity("");
         draft[target.dataset.journalField] = target.type === "checkbox" ? target.checked : target.value;
       } else if (target.dataset.storyField) {
         draft.storyRewards[Number(target.dataset.storyIndex)][target.dataset.storyField] = target.value;
@@ -400,10 +563,11 @@
     });
   }
 
-  async function open() {
+  async function open(trigger = document.activeElement) {
     if (opened || busy) return;
     if (!root) createModal();
     draft = null;
+    returnFocus = trigger?.currentTarget || trigger;
     opened = true;
     root.hidden = false;
     background = [...document.body.children].filter(element => element !== root && element.id !== "app-toast" && element.id !== "scroll-buttons" && !["SCRIPT", "STYLE"].includes(element.tagName))
@@ -434,10 +598,20 @@
     updateSearch();
     root.hidden = true;
     opened = false;
+    book = emptyBook();
+    storedRaw = null;
+    pageVersions.clear();
+    searchIndex = null;
+    originalDraft = "";
+    draftVersion = null;
+    form = null;
+    body.replaceChildren();
     background.forEach(({ element, inert }) => { if (element.isConnected) element.inert = inert; });
     background = [];
     document.documentElement.classList.remove("journal-open");
-    document.getElementById("utility-menu-toggle")?.focus();
+    const fallback = document.getElementById("workspace-home-title") || document.getElementById("utility-menu-toggle");
+    (returnFocus?.getClientRects?.().length ? returnFocus : fallback)?.focus();
+    returnFocus = null;
   }
 
   function dirty() { return draft !== null && JSON.stringify(draft) !== originalDraft; }
@@ -486,6 +660,7 @@
       fields.filter(([, , type]) => type === "number").forEach(([key]) => { draft[key] = draft[key] === null ? "" : String(draft[key]); });
       alFields.forEach(([key]) => { draft[key] = draft[key] === null ? "" : String(draft[key]); });
     }
+    draftVersion = { generation, page: isNew ? null : pageVersions.get(draft.id) };
     if (draft.alFormat && !draft.storyRewards.length) draft.storyRewards.push({ title: "", content: "" });
     originalDraft = JSON.stringify(draft);
     render();
@@ -738,15 +913,15 @@
   }
 
   async function save() {
-    if (!draft || !form.reportValidity()) return false;
+    if (!draft) return false;
+    const date = form.querySelector("#journal-adventureDate");
+    date.setCustomValidity(draft.adventureDate && !validDate(draft.adventureDate) ? "冒險日期格式無效，請使用 YYYY-MM-DD。" : "");
+    if (!form.reportValidity()) return false;
     const entry = { ...draft, storyRewards: draft.storyRewards.map(reward => ({ ...reward })) };
     fields.filter(([, , type]) => type === "number").forEach(([key]) => { entry[key] = entry[key] === "" ? null : Number(entry[key]); });
     alFields.forEach(([key]) => { entry[key] = entry[key] === "" ? null : Number(entry[key]); });
-    const entries = book.entries.slice();
-    if (newPage) entries.push(entry);
-    else entries[pageIndex] = entry;
-    if (!await persist({ kind: KIND, version: 1, entries })) return false;
-    if (newPage) pageIndex = entries.length - 1;
+    if (!await persistPage(entry.id, entry, draftVersion.page, draftVersion.generation)) return false;
+    pageIndex = Math.max(0, book.entries.findIndex(item => item.id === entry.id));
     draft = null;
     render();
     window.AppDialog.notify("日誌已儲存到本機。", { tone: "success" });
@@ -774,6 +949,22 @@
   }
 
   async function importFile(file) {
+    if (!loadError) {
+      const selected = book.entries[pageIndex]?.id;
+      const imported = await window.WorkspaceBackup.importFile(file, {
+        trigger: root.querySelector('[data-journal-action="import"]'), allowedKinds: ["journal"],
+        chooseAnother: () => root.querySelector("#journal-import-file").click()
+      });
+      if (imported) {
+        setStoragePending(true);
+        try { await load(); } finally { setStoragePending(false); }
+        pageIndex = Math.max(0, book.entries.findIndex(entry => entry.id === selected));
+        render();
+      }
+      return;
+    }
+    // With an unreadable legacy source, ordinary merge is unsafe. Keep the
+    // existing explicit recovery path and leave the source until commit.
     let imported;
     try {
       if (!/\.json$/i.test(file.name) || (file.type && !["application/json", "text/json", "text/plain"].includes(file.type))) {
@@ -789,7 +980,13 @@
       message: `將以 ${imported.entries.length} 頁的匯入日誌取代本機整本日誌。建議先取消並匯出 JSON 備份。${dirty() ? "尚未儲存的編輯內容也會被取代。" : ""}`,
       cancelLabel: "取消，保留日誌", confirmLabel: "取代整本日誌", intent: "danger"
     });
-    if (!confirmed || !await persist(imported)) return;
+    if (!confirmed) return;
+    const storage = window.Twd20Data;
+    const restored = await withStoragePending(() => storage.transaction(storage.JOURNAL_STORES, "readwrite",
+      (tx, done, fail) => replaceIn(tx, revision, imported, done, fail)));
+    if (!restored) return;
+    if (window.dndStorage.getItem(STORAGE_KEY) === storedRaw) window.dndStorage.removeItem(STORAGE_KEY);
+    acceptSnapshot(restored);
     draft = null;
     pageIndex = 0;
     render();
@@ -863,11 +1060,13 @@
       if (action === "save") { await save(); return; }
       if (action === "edit") { edit(false); return; }
       if (action === "delete") {
+        const target = book.entries[pageIndex];
+        const expected = draftVersion && draft ? draftVersion : { generation, page: pageVersions.get(target.id) };
         const confirmed = await window.AppDialog.requestDecision({
           title: "刪除此頁日誌？", message: "此頁及尚未儲存的修改將被刪除，無法復原。其他頁面仍會保留。",
           cancelLabel: "保留此頁", confirmLabel: "刪除此頁", intent: "danger"
         });
-        if (!confirmed || !await persist({ ...book, entries: book.entries.filter((_, index) => index !== pageIndex) })) return;
+        if (!confirmed || !await persistPage(target.id, null, expected.page, expected.generation)) return;
         draft = null;
         pageIndex = Math.max(0, Math.min(pageIndex, book.entries.length - 1));
         render();
@@ -884,8 +1083,16 @@
       }
       if (action === "next") pageIndex = Math.min(book.entries.length - 1, pageIndex + 1);
       if (action === "export") {
-        const raw = loadError ? storedRaw : JSON.stringify(book, null, 2);
-        const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
+        const trigger = root.querySelector('[data-journal-action="export"]');
+        if (!loadError && !storageUnavailable) {
+          if (await window.WorkspaceBackup.download("journal", { trigger })) {
+            window.AppDialog.notify("已匯出整本冒險日誌 JSON。", { tone: "success" });
+          }
+          render();
+          return;
+        }
+        if (storedRaw === null) { render(); return; }
+        const url = URL.createObjectURL(new Blob([storedRaw], { type: "application/json" }));
         const link = document.createElement("a");
         link.href = url;
         link.download = `adventure-journal-${new Date().toISOString().slice(0, 10)}.json`;
@@ -902,5 +1109,6 @@
     }
   }
 
+  window.AdventureJournal = Object.freeze({ open, ready, validate: validateBook, readFrom, replaceIn, appendTo, mergeBooks });
   document.getElementById("adventure-journal-btn")?.addEventListener("click", open);
 })();

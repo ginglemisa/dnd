@@ -6,6 +6,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 const LIBRARY_KEY = "dnd.userContentLibrary.v1";
 const dialog = page => page.locator('.app-dialog[aria-hidden="false"]').last();
@@ -109,7 +110,7 @@ async function shortRest(page) {
 }
 
 async function boot(page, url) {
-  await page.goto(url);
+  await gotoWorkspaceSheet(page, url);
   await page.waitForFunction(() => window.TabletopMode && window.UserContent && window.UserClassEditor);
   await closeLegalNotice(page);
 }
@@ -117,6 +118,52 @@ async function boot(page, url) {
 async function closeLegalNotice(page) {
   const close = page.locator("#legal-close-btn");
   if (await close.isVisible()) await close.click();
+}
+
+async function exportCharacter(page) {
+  await openMenu(page);
+  await page.locator("#export-json-btn").click();
+  const [download] = await Promise.all([page.waitForEvent("download"), action(page, "純角色資料").click()]);
+  return download;
+}
+
+async function importCharacter(page, file) {
+  await openMenu(page);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator("#import-json-btn").click()]);
+  await chooser.setFiles(file);
+  await Promise.all([page.waitForEvent("load"), action(page, "合併並匯入").click()]);
+  await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()
+    && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+}
+
+async function removeWithReview(page, operation) {
+  const confirmation = action(page, "移除作品");
+  const result = await Promise.race([
+    operation.then(value => ({ completed: true, value })),
+    confirmation.waitFor().then(() => ({ completed: false }))
+  ]);
+  if (result.completed) return result.value;
+  await confirmation.click();
+  return operation;
+}
+
+async function failCharacterWrites(page) {
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    window.restoreFailedCharacterWrites = () => { IDBObjectStore.prototype.put = put; };
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === "characters") throw new DOMException("full", "QuotaExceededError");
+      return put.apply(this, args);
+    };
+  });
+}
+
+async function assertShareStorageIsolated(page) {
+  const saved = await page.evaluate(async key => ({
+    legacy: localStorage.getItem(key),
+    workspace: (await indexedDB.databases()).some(record => record.name === Twd20Data.DATABASE)
+  }), LIBRARY_KEY);
+  assert.deepEqual(saved, { legacy: null, workspace: false });
 }
 
 async function test(browser, url) {
@@ -160,23 +207,18 @@ async function test(browser, url) {
     console.log("聽潮師：臺上使用、重讀與短休完成，正在驗證備份與分享。");
 
     await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
-    await openMenu(page);
-    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#export-json-btn").click()]);
+    const download = await exportCharacter(page);
     const exported = fs.readFileSync(await download.path(), "utf8");
     const backup = JSON.parse(exported);
-    assert.equal(backup.class, id);
-    assert.equal(backup.subclass, subclass);
-    assert.equal(backup.__userContent.subclasses[0].class, id);
+    assert.equal(backup.character.state.class, id);
+    assert.equal(backup.character.state.subclass, subclass);
+    assert.equal(backup.library.subclasses[0].class, id);
     const mobile = await fresh.newPage();
     await boot(mobile, url);
-    await openMenu(mobile);
-    await mobile.locator("#import-json-btn").click();
-    const [importChooser] = await Promise.all([mobile.waitForEvent("filechooser"), action(mobile, "選擇 JSON 檔案").click()]);
-    await Promise.all([mobile.waitForEvent("load"), importChooser.setFiles({
+    await importCharacter(mobile, {
       name: "tide-keeper.json", mimeType: "application/json", buffer: Buffer.from(exported)
-    })]);
-    await mobile.waitForFunction(id => document.getElementById("class").value === id
-      && sessionStorage.getItem("dnd.pendingJsonImport.v1") === null, id);
+    });
+    await mobile.waitForFunction(id => document.getElementById("class")?.value === id, id);
     await mobile.waitForLoadState();
     await closeLegalNotice(mobile);
     assert.equal(await tableResource(mobile, id), 1);
@@ -188,6 +230,7 @@ async function test(browser, url) {
     const conflicts = mobile.locator("#user-cl-subclass-levels-error");
     await dialog(mobile).getByLabel("9 級", { exact: true }).uncheck();
     await action(mobile, "儲存職業").click();
+    await conflicts.waitFor();
     assert.match(await conflicts.innerText(), /觀潮守望者的深潮聽覺（9 級）/u);
     assert.equal(await conflicts.evaluate(el => {
       const rect = el.getBoundingClientRect();
@@ -199,13 +242,15 @@ async function test(browser, url) {
     const [chooser] = await Promise.all([
       mobile.waitForEvent("filechooser"), action(mobile, "從 JSON 檔加入").click()
     ]);
-    const friend = { ...backup.__userContent.classes[0], id: "user-cl-island01", name: "尋島人" };
+    const friend = { ...backup.library.classes[0], id: "user-cl-island01", name: "尋島人" };
     await chooser.setFiles({ name: "friend-class.json", mimeType: "application/json",
       buffer: Buffer.from(JSON.stringify({ class: "bard", __userContent: { version: 2, classes: [friend] } })) });
+    const preview = mobile.locator('.app-dialog[data-variant="workspace-import"]');
+    await preview.waitFor();
+    assert.match(await preview.innerText(), /自創房規/u);
+    await action(mobile, "合併並匯入").click();
     await mobile.waitForFunction(() => UserContent.getClasses().some(item => item.name === "尋島人"));
-    const resultDialog = mobile.locator('.app-dialog[data-variant="user-library-merge"]');
-    assert.match(await resultDialog.innerText(), /尋島人（職業）/u);
-    assert.match(await resultDialog.innerText(), /要使用加入的職業，請在數值頁的職業選單選擇。/u);
+    assert.equal(await mobile.locator('#class option[value="user-cl-island01"]').textContent(), "尋島人");
     assert.equal(await mobile.evaluate(() => document.getElementById("class").value), id, "adding a friend's work keeps the existing character on a phone");
 
     await openMenu(page);
@@ -219,7 +264,7 @@ async function test(browser, url) {
       await boot(share, shareUrl);
       assert.deepEqual(await share.evaluate(() => getCharacterClassEntries()), [{ classId: id, level: 9, subclassId: subclass }]);
       assert.equal(await tableResource(share, id), 0);
-      assert.equal(await share.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+      await assertShareStorageIsolated(share);
     } finally {
       await shareDevice.close();
     }
@@ -251,23 +296,23 @@ async function test(browser, url) {
     assert.match(pdf, /深潮聽覺/);
     assert.doesNotMatch(pdf, /聽潮師\(自創\)/u);
 
-    const missing = await page.evaluate(({ id, subclass }) => {
+    const missing = await removeWithReview(page, page.evaluate(async ({ id, subclass }) => {
       const custom = UserContent.getClassRecord(id);
       const classLibrary = UserContent.getState();
       const character = { class: id, level: "9", subclass, __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 5 }] },
         __hitDiceUsed: { [id]: 1, fighter: 2 } };
       applyStateObject(character);
-      const removed = UserContent.removeClass(id, { previous: custom });
+      const removed = await UserContent.removeClass(id, { previous: custom });
       if (!removed.ok) throw new Error("Expected to remove the custom class.");
       const orphaned = collectStateObject();
       const proficiency = getCharacterProficiencySources();
       applyStateObject(orphaned);
-      if (!UserContent.replaceLibrary(classLibrary).ok) throw new Error("Expected to restore the custom class.");
+      if (!(await UserContent.replaceLibrary(classLibrary)).ok) throw new Error("Expected to restore the custom class.");
       UserContent.load();
       applyStateObject(orphaned);
       return { beforeRestore: [orphaned.class, orphaned.level, orphaned.subclass, orphaned.__hitDiceUsed],
         after: getCharacterHitDice().map(entry => [entry.classId, entry.used]), proficiency };
-    }, { id, subclass });
+    }, { id, subclass }));
     assert.deepEqual(missing.beforeRestore, [id, "9", subclass, { [id]: 1, fighter: 2 }]);
     assert.deepEqual(missing.after, [[id, 1], ["fighter", 2]]);
     assert.deepEqual(missing.proficiency.map(entry => [entry.classId, entry.starting]), [["fighter", false]]);
@@ -293,7 +338,7 @@ async function verifyAttachedLibraries(page, classId, subclassId) {
   await page.locator("#user-cl-feature-1-resource-share").check();
   await action(page, "儲存職業").click();
   await action(page, "關閉").click();
-  const classLibrary = await page.evaluate(({ classId, subclassId, parentLibraryId, childLibraryId }) => {
+  const classLibrary = await page.evaluate(async ({ classId, subclassId, parentLibraryId, childLibraryId }) => {
     const pool = (id, name, shortName, attach, option) => ({
       id, name, shortName, attach, picks: [{ level: 1, value: 1 }], optionSeq: 1, options: [option]
     });
@@ -309,7 +354,7 @@ async function verifyAttachedLibraries(page, classId, subclassId) {
       pool(childLibraryId, "深潮路標", "潮標", { kind: "subclass", id: subclassId },
         { n: 1, name: "聽音定位", text: "把手放到礁石上辨認海潮。", spells: [{ n: 1, spell: "shield", use: "longRest" }], spellSeq: 1 })
     ] };
-    if (!UserContent.replaceLibrary(definition).ok) throw new Error("Expected to attach both libraries.");
+    if (!(await UserContent.replaceLibrary(definition)).ok) throw new Error("Expected to attach both libraries.");
     applyStateObject({ class: "fighter", level: "5",
       __multiclass: { enabled: true, classes: [{ classId, level: 2, subclassId }] },
       __userClassOptions: { libraries: { [childLibraryId]: [childLibraryId + "-o1"] } } });
@@ -340,24 +385,25 @@ async function verifyAttachedLibraries(page, classId, subclassId) {
   await classGroup.locator(".user-library-item__edit").first().click();
   await page.locator("#user-cl-feature-1-resource-share").uncheck();
   await action(page, "儲存職業").click();
+  await dialog(page).getByRole("alert").filter({ hasText: /子職「觀潮守望者」.*選項庫「潮線符記」/su }).waitFor();
   assert.match(await dialog(page).innerText(), /子職「觀潮守望者」.*選項庫「潮線符記」/su);
   assert.equal(await tableResource(page, classId), 1);
   await action(page, "取消").click();
   await action(page, "放棄修改").click();
   await action(page, "關閉").click();
-  await page.evaluate(({ classId, subclassId }) => {
+  await removeWithReview(page, page.evaluate(async ({ classId, subclassId }) => {
     const saved = collectStateObject();
     applyStateObject({ ...saved, class: classId, level: "9", subclass: subclassId,
       __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 5 }] } });
-    if (!UserContent.removeClass(classId).ok || !saveAllFields()) throw new Error("Expected to persist while class is absent.");
-  }, { classId, subclassId });
+    if (!(await UserContent.removeClass(classId)).ok || !await saveAllFields()) throw new Error("Expected to persist while class is absent.");
+  }, { classId, subclassId }));
   await boot(page, page.url());
   assert.deepEqual(await spells(), []);
   const picks = await page.evaluate(() => collectStateObject().__userClassOptions.libraries);
   assert.deepEqual(picks, { [parentLibraryId]: [parentLibraryId + "-o1"], [childLibraryId]: [childLibraryId + "-o1"] });
-  await page.evaluate(library => {
+  await page.evaluate(async library => {
     const saved = collectStateObject();
-    if (!UserContent.replaceLibrary(library).ok) throw new Error("Expected to restore the original class and its libraries.");
+    if (!(await UserContent.replaceLibrary(library)).ok) throw new Error("Expected to restore the original class and its libraries.");
     applyStateObject(saved);
   }, classLibrary);
   assert.deepEqual(await spells(), ["light", "shield"]);
@@ -368,7 +414,7 @@ async function verifyClassWithBackgroundAndOfficialOptions(page, classId) {
   const backgroundId = "user-bg-wavesong";
   const featId = "user-feat-docksong";
   const optionId = "user-co-reefcall";
-  const result = await page.evaluate(({ classId, backgroundId, featId, optionId }) => {
+  const result = await page.evaluate(async ({ classId, backgroundId, featId, optionId }) => {
     const library = UserContent.getState();
     const feat = { id: featId, name: "船歌嚮導", type: "origin", effects: [{ name: "船歌", text: "你能唱出港灣的舊歌。" }],
       grants: { advantage: ["表演"] } };
@@ -376,7 +422,7 @@ async function verifyClassWithBackgroundAndOfficialOptions(page, classId) {
       feat: { id: featId }, skills: ["表演", "察覺"], tool: { fixed: "長笛" }, equipmentA: "長笛" };
     const invocation = { id: optionId, kind: "invocation", name: "礁鳴回聲", text: "你能從回聲感到魔力。",
       prereq: { level: 2 }, spell: { id: "detect-magic", use: "at-will" } };
-    if (!UserContent.replaceLibrary({ ...library, feats: [feat], backgrounds: [background], classOptions: [invocation] }).ok) {
+    if (!(await UserContent.replaceLibrary({ ...library, feats: [feat], backgrounds: [background], classOptions: [invocation] })).ok) {
       throw new Error("Expected to attach the origin feat, background and invocation.");
     }
     applyStateObject({ class: classId, level: "5", background: backgroundId, race: "human",
@@ -411,7 +457,7 @@ async function verifyItemAndCreatureReferences(page, classId) {
   const gearId = "user-item-tidepin1";
   const creatureId = "user-creature-tidegull";
   const creatureName = "潮尾鷗";
-  const installed = await page.evaluate(({ classId, gearId, creatureId, creatureName }) => {
+  const installed = await page.evaluate(async ({ classId, gearId, creatureId, creatureName }) => {
     const original = UserContent.getState();
     const record = UserContent.getClassRecord(classId);
     const n = record.featureSeq + 1;
@@ -424,7 +470,7 @@ async function verifyItemAndCreatureReferences(page, classId) {
     const item = { id: gearId, name: "潮紋別針", kind: "wondrous", rarity: "uncommon", use: "worn",
       attunement: true, grants: { resistances: ["cold"] } };
     const definition = { ...original, classes, items: [item], creatures: [creature] };
-    if (!UserContent.replaceLibrary(definition).ok) throw new Error("Expected to attach the item and creature.");
+    if (!(await UserContent.replaceLibrary(definition)).ok) throw new Error("Expected to attach the item and creature.");
     applyStateObject({ class: classId, level: "9", background: "soldier", race: "human" });
     openCharacterFeatures("class");
     return definition;
@@ -449,20 +495,20 @@ async function verifyItemAndCreatureReferences(page, classId) {
   }, gearId);
   assert.equal(saved.attuned, true);
   assert.deepEqual(saved.shared, [[gearId], [creatureId]]);
-  const after = await page.evaluate(({ definition, uid }) => {
+  const after = await removeWithReview(page, page.evaluate(async ({ definition, uid }) => {
     const state = collectStateObject();
-    if (!UserContent.replaceLibrary({ ...definition, items: [] }).ok) throw new Error("Expected to remove only the item template.");
+    if (!(await UserContent.replaceLibrary({ ...definition, items: [] })).ok) throw new Error("Expected to remove only the item template.");
     applyStateObject(state);
     const held = Inventory.getState().items.find(item => item.uid === uid);
     const active = getActiveEffectSources().some(entry => entry.source.kind === "item");
     return { held: held?.uid, active, size: Inventory.getState().items.length };
-  }, { definition: installed, uid: saved.uid });
+  }, { definition: installed, uid: saved.uid }));
   assert.deepEqual(after, { held: saved.uid, active: false, size: 1 });
   console.log("潮紋別針與潮尾鷗：主職能力可開資料卡，物品欄的實例保留，缺物品作品時暫停效果，分享均帶相依作品。");
 }
 
 async function verifyMainClassOptions(page, classId) {
-  const { record, featureId } = await page.evaluate(classId => {
+  const { record, featureId } = await page.evaluate(async classId => {
     const original = UserContent.getClassRecord(classId);
     const n = original.featureSeq + 1;
     const feature = { n, level: 4, name: "潮紋路引", text: "休息時擇一條潮路。",
@@ -471,7 +517,7 @@ async function verifyMainClassOptions(page, classId) {
         { n: 2, name: "雷潮", text: "浪頭帶走雷聲。", grants: { resistances: ["thunder"] } }
       ] } };
     const record = { ...original, featureSeq: n, features: [...original.features, feature] };
-    if (!UserContent.saveClass(record).ok) throw new Error("Expected to attach the class option set.");
+    if (!(await UserContent.saveClass(record)).ok) throw new Error("Expected to attach the class option set.");
     applyStateObject({ class: "fighter", level: "5", background: "soldier", race: "human",
       __multiclass: { enabled: true, classes: [{ classId, level: 4 }] } });
     openCharacterFeatures("class", null, { classId });
@@ -504,17 +550,17 @@ async function verifyMainClassOptions(page, classId) {
   assert.deepEqual(await readResistance(), []);
   assert.deepEqual(await picks(), [nextId]);
   assert.deepEqual(await picks(true), []);
-  await page.evaluate(classId => {
+  await removeWithReview(page, page.evaluate(async classId => {
     const state = collectStateObject();
     state.__multiclass.classes.find(entry => entry.classId === classId).level = 4;
     applyStateObject(state);
-    if (!UserContent.removeClass(classId).ok || !saveAllFields()) throw new Error("Expected to save with the custom class missing.");
-  }, classId);
+    if (!(await UserContent.removeClass(classId)).ok || !await saveAllFields()) throw new Error("Expected to save with the custom class missing.");
+  }, classId));
   await boot(page, page.url());
   assert.deepEqual(await picks(), [nextId]);
   assert.deepEqual(await readResistance(), []);
-  await page.evaluate(record => {
-    if (!UserContent.saveClass(record).ok) throw new Error("Expected to restore the same custom class.");
+  await page.evaluate(async record => {
+    if (!(await UserContent.saveClass(record)).ok) throw new Error("Expected to restore the same custom class.");
   }, record);
   assert.deepEqual(await readResistance(), ["thunder"]);
   console.log("潮紋路引：兼職選項、短休取消與換選、降級、分享、缺件重開與恢復通過。");
@@ -522,7 +568,7 @@ async function verifyMainClassOptions(page, classId) {
 
 async function verifyMainClassFeatChoice(page, classId) {
   const featId = "user-feat-tidebone";
-  const { featureId, background, classRecord } = await page.evaluate(({ classId, featId }) => {
+  const { featureId, background, classRecord } = await page.evaluate(async ({ classId, featId }) => {
     const library = UserContent.getState();
     const original = UserContent.getClassRecord(classId);
     const n = original.featureSeq + 1;
@@ -534,7 +580,7 @@ async function verifyMainClassFeatChoice(page, classId) {
     const feat = { id: featId, name: "潮骨之力", type: "general", effects: [{ name: "潮骨", text: "海浪傷不著骨頭。" }],
       grants: { resistances: { choose: 1, from: ["cold", "thunder"] } } };
     const definition = { ...library, feats: [...library.feats, feat], classes: library.classes.map(record => record.id === classId ? classRecord : record) };
-    if (!UserContent.replaceLibrary(definition).ok) throw new Error("Expected to attach the feat-granting class.");
+    if (!(await UserContent.replaceLibrary(definition)).ok) throw new Error("Expected to attach the feat-granting class.");
     const background = library.backgrounds[0].id;
     applyStateObject({ class: "fighter", level: "4", background, race: "human",
       __multiclass: { enabled: true, classes: [{ classId, level: 5 }] } });
@@ -573,16 +619,16 @@ async function verifyMainClassFeatChoice(page, classId) {
     await boot(viewer, shareUrl.href);
     await viewer.waitForFunction(() => SHARE_MODE === true && getFeatUsageEntries().some(entry => entry.usable && entry.value === "user-feat-tidebone"));
     assert.deepEqual(await viewer.evaluate(() => getActiveEffectValues("resistances").map(entry => entry.value)), ["cold"]);
-    assert.equal(await viewer.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+    await assertShareStorageIsolated(viewer);
     assert.equal(await viewer.evaluate(id => UserContent.setClassFeatSelection(id, ""), featureId), false);
   } finally {
     await viewer.close();
   }
-  await page.evaluate(id => {
+  await page.evaluate(async id => {
     const saved = collectStateObject();
     saved.__multiclass.classes.find(entry => entry.classId === id).level = 3;
     applyStateObject(saved);
-    if (!saveAllFields()) throw new Error("Expected to save the lowered class level.");
+    if (!await saveAllFields()) throw new Error("Expected to save the lowered class level.");
   }, classId);
   await boot(page, page.url());
   const lowered = await snapshot();
@@ -591,12 +637,12 @@ async function verifyMainClassFeatChoice(page, classId) {
   assert.ok(!lowered.works.includes(featId));
   assert.equal(lowered.sharedSubchoice, undefined);
   assert.deepEqual(lowered.resistances, []);
-  await page.evaluate(({ classId, background, classRecord }) => {
+  await removeWithReview(page, page.evaluate(async ({ classId, background, classRecord }) => {
     const saved = collectStateObject();
-    if (!UserContent.removeClass(classId).ok || !UserContent.saveClass(classRecord).ok) throw new Error("Expected to restore the class.");
+    if (!(await UserContent.removeClass(classId)).ok || !(await UserContent.saveClass(classRecord)).ok) throw new Error("Expected to restore the class.");
     applyStateObject({ ...saved, class: classId, level: "19", background,
       __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 1 }] } });
-  }, { classId, background, classRecord });
+  }, { classId, background, classRecord }));
   const high = await snapshot();
   assert.ok(high.owned.includes(featId));
   assert.deepEqual(high.resistances, ["cold"]);
@@ -607,10 +653,10 @@ async function verifyMainClassFeatChoice(page, classId) {
 
 async function verifyStartingEquipment(page, classId) {
   const gearId = "user-item-shorekit";
-  await page.evaluate(gearId => {
+  await page.evaluate(async gearId => {
     const library = UserContent.getState();
     const item = { id: gearId, name: "岸行護片", kind: "wondrous", rarity: "common", use: "carried" };
-    if (!UserContent.replaceLibrary({ ...library, items: [item] }).ok) throw new Error("Expected to attach equipment template.");
+    if (!(await UserContent.replaceLibrary({ ...library, items: [item] })).ok) throw new Error("Expected to attach equipment template.");
   }, gearId);
   await openLibrary(page);
   const classes = await openKind(page, "classes");
@@ -656,7 +702,7 @@ async function verifyStartingEquipment(page, classId) {
   const withB = await holdings();
   assert.deepEqual(withB, { ...withA, total: withA.total + 5000 });
   await page.locator("#character-features-modal .app-dialog__close").click();
-  const issues = await page.evaluate(({ classId, gearId }) => {
+  const issues = await page.evaluate(async ({ classId, gearId }) => {
     const library = UserContent.getState();
     const original = UserContent.getClassRecord(classId);
     const template = UserContent.getItemRecord(gearId);
@@ -672,12 +718,12 @@ async function verifyStartingEquipment(page, classId) {
     const shareIncludesWork = share.items.some(item => item.id === gearId);
     const collision = { ...library, items: [{ ...template, text: "裝置上目前的另一件作品。" }] };
     const incoming = { version: 2, classes: [original], items: [template] };
-    if (!UserContent.replaceLibrary(collision).ok) throw new Error("Expected to prepare intentional ID collision.");
-    const merged = UserContent.mergeLibrary(incoming);
+    if (!(await UserContent.replaceLibrary(collision)).ok) throw new Error("Expected to prepare intentional ID collision.");
+    const merged = await UserContent.mergeLibrary(incoming);
     const resultClass = merged.added.find(item => item.kind === "classes");
     const resultItem = merged.added.find(item => item.kind === "items");
     const mapped = UserContent.getClassRecord(resultClass.id).equipment.A.items.find(item => item.kind === "magic").id === resultItem.id;
-    const repeated = UserContent.mergeLibrary(incoming);
+    const repeated = await UserContent.mergeLibrary(incoming);
     return { previewOnly, shareIncludesWork, mapped, repeated: repeated.added.length };
   }, { classId, gearId });
   assert.deepEqual(issues, { previewOnly: true, shareIncludesWork: true, mapped: true, repeated: 0 });
@@ -772,7 +818,7 @@ async function testCasting(browser, url) {
     assert.deepEqual(await owners(), [id, "wizard"]);
     const manual = await page.evaluate(async () => {
       await SpellManagement.setManual(true, { confirm: false });
-      return { saved: saveAllFields(), backup: collectStateObject().__spellManagement, share: collectShareState().__spellManagement };
+      return { saved: await saveAllFields(), backup: collectStateObject().__spellManagement, share: collectShareState().__spellManagement };
     });
     assert.equal(manual.saved, true);
     assert.deepEqual(manual.backup.automaticPreparations.entries.filter(entry => entry.spellId === "magic-missile")
@@ -812,10 +858,10 @@ async function verifyGrantedCustomSpell(page, id) {
   const spell = "custom-spell-mistglow01";
   const race = "user-race-mistfolk";
   const key = `${race}-t1-s1`;
-  const hasPrepared = await page.evaluate(({ id, spell, race }) => {
+  const hasPrepared = await page.evaluate(async ({ id, spell, race }) => {
     const previous = collectStateObject();
     const library = UserContent.getLibrary();
-    const result = UserContent.replaceLibrary({ ...library,
+    const result = await UserContent.replaceLibrary({ ...library,
       spells: [{ spellId: spell, nameZh: "霧光", level: 1, school: "塑能", castingTime: "action", ritual: false,
         rangeType: "touch", rangeFeet: 10, verbal: true, somatic: true, material: false, duration: "instant",
         concentration: false, description: "手心亮起微光。", classes: [id] }],
@@ -856,10 +902,10 @@ async function verifyGrantedCustomSpell(page, id) {
   await switchModes();
   assert.equal(await freeUse(), true);
   const original = await page.evaluate(() => UserContent.getLibrary());
-  await page.evaluate(() => {
-    UserContent.replaceLibrary({ ...UserContent.getLibrary(), spells: [] });
-    saveAllFields();
-  });
+  await removeWithReview(page, page.evaluate(async () => {
+    await UserContent.replaceLibrary({ ...UserContent.getLibrary(), spells: [] });
+    await saveAllFields();
+  }));
   await boot(page, page.url());
   assert.equal(await page.evaluate(key => collectStateObject().__spellManagement.freeUses[key], key), 1);
   await page.evaluate(library => UserContent.replaceLibrary(library), original);
@@ -874,7 +920,7 @@ async function verifyGrantedCustomSpell(page, id) {
 async function verifyMainClassSpellGrant(page, classId) {
   const spellId = "custom-spell-mist-thread";
   const advancedSpellId = "custom-spell-mist-trail";
-  const { grantKey, record } = await page.evaluate(({ classId, spellId, advancedSpellId }) => {
+  const { grantKey, record } = await page.evaluate(async ({ classId, spellId, advancedSpellId }) => {
     const library = UserContent.getState();
     const original = UserContent.getClassRecord(classId);
     const n = original.featureSeq + 1;
@@ -888,7 +934,7 @@ async function verifyMainClassSpellGrant(page, classId) {
       concentration: false, description: "光線照亮指尖。作一次難度 {法術DC} 的豁免。", classes: [classId, "wizard"] };
     const definitions = { ...library, classes: library.classes.map(item => item.id === classId ? record : item),
       spells: [...library.spells, spell, { ...spell, spellId: advancedSpellId, nameZh: "深霧結路" }] };
-    if (!UserContent.replaceLibrary(definitions).ok) throw new Error("Expected to attach class spell grants.");
+    if (!(await UserContent.replaceLibrary(definitions)).ok) throw new Error("Expected to attach class spell grants.");
     applyStateObject({ class: "wizard", level: "2", background: "soldier", race: "human", int: "12", wis: "18",
       "spellcasting-ability": "int",
       __multiclass: { enabled: true, classes: [{ classId, level: 4, options: { values: { "mc-spellcasting-ability": "wis" }, lists: {} } }] } });
@@ -941,27 +987,28 @@ async function verifyMainClassSpellGrant(page, classId) {
     data.__multiclass.classes.find(entry => entry.classId === record.id).level = 4;
     applyStateObject(data);
   }, record);
-  await page.evaluate(({ record, grantKey }) => {
+  await removeWithReview(page, page.evaluate(async ({ record, grantKey }) => {
     SpellManagement.setFreeUse(grantKey, 0, true);
-    if (!UserContent.removeClass(record.id).ok) throw new Error("Expected to remove the class.");
-    if (!saveAllFields()) throw new Error("Expected to save with the class missing.");
-  }, { record, grantKey });
+    if (!(await UserContent.removeClass(record.id)).ok) throw new Error("Expected to remove the class.");
+    if (!await saveAllFields()) throw new Error("Expected to save with the class missing.");
+  }, { record, grantKey }));
   await boot(page, page.url());
   assert.equal(await page.evaluate(key => collectStateObject().__spellManagement.freeUses[key], grantKey), 1);
-  await page.evaluate(record => {
-    if (!UserContent.saveClass(record).ok) throw new Error("Expected to restore the spell-granting class.");
+  await page.evaluate(async record => {
+    if (!(await UserContent.saveClass(record)).ok) throw new Error("Expected to restore the spell-granting class.");
   }, record);
   assert.equal(await page.evaluate(key => SpellManagement.getSourceEntries().some(entry => entry.sourceKey === key), grantKey), true);
   assert.equal(await page.evaluate(key => SpellManagement.getFreeUse(key, 0), grantKey), true);
-  const originalSpell = await page.evaluate(spellId => {
+  const originalSpell = await removeWithReview(page, page.evaluate(async spellId => {
     const original = UserContent.getSpellRecord(spellId);
-    if (!UserContent.removeSpell(spellId).ok) throw new Error("Expected to remove the spell work.");
+    if (!(await UserContent.removeSpell(spellId)).ok) throw new Error("Expected to remove the spell work.");
     return original;
-  }, spellId);
+  }, spellId));
   await openLibrary(page);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), action(page, "從 JSON 檔加入").click()]);
   await chooser.setFiles({ name: "mist-thread.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ __saveVersion: 8, __userContent: { version: 2, spells: [originalSpell] } })) });
+  await action(page, "合併並匯入").click();
   await page.waitForFunction(key => SpellManagement.getSourceEntries().some(entry => entry.sourceKey === key), grantKey);
   assert.equal(await page.evaluate(key => SpellManagement.getSourceEntries().some(entry => entry.sourceKey === key), grantKey), true);
   assert.equal(await page.evaluate(key => SpellManagement.getFreeUse(key, 0), grantKey), true);
@@ -998,6 +1045,7 @@ async function testDirectClassGrants(browser, url) {
     await dialog(page).getByRole("spinbutton", { name: "最大 HP 加多少" }).fill("2");
     assert.match(await dialog(page).locator('[data-grant="hitPoints"] .user-content-grant__summary').innerText(), /每級 \+2/u);
     await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const id = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "潮蛻行者")?.id);
     assert.ok(id);
     await action(page, "關閉").click();
@@ -1028,7 +1076,10 @@ async function testDirectClassGrants(browser, url) {
     await page.keyboard.press("Escape");
     await page.locator("#multiclass-level-0").selectOption("2");
     assert.deepEqual(await result(), { saves: [], speed: [], hp: 0, picks: ["wis"] });
-    await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave()).__multiclass?.classes[0]?.level === 2);
+    await page.waitForFunction(id => {
+      const saved = JSON.parse(getStoredCharacterAutosave());
+      return saved?.__multiclass?.classes[0]?.level === 2 && saved.__userContentPicks?.[id]?.saves?.[0] === "wis";
+    }, featureId);
     await boot(page, url);
     await page.waitForFunction(() => getCharacterClassEntries().length === 2);
     assert.deepEqual(await result(), { saves: [], speed: [], hp: 0, picks: ["wis"] });
@@ -1041,7 +1092,7 @@ async function testDirectClassGrants(browser, url) {
       await boot(viewer, shareUrl.href);
       await viewer.waitForFunction(id => SHARE_MODE && UserContent.getClassRecord(id), id);
       assert.deepEqual(await viewer.evaluate(() => getActiveEffectValues("saves").map(entry => entry.value).sort()), ["cha", "wis"]);
-      assert.equal(await viewer.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+      await assertShareStorageIsolated(viewer);
     } finally {
       await viewer.close();
     }
@@ -1053,15 +1104,16 @@ async function testDirectClassGrants(browser, url) {
       weapons: { withProperty: [{ categories: ["simple"], properties: ["thrown"], authorNote: "保留的武器資料" }] },
       unarmedStrike: { type: "bludgeoning", ability: "str" }
     };
-    await page.evaluate(({ id, importedGrants }) => {
+    await page.evaluate(async ({ id, importedGrants }) => {
       const record = UserContent.getClassRecord(id);
       Object.assign(record.features[0].grants, importedGrants);
-      if (!UserContent.saveClass(record).ok) throw new Error("Expected to load accepted grant fields that the editor does not set.");
+      if (!(await UserContent.saveClass(record)).ok) throw new Error("Expected to load accepted grant fields that the editor does not set.");
     }, { id, importedGrants });
     await openLibrary(page);
     await (await openKind(page, "classes")).locator(".user-library-item__edit").click();
     await page.locator("#user-cl-feature-1-text").fill("換一段能力說明，原給予和自選應保留。");
     await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     assert.deepEqual(await page.evaluate(id => {
       const { acMinimum, weapons, unarmedStrike } = UserContent.getClassRecord(id).features[0].grants;
       return { acMinimum, weapons, unarmedStrike };
@@ -1093,17 +1145,18 @@ async function testClassToggleStates(browser, url) {
     assert.equal(await name.getAttribute("aria-invalid"), "true");
     await name.fill("潮膜");
     await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const id = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "霧紋護航人")?.id);
     assert.ok(id);
     await action(page, "關閉").click();
     const stateId = `${id}-f1`;
-    await page.evaluate(({ id, stateId }) => {
+    await page.evaluate(async ({ id, stateId }) => {
       const record = UserContent.getClassRecord(id);
       const feature = record.features[0];
       Object.assign(feature.state, { start: { use: { from: "self" } }, blocksCasting: true,
         temporaryHp: { kind: "classLevel", multiplier: 2 } });
       feature.stateGrants = [{ state: stateId, grants: { resistances: ["cold"], acBonus: { value: 2 } } }];
-      if (!UserContent.saveClass(record).ok) throw new Error("Expected to attach the state effects.");
+      if (!(await UserContent.saveClass(record)).ok) throw new Error("Expected to attach the state effects.");
       applyStateObject({ class: "fighter", level: "5", con: "14", hp: "33", race: "human",
         __multiclass: { enabled: true, classes: [{ classId: id, level: 3 }] } });
       TabletopMode.setMode("tabletop");
@@ -1133,7 +1186,7 @@ async function testClassToggleStates(browser, url) {
     const active = { active: true, remaining: 1, hp: 6, effects: [{ resistances: ["cold"], acBonus: { value: 2 } }] };
     assert.deepEqual(await read(), active);
     assert.deepEqual(await page.evaluate(() => [TabletopMode.getConcentrationSpellId(), TabletopMode.getCastingBlocker().blocked]), ["", true]);
-    await page.waitForFunction(stateId => JSON.parse(getStoredCharacterAutosave()).activeStates?.some(entry => entry.id === stateId), stateId);
+    await page.waitForFunction(stateId => JSON.parse(getStoredCharacterAutosave())?.activeStates?.some(entry => entry.id === stateId), stateId);
     const persisted = await page.evaluate(() => JSON.parse(getStoredCharacterAutosave()));
     assert.deepEqual(persisted.activeStates, [{ id: stateId }]);
     await boot(page, url);
@@ -1149,10 +1202,11 @@ async function testClassToggleStates(browser, url) {
     try {
       await boot(viewer, shareUrl.href);
       await viewer.waitForFunction(stateId => SHARE_MODE && TabletopMode.getStateDefinitions().some(state => state.id === stateId), stateId);
-      assert.deepEqual(await viewer.evaluate(({ stateId, libraryKey }) => {
+      assert.deepEqual(await viewer.evaluate(stateId => {
         const initiallyActive = TabletopMode.isStateActive(stateId);
-        return { initiallyActive, allowedInMemory: TabletopMode.startState(stateId).ok, storedLibrary: localStorage.getItem(libraryKey) };
-      }, { stateId, libraryKey: LIBRARY_KEY }), { initiallyActive: false, allowedInMemory: true, storedLibrary: null });
+        return { initiallyActive, allowedInMemory: TabletopMode.startState(stateId).ok };
+      }, stateId), { initiallyActive: false, allowedInMemory: true });
+      await assertShareStorageIsolated(viewer);
     } finally {
       await viewer.close();
     }
@@ -1220,6 +1274,7 @@ async function testClassFeatureTable(browser, url) {
       await row.locator("textarea").fill("讓你辨認一處潮水留下的痕跡。");
     }
     await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const record = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "潮印繪圖師"));
     assert.ok(record);
     const [usageColumn, diceColumn] = record.table;
@@ -1248,7 +1303,7 @@ async function testClassFeatureTable(browser, url) {
     await page.locator("#multiclass-level-0").selectOption("5");
     assert.deepEqual(await read(), { maximum: 2, choices: 2 });
     assert.equal(await page.evaluate(featureId => collectStateObject().__userContentPicks[featureId].options.length, featureId), 3);
-    await page.waitForFunction(id => JSON.parse(getStoredCharacterAutosave()).__multiclass?.classes.some(entry => entry.classId === id && entry.level === 5), record.id);
+    await page.waitForFunction(id => JSON.parse(getStoredCharacterAutosave())?.__multiclass?.classes.some(entry => entry.classId === id && entry.level === 5), record.id);
     await boot(page, url);
     await page.waitForFunction(() => getCharacterClassEntries().length === 2);
     await page.locator("#multiclass-level-0").selectOption("6");
@@ -1282,8 +1337,8 @@ async function testClassActionConfirmation(browser, url) {
         { n: 2, level: 1, name: "白潮", text: "白色浪花圍繞著你。", state: { label: "白潮" } },
         { n: 3, level: 1, name: "藍潮", text: "藍色浪花圍繞著你。", state: { label: "藍潮" } }
       ] };
-    await page.evaluate(record => {
-      if (!UserContent.saveClass(record).ok) throw new Error("Expected to add the conditional class action.");
+    await page.evaluate(async record => {
+      if (!(await UserContent.saveClass(record)).ok) throw new Error("Expected to add the conditional class action.");
       applyStateObject({ class: record.id, level: "3", con: "12", hp: "18", race: "human" });
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("overview");
@@ -1319,10 +1374,10 @@ async function testClassActionConfirmation(browser, url) {
     await openUse();
     const editor = await context.newPage();
     await boot(editor, url);
-    await editor.evaluate(id => {
+    await editor.evaluate(async id => {
       const work = UserContent.getClassRecord(id);
       work.features[0].actions[0].while = `${id}-f3`;
-      if (!UserContent.saveClass(work).ok) throw new Error("Expected to change the action's prerequisite state.");
+      if (!(await UserContent.saveClass(work)).ok) throw new Error("Expected to change the action's prerequisite state.");
     }, id);
     await page.waitForFunction(id => UserContent.getClassRecord(id).features[0].actions[0].while === `${id}-f3`, id);
     assert.equal(await page.evaluate(id => TabletopMode.isStateActive(`${id}-f2`), id), true);
@@ -1368,6 +1423,7 @@ async function testClassActionAuthor(browser, url) {
     await page.locator("#user-cl-feature-2-action-2-label").fill("循浪側步");
     await page.locator("#user-cl-feature-2-action-2-mode").selectOption("movement");
     await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const record = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "礁鼓師"));
     assert.ok(record);
     const [pool, feature] = record.features;
@@ -1439,7 +1495,7 @@ async function testClassCrafting(browser, url) {
     const featureId = `${id}-f1`;
     const models = ["user-item-tidebox1", "user-item-tidebox2", "user-item-tidebox3"];
     const names = ["定潮匣", "引潮匣", "藏潮匣"];
-    await page.evaluate(({ id, models, names }) => {
+    await page.evaluate(async ({ id, models, names }) => {
       const classes = [{ id, name: "潮匣師", shortName: { medium: "潮匣", narrow: "匣", pdf: "匣" }, hitDie: 8,
         primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
         proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
@@ -1448,7 +1504,7 @@ async function testClassCrafting(browser, url) {
             name: `${name}方案`, text: "讓匣子留住潮汐的聲音。", template: { kind: "magic", id: models[index] } })) } }] }];
       const items = names.map((name, index) => ({ id: models[index], name, kind: "wondrous", rarity: "uncommon", use: "worn", attunement: true,
         weight: 1, text: "只有持有人聽得到盒裡的潮聲。", pool: { label: "潮聲", max: 5, recover: "longRest", amount: 1 } }));
-      if (!UserContent.replaceLibrary({ version: 2, classes, items }).ok) throw new Error("Expected to add crafting recipes and fixed item templates.");
+      if (!(await UserContent.replaceLibrary({ version: 2, classes, items })).ok) throw new Error("Expected to add crafting recipes and fixed item templates.");
       applyStateObject({ class: "fighter", level: "5", con: "14", hp: "18", race: "human",
         __multiclass: { enabled: true, classes: [{ classId: id, level: 2 }] } });
       if (!Inventory.add({ magic: { id: models[0] }, quantity: 1 }, { newStack: true })) throw new Error("Expected to add a matching ordinary item.");
@@ -1505,17 +1561,12 @@ async function testClassCrafting(browser, url) {
     assert.equal(replacement.magic.id, models[1]);
     assert.deepEqual((await read()).find(entry => entry.uid === ordinary.uid), ordinary);
     await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
-    await openMenu(page);
-    const [backup] = await Promise.all([page.waitForEvent("download"), page.locator("#export-json-btn").click()]);
+    const backup = await exportCharacter(page);
     const restored = await browser.newPage();
     try {
       await boot(restored, url);
-      await openMenu(restored);
-      await restored.locator("#import-json-btn").click();
-      const [chooser] = await Promise.all([restored.waitForEvent("filechooser"), action(restored, "選擇 JSON 檔案").click()]);
-      await chooser.setFiles({ name: "tide-crafter.json", mimeType: "application/json", buffer: fs.readFileSync(await backup.path()) });
-      await restored.waitForFunction(uid => !sessionStorage.getItem("dnd.pendingJsonImport.v1")
-        && Inventory.getState().items.some(entry => entry.uid === uid), replacement.uid);
+      await importCharacter(restored, { name: "tide-crafter.json", mimeType: "application/json", buffer: fs.readFileSync(await backup.path()) });
+      await restored.waitForFunction(uid => Inventory.getState().items.some(entry => entry.uid === uid), replacement.uid);
       assert.deepEqual(await restored.evaluate(() => Inventory.getState().items), [ordinary, replacement]);
       assert.deepEqual(await restored.evaluate(featureId => collectStateObject().__userContentPicks[featureId].options, featureId),
         [`${featureId}-o1`, `${featureId}-o2`]);
@@ -1529,12 +1580,12 @@ async function testClassCrafting(browser, url) {
       await boot(viewer, shareUrl.href);
       await viewer.waitForFunction(() => SHARE_MODE && Inventory.getState().items.length === 2);
       assert.deepEqual(await viewer.evaluate(() => UserContent.getLibrary().items.map(item => item.id).sort()), models.slice(0, 2));
-      assert.equal(await viewer.evaluate(({ featureId, libraryKey }) => TabletopMode.getCraftingPreview(featureId, `${featureId}-o1`).ok
-        || localStorage.getItem(libraryKey) !== null, { featureId, libraryKey: LIBRARY_KEY }), false);
+      assert.equal(await viewer.evaluate(featureId => TabletopMode.getCraftingPreview(featureId, `${featureId}-o1`).ok, featureId), false);
+      await assertShareStorageIsolated(viewer);
     } finally {
       await viewer.close();
     }
-    await page.waitForFunction(uid => JSON.parse(getStoredCharacterAutosave()).__inventory.items.some(entry => entry.uid === uid), replacement.uid);
+    await page.waitForFunction(uid => JSON.parse(getStoredCharacterAutosave())?.__inventory?.items.some(entry => entry.uid === uid), replacement.uid);
     await boot(page, url);
     await page.waitForFunction(uid => Inventory.entries().some(entry => entry.uid === uid), replacement.uid);
     assert.deepEqual(await read(), [ordinary, replacement]);
@@ -1549,17 +1600,10 @@ async function testClassCrafting(browser, url) {
       tabletop: TabletopMode.collectState(), autosave: getStoredCharacterAutosave() }));
     const beforeFailure = await checkpoint();
     await page.locator('[data-rest="longRest"]').click();
-    await page.evaluate(() => {
-      const original = Storage.prototype.setItem;
-      window.restoreStorageAfterCraftingTest = () => { Storage.prototype.setItem = original; };
-      Storage.prototype.setItem = function (key, value) {
-        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
-        return original.call(this, key, value);
-      };
-    });
+    await failCharacterWrites(page);
     await action(page, "完成長休").click();
     await page.waitForFunction(() => Boolean(document.getElementById("tabletop-rest-error")?.textContent));
-    await page.evaluate(() => window.restoreStorageAfterCraftingTest());
+    await page.evaluate(() => window.restoreFailedCharacterWrites());
     assert.deepEqual(await checkpoint(), beforeFailure);
     await action(page, "取消").click();
     await page.locator('[data-rest="longRest"]').click();
@@ -1592,16 +1636,17 @@ async function testClassAttunement(browser, url) {
       await page.locator(ability + "-attunement-limit").selectOption(String(4 + index));
     }
     await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const id = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "星結織匠")?.id);
     assert.ok(id);
     await action(page, "關閉").click();
     assert.deepEqual(await page.evaluate(() => [getCharacterAttunementLimit(), getAttunementLimit("rogue", 12, "thief"),
       getAttunementLimit("rogue", 13, "thief")]), [3, 3, 4]);
-    const models = await page.evaluate(id => {
+    const models = await page.evaluate(async id => {
       const names = ["白星別針", "紅星別針", "藍星別針", "灰星別針", "紫星別針", "金星別針", "綠星別針"];
       const items = names.map((name, index) => ({ id: `user-item-attune0${index + 1}`, name, kind: "wondrous", rarity: "uncommon",
         use: "worn", weight: 1, attunement: true, text: "同調後可辨認別針上的星紋。" }));
-      if (!UserContent.replaceLibrary({ ...UserContent.getLibrary(), items }).ok) throw new Error("Expected to add attunement fixtures.");
+      if (!(await UserContent.replaceLibrary({ ...UserContent.getLibrary(), items })).ok) throw new Error("Expected to add attunement fixtures.");
       applyStateObject({ class: "fighter", level: "5", race: "human",
         __multiclass: { enabled: true, classes: [{ classId: id, level: 1 }] } });
       if (!Inventory.add(items.concat(items[0]).map(item => ({ magic: { id: item.id }, quantity: 1 })), { newStack: true })) {
@@ -1648,7 +1693,7 @@ async function testClassAttunement(browser, url) {
     } finally {
       await viewer.close();
     }
-    await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave()).__inventory.items.filter(entry => entry.attuned).length === 6);
+    await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave())?.__inventory?.items.filter(entry => entry.attuned).length === 6);
     await boot(page, url);
     await page.waitForFunction(() => Inventory.entries().length === 8);
     assert.deepEqual([await limit(), await attuned()], [4, models.slice(0, 6)]);
@@ -1665,7 +1710,7 @@ async function testClassChargeConversion(browser, url) {
   const featureId = `${id}-f2`;
   try {
     await boot(page, url);
-    const { ordinary, crafted, pool } = await page.evaluate(id => {
+    const { ordinary, crafted, pool } = await page.evaluate(async id => {
       const templateId = "user-item-sandlamp";
       const record = { id, name: "沙音織匠", shortName: { medium: "沙音", narrow: "沙", pdf: "沙" }, hitDie: 8,
         primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
@@ -1676,7 +1721,7 @@ async function testClassChargeConversion(browser, url) {
         { n: 2, level: 2, name: "聚沙流光", text: "讓成品補回流光。", chargeConversion: { bank: "either", minLevel: 1, amount: 2 } }] };
       const item = { id: templateId, name: "沙唱燈", kind: "wondrous", rarity: "uncommon", use: "worn", weight: 1,
         text: "燈芯低鳴。", pool: { label: "流光", max: 5, recover: "longRest", amount: 1 } };
-      if (!UserContent.replaceLibrary({ version: 2, classes: [record], items: [item] }).ok) throw new Error("Expected a conversion feature and charge pool.");
+      if (!(await UserContent.replaceLibrary({ version: 2, classes: [record], items: [item] })).ok) throw new Error("Expected a conversion feature and charge pool.");
       const craftingId = `${id}-f1`;
       const optionId = `${craftingId}-o1`;
       applyStateObject({ class: "wizard", level: "2", int: "14", cha: "14", hp: "18", race: "human", background: "soldier",
@@ -1684,15 +1729,16 @@ async function testClassChargeConversion(browser, url) {
         __userContentPicks: { [craftingId]: { options: [optionId] } } });
       if (!Inventory.add({ magic: { id: templateId }, quantity: 1 }, { newStack: true })) throw new Error("Expected an ordinary copy.");
       const ordinary = Inventory.entries().find(entry => entry.magic?.id === templateId);
-      const crafted = [0, 1].map(() => {
+      const crafted = [];
+      for (let index = 0; index < 2; index += 1) {
         const preview = TabletopMode.getCraftingPreview(craftingId, optionId);
-        const added = TabletopMode.commitCraftingItem(craftingId, optionId, "", preview.token);
+        const added = await TabletopMode.commitCraftingItem(craftingId, optionId, "", preview.token);
         if (!added.ok) throw new Error(added.reason);
-        return added.item.uid;
-      });
+        crafted.push(added.item.uid);
+      }
       const pool = Inventory.getCharges(Inventory.getEntry(crafted[0]))[0].id;
       [ordinary.uid, ...crafted].forEach(uid => Inventory.setCharges(uid, pool, 1));
-      saveAllFields();
+      await saveAllFields();
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("actions");
       return { ordinary: ordinary.uid, crafted, pool };
@@ -1727,18 +1773,11 @@ async function testClassChargeConversion(browser, url) {
 
     await openConversion();
     const slotId = await choose(crafted[1], "契約 1 環");
-    await page.evaluate(() => {
-      const originalSetItem = Storage.prototype.setItem;
-      window.restoreStorageAfterConversionTest = () => { Storage.prototype.setItem = originalSetItem; };
-      Storage.prototype.setItem = function (key, value) {
-        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
-        return originalSetItem.call(this, key, value);
-      };
-    });
+    await failCharacterWrites(page);
     await action(page, "補充充能").click();
     await dialog(page).getByRole("alert").getByText("無法儲存這次補充。法術位與物品充能都沒有改變。").waitFor();
     assert.deepEqual(await snapshot(), original);
-    await page.evaluate(() => window.restoreStorageAfterConversionTest());
+    await page.evaluate(() => window.restoreFailedCharacterWrites());
     await action(page, "補充充能").evaluate(button => { button.click(); button.click(); });
     await dialog(page).waitFor({ state: "hidden" });
     const success = await snapshot();
@@ -1749,7 +1788,7 @@ async function testClassChargeConversion(browser, url) {
 
     await openConversion();
     await choose(crafted[0], "一般 1 環");
-    await page.evaluate(({ uid, pool }) => { Inventory.setCharges(uid, pool, 4); saveAllFields(); }, { uid: crafted[0], pool });
+    await page.evaluate(async ({ uid, pool }) => { Inventory.setCharges(uid, pool, 4); await saveAllFields(); }, { uid: crafted[0], pool });
     await action(page, "補充充能").click();
     await dialog(page).getByRole("alert").getByText("所選成品、充能池或法術位已變更。請重新選擇。").waitFor();
     await choose(crafted[0], "一般 1 環");
@@ -1768,7 +1807,7 @@ async function testClassChargeConversion(browser, url) {
       await boot(viewer, shareUrl.href);
       await viewer.waitForFunction(() => SHARE_MODE && Inventory.entries().length === 3);
       assert.equal(await viewer.evaluate(id => TabletopMode.getChargeConversionContext(id), featureId), null);
-      assert.equal(await viewer.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+      await assertShareStorageIsolated(viewer);
     } finally {
       await viewer.close();
     }
@@ -1798,10 +1837,11 @@ async function testClassSpellStorage(browser, url) {
     await page.locator(`${prefix}-spell-storage-casting-time`).selectOption("action");
     await page.locator(`${prefix}-spell-storage-uses`).fill("3");
     await action(page, "儲存職業").click();
+    await page.locator("#user-cl-name").waitFor({ state: "hidden" });
     const id = await page.evaluate(() => UserContent.getClasses()[0].id);
     const featureId = `${id}-f1`;
     if (await library(page).isVisible()) await library(page).locator(".app-dialog__close").click();
-    const { first, second } = await page.evaluate(id => {
+    const { first, second } = await page.evaluate(async id => {
       applyStateObject({ class: "wizard", level: "2", int: "16", race: "human", background: "soldier", hp: "18",
         "spellcasting-ability": "int", __multiclass: { enabled: true, classes: [{ classId: id, level: 1 }] } });
       for (const spellId of ["magic-missile", "burning-hands", "shield"]) SpellManagement.addPlayerSpell(spellId, { spellClass: "wizard" });
@@ -1809,7 +1849,7 @@ async function testClassSpellStorage(browser, url) {
       Inventory.add({ itemId: "長劍", quantity: 1 }, { newStack: true });
       Inventory.add({ itemId: "長劍", quantity: 2 }, { newStack: true });
       const [first, second] = Inventory.entries().filter(entry => entry.itemId === "長劍" && entry.quantity === 1).map(entry => entry.uid);
-      saveAllFields();
+      await saveAllFields();
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("actions");
       return { first, second };
@@ -1880,7 +1920,7 @@ async function testClassSpellStorage(browser, url) {
     await action(page, "施放").click();
     assert.match(await dialog(page).innerText(), /剩餘 2／3 次；施放後剩 1 次。/u);
     await action(page, "施放").click();
-    await page.waitForFunction(uid => JSON.parse(getStoredCharacterAutosave()).__inventory.items.some(item => item.uid === uid && item.storedSpell?.used === 2), second);
+    await page.waitForFunction(uid => JSON.parse(getStoredCharacterAutosave())?.__inventory?.items.some(item => item.uid === uid && item.storedSpell?.used === 2), second);
     assert.deepEqual(await usage(), beforeSlots);
     const shared = await page.evaluate(() => collectShareState());
     const sharedRecord = shared.__inventory.items.find(entry => entry.uid === second).storedSpell;
@@ -1901,7 +1941,7 @@ async function testClassArmorModes(browser, url) {
   const second = "reefmailb";
   try {
     await boot(page, url);
-    await page.evaluate(({ id, first, second }) => {
+    await page.evaluate(async ({ id, first, second }) => {
       const record = { id, name: "礁布護手", shortName: { medium: "礁布", narrow: "礁", pdf: "礁" }, hitDie: 8,
         primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
         proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
@@ -1910,11 +1950,11 @@ async function testClassArmorModes(browser, url) {
             { n: 1, name: "冷紋", text: "把寒氣引向護甲外側。", grants: { resistances: ["cold"] } },
             { n: 2, name: "鳴紋", text: "讓雷聲沿甲片散開。", grants: { resistances: ["thunder"] } }
           ] } }] };
-      if (!UserContent.replaceLibrary({ version: 2, classes: [record] }).ok) throw new Error("Expected a class with two armor modes.");
+      if (!(await UserContent.replaceLibrary({ version: 2, classes: [record] })).ok) throw new Error("Expected a class with two armor modes.");
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", dex: "14", hp: "13", armor: "皮甲",
         "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId: id, level: 2 }] },
         __inventory: { version: 1, items: [first, second].map(uid => ({ uid, itemId: "皮甲", quantity: 1 })) } });
-      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      if (!await saveAllFields()) throw new Error("Expected the starting role to save.");
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("actions");
     }, { id, first, second });
@@ -1951,18 +1991,11 @@ async function testClassArmorModes(browser, url) {
     assert.deepEqual(await read(), initial);
     await page.locator('[data-rest="shortRest"]').click();
     await restChoice().selectOption(`${featureId}-o2`);
-    await page.evaluate(() => {
-      const original = Storage.prototype.setItem;
-      window.restoreStorageAfterArmorModeTest = () => { Storage.prototype.setItem = original; };
-      Storage.prototype.setItem = function (key, value) {
-        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
-        return original.call(this, key, value);
-      };
-    });
+    await failCharacterWrites(page);
     await action(page, "完成短休").click();
     assert.match(await page.locator("#tabletop-rest-error").innerText(), /角色與物品欄沒有變更/u);
     assert.deepEqual(await read(), initial);
-    await page.evaluate(() => window.restoreStorageAfterArmorModeTest());
+    await page.evaluate(() => window.restoreFailedCharacterWrites());
     await action(page, "完成短休").evaluate(button => button.click());
     await action(page, "結束").click();
     assert.deepEqual((await read()).resistance, ["thunder"]);
@@ -2005,7 +2038,7 @@ async function testClassTurrets(browser, url) {
     await boot(page, url);
     assert.deepEqual(await page.evaluate(() => TabletopMode.getUserClassEntities()), []);
     assert.deepEqual(pageErrors, []);
-    await page.evaluate(classId => {
+    await page.evaluate(async classId => {
       const creature = { id: "user-creature-tidepool", name: "潮鏡砲台", size: "small", type: "construct", alignment: "unaligned", cr: "1/2",
         ac: 13, initiative: 1, hp: { dice: "2d6+2" }, speed: { walk: 15 },
         abilities: { str: 8, dex: 12, con: 12, int: 3, wis: 10, cha: 5 }, passivePerception: 10,
@@ -2017,11 +2050,11 @@ async function testClassTurrets(browser, url) {
         features: [{ n: 1, level: 2, name: "潮痕折光", text: "鏡片捕捉浪濤。",
           resource: { uses: { kind: "fixed", count: 5 }, recover: { short: 1 }, pool: true, label: "折光點" },
           deployable: { kind: "turret", creatureId: creature.id, limit: 2, expiry: "longRest", deployCost: 1, commandMode: "bonus", commandCost: 2 } }] };
-      const result = UserContent.replaceLibrary({ version: 2, classes: [record], creatures: [creature] });
+      const result = await UserContent.replaceLibrary({ version: 2, classes: [record], creatures: [creature] });
       if (!result.ok) throw new Error(`Expected the turret template: ${JSON.stringify(result)}`);
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", hp: "13",
         "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId, level: 2 }] } });
-      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      if (!await saveAllFields()) throw new Error("Expected the starting role to save.");
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("actions");
     }, classId);
@@ -2075,15 +2108,15 @@ async function testClassTurrets(browser, url) {
     const commanded = await read();
     assert.deepEqual([commanded.spent, commanded.history.length, commanded.entities],
       [4, beforeCommand.history.length + 4, beforeCommand.entities]);
-    const replay = await page.evaluate(({ classId, featureId, uid }) => {
+    const replay = await page.evaluate(async ({ classId, featureId, uid }) => {
       const record = UserContent.getClassRecord(classId);
       const abilities = record.features.map(feature => ({ ...feature, deployable: { ...feature.deployable, commandCost: 0 } }));
-      if (!UserContent.saveClass({ ...record, features: abilities }).ok) throw new Error("Expected the temporary free command setting.");
+      if (!(await UserContent.saveClass({ ...record, features: abilities })).ok) throw new Error("Expected the temporary free command setting.");
       const preview = () => TabletopMode.getClassEntityCommand(TabletopMode.getClassEntityContext(featureId, "command"), [uid], "e1");
-      const commit = token => TabletopMode.commitClassEntityCommand(featureId, [uid], "e1", token).ok;
+      const commit = async token => (await TabletopMode.commitClassEntityCommand(featureId, [uid], "e1", token)).ok;
       const token = preview().token;
-      const attempts = [commit(token), commit(token), commit(preview().token)];
-      if (!UserContent.saveClass(record).ok) throw new Error("Expected to restore the original command cost.");
+      const attempts = [await commit(token), await commit(token), await commit(preview().token)];
+      if (!(await UserContent.saveClass(record)).ok) throw new Error("Expected to restore the original command cost.");
       return attempts;
     }, { classId, featureId, uid: first.uid });
     assert.deepEqual(replay, [true, false, true]);
@@ -2114,7 +2147,7 @@ async function testGrowingCompanions(browser, url) {
   const featureId = `${classId}-f1`;
   try {
     await boot(page, url);
-    await page.evaluate(classId => {
+    await page.evaluate(async classId => {
       const creature = { id: "user-creature-greenray", name: "青藻靈伴", size: "small", type: "plant", alignment: "unaligned", cr: "1/2",
         ac: 13, initiative: 1, hp: { dice: "2d6+2" }, speed: { walk: 15 },
         abilities: { str: 8, dex: 12, con: 12, int: 3, wis: 10, cha: 5 }, passivePerception: 10,
@@ -2127,11 +2160,11 @@ async function testGrowingCompanions(browser, url) {
           resource: { uses: { kind: "fixed", count: 5 }, recover: { short: 1 }, pool: true, label: "葉語點" },
           deployable: { kind: "companion", creatureId: creature.id, limit: 2, expiry: "keep", deployCost: 0, commandMode: "action", commandCost: 1,
             growth: { hpPerLevel: 3, armor: "proficiency", attack: "proficiency", commandUses: 2 } } }] };
-      const result = UserContent.replaceLibrary({ version: 2, classes: [record], creatures: [creature] });
+      const result = await UserContent.replaceLibrary({ version: 2, classes: [record], creatures: [creature] });
       if (!result.ok) throw new Error(`Expected the growing companion template: ${JSON.stringify(result)}`);
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", hp: "13",
         "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId, level: 2 }] } });
-      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      if (!await saveAllFields()) throw new Error("Expected the starting role to save.");
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("actions");
     }, classId);
@@ -2222,7 +2255,7 @@ async function testDyingRescue(browser, url) {
   const featureId = `${classId}-f2`;
   try {
     await boot(page, url);
-    const { names, ids } = await page.evaluate(classId => {
+    const { names, ids } = await page.evaluate(async classId => {
       const names = ["珀紋牌", "青紋牌", "霧紋牌", "白紋牌"];
       const models = ["amber001", "amber002", "amber003", "amber004"].map(key => `user-item-${key}`);
       const items = names.map((name, index) => ({ id: models[index], name, kind: "wondrous", rarity: "uncommon", use: "worn", text: "牌面留下一道光。", attunement: true }));
@@ -2233,21 +2266,22 @@ async function testDyingRescue(browser, url) {
           optionSet: { mode: "learn", count: 3, itemSeq: 3, items: models.slice(0, 3).map((id, index) =>
             ({ n: index + 1, name: names[index], text: "把光留在牌上。", template: { kind: "magic", id } })) } },
         { n: 2, level: 2, name: "兩盞回聲", text: "熄去兩道牌光，重新點亮自己的燈。", attunementLimit: 4, dyingRescue: { items: 2, hp: 3 } }] };
-      const result = UserContent.replaceLibrary({ version: 2, classes: [author], items });
+      const result = await UserContent.replaceLibrary({ version: 2, classes: [author], items });
       if (!result.ok) throw new Error(`Expected the rescue feature: ${JSON.stringify(result)}`);
       const craft = `${classId}-f1`;
       const options = [1, 2, 3].map(number => `${craft}-o${number}`);
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", hp: "13",
         "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId, level: 2 }] },
         __userContentPicks: { [craft]: { options } } });
-      const ids = options.map(option => {
+      const ids = [];
+      for (const option of options) {
         const preview = TabletopMode.getCraftingPreview(craft, option);
-        const crafted = TabletopMode.commitCraftingItem(craft, option, "", preview.token);
+        const crafted = await TabletopMode.commitCraftingItem(craft, option, "", preview.token);
         if (!crafted.ok) throw new Error(crafted.reason);
         const uid = crafted.item.uid;
         Inventory.setAttuned(uid, true);
-        return uid;
-      });
+        ids.push(uid);
+      }
       Inventory.add({ magic: { id: models[3] } });
       const ordinary = Inventory.entries().find(entry => entry.magic?.id === models[3]);
       Inventory.setAttuned(ordinary.uid, true);
@@ -2255,7 +2289,7 @@ async function testDyingRescue(browser, url) {
       hp.value = "0";
       hp.dispatchEvent(new Event("input", { bubbles: true }));
       hp.dispatchEvent(new Event("change", { bubbles: true }));
-      saveAllFields();
+      await saveAllFields();
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("overview");
       return { names, ids };
@@ -2278,18 +2312,11 @@ async function testDyingRescue(browser, url) {
     await action(page, "取消").click();
     assert.deepEqual(await read(), before);
     await choose();
-    await page.evaluate(() => {
-      const original = Storage.prototype.setItem;
-      window.restoreRescueStorage = () => { Storage.prototype.setItem = original; };
-      Storage.prototype.setItem = function (key, value) {
-        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
-        return original.call(this, key, value);
-      };
-    });
+    await failCharacterWrites(page);
     await action(page, "消耗成品並恢復").click();
     assert.match(await dialog(page).getByRole("alert").innerText(), /成品與 HP 都沒有改變/u);
     assert.deepEqual(await read(), before);
-    await page.evaluate(() => window.restoreRescueStorage());
+    await page.evaluate(() => window.restoreFailedCharacterWrites());
     await action(page, "消耗成品並恢復").evaluate(button => { button.click(); button.click(); });
     const rescued = await read();
     assert.equal(rescued.life.currentHp, 3);
@@ -2313,7 +2340,7 @@ async function testClassAlchemy(browser, url) {
   const featureId = `${classId}-f1`;
   try {
     await boot(page, url);
-    await page.evaluate(classId => {
+    await page.evaluate(async classId => {
       const featureId = `${classId}-f1`;
       const items = ["虹砂露", "息雨露", "微霧露"].map((name, index) => ({ id: `user-item-brew000${index + 1}`, name,
         kind: "wondrous", use: "carried", rarity: "common", text: "瓶中的霧氣會隨搖晃改變顏色。", effects: { hitPoints: { perLevel: 2 } } }));
@@ -2326,14 +2353,14 @@ async function testClassAlchemy(browser, url) {
         { n: 2, level: 1, name: "映雨釀劑", text: "瓶中的雨點映出光。", crafting: { limit: 1, expiry: "nextLongRest" },
           alchemy: { bank: "none" }, optionSet: { mode: "learn", count: 1, itemSeq: 2,
             items: items.slice(1).map(({ id, name }, index) => ({ n: index + 1, name, text: "依瓶上的說明使用。", template: { kind: "magic", id } })) } }] };
-      const result = UserContent.replaceLibrary({ version: 2, classes: [record], items });
+      const result = await UserContent.replaceLibrary({ version: 2, classes: [record], items });
       if (!result.ok) throw new Error(`Expected the alchemy feature: ${JSON.stringify(result)}`);
       applyStateObject({ class: "wizard", level: "3", race: "human", background: "soldier", con: "14", int: "14", hp: "13",
         "auto-calculate-key-stats-toggle": true,
         __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 2 }, { classId, level: 1 }] },
         __userContentPicks: { [featureId]: { options: [`${featureId}-o1`, `${featureId}-o2`] },
           [`${classId}-f2`]: { options: [`${classId}-f2-o1`] } } });
-      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      if (!await saveAllFields()) throw new Error("Expected the starting role to save.");
       TabletopMode.setMode("tabletop");
       TabletopMode.setPanel("actions");
     }, classId);
@@ -2372,18 +2399,11 @@ async function testClassAlchemy(browser, url) {
     await action(page, "取消").click();
     assert.deepEqual(await read(), first);
     await longRest();
-    await page.evaluate(() => {
-      const original = Storage.prototype.setItem;
-      window.restoreAlchemyStorage = () => { Storage.prototype.setItem = original; };
-      Storage.prototype.setItem = function (key, value) {
-        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
-        return original.call(this, key, value);
-      };
-    });
+    await failCharacterWrites(page);
     await action(page, "完成長休").click();
     assert.match(await page.locator("#tabletop-rest-error").innerText(), /角色與物品欄沒有變更/u);
     assert.deepEqual(await read(), first);
-    await page.evaluate(() => window.restoreAlchemyStorage());
+    await page.evaluate(() => window.restoreFailedCharacterWrites());
     await action(page, "完成長休").evaluate(button => { button.click(); button.click(); });
     await page.waitForFunction(() => JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]").length === 1);
     const random = await read();

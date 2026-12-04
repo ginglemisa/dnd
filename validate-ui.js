@@ -7,6 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
@@ -145,7 +146,7 @@ async function verifyMulticlassClassOptions(browser, url) {
   const closeFeatures = () => page.evaluate(() => document.querySelector("#character-features-modal .app-dialog__close")?.click());
   const base = { class: "paladin", level: "5", race: "human", background: "soldier", str: "15", dex: "13", con: "14", int: "10", wis: "13", cha: "14" };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.MulticlassUI && window.SpellManagement && window.ClassOptionMemory);
     await page.evaluate(() => ClassOptionMemory.clearMemories());
     const loaded = { ...base, __multiclass: { enabled: true, classes: [
@@ -172,10 +173,10 @@ async function verifyMulticlassClassOptions(browser, url) {
     }
 
     // 三條存檔路：只有 __multiclass 帶兼職的選項（找不到的職業原樣保留）；分享照那個職業的等級篩（遊俠 1 級不帶戰鬥風格）。
-    const saves = await page.evaluate(() => {
-      saveAllFields();
+    const saves = await page.evaluate(async () => {
+      await saveAllFields();
       const leaked = data => Object.keys(data).filter(key => /^(?:ranger-|eldritch-invocation-|feat-choice-fighting-style-ranger)/u.test(key));
-      const autosave = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      const autosave = JSON.parse(getStoredCharacterAutosave());
       const exported = JSON.parse(collectJsonExportText().text);
       const share = collectShareState();
       return { leaked: [leaked(autosave), leaked(exported), leaked(share)], classes: [autosave.__multiclass, exported.__multiclass, share.__multiclass] };
@@ -3427,8 +3428,7 @@ async function verifyClassViewRow(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   try {
-    await page.goto(url);
-    await page.locator("#legal-close-btn").click();
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.MulticlassUI && window.ClassRitual && window.SpellManagement);
     const modal = page.locator("#character-features-modal");
     const panelId = panel => (panel === "class" ? "class-abilities-panel" : "class-creation-panel");
@@ -5808,26 +5808,26 @@ async function verifyAdventureJournal(browser, url) {
     { id: "internal-only-id", characterName: "角色甲", classLevel: "遊俠 3 級", race: "精靈", adventureDate: "2026-10-01", adventureName: "森林調查", dmName: "DM Alpha", notes: "遇見銀龍與商人", gold: 123, downtime: 2, magicItems: "月光之劍" },
     { id: "second", characterName: "角色乙", classLevel: "法師 5 級", race: "人類", adventureDate: "", adventureName: "", dmName: "DM Beta", notes: "沒有龍", gold: null, downtime: null, magicItems: "", alFormat: true, totalGold: 567, totalDowntime: 8, totalMagicItems: 1, storyRewards: [{ title: "銀龍盟友", content: "獲得港口通行權" }] }
   ] };
-  const open = async page => {
+  const open = async (page, loadTimeout = 10000) => {
+    await page.waitForFunction(() => Boolean(window.onboardingTour));
     if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
-    if (!await page.locator("#adventure-journal-btn").isVisible()) await page.locator("#utility-menu-toggle").click();
-    await page.locator("#adventure-journal-btn").click();
-    await page.waitForFunction(() => document.querySelector("#adventure-journal")?.getAttribute("aria-busy") === "false");
+    const home = page.locator(".workspace-home button").filter({ hasText: /^冒險日誌$/u });
+    if (await home.isVisible()) {
+      await home.click();
+    } else {
+      if (!await page.locator("#adventure-journal-btn").isVisible()) await page.locator("#utility-menu-toggle").click();
+      await page.locator("#adventure-journal-btn").click();
+    }
+    await page.waitForFunction(() => document.querySelector("#adventure-journal")?.getAttribute("aria-busy") === "false", undefined, { timeout: loadTimeout });
   };
   const action = (page, name) => page.locator(`#adventure-journal [data-journal-action="${name}"]`);
-  const readBook = page => page.evaluate(() => new Promise((resolve, reject) => {
-    const request = indexedDB.open("twd20-adventure-journal", 1);
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction("books", "readonly");
-      const read = tx.objectStore("books").get("main");
-      tx.oncomplete = () => { db.close(); resolve(read.result); };
-      tx.onabort = () => { db.close(); reject(tx.error); };
-    };
-  }));
+  const readBook = page => page.evaluate(async () => {
+    const result = await Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readonly", AdventureJournal.readFrom);
+    return { ...result, pageVersions: Object.fromEntries(result.pageVersions) };
+  });
   const seed = async page => {
     await page.goto(url);
+    await page.waitForFunction(() => Boolean(window.onboardingTour));
     await page.evaluate(({ key, data }) => dndStorage.setItem(key, JSON.stringify(data)), { key: legacyKey, data: fixture });
   };
   const search = async (page, value, enter = false) => {
@@ -5940,22 +5940,35 @@ async function verifyAdventureJournal(browser, url) {
     await page.reload();
     await open(page);
     assert.equal((await readBook(page)).book.entries.length, 3, "IndexedDB survives reload");
-    await page.locator("#journal-import-file").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
-    await page.getByRole("button", { name: "取代整本日誌", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".journal-page-count").textContent.includes("共 2 頁"));
+    const importBook = async () => {
+      await page.evaluate(() => AppDialog.dismissToasts({}));
+      await page.locator("#journal-import-file").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
+      await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+      await page.getByText("已完成匯入。", { exact: true }).waitFor();
+      await page.waitForFunction(() => document.querySelector("#adventure-journal").getAttribute("aria-busy") === "false");
+    };
+    await importBook();
+    await page.waitForFunction(() => document.querySelector(".journal-page-count").textContent.includes("共 4 頁"));
+    const merged = (await readBook(page)).book.entries;
+    assert.equal(merged[0].notes, "編輯中新增的關鍵字", "merge keeps the different existing page");
+    assert.equal(merged[3].notes, fixture.entries[0].notes, "merge adds the colliding imported page");
+    assert.notEqual(merged[3].id, fixture.entries[0].id);
+    await importBook();
+    assert.equal((await readBook(page)).book.entries.length, 4, "re-import deduplicates the existing collision copy");
     await action(page, "toggle-search").click();
     await search(page, "銀龍");
     await action(page, "delete").click();
     await page.getByRole("button", { name: "刪除此頁", exact: true }).click();
-    await page.waitForFunction(() => document.querySelector(".journal-page-count").textContent.includes("共 1 頁"));
-    assert.equal(await page.locator(".journal-search-result").textContent(), "1 | 未填日期 | 未命名冒險", "deletion refreshes result page numbers");
+    await page.waitForFunction(() => document.querySelector(".journal-page-count").textContent.includes("共 3 頁"));
+    assert.deepEqual(await page.locator(".journal-search-result").allTextContents(),
+      ["1 | 未填日期 | 未命名冒險", "3 | 2026-10-01 | 森林調查"], "deletion refreshes result page numbers");
     await action(page, "edit").click();
     await page.locator("#journal-notes").fill("失敗時必須保留");
     await page.evaluate(() => {
       window.journalOriginalPut = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (...args) {
         const request = window.journalOriginalPut.apply(this, args);
-        if (this.name === "books") this.transaction.abort();
+        if (this.name === "journalPages") this.transaction.abort();
         return request;
       };
     });
@@ -5990,7 +6003,7 @@ async function verifyAdventureJournal(browser, url) {
         window.journalOriginalPut = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function (...args) {
           const request = window.journalOriginalPut.apply(this, args);
-          if (this.name === "books") this.transaction.abort();
+          if (this.name === "journalPages") this.transaction.abort();
           return request;
         };
       });
@@ -6018,6 +6031,39 @@ async function verifyAdventureJournal(browser, url) {
   }
   console.log("Journal: unavailable IndexedDB, aborted migration and malformed legacy backup/recovery passed.");
 
+  const legacyDbPage = await newUiPage(browser);
+  try {
+    await legacyDbPage.goto(url);
+    const old = { ...fixture, entries: [...fixture.entries].reverse() };
+    await legacyDbPage.evaluate(book => new Promise((resolve, reject) => {
+      const opening = indexedDB.open("twd20-adventure-journal", 1);
+      opening.onupgradeneeded = () => opening.result.createObjectStore("books");
+      opening.onerror = () => reject(opening.error);
+      opening.onsuccess = () => {
+        const db = opening.result;
+        window.legacyJournalConnection = db;
+        const tx = db.transaction("books", "readwrite");
+        tx.objectStore("books").put({ revision: 19, book }, "main");
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => { db.close(); reject(tx.error); };
+      };
+    }), old);
+    await open(legacyDbPage);
+    assert.equal(await action(legacyDbPage, "add").isDisabled(), true);
+    await legacyDbPage.getByText("請關閉其他舊版日誌分頁後重試。", { exact: true }).waitFor();
+    await legacyDbPage.evaluate(() => window.legacyJournalConnection.close());
+    await action(legacyDbPage, "retry-load").click();
+    await legacyDbPage.waitForFunction(() => !document.querySelector('[data-journal-action="add"]').disabled);
+    assert.deepEqual((await readBook(legacyDbPage)).book.entries.map(entry => entry.id), old.entries.map(entry => entry.id),
+      "old IndexedDB migration preserves IDs and page order");
+    assert.deepEqual(JSON.parse(await download(legacyDbPage)).entries.map(entry => entry.notes), old.entries.map(entry => entry.notes));
+    assert.equal(await legacyDbPage.evaluate(() => new Promise(resolve => {
+      const openLegacy = indexedDB.open("twd20-adventure-journal", 1);
+      openLegacy.onerror = () => resolve(openLegacy.error.name);
+      openLegacy.onsuccess = () => { openLegacy.result.close(); resolve("opened"); };
+    })), "VersionError", "a stale bundle cannot write the migrated legacy book");
+  } finally { await legacyDbPage.close(); }
+
   const concurrentContext = await browser.newContext();
   const concurrent = await concurrentContext.newPage();
   concurrent.setDefaultTimeout(10000);
@@ -6030,17 +6076,43 @@ async function verifyAdventureJournal(browser, url) {
     try {
       await other.goto(url);
       await Promise.all([open(concurrent), open(other)]);
-      assert.equal((await readBook(concurrent)).revision, 1, "concurrent migration writes once");
+      const original = await readBook(concurrent);
+      assert.equal(original.revision, 1, "concurrent migration writes once");
       await action(concurrent, "edit").click();
       await concurrent.locator("#journal-notes").fill("先完成儲存");
+      await action(other, "next").click();
+      await action(other, "edit").click();
+      await other.locator("#journal-notes").fill("另一頁也能儲存");
       await action(concurrent, "save").click();
       await concurrent.locator(".journal-form").waitFor({ state: "detached" });
-      await action(other, "edit").click();
-      await other.locator("#journal-notes").fill("另一分頁尚未儲存");
+      assert.equal((await readBook(concurrent)).pageVersions.second, original.pageVersions.second, "a single-page edit does not rewrite the other page");
       await action(other, "save").click();
-      await other.waitForFunction(() => document.querySelector("#adventure-journal").getAttribute("aria-busy") === "false");
+      await other.locator(".journal-form").waitFor({ state: "detached" });
+      assert.deepEqual(JSON.parse(await download(concurrent)).entries.map(entry => entry.notes), ["先完成儲存", "另一頁也能儲存"],
+        "an already-open journal exports the latest committed pages from both tabs");
+      await action(other, "previous").click();
+      await action(concurrent, "edit").click();
+      await action(other, "edit").click();
+      await concurrent.locator("#journal-notes").fill("同頁先儲存");
+      await other.locator("#journal-notes").fill("另一分頁尚未儲存");
+      await action(concurrent, "save").click();
+      await concurrent.locator(".journal-form").waitFor({ state: "detached" });
+      await action(other, "save").click();
+      await other.getByText("其他分頁已更新日誌。", { exact: false }).waitFor();
       assert.equal(await other.locator("#journal-notes").inputValue(), "另一分頁尚未儲存");
-      assert.equal((await readBook(other)).book.entries[0].notes, "先完成儲存", "stale tab cannot overwrite a newer book");
+      assert.equal((await readBook(other)).book.entries[0].notes, "同頁先儲存", "stale tab cannot overwrite a newer page");
+      await action(concurrent, "edit").click();
+      await concurrent.locator("#journal-notes").fill("舊日誌草稿");
+      await other.evaluate(async () => {
+        const stores = Twd20Data.JOURNAL_STORES;
+        const current = await Twd20Data.transaction(stores, "readonly", AdventureJournal.readFrom);
+        await Twd20Data.transaction(stores, "readwrite", (tx, done, fail) =>
+          AdventureJournal.replaceIn(tx, current.revision, { ...current.book, entries: [current.book.entries[1]] }, done, fail));
+      });
+      await action(concurrent, "save").click();
+      await concurrent.getByText("其他分頁已更新日誌。", { exact: false }).waitFor();
+      assert.equal(await concurrent.locator("#journal-notes").inputValue(), "舊日誌草稿");
+      assert.deepEqual((await readBook(other)).book.entries.map(entry => entry.id), ["second"], "a draft cannot resurrect a page after full replacement");
     } finally { await other.close(); }
   } finally { await concurrentContext.close(); }
 
@@ -6049,7 +6121,9 @@ async function verifyAdventureJournal(browser, url) {
     await large.goto(url);
     const bulk = { ...fixture, entries: Array.from({ length: 1000 }, (_, index) => ({ ...fixture.entries[0], id: `bulk-${index}`, adventureName: `第${index + 1}場冒險：${"長名稱".repeat(12)}`, notes: `${"旅途紀錄".repeat(250)}共同關鍵字` })) };
     await large.evaluate(({ key, data }) => dndStorage.setItem(key, JSON.stringify(data)), { key: legacyKey, data: bulk });
-    await open(large);
+    const migrationStart = Date.now();
+    await open(large, 45000);
+    const migrationDuration = Date.now() - migrationStart;
     await action(large, "toggle-search").tap();
     assert.equal(await large.locator("#journal-search").getAttribute("enterkeyhint"), "search");
     await large.locator("#journal-search").fill("共同關鍵字");
@@ -6065,7 +6139,7 @@ async function verifyAdventureJournal(browser, url) {
     assert.equal(await large.locator(".journal-search-result").count(), 100);
     await large.locator(".journal-search-result").nth(70).tap();
     assert.match(await large.locator(".journal-page-count").textContent(), /第 71 頁/);
-    console.log(`Journal: concurrent migration/conflict protection and mobile 1,000-page search passed (${duration.toFixed(1)} ms for initial scan/render in this desktop browser).`);
+    console.log(`Journal: old IndexedDB migration, concurrent different-page saves, same-page and whole-book protection, latest export and mobile 1,000-page search passed (${migrationDuration} ms for first open/migration; ${duration.toFixed(1)} ms for initial search in this desktop browser).`);
   } finally { await large.close(); }
 }
 
@@ -6100,13 +6174,14 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await page.keyboard.press(key);
       assert.equal(await page.locator(`#${id}`).inputValue(), next);
   };
-  const ready = () => page.waitForFunction(() => window.TabletopMode && window.ClassOptionMemory && derivedChecksReady);
+  const ready = () => page.waitForFunction(() => window.TabletopMode && window.ClassOptionMemory && window.derivedChecksReady !== false && (
+    window.SHARE_MODE ? document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true" :
+      window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true"));
   const reminders = () => page.evaluate(() => buildPdfPrecheckMessages().map(entry => entry.message));
   try {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await ready();
-    await page.locator("#legal-close-btn").click();
     await page.evaluate(() => window.onboardingTour?.finish?.());
 
     // A new blank character starts automatic, read-only and without calculate buttons or hints.
@@ -6170,8 +6245,8 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await page.evaluate(() => document.getElementById("cleric-trickster").click());
     assert.equal(await value("skill-宗教"), "+2", "grants.checkBonus applies immediately");
     assert.equal((await page.evaluate(() => collectStateObject()))["skill-宗教"], "+2", "collected state holds the new number");
-    await page.waitForFunction(() => JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY) || "{}")["skill-宗教"] === "+2");
-    const savedState = await page.evaluate(() => JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY)));
+    await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave() || "{}")["skill-宗教"] === "+2");
+    const savedState = await page.evaluate(() => JSON.parse(getStoredCharacterAutosave()));
     assert.equal(savedState[MARK], true, "autosave carries the marker");
     assert.equal((await page.evaluate(() => collectShareState()))[MARK], true, "share data carries the marker");
 
@@ -6211,15 +6286,22 @@ async function verifyAutoCalculatedChecks(browser, url) {
     ];
     const loaders = {
       autosave: async state => {
-        await page.evaluate(state => { cancelPendingAutosaveForClear(); dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(state)); }, state);
-        await page.goto(url);
+        await page.evaluate(async state => {
+          cancelPendingAutosaveForClear();
+          const current = WorkspaceCharacters.getActive();
+          await Twd20Data.transaction(["characters"], "readwrite", (tx, done) => {
+            tx.objectStore("characters").put({ ...current, state, revision: Twd20Data.id() });
+            done();
+          });
+        }, state);
+        await page.reload();
         await ready();
       },
       json: async state => {
-        await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-        await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state)) })]);
-        await page.waitForFunction(() => window.derivedChecksReady !== false && typeof autosaveRestoreBlocked !== "undefined" && !autosaveRestoreBlocked && !sessionStorage.getItem("dnd.pendingJsonImport.v1") && document.readyState === "complete");
-        await page.goto(url);
+        const oldId = await page.evaluate(() => WorkspaceCharacters.getActive().id);
+        await page.locator("#import-json-file").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state)) });
+        await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
+        await page.waitForURL(address => address.searchParams.has("character") && address.searchParams.get("character") !== oldId);
         await ready();
       },
       share: async state => {
@@ -6230,7 +6312,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
       }
     };
     for (const [path, load] of Object.entries(loaders)) {
-      await page.goto(url);
+      await gotoWorkspaceSheet(page, url);
       await ready();
       for (const [name, state, expected] of cases) {
         await load(state);
@@ -6243,14 +6325,14 @@ async function verifyAutoCalculatedChecks(browser, url) {
         assert.equal(stat.keyStats.every(Boolean), true, `${label} key stats are not left blank`);
         for (const [id, text] of Object.entries(expected.values)) assert.equal(await value(id), text, `${label} ${id}`);
         assert.equal((await page.evaluate(() => collectStateObject()))[MARK], true, `${label} marks the next save`);
-        if (path === "share") await page.goto(url);
+        if (path === "share") await gotoWorkspaceSheet(page, url);
       }
     }
 
     // Turned-off data stays exactly as it was across another save and load.
     await loaders.autosave({ ...base, "skill-隱匿": "+9" });
     assert.equal(await page.evaluate(() => saveAllFields()), true);
-    await page.goto(url);
+    await page.reload();
     await ready();
     assert.deepEqual([await value(TOGGLE), await value("skill-隱匿"), await value("skill-歷史")], [false, "+9", ""], "manual data survives saving and reloading");
 
@@ -6498,14 +6580,14 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await chooseAsPlayer("class", "fighter");
     await chooseAsPlayer("class", "bard");
     assert.deepEqual(await values(["exp-歷史", "prof-歷史"]), [true, false], "the other class keeps its own expertise");
-    assert.equal(await page.evaluate(key => (localStorage.getItem(key) || "").includes("expertise"), MEMORY), false, "expertise stays out of LocalStorage");
+    assert.equal(await page.evaluate(key => (dndStorage.getItem(key) || "").includes("expertise"), MEMORY), false, "expertise stays out of the persisted class memories");
 
     // Short-term memory disappears on reload and when another character loads.
     await chooseAsPlayer("class", "rogue");
     await tick("exp-巧手");
     await chooseAsPlayer("class", "fighter");
     assert.equal(await page.evaluate(() => saveAllFields()), true);
-    await page.goto(url);
+    await page.reload();
     await ready();
     await chooseAsPlayer("class", "rogue");
     assert.deepEqual(await values(["exp-巧手", "prof-巧手"]), [false, true], "reloading forgets expertise");
@@ -6521,8 +6603,11 @@ async function verifyAutoCalculatedChecks(browser, url) {
     assert.equal(await value("exp-巧手"), false, "clearing memories forgets expertise");
 
     // Old persisted expertise lists are ignored.
-    await page.evaluate(key => { cancelPendingAutosaveForClear(); localStorage.setItem(key, JSON.stringify({ version: 1, classes: { rogue: { level: 4, values: {}, lists: { expertise: ["運動"] } } } })); }, MEMORY);
-    await page.goto(url);
+    await page.evaluate(async key => {
+      dndStorage.setItem(key, JSON.stringify({ version: 1, classes: { rogue: { level: 4, values: {}, lists: { expertise: ["運動"] } } } }));
+      await saveAllFields();
+    }, MEMORY);
+    await page.reload();
     await ready();
     await chooseAsPlayer("class", "fighter");
     await chooseAsPlayer("class", "rogue");
@@ -6540,9 +6625,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
 
     // Max HP, AC and speed stay blank while what they need is missing (HP: class, level, CON; AC: the abilities
     // its formula reads, heavy armor reads none; speed: race). A fresh sheet shows no placeholder numbers.
-    await page.evaluate(() => { cancelPendingAutosaveForClear(); localStorage.removeItem(AUTO_SAVE_KEY); });
-    await page.goto(url);
-    await ready();
+    await loaders.autosave({ __spellManagement: { version: 2, manual: false, entries: [] } });
     const keyStats = () => values(["hp-display", "ac-display", "speed-display"]);
     assert.deepEqual(await keyStats(), ["", "", ""], "a fresh sheet leaves max HP, AC and speed blank");
     const keyStatsFor = state => page.evaluate(state => {
@@ -6585,7 +6668,7 @@ async function verifyClassOptionMemory(browser, url) {
   const MEMORY = "dnd.classOptionMemories.v1";
   const blank = { __spellManagement: { version: 2, manual: false, entries: [] }, background: "soldier", race: "human", dex: "14" };
   const apply = state => page.evaluate(state => applyStateObject(state), { ...blank, ...state });
-  const memory = () => page.evaluate(key => JSON.parse(localStorage.getItem(key) || "null"), MEMORY);
+  const memory = () => page.evaluate(key => JSON.parse(dndStorage.getItem(key) || "null"), MEMORY);
   const saved = () => page.evaluate(() => collectStateObject());
   const set = (id, value) => page.evaluate(({ id, value }) => {
     const control = document.getElementById(id);
@@ -6613,8 +6696,7 @@ async function verifyClassOptionMemory(browser, url) {
   };
   try {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
-    await page.goto(url);
-    await page.locator("#legal-close-btn").click();
+    await gotoWorkspaceSheet(page, url);
     await page.evaluate(() => window.onboardingTour?.finish?.());
 
     // Feature checkboxes, mission cantrips, level feats and their Magic Initiate sub-options.
@@ -6742,7 +6824,7 @@ async function verifyClassOptionMemory(browser, url) {
     assert.deepEqual(await Promise.all(Object.keys(magicState).map(value)), Object.values(magicState), "automatic Magic Initiate sub-options survive class and level changes");
 
     // Loading never applies memory; legacy residue from another class moves into memory instead.
-    await page.evaluate(key => localStorage.removeItem(key), MEMORY);
+    await page.evaluate(key => dndStorage.removeItem(key), MEMORY);
     await page.evaluate(() => { ClassOptionMemory.clearMemories(); });
     await apply({ class: "wizard", level: "3", "druid-land": "polar" });
     assert.equal(await value("druid-land"), "");
@@ -6760,22 +6842,29 @@ async function verifyClassOptionMemory(browser, url) {
     assert.deepEqual(await memory(), beforeShare, "share mode leaves memory untouched");
 
     // Corrupt or hostile memory is ignored or sanitized without breaking class changes.
-    await page.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 1, classes: {
-      evil: { values: { x: true } }, druid: { level: 3, values: { "druid-land": "arid", "<img>": true, long: "x".repeat(201) }, lists: { expertise: [1, "隱匿"] } } } })), MEMORY);
-    await page.goto(url);
-    await page.waitForFunction(() => window.ClassOptionMemory);
+    const reloadMemory = async raw => {
+      await page.evaluate(async ({ key, raw }) => {
+        dndStorage.setItem(key, raw);
+        await saveAllFields();
+      }, { key: MEMORY, raw });
+      await page.reload();
+      await page.waitForFunction(() => window.ClassOptionMemory && window.WorkspaceCharacters?.getActive() &&
+        document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    };
+    await reloadMemory(JSON.stringify({ version: 1, classes: {
+      evil: { values: { x: true } }, druid: { level: 3, values: { "druid-land": "arid", "<img>": true, long: "x".repeat(201) }, lists: { expertise: [1, "隱匿"] } } } }));
     assert.deepEqual(await page.evaluate(() => ClassOptionMemory.get("druid")), { level: 3, values: { "druid-land": "arid" }, lists: { expertise: ["隱匿"] } });
     assert.equal(await page.evaluate(() => ClassOptionMemory.get("evil")), null);
-    await page.evaluate(key => localStorage.setItem(key, "{broken"), MEMORY);
-    await page.goto(url);
-    await page.waitForFunction(() => window.ClassOptionMemory);
+    await reloadMemory("{broken");
     assert.equal(await page.evaluate(() => ClassOptionMemory.get("druid")), null);
     await chooseAsPlayer("class", "wizard");
 
-    // Clearing records removes the memory with the other character storage.
-    assert.equal(await page.evaluate(() => APP_STORAGE_KEYS.includes("dnd.classOptionMemories.v1")), true);
-    await page.evaluate(() => clearAppStateAndReload());
-    await page.waitForFunction(() => window.ClassOptionMemory);
+    // Deleting the card leaves a new card with its own memories.
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#clear-storage-btn").click();
+    await page.getByRole("button", { name: "刪除角色卡", exact: true }).click();
+    await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
+    await gotoWorkspaceSheet(page, url);
     assert.equal(await memory(), null);
     console.log("Class option memory: class/level round trips, feats and Magic Initiate, residue cleanup, invocations/tome, metamagic, class cantrips, discovery, tools, expertise, languages, manual feats, legacy residue, share mode, sanitizing and clear passed.");
   } finally { await page.close(); }
@@ -6835,8 +6924,7 @@ async function verifyBackgroundChoiceMemory(browser, url) {
   const sageSpells = { "cantrip-1": "acid-splash", "cantrip-2": "chill-touch", "level-1": "alarm" };
   try {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
-    await page.goto(url);
-    await page.locator("#legal-close-btn").click();
+    await gotoWorkspaceSheet(page, url);
     await page.evaluate(() => window.onboardingTour?.finish?.());
 
     // Soldier's own tool comes back after visiting other backgrounds, and nothing else moves.
@@ -6947,7 +7035,8 @@ async function verifyBackgroundChoiceMemory(browser, url) {
     await chooseAsPlayer("acolyte");
     assert.ok(await record("soldier"));
     await page.reload();
-    await page.waitForFunction(() => window.ClassOptionMemory);
+    await page.waitForFunction(() => window.ClassOptionMemory && window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.equal(await record("soldier"), null, "reloading clears the memory");
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
 
@@ -7011,7 +7100,6 @@ async function verifyBackgroundChoiceMemory(browser, url) {
     await dialog.waitFor({ state: "detached" });
     assert.equal(await value("background"), CUSTOM, "cancelling an edit stays on the custom background");
     assert.deepEqual(await magic(), { class: "wizard", ...sageSpells }, "cancelling an edit keeps the spells");
-    await page.evaluate(() => UserContent.replaceLibrary({ version: 1 }));
     console.log("Background choice memory: tools and conflicts, Magic Initiate spells, free uses, unchanged numbers and saved data, gates, clearing, manual spell and feat modes and custom background flows passed.");
   } finally { await page.close(); }
 }
@@ -7380,7 +7468,7 @@ async function verifySubclassAppend(browser, url) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   }, [id, value]);
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.ActionPanel);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
     await page.evaluate(() => applyStateObject({ class: "rogue", level: "9", background: "soldier", race: "human" }));
@@ -7410,7 +7498,7 @@ async function verifySubclassSelection(browser, url) {
   const blank = { __spellManagement: { version: 2, manual: false, entries: [] }, background: "soldier", race: "human" };
   const open = async (page, target = url) => {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
-    await page.goto(target);
+    await gotoWorkspaceSheet(page, target);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
   };
@@ -7459,7 +7547,8 @@ async function verifySubclassSelection(browser, url) {
     // Autosave restores the subclass; old data without the field uses the default; an unknown subclass falls back with a warning.
     await page.evaluate(() => saveAllFields());
     await page.reload();
-    await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
+    await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.equal((await state(page)).value, "test", "autosave restores the subclass");
     await page.evaluate(() => { const data = collectStateObject(); delete data.subclass; applyStateObject(data); });
     assert.equal((await state(page)).value, "life", "data without a subclass uses the default subclass");
@@ -7489,23 +7578,29 @@ async function verifyFirstLoadDefaults(browser, url) {
   const returning = await browser.newContext();
   try {
     const page = await context.newPage();
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     assert.deepEqual(await state(page), [true, "false"], "a new device starts with dice on and the weight bar hidden");
     await page.evaluate(() => {
       document.getElementById("dice-system-toggle").click();
       document.getElementById("inventory-weight-toggle").click();
     });
     await page.reload();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.deepEqual(await state(page), [false, "true"], "the player's own choices survive a reload without an autosave");
-    await Promise.all([page.waitForNavigation(), page.evaluate(() => { setTimeout(clearAppStateAndReload, 0); })]);
-    assert.deepEqual(await state(page), [false, "true"], "clearing character records keeps both device switches");
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#clear-storage-btn").click();
+    await page.getByRole("alertdialog", { name: "刪除這張角色卡？", exact: true }).getByRole("button", { name: "刪除角色卡", exact: true }).click();
+    await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
+    await gotoWorkspaceSheet(page, url);
+    assert.deepEqual(await state(page), [false, "true"], "deleting a card keeps both device switches for the next card");
     await returning.addInitScript(() => localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "2" })));
     const existing = await returning.newPage();
-    await existing.goto(url);
+    await gotoWorkspaceSheet(existing, url);
     assert.deepEqual(await state(existing), [false, "true"], "a device that already has a character keeps its previous defaults");
     assert.deepEqual(await existing.evaluate(() => [localStorage.getItem("dnd.diceSystemEnabled.v1"), localStorage.getItem("dnd.inventoryWeightHidden.v1")]), [null, null], "first-load defaults are not written for existing players");
 
-    // 歡迎視窗的備份提醒給 Safari 與 iPhone、iPad 上的所有瀏覽器（同一套引擎）；其他瀏覽器、加到主畫面的 App 與分享模式都不顯示。
+    // 備份提醒已從舊歡迎視窗移到角色首頁，分享與主畫面 App 仍不顯示。
     const shareHash = await existing.evaluate(() => encodeStateToHash(collectShareState()));
     const safariAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
     const noteShown = async ({ userAgent, vendor, standalone = false, target = url, production = false, recommend = false, ipad = false, width = 390 }) => {
@@ -7531,26 +7626,37 @@ async function verifyFirstLoadDefaults(browser, url) {
         }
         const visit = await visitor.newPage();
         await visit.goto(target);
-        await visit.locator("#legal-ack-btn").waitFor();
-        const note = visit.locator("#legal-pwa-note");
-        assert.equal(await note.isVisible(), recommend, `install advice: ${userAgent}, ${target.split("#")[0]}`);
+        if (new URL(target).hash) await visit.waitForFunction(() => window.SHARE_MODE === true);
+        else await visit.getByRole("button", { name: "新增角色", exact: true }).waitFor();
+        const note = visit.locator(".workspace-home__backup-note");
+        const install = note.getByRole("button", { name: "加入主畫面", exact: true });
+        assert.equal(await install.isVisible(), recommend, `install advice: ${userAgent}, ${target.split("#")[0]}`);
         if (recommend) {
+          assert.match(await note.locator("p").textContent(), /從「匯出 JSON」選擇「全部」備份/u);
           assert(await note.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-          const installBox = await note.boundingBox();
-          const dismissBox = await visit.locator(".legal-modal-dismiss").boundingBox();
-          assert(installBox.y + installBox.height <= dismissBox.y, "install advice appears above the dismissal preference");
-          const backupBox = await visit.locator("#legal-safari-note").boundingBox();
-          if (backupBox) assert(backupBox.y + backupBox.height <= installBox.y, "Safari backup advice appears first");
+          const noteBox = await note.boundingBox();
+          const toolsBox = await visit.locator(".workspace-home__tools").boundingBox();
+          const licenseBox = await visit.locator(".workspace-home__footer").boundingBox();
+          assert(noteBox.y >= toolsBox.y + toolsBox.height && noteBox.y + noteBox.height <= licenseBox.y, "the notice sits between backups and the licence");
+          assert((await install.boundingBox()).height >= 44, "the install target is large enough to tap");
+          await install.click();
+          const guide = visit.getByRole("dialog", { name: "加入主畫面", exact: true });
+          await guide.waitFor();
+          await visit.keyboard.press("Escape");
+          await guide.waitFor({ state: "detached" });
+          assert.equal(await install.evaluate(node => document.activeElement === node), true, "closing install steps restores focus to the home entry");
           if (process.env.DND_UI_SCREENSHOT_DIR && userAgent === safariAgent) {
             fs.mkdirSync(process.env.DND_UI_SCREENSHOT_DIR, { recursive: true });
-            await visit.locator(".legal-modal-card").screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, "apple-welcome.png") });
+            await visit.locator("#workspace-home").screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, "apple-home.png") });
           }
         }
-        return await visit.locator("#legal-safari-note").isVisible();
+        return await note.isVisible();
       } finally { await visitor.close(); }
     };
     const apple = "Apple Computer, Inc.";
-    assert.equal(await page.locator("#legal-safari-note").isHidden(), true, "desktop Chromium never sees the backup note");
+    await page.goto(url);
+    await page.getByRole("button", { name: "新增角色", exact: true }).waitFor();
+    assert.equal(await page.locator(".workspace-home__backup-note").isHidden(), true, "desktop Chromium never sees the backup note");
     const macSafari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15";
     assert.equal(await noteShown({ userAgent: safariAgent, vendor: apple }), true, "local Safari sees only the backup note");
     assert.equal(await noteShown({ userAgent: safariAgent, vendor: apple, production: true, recommend: true }), true, "iPhone Safari");
@@ -7587,8 +7693,25 @@ async function verifyInventoryPersistence(browser, url) {
     slots: ["mainHand", "offHand", "armor"].map(id => document.getElementById(id).value), notes: document.getElementById("gear-notes").value,
     unsafe: Boolean(window.__inv) || Boolean(document.querySelector("#inventory-panel img"))
   }));
+  const reloadCard = async legacyState => {
+    if (legacyState) {
+      await page.evaluate(async state => {
+        cancelPendingAutosaveForClear();
+        const current = WorkspaceCharacters.getActive();
+        await Twd20Data.transaction(["characters"], "readwrite", (tx, done) => {
+          tx.objectStore("characters").put({ ...current, state, revision: Twd20Data.id() });
+          done();
+        });
+      }, legacyState);
+    } else {
+      await page.evaluate(() => flushPendingAutosave());
+    }
+    await page.reload();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
+  };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.Inventory && window.InventoryUI);
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, state);
     const expected = await snapshot(page);
@@ -7597,7 +7720,7 @@ async function verifyInventoryPersistence(browser, url) {
     assert.equal(expected.desc, "<b>藍寶石</b>\n很亮", "custom item descriptions are kept as text");
     assert.equal(expected.scrollSpell, "command", "scrolls keep their spell id");
     assert.equal(expected.unsafe, false, "custom item names render as text");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await snapshot(page), expected, "autosave restores the inventory and its equipped items");
 
     const exported = await page.evaluate(() => collectStateObject());
@@ -7633,7 +7756,7 @@ async function verifyInventoryPersistence(browser, url) {
       return [document.getElementById("mainHandImprovisedThrown").checked, document.getElementById("atk-main-name").value]; }), [false, "臨時武器"], "no field means not thrown");
     await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", str: "12", dex: "16", mainHand: "臨時武器", mainHandImprovisedThrown: true, offHand: "徒手",
       improvisedDamageType: "piercing", __inventory: { version: 1, items: [] } }); saveAllFields(); });
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await fixedSnapshot(page), fixedExpected, "autosave restores the fixed hand choices");
     const fixedHash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
     const fixedShared = await newUiPage(browser);
@@ -7652,7 +7775,7 @@ async function verifyInventoryPersistence(browser, url) {
       __inventory: { version: 1, items: [{ uid: "sword", itemId: "長劍", quantity: 1 }] } }); return Object.hasOwn(collectShareState(), "unarmedStrikeSource"); }), false,
     "share leaves the unarmed source out when no hand is unarmed");
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, sourceState);
-    await page.goto(url);
+    await reloadCard();
     assert.equal(await page.inputValue("#unarmedStrikeSource"), "item:demon-armor", "autosave restores the unarmed source");
     const sourceHash = await page.evaluate(async () => encodeStateToHash(collectShareState()));
     const sourceShared = await newUiPage(browser);
@@ -7665,15 +7788,13 @@ async function verifyInventoryPersistence(browser, url) {
         "the unarmed source menu stays switchable in share mode");
     } finally { await sourceShared.close(); }
     // 先寫完排著的自動存檔，換頁時才不會蓋掉這份舊存檔。
-    await page.evaluate(() => { flushPendingAutosave(); dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "monk", level: "1", dex: "16", mainHand: "武藝", offHand: "武藝" })); });
-    await page.goto(url);
+    await reloadCard({ class: "monk", level: "1", dex: "16", mainHand: "武藝", offHand: "武藝" });
     assert.deepEqual(await page.evaluate(() => [Inventory.entries().length, document.getElementById("mainHand").value, document.getElementById("offHand").value,
       document.getElementById("atk-main-dmg").value]), [0, "武藝", "武藝", "1d6+3鈍擊"], "a legacy monk save keeps 武藝 in both hands");
     await page.evaluate(() => flushPendingAutosave());
 
     // Legacy saves (no __inventory) put the equipped weapons, armor and shield into the inventory and keep the text.
-    await page.evaluate(() => dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "1", mainHand: "短劍", offHand: "短劍", armor: "皮甲", "gear-notes": "購買物品：繩索" })));
-    await page.goto(url);
+    await reloadCard({ class: "fighter", level: "1", mainHand: "短劍", offHand: "短劍", armor: "皮甲", "gear-notes": "購買物品：繩索" });
     assert.deepEqual(await snapshot(page).then(({ inventory, slots, notes }) => ({ inventory, slots, notes })),
       { inventory: "短劍、短劍、皮甲", slots: ["短劍", "短劍", "皮甲"], notes: "購買物品：繩索" }, "legacy autosave seeds the equipped items");
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "1", offHandAsMain: true, main2Shield: true, mainHand: "長劍", offHand: "短劍", "shield-proficiency": true }));
@@ -7688,7 +7809,7 @@ async function verifyInventoryPersistence(browser, url) {
     // Text mode is saved with the character: autosave, JSON and share keep it, and nothing is added to the inventory.
     const textState = { class: "fighter", level: "1", mainHand: "巨劍", "gear-notes": "物品欄：巨劍", __inventory: { version: 1, textOnly: true, items: [] } };
     await page.evaluate(textState => { applyStateObject(textState); saveAllFields(); }, textState);
-    await page.goto(url);
+    await reloadCard();
     const textSnapshot = target => target.evaluate(() => [Inventory.isTextOnly(), Inventory.entries().length, document.getElementById("mainHand").value,
       document.getElementById("inventory-text-only").getAttribute("aria-pressed"), document.getElementById("inventory-tags").hidden]);
     assert.deepEqual(await textSnapshot(page), [true, 0, "巨劍", "true", true], "autosave keeps text mode without adding the equipped weapon");
@@ -7714,7 +7835,7 @@ async function verifyInventoryPersistence(browser, url) {
     const magicExpected = { state: magicState.__inventory.items, text: "長劍+2、次元袋、未知魔法物品 ×2、治療藥水、命令術法術卷軸" };
     await page.evaluate(magicState => { applyStateObject(magicState); saveAllFields(); }, magicState);
     assert.deepEqual(await magicSnapshot(page), magicExpected, "magic items load with the agreed shape");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await magicSnapshot(page), magicExpected, "autosave restores magic items");
     assert.deepEqual(await page.evaluate(() => collectStateObject().__inventory.items), magicState.__inventory.items, "JSON export carries magic items");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
@@ -7731,11 +7852,10 @@ async function verifyInventoryPersistence(browser, url) {
     // 魔法物品取得開關：角色欄位，跟著 autosave、JSON、分享走；舊資料沒有這個欄位就是關閉；匯入預檢只收布林值；分享模式只顯示狀態。
     const acquireSnapshot = target => target.evaluate(() => [document.getElementById("magic-item-acquire").checked,
       document.getElementById("inventory-magic-toggle").getAttribute("aria-pressed")]);
-    await page.evaluate(() => dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "1" })));
-    await page.goto(url);
+    await reloadCard({ class: "fighter", level: "1" });
     assert.deepEqual(await acquireSnapshot(page), [false, "false"], "old saves without the field keep the magic item switch off");
     await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", "magic-item-acquire": true }); saveAllFields(); });
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await acquireSnapshot(page), [true, "true"], "autosave keeps the magic item switch");
     assert.equal(await page.evaluate(() => collectStateObject()["magic-item-acquire"]), true, "JSON export carries the magic item switch");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", "magic-item-acquire": false }); applyStateObject(data); });
@@ -7774,11 +7894,10 @@ async function verifyInventoryPersistence(browser, url) {
     const droppedSnapshot = target => target.evaluate(() => (TabletopMode.setMode("tabletop"), TabletopMode.setPanel("overview"), [TabletopMode.collectState().droppedHands || null,
       document.getElementById("tabletop-dropped-hands").hidden, document.getElementById("tabletop-dropped-hands").textContent]));
     const droppedExpected = [dropped, false, "昏迷時掉落：長劍、盾牌撿回不用了"];
-    await page.evaluate(() => dndStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "1" })));
-    await page.goto(url);
+    await reloadCard({ class: "fighter", level: "1" });
     assert.equal(await page.evaluate(() => Object.hasOwn(TabletopMode.collectState(), "droppedHands")), false, "old saves have no drop record");
     await page.evaluate((state) => { applyStateObject(state); saveAllFields(); }, droppedState);
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await droppedSnapshot(page), droppedExpected, "autosave keeps the drop record");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", droppedHands: null }); applyStateObject(data); });
     assert.deepEqual(await droppedSnapshot(page), droppedExpected, "JSON import restores the drop record");
@@ -7814,7 +7933,7 @@ async function verifyInventoryPersistence(browser, url) {
     const equippedExpected = { option: "長劍+2", off: "戰法魔杖+1", state: equippedState.__inventory.items, slots: ["plus", "wand"], hit: "+8", ac: "13", equipped: ["plus", "wand", "ring"] };
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, equippedState);
     assert.deepEqual(await equippedSnapshot(page), equippedExpected, "a magic item equipped next to its plain twin loads as itself");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await equippedSnapshot(page), equippedExpected, "autosave restores the equipped magic item and attunement");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
     assert.deepEqual(await equippedSnapshot(page), equippedExpected, "JSON restores the equipped magic item and attunement");
@@ -7847,7 +7966,7 @@ async function verifyInventoryPersistence(browser, url) {
     const ammoExpected = { state: ammoState.__inventory.items, attack: ["+6", "1d8+3穿刺"] };
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, ammoState);
     assert.deepEqual(await ammoSnapshot(page), ammoExpected, "the equipped ammunition applies its bonus");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await ammoSnapshot(page), ammoExpected, "autosave restores the equipped ammunition");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
     assert.deepEqual(await ammoSnapshot(page), ammoExpected, "JSON restores the equipped ammunition");
@@ -7882,7 +8001,7 @@ async function verifyInventoryPersistence(browser, url) {
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, bagState);
     const bagExpected = { state: bagState.__inventory.items, weight: await page.evaluate(() => Inventory.getUnitWeight(Inventory.getEntry("holding")) + 2 * Inventory.getUnitWeight(Inventory.getEntry("torch"))) };
     assert.deepEqual(await bagSnapshot(page), bagExpected, "items sit in the magic bags; the rope in the bag of holding weighs nothing");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await bagSnapshot(page), bagExpected, "autosave restores items in the magic bags");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
     assert.deepEqual(await bagSnapshot(page), bagExpected, "JSON restores items in the magic bags");
@@ -7917,7 +8036,7 @@ async function verifyInventoryPersistence(browser, url) {
     const chargesExpected = ["charges:2/7", "drain-life:0/1,paralyze:1/1,terrify:0/1", "charges:7/7"];
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, chargesState);
     assert.deepEqual(await chargesSnapshot(page), chargesExpected, "charges load on their entries; an entry without charges is full");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await chargesSnapshot(page), chargesExpected, "autosave restores remaining charges");
     assert.deepEqual(await page.evaluate(() => collectStateObject().__inventory.items.map(item => item.charges)), chargesState.__inventory.items.map(item => item.charges), "JSON export carries remaining charges");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
@@ -7937,7 +8056,7 @@ async function verifyInventoryPersistence(browser, url) {
       await sharedWand.getByRole("button", { name: "減少火球魔杖的充能剩餘次數" }).click();
       assert.equal(await chargesShared.evaluate(() => Inventory.getEntry("wand").charges.charges), 1, "share mode can spend charges in page memory");
     } finally { await chargesShared.close(); }
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await chargesSnapshot(page), chargesExpected, "spending charges on a shared page does not touch the viewer's save");
     // 妙手 13 級「物盡其用」同調 4 件：autosave、JSON、分享都還原 4 件；讀檔也保留其他角色的第五件同調。
     // 12 級（或換職業）的存檔帶 4 件同調時保留、標示超過上限，由玩家自己結束；分享模式照樣只顯示。
@@ -7955,7 +8074,7 @@ async function verifyInventoryPersistence(browser, url) {
     const attuneExpected = [["ring", "cloak", "bracers", "stone"], { count: 4, max: 4, needed: true, over: false }, "同調 4/4", false];
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, thiefState);
     assert.deepEqual(await attuneSnapshot(page), attuneExpected, "a level 13 thief keeps four attuned items");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await attuneSnapshot(page), attuneExpected, "autosave restores four attuned items");
     assert.deepEqual(await page.evaluate(() => collectStateObject().__inventory.items), attuneItems, "JSON export carries four attuned items");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
@@ -7999,7 +8118,7 @@ async function verifyInventoryPersistence(browser, url) {
     };
     await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, abilityState);
     assert.deepEqual(await abilitySnapshot(page), abilityExpected, "magic items raise the effective scores while the fields keep the raw values");
-    await page.goto(url);
+    await reloadCard();
     assert.deepEqual(await abilitySnapshot(page), abilityExpected, "autosave keeps raw scores and recomputes the effective ones");
     await page.evaluate(() => { const data = collectStateObject(); validateCharacterState(data); applyStateObject({ class: "monk", level: "1", __inventory: { version: 1, items: [] } }); applyStateObject(data); });
     assert.deepEqual(await abilitySnapshot(page), abilityExpected, "JSON keeps raw scores and recomputes the effective ones");
@@ -8055,7 +8174,7 @@ async function verifyClassPicks(browser, url) {
     __inventory: { version: 1, items: [{ uid: "longsword", itemId: "長劍", quantity: 1 }, { uid: "shortsword", itemId: "短劍", quantity: 1 }] } };
   const open = async (page, target = url) => {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"); } catch {} });
-    await page.goto(target);
+    await gotoWorkspaceSheet(page, target);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     await page.evaluate(() => { document.getElementById("legal-close-btn")?.click(); window.onboardingTour?.finish?.(); });
   };
@@ -8132,7 +8251,8 @@ async function verifyClassPicks(browser, url) {
     // Autosave, JSON with the class after the selects, and share restore the choices.
     await page.evaluate(() => saveAllFields());
     await page.reload();
-    await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
+    await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
     assert.deepEqual((await slots(page)).map(slot => slot.value), ["長劍", "巨劍", "長弓", "戰錘", "", ""], "autosave restores masteries");
     await page.evaluate(blank => {
       const data = collectStateObject();
@@ -8174,10 +8294,9 @@ async function verifyClassPicks(browser, url) {
     };
     await tabletopMasteryTags("9", "巨劍", ["精通：劃傷", "推離", "削弱", "緩速"]);
     await tabletopMasteryTags("9", "長劍", ["精通：削弱", "推離", "緩速"]);
-    // 這一頁重新整理過、法律聲明又開著：用滑鼠點擊時由 tools/regression-legal-notice.js 自動關掉。
-    assert.equal(await page.locator("#legal-modal").isVisible(), true, "the legal notice is open again after the reload");
+    assert.equal(await page.locator("#legal-modal").isVisible(), false, "the legal notice stays separate after reloading the card");
     await page.locator("#tabletop-weapon-summary .tabletop-weapon-mastery-options .tabletop-weapon-mastery", { hasText: "緩速" }).click();
-    assert.equal(await page.locator("#legal-modal").isVisible(), false, "a mouse click outside the legal notice closes it first");
+    assert.equal(await page.locator("#legal-modal").isVisible(), false, "using mastery does not open the legal notice");
     assert.equal(await page.locator("#weaponRulePopup .title").textContent(), "緩速", "a replacement mastery opens its rule");
     await page.evaluate(() => document.querySelector("#weaponRulePopup .close").click());
     await tabletopMasteryTags("9", "短劍", []);
@@ -8236,13 +8355,12 @@ async function verifyClassPicks(browser, url) {
 }
 
 // 角色能力視窗的入口：四個標題用強調色加「›」；第一次選定職業、等級、背景或種族（任一個）自動打開對應分頁，
-// 第一次關掉時用導覽遮罩亮起四個標題提示可以再打開。一台裝置一次，清除紀錄後恢復；分享頁不出現。
+// 第一次關掉時用導覽遮罩亮起四個標題提示可以再打開。一台裝置一次，分享頁不出現。
 async function verifyFieldDetailsIntro(browser, url) {
   const KEY = "dnd.fieldDetailsIntroSeen.v1";
   const page = await newUiPage(browser, { fieldDetailsIntro: true, viewport: { width: 1280, height: 900 } });
   try {
-    await page.goto(url);
-    await page.locator("#legal-close-btn").click();
+    await gotoWorkspaceSheet(page, url);
     const details = page.locator("#character-features-modal");
     const overlay = page.locator("#tour-overlay");
     // 數值頁最上面一框收合後的「職業 ／ 等級」「背景 ／ 種族」（data-overview-tab，C3）平常收著，不算在這四個標題裡。
@@ -8264,7 +8382,6 @@ async function verifyFieldDetailsIntro(browser, url) {
       const plain = getComputedStyle(document.getElementById("character-name-label")).color;
       return label !== plain;
     }), true, "clickable labels stand apart from the plain ones");
-    assert.equal(await page.evaluate(key => APP_STORAGE_KEYS.includes(key), KEY), true, "clear records resets the intro");
 
     // 程式改值（快速創角、匯入、讀檔）不算玩家選擇。
     await page.locator("#class").selectOption("wizard");
@@ -8303,10 +8420,12 @@ async function verifyFieldDetailsIntro(browser, url) {
     await page.waitForTimeout(150);
     assert.equal(await details.count(), 0, "later selections no longer open the details");
 
-    // 清除紀錄後恢復；在窄螢幕點亮著的標題：提示收起，直接打開那個分頁，之後關掉不再提示。
-    await Promise.all([page.waitForEvent("load"), page.evaluate(() => clearAppStateAndReload())]);
-    await page.locator("#legal-close-btn").click();
-    assert.equal(await seen(), null, "clear records resets the intro");
+    // 模擬還沒看過提示的裝置，再檢查窄螢幕點亮著的標題。
+    await page.evaluate(key => localStorage.removeItem(key), KEY);
+    await page.reload();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    assert.equal(await seen(), null);
     await page.setViewportSize({ width: 390, height: 844 });
     await chooseSelectAsPlayer(page, "class", "fighter");
     await details.waitFor();
@@ -8343,7 +8462,7 @@ async function verifyFieldDetailsIntro(browser, url) {
       assert.equal(await shared.locator("#tab-basic .field-details-arrow").count(), 4, "share viewers see the same labels");
       assert.equal(await shared.evaluate(key => localStorage.getItem(key), KEY), null, "share viewers never record the intro");
     } finally { await shared.close(); }
-    console.log("Field details intro: › labels, first player selection, one-time reopen tip, label click, clear and share passed.");
+    console.log("Field details intro: › labels, first player selection, one-time reopen tip, narrow layout, label click and share passed.");
   } finally { await page.close(); }
 }
 
@@ -8351,7 +8470,8 @@ async function verifyFieldDetailsIntro(browser, url) {
 // 10 級：8 級舊存檔原樣載入；10 級存檔經 autosave、JSON、分享還原；玩家 10 → 8 → 10 時玩家清單與職業選項保留。
 async function verifyLevelTenPersistence(browser, url) {
   const page = await newUiPage(browser);
-  const ready = () => page.waitForFunction(() => window.TabletopMode && window.ClassOptionMemory && window.Spellbook && typeof autosaveRestoreBlocked !== "undefined" && !autosaveRestoreBlocked);
+  const ready = () => page.waitForFunction(() => window.TabletopMode && window.ClassOptionMemory && window.Spellbook &&
+    window.WorkspaceCharacters.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true" && !autosaveRestoreBlocked);
   const snapshot = () => page.evaluate(() => ({
     level: document.getElementById("level").value,
     players: SpellManagement.getPlayerEntries().map(entry => entry.spellId),
@@ -8363,13 +8483,11 @@ async function verifyLevelTenPersistence(browser, url) {
   }));
   const base = { race: "human", background: "sage", int: "18", cha: "16", con: "14", "spellcasting-ability": "int" };
   try {
-    await page.goto(url);
-    await ready();
     // 8 級舊存檔（沒有版本號）：載入後等級、法術、法術書與法術位都不變。
     const legacy8 = { ...base, class: "wizard", level: "8", __wizardSpellbook: { version: 2, wizardSpellIds: ["magic-missile", "fireball", "ice-storm"], manualSpellIds: [] },
       __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fireball", spellClass: "wizard" }, { spellId: "ice-storm", spellClass: "wizard" }] }, __spellSlotsUsed: { 4: 1 } };
-    await page.evaluate(state => { cancelPendingAutosaveForClear(); dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(state)); }, legacy8);
-    await page.goto(url);
+    await page.addInitScript(state => { if (localStorage.getItem("dndchar_autosave_v1") === null) localStorage.setItem("dndchar_autosave_v1", JSON.stringify(state)); }, legacy8);
+    await gotoWorkspaceSheet(page, url);
     await ready();
     assert.deepEqual(await snapshot(), { level: "8", players: ["fireball", "ice-storm"], available: ["fireball", "ice-storm"],
       book: ["magic-missile", "fireball", "ice-storm"], slots: [4, 3, 3, 2, 0, 0, 0, 0, 0], used: [0, 0, 0, 1, 0, 0, 0, 0, 0], metamagic: [] }, "a level-8 save loads unchanged");
@@ -8379,19 +8497,18 @@ async function verifyLevelTenPersistence(browser, url) {
       __wizardSpellbook: { version: 2, wizardSpellIds: ["magic-missile", "fireball", "cone-of-cold", "wall-of-force"], manualSpellIds: [] },
       __spellManagement: { version: 2, manual: false, entries: [{ spellId: "fireball", spellClass: "wizard" }, { spellId: "cone-of-cold", spellClass: "wizard" }] }, __spellSlotsUsed: { 5: 1 } };
     const expected10 = { players: ["fireball", "cone-of-cold"], available: ["fireball", "cone-of-cold"], book: ["magic-missile", "fireball", "cone-of-cold", "wall-of-force"], slots: [4, 3, 3, 3, 2, 0, 0, 0, 0] };
-    await page.evaluate(state => { cancelPendingAutosaveForClear(); dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(state)); }, wizard10);
-    await page.goto(url);
+    await page.evaluate(async state => { applyStateObject(state); await saveAllFields(); }, wizard10);
+    await page.reload();
     await ready();
     const fromAutosave = await snapshot();
     assert.deepEqual({ level: fromAutosave.level, players: fromAutosave.players, available: fromAutosave.available, book: fromAutosave.book, slots: fromAutosave.slots, used: fromAutosave.used[4] },
       { level: "10", ...expected10, used: 1 }, "autosave restores a level-10 character with 5th-level spells and slots");
     const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
     assert.deepEqual([exported.level, exported.__spellSlotsUsed, exported.__spellManagement.entries.map(entry => entry.spellId)], ["10", { 5: 1 }, ["fireball", "cone-of-cold"]], "JSON export keeps level 10 and the 5th-level slot");
-    await page.evaluate(() => { cancelPendingAutosaveForClear(); dndStorage.removeItem(AUTO_SAVE_KEY); });
-    await page.goto(url);
-    await ready();
-    await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-    await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "level10.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported)) })]);
+    const previousCard = await page.evaluate(() => WorkspaceCharacters.getActive().id);
+    await page.locator("#import-json-file").setInputFiles({ name: "level10.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported)) });
+    await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await page.waitForURL(address => address.searchParams.has("character") && address.searchParams.get("character") !== previousCard);
     await ready();
     const fromJson = await snapshot();
     assert.deepEqual({ level: fromJson.level, players: fromJson.players, book: fromJson.book, used: fromJson.used[4] }, { level: "10", players: expected10.players, book: expected10.book, used: 1 }, "JSON import restores level 10");
@@ -8404,7 +8521,7 @@ async function verifyLevelTenPersistence(browser, url) {
       { level: "10", ...expected10 }, "share restores level 10");
 
     // 玩家 10 → 8 → 10：五環法術保留但不可用，升回去恢復；術士 10 級的第 3、4 個超魔法由職業選項記憶還原。
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await ready();
     await page.evaluate(state => applyStateObject(state), wizard10);
     const choose = value => page.evaluate(value => {
@@ -8442,18 +8559,30 @@ async function verifySaveFormat(browser, url) {
   const transientIds = ["spell-search", "equipment-search", "dice-system-toggle", "money-note", "money-amount", "money-currency",
     "money-pp", "money-gp", "money-sp", "money-cp", "money-adjust-pp", "money-adjust-gp", "money-adjust-sp", "money-adjust-cp", "money-adjust-note"];
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
     const collected = await page.evaluate(async () => {
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", lifedicen: "2", "heroic-inspiration": true });
       const set = (id, value) => { document.getElementById(id).value = value; };
       set("spell-search", "火球"); set("equipment-search", "長劍"); set("money-note", "旅店"); set("money-amount", "7");
       set("money-currency", "sp"); set("money-pp", "1"); set("money-adjust-gp", "9"); set("money-adjust-note", "同步");
-      saveAllFields();
+      await saveAllFields();
       const share = collectShareState();
-      return { direct: Object.keys(collectStateObject()), autosave: JSON.parse(dndStorage.getItem("dndchar_autosave_v1")),
-        exported: JSON.parse(collectJsonExportText().text), share };
+      return { direct: Object.keys(collectStateObject()), autosave: JSON.parse(getStoredCharacterAutosave()),
+        share };
     });
+    const downloadCharacter = async () => {
+      if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#utility-menu-toggle").click();
+      await page.locator("#export-json-btn").click();
+      const [download] = await Promise.all([page.waitForEvent("download"),
+        page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "純角色資料", exact: true }).click()]);
+      return JSON.parse(await fs.promises.readFile(await download.path(), "utf8")).character.state;
+    };
+    const importCharacter = async (value, name) => {
+      await page.locator("#import-json-file").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
+      await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
+    };
+    collected.exported = await downloadCharacter();
     for (const id of transientIds) {
       assert.equal(collected.direct.includes(id), false, `${id} is not collected`);
       for (const route of ["autosave", "exported", "share"]) assert.equal(Object.hasOwn(collected[route], id), false, `${id} stays out of ${route}`);
@@ -8468,12 +8597,11 @@ async function verifySaveFormat(browser, url) {
     const legacy = { class: "wizard", level: "2", race: "elf", "spell-search": "舊搜尋", "equipment-search": "舊裝備", "dice-system-toggle": false,
       "money-note": "舊帳", "money-amount": "5", "money-currency": "pp", "money-pp": "3", "money-adjust-cp": "4", "money-adjust-note": "舊調整",
       "money-balance-gp": "12" };
-    await page.evaluate(raw => dndStorage.setItem("dndchar_autosave_v1", raw), JSON.stringify(legacy));
-    await page.goto(url);
+    await importCharacter(legacy, "legacy-transient.json");
     await page.waitForFunction(() => document.getElementById("class").value === "wizard");
     assert.deepEqual(await page.evaluate(() => ["spell-search", "equipment-search", "money-note", "money-amount", "money-currency", "money-pp", "money-adjust-cp", "money-adjust-note", "money-balance-gp", "level"]
       .map(id => document.getElementById(id).value)), ["", "", "", "0", "gp", "0", "0", "", "12", "2"], "legacy transient fields are ignored on load");
-    assert.equal(await page.evaluate(() => { saveAllFields(); return Object.keys(JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))).some(key => /^(?:spell-search|equipment-search|money-(?:note|amount|currency|pp|adjust-))/.test(key)); }), false,
+    assert.equal(await page.evaluate(async () => { await saveAllFields(); return Object.keys(JSON.parse(getStoredCharacterAutosave())).some(key => /^(?:spell-search|equipment-search|money-(?:note|amount|currency|pp|adjust-))/.test(key)); }), false,
       "the next autosave drops the legacy transient fields");
 
     // 版本號：三條路都寫目前版本；沒有版本號的舊資料是第 0 版，照常還原後以目前版本存回。
@@ -8482,14 +8610,15 @@ async function verifySaveFormat(browser, url) {
       const legacy = Object.freeze({ class: "fighter", level: "3", race: "human" });
       const migrated = migrateCharacterState(legacy);
       const rejects = value => { try { validateCharacterState({ class: "fighter", __saveVersion: value }); return false; } catch (error) { return error.newerCharacterState === true ? "newer" : true; } };
-      return { autosave: JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion, exported: JSON.parse(collectJsonExportText().text).__saveVersion,
+      return { autosave: JSON.parse(getStoredCharacterAutosave()).__saveVersion,
         share: collectShareState().__saveVersion, legacyVersion: getCharacterStateVersion(legacy), migrated: migrated.__saveVersion,
         untouched: !Object.hasOwn(legacy, "__saveVersion"), current: migrateCharacterState(migrated) === migrated,
         rejected: [CHARACTER_STATE_VERSION + 1, "1", -1, 1.5, null].map(rejects), accepted: [0, CHARACTER_STATE_VERSION].map(rejects),
         legacyHash: await encodeStateToHash({ ...legacy, __shareStateVersion: 1 }), // encodeStateToHash 會先預檢，較新版本的連結只能直接組。
         newerHash: `#s2=${bytesToBase64Url(await compressJson(JSON.stringify({ ...legacy, __shareStateVersion: 1, __saveVersion: CHARACTER_STATE_VERSION + 1 })))}` };
     });
-    assert.deepEqual([versions.autosave, versions.exported, versions.share, versions.legacyVersion, versions.migrated, versions.untouched, versions.current],
+    const exported = await downloadCharacter();
+    assert.deepEqual([versions.autosave, exported.__saveVersion, versions.share, versions.legacyVersion, versions.migrated, versions.untouched, versions.current],
       [version, version, version, 0, version, true, true], "every route writes the current version; unversioned data is version 0 and migrates without mutation");
     assert.deepEqual(versions.rejected, ["newer", true, true, true, true], "newer or malformed versions are rejected");
     assert.deepEqual(versions.accepted, [false, false]);
@@ -8559,19 +8688,23 @@ async function verifySaveFormat(browser, url) {
 
     const legacyFile = { class: "druid", level: "4", race: "dwarf", background: "sage", "spellslot1-1": false, "spellslot1-2": true };
     await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-    await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "v0.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(legacyFile)) })]);
+    await importCharacter(legacyFile, "v0.json");
     await page.waitForFunction(() => document.getElementById("class").value === "druid" && !autosaveRestoreBlocked);
-    assert.deepEqual(await page.evaluate(() => { const saved = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+    assert.deepEqual(await page.evaluate(() => { const saved = JSON.parse(getStoredCharacterAutosave());
       return [saved.__saveVersion, saved.level, saved.race, saved.__spellSlotsUsed, Object.hasOwn(saved, "spellslot1-2"), document.getElementById("spellslot1-1").checked, document.getElementById("spellslot1-2").checked]; }),
       [version, "4", "dwarf", { 1: 1 }, false, true, false], "version 0 JSON imports and is saved as the current version with used counts");
 
     // 較新版本的資料不載入：原本的存檔與畫面不動，並說明原因。
-    const beforeNewer = await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1"));
+    const beforeNewer = await page.evaluate(async () => {
+      await saveAllFields();
+      return getStoredCharacterAutosave();
+    });
     await page.locator("#import-json-file").setInputFiles({ name: "newer.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...legacyFile, class: "bard", __saveVersion: version + 1 })) });
-    const newerDialog = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
+    const newerDialog = page.getByRole("dialog", { name: "匯入失敗", exact: true });
+    await newerDialog.waitFor();
     assert.match(await newerDialog.textContent(), /較新版本/u);
-    await newerDialog.getByRole("button", { name: "關閉", exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => [document.getElementById("class").value, dndStorage.getItem("dndchar_autosave_v1")]), ["druid", beforeNewer]);
+    await newerDialog.getByRole("button", { name: "知道了", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("class").value, getStoredCharacterAutosave()]), ["druid", beforeNewer]);
 
     for (const [hash, expected] of [[versions.legacyHash, "fighter"], [versions.newerHash, null]]) {
       const shared = await newUiPage(browser);
@@ -8589,13 +8722,21 @@ async function verifySaveFormat(browser, url) {
       } finally { await shared.close(); }
     }
 
-    const newerRaw = JSON.stringify({ class: "bard", level: "2", __saveVersion: version + 1 });
-    // 先存一次，離開頁面時才不會有待存的修改蓋掉下面放進去的資料。
-    await page.evaluate(raw => { saveAllFields(); dndStorage.setItem("dndchar_autosave_v1", raw); }, newerRaw);
-    await page.goto(url);
-    await page.waitForFunction(() => document.querySelector(".app-toast")?.textContent?.includes("較新版本"));
-    assert.deepEqual(await page.evaluate(() => [saveAllFields(), document.getElementById("class").value, dndStorage.getItem("dndchar_autosave_v1")]), [false, "", newerRaw],
-      "a newer autosave is neither applied nor overwritten");
+    const newerState = { class: "bard", level: "2", __saveVersion: version + 1 };
+    const id = await page.evaluate(async state => {
+      await saveAllFields();
+      const current = WorkspaceCharacters.getActive();
+      await Twd20Data.transaction(["characters"], "readwrite", (tx, done) => {
+        tx.objectStore("characters").put({ ...current, state, revision: Twd20Data.id() });
+        done();
+      });
+      return current.id;
+    }, newerState);
+    await page.reload();
+    await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+    assert.match(await page.locator("#workspace-home").textContent(), /較新版本/u);
+    assert.deepEqual(await page.evaluate(async id => [await saveAllFields(), document.getElementById("class").value,
+      (await WorkspaceCharacters.get(id)).state], id), [false, "", newerState], "a newer autosave is neither applied nor overwritten");
     console.log("Save format: transient inputs stay out of autosave, JSON and share; version written on every route, version 0 restores, per-box ticks become used counts, newer versions are refused.");
   } finally { await page.close(); }
 }
@@ -8617,7 +8758,7 @@ async function verifyMulticlassProficienciesAndHp(browser, url) {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.inspectCharacterMulticlass && window.ProficiencyCheck && window.MulticlassUI);
     const base = { race: "human", background: "soldier", str: "14", dex: "14", con: "14", int: "14", wis: "10", cha: "10" };
     const result = await page.evaluate(base => {
@@ -8750,16 +8891,16 @@ async function verifyMulticlassSaveFormat(browser, url) {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode && window.inspectCharacterMulticlass);
     const character = multiclassCharacter();
-    const result = await page.evaluate(state => {
+    const result = await page.evaluate(async state => {
       const entries = () => getCharacterClassEntries().map(entry => [entry.classId, entry.level, entry.subclassId]);
       applyStateObject(state);
       const loaded = { entries: entries(), total: getCharacterTotalLevel(), enabled: isCharacterMulticlassEnabled(), wizardSubclass: getSelectedSubclassId("wizard"),
         rogueSubclass: getSelectedSubclassId("rogue"), used: ["fighter", "wizard", "rogue"].map(getCharacterHitDiceUsed), options: getCharacterMulticlassOptions("wizard") };
-      saveAllFields();
-      const autosave = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      await saveAllFields();
+      const autosave = JSON.parse(getStoredCharacterAutosave());
       const exported = JSON.parse(collectJsonExportText().text);
       const share = collectShareState();
       // 開著但只有起始職業；再載入沒有兼職的角色時清掉，不留上一張的。
@@ -8819,8 +8960,8 @@ async function verifyMulticlassSaveFormat(browser, url) {
     assert.deepEqual(checks.writes, [false, false, true, false, true, false, false, { values: { "cleric-x": "y" }, lists: {} }, true, 2, false, 7], "sheet writes validate first");
 
     // autosave：重新整理後照樣還原。
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, character);
-    await page.goto(url);
+    await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, character);
+    await page.reload();
     await page.waitForFunction(() => window.getCharacterClassEntries && !autosaveRestoreBlocked && document.getElementById("class").value === "fighter");
     assert.deepEqual(await page.evaluate(() => [getCharacterClassEntries().map(entry => entry.classId), getCharacterTotalLevel(), getCharacterHitDiceUsed("fighter"), getCharacterMulticlassState()]),
       [["fighter", "wizard", "rogue"], 10, 2, character.__multiclass], "autosave restores multiclass after reload");
@@ -8828,18 +8969,19 @@ async function verifyMulticlassSaveFormat(browser, url) {
     // JSON 匯入：合格的換上並存成目前版本；不合格的（等級加起來超過 20）不套用、不覆寫原存檔。
     const imported = multiclassCharacter({ class: "cleric", level: "4", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 2, subclassId: "" }] }, __hitDiceUsed: { druid: 1 } });
     await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-    await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "multiclass.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) })]);
-    await page.waitForFunction(() => document.getElementById("class").value === "cleric" && !autosaveRestoreBlocked);
+    await page.locator("#import-json-file").setInputFiles({ name: "multiclass.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) });
+    await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await page.waitForFunction(() => document.getElementById("class")?.value === "cleric" && !autosaveRestoreBlocked);
     const afterImport = await page.evaluate(() => [getCharacterClassEntries().map(entry => [entry.classId, entry.level]), getCharacterHitDiceUsed("druid"),
-      JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__multiclass, JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion]);
+      JSON.parse(getStoredCharacterAutosave()).__multiclass, JSON.parse(getStoredCharacterAutosave()).__saveVersion]);
     assert.deepEqual(afterImport, [[["cleric", 4], ["druid", 2]], 1, imported.__multiclass, result.version], "JSON import restores multiclass at the current save version");
-    const beforeBad = await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1"));
+    const beforeBad = await page.evaluate(async () => { await saveAllFields(); return getStoredCharacterAutosave(); });
     const bad = { ...imported, __multiclass: { enabled: true, classes: [{ classId: "druid", level: 17 }] } };
     await page.locator("#import-json-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
-    const failed = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
+    const failed = page.getByRole("dialog", { name: "匯入失敗", exact: true });
     await failed.waitFor();
-    await failed.getByRole("button", { name: "關閉", exact: true }).click();
-    assert.deepEqual(await page.evaluate(() => [document.getElementById("class").value, getCharacterClassLevel("druid"), dndStorage.getItem("dndchar_autosave_v1")]),
+    await failed.getByRole("button", { name: "知道了", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("class").value, getCharacterClassLevel("druid"), getStoredCharacterAutosave()]),
       ["cleric", 2, beforeBad], "a rejected multiclass file changes neither the sheet nor the save");
 
     // 分享：帶其他職業與它們的選項，不帶生命骰用量；分享頁不能改兼職資料，生命骰可以改（只在頁面記憶體，同 #lifedicen）。
@@ -8870,7 +9012,7 @@ async function verifyMulticlassSaveFormat(browser, url) {
       openCharacterFeatures("class"); openCharacterFeatures("feats"); document.querySelector("#character-features-modal [data-modal-close], #character-features-modal .modal-close")?.click();
       await new Promise(resolve => setTimeout(resolve, 300));
       const payload = buildPdfFieldPayload(collectStateObject({ includeDerivedSpellRows: true }));
-      return { total: getCharacterTotalLevel(), classes: getCharacterClassEntries().length, saved: saveAllFields(), payload: Object.keys(payload).length > 0 };
+      return { total: getCharacterTotalLevel(), classes: getCharacterClassEntries().length, saved: await saveAllFields(), payload: Object.keys(payload).length > 0 };
     });
     assert.deepEqual(smoke, { total: 10, classes: 4, saved: true, payload: true }, "the sheet, tabletop, features and PDF fields keep working with several classes");
     const casterShare = await newUiPage(browser);
@@ -8939,7 +9081,7 @@ async function verifyMulticlassC7Data(browser, url) {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.TabletopMode && window.inspectCharacterMulticlass && window.Inventory);
     const base = { level: "3", race: "human", background: "soldier", str: "14", dex: "16", con: "14", int: "10", wis: "12", cha: "10", hp: "30" };
     const result = await page.evaluate(base => {
@@ -9015,7 +9157,7 @@ async function verifyMulticlassSheetUi(browser, url) {
   const reminders = () => page.evaluate(() => Array.from(document.querySelectorAll("#class-feature-choice-reminder .class-feature-choice-link > span:first-child"), span => span.textContent));
   const closeFeatures = () => page.evaluate(() => document.querySelector("#character-features-modal .app-dialog__close")?.click());
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.MulticlassUI && window.AppDialog && window.SpellManagement);
     // 兼職選了職業後的「補齊職業選項」（C3-a）由 verifyMulticlassClassOptions 檢查；這裡關掉自動跳出，專心看數值頁的區塊。
     await page.evaluate(() => dndStorage.setItem(CLASS_FEATURE_PROMPT_DISABLED_KEY, "true"));
@@ -9089,9 +9231,9 @@ async function verifyMulticlassSheetUi(browser, url) {
       Array.from(document.getElementById("level").options).filter(option => option.disabled).map(option => option.value).join(","), getCharacterTotalLevel()]),
     ["20", true, "總等級已達 20 級，無法再新增兼職。", false, "6,7,8,9,10,11,12,13,14,15,16,17,18,19,20", 20], "at 20 the add button is disabled with a note");
     // 程式直接把起始職業或等級設成停用的值再送 change：退回上一個合法的值，畫面不出現重複的職業或超過 20 級。
-    assert.deepEqual(await page.evaluate(() => {
+    assert.deepEqual(await page.evaluate(async () => {
       const bypass = (id, value) => { const select = document.getElementById(id); select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); return select.value; };
-      return [bypass("class", "fighter"), bypass("level", "9"), document.getElementById("character-total-level").value, getCharacterTotalLevel(), saveAllFields() !== false];
+      return [bypass("class", "fighter"), bypass("level", "9"), document.getElementById("character-total-level").value, getCharacterTotalLevel(), await saveAllFields()];
     }), ["druid", "5", "20", 20, true], "disabled starting class or level values set by script are put back");
     // 總等級的計算浮層。
     await page.locator("#character-total-level").click();
@@ -9109,10 +9251,10 @@ async function verifyMulticlassSheetUi(browser, url) {
     assert.deepEqual((await reminders()).filter(text => text.includes("13 以上")), [], "met prerequisites leave no reminder");
 
     // 三條存檔路：只有 __multiclass，鏡像用的控制項不進存檔。
-    const saves = await page.evaluate(() => {
-      saveAllFields();
+    const saves = await page.evaluate(async () => {
+      await saveAllFields();
       const leaked = data => Object.keys(data).filter(key => /^multiclass-|^character-total-level$/u.test(key));
-      const autosave = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      const autosave = JSON.parse(getStoredCharacterAutosave());
       const exported = JSON.parse(collectJsonExportText().text);
       const share = collectShareState();
       return { leaked: [leaked(autosave), leaked(exported), leaked(share)], classes: [autosave.__multiclass, exported.__multiclass, share.__multiclass] };
@@ -9215,7 +9357,7 @@ async function verifyMulticlassHitDice(browser, url) {
     return [select.hidden, select.value, button.hidden, button.textContent, button.getAttribute("aria-label"), document.getElementById("hit-die-label").textContent];
   });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.MulticlassUI && window.AppDialog && window.SpellManagement);
     await page.evaluate(() => {
       applyStateObject({ class: "druid", level: "5", race: "human", background: "soldier", con: "14" });
@@ -9262,7 +9404,7 @@ async function verifyMulticlassHitDice(browser, url) {
     assert.deepEqual([await sheet(), await page.evaluate(() => document.activeElement?.id)],
       [[true, "5", false, "5／8", "生命骰：剩 5 顆，共 8 顆", "生命骰"], "hit-dice-button"], "done closes and keeps the changes");
     // 自動存檔帶用量與鏡像；重新載入照用量算回來。
-    await page.waitForFunction(() => JSON.stringify(JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY) || "{}").__hitDiceUsed) === JSON.stringify({ druid: 2, wizard: 1 }));
+    await page.waitForFunction(() => JSON.stringify(JSON.parse(getStoredCharacterAutosave() || "{}").__hitDiceUsed) === JSON.stringify({ druid: 2, wizard: 1 }));
     await page.reload();
     await page.waitForFunction(() => document.getElementById("hit-dice-button")?.textContent === "5／8");
     // 分享頁：用量不分享（全滿），按鈕與視窗照樣能改，只在頁面記憶體。
@@ -9301,11 +9443,11 @@ async function verifyCharacterDataSafety(browser, url) {
     assert.equal(await target.evaluate(() => Boolean(window.__unsafeCharacterScript)), false);
   };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, state);
+    await page.evaluate(async state => { applyStateObject(state); await saveAllFields(); }, state);
     await assertSafeTag(page);
-    await page.goto(url);
+    await page.reload();
     await assertSafeTag(page);
 
     const hashes = await page.evaluate(async state => [
@@ -9402,45 +9544,70 @@ async function verifyCharacterDataSafety(browser, url) {
     assert.equal(safety.bombShareRejected, true);
     assert(safety.compressedBytes < 10000, "small compressed input exercises the decompressed size limit");
 
-    const saved = await page.evaluate(() => { saveAllFields(); return dndStorage.getItem("dndchar_autosave_v1"); });
-    for (const buffer of [Buffer.from(JSON.stringify({ class: "fighter", "tool-proficiency-list-count": 1000000 })), Buffer.alloc(2 * 1024 * 1024 + 1, 32)]) {
+    const saved = await page.evaluate(async () => { await saveAllFields(); return getStoredCharacterAutosave(); });
+    const oversized = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`note-${i}`, "字".repeat(100000)]));
+    for (const buffer of [Buffer.from(JSON.stringify({ class: "fighter", "tool-proficiency-list-count": 1000000 })), Buffer.from(JSON.stringify(oversized))]) {
       await page.locator("#import-json-file").setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer });
-      const dialog = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
-      await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "匯入失敗", exact: true });
+      await dialog.getByRole("button", { name: "知道了", exact: true }).click();
       await page.waitForFunction(() => document.getElementById("import-json-file").value === "");
       assert.equal(await page.locator("#class").inputValue(), "wizard");
       assert.equal(await page.evaluate(() => autosaveDirty), false, "failed file selection must not schedule a replacement autosave");
-      assert.equal(await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1")), saved);
+      assert.equal(await page.evaluate(() => getStoredCharacterAutosave()), saved);
     }
-    await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-    await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "safe-text.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state)) })]);
+    const oldId = await page.evaluate(() => WorkspaceCharacters.getActive().id);
+    await page.locator("#import-json-file").setInputFiles({ name: "safe-text.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state)) });
+    await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await page.waitForURL(address => address.searchParams.has("character") && address.searchParams.get("character") !== oldId);
     await assertSafeTag(page);
-    await page.goto(url);
+    await page.reload();
     await assertSafeTag(page);
 
-    const invalidRaw = JSON.stringify({ class: "fighter", "feats-area-count": 1000000 });
+    const invalidState = { class: "fighter", characterName: { damaged: true }, __multiclass: { classes: 1 }, "feats-area-count": 1000000 };
     assert.equal(await page.locator("#class").inputValue(), "wizard", "actual file import restores the complete character after reload");
     assert.equal(await page.evaluate(() => saveAllFields()), true);
-    await page.evaluate(raw => dndStorage.setItem("dndchar_autosave_v1", raw), invalidRaw);
-    await page.goto(url);
-    await page.waitForFunction(() => document.querySelector(".app-toast")?.textContent?.includes("原始存檔仍保留"));
-    assert.equal(await page.evaluate(() => saveAllFields()), false);
-    assert.equal(await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1")), invalidRaw);
-    await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-    await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "recovery.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state)) })]);
+    const invalidId = await page.evaluate(async state => {
+      const current = WorkspaceCharacters.getActive();
+      await Twd20Data.transaction(["characters"], "readwrite", (tx, done) => {
+        tx.objectStore("characters").put({ ...current, state, revision: Twd20Data.id() });
+        done();
+      });
+      return current.id;
+    }, invalidState);
+    await page.reload();
+    await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(async id => [await saveAllFields(), (await WorkspaceCharacters.get(id)).state], invalidId), [false, invalidState]);
+    for (const [width, height] of [[320, 568], [390, 844], [1280, 900]]) {
+      await page.setViewportSize({ width, height });
+      const buttons = await page.locator(".workspace-home__recovery button").evaluateAll(nodes => nodes.map(button => {
+        const { x, y, width, height, right } = button.getBoundingClientRect();
+        return { x, y, width, height, right };
+      }));
+      const [back, retry] = buttons;
+      assert(buttons.every(button => button.height >= 44 && button.right <= width), "recovery actions fit the viewport");
+      if (width < 500) assert(back.y < retry.y && back.width === retry.width, "phone recovery actions have equal width in one column");
+      else assert(back.x < retry.x && back.y === retry.y, "desktop recovery actions appear in one row with return first");
+    }
+    await page.getByRole("button", { name: "返回角色首頁", exact: true }).click();
+    await page.waitForURL(address => !address.searchParams.has("character"));
+    await page.getByRole("button", { name: "新增角色", exact: true }).waitFor();
+    assert.equal(await page.locator(".workspace-character").count(), 2, "both the healthy and the unreadable record remain visible");
+    await page.getByRole("button", { name: /安全測試/u }).click();
     await page.waitForFunction(() => document.getElementById("class").value === "wizard" && !autosaveRestoreBlocked);
     await assertSafeTag(page);
     assert.equal(await page.evaluate(() => saveAllFields()), true);
 
     const shareUrl = new URL(url); shareUrl.searchParams.set("analytics", "owner"); shareUrl.hash = safety.bombHash;
-    const beforeBadShare = await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1"));
+    const beforeBadShare = await page.evaluate(() => WorkspaceCharacters.getActive());
     await page.goto(shareUrl.href);
-    await page.getByRole("dialog", { name: "分享連結讀取失敗", exact: true }).getByRole("button", { name: "知道了", exact: true }).click();
+    const shareFailure = page.getByRole("dialog", { name: "分享連結讀取失敗", exact: true });
+    await shareFailure.waitFor();
     assert.equal(await page.locator("#class, #level, #race, #background").evaluateAll(selects => selects.some(select => select.disabled)), false, "failed share leaves the blank card unlocked");
     assert.equal(await page.locator("#share-mode-tip").isVisible(), false);
     assert.equal(await page.evaluate(() => saveAllFields()), false);
-    // 分享頁的 dndStorage 只有頁面記憶體，直接核對本機存檔沒被覆蓋。
-    assert.equal(await page.evaluate(() => localStorage.getItem("dndchar_autosave_v1")), beforeBadShare);
+    assert.deepEqual(await page.evaluate(id => WorkspaceCharacters.get(id), beforeBadShare.id), beforeBadShare, "a rejected share preserves the local card");
+    await shareFailure.getByRole("button", { name: "回角色首頁", exact: true }).click();
+    await page.getByRole("button", { name: "新增角色", exact: true }).waitFor();
     console.log("Character input safety: XSS text rendering, JSON/share/autosave, preflight limits, gzip bomb cancellation and rejected-data preservation passed.");
   } finally { await page.close(); }
 }
@@ -16870,231 +17037,117 @@ async function verifyUserFeatLanguagePersistence(browser, url) {
 
 async function verifyJsonImportTransaction(browser, url) {
   const page = await newUiPage(browser);
-  await page.addInitScript(() => {
-    const get = Storage.prototype.getItem, set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
-    Storage.prototype.getItem = function(key) {
-      if (this === sessionStorage && key === "dnd.pendingJsonImport.v1" && get.call(sessionStorage, "test-import-failure") === "read") throw new Error("session read blocked");
-      return get.call(this, key);
-    };
-    Storage.prototype.setItem = function(key, value) {
-      const fail = get.call(sessionStorage, "test-import-failure");
-      if ((this === sessionStorage && key === "dnd.pendingJsonImport.v1" && fail === "stage")
-        || (this === localStorage && key === "dndchar_autosave_v1" && fail === "save")) throw new Error("import storage blocked");
-      return set.call(this, key, value);
-    };
-    Storage.prototype.removeItem = function(key) {
-      if (this === sessionStorage && key === "dnd.pendingJsonImport.v1" && get.call(sessionStorage, "test-import-failure") === "cleanup") throw new Error("session cleanup blocked");
-      return remove.call(this, key);
-    };
-    window.addEventListener("DOMContentLoaded", () => {
-      if (get.call(sessionStorage, "test-import-failure") === "apply") {
-        const apply = window.applyStateObject;
-        window.applyStateObject = data => { if (data["gear-extra"] === "Imported") throw new Error("import apply blocked"); return apply(data); };
-      }
-    });
-  });
-  const pendingKey = "dnd.pendingJsonImport.v1", autoKey = "dndchar_autosave_v1", memoryKey = "dnd.spellManagementMemories.v1";
+  const memoryKey = "dnd.spellManagementMemories.v1";
+  const avatarKey = "dnd.tabletopAvatar.v1";
+  const actionKey = "dnd.tabletopActionPreferences.v1";
+  const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==";
+  const preferences = { version: 1, notes: "EXPORTED NOTES", hiddenKeys: ["custom:custom-action-export"],
+    customActions: [{ id: "custom-action-export", label: "匯出按鈕", mode: "bonus", description: "隨 JSON 還原" }] };
   const incoming = { class: "wizard", level: "5", race: "human", background: "custom", "gear-extra": "Imported",
     __customBackground: { 名稱: "匯入背景", 擴充: true, 屬性: "力量,敏捷,體質", 專長: "強韌體魄",
-      技能熟練: "運動,隱匿", 工具熟練: "里拉琴", 裝備: "A、B 二擇一", 裝備A: "長棍、旅行者服裝、49金幣", 裝備B: "50 金幣", 描述: "匯入的背景描述" },
+      技能熟練: "運動,隱匿", 工具熟練: "里拉琴", 裝備A: "長棍、旅行者服裝、49金幣", 描述: "匯入的背景描述" },
     __spellManagement: { version: 2, manual: false, entries: [{ spellId: "detect-magic", spellClass: "wizard" }] },
     __wizardSpellbook: { version: 2, wizardSpellIds: ["detect-magic"], manualSpellIds: [] } };
-  const seed = async () => {
-    await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries);
-    return page.evaluate(({ incoming, autoKey, memoryKey }) => {
-      // 舊檔沒有 __userContent：內容庫有作品時匯入會先問「這是舊版網站的檔案」，每一輪從空的內容庫開始。
-      UserContent.replaceLibrary({ version: 1 });
-      applyStateObject({ ...incoming, "gear-extra": "Original", __customBackground: { ...incoming.__customBackground, 名稱: "舊背景", 裝備A: "舊裝備", 描述: "舊描述" },
-        __spellManagement: { version: 2, manual: false, entries: [{ spellId: "mage-armor", spellClass: "wizard" }] } });
-      saveAllFields();
-      const memories = JSON.parse(dndStorage.getItem(memoryKey));
+  const preview = page.getByRole("dialog", { name: "匯入預覽", exact: true });
+  const accept = () => preview.getByRole("button", { name: "合併並匯入", exact: true }).click();
+  const upload = value => page.locator("#import-json-file").setInputFiles({
+    name: "import.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value))
+  });
+  const records = () => page.evaluate(() => WorkspaceCharacters.list());
+  const active = () => page.evaluate(() => WorkspaceCharacters.getActive()?.id);
+  const ready = id => page.waitForFunction(previous => window.WorkspaceCharacters?.getActive()?.id
+    && WorkspaceCharacters.getActive().id !== previous && document.getElementById("alignment")?.dataset.autosaveBound === "true", id);
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const originId = await active();
+    await page.evaluate(async ({ memoryKey, avatarKey, actionKey, avatar, preferences }) => {
+      applyStateObject({ __saveVersion: 8, class: "cleric", level: "1", "gear-extra": "Original" });
+      const memories = JSON.parse(dndStorage.getItem(memoryKey) || '{"classes":{}}');
       memories.classes.cleric = { initialized: true, entries: [{ spellId: "cure-wounds", spellClass: "cleric" }] };
       dndStorage.setItem(memoryKey, JSON.stringify(memories));
-      for (const key of ["dnd.tabletopAvatar.v1", "dnd.quickBuildDraft.v1", "dnd.tabletopActionPreferences.v1"]) dndStorage.setItem(key, "old-import-fixture");
-      dndStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify({ version: 1, notes: "OLD ACTION NOTES", hiddenKeys: [], customActions: [] }));
-      return { autosave: dndStorage.getItem(autoKey), memories: dndStorage.getItem(memoryKey) };
-    }, { incoming, autoKey, memoryKey });
-  };
-  const upload = async () => {
-    await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-    await page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(incoming)) });
-  };
-  const assertImported = async () => {
-    await page.waitForFunction(() => document.getElementById("gear-extra").value === "Imported" && !autosaveRestoreBlocked && !autosaveClearing);
-    assert.deepEqual(await page.evaluate(() => SpellManagement.getPlayerEntries().map(e => e.spellId)), ["detect-magic"]);
-    assert.equal(await page.evaluate(key => JSON.parse(dndStorage.getItem(key)).classes.cleric, memoryKey), undefined);
-    assert.deepEqual(await page.evaluate(() => ["dnd.tabletopAvatar.v1", "dnd.quickBuildDraft.v1", "dnd.tabletopActionPreferences.v1"].map(key => dndStorage.getItem(key))), [null, null, null]);
-    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().notes), "", "old in-memory action preferences are cleared too");
-    // 舊檔的自訂背景（第 5 版以前）：轉換後併進內容庫（同一份檔案匯入幾次都只有一筆），角色選它（21.35）。
-    const importedBackground = await page.evaluate(() => {
-      const select = document.getElementById("background");
-      return { id: select.value, text: select.selectedOptions[0]?.textContent, library: UserContent.getBackgrounds(), feat: document.getElementById("derived-feat-background")?.value };
-    });
-    assert.match(importedBackground.id, /^user-bg-[a-z0-9]{8}$/u);
-    assert.deepEqual([importedBackground.text, importedBackground.library, importedBackground.feat],
-      ["匯入背景", [{ id: importedBackground.id, name: "匯入背景", intro: "匯入的背景描述", abilities: ["str", "dex", "con"], feat: { id: "強韌體魄" }, skills: ["運動", "隱匿"],
-        tool: { fixed: "里拉琴" }, equipmentA: "長棍、旅行者服裝、49金幣" }], "強韌體魄"], "file import moves the old custom background into the library after both reloads");
-    await page.evaluate(() => { void openCharacterFeatures("background"); });
-    await page.locator("#backgroundFeatures .background-guide-section").waitFor();
-    assert.equal(await page.locator("#backgroundFeatures .background-guide-section").textContent(),
-      `裝備：A、B 二擇一(A) ${incoming.__customBackground.裝備A}(B) 50 金幣＊點按 (B) 取得 50 金幣；裝備 (A) 請自己加進物品欄`);
-    await page.keyboard.press("Escape");
-  };
-  try {
-    const before = await seed();
-    await page.evaluate(() => {
-      document.getElementById("legal-modal").style.display = "none";
-      window.onboardingTour?.finish?.();
-    });
-    let chooserCount = 0;
-    const recordChooser = () => { chooserCount += 1; };
-    page.on("filechooser", recordChooser);
-    const warning = page.getByRole("alertdialog", { name: "匯入 JSON 將取代目前角色", exact: true });
-    const openWarning = async () => {
-      if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#utility-menu-toggle").click();
-      await page.locator("#import-json-btn").click();
-      assert.equal(await warning.isVisible(), true);
-      assert.match(await warning.innerText(), /請先匯出 JSON 備份目前角色/);
-      assert.equal(await warning.getByRole("button", { name: "取消", exact: true }).evaluate(el => el === document.activeElement), true);
-    };
+      dndStorage.setItem(avatarKey, avatar);
+      dndStorage.setItem(actionKey, JSON.stringify(preferences));
+      if (!await saveAllFields()) throw new Error("Fixture card was unable to save");
+    }, { memoryKey, avatarKey, actionKey, avatar, preferences });
+    assert.equal((await records()).length, 1);
+    const original = () => page.evaluate(id => WorkspaceCharacters.get(id), originId);
+    const before = await original();
     for (const cancel of ["button", "escape"]) {
-      await openWarning();
-      if (cancel === "button") await warning.getByRole("button", { name: "取消", exact: true }).click();
+      await upload(incoming);
+      await preview.waitFor();
+      if (cancel === "button") await preview.getByRole("button", { name: "取消", exact: true }).click();
       else await page.keyboard.press("Escape");
-      assert.equal(await warning.count(), 0);
-      assert.equal(chooserCount, 0, "cancel does not open the file chooser");
-      assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before.autosave);
-      assert.equal(await page.locator("#utility-menu-toggle").evaluate(el => el === document.activeElement), true, "cancel returns focus to the visible menu trigger");
+      await preview.waitFor({ state: "hidden" });
+      assert.equal(await active(), originId);
+      assert.deepEqual(await original(), before, "cancel preserves the original committed record");
+      assert.equal((await records()).length, 1);
     }
-    await openWarning();
-    await Promise.all([page.waitForEvent("filechooser"), warning.getByRole("button", { name: "選擇 JSON 檔案", exact: true }).click()]);
-    assert.equal(chooserCount, 1, "confirmation opens the file chooser once");
-    assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before.autosave, "choosing a file has not replaced the character yet");
-    page.off("filechooser", recordChooser);
-    await page.evaluate(() => sessionStorage.setItem("test-import-failure", "stage")); await upload();
-    await page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
-    assert.equal(await page.locator("#gear-extra").inputValue(), "Original");
-    assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before.autosave);
-    await page.evaluate(() => sessionStorage.removeItem("test-import-failure"));
-    await Promise.all([page.waitForEvent("load"), upload()]); await assertImported();
-    assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), null);
-    for (const failure of ["apply", "save"]) {
-      const old = await seed();
-      await page.evaluate(failure => sessionStorage.setItem("test-import-failure", failure), failure);
-      await Promise.all([page.waitForEvent("load"), upload()]);
-      await page.waitForFunction(() => autosaveRestoreBlocked === true);
-      const kept = await page.evaluate(({ pendingKey, autoKey, memoryKey }) => ({ staged: JSON.parse(sessionStorage.getItem(pendingKey)), autosave: dndStorage.getItem(autoKey), memories: dndStorage.getItem(memoryKey) }), { pendingKey, autoKey, memoryKey });
-      assert.equal(kept.staged.data["gear-extra"], "Imported");
-      assert.equal(kept.staged.previous[autoKey], old.autosave);
-      assert.equal(kept.memories, old.memories);
-      if (failure === "apply") assert.equal(kept.autosave, old.autosave);
-      await page.evaluate(() => sessionStorage.removeItem("test-import-failure"));
-      await page.goto(url); await assertImported();
-      assert.equal(await page.evaluate(key => sessionStorage.getItem(key), pendingKey), null);
-    }
-    await seed(); await page.evaluate(() => sessionStorage.setItem("test-import-failure", "cleanup"));
-    await Promise.all([page.waitForEvent("load"), upload()]); await assertImported();
-    assert(await page.evaluate(key => sessionStorage.getItem(key), pendingKey));
-    await page.evaluate(() => { document.getElementById("gear-extra").value = "After import edit"; saveAllFields(); });
-    await page.goto(url);
-    await page.waitForFunction(() => document.getElementById("gear-extra").value === "After import edit");
-    await page.evaluate(() => { sessionStorage.removeItem("test-import-failure"); sessionStorage.removeItem("dnd.pendingJsonImport.v1"); sessionStorage.setItem("test-import-failure", "read"); });
-    await page.goto(url);
-    await page.waitForFunction(() => document.getElementById("gear-extra").value === "After import edit");
-    assert.equal(await page.evaluate(() => saveAllFields()), true, "session read failure does not block ordinary autosave");
-    await page.evaluate(() => sessionStorage.removeItem("test-import-failure"));
-    await seed(); await page.evaluate(() => sessionStorage.setItem("test-import-failure", "cleanup"));
-    await Promise.all([page.waitForEvent("load"), upload()]); await assertImported();
-    await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-    await Promise.all([page.waitForEvent("load"), page.evaluate(() => clearAppStateAndReload())]);
-    await page.waitForFunction(() => !autosaveClearing && document.readyState === "complete");
-    assert.equal(await page.locator("#gear-extra").inputValue(), "", "explicit clear cannot resurrect a completed import when session cleanup is blocked");
-    assert.equal(await page.locator("#class").inputValue(), "");
-    assert.deepEqual(await page.evaluate(() => [document.getElementById("background").value, UserContent.getBackgrounds().map(item => item.name)]), ["", ["匯入背景"]],
-      "clearing records keeps the imported background in the library");
-
-    const avatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
-    const preferences = { version: 1, notes: "EXPORTED NOTES", hiddenKeys: ["custom:custom-action-export"],
-      customActions: [{ id: "custom-action-export", label: "匯出按鈕", mode: "bonus", description: "隨 JSON 還原" }] };
-    const uploadText = async (name, text) => {
-      await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
-      await page.locator("#import-json-file").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(text) });
-    };
-    await seed();
-    await page.evaluate(({ avatar, preferences }) => {
-      dndStorage.setItem("dnd.tabletopAvatar.v1", avatar);
-      dndStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify(preferences));
-    }, { avatar, preferences });
-    await page.goto(url);
-    await page.waitForFunction(() => document.getElementById("gear-extra").value === "Original");
-    const exported = await page.evaluate(() => {
-      document.getElementById("gear-extra").value = "Exported";
-      TabletopMode.setCharacterName("匯出角色");
-      saveAllFields();
-      return { ...collectJsonExportText(), autosave: dndStorage.getItem("dndchar_autosave_v1"), share: collectShareState() };
+    await upload({ ...incoming, level: "5", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } });
+    const failed = page.getByRole("dialog", { name: "匯入失敗", exact: true });
+    await failed.getByRole("button", { name: "知道了", exact: true }).click();
+    assert.deepEqual(await original(), before, "preflight cannot commit a malformed role");
+    await page.evaluate(() => {
+      const add = IDBObjectStore.prototype.add;
+      window.finishFailedFixture = () => { IDBObjectStore.prototype.add = add; };
+      IDBObjectStore.prototype.add = function (...args) {
+        if (this.name === "characters") throw new DOMException("test storage blocked", "QuotaExceededError");
+        return add.apply(this, args);
+      };
     });
-    const exportedData = JSON.parse(exported.text);
-    assert.equal(exported.avatarOmitted, false);
-    assert.equal(exportedData.__tabletopAvatar, avatar);
-    assert.deepEqual(exportedData.__tabletopActionPreferences, preferences);
-    assert.equal(exportedData.characterName, "匯出角色");
-    for (const key of ["__tabletopAvatar", "__tabletopActionPreferences"]) {
-      assert.equal(Object.hasOwn(JSON.parse(exported.autosave), key), false, `${key} stays out of autosave`);
-    }
-    assert.equal(Object.hasOwn(exported.share, "__tabletopAvatar"), false, "the avatar stays out of share data");
-    assert.deepEqual(JSON.parse(JSON.stringify(exported.share.__tabletopActionPreferences)), preferences, "tabletop preferences travel with the share link");
-    const shareHash = await page.evaluate(() => encodeStateToHash(collectShareState()));
-    await page.goto(`${url}${shareHash}`);
-    await page.waitForFunction(() => window.SHARE_MODE === true && TabletopMode.getCharacterName() === "匯出角色");
-    assert.equal(await page.locator("#character-name-display").textContent(), "匯出角色", "the sheet's name box shows the shared character name");
-    const sharedExport = await page.evaluate(() => { const result = collectJsonExportText(); downloadStateAsJson(); return JSON.parse(result.text); });
-    assert.equal(Object.hasOwn(sharedExport, "__tabletopAvatar"), false, "share-mode JSON export omits the viewer's local avatar");
-    assert.deepEqual(sharedExport.__tabletopActionPreferences, preferences, "share-mode JSON export keeps the shared tabletop preferences");
-    assert.equal(sharedExport.characterName, "匯出角色", "share-mode JSON export keeps the shared character");
-    await page.getByText("分享模式匯出的檔案不含角色圖片。").waitFor();
-    await seed();
-    await Promise.all([page.waitForEvent("load"), uploadText("tabletop-settings.json", exported.text)]);
-    await page.waitForFunction(() => document.getElementById("gear-extra").value === "Exported" && !autosaveRestoreBlocked && !autosaveClearing);
-    const restored = await page.evaluate(() => ({
-      avatar: dndStorage.getItem("dnd.tabletopAvatar.v1"),
-      preferences: JSON.parse(dndStorage.getItem("dnd.tabletopActionPreferences.v1")),
-      label: TabletopMode.getTabletopActionPreferences().customActions[0]?.label,
-      name: TabletopMode.getCharacterName(),
-      sheetName: document.getElementById("character-name-display").textContent,
-      image: document.getElementById("tabletop-avatar-image").getAttribute("src")
-    }));
-    assert.deepEqual(restored, { avatar, preferences, label: "匯出按鈕", name: "匯出角色", sheetName: "匯出角色", image: avatar },
-      "exported JSON restores tabletop buttons, avatar and character name after the clean import");
+    await upload(incoming);
+    await accept();
+    await failed.getByRole("button", { name: "知道了", exact: true }).click();
+    assert.deepEqual(await original(), before, "an aborted IDB add leaves the original card and its settings untouched");
+    assert.equal(await page.evaluate(() => UserContent.getBackgrounds().length), 0, "the same transaction also cancels the incoming background");
+    await page.evaluate(() => window.finishFailedFixture());
+    await upload(incoming);
+    await accept();
+    await ready(originId);
+    assert.deepEqual(await original(), before);
+    assert.equal(await page.locator("#gear-extra").inputValue(), "Imported");
+    assert.deepEqual(await page.evaluate(() => SpellManagement.getPlayerEntries().map(e => e.spellId)), ["detect-magic"]);
+    assert.equal(await page.evaluate(key => JSON.parse(dndStorage.getItem(key) || '{"classes":{}}').classes.cleric, memoryKey), undefined);
+    assert.equal(await page.evaluate(key => dndStorage.getItem(key), avatarKey), null);
+    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().notes), "");
+    const background = await page.evaluate(() => {
+      const select = document.getElementById("background");
+      return { id: select.value, text: select.selectedOptions[0]?.textContent, library: UserContent.getBackgrounds(),
+        feat: document.getElementById("derived-feat-background")?.value };
+    });
+    assert.match(background.id, /^user-bg-[a-z0-9]{8}$/u);
+    assert.deepEqual([background.text, background.library, background.feat],
+      ["匯入背景", [{ id: background.id, name: "匯入背景", intro: "匯入的背景描述", abilities: ["str", "dex", "con"],
+        feat: { id: "強韌體魄" }, skills: ["運動", "隱匿"], tool: { fixed: "里拉琴" }, equipmentA: "長棍、旅行者服裝、49金幣" }], "強韌體魄"]);
+    assert.equal((await records()).length, 2);
 
-    await uploadText("bad-avatar.json", JSON.stringify({ ...incoming, __tabletopAvatar: "data:text/html;base64,PHNjcmlwdD4=" }));
-    await page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true }).getByRole("button", { name: "關閉", exact: true }).click();
-    assert.equal(await page.locator("#gear-extra").inputValue(), "Exported");
-    assert.equal(await page.evaluate(() => dndStorage.getItem("dnd.tabletopAvatar.v1")), avatar, "a non-image avatar is rejected before any cleanup");
+    const beforeSettings = await active();
+    await upload({ ...incoming, __tabletopAvatar: avatar, __tabletopActionPreferences: preferences });
+    await accept();
+    await ready(beforeSettings);
+    assert.equal(await page.evaluate(key => dndStorage.getItem(key), avatarKey), avatar);
+    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().notes), preferences.notes);
+    assert.equal(await page.evaluate(() => UserContent.getBackgrounds().length), 1, "importing the same old background twice preserves one work");
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#export-json-btn").click();
+    const [download] = await Promise.all([page.waitForEvent("download"),
+      page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "純角色資料", exact: true }).click()]);
+    const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
+    assert.equal(backup.character.settings[avatarKey], avatar);
+    assert.deepEqual(JSON.parse(backup.character.settings[actionKey]), preferences);
+    assert.equal(backup.library.backgrounds[0].id, background.id);
 
-    // The cropper saves WebP; a canvas that cannot encode WebP (Safari hands back a PNG instead) falls back to JPEG.
-    const cropAvatar = async withoutWebp => {
-      await page.evaluate(withoutWebp => {
-        TabletopMode.setMode("tabletop");
-        if (!withoutWebp) return;
-        const encode = HTMLCanvasElement.prototype.toDataURL;
-        HTMLCanvasElement.prototype.toDataURL = function toDataURL(type, quality) { return encode.call(this, type === "image/webp" ? "image/png" : type, quality); };
-      }, withoutWebp);
-      await page.locator("#tabletop-avatar-file").setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(avatar.split(",")[1], "base64") });
-      await page.waitForFunction(() => !document.getElementById("tabletop-avatar-modal").hidden && document.getElementById("tabletop-avatar-crop-image").naturalWidth > 0);
-      await page.locator("#tabletop-avatar-confirm").click();
-      return page.evaluate(() => {
-        const saved = dndStorage.getItem("dnd.tabletopAvatar.v1");
-        return { type: /^data:(image\/[a-z]+);base64,/.exec(saved)?.[1], valid: isValidTabletopAvatar(saved), exported: JSON.parse(collectJsonExportText().text).__tabletopAvatar === saved };
-      });
-    };
-    assert.deepEqual(await cropAvatar(false), { type: "image/webp", valid: true, exported: true }, "the cropper saves a WebP avatar");
-    assert.deepEqual(await cropAvatar(true), { type: "image/jpeg", valid: true, exported: true }, "without WebP encoding the cropper saves JPEG, not the PNG the browser falls back to");
-    console.log("JSON clean import: incoming precedence, cleanup, stage/apply/save failures, retained backups, retry, completion marker, denied session access, tabletop button/avatar round trip and avatar encoding fallback passed.");
+    const removed = await active();
+    if (await page.locator("#utility-menu-toggle").getAttribute("aria-expanded") !== "true") await page.locator("#utility-menu-toggle").click();
+    await page.locator("#clear-storage-btn").click();
+    await page.getByRole("button", { name: "刪除角色卡", exact: true }).click();
+    await page.locator("#workspace-home .workspace-home__roles").waitFor();
+    assert.equal((await records()).some(record => record.id === removed), false);
+    assert.equal((await records()).some(record => record.id === originId), true);
+    assert.equal(await page.evaluate(() => UserContent.getBackgrounds().length), 1, "deleting a card preserves the common library");
   } finally { await page.close(); }
+  console.log("Workspace JSON import: preview/focus, cancellation, malformed files, atomic rollback, legacy background, scoped memories, avatar/action round trip and deleting one card passed.");
 }
 
-// Service Worker（sw.js）：正式站才註冊，這裡在自己的測試伺服器上手動呼叫 registerOfflineCache()，
-// 用伺服器的開關模擬斷線與網路卡住，檢查預先存檔、各種存法與離線開啟。
 async function verifyOfflineCache(browser) {
   const requests = [];
   let mode = "online";
@@ -17484,177 +17537,66 @@ async function verifyOfflineCache(browser) {
 // 改在這個分頁編輯（原地接手、衝突時兩種選法）、存檔分頁關掉後接手（存檔沒變原地恢復、變了停住）、重新整理保留存檔分頁、
 // 暫停分頁的匯入與清除紀錄、分享頁不參與、沒有 Web Locks 時維持舊行為。
 async function verifyTabLock(browser, url) {
-  const { context, page: first, newTab } = await newUiContext(browser, { reducedMotion: "reduce" });
-  const ready = p => p.waitForFunction(() => typeof autosaveLockState !== "undefined" && ["owner", "paused", "stale"].includes(autosaveLockState)
-    && document.readyState === "complete");
-  const open = async p => { await p.goto(url); await ready(p); return p; };
-  const lockState = p => p.evaluate(() => autosaveLockState);
-  const bar = p => p.evaluate(() => {
-    const el = document.getElementById("tab-lock-bar");
-    return el.hidden ? null : { state: el.dataset.state, title: document.getElementById("tab-lock-bar-title").textContent,
-      text: document.getElementById("tab-lock-bar-text").textContent, primary: document.getElementById("tab-lock-primary").textContent,
-      keep: !document.getElementById("tab-lock-keep").hidden };
-  });
-  const savedNote = p => p.evaluate(() => JSON.parse(localStorage.getItem("dndchar_autosave_v1") || "{}")["skill-extra"] ?? null);
-  const shownNote = p => p.evaluate(() => document.getElementById("skill-extra").value);
-  // 玩家的修改：先有一次真的按鍵（暫停時用來分辨讀檔後的自動計算），再改欄位、馬上存。
-  const edit = async (p, text) => {
-    await p.keyboard.press("Shift");
-    await p.evaluate(text => {
-      const el = document.getElementById("skill-extra");
-      el.value = text;
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-      flushPendingAutosave();
-    }, text);
-  };
-  const toasts = p => p.evaluate(() => Array.from(document.querySelectorAll(".app-toast")).map(toast => toast.textContent));
-  const pausedText = "這個分頁暫停自動存檔，以免兩個分頁互相覆蓋。在這裡做的修改不會自動存檔；要保留修改，請按「改在這個分頁編輯」。";
-  try {
-    await open(first);
-    assert.equal(await lockState(first), "owner", "the first tab saves");
-    assert.equal(await bar(first), null);
-    await edit(first, "A1");
-    assert.equal(await savedNote(first), "A1");
+  for (const disableLocks of [false, true]) {
+    const context = await browser.newContext({ reducedMotion: "reduce" });
+    if (disableLocks) await context.addInitScript(() => {
+      try { Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined }); } catch (_error) {}
+    });
+    const ready = page => page.waitForFunction(() => window.WorkspaceCharacters?.getActive()
+      && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    const save = (page, note) => page.evaluate(async value => {
+      document.getElementById("skill-extra").value = value;
+      return await saveAllFields();
+    }, note);
+    try {
+      const first = await context.newPage();
+      await gotoWorkspaceSheet(first, url);
+      const firstUrl = first.url();
+      const firstId = await first.evaluate(() => WorkspaceCharacters.getActive().id);
+      const second = await context.newPage();
+      await second.goto(firstUrl);
+      await ready(second);
+      assert.equal(await save(first, "第一分頁已提交"), true);
+      assert.equal(await save(second, "第二分頁尚未提交"), false);
+      assert.equal(await second.locator("#skill-extra").inputValue(), "第二分頁尚未提交");
+      const conflict = second.locator("#tab-lock-bar");
+      await conflict.waitFor();
+      assert.match(await conflict.textContent(), /修改尚未儲存/u);
+      await conflict.getByRole("button", { name: "載入最新存檔", exact: true }).click();
+      const prompt = second.getByRole("alertdialog", { name: "載入最新存檔", exact: true });
+      await prompt.getByRole("button", { name: "繼續編輯（暫不儲存）", exact: true }).click();
+      assert.equal(await second.locator("#skill-extra").inputValue(), "第二分頁尚未提交");
+      assert.equal(await first.evaluate(id => WorkspaceCharacters.get(id).then(role => role.state["skill-extra"]), firstId), "第一分頁已提交");
+      await conflict.getByRole("button", { name: "載入最新存檔", exact: true }).click();
+      await Promise.all([second.waitForEvent("load"), prompt.getByRole("button", { name: "載入最新存檔", exact: true }).click()]);
+      await ready(second);
+      assert.equal(await second.locator("#skill-extra").inputValue(), "第一分頁已提交");
+      assert.equal(await conflict.isVisible(), false);
 
-    // 第二個分頁：暫停，提示條；改了不存，toast 一次；角色資料那幾格只留在頁面記憶體，其他格照常寫。
-    const second = await open(await newTab());
-    assert.equal(await lockState(second), "paused", "a second tab pauses autosave");
-    assert.deepEqual(await bar(second), { state: "paused", title: "角色卡已在另一個分頁開著", text: `${pausedText}只是要查看的話，不用做任何事。`,
-      primary: "改在這個分頁編輯", keep: false });
-    assert.equal(await shownNote(second), "A1");
-    assert.deepEqual(await toasts(second), [], "loading in a paused tab is not an edit");
-    await edit(second, "B1");
-    assert.equal(await savedNote(first), "A1", "a paused tab never writes the character save");
-    assert.equal(await second.evaluate(() => JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY))["skill-extra"]), "B1", "a paused tab reads its own pending save");
-    assert.deepEqual(await second.evaluate(() => [dndStorage.setItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY, JSON.stringify({ notes: "B" })),
-      localStorage.getItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY), dndStorage.setItem(ACTIVE_TAB_KEY, "skills"), localStorage.getItem(ACTIVE_TAB_KEY)]),
-    [true, null, true, "skills"], "only the character keys are held back");
-    await edit(second, "B2");
-    assert.deepEqual((await toasts(second)).filter(text => text.includes("剛才的修改還沒存檔")),
-      ["這個分頁暫停自動存檔，剛才的修改還沒存檔。要保留這些修改，請按上方的「改在這個分頁編輯」。"], "the first edit in a paused tab warns once");
+      const different = await context.newPage();
+      const otherId = await first.evaluate(() => WorkspaceCharacters.create({ __saveVersion: 8 }).then(role => role.id));
+      const otherUrl = new URL(url); otherUrl.searchParams.set("character", otherId);
+      await different.goto(otherUrl.href);
+      await ready(different);
+      assert.equal(await save(different, "另一張卡"), true);
+      assert.equal(await save(first, "第一張卡再次儲存"), true);
+      assert.equal(await different.locator("#tab-lock-bar").isVisible(), false);
+      assert.equal(await different.evaluate(id => WorkspaceCharacters.get(id).then(role => role.state["skill-extra"]), firstId), "第一張卡再次儲存");
+      assert.equal(await first.evaluate(id => WorkspaceCharacters.get(id).then(role => role.state["skill-extra"]), otherId), "另一張卡");
 
-    // 存檔分頁又存了：暫停分頁按「改在這個分頁編輯」，兩邊都改過 → 問要保留哪一邊；選「用這個分頁的內容存檔」原地接手。
-    await edit(first, "A2");
-    await second.locator("#tab-lock-primary").click();
-    const conflict = second.locator(".app-dialog", { hasText: "要保留哪一邊的修改？" });
-    await conflict.waitFor();
-    assert.match(await conflict.textContent(), /「載入最新存檔」會捨棄這個分頁的修改；「用這個分頁的內容存檔」會覆蓋另一個分頁的修改。/u);
-    await conflict.getByRole("button", { name: "用這個分頁的內容存檔" }).click();
-    await second.waitForFunction(() => autosaveLockState === "owner");
-    assert.equal(await savedNote(second), "B2", "keeping this tab's content saves it");
-    assert.equal(await second.evaluate(() => JSON.parse(localStorage.getItem(TABLETOP_ACTION_PREFERENCES_STORAGE_KEY)).notes), "B", "held-back keys are written on takeover");
-    assert(!(await bar(second)));
-    await first.waitForFunction(() => autosaveLockState === "paused");
-    assert.deepEqual(await bar(first), { state: "paused", title: "角色卡已改在另一個分頁編輯", text: pausedText, primary: "改在這個分頁編輯", keep: false });
-    await edit(first, "A3");
-    assert.equal(await savedNote(first), "B2", "the replaced tab stops writing");
-
-    // 被接手的分頁再按一次：存檔比畫面新、這頁也改了 → 選「載入最新存檔」重新整理，新頁拿鎖、顯示最新存檔。
-    await first.locator("#tab-lock-primary").click();
-    await first.locator(".app-dialog", { hasText: "要保留哪一邊的修改？" }).getByRole("button", { name: "載入最新存檔" }).click();
-    await first.waitForFunction(() => typeof autosaveLockState !== "undefined" && autosaveLockState === "owner" && document.getElementById("skill-extra").value === "B2");
-    await first.waitForFunction(() => Array.from(document.querySelectorAll(".app-toast")).some(toast => toast.textContent === "已改在這個分頁編輯，另一個分頁暫停自動存檔。"));
-    await second.waitForFunction(() => autosaveLockState === "paused");
-
-    // 存檔分頁重新整理：還是存檔分頁，暫停的分頁不跳「另一個分頁已關閉」。
-    await first.reload();
-    await ready(first);
-    assert.equal(await lockState(first), "owner", "reloading keeps the saving tab");
-    await second.waitForTimeout(1200);
-    assert.equal(await lockState(second), "paused");
-    assert(!(await toasts(second)).some(text => text.includes("另一個分頁已關閉")), "a reload of the saving tab is not a close");
-
-    // 存檔分頁關掉、它最後存的比暫停分頁的畫面新 → 停住，提示條換成「載入最新存檔」；這頁再改 → 多一顆「用這個分頁的內容存檔」。
-    await edit(first, "A4");
-    await first.close();
-    await second.waitForFunction(() => autosaveLockState === "stale");
-    assert.deepEqual(await bar(second), { state: "stale", title: "另一個分頁已關閉",
-      text: "角色資料在另一個分頁更新過，這個分頁顯示的是舊的內容。載入最新存檔後，就會恢復自動存檔。", primary: "載入最新存檔", keep: false });
-    await edit(second, "B3");
-    assert.equal(await savedNote(second), "A4", "a stale tab does not write");
-    assert.deepEqual(await bar(second), { state: "stale", title: "另一個分頁已關閉",
-      text: "角色資料在另一個分頁更新過，這個分頁在暫停期間的修改也還沒存檔。「載入最新存檔」會捨棄這個分頁的修改；「用這個分頁的內容存檔」會覆蓋另一個分頁的修改。",
-      primary: "載入最新存檔", keep: true });
-    await second.locator("#tab-lock-primary").click();
-    await second.waitForFunction(() => typeof autosaveLockState !== "undefined" && autosaveLockState === "owner" && document.getElementById("skill-extra").value === "A4");
-
-    // 存檔沒變時接手：原地恢復（不重新整理），有改的話馬上存。
-    const third = await open(await newTab());
-    assert.equal(await lockState(third), "paused");
-    await edit(third, "C1");
-    await second.close();
-    await third.waitForFunction(() => autosaveLockState === "owner");
-    assert.equal(await savedNote(third), "C1", "the waiting tab takes over in place and saves its edits");
-    assert((await toasts(third)).includes("另一個分頁已關閉，這個分頁恢復自動存檔，剛才的修改已存檔。"));
-
-    // 暫停的分頁匯入 JSON：確認視窗多一段，匯入後由它存檔，原本的分頁暫停。
-    const importer = await open(await newTab());
-    assert.equal(await lockState(importer), "paused");
-    await importer.locator("#utility-menu-toggle").click();
-    await importer.locator("#import-json-btn").click();
-    const importDialog = importer.locator(".app-dialog", { hasText: "匯入 JSON 將取代目前角色" });
-    await importDialog.waitFor();
-    assert.match(await importDialog.textContent(), /匯入後會改在這個分頁編輯，另一個分頁會暫停自動存檔。/u);
-    await importDialog.getByRole("button", { name: "取消" }).click();
-    const imported = await third.evaluate(() => ({ ...collectStateObject(), "skill-extra": "匯入的角色" }));
-    await Promise.all([importer.waitForEvent("load"), importer.locator("#import-json-file").setInputFiles({ name: "tab.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) })]);
-    await importer.waitForFunction(() => typeof autosaveLockState !== "undefined" && autosaveLockState === "owner" && !sessionStorage.getItem("dnd.pendingJsonImport.v1")
-      && document.readyState === "complete" && document.getElementById("skill-extra").value === "匯入的角色");
-    assert.equal(await savedNote(importer), "匯入的角色");
-    await third.waitForFunction(() => autosaveLockState === "paused");
-    await third.evaluate(() => saveAllFields());
-    assert.equal(await savedNote(importer), "匯入的角色", "the tab that lost the lock cannot write the old character back");
-
-    // 暫停的分頁清除紀錄：確認視窗多一段；先搶鎖再清除，原本的分頁之後也寫不回舊角色。
-    await third.locator("#utility-menu-toggle").click();
-    await third.locator("#clear-storage-btn").click();
-    const clearDialog = third.locator(".app-dialog", { hasText: "清除本機角色紀錄" });
-    await clearDialog.waitFor();
-    assert.match(await clearDialog.textContent(), /清除後會改在這個分頁編輯。另一個分頁會暫停自動存檔，那邊畫面上的角色不會再存回來。/u);
-    await Promise.all([third.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
-    await ready(third);
-    assert.equal(await lockState(third), "owner");
-    await importer.waitForFunction(() => autosaveLockState === "paused");
-    await importer.evaluate(() => { saveAllFields(); flushPendingAutosave(); });
-    assert.notEqual(await savedNote(third), "匯入的角色", "clearing in a paused tab is not undone by the other tab");
-
-    // 分享頁不參與；同一個環境的存檔分頁不受影響。
-    const share = await newTab();
-    const hash = await third.evaluate(() => encodeStateToHash(collectShareState()));
-    await share.goto(url + hash);
-    await share.waitForFunction(() => window.SHARE_MODE === true && document.readyState === "complete");
-    assert.deepEqual([await lockState(share), await bar(share)], ["unsupported", null], "share pages take no lock");
-    assert.equal(await lockState(third), "owner");
-    await share.close();
-    await importer.close();
-  } finally {
-    await context.close();
+      const share = await context.newPage();
+      await share.goto(url + await first.evaluate(() => encodeStateToHash(collectShareState())));
+      await share.waitForFunction(() => window.SHARE_MODE === true && document.documentElement.classList.contains("is-share-mode"));
+      assert.equal(await share.evaluate(() => WorkspaceCharacters.ready()), false);
+      assert.equal(await share.locator("#tab-lock-bar").isVisible(), false);
+    } finally { await context.close(); }
   }
-
-  // 沒有 Web Locks（或拿鎖出錯）：照舊每個分頁都存，不顯示提示。
-  const legacy = await browser.newContext();
-  try {
-    await legacy.addInitScript(() => { try { Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined }); } catch {} });
-    const pages = [];
-    for (let i = 0; i < 2; i += 1) {
-      const p = await prepareUiPage(await legacy.newPage(), false);
-      await p.goto(url);
-      await p.waitForFunction(() => typeof autosaveLockState !== "undefined" && document.readyState === "complete");
-      pages.push(p);
-    }
-    assert.deepEqual(await Promise.all(pages.map(lockState)), ["unsupported", "unsupported"]);
-    assert.deepEqual(await Promise.all(pages.map(bar)), [null, null]);
-    await edit(pages[1], "沒有鎖");
-    assert.equal(await savedNote(pages[0]), "沒有鎖", "without Web Locks every tab saves as before");
-  } finally {
-    await legacy.close();
-  }
-  console.log("Tab lock: second tab pauses (bar, held-back character keys, one-time edit warning), take over in place and on conflict (keep / load latest), reload keeps the saving tab, close → stale or in-place resume, import and clear from a paused tab, share pages and browsers without Web Locks passed.");
+  console.log("Workspace tabs: same-card conflict preserves both copies, cancel and reload, distinct cards, share isolation and no Web Locks passed.");
 }
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--share-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--share-only", "--subclass-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -17685,6 +17627,9 @@ async function main() {
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
     if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) await verifyTabLock(browser, url);
+    if (sections.has("--character-safety-only")) await verifyCharacterDataSafety(browser, url);
+    if (sections.has("--first-load-only")) await verifyFirstLoadDefaults(browser, url);
+    if (sections.has("--subclass-only")) { await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); }
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
     if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }

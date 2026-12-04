@@ -4,12 +4,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
 
 // 直接跑網站的資料與規則 API。存檔失敗由儲存介面回傳，角色互動另由瀏覽器回歸驗證。
 let stored = null;
 let failWrite = false;
 const context = vm.createContext({
   console,
+  TextEncoder,
   dndStorage: {
     getItem: () => stored,
     setItem(_key, value) {
@@ -21,7 +23,7 @@ const context = vm.createContext({
 });
 context.window = context;
 for (const file of ["class-content.generated.js", "spell-content.generated.js", "spell-list.js", "character-rules.js",
-  "bestiary-index.generated.js", "bestiary.js", "user-content.js"]) {
+  "bestiary-index.generated.js", "bestiary.js", "user-content.js", "workspace-data.js"]) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, file), "utf8"), context, { filename: file });
 }
 const api = context.UserContent;
@@ -293,7 +295,7 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
   bad(features => { features[1].optionSet.count = { column: 1 }; });
   bad(features => { features[1].optionSet.changeOn = "rest"; });
   bad(features => {
-    const items = Array.from({ length: 13 }, (_, index) => ({ n: index + 1, name: "長選項", text: "字".repeat(500) }));
+    const items = Array.from({ length: 13 }, (_, index) => ({ n: index + 1, name: "長選項", text: "字".repeat(1000) }));
     features[0].optionSet = { mode: "learn", count: 1, itemSeq: 13, items };
   });
 
@@ -1403,8 +1405,10 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   const third = { ...record, id: "user-cl-tide0003" };
   assert.equal(merge({ version: 2, classes: [third] }).ok, true);
   assert.equal(merge({ version: 2, classes: [third] }).skipped, 1);
+  const more = [4, 5, 6].map(index => ({ ...record, id: "user-cl-tide000" + index }));
+  assert.equal(merge({ version: 2, classes: more }).ok, true);
   const before = stored;
-  assert.equal(merge({ version: 2, classes: [{ ...record, id: "user-cl-tide0004" }] }).reason, "limit");
+  assert.equal(merge({ version: 2, classes: [{ ...record, id: "user-cl-tide0007" }] }).reason, "limit");
   failWrite = true;
   assert.equal(api.removeClass(ownerId).reason, "storage");
   assert.equal(stored, before);
@@ -1652,4 +1656,162 @@ const bundle = { version: 2, optionLibraries: [optionLibrary], subclasses: [subc
   }
 }
 
-console.log("自創職業內容庫通過遷移、候選庫驗證、孤兒還原、碰撞重映射、重複加入與儲存失敗檢查。");
+{
+  const authored = inspect(makeWorkspaceLibrary());
+  assert.equal(authored.status, "ok");
+  const counts = Object.fromEntries(Object.entries(authored.library).filter(([, value]) => Array.isArray(value))
+    .map(([kind, works]) => [kind, works.length]));
+  assert.deepEqual(counts, own(api.ADD_LIMITS));
+  const maxBytes = context.Twd20Data.LIMITS.libraryBytes;
+  assert.ok(maxBytes >= 16 * 1024 ** 2);
+  const full = inspect(makeWorkspaceLibrary({ targetBytes: maxBytes - 4096 }));
+  assert.equal(full.status, "ok");
+  const bytes = Buffer.byteLength(JSON.stringify(full.library));
+  assert.ok(bytes >= maxBytes - 4100 && bytes < maxBytes);
+  const prepared = own(api.planMerge(null, inside(full.library)));
+  assert.equal(prepared.ok, true);
+  assert.deepEqual(prepared.library, full.library);
+  const reimport = own(api.planMerge(inside(full.library), inside(full.library)));
+  assert.equal(reimport.ok, true);
+  assert.equal(reimport.added.length, 0);
+  const overCap = makeWorkspaceLibrary({ targetBytes: maxBytes + 1024 });
+  assert.equal(inspect(overCap).status, "ok", "a structurally valid library may still exceed its live UTF-8 byte cap");
+  assert.equal(api.planMerge(null, inside(overCap)).reason, "bytes");
+
+  const [primary, second] = authored.library.classes;
+  const subclass = authored.library.subclasses[0];
+  const background = authored.library.backgrounds[0];
+  const role = { class: primary.id, subclass: subclass.id, background: background.id,
+    __multiclass: { enabled: true, classes: [{ classId: second.id, level: 1 }] } };
+  const deps = own(api.getBackupDependencies(inside(role), inside(authored.library)));
+  assert.equal(deps.classes.length, 6, "all six spell authors are referenced by the role's custom spell list");
+  assert.equal(deps.spells.length, 80);
+  assert.deepEqual(deps.subclasses.map(work => work.id), [subclass.id]);
+  assert.deepEqual(deps.backgrounds.map(work => work.id), [background.id]);
+  assert.deepEqual(deps.feats.map(work => work.id), [background.feat.id]);
+  assert.equal(deps.optionLibraries[0].options.length, 40, "a character backup carries the entire applicable option library");
+  assert.equal(inspect(deps).status, "ok");
+  assert.ok(Buffer.byteLength(JSON.stringify(authored.library)) < bytes);
+
+  const current = {
+    version: 2, races: [authored.library.races[0]], backgrounds: [background],
+    classOptions: [authored.library.classOptions[0]],
+    optionLibraries: [{ ...authored.library.optionLibraries[0], attach: { kind: "race", id: authored.library.races[0].id } }]
+  };
+  const incoming = {
+    ...current,
+    races: [{ ...current.races[0], name: "外來種族" }],
+    backgrounds: [{ ...background, name: "外來背景" }],
+    classOptions: [{ ...current.classOptions[0], name: "外來選項" }],
+    optionLibraries: [{ ...current.optionLibraries[0], name: "外來選項庫" }]
+  };
+  const first = own(api.planMerge(inside(current), inside(incoming)));
+  assert.equal(first.ok, true);
+  assert.deepEqual(new Set(first.referenceRemaps.map(move => move.kind)),
+    new Set(["races", "backgrounds", "classOptions", "optionLibraries"]));
+  const nextRace = first.referenceRemaps.find(move => move.kind === "races").id;
+  assert.equal(first.library.optionLibraries[1].attach.id, nextRace);
+  const secondMerge = own(api.planMerge(inside(first.library), inside(incoming)));
+  assert.equal(secondMerge.ok, true);
+  assert.deepEqual(secondMerge.added, []);
+  assert.deepEqual(secondMerge.referenceRemaps, first.referenceRemaps);
+
+  console.log("新上限容量：" + Buffer.byteLength(JSON.stringify(authored.library)) + " bytes（274 件正式作品）、" + bytes + " bytes（含相容欄位）。");
+}
+
+console.log("自創職業內容庫通過遷移、候選庫驗證、孤兒還原、碰撞重映射、重複加入、儲存失敗、依賴與新容量檢查。");
+
+// npm test 後可用 node validate-custom-class-library.js --workspace-editors 驗證實際 IndexedDB 編輯流程。
+if (process.argv.includes("--workspace-editors")) {
+  verifyWorkspaceEditors().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+async function verifyWorkspaceEditors() {
+  const http = require("node:http");
+  const { once } = require("node:events");
+  const { chromium } = require("playwright");
+  require("./tools/regression-legal-notice");
+  const mime = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript" };
+  const server = http.createServer((request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    const file = path.resolve(__dirname, "." + (url.pathname === "/" ? "/index.html" : url.pathname));
+    if (!file.startsWith(__dirname + path.sep)) { response.writeHead(403).end(); return; }
+    fs.readFile(file, (error, contents) => {
+      if (error) { response.writeHead(404).end(); return; }
+      response.setHeader("Content-Type", mime[path.extname(file)] || "application/octet-stream");
+      response.end(contents);
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  let browser;
+  try {
+    browser = await chromium.launch();
+    const local = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await local.newPage();
+    const peer = await local.newPage();
+    await peer.setViewportSize({ width: 1280, height: 900 });
+    const errors = [];
+    for (const tab of [page, peer]) tab.on("pageerror", error => errors.push(error.message));
+    const url = "http://127.0.0.1:" + server.address().port + "/?analytics=owner";
+    await Promise.all([page.goto(url), peer.goto(url)]);
+    await Promise.all([page.locator("#workspace-home").waitFor(), peer.locator("#workspace-home").waitFor()]);
+    const button = (name, surface = page) => surface.getByRole("button", { name, exact: true });
+    await button("自創房規資料庫").click();
+    await page.getByText(/容量已使用.*MiB/).waitFor();
+    await button("＋新增自創專長").click();
+    const title = page.locator("#user-feat-name");
+    await title.fill("跨頁房規測試專長");
+    await page.locator("input[id^=user-feat-effect-name]").first().fill("精準記錄");
+    await page.locator("textarea[id^=user-feat-effect-text]").first().fill("可以作為完整角色備份的依賴。");
+    await button("儲存專長").click();
+    await peer.waitForFunction(() => UserContent.getFeats().length === 1);
+    const storedFeat = await page.evaluate(async () => (await Twd20Data.readLibrary()).value.feats[0]);
+    assert.equal(storedFeat.name, "跨頁房規測試專長");
+    assert.equal(await page.evaluate(() => localStorage.getItem("dnd.userContentLibrary.v1")), null);
+
+    await button("編輯跨頁房規測試專長").click();
+    await title.fill("失敗保留原稿");
+    await page.evaluate(() => {
+      const nativePut = IDBObjectStore.prototype.put;
+      window.restorePut = () => { IDBObjectStore.prototype.put = nativePut; };
+      IDBObjectStore.prototype.put = function injectedFailure(...args) {
+        if (this.name === "works") throw new DOMException("故障注入", "QuotaExceededError");
+        return nativePut.apply(this, args);
+      };
+    });
+    await button("儲存專長").click();
+    await page.getByText(/原設定已保留/).waitFor();
+    assert.equal(await title.inputValue(), "失敗保留原稿");
+    assert.equal(await peer.evaluate(async () => (await Twd20Data.readLibrary()).value.feats[0].name), storedFeat.name);
+    await page.evaluate(() => restorePut());
+    await button("儲存專長").click();
+    await peer.waitForFunction(() => UserContent.getFeats()[0]?.name === "失敗保留原稿");
+
+    await page.evaluate(async id => {
+      await WorkspaceCharacters.create({ __saveVersion: 8, characterName: "房規影響驗收角色",
+        class: "fighter", level: "4", "feat-choice-fighter-level-4": id });
+    }, storedFeat.id);
+    const requestRemoval = async () => {
+      await button("編輯失敗保留原稿").click();
+      await button("刪除這個專長").click();
+      await button("刪除", page.getByRole("alertdialog")).click();
+      const impact = page.getByRole("alertdialog", { name: "移除「失敗保留原稿」？", exact: true });
+      await impact.getByText("房規影響驗收角色", { exact: true }).waitFor();
+      return impact;
+    };
+    await button("取消", await requestRemoval()).click();
+    assert.equal(await peer.evaluate(async () => (await Twd20Data.readLibrary()).value.feats.length), 1);
+    await button("移除作品", await requestRemoval()).click();
+    await peer.waitForFunction(() => UserContent.getFeats().length === 0);
+    assert.equal(await peer.evaluate(async () => (await WorkspaceCharacters.list())[0].state["feat-choice-fighter-level-4"]), storedFeat.id);
+    assert.deepEqual(errors, []);
+    console.log("房規庫瀏覽器：新增、另一分頁同步、交易失敗保留資料及草稿、重試、移除影響與取消均通過。");
+  } finally {
+    try { await browser?.close(); }
+    finally { await new Promise(resolve => server.close(resolve)); }
+  }
+}

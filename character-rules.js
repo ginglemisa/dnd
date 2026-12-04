@@ -372,16 +372,19 @@
   }
 
   // 子職是不是「別的職業」的子職（內建、內容檔或已掛上的自創子職）：這種寫錯的值整份拒絕；認不得的值（別台裝置的自創或私人子職）保留。
-  function belongsToOtherClass(classId, subclassId) {
+  function belongsToOtherClass(classId, subclassId, library) {
+    const incoming = Array.isArray(library?.subclasses) ? library.subclasses.find(item => item?.id === subclassId) : null;
+    if (incoming) return incoming.class !== classId;
     const all = typeof classRules === "undefined" ? null : classRules;
-    return Boolean(all) && Object.entries(all).some(([id, rules]) => id !== classId && (rules?.subclasses || []).some(item => item.id === subclassId));
+    return Boolean(all) && Object.entries(all).some(([id, rules]) => id !== classId &&
+      (rules?.subclasses || []).some(item => item.id === subclassId && (!library || item.source !== "user")));
   }
 
   /**
    * 兼職存檔欄位的檢查（匯入、分享、autosave 的預檢，與角色卡寫入前）：data 是整份角色資料（看 class、level、__multiclass、__hitDiceUsed）。
    * 不合格回傳錯誤說明（整份拒絕），合格是空字串。屬性 13 的先決條件只提醒、不在這裡擋（決定 6）。
    */
-  function inspectCharacterMulticlass(data) {
+  function inspectCharacterMulticlass(data, { library } = {}) {
     if (!isPlainObject(data)) return "";
     if (Object.hasOwn(data, HIT_DICE_USED_STATE_KEY)) {
       const used = data[HIT_DICE_USED_STATE_KEY];
@@ -408,7 +411,7 @@
       }
       total += item.level;
       if (item.subclassId !== undefined && (typeof item.subclassId !== "string" || (item.subclassId && !MULTICLASS_ID_PATTERN.test(item.subclassId)))) return "兼職的子職格式不正確";
-      if (item.subclassId && (!item.classId || belongsToOtherClass(item.classId, item.subclassId))) return "兼職的子職不屬於那個職業";
+      if (item.subclassId && (!item.classId || belongsToOtherClass(item.classId, item.subclassId, library))) return "兼職的子職不屬於那個職業";
       if (item.options !== undefined) {
         const error = inspectClassOptionRecord(item.options);
         if (error) return error;

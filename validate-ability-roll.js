@@ -7,6 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
 function getExtractedPageScriptFiles(html) {
@@ -40,8 +41,10 @@ async function validatePointBuy(page) {
   await page.locator("#point-buy-exit-confirm").click();
   assert.deepEqual(await sheetValues(), ["10", "8", "8", "8", "8", "8"]);
   assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.pointBuyLastApplied.v1")).base.str), 10);
+  await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave() || "{}").str === "10");
   await page.reload();
-  await page.locator("#legal-ack-btn").click();
+  await page.waitForFunction(() => document.getElementById("alignment")?.dataset.autosaveBound === "true");
+  if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
   assert.deepEqual(await sheetValues(), ["10", "8", "8", "8", "8", "8"], "under-budget scores survive reload");
   await page.locator("#utility-menu-toggle").click();
   await page.locator("#set-default-abilities").click();
@@ -62,15 +65,15 @@ async function validateDiceHistory(browser, url) {
   try {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
-    await page.goto(url);
-    await page.locator("#legal-ack-btn").click();
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     // Include both historical formats before reloading the history reader.
     await page.evaluate(() => dndStorage.setItem("dnd.diceRollHistory.v1", JSON.stringify([
       "1d6=3",
       { label: "舊紀錄", expression: "1d20", total: 12, values: [{ value: 12, sides: 20 }] }
     ])));
     await page.reload();
-    await page.locator("#legal-ack-btn").click();
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#dice-system-toggle").check();
     await page.locator("#utility-menu-toggle").click();
@@ -155,7 +158,7 @@ async function validateDiceHistory(browser, url) {
     assert.equal((await history())[0].note, "觸控備註");
 
     await page.reload();
-    await page.locator("#legal-ack-btn").click();
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     await page.locator("#dice-roller-fab").click();
     await page.locator("#dice-roller-history-view").click();
     assert((await page.locator(".dice-roller-history-open").first().textContent()).includes("觸控備註"));
@@ -197,8 +200,8 @@ async function main() {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     const url = `http://127.0.0.1:${server.address().port}/?analytics=owner`;
-    await page.goto(url);
-    await page.locator("#legal-ack-btn").click();
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     if (process.argv.includes("--point-buy-only")) {
       await validatePointBuy(page);
       assert.deepEqual(errors, []);
@@ -214,8 +217,8 @@ async function main() {
     const pointBuy = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
     pointBuy.on("pageerror", error => errors.push(String(error)));
     try {
-      await pointBuy.goto(url);
-      await pointBuy.locator("#legal-ack-btn").click();
+      await gotoWorkspaceSheet(pointBuy, url);
+      if (await pointBuy.locator("#legal-ack-btn").isVisible()) await pointBuy.locator("#legal-ack-btn").click();
       await validatePointBuy(pointBuy);
       console.log("Point buy: reminder, cancellation, apply, autosave and restore passed.");
     } finally { await pointBuy.close(); }
@@ -354,14 +357,15 @@ async function main() {
     assert(Math.abs(rerollBox.y + rerollBox.height / 2 - (hintBox.y + hintBox.height / 2)) < 4, "re-roll sits on the hint row");
     assert(Math.abs(rerollBox.x + rerollBox.width - (formBox.x + formBox.width)) < 2, "re-roll sits at the right edge");
     await page.locator(".dice-ability-apply").click();
-    await page.waitForTimeout(750);
     const expected = ["20", "16", "15", "12", "9", "3"];
     const sheetValues = () => page.evaluate(() => ["str", "dex", "con", "int", "wis", "cha"].map(key => document.getElementById(key).value));
     assert.deepEqual(await sheetValues(), expected);
     assert.notEqual(await page.evaluate(() => document.activeElement.id), "set-default-abilities", "focus does not return to the hidden utility-menu button");
+    await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave() || "{}").str === "20");
     await page.reload();
-    await page.waitForFunction(() => window.DiceRoller);
-    await page.locator("#legal-ack-btn").click();
+    await page.waitForFunction(() => window.DiceRoller && window.WorkspaceCharacters?.getActive() &&
+      document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await sheetValues(), expected, "applied values survive autosave and reload");
     await page.evaluate(() => {
       const toggle = document.getElementById("dice-system-toggle");

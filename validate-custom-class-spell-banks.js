@@ -6,10 +6,12 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 async function boot(page, url) {
-  await page.goto(url);
+  await gotoWorkspaceSheet(page, url);
   await page.waitForFunction(() => window.TabletopMode && window.UserContent && window.UserClassEditor);
+  await page.evaluate(() => UserContent.useWorkspace({ onRemoval: () => true }));
   const close = page.locator("#legal-close-btn");
   if (await close.isVisible()) await close.click();
 }
@@ -39,23 +41,23 @@ async function testSlotBanks(browser, url) {
         folded: slots.slotsArePact, parked: data.__unavailableRegularSpellSlotsUsed || {}, capacity: slots.slots.slice(0, 2),
         usedVisible: [checked("spellslot1-row"), checked("spellslot2-row"), checked("pactslot-row")] };
     });
-    const seed = (others, regular, pact = 0) => page.evaluate(([caster, others, regular, pact]) => {
-      const result = UserContent.replaceLibrary({ version: 2, classes: [caster] });
+    const seed = (others, regular, pact = 0) => page.evaluate(async ([caster, others, regular, pact]) => {
+      const result = await UserContent.replaceLibrary({ version: 2, classes: [caster] });
       if (!result.ok) throw new Error(JSON.stringify(result));
       applyStateObject({ class: caster.id, level: "3", background: "soldier", race: "human",
         __multiclass: { enabled: true, classes: others }, __spellSlotsUsed: regular,
         ...(pact ? { __pactSlotsUsed: pact } : {}), __spellManagement: { version: 2, manual: false, entries: [] } });
     }, [caster, others, regular, pact]);
-    const remove = () => page.evaluate(id => {
-      const result = UserContent.removeClass(id);
+    const remove = () => page.evaluate(async id => {
+      const result = await UserContent.removeClass(id);
       if (!result.ok) throw new Error(JSON.stringify(result));
     }, caster.id);
-    const repair = () => page.evaluate(record => {
-      const result = UserContent.saveClass(record, { previous: null });
+    const repair = () => page.evaluate(async record => {
+      const result = await UserContent.saveClass(record, { previous: null });
       if (!result.ok) throw new Error(JSON.stringify(result));
     }, caster);
-    const save = () => page.evaluate(() => {
-      if (!saveAllFields()) throw new Error("角色未儲存");
+    const save = () => page.evaluate(async () => {
+      if (!await saveAllFields()) throw new Error("角色未儲存");
     });
     const reload = async () => {
       await boot(page, url);

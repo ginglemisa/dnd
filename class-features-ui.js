@@ -35,8 +35,10 @@ function updateClassFeatureOptionVisibility() {
   const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
   // 子職選單：達到子職等級就顯示；只有一個子職時也顯示，但鎖住不給選（見 syncSubclassOptions），存預設子職。
   const rules = window.getClassRules?.(classValue);
-  document.getElementById("subclass-control")?.classList.toggle("is-hidden", !rules || !rules.subclassLevel
-    || (!rules.subclasses.length && !document.getElementById("subclass")?.value) || level < rules.subclassLevel);
+  const select = document.getElementById("subclass");
+  const hideSubclass = !rules || !rules.subclassLevel || (!rules.subclasses.length && !select?.value) || level < rules.subclassLevel;
+  document.getElementById("subclass-control")?.classList.toggle("is-hidden", hideSubclass);
+  window.SubclassControl?.sync(select, !hideSubclass && rules.subclasses.length === 1);
   document.getElementById("druid-land-control")?.classList.toggle("is-hidden", !window.hasClassFeature?.(classValue, "druid-circle-of-the-land-spells", level));
 }
 

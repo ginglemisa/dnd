@@ -1,0 +1,426 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const http = require("node:http");
+const { chromium, webkit } = require("playwright");
+const { makeWorkspaceLibrary } = require("./tools/workspace-library-fixture");
+require("./tools/regression-legal-notice");
+
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml" };
+const format = { format: "twd20-backup", version: 1 };
+const classId = "user-cl-00000001";
+const subId = "user-sc-00000001";
+const limit = 16 * 1024 * 1024;
+
+function serve() {
+  return http.createServer(async (req, res) => {
+    const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    const file = path.resolve(__dirname, "." + (pathname === "/" ? "/index.html" : pathname));
+    if (!file.startsWith(__dirname + path.sep) || /(?:^|[\\/])(?:private|node_modules)(?:[\\/]|$)/i.test(file)) {
+      res.writeHead(404).end();
+      return;
+    }
+    try {
+      const content = await fs.readFile(file);
+      res.writeHead(200, { "Content-Type": types[path.extname(file)] || "application/octet-stream" }).end(content);
+    }
+    catch (_error) {
+      if (!res.headersSent) res.writeHead(404);
+      res.end();
+    }
+  });
+}
+
+async function enterHome(page, url) {
+  await page.goto(url);
+  await page.locator("#workspace-home .workspace-home__actions").waitFor();
+}
+
+async function waitCard(page) {
+  await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+}
+
+function roleUrl(url, id) {
+  const next = new URL(url);
+  next.searchParams.set("character", id);
+  return next.href;
+}
+
+async function createCard(page) {
+  await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).click();
+  await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
+  await waitCard(page);
+}
+
+async function changeName(page, name) {
+  return page.evaluate(async value => {
+    TabletopMode.setCharacterName(value);
+    return await saveAllFields();
+  }, name);
+}
+
+async function exportFile(page, label) {
+  if (await page.locator("#workspace-home").isVisible()) {
+    await page.locator("#workspace-home").getByRole("button", { name: "匯出 JSON", exact: true }).click();
+  } else {
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#export-json-btn").click();
+  }
+  const dialog = page.getByRole("dialog", { name: "匯出 JSON", exact: true });
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), dialog.getByRole("button", { name: label, exact: true }).click()
+  ]);
+  return JSON.parse(await fs.readFile(await download.path(), "utf-8"));
+}
+
+async function importFile(page, value, { confirm = true } = {}) {
+  await page.locator("#import-json-file").setInputFiles({
+    name: "twd20-backup.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value))
+  });
+  if (!confirm) return;
+  await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+}
+
+function sample() {
+  const authored = makeWorkspaceLibrary();
+  const original = authored.classes[0];
+  const spells = authored.spells.filter(spell => spell.classes.includes(classId)).slice(0, 3);
+  const record = { ...original, spellcasting: { ...original.spellcasting, spells: spells.map(spell => spell.spellId) } };
+  return { version: 2, classes: [record], subclasses: authored.subclasses.slice(0, 1),
+    spells, optionLibraries: authored.optionLibraries.slice(0, 1) };
+}
+
+async function verifyLegacyMigrationRetry(browser, url) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const state = { __saveVersion: 4, class: "wizard", level: "1", int: "16", background: "custom", characterName: "舊版守衛",
+      __spellManagement: { version: 2, manual: false, entries: [] },
+      __customBackground: { 名稱: "夜巡人", 屬性: "力量,敏捷,體質", 專長: "警覺", 技能熟練: "運動,隱匿", 工具熟練: "里拉琴", 裝備A: "長棍", 描述: "巡夜。" } };
+    const preferences = { version: 1, customActions: [], hiddenKeys: [], notes: "保留跑團筆記", customSpells: [
+      { version: 1, spellId: "custom-spell-old-tide", nameZh: "過去的潮水", level: 1, school: "塑能",
+        castingTime: "action", castingTimeText: "", ritual: true, rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true,
+        material: true, materials: "水晶", duration: "minute", durationText: "", concentration: true, hidden: false,
+        description: "過去的法術效果。", showOnSheet: true, countsAsPrepared: true }
+    ] };
+    await page.addInitScript(({ state, preferences }) => {
+      if (!sessionStorage.getItem("seeded-legacy-migration")) {
+        sessionStorage.setItem("seeded-legacy-migration", "yes");
+        sessionStorage.setItem("fail-legacy-migration", "yes");
+        localStorage.setItem("dndchar_autosave_v1", JSON.stringify(state));
+        localStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify(preferences));
+      }
+      if (sessionStorage.getItem("fail-legacy-migration")) {
+        const add = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function (...args) {
+          if (this.name === "characters") throw new DOMException("Synthetic quota", "QuotaExceededError");
+          return add.apply(this, args);
+        };
+      }
+    }, { state, preferences });
+    await page.goto(url);
+    await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dndchar_autosave_v1"))), state);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dnd.tabletopActionPreferences.v1"))), preferences);
+    assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list()), []);
+    assert.equal(await page.evaluate(() => Twd20Data.readLibrary().then(item => item.value)), null);
+    await page.evaluate(() => sessionStorage.removeItem("fail-legacy-migration"));
+    await enterHome(page, url);
+    await page.getByRole("button", { name: /舊版守衛/ }).click();
+    await waitCard(page);
+    const migrated = await page.evaluate(async () => ({
+      state: WorkspaceCharacters.getActive().state,
+      library: UserContent.getLibrary(),
+      preferences: JSON.parse(dndStorage.getItem("dnd.tabletopActionPreferences.v1")),
+      count: (await WorkspaceCharacters.list()).length
+    }));
+    assert.equal(migrated.count, 1);
+    assert.equal(migrated.state.__saveVersion, 8);
+    assert.equal(migrated.state.background, migrated.library.backgrounds[0].id);
+    assert.equal(migrated.library.backgrounds[0].name, "夜巡人");
+    assert.equal(migrated.library.spells[0].spellId, "custom-spell-old-tide");
+    assert.ok(migrated.state.__spellManagement.entries.some(entry => entry.spellId === "custom-spell-old-tide"));
+    assert.equal(migrated.preferences.notes, "保留跑團筆記");
+    assert.equal(Object.hasOwn(migrated.preferences, "customSpells"), false);
+    await page.reload();
+    await waitCard(page);
+    assert.equal(await page.evaluate(() => WorkspaceCharacters.list().then(roles => roles.length)), 1);
+    console.log("Workspace: v4 background and old tabletop spells migrate together; injected transaction failure keeps both legacy stores and retries once.");
+  } finally { await context.close(); }
+}
+
+async function verifyWorkspace(browser, url) {
+  const current = { __saveVersion: 8, class: classId, subclass: subId, level: "3", characterName: "潮汐守衛",
+    __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 2 }] },
+    __hitDiceUsed: { [classId]: 1 }, __userContentPicks: { [classId + "-f1"]: { options: [classId + "-f1-o1"] } } };
+  const library = sample();
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    await page.addInitScript(({ state, works }) => {
+      if (localStorage.getItem("test-seeded")) return;
+      localStorage.setItem("test-seeded", "yes");
+      localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ __saveVersion: 8, __autosaveProtected: true }));
+      localStorage.setItem("dndchar_autosave_protected_v1", JSON.stringify(state));
+      localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(works));
+    }, { state: current, works: library });
+    await enterHome(page, url);
+    await page.getByRole("button", { name: /潮汐守衛/ }).click();
+    await waitCard(page);
+    const firstUrl = page.url();
+    const firstId = new URL(firstUrl).searchParams.get("character");
+    assert.equal(await page.locator("#class").inputValue(), classId);
+    const single = await exportFile(page, "純角色資料");
+    assert.equal(single.type, "character");
+    assert.equal(single.character.state.__saveVersion, 8);
+    assert.equal(single.character.state.__multiclass.classes[0].classId, "wizard");
+    assert.equal(single.library.classes[0].id, classId);
+    assert.equal(single.library.subclasses[0].id, subId);
+
+    const other = await context.newPage();
+    await enterHome(other, url);
+    await createCard(other);
+    const secondId = new URL(other.url()).searchParams.get("character");
+    assert.notEqual(firstId, secondId);
+    assert.equal(await changeName(page, "潮汐守衛甲"), true);
+    assert.equal(await changeName(other, "深林斥候乙"), true);
+    assert.equal(await page.evaluate(id => WorkspaceCharacters.get(id).then(card => card.state.characterName), secondId), "深林斥候乙");
+
+    const same = await context.newPage();
+    await same.goto(firstUrl);
+    await waitCard(same);
+    assert.equal(await changeName(page, "潮汐守衛更新"), true);
+    assert.equal(await changeName(same, "尚未儲存的修改"), false);
+    await same.locator("#tab-lock-bar").waitFor();
+    assert.equal(await same.evaluate(() => collectStateObject().characterName), "尚未儲存的修改");
+    await same.close();
+    assert.equal(await changeName(other, "另一張角色仍可儲存"), true);
+
+    const collided = structuredClone(single);
+    collided.library.classes[0].features[0].text = "撞號的新作品";
+    collided.character.state.characterName = "從 JSON 匯入的自創角色";
+    await importFile(page, collided);
+    await page.waitForURL(next => next.searchParams.get("character") !== firstId);
+    await waitCard(page);
+    const remapped = await page.evaluate(() => WorkspaceCharacters.getActive().state);
+    assert.notEqual(remapped.class, classId);
+    assert.notEqual(remapped.subclass, subId);
+    assert.equal(remapped.__hitDiceUsed[remapped.class], 1);
+    assert.equal(await page.evaluate(id => UserContent.getClassRecord(id).features[0].text, remapped.class), "撞號的新作品");
+
+    const journal = { kind: "twd20-adventure-journal", version: 1, entries: [{ id: "journal-1",
+      characterName: "潮汐守衛", classLevel: "3", race: "", adventureDate: "2026-12-04", adventureName: "開場",
+      dmName: "", notes: "日誌原文", gold: null, downtime: null, magicItems: "" }] };
+    await importFile(page, journal);
+    await page.getByRole("dialog", { name: "匯入預覽", exact: true }).waitFor({ state: "hidden" });
+    const book = await exportFile(page, "冒險日誌");
+    assert.equal(book.entries[0].id, "journal-1");
+    assert.equal(book.entries[0].notes, "日誌原文");
+    const works = await exportFile(page, "自創房規資料庫");
+    const full = await exportFile(page, "全部");
+    assert.equal(full.characters.length, 3);
+    assert.deepEqual(full.library, works.library);
+    assert.deepEqual(full.journal, book);
+
+    const shared = await page.evaluate(() => collectShareState());
+    const short = new URL(url);
+    short.hash = "#share=AbCd123";
+    await context.route("https://twd20-url.ginglemisa.workers.dev/api/share/AbCd123", route => route.fulfill({
+      contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: JSON.stringify(shared)
+    }));
+    const viewer = await context.newPage();
+    await viewer.addInitScript(() => { window.DecompressionStream = undefined; });
+    await viewer.goto(short.href);
+    await viewer.locator("#save-shared-character-btn").waitFor();
+    assert.equal(await viewer.locator("#class").inputValue(), remapped.class);
+    assert.equal(await viewer.locator("#class").isDisabled(), true);
+    assert.equal(await viewer.evaluate(() => WorkspaceCharacters.ready()), false);
+    assert.equal(await page.evaluate(() => WorkspaceCharacters.list().then(items => items.length)), 3);
+    await viewer.locator("#save-shared-character-btn").click();
+    await viewer.getByRole("button", { name: "另存新角色", exact: true }).click();
+    await viewer.waitForFunction(() => WorkspaceCharacters.list().then(items => items.length === 4));
+    console.log("Workspace: v8 migration, character-only dependencies, collision remapping, distinct and same-card tabs, journal export, four backup scopes and readonly shortcode passed.");
+    return { single, works, book, full };
+  } finally { await context.close(); }
+}
+
+async function inspectCurrent(page) {
+  return page.evaluate(async () => {
+    const [roles, library, journal] = await Promise.all([
+      WorkspaceCharacters.list(), Twd20Data.readLibrary(),
+      Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readonly", AdventureJournal.readFrom)
+    ]);
+    return { roles, library: library.value, journal: journal.book };
+  });
+}
+
+async function dismissImportFailure(page) {
+  const error = page.getByRole("dialog", { name: "匯入失敗", exact: true });
+  await error.waitFor();
+  const content = await error.textContent();
+  await error.getByRole("button", { name: "知道了", exact: true }).click();
+  return content;
+}
+
+async function verifyBackupTransactions(browser, url, { full, single, works, book }) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    await enterHome(page, url);
+    await importFile(page, full);
+    await page.waitForFunction(() => WorkspaceCharacters.list().then(items => items.length === 3));
+    assert.deepEqual(await exportFile(page, "全部"), full);
+    await importFile(page, works);
+    await page.getByRole("dialog", { name: "匯入預覽" }).waitFor({ state: "hidden" });
+    assert.deepEqual(await exportFile(page, "自創房規資料庫"), works);
+    await importFile(page, book);
+    await page.getByRole("dialog", { name: "匯入預覽" }).waitFor({ state: "hidden" });
+    assert.deepEqual(await exportFile(page, "冒險日誌"), book);
+    const before = await inspectCurrent(page);
+
+    // Fail after writes to earlier stores have already been queued in the same transaction.
+    const changed = structuredClone(full);
+    changed.characters = [{ ...single.character, id: "transaction-new", state: { ...single.character.state, characterName: "必須回滾" } }];
+    changed.library.feats.push(makeWorkspaceLibrary().feats[0]);
+    changed.journal.entries[0].id = "journal-after-failure";
+    await page.evaluate(() => {
+      const original = IDBObjectStore.prototype.put;
+      window.undoWorkspaceFailure = () => { IDBObjectStore.prototype.put = original; };
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === "journalMeta") throw new DOMException("Synthetic disk quota", "QuotaExceededError");
+        return original.apply(this, args);
+      };
+    });
+    await importFile(page, changed);
+    assert.match(await dismissImportFailure(page), /儲存空間不足/);
+    await page.evaluate(() => window.undoWorkspaceFailure());
+    assert.deepEqual(await inspectCurrent(page), before, "an injected journal write failure aborts the roles and works already queued");
+
+    const replacement = { ...format, type: "all", library: { version: 2 },
+      characters: Array.from({ length: 32 }, (_, i) => ({ id: "replacement-" + i, updatedAt: i,
+        state: { __saveVersion: 8, characterName: "取代角色 " + i }, settings: {} })),
+      journal: { ...book, entries: [] } };
+    const openReplacement = async () => {
+      await importFile(page, replacement, { confirm: false });
+      await page.getByRole("button", { name: "查看取代影響", exact: true }).click();
+      const dialog = page.getByRole("alertdialog");
+      await dialog.waitFor();
+      const confirm = dialog.getByRole("button", { name: "取代全部資料", exact: true });
+      assert.equal(await confirm.isDisabled(), true);
+      await dialog.getByRole("checkbox", { name: /略過備份/ }).check();
+      assert.equal(await confirm.isEnabled(), true);
+      return { dialog, confirm };
+    };
+    let approval = await openReplacement();
+    await approval.dialog.getByRole("button", { name: "取消", exact: true }).click();
+    assert.deepEqual(await inspectCurrent(page), before);
+
+    approval = await openReplacement();
+    await page.evaluate(() => {
+      const original = IDBObjectStore.prototype.add;
+      window.undoWorkspaceFailure = () => { IDBObjectStore.prototype.add = original; };
+      IDBObjectStore.prototype.add = function (...args) {
+        if (this.name === "characters" && args[0]?.id === "replacement-1") throw new DOMException("Synthetic disk failure", "UnknownError");
+        return original.apply(this, args);
+      };
+    });
+    await approval.confirm.click();
+    await dismissImportFailure(page);
+    await page.evaluate(() => window.undoWorkspaceFailure());
+    assert.deepEqual(await inspectCurrent(page), before, "a failed full replacement rolls back the character store clear");
+
+    approval = await openReplacement();
+    await approval.confirm.click();
+    await page.waitForFunction(() => WorkspaceCharacters.list().then(roles => roles.length === 32));
+    const after = await inspectCurrent(page);
+    assert.ok(after.roles.every(role => role.id.startsWith("replacement-")));
+    assert.equal(after.library.classes.length, 0);
+    assert.deepEqual(after.journal.entries, []);
+
+    await importFile(page, single, { confirm: false });
+    await page.getByRole("button", { name: "查看取代影響", exact: true }).click();
+    const pick = page.getByRole("alertdialog", { name: "取代一張角色卡？", exact: true });
+    const replaceOne = pick.getByRole("button", { name: "取代角色並匯入", exact: true });
+    await pick.getByRole("checkbox", { name: /略過備份/ }).check();
+    assert.equal(await replaceOne.isDisabled(), true, "a backup decision alone does not select a card");
+    await pick.getByRole("combobox", { name: "選擇要取代的角色卡" }).selectOption("replacement-1");
+    await replaceOne.click();
+    await page.waitForURL(next => Boolean(next.searchParams.get("character")));
+    await waitCard(page);
+    const afterOne = await inspectCurrent(page);
+    assert.equal(afterOne.roles.length, 32);
+    assert.equal(afterOne.roles.some(role => role.id === "replacement-1"), false);
+    assert.equal(afterOne.roles.some(role => role.id === "replacement-2"), true);
+    assert.equal(afterOne.library.classes[0].id, classId);
+
+    const largerLibrary = makeWorkspaceLibrary();
+    assert.equal(await page.evaluate(async value => (await UserContent.replaceLibrary(value)).ok, largerLibrary), true);
+    const newVersion = structuredClone(single);
+    newVersion.library.classes[0].features[0].text = "與已滿的資料庫不同的版本";
+    const oldRoute = page.url();
+    await importFile(page, newVersion, { confirm: false });
+    await page.getByRole("button", { name: "查看取代影響", exact: true }).click();
+    const both = page.getByRole("alertdialog", { name: "取代角色卡與房規庫？", exact: true });
+    await both.getByRole("combobox", { name: "選擇要取代的角色卡" }).selectOption("replacement-2");
+    await both.getByRole("checkbox", { name: /略過備份/ }).check();
+    await both.getByRole("button", { name: "取代角色與房規並匯入", exact: true }).click();
+    await page.waitForURL(next => next.href !== oldRoute);
+    await waitCard(page);
+    const afterBoth = await inspectCurrent(page);
+    assert.equal(afterBoth.roles.length, 32);
+    assert.equal(afterBoth.roles.some(role => role.id === "replacement-2"), false);
+    assert.equal(afterBoth.roles.some(role => role.id === "replacement-3"), true);
+    assert.equal(afterBoth.library.classes.length, 1);
+    assert.equal(afterBoth.library.classes[0].features[0].text, "與已滿的資料庫不同的版本");
+    console.log("Workspace: all/library/journal reimport, replacement confirmation and cancellation, quota rollback and successful atomic replacement passed.");
+  } finally { await context.close(); }
+}
+
+async function verifyCapacity(browser, url) {
+  const context = await browser.newContext();
+  const targetBytes = limit - 4096;
+  const library = makeWorkspaceLibrary({ targetBytes });
+  const initial = { ...format, type: "library", library };
+  try {
+    const page = await context.newPage();
+    await enterHome(page, url);
+    await importFile(page, initial);
+    await page.waitForFunction(() => UserContent.getLibrary().classes.length === 6);
+    const file = await exportFile(page, "自創房規資料庫");
+    const bytes = Buffer.byteLength(JSON.stringify(file.library));
+    assert.ok(bytes > targetBytes - 1024 && bytes < limit, "the exported normalized library is near the UTF-8 limit");
+    assert.deepEqual(file.library, library);
+    const clean = await browser.newContext();
+    try {
+      const target = await clean.newPage();
+      await enterHome(target, url);
+      await importFile(target, file);
+      await target.waitForFunction(() => UserContent.getLibrary().classes.length === 6);
+      assert.deepEqual(await exportFile(target, "自創房規資料庫"), file);
+    } finally { await clean.close(); }
+    console.log("Workspace: near-limit " + bytes + " UTF-8 bytes and six large custom classes round-trip passed.");
+  } finally { await context.close(); }
+}
+
+async function main() {
+  const server = serve();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const url = "http://127.0.0.1:" + server.address().port + "/?analytics=owner";
+  const engine = process.argv.includes("--webkit") ? webkit : chromium;
+  const browser = await engine.launch();
+  try {
+    if (!process.argv.includes("--capacity-only")) {
+      await verifyLegacyMigrationRetry(browser, url);
+      const examples = await verifyWorkspace(browser, url);
+      await verifyBackupTransactions(browser, url, examples);
+    }
+    if (!process.argv.includes("--no-capacity")) await verifyCapacity(browser, url);
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

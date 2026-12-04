@@ -17,21 +17,25 @@
 	    // 分享連結（含讀取失敗的）開的頁面不讀也不寫看的人裝置上的資料，這頁的設定只留在頁面記憶體。
 	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、冒險日誌（獨立於角色）的舊資料搬遷、怪物資料的書籤（bestiary-viewer.js，看的人的裝置偏好）。
 	    // 開頁狀態：擲骰開啟、負重不顯示（dnd.inventoryWeightHidden.v1）、其他都用預設值。
-	    const isSharePage = location.hash.startsWith("#s=") || location.hash.startsWith("#s2=");
+	    const isSharePage = /^#(?:s2?|share)=/.test(location.hash);
 	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.adventureJournal.v1", "dnd.bestiaryBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"], ["dnd.inventoryWeightHidden.v1", "true"]]);
 	    // 多分頁（BEHAVIOR.md「多個分頁同時開著」）：暫停存檔的分頁由 index.html 的 autosave 區塊掛上 guard，
     // 角色資料那幾格的寫入先留在頁面記憶體（guard.write 回傳 true／false；回傳 undefined 表示照常寫進本機），讀取先看暫存。
     // raw 給 guard 讀本機目前的內容（比對另一個分頁有沒有存過）。
     let guard = null;
+    let characterScope = null;
     const guarded = Object.freeze({
       getItem(key) {
         const value = guard?.read(key);
-        return value !== undefined ? value : local.getItem(key);
+        if (value !== undefined) return value;
+        const scoped = characterScope?.read(key);
+        return scoped === undefined ? local.getItem(key) : scoped;
       },
-      setItem(key, value) { return guard?.write(key, String(value)) ?? local.setItem(key, value); },
-      removeItem(key) { return guard?.write(key, null) ?? local.removeItem(key); },
+      setItem(key, value) { return guard?.write(key, String(value)) ?? characterScope?.write(key, String(value)) ?? local.setItem(key, value); },
+      removeItem(key) { return guard?.write(key, null) ?? characterScope?.write(key, null) ?? local.removeItem(key); },
       setWriteGuard(next) { guard = next || null; },
+      setCharacterScope(next) { characterScope = next; },
       raw: local
     });
     const storage = !isSharePage ? guarded : Object.freeze({
@@ -45,7 +49,8 @@
 	        if (deviceKeys.has(key)) return local.removeItem(key);
 	        pageOnly.delete(key);
 	        return true;
-	      }
+	      },
+        raw: local
 	    });
 	    window.dndStorage = storage;
 	    // 這台裝置第一次開啟（還沒有角色存檔）：擲骰開啟、負重不顯示。已有存檔的玩家與已有的選擇都不動。
@@ -130,7 +135,7 @@
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261202-table-fit">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-overview-collapse">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261204-mobile-preview-fixes">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6-tabs">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
@@ -142,12 +147,13 @@
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
+  <link rel="stylesheet" href="css/workspace.css?v=20261204-workspace-backup-note">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261204-user-class-alchemy" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261130-user-gear" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
-  <script src="bestiary.js?v=20261204-mobile-preview-fixes" defer></script>
+  <script src="bestiary.js?v=20261204-workspace" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
   <script src="class-content.private.generated.js" defer></script>
   <script src="race-content.generated.js?v=1f805d54bcfe" defer></script>
@@ -160,29 +166,36 @@
   <script src="spell-list.js?v=20261204-user-class-casting" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
   <script src="action-panel.js?v=20261204-class-content-revision" defer></script>
-  <script src="character-rules.js?v=20261204-user-class-armor-modes" defer></script>
+  <script src="character-rules.js?v=20261204-workspace" defer></script>
   <script src="app-dialog.js?v=20261204-user-class-spell-storage" defer></script>
-  <script src="user-content.js?v=20261204-mobile-official-tips" defer></script>
-  <script src="user-class-editor.js?v=20261204-mobile-preview-fixes" defer></script>
-  <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261204-user-class-alchemy" defer></script>
-  <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
+  <script src="subclass-control.js?v=20261204-workspace" defer></script>
+  <script src="workspace-data.js?v=20261204-workspace" defer></script>
+  <script src="workspace-characters.js?v=20261204-workspace" defer></script>
+  <script src="workspace-backup.js?v=20261204-workspace" defer></script>
+  <script src="workspace-ui.js?v=20261204-workspace-backup-note" defer></script>
+  <script src="workspace-app.js?v=20261204-workspace-recovery" defer></script>
+  <script src="share-short.js?v=20261204-workspace" defer></script>
+  <script src="user-content.js?v=20261204-workspace" defer></script>
+  <script src="user-class-editor.js?v=20261204-workspace" defer></script>
+  <script src="adventure-journal.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-mode.js?v=20261204-workspace" defer></script>
+  <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261203-state-disclosure" defer></script>
   <script src="tabletop-states.js?v=20261204-user-class-states" defer></script>
   <script src="tabletop-druid.js?v=20261203-toggle-copy" defer></script>
-  <script src="tabletop-resources.js?v=20261204-user-class-alchemy" defer></script>
-  <script src="tabletop-actions.js?v=20261204-user-class-alchemy" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261204-user-class-grant-copy" defer></script>
-  <script src="tabletop-spells.js?v=20261204-user-class-spell-storage" defer></script>
-  <script src="legal-modal.js?v=20261203-user-classes" defer></script>
-  <script src="onboarding-tour.js?v=20261204-mobile-library-guide" defer></script>
+  <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-actions.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-spells.js?v=20261204-workspace" defer></script>
+  <script src="legal-modal.js?v=20261204-workspace" defer></script>
+  <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261204-user-class-grants" defer></script>
-  <script src="spell-management.js?v=20261204-user-class-grants" defer></script>
+  <script src="spell-management.js?v=20261204-workspace" defer></script>
   <script src="share-readonly.js?v=20261204-user-class-casting" defer></script>
-  <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
+  <script src="class-option-memory.js?v=20261204-workspace" defer></script>
   <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
-  <script src="multiclass-ui.js?v=20261204-user-class-states" defer></script>
+  <script src="multiclass-ui.js?v=20261204-workspace" defer></script>
   <script src="class-ritual.js?v=20261203-bard-ribbon" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -265,8 +278,9 @@
       <section class="utility-menu__section" aria-labelledby="utility-menu-data-title">
         <h2 id="utility-menu-data-title" class="utility-menu__section-title">角色資料</h2>
         <div class="utility-menu__grid">
-          <button type="button" id="import-json-btn" class="utility-menu__button">匯入JSON</button>
-          <button type="button" id="export-json-btn" class="utility-menu__button">匯出JSON</button>
+          <button type="button" id="switch-character-btn" class="utility-menu__button">切換角色</button>
+          <button type="button" id="import-json-btn" class="utility-menu__button">匯入 JSON</button>
+          <button type="button" id="export-json-btn" class="utility-menu__button">匯出 JSON</button>
           <button type="button" id="export-pdf-btn" class="utility-menu__button">輸出PDF</button>
           <button type="button" class="utility-menu__button share-url-btn" onclick="copyShareUrl()" aria-label="複製分享連結">分享角卡</button>
           <!-- 「自創房規資料庫」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口，獨占一整列；分享模式不顯示。 -->
@@ -306,7 +320,7 @@
         <div class="utility-menu__grid">
           <!-- 「加入主畫面」在左、「清除紀錄」在右；不顯示「加入主畫面」時（pwa.js）「清除紀錄」獨占一整列。 -->
           <button type="button" id="pwa-menu-btn" class="utility-menu__button" aria-haspopup="dialog" hidden>加入主畫面</button>
-          <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">清除紀錄</button>
+          <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">刪除這張角色卡</button>
         </div>
       </section>
 
@@ -356,7 +370,8 @@
   <div id="share-mode-tip-details" class="share-mode-tip__details">
     <span>✓ 你裝置上的角色卡完全不會被覆蓋</span>
     <span>✓ 可以操作 HP、法術位、物品裝備、跑團模式</span>
-    <span>⚠︎ 重新整理或離開頁面後，這裡的變更就會消失。要保留請「匯出 JSON」</span>
+    <span>重新整理或離開頁面後，這裡的變更就會消失。</span>
+    <button type="button" id="save-shared-character-btn" class="app-dialog__button" hidden>另存為我的角色</button>
   </div>
 </div>
 <!-- 多分頁：這個分頁暫停自動存檔時的提示條（index.html 的 autosave 區塊依狀態換文字；見 BEHAVIOR.md「多個分頁同時開著」）。 -->
@@ -1696,7 +1711,7 @@
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
   <script src="feat-ui.js?v=20261204-user-class-feat-picks"></script>
   <script src="spell-sources.js?v=20261204-user-class-grants"></script>
-  <script src="class-features-ui.js?v=20261204-user-class-feats"></script>
+  <script src="class-features-ui.js?v=20261204-workspace"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3864,7 +3879,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 
       activeTab = tab;
       window.dispatchEvent(new CustomEvent("tabchange", { detail: { tab } }));
-      window.dndStorage.setItem(ACTIVE_TAB_KEY, tab);
+      if (options.persist !== false) window.dndStorage.setItem(ACTIVE_TAB_KEY, tab);
       const nextScrollY = tabScrollPositions[tab] ?? 0;
       requestAnimationFrame(() => {
         const maxScroll = Math.max(0, document.body.scrollHeight - window.innerHeight);
@@ -3876,7 +3891,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     window.getSheetTabScroll = tab => tabScrollPositions[tab] ?? 0;
 
     if (hasSavedTab) {
-      showTab(savedTab, null, { activateSheet: false });
+      showTab(savedTab, null, { activateSheet: false, persist: false });
     }
 
     function calculateModifier(score) {
@@ -3959,7 +3974,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261203-shop-search-copy" defer></script>
 <script src="inventory.js?v=20261204-user-class-dying-rescue" defer></script>
-<script src="inventory-ui.js?v=20261204-user-class-armor-modes" defer></script>
+<script src="inventory-ui.js?v=20261204-workspace" defer></script>
 <script src="magic-item-shop.js?v=20261203-name-en" defer></script>
 
 <script>
@@ -7277,6 +7292,10 @@ const AUTO_SAVE_KEY = "dndchar_autosave_v1";
 // 一旦存過自創職業就改由這一格保存角色。已開啟的舊頁只會回寫原本那一格。
 const PROTECTED_AUTO_SAVE_KEY = "dndchar_autosave_protected_v1";
 function getStoredCharacterAutosave() {
+  if (window.WorkspaceCharacters?.ready()) {
+    const role = window.WorkspaceCharacters.getActive();
+    return role ? JSON.stringify(role.state) : null;
+  }
   const storage = window.dndStorage;
   return storage.getItem(PROTECTED_AUTO_SAVE_KEY) ?? storage.getItem(AUTO_SAVE_KEY);
 }
@@ -7734,7 +7753,7 @@ function isValidActiveStates(value) {
 // 購買的交易名稱列出所有品項，長期使用會超過單一文字的防線；21.36 F1）。
 const LONG_TEXT_STATE_KEYS = new Set(["money-log-data", "money-history-data"]);
 
-function validateCharacterState(data) {
+function validateCharacterState(data, { library } = {}) {
   if (!data || typeof data !== "object" || Array.isArray(data) || data.kind === "twd20-adventure-journal") {
     throw new TypeError("角色資料格式不正確");
   }
@@ -7823,7 +7842,7 @@ function validateCharacterState(data) {
   if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自創背景資料格式不正確");
   // 兼職（__multiclass、__hitDiceUsed；character-rules.js 的 inspectCharacterMulticlass）：格式、同一個職業兩次、等級加起來超過 20、
   // 別的職業的子職都整份拒絕。屬性 13 的先決條件只提醒、不擋。
-  const multiclassError = window.inspectCharacterMulticlass?.(data);
+  const multiclassError = window.inspectCharacterMulticlass?.(data, { library: library || data.__userContent });
   if (multiclassError) throw new TypeError(`兼職資料不正確：${multiclassError}`);
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
@@ -8353,6 +8372,13 @@ async function encodeStateToHash(data) {
 }
 
 async function decodeStateFromHash() {
+  if (window.ShortShare?.isHash(location.hash)) {
+    try {
+      return { data: parseCharacterStateJson(await window.ShortShare.read(location.hash)), error: null };
+    } catch (error) {
+      return { data: null, error };
+    }
+  }
   if (!location.hash.startsWith("#s=") && !location.hash.startsWith("#s2=")) {
     return { data: null, error: null };
   }
@@ -8667,42 +8693,11 @@ function lockShareModeIdentitySelects() {
   });
 }
 
-function getShortShareUnavailableReason(hash) {
+function getShortShareUnavailableReason() {
   if (location.origin !== "https://twd20.com" || /\/twd20\.html$/i.test(location.pathname)) {
     return "短網址僅能在正式網站使用；此環境請使用永久網址。";
   }
-  if (!hash.startsWith("#s2=")) return "此分享格式無法建立短網址，請使用永久網址。";
-  if (hash.length > 10000) return "角色資料過長，無法建立短網址；請使用永久網址。";
   return "";
-}
-
-async function createShortShareUrl(hash, signal) {
-  if (getShortShareUnavailableReason(hash)) throw new Error("Short sharing unavailable");
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener("abort", abort, { once: true });
-  if (signal.aborted) abort();
-  // Keep the deadline active through response body reading and JSON parsing.
-  const timeout = setTimeout(abort, 8000);
-  try {
-    const response = await fetch("https://twd20-url.ginglemisa.workers.dev/api/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ hash }),
-      signal: controller.signal
-    });
-    if (response.status !== 201) throw new Error("Short sharing failed");
-    const data = await response.json();
-    if (controller.signal.aborted) throw new Error("Short sharing cancelled");
-    if (typeof data?.shortUrl !== "string" ||
-        !/^https:\/\/twd20\.com\/s\/[A-Za-z0-9]{7}$/.test(data.shortUrl)) {
-      throw new Error("Invalid short URL");
-    }
-    return data.shortUrl;
-  } finally {
-    clearTimeout(timeout);
-    signal.removeEventListener("abort", abort);
-  }
 }
 
 // Only short URLs get a QR code, so the library loads on demand and stays out of the offline build.
@@ -8758,6 +8753,7 @@ async function exitShareMode(event) {
     // reload to restore local state. Keep SHARE_MODE true until unloading.
     const destination = new URL(location.href);
     destination.hash = "";
+  destination.searchParams.delete("character");
     history.replaceState(null, "", destination.href);
     location.reload();
   } finally {
@@ -8770,9 +8766,10 @@ async function copyShareUrl() {
   if (shareDialogPending) return;
   shareDialogPending = true;
   try {
-    const hash = await encodeStateToHash(collectShareState());
-    const permanentUrl = `${location.origin}${location.pathname}${location.search}${hash}`;
-    const unavailableReason = getShortShareUnavailableReason(hash);
+    const state = collectShareState();
+    validateCharacterState(state);
+    let permanentUrl;
+    const unavailableReason = getShortShareUnavailableReason();
     let shortUrlController = null;
     const shareUrl = await window.AppDialog.showContent({
       title: "分享角色卡",
@@ -8786,9 +8783,15 @@ async function copyShareUrl() {
         options.setAttribute("role", "group");
         options.setAttribute("aria-label", "分享方式");
         const status = document.createElement("p");
+        const exportCharacter = document.createElement("button");
+        exportCharacter.type = "button";
+        exportCharacter.className = "app-dialog__button";
+        exportCharacter.textContent = "匯出純角色資料";
+        exportCharacter.hidden = true;
+        exportCharacter.addEventListener("click", () => dialog.close({ exportCharacter: true }));
         const cards = [
           {
-            title: "短網址",
+            title: "建立短網址",
             description: "網址簡短，方便傳送到 LINE、Discord 或其他聊天室。",
             detail: "有效期限 90 天",
             detailIcon: "clock",
@@ -8801,11 +8804,16 @@ async function copyShareUrl() {
               status.hidden = false;
               status.classList.remove("is-error");
               status.textContent = "正在建立短網址…";
+              exportCharacter.hidden = true;
               try {
-                dialog.close(await createShortShareUrl(hash, signal));
+                dialog.close(await window.ShortShare.create(state, { signal }));
               } catch (error) {
                 if (signal.aborted) return;
-                status.textContent = "短網址建立失敗，請稍後再試，或改用完整資料網址。";
+                const tooLarge = error.code === "share_too_large" || error.code === "compressed_share_too_large";
+                exportCharacter.hidden = !tooLarge;
+                status.textContent = tooLarge ? "角色資料超過短網址容量。你可以改用完整資料網址，或匯出純角色資料。"
+                  : error.code === "short_share_disabled" ? "短網址暫停建立。你可以改用完整資料網址。"
+                    : "短網址建立失敗，請稍後再試，或改用完整資料網址。";
                 status.classList.add("is-error");
                 cards.forEach(card => { card.button.disabled = Boolean(card.unavailable); });
                 this.button.removeAttribute("aria-busy");
@@ -8816,11 +8824,30 @@ async function copyShareUrl() {
             }
           },
           {
-            title: "完整資料網址",
-            description: "角色資料直接包含在網址中，不受 90 天期限限制。",
+            title: "建立完整資料網址",
+            description: "角色資料直接包含在網址中。傳送時請保留完整網址。",
             detail: SHARE_FULL_URL_NOTE,
             detailIcon: "info",
-            choose: () => dialog.close(permanentUrl)
+            async choose() {
+              cards.forEach(card => { card.button.disabled = true; });
+              exportCharacter.hidden = true;
+              try {
+                const url = new URL(location.href);
+                url.searchParams.delete("character");
+                url.hash = await encodeStateToHash(state);
+                permanentUrl = url.href;
+                dialog.close(permanentUrl);
+              } catch (error) {
+                status.hidden = false;
+                status.classList.add("is-error");
+                exportCharacter.hidden = !(error instanceof RangeError);
+                status.textContent = error instanceof RangeError
+                  ? "角色資料超過完整資料網址容量。你可以匯出純角色資料。"
+                  : "完整資料網址建立失敗，請稍後再試。";
+                cards.forEach(card => { card.button.disabled = Boolean(card.unavailable); });
+                this.button.focus();
+              }
+            }
           }
         ];
         cards.forEach(option => {
@@ -8874,12 +8901,14 @@ async function copyShareUrl() {
         status.setAttribute("role", "status");
         status.setAttribute("aria-live", "polite");
         status.hidden = true;
-        body.append(options, status, privacy);
+        body.append(options, status, exportCharacter, privacy);
       },
       actions: [{ label: "取消", value: false }],
       initialFocus: "content"
     });
-    if (typeof shareUrl === "string") {
+    if (shareUrl?.exportCharacter) {
+      await window.WorkspaceBackup.download("character", { trigger: document.getElementById("utility-menu-toggle") });
+    } else if (typeof shareUrl === "string") {
       // Scanning the QR code never reaches the copy button, so count the share here.
       window.twAnalytics?.track?.("character_shared");
       await showShareLinkDialog(shareUrl, { renderQr: shareUrl === permanentUrl ? null : renderShareLinkQr });
@@ -8910,7 +8939,7 @@ function makeShareDialogIcon(name) {
 async function showShareLinkDialog(shareUrl, { renderQr = null } = {}) {
   let copyButton = null;
   const closed = window.AppDialog.showContent({
-    title: "分享連結",
+    title: renderQr ? "短網址已建立" : "完整資料網址已建立",
     variant: "share-link",
     trigger: document.getElementById("utility-menu-toggle"),
     showActions: false,
@@ -8927,8 +8956,8 @@ async function showShareLinkDialog(shareUrl, { renderQr = null } = {}) {
       const noteText = renderQr
         ? "有效期限 90 天"
         : shareUrl.length > 4000
-          ? `網址長度為 ${shareUrl.length}，部分瀏覽器可能無法完整讀取。建議改用「匯入 JSON／匯出 JSON」保存與還原。`
-          : SHARE_FULL_URL_NOTE;
+          ? "完整資料網址沒有到期日。傳送時請保留完整網址。網址較長，也可匯出純角色資料備份。"
+          : "完整資料網址沒有到期日。傳送時請保留完整網址。";
       note.append(makeShareDialogIcon(renderQr ? "clock" : "info"), document.createTextNode(noteText));
 
       const input = document.createElement("input");
@@ -9250,7 +9279,7 @@ async function addUserLibraryFromJsonFile(file) {
     await window.UserContent.showMergeOutcome({ reason: "noLibrary" });
     return;
   }
-  await window.UserContent.showMergeOutcome(window.UserContent.mergeLibrary(migrated.__userContent));
+  await window.UserContent.showMergeOutcome(await window.UserContent.mergeLibrary(migrated.__userContent));
 }
 
 const INPUT_AUTOSAVE_DEBOUNCE_MS = 10000;
@@ -9261,6 +9290,7 @@ let autosaveDirty = false;
 let autosaveSuspended = false;
 let autosaveClearing = false;
 let autosaveRestoreBlocked = false;
+let workspaceAutosaveGeneration = 0;
 let craftedInventoryTransactionActive = false;
 
 function getAutosaveElements(root = document) {
@@ -9331,8 +9361,10 @@ function writeProtectedAutosave(json) {
 function saveAllFields({ preserveProtection = false } = {}) {
   // 已在成品交易內的儲存請求由外層一次處理。
   if (craftedInventoryTransactionActive) return true;
+  const workspace = window.WorkspaceCharacters;
+  const useWorkspace = workspace?.ready();
   if (SHARE_MODE || autosaveRestoreBlocked || window.SpellManagement?.canPersistCurrentState?.() === false
-    || warnNewerAutosave() || warnOrphanAutosaveMarker()) return false;
+    || (useWorkspace ? !workspace.getActive() : warnNewerAutosave() || warnOrphanAutosaveMarker())) return false;
   window.clearTimeout(saveAllFieldsDebounceTimer);
   saveAllFieldsDebounceTimer = null;
   window.clearTimeout(structureSaveDebounceTimer);
@@ -9346,6 +9378,20 @@ function saveAllFields({ preserveProtection = false } = {}) {
   } catch (_error) {
     noticeAutosaveFailure("limit", "角色資料超過安全限制，未覆寫原本存檔；請先匯出 JSON 備份並減少過多的資料。");
     return false;
+  }
+  if (useWorkspace) {
+    const generation = workspaceAutosaveGeneration;
+    return workspace.save(data).then(() => {
+      if (generation === workspaceAutosaveGeneration) autosaveDirty = false;
+      autosaveFailureNoticed = "";
+      return true;
+    }, error => {
+      if (error.code === "conflict") {
+        autosaveRestoreBlocked = true;
+        void window.WorkspaceApp.showConflict();
+      } else noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+      return false;
+    });
   }
   const isUserClass = id => window.UserContent?.isUserClassId?.(id);
   const spells = data.__spellManagement;
@@ -9372,11 +9418,13 @@ function saveAllFields({ preserveProtection = false } = {}) {
   return saved;
 }
 
-function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
+async function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
   if (craftedInventoryTransactionActive || typeof apply !== "function") return { ok: false, reason: "busy" };
   if (SHARE_MODE && !allowShare) return { ok: false, reason: "readonly" };
-  if (!SHARE_MODE && (autosaveRestoreBlocked || isCharacterStorageGuarded() || warnNewerAutosave()
-    || warnOrphanAutosaveMarker())) return { ok: false, reason: "storage" };
+  if (!SHARE_MODE && (autosaveRestoreBlocked || isCharacterStorageGuarded()
+    || (!window.WorkspaceCharacters?.ready() && (warnNewerAutosave() || warnOrphanAutosaveMarker())))) {
+    return { ok: false, reason: "storage" };
+  }
   const checkpoint = collectStateObject();
   const before = JSON.stringify(checkpoint);
   const previousSuspended = autosaveSuspended;
@@ -9384,6 +9432,7 @@ function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
   const pendingInputSave = saveAllFieldsDebounceTimer !== null;
   const pendingStructureSave = structureSaveDebounceTimer !== null;
   const restoreInventory = window.Inventory?.captureCraftedCheckpoint();
+  const restoreWorkspaceSettings = window.WorkspaceCharacters?.captureSettings();
   const stagedWrites = new Map(pausedWrites);
   let rolledBack = false;
   autosaveSuspended = true;
@@ -9396,6 +9445,7 @@ function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
     });
     pausedWrites.clear();
     stagedWrites.forEach((value, key) => pausedWrites.set(key, value));
+    restoreWorkspaceSettings?.();
     autosaveDirty = previousDirty;
   };
   try {
@@ -9407,8 +9457,9 @@ function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
     if (SHARE_MODE) validateCharacterState(collectStateObject());
     else {
       craftedInventoryTransactionActive = false;
-      const saved = saveAllFields();
+      const saving = saveAllFields();
       craftedInventoryTransactionActive = true;
+      const saved = await saving;
       if (!saved || isCharacterStorageGuarded()) {
         rollback();
         return { ok: false, reason: "storage" };
@@ -9431,7 +9482,8 @@ function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
 }
 
 function scheduleSaveAllFields() {
-  if (autosaveSuspended || SHARE_MODE) return;
+  if (autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  workspaceAutosaveGeneration++;
   autosaveDirty = true;
   window.clearTimeout(saveAllFieldsDebounceTimer);
   saveAllFieldsDebounceTimer = window.setTimeout(() => {
@@ -9443,7 +9495,8 @@ function scheduleSaveAllFields() {
 }
 
 function scheduleStructuralSaveAllFields() {
-  if (autosaveSuspended || SHARE_MODE) return;
+  if (autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  workspaceAutosaveGeneration++;
   autosaveDirty = true;
   window.clearTimeout(structureSaveDebounceTimer);
   structureSaveDebounceTimer = window.setTimeout(() => {
@@ -9455,6 +9508,11 @@ function scheduleStructuralSaveAllFields() {
 }
 
 function flushPendingAutosave() {
+  if (window.WorkspaceCharacters?.ready()) {
+    if (SHARE_MODE || !window.WorkspaceCharacters.getActive()) return true;
+    if (autosaveSuspended || autosaveClearing || autosaveRestoreBlocked) return false;
+    return saveAllFields();
+  }
   if (autosaveClearing || !autosaveDirty) return false;
   saveAllFields();
   return true;
@@ -10873,39 +10931,31 @@ window.addEventListener("DOMContentLoaded", async function() {
   if (shareModeTip) shareModeTip.style.display = "block";
 } else {
   const hasShareHash =
-    location.hash.startsWith("#s=") ||
-    location.hash.startsWith("#s2=");
+    /^#(?:s2?|share)=/.test(location.hash);
 
   if (hasShareHash) {
     SHARE_MODE = true;
     window.SHARE_MODE = true;
     document.documentElement.classList.add("is-share-mode");
     closeShareModeGuideEntries({ includeTabletopTour: true });
-    await window.AppDialog.showMessage({
+    const missing = sharedError?.code === "share_not_found" || sharedError?.code === "invalid_share_code";
+    const short = window.ShortShare?.isHash(location.hash);
+    const action = await window.AppDialog.showContent({
       title: "分享連結讀取失敗",
-      message: sharedError?.newerCharacterState ? `${NEWER_CHARACTER_STATE_HINT}為避免顯示錯誤角色，本頁不會讀取本機角色紀錄。`
-        : "網址可能過長、遭到截斷、瀏覽器不支援壓縮分享，或資料已損壞。為避免顯示錯誤角色，本頁不會讀取本機角色紀錄。",
-      confirmLabel: "知道了"
+      message: sharedError?.newerCharacterState ? NEWER_CHARACTER_STATE_HINT : missing
+        ? "分享連結可能已失效或不完整。請向分享者索取新的連結。"
+        : short ? "目前無法載入這張角色卡。請檢查網路連線後再試。"
+          : "分享連結可能不完整，或這個瀏覽器無法讀取其中的角色資料。",
+      actions: [
+        { label: "回角色首頁", value: "home" },
+        ...(!missing && short ? [{ label: "重新載入分享", value: "retry", intent: "primary" }] : [])
+      ]
     });
-
-    if (sharedError) {
-      console.warn("分享還原失敗：", sharedError);
-    }
+    if (action === "retry") { location.reload(); return; }
+    window.WorkspaceCharacters.navigate(null);
+    return;
   } else {
-    // 自訂內容依裝置上的內容庫掛上（還原角色之前）；開發中的本機 autosave 帶著舊 __userContent 時，內容庫是空的就併入一次。
-    window.UserContent?.load();
-    window.syncStartingClassOptions?.();
-    // 多分頁：開始拿鎖（不用等）。拿到結果之前角色資料那幾格的寫入先暫存；暫停的分頁的本機搬家只留在暫存，不會寫進本機。
-    startAutosaveLock();
-    if (!warnNewerAutosave()) {
-      mergeLegacyAutosaveUserContent();
-      // 本機搬家：依序從跑團偏好搬自創法術、從 autosave 搬自訂背景，再處理待匯入的 JSON 與還原角色。
-      migrateLocalLegacyCustomSpells();
-      migrateLocalLegacyCustomBackground();
-    }
-    window.UserContent?.watchStorage();
-    restoreAllFields();
-    noticeLegacyBackgroundMovePending();
+    await window.WorkspaceApp.start();
   }
 }
   withCharacterUpdateBatch(() => {
@@ -10935,70 +10985,16 @@ window.addEventListener("DOMContentLoaded", async function() {
   });
   window.TabletopMode?.refresh?.();
   // 分享角色的畫面都就緒後才鎖定；讀取失敗的連結是空白頁，沒有東西要鎖。
-  if (sharedData) window.ShareReadonly?.activate();
+  if (sharedData) {
+    window.ShareReadonly?.activate();
+    window.WorkspaceApp.setupShare();
+  }
   window.twAnalytics?.observeHp?.(document.getElementById("hp"));
   // 4. 啟用自動儲存
   setupVisibilityAutoSave();
   setupClosePageAutoSave();
   setupAutoSave();
   setupMoneyTracker();
-  // 5. 綁定清除紀錄按鈕
-  const clearBtn = document.getElementById('clear-storage-btn');
-  if (clearBtn) {
-    clearBtn.addEventListener('click', async function() {
-      if (SHARE_MODE) {
-        window.AppDialog.notify("分享模式下不會操作本機儲存。", { tone: "info" });
-        return;
-      }
-      // 自訂內容（裝置上的內容庫）預設留下；有作品、或內容庫讀不懂時（這是唯一的救法）多一個「同時刪除自訂內容」，預設不勾。
-      const library = window.UserContent?.getExportState() || null;
-      const libraryUnreadable = Boolean(window.UserContent) && !library;
-      const libraryCounts = Object.entries(library ? window.UserContent.countLibrary(library) : {})
-        .map(([kind, count]) => `${window.UserContent.kindLabel(kind)} ${count} 個`).join("、");
-      let removeLibraryInput = null;
-      const confirmed = await window.AppDialog.requestDecision({
-        title: "清除本機角色紀錄",
-        message: "將會清除角色資料，包括：\n\n"
-          + "• 角色卡上的所有欄位（屬性、技能、裝備、筆記等）與角色圖片\n"
-          + "• 各職業的選項與法術記憶（含手動法術）\n"
-          + "• 快速創角進度與購點紀錄\n"
-          + "• 跑團模式的按鈕顯示設定與介面狀態\n\n"
-          + "冒險日誌、擲骰紀錄會保留。自創房規資料庫的作品（自創專長、子職、法術等）預設保留，下一個角色還能選用。\n"
-          + "此操作無法復原，建議先匯出 JSON 備份。"
-          + (autosaveLockState === "paused" ? "\n\n清除後會改在這個分頁編輯。另一個分頁會暫停自動存檔，那邊畫面上的角色不會再存回來。" : ""),
-        renderContent: libraryCounts || libraryUnreadable ? body => {
-          const box = document.createElement("div");
-          box.className = "user-library-clear";
-          const label = document.createElement("label");
-          label.className = "user-library-check";
-          removeLibraryInput = document.createElement("input");
-          removeLibraryInput.type = "checkbox";
-          removeLibraryInput.id = "clear-user-library";
-          removeLibraryInput.dataset.stateTransient = "true";
-          const text = document.createElement("span");
-          text.textContent = `同時刪除自創房規資料庫（${libraryUnreadable ? "目前無法讀取" : libraryCounts}）`;
-          label.append(removeLibraryInput, text);
-          const note = document.createElement("small");
-          note.textContent = "勾了以後，這台裝置上自創房規資料庫的作品也會刪掉；沒有匯出過的作品就找不回來。";
-          box.append(label, note);
-          body.appendChild(box);
-        } : undefined,
-        cancelLabel: "保留紀錄",
-        confirmLabel: "清除紀錄",
-        intent: "danger"
-      });
-      // 暫停存檔的分頁先改在這個分頁編輯（搶鎖），另一個分頁才不會把舊角色存回來。
-      if (confirmed && await claimAutosaveForReset()) {
-        clearAppStateAndReload({ removeLibrary: removeLibraryInput?.checked === true });
-      }
-    });
-  }
-
-  const exportJsonBtn = document.getElementById("export-json-btn");
-  if (exportJsonBtn) {
-    exportJsonBtn.addEventListener("click", downloadStateAsJson);
-  }
-
   const exportPdfBtn = document.getElementById("export-pdf-btn");
   if (exportPdfBtn) {
     exportPdfBtn.addEventListener("click", async () => {
@@ -11016,28 +11012,6 @@ window.addEventListener("DOMContentLoaded", async function() {
     });
   }
 
-  const importJsonBtn = document.getElementById("import-json-btn");
-  const importJsonFile = document.getElementById("import-json-file");
-  if (importJsonBtn && importJsonFile) {
-    importJsonBtn.addEventListener("click", async () => {
-      const confirmed = await window.AppDialog.requestDecision({
-        title: "匯入 JSON 將取代目前角色",
-        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。自創房規資料庫也會換成檔案裡的內容（舊版網站的檔案只加入作品）；有作品會被移除時，選好檔案後會先列出來讓你確認。請先匯出 JSON 備份目前角色，再繼續匯入。"
-          + (autosaveLockState === "paused" ? "\n\n匯入後會改在這個分頁編輯，另一個分頁會暫停自動存檔。" : ""),
-        cancelLabel: "取消",
-        confirmLabel: "選擇 JSON 檔案",
-        intent: "danger",
-        trigger: document.getElementById("utility-menu-toggle") || importJsonBtn
-      });
-      if (confirmed) importJsonFile.click();
-    });
-    importJsonFile.addEventListener("change", async (event) => {
-      const file = event.target.files && event.target.files[0];
-      await importStateFromJsonFile(file);
-      event.target.value = "";
-    });
-  }
-
   // 「自創房規資料庫」總覽（選單「角色資料」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
   const userLibraryBtn = document.getElementById("user-library-btn");
   if (userLibraryBtn) {
@@ -11051,7 +11025,11 @@ window.addEventListener("DOMContentLoaded", async function() {
     userLibraryMergeFile.addEventListener("change", async (event) => {
       const file = event.target.files && event.target.files[0];
       event.target.value = "";
-      await addUserLibraryFromJsonFile(file);
+      await window.WorkspaceBackup.importFile(file, {
+        libraryOnly: true,
+        trigger: document.activeElement,
+        chooseAnother: () => userLibraryMergeFile.click()
+      });
     });
   }
 
@@ -11066,10 +11044,15 @@ window.addEventListener("DOMContentLoaded", async function() {
   // 6. 分享模式判定完成後，才初始化版權提醒，避免時序競態
   window.onboardingTour = new OnboardingTour();
   window.onboardingTour.init();
-  initLegalModal();
+  initLegalModal({ skipWelcome: true });
   setupUtilityMenu();
   setupSpellQrModal();
   setupSheetDownloadDialog();
+  if (!SHARE_MODE && window.WorkspaceCharacters.getActive() && window.WorkspaceCharacters.consumeQuickStart()) {
+    await window.quickBuild?.open?.();
+  } else {
+    void window.WorkspaceApp.resumeLegacyImport();
+  }
 });
 </script>
 </main>
@@ -11367,5 +11350,5 @@ window.addEventListener("DOMContentLoaded", async function() {
   </div>
 </div>
 
-<script src="pwa.js?v=20261204-mobile-safari-backup" defer></script>
+<script src="pwa.js?v=20261204-workspace-backup-note" defer></script>
 </body></html>

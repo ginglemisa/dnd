@@ -640,7 +640,7 @@
         confirmLabel: "移除儲存法術", cancelLabel: "取消", intent: "danger", trigger: control
       });
       if (!confirmed) return;
-      const result = globalScope.runCraftedInventoryTransaction(() => api().clearStoredSpell(entry.uid, entry.storedSpell)
+      const result = await globalScope.runCraftedInventoryTransaction(() => api().clearStoredSpell(entry.uid, entry.storedSpell)
         ? { ok: true } : { ok: false, stale: true });
       if (!result.ok) globalScope.AppDialog.notify(result.stale ? "所選法術或物品已變更，請重新選擇。"
         : "無法儲存這次變更。物品原有的法術與次數都沒有改變。", { tone: "warning" });

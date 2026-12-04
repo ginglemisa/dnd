@@ -1186,7 +1186,7 @@
 
     showTab(tab) {
       const tabButton = document.querySelector(`.tab-button[onclick*="'${tab}'"]`);
-      if (typeof window.showTab === "function") window.showTab(tab, tabButton || undefined);
+      if (typeof window.showTab === "function") window.showTab(tab, tabButton || undefined, { persist: false });
     }
 
     async scrollElementIntoView(element, extraOffset = TAB_HEADER_OFFSET) {

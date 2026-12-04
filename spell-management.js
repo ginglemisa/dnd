@@ -20,6 +20,7 @@
   let ownerClass = "", activeClass = "", activeLevel = "", activeBackground = "", activeRace = "";
   let switching = false, replaying = false, restoring = false, batchDepth = 0;
   let pendingData = null, migrationPending = false, migrationNotice = false, hooks = {};
+  let restoreGeneration = 0;
   const clone = value => JSON.parse(JSON.stringify(value));
   const field = id => document.getElementById(id);
   // 控制項的原值：職業記憶與「換職業／等級」的偵測用（畫面，C2 重做職業區塊時一起改）。算規則的地方經 castingEntry()。
@@ -220,6 +221,7 @@
     } catch (_error) { /* Retain the original data until a deliberate user change. */ }
     return memories;
   }
+  globalScope.addEventListener?.("workspace:character-scope", () => { memories = null; });
   function writeMemories(next) {
     if (inShareMode()) return true;
     if (hooks.isPersistenceBlocked?.()) return false;
@@ -238,8 +240,7 @@
     const persisted = writeMemories(next);
     if (persisted && migrationPending) {
       migrationPending = false;
-      if (globalScope.saveAllFields?.() === false) migrationPending = true;
-      else showMigrationNotice();
+      saveMigration({ deferred: false });
     }
     return persisted;
   }
@@ -518,6 +519,7 @@
     Object.entries(choices || {}).forEach(([key, value]) => { const input = getClassFeatureCantripControl(key); if (input && typeof value === "string") input.value = value; });
   }
   function beforeApplyState(data = {}) {
+    restoreGeneration++;
     restoring = true; pendingData = data; migrationPending = !data.__spellManagement || Number(data.__spellManagement.version) < VERSION;
     document.querySelectorAll(".free-spell-use-check").forEach(control => control.remove());
     const saved = data.__spellManagement;
@@ -589,13 +591,24 @@
     globalScope.dispatchEvent(new CustomEvent("spellmanagementchange", { detail: { restored: true } }));
     if (migrationNotice) {
       migrationNotice = false;
-      if (!inShareMode() && globalScope.saveAllFields?.() === false) {
+      saveMigration({ deferred: hooks.deferMigrationNotice?.(), warn: true });
+    }
+  }
+  function saveMigration({ deferred, warn = false }) {
+    const generation = restoreGeneration;
+    const wasManual = manual;
+    const settle = saved => {
+      if (generation !== restoreGeneration) return;
+      if (saved === false) {
         migrationPending = true;
-        globalScope.AppDialog.notify("舊版法術已保留在本頁，但瀏覽器無法保存遷移結果；原本的本機存檔仍保留。", { tone: "warning" });
+        if (warn) globalScope.AppDialog.notify("舊版法術已保留在本頁，但瀏覽器無法保存遷移結果；原本的本機存檔仍保留。", { tone: "warning" });
         return;
       }
-      if (!hooks.deferMigrationNotice?.()) showMigrationNotice();
-    }
+      if (!deferred && wasManual) showMigrationNotice();
+    };
+    const saved = inShareMode() ? true : globalScope.saveAllFields?.();
+    if (saved && typeof saved.then === "function") void saved.then(settle);
+    else settle(saved);
   }
   function showMigrationNotice() {
     if (!manual) return;

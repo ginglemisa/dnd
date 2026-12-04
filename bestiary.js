@@ -107,7 +107,7 @@
   const damageList = (ctx, list) => (list || []).map((item, index) => `${index ? "外加" : ""}${damageItem(ctx, item)}`).join("");
 
   // 自創生物的文字：跳脫後只把 {生物名稱}（怪物資料的中文名或自創生物的名稱；同名時怪物資料優先）換成可點的名稱，其他照原文。
-  const NAME_TOKEN_PATTERN = /\{([^{}\n]{1,12})\}/gu;
+  const NAME_TOKEN_PATTERN = /\{([^{}\n]{1,17})\}/gu;
   function userText(ctx, text) {
     const source = String(text ?? "");
     let html = "";

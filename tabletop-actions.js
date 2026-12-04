@@ -1395,8 +1395,8 @@
     const result = await globalScope.AppDialog.showContent({
       title: "製作成品", content, trigger, cancelLabel: "取消", confirmLabel: atLimit ? "替換並製作" : "製作",
       initialFocus: "cancel", dismissOnBackdrop: false,
-      resolveConfirm() {
-        const committed = expected.ok ? mode.commitCraftingItem(featureId, scheme.value, replace.value, expected.token) : expected;
+      async resolveConfirm() {
+        const committed = expected.ok ? await mode.commitCraftingItem(featureId, scheme.value, replace.value, expected.token) : expected;
         if (!committed.ok) {
           error.textContent = committed.reason;
           return false;
@@ -1456,9 +1456,9 @@
     const pending = globalScope.AppDialog.showContent({ title: "指定調製", trigger, initialFocus: "cancel", dismissOnBackdrop: false,
       cancelLabel: "取消", confirmLabel: "調製", confirmDisabled: true,
       renderContent(body, controls) { dialog = controls; body.append(content); },
-      resolveConfirm() {
+      async resolveConfirm() {
         if (!preview?.ok) return false;
-        const result = mode.commitAlchemy(featureId, recipe.value, slot.value, preview.token);
+        const result = await mode.commitAlchemy(featureId, recipe.value, slot.value, preview.token);
         if (result.ok || result.stale) return result;
         error.textContent = result.reason;
         return false;
@@ -1521,9 +1521,9 @@
       renderContent(body, controls) { dialog = controls; body.append(content); },
       actions: [{ label: "取消", value: false }, {
         label: "補充充能", intent: "primary", disabled: true,
-        resolve() {
+        async resolve() {
           if (!expected?.ok) return false;
-          const committed = mode.commitChargeConversion(featureId, item.value, pool.value, slot.value, expected.token);
+          const committed = await mode.commitChargeConversion(featureId, item.value, pool.value, slot.value, expected.token);
           if (committed.ok) return committed;
           if (committed.stale) {
             context = mode.getChargeConversionContext(featureId);
@@ -1598,9 +1598,9 @@
       renderContent(body, controls) { dialog = controls; body.append(content); },
       actions: [{ label: "取消", value: false }, {
         label: "存入法術", intent: "primary", disabled: true,
-        resolve() {
+        async resolve() {
           if (!expected?.ok) return false;
-          const committed = mode.commitSpellStorage(featureId, spell.value, item.value, expected.token);
+          const committed = await mode.commitSpellStorage(featureId, spell.value, item.value, expected.token);
           if (committed.ok) return committed;
           if (committed.stale) {
             context = mode.getSpellStorageContext(featureId);
@@ -1663,9 +1663,9 @@
       renderContent(body, controls) { dialog = controls; body.append(content); },
       actions: [{ label: context.canChoose ? "取消" : "關閉", value: false }, {
         label: "設定模式", intent: "primary", disabled: true,
-        resolve() {
+        async resolve() {
           if (!context?.canChoose) return false;
-          const result = mode.commitArmorMode(featureId, option.value, JSON.stringify(context));
+          const result = await mode.commitArmorMode(featureId, option.value, JSON.stringify(context));
           if (result.ok) return result;
           context = mode.getArmorModeContext(featureId);
           if (!context?.canChoose) dialog.setActionLabel(0, "關閉");
@@ -1732,8 +1732,8 @@
     content.append(error);
     const result = await globalScope.AppDialog.showContent({ title, content, trigger,
       initialFocus: "cancel", dismissOnBackdrop: false, cancelLabel: "取消", confirmLabel: title, confirmDisabled: Boolean(message),
-      resolveConfirm() {
-        const committed = mode.commitClassEntityDeployment(featureId, JSON.stringify(context), feature.kind);
+      async resolveConfirm() {
+        const committed = await mode.commitClassEntityDeployment(featureId, JSON.stringify(context), feature.kind);
         if (committed.ok || committed.stale) return committed;
         error.textContent = committed.reason;
         return false;
@@ -1784,7 +1784,7 @@
               message: `目前 HP ${entity.hp}／${entity.maximum}`, inputLabel: "生命值", value: entity.hp,
               min: 0, max: entity.maximum, integer: true, trigger: control });
             if (value === false) return;
-            const result = mode.commitClassEntityManagement(entity.uid, JSON.stringify(entity), "hp", value, kind);
+            const result = await mode.commitClassEntityManagement(entity.uid, JSON.stringify(entity), "hp", value, kind);
             if (!result.ok) globalScope.AppDialog.notify(result.reason, { tone: "error", passive: true, variant: CLASS_ENTITY_TOAST });
             render();
           });
@@ -1793,7 +1793,7 @@
               message: `撤除後，這${unit}${noun}及其目前生命值會移除。`, trigger: control,
               actions: [{ label: "取消", value: false }, { label: `撤除${noun}`, intent: "danger", value: true }] });
             if (!confirmed) return;
-            const result = mode.commitClassEntityManagement(entity.uid, JSON.stringify(entity), "remove", undefined, kind);
+            const result = await mode.commitClassEntityManagement(entity.uid, JSON.stringify(entity), "remove", undefined, kind);
             globalScope.AppDialog.notify(result.ok ? `已撤除${result.title}。` : result.reason,
               { tone: result.ok ? "success" : "error", passive: true, variant: CLASS_ENTITY_TOAST });
             render();
@@ -1884,9 +1884,9 @@
     const pending = globalScope.AppDialog.showContent({ title, trigger, initialFocus: "cancel", dismissOnBackdrop: false,
       cancelLabel: "取消", confirmLabel: title, confirmDisabled: true,
       renderContent(body, controls) { dialog = controls; body.append(content); },
-      resolveConfirm() {
+      async resolveConfirm() {
         if (!preview?.ok) return false;
-        const result = mode.commitClassEntityCommand(featureId, chosen(), action.value, preview.token);
+        const result = await mode.commitClassEntityCommand(featureId, chosen(), action.value, preview.token);
         if (result.ok || result.stale) return result;
         error.textContent = result.reason;
         return false;

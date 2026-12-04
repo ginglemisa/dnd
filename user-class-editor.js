@@ -906,6 +906,7 @@
       return false;
     }
     function writeError(result) {
+      if (result.reason === "bytes" || result.reason === "stale") return library.writeFailureMessage(result);
       if (result.reason === "limit") return `自創職業已達上限（${limits.classes} 個）。如需新增，請先刪除不需要的作品。`;
       if (result.reason === "changed") return "其他分頁已變更這個職業。請重新開啟編輯視窗，確認最新版本。";
       if (result.reason === "storage") return "無法儲存職業。請確認瀏覽器儲存空間後再試。已輸入的內容仍在這個視窗中。";
@@ -989,7 +990,8 @@
         const result = await library.removeClass(id, { previous: saved });
         if (!result.ok) {
           remove.disabled = false;
-          return showError(writeError(result));
+          if (result.reason !== "cancel") showError(writeError(result));
+          return;
         }
         dialogControls.close(true);
       }, "user-content-delete");

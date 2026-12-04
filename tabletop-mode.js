@@ -933,6 +933,10 @@
     druid: normalizeDruidState()
   };
   let tabletopActionPreferences = null;
+  globalScope.addEventListener?.("workspace:character-scope", () => {
+    tabletopActionPreferences = null;
+    emitTabletopActionPreferencesChange();
+  });
 
   let undoSnapshot = null;
   // 還原存檔（applyState）時不卸下手持物：角色卡欄位由存檔決定。
@@ -2026,11 +2030,11 @@
     return { ok: true, plan, token };
   }
 
-  function commitCraftingItem(featureId, optionId, replaceUid, expectedToken) {
+  async function commitCraftingItem(featureId, optionId, replaceUid, expectedToken) {
     const preview = getCraftingPreview(featureId, optionId, replaceUid);
     if (!preview.ok) return preview;
     if (expectedToken !== preview.token) return { ok: false, reason: "物品或裝備狀態已改變。請重新開啟製作確認。" };
-    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+    const result = await globalScope.runCraftedInventoryTransaction?.(() => {
       const committed = globalScope.Inventory.commitCraftedPlan(preview.plan);
       if (!committed.ok) return { ok: false, reason: "物品或裝備狀態已改變。請重新開啟製作確認。" };
       forgetRemovedCraftedHands(preview.plan.removed);
@@ -2091,9 +2095,9 @@
     return { ok: true, token, target, pool, slot, after };
   }
 
-  function commitChargeConversion(featureId, uid, poolId, slotId, expectedToken) {
+  async function commitChargeConversion(featureId, uid, poolId, slotId, expectedToken) {
     const stale = { ok: false, stale: true, reason: "所選成品、充能池或法術位已變更。請重新選擇。" };
-    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+    const result = await globalScope.runCraftedInventoryTransaction?.(() => {
       const context = getChargeConversionContext(featureId);
       const preview = getChargeConversionPreview(context, uid, poolId, slotId);
       if (!preview.ok || preview.token !== expectedToken) return stale;
@@ -2155,9 +2159,9 @@
       token: JSON.stringify([context.feature, slot, crafting.token]) };
   }
 
-  function commitAlchemy(featureId, optionId, slotId, token) {
+  async function commitAlchemy(featureId, optionId, slotId, token) {
     const stale = { ok: false, stale: true, reason: "方案、物品或法術位已變更。請重新選擇。" };
-    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+    const result = await globalScope.runCraftedInventoryTransaction?.(() => {
       const preview = getAlchemyPreview(getAlchemyContext(featureId), optionId, slotId);
       if (!preview.ok || preview.token !== token) return stale;
       const control = document.getElementById(slotId);
@@ -2203,9 +2207,9 @@
     return { ok: true, token, target, spell, previous, previousName, record };
   }
 
-  function commitSpellStorage(featureId, spellKey, uid, expectedToken) {
+  async function commitSpellStorage(featureId, spellKey, uid, expectedToken) {
     const stale = { ok: false, stale: true, reason: "所選法術或物品已變更，請重新選擇。" };
-    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+    const result = await globalScope.runCraftedInventoryTransaction?.(() => {
       const preview = getSpellStoragePreview(getSpellStorageContext(featureId), spellKey, uid);
       if (!preview.ok || preview.token !== expectedToken || !globalScope.Inventory.setStoredSpell(uid, preview.record)) return stale;
       return preview;
@@ -2374,9 +2378,9 @@
     return { ok: false, stale: true, reason };
   }
 
-  function applyClassEntityOperation(action, apply, kind = "turret") {
+  async function applyClassEntityOperation(action, apply, kind = "turret") {
     if (globalScope.SHARE_MODE === true) return { ok: false, reason: CLASS_ENTITY_CHANGED };
-    const result = globalScope.runCraftedInventoryTransaction?.(apply);
+    const result = await globalScope.runCraftedInventoryTransaction?.(apply);
     if (result?.ok) {
       markStateChanged("", { saved: true });
       return result;
@@ -2457,12 +2461,12 @@
     return { ...preview, token };
   }
 
-  function commitClassEntityCommand(featureId, uids, actionId, token) {
+  async function commitClassEntityCommand(featureId, uids, actionId, token) {
     const confirmation = classEntityCommandConfirmations.get(token);
     const stale = classEntityStale(confirmation?.kind);
     if (!confirmation) return stale;
     classEntityCommandConfirmations.delete(token);
-    const result = applyClassEntityOperation("指揮", () => {
+    const result = await applyClassEntityOperation("指揮", () => {
       const command = prepareClassEntityCommand(getClassEntityContext(featureId, "command"), uids, actionId);
       if (!command.ok || command.fingerprint !== confirmation.fingerprint || !spendClassEntityResource(command.resource)) return stale;
       for (const target of command.targets) {
@@ -2476,10 +2480,10 @@
     return result;
   }
 
-  function commitArmorMode(featureId, optionId, expectedToken) {
+  async function commitArmorMode(featureId, optionId, expectedToken) {
     const fail = reason => ({ ok: false, reason });
     const stale = () => fail("護甲或模式已變更。請重新選擇。");
-    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+    const result = await globalScope.runCraftedInventoryTransaction?.(() => {
       const context = getArmorModeContext(featureId);
       if (!context?.canChoose || JSON.stringify(context) !== expectedToken) return stale();
       const mode = context.feature.modes.find(item => item.id === optionId);
@@ -2520,9 +2524,9 @@
     return { ok: true, plan, removed, hp: feature.hp, token: JSON.stringify([feature, uids, maximumHp, removed, templates, plan.fingerprint]) };
   }
 
-  function commitDyingRescue(featureId, uids, token) {
+  async function commitDyingRescue(featureId, uids, token) {
     const previousUndo = undoSnapshot;
-    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+    const result = await globalScope.runCraftedInventoryTransaction?.(() => {
       const preview = getDyingRescuePreview(featureId, uids);
       if (!preview.ok || preview.token !== token) return { ok: false, stale: true, reason: "角色狀態或所選成品已變更。請重新選擇。" };
       if (!globalScope.Inventory.commitCraftedPlan(preview.plan).ok) return { ok: false, stale: true, reason: "角色狀態或所選成品已變更。請重新選擇。" };
@@ -2607,9 +2611,9 @@
     const pending = globalScope.AppDialog.showContent({ title: "瀕死救援", trigger, dismissOnBackdrop: false, initialFocus: "cancel",
       cancelLabel: "取消", confirmLabel: "消耗成品並恢復", confirmDisabled: true,
       renderContent(body, controls) { dialog = controls; body.append(content); },
-      resolveConfirm() {
+      async resolveConfirm() {
         if (!preview?.ok) return false;
-        const result = commitDyingRescue(featureId, selected(), preview.token);
+        const result = await commitDyingRescue(featureId, selected(), preview.token);
         if (result.ok || result.stale) return result;
         error.textContent = result.reason;
         return false;
@@ -2873,21 +2877,23 @@
         endedNames: endedStates.map(definition => definition.label) };
     };
     const transactional = Boolean(expiration || armorModeUpdates.length || expiredEntities.length || recoveredEntityCommands.length || brewing.length);
-    const result = transactional ? globalScope.runCraftedInventoryTransaction?.(applyRest) : applyRest();
-    if (!result?.ok) {
-      undoSnapshot = previousUndo;
-      return result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)
-        ? result : fail(`無法儲存這次${kind === "longRest" ? "長休" : "短休"}。角色與物品欄沒有變更。請重試。`);
+    function finish(result) {
+      if (!result?.ok) {
+        undoSnapshot = previousUndo;
+        return result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)
+          ? result : fail(`無法儲存這次${kind === "longRest" ? "長休" : "短休"}。角色與物品欄沒有變更。請重試。`);
+      }
+      const { itemCharges, endedNames, alchemyResults } = result;
+      alchemyResults.forEach(({ roll }) => globalScope.DiceRoller.recordPreparedTableRoll(roll));
+      const itemNames = [...new Set(itemCharges.map(item => item.label))];
+      const ended = endedNames.length ? endedNames.join("、") + "結束。" : "";
+      markStateChanged((kind === "longRest" ? "長休完成。" : "短休完成。")
+        + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended, { saved: transactional });
+      if (ended) globalScope.AppDialog?.notify(ended);
+      return { ok: true, itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
+        ...(expiration ? { expiredCrafted: expiration.removed } : {}) };
     }
-    const { itemCharges, endedNames, alchemyResults } = result;
-    alchemyResults.forEach(({ roll }) => globalScope.DiceRoller.recordPreparedTableRoll(roll));
-    const itemNames = [...new Set(itemCharges.map(item => item.label))];
-    const ended = endedNames.length ? endedNames.join("、") + "結束。" : "";
-    markStateChanged((kind === "longRest" ? "長休完成。" : "短休完成。")
-      + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended, { saved: transactional });
-    if (ended) globalScope.AppDialog?.notify(ended);
-    return { ok: true, itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
-      ...(expiration ? { expiredCrafted: expiration.removed } : {}) };
+    return transactional ? globalScope.runCraftedInventoryTransaction(applyRest).then(finish) : finish(applyRest());
   }
 
   function addCustomResource(resource) {
@@ -8234,7 +8240,7 @@
     if (!elements.button || !elements.crop) return;
     // Share decoding is asynchronous, so check the hash before reading local images.
     const shareHash = globalScope.location?.hash || "";
-    if (globalScope.SHARE_MODE || shareHash.startsWith("#s=") || shareHash.startsWith("#s2=")) {
+    if (globalScope.SHARE_MODE || /^#(?:s2?|share)=/.test(shareHash)) {
       setAvatarVisible(elements, false);
       elements.button.disabled = true;
       elements.file.disabled = true;
@@ -8242,10 +8248,14 @@
       elements.visibilityToggle.title = "分享模式不提供此功能";
       return;
     }
-    const savedAvatar = globalScope.dndStorage?.getItem(STORAGE_KEY) || "";
-    const savedVisibility = globalScope.dndStorage?.getItem(VISIBILITY_STORAGE_KEY);
-    setSavedAvatar(elements, savedAvatar);
-    setAvatarVisible(elements, savedVisibility === null ? Boolean(savedAvatar) : savedVisibility === "true");
+    const restoreAvatar = () => {
+      const savedAvatar = globalScope.dndStorage?.getItem(STORAGE_KEY) || "";
+      const savedVisibility = globalScope.dndStorage?.getItem(VISIBILITY_STORAGE_KEY);
+      setSavedAvatar(elements, savedAvatar);
+      setAvatarVisible(elements, savedVisibility === null ? Boolean(savedAvatar) : savedVisibility === "true");
+    };
+    document.addEventListener("workspace:character-ready", restoreAvatar, { once: true });
+    if (!globalScope.WorkspaceCharacters) restoreAvatar();
 
     elements.button.addEventListener("click", () => elements.file.click());
     elements.visibilityToggle.addEventListener("click", () => {
@@ -8292,7 +8302,7 @@
     elements.crop.addEventListener("pointerup", endPointer);
     elements.crop.addEventListener("pointercancel", endPointer);
 
-    elements.confirm.addEventListener("click", () => {
+    elements.confirm.addEventListener("click", async () => {
       const canvas = document.createElement("canvas");
       canvas.width = OUTPUT_SIZE;
       canvas.height = OUTPUT_SIZE;
@@ -8306,7 +8316,13 @@
       // Safari 的 canvas 不能輸出 WebP，會改給大很多的 PNG；畫布已鋪白底，這時改存 JPEG。
       const webp = canvas.toDataURL("image/webp", 0.82);
       const dataUrl = webp.startsWith("data:image/webp") ? webp : canvas.toDataURL("image/jpeg", 0.85);
-      if (!globalScope.dndStorage?.setItem(STORAGE_KEY, dataUrl)) {
+      const previousAvatar = globalScope.dndStorage?.getItem(STORAGE_KEY);
+      const saved = globalScope.dndStorage?.setItem(STORAGE_KEY, dataUrl);
+      if (!saved || (globalScope.WorkspaceCharacters?.ready() && !await globalScope.saveAllFields?.())) {
+        if (saved) {
+          if (previousAvatar === null) globalScope.dndStorage.removeItem(STORAGE_KEY);
+          else globalScope.dndStorage.setItem(STORAGE_KEY, previousAvatar);
+        }
         globalScope.AppDialog?.notify?.("圖片無法儲存，本機空間可能已滿。", { tone: "danger" });
         return;
       }

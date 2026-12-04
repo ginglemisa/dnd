@@ -7,6 +7,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 const ORIGIN = { classId: "user-cl-craft001", featureId: "user-cl-craft001-f1", optionId: "user-cl-craft001-f1-o1", expiry: "nextLongRest" };
 const ROLE = { __saveVersion: 7, class: "fighter", level: "4", race: "human", background: "soldier",
@@ -15,7 +16,7 @@ const PROTECTED = "dndchar_autosave_protected_v1";
 const LEGACY = "dndchar_autosave_v1";
 
 async function open(page, url) {
-  await page.goto(url);
+  await gotoWorkspaceSheet(page, url);
   await page.waitForFunction(() => document.getElementById("alignment").dataset.autosaveBound === "true");
   const close = page.locator("#legal-close-btn");
   if (await close.isVisible()) await close.click();
@@ -26,33 +27,38 @@ async function verifyCraftedEquipment(browser, url) {
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   try {
+    await page.addInitScript(({ key, role }) => {
+      if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify(role));
+    }, { key: LEGACY, role: ROLE });
     await open(page, url);
-    const boot = await page.evaluate(({ role, source, legacy, protectedKey }) => {
-      applyStateObject(role);
+    const boot = await page.evaluate(async ({ source, legacy, protectedKey }) => {
+      const migrated = JSON.parse(getStoredCharacterAutosave());
       const request = InventoryUI.getCraftingItemRequest({ kind: "magic", id: "sun-blade" });
       if (!Inventory.add([request])) throw new Error("無法新增普通的陽炎劍");
       const normal = Inventory.entries().find(item => item.magic?.id === "sun-blade").uid;
-      if (!Inventory.setAttuned(normal, true) || !saveAllFields()) throw new Error("無法保存普通的陽炎劍");
-      const legacySaved = JSON.parse(localStorage.getItem(legacy));
-      const hadProtected = localStorage.getItem(protectedKey) !== null;
+      if (!Inventory.setAttuned(normal, true) || !await saveAllFields()) throw new Error("無法保存普通的陽炎劍");
+      const saved = JSON.parse(getStoredCharacterAutosave());
       const beforePlan = JSON.stringify(Inventory.getState());
       const plan = Inventory.planCraftedItem(request, source);
       const previewUnchanged = beforePlan === JSON.stringify(Inventory.getState());
       if (!plan.ok) throw new Error(JSON.stringify(plan));
-      const made = runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(plan));
+      const made = await runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(plan));
       if (!made.ok) throw new Error(JSON.stringify(made));
-      return { normal, crafted: made.created.uid, legacySaved, hadProtected, previewUnchanged };
-    }, { role: ROLE, source: ORIGIN, legacy: LEGACY, protectedKey: PROTECTED });
-    assert.equal(boot.hadProtected, false, "a normal v7 inventory keeps the normal autosave key");
-    assert.equal(boot.legacySaved.__saveVersion, 8);
-    assert.equal(boot.legacySaved.__inventory.equipped, undefined);
+      return { normal, crafted: made.created.uid, migrated, saved, previewUnchanged,
+        legacySeed: JSON.parse(localStorage.getItem(legacy)), legacyProtected: localStorage.getItem(protectedKey) };
+    }, { source: ORIGIN, legacy: LEGACY, protectedKey: PROTECTED });
+    assert.deepEqual(boot.migrated, { ...ROLE, __saveVersion: 8 });
+    assert.deepEqual(boot.legacySeed, ROLE, "搬遷之後保留原始第七版 autosave，成品也不覆寫它");
+    assert.equal(boot.legacyProtected, null, "成品存到角色資料庫，不另開舊保護格");
+    assert.equal(boot.saved.__saveVersion, 8);
+    assert.equal(boot.saved.__inventory.equipped, undefined);
     assert.equal(boot.previewUnchanged, true);
     assert.notEqual(boot.normal, boot.crafted);
 
     await page.evaluate(uid => InventoryUI.openItemDialog(uid), boot.crafted);
     await page.locator('[data-variant="inventory-item"]').getByRole("button", { name: /^裝備陽炎劍/ }).click();
     await page.locator('[data-variant="inventory-equip"]').getByRole("button", { name: "主手", exact: true }).click();
-    const saved = await page.evaluate(({ normal, crafted, protectedKey }) => {
+    const saved = await page.evaluate(async ({ normal, crafted }) => {
       const invalid = mutations => mutations.map(mutate => {
         const state = collectStateObject();
         mutate(state.__inventory, state.__inventory.items.find(entry => entry.uid === crafted));
@@ -70,15 +76,15 @@ async function verifyCraftedEquipment(browser, url) {
           inventory => { inventory.equipped.offHand = inventory.equipped.mainHand; },
           inventory => { inventory.textOnly = true; }
         ]),
-        writes: saveAllFields(),
-        inventory: JSON.parse(localStorage.getItem(protectedKey)).__inventory,
+        writes: await saveAllFields(),
+        inventory: JSON.parse(getStoredCharacterAutosave()).__inventory,
         effects: Inventory.getEntry(crafted).attuned === true,
         canChangeQuantity: Inventory.update(crafted, { quantity: 2 }),
         canWash: Inventory.replaceEntry(crafted, { name: "陽炎劍" }),
         canForge: Inventory.replaceEntry(normal, { itemId: "長劍", crafted: Inventory.getEntry(crafted).crafted }),
         canConvert: Inventory.setTextOnly(true)
       };
-    }, { ...boot, protectedKey: PROTECTED });
+    }, { normal: boot.normal, crafted: boot.crafted });
     assert.deepEqual(saved.rejected, Array(9).fill(true));
     assert.equal(saved.writes, true);
     assert.deepEqual(saved.inventory.equipped, { mainHand: boot.crafted });
@@ -103,7 +109,7 @@ async function verifyCraftedEquipment(browser, url) {
     assert.deepEqual(restored.drop.saved.uids, { mainHand: boot.crafted });
     assert.equal(restored.picked.restored.length, 1);
 
-    const recovery = await page.evaluate(({ protectedKey, legacy, normal, crafted, origin }) => {
+    const recovery = await page.evaluate(async ({ protectedKey, legacy, normal, crafted, origin }) => {
       Inventory.add({ itemId: "長劍", magic: { id: "defender" }, quantity: 1 }, { newStack: true });
       const defender = Inventory.entries().find(item => item.magic?.id === "defender").uid;
       Inventory.setAttuned(defender, true);
@@ -114,38 +120,44 @@ async function verifyCraftedEquipment(browser, url) {
       offHand.value = MagicItemCatalog.getDisplayName("defender", { base: "長劍" });
       offHand.dispatchEvent(new Event("change", { bubbles: true }));
       if (!Inventory.setBonusTransfer(defender, 2)) throw new Error("無法設定防禦者的 AC 加值");
-      if (!saveAllFields()) throw new Error("無法儲存配額測試的快照");
+      if (!await saveAllFields()) throw new Error("無法儲存配額測試的快照");
       const keys = [legacy, protectedKey];
-      const stored = () => keys.map(key => localStorage.getItem(key));
+      const roleId = WorkspaceCharacters.getActive().id;
+      const stored = async () => JSON.stringify([await WorkspaceCharacters.get(roleId), keys.map(key => localStorage.getItem(key))]);
       const read = () => JSON.stringify(collectStateObject());
       const before = read();
-      const bytes = stored();
-      const nativeSet = Storage.prototype.setItem;
+      const bytes = await stored();
+      const nativePut = IDBObjectStore.prototype.put;
       const failure = new DOMException("test quota reached", "QuotaExceededError");
-      Storage.prototype.setItem = function (key, value) {
-        if (key === protectedKey) throw failure;
-        return nativeSet.call(this, key, value);
+      let failedWrites = 0;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === "characters") {
+          failedWrites++;
+          throw failure;
+        }
+        return nativePut.apply(this, args);
       };
       let failed;
       try {
-        failed = runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(Inventory.planCraftedExpiration()));
+        failed = await runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(Inventory.planCraftedExpiration()));
       } finally {
-        Storage.prototype.setItem = nativeSet;
+        IDBObjectStore.prototype.put = nativePut;
       }
-      const rollback = read() === before && JSON.stringify(bytes) === JSON.stringify(stored());
+      const rollback = read() === before && bytes === await stored();
       const defenderAfterRollback = Inventory.getBonusTransfer(defender);
-      const expired = runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(Inventory.planCraftedExpiration()));
+      const expired = await runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(Inventory.planCraftedExpiration()));
       const expiredSlot = document.getElementById("mainHand").value;
       const request = InventoryUI.getCraftingItemRequest({ kind: "magic", id: "sun-blade" });
-      const next = runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(Inventory.planCraftedItem(request, origin)));
+      const next = await runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(Inventory.planCraftedItem(request, origin)));
       const left = Inventory.getEntry(normal);
       const stale = Inventory.planCraftedExpiration();
       Inventory.update(next.created.uid, { in: "" });
       Inventory.add({ itemId: "短劍" });
-      return { failed, rollback, defenderAfterRollback, expired, expiredSlot, next, left,
+      return { failed, failedWrites, rollback, defenderAfterRollback, expired, expiredSlot, next, left,
         stale: Inventory.commitCraftedPlan(stale), oldGone: !Inventory.getEntry(crafted) };
-    }, { ...boot, origin: ORIGIN, protectedKey: PROTECTED, legacy: LEGACY });
+    }, { normal: boot.normal, crafted: boot.crafted, origin: ORIGIN, protectedKey: PROTECTED, legacy: LEGACY });
     assert.deepEqual(recovery.failed, { ok: false, reason: "storage" });
+    assert.ok(recovery.failedWrites > 0, "確實攔截角色資料庫的寫入");
     assert.equal(recovery.rollback, true);
     assert.deepEqual(recovery.defenderAfterRollback, { value: 2, max: 3 });
     assert.deepEqual(recovery.expired.removed.map(item => item.uid), [boot.crafted]);
@@ -156,12 +168,12 @@ async function verifyCraftedEquipment(browser, url) {
     assert.notEqual(recovery.next.created.uid, boot.crafted);
     assert.deepEqual(recovery.stale, { ok: false, reason: "stale" });
 
-    const hands = await page.evaluate(source => {
+    const hands = await page.evaluate(async source => {
       Inventory.add({ itemId: "盾牌" });
       Inventory.add({ itemId: "巨劍" });
       const ordinary = Inventory.entries().find(item => item.itemId === "巨劍").uid;
       const plan = Inventory.planCraftedItem({ itemId: "巨劍" }, source);
-      const created = runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(plan));
+      const created = await runCraftedInventoryTransaction(() => Inventory.commitCraftedPlan(plan));
       if (!created.ok) throw new Error(JSON.stringify(created));
       const shield = document.getElementById("main2Shield");
       if (shield.disabled) throw new Error("無法配置雙手武器確認測試的盾牌");
@@ -186,7 +198,7 @@ async function verifyCraftedEquipment(browser, url) {
 
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     const sharing = await page.context().newPage();
-    await sharing.goto(url + hash);
+    await gotoWorkspaceSheet(sharing, url + hash);
     await sharing.waitForFunction(() => window.SHARE_MODE === true && Inventory.getState().items.some(item => item.crafted));
     const readonly = await sharing.evaluate(source => {
       const before = JSON.stringify(Inventory.getState());
@@ -226,11 +238,11 @@ async function verifyTemplatesAndContents(browser, url) {
     assert.equal(ordinaryHands.find(([uid]) => uid === single)[1], "offHand");
     assert.ok(ordinaryHands.some(([uid, slot]) => uid !== single && slot === "mainHand"));
 
-    const result = await page.evaluate(({ role, origin }) => {
-      applyStateObject(role);
+    const beforeRemoval = await page.evaluate(async ({ role, origin }) => {
+      applyStateObject({ ...role, characterName: "模板測試角色" });
       const item = { id: "user-item-newblade", kind: "weapon", name: "試作鏈刃", rarity: "common",
         weapon: { category: "martial", kind: "melee", damage: { dice: "1d8", type: "slashing" }, properties: ["finesse"], mastery: "失衡", weight: "3 磅" } };
-      const write = UserContent.replaceLibrary({ version: 2, items: [item] });
+      const write = await UserContent.replaceLibrary({ version: 2, items: [item] });
       if (!write.ok) throw new Error(JSON.stringify(write));
       const request = InventoryUI.getCraftingItemRequest({ kind: "magic", id: item.id });
       const weaponPlan = Inventory.planCraftedItem(request, { ...origin, expiry: "keep" });
@@ -261,16 +273,25 @@ async function verifyTemplatesAndContents(browser, url) {
       mainHand.dispatchEvent(change);
       const stateBeforeRemove = JSON.parse(JSON.stringify(collectStateObject()));
       const original = Inventory.getEntry(blade.uid);
-      const removedLibrary = UserContent.replaceLibrary({ version: 2 });
+      if (!await saveAllFields()) throw new Error("無法儲存自創模板的裝備實例");
+      window.pendingTemplateRemoval = UserContent.replaceLibrary({ version: 2 });
+      return { blade, expected, excluded, replacement, first, nested, oldContent, expired, outer, newContents, undid, originalContents,
+        original, stateBeforeRemove, item };
+    }, { role: ROLE, origin: ORIGIN });
+    const removal = page.getByRole("alertdialog", { name: "移除「試作鏈刃」？", exact: true });
+    await removal.getByText("模板測試角色", { exact: true }).waitFor();
+    await removal.getByRole("button", { name: "移除作品", exact: true }).click();
+    const afterRemoval = await page.evaluate(async ({ stateBeforeRemove, blade, item }) => {
+      const removedLibrary = await window.pendingTemplateRemoval;
       applyStateObject(stateBeforeRemove);
       const missing = Inventory.getEntry(blade.uid);
-      const savedSelection = mainHand.value;
+      const savedSelection = document.getElementById("mainHand").value;
       const unknown = MagicItemCatalog.get(item.id) === null;
-      const repairedLibrary = UserContent.replaceLibrary({ version: 2, items: [item] });
+      const repairedLibrary = await UserContent.replaceLibrary({ version: 2, items: [item] });
       const recoveredValue = Inventory.getEquipmentValue(Inventory.getEntry(blade.uid));
-      return { blade, expected, excluded, replacement, first, nested, oldContent, expired, outer, newContents, undid, originalContents,
-        removedLibrary, missing, original, savedSelection, unknown, repairedLibrary, recoveredValue };
-    }, { role: ROLE, origin: ORIGIN });
+      return { removedLibrary, missing, savedSelection, unknown, repairedLibrary, recoveredValue };
+    }, beforeRemoval);
+    const result = { ...beforeRemoval, ...afterRemoval };
     assert.equal(result.blade.itemId, "試作鏈刃(自訂)");
     assert.equal(result.expected, result.blade.itemId);
     assert.deepEqual(result.excluded, { ok: false, reason: "template" });

@@ -8,6 +8,7 @@ const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 const { missingPrivateAssets, privateAssetsSkipped, MISSING_HELP } = require("./tools/copy-private-assets");
 const MEMORY_KEY = "dnd.spellManagementMemories.v1";
 const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
@@ -17,6 +18,8 @@ const modern = (state, entries = []) => ({ background: "soldier", race: "human",
 const pickerDialog = page => page.getByRole("dialog", { name: "管理已準備法術", exact: true });
 const activeIds = page => page.evaluate(() => SpellManagement.getEntries().map(entry => entry.spellId));
 const playerIds = page => page.evaluate(() => SpellManagement.getPlayerEntries().map(entry => entry.spellId));
+const waitForLoadedSheet = page => page.waitForFunction(() => window.WorkspaceCharacters?.getActive()
+  && document.getElementById("alignment")?.dataset.autosaveBound === "true");
 async function apply(page, state) {
   await page.evaluate(state => {
     document.getElementById("legal-modal")?.style.setProperty("display", "none");
@@ -94,7 +97,7 @@ async function verifyMigrationRules(browser, url) {
   const page = await browser.newPage();
   await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement?.getEntries);
     const base = { class: "wizard", level: "5", background: "soldier", race: "human" };
     const legacy = { ...base, "level1spells-area-spell-0": "detect-magic", "level1spells-area-class-0": "wizard",
@@ -105,15 +108,18 @@ async function verifyMigrationRules(browser, url) {
     assert.deepEqual(await playerIds(page), ["detect-magic"], "incoming legacy choices override local class memory");
     assert.deepEqual(await page.evaluate(() => Spellbook.getState().wizardSpellIds), ["detect-magic", "ice-storm"]);
     assert.deepEqual(await page.evaluate(() => Spellbook.getState().manualSpellIds), []);
+    const migrationNotice = page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true });
     for (const bookId of ["cure-wounds", "unknown-old-book"]) {
-      await apply(page, { ...legacy, __wizardSpellbook: { version: 1, spellIds: [bookId] } }); await closeMigration(page);
+      await apply(page, { ...legacy, __wizardSpellbook: { version: 1, spellIds: [bookId] } });
+      await migrationNotice.waitFor();
+      await closeMigration(page);
       assert.equal(await page.evaluate(() => SpellManagement.isManual()), true, "foreign or unknown legacy book forces manual mode");
       assert.deepEqual(await page.evaluate(() => Spellbook.getState().wizardSpellIds), []);
       assert.deepEqual(await page.evaluate(() => Spellbook.getState().manualSpellIds), [bookId]);
     }
     const mixed = { ...legacy, "level1spells-area-spell-1": "cure-wounds", "level1spells-area-class-1": "cleric" };
     await apply(page, mixed);
-    assert.equal(await page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true }).isVisible(), true);
+    await migrationNotice.waitFor();
     await closeMigration(page);
     assert.equal(await page.evaluate(() => SpellManagement.isManual()), true);
     assert.deepEqual(await page.evaluate(() => Spellbook.getState().manualSpellIds), ["detect-magic", "ice-storm"]);
@@ -164,24 +170,44 @@ async function verifyMigrationRules(browser, url) {
       for (const method of ["autosave", "json"]) {
         const incoming = { ...data, "gear-extra": `migration-${method}-${expectedManual}` };
         if (method === "autosave") {
-          await page.evaluate(data => {
-            cancelPendingAutosaveForClear(); localStorage.setItem("dndchar_autosave_v1", JSON.stringify(data));
+          await page.evaluate(async data => {
+            cancelPendingAutosaveForClear();
+            await WorkspaceCharacters.save(data);
           }, incoming);
-          await page.goto(url);
+          await page.reload();
         } else {
-          await page.evaluate(url => history.replaceState(null, "", url), url);
           await page.locator("#import-json-file").setInputFiles({ name: "legacy.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(incoming)) });
+          await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
         }
         await page.waitForFunction(({ marker, expectedManual }) => window.SpellManagement
           && document.getElementById("gear-extra").value === marker
           && !sessionStorage.getItem("dnd.pendingJsonImport.v1")
           && SpellManagement.isManual() === expectedManual, { marker: incoming["gear-extra"], expectedManual });
         const notice = page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true });
+        if (expectedManual) await notice.waitFor();
         assert.equal(await notice.count(), expectedManual ? 1 : 0, `${method} warns only for forced manual migration`);
         await closeMigration(page);
-        await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries);
+        await page.waitForFunction(() => WorkspaceCharacters.getActive()?.state.__spellManagement?.version === 2);
+        await page.reload();
+        await waitForLoadedSheet(page);
         assert.equal(await notice.count(), 0, `${method} migration notice does not repeat after reload`);
       }
+    }
+    for (const outcome of [true, false]) {
+      const settled = await page.evaluate(async ({ old, replacement, outcome }) => {
+        const save = window.saveAllFields;
+        let resolveSave;
+        window.saveAllFields = () => new Promise(resolve => { resolveSave = resolve; });
+        try {
+          applyStateObject(old);
+          applyStateObject(replacement);
+          resolveSave(outcome);
+          await Promise.resolve();
+          return { writable: SpellManagement.canPersistCurrentState(), manual: SpellManagement.isManual() };
+        } finally { window.saveAllFields = save; }
+      }, { old: mixed, replacement: modern({ ...base, "manual-spell-management": true }), outcome });
+      assert.deepEqual(settled, { writable: true, manual: true }, "an older migration save cannot alter the current spell state");
+      assert.equal(await migrationNotice.count(), 0, "an older completed migration cannot interrupt the current character");
     }
     console.log("Migration policy: auto/manual classification, book ownership, incoming precedence, source deduplication and manual free-use isolation passed.");
   } finally { await page.close(); }
@@ -193,7 +219,7 @@ async function verifyManualSourceIsolation(browser, url) {
   page.on("pageerror", error => errors.push(String(error)));
   await page.addInitScript(() => localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true"));
   try {
-    await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries);
+    await gotoWorkspaceSheet(page, url);
     const base = { class: "wizard", level: "5", background: "sage", race: "elf", "elf-lineage": "high_elf",
       "high-elf-cantrip": "light", "manual-spell-management": true,
       "derived-feat-background-magic-initiate-cantrip-1": "mage-hand",
@@ -268,8 +294,8 @@ async function verifyManualSourceIsolation(browser, url) {
     }
     // 背景魔法學徒屬於自動那套專長；自行管理那套沒有來源列。
     await apply(page, modern({ ...base, "manual-feat-management": false }, [player("detect-magic", "wizard")]));
-    const saved = await page.evaluate(() => { saveAllFields(); return collectStateObject(); });
-    await page.goto(url); await page.waitForFunction(() => SpellManagement.isManual()); await closeMigration(page);
+    const saved = await page.evaluate(async () => { await saveAllFields(); return collectStateObject(); });
+    await page.reload(); await waitForLoadedSheet(page); await closeMigration(page);
     assert.equal(await page.locator("#high-elf-cantrip").isDisabled(), true);
     await apply(page, saved);
     await page.evaluate(() => SpellManagement.setManual(false, { confirm: false }));
@@ -291,7 +317,7 @@ async function verifySynchronousRestore(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
     const state = modern({ class: "druid", level: "8", background: "acolyte", race: "tiefling",
       "druid-land": "polar", "tiefling-legacy": "infernal", "spellcasting-ability": "wis",
@@ -301,7 +327,7 @@ async function verifySynchronousRestore(browser, url) {
       "derived-feat-background-magic-initiate-level-1": "bless"
     }, ["mending", "cure-wounds", "lesser-restoration", "dispel-magic", "blight"].map(id => player(id, "druid")));
     await apply(page, state);
-    const result = await page.evaluate(() => {
+    const result = await page.evaluate(async () => {
       document.getElementById("spellslot1-1").checked = true;
       // 存檔只記每組勾了幾格、讀檔從左邊填回，所以這裡勾的都是每組的第一格。
       document.getElementById("spellslot3-1").checked = true;
@@ -321,21 +347,24 @@ async function verifySynchronousRestore(browser, url) {
       const missing = ids.filter(id => !document.getElementById(id));
       const reversed = Object.entries(state).reverse().filter(([id]) => !/^atk-(?:main|off)-(?:name|hit|dmg)$/.test(id));
       applyStateObject(Object.fromEntries(reversed));
-      const immediate = read(), collected = collectStateObject(); saveAllFields();
-      const saved = JSON.parse(dndStorage.getItem("dndchar_autosave_v1"));
+      const immediate = read(), collected = collectStateObject();
+      await saveAllFields();
+      const saved = WorkspaceCharacters.getActive().state;
       const pick = data => ({ management: data.__spellManagement,
         fields: Object.fromEntries(["__spellSlotsUsed", "__raceResourcesUsed", "mainHand", "str", "dex", "atk-main-name", "atk-main-hit", "atk-main-dmg"].map(id => [id, data[id]])) });
-      const nested = withCharacterUpdateBatch(() => withCharacterUpdateBatch(() => {
+      const { pendingSave, ...nested } = withCharacterUpdateBatch(() => withCharacterUpdateBatch(() => {
         applyStateObject({ class: "wizard", level: "1", background: "soldier", race: "human",
           __spellManagement: { version: 2, manual: false, entries: [] } });
         applyStateObject(state);
         updateSpellsByClassLevel(); updatePickedSpellBoxes();
         // Collection and saving inside an outer batch must settle the display
         // and preserve consumed slots/uses before that outer callback returns.
-        const collected = collectStateObject(); saveAllFields();
-        return { immediate: read(), collected: pick(collected), saved: pick(JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))) };
+        const collected = collectStateObject(), pendingSave = saveAllFields();
+        return { immediate: read(), collected: pick(collected), pendingSave };
       }));
-      return { expected, immediate, missing, state: pick(state), collected: pick(collected), saved: pick(saved), nested };
+      await pendingSave;
+      return { expected, immediate, missing, state: pick(state), collected: pick(collected), saved: pick(saved),
+        nested: { ...nested, saved: pick(WorkspaceCharacters.getActive().state) } };
     });
     assert(result.missing.length > 0, "fixture removes source-use controls before restoring sources");
     assert.deepEqual(result.expected.slots, [true, true]);
@@ -356,7 +385,7 @@ async function verifySynchronousRestore(browser, url) {
       "derived-feat-background-magic-initiate-cantrip-2": "guidance",
       "derived-feat-background-magic-initiate-level-1": "bless"
     }, [player("eldritch-blast", "warlock")]));
-    const tome = await page.evaluate(() => {
+    const tome = await page.evaluate(async () => {
       const checkbox = document.querySelector('input[data-invocation-name="苦痛魔爆"]');
       checkbox.checked = true; checkbox.dispatchEvent(new Event("change", { bubbles: true }));
       const target = getAgonizingBlastSelects()[0];
@@ -370,13 +399,13 @@ async function verifySynchronousRestore(browser, url) {
       const state = collectStateObject(), expected = pick(state);
       applyStateObject({ class: "wizard", level: "1", background: "soldier", race: "human",
         __spellManagement: { version: 2, manual: false, entries: [] } });
-      const restored = withCharacterUpdateBatch(() => {
+      const { pendingSave, ...restored } = withCharacterUpdateBatch(() => {
         applyStateObject(Object.fromEntries(Object.entries(state).reverse()));
         const immediate = pick(collectStateObject()), shared = pick(collectShareState());
-        saveAllFields();
-        return { immediate, shared, saved: pick(JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))) };
+        return { immediate, shared, pendingSave: saveAllFields() };
       });
-      return { expected, restored, after: pick(collectStateObject()) };
+      await pendingSave;
+      return { expected, restored: { ...restored, saved: pick(WorkspaceCharacters.getActive().state) }, after: pick(collectStateObject()) };
     });
     assert.equal(tome.expected.target, "fire-bolt", "fixture uses a Tome cantrip as the automatic invocation target");
     assert.equal(tome.expected.invocation, true);
@@ -428,10 +457,10 @@ async function verifyClearPreparedSpells(page) {
   assert.deepEqual(cleared.entries, original.entries.filter(entry => entry.spellSource || entry.level === 0));
   assert.deepEqual(cleared.book, original.book); assert.deepEqual(cleared.uses, original.uses); assert.deepEqual(cleared.slots, original.slots);
   assert.equal(await page.locator("#spell-prepared-counts").count(), 0, "counts live in the preparation manager");
-  await page.evaluate(() => { const json = JSON.parse(JSON.stringify(collectStateObject())); applyStateObject(json); saveAllFields(); });
+  await page.evaluate(async () => { const json = JSON.parse(JSON.stringify(collectStateObject())); applyStateObject(json); await saveAllFields(); });
   assert.deepEqual(await snapshot(), cleared, "new JSON keeps clear result and protected resources");
   const reloadUrl = new URL(await page.url()); reloadUrl.searchParams.set("analytics", "owner");
-  await page.goto(reloadUrl.href); await page.waitForFunction(() => window.SpellManagement?.getEntries);
+  await page.goto(reloadUrl.href); await waitForLoadedSheet(page);
   assert.deepEqual(await snapshot(), cleared, "autosave keeps clear result and protected resources");
   await apply(page, modern({ class: "wizard", level: "8", __wizardSpellbook: { version: 1, spellIds: ["detect-magic", "mage-armor"] } }, [player("detect-magic", "wizard")]));
   await button.click(); await dialog.locator(".spell-prepared-clear").click(); await dialog.getByRole("button", { name: "儲存", exact: true }).click();
@@ -456,7 +485,7 @@ async function verifySpellOverview(browser, url) {
     "derived-feat-background-magic-initiate-level-1": "bless"
   }, ["mending", "cure-wounds", "lesser-restoration", "dispel-magic", "blight"].map(id => player(id, "druid")));
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.SpellManagement?.getEntries);
     await apply(page, fixture);
     assert.equal(await page.locator("#spell-list-status-note").textContent(), "本頁僅提供 SRD 法術；部分 PHB 專屬內容未列入。");
@@ -505,12 +534,12 @@ async function verifySpellOverview(browser, url) {
     assert.equal(await toggle("2").getAttribute("aria-expanded"), "true", "rings collapse independently");
     assert.deepEqual(await page.evaluate(() => TabletopMode.getCanonicalSpellSlotGroups().map(group => group.controls.map(control => control.id))),
       slotGroups.map(group => group.controls.map(control => control.id)), "collapse preserves tabletop slots");
-    assert.equal(await page.evaluate(() => {
-      saveAllFields();
-      return [collectStateObject(), collectShareState(), JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))]
+    assert.equal(await page.evaluate(async () => {
+      await saveAllFields();
+      return [collectStateObject(), collectShareState(), WorkspaceCharacters.getActive().state]
         .every(state => !JSON.stringify(state).includes("spellOverviewDisclosure"));
     }), true, "layout preference is excluded from character/autosave/share data");
-    await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries);
+    await gotoWorkspaceSheet(page, url);
     await apply(page, fixture);
     assert.equal(await toggle("1").getAttribute("aria-expanded"), "false", "reload retains browser preference");
     await apply(page, modern({ class: "wizard", level: "8" }));
@@ -567,7 +596,7 @@ async function verifySpellOverview(browser, url) {
     assert.equal(await page.locator("#spell-slot-management-wrap").isVisible(), false);
     assert.equal(await card("cantrips").isVisible(), false);
     await page.evaluate(() => { dndStorage.setItem("dnd.spellOverviewDisclosure.v1", "invalid JSON"); });
-    await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries);
+    await gotoWorkspaceSheet(page, url);
     assert.equal(await toggle("1").getAttribute("aria-expanded"), "true", "invalid preference falls back to expanded");
     assert.equal(await page.evaluate(() => APP_STORAGE_KEYS.includes("dnd.spellOverviewDisclosure.v1")), true, "clear records includes preference");
     assert.deepEqual(errors, []);
@@ -671,9 +700,9 @@ async function verifySpellRingLayout(page) {
   await assertRows([3], "3 rings at 1100px");
   await page.setViewportSize({ width: 390, height: 850 });
   await assertRows([1, 1, 1], "3 rings at 390px");
-  const savedSlotState = () => page.evaluate(() => {
-    saveAllFields();
-    return [collectStateObject(), JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))].map(state => [Object.keys(state).filter(key => /^spellslot/.test(key)), state.__spellSlotsUsed]);
+  const savedSlotState = () => page.evaluate(async () => {
+    await saveAllFields();
+    return [collectStateObject(), WorkspaceCharacters.getActive().state].map(state => [Object.keys(state).filter(key => /^spellslot/.test(key)), state.__spellSlotsUsed]);
   });
   const usedOnPage = await page.evaluate(() => Object.fromEntries(getSpellSlotBoxGroups().map(([ring, boxes]) => [ring, boxes.filter(box => box.checked).length]).filter(([, used]) => used)));
   assert.deepEqual(await savedSlotState(), [[[], usedOnPage], [[], usedOnPage]], "slot usage is saved as used counts per ring, never as per-box fields");
@@ -1041,7 +1070,7 @@ async function verifyUnavailableSpellRows(page) {
   assert.equal(await page.evaluate(() => TabletopSpells.getSelectedSpellEntries().some(entry => entry.spellId === "ice-storm")), true,
     "manual mode keeps known spells available regardless of current class and level");
   assert.equal(await page.evaluate(() => TabletopSpells.getSelectedSpellEntries().some(entry => entry.spellId === "legacy-unknown-spell")), false);
-  await page.evaluate(() => { applyStateObject(JSON.parse(JSON.stringify(collectStateObject()))); saveAllFields(); });
+  await page.evaluate(async () => { applyStateObject(JSON.parse(JSON.stringify(collectStateObject()))); await saveAllFields(); });
   assert.deepEqual(await activeIds(page), [unknown, "ice-storm"]);
   const reloadUrl = new URL(await page.url()); reloadUrl.searchParams.set("analytics", "owner"); await page.goto(reloadUrl.href);
   await page.waitForFunction(() => window.SpellManagement?.isManual()); assert.deepEqual(await activeIds(page), [unknown, "ice-storm"]);
@@ -1421,7 +1450,7 @@ async function verifyReferenceOnlyPreparation(browser, url) {
   const dialog = pickerDialog(page);
   const candidateIds = () => dialog.locator(".spell-picker-option input").evaluateAll(inputs => inputs.map(input => input.value));
   try {
-    await page.goto(url); await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
+    await gotoWorkspaceSheet(page, url); await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
     assert.deepEqual(await page.evaluate(() => [SpellCatalog.getSpell("wish"), SpellCatalog.getReferenceSpell("chain-lightning")?.playable]),
       [undefined, false], "the fixture turns Wish and Chain Lightning into lookup-only spells");
     for (const manual of [false, true]) {
@@ -1564,7 +1593,7 @@ async function verifyFamiliarReferences(browser, url) {
     assert.equal(await hawk.evaluate(el => el === document.activeElement), true, `${label}: focus returns to the familiar name`);
   };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.Spellbook && window.quickBuild && window.TabletopSpells);
     for (const width of [1100, 360]) {
       await page.setViewportSize({ width, height: 850 });
@@ -1662,7 +1691,7 @@ async function verifyMulticlassSpellcasting(browser, url) {
       localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
       localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
     });
-    await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries && window.Spellbook);
+    await gotoWorkspaceSheet(page, url); await page.waitForFunction(() => window.SpellManagement?.getEntries && window.Spellbook);
     const base = { background: "sage", race: "human", wis: "16", int: "14", cha: "14" };
     const result = await page.evaluate(async base => {
       const wait = () => new Promise(resolve => setTimeout(resolve, 150));
@@ -1843,7 +1872,7 @@ async function verifyPreparedAbilityGate(browser, url) {
       localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
       localStorage.setItem("dnd.classFeaturePromptDisabled.v1", "true");
     });
-    await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries && window.Spellbook);
+    await gotoWorkspaceSheet(page, url); await page.waitForFunction(() => window.SpellManagement?.getEntries && window.Spellbook);
     const button = page.locator("#spell-prepare"), requirement = page.locator("#spell-prepared-requirements");
     const ability = page.locator("#spellcasting-ability"), dialog = pickerDialog(page);
     const requirementText = requirement.locator(".spell-requirement-jump__text");
@@ -2417,28 +2446,33 @@ async function verifyLevelChangesAndMigration(page, url) {
   assert.equal(await page.inputValue("#class"), "druid"); assert.equal(await page.inputValue("#level"), "1");
   assert.equal(migrated.includes("detect-magic"), false, "unprepared book contents remain separate");
   await closeMigration(page);
-  const saved = await page.evaluate(() => { saveAllFields(); return collectStateObject(); });
+  const saved = await page.evaluate(async () => { await saveAllFields(); return collectStateObject(); });
   assert.equal(saved.__spellManagement.version, 2);
   await page.evaluate(data => applyStateObject(data), saved); assert.equal(await page.getByText("舊版法術資料已轉為手動管理", { exact: true }).count(), 0);
   const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
   const memoryBefore = await page.evaluate(key => dndStorage.getItem(key), MEMORY_KEY);
+  const id = new URL(page.url()).searchParams.get("character");
   const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
   await page.goto(sharedUrl.href); await page.waitForFunction(() => window.SpellManagement?.isManual());
   assert.deepEqual(await activeIds(page), migrated);
-  assert.equal(await page.evaluate(key => localStorage.getItem(key), MEMORY_KEY), memoryBefore, "share reads/writes no local memories");
-  await page.goto(url); await page.waitForFunction(() => window.SpellManagement?.getEntries);
+  assert.equal(await page.evaluate(async ({ id, key }) => (await WorkspaceCharacters.get(id)).settings[key] ?? null, { id, key: MEMORY_KEY }),
+    memoryBefore, "share reads/writes no local memories");
+  await gotoWorkspaceSheet(page, url);
   await page.evaluate(() => {
     document.getElementById("legal-modal")?.style.setProperty("display", "none");
     const ownerUrl = new URL(location.href); ownerUrl.searchParams.set("analytics", "owner"); history.replaceState(null, "", ownerUrl);
   });
   await page.locator("#utility-menu-toggle").click(); await page.locator("#clear-storage-btn").click();
-  await page.getByRole("button", { name: "清除紀錄", exact: true }).click();
-  await page.waitForFunction(() => dndStorage.getItem("dnd.spellManagementMemories.v1") === null && dndStorage.getItem("dnd.spellManagementClassNoticeDisabled.v1") === null);
+  await page.getByRole("button", { name: "刪除角色卡", exact: true }).click();
+  await page.locator("#workspace-home").waitFor();
+  assert.equal(await page.evaluate(key => dndStorage.getItem(key), MEMORY_KEY), null);
+  assert.equal(await page.evaluate(key => dndStorage.getItem(key), NOTICE_KEY), "true", "deleting a character retains the device-wide preference");
   console.log("Level changes and migration: preserved over-limit/high-ring lists, editable drafts, upgrade recovery, class/manual backups, legacy versioning, share isolation and clearing passed.");
 }
 async function verifyLegacyPersistenceEdges(page, url) {
-  const owner = new URL(url); owner.searchParams.set("analytics", "owner"); owner.hash = "";
-  const autoKey = "dndchar_autosave_v1";
+  await gotoWorkspaceSheet(page, url);
+  const owner = new URL(page.url()); owner.searchParams.set("analytics", "owner"); owner.hash = "";
+  const characterId = owner.searchParams.get("character");
   await apply(page, modern({ class: "druid", level: "1", race: "gnome", "gnome-lineage": "forest_gnome" }));
   const grant = await page.evaluate(() => {
     const entry = SpellManagement.getSourceEntries().find(e => e.spellId === "speak-with-animals" && e.spellSource === "race");
@@ -2454,15 +2488,16 @@ async function verifyLegacyPersistenceEdges(page, url) {
     __retainedSpells: [{ areaId: "level1spells-area", index: 0, key: grant.key, label: grant.label, source: "race" }],
     __wizardSpellbook: { version: 1, spellIds: ["detect-magic"] }, [grant.useId]: true };
   const raw = JSON.stringify(legacy);
-  await page.evaluate(({ autoKey, raw }) => { cancelPendingAutosaveForClear(); localStorage.setItem(autoKey, raw); }, { autoKey, raw });
-  await page.goto(owner.href); await page.waitForFunction(() => window.SpellManagement?.isManual());
+  await page.evaluate(async data => { cancelPendingAutosaveForClear(); await WorkspaceCharacters.save(data); }, legacy);
+  await page.goto(owner.href); await waitForLoadedSheet(page);
+  await page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true }).waitFor();
   await closeMigration(page);
-  const migrated = await page.evaluate(({ key, autoKey }) => {
+  const migrated = await page.evaluate(key => {
     const source = SpellManagement.getEntries().find(e => e.sourceKey === key);
     return { ids: SpellManagement.getEntries().map(e => e.spellId), source, used: SpellManagement.getFreeUse(key, 0),
-      count: getFreeSpellUseSpec(source)?.count, saved: JSON.parse(dndStorage.getItem(autoKey)),
+      count: getFreeSpellUseSpec(source)?.count, saved: WorkspaceCharacters.getActive().state,
       notes: document.getElementById("spell-notes").value, slot: document.getElementById("spellslot1-1").checked };
-  }, { key: grant.key, autoKey });
+  }, grant.key);
   for (const id of ["fire-bolt", "712345", "old-unknown-id", "ice-storm", "speak-with-animals"]) assert(migrated.ids.includes(id));
   assert.equal(migrated.ids.includes("detect-magic"), false);
   assert.equal(migrated.source.castMode, "free-or-slot"); assert.equal(migrated.count, undefined, "manual migration preserves archived uses without exposing free-use controls"); assert.equal(migrated.used, true);
@@ -2474,35 +2509,56 @@ async function verifyLegacyPersistenceEdges(page, url) {
   assert.equal(await retainedControl.isEnabled(), true, "formerly automatic source is editable in manual mode");
   await retainedControl.uncheck(); await page.keyboard.press("Escape");
   assert.equal(await page.evaluate(key => SpellManagement.getEntries().some(e => e.sourceKey === key), grant.key), true);
-  await page.goto(owner.href); await page.waitForFunction(() => window.SpellManagement?.isManual());
+  await page.goto(owner.href); await waitForLoadedSheet(page);
   assert.equal(await page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true }).count(), 0);
-  const storageBefore = await page.evaluate(keys => keys.map(key => [key, dndStorage.getItem(key)]), [MEMORY_KEY, NOTICE_KEY, autoKey]);
+  const storageSnapshot = () => page.evaluate(async ({ id, noticeKey }) => ({
+    role: await WorkspaceCharacters.get(id),
+    notice: dndStorage.raw.getItem(noticeKey)
+  }), { id: characterId, noticeKey: NOTICE_KEY });
+  const storageBefore = await storageSnapshot();
   const bytes = Buffer.from(raw, "utf8");
   for (const hash of [`#s=${bytes.toString("base64")}`, `#s2=${require("node:zlib").gzipSync(bytes).toString("base64url")}`]) {
     const share = new URL(owner); share.hash = hash;
     await page.goto(share.href); await page.waitForFunction(() => window.SHARE_MODE && window.SpellManagement?.isManual());
     await closeMigration(page); assert((await activeIds(page)).includes("712345"));
-    assert.deepEqual(await page.evaluate(keys => keys.map(([key]) => [key, localStorage.getItem(key)]), storageBefore), storageBefore,
-      "old shares migrate only in memory");
+    assert.deepEqual(await storageSnapshot(), storageBefore, "old shares migrate only in memory");
   }
-  await page.goto(owner.href); await page.waitForFunction(() => window.SpellManagement?.getEntries);
-  for (const failedKey of [MEMORY_KEY, autoKey]) {
-    await page.evaluate(({ legacy, raw, autoKey, failedKey }) => {
+  await page.goto(owner.href); await waitForLoadedSheet(page);
+  for (const failure of ["memory", "character"]) {
+    await page.evaluate(async ({ legacy, memoryKey, failure }) => {
       document.getElementById("legal-modal")?.style.setProperty("display", "none"); window.onboardingTour?.finish?.();
-      cancelPendingAutosaveForClear(); autosaveClearing = false; localStorage.setItem(autoKey, raw);
-      window.__reviewStorage = dndStorage;
-      window.dndStorage = { ...dndStorage, setItem(key, value) { return key === failedKey ? false : __reviewStorage.setItem(key, value); } };
+      cancelPendingAutosaveForClear();
+      autosaveClearing = false;
+      await WorkspaceCharacters.save(legacy);
+      window.__restoreReviewStorage = (() => {
+        if (failure === "memory") {
+          const storage = dndStorage;
+          window.dndStorage = { ...storage, setItem(key, value) { return key === memoryKey ? false : storage.setItem(key, value); } };
+          return () => { window.dndStorage = storage; };
+        }
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (...args) {
+          if (this.name === "characters") throw new DOMException("Synthetic quota", "QuotaExceededError");
+          return put.apply(this, args);
+        };
+        return () => { IDBObjectStore.prototype.put = put; };
+      })();
       applyStateObject(legacy);
-    }, { legacy, raw, autoKey, failedKey });
-    assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), raw, "failed migration preserves original autosave");
+    }, { legacy, memoryKey: MEMORY_KEY, failure });
+    await page.waitForFunction(() => !SpellManagement.canPersistCurrentState());
+    assert.deepEqual(await page.evaluate(async id => (await WorkspaceCharacters.get(id)).state, characterId), legacy, "failed migration preserves original autosave");
     assert.equal(await page.evaluate(() => SpellManagement.canPersistCurrentState()), false);
     assert.equal(await page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true }).count(), 0);
     assert((await activeIds(page)).includes("712345"));
-    await page.evaluate(() => { window.dndStorage = window.__reviewStorage; delete window.__reviewStorage;
-      SpellManagement.setPlayerEntries(SpellManagement.getPlayerEntries()); });
+    await page.evaluate(() => {
+      window.__restoreReviewStorage();
+      delete window.__restoreReviewStorage;
+      SpellManagement.setPlayerEntries(SpellManagement.getPlayerEntries());
+    });
+    await page.getByRole("dialog", { name: "舊版法術資料已轉為手動管理", exact: true }).waitFor();
     await closeMigration(page);
     assert.equal(await page.evaluate(() => SpellManagement.canPersistCurrentState()), true);
-    assert.equal(await page.evaluate(key => JSON.parse(dndStorage.getItem(key)).__spellManagement.version, autoKey), 2);
+    assert.equal(await page.evaluate(() => WorkspaceCharacters.getActive().state.__spellManagement.version), 2);
   }
   console.log("Legacy persistence: autosave startup, retained source uses, numeric/unknown IDs, old s/s2 share isolation and failed-storage retry passed.");
 }
@@ -2593,8 +2649,9 @@ async function verifyWizardSpellbookWrite(page) {
   await page.keyboard.press("Escape");
   assert.deepEqual(await page.evaluate(() => [Spellbook.addWizardSpell("detect-magic"), Spellbook.addWizardSpell("light"),
     Spellbook.addWizardSpell("cure-wounds"), Spellbook.addWizardSpell("invalid-spell")]), [false, false, false, false]);
-  await page.waitForFunction(() => JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))?.__wizardSpellbook?.spellIds.length === 6);
+  await page.waitForFunction(() => WorkspaceCharacters.getActive()?.state.__wizardSpellbook?.spellIds.length === 6);
   assert.equal(await page.evaluate(async () => {
+    const sheetUrl = location.href;
     const json = JSON.parse(JSON.stringify(collectStateObject()));
     Spellbook.setState({ spellIds: [] });
     applyStateObject(json);
@@ -2603,8 +2660,8 @@ async function verifyWizardSpellbookWrite(page) {
     const decoded = await decodeStateFromHash();
     Spellbook.setState({ spellIds: [] });
     applyStateObject(decoded.data);
-    history.replaceState(null, "", location.pathname);
-    saveAllFields();
+    history.replaceState(null, "", sheetUrl);
+    await saveAllFields();
     return Spellbook.getState().spellIds.length === 6;
   }), true, "written recommendations survive JSON and sharing");
   await page.reload();
@@ -2845,7 +2902,7 @@ async function verifyMissingCustomSpellChoices(browser, url) {
     concentration: false, description: "說明", classes: ["cleric"] };
   try {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
     await page.evaluate(spell => UserContent.replaceLibrary({ version: 1, feats: [], spells: [spell] }), work);
     await apply(page, modern({ class: "wizard", level: "1", int: "16", background: "acolyte" }));
@@ -2868,9 +2925,12 @@ async function verifyMissingCustomSpellChoices(browser, url) {
     assert.equal(changes, 0, "keeping the missing value fires no change");
     assert.equal(await page.evaluate(id => SpellManagement.getSheetEntries({ availableOnly: true }).some(entry => entry.spellId === id), work.spellId), false,
       "a missing custom spell is not castable");
-    await page.evaluate(() => saveAllFields());
-    assert.equal(await page.evaluate(field => JSON.parse(dndStorage.getItem("dndchar_autosave_v1"))[field], FIELD), work.spellId, "autosave keeps the value");
+    assert.equal(await page.evaluate(async field => {
+      await saveAllFields();
+      return WorkspaceCharacters.getActive().state[field];
+    }, FIELD), work.spellId, "autosave keeps the value");
     await page.reload();
+    await waitForLoadedSheet(page);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && !autosaveRestoreBlocked);
     await page.evaluate(() => { document.getElementById("legal-modal")?.style.setProperty("display", "none"); showTab("spells"); });
     assert.deepEqual(await view(), kept, "a reload keeps the old-data option");
@@ -2921,24 +2981,24 @@ async function verifyCustomSpellPreparation(browser, url) {
         sessionStorage.setItem("custom-move-fail", "1");
       }
       if (sessionStorage.getItem("custom-move-fail")) {
-        const original = Storage.prototype.setItem;
-        Storage.prototype.setItem = function setItem(key, value) {
-          if (key === "dnd.userContentLibrary.v1") throw new Error("quota");
-          return original.call(this, key, value);
+        const original = IDBObjectStore.prototype.add;
+        IDBObjectStore.prototype.add = function (...args) {
+          if (this.name === "characters") throw new DOMException("Synthetic quota", "QuotaExceededError");
+          return original.apply(this, args);
         };
       }
     }, { prefsKey: PREFS, prefs: { version: 1, customActions: [], hiddenKeys: [], notes: "", customSpells: legacySpells }, save: autosave });
     await page.goto(url);
-    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
-    const failed = await page.evaluate(key => ({ prefs: JSON.parse(localStorage.getItem(key)).customSpells?.length,
-      library: UserContent.getSpells().length, save: JSON.parse(localStorage.getItem("dndchar_autosave_v1")).__saveVersion }), PREFS);
+    await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
+    const failed = await page.evaluate(async key => ({ prefs: JSON.parse(dndStorage.raw.getItem(key)).customSpells?.length,
+      library: (await Twd20Data.readLibrary()).value?.spells.length || 0,
+      save: JSON.parse(dndStorage.raw.getItem("dndchar_autosave_v1")).__saveVersion }), PREFS);
     assert.deepEqual(failed, { prefs: legacySpells.length, library: 0, save: 4 }, "a failed move leaves preferences and autosave untouched");
     await page.evaluate(() => sessionStorage.removeItem("custom-move-fail"));
-    await page.reload();
-    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
+    await gotoWorkspaceSheet(page, url);
     const moved = await page.evaluate(key => {
-      const save = JSON.parse(localStorage.getItem("dndchar_autosave_v1"));
-      return { prefs: Object.hasOwn(JSON.parse(localStorage.getItem(key)), "customSpells"),
+      const save = WorkspaceCharacters.getActive().state;
+      return { prefs: Object.hasOwn(JSON.parse(dndStorage.getItem(key)), "customSpells"),
         library: UserContent.getSpells().map(spell => [spell.spellId, spell.nameZh, spell.classes.length]),
         entries: save.__spellManagement.entries.map(entry => [entry.spellId, entry.spellClass]),
         legacy: save.__spellManagement.legacyCustomSpellIds, book: save.__wizardSpellbook.wizardSpellIds, version: save.__saveVersion,
@@ -2952,10 +3012,13 @@ async function verifyCustomSpellPreparation(browser, url) {
       book: ["custom-spell-count"], version: await page.evaluate(() => CHARACTER_STATE_VERSION), counts: { cantrips: 1, prepared: 1 }
     }, "local move: library (all casting classes, built-in name numbered), prepared, legacy extras and wizard book");
     // 重做也沒關係：再搬一次（例如舊分頁把 customSpells 寫回跑團偏好）不會多出作品或選擇。
-    await page.evaluate(([key, spells]) => { const prefs = JSON.parse(localStorage.getItem(key)); localStorage.setItem(key, JSON.stringify({ ...prefs, customSpells: spells })); },
+    await page.evaluate(([key, spells]) => {
+      const prefs = JSON.parse(dndStorage.raw.getItem(key));
+      dndStorage.raw.setItem(key, JSON.stringify({ ...prefs, customSpells: spells }));
+    },
       [PREFS, legacySpells]);
     await page.reload();
-    await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries && window.UserContent);
+    await waitForLoadedSheet(page);
     assert.deepEqual(await page.evaluate(() => [UserContent.getSpells().length, SpellManagement.getPlayerEntries().length,
       SpellManagement.getLegacySpellIds().length, Spellbook.getState().wizardSpellIds.length]), [legacySpells.length, 2, 3, 1], "the move is idempotent");
     await page.evaluate(() => { document.getElementById("legal-modal").style.display = "none"; TabletopMode.setMode("sheet"); showTab("spells"); });
@@ -3024,11 +3087,15 @@ async function verifyCustomSpellPreparation(browser, url) {
     assert.match(pdf, /計數戲法/);
     assert.match(pdf, /僅跑團/);
     assert.doesNotMatch(pdf, /藏起來|牧師專用/);
-    // JSON：完整備份帶整個內容庫；autosave 與法術記憶不帶作品（只記編號）。
-    await page.evaluate(() => saveAllFields());
-    const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
-    assert.equal(exported.__userContent.spells.length, legacySpells.length + 1);
-    assert.equal(await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1").includes("造成 2d6 傷害")), false);
+    // 完整房規備份帶整庫。角色的 IndexedDB 快照與法術記憶仍只記作品 ID。
+    assert.equal(await page.evaluate(() => saveAllFields()), true);
+    const pendingDownload = page.waitForEvent("download");
+    assert.equal(await page.evaluate(() => WorkspaceBackup.download("library")), true);
+    const downloaded = await pendingDownload;
+    const exported = JSON.parse(fs.readFileSync(await downloaded.path(), "utf8"));
+    await downloaded.delete();
+    assert.equal(exported.library.spells.length, legacySpells.length + 1);
+    assert.equal(await page.evaluate(() => JSON.stringify(WorkspaceCharacters.getActive().state).includes("造成 2d6 傷害")), false);
     assert.equal(await page.evaluate(() => (dndStorage.getItem("dnd.spellManagementMemories.v1") || "").includes("造成 2d6 傷害")), false);
     // 分享：只帶用到的作品；看的人看得到、能用，但不能新增、修改或刪除，也不寫自己的內容庫。
     const localView = await page.evaluate(() => ({ counts: SpellManagement.getPreparationCounts(),
@@ -3042,8 +3109,8 @@ async function verifyCustomSpellPreparation(browser, url) {
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
     assert.notEqual(await page.locator('#tabletop-selected-spells [data-spell-id^="custom-spell-"]').count(), 0, "shared custom spells can be used in tabletop mode");
     assert.equal(await page.evaluate(() => TabletopCustomSpells.openEditor()), false);
-    assert.equal(await page.evaluate(() => UserContent.removeSpell("custom-spell-tt").ok), false);
-    await page.goto(url);
+    assert.equal(await page.evaluate(async () => (await UserContent.removeSpell("custom-spell-tt")).ok), false);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !autosaveSuspended && window.UserContent);
     assert.equal(await page.evaluate(() => UserContent.getSpells().length), legacySpells.length + 1, "share mode never touches the local library");
     assert.deepEqual(errors, []);
@@ -3116,7 +3183,7 @@ async function main() {
         window.quickBuild = {`);
       await route.fulfill({ response, body: source });
     });
-    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
+    await gotoWorkspaceSheet(page, `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
     await verifyWizardSpellbookWrite(page);
     await verifySpellOverview(browser, restoreUrl.href);
@@ -3136,7 +3203,7 @@ async function main() {
     await verifySeparateModeBooks(page);
     await verifyWizardRitualGroup(page);
     await verifyLevelChangesAndMigration(page, restoreUrl.href);
-    await page.goto(restoreUrl.href);
+    await gotoWorkspaceSheet(page, restoreUrl.href);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
     await page.evaluate(() => {
       document.getElementById("legal-modal")?.style.setProperty("display", "none");
@@ -3152,7 +3219,7 @@ async function main() {
       "automatic ranger lists neither cantrips nor rings above its highest slot");
     await page.keyboard.press("Escape");
     await pickerDialog(page).waitFor({ state: "detached" });
-    await page.goto(restoreUrl.href);
+    await gotoWorkspaceSheet(page, restoreUrl.href);
     await page.waitForFunction(() => window.Spellbook && window.SpellManagement?.getEntries);
     await page.evaluate(() => {
       document.getElementById("legal-modal")?.style.setProperty("display", "none");
@@ -3232,6 +3299,7 @@ async function main() {
       return Object.values(payload).some(value => String(value).includes("法術書：") && String(value).includes("偵測魔法"));
     }), true);
     assert.equal(await page.evaluate(async () => {
+      const sheetUrl = location.href;
       const original = Spellbook.getState();
       const state = JSON.parse(JSON.stringify(collectStateObject()));
       Spellbook.setState({ spellIds: [] }); applyStateObject(state);
@@ -3241,11 +3309,11 @@ async function main() {
       history.replaceState(null, "", hash);
       const decoded = await decodeStateFromHash();
       applyStateObject(decoded.data);
-      history.replaceState(null, "", location.pathname);
-      saveAllFields();
+      history.replaceState(null, "", sheetUrl);
+      await saveAllFields();
       return JSON.stringify(original) === JSON.stringify(Spellbook.getState());
     }), true);
-    await page.goto(restoreUrl.href);
+    await gotoWorkspaceSheet(page, restoreUrl.href);
     await page.waitForFunction(() => window.Spellbook?.getState().spellIds.includes("shield"));
 
     await page.evaluate(() => SpellManagement.setManual(true, { confirm: false }));

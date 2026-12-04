@@ -7,6 +7,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 const LEGACY = "dndchar_autosave_v1";
 const PROTECTED = "dndchar_autosave_protected_v1";
@@ -34,7 +35,7 @@ async function ready(page) {
 }
 
 async function open(page, url) {
-  await page.goto(url);
+  await gotoWorkspaceSheet(page, url);
   await ready(page);
   const close = page.locator("#legal-close-btn");
   if (await close.isVisible()) await close.click();
@@ -52,8 +53,8 @@ async function verifyAttuning(browser, url) {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   try {
     await open(page, url);
-    const limits = await page.evaluate(({ record, role, items, stack, duplicate }) => {
-      const added = UserContent.replaceLibrary({ version: 2, classes: [record] });
+    const limits = await page.evaluate(async ({ record, role, items, stack, duplicate }) => {
+      const added = await UserContent.replaceLibrary({ version: 2, classes: [record] });
       if (!added.ok) throw new Error(JSON.stringify(added));
       applyStateObject({ ...role, __inventory: { version: 1, items: [...items, stack, duplicate] } });
       const level = document.getElementById("level");
@@ -98,16 +99,19 @@ async function verifyAttuning(browser, url) {
     // 改成一般職業，並用實際匯出建立另一個裝置的第一份角色。
     await page.locator("#class").selectOption("fighter");
     assert.deepEqual((await snapshot(page)).capacity, { count: 6, max: 3, needed: true, over: true });
-    const exported = await page.evaluate(() => {
-      if (!saveAllFields()) throw new Error("無法保存六件同調");
-      const result = collectJsonExportText();
-      if (!result.text) throw new Error(JSON.stringify(result));
-      return JSON.parse(result.text);
-    });
-    assert.equal(exported.class, "fighter");
-    assert.equal(exported.__inventory.items.filter(item => item.attuned).length, 6);
-    await open(page, url);
-    assert.deepEqual(await inventory(), exported.__inventory);
+    assert.equal(await page.evaluate(() => saveAllFields()), true, "儲存同調的六件物品");
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#export-json-btn").click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"), page.getByRole("button", { name: "純角色資料", exact: true }).click()
+    ]);
+    const exported = JSON.parse(await fs.readFile(await download.path(), "utf8"));
+    const exportedState = exported.character.state;
+    assert.equal(exportedState.class, "fighter");
+    assert.equal(exportedState.__inventory.items.filter(item => item.attuned).length, 6);
+    await page.reload();
+    await ready(page);
+    assert.deepEqual(await inventory(), exportedState.__inventory);
     await page.evaluate(() => InventoryUI.openAttunementDialog(document.getElementById("attunement-open")));
     assert.equal(await slots.count(), 6);
     assert.equal(await attunement.locator(".attunement-over").textContent(), "目前已同調 6 件，超過上限 3 件。請先結束同調，騰出空位後才能新增。");
@@ -140,25 +144,31 @@ async function verifyImportAndShare(browser, url, exported) {
   const context = await browser.newContext();
   try {
     const imported = await context.newPage();
-    await open(imported, url);
-    assert.equal(await imported.evaluate(key => localStorage.getItem(key), PROTECTED), null);
+    await imported.goto(url);
+    await imported.locator("#workspace-home .workspace-home__actions").waitFor();
+    const legacyKeys = () => imported.evaluate(keys => keys.map(key => localStorage.getItem(key)), [LEGACY, PROTECTED]);
+    assert.deepEqual(await legacyKeys(), [null, null]);
     await imported.locator("#import-json-file").setInputFiles({
       name: "six-attunements.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported))
     });
-    await imported.waitForFunction(({ legacy, protectedKey }) =>
-      document.getElementById("class").value === "fighter" && JSON.parse(localStorage.getItem(protectedKey))?.__inventory
-        && JSON.parse(localStorage.getItem(legacy))?.__autosaveProtected === true
-        && !sessionStorage.getItem("dnd.pendingJsonImport.v1"), { legacy: LEGACY, protectedKey: PROTECTED });
+    await imported.getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await imported.waitForURL(next => Boolean(next.searchParams.get("character")));
     await ready(imported);
+    const saved = await imported.evaluate(() => WorkspaceCharacters.get(WorkspaceCharacters.getActive().id));
+    assert.equal(saved.state.class, "fighter");
+    assert.deepEqual(saved.state.__inventory, exported.character.state.__inventory);
+    assert.deepEqual(await legacyKeys(), [null, null], "匯入角色不寫回舊的 autosave 格位");
+    assert.deepEqual(await imported.evaluate(() => WorkspaceCharacters.list().then(roles => roles.map(role => role.id))), [saved.id]);
     const expected = { capacity: { count: 6, max: 3, needed: true, over: true }, button: "同調 6/3", warning: true,
-      uids: exported.__inventory.items.filter(item => item.attuned).map(item => item.uid) };
+      uids: exported.character.state.__inventory.items.filter(item => item.attuned).map(item => item.uid) };
     assert.deepEqual(await snapshot(imported), expected);
-    await open(imported, url);
+    await imported.reload();
+    await ready(imported);
     assert.deepEqual(await snapshot(imported), expected);
 
     const hash = await imported.evaluate(() => encodeStateToHash(collectShareState()));
     const shared = await context.newPage();
-    await shared.goto(url + hash);
+    await gotoWorkspaceSheet(shared, url + hash);
     await shared.waitForFunction(() => window.SHARE_MODE === true && Inventory.getAttunement().count === 6);
     assert.deepEqual(await snapshot(shared), expected);
     await shared.evaluate(() => InventoryUI.openAttunementDialog(document.getElementById("attunement-open")));
@@ -177,19 +187,19 @@ async function verifyLiveDialog(browser, url, width) {
   try {
     const owner = await context.newPage();
     await open(owner, url);
-    await owner.evaluate(({ role, record, items, stack }) => {
-      const added = UserContent.replaceLibrary({ version: 2, classes: [record] });
+    await owner.evaluate(async ({ role, record, items, stack }) => {
+      const added = await UserContent.replaceLibrary({ version: 2, classes: [record] });
       if (!added.ok) throw new Error(JSON.stringify(added));
       applyStateObject({ ...role, level: "8", __inventory: { version: 1,
         items: [...items.map((item, index) => ({ ...item, attuned: index < 3 })), stack] } });
     }, { role: ROLE, record: CLASS, items: ITEMS, stack: STACK });
     const writer = await context.newPage();
     await writer.goto(url);
-    await ready(writer);
-    const setLimit = max => writer.evaluate(({ record, max }) => {
+    await writer.locator("#workspace-home .workspace-home__actions").waitFor();
+    const setLimit = max => writer.evaluate(async ({ record, max }) => {
       const features = record.features.map(({ attunementLimit, ...feature }) =>
         attunementLimit <= max ? { ...feature, attunementLimit } : feature);
-      const write = UserContent.replaceLibrary({ version: 2, classes: [{ ...record, features }] });
+      const write = await UserContent.replaceLibrary({ version: 2, classes: [{ ...record, features }] });
       if (!write.ok) throw new Error(JSON.stringify(write));
     }, { record: CLASS, max });
 

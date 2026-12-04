@@ -24,7 +24,7 @@
   let pdfDialogStatus;
   let pdfStarting;
   // 分享資料在 DOMContentLoaded 之後才解開，網址先判斷，避免解開前被當成一般角色卡重新載入。
-  const isShare = () => window.SHARE_MODE === true || /^#s2?=/.test(location.hash);
+  const isShare = () => window.SHARE_MODE === true || /^#(?:s2?|share)=/.test(location.hash);
   const isInstallSite = () => location.protocol === "https:" &&
     ["twd20.com", "www.twd20.com"].includes(location.hostname) && ["/", "/index.html"].includes(location.pathname);
   const UPDATED_KEY = "twd20.pwaUpdated";
@@ -34,7 +34,7 @@
   let updateNoticeShown = false;
   let updateTimer = 0;
   let reloading = false;
-  let interacted = false;
+  let interactionCount = 0;
   let status = "idle";
   let registration;
   let installEvent;
@@ -165,7 +165,7 @@
   // 新版整套下載完後一律換上，只挑時機：正在操作時先等，可以時先存檔再整頁重新載入，新舊版不混用。
   // 操作中＝畫面上開著視窗（歡迎視窗除外）、文字欄位有游標、導覽進行中；分享模式不存檔，碰過就等下次開啟。
   function busy() {
-    if (isShare() && interacted) return true;
+    if (isShare() && interactionCount) return true;
     if (window.onboardingTour?.active) return true;
     const focused = document.activeElement;
     if (focused?.matches?.('textarea, [contenteditable=""], [contenteditable="true"], input:not([type]), input[type="text"], input[type="number"], input[type="search"], input[type="url"], input[type="email"], input[type="tel"]')) return true;
@@ -176,11 +176,11 @@
   function queueUpdate() {
     if (!startController || reloading) return;
     updatePending = true;
-    runUpdate();
+    void runUpdate();
     if (updatePending && !updateTimer) updateTimer = setInterval(runUpdate, 1000);
   }
 
-  function runUpdate() {
+  async function runUpdate() {
     if (!updatePending || reloading) return;
     if (busy()) {
       if (!updateNoticeShown && window.AppDialog) {
@@ -195,8 +195,20 @@
       return;
     }
     reloading = true;
+    const interactionBeforeSave = interactionCount;
+    let canReload = true;
+    try {
+      if (!isShare()) canReload = await window.flushPendingAutosave?.() !== false;
+    } catch {
+      canReload = false;
+    }
+    if (!canReload || busy() || interactionCount !== interactionBeforeSave) {
+      reloading = false;
+      return;
+    }
+    updatePending = false;
     clearInterval(updateTimer);
-    try { if (!isShare()) window.flushPendingAutosave?.(); } catch { /* 頁面關閉時另有存檔 */ }
+    updateTimer = 0;
     try { sessionStorage.setItem(UPDATED_KEY, "1"); } catch { /* 沒有 sessionStorage 就照常顯示歡迎視窗 */ }
     location.reload();
   }
@@ -254,7 +266,7 @@
     const available = element => !element.matches(":disabled")
       && !element.closest('[hidden], [aria-disabled="true"]')
       && getComputedStyle(element).display !== "none";
-    return section && toggle && available(toggle) && available(section) && available(button) ? "android" : null;
+    return section && toggle?.getClientRects().length && available(toggle) && available(section) && available(button) ? "android" : null;
   }
 
   function createSafariInstallSteps() {
@@ -276,7 +288,7 @@
       </li>
       <li>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15v6h14v-6M12 3v12m-4-4 4 4 4-4"/></svg>
-        <span>先從 Safari 的選單「角色資料」<strong>匯出JSON</strong>。再從主畫面開啟 twD20，到「角色資料」按<strong>匯入JSON</strong>。請保留備份。</span>
+        <span>先在 Safari 選<strong>匯出 JSON → 全部</strong>。再從主畫面開啟 twD20，用<strong>匯入 JSON</strong>讀取備份。請保留備份檔。</span>
       </li>`;
     return content;
   }
@@ -308,8 +320,8 @@
     content.className = "pwa-install-guide";
     const paragraph = document.createElement("p");
     paragraph.textContent = isBackupReminder
-      ? "使用 Safari 期間，若累計 7 天沒有與本站互動，Safari 可能清除網站資料。請定期到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。"
-      : "把 twD20 加入主畫面，方便下次開啟。建議先到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。安裝後若資料未出現，可匯入備份。";
+      ? "使用 Safari 期間，若累計 7 天沒有與本站互動，Safari 可能清除網站資料。請定期在角色首頁或角卡選單選「匯出 JSON → 全部」，備份角色、自創房規和冒險日誌。"
+      : "把 twD20 加入主畫面，方便下次開啟。加入前，請在角色首頁或角卡選單選「匯出 JSON → 全部」。如果主畫面的 twD20 沒有原本的資料，可以匯入備份。";
     content.appendChild(paragraph);
     window.AppDialog.showContent({
       title: isBackupReminder ? "備份角色與資料庫" : "把 twD20 加入主畫面", content, trigger, variant: "library-install-reminder",
@@ -320,11 +332,10 @@
     return true;
   }
 
-  function showInstall() {
+  function showInstall(trigger = document.getElementById("utility-menu-toggle")) {
     render();
     if (status === "ready") checkCache();
     if (!standalone()) trackPwa("pwa_install_guide");
-    const trigger = document.getElementById("utility-menu-toggle");
     const showSafariSteps = ios && safari && !standalone() && !isShare();
     const content = document.createElement("div");
     content.className = "pwa-install-guide";
@@ -340,9 +351,9 @@
         : installEvent ? "按「安裝」，之後就能從主畫面打開角卡。"
         : "從瀏覽器選單選「安裝應用程式」或「加入主畫面」。");
     }
-    if (showSafariSteps) paragraph("主畫面的 twD20 和瀏覽器各有各的存檔。冒險日誌也要另外匯出，再到主畫面的 twD20 匯入。");
-    else if (ios) paragraph("主畫面的 twD20 和瀏覽器各有各的存檔。要沿用現在的角色，先在這裡匯出角色 JSON 和冒險日誌，再到主畫面的 twD20 匯入。");
-    if (window.SHARE_MODE) paragraph("從主畫面打開的是你自己的角卡，不是這份分享的角色。想留下這個角色，請先匯出 JSON。");
+    if (!isShare() && ios) paragraph(showSafariSteps ? "主畫面的 twD20 和瀏覽器各有各的存檔。"
+      : "主畫面的 twD20 和瀏覽器各有各的存檔。請先選「匯出 JSON → 全部」，再到主畫面的 twD20 匯入備份。");
+    if (isShare()) paragraph("從主畫面打開 twD20 會進入你的角色首頁。想留下這張分享角色卡，請選「另存為我的角色」或「匯出 JSON」。");
     paragraph("從主畫面打開，看到「可以離線使用」就能斷網。離線時一樣能改角卡、擲骰、查規則。");
     dialogStatus = paragraph(labels[status]);
     dialogStatus.setAttribute("role", "status");
@@ -384,6 +395,11 @@
   window.registerOfflineCache = registerOfflineCache;
   window.LibraryInstallGuide = Object.freeze({ getPlatform: getLibraryInstallPlatform, open: openLibraryInstallReminder });
   window.shouldRecommendPwaInstall = isSafari => !button.hidden && !standalone() && (ios || isSafari);
+  window.WorkspaceStorageNotice = Object.freeze({
+    showBackup: () => !standalone() && !isShare() && (ios || safari),
+    showInstall: () => window.shouldRecommendPwaInstall(safari),
+    openInstall: showInstall
+  });
   try {
     window.pwaJustUpdated = sessionStorage.getItem(UPDATED_KEY) === "1";
     sessionStorage.removeItem(UPDATED_KEY);
@@ -405,14 +421,14 @@
   window.addEventListener("load", () => setTimeout(() => registerOfflineCache(), 3000));
 
   function markInteraction(event) {
-    if (!event.target?.closest?.("#legal-modal")) interacted = true;
+    if (!event.target?.closest?.("#legal-modal")) interactionCount++;
   }
 
   function enableMenu() {
     if (!button.hidden) return;
     button.hidden = false;
     render();
-    button.addEventListener("click", showInstall);
+    button.addEventListener("click", () => showInstall());
     window.addEventListener("beforeinstallprompt", event => {
       if (event.isTrusted !== true || typeof event.prompt !== "function") return;
       event.preventDefault();

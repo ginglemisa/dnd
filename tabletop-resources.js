@@ -583,7 +583,7 @@
       const completed = await globalScope.AppDialog.showContent({
         title: `完成${name}`, content, cancelLabel: "取消", confirmLabel: `完成${name}`,
         trigger, dismissOnBackdrop: false,
-        resolveConfirm() {
+        async resolveConfirm() {
           if (companion?.use.checked && (!companion.ability.value || !companion.amount.value.trim()
             || !Number.isSafeInteger(Number(companion.amount.value)) || Number(companion.amount.value) < 0 || Number(companion.amount.value) > 999)) {
             const field = !companion.ability.value ? companion.ability : companion.amount;
@@ -596,7 +596,7 @@
             alchemy: alchemyFields.filter(({ input }) => input.checked).map(({ featureId }) => featureId),
             recovery: Object.fromEntries(recoveryFields.map(field => [field.key, field.read()])),
             companion: companion?.use.checked ? { ability: companion.ability.value, amount: Number(companion.amount.value) } : null };
-          const result = globalScope.TabletopMode.commitRest(kind, selection, context.token);
+          const result = await globalScope.TabletopMode.commitRest(kind, selection, context.token);
           if (!result.ok) { error.textContent = result.reason; return false; }
           itemCharges = result.itemCharges || [];
           expiredCrafted = result.expiredCrafted || [];

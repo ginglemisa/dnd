@@ -326,8 +326,8 @@
   }
 
   // 刪除：先改內容庫（失敗時角色不動），再清掉目前角色的準備、法術書與額外法術，立刻存角色。
-  function removeSpell(spell) {
-    const result = content().removeSpell(spell.spellId);
+  async function removeSpell(spell) {
+    const result = await content().removeSpell(spell.spellId, { expected: spell });
     if (!result.ok) return result;
     const management = globalScope.SpellManagement;
     (management?.getPlayerEntries?.() || []).filter(entry => entry.spellId === spell.spellId)
@@ -345,6 +345,7 @@
       case "builtin": return "已有同名的內建法術，請換一個名稱。";
       case "duplicate": return "資料庫裡已有同名的自創法術，請換一個名稱。";
       case "limit": return `無法儲存：自創法術已達上限（${content().ADD_LIMITS.spells} 個），可能是在其他分頁新增的。如需新增，請先刪除不需要的作品。`;
+      case "bytes": case "stale": return content().writeFailureMessage(result);
       case "storage": return "無法寫入本機儲存，編輯內容已保留，請重試。";
       case "newer": case "invalid": return content().getStatus?.().readable === false ? `無法儲存：${content().getStatus().message}` : "無法儲存，請檢查欄位或重新開啟編輯。";
       case "not-found": return "這個法術已在其他分頁刪除。";
@@ -365,7 +366,7 @@
       duration: "instant", durationText: "", concentration: false, description: "", classes: [] };
     let error;
     let classFieldset;
-    let deleteRequested = false;
+    let deleteRequested = null;
     let dialogControls = null;
     // 開視窗時的這一筆（儲存時重讀內容庫比對：其他分頁改了或刪了時先問）。
     const base = record ? JSON.stringify(record) : "";
@@ -418,7 +419,7 @@
       return wrap;
     };
     const limits = content().SPELL_LIMITS;
-    // 敘述的上限：編輯儲存只收 3000 字（21.37）；以前存的較長的法術照常使用、完整顯示，要刪短才能儲存（輸入框的硬上限放寬到原本的長度）。
+    // 讀檔與編輯共用上限，計數器仍完整顯示任何已輸入的文字。
     const editLimit = content().SPELL_EDIT_DESCRIPTION || limits.description;
     const formatCount = number => number.toLocaleString("en-US");
     const outcome = await globalScope.AppDialog.showContent({
@@ -531,7 +532,7 @@
           remove.addEventListener("click", async () => {
             const latest = getRecord(record.spellId);
             if (latest && await confirmDelete(latest, remove) === true) {
-              deleteRequested = true;
+              deleteRequested = latest;
               dialogControls?.close("delete");
             }
           });
@@ -602,9 +603,11 @@
         }
         // 多分頁：儲存時重讀那一格；這一筆被其他分頁存過或刪了時，問要放棄這裡的修改，還是覆蓋（刪了的話存回去）。
         let restore = false;
+        let expected;
         if (record) {
+          await content().refreshWorkspace?.();
           content().load?.();
-          const latest = getRecord(record.spellId);
+          const latest = expected = getRecord(record.spellId) || null;
           const conflict = !latest ? "deleted" : JSON.stringify(latest) !== base ? "changed" : "";
           if (conflict) {
             const deleted = conflict === "deleted";
@@ -620,7 +623,7 @@
             restore = deleted;
           }
         }
-        const saved = content().saveSpell(next, record?.spellId || "", { restore });
+        const saved = await content().saveSpell(next, record?.spellId || "", { restore, expected });
         if (!saved.ok) {
           if (saved.reason === "builtin" || saved.reason === "duplicate") return fail("nameZh", failureMessage(saved));
           error.textContent = failureMessage(saved);
@@ -633,13 +636,13 @@
     });
     content().closeNameTips();
     if (outcome === "delete" && deleteRequested && record) {
-      const latest = getRecord(record.spellId) || record;
-      const removed = removeSpell(latest);
+      const latest = deleteRequested;
+      const removed = await removeSpell(latest);
       if (removed.ok) {
         globalScope.AppDialog.notify(`已刪除自創法術「${latest.nameZh}」。`, { tone: "success" });
         return "deleted";
       }
-      globalScope.AppDialog.notify(failureMessage(removed), { tone: "warning" });
+      if (removed.reason !== "cancel") globalScope.AppDialog.notify(failureMessage(removed), { tone: "warning" });
       return false;
     }
     return outcome && typeof outcome === "object" ? "saved" : false;

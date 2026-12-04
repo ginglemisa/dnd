@@ -1631,8 +1631,8 @@
       initialFocus: "primary", dismissOnBackdrop: false,
       actions: [
         { label: "取消", value: false },
-        { label: "施放", intent: "primary", resolve: () => {
-          const result = globalScope.runCraftedInventoryTransaction(() => {
+        { label: "施放", intent: "primary", resolve: async () => {
+          const result = await globalScope.runCraftedInventoryTransaction(() => {
             const latestBlocker = mode.getCastingBlocker();
             const latest = getStoredSpellState(entry);
             if (latestBlocker?.blocked || latest.blocked) return { ok: false, message: latestBlocker?.reason || latest.blocked };

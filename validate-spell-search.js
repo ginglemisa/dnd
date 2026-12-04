@@ -7,6 +7,7 @@ const http = require("node:http");
 const vm = require("node:vm");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 const { routeReferenceOnlySpells } = require("./tools/regression-reference-only-spells");
 
 // Code moved out of index.html loads in place as local scripts without defer/async.
@@ -49,11 +50,11 @@ async function main() {
     await page.addInitScript(() => { try { for (const key of ["dnd.diceSystemEnabled.v1", "dnd.inventoryWeightHidden.v1"]) if (localStorage.getItem(key) === null) localStorage.setItem(key, "false"); } catch {} });
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
-    await page.goto(`http://127.0.0.1:${server.address().port}/?analytics=owner`);
+    await gotoWorkspaceSheet(page, `http://127.0.0.1:${server.address().port}/?analytics=owner`);
     assert.deepEqual(await page.evaluate(() => [
       typeof window.searchAllSpells, typeof window.clearSpellSearchResults, typeof window.applyEquipmentFilter
     ]), ["function", "function", "function"], "toolbar and onboarding compatibility APIs are available");
-    await page.locator("#legal-ack-btn").click();
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     if (process.argv.includes("--equipment-only")) {
       await validateEquipmentSearch(page);
       assert.deepEqual(errors, [], "no browser errors");
@@ -242,13 +243,15 @@ async function validateCustomSpellSearchAndScrolls(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   try {
-    await page.goto(url);
-    await page.locator("#legal-ack-btn").click();
-    const spellId = await page.evaluate(() => {
-      applyStateObject({ class: "wizard", level: "3", race: "human", background: "sage", "spellcasting-ability": "int" });
-      return UserContent.saveSpell({ nameZh: "星火彈", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
+    const spellId = await page.evaluate(async () => {
+      applyStateObject({ class: "wizard", level: "3", race: "human", background: "sage", "spellcasting-ability": "int",
+        __spellManagement: { version: 2, manual: false, entries: [] } });
+      const result = await UserContent.saveSpell({ nameZh: "星火彈", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
         rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
-        concentration: false, description: "星火造成 1d6 光耀傷害", classes: ["sorcerer", "wizard"] }).spell.spellId;
+        concentration: false, description: "星火造成 1d6 光耀傷害", classes: ["sorcerer", "wizard"] });
+      return result.spell.spellId;
     });
     await page.locator('[aria-controls="tab-spells"]').click();
     await page.locator("#spell-search-fab").click();
@@ -297,7 +300,11 @@ async function validateCustomSpellSearchAndScrolls(browser, url) {
     assert.equal(await page.evaluate(id => { applyStateObject({ ...collectStateObject(), class: "cleric" }); return getSpellScrollAccess(id).allowed; }, spellId), false,
       "scroll access follows the class list");
     // 刪除作品：卷軸留著（名稱照舊），對不到法術。
-    await page.evaluate(id => UserContent.removeSpell(id), spellId);
+    assert.equal(await page.evaluate(() => saveAllFields()), true);
+    await page.evaluate(id => { window.__spellRemoval = UserContent.removeSpell(id); }, spellId);
+    const removal = page.getByRole("alertdialog", { name: "移除「星火彈」？", exact: true });
+    await removal.getByRole("button", { name: "移除作品", exact: true }).click();
+    assert.equal(await page.evaluate(async () => (await window.__spellRemoval).ok), true);
     assert.deepEqual(await page.evaluate(id => { const entry = Inventory.getState().items.find(item => item.spellId === id); return [Boolean(entry), Inventory.getScrollSpellId(entry)]; }, spellId),
       [true, ""], "deleting the work keeps the scroll");
     // 卷軸的名稱與詳情顯示「找不到的自創法術」；存檔的名稱、spellId、數量不變。
@@ -330,8 +337,8 @@ async function validateReferenceOnlySpells(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   try {
-    await page.goto(url);
-    await page.locator("#legal-ack-btn").click();
+    await gotoWorkspaceSheet(page, url);
+    if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => [SpellCatalog.getSpell("wish"), SpellCatalog.getReferenceSpell("wish")?.playable, SpellCatalog.getMaxLevel()]),
       [undefined, false, 9], "the fixture turns Wish into a lookup-only spell");
     await page.locator('[aria-controls="tab-spells"]').click();
@@ -575,14 +582,14 @@ async function validateToolProficiencyDetails(page) {
   const shared = await page.context().browser().newPage();
   await shared.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   try {
-    await shared.goto(shareUrl.href);
+    await gotoWorkspaceSheet(shared, shareUrl.href);
     await shared.waitForFunction(() => document.getElementById("monk-tool-proficiency-1")?.value === "長笛");
     assert.equal(await shared.locator("#tool-proficiency-1").inputValue(), "骰子");
   } finally { await shared.close(); }
   await page.evaluate(() => flushPendingAutosave());
   const reloadUrl = new URL(shareUrl.href);
   reloadUrl.hash = "";
-  await page.goto(reloadUrl.href);
+  await gotoWorkspaceSheet(page, reloadUrl.href);
   await page.waitForFunction(() => document.getElementById("monk-tool-proficiency-1")?.value === "長笛");
   if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
   await tab("skills");
@@ -1310,14 +1317,14 @@ async function validateMagicItemCatalog(page) {
 
   // 自訂物品（6a，規劃 22.6 第 4 點、21.32）：內容庫的作品掛進魔法物品目錄的使用者物品層。「查一件」與裝備欄位的枚舉認得，
   // 「列清單」（魔法商店、類別、快速創角、搜尋）不列；名稱結尾「(自訂)」，畫面上去掉；顯示名稱重複的內容庫整份拒絕。
-  const userLayer = await page.evaluate(() => {
+  const userLayer = await page.evaluate(async () => {
     const catalog = window.MagicItemCatalog;
     const library = { version: 1, feats: [], items: [
       { id: "user-item-frost001", kind: "base", name: "霜嚙", rarity: "uncommon", base: "長劍", damageType: "cold" },
       { id: "user-item-owl00001", kind: "wondrous", name: "夜梟護符", rarity: "rare", use: "worn", attunement: true, weight: 0.5 },
       { id: "user-item-wand0001", kind: "wondrous", name: "橡木短杖", rarity: "common", use: "held" }
     ] };
-    window.UserContent.replaceLibrary(library);
+    await window.UserContent.replaceLibrary(library);
     const out = {
       all: catalog.getAll().some(item => item.id.startsWith("user-item-")),
       allUser: catalog.getAll({ includeUser: true }).filter(item => item.id.startsWith("user-item-")).map(item => item.name),
@@ -1335,12 +1342,10 @@ async function validateMagicItemCatalog(page) {
       ammoBase: window.UserContent.normalizeLibrary({ version: 1, feats: [], items: [{ ...library.items[0], base: "箭矢" }] }),
       suffixName: window.UserContent.normalizeLibrary({ version: 1, feats: [], items: [{ ...library.items[0], name: "霜嚙(自訂)" }] })
     };
-    return catalog.getText("user-item-frost001").then((text) => {
-      out.text = text;
-      window.UserContent.replaceLibrary(undefined);
-      out.cleared = catalog.getEquipmentVariants().some(variant => variant.id.startsWith("user-item-"));
-      return out;
-    });
+    out.text = await catalog.getText("user-item-frost001");
+    await window.UserContent.replaceLibrary(undefined);
+    out.cleared = catalog.getEquipmentVariants().some(variant => variant.id.startsWith("user-item-"));
+    return out;
   });
   assert.equal(userLayer.all, false, "custom items are not listed in the magic item lists (shop, categories, quick build, search)");
   assert.deepEqual(userLayer.allUser, ["霜嚙(自訂)", "夜梟護符(自訂)", "橡木短杖(自訂)"], "the equipment enumeration can include custom items");
@@ -2577,8 +2582,11 @@ async function validateItemSpells(page) {
     const card = document.querySelector(`.tabletop-spell-button[data-spell-source-key="magic-item:user-item-wand6c01:${id}"]`).closest(".tabletop-spell-card");
     return [card.querySelector(".tabletop-spell-card__source").textContent, card.classList.contains("is-depleted")];
   })), [["星塵魔杖2/7", false], ["星塵魔杖2/7", false], ["星塵魔杖", false]], "the tabletop item group lists the custom item by its own name");
-  await page.evaluate(() => { TabletopMode.setMode("sheet"); applyStateObject({ class: "fighter", level: "5", mainHand: "", __inventory: { version: 1, items: [] } });
-    UserContent.replaceLibrary({ version: 1, feats: [] }); });
+  await page.evaluate(async () => {
+    TabletopMode.setMode("sheet");
+    applyStateObject({ class: "fighter", level: "5", mainHand: "", __inventory: { version: 1, items: [] } });
+    await UserContent.replaceLibrary({ version: 1, feats: [] });
+  });
 }
 
 // 同名物品分堆：拆分、拖曳合併（醫療包總次數不變）、商店新標籤、裝備從物品欄拿 1 件、卸除成為獨立標籤與舊資料轉換。
@@ -3988,12 +3996,12 @@ async function validateEquipmentShop(page) {
 // Quick build shops with a temporary wallet and its own cart; the card only changes on import.
 async function validateQuickBuildShop(page) {
   await page.setViewportSize({ width: 1100, height: 850 });
-  const cardSnapshot = () => page.evaluate(() => ({ state: collectStateObject(), saved: localStorage.getItem("dndchar_autosave_v1") }));
+  const cardSnapshot = () => page.evaluate(() => ({ state: collectStateObject(), saved: getStoredCharacterAutosave() }));
   const costly = await page.evaluate(() => window.EQUIPMENT_SHOP_ITEMS
     .find(item => item.currency === "金幣" && item.amount >= 200 && !item.bundle && !Number.isInteger(item.spellLevel))?.name);
   assert.ok(costly, "catalog has an item above the starting gold");
-  await page.evaluate(() => {
-    saveAllFields();
+  await page.evaluate(async () => {
+    await saveAllFields();
     const draft = quickBuild.createDraft();
     Object.assign(draft.choices, { background: "soldier", race: "dwarf", class: "barbarian", classEquipmentMethod: "gold", classOptions: { skills: ["察覺", "求生"] } });
     draft.ui.currentStepId = "equipment";

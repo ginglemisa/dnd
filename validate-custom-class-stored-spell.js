@@ -17,7 +17,6 @@ const CLASS = {
     spellStorage: { target: "weaponOrFocus", maxLevel: 2, castingTime: "action", uses: 2 } }]
 };
 const FEATURE = CLASS.id + "-f1";
-const STORAGE = ["dndchar_autosave_v1", "dndchar_autosave_protected_v1"];
 const DICE = "dnd.diceRollHistory.v1";
 
 async function ready(page) {
@@ -26,6 +25,15 @@ async function ready(page) {
 
 async function open(page, url) {
   await page.goto(url);
+  const home = page.locator("#workspace-home");
+  const add = home.getByRole("button", { name: "新增角色", exact: true });
+  await add.waitFor();
+  const existing = home.locator(".workspace-character").first();
+  if (await existing.count()) await existing.click();
+  else {
+    await add.click();
+    await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
+  }
   await ready(page);
   const close = page.locator("#legal-close-btn");
   if (await close.isVisible()) await close.click();
@@ -43,14 +51,15 @@ async function runCore(browser, url) {
     await itemDialog.locator('[data-item-spell="stored-spell"]').getByRole("button", { name: /^從.*施放/u }).click();
     await castDialog.waitFor();
   };
-  const read = (target = page) => target.evaluate(({ storage, dice }) => ({
+  const read = (target = page) => target.evaluate(async dice => ({
     items: Inventory.getState().items, concentration: TabletopMode.getConcentrationSpellId(),
-    slots: collectStateObject().__spellSlotsUsed || {}, saved: storage.map(key => localStorage.getItem(key)), dice: localStorage.getItem(dice)
-  }), { storage: STORAGE, dice: DICE });
+    slots: collectStateObject().__spellSlotsUsed || {}, saved: (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state,
+    dice: localStorage.getItem(dice)
+  }), DICE);
   try {
     await open(page, url);
-    const setup = await page.evaluate(({ record, feature }) => {
-      const result = UserContent.replaceLibrary({ version: 2, classes: [record] });
+    const setup = await page.evaluate(async ({ record, feature }) => {
+      const result = await UserContent.replaceLibrary({ version: 2, classes: [record] });
       if (!result.ok) throw new Error(JSON.stringify(result));
       applyStateObject({ __saveVersion: 7, class: record.id, level: "3", race: "human", background: "soldier",
         "spellcasting-ability": "int", int: "18", wis: "12", hp: "22", "hp-display": "22", __multiclass: { enabled: true,
@@ -74,7 +83,7 @@ async function runCore(browser, url) {
       const available = TabletopMode.getSpellStorageContext(feature);
       const choice = available.spells.find(item => item.record.spellId === "burning-hands" && item.record.source.classId === record.id);
       const preview = TabletopMode.getSpellStoragePreview(available, choice.key, target);
-      const stored = TabletopMode.commitSpellStorage(feature, choice.key, target, preview.token);
+      const stored = await TabletopMode.commitSpellStorage(feature, choice.key, target, preview.token);
       if (!stored.ok) throw new Error(JSON.stringify(stored));
       return { ordinary, target, magic, spells: available.spells, targets: available.targets.map(item => item.entry.uid) };
     }, { record: CLASS, feature: FEATURE });
@@ -87,10 +96,11 @@ async function runCore(browser, url) {
     const first = await read();
     assert.equal(first.items.find(item => item.uid === setup.ordinary).storedSpell, undefined);
     assert.equal(first.items.find(item => item.uid === setup.target).storedSpell.stats.saveDc, 15);
-    assert.equal(JSON.parse(first.saved[0]).__autosaveProtected, true);
-    assert.equal(JSON.parse(first.saved[1]).__saveVersion, 8);
+    assert.equal(first.saved.__saveVersion, 8);
+    assert.equal(first.saved.__inventory.items.find(item => item.uid === setup.target).storedSpell.stats.saveDc, 15);
+    assert.equal(await page.evaluate(() => localStorage.getItem("dndchar_autosave_protected_v1")), null);
 
-    await page.evaluate(uid => {
+    await page.evaluate(async uid => {
       const int = document.getElementById("int");
       int.value = "10";
       int.dispatchEvent(new Event("input", { bubbles: true }));
@@ -99,7 +109,7 @@ async function runCore(browser, url) {
       const e = new Event("change", { bubbles: true });
       e.inventoryEquipmentUid = uid;
       hand.dispatchEvent(e);
-      saveAllFields();
+      if (!await saveAllFields()) throw new Error("無法儲存穿戴實例");
       DiceRoller.setEnabled(true);
     }, setup.target);
     await open(page, url);
@@ -141,22 +151,22 @@ async function runCore(browser, url) {
     const beforeError = await read();
     await beginCast(setup.target);
     assert.match(await castDialog.innerText(), /法術效果請依說明自行處理/u);
-    await page.evaluate(key => {
-      window.restoreStorageWriteForTest = Storage.prototype.setItem;
-      Storage.prototype.setItem = function (target, value) {
-        if (target === key) throw new DOMException("test", "QuotaExceededError");
-        return window.restoreStorageWriteForTest.call(this, target, value);
+    await page.evaluate(() => {
+      window.restoreStorageWriteForTest = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === "characters") throw new DOMException("test", "QuotaExceededError");
+        return window.restoreStorageWriteForTest.apply(this, args);
       };
-    }, STORAGE[1]);
+    });
     await castDialog.getByRole("button", { name: "施放", exact: true }).click();
     await castDialog.getByRole("alert").getByText("無法儲存這次施放，未消耗次數。", { exact: true }).waitFor();
     assert.deepEqual(await read(), beforeError);
-    await page.evaluate(() => { Storage.prototype.setItem = window.restoreStorageWriteForTest; });
+    await page.evaluate(() => { IDBObjectStore.prototype.put = window.restoreStorageWriteForTest; });
     await castDialog.getByRole("button", { name: "施放", exact: true }).click();
     await page.waitForFunction(uid => Inventory.getEntry(uid).storedSpell.used === 1 && TabletopMode.getConcentrationSpellId() === "fog-cloud", setup.target);
     const fog = await read();
     assert.equal(fog.dice, beforeError.dice, "manual casting does not roll");
-    assert.equal(JSON.parse(fog.saved[1]).concentrationSpellId, "fog-cloud", "the charge and concentration persist in the same write");
+    assert.equal(fog.saved.concentrationSpellId, "fog-cloud", "the charge and concentration persist in the same write");
     assert.deepEqual(fog.slots, beforeCancel.slots);
 
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
@@ -209,7 +219,7 @@ async function runCore(browser, url) {
     assert.equal((await read()).items.find(item => item.uid === setup.target).storedSpell.used, 2);
     await viewer.close();
 
-    const backup = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
+    const backup = await page.evaluate(() => collectStateObject());
     // 匯入另一台裝置時只保留一般職業、儲法物品與已用次數，原職業作品不在資料庫。
     backup.class = "fighter";
     delete backup.__multiclass;
@@ -218,12 +228,14 @@ async function runCore(browser, url) {
     backup.__inventory.items.find(item => item.uid === setup.target).storedSpell.used = 1;
     const other = await browser.newPage();
     try {
-      await open(other, url);
-      assert.equal(await other.evaluate(key => localStorage.getItem(key), STORAGE[1]), null);
+      await other.goto(url);
+      await other.locator("#workspace-home").waitFor();
+      assert.equal(await other.evaluate(async () => (await WorkspaceCharacters.list()).length), 0);
       await other.locator("#import-json-file").setInputFiles({ name: "stored-spell.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
-      await other.waitForFunction(uid => window.Inventory?.getEntry(uid)?.storedSpell?.used === 1 && !sessionStorage.getItem("dnd.pendingJsonImport.v1"), setup.target);
+      await other.getByRole("button", { name: "合併並匯入", exact: true }).click();
+      await other.waitForFunction(uid => window.Inventory?.getEntry(uid)?.storedSpell?.used === 1, setup.target);
       assert.equal(await other.evaluate(() => Inventory.getState().equipped.mainHand), setup.target);
-      assert.equal(await other.evaluate(key => JSON.parse(localStorage.getItem(key)).__saveVersion, STORAGE[1]), 8);
+      assert.equal(await other.evaluate(async () => (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state.__saveVersion), 8);
       assert.equal(await other.evaluate(id => UserContent.getClassRecord(id), CLASS.id), null);
       await other.evaluate(uid => InventoryUI.openItemDialog(uid), setup.target);
       await other.locator('[data-variant="inventory-item"]').getByRole("button", { name: /^從.*施放/u }).click();
@@ -237,7 +249,7 @@ async function runCore(browser, url) {
       const context = TabletopMode.getSpellStorageContext(feature);
       const choice = context.spells.find(item => item.record.spellId === "fog-cloud");
       const preview = TabletopMode.getSpellStoragePreview(context, choice.key, uid);
-      if (!TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token).ok) throw new Error("無法將法術存進火焰法杖");
+      if (!(await TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token)).ok) throw new Error("無法將法術存進火焰法杖");
       const row = () => TabletopSpells.getStoredSpellEntry(Inventory.getEntry(uid));
       const blocked = () => TabletopSpells.logic.getItemSpellState(row()).blocked;
       const before = blocked();
@@ -294,24 +306,26 @@ async function runCore(browser, url) {
     const customSpell = { spellId: "custom-spell-stored-mist", nameZh: "織霧", level: 1, school: "塑能", castingTime: "action",
       ritual: false, rangeType: "touch", rangeFeet: 10, verbal: true, somatic: true, material: false, duration: "instant",
       concentration: false, description: "霧在物品四周擴散。", classes: [CLASS.id] };
-    const missing = await page.evaluate(({ spell, author, feature, uid }) => {
-      const known = UserContent.replaceLibrary({ version: 2, classes: [author], spells: [spell] });
+    await page.evaluate(async ({ spell, author, feature, uid }) => {
+      const known = await UserContent.replaceLibrary({ version: 2, classes: [author], spells: [spell] });
       if (!known.ok || !SpellManagement.addPlayerSpell(spell.spellId, { spellClass: author.id })) throw new Error("無法掛自創法術");
       const context = TabletopMode.getSpellStorageContext(feature);
       const choice = context.spells.find(item => item.record.spellId === spell.spellId);
       const preview = TabletopMode.getSpellStoragePreview(context, choice.key, uid);
-      const wrote = TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token);
+      const wrote = await TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token);
       if (!wrote.ok) throw new Error(JSON.stringify(wrote));
       const stored = Inventory.getEntry(uid).storedSpell;
-      const removed = UserContent.replaceLibrary({ version: 2, classes: [author] });
-      return { removed, stored, current: Inventory.getEntry(uid).storedSpell,
-        blocked: TabletopSpells.logic.getItemSpellState(TabletopSpells.getStoredSpellEntry(Inventory.getEntry(uid))).blocked };
+      window.removedWorkForTest = UserContent.replaceLibrary({ version: 2, classes: [author] }).then(removed =>
+        ({ removed, stored, current: Inventory.getEntry(uid).storedSpell,
+          blocked: TabletopSpells.logic.getItemSpellState(TabletopSpells.getStoredSpellEntry(Inventory.getEntry(uid))).blocked }));
     }, { spell: customSpell, author: CLASS, feature: FEATURE, uid: setup.magic });
+    await page.getByRole("button", { name: "移除作品", exact: true }).click();
+    const missing = await page.evaluate(() => window.removedWorkForTest);
     assert.equal(missing.removed.ok, true);
     assert.deepEqual(missing.current, missing.stored);
     assert.equal(missing.blocked, "找不到這個自創法術，無法使用儲存的法術。");
-    assert.equal(await page.evaluate(({ uid, author, spell }) => {
-      UserContent.replaceLibrary({ version: 2, classes: [author], spells: [spell] });
+    assert.equal(await page.evaluate(async ({ uid, author, spell }) => {
+      await UserContent.replaceLibrary({ version: 2, classes: [author], spells: [spell] });
       return TabletopSpells.logic.getItemSpellState(TabletopSpells.getStoredSpellEntry(Inventory.getEntry(uid))).blocked;
     }, { uid: setup.magic, author: CLASS, spell: customSpell }), "");
     assert.equal(await page.evaluate(id => collectShareState().__userContent.spells.some(spell => spell.spellId === id), customSpell.spellId), true);
@@ -325,10 +339,10 @@ async function runCore(browser, url) {
     assert.equal(mapped.imported.featureId, "user-cl-renamed1-f1");
     assert.deepEqual(mapped.imported.source, { key: "legacy-custom:custom-spell-stored-rename", classId: "user-cl-renamed1" });
     assert.equal(mapped.live.spellId, customSpell.spellId);
-    const mappedTemplate = await page.evaluate(uid => {
+    const mappedTemplate = await page.evaluate(async uid => {
       const candidate = { id: "user-item-shiftarm", kind: "base", name: "回音劍", base: "長劍", rarity: "common", text: "刀身傳來遠方風聲。" };
       const library = UserContent.getLibrary();
-      if (!UserContent.replaceLibrary({ ...library, items: [...(library.items || []), candidate] }).ok) throw new Error("Expected the renamed template.");
+      if (!(await UserContent.replaceLibrary({ ...library, items: [...(library.items || []), candidate] })).ok) throw new Error("Expected the renamed template.");
       const entry = { uid, itemId: "長劍", magic: { id: "user-item-oldblade" }, quantity: 1, storedSpell: Inventory.getEntry(uid).storedSpell };
       const source = { mainHand: "舊劍", __inventory: { version: 1, items: [entry], equipped: { mainHand: uid } } };
       const result = remapImportedStoredSpells(source, [{ kind: "items", sourceId: "user-item-oldblade", id: candidate.id }]);
@@ -346,11 +360,12 @@ async function runCore(browser, url) {
     await castDialog.getByRole("button", { name: "施放", exact: true }).click();
     await page.waitForFunction(uid => Inventory.getEntry(uid).storedSpell.used === 1, setup.magic);
     assert.equal((await read()).dice, beforeCustom.dice);
-    const craftedOnly = await page.evaluate(({ author, feature, spell, existing }) => {
+    const craftedOnly = await page.evaluate(async ({ author, feature, spell, existing }) => {
       const rule = { ...author, features: author.features.map(item => ({
         ...item, spellStorage: { ...item.spellStorage, target: "crafted" }
       })) };
-      if (!UserContent.replaceLibrary({ version: 2, classes: [rule], spells: [spell] }).ok) throw new Error("無法更新成品限定能力");
+      const library = UserContent.getLibrary();
+      if (!(await UserContent.replaceLibrary({ ...library, classes: [rule], spells: [spell] })).ok) throw new Error("無法更新成品限定能力");
       const make = classId => {
         const source = { classId, featureId: classId + "-f1", optionId: classId + "-f1-o1", expiry: "keep" };
         return Inventory.commitCraftedPlan(Inventory.planCraftedItem({ itemId: "短劍" }, source)).created.uid;
@@ -360,7 +375,7 @@ async function runCore(browser, url) {
       const context = TabletopMode.getSpellStorageContext(feature);
       const choice = context.spells.find(item => item.record.spellId === "fog-cloud");
       const preview = TabletopMode.getSpellStoragePreview(context, choice.key, own);
-      const stored = TabletopMode.commitSpellStorage(feature, choice.key, own, preview.token);
+      const stored = await TabletopMode.commitSpellStorage(feature, choice.key, own, preview.token);
       const edited = { ...stored.record, stats: { ...stored.record.stats, saveDc: 98 } };
       return { own, foreign, targets: context.targets.map(target => target.entry.uid), saved: stored.ok,
         forged: Inventory.setStoredSpell(own, edited), ordinary: Inventory.getEntry(existing).storedSpell.used };

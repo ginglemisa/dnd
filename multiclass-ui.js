@@ -371,7 +371,9 @@
     const options = document.createElement("div");
     options.className = "class-feature-options multiclass-entry__options";
     if (rules && (rules.subclasses?.length || (rules.source === "user" && entry.subclassId)) && level >= rules.subclassLevel) {
-      options.appendChild(optionWrap(buildSubclassSelect(entry, index, rules), { subclass: true }));
+      const select = buildSubclassSelect(entry, index, rules);
+      options.appendChild(optionWrap(select, { subclass: true }));
+      globalScope.SubclassControl?.sync(select, rules.subclassLevel && rules.subclasses.length === 1);
     }
     if (rules && globalScope.hasClassFeature?.(entry.classId, DRUID_LAND_FEATURE, level, entry.subclassId || rules.defaultSubclass)) {
       options.appendChild(optionWrap(buildDruidLandSelect(entry, index), { collapsedLabel: "兼職德魯伊的大地結社地貌" }));

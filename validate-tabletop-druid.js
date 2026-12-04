@@ -7,16 +7,35 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
+
+async function exportRoleJson(page) {
+  await page.locator("#utility-menu-toggle").click();
+  await page.locator("#export-json-btn").click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"), page.getByRole("button", { name: "純角色資料", exact: true }).click()
+  ]);
+  return fs.promises.readFile(await download.path(), "utf8");
+}
+
+async function importRoleJson(page, file) {
+  const previousRoleId = new URL(page.url()).searchParams.get("character");
+  await page.locator("#import-json-file").setInputFiles(file);
+  await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+  await page.waitForURL(next => next.searchParams.has("character") && next.searchParams.get("character") !== previousRoleId);
+  await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() &&
+    document.getElementById("alignment")?.dataset.autosaveBound === "true");
+}
 
 async function checkPolymorph(browser, baseUrl) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   try {
-    await page.goto(`${baseUrl}/index.html?analytics=owner`);
+    await gotoWorkspaceSheet(page, `${baseUrl}/index.html?analytics=owner`);
     await page.waitForFunction(() => Boolean(window.TabletopPolymorph));
-    await page.check("#legal-dismiss");
-    await page.click("#legal-close-btn");
+    if (await page.locator("#legal-dismiss").isVisible()) await page.check("#legal-dismiss");
+    if (await page.locator("#legal-close-btn").isVisible()) await page.click("#legal-close-btn");
     await page.evaluate(() => {
       applyStateObject({ __autoCalculatedChecks: true, class: "wizard", level: "7", hp: "20", con: "14", int: "18" });
       TabletopMode.setMode("tabletop");
@@ -92,12 +111,12 @@ async function checkPolymorph(browser, baseUrl) {
     await creature.locator('[data-creature-action="ink"]').getByRole("checkbox").check();
     assert.deepEqual((await state()).activeStates[0].used, { ink: 1 });
     await creature.getByRole("button", { name: "關閉", exact: true }).click();
-    await page.evaluate(() => {
+    assert.equal(await page.evaluate(() => {
       const saved = JSON.parse(JSON.stringify(collectStateObject()));
       validateCharacterState(saved);
       TabletopMode.applyState(saved);
-      saveAllFields();
-    });
+      return saveAllFields();
+    }), true);
     await page.reload();
     await page.waitForFunction(() => TabletopMode.getActiveStateRecord("spell-polymorph")?.used?.ink === 1);
     assert.equal((await state()).activeStates[0].by, "other");
@@ -204,7 +223,7 @@ async function checkPersistentSpells(page) {
     }, { ui, theme });
     for (const c of colors) { assert.equal(c[0], c[1]); assert.equal(c[2], c[3]); assert.equal(c[4], c[5]); }
   }
-  await page.evaluate(() => { saveAllFields(); });
+  assert.equal(await page.evaluate(() => saveAllFields()), true);
   await page.reload();
   await page.waitForFunction(() => TabletopMode.collectState().longstriderActive);
   assert.equal(await page.evaluate(() => TabletopMode.collectState().barkskinActive), true);
@@ -629,10 +648,11 @@ async function checkWildShapeFixedBonuses(page) {
   const feat = { id: "user-feat-wildwall", name: "荒原護體", type: "general", effects: [{ name: "護體", text: "測試用。" }],
     grants: { speedBonus: { value: 10 }, acBonus: { value: "proficiency", condition: "noArmor" }, unarmoredAc: { ability: "wis", condition: "noArmor" } } };
   if (await page.evaluate(() => typeof buildPdfFieldPayload !== "function")) await page.addScriptTag({ path: path.join(__dirname, "pdf-field-map.js") });
-  await page.evaluate((feat) => {
+  await page.evaluate(async (feat) => {
+    await UserContent.useWorkspace({ onRemoval: () => true });
     TabletopMode.setMode("sheet");
     TabletopMode.applyState({});
-    UserContent.replaceLibrary({ version: 1, feats: [feat] });
+    await UserContent.replaceLibrary({ version: 1, feats: [feat] });
     applyStateObject({ __autoCalculatedChecks: true, class: "druid", level: "8", str: "10", dex: "14", con: "14", int: "12", wis: "18", cha: "10", hp: "40",
       armor: "獸皮甲", offHand: "", mainHand: "", "speed-input": "30", "derived-feat-druid-level-4": "user-feat-wildwall" });
     TabletopMode.setMode("tabletop");
@@ -654,10 +674,10 @@ async function checkWildShapeFixedBonuses(page) {
   assert.deepEqual(await shape("merge"), { ok: true, ac: "15", speed: "步行 50 呎" }, "merged armor: the no-armor AC bonus and the speed bonus apply; unarmored AC is not compared");
   // 穿著獸皮甲（中甲 12＋敏捷 +2）：沒穿護甲的加值不算。
   assert.deepEqual(await shape("wear"), { ok: true, ac: "14", speed: "步行 50 呎" }, "worn armor: the armor formula without the no-armor bonus");
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     TabletopMode.commitDruidOperation("end", {}, TabletopMode.getDruidContext().token);
     TabletopMode.setMode("sheet");
-    UserContent.replaceLibrary(undefined);
+    await UserContent.replaceLibrary(undefined);
   });
   console.log("Fixed bonuses in wild shape: speed, AC conditions, no unarmored AC comparison and PDF speed passed.");
 }
@@ -668,9 +688,9 @@ async function checkCustomAcMinimum(browser, baseUrl) {
   page.on("pageerror", error => errors.push(error.message));
   await page.addInitScript(() => localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"));
   try {
-    await page.goto(`${baseUrl}/index.html?analytics=owner`);
+    await gotoWorkspaceSheet(page, `${baseUrl}/index.html?analytics=owner`);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode);
-    await page.locator("#legal-close-btn").click();
+    if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
     const druid = { id: "user-sc-acfloor1", class: "druid", name: "星沼結社", shortName: "星沼", featureSeq: 1,
       features: [{ n: 1, level: 3, name: "星沼形態", text: "星光庇護你的荒野形態。" }] };
     const fighter = { id: "user-sc-acfloor2", class: "fighter", name: "燼鐵衛士", shortName: "燼鐵", featureSeq: 1,
@@ -719,26 +739,26 @@ async function checkCustomAcMinimum(browser, baseUrl) {
     await page.evaluate(() => saveAllFields());
     await page.reload();
     await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "cat");
-    await page.locator("#legal-close-btn").click();
+    if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
     assert.equal(await ac(), "16", "autosave restores the current form and its floor");
-    const exported = await page.evaluate(async () => {
-      const share = collectShareState();
-      return { text: collectJsonExportText().text, hash: await encodeStateToHash(share) };
-    });
+    const exported = {
+      text: await exportRoleJson(page),
+      hash: await page.evaluate(() => encodeStateToHash(collectShareState()))
+    };
     assert.ok(exported.text, "the backup passes export validation");
     for (const kind of ["JSON", "share"]) {
       const restored = await browser.newPage();
       restored.on("pageerror", error => errors.push(error.message));
       try {
         await restored.addInitScript(() => localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"));
-        await restored.goto(`${baseUrl}/index.html?analytics=owner${kind === "share" ? exported.hash : ""}`);
+        await gotoWorkspaceSheet(restored, `${baseUrl}/index.html?analytics=owner${kind === "share" ? exported.hash : ""}`);
         if (kind === "JSON") {
-          await Promise.all([restored.waitForEvent("load"), restored.locator("#import-json-file").setInputFiles({
+          await importRoleJson(restored, {
             name: "ac-minimum.json", mimeType: "application/json", buffer: Buffer.from(exported.text)
-          })]);
+          });
         }
-        await restored.waitForFunction(id => document.getElementById("subclass").value === id, druid.id);
+        await restored.waitForFunction(id => document.getElementById("subclass")?.value === id, druid.id);
         assert.deepEqual(await restored.evaluate(id =>
           getActiveEffectSources().find(entry => entry.source.id === id + "-f1")?.effects.acMinimum, druid.id), grant);
         assert.equal(await restored.evaluate(() => TabletopMode.getDruidForm()?.key || ""), kind === "JSON" ? "cat" : "");
@@ -758,9 +778,9 @@ async function checkCustomAcMinimum(browser, baseUrl) {
 
     const item = { id: "user-item-acfloor3", kind: "wondrous", name: "星沼護石", rarity: "rare", use: "worn",
       grants: { acMinimum: { base: 17, ability: "dex" } } };
-    await page.evaluate(({ state, item }) => {
+    await page.evaluate(async ({ state, item }) => {
       TabletopMode.applyState({});
-      UserContent.replaceLibrary({ ...UserContent.getExportState(), items: [item] });
+      await UserContent.replaceLibrary({ ...UserContent.getExportState(), items: [item] });
       applyStateObject({ ...state, offHand: "盾牌", __inventory: { version: 1, items: [
         { uid: "shield", itemId: "盾牌", quantity: 1 },
         { uid: "charm", quantity: 1, worn: true, magic: { id: item.id } }
@@ -846,7 +866,7 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
     } catch {}
   }, library);
   const goto = async () => {
-    await page.goto(`${baseUrl}/index.html?analytics=owner`);
+    await gotoWorkspaceSheet(page, `${baseUrl}/index.html?analytics=owner`);
     await page.waitForFunction(() => Boolean(window.TabletopDruid && window.UserContent));
     await page.evaluate(() => document.getElementById("legal-close-btn")?.click());
   };
@@ -953,16 +973,20 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
   // 刪除作品：比照異獸夥伴，從目前角色的已知形態拿掉（正變成它時一起解除）。
   await goto();
   await setup(4);
-  await page.evaluate(ids => {
+  await page.evaluate(async ids => {
     const run = (op, data) => TabletopMode.commitDruidOperation(op, data, TabletopMode.getDruidContext().token);
     run("known", { keys: ["wolf", ids.wolf] });
     run("shape", { key: ids.wolf });
+    if (!await saveAllFields()) throw new Error("無法儲存使用自創野獸的角色");
     void UserContent.openCreatureEditor(ids.wolf);
   }, { wolf: wolf.id });
   await page.getByRole("button", { name: "刪除這個生物" }).click();
   const confirm = page.locator(".app-dialog").last();
   await confirm.getByText(/荒野形態已知形態有「霧沼狼」。刪除後，已知形態會移除這隻生物；角色目前正變成它，也會一併解除/u).waitFor();
   await confirm.getByRole("button", { name: "刪除", exact: true }).click();
+  const affected = page.getByRole("alertdialog", { name: "移除「霧沼狼」？", exact: true });
+  await affected.getByRole("heading", { name: "受影響的角色", exact: true }).waitFor();
+  await affected.getByRole("button", { name: "移除作品", exact: true }).click();
   await page.waitForFunction(id => !TabletopMode.collectState().druid.knownForms.includes(id), wolf.id);
   assert.equal(await page.evaluate(() => TabletopMode.collectState().druid.formKey), "", "deleting the creature ends the shape");
 
@@ -1070,7 +1094,7 @@ async function checkLegacyDruidSaves(browser, baseUrl) {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     return { context, page, errors, goto: async () => {
-      await page.goto(`${baseUrl}/index.html?analytics=owner${hash}`);
+      await gotoWorkspaceSheet(page, `${baseUrl}/index.html?analytics=owner${hash}`);
       await page.waitForFunction(() => Boolean(window.TabletopDruid && window.TabletopMode));
     } };
   };
@@ -1123,12 +1147,12 @@ async function checkLegacyDruidSaves(browser, baseUrl) {
       const { context, page, errors, goto } = await openPage();
       await goto();
       const file = { ...saved, __tabletopActionPreferences: preferences };
-      await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: `druid-v${version}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) })]);
+      await importRoleJson(page, { name: `druid-v${version}.json`, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
       await page.waitForFunction(() => document.getElementById("class").value === "druid" && TabletopMode.getDruidForm()?.key === "giant_spider" && !autosaveRestoreBlocked);
       const restored = await readDruid(page);
       assert.deepEqual(restored.druid, druid, `version ${version} JSON import restores the druid state, keeping unknown keys`);
       assert.ok(restored.web && restored.hidden.includes(restored.web), `version ${version} JSON import keeps the hidden beast action`);
-      const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text).druid);
+      const exported = JSON.parse(await exportRoleJson(page)).character.state.druid;
       assert.deepEqual(exported, druid, `version ${version} JSON import exports the same druid state`);
       assert.deepEqual(errors, [], "JSON import runtime errors");
       await context.close();
@@ -1174,10 +1198,10 @@ async function main() {
     await page.addInitScript(() => { try { if (localStorage.getItem("dnd.diceSystemEnabled.v1") === null) localStorage.setItem("dnd.diceSystemEnabled.v1", "false"); } catch {} });
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
-    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
+    await gotoWorkspaceSheet(page, `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
     await page.waitForFunction(() => Boolean(window.TabletopDruid));
-    await page.check("#legal-dismiss");
-    await page.click("#legal-close-btn");
+    if (await page.locator("#legal-dismiss").isVisible()) await page.check("#legal-dismiss");
+    if (await page.locator("#legal-close-btn").isVisible()) await page.click("#legal-close-btn");
     await page.selectOption("#class", "druid");
     await page.selectOption("#level", "8");
     await page.selectOption("#race", "human");
@@ -1575,9 +1599,9 @@ async function main() {
     });
     // 法術不放進任何動作按鈕，燃火術只在跑團法術頁施放。
     assert.deepEqual(flameModes, [0, 0, 0], "produce flame stays out of action buttons");
-    await page.evaluate(() => {
+    await page.evaluate(async () => {
       TabletopMode.commitDruidOperation("shape", { key: "wolf" });
-      saveAllFields();
+      await saveAllFields();
     });
     await page.reload();
     await page.waitForFunction(() => TabletopMode.getDruidForm()?.key === "wolf");
@@ -1635,7 +1659,7 @@ async function main() {
     assert.ok(reloaded.druid.knownForms.includes("polar_bear") && reloaded.druid.formKey === "polar_bear", "autosave keeps hidden forms");
     assert.match(reloaded.json, /polar_bear/u, "JSON export keeps hidden forms");
     assert.ok(reloaded.fromShare.includes("polar_bear"), "share restore keeps hidden known form");
-    await page.evaluate(state => { TabletopMode.applyState(state); saveAllFields(); }, beforeHidden);
+    await page.evaluate(state => { TabletopMode.applyState(state); return saveAllFields(); }, beforeHidden);
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); window.scrollTo(0, 0); });
     if (process.env.DND_SCREENSHOT_DIR) {
       fs.mkdirSync(process.env.DND_SCREENSHOT_DIR, { recursive: true });
