@@ -15117,10 +15117,12 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     }, feats);
     await openOverview();
     assert.equal(await overview.locator("h2").textContent(), "自創房規資料庫（這台裝置）");
+    const backupReminder = overview.getByText("作品只儲存在這個瀏覽器。清除瀏覽資料、換瀏覽器或裝置後可能找不到。請到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。", { exact: true });
+    assert.equal(await backupReminder.isVisible(), true, "the overview highlights where the works live and how to back them up");
     assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
-      "這些作品存在這台裝置上。匯出 JSON 時會一起備份；匯入 JSON 時，資料庫會整個換成檔案裡的內容。",
+      "匯入 JSON 時，資料庫會整個換成檔案裡的內容。",
       "分享角色時，只會帶上這個角色用到的作品。「從 JSON 檔加入」只會加入作品，不會更換角色。",
-      "下載的離線單檔版有自己的資料庫，和網站上的不互通。"], "the overview explains where the works live");
+      "下載的離線單檔版有自己的資料庫，和網站上的不互通。"], "the overview explains import, sharing, and the offline library");
     assert.deepEqual(await overview.locator(".app-dialog__actions button").allTextContents(), ["從 JSON 檔加入", "關閉"]);
     assert.equal(await page.evaluate(() => document.getElementById("user-library-merge-file").dataset.stateTransient), "true", "the merge file input never enters the save");
     assert.equal(await page.evaluate(() => document.querySelector('.app-dialog[data-variant="user-library-overview"]').contains(document.activeElement)), true, "focus starts inside the overview");
@@ -15136,7 +15138,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["classes", true], ["subclasses", false], ["races", true], ["backgrounds", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["races", true], ["backgrounds", true], ["classes", true], ["subclasses", false], ["classOptions", true], ["feats", true], ["spells", true], ["items", true], ["creatures", true]], "the category order and collapsed group survive an overview redraw");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 
@@ -15152,6 +15154,18 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
       return [usage.top >= title.bottom - 1, edit.left >= Math.max(title.right, usage.right) - 1, getComputedStyle(unused.querySelector(".user-library-item__usage")).display,
         box(unused).height < box(used).height, body.scrollWidth <= body.clientWidth, Math.round(box(dialog.querySelector(".app-dialog__surface")).bottom) >= window.innerHeight - 1];
     }), [true, true, "none", true, true, true], "phone rows put the status under the name and the edit button on the right");
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+    await overview.waitFor({ state: "detached" });
+
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openOverview();
+    assert.equal(await backupReminder.evaluate(notice => {
+      const body = notice.closest(".app-dialog__body");
+      const top = body.getBoundingClientRect().top;
+      const bottom = body.getBoundingClientRect().bottom;
+      const box = notice.getBoundingClientRect();
+      return body.scrollTop === 0 && box.top >= top && box.bottom <= bottom;
+    }), true, "the backup reminder fits in the initially visible content at 320px");
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
   } finally {
     await page.close();

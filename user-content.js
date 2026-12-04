@@ -19477,7 +19477,7 @@
   // 職業選項一組有兩個「＋新增」（魔能祈喚、超魔法）。
   const CLASS_OPTION_ADD_BUTTONS = Object.freeze([["invocation", "＋新增魔能祈喚"], ["metamagic", "＋新增超魔法"]]);
   const OVERVIEW_NOTES = Object.freeze([
-    "這些作品存在這台裝置上。匯出 JSON 時會一起備份；匯入 JSON 時，資料庫會整個換成檔案裡的內容。",
+    "匯入 JSON 時，資料庫會整個換成檔案裡的內容。",
     "分享角色時，只會帶上這個角色用到的作品。「從 JSON 檔加入」只會加入作品，不會更換角色。",
     "下載的離線單檔版有自己的資料庫，和網站上的不互通。"
   ]);
@@ -19705,6 +19705,12 @@
       renderContent(body, dialog) {
         const banner = element("div", "user-library-banner");
         banner.setAttribute("role", "status");
+        const backupReminder = element("div", "user-library-banner", "作品只儲存在這個瀏覽器。清除瀏覽資料、換瀏覽器或裝置後可能找不到。請到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。");
+        // 初始焦點先讀最上方的提示，避免窄螢幕自動捲到分類的新增按鈕。
+        if (!reopened) {
+          banner.tabIndex = 0;
+          backupReminder.tabIndex = 0;
+        }
         const notes = element("ul", "user-library-notes");
         OVERVIEW_NOTES.forEach(text => notes.appendChild(element("li", "", text)));
         const groups = element("div", "user-library-kinds");
@@ -19728,6 +19734,7 @@
             else collapsed.add(group.dataset.kind);
           });
           banner.hidden = !unreadable;
+          backupReminder.hidden = unreadable;
           banner.replaceChildren();
           if (unreadable) {
             // 黃框已經說明：開頁時跳的提示還在的話收掉，不蓋住視窗底部的按鈕。
@@ -19804,7 +19811,7 @@
         }
         render();
         activeOverview = { refresh: render };
-        body.append(banner, notes, groups);
+        body.append(banner, backupReminder, notes, groups);
       }
     });
   }
