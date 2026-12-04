@@ -357,7 +357,7 @@
   }
 
   function bookOwnerMissing() {
-    return storage.issue("journal-owner", "這張角色卡已刪除或取代。請回到角色首頁。");
+    return storage.issue("journal-owner", "這張角色卡已刪除或取代。請回到選角頁面。");
   }
 
   function readCurrent(owner) {

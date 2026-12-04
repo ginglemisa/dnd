@@ -1706,7 +1706,7 @@ async function verifyMulticlassSpellcasting(browser, url) {
       out.rows = [document.getElementById("spell-casting-primary-name").textContent,
         ...Array.from(document.querySelectorAll("#spell-casting-class-rows [data-casting-class]"), row => row.dataset.castingClass)];
       out.requirement = getPreparedSpellRequirement();
-      out.list = document.getElementById("spell-current-list").textContent;
+      out.listHidden = document.getElementById("spell-current-list").hidden;
       const hintOf = () => { const hint = document.getElementById("spellcasting-ability-mc-wizard-hint"); return hint.hidden ? "" : hint.textContent; };
       out.hintBefore = hintOf();
       const select = document.getElementById("spellcasting-ability-mc-wizard");
@@ -1752,7 +1752,7 @@ async function verifyMulticlassSpellcasting(browser, url) {
     assert.equal(result.pactHidden, true, "C6：沒有契約時沒有契約魔法卡");
     assert.deepEqual(result.rows, ["德魯伊", "wizard"], "C6：施法能力第一列是起始職業，戰士不列");
     assert.equal(result.requirement, "請先選好法師的施法屬性，才能使用『準備法術』。", "C6：兼職職業沒選施法屬性時擋準備法術");
-    assert.equal(result.list, "法術清單：德魯伊、法師", "C6：法術清單列出施法職業");
+    assert.equal(result.listHidden, true, "施法能力表已顯示職業時收起法術清單");
     assert.equal(result.requirementAfter, "", "C6：選好後可以準備");
     assert.deepEqual([result.hintBefore, result.hintAfter], ["通常用智力", ""], "C6：兼職職業還沒選施法屬性時提示通常用的屬性，選了就收起（不自動帶入）");
     assert.deepEqual(result.wizardNumbers, ["+2", "14", "+6"], "C6：法師那一列用智力算（總等級 10，熟練 +4）");
@@ -1816,7 +1816,7 @@ async function verifyMulticlassSpellcasting(browser, url) {
     assert.deepEqual([levelUp.inContainer, levelUp.starting, levelUp.options > 0, levelUp.set], [true, true, true, true], "C6：兼職法師的升級額外戲法選單在它的容器、可以選");
     assert.deepEqual([levelUp.entry?.spellClass, levelUp.entry?.classFeatureCantrip], ["wizard", "class-wizard-level-4"], "C6：升級額外戲法記法師、帶法師的標記");
     assert.deepEqual(levelUp.druidState, [false], "C6：法師的戲法不算德魯伊的升級額外戲法");
-    // 手機排版（12-02）：8 個施法職業時施法能力是一張表（欄名只在第一列）、法術清單可以換行、準備法術視窗不被頁籤撐寬。
+    // 手機排版：施法能力表只顯示一次欄名，收起重複的清單，準備法術視窗不被頁籤撐寬。
     await page.setViewportSize({ width: 375, height: 812 });
     const eight = await page.evaluate(async base => {
       const classes = ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock"].map(classId => ({ classId, level: 1,
@@ -1829,12 +1829,12 @@ async function verifyMulticlassSpellcasting(browser, url) {
       return { heads: blocks.map(block => block.classList.contains("spell-casting-stats--head")),
         labelsShown: blocks.map(block => Array.from(block.querySelectorAll(".stat-label")).some(label => label.offsetParent)),
         rowHeight: Math.round(blocks[1].getBoundingClientRect().height),
-        listWraps: list.classList.contains("spell-current-list--wrap") && list.getBoundingClientRect().right <= innerWidth };
+        listHidden: list.getClientRects().length === 0 };
     }, base);
     assert.deepEqual(eight.heads, [true, ...Array(7).fill(false)], "C6 手機：表頭只在第一列");
     assert.deepEqual(eight.labelsShown, [true, ...Array(7).fill(false)], "C6 手機：兼職那幾列不重複欄名");
     assert.ok(eight.rowHeight < 60, `C6 手機：兼職一列不超過一行（${eight.rowHeight}px）`);
-    assert.equal(eight.listWraps, true, "C6 手機：法術清單換行、不超出右邊");
+    assert.equal(eight.listHidden, true, "手機上的施法能力表也只顯示一次職業");
     await page.locator("#spell-prepare").click();
     await page.locator(".spell-prepared-class-tab").first().waitFor();
     const dialog = await page.evaluate(() => {

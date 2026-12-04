@@ -501,7 +501,7 @@
       }, abort);
       if (!journalOwner) { apply(); return; }
       db.receive(tx.objectStore("characters").getKey(journalOwner), owner => {
-        if (owner === undefined) throw db.issue("journal-owner", "這張角色卡已刪除或取代。請回到角色首頁。");
+        if (owner === undefined) throw db.issue("journal-owner", "這張角色卡已刪除或取代。請回到選角頁面。");
         apply();
       }, abort);
     });

@@ -2188,11 +2188,6 @@ button.spell-picked-jump:active {
   padding: 2px;
   font-size: var(--fs-md);
 }
-/* 兩個以上施法職業時「法術清單：…」可以換行（css/tabletop.css 的 .spell-current-list 是不換行）。 */
-.spell-current-list.spell-current-list--wrap {
-  flex-basis: 100%;
-  white-space: normal;
-}
 .spell-casting-class-name[hidden],
 .spell-casting-class-rows[hidden] {
   display: none;

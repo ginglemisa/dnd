@@ -8,7 +8,7 @@
   ];
   const SHARE_EXPORT_CHOICES = [["character", "純角色資料", "匯出目前這張角色卡，以及它需要的自創房規。"]];
   const CREATE_CHOICES = [
-    ["quick", "快速創角 LV1", "一步步建立 1 級角色。"],
+    ["quick", "快速創角 LV1", "一步步建立 1 級角色，適合新手。"],
     ["blank", "建立空白角色", "開啟空白角色卡，自行填寫等級與數值。"]
   ];
   const timestamp = new Intl.DateTimeFormat("zh-TW", {
@@ -98,9 +98,10 @@
     home.id = "workspace-home";
     home.setAttribute("aria-labelledby", "workspace-home-title");
 
+    const masthead = element("header", "workspace-home__masthead");
     const brand = element("div", "workspace-home__brand");
     for (const logo of document.querySelectorAll("#legal-modal .legal-modal-logo")) brand.append(logo.cloneNode(true));
-    const heading = element("h1", "workspace-home__title", "角色首頁");
+    const heading = element("h1", "workspace-home__title", "選角頁面");
     heading.id = "workspace-home-title";
     heading.tabIndex = -1;
     const intro = element("div", "workspace-home__intro");
@@ -108,8 +109,8 @@
     const controls = element("div", "workspace-home__actions");
     const status = element("div", "workspace-home__status");
     status.setAttribute("role", "status");
-    intro.append(heading, element("p", "workspace-home__caption", "角色卡儲存在這個瀏覽器。"));
-    top.append(intro);
+    brand.append(heading);
+    masthead.append(brand);
 
     let opening = false;
     async function openAction(action, message) {
@@ -126,13 +127,14 @@
     }
 
     if (!loading && !error) {
+      intro.append(element("h2", null, "我的角色"), element("p", "workspace-home__caption", "角色卡儲存在這個瀏覽器。"));
       controls.append(button("新增角色", "workspace-home__primary", trigger => {
         void openAction(async () => {
           const choice = await showChoices({ title: "新增角色", choices: CREATE_CHOICES, trigger });
           if (choice) await onCreate?.({ quick: choice === "quick", trigger });
         }, "無法建立角色，請重試。");
       }), button("匯入 JSON", "workspace-home__secondary", onImport));
-      top.append(controls);
+      top.append(intro, controls);
     }
 
     const footer = element("footer", "workspace-home__footer");
@@ -140,13 +142,14 @@
     legal.href = "#legal-about-modal";
     footer.append(legal);
 
-    home.replaceChildren(brand, top);
+    home.replaceChildren(masthead);
+    if (top.childElementCount) home.append(top);
     if (loading || error || !characters.length) {
       const empty = element("section", "workspace-home__empty");
       if (error) {
         const recovery = element("div", "workspace-home__recovery");
-        if (onContinue) recovery.append(button("繼續使用角色首頁", "workspace-home__primary", onContinue));
-        else if (onBack) recovery.append(button("返回角色首頁", "workspace-home__primary", onBack));
+        if (onContinue) recovery.append(button("繼續使用選角頁面", "workspace-home__primary", onContinue));
+        else if (onBack) recovery.append(button("返回選角頁面", "workspace-home__primary", onBack));
         recovery.append(button("重新整理", onBack || onContinue ? "workspace-home__secondary" : "workspace-home__primary", onRetry));
         if (onExportOldCharacter) recovery.append(button("匯出舊角色原始資料", "workspace-home__secondary", onExportOldCharacter));
         if (onExportOldJournal) recovery.append(button("匯出舊日誌", "workspace-home__secondary", onExportOldJournal));

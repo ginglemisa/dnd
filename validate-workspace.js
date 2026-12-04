@@ -152,7 +152,7 @@ async function verifyLegacyMigrationRetry(browser, url) {
     }, { state, preferences, legacyBook });
     await page.goto(url);
     await page.getByRole("heading", { name: "無法開啟本機資料", exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "繼續使用角色首頁", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "繼續使用選角頁面", exact: true }).count(), 0);
     assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dndchar_autosave_v1"))), state);
     assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dnd.tabletopActionPreferences.v1"))), preferences);
     assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.raw.getItem("dnd.adventureJournal.v1"))), legacyBook);
@@ -218,14 +218,14 @@ async function verifyDamagedLegacyAutosave(browser, url) {
         await page.locator("#save-shared-character-btn").click();
         const error = page.getByRole("dialog", { name: "無法另存角色", exact: true });
         await error.getByText(/舊角色存檔的格式無法讀取/u).waitFor();
-        await error.getByRole("button", { name: "回角色首頁", exact: true }).click();
+        await error.getByRole("button", { name: "回選角頁面", exact: true }).click();
         await page.waitForURL(next => !next.hash);
       } else {
         await page.goto(url);
       }
       const home = page.locator("#workspace-home");
       await home.getByText(message).waitFor();
-      const continueButton = home.getByRole("button", { name: "繼續使用角色首頁", exact: true });
+      const continueButton = home.getByRole("button", { name: "繼續使用選角頁面", exact: true });
       const downloadButton = home.getByRole("button", { name: "匯出舊角色原始資料", exact: true });
       for (const button of [continueButton, downloadButton]) {
         const box = await button.boundingBox();
@@ -267,7 +267,7 @@ async function verifyDamagedLegacyAutosave(browser, url) {
     }, { saveKey, protectedKey });
     await page.goto(url);
     await page.getByText(/這份角色資料是較新版本的網站存的/u).waitFor();
-    assert.equal(await page.getByRole("button", { name: "繼續使用角色首頁", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "繼續使用選角頁面", exact: true }).count(), 0);
     assert.equal(await page.evaluate(() => WorkspaceCharacters.ready()), false);
     assert.equal(await page.evaluate(() => WorkspaceCharacters.list().then(items => items.length)), 0);
   } finally { await context.close(); }
@@ -334,6 +334,19 @@ async function verifyWorkspace(browser, url) {
       localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(works));
     }, { state: current, works: library });
     await enterHome(page, url);
+    const title = page.getByRole("heading", { name: "選角頁面", exact: true });
+    for (const width of [320, 1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      const logo = await page.locator("#workspace-home .legal-modal-logo:visible").boundingBox();
+      const heading = await title.boundingBox();
+      assert(logo.x + logo.width <= heading.x && heading.x + heading.width <= width);
+      assert(Math.abs(logo.y + logo.height / 2 - heading.y - heading.height / 2) <= 1);
+      assert.equal(await title.evaluate(node => getComputedStyle(node).outlineStyle), "none");
+      assert.equal(await page.locator("#spell-search-fab, #equipment-search-fab").filter({ visible: true }).count(), 0);
+    }
+    await page.getByRole("button", { name: "新增角色", exact: true }).click();
+    await page.getByText("一步步建立 1 級角色，適合新手。", { exact: true }).waitFor();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: /潮汐守衛/ }).click();
     await waitCard(page);
     const firstUrl = page.url();
@@ -533,7 +546,7 @@ async function verifyEquipmentRemaps(browser, url) {
       character: { ...backup.character, state: { ...state, __inventory: inventory(incomingDaggerId) } },
       library: { version: 3, items: [weapon(swordId, "星劍", "1d12"), weapon(incomingDaggerId, "星匕", "1d6")] } };
     const copiedRoleId = `${roleId}-import-1`;
-    // 保持在角色首頁，重複匯入前瀏覽器沒有機會將頁面的預設選項存進匯入的角色。
+    // 保持在選角頁面，重複匯入前瀏覽器沒有機會將頁面的預設選項存進匯入的角色。
     const combined = { ...format, version: 2, type: "all", characters: [incoming.character], library: incoming.library, journals: [] };
     await importFile(page, combined, { confirm: false });
     const preview = page.getByRole("dialog", { name: "匯入預覽", exact: true });

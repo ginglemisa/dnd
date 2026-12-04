@@ -552,19 +552,12 @@ function updatePreparedSpellCounts() {
   const currentList = document.getElementById("spell-current-list");
   const caster = getSubclassCasterInfo(castingEntry);
   const listLabel = caster?.active ? caster.listLabel : label;
-  // 兼職（C6）：兩個以上職業會施法時列出所有施法職業的清單（子職讓職業施法時寫子職選的清單）。
   const multiCasting = isMulticlassCasting();
-  const multiListLabel = multiCasting ? joinChineseList([...new Set(getSpellCastingClassEntries().map(entry => {
-    const info = getSubclassCasterInfo(entry);
-    return info?.active ? info.listLabel : getSpellClassLabel(entry.classId);
-  }))], "、") : "";
   if (currentList) {
-    currentList.textContent = manual ? "法術清單：手動管理" : multiCasting ? `法術清單：${multiListLabel}`
-      : classValue ? `法術清單：${listLabel}` : "法術清單：請先選擇職業";
-    // 兩個以上施法職業時職業名可能很長，可以換行（單職業照舊一行）。
-    currentList.classList.toggle("spell-current-list--wrap", !manual && multiCasting);
-    // 角色不能施法（例如戰士、找不到會施法的自創子職）時沒有法術清單可言，不顯示這一行；手動管理照舊。
-    currentList.hidden = !manual && Boolean(classValue) && !hasSpellcastingCapability();
+    // 與施法能力表的職業欄共用顯示條件。只有兼職職業會施法時，表上也有職業名。
+    currentList.hidden = getMulticlassCastingRowClasses().length > 0;
+    const source = manual ? "手動管理" : !classValue ? "請先選擇職業" : hasSpellcastingCapability() ? listLabel : "無";
+    currentList.textContent = currentList.hidden ? "" : `法術清單：${source}`;
   }
   const empty = document.getElementById("spell-prepared-empty");
   // 分享模式不能換法術的職業沒有準備法術按鈕，只留一行說明。

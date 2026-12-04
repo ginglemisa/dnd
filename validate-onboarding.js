@@ -57,7 +57,7 @@ async function verifyCharacterHome(browser, url) {
     await home.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
     await home.getByRole("link", { name: "授權聲明", exact: true }).click();
     const about = page.getByRole("dialog", { name: "關於與授權", exact: true });
-    await about.getByRole("button", { name: "回到角色首頁", exact: true }).click();
+    await about.getByRole("button", { name: "回到選角頁面", exact: true }).click();
     await home.getByRole("button", { name: "新增角色", exact: true }).click();
     await page.getByRole("button", { name: "快速創角 LV1", exact: true }).click();
     await page.locator("#quick-build-wizard.open").waitFor();
@@ -2340,11 +2340,11 @@ async function verifyShareModeEntries(browser, url) {
     for (const selector of [...entries, "#first-table-tour-btn"]) assert.equal(await failed.locator(selector).isDisabled(), true, `${selector} stays closed after a failed share`);
     await failed.evaluate(() => quickBuild.open());
     assert.equal(await failed.locator("#quick-build-wizard.open").count(), 0);
-    const home = failed.locator("#workspace-home").getByRole("heading", { name: "角色首頁", exact: true });
+    const home = failed.locator("#workspace-home").getByRole("heading", { name: "選角頁面", exact: true });
     await failed.keyboard.press("Escape");
     await home.waitFor();
     await failed.goto(failedUrl.href);
-    await dialog.getByRole("button", { name: /回.*角色首頁/u }).click();
+    await dialog.getByRole("button", { name: /回.*選角頁面/u }).click();
     await home.waitFor();
   } finally { await failed.close(); }
   assert.deepEqual(errors, [], "share mode entry browser errors");

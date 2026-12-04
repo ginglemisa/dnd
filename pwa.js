@@ -320,8 +320,8 @@
     content.className = "pwa-install-guide";
     const paragraph = document.createElement("p");
     paragraph.textContent = isBackupReminder
-      ? "使用 Safari 期間，若累計 7 天沒有與本站互動，Safari 可能清除網站資料。請定期在角色首頁或角卡選單選「匯出 JSON → 全部」，備份角色、自創房規和冒險日誌。"
-      : "把 twD20 加入主畫面，方便下次開啟。加入前，請在角色首頁或角卡選單選「匯出 JSON → 全部」。如果主畫面的 twD20 沒有原本的資料，可以匯入備份。";
+      ? "使用 Safari 期間，若累計 7 天沒有與本站互動，Safari 可能清除網站資料。請定期在選角頁面或角卡選單選「匯出 JSON → 全部」，備份角色、自創房規和冒險日誌。"
+      : "把 twD20 加入主畫面，方便下次開啟。加入前，請在選角頁面或角卡選單選「匯出 JSON → 全部」。如果主畫面的 twD20 沒有原本的資料，可以匯入備份。";
     content.appendChild(paragraph);
     window.AppDialog.showContent({
       title: isBackupReminder ? "備份角色與資料庫" : "把 twD20 加入主畫面", content, trigger, variant: "library-install-reminder",
@@ -353,7 +353,7 @@
     }
     if (!isShare() && ios) paragraph(showSafariSteps ? "主畫面的 twD20 和瀏覽器各有各的存檔。"
       : "主畫面的 twD20 和瀏覽器各有各的存檔。請先選「匯出 JSON → 全部」，再到主畫面的 twD20 匯入備份。");
-    if (isShare()) paragraph("從主畫面打開 twD20 會進入你的角色首頁。想留下這張分享角色卡，請選「另存為我的角色」或「匯出 JSON」。");
+    if (isShare()) paragraph("從主畫面打開 twD20 會進入選角頁面。想留下這張分享角色卡，請選「另存為我的角色」或「匯出 JSON」。");
     paragraph("從主畫面打開，看到「可以離線使用」就能斷網。離線時一樣能改角卡、擲骰、查規則。");
     dialogStatus = paragraph(labels[status]);
     dialogStatus.setAttribute("role", "status");

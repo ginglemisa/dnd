@@ -530,7 +530,7 @@ html[data-theme="dark"] .utility-menu {
   gap: 0.55rem;
 }
 
-/* 獨占一整列的按鈕：「角色資料」最下面的「自創房規資料庫」、「參考與教學」的「冒險者聯盟規則」。 */
+/* 「參考與教學」的「冒險者聯盟規則」獨占一列。 */
 .utility-menu__grid .utility-menu__button--wide {
   grid-column: 1 / -1;
 }
