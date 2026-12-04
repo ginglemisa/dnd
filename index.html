@@ -134,11 +134,11 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261204-character-journals">
+  <link rel="stylesheet" href="css/base.css?v=20261204-character-selection">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261204-mobile-preview-fixes">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6-tabs">
-  <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261204-character-selection">
+  <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261204-mobile-official-tips">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
@@ -148,7 +148,7 @@
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261204-resolution">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
-  <link rel="stylesheet" href="css/workspace.css?v=20261204-character-journals">
+  <link rel="stylesheet" href="css/workspace.css?v=20261204-selection-tools">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
   <script src="dice-roller.js?v=20261204-resolution" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
@@ -172,15 +172,15 @@
   <script src="subclass-control.js?v=20261204-workspace" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
   <script src="workspace-characters.js?v=20261204-legacy-recovery" defer></script>
-  <script src="workspace-backup.js?v=20261204-library-editor" defer></script>
-  <script src="workspace-ui.js?v=20261204-library-editor" defer></script>
-  <script src="workspace-app.js?v=20261204-legacy-recovery" defer></script>
+  <script src="workspace-backup.js?v=20261204-character-selection" defer></script>
+  <script src="workspace-ui.js?v=20261204-selection-tools" defer></script>
+  <script src="workspace-app.js?v=20261204-character-selection" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
   <script src="tabletop-resolution.js?v=20261204-ammunition" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261204-resolution" defer></script>
   <script src="user-content.js?v=20261204-library-editor" defer></script>
   <script src="user-class-editor.js?v=20261204-library-editor" defer></script>
-  <script src="adventure-journal.js?v=20261204-legacy-journal" defer></script>
+  <script src="adventure-journal.js?v=20261204-character-selection" defer></script>
   <script src="tabletop-mode.js?v=20261204-resolution" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261203-state-disclosure" defer></script>
@@ -190,7 +190,7 @@
   <script src="tabletop-actions.js?v=20261204-ammunition" defer></script>
   <script src="tabletop-custom-spells.js?v=20261204-ammunition" defer></script>
   <script src="tabletop-spells.js?v=20261204-ammunition" defer></script>
-  <script src="legal-modal.js?v=20261204-workspace" defer></script>
+  <script src="legal-modal.js?v=20261204-character-selection" defer></script>
   <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
   <script src="spellbook.js?v=20261204-user-class-grants" defer></script>
@@ -282,12 +282,11 @@
         <h2 id="utility-menu-data-title" class="utility-menu__section-title">角色資料</h2>
         <div class="utility-menu__grid">
           <button type="button" id="switch-character-btn" class="utility-menu__button">切換角色</button>
-          <button type="button" id="import-json-btn" class="utility-menu__button">匯入 JSON</button>
+          <button type="button" id="user-library-btn" class="utility-menu__button" aria-haspopup="dialog">自創房規資料庫</button>
           <button type="button" id="export-json-btn" class="utility-menu__button">匯出 JSON</button>
+          <button type="button" id="import-json-btn" class="utility-menu__button">匯入 JSON</button>
           <button type="button" id="export-pdf-btn" class="utility-menu__button">輸出PDF</button>
           <button type="button" class="utility-menu__button share-url-btn" onclick="copyShareUrl()" aria-label="複製分享連結">分享角卡</button>
-          <!-- 「自創房規資料庫」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口，獨占一整列；分享模式不顯示。 -->
-          <button type="button" id="user-library-btn" class="utility-menu__button utility-menu__button--wide" aria-haspopup="dialog">自創房規資料庫</button>
         </div>
       </section>
 
@@ -7074,7 +7073,7 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261204-spell-slot-banks"></script>
+<script src="sheet-spells.js?v=20261204-character-selection"></script>
 <script src="rule-tips.js?v=20261204-mobile-official-tips"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
@@ -10973,7 +10972,7 @@ window.addEventListener("DOMContentLoaded", async function() {
         : short ? "目前無法載入這張角色卡。請檢查網路連線後再試。"
           : "分享連結可能不完整，或這個瀏覽器無法讀取其中的角色資料。",
       actions: [
-        { label: "回角色首頁", value: "home" },
+        { label: "回選角頁面", value: "home" },
         ...(!missing && short ? [{ label: "重新載入分享", value: "retry", intent: "primary" }] : [])
       ]
     });
@@ -11377,5 +11376,5 @@ window.addEventListener("DOMContentLoaded", async function() {
   </div>
 </div>
 
-<script src="pwa.js?v=20261204-workspace-backup-note" defer></script>
+<script src="pwa.js?v=20261204-character-selection" defer></script>
 </body></html>

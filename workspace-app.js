@@ -345,9 +345,9 @@
       } catch (error) {
         const needsRecovery = error.code === "legacy-autosave";
         await ui().showError({ title: "無法另存角色", trigger,
-          message: needsRecovery ? `${error.message}請先回到角色首頁處理，再開啟此分享連結。`
+          message: needsRecovery ? `${error.message}請先回到選角頁面處理，再開啟此分享連結。`
             : error.newerCharacterState ? NEWER_CHARACTER_STATE_HINT : error.message,
-          actionLabel: needsRecovery ? "回角色首頁" : undefined,
+          actionLabel: needsRecovery ? "回選角頁面" : undefined,
           onAction: needsRecovery ? () => cards.navigate(null) : undefined });
       } finally {
         trigger.disabled = false;

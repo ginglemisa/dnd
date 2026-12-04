@@ -332,7 +332,7 @@ async function verifyUtilityMenuLayout(page) {
         settings: [...document.querySelectorAll(".utility-menu__setting")].map(el => el.getBoundingClientRect().toJSON()),
         switches: [...document.querySelectorAll(".utility-menu__switch")].map(el => el.getBoundingClientRect().toJSON()),
         grids: [...menu.querySelectorAll(".utility-menu__grid")].map(grid => {
-          // 寬按鈕（「自創房規資料庫」「冒險者聯盟規則」）獨占一列，另外檢查（上面、下面各有幾顆一般按鈕）；其他按鈕兩兩一列。
+          // 寬按鈕獨占一列，另外檢查上下各有幾顆一般按鈕。
           const isWide = el => el.classList.contains("utility-menu__button--wide");
           const gridBox = grid.getBoundingClientRect();
           const buttons = [...grid.children].filter(el => el.getClientRects().length && !isWide(el)).map(el => el.getBoundingClientRect());
@@ -385,9 +385,8 @@ async function verifyUtilityMenuLayout(page) {
     // 本機未啟用安裝入口：系統區只有「清除紀錄」，橫跨一排；其他區按鈕兩兩一列。
     assert.deepEqual(layout.grids.map(grid => grid.columns), [2, 2, 2, 1], `visible button columns at ${width}`);
     layout.grids.slice(0, 3).forEach(grid => assert(grid.rows.every(Boolean) && !grid.overflow, `button rows at ${width}: ${grid.ids}`));
-    // 「角色資料」最下面是獨占一整列的「自創房規資料庫」（2026-12-01 從「系統」區搬來）。
-    assert.deepEqual(layout.grids[1].ids, ["import-json-btn", "export-json-btn", "export-pdf-btn", "utility-menu__button share-url-btn", "user-library-btn"]);
-    assert.deepEqual(layout.grids[1].wide, [{ id: "user-library-btn", full: true, above: 4, below: 0 }], `the library entry takes the last full row at ${width}`);
+    assert.deepEqual(layout.grids[1].ids, ["switch-character-btn", "user-library-btn", "export-json-btn", "import-json-btn", "export-pdf-btn", "utility-menu__button share-url-btn"]);
+    assert.deepEqual(layout.grids[1].wide, [], `character data actions share three rows at ${width}`);
     // 「認識角卡」「初次遊玩」在最上面，接著「冒險者聯盟規則」獨占一整列，「怪物資料」在它原本的位置（規劃 21.26 第 6 項；2026-12-01 調整）。
     assert.deepEqual(layout.grids[2].ids, ["restart-onboarding-btn", "first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"]);
     assert.deepEqual(layout.grids[2].wide, [{ id: "al-rules-btn", full: true, above: 2, below: 4 }], `AL rules takes the row below the tours at ${width}`);
@@ -439,15 +438,57 @@ async function verifyUtilityMenuLayout(page) {
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
+async function verifyShareMenuLayout(page) {
+  for (const width of [320, 390, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator("#utility-menu-toggle").click();
+    const menu = page.locator("#utility-menu");
+    const layout = await menu.evaluate(root => {
+      // 從實際位置讀出每一列；獨立一列的按鈕也必須真的佔滿兩欄。
+      const rows = grid => {
+        const result = [];
+        const bounds = grid.getBoundingClientRect();
+        let top;
+        for (const item of grid.children) {
+          if (!item.getClientRects().length) continue;
+          const box = item.getBoundingClientRect();
+          if (box.top !== top) result.push([]);
+          top = box.top;
+          const id = item.id || item.querySelector("input").id;
+          const full = Math.abs(box.width - bounds.width) < 1;
+          result[result.length - 1].push(full ? id + ":full" : id);
+        }
+        return result;
+      };
+      return {
+        groups: Array.from(root.querySelectorAll(".utility-menu__grid"), rows),
+        settings: rows(root.querySelector(".utility-menu__settings-row")),
+        fits: Array.from(root.querySelectorAll(".utility-menu__button, .utility-menu__setting")).every(item => item.scrollWidth <= item.clientWidth + 1)
+      };
+    });
+    assert.deepEqual(layout.groups, [
+      [["tabletop-mode-toggle:full"]],
+      [["switch-character-btn:full"], ["export-json-btn", "export-pdf-btn"]],
+      [["first-table-tour-btn", "al-rules-btn"], ["bestiary-viewer-btn", "reference-deities-btn"], ["open-sheet-download-btn", "open-qr-btn"]],
+      []
+    ], `share menu rows at ${width}px`);
+    assert.deepEqual(layout.settings, [["dice-system-toggle", "scroll-buttons-toggle"], ["classic-theme-toggle", "color-mode-toggle"]]);
+    assert(layout.fits, `share menu labels fit at ${width}px`);
+    assert.equal(await menu.locator(".utility-menu__system").isVisible(), false);
+    assert.equal(await menu.locator("#multiclass-toggle").isDisabled(), true);
+    assert.equal(await menu.locator("#first-table-tour-btn").isEnabled(), true);
+    await page.locator("#utility-menu-toggle").click();
+  }
+}
+
 async function verifyAppearanceAndLayout(browser, page, url) {
   const screenshot = async name => {
     if (!process.env.DND_UI_SCREENSHOT_DIR) return;
     fs.mkdirSync(process.env.DND_UI_SCREENSHOT_DIR, { recursive: true });
     await page.screenshot({ path: path.join(process.env.DND_UI_SCREENSHOT_DIR, `${name}.png`) });
   };
-  await page.goto(url);
+  await gotoWorkspaceSheet(page, url);
   assert.equal(await page.evaluate(() => document.documentElement.dataset.uiTheme), "warm");
-  await page.locator("#legal-close-btn").click();
   await verifyUtilityMenuLayout(page);
   await page.locator("#class").selectOption("rogue");
   await page.locator("#level").selectOption("3");
@@ -462,15 +503,18 @@ async function verifyAppearanceAndLayout(browser, page, url) {
     await page.reload();
     assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), [family, mode], "both settings survive reload");
     const expectedLogo = `.legal-modal-logo-${family} .legal-modal-logo-${mode}`;
-    const legalModal = page.locator("#legal-modal");
-    assert.equal(await legalModal.locator(expectedLogo).isVisible(), true);
-    assert.equal(await legalModal.locator(".legal-modal-logo-classic img:visible, .legal-modal-logo-warm img:visible").count(), 1);
+    await page.goto(url);
+    const home = page.locator("#workspace-home");
+    await home.locator(".workspace-character").first().waitFor();
+    assert.equal(await home.locator(expectedLogo).isVisible(), true);
+    assert.equal(await home.locator(".legal-modal-logo-classic img:visible, .legal-modal-logo-warm img:visible").count(), 1);
     // 技能頁不放 logo，分組清單不被裝飾隔開。
     assert.equal(await page.locator("#tab-skills img").count(), 0);
-    assert.equal(await legalModal.locator(expectedLogo).evaluate(el => el.complete && el.naturalWidth > 0), true);
+    assert.equal(await home.locator(expectedLogo).evaluate(el => el.complete && el.naturalWidth > 0), true);
     await screenshot(`${family}-${mode}-logo`);
     assert.equal(await page.locator('script[src*="legal-about.js"]').count(), 0, "About must load on demand");
-    await legalModal.locator(".legal-about-trigger:visible").first().click();
+    const legalLink = home.getByRole("link", { name: "授權聲明" });
+    await legalLink.click();
     const about = page.locator("#legal-about-modal");
     await about.getByRole("heading", { name: "SRD Attribution", exact: true }).waitFor();
     assert.equal(await page.locator("iframe").count(), 0);
@@ -486,10 +530,12 @@ async function verifyAppearanceAndLayout(browser, page, url) {
     });
     assert.equal(await about.locator(".app-dialog__body").evaluate(el => el.scrollWidth <= el.clientWidth), true);
     await page.keyboard.press("Shift+Tab");
-    assert.equal(await about.getByRole("button", { name: "回到角卡" }).evaluate(el => el === document.activeElement), true);
+    assert.equal(await about.getByRole("button", { name: "回到選角頁面" }).evaluate(el => el === document.activeElement), true);
     await page.keyboard.press("Escape");
     assert.equal(await about.count(), 0);
-    assert.equal(await page.locator("#utility-menu-toggle").evaluate(el => el === document.activeElement), true);
+    assert.equal(await legalLink.evaluate(el => el === document.activeElement), true);
+    await home.locator(".workspace-character").first().click();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
 
     // Share mode locks identity selects; every appearance must show them gray yet readable.
     const lockedSelect = await page.evaluate(() => {
@@ -996,8 +1042,7 @@ async function verifyAppearanceAndLayout(browser, page, url) {
   assert.deepEqual(await page.evaluate(() => [document.documentElement.dataset.uiTheme, document.documentElement.dataset.theme]), ["warm", "dark"]);
   const blocked = await newUiPage(browser);
   await blocked.addInitScript(() => Object.defineProperty(window, "localStorage", { get() { throw new Error("Unavailable storage"); } }));
-  await blocked.goto(url);
-  await blocked.locator("#legal-close-btn").click();
+  await gotoWorkspaceSheet(blocked, url);
   await blocked.locator("#utility-menu-toggle").click();
   await blocked.locator(".utility-menu__setting--dark").click();
   await blocked.locator(".utility-menu__setting--theme").click();
@@ -7612,7 +7657,7 @@ async function verifyFirstLoadDefaults(browser, url) {
     assert.deepEqual(await state(existing), [false, "true"], "a device that already has a character keeps its previous defaults");
     assert.deepEqual(await existing.evaluate(() => [localStorage.getItem("dnd.diceSystemEnabled.v1"), localStorage.getItem("dnd.inventoryWeightHidden.v1")]), [null, null], "first-load defaults are not written for existing players");
 
-    // 備份提醒已從舊歡迎視窗移到角色首頁，分享與主畫面 App 仍不顯示。
+    // 備份提醒已從舊歡迎視窗移到選角頁面，分享與主畫面 App 仍不顯示。
     const shareHash = await existing.evaluate(() => encodeStateToHash(collectShareState()));
     const safariAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
     const noteShown = async ({ userAgent, vendor, standalone = false, target = url, production = false, recommend = false, ipad = false, width = 390 }) => {
@@ -7648,8 +7693,7 @@ async function verifyFirstLoadDefaults(browser, url) {
           assert(await note.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
           const noteBox = await note.boundingBox();
           const toolsBox = await visit.locator(".workspace-home__tools").boundingBox();
-          const licenseBox = await visit.locator(".workspace-home__footer").boundingBox();
-          assert(noteBox.y >= toolsBox.y + toolsBox.height && noteBox.y + noteBox.height <= licenseBox.y, "the notice sits between backups and the licence");
+          assert(noteBox.y >= toolsBox.y + toolsBox.height, "the backup notice follows the tools");
           assert((await install.boundingBox()).height >= 44, "the install target is large enough to tap");
           await install.click();
           const guide = visit.getByRole("dialog", { name: "加入主畫面", exact: true });
@@ -9604,7 +9648,7 @@ async function verifyCharacterDataSafety(browser, url) {
       if (width < 500) assert(back.y < retry.y && back.width === retry.width, "phone recovery actions have equal width in one column");
       else assert(back.x < retry.x && back.y === retry.y, "desktop recovery actions appear in one row with return first");
     }
-    await page.getByRole("button", { name: "返回角色首頁", exact: true }).click();
+    await page.getByRole("button", { name: "返回選角頁面", exact: true }).click();
     await page.waitForURL(address => !address.searchParams.has("character"));
     await page.getByRole("button", { name: "新增角色", exact: true }).waitFor();
     assert.equal(await page.locator(".workspace-character").count(), 2, "both the healthy and the unreadable record remain visible");
@@ -9622,7 +9666,7 @@ async function verifyCharacterDataSafety(browser, url) {
     assert.equal(await page.locator("#share-mode-tip").isVisible(), false);
     assert.equal(await page.evaluate(() => saveAllFields()), false);
     assert.deepEqual(await page.evaluate(id => WorkspaceCharacters.get(id), beforeBadShare.id), beforeBadShare, "a rejected share preserves the local card");
-    await shareFailure.getByRole("button", { name: "回角色首頁", exact: true }).click();
+    await shareFailure.getByRole("button", { name: "回選角頁面", exact: true }).click();
     await page.getByRole("button", { name: "新增角色", exact: true }).waitFor();
     console.log("Character input safety: XSS text rendering, JSON/share/autosave, preflight limits, gzip bomb cancellation and rejected-data preservation passed.");
   } finally { await page.close(); }
@@ -9644,7 +9688,6 @@ async function verifyShareReadonlyMode(browser, url) {
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
   };
   const openShare = async state => openHash(await hashOf(state));
   const localSnapshot = () => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])));
@@ -9705,45 +9748,7 @@ async function verifyShareReadonlyMode(browser, url) {
     }), [2, true, true], "rest choices still work");
     await page.evaluate(() => { TabletopMode.setMode("sheet"); });
 
-    // 選單：隱藏的項目、保留現狀的項目與沒有空洞的版面。
-    for (const [width, height] of [[1100, 900], [390, 844]]) {
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(100);
-      await page.locator("#utility-menu-toggle").click();
-      await page.locator("#tabletop-mode-toggle").waitFor();
-      for (const selector of ["#help-quick-build-btn", "#set-default-abilities", "#restart-onboarding-btn", "#clear-storage-btn", "#user-library-btn", ".utility-menu__system", ".utility-menu__setting--auto-calc", "#import-json-btn", ".share-url-btn"]) {
-        assert.equal(await page.locator(selector).isVisible(), false, `${selector} is hidden at ${width}`);
-      }
-      for (const selector of ["#tabletop-mode-toggle", "#adventure-journal-btn", "#export-json-btn", "#export-pdf-btn", "#open-sheet-download-btn", "#open-qr-btn", "#first-table-tour-btn", "#al-rules-btn", "#bestiary-viewer-btn", "#reference-deities-btn"]) {
-        assert.equal(await page.locator(selector).isVisible(), true, `${selector} stays at ${width}`);
-      }
-      // 沒有自動計算時，其餘開關依序補位：擲骰功能｜捲動按鈕、切換主題｜開放兼職（停用、顯示角色的狀態），暗色模式在最後一列左欄。
-      assert.equal(await page.evaluate(() => {
-        const [dice, scroll, theme, multiclass, dark] = [".utility-menu__setting--dice", ".utility-menu__setting--scroll", ".utility-menu__setting--theme", ".utility-menu__setting--multiclass", ".utility-menu__setting--dark"].map(selector => document.querySelector(selector).getBoundingClientRect());
-        const row = document.querySelector(".utility-menu__settings-row").getBoundingClientRect();
-        return Math.abs(dice.top - scroll.top) < 1 && Math.abs(dice.left - row.left) < 1 && Math.abs(theme.top - multiclass.top) < 1 && Math.abs(theme.left - row.left) < 1
-          && Math.abs(dark.left - row.left) < 1 && dark.top > theme.top && document.getElementById("multiclass-toggle").disabled;
-      }), true, `share-mode settings keep two columns at ${width}`);
-      assert.equal(await page.locator("#first-table-tour-btn").isDisabled(), false, "the tabletop tour stays available");
-      // 隱藏的按鈕不佔格：每區照 DOM 順序兩兩一列，只有最後一格可能空著；畫面順序就是鍵盤焦點順序。
-      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#utility-menu .utility-menu__grid")].map(grid => {
-        const box = grid.getBoundingClientRect();
-        // 「冒險者聯盟規則」獨占一整列（另外檢查是全寬）；少了「認識角卡」後最上面的「初次遊玩」也橫跨兩欄。其他按鈕兩兩一列。
-        const full = button => { const rect = button.getBoundingClientRect(); return Math.abs(rect.left - box.left) < 1 && Math.abs(rect.right - box.right) < 1; };
-        if (![...grid.children].filter(button => button.getClientRects().length && button.classList.contains("utility-menu__button--wide")).every(full)) return false;
-        const wide = [...grid.children].filter(button => button.getClientRects().length && full(button));
-        const visible = [...grid.children].filter(button => button.getClientRects().length && !wide.includes(button));
-        return [...wide.map(button => button.id), ...(visible.every((button, index) => {
-          const rect = button.getBoundingClientRect();
-          const previous = visible[index - 1]?.getBoundingClientRect();
-          const column = index % 2 === 0 ? Math.abs(rect.left - box.left) < 1 : Math.abs(rect.right - box.right) < 1;
-          const row = !previous || (index % 2 ? Math.abs(rect.top - previous.top) < 1 : rect.top >= previous.bottom);
-          return column && row;
-        }) ? visible.map(button => button.id) : ["holes"])];
-      })), [["tabletop-mode-toggle", "adventure-journal-btn"], ["export-json-btn", "export-pdf-btn"],
-        ["first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"], []], `menu rows leave no holes at ${width}`);
-      await page.locator("#utility-menu-toggle").click();
-    }
+    await verifyShareMenuLayout(page);
     await page.setViewportSize({ width: 1100, height: 900 });
 
     // 提醒框：定稿文案、收合只留第一行、狀態只留當次畫面。
@@ -10792,7 +10797,7 @@ async function verifyUserSubclassCasting(browser, url) {
         document.getElementById("spell-prepared-status").textContent.includes("另保留"), document.getElementById("spell-current-list").hidden];
     });
     assert.deepEqual(missing, [false, false, "這個裝置的資料庫裡找不到角色選的自創子職，因此角色目前無法施法。已準備的 2 個法術會保留，將這個子職加入資料庫後即可恢復；也可以在「準備法術」查看或取消。",
-      true, 2, false, true], "a missing casting subclass explains why in one box and hides the spell list line");
+      true, 2, false, false], "a missing casting subclass explains why and keeps the list status visible");
     await page.evaluate(content => UserContent.replaceLibrary(content), castingSubclassContent());
     assert.equal((await rules()).capability, true, "adding the subclass back restores casting");
     // 換成不會施法的子職：沒有施法能力，準備的法術保留（不顯示）；說明照一般的那一句。
@@ -10800,11 +10805,11 @@ async function verifyUserSubclassCasting(browser, url) {
     const champion = await rules();
     assert.deepEqual([champion.capability, champion.players], [false, ["fire-bolt", "magic-missile"]], "a non-casting subclass keeps the prepared spells");
     assert.deepEqual(await page.evaluate(() => [document.getElementById("no-spellcasting-capability-message").classList.contains("user-subclass-missing"),
-      document.getElementById("spell-prepared-status").textContent.includes("另保留 2 個"), document.getElementById("spell-current-list").hidden]), [false, true, true],
-    "a non-casting subclass keeps the usual reminder and hides the spell list line");
+      document.getElementById("spell-prepared-status").textContent.includes("另保留 2 個"), document.getElementById("spell-current-list").hidden]), [false, true, false],
+    "a non-casting subclass keeps the usual reminder and list status");
     // 一般戰士（沒有任何施法來源）也不顯示「法術清單：戰士」；法師照常顯示。
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", subclass: "champion" }));
-    assert.equal(await page.evaluate(() => document.getElementById("spell-current-list").hidden), true, "a plain fighter has no spell list line");
+    assert.equal(await page.locator("#spell-current-list").textContent(), "法術清單：無", "a plain fighter has no spell list");
     await page.evaluate(() => applyStateObject({ class: "wizard", level: "3", race: "human", background: "sage" }));
     assert.deepEqual(await page.evaluate(() => [document.getElementById("spell-current-list").hidden, document.getElementById("spell-current-list").textContent]), [false, "法術清單：法師"]);
 
@@ -15156,17 +15161,18 @@ async function verifyUserLibraryMerge(browser, url) {
     const autosave = await stored(autoKey);
     const character = await characterState();
 
-    // 入口：選單「角色資料」區最下面獨占一整列的「自創房規資料庫」；這一頁不是正式站，沒有「加入主畫面」，「系統」區的「清除紀錄」橫跨兩欄。
+    // 房規入口在切換角色右側、匯入正上方。
     await page.click("#utility-menu-toggle");
     assert.deepEqual(await page.evaluate(() => {
       const library = document.getElementById("user-library-btn");
-      const dataGrid = library.parentElement.getBoundingClientRect();
+      const switcher = document.getElementById("switch-character-btn").getBoundingClientRect();
+      const importer = document.getElementById("import-json-btn").getBoundingClientRect();
       const box = library.getBoundingClientRect();
       const grid = document.querySelector(".utility-menu__system .utility-menu__grid").getBoundingClientRect();
       const clear = document.getElementById("clear-storage-btn").getBoundingClientRect();
-      return [library.textContent, library.closest("section").getAttribute("aria-labelledby"), library === library.parentElement.lastElementChild,
-        Math.abs(box.width - dataGrid.width) < 1, document.getElementById("pwa-menu-btn").hidden, Math.abs(clear.width - grid.width) < 1];
-    }), ["自創房規資料庫", "utility-menu-data-title", true, true, true, true], "the library entry spans the last row of 角色資料; without the install button clear records takes a full row");
+      return [library.textContent, library.closest("section").getAttribute("aria-labelledby"), box.top === switcher.top && box.left >= switcher.right,
+        box.left === importer.left && box.bottom <= importer.top, document.getElementById("pwa-menu-btn").hidden, Math.abs(clear.width - grid.width) < 1];
+    }), ["自創房規資料庫", "utility-menu-data-title", true, true, true, true], "library beside the switcher and above import; clear records spans the system row");
     // 正式站可以安裝時：「加入主畫面」在左、「清除紀錄」在右同一排。
     assert.deepEqual(await page.evaluate(() => {
       const pwa = document.getElementById("pwa-menu-btn");

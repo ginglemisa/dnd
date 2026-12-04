@@ -153,16 +153,42 @@ html[data-view-mode="tabletop"] .tab-lock-bar__title {
 }
 
 /* 分享模式少掉的選單項目直接隱藏（不只停用），其餘按鈕依序補進兩欄網格，畫面順序與鍵盤焦點順序一致。 */
-html.is-share-mode :is(#help-quick-build-btn, #set-default-abilities, #restart-onboarding-btn, #clear-storage-btn, #user-library-btn, #import-json-btn, .share-url-btn, .utility-menu__setting--auto-calc),
+html.is-share-mode :is(#help-quick-build-btn, #set-default-abilities, #restart-onboarding-btn, #clear-storage-btn, #user-library-btn, #import-json-btn, .share-url-btn, .utility-menu__setting--auto-calc, .utility-menu__setting--multiclass),
 html.is-share-mode .utility-menu__system:not(:has(#pwa-menu-btn:not([hidden]))) {
   display: none;
 }
 
-/* 分享模式的「系統」區只剩「加入主畫面」（「清除紀錄」不顯示）：橫跨兩欄。
-   「參考與教學」少了「認識角卡」，最上面的「初次遊玩」也橫跨兩欄，不留空格。 */
-html.is-share-mode .utility-menu__system #pwa-menu-btn,
-html.is-share-mode #first-table-tour-btn {
+html.is-share-mode :is(#tabletop-mode-toggle, #switch-character-btn, #pwa-menu-btn) {
   grid-column: 1 / -1;
+}
+
+html.is-share-mode #tabletop-mode-toggle {
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+  border-color: var(--accent-strong);
+}
+
+html.is-share-mode #tabletop-mode-toggle:hover {
+  background: var(--action-hover, var(--accent-strong));
+}
+
+html.is-share-mode #al-rules-btn {
+  grid-column: auto;
+}
+
+@media (min-width: 320px) and (max-width: 359.98px) {
+  html.is-share-mode .utility-menu__settings-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.75rem;
+  }
+
+  html.is-share-mode .utility-menu__settings-row::before {
+    content: "";
+  }
+
+  html.is-share-mode .utility-menu__setting {
+    gap: 0.25rem;
+  }
 }
 
 /* 分享模式鎖定的角色能力：沒有對應操作的按鈕與提示直接不顯示。缺項提示也不顯示，因為看的人無法補填。 */

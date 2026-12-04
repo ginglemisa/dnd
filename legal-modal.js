@@ -93,7 +93,7 @@
       const closed = window.AppDialog.showContent({
         title: "關於與授權",
         variant: "legal-about",
-        confirmLabel: returnTarget?.closest("#workspace-home") ? "回到角色首頁" : "回到角卡",
+        confirmLabel: returnTarget?.closest("#workspace-home") ? "回到選角頁面" : "回到角卡",
         trigger: returnTarget,
         renderContent(body) { aboutBody = body; }
       });
