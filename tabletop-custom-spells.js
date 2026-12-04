@@ -233,15 +233,16 @@
           render();
           return false;
         }
-        const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(spell.resolution);
+        const slot = castOptions?.slots.find(item => item.level === Number(slotLevel));
+        const method = castOptions?.methods.find(item => item.id === methodId);
+        const effectiveLevel = methodId === "slot" ? slot?.level : method?.effectiveLevel;
+        const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell, { effectiveLevel });
         if (ammoBlocker) {
           errorMessage = ammoBlocker;
           render();
           return false;
         }
         if (cantrip) return { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源", healingTarget: target };
-        const slot = castOptions.slots.find(item => item.level === Number(slotLevel));
-        const method = castOptions.methods.find(item => item.id === methodId);
         const committed = method ? mode.commitSpellCastResource(entry, {
           method: methodId,
           slotLevel: methodId === "slot" ? Number(slotLevel) : 0,
@@ -285,7 +286,7 @@
     const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
     const canCastImmediately = spell.level === 0 && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
     if (canCastImmediately) {
-      const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(spell.resolution);
+      const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell);
       if (ammoBlocker) {
         globalScope.AppDialog.notify(ammoBlocker, { tone: "warning" });
         return;
@@ -362,7 +363,7 @@
       globalScope.AppDialog.notify(latestBlocker.reason, { tone: "warning" });
       return false;
     }
-    const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(spell.resolution);
+    const ammoBlocker = globalScope.TabletopSpells.getCustomCastAmmoBlocker(spell);
     if (ammoBlocker) {
       globalScope.AppDialog.notify(ammoBlocker, { tone: "warning" });
       return false;
@@ -608,7 +609,8 @@
         classFieldset.append(grid, tools,
           element("p", "tabletop-custom-spell-classes__hint", "勾的是哪些職業的法表有這個法術，不是角色的選擇。存好後到「準備法術」或法術書選它。"));
         form.appendChild(classFieldset);
-        resolutionEditor = globalScope.TabletopResolutionEditor.create(record?.resolution, { spell: true });
+        resolutionEditor = globalScope.TabletopResolutionEditor.create(record?.resolution, { spellLevel: Number(fields.level.value) });
+        fields.level.addEventListener("change", () => resolutionEditor.setSpellLevel(Number(fields.level.value)));
         resolutionEditor.element.classList.add("tabletop-custom-spell-wide");
         form.appendChild(resolutionEditor.element);
         if (record) {

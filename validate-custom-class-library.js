@@ -100,6 +100,40 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 }
 
 {
+  const spell = { ...craftedSpell, classes: ["wizard"] };
+  const resolve = (resolution, level, effectiveLevel, characterLevel) => own(context.TabletopResolution.resolveSpellSteps(
+    inside(resolution), { spellLevel: level, effectiveLevel, characterLevel }));
+  const ray = { check: { kind: "attack", attack: "spell" }, effect: { kind: "damage", formula: "1d10" },
+    scaling: { tiers: { 5: { formula: "2d10", repeat: 2 }, 17: { formula: "4d10", repeat: 3 } } } };
+  const followUp = { when: { step: 0, result: "hit" }, effect: { kind: "manual", text: "推開 5 呎" },
+    scaling: { tiers: { 11: { text: "推開 10 呎" } } } };
+  const cantrip = { ...spell, level: 0, resolution: [ray, followUp] };
+  assert.deepEqual(inspect({ version: 3, spells: [cantrip] }).library.spells[0].resolution, cantrip.resolution);
+  for (const [level, repeat, dice, text] of [[4, 1, "1d10", "推開 5 呎"], [5, 2, "2d10", "推開 5 呎"],
+    [11, 2, "2d10", "推開 10 呎"], [17, 3, "4d10", "推開 10 呎"]]) {
+    const steps = resolve(cantrip.resolution, 0, 0, level);
+    assert.deepEqual(steps.slice(0, repeat).map(step => step.effect.formula), Array(repeat).fill(dice));
+    assert.deepEqual(steps.slice(repeat).map(step => [step.when.step, step.effect.text]), Array.from({ length: repeat }, (_, index) => [index, text]));
+  }
+  const blast = { effect: { kind: "damage", fixed: 5 }, scaling: { perSlot: { dice: "1d6", fixed: 2, repeat: 1 } } };
+  assert.deepEqual(inspect({ version: 3, spells: [{ ...spell, resolution: [blast] }] }).library.spells[0].resolution, [blast]);
+  assert.equal(resolve([blast], 1, 1, 17)[0].effect.fixed, 5);
+  assert.deepEqual(resolve([blast], 1, 3, 17).map(step => step.effect.formula), Array(3).fill("2d6+5+4"));
+  assert.deepEqual(resolve([{ ...blast, scaling: { perSlot: { fixed: 2 } } }], 1, 3, 17).map(step => step.effect.fixed), [9]);
+  for (const wrong of [
+    { ...spell, resolution: [ray] },
+    { ...cantrip, resolution: [blast] },
+    { ...spell, resolution: [{ ...blast, scaling: { perSlot: { dice: "13d6" } } }] },
+    { ...spell, resolution: [{ ...blast, scaling: { perSlot: { repeat: 3 } } }] },
+    { ...cantrip, resolution: [{ ...ray, scaling: { tiers: { 6: { formula: "2d10" } } } }] },
+    { ...spell, resolution: [{ effect: { kind: "value", fixed: 20, target: "self" } }] }
+  ]) {
+    assert.equal(inspect({ version: 3, spells: [wrong] }).status, "invalid");
+  }
+  assert.equal(context.TabletopResolution.normalize(inside([ray])), null, "scaling belongs to spells");
+}
+
+{
   const data = { version: 2, spells: [craftedSpell, unusedSpell], classes: [caster] };
   assert.equal(inspect(data).status, "ok");
   assert.equal(inspect({ ...data, classes: [] }).status, "ok", "刪職後法術作品保留孤兒職業 ID");
