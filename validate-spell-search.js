@@ -3524,7 +3524,7 @@ async function validateInventoryItemActions(page) {
   await attuneDialog.waitFor();
   const overNote = attuneDialog.locator(".attunement-over");
   assert.deepEqual([await attuneSelects.count(), await overNote.isVisible(), await overNote.textContent()],
-    [4, true, "目前同調 4 件，超過你的上限 3 件（例如降級或換職業後）。多出來的同調仍保留，請自行結束 1 件的同調。"], "the dialog lists every attunement and asks the player to end the excess");
+    [4, true, "目前已同調 4 件，超過上限 3 件。請先結束同調，騰出空位後才能新增。"], "the dialog lists every attunement and asks the player to end the excess");
   await attuneSelects.nth(1).selectOption("");
   assert.deepEqual([await attuneSelects.count(), await overNote.isVisible(), await attuneSelects.evaluateAll(selects => selects.map(select => select.value)), await overState()],
     [3, false, ["ring", "stone", "bracers"], ["同調 3/3", false, 3]], "ending one attunement removes the extra slot and the warning");

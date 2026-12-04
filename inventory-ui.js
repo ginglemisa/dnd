@@ -54,8 +54,6 @@
   let overDismissed = false;
   let arranging = false;
   let drag = null;
-  // 從標籤的「裝備」按鈕裝備時，下一次同步優先拿這個標籤。
-  let preferUid = "";
   let lastEquipment = null;
 
   const api = () => globalScope.Inventory;
@@ -200,7 +198,15 @@
       return name ? `weapon:${name}` : "";
     }
     const item = api().getCatalogItem(entry?.itemId);
-    if (!item) return "";
+    if (!item) {
+      // 自創新武器和護甲的固定基本款只存在魔法物品目錄。
+      const name = entry?.magic && api().getEquipmentValue(entry);
+      if (!name) return "";
+      const base = baseName(name);
+      if (globalScope.isShieldItem?.(base)) return "shield";
+      if (globalScope.getArmorByName?.(name)) return `armor:${base}`;
+      return globalScope.getWeaponByName?.(name) ? `weapon:${base}` : "";
+    }
     if (item.kind === "shield") return "shield";
     if (item.kind === "armor") return `armor:${item.id}`;
     return item.wieldedAs ? `weapon:${item.wieldedAs}` : "";
@@ -222,12 +228,10 @@
   }
 
   // 讓物品的裝備位置符合角色卡的選擇。物品欄滿到放不下時改回原本的選擇並提示；還原存檔時不動欄位，只是這件先不拿出來。
-  function syncEquippedSlots({ restoring = false } = {}) {
+  function syncEquippedSlots({ restoring = false, prefer = "", slot = "" } = {}) {
     if (!api() || api().isTextOnly()) return;
-    const prefer = preferUid;
-    preferUid = "";
     const equipment = currentEquipment();
-    const full = api().syncEquipped(equipment, { prefer });
+    const full = api().syncEquipped(equipment, { prefer, slot });
     if (!full.length || restoring) {
       lastEquipment = equipment;
       return;
@@ -329,7 +333,7 @@
   }
 
   // 寫回裝備頁下拉並觸發 change，雙手武器卸下盾牌等確認與重算照裝備頁的流程；選項不存在時還原並回傳 false。
-  function setSlot(id, value) {
+  function setSlot(id, value, uid = "") {
     const select = document.getElementById(id);
     if (!select || select.disabled) return false;
     const previous = select.value;
@@ -338,7 +342,9 @@
       select.value = previous;
       return false;
     }
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const event = new Event("change", { bubbles: true });
+    if (uid) event.inventoryEquipmentUid = uid;
+    select.dispatchEvent(event);
     return true;
   }
 
@@ -346,14 +352,20 @@
     return Boolean(globalScope.hasTwoHandedProperty?.(globalScope.getWeaponByName?.(name)));
   }
 
-  // 武器只有一件且在另一手時先從另一手卸下（換手）；勾選「契約」的那一手不從物品欄拿，不算。魔法款的名稱不同，各自計算。
+  // 按實際選中的物品換手，雙手武器要等既有卸盾確認後才生效。
   function equipWeapon(entry, name, handId) {
-    const otherId = handId === "mainHand" ? "offHand" : "mainHand";
-    const otherHand = otherId === "mainHand" ? "main" : "off";
-    const owned = api().getEquippableCounts().weapons.get(name) || 0;
-    if (fieldValue(otherId) === name && !globalScope.isPactWeaponListHand?.(otherHand) && owned < 2) setSlot(otherId, "");
-    preferUid = entry.uid;
-    return setSlot(handId, name);
+    const select = document.getElementById(handId);
+    if (!select || select.disabled || !api().canEquipUid(entry.uid, name, handId)) return false;
+    const other = handId === "mainHand" ? "offHand" : "mainHand";
+    const current = api().getEntry(entry.uid);
+    if (current?.slot === other && !current.crafted && !current.storedSpell && (api().getEquippableCounts().weapons.get(name) || 0) > 1
+      && !api().entries().some(item => (item.crafted || item.storedSpell) && api().getEquipmentValue(item) === name)) return setSlot(handId, name);
+    // 唯一一把武器會從另一手的下拉隱藏；沒有卸盾確認時先移出原位置，讓下拉列出同一把。
+    const canMoveNow = !isTwoHanded(name) || !document.getElementById("main2Shield")?.checked;
+    if (current?.slot === other && canMoveNow && !Array.from(select.options).some(option => option.value === name)) {
+      setSlot(other, "");
+    }
+    return setSlot(handId, name, entry.uid);
   }
 
   // closeItem：關閉物品視窗。玩家選定、確定要寫入時才呼叫，取消或被規則擋下時視窗留著；
@@ -368,7 +380,9 @@
     const blocked = (id, hand, label) => {
       const select = document.getElementById(id);
       if (!select) return true;
-      if (select.value === name && !select.disabled) {
+      const equipped = api().entries().find(item => item.slot === id);
+      const needsExact = equipped?.crafted || equipped?.storedSpell || entry.crafted || entry.storedSpell;
+      if (select.value === name && !select.disabled && (equipped?.uid === entry.uid || !needsExact)) {
         notes.push(`已裝備在${label}。`);
         return true;
       }
@@ -431,8 +445,8 @@
       if (!confirmed) return;
     }
     closeItem();
-    preferUid = entry.uid;
-    if (!setSlot("armor", name)) globalScope.AppDialog.notify(`無法穿上${label}，請到裝備頁調整。`, { tone: "warning" });
+    if (api().canEquipUid(entry.uid, name, "armor") && setSlot("armor", name, entry.uid)) return;
+    globalScope.AppDialog.notify(`無法穿上${label}，請到裝備頁調整。`, { tone: "warning" });
   }
 
   async function equipShield(trigger, entry, closeItem) {
@@ -442,13 +456,16 @@
         globalScope.AppDialog.notify("副手設為另一把主手武器時，需要盾牌熟練且兩手都不是雙手武器，才能裝備盾牌。", { tone: "warning" });
         return;
       }
+      const name = api().getEquipmentValue(entry);
+      if (!api().canEquipUid(entry.uid, name, "shield")) return;
       closeItem();
       toggle.checked = true;
       // 玩家點的這一面也是下拉的選擇。
       const choice = document.getElementById("main2ShieldItem");
-      if (choice) choice.dataset.choice = api().getEquipmentValue(entry);
-      preferUid = entry.uid;
-      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+      if (choice) choice.dataset.choice = name;
+      const event = new Event("change", { bubbles: true });
+      event.inventoryEquipmentUid = entry.uid;
+      toggle.dispatchEvent(event);
       return;
     }
     const offHand = document.getElementById("offHand");
@@ -468,8 +485,9 @@
       if (!confirmed) return;
     }
     closeItem();
-    preferUid = entry.uid;
-    if (!setSlot("offHand", name)) globalScope.AppDialog.notify("無法裝備盾牌，請到裝備頁調整。", { tone: "warning" });
+    if (!api().canEquipUid(entry.uid, name, "offHand") || !setSlot("offHand", name, entry.uid)) {
+      globalScope.AppDialog.notify("無法裝備盾牌，請到裝備頁調整。", { tone: "warning" });
+    }
   }
 
   // 治療藥水：生命值未填寫或已滿時不擲骰、不減數量；否則擲骰（擲骰功能關閉時照樣擲）、回復生命值，數量減 1。
@@ -598,6 +616,44 @@
       });
   }
 
+  function buildStoredSpellRow(entry, ctx) {
+    const spells = globalScope.TabletopSpells;
+    const stored = spells?.getStoredSpellEntry?.(entry);
+    if (!stored) return null;
+    const state = spells.logic.getItemSpellState(stored);
+    const summary = spells.getItemSpellSummary(stored, { state, withItem: false });
+    const read = actionButton("法術說明", control => spells.showSpellDetail(stored, control));
+    const share = globalScope.SHARE_MODE === true;
+    const cast = share ? null : actionButton("施放", control => spells.castItemSpell(stored, control, {
+      afterCommit() {
+        ctx.close();
+        return document.querySelector(`[data-inventory-uid="${entry.uid}"]`) || fallbackFocusTarget();
+      }
+    }), `從${stored.itemSpell.label}施放${stored.spell.nameZh}`);
+    if (cast) cast.disabled = Boolean(state.blocked);
+    const clear = share ? null : actionButton("移除儲存法術", async control => {
+      const spellName = stored.missing ? "找不到的法術" : stored.spell.nameZh;
+      const remaining = entry.storedSpell.maxUses - (entry.storedSpell.used || 0);
+      const confirmed = await globalScope.AppDialog.requestDecision({
+        title: `移除${stored.itemSpell.label}上的${spellName}？`,
+        message: `移除後，該物品會保留，${spellName}及剩餘 ${remaining} 次施放會消失。`,
+        confirmLabel: "移除儲存法術", cancelLabel: "取消", intent: "danger", trigger: control
+      });
+      if (!confirmed) return;
+      const result = globalScope.runCraftedInventoryTransaction(() => api().clearStoredSpell(entry.uid, entry.storedSpell)
+        ? { ok: true } : { ok: false, stale: true });
+      if (!result.ok) globalScope.AppDialog.notify(result.stale ? "所選法術或物品已變更，請重新選擇。"
+        : "無法儲存這次變更。物品原有的法術與次數都沒有改變。", { tone: "warning" });
+      else document.querySelector('[data-variant="inventory-item"] .app-dialog__close')?.focus({ preventScroll: true });
+    });
+    const row = actionRow([summary, state.blocked].filter(Boolean).join("。"), stored.missing ? null : read, cast);
+    row.dataset.itemSpell = "stored-spell";
+    if (share) return row;
+    const group = el("div");
+    group.append(row, actionRow("交給其他玩家時，可在戰鬥筆記記下持有人。", clear));
+    return group;
+  }
+
   // 藥水與油的「獲得法術效果」（內容檔 spellLinks）：不是施法，只連到法術說明。
   function buildSpellLinkRow(magicRule) {
     const spells = (magicRule.spellLinks || []).map(id => globalScope.SpellCatalog?.getItemSpell?.(id)).filter(Boolean);
@@ -633,7 +689,8 @@
   const ATTUNEMENT_REFUSALS = Object.freeze({
     stack: () => "一次只能同調一件，請先拆分這個標籤。",
     limit: () => `同時最多同調 ${api()?.getAttunement().max ?? 3} 件魔法物品，請先結束其他物品的同調。`,
-    duplicate: () => "不能同時同調兩件相同的魔法物品。"
+    duplicate: () => "同一種魔法物品只能同調 1 件。",
+    full: () => `物品欄最多 ${api().LIMITS.items} 筆，無法拆出一件同調，請先整理物品欄。`
   });
 
   function notifyAttunementRefusal(result) {
@@ -646,7 +703,7 @@
   function describeAttunementOver({ count, max, over }) {
     if (!over) return "";
     if (globalScope.SHARE_MODE === true) return `目前同調 ${count} 件，超過這個角色的上限 ${max} 件（例如降級或換職業後）。`;
-    return `目前同調 ${count} 件，超過你的上限 ${max} 件（例如降級或換職業後）。多出來的同調仍保留，請自行結束 ${count - max} 件的同調。`;
+    return `目前已同調 ${count} 件，超過上限 ${max} 件。請先結束同調，騰出空位後才能新增。`;
   }
 
   const WEAR_REFUSALS = Object.freeze({
@@ -798,12 +855,18 @@
    * 檢定與傷害骰只在擲骰功能開啟時顯示。回傳 null 表示這件物品沒有互動。
    */
   function buildItemActions(entry, ctx) {
+    const stored = buildStoredSpellRow(entry, ctx);
     const item = api().getCatalogItem(entry.itemId);
     const magicRule = magicRuleOf(entry);
-    if (!item && !magicRule) return null;
+    if ((!item && !magicRule) || (entry.crafted && globalScope.SHARE_MODE === true)) {
+      if (!stored) return null;
+      const section = el("div", "inventory-item-actions");
+      section.appendChild(stored);
+      return section;
+    }
     const actions = itemActions(entry) || {};
     const label = api().getLabel(entry);
-    const rows = [];
+    const rows = stored ? [stored] : [];
     // 分享模式不能裝備、換手或卸除（裝備欄位鎖住），只看「裝備中」標記。
     const key = globalScope.SHARE_MODE === true ? null : usageKey(entry);
     if (key) {
@@ -817,7 +880,8 @@
       }, `${equipText}${label}`);
       // 武器已裝備時仍可換手或拿第二把；同一件護甲或盾牌已穿戴時不再裝備，普通款和魔法款互換時可以。
       const worn = api().entries().find(other => other.slot && usageKey(other) === key);
-      const showEquip = key.startsWith("weapon:") || !equippedUsage().get(key) || (!entry.slot && Boolean(entry.magic || worn?.magic));
+      const showEquip = key.startsWith("weapon:") || !equippedUsage().get(key)
+        || (!entry.slot && Boolean(entry.magic || worn?.magic || entry.crafted || worn?.crafted));
       const remove = entry.slot ? actionButton("卸除", () => {
         ctx.close();
         unequipSlot(entry.slot);
@@ -1193,6 +1257,7 @@
         const attunedBadge = el("span", "inventory-attuned-badge", "同調中");
         attunedBadge.hidden = !entry.attuned;
         meta.append(badge, attunedBadge);
+        if (entry.crafted) meta.appendChild(el("span", "inventory-tag__badge", "製成品"));
         holding.appendChild(meta);
         const amount = share ? el("p", "inventory-item-note inventory-holding__amount") : null;
         const syncAmount = (current) => {
@@ -1221,7 +1286,7 @@
           // 裝備中與穿戴中的物品固定 1 件，沒有數量與位置；其他時候數量真的變了才改輸入框，保留玩家還沒按「完成」的輸入。
           if (controls) controls.row.hidden = Boolean(current.slot || current.worn);
           // 同調中的物品固定 1 件，數量不能改（位置可以）。
-          if (controls?.quantityField) controls.quantityField.hidden = Boolean(current.attuned);
+          if (controls?.quantityField) controls.quantityField.hidden = Boolean(current.attuned || api().hasUniqueItemIdentity(current));
           if (controls?.split) controls.split.hidden = !api().canSplit(current);
           if (controls && current.quantity !== shownQuantity) controls.stepper.input.value = String(current.quantity);
           shownQuantity = current.quantity;
@@ -1279,7 +1344,7 @@
         if (api().isContainer(entry)) stepper.wrap.hidden = true;
         else {
           quantityField = labelled("數量", stepper.wrap);
-          quantityField.hidden = Boolean(entry.attuned);
+          quantityField.hidden = Boolean(entry.attuned || api().hasUniqueItemIdentity(entry));
           row.appendChild(quantityField);
         }
         const location = buildLocationSelect(uid, entry.in);
@@ -1318,7 +1383,7 @@
           resolve: async () => {
             const current = api().getEntry(uid) || entry;
             if (current.slot || current.worn) return "saved";
-            const quantity = api().isContainer(current) ? current.quantity : controls.stepper.read();
+            const quantity = api().isContainer(current) || current.crafted || current.storedSpell ? current.quantity : controls.stepper.read();
             // 彈藥可以 ×0（用完後保留，由玩家自己刪除），其他物品數量 0 是刪除。
             if (quantity === 0 && !api().isAmmunition(current)) {
               const choice = await globalScope.AppDialog.requestDecision({
@@ -1552,6 +1617,7 @@
     if (api().isCustom(entry)) tag.classList.add("is-custom");
     // ×0 的彈藥（只有彈藥能是 0）：標籤變灰。
     if (entry.quantity === 0) tag.classList.add("is-empty");
+    if (entry.crafted) tag.appendChild(el("span", "inventory-tag__badge", "製成品"));
     if (entry.attuned) {
       tag.classList.add("is-attuned");
       tag.appendChild(el("span", "inventory-tag__badge", "同調"));
@@ -1716,22 +1782,27 @@
   }
 
   /**
-   * 同調視窗（裝備頁的「同調 N/3」）：三格下拉只列物品欄裡需要同調的魔法物品，選了立刻生效（Inventory.setAttuned()），下方寫出數字變化
-   * （和打開視窗時比）。同一種已在別格的物品不能選；一筆多件時選了先拆出一件再同調；開始同調時可以穿戴的物品照樣自動穿上。
+   * 同調視窗（裝備頁的「同調 N/M」）：列出可同調物品，選了立刻生效（Inventory.setAttunementSlot()），下方寫出數字變化
+   * （和打開視窗時比）。同一種已在別格的物品不能選；一筆多件時同調成功才拆出一件；開始同調時可以穿戴的物品照樣自動穿上。
    * 分享模式只列出目前同調的物品。格子的位置只在視窗內，不存檔。
-   * 格數是目前角色的上限（妙手 13 級起 4 格）；降級或換職業後同調件數超過上限時多出格子列出全部，並提示玩家自己結束，
+   * 格數是目前角色的上限；降級或換職業後同調件數超過上限時多出格子列出全部，並提示玩家自己結束，
    * 結束後多出來的空格收掉（空的多出格子選了也會因已達上限被拒絕）。
    */
   function openAttunementDialog(trigger) {
-    const max = api().getAttunement().max;
     const catalog = globalScope.MagicItemCatalog;
-    const candidates = () => api().entries().filter(entry => entry.magic && catalog.get(entry.magic.id)?.attunement);
-    const slots = candidates().filter(entry => entry.attuned).map(entry => entry.uid);
-    while (slots.length < max) slots.push("");
-    let overLine = null;
+    const classControls = ["class", "subclass", "level"].map(id => document.getElementById(id)).filter(Boolean);
+    const slots = [];
     const before = readAttunementNumbers();
     let body = null;
+    let slotsRoot = null;
+    let limitLine = null;
+    let overLine = null;
+    let errorLine = null;
     let changeLine = null;
+    let errorReason = "";
+    let errorIndex = -1;
+    let lastMax = 0;
+    let refreshQueued = false;
     const refreshChanges = () => {
       if (!changeLine) return;
       changeLine.textContent = describeAttunementChanges(before);
@@ -1739,27 +1810,40 @@
     const choose = (index, uid) => {
       const previous = slots[index];
       if (previous === uid) return;
-      if (previous) api().setAttuned(previous, false);
-      let target = uid;
-      const entry = uid ? api().getEntry(uid) : null;
-      if (entry && entry.quantity > 1) {
-        target = api().split(uid, entry.quantity - 1);
-        if (!target) globalScope.AppDialog.notify(`物品欄最多 ${api().LIMITS.items} 筆，無法拆出一件同調，請先整理物品欄。`, { tone: "warning" });
-      }
-      const result = target ? api().setAttuned(target, true) : (uid ? "split" : "ok");
-      if (result === "ok") slots[index] = target || "";
-      else {
-        notifyAttunementRefusal(result);
-        if (previous && api().setAttuned(previous, true) !== "ok") slots[index] = "";
-      }
-      renderSlots();
+      const result = api().setAttunementSlot(previous, uid);
+      if (result.status === "ok") slots[index] = result.uid;
+      errorReason = result.status === "ok" ? "" : result.status;
+      errorIndex = errorReason ? index : -1;
+      queueRefresh();
+    };
+    // 套用同調也會同步送出 inventory:change，等本次選擇完成才更新視窗。
+    const queueRefresh = () => {
+      if (refreshQueued) return;
+      refreshQueued = true;
+      Promise.resolve().then(() => {
+        refreshQueued = false;
+        if (body?.isConnected) renderSlots();
+      });
     };
     const renderSlots = () => {
-      if (!body) return;
-      const list = candidates();
+      const status = api().getAttunement();
+      const { max } = status;
+      if (max > lastMax && errorReason === "limit") errorReason = "";
+      lastMax = max;
+      const list = api().entries().filter(entry => entry.attuned || (entry.magic && catalog.get(entry.magic.id)?.attunement));
       const byUid = new Map(list.map(entry => [entry.uid, entry]));
-      // 物品被移除或在別處結束同調時，那一格變回空的。
-      slots.forEach((uid, index) => { if (uid && !byUid.get(uid)?.attuned) slots[index] = ""; });
+      const oldSelects = [...slotsRoot.querySelectorAll("select")];
+      const focusIndex = oldSelects.indexOf(document.activeElement);
+      const focusUid = focusIndex >= 0 ? oldSelects[focusIndex].dataset.attunementUid : "";
+      // 原還在同調的實例留在同一格，另處開始或結束的同調補進來。
+      const active = new Set(list.filter(entry => entry.attuned).map(entry => entry.uid));
+      slots.forEach((uid, index) => { if (!active.delete(uid)) slots[index] = ""; });
+      active.forEach(uid => {
+        const emptyIndex = slots.indexOf("");
+        if (emptyIndex >= 0) slots[emptyIndex] = uid;
+        else slots.push(uid);
+      });
+      while (slots.length < max) slots.push("");
       // 超過上限的多出格子結束同調後收掉：先把同調中的往前補，再刪掉上限之後的空格。
       if (slots.length > max) {
         const filled = slots.filter(Boolean);
@@ -1768,10 +1852,17 @@
         kept.forEach((uid, index) => { if (!uid && extra.length) kept[index] = extra.shift(); });
         slots.splice(0, slots.length, ...kept, ...extra);
       }
-      if (overLine) {
-        const overText = describeAttunementOver(api().getAttunement());
-        overLine.textContent = overText;
-        overLine.hidden = !overText;
+      const limitText = globalScope.SHARE_MODE
+        ? `同調上限：${max} 件。分享模式只能查看同調狀態。`
+        : `同調上限：${max} 件。選了立刻生效。`;
+      if (limitLine.textContent !== limitText) limitLine.textContent = limitText;
+      const overText = describeAttunementOver(status);
+      if (overLine.textContent !== overText) overLine.textContent = overText;
+      overLine.hidden = !overText;
+      if (errorLine) {
+        const errorText = ATTUNEMENT_REFUSALS[errorReason]?.() || "";
+        if (errorLine.textContent !== errorText) errorLine.textContent = errorText;
+        errorLine.hidden = !errorText;
       }
       const rows = slots.map((uid, index) => {
         const row = el("div", "attunement-slot");
@@ -1783,6 +1874,7 @@
         }
         const select = el("select", "attunement-slot__select");
         select.dataset.stateTransient = "true";
+        select.dataset.attunementUid = uid;
         select.setAttribute("aria-label", `同調${name}`);
         select.appendChild(new Option("— 不同調 —", ""));
         list.forEach((entry) => {
@@ -1795,11 +1887,17 @@
         select.value = uid;
         select.addEventListener("change", () => choose(index, select.value));
         row.append(labelled(name, select));
+        if (errorReason && index === Math.min(errorIndex, slots.length - 1)) row.appendChild(errorLine);
         const needs = uid ? describeAttunementNeeds(byUid.get(uid)) : "";
         if (needs) row.appendChild(el("p", "attunement-slot__note", needs));
         return row;
       });
-      body.querySelector(".attunement-slots").replaceChildren(...rows);
+      slotsRoot.replaceChildren(...rows);
+      if (focusIndex >= 0) {
+        const same = focusUid ? slots.indexOf(focusUid) : -1;
+        const index = same >= 0 ? same : Math.min(focusIndex, rows.length - 1);
+        rows[index]?.querySelector("select")?.focus({ preventScroll: true });
+      }
       refreshChanges();
       // 角色卡的部分數字在事件之後才重算完，下一輪再比一次。
       setTimeout(refreshChanges, 0);
@@ -1812,14 +1910,17 @@
       confirmLabel: "完成",
       renderContent(container) {
         body = container;
-        body.appendChild(el("p", "inventory-item-note", globalScope.SHARE_MODE
-          ? `最多同調 ${max} 件。分享模式只能查看同調狀態。`
-          : `最多同調 ${max} 件，選了立刻生效。`));
+        limitLine = el("p", "inventory-item-note");
+        limitLine.setAttribute("aria-live", "polite");
         overLine = el("p", "attunement-over");
         overLine.setAttribute("role", "status");
-        overLine.hidden = true;
-        body.appendChild(overLine);
-        body.appendChild(el("div", "attunement-slots"));
+        slotsRoot = el("div", "attunement-slots");
+        body.append(limitLine, overLine);
+        if (!globalScope.SHARE_MODE) {
+          errorLine = el("p", "inventory-attunement is-over-limit attunement-error");
+          errorLine.setAttribute("role", "alert");
+        }
+        body.appendChild(slotsRoot);
         if (!globalScope.SHARE_MODE) {
           changeLine = el("p", "attunement-changes");
           changeLine.setAttribute("role", "status");
@@ -1827,6 +1928,14 @@
           body.appendChild(changeLine);
         }
         renderSlots();
+        document.addEventListener("inventory:change", queueRefresh);
+        classControls.forEach(control => control.addEventListener("change", queueRefresh));
+      },
+      onClose() {
+        body = null;
+        changeLine = null;
+        document.removeEventListener("inventory:change", queueRefresh);
+        classControls.forEach(control => control.removeEventListener("change", queueRefresh));
       }
     });
   }
@@ -2154,6 +2263,20 @@
   // 只以文字管理物品：開啟時標籤轉成「物品欄：」行放進攜帶物品文字最上方；關閉時物品欄從已裝備的物品開始。
   async function toggleTextOnly(trigger) {
     const turningOn = !api().isTextOnly();
+    const message = () => {
+      const entries = api().entries();
+      if (entries.some(entry => entry.crafted)) return "請先移除所有製成品，再切換為純文字管理。";
+      if (entries.some(entry => entry.storedSpell)) return "請先移除物品上的儲存法術，再切換為純文字管理。";
+      if (entries.some(entry => globalScope.UserContent?.isArmorModeBoundUid?.(entry.uid))) {
+        return "有護甲模式綁定的物品，請使用物品欄管理，以保留裝備與模式的連結。";
+      }
+      return "";
+    };
+    const blocked = turningOn && message();
+    if (blocked) {
+      globalScope.AppDialog?.notify(blocked, { tone: "warning" });
+      return;
+    }
     if (turningOn && api().entries().length) {
       const confirmed = await globalScope.AppDialog?.requestDecision({
         title: "只以文字管理物品？",
@@ -2165,6 +2288,10 @@
       if (!confirmed) return;
     }
     const text = api().setTextOnly(turningOn);
+    if (text === null) {
+      globalScope.AppDialog?.notify(message(), { tone: "warning" });
+      return;
+    }
     const notes = document.getElementById("gear-notes");
     if (turningOn && text && notes) {
       notes.value = [`${TEXT_PREFIX}${text}`, notes.value].filter(Boolean).join("\n");
@@ -2278,6 +2405,11 @@
     return { choose, from: groupIds.flatMap(id => groups.find(group => group.id === id)?.options || []) };
   }
 
+  function startingMagicWorksSnapshot(options) {
+    const ids = new Set(options.flatMap(option => option.items.filter(item => item.kind === "magic").map(item => item.id)));
+    return JSON.stringify([...ids].map(id => globalScope.UserContent?.getItemRecord?.(id) || globalScope.MagicItemCatalog?.get(id) || null));
+  }
+
   function startingEquipmentFor(trigger) {
     if (trigger.closest("#backgroundFeatures")) {
       const id = fieldValue("background");
@@ -2285,14 +2417,62 @@
       if (!rules?.equipment) return null;
       const group = typeof rules.tool === "object" ? (globalScope.ToolProficiencyCatalog?.groups || []).find(item => item.id === rules.tool.chooseFrom) : null;
       const items = rules.equipment.A.items.map(item => item.toolChoice ? toolGroupItem(`${group?.label || "工具"}擇一`, [rules.tool.chooseFrom]) : item);
-      return { title: `${rules.name}背景裝備`, A: [{ id: "default", label: "", items, gold: rules.equipment.A.gold }], B: rules.equipment.B };
+      return { title: `${rules.name}背景裝備`, backgroundId: id, A: [{ id: "default", label: "", items, gold: rules.equipment.A.gold }], B: rules.equipment.B };
     }
-    // 職業的初始裝備只有起始職業拿（兼職預備：經 character-rules.js；兼職加入的職業沒有）。
+    if (!trigger.closest("#classCreationInfo, #classCharacterTable")) return null;
+    // 自創職業的按鈕帶作品 ID，避免畫面重畫前用舊按鈕領到另一個職業的裝備。
     const id = globalScope.getCharacterStartingClassEntry?.()?.classId || "";
     const rules = globalScope.getClassRules?.(id);
     if (!rules?.equipment) return null;
+    const triggerClassId = trigger.dataset.startingClassId;
+    const customClass = rules.source === "user";
+    if ((customClass || triggerClassId) && triggerClassId !== id) return null;
     const A = rules.equipment.A.map(option => ({ ...option, items: option.items.map(item => item.tools ? toolGroupItem(item.choose, item.tools) : item) }));
-    return { title: `${rules.name}初始裝備`, A, B: rules.equipment.B };
+    return {
+      title: `${rules.name}初始裝備`, classId: id, A, B: rules.equipment.B,
+      ...(customClass ? { className: rules.name, equipmentSnapshot: JSON.stringify(rules.equipment),
+        magicWorksSnapshot: startingMagicWorksSnapshot(rules.equipment.A) } : {})
+    };
+  }
+
+  function startingEquipmentIsCurrent(source, key) {
+    if (globalScope.SHARE_MODE) return false;
+    if (source.backgroundId) return fieldValue("background") === source.backgroundId;
+    if (globalScope.getCharacterStartingClassEntry?.()?.classId !== source.classId) return false;
+    if (!source.equipmentSnapshot) return true;
+    const rules = globalScope.getClassRules?.(source.classId);
+    return rules?.name === source.className && JSON.stringify(rules.equipment) === source.equipmentSnapshot
+      && (key !== "A" || startingMagicWorksSnapshot(rules.equipment.A) === source.magicWorksSnapshot);
+  }
+
+  // 自創職業儲存的是目錄 ID 與物品欄單位的數量。文字只用於預覽與純文字管理。
+  function startingCatalogItem(item) {
+    const { kind, id, quantity } = item;
+    const inventory = api();
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > inventory.LIMITS.quantity) return null;
+    if (kind === "gear") {
+      const gear = inventory.getCatalogItem(id);
+      if (!gear || gear.generic || id === "法術卷軸") return null;
+      const text = quantity === 1 ? gear.label : `${gear.label} ×${quantity}`;
+      const minEntries = gear.pack || gear.container ? quantity : 1;
+      return { text, pack: gear.pack, request: { itemId: id, quantity }, minEntries };
+    }
+    if (kind !== "magic") return null;
+    const rule = globalScope.MagicItemCatalog?.get(id);
+    if (!rule || rule.options.length || (rule.base && !rule.base.fixed)) return null;
+    const request = { ...(rule.base?.fixed ? { itemId: rule.base.fixed } : {}), magic: { id }, quantity };
+    const name = inventory.getLabel(request);
+    const text = quantity === 1 ? name : `${name} ×${quantity}`;
+    // 同調、次數及自創物品都需要各自的物品欄實例。
+    const separate = rule.attunement || rule.pools?.length || rule.source === "user";
+    const minEntries = separate || inventory.isContainer(request) ? quantity : 1;
+    return { text, request, separate, minEntries };
+  }
+
+  function getCraftingItemRequest(template) {
+    if (!template || typeof template !== "object" || Array.isArray(template)) return null;
+    const resolved = startingCatalogItem({ ...template, quantity: 1 });
+    return resolved && !resolved.pack ? resolved.request : null;
   }
 
   function startingItemLabel(item) {
@@ -2300,36 +2480,60 @@
     return item.name || item.choose;
   }
 
-  // 選好的組合 → 物品欄加入請求與文字（「初始裝備：」行）；擇一物品的選擇依序取自 choices。
+  // 擇一物品的選擇依序取自 choices。目錄項目找不到時整批不領。
   function startingEquipmentRequests(option, choices) {
     let choiceIndex = 0;
-    return option.items.map((item) => {
+    const parts = option.items.map((item) => {
       if (typeof item === "string") return { text: item };
+      if (item.kind) return startingCatalogItem(item);
       if (item.name) return { text: item.name, weight: item.weight };
       return { text: choices[choiceIndex++] };
     });
+    if (parts.includes(null)) return { error: "找不到套裝中的裝備。請先到自創房規資料庫檢查這個職業的起始裝備。" };
+    const texts = parts.map(part => part.text);
+    const inventory = api();
+    if (inventory.isTextOnly()) return { texts, requests: [], newStack: false };
+    // 套組每份至少有一個容器，物品欄會再計入內容物與角色已持有的物品。
+    const minEntries = parts.reduce((total, part) => total + (part.minEntries || 0), 0);
+    if (minEntries > inventory.LIMITS.items) {
+      return { error: `這組裝備至少需要 ${minEntries} 筆，物品欄最多 ${inventory.LIMITS.items} 筆。請調整套裝數量。` };
+    }
+    return {
+      texts,
+      requests: parts.flatMap(({ text, weight, request, separate }) => {
+        if (!request) return [{ text, weight }];
+        if (!separate) return [request];
+        return Array.from({ length: request.quantity }, () => ({ ...request, quantity: 1 }));
+      }),
+      newStack: parts.some(part => part.request)
+    };
   }
 
-  async function grantStartingEquipment(source, option, requests, label) {
+  async function grantStartingEquipment(source, gold, equipment, label) {
     const inventory = api();
-    const texts = requests.map(request => request.text);
+    const { texts, requests, newStack } = equipment || { texts: [], requests: [], newStack: false };
+    const textOnly = inventory.isTextOnly();
     if (texts.length) {
-      if (inventory.isTextOnly()) {
+      if (textOnly) {
         const notes = document.getElementById("gear-notes");
         if (notes) {
           notes.value = [notes.value.replace(/\n+$/u, ""), `初始裝備：${texts.join("、")}`].filter(Boolean).join("\n");
           notes.dispatchEvent(new Event("input", { bubbles: true }));
         }
-      } else if (!inventory.add(requests, { source: "initial" })) {
+      } else if (!inventory.add(requests, { source: "initial", newStack })) {
         globalScope.AppDialog.notify(`物品欄最多 ${inventory.LIMITS.items} 筆，請先整理物品欄再取得。`, { tone: "warning" });
         return false;
       }
     }
-    if (option.gold && !(await globalScope.MoneyTracker?.receiveGold(option.gold, `${source.title}（${label}）`))) {
-      globalScope.AppDialog.notify("金幣沒有記入錢袋，請到錢財區手動調整。", { tone: "warning" });
+    const itemsGained = texts.length ? (textOnly ? "物品已寫進攜帶物品" : "物品已放進物品欄") : "";
+    if (gold && !(await globalScope.MoneyTracker?.receiveGold(gold, `${source.title}（${label}）`))) {
+      globalScope.AppDialog.notify(`${itemsGained ? `${itemsGained}。` : ""}金幣沒有記入錢袋，請到錢財區手動調整。`, { tone: "warning" });
+      return Boolean(itemsGained);
     }
-    const gained = [texts.length ? (inventory.isTextOnly() ? "物品寫進攜帶物品" : "物品放進物品欄") : "", option.gold ? `金幣 +${option.gold}` : ""].filter(Boolean).join("，");
-    globalScope.AppDialog.notify(`已取得${source.title}（${label}）：${gained}。`, { tone: "success" });
+    const gained = [itemsGained, gold ? `金幣 +${gold}` : ""].filter(Boolean).join("，");
+    if (gained) globalScope.AppDialog.notify(`已取得${source.title}（${label}）：${gained}。`, {
+      tone: "success", variant: "starting-equipment-result"
+    });
     return true;
   }
 
@@ -2338,7 +2542,9 @@
     const source = startingEquipmentFor(trigger);
     const key = trigger.dataset.startingEquipment;
     if (!source || !["A", "B"].includes(key)) return;
+    globalScope.AppDialog.dismissToasts?.({ variant: "starting-equipment-result" });
     const label = key;
+    const sourceChanged = "起始職業、背景或裝備資料已變更。請關閉視窗後重新選擇。";
     if (key === "B") {
       globalScope.AppDialog.requestDecision({
         title: `取得${source.title}（B）`,
@@ -2346,7 +2552,14 @@
         cancelLabel: "取消",
         confirmLabel: "取得",
         trigger
-      }).then(confirmed => confirmed && grantStartingEquipment(source, { gold: source.B.gold }, [], label));
+      }).then(confirmed => {
+        if (!confirmed) return;
+        if (!startingEquipmentIsCurrent(source, key)) {
+          globalScope.AppDialog.notify(sourceChanged, { tone: "warning" });
+          return;
+        }
+        return grantStartingEquipment(source, source.B.gold, null, label);
+      });
       return;
     }
     const textOnly = api().isTextOnly();
@@ -2359,8 +2572,9 @@
       const tags = el("ul", "inventory-tags inventory-tags--preview");
       selected.items.forEach((item) => {
         if (item.from) return;
-        const text = startingItemLabel(item);
-        const pack = api().getCatalogItem(api().parseItemText(text).itemId)?.pack;
+        const catalogItem = item.kind ? startingCatalogItem(item) : null;
+        const text = item.kind ? (catalogItem?.text || "找不到的裝備") : startingItemLabel(item);
+        const pack = item.kind ? catalogItem?.pack : api().getCatalogItem(api().parseItemText(text).itemId)?.pack;
         tags.appendChild(el("li", "inventory-tag inventory-tag--static", `${text}${pack ? "（拆成容器與內容物）" : ""}`));
       });
       if (selected.gold) tags.appendChild(el("li", "inventory-tag inventory-tag--static", `${selected.gold} 金幣`));
@@ -2423,6 +2637,10 @@
           label: "取得",
           intent: "primary",
           resolve: async () => {
+            if (!startingEquipmentIsCurrent(source, key)) {
+              error.textContent = sourceChanged;
+              return false;
+            }
             if (!selected) {
               error.textContent = "請先選擇一組裝備。";
               return false;
@@ -2434,8 +2652,12 @@
               missing.focus();
               return false;
             }
-            const requests = startingEquipmentRequests(selected, selects.map(select => select.value));
-            return (await grantStartingEquipment(source, selected, requests, label)) ? "granted" : false;
+            const equipment = startingEquipmentRequests(selected, selects.map(select => select.value));
+            if (equipment.error) {
+              error.textContent = equipment.error;
+              return false;
+            }
+            return (await grantStartingEquipment(source, selected.gold, equipment, label)) ? "granted" : false;
           }
         }
       ]
@@ -2618,7 +2840,7 @@
     return fallback;
   }
 
-  globalScope.InventoryUI = Object.freeze({ render, renderWeight, openCustomDialog, openItemDialog, openAttunementDialog, syncEquippedSlots, buildStepper, buildBonusTransferControl });
+  globalScope.InventoryUI = Object.freeze({ render, renderWeight, openCustomDialog, openItemDialog, openAttunementDialog, syncEquippedSlots, buildStepper, buildBonusTransferControl, getCraftingItemRequest });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })(typeof window !== "undefined" ? window : globalThis);

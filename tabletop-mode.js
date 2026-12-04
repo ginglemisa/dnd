@@ -14,6 +14,9 @@
   const CUSTOM_TABLETOP_ACTION_DESCRIPTION_MAX = 600;
   const TABLETOP_ACTION_NOTES_MAX = 50000;
   const HIDDEN_TABLETOP_ACTION_LIMIT = 500;
+  const CLASS_ENTITY_LIMIT = 360;
+  const CLASS_ENTITY_MAX_HP = 9999;
+  const CLASS_ENTITY_UID = /^uce-[a-f0-9]{24}$/u;
   // 自創法術的欄位選項：和內容庫（user-content.js，先載入）同一份；舊的跑團偏好自創法術（存檔第 5 版以前）也照這份檢查。
   const CUSTOM_SPELL_OPTIONS = globalScope.UserContent?.SPELL_OPTIONS || Object.freeze({
     schools: Object.freeze(["防護", "咒法", "預言", "惑控", "塑能", "幻術", "死靈", "變化"]),
@@ -41,7 +44,8 @@
     activeStates: Object.freeze([]),
     builtInResourceUsage: Object.freeze({}),
     createdSpellSlots: Object.freeze({}),
-    customResources: Object.freeze([])
+    customResources: Object.freeze([]),
+    userClassEntities: Object.freeze([])
   });
 
   function toBoundedInteger(value, minimum, maximum, fallback = minimum) {
@@ -461,35 +465,14 @@
     }
     if (getCastingBlocker().blocked || (!globalScope.SpellManagement?.isManual()
       && entry.sourceKey === "class-druid-wild-companion-find-familiar")) return buildSpellCastOptions({ baseLevel: 1 });
-    // Custom spells only use the player's own slots or ritual casting.
-    const custom = entry.customSpell;
-    if (custom && typeof custom === "object") return buildSpellCastOptions({
-      baseLevel: custom.level,
-      ritual: custom.ritual === true,
-      ritualAllowed: true,
-      ritualExtraTime: "額外 10 分鐘",
-      hasUpcastEffect: true,
-      slotGroups: getCastSlotGroups(),
-      pactGroup: getCanonicalPactSlotGroup()
-    });
-    const spell = entry.spell || globalScope.SpellCatalog?.getSpell?.(entry.spellId);
-    const metadata = globalScope.SpellCatalog?.getCastMetadata?.(spell?.spellId);
-    if (!spell || spell.level < 1 || !metadata) return buildSpellCastOptions({ baseLevel: 1 });
     const discoveredFreeControls = globalScope.getSpellFreeUseControls?.(entry) || [];
     const manualSpell = globalScope.SpellManagement?.isManual() && entry.spellSource !== "wizard-spellbook";
     const latestFreeControls = manualSpell ? [] : discoveredFreeControls.length
       ? discoveredFreeControls
       : Array.isArray(entry.freeUseControls) ? entry.freeUseControls : [];
-    const fiendishVigorLevel = getCurrentFiendishVigorCastLevel(entry);
-    return buildSpellCastOptions({
-      featureMethods: manualSpell ? [] : getFreeCastFeatureMethods(spell),
-      baseLevel: spell.level,
-      castMode: fiendishVigorLevel ? "at-will" : manualSpell && !["at-will", "ritual-only"].includes(entry.castMode) ? "slot" : entry.castMode,
-      fixedCastLevel: fiendishVigorLevel || entry.fixedCastLevel,
-      ritual: metadata.ritual,
-      ritualAllowed: manualSpell ? true : entry.ritualAllowed,
-      ritualExtraTime: metadata.ritualExtraTime,
-      hasUpcastEffect: metadata.hasUpcastEffect,
+    const resources = {
+      castMode: manualSpell && !["at-will", "ritual-only"].includes(entry.castMode) ? "slot" : entry.castMode,
+      fixedCastLevel: entry.fixedCastLevel,
       freeControls: latestFreeControls.map(control => ({
         id: control.canonical?.id || "",
         checked: Boolean(control.canonical?.checked),
@@ -498,12 +481,41 @@
       })),
       slotGroups: getCastSlotGroups(),
       pactGroup: getCanonicalPactSlotGroup()
+    };
+    const custom = entry.customSpell;
+    if (custom && typeof custom === "object") return buildSpellCastOptions({
+      ...resources,
+      baseLevel: custom.level,
+      ritual: custom.ritual === true,
+      ritualAllowed: true,
+      ritualExtraTime: "額外 10 分鐘",
+      hasUpcastEffect: true
+    });
+    const spell = entry.spell || globalScope.SpellCatalog?.getSpell?.(entry.spellId);
+    const metadata = globalScope.SpellCatalog?.getCastMetadata?.(spell?.spellId);
+    if (!spell || spell.level < 1 || !metadata) return buildSpellCastOptions({ baseLevel: 1 });
+    const fiendishVigorLevel = getCurrentFiendishVigorCastLevel(entry);
+    return buildSpellCastOptions({
+      ...resources,
+      featureMethods: manualSpell ? [] : getFreeCastFeatureMethods(spell),
+      baseLevel: spell.level,
+      castMode: fiendishVigorLevel ? "at-will" : resources.castMode,
+      fixedCastLevel: fiendishVigorLevel || resources.fixedCastLevel,
+      ritual: metadata.ritual,
+      ritualAllowed: manualSpell ? true : entry.ritualAllowed,
+      ritualExtraTime: metadata.ritualExtraTime,
+      hasUpcastEffect: metadata.hasUpcastEffect
     });
   }
 
   function dispatchCanonicalCastUpdate(control) {
     control.dispatchEvent(new Event("input", { bubbles: true }));
     control.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function formatFreeSpellCastCost(entry, { spent = false } = {}) {
+    const source = entry?.sourceLabel?.replace(/^來源：/u, "");
+    return `${spent ? "已使用" : "使用"} 1 次免費施法${source ? `，來源為${source}` : ""}`;
   }
 
   function validateSpellCastSelection(options = {}, selection = {}) {
@@ -917,6 +929,7 @@
     builtInResourceUsage: {},
     createdSpellSlots: {},
     customResources: [],
+    userClassEntities: [],
     druid: normalizeDruidState()
   };
   let tabletopActionPreferences = null;
@@ -1175,7 +1188,28 @@
       main2Shield: value.main2Shield === true,
       main2ShieldItem: text(value.main2ShieldItem)
     };
+    const uids = Object.fromEntries(["mainHand", "offHand", "shield"].flatMap(slot => {
+      const uid = value.uids?.[slot];
+      return typeof uid === "string" && /^[A-Za-z0-9_-]{1,24}$/u.test(uid) ? [[slot, uid]] : [];
+    }));
+    if (Object.keys(uids).length) dropped.uids = uids;
     return dropped.mainHand || dropped.offHand || dropped.main2Shield ? dropped : null;
+  }
+
+  function forgetRemovedCraftedHands(removed) {
+    const dropped = combatState.droppedHands;
+    if (!dropped?.uids) return;
+    const removedIds = new Set(removed.map(entry => entry.uid));
+    const next = { ...dropped, uids: { ...dropped.uids } };
+    for (const [slot, uid] of Object.entries(next.uids)) {
+      if (!removedIds.has(uid)) continue;
+      delete next.uids[slot];
+      if (slot === "shield") {
+        next.main2Shield = false;
+        next.main2ShieldItem = "";
+      } else next[slot] = "";
+    }
+    combatState.droppedHands = normalizeDroppedHands(next);
   }
 
   function getDroppedHandLabels(dropped = combatState.droppedHands) {
@@ -1337,9 +1371,14 @@
       sources: item.sources
     }));
     const temporaryHp = data?.temporaryHp ?? definition.start?.temporaryHp ?? 0;
-    const token = JSON.stringify([id, resource?.key, resource?.remaining, resource?.cost, concentration,
-      conditions, temporaryHp, combatState.temporaryHp, data?.record]);
-    return { ok: true, definition, resourceOption, resource, startLabel, spellName, conditions, temporaryHp, data, token };
+    const stateGrants = definition.owner?.kind === "user-class" ? getEffectSources([id]).filter(entry => entry.state === id) : [];
+    const preview = definition.owner?.kind === "user-class" ? {
+      blocksCasting: definition.blocksCasting === true,
+      effects: globalScope.UserContent?.formatStateGrantSummary?.(stateGrants) || []
+    } : null;
+    const token = JSON.stringify([id, startLabel, resource?.key, resource?.label, resource?.points, resource?.remaining, resource?.cost, concentration,
+      conditions, temporaryHp, combatState.temporaryHp, data?.record, preview, stateGrants.map(({ source, effects }) => [source.id, effects])]);
+    return { ok: true, definition, resourceOption, resource, startLabel, spellName, conditions, temporaryHp, data, preview, token };
   }
 
   function startState(id, options = {}) {
@@ -1531,6 +1570,8 @@
       builtInResourceUsage: normalizeBuiltInResourceUsage(data.builtInResourceUsage),
       createdSpellSlots: normalizeCreatedSpellSlots(data.createdSpellSlots),
       customResources: normalizeCustomResources(data.customResources),
+      userClassEntities: isValidUserClassEntities(data.userClassEntities)
+        ? data.userClassEntities.map(({ used, ...entry }) => used ? { ...entry, used } : entry) : [],
       druid: normalizeDruidState(data.druid)
     };
   }
@@ -1544,6 +1585,7 @@
       characterName: combatState.characterName,
       druid: normalizeDruidState(combatState.druid),
       ...(combatState.activeStates.length ? { activeStates: normalizeActiveStates(combatState.activeStates) } : {}),
+      ...(combatState.userClassEntities.length ? { userClassEntities: combatState.userClassEntities.map(entry => ({ ...entry })) } : {}),
       temporaryHp: combatState.temporaryHp,
       deathSaveSuccesses:
         combatState.deathSaveSuccesses,
@@ -1571,7 +1613,7 @@
       ...(Object.keys(combatState.createdSpellSlots).length ? { createdSpellSlots: Object.fromEntries(
         Object.entries(combatState.createdSpellSlots).map(([level, entry]) => [level, { ...entry }])) } : {}),
       // 沒有掉落的東西時省略，舊資料與一般存檔的格式不變。
-      ...(combatState.droppedHands ? { droppedHands: { ...combatState.droppedHands } } : {})
+      ...(combatState.droppedHands ? { droppedHands: normalizeDroppedHands(combatState.droppedHands) } : {})
     };
   }
 
@@ -1845,7 +1887,7 @@
     return [...selects, ...features, ...(globalScope.UserContent?.getRestOptionGroups?.() || [])];
   }
 
-  function getRestContext() {
+  function getRestContext({ includeCraftedExpiration = false, kind = "" } = {}) {
     const value = id => document.getElementById(id)?.value || "";
     const slots = getCanonicalSpellSlotGroups().map(group => ({ ...group,
       controls: group.controls.filter(control => !control.disabled) }));
@@ -1881,13 +1923,722 @@
     const hitDice = Number(value("lifedicen"));
     const optionGroups = getRestOptionGroups();
     const hitDiceRemaining = (globalScope.getCharacterHitDice?.() || []).map(item => [item.classId, item.remaining]);
+    const plannedExpiration = includeCraftedExpiration && globalScope.SHARE_MODE !== true
+      ? globalScope.Inventory?.planCraftedExpiration?.() : null;
+    const craftedExpiration = plannedExpiration?.removed?.length ? plannedExpiration : null;
+    const craftedRemovalPreview = craftedExpiration ? describeCraftedRemoval(craftedExpiration) : [];
+    const craftedRestRecoveries = craftedExpiration ? getCraftedRestRecoveries(craftedExpiration.removed) : [];
+    const armorModes = getArmorModeRestContexts(kind, craftedExpiration?.removed || []);
+    const restEntities = kind === "longRest" && globalScope.SHARE_MODE !== true ? getUserClassEntities() : [];
+    const expiringEntities = restEntities.filter(entity => entity.expiry === "longRest").map(({ uid, label, kind }) => ({ uid, label, kind }));
+    const recoveringEntityCommands = restEntities.filter(entity => entity.expiry === "keep" && entity.used > 0)
+      .map(({ uid, label, kind }) => ({ uid, label, kind }));
+    const alchemyGroups = kind === "longRest" ? getAlchemyRestContexts(craftedExpiration?.removed || []) : [];
+    const alchemyInventory = alchemyGroups.length ? globalScope.Inventory.getState() : null;
     const token = JSON.stringify([options, collectState(), hp, maximumHp, hitDice, hitDiceRemaining, value("con"),
-      controls.map(id => [id, document.getElementById(id)?.checked, document.getElementById(id)?.disabled]), optionGroups]);
+      controls.map(id => [id, document.getElementById(id)?.checked, document.getElementById(id)?.disabled]), optionGroups,
+      craftedExpiration?.fingerprint, craftedRemovalPreview, craftedRestRecoveries, armorModes, expiringEntities, recoveringEntityCommands,
+      alchemyGroups, alchemyInventory]);
     // 短休額外減少的力竭（例如不知疲倦）；長休減 1 是通則。每個職業看自己的職業等級與子職（兼職 C7）。
     const shortRestExhaustion = classEntries.reduce((total, entry) =>
       total + (globalScope.getClassShortRestExhaustionRecovery?.(entry.classId, entry.level, entry.subclassId) || 0), 0);
     return { specs, slots, optionGroups, hp, maximumHp, hitDice, token, level: Number(options.level), race: options.race, shortRestExhaustion,
+      craftedExpiration, craftedRemovalPreview, craftedRestRecoveries, armorModes, expiringEntities, recoveringEntityCommands, alchemyGroups,
       ready: Boolean(options.className && Number(options.level) >= 1) };
+  }
+
+  const CRAFTED_SLOT_LABELS = Object.freeze({ mainHand: "主手", offHand: "副手", armor: "護甲", shield: "盾牌" });
+
+  function getCraftedRestRecoveries(removed) {
+    const inventory = globalScope.Inventory;
+    const expiredIds = new Set(removed.map(entry => entry.uid));
+    return inventory.entries().flatMap(entry => {
+      if (expiredIds.has(entry.uid)) return [];
+      const pools = inventory.getCharges(entry).filter(pool => ["shortRest", "longRest"].includes(pool.recover) && pool.left < pool.max);
+      return pools.length ? [{ uid: entry.uid, label: inventory.getLabel(entry), pools }] : [];
+    });
+  }
+
+  function describeCraftedItem(entry, entries = globalScope.Inventory.entries()) {
+    const inventory = globalScope.Inventory;
+    const container = entries.find(other => other.uid === entry.in);
+    const location = CRAFTED_SLOT_LABELS[entry.slot] || (entry.worn ? "穿戴中" : container ? inventory.getLabel(container) : "物品欄");
+    const notes = [location, ...(entry.attuned ? ["已同調"] : []),
+      ...inventory.getCharges(entry).map(pool => `${pool.label} ${pool.left}／${pool.max}`)];
+    return `${inventory.getLabel(entry)}（${notes.join("、")}）`;
+  }
+
+  function labelInventoryTargets(targets, entries) {
+    const counts = new Map();
+    const indexes = new Map();
+    for (const { name } of targets) counts.set(name, (counts.get(name) || 0) + 1);
+    return targets.map(target => {
+      const { name, entry } = target;
+      if (counts.get(name) === 1) return { ...target, shortLabel: name, label: name };
+      const index = (indexes.get(name) || 0) + 1;
+      indexes.set(name, index);
+      return { ...target, shortLabel: `第 ${index} 件 ${name}`, label: `第 ${index} 件 ${describeCraftedItem(entry, entries)}` };
+    });
+  }
+
+  function describeCraftedRemoval(plan) {
+    const inventory = globalScope.Inventory;
+    const entries = inventory.entries();
+    return plan.removed.map(entry => {
+      const destinations = new Map();
+      for (const relocation of plan.relocated) {
+        if (relocation.from !== entry.uid) continue;
+        const parent = entries.find(other => other.uid === relocation.to);
+        const name = parent ? inventory.getLabel(parent) : "物品欄";
+        destinations.set(name, (destinations.get(name) || 0) + 1);
+      }
+      const contents = [...destinations].map(([name, count]) => `${count} 筆內容物會保留在${name}`);
+      return { label: describeCraftedItem(entry, entries), contents };
+    });
+  }
+
+  function getCraftingPreview(featureId, optionId, replaceUid = "", { alchemy = false } = {}) {
+    const fail = reason => ({ ok: false, reason });
+    if (globalScope.SHARE_MODE === true) return fail("分享頁只能查看成品。");
+    const feature = globalScope.UserContent?.getCraftingFeatures?.().find(item => item.featureId === featureId);
+    if (!feature) return fail("這項能力目前無法製作。物品欄沒有變更。");
+    if (Boolean(feature.alchemy) !== alchemy) return fail("請從長休或指定調製使用這項能力。");
+    const inventory = globalScope.Inventory;
+    const owned = inventory.entries().filter(entry => entry.crafted?.featureId === featureId);
+    const option = feature.options.find(item => item.optionId === optionId);
+    if (!option) return fail("請選擇要製作的方案。");
+    if (!option.available) return fail("找不到此方案的物品模板。請加入原作品或改選方案。");
+    if (owned.length > feature.limit) return fail(`目前有 ${owned.length} 件成品，上限為 ${feature.limit} 件。請先移除多出的成品。`);
+    if (owned.length === feature.limit && !owned.some(entry => entry.uid === replaceUid)) return fail("請選擇要替換的成品。");
+    if (replaceUid && owned.length < feature.limit) return fail("成品數量已改變。請重新開啟製作。");
+    const request = globalScope.InventoryUI?.getCraftingItemRequest?.(option.template);
+    if (!request) return fail("找不到此方案的物品模板。請加入原作品或改選方案。");
+    const origin = { classId: feature.classId, featureId, optionId, expiry: feature.expiry };
+    const plan = inventory.planCraftedItem?.(request, origin, { replaceUid });
+    if (!plan?.ok) {
+      const messages = { textOnly: "請先切換到物品欄管理，再製作成品。",
+        limit: "物品欄已達上限。請先騰出位置，再製作成品。",
+        target: "要替換的成品已經變更。請重新開啟製作。" };
+      return fail(messages[plan?.reason] || "目前無法加入這件成品。請檢查物品欄後重試。");
+    }
+    const templateRule = option.template.kind === "magic" ? globalScope.MagicItemCatalog.get(option.template.id) : request;
+    const token = JSON.stringify([optionId, replaceUid, feature.limit, origin, templateRule, option.templateName, plan.fingerprint]);
+    return { ok: true, plan, token };
+  }
+
+  function commitCraftingItem(featureId, optionId, replaceUid, expectedToken) {
+    const preview = getCraftingPreview(featureId, optionId, replaceUid);
+    if (!preview.ok) return preview;
+    if (expectedToken !== preview.token) return { ok: false, reason: "物品或裝備狀態已改變。請重新開啟製作確認。" };
+    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+      const committed = globalScope.Inventory.commitCraftedPlan(preview.plan);
+      if (!committed.ok) return { ok: false, reason: "物品或裝備狀態已改變。請重新開啟製作確認。" };
+      forgetRemovedCraftedHands(preview.plan.removed);
+      return { ok: true, item: preview.plan.created, removed: preview.plan.removed };
+    });
+    if (result?.ok) {
+      markStateChanged("", { saved: true });
+      return result;
+    }
+    if (result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)) return result;
+    return { ok: false, reason: "無法儲存成品。物品欄沒有變更。請重試。" };
+  }
+
+  function getPermanentSpellSlotChoices({ bank: wantedBank, minLevel }) {
+    // 只有契約法術位時，法術頁沿用一般格的 DOM；臨時法術位始終不列入這項操作。
+    const { slotsArePact } = globalScope.getCharacterSpellSlots(null, { blank: 0 });
+    const groups = getCanonicalSpellSlotGroups().map(group => ({ ...group, pact: slotsArePact }));
+    const separatePact = getCanonicalPactSlotGroup();
+    if (separatePact) groups.push(separatePact);
+    return groups.flatMap(({ level, pact, controls }) => {
+      const bank = pact ? "pact" : "ordinary";
+      if (level < minLevel || (wantedBank !== "either" && wantedBank !== bank)) return [];
+      const available = controls.filter(control => !control.disabled && !control.checked);
+      return available.length ? [{ id: available[0].id, bank, level, remaining: available.length,
+        label: `${pact ? "契約" : "一般"} ${level} 環` }] : [];
+    });
+  }
+
+  function getChargeConversionContext(featureId) {
+    const feature = globalScope.SHARE_MODE !== true
+      && globalScope.UserContent?.getChargeConversionFeatures?.().find(item => item.featureId === featureId);
+    if (!feature) return null;
+    const inventory = globalScope.Inventory;
+    const entries = inventory.entries();
+    const chargedItems = entries.filter(entry => entry.crafted?.classId === feature.classId).flatMap(entry => {
+      const pools = inventory.getCharges(entry);
+      return pools.length ? [{ entry, pools, name: inventory.getLabel(entry) }] : [];
+    });
+    const slots = getPermanentSpellSlotChoices(feature);
+    return { feature, targets: labelInventoryTargets(chargedItems, entries), slots };
+  }
+
+  function getChargeConversionPreview(context, uid, poolId, slotId) {
+    const fail = reason => ({ ok: false, reason });
+    if (!context) return fail("所選成品、充能池或法術位已變更。請重新選擇。");
+    const { feature, targets, slots } = context;
+    if (!targets.length) return fail("目前沒有可補充充能的成品。");
+    if (!slots.length) return fail("沒有符合條件的法術位。");
+    const target = targets.find(({ entry }) => entry.uid === uid);
+    const pool = target?.pools.find(item => item.id === poolId);
+    if (!pool) return fail("請選擇成品與充能池。");
+    const room = pool.max - pool.left;
+    if (room < feature.amount) return fail(`此充能池還可補充 ${room} 點，本能力每次補充 ${feature.amount} 點，無法補充。`);
+    const slot = slots.find(item => item.id === slotId);
+    if (!slot) return fail("請選擇法術位。");
+    const after = pool.left + feature.amount;
+    const token = JSON.stringify([feature, uid, target.entry.crafted, target.entry.magic, target.label, pool, slot]);
+    return { ok: true, token, target, pool, slot, after };
+  }
+
+  function commitChargeConversion(featureId, uid, poolId, slotId, expectedToken) {
+    const stale = { ok: false, stale: true, reason: "所選成品、充能池或法術位已變更。請重新選擇。" };
+    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+      const context = getChargeConversionContext(featureId);
+      const preview = getChargeConversionPreview(context, uid, poolId, slotId);
+      if (!preview.ok || preview.token !== expectedToken) return stale;
+      const control = document.getElementById(slotId);
+      if (!(control instanceof HTMLInputElement) || control.type !== "checkbox" || control.checked || control.disabled) return stale;
+
+      // 一起變更後才通知欄位監聽者；外層角色交易負責儲存或一起回復。
+      control.checked = true;
+      if (globalScope.Inventory.setCharges(uid, poolId, preview.after) !== preview.after) return stale;
+      dispatchCanonicalCastUpdate(control);
+      return preview;
+    });
+    if (result?.ok) {
+      markStateChanged("", { saved: true });
+      return result;
+    }
+    if (result?.stale) return result;
+    return { ok: false, reason: "無法儲存這次補充。法術位與物品充能都沒有改變。" };
+  }
+
+  function getAlchemyContext(featureId, { rest = false, expiring = [] } = {}) {
+    const feature = globalScope.SHARE_MODE !== true
+      && globalScope.UserContent?.getCraftingFeatures?.().find(item => item.featureId === featureId && item.alchemy);
+    if (!feature || (!rest && feature.alchemy.bank === "none")) return null;
+    const gone = new Set(expiring.map(entry => entry.uid));
+    const inventory = globalScope.Inventory;
+    const entries = inventory.entries().filter(entry => !gone.has(entry.uid));
+    const owned = entries.filter(entry => entry.crafted?.featureId === featureId);
+    const options = feature.options.filter(option => option.available).map(option => ({ ...option,
+      rule: option.template.kind === "magic" ? globalScope.MagicItemCatalog.get(option.template.id) : inventory.getCatalogItem(option.template.id) }));
+    const slots = rest ? [] : getPermanentSpellSlotChoices(feature.alchemy);
+    let message = "";
+    if (inventory.isTextOnly()) message = "請先切換到物品欄管理，再調製藥劑。";
+    else if (!feature.options.length) message = "請先學會至少一個可調製的方案。";
+    else if (!options.length) message = "找不到已學方案的成品模板，請重新加入對應作品。";
+    else if (owned.length >= feature.limit) message = `已達上限 ${feature.limit} 瓶。請先移除一瓶藥劑。`;
+    else if (entries.length >= inventory.LIMITS.items) message = "物品欄已達上限。請先騰出位置，再調製藥劑。";
+    else if (rest && !globalScope.DiceRoller?.isEnabled?.()) message = "請先開啟擲骰功能，才能隨機調製。";
+    else if (!rest && !slots.length) message = "沒有符合條件的法術位。";
+    return { feature, options, slots, message, excludesMissing: options.length > 0 && options.length < feature.options.length };
+  }
+
+  function getAlchemyRestContexts(expiring) {
+    if (globalScope.SHARE_MODE === true) return [];
+    return (globalScope.UserContent?.getCraftingFeatures?.() || []).filter(feature => feature.alchemy)
+      .map(feature => getAlchemyContext(feature.featureId, { rest: true, expiring })).filter(Boolean);
+  }
+
+  function getAlchemyPreview(context, optionId, slotId) {
+    const fail = reason => ({ ok: false, reason });
+    if (!context) return fail("方案、物品或法術位已變更。請重新選擇。");
+    if (context.message) return fail(context.message);
+    if (!context.options.some(option => option.optionId === optionId)) return fail("請選擇方案。");
+    const slot = context.slots.find(item => item.id === slotId);
+    if (!slot) return fail("請選擇法術位。");
+    const crafting = getCraftingPreview(context.feature.featureId, optionId, "", { alchemy: true });
+    if (!crafting.ok) return crafting;
+    return { ok: true, ...crafting, slot, label: globalScope.Inventory.getLabel(crafting.plan.created),
+      token: JSON.stringify([context.feature, slot, crafting.token]) };
+  }
+
+  function commitAlchemy(featureId, optionId, slotId, token) {
+    const stale = { ok: false, stale: true, reason: "方案、物品或法術位已變更。請重新選擇。" };
+    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+      const preview = getAlchemyPreview(getAlchemyContext(featureId), optionId, slotId);
+      if (!preview.ok || preview.token !== token) return stale;
+      const control = document.getElementById(slotId);
+      if (!(control instanceof HTMLInputElement) || control.type !== "checkbox" || control.disabled || control.checked) return stale;
+      control.checked = true;
+      if (!globalScope.Inventory.commitCraftedPlan(preview.plan).ok) return stale;
+      dispatchCanonicalCastUpdate(control);
+      return preview;
+    });
+    if (result?.ok) {
+      markStateChanged("", { saved: true });
+      return result;
+    }
+    if (result?.stale) return result;
+    return { ok: false, reason: "無法儲存這次調製。法術位與物品欄都沒有改變。" };
+  }
+
+  function getSpellStorageContext(featureId) {
+    const feature = globalScope.SHARE_MODE !== true
+      && globalScope.UserContent?.getSpellStorageFeatures?.().find(item => item.featureId === featureId);
+    if (!feature) return null;
+    const inventory = globalScope.Inventory;
+    const entries = inventory.entries();
+    const items = entries.filter(entry => inventory.isStoredSpellTarget(entry, feature.target, feature.classId))
+      .map(entry => ({ entry, name: inventory.getLabel(entry) }));
+    return { feature, targets: labelInventoryTargets(items, entries), spells: globalScope.TabletopSpells.getSpellStorageChoices(feature) };
+  }
+
+  function getSpellStoragePreview(context, spellKey, uid) {
+    const fail = reason => ({ ok: false, reason });
+    if (!context) return fail("所選法術或物品已變更，請重新選擇。");
+    const { feature, targets, spells } = context;
+    if (!spells.length) return fail("目前沒有符合條件、可用的一環以上法術。");
+    if (!targets.length) return fail("目前沒有符合條件的物品。");
+    const spell = spells.find(choice => choice.key === spellKey);
+    if (!spell) return fail("請選擇法術。");
+    const target = targets.find(({ entry }) => entry.uid === uid);
+    if (!target) return fail("請選擇物品。");
+    const previous = target.entry.storedSpell || null;
+    const previousName = previous && (globalScope.SpellCatalog.getSpell(previous.spellId)?.nameZh || "找不到的法術");
+    const record = { ...spell.record, featureId: feature.featureId, maxUses: feature.uses };
+    const token = JSON.stringify([feature, spell, target, previousName]);
+    return { ok: true, token, target, spell, previous, previousName, record };
+  }
+
+  function commitSpellStorage(featureId, spellKey, uid, expectedToken) {
+    const stale = { ok: false, stale: true, reason: "所選法術或物品已變更，請重新選擇。" };
+    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+      const preview = getSpellStoragePreview(getSpellStorageContext(featureId), spellKey, uid);
+      if (!preview.ok || preview.token !== expectedToken || !globalScope.Inventory.setStoredSpell(uid, preview.record)) return stale;
+      return preview;
+    });
+    if (result?.ok) {
+      markStateChanged("", { saved: true });
+      return result;
+    }
+    if (result?.stale) return result;
+    return { ok: false, reason: "無法儲存這次變更。物品原有的法術與次數都沒有改變。" };
+  }
+
+  function armorModeContext(feature, { kind = "", expiring = [] } = {}) {
+    const inventory = globalScope.Inventory;
+    const entries = inventory.entries();
+    const current = globalScope.UserContent.getArmorModeChoice(feature.featureId);
+    const previous = current && entries.find(entry => entry.uid === current.uid);
+    const oldMode = current && feature.modes.find(mode => mode.id === current.optionId);
+    const wearing = getWildShapeEquipmentWear();
+    const equipped = (wearing === null || wearing.armor) ? inventory.getArmorModeTarget?.(feature.target, feature.classId) : null;
+    const expires = equipped && expiring.some(entry => entry.uid === equipped.uid);
+    const relevantNames = new Set([previous, equipped].filter(Boolean).map(entry => inventory.getLabel(entry)));
+    const named = labelInventoryTargets(entries.map(entry => ({ entry, name: inventory.getLabel(entry) }))
+      .filter(item => relevantNames.has(item.name)), entries);
+    const label = entry => entry && named.find(item => item.entry.uid === entry.uid)?.shortLabel;
+    const previousLabel = label(previous);
+    const armor = equipped && { uid: equipped.uid, label: label(equipped) };
+    const time = feature.changeOn === "never" ? "" : feature.changeOn === "longRest" ? "長休" : "短休或長休";
+    const canChangeInRest = Boolean(kind && (feature.changeOn === "rest" || (kind === "longRest" && feature.changeOn === "longRest")));
+    const active = Boolean(current && oldMode && armor?.uid === current.uid);
+    let message = "";
+    if (current && (!previous || (previous.magic && !globalScope.MagicItemCatalog?.get(previous.magic.id)))) {
+      message = "找不到原本綁定的護甲，模式效果已暫停。";
+    }
+    else if (current && !oldMode) message = "找不到原本選擇的護甲模式，模式效果已暫停。";
+    else if (current && !active) message = "目前效果已暫停。";
+    if (expires) message += "這件護甲會在本次長休後消失。";
+    else if (!equipped && (!current || kind)) message += feature.target === "crafted"
+      ? "請先穿戴這個職業製作的護甲。" : "請先穿戴符合條件的護甲。";
+    if (current && !kind) {
+      if (time) message += active ? `可在${time}更改護甲模式。` : `請在${time}時改綁目前穿戴的護甲。`;
+      else message += "此模式選定後無法更改。";
+    }
+    return { feature, current, previousLabel, oldMode, armor, modeActive: active, message,
+      canChoose: Boolean(equipped && !expires && (!current || canChangeInRest)) };
+  }
+
+  function getArmorModeContext(featureId) {
+    const feature = globalScope.SHARE_MODE !== true
+      && globalScope.UserContent?.getArmorModeFeatures?.().find(item => item.featureId === featureId);
+    return feature ? armorModeContext(feature) : null;
+  }
+
+  function getArmorModeRestContexts(kind, expiring) {
+    if (!kind || globalScope.SHARE_MODE === true) return [];
+    return (globalScope.UserContent?.getArmorModeFeatures?.() || []).filter(feature => feature.changeOn === "rest"
+      || (kind === "longRest" && feature.changeOn === "longRest")).map(feature => armorModeContext(feature, { kind, expiring }))
+      .filter(context => context.current);
+  }
+
+  function applyArmorMode(featureId, uid, optionId, kind = "") {
+    if (!globalScope.Inventory.retainArmorModeIdentity?.(uid)) return false;
+    return globalScope.UserContent.setArmorModeChoice(featureId, uid, optionId, { restKind: kind });
+  }
+
+  function notifyArmorModeChange() {
+    document.dispatchEvent(new CustomEvent("inventory:change", { detail: { reason: "armor-mode" } }));
+  }
+
+  function isValidUserClassEntities(value) {
+    if (!Array.isArray(value) || value.length > CLASS_ENTITY_LIMIT) return false;
+    const keys = ["uid", "featureId", "kind", "templateId", "expiry", "hp", "used"];
+    return new Set(value.map(entry => entry?.uid)).size === value.length && value.every(entry => entry
+      && typeof entry === "object" && !Array.isArray(entry) && Object.keys(entry).every(key => keys.includes(key))
+      && typeof entry.uid === "string" && CLASS_ENTITY_UID.test(entry.uid)
+      && typeof entry.featureId === "string" && /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}$/u.test(entry.featureId)
+      && ["turret", "companion"].includes(entry.kind) && ["keep", "longRest"].includes(entry.expiry)
+      && typeof entry.templateId === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/u.test(entry.templateId)
+      && (entry.hp === undefined || (Number.isInteger(entry.hp) && entry.hp >= 0 && entry.hp <= CLASS_ENTITY_MAX_HP))
+      && (entry.used === undefined || (entry.kind === "companion" && Number.isInteger(entry.used) && entry.used >= 0 && entry.used <= 99)));
+  }
+
+  function getClassEntityProfile(feature, template) {
+    const growth = feature?.growth;
+    const baseHp = template?.hpAverage ?? null;
+    const baseArmor = template?.ac ?? null;
+    const level = growth ? getClassEntry(feature.classId, { blank: 0 })?.level || 0 : 0;
+    const proficiency = growth ? globalScope.getProficiencyBonus?.() || 0 : 0;
+    const hpBonus = growth ? level * growth.hpPerLevel : 0;
+    const armorBonus = growth?.armor === "proficiency" ? proficiency : 0;
+    const attackBonus = growth?.attack === "proficiency" ? proficiency : 0;
+    return { maximum: baseHp === null ? null : Math.min(CLASS_ENTITY_MAX_HP, baseHp + hpBonus),
+      armorClass: baseArmor === null ? null : baseArmor + armorBonus, attackBonus,
+      commandLimit: growth?.commandUses ?? null,
+      growthDetail: growth ? { baseHp, hpBonus, baseArmor, armorBonus, className: feature.className } : null };
+  }
+
+  function getUserClassEntities() {
+    if (!combatState.userClassEntities.length) return [];
+    const counts = new Map();
+    const catalog = globalScope.BestiaryCatalog;
+    const features = new Map((globalScope.UserContent?.getClassEntityFeatures?.() || []).map(feature => [feature.featureId, feature]));
+    return combatState.userClassEntities.map(record => {
+      const index = (counts.get(record.kind) || 0) + 1;
+      counts.set(record.kind, index);
+      const definition = catalog?.getRow(record.templateId);
+      const template = catalog?.getTabletopView(record.templateId);
+      const feature = features.get(record.featureId);
+      const profile = getClassEntityProfile(feature?.kind === record.kind && feature.creatureId === record.templateId ? feature : null, template);
+      const hp = profile.maximum === null ? record.hp ?? null : Math.min(profile.maximum, record.hp ?? profile.maximum);
+      const name = definition?.name || "找不到的生物模板";
+      const unit = record.kind === "companion" ? "隻" : "座";
+      return { ...record, ...profile, index, label: `第 ${index} ${unit} ${name}`, hp, template,
+        remainingUses: profile.commandLimit === null ? null : Math.max(0, profile.commandLimit - (record.used || 0)) };
+    });
+  }
+
+  function getClassEntityResource(feature, cost) {
+    if (cost === 0) return { cost, enough: true, text: "不消耗資源。" };
+    const resource = getRestContext().specs.find(spec => spec.key === `${feature.featureId}-r` && spec.target?.type === "builtIn");
+    if (!resource) return { cost, enough: false, text: "找不到這項能力的資源。" };
+    const { key, maximum, label, kind } = resource;
+    const remaining = Math.max(0, maximum - getBuiltInResourceSpent(key));
+    const unit = kind === "points" ? "點" : "次";
+    const enough = remaining >= cost;
+    const text = enough ? `消耗${label} ${cost} ${unit}（目前 ${remaining}→${remaining - cost}）。`
+      : `${label}不足，需要 ${cost} ${unit}，目前剩 ${remaining} ${unit}。`;
+    return { key, maximum, remaining, cost, enough, text };
+  }
+
+  function getClassEntityContext(featureId, operation) {
+    const feature = globalScope.SHARE_MODE !== true
+      && globalScope.UserContent?.getClassEntityFeatures?.().find(item => item.featureId === featureId);
+    if (!feature) return null;
+    const catalog = globalScope.BestiaryCatalog;
+    const name = catalog?.getRow(feature.creatureId)?.name;
+    const template = catalog?.getTabletopView(feature.creatureId);
+    const profile = getClassEntityProfile(feature, template);
+    const units = getUserClassEntities().filter(entry => entry.featureId === featureId && entry.kind === feature.kind);
+    const targets = units.filter(entry => entry.templateId === feature.creatureId && entry.hp > 0);
+    const resource = getClassEntityResource(feature, operation === "deploy" ? feature.deployCost : feature.commandCost);
+    const companion = feature.kind === "companion";
+    const [noun, unit] = companion ? ["夥伴", "隻"] : ["砲台", "座"];
+    let message = "";
+    if (!name || !template) message = companion ? "找不到生物模板，無法召喚或指揮。已召喚的夥伴資料會保留。"
+      : "找不到生物模板，無法部署或指揮。已部署的砲台資料會保留。";
+    else if (operation === "deploy" && units.length >= feature.limit) message = `已達上限 ${feature.limit} ${unit}。請先撤除一${unit}${noun}。`;
+    else if (operation === "deploy" && combatState.userClassEntities.length >= CLASS_ENTITY_LIMIT) message = `${noun}已達安全上限。請先撤除一${unit}${noun}。`;
+    else if (operation === "command" && !units.length) message = companion ? "目前沒有已召喚的夥伴。" : "目前沒有已部署的砲台。";
+    else if (operation === "command" && !targets.length) message = `目前沒有符合條件的${noun}可以指揮。`;
+    else if (!resource.enough) message = resource.text;
+    return { feature, name, template, units, targets, resource, message, ...profile };
+  }
+
+  function spendClassEntityResource(resource) {
+    if (!resource.enough) return false;
+    if (!resource.cost) return true;
+    return setBuiltInResourceSpent(resource.key, resource.maximum - resource.remaining + resource.cost, resource.maximum, { silent: true });
+  }
+
+  const CLASS_ENTITY_CHANGED = "砲台、動作或資源已變更。請重新選擇。";
+  const classEntityCommandConfirmations = new WeakMap();
+
+  function classEntityStale(kind) {
+    const reason = kind === "companion" ? "夥伴、動作或資源已變更。請重新選擇。" : CLASS_ENTITY_CHANGED;
+    return { ok: false, stale: true, reason };
+  }
+
+  function applyClassEntityOperation(action, apply, kind = "turret") {
+    if (globalScope.SHARE_MODE === true) return { ok: false, reason: CLASS_ENTITY_CHANGED };
+    const result = globalScope.runCraftedInventoryTransaction?.(apply);
+    if (result?.ok) {
+      markStateChanged("", { saved: true });
+      return result;
+    }
+    if (result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)) return result;
+    const details = action === "指揮" ? (kind === "companion" ? "沒有消耗資源或次數，也沒有擲骰。" : "沒有消耗資源，也沒有擲骰。") : "資料沒有變更。";
+    return { ok: false, reason: `無法儲存這次${action}。${details}` };
+  }
+
+  function commitClassEntityDeployment(featureId, token, kind = "turret") {
+    return applyClassEntityOperation(kind === "companion" ? "召喚" : "部署", () => {
+      const context = getClassEntityContext(featureId, "deploy");
+      if (!context || JSON.stringify(context) !== token) return classEntityStale(kind);
+      if (context.message) return { ok: false, reason: context.message };
+      if (!spendClassEntityResource(context.resource)) return classEntityStale(kind);
+      const bytes = new Uint8Array(12);
+      let uid;
+      do {
+        if (typeof globalScope.crypto?.getRandomValues === "function") globalScope.crypto.getRandomValues(bytes);
+        else bytes.forEach((value, index) => { bytes[index] = Math.floor(Math.random() * 256); });
+        uid = "uce-" + Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+      } while (combatState.userClassEntities.some(entry => entry.uid === uid));
+      const { kind: entityKind, expiry, creatureId: templateId } = context.feature;
+      combatState.userClassEntities.push({ uid, featureId, kind: entityKind, templateId, expiry, hp: context.maximum });
+      return { ok: true, title: getUserClassEntities().find(entry => entry.uid === uid).label };
+    }, kind);
+  }
+
+  function commitClassEntityManagement(uid, token, operation, value, kind = "turret") {
+    return applyClassEntityOperation(operation === "remove" ? "撤除" : "生命值調整", () => {
+      const target = getUserClassEntities().find(entry => entry.uid === uid);
+      if (!target || JSON.stringify(target) !== token) return classEntityStale(kind);
+      if (operation === "remove") {
+        combatState.userClassEntities = combatState.userClassEntities.filter(entry => entry.uid !== uid);
+      } else if (operation === "hp" && Number.isInteger(value) && Number.isInteger(target.maximum) && value >= 0 && value <= target.maximum) {
+        combatState.userClassEntities.find(entry => entry.uid === uid).hp = value;
+      } else return classEntityStale(kind);
+      return { ok: true, title: target.label };
+    }, kind);
+  }
+
+  function prepareClassEntityCommand(context, uids, actionId) {
+    const fail = reason => ({ ok: false, reason });
+    if (!context) return fail(CLASS_ENTITY_CHANGED);
+    if (context.message) return fail(context.message);
+    const kind = context.feature.kind;
+    if (!Array.isArray(uids) || !uids.length || new Set(uids).size !== uids.length) {
+      return fail(kind === "companion" ? "請至少選擇一隻夥伴。" : "請至少選擇一座砲台。");
+    }
+    const targets = context.targets.filter(entry => uids.includes(entry.uid));
+    if (targets.length !== uids.length) return classEntityStale(kind);
+    if (targets.some(entry => entry.remainingUses === 0)) return fail("指揮次數已用完。");
+    const action = context.template.actions.find(item => item.id === actionId);
+    if (!action) return fail("請選擇動作。");
+    const expressions = [];
+    let attackBreakdown = null;
+    if (Number.isInteger(action.hit)) {
+      const total = action.hit + context.attackBonus;
+      if (context.attackBonus) attackBreakdown = { base: action.hit, bonus: context.attackBonus, total };
+      expressions.push({ expression: `1d20${total < 0 ? total : `+${total}`}`, label: "命中" });
+    }
+    for (const damage of action.damage || []) {
+      if (damage.expression && !damage.inText) expressions.push({ expression: damage.expression, label: damage.type });
+    }
+    const dice = globalScope.DiceRoller;
+    const rollable = dice?.isEnabled?.() && expressions.length && expressions.every(entry => dice.canRollExpression(entry.expression));
+    const rolls = rollable ? targets.flatMap(target => expressions.map(entry => ({ ...entry, label: `${target.label}・${entry.label}` }))) : [];
+    return { ok: true, fingerprint: JSON.stringify([context, uids, actionId, Boolean(rollable)]), targets, action, rolls, attackBreakdown,
+      consumesPersonalUses: targets.some(entry => entry.commandLimit !== null),
+      expressions: rollable ? expressions.map(entry => entry.expression) : [], resource: context.resource };
+  }
+
+  function getClassEntityCommand(context, uids, actionId) {
+    const preview = prepareClassEntityCommand(context, uids, actionId);
+    if (!preview.ok) return preview;
+    const token = Object.freeze({});
+    classEntityCommandConfirmations.set(token, { fingerprint: preview.fingerprint, kind: context.feature.kind });
+    return { ...preview, token };
+  }
+
+  function commitClassEntityCommand(featureId, uids, actionId, token) {
+    const confirmation = classEntityCommandConfirmations.get(token);
+    const stale = classEntityStale(confirmation?.kind);
+    if (!confirmation) return stale;
+    classEntityCommandConfirmations.delete(token);
+    const result = applyClassEntityOperation("指揮", () => {
+      const command = prepareClassEntityCommand(getClassEntityContext(featureId, "command"), uids, actionId);
+      if (!command.ok || command.fingerprint !== confirmation.fingerprint || !spendClassEntityResource(command.resource)) return stale;
+      for (const target of command.targets) {
+        if (target.commandLimit === null) continue;
+        const record = combatState.userClassEntities.find(entry => entry.uid === target.uid);
+        record.used = (record.used || 0) + 1;
+      }
+      return command;
+    }, confirmation.kind);
+    if (!result.ok && !result.stale) classEntityCommandConfirmations.set(token, confirmation);
+    return result;
+  }
+
+  function commitArmorMode(featureId, optionId, expectedToken) {
+    const fail = reason => ({ ok: false, reason });
+    const stale = () => fail("護甲或模式已變更。請重新選擇。");
+    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+      const context = getArmorModeContext(featureId);
+      if (!context?.canChoose || JSON.stringify(context) !== expectedToken) return stale();
+      const mode = context.feature.modes.find(item => item.id === optionId);
+      if (!mode || !applyArmorMode(featureId, context.armor.uid, optionId)) return stale();
+      notifyArmorModeChange();
+      return { ok: true, armor: context.armor.label, mode: mode.name };
+    });
+    if (result?.ok) {
+      markStateChanged("", { saved: true });
+      return result;
+    }
+    if (result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)) return result;
+    return fail("無法儲存護甲模式，原設定保留。");
+  }
+
+  function getDyingRescueContexts() {
+    if (globalScope.SHARE_MODE === true || readCurrentHp() !== 0 || combatState.heroicSacrifice || combatState.deathSaveFailures >= 3) return [];
+    const inventory = globalScope.Inventory;
+    const entries = inventory.entries();
+    return (globalScope.UserContent?.getDyingRescueFeatures?.() || []).map(feature => {
+      const items = inventory.getCraftedRescueTargets(feature.classId).map(entry => ({ entry, name: inventory.getLabel(entry) }));
+      return { feature, targets: labelInventoryTargets(items, entries), maximumHp: readMaximumHp() };
+    });
+  }
+
+  function getDyingRescuePreview(featureId, uids) {
+    const fail = reason => ({ ok: false, reason });
+    const context = getDyingRescueContexts().find(item => item.feature.featureId === featureId);
+    if (!context) return fail("角色狀態或所選成品已變更。請重新選擇。");
+    const { feature, targets, maximumHp } = context;
+    if (maximumHp === null || maximumHp < feature.hp) return fail("目前的最大 HP 不足以套用這項能力。");
+    if (targets.length < feature.items) return fail(`符合條件的成品不足，需要 ${feature.items} 件，目前有 ${targets.length} 件。`);
+    if (!Array.isArray(uids) || uids.length !== feature.items) return fail(`請選擇 ${feature.items} 件成品。`);
+    const plan = globalScope.Inventory.planCraftedRescue(feature.classId, uids);
+    if (!plan.ok) return fail("角色狀態或所選成品已變更。請重新選擇。");
+    const removed = describeCraftedRemoval(plan);
+    const templates = plan.removed.map(entry => globalScope.MagicItemCatalog.get(entry.magic.id));
+    return { ok: true, plan, removed, hp: feature.hp, token: JSON.stringify([feature, uids, maximumHp, removed, templates, plan.fingerprint]) };
+  }
+
+  function commitDyingRescue(featureId, uids, token) {
+    const previousUndo = undoSnapshot;
+    const result = globalScope.runCraftedInventoryTransaction?.(() => {
+      const preview = getDyingRescuePreview(featureId, uids);
+      if (!preview.ok || preview.token !== token) return { ok: false, stale: true, reason: "角色狀態或所選成品已變更。請重新選擇。" };
+      if (!globalScope.Inventory.commitCraftedPlan(preview.plan).ok) return { ok: false, stale: true, reason: "角色狀態或所選成品已變更。請重新選擇。" };
+      forgetRemovedCraftedHands(preview.plan.removed);
+      if ((readMaximumHp() || 0) < preview.hp) return { ok: false, reason: "移除所選成品後，最大 HP 不足以套用這項能力。" };
+      undoSnapshot = null;
+      setCurrentHp(preview.hp);
+      clearCriticalLifeState();
+      reviveFromZeroHpCondition();
+      return { ok: true, hp: preview.hp, count: preview.plan.removed.length };
+    });
+    if (result?.ok) {
+      markStateChanged("", { saved: true });
+      return result;
+    }
+    undoSnapshot = previousUndo;
+    if (result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)) return result;
+    return { ok: false, reason: "無法儲存這次救援。成品與 HP 都沒有改變。" };
+  }
+
+  async function openDyingRescue(featureId, trigger, notice = "") {
+    const context = getDyingRescueContexts().find(item => item.feature.featureId === featureId);
+    if (!context) {
+      globalScope.AppDialog.notify("目前無法使用瀕死救援。", { tone: "warning", passive: true });
+      return;
+    }
+    const { feature, targets } = context;
+    const paragraph = message => {
+      const element = document.createElement("p");
+      element.textContent = message;
+      return element;
+    };
+    const content = document.createElement("div");
+    content.className = "tabletop-cast-form";
+    const group = document.createElement("fieldset");
+    group.className = "tabletop-cast-form__methods";
+    const legend = document.createElement("legend");
+    legend.textContent = `請選擇 ${feature.items} 件已同調、由${feature.className}製作的成品。`;
+    group.append(legend);
+    const checks = targets.map(({ entry, label }) => {
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.dataset.stateTransient = "true";
+      input.value = entry.uid;
+      const choice = document.createElement("label");
+      choice.className = "tabletop-cast-form__choice";
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      choice.append(input, caption);
+      group.append(choice);
+      return input;
+    });
+    content.append(paragraph(`${feature.className}・${feature.featureName}`), group);
+    const summary = document.createElement("div");
+    summary.setAttribute("role", "status");
+    const error = paragraph(notice);
+    error.className = "tabletop-field-error";
+    error.setAttribute("role", "alert");
+    content.append(summary, error);
+    let dialog;
+    let preview;
+    const selected = () => checks.filter(input => input.checked).map(input => input.value);
+    function render() {
+      const uids = selected();
+      checks.forEach(input => { input.disabled = !input.checked && uids.length >= feature.items; });
+      preview = getDyingRescuePreview(featureId, uids);
+      dialog.setConfirmDisabled(!preview.ok);
+      summary.replaceChildren(paragraph(`已選 ${uids.length}／${feature.items} 件`));
+      if (!preview.ok) {
+        summary.append(paragraph(preview.reason));
+        return;
+      }
+      preview.removed.forEach((entry, index) => {
+        const removed = preview.plan.removed[index];
+        const release = removed.slot || removed.worn ? "解除裝備與同調。" : "解除同調。";
+        summary.append(paragraph(`移除 ${entry.label}。${release}`));
+        entry.contents.forEach(text => summary.append(paragraph(`${text}。`)));
+      });
+      summary.append(paragraph(`HP 0 → ${preview.hp}。`), paragraph("確認後移除以上成品並恢復 HP。取消保留物品與 HP。"));
+    }
+    checks.forEach(input => input.addEventListener("change", () => { error.textContent = ""; render(); }));
+    const pending = globalScope.AppDialog.showContent({ title: "瀕死救援", trigger, dismissOnBackdrop: false, initialFocus: "cancel",
+      cancelLabel: "取消", confirmLabel: "消耗成品並恢復", confirmDisabled: true,
+      renderContent(body, controls) { dialog = controls; body.append(content); },
+      resolveConfirm() {
+        if (!preview?.ok) return false;
+        const result = commitDyingRescue(featureId, selected(), preview.token);
+        if (result.ok || result.stale) return result;
+        error.textContent = result.reason;
+        return false;
+      }
+    });
+    render();
+    const result = await pending;
+    if (result?.stale) await openDyingRescue(featureId, trigger, result.reason);
+    else if (result?.ok) globalScope.AppDialog.notify(`已消耗 ${result.count} 件成品，HP 恢復至 ${result.hp}。`, { tone: "success", passive: true });
+  }
+
+  function renderDyingRescueActions() {
+    const existing = elements.deathSaves.querySelector("[data-dying-rescue]");
+    const contexts = getDyingRescueContexts();
+    if (!contexts.length) { existing?.remove(); return; }
+    const row = existing || document.createElement("div");
+    row.className = "tabletop-form-actions";
+    row.dataset.dyingRescue = "true";
+    row.replaceChildren(...contexts.map(({ feature }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "tabletop-compact-button tabletop-primary-button";
+      button.dataset.rescueFeatureId = feature.featureId;
+      const name = contexts.length > 1 ? `${feature.className}・${feature.featureName}` : feature.featureName;
+      button.textContent = `瀕死救援（${name}）`;
+      button.addEventListener("click", () => void openDyingRescue(feature.featureId, button));
+      return button;
+    }));
+    if (!existing) elements.deathSaves.append(row);
   }
 
   // 生命骰（C4）：每個職業一筆（沒開兼職時只有起始職業，見 character-rules.js 的 getCharacterHitDice()），
@@ -1958,7 +2709,7 @@
 
   // Validate the complete selection before changing any canonical control or shared state.
   function commitRest(kind, selection = {}, expectedToken) {
-    const context = getRestContext();
+    const context = getRestContext({ includeCraftedExpiration: kind === "longRest", kind });
     const fail = reason => ({ ok: false, reason });
     if (!["shortRest", "longRest"].includes(kind) || !context.ready) return fail("請先選擇職業與等級。");
     if (expectedToken !== context.token) return fail("角色資料已變更，請重新開啟休息。");
@@ -1967,6 +2718,27 @@
     const updates = new Map();
     const optionUpdates = [];
     const userOptionUpdates = [];
+    const brewing = selection.alchemy || [];
+    if (!Array.isArray(brewing) || new Set(brewing).size !== brewing.length
+      || brewing.some(id => !context.alchemyGroups.some(group => group.feature.featureId === id && !group.message))) {
+      return fail("方案或物品已變更。請重新開啟長休。");
+    }
+    const expiration = context.craftedExpiration;
+    if (brewing.length) {
+      const inventory = globalScope.Inventory;
+      const remainingItems = inventory.entries().length - (expiration?.removed.length || 0);
+      if (remainingItems + brewing.length > inventory.LIMITS.items) {
+        return fail("物品欄空位不足。請取消勾選部分藥劑，再完成長休。");
+      }
+    }
+    const armorModeUpdates = [];
+    for (const [featureId, optionId] of Object.entries(selection.armorModes || {})) {
+      const group = context.armorModes.find(item => item.feature.featureId === featureId);
+      const mode = group?.feature.modes.find(item => item.id === optionId);
+      if (!group?.canChoose || !mode) return fail("護甲或模式已變更。請重新選擇。");
+      if (group.current.uid === group.armor.uid && group.current.optionId === optionId) continue;
+      armorModeUpdates.push({ featureId, optionId, uid: group.armor.uid, label: group.armor.label, mode: mode.name });
+    }
     for (const [key, chosen] of Object.entries(selection.options || {})) {
       const group = context.optionGroups.find(item => item.key === key && [kind, "either"].includes(item.when));
       if (!group) return fail("這項選擇無法在本次休息更換。");
@@ -2029,47 +2801,93 @@
     const hitDice = document.getElementById("lifedicen");
     if (kind === "longRest" && !Array.from(hitDice?.options || []).some(option => !option.disabled && Number(option.value) === context.level)) return fail("生命骰資料已變更，請重新開啟休息。");
 
-    undoSnapshot = null;
-    combatState.builtInResourceUsage = usage;
-    const endedStates = getStatesEndingAtRest(kind);
-    if (kind === "longRest") {
-      combatState.activeStates.map(record => record.id).forEach(removeStateRecord);
-    } else endedStates.forEach(definition => removeStateRecord(definition.id));
-    combatState.temporaryHp = temporaryHp;
-    if (kind === "shortRest" && context.shortRestExhaustion) {
-      combatState.exhaustionLevel = Math.max(0, combatState.exhaustionLevel - context.shortRestExhaustion);
-    }
-    if (kind === "longRest") {
-      combatState.concentrationSpellId = "";
-      // 魔力泉湧生成的臨時法術位長休後消散。
-      combatState.createdSpellSlots = {};
-      combatState.exhaustionLevel = Math.max(0, combatState.exhaustionLevel - 1);
-      if (combatState.druid) {
-        combatState.druid.formKey = "";
-        combatState.druid.companion = false;
+    const expiredEntities = context.expiringEntities;
+    const recoveredEntityCommands = context.recoveringEntityCommands;
+    const previousUndo = undoSnapshot;
+    const applyRest = () => {
+      if (expiration) {
+        const applied = globalScope.Inventory.commitCraftedPlan(expiration);
+        if (!applied.ok) return fail("成品或裝備狀態已改變。請重新開啟長休。");
+        forgetRemovedCraftedHands(expiration.removed);
       }
-      setCurrentHp(context.maximumHp);
-      // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。
-      globalScope.resetCharacterHitDiceUsed?.();
-      hitDice.value = String(context.level);
+      const alchemyResults = [];
+      for (const featureId of brewing) {
+        const group = getAlchemyContext(featureId, { rest: true });
+        if (!group || group.message) return fail(group?.message || "方案或物品已變更。請重新開啟長休。");
+        const roll = globalScope.DiceRoller.prepareTableRoll(group.options.length, `調製藥劑（${group.feature.featureName}）`);
+        if (!roll) return fail("請先開啟擲骰功能，才能隨機調製。");
+        const option = group.options[roll.total - 1];
+        const preview = getCraftingPreview(featureId, option.optionId, "", { alchemy: true });
+        if (!preview.ok) return preview;
+        if (!globalScope.Inventory.commitCraftedPlan(preview.plan).ok) return fail("方案或物品已變更。請重新開啟長休。");
+        alchemyResults.push({ roll, label: globalScope.Inventory.getLabel(preview.plan.created) });
+      }
+      if (expiredEntities.length) {
+        const ids = new Set(expiredEntities.map(entry => entry.uid));
+        combatState.userClassEntities = combatState.userClassEntities.filter(entry => !ids.has(entry.uid));
+      }
+      if (recoveredEntityCommands.length) {
+        const ids = new Set(recoveredEntityCommands.map(entry => entry.uid));
+        for (const entry of combatState.userClassEntities) if (ids.has(entry.uid)) delete entry.used;
+      }
+      for (const update of armorModeUpdates) {
+        if (!applyArmorMode(update.featureId, update.uid, update.optionId, kind)) return fail("護甲或模式已變更。請重新選擇。");
+      }
+      if (armorModeUpdates.length) notifyArmorModeChange();
+      undoSnapshot = null;
+      combatState.builtInResourceUsage = usage;
+      const endedStates = getStatesEndingAtRest(kind);
+      if (kind === "longRest") {
+        combatState.activeStates.map(record => record.id).forEach(removeStateRecord);
+      } else endedStates.forEach(definition => removeStateRecord(definition.id));
+      combatState.temporaryHp = temporaryHp;
+      if (kind === "shortRest" && context.shortRestExhaustion) {
+        combatState.exhaustionLevel = Math.max(0, combatState.exhaustionLevel - context.shortRestExhaustion);
+      }
+      if (kind === "longRest") {
+        combatState.concentrationSpellId = "";
+        // 魔力泉湧生成的臨時法術位長休後消散。
+        combatState.createdSpellSlots = {};
+        combatState.exhaustionLevel = Math.max(0, combatState.exhaustionLevel - 1);
+        if (combatState.druid) {
+          combatState.druid.formKey = "";
+          combatState.druid.companion = false;
+        }
+        setCurrentHp(expiration || armorModeUpdates.length || alchemyResults.length ? readMaximumHp() : context.maximumHp);
+        // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。
+        globalScope.resetCharacterHitDiceUsed?.();
+        hitDice.value = String(context.level);
+      }
+      controls.forEach(({ control, checked }) => { control.checked = checked; });
+      controls.forEach(({ control }) => dispatchCanonicalCastUpdate(control));
+      if (kind === "longRest") dispatchCanonicalCastUpdate(hitDice);
+      optionUpdates.forEach(({ control, value, checked }) => {
+        if (value !== undefined) control.value = value;
+        else control.checked = checked;
+      });
+      optionUpdates.forEach(({ control }) => dispatchCanonicalCastUpdate(control));
+      userOptionUpdates.forEach(({ key, ids }) => globalScope.UserContent?.setRestOptionChoice?.(key, ids));
+      // 先處理到期物品，再恢復存活物品的次數池。黎明、黃昏與冷卻由玩家在物品詳情按。
+      const itemCharges = globalScope.Inventory?.recoverRestCharges?.(kind) || [];
+      return { ok: true, itemCharges, alchemyResults, endedStates: endedStates.map(definition => definition.id),
+        endedNames: endedStates.map(definition => definition.label) };
+    };
+    const transactional = Boolean(expiration || armorModeUpdates.length || expiredEntities.length || recoveredEntityCommands.length || brewing.length);
+    const result = transactional ? globalScope.runCraftedInventoryTransaction?.(applyRest) : applyRest();
+    if (!result?.ok) {
+      undoSnapshot = previousUndo;
+      return result?.reason && !["storage", "busy", "invalid", "readonly"].includes(result.reason)
+        ? result : fail(`無法儲存這次${kind === "longRest" ? "長休" : "短休"}。角色與物品欄沒有變更。請重試。`);
     }
-    controls.forEach(({ control, checked }) => { control.checked = checked; });
-    controls.forEach(({ control }) => dispatchCanonicalCastUpdate(control));
-    if (kind === "longRest") dispatchCanonicalCastUpdate(hitDice);
-    optionUpdates.forEach(({ control, value, checked }) => {
-      if (value !== undefined) control.value = value;
-      else control.checked = checked;
-    });
-    optionUpdates.forEach(({ control }) => dispatchCanonicalCastUpdate(control));
-    userOptionUpdates.forEach(({ key, ids }) => globalScope.UserContent?.setRestOptionChoice?.(key, ids));
-    // 魔法物品寫明短休或長休恢復的次數池（速度之靴、透視戒指等）隨休息恢復；黎明、黃昏與冷卻由玩家在物品詳情按。
-    const itemCharges = globalScope.Inventory?.recoverRestCharges?.(kind) || [];
+    const { itemCharges, endedNames, alchemyResults } = result;
+    alchemyResults.forEach(({ roll }) => globalScope.DiceRoller.recordPreparedTableRoll(roll));
     const itemNames = [...new Set(itemCharges.map(item => item.label))];
-    const ended = endedStates.length ? endedStates.map(definition => definition.label).join("、") + "結束。" : "";
+    const ended = endedNames.length ? endedNames.join("、") + "結束。" : "";
     markStateChanged((kind === "longRest" ? "長休完成。" : "短休完成。")
-      + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended);
+      + (itemNames.length ? itemNames.join("、") + "的次數已恢復。" : "") + ended, { saved: transactional });
     if (ended) globalScope.AppDialog?.notify(ended);
-    return { ok: true, itemCharges, endedStates: endedStates.map(definition => definition.id) };
+    return { ok: true, itemCharges, alchemyResults, endedStates: result.endedStates, armorModeUpdates, expiredEntities, recoveredEntityCommands,
+      ...(expiration ? { expiredCrafted: expiration.removed } : {}) };
   }
 
   function addCustomResource(resource) {
@@ -2999,10 +3817,10 @@
   }
 
   function markStateChanged(
-    message = ""
+    message = "", { saved = false } = {}
   ) {
     render();
-    scheduleCharacterSave();
+    if (!saved) scheduleCharacterSave();
 
     if (message) {
       announce(message);
@@ -4562,6 +5380,7 @@
 
     elements.deathSaves.hidden =
       !visible;
+    renderDyingRescueActions();
 
     if (!visible) {
       return;
@@ -7186,6 +8005,7 @@
     restoreHitPoints: withHpTween(restoreHitPoints),
     grantTemporaryHitPoints: withHpTween(grantTemporaryHitPoints),
     getSpellCastOptions,
+    formatFreeSpellCastCost,
     getBlessedHealerEntry,
     getClassHintEntries,
     getConditionRuleEntries,
@@ -7240,6 +8060,30 @@
     endState,
     getStatesEndingAtRest,
     getRestContext,
+    describeCraftedItem,
+    describeCraftedRemoval,
+    getCraftingPreview,
+    commitCraftingItem,
+    getChargeConversionContext,
+    getChargeConversionPreview,
+    commitChargeConversion,
+    getAlchemyContext,
+    getAlchemyPreview,
+    commitAlchemy,
+    getSpellStorageContext,
+    getSpellStoragePreview,
+    commitSpellStorage,
+    getArmorModeContext,
+    commitArmorMode,
+    getDyingRescueContexts,
+    getDyingRescuePreview,
+    commitDyingRescue,
+    getUserClassEntities,
+    getClassEntityContext,
+    commitClassEntityDeployment,
+    commitClassEntityManagement,
+    getClassEntityCommand,
+    commitClassEntityCommand,
     commitRest,
     getHitDiceContext,
     spendHitDice,
@@ -7266,6 +8110,7 @@
       normalizeEndedConcentrations,
       normalizeTabletopActionPreferences,
       normalizeCustomTabletopSpells,
+      isValidUserClassEntities,
       normalizeCustomResources
     })
   };

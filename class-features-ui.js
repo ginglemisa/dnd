@@ -15,12 +15,28 @@ function getClassFeatureClassLevel(classId) {
   return window.getCharacterClassLevel?.(classId, null, { blank: 0 }) || 0;
 }
 
+function syncStartingClassOptions(saved) {
+  const select = document.getElementById("class");
+  if (!select) return;
+  const selected = typeof saved === "string" ? saved : select.value;
+  const choices = (window.getCharacterClassCatalog?.({ source: "user" }) || []).map(rules => ({
+    value: rules.id, label: window.formatUserContentName(rules.name), user: true
+  }));
+  if (window.UserContent?.isUserClassId?.(selected) && !choices.some(option => option.value === selected)) {
+    choices.push({ value: selected, label: "找不到的自創職業", user: true, disabled: true });
+  }
+  select.querySelector('[data-user-content-group="class"]')?.remove();
+  appendUserGroupedOptions(select, choices, "class");
+  select.value = Array.from(select.options).some(option => option.value === selected) ? selected : "";
+}
+
 function updateClassFeatureOptionVisibility() {
   const classValue = document.getElementById("class")?.value || "";
   const level = Number.parseInt(document.getElementById("level")?.value || "0", 10) || 0;
   // 子職選單：達到子職等級就顯示；只有一個子職時也顯示，但鎖住不給選（見 syncSubclassOptions），存預設子職。
   const rules = window.getClassRules?.(classValue);
-  document.getElementById("subclass-control")?.classList.toggle("is-hidden", !rules || !rules.subclasses.length || level < rules.subclassLevel);
+  document.getElementById("subclass-control")?.classList.toggle("is-hidden", !rules || !rules.subclassLevel
+    || (!rules.subclasses.length && !document.getElementById("subclass")?.value) || level < rules.subclassLevel);
   document.getElementById("druid-land-control")?.classList.toggle("is-hidden", !window.hasClassFeature?.(classValue, "druid-circle-of-the-land-spells", level));
 }
 
@@ -57,15 +73,23 @@ function syncSubclassOptions() {
   const subclasses = rules?.subclasses || [];
   const ids = subclasses.map(subclass => subclass.id);
   const current = select.value || select.dataset.missingSubclass || "";
+  const sameClass = select.dataset.subclassOwner === classValue;
+  select.dataset.subclassOwner = classValue;
   // 玩家改選了別的子職、或換了職業：找不到的那個值不再保留。
   if (select.dataset.missingSubclass && (select.dataset.missingClass !== classValue
     || (select.value && select.value !== select.dataset.missingSubclass))) {
     delete select.dataset.missingSubclass;
     delete select.dataset.missingClass;
   }
+  const missingClass = window.UserContent?.isUserClassId?.(classValue) && !rules;
+  if (sameClass && (missingClass || rules?.source === "user") && window.UserContent?.isUserSubclassId?.(current) && !ids.includes(current)) {
+    select.dataset.missingSubclass = current;
+    select.dataset.missingClass = classValue;
+  }
   const missing = select.dataset.missingSubclass && !ids.includes(select.dataset.missingSubclass) ? select.dataset.missingSubclass : "";
   // 自創子職收進最後一組「自創子職」、只寫名稱（分享頁加「(自創)」）；找不到的那個接在最後。
-  const wanted = [...subclasses.map(subclass => subclass.source === "user"
+  const placeholder = rules?.source === "user" && subclasses.length ? [{ value: "", label: "選擇子職" }] : [];
+  const wanted = [...placeholder, ...subclasses.map(subclass => subclass.source === "user"
     ? { value: subclass.id, label: window.formatUserContentName?.(subclass.name) || subclass.name, user: true }
     : { value: subclass.id, label: subclass.name }), ...(missing ? [{ value: missing, label: MISSING_SUBCLASS_LABEL, disabled: true }] : [])];
   const optionKey = option => `${option.value}\u0000${option.label}\u0000${option.user ? 1 : 0}`;
@@ -111,7 +135,8 @@ function restoreSubclassSelection(data) {
   const saved = typeof data.subclass === "string" ? data.subclass : "";
   const classValue = document.getElementById("class")?.value || "";
   const rules = window.getClassRules?.(classValue);
-  if (window.UserContent?.isUserSubclassId?.(saved) && rules && !rules.subclasses.some(subclass => subclass.id === saved)) {
+  if (window.UserContent?.isUserSubclassId?.(saved) && (rules || window.UserContent.isUserClassId?.(classValue))
+    && !rules?.subclasses.some(subclass => subclass.id === saved)) {
     select.dataset.missingSubclass = saved;
     select.dataset.missingClass = classValue;
     select.value = "";
@@ -2379,9 +2404,9 @@ function syncCharacterFeatureTitles() {
       ? Array.from(document.getElementById("class")?.options || []).find(item => item.value && item.value === viewId) || null
       : originField ? getOriginOption(field, getOriginViewValue(field)) : document.getElementById(field)?.selectedOptions[0];
     const value = option?.value || "";
-    // 自創種族、自創背景（與找不到的作品）沒有英文名：標題旁不寫任何字（21.24；分享頁的「(自創)」已在名稱後）。
-    const userWork = (field === "race" || field === "background")
-      && (option?.parentElement?.tagName === "OPTGROUP" || option?.dataset.missingRace === "true" || option?.dataset.missingBackground === "true");
+    // 自創作品沒有英文名，分享頁的「(自創)」已在名稱後。
+    const userWork = option?.parentElement?.dataset.userContentGroup === field
+      || option?.dataset.missingRace === "true" || option?.dataset.missingBackground === "true";
     // 背景標題照選單文字，擴充背景保留「(擴充)」（快選列另外拿掉標籤）。
     const name = !value ? "" : option.text;
     title.hidden = !name;
@@ -2409,10 +2434,11 @@ function renderCharacterFeaturePicker() {
       const ownedDot = '<span class="character-features-picker__owned" aria-hidden="true" hidden></span>';
       return `<button type="button" class="character-features-picker__option" data-picker-value="${value}" aria-pressed="false" aria-label="${escapeHtml(option.text)}" tabindex="-1">${icon}<span class="character-features-picker__label">${escapeHtml(getCharacterFeaturePickerLabel(field, option))}</span>${ownedDot}</button>`;
     };
-    // 自創種族、自創背景（選單最後一組）放第二列，空間夠時寫全名、不夠時只寫第一個字（syncCharacterFeaturePickerUserLabels）；找不到的作品不列。
-    // 職業下拉的停用選項是「已選為兼職」（C2）：圖示照列（職業圖示只查閱）。
-    const options = Array.from(select.options).filter(option => option.value && (!option.disabled || field === "class"));
-    const isUserRow = option => (field === "race" || field === "background") && option.parentElement?.tagName === "OPTGROUP";
+    // 自創作品放獨立一列；已選為兼職的職業仍可查閱，缺件不列。
+    const options = Array.from(select.options).filter(option => option.value && (!option.disabled
+      || (field === "class" && window.getClassRules?.(option.value))));
+    const isUserRow = option => option.parentElement?.dataset.userContentGroup === field
+      || ((field === "race" || field === "background") && option.parentElement?.tagName === "OPTGROUP");
     // 全名＋第一個字兩種寫法（量寬度後只顯示一種）；滑鼠提示與無障礙名稱一律是全名。
     const fullAndShort = (option, text) => button(option).replace(
       /<span class="character-features-picker__label">[^<]*<\/span>/u,
@@ -4507,7 +4533,9 @@ function getClassFeatureChoiceIssues() {
       .forEach(spec => {
         const id = getFeatChoiceId(spec.key);
         if (!(document.getElementById(id)?.value || "").trim()) {
-          pushGeneral({ message: `${spec.classId ? classPrefix(spec.classId) : ""}${spec.label}尚未選擇。`, tab: "basic", selector: `#${id}` });
+          const selector = spec.userClassFeat ? `#derived-feat-${spec.key}` : `#${id}`;
+          pushGeneral({ message: `${spec.classId ? classPrefix(spec.classId) : ""}${spec.label}尚未選擇。`, tab: "basic", selector,
+            ...(spec.userClassFeat ? { focusSelector: selector } : {}) });
         }
       });
 

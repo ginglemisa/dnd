@@ -4,7 +4,6 @@
   function initLegalModal() {
     const isShareMode = !!window.SHARE_MODE;
     const LEGACY_LEGAL_DISMISS_KEY = "dndchar_legal_dismiss_v2";
-    const AUTO_SAVE_KEY = "dndchar_autosave_v1";
     const modal = document.getElementById("legal-modal");
     const checkbox = document.getElementById("legal-dismiss");
     const closeBtn = document.getElementById("legal-close-btn");
@@ -123,7 +122,7 @@
     if (!isShareMode) {
       try {
         if (!shouldDismiss) {
-          const raw = storage.getItem(AUTO_SAVE_KEY);
+          const raw = window.getStoredCharacterAutosave?.();
           if (!raw) throw new Error("no autosave data");
           const data = JSON.parse(raw);
           shouldDismiss =

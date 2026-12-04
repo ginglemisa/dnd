@@ -87,6 +87,8 @@ let automaticFeatMagicValues = {};
 // 也包含自訂專長方框裡玩家選的給予與武器精通下拉（-user-pick-<項目>-N、-user-mastery-N），存法相同。
 // 給予法術（5b）的玩家選也是同一種下拉：組是 spell<n>（第 n 列選的法術）與 spellAbility（施法屬性），各 1 格。
 const DERIVED_FEAT_MAGIC_ID_PATTERN = /^derived-feat-(.+)-(?:magic-initiate-(?:class|cantrip-1|cantrip-2|level-1)|user-pick-(?:saves|languages|resistances|advantage|spell[1-9][0-9]{0,2}|spellAbility)-[1-9][0-9]?|user-mastery-[1-9])$/u;
+// 自創職業的來源列暫時消失時，仍保留這個能力所選專長的次選擇；存檔沿用 derived-feat-* 欄位。
+const userClassFeatSubchoices = new Map();
 const MAGIC_INITIATE_FIELDS = ["class", "cantrip1", "cantrip2", "level1"];
 // 自行管理列的分類：專長類別（character-rules.js 的 getFeatTypes），另有只放存檔裡不認得的舊專長名稱的「其他」。
 const OTHER_FEAT_CATEGORY = "other";
@@ -178,6 +180,46 @@ function getFlatFeatRowEntries(data) {
   }));
 }
 
+function getUserClassFeatSubchoiceKey(id) {
+  const key = DERIVED_FEAT_MAGIC_ID_PATTERN.exec(id)?.[1];
+  return key?.startsWith("user-cl-") && USER_FEAT_CONTROL_ID_PATTERN.test(id) ? key : "";
+}
+
+function resetUserClassFeatSubchoices() {
+  userClassFeatSubchoices.clear();
+  document.querySelectorAll("#feats-area > [data-user-class-feat]").forEach(row => row.remove());
+}
+
+function isUserClassFeatSubchoiceShared(id) {
+  if (!getUserClassFeatSubchoiceKey(id)) return null;
+  const control = document.getElementById(id);
+  const row = control?.closest("#feats-area > [data-user-class-feat]");
+  return Boolean(row && isUserFeatSelectShown(control) && !isUserFeatValueStale(control)
+    && getFeatUsageEntries().some(entry => entry.row === row && entry.usable));
+}
+
+function getUserClassFeatSubchoices(key) {
+  const featId = window.UserContent?.getClassFeatSelection?.(key) || "";
+  const saved = userClassFeatSubchoices.get(key);
+  if (saved && saved.featId !== featId) userClassFeatSubchoices.delete(key);
+  return userClassFeatSubchoices.get(key);
+}
+
+function rememberUserClassFeatSubchoices(row) {
+  const key = row.dataset.sourceKey;
+  const saved = getUserClassFeatSubchoices(key);
+  const featId = getUserFeatControls(row)?.dataset.featId;
+  if (!featId || featId !== window.UserContent?.getClassFeatSelection?.(key)) return saved;
+  const values = saved?.values || {};
+  row.querySelectorAll("select[data-user-feat-field]").forEach(select => {
+    if (select.value) values[select.id] = select.value;
+    else delete values[select.id];
+  });
+  const choice = { featId, values };
+  userClassFeatSubchoices.set(key, choice);
+  return choice;
+}
+
 // 自動那套來源列的魔法學徒子選項；sources 省略時為全部來源。
 function collectDerivedFeatMagicValues(sources = null) {
   if (manualFeatSetDisplayed) {
@@ -187,7 +229,7 @@ function collectDerivedFeatMagicValues(sources = null) {
       .filter(([id]) => !sources || sources.includes(sourceOf(DERIVED_FEAT_MAGIC_ID_PATTERN.exec(id)[1]))));
   }
   return Object.fromEntries(Array.from(document.querySelectorAll("#feats-area > [data-feat-source] :is([data-magic-initiate-field], [data-user-feat-field])"))
-    .filter(select => select.id && (!sources || (sources.includes(select.closest("[data-feat-source]").dataset.featSource)
+    .filter(select => select.id && !getUserClassFeatSubchoiceKey(select.id) && (!sources || (sources.includes(select.closest("[data-feat-source]").dataset.featSource)
       && select.closest("[data-feat-source]").dataset.featMulticlass !== "true")))
     .map(select => [select.id, select.value]));
 }
@@ -195,12 +237,31 @@ function collectDerivedFeatMagicValues(sources = null) {
 // 還原自動那套來源列的魔法學徒子選項（先職業再法術）；自行管理時存回自動那套，切回自動時再套用。
 // 找不到的自創法術（作品不在內容庫）保留原值、顯示舊資料選項（keepMissingCustomSpellOption，sheet-utils.js）。
 function restoreDerivedFeatMagicValues(values, setValue = (control, value) => { if (!keepMissingCustomSpellOption(control, value)) control.value = value; return true; }) {
-  const entries = Object.entries(values || {}).filter(([id, value]) => DERIVED_FEAT_MAGIC_ID_PATTERN.test(id) && typeof value === "string")
+  const entries = Object.entries(values || {}).filter(([id, value]) => {
+    if (!DERIVED_FEAT_MAGIC_ID_PATTERN.test(id) || typeof value !== "string") return false;
+    const key = getUserClassFeatSubchoiceKey(id);
+    if (!key) return true;
+    const featId = values.__userContentPicks?.[key]?.feat?.[0];
+    return featId && featId === window.UserContent?.getClassFeatSelection?.(key);
+  })
     .sort(([a], [b]) => Number(!a.endsWith("-class")) - Number(!b.endsWith("-class")));
+  const loadedSubchoices = new Map();
+  entries.forEach(([id, value]) => {
+    const key = value && getUserClassFeatSubchoiceKey(id);
+    if (!key) return;
+    const saved = loadedSubchoices.get(key) || { featId: values.__userContentPicks[key].feat[0], values: {} };
+    saved.values[id] = value;
+    loadedSubchoices.set(key, saved);
+  });
   if (manualFeatSetDisplayed) {
-    entries.forEach(([id, value]) => { automaticFeatMagicValues[id] = value; });
-    return;
+    entries.forEach(([id, value]) => { if (!getUserClassFeatSubchoiceKey(id)) automaticFeatMagicValues[id] = value; });
+  } else {
+    applyDerivedFeatMagicEntries(entries, setValue);
   }
+  loadedSubchoices.forEach((saved, key) => userClassFeatSubchoices.set(key, saved));
+}
+
+function applyDerivedFeatMagicEntries(entries, setValue) {
   // 自訂專長方框裡的下拉：存檔裡的格數比目前「選 N 項」多（改少之前存的、還有值的）時先補上那幾格，值才套得進去、不會被下一次存檔丟掉。
   const slots = new Map();
   entries.forEach(([id, value]) => {
@@ -225,11 +286,18 @@ function restoreDerivedFeatMagicValues(values, setValue = (control, value) => { 
   });
 }
 
-// 存檔用：自行管理時，只留目前仍有來源列的自動那套子選項。
+// 存檔用：自行管理時只留仍有來源的自動次選擇；自創職業格即使暫時不能使用，仍保存該能力原先選的專長及其次選擇。
 function getStoredAutomaticFeatMagicValues() {
-  if (!manualFeatSetDisplayed) return {};
-  const keys = new Set(getDerivedFeatSpecs().map(spec => spec.key));
-  return Object.fromEntries(Object.entries(automaticFeatMagicValues).filter(([id]) => keys.has(DERIVED_FEAT_MAGIC_ID_PATTERN.exec(id)[1])));
+  document.querySelectorAll("#feats-area > [data-user-class-feat]").forEach(rememberUserClassFeatSubchoices);
+  const values = {};
+  if (manualFeatSetDisplayed) {
+    const keys = new Set(getDerivedFeatSpecs().map(spec => spec.key));
+    Object.entries(automaticFeatMagicValues).forEach(([id, value]) => {
+      if (keys.has(DERIVED_FEAT_MAGIC_ID_PATTERN.exec(id)[1])) values[id] = value;
+    });
+  }
+  for (const key of userClassFeatSubchoices.keys()) Object.assign(values, getUserClassFeatSubchoices(key)?.values);
+  return values;
 }
 
 function restoreFeatSelectValue(select, value) {
@@ -348,6 +416,7 @@ function updateFeatManagementMode() {
   if (manual !== manualFeatSetDisplayed) {
     const area = document.getElementById("feats-area");
     if (manual) {
+      area.querySelectorAll(":scope > [data-user-class-feat]").forEach(rememberUserClassFeatSubchoices);
       automaticFeatMagicValues = collectDerivedFeatMagicValues();
       manualFeatSetDisplayed = true;
       restoreManagedFeatRows(manualFeatRowEntries, manualFeatRowMemories);
@@ -404,8 +473,9 @@ const MULTICLASS_FEAT_CHOICE_HOLDER_ID = "multiclass-feat-choices";
 // 只在給這一格的職業（spec.classId）的能力與它的「特性」容器裡找（兼職 C3-a：兩個職業同一級都有屬性值提升時各接各的）。
 // 兼職加入的職業的屬性值提升／傳奇恩惠（feat-choice-<職業>-level-N）一律放收納處（C5，頂層 ID 存檔）；
 // 戰鬥風格（feat-choice-fighting-style-<職業>）放在 C3-a 的兼職容器（#classFeatures-<職業>，值存那一筆 options）。
+// 自創主職的專長格也放收納處，控制項只鏡像 __userContentPicks 依永久能力 ID 保存的選擇。
 function isMulticlassHolderFeatChoice(spec) {
-  return spec.multiclass === true && spec.type === "level";
+  return spec.userClassFeat || (spec.multiclass === true && spec.type === "level");
 }
 
 function getClassFeatChoiceSection(spec) {
@@ -433,8 +503,16 @@ function getFeatChoiceSpecs() {
 // classId：給這一格的職業（專長選單接在那個職業的「特性」頁，提醒的職業名前綴也看它；兼職 C3-a）。
 // options.multiclass：兼職加入的職業（屬性值提升的下拉放收納處，C5）；options.named：兩個以上職業，專長列標題加職業名（S1：「４級專長（法師）」）。
 function appendClassFeatChoiceSpecs(specs, cls, level, { multiclass = false, named = false } = {}) {
-  const className = named ? window.getClassRules?.(cls)?.name || "" : "";
+  const rules = window.getClassRules?.(cls);
+  const className = named ? rules?.name || "" : "";
   const base = { source: "class", classId: cls, ...(multiclass ? { multiclass: true } : {}), ...(className ? { className } : {}) };
+  if (rules?.source === "user") {
+    rules.features.forEach(feature => {
+      if (feature.level > level || !["general", "style", "epic"].includes(feature.feat)) return;
+      specs.push({ ...base, key: feature.id, label: feature.name, type: feature.feat, level: feature.level, active: true, userClassFeat: true });
+    });
+    return;
+  }
   if (cls === "fighter" && level >= 1) {
     specs.push({ ...base, key: "fighting-style-fighter", label: "戰鬥風格", type: "style", level: 1, active: true });
     if (window.hasClassFeature?.("fighter", "fighter-additional-fighting-style", level)) specs.push({ ...base, key: "fighting-style-fighter-2", label: "戰鬥風格2", headingLabel: "額外戰鬥風格", type: "style", level: 7, active: true });
@@ -458,7 +536,7 @@ function appendClassFeatChoiceSpecs(specs, cls, level, { multiclass = false, nam
 
 function getFeatChoiceId(key) { return `feat-choice-${key}`; }
 
-// 角色有「戰鬥風格」：目前生效的職業能力裡有戰鬥風格的專長選擇——能力本身是 feat: style（戰士 1 級、勇士 7 級），
+// 角色有「戰鬥風格」：目前生效的職業能力裡有戰鬥風格的專長選擇——能力本身是 feat: style（含自創主職），
 // 或勾選中、帶 featChoice 的選項（聖騎士、遊俠的戰鬥風格）。照內容檔判斷，不依職業 ID；等級未填當 1 級（同職業熟練）。
 function hasFightingStyleFeature() {
   // 選項勾選：起始職業讀頁面、兼職的職業讀那一筆 options（isCharacterClassOptionChecked，C3-a）。
@@ -480,8 +558,17 @@ function syncFeatChoiceSelectOptions(select, keepValue = select?.value || "", sp
   if (!select || !spec) return;
   const value = select.value;
   const desired = getFeatChoiceOptions(spec).filter(option => !isFeatHiddenFromMenu(option.value, keepValue));
-  const current = Array.from(select.options).slice(1).map(option => option.value);
-  if (current.length === desired.length && current.every((id, index) => id === desired[index].value)) return;
+  if (spec.userClassFeat && keepValue && !desired.some(option => option.value === keepValue)) {
+    const rule = window.getFeatRules?.(keepValue);
+    const label = rule ? `${window.getFeatName(keepValue)}（類別不符）` : "找不到原先選擇的專長";
+    const user = rule?.source === "user";
+    const firstUser = desired.findIndex(option => option.user);
+    desired.splice(!user && firstUser >= 0 ? firstUser : desired.length, 0, { value: keepValue, label, user, disabled: true });
+  }
+  const current = Array.from(select.options).slice(1);
+  if (current.length === desired.length && current.every((option, index) =>
+    option.value === desired[index].value && option.disabled === Boolean(desired[index].disabled)
+    && (!spec.userClassFeat || option.textContent === desired[index].label))) return;
   clearSelectOptions(select, 1);
   appendUserGroupedOptions(select, desired, "feat");
   select.value = value;
@@ -497,11 +584,16 @@ function appendFeatChoice(container, spec, previousValue = "") {
   label.textContent = spec.label;
   const select = document.createElement("select");
   select.id = label.htmlFor;
+  if (spec.userClassFeat) select.dataset.stateTransient = "true";
   select.innerHTML = '<option value="">-- 請選擇專長 --</option>';
   syncFeatChoiceSelectOptions(select, previousValue, spec);
   select.value = previousValue;
   select.addEventListener("change", () => {
     const hadAlertFeat = hasSelectedFeat(ALERT_FEAT_NAME);
+    if (spec.userClassFeat && window.UserContent?.setClassFeatSelection?.(spec.key, select.value) !== true) {
+      syncDerivedFeatRows();
+      return;
+    }
     syncDerivedFeatRows();
     if (!autosaveSuspended) syncInitiativeForAlertFeatPresenceChange(hadAlertFeat, hasSelectedFeat(ALERT_FEAT_NAME));
     scheduleSaveAllFields();
@@ -533,7 +625,7 @@ function getClassFeatChoiceSelections(classId) {
     .map(spec => ({ label: spec.label, name: window.getFeatName?.(spec.value) || spec.value }));
 }
 
-// 兼職加入的職業的屬性值提升格（收納處，C5）：收納處不會跟著特性頁重畫，拿掉已經沒有的格子、留著的保留原值、只補缺的。
+// 收納處不會跟著特性頁重畫：拿掉已經沒有的格子、留著的保留原值、只補缺的。
 function syncMulticlassFeatChoiceHolder(specs) {
   const holder = document.getElementById(MULTICLASS_FEAT_CHOICE_HOLDER_ID);
   if (!holder) return;
@@ -653,16 +745,20 @@ function isFeatChoiceEligible(value, spec, context = null) {
 
 function syncFeatChoiceOptions() {
   const specs = getFeatChoiceSpecs();
+  const manual = isManualFeatManagementEnabled();
+  syncMulticlassFeatChoiceHolder(specs);
   syncManualFeatGuidance();
-  if (isManualFeatManagementEnabled()) {
-    specs.forEach(spec => { const select = document.getElementById(getFeatChoiceId(spec.key)); if (select) select.disabled = true; });
-    syncFeatChoiceViewButtons();
-    return;
-  }
   specs.forEach(spec => {
     const select = document.getElementById(getFeatChoiceId(spec.key));
     if (!select) return;
-    select.disabled = !spec.active;
+    select.disabled = manual || !spec.active;
+    if (spec.userClassFeat) {
+      const value = window.UserContent?.getClassFeatSelection?.(spec.key) || "";
+      syncFeatChoiceSelectOptions(select, value, spec);
+      select.value = value;
+      return;
+    }
+    if (manual) return;
     if (!autosaveSuspended && !spec.active) select.value = "";
     // 保留選擇；資格由共用判斷控制警示及計算，不在選單上阻擋（只有等級未到的傳奇恩惠不列出，已選的照常列出）。
     syncFeatChoiceSelectOptions(select, select.value, spec);
@@ -761,11 +857,13 @@ function createDerivedFeatRow(spec) {
   row.className = "form-row feat-entry--derived";
   row.dataset.featSource = spec.source;
   row.dataset.sourceKey = spec.key;
+  if (spec.userClassFeat) row.dataset.userClassFeat = "true";
   const rowHead = document.createElement("div");
   rowHead.className = "feat-row-head";
   const label = document.createElement("label");
   rowHead.appendChild(label);
   const select = document.createElement("select");
+  if (spec.userClassFeat) select.dataset.stateTransient = "true";
   rowHead.append(select, createFeatRowControls(row));
   const desc = document.createElement("div");
   desc.className = "output";
@@ -777,9 +875,16 @@ function createDerivedFeatRow(spec) {
       const scrollPosition = autosaveSuspended ? null : { left: window.scrollX, top: window.scrollY, behavior: "instant" };
       // 兩處共用來源選項；選後由共用資格判斷控制警示及計算。
       const option = Array.from(choice.options).find(option => option.value === select.value);
-      if (!choice.disabled && option && !option.disabled) choice.value = select.value;
-      // 下拉在 C3-a 的兼職容器裡（data-state-transient，值存那一筆 options）時派 change，讓容器收進 options。
-      if (choice.dataset.stateTransient === "true") choice.dispatchEvent(new Event("change", { bubbles: true }));
+      if (spec.userClassFeat) {
+        if (choice.disabled || !option || option.disabled || window.UserContent?.setClassFeatSelection?.(spec.key, select.value) !== true) {
+          syncDerivedFeatRows();
+          return;
+        }
+      } else {
+        if (!choice.disabled && option && !option.disabled) choice.value = select.value;
+        // 下拉在 C3-a 的兼職容器裡時派 change，讓容器收進 options。
+        if (choice.dataset.stateTransient === "true") choice.dispatchEvent(new Event("change", { bubbles: true }));
+      }
       syncDerivedFeatRows();
       syncInitiativeAfterFeatSelectionChange(select, previousValue);
       // 同步說明時的暫時高度變化可能觸發瀏覽器捲動錨定，完成後還原位置。
@@ -868,7 +973,9 @@ function syncDerivedFeatRows() {
     return;
   }
   Array.from(area.querySelectorAll(":scope > [data-feat-source]")).forEach(row => {
-    if (!desiredKeys.has(row.dataset.sourceKey)) row.remove();
+    if (desiredKeys.has(row.dataset.sourceKey)) return;
+    if (row.dataset.userClassFeat) rememberUserClassFeatSubchoices(row);
+    row.remove();
   });
   specs.forEach(spec => {
     let row = Array.from(area.querySelectorAll(":scope > [data-feat-source]")).find(candidate => candidate.dataset.sourceKey === spec.key);
@@ -1550,14 +1657,23 @@ function syncUserFeatControls(row, slots = {}) {
   const select = getFeatSelectFromRow(row);
   if (!controls || !select) return;
   const featId = select.value || "";
+  const stored = row.dataset.userClassFeat && rememberUserClassFeatSubchoices(row)?.values;
+  if (stored) {
+    slots = { ...slots };
+    Object.keys(stored).forEach(id => {
+      const match = USER_FEAT_CONTROL_ID_PATTERN.exec(id);
+      const key = match[2] || match[3];
+      slots[key] = Math.max(slots[key] || 0, Number(match[4]));
+    });
+  }
   const rule = window.getFeatRules?.(featId);
   const userRule = rule?.source === "user" ? rule : null;
   if (controls.dataset.featId !== featId) {
     controls.replaceChildren();
     controls.dataset.featId = featId;
   }
-  // 自行管理的列由 __managedFeatRows 存，控制項不進存檔。
-  const transient = !isDerivedFeatRow(row);
+  // 自行管理列由 __managedFeatRows 存，自創職業列由同一能力與專長的次選擇記憶寫回原本欄位。
+  const transient = !isDerivedFeatRow(row) || row.dataset.userClassFeat === "true";
   const groups = getUserFeatPickGroups(featId, row);
   const keep = new Set([...groups.map(group => group.key), "mastery"]);
   controls.querySelectorAll(":scope > [data-user-feat-line]").forEach(line => { if (!keep.has(line.dataset.userFeatLine)) line.remove(); });
@@ -1580,6 +1696,10 @@ function syncUserFeatControls(row, slots = {}) {
     // 精通行排在玩家選的給予後面。
     controls.appendChild(line);
   }
+  if (stored) controls.querySelectorAll("select[data-user-feat-field]").forEach(control => {
+    const value = stored[control.id];
+    if (value && control.value !== value) restoreUserFeatControlValue(control, value);
+  });
   refreshUserFeatControlsVisibility(row);
   syncUserFeatChoiceExclusion();
   syncUserFeatMasteryExclusion();

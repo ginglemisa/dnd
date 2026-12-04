@@ -3983,6 +3983,10 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   overflow-wrap: anywhere;
 }
 
+.app-toast[data-passive="true"] {
+  pointer-events: none;
+}
+
 .app-toast[data-tone="success"] {
   border-left-color: var(--success);
 }
@@ -5220,6 +5224,17 @@ html.app-dialog-open {
 
 .user-content-spell-row > .user-content-line[hidden] {
   display: none;
+}
+
+.user-class-spell-use-note {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .user-class-spell-use-note {
+    display: block;
+    overflow-wrap: anywhere;
+  }
 }
 
 .user-content-spell-row__head > .user-content-line__body > select {

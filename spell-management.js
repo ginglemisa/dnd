@@ -4,7 +4,11 @@
   const MEMORY_KEY = "dnd.spellManagementMemories.v1";
   const NOTICE_KEY = "dnd.spellManagementClassNoticeDisabled.v1";
   const CLASS_IDS = new Set(["barbarian", "bard", "cleric", "druid", "fighter", "monk", "paladin", "ranger", "rogue", "sorcerer", "warlock", "wizard"]);
+  const isUserClassId = id => globalScope.UserContent?.isUserClassId?.(id) === true;
+  const isCharacterClassId = id => CLASS_IDS.has(id) || isUserClassId(id);
   let manual = false, players = [], sources = [], freeUses = {}, memories = null;
+  // 手動清單只留每種法術一筆；有自創職業時，另外保存自動準備的逐職歸屬。
+  let automaticPreparations = null;
   // 舊資料的「額外法術」（__spellManagement.legacyCustomSpellIds）：跑團偏好時代不占名額的自創法術，存檔第 5 版轉換時寫進來。
   // 不占名額、只能移除不能新增；不進職業記憶，換職業、切換手動管理都保留。
   let legacy = [];
@@ -28,7 +32,7 @@
   const multiclassOn = () => globalScope.isCharacterMulticlassEnabled?.() === true;
   const classEntryOf = classId => (globalScope.getCharacterClassEntries?.(null, { blank: 0 }) || []).find(entry => entry.classId === classId) || null;
   const isOtherClassEntry = (entry, startingClass = currentClass()) => multiclassOn()
-    && Boolean(entry?.spellClass) && entry.spellClass !== startingClass && CLASS_IDS.has(entry.spellClass);
+    && Boolean(entry?.spellClass) && entry.spellClass !== startingClass && isCharacterClassId(entry.spellClass);
   const spellClassOf = entry => multiclassOn() && entry?.spellClass ? entry.spellClass : (castingEntry()?.classId || "");
   const inShareMode = () => globalScope.SHARE_MODE === true;
   const isRestoring = () => restoring || batchDepth > 0 || hooks.isRestoring?.() === true;
@@ -40,6 +44,9 @@
     return subclass?.name && list ? { subclass: subclass.name, list } : null;
   }
   const sourceKeyOf = entry => String(entry?.sourceKey || entry?.key || "");
+  const isUserClassGrant = entry => entry?.spellSource === "granted" && isUserClassId(entry.spellClass)
+    && sourceKeyOf(entry).startsWith(`${entry.spellClass}-f`);
+  const finiteGrantUses = new Set(["longRest", "shortRest", "proficiency", "shortRestProficiency"]);
   const safeKey = value => String(value).replace(/[^A-Za-z0-9_-]/g, char => `u${char.codePointAt(0).toString(16)}`);
   const freeUseId = (key, index) => `free-spell-use-${safeKey(key)}-${Number(index) + 1}`;
   const entryKey = entry => `${entry?.spellId || ""}\u0000${sourceKeyOf(entry)}\u0000${entry?.spellClass || ""}`;
@@ -107,6 +114,23 @@
   const canManage = () => ["class", "level", "background", "race"].every(id => Boolean(field(id)?.value));
   // 職業記憶只需職業與等級；準備法術等完整管理仍需 canManage。
   const hasClassAndLevel = () => ["class", "level"].every(id => Boolean(field(id)?.value));
+  function getBlockingSpellSources(spellId, { classId = castingEntry()?.classId, entries = sources } = {}) {
+    return entries.filter(entry => {
+      if (!entry.spellSource || entry.spellId !== spellId) return false;
+      // 自創主職的能力給予與同職業的準備互斥，其他職業的準備仍各自有效。
+      if (isUserClassGrant(entry)) return entry.spellClass === classId;
+      const racial = entry.spellSource === "race" || (entry.spellSource === "granted" && sourceKeyOf(entry).startsWith("user-race-"));
+      return !(isUserClassId(classId) && racial && entry.freeUses);
+    });
+  }
+  function getBlockingSpellPreparations(spellId, { classId = castingEntry()?.classId, entries = players, otherOnly = false } = {}) {
+    return entries.filter(entry => {
+      if (entry.spellSource || entry.spellId !== spellId) return false;
+      const owner = spellClassOf(entry);
+      if (owner === classId) return !otherOnly;
+      return manual || !multiclassOn() || (!isUserClassId(classId) && !isUserClassId(owner));
+    });
+  }
   function getAvailabilityReason(value, options = {}) {
     const entry = normalizeEntry(value);
     if (!entry) return "尚未選擇法術。";
@@ -115,8 +139,6 @@
     const spell = catalog()?.getSpell(entry.spellId);
     if (!spell) return "找不到此法術的資料，已保留原法術編號。";
     if (mode || entry.spellSource) return "";
-    const automatic = state?.__spellManagement?.entries || sources;
-    if (automatic.some(item => item.spellSource && item.spellId === entry.spellId)) return "已由來源準備此法術；原玩家選擇仍保留。";
     // 存檔資料（state）照舊只看它的職業與等級；角色卡看準備法術的職業那一筆（法術位看職業＋子職）。
     const live = castingEntry();
     // 兼職（C6）：法術屬於起始職業以外的職業時，照角色那個職業那一筆；開了兼職而角色沒有那個職業時保留、不能用。
@@ -126,9 +148,11 @@
     let other = null;
     if (otherClass) {
       other = (globalScope.getCharacterClassEntries?.(state || null, { blank: 0 }) || []).find(item => item.classId === otherClass) || null;
-      if (!other && CLASS_IDS.has(otherClass)) return `角色目前沒有${globalScope.getClassRules?.(otherClass)?.name || otherClass}這個職業。`;
+      if (!other && isCharacterClassId(otherClass)) return `角色目前沒有${globalScope.getClassRules?.(otherClass)?.name || otherClass}這個職業。`;
     }
     const cls = other ? other.classId : startingClass, level = other ? other.level : Number(state?.level ?? (live?.level ?? 0));
+    const automatic = state?.__spellManagement?.entries || sources;
+    if (getBlockingSpellSources(entry.spellId, { classId: cls, entries: automatic }).length) return "已由來源準備此法術；原玩家選擇仍保留。";
     // 存檔資料只在職業本身不會施法時看它的子職（子職讓職業施法，B2）；其他職業照舊不看子職。
     const stateSubclass = state && globalScope.getSubclassSpellcastingRules?.(cls, state.subclass || "") ? String(state.subclass) : "";
     const subclassId = other ? other.subclassId
@@ -187,7 +211,7 @@
       const saved = raw ? globalScope.parseCharacterStateJson(raw) : null;
       if (saved?.version === 1) {
         Object.entries(saved.classes || {}).forEach(([cls, record]) => {
-          if (CLASS_IDS.has(cls) && record && Array.isArray(record.entries)) memories.classes[cls] = {
+          if (isCharacterClassId(cls) && record && Array.isArray(record.entries)) memories.classes[cls] = {
             initialized: true, level: Number(record.level) || 0, entries: normalizeEntries(record.entries).filter(entry => !entry.spellSource) };
         });
         if (saved.manual && Array.isArray(saved.manual.entries)) memories.manual = {
@@ -208,7 +232,7 @@
     const next = clone(readMemories());
     if (manual) next.manual = { initialized: true, entries: clone(players), freeUses: currentFreeUses() };
     // 兼職職業準備的不進職業記憶（存在角色的清單裡，C6 的 C2）。
-    else if (CLASS_IDS.has(ownerClass)) next.classes[ownerClass] = {
+    else if (isCharacterClassId(ownerClass)) next.classes[ownerClass] = {
       initialized: true, level: Number(currentLevel()) || next.classes[ownerClass]?.level || 0, entries: clone(players.filter(entry => !isOtherClassEntry(entry, ownerClass))) };
     else return true;
     const persisted = writeMemories(next);
@@ -233,11 +257,30 @@
       });
     });
   }
+  function automaticFreeUseKeys(candidates) {
+    const keys = new Set([...sources, ...players].map(sourceKeyOf).filter(Boolean));
+    // 法術作品暫缺或剛補回時，來源列可能還沒重畫。持續有效的給予仍保留已用次數。
+    const unlisted = candidates.filter(([key]) => !keys.has(key));
+    if (unlisted.length) {
+      globalScope.UserContent?.getActiveGrantedSpells?.({ includeMissing: true })?.forEach(entry => {
+        if (finiteGrantUses.has(entry.use)) keys.add(entry.key);
+      });
+      const multiclass = globalScope.getCharacterMulticlassState?.() || {};
+      const missing = new Set([currentClass(), ...(multiclass.classes || []).map(entry => entry.classId)]
+        .filter(id => isUserClassId(id) && !globalScope.getClassRules?.(id)));
+      for (const [key] of unlisted) {
+        const source = /^(user-cl-[a-z0-9]{8})-f[1-9][0-9]{0,2}-s[1-9][0-9]{0,2}$/u.exec(key);
+        if (source && missing.has(source[1])) keys.add(key);
+      }
+    }
+    return keys;
+  }
   function currentFreeUses() {
     if (manual) return clone(freeUses);
     syncFreeUsesFromControls();
-    const keys = new Set((manual ? players : [...sources, ...players]).map(sourceKeyOf).filter(Boolean));
-    return Object.fromEntries(Object.entries(freeUses).filter(([key]) => keys.has(key)).map(([key, values]) => [key, clone(values)]));
+    const uses = Object.entries(freeUses);
+    const keys = automaticFreeUseKeys(uses);
+    return Object.fromEntries(uses.filter(([key]) => keys.has(key)).map(([key, values]) => [key, clone(values)]));
   }
   function applyFreeUsesToControls() {
     if (manual) return;
@@ -271,11 +314,17 @@
     globalScope.dispatchEvent(new CustomEvent("spellmanagementchange", { detail }));
   }
   // 分享模式的角色能力鎖定：載入中照常還原，之後換法術依 ShareReadonly 的職業表。
-  const shareBlocksSpellChange = level => inShareMode() && !isRestoring() && globalScope.ShareReadonly?.canChangeSpell(level) !== true;
+  const shareBlocksSpellChange = (level, classId) => inShareMode() && !isRestoring()
+    && globalScope.ShareReadonly?.canChangeSpell(level, classId) !== true;
   function setPlayerEntries(entries, options = {}) {
     if (shareBlocksSpellChange(1)) return clone(players);
-    players = manual ? uniqueSpells(entries) : normalizeEntries(entries).filter(entry => !entry.spellSource);
-    if (!manual && !ownerClass && CLASS_IDS.has(currentClass())) ownerClass = currentClass();
+    const next = manual ? uniqueSpells(entries) : normalizeEntries(entries).filter(entry => !entry.spellSource);
+    if (inShareMode() && !isRestoring()) {
+      const locked = list => list.filter(entry => isUserClassId(spellClassOf(entry)));
+      if (JSON.stringify(locked(next)) !== JSON.stringify(locked(players))) return clone(players);
+    }
+    players = next;
+    if (!manual && !ownerClass && isCharacterClassId(currentClass())) ownerClass = currentClass();
     if (options.sync !== false) changed({ players: true });
     return clone(players);
   }
@@ -296,9 +345,12 @@
   }
   function addPlayerSpell(spellId, options = {}) {
     if (!canManage()) return false;
-    if (inShareMode() && !isRestoring() && globalScope.ShareReadonly?.canPrepareSpell(spellId) !== true) return false;
     const entry = normalizeEntry({ ...options, spellId, spellClass: options.spellClass || castingEntry()?.classId || "" });
-    if (!entry || !catalog()?.getSpell(entry.spellId) || getEntries().some(item => item.spellId === entry.spellId)) return false;
+    if (!entry || !catalog()?.getSpell(entry.spellId)) return false;
+    const owner = spellClassOf(entry);
+    if (inShareMode() && !isRestoring() && globalScope.ShareReadonly?.canPrepareSpell(spellId, owner) !== true) return false;
+    if (getBlockingSpellPreparations(entry.spellId, { classId: owner }).length
+      || (manual && players.some(item => item.spellId === entry.spellId))) return false;
     if (!manual) {
       if (!isEntryAvailable(entry)) return false;
       // 兼職（C6）：名額看那個法術屬於的職業。
@@ -312,7 +364,7 @@
   function removePlayerSpell(value) {
     const index = typeof value === "string" ? players.findIndex(entry => entry.spellId === value)
       : players.findIndex(entry => entryKey(entry) === entryKey(normalizeEntry(value)));
-    if (index < 0 || shareBlocksSpellChange(players[index].level)) return false;
+    if (index < 0 || shareBlocksSpellChange(players[index].level, spellClassOf(players[index]))) return false;
     players.splice(index, 1); changed({ players: true }); return true;
   }
 
@@ -334,8 +386,7 @@
     event.stopImmediatePropagation();
     syncFreeUsesFromControls(); rememberCurrent();
     const nextClass = input.id === "class" ? nextValue : activeClass, nextLevel = input.id === "level" ? nextValue : activeLevel;
-    const memory = readMemories(), isNewClass = input.id === "class" && CLASS_IDS.has(nextClass) && !memory.classes[nextClass];
-    const target = !manual && input.id === "class" && CLASS_IDS.has(nextClass) ? memory.classes[nextClass]?.entries || [] : players;
+    const memory = readMemories(), isNewClass = input.id === "class" && isCharacterClassId(nextClass) && !memory.classes[nextClass];
     const nextBackground = input.id === "background" ? nextValue : field("background")?.value;
     const nextRace = input.id === "race" ? nextValue : field("race")?.value;
     if (isNewClass) {
@@ -346,11 +397,10 @@
         globalScope.AppDialog.notify("瀏覽器無法保存職業法術記憶；目前清單仍保留在本頁。", { tone: "warning" });
       }
     }
-    // Keep all saved selections when class or level changes. Availability is
-    // evaluated separately, so higher-level spells can become usable again.
-    // 換起始職業時只換掉起始職業的清單，兼職職業準備的留著（C6 的 C2）。
-    if (!manual && nextClass) {
-      const kept = input.id === "class" ? players.filter(entry => isOtherClassEntry(entry, activeClass) && entry.spellClass !== nextClass) : [];
+    // 等級、背景、種族改變只重算可用性；換起始職業才切換該職的準備清單。
+    if (!manual && input.id === "class" && nextClass) {
+      const target = isCharacterClassId(nextClass) ? memory.classes[nextClass]?.entries || [] : players;
+      const kept = players.filter(entry => isOtherClassEntry(entry, activeClass) && entry.spellClass !== nextClass);
       players = [...normalizeEntries(target).filter(entry => !isOtherClassEntry(entry, nextClass)), ...kept];
       ownerClass = nextClass;
     }
@@ -389,14 +439,25 @@
       confirmLabel: "啟用手動管理", cancelLabel: "取消", trigger: options.trigger
     });
   }
-  // 切換模式時載入的清單；previewMode 供準備法術視窗預覽，不改動目前狀態。
-  // 回到自動管理時，兼職職業準備的從目前清單帶回來（它們不進職業記憶，C6）。
+  function captureAutomaticPreparations() {
+    const classId = currentClass();
+    if (inShareMode() || !isCharacterClassId(classId)) return null;
+    const hasUserClass = isUserClassId(classId) || players.some(entry => isUserClassId(entry.spellClass))
+      || (globalScope.getCharacterClassEntries?.() || []).some(entry => isUserClassId(entry.classId));
+    return hasUserClass ? { classId, entries: clone(players) } : null;
+  }
+
+  // previewMode 供準備法術視窗預覽。手動中的自動備份遇到換起始職業時，只從職業記憶換那一職的清單，保留其他職的逐筆準備。
   function modeTarget(next, initial = getEntries()) {
     const memory = readMemories();
     if (next) return memory.manual?.entries || initial;
-    if (!currentClass()) return [];
-    return [...(memory.classes[currentClass()]?.entries || []).filter(entry => !isOtherClassEntry(entry)),
-      ...initial.filter(entry => !entry.spellSource && isOtherClassEntry(entry))];
+    const classId = currentClass();
+    if (!classId) return [];
+    if (automaticPreparations?.classId === classId) return automaticPreparations.entries;
+    const carried = automaticPreparations
+      ? automaticPreparations.entries.filter(entry => isOtherClassEntry(entry, automaticPreparations.classId) && entry.spellClass !== classId)
+      : initial.filter(entry => !entry.spellSource && isOtherClassEntry(entry));
+    return [...(memory.classes[classId]?.entries || []).filter(entry => !isOtherClassEntry(entry)), ...carried];
   }
   function previewMode(next) {
     next = next === true;
@@ -420,9 +481,14 @@
       syncFreeUsesFromControls();
       const initial = getEntries(); rememberCurrent(); const memory = readMemories();
       const target = modeTarget(next, initial);
-      manual = next; players = manual ? uniqueSpells(target) : normalizeEntries(target); ownerClass = CLASS_IDS.has(currentClass()) ? currentClass() : "";
-      if (next && memory.manual?.freeUses) {
-        freeUses = { ...freeUses, ...clone(memory.manual.freeUses) };
+      automaticPreparations = next ? captureAutomaticPreparations() : null;
+      const manualUses = next ? Object.entries(memory.manual?.freeUses || {}) : [];
+      // 有自動準備備份時，自動來源的目前用量優先，連沒有花掉任何次數的來源也不套舊手動用量。
+      const currentKeys = automaticPreparations ? automaticFreeUseKeys(manualUses) : null;
+      manual = next; players = manual ? uniqueSpells(target) : normalizeEntries(target); ownerClass = isCharacterClassId(currentClass()) ? currentClass() : "";
+      if (manualUses.length) {
+        const extra = currentKeys ? manualUses.filter(([key]) => !currentKeys.has(key)) : manualUses;
+        freeUses = { ...freeUses, ...clone(Object.fromEntries(extra)) };
         applyFreeUsesToControls();
       }
       changed({ mode: true }); return true;
@@ -476,6 +542,9 @@
     // Retained source records that cannot be rebuilt must remain editable.
     if (legacy && incoming.some(entry => entry.spellSource && !sources.some(source =>
       source.sourceKey === entry.sourceKey && source.spellId === entry.spellId))) manual = true;
+    const automatic = saved?.automaticPreparations;
+    automaticPreparations = !inShareMode() && !legacy && manual && isCharacterClassId(automatic?.classId) && Array.isArray(automatic.entries)
+      ? { classId: automatic.classId, entries: normalizeEntries(automatic.entries).filter(entry => !entry.spellSource) } : null;
     migrationPending ||= legacy || manual !== (saved?.manual === true);
     if (legacy) {
       const full = normalizeEntries(hooks.parseLegacyEntries?.(data) || players);
@@ -506,7 +575,7 @@
       }
     });
     applyFreeUsesToControls();
-    ownerClass = CLASS_IDS.has(currentClass()) ? currentClass() : ""; syncActiveSelection();
+    ownerClass = isCharacterClassId(currentClass()) ? currentClass() : ""; syncActiveSelection();
     const next = clone(readMemories());
     if (manual) next.manual = { initialized: true, entries: clone(players), freeUses: currentFreeUses() };
     else if (ownerClass) next.classes[ownerClass] = { initialized: true, level: Number(currentLevel()) || 0, entries: clone(players.filter(entry => !isOtherClassEntry(entry, ownerClass))) };
@@ -553,6 +622,7 @@
       // 已用次數（0 省略）；頁面上與本機職業記憶仍是逐格的勾選狀態。
       freeUses: Object.fromEntries(Object.entries(currentFreeUses()).map(([key, uses]) => [key, uses.filter(used => used === true).length]).filter(([, used]) => used > 0)),
       classFeatureCantrips: collectClassFeatureCantrips(),
+      ...(manual && automaticPreparations ? { automaticPreparations: clone(automaticPreparations) } : {}),
       // 空的時候不寫。
       ...(legacy.length ? { legacyCustomSpellIds: [...legacy] } : {}) };
   }
@@ -572,7 +642,7 @@
   }
   function endRestoreBatch() {
     batchDepth = Math.max(0, batchDepth - 1);
-    if (!batchDepth) { syncActiveSelection(); ownerClass = CLASS_IDS.has(activeClass) ? activeClass : ""; }
+    if (!batchDepth) { syncActiveSelection(); ownerClass = isCharacterClassId(activeClass) ? activeClass : ""; }
   }
   function withRestoreBatch(callback) {
     beginRestoreBatch();
@@ -589,13 +659,14 @@
       globalScope.dispatchEvent(new CustomEvent("spellmanagementchange", { detail: { customSpells: true } }));
     },
     getPlayerEntries: () => clone(players), getSourceEntries: () => manual ? [] : clone(sources),
+    getBlockingSpellSources, getBlockingSpellPreparations, isUserClassGrant,
     setPlayerEntries, replaceSources, addPlayerSpell, removePlayerSpell, getAvailabilityReason, isEntryAvailable, getFreeUse, setFreeUse, getFreeUseFlags: () => currentFreeUses(),
     getState, beforeApplyState, restoreState, finishRestore, clearMemories, setManual, confirmManual, previewMode, showMigrationNotice,
     canPersistCurrentState: () => !migrationPending,
     beginRestoreBatch, endRestoreBatch, withRestoreBatch, collectClassFeatureCantrips, getClassFeatureCantripControl, refreshVisibility });
   document.addEventListener("change", changeCharacterSelection, true);
   document.addEventListener("DOMContentLoaded", () => {
-    syncActiveSelection(); if (!ownerClass && CLASS_IDS.has(activeClass)) ownerClass = activeClass;
+    syncActiveSelection(); if (!ownerClass && isCharacterClassId(activeClass)) ownerClass = activeClass;
     refreshVisibility();
   });
 })(window);

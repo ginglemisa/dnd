@@ -49,9 +49,11 @@
     return clampLevel(byId("level")?.value);
   }
 
-  // 職業下拉的選項：照起始職業 #class 的固定選項（不含「待選」）。
+  // 兩個下拉共用職業及顯示順序；缺少的作品只留在目前選著的欄位。
   function getClassChoices() {
-    return Array.from(byId("class")?.options || []).filter(option => option.value).map(option => ({ value: option.value, label: option.text }));
+    return Array.from(byId("class")?.options || []).filter(option => option.value && getRules(option.value)).map(option => ({
+      value: option.value, label: option.text, user: option.parentElement?.dataset.userContentGroup === "class"
+    }));
   }
 
   /** 畫面用的總等級（M1）：起始職業空白算 1、待選與找不到的職業也算；沒選起始職業時 null。 */
@@ -102,6 +104,8 @@
     else run();
     call("updateClassFeatureChoiceReminder");
     call("scheduleRollModeMarks");
+    // 兼職控制項是鏡像，不會觸發跑團的角色欄位監聽；存檔前結束已失去資格的狀態。
+    globalScope.TabletopMode?.refresh?.();
     call("scheduleSaveAllFields");
   }
 
@@ -206,7 +210,7 @@
     const classSelect = byId("class");
     Array.from(classSelect?.options || []).forEach(option => {
       const blocked = enabled && option.value && used.has(option.value) && option.value !== classSelect.value;
-      option.disabled = Boolean(blocked);
+      option.disabled = Boolean(blocked || (option.value && !getRules(option.value) && globalScope.UserContent?.isUserClassId?.(option.value)));
       setOptionLabel(option, blocked ? `${option.text}（已選為兼職）` : "");
     });
     const levelSelect = byId("level");
@@ -246,20 +250,17 @@
     const usedElsewhere = new Set(entries.filter((_, i) => i !== index).map(item => item.classId).filter(Boolean));
     select.appendChild(new Option("待選", ""));
     const choices = getClassChoices();
-    choices.forEach(choice => {
-      const option = new Option(choice.label, choice.value);
+    const options = choices.map(choice => {
       const suffix = choice.value === starting ? "（起始職業）" : usedElsewhere.has(choice.value) ? "（已選為兼職）" : "";
-      if (suffix && choice.value !== entry.classId) {
-        option.disabled = true;
-        setOptionLabel(option, `${choice.label}${suffix}`);
-      }
-      select.appendChild(option);
+      return { ...choice, disabled: Boolean(suffix && choice.value !== entry.classId), blockedLabel: `${choice.label}${suffix}` };
     });
     if (entry.classId && !choices.some(choice => choice.value === entry.classId)) {
-      const missing = new Option(MISSING_CLASS_LABEL, entry.classId);
-      missing.disabled = true;
-      select.appendChild(missing);
+      const user = globalScope.UserContent?.isUserClassId?.(entry.classId) === true;
+      options.push({ value: entry.classId, label: user ? "找不到的自創職業" : MISSING_CLASS_LABEL, disabled: true, user });
     }
+    globalScope.appendUserGroupedOptions(select, options, "class");
+    const blockedLabels = new Map(options.filter(option => option.blockedLabel && option.disabled).map(option => [option.value, option.blockedLabel]));
+    Array.from(select.options).forEach(option => setOptionLabel(option, blockedLabels.get(option.value)));
     select.value = entry.classId || "";
     select.addEventListener("change", () => changeEntryClass(index, select));
     return select;
@@ -288,7 +289,8 @@
     const ids = subclasses.map(item => item.id);
     const saved = entry.subclassId || "";
     const missing = saved && globalScope.UserContent?.isUserSubclassId?.(saved) && !ids.includes(saved) ? saved : "";
-    const wanted = [...subclasses.map(item => item.source === "user"
+    const placeholder = rules.source === "user" && subclasses.length ? [{ value: "", label: "選擇子職" }] : [];
+    const wanted = [...placeholder, ...subclasses.map(item => item.source === "user"
       ? { value: item.id, label: globalScope.formatUserContentName?.(item.name) || item.name, user: true }
       : { value: item.id, label: item.name }), ...(missing ? [{ value: missing, label: MISSING_SUBCLASS_LABEL, disabled: true }] : [])];
     if (typeof globalScope.appendUserGroupedOptions === "function") globalScope.appendUserGroupedOptions(select, wanted, "subclass");
@@ -368,7 +370,9 @@
     const level = clampLevel(entry.level);
     const options = document.createElement("div");
     options.className = "class-feature-options multiclass-entry__options";
-    if (rules && rules.subclasses?.length && level >= rules.subclassLevel) options.appendChild(optionWrap(buildSubclassSelect(entry, index, rules), { subclass: true }));
+    if (rules && (rules.subclasses?.length || (rules.source === "user" && entry.subclassId)) && level >= rules.subclassLevel) {
+      options.appendChild(optionWrap(buildSubclassSelect(entry, index, rules), { subclass: true }));
+    }
     if (rules && globalScope.hasClassFeature?.(entry.classId, DRUID_LAND_FEATURE, level, entry.subclassId || rules.defaultSubclass)) {
       options.appendChild(optionWrap(buildDruidLandSelect(entry, index), { collapsedLabel: "兼職德魯伊的大地結社地貌" }));
     }

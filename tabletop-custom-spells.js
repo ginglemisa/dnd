@@ -105,7 +105,7 @@
       list.appendChild(item);
     });
     body.append(meta, list, ...(castNumbers ? [element("p", "tabletop-spell-detail__source tabletop-spell-detail__ability", `施法屬性：${castNumbers.text}`)] : []),
-      element("p", "tabletop-spell-detail__source", "自創法術：點擊骰式可擲骰；施法只處理法術位與專注，效果請手動處理。"));
+      element("p", "tabletop-spell-detail__source", "點擊骰式可擲骰。施法會扣除所選的資源並處理專注，法術效果請手動處理。"));
     // Casting is offered only from tabletop mode; sheet readers stay read-only.
     const mode = globalScope.TabletopMode;
     const actions = [{ label: "關閉", value: "close" }];
@@ -120,7 +120,7 @@
       mode.stopConcentration(`已停止專注於${spell.nameZh}。`);
       globalScope.AppDialog.notify(`已停止專注：${spell.nameZh}。`, { tone: "info" });
     } else if (result === "cast") {
-      await cast(spell, trigger);
+      await cast(spell, trigger, dialogOptions.entry);
     }
     // Preference changes can replace the list while this dialog is open.
     if (!trigger?.isConnected) {
@@ -129,10 +129,10 @@
     }
   }
 
-  // Slots and ritual use the shared cast-option validation; effects stay manual.
-  function requestCast(spell, trigger) {
+  // 所有來源沿用同一個資源驗證，效果由玩家處理。
+  function requestCast(spell, trigger, source) {
     const mode = globalScope.TabletopMode;
-    const entry = { spellId: spell.spellId, customSpell: spell };
+    const entry = { ...source, spellId: spell.spellId, customSpell: spell };
     const cantrip = spell.level === 0;
     let castOptions = cantrip ? null : mode.getSpellCastOptions(entry);
     let methodId = cantrip ? "cantrip" : castOptions.defaultMethod;
@@ -147,7 +147,7 @@
     const render = () => {
       body.replaceChildren();
       if (!cantrip && !castOptions.methods.length) {
-        body.appendChild(element("p", "tabletop-cast-form__error", "目前沒有可用的儀式或合法法術位。"));
+        body.appendChild(element("p", "tabletop-cast-form__error", "目前沒有可用的施法方式。"));
       } else if (!cantrip && castOptions.methods.length > 1) {
         const methods = element("fieldset", "tabletop-cast-form__methods");
         methods.appendChild(element("legend", "", "施法方式"));
@@ -188,15 +188,15 @@
         body.appendChild(field);
       }
       const currentId = mode.getConcentrationSpellId?.() || "";
-      const pactMethod = methodId === "pact-slot" ? castOptions.methods.find(item => item.id === "pact-slot") : null;
-      const effectiveLevel = methodId === "slot" ? slot?.level || spell.level : pactMethod ? pactMethod.effectiveLevel : spell.level;
+      const method = castOptions?.methods.find(item => item.id === methodId);
+      const effectiveLevel = methodId === "slot" ? slot?.level || spell.level : method?.effectiveLevel ?? spell.level;
       const summary = element("dl", "tabletop-cast-summary");
       summary.append(
         summaryRow("法術", spell.nameZh),
         summaryRow("有效環位", cantrip ? "戲法" : `${effectiveLevel} 環`),
         summaryRow("消耗", cantrip ? "不消耗資源" : methodId === "slot" ? slot ? `${slot.level} 環法術位（剩餘 ${slot.available}）` : "沒有可用法術位"
-          : pactMethod ? pactMethod.resourceLabel
-          : methodId === "ritual" ? "不消耗法術位；額外 10 分鐘" : "無可用方式"),
+          : methodId === "ritual" ? "不消耗法術位，額外 10 分鐘"
+            : methodId === "free" ? mode.formatFreeSpellCastCost(source) : method?.resourceLabel || "無可用方式"),
         summaryRow("專注", !spell.concentration ? "不需專注"
           : currentId && currentId !== spell.spellId ? `會取代目前專注：${getConcentrationLabel(currentId)}`
             : currentId === spell.spellId ? "繼續專注於同一法術" : "施法成功後開始專注")
@@ -242,7 +242,7 @@
     return globalScope.SpellCatalog?.getSpell(spellId)?.nameZh || `未知法術（${spellId}）`;
   }
 
-  async function cast(spell, trigger) {
+  async function cast(spell, trigger, source) {
     const mode = globalScope.TabletopMode;
     const blocker = mode.getCastingBlocker?.();
     if (blocker?.blocked) {
@@ -253,12 +253,14 @@
     // A cantrip asks only when it would replace another concentration.
     const result = spell.level === 0 && !(spell.concentration && currentId && currentId !== spell.spellId)
       ? { ok: true, effectiveLevel: 0, resourceLabel: "不消耗資源" }
-      : await requestCast(spell, trigger);
+      : await requestCast(spell, trigger, source);
     if (!result?.ok) return;
     if (spell.concentration && currentId !== spell.spellId) {
       mode.setConcentrationSpellId(spell.spellId, currentId ? `已將專注替換為${spell.nameZh}。` : `開始專注於${spell.nameZh}。`);
     }
-    globalScope.AppDialog.notify(`已施放${spell.nameZh}（${result.effectiveLevel ? `${result.effectiveLevel} 環` : "戲法"}；${result.resourceLabel}）。骰式請在法術說明中點擊擲骰。`, { tone: "success" });
+    const effect = result.effectiveLevel ? `${result.effectiveLevel} 環` : "戲法";
+    const resource = result.method === "free" ? mode.formatFreeSpellCastCost(source, { spent: true }) : result.resourceLabel;
+    globalScope.AppDialog.notify(`已施放${spell.nameZh}（${effect}）。${resource}。骰式請在法術說明中點擊擲骰。`, { tone: "success" });
   }
 
   // 從法術卷軸施放自創法術：確認後由物品欄扣掉卷軸（commit 回傳焦點目標，失敗回傳假值），再處理專注。
@@ -491,7 +493,11 @@
         classFieldset.setAttribute("aria-describedby", "tabletop-custom-spell-error");
         classFieldset.appendChild(element("legend", "", "職業清單（至少勾一個）"));
         const grid = element("div", "tabletop-custom-spell-classes__grid");
-        Object.entries(content().SPELL_CLASS_LABELS).forEach(([classId, label]) => {
+        const classOptions = content().getSpellClassOptions();
+        const availableClassIds = new Set(classOptions.map(option => option.id));
+        // 作品被刪除時保留法術上的職業選擇；作者仍能明確取消勾選。
+        const missingClasses = values.classes.filter(id => !availableClassIds.has(id)).map(id => ({ id, name: "找不到的自創職業" }));
+        [...classOptions, ...missingClasses].forEach(({ id: classId, name: label }) => {
           const wrap = element("label", "tabletop-custom-spell-check");
           const input = document.createElement("input");
           input.type = "checkbox";
@@ -504,7 +510,9 @@
         });
         const tools = element("div", "tabletop-custom-spell-classes__tools");
         const setAll = checked => {
-          classInputs.forEach(input => { input.checked = checked; });
+          classInputs.forEach((input, classId) => {
+            if (!checked || availableClassIds.has(classId)) input.checked = checked;
+          });
           classFieldset.removeAttribute("aria-invalid");
           error.textContent = "";
         };

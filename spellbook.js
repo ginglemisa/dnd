@@ -22,6 +22,7 @@
   const classSignature = () => JSON.stringify((globalScope.getCharacterClassEntries?.(null, { blank: 0 }) || []).map(entry => [entry.classId, entry.level, entry.subclassId]));
   // 屬於某個職業的來源（職業、子職、魔能祈喚、書之魔契）：兼職時放在那個職業的頁籤；其他來源（種族、專長、給予法術…）放在第一個頁籤。
   const CLASS_OWNED_SOURCES = new Set(["class", "subclass", "eldritch-invocation", "pact-tome"]);
+  const classOwnsSource = entry => CLASS_OWNED_SOURCES.has(entry.spellSource) || globalScope.SpellManagement?.isUserClassGrant(entry);
   const isWizard = () => Boolean(classEntry("wizard"));
   const isTome = () => !isManual() && Boolean(classEntry("warlock"))
     && globalScope.hasWarlockInvocation?.("warlock-pact-of-the-tome");
@@ -237,12 +238,19 @@
     }
     const manual = isManual();
     const currentClass = castingEntry()?.classId || "";
-    const source = manual ? [] : api.getEntries({ availableOnly: true }).filter(entry => entry.spellSource && entry.spellId === spell.spellId);
+    const source = manual ? [] : api.getBlockingSpellSources(spell.spellId, { classId: "wizard" });
     if (source.length) {
       openReadOnly(spell.spellId, trigger, { stateNote: `已由${source.map(entry => entry.sourceLabel || entry.spellSource).join("、")}準備。` });
       return;
     }
-    const prepared = playerEntries().filter(entry => entry.spellId === spell.spellId && api.isEntryAvailable(entry));
+    const prepared = playerEntries().filter(entry => entry.spellId === spell.spellId && api.isEntryAvailable(entry)
+      && (manual || api.spellClassOf(entry) === "wizard"));
+    const blocked = !manual && api.getBlockingSpellPreparations(spell.spellId, { classId: "wizard", otherOnly: true })[0];
+    if (!prepared.length && blocked) {
+      const name = globalScope.getSpellClassLabel(api.spellClassOf(blocked));
+      openReadOnly(spell.spellId, trigger, { stateNote: `已由${name}準備。` });
+      return;
+    }
     const confirmed = await globalScope.quickBuild.openSpellPrepareDetail(spell.spellId, trigger, {
       question: prepared.length ? "取消準備這個法術？法術仍保留在法術書。" : "是否準備這個法術？",
       confirmLabel: prepared.length ? "取消準備" : "準備法術", cancelLabel: "關閉"
@@ -511,7 +519,11 @@
   // Shows only the current class table from the rendered class page, with the
   // character's level row highlighted for comparing preparation counts.
   function openClassTable(trigger) {
-    const source = document.querySelector("#classCreationInfo [data-class-feature-table]");
+    const starting = castingEntry();
+    const entry = globalScope.__preparedManagerClassEntry || starting;
+    const source = entry?.classId && entry.classId !== starting?.classId
+      ? globalScope.buildClassLevelTableSection?.(entry.classId, Infinity, { keepJumps: false })
+      : document.querySelector("#classCreationInfo [data-class-feature-table]");
     if (!source) {
       globalScope.AppDialog.notify("請先選擇職業。");
       return;
@@ -522,7 +534,7 @@
     title?.remove();
     content.querySelectorAll("[id]").forEach(element => element.removeAttribute("id"));
     // 目前職業的職業等級那一列（等級未填時不標）。
-    const level = (globalScope.__preparedManagerClassEntry || castingEntry())?.level ?? 0;
+    const level = entry?.level ?? 0;
     const row = Number.isInteger(level) && level > 0 ? content.querySelectorAll(".class-feature-table tbody tr")[level - 1] : null;
     if (row) {
       row.classList.add("is-current-level");
@@ -618,11 +630,11 @@
     const entryOfTab = classId => casterEntries.find(entry => entry.classId === classId)
       || { classId, level: 0, subclassId: "", removed: true };
     // 打開時停在第一個會施法的職業（C6 的 B9）。
-    let currentEntry = multi ? entryOfTab(tabClassIds[0]) : startingEntry;
+    let currentEntry = multi ? entryOfTab(tabClassIds[0]) : casterEntries[0] || startingEntry;
     let currentClass = currentEntry?.classId || "";
     const classLabel = classId => globalScope.getClassRules?.(classId)?.name || classId;
     const ownsTab = entry => !multi || manual || (entry.spellSource
-      ? (CLASS_OWNED_SOURCES.has(entry.spellSource) && tabClassIds.includes(entry.spellClass) ? entry.spellClass === currentClass : currentClass === tabClassIds[0])
+      ? (classOwnsSource(entry) && tabClassIds.includes(entry.spellClass) ? entry.spellClass === currentClass : currentClass === tabClassIds[0])
       : api.spellClassOf(entry) === currentClass);
     // 舊資料的額外法術（不占名額、只能移除）：草稿裡勾著的才留下，儲存時寫回。
     const legacyEntries = api.getLegacyEntries?.() || [];
@@ -648,7 +660,7 @@
       : { state: { __spellManagement: { manual, entries: sources }, class: startingEntry?.classId || "", level: startingEntry?.level ?? 0,
         ...(multiclassOn ? { __multiclass: globalScope.getCharacterMulticlassState?.() } : {}) } };
     // 名額與數量只看目前頁籤的職業（兼職時）。
-    const scope = () => multi && !manual ? { classId: currentClass } : {};
+    const scope = () => !manual && currentClass ? { classId: currentClass } : {};
     let limits = api.getLimits(scope());
     globalScope.__preparedManagerClassEntry = currentEntry;
     const body = node("div", "spell-prepared-manager");
@@ -670,7 +682,8 @@
     if (multi) {
       // 2 個施法職業時寫職業名，3 個以上改成通用的一句（12-02 手機排版定案；以前用「和」把每個職業接起來）。
       const casterNames = tabClassIds.filter(classId => casterEntries.some(entry => entry.classId === classId)).map(classLabel);
-      tabNote.textContent = casterNames.length === 2
+      const hasUserCaster = casterEntries.length > 1 && casterEntries.some(entry => globalScope.UserContent?.isUserClassId?.(entry.classId));
+      tabNote.textContent = hasUserCaster ? "各職業的準備名額分開計算。自創職業與其他職業可以各自準備同一個法術。" : casterNames.length === 2
         ? `${casterNames[0]}和${casterNames[1]}的準備名額分開計算；同一個法術只能由其中一個職業準備。`
         : "各職業的準備名額分開計算；同一個法術只能由其中一個職業準備。";
       tabClassIds.forEach(classId => {
@@ -706,8 +719,7 @@
         const classId = tab.dataset.classId;
         const entry = entryOfTab(classId);
         const tabLimits = api.getLimits({ classId });
-        const totals = api.getPreparationCounts(draftSnapshot.editable.filter(item => !draftSnapshot.sourceLabels.has(item.spellId)),
-          { ...availability(), classId });
+        const totals = api.getPreparationCounts(countableEntries(), { ...availability(), classId });
         const over = !entry.removed && (totals.prepared > (tabLimits.prepared ?? 0) || totals.cantrips > (tabLimits.cantrips ?? 0));
         // 職業名照特性頁職業頁籤的縮寫（全名 → 兩字 → 一字，整列同一段，見 fitTabLabels）；後面接等級或「（已移除）」、超額時「！」。
         const labels = typeof globalScope.getClassTabLabels === "function" ? globalScope.getClassTabLabels(classId)
@@ -803,24 +815,33 @@
     let draftSnapshot;
     function refreshDraftSnapshot() {
       const editable = draft.filter(entry => !entry.spellSource);
-      const labels = new Map();
+      const sourceEntries = new Map();
       [...(manual ? retained.filter(entry => draft.includes(entry)) : sources), ...legacyEntries.filter(entry => legacyKeep.has(entry.spellId))].forEach(entry => {
-        if (!labels.has(entry.spellId)) labels.set(entry.spellId, new Set());
-        labels.get(entry.spellId).add(entry.sourceLabel || entry.source || entry.spellSource || "來源能力");
+        if (!sourceEntries.has(entry.spellId)) sourceEntries.set(entry.spellId, []);
+        sourceEntries.get(entry.spellId).push(entry);
       });
+      const owned = editable.filter(ownsTab);
       const ringCounts = levels.map(() => 0);
-      editable.forEach(entry => {
+      owned.forEach(entry => {
         const level = Number(entry.level);
-        if ((level === 0 || isBookRing(level)) && ownsTab(entry)) ringCounts[level] += 1;
+        if (level === 0 || isBookRing(level)) ringCounts[level] += 1;
       });
-      draftSnapshot = { editable, selected: new Set(editable.map(entry => entry.spellId)),
-        classOf: new Map(editable.map(entry => [entry.spellId, api.spellClassOf(entry)])),
-        sourceLabels: labels, ringCounts, cantrips: 0, prepared: 0 };
+      draftSnapshot = { editable, selected: new Set(owned.map(entry => entry.spellId)), sourceEntries, ringCounts, cantrips: 0, prepared: 0 };
       refreshAvailableCounts();
     }
+    const sourceBlocks = (spellId, classId = currentClass) => {
+      const entries = draftSnapshot.sourceEntries.get(spellId);
+      return Boolean(entries?.length && (manual || api.getBlockingSpellSources(spellId, { classId, entries }).length));
+    };
+    const countableEntries = () => draftSnapshot.editable.filter(entry => !sourceBlocks(entry.spellId, api.spellClassOf(entry)));
+    const blockingOwner = spellId => {
+      if (!multi || manual) return "";
+      const [entry] = api.getBlockingSpellPreparations(spellId, { classId: currentClass, entries: draftSnapshot.editable, otherOnly: true });
+      return entry ? api.spellClassOf(entry) : "";
+    };
     function refreshAvailableCounts() {
       // Nested character choices can change availability without editing this draft.
-      const totals = api.getPreparationCounts(draftSnapshot.editable.filter(entry => !draftSnapshot.sourceLabels.has(entry.spellId)), { ...availability(), ...scope() });
+      const totals = api.getPreparationCounts(countableEntries(), { ...availability(), ...scope() });
       draftSnapshot.cantrips = totals.cantrips;
       draftSnapshot.prepared = totals.prepared;
       // 職業選項給的自選戲法（聖騎士、遊俠的戰鬥風格）只算在那個職業的頁籤。
@@ -829,7 +850,6 @@
       draftSnapshot.grant = grant && (!multi || grantOwner === currentClass) ? grant : null;
       draftSnapshot.grantSlots = (draftSnapshot.grant?.slots || []).map(slot => grantDraft.has(slot.key) ? { ...slot, spellId: grantDraft.get(slot.key) } : slot);
     }
-    const sourceLabels = id => draftSnapshot.sourceLabels.get(id);
     const countAt = cantrip => draftSnapshot[cantrip ? "cantrips" : "prepared"];
     const grantSlotOf = id => draftSnapshot.grantSlots.find(slot => slot.spellId === id);
     const isGrantCantrip = spell => globalScope.isClassFeatureCantripGrantSpell?.(draftSnapshot.grant, spell.spellId) === true
@@ -855,7 +875,7 @@
       arrow.setAttribute("aria-hidden", "true");
       const shownSources = entries.filter(entry => !entry.legacyCustomSpell);
       // 兼職：頁籤裡的永久準備都是那個職業的來源時，標題接職業名（「永久準備（德魯伊）」）。
-      const ownedByTab = multi && !manual && shownSources.length && shownSources.every(entry => CLASS_OWNED_SOURCES.has(entry.spellSource) && entry.spellClass === currentClass);
+      const ownedByTab = multi && !manual && shownSources.length && shownSources.every(entry => classOwnsSource(entry) && entry.spellClass === currentClass);
       const sourceTitle = manual ? (retained.length ? "保留的來源法術" : "") : (shownSources.length ? (ownedByTab ? `永久準備（${classLabel(currentClass)}）` : "永久準備") : "");
       toggle.append(arrow, node("span", "", [sourceTitle, legacyEntries.length ? "額外法術（舊資料）" : ""].filter(Boolean).join("／")));
       heading.appendChild(toggle);
@@ -983,10 +1003,9 @@
       getState(spell) {
         const selected = draftSnapshot.selected.has(spell.spellId);
         if (grantSlotOf(spell.spellId)) return { checked: true, disabled: share };
-        if (sourceLabels(spell.spellId)) return { checked: true, disabled: true };
-        // 兼職：另一個職業準備的法術（同一個法術只能由一個職業準備，C6 的 A3）。
-        const owner = multi && !manual && selected ? draftSnapshot.classOf.get(spell.spellId) : "";
-        if (owner && owner !== currentClass) return { checked: true, disabled: true, note: `已由${classLabel(owner)}準備` };
+        if (sourceBlocks(spell.spellId)) return { checked: true, disabled: true };
+        const owner = blockingOwner(spell.spellId);
+        if (!selected && owner) return { checked: true, disabled: true, note: `已由${classLabel(owner)}準備` };
         const tabShareRule = multi ? shareRuleOf(currentClass) : shareRule;
         if (share && !tabShareRule) return { checked: selected, disabled: true };
         if (share && spell.level === 0 && !tabShareRule.cantrips) return { checked: selected, disabled: true };
@@ -1000,12 +1019,12 @@
       onToggle(spell, checked) {
         refreshAvailableCounts();
         const grantSlot = grantSlotOf(checked ? "" : spell.spellId);
-        if (grantSlot && (!checked || (isGrantCantrip(spell) && !sourceLabels(spell.spellId)))) {
+        if (grantSlot && (!checked || (isGrantCantrip(spell) && !sourceBlocks(spell.spellId)))) {
           grantDraft.set(grantSlot.key, checked ? spell.spellId : "");
           return;
         }
-        if (!checked) draft = draft.filter(entry => entry.spellSource || entry.spellId !== spell.spellId);
-        else if (!draftSnapshot.selected.has(spell.spellId) && !sourceLabels(spell.spellId)
+        if (!checked) draft = draft.filter(entry => entry.spellSource || entry.spellId !== spell.spellId || !ownsTab(entry));
+        else if (!draftSnapshot.selected.has(spell.spellId) && !sourceBlocks(spell.spellId) && !blockingOwner(spell.spellId)
           && (manual || (api.isEntryAvailable({ spellId: spell.spellId, spellClass: currentClass, level: spell.level }, availability())
             && countAt(spell.level === 0) < limitAt(spell.level === 0)))) {
           const classes = catalog().getClassIds(spell.spellId);
@@ -1072,10 +1091,10 @@
       // 子職讓職業施法（成為施法者）時，職業特性表是那個職業的（沒有戲法、準備數），不放這個連結。
       // 兼職：職業頁只畫起始職業，其他職業的頁籤不放這個連結。
       // 單職業照舊：子職施法時不放連結；兼職時放著，換頁籤再決定顯示。
-      attachSpellBrowserHeader(body, multi || !caster?.active);
+      attachSpellBrowserHeader(body, multi || (!caster?.active && currentClass === startingEntry?.classId));
       const classTableLink = body.closest(".app-dialog")?.querySelector(".spell-prepared-class-table");
       updateClassTableLink = () => {
-        if (classTableLink) classTableLink.hidden = Boolean(caster?.active) || (multi && currentClass !== startingEntry?.classId);
+        if (classTableLink) classTableLink.hidden = Boolean(caster?.active) || currentClass !== startingEntry?.classId;
         if (classTableLink?.previousSibling) classTableLink.previousSibling.hidden = classTableLink.hidden;
       };
       updateClassTableLink();

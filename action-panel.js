@@ -152,8 +152,9 @@
     const rules = globalScope.getClassRules?.(className);
     if (!rules) return [];
     const subclassId = globalScope.getSelectedSubclassId?.(className) || "";
+    const revision = globalScope.getClassContentRevision?.() ?? 0;
     const cached = classActionRuleCache.get(className);
-    if (cached?.rules === rules && cached.subclassId === subclassId) return cached.list;
+    if (cached?.rules === rules && cached.subclassId === subclassId && cached.revision === revision) return cached.list;
     const features = globalScope.getClassFeatureRules(className);
     // append 只接目前職業與目前子職有的能力：其他子職的能力（例如換成私人子職時的妙手「神出鬼沒」）不接。
     const featureLevels = new Map(features.map(feature => [feature.id, feature.level]));
@@ -214,7 +215,7 @@
       plainLabel: true,
       extra: action.source === "invocation" ? { invocation: part.id } : {}
     }))));
-    classActionRuleCache.set(className, { rules, subclassId, list });
+    classActionRuleCache.set(className, { rules, subclassId, revision, list });
     return list;
   }
 

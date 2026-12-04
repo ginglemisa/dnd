@@ -72,7 +72,8 @@
     const spell = globalScope.SpellCatalog?.getSpell(spellId);
     if (!spell) return false;
     const inBook = () => globalScope.Spellbook?.getState().spellIds.includes(spellId) === true
-      || globalScope.SpellManagement?.getPlayerEntries().some(entry => entry.spellId === spellId) === true;
+      || globalScope.SpellManagement?.getPlayerEntries().some(entry => entry.spellId === spellId
+        && globalScope.SpellManagement.spellClassOf(entry) === "wizard") === true;
     const classes = className === undefined ? (casterClasses().length ? casterClasses() : [currentClass()]) : [className];
     return classes.some(id => canChangeSpell(spell.level, id) && (id !== "wizard" || spell.level === 0 || inBook()));
   }

@@ -14,7 +14,7 @@
  *   裝備選擇已經存在角色欄位，slot 不寫進存檔（getState() 拿掉、restore() 不讀），載入後重新對應：裝備中那件存檔時是身上的 1 件，下拉規則會再拿回同樣的物品。
  * - 魔法武器、護甲與盾牌裝備時，角色卡的裝備欄位存魔法款自己的名稱（MagicItemCatalog.getDisplayName()，例如「長劍+2」），載入時依名稱到物品欄拿同名的那一件，沒有就補上一筆（source "equipped"）。
  *   普通款只配普通款，魔法款只配同名魔法款；名稱彼此唯一由建置檢查。
- * - attuned 是魔法物品的同調狀態（只有 magic 的筆、固定 1 件才有），由玩家以 setAttuned() 開關：同時最多 getAttunementLimit() 件（一般 LIMITS.attunement，妙手 13 級起 4，依角色卡目前的職業與等級），
+ * - attuned 是魔法物品的同調狀態（只有 magic 的筆、固定 1 件才有），由玩家以 setAttuned() 開關：同時最多 getAttunementLimit() 件（依角色卡目前的職業、子職與等級），
  *   同一種魔法物品（同 magic.id）不能同調第二件。存檔讀取只以 LIMITS.attunementMax（任何角色可能的最大值）為界；降級或換職業後超過上限的同調保留，
  *   由 getAttunement() 的 over 回報給介面提示，玩家自己結束。同調中的物品不能合併或拆分，移除後同調自然消失。
  * - worn 是可以穿戴的魔法物品（MagicItemCatalog.isWearable：戒指、斗篷等）正穿在身上（只有 magic 的筆、固定 1 件、在最外層才有），由玩家以 setWorn() 開關，件數不設上限；
@@ -41,10 +41,18 @@
   "use strict";
 
   const VERSION = 1;
-  const LIMITS = Object.freeze({ items: 300, quantity: 9999, name: 40, desc: 200, weight: 9999, depth: 3, magicValue: 64, magicOptions: 12, attunement: 3, attunementMax: 4, charges: 99 });
+  const LIMITS = Object.freeze({ items: 300, quantity: 9999, name: 40, desc: 200, weight: 9999, depth: 3, magicValue: 64, magicOptions: 12, attunement: 3, attunementMax: 6, charges: 99 });
   const SOURCES = new Set(["initial", "equipped"]);
   const SLOTS = Object.freeze(["mainHand", "offHand", "armor", "shield"]);
   const UID_PATTERN = /^[A-Za-z0-9_-]{1,24}$/u;
+  const CRAFTED_CLASS_ID = /^user-cl-[a-z0-9]{8}$/u;
+  const CRAFTED_FEATURE_ID = /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}$/u;
+  const CRAFTED_OPTION_ID = /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}-o[1-9][0-9]{0,2}$/u;
+  const CRAFTED_EXPIRIES = new Set(["nextLongRest", "keep"]);
+  const STORED_SPELL_ABILITIES = new Set(["str", "dex", "con", "int", "wis", "cha"]);
+  const STORED_SPELL_STAT_LIMITS = Object.freeze({
+    modifier: [-99, 99], attackBonus: [-99, 99], saveDc: [1, 99], characterLevel: [1, 20], proficiencyBonus: [0, 99]
+  });
   // 品名附註較長的聖徽在物品欄顯示短名，與攜帶物品舊寫法相同。
   const SHORT_NAMES = Object.freeze({ "聖物匣（手持）": "聖物匣", "徽章（附於布料／盾牌）": "徽章", "護身符（佩戴／手持）": "護身符" });
   // 快速創角、背景裝備與舊「購買物品」文字的寫法對應到目錄品名。
@@ -68,6 +76,10 @@
 
   let entries = [];
   let textOnly = false;
+  let keepEquipmentUids = false;
+  const unresolvedEquipment = new Map();
+  const craftedPlans = new WeakMap();
+  const craftedReceipts = new WeakMap();
   let catalogCache = null;
   let uidSeed = Date.now() % 1679616;
   // 防禦者轉到 AC 的加值（uid → 點數）：只留在記憶體，不進存檔，重新整理或載入角色回到 0。
@@ -236,16 +248,65 @@
     return magic;
   }
 
+  function normalizeCraftedSource(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 4) return null;
+    if (!["classId", "featureId", "optionId", "expiry"].every(key => Object.hasOwn(value, key))) return null;
+    const { classId, featureId, optionId, expiry } = value;
+    if (typeof classId !== "string" || !CRAFTED_CLASS_ID.test(classId)
+      || typeof featureId !== "string" || !CRAFTED_FEATURE_ID.test(featureId) || !featureId.startsWith(classId + "-f")
+      || typeof optionId !== "string" || !CRAFTED_OPTION_ID.test(optionId) || !optionId.startsWith(featureId + "-o")
+      || !CRAFTED_EXPIRIES.has(expiry)) return null;
+    return { classId, featureId, optionId, expiry };
+  }
+
+  function isEquipmentUidMap(value, slots = SLOTS) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+    const choices = Object.entries(value);
+    return choices.every(([slot, uid]) => slots.includes(slot) && typeof uid === "string" && UID_PATTERN.test(uid))
+      && new Set(choices.map(([, uid]) => uid)).size === choices.length;
+  }
+
+  function normalizeStoredSpell(value) {
+    const fields = ["featureId", "spellId", "source", "level", "maxUses", "used", "stats"];
+    const accepts = (object, keys) => object && typeof object === "object" && !Array.isArray(object)
+      && Object.keys(object).every(key => keys.includes(key));
+    const integerBetween = (number, min, max) => Number.isInteger(number) && number >= min && number <= max;
+    if (!accepts(value, fields)) return null;
+    const { featureId, spellId, source, level, maxUses, used = 0, stats } = value;
+    if (typeof featureId !== "string" || !CRAFTED_FEATURE_ID.test(featureId) || typeof spellId !== "string" || !SPELL_ID_PATTERN.test(spellId)
+      || !accepts(source, ["key", "classId"]) || typeof source.key !== "string" || source.key.length < 1 || source.key.length > 128
+      || source.key !== source.key.trim() || /[\u0000-\u001f\u007f-\u009f]/u.test(source.key)
+      || ["__proto__", "constructor", "prototype"].includes(source.key)
+      || typeof source.classId !== "string" || (source.classId && !SPELL_ID_PATTERN.test(source.classId))
+      || !integerBetween(level, 1, 9) || !integerBetween(maxUses, 1, 99) || !integerBetween(used, 0, maxUses)
+      || !accepts(stats, ["ability", ...Object.keys(STORED_SPELL_STAT_LIMITS)])
+      || (Object.hasOwn(stats, "ability") && !STORED_SPELL_ABILITIES.has(stats.ability))) return null;
+    const cleanStats = {};
+    if (stats.ability) cleanStats.ability = stats.ability;
+    for (const [key, bounds] of Object.entries(STORED_SPELL_STAT_LIMITS)) {
+      if (!Object.hasOwn(stats, key)) continue;
+      if (!integerBetween(stats[key], ...bounds)) return null;
+      cleanStats[key] = stats[key];
+    }
+    return { featureId, spellId, source: { key: source.key, classId: source.classId }, level, maxUses, ...(used ? { used } : {}), stats: cleanStats };
+  }
+
   function normalizeEntry(raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const itemId = cleanText(raw.itemId);
     const magic = cleanMagic(raw.magic);
     const name = magic ? "" : cleanText(raw.name);
     if (!itemId && !name && !magic) return null;
+    const crafted = Object.hasOwn(raw, "crafted") ? normalizeCraftedSource(raw.crafted) : null;
+    if (Object.hasOwn(raw, "crafted") && (!crafted || raw.quantity !== 1 || (!itemId && !magic))) return null;
+    const storedSpell = Object.hasOwn(raw, "storedSpell") ? normalizeStoredSpell(raw.storedSpell) : null;
+    if (Object.hasOwn(raw, "storedSpell") && (!storedSpell || raw.quantity !== 1 || (!itemId && !magic))) return null;
     const entry = { uid: typeof raw.uid === "string" && UID_PATTERN.test(raw.uid) ? raw.uid : "", quantity: clampQuantity(raw.quantity, minQuantity(itemId)) };
     if (itemId) entry.itemId = itemId;
     if (name && name !== itemId) entry.name = name;
     if (magic) entry.magic = magic;
+    if (crafted) entry.crafted = crafted;
+    if (storedSpell) entry.storedSpell = storedSpell;
     if (!itemId && !magic) {
       const weight = Number(raw.weight);
       if (raw.weight !== null && raw.weight !== "" && raw.weight !== undefined && Number.isFinite(weight) && weight >= 0) {
@@ -407,8 +468,10 @@
   }
 
   function copyEntry(entry) {
-    if (!entry.magic) return { ...entry };
-    const copy = { ...entry, magic: { ...entry.magic } };
+    const copy = { ...entry };
+    if (entry.magic) copy.magic = { ...entry.magic };
+    if (entry.crafted) copy.crafted = { ...entry.crafted };
+    if (entry.storedSpell) copy.storedSpell = { ...entry.storedSpell, source: { ...entry.storedSpell.source }, stats: { ...entry.storedSpell.stats } };
     if (entry.charges) copy.charges = { ...entry.charges };
     return copy;
   }
@@ -445,14 +508,14 @@
     return entry.magic ? JSON.stringify(entry.magic) : "";
   }
 
-  function emit(reason) {
+  function emit(reason, detail = {}) {
     if (typeof document === "undefined") return;
-    document.dispatchEvent(new CustomEvent("inventory:change", { detail: { reason } }));
+    document.dispatchEvent(new CustomEvent("inventory:change", { detail: { reason, ...detail } }));
   }
 
-  function commit(next, reason) {
+  function commit(next, reason, detail) {
     entries = repairContainment(next);
-    emit(reason);
+    emit(reason, detail);
     return true;
   }
 
@@ -563,7 +626,11 @@
   }
 
   // 可以合成一筆：同一個目錄品項或魔法物品（同選項）且顯示名稱相同；自訂物品、容器與裝備中的物品不合併。
+  const hasUniqueItemIdentity = entry => Boolean(entry?.crafted || entry?.storedSpell
+    || (entry?.uid && globalScope.UserContent?.isArmorModeBoundUid?.(entry.uid)));
+
   function canStack(entry, other) {
+    if (hasUniqueItemIdentity(entry) || hasUniqueItemIdentity(other)) return false;
     return !isPlayerItem(entry) && !isPlayerItem(other) && (entry.itemId || "") === (other.itemId || "")
       && magicKey(entry) === magicKey(other)
       && (entry.name || "") === (other.name || "")
@@ -765,6 +832,8 @@
     const next = entries.map(copyEntry);
     const entry = next.find(item => item.uid === uid);
     if (!entry) return false;
+    if (Object.hasOwn(changes, "storedSpell")) return false;
+    if (hasUniqueItemIdentity(entry) && (Object.hasOwn(changes, "crafted") || (changes.quantity !== undefined && changes.quantity !== 1))) return false;
     if (changes.quantity !== undefined && !entry.slot && !entry.attuned && !entry.worn) entry.quantity = clampQuantity(changes.quantity, minQuantity(entry.itemId));
     if (changes.in !== undefined && !entry.slot && !entry.worn) {
       const target = changes.in ? getContainerTargets(uid).find(item => item.uid === changes.in) : null;
@@ -854,6 +923,7 @@
 
   /** 可以拆分：至少 2 件，容器、裝備中、穿戴中與同調中的物品不拆。 */
   function canSplit(entry) {
+    if (hasUniqueItemIdentity(entry)) return false;
     return Boolean(entry) && entry.quantity >= 2 && !entry.slot && !entry.attuned && !entry.worn && !isContainerEntry(entry);
   }
 
@@ -867,6 +937,12 @@
     const kept = Number(keep);
     if (!Number.isInteger(kept) || kept < 1 || kept >= entries[index].quantity) return false;
     const next = entries.map(copyEntry);
+    const part = splitEntry(next, index, kept);
+    commit(next, "split");
+    return part.uid;
+  }
+
+  function splitEntry(next, index, kept) {
     const entry = next[index];
     const part = { ...entry, quantity: entry.quantity - kept, uid: nextUid(new Set(next.map(item => item.uid))) };
     delete part.uses;
@@ -874,8 +950,7 @@
     delete part.ammo;
     entry.quantity = kept;
     next.splice(index + 1, 0, part);
-    commit(next, "split");
-    return part.uid;
+    return part;
   }
 
   /** 法術卷軸記載的法術環階（含只有 SRD 版的法術）；舊資料依完整名稱對回法術，對不到或不是卷軸時回傳 null。 */
@@ -926,7 +1001,7 @@
       used = 1;
     }
     // 彈藥用到 0 時保留這一筆（×0），已經是 0 就沒有東西可用。
-    if (isAmmunition(entry)) {
+    if (isAmmunition(entry) && !entry.crafted) {
       if (entry.quantity < 1) return null;
       entry.quantity = Math.max(0, entry.quantity - used);
       commit(next, "consume");
@@ -950,7 +1025,8 @@
   function replaceEntry(uid, request) {
     const next = entries.map(copyEntry);
     const index = next.findIndex(entry => entry.uid === uid);
-    if (index < 0 || !request || typeof request !== "object") return false;
+    if (index < 0 || hasUniqueItemIdentity(entries[index]) || !request || typeof request !== "object"
+      || Object.hasOwn(request, "crafted") || Object.hasOwn(request, "storedSpell")) return false;
     const old = next[index];
     const draft = normalizeEntry({ ...request, uid: old.uid, quantity: old.quantity, ...(old.in ? { in: old.in } : {}) });
     if (!draft) return false;
@@ -983,13 +1059,16 @@
       if (target.in) entry.in = target.in;
       else delete entry.in;
     });
-    return commit(next, "remove");
+    const removedEntries = keepEquipmentUids ? entries.filter(entry => removed.has(entry.uid)).map(copyEntry) : undefined;
+    return commit(next, "remove", removedEntries ? { removed: removedEntries } : undefined);
   }
 
   function restore(state) {
     bonusTransfers.clear();
+    unresolvedEquipment.clear();
     textOnly = state?.textOnly === true;
     entries = textOnly ? [] : normalizeState(state);
+    keepEquipmentUids = !textOnly && Boolean(state?.equipped || entries.some(entry => entry.crafted || entry.storedSpell));
     emit("restore");
   }
 
@@ -998,8 +1077,215 @@
     commit([], "clear");
   }
 
+  function stateOf(list, protectedEquipment = keepEquipmentUids) {
+    if (textOnly) return { version: VERSION, textOnly: true, items: [] };
+    const equipped = protectedEquipment ? Object.fromEntries(list.filter(entry => entry.slot).map(entry => [entry.slot, entry.uid])) : null;
+    return { version: VERSION, items: list.map(savedEntry), ...(equipped ? { equipped } : {}) };
+  }
+
   function getState() {
-    return textOnly ? { version: VERSION, textOnly: true, items: [] } : { version: VERSION, items: entries.map(savedEntry) };
+    return stateOf(entries);
+  }
+
+  const craftedFingerprint = () => JSON.stringify([textOnly, keepEquipmentUids, entries, [...unresolvedEquipment], [...bonusTransfers]]);
+
+  // 角色交易失敗才呼叫；裝備實例和轉到 AC 的加值需要原樣回到同一次操作前。
+  function captureCraftedCheckpoint() {
+    const fingerprint = craftedFingerprint();
+    const previous = { entries: entries.map(copyEntry), textOnly, protectedEquipment: keepEquipmentUids,
+      unresolved: [...unresolvedEquipment], bonuses: [...bonusTransfers] };
+    return () => {
+      if (fingerprint === craftedFingerprint()) return true;
+      textOnly = previous.textOnly;
+      keepEquipmentUids = previous.protectedEquipment;
+      unresolvedEquipment.clear();
+      previous.unresolved.forEach(([slot, name]) => unresolvedEquipment.set(slot, name));
+      bonusTransfers.clear();
+      previous.bonuses.forEach(([uid, value]) => bonusTransfers.set(uid, value));
+      return commit(previous.entries.map(copyEntry), "craftedRollback");
+    };
+  }
+
+  function makeCraftedPlan(removed, created = null) {
+    const removedUids = new Set(removed.map(entry => entry.uid));
+    const byUid = new Map(entries.map(entry => [entry.uid, entry]));
+    const relocated = [];
+    const next = entries.filter(entry => !removedUids.has(entry.uid)).map(copyEntry);
+    for (const entry of next) {
+      if (!removedUids.has(entry.in)) continue;
+      const from = entry.in;
+      let to = from;
+      while (removedUids.has(to)) to = byUid.get(to)?.in || "";
+      if (to) entry.in = to;
+      else delete entry.in;
+      relocated.push({ uid: entry.uid, from, to });
+    }
+    if (created) next.push(created);
+    if (next.length > LIMITS.items) return { ok: false, reason: "limit" };
+    const fingerprint = craftedFingerprint();
+    const protectedEquipment = keepEquipmentUids || Boolean(created);
+    const affected = removed.map(copyEntry);
+    const plan = { ok: true, fingerprint, next: stateOf(next, protectedEquipment),
+      created: created && copyEntry(created), removed: affected.map(copyEntry), relocated: relocated.map(move => ({ ...move })) };
+    craftedPlans.set(plan, { fingerprint, next, created, removed: affected, relocated, protectedEquipment });
+    return plan;
+  }
+
+  function planCraftedItem(request, crafted, { replaceUid } = {}) {
+    if (globalScope.SHARE_MODE === true) return { ok: false, reason: "readonly" };
+    if (textOnly) return { ok: false, reason: "textOnly" };
+    const provenance = normalizeCraftedSource(crafted);
+    if (!provenance || !request || typeof request !== "object" || Array.isArray(request)
+      || !Object.keys(request).every(key => ["itemId", "magic", "quantity"].includes(key))
+      || (request.quantity !== undefined && request.quantity !== 1)) return { ok: false, reason: "invalid" };
+    if (Object.hasOwn(request, "magic")) {
+      const rule = typeof request.magic?.id === "string" && globalScope.MagicItemCatalog?.get(request.magic.id);
+      // 自創武器／護甲的固定基本款是自己在魔法物品目錄的名稱。
+      if (!rule || rule.options.length || (rule.base && !rule.base.fixed)
+        || request.itemId !== rule.base?.fixed || Object.keys(request.magic).length !== 1) return { ok: false, reason: "template" };
+    } else {
+      const item = typeof request.itemId === "string" && getCatalogItem(request.itemId);
+      if (!item || item.pack || item.generic || request.itemId === "法術卷軸") return { ok: false, reason: "template" };
+    }
+    const bytes = new Uint8Array(11);
+    let uid;
+    do {
+      if (typeof globalScope.crypto?.getRandomValues === "function") globalScope.crypto.getRandomValues(bytes);
+      else bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256); });
+      uid = "ic" + Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+    } while (entries.some(entry => entry.uid === uid));
+    const created = normalizeEntry({ ...request, quantity: 1, uid, crafted: provenance });
+    if (!created) return { ok: false, reason: "template" };
+    const replacing = replaceUid !== undefined && replaceUid !== "";
+    const target = replacing ? entries.find(entry => entry.uid === replaceUid && entry.crafted) : null;
+    if (replacing && (!target || target.crafted.featureId !== provenance.featureId)) return { ok: false, reason: "target" };
+    return makeCraftedPlan(target ? [target] : [], created);
+  }
+
+  function storedSpellTemplate(entry) {
+    if (!entry || entry.quantity !== 1 || isContainerEntry(entry) || isAmmunition(entry) || entry.itemId === SPELL_SCROLL_ID) return null;
+    const gear = getCatalogItem(entry.itemId);
+    const rule = magicRule(entry);
+    if (entry.magic && (!rule || rule.consumable)) return null;
+    if (!entry.magic && (!gear || gear.generic || gear.pack)) return null;
+    return { weaponOrFocus: gear?.category === "focus" || kindOf(entry.itemId) === "weapon" || gear?.wieldedAs && Boolean(globalScope.getWeaponDefinition?.(gear.wieldedAs)) };
+  }
+
+  function isDroppedStoredSpellItem(entry) {
+    const dropped = globalScope.TabletopMode?.collectState?.()?.droppedHands;
+    if (!dropped) return false;
+    if (dropped.uids) return Object.values(dropped.uids).includes(entry.uid);
+    const name = getEquipmentValue(entry);
+    return Boolean(name && (dropped.mainHand === name || dropped.offHand === name
+      || (dropped.main2Shield && (dropped.main2ShieldItem || "盾牌") === name)));
+  }
+
+  function isStoredSpellTarget(entry, target, classId) {
+    const current = entry && entries.find(item => item.uid === entry.uid);
+    const template = storedSpellTemplate(current);
+    if (!template || isDroppedStoredSpellItem(current)) return false;
+    if (target === "crafted") return current.crafted?.classId === classId;
+    return target === "weaponOrFocus" && Boolean(template.weaponOrFocus);
+  }
+
+  function getStoredSpellItemBlock(entry) {
+    const template = storedSpellTemplate(entry);
+    const origin = entry?.storedSpell?.featureId.replace(/-f[1-9][0-9]{0,2}$/u, "");
+    if (!template || (!template.weaponOrFocus && entry.crafted?.classId !== origin)) return "template";
+    if (isDroppedStoredSpellItem(entry)) return "dropped";
+    if (needsAttunement(entry) && !entry.attuned) return "attunement";
+    return "";
+  }
+
+  function setStoredSpell(uid, value) {
+    if (globalScope.SHARE_MODE === true || textOnly) return false;
+    const stored = normalizeStoredSpell(value);
+    if (!stored || stored.used) return false;
+    const feature = globalScope.UserContent?.getSpellStorageFeatures?.().find(item => item.featureId === stored.featureId);
+    const index = entries.findIndex(entry => entry.uid === uid);
+    if (!feature || index < 0 || stored.maxUses !== feature.uses || stored.level > feature.maxLevel
+      || !isStoredSpellTarget(entries[index], feature.target, feature.classId)) return false;
+    const valid = globalScope.TabletopSpells?.getSpellStorageChoices?.(feature)?.some(({ record }) =>
+      JSON.stringify(normalizeStoredSpell({ ...record, featureId: feature.featureId, maxUses: feature.uses })) === JSON.stringify(stored));
+    if (!valid) return false;
+    const next = entries.map(copyEntry);
+    next[index].storedSpell = stored;
+    keepEquipmentUids = true;
+    return commit(next, "storedSpell");
+  }
+
+  function spendStoredSpell(uid, expected) {
+    if (globalScope.SHARE_MODE === true || textOnly) return false;
+    const index = entries.findIndex(entry => entry.uid === uid);
+    const entry = entries[index];
+    const stored = entry?.storedSpell;
+    if (!stored || getStoredSpellItemBlock(entry) || JSON.stringify(stored) !== JSON.stringify(expected)
+      || (stored.used || 0) >= stored.maxUses) return false;
+    const next = entries.map(copyEntry);
+    next[index].storedSpell.used = (stored.used || 0) + 1;
+    return commit(next, "storedSpell");
+  }
+
+  function clearStoredSpell(uid, expected) {
+    if (globalScope.SHARE_MODE === true || textOnly) return false;
+    const index = entries.findIndex(entry => entry.uid === uid);
+    const stored = entries[index]?.storedSpell;
+    if (!stored || JSON.stringify(stored) !== JSON.stringify(expected)) return false;
+    const next = entries.map(copyEntry);
+    delete next[index].storedSpell;
+    return commit(next, "storedSpell");
+  }
+
+  function getArmorModeTarget(target, classId) {
+    const entry = entries.find(item => item.slot === "armor" && item.quantity === 1);
+    if (!entry || (entry.magic && !magicRule(entry)) || kindOf(entry.itemId) !== "armor") return null;
+    if (target === "crafted" && entry.crafted?.classId !== classId) return null;
+    return target === "worn" || target === "crafted" ? copyEntry(entry) : null;
+  }
+
+  function retainArmorModeIdentity(uid) {
+    if (globalScope.SHARE_MODE === true || textOnly || !entries.some(item => item.uid === uid && item.slot === "armor")) return false;
+    keepEquipmentUids = true;
+    return true;
+  }
+
+  function planCraftedExpiration() {
+    if (globalScope.SHARE_MODE === true) return { ok: false, reason: "readonly" };
+    return makeCraftedPlan(entries.filter(entry => entry.crafted?.expiry === "nextLongRest"));
+  }
+
+  function getCraftedRescueTargets(classId) {
+    return entries.filter(entry => entry.crafted?.classId === classId && entry.attuned && needsAttunement(entry)).map(copyEntry);
+  }
+
+  function planCraftedRescue(classId, uids) {
+    if (globalScope.SHARE_MODE === true || textOnly || !Array.isArray(uids) || !uids.length || uids.length > 3
+      || new Set(uids).size !== uids.length) return { ok: false, reason: "target" };
+    const targets = getCraftedRescueTargets(classId).filter(entry => uids.includes(entry.uid));
+    return targets.length === uids.length ? makeCraftedPlan(targets) : { ok: false, reason: "target" };
+  }
+
+  function commitCraftedPlan(plan) {
+    if (globalScope.SHARE_MODE === true) return { ok: false, reason: "readonly" };
+    const draft = craftedPlans.get(plan);
+    if (!draft || draft.fingerprint !== craftedFingerprint()) return { ok: false, reason: "stale" };
+    craftedPlans.delete(plan);
+    const receipt = { ok: true, created: draft.created && copyEntry(draft.created), removed: draft.removed.map(copyEntry),
+      relocated: draft.relocated.map(move => ({ ...move })) };
+    const restore = captureCraftedCheckpoint();
+    keepEquipmentUids = draft.protectedEquipment;
+    draft.removed.forEach(entry => bonusTransfers.delete(entry.uid));
+    if (draft.created || draft.removed.length) commit(draft.next.map(copyEntry), "crafted", { removed: receipt.removed });
+    craftedReceipts.set(receipt, { restore, fingerprint: craftedFingerprint() });
+    return receipt;
+  }
+
+  function rollbackCraftedPlan(receipt) {
+    if (globalScope.SHARE_MODE === true) return false;
+    const transaction = craftedReceipts.get(receipt);
+    if (!transaction || transaction.fingerprint !== craftedFingerprint()) return false;
+    craftedReceipts.delete(receipt);
+    return transaction.restore();
   }
 
   // 可裝備的魔法物品對應的目錄資料 { name, id, selection, base }；name 是裝備欄位的值。
@@ -1084,7 +1370,11 @@
    */
   function ensureEquipped({ mainHand = "", offHand = "", armor = "", shield = false } = {}, { reset = false } = {}) {
     if (textOnly) return;
-    if (reset) entries = [];
+    if (reset) {
+      entries = [];
+      keepEquipmentUids = false;
+      unresolvedEquipment.clear();
+    }
     const kinds = staticKinds();
     const needed = new Map();
     const bump = (name) => { if (name) needed.set(name, (needed.get(name) || 0) + 1); };
@@ -1150,20 +1440,45 @@
     return pickNearest(list, attuned.length ? attuned : candidates, kinds);
   }
 
+  function canEquipUid(uid, name, slot) {
+    const entry = entries.find(item => item.uid === uid);
+    const kinds = staticKinds();
+    if (!entry || entry.worn || isContainerEntry(entry, kinds) || !SLOTS.includes(slot)) return false;
+    const base = magicEquipmentOf(entry)?.base || entry.itemId || "";
+    return fitsSlot(base, slot, kinds) && (slot !== "mainHand" || !kinds.shields.has(base)) && matchesEquipment(entry, name, kinds);
+  }
+
   /**
    * 讓物品的裝備位置符合角色卡的選擇（{ mainHand, offHand, armor, shield }；shield 是副手當主手時的盾牌：false、true 或下拉選的名稱）。
    * 選擇變了的位置先放回身上（成為獨立的一筆），新的選擇再從物品欄拿 1 件（options.prefer 是玩家點的那筆 uid）。
    * 物品欄沒有這件物品時留空；物品欄已滿、又要從多件的標籤多開一筆時放不下，回傳這些位置，其餘位置照常更新。
    */
-  function syncEquipped({ mainHand = "", offHand = "", armor = "", shield = false } = {}, { prefer = "" } = {}) {
+  function syncEquipped({ mainHand = "", offHand = "", armor = "", shield = false } = {}, { prefer = "", slot: preferredSlot = "", exact, keepMissingArmor = false } = {}) {
     if (textOnly) return [];
     const kinds = staticKinds();
     const next = entries.map(copyEntry);
-    const preferred = next.find(entry => entry.uid === prefer && kinds.shields.has(entry.itemId));
-    const wanted = { mainHand, offHand, armor, shield: shield ? chooseShieldName(next, kinds, preferred, shield) : "" };
+    const preferred = next.find(entry => entry.uid === (exact?.shield || prefer) && kinds.shields.has(entry.itemId));
+    const exactRestore = exact !== undefined;
+    const wanted = { mainHand, offHand, armor,
+      shield: exactRestore && typeof shield === "string" ? shield
+        : (shield ? chooseShieldName(next, kinds, preferred, shield) || "盾牌" : "") };
+    // 只有一種可選的盾牌時下拉隱藏。這時「true」仍是原選擇，直到玩家卸下或明選實例。
+    const retainsChoice = slot => unresolvedEquipment.get(slot) === wanted[slot]
+      || (slot === "shield" && shield === true && unresolvedEquipment.has(slot));
+    if (exactRestore) {
+      keepEquipmentUids = true;
+      unresolvedEquipment.clear();
+      SLOTS.forEach(slot => { if (wanted[slot]) unresolvedEquipment.set(slot, wanted[slot]); });
+    } else {
+      SLOTS.forEach(slot => { if (!retainsChoice(slot)) unresolvedEquipment.delete(slot); });
+    }
     let changed = false;
     next.forEach((entry) => {
-      if (entry.slot && !matchesEquipment(entry, wanted[entry.slot], kinds)) {
+      if (!entry.slot) return;
+      const selected = wanted[entry.slot];
+      const missingKept = entry.magic && !magicRule(entry) && selected && retainsChoice(entry.slot);
+      const replaced = exactRestore ? exact?.[entry.slot] !== entry.uid : entry.slot === preferredSlot && prefer && entry.uid !== prefer;
+      if (replaced || (!matchesEquipment(entry, selected, kinds) && !missingKept)) {
         delete entry.slot;
         bonusTransfers.delete(entry.uid);
         changed = true;
@@ -1174,7 +1489,12 @@
     SLOTS.forEach((slot) => {
       const name = wanted[slot];
       if (!name || next.some(entry => entry.slot === slot)) return;
-      const source = pickEquipmentSource(next, name, kinds, { prefer });
+      const chosen = exactRestore ? exact?.[slot] : slot === preferredSlot ? prefer : "";
+      if (!chosen && (exactRestore || unresolvedEquipment.has(slot))) return;
+      const source = chosen ? next.find(entry => entry.uid === chosen && !entry.slot && !entry.worn
+        && (canEquipUid(chosen, name, slot) || (exactRestore && entry.quantity === 1 && entry.magic && !magicRule(entry)
+          && (entry.crafted || entry.storedSpell || (slot === "armor" && keepMissingArmor)))))
+        : pickEquipmentSource(next, name, kinds, { prefer: preferredSlot ? "" : prefer });
       if (!source) return;
       if (source.quantity === 1) {
         source.slot = slot;
@@ -1190,6 +1510,7 @@
         delete unit.charges;
         next.splice(next.indexOf(source) + 1, 0, unit);
       }
+      if (keepEquipmentUids) unresolvedEquipment.set(slot, name);
       changed = true;
     });
     if (changed) commit(next, "equip");
@@ -1232,7 +1553,7 @@
   function getAttunement() {
     const count = entries.filter(entry => entry.attuned).length;
     const max = getAttunementLimit();
-    return { count, max, needed: entries.some(needsAttunement), over: count > max };
+    return { count, max, needed: count > 0 || entries.some(needsAttunement), over: count > max };
   }
 
   /**
@@ -1240,27 +1561,45 @@
    * "unavailable" 這件不需要同調或找不到、"stack" 一筆有多件（要先拆分）、"limit" 已達上限、"duplicate" 已經同調同一種物品。
    */
   function setAttuned(uid, on) {
-    const next = entries.map(copyEntry);
-    const entry = next.find(item => item.uid === uid);
-    if (!entry?.magic || !needsAttunement(entry)) return "unavailable";
+    const entry = entries.find(item => item.uid === uid);
+    if (!entry?.magic || (!needsAttunement(entry) && (on || !entry.attuned))) return "unavailable";
     if (Boolean(entry.attuned) === Boolean(on)) return "ok";
-    if (on) {
-      if (entry.quantity !== 1) return "stack";
-      const others = next.filter(item => item.attuned);
-      if (others.some(item => item.magic.id === entry.magic.id)) return "duplicate";
-      if (others.length >= getAttunementLimit()) return "limit";
-      entry.attuned = true;
-      // 開始同調時，可以穿戴的物品一併穿上（正拿在手上的不動）。
-      if (globalScope.MagicItemCatalog.isWearable(entry.magic.id) && !entry.slot) {
-        entry.worn = true;
-        delete entry.in;
+    if (on && entry.quantity !== 1) return "stack";
+    return setAttunementSlot(on ? "" : uid, on ? uid : "").status;
+  }
+
+  // 同調視窗換物品或從一疊拆出一件。所有條件通過後才更動原同調、數量或防禦者加值。
+  function setAttunementSlot(previousUid, uid) {
+    if (globalScope.SHARE_MODE === true) return { status: "unavailable" };
+    const next = entries.map(copyEntry);
+    const previous = previousUid && next.find(item => item.uid === previousUid && item.attuned);
+    if (previousUid && !previous) return { status: "unavailable" };
+    if (uid === previousUid) return { status: "ok", uid };
+    const index = uid ? next.findIndex(item => item.uid === uid) : -1;
+    let target = next[index];
+    if (uid) {
+      if (!needsAttunement(target)) return { status: "unavailable" };
+      const others = next.filter(item => item.attuned && item !== previous);
+      if (others.some(item => item.magic.id === target.magic.id)) return { status: "duplicate" };
+      if (others.length >= getAttunementLimit()) return { status: "limit" };
+      if (target.quantity > 1) {
+        if (!canSplit(target)) return { status: "stack" };
+        if (next.length >= LIMITS.items) return { status: "full" };
+        target = splitEntry(next, index, target.quantity - 1);
       }
-    } else {
-      delete entry.attuned;
-      bonusTransfers.delete(entry.uid);
+      target.attuned = true;
+      // 開始同調時，可以穿戴的物品一併穿上（正拿在手上的不動）。
+      if (globalScope.MagicItemCatalog.isWearable(target.magic.id) && !target.slot) {
+        target.worn = true;
+        delete target.in;
+      }
+    }
+    if (previous) {
+      delete previous.attuned;
+      bonusTransfers.delete(previous.uid);
     }
     commit(next, "attune");
-    return "ok";
+    return { status: "ok", uid: target?.uid || "" };
   }
 
   /**
@@ -1437,9 +1776,12 @@
   function setTextOnly(on) {
     const next = on === true;
     if (next === textOnly) return "";
+    if (next && entries.some(hasUniqueItemIdentity)) return null;
     const text = next ? formatText() : "";
     textOnly = next;
     entries = [];
+    keepEquipmentUids = false;
+    unresolvedEquipment.clear();
     emit("mode");
     return text;
   }
@@ -1558,6 +1900,7 @@
     canSplit,
     getMergeTargets,
     syncEquipped,
+    canEquipUid,
     getMagicEquipment,
     getEquipmentValue,
     setAttuned,
@@ -1571,6 +1914,7 @@
     getAmmunitionWeapons,
     getAttunement,
     getAttunementLimit,
+    setAttunementSlot,
     getBonusTransfer,
     setBonusTransfer,
     setMagicForm,
@@ -1580,6 +1924,24 @@
     restore,
     clear,
     getState,
+    normalizeCraftedSource,
+    normalizeStoredSpell,
+    isStoredSpellTarget,
+    setStoredSpell,
+    spendStoredSpell,
+    clearStoredSpell,
+    getArmorModeTarget,
+    retainArmorModeIdentity,
+    hasUniqueItemIdentity,
+    getStoredSpellItemBlock,
+    isEquipmentUidMap,
+    planCraftedItem,
+    planCraftedExpiration,
+    getCraftedRescueTargets,
+    planCraftedRescue,
+    commitCraftedPlan,
+    rollbackCraftedPlan,
+    captureCraftedCheckpoint,
     getUses,
     getCharges,
     setCharges,

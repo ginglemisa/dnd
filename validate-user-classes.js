@@ -1,0 +1,2457 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const { chromium } = require("playwright");
+require("./tools/regression-legal-notice");
+
+const LIBRARY_KEY = "dnd.userContentLibrary.v1";
+const dialog = page => page.locator('.app-dialog[aria-hidden="false"]').last();
+const action = (page, name) => dialog(page).getByRole("button", { name, exact: true });
+const library = page => page.locator('.app-dialog[data-variant="user-library-overview"]');
+const tableResource = (page, id) => page.evaluate(id => TabletopMode.collectState().builtInResourceUsage?.[id + "-f1-r"] || 0, id);
+
+async function openMenu(page) {
+  const toggle = page.locator("#utility-menu-toggle");
+  if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+}
+
+async function openLibrary(page) {
+  if (await library(page).isVisible()) return;
+  await openMenu(page);
+  await page.locator("#user-library-btn").click();
+  await library(page).waitFor();
+}
+
+async function openKind(page, kind) {
+  const group = library(page).locator(`details[data-kind="${kind}"]`);
+  if (!(await group.evaluate(el => el.open))) await group.locator("summary").click();
+  return group;
+}
+
+async function fillClassBasics(page, name) {
+  await page.locator("#user-cl-name").fill(name);
+  await dialog(page).getByRole("group", { name: "關鍵屬性", exact: true }).getByLabel("感知", { exact: true }).check();
+  const saves = dialog(page).getByRole("group", { name: "豁免熟練" });
+  await saves.getByLabel("感知", { exact: true }).check();
+  await saves.getByLabel("敏捷", { exact: true }).check();
+  for (const skill of ["察覺", "求生", "運動"]) await dialog(page).getByLabel(skill, { exact: true }).check();
+}
+
+async function createClass(page) {
+  await openLibrary(page);
+  await openKind(page, "classes");
+  await action(page, "＋新增自創職業").click();
+  await action(page, "儲存職業").click();
+  assert.equal(await page.locator("#user-cl-name").getAttribute("aria-invalid"), "true");
+  assert.equal(await page.locator("#user-cl-name").evaluate(el => el === document.activeElement), true);
+  await fillClassBasics(page, "聽潮師");
+  const starting = dialog(page).getByRole("group", { name: "起始職業熟練" });
+  await starting.getByLabel("輕甲", { exact: true }).check();
+  await starting.getByLabel("簡易武器", { exact: true }).check();
+  await dialog(page).getByRole("group", { name: "兼職熟練" }).getByLabel("輕甲", { exact: true }).check();
+  for (const level of [3, 5, 9, 15]) await dialog(page).getByLabel(`${level} 級`, { exact: true }).check();
+  await action(page, "＋新增能力").click();
+  await page.locator("#user-cl-feature-1-name").fill("聽潮辨位");
+  await page.locator("#user-cl-feature-1-text").fill("你能從潮聲辨認方向。");
+  await page.locator("#user-cl-feature-1-uses").fill("2");
+  await page.locator("#user-cl-feature-1-recover").selectOption("1");
+  await page.locator("#user-cl-feature-1-action-add").click();
+  await page.locator("#user-cl-feature-1-action-1-label").fill("指出方位");
+  await page.locator("#user-cl-feature-1-action-1-use").selectOption("self");
+  await action(page, "＋新增能力").click();
+  await page.locator("#user-cl-feature-2-level").fill("5");
+  await page.locator("#user-cl-feature-2-name").fill("連擊");
+  await page.locator("#user-cl-feature-2-text").fill("執行攻擊動作時可攻擊兩次。");
+  await page.locator("#user-cl-feature-2-attacks").selectOption("2");
+  await action(page, "儲存職業").click();
+  assert.equal(await page.evaluate(() => document.getElementById("class").value), "", "adding a work keeps the current character");
+  await page.waitForFunction(() => UserContent.getClasses().length === 1);
+  return page.evaluate(() => UserContent.getClasses()[0].id);
+}
+
+async function createSubclass(page, parent) {
+  await openLibrary(page);
+  await openKind(page, "subclasses");
+  await action(page, "＋新增自創子職").click();
+  await page.locator("#user-sc-class").selectOption(parent);
+  await page.locator("#user-sc-name").fill("觀潮守望者");
+  await page.locator("#user-sc-short-name").fill("觀潮");
+  const level = dialog(page).locator('[id^="user-sc-feature-level-"]');
+  if (!(await level.count())) await action(page, "＋新增能力").click();
+  await level.selectOption("9");
+  await dialog(page).locator('input[id^="user-sc-feature-name-"]').fill("深潮聽覺");
+  await dialog(page).locator('textarea[id^="user-sc-feature-text-"]').fill("你能分辨深處傳來的潮聲。");
+  await action(page, "儲存子職").click();
+  await page.waitForFunction(() => UserContent.getState().subclasses.length === 1);
+  return page.evaluate(() => UserContent.getState().subclasses[0].id);
+}
+
+async function useTideAction(page, id) {
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+  await page.locator("#tabletop-action-tab-action").click();
+  const panel = page.locator("#tabletop-action-panel-action");
+  await panel.locator(`[data-action-option-key$="${id}-f1-a1"]`).click();
+  await panel.getByRole("button", { name: /^使用指出方位/u }).click();
+  await action(page, "使用能力").click();
+}
+
+async function shortRest(page) {
+  await page.evaluate(() => TabletopMode.setPanel("resources"));
+  await page.locator('[data-rest="shortRest"]').click();
+  await action(page, "完成短休").click();
+  const end = action(page, "結束");
+  await end.click();
+}
+
+async function boot(page, url) {
+  await page.goto(url);
+  await page.waitForFunction(() => window.TabletopMode && window.UserContent && window.UserClassEditor);
+  await closeLegalNotice(page);
+}
+
+async function closeLegalNotice(page) {
+  const close = page.locator("#legal-close-btn");
+  if (await close.isVisible()) await close.click();
+}
+
+async function test(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const fresh = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    const id = await createClass(page);
+    const subclass = await createSubclass(page, id);
+    if (await library(page).isVisible()) await action(page, "關閉").click();
+    await page.locator("#class").selectOption(id);
+    await page.locator("#level").selectOption("8");
+    await page.locator("#subclass").selectOption(subclass);
+    assert.equal(await page.locator(`#classFeatures [data-feature-id="${subclass}-f1"]`).count(), 0);
+    await page.locator("#level").selectOption("9");
+    assert.equal(await page.locator(`#classFeatures [data-feature-id="${subclass}-f1"]`).count(), 1);
+    assert.deepEqual(await page.evaluate(() => ({
+      dice: getCharacterHitDice().map(entry => [entry.die, entry.level]),
+      saves: getClassSaveProficiencies(document.getElementById("class").value),
+      sources: getCharacterProficiencySources().map(entry => entry.proficiencies),
+      spec: getCharacterResourceSpecs({ level: getCharacterTotalLevel(), classEntries: getCharacterClassEntries() })
+        .find(entry => entry.label === "聽潮辨位")?.maximum
+    })), { dice: [[8, 9]], saves: ["dex", "wis"], sources: [{ weapons: { categories: ["simple"] }, armor: ["light"] }], spec: 2 });
+    console.log("聽潮師：從表單建立職業和子職，9 級特性、熟練與生命骰通過。");
+
+    await useTideAction(page, id);
+    assert.equal(await tableResource(page, id), 1);
+    await page.waitForFunction(id => getStoredCharacterAutosave()?.includes(id + "-f1-r"), id);
+    await boot(page, url);
+    await page.waitForFunction(id => document.getElementById("class").value === id, id);
+    assert.equal(await tableResource(page, id), 1);
+    await page.evaluate(() => TabletopMode.setMode("tabletop"));
+    await shortRest(page);
+    assert.equal(await tableResource(page, id), 0);
+    await shortRest(page);
+    assert.equal(await tableResource(page, id), 0);
+    await useTideAction(page, id);
+    console.log("聽潮師：臺上使用、重讀與短休完成，正在驗證備份與分享。");
+
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+    await openMenu(page);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.locator("#export-json-btn").click()]);
+    const exported = fs.readFileSync(await download.path(), "utf8");
+    const backup = JSON.parse(exported);
+    assert.equal(backup.class, id);
+    assert.equal(backup.subclass, subclass);
+    assert.equal(backup.__userContent.subclasses[0].class, id);
+    const mobile = await fresh.newPage();
+    await boot(mobile, url);
+    await openMenu(mobile);
+    await mobile.locator("#import-json-btn").click();
+    const [importChooser] = await Promise.all([mobile.waitForEvent("filechooser"), action(mobile, "選擇 JSON 檔案").click()]);
+    await Promise.all([mobile.waitForEvent("load"), importChooser.setFiles({
+      name: "tide-keeper.json", mimeType: "application/json", buffer: Buffer.from(exported)
+    })]);
+    await mobile.waitForFunction(id => document.getElementById("class").value === id
+      && sessionStorage.getItem("dnd.pendingJsonImport.v1") === null, id);
+    await mobile.waitForLoadState();
+    await closeLegalNotice(mobile);
+    assert.equal(await tableResource(mobile, id), 1);
+    assert.deepEqual(await mobile.evaluate(() => getCharacterClassEntries()), [{ classId: id, level: 9, subclassId: subclass }]);
+    await mobile.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+    await openLibrary(mobile);
+    const classes = await openKind(mobile, "classes");
+    await classes.locator(".user-library-item__edit").click();
+    const conflicts = mobile.locator("#user-cl-subclass-levels-error");
+    await dialog(mobile).getByLabel("9 級", { exact: true }).uncheck();
+    await action(mobile, "儲存職業").click();
+    assert.match(await conflicts.innerText(), /觀潮守望者的深潮聽覺（9 級）/u);
+    assert.equal(await conflicts.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const body = el.closest(".app-dialog__body").getBoundingClientRect();
+      return document.activeElement === el && rect.top >= body.top && rect.bottom <= body.bottom;
+    }), true, "the conflict is focused and visible in the phone dialog");
+    await action(mobile, "取消").click();
+    await action(mobile, "放棄修改").click();
+    const [chooser] = await Promise.all([
+      mobile.waitForEvent("filechooser"), action(mobile, "從 JSON 檔加入").click()
+    ]);
+    const friend = { ...backup.__userContent.classes[0], id: "user-cl-island01", name: "尋島人" };
+    await chooser.setFiles({ name: "friend-class.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ class: "bard", __userContent: { version: 2, classes: [friend] } })) });
+    await mobile.waitForFunction(() => UserContent.getClasses().some(item => item.name === "尋島人"));
+    const resultDialog = mobile.locator('.app-dialog[data-variant="user-library-merge"]');
+    assert.match(await resultDialog.innerText(), /尋島人（職業）/u);
+    assert.match(await resultDialog.innerText(), /要使用加入的職業，請在數值頁的職業選單選擇。/u);
+    assert.equal(await mobile.evaluate(() => document.getElementById("class").value), id, "adding a friend's work keeps the existing character on a phone");
+
+    await openMenu(page);
+    await page.locator(".share-url-btn").click();
+    await dialog(page).getByRole("button", { name: /完整資料網址/u }).click();
+    const shareUrl = await page.getByRole("textbox", { name: "分享連結", exact: true }).inputValue();
+    await page.keyboard.press("Escape");
+    const shareDevice = await browser.newContext();
+    try {
+      const share = await shareDevice.newPage();
+      await boot(share, shareUrl);
+      assert.deepEqual(await share.evaluate(() => getCharacterClassEntries()), [{ classId: id, level: 9, subclassId: subclass }]);
+      assert.equal(await tableResource(share, id), 0);
+      assert.equal(await share.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+    } finally {
+      await shareDevice.close();
+    }
+
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+    await page.locator("#class").selectOption("fighter");
+    await page.locator("#level").selectOption("5");
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#multiclass-toggle").check();
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#multiclass-add-btn").click();
+    await page.locator("#multiclass-class-0").selectOption(id);
+    await page.locator("#multiclass-level-0").selectOption("9");
+    await page.locator("#multiclass-subclass-0").selectOption(subclass);
+    assert.deepEqual(await page.evaluate(() => ({
+      entries: getCharacterClassEntries().map(entry => [entry.classId, entry.level, entry.subclassId]),
+      dice: getCharacterHitDice().map(entry => [entry.die, entry.level]),
+      proficiency: getCharacterProficiencySources()[1],
+      attacks: ActionPanel.getTabletopOptions("action").filter(item => getCharacterClassEntries()
+        .some(entry => getClassFeatureRules(entry.classId).some(feature => feature.id === item.featureId && feature.extraAttack))).length
+    })), { entries: [["fighter", 5, "champion"], [id, 9, subclass]], dice: [[10, 5], [8, 9]],
+      proficiency: { classId: id, starting: false, proficiencies: { armor: ["light"] } }, attacks: 1 });
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const pdf = await page.evaluate(() => {
+      const payload = buildPdfFieldPayload(collectStateObject());
+      return [payload.classFeatures1, payload.classFeatures2].join("\n");
+    });
+    assert.match(pdf, /聽潮師/);
+    assert.match(pdf, /深潮聽覺/);
+    assert.doesNotMatch(pdf, /聽潮師\(自創\)/u);
+
+    const missing = await page.evaluate(({ id, subclass }) => {
+      const custom = UserContent.getClassRecord(id);
+      const classLibrary = UserContent.getState();
+      const character = { class: id, level: "9", subclass, __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 5 }] },
+        __hitDiceUsed: { [id]: 1, fighter: 2 } };
+      applyStateObject(character);
+      const removed = UserContent.removeClass(id, { previous: custom });
+      if (!removed.ok) throw new Error("Expected to remove the custom class.");
+      const orphaned = collectStateObject();
+      const proficiency = getCharacterProficiencySources();
+      applyStateObject(orphaned);
+      if (!UserContent.replaceLibrary(classLibrary).ok) throw new Error("Expected to restore the custom class.");
+      UserContent.load();
+      applyStateObject(orphaned);
+      return { beforeRestore: [orphaned.class, orphaned.level, orphaned.subclass, orphaned.__hitDiceUsed],
+        after: getCharacterHitDice().map(entry => [entry.classId, entry.used]), proficiency };
+    }, { id, subclass });
+    assert.deepEqual(missing.beforeRestore, [id, "9", subclass, { [id]: 1, fighter: 2 }]);
+    assert.deepEqual(missing.after, [[id, 1], ["fighter", 2]]);
+    assert.deepEqual(missing.proficiency.map(entry => [entry.classId, entry.starting]), [["fighter", false]]);
+    assert.deepEqual(errors, []);
+    console.log("聽潮師：建立主職與子職、等級門檻、跑團扣次／短休、重新整理、完整備份匯入、分享與兼職通過。");
+    await verifyAttachedLibraries(page, id, subclass);
+    await verifyClassWithBackgroundAndOfficialOptions(page, id);
+    await verifyItemAndCreatureReferences(page, id);
+    await verifyMainClassOptions(page, id);
+    await verifyMainClassFeatChoice(page, id);
+    await verifyStartingEquipment(page, id);
+  } finally {
+    await Promise.all([fresh.close(), device.close()]);
+  }
+}
+
+async function verifyAttachedLibraries(page, classId, subclassId) {
+  const parentLibraryId = "user-ol-tidepool";
+  const childLibraryId = "user-ol-tidepath";
+  await openLibrary(page);
+  const classGroup = await openKind(page, "classes");
+  await classGroup.locator(".user-library-item__edit").first().click();
+  await page.locator("#user-cl-feature-1-resource-share").check();
+  await action(page, "儲存職業").click();
+  await action(page, "關閉").click();
+  const classLibrary = await page.evaluate(({ classId, subclassId, parentLibraryId, childLibraryId }) => {
+    const pool = (id, name, shortName, attach, option) => ({
+      id, name, shortName, attach, picks: [{ level: 1, value: 1 }], optionSeq: 1, options: [option]
+    });
+    const original = UserContent.getState();
+    const resource = `${classId}-f1-r`;
+    const subclasses = original.subclasses.map(item => item.id === subclassId ? { ...item, features: item.features.map((feature, index) => index ? feature
+      : { ...feature, actionSeq: 1, actions: [{ n: 1, level: feature.level, mode: "action", label: "聆聽遠潮", use: { from: "class", key: resource } }] }) } : item);
+    const parentPool = { ...pool(parentLibraryId, "潮線符記", "潮符", { kind: "class", id: classId },
+      { n: 1, name: "潮星", text: "凝一點海光照路。", spells: [{ n: 1, spell: "light", use: "prepared" }], spellSeq: 1 }),
+      spend: { from: "class", key: resource } };
+    const definition = { ...original, subclasses, optionLibraries: [
+      parentPool,
+      pool(childLibraryId, "深潮路標", "潮標", { kind: "subclass", id: subclassId },
+        { n: 1, name: "聽音定位", text: "把手放到礁石上辨認海潮。", spells: [{ n: 1, spell: "shield", use: "longRest" }], spellSeq: 1 })
+    ] };
+    if (!UserContent.replaceLibrary(definition).ok) throw new Error("Expected to attach both libraries.");
+    applyStateObject({ class: "fighter", level: "5",
+      __multiclass: { enabled: true, classes: [{ classId, level: 2, subclassId }] },
+      __userClassOptions: { libraries: { [childLibraryId]: [childLibraryId + "-o1"] } } });
+    openCharacterFeatures("lib-" + parentLibraryId);
+    return definition;
+  }, { classId, subclassId, parentLibraryId, childLibraryId });
+  await page.locator(`[data-option-library-panel="${parentLibraryId}"] input[data-library-option-check]`).check();
+  await page.locator("#character-features-modal .app-dialog__close").click();
+  const spells = () => page.evaluate(() => UserContent.getActiveGrantedSpells().filter(entry => entry.kind === "option").map(entry => entry.spellId));
+  assert.deepEqual(await spells(), ["light"], "the subclass gate uses class level, even with a retained choice");
+  assert.deepEqual(await page.evaluate(() => collectShareState().__userContent.optionLibraries.map(library => library.id)), [parentLibraryId]);
+  await page.evaluate(id => {
+    const saved = collectStateObject();
+    saved.__multiclass.classes.find(entry => entry.classId === id).level = 9;
+    applyStateObject(saved);
+  }, classId);
+  assert.deepEqual(await spells(), ["light", "shield"]);
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+  await page.locator("#tabletop-action-tab-action").click();
+  const panel = page.locator("#tabletop-action-panel-action");
+  await panel.locator(`[data-action-option-key$="${subclassId}-f1-a1"]`).click();
+  await panel.getByRole("button", { name: /^使用聆聽遠潮/u }).click();
+  await action(page, "使用能力").click();
+  assert.equal(await tableResource(page, classId), 1);
+  await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+  await openLibrary(page);
+  await openKind(page, "classes");
+  await classGroup.locator(".user-library-item__edit").first().click();
+  await page.locator("#user-cl-feature-1-resource-share").uncheck();
+  await action(page, "儲存職業").click();
+  assert.match(await dialog(page).innerText(), /子職「觀潮守望者」.*選項庫「潮線符記」/su);
+  assert.equal(await tableResource(page, classId), 1);
+  await action(page, "取消").click();
+  await action(page, "放棄修改").click();
+  await action(page, "關閉").click();
+  await page.evaluate(({ classId, subclassId }) => {
+    const saved = collectStateObject();
+    applyStateObject({ ...saved, class: classId, level: "9", subclass: subclassId,
+      __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 5 }] } });
+    if (!UserContent.removeClass(classId).ok || !saveAllFields()) throw new Error("Expected to persist while class is absent.");
+  }, { classId, subclassId });
+  await boot(page, page.url());
+  assert.deepEqual(await spells(), []);
+  const picks = await page.evaluate(() => collectStateObject().__userClassOptions.libraries);
+  assert.deepEqual(picks, { [parentLibraryId]: [parentLibraryId + "-o1"], [childLibraryId]: [childLibraryId + "-o1"] });
+  await page.evaluate(library => {
+    const saved = collectStateObject();
+    if (!UserContent.replaceLibrary(library).ok) throw new Error("Expected to restore the original class and its libraries.");
+    applyStateObject(saved);
+  }, classLibrary);
+  assert.deepEqual(await spells(), ["light", "shield"]);
+  console.log("潮線符記與深潮路標：選用、職業等級限制、缺件停用、重開及補回同一作品均通過。");
+}
+
+async function verifyClassWithBackgroundAndOfficialOptions(page, classId) {
+  const backgroundId = "user-bg-wavesong";
+  const featId = "user-feat-docksong";
+  const optionId = "user-co-reefcall";
+  const result = await page.evaluate(({ classId, backgroundId, featId, optionId }) => {
+    const library = UserContent.getState();
+    const feat = { id: featId, name: "船歌嚮導", type: "origin", effects: [{ name: "船歌", text: "你能唱出港灣的舊歌。" }],
+      grants: { advantage: ["表演"] } };
+    const background = { id: backgroundId, name: "潮岸樂手", abilities: ["dex", "wis", "cha"],
+      feat: { id: featId }, skills: ["表演", "察覺"], tool: { fixed: "長笛" }, equipmentA: "長笛" };
+    const invocation = { id: optionId, kind: "invocation", name: "礁鳴回聲", text: "你能從回聲感到魔力。",
+      prereq: { level: 2 }, spell: { id: "detect-magic", use: "at-will" } };
+    if (!UserContent.replaceLibrary({ ...library, feats: [feat], backgrounds: [background], classOptions: [invocation] }).ok) {
+      throw new Error("Expected to attach the origin feat, background and invocation.");
+    }
+    applyStateObject({ class: classId, level: "5", background: backgroundId, race: "human",
+      __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 2 }] } });
+    openCharacterFeatures("invocations");
+    return { background: document.getElementById("background").value,
+      feat: document.getElementById("derived-feat-background")?.value,
+      featEffects: getActiveEffectSources().filter(entry => entry.source.id === featId).length };
+  }, { classId, backgroundId, featId, optionId });
+  assert.deepEqual(result, { background: backgroundId, feat: featId, featEffects: 1 });
+  assert.deepEqual(await page.evaluate(id => {
+    const countBefore = UserContent.getClassOptionCount("invocations");
+    const picked = UserContent.setClassOptionChecked("invocations", id, true, { notify: false });
+    const countAfter = UserContent.getClassOptionCount("invocations");
+    const source = SpellManagement.getSourceEntries().find(entry => entry.spellId === "detect-magic");
+    return [picked, countAfter.selected - countBefore.selected, source?.spellClass];
+  }, optionId), [true, 1, "warlock"]);
+  await page.evaluate(() => {
+    const data = collectStateObject();
+    data.__multiclass.classes[0].level = 1;
+    applyStateObject(data);
+  });
+  assert.deepEqual(await page.evaluate(({ featId, optionId }) => [
+    UserContent.getActiveClassOptionSpells().length,
+    collectStateObject().__userClassOptions.invocations.includes(optionId),
+    getActiveEffectSources().filter(entry => entry.source.id === featId).length
+  ], { featId, optionId }), [0, true, 1]);
+  console.log("潮岸樂手與礁鳴回聲：背景專長只給一次，官方庫作品使用契術師名額，降級按職業等級停用。");
+}
+
+async function verifyItemAndCreatureReferences(page, classId) {
+  const gearId = "user-item-tidepin1";
+  const creatureId = "user-creature-tidegull";
+  const creatureName = "潮尾鷗";
+  const installed = await page.evaluate(({ classId, gearId, creatureId, creatureName }) => {
+    const original = UserContent.getState();
+    const record = UserContent.getClassRecord(classId);
+    const n = record.featureSeq + 1;
+    const feature = { n, level: 1, name: "潮鳥指路", text: `遇到{${creatureName}}時，你知道哪一側離岸最近。` };
+    const classes = original.classes.map(item => item.id === classId
+      ? { ...record, featureSeq: n, features: [...record.features, feature] } : item);
+    const creature = { id: creatureId, name: creatureName, type: "beast", size: "small", alignment: "unaligned", cr: "0",
+      ac: 11, initiative: 1, hp: { dice: "1d6" }, speed: { walk: 10, fly: 30 },
+      abilities: { str: 4, dex: 12, con: 10, int: 2, wis: 12, cha: 5 }, passivePerception: 11 };
+    const item = { id: gearId, name: "潮紋別針", kind: "wondrous", rarity: "uncommon", use: "worn",
+      attunement: true, grants: { resistances: ["cold"] } };
+    const definition = { ...original, classes, items: [item], creatures: [creature] };
+    if (!UserContent.replaceLibrary(definition).ok) throw new Error("Expected to attach the item and creature.");
+    applyStateObject({ class: classId, level: "9", background: "soldier", race: "human" });
+    openCharacterFeatures("class");
+    return definition;
+  }, { classId, gearId, creatureId, creatureName });
+  await page.locator(`#character-features .bestiary-name-link[data-bestiary-creature="${creatureId}"]`).click();
+  assert.match(await dialog(page).innerText(), new RegExp(creatureName, "u"));
+  assert.equal(await page.evaluate(() => Inventory.getState().items.length), 0);
+  await page.keyboard.press("Escape");
+  await page.locator("#character-features-modal .app-dialog__close").click();
+  await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
+  await page.locator("#inventory-add").click();
+  await dialog(page).getByRole("button", { name: "從資料庫選（1）" }).click();
+  await dialog(page).locator(`input[name="inventory-library-pick"][value="${gearId}"]`).check();
+  await action(page, "加入").click();
+  const saved = await page.evaluate(id => {
+    const item = Inventory.entries().find(item => item.magic?.id === id);
+    Inventory.setWorn(item.uid, true);
+    Inventory.setAttuned(item.uid, true);
+    const share = collectShareState().__userContent;
+    return { uid: item.uid, attuned: Inventory.getState().items[0].attuned,
+      shared: [share.items.map(item => item.id), share.creatures.map(creature => creature.id)] };
+  }, gearId);
+  assert.equal(saved.attuned, true);
+  assert.deepEqual(saved.shared, [[gearId], [creatureId]]);
+  const after = await page.evaluate(({ definition, uid }) => {
+    const state = collectStateObject();
+    if (!UserContent.replaceLibrary({ ...definition, items: [] }).ok) throw new Error("Expected to remove only the item template.");
+    applyStateObject(state);
+    const held = Inventory.getState().items.find(item => item.uid === uid);
+    const active = getActiveEffectSources().some(entry => entry.source.kind === "item");
+    return { held: held?.uid, active, size: Inventory.getState().items.length };
+  }, { definition: installed, uid: saved.uid });
+  assert.deepEqual(after, { held: saved.uid, active: false, size: 1 });
+  console.log("潮紋別針與潮尾鷗：主職能力可開資料卡，物品欄的實例保留，缺物品作品時暫停效果，分享均帶相依作品。");
+}
+
+async function verifyMainClassOptions(page, classId) {
+  const { record, featureId } = await page.evaluate(classId => {
+    const original = UserContent.getClassRecord(classId);
+    const n = original.featureSeq + 1;
+    const feature = { n, level: 4, name: "潮紋路引", text: "休息時擇一條潮路。",
+      optionSet: { mode: "single", changeOn: "rest", itemSeq: 2, items: [
+        { n: 1, name: "寒潮", text: "寒流繞過你。", grants: { resistances: ["cold"] } },
+        { n: 2, name: "雷潮", text: "浪頭帶走雷聲。", grants: { resistances: ["thunder"] } }
+      ] } };
+    const record = { ...original, featureSeq: n, features: [...original.features, feature] };
+    if (!UserContent.saveClass(record).ok) throw new Error("Expected to attach the class option set.");
+    applyStateObject({ class: "fighter", level: "5", background: "soldier", race: "human",
+      __multiclass: { enabled: true, classes: [{ classId, level: 4 }] } });
+    openCharacterFeatures("class", null, { classId });
+    return { record, featureId: `${classId}-f${n}` };
+  }, classId);
+  const firstId = featureId + "-o1";
+  const nextId = featureId + "-o2";
+  await page.locator(`#${firstId}`).check();
+  await page.locator("#character-features-modal .app-dialog__close").click();
+  const readResistance = () => page.evaluate(() => getActiveEffectValues("resistances").map(entry => entry.value));
+  assert.deepEqual(await readResistance(), ["cold"]);
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+  await page.locator('[data-rest="shortRest"]').click();
+  await dialog(page).getByRole("checkbox", { name: "雷潮", exact: true }).check();
+  await action(page, "取消").click();
+  assert.deepEqual(await readResistance(), ["cold"]);
+  await page.locator('[data-rest="shortRest"]').click();
+  await dialog(page).getByRole("checkbox", { name: "雷潮", exact: true }).check();
+  await action(page, "完成短休").click();
+  await action(page, "結束").click();
+  assert.deepEqual(await readResistance(), ["thunder"]);
+  const picks = (share = false) => page.evaluate(({ featureId, share }) =>
+    (share ? collectShareState() : collectStateObject()).__userContentPicks?.[featureId]?.options || [], { featureId, share });
+  assert.deepEqual(await picks(true), [nextId]);
+  await page.evaluate(classId => {
+    const state = collectStateObject();
+    state.__multiclass.classes.find(entry => entry.classId === classId).level = 3;
+    applyStateObject(state);
+  }, classId);
+  assert.deepEqual(await readResistance(), []);
+  assert.deepEqual(await picks(), [nextId]);
+  assert.deepEqual(await picks(true), []);
+  await page.evaluate(classId => {
+    const state = collectStateObject();
+    state.__multiclass.classes.find(entry => entry.classId === classId).level = 4;
+    applyStateObject(state);
+    if (!UserContent.removeClass(classId).ok || !saveAllFields()) throw new Error("Expected to save with the custom class missing.");
+  }, classId);
+  await boot(page, page.url());
+  assert.deepEqual(await picks(), [nextId]);
+  assert.deepEqual(await readResistance(), []);
+  await page.evaluate(record => {
+    if (!UserContent.saveClass(record).ok) throw new Error("Expected to restore the same custom class.");
+  }, record);
+  assert.deepEqual(await readResistance(), ["thunder"]);
+  console.log("潮紋路引：兼職選項、短休取消與換選、降級、分享、缺件重開與恢復通過。");
+}
+
+async function verifyMainClassFeatChoice(page, classId) {
+  const featId = "user-feat-tidebone";
+  const { featureId, background, classRecord } = await page.evaluate(({ classId, featId }) => {
+    const library = UserContent.getState();
+    const original = UserContent.getClassRecord(classId);
+    const n = original.featureSeq + 1;
+    const classRecord = { ...original, featureSeq: n + 2, features: [...original.features,
+      { n, level: 4, name: "潮岸練習", text: "從長久練習中選擇一個專長。", feat: "general" },
+      { n: n + 1, level: 5, name: "潮中追跡", text: "選擇一種作戰風格。", feat: "style" },
+      { n: n + 2, level: 19, name: "潮之回應", text: "選擇一項傳奇恩惠。", feat: "epic" }
+    ] };
+    const feat = { id: featId, name: "潮骨之力", type: "general", effects: [{ name: "潮骨", text: "海浪傷不著骨頭。" }],
+      grants: { resistances: { choose: 1, from: ["cold", "thunder"] } } };
+    const definition = { ...library, feats: [...library.feats, feat], classes: library.classes.map(record => record.id === classId ? classRecord : record) };
+    if (!UserContent.replaceLibrary(definition).ok) throw new Error("Expected to attach the feat-granting class.");
+    const background = library.backgrounds[0].id;
+    applyStateObject({ class: "fighter", level: "4", background, race: "human",
+      __multiclass: { enabled: true, classes: [{ classId, level: 5 }] } });
+    TabletopMode.setMode("sheet");
+    showTab("basic");
+    return { featureId: `${classId}-f${n}`, background, classRecord };
+  }, { classId, featId });
+  const source = page.locator(`#feats-area [data-source-key="${featureId}"] select`).first();
+  const subchoiceId = `derived-feat-${featureId}-user-pick-resistances-1`;
+  await page.locator('#feats-area [data-source-key="fighter-level-4"] select').first().selectOption("強韌體魄");
+  await source.selectOption(featId);
+  await page.locator(`#${subchoiceId}`).selectOption("cold");
+  const snapshot = () => page.evaluate(({ featureId, subchoiceId }) => {
+    const saved = collectStateObject();
+    const share = collectShareState();
+    return { pick: saved.__userContentPicks?.[featureId]?.feat,
+      duplicateControl: Object.hasOwn(saved, `feat-choice-${featureId}`),
+      owned: getFeatUsageEntries().filter(entry => entry.usable).map(entry => entry.value),
+      works: share.__userContent?.feats?.map(feat => feat.id) || [],
+      sharedSubchoice: share[subchoiceId],
+      resistances: getActiveEffectValues("resistances").map(entry => entry.value) };
+  }, { featureId, subchoiceId });
+  const active = await snapshot();
+  assert.deepEqual(active.pick, [featId]);
+  assert.equal(active.duplicateControl, false);
+  assert.ok(active.owned.includes(featId));
+  assert.ok(active.owned.includes("強韌體魄"));
+  assert.deepEqual(active.resistances, ["cold"]);
+  assert.equal(active.owned.filter(id => id === "user-feat-docksong").length, 1);
+  assert.ok(active.works.includes(featId));
+  assert.deepEqual(await page.evaluate(id => getFeatChoiceSpecs().filter(spec => spec.classId === id).map(spec => spec.type), classId), ["general", "style"]);
+  const shareUrl = new URL(page.url());
+  shareUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+  const viewer = await page.context().browser().newPage();
+  try {
+    await boot(viewer, shareUrl.href);
+    await viewer.waitForFunction(() => SHARE_MODE === true && getFeatUsageEntries().some(entry => entry.usable && entry.value === "user-feat-tidebone"));
+    assert.deepEqual(await viewer.evaluate(() => getActiveEffectValues("resistances").map(entry => entry.value)), ["cold"]);
+    assert.equal(await viewer.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+    assert.equal(await viewer.evaluate(id => UserContent.setClassFeatSelection(id, ""), featureId), false);
+  } finally {
+    await viewer.close();
+  }
+  await page.evaluate(id => {
+    const saved = collectStateObject();
+    saved.__multiclass.classes.find(entry => entry.classId === id).level = 3;
+    applyStateObject(saved);
+    if (!saveAllFields()) throw new Error("Expected to save the lowered class level.");
+  }, classId);
+  await boot(page, page.url());
+  const lowered = await snapshot();
+  assert.deepEqual(lowered.pick, [featId]);
+  assert.ok(!lowered.owned.includes(featId));
+  assert.ok(!lowered.works.includes(featId));
+  assert.equal(lowered.sharedSubchoice, undefined);
+  assert.deepEqual(lowered.resistances, []);
+  await page.evaluate(({ classId, background, classRecord }) => {
+    const saved = collectStateObject();
+    if (!UserContent.removeClass(classId).ok || !UserContent.saveClass(classRecord).ok) throw new Error("Expected to restore the class.");
+    applyStateObject({ ...saved, class: classId, level: "19", background,
+      __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 1 }] } });
+  }, { classId, background, classRecord });
+  const high = await snapshot();
+  assert.ok(high.owned.includes(featId));
+  assert.deepEqual(high.resistances, ["cold"]);
+  assert.deepEqual(await page.evaluate(id => getFeatChoiceSpecs().filter(spec => spec.classId === id).map(spec => spec.type), classId),
+    ["general", "style", "epic"]);
+  console.log("潮岸練習：主職專長類別、背景起源專長、缺件與降級保存、重開和分享通過。");
+}
+
+async function verifyStartingEquipment(page, classId) {
+  const gearId = "user-item-shorekit";
+  await page.evaluate(gearId => {
+    const library = UserContent.getState();
+    const item = { id: gearId, name: "岸行護片", kind: "wondrous", rarity: "common", use: "carried" };
+    if (!UserContent.replaceLibrary({ ...library, items: [item] }).ok) throw new Error("Expected to attach equipment template.");
+  }, gearId);
+  await openLibrary(page);
+  const classes = await openKind(page, "classes");
+  await classes.locator(".user-library-item__edit").first().click();
+  await page.getByLabel("設定起始裝備", { exact: true }).check();
+  const addGear = async name => {
+    await action(page, "＋從目錄加入物品").click();
+    await dialog(page).getByRole("searchbox", { name: "搜尋物品" }).fill(name);
+    await dialog(page).getByLabel("物品", { exact: true }).selectOption({ label: name });
+    await action(page, "加入").click();
+  };
+  await addGear("繩索");
+  await addGear("岸行護片");
+  await page.getByLabel("繩索的數量", { exact: true }).fill("2");
+  await page.getByLabel("岸行護片的數量", { exact: true }).fill("2");
+  await page.locator("#user-cl-equipment-A-gold").fill("5");
+  await page.locator("#user-cl-equipment-B-gold").fill("50");
+  await action(page, "儲存職業").click();
+  await page.waitForFunction(id => UserContent.getClassRecord(id)?.equipment?.A.items.length === 2, classId);
+  await action(page, "關閉").click();
+  await page.evaluate(() => openCharacterFeatures("creation"));
+  const pane = page.locator("#class-creation-panel");
+  const packageButton = key => pane.locator(`[data-starting-equipment="${key}"][data-starting-class-id="${classId}"]:visible`);
+  const holdings = () => page.evaluate(() => ({
+    total: MoneyTracker.readTotal(),
+    items: Inventory.getState().items.map(item => ({ uid: item.uid, id: item.magic?.id || item.itemId, quantity: item.quantity }))
+  }));
+  const before = await holdings();
+  await packageButton("A").click();
+  assert.match(await dialog(page).innerText(), /繩索 ×2/u);
+  await action(page, "取消").click();
+  assert.deepEqual(await holdings(), before);
+  await packageButton("A").click();
+  await action(page, "取得").click();
+  const withA = await holdings();
+  assert.equal(withA.total, before.total + 500);
+  assert.equal(withA.items.find(item => item.id === "繩索").quantity, 2);
+  const magicItems = withA.items.filter(item => item.id === gearId);
+  assert.deepEqual(magicItems.map(item => item.quantity), [1, 1]);
+  assert.equal(new Set(magicItems.map(item => item.uid)).size, 2);
+  await packageButton("B").click();
+  await action(page, "取得").click();
+  const withB = await holdings();
+  assert.deepEqual(withB, { ...withA, total: withA.total + 5000 });
+  await page.locator("#character-features-modal .app-dialog__close").click();
+  const issues = await page.evaluate(({ classId, gearId }) => {
+    const library = UserContent.getState();
+    const original = UserContent.getClassRecord(classId);
+    const template = UserContent.getItemRecord(gearId);
+    const otherRole = { class: "fighter", level: "1", __multiclass: { enabled: true, classes: [{ classId, level: 1 }] } };
+    const gearState = collectStateObject();
+    applyStateObject({ ...gearState, ...otherRole });
+    openCharacterFeatures("creation", null, { classId });
+    const tableToggle = document.querySelector('#class-creation-panel [data-class-view-action="creation-table"]');
+    tableToggle.click();
+    const preview = document.querySelector("#classViewCreation");
+    const previewOnly = preview.textContent.includes("岸行護片") && !preview.querySelector("[data-starting-equipment]");
+    const share = UserContent.getShareState(otherRole);
+    const shareIncludesWork = share.items.some(item => item.id === gearId);
+    const collision = { ...library, items: [{ ...template, text: "裝置上目前的另一件作品。" }] };
+    const incoming = { version: 2, classes: [original], items: [template] };
+    if (!UserContent.replaceLibrary(collision).ok) throw new Error("Expected to prepare intentional ID collision.");
+    const merged = UserContent.mergeLibrary(incoming);
+    const resultClass = merged.added.find(item => item.kind === "classes");
+    const resultItem = merged.added.find(item => item.kind === "items");
+    const mapped = UserContent.getClassRecord(resultClass.id).equipment.A.items.find(item => item.kind === "magic").id === resultItem.id;
+    const repeated = UserContent.mergeLibrary(incoming);
+    return { previewOnly, shareIncludesWork, mapped, repeated: repeated.added.length };
+  }, { classId, gearId });
+  assert.deepEqual(issues, { previewOnly: true, shareIncludesWork: true, mapped: true, repeated: 0 });
+  console.log("岸行護片：編輯器 A／B、取消、物品個別實例、兼職預覽、金幣、分享與撞號匯入通過。");
+}
+
+async function testCasting(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, "霧燈匠");
+    await page.locator("#user-cl-casting").selectOption("half");
+    await page.locator("#user-cl-casting-ability").selectOption("int");
+    await page.locator("#user-cl-casting-list").selectOption("wizard");
+    await page.locator("#user-cl-casting-cantrips-1").fill("0");
+    await page.locator("#user-cl-casting-cantrips-4").fill("2");
+    await page.locator("#user-cl-casting-prepared-1").fill("2");
+    await page.locator("#user-cl-casting-prepared-3").fill("3");
+    await action(page, "＋加入可選法術").click();
+    await dialog(page).getByRole("searchbox", { name: "搜尋法術名稱" }).fill("煉獄叱喝");
+    await dialog(page).getByRole("radio", { name: "選擇煉獄叱喝" }).check();
+    await action(page, "選定").click();
+    await action(page, "儲存職業").click();
+    await page.waitForFunction(() => UserContent.getClasses()[0]?.name === "霧燈匠");
+    const id = await page.evaluate(() => UserContent.getClasses()[0].id);
+    await action(page, "關閉").click();
+    await page.evaluate(id => applyStateObject({ class: id, level: "3", background: "soldier", race: "tiefling", "tiefling-legacy": "infernal", int: "16" }), id);
+    assert.deepEqual(await page.evaluate(id => ({
+      slots: getCharacterSpellSlots().slots.slice(0, 2),
+      limits: SpellManagement.getLimits({ classId: id }),
+      eligible: SpellCatalog.getSpellIds(id, 1).includes("hellish-rebuke"),
+      borrowed: SpellCatalog.getSpellIds(id, 1).includes("magic-missile"),
+      wizard: !document.getElementById("spellbook-card").hidden,
+      freeRace: SpellManagement.getSourceEntries().some(entry => entry.spellId === "hellish-rebuke" && entry.freeUses === 1)
+    }), id), { slots: [3, 0], limits: { cantrips: 0, prepared: 3, maxLevel: 1 }, eligible: true, borrowed: true, wizard: false, freeRace: true });
+    await page.evaluate(() => showTab("spells"));
+    await page.locator("#spellcasting-ability").selectOption("int");
+    await page.locator("#spell-prepare").click();
+    await dialog(page).getByRole("searchbox", { name: "搜尋法術名稱" }).fill("煉獄叱喝");
+    await dialog(page).getByRole("checkbox", { name: "選擇煉獄叱喝" }).check();
+    await action(page, "儲存").click();
+    assert.deepEqual(await page.evaluate(id => ({
+      count: SpellManagement.getPreparationCounts(undefined, { classId: id }).prepared,
+      sources: SpellManagement.getEntries({ availableOnly: true }).filter(entry => entry.spellId === "hellish-rebuke")
+        .map(entry => [entry.spellClass, entry.spellSource, entry.freeUses ?? null])
+    }), id), { count: 1, sources: [["", "race", 1], [id, "", null]] });
+
+    const dual = await page.evaluate(id => {
+      const backup = collectStateObject();
+      applyStateObject({ ...backup, __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 2 }, { classId: "warlock", level: 2 }] } });
+      SpellManagement.addPlayerSpell("magic-missile", { spellClass: id });
+      SpellManagement.addPlayerSpell("magic-missile", { spellClass: "wizard" });
+      return { slots: getCharacterSpellSlots(), owners: SpellManagement.getPlayerEntries()
+        .filter(entry => entry.spellId === "magic-missile").map(entry => entry.spellClass),
+        secondRing: classCanAccessSpellLevel({ classId: id, level: 3 }, 2) };
+    }, id);
+    assert.deepEqual(dual.slots.slots.slice(0, 2), [4, 3]);
+    assert.deepEqual(dual.slots.pact, { level: 1, count: 2 });
+    assert.deepEqual(dual.owners, [id, "wizard"]);
+    assert.equal(dual.secondRing, false);
+    await page.evaluate(() => showTab("basic"));
+    await page.locator("#level").selectOption("4");
+    const owners = () => page.evaluate(() => SpellManagement.getPlayerEntries()
+      .filter(entry => entry.spellId === "magic-missile").map(entry => entry.spellClass));
+    assert.deepEqual(await owners(), [id, "wizard"]);
+    const manual = await page.evaluate(async () => {
+      await SpellManagement.setManual(true, { confirm: false });
+      return { saved: saveAllFields(), backup: collectStateObject().__spellManagement, share: collectShareState().__spellManagement };
+    });
+    assert.equal(manual.saved, true);
+    assert.deepEqual(manual.backup.automaticPreparations.entries.filter(entry => entry.spellId === "magic-missile")
+      .map(entry => entry.spellClass), [id, "wizard"]);
+    assert.equal(manual.share.automaticPreparations, undefined);
+    await boot(page, url);
+    await page.waitForFunction(() => SpellManagement.isManual());
+    await page.evaluate(() => SpellManagement.setManual(false, { confirm: false }));
+    assert.deepEqual(await owners(), [id, "wizard"]);
+
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, url + hash);
+      await viewer.waitForFunction(() => SHARE_MODE === true && SpellManagement.getPlayerEntries().length > 1);
+      assert.deepEqual(await viewer.evaluate(id => {
+        const entries = SpellManagement.getPlayerEntries();
+        const selected = entries.find(entry => entry.spellClass === id && entry.spellId === "magic-missile");
+        const added = SpellManagement.addPlayerSpell("shield", { spellClass: id });
+        const removed = SpellManagement.removePlayerSpell(selected);
+        const replacement = SpellManagement.setPlayerEntries(entries.filter(entry => entry.spellClass !== id));
+        return [added, removed, replacement.length, entries.length];
+      }, id).then(([added, removed, size, expected]) => [added, removed, size === expected]), [false, false, true]);
+    } finally {
+      await viewer.close();
+    }
+
+    await verifyGrantedCustomSpell(page, id);
+    await verifyMainClassSpellGrant(page, id);
+    console.log("霧燈匠：手機建立半施法、法表與名額、種族免費來源、兼職合併法術位與獨立契約位通過。");
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifyGrantedCustomSpell(page, id) {
+  const spell = "custom-spell-mistglow01";
+  const race = "user-race-mistfolk";
+  const key = `${race}-t1-s1`;
+  const hasPrepared = await page.evaluate(({ id, spell, race }) => {
+    const previous = collectStateObject();
+    const library = UserContent.getLibrary();
+    const result = UserContent.replaceLibrary({ ...library,
+      spells: [{ spellId: spell, nameZh: "霧光", level: 1, school: "塑能", castingTime: "action", ritual: false,
+        rangeType: "touch", rangeFeet: 10, verbal: true, somatic: true, material: false, duration: "instant",
+        concentration: false, description: "手心亮起微光。", classes: [id] }],
+      races: [{ id: race, name: "霧原族", creatureType: "人型生物", sizes: ["中型"], speed: 30, traitSeq: 1,
+        traits: [{ n: 1, level: 5, name: "霧光天賦", text: "你可以喚出霧光。", spellSeq: 1,
+          spells: [{ n: 1, spell, use: "longRest" }] }] }]
+    });
+    if (!result.ok) throw new Error("Expected to attach the custom spell and race.");
+    applyStateObject({ ...previous, race });
+    return SpellManagement.addPlayerSpell(spell, { spellClass: id });
+  }, { id, spell, race });
+  assert.equal(hasPrepared, true);
+  const freeUse = () => page.evaluate(key => SpellManagement.getFreeUse(key, 0), key);
+  const slotsUsed = () => page.evaluate(() => collectStateObject().__spellSlotsUsed || {});
+  const before = await slotsUsed();
+  const switchModes = () => page.evaluate(async () => {
+    await SpellManagement.setManual(true, { confirm: false });
+    await SpellManagement.setManual(false, { confirm: false });
+  });
+  await switchModes();
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+  const grant = page.locator(`#tabletop-selected-spells button[data-spell-source-key="${key}"]`);
+  await page.waitForFunction(spell => document.querySelectorAll(`#tabletop-selected-spells button[data-spell-id="${spell}"]`).length === 2, spell);
+  async function openCast() {
+    await grant.click();
+    await action(page, "施法").click();
+    await dialog(page).locator('input[value="free"]').check();
+    assert.match(await dialog(page).innerText(), /使用 1 次免費施法，來源為霧光天賦（霧原族）/u);
+  }
+  await openCast();
+  await action(page, "取消").click();
+  assert.equal(await freeUse(), false);
+  await openCast();
+  await action(page, "施法").click();
+  await page.locator(".app-toast__message").filter({ hasText: "已使用 1 次免費施法，來源為霧光天賦（霧原族）" }).waitFor();
+  assert.equal(await freeUse(), true);
+  assert.deepEqual(await slotsUsed(), before);
+  await switchModes();
+  assert.equal(await freeUse(), true);
+  const original = await page.evaluate(() => UserContent.getLibrary());
+  await page.evaluate(() => {
+    UserContent.replaceLibrary({ ...UserContent.getLibrary(), spells: [] });
+    saveAllFields();
+  });
+  await boot(page, page.url());
+  assert.equal(await page.evaluate(key => collectStateObject().__spellManagement.freeUses[key], key), 1);
+  await page.evaluate(library => UserContent.replaceLibrary(library), original);
+  await boot(page, page.url());
+  assert.equal(await freeUse(), true);
+  assert.equal(await page.evaluate(spell => SpellManagement.getPlayerEntries().some(entry => entry.spellId === spell), spell), true);
+  await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+  await page.locator("#race").selectOption("human");
+  assert.equal(await page.evaluate(key => collectStateObject().__spellManagement.freeUses[key], key), undefined);
+}
+
+async function verifyMainClassSpellGrant(page, classId) {
+  const spellId = "custom-spell-mist-thread";
+  const advancedSpellId = "custom-spell-mist-trail";
+  const { grantKey, record } = await page.evaluate(({ classId, spellId, advancedSpellId }) => {
+    const library = UserContent.getState();
+    const original = UserContent.getClassRecord(classId);
+    const n = original.featureSeq + 1;
+    const feat = { n, level: 4, name: "借霧燈", text: "你學會將燈光纏成一條細線。",
+      spellSeq: 3, spells: [{ n: 1, spell: spellId, use: "shortRest" },
+        { n: 2, spell: advancedSpellId, level: 5, use: "longRest" },
+        { n: 3, spell: "hellish-rebuke", use: "shortRest" }], spellAbility: { kind: "sheet" } };
+    const record = { ...original, featureSeq: n, features: [...original.features, feat] };
+    const spell = { spellId, nameZh: "霧紗光線", level: 1, school: "塑能", castingTime: "action", ritual: false,
+      rangeType: "touch", rangeFeet: 10, verbal: true, somatic: true, material: false, duration: "instant",
+      concentration: false, description: "光線照亮指尖。作一次難度 {法術DC} 的豁免。", classes: [classId, "wizard"] };
+    const definitions = { ...library, classes: library.classes.map(item => item.id === classId ? record : item),
+      spells: [...library.spells, spell, { ...spell, spellId: advancedSpellId, nameZh: "深霧結路" }] };
+    if (!UserContent.replaceLibrary(definitions).ok) throw new Error("Expected to attach class spell grants.");
+    applyStateObject({ class: "wizard", level: "2", background: "soldier", race: "human", int: "12", wis: "18",
+      "spellcasting-ability": "int",
+      __multiclass: { enabled: true, classes: [{ classId, level: 4, options: { values: { "mc-spellcasting-ability": "wis" }, lists: {} } }] } });
+    return { grantKey: `${classId}-f${n}-s1`, record };
+  }, { classId, spellId, advancedSpellId });
+  assert.deepEqual(await page.evaluate(({ classId, spellId }) => {
+    const grant = SpellManagement.getSourceEntries().find(entry => entry.spellId === spellId);
+    const active = SpellManagement.addPlayerSpell(spellId, { spellClass: "wizard" });
+    const covered = SpellManagement.addPlayerSpell(spellId, { spellClass: classId });
+    return [grant.spellClass, grant.freeUsesRecover, active, covered,
+      SpellManagement.getPreparationCounts(undefined, { classId }).prepared,
+      SpellManagement.getPreparationCounts(undefined, { classId: "wizard" }).prepared];
+  }, { classId, spellId }), [classId, "short", true, false, 0, 1]);
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+  await page.locator(`#tabletop-selected-spells button[data-spell-source-key="${grantKey}"]`).click();
+  assert.match(await dialog(page).innerText(), /感知.*DC 15/u);
+  await action(page, "施法").click();
+  await dialog(page).locator('input[value="free"]').check();
+  await action(page, "施法").click();
+  assert.equal(await page.evaluate(key => SpellManagement.getFreeUse(key, 0), grantKey), true);
+  await page.evaluate(() => {
+    const toggle = document.getElementById("dice-system-toggle");
+    if (!toggle.checked) {
+      toggle.checked = true;
+      toggle.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+  const builtinGrantKey = grantKey.replace(/-s1$/u, "-s3");
+  await page.locator(`#tabletop-selected-spells button[data-spell-source-key="${builtinGrantKey}"]`).click();
+  await action(page, "施法").click();
+  assert.match(await dialog(page).innerText(), /使用 1 次免費施法，來源為借霧燈（霧燈匠）/u);
+  await action(page, "施法").click();
+  const resultView = page.locator("#dice-roller-stage");
+  await resultView.getByText("已使用 1 次免費施法，來源為借霧燈（霧燈匠）", { exact: true }).waitFor();
+  await page.locator("#dice-roller-close").click();
+  await page.locator("#dice-roller-modal").waitFor({ state: "hidden" });
+  await shortRest(page);
+  assert.equal(await page.evaluate(key => SpellManagement.getFreeUse(key, 0), grantKey), false);
+  const share = await page.evaluate(() => collectShareState().__userContent.spells.map(spell => spell.spellId));
+  assert.ok(share.includes(spellId));
+  assert.ok(!share.includes(advancedSpellId));
+  await page.evaluate(id => {
+    const data = collectStateObject();
+    data.__multiclass.classes.find(entry => entry.classId === id).level = 3;
+    applyStateObject(data);
+  }, classId);
+  assert.equal(await page.evaluate(key => SpellManagement.getSourceEntries().some(entry => entry.sourceKey === key), grantKey), false);
+  await page.evaluate(record => {
+    const data = collectStateObject();
+    data.__multiclass.classes.find(entry => entry.classId === record.id).level = 4;
+    applyStateObject(data);
+  }, record);
+  await page.evaluate(({ record, grantKey }) => {
+    SpellManagement.setFreeUse(grantKey, 0, true);
+    if (!UserContent.removeClass(record.id).ok) throw new Error("Expected to remove the class.");
+    if (!saveAllFields()) throw new Error("Expected to save with the class missing.");
+  }, { record, grantKey });
+  await boot(page, page.url());
+  assert.equal(await page.evaluate(key => collectStateObject().__spellManagement.freeUses[key], grantKey), 1);
+  await page.evaluate(record => {
+    if (!UserContent.saveClass(record).ok) throw new Error("Expected to restore the spell-granting class.");
+  }, record);
+  assert.equal(await page.evaluate(key => SpellManagement.getSourceEntries().some(entry => entry.sourceKey === key), grantKey), true);
+  assert.equal(await page.evaluate(key => SpellManagement.getFreeUse(key, 0), grantKey), true);
+  const originalSpell = await page.evaluate(spellId => {
+    const original = UserContent.getSpellRecord(spellId);
+    if (!UserContent.removeSpell(spellId).ok) throw new Error("Expected to remove the spell work.");
+    return original;
+  }, spellId);
+  await openLibrary(page);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), action(page, "從 JSON 檔加入").click()]);
+  await chooser.setFiles({ name: "mist-thread.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ __saveVersion: 8, __userContent: { version: 2, spells: [originalSpell] } })) });
+  await page.waitForFunction(key => SpellManagement.getSourceEntries().some(entry => entry.sourceKey === key), grantKey);
+  assert.equal(await page.evaluate(key => SpellManagement.getSourceEntries().some(entry => entry.sourceKey === key), grantKey), true);
+  assert.equal(await page.evaluate(key => SpellManagement.getFreeUse(key, 0), grantKey), true);
+  console.log("借霧燈：兼職給予法術、施法屬性與名額、短休恢復、缺件及分享通過。");
+}
+
+async function testDirectClassGrants(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, "潮蛻行者");
+    await action(page, "＋新增能力").click();
+    await page.locator("#user-cl-feature-1-level").fill("3");
+    await page.locator("#user-cl-feature-1-name").fill("潮痕身法");
+    await page.locator("#user-cl-feature-1-text").fill("你能循潮痕行走，並在失衡時穩住身形。");
+    const addGrant = page.locator("#user-cl-feature-1-grant-add");
+    await addGrant.selectOption("saves");
+    const saves = dialog(page).locator('[data-grant="saves"]');
+    await saves.locator('[id*="-fixed-"][value="cha"]').check();
+    await saves.getByRole("spinbutton", { name: "玩家選幾項（0 是不選）" }).fill("1");
+    await addGrant.selectOption("speedBonus");
+    const speed = dialog(page).getByRole("spinbutton", { name: "速度加幾呎" });
+    const speedSummary = dialog(page).locator('[data-grant="speedBonus"] .user-content-grant__summary');
+    await speed.fill("13");
+    assert.equal(await speedSummary.isVisible(), false);
+    await action(page, "儲存職業").click();
+    assert.equal(await speed.getAttribute("aria-invalid"), "true");
+    await speed.fill("15");
+    assert.match(await speedSummary.innerText(), /\+15 呎/u);
+    await addGrant.selectOption("hitPoints");
+    await dialog(page).getByRole("spinbutton", { name: "最大 HP 加多少" }).fill("2");
+    assert.match(await dialog(page).locator('[data-grant="hitPoints"] .user-content-grant__summary').innerText(), /每級 \+2/u);
+    await action(page, "儲存職業").click();
+    const id = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "潮蛻行者")?.id);
+    assert.ok(id);
+    await action(page, "關閉").click();
+    const featureId = `${id}-f1`;
+    const result = () => page.evaluate(featureId => {
+      const entries = getCharacterClassEntries();
+      const effects = getActiveEffectSources().filter(entry => entry.source.id === featureId);
+      const hp = getCharacterMaxHpBreakdown({ className: entries[0].classId, level: getCharacterTotalLevel(), classes: entries,
+        constitutionScore: 10, effectHitPoints: getActiveEffectHitPoints(effects) }).rows.find(row => row.label === "潮痕身法")?.value || 0;
+      return { saves: getActiveEffectValues("saves", effects).map(entry => entry.value).sort(),
+        speed: getActiveEffectBonusList("speedBonus", {}, effects).map(entry => entry.value), hp,
+        picks: collectStateObject().__userContentPicks?.[featureId]?.saves || [] };
+    }, featureId);
+    await page.evaluate(id => applyStateObject({ class: "fighter", level: "5", race: "human",
+      __multiclass: { enabled: true, classes: [{ classId: id, level: 2 }] } }), id);
+    assert.deepEqual(await result(), { saves: [], speed: [], hp: 0, picks: [] });
+    await page.locator("#multiclass-level-0").selectOption("3");
+    await page.evaluate(id => openCharacterFeatures("class", null, { classId: id }), id);
+    const selection = page.locator(`#${featureId}-pick-saves-1:visible`);
+    await selection.selectOption("wis");
+    assert.deepEqual(await result(), { saves: ["cha", "wis"], speed: [15], hp: 6, picks: ["wis"] });
+    await page.addScriptTag({ url: "/pdf-field-map.js" });
+    const pdf = await page.evaluate(() => buildPdfFieldPayload(collectStateObject(), {
+      effectSpeedBonuses: getActiveEffectBonusList("speedBonus")
+    }));
+    assert.match([pdf.classFeatures1, pdf.classFeatures2].join("\n"), /潮痕身法/u);
+    assert.match(String(pdf.speed1), /45/u);
+    await page.keyboard.press("Escape");
+    await page.locator("#multiclass-level-0").selectOption("2");
+    assert.deepEqual(await result(), { saves: [], speed: [], hp: 0, picks: ["wis"] });
+    await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave()).__multiclass?.classes[0]?.level === 2);
+    await boot(page, url);
+    await page.waitForFunction(() => getCharacterClassEntries().length === 2);
+    assert.deepEqual(await result(), { saves: [], speed: [], hp: 0, picks: ["wis"] });
+    await page.locator("#multiclass-level-0").selectOption("3");
+    assert.deepEqual(await result(), { saves: ["cha", "wis"], speed: [15], hp: 6, picks: ["wis"] });
+    const shareUrl = new URL(url);
+    shareUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, shareUrl.href);
+      await viewer.waitForFunction(id => SHARE_MODE && UserContent.getClassRecord(id), id);
+      assert.deepEqual(await viewer.evaluate(() => getActiveEffectValues("saves").map(entry => entry.value).sort()), ["cha", "wis"]);
+      assert.equal(await viewer.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+    } finally {
+      await viewer.close();
+    }
+    await page.evaluate(({ id, featureId }) => applyStateObject({ class: id, level: "4", race: "human",
+      __userContentPicks: { [featureId]: { saves: ["int"] } } }), { id, featureId });
+    assert.deepEqual(await result(), { saves: ["cha", "int"], speed: [15], hp: 8, picks: ["int"] });
+    const importedGrants = {
+      acMinimum: { base: 14, wildShapeOnly: true, authorNote: "保留的額外資料" },
+      weapons: { withProperty: [{ categories: ["simple"], properties: ["thrown"], authorNote: "保留的武器資料" }] },
+      unarmedStrike: { type: "bludgeoning", ability: "str" }
+    };
+    await page.evaluate(({ id, importedGrants }) => {
+      const record = UserContent.getClassRecord(id);
+      Object.assign(record.features[0].grants, importedGrants);
+      if (!UserContent.saveClass(record).ok) throw new Error("Expected to load accepted grant fields that the editor does not set.");
+    }, { id, importedGrants });
+    await openLibrary(page);
+    await (await openKind(page, "classes")).locator(".user-library-item__edit").click();
+    await page.locator("#user-cl-feature-1-text").fill("換一段能力說明，原給予和自選應保留。");
+    await action(page, "儲存職業").click();
+    assert.deepEqual(await page.evaluate(id => {
+      const { acMinimum, weapons, unarmedStrike } = UserContent.getClassRecord(id).features[0].grants;
+      return { acMinimum, weapons, unarmedStrike };
+    }, id), importedGrants);
+    console.log("潮蛻行者：主職固定給予與自選、兼職門檻與每級 HP、速度、降級重開、PDF 與分享通過。");
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function testClassToggleStates(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, "霧紋護航人");
+    await action(page, "＋新增能力").click();
+    await page.locator("#user-cl-feature-1-level").fill("3");
+    await page.locator("#user-cl-feature-1-name").fill("沉舟護膜");
+    await page.locator("#user-cl-feature-1-text").fill("在身側展開一道貼著潮線的護膜。");
+    await page.locator("#user-cl-feature-1-uses").fill("2");
+    const editor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
+    await editor.getByLabel("在跑團模式中手動啟用或結束").check();
+    const name = editor.getByLabel("狀態名稱", { exact: true });
+    await action(page, "儲存職業").click();
+    assert.equal(await name.getAttribute("aria-invalid"), "true");
+    await name.fill("潮膜");
+    await action(page, "儲存職業").click();
+    const id = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "霧紋護航人")?.id);
+    assert.ok(id);
+    await action(page, "關閉").click();
+    const stateId = `${id}-f1`;
+    await page.evaluate(({ id, stateId }) => {
+      const record = UserContent.getClassRecord(id);
+      const feature = record.features[0];
+      Object.assign(feature.state, { start: { use: { from: "self" } }, blocksCasting: true,
+        temporaryHp: { kind: "classLevel", multiplier: 2 } });
+      feature.stateGrants = [{ state: stateId, grants: { resistances: ["cold"], acBonus: { value: 2 } } }];
+      if (!UserContent.saveClass(record).ok) throw new Error("Expected to attach the state effects.");
+      applyStateObject({ class: "fighter", level: "5", con: "14", hp: "33", race: "human",
+        __multiclass: { enabled: true, classes: [{ classId: id, level: 3 }] } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+      TabletopMode.setConcentrationSpellId("bless");
+    }, { id, stateId });
+    const read = () => page.evaluate(stateId => {
+      const tabletop = TabletopMode.collectState();
+      return { active: Boolean(tabletop.activeStates?.some(entry => entry.id === stateId)),
+        remaining: 2 - (tabletop.builtInResourceUsage?.[stateId + "-r"] || 0), hp: tabletop.temporaryHp || 0,
+        effects: TabletopMode.getEffectSources().filter(entry => entry.state === stateId).map(entry => entry.effects) };
+    }, stateId);
+    const start = page.locator(`[data-tabletop-state="${stateId}"]:visible`).getByRole("button", { name: "啟動潮膜", exact: true });
+    const empty = { active: false, remaining: 2, hp: 0, effects: [] };
+    assert.deepEqual(await read(), empty);
+    await start.click();
+    assert.match(await dialog(page).innerText(), /將消耗 1 次.*2 → 1/u);
+    assert.match(await dialog(page).innerText(), /本次提供 6 點臨時 HP/u);
+    assert.match(await dialog(page).innerText(), /會結束你對.+的專注/u);
+    assert.match(await dialog(page).innerText(), /生效期間無法施法/u);
+    assert.match(await dialog(page).innerText(), /AC 加值：\+2/u);
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), empty);
+    assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "bless");
+    await start.click();
+    await action(page, "啟動潮膜").click();
+    const active = { active: true, remaining: 1, hp: 6, effects: [{ resistances: ["cold"], acBonus: { value: 2 } }] };
+    assert.deepEqual(await read(), active);
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.getConcentrationSpellId(), TabletopMode.getCastingBlocker().blocked]), ["", true]);
+    await page.waitForFunction(stateId => JSON.parse(getStoredCharacterAutosave()).activeStates?.some(entry => entry.id === stateId), stateId);
+    const persisted = await page.evaluate(() => JSON.parse(getStoredCharacterAutosave()));
+    assert.deepEqual(persisted.activeStates, [{ id: stateId }]);
+    await boot(page, url);
+    await page.waitForFunction(stateId => TabletopMode.isStateActive(stateId), stateId);
+    assert.deepEqual(await read(), active);
+    const share = await page.evaluate(() => collectShareState());
+    assert.equal(share.activeStates, undefined);
+    assert.equal(share.builtInResourceUsage, undefined);
+    assert.equal(share.__userContent.classes[0].features[0].state.label, "潮膜");
+    const shareUrl = new URL(url);
+    shareUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, shareUrl.href);
+      await viewer.waitForFunction(stateId => SHARE_MODE && TabletopMode.getStateDefinitions().some(state => state.id === stateId), stateId);
+      assert.deepEqual(await viewer.evaluate(({ stateId, libraryKey }) => {
+        const initiallyActive = TabletopMode.isStateActive(stateId);
+        return { initiallyActive, allowedInMemory: TabletopMode.startState(stateId).ok, storedLibrary: localStorage.getItem(libraryKey) };
+      }, { stateId, libraryKey: LIBRARY_KEY }), { initiallyActive: false, allowedInMemory: true, storedLibrary: null });
+    } finally {
+      await viewer.close();
+    }
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.locator('[data-rest="longRest"]').click();
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), active);
+    await page.locator('[data-rest="longRest"]').click();
+    await action(page, "完成長休").click();
+    assert.equal(await page.evaluate(() => document.getElementById("tabletop-rest-error")?.textContent || ""), "");
+    assert.deepEqual(await read(), empty);
+    assert.equal(await page.evaluate(() => TabletopMode.getCastingBlocker().blocked), false);
+    await page.evaluate(() => TabletopMode.setPanel("overview"));
+    await start.click();
+    await action(page, "啟動潮膜").click();
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+    await page.locator("#multiclass-level-0").selectOption("2");
+    assert.deepEqual(await read(), { active: false, remaining: 1, hp: 6, effects: [] });
+    await page.locator("#multiclass-level-0").selectOption("3");
+    assert.deepEqual(await read(), { active: false, remaining: 1, hp: 6, effects: [] });
+    console.log("霧紋護航人：編輯狀態、取消、使用次數、兼職臨時 HP、重開、分享省略、長休與升降級通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testClassFeatureTable(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, "潮印繪圖師");
+    const table = dialog(page).locator("details").filter({ has: page.getByText("等級表（選填）", { exact: true }) }).last();
+    await table.locator("summary").first().click();
+    await table.getByRole("button", { name: "＋新增一欄", exact: true }).click();
+    await table.getByRole("textbox", { name: "欄名", exact: true }).fill("潮刻");
+    await table.getByLabel("潮刻 3 級", { exact: true }).fill("2");
+    await table.getByLabel("潮刻 6 級", { exact: true }).fill("3");
+    assert.equal(await table.getByLabel("潮刻 1 級", { exact: true }).getAttribute("placeholder"), "—");
+    assert.equal(await table.getByLabel("潮刻 5 級", { exact: true }).getAttribute("placeholder"), "2");
+    await table.getByRole("button", { name: "＋新增一欄", exact: true }).click();
+    await table.getByRole("textbox", { name: "欄名", exact: true }).last().fill("潮骰");
+    await table.getByLabel("潮骰 1 級", { exact: true }).fill("d6");
+    await table.getByLabel("潮骰 6 級", { exact: true }).fill("2d6");
+    await action(page, "＋新增能力").click();
+    await page.locator("#user-cl-feature-1-level").fill("3");
+    await page.locator("#user-cl-feature-1-name").fill("潮港折返");
+    await page.locator("#user-cl-feature-1-text").fill("你可依潮刻的數目，回到途中已經標記過的位置。");
+    await dialog(page).getByLabel("次數來源", { exact: true }).selectOption("table");
+    await dialog(page).getByLabel("等級表數字欄", { exact: true }).selectOption({ label: "潮刻" });
+    await action(page, "＋ 加上選項清單（單選組或從清單選 N 項）").click();
+    await dialog(page).getByRole("radio", { name: "從清單選 N 項" }).check();
+    await dialog(page).getByLabel("數量怎麼算", { exact: true }).selectOption("table");
+    const options = dialog(page).locator(".user-subclass-optionset");
+    await options.getByLabel("等於等級表的哪一欄", { exact: true }).selectOption({ label: "潮刻" });
+    for (const [index, name] of ["礁根", "潮線", "浪脊"].entries()) {
+      let row = options.locator(".user-subclass-option-item").nth(index);
+      if (!await row.count()) {
+        await options.getByRole("button", { name: "＋ 新增選項" }).click();
+        row = options.locator(".user-subclass-option-item").nth(index);
+      }
+      await row.locator('input[id*="-name-"]').fill(name);
+      await row.locator("textarea").fill("讓你辨認一處潮水留下的痕跡。");
+    }
+    await action(page, "儲存職業").click();
+    const record = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "潮印繪圖師"));
+    assert.ok(record);
+    const [usageColumn, diceColumn] = record.table;
+    assert.deepEqual([usageColumn.values, diceColumn.values], [[{ level: 3, value: 2 }, { level: 6, value: 3 }],
+      [{ level: 1, value: "d6" }, { level: 6, value: "2d6" }]]);
+    assert.equal(record.features[0].resource.uses.column, usageColumn.n);
+    assert.equal(record.features[0].optionSet.count.column, usageColumn.n);
+    await action(page, "關閉").click();
+    const featureId = `${record.id}-f1`;
+    const read = () => page.evaluate(id => ({
+      maximum: getCharacterResourceSpecs({ level: getCharacterTotalLevel(), classEntries: getCharacterClassEntries() })
+        .find(entry => entry.key === `${id}-f1-r`)?.maximum || 0,
+      choices: (collectShareState().__userContentPicks?.[`${id}-f1`]?.options || []).length
+    }), record.id);
+    await page.evaluate(id => applyStateObject({ class: "fighter", level: "5", race: "human",
+      __multiclass: { enabled: true, classes: [{ classId: id, level: 1 }] } }), record.id);
+    assert.deepEqual(await read(), { maximum: 0, choices: 0 });
+    for (const [level, expected] of [[3, 2], [5, 2], [6, 3]]) {
+      await page.locator("#multiclass-level-0").selectOption(String(level));
+      assert.deepEqual(await read(), { maximum: expected, choices: 0 });
+    }
+    await page.evaluate(id => openCharacterFeatures("class", null, { classId: id }), record.id);
+    for (const slot of [1, 2, 3]) await page.locator(`#${featureId}-o${slot}:visible`).check();
+    assert.deepEqual(await read(), { maximum: 3, choices: 3 });
+    await page.locator("#character-features-modal .app-dialog__close").click();
+    await page.locator("#multiclass-level-0").selectOption("5");
+    assert.deepEqual(await read(), { maximum: 2, choices: 2 });
+    assert.equal(await page.evaluate(featureId => collectStateObject().__userContentPicks[featureId].options.length, featureId), 3);
+    await page.waitForFunction(id => JSON.parse(getStoredCharacterAutosave()).__multiclass?.classes.some(entry => entry.classId === id && entry.level === 5), record.id);
+    await boot(page, url);
+    await page.waitForFunction(() => getCharacterClassEntries().length === 2);
+    await page.locator("#multiclass-level-0").selectOption("6");
+    assert.deepEqual(await read(), { maximum: 3, choices: 3 });
+    await openLibrary(page);
+    await (await openKind(page, "classes")).locator(".user-library-item__edit").click();
+    await table.locator("summary").first().click();
+    await table.getByRole("button", { name: "刪除這欄", exact: true }).first().click();
+    await action(page, "儲存職業").click();
+    assert.match(await table.innerText(), /潮港折返.*潮刻/u);
+    assert.deepEqual(await page.evaluate(id => UserContent.getClassRecord(id).table.map(column => column.n), record.id), [usageColumn.n, diceColumn.n]);
+    console.log("潮印繪圖師：等級表作者表單、骰值、兼職用量、選項數、降級／重開及阻擋刪除依賴通過。");
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function testClassActionConfirmation(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  try {
+    await boot(page, url);
+    const id = "user-cl-saltpath";
+    const record = { id, name: "鹽花引路人", shortName: { medium: "鹽花", narrow: "鹽", pdf: "鹽" }, hitDie: 8,
+      primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+      proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 3,
+      features: [
+        { n: 1, level: 1, name: "鹽花擊", text: "浪花帶起一圈鹽晶。", actionSeq: 1,
+          resource: { uses: { kind: "fixed", count: 3 }, recover: { short: 1 } },
+          actions: [{ n: 1, level: 1, mode: "action", label: "鹽花擊", dice: "1d6", use: { from: "self" }, while: `${id}-f2` }] },
+        { n: 2, level: 1, name: "白潮", text: "白色浪花圍繞著你。", state: { label: "白潮" } },
+        { n: 3, level: 1, name: "藍潮", text: "藍色浪花圍繞著你。", state: { label: "藍潮" } }
+      ] };
+    await page.evaluate(record => {
+      if (!UserContent.saveClass(record).ok) throw new Error("Expected to add the conditional class action.");
+      applyStateObject({ class: record.id, level: "3", con: "12", hp: "18", race: "human" });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+      const toggle = document.getElementById("dice-system-toggle");
+      if (!toggle.checked) {
+        toggle.checked = true;
+        toggle.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    }, record);
+    await page.locator(`[data-tabletop-state="${id}-f2"]:visible`).getByRole("button", { name: "啟動白潮", exact: true }).click();
+    await action(page, "啟動白潮").click();
+    await page.evaluate(() => TabletopMode.setPanel("actions"));
+    await page.locator("#tabletop-action-tab-action").click();
+    const panel = page.locator("#tabletop-action-panel-action");
+    const option = panel.locator(`[data-action-option-key="${id}-f1-a1"]`);
+    const openUse = async () => {
+      await option.click();
+      await panel.getByRole("button", { name: /^使用鹽花擊/u }).click();
+    };
+    const read = () => page.evaluate(id => ({
+      used: TabletopMode.collectState().builtInResourceUsage?.[`${id}-f1-r`] || 0,
+      history: JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]")
+    }), id);
+    await openUse();
+    await action(page, "使用能力").click();
+    await page.waitForFunction(() => Boolean(localStorage.getItem("dnd.diceRollHistory.v1")));
+    const dieModal = page.locator("#dice-roller-modal");
+    if (await dieModal.isVisible()) await page.locator("#dice-roller-close").click();
+    const original = await read();
+    assert.equal(original.used, 1);
+    assert.equal(original.history.length, 1);
+    assert.match(JSON.stringify(original.history[0]), /鹽花擊/u);
+    await openUse();
+    const editor = await context.newPage();
+    await boot(editor, url);
+    await editor.evaluate(id => {
+      const work = UserContent.getClassRecord(id);
+      work.features[0].actions[0].while = `${id}-f3`;
+      if (!UserContent.saveClass(work).ok) throw new Error("Expected to change the action's prerequisite state.");
+    }, id);
+    await page.waitForFunction(id => UserContent.getClassRecord(id).features[0].actions[0].while === `${id}-f3`, id);
+    assert.equal(await page.evaluate(id => TabletopMode.isStateActive(`${id}-f2`), id), true);
+    await option.waitFor({ state: "hidden" });
+    await action(page, "使用能力").click();
+    await page.locator(".app-toast__message").filter({ hasText: "這次沒有消耗資源，也沒有擲骰" }).waitFor();
+    assert.deepEqual(await read(), original);
+    console.log("鹽花擊：正常扣次與骰史各一次，跨分頁更改條件後舊確認保持原用量與骰史。");
+  } finally {
+    await context.close();
+  }
+}
+
+async function testClassActionAuthor(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, "礁鼓師");
+    await action(page, "＋新增能力").click();
+    await page.locator("#user-cl-feature-1-name").fill("礁鼓節拍");
+    await page.locator("#user-cl-feature-1-text").fill("你在浪聲中找出能讓同伴穩住腳步的節拍。");
+    await page.locator("#user-cl-feature-1-uses").fill("4");
+    await page.locator("#user-cl-feature-1-resource-pool").check();
+    await page.locator("#user-cl-feature-1-resource-add-stage").click();
+    await page.locator("#user-cl-feature-1-resource-stage-level-1").selectOption("5");
+    await page.locator("#user-cl-feature-1-resource-stage-short-1").selectOption("1");
+    await action(page, "＋新增能力").click();
+    await page.locator("#user-cl-feature-2-level").fill("3");
+    await page.locator("#user-cl-feature-2-name").fill("礁聲應答");
+    await page.locator("#user-cl-feature-2-text").fill("你應和潮聲，向來浪敲響一聲鼓。");
+    await page.locator("#user-cl-feature-2-hint-summary-1").fill("可以在浪聲傳來時反擊。");
+    await page.locator("#user-cl-feature-2-hint-panel-1-overview").check();
+    await page.locator("#user-cl-feature-2-action-add").click();
+    await page.locator("#user-cl-feature-2-action-1-label").fill("迎浪反擊");
+    await page.locator("#user-cl-feature-2-action-1-mode").selectOption("reaction");
+    await page.locator("#user-cl-feature-2-action-1-use").selectOption("f:1");
+    await page.locator("#user-cl-feature-2-action-1-cost").selectOption("2");
+    await page.locator("#user-cl-feature-2-action-1-dice").fill("1d6+{職業等級}");
+    await page.locator("#user-cl-feature-2-action-add").click();
+    await page.locator("#user-cl-feature-2-action-2-label").fill("循浪側步");
+    await page.locator("#user-cl-feature-2-action-2-mode").selectOption("movement");
+    await action(page, "儲存職業").click();
+    const record = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "礁鼓師"));
+    assert.ok(record);
+    const [pool, feature] = record.features;
+    assert.deepEqual(pool.resource, { uses: { kind: "fixed", count: 4 }, recover: { short: 0, byLevel: [{ level: 5, short: 1 }] }, pool: true });
+    assert.deepEqual(feature.hint, { panels: ["overview"] });
+    assert.deepEqual(feature.actions.map(item => [item.n, item.mode, item.use || null]), [
+      [1, "reaction", { from: "feature", n: 1, cost: 2 }], [2, "movement", null]
+    ]);
+    await action(page, "關閉").click();
+    const id = record.id;
+    const resourceKey = id + "-f1-r";
+    await page.evaluate(id => applyStateObject({ class: "fighter", level: "5", con: "12", hp: "30", race: "human",
+      __multiclass: { enabled: true, classes: [{ classId: id, level: 2 }] } }), id);
+    const readReady = () => page.evaluate(id => ({
+      actions: ["reaction", "movement"].flatMap(mode => ActionPanel.getTabletopOptions(mode).filter(action => action.key.startsWith(id + "-"))
+        .map(action => action.label)),
+      hint: TabletopMode.getClassHintEntries("overview").some(entry => entry.label === "礁聲應答")
+    }), id);
+    assert.deepEqual(await readReady(), { actions: [], hint: false });
+    await page.locator("#multiclass-level-0").selectOption("3");
+    assert.deepEqual(await readReady(), { actions: ["迎浪反擊", "循浪側步"], hint: true });
+    await page.evaluate(() => { DiceRoller.setEnabled(true); TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    await page.locator("#tabletop-action-tab-reaction").click();
+    const panel = page.locator("#tabletop-action-panel-reaction");
+    const control = panel.getByRole("button", { name: /^使用迎浪反擊/u });
+    const openUse = async () => {
+      await panel.locator(`[data-action-option-key="${id}-f2-a1"]`).click();
+      await control.click();
+    };
+    const spent = () => page.evaluate(key => TabletopMode.getBuiltInResourceSpent(key), resourceKey);
+    await openUse();
+    assert.match(await dialog(page).innerText(), /消耗 2 點礁鼓節拍（4 → 2），擲 1d6\+3/u);
+    await action(page, "取消").click();
+    assert.equal(await spent(), 0);
+    for (const used of [2, 4]) {
+      await openUse();
+      await action(page, "使用能力").click();
+      await page.waitForFunction(expected => JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]").length === expected, used / 2);
+      const dice = page.locator("#dice-roller-modal");
+      if (await dice.isVisible()) await page.locator("#dice-roller-close").click();
+      assert.equal(await spent(), used);
+    }
+    assert.equal(await panel.getByRole("button", { name: /迎浪反擊.*已耗盡/u }).isDisabled(), true);
+    await shortRest(page);
+    assert.equal(await spent(), 4);
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+    await page.locator("#multiclass-level-0").selectOption("5");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.locator('[data-rest="shortRest"]').click();
+    assert.match(await dialog(page).innerText(), /礁鼓節拍：恢復 1 點/u);
+    await action(page, "完成短休").click();
+    await action(page, "結束").click();
+    assert.equal(await spent(), 3);
+    await page.locator('[data-rest="longRest"]').click();
+    await action(page, "完成長休").click();
+    assert.equal(await spent(), 0);
+    console.log("礁鼓師：提示分頁、反應與免費移動、兼職骰式、2 點消耗、耗盡及分段恢復通過。");
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function testClassCrafting(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  try {
+    await boot(page, url);
+    const id = "user-cl-tidecase";
+    const featureId = `${id}-f1`;
+    const models = ["user-item-tidebox1", "user-item-tidebox2", "user-item-tidebox3"];
+    const names = ["定潮匣", "引潮匣", "藏潮匣"];
+    await page.evaluate(({ id, models, names }) => {
+      const classes = [{ id, name: "潮匣師", shortName: { medium: "潮匣", narrow: "匣", pdf: "匣" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
+        features: [{ n: 1, level: 2, name: "潮匣工藝", text: "用浪聲標記所做的匣子。", crafting: { limit: 1, expiry: "nextLongRest" },
+          optionSet: { mode: "learn", count: 2, itemSeq: 3, items: names.map((name, index) => ({ n: index + 1,
+            name: `${name}方案`, text: "讓匣子留住潮汐的聲音。", template: { kind: "magic", id: models[index] } })) } }] }];
+      const items = names.map((name, index) => ({ id: models[index], name, kind: "wondrous", rarity: "uncommon", use: "worn", attunement: true,
+        weight: 1, text: "只有持有人聽得到盒裡的潮聲。", pool: { label: "潮聲", max: 5, recover: "longRest", amount: 1 } }));
+      if (!UserContent.replaceLibrary({ version: 2, classes, items }).ok) throw new Error("Expected to add crafting recipes and fixed item templates.");
+      applyStateObject({ class: "fighter", level: "5", con: "14", hp: "18", race: "human",
+        __multiclass: { enabled: true, classes: [{ classId: id, level: 2 }] } });
+      if (!Inventory.add({ magic: { id: models[0] }, quantity: 1 }, { newStack: true })) throw new Error("Expected to add a matching ordinary item.");
+    }, { id, models, names });
+    const read = () => page.evaluate(() => Inventory.getState().items);
+    const ordinary = (await read())[0];
+    assert.equal(ordinary.magic.id, models[0]);
+    await page.evaluate(id => openCharacterFeatures("class", null, { classId: id }), id);
+    for (const n of [1, 2]) await page.locator(`#${featureId}-o${n}:visible`).check();
+    await page.locator("#character-features-modal .app-dialog__close").click();
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    await page.locator("#tabletop-action-tab-action").click();
+    const openCrafting = async () => {
+      await page.locator(`[data-action-option-key="${featureId}-craft"]`).click();
+      await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "製作成品", exact: true }).click();
+    };
+    await openCrafting();
+    assert.match(await dialog(page).innerText(), /潮匣師・潮匣工藝/u);
+    assert.match(await dialog(page).innerText(), /加入 定潮匣 ×1/u);
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), [ordinary]);
+    await openCrafting();
+    await action(page, "製作").click();
+    await page.locator(".app-toast__message").filter({ hasText: "已製作定潮匣" }).waitFor();
+    const first = (await read()).find(entry => entry.crafted);
+    assert.notEqual(first.uid, ordinary.uid);
+    assert.deepEqual(first.crafted, { classId: id, featureId, optionId: `${featureId}-o1`, expiry: "nextLongRest" });
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+    await openLibrary(page);
+    const itemGroup = await openKind(page, "items");
+    await itemGroup.locator(`[data-item-id="${models[0]}"] .user-library-item__edit`).click();
+    await dialog(page).locator(".user-content-delete").click();
+    const deleteNotice = await dialog(page).locator(".app-dialog__body").innerText();
+    assert.match(deleteNotice, /物品欄 2 件/u);
+    assert.match(deleteNotice, /其中 1 件會轉成一般物品.*移除魔法效果/u);
+    assert.match(deleteNotice, /1 件成品會留在物品欄[\s\S]*\n\n這個作品只會從這台裝置刪除/u);
+    await action(page, "取消").click();
+    await action(page, "取消").click();
+    await action(page, "關閉").click();
+    assert.deepEqual(await read(), [ordinary, first]);
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    await page.locator("#tabletop-action-tab-action").click();
+    await openCrafting();
+    const replace = dialog(page).getByLabel("要替換的成品");
+    assert.deepEqual(await replace.locator("option").evaluateAll(options => options.filter(option => option.value).map(option => option.value)), [first.uid]);
+    await dialog(page).getByLabel("方案", { exact: true }).selectOption(`${featureId}-o2`);
+    await replace.selectOption(first.uid);
+    assert.match(await dialog(page).innerText(), /移除 定潮匣/u);
+    assert.match(await dialog(page).innerText(), /加入 引潮匣 ×1/u);
+    await action(page, "替換並製作").click();
+    await page.locator(".app-toast__message").filter({ hasText: "已製作引潮匣" }).waitFor();
+    const replacement = (await read()).find(entry => entry.crafted);
+    assert.notEqual(replacement.uid, first.uid);
+    assert.equal(replacement.magic.id, models[1]);
+    assert.deepEqual((await read()).find(entry => entry.uid === ordinary.uid), ordinary);
+    await page.evaluate(() => { TabletopMode.setMode("sheet"); showTab("basic"); });
+    await openMenu(page);
+    const [backup] = await Promise.all([page.waitForEvent("download"), page.locator("#export-json-btn").click()]);
+    const restored = await browser.newPage();
+    try {
+      await boot(restored, url);
+      await openMenu(restored);
+      await restored.locator("#import-json-btn").click();
+      const [chooser] = await Promise.all([restored.waitForEvent("filechooser"), action(restored, "選擇 JSON 檔案").click()]);
+      await chooser.setFiles({ name: "tide-crafter.json", mimeType: "application/json", buffer: fs.readFileSync(await backup.path()) });
+      await restored.waitForFunction(uid => !sessionStorage.getItem("dnd.pendingJsonImport.v1")
+        && Inventory.getState().items.some(entry => entry.uid === uid), replacement.uid);
+      assert.deepEqual(await restored.evaluate(() => Inventory.getState().items), [ordinary, replacement]);
+      assert.deepEqual(await restored.evaluate(featureId => collectStateObject().__userContentPicks[featureId].options, featureId),
+        [`${featureId}-o1`, `${featureId}-o2`]);
+    } finally {
+      await restored.close();
+    }
+    const shareUrl = new URL(url);
+    shareUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, shareUrl.href);
+      await viewer.waitForFunction(() => SHARE_MODE && Inventory.getState().items.length === 2);
+      assert.deepEqual(await viewer.evaluate(() => UserContent.getLibrary().items.map(item => item.id).sort()), models.slice(0, 2));
+      assert.equal(await viewer.evaluate(({ featureId, libraryKey }) => TabletopMode.getCraftingPreview(featureId, `${featureId}-o1`).ok
+        || localStorage.getItem(libraryKey) !== null, { featureId, libraryKey: LIBRARY_KEY }), false);
+    } finally {
+      await viewer.close();
+    }
+    await page.waitForFunction(uid => JSON.parse(getStoredCharacterAutosave()).__inventory.items.some(entry => entry.uid === uid), replacement.uid);
+    await boot(page, url);
+    await page.waitForFunction(uid => Inventory.entries().some(entry => entry.uid === uid), replacement.uid);
+    assert.deepEqual(await read(), [ordinary, replacement]);
+    await page.evaluate(() => TabletopMode.setMode("tabletop"));
+    await shortRest(page);
+    assert.deepEqual(await read(), [ordinary, replacement]);
+    await page.locator('[data-rest="longRest"]').click();
+    assert.match(await dialog(page).innerText(), /長休後消失的成品[\s\S]*引潮匣/u);
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), [ordinary, replacement]);
+    const checkpoint = () => page.evaluate(() => ({ inventory: Inventory.getState(), hp: document.getElementById("hp").value,
+      tabletop: TabletopMode.collectState(), autosave: getStoredCharacterAutosave() }));
+    const beforeFailure = await checkpoint();
+    await page.locator('[data-rest="longRest"]').click();
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      window.restoreStorageAfterCraftingTest = () => { Storage.prototype.setItem = original; };
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+    });
+    await action(page, "完成長休").click();
+    await page.waitForFunction(() => Boolean(document.getElementById("tabletop-rest-error")?.textContent));
+    await page.evaluate(() => window.restoreStorageAfterCraftingTest());
+    assert.deepEqual(await checkpoint(), beforeFailure);
+    await action(page, "取消").click();
+    await page.locator('[data-rest="longRest"]').click();
+    await action(page, "完成長休").click();
+    assert.deepEqual(await read(), [ordinary]);
+    await boot(page, url);
+    await page.waitForFunction(uid => Inventory.entries().some(entry => entry.uid === uid), ordinary.uid);
+    assert.deepEqual(await read(), [ordinary]);
+    console.log("潮匣師：同模板普通物與成品分開，取消、指定替換、重開、匯入、分享、長休到期與失敗回復通過。");
+  } finally {
+    await context.close();
+  }
+}
+
+async function testClassAttunement(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, "星結織匠");
+    for (const [index, name] of ["定星結", "交星結", "眾星結"].entries()) {
+      await action(page, "＋新增能力").click();
+      const ability = `#user-cl-feature-${index + 1}`;
+      await page.locator(ability + "-level").fill(String(2 * (index + 1)));
+      await page.locator(ability + "-name").fill(name);
+      await page.locator(ability + "-text").fill("將物品繫上星紋，保持你與它的聯繫。");
+      await page.locator(ability + "-attunement-limit").selectOption(String(4 + index));
+    }
+    await action(page, "儲存職業").click();
+    const id = await page.evaluate(() => UserContent.getClasses().find(item => item.name === "星結織匠")?.id);
+    assert.ok(id);
+    await action(page, "關閉").click();
+    assert.deepEqual(await page.evaluate(() => [getCharacterAttunementLimit(), getAttunementLimit("rogue", 12, "thief"),
+      getAttunementLimit("rogue", 13, "thief")]), [3, 3, 4]);
+    const models = await page.evaluate(id => {
+      const names = ["白星別針", "紅星別針", "藍星別針", "灰星別針", "紫星別針", "金星別針", "綠星別針"];
+      const items = names.map((name, index) => ({ id: `user-item-attune0${index + 1}`, name, kind: "wondrous", rarity: "uncommon",
+        use: "worn", weight: 1, attunement: true, text: "同調後可辨認別針上的星紋。" }));
+      if (!UserContent.replaceLibrary({ ...UserContent.getLibrary(), items }).ok) throw new Error("Expected to add attunement fixtures.");
+      applyStateObject({ class: "fighter", level: "5", race: "human",
+        __multiclass: { enabled: true, classes: [{ classId: id, level: 1 }] } });
+      if (!Inventory.add(items.concat(items[0]).map(item => ({ magic: { id: item.id }, quantity: 1 })), { newStack: true })) {
+        throw new Error("Expected to add separate items and a matching copy.");
+      }
+      return Inventory.entries().map(entry => entry.uid);
+    }, id);
+    const limit = () => page.evaluate(() => getCharacterAttunementLimit());
+    assert.equal(await limit(), 3);
+    for (const [level, maximum] of [[2, 4], [3, 4], [4, 5], [6, 6]]) {
+      await page.locator("#multiclass-level-0").selectOption(String(level));
+      assert.equal(await limit(), maximum);
+    }
+    await page.locator('[aria-controls="tab-equipment"]').click();
+    await page.locator("#attunement-open").click();
+    for (const [index, uid] of models.slice(0, 6).entries()) {
+      await dialog(page).getByLabel(`同調第 ${index + 1} 格`, { exact: true }).selectOption(uid);
+    }
+    const attuned = () => page.evaluate(() => Inventory.entries().filter(entry => entry.attuned).map(entry => entry.uid));
+    assert.deepEqual(await attuned(), models.slice(0, 6));
+    const duplicate = dialog(page).getByLabel("同調第 2 格", { exact: true }).locator(`option[value="${models[7]}"]`);
+    assert.equal(await duplicate.evaluate(option => option.disabled), true);
+    await page.keyboard.press("Escape");
+    await page.locator('[aria-controls="tab-basic"]').click();
+    await page.locator("#multiclass-level-0").selectOption("2");
+    assert.equal(await limit(), 4);
+    assert.deepEqual(await attuned(), models.slice(0, 6));
+    await page.locator('[aria-controls="tab-equipment"]').click();
+    await page.locator("#attunement-open").click();
+    assert.match(await dialog(page).innerText(), /超過上限.*4/u);
+    const attempt = dialog(page).getByLabel("同調第 1 格", { exact: true });
+    const spare = attempt.locator(`option[value="${models[6]}"]`);
+    if (await spare.count() && !(await spare.isDisabled()) && !(await attempt.isDisabled())) await attempt.selectOption(models[6]);
+    assert.deepEqual(await attuned(), models.slice(0, 6));
+    await page.keyboard.press("Escape");
+    const shareUrl = new URL(url);
+    shareUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, shareUrl.href);
+      await viewer.waitForFunction(() => SHARE_MODE && Inventory.entries().length === 8);
+      assert.deepEqual(await viewer.evaluate(() => [getCharacterAttunementLimit(), Inventory.entries().filter(entry => entry.attuned).map(entry => entry.uid)]),
+        [4, models.slice(0, 6)]);
+    } finally {
+      await viewer.close();
+    }
+    await page.waitForFunction(() => JSON.parse(getStoredCharacterAutosave()).__inventory.items.filter(entry => entry.attuned).length === 6);
+    await boot(page, url);
+    await page.waitForFunction(() => Inventory.entries().length === 8);
+    assert.deepEqual([await limit(), await attuned()], [4, models.slice(0, 6)]);
+    console.log("星結織匠：3／4／5／6 件同調上限、妙手、同品項、升降級、超額操作、重開與分享通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testClassChargeConversion(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 820 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const id = "user-cl-dunesong";
+  const featureId = `${id}-f2`;
+  try {
+    await boot(page, url);
+    const { ordinary, crafted, pool } = await page.evaluate(id => {
+      const templateId = "user-item-sandlamp";
+      const record = { id, name: "沙音織匠", shortName: { medium: "沙音", narrow: "沙", pdf: "沙" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 2,
+        features: [{ n: 1, level: 1, name: "沙音燈", text: "讓燈芯收起沙丘的聲音。", crafting: { limit: 2, expiry: "keep" },
+          optionSet: { mode: "learn", count: 1, itemSeq: 2, items: [{ n: 1, name: "沙燈方案", text: "製作一盞沙燈。",
+            template: { kind: "magic", id: templateId } }, { n: 2, name: "聽沙", text: "聽沙丘的聲音。" }] } },
+        { n: 2, level: 2, name: "聚沙流光", text: "讓成品補回流光。", chargeConversion: { bank: "either", minLevel: 1, amount: 2 } }] };
+      const item = { id: templateId, name: "沙唱燈", kind: "wondrous", rarity: "uncommon", use: "worn", weight: 1,
+        text: "燈芯低鳴。", pool: { label: "流光", max: 5, recover: "longRest", amount: 1 } };
+      if (!UserContent.replaceLibrary({ version: 2, classes: [record], items: [item] }).ok) throw new Error("Expected a conversion feature and charge pool.");
+      const craftingId = `${id}-f1`;
+      const optionId = `${craftingId}-o1`;
+      applyStateObject({ class: "wizard", level: "2", int: "14", cha: "14", hp: "18", race: "human", background: "soldier",
+        __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 2 }, { classId: id, level: 2 }] },
+        __userContentPicks: { [craftingId]: { options: [optionId] } } });
+      if (!Inventory.add({ magic: { id: templateId }, quantity: 1 }, { newStack: true })) throw new Error("Expected an ordinary copy.");
+      const ordinary = Inventory.entries().find(entry => entry.magic?.id === templateId);
+      const crafted = [0, 1].map(() => {
+        const preview = TabletopMode.getCraftingPreview(craftingId, optionId);
+        const added = TabletopMode.commitCraftingItem(craftingId, optionId, "", preview.token);
+        if (!added.ok) throw new Error(added.reason);
+        return added.item.uid;
+      });
+      const pool = Inventory.getCharges(Inventory.getEntry(crafted[0]))[0].id;
+      [ordinary.uid, ...crafted].forEach(uid => Inventory.setCharges(uid, pool, 1));
+      saveAllFields();
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      return { ordinary: ordinary.uid, crafted, pool };
+    }, id);
+    assert.ok(ordinary && crafted.every(Boolean) && new Set([ordinary, ...crafted]).size === 3);
+    const snapshot = () => page.evaluate(({ ordinary, crafted }) => ({
+      charges: [ordinary, ...crafted].map(uid => Inventory.getCharges(Inventory.getEntry(uid))[0]?.left),
+      ordinary: TabletopMode.getCanonicalSpellSlotGroups()[0].controls.filter(control => control.checked).length,
+      pact: TabletopMode.getCanonicalPactSlotGroup().controls.filter(control => control.checked).length,
+      autosave: getStoredCharacterAutosave()
+    }), { ordinary, crafted });
+    async function openConversion() {
+      await page.locator(`[data-action-option-key="${featureId}-charge"]`).click();
+      await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "補充成品充能", exact: true }).click();
+    }
+    const choice = label => dialog(page).getByLabel(label, { exact: true });
+    async function choose(uid, bank) {
+      await choice("成品").selectOption(uid);
+      await choice("充能池").selectOption(pool);
+      const slot = await choice("法術位").locator("option").filter({ hasText: bank }).getAttribute("value");
+      await choice("法術位").selectOption(slot);
+      return slot;
+    }
+    await openConversion();
+    assert.deepEqual(await choice("成品").locator("option").evaluateAll(options => options.filter(option => option.value).map(option => option.value)), crafted);
+    assert.match(await choice("成品").innerText(), /第 1 件 沙唱燈[\s\S]*第 2 件 沙唱燈/u);
+    await choose(crafted[1], "契約 1 環");
+    assert.match(await dialog(page).innerText(), /消耗契約 1 環法術位 1 格。第 2 件 沙唱燈的流光充能由 1 增至 3（上限 5）。/u);
+    const original = await snapshot();
+    await action(page, "取消").click();
+    assert.deepEqual(await snapshot(), original);
+
+    await openConversion();
+    const slotId = await choose(crafted[1], "契約 1 環");
+    await page.evaluate(() => {
+      const originalSetItem = Storage.prototype.setItem;
+      window.restoreStorageAfterConversionTest = () => { Storage.prototype.setItem = originalSetItem; };
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
+        return originalSetItem.call(this, key, value);
+      };
+    });
+    await action(page, "補充充能").click();
+    await dialog(page).getByRole("alert").getByText("無法儲存這次補充。法術位與物品充能都沒有改變。").waitFor();
+    assert.deepEqual(await snapshot(), original);
+    await page.evaluate(() => window.restoreStorageAfterConversionTest());
+    await action(page, "補充充能").evaluate(button => { button.click(); button.click(); });
+    await dialog(page).waitFor({ state: "hidden" });
+    const success = await snapshot();
+    assert.deepEqual([success.charges, success.ordinary, success.pact], [[1, 1, 3], 0, 1]);
+    const saved = JSON.parse(success.autosave);
+    assert.equal(saved.__pactSlotsUsed, 1);
+    assert.equal(saved.__inventory.items.find(item => item.uid === crafted[1]).charges[pool], 3);
+
+    await openConversion();
+    await choose(crafted[0], "一般 1 環");
+    await page.evaluate(({ uid, pool }) => { Inventory.setCharges(uid, pool, 4); saveAllFields(); }, { uid: crafted[0], pool });
+    await action(page, "補充充能").click();
+    await dialog(page).getByRole("alert").getByText("所選成品、充能池或法術位已變更。請重新選擇。").waitFor();
+    await choose(crafted[0], "一般 1 環");
+    assert.match(await dialog(page).innerText(), /此充能池還可補充 1 點，本能力每次補充 2 點，無法補充。/u);
+    assert.equal(await action(page, "補充充能").isDisabled(), true);
+    await action(page, "取消").click();
+    assert.equal(await page.evaluate(slotId => document.getElementById(slotId).checked, slotId), true);
+    await boot(page, url);
+    await page.waitForFunction(id => UserContent.getChargeConversionFeatures().some(feature => feature.featureId === id), featureId);
+    const restored = await snapshot();
+    assert.deepEqual([restored.charges, restored.ordinary, restored.pact], [[1, 4, 3], 0, 1]);
+    const shareUrl = new URL(url);
+    shareUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await browser.newPage();
+    try {
+      await boot(viewer, shareUrl.href);
+      await viewer.waitForFunction(() => SHARE_MODE && Inventory.entries().length === 3);
+      assert.equal(await viewer.evaluate(id => TabletopMode.getChargeConversionContext(id), featureId), null);
+      assert.equal(await viewer.evaluate(key => localStorage.getItem(key), LIBRARY_KEY), null);
+    } finally {
+      await viewer.close();
+    }
+    console.log("沙音織匠：同模板篩選、契約與一般分源、取消、儲存回復、連點、過期確認、容量上限與分享唯讀通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testClassSpellStorage(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 820 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const className = "吹瓶匠";
+  try {
+    await boot(page, url);
+    await openLibrary(page);
+    await openKind(page, "classes");
+    await action(page, "＋新增自創職業").click();
+    await fillClassBasics(page, className);
+    await action(page, "＋新增能力").click();
+    const prefix = "#user-cl-feature-1";
+    await page.locator(`${prefix}-name`).fill("收存回音");
+    await page.locator(`${prefix}-text`).fill("將術文封在一件可攜帶的物品中。");
+    await page.locator(`${prefix}-spell-storage-enabled`).check();
+    await page.locator(`${prefix}-spell-storage-target`).selectOption("weaponOrFocus");
+    await page.locator(`${prefix}-spell-storage-max-level`).selectOption("1");
+    await page.locator(`${prefix}-spell-storage-casting-time`).selectOption("action");
+    await page.locator(`${prefix}-spell-storage-uses`).fill("3");
+    await action(page, "儲存職業").click();
+    const id = await page.evaluate(() => UserContent.getClasses()[0].id);
+    const featureId = `${id}-f1`;
+    if (await library(page).isVisible()) await library(page).locator(".app-dialog__close").click();
+    const { first, second } = await page.evaluate(id => {
+      applyStateObject({ class: "wizard", level: "2", int: "16", race: "human", background: "soldier", hp: "18",
+        "spellcasting-ability": "int", __multiclass: { enabled: true, classes: [{ classId: id, level: 1 }] } });
+      for (const spellId of ["magic-missile", "burning-hands", "shield"]) SpellManagement.addPlayerSpell(spellId, { spellClass: "wizard" });
+      Inventory.add({ itemId: "長劍", quantity: 1 }, { newStack: true });
+      Inventory.add({ itemId: "長劍", quantity: 1 }, { newStack: true });
+      Inventory.add({ itemId: "長劍", quantity: 2 }, { newStack: true });
+      const [first, second] = Inventory.entries().filter(entry => entry.itemId === "長劍" && entry.quantity === 1).map(entry => entry.uid);
+      saveAllFields();
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+      return { first, second };
+    }, id);
+    assert.ok(first && second && first !== second);
+    const read = () => page.evaluate(() => collectStateObject().__inventory.items);
+    const usage = () => page.evaluate(() => collectStateObject().__spellSlotsUsed || {});
+    async function openStorage() {
+      await page.locator(`[data-action-option-key="${featureId}-store-spell"]`).click();
+      await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "將法術存入物品", exact: true }).click();
+    }
+    const spell = () => dialog(page).getByLabel("法術", { exact: true });
+    const item = () => dialog(page).getByLabel("物品", { exact: true });
+    async function choose(name, uid) {
+      const value = await spell().locator("option").filter({ hasText: name }).getAttribute("value");
+      await spell().selectOption(value);
+      await item().selectOption(uid);
+    }
+    await openStorage();
+    assert.match(await spell().innerText(), /魔法飛彈.*法師/u);
+    assert.doesNotMatch(await spell().innerText(), /護盾術/u);
+    assert.deepEqual(await item().locator("option").evaluateAll(options => options.filter(option => option.value).map(option => option.value)), [first, second]);
+    await choose("魔法飛彈", second);
+    assert.match(await dialog(page).innerText(), /魔法飛彈（1 環）存入第 2 件 長劍/u);
+    const before = await read();
+    const beforeSlots = await usage();
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), before);
+    await openStorage();
+    await choose("魔法飛彈", second);
+    await action(page, "存入法術").click();
+    assert.deepEqual(await usage(), beforeSlots);
+    const withSpell = await read();
+    assert.equal(withSpell.find(entry => entry.uid === first).storedSpell, undefined);
+    const record = withSpell.find(entry => entry.uid === second).storedSpell;
+    assert.equal(record.spellId, "magic-missile");
+    assert.equal(record.source.classId, "wizard");
+    assert.equal(record.maxUses, 3);
+    assert.equal(record.level, 1);
+    await openStorage();
+    await choose("燃燒之手", second);
+    assert.match(await dialog(page).innerText(), /覆寫後，魔法飛彈及剩餘 3 次施放會消失。/u);
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), withSpell);
+    await openStorage();
+    await choose("燃燒之手", second);
+    await action(page, "覆寫並存入").click();
+    assert.equal((await read()).find(entry => entry.uid === second).storedSpell.spellId, "burning-hands");
+    assert.deepEqual(await usage(), beforeSlots);
+    await boot(page, url);
+    await page.waitForFunction(uid => Inventory.getEntry(uid)?.storedSpell?.spellId === "burning-hands", second);
+    assert.equal(await page.evaluate(uid => Inventory.getEntry(uid).storedSpell.maxUses, second), 3);
+    await page.evaluate(uid => InventoryUI.openItemDialog(uid), second);
+    await dialog(page).getByRole("button", { name: "從長劍施放燃燒之手" }).click();
+    assert.match(await dialog(page).innerText(), /剩餘 3／3 次；施放後剩 2 次。/u);
+    await action(page, "取消").click();
+    assert.equal(await page.evaluate(uid => Inventory.getEntry(uid).storedSpell.used || 0, second), 0);
+    await dialog(page).getByRole("button", { name: "從長劍施放燃燒之手" }).click();
+    await action(page, "施放").click();
+    await page.waitForFunction(uid => Inventory.getEntry(uid).storedSpell.used === 1, second);
+    assert.deepEqual(await usage(), beforeSlots);
+    await page.locator("#dice-roller-close").click();
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+    const itemGroup = page.locator('[data-spell-group-toggle="items"]');
+    if (await itemGroup.getAttribute("aria-expanded") === "false") await itemGroup.click();
+    const spellButton = page.locator(`[data-spell-source-key="stored-spell:${second}"]`);
+    await spellButton.click();
+    await action(page, "施放").click();
+    assert.match(await dialog(page).innerText(), /剩餘 2／3 次；施放後剩 1 次。/u);
+    await action(page, "施放").click();
+    await page.waitForFunction(uid => JSON.parse(getStoredCharacterAutosave()).__inventory.items.some(item => item.uid === uid && item.storedSpell?.used === 2), second);
+    assert.deepEqual(await usage(), beforeSlots);
+    const shared = await page.evaluate(() => collectShareState());
+    const sharedRecord = shared.__inventory.items.find(entry => entry.uid === second).storedSpell;
+    assert.equal(sharedRecord.used, undefined);
+    assert.equal(sharedRecord.maxUses, 3);
+    console.log("吹瓶匠：作者表單、法術來源、動作條件、指定普通物品、存入／覆寫、物品與跑團法術施放及分享投影通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testClassArmorModes(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 820 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const id = "user-cl-reefweft";
+  const featureId = `${id}-f1`;
+  const first = "reefmaila";
+  const second = "reefmailb";
+  try {
+    await boot(page, url);
+    await page.evaluate(({ id, first, second }) => {
+      const record = { id, name: "礁布護手", shortName: { medium: "礁布", narrow: "礁", pdf: "礁" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
+        features: [{ n: 1, level: 2, name: "礁面織甲", text: "甲片會隨織法改變表面。", armorMode: { target: "worn" },
+          optionSet: { mode: "single", changeOn: "rest", itemSeq: 2, items: [
+            { n: 1, name: "冷紋", text: "把寒氣引向護甲外側。", grants: { resistances: ["cold"] } },
+            { n: 2, name: "鳴紋", text: "讓雷聲沿甲片散開。", grants: { resistances: ["thunder"] } }
+          ] } }] };
+      if (!UserContent.replaceLibrary({ version: 2, classes: [record] }).ok) throw new Error("Expected a class with two armor modes.");
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", dex: "14", hp: "13", armor: "皮甲",
+        "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId: id, level: 2 }] },
+        __inventory: { version: 1, items: [first, second].map(uid => ({ uid, itemId: "皮甲", quantity: 1 })) } });
+      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, { id, first, second });
+    const read = () => page.evaluate(featureId => ({
+      mode: UserContent.getArmorModeChoice(featureId),
+      armor: Inventory.entries().find(entry => entry.slot === "armor")?.uid,
+      resistance: getActiveEffectValues("resistances").map(entry => entry.value),
+      items: Inventory.getState().items,
+      autosave: getStoredCharacterAutosave()
+    }), featureId);
+    async function openMode() {
+      await page.locator(`[data-action-option-key="${featureId}-armor-mode"]`).click();
+      await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "設定護甲模式", exact: true }).click();
+    }
+    const restChoice = () => dialog(page).getByLabel("護甲模式（礁面織甲）", { exact: true });
+
+    await openMode();
+    assert.match(await dialog(page).innerText(), /目前穿戴的護甲 第 1 件 皮甲/u);
+    await dialog(page).getByLabel("護甲模式", { exact: true }).selectOption(`${featureId}-o1`);
+    assert.match(await dialog(page).innerText(), /確認後將冷紋綁定至第 1 件 皮甲/u);
+    await action(page, "取消").click();
+    assert.equal((await read()).mode, null);
+    await openMode();
+    await dialog(page).getByLabel("護甲模式", { exact: true }).selectOption(`${featureId}-o1`);
+    await action(page, "設定模式").click();
+    const initial = await read();
+    assert.deepEqual([initial.mode, initial.armor, initial.resistance], [{ uid: first, optionId: `${featureId}-o1` }, first, ["cold"]]);
+
+    await page.evaluate(() => TabletopMode.setPanel("resources"));
+    await page.locator('[data-rest="shortRest"]').click();
+    await restChoice().selectOption(`${featureId}-o2`);
+    assert.match(await dialog(page).innerText(), /冷紋的效果會結束，套用鳴紋。/u);
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), initial);
+    await page.locator('[data-rest="shortRest"]').click();
+    await restChoice().selectOption(`${featureId}-o2`);
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      window.restoreStorageAfterArmorModeTest = () => { Storage.prototype.setItem = original; };
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+    });
+    await action(page, "完成短休").click();
+    assert.match(await page.locator("#tabletop-rest-error").innerText(), /角色與物品欄沒有變更/u);
+    assert.deepEqual(await read(), initial);
+    await page.evaluate(() => window.restoreStorageAfterArmorModeTest());
+    await action(page, "完成短休").evaluate(button => button.click());
+    await action(page, "結束").click();
+    assert.deepEqual((await read()).resistance, ["thunder"]);
+
+    const equip = uid => page.evaluate(uid => InventoryUI.syncEquippedSlots({ prefer: uid, slot: "armor" }), uid);
+    await equip(second);
+    const paused = await read();
+    assert.deepEqual([paused.armor, paused.resistance, paused.mode.uid], [second, [], first]);
+    assert.deepEqual(await page.evaluate(uid => [Inventory.update(uid, { quantity: 2 }), Inventory.setTextOnly(true)], first), [false, null]);
+    await equip(first);
+    assert.deepEqual((await read()).resistance, ["thunder"]);
+    await equip(second);
+    await page.locator('[data-rest="longRest"]').click();
+    await restChoice().selectOption(`${featureId}-o1`);
+    assert.match(await dialog(page).innerText(), /第 1 件 皮甲的模式效果會結束，第 2 件 皮甲將套用冷紋。/u);
+    await action(page, "完成長休").click();
+    const rebound = await read();
+    assert.deepEqual([rebound.mode, rebound.armor, rebound.resistance, rebound.items],
+      [{ uid: second, optionId: `${featureId}-o1` }, second, ["cold"], initial.items]);
+    const shared = await page.evaluate(() => collectShareState());
+    assert.equal(shared.__inventory.equipped.armor, second);
+    assert.deepEqual(shared.__userContentPicks[featureId].armorMode, rebound.mode);
+    await boot(page, url);
+    await page.waitForFunction(uid => Inventory.entries().some(entry => entry.uid === uid && entry.slot === "armor"), second);
+    assert.deepEqual((await read()).resistance, ["cold"]);
+    console.log("礁布護手：同名護甲 UID、取消、短休更換、配額復原、卸下暫停、長休改綁、重讀與分享通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testClassTurrets(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 820 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const classId = "user-cl-shoalgun";
+  const featureId = `${classId}-f1`;
+  try {
+    const pageErrors = [];
+    page.on("pageerror", error => pageErrors.push(error.message));
+    await boot(page, url);
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getUserClassEntities()), []);
+    assert.deepEqual(pageErrors, []);
+    await page.evaluate(classId => {
+      const creature = { id: "user-creature-tidepool", name: "潮鏡砲台", size: "small", type: "construct", alignment: "unaligned", cr: "1/2",
+        ac: 13, initiative: 1, hp: { dice: "2d6+2" }, speed: { walk: 15 },
+        abilities: { str: 8, dex: 12, con: 12, int: 3, wis: 10, cha: 5 }, passivePerception: 10,
+        actions: [{ id: "e1", name: "折射潮聲", attack: { kind: "melee", bonus: 4, reach: 5 },
+          hit: [{ dice: "1d6+2", type: "thunder" }] }], entrySeq: 1 };
+      const record = { id: classId, name: "潮鏡匠", shortName: { medium: "潮鏡", narrow: "鏡", pdf: "鏡" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
+        features: [{ n: 1, level: 2, name: "潮痕折光", text: "鏡片捕捉浪濤。",
+          resource: { uses: { kind: "fixed", count: 5 }, recover: { short: 1 }, pool: true, label: "折光點" },
+          deployable: { kind: "turret", creatureId: creature.id, limit: 2, expiry: "longRest", deployCost: 1, commandMode: "bonus", commandCost: 2 } }] };
+      const result = UserContent.replaceLibrary({ version: 2, classes: [record], creatures: [creature] });
+      if (!result.ok) throw new Error(`Expected the turret template: ${JSON.stringify(result)}`);
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", hp: "13",
+        "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId, level: 2 }] } });
+      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, classId);
+    const read = () => page.evaluate(key => ({ entities: TabletopMode.collectState().userClassEntities || [],
+      spent: TabletopMode.getBuiltInResourceSpent(`${key}-r`), hp: document.getElementById("hp").value,
+      history: JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]") }), featureId);
+    async function openAction(key, button, mode = "action") {
+      await page.locator(`#tabletop-action-tab-${mode}`).click();
+      await page.locator(`[data-action-option-key="${key}"]`).click();
+      await page.locator(`#tabletop-action-panel-${mode}`).getByRole("button", { name: button, exact: true }).click();
+    }
+    const deploy = () => openAction(`${featureId}-deploy`, "部署砲台");
+    await deploy();
+    assert.match(await dialog(page).innerText(), /部署 1 座潮鏡砲台，HP 9／9/u);
+    const initial = await read();
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), initial);
+    for (const count of [1, 2]) {
+      await deploy();
+      await action(page, "部署砲台").click();
+      assert.deepEqual([(await read()).entities.length, (await read()).spent], [count, count]);
+    }
+    await deploy();
+    assert.match(await dialog(page).innerText(), /已達上限 2 座/u);
+    assert.equal(await action(page, "部署砲台").isDisabled(), true);
+    await action(page, "取消").click();
+    const [first, second] = (await read()).entities;
+    assert.notEqual(first.uid, second.uid);
+    await openAction("class-entity-roster", "查看砲台");
+    await dialog(page).locator(`[data-class-entity-uid="${first.uid}"]`).getByRole("button", { name: "調整生命值" }).click();
+    await dialog(page).getByRole("spinbutton", { name: /^生命值/u }).fill("3");
+    await action(page, "套用數值").click();
+    assert.deepEqual((await read()).entities.map(entry => entry.hp), [3, 9]);
+    assert.equal((await read()).hp, initial.hp);
+    await action(page, "關閉").click();
+    async function command() {
+      await openAction(`${featureId}-command`, "指揮砲台", "bonus");
+      await dialog(page).getByRole("checkbox", { name: /第 1 座 潮鏡砲台/u }).check();
+      await dialog(page).getByRole("checkbox", { name: /第 2 座 潮鏡砲台/u }).check();
+      await dialog(page).getByLabel("動作", { exact: true }).selectOption("e1");
+    }
+    await command();
+    assert.match(await dialog(page).innerText(), /消耗折光點 2 點（目前 3→1）/u);
+    const beforeCommand = await read();
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), beforeCommand);
+    await command();
+    await action(page, "指揮砲台").click();
+    await page.locator("#dice-roller-modal:not([hidden])").waitFor();
+    await page.locator("#dice-roller-close").click();
+    const commanded = await read();
+    assert.deepEqual([commanded.spent, commanded.history.length, commanded.entities],
+      [4, beforeCommand.history.length + 4, beforeCommand.entities]);
+    const replay = await page.evaluate(({ classId, featureId, uid }) => {
+      const record = UserContent.getClassRecord(classId);
+      const abilities = record.features.map(feature => ({ ...feature, deployable: { ...feature.deployable, commandCost: 0 } }));
+      if (!UserContent.saveClass({ ...record, features: abilities }).ok) throw new Error("Expected the temporary free command setting.");
+      const preview = () => TabletopMode.getClassEntityCommand(TabletopMode.getClassEntityContext(featureId, "command"), [uid], "e1");
+      const commit = token => TabletopMode.commitClassEntityCommand(featureId, [uid], "e1", token).ok;
+      const token = preview().token;
+      const attempts = [commit(token), commit(token), commit(preview().token)];
+      if (!UserContent.saveClass(record).ok) throw new Error("Expected to restore the original command cost.");
+      return attempts;
+    }, { classId, featureId, uid: first.uid });
+    assert.deepEqual(replay, [true, false, true]);
+    const share = await page.evaluate(() => collectShareState());
+    assert.deepEqual(share.userClassEntities.map(entry => [entry.uid, entry.hp]), [[first.uid, undefined], [second.uid, undefined]]);
+    assert.deepEqual(share.__userContent.creatures.map(creature => creature.name), ["潮鏡砲台"]);
+    await boot(page, url);
+    await page.waitForFunction(() => TabletopMode.collectState().userClassEntities?.length === 2);
+    assert.deepEqual((await read()).entities, commanded.entities);
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.locator('[data-rest="longRest"]').click();
+    assert.match(await dialog(page).innerText(), /長休後撤除的砲台[\s\S]*第 2 座 潮鏡砲台/u);
+    await action(page, "取消").click();
+    assert.deepEqual((await read()).entities, commanded.entities);
+    await page.locator('[data-rest="longRest"]').click();
+    await action(page, "完成長休").click();
+    assert.deepEqual((await read()).entities, []);
+    console.log("潮鏡匠：部署上限、兩座獨立 HP、取消、多目標單次扣費、各自擲骰、重讀、分享及長休撤除通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testGrowingCompanions(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 820 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const classId = "user-cl-greenray";
+  const featureId = `${classId}-f1`;
+  try {
+    await boot(page, url);
+    await page.evaluate(classId => {
+      const creature = { id: "user-creature-greenray", name: "青藻靈伴", size: "small", type: "plant", alignment: "unaligned", cr: "1/2",
+        ac: 13, initiative: 1, hp: { dice: "2d6+2" }, speed: { walk: 15 },
+        abilities: { str: 8, dex: 12, con: 12, int: 3, wis: 10, cha: 5 }, passivePerception: 10,
+        actions: [{ id: "e1", name: "掠風葉", attack: { kind: "melee", bonus: 4, reach: 5 },
+          hit: [{ dice: "1d6+2", type: "slashing" }] }], entrySeq: 1 };
+      const record = { id: classId, name: "青藻牧者", shortName: { medium: "青藻", narrow: "藻", pdf: "藻" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 1,
+        features: [{ n: 1, level: 1, name: "青葉相依", text: "海藻在同行的旅途中長大。",
+          resource: { uses: { kind: "fixed", count: 5 }, recover: { short: 1 }, pool: true, label: "葉語點" },
+          deployable: { kind: "companion", creatureId: creature.id, limit: 2, expiry: "keep", deployCost: 0, commandMode: "action", commandCost: 1,
+            growth: { hpPerLevel: 3, armor: "proficiency", attack: "proficiency", commandUses: 2 } } }] };
+      const result = UserContent.replaceLibrary({ version: 2, classes: [record], creatures: [creature] });
+      if (!result.ok) throw new Error(`Expected the growing companion template: ${JSON.stringify(result)}`);
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", hp: "13",
+        "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId, level: 2 }] } });
+      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, classId);
+    const read = () => page.evaluate(featureId => ({
+      raw: TabletopMode.collectState().userClassEntities || [],
+      stats: TabletopMode.getUserClassEntities().map(entry => [entry.hp, entry.maximum, entry.armorClass, entry.remainingUses]),
+      spent: TabletopMode.getBuiltInResourceSpent(`${featureId}-r`), hp: document.getElementById("hp").value
+    }), featureId);
+    async function openAction(key, label) {
+      await page.locator("#tabletop-action-tab-action").click();
+      await page.locator(`[data-action-option-key="${key}"]`).click();
+      await page.locator("#tabletop-action-panel-action").getByRole("button", { name: label, exact: true }).click();
+    }
+    for (const _repeat of [1, 2]) {
+      await openAction(`${featureId}-deploy`, "召喚夥伴");
+      assert.match(await dialog(page).innerText(), /15／15/u);
+      await action(page, "召喚夥伴").click();
+    }
+    const summoned = await read();
+    assert.deepEqual(summoned.stats, [[15, 15, 16, 2], [15, 15, 16, 2]]);
+    assert.equal(summoned.spent, 0);
+    const [first, second] = summoned.raw;
+    await openAction("class-entity-companion-roster", "查看夥伴");
+    await dialog(page).locator(`[data-class-entity-uid="${first.uid}"]`).getByRole("button", { name: "調整生命值" }).click();
+    await dialog(page).getByRole("spinbutton", { name: /^生命值/u }).fill("14");
+    await action(page, "套用數值").click();
+    await action(page, "關閉").click();
+    const selectEntity = n => dialog(page).getByRole("checkbox", { name: new RegExp(`第 ${n} 隻 青藻靈伴`, "u") });
+    async function command(which) {
+      await openAction(`${featureId}-command`, "指揮夥伴");
+      for (const n of which) await selectEntity(n).check();
+      await dialog(page).getByLabel("動作", { exact: true }).selectOption("e1");
+      await action(page, "指揮夥伴").click();
+      await page.locator("#dice-roller-close").click();
+    }
+    await command([1, 2]);
+    assert.deepEqual((await read()).raw.map(entry => entry.used), [1, 1]);
+    assert.equal((await read()).spent, 1);
+    await command([1]);
+    const used = await read();
+    assert.deepEqual([used.raw.map(entry => entry.used), used.spent, used.hp], [[2, 1], 2, summoned.hp]);
+    await openAction(`${featureId}-command`, "指揮夥伴");
+    assert.equal(await selectEntity(1).isDisabled(), true);
+    assert.equal(await selectEntity(2).isEnabled(), true);
+    await action(page, "取消").click();
+    const level = value => page.evaluate(({ classId, value }) => {
+      const state = collectStateObject();
+      state.__multiclass.classes.find(entry => entry.classId === classId).level = value;
+      applyStateObject(state);
+      return saveAllFields();
+    }, { classId, value });
+    assert.equal(await level(6), true);
+    assert.deepEqual((await read()).stats, [[14, 27, 17, 0], [15, 27, 17, 1]]);
+    assert.equal(await level(1), true);
+    assert.deepEqual((await read()).stats, [[12, 12, 15, 0], [12, 12, 15, 1]]);
+    assert.deepEqual((await read()).raw.map(entry => entry.hp), [14, 15]);
+    assert.equal(await level(6), true);
+    const templateNumbers = await page.evaluate(() => {
+      const base = BestiaryCatalog.getTabletopView("user-creature-greenray");
+      return [base.hpAverage, base.ac, base.actions[0].hit];
+    });
+    assert.deepEqual(templateNumbers, [9, 13, 4]);
+    await boot(page, url);
+    await page.waitForFunction(() => TabletopMode.collectState().userClassEntities?.length === 2);
+    const restored = await read();
+    assert.deepEqual([restored.raw, restored.stats], [used.raw, [[14, 27, 17, 0], [15, 27, 17, 1]]]);
+    const shared = await page.evaluate(() => collectShareState());
+    assert.deepEqual(shared.userClassEntities.map(entry => [entry.uid, entry.hp, entry.used]),
+      [[first.uid, undefined, undefined], [second.uid, undefined, undefined]]);
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources"); });
+    await page.locator('[data-rest="longRest"]').click();
+    assert.match(await dialog(page).innerText(), /長休後恢復指揮次數的夥伴[\s\S]*第 2 隻 青藻靈伴/u);
+    await action(page, "取消").click();
+    assert.deepEqual((await read()).raw, restored.raw);
+    await page.locator('[data-rest="longRest"]').click();
+    await action(page, "完成長休").click();
+    assert.deepEqual((await read()).raw.map(entry => [entry.uid, entry.hp, entry.used]), [[first.uid, 14, undefined], [second.uid, 15, undefined]]);
+    console.log("青藻牧者：成長、模板不改、獨立 HP 與次數、共同消耗、降級保留、分享及長休恢復通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testDyingRescue(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 820 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const classId = "user-cl-amberkin";
+  const featureId = `${classId}-f2`;
+  try {
+    await boot(page, url);
+    const { names, ids } = await page.evaluate(classId => {
+      const names = ["珀紋牌", "青紋牌", "霧紋牌", "白紋牌"];
+      const models = ["amber001", "amber002", "amber003", "amber004"].map(key => `user-item-${key}`);
+      const items = names.map((name, index) => ({ id: models[index], name, kind: "wondrous", rarity: "uncommon", use: "worn", text: "牌面留下一道光。", attunement: true }));
+      const author = { id: classId, name: "珀燈人", shortName: { medium: "珀燈", narrow: "珀", pdf: "珀" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 2,
+        features: [{ n: 1, level: 1, name: "串光成牌", text: "製作有光紋的牌。", crafting: { limit: 3, expiry: "keep" },
+          optionSet: { mode: "learn", count: 3, itemSeq: 3, items: models.slice(0, 3).map((id, index) =>
+            ({ n: index + 1, name: names[index], text: "把光留在牌上。", template: { kind: "magic", id } })) } },
+        { n: 2, level: 2, name: "兩盞回聲", text: "熄去兩道牌光，重新點亮自己的燈。", attunementLimit: 4, dyingRescue: { items: 2, hp: 3 } }] };
+      const result = UserContent.replaceLibrary({ version: 2, classes: [author], items });
+      if (!result.ok) throw new Error(`Expected the rescue feature: ${JSON.stringify(result)}`);
+      const craft = `${classId}-f1`;
+      const options = [1, 2, 3].map(number => `${craft}-o${number}`);
+      applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", con: "14", hp: "13",
+        "auto-calculate-key-stats-toggle": true, __multiclass: { enabled: true, classes: [{ classId, level: 2 }] },
+        __userContentPicks: { [craft]: { options } } });
+      const ids = options.map(option => {
+        const preview = TabletopMode.getCraftingPreview(craft, option);
+        const crafted = TabletopMode.commitCraftingItem(craft, option, "", preview.token);
+        if (!crafted.ok) throw new Error(crafted.reason);
+        const uid = crafted.item.uid;
+        Inventory.setAttuned(uid, true);
+        return uid;
+      });
+      Inventory.add({ magic: { id: models[3] } });
+      const ordinary = Inventory.entries().find(entry => entry.magic?.id === models[3]);
+      Inventory.setAttuned(ordinary.uid, true);
+      const hp = document.getElementById("hp");
+      hp.value = "0";
+      hp.dispatchEvent(new Event("input", { bubbles: true }));
+      hp.dispatchEvent(new Event("change", { bubbles: true }));
+      saveAllFields();
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+      return { names, ids };
+    }, classId);
+    const read = () => page.evaluate(() => ({ life: TabletopMode.getLifeStatus(), state: TabletopMode.collectState(),
+      items: Inventory.getState().items, autosave: getStoredCharacterAutosave() }));
+    const before = await read();
+    assert.equal(before.life.currentHp, 0);
+    const launch = page.locator(`[data-rescue-feature-id="${featureId}"]`);
+    const choice = name => dialog(page).getByRole("checkbox", { name: new RegExp(name, "u") });
+    async function choose() {
+      await launch.click();
+      await choice(names[0]).check();
+      await choice(names[1]).check();
+      assert.equal(await choice(names[2]).isDisabled(), true);
+      assert.equal(await choice(names[3]).count(), 0);
+      assert.match(await dialog(page).innerText(), /移除 珀紋牌[\s\S]*移除 青紋牌[\s\S]*HP 0 → 3/u);
+    }
+    await choose();
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), before);
+    await choose();
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      window.restoreRescueStorage = () => { Storage.prototype.setItem = original; };
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+    });
+    await action(page, "消耗成品並恢復").click();
+    assert.match(await dialog(page).getByRole("alert").innerText(), /成品與 HP 都沒有改變/u);
+    assert.deepEqual(await read(), before);
+    await page.evaluate(() => window.restoreRescueStorage());
+    await action(page, "消耗成品並恢復").evaluate(button => { button.click(); button.click(); });
+    const rescued = await read();
+    assert.equal(rescued.life.currentHp, 3);
+    assert.equal(rescued.items.some(entry => [ids[0], ids[1]].includes(entry.uid)), false);
+    assert.deepEqual(rescued.items.find(entry => entry.uid === ids[2]), before.items.find(entry => entry.uid === ids[2]));
+    assert.equal(rescued.items.filter(entry => entry.attuned).length, 2);
+    assert.equal(await launch.count(), 0);
+    await boot(page, url);
+    assert.equal((await read()).life.currentHp, 3);
+    assert.deepEqual((await read()).items, rescued.items);
+    console.log("珀燈人：只耗所選兩件親製同調成品、取消、配額失敗、連點、回復 HP 及重讀通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function testClassAlchemy(browser, url) {
+  const device = await browser.newContext({ viewport: { width: 375, height: 820 }, reducedMotion: "reduce" });
+  const page = await device.newPage();
+  const classId = "user-cl-rainbrew";
+  const featureId = `${classId}-f1`;
+  try {
+    await boot(page, url);
+    await page.evaluate(classId => {
+      const featureId = `${classId}-f1`;
+      const items = ["虹砂露", "息雨露", "微霧露"].map((name, index) => ({ id: `user-item-brew000${index + 1}`, name,
+        kind: "wondrous", use: "carried", rarity: "common", text: "瓶中的霧氣會隨搖晃改變顏色。", effects: { hitPoints: { perLevel: 2 } } }));
+      const record = { id: classId, name: "雨釀師", shortName: { medium: "雨釀", narrow: "釀", pdf: "釀" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [], spellcasting: { progression: "none" }, featureSeq: 2,
+        features: [{ n: 1, level: 1, name: "雨聲釀劑", text: "把雨聲封存到藥劑中。", crafting: { limit: 1, expiry: "nextLongRest" },
+          alchemy: { bank: "either", minLevel: 1 }, optionSet: { mode: "learn", count: 2, itemSeq: 3,
+            items: items.map(({ id, name }, index) => ({ n: index + 1, name, text: "依瓶上的說明使用。", template: { kind: "magic", id } })) } },
+        { n: 2, level: 1, name: "映雨釀劑", text: "瓶中的雨點映出光。", crafting: { limit: 1, expiry: "nextLongRest" },
+          alchemy: { bank: "none" }, optionSet: { mode: "learn", count: 1, itemSeq: 2,
+            items: items.slice(1).map(({ id, name }, index) => ({ n: index + 1, name, text: "依瓶上的說明使用。", template: { kind: "magic", id } })) } }] };
+      const result = UserContent.replaceLibrary({ version: 2, classes: [record], items });
+      if (!result.ok) throw new Error(`Expected the alchemy feature: ${JSON.stringify(result)}`);
+      applyStateObject({ class: "wizard", level: "3", race: "human", background: "soldier", con: "14", int: "14", hp: "13",
+        "auto-calculate-key-stats-toggle": true,
+        __multiclass: { enabled: true, classes: [{ classId: "warlock", level: 2 }, { classId, level: 1 }] },
+        __userContentPicks: { [featureId]: { options: [`${featureId}-o1`, `${featureId}-o2`] },
+          [`${classId}-f2`]: { options: [`${classId}-f2-o1`] } } });
+      if (!saveAllFields()) throw new Error("Expected the starting role to save.");
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, classId);
+    const read = () => page.evaluate(() => {
+      const data = collectStateObject();
+      return { items: Inventory.getState().items, slots: data.__spellSlotsUsed || {}, pact: data.__pactSlotsUsed || 0,
+        history: JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]"), autosave: getStoredCharacterAutosave() };
+    });
+    async function specify() {
+      await page.locator("#tabletop-action-tab-action").click();
+      await page.locator(`[data-action-option-key="${featureId}-brew"]`).click();
+      await page.locator("#tabletop-action-panel-action").getByRole("button", { name: "指定調製", exact: true }).click();
+      await dialog(page).getByLabel("方案", { exact: true }).selectOption(`${featureId}-o1`);
+      const slot = dialog(page).getByLabel("法術位", { exact: true });
+      assert.match(await slot.innerText(), /一般 1 環[\s\S]*契約 1 環/u);
+      await slot.selectOption(await slot.locator("option").filter({ hasText: "契約 1 環" }).getAttribute("value"));
+    }
+    await specify();
+    assert.match(await dialog(page).innerText(), /消耗契約 1 環法術位 1 格，將虹砂露 ×1 放入物品欄/u);
+    const before = await read();
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), before);
+    await specify();
+    await action(page, "調製").click();
+    const first = await read();
+    assert.deepEqual([first.items.map(item => item.magic.id), first.pact, first.history], [["user-item-brew0001"], 1, before.history]);
+    await page.evaluate(() => TabletopMode.setPanel("resources"));
+    async function longRest() {
+      await page.locator('[data-rest="longRest"]').click();
+      const choose = dialog(page).getByRole("checkbox", { name: "調製藥劑（雨聲釀劑）", exact: true });
+      assert.equal(await choose.isEnabled(), true);
+      await choose.check();
+    }
+    await longRest();
+    assert.match(await dialog(page).innerText(), /長休後消失的成品[\s\S]*虹砂露[\s\S]*本次調製的藥劑會在下次長休時消失/u);
+    await action(page, "取消").click();
+    assert.deepEqual(await read(), first);
+    await longRest();
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      window.restoreAlchemyStorage = () => { Storage.prototype.setItem = original; };
+      Storage.prototype.setItem = function (key, value) {
+        if (this === localStorage && key === "dndchar_autosave_protected_v1") throw new DOMException("full", "QuotaExceededError");
+        return original.call(this, key, value);
+      };
+    });
+    await action(page, "完成長休").click();
+    assert.match(await page.locator("#tabletop-rest-error").innerText(), /角色與物品欄沒有變更/u);
+    assert.deepEqual(await read(), first);
+    await page.evaluate(() => window.restoreAlchemyStorage());
+    await action(page, "完成長休").evaluate(button => { button.click(); button.click(); });
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem("dnd.diceRollHistory.v1") || "[]").length === 1);
+    const random = await read();
+    assert.equal(random.pact, 0);
+    assert.equal(random.items.length, 1);
+    assert.notEqual(random.items[0].uid, first.items[0].uid);
+    assert.equal(random.history[0].expression, "1d2");
+    assert.equal(random.items[0].magic.id, `user-item-brew000${random.history[0].total}`);
+    await boot(page, url);
+    await page.waitForFunction(uid => Inventory.entries().some(entry => entry.uid === uid), random.items[0].uid);
+    const restored = await read();
+    assert.deepEqual([restored.items, restored.history], [random.items, random.history]);
+    await page.evaluate(() => DiceRoller.rollExpression("1d6", { label: "複核藥劑骰史", notify: false }));
+    assert.deepEqual((await read()).history[1], random.history[0]);
+    const beforeFirstBottle = await page.evaluate(uid => {
+      if (!Inventory.remove(uid)) throw new Error("Expected to remove the previous potion.");
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("resources");
+      return TabletopMode.getLifeStatus().maximumHp;
+    }, random.items[0].uid);
+    await longRest();
+    await action(page, "完成長休").click();
+    const healed = await page.evaluate(() => TabletopMode.getLifeStatus());
+    assert.equal(healed.maximumHp, beforeFirstBottle + 12);
+    assert.equal(healed.currentHp, healed.maximumHp);
+    const nearCapacity = await page.evaluate(() => {
+      const inventory = Inventory.getState();
+      Inventory.restore({ ...inventory, items: Array.from({ length: Inventory.LIMITS.items - 1 },
+        (_, index) => ({ uid: `sample-${index}`, name: `樣品 ${index}`, quantity: 1 })) });
+      const getRandomValues = crypto.getRandomValues;
+      let rolls = 0;
+      crypto.getRandomValues = function (...args) {
+        rolls += 1;
+        return getRandomValues.apply(this, args);
+      };
+      window.finishCapacityProbe = () => { crypto.getRandomValues = getRandomValues; return rolls; };
+      return Inventory.entries().length;
+    });
+    const beforeCapacity = await read();
+    await longRest();
+    const otherBrew = dialog(page).getByRole("checkbox", { name: "調製藥劑（映雨釀劑）", exact: true });
+    await otherBrew.check();
+    await action(page, "完成長休").click();
+    assert.match(await page.locator("#tabletop-rest-error").innerText(), /物品欄空位不足/u);
+    assert.equal(await page.evaluate(() => window.finishCapacityProbe()), 0);
+    assert.deepEqual(await read(), beforeCapacity);
+    await otherBrew.uncheck();
+    await action(page, "完成長休").click();
+    const afterCapacity = await read();
+    assert.equal(afterCapacity.items.length, nearCapacity + 1);
+    assert.equal(afterCapacity.history.length, beforeCapacity.history.length + 1);
+    console.log("雨釀師：指定扣契約位、取消、長休到期騰位、整批空位預檢、單次隨機、配額回復、重讀與相同結果通過。");
+  } finally {
+    await device.close();
+  }
+}
+
+async function main() {
+  const server = http.createServer((req, res) => {
+    const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    const file = path.resolve(__dirname, `.${pathname === "/" ? "/index.html" : pathname}`);
+    if (!file.startsWith(__dirname + path.sep)) return res.writeHead(403).end();
+    fs.readFile(file, (error, data) => {
+      if (error) return res.writeHead(404).end();
+      const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8" };
+      res.setHeader("Content-Type", types[path.extname(file)] || "application/octet-stream");
+      res.end(data);
+    });
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
+    const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await test(browser, url);
+    await testCasting(browser, url);
+    await testDirectClassGrants(browser, url);
+    await testClassToggleStates(browser, url);
+    await testClassFeatureTable(browser, url);
+    await testClassActionConfirmation(browser, url);
+    await testClassActionAuthor(browser, url);
+    await testClassCrafting(browser, url);
+    await testClassAttunement(browser, url);
+    await testClassChargeConversion(browser, url);
+    await testClassSpellStorage(browser, url);
+    await testClassArmorModes(browser, url);
+    await testClassTurrets(browser, url);
+    await testGrowingCompanions(browser, url);
+    await testDyingRescue(browser, url);
+    await testClassAlchemy(browser, url);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

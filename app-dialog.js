@@ -201,7 +201,8 @@
     const text = document.createElement("span");
     text.className = "app-toast__message";
     toast.appendChild(text);
-    enableToastSwipe(toast);
+    if (options.passive === true) toast.dataset.passive = "true";
+    else enableToastSwipe(toast);
     reflowToasts(stack, () => {
       if (stack.children.length >= MAX_TOASTS) {
         const oldest = stack.firstElementChild;
@@ -353,6 +354,13 @@
       action.disabled = Boolean(disabled);
       if (!actionButtons.some(button => button.hasAttribute("aria-busy"))) actionButtons[index].disabled = action.disabled;
     };
+    contentControls.setActionLabel = (index, label) => {
+      const action = customActions?.[index];
+      const button = actionButtons[index];
+      if (!action || !button) return;
+      action.label = String(label);
+      if (!button.hasAttribute("aria-busy")) button.textContent = action.label;
+    };
 
     surface.append(header, body);
     // A dialog whose content holds every control (for example the share link) has no footer.
@@ -466,7 +474,7 @@
             actionController = null;
             if (root.isConnected) {
               actionButtons.forEach((item, actionIndex) => { item.disabled = Boolean(customActions[actionIndex]?.disabled); });
-              button.textContent = label;
+              button.textContent = String(action.label || "關閉");
               button.removeAttribute("aria-busy");
               button.focus();
             }

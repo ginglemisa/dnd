@@ -7939,7 +7939,7 @@ async function verifyInventoryPersistence(browser, url) {
     } finally { await chargesShared.close(); }
     await page.goto(url);
     assert.deepEqual(await chargesSnapshot(page), chargesExpected, "spending charges on a shared page does not touch the viewer's save");
-    // 妙手 13 級「物盡其用」同調 4 件：autosave、JSON、分享都還原 4 件；讀檔只以任何角色可能的最大值 4 為界（第 5 件清掉）。
+    // 妙手 13 級「物盡其用」同調 4 件：autosave、JSON、分享都還原 4 件；讀檔也保留其他角色的第五件同調。
     // 12 級（或換職業）的存檔帶 4 件同調時保留、標示超過上限，由玩家自己結束；分享模式照樣只顯示。
     const attuneItems = [
       { uid: "ring", quantity: 1, attuned: true, worn: true, magic: { id: "ring-of-protection" } },
@@ -7976,11 +7976,11 @@ async function verifyInventoryPersistence(browser, url) {
         }
       } finally { await attuneShared.close(); }
     }
-    // 降到 12 級：同調保留、按鈕標示超過上限；第 5 件同調在讀檔時清掉。
+    // 降到 12 級：同調保留、按鈕標示超過上限；第五件也按新硬上限還原。
     await page.evaluate(() => { const level = document.getElementById("level"); level.value = "12"; level.dispatchEvent(new Event("change", { bubbles: true })); });
     assert.deepEqual(await attuneSnapshot(page), [attuneExpected[0], { count: 4, max: 3, needed: true, over: true }, "同調 4/3", true], "dropping to level 12 keeps the attunements and flags the excess");
     await page.evaluate(items => applyStateObject({ class: "fighter", level: "13", mainHand: "", offHand: "", armor: "", __inventory: { version: 1, items: [...items, { uid: "periapt", quantity: 1, attuned: true, magic: { id: "periapt-of-wound-closure" } }] } }), attuneItems);
-    assert.deepEqual(await attuneSnapshot(page), [attuneExpected[0], { count: 4, max: 3, needed: true, over: true }, "同調 4/3", true], "loading keeps at most four attunements, even for another class");
+    assert.deepEqual(await attuneSnapshot(page), [[...attuneExpected[0], "periapt"], { count: 5, max: 3, needed: true, over: true }, "同調 5/3", true], "loading keeps the fifth attunement, even for another class");
     // 屬性有效值不存檔：屬性欄存原值，autosave、JSON、分享還原後由物品重新算出。
     const abilityState = { class: "fighter", level: "5", str: "16", dex: "14", con: "12", mainHand: "雷神之錘（戰錘）", offHand: "", armor: "", __inventory: { version: 1, items: [
       { uid: "hammer", itemId: "戰錘", quantity: 1, attuned: true, magic: { id: "hammer-of-thunderbolts" } },
@@ -8770,7 +8770,6 @@ async function verifyMulticlassSaveFormat(browser, url) {
       return { loaded, autosave, exported, share, single, off, version: CHARACTER_STATE_VERSION };
     }, character);
     const fighterSubclass = result.loaded.entries[0][2];
-    assert.equal(result.version, 7, "the save format is version 7");
     assert.deepEqual(result.loaded.entries, [["fighter", 5, fighterSubclass], ["wizard", 3, result.loaded.wizardSubclass], ["rogue", 2, ""]],
       "the starting class comes first, then the other classes; the pending class is left out");
     assert.deepEqual([result.loaded.total, result.loaded.enabled, result.loaded.rogueSubclass, result.loaded.used], [10, true, "", [2, 1, 0]],
@@ -8779,7 +8778,7 @@ async function verifyMulticlassSaveFormat(browser, url) {
     assert.deepEqual(result.loaded.options, character.__multiclass.classes[0].options, "other classes' options are kept on the character");
     for (const route of ["autosave", "exported"]) {
       assert.deepEqual([result[route].__saveVersion, result[route].class, result[route].level, result[route].__multiclass, result[route].__hitDiceUsed],
-        [7, "fighter", "5", character.__multiclass, character.__hitDiceUsed], `${route} keeps the other classes, the missing subclass id and hit dice used`);
+        [result.version, "fighter", "5", character.__multiclass, character.__hitDiceUsed], `${route} keeps the other classes, the missing subclass id and hit dice used`);
     }
     assert.deepEqual([result.share.__multiclass, Object.hasOwn(result.share, "__hitDiceUsed")], [character.__multiclass, false], "share carries the classes but not hit dice used");
     assert.deepEqual(result.single, { entries: [["fighter", 5, fighterSubclass]], enabled: true, collected: { enabled: true, classes: [] }, closed: true },
@@ -8826,14 +8825,14 @@ async function verifyMulticlassSaveFormat(browser, url) {
     assert.deepEqual(await page.evaluate(() => [getCharacterClassEntries().map(entry => entry.classId), getCharacterTotalLevel(), getCharacterHitDiceUsed("fighter"), getCharacterMulticlassState()]),
       [["fighter", "wizard", "rogue"], 10, 2, character.__multiclass], "autosave restores multiclass after reload");
 
-    // JSON 匯入：合格的換上並存成第 7 版；不合格的（等級加起來超過 20）不套用、不覆寫原存檔。
+    // JSON 匯入：合格的換上並存成目前版本；不合格的（等級加起來超過 20）不套用、不覆寫原存檔。
     const imported = multiclassCharacter({ class: "cleric", level: "4", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 2, subclassId: "" }] }, __hitDiceUsed: { druid: 1 } });
     await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
     await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "multiclass.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)) })]);
     await page.waitForFunction(() => document.getElementById("class").value === "cleric" && !autosaveRestoreBlocked);
     const afterImport = await page.evaluate(() => [getCharacterClassEntries().map(entry => [entry.classId, entry.level]), getCharacterHitDiceUsed("druid"),
       JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__multiclass, JSON.parse(dndStorage.getItem("dndchar_autosave_v1")).__saveVersion]);
-    assert.deepEqual(afterImport, [[["cleric", 4], ["druid", 2]], 1, imported.__multiclass, 7], "JSON import restores multiclass and saves version 7");
+    assert.deepEqual(afterImport, [[["cleric", 4], ["druid", 2]], 1, imported.__multiclass, result.version], "JSON import restores multiclass at the current save version");
     const beforeBad = await page.evaluate(() => dndStorage.getItem("dndchar_autosave_v1"));
     const bad = { ...imported, __multiclass: { enabled: true, classes: [{ classId: "druid", level: 17 }] } };
     await page.locator("#import-json-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
@@ -8883,7 +8882,7 @@ async function verifyMulticlassSaveFormat(browser, url) {
       assert.equal(await casterShare.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); return getCharacterTotalLevel(); }), 10);
     } finally { await casterShare.close(); }
     assert.deepEqual(pageErrors, [], "no page errors with several classes");
-    console.log("Multiclass save format: version 7, other classes and their options on autosave/JSON/share, hit dice used per class (not shared), validation rejects bad data as a whole.");
+    console.log(`Multiclass save format: version ${result.version}, other classes and their options on autosave/JSON/share, hit dice used per class (not shared), validation rejects bad data as a whole.`);
   } finally { await page.close(); }
 }
 
@@ -9833,9 +9832,9 @@ function userFeatCharacter(extra = {}) {
     "feat-choice-fighter-level-4": "user-feat-guard001", "feat-choice-human-origin": "user-feat-nightow1", __userContent: userFeatContent(), ...extra };
 }
 
-// 內容庫裡的整份資料（六個種類都在，沒有作品的是空陣列）。
-function fullUserLibrary(content = {}) {
-  return { version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+// 目前版本的整份內容庫（沒有作品的種類是空陣列）。
+function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
+  return { version: 2, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -10018,7 +10017,7 @@ async function verifyUserFeatPersistence(browser, url) {
         result[`${name}Library`] = UserContent.inspectLibrary(cases[name]).status === "invalid" ? "rejected" : "accepted";
       }
       // 內容庫版本比這個頁面認得的新：照存檔版本較新的方式拒絕（提示重新整理）。
-      try { validateCharacterState({ class: "fighter", __userContent: { version: 2, feats: [] } }); result.newerVersion = "accepted"; }
+      try { validateCharacterState({ class: "fighter", __userContent: { version: UserContent.VERSION + 1, feats: [] } }); result.newerVersion = "accepted"; }
       catch (error) { result.newerVersion = error.newerCharacterState === true ? "newer" : `other: ${error.message}`; }
       const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: value }); return true; } catch (_error) { return false; } };
       result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: `${long(11)}${index}`,
@@ -10040,7 +10039,7 @@ async function verifyUserFeatPersistence(browser, url) {
         const value = { version: 1, feats: [], companions: [{ id: "user-pet-aaaaaaaa", name: "影狼", note: long(15000) }], futureEmpty: [],
           ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } };
         const normalized = UserContent.normalizeLibrary(value);
-        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: 1, feats: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
+        return accepts(value) && JSON.stringify(normalized) === JSON.stringify({ version: UserContent.VERSION, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
           companions: value.companions, futureEmpty: [], ...Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`future${index}`, [{ id: `x${index}` }]])), memo: { a: 1 } })
           && accepts({ version: 1, feats: [], companions: Array.from({ length: 60 }, (_, index) => ({ id: `user-pet-${String(index).padStart(8, "0")}` })) });
       })();
@@ -10049,9 +10048,11 @@ async function verifyUserFeatPersistence(browser, url) {
       result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
       // 頂層不認得的種類原樣保存，不算進「不認得的欄位」額度（KINDS 的每一種都有正式檢查了：職業選項 4d、種族 5a、物品 6a、背景第 8 步）。
       result.rawKindsKept = (() => {
-        const value = { version: 1, feats: [], subclasses: [], races: [],
-          spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], companions: [{ id: "user-pet-aaaaaaaa", note: long(9000) }] };
-        return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify(value);
+        const works = { subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
+          companions: [{ id: "user-pet-aaaaaaaa", note: long(9000) }] };
+        const value = { version: 1, feats: [], ...works };
+        const expected = { version: UserContent.VERSION, feats: [], classes: [], ...works };
+        return accepts(value) && JSON.stringify(UserContent.normalizeLibrary(value)) === JSON.stringify(expected);
       })();
       // 先決條件「已有某專長」（專長 ID 字串，找不到的也照存）與「軍用武器熟練」；空字串、不是字串、太長、控制字元整份拒絕。
       result.featConditions = accepts({ version: 1, feats: [feat("featcond", { prerequisite: { mode: "any", conditions: [{ kind: "feat", feat: "擒抱者" },
@@ -14173,10 +14174,11 @@ async function verifyUserLibraryImport(browser, url) {
     await waitImported("Imported-E");
     assert.deepEqual(await storedLibrary(), fullUserLibrary(), "importing a file with an empty library empties it");
 
-    // 沒有 libraryConfirmed 標記的暫存（舊版頁面發起的）：內容庫改成只加入。
+    // 舊頁發起的暫存沒有 libraryConfirmed 或受保護格子的備份：原本的角色仍可匯入，內容庫改成只加入。
     await seed([keep]);
     await page.evaluate(([key, data]) => sessionStorage.setItem(key, JSON.stringify({ version: 1, id: "old-page-staging", data,
-      previous: Object.fromEntries(APP_STORAGE_KEYS.map(name => [name, dndStorage.getItem(name)])) })), [pendingKey, file("Imported-F", { __userContent: { version: 1, feats: [fresh] } })]);
+      previous: Object.fromEntries(APP_STORAGE_KEYS.filter(name => name !== PROTECTED_AUTO_SAVE_KEY).map(name => [name, dndStorage.getItem(name)])) })),
+    [pendingKey, file("Imported-F", { __userContent: { version: 1, feats: [fresh] } })]);
     await page.goto(url);
     await waitImported("Imported-F");
     assert.deepEqual((await storedLibrary()).feats.map(item => item.id), [keep.id, fresh.id], "staging without the confirmation marker merges instead of replacing");
@@ -14192,9 +14194,10 @@ async function verifyUserLibraryImport(browser, url) {
     assert.deepEqual([await stored(libraryKey), JSON.parse(await page.evaluate(key => sessionStorage.getItem(key), pendingKey)).previous[libraryKey],
       await page.evaluate(() => UserContent.getState().feats.length)],
     [libraryBeforeFailure, libraryBeforeFailure, 2], "a failed import writes the library back and keeps its copy in the staging");
-    // 舊版頁面的暫存沒有內容庫那一格：失敗時原內容庫照樣不變，也不算暫存格式錯誤。
+    // 舊頁的暫存沒有內容庫與受保護格子的備份：失敗時原內容庫照樣不變。
     await page.evaluate(([key, data]) => sessionStorage.setItem(key, JSON.stringify({ version: 1, id: "old-page-failure", data,
-      previous: Object.fromEntries(APP_STORAGE_KEYS.map(name => [name, dndStorage.getItem(name)])) })), [pendingKey, file("Boom", { __userContent: { version: 1, feats: [fresh] } })]);
+      previous: Object.fromEntries(APP_STORAGE_KEYS.filter(name => name !== PROTECTED_AUTO_SAVE_KEY).map(name => [name, dndStorage.getItem(name)])) })),
+    [pendingKey, file("Boom", { __userContent: { version: 1, feats: [fresh] } })]);
     await page.goto(url);
     await page.waitForFunction(() => autosaveRestoreBlocked === true);
     assert.equal(await stored(libraryKey), libraryBeforeFailure, "an old staging copy without the library slot never damages the library");
@@ -14263,7 +14266,7 @@ async function verifyPrelaunchLimits(browser, url) {
   try {
     await open();
     assert.deepEqual(await page.evaluate(() => ({ ...UserContent.ADD_LIMITS })),
-      { feats: 8, subclasses: 3, races: 3, spells: 20, items: 12, backgrounds: 3, classOptions: 15, creatures: 3, optionLibraries: 3 }, "the add limits are the ones decided on 12-01 (option library: 21.37)");
+      { feats: 8, classes: 3, subclasses: 3, races: 3, spells: 20, items: 12, backgrounds: 3, classOptions: 15, creatures: 3, optionLibraries: 3 }, "the library uses the decided add limits for each kind");
 
     // 舊上限內、超過新上限的內容庫照舊讀得懂、寫得進去；新增擋下，編輯、刪除照常。
     const over = await page.evaluate(async ([feats, spells]) => {
@@ -14579,7 +14582,8 @@ async function verifyUserLibraryTabs(browser, url) {
       .includes("總覽開著時新增"));
     const listed = await overviewNames();
     const readable = await stored(libraryKey);
-    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, JSON.stringify({ version: 2, feats: "新版的格式" })]);
+    const newer = await page.evaluate(() => JSON.stringify({ version: UserContent.VERSION + 1, feats: "新版的格式" }));
+    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
     await page.waitForFunction(() => !document.querySelector('.app-dialog[data-variant="user-library-overview"] .user-library-banner').hidden);
     assert.deepEqual([await mergeButton.isDisabled(), await overview.locator(".user-library-item__edit").evaluateAll(buttons => buttons.length > 0 && buttons.every(button => button.disabled)),
       await overview.locator('[data-kind="feats"] .user-content-add').isDisabled(), (await statusToasts()).length, await overviewNames()],
@@ -14593,7 +14597,6 @@ async function verifyUserLibraryTabs(browser, url) {
     await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, beforeOverview]);
     await page.waitForFunction(() => UserContent.getState().feats.length === 2);
     await openEditor(keep.id);
-    const newer = JSON.stringify({ version: 2, feats: "新版的格式" });
     await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
     await page.waitForFunction(() => !document.getElementById("user-feat-library-notice")?.hidden
       && document.getElementById("user-feat-library-notice").textContent.includes("較新版本"));
@@ -14692,7 +14695,7 @@ async function verifyUserLibraryTabs(browser, url) {
   }
 }
 
-// 內容庫的版本轉換（user-content.js 的 LIBRARY_MIGRATIONS，純 Node）：把程式換成假的第 2 版（加一個第 1 版 → 第 2 版的轉換）載入，
+// 內容庫的版本轉換（user-content.js 的 LIBRARY_MIGRATIONS，純 Node）：驗證實際的 1 → 2 轉換，再加測一個模擬的 2 → 3 轉換，
 // 第 1 版的資料（舊備份、舊分享連結）先轉換再驗證、轉換不改傳入的資料；比程式新的是 newer；少了轉換、版本不是正整數都讀不懂。
 function verifyUserLibraryMigrations() {
   const source = fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8");
@@ -14709,25 +14712,29 @@ function verifyUserLibraryMigrations() {
   };
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
-  // 目前的程式：第 1 版、沒有轉換。
   const current = load([]);
-  assert.equal(current.VERSION, 1);
-  assert.deepEqual(["ok", "newer", "invalid", "invalid"].map((_, index) => current.inspectLibrary([{ version: 1, feats: [feat] }, { version: 2, feats: [] },
-    { version: 0, feats: [] }, { version: 1.5, feats: [] }][index]).status), ["ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
-  // 假的第 2 版：轉換在每個專長名稱後面加「二」。
-  const migration = "Object.freeze({ 1: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: `${item.name}二` })) }) })";
-  const v2 = load([["const VERSION = 1;", "const VERSION = 2;"], ["const LIBRARY_MIGRATIONS = Object.freeze({});", `const LIBRARY_MIGRATIONS = ${migration};`]]);
+  assert.equal(current.VERSION, 2);
+  assert.deepEqual([1, 2, 3, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
+    ["ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
   const old = { version: 1, feats: [feat], companions: [{ id: "user-pet-aaaaaaaa" }] };
   const before = JSON.stringify(old);
-  const inspected = v2.inspectLibrary(old);
+  const inspected = current.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  assert.deepEqual(plain(inspected.library), { version: 2, feats: [{ ...feat, name: "舊版二" }], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
-    companions: [{ id: "user-pet-aaaaaaaa" }] }, "the migration runs and unknown kinds are kept");
+  const expected = { version: 2, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
+    companions: old.companions };
+  assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
+  assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
-  assert.equal(v2.inspectLibrary({ version: 2, feats: [feat] }).status, "ok");
-  assert.equal(v2.inspectLibrary({ version: 3, feats: [] }).status, "newer");
+  const updateVersion = ["const VERSION = 2;", "const VERSION = 3;"];
+  const migrationStart = "function migrateLibrary(value) {";
+  const v3WithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
+    [migrationStart, `const LIBRARY_MIGRATIONS = Object.freeze({ ...previousMigrations,
+      2: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "三" })) }) });
+    ${migrationStart}`]]);
+  assert.deepEqual(plain(v3WithMigration.inspectLibrary(old).library), { ...expected, version: 3, feats: [{ ...feat, name: "舊版三" }] },
+    "migration runs every step through the current version");
   // 第 3 版的程式少了第 2 版 → 第 3 版的轉換：第 1、2 版都讀不懂（不會悄悄當成空的）。
-  const v3 = load([["const VERSION = 1;", "const VERSION = 3;"], ["const LIBRARY_MIGRATIONS = Object.freeze({});", `const LIBRARY_MIGRATIONS = ${migration};`]]);
+  const v3 = load([updateVersion]);
   assert.deepEqual([v3.inspectLibrary({ version: 1, feats: [] }).status, v3.inspectLibrary({ version: 2, feats: [] }).status], ["invalid", "invalid"],
     "a missing migration step makes the library unreadable");
   // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
@@ -14880,7 +14887,7 @@ async function verifyUserLibraryMerge(browser, url) {
     assert.match(await message("無法從這個檔案加入"), /超過 2 MiB/u, "a file over 2 MiB is rejected before reading");
     await addFile({ class: "wizard", __saveVersion: 999, __userContent: { version: 1, feats: [] } });
     assert.match(await message("無法從這個檔案加入"), /較新版本的網站存的/u, "a newer save version explains itself");
-    await addFile({ class: "wizard", __userContent: { version: 2, feats: [] } });
+    await addFile({ class: "wizard", __userContent: { version: await page.evaluate(() => UserContent.VERSION + 1), feats: [] } });
     assert.match(await message("無法從這個檔案加入"), /較新版本的網站存的/u, "a newer library version explains itself");
     assert.deepEqual([await stored(libraryKey), await stored(autoKey), await characterState()], [unchanged, autosave, character], "rejected files change nothing");
 
@@ -14904,6 +14911,7 @@ async function verifyUserLibraryMerge(browser, url) {
       group.querySelector(".user-library-kind__count").textContent, Array.from(group.querySelectorAll(".user-library-item__name"), node => node.textContent),
       group.querySelectorAll(".user-library-item__edit").length, group.querySelector(".user-library-kind__note")?.textContent || ""])),
     [["feats", `${local} 個（上限 8）`, JSON.parse(unchanged).feats.map(item => item.name), local, ""],
+      ["classes", "0 個（上限 3）", [], 0, ""],
       ["subclasses", "0 個（上限 3）", [], 0, ""],
       ["races", "0 個（上限 3）", [], 0, ""],
       ["backgrounds", "1 個（上限 3）", ["鴉人"], 1, ""],
@@ -14963,7 +14971,7 @@ async function verifyUserLibraryMerge(browser, url) {
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
 
     // 內容庫讀不懂（另一個分頁的新版網站寫的）：按鈕停用；就算直接呼叫，那一格也不被改，說明重新整理。
-    const newer = JSON.stringify({ version: 2, feats: "新版的格式" });
+    const newer = await page.evaluate(() => JSON.stringify({ version: UserContent.VERSION + 1, feats: "新版的格式" }));
     await page.evaluate(([key, value]) => { dndStorage.setItem(key, value); UserContent.load(); AppDialog.dismissToasts(); }, [libraryKey, newer]);
     await openOverview();
     assert.equal(await overview.getByRole("button", { name: "從 JSON 檔加入", exact: true }).isDisabled(), true, "an unreadable library disables adding from a file");
@@ -15017,7 +15025,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", { key: "dnd.userContentLibrary.v1" })));
     await page.waitForFunction(() => document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-kind[data-kind="feats"] .user-library-item').length === 4);
     assert.deepEqual(await overview.evaluate(dialog => Array.from(dialog.querySelectorAll(".user-library-kind"), group => [group.dataset.kind, group.open])),
-      [["feats", true], ["subclasses", false], ["races", true], ["backgrounds", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
+      [["feats", true], ["classes", true], ["subclasses", false], ["races", true], ["backgrounds", true], ["spells", true], ["items", true], ["classOptions", true], ["creatures", true]], "a collapsed group stays collapsed when the overview redraws");
     await page.keyboard.press("Escape");
     await overview.waitFor({ state: "detached" });
 

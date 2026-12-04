@@ -6447,6 +6447,96 @@ async function verifyUserSubclassResourceButtons(browser, url) {
   }
 }
 
+async function verifyUserSubclassActionConfirmation(browser, url) {
+  const context = await browser.newContext();
+  try {
+    const page = await context.newPage();
+    const editor = await context.newPage();
+    const subclassId = "user-sc-cloudday";
+    const actionKey = `${subclassId}-f1-a1`;
+    const resourceKey = `${subclassId}-f1-r`;
+    const library = { version: 1, feats: [], subclasses: [{
+      id: subclassId, class: "fighter", name: "雲石守衛", shortName: "雲石", featureSeq: 1,
+      features: [{
+        n: 1, level: 3, name: "雲石擊", text: "用雲石之力攻擊。",
+        resource: { uses: { kind: "fixed", count: 4 }, recover: { short: 0 }, pool: true },
+        actionSeq: 1, actions: [{ n: 1, mode: "action", label: "雲石擊", level: 3, dice: "1d6", use: { from: "self", cost: 1 } }]
+      }]
+    }] };
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.DiceRoller && window.ActionPanel);
+    await page.evaluate(({ library, subclassId }) => {
+      const saved = UserContent.replaceLibrary(library);
+      if (!saved.ok) throw new Error(`Could not install subclass fixture: ${JSON.stringify(saved)}`);
+      applyStateObject({ class: "barbarian", level: "1", race: "human", background: "soldier", str: "14",
+        __multiclass: { enabled: true, classes: [{ classId: "fighter", level: 5, subclassId }] } });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, { library, subclassId });
+    await editor.goto(url);
+    await editor.waitForFunction(id => window.UserContent?.getState()?.subclasses.some(item => item.id === id), subclassId);
+    const panel = page.locator("#tabletop-action-panel-action");
+    const option = panel.locator(`[data-action-option-key="${actionKey}"]`);
+    const openUse = async () => {
+      await option.click();
+      await panel.locator(".tabletop-action-resource-use").click();
+      const confirmation = page.getByRole("alertdialog").filter({ hasText: "使用雲石擊" });
+      await confirmation.waitFor();
+      return confirmation;
+    };
+    const read = () => page.evaluate(key => ({
+      used: TabletopMode.getBuiltInResourceSpent(key) || 0,
+      history: JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]")
+    }), resourceKey);
+    const updateAction = changes => editor.evaluate(({ subclassId, changes }) => {
+      const library = UserContent.getState();
+      const feature = library.subclasses.find(item => item.id === subclassId).features[0];
+      if (changes) Object.assign(feature.actions[0], changes);
+      else delete feature.actions;
+      return UserContent.replaceLibrary(library);
+    }, { subclassId, changes });
+    const rejected = page.locator(".app-toast__message").filter({ hasText: "這次沒有消耗資源，也沒有擲骰。" });
+
+    await page.click("#tabletop-action-tab-action");
+    const before = await read();
+    assert.deepEqual(before, { used: 0, history: [] });
+    let confirmation = await openUse();
+    assert.match(await confirmation.textContent(), /消耗 1 點雲石擊（4 → 3），擲 1d6/u);
+    assert.equal((await updateAction({ dice: "1d8", use: { from: "self", cost: 2 } })).ok, true);
+    await page.waitForFunction(id => UserContent.getState()?.subclasses.find(item => item.id === id)?.features[0].actions[0].dice === "1d8", subclassId);
+    await confirmation.getByRole("button", { name: "使用能力" }).click();
+    await rejected.waitFor();
+    assert.deepEqual(await read(), before, "the old confirmation cannot spend the old cost or roll either die");
+    await page.evaluate(() => AppDialog.dismissToasts());
+
+    confirmation = await openUse();
+    assert.match(await confirmation.textContent(), /消耗 2 點雲石擊（4 → 2），擲 1d8/u);
+    await confirmation.getByRole("button", { name: "使用能力" }).click();
+    await page.waitForFunction(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").length === 1);
+    const after = await read();
+    assert.deepEqual([after.used, after.history.map(roll => roll.expression)], [2, ["1d8"]]);
+    const diceClose = page.locator("#dice-roller-close");
+    if (await diceClose.isVisible()) await diceClose.click();
+
+    confirmation = await openUse();
+    assert.equal((await updateAction(null)).ok, true);
+    await page.waitForFunction(id => {
+      const feature = UserContent.getState()?.subclasses.find(item => item.id === id)?.features[0];
+      return feature?.resource?.pool === true && !feature.actions;
+    }, subclassId);
+    await confirmation.getByRole("button", { name: "使用能力" }).click();
+    await rejected.waitFor();
+    assert.deepEqual(await read(), after, "the deleted action cannot spend its retained resource or roll again");
+    await option.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => ActionPanel.getTabletopOptions("action")
+      .some(item => item.resourceKey === "fighter-action-surge")), true, "built-in fighter actions remain available");
+  } finally {
+    await context.close();
+  }
+  console.log("Custom subclass action confirmation: cross-tab cost, dice and removal passed for a multiclass character.");
+}
+
 // 原創擴充的內容檔專長（source: extended）：次數資源與「使用能力」扣次數（useResource）、跑酷高手的攀爬速度（grants.movement）、
 // 苦中作樂的工具名額（grants.tools）與道聽塗說的技能選擇提醒；背景給的起源專長也算。
 async function verifyOriginalExpansionFeats(browser, url) {
@@ -7489,6 +7579,7 @@ async function main() {
     await verifyUserFeatDice(browser, url);
     await verifyUserFeatResourceUse(browser, url);
     await verifyUserSubclassResourceButtons(browser, url);
+    await verifyUserSubclassActionConfirmation(browser, url);
     await verifyUserSubclassOptionsTabletop(browser, url);
     await verifyUserClassOptionsTabletop(browser, url);
     await verifyUserGrantedSpellsTabletop(browser, url);
