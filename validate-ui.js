@@ -438,6 +438,49 @@ async function verifyUtilityMenuLayout(page) {
   await page.setViewportSize({ width: 390, height: 844 });
 }
 
+async function verifyShareMenuLayout(page) {
+  for (const width of [320, 390, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator("#utility-menu-toggle").click();
+    const menu = page.locator("#utility-menu");
+    const layout = await menu.evaluate(root => {
+      // 從實際位置讀出每一列；獨立一列的按鈕也必須真的佔滿兩欄。
+      const rows = grid => {
+        const result = [];
+        const bounds = grid.getBoundingClientRect();
+        let top;
+        for (const item of grid.children) {
+          if (!item.getClientRects().length) continue;
+          const box = item.getBoundingClientRect();
+          if (box.top !== top) result.push([]);
+          top = box.top;
+          const id = item.id || item.querySelector("input").id;
+          const full = Math.abs(box.width - bounds.width) < 1;
+          result[result.length - 1].push(full ? id + ":full" : id);
+        }
+        return result;
+      };
+      return {
+        groups: Array.from(root.querySelectorAll(".utility-menu__grid"), rows),
+        settings: rows(root.querySelector(".utility-menu__settings-row")),
+        fits: Array.from(root.querySelectorAll(".utility-menu__button, .utility-menu__setting")).every(item => item.scrollWidth <= item.clientWidth + 1)
+      };
+    });
+    assert.deepEqual(layout.groups, [
+      [["tabletop-mode-toggle:full"]],
+      [["switch-character-btn:full"], ["export-json-btn", "export-pdf-btn"]],
+      [["first-table-tour-btn", "al-rules-btn"], ["bestiary-viewer-btn", "reference-deities-btn"], ["open-sheet-download-btn", "open-qr-btn"]],
+      []
+    ], `share menu rows at ${width}px`);
+    assert.deepEqual(layout.settings, [["dice-system-toggle", "scroll-buttons-toggle"], ["classic-theme-toggle", "color-mode-toggle"]]);
+    assert(layout.fits, `share menu labels fit at ${width}px`);
+    assert.equal(await menu.locator(".utility-menu__system").isVisible(), false);
+    assert.equal(await menu.locator("#multiclass-toggle").isDisabled(), true);
+    assert.equal(await menu.locator("#first-table-tour-btn").isEnabled(), true);
+    await page.locator("#utility-menu-toggle").click();
+  }
+}
+
 async function verifyAppearanceAndLayout(browser, page, url) {
   const screenshot = async name => {
     if (!process.env.DND_UI_SCREENSHOT_DIR) return;
@@ -9645,7 +9688,6 @@ async function verifyShareReadonlyMode(browser, url) {
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
   };
   const openShare = async state => openHash(await hashOf(state));
   const localSnapshot = () => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])));
@@ -9706,45 +9748,7 @@ async function verifyShareReadonlyMode(browser, url) {
     }), [2, true, true], "rest choices still work");
     await page.evaluate(() => { TabletopMode.setMode("sheet"); });
 
-    // 選單：隱藏的項目、保留現狀的項目與沒有空洞的版面。
-    for (const [width, height] of [[1100, 900], [390, 844]]) {
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(100);
-      await page.locator("#utility-menu-toggle").click();
-      await page.locator("#tabletop-mode-toggle").waitFor();
-      for (const selector of ["#help-quick-build-btn", "#set-default-abilities", "#restart-onboarding-btn", "#clear-storage-btn", "#user-library-btn", ".utility-menu__system", ".utility-menu__setting--auto-calc", "#import-json-btn", ".share-url-btn"]) {
-        assert.equal(await page.locator(selector).isVisible(), false, `${selector} is hidden at ${width}`);
-      }
-      for (const selector of ["#tabletop-mode-toggle", "#adventure-journal-btn", "#export-json-btn", "#export-pdf-btn", "#open-sheet-download-btn", "#open-qr-btn", "#first-table-tour-btn", "#al-rules-btn", "#bestiary-viewer-btn", "#reference-deities-btn"]) {
-        assert.equal(await page.locator(selector).isVisible(), true, `${selector} stays at ${width}`);
-      }
-      // 沒有自動計算時，其餘開關依序補位：擲骰功能｜捲動按鈕、切換主題｜開放兼職（停用、顯示角色的狀態），暗色模式在最後一列左欄。
-      assert.equal(await page.evaluate(() => {
-        const [dice, scroll, theme, multiclass, dark] = [".utility-menu__setting--dice", ".utility-menu__setting--scroll", ".utility-menu__setting--theme", ".utility-menu__setting--multiclass", ".utility-menu__setting--dark"].map(selector => document.querySelector(selector).getBoundingClientRect());
-        const row = document.querySelector(".utility-menu__settings-row").getBoundingClientRect();
-        return Math.abs(dice.top - scroll.top) < 1 && Math.abs(dice.left - row.left) < 1 && Math.abs(theme.top - multiclass.top) < 1 && Math.abs(theme.left - row.left) < 1
-          && Math.abs(dark.left - row.left) < 1 && dark.top > theme.top && document.getElementById("multiclass-toggle").disabled;
-      }), true, `share-mode settings keep two columns at ${width}`);
-      assert.equal(await page.locator("#first-table-tour-btn").isDisabled(), false, "the tabletop tour stays available");
-      // 隱藏的按鈕不佔格：每區照 DOM 順序兩兩一列，只有最後一格可能空著；畫面順序就是鍵盤焦點順序。
-      assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#utility-menu .utility-menu__grid")].map(grid => {
-        const box = grid.getBoundingClientRect();
-        // 「冒險者聯盟規則」獨占一整列（另外檢查是全寬）；少了「認識角卡」後最上面的「初次遊玩」也橫跨兩欄。其他按鈕兩兩一列。
-        const full = button => { const rect = button.getBoundingClientRect(); return Math.abs(rect.left - box.left) < 1 && Math.abs(rect.right - box.right) < 1; };
-        if (![...grid.children].filter(button => button.getClientRects().length && button.classList.contains("utility-menu__button--wide")).every(full)) return false;
-        const wide = [...grid.children].filter(button => button.getClientRects().length && full(button));
-        const visible = [...grid.children].filter(button => button.getClientRects().length && !wide.includes(button));
-        return [...wide.map(button => button.id), ...(visible.every((button, index) => {
-          const rect = button.getBoundingClientRect();
-          const previous = visible[index - 1]?.getBoundingClientRect();
-          const column = index % 2 === 0 ? Math.abs(rect.left - box.left) < 1 : Math.abs(rect.right - box.right) < 1;
-          const row = !previous || (index % 2 ? Math.abs(rect.top - previous.top) < 1 : rect.top >= previous.bottom);
-          return column && row;
-        }) ? visible.map(button => button.id) : ["holes"])];
-      })), [["tabletop-mode-toggle", "adventure-journal-btn"], ["export-json-btn", "export-pdf-btn"],
-        ["first-table-tour-btn", "al-rules-btn", "bestiary-viewer-btn", "reference-deities-btn", "open-sheet-download-btn", "open-qr-btn"], []], `menu rows leave no holes at ${width}`);
-      await page.locator("#utility-menu-toggle").click();
-    }
+    await verifyShareMenuLayout(page);
     await page.setViewportSize({ width: 1100, height: 900 });
 
     // 提醒框：定稿文案、收合只留第一行、狀態只留當次畫面。
