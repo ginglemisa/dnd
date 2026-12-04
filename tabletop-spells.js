@@ -765,8 +765,25 @@
     });
   }
 
+  function getSpellOutcomeBonuses(classId) {
+    const magic = globalScope.TabletopMode?.getMagicEffects?.() || globalScope.getActiveMagicEffects?.();
+    const grants = (globalScope.getActiveEffectSpellBonuses?.(globalScope.TabletopMode?.getEffectSources?.()) || [])
+      .filter(grant => !grant.classId || grant.classId === classId);
+    const bonuses = {};
+    for (const [kind, key] of [["damage", "spellDamage"], ["healing", "spellHealing"]]) {
+      const applicable = grants.filter(grant => grant[kind]);
+      const value = (magic?.[key] || 0) + applicable.reduce((sum, grant) => sum + grant[kind], 0);
+      if (!value) continue;
+      const sources = (magic?.sources || []).filter(source => source[key]).map(source => `${source.label} +${source[key]}`);
+      sources.push(...applicable.map(grant => `${grant.label} +${grant[kind]}`));
+      bonuses[kind] = { kind, value, label: sources.join("、"), frequency: "each-roll",
+        ...(kind === "healing" ? { requiredTag: "restores-hit-points" } : {}) };
+    }
+    return bonuses;
+  }
+
   function getSpellOutcomeModifiers(entry, castResult) {
-    const modifiers = [];
+    const modifiers = Object.values(getSpellOutcomeBonuses(entry.spellClass));
     const damageType = castResult.damageType;
     const selectableDamageTypes = globalScope.SpellCatalog.getSelectableCastDamageTypes(entry.spellId);
     const castDamageTypes = selectableDamageTypes.length > 1
@@ -1607,6 +1624,7 @@
     await globalScope.TabletopResolution.run(spell.resolution, {
       title: `${spell.nameZh}施法結果`, sourceLabel: spell.nameZh, trigger, summary,
       numbers: getResolutionCastNumbers(entry, castResult),
+      spellEffectBonuses: castResult.storedSpell ? {} : getSpellOutcomeBonuses(entry.spellClass),
       healingTarget: castResult.healingTarget
     });
     return true;

@@ -814,6 +814,7 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-search-highligh
 }
 #spellbook-card > summary { display: flex; align-items: center; gap: 10px; }
 #spellbook-card > summary::before { flex-shrink: 0; }
+.spellbook-book-select:not([hidden]) { max-width: 100%; margin-top: 10px; }
 
 /* 裝備頁的「同調 N/3」（#attunement-open）外型比照「準備法術」。 */
 :is(#spellbook-manage, #spell-prepare, #attunement-open) {

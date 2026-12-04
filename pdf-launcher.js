@@ -49,7 +49,7 @@ async function ensurePdfExportReady() {
     pdfExportLoaderPromise = (async () => {
       await loadScriptOnce("pdf-lib.custom.min.js");
       await loadScriptOnce("fontkit.custom.min.js");
-      await loadScriptOnce("pdf-field-map.js?v=20261202-multiclass-c7g");
+      await loadScriptOnce("pdf-field-map.js?v=20261205-homebrew");
       await loadScriptOnce("pdf-export.js?v=20261202-multiclass-c7g");
     })().catch((error) => {
       pdfExportLoaderPromise = null;
@@ -266,7 +266,8 @@ function showPdfExportModal(state, reminders, exportPdfBtn) {
       : savedBook?.spellIds;
     // 兼職（C7）：兼職的法師也問要不要印法術書。
     const includeSpellbookStep = state?.class === "wizard" || Boolean(state && window.getCharacterClassEntries?.(state).some(entry => entry.classId === "wizard"))
-      || (manualBook && activeBookIds?.length > 0);
+      || (manualBook && activeBookIds?.length > 0)
+      || window.UserContent?.getActiveClassSpellbooks?.(state).some(book => state?.__userClassSpellbooks?.[book.id]?.length);
     if (includeSpellbookStep) steps.push("spellbook");
     const result={
       characterName:window.TabletopMode?.getCharacterName?.() || "",

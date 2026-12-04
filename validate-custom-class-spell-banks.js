@@ -284,6 +284,130 @@ async function testSpellAuthoring(browser, url) {
   }
 }
 
+async function testClassSpellbooks(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 1000, height: 840 }, reducedMotion: "reduce", serviceWorkers: "block" });
+  const shareContext = await browser.newContext({ serviceWorkers: "block" });
+  try {
+    const page = await context.newPage();
+    await boot(page, url);
+    const classId = "user-cl-book0001";
+    const first = `${classId}-f1`;
+    const second = `${classId}-f2`;
+    const legacy = { version: 2, wizardSpellIds: ["shield"], manualSpellIds: ["sleep"] };
+    const record = {
+      id: classId, name: "潮頁書士", shortName: { medium: "潮頁", narrow: "潮", pdf: "潮" }, hitDie: 8,
+      primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生", "運動"] },
+      proficiencies: {}, multiclass: {}, subclassLevels: [], featureSeq: 2,
+      features: [
+        { n: 1, level: 1, name: "曉光筆記", text: "可收錄法術。", spellbook: { name: "曉光簿", list: "cleric" } },
+        { n: 2, level: 3, name: "祝福筆記", text: "另一本法術紀錄。", spellbook: { name: "祝福錄", list: "cleric" } }
+      ],
+      spellcasting: { progression: "half", ability: "wis", list: "wizard", cantrips: [], prepared: [{ level: 1, value: 1 }] }
+    };
+    const spell = {
+      spellId: "custom-spell-book-light", nameZh: "潮頁微光", level: 1, school: "塑能", castingTime: "action", ritual: false,
+      rangeType: "self", rangeFeet: 1, verbal: true, somatic: false, material: false, duration: "instant", concentration: false,
+      description: "可以照亮書頁。", classes: ["cleric"]
+    };
+    const role = { __saveVersion: 9, class: "wizard", level: "9", background: "soldier", race: "human",
+      "spellcasting-ability": "int", __wizardSpellbook: legacy,
+      __multiclass: { enabled: true, classes: [{ classId, level: 3, options: { values: { "mc-spellcasting-ability": "wis" }, lists: {} } }] },
+      __spellManagement: { version: 2, manual: false, entries: [] } };
+    await page.evaluate(async ({ record, spell, role }) => {
+      const result = await UserContent.replaceLibrary({ version: 3, classes: [record], spells: [spell] });
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      applyStateObject(role);
+      void UserClassEditor.open({ classId: record.id });
+    }, { record, spell, role });
+    const nameField = page.getByLabel("書名", { exact: true }).first();
+    assert.equal(await nameField.inputValue(), "曉光簿");
+    await nameField.fill(" 法術書 ");
+    await page.getByRole("button", { name: "儲存職業", exact: true }).click();
+    assert.equal(await page.getByText("請為這本書取一個自訂名稱。").isVisible(), true);
+    await nameField.fill("晨光簿");
+    await page.getByRole("button", { name: "儲存職業", exact: true }).click();
+    await page.waitForFunction(id => UserContent.getActiveClassSpellbooks().some(book => book.id === id && book.name === "晨光簿"), first);
+
+    await page.evaluate(() => { void autoPrepareSpellFromFeature("cure-wounds", document.body); });
+    await page.getByRole("button", { name: "寫入法術書", exact: true }).click();
+    await page.getByRole("button", { name: "晨光簿", exact: true }).click();
+    assert.deepEqual(await page.evaluate(() => Spellbook.getClassBookState()), { [first]: ["cure-wounds"] });
+    const available = (spellId, id = classId) => page.evaluate(([spellId, spellClass]) => SpellManagement.isEntryAvailable({ spellId, spellClass }), [spellId, id]);
+    assert.equal(await available("cure-wounds"), true);
+    assert.equal(await available("cure-wounds", "wizard"), false);
+    await page.evaluate(([id, high]) => {
+      const current = collectStateObject();
+      applyStateObject({ ...current, __userClassSpellbooks: { ...current.__userClassSpellbooks, [id]: [high] } });
+      showTab("spells");
+    }, [second, "spirit-guardians"]);
+    assert.equal(await available("spirit-guardians"), false, "combined spell slots do not unlock the owning class's rings");
+    const selector = page.getByRole("combobox", { name: "選擇法術書" });
+    await selector.selectOption(second);
+    await page.locator("#spellbook-manage").click();
+    const manager = page.getByRole("dialog", { name: "管理祝福錄" });
+    await manager.getByRole("searchbox", { name: "搜尋法術名稱" }).fill("bless");
+    await manager.locator('input[value="bless"]').check();
+    await manager.getByRole("button", { name: "儲存", exact: true }).click();
+    assert.deepEqual(await page.evaluate(id => Spellbook.getClassBookState()[id], second), ["spirit-guardians", "bless"]);
+    await selector.selectOption(first);
+    await page.locator('#spellbook-list [data-spell-id="cure-wounds"]').click();
+    await page.locator(".quick-build-spell-prepare-confirm").click();
+    assert.deepEqual(await page.evaluate(() => SpellManagement.getPlayerEntries().map(({ spellId, spellClass }) => [spellId, spellClass])), [["cure-wounds", classId]]);
+    assert.equal(await page.evaluate(id => SpellManagement.getPreparationCounts(undefined, { classId: id }).prepared, classId), 1);
+
+    const result = await page.evaluate(async ([first, spellId]) => {
+      const current = collectStateObject();
+      current.__userClassSpellbooks[first].push(spellId);
+      applyStateObject(current);
+      const malformed = { ...current, __userClassSpellbooks: { [first]: ["bless", "bless"] } };
+      let rejected = false;
+      try { validateCharacterState(malformed); } catch (_error) { rejected = true; }
+      if (!await saveAllFields()) throw new Error("角色未儲存");
+      const state = collectStateObject();
+      const shared = collectShareState();
+      const deps = UserContent.getBackupDependencies(state);
+      const remapped = WorkspaceBackup.workReferences(state, [
+        { sourceId: state.__multiclass.classes[0].classId, id: "user-cl-book0002" },
+        { sourceId: spellId, id: "custom-spell-book-moved" }
+      ]);
+      return { state, shared, rejected, dependencies: deps.spells.map(spell => spell.spellId), remapped: remapped.__userClassSpellbooks };
+    }, [first, spell.spellId]);
+    assert.equal(result.rejected, true);
+    assert.equal(result.state.__saveVersion, 10);
+    assert.deepEqual(result.state.__wizardSpellbook.wizardSpellIds, legacy.wizardSpellIds);
+    assert.deepEqual(result.state.__wizardSpellbook.manualSpellIds, legacy.manualSpellIds);
+    assert.deepEqual(result.dependencies, [spell.spellId]);
+    assert.deepEqual(result.remapped["user-cl-book0002-f1"], ["cure-wounds", "custom-spell-book-moved"]);
+    assert.deepEqual(result.shared.__userContent.spells.map(spell => spell.spellId), [spell.spellId]);
+    await boot(page, url);
+    await page.waitForFunction(id => Spellbook.getClassBookState()[id]?.includes("cure-wounds"), first);
+    await page.evaluate(([state, id]) => {
+      const { __multiclass, ...single } = state;
+      applyStateObject({ ...single, class: id, level: "1", "spellcasting-ability": "wis",
+        __spellManagement: { version: 2, manual: false, entries: [] } });
+    }, [result.state, classId]);
+    assert.equal(await page.locator("#spellbook-title").textContent(), "晨光簿");
+    assert.equal(await page.locator('#spellbook-list [data-spell-id="cure-wounds"]').count(), 1);
+    assert.deepEqual(await page.evaluate(id => [
+      collectStateObject().__userClassSpellbooks[id], collectShareState().__userClassSpellbooks[id]
+    ], second), [["spirit-guardians", "bless"], undefined]);
+    assert.equal(await page.evaluate(() => Spellbook.isValidClassBookState(Object.fromEntries(Array.from({ length: 6 }, (_, classIndex) =>
+      Array.from({ length: 40 }, (_, featureIndex) => [`user-cl-book000${classIndex}-f${featureIndex + 1}`, ["bless"]])).flat()))), true);
+
+    const shared = await shareContext.newPage();
+    await shared.goto(`${url}#s=${Buffer.from(JSON.stringify(result.shared)).toString("base64")}`);
+    await shared.waitForFunction(id => window.SHARE_MODE && window.Spellbook?.getClassBookState()[id]?.includes("cure-wounds"), first);
+    assert.deepEqual(await shared.evaluate(async id => {
+      Spellbook.setClassBookState({ [id]: ["bless"] });
+      return [Spellbook.writingTargets("bless"), await Spellbook.writeFromDetail("bless"),
+        Spellbook.removeSpell("cure-wounds"), Spellbook.getClassBookState()[id]];
+    }, first), [[], false, false, ["cure-wounds", spell.spellId]]);
+    console.log("自創職業法術書：編輯、搜尋抄錄、多本選擇、兼職準備、存檔重開、相依法術及分享唯讀通過。");
+  } finally {
+    await Promise.all([context.close(), shareContext.close()]);
+  }
+}
+
 async function main() {
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
@@ -301,8 +425,11 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    await testSlotBanks(browser, url);
-    await testSpellAuthoring(browser, url);
+    if (!process.argv.includes("--spellbooks-only")) {
+      await testSlotBanks(browser, url);
+      await testSpellAuthoring(browser, url);
+    }
+    await testClassSpellbooks(browser, url);
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

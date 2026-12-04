@@ -11867,6 +11867,186 @@ function userItemContent() {
   ] };
 }
 
+async function verifyItemNumericBonuses(browser, url) {
+  let page = await newUiPage(browser, { viewport: { width: 375, height: 812 } });
+  const readBonuses = () => page.evaluate(() => {
+    const magic = getActiveMagicEffects();
+    return [magic.spellAttack, magic.spellSaveDc, magic.spellDamage, magic.spellHealing, magic.ac.other, magic.saves,
+      document.getElementById("ac-display").value];
+  });
+  const expected = [1, 2, 4, 3, 1, 2, "12"];
+  const inactive = [0, 0, 0, 0, 0, 0, "11"];
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => {
+      applyStateObject({ class: "wizard", level: "5", int: "18", dex: "12", "spellcasting-ability": "int", "auto-calculate-key-stats-toggle": true });
+      void UserContent.openItemEditor();
+    });
+    const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
+    await editor.locator('[data-item-kind="base"]').click();
+    await editor.locator("#user-item-base").selectOption("匕首");
+    await editor.locator("#user-item-name").fill("月光匕首");
+    await editor.locator("#user-item-attune-base").check();
+    await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
+    const menu = editor.locator("#user-item-grant-add");
+    const available = key => menu.locator(`option[value="${key}"]`).evaluate(option => !option.disabled && !option.hidden);
+    assert.equal(await available("attackBonus"), true);
+    assert.equal(await menu.locator('option[value="attackBonus"]').textContent(), "攻擊加值（這件武器）");
+    await editor.locator("#user-item-base").selectOption("盾牌");
+    assert.equal(await available("attackBonus"), false);
+    assert.equal(await available("unarmoredAc"), true);
+    assert.equal(await available("initiativeBonus"), true);
+    await editor.locator("#user-item-base").selectOption("鱗甲");
+    assert.equal(await available("unarmoredAc"), false);
+    assert.equal(await available("abilityScore"), true);
+    await editor.locator("#user-item-base").selectOption("匕首");
+    await menu.selectOption("acBonus");
+    await editor.getByLabel("AC 加值", { exact: true }).selectOption("1");
+    assert.equal(await editor.getByText("主手或副手持用這件武器時生效。", { exact: true }).isVisible(), true);
+    await menu.selectOption("saveBonus");
+    await editor.getByLabel("豁免加值", { exact: true }).selectOption("2");
+    await editor.locator("#user-item-grant-add").selectOption("spellBonus");
+    for (const [index, label] of ["法術命中", "法術 DC", "法術傷害", "法術治療量"].entries()) {
+      await editor.getByLabel(label + "加值", { exact: true }).selectOption(String(expected[index]));
+    }
+    await editor.getByRole("button", { name: "儲存物品" }).click();
+    await editor.waitFor({ state: "detached" });
+    const item = await page.evaluate(() => UserContent.getItems().find(item => item.name === "月光匕首"));
+    assert.deepEqual(item.effects, { ac: 1, saves: 2, spellAttack: 1, spellSaveDc: 2, spellDamage: 4, spellHealing: 3 });
+    assert.deepEqual(await page.evaluate(item => [
+      UserContent.normalizeItem({ ...item, effects: { spellDamage: 0 } }),
+      UserContent.normalizeItem({ ...item, effects: { spellHealing: 11 } }),
+      UserContent.normalizeItem({ ...item, base: "盾牌", effects: { attack: 1 } }),
+      UserContent.normalizeItem({ ...item, base: "鱗甲", effects: { unarmoredAc: 13 } })
+    ], item), [null, null, null, null]);
+    assert.deepEqual(await page.evaluate(item => [
+      UserContent.normalizeItem({ ...item, base: "盾牌", effects: { unarmoredAc: 13, speed: 5 } })?.effects,
+      UserContent.normalizeItem({ ...item, base: "鱗甲", effects: { initiative: 2, abilities: { str: { set: 19 } } } })?.effects,
+      UserContent.normalizeItem({ ...item, effects: { attack: 1, damage: 2 } })?.effects
+    ], item), [{ unarmoredAc: 13, speed: 5 }, { initiative: 2, abilities: { str: { set: 19 } } }, { attack: 1, damage: 2 }]);
+    await page.evaluate(id => Inventory.add([{ ...UserContent.getItemPickerEntries().find(item => item.id === id).request, quantity: 1 }]), item.id);
+    assert.deepEqual(await readBonuses(), inactive);
+    await page.evaluate(() => {
+      const hand = document.getElementById("mainHand");
+      hand.value = "月光匕首(自訂)";
+      hand.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    assert.deepEqual(await readBonuses(), inactive, "an equipped item requiring attunement still grants no bonuses");
+    await page.evaluate(id => Inventory.setAttuned(Inventory.entries().find(entry => entry.magic?.id === id).uid, true), item.id);
+    assert.deepEqual(await readBonuses(), expected);
+    const equipIn = async (id, value) => page.evaluate(({ id, value }) => {
+      const field = document.getElementById(id);
+      field.value = value;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    }, { id, value });
+    await equipIn("mainHand", "");
+    assert.deepEqual(await readBonuses(), inactive, "an attuned weapon in the inventory grants no bonuses");
+    await equipIn("offHand", "月光匕首(自訂)");
+    assert.deepEqual(await readBonuses(), expected, "a weapon in the off hand grants the same character bonuses");
+    await equipIn("offHand", "");
+    await equipIn("mainHand", "月光匕首(自訂)");
+    assert.deepEqual(await page.evaluate(() => [document.getElementById("spell-attack-bonus").value,
+      document.getElementById("spell-save-dc").value]), ["+8", "17"]);
+    await page.evaluate(() => {
+      DiceRoller.setEnabled(true);
+      return TabletopSpells.resolveCustomCast({ nameZh: "月光", resolution: [
+        { effect: { kind: "damage", formula: "1d6" } }, { effect: { kind: "healing", fixed: 4 } },
+        { effect: { kind: "temporary-hp", fixed: 2 } }
+      ] }, {}, {}, null, "");
+    });
+    const result = page.locator("#dice-roller-modal");
+    const resultText = await result.innerText();
+    assert.match(resultText, /傷害\s+[1-6] \+ 4 = \d+\s+月光匕首 \+4/u);
+    assert.match(resultText, /治療量\s+7（固定值）/u);
+    assert.match(resultText, /臨時 HP\s+2（固定值）/u);
+    await page.locator("#dice-roller-close").click();
+    assert.equal(await page.evaluate(() => saveAllFields()), true);
+    await page.reload();
+    await page.waitForFunction(() => WorkspaceCharacters.getActive() && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
+    assert.deepEqual(await readBonuses(), expected);
+    const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => WorkspaceBackup.download("character"))]);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+    assert.deepEqual(backup.library.items.find(work => work.id === item.id).effects, item.effects);
+    await page.close();
+    page = await newUiPage(browser, { viewport: { width: 1280, height: 900 } });
+    await gotoWorkspaceSheet(page, url);
+    const previousId = await page.evaluate(() => WorkspaceCharacters.getActive().id);
+    await page.locator("#import-json-file").setInputFiles({ name: "spell-item.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
+    await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await page.waitForURL(next => next.searchParams.has("character") && next.searchParams.get("character") !== previousId);
+    await page.waitForFunction(() => WorkspaceCharacters.getActive() && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
+    assert.deepEqual(await readBonuses(), expected, "import restores the item and its active bonuses");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await page.goto(url + hash);
+    await page.waitForFunction(() => window.SHARE_MODE && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
+    assert.deepEqual(await readBonuses(), expected);
+    console.log("Custom item numeric bonuses: editor, equipment, spell resolution, reload, backup and share passed.");
+  } finally { await page.close(); }
+}
+
+async function verifyItemArmorBonuses(browser, url) {
+  const page = await newUiPage(browser);
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const result = await page.evaluate(async () => {
+      const gear = [
+        { id: "user-item-knifeac1", kind: "weapon", name: "護身短刃", rarity: "rare",
+          weapon: { category: "simple", kind: "melee", damage: { dice: "1d4", type: "piercing" }, properties: ["light"] },
+          effects: { ac: 1, acCondition: "unarmored" } },
+        { id: "user-item-shieldac", kind: "armor", name: "白銀盾", rarity: "rare", armor: { category: "shield" }, effects: { ac: 1, unarmoredAc: 13, speed: 5 } },
+        { id: "user-item-armorac1", kind: "base", name: "警覺軟甲", rarity: "rare", base: "皮甲", effects: { initiative: 2, abilities: { str: { set: 19 } } } }
+      ];
+      const saved = await UserContent.replaceLibrary({ version: 3, feats: [], items: gear });
+      if (!saved.ok) throw new Error(JSON.stringify(saved));
+      applyStateObject({ class: "fighter", level: "5", str: "12", dex: "12", "auto-calculate-key-stats-toggle": true });
+      Inventory.add(UserContent.getItemPickerEntries().filter(item => gear.some(work => work.id === item.id)).map(item => ({ ...item.request, quantity: 1 })));
+      const read = () => {
+        const magic = getActiveMagicEffects();
+        return [magic.ac.other, magic.ac.shield, magic.unarmoredAc, magic.speed, magic.initiative,
+          Number(getEffectiveAbilityValue("str", magic)), document.getElementById("ac-display").value];
+      };
+      const equip = (id, value) => {
+        const field = document.getElementById(id);
+        field.value = value;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
+      };
+      const inventory = read();
+      equip("mainHand", "護身短刃(自訂)");
+      const weapon = read();
+      equip("offHand", "白銀盾(自訂)");
+      const shield = read();
+      equip("armor", "警覺軟甲(自訂)");
+      const both = read();
+      equip("offHand", "");
+      const armor = read();
+      equip("armor", "");
+      equip("mainHand", "");
+      applyStateObject({ class: "monk", level: "5", dex: "12", wis: "20", "auto-calculate-key-stats-toggle": true, __inventory: Inventory.getState() });
+      const monkAc = () => {
+        const options = getArmorClassCalculationOptions();
+        const breakdown = getArmorClassBreakdown(options);
+        return [options.hasAnyShield, options.hasShield, breakdown.total, breakdown.rows.some(row => row.label === "感知調整值")];
+      };
+      const monkUnarmed = monkAc();
+      equip("offHand", "白銀盾(自訂)");
+      const monkShield = monkAc();
+      equip("offHand", "");
+      const monkShieldRemoved = monkAc();
+      return { inventory, weapon, shield, both, armor, monkUnarmed, monkShield, monkShieldRemoved };
+    });
+    assert.deepEqual(result, {
+      inventory: [0, 0, 0, 0, 0, 12, "11"],
+      weapon: [1, 0, 0, 0, 0, 12, "12"],
+      shield: [0, 1, 13, 5, 0, 12, "17"],
+      both: [0, 1, 13, 5, 2, 19, "15"],
+      armor: [0, 0, 0, 0, 2, 19, "12"],
+      monkUnarmed: [false, false, 16, true],
+      monkShield: [true, false, 14, false],
+      monkShieldRemoved: [false, false, 16, true]
+    }, "the item's unarmored AC is distinct from a monk's Unarmored Defense, which requires no shield");
+  } finally { await page.close(); }
+}
+
 async function verifyUserItems(browser, url) {
   const page = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   try {
@@ -11887,7 +12067,7 @@ async function verifyUserItems(browser, url) {
           { ...base, effects: { attack: 1 } }, { ...base, effects: { ac: 11 } }, { ...base, effects: { speed: 7 } }, { ...base, effects: { acCondition: "unarmored" } },
           { ...base, effects: { skills: { 察覺: 1, 隱匿: 2 } } }, { ...base, effects: { checks: 1, skills: { 察覺: 1 } } }, { ...base, effects: { hitPoints: { fixed: 5 } } },
           { ...base, effects: { abilities: { str: { set: 19 }, dex: { set: 19 } } } }, { ...base, effects: { abilities: { str: { bonus: 2 } } } },
-          { id: "user-item-check002", kind: "base", name: "劍", rarity: "rare", base: "長劍", effects: { ac: 1 } },
+          { id: "user-item-check002", kind: "base", name: "劍", rarity: "rare", base: "長劍", effects: { ac: 0 } },
           { id: "user-item-check003", kind: "base", name: "甲", rarity: "rare", base: "鱗甲", effects: { attack: 1 } }
         ].map(item => UserContent.normalizeItem(item)),
         unknownField: UserContent.normalizeItem({ ...base, future: 1 })?.future,
@@ -11928,13 +12108,16 @@ async function verifyUserItems(browser, url) {
         Array.from(menu.options).filter(option => option.value && !shown(option) && !option.disabled && !option.parentElement.disabled).length];
     });
     const plainEffects = ["語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免"];
-    assert.deepEqual(await itemMenu(), [[...plainEffects, "AC 加值", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "法術加值", "屬性值"], 0],
+    const commonBonuses = ["AC 加值", "AC 下限", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP"];
+    assert.deepEqual(await itemMenu(), [[...plainEffects, ...commonBonuses, "法術加值", "屬性值"], 0],
       "a freshly opened item editor (wondrous) lists only the effects wondrous items accept, and hidden ones are disabled");
     await editor.getByRole("button", { name: "改造既有裝備" }).click();
     await editor.locator("#user-item-base").selectOption("長劍");
-    assert.deepEqual(await itemMenu(), [[...plainEffects, "攻擊加值"], 0], "a magic weapon only adds attack and damage");
+    assert.deepEqual(await itemMenu(), [[...plainEffects, ...commonBonuses, "攻擊加值（這件武器）", "法術加值", "屬性值"], 0],
+      "weapons can combine character and weapon-only bonuses");
     await editor.locator("#user-item-base").selectOption("盾牌");
-    assert.deepEqual(await itemMenu(), [[...plainEffects, "AC 加值"], 0], "a magic shield only adds AC");
+    assert.deepEqual(await itemMenu(), [[...plainEffects, ...commonBonuses, "法術加值", "屬性值"], 0],
+      "a shield can grant character bonuses, including an alternative unarmored AC");
     await editor.getByRole("button", { name: "奇物" }).click();
     // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
     await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
@@ -15601,21 +15784,23 @@ async function verifyUserFixedBonusEditor(browser, url) {
     await spell.locator('select[id*="grant-spell-dc"]').selectOption("");
     await save();
     assert.deepEqual([await editor.isVisible(), await shownMessage(attack.locator('select[id*="grant-attack-hit"]')), await shownMessage(spell.locator('select[id*="grant-spell-attack"]'))],
-      [true, "命中或傷害至少要加一項。", "法術命中或法術 DC 至少要加一項。"], "adding nothing to both parts is refused");
+      [true, "命中或傷害至少要加一項。", "請至少選一項法術加值。"], "adding no weapon or spell bonus is refused");
     await attack.locator('select[id*="grant-attack-hit"]').selectOption("1");
     await spell.locator('select[id*="grant-spell-dc"]').selectOption("2");
+    await spell.locator('select[id*="grant-spell-damage"]').selectOption("3");
+    await spell.locator('select[id*="grant-spell-healing"]').selectOption("4");
     assert.deepEqual(await editor.locator(".user-content-grant__title").evaluateAll(titles => titles.map(title => title.getBoundingClientRect().height < 30)),
       [true, true, true, true, true], "the titles fit on one line on a phone");
     await save();
     await editor.waitFor({ state: "hidden" });
     const saved = await page.evaluate(() => UserContent.getState().feats[0]);
     assert.deepEqual(saved.grants, { saveBonus: { value: { ability: "cha", minimum: 1 }, saves: ["cha"] }, checkBonus: { value: 2, skills: ["察覺"] },
-      initiativeBonus: { value: "proficiency" }, attackBonus: { attack: 1, weapons: "melee" }, spellBonus: { dc: 2 } }, "the editor saves the 7b bonuses");
+      initiativeBonus: { value: "proficiency" }, attackBonus: { attack: 1, weapons: "melee" }, spellBonus: { dc: 2, damage: 3, healing: 4 } }, "the editor saves the spell DC, damage and healing independently");
     // 編輯既有作品：讀回原值（攻擊的傷害是「不加」、法術命中是「不加」），摘要照存的寫。
     await page.evaluate(id => { void UserContent.openFeatEditor(id); }, saved.id);
     await editor.waitFor();
     assert.deepEqual(await editor.locator(".user-content-grant__summary").allTextContents(),
-      ["魅力豁免 +魅力調整值（至少 +1）", "察覺 +2", "+熟練加值", "近戰武器：命中 +1", "法術 DC +2"], "summaries of the saved bonuses");
+      ["魅力豁免 +魅力調整值（至少 +1）", "察覺 +2", "+熟練加值", "近戰武器：命中 +1", "法術 DC +2、法術傷害 +3、法術治療量 +4"], "summaries of the saved bonuses");
     assert.deepEqual([await grant("attackBonus").locator('select[id*="grant-attack-damage"]').inputValue(), await grant("spellBonus").locator('select[id*="grant-spell-attack"]').inputValue()],
       ["", ""], "parts that add nothing read back as 不加");
     await editor.locator(".app-dialog__button").filter({ hasText: "取消" }).click();
@@ -17622,7 +17807,7 @@ async function verifyTabLock(browser, url) {
 
 async function main() {
   const sections = new Set(process.argv.slice(2));
-  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--share-only", "--subclass-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
+  for (const flag of sections) assert(["--appearance-only", "--dialogs-only", "--gestures-only", "--journal-only", "--pdf-only", "--pdf-fields-only", "--data-only", "--character-safety-only", "--first-load-only", "--user-items-only", "--fixed-bonuses-only", "--share-only", "--subclass-only", "--multiclass-only", "--tab-lock-only", "--offline-cache-only"].includes(flag), `Unknown option: ${flag}`);
   assert(sections.size <= 1, "Choose at most one UI section");
   const all = sections.size === 0;
   const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
@@ -17654,6 +17839,11 @@ async function main() {
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
     if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) await verifyTabLock(browser, url);
     if (sections.has("--character-safety-only")) await verifyCharacterDataSafety(browser, url);
+    if (sections.has("--fixed-bonuses-only")) await verifyUserFixedBonusEditor(browser, url);
+    if (all || sections.has("--data-only") || sections.has("--user-items-only") || sections.has("--fixed-bonuses-only")) {
+      await verifyItemNumericBonuses(browser, url);
+      await verifyItemArmorBonuses(browser, url);
+    }
     if (sections.has("--first-load-only")) await verifyFirstLoadDefaults(browser, url);
     if (sections.has("--subclass-only")) { await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); }
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。

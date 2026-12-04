@@ -11,7 +11,7 @@
 - 成功回傳 `201` 與 `{"shortUrl":"https://twd20.com/s/Id1MqVp"}`。
 - 建立 API 依來源 IP 限制每 60 秒 20 次。Origin 檢查通過後、解析及存取 KV 前執行限流。IP 取自 `CF-Connecting-IP`，缺值使用 `unknown`。`429` 附 `Retry-After: 60`。預檢、短址轉址與讀取 JSON 不計入這項限流。Cloudflare 的計數依邊緣位置分開執行。 [Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 
-先部署接受第 9 版快照的 Worker，再上線會送出第 9 版快照的網頁。
+先部署接受第 10 版快照的 Worker，再上線會送出第 10 版快照的網頁。Worker 也接受第 8、9 版的分享快照。
 
 ## 開啟短網址
 

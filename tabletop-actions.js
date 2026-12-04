@@ -320,7 +320,7 @@
     const prefix = hand === "main" ? "atk-main" : "atk-off";
     const mastery = document.getElementById(`${prefix}-mastery`);
     const isAlternateMain = hand === "off" && document.getElementById("offHandAsMain")?.checked === true;
-    const beast = globalScope.TabletopMode?.getDruidForm?.();
+    const beast = globalScope.TabletopMode?.getShapeForm?.();
     // 自動計算時依跑團狀態重算：野獸形態的力量與敏捷（含依變身選擇生效的屬性物品），橡棍術持續效果（不看角色卡的「☐橡棍術」），
     // 以及魔法物品效果（荒野形態時跟著每一格的選擇：那一手選持用時魔法武器的加值、額外傷害骰、傷害類型照算）。
     // 野獸的屬性由 index.html 的 getTabletopAttackAbilityModifiers 取得（「徒手」說明共用）。
@@ -361,7 +361,7 @@
     const name = document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || "";
     const type = globalScope.getWeaponDefinition?.(name)?.ammunition?.ammo;
     if (!type) return null;
-    if (globalScope.TabletopMode?.getDruidForm?.()) return { type, merged: true, available: 0 };
+    if (globalScope.TabletopMode?.getShapeForm?.()) return { type, merged: true, available: 0 };
     const ammo = inventory.getEquippedAmmo();
     if (!ammo || inventory.getAmmunitionType(ammo.itemId) !== type) return { type, available: 0 };
     return { type, label: inventory.getLabel(ammo), quantity: ammo.quantity, available: inventory.getAvailableAmmoCount() };
@@ -824,7 +824,7 @@
     // 職業能力的武器提示（職業內容檔的 hint，例如強化重擊、真力駐拳）。
     const entries = [...(globalScope.TabletopMode?.getClassHintEntries?.("weapons") || []),
       ...(globalScope.UserContent?.getUserFeatHintEntries?.("weapons") || [])].map(entry => [entry.label, entry.detail]);
-    const form = globalScope.TabletopMode?.getDruidForm?.();
+    const form = globalScope.TabletopMode?.getShapeForm?.();
     const equipment = globalScope.TabletopMode?.getDruidContext?.().druid.equipment;
     const equippedWeapons = ["main", "off"].filter(hand => !form || equipment?.[hand] === "wear").map(getEquippedWeapon).filter(Boolean);
     // 荒野形態中暫時不顯示受訓善戰（使用者決定，只影響顯示，不論是否持用武器）。
@@ -964,7 +964,7 @@
     if (damageTypeChoice) {
       description.appendChild(globalScope.createWeaponDamageTypePicker(damageTypeChoice, "weapon-damage-type-picker tabletop-weapon-damage-type"));
     }
-    if (option.druidOperation || option.beastActionId) {
+    if (option.druidOperation || option.beastActionId || option.transformationId) {
       globalScope.TabletopDruid?.appendActionControl?.(description, option);
       return description;
     }

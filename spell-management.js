@@ -161,7 +161,8 @@
     // 一環以上可用 extraSpellLists 的法表（吟遊詩人「魔法奧祕」）；戲法只看自己的法術清單（子職讓職業施法時是子職選的清單）。
     const baseList = globalScope.getClassBaseSpellListId?.(cls, subclassId) || cls;
     const lists = spell.level > 0 ? globalScope.getClassSpellListIds?.(cls, level, subclassId || undefined) || [baseList] : [baseList];
-    if (!catalog().getClassIds(entry.spellId).some(id => lists.includes(id))) {
+    if (!catalog().getClassIds(entry.spellId).some(id => lists.includes(id))
+      && !globalScope.Spellbook?.classBookAllowsPreparation(cls, spell, state)) {
       const caster = baseList !== cls ? subclassCasterLabels(cls, subclassId, baseList) : null;
       return caster ? `${caster.subclass}使用${caster.list}的法術清單，其中不包含這個法術。` : "目前職業法表不包含此法術。";
     }

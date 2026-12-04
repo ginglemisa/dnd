@@ -466,6 +466,22 @@
     });
   }
 
+  function spellbookFields(prefix, value, lists, maxNameLength) {
+    const name = field("書名", input(prefix + "-name", value?.name, { maxLength: maxNameLength }));
+    const list = field("可收錄的法表", select(prefix + "-list", value?.list ?? "self",
+      [["self", "本職業的法表"], ...Object.entries(lists)]));
+    return optionalAbilityFields({
+      prefix, value, title: "收錄與準備法術",
+      note: "可收錄一環以上的法術。從書中準備時，使用本職業的環階、名額及施法屬性。",
+      checks: [[name, () => {
+        const title = name.control.value.trim();
+        return title && title !== "法術書" ? "" : "請為這本書取一個自訂名稱。";
+      }]],
+      fields: [name.wrapper, list.wrapper],
+      readValue: () => ({ name: name.control.value.trim(), list: list.control.value })
+    });
+  }
+
   function dyingRescueFields(prefix, value, { maxItems, maxHp }) {
     const items = numberFieldWithUnit("消耗成品件數", prefix + "-items", value?.items, maxItems, "件");
     const hp = field("恢復至 HP", input(prefix + "-hp", value?.hp, { type: "number", min: 1, max: maxHp }));
@@ -743,6 +759,7 @@
       attunement.wrapper.append(node("p", "user-content-note", "達到這項能力的職業等級後生效。若有多個上限，採最高值。"));
       const chargeConversion = chargeConversionFields(key + "-charge-conversion", existing?.chargeConversion, options.chargeConversion);
       const spellStorage = spellStorageFields(key + "-spell-storage", existing?.spellStorage, options.spellStorage);
+      const spellbook = spellbookFields(key + "-spellbook", existing?.spellbook, options.spellcasting.lists, limits.name);
       const dyingRescue = dyingRescueFields(key + "-dying-rescue", existing?.dyingRescue, options.dyingRescue);
       const feat = field("專長格（選填）", select(key + "-feat", existing?.feat || "", [
         ["", "不給予"], ...Object.entries(options.featTypes)
@@ -770,13 +787,14 @@
         redraw();
         add.focus();
       }, "user-content-delete");
-      const entry = { number, section, existing, level, name: title, text, attack, attunement, chargeConversion, spellStorage, dyingRescue, feat, grantEditor, spellEditor, optionEditor };
+      const entry = { number, section, existing, level, name: title, text, attack, attunement, chargeConversion, spellStorage, spellbook, dyingRescue, feat, grantEditor, spellEditor, optionEditor };
       const authorEditors = library.createClassFeatureAuthorEditors({ prefix: key, value: existing || {}, classId: id,
         getClassName: () => name.control.value.trim() || "這個職業",
         level: level.control, name: title.control, getTargets: () => stateResourceTargets(entry), editorTable: tableEditor.current,
         stateChoices, grantKeys: grantEditor.keys, onUseChange: syncFeatureEditors });
       Object.assign(entry, authorEditors);
       entry.deployable = deployableFields(key + "-deployable", existing?.deployable, options.deployable, entry.resourceEditor);
+      entry.transformation = globalScope.Transformation.editor(existing?.transformation);
       entry.stateEditors = library.createClassFeatureStateEditors({ prefix: key, value: existing || {}, getTargets: () => stateResourceTargets(entry),
         getLevel: () => Number(level.control.value), stateChoices, onStateChange: syncFeatureEditors });
       const { resourceEditor, hintEditor, actionsEditor } = authorEditors;
@@ -786,7 +804,7 @@
       text.control.required = true;
       section.append(row(level, title), text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateGrants.box, optionEditor.box,
         entry.stateEditors.stateEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
-        spellStorage.area, entry.deployable.area, feat.wrapper, spellEditor.box, remove);
+        spellStorage.area, spellbook.area, entry.deployable.area, entry.transformation.box, feat.wrapper, spellEditor.box, remove);
       featureRows.push(entry);
       list.append(section);
       syncOptionCounts();
@@ -809,6 +827,14 @@
       const resource = entry.resourceEditor.read(flagDetailError);
       if (resource) value.resource = resource;
       else delete value.resource;
+      const transformation = entry.transformation.read((message, control) => {
+        const error = entry.transformation.error;
+        error.textContent = message;
+        error.hidden = false;
+        flagDetailError(control, error);
+      }, resource, entry.name.control);
+      if (transformation) value.transformation = transformation;
+      else delete value.transformation;
       const actions = entry.actionsEditor.read(flagDetailError);
       if (actions.length) value.actions = actions;
       else delete value.actions;
@@ -827,6 +853,9 @@
       const spellStorage = entry.spellStorage.read(flagDetailError);
       if (spellStorage) value.spellStorage = spellStorage;
       else delete value.spellStorage;
+      const spellbook = entry.spellbook.read(flagDetailError);
+      if (spellbook) value.spellbook = spellbook;
+      else delete value.spellbook;
       const dyingRescue = entry.dyingRescue.read(flagDetailError);
       if (dyingRescue) value.dyingRescue = dyingRescue;
       else delete value.dyingRescue;

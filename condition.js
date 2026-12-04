@@ -351,7 +351,7 @@
     if (!hazard) return null;
 
     if (hazard.key === "suffocation") {
-      const rawConstitution = globalScope.TabletopMode?.getDruidForm?.()?.abilities.con
+      const rawConstitution = globalScope.TabletopMode?.getShapeForm?.()?.abilities.con
         ?? (typeof document !== "undefined" ? globalScope.getEffectiveAbilityValue?.("con") ?? document.getElementById("con")?.value : "");
       const modifier = globalScope.calculateAbilityModifier?.(rawConstitution);
       if (Number.isFinite(modifier)) {

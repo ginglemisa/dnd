@@ -632,7 +632,7 @@
   //   （7b）saveBonus: { value, saves?: [屬性…] }——豁免加值，沒寫 saves 是全部豁免；checkBonus: { value, skills?: [技能…] }——檢定加值，
   //     沒寫 skills 是所有屬性檢定（技能與先攻）；initiativeBonus: { value }——先攻加值；
   //   attackBonus: { attack?, damage?, weapons? }——攻擊加值，attack／damage 是 value 的寫法、至少一個，weapons 是 melee（近戰含徒手）或 ranged，
-  //     沒寫是所有武器（含徒手）；spellBonus: { attack?: 1～10, dc?: 1～10 }——法術加值（法術命中、法術 DC），至少一個。
+  //     沒寫是所有武器（含徒手）；spellBonus 的 attack、dc、damage、healing 各為 1～10，至少填一個。
   // 同一個來源重複取得只算一次（20.3）。物件裡不認得的欄位原樣保存。
   const BONUS_VALUE_MAX = 10;
   const BONUS_CONDITIONS = Object.freeze({
@@ -651,6 +651,10 @@
   // 自訂物品的屬性值（7c）：設為 11～30，或 +1～+10 最高 11～30（照內建魔法物品的 set／bonus＋max）。
   const ABILITY_SCORE_EFFECT = Object.freeze({ min: 11, max: 30 });
 
+  const SPELL_BONUS_LABELS = Object.freeze({ attack: "法術命中", dc: "法術 DC", damage: "法術傷害", healing: "法術治療量" });
+  const ITEM_SPELL_EFFECTS = Object.freeze({ attack: "spellAttack", dc: "spellSaveDc", damage: "spellDamage", healing: "spellHealing" });
+  const SPELL_BONUS_PARTS = Object.freeze(Object.keys(SPELL_BONUS_LABELS));
+
   // 加值的數字：1～10、熟練加值或屬性調整值（{ ability, minimum?: 1 }）；不合格時是 null。
   function normalizeBonusValue(value) {
     if (Number.isInteger(value)) return value >= 1 && value <= BONUS_VALUE_MAX ? value : null;
@@ -667,7 +671,7 @@
     const known = { acBonus: ["value", "condition"], acMinimum: ["base", "ability", "wildShapeOnly"],
       speedBonus: ["value", "condition"], unarmoredAc: ["ability", "base", "condition"],
       hitPoints: ["perLevel", "fixed"], saveBonus: ["value", "saves"], checkBonus: ["value", "skills"], initiativeBonus: ["value"],
-      attackBonus: ["attack", "damage", "weapons", ...(stateGrants ? ["ability"] : [])], spellBonus: ["attack", "dc"] }[key];
+      attackBonus: ["attack", "damage", "weapons", ...(stateGrants ? ["ability"] : [])], spellBonus: SPELL_BONUS_PARTS }[key];
     const extras = takeExtras(value, known, budget);
     if (!extras) return null;
     if (key === "acMinimum") {
@@ -698,9 +702,9 @@
       return { ...parts, ...(value.weapons ? { weapons: value.weapons } : {}), ...(stateGrants && value.ability ? { ability: value.ability } : {}), ...extras };
     }
     if (key === "spellBonus") {
-      if (value.attack === undefined && value.dc === undefined) return null;
-      if ([value.attack, value.dc].some(number => number !== undefined && (!Number.isInteger(number) || number < 1 || number > BONUS_VALUE_MAX))) return null;
-      return { ...(value.attack !== undefined ? { attack: value.attack } : {}), ...(value.dc !== undefined ? { dc: value.dc } : {}), ...extras };
+      const parts = SPELL_BONUS_PARTS.filter(part => value[part] !== undefined);
+      if (!parts.length || parts.some(part => !Number.isInteger(value[part]) || value[part] < 1 || value[part] > BONUS_VALUE_MAX)) return null;
+      return { ...Object.fromEntries(parts.map(part => [part, value[part]])), ...extras };
     }
     const condition = value.condition;
     if (key !== "hitPoints" && condition !== undefined && !BONUS_CONDITIONS[key].includes(condition)) return null;
@@ -1343,7 +1347,7 @@
   const SUBCLASS_CASTING_LIMITS = Object.freeze({ cantrips: 6, prepared: 25 });
   const SUBCLASS_CASTING_ABILITIES = Object.freeze(["int", "wis", "cha"]);
   const SUBCLASS_FEATURE_KEYS = Object.freeze(["state", "stateGrants", "n", "level", "name", "text", "summary", "hint", "grants", "hideGrantLine", "resource", "actionSeq", "actions", "optionSet",
-    "spells", "spellSeq", "spellAbility", "hideSpellLine"]);
+    "spells", "spellSeq", "spellAbility", "hideSpellLine", "transformation"]);
   // 選項清單的換法（單選組）：rest 短休或長休後、never 不能換、longRest 長休後。
   const OPTION_CHANGE_LABELS = Object.freeze({ rest: "短休或長休後", never: "不能換（選了就固定）", longRest: "長休後" });
   // 子職按鈕可以扣的職業資源（規劃 21.18 使用者決定）：key 是職業內容檔的資源 key；次數類一次扣 1，點數池（kind: points）一次扣 1～5。
@@ -2539,6 +2543,11 @@
         if (!resource) return null;
         feature.resource = resource;
       }
+      if (item.transformation !== undefined) {
+        const transformation = globalScope.Transformation?.normalizeFeature(item.transformation, Boolean(feature.resource), featureName);
+        if (supplement || !transformation) return null;
+        feature.transformation = transformation;
+      }
       if (item.actionSeq !== undefined && item.actions === undefined && (!Number.isInteger(item.actionSeq) || item.actionSeq < 1 || item.actionSeq > SUBCLASS_LIMITS.actionSeq)) return null;
       if (item.actions !== undefined) {
         const actions = normalizeSubclassActions(item, context, budget, stateIds);
@@ -2623,7 +2632,7 @@
   const CLASS_KEYS = Object.freeze(["id", "name", "shortName", "hitDie", "primaryAbility", "saves", "skills", "proficiencies", "multiclass",
     "subclassLevels", "spellcasting", "featureSeq", "features", "tableSeq", "table", "equipment"]);
   const CLASS_FEATURE_KEYS = Object.freeze(["n", "level", "name", "text", "summary", "hint", "resource", "actionSeq", "actions", "extraAttack", "optionSet", "optionSetSeq", "crafting", "alchemy",
-    "spells", "spellSeq", "spellAbility", "hideSpellLine", "feat", "grants", "hideGrantLine", "state", "stateGrants", "attunementLimit", "chargeConversion", "spellStorage", "armorMode", "deployable", "dyingRescue"]);
+    "spells", "spellSeq", "spellAbility", "hideSpellLine", "feat", "grants", "hideGrantLine", "state", "stateGrants", "attunementLimit", "chargeConversion", "spellStorage", "spellbook", "armorMode", "deployable", "dyingRescue", "transformation"]);
   const CLASS_FEAT_TYPES = Object.freeze(["general", "style", "epic"]);
   const CLASS_ATTUNEMENT_LIMITS = Object.freeze([4, 5, 6]);
   const CLASS_DYING_RESCUE_MAX_ITEMS = 3;
@@ -2844,6 +2853,11 @@
         if (!deployable) return null;
         feature.deployable = deployable;
       }
+      if (source.transformation !== undefined) {
+        const transformation = globalScope.Transformation?.normalizeFeature(source.transformation, Boolean(feature.resource), featureName);
+        if (!transformation) return null;
+        feature.transformation = transformation;
+      }
       if (source.actionSeq !== undefined) {
         if (!Number.isInteger(source.actionSeq) || source.actionSeq < 1 || source.actionSeq > SUBCLASS_LIMITS.actionSeq) return null;
         feature.actionSeq = source.actionSeq;
@@ -2879,6 +2893,13 @@
           || !isInt(storage.maxLevel, 1, SPELL_LEVEL_MAX) || !isInt(storage.uses, 1, CLASS_SPELL_STORAGE_MAX_USES)) return null;
         const { target, maxLevel, castingTime, uses } = storage;
         feature.spellStorage = { target, maxLevel, castingTime, uses };
+      }
+      if (source.spellbook !== undefined) {
+        const book = source.spellbook;
+        const name = cleanName(book?.name);
+        if (!onlyKeys(book, ["name", "list"]) || !name || name === "法術書"
+          || (book.list !== "self" && !SPELL_CLASS_IDS.includes(book.list))) return null;
+        feature.spellbook = { name, list: book.list };
       }
       if (source.dyingRescue !== undefined) {
         const rescue = source.dyingRescue;
@@ -3491,7 +3512,8 @@
       return `${label}：${range}：${parts.join("、")}${minimum ? "（至少 +1）" : ""}`;
     }
     if (key === "spellBonus") {
-      return `${label}：${[value.attack ? `法術命中 +${value.attack}` : "", value.dc ? `法術 DC +${value.dc}` : ""].filter(Boolean).join("、")}`;
+      const parts = SPELL_BONUS_PARTS.filter(name => value[name]).map(name => `${SPELL_BONUS_LABELS[name]} +${value[name]}`);
+      return `${label}：${parts.join("、")}`;
     }
     // 7c 自訂物品：「屬性值：力量設為 19」「屬性值：力量 +2（最高 22）」。
     if (key === "abilityScore") {
@@ -4263,7 +4285,7 @@
 
   function mergeInto(current, source, report, mode = "add") {
     const next = copyState(current);
-    const itemPlan = planClassEquipmentItems(current, source, mode);
+    let itemPlan = planClassEquipmentItems(current, source, mode);
     if (itemPlan.fail) return { fail: itemPlan.fail };
     // 先得知生物撞號後的 ID，同檔的職業才可指向匯入的砲台模板並比對上次加入的副本。
     const creaturePlan = planClassEntityCreatures(current, source, mode);
@@ -4481,6 +4503,32 @@
     addedOptions.forEach(option => {
       if (option.prereq?.invocation && movedOptionIds.has(option.prereq.invocation)) option.prereq.invocation = movedOptionIds.get(option.prereq.invocation);
     });
+    const movedTransformationOwners = new Map([...movedClasses, ...movedSubclasses]);
+    const remappedItems = source.items.map(item => {
+      const boost = item.transformationCr;
+      if (!boost) return item;
+      const owner = boost.target.replace(/-f[1-9][0-9]{0,2}$/u, "");
+      const mapped = movedTransformationOwners.get(owner);
+      return mapped && mapped !== owner ? { ...item, transformationCr: { ...boost, target: mapped + boost.target.slice(owner.length) } } : item;
+    });
+    if (remappedItems.some((item, index) => item !== source.items[index])) {
+      const remappedPlan = planClassEquipmentItems(current, { ...source, items: remappedItems }, mode);
+      if (remappedPlan.fail) return { fail: remappedPlan.fail };
+      const changed = new Map([...itemPlan.moved].flatMap(([oldId, id]) => {
+        const mapped = remappedPlan.moved.get(oldId);
+        return mapped && mapped !== id ? [[id, mapped]] : [];
+      }));
+      const remap = item => item?.kind === "magic" && changed.has(item.id) ? { ...item, id: changed.get(item.id) } : item;
+      const newClasses = new Set(plan.classes.filter(entry => !entry.existing).map(entry => entry.id));
+      next.classes = next.classes.map(record => newClasses.has(record.id) ? {
+        ...record,
+        ...(record.equipment ? { equipment: { ...record.equipment, A: { ...record.equipment.A, items: record.equipment.A.items.map(remap) } } } : {}),
+        features: record.features.map(feature => feature.crafting ? { ...feature, optionSet: {
+          ...feature.optionSet, items: feature.optionSet.items.map(item => item.template ? { ...item, template: remap(item.template) } : item)
+        } } : feature)
+      } : record);
+      itemPlan = remappedPlan;
+    }
     next.items = itemPlan.items;
     report.added.push(...itemPlan.added);
     report.renamed.push(...itemPlan.renamed);
@@ -5916,9 +5964,8 @@
    * isRepeatable／abilityMax：專長才有的「可重複」提醒與屬性+1 上限。
    * fixedOnly：子職選項清單的選項（4c）只能給固定的值：豁免、語言、抗性、優勢不出「玩家選」，武器不出精通，也沒有「顯示給予那一行」的開關（跟著能力）；
    * keepGrantLine：只給固定值、但保留開關（自訂魔能祈喚，4d）。
-   * itemEffects：自訂物品的效果（7c）：數值加值只有固定數字、照內建魔法物品的寫法（攻擊加值只加這件武器、AC 的條件只有奇物的
-   * 「沒穿護甲也沒拿盾牌時」、豁免只有全部、速度沒有條件、最大 HP 只有每級、無甲 AC 只有固定數字），多一項「屬性值」；
-   * itemKind() 回傳 weapon／armor／wondrous（換種類時呼叫 syncAllowed()）。
+   * itemEffects：自訂物品的數值效果使用固定數字。攻擊加值只加這件武器，豁免加值套用所有豁免，速度加值無額外條件，最大 HP 按等級增加。
+   * itemKind() 回傳 weapon／armor／shield／wondrous（換種類時呼叫 syncAllowed()）。
    */
   function createGrantEditor({ prefix, nextIndex, grants0 = {}, hideGrantLine = false, isRepeatable = () => false, abilityMax = () => 20,
     grantLineText = "在角色卡列出給予摘要（僅影響顯示）",
@@ -5938,7 +5985,9 @@
     [["熟練與特性", false], [stateGrants ? "數值加值" : "數值加值（會改角色卡上的數字）", true]].forEach(([label, bonus]) => {
       const group = document.createElement("optgroup");
       group.label = label;
-      menuEntries.filter(([, item]) => Boolean(item.bonus) === bonus).forEach(([key, item]) => group.appendChild(new Option(item.label, key)));
+      menuEntries.filter(([, item]) => Boolean(item.bonus) === bonus).forEach(([key, item]) => {
+        group.appendChild(new Option(itemEffects && key === "attackBonus" ? `${item.label}（這件武器）` : item.label, key));
+      });
       grantMenu.appendChild(group);
     });
     const syncGrantMenu = () => {
@@ -5950,7 +5999,7 @@
         option.hidden = !allowed;
         option.disabled = !allowed || grantRows.some(row => row.key === option.value);
       });
-      // 一組的項目都不能加時（例如奇物以外的物品沒有屬性值），連組名一起藏起來並停用。
+      // 一組的項目都不能加時，連組名一起藏起來並停用。
       Array.from(grantMenu.querySelectorAll("optgroup")).forEach(group => {
         group.hidden = Array.from(group.children).every(option => option.hidden);
         group.disabled = group.hidden;
@@ -6467,17 +6516,20 @@
       // B 層固定加值（第 7 步）：加值與條件；無甲 AC 是算法與條件；敏捷上限沒有要填的。
       if (key === "acBonus") {
         row.extra.value = bonusValueControl(`${prefix}-grant-ac-value-${index}`, value?.value, "AC 加值", { numbersOnly: itemEffects });
-        // 自訂物品：護甲、盾牌的加值穿著、拿著才算（照內建魔法物品），沒有條件；奇物可以選「沒穿護甲也沒拿盾牌時」。
         row.extra.condition = conditionSelect(`${prefix}-grant-ac-condition-${index}`, [["", "一律"],
           ...(itemEffects ? ["unarmored"] : BONUS_CONDITIONS.acBonus).map(id => [id, BONUS_CONDITION_LABELS[id]])], value?.condition);
         const conditionLine = compactLine("條件", row.extra.condition);
-        const armorNote = element("p", "user-content-note", "穿著這件護甲（或拿著這面盾牌）時才算。");
-        panel.append(compactLine("加值", ...row.extra.value.nodes).line, conditionLine.line, armorNote);
+        const equipmentNote = element("p", "user-content-note");
+        panel.append(compactLine("加值", ...row.extra.value.nodes).line, conditionLine.line, equipmentNote);
         row.syncItemKind = () => {
-          const armorItem = itemEffects && itemKind() !== "wondrous";
-          conditionLine.line.hidden = armorItem;
-          armorNote.hidden = !armorItem;
+          const kind = itemEffects ? itemKind() : "";
+          const canBeUnarmored = !itemEffects || !kind || itemAllowsEffect("acCondition", kind);
+          row.extra.condition.options[1].disabled = !canBeUnarmored;
+          conditionLine.line.hidden = !canBeUnarmored && !row.extra.condition.value;
+          equipmentNote.textContent = ITEM_AC_EQUIPMENT_NOTES[kind] || "";
+          equipmentNote.hidden = !equipmentNote.textContent;
         };
+        row.extra.condition.addEventListener("change", row.syncItemKind);
         row.syncItemKind();
       }
       if (key === "unarmoredAc") {
@@ -6604,13 +6656,18 @@
           panel.append(element("p", "user-content-note", "只加在拿著這件武器的攻擊。"));
         }
       }
-      // 法術加值：法術命中、法術 DC（只有固定數字，都可以選「不加」，至少一個）。
+      // 法術命中、DC、傷害與治療量，各自可選固定數字或「不加」。
       if (key === "spellBonus") {
         const fresh = !isPlainObject(value);
-        row.extra.attack = bonusValueControl(`${prefix}-grant-spell-attack-${index}`, fresh ? 1 : value.attack, "法術命中加值", { numbersOnly: true, allowNone: true });
-        row.extra.dc = bonusValueControl(`${prefix}-grant-spell-dc-${index}`, fresh ? 1 : value.dc, "法術 DC 加值", { numbersOnly: true, allowNone: true });
+        for (const name of SPELL_BONUS_PARTS) {
+          const label = SPELL_BONUS_LABELS[name];
+          const initial = fresh && (name === "attack" || name === "dc") ? 1 : value?.[name];
+          const control = bonusValueControl(`${prefix}-grant-spell-${name}-${index}`, initial, label + "加值", { numbersOnly: true, allowNone: true });
+          row.extra[name] = control;
+          panel.append(compactLine(label, ...control.nodes).line);
+        }
         row.extra.partsMessage = attachFieldMessage(row.extra.attack.select);
-        panel.append(compactLine("法術命中", ...row.extra.attack.nodes).line, compactLine("法術 DC", ...row.extra.dc.nodes).line, row.extra.partsMessage);
+        panel.append(row.extra.partsMessage);
       }
       if (key === "speedBonus") {
         row.extra.feet = numberInput(`${prefix}-grant-speed-value-${index}`, Number.isInteger(value?.value) ? value.value : 10, SPEED_BONUS.min, SPEED_BONUS.max);
@@ -6800,6 +6857,10 @@
       // B 層固定加值（第 7 步）。
       if (key === "acBonus") {
         const condition = row.extra.condition.value;
+        if (condition && row.extra.condition.selectedOptions[0]?.disabled) {
+          flag?.("這件物品裝備時會穿著護甲或拿著盾牌，請將條件改為「一律」。", row.extra.condition);
+          return {};
+        }
         return { acBonus: { ...extrasOf(grants0.acBonus, ["value", "condition"]), value: row.extra.value.read(), ...(condition ? { condition } : {}) } };
       }
       if (key === "unarmoredAc") {
@@ -6845,15 +6906,15 @@
       if (key === "initiativeBonus") return { initiativeBonus: { ...extrasOf(grants0.initiativeBonus, ["value"]), value: row.extra.value.read() } };
       if (key === "attackBonus" || key === "spellBonus") {
         const attackBonus = key === "attackBonus";
-        const [first, second] = attackBonus ? ["attack", "damage"] : ["attack", "dc"];
-        const parts = Object.fromEntries([[first, row.extra.attack.read()], [second, row.extra[second].read()]].filter(([, part]) => part !== undefined));
+        const names = attackBonus ? ["attack", "damage"] : SPELL_BONUS_PARTS;
+        const parts = Object.fromEntries(names.map(name => [name, row.extra[name].read()]).filter(([, part]) => part !== undefined));
         if (!Object.keys(parts).length) {
-          flag?.(attackBonus ? "命中或傷害至少要加一項。" : "法術命中或法術 DC 至少要加一項。", row.extra.attack.select);
+          flag?.(attackBonus ? "命中或傷害至少要加一項。" : "請至少選一項法術加值。", row.extra.attack.select);
           return {};
         }
         const weapons = attackBonus ? row.extra.weapons.value : "";
         const ability = row.extra.attackAbility?.value;
-        const fields = attackBonus ? ["attack", "damage", "weapons", ...(stateGrants ? ["ability"] : [])] : ["attack", "dc"];
+        const fields = attackBonus ? [...names, "weapons", ...(stateGrants ? ["ability"] : [])] : names;
         return { [key]: { ...extrasOf(grants0[key], fields), ...parts, ...(weapons ? { weapons } : {}), ...(ability ? { ability } : {}) } };
       }
       if (key === "speedBonus") {
@@ -6968,7 +7029,7 @@
     const describeGrantRow = row => {
       const value = readGrantRow(row);
       // 左邊已經寫了項目名稱，摘要拿掉開頭的「豁免熟練：」這類字頭。
-      return Object.keys(value).length ? grantItemText(row.key, value, [], { abilityMax: abilityMax(), stateGrants }).replace(/^[^：（]+：/u, "") : "";
+      return Object.keys(value).length ? grantItemText(row.key, value, [], { abilityMax: abilityMax(), stateGrants, item: itemEffects }).replace(/^[^：（]+：/u, "") : "";
     };
 
     // 既有的給予各一行（收起）。
@@ -8497,6 +8558,12 @@
     });
   }
 
+  function getActiveClassSpellbooks(state) {
+    return activeUserClassFeatures(globalScope.getCharacterCasterEntries?.(state, { blank: 0 }) || [])
+      .filter(({ feature }) => feature.spellbook)
+      .map(({ feature, id, classId, level }) => ({ id, classId, level, ...feature.spellbook }));
+  }
+
   function getClassFeatSelection(featureId) {
     return USER_CLASS_FEATURE_ID_PATTERN.test(featureId) ? subclassPicks[featureId]?.feat?.[0] || "" : "";
   }
@@ -8611,6 +8678,17 @@
     return activeUserClassFeatures().filter(({ feature }) => feature.deployable).map(({ record, feature, id, classId }) => ({
       classId, className: record.name, featureId: id, featureName: feature.name, ...copyState(feature.deployable)
     }));
+  }
+
+  function getTransformationFeatures() {
+    return [...activeUserClassFeatures(), ...activeSubclassFeatures()].flatMap(({ feature, id }) =>
+      feature.transformation ? [{ featureId: id, name: feature.name, ...copyState(feature.transformation) }] : []);
+  }
+
+  function getTransformationTargets() {
+    return [...(state.classes || []), ...(state.subclasses || [])].flatMap(record => record.features
+      .filter(feature => feature.transformation)
+      .map(feature => [subclassFeatureId(record, feature), `${record.name}・${feature.name}`]));
   }
 
   function getArmorModeFeatures() {
@@ -8829,6 +8907,7 @@
     Array.from(section.children).filter(child => child.tagName !== "H3").forEach(child => child.remove());
     const context = found.record ? subclassNameContext(found.record.id, found.record.table, null) : contextForSubclass(found.subclass, null);
     appendSubclassFeatureBody(section, feature, picks, context, found.subclass ? "子職法術" : "給予法術");
+    if (feature.transformation) globalScope.Transformation?.appendFeatureControls(section, featureId);
     globalScope.BestiaryViewer?.linkCreatureNames?.(section);
     if (found.record || found.subclass) appendSubclassOptions(section, found.record || found.subclass, feature, featureId, context);
     const spellLevel = found.record ? characterClassLevel(found.record.id) || 0 : undefined;
@@ -11166,6 +11245,7 @@
       const textField = labeled("規則文字（供玩家閱讀）", text, null);
       const row = { n: value.n, details, title, up, down, remove, level, name, supplement: supplement.input, text, textCounter: null,
         extras: extrasOf(value, SUBCLASS_FEATURE_KEYS) };
+      row.transformation = globalScope.Transformation.editor(value.transformation);
       row.textCounter = counter(text, () => text.maxLength);
       textField.querySelector(".user-content-field__head").appendChild(row.textCounter.output);
       const grantKeysOf = () => row.grantEditor?.keys() || [];
@@ -11257,7 +11337,7 @@
         (featureRows[0]?.details.querySelector("summary") || addFeature).focus();
       });
       body.append(levelRow, supplement.row, textField, row.optionEditor.box, row.hintEditor.box, row.grantEditor.box, row.spellEditor.box,
-        row.stateGrantEditor.box, row.resourceEditor.box, row.stateEditor.box, row.actionsEditor.box);
+        row.stateGrantEditor.box, row.resourceEditor.box, row.stateEditor.box, row.actionsEditor.box, row.transformation.box);
       details.append(summary, body);
       featureList.appendChild(details);
       featureRows.push(row);
@@ -11449,6 +11529,8 @@
           Object.assign(feature, row.spellEditor.read(flag));
           const resource = row.resourceEditor.read(flag);
           if (resource) feature.resource = resource;
+          const transformation = row.transformation.read(flag, resource, row.name);
+          if (transformation) feature.transformation = transformation;
           const actions = row.actionsEditor.read(flag, nameContext);
           if (actions.length) feature.actions = actions;
           if (row.actionsEditor.nextSeq() > 0) feature.actionSeq = row.actionsEditor.nextSeq();
@@ -18240,10 +18322,11 @@
   // 共通：name（結尾的「(2)」不算）、rarity（魔法物品的稀有度鍵）、text?（數值填空）、attunement?: true、
   // grants?（固定效果：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
   // effects?（第 7c 步 B 層的數值加值，形狀照魔法物品 schema 的 effects，由 getActiveMagicEffects() 算；只有固定數字）：
-  //   武器（新武器、基本款是武器）：attack、damage（1～10，只加這一把）；護甲與盾牌：ac（1～10，穿著、拿著才算）；
-  //   奇物：ac、acCondition（"unarmored"：沒穿護甲也沒拿盾牌時才算 AC）、unarmoredAc（11～20，沒穿護甲時的基礎 AC＋敏捷）、saves（全部豁免）、
+  //   武器專屬：attack、damage（1～10，只加這一把）。ac（1～10）各類皆可設定；acCondition（"unarmored"）只適用武器與奇物。
+  //   unarmoredAc（11～20，沒穿護甲時的基礎 AC＋敏捷）適用武器、盾牌、奇物；以下各類皆可設定：saves（全部豁免）、
   //   checks（所有屬性檢定，也加先攻）或 skills（{ 技能: 加值 }，加值都一樣）、initiative、speed（5～60，5 的倍數）、hitPoints: { perLevel: 1～5 }、
-  //   spellAttack、spellSaveDc、abilities（一項屬性：{ set: 11～30 } 或 { bonus: 1～10, max: 11～30 }）。不認得的鍵原樣保存。
+  //   abilities（一項屬性：{ set: 11～30 } 或 { bonus: 1～10, max: 11～30 }）。
+  //   所有種類：spellAttack、spellSaveDc、spellDamage、spellHealing（各 1～10）。不認得的鍵原樣保存。
   // 掛上時經 toItemRule() 轉成魔法物品規則交給 MagicItemCatalog.setUserItems()：名稱是「名稱(自訂)」（裝備欄位的值），
   // 物品欄那一筆是 { magic: { id }, itemId?: 基本款 }；不改數字的效果由這裡的效果來源 item 交給 getActiveEffectSources()。
   const ITEM_LIMITS = Object.freeze({ items: 50, text: 3000, weight: 999 });
@@ -18351,24 +18434,22 @@
     return { ...armor, ...extras };
   }
   // 自訂物品的數值加值（7c）：作品的 effects 鍵；依物品種類只收用得到的（weapon 武器、armor 護甲與盾牌、wondrous 奇物）。
+  const ITEM_SPELL_EFFECT_KEYS = Object.freeze(Object.values(ITEM_SPELL_EFFECTS));
   const ITEM_EFFECT_KEYS = Object.freeze(["attack", "damage", "ac", "acCondition", "unarmoredAc", "saves", "checks", "skills", "initiative", "speed", "hitPoints",
-    "spellAttack", "spellSaveDc", "abilities"]);
-  const ITEM_EFFECT_GROUPS = Object.freeze({
-    weapon: Object.freeze(["attack", "damage"]),
-    armor: Object.freeze(["ac"]),
-    wondrous: Object.freeze(["ac", "acCondition", "unarmoredAc", "saves", "checks", "skills", "initiative", "speed", "hitPoints", "spellAttack", "spellSaveDc", "abilities"])
-  });
-  // 編輯視窗「＋ 新增效果」裡的數值加值（GRANT_ITEMS 的鍵），同一組分法。
-  const ITEM_BONUS_GRANTS = Object.freeze({
-    weapon: Object.freeze(["attackBonus"]),
-    armor: Object.freeze(["acBonus"]),
-    wondrous: Object.freeze(["acBonus", "unarmoredAc", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "hitPoints", "spellBonus", "abilityScore"])
-  });
-  // 這件物品是哪一組：新武器、基本款是武器的是 weapon；新護甲、基本款是護甲或盾牌的是 armor；裝備資料還沒載入時是 null（武器、護甲都收）。
-  function itemEffectGroup(kind, base) {
-    if (kind === "wondrous" || kind === "weapon" || kind === "armor") return kind;
-    const baseKind = itemBaseKind(base);
-    return baseKind === null ? null : baseKind === "weapon" ? "weapon" : baseKind ? "armor" : "";
+    ...ITEM_SPELL_EFFECT_KEYS, "abilities"]);
+  // 列出需要特定裝備種類的效果，其餘數值效果依物品的使用方式生效。
+  const ITEM_WEAPON_ONLY = Object.freeze(["weapon"]);
+  const ITEM_EFFECT_SCOPES = Object.freeze({ attack: ITEM_WEAPON_ONLY, damage: ITEM_WEAPON_ONLY,
+    acCondition: Object.freeze(["weapon", "wondrous"]), unarmoredAc: Object.freeze(["weapon", "shield", "wondrous"]) });
+  const ITEM_AC_EQUIPMENT_NOTES = Object.freeze({ weapon: "主手或副手持用這件武器時生效。",
+    armor: "穿著這件護甲時生效。", shield: "拿著這面盾牌時生效。" });
+  // 編輯器及讀檔共用分類。基本款的裝備資料還沒載入時回傳 null，先驗證各欄位的值。
+  function itemEffectGroup(kind, base, armorCategory) {
+    if (kind === "base") return itemBaseKind(base);
+    return kind === "armor" && armorCategory === "shield" ? "shield" : kind;
+  }
+  function itemAllowsEffect(key, group) {
+    return group === null || !Object.hasOwn(ITEM_EFFECT_SCOPES, key) || ITEM_EFFECT_SCOPES[key].includes(group);
   }
   // 內建魔法物品 effects.condition 的兩個值（手寫在自訂物品的 effects 時照樣生效，見 toItemRule）。
   const ITEM_EFFECT_CONDITIONS = Object.freeze(["unarmored", "held"]);
@@ -18378,10 +18459,9 @@
   function normalizeItemEffects(value, group, budget) {
     const extras = takeExtras(value, ITEM_EFFECT_KEYS, budget);
     if (!extras) return null;
-    const allowed = group === null ? [...ITEM_EFFECT_GROUPS.weapon, ...ITEM_EFFECT_GROUPS.armor] : ITEM_EFFECT_GROUPS[group] || [];
-    if (ITEM_EFFECT_KEYS.some(key => value[key] !== undefined && !allowed.includes(key))) return null;
+    if (ITEM_EFFECT_KEYS.some(key => value[key] !== undefined && !itemAllowsEffect(key, group))) return null;
     const effects = {};
-    for (const key of ["attack", "damage", "ac", "saves", "checks", "initiative", "spellAttack", "spellSaveDc"]) {
+    for (const key of ["attack", "damage", "ac", "saves", "checks", "initiative", ...ITEM_SPELL_EFFECT_KEYS]) {
       if (value[key] === undefined) continue;
       if (!isBonusNumber(value[key])) return null;
       effects[key] = value[key];
@@ -18446,8 +18526,9 @@
     if (grants.speedBonus) effects.speed = grants.speedBonus.value;
     if (grants.hitPoints?.perLevel) effects.hitPoints = { perLevel: grants.hitPoints.perLevel };
     if (grants.spellBonus) {
-      if (grants.spellBonus.attack) effects.spellAttack = grants.spellBonus.attack;
-      if (grants.spellBonus.dc) effects.spellSaveDc = grants.spellBonus.dc;
+      for (const [name, key] of Object.entries(ITEM_SPELL_EFFECTS)) {
+        if (grants.spellBonus[name] !== undefined) effects[key] = grants.spellBonus[name];
+      }
     }
     if (grants.abilityScore) {
       const { ability, ...effect } = grants.abilityScore;
@@ -18473,15 +18554,15 @@
     if (effects.initiative !== undefined) grants.initiativeBonus = { value: effects.initiative };
     if (effects.speed !== undefined) grants.speedBonus = { value: effects.speed };
     if (effects.hitPoints?.perLevel) grants.hitPoints = { perLevel: effects.hitPoints.perLevel };
-    if (effects.spellAttack !== undefined || effects.spellSaveDc !== undefined) {
-      grants.spellBonus = { ...(effects.spellAttack !== undefined ? { attack: effects.spellAttack } : {}), ...(effects.spellSaveDc !== undefined ? { dc: effects.spellSaveDc } : {}) };
+    for (const [name, key] of Object.entries(ITEM_SPELL_EFFECTS)) {
+      if (effects[key] !== undefined) (grants.spellBonus ||= {})[name] = effects[key];
     }
     const ability = isPlainObject(effects.abilities) ? Object.entries(effects.abilities)[0] : null;
     if (ability) grants.abilityScore = { ability: ability[0], ...ability[1] };
     return grants;
   }
   // 數值加值的鍵（編輯視窗讀出來的 grants 裡，要轉進 effects 的那幾個）。
-  const ITEM_BONUS_GRANT_KEYS = Object.freeze([...new Set(Object.values(ITEM_BONUS_GRANTS).flat())]);
+  const ITEM_BONUS_GRANT_KEYS = Object.freeze(["attackBonus", "acBonus", "unarmoredAc", "saveBonus", "checkBonus", "initiativeBonus", "speedBonus", "hitPoints", "spellBonus", "abilityScore"]);
 
   const ITEM_USES = Object.freeze({ worn: "穿戴", held: "手持", carried: "攜帶" });
   const ITEM_RARITIES = Object.freeze(["common", "uncommon", "rare", "very-rare", "legendary", "artifact"]);
@@ -18489,7 +18570,7 @@
   // 不改數字的效果（規劃 21.32 第 3 項）：語言（含自己寫的名稱）、傷害抗性、傷害免疫、狀態免疫、檢定優勢、檢定劣勢、黑暗視覺、移動、死亡豁免最低值。
   const ITEM_GRANT_KEYS = Object.freeze(["languages", "languageNames", "resistances", "immunities", "conditionImmunities", "advantage", "disadvantage", "darkvision", "movement", "deathSaveMinimum", "acMinimum"]);
   const ITEM_KEYS = Object.freeze(["id", "kind", "name", "rarity", "text", "weight", "use", "attunement", "base", "damageType", "weapon", "armor", "grants", "hideGrantLine",
-    "summary", "hint", "effects", "pool", "spells", "uses", "actionSeq"]);
+    "summary", "hint", "effects", "pool", "spells", "uses", "actionSeq", "transformationCr"]);
   // 第 6c 步：次數池與從物品施法（規劃 21.34）。四種物品都可以有；轉成內建魔法物品同一種 pools／actions（toItemRule），
   // 跑團、物品詳情、休息恢復、施法視窗都走內建的路。
   // pool?: { label（≤6 字）, max: 1～50, recover?: "dawn"|"longRest"|"shortRest"（沒寫＝不恢復）, amount?: 整數 1～max 或骰式「XdY」「XdY + Z」（骰式只有黎明；沒寫＝全部） }
@@ -18686,11 +18767,16 @@
     // 第 7c 步的數值加值：依物品種類只收用得到的鍵（itemEffectGroup），不認得的鍵原樣保存。
     if (value.effects !== undefined) {
       if (!isPlainObject(value.effects)) return null;
-      const effects = normalizeItemEffects(value.effects, itemEffectGroup(item.kind, item.base), budget);
+      const effects = normalizeItemEffects(value.effects, itemEffectGroup(item.kind, item.base, item.armor?.category), budget);
       if (!effects) return null;
       item.effects = effects;
     }
     if (!normalizeItemCharges(value, item, budget)) return null;
+    if (value.transformationCr !== undefined) {
+      const boost = globalScope.Transformation?.normalizeBoost(value.transformationCr);
+      if (!boost) return null;
+      item.transformationCr = boost;
+    }
     return { ...item, ...extras };
   }
 
@@ -18838,6 +18924,12 @@
     const item = itemById(itemId);
     if (!item || typeof document === "undefined") return false;
     if (item.text) appendClassText(container, describeUserText(item.text));
+    if (item.transformationCr && !item.hideGrantLine) {
+      const { target, maxCr } = item.transformationCr;
+      const label = target === "all" ? "全部變身能力" : target === "druid-wild-shape" ? "荒野形態"
+        : getTransformationTargets().find(([id]) => id === target)?.[1] || "找不到的變身能力";
+      container.append(element("p", "user-item-detail__effects", `${label}的 CR 上限提高到 ${maxCr}。`));
+    }
     const grantLine = itemGrantLine(item);
     if (grantLine) {
       const line = element("p", "user-item-detail__effects");
@@ -19556,7 +19648,10 @@
     const armor0 = draft.armor || { category: "light", ac: 11 };
     const armorBox = element("fieldset", "user-content-box user-content-compact user-item-armor");
     armorBox.appendChild(element("legend", "", "護甲"));
-    const armorCategory = segmented("user-item-armor-category", Object.entries(NEW_ARMOR_CATEGORIES), armor0.category, "分類", () => syncNew());
+    const armorCategory = segmented("user-item-armor-category", Object.entries(NEW_ARMOR_CATEGORIES), armor0.category, "分類", () => {
+      syncNew();
+      grantEditor?.syncAllowed();
+    });
     armorCategory.group.classList.add("user-item-category");
     const specialArmorNote = element("p", "user-content-note user-item-special-note", "⚠ 目前角色沒有特殊護甲訓練，穿不上這件護甲。");
     fields.armorAc = selectInput("user-item-armor-ac", NEW_ARMOR_AC.map(ac => [String(ac), String(ac)]), String(armor0.ac || 11));
@@ -19621,19 +19716,21 @@
     content.append(rarityField, textField);
 
     // 數值加值（7c）存在作品的 effects，編輯時和不改數字的效果放在同一個「效果」區塊；選單只列這種物品用得到的（itemEffectGroup）。
-    const effectGroup = () => itemEffectGroup(kind, fields.base?.value || "");
+    const effectGroup = () => itemEffectGroup(kind, fields.base?.value || "", armorCategory.value);
     grantEditor = createGrantEditor({ prefix: "user-item", nextIndex, grants0: { ...(draft.grants || {}), ...grantsFromItemEffects(draft.effects) },
       hideGrantLine: draft.hideGrantLine === true,
       fixedOnly: true, keepGrantLine: true, grantLineText: "在說明中列出效果", legend: "效果（選填）", addLabel: "＋ 新增效果",
-      baseNote: "穿戴、手持或攜帶時生效（奇物須在物品欄點「穿戴」）；需要同調的物品，同調後才生效。效果只能設定固定值。",
+      baseNote: "依物品的穿戴、手持或攜帶方式生效，需要同調的物品須先同調。效果只能設定固定值。",
       itemEffects: true, itemKind: effectGroup,
-      allowGrant: key => ITEM_GRANT_KEYS.includes(key) || (ITEM_BONUS_GRANTS[effectGroup()] || []).includes(key) });
+      allowGrant: key => ITEM_GRANT_KEYS.includes(key) || (ITEM_BONUS_GRANT_KEYS.includes(key)
+        && itemAllowsEffect(key === "attackBonus" ? "attack" : key, effectGroup())) });
     const chargeEditor = createItemChargeEditor({ draft, nextIndex });
     const hintEditor = createHintEditor({ prefix: "user-item-hint", nextIndex, value: draft, tipsGrantKeys: () => grantEditor?.keys() || [], titleName: "物品名稱" });
+    const transformation = globalScope.Transformation.itemEditor(draft.transformationCr);
     const advanced = element("details", "user-library-kind");
-    advanced.open = Boolean(draft.grants || draft.effects || draft.pool || draft.uses?.length || draft.spells?.length || draft.summary || draft.hint || draft.hideGrantLine);
+    advanced.open = Boolean(draft.grants || draft.effects || draft.pool || draft.uses?.length || draft.spells?.length || draft.summary || draft.hint || draft.hideGrantLine || draft.transformationCr);
     const advancedBody = element("div", "user-library-kind__body");
-    advancedBody.append(grantEditor.box, ...chargeEditor.boxes, hintEditor.box);
+    advancedBody.append(grantEditor.box, transformation.box, ...chargeEditor.boxes, hintEditor.box);
     advanced.append(element("summary", "", "效果、次數與跑團設定（選填）"), advancedBody);
     content.appendChild(advanced);
 
@@ -19775,6 +19872,8 @@
       const effects = { ...extrasOf(existing?.effects, ITEM_EFFECT_KEYS), ...itemEffectsFromGrants(read) };
       if (Object.keys(effects).length) item.effects = effects;
       if (!grantEditor.showGrantLine.checked) item.hideGrantLine = true;
+      const transformationCr = transformation.read();
+      if (transformationCr) item.transformationCr = transformationCr;
       Object.assign(item, chargeEditor.read(flag, stripControls));
       Object.assign(item, hintEditor.read(flag, stripControls));
       if (errors.length) return showErrors(errors);
@@ -20558,6 +20657,7 @@
     getExportState,
     getShareState,
     getBackupDependencies,
+    getActiveClassSpellbooks,
     useWorkspace,
     refreshWorkspace,
     replaceLibrary,
@@ -20589,6 +20689,9 @@
     getSpellStorageFeatures,
     getDyingRescueFeatures,
     getClassEntityFeatures,
+    getTransformationFeatures,
+    getTransformationTargets,
+    getTransformationItem: id => itemById(id),
     getArmorModeFeatures,
     getArmorModeChoice,
     isArmorModeBoundUid,

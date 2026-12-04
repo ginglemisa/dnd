@@ -210,7 +210,11 @@
       let note = step.detail;
       if (effect?.kind === "manual") note = parts(note, effect.text);
       else if (effect) {
-        const extra = addValue(effect.add, numbers);
+        // 自創法術的明確傷害與治療才吃物品加值。沒有寫數值的攻擊沿用武器／徒手的傷害。
+        const bonus = (effect.formula || effect.fixed !== undefined) && options.spellEffectBonuses?.[effect.kind];
+        const added = addValue(effect.add, numbers);
+        const extra = added === null ? null : added + (bonus?.value || 0);
+        if (bonus && extra !== null) note = parts(note, bonus.label);
         if (extra === null) note = parts(note, "缺少加值來源，請手動計算" + kindLabels[effect.kind]);
         else if (effect.formula) values.push({ expression: effect.formula + (extra ? suffix(extra) : "") });
         else if (effect.fixed !== undefined) values.push({ fixed: Math.max(effect.min ?? 0, effect.fixed + extra) });

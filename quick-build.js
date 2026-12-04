@@ -1819,8 +1819,16 @@
     modal.querySelector(".quick-build-spell-detail-close").addEventListener("click", closeSpellDetail);
     modal.querySelector(".quick-build-spell-prepare-cancel").addEventListener("click", closeSpellDetail);
     modal.querySelector(".quick-build-spell-prepare-confirm").addEventListener("click", () => finishSpellPrepareDecision(true));
-    modal.querySelector(".quick-build-spellbook-write").addEventListener("click", () => {
-      if (spellbookWriteAction?.()) finishSpellPrepareDecision(false);
+    modal.querySelector(".quick-build-spellbook-write").addEventListener("click", async event => {
+      const button = event.currentTarget;
+      const action = spellbookWriteAction;
+      if (!action) return;
+      button.disabled = true;
+      try {
+        if (await action(button) && spellbookWriteAction === action) finishSpellPrepareDecision(false);
+      } finally {
+        if (spellbookWriteAction === action) button.disabled = false;
+      }
     });
     modal.addEventListener("click", event => { if (event.target === modal) closeSpellDetail(); });
     modal.addEventListener("keydown", trapSpellDetailKeyboard);

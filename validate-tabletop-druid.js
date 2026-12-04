@@ -1081,6 +1081,142 @@ async function checkCustomBeastsAndCrGrant(browser, baseUrl) {
   console.log("Wild shape 5e: custom beasts, missing forms, sharing, deletion, CR grant, inline dice, distance spacing and immediate strips passed.");
 }
 
+async function checkTransformations(browser, baseUrl) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on("pageerror", error => errors.push(String(error)));
+  try {
+    await gotoWorkspaceSheet(page, `${baseUrl}/index.html?analytics=owner`);
+    await page.evaluate(() => document.getElementById("legal-close-btn")?.click());
+    const featureId = "user-sc-celest01-f1";
+    await page.evaluate(async () => {
+      const feature = { n: 1, level: 3, name: "天界化身", text: "變成已知的天界生物。",
+        resource: { label: "化身次數", uses: { kind: "fixed", count: 2 }, recover: { short: 0 } },
+        transformation: { types: ["celestial"], maxCr: "2", known: 4, flight: true, mode: "bonus",
+          hours: 1, tempHp: 5, casting: false, spend: true } };
+      const subclass = { id: "user-sc-celest01", class: "druid", name: "星界結社", shortName: "星界", featureSeq: 1, features: [feature] };
+      const ring = { id: "user-item-celest01", kind: "wondrous", name: "天界戒指", rarity: "rare", use: "worn", attunement: true,
+        transformationCr: { target: "user-sc-celest01-f1", maxCr: "4" } };
+      const all = { ...ring, id: "user-item-celest02", name: "原型戒指", transformationCr: { target: "all", maxCr: "2" } };
+      const testName = features => UserContent.normalizeLibrary({ ...UserContent.getExportState(), subclasses: [{ ...subclass, features }] });
+      if (testName([{ ...feature, name: "荒野形態" }])) throw new Error("接受了內建名稱");
+      if (!testName([{ n: 1, level: 3, name: "荒野形態", text: "自訂說明。" }])) {
+        throw new Error("拒絕了舊的純文字能力");
+      }
+      const library = { ...UserContent.getExportState(), subclasses: [subclass], items: [ring, all] };
+      const local = { ...library, subclasses: [{ ...subclass, features: [{ ...feature, text: "原本的裝置房規。" }] }] };
+      const merge = UserContent.planMerge(local, library);
+      const importedSubclass = merge.renamed?.find(entry => entry.kind === "subclasses" && entry.sourceId === subclass.id);
+      const importedRing = merge.renamed?.find(entry => entry.kind === "items" && entry.sourceId === ring.id);
+      if (!merge.ok || !importedSubclass || !importedRing
+          || merge.library.items.find(item => item.id === importedRing.id)?.transformationCr.target !== importedSubclass.id + "-f1"
+          || merge.library.items.find(item => item.id === ring.id)?.transformationCr.target !== ring.transformationCr.target) {
+        throw new Error("撞號匯入未將新戒指和原戒指分別指向各自的變身能力");
+      }
+      const repeated = UserContent.planMerge(merge.library, library);
+      if (!repeated.ok || repeated.added.length) throw new Error("重複匯入建立了多餘的變身能力或戒指");
+      if (!(await UserContent.replaceLibrary(library)).ok) throw new Error("測試房規無法儲存");
+      applyStateObject({ class: "druid", level: "8", subclass: subclass.id, race: "human", hp: "40",
+        str: "10", dex: "12", con: "12", int: "10", wis: "16", cha: "10",
+        __inventory: { version: 1, items: [
+          { uid: "celest-ring", quantity: 1, worn: true, attuned: true, magic: { id: ring.id } },
+          { uid: "all-ring", quantity: 1, worn: true, attuned: true, magic: { id: all.id } }
+        ] } });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    });
+
+    const card = page.locator("#tabletop-transformation-overview").getByText("天界化身", { exact: true }).locator("..");
+    await card.getByRole("button", { name: "已知形態 0／4" }).click();
+    await page.getByRole("button", { name: "新增形態", exact: true }).click();
+    const picker = page.getByRole("dialog").last();
+    assert.equal(await picker.getByRole("button", { name: "選擇狼", exact: true }).count(), 0);
+    assert.equal(await picker.getByRole("button", { name: "選擇獨角獸", exact: true }).count(), 0);
+    await picker.getByRole("button", { name: "選擇羽蛇", exact: true }).click();
+    await page.getByRole("button", { name: "儲存", exact: true }).click();
+    await card.getByRole("button", { name: "變身", exact: true }).click();
+    await page.getByRole("button", { name: "選擇羽蛇", exact: true }).click();
+    const shape = page.getByRole("dialog", { name: "變成羽蛇" });
+    await shape.getByRole("button", { name: "變身", exact: true }).click();
+    await shape.getByText(/超過目前 CR 上限/u).waitFor();
+    await shape.getByLabel("其他物品").selectOption("wear");
+    await shape.getByRole("button", { name: "變身", exact: true }).click();
+    await card.getByText("羽蛇", { exact: true }).waitFor();
+    assert.deepEqual(await page.evaluate(id => [
+      TabletopMode.getShapeForm()?.key, TabletopMode.getBuiltInResourceSpent(id + "-r"),
+      TabletopMode.getCastingBlocker().id, getDruidWildShapeMaxCr(8).maxCr
+    ], featureId), ["couatl", 1, featureId, 2]);
+
+    await page.evaluate(async () => {
+      Inventory.setWorn("celest-ring", false);
+      if (!await saveAllFields()) throw new Error("角色無法存檔");
+    });
+    assert.deepEqual(await page.evaluate(() => [TabletopMode.getShapeForm()?.key, Inventory.entries().find(item => item.uid === "celest-ring")?.worn]), ["couatl", undefined]);
+    await page.reload();
+    await page.waitForFunction(() => TabletopMode.getShapeForm()?.key === "couatl");
+    const state = await page.evaluate(() => ({ character: collectStateObject(), shared: collectShareState() }));
+    assert.equal(state.character.transformations.active.formId, "couatl");
+    assert.equal(state.shared.transformations.active, undefined);
+    assert.deepEqual(state.shared.transformations.known[featureId], ["couatl"]);
+    await page.evaluate(() => TabletopMode.setMode("sheet"));
+    const json = await exportRoleJson(page);
+    const fresh = await browser.newPage();
+    try {
+      await gotoWorkspaceSheet(fresh, `${baseUrl}/index.html?analytics=owner`);
+      await fresh.evaluate(() => document.getElementById("legal-close-btn")?.click());
+      await importRoleJson(fresh, { name: "celestial.json", mimeType: "application/json", buffer: Buffer.from(json) });
+      await fresh.waitForFunction(() => TabletopMode.getShapeForm()?.key === "couatl");
+      assert.deepEqual(await fresh.evaluate(id => [
+        TabletopMode.getBuiltInResourceSpent(id + "-r"), Boolean(Inventory.entries().find(item => item.uid === "celest-ring")?.worn)
+      ], featureId), [1, false]);
+    } finally {
+      await fresh.close();
+    }
+    await page.evaluate(id => TabletopMode.endTransformation(id), featureId);
+    assert.equal(await page.evaluate(id => TabletopMode.commitTransformation(id, {
+      formId: "couatl", equipment: { armor: "merge", main: "merge", off: "merge", other: "wear" }
+    }).ok, featureId), false);
+    assert.equal(await page.evaluate(id => TabletopMode.getBuiltInResourceSpent(id + "-r"), featureId), 1);
+
+    await page.evaluate(() => {
+      const context = TabletopMode.getDruidContext();
+      if (!TabletopMode.commitDruidOperation("known", { keys: ["polar_bear"] }, context.token).ok) {
+        throw new Error("全部變身戒指未提高荒野形態的上限");
+      }
+      if (!TabletopMode.commitDruidOperation("shape", { key: "polar_bear", equipment: { other: "wear" } }).ok) {
+        throw new Error("荒野形態未使用戒指選到北極熊");
+      }
+      Inventory.setWorn("all-ring", false);
+      const snapshot = TabletopMode.collectState();
+      TabletopMode.applyState(snapshot);
+    });
+    assert.equal(await page.evaluate(() => TabletopMode.getDruidForm()?.key), "polar_bear");
+
+    await page.evaluate(() => { void UserClassEditor.open(); });
+    const author = page.getByRole("dialog");
+    await page.locator("#user-cl-name").fill("星旅者");
+    await author.getByRole("group", { name: "關鍵屬性（至少選一項）", exact: true }).getByLabel("感知", { exact: true }).check();
+    for (const ability of ["感知", "敏捷"]) await author.getByRole("group", { name: "豁免熟練" }).getByLabel(ability, { exact: true }).check();
+    for (const skill of ["察覺", "求生", "運動"]) await author.getByLabel(skill, { exact: true }).check();
+    await author.getByRole("button", { name: "＋新增能力", exact: true }).click();
+    await page.locator("#user-cl-feature-1-name").fill("荒野形態");
+    await page.locator("#user-cl-feature-1-text").fill("變成已知的天界生物。");
+    const editor = author.getByRole("group", { name: "變身能力", exact: true });
+    await editor.getByLabel("設定為變身能力（使用能力名稱）").check();
+    await editor.getByLabel("天界生物", { exact: true }).check();
+    await author.getByRole("button", { name: "儲存職業", exact: true }).click();
+    await author.getByText(/請為自創變身填寫名稱/u).waitFor();
+    await page.locator("#user-cl-feature-1-name").fill("星火變身");
+    await author.getByRole("button", { name: "儲存職業", exact: true }).click();
+    await page.waitForFunction(() => UserContent.getClasses().some(record => record.features.some(feature =>
+      feature.name === "星火變身" && feature.transformation?.types.includes("celestial"))));
+    assert.deepEqual(errors, []);
+    console.log("Transformations: class editor, naming, celestial picker, targeted and all-form item caps, equipment, resource spending, reload, JSON, sharing and Wild Shape passed.");
+  } finally {
+    await page.close();
+  }
+}
+
 async function checkLegacyDruidSaves(browser, baseUrl) {
   const hiddenKeys = ["official:action:druid-beast-giant_spider-web", "official:bonus:druid-beast-giant_spider-web"];
   const druid = { knownForms: ["wolf", "giant_spider", "polar_bear", "lost_beast_5d"], formKey: "giant_spider",
@@ -1193,6 +1329,10 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
+    if (process.argv.includes("--transformations-only")) {
+      await checkTransformations(browser, `http://127.0.0.1:${server.address().port}`);
+      return;
+    }
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
     await page.addInitScript(() => { try { if (localStorage.getItem("dnd.diceSystemEnabled.v1") === null) localStorage.setItem("dnd.diceSystemEnabled.v1", "false"); } catch {} });
@@ -1729,6 +1869,7 @@ async function main() {
     await checkPolymorph(browser, `http://127.0.0.1:${server.address().port}`);
     await checkLegacyDruidSaves(browser, `http://127.0.0.1:${server.address().port}`);
     await checkCustomBeastsAndCrGrant(browser, `http://127.0.0.1:${server.address().port}`);
+    await checkTransformations(browser, `http://127.0.0.1:${server.address().port}`);
     assert.deepEqual(errors, [], "browser runtime errors");
     console.log("Druid status card, strips, known forms, shape cards, attack cards, recharge, resources, cancellation, alternate payment, autosave and responsive layout passed.");
   } finally {

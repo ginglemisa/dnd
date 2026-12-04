@@ -856,7 +856,7 @@ function getModeOptions(mode) {
           if (option.key === "special-speeds" || option.key === "speed-changes") return false;
           return option.key !== "flying"
             || (globalScope.getRaceRules?.(document.getElementById("race")?.value || "")?.traits || []).some(trait => trait.flight && getCharacterLevel() >= trait.level)
-            || Boolean(globalScope.TabletopMode?.getDruidForm?.()?.speeds?.["飛行"] || globalScope.TabletopMode?.getDruidForm?.()?.speeds?.["游泳"])
+            || Boolean(globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["飛行"] || globalScope.TabletopMode?.getShapeForm?.()?.speeds?.["游泳"])
             || (getClassLevel("wizard") > 0 && globalScope.TabletopSpells?.isSpellCurrentlySelected?.("fly"));
         })
         .map(option => Object.freeze(getTabletopDescription(option.key === "unarmed" ? withUnarmedStrikeNumbers(option, { tabletop: true }) : option)))

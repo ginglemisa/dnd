@@ -1683,6 +1683,12 @@ function isWeaponRowEmpty(payload, slot) {
       const bookSpells = [...new Set(bookIds)].map(getCanonicalSpell).filter(Boolean);
       if (bookSpells.length) extraNotes.push(`法術書：${bookSpells.map(spell => `${spell.nameZh}(${spell.level}環)${getSpellCatalog()?.isRitual(spell) ? '*' : ''}`).join('、')}。* 為儀式法術。`);
     }
+    if (options.includeSpellbook !== false && state.__userClassSpellbooks) {
+      (globalScope.UserContent?.getActiveClassSpellbooks?.(state) || []).forEach(book => {
+        const spells = (state.__userClassSpellbooks[book.id] || []).map(getCanonicalSpell).filter(Boolean);
+        if (spells.length) extraNotes.push(`${book.name}：${spells.map(spell => `${spell.nameZh}(${spell.level}環)`).join('、')}。`);
+      });
+    }
     if (spellNotesText) {
       extraNotes.push(spellNotesText);
     }

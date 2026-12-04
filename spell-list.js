@@ -160,16 +160,20 @@ globalThis.SpellCatalog = (() => {
         let rollExpression = outcome.kind === "attack"
           ? appendNumericModifier("1d20", spellcastingModifier + (Number(options.proficiencyBonus) || 0))
           : expression;
+        let weaponBonusDamage = outcome.attack === "weapon-spellcasting" ? expression : "";
         let rollFixed = fixed;
         const modifierLabels = [];
         modifiers.forEach((modifier, modifierIndex) => {
           const value = Number(modifier?.value) || 0;
-          if (!value || outcome.kind !== (modifier.kind || "damage")) return;
+          // 武器施法攻擊的額外法術傷害獨立結算，命中與武器本身的傷害沿用武器數值。
+          const appliesToWeaponBonus = weaponBonusDamage && modifier.kind === "damage";
+          if (!value || (!appliesToWeaponBonus && outcome.kind !== (modifier.kind || "damage"))) return;
           if (modifier.requiredTag && !outcome.modifierTags?.includes(modifier.requiredTag)) return;
           if (modifier.damageType && modifier.damageType !== damageType) return;
           const modifierKey = String(modifier.id || modifierIndex);
           if (modifier.frequency === "once" && usedOnceModifiers.has(modifierKey)) return;
-          if (rollExpression) rollExpression = appendNumericModifier(rollExpression, value);
+          if (appliesToWeaponBonus) weaponBonusDamage = appendNumericModifier(weaponBonusDamage, value);
+          else if (rollExpression) rollExpression = appendNumericModifier(rollExpression, value);
           else if (rollFixed !== null) rollFixed += value;
           else return;
           modifierLabels.push(String(modifier.label || "加值"));
@@ -186,7 +190,7 @@ globalThis.SpellCatalog = (() => {
           ...(outcome.attackMode ? { attackMode: outcome.attackMode } : {}),
           ...(outcome.save ? { save: outcome.save, onSuccess: outcome.onSuccess || "none" } : {}),
           ...(outcome.target ? { target: outcome.target } : {}),
-          ...(outcome.attack === "weapon-spellcasting" && expression ? { weaponBonusDamage: expression } : {}),
+          ...(weaponBonusDamage ? { weaponBonusDamage } : {}),
           expression: rollExpression,
           fixed: rollFixed,
           damageType,

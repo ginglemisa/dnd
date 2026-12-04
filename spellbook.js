@@ -2,6 +2,8 @@
   "use strict";
 
   const books = { wizard: [], manual: [] };
+  let classBooks = {};
+  let displayedBook = "";
   const catalog = () => globalScope.SpellCatalog;
   // 法術書、準備與手動管理的環階範圍到角色可用法術的最高環階為止（SpellCatalog.getMaxLevel()，法術有網站版才算），
   // 補上更高環階的網站版時這裡不用改。spell-list.js 先載入（index.html 的 defer 順序）。
@@ -33,6 +35,65 @@
   const activeBookIds = () => isManual() ? books.manual : books.wizard;
   const canManageBook = () => isWizard() || isManual();
   const inShareMode = () => globalScope.SHARE_MODE === true;
+  const activeClassBooks = state => globalScope.UserContent?.getActiveClassSpellbooks?.(state) || [];
+  const defaultBook = () => isTome() ? "tome" : isManual() ? "manual" : isWizard() ? "wizard" : "";
+  const classBook = id => activeClassBooks().find(book => book.id === id);
+  function displayedBookId() {
+    const fallback = defaultBook();
+    if (displayedBook && (displayedBook === fallback || classBook(displayedBook)
+      || (displayedBook === "wizard" && isWizard() && !isManual()))) return displayedBook;
+    return fallback || activeClassBooks()[0]?.id || "";
+  }
+  const classBookIds = id => classBooks[id] || [];
+  const classBookKey = /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}$/u;
+  const bookSpellKey = /^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,95}$/u;
+  const maxClassBooks = 6 * 40;
+  const maxBookSpells = 512;
+  const hasClassBookSpace = id => classBookIds(id).length > 0
+    || Object.values(classBooks).filter(ids => ids.length).length < maxClassBooks;
+
+  function isValidClassBookState(value) {
+    return Boolean(value && typeof value === "object" && !Array.isArray(value)
+      && Object.entries(value).length <= maxClassBooks
+      && Object.entries(value).every(([id, entries]) => classBookKey.test(id) && Array.isArray(entries)
+        && entries.length <= maxBookSpells && new Set(entries).size === entries.length
+        && entries.every(spellId => typeof spellId === "string" && bookSpellKey.test(spellId))));
+  }
+
+  function setClassBookState(value) {
+    if (inShareMode() && !(typeof characterStateLoadDepth === "number" && characterStateLoadDepth > 0)) return;
+    classBooks = isValidClassBookState(value) ? Object.fromEntries(Object.entries(value).map(([id, entries]) => [id, [...entries]])) : {};
+    displayedBook = "";
+  }
+
+  function getClassBookState({ share = false } = {}) {
+    const visible = share ? new Set(activeClassBooks().map(book => book.id)) : null;
+    return Object.fromEntries(Object.entries(classBooks).filter(([id, ids]) => ids.length && (!visible || visible.has(id)))
+      .map(([id, ids]) => [id, [...ids]]));
+  }
+
+  function classBookAccepts(book, spell, state) {
+    if (!book || !spell || !isBookRing(spell.level)) return false;
+    const owner = (globalScope.getCharacterClassEntries?.(state, { blank: 0 }) || []).find(entry => entry.classId === book.classId);
+    const lists = book.list === "self"
+      ? globalScope.getClassSpellListIds?.(book.classId, book.level, owner?.subclassId) || [book.classId]
+      : [book.list];
+    return catalog().getClassIds(spell.spellId).some(id => lists.includes(id));
+  }
+
+  function getClassBookPreparationIds(classId, state) {
+    const saved = state ? state.__userClassSpellbooks || {} : classBooks;
+    const ids = activeClassBooks(state).filter(book => book.classId === classId).flatMap(book =>
+      (saved[book.id] || []).filter(id => classBookAccepts(book, catalog().getSpell(id), state)));
+    return [...new Set(ids)];
+  }
+
+  function classBookAllowsPreparation(classId, spell, state) {
+    if (!spell || !isBookRing(spell.level)) return false;
+    const saved = state ? state.__userClassSpellbooks || {} : classBooks;
+    return activeClassBooks(state).some(book => book.classId === classId
+      && saved[book.id]?.includes(spell.spellId) && classBookAccepts(book, spell, state));
+  }
 
   function supportedSpells(minLevel = 0) {
     const classes = new Set();
@@ -93,6 +154,39 @@
     return true;
   }
 
+  function writingTargets(spellId) {
+    if (inShareMode()) return [];
+    const targets = canWriteSpell(spellId) ? [{ id: isManual() ? "manual" : "wizard", name: "法術書", recorded: activeBookIds().includes(spellId) }] : [];
+    activeClassBooks().filter(book => classBookAccepts(book, catalog().getSpell(spellId))).forEach(book => {
+      targets.push({ id: book.id, name: book.name, recorded: classBookIds(book.id).includes(spellId) });
+    });
+    return targets;
+  }
+
+  async function writeFromDetail(spellId, trigger) {
+    const targets = writingTargets(spellId).filter(target => !target.recorded);
+    if (!targets.length) return false;
+    const id = targets.length === 1 ? targets[0].id : await globalScope.AppDialog.requestDecision({
+      title: "寫入哪一本書？", cancelLabel: "取消", trigger,
+      actions: targets.map(target => ({ label: target.name, value: target.id }))
+    });
+    const target = writingTargets(spellId).find(book => book.id === id && !book.recorded);
+    if (!target) return false;
+    if (id === "wizard" || id === "manual") {
+      if (!addWizardSpell(spellId)) return false;
+    } else {
+      const ids = classBookIds(id);
+      if (ids.length >= maxBookSpells || !hasClassBookSpace(id)) {
+        globalScope.AppDialog.notify("已達法術書或收錄數量上限。");
+        return false;
+      }
+      classBooks[id] = [...ids, spellId];
+      changed();
+    }
+    globalScope.AppDialog.notify(`已將「${catalog().getSpell(spellId).nameZh}」寫入${target.name}。`);
+    return true;
+  }
+
   function preparedEntries(id) {
     return (management()?.getEntries({ availableOnly: true }) || [])
       .filter(entry => (isManual() || entry.spellClass === "wizard") && (!id || entry.spellId === id));
@@ -112,7 +206,7 @@
   const clearablePrepared = () => playerEntries().filter(entry => isBookRing(Number(entry.level))
     && !entry.spellSource && management().isEntryAvailable(entry)
     && (!wizardScope().classId || management().spellClassOf?.(entry) === "wizard"));
-  const showsPreparedStatus = () => !isTome() && !isManual() && isWizard() && management()?.canManage() === true;
+  const showsPreparedStatus = () => displayedBookId() === "wizard" && management()?.canManage() === true;
 
   function renderPreparedStatus() {
     const status = document.getElementById("spellbook-prepared-status");
@@ -172,21 +266,45 @@
   function render() {
     const card = document.getElementById("spellbook-card");
     if (!card) return;
-    card.hidden = !isManual() && !isWizard() && !isTome();
+    const booksToShow = [
+      ...(isManual() ? [{ id: "manual", name: "法術書" }] : isWizard() ? [{ id: "wizard", name: "法術書" }] : []),
+      ...(isTome() ? [{ id: "tome", name: "影之書（書之魔契）" }] : []),
+      ...activeClassBooks()
+    ];
+    card.hidden = !booksToShow.length;
     if (card.hidden) return;
+    const id = displayedBookId();
+    const custom = classBook(id);
+    const tome = id === "tome";
+    let selector = card.querySelector(".spellbook-book-select");
+    if (!selector) {
+      selector = node("select", "spellbook-book-select");
+      selector.setAttribute("aria-label", "選擇法術書");
+      selector.dataset.stateTransient = "true";
+      selector.addEventListener("change", () => { displayedBook = selector.value; render(); });
+      card.querySelector("summary").after(selector);
+    }
+    selector.replaceChildren(...booksToShow.map(book => {
+      const option = node("option", "", book.name);
+      option.value = book.id;
+      return option;
+    }));
+    selector.value = id;
+    selector.hidden = booksToShow.length < 2;
     renderPreparedStatus();
-    const tome = isTome();
-    document.getElementById("spellbook-title").textContent = tome ? "影之書（書之魔契）" : "法術書";
+    document.getElementById("spellbook-title").textContent = booksToShow.find(book => book.id === id)?.name || "法術書";
     const manageButton = document.getElementById("spellbook-manage");
     if (manageButton) {
       // 分享模式鎖定法術書內容（含影之書）。
       manageButton.hidden = inShareMode();
-      manageButton.disabled = !tome && !canManageBook();
+      manageButton.disabled = !custom && !tome && !canManageBook();
       manageButton.title = manageButton.disabled ? "手動管理或法師職業可編輯保留的法術書。" : "";
     }
     const selection = globalScope.getPactTomeSpellSelection?.() || {};
-    const ids = tome ? [...(selection.cantrips || []), ...(selection.rituals || [])] : activeBookIds();
-    const preparedIds = new Set(tome || !ids.length ? [] : preparedEntries().map(entry => entry.spellId));
+    const ids = custom ? classBookIds(id) : tome ? [...(selection.cantrips || []), ...(selection.rituals || [])] : activeBookIds();
+    const prepared = custom ? (!isManual() ? (management()?.getEntries({ availableOnly: true }) || [])
+      .filter(entry => management().spellClassOf(entry) === custom.classId) : []) : preparedEntries();
+    const preparedIds = new Set(tome || !ids.length ? [] : prepared.map(entry => entry.spellId));
     const grid = document.getElementById("spellbook-list");
     grid.replaceChildren();
     levels.forEach((label, level) => {
@@ -202,7 +320,7 @@
         button.type = "button";
         button.dataset.spellId = spell.spellId;
         button.setAttribute("aria-label", `${spell.nameZh}${prepared ? "，已準備" : ""}${catalog().isRitual(spell) ? "，儀式法術" : ""}`);
-        button.addEventListener("click", () => openDetail(spell, button));
+        button.addEventListener("click", () => custom ? openClassBookDetail(custom, spell, button) : openDetail(spell, button));
         list.appendChild(button);
       });
       group.appendChild(list);
@@ -225,7 +343,7 @@
   }
 
   async function openDetail(spell, trigger) {
-    if (isTome()) {
+    if (displayedBookId() === "tome") {
       openReadOnly(spell.spellId, trigger, { stateNote: "持有影之書時視為已準備。" });
       return;
     }
@@ -309,15 +427,38 @@
   // 自創法術（含內容庫找不到的 custom-spell-…）由 TabletopCustomSpells 顯示詳情（說明當文字顯示、骰式可點）。
   const isCustomSpellId = spellId => catalog()?.isUserSpell?.(spellId) || /^custom-spell-/.test(String(spellId || ""));
 
-  // 從法術書移除（刪除自創法術時）：法師與手動兩本都拿掉。
+  // 刪除自創法術時，同步從角色各本書移除。
   function removeSpell(spellId) {
     if (inShareMode()) return false;
-    const before = books.wizard.length + books.manual.length;
+    const recorded = [...books.wizard, ...books.manual, ...Object.values(classBooks).flat()].includes(spellId);
+    if (!recorded) return false;
     books.wizard = books.wizard.filter(id => id !== spellId);
     books.manual = books.manual.filter(id => id !== spellId);
-    if (books.wizard.length + books.manual.length === before) return false;
+    Object.keys(classBooks).forEach(id => { classBooks[id] = classBooks[id].filter(entry => entry !== spellId); });
     changed();
     return true;
+  }
+
+  async function openClassBookDetail(book, spell, trigger) {
+    const api = management();
+    if (inShareMode() || isManual() || !api.canManage()) return openReadOnly(spell.spellId, trigger);
+    const { spellId, level } = spell;
+    const { classId, id } = book;
+    const entry = api.getPlayerEntries().find(item => item.spellId === spellId && api.spellClassOf(item) === classId);
+    const reason = entry ? "" : !classBookAccepts(book, spell)
+      ? "此法術目前不在這本書指定的法表中。" : api.getAvailabilityReason({ spellId, spellClass: classId, level });
+    if (reason) return openReadOnly(spellId, trigger, { stateNote: reason });
+    const confirmed = await globalScope.quickBuild.openSpellPrepareDetail(spellId, trigger, {
+      question: entry ? "取消準備這個法術？" : "是否準備這個法術？",
+      confirmLabel: entry ? "取消準備" : "準備法術", cancelLabel: "關閉"
+    });
+    if (!confirmed || inShareMode() || isManual() || !classBook(id) || !classBookIds(id).includes(spellId)) return;
+    if (entry) api.removePlayerSpell(entry);
+    else if (!classBookAccepts(classBook(id), catalog().getSpell(spellId))
+      || !api.addPlayerSpell(spellId, { spellClass: classId })) {
+      globalScope.AppDialog.notify(api.getAvailabilityReason({ spellId, spellClass: classId, level }) || "無法新增準備，請確認名額與既有準備。");
+    }
+    render();
   }
 
   function openReadOnly(spellId, trigger, options = {}) {
@@ -569,6 +710,45 @@
     titleGroup.append(title, browseHint);
   }
 
+  async function manageClassBook(book, trigger) {
+    if (inShareMode()) return;
+    const opened = JSON.stringify(classBookIds(book.id));
+    const selected = new Set(classBookIds(book.id));
+    const candidates = catalog().getAllSpells().filter(spell => classBookAccepts(book, spell));
+    const picker = createSpellPicker({ minLevel: 1, getSpells() {
+      const byId = new Map(candidates.map(spell => [spell.spellId, spell]));
+      selected.forEach(spellId => {
+        if (byId.has(spellId)) return;
+        const spell = catalog().getSpell(spellId);
+        byId.set(spellId, isBookRing(spell?.level) ? spell : { ...spell, spellId, level: -1 });
+      });
+      return [...byId.values()];
+    },
+      getState: spell => ({ checked: selected.has(spell.spellId), disabled: !selected.has(spell.spellId)
+        && (selected.size >= maxBookSpells || !hasClassBookSpace(book.id)),
+        note: classBookAccepts(book, spell) ? "" : "已保留原有紀錄；目前不在指定法表中。" }),
+      onToggle: (spell, checked) => checked ? selected.add(spell.spellId) : selected.delete(spell.spellId)
+    });
+    const decision = globalScope.AppDialog.showContent({ title: `管理${book.name}`, content: picker.body,
+      variant: "spellbook", confirmLabel: "儲存", cancelLabel: "取消", trigger, allowNested: true,
+      resolveConfirm() {
+        const current = classBook(book.id);
+        if (inShareMode() || !current || opened !== JSON.stringify(classBookIds(book.id))
+          || (selected.size && !hasClassBookSpace(book.id)) || selected.size > maxBookSpells
+          || [...selected].some(id => !classBookIds(book.id).includes(id)
+            && !classBookAccepts(current, catalog().getSpell(id)))) {
+          globalScope.AppDialog.notify("書籍或法表已變更，請重新開啟管理視窗。");
+          return false;
+        }
+        classBooks[book.id] = [...selected];
+        changed();
+        return true;
+      }
+    });
+    attachSpellBrowserHeader(picker.body);
+    await decision;
+  }
+
   async function manageWizard(trigger) {
     if (inShareMode() || !canManageBook()) return;
     const manual = isManual();
@@ -658,6 +838,7 @@
     // Availability follows the draft mode, not the saved one.
     const availability = () => manual === savedManual ? {}
       : { state: { __spellManagement: { manual, entries: sources }, class: startingEntry?.classId || "", level: startingEntry?.level ?? 0,
+        subclass: startingEntry?.subclassId || "", __userClassSpellbooks: getClassBookState(),
         ...(multiclassOn ? { __multiclass: globalScope.getCharacterMulticlassState?.() } : {}) } };
     // 名額與數量只看目前頁籤的職業（兼職時）。
     const scope = () => !manual && currentClass ? { classId: currentClass } : {};
@@ -964,6 +1145,10 @@
       }
       // 分享模式依職業表：法師只列法術書內法術、不能換戲法的職業不列戲法候選；職業選項開放的戲法維持鎖定。
       const candidates = new Map(share ? [...baseCandidates].filter(([spellId]) => globalScope.ShareReadonly?.canPrepareSpell(spellId, multi ? currentClass : undefined)) : baseCandidates);
+      if (!manual && !share) getClassBookPreparationIds(currentClass).forEach(id => {
+        const spell = catalog().getSpell(id);
+        if (globalScope.classCanAccessSpellLevel(currentEntry || NO_CLASS, spell.level)) candidates.set(id, spell);
+      });
       if (share) draftSnapshot.grantSlots.filter(slot => slot.spellId).forEach(slot => {
         const spell = catalog().getSpell(slot.spellId);
         if (spell) candidates.set(spell.spellId, spell);
@@ -1145,7 +1330,10 @@
     document.getElementById("spellbook-manage")?.addEventListener("click", async event => {
       event.preventDefault();
       event.stopPropagation();
-      if (isTome()) {
+      const id = displayedBookId();
+      const custom = classBook(id);
+      if (custom) await manageClassBook(custom, event.currentTarget);
+      else if (id === "tome") {
         const selection = await openTomeSelection({ trigger: event.currentTarget });
         if (selection && isTome()) { globalScope.setPactTomeSpellSelection(selection); changed(); }
       } else if (canManageBook()) await manageWizard(event.currentTarget);
@@ -1155,6 +1343,7 @@
   }
 
   globalScope.Spellbook = Object.freeze({ getState, setState, addWizardSpell, removeSpell, canWriteSpell, restoreState, render, getRitualEntries,
+    getClassBookState, setClassBookState, isValidClassBookState, classBookAllowsPreparation, writingTargets, writeFromDetail,
     openTomeSelection, openReadOnly, openPreparedManager, openSpellChooser, getPreparedRingLabel: preparedRingLabel });
   document.addEventListener("DOMContentLoaded", init);
 })(window);

@@ -6062,12 +6062,15 @@ function verifyUserGrantShapes() {
   assert.deepEqual([plain(normalizeGrants({ saveBonus: { value: 1 } })), plain(normalizeGrants({ checkBonus: { value: 1 } })), plain(normalizeGrants({ attackBonus: { attack: 1 } })),
     plain(normalizeGrants({ spellBonus: { dc: 10 } }))], [{ saveBonus: { value: 1 } }, { checkBonus: { value: 1 } }, { attackBonus: { attack: 1 } }, { spellBonus: { dc: 10 } }],
   "all saves, all ability checks, all weapons and a single spell bonus are accepted");
+  assert.deepEqual(plain(normalizeGrants({ spellBonus: { healing: 3, damage: 2 } })),
+    { spellBonus: { damage: 2, healing: 3 } }, "a feat can modify spell outcomes without changing its attack bonus or save DC");
   for (const [label, value] of [
     ["an empty save list", { saveBonus: { value: 1, saves: [] } }], ["an unknown save", { saveBonus: { value: 1, saves: ["luck"] } }],
     ["an unknown skill", { checkBonus: { value: 1, skills: ["飛行"] } }], ["a check bonus of 0", { checkBonus: { value: 0 } }],
     ["an attack bonus with neither part", { attackBonus: { weapons: "melee" } }],
     ["an unknown weapon range", { attackBonus: { attack: 1, weapons: "thrown" } }], ["a negative damage bonus", { attackBonus: { damage: -1 } }],
-    ["a spell bonus with neither part", { spellBonus: {} }], ["a spell bonus from proficiency", { spellBonus: { attack: "proficiency" } }], ["a spell DC of 11", { spellBonus: { dc: 11 } }]
+    ["a spell bonus with no fields", { spellBonus: {} }], ["a spell bonus from proficiency", { spellBonus: { attack: "proficiency" } }], ["a spell DC of 11", { spellBonus: { dc: 11 } }],
+    ["fractional spell damage", { spellBonus: { damage: 1.5 } }], ["spell healing of zero", { spellBonus: { healing: 0 } }]
   ]) assert.equal(normalizeGrants(value), null, `${label} is rejected`);
   assert.deepEqual([grantItemText("saveBonus", { saveBonus: { value: { ability: "cha", minimum: 1 } } }), grantItemText("saveBonus", { saveBonus: { value: 1, saves: ["str", "con"] } }),
     grantItemText("checkBonus", { checkBonus: { value: 2, skills: ["察覺", "求生"] } }), grantItemText("checkBonus", { checkBonus: { value: 1 } }),
