@@ -410,7 +410,10 @@
     // 自創生物的文字照原文，大括號是玩家打的。
     if (!ctx.user && /\{[^{}]*\}/.test(html.replace(/<[^>]*>/g, ""))) ctx.problems.push("資料卡留有沒代入的 {…}");
     if (/undefined|NaN|\[object /.test(html)) ctx.problems.push("資料卡出現 undefined、NaN 或 [object …]");
-    return { html: spaceFeet(html), problems: [...new Set(ctx.problems)] };
+    // 介紹是獨立的純文字，保留原本的換行、標點與大括號。
+    const intro = typeof creature.intro === "string" ? creature.intro.trim() : "";
+    const introHtml = intro && html ? `<p class="bestiary-card__intro">${escapeHtml(intro)}</p>` : "";
+    return { html: introHtml + spaceFeet(html), problems: [...new Set(ctx.problems)] };
   }
 
   // ── 跑團用的數值（德魯伊荒野形態）：資料卡文字（name、size_type、ac、hp、speed、ability、savingThrows、senses、traits、attacks）加上

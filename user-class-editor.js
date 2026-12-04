@@ -72,7 +72,7 @@
   }
   function checks(id, label, options, checked = []) {
     const area = box(label);
-    const line = node("div", "user-content-ticks");
+    const line = node("div", "user-content-ticks user-class-checks");
     const controls = Object.entries(options).map(([key, text], index) => {
       const control = input(id + "-" + index, key, { type: "checkbox" });
       control.checked = checked.includes(key);
@@ -88,6 +88,21 @@
     area.setAttribute("aria-describedby", error.id);
     area.append(line, error);
     return { wrapper: area, control: controls[0], error, values: () => controls.filter(control => control.checked).map(control => control.value) };
+  }
+  function observeCheckWidths(content) {
+    const groups = content.querySelectorAll(".user-class-checks");
+    const update = () => {
+      for (const group of groups) {
+        const widest = Math.max(...Array.from(group.children, option => option.getBoundingClientRect().width));
+        if (widest > 0) group.style.setProperty("--user-class-check-width", `${widest}px`);
+      }
+    };
+    update();
+    if (!globalScope.ResizeObserver) return null;
+    // 標籤保持原有寬度，換欄不改變尺寸；字型或標籤有變化才重算。
+    const observer = new globalScope.ResizeObserver(update);
+    groups.forEach(group => Array.from(group.children).forEach(option => observer.observe(option)));
+    return observer;
   }
   const identityLabels = values => Object.fromEntries(values.map(value => [value, value]));
   const within = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
@@ -595,10 +610,12 @@
     const name = field("職業名稱", input("user-cl-name", draft.name, { maxLength: limits.name + nameAllowance }));
     const die = field("生命骰", select("user-cl-die", draft.hitDie, [6, 8, 10, 12].map(die => [die, "d" + die])));
     const shorts = box("簡稱（選填）");
-    const shortFields = [["medium", "兩字頁籤"], ["narrow", "一字頁籤"], ["pdf", "PDF"]].map(([key, label]) => (
+    const shortFields = [["narrow", "一字頁籤"], ["medium", "兩字頁籤"], ["pdf", "PDF"]].map(([key, label]) => (
       [key, field(label, input("user-cl-short-" + key, draft.shortName?.[key], { maxLength: limits.shortName }))]
     ));
-    shorts.append(...shortFields.map(([, entry]) => entry.wrapper));
+    const tabShorts = node("div", "user-class-tab-shorts");
+    tabShorts.append(shortFields[0][1].wrapper, shortFields[1][1].wrapper);
+    shorts.append(tabShorts, shortFields[2][1].wrapper);
     const primary = checks("user-cl-primary", "關鍵屬性", identityLabels(abilities), draft.primaryAbility.all || draft.primaryAbility.any);
     const mode = field("兼職屬性條件", select("user-cl-primary-mode", draft.primaryAbility.any ? "any" : "all", [
       ["all", "所選屬性都需達標"], ["any", "所選屬性擇一達標"]
@@ -979,7 +996,8 @@
       content.append(remove);
     }
     content.append(formError);
-    const result = await task;
+    const checkWidths = observeCheckWidths(content);
+    const result = await task.finally(() => checkWidths?.disconnect());
     library.closeNameTips();
     onClose?.(result === true);
     return result === true;

@@ -4862,7 +4862,8 @@
     referencedCreatureIds([feats, classes, subclasses, races, spells, classOptions, optionLibraries, data?.__tabletopActionPreferences?.customActions || []]).forEach(id => usedCreatures.add(id));
     for (let round = 0; round < CREATURE_LIMITS.creatures; round += 1) {
       const before = usedCreatures.size;
-      referencedCreatureIds((state.creatures || []).filter(creature => usedCreatures.has(creature.id))).forEach(id => usedCreatures.add(id));
+      const usedCreatureText = (state.creatures || []).filter(creature => usedCreatures.has(creature.id)).map(({ intro: _intro, ...rest }) => rest);
+      referencedCreatureIds(usedCreatureText).forEach(id => usedCreatures.add(id));
       if (usedCreatures.size === before) break;
     }
     const creatures = (state.creatures || []).filter(creature => usedCreatures.has(creature.id));
@@ -15741,7 +15742,8 @@
           const meta = kind === "metamagic" ? (part.cost ? `消耗 ${part.cost} 點術法點` : "") : part.prerequisite || "不需要先決條件";
           if (meta) summary.appendChild(element("span", "option-library-official__meta", meta));
           const text = element("div", "option-library-official__text");
-          appendClassText(text, String(part.text || ""));
+          // 沿用職業內容建置產生的小節 HTML，只有官方選項走這個入口。
+          text.innerHTML = part.html || "";
           item.append(summary, text);
           list.appendChild(item);
         });
@@ -15815,7 +15817,7 @@
   // - HP 只存骰式 { dice }（平均由骰式算）；簡稱 self 選填（預設＝名稱）；條目編號 e1、e2…（entrySeq 記最大號，只增不減）。
   // 畫資料卡前由 toCreatureCard() 轉成怪物資料的形狀（只帶認得的欄位，user: true），經 BestiaryCatalog.setUserCreatures() 掛上：
   // 怪物資料查詢視窗、資料卡、{生物名稱}、異獸夥伴都經 BestiaryCatalog 讀。玩家的文字一律純文字（只認 {生物名稱}，bestiary.js 的 userText）。
-  const CREATURE_LIMITS = Object.freeze({ creatures: 8, name: 8, self: 6, nameEn: 40, entryName: 12, text: 400, note: 200, target: 40, until: 30,
+  const CREATURE_LIMITS = Object.freeze({ creatures: 8, name: 8, self: 6, nameEn: 40, intro: 300, entryName: 12, text: 400, note: 200, target: 40, until: 30,
     trigger: 100, response: 200, lairText: 300, lairItems: 3, lairItemText: 200, total: 3000, skills: 6, senses: 4, languages: 8, damageParts: 3,
     multiParts: 3, multiCount: 5, entrySeq: 999, legendaryUses: 5, legendaryLair: 6 });
   const CREATURE_SECTIONS = Object.freeze({ traits: { label: "特性", max: 6, kinds: ["common", "text"] },
@@ -15826,7 +15828,7 @@
   const CREATURE_ENTRY_KINDS = Object.freeze({ attack: "攻擊", save: "豁免", multi: "多重攻擊", common: "常見能力", text: "文字", trigger: "觸發＋回應" });
   const CREATURE_ID_PATTERN = /^user-creature-[a-z0-9]{8}$/u;
   const CREATURE_ENTRY_ID_PATTERN = /^e([1-9][0-9]{0,2})$/u;
-  const CREATURE_KEYS = Object.freeze(["id", "name", "self", "nameEn", "size", "type", "alignment", "cr", "ac", "initiative", "hp", "speed", "abilities", "saves",
+  const CREATURE_KEYS = Object.freeze(["id", "name", "self", "nameEn", "intro", "size", "type", "alignment", "cr", "ac", "initiative", "hp", "speed", "abilities", "saves",
     "skills", "damageResistances", "damageVulnerabilities", "damageImmunities", "conditionImmunities", "senses", "passivePerception", "languages",
     "traits", "actions", "bonusActions", "reactions", "legendary", "lair", "entrySeq"]);
   const CREATURE_ENTRY_KEYS = Object.freeze(["id", "name", "uses", "attack", "hit", "onHit", "save", "multiattack", "std", "params", "text", "trigger", "response"]);
@@ -16036,6 +16038,12 @@
       if (!nameEn || nameEn.length > CREATURE_LIMITS.nameEn || CONTROL_CHARS.test(nameEn)) return null;
       creature.nameEn = nameEn;
     }
+    if (value.intro !== undefined) {
+      if (typeof value.intro !== "string") return null;
+      const intro = value.intro.replace(/\r\n?/gu, "\n");
+      if (intro.length > CREATURE_LIMITS.intro || TEXT_CONTROL_CHARS.test(intro)) return null;
+      if (intro.trim()) creature.intro = intro.trim();
+    }
     if (!Object.hasOwn(labels.SIZE || {}, value.size) || !Object.hasOwn(labels.TYPE || {}, value.type) || !Object.hasOwn(labels.ALIGNMENT || {}, value.alignment)
       || typeof value.cr !== "string" || !Object.hasOwn(labels.XP_BY_CR || {}, value.cr)) return null;
     Object.assign(creature, { size: value.size, type: value.type, alignment: value.alignment, cr: value.cr });
@@ -16211,6 +16219,7 @@
       (library[kind] || []).forEach(item => {
         if (kind === "creatures" && item.id === exceptId) return;
         const { id: _id, spellId: _spellId, name: _name, nameZh: _nameZh, ...rest } = item;
+        if (kind === "creatures") delete rest.intro;
         if (mentions(rest)) found.push(`${label}「${kind === "spells" ? item.nameZh : item.name}」`);
       });
     });
@@ -16400,6 +16409,11 @@
     const draft = { name: `${srd.name}（複製）`, size: sizes[0], type: srd.type, alignment: srd.alignment, cr: String(srd.cr), ac: Math.min(30, Math.max(1, srd.ac)),
       initiative: Math.min(20, Math.max(-10, srd.initiative)), hp: { dice: srd.hp?.dice }, abilities: { ...srd.abilities }, passivePerception: Math.min(40, srd.passivePerception) };
     if (srd.self && srd.self !== srd.name && srd.self.length <= CREATURE_LIMITS.self) draft.self = srd.self;
+    if (srd.intro) {
+      const intro = cleanText(srd.intro, CREATURE_LIMITS.intro);
+      if (intro) draft.intro = intro;
+      else note("怪物介紹");
+    }
     if (!CREATURE_DICE_PATTERN.test(String(draft.hp.dice))) draft.hp.dice = "1d8";
     draft.speed = { walk: srd.speed?.walk ?? 0 };
     CREATURE_SPEEDS.filter(mode => mode !== "walk" && srd.speed?.[mode] !== undefined).forEach(mode => { draft.speed[mode] = srd.speed[mode]; });
@@ -16638,6 +16652,7 @@
     nameField.appendChild(renameWarning);
     fields.self = textInput("uc-self", draft.self || "", CREATURE_LIMITS.self);
     fields.nameEn = textInput("uc-name-en", draft.nameEn || "", CREATURE_LIMITS.nameEn);
+    fields.intro = textInput("uc-intro", draft.intro || "", CREATURE_LIMITS.intro, { multiline: true, truncate: false });
     const labels = creatureLabels();
     fields.size = selectInput("uc-size", optionList(labels.SIZE), draft.size);
     fields.type = selectInput("uc-type", optionList(labels.TYPE), draft.type);
@@ -16647,6 +16662,7 @@
       grid("user-creature-grid--names", nameField,
         field("簡稱", fields.self, CREATURE_LIMITS.self, { note: "資料卡句子裡的稱呼，例如「狼咬住目標」；不填就用名稱" }),
         field("英文名", fields.nameEn, CREATURE_LIMITS.nameEn, { note: "選填，搜尋用" })),
+      field("怪物介紹（選填）", fields.intro, CREATURE_LIMITS.intro),
       grid("user-creature-grid--4", labeled("體型", fields.size), labeled("類型", fields.type), labeled("陣營", fields.alignment), labeled("CR", fields.cr))));
 
     // 數值與速度
@@ -17417,6 +17433,9 @@
       }
       const nameEn = stripControls(fields.nameEn.value).trim();
       if (nameEn) creature.nameEn = nameEn;
+      const intro = stripControls(fields.intro.value).trim();
+      if (strict && fields.intro.value.length > CREATURE_LIMITS.intro) flag(`怪物介紹不可超過 ${CREATURE_LIMITS.intro} 字。`, fields.intro);
+      if (intro) creature.intro = intro;
       Object.assign(creature, { size: fields.size.value, type: fields.type.value, alignment: fields.alignment.value, cr: fields.cr.value });
       creature.ac = intValue(fields.ac, strict ? NaN : 10);
       if (strict && !isInt(creature.ac, 1, 30)) flag("AC 請填 1～30。", fields.ac);

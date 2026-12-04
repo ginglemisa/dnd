@@ -689,6 +689,30 @@ async function testCasting(browser, url) {
     await openLibrary(page);
     await openKind(page, "classes");
     await action(page, "＋新增自創職業").click();
+    await page.locator("#user-cl-short-narrow").focus();
+    for (const id of ["user-cl-short-medium", "user-cl-short-pdf"]) {
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement.id), id);
+    }
+    const shortFieldsAligned = await page.evaluate(async () => {
+      await document.fonts?.ready;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const [narrow, medium, pdf] = ["narrow", "medium", "pdf"].map(key =>
+        document.getElementById("user-cl-short-" + key).getBoundingClientRect());
+      return narrow.top === medium.top && narrow.right < medium.left && pdf.top > medium.top;
+    });
+    assert.ok(shortFieldsAligned, "手機的簡稱是一字在左、兩字在右、PDF 在下一行。");
+    const rows = await dialog(page).locator('input[id^="user-cl-subclass-levels-"]').evaluateAll(inputs => {
+      const counts = new Map();
+      for (const input of inputs) {
+        const top = input.getBoundingClientRect().top;
+        counts.set(top, (counts.get(top) || 0) + 1);
+      }
+      return [...counts.values()];
+    });
+    assert.equal(rows.reduce((total, count) => total + count, 0), 20);
+    assert.ok(rows.length > 1 && rows[0] > 1 && rows.slice(0, -1).every(count => count === rows[0]) && rows.at(-1) <= rows[0],
+      `手機的子職能力等級應以一致欄數分成多行（末行可不足）。實測 ${rows.join("／")}`);
     await fillClassBasics(page, "霧燈匠");
     await page.locator("#user-cl-casting").selectOption("half");
     await page.locator("#user-cl-casting-ability").selectOption("int");

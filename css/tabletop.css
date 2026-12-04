@@ -1320,6 +1320,12 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   grid-column: 1 / -1;
 }
 
+.user-class-tab-shorts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
 @media (max-width: 359.98px) {
   .user-content-name-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1536,6 +1542,16 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   align-items: center;
   gap: 0.15rem 0.65rem;
   min-width: 0;
+}
+
+.user-class-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--user-class-check-width, 100%)), 1fr));
+}
+
+.user-class-checks > .user-content-choice {
+  width: max-content;
+  white-space: nowrap;
 }
 
 .user-content-line__body > .user-content-field-message,
@@ -2518,6 +2534,8 @@ button.user-name-chip {
   .user-creature-preview {
     position: static;
     max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
   }
 
   .user-creature-editor[data-tab="edit"] .user-creature-preview,

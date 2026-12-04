@@ -12925,6 +12925,43 @@ async function verifyOptionLibraryFlows(browser, url) {
   }
 }
 
+async function verifyOfficialOptionsViewer(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 320, height: 568 }, reducedMotion: "reduce", hasTouch: true, isMobile: true });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#user-library-btn").click();
+    const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+    const dialog = page.locator('.app-dialog[data-variant="user-official-options"]');
+    for (const [kind, name, meta, text] of [
+      ["invocation", "刃之魔契", "不需要先決條件", /與你觸碰的魔法武器建立聯結/u],
+      ["metamagic", "謹慎法術", "消耗 1 點術法點", /這些目標對該法術豁免自動成功/u]
+    ]) {
+      const group = overview.locator('[data-kind="classOptions"]');
+      await group.waitFor();
+      if ((await group.getAttribute("open")) === null) await group.locator(":scope > summary").click();
+      await group.locator(`[data-official-library="${kind}"]`).getByRole("button", { name: /查看官方選項/u }).click();
+      const item = dialog.locator("details").filter({ has: page.locator("summary strong", { hasText: name }) });
+      const summary = item.locator("summary");
+      const body = item.locator(".option-library-official__text");
+      assert.equal(await summary.locator(".option-library-official__meta").innerText(), meta);
+      assert.equal(await body.locator("li").first().isVisible(), false, "official text starts collapsed");
+      await summary.tap();
+      assert.equal(await body.locator("li").first().isVisible(), true, "official list text is visible after a tap");
+      assert.match(await body.innerText(), text);
+      await summary.press("Enter");
+      assert.equal(await body.locator("li").first().isVisible(), false, "the official option closes with the keyboard");
+      await summary.press("Enter");
+      assert.equal(await body.locator("li").first().isVisible(), true, "the official option opens with the keyboard");
+      await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+    }
+    await overview.getByRole("button", { name: "關閉", exact: true }).click();
+  } finally {
+    await page.close();
+  }
+}
+
 async function verifyUserClassOptionEditor(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
   try {
@@ -13032,7 +13069,8 @@ function userCreatureSample(overrides = {}) {
 async function verifyUserCreatures(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const libraryKey = "dnd.userContentLibrary.v1";
-  const wolf = userCreatureSample();
+  const intro = "霧沼深處。\n<img src=x onerror=window.__creatureXss=1> {狼}";
+  const wolf = userCreatureSample({ intro });
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.BestiaryCatalog && window.BestiaryViewer && window.SpellManagement?.getEntries);
@@ -13050,6 +13088,11 @@ async function verifyUserCreatures(browser, url) {
         UserContent.inspectLibrary({ version: 1, creatures: Array.from({ length: 9 }, (_, index) => ({ ...wolf, id: `user-creature-limit00${index}` })) }).status];
     }, wolf), [true, 1, false, false, false, false, false, false, false, false, false, false, false, "invalid"],
     "the sample is accepted (unknown fields kept); bad IDs, names, skill objects, wrong kinds, broken references, long texts and more than 8 creatures are refused");
+    assert.deepEqual(await page.evaluate(wolf => {
+      const normalize = intro => UserContent.normalizeCreature({ ...wolf, intro });
+      return [normalize(undefined)?.intro, normalize(" \n ")?.intro, normalize("一\r\n二")?.intro, normalize("字".repeat(300))?.intro?.length,
+        normalize("字".repeat(301)), normalize({ value: "無效" }), normalize("有控制\u0001字元")];
+    }, wolf), [undefined, undefined, "一\n二", 300, null, null, null], "the optional introduction has a separate 300-character limit and preserves normalized line breaks");
 
     // 掛上：怪物資料清單接在最後（自創標籤）、{名稱} 查表怪物資料優先、資料卡畫得出來、玩家文字跳脫。
     const xss = "<img src=x onerror=window.__creatureXss=1>";
@@ -13092,6 +13135,9 @@ async function verifyUserCreatures(browser, url) {
     await viewer.locator('.bestiary-viewer__item[data-creature-id="user-creature-k3m9q2xa"] .bestiary-viewer__row').click();
     const card = page.locator('.app-dialog[data-variant="bestiary-card"]');
     await card.locator(".monster-srd__type").waitFor();
+    assert.deepEqual(await card.locator(".bestiary-card__intro").evaluate(paragraph => [
+      paragraph.textContent, paragraph.innerText, paragraph.children.length, paragraph.nextElementSibling.className
+    ]), [intro, intro, 0, "monster-srd__type"], "the introduction precedes the stats and displays literal text with line breaks");
     assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__name-en").textContent, dialog.querySelector(".bestiary-card__token").textContent,
       dialog.querySelector(".bestiary-card__source").textContent, dialog.querySelector(".bestiary-card__star").disabled]),
     ["自創生物", "作品的說明寫 {霧沼狼} 會變成可點開這張資料卡的名稱複製", "自創生物・存在這台裝置的資料庫（到選單「自創房規資料庫」編輯）", false],
@@ -13121,16 +13167,17 @@ async function verifyUserCreatures(browser, url) {
     await card.waitFor({ state: "detached" });
 
     // JSON：整個內容庫帶 creatures；從 JSON 檔加入：同編號不同內容換編號、和其他生物或怪物資料同名加 (2)，同一份再加一次略過。
-    assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent.creatures.map(creature => creature.id)), ["user-creature-k3m9q2xa"], "JSON backups carry the creatures");
+    assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent.creatures.map(creature => [creature.id, creature.intro])),
+      [["user-creature-k3m9q2xa", intro]], "JSON backups carry creatures and their introductions");
     assert.deepEqual(await page.evaluate(wolf => {
       const report = UserContent.mergeLibrary({ version: 1, creatures: [{ ...wolf, ac: 15 }, { ...wolf, id: "user-creature-srdname0", name: "狼" }] });
       const again = UserContent.mergeLibrary({ version: 1, creatures: [wolf] });
-      return [report.ok, report.renamed.map(entry => `${entry.from}→${entry.to}`), again.skipped, UserContent.getCreatures().length];
-    }, wolf), [true, ["霧沼狼→霧沼狼(2)", "狼→狼(2)"], 1, 3], "merging renames clashing creatures and skips identical ones");
+      return [report.ok, report.renamed.map(entry => `${entry.from}→${entry.to}`), again.skipped, UserContent.getCreatures().map(creature => creature.intro)];
+    }, wolf), [true, ["霧沼狼→霧沼狼(2)", "狼→狼(2)"], 1, [intro, intro, intro]], "merging preserves introductions, renames clashing creatures and skips identical ones");
 
     // 分享：帶異獸夥伴、帶上的作品與跑團自訂按鈕說明寫到的生物，再加帶上的生物寫到的生物（連帶）；沒用到的不帶。
     assert.deepEqual(await page.evaluate(wolf => {
-      const caller = { ...wolf, id: "user-creature-caller00", name: "鏽鐵哨兵", traits: [{ id: "e1", name: "呼喚", text: "叫來一隻{霧沼狼}。" }], actions: undefined, bonusActions: undefined,
+      const caller = { ...wolf, id: "user-creature-caller00", name: "鏽鐵哨兵", intro: " {孤島蟹} ", traits: [{ id: "e1", name: "呼喚", text: "叫來一隻{霧沼狼}。" }], actions: undefined, bonusActions: undefined,
         reactions: undefined, legendary: undefined, lair: undefined, entrySeq: 1 };
       const crab = { ...caller, id: "user-creature-crab0000", name: "孤島蟹", traits: [{ id: "e1", name: "殼", text: "硬殼。" }] };
       const feat = { id: "user-feat-sharecr1", name: "哨兵契約", type: "general", effects: [{ name: "契約", text: "召喚{鏽鐵哨兵}。" }] };
@@ -13159,6 +13206,7 @@ async function verifyUserCreatures(browser, url) {
     [["霧沼狼"], true, "霧沼狼"], "the share page brings the companion creature along");
     await page.evaluate(() => { void BestiaryViewer.openCard("user-creature-k3m9q2xa"); });
     await card.locator(".monster-srd__type").waitFor();
+    assert.equal(await card.locator(".bestiary-card__intro").innerText(), intro, "the share page renders the selected creature's introduction");
     assert.deepEqual(await card.evaluate(dialog => [dialog.querySelector(".bestiary-card__star").disabled, Boolean(dialog.querySelector(".bestiary-card__token")),
       dialog.querySelector(".bestiary-card__source").textContent]), [true, false, "自創生物・分享的角色帶來的作品"],
     "on the share page the star is disabled and the {name} hint is hidden");
@@ -13224,9 +13272,21 @@ async function verifyUserCreatureEditor(browser, url) {
     await editor.locator(".app-dialog__button--primary").click();
     assert.equal(await editor.locator("#uc-name-message").textContent(), "和怪物資料的生物同名，請換一個名稱。", "an SRD name is refused");
     await editor.locator("#uc-name").fill("霧沼狼");
+    const introField = editor.getByRole("textbox", { name: "怪物介紹（選填）" });
+    const invalidIntro = "太".repeat(301);
+    await introField.fill(invalidIntro);
+    assert.equal(await editor.locator("#uc-intro-counter").textContent(), "301／300");
+    await editor.locator(".app-dialog__button--primary").click();
+    assert.equal(await editor.locator("#uc-intro-message").textContent(), "怪物介紹不可超過 300 字。");
+    assert.equal(await introField.inputValue(), invalidIntro, "saving does not truncate or accept an oversized introduction");
+    const intro = "霧裡腳步無聲。\n雨天才會出現。";
+    await introField.fill(intro);
+    await editor.locator(".bestiary-card__intro", { hasText: "雨天才會出現。" }).waitFor();
+    assert.equal(await editor.locator(".bestiary-card__intro").innerText(), intro, "editing the introduction updates the live preview");
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
-    assert.equal(await page.evaluate(() => UserContent.getCreatures()[0].name), "霧沼狼", "saving keeps the creature");
+    assert.deepEqual(await page.evaluate(() => { UserContent.load(); const first = UserContent.getCreatures()[0]; return [first.name, first.intro]; }),
+      ["霧沼狼", intro], "reloading keeps the saved introduction");
     await overview.waitFor();
     // 新增：從怪物資料複製「狼」，名稱改掉後存起來。
     await overview.getByRole("button", { name: "＋新增自創生物", exact: true }).click();
@@ -13239,6 +13299,8 @@ async function verifyUserCreatureEditor(browser, url) {
     await picker.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__choose').click();
     await editor.locator(".user-creature-copied").waitFor();
     assert.equal(await editor.locator("#uc-name").inputValue(), "狼（複製）");
+    assert.equal(await introField.inputValue(), "", "copying an SRD creature without an introduction leaves the field blank");
+    assert.equal(await editor.locator(".bestiary-card__intro").count(), 0, "a blank introduction takes no space on the card");
     await editor.locator("#uc-name").fill("影狼");
     await editor.locator(".app-dialog__button--primary").click();
     await editor.waitFor({ state: "detached" });
@@ -13253,6 +13315,7 @@ async function verifyUserCreatureEditor(browser, url) {
     await editor.locator('.user-creature-editor__tabs [data-tab="preview"]').click();
     assert.equal(await editor.evaluate(dialog => getComputedStyle(dialog.querySelector(".user-creature-form")).display), "none", "the preview tab hides the form");
     await editor.locator('.user-creature-editor__tabs [data-tab="edit"]').click();
+    assert.equal(await introField.inputValue(), intro, "returning to edit preserves the introduction");
     await editor.locator('[data-entry-id="e2"] > summary').click();
     await editor.locator('[data-entry-id="e2"] .user-name-tip-button').click();
     await editor.locator('[data-entry-id="e2"] .user-name-tips__pick').click();
@@ -13263,6 +13326,54 @@ async function verifyUserCreatureEditor(browser, url) {
     assert.match(await editor.locator('[data-entry-id="e2"] textarea').inputValue(), /\{梟熊\}$/u, "the insert picker puts {name} into the field");
     await editor.locator(".app-dialog__close").click();
     await page.locator('.app-dialog .app-dialog__button--danger, .app-dialog button:has-text("放棄修改")').last().click();
+    await editor.waitFor({ state: "detached" });
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifyUserCreatureTouchPreview(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 320, height: 568 }, reducedMotion: "reduce", hasTouch: true, isMobile: true });
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => window.UserContent && window.BestiaryCatalog);
+    const intro = "A".repeat(300);
+    await page.evaluate(creature => {
+      UserContent.replaceLibrary({ version: 1, creatures: [creature] });
+      void UserContent.openCreatureEditor(creature.id);
+    }, userCreatureSample({ intro }));
+    const editor = page.locator('.app-dialog[data-variant="user-creature-editor"]');
+    await editor.getByRole("button", { name: "預覽", exact: true }).tap();
+    const body = editor.locator(".app-dialog__body");
+    const measure = () => body.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return { top: node.scrollTop, remaining: node.scrollHeight - node.clientHeight - node.scrollTop,
+        horizontal: node.scrollWidth - node.clientWidth, x: rect.left + rect.width / 2, low: rect.bottom - 44, high: rect.top + 82 };
+    });
+    const start = await measure();
+    assert.equal(start.horizontal, 0, "an unbroken 300-character introduction still wraps on a 320px phone");
+    assert(start.remaining > 300, "the preview needs more than one drag to reach the bottom");
+    const touch = await openTouch(page);
+    try {
+      let position = start;
+      for (let swipe = 0; swipe < 12 && position.remaining > 2; swipe += 1) {
+        await touch.drag([position.x, position.low], [position.x, position.high], { stepMs: 24, hold: 100 });
+        position = await measure();
+      }
+      assert.equal(position.remaining <= 2, true, "native touch drags starting on the card reach the bottom of the dialog body");
+      assert.equal(await editor.getByRole("button", { name: "儲存生物" }).evaluate(button => button.getBoundingClientRect().bottom <= innerHeight), true,
+        "the save action stays on-screen at the bottom of the preview");
+      for (let swipe = 0; swipe < 12 && position.top > 2; swipe += 1) {
+        await touch.drag([position.x, position.high], [position.x, position.low], { stepMs: 24, hold: 100 });
+        position = await measure();
+      }
+      assert.equal(position.top <= 2, true, "reverse touch drags return to the editor tab");
+    } finally {
+      await touch.close();
+    }
+    await editor.getByRole("button", { name: "編輯", exact: true }).tap();
+    assert.equal(await editor.getByRole("textbox", { name: "怪物介紹（選填）" }).inputValue(), intro);
+    await editor.getByRole("button", { name: "取消", exact: true }).tap();
     await editor.waitFor({ state: "detached" });
   } finally {
     await page.close();
@@ -17395,8 +17506,10 @@ async function main() {
       await verifyUserBackgroundEditor(browser, url);
       await verifyUserFeatDialogs(browser, url);
       await verifyUserLibraryOverviewLayout(browser, url);
+      await verifyOfficialOptionsViewer(browser, url);
       await verifyBestiaryViewer(browser, url);
       await verifyUserCreatureEditor(browser, url);
+      await verifyUserCreatureTouchPreview(browser, url);
       await verifyUserItemDeleteNotice(browser, url);
       await verifyUserFeatGrantDialogs(browser, url);
       await verifyUserFeatGrantLineEditor(browser, url);
