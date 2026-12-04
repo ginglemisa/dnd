@@ -15522,13 +15522,15 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
 
     await page.setViewportSize({ width: 320, height: 568 });
     await openOverview();
-    assert.equal(await backupReminder.evaluate(notice => {
-      const body = notice.closest(".app-dialog__body");
+    assert.equal(await overview.getByRole("searchbox").evaluate(search => {
+      const body = search.closest(".app-dialog__body");
       const top = body.getBoundingClientRect().top;
       const bottom = body.getBoundingClientRect().bottom;
-      const box = notice.getBoundingClientRect();
+      const box = search.getBoundingClientRect();
       return body.scrollTop === 0 && box.top >= top && box.bottom <= bottom;
-    }), true, "the backup reminder fits in the initially visible content at 320px");
+    }), true, "the work search fits in the initially visible content at 320px");
+    await overview.getByText("備份、分享與儲存空間", { exact: true }).click();
+    assert.equal(await backupReminder.isVisible(), true);
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
   } finally {
     await page.close();
@@ -16125,7 +16127,8 @@ async function verifyUserFeatDialogs(browser, url) {
     await manager.locator('[data-kind="feats"] .user-content-add').click();
     await editor.waitFor();
     assert.equal(await activeId(), "user-feat-name", "the editor opens on the name field");
-    assert.equal(await editor.locator(".user-content-intro").textContent(), "說明文字僅供閱讀，網站不會自動計算。需要角色卡自動套用的效果，請在「給予」或「給予法術」中設定。");
+    assert.deepEqual(await editor.getByRole("group", { name: "前往專長編輯區塊" }).getByRole("button").allTextContents(),
+      ["編寫玩家閱讀的規則", "設定角色卡自動給予"]);
     assert.deepEqual(await page.evaluate(() => [document.getElementById("user-feat-name").maxLength, document.querySelector(".user-content-item textarea").maxLength,
       document.querySelector(".user-content-field__head .user-content-counter").textContent]), [12, 1000, "0／12"], "inputs limit their length and show 已輸入／上限");
     assert.equal(await page.evaluate(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-feat-editor"] input, .app-dialog[data-variant="user-feat-editor"] select, .app-dialog[data-variant="user-feat-editor"] textarea'))
