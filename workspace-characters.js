@@ -82,7 +82,7 @@
           const migration = prepare();
           if (library.value === null && migration.library !== null) db.writeLibraryIn(tx, library, migration.library);
           if (migration.state) tx.objectStore(STORE).add(createRecord(migration.state, migration.settings));
-          store.put(true, LEGACY_MIGRATION);
+          store.put(migration.skippedAutosave ? { skippedAutosave: true } : true, LEGACY_MIGRATION);
           migrateJournalIn(tx, source, () => done(migration), abort);
         }, abort);
       }, abort);
@@ -103,6 +103,8 @@
     db.receive(tx.objectStore(STORE).getAll(), done, abort));
   const get = id => db.transaction([STORE], "readonly", (tx, done, abort) =>
     db.receive(tx.objectStore(STORE).get(id), done, abort));
+  const skippedLegacyAutosave = () => db.transaction(["settings"], "readonly", (tx, done, abort) =>
+    db.receive(tx.objectStore("settings").get(LEGACY_MIGRATION), migration => done(migration?.skippedAutosave === true), abort));
 
   function navigate(id, { quick = false } = {}) {
     const url = new URL(location.href);
@@ -111,7 +113,11 @@
     if (id) url.searchParams.set(ROUTE, id);
     else url.searchParams.delete(ROUTE);
     if (quick) url.searchParams.set("quickCharacter", "1");
-    location.assign(url.href);
+    if (globalScope.SHARE_MODE === true && url.search === location.search) {
+      // Clearing just the share hash needs a fresh page to restore local storage access.
+      history.replaceState(null, "", url.href);
+      location.reload();
+    } else location.assign(url.href);
   }
 
   function consumeQuickStart() {
@@ -199,7 +205,7 @@
   }
 
   globalScope.WorkspaceCharacters = Object.freeze({
-    SETTINGS, JOURNAL_MIGRATION, initialize, ready, getRoute, getActive, createRecord, captureSettings, openRecord,
+    SETTINGS, JOURNAL_MIGRATION, initialize, ready, getRoute, getActive, createRecord, captureSettings, openRecord, skippedLegacyAutosave,
     list, get, create, save, removeActive, navigate, consumeQuickStart
   });
 })(window);

@@ -326,7 +326,7 @@
     if (archived !== undefined) return { book: null, raw: JSON.stringify(archived), invalid: true };
     if (copied) return { book: emptyBook(), raw: null, invalid: false };
     const legacy = await readLegacyBook();
-    const localRaw = window.dndStorage.getItem(STORAGE_KEY);
+    const localRaw = window.dndStorage.raw.getItem(STORAGE_KEY);
     const source = legacy?.book ?? legacy;
     const raw = source === undefined ? localRaw : typeof source === "string" ? source : JSON.stringify(source);
     try { return { book: raw === null ? emptyBook() : validateBook(JSON.parse(raw)), raw, invalid: false }; }

@@ -1656,9 +1656,18 @@
   }
 
   // 完全相同的另一堆還有彈藥的（同品名、同魔法選項；普通與魔法、+1 與 +2 不互相替代）。
+  function sameAmmo(item, entry) {
+    return item.quantity > 0 && item.itemId === entry.itemId && magicKey(item) === magicKey(entry)
+      && (item.name || "") === (entry.name || "");
+  }
+
   function findSameAmmo(entry) {
-    return entries.find(item => item.uid !== entry.uid && item.quantity > 0 && isAmmunition(item) && (item.itemId || "") === (entry.itemId || "")
-      && magicKey(item) === magicKey(entry) && (item.name || "") === (entry.name || "")) || null;
+    return entries.find(item => item.uid !== entry.uid && sameAmmo(item, entry)) || null;
+  }
+
+  function getAvailableAmmoCount() {
+    const equipped = entries.find(item => item.ammo);
+    return equipped ? entries.reduce((sum, item) => sum + (sameAmmo(item, equipped) ? item.quantity : 0), 0) : 0;
   }
 
   // 空的那堆卸下、放到身上（最外層、×0，不刪），改裝備 next 那一堆。
@@ -1677,7 +1686,7 @@
   /**
    * 用掉 1 枚裝備中的彈藥（跑團擲命中）。彈藥用到 0 時保留這一筆、仍是裝備中；物品欄還有完全相同、還有彈藥的另一堆時自動改裝備那一堆，
    * 空的那堆放到身上（不刪）。裝備中的已經是 0 時先試著換裝，換不到就不扣。
-   * 回傳 { label, empty, quantity, next }：empty 表示這次沒有彈藥可用（沒扣），quantity 是剛用掉的那一堆剩下的數量，
+   * empty 表示這次沒有彈藥可用（沒扣），removed 表示耗盡的製成品已移除，quantity 是剛用掉的那一堆剩下的數量，
    * next 是改裝備的那一堆 { uid, label, quantity } 或 null；沒有裝備彈藥時回傳 null。
    */
   function useAmmo() {
@@ -1692,10 +1701,10 @@
     const label = getLabel(entry);
     const used = consume(entry.uid);
     if (!used) return null;
-    const current = entries.find(item => item.uid === entry.uid);
-    const same = used.quantity === 0 && current ? findSameAmmo(current) : null;
-    if (same) switchAmmo(current, same);
-    return { label, empty: false, quantity: used.quantity, next: same ? { uid: same.uid, label: getLabel(same), quantity: same.quantity } : null };
+    const same = used.quantity === 0 ? findSameAmmo(entry) : null;
+    if (same) switchAmmo(entry, same);
+    return { label, empty: false, removed: used.removed, quantity: used.quantity,
+      next: same ? { uid: same.uid, label: getLabel(same), quantity: same.quantity } : null };
   }
 
   /** 目前裝備的彈藥（複本）；沒有時回傳 null。 */
@@ -1908,6 +1917,7 @@
     setAmmo,
     useAmmo,
     getEquippedAmmo,
+    getAvailableAmmoCount,
     isAmmunition,
     getAmmunitionType,
     getWeaponAmmunition,

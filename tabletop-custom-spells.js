@@ -232,6 +232,12 @@
           render();
           return false;
         }
+        const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(spell.resolution);
+        if (ammoBlocker) {
+          errorMessage = ammoBlocker;
+          render();
+          return false;
+        }
         if (cantrip) return { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源", healingTarget: target };
         const slot = castOptions.slots.find(item => item.level === Number(slotLevel));
         const method = castOptions.methods.find(item => item.id === methodId);
@@ -277,6 +283,13 @@
     const currentId = mode.getConcentrationSpellId?.() || "";
     const healingTarget = globalScope.TabletopResolution?.createHealingTargetControl?.(spell.resolution);
     const canCastImmediately = spell.level === 0 && !healingTarget && !(spell.concentration && currentId && currentId !== spell.spellId);
+    if (canCastImmediately) {
+      const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(spell.resolution);
+      if (ammoBlocker) {
+        globalScope.AppDialog.notify(ammoBlocker, { tone: "warning" });
+        return;
+      }
+    }
     const result = canCastImmediately
       ? { ok: true, method: "cantrip", effectiveLevel: 0, resourceLabel: "不消耗資源" }
       : await requestCast(spell, trigger, source, healingTarget);
@@ -346,6 +359,11 @@
     const latestBlocker = mode.getCastingBlocker?.();
     if (latestBlocker?.blocked) {
       globalScope.AppDialog.notify(latestBlocker.reason, { tone: "warning" });
+      return false;
+    }
+    const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(spell.resolution);
+    if (ammoBlocker) {
+      globalScope.AppDialog.notify(ammoBlocker, { tone: "warning" });
       return false;
     }
     const stableTrigger = commit();

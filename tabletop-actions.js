@@ -339,7 +339,7 @@
           globalScope.getClassMasteryOptions?.(entry.classId, entry.level, entry.subclassId) || []))]
           .filter(name => name !== masteryName)
         : [],
-      ammo: beast ? null : getHandAmmo(hand),
+      ammo: getHandAmmo(hand),
       label: hand === "main" ? "主手" : (isAlternateMain ? "主手2" : "副手"),
       name: projected?.name || readField(`${prefix}-name`),
       hit: projected?.hit ?? (beast ? "" : readField(`${prefix}-hit`)),
@@ -354,31 +354,59 @@
     };
   }
 
-  /**
-   * 這一手的武器用的彈藥正是裝備中的那種時，回傳 { uid, label, quantity }；否則 null（沒裝備彈藥、種類不同、不用彈藥）。
-   * 依裝備頁主手／副手下拉的武器基本款判斷，手填模式也一樣。荒野形態由呼叫端排除（彈藥和其他物品一樣融入形態）。
-   */
+  // 純文字物品欄不追蹤彈藥。其餘模式依手上武器與已裝備的彈藥計算，含能自動換上的備用堆。
   function getHandAmmo(hand) {
     const inventory = globalScope.Inventory;
-    const ammo = inventory?.getEquippedAmmo?.();
-    if (!ammo) return null;
+    if (!inventory || inventory.isTextOnly()) return null;
     const name = document.getElementById(hand === "main" ? "mainHand" : "offHand")?.value || "";
-    const base = (name && globalScope.getEquipmentBaseName?.(name)) || name;
-    const type = inventory.getAmmunitionType(ammo.itemId);
-    if (!type || inventory.getWeaponAmmunition(base) !== type) return null;
-    return { uid: ammo.uid, label: inventory.getLabel(ammo), quantity: ammo.quantity };
+    const type = globalScope.getWeaponDefinition?.(name)?.ammunition?.ammo;
+    if (!type) return null;
+    if (globalScope.TabletopMode?.getDruidForm?.()) return { type, merged: true, available: 0 };
+    const ammo = inventory.getEquippedAmmo();
+    if (!ammo || inventory.getAmmunitionType(ammo.itemId) !== type) return { type, available: 0 };
+    return { type, label: inventory.getLabel(ammo), quantity: ammo.quantity, available: inventory.getAvailableAmmoCount() };
   }
 
-  // 擲了用裝備中彈藥的武器的命中：扣 1 枚（Inventory.useAmmo）。用到 0 時這一筆保留（×0）、仍是裝備中，之後擲命中不扣並提示彈藥用完；
-  // 還有完全相同的另一堆時自動改用那一堆，空的那堆放到身上。
-  function useHandAmmo(hand) {
-    if (globalScope.TabletopMode?.getDruidForm?.() || !getHandAmmo(hand)) return;
+  function getAttackAmmo(check) {
+    return check?.kind === "attack" && check.attack === "weapon" && check.mode !== "melee"
+      ? getHandAmmo(check.hand || "main") : null;
+  }
+
+  function ammoBlocker(ammo, count) {
+    if (ammo.merged) return `這次攻擊需要${ammo.type}，但彈藥已融入荒野形態。`;
+    return `這次攻擊需要${ammo.type} ${count} 枚，請裝備或補充彈藥。`;
+  }
+
+  function getAttackAmmoBlocker(steps) {
+    const needed = new Map();
+    for (const step of steps || []) {
+      if (step.when) continue;
+      const ammo = getAttackAmmo(step.check);
+      if (!ammo) continue;
+      const group = needed.get(ammo.type);
+      if (group) group.count++;
+      else needed.set(ammo.type, { ammo, count: 1 });
+    }
+    for (const { ammo, count } of needed.values()) {
+      if (ammo.available < count) return ammoBlocker(ammo, count);
+    }
+    return "";
+  }
+
+  function spendAttackAmmo(check) {
+    const ammo = getAttackAmmo(check);
+    if (!ammo) return true;
+    if (!ammo.available) {
+      globalScope.AppDialog?.notify?.(ammoBlocker(ammo, 1), { tone: "warning" });
+      return false;
+    }
     const used = globalScope.Inventory.useAmmo();
-    if (!used) return;
-    const notify = text => globalScope.AppDialog?.notify?.(text, { tone: "info" });
-    if (used.empty) notify(`彈藥用完：${used.label}剩 0，這次沒有扣。`);
-    else if (used.next) notify(`${used.label}用完了，空的那堆放到身上；改用另一筆${used.next.label}（剩 ${used.next.quantity}）。`);
-    else if (used.quantity === 0) notify(`${used.label}用完了（×0，仍是裝備中）；之後擲命中不再扣彈藥。`);
+    if (!used || used.empty) return false;
+    // 快速擲骰會同步顯示骰點，接著才顯示換裝或補充彈藥的提示。
+    const notify = text => queueMicrotask(() => globalScope.AppDialog?.notify?.(text, { tone: "info" }));
+    if (used.next) notify(`${used.label}用完了${used.removed ? "，" : "，空的那堆放到身上；"}改用另一筆${used.next.label}（剩 ${used.next.quantity}）。`);
+    else if (used.quantity === 0) notify(`${used.label}用完了${used.removed ? "" : "（×0，仍是裝備中）"}。請補充彈藥才能再次攻擊。`);
+    return true;
   }
 
   function hasWeaponData(weapon) {
@@ -486,13 +514,11 @@
     }
     return {
       attackBonus, damage, ability: details?.ability || "", proficient: details?.proficient ?? null,
-      hand: chosen, label, mode: attackMode, modes, weaponKind, manual,
-      ...(attackMode === "ranged" && weaponKind !== "unarmed" && getHandAmmo(chosen) ? { spend: () => useHandAmmo(chosen) } : {})
+      hand: chosen, label, mode: attackMode, modes, weaponKind, manual
     };
   }
 
-  // onRoll：擲骰之後呼叫（武器命中扣彈藥）。
-  function appendDefinition(list, term, value, rollType = "", label = "", onRoll = null) {
+  function appendDefinition(list, term, value, rollType = "", label = "", beforeRoll = null) {
     const item = createElement("div", "tabletop-weapon-field");
     const description = createElement("dd");
     const displayValue = value || "—";
@@ -514,6 +540,7 @@
       );
       button.addEventListener("click", () => {
         if (rollType === "hit") {
+          if (!globalScope.DiceRoller?.isEnabled?.() || beforeRoll?.() === false) return;
           globalScope.DiceRoller?.roll?.({
             count: 1,
             sides: 20,
@@ -521,7 +548,6 @@
             includeModifier: true,
             label: `${label}${term}`
           });
-          onRoll?.();
           return;
         }
         globalScope.DiceRoller?.rollExpression?.(damageExpression, { label: `${label}${term}` });
@@ -720,7 +746,8 @@
 
     const list = createElement("dl", "weapon-attack-fields tabletop-weapon-fields");
     appendWeaponNameField(list, weapon);
-    appendDefinition(list, "命中", weapon.hit, "hit", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`, weapon.ammo ? () => useHandAmmo(weapon.hand) : null);
+    appendDefinition(list, "命中", weapon.hit, "hit", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`,
+      () => spendAttackAmmo({ kind: "attack", attack: "weapon", hand: weapon.hand }));
     appendDefinition(list, "傷害", weapon.damage, "damage", `${weapon.label}${weapon.name ? ` ${weapon.name}` : ""}`);
     const noteField = appendDefinition(list, "備註", weapon.note);
     if (weapon.mastery && weapon.masteryRule) {
@@ -754,7 +781,8 @@
     const extraNotes = [
       weapon.unarmedSource ? createElement("span", "tabletop-weapon-magic-note tabletop-weapon-unarmed-source", `徒手攻擊：${weapon.unarmedSource}`) : null,
       weapon.magicNotes.length ? createElement("span", "tabletop-weapon-magic-note", weapon.magicNotes.join("")) : null,
-      weapon.ammo ? createElement("span", "tabletop-weapon-magic-note tabletop-weapon-ammo", `彈藥：${weapon.ammo.label} 剩 ${weapon.ammo.quantity}`) : null
+      weapon.ammo ? createElement("span", "tabletop-weapon-magic-note tabletop-weapon-ammo",
+        weapon.ammo.label ? `彈藥：${weapon.ammo.label} 剩 ${weapon.ammo.quantity}` : `需要${weapon.ammo.type}`) : null
     ].filter(Boolean);
     if (extraNotes.length) {
       const note = noteField.querySelector("dd");
@@ -1393,7 +1421,6 @@
       }
       await resolution.run(steps, {
         title, trigger, summary: spend, sourceLabel: title, healingTarget,
-        onAttack: attack => attack.spend?.(),
         commit() {
           const current = getCurrent();
           const currentResource = current && getActionResourceState(current);
@@ -2953,7 +2980,8 @@ function render() {
   }
 
   globalScope.TabletopActions = Object.freeze({
-    getMode: () => currentMode, setMode, getActionResourceState, consumeActionResource, getResolutionAttack
+    getMode: () => currentMode, setMode, getActionResourceState, consumeActionResource, getResolutionAttack,
+    getAttackAmmoBlocker, spendAttackAmmo
   });
 
   if (typeof document !== "undefined") {

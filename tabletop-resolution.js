@@ -151,7 +151,7 @@
     switch (add.source) {
       case "ability": return currentAbility(add.ability);
       case "spellcasting": return numberFrom(numbers.modifier);
-      case "proficiency": return currentProficiency();
+      case "proficiency": return numberFrom(numbers.proficiencyBonus) ?? currentProficiency();
       case "class-level": return globalScope.getCharacterClassEntries?.().find(entry => entry.classId === add.classId)?.level ?? null;
       default: return null;
     }
@@ -440,7 +440,10 @@
       const { check, step } = item;
       if (step.when && outcomes.get(step.when.step) !== step.when.result) continue;
       if (options.canApply?.() === false) break;
-      if (item.attack && options.onAttack?.(item.attack, step) === false) break;
+      if (globalScope.TabletopActions?.spendAttackAmmo?.(step.check) === false) {
+        if (lines.length) void showSummary(lines, options);
+        return { ok: false, reason: "ammunition", results };
+      }
       const checkRow = checkRows(item)[0];
       const result = checkRow?.expression ? await readTotal(checkRow, options, true) : null;
       if (checkRow?.expression && !result) break;
@@ -486,6 +489,11 @@
       const plans = buildPlan(normalized, options);
       const rows = plans.flatMap(item => [...checkRows(item), ...effectRows(item, target)]);
       if (!canRollRows(rows)) return { ok: false, reason: "invalid-expression", results: [] };
+      const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(normalized);
+      if (ammoBlocker) {
+        globalScope.AppDialog?.notify?.(ammoBlocker, { tone: "warning" });
+        return { ok: false, reason: "ammunition", results: [] };
+      }
       const commit = await options.commit?.();
       if (commit === false || commit?.ok === false) return { ok: false, reason: "commit", results: [] };
       if (plans.some((item, index) => needsOutcome(item, index, plans, target))
@@ -493,8 +501,8 @@
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
         return await runStaged(plans, options, target);
       }
-      for (const { attack, step } of plans) {
-        if (attack && options.onAttack?.(attack, step) === false) return { ok: false, reason: "attack", results: [] };
+      for (const { step } of plans) {
+        if (globalScope.TabletopActions?.spendAttackAmmo?.(step.check) === false) return { ok: false, reason: "ammunition", results: [] };
       }
       return present(rows, options);
     } finally {

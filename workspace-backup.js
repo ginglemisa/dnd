@@ -5,6 +5,7 @@
   const characters = globalScope.WorkspaceCharacters;
   const FORMAT = "twd20-backup";
   const VERSION = 2;
+  const actionPreferencesKey = "dnd.tabletopActionPreferences.v1";
   const scopes = {
     character: ["characters", "library", "journal"], library: ["characters", "library"],
     journal: ["journal"], all: ["characters", "library", "journal"]
@@ -29,7 +30,7 @@
       db.bytes(settings) > settingsLimit) throw new Error("角色的圖片或設定格式不正確，或超過容量。");
     const avatar = settings["dnd.tabletopAvatar.v1"];
     if (avatar !== undefined) hooks.validate({ __tabletopAvatar: avatar });
-    const preferences = settings["dnd.tabletopActionPreferences.v1"];
+    const preferences = settings[actionPreferencesKey];
     if (preferences !== undefined) hooks.validate({ __tabletopActionPreferences: JSON.parse(preferences) });
     return settings;
   }
@@ -67,7 +68,7 @@
     const { __userContent: works, __tabletopAvatar: avatar, __tabletopActionPreferences: preferences, ...state } = moved;
     const settings = {};
     if (avatar !== undefined) settings["dnd.tabletopAvatar.v1"] = avatar;
-    if (preferences !== undefined) settings["dnd.tabletopActionPreferences.v1"] = JSON.stringify(preferences);
+    if (preferences !== undefined) settings[actionPreferencesKey] = JSON.stringify(preferences);
     const library = works === undefined ? null : readLibrary(works);
     return { type: "character", roles: [normalizeRole(characters.createRecord(state, settings), library)], library, journals: new Map() };
   }
@@ -153,14 +154,18 @@
     return readLibrary(value);
   }
 
-  function workReferences(value, remaps) {
-    if (!remaps.length) return value;
+  function workReferenceReplacer(remaps) {
     const ids = new Map(remaps.filter(item => item.sourceId && item.id !== item.sourceId).map(item => [item.sourceId, item.id]));
-    if (!ids.size) return value;
+    if (!ids.size) return null;
     const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const pattern = new RegExp("(^|[^a-zA-Z0-9])(" +
       [...ids.keys()].sort((a, b) => b.length - a.length).map(escape).join("|") + ")(?=$|[^a-zA-Z0-9])", "g");
-    const replace = text => text.replace(pattern, (_match, prefix, key) => prefix + ids.get(key));
+    return text => text.replace(pattern, (_match, prefix, key) => prefix + ids.get(key));
+  }
+
+  function workReferences(value, remaps) {
+    const replace = workReferenceReplacer(remaps);
+    if (!replace) return value;
     const prose = new Set(["characterName", "notes", "description", "text", "label", "name", "__tabletopAvatar"]);
     const visit = (input, key) => {
       if (typeof input === "string") return prose.has(key) ? input : replace(input);
@@ -169,6 +174,38 @@
       return Object.fromEntries(Object.entries(input).map(([field, item]) => [replace(field), visit(item, field)]));
     };
     return visit(value);
+  }
+
+  function remapActionPreferences(raw, remaps) {
+    const replace = workReferenceReplacer(remaps);
+    if (!replace) return raw;
+    const preferences = JSON.parse(raw);
+    const classIds = new Map(remaps.filter(item => item.kind === "classes").map(item => [item.sourceId, item.id]));
+    let changed = false;
+    if (Array.isArray(preferences.customActions)) {
+      for (const action of preferences.customActions) {
+        if (!Array.isArray(action?.resolution)) continue;
+        for (const step of action.resolution) {
+          const add = step.effect?.add;
+          const id = add?.source === "class-level" && classIds.get(add.classId);
+          if (!id || id === add.classId) continue;
+          add.classId = id;
+          changed = true;
+        }
+      }
+    }
+    if (Array.isArray(preferences.hiddenKeys)) {
+      preferences.hiddenKeys = preferences.hiddenKeys.map(rawKey => {
+        if (typeof rawKey !== "string") return rawKey;
+        const key = rawKey.trim();
+        const next = key.replace(/^(official:(?:basic|action|bonus|reaction|movement):)(.+)$/u,
+          (_match, prefix, actionKey) => prefix + replace(actionKey));
+        if (key === next) return rawKey;
+        changed = true;
+        return rawKey.replace(key, () => next);
+      });
+    }
+    return changed ? JSON.stringify(preferences) : raw;
   }
 
   function sameBook(first, second) {
@@ -185,15 +222,21 @@
   function mergeRoles(current, incoming, remaps, library, { wholesale = false, forceNew = false } = {}) {
     const existing = new Map((wholesale ? [] : current.roles || []).map(role => [role.id, role]));
     const input = incoming.roles || [];
+    const equipment = input.length ? user().planBackupEquipmentRemaps(incoming.library, library, remaps) : null;
     const reserved = new Set(input.map(role => role.id));
     const assignments = new Map();
     const roles = [];
     let existingRoleId;
     for (const role of input) {
-      const state = workReferences(role.state, remaps);
+      const state = workReferences(equipment ? equipment.character(role.state) : role.state, remaps);
       const settings = Object.fromEntries(Object.entries(role.settings).map(([key, raw]) => {
+        if (key === actionPreferencesKey) return [key, remapActionPreferences(raw, remaps)];
         if (!key.endsWith("Memories.v1") && key !== "dnd.spellManagementBackup.v1") return [key, raw];
-        try { return [key, JSON.stringify(workReferences(JSON.parse(raw), remaps))]; }
+        try {
+          const value = JSON.parse(raw);
+          const remapped = equipment && key === "dnd.classOptionMemories.v1" ? equipment.classMemories(value) : value;
+          return [key, JSON.stringify(workReferences(remapped, remaps))];
+        }
         catch (_error) { return [key, raw]; }
       }));
       const normalized = normalizeRole({ ...role, state, settings }, library);
@@ -424,9 +467,11 @@
       && stable(journals(before)) === stable(journals(after));
   }
 
-  function commit(parts, before, update) {
-    return db.transaction(storesFor(parts), "readwrite", (tx, done, abort) => {
-      readFrom(tx, parts, latest => {
+  function commit(parts, before, update, journalOwner) {
+    const stores = storesFor(parts);
+    if (journalOwner) stores.push("characters");
+    return db.transaction(stores, "readwrite", (tx, done, abort) => {
+      const apply = () => readFrom(tx, parts, latest => {
         if (!unchanged(before, latest)) throw db.issue("conflict", "預覽後有資料在其他分頁變更。請重新選取檔案。");
         const target = latest.roles ? tx.objectStore("characters") : null;
         const { roles, existingRoleId, journals, library, wholesale, selectedId } = update;
@@ -450,6 +495,11 @@
           else journal().replaceIn(tx, owner, revision, record.book, writeNext, abort, options);
         };
         writeNext();
+      }, abort);
+      if (!journalOwner) { apply(); return; }
+      db.receive(tx.objectStore("characters").getKey(journalOwner), owner => {
+        if (owner === undefined) throw db.issue("journal-owner", "這張角色卡已刪除或取代。請回到角色首頁。");
+        apply();
       }, abort);
     });
   }
@@ -569,7 +619,7 @@
       const update = mode === "replace" ? preview.replacements.get(choice?.roleId || null)
         : preview.problems.length ? null : preview.merge;
       if (!update) return false;
-      const result = await commit(parts, current, update);
+      const result = await commit(parts, current, update, incoming.owner);
       if (result.library) db.publish("library");
       if (result.roles.length || (mode === "replace" && incoming.type === "all")) db.publish("characters");
       if (result.journal) db.publish("journal");

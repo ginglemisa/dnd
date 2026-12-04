@@ -34,6 +34,7 @@ async function open(page, url) {
     await add.click();
     await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
   }
+  await page.waitForURL(next => next.searchParams.has("character"));
   await ready(page);
   const close = page.locator("#legal-close-btn");
   if (await close.isVisible()) await close.click();
@@ -389,6 +390,68 @@ async function runCore(browser, url) {
   }
 }
 
+async function verifyProficiencySnapshot(browser, url) {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  try {
+    const page = await context.newPage();
+    await open(page, url);
+    const resolution = [{ effect: { kind: "damage", fixed: 1, add: { source: "proficiency" } } }];
+    const spell = { spellId: "custom-spell-stored-proficiency", nameZh: "凝霧刺", level: 1, school: "塑能", castingTime: "action",
+      ritual: false, rangeType: "touch", rangeFeet: 10, verbal: true, somatic: true, material: false, duration: "instant",
+      concentration: false, description: "你凝聚一枚霧刺。", classes: [CLASS.id], resolution };
+    const author = { ...CLASS, features: CLASS.features.map(feature => ({ ...feature,
+      actionSeq: 1, actions: [{ n: 1, level: 1, mode: "action", label: "霧刺練習", resolution }] })) };
+    const setup = await page.evaluate(async ({ author, feature, spell }) => {
+      if (!(await UserContent.replaceLibrary({ version: 3, classes: [author], spells: [spell] })).ok) throw new Error("無法掛自創法術");
+      applyStateObject({ __saveVersion: 9, class: author.id, level: "4", race: "human", background: "soldier", int: "16", "spellcasting-ability": "int" });
+      if (!SpellManagement.addPlayerSpell(spell.spellId, { spellClass: author.id })) throw new Error("無法準備自創法術");
+      Inventory.add({ itemId: "長劍", quantity: 1 });
+      const uid = Inventory.entries().find(entry => entry.itemId === "長劍").uid;
+      const available = TabletopMode.getSpellStorageContext(feature);
+      const choice = available.spells.find(item => item.record.spellId === spell.spellId);
+      const preview = TabletopMode.getSpellStoragePreview(available, choice.key, uid);
+      if (!(await TabletopMode.commitSpellStorage(feature, choice.key, uid, preview.token)).ok) throw new Error("無法儲存自創法術");
+      DiceRoller.setEnabled(false);
+      return { uid, bonus: Inventory.getEntry(uid).storedSpell.stats.proficiencyBonus };
+    }, { author, feature: FEATURE, spell });
+    assert.equal(setup.bonus, 2);
+    await page.locator("#level").selectOption("5");
+    assert.equal(await page.evaluate(() => getProficiencyBonus()), 3);
+
+    const itemDialog = page.locator('[data-variant="inventory-item"]');
+    await page.evaluate(uid => InventoryUI.openItemDialog(uid), setup.uid);
+    await itemDialog.locator('[data-item-spell="stored-spell"]').getByRole("button", { name: /^從.*施放/u }).click();
+    await page.locator('[data-variant="stored-spell-cast"]').getByRole("button", { name: "施放", exact: true }).click();
+    const spellResult = page.getByRole("dialog", { name: `${spell.nameZh}施法結果`, exact: true });
+    assert.equal(await spellResult.locator("li").innerText(), "傷害 3", "儲法結算用物品上的 +2 快照");
+    assert.equal(await page.evaluate(uid => Inventory.getEntry(uid).storedSpell.used, setup.uid), 1);
+    await spellResult.getByRole("button", { name: "完成", exact: true }).click();
+
+    await page.evaluate(() => {
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("spells");
+    });
+    await page.locator(`#tabletop-selected-spells button[data-spell-id="${spell.spellId}"][data-spell-source-key=""]`).click();
+    await page.getByRole("dialog", { name: spell.nameZh, exact: true }).getByRole("button", { name: "施法", exact: true }).click();
+    await page.getByRole("dialog", { name: `施放${spell.nameZh}`, exact: true }).getByRole("button", { name: "施法", exact: true }).click();
+    assert.equal(await spellResult.locator("li").innerText(), "傷害 4", "直接施法仍用目前的 +3");
+    await spellResult.getByRole("button", { name: "完成", exact: true }).click();
+
+    await page.evaluate(() => {
+      TabletopMode.setPanel("actions");
+      TabletopActions.setMode("action");
+    });
+    const panel = page.locator("#tabletop-action-panel-action");
+    const action = `${FEATURE}-a1`;
+    await panel.locator(`[data-action-option-key="${action}"]`).click();
+    await panel.locator(`[data-action-resolution="${action}"]`).click();
+    const actionResult = page.getByRole("dialog", { name: "霧刺練習", exact: true });
+    assert.equal(await actionResult.locator("li").innerText(), "傷害 4", "沒有施法快照的動作仍用目前的 +3");
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp" };
@@ -409,7 +472,9 @@ async function main() {
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
-    await runCore(browser, "http://127.0.0.1:" + server.address().port + "/index.html?analytics=owner");
+    const url = "http://127.0.0.1:" + server.address().port + "/index.html?analytics=owner";
+    await verifyProficiencySnapshot(browser, url);
+    await runCore(browser, url);
     console.log("物品儲法：來源、UID、快照、取消、配額、原子專注、物品與跑團施放、耗盡、舊檔與分享通過。");
   } finally {
     await browser?.close();

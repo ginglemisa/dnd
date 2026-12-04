@@ -1304,6 +1304,16 @@
           render();
           return false;
         }
+        if (weapon) {
+          const ammoBlocker = globalScope.TabletopActions.getAttackAmmoBlocker([{ check: {
+            kind: "attack", attack: "weapon", hand: weapon.hand, mode: weapon.mode
+          } }]);
+          if (ammoBlocker) {
+            errorMessage = ammoBlocker;
+            render();
+            return false;
+          }
+        }
         if (cantrip) return Object.freeze({
           ok: true,
           method: "cantrip",
@@ -1603,10 +1613,6 @@
   }
 
   async function completeCast(entry, castResult, trigger = null) {
-    if (castResult.weapon?.spend?.() === false) {
-      globalScope.AppDialog?.notify("無法消耗這次武器攻擊所需的彈藥，請依術文處理。", { tone: "warning" });
-      return;
-    }
     if (castResult.polymorphForm) {
       const result = globalScope.TabletopMode.startState("spell-polymorph", { form: castResult.polymorphForm, by: "self" });
       if (!result.ok) globalScope.AppDialog?.notify(result.message, { tone: "warning" });
@@ -1683,7 +1689,7 @@
     if (result === null) {
       globalScope.AppDialog?.notify(`${successPrefix}。`, { tone: "success" });
       restoreStableFocus(entry.spellId, stableTrigger, entry.sourceKey);
-    } else if (!result?.ok && result?.reason !== "canceled") {
+    } else if (!result?.ok && result?.reason !== "canceled" && result?.reason !== "ammunition") {
       globalScope.AppDialog?.notify(`${successPrefix}；請依術文手動處理。`, { tone: "warning", duration: 7200 });
       restoreStableFocus(entry.spellId, stableTrigger, entry.sourceKey);
     }
@@ -1800,6 +1806,8 @@
             if (JSON.stringify(customSpell ? getCustomSpell() : globalScope.SpellCatalog.getSpell(spellId)) !== initialSpell
               || (concentration && mode.getConcentrationSpellId() !== currentId)) return { ok: false, message: STORED_SPELL_CHANGED };
             if (healingTarget && !healingTarget.read()) return { ok: false, message: "請先選這次治療的對象。" };
+            const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(customSpell?.resolution);
+            if (ammoBlocker) return { ok: false, message: ammoBlocker };
             if (!inventory.spendStoredSpell(entry.itemSpell.uid, record)) return { ok: false, message: STORED_SPELL_CHANGED };
             if (concentration) mode.setConcentrationSpellId(spellId, "", { silent: true });
             return { ok: true };

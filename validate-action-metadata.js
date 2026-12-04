@@ -1386,8 +1386,12 @@ async function verifySharedActionResolution(browser, url) {
         ] },
         __userContent: { version: 1, feats: [{ id: "user-feat-resolve1", name: "救護", type: "general",
           effects: [{ name: "急救", text: "恢復生命值。" }], resource: { uses: { kind: "fixed", count: 3 }, recover: { short: 0 } },
-          actionSeq: 1, actions: [{ n: 1, mode: "action", level: 1, label: "急救", useResource: true,
-            resolution: [{ effect: { kind: "healing", fixed: 4, target: "choice" } }] }] }] }
+          actionSeq: 2, actions: [{ n: 1, mode: "action", level: 1, label: "急救", useResource: true,
+            resolution: [{ effect: { kind: "healing", fixed: 4, target: "choice" } }] },
+          { n: 2, mode: "action", level: 1, label: "連續射擊", useResource: true,
+            resolution: [{ effect: { kind: "healing", fixed: 2, target: "self" } },
+              { check: { kind: "attack", attack: "weapon", mode: "ranged", hand: "main" } },
+              { check: { kind: "attack", attack: "weapon", mode: "ranged", hand: "main" } }] }] }] }
       });
       document.getElementById("hp-display").value = "40";
       document.getElementById("hp").value = "10";
@@ -1454,7 +1458,43 @@ async function verifySharedActionResolution(browser, url) {
     await healing.getByRole("button", { name: "使用能力" }).click();
     await page.waitForFunction(() => document.getElementById("hp").value === "14");
     assert.equal(await spentHealing(), 2, "self healing applies and spends once");
-    console.log("Shared action resolution: weapon sources, grapple, breath, and authored healing targets passed.");
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      Inventory.add([{ itemId: "箭矢", quantity: 1 }]);
+      Inventory.setAmmo(Inventory.entries().find(item => item.itemId === "箭矢").uid, true);
+    });
+    const actionOutcome = () => page.evaluate(() => ({
+      ammo: Inventory.getEquippedAmmo().quantity, hp: document.getElementById("hp").value,
+      spent: TabletopMode.getBuiltInResourceSpent("user-feat-resolve1-r"), history: dndStorage.getItem("dnd.diceRollHistory.v1")
+    }));
+    const beforeVolley = await actionOutcome();
+    await choose("user-feat-resolve1-a2");
+    await use();
+    await page.getByRole("alertdialog", { name: "使用連續射擊", exact: true }).getByRole("button", { name: "使用能力", exact: true }).click();
+    await page.locator("#app-toast .app-toast__message").filter({ hasText: /需要箭矢 2 枚/u }).waitFor();
+    assert.deepEqual(await actionOutcome(), beforeVolley, "a two-shot action with one arrow leaves its resource, HP, ammo and dice history intact");
+
+    for (const { outcome, quantity, expected } of [
+      { outcome: "未命中", quantity: 2, expected: { ok: true, reason: "", rolls: 1, remaining: 1 } },
+      { outcome: "命中", quantity: 1, expected: { ok: false, reason: "ammunition", rolls: 1, remaining: 0 } }
+    ]) {
+      await page.evaluate(quantity => {
+        Inventory.update(Inventory.getEquippedAmmo().uid, { quantity });
+        AppDialog.dismissToasts();
+        const rolls = () => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").length;
+        const priorRolls = rolls();
+        const check = { kind: "attack", attack: "weapon", mode: "ranged", hand: "main" };
+        window.conditionalAttack = TabletopResolution.run([{ label: "首次射擊", check },
+          { label: "後續射擊", check, when: { step: 0, result: "hit" } }], { title: "條件射擊結果" })
+          .then(result => ({ ok: result.ok, reason: result.reason || "", rolls: rolls() - priorRolls, remaining: Inventory.getEquippedAmmo().quantity }));
+      }, quantity);
+      await page.getByRole("dialog", { name: "首次射擊", exact: true }).getByRole("button", { name: outcome, exact: true }).click();
+      assert.deepEqual(await page.evaluate(() => window.conditionalAttack), expected, `conditional shot after ${outcome}`);
+      const summary = page.getByRole("dialog", { name: "條件射擊結果", exact: true });
+      assert.match(await summary.innerText(), /首次射擊/u);
+      await summary.getByRole("button", { name: "完成", exact: true }).click();
+    }
+    console.log("Shared action resolution: weapon sources, grapple, breath, authored healing targets, and multi-step ammunition checks passed.");
   } finally {
     await page.close();
   }
@@ -1771,8 +1811,8 @@ async function verifyEquipmentLoadout(browser, url) {
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-magic-note")?.textContent.includes("冰點以下"));
     assert.equal(await page.evaluate(() => document.querySelector('#tabletop-panel-actions .tabletop-weapon-fields .tabletop-inline-roll[aria-label*="傷害"]')?.disabled === false || !DiceRoller.isEnabled()), true, "the damage with an extra die stays rollable");
-    // 第 8 步：跑團武器卡顯示裝備中的彈藥，按命中擲骰扣 1 枚。彈藥用到 0 時保留（×0）、仍是裝備中、加值不算，之後擲命中不扣並提示彈藥用完；
-    // 還有完全相同、還有彈藥的另一堆（同品名、同選項）時自動改裝那一堆，空的那堆放到身上。普通與魔法、+1 與 +2 不互換。沒裝備或種類不同時不扣、不顯示。
+    // 跑團武器卡顯示彈藥；無法補充時阻擋命中擲骰，純文字管理仍可擲骰。
+    // 同品名、同魔法選項可自動換堆，普通與魔法及不同加值各自計算。
     const diceWasOn = await page.evaluate(() => DiceRoller.isEnabled());
     await page.evaluate(([base, extra]) => { applyStateObject({ ...base, ...extra }); DiceRoller.setEnabled(true); }, [magicBase, { mainHand: "長弓", ...inventoryOf(
       { uid: "bow", itemId: "長弓", quantity: 1 },
@@ -1782,12 +1822,18 @@ async function verifyEquipmentLoadout(browser, url) {
       { uid: "plus2", itemId: "箭矢", quantity: 4, magic: { id: "ammunition-plus", bonus: 2 } },
       { uid: "spare", itemId: "箭矢", quantity: 3, in: "quiver", magic: { id: "ammunition-plus", bonus: 1 } },
       { uid: "bolts", itemId: "弩矢", quantity: 5 }) }]);
-    const ammoLine = () => page.evaluate(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent ?? null);
+    const ammoLine = page.locator("#tabletop-panel-actions .tabletop-weapon-ammo");
     const bowHit = () => page.evaluate(() => document.querySelector('#tabletop-panel-actions [aria-label="擲主手 長弓命中"]').textContent);
     const fireBow = () => page.evaluate(() => document.querySelector('#tabletop-panel-actions [aria-label="擲主手 長弓命中"]').click());
-    // AppDialog.notify() 在下一個 animation frame 才填入文字（和 validate-spell-search.js 的 lastToast 相同）：等最新那則有文字再讀，避免時序造成空字串。
-    const lastToast = () => page.waitForFunction(() => document.querySelector("#app-toast > .app-toast:last-child .app-toast__message")?.textContent, null, { timeout: 2000 })
-      .then(handle => handle.jsonValue());
+    const waitForToast = pattern => page.locator("#app-toast .app-toast__message").filter({ hasText: pattern }).last().waitFor();
+    const history = () => page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
+    const expectBlockedBow = async () => {
+      const before = await history();
+      await page.evaluate(() => AppDialog.dismissToasts());
+      await fireBow();
+      await waitForToast(/需要箭矢/u);
+      assert.equal(await history(), before, "a blocked shot adds no dice roll");
+    };
     const stacks = () => page.evaluate(() => Inventory.entries().map(entry => [entry.uid, entry.quantity, entry.in || "", Boolean(entry.ammo)]));
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢+1 剩 2");
     assert.equal(await bowHit(), "+6", "the tabletop hit includes the arrow bonus");
@@ -1796,36 +1842,49 @@ async function verifyEquipmentLoadout(browser, url) {
     assert.equal(await page.evaluate(() => Inventory.getEntry("arrows").quantity), 1, "a hit roll uses one arrow");
     await fireBow();
     await page.waitForFunction(() => Inventory.getEquippedAmmo()?.uid === "spare");
-    assert.match(await lastToast(), /箭矢\+1用完了，空的那堆放到身上；改用另一筆箭矢\+1（剩 3）。/u, "the last arrow switches to an identical stack with a notice");
+    await waitForToast(/箭矢\+1用完了，空的那堆放到身上；改用另一筆箭矢\+1（剩 3）。/u);
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢+1 剩 3");
     assert.deepEqual((await stacks()).filter(([uid]) => ["arrows", "spare"].includes(uid)), [["arrows", 0, "", false], ["spare", 3, "quiver", true]],
       "the empty stack stays as ×0 on the body, the identical stack in the quiver is equipped where it is");
     await page.evaluate(() => Inventory.update("spare", { quantity: 1 }));
     await fireBow();
     await page.waitForFunction(() => Inventory.getEntry("spare")?.quantity === 0);
-    assert.match(await lastToast(), /箭矢\+1用完了（×0，仍是裝備中）；之後擲命中不再扣彈藥。/u, "with no identical stack left the empty stack stays equipped");
+    await waitForToast(/箭矢\+1用完了.*請補充/u);
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢+1 剩 0");
     assert.deepEqual([await page.evaluate(() => Inventory.getEquippedAmmo()?.uid), await bowHit()], ["spare", "+5"], "plain and +2 arrows do not replace +1 arrows, and an empty stack gives no bonus");
-    await fireBow();
-    assert.match(await lastToast(), /彈藥用完：箭矢\+1剩 0，這次沒有扣。/u, "firing with no arrows says the ammunition is out");
+    await expectBlockedBow();
     assert.deepEqual(await stacks(), [["bow", 1, "", false], ["quiver", 1, "", false], ["arrows", 0, "", false], ["plain", 20, "", false], ["plus2", 4, "", false], ["spare", 0, "quiver", true], ["bolts", 5, "", false]],
       "nothing is used once the equipped ammunition is empty, and empty stacks are kept");
-    // 跑團武器卡在 inventory:change 後的下一個 animation frame 才重畫（tabletop-actions.js 的 scheduleRender）：等彈藥行消失再讀，
-    // 2 秒內沒消失照樣失敗。
-    const ammoLineGone = () => page.waitForFunction(() => !document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo"), null, { timeout: 2000 });
     await page.evaluate(() => Inventory.setAmmo("spare", false));
-    await ammoLineGone();
-    assert.deepEqual([await page.evaluate(() => Inventory.getEntry("spare")?.quantity), await ammoLine()], [0, null], "taking off empty ammunition keeps it");
+    await ammoLine.filter({ hasText: "需要箭矢" }).waitFor();
+    await expectBlockedBow();
+    assert.equal(await page.evaluate(() => Inventory.getEntry("spare")?.quantity), 0, "taking off empty ammunition keeps it");
     await page.evaluate(() => Inventory.setAmmo("bolts", true));
-    await ammoLineGone();
-    await fireBow();
-    assert.deepEqual([await page.evaluate(() => Inventory.getEntry("bolts").quantity), await ammoLine()], [5, null], "bolts are not used by a longbow");
+    await ammoLine.filter({ hasText: "需要箭矢" }).waitFor();
+    await expectBlockedBow();
+    assert.equal(await page.evaluate(() => Inventory.getEntry("bolts").quantity), 5, "bolts are not used by a longbow");
     // 普通箭矢用完時同樣只換普通箭矢，不會換上魔法箭矢。
     await page.evaluate(() => { Inventory.setAmmo("plain", true); Inventory.update("plain", { quantity: 1 }); });
     await page.waitForFunction(() => document.querySelector("#tabletop-panel-actions .tabletop-weapon-ammo")?.textContent === "彈藥：箭矢 剩 1");
     await fireBow();
     await page.waitForFunction(() => Inventory.getEntry("plain")?.quantity === 0);
     assert.deepEqual(await page.evaluate(() => [Inventory.getEquippedAmmo()?.uid, Inventory.getEntry("plus2").quantity]), ["plain", 4], "plain arrows are not replaced by magic arrows");
+    const crafted = { classId: "user-cl-ammo0001", featureId: "user-cl-ammo0001-f1", optionId: "user-cl-ammo0001-f1-o1", expiry: "keep" };
+    await magicNumbers({ mainHand: "長弓", ...inventoryOf(bow, arrows({ uid: "crafted-arrow", crafted, quantity: 1, ammo: true }), arrows({ uid: "replacement-arrows", quantity: 4 })) });
+    await ammoLine.filter({ hasText: /^彈藥：箭矢\+1 剩 1$/u }).waitFor();
+    await fireBow();
+    await page.waitForFunction(() => Inventory.getEquippedAmmo()?.uid === "replacement-arrows");
+    assert.deepEqual(await page.evaluate(() => {
+      validateCharacterState(collectStateObject());
+      return [Boolean(Inventory.getEntry("crafted-arrow")), Inventory.getEquippedAmmo().quantity];
+    }), [false, 4], "an expended crafted arrow vanishes and equips the matching stack without consuming it");
+
+    await magicNumbers({ mainHand: "長弓", __inventory: { version: 1, textOnly: true, items: [] } });
+    await ammoLine.waitFor({ state: "detached" });
+    const textOnlyHistory = await history();
+    await fireBow();
+    assert.notEqual(await history(), textOnlyHistory, "text-only inventory permits the weapon roll");
+    assert.deepEqual(await stacks(), [], "text-only inventory does not track ammunition");
     await page.evaluate(on => DiceRoller.setEnabled(on), diceWasOn);
     const hints = extra => page.evaluate(([base, extra]) => {
       applyStateObject({ ...base, ...extra });
@@ -5070,6 +5129,34 @@ async function verifyCustomSpellUi(browser, url) {
     await customCards.click();
     await dialog.getByRole("button", { name: "停止專注", exact: true }).click();
     assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "");
+
+    const beforeAmmoSpell = await page.evaluate(() => collectStateObject());
+    await page.evaluate(async spell => {
+      const check = { kind: "attack", attack: "weapon", mode: "ranged", hand: "main" };
+      const saved = await UserContent.saveSpell({ ...spell, resolution: [{ check }, { check }] }, spell.spellId);
+      if (!saved.ok) throw new Error("Could not prepare the ammunition spell fixture");
+      Inventory.add([{ itemId: "長弓" }, { itemId: "箭矢", quantity: 1 }]);
+      const hand = document.getElementById("mainHand");
+      hand.value = "長弓";
+      hand.dispatchEvent(new Event("change", { bubbles: true }));
+      Inventory.setAmmo(Inventory.entries().find(item => item.itemId === "箭矢").uid, true);
+      TabletopMode.setConcentrationSpellId("detect-magic");
+    }, spell);
+    const ammoSpellState = async () => ({ slots: await slotsChecked(), ...await page.evaluate(() => ({
+      concentration: TabletopMode.getConcentrationSpellId(), ammo: Inventory.getEquippedAmmo().quantity,
+      history: dndStorage.getItem("dnd.diceRollHistory.v1")
+    })) });
+    const beforeBlockedCast = await ammoSpellState();
+    await customCards.click();
+    await dialog.getByRole("button", { name: "施法", exact: true }).click();
+    await castDialog.getByRole("button", { name: "施法", exact: true }).click();
+    await castDialog.getByText(/需要箭矢 2 枚/u).waitFor();
+    assert.deepEqual(await ammoSpellState(), beforeBlockedCast, "a custom spell with insufficient ammo keeps the slot, concentration, ammo and dice history");
+    await castDialog.getByRole("button", { name: "取消", exact: true }).click();
+    await page.evaluate(async ([spell, state]) => {
+      await UserContent.saveSpell(spell, spell.spellId);
+      applyStateObject(state);
+    }, [spell, beforeAmmoSpell]);
     await page.evaluate(() => { TabletopMode.applyState({}); TabletopMode.setMode("sheet"); });
     // 編輯：取消不改；寫不進去時視窗保持開著、打好的字還在、內容庫沒變。
     await openOverview();

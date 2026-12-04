@@ -320,6 +320,22 @@ async function validateSpellResolution(page) {
   assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 30, "False Life keeps the higher temporary HP");
   await page.locator("#dice-roller-close").click();
 
+  await seed("wizard", ["true-strike"], { mainHand: "輕弩", __inventory: { version: 1, items: [
+    { uid: "crossbow", itemId: "輕弩", quantity: 1 }, { uid: "bolts", itemId: "弩矢", quantity: 2 }
+  ] } });
+  const rangedStrike = await openCast("真擊術");
+  const fire = rangedStrike.getByRole("button", { name: "施法", exact: true });
+  const beforeShot = (await history("真擊術")).length;
+  await fire.click();
+  await rangedStrike.getByText(/需要弩矢/u).waitFor();
+  assert.equal((await history("真擊術")).length, beforeShot, "True Strike with an unloaded crossbow makes no attack roll");
+  await page.evaluate(() => Inventory.setAmmo("bolts", true));
+  await fire.click();
+  await page.getByRole("button", { name: "未命中", exact: true }).click();
+  await complete("真擊術");
+  assert.equal(await page.evaluate(() => Inventory.getEntry("bolts").quantity), 1, "a missed True Strike spends exactly one bolt");
+  assert.equal((await history("真擊術")).length, beforeShot + 1, "the miss records only the attack roll");
+
   await seed("cleric", ["healing-word"], { level: "2" });
   const healing = await openCast("治癒真言");
   const healingChoice = healing.getByLabel("這次治療誰？");

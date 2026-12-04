@@ -4056,7 +4056,18 @@
     return { ...record, spellcasting, features: record.features.map(feature => remapGrantedSpellIds(feature, remap)) };
   }
 
-  // 法表與能力可指自創法術，法術的職業清單也能指回同一個主職。先規劃兩類的 ID，再核對改寫後的內容與本機副本。
+  function remapSpellClassIds(spell, classes) {
+    const resolution = spell.resolution?.map(step => {
+      const add = step.effect?.add;
+      const classId = add?.source === "class-level" ? classes.get(add.classId) : null;
+      if (!classId || classId === add.classId) return step;
+      return { ...step, effect: { ...step.effect, add: { ...add, classId } } };
+    });
+    return { ...spell, classes: spellClassesInOrder(spell.classes.map(id => classes.get(id) || id)),
+      ...(resolution ? { resolution } : {}) };
+  }
+
+  // 法表與能力可指自創法術，法術的職業清單與結算也可引用自創主職。先規劃兩類的 ID，再比對改寫後的內容與本機副本。
   // 主職最多三件，逐一考慮同編號、之前的撞號副本或新作品。定下主職 ID 後即可唯一比對法術，不必排列法術的組合。
   function planClassSpellMerge(current, source, mode) {
     const sourceClassIds = new Set(source.classes.map(record => record.id));
@@ -4077,7 +4088,7 @@
     function planSpells(movedClasses, requiredSpells) {
       const claimed = new Set();
       return source.spells.map(record => {
-        const spell = { ...record, classes: spellClassesInOrder(record.classes.map(id => movedClasses.get(id) || id)) };
+        const spell = remapSpellClassIds(record, movedClasses);
         const direct = current.spells.find(item => item.spellId === spell.spellId);
         const available = item => !sourceSpellIds.has(item.spellId) && !claimed.has(item.spellId);
         const same = item => sameSpellExceptCopy(withoutMergeSource(item), withoutMergeSource(spell));
@@ -4961,6 +4972,74 @@
     return used;
   }
 
+  const backupEquipmentFields = ["mainHand", "offHand", "armor", "main2WeaponItem", "main2ShieldItem"];
+  const backupMasteryFields = classId => new Set((globalScope.getClassPicks?.(classId, 20, { kind: "weaponMastery" }) || [])
+    .flatMap(({ pick }) => pick.fields));
+
+  function mapBackupMasteryFields(values, classId, rename) {
+    const fields = backupMasteryFields(classId);
+    return Object.fromEntries(Object.entries(values).map(([key, value]) => [key,
+      fields.has(key) || /^derived-feat-.+-user-mastery-[1-9]$/u.test(key) ? rename(value) : value]));
+  }
+
+  // 工作區合併的 ID 對照也可能指向上次加入的副本。用兩份資料庫取得實際目錄名稱，並只更新存裝備名稱的欄位。
+  function planBackupEquipmentRemaps(source, library, remaps) {
+    const itemIds = new Map(remaps.filter(move => move.kind === "items").map(({ sourceId, id }) => [sourceId, id]));
+    const targetItems = new Map((library?.items || []).map(item => [item.id, item]));
+    const names = new Map();
+    const weapons = new Map();
+    const bases = new Map();
+    const basesByName = new Map();
+    for (const item of source?.items || []) {
+      const target = targetItems.get(itemIds.get(item.id) || item.id);
+      if (!target || item.name === target.name) continue;
+      const from = itemCatalogName(item);
+      const to = itemCatalogName(target);
+      names.set(from, to);
+      if (item.kind === "weapon") weapons.set(from, to);
+      const base = itemBaseItemId(item);
+      const nextBase = itemBaseItemId(target);
+      if (base && nextBase && base !== nextBase) {
+        bases.set(item.id, { from: base, to: nextBase });
+        basesByName.set(base, nextBase);
+      }
+    }
+    if (!names.size) return null;
+    const renameWeapon = name => weapons.get(name) ?? name;
+    const renameEquipment = record => Object.fromEntries(backupEquipmentFields.filter(key => Object.hasOwn(record, key))
+      .map(key => [key, names.get(record[key]) ?? record[key]]));
+    return {
+      character(state) {
+        const next = { ...(weapons.size ? mapBackupMasteryFields(state, state.class, renameWeapon) : state), ...renameEquipment(state) };
+        if (isPlainObject(state.droppedHands)) next.droppedHands = { ...state.droppedHands, ...renameEquipment(state.droppedHands) };
+        if (Array.isArray(state.__inventory?.items) && bases.size) {
+          const items = state.__inventory.items.map(item => {
+            if (item.magic) {
+              const base = bases.get(item.magic.id);
+              return base && (!item.itemId || item.itemId === base.from) ? { ...item, itemId: base.to } : item;
+            }
+            const itemId = basesByName.get(item.itemId);
+            return itemId && itemId !== item.itemId ? { ...item, itemId } : item;
+          });
+          next.__inventory = { ...state.__inventory, items };
+        }
+        if (!weapons.size) return next;
+        if (Array.isArray(state.__multiclass?.classes)) next.__multiclass = { ...state.__multiclass, classes: state.__multiclass.classes.map(entry =>
+          entry.options?.values ? { ...entry, options: { ...entry.options, values: mapBackupMasteryFields(entry.options.values, entry.classId, renameWeapon) } } : entry) };
+        if (Array.isArray(state.__managedFeatRows)) next.__managedFeatRows = state.__managedFeatRows.map(entry =>
+          Array.isArray(entry?.userMasteries) ? { ...entry, userMasteries: entry.userMasteries.map(renameWeapon) } : entry);
+        if (isPlainObject(state.__userContentPicks)) next.__userContentPicks = Object.fromEntries(Object.entries(state.__userContentPicks)
+          .map(([id, picks]) => [id, Array.isArray(picks?.mastery) ? { ...picks, mastery: picks.mastery.map(renameWeapon) } : picks]));
+        return next;
+      },
+      classMemories(memory) {
+        if (!weapons.size || !isPlainObject(memory?.classes)) return memory;
+        return { ...memory, classes: Object.fromEntries(Object.entries(memory.classes).map(([id, entry]) => [id,
+          isPlainObject(entry?.values) ? { ...entry, values: mapBackupMasteryFields(entry.values, id, renameWeapon) } : entry])) };
+      }
+    };
+  }
+
   // 純角色備份帶上作品的完整定義。從存檔的值和衍生 ID 找直接參照，再沿作品參照找間接依賴。
   function getBackupDependencies(character, library = getExportState(), { includeAvailable = true, settings = {} } = {}) {
     if (!library) return null;
@@ -5009,8 +5088,7 @@
       try { scan(JSON.parse(settings[key])); } catch (_error) { /* 角色設定的驗證與還原由其模組處理。 */ }
     }
     // 舊存檔的穿戴名稱可能沒有綁定物品 UID。
-    const equippedNames = new Set([character?.mainHand, character?.offHand, character?.armor,
-      character?.main2WeaponItem, character?.main2ShieldItem].filter(Boolean));
+    const equippedNames = new Set(backupEquipmentFields.flatMap(key => [character?.[key], character?.droppedHands?.[key]]).filter(Boolean));
     (library.items || []).forEach(item => {
       if (equippedNames.has(item.name) || equippedNames.has(itemCatalogName(item))) add(item.id);
     });
@@ -20439,6 +20517,7 @@
     ITEM_LIMITS,
     getItems: () => copyState(state.items || []),
     getItemRecord: itemId => { const item = itemById(itemId); return item ? copyState(item) : null; },
+    planBackupEquipmentRemaps,
     normalizeItem,
     openItemEditor,
     renderUserItemDetail,

@@ -19,9 +19,60 @@
     __spellManagement: { version: 2, manual: false, entries: [] }
   });
 
-  function prepareLegacy() {
+  function readLegacyAutosave() {
     const raw = globalScope.dndStorage.raw;
-    const oldSave = raw.getItem(PROTECTED_AUTO_SAVE_KEY) ?? raw.getItem(AUTO_SAVE_KEY);
+    return { [AUTO_SAVE_KEY]: raw.getItem(AUTO_SAVE_KEY), [PROTECTED_AUTO_SAVE_KEY]: raw.getItem(PROTECTED_AUTO_SAVE_KEY) };
+  }
+
+  function legacyAutosaveIssue(autosave, error, message) {
+    if (error.newerCharacterState || !(error instanceof SyntaxError || error instanceof TypeError || error instanceof RangeError)) return error;
+    // A damaged protected copy must never mask a newer version in the original slot.
+    if (autosave[PROTECTED_AUTO_SAVE_KEY] !== null && autosave[AUTO_SAVE_KEY] !== null) {
+      try { getCharacterStateVersion(JSON.parse(autosave[AUTO_SAVE_KEY])); }
+      catch (previousError) { if (previousError.newerCharacterState) return previousError; }
+    }
+    return Object.assign(data.issue("legacy-autosave", message), { autosave });
+  }
+
+  function readLegacyCharacter(autosave) {
+    const raw = autosave[PROTECTED_AUTO_SAVE_KEY] ?? autosave[AUTO_SAVE_KEY];
+    if (raw === null) return null;
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+      return migrateCharacterState(validateCharacterState(parsed));
+    } catch (error) {
+      const reason = parsed?.__autosaveProtected === true && autosave[PROTECTED_AUTO_SAVE_KEY] === null
+        ? "只找到舊角色的保護標記，缺少實際存檔。" : "舊角色存檔的格式無法讀取。";
+      throw legacyAutosaveIssue(autosave, error, reason);
+    }
+  }
+
+  function downloadLegacyAutosave(autosave) {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(autosave, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `twD20-legacy-autosave-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    globalScope.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function prepareLegacy({ acceptedAutosave } = {}) {
+    const raw = globalScope.dndStorage.raw;
+    const autosave = readLegacyAutosave();
+    let oldSave;
+    let skippedAutosave = false;
+    let state = null;
+    function skipDamagedAutosave(error) {
+      const sameAutosave = acceptedAutosave && Object.entries(autosave).every(([key, value]) => acceptedAutosave[key] === value);
+      if (error.code !== "legacy-autosave" || !sameAutosave) throw error;
+      skippedAutosave = true;
+      state = null;
+    }
+    try { oldSave = readLegacyCharacter(autosave); }
+    catch (error) { skipDamagedAutosave(error); }
     const libraryRaw = raw.getItem(USER_CONTENT_LIBRARY_KEY);
     let library = libraryRaw === null ? user().normalizeLibrary({ version: user().VERSION }) : null;
     if (libraryRaw !== null) {
@@ -32,7 +83,6 @@
       const value = raw.getItem(key);
       return value === null ? [] : [[key, value]];
     }));
-    let state = null;
 
     function merge(works) {
       if (!library) throw data.issue("storage", "有舊角色需要的房規無法搬遷。舊存檔已保留。");
@@ -42,9 +92,8 @@
       return [...(result.renamed || []), ...(result.referenceRemaps || [])];
     }
 
-    if (oldSave !== null) {
-      const parsed = validateCharacterState(JSON.parse(oldSave));
-      const { __userContent: works, __tabletopAvatar: avatar, __tabletopActionPreferences: preferences, ...fields } = migrateCharacterState(parsed);
+    if (oldSave) {
+      const { __userContent: works, __tabletopAvatar: avatar, __tabletopActionPreferences: preferences, ...fields } = oldSave;
       if (avatar && !settings[TABLETOP_AVATAR_STORAGE_KEY]) settings[TABLETOP_AVATAR_STORAGE_KEY] = avatar;
       if (preferences && !settings[TABLETOP_ACTION_PREFERENCES_STORAGE_KEY]) settings[TABLETOP_ACTION_PREFERENCES_STORAGE_KEY] = JSON.stringify(preferences);
       state = fields;
@@ -65,12 +114,17 @@
         settings[preferencesKey] = JSON.stringify(rest);
       }
     }
-    if (!state && Object.keys(settings).some(key => key !== "activeTab")) state = blankCharacter();
+    if (!state && !skippedAutosave && Object.keys(settings).some(key => key !== "activeTab")) state = blankCharacter();
     if (state) {
-      validateCharacterState(state);
-      assertCharacterJsonSize(JSON.stringify(state));
+      try {
+        validateCharacterState(state);
+        assertCharacterJsonSize(JSON.stringify(state));
+      } catch (error) {
+        if (!oldSave) throw error;
+        skipDamagedAutosave(legacyAutosaveIssue(autosave, error, `舊角色存檔無法搬遷。${error.message}。`));
+      }
     }
-    return { state, library: library || libraryRaw, settings };
+    return { state, library: library || libraryRaw, settings, skippedAutosave };
   }
 
   async function confirmWorkRemoval({ removed, current, revision }) {
@@ -212,10 +266,13 @@
     };
     ui().showHome({ ...handlers, loading: true });
     try {
-      const [records, oldJournal] = await Promise.all([cards.list(), journalNotice()]);
+      const [records, oldJournal, skippedAutosave] = await Promise.all([cards.list(), journalNotice(), cards.skippedLegacyAutosave()]);
       records.sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
       const characters = records.map(role => describe(role));
+      const autosave = skippedAutosave ? readLegacyAutosave() : null;
       ui().showHome({ ...handlers, characters, focus, oldJournal,
+        onExportOldCharacter: autosave && Object.values(autosave).some(value => value !== null)
+          ? () => downloadLegacyAutosave(autosave) : undefined,
         onAssignJournal: trigger => assignOldJournal(oldJournal, characters, trigger),
         onExportOldJournal: trigger => oldJournal.pages
           ? backup().download("journal", { trigger, owner: journal().pendingOwner })
@@ -286,7 +343,12 @@
         await backup().importData({ format: "twd20-backup", version: 1, type: "character", character: role, library: works },
           { trigger, fromShare: true });
       } catch (error) {
-        await ui().showError({ title: "無法另存角色", message: error.message, trigger });
+        const needsRecovery = error.code === "legacy-autosave";
+        await ui().showError({ title: "無法另存角色", trigger,
+          message: needsRecovery ? `${error.message}請先回到角色首頁處理，再開啟此分享連結。`
+            : error.newerCharacterState ? NEWER_CHARACTER_STATE_HINT : error.message,
+          actionLabel: needsRecovery ? "回角色首頁" : undefined,
+          onAction: needsRecovery ? () => cards.navigate(null) : undefined });
       } finally {
         trigger.disabled = false;
       }
@@ -296,19 +358,20 @@
     });
   }
 
-  async function start() {
+  async function start({ acceptedAutosave } = {}) {
     setup();
     let role;
     try {
-      await cards.initialize(prepareLegacy);
+      await cards.initialize(() => prepareLegacy({ acceptedAutosave }));
       const id = cards.getRoute();
       role = id ? await cards.get(id) : null;
       cards.openRecord(role, { schedule: scheduleSaveAllFields });
       globalScope.dispatchEvent(new Event("workspace:character-scope"));
       await user().useWorkspace({ onRemoval: confirmWorkRemoval });
+      autosaveRestoreBlocked = false;
       if (!role) {
         await showHome({ focus: true });
-        return;
+        return true;
       }
       const state = migrateCharacterState(validateCharacterState(role.state));
       autosaveSuspended = true;
@@ -318,16 +381,26 @@
         if (byId("tab-" + tab)?.classList.contains("tab-content")) showTab(tab, null, { activateSheet: false, persist: false });
       }
       finally { autosaveSuspended = false; }
+      home = false;
+      ui().hideHome();
       document.dispatchEvent(new Event("workspace:character-ready"));
+      return true;
     } catch (error) {
       autosaveRestoreBlocked = true;
       home = true;
-      const message = error?.journalBlocked ? error.message : error?.newerCharacterState ? NEWER_CHARACTER_STATE_HINT :
+      const damagedAutosave = error?.code === "legacy-autosave" ? error.autosave : null;
+      const message = damagedAutosave ? `${error.message}原始資料已保留。繼續後可匯入備份或建立新角色。`
+        : error?.journalBlocked ? error.message : error?.newerCharacterState ? NEWER_CHARACTER_STATE_HINT :
         role ? "這張角色卡的資料無法讀取。原存檔已保留。" : true;
       const oldJournalRaw = !role && globalScope.dndStorage.raw.getItem("dnd.adventureJournal.v1");
       ui().showHome({ error: message, onBack: role ? () => cards.navigate(null) : undefined,
+        onContinue: damagedAutosave ? async trigger => {
+          trigger.disabled = true;
+          if (await start({ acceptedAutosave: damagedAutosave })) await resumeLegacyImport();
+        } : undefined,
+        onExportOldCharacter: damagedAutosave ? () => downloadLegacyAutosave(damagedAutosave) : undefined,
         onExportOldJournal: oldJournalRaw ? trigger => journal().downloadLegacyRaw(trigger) : undefined });
-      console.warn("本機角色資料載入失敗", error);
+      if (!damagedAutosave) console.warn("本機角色資料載入失敗", error);
     }
   }
 

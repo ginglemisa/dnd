@@ -212,6 +212,47 @@ const unusedSpell = { ...craftedSpell, spellId: unusedSpellId, nameZh: "亮面�
 }
 
 {
+  const classLevel = classId => ({ effect: { kind: "healing", fixed: 1, add: { source: "class-level", classId } } });
+  const resolution = [classLevel(casterId), classLevel("wizard"), classLevel(ownerId),
+    { effect: { kind: "manual", text: `備註：${casterId}` } }];
+  const spell = { ...craftedSpell, resolution };
+  const native = { ...caster, spellcasting: { ...caster.spellcasting, spells: [craftedSpellId] } };
+  const local = { version: 3, classes: [{ ...native, hitDie: 6 }], spells: [spell] };
+  const source = { ...local, classes: [native] };
+  assert.equal(replace(local).ok, true);
+  const merged = merge(source);
+  assert.equal(merged.ok, true);
+  const [classCopy, spellCopy] = merged.added;
+  assert.equal(classCopy.kind, "classes");
+  assert.equal(spellCopy.kind, "spells");
+  assert.deepEqual(merged.library.classes[1].spellcasting.spells, [spellCopy.id]);
+  assert.deepEqual(merged.library.spells[0].resolution, resolution, "保留本機原法術的結算");
+  assert.deepEqual(merged.library.spells[1].classes, [classCopy.id]);
+  assert.deepEqual(merged.library.spells[1].resolution, [classLevel(classCopy.id), ...resolution.slice(1)]);
+  const again = merge(source);
+  assert.deepEqual(again.added, []);
+  assert.deepEqual(again.referenceRemaps, merged.referenceRemaps);
+
+  const external = { ...craftedSpell, classes: ["wizard"], resolution: [classLevel(ownerId)] };
+  const localExternal = { version: 3, classes: [{ ...record, hitDie: 6 }], spells: [external] };
+  assert.equal(replace(localExternal).ok, true);
+  const prior = merge({ version: 3, classes: [record] });
+  assert.equal(prior.ok, true);
+  const [ownerCopy] = prior.added;
+  const externalPack = { ...localExternal, classes: [record] };
+  const externalMerge = merge(externalPack);
+  assert.equal(externalMerge.ok, true);
+  assert.deepEqual(externalMerge.added.map(item => item.kind), ["spells"]);
+  assert.deepEqual(externalMerge.library.spells[0].resolution, external.resolution);
+  assert.deepEqual(externalMerge.library.spells[1].classes, ["wizard"]);
+  assert.deepEqual(externalMerge.library.spells[1].resolution, [classLevel(ownerCopy.id)], "結算可引用不在法術職業清單的既有副本");
+  const repeat = merge(externalPack);
+  assert.deepEqual(repeat.added, []);
+  assert.deepEqual(repeat.referenceRemaps, externalMerge.referenceRemaps);
+  stored = null;
+}
+
+{
   const remainingId = "custom-spell-lens-veil";
   const remainingSpell = { ...craftedSpell, spellId: remainingId, nameZh: "亮面薄幕" };
   const spellKey = `${casterId}-f1`;

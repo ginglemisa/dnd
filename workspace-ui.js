@@ -92,7 +92,7 @@
 
   function showHome({ characters = [], loading = false, error = false, onOpen, onCreate,
     onImport, onExport, onLibrary, oldJournal, onAssignJournal, onExportOldJournal,
-    onBack, onRetry = () => location.reload(), focus = true } = {}) {
+    onBack, onContinue, onExportOldCharacter, onRetry = () => location.reload(), focus = true } = {}) {
     const wasVisible = home?.isConnected;
     if (!home) home = element("main", "workspace-home");
     home.id = "workspace-home";
@@ -145,8 +145,10 @@
       const empty = element("section", "workspace-home__empty");
       if (error) {
         const recovery = element("div", "workspace-home__recovery");
-        if (onBack) recovery.append(button("返回角色首頁", "workspace-home__primary", onBack));
-        recovery.append(button("重新整理", onBack ? "workspace-home__secondary" : "workspace-home__primary", onRetry));
+        if (onContinue) recovery.append(button("繼續使用角色首頁", "workspace-home__primary", onContinue));
+        else if (onBack) recovery.append(button("返回角色首頁", "workspace-home__primary", onBack));
+        recovery.append(button("重新整理", onBack || onContinue ? "workspace-home__secondary" : "workspace-home__primary", onRetry));
+        if (onExportOldCharacter) recovery.append(button("匯出舊角色原始資料", "workspace-home__secondary", onExportOldCharacter));
         if (onExportOldJournal) recovery.append(button("匯出舊日誌", "workspace-home__secondary", onExportOldJournal));
         empty.append(element("h2", null, "無法開啟本機資料"),
           element("p", null, typeof error === "string" ? error : "請重新整理後再試。"), recovery);
@@ -173,6 +175,12 @@
         if (action) tools.append(button(label, "workspace-home__link", action));
       }
       home.append(tools);
+      if (onExportOldCharacter) {
+        const oldCharacter = element("div", "workspace-home__backup-note");
+        oldCharacter.append(element("p", null, "無法搬遷的舊角色資料仍存於原處。"),
+          button("匯出舊角色原始資料", "workspace-home__link", onExportOldCharacter));
+        home.append(oldCharacter);
+      }
       if (oldJournal?.pages || oldJournal?.invalid) {
         const pending = element("section", "workspace-home__pending-journal");
         pending.append(element("p", null, oldJournal.pages ? `有一本舊冒險日誌待分配（${oldJournal.pages} 頁）。`
