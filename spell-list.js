@@ -142,13 +142,6 @@ globalThis.SpellCatalog = (() => {
       if (fixed !== null && Number.isFinite(outcome.upcastFixed)) {
         fixed += slotDifference * Number(outcome.upcastFixed);
       }
-      // 至高治療（maximizeHealingDice）：恢復生命值的治療骰一律取最大值，改成固定值（加值照加）。
-      const maximizedHealing = Boolean(options.maximizeHealingDice && expression && outcome.kind === "healing"
-        && outcome.modifierTags?.includes("restores-hit-points") && getExpressionMaximum(expression) !== null);
-      if (maximizedHealing) {
-        fixed = getExpressionMaximum(expression);
-        expression = "";
-      }
       const damageType = outcome.damageTypes?.includes(options.damageType)
         ? options.damageType
         : outcome.damageType || outcome.damageTypes?.[0] || "";
@@ -167,18 +160,30 @@ globalThis.SpellCatalog = (() => {
           const value = Number(modifier?.value) || 0;
           // 武器施法攻擊的額外法術傷害獨立結算，命中與武器本身的傷害沿用武器數值。
           const appliesToWeaponBonus = weaponBonusDamage && modifier.kind === "damage";
-          if (!value || (!appliesToWeaponBonus && outcome.kind !== (modifier.kind || "damage"))) return;
+          const dice = modifier?.dice?.join("+") || "";
+          if ((!value && !dice) || (!appliesToWeaponBonus && outcome.kind !== (modifier.kind || "damage"))) return;
           if (modifier.requiredTag && !outcome.modifierTags?.includes(modifier.requiredTag)) return;
           if (modifier.damageType && modifier.damageType !== damageType) return;
           const modifierKey = String(modifier.id || modifierIndex);
           if (modifier.frequency === "once" && usedOnceModifiers.has(modifierKey)) return;
-          if (appliesToWeaponBonus) weaponBonusDamage = appendNumericModifier(weaponBonusDamage, value);
-          else if (rollExpression) rollExpression = appendNumericModifier(rollExpression, value);
-          else if (rollFixed !== null) rollFixed += value;
+          if (appliesToWeaponBonus) weaponBonusDamage = appendNumericModifier(weaponBonusDamage, value) + (dice ? "+" + dice : "");
+          else if (rollExpression) rollExpression = appendNumericModifier(rollExpression, value) + (dice ? "+" + dice : "");
+          else if (rollFixed !== null && dice) {
+            rollExpression = appendNumericModifier(dice, rollFixed + value);
+            rollFixed = null;
+          } else if (rollFixed !== null) rollFixed += value;
           else return;
           modifierLabels.push(String(modifier.label || "加值"));
           if (modifier.frequency === "once") usedOnceModifiers.add(modifierKey);
         });
+        // 至高治療在所有加值併入後取最大值，包含房規提供的治療骰。
+        const maximum = options.maximizeHealingDice && outcome.kind === "healing" && outcome.modifierTags?.includes("restores-hit-points")
+          ? getExpressionMaximum(rollExpression) : null;
+        const maximizedHealing = maximum !== null;
+        if (maximizedHealing) {
+          rollFixed = maximum;
+          rollExpression = "";
+        }
         resolved.push(Object.freeze({
           spellId,
           outcomeIndex,

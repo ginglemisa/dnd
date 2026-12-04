@@ -946,6 +946,13 @@ rollSandbox.getActiveEffectSpellBonuses = () => [{ label: "星火專長", damage
 assert.equal(buildRolls("fire-bolt")[1].expression, "2d10+7", "the feat and item each contribute once to a damage roll");
 assert.equal(buildItemRolls("heal")[0].fixed, 73, "fixed spell healing includes the feat and the equipped item");
 assert.equal(buildRolls("false-life", 1)[0].expression, "2d4+4", "spell healing grants skip temporary HP");
+rollSandbox.getActiveEffectSpellBonuses = () => [{ label: "治療專長", healing: "1d20" }];
+rollSandbox.getActiveMagicEffects = () => ({ spellHealing: 2, sources: [{ label: "護符", spellHealing: 2 }, { label: "戒指", spellHealing: "1d3" }] });
+assert.equal(buildRolls("cure-wounds", 1)[0].expression, "2d8+3+2+1d3+1d20");
+assert.equal(buildItemRolls("heal")[0].expression, "1d3+1d20+72", "fixed healing becomes a roll with each bonus die once");
+assert.equal(buildRolls("heroes-feast", 6)[0].expression, "2d10", "bonus dice skip maximum HP");
+assert.equal(buildRolls("false-life", 1)[0].expression, "2d4+4", "bonus dice skip temporary HP");
+assert.equal(catalog.resolveCastOutcomes("heal", { maximizeHealingDice: true, modifiers: [{ kind: "healing", dice: ["1d20"] }] })[0].fixed, 90);
 delete rollSandbox.getActiveEffectSpellBonuses;
 delete rollSandbox.getActiveMagicEffects;
 

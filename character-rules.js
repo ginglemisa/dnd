@@ -915,7 +915,7 @@
 
   /**
    * 攻擊加值（7b）：[{ name, kindLabel, label, weapons（""＝所有武器含徒手、melee 近戰含徒手、ranged 遠程）, attack, damage（數字，沒加是 0）,
-   * attackText, damageText（不是固定數字時的說明） }]。context 同 resolveEffectBonusValue。
+   * damageDice（額外傷害骰）、attackText, damageText（隨角色成長的加值說明） }]。context 同 resolveEffectBonusValue。
    */
   function getActiveEffectAttackBonuses(context = {}, sources = getActiveEffectSources()) {
     return getActiveEffectBonusEntries("attackBonus", sources).map((entry) => {
@@ -926,6 +926,7 @@
         weapons: !entry.state && !entry.source?.builtin && value.weapons === "meleeWeapon" ? "" : value.weapons || "",
         ability: entry.state || entry.source?.builtin ? value.ability || "" : "",
         attack: resolveEffectBonusValue(value.attack, bonusContext), damage: resolveEffectBonusValue(value.damage, bonusContext),
+        damageDice: typeof value.damage === "string" && value.damage.startsWith("1d") ? value.damage : "",
         attackText: entry.state && value.attack?.progression ? "" : describeEffectBonusValue(value.attack, classId),
         damageText: entry.state && value.damage?.progression ? "" : describeEffectBonusValue(value.damage, classId) };
     });
@@ -943,7 +944,7 @@
     return getActiveEffectBonusEntries("spellBonus", sources).map(entry => ({ name: entry.name, kindLabel: entry.kindLabel, label: entry.label,
       state: entry.state, classId: entry.source?.builtin ? entry.value?.classId || "" : "",
       attack: Number.isInteger(entry.value?.attack) ? entry.value.attack : 0, dc: Number.isInteger(entry.value?.dc) ? entry.value.dc : 0,
-      damage: Number.isInteger(entry.value?.damage) ? entry.value.damage : 0, healing: Number.isInteger(entry.value?.healing) ? entry.value.healing : 0 }));
+      damage: Number.isInteger(entry.value?.damage) ? entry.value.damage : 0, healing: entry.value?.healing || 0 }));
   }
 
   function getEffectStateLabel(stateId) {
@@ -2114,7 +2115,7 @@
    * - ac.armor、ac.shield：魔法護甲穿著、魔法盾牌持用中才算（盾牌訓練等既有條件由呼叫端判斷）；ac.other 是戒指、斗篷等其他物品。
    * - saves：有基本款的物品持有就算（吉兆之刃不必手持）。
    * - condition held 要裝備在手上，unarmored 要沒穿護甲且沒用盾牌。
-   * - spellAttack、spellSaveDc：法術攻擊與法術豁免 DC 加值；自訂裝備必須裝備中。spellDamage、spellHealing 是生效物品對法術結算的固定加值。
+   * - spellAttack、spellSaveDc：法術攻擊與法術豁免 DC 加值；自訂裝備必須裝備中。spellDamage、spellHealing 彙總固定加值，治療骰保留在各來源的 spellHealing。
    * - deathSave：死亡豁免原骰的下限（癒合護墜，effects.deathSaveMinimum）與來源物品名稱，條件同技能加值（裝備著才算）。
    * - sources：不靠裝備位置的加值來源 [{ label, ac, saves, spellAttack, spellSaveDc }]，裝備摘要顯示用。
    * - hands 的其他欄位（只影響那一手的武器）：sources [{ label, attack, damage }]（attack、damage 的各來源；label 是來源名稱接起來）、
@@ -2174,6 +2175,10 @@
     const addHandBonus = (hand, label, attack, damage) => {
       if (!attack && !damage) return;
       hand.attack += attack || 0;
+      if (typeof damage === "string") {
+        hand.extraDamage.push({ dice: damage, type: "weapon", label });
+        damage = 0;
+      }
       hand.damage += damage || 0;
       hand.sources.push({ label, attack: attack || 0, damage: damage || 0 });
       hand.label = hand.sources.map(source => source.label).join("、");
@@ -2323,7 +2328,7 @@
       result.spellAttack += source.spellAttack;
       result.spellSaveDc += source.spellSaveDc;
       result.spellDamage += source.spellDamage;
-      result.spellHealing += source.spellHealing;
+      if (Number.isInteger(source.spellHealing)) result.spellHealing += source.spellHealing;
       if (source.ac || source.saves || source.spellAttack || source.spellSaveDc || source.spellDamage || source.spellHealing || source.hitPointsPerLevel || source.checks
         || source.proficiencyBonus || source.speed || source.initiative || Object.keys(source.skills || {}).length) result.sources.push(source);
     });

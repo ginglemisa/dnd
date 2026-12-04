@@ -772,11 +772,14 @@
     const bonuses = {};
     for (const [kind, key] of [["damage", "spellDamage"], ["healing", "spellHealing"]]) {
       const applicable = grants.filter(grant => grant[kind]);
-      const value = (magic?.[key] || 0) + applicable.reduce((sum, grant) => sum + grant[kind], 0);
-      if (!value) continue;
-      const sources = (magic?.sources || []).filter(source => source[key]).map(source => `${source.label} +${source[key]}`);
-      sources.push(...applicable.map(grant => `${grant.label} +${grant[kind]}`));
-      bonuses[kind] = { kind, value, label: sources.join("、"), frequency: "each-roll",
+      const value = (magic?.[key] || 0) + applicable.reduce((sum, grant) => sum + (Number.isInteger(grant[kind]) ? grant[kind] : 0), 0);
+      const sources = [
+        ...(magic?.sources || []).filter(source => source[key]).map(source => ({ label: source.label, bonus: source[key] })),
+        ...applicable.map(grant => ({ label: grant.label, bonus: grant[kind] }))
+      ];
+      const dice = sources.map(source => source.bonus).filter(bonus => typeof bonus === "string");
+      if (!value && !dice.length) continue;
+      bonuses[kind] = { kind, value, dice, label: sources.map(source => `${source.label} +${source.bonus}`).join("、"), frequency: "each-roll",
         ...(kind === "healing" ? { requiredTag: "restores-hit-points" } : {}) };
     }
     return bonuses;

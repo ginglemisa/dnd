@@ -164,10 +164,10 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261204-item-spell-bonus" defer></script>
+  <script src="spell-list.js?v=20261205-bonus-dice" defer></script>
   <script src="condition.js?v=20261205-homebrew" defer></script>
   <script src="action-panel.js?v=20261205-homebrew" defer></script>
-  <script src="character-rules.js?v=20261205-homebrew" defer></script>
+  <script src="character-rules.js?v=20261205-bonus-dice" defer></script>
   <script src="app-dialog.js?v=20261204-user-class-spell-storage" defer></script>
   <script src="subclass-control.js?v=20261204-workspace" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
@@ -176,10 +176,10 @@
   <script src="workspace-ui.js?v=20261204-journal-import-choice" defer></script>
   <script src="workspace-app.js?v=20261204-character-selection" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-resolution.js?v=20261205-spell-scaling" defer></script>
+  <script src="tabletop-resolution.js?v=20261205-bonus-dice" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261205-spell-scaling" defer></script>
   <script src="transformation.js?v=20261205-homebrew" defer></script>
-  <script src="user-content.js?v=20261205-spell-scaling" defer></script>
+  <script src="user-content.js?v=20261205-bonus-dice" defer></script>
   <script src="user-class-editor.js?v=20261205-homebrew" defer></script>
   <script src="adventure-journal.js?v=20261204-character-selection" defer></script>
   <script src="tabletop-mode.js?v=20261205-homebrew" defer></script>
@@ -190,7 +190,7 @@
   <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
   <script src="tabletop-actions.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-custom-spells.js?v=20261205-spell-scaling" defer></script>
-  <script src="tabletop-spells.js?v=20261205-spell-scaling" defer></script>
+  <script src="tabletop-spells.js?v=20261205-bonus-dice" defer></script>
   <script src="legal-modal.js?v=20261204-character-selection" defer></script>
   <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
   <script src="quick-build.js?v=20261205-homebrew" defer></script>
@@ -5418,6 +5418,10 @@ function formatWeaponDamage(baseDamage, modifier, extraDamage = []) {
   const modifierText = Number.isFinite(modifier) && modifier !== 0 ? formatSigned(modifier) : "";
   const sameType = extraDamage.filter(extra => extra.typeLabel === damageType).map(extra => `+${extra.dice}`).join("");
   const otherTypes = extraDamage.filter(extra => extra.typeLabel !== damageType).map(extra => `+${extra.dice}${extra.typeLabel}`).join("");
+  if (/^\d+$/.test(damageRoll) && sameType) {
+    const fixed = Number(damageRoll) + modifier;
+    return `${sameType.slice(1)}${fixed ? formatSigned(fixed) : ""}${damageType}${otherTypes}`;
+  }
   return `${damageRoll}${sameType}${modifierText}${damageType}${otherTypes}`;
 }
 
@@ -5463,8 +5467,8 @@ function isHandWeaponProficient(weapon, magicHand, effects = getActiveMagicEffec
 }
 
 // 這一手的額外傷害骰，類型換成顯示文字；weapon 為武器目前的傷害類型（damageTypeLabel）。
-function getMagicExtraDamage(magicHand, damageTypeLabel) {
-  return (magicHand?.extraDamage || []).map(extra => ({
+function getMagicExtraDamage(magicHand, damageTypeLabel, effectDice = []) {
+  return [...(magicHand?.extraDamage || []), ...effectDice].map(extra => ({
     label: extra.label,
     dice: extra.dice,
     typeLabel: extra.type === "weapon" ? damageTypeLabel : getDamageTypeLabel(extra.type)
@@ -6320,7 +6324,7 @@ function updateEquipmentLoadoutSummary() {
     magic.sources.length && buildEquipmentSummaryRow("魔法物品", "魔法物品", magic.sources.map(source => [
       source.label, source.ac ? `AC${formatSigned(source.ac)}` : "", source.saves ? `豁免${formatSigned(source.saves)}` : "",
       source.spellAttack ? `法術命中${formatSigned(source.spellAttack)}` : "", source.spellSaveDc ? `法術DC${formatSigned(source.spellSaveDc)}` : "",
-      source.spellDamage ? `法術傷害${formatSigned(source.spellDamage)}` : "", source.spellHealing ? `法術治療量${formatSigned(source.spellHealing)}` : "",
+      source.spellDamage ? `法術傷害${formatSigned(source.spellDamage)}` : "", source.spellHealing ? `法術治療量+${source.spellHealing}` : "",
       ...Object.entries(source.skills || {}).map(([skill, bonus]) => `${skill}${formatSigned(bonus)}`),
       source.checks ? `屬性檢定${formatSigned(source.checks)}` : "", source.proficiencyBonus ? `熟練加值${formatSigned(source.proficiencyBonus)}` : "",
       source.hitPointsPerLevel ? `生命值上限每級${formatSigned(source.hitPointsPerLevel)}` : "",
@@ -6429,7 +6433,7 @@ function calculateHandAttacks(options = {}) {
     let thrownDie = oneHandedDie;
     let usesVersatileDie = Boolean(versatileDie) && !shillelaghEffect;
     // 額外傷害骰的「同武器類型」跟著這一手最後的傷害類型（橡棍術、契約武器等改過的類型）。
-    const extraDamage = getMagicExtraDamage(magicHand, shillelaghEffect?.damageType || damageType);
+    const extraDamage = getMagicExtraDamage(magicHand, shillelaghEffect?.damageType || damageType, effectAttack.extraDamage);
     if (shillelaghEffect) {
       damage = formatWeaponDamage(
         `${shillelaghEffect.damageDie} ${shillelaghEffect.damageType}`,
@@ -6673,11 +6677,14 @@ function openUnarmedStrikeDialog(kind, trigger) {
 // ranged：遠程武器（武器定義的遠程）；近戰武器（含投擲時）、臨時武器、徒手是 false。計算說明的命中、傷害各列一行（和魔法物品的 sources 同一個形狀）。
 function getEffectAttackBonuses(magicEffects, ranged, { ability, meleeWeapon = false, sources } = {}) {
   const items = (window.getActiveEffectAttackBonuses?.(getEffectBonusContext(magicEffects), sources) || [])
-    .filter(item => window.isEffectAttackBonusApplicable(item, ranged, ability, { meleeWeapon }) && (item.attack || item.damage));
+    .filter(item => window.isEffectAttackBonusApplicable(item, ranged, ability, { meleeWeapon }) && (item.attack || item.damage || item.damageDice));
   const range = weapons => ({ melee: "近戰", meleeWeapon: "近戰武器", ranged: "遠程" })[weapons] || "";
   return {
     attack: items.reduce((total, item) => total + item.attack, 0),
     damage: items.reduce((total, item) => total + item.damage, 0),
+    extraDamage: items.filter(item => item.damageDice).map(item => ({
+      label: window.formatEffectBonusLabel(item, range(item.weapons)), dice: item.damageDice, type: "weapon"
+    })),
     sources: items.flatMap(item => [
       ...(item.attack ? [{ label: window.formatEffectBonusLabel(item, range(item.weapons), item.attackText), attack: item.attack, damage: 0 }] : []),
       ...(item.damage ? [{ label: window.formatEffectBonusLabel(item, range(item.weapons), item.damageText), attack: 0, damage: item.damage }] : [])])
@@ -6707,13 +6714,13 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
   const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
   const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
   const hit = formatSigned(abilityModifier + pb + magicAttack);
-  const extraDamage = getMagicExtraDamage(magicHand, damageType);
+  const extraDamage = getMagicExtraDamage(magicHand, damageType, effectAttack.extraDamage);
   const modifier = (applyMod ? abilityModifier : 0) + magicDamage;
   // 沒有徒手骰時傷害是固定的 1＋調整值，算出來小於 0 時寫 0。
   const flatDamage = 1 + modifier;
   const damage = dieOption
     ? formatWeaponDamage(`${dieOption.dice} ${damageType}`, modifier, extraDamage)
-    : `${Math.max(0, flatDamage)}${damageType}${extraDamage.map(extra => `+${extra.dice}${extra.typeLabel}`).join("")}`;
+    : formatWeaponDamage(`${Math.max(0, flatDamage)} ${damageType}`, 0, extraDamage);
   return {
     name,
     hit,
