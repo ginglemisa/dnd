@@ -422,7 +422,7 @@
       message: "這件作品會從自創房規資料庫移除。",
       renderContent(body) {
         if (!affectedCharacters?.length) return;
-        body.append(affectedRoles(affectedCharacters), note("這些角色仍會保留原本的選擇。移除後，這件作品會停止套用。"));
+        body.append(affectedRoles(affectedCharacters), note("移除後，這件作品提供的規則會停止套用。日後可從先前的 JSON 備份加回作品。"));
       }
     });
   }

@@ -296,6 +296,7 @@
     let value = null;
     let remaps = [];
     let added = 0;
+    let renamed = [];
     if (incoming) {
       const outcome = user().planMerge(local, incoming, { limits: "file" });
       if (!outcome.ok) {
@@ -304,13 +305,14 @@
       } else {
         value = outcome.library;
         added = outcome.added?.length || 0;
+        renamed = (outcome.renamed || []).filter(work => work.from !== work.to);
         remaps = [...(outcome.renamed || []), ...(outcome.referenceRemaps || [])];
         if (db.bytes(value) > db.LIMITS.libraryBytes) {
           problems.push("合併後的自創房規超過 " + miB(db.LIMITS.libraryBytes) + "。");
         }
       }
     }
-    return { value, remaps, added, problems };
+    return { value, remaps, added, renamed, problems };
   }
 
   const pages = record => record?.book.entries.length || 0;
@@ -423,6 +425,7 @@
     const exports = [
       ...(incoming.roles ? [{ label: "新增角色卡", value: mergedRoles.roles.length + " 張" }] : []),
       ...(works.value ? [{ label: "新增自創房規", value: works.added + " 筆" }] : []),
+      ...works.renamed.map(work => ({ label: user().kindLabel(work.kind) + "同名，將另存為", value: work.to })),
       ...(incoming.library ? [{ label: "自創房規容量", value: miB(db.bytes(local)) + " → " + miB(db.bytes(works.value || incoming.library)) }] : []),
       ...(embeddedBook ? [{ label: "隨附冒險日誌", value: pages(embeddedBook) + " 頁" }] : []),
       ...(type === "journal" || wholesale ? [{ label: "新增冒險日誌", value: addedPages + " 頁" }] : []),

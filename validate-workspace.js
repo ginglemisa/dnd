@@ -535,7 +535,10 @@ async function verifyEquipmentRemaps(browser, url) {
     const copiedRoleId = `${roleId}-import-1`;
     // 保持在角色首頁，重複匯入前瀏覽器沒有機會將頁面的預設選項存進匯入的角色。
     const combined = { ...format, version: 2, type: "all", characters: [incoming.character], library: incoming.library, journals: [] };
-    await importFile(page, combined);
+    await importFile(page, combined, { confirm: false });
+    const preview = page.getByRole("dialog", { name: "匯入預覽", exact: true });
+    for (const name of ["星劍(2)", "星匕(2)"]) await preview.getByText(name, { exact: true }).waitFor();
+    await preview.getByRole("button", { name: "合併並匯入", exact: true }).click();
     await page.getByText("已完成匯入。", { exact: true }).first().waitFor();
     const beforeRepeat = await inspectCurrent(page);
     await page.evaluate(() => AppDialog.dismissToasts({}));
@@ -550,8 +553,8 @@ async function verifyEquipmentRemaps(browser, url) {
     const swordCopy = copies.find(item => item.weapon.damage.dice === "1d12").name + "(自訂)";
     const daggerCopy = copies.find(item => item.weapon.damage.dice === "1d6").name + "(自訂)";
     const copyNames = copies.map(item => item.name).sort();
-    assert.notEqual(swordCopy, sword);
-    assert.notEqual(daggerCopy, dagger);
+    assert.equal(swordCopy, "星劍(2)(自訂)");
+    assert.equal(daggerCopy, "星匕(2)(自訂)");
     const current = await page.evaluate(() => WorkspaceCharacters.getActive().state);
     assert.equal(current.characterName, sword);
     assert.equal(current.mainHand, swordCopy);

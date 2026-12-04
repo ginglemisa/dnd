@@ -586,7 +586,7 @@
     return { ...editor, sync };
   }
 
-  async function open({ classId, trigger, onClose } = {}) {
+  async function open({ classId, trigger, onClose, onSaved } = {}) {
     const library = globalScope.UserContent;
     const dialogs = globalScope.AppDialog;
     if (!library || !dialogs || globalScope.SHARE_MODE === true) return false;
@@ -607,7 +607,7 @@
     formError.tabIndex = -1;
     formError.hidden = true;
     const nameAllowance = draft.name.match(/\(\d{1,3}\)$/u)?.[0].length || 0;
-    const name = field("職業名稱", input("user-cl-name", draft.name, { maxLength: limits.name + nameAllowance }));
+    const name = field("職業名稱（必填）", input("user-cl-name", draft.name, { maxLength: limits.name + nameAllowance }));
     const die = field("生命骰", select("user-cl-die", draft.hitDie, [6, 8, 10, 12].map(die => [die, "d" + die])));
     const shorts = box("簡稱（選填）");
     const shortFields = [["narrow", "一字頁籤"], ["medium", "兩字頁籤"], ["pdf", "PDF"]].map(([key, label]) => (
@@ -625,8 +625,10 @@
     const skillCount = field("可選技能數", input("user-cl-skill-count", draft.skills.choose, { type: "number", min: 1, max: 4 }));
     const availableSkills = checks("user-cl-skills", "可選技能", identityLabels(skills), draft.skills.from === "any" ? skills : draft.skills.from);
     skillBox.append(skillCount.wrapper, availableSkills.wrapper);
-    content.append(node("p", "user-content-intro", "說明文字僅供閱讀，網站不會自動計算。需要自動套用的效果，請在對應欄位設定。"),
-      row(name, die), shorts, primary.wrapper, mode.wrapper, saves.wrapper, skillBox);
+    name.control.required = true;
+    primary.wrapper.querySelector("legend").append(node("small", "user-content-note", "（至少選一項）"));
+    saves.wrapper.querySelector("legend").append(node("small", "user-content-note", "（選兩項）"));
+    content.append(row(name, die), primary.wrapper, saves.wrapper, skillBox);
     const starting = proficiencyFields(content, "user-cl-starting", "起始職業熟練", draft.proficiencies, options);
     const multiclass = proficiencyFields(content, "user-cl-mc", "兼職熟練", draft.multiclass.proficiencies || {}, options);
     const milestones = checks("user-cl-subclass-levels", "子職能力等級", Object.fromEntries(
@@ -647,7 +649,7 @@
       syncTableReferences();
       syncFeatureEditors();
     } });
-    content.append(equipment.area, milestones.wrapper, casting.area, tableEditor.box);
+    content.append(mode.wrapper, equipment.area, milestones.wrapper, casting.area, tableEditor.box, shorts);
 
     const features = box("能力");
     const list = node("div", "user-content-form");
@@ -656,8 +658,8 @@
     const preview = field("預覽等級", select("user-cl-preview", 1, Array.from({ length: 20 }, (_, i) => [i + 1, (i + 1) + " 級"])));
     const previewText = node("p", "user-content-note");
     previewText.setAttribute("aria-live", "polite");
-    features.append(empty, list, add, preview.wrapper, previewText);
-    content.append(features);
+    features.append(add, empty, list, preview.wrapper, previewText);
+    skillBox.after(features);
     let featureRows = [];
     let optionIndex = 0;
     const nextOptionIndex = () => ++optionIndex;
@@ -730,8 +732,8 @@
       const key = "user-cl-feature-" + number;
       const section = box("能力");
       const level = field("取得等級", input(key + "-level", existing?.level ?? 1, { type: "number", min: 1, max: 20 }));
-      const title = field("能力名稱", input(key + "-name", existing?.name, { maxLength: limits.name }));
-      const text = field("說明", input(key + "-text", existing?.text, { maxLength: limits.featureText, multiline: true }));
+      const title = field("能力名稱（必填）", input(key + "-name", existing?.name, { maxLength: limits.name }));
+      const text = field("規則文字（供玩家閱讀，必填）", input(key + "-text", existing?.text, { maxLength: limits.featureText, multiline: true }));
       const attack = field("執行攻擊動作的次數", select(key + "-attacks", existing?.extraAttack?.attacks ?? "", [
         ["", "依角色原有規則"], ["2", "2 次"], ["3", "3 次"], ["4", "4 次"]
       ]));
@@ -780,8 +782,10 @@
       const { resourceEditor, hintEditor, actionsEditor } = authorEditors;
       level.control.addEventListener("input", resourceEditor.onLevelChange);
       title.control.addEventListener("input", syncFeatureEditors);
-      section.append(row(level, title), text.wrapper, hintEditor.box, grantEditor.box, entry.stateEditors.stateGrants.box, optionEditor.box,
-        resourceEditor.box, entry.stateEditors.stateEditor.box, actionsEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
+      title.control.required = true;
+      text.control.required = true;
+      section.append(row(level, title), text.wrapper, actionsEditor.box, resourceEditor.box, hintEditor.box, grantEditor.box, entry.stateEditors.stateGrants.box, optionEditor.box,
+        entry.stateEditors.stateEditor.box, attack.wrapper, attunement.wrapper, dyingRescue.area, chargeConversion.area,
         spellStorage.area, entry.deployable.area, feat.wrapper, spellEditor.box, remove);
       featureRows.push(entry);
       list.append(section);
@@ -884,8 +888,8 @@
         [name, record.name ? "" : "請填寫職業名稱。"],
         [primary, primary.values().length ? "" : "請至少選擇一個關鍵屬性。"],
         [saves, record.saves.length === 2 ? "" : "請選擇兩項豁免熟練。"],
-        [skillCount, !within(record.skills.choose, 1, 4) ? "請填寫 1～4。" :
-          record.skills.choose > availableSkills.values().length ? "可選技能數不能超過列出的技能數。" : ""]
+        [skillCount, within(record.skills.choose, 1, 4) ? "" : "請填寫 1～4。"],
+        [availableSkills, record.skills.choose > availableSkills.values().length ? `請至少勾選 ${record.skills.choose} 項技能供角色選擇。` : ""]
       ];
       record.features.forEach((feature, index) => {
         const entry = featureRows[index];
@@ -972,8 +976,14 @@
           milestones.error.focus();
           return false;
         }
+        if (result.reason === "name") {
+          setError(name, writeError(result));
+          focusFieldError(name.control, name.error);
+          return false;
+        }
         if (!result.ok) return showError(writeError(result));
-        dialogs.notify(`已儲存${record.name}。要使用這個職業，請在數值頁的職業選單選擇。`);
+        if (onSaved) onSaved(record.id);
+        else dialogs.notify(`已儲存${record.name}。要使用這個職業，請在數值頁的職業選單選擇。`);
         return true;
       }
     });

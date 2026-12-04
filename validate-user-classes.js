@@ -34,7 +34,7 @@ async function openKind(page, kind) {
 
 async function fillClassBasics(page, name) {
   await page.locator("#user-cl-name").fill(name);
-  await dialog(page).getByRole("group", { name: "關鍵屬性", exact: true }).getByLabel("感知", { exact: true }).check();
+  await dialog(page).getByRole("group", { name: "關鍵屬性（至少選一項）", exact: true }).getByLabel("感知", { exact: true }).check();
   const saves = dialog(page).getByRole("group", { name: "豁免熟練" });
   await saves.getByLabel("感知", { exact: true }).check();
   await saves.getByLabel("敏捷", { exact: true }).check();
@@ -2314,10 +2314,11 @@ async function testDyingRescue(browser, url) {
     await choose();
     await failCharacterWrites(page);
     await action(page, "消耗成品並恢復").click();
-    assert.match(await dialog(page).getByRole("alert").innerText(), /成品與 HP 都沒有改變/u);
+    await dialog(page).getByRole("alert").filter({ hasText: "成品與 HP 都沒有改變" }).waitFor();
     assert.deepEqual(await read(), before);
     await page.evaluate(() => window.restoreFailedCharacterWrites());
     await action(page, "消耗成品並恢復").evaluate(button => { button.click(); button.click(); });
+    await page.getByRole("dialog", { name: "瀕死救援", exact: true }).waitFor({ state: "hidden" });
     const rescued = await read();
     assert.equal(rescued.life.currentHp, 3);
     assert.equal(rescued.items.some(entry => [ids[0], ids[1]].includes(entry.uid)), false);

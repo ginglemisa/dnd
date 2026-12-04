@@ -1426,14 +1426,19 @@
 
   // 自訂物品：上方「一般物品｜從資料庫選（N）」（內容庫有自訂物品才出現；規劃 21.32）。一般物品是便條（名稱、磅數、數量、位置、描述、容器），
   // 從資料庫選是內容庫的作品（選一件、數量、位置）。一般物品下面有轉成作品的捷徑（21.15）。
-  function openCustomDialog(trigger) {
+  function openCustomDialog(trigger, selectedItemId = null) {
     if (!globalScope.AppDialog) return;
     let controls = null;
     let dialogBody = null;
     let mode = "note";
-    const library = globalScope.SHARE_MODE === true ? [] : globalScope.UserContent?.getItemPickerEntries?.() || [];
-    globalScope.AppDialog.showContent({
-      title: "自訂物品",
+    const entries = globalScope.SHARE_MODE === true ? [] : globalScope.UserContent?.getItemPickerEntries?.() || [];
+    const library = selectedItemId ? entries.filter(item => item.id === selectedItemId) : entries;
+    if (selectedItemId && !library.length) {
+      globalScope.AppDialog.notify("找不到這件自創物品。請回資料庫確認。", { tone: "warning" });
+      return;
+    }
+    const result = globalScope.AppDialog.showContent({
+      title: selectedItemId ? "加入角色物品欄" : "自訂物品",
       variant: "inventory-custom",
       trigger,
       renderContent(body, dialog) {
@@ -1493,7 +1498,11 @@
             libraryPart.forEach((node) => { node.hidden = mode !== "library"; });
           }
           body.append(tabs, list, fields.nameRow, row, fields.desc, fields.toggleLabel, ...(shortcut ? [shortcut] : []), hint);
-          setMode("note");
+          setMode(selectedItemId ? "library" : "note");
+          if (selectedItemId) {
+            tabs.hidden = true;
+            hint.hidden = true;
+          }
         } else {
           body.append(fields.nameRow, row, fields.desc, fields.toggleLabel, ...(shortcut ? [shortcut] : []));
         }
@@ -1531,7 +1540,8 @@
       ]
     });
     // 標題列在 showContent() 建好視窗後才接上，說明在這之後加。
-    if (dialogBody) addDialogSubtitle(dialogBody, "商店找不到的物品，可在此自訂。");
+    if (dialogBody) addDialogSubtitle(dialogBody, selectedItemId ? "確認數量與位置後，按「加入」回到角色的裝備頁。" : "商店找不到的物品，可在此自訂。");
+    return result;
   }
 
   function legacyLines() {

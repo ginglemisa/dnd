@@ -11479,7 +11479,7 @@ async function verifyUserSubclassOptionEditor(browser, url) {
     await items.nth(0).locator('textarea[id^="user-sc-option-text-"]').fill("命中時 +1d6 火焰（{力量}）。");
     await items.nth(1).locator('input[id^="user-sc-option-name-"]').fill("寒鏽");
     await items.nth(1).locator('textarea[id^="user-sc-option-text-"]').fill("冷凍抗性。");
-    await items.nth(1).getByRole("button", { name: "＋ 給予（選填）" }).click();
+    await items.nth(1).getByRole("button", { name: "＋ 設定角色卡給予" }).click();
     await items.nth(1).locator('select[id$="-grant-add"]').selectOption("resistances");
     assert.deepEqual(await items.nth(1).evaluate(item => [Array.from(item.querySelectorAll(".user-content-line"), line => line.hidden ? "" : line.querySelector(".user-content-line__label").textContent).filter(Boolean),
       item.querySelector('[id$="-show-grant-line"]').closest(".user-content-choice-row").hidden, item.querySelector('[data-grant-note="base"]').textContent]),
@@ -11913,7 +11913,7 @@ async function verifyUserItems(browser, url) {
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
     await overview.locator('[data-kind="items"]').getByRole("button", { name: "＋新增自創物品" }).click();
-    assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "魔法武器・護甲", "新武器・護甲"], "the editor offers wondrous items, magic weapons or armor, and new weapons or armor");
+    assert.deepEqual(await editor.locator(".user-item-kind__choices button").allInnerTexts(), ["奇物", "武器", "護甲／盾牌", "改造既有裝備"], "the editor offers wondrous items, magic weapons or armor, and new weapons or armor");
     // 「＋ 新增效果」一打開就只列物品收的效果（第 7a 步審查）：屬性+1、護甲等熟練類不出現；數值加值（7c）只列這種物品用得到的。
     // 藏起來的選項同時停用（iOS Safari 不一定認 hidden，至少選不到）。
     const itemMenu = () => page.evaluate(() => {
@@ -11925,13 +11925,14 @@ async function verifyUserItems(browser, url) {
     const plainEffects = ["語言", "傷害抗性", "傷害免疫", "狀態免疫", "檢定優勢", "檢定劣勢", "黑暗視覺", "移動", "死亡豁免"];
     assert.deepEqual(await itemMenu(), [[...plainEffects, "AC 加值", "無甲 AC", "豁免加值", "檢定加值", "先攻加值", "速度加值", "最大 HP", "法術加值", "屬性值"], 0],
       "a freshly opened item editor (wondrous) lists only the effects wondrous items accept, and hidden ones are disabled");
-    await editor.getByRole("button", { name: "魔法武器・護甲" }).click();
+    await editor.getByRole("button", { name: "改造既有裝備" }).click();
     await editor.locator("#user-item-base").selectOption("長劍");
     assert.deepEqual(await itemMenu(), [[...plainEffects, "攻擊加值"], 0], "a magic weapon only adds attack and damage");
     await editor.locator("#user-item-base").selectOption("盾牌");
     assert.deepEqual(await itemMenu(), [[...plainEffects, "AC 加值"], 0], "a magic shield only adds AC");
     await editor.getByRole("button", { name: "奇物" }).click();
     // 共用的跑團提示元件（全站一起改的文案）：「摘要」下面一行「留空時顯示完整說明。」，最後一行寫標題用物品名稱。
+    await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
     assert.match(await editor.locator(".user-content-hint").innerText(), /摘要[\s\S]*留空時顯示完整說明。[\s\S]*至少勾選一頁才會在跑團顯示，標題使用物品名稱。/u, "the shared tabletop hint wording");
     await editor.locator("#user-item-name").fill("夜梟護符");
     await editor.getByRole("button", { name: "儲存物品" }).click();
@@ -11939,7 +11940,7 @@ async function verifyUserItems(browser, url) {
     await editor.locator("#user-item-name").fill("長劍");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     assert.equal(await editor.locator("#user-item-name-message").textContent(), "已有同名的內建物品，請換一個名稱。");
-    await editor.getByRole("button", { name: "魔法武器・護甲" }).click();
+    await editor.getByRole("button", { name: "改造既有裝備" }).click();
     await editor.locator("#user-item-name").fill("霜嚙");
     await editor.locator("#user-item-rarity").selectOption("rare");
     await editor.locator("#user-item-base").selectOption("長劍");
@@ -12072,8 +12073,8 @@ async function verifyUserNewGear(browser, url) {
     const editor = page.locator('.app-dialog[data-variant="user-item-editor"]');
     await page.evaluate(() => { UserContent.openLibraryOverview(); });
     await overview.getByRole("button", { name: "＋新增自創物品" }).click();
-    await editor.getByRole("button", { name: "新武器・護甲" }).click();
-    assert.equal(await editor.locator(".user-item-kind .user-content-note").first().innerText(), "自行設定分類、傷害、屬性或 AC，建立網站沒有的武器或護甲。");
+    await editor.getByRole("button", { name: "武器", exact: true }).click();
+    assert.equal(await editor.locator(".user-item-kind .user-content-note").first().innerText(), "自行設定武器分類、傷害骰與屬性。");
     await editor.locator("#user-item-name").fill("鏈刃<i>");
     await editor.locator("#user-item-weapon-category").getByRole("button", { name: "特殊" }).click();
     assert.equal(await editor.locator(".user-item-weapon .user-item-special-note").innerText(), "⚠ 目前角色沒有特殊武器熟練，裝備不了這把武器。",
@@ -12253,6 +12254,7 @@ async function verifyUserItemCharges(browser, url) {
     const editor = page.locator(".app-dialog").filter({ has: page.locator(".user-item-form") }).last();
     await editor.waitFor();
     await editor.locator("#user-item-name").fill("霜火杖");
+    await editor.getByText("效果、次數與跑團設定（選填）", { exact: true }).click();
     assert.equal(await editor.locator(".user-item-pool__body").isHidden(), true, "the pool fields stay folded until the box is ticked");
     await editor.locator("#user-item-pool-on").check();
     await editor.locator("#user-item-pool-label").fill("珠子");
@@ -15478,6 +15480,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     await openOverview();
     assert.equal(await overview.locator("h2").textContent(), "自創房規資料庫（這台裝置）");
     const backupReminder = overview.getByText("作品只儲存在這個瀏覽器。清除瀏覽資料、換瀏覽器或裝置後可能找不到。請到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。", { exact: true });
+    await overview.getByText("備份、分享與儲存空間", { exact: true }).click();
     assert.equal(await backupReminder.isVisible(), true, "the overview highlights where the works live and how to back them up");
     assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
       "匯入 JSON 時，資料庫會換成檔案裡的內容。",
@@ -15845,7 +15848,7 @@ async function verifyUserFeatGrantLineEditor(browser, url) {
       const input = dialog.querySelector("#user-feat-show-grant-line");
       return { last: box.lastElementChild.contains(input), checked: input.checked, transient: input.dataset.stateTransient,
         label: input.closest("label").textContent, summary: Array.from(box.querySelectorAll(".user-content-grant"), row => row.textContent).join("").includes("感知") };
-    }), { last: true, checked: true, transient: "true", label: "在角色卡顯示「給予」那一行", summary: true }, "the show-grant-line box sits at the bottom of the grants and starts checked");
+    }), { last: true, checked: true, transient: "true", label: "在角色卡列出給予摘要（僅影響顯示）", summary: true }, "the show-grant-line box sits at the bottom of the grants and starts checked");
     await editor.locator("#user-feat-show-grant-line").uncheck();
     await saveEditor();
     assert.deepEqual(await page.evaluate(() => [UserContent.getState().feats[0].hideGrantLine, getActiveEffectSummary().saves]), [true, ["wis"]],
@@ -16188,15 +16191,15 @@ async function verifyUserFeatDialogs(browser, url) {
     await firstEffect.locator("textarea").fill("字".repeat(1000));
     assert.deepEqual([await secondEffect.locator("textarea").evaluate(input => input.maxLength), await editor.locator(".user-content-totals").textContent(),
       await addEffect.isDisabled(), await editor.locator(".user-content-section .user-content-tools").first().textContent()],
-      [0, "合計 1000／1000", true, "＋新增效果說明合計已達 1000 字"], "the feat total caps every effect and stops new effects");
+      [0, "合計 1000／1000", true, "＋新增一段規則說明合計已達 1000 字"], "the feat total caps every effect and stops new effects");
     await save();
-    assert.equal(await shownMessage(secondEffect), "說明合計已達 1000 字，請縮短其他效果的說明，或刪掉這一項。", "an empty effect after the total is used up is explained by the total");
+    assert.equal(await shownMessage(secondEffect), "說明合計已達 1000 字，請縮短其他段落，或刪掉這一段。", "an empty effect after the total is used up is explained by the total");
     await firstEffect.locator("textarea").fill("雙持武器時 AC +1。");
     assert.equal(await secondEffect.locator("textarea").evaluate(input => input.maxLength), 1000 - "雙持武器時 AC +1。".length, "room comes back when the first effect shrinks");
     await secondEffect.locator('input[id^="user-feat-effect-name-"]').fill("格擋");
     await secondEffect.locator("textarea").fill("**反應**：再 +1。");
     await save();
-    assert.equal(await shownMessage(secondEffect), "和前面的效果同名（第 2 項）。");
+    assert.equal(await shownMessage(secondEffect), "第 2 段的小標題和前面重複了，請換個名稱。");
     await secondEffect.locator('input[id^="user-feat-effect-name-"]').fill("追擊");
     // 先決條件：「＋新增條件」加一列（預設屬性 13+），沒勾屬性就存，錯誤寫在那一列下面。
     const prerequisite = editor.locator(".user-content-prerequisite");
