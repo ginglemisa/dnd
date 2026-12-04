@@ -1827,8 +1827,19 @@ async function verifyWorkspaceEditors() {
     await Promise.all([page.locator("#workspace-home").waitFor(), peer.locator("#workspace-home").waitFor()]);
     const button = (name, surface = page) => surface.getByRole("button", { name, exact: true });
     await button("自創房規資料庫").click();
-    await page.getByText("備份、分享與儲存空間", { exact: true }).click();
-    await page.getByText(/容量已使用.*MiB/).waitFor();
+    const guide = page.locator(".user-library-storage");
+    await guide.getByText("備份與分享房規", { exact: true }).click();
+    await guide.getByText("你的房規存在目前使用的瀏覽器裡。清除瀏覽資料前，記得先備份。", { exact: true }).waitFor();
+    assert.deepEqual(await guide.locator("dt, dd").allTextContents(), [
+      "備份全部房規", "到選角頁面按「匯出 JSON」，再選「自創房規資料庫」。",
+      "換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從 JSON 檔加入」，選擇備份檔。朋友傳來的房規檔也可以從這裡加入。",
+      "分享角色卡", "角色連結只附上這個角色用到的房規。"
+    ]);
+    await guide.getByText(/已用空間\s+0／16 MiB/u).waitFor();
+    for (const [width, height] of [[1280, 900], [320, 568], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(await guide.evaluate(node => node.scrollWidth <= node.clientWidth), `房規說明在 ${width}px 應完整換行`);
+    }
     await button("＋新增自創專長").click();
     const title = page.locator("#user-feat-name");
     await title.fill("跨頁房規測試專長");
