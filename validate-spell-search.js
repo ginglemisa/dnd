@@ -2726,6 +2726,45 @@ async function validateItemSpells(page) {
     const card = document.querySelector(`.tabletop-spell-button[data-spell-source-key="magic-item:user-item-wand6c01:${id}"]`).closest(".tabletop-spell-card");
     return [card.querySelector(".tabletop-spell-card__source").textContent, card.classList.contains("is-depleted")];
   })), [["星塵魔杖2/7", false], ["星塵魔杖2/7", false], ["星塵魔杖", false]], "the tabletop item group lists the custom item by its own name");
+  // SRD 5.2.1, Magic Items A–Z: the staves add their weapon bonus only to attacks with the staff.
+  const spellItems = [
+    ...[1, 2, 3].map(bonus => ({ id: "wand-of-the-war-mage-plus", bonus, attack: bonus })),
+    ...["staff-of-power", "staff-of-the-magi"].map(id => ({ id, attack: 2, weapon: 2 })),
+    { id: "staff-of-the-woodlands", classId: "druid", spellId: "produce-flame", damage: "2d8", attack: 2, weapon: 2 },
+    { id: "robe-of-the-archmagi", worn: true, attack: 2, dc: 2 },
+    { id: "talisman-of-pure-good", classId: "cleric", spellId: "guiding-bolt", damage: "4d6", worn: true, attack: 2 },
+    { id: "talisman-of-ultimate-evil", attack: 2 }
+  ];
+  for (const { id, bonus, attack, dc = 0, weapon = 0, worn = false, classId = "wizard", spellId = "fire-bolt", damage = "2d10" } of spellItems) {
+    const magic = bonus ? { id, bonus } : { id };
+    const mainHand = worn ? "" : await page.evaluate(magic => MagicItemCatalog.getDisplayName(magic.id, magic), magic);
+    await load({ ...fighter, class: classId, int: "16", wis: "16", "spellcasting-ability": classId === "wizard" ? "int" : "wis",
+      __autoCalculatedChecks: true, "auto-calculate-key-stats-toggle": true, mainHand },
+      [{ uid: "focus", magic, quantity: 1, attuned: true, ...(worn ? { worn } : {}), ...(weapon ? { itemId: "長棍" } : {}) }]);
+    const actual = await page.evaluate(([spellId, spellClass]) => {
+      const spell = SpellCatalog.getSpell(spellId);
+      const rolls = TabletopSpells.logic.buildRollEntries({ spellId, spell, spellClass }, { effectiveLevel: spell.level });
+      const hand = getActiveMagicEffects().hands.mainHand;
+      return [document.getElementById("spell-save-dc").value, ...rolls.map(roll => roll.expression), hand.attack, hand.damage];
+    }, [spellId, classId]);
+    assert.deepEqual(actual, [String(14 + dc), `1d20+${6 + attack}`, damage, weapon, weapon], `${id} ${bonus || ""}: spell DC, hit, damage and weapon bonuses`);
+  }
+  for (const bonus of [1, 2, 3]) {
+    await load({ ...fighter, class: "wizard", int: "16", "spellcasting-ability": "int", __autoCalculatedChecks: true,
+      "auto-calculate-key-stats-toggle": true, "weapon-attack-automation": true, mainHand: "匕首+" + bonus },
+    [{ uid: "blade", itemId: "匕首", magic: { id: "weapon-plus", bonus }, quantity: 1 }]);
+    const strike = await page.evaluate(() => {
+      const spellId = "true-strike";
+      const entry = { spellId, spell: SpellCatalog.getSpell(spellId), spellClass: "wizard" };
+      const numbers = TabletopSpells.getResolutionCastNumbers(entry);
+      const weapon = TabletopActions.getResolutionAttack({ kind: "weapon", hand: "main", ability: "spellcasting" },
+        { trueStrike: true, spellcastingAbility: numbers.ability, spellcastingModifier: numbers.modifier });
+      const steps = TabletopSpells.logic.buildResolutionSteps(entry, { effectiveLevel: 0, weaponHand: "main", weapon }, numbers);
+      return [numbers.attackBonus, steps[0].check.bonus, ...steps.slice(1).map(step => step.effect.formula)];
+    });
+    assert.deepEqual(strike, [6, 6 + bonus, `1d4+${3 + bonus}`, "1d6"], `True Strike adds the +${bonus} dagger bonus once to its weapon attack and damage`);
+  }
+
   await page.evaluate(async () => {
     TabletopMode.setMode("sheet");
     applyStateObject({ class: "fighter", level: "5", mainHand: "", __inventory: { version: 1, items: [] } });

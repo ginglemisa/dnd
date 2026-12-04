@@ -54,7 +54,8 @@
     const management = globalScope.SpellManagement;
     const usage = [];
     const book = globalScope.Spellbook?.getState?.();
-    if (book && [...(book.wizardSpellIds || []), ...(book.manualSpellIds || [])].includes(spellId)) {
+    const classBooks = globalScope.Spellbook?.getClassBookState() || {};
+    if (book && [...(book.wizardSpellIds || []), ...(book.manualSpellIds || []), ...Object.values(classBooks).flat()].includes(spellId)) {
       usage.push({ key: "spellbook", label: "法術書", detail: "法術書" });
     }
     if ((management?.getPlayerEntries?.() || []).some(entry => entry.spellId === spellId)) {

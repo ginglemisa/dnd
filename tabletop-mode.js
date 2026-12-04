@@ -932,7 +932,8 @@
     createdSpellSlots: {},
     customResources: [],
     userClassEntities: [],
-    druid: normalizeDruidState()
+    druid: normalizeDruidState(),
+    transformations: { known: {} }
   };
   let tabletopActionPreferences = null;
   globalScope.addEventListener?.("workspace:character-scope", () => {
@@ -1320,11 +1321,12 @@
       blocked: true, id: blocker.id, reason: (blocker.castingReason || blocker.label + "中不能施法。"),
       note: blocker.endsConcentration ? blocker.label + "中不能施法，也不能維持專注。" : blocker.castingReason || blocker.label + "中不能施法。"
     };
-    if (isWildShapeCastingBlocked()) return {
-      blocked: true, id: "druid-wild-shape",
-      reason: "荒野形態期間不能施法。",
-      note: "荒野形態中不能施法；正在維持的專注照常維持。"
-    };
+    if (isWildShapeCastingBlocked()) {
+      const shape = getActiveTransformationProfile();
+      const name = shape?.name || "荒野形態";
+      return { blocked: true, id: shape?.featureId || "druid-wild-shape",
+        reason: name + "期間不能施法。", note: name + "中不能施法；正在維持的專注照常維持。" };
+    }
     return { blocked: false, reason: "", note: "" };
   }
 
@@ -1554,6 +1556,12 @@
       deathSaveStable = false;
     }
 
+    const druid = normalizeDruidState(data.druid);
+    const transformations = globalScope.Transformation?.normalizeState(data.transformations) || { known: {} };
+    if (transformations.active) {
+      druid.formKey = "";
+      delete druid.itemCrForm;
+    }
     return {
       characterName: normalizeCharacterName(data.characterName),
       temporaryHp: toNonNegativeInteger(
@@ -1578,7 +1586,8 @@
       customResources: normalizeCustomResources(data.customResources),
       userClassEntities: isValidUserClassEntities(data.userClassEntities)
         ? data.userClassEntities.map(({ used, ...entry }) => used ? { ...entry, used } : entry) : [],
-      druid: normalizeDruidState(data.druid)
+      druid,
+      transformations
     };
   }
 
@@ -1590,6 +1599,8 @@
       shillelaghActive: combatState.shillelaghActive,
       characterName: combatState.characterName,
       druid: normalizeDruidState(combatState.druid),
+      ...(combatState.transformations.active || Object.keys(combatState.transformations.known).length || combatState.transformations.used
+        ? { transformations: globalScope.Transformation.normalizeState(combatState.transformations) } : {}),
       ...(combatState.activeStates.length ? { activeStates: normalizeActiveStates(combatState.activeStates) } : {}),
       ...(combatState.userClassEntities.length ? { userClassEntities: combatState.userClassEntities.map(entry => ({ ...entry })) } : {}),
       temporaryHp: combatState.temporaryHp,
@@ -1753,7 +1764,7 @@
   }
 
   function canApplyMageArmor() {
-    if (getDruidForm() && combatState.druid.equipment.armor !== "wear") return true;
+    if (getShapeForm() && getShapeEquipment().armor !== "wear") return true;
     const armorName = document.getElementById("armor")?.value || "";
     return !armorName || Boolean(globalScope.isShieldItem?.(armorName));
   }
@@ -1761,7 +1772,7 @@
   const MAGE_ARMOR_BASE_AC = 13;
 
   function getMageArmorEffect() {
-    const dexterity = getDruidForm()?.abilities.dex ?? readAbilityScore("dex") ?? 10;
+    const dexterity = getShapeForm()?.abilities.dex ?? readAbilityScore("dex") ?? 10;
     const modifier = globalScope.calculateAbilityModifier(dexterity);
     // 法師護甲取代護甲的計算，戒指、斗篷等魔法物品的加值仍要算（荒野形態依變身時「其他」格的選擇）。
     const magicBonus = getMagicEffects()?.ac.other || 0;
@@ -1840,7 +1851,7 @@
   function renderStatEffectNote(stateNotes = []) {
     const note = elements.statEffectNote;
     if (!note) return;
-    const beast = getDruidForm();
+    const beast = getShapeForm();
     const parts = [
       ...(beast ? [`${getDruidFormName(beast.key)}的數值（力量、敏捷、體質、AC、速度）`] : []),
       ...(getMageArmorEffect().active ? ["法師護甲（AC）"] : []),
@@ -2650,7 +2661,7 @@
   // 生命骰（C4）：每個職業一筆（沒開兼職時只有起始職業，見 character-rules.js 的 getCharacterHitDice()），
   // 各帶這個職業的骰式；remaining 是合計。die／expression 是第一筆（只有一個職業時就是那一種）。
   function getHitDiceContext() {
-    const constitution = getDruidForm()?.abilities.con ?? readAbilityScore("con") ?? 10;
+    const constitution = getShapeForm()?.abilities.con ?? readAbilityScore("con") ?? 10;
     const modifier = globalScope.calculateAbilityModifier(constitution);
     const bonus = `${modifier > 0 ? "+" : ""}${modifier || ""}`;
     const entries = (globalScope.getCharacterHitDice?.() || []).map(item => ({ ...item, expression: `1d${item.die}${bonus}` }));
@@ -2857,8 +2868,10 @@
         combatState.exhaustionLevel = Math.max(0, combatState.exhaustionLevel - 1);
         if (combatState.druid) {
           combatState.druid.formKey = "";
+          delete combatState.druid.itemCrForm;
           combatState.druid.companion = false;
         }
+        delete combatState.transformations.active;
         setCurrentHp(expiration || armorModeUpdates.length || alchemyResults.length ? readMaximumHp() : context.maximumHp);
         // 生命骰全部回滿（C4 A1）：兼職時清掉每個職業的用量，#lifedicen 是剩餘合計的鏡像。
         globalScope.resetCharacterHitDiceUsed?.();
@@ -3048,6 +3061,7 @@
     return {
       knownForms,
       formKey: exists(data.formKey) ? data.formKey : "",
+      ...(data.itemCrForm === true && exists(data.formKey) ? { itemCrForm: true } : {}),
       equipment,
       acOverride: Number.isInteger(data.acOverride) && data.acOverride >= 0 && data.acOverride <= 99 ? data.acOverride : null,
       companion: data.companion === true,
@@ -3089,7 +3103,7 @@
   // 魔法物品改變屬性時的有效值與來源（跑團畫面，getMagicEffects）。荒野形態的力敏體以野獸數值為原值：
   // 設定值類物品和野獸數值取較高，加值類加在野獸數值上並照上限；智力、感知、魅力照角色本身的有效值。
   function getAbilityEffect(ability) {
-    const beast = getDruidForm();
+    const beast = getShapeForm();
     const effects = getMagicEffects();
     const effective = beast && PHYSICAL_ABILITIES.includes(ability)
       ? globalScope.calculateEffectiveAbilityScore?.(String(beast.abilities[ability]), effects?.abilities?.[ability] || [])
@@ -3111,13 +3125,15 @@
   // 荒野形態時每一格（護甲、主手、副手、其他）有沒有選穿戴：{ armor, main, off, other }；不是荒野形態時 null。
   // getMagicEffects 與自訂物品的效果來源（user-content.js）共用。
   function getWildShapeEquipmentWear() {
-    if (!getDruidForm()) return null;
-    const equipment = combatState.druid.equipment;
+    if (!getShapeForm()) return null;
+    const equipment = getShapeEquipment();
     return Object.fromEntries(["armor", "main", "off", "other"].map(key => [key, equipment[key] === "wear"]));
   }
 
   // 荒野形態期間不能施法；德魯伊 18 級「獸形施法」起可以（材料成分標有價格或會消耗的法術不行，由玩家自行判斷）。
   function isWildShapeCastingBlocked() {
+    const profile = getActiveTransformationProfile();
+    if (profile && getShapeForm()) return !profile.casting;
     return Boolean(getDruidForm()) && !canCastInDruidForm(getDruidContext().rules);
   }
 
@@ -3133,9 +3149,128 @@
   function getDruidForm() {
     if (!combatState.druid?.formKey) return null;
     const context = getDruidContext();
+    if (context.druid.itemCrForm && context.level >= 2 && !context.incapacitated) {
+      const row = globalScope.BestiaryCatalog?.getRow(context.druid.formKey);
+      if (globalScope.isDruidWildShapeCandidate?.(row, Infinity)) return globalScope.BestiaryCatalog.getTabletopView(row.id);
+    }
     const form = findDruidBeastForm(context.druid.formKey);
-    if (context.incapacitated || !globalScope.isDruidBeastAllowed?.(form, context.level)) return null;
+    const cap = globalScope.getDruidWildShapeMaxCr?.(context.level, undefined, { includeItems: false })?.maxCr;
+    if (context.incapacitated || !globalScope.isDruidBeastAllowed?.(form, context.level, cap)) return null;
     return globalScope.BestiaryCatalog?.getTabletopView(form.key) || null;
+  }
+
+  const transformationFeature = id => globalScope.UserContent?.getTransformationFeatures?.().find(profile => profile.featureId === id);
+  const getActiveTransformation = () => combatState.transformations.active || null;
+  const getActiveTransformationProfile = () => {
+    const active = getActiveTransformation();
+    return active ? transformationFeature(active.featureId) : null;
+  };
+  const getShapeEquipment = () => (getActiveTransformationProfile() && getActiveTransformation()?.equipment) || combatState.druid.equipment;
+  const getShapeForm = () => {
+    const active = getActiveTransformation();
+    if (!active) return getDruidForm();
+    const profile = getActiveTransformationProfile();
+    if (!profile || isCharacterIncapacitated()) return null;
+    const catalog = globalScope.BestiaryCatalog;
+    const row = catalog?.getRow(active.formId);
+    return globalScope.Transformation.candidate(row, profile) ? catalog.getTabletopView(active.formId) : null;
+  };
+
+  function getTransformationContext(featureId) {
+    const profile = transformationFeature(featureId);
+    if (!profile) return null;
+    const active = getActiveTransformation();
+    return { profile, active: active?.featureId === featureId ? active : null,
+      known: [...(combatState.transformations.known[featureId] || [])], incapacitated: isCharacterIncapacitated(),
+      resource: getClassEntityResource(profile, profile.spend ? 1 : 0) };
+  }
+
+  const transformationFailure = message => ({ ok: false, message });
+
+  function setTransformationKnown(featureId, forms, previous) {
+    const context = getTransformationContext(featureId);
+    const rules = globalScope.Transformation;
+    if (!context || globalScope.SHARE_MODE === true) return transformationFailure("目前無法變更此能力。");
+    if (previous && JSON.stringify(previous) !== JSON.stringify(context.known)) return transformationFailure("已知形態已變更，請重新開啟。");
+    const known = { ...combatState.transformations.known, [featureId]: forms };
+    if (!rules.normalizeState({ known }) || forms.length > context.profile.known) return transformationFailure("已知形態資料或數量不符。");
+    if (context.active && context.known.includes(context.active.formId) && !forms.includes(context.active.formId)) {
+      return transformationFailure("請先解除目前形態，再移除該已知形態。");
+    }
+    const available = rules.maxCr(context.profile, rules.possibleWear());
+    if (forms.some(id => !context.known.includes(id) && !rules.candidate(globalScope.BestiaryCatalog?.getRow(id), context.profile, available))) {
+      return transformationFailure("請選擇符合類型、飛行限制和 CR 上限的生物。");
+    }
+    if (!forms.length) delete known[featureId];
+    combatState.transformations.known = known;
+    markStateChanged();
+    return { ok: true };
+  }
+
+  function commitTransformation(featureId, { formId, equipment, keepHp } = {}) {
+    const context = getTransformationContext(featureId);
+    const rules = globalScope.Transformation;
+    if (!context || globalScope.SHARE_MODE === true) return transformationFailure("目前無法使用此變身能力。");
+    if (context.incapacitated) return transformationFailure("失能時無法變身。");
+    if (isStateActive(POLYMORPH_STATE_ID)) return transformationFailure("請先解除變形術。");
+    const active = { featureId, formId, equipment };
+    if (!rules.normalizeState({ known: {}, active })) return transformationFailure("形態或裝備選擇不正確。");
+    const row = globalScope.BestiaryCatalog?.getRow(formId);
+    const cap = rules.maxCr(context.profile, rules.wearOf(equipment));
+    if (!context.known.includes(formId) || !rules.candidate(row, context.profile, cap)) {
+      return transformationFailure("這個已知形態超過目前 CR 上限，或不符合能力條件。");
+    }
+    if (!globalScope.BestiaryCatalog.getTabletopView(formId)) return transformationFailure("形態資料尚未載入。");
+    if (!spendClassEntityResource(context.resource)) return transformationFailure(context.resource.text);
+    combatState.druid.formKey = "";
+    delete combatState.druid.itemCrForm;
+    combatState.transformations.active = { ...active, equipment: { ...equipment } };
+    if (!keepHp && context.profile.tempHp) combatState.temporaryHp = context.profile.tempHp;
+    undoSnapshot = null;
+    markStateChanged();
+    return { ok: true };
+  }
+
+  function endTransformation(featureId) {
+    if (getActiveTransformation()?.featureId !== featureId || globalScope.SHARE_MODE === true) {
+      return transformationFailure("目前沒有這個形態。");
+    }
+    delete combatState.transformations.active;
+    undoSnapshot = null;
+    markStateChanged();
+    return { ok: true };
+  }
+
+  function setTransformationActionUsed(actionId, used) {
+    const active = getActiveTransformation();
+    const action = getShapeForm()?.actions.find(entry => entry.id === actionId);
+    if (!active || !action?.recovery || globalScope.SHARE_MODE === true) return transformationFailure("目前沒有這項形態資源。");
+    const groups = { ...combatState.transformations.used };
+    const set = new Set(groups[active.featureId] || []);
+    const key = `${active.formId}:${actionId}`;
+    if (used) set.add(key);
+    else set.delete(key);
+    if (set.size) groups[active.featureId] = [...set];
+    else delete groups[active.featureId];
+    if (!globalScope.Transformation.normalizeState({ known: {}, used: groups })) return transformationFailure("形態用量已達上限。");
+    if (Object.keys(groups).length) combatState.transformations.used = groups;
+    else delete combatState.transformations.used;
+    markStateChanged();
+    return { ok: true };
+  }
+
+  function isTransformationActionUsed(actionId) {
+    const active = getActiveTransformation();
+    return Boolean(active && combatState.transformations.used?.[active.featureId]?.includes(`${active.formId}:${actionId}`));
+  }
+
+  function loadActiveTransformation() {
+    const active = getActiveTransformation();
+    const catalog = globalScope.BestiaryCatalog;
+    if (active && catalog?.has(active.formId) && !catalog.get(active.formId)) {
+      return catalog.load().then(() => { scheduleRender(); return true; }).catch(() => false);
+    }
+    return Promise.resolve(false);
   }
 
   // 其他移動方式的來源：生效中魔法物品（getActiveMagicEffects().movement）與效果來源給的（getActiveEffectMovement()），
@@ -3176,12 +3311,12 @@
 
   // 變身時的穿戴（給效果來源的條件判斷）：{ armor（穿著護甲，不含盾牌）, heavyArmor, shield（拿著盾牌，沒受盾牌訓練也算） }。
   function getDruidWornState() {
-    const state = normalizeDruidState(combatState.druid);
+    const equipment = getShapeEquipment();
     const armorName = document.getElementById("armor")?.value || "";
-    const wearsArmor = state.equipment.armor === "wear";
+    const wearsArmor = equipment.armor === "wear";
     const isShield = globalScope.isShieldItem?.(armorName) === true;
     const armor = wearsArmor && armorName && !isShield ? globalScope.getArmorByName?.(armorName) || null : null;
-    const shield = (state.equipment.off === "wear" && globalScope.isEffectiveEquippedShield?.() === true) || (wearsArmor && isShield);
+    const shield = (equipment.off === "wear" && globalScope.isEffectiveEquippedShield?.() === true) || (wearsArmor && isShield);
     return { armor: Boolean(armor), heavyArmor: armor?.分類 === "重甲", shield };
   }
 
@@ -3214,7 +3349,7 @@
 
   // 變形中改到的數值（屬性力敏體、AC、速度）的來源名稱：[形態名稱]，沒變形時空陣列（renderEffectStat 的報讀文字）。
   function getDruidFormMarks() {
-    const beast = getDruidForm();
+    const beast = getShapeForm();
     return beast ? [getDruidFormName(beast.key)] : [];
   }
 
@@ -3281,7 +3416,7 @@
   function getDruidEffectiveValue(id, fallback, effectSources, compareMageArmor = false) {
     const read = key => document.getElementById(key)?.value || "0";
     const original = fallback ?? read(id);
-    const beast = getDruidForm();
+    const beast = getShapeForm();
     if (!beast) {
       if (id === "ac-display" && compareMageArmor) {
         const options = globalScope.getArmorClassCalculationOptions(getMagicEffects(), effectSources);
@@ -3326,12 +3461,13 @@
     }
     if (id === "speed-display") return getDruidSpeedText(beast, 0, effectSources);
     if (id === "ac-display") {
-      const state = combatState.druid;
-      if (state.acOverride !== null) return String(state.acOverride);
+      const equipment = getShapeEquipment();
+      const acOverride = getActiveTransformation() ? null : combatState.druid.acOverride;
+      if (acOverride !== null) return String(acOverride);
       const armorName = read("armor");
-      const armor = state.equipment.armor === "wear" ? globalScope.getArmorByName?.(armorName) || null : null;
-      const shield = ((state.equipment.off === "wear" && globalScope.isEffectiveEquippedShield?.())
-        || (state.equipment.armor === "wear" && globalScope.isShieldItem?.(armorName)))
+      const armor = equipment.armor === "wear" ? globalScope.getArmorByName?.(armorName) || null : null;
+      const shield = ((equipment.off === "wear" && globalScope.isEffectiveEquippedShield?.())
+        || (equipment.armor === "wear" && globalScope.isShieldItem?.(armorName)))
         && globalScope.isShieldProficient?.() !== false;
       // 魔法物品依變身時的選擇：穿著的護甲、盾牌照算，其他格選穿戴時戒指、斗篷等的 AC 加值也算（formEffects.ac.other）。
       const magicAc = formEffects?.ac;
@@ -3394,15 +3530,21 @@
       if (!remaining) return fail("荒野形態次數已耗盡。");
       if (next.knownForms.filter(isVisibleDruidForm).length > rules.known) return fail("等級已變更，請先調整已知形態數量。");
       const form = findDruidBeastForm(selection.key);
-      if (!next.knownForms.includes(selection.key) || !globalScope.isDruidBeastAllowed(form, level)) return fail("請選擇符合等級的已知形態。");
-      next.formKey = selection.key;
       const normalized = normalizeDruidState({ equipment: selection.equipment, acOverride: selection.acOverride });
+      const wear = globalScope.Transformation?.wearOf(normalized.equipment);
+      const cap = globalScope.getDruidWildShapeMaxCr(level, undefined, { wear }).maxCr;
+      if (!next.knownForms.includes(selection.key) || !globalScope.isDruidBeastAllowed(form, level, cap)) return fail("請選擇符合等級及變身後裝備 CR 上限的已知形態。");
+      next.formKey = selection.key;
+      delete next.itemCrForm;
+      const base = globalScope.getDruidWildShapeMaxCr(level, undefined, { includeItems: false }).maxCr;
+      if (!globalScope.isDruidBeastAllowed(form, level, base)) next.itemCrForm = true;
       next.equipment = normalized.equipment;
       next.acOverride = normalized.acOverride;
       if (!selection.keepTemporaryHp) temporaryHp = getDruidTemporaryHpGain(level);
       takeWild();
     } else if (operation === "end") {
       next.formKey = "";
+      delete next.itemCrForm;
     } else if (operation === "companion") {
       const blocker = getCastingBlocker();
       if (blocker.blocked) return fail(blocker.reason);
@@ -3468,6 +3610,7 @@
     } else return fail("未知的德魯伊操作。");
     const controls = updates.map(([id, checked]) => ({ control: document.getElementById(id), checked }));
     if (controls.some(({ control }) => !control || control.type !== "checkbox" || control.disabled)) return fail("法術位已變更；未消耗資源。");
+    if (operation === "shape") delete combatState.transformations.active;
     combatState.druid = next;
     undoSnapshot = null;
     combatState.builtInResourceUsage = usage;
@@ -3783,6 +3926,8 @@
   function createLifeSnapshot() {
     return {
       druidFormKey: combatState.druid?.formKey || "",
+      druidItemCrForm: combatState.druid?.itemCrForm === true,
+      activeTransformation: getActiveTransformation(),
       activeStates: normalizeActiveStates(combatState.activeStates),
       polymorphConcentration: combatState.concentrationSpellId === "polymorph"
         && getActiveStateRecord(POLYMORPH_STATE_ID)?.by === "self",
@@ -4035,7 +4180,7 @@
   // 黑暗視覺取種族、給予（含魔鬼視界等內建祈喚）與魔法物品的最大值（規劃 20.2、21.2 的 5.4）；來源寫在後面：
   // 只有一個來源時寫名稱，多個時寫「取最大：矮人（種族）120 呎、夜行者（專長）60 呎」。
   function getDarkvisionEntry() {
-    const beast = getDruidForm();
+    const beast = getShapeForm();
     // 荒野形態：只列野獸的特殊感官（黑暗視覺等）；沒有時這行不出現（被動察覺看總覽）。
     if (beast) return beast.senseList?.length ? { label: "形態感官", detail: beast.senseList.map(sense => `${sense.label} ${sense.feet} 呎`).join("、") } : null;
     const sources = [];
@@ -4190,7 +4335,7 @@
   }
 
   function isWearingHeavyArmor() {
-    if (getDruidForm() && combatState.druid.equipment.armor !== "wear") return false;
+    if (getShapeForm() && getShapeEquipment().armor !== "wear") return false;
     const armorName = document.getElementById("armor")?.value || "";
     return globalScope.getArmorByName?.(armorName)?.分類 === "重甲";
   }
@@ -4746,7 +4891,7 @@
   // 標記鍵是技能名稱、「先攻」、save:<屬性>、check:<屬性>、deathSave、concentration；沒有那個函式時只看魔法物品的優勢。
   function getTabletopRollModes(magicEffects) {
     // 荒野形態期間用野獸的數值，角色的護甲與武器不拿來抵銷。
-    if (globalScope.getTabletopRollModes) return globalScope.getTabletopRollModes(magicEffects, { wildShape: Boolean(getDruidForm()), sources: getEffectSources() }) || {};
+    if (globalScope.getTabletopRollModes) return globalScope.getTabletopRollModes(magicEffects, { wildShape: Boolean(getShapeForm()), sources: getEffectSources() }) || {};
     return Object.fromEntries(Object.entries(globalScope.getMagicItemAdvantages?.(magicEffects) || {})
       .map(([target, sources]) => [target, { mode: "advantage", sources }]));
   }
@@ -4772,7 +4917,7 @@
   }
 
   function renderSkills() {
-    const formBeast = onboardingSkillPreview ? null : getDruidForm();
+    const formBeast = onboardingSkillPreview ? null : getShapeForm();
     const sources = onboardingSkillPreview ? [] : getEffectSources();
     const permanent = sources.filter(entry => !entry.state);
     const saveLabels = getStateStatLabels(sources, ["saveBonus"]);
@@ -5025,7 +5170,7 @@
     attachRollModeTag(initiativeButton, initiativeMode, tag => elements.initiative.appendChild(tag));
 
     const originalSpeed = getDisplayValue("speed-display", " 呎");
-    const beast = getDruidForm();
+    const beast = getShapeForm();
     const extra = combatState.longstriderActive ? 10 : 0;
     const speedOf = list => {
       if (beast) return getDruidSpeedText(beast, extra, list);
@@ -5537,9 +5682,16 @@
     }
     // 失能或等級不符時結束形態；目前形態不在清單（私人內容的形態）時視為原形，但保留 formKey。
     if (combatState.druid?.formKey && !getDruidForm()
-      && (getDruidContext().incapacitated || isVisibleDruidForm(combatState.druid.formKey))) {
+      && (getDruidContext().incapacitated || (combatState.druid.itemCrForm && getDruidContext().level < 2)
+        || isVisibleDruidForm(combatState.druid.formKey))) {
       if (getDruidContext().incapacitated) combatState.concentrationSpellId = "";
       combatState.druid.formKey = "";
+      delete combatState.druid.itemCrForm;
+      scheduleCharacterSave();
+      emitStateChange();
+    }
+    if (getActiveTransformation() && (isCharacterIncapacitated() || !getActiveTransformationProfile())) {
+      delete combatState.transformations.active;
       scheduleCharacterSave();
       emitStateChange();
     }
@@ -5567,6 +5719,7 @@
     if (!initialized || currentMode !== "tabletop") return;
     renderSummary();
     globalScope.TabletopStates?.render();
+    globalScope.TabletopDruid?.render?.();
     renderKeyStats();
     renderHealth();
     renderConditions();
@@ -5604,6 +5757,7 @@
     const previousConditions = combatState.activeConditions;
     combatState =
       normalizeCombatState(data);
+    loadActiveTransformation();
     restoringState = true;
     try {
       applyRestoredState(previousConditions);
@@ -5999,7 +6153,13 @@
 
     combatState.temporaryHp =
       snapshot.temporaryHp;
-    if (combatState.druid) combatState.druid.formKey = snapshot.druidFormKey || "";
+    if (combatState.druid) {
+      combatState.druid.formKey = snapshot.druidFormKey || "";
+      if (snapshot.druidItemCrForm) combatState.druid.itemCrForm = true;
+      else delete combatState.druid.itemCrForm;
+    }
+    if (snapshot.activeTransformation) combatState.transformations.active = snapshot.activeTransformation;
+    else delete combatState.transformations.active;
     combatState.activeStates = snapshot.activeStates;
     if (snapshot.polymorphConcentration) setConcentrationSpellId("polymorph", "", { silent: true });
     if (snapshot.relentlessRageSpent !== undefined) {
@@ -8027,6 +8187,16 @@
     createSpellSlotFromPoints,
     getDruidContext,
     getDruidForm,
+    getShapeForm,
+    getShapeEquipment,
+    getActiveTransformation,
+    getTransformationContext,
+    setTransformationKnown,
+    commitTransformation,
+    endTransformation,
+    setTransformationActionUsed,
+    isTransformationActionUsed,
+    loadActiveTransformation,
     getDruidFormName,
     getDruidMissingForms,
     getDruidMissingFormKey,

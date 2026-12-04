@@ -364,6 +364,7 @@
 
   const getPolymorph = () => tabletop()?.getActiveStateRecord?.(POLYMORPH_ID);
   const polymorphBlocker = () => {
+    if (tabletop()?.getActiveTransformation?.()) return "請先解除目前形態，再套用變形術。";
     if (tabletop()?.getDruidForm()) return "請先解除荒野形態，再套用變形術。";
     if (getPolymorph()) return "請先解除目前的變形，再選擇野獸。";
     return "";

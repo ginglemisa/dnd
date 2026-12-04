@@ -929,6 +929,26 @@ assert.deepEqual(buildItemRolls("scorching-ray", { numbers: { saveDc: 13, attack
   ["1d20+5", "2d6"], "物品固定的攻擊加值取代角色的法術攻擊");
 assert(buildItemRolls("scorching-ray", { numbers: { saveDc: 13, attackBonus: 5 } })[1].detail.includes("豁免 DC 13"), "物品的 DC 寫在擲骰說明");
 
+rollSandbox.getActiveMagicEffects = () => ({ spellDamage: 4, spellHealing: 2, sources: [{ label: "護符", spellDamage: 4, spellHealing: 2 }] });
+assert.deepEqual(buildRolls("eldritch-blast").map(roll => roll.expression), ["1d20+7", "1d10+4", "1d20+7", "1d10+4"]);
+assert.match(buildRolls("fire-bolt")[1].detail, /護符 \+4/u);
+assert.equal(buildItemRolls("heal")[0].fixed, 72);
+assert.equal(buildRolls("cure-wounds", 1)[0].expression, "2d8+3+2");
+assert.equal(buildRolls("false-life", 1)[0].expression, "2d4+4");
+assert.equal(buildRolls("heroes-feast", 6)[0].expression, "2d10");
+assert.equal(buildItemRolls("heal", { storedSpell: true, numbers: { modifier: 2, characterLevel: 5, proficiencyBonus: 3 } })[0].fixed, 70);
+const strike = characterLevel => catalog.resolveCastOutcomes("true-strike", {
+  characterLevel, spellcastingModifier: 4, proficiencyBonus: 3, modifiers: [{ kind: "damage", value: 4 }]
+})[0];
+assert.equal(strike(1).weaponBonusDamage, undefined);
+assert.deepEqual([strike(5).expression, strike(5).weaponBonusDamage], ["1d20+7", "1d6+4"]);
+rollSandbox.getActiveEffectSpellBonuses = () => [{ label: "星火專長", damage: 3, healing: 1 }, { label: "限定職業", classId: "other", damage: 9 }];
+assert.equal(buildRolls("fire-bolt")[1].expression, "2d10+7", "the feat and item each contribute once to a damage roll");
+assert.equal(buildItemRolls("heal")[0].fixed, 73, "fixed spell healing includes the feat and the equipped item");
+assert.equal(buildRolls("false-life", 1)[0].expression, "2d4+4", "spell healing grants skip temporary HP");
+delete rollSandbox.getActiveEffectSpellBonuses;
+delete rollSandbox.getActiveMagicEffects;
+
 rollFields["spell-attack-bonus"] = "-2";
 assert.equal(buildRolls("fire-bolt")[0].expression, "1d20-2");
 rollFields["spell-attack-bonus"] = "+0";

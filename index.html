@@ -137,7 +137,7 @@
   <link rel="stylesheet" href="css/base.css?v=20261204-character-selection">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261204-mobile-preview-fixes">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261204-character-selection">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261205-homebrew">
   <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261204-mobile-official-tips">
@@ -164,10 +164,10 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261204-resolution" defer></script>
-  <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261204-resolution" defer></script>
-  <script src="character-rules.js?v=20261204-workspace" defer></script>
+  <script src="spell-list.js?v=20261204-item-spell-bonus" defer></script>
+  <script src="condition.js?v=20261205-homebrew" defer></script>
+  <script src="action-panel.js?v=20261205-homebrew" defer></script>
+  <script src="character-rules.js?v=20261205-homebrew" defer></script>
   <script src="app-dialog.js?v=20261204-user-class-spell-storage" defer></script>
   <script src="subclass-control.js?v=20261204-workspace" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
@@ -176,25 +176,26 @@
   <script src="workspace-ui.js?v=20261204-journal-import-choice" defer></script>
   <script src="workspace-app.js?v=20261204-character-selection" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-resolution.js?v=20261204-ammunition" defer></script>
+  <script src="tabletop-resolution.js?v=20261204-item-spell-bonus" defer></script>
   <script src="tabletop-resolution-editor.js?v=20261204-resolution" defer></script>
-  <script src="user-content.js?v=20261204-homebrew-backup-copy" defer></script>
-  <script src="user-class-editor.js?v=20261204-library-editor" defer></script>
+  <script src="transformation.js?v=20261205-homebrew" defer></script>
+  <script src="user-content.js?v=20261205-homebrew" defer></script>
+  <script src="user-class-editor.js?v=20261205-homebrew" defer></script>
   <script src="adventure-journal.js?v=20261204-character-selection" defer></script>
-  <script src="tabletop-mode.js?v=20261204-resolution" defer></script>
+  <script src="tabletop-mode.js?v=20261205-homebrew" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
-  <script src="creature-dialog.js?v=20261203-state-disclosure" defer></script>
+  <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-states.js?v=20261204-user-class-states" defer></script>
-  <script src="tabletop-druid.js?v=20261203-toggle-copy" defer></script>
+  <script src="tabletop-druid.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-actions.js?v=20261204-ammunition" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261204-ammunition" defer></script>
-  <script src="tabletop-spells.js?v=20261204-ammunition" defer></script>
+  <script src="tabletop-actions.js?v=20261205-homebrew" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261205-homebrew" defer></script>
+  <script src="tabletop-spells.js?v=20261205-homebrew" defer></script>
   <script src="legal-modal.js?v=20261204-character-selection" defer></script>
   <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
-  <script src="quick-build.js?v=20261201-user-background" defer></script>
-  <script src="spellbook.js?v=20261204-user-class-grants" defer></script>
-  <script src="spell-management.js?v=20261204-workspace" defer></script>
+  <script src="quick-build.js?v=20261205-homebrew" defer></script>
+  <script src="spellbook.js?v=20261205-homebrew" defer></script>
+  <script src="spell-management.js?v=20261205-homebrew" defer></script>
   <script src="share-readonly.js?v=20261204-user-class-casting" defer></script>
   <script src="class-option-memory.js?v=20261204-workspace" defer></script>
   <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
@@ -405,6 +406,7 @@
 
     <section id="tabletop-panel-overview" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-overview" data-tabletop-panel="overview">
       <section id="tabletop-druid-overview" class="druid-card" aria-label="荒野形態" hidden></section>
+      <div id="tabletop-transformation-overview" hidden></div>
       <section id="tabletop-state-overview" aria-label="可啟用的跑團狀態" hidden></section>
 
     <div id="tabletop-ability-modifiers" class="tabletop-ability-modifiers" aria-label="六大屬性加值"></div>
@@ -533,6 +535,7 @@
 
     <section id="tabletop-panel-skills" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-skills" data-tabletop-panel="skills" hidden>
       <section id="tabletop-druid-skills" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <div id="tabletop-transformation-skills" hidden></div>
       <div id="tabletop-state-skills" hidden></div>
       <section class="tabletop-section tabletop-saving-throws" aria-labelledby="tabletop-saving-throws-title">
         <div class="tabletop-section-heading"><h2 id="tabletop-saving-throws-title">屬性豁免</h2></div>
@@ -557,6 +560,7 @@
 
     <section id="tabletop-panel-actions" class="tabletop-panel" role="tabpanel" aria-labelledby="tabletop-tab-actions" data-tabletop-panel="actions" hidden>
       <section id="tabletop-druid-actions" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <div id="tabletop-transformation-actions" hidden></div>
       <div id="tabletop-state-actions" hidden></div>
       <p id="tabletop-actions-notice" class="tabletop-panel-intro tabletop-panel-notice" hidden></p>
 
@@ -601,6 +605,7 @@
         <h2>法術</h2>
       </header>
       <section id="tabletop-druid-spells" class="druid-strip" aria-label="荒野形態狀態" hidden></section>
+      <div id="tabletop-transformation-spells" hidden></div>
       <div id="tabletop-state-spells" hidden></div>
       <div id="tabletop-concentration-spells" class="tabletop-concentration-list tabletop-concentration-list--spells" aria-live="polite" hidden></div>
       <div id="tabletop-spells-empty" class="tabletop-empty-state" hidden></div>
@@ -1866,6 +1871,8 @@ function syncAutomaticKeyStatsMode({ refresh = true } = {}) {
 
 // 由關轉開：只有會改到不同的數字才確認；取消就維持關閉。
 async function handleAutomaticKeyStatsToggle(event) {
+  // 讀檔在裝備與角色欄位全部還原後才重算。中途派送的 change 不應打開手動切換的確認視窗。
+  if (characterStateLoadDepth) return;
   const toggle = event.currentTarget;
   if (toggle.checked) {
     const changes = countDerivedCheckChanges();
@@ -4694,7 +4701,7 @@ function finishDerivedChecksLoad(data) {
   syncAutomaticKeyStatsMode({ refresh: false });
 }
 </script>
-<script src="pdf-launcher.js?v=20261202-multiclass-c7h"></script>
+<script src="pdf-launcher.js?v=20261205-homebrew"></script>
 
 <script>
 // ====== 裝備,武器,法術相關工具 ======
@@ -6313,6 +6320,7 @@ function updateEquipmentLoadoutSummary() {
     magic.sources.length && buildEquipmentSummaryRow("魔法物品", "魔法物品", magic.sources.map(source => [
       source.label, source.ac ? `AC${formatSigned(source.ac)}` : "", source.saves ? `豁免${formatSigned(source.saves)}` : "",
       source.spellAttack ? `法術命中${formatSigned(source.spellAttack)}` : "", source.spellSaveDc ? `法術DC${formatSigned(source.spellSaveDc)}` : "",
+      source.spellDamage ? `法術傷害${formatSigned(source.spellDamage)}` : "", source.spellHealing ? `法術治療量${formatSigned(source.spellHealing)}` : "",
       ...Object.entries(source.skills || {}).map(([skill, bonus]) => `${skill}${formatSigned(bonus)}`),
       source.checks ? `屬性檢定${formatSigned(source.checks)}` : "", source.proficiencyBonus ? `熟練加值${formatSigned(source.proficiencyBonus)}` : "",
       source.hitPointsPerLevel ? `生命值上限每級${formatSigned(source.hitPointsPerLevel)}` : "",
@@ -7073,7 +7081,7 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261204-character-selection"></script>
+<script src="sheet-spells.js?v=20261205-homebrew"></script>
 <script src="rule-tips.js?v=20261204-mobile-official-tips"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
@@ -7325,7 +7333,7 @@ const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100,
 // 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 9;
+const CHARACTER_STATE_VERSION = 10;
 const PROTECTED_AUTO_SAVE_MARKER = JSON.stringify({ [CHARACTER_STATE_VERSION_KEY]: CHARACTER_STATE_VERSION, __autosaveProtected: true });
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
@@ -7596,6 +7604,8 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   // 7 → 8：內容不變。舊頁面的起始職業下拉會清空陌生的自創職業，必須在還原前拒讀。
   data => data,
   // 8 → 9：舊頁面重寫跑團自訂按鈕時會丟掉結算步驟。
+  data => data,
+  // 9 → 10：舊頁面會丟掉自創職業的法術書收錄。
   data => data
 ]);
 function isUsedCountCheckbox(el) {
@@ -7809,9 +7819,24 @@ function validateCharacterState(data, { library } = {}) {
         if (depth === 0 && key === "__tabletopActionPreferences"
             && (!child || typeof child !== "object" || Array.isArray(child) || child.version !== 1)) throw new TypeError("跑團按鈕設定格式不正確");
         if (depth === 0 && key === "__inventory" && !isValidInventoryState(child)) throw new TypeError("物品欄格式不正確或物品過多");
+        if (depth === 0 && key === "__userClassSpellbooks" && !window.Spellbook?.isValidClassBookState(child)) {
+          throw new TypeError("自創職業法術書格式不正確");
+        }
         if (depth === 0 && key === "magic-item-acquire" && typeof child !== "boolean") throw new TypeError("魔法物品開關格式不正確");
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
         if (depth === 0 && key === "activeStates" && !isValidActiveStates(child)) throw new TypeError("開關狀態格式不正確");
+        if (depth === 0 && key === "druid" && child?.itemCrForm !== undefined
+            && (child.itemCrForm !== true || typeof child.formKey !== "string"
+              || !Array.isArray(child.knownForms) || !child.knownForms.includes(child.formKey))) {
+          throw new TypeError("荒野形態的物品加成紀錄格式不正確");
+        }
+        if (depth === 0 && key === "transformations") {
+          if (!window.Transformation?.normalizeState(child)) throw new TypeError("自創變身紀錄格式不正確");
+          if (child.active && (data.druid?.formKey
+              || (Array.isArray(data.activeStates) && data.activeStates.some(state => state?.id === "spell-polymorph")))) {
+            throw new TypeError("同一角色不能同時維持兩種形態");
+          }
+        }
         if (depth === 0 && key === "userClassEntities" && !window.TabletopMode?.logic?.isValidUserClassEntities(child)) {
           throw new TypeError("自創職業衍生物紀錄格式不正確");
         }
@@ -8170,6 +8195,8 @@ function collectStateObject(options = {}) {
   data.__pactTomeSpellSelection = getPactTomeSpellSelection();
   data.__pactTomeInvocationSelected = pactTomeInvocationRemembered || hasWarlockInvocation("warlock-pact-of-the-tome");
   data.__wizardSpellbook = window.Spellbook?.getState() || { version: 1, spellIds: [] };
+  const userClassSpellbooks = window.Spellbook?.getClassBookState();
+  if (userClassSpellbooks && Object.keys(userClassSpellbooks).length) data.__userClassSpellbooks = userClassSpellbooks;
   data.__bardMagicalDiscoverySelection = getBardMagicalDiscoverySelection();
   data.__classFeatureCantrips = window.SpellManagement?.collectClassFeatureCantrips() || {};
   if (window.Inventory) data.__inventory = window.Inventory.getState();
@@ -8291,12 +8318,21 @@ function isShareFieldRelevant(id, data) {
 
 function collectShareState() {
   const data = collectStateObject({ includeMoneyLogs: false });
+  const sharedBooks = window.Spellbook?.getClassBookState({ share: true });
+  if (sharedBooks && Object.keys(sharedBooks).length) data.__userClassSpellbooks = sharedBooks;
+  else delete data.__userClassSpellbooks;
   // 自訂專長另外處理：等其他欄位篩完，只帶分享資料裡有被選到的那幾個。
   delete data.__userContent;
   // Share character choices, preserving the existing exclusion of live combat state.
   // 兼職（C7）：角色有德魯伊這個職業（起始或兼職）就分享已知形態。
   if (stateHasClass(data, "druid") && data.druid?.knownForms?.length) data.druid = { knownForms: [...data.druid.knownForms] };
   else delete data.druid;
+  if (data.transformations) {
+    const activeFeatures = new Set((window.UserContent?.getTransformationFeatures?.() || []).map(feature => feature.featureId));
+    const known = Object.fromEntries(Object.entries(data.transformations.known).filter(([id]) => activeFeatures.has(id)));
+    if (Object.keys(known).length) data.transformations = { known };
+    else delete data.transformations;
+  }
   data.__shareStateVersion = SHARE_STATE_VERSION;
   // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享；全空時省略，不讓網址變長。頭像不分享。自創法術在內容庫（__userContent，只帶用到的）。
   const actionPreferences = window.TabletopMode?.getTabletopActionPreferences?.();
@@ -8596,6 +8632,7 @@ function applyStateObjectNow(data) {
     // 能力自選法術（法師爐火純青、成名法術）只能選法術書裡的法術：第 2 版以上的法術書先還原，
     // 來源同步與免費次數還原才看得到書（舊版法術書仍由下方 Spellbook.restoreState 依準備法術補上）。
     if (data.__wizardSpellbook?.version >= 2) window.Spellbook?.setState(data.__wizardSpellbook, { sync: false });
+    window.Spellbook?.setClassBookState(data.__userClassSpellbooks);
     // Both legacy source helpers reconcile the complete source list.
     syncMagicInitiateDerivedSpellRows();
     applyClassFeatureCantrips(data.__classFeatureCantrips);
@@ -9423,7 +9460,7 @@ function saveAllFields({ preserveProtection = false } = {}) {
   const savedPreparations = spells?.automaticPreparations;
   // 換職後仍可能保留舊主職的能力選擇或用量，完整匯入到新裝置時也要保護。
   const hasRememberedClassFeature = [data[USER_CONTENT_PICKS_STATE_KEY], data.builtInResourceUsage,
-    data.__classFeatureCantrips, spells?.freeUses].some(values =>
+    data.__classFeatureCantrips, data.__userClassSpellbooks, spells?.freeUses].some(values =>
     Object.keys(values || {}).some(key => /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}(?:-|$)/u.test(key)));
   // v7 的讀檔硬上限是四件，新版降級後保留的第 5、6 件也走專用格。
   const hasExtendedAttunement = (data.__inventory?.items?.filter(entry => entry.attuned).length || 0) > 4;
@@ -9431,6 +9468,7 @@ function saveAllFields({ preserveProtection = false } = {}) {
     || isUserClass(data.class) || data.__multiclass?.classes?.some(entry => isUserClass(entry.classId))
     || Object.hasOwn(data.__inventory || {}, "equipped") || data.__inventory?.items?.some(entry => entry.crafted || entry.storedSpell)
     || hasExtendedAttunement || hasRememberedClassFeature || data.userClassEntities?.length
+    || data.transformations || data.druid?.itemCrForm
     || spells?.entries?.some(entry => isUserClass(entry.spellClass))
     || isUserClass(savedPreparations?.classId) || savedPreparations?.entries?.some(entry => isUserClass(entry.spellClass));
   const saved = protect ? writeProtectedAutosave(json) : window.dndStorage.setItem(AUTO_SAVE_KEY, json);
@@ -10132,6 +10170,31 @@ function remapImportedUserClassEntities(data, renamed) {
   return { ...data, userClassEntities };
 }
 
+function remapImportedTransformations(data, renamed) {
+  if (!data.transformations || !renamed?.length) return data;
+  const owners = new Map();
+  const creatures = new Map();
+  for (const { kind, sourceId, id } of renamed) {
+    if (kind === "classes" || kind === "subclasses") owners.set(sourceId, id);
+    if (kind === "creatures") creatures.set(sourceId, id);
+  }
+  const featureId = id => {
+    const owner = id.replace(/-f[1-9][0-9]{0,2}$/u, "");
+    return (owners.get(owner) || owner) + id.slice(owner.length);
+  };
+  const creatureId = id => creatures.get(id) || id;
+  const { known, active, used } = data.transformations;
+  const actionKey = key => {
+    const separator = key.indexOf(":");
+    return creatureId(key.slice(0, separator)) + key.slice(separator);
+  };
+  return { ...data, transformations: {
+    known: Object.fromEntries(Object.entries(known).map(([id, forms]) => [featureId(id), forms.map(creatureId)])),
+    ...(used ? { used: Object.fromEntries(Object.entries(used).map(([id, entries]) => [featureId(id), entries.map(actionKey)])) } : {}),
+    ...(active ? { active: { ...active, featureId: featureId(active.featureId), formId: creatureId(active.formId) } } : {})
+  } };
+}
+
 // 本機搬家（規劃 21.35）：autosave 帶舊的自訂背景（__customBackground，第 5 版以前）時，開頁先搬：
 // 1. 轉到第 5 版、拿出舊背景，併進內容庫（mergeLibrary：同編號同內容略過，同編號不同內容另存新編號）；
 // 2. 轉成目前版本（背景換成作品 ID、拿掉 __customBackground），寫回 autosave。重做也沒關係（編號照內容算、同內容略過）。
@@ -10243,6 +10306,7 @@ function restoreAllFields() {
           imported = remapRenamedUserBackground(imported, remaps);
           imported = remapImportedStoredSpells(imported, remaps);
           imported = remapImportedUserClassEntities(imported, remaps);
+          imported = remapImportedTransformations(imported, remaps);
         }
         window.UserContent?.load();
         // 跑團偏好（自訂按鈕、隱藏按鈕、戰鬥筆記）先還原、再還原角色，和分享頁一致（規劃 21.5：自創法術搬進內容庫後，

@@ -70,16 +70,11 @@ async function autoPrepareSpellFromFeature(spellId, triggerEl) {
     window.Spellbook?.openReadOnly(spellId, triggerEl, { stateNote: "分享模式不可將此法術加入準備清單。" });
     return;
   }
-  // 有法術書時（法師或手動管理法術），法師法表的 1 環以上法術詳情多一個「寫入法術書」。
-  const canWriteSpellbook = window.Spellbook?.canWriteSpell(spellId) === true;
-  const alreadyRecorded = canWriteSpellbook && window.Spellbook?.getState().spellIds.includes(spellId);
-  const detailOptions = canWriteSpellbook ? {
+  const books = window.Spellbook?.writingTargets(spellId) || [];
+  const alreadyRecorded = books.length > 0 && books.every(book => book.recorded);
+  const detailOptions = books.length ? {
     spellbookAlreadyRecorded: alreadyRecorded, stateNote: alreadyRecorded ? "此法術已在法術書中。" : "",
-    onWriteSpellbook: () => {
-      if (!window.Spellbook?.addWizardSpell(spellId)) return false;
-      window.AppDialog.notify(`已將「${spell.nameZh}」寫入法術書。`);
-      return true;
-    }
+    onWriteSpellbook: trigger => window.Spellbook.writeFromDetail(spellId, trigger)
   } : {};
   if (!(await window.quickBuild?.openSpellPrepareDetail?.(spellId, triggerEl, detailOptions))) return;
   const api = window.SpellManagement;

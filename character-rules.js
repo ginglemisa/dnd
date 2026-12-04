@@ -760,7 +760,7 @@
   // 形狀同 user-content.js 的 normalizeGrants：acBonus／speedBonus 是 { value, condition? }，hitPoints 是 { perLevel } 或 { fixed }，
   // unarmoredAc 是 { ability 或 base, condition }，mediumArmorDexMax 是 3（7a）；saveBonus 是 { value, saves? }、checkBonus 是 { value, skills? }
   // （沒寫範圍是全部；checkBonus 全部時也加先攻）、initiativeBonus 是 { value }、attackBonus 是 { attack?, damage?, weapons? }、
-  // spellBonus 是 { attack?, dc? }（7b）。內建魔法物品照舊在 getActiveMagicEffects()。
+  // spellBonus 是 { attack?, dc?, damage?, healing? }。魔法物品的 effects 由 getActiveMagicEffects() 彙總。
   // 條件只開一組固定的選項（20.4；21.33 多開 armor、notHeavyArmor），沒寫是一律。
   const EFFECT_CONDITION_LABELS = Object.freeze({
     armor: "穿著護甲時", noArmor: "沒穿護甲時", noShield: "沒拿盾牌時", unarmored: "沒穿護甲也沒拿盾牌時", notHeavyArmor: "沒穿重甲時"
@@ -938,10 +938,12 @@
     return !item.weapons || (item.weapons === "ranged" ? ranged : !ranged);
   }
 
-  /** 法術加值（7b）：[{ name, kindLabel, label, attack, dc }]（只有固定數字，沒加是 0）。 */
+  /** 生效的房規與職業法術加值，保留來源供施法與結算顯示。 */
   function getActiveEffectSpellBonuses(sources = getActiveEffectSources()) {
     return getActiveEffectBonusEntries("spellBonus", sources).map(entry => ({ name: entry.name, kindLabel: entry.kindLabel, label: entry.label,
-      state: entry.state, classId: entry.source?.builtin ? entry.value?.classId || "" : "", attack: Number.isInteger(entry.value?.attack) ? entry.value.attack : 0, dc: Number.isInteger(entry.value?.dc) ? entry.value.dc : 0 }));
+      state: entry.state, classId: entry.source?.builtin ? entry.value?.classId || "" : "",
+      attack: Number.isInteger(entry.value?.attack) ? entry.value.attack : 0, dc: Number.isInteger(entry.value?.dc) ? entry.value.dc : 0,
+      damage: Number.isInteger(entry.value?.damage) ? entry.value.damage : 0, healing: Number.isInteger(entry.value?.healing) ? entry.value.healing : 0 }));
   }
 
   function getEffectStateLabel(stateId) {
@@ -2112,7 +2114,7 @@
    * - ac.armor、ac.shield：魔法護甲穿著、魔法盾牌持用中才算（盾牌訓練等既有條件由呼叫端判斷）；ac.other 是戒指、斗篷等其他物品。
    * - saves：有基本款的物品持有就算（吉兆之刃不必手持）。
    * - condition held 要裝備在手上，unarmored 要沒穿護甲且沒用盾牌。
-   * - spellAttack、spellSaveDc：法術攻擊與法術豁免 DC 加值，條件同 saves。
+   * - spellAttack、spellSaveDc：法術攻擊與法術豁免 DC 加值；自訂裝備必須裝備中。spellDamage、spellHealing 是生效物品對法術結算的固定加值。
    * - deathSave：死亡豁免原骰的下限（癒合護墜，effects.deathSaveMinimum）與來源物品名稱，條件同技能加值（裝備著才算）。
    * - sources：不靠裝備位置的加值來源 [{ label, ac, saves, spellAttack, spellSaveDc }]，裝備摘要顯示用。
    * - hands 的其他欄位（只影響那一手的武器）：sources [{ label, attack, damage }]（attack、damage 的各來源；label 是來源名稱接起來）、
@@ -2150,6 +2152,8 @@
       saves: 0,
       spellAttack: 0,
       spellSaveDc: 0,
+      spellDamage: 0,
+      spellHealing: 0,
       sources: [],
       abilities: {},
       hints: [],
@@ -2225,6 +2229,7 @@
         const alsoPool = action.alsoPool ? charges.find(item => item.id === action.alsoPool) || null : null;
         result.actions.push({ uid: entry.uid, itemId: rule.id, label, action, pool, ...(alsoPool ? { alsoPool } : {}) });
       });
+      if (rule.source === "user" && !equipped) return;
       const effects = catalog.getEffects(entry.magic.id, selection);
       // 屬性效果寫 when: owned 時持有（需同調的已同調）就算，不看穿戴或手持（雷鳴巨棒、雷神之錘）。
       Object.entries(effects.abilities || {}).forEach(([ability, { when, ...effect }]) => {
@@ -2270,7 +2275,10 @@
           }
         });
       }
-      const source = { label, ac: transferred, saves: effects.saves || 0, spellAttack: effects.spellAttack || 0, spellSaveDc: effects.spellSaveDc || 0, hitPointsPerLevel };
+      const spellActive = equipped || rule.source !== "user";
+      const source = { label, ac: transferred, saves: effects.saves || 0, hitPointsPerLevel,
+        spellAttack: spellActive ? effects.spellAttack || 0 : 0, spellSaveDc: spellActive ? effects.spellSaveDc || 0 : 0,
+        spellDamage: equipped ? effects.spellDamage || 0 : 0, spellHealing: equipped ? effects.spellHealing || 0 : 0 };
       // 技能、檢定、熟練加值、移動與武器熟練：物品生效（裝備著，或沒有基本款的依使用方式）才算。
       if (equipped) {
         source.skills = { ...(effects.skills || {}) };
@@ -2305,7 +2313,7 @@
       }
       result.ac.other += transferred;
       if (effects.ac && !(effects.acCondition === "unarmored" && (context.wearingArmor || context.usingShield))) {
-        if (rule.category !== "armor" && rule.category !== "weapon") {
+        if ((rule.category !== "armor" && rule.category !== "weapon") || (rule.source === "user" && rule.category === "weapon" && hand)) {
           result.ac.other += effects.ac;
           source.ac += effects.ac;
         } else if (kind === "armor" && entry.slot === "armor") result.ac.armor += effects.ac;
@@ -2314,7 +2322,9 @@
       result.saves += source.saves;
       result.spellAttack += source.spellAttack;
       result.spellSaveDc += source.spellSaveDc;
-      if (source.ac || source.saves || source.spellAttack || source.spellSaveDc || source.hitPointsPerLevel || source.checks
+      result.spellDamage += source.spellDamage;
+      result.spellHealing += source.spellHealing;
+      if (source.ac || source.saves || source.spellAttack || source.spellSaveDc || source.spellDamage || source.spellHealing || source.hitPointsPerLevel || source.checks
         || source.proficiencyBonus || source.speed || source.initiative || Object.keys(source.skills || {}).length) result.sources.push(source);
     });
     return result;
@@ -2944,11 +2954,17 @@
    * 某個德魯伊等級的荒野形態 CR 上限：{ maxCr, base（德魯伊本身）, sources: [{ label, value, grant }]（生效的給予，大的在前） }。
    * grants 省略時讀目前的角色（getDruidWildShapeCrGrants）。
    */
-  function getDruidWildShapeMaxCr(level, grants = getDruidWildShapeCrGrants()) {
+  function getDruidWildShapeMaxCr(level, grants = getDruidWildShapeCrGrants(), { wear, includeItems = true } = {}) {
     const numeric = Number.parseInt(level, 10) || 0;
     const base = getDruidWildShapeRules(numeric).maxCr;
     const sources = grants.filter(item => numeric >= item.level).map(item => ({ label: item.label, value: wildShapeCrOfGrant(item.grant, numeric), grant: item.grant }))
-      .filter(item => Number.isFinite(item.value)).sort((a, b) => b.value - a.value);
+      .filter(item => Number.isFinite(item.value));
+    if (includeItems && numeric >= 2) {
+      sources.push(...(globalScope.Transformation?.boosts("druid-wild-shape", wear) || []).map(item => ({
+        ...item, item: true
+      })));
+    }
+    sources.sort((a, b) => b.value - a.value);
     return { maxCr: Math.max(base, ...sources.map(item => item.value)), base, sources };
   }
 

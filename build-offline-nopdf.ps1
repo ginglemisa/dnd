@@ -551,7 +551,7 @@ assert(!html.includes("async function createShortShareUrl("));
 for (const match of html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
   new vm.Script(match[1]);
 }
-const stateScripts = ["tabletop-mode.js", "bestiary-viewer.js", "creature-dialog.js", "tabletop-states.js", "tabletop-druid.js"];
+const stateScripts = ["transformation.js", "tabletop-mode.js", "bestiary-viewer.js", "creature-dialog.js", "tabletop-states.js", "tabletop-druid.js"];
 let previousStateScript = -1;
 for (const file of stateScripts) {
   const index = html.indexOf('data-offline-source="' + file + '?');

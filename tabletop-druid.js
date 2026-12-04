@@ -7,6 +7,7 @@
   const api = () => globalScope.TabletopMode;
   const context = () => api().getDruidContext();
   const form = () => api().getDruidForm();
+  const shapeForm = () => api().getShapeForm();
   const beastForms = () => globalScope.getDruidBeastForms?.() || [];
   // 資料卡（bestiary-viewer.js，怪物資料只有 SRD 版；自創生物照它自己的資料畫）；沒有資料時一句說明。
   const beastCard = key => globalScope.BestiaryViewer?.createCardElement?.(key) || el("p", "找不到野獸資料。");
@@ -512,8 +513,10 @@
     const capLine = el("p", "", "druid-known__cap");
     const crText = globalScope.formatCrNumber?.(cap.maxCr) ?? String(cap.maxCr);
     const source = cap.sources.find(item => item.value >= cap.maxCr && item.value > cap.base);
+    const sourceText = source ? (source.item ? `${source.label}：CR ${crText}`
+      : `${source.label}：${globalScope.describeWildShapeCrGrant?.(source.grant) || ""}`) : `德魯伊 ${c.level} 級`;
     capLine.append(el("strong", `CR 上限 ${crText}`),
-      document.createTextNode(`（${source ? `${source.label}：${globalScope.describeWildShapeCrGrant?.(source.grant) || ""}` : `德魯伊 ${c.level} 級`}）・${c.rules.flight ? "可以飛行（8 級起）" : "8 級起才能變成會飛的野獸"}`));
+      document.createTextNode(`（${sourceText}）・${c.rules.flight ? "可以飛行（8 級起）" : "8 級起才能變成會飛的野獸"}`));
     head.append(capLine, el("p", `可知 ${c.rules.known} 種；升級會增加，長休可以換 1 種。這裡也可以修正選錯的。`, "druid-known__intro"));
     content.append(head);
     const count = el("p", "", "druid-known-count");
@@ -675,19 +678,34 @@
   // 動作 key（druid-beast-<key>-<id>）與偏好 key（official:<mode>:…）不變，隱藏偏好照常生效。
   // 「解除荒野形態」（druid-end-wild-shape）不再列出（5e）：解除在總覽卡、其他分頁的狀態列與「荒野形態」說明的第一行；舊的隱藏偏好留著不影響。
   function getActionOptions(mode) {
-    const beast = form(), options = [];
+    const beast = shapeForm(), options = [];
+    const active = api().getActiveTransformation();
     for (const action of beast?.actions || []) {
       if (action.mode !== mode || Number.isFinite(action.hit)) continue;
-      options.push({ key: `druid-beast-${beast.key}-${action.id}`, label: action.name, description: action.text || "",
+      const key = active ? `${active.featureId}-shape-${beast.key}-${action.id}` : `druid-beast-${beast.key}-${action.id}`;
+      options.push({ key, label: action.name, description: action.text || "",
         beastActionId: action.id, source: nameOf(beast.key) });
+    }
+    if (globalScope.SHARE_MODE !== true) {
+      for (const profile of globalScope.UserContent?.getTransformationFeatures?.() || []) {
+        if (profile.mode !== mode && !(mode === "action" && profile.mode === "free")) continue;
+        options.push({ key: `${profile.featureId}-transformation`, label: profile.name, transformationId: profile.featureId,
+          description: `${globalScope.Transformation.modeLabel(profile.mode)}・最多 ${profile.hours} 小時` });
+      }
     }
     return options.map(option => ({ ...option, preferenceKey: `official:${mode}:${option.key}` }));
   }
 
   // 「荒野形態」等選項的控制列：放在說明上方（標題下第一行），主按鈕＋次數；變形中是「解除形態｜更換形態｜剩 2／3」。
   function appendActionControl(target, option) {
+    if (option.transformationId) {
+      const c = api().getTransformationContext(option.transformationId);
+      if (c) target.append(primaryButton(c.active ? "更換形態" : "變身",
+        trigger => globalScope.Transformation.open(option.transformationId, trigger), !c.known.length || !c.resource.enough || c.incapacitated));
+      return;
+    }
     if (option.beastActionId) {
-      const beast = form();
+      const beast = shapeForm();
       const action = beast?.actions.find(item => item.id === option.beastActionId);
       if (action) appendBeastAction(target, beast, action);
       return;
@@ -728,7 +746,10 @@
     target.append(section);
   }
 
-  const isUsed = (beast, action) => context().druid.beastUsed.includes(`${beast.key}:${action.id}`);
+  const isUsed = (beast, action) => {
+    const active = api().getActiveTransformation();
+    return active ? api().isTransformationActionUsed(action.id) : context().druid.beastUsed.includes(`${beast.key}:${action.id}`);
+  };
 
   // 充能／每日能力：「已使用」勾選（勾＝使用、取消＝恢復），充能另有「擲充能」；比照資源頁的勾選做法。
   function createRecoveryControls(beast, action) {
@@ -739,7 +760,9 @@
     const checkbox = checkField(wrap, "已使用", used);
     checkbox.setAttribute("aria-label", `${action.name}已使用`);
     checkbox.addEventListener("change", () => {
-      const result = api().commitDruidOperation(checkbox.checked ? "beast-use" : "beast-recharge", { actionId: action.id }, context().token);
+      const result = api().getActiveTransformation()
+        ? api().setTransformationActionUsed(action.id, checkbox.checked)
+        : api().commitDruidOperation(checkbox.checked ? "beast-use" : "beast-recharge", { actionId: action.id }, context().token);
       if (!result.ok) {
         checkbox.checked = !checkbox.checked;
         globalScope.AppDialog.notify(result.message, { tone: "error" });
@@ -752,7 +775,7 @@
 
   // 野獸動作的說明（行動頁「可用選項」的說明區）：句子裡的骰子直接可以按（5e），沒有骰子時照原文。
   function renderBeastDescription(target, option) {
-    const beast = form();
+    const beast = shapeForm();
     const action = beast?.actions.find(item => item.id === option.beastActionId);
     if (!action?.textParts) { target.textContent = option.description; return; }
     globalScope.CreatureDialog.appendTextParts(target, action.textParts, `${nameOf(beast.key)}${action.name}`, action.recovery && isUsed(beast, action));
@@ -784,13 +807,12 @@
 
   // 行動頁武器區：野獸的攻擊卡（特性只在總覽的狀態卡寫一次，5e）＋穿戴／持用的武器。
   function renderBeastWeapons(target, getWeaponData, createWeaponSummary) {
-    const beast = form();
+    const beast = shapeForm();
     if (!beast) return false;
-    const c = context();
     const wrap = el("div", "", "druid-beast-attacks");
     wrap.append(el("h3", `${nameOf(beast.key)}的攻擊`, "druid-beast-attacks__title"));
     if (!diceEnabled()) wrap.append(diceOffNote());
-    const primalNote = primalStrikeNote();
+    const primalNote = api().getActiveTransformation() ? "" : primalStrikeNote();
     const attacks = beast.actions.filter(item => Number.isFinite(item.hit));
     wrap.append(...attacks.map(action => globalScope.CreatureDialog.createBeastAttackCard(action, {
       creatureName: nameOf(beast.key),
@@ -803,7 +825,8 @@
     const main2Shield = document.getElementById("offHandAsMain")?.checked === true
       && globalScope.isEffectiveEquippedShield?.();
     const hands = main2Shield ? ["main"] : ["main", "off"];
-    const weapons = hands.filter(hand => c.druid.equipment[hand] === "wear").map(getWeaponData).filter(item => item.name && !globalScope.isShieldItem?.(item.name));
+    const equipment = api().getShapeEquipment();
+    const weapons = hands.filter(hand => equipment[hand] === "wear").map(getWeaponData).filter(item => item.name && !globalScope.isShieldItem?.(item.name));
     target.replaceChildren(wrap, ...weapons.map(createWeaponSummary));
     if (weapons.length && !globalScope.isWeaponAttackAutomationEnabled?.()) target.append(el("p", "目前武器為手填模式，請依變形後屬性自行裁定武器加值；野獸攻擊可直接擲骰。"));
     return true;
@@ -903,6 +926,8 @@
   function render() {
     if (!api() || api().getMode() !== "tabletop") return;
     const panel = api().getPanel();
+    const customMount = document.getElementById(`tabletop-transformation-${panel}`);
+    if (customMount) globalScope.Transformation?.render(customMount, panel);
     const mount = document.getElementById(panel === "overview" ? "tabletop-druid-overview" : STRIP_MOUNTS[panel] || "");
     if (!mount) return;
     const c = context(), beast = form();
