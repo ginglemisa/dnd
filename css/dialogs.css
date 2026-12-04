@@ -71,6 +71,7 @@
   cursor: pointer;
 }
 
+#beastPopup .close,
 #weaponRulePopup .close,
 #skillPopup .close {
   width: auto;

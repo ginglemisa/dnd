@@ -12930,6 +12930,8 @@ async function verifyOfficialOptionsViewer(browser, url) {
   try {
     await page.goto(url);
     await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
+    const welcome = page.locator("#legal-ack-btn");
+    if (await welcome.isVisible()) await welcome.tap();
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#user-library-btn").click();
     const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
@@ -12954,7 +12956,66 @@ async function verifyOfficialOptionsViewer(browser, url) {
       assert.equal(await body.locator("li").first().isVisible(), false, "the official option closes with the keyboard");
       await summary.press("Enter");
       assert.equal(await body.locator("li").first().isVisible(), true, "the official option opens with the keyboard");
+      if (kind === "invocation") {
+        const list = dialog.locator(".app-dialog__body");
+        for (const [title, selector, popupId] of [
+          ["鏈之魔契", '.beast-tip[data-beast="imp"]', "beastPopup"],
+          ["鏈主賦能", '.skill-tip[data-skill="抗性"]', "skillPopup"]
+        ]) {
+          const row = dialog.locator("details").filter({ has: page.getByText(title, { exact: true }).and(page.locator("summary strong")) });
+          await row.locator("summary").tap();
+          const trigger = row.locator(selector);
+          const popup = page.locator(`#${popupId}`);
+          await trigger.scrollIntoViewIfNeeded();
+          const scrollTop = await list.evaluate(el => el.scrollTop);
+          if (popupId === "beastPopup") {
+            await trigger.tap();
+            await page.waitForFunction(() => {
+              const card = document.querySelector("#beastPopup .bestiary-card");
+              return card && card.scrollHeight > card.clientHeight;
+            });
+          } else {
+            await trigger.press("Enter");
+            assert.match(await popup.innerText(), /傷害減半/u);
+          }
+          assert.equal(await popup.evaluate(el => {
+            const rect = el.getBoundingClientRect();
+            const close = el.querySelector(".close");
+            const button = close.getBoundingClientRect();
+            return !el.closest("[inert]") && rect.left >= 0 && rect.top >= 0
+              && rect.right <= innerWidth && rect.bottom <= innerHeight
+              && el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + 18))
+              && close === document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2)
+              && document.activeElement === close;
+          }), true, `${popupId} fits the viewport, receives hit testing and has keyboard focus`);
+          if (popupId === "beastPopup") {
+            const card = popup.locator(".bestiary-card");
+            const box = await card.boundingBox();
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.wheel(0, 180);
+            await page.waitForFunction(() => document.querySelector("#beastPopup .bestiary-card").scrollTop > 0);
+            await popup.locator(".close").tap();
+          } else {
+            await page.evaluate(() => { void AppDialog.showContent({ title: "測試疊層", variant: "official-test" }); });
+            const upper = page.locator('.app-dialog[data-variant="official-test"]');
+            assert.equal(await popup.evaluate(el => {
+              const box = el.getBoundingClientRect();
+              return Boolean(el.closest("[inert]")) && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+                ?.closest(".app-dialog")?.dataset.variant === "official-test";
+            }), true, "a newer dialog covers and locks the official tip");
+            await page.keyboard.press("Escape");
+            await upper.waitFor({ state: "detached" });
+            assert.equal(await popup.isVisible(), true, "closing the newer dialog returns to the official tip");
+            await page.keyboard.press("Escape");
+          }
+          await popup.waitFor({ state: "hidden" });
+          assert.equal(await row.getAttribute("open"), "", "closing the tip keeps the same invocation expanded");
+          assert.equal(await list.evaluate(el => el.scrollTop), scrollTop, "closing the tip keeps the list at the same scroll position");
+          assert.equal(await trigger.evaluate(el => el === document.activeElement), true, "focus returns to the tip trigger");
+        }
+      }
       await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+      assert.equal(await page.locator("#skillPopup, #beastPopup").evaluateAll(popups => popups.every(el => el.parentElement === document.body)), true);
     }
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
   } finally {

@@ -15738,9 +15738,12 @@
     const definition = CLASS_OPTION_KINDS[kind];
     if (!definition) return Promise.resolve(false);
     const parts = builtinClassOptionParts(kind);
-    return globalScope.AppDialog.showContent({
+    let content;
+    let rulePopups;
+    const closed = globalScope.AppDialog.showContent({
       title: `${definition.label}（官方）`, variant: "user-official-options", trigger, allowNested: true, initialFocus: "content",
       renderContent(body) {
+        content = body;
         const lead = element("p", "user-content-note", `共 ${parts.length} 個。官方選項僅供查看，無法修改。如需調整，請新增一個自創選項。`);
         const list = element("div", "option-library-official");
         parts.forEach(part => {
@@ -15752,13 +15755,28 @@
           const text = element("div", "option-library-official__text");
           // 沿用職業內容建置產生的小節 HTML，只有官方選項走這個入口。
           text.innerHTML = part.html || "";
+          text.querySelectorAll("span.beast-tip, span.skill-tip").forEach(tip => {
+            const control = element("button", `${tip.className} feature-rule-tip`, tip.textContent);
+            control.type = "button";
+            Object.assign(control.dataset, tip.dataset);
+            control.setAttribute("aria-controls", tip.dataset.beast ? "beastPopup" : "skillPopup");
+            tip.replaceWith(control);
+          });
           item.append(summary, text);
           list.appendChild(item);
         });
         body.append(lead, list);
       },
+      onEscape(event) {
+        if (!rulePopups?.dismiss()) return true;
+        event.stopPropagation();
+        return false;
+      },
+      onClose() { rulePopups?.restore(); },
       confirmLabel: "關閉"
     });
+    rulePopups = globalScope.mountRulePopups(content.closest(".app-dialog__surface"));
+    return closed;
   }
 
   // 總覽「選項庫」組：官方庫兩個小框（自創選項的列、＋新增、查看官方選項），接著玩家建的庫。
