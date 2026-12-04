@@ -3089,14 +3089,22 @@ button.user-name-chip {
 
 .user-library-notes {
   margin: 0;
-  padding-left: 1.2rem;
   color: var(--text-muted);
   font-size: var(--fs-sm);
   line-height: 1.55;
 }
 
-.user-library-notes li + li {
-  margin-top: 0.15rem;
+.user-library-notes dt {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.user-library-notes dd {
+  margin: 0;
+}
+
+.user-library-notes dd + dt {
+  margin-top: 0.6rem;
 }
 
 .user-library-filters {

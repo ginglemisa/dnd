@@ -15485,13 +15485,11 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
     }, feats);
     await openOverview();
     assert.equal(await overview.locator("h2").textContent(), "自創房規資料庫（這台裝置）");
-    const backupReminder = overview.getByText("作品只儲存在這個瀏覽器。清除瀏覽資料、換瀏覽器或裝置後可能找不到。請到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。", { exact: true });
-    await overview.getByText("備份、分享與儲存空間", { exact: true }).click();
+    const backupReminder = overview.getByText("你的房規存在目前使用的瀏覽器裡。清除瀏覽資料前，記得先備份。", { exact: true });
+    await overview.getByText("備份與分享房規", { exact: true }).click();
     assert.equal(await backupReminder.isVisible(), true, "the overview highlights where the works live and how to back them up");
-    assert.deepEqual(await overview.locator(".user-library-notes li").allTextContents(), [
-      "匯入 JSON 時，資料庫會換成檔案裡的內容。",
-      "分享角色只帶用到的作品；「從 JSON 檔加入」只加入作品，不更換角色。",
-      "下載的離線單檔版有自己的資料庫，與網站不互通。"], "the overview explains import, sharing, and the offline library");
+    assert.deepEqual(await overview.locator(".user-library-notes dt").allTextContents(), [
+      "備份全部房規", "換裝置或改用離線版", "分享角色卡"], "the overview explains import, sharing, and the offline library");
     assert.deepEqual(await overview.locator(".app-dialog__actions button").allTextContents(), ["從 JSON 檔加入", "關閉"]);
     assert.equal(await page.evaluate(() => document.getElementById("user-library-merge-file").dataset.stateTransient), "true", "the merge file input never enters the save");
     assert.equal(await page.evaluate(() => document.querySelector('.app-dialog[data-variant="user-library-overview"]').contains(document.activeElement)), true, "focus starts inside the overview");
@@ -15535,7 +15533,7 @@ async function verifyUserLibraryOverviewLayout(browser, url) {
       const box = search.getBoundingClientRect();
       return body.scrollTop === 0 && box.top >= top && box.bottom <= bottom;
     }), true, "the work search fits in the initially visible content at 320px");
-    await overview.getByText("備份、分享與儲存空間", { exact: true }).click();
+    await overview.getByText("備份與分享房規", { exact: true }).click();
     assert.equal(await backupReminder.isVisible(), true);
     await overview.getByRole("button", { name: "關閉", exact: true }).click();
   } finally {

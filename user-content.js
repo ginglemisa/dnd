@@ -19924,11 +19924,6 @@
   const KIND_COUNT_UNITS = Object.freeze({ creatures: "隻", items: "件" });
   // 職業選項一組有兩個「＋新增」（魔能祈喚、超魔法）。
   const CLASS_OPTION_ADD_BUTTONS = Object.freeze([["invocation", "＋新增魔能祈喚"], ["metamagic", "＋新增超魔法"]]);
-  const OVERVIEW_NOTES = Object.freeze([
-    "匯入 JSON 時，預設合併作品。取代前會先列出影響，並請你確認。",
-    "分享角色只帶用到的作品；「從 JSON 檔加入」只加入作品，不更換角色。",
-    "下載的離線單檔版有自己的資料庫，與網站不互通。"
-  ]);
   // 底部按鈕列的「從 JSON 檔加入」（AppDialog 的 actions 第 0 個）。
   const MERGE_ACTION_INDEX = 0;
   // index.html 的隱藏檔案欄位（選了檔案後由 index.html 讀檔、預檢，再呼叫 showMergeOutcome）。
@@ -20157,17 +20152,22 @@
       renderContent(body, dialog) {
         const banner = element("div", "user-library-banner");
         banner.setAttribute("role", "status");
-        const backupReminder = element("div", "user-library-banner", workspaceOptions
-          ? "作品只儲存在這個瀏覽器。請從「匯出 JSON」選擇「自創房規資料庫」下載備份。"
-          : "作品只儲存在這個瀏覽器。清除瀏覽資料、換瀏覽器或裝置後可能找不到。請到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。");
+        const backupReminder = element("p", "user-library-kind__note", "你的房規存在目前使用的瀏覽器裡。清除瀏覽資料前，記得先備份。");
         const capacity = element("p", "user-content-note");
         const mib = bytes => (bytes / (1024 * 1024)).toLocaleString("zh-TW", { maximumFractionDigits: 2 });
-        const notes = element("ul", "user-library-notes");
-        OVERVIEW_NOTES.forEach(text => notes.appendChild(element("li", "", text)));
+        const notes = element("dl", "user-library-notes");
+        for (const [title, text] of [
+          ["備份全部房規", workspaceOptions ? "到選角頁面按「匯出 JSON」，再選「自創房規資料庫」。"
+            : "到選單「角色資料」按「匯出 JSON」，備份角色和全部房規。"],
+          ["換裝置或改用離線版", "在新裝置或離線版打開「自創房規資料庫」，按「從 JSON 檔加入」，選擇備份檔。朋友傳來的房規檔也可以從這裡加入。"],
+          ["分享角色卡", "角色連結只附上這個角色用到的房規。"]
+        ]) {
+          notes.append(element("dt", "", title), element("dd", "", text));
+        }
         const storageInfo = element("details", "user-library-storage");
         const storageBody = element("div", "user-library-kind__body");
-        storageBody.append(backupReminder, capacity, notes);
-        storageInfo.append(element("summary", "", "備份、分享與儲存空間"), storageBody);
+        storageBody.append(backupReminder, notes, capacity);
+        storageInfo.append(element("summary", "", "備份與分享房規"), storageBody);
 
         const filters = element("div", "user-library-filters");
         const category = selectInput("user-library-category", [], "");
@@ -20238,7 +20238,7 @@
             category.value = view.kind;
             if (workspaceOptions) {
               const data = globalScope.Twd20Data;
-              capacity.textContent = `容量已使用 ${mib(data.bytes(state))}／${mib(data.LIMITS.libraryBytes)} MiB`;
+              capacity.textContent = `已用空間　${mib(data.bytes(state))}／${mib(data.LIMITS.libraryBytes)} MiB`;
             }
             displayedLibrary = state;
           }
