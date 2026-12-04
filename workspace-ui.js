@@ -385,14 +385,28 @@
 
   async function reviewImport(preview, { trigger, onBackup, onChooseAnother } = {}) {
     if (!preview.limits?.length) {
+      if (preview.kind === "journal") {
+        const choice = await window.AppDialog.showContent({
+          title: "如何匯入冒險日誌？", trigger, cancelLabel: "取消", variant: "workspace-import",
+          actions: [
+            { label: "取代整本日誌…", value: "replace", disabled: !preview.canReplace },
+            { label: "加在頁末", value: "merge", intent: "primary" }
+          ],
+          renderContent(body) {
+            previewBody(body, preview);
+            body.append(note("加在頁末會保留原有頁面，並略過已匯入的相同頁面。取代整本會將目前角色的日誌換成檔案內容。"));
+          }
+        });
+        if (choice === "replace") return confirmReplacement(preview.replacement, { trigger, onBackup });
+        return choice === "merge" ? "merge" : false;
+      }
       const confirmed = await window.AppDialog.showContent({
         title: preview.title || "匯入預覽", trigger, cancelLabel: "取消", variant: "workspace-import",
         confirmLabel: preview.confirmLabel || "合併並匯入",
         renderContent(body) {
           previewBody(body, preview);
           if (!preview.description) body.append(note(preview.fromShare ? "現有的角色與作品都會保留。"
-            : preview.kind === "journal" ? "現有日誌頁會保留。"
-              : "現有資料會保留。同一份作品只會保留一件。"));
+            : "現有資料會保留。同一份作品只會保留一件。"));
         }
       });
       return confirmed ? "merge" : false;

@@ -6007,7 +6007,7 @@ async function verifyAdventureJournal(browser, url) {
     const importBook = async () => {
       await page.evaluate(() => AppDialog.dismissToasts({}));
       await page.locator("#journal-import-file").setInputFiles({ name: "old.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
-      await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+      await page.getByRole("button", { name: "加在頁末", exact: true }).click();
       await page.getByText("已完成匯入。", { exact: true }).waitFor();
       await page.waitForFunction(() => document.querySelector("#adventure-journal").getAttribute("aria-busy") === "false");
     };
@@ -6067,7 +6067,7 @@ async function verifyAdventureJournal(browser, url) {
       if (failure === "invalid") {
         await open(page);
         await page.locator("#journal-import-file").setInputFiles({ name: "recovery.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(fixture)) });
-        await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
+        await page.getByRole("button", { name: "加在頁末", exact: true }).click();
         await page.getByText("已完成匯入。", { exact: true }).waitFor();
       } else {
         await page.evaluate(() => sessionStorage.setItem("journal-test-retry", "yes"));

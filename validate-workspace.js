@@ -99,8 +99,8 @@ async function importJournal(page, value) {
   const journal = await openJournal(page);
   await page.evaluate(() => AppDialog.dismissToasts({}));
   await journal.locator("#journal-import-file").setInputFiles({ name: "journal.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
-  await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
-  await page.getByRole("dialog", { name: "匯入預覽", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "加在頁末", exact: true }).click();
+  await page.getByRole("dialog", { name: "如何匯入冒險日誌？", exact: true }).waitFor({ state: "hidden" });
   await page.getByText("已完成匯入。", { exact: true }).first().waitFor();
   await page.waitForFunction(() => document.getElementById("adventure-journal")?.getAttribute("aria-busy") === "false");
   return journal;
@@ -628,6 +628,35 @@ async function verifyBackupTransactions(browser, url, { full, single, works, boo
     await waitCard(page);
     const journal = await importJournal(page, book);
     assert.deepEqual(await exportJournal(page, journal), book);
+    const selectBook = async value => {
+      await page.evaluate(() => AppDialog.dismissToasts({}));
+      const [picker] = await Promise.all([page.waitForEvent("filechooser"), journal.locator('[data-journal-action="import"]').click()]);
+      await picker.setFiles({ name: "journal.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
+      return page.getByRole("dialog", { name: "如何匯入冒險日誌？", exact: true });
+    };
+    const extra = journalFixture("另一場冒險", "extra-page");
+    const previewJournal = await selectBook(extra);
+    await previewJournal.getByRole("button", { name: "加在頁末", exact: true }).click();
+    await page.getByText("已完成匯入。", { exact: true }).waitFor();
+    const appended = await exportJournal(page, journal);
+    assert.deepEqual(appended.entries.map(entry => entry.id), [...book.entries.map(entry => entry.id), "extra-page"]);
+    const others = (await inspectCurrent(page)).journals.filter(([id]) => id !== roleId);
+    const replace = async () => {
+      const preview = await selectBook(book);
+      await preview.getByRole("button", { name: "取代整本日誌…", exact: true }).click();
+      return page.getByRole("alertdialog", { name: "取代整本冒險日誌？", exact: true });
+    };
+    const confirmation = await replace();
+    await confirmation.getByText(`目前角色的冒險日誌 · ${appended.entries.length} 頁 → ${book.entries.length} 頁`, { exact: true }).waitFor();
+    assert.equal(await confirmation.getByRole("button", { name: "取代冒險日誌", exact: true }).isDisabled(), true);
+    await confirmation.getByRole("button", { name: "取消", exact: true }).click();
+    assert.deepEqual(await exportJournal(page, journal), appended);
+    const confirmed = await replace();
+    await confirmed.getByLabel("略過備份，繼續取代").check();
+    await confirmed.getByRole("button", { name: "取代冒險日誌", exact: true }).click();
+    await page.getByText("已完成匯入。", { exact: true }).waitFor();
+    assert.deepEqual(await exportJournal(page, journal), book);
+    assert.deepEqual((await inspectCurrent(page)).journals.filter(([id]) => id !== roleId), others);
     await journal.locator('[data-journal-action="close"]').click();
     await enterHome(page, url);
     const before = await inspectCurrent(page);
@@ -819,7 +848,7 @@ async function verifyJournalAssignmentAndDeletion(browser, url) {
     await page.getByRole("button", { name: /保留日誌角色/u }).waitFor();
     const orphanFile = { name: "journal.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(journalFixture("不能匯入已刪除的角色"))) };
     await staleJournal.locator("#journal-import-file").setInputFiles(orphanFile);
-    await stale.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await stale.getByRole("dialog", { name: "如何匯入冒險日誌？", exact: true }).getByRole("button", { name: "加在頁末", exact: true }).click();
     assert.match(await dismissImportFailure(stale), /這張角色卡已刪除或取代/u);
     await staleJournal.locator('[data-journal-action="save"]').click();
     await stale.getByText(/原存檔已保留|其他分頁已更新|角色.*刪除/u).last().waitFor();
@@ -838,13 +867,13 @@ async function verifyJournalAssignmentAndDeletion(browser, url) {
     await emptyJournal.getByRole("button", { name: "新增一頁", exact: true }).click();
     await emptyJournal.locator("#journal-notes").fill("被刪角色尚未提交的首頁");
     await emptyJournal.locator("#journal-import-file").setInputFiles(orphanFile);
-    const preview = oldPage.getByRole("dialog", { name: "匯入預覽", exact: true });
+    const preview = oldPage.getByRole("dialog", { name: "如何匯入冒險日誌？", exact: true });
     await preview.waitFor();
     await page.locator("#utility-menu-toggle").click();
     await page.getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.getByRole("alertdialog", { name: "刪除角色？", exact: true }).getByRole("button", { name: "刪除角色", exact: true }).click();
     await page.locator("#workspace-home .workspace-home__actions").waitFor();
-    await preview.getByRole("button", { name: "合併並匯入", exact: true }).click();
+    await preview.getByRole("button", { name: "加在頁末", exact: true }).click();
     assert.match(await dismissImportFailure(oldPage), /這張角色卡已刪除或取代/u);
     assert.equal((await inspectCurrent(page)).journals.some(([id]) => id === emptyId), false);
     await importFile(page, { ...format, type: "character", library: { version: 3 },
