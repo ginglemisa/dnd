@@ -14,7 +14,7 @@ duration: instantaneous
 site:
   material: 一把你具有熟練且價值至少1 CP的武器
   outcomes:
-    - { kind: attack, attack: weapon-spellcasting, autoOnCast: true, context: 使用熟練武器，以施法屬性進行攻擊；武器額外命中加值及傷害依術文另行處理（額外光耀傷害：5 級起 1d6、11 級起 2d6、17 級起 3d6） }
+    - { kind: attack, attack: weapon-spellcasting, cantripAt5: 1d6, cantripAt11: 2d6, cantripAt17: 3d6, damageType: radiant, autoOnCast: true, context: 使用熟練武器，以施法屬性進行攻擊 }
   body: |-
     - 以施法時使用的武器進行一次攻擊
     - 該攻擊的攻擊檢定與傷害擲骰使用你的施法屬性，而非力量或敏捷

@@ -13,7 +13,7 @@ duration: instantaneous
 upcast: true
 site:
   outcomes:
-    - { kind: healing, formula: 2d4, abilityModifier: spellcasting, upcastDice: 2d4, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true, context: 治療量；不直接修改角色 HP }
+    - { kind: healing, formula: 2d4, abilityModifier: spellcasting, upcastDice: 2d4, target: choice, modifierTags: [ restores-hit-points, can-restore-other-creature-hit-points ], autoOnCast: true }
   body: |-
     - 射程內一個你選擇且你能看見的生物恢復生命值，數值等於2d4加上你的施法屬性調整值
     - 升環施法：每比1環高一環，治療量增加2d4

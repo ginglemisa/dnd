@@ -406,6 +406,44 @@
   text-align: left;
 }
 
+/* 子職仍是停用的原生選單。只有可說明的灰欄才用整格按鈕承接操作。 */
+.class-feature-option[data-subclass-help] {
+  position: relative;
+}
+
+.class-feature-option[data-subclass-help] > select {
+  -webkit-appearance: none;
+  appearance: none;
+  min-height: 44px;
+  padding-inline-end: 2.75rem;
+}
+
+.class-feature-option > button.subclass-help-button {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  box-shadow: none;
+  color: var(--accent);
+  font-size: 1.16rem;
+  line-height: 1;
+  transform: none;
+  translate: none;
+}
+
+.class-feature-option > button.subclass-help-button:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 2px;
+}
+
 /* 兼職（C2，multiclass-ui.js）：開了兼職時，職業卡片在起始職業下面接著每個兼職一組（「兼職 ›…移除｜等級 ›」、下拉、子職列），
    最下面一列是「＋新增兼職」與總等級；欄線和上面的「職業｜等級」對齊，組和組之間的分隔線同子職列。沒開兼職時都不出現、不預留空間。 */
 .multiclass-entries,

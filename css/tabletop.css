@@ -1320,6 +1320,12 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   grid-column: 1 / -1;
 }
 
+.user-class-tab-shorts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
 @media (max-width: 359.98px) {
   .user-content-name-row {
     grid-template-columns: minmax(0, 1fr);
@@ -1536,6 +1542,16 @@ html[data-theme="dark"]:where([data-ui-theme="warm"]) .sheet-download__link:hove
   align-items: center;
   gap: 0.15rem 0.65rem;
   min-width: 0;
+}
+
+.user-class-checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--user-class-check-width, 100%)), 1fr));
+}
+
+.user-class-checks > .user-content-choice {
+  width: max-content;
+  white-space: nowrap;
 }
 
 .user-content-line__body > .user-content-field-message,
@@ -2518,6 +2534,8 @@ button.user-name-chip {
   .user-creature-preview {
     position: static;
     max-height: none;
+    overflow: visible;
+    overscroll-behavior: auto;
   }
 
   .user-creature-editor[data-tab="edit"] .user-creature-preview,
@@ -3081,18 +3099,35 @@ button.user-name-chip {
   margin-top: 0.15rem;
 }
 
+.user-library-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.user-library-filters select,
+.user-library-filters input {
+  min-width: 0;
+  width: 100%;
+}
+.user-item-kind__choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .user-library-kinds {
   display: grid;
   gap: 0.6rem;
 }
 
-.user-library-kind {
+.user-library-kind,
+.user-library-storage {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface-strong);
 }
 
-.user-library-kind > summary {
+.user-library-kind > summary,
+.user-library-storage > summary {
   min-height: 44px;
   padding: 0.35rem 0.75rem;
   font-weight: 800;
@@ -3981,6 +4016,10 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .app-dialog__button--dange
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.app-toast[data-passive="true"] {
+  pointer-events: none;
 }
 
 .app-toast[data-tone="success"] {
@@ -4899,9 +4938,11 @@ button.tabletop-spell-level__toggle {
 }
 
 /* 職業頁的浮層可拖移：SRD 版較長，在浮層內捲動（捲動區不觸發拖移，見 rule-tips.js）。 */
-#beastPopup .spell-version__srd {
-  max-height: min(55vh, 26rem);
+#beastPopup .bestiary-card {
+  max-height: min(55vh, 26rem, calc(100vh - 6rem));
+  max-height: min(55dvh, 26rem, calc(100dvh - 6rem));
   overflow-y: auto;
+  overscroll-behavior: contain;
   cursor: auto;
   touch-action: pan-y;
   -webkit-user-select: text;
@@ -5220,6 +5261,17 @@ html.app-dialog-open {
 
 .user-content-spell-row > .user-content-line[hidden] {
   display: none;
+}
+
+.user-class-spell-use-note {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .user-class-spell-use-note {
+    display: block;
+    overflow-wrap: anywhere;
+  }
 }
 
 .user-content-spell-row__head > .user-content-line__body > select {

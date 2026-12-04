@@ -159,6 +159,7 @@ $html = Read-SourceText $sourceHtmlPath
 # The downloadable sheet has no install flow. Keep its tab icon self-contained.
 $html = $html -replace '(?m)^\s*<link rel="(?:manifest|apple-touch-icon)"[^>]*>', ''
 $html = $html -replace '(?m)^\s*<script src="pwa\.js[^"]*" defer></script>', ''
+$html = $html -replace '(?m)^\s*<script src="share-short\.js[^"]*" defer></script>', ''
 $html = $html -replace '(?m)^\s*<button type="button" id="pwa-menu-btn"[^>]*>[^<]*</button>', ''
 $html = $html -replace '(?m)^\s*<p id="legal-pwa-note"[^>]*>.*?</p>', ''
 $faviconPng = Get-Base64BinaryDataUrl -Path (Get-LocalAssetPath "images/icon-192.png") -MimeType "image/png"
@@ -450,7 +451,7 @@ $html = [System.Text.RegularExpressions.Regex]::Replace(
 # Never share local file/content paths or temporary provider permissions. Remove the
 # online-only chooser and API/QR helpers separately. Keep shared mode lifecycle
 # functions between those sections (including exitShareMode) intact.
-$offlineHelpersPattern = '(?m)^function getShortShareUnavailableReason\(hash\) \{[\s\S]*?^let shareDialogPending = false;\r?\n'
+$offlineHelpersPattern = '(?m)^function getShortShareUnavailableReason\(\) \{[\s\S]*?^let shareDialogPending = false;\r?\n'
 if ([System.Text.RegularExpressions.Regex]::Matches($html, $offlineHelpersPattern).Count -ne 1) {
   throw "build-offline-nopdf.ps1: expected one short URL helper section; check index.html."
 }

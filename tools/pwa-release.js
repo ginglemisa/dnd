@@ -7,13 +7,14 @@ const { createHash } = require("node:crypto");
 // 角色卡、跑團、規則查閱與 PDF 匯出程式。PDF 範本與字型很大、幾乎不變，另列在 pdfAssetNames。
 const scriptNames = `
   analytics scroll-to-top dice-roller magic-items
-  tool-content.generated equipment-text.generated equipment-notes spell-list condition action-panel character-rules app-dialog
-  adventure-journal tabletop-mode creature-dialog tabletop-states tabletop-druid tabletop-resources tabletop-actions
+  tool-content.generated equipment-text.generated equipment-notes spell-list condition action-panel character-rules app-dialog subclass-control
+  workspace-data workspace-characters workspace-backup workspace-ui workspace-app share-short
+  adventure-journal tabletop-resolution tabletop-resolution-editor tabletop-mode creature-dialog tabletop-states tabletop-druid tabletop-resources tabletop-actions
   tabletop-spells tabletop-custom-spells legal-modal legal-about onboarding-tour quick-build
   spellbook spell-management share-readonly class-option-memory proficiency-check multiclass-ui class-ritual page-swipe
   deity-info al-rules sheet-utils feat-ui spell-sources class-features-ui equipment-content.generated
   search equipment-shop inventory inventory-ui magic-item-shop bestiary-viewer pdf-launcher sheet-spells rule-tips
-  pwa user-content background-content.generated class-content.generated
+  pwa user-content user-class-editor background-content.generated class-content.generated
   class-content.private.generated class-srd.generated feat-content.generated magic-item-content.generated
   magic-item-text.generated race-content.generated
   bestiary-index.generated bestiary bestiary-data.generated

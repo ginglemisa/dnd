@@ -2,6 +2,10 @@ const BASE62 =
   "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 const TWD20_ORIGIN = "https://twd20.com";
+const SHARE_TTL_SECONDS = 90 * 24 * 60 * 60;
+const MAX_SHARE_BYTES = 2 * 1024 * 1024;
+const MAX_GZIP_BYTES = 256 * 1024;
+const SHARE_RECORD_FORMAT = "twd20-share-v1";
 
 // 僅辨識分享預覽爬蟲；不要用 Line/ 等 App 內建瀏覽器的標記。
 const SHARE_PREVIEW_AGENT = /\b(?:facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Slackbot-LinkExpanding|Discordbot|TelegramBot|WhatsApp|SkypeUriPreview)\b/i;
@@ -44,7 +48,7 @@ function sharePreviewHtml(code, destination) {
 }
 
 function isBase62(text) {
-  return /^[0-9A-Za-z]+$/.test(text);
+  return text.length > 0 && !/[^0-9A-Za-z]/.test(text);
 }
 
 function randomBase62(length) {
@@ -149,6 +153,153 @@ function corsHeaders() {
   };
 }
 
+function shareApiHeaders() {
+  return {
+    "Access-Control-Allow-Origin": TWD20_ORIGIN,
+    "Cache-Control": "no-store, no-transform",
+    "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
+  };
+}
+
+function shareError(status, error, headers = {}) {
+  return new Response(JSON.stringify({ error }), {
+    status,
+    headers: { ...shareApiHeaders(), ...headers },
+  });
+}
+
+async function readBoundedBytes(body, limit) {
+  let bytes = new Uint8Array();
+  if (!body) return bytes;
+  const reader = body.getReader();
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const end = size + value.byteLength;
+      if (end > limit) {
+        await reader.cancel().catch(() => {});
+        throw new RangeError("Body exceeds byte limit");
+      }
+      if (end > bytes.byteLength) {
+        const expanded = new Uint8Array(Math.min(limit, Math.max(end, bytes.byteLength * 2)));
+        expanded.set(bytes);
+        bytes = expanded;
+      }
+      bytes.set(value, size);
+      size = end;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return size === bytes.byteLength ? bytes : bytes.slice(0, size);
+}
+
+// 完整角色規則驗證由網站執行；接受 v8 和 v9 網頁送出的分享快照。
+function isShareSnapshot(value) {
+  return value && typeof value === "object" && !Array.isArray(value)
+    && (value.__saveVersion === 8 || value.__saveVersion === 9) && value.__shareStateVersion === 1
+    && !Object.hasOwn(value, "__autosaveProtected")
+    && !Object.hasOwn(value, "__tabletopAvatar");
+}
+
+function isShareRecord({ value, metadata }) {
+  if (metadata?.format !== SHARE_RECORD_FORMAT || metadata.encoding !== "gzip"
+      || !Number.isInteger(metadata.bytes) || metadata.bytes < 1 || metadata.bytes > MAX_SHARE_BYTES
+      || value.byteLength < 18 || value.byteLength > MAX_GZIP_BYTES) return false;
+  const header = new Uint8Array(value, 0, 3);
+  return header[0] === 0x1f && header[1] === 0x8b && header[2] === 8;
+}
+
+function getLegacyHash(value) {
+  if (value.byteLength < 4) return null;
+  const decoder = new TextDecoder();
+  if (decoder.decode(new Uint8Array(value, 0, 4)) !== "#s2=") return null;
+  return decoder.decode(value);
+}
+
+async function findAvailableId(env) {
+  // 新舊記錄使用同一組 KV key，撞號檢查需認得兩種資料。
+  for (let i = 0; i < 10; i++) {
+    const candidate = randomBase62(5);
+    if (await env.URLS.get(candidate, { type: "arrayBuffer", cacheTtl: 30 }) === null) return candidate;
+  }
+  return null;
+}
+
+function acceptsGzip(request) {
+  // Cloudflare 可能覆寫 Accept-Encoding，cf 保留瀏覽器實際送來的值。
+  const accepted = request.cf?.clientAcceptEncoding ?? request.headers.get("Accept-Encoding") ?? "";
+  const codings = accepted.toLowerCase().split(",").map(value => value.trim().split(";"));
+  const match = token => codings.find(([coding]) => coding.trim() === token);
+  const coding = match("gzip") ?? match("*");
+  return coding && !coding.slice(1).some(parameter => /^\s*q\s*=\s*0(?:\.0*)?\s*$/i.test(parameter));
+}
+
+async function readShare(request, env, code) {
+  if (code.length !== 7 || !isBase62(code)) return shareError(400, "invalid_share_code");
+  try {
+    const id = await validateCode(code, env.HMAC_SECRET);
+    // 不區分校驗不符、查無短碼與 KV 已自動刪除的過期短碼。
+    if (!id) return shareError(404, "share_not_found");
+    const record = await env.URLS.getWithMetadata(id, { type: "arrayBuffer", cacheTtl: 30 });
+    if (!record.value || getLegacyHash(record.value) !== null) return shareError(404, "share_not_found");
+    if (!isShareRecord(record)) return shareError(500, "invalid_stored_share");
+
+    const headers = { ...shareApiHeaders(), Vary: "Accept-Encoding" };
+    if (acceptsGzip(request)) {
+      headers["Content-Encoding"] = "gzip";
+      return new Response(record.value, { headers, encodeBody: "manual" });
+    }
+    const decompressed = new Blob([record.value]).stream().pipeThrough(new DecompressionStream("gzip"));
+    let bytes;
+    try {
+      bytes = await readBoundedBytes(decompressed, record.metadata.bytes);
+    } catch {
+      return shareError(500, "invalid_stored_share");
+    }
+    if (bytes.byteLength !== record.metadata.bytes) return shareError(500, "invalid_stored_share");
+    return new Response(bytes, { headers });
+  } catch {
+    return shareError(503, "share_unavailable");
+  }
+}
+
+async function createJsonShare(request, env, snapshot, bytes) {
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return shareError(415, "invalid_content_type", corsHeaders());
+  }
+  if (!isShareSnapshot(snapshot)) return shareError(400, "invalid_share", corsHeaders());
+  if (env.ENABLE_JSON_SHARE_CREATE !== "true") return shareError(503, "short_share_disabled", corsHeaders());
+
+  let gzip;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
+    gzip = await readBoundedBytes(stream, MAX_GZIP_BYTES);
+  } catch (error) {
+    if (error instanceof RangeError) return shareError(413, "compressed_share_too_large", corsHeaders());
+    return shareError(503, "share_unavailable", corsHeaders());
+  }
+
+  try {
+    const id = await findAvailableId(env);
+    if (!id) return shareError(503, "share_unavailable", corsHeaders());
+    const publicCode = await makePublicCode(id, env.HMAC_SECRET);
+    await env.URLS.put(id, gzip.buffer, {
+      expirationTtl: SHARE_TTL_SECONDS,
+      metadata: { format: SHARE_RECORD_FORMAT, encoding: "gzip", bytes: bytes.byteLength },
+    });
+    return new Response(JSON.stringify({ shortUrl: TWD20_ORIGIN + "/s/" + publicCode }), {
+      status: 201,
+      headers: shareApiHeaders(),
+    });
+  } catch {
+    return shareError(503, "share_unavailable", corsHeaders());
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -162,6 +313,10 @@ export default {
         status: 204,
         headers: corsHeaders(),
       });
+    }
+
+    if (request.method === "GET" && url.pathname.startsWith("/api/share/")) {
+      return readShare(request, env, url.pathname.slice("/api/share/".length));
     }
 
     // 建立短網址
@@ -193,7 +348,26 @@ export default {
           });
         }
 
-        const body = await request.json();
+        if (Number(request.headers.get("Content-Length")) > MAX_SHARE_BYTES) {
+          return shareError(413, "share_too_large", corsHeaders());
+        }
+        let bytes;
+        let body;
+        try {
+          bytes = await readBoundedBytes(request.body, MAX_SHARE_BYTES);
+        } catch (error) {
+          if (error instanceof RangeError) return shareError(413, "share_too_large", corsHeaders());
+          return shareError(400, "invalid_share", corsHeaders());
+        }
+        try {
+          body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+        } catch {
+          return shareError(400, "invalid_share", corsHeaders());
+        }
+        if (!body || typeof body !== "object" || !Object.hasOwn(body, "hash")) {
+          return createJsonShare(request, env, body, bytes);
+        }
+
         const hash = body.hash;
 
         if (
@@ -209,19 +383,7 @@ export default {
           });
         }
 
-        let id;
-
-        // 避免極少數撞號
-        for (let i = 0; i < 10; i++) {
-          const candidate = randomBase62(5);
-
-          const exists = await env.URLS.get(candidate);
-
-          if (!exists) {
-            id = candidate;
-            break;
-          }
-        }
+        const id = await findAvailableId(env);
 
         if (!id) {
           return new Response("Could not create ID", {
@@ -231,7 +393,7 @@ export default {
         }
 
         await env.URLS.put(id, hash, {
-          expirationTtl: 60 * 60 * 24 * 90
+          expirationTtl: SHARE_TTL_SECONDS
         });
 
         const publicCode = await makePublicCode(
@@ -268,29 +430,29 @@ export default {
       });
     }
 
-if (url.pathname === "/") {
-  return new Response("TWD20 URL Shortener");
-}
+    if (url.pathname === "/") {
+      return new Response("TWD20 URL Shortener");
+    }
 
-const parts = url.pathname.split("/").filter(Boolean);
+    const parts = url.pathname.split("/").filter(Boolean);
 
-let code = null;
+    let code = null;
 
-// 新網址：https://twd20.com/s/XXXXXXX
-if (parts.length === 2 && parts[0] === "s") {
-  code = parts[1];
-}
+    // 新網址：https://twd20.com/s/XXXXXXX
+    if (parts.length === 2 && parts[0] === "s") {
+      code = parts[1];
+    }
 
-// 舊網址：https://twd20-url.ginglemisa.workers.dev/XXXXXXX
-else if (parts.length === 1) {
-  code = parts[0];
-}
+    // 舊網址：https://twd20-url.ginglemisa.workers.dev/XXXXXXX
+    else if (parts.length === 1) {
+      code = parts[0];
+    }
 
-if (!code) {
-  return new Response("Not Found", {
-    status: 404,
-  });
-}
+    if (!code) {
+      return new Response("Not Found", {
+        status: 404,
+      });
+    }
 
     const id = await validateCode(
       code,
@@ -303,21 +465,18 @@ if (!code) {
       });
     }
 
-    const hash = await env.URLS.get(id);
+    const record = await env.URLS.getWithMetadata(id, "arrayBuffer");
 
-    if (!hash) {
+    if (!record.value) {
       return new Response("Not Found", {
         status: 404,
       });
     }
 
-    if (!hash.startsWith("#s2=")) {
-      return new Response("Invalid stored data", {
-        status: 500,
-      });
-    }
+    const hash = isShareRecord(record) ? "#share=" + code : getLegacyHash(record.value);
+    if (!hash) return new Response("Invalid stored data", { status: 500 });
 
-    const destination = `${TWD20_ORIGIN}/${hash}`;
+    const destination = TWD20_ORIGIN + "/" + hash;
     // 同一網址依 UA 回傳不同內容，避免快取讓一般使用者讀到爬蟲頁面。
     const headers = {
       "Cache-Control": "no-store",

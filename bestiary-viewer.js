@@ -745,7 +745,7 @@
   // ── {生物名稱}：自訂內容的說明（角色卡、跑團）裡認得的 {名稱} 換成可點開資料卡的名稱 ──
   // 怪物資料的中文名或自訂生物的名稱（同名時怪物資料優先，BestiaryCatalog.findByName）；不認得的照原文。
   // 不動按鈕、連結、表單控制項裡的文字，也不動標了 data-creature-links="off" 的地方（例如編輯視窗的提醒、刪除確認裡的原文）。
-  const NAME_PATTERN = /\{([^{}\n]{1,12})\}/gu;
+  const NAME_PATTERN = /\{([^{}\n]{1,17})\}/gu;
   const SKIP_SELECTOR = "button, a, select, option, textarea, input, script, style, code, .bestiary-link, [contenteditable], [data-creature-links=\"off\"]";
   function linkCreatureNames(root) {
     if (!root || !catalog()?.findByName || typeof document === "undefined") return root;

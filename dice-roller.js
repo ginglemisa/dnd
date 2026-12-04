@@ -2,6 +2,7 @@
   const DICE_SIDES = Object.freeze([100, 20, 12, 10, 8, 6, 4]);
   // 骰式另外認得 d3（魔法物品的恢復量 1d3 等）；骰子面板只有上面那幾種實體骰。
   const EXPRESSION_SIDES = Object.freeze([...DICE_SIDES, 3]);
+  const TABLE_ROLL_MAX_SIDES = 30;
   const STORAGE_KEY = "dnd.diceSystemEnabled.v1";
   const HISTORY_STORAGE_KEY = "dnd.diceRollHistory.v1";
   const getDiceAsset = () => document.documentElement.dataset.uiTheme === "warm"
@@ -60,9 +61,14 @@
           if (typeof entry === "string") return Object.freeze({ legacyText: entry });
           if (entry && typeof entry.legacyText === "string") return Object.freeze({ legacyText: entry.legacyText });
           if (!entry || typeof entry !== "object" || typeof entry.expression !== "string") return null;
-          const values = Array.isArray(entry.values)
-            ? entry.values.filter(value => Number.isSafeInteger(value?.value) && EXPRESSION_SIDES.includes(value?.sides))
-            : [];
+          const rawValues = Array.isArray(entry.values) ? entry.values : [];
+          const values = rawValues.filter(value => {
+            if (!Number.isSafeInteger(value?.value)) return false;
+            if (EXPRESSION_SIDES.includes(value.sides)) return true;
+            // 調製表可以用一顆無法在一般擲骰面板選擇的骰子。
+            return rawValues.length === 1 && Number.isInteger(value.sides) && value.sides >= 1 && value.sides <= TABLE_ROLL_MAX_SIDES
+              && entry.expression === `1d${value.sides}` && value.value >= 1 && value.value <= value.sides && entry.total === value.value;
+          });
           return Object.freeze({
             label: String(entry.label || "").trim(),
             note: String(entry.note || "").trim(),
@@ -753,6 +759,22 @@
         : null;
     };
 
+    // 調製表可有不同項目數。先取得結果，等角色交易存妥才記錄。
+    const pendingTableRolls = new WeakSet();
+    const prepareTableRoll = (sides, label) => {
+      if (!toggle.checked || !Number.isInteger(sides) || sides < 1 || sides > TABLE_ROLL_MAX_SIDES) return null;
+      const result = Object.freeze({ expression: `1d${sides}`, total: rollDie(sides), sides, label: String(label || "擲骰") });
+      pendingTableRolls.add(result);
+      return result;
+    };
+    const recordPreparedTableRoll = result => {
+      if (!pendingTableRolls.delete(result)) return false;
+      addHistoryEntry({ expression: result.expression, total: result.total, label: result.label,
+        values: [{ value: result.total, sides: result.sides }] });
+      window.dispatchEvent?.(new CustomEvent("diceroll", { detail: result }));
+      return true;
+    };
+
     const rollExpressions = (entries, options = {}) => {
       if (!toggle.checked || !Array.isArray(entries)) return Object.freeze([]);
       const rolls = entries.flatMap(entry => {
@@ -785,6 +807,13 @@
 
       const list = document.createElement("div");
       list.className = "dice-roller-automated-results";
+      const summary = String(options.summary || "").trim();
+      if (summary) {
+        const note = document.createElement("p");
+        note.className = "dice-roller-automated-result__detail";
+        note.textContent = summary;
+        list.appendChild(note);
+      }
       rolls.forEach(({ entry, result }) => {
         const item = document.createElement("article");
         item.className = "dice-roller-automated-result";
@@ -796,23 +825,31 @@
           ? `${result.total}（固定值）`
           : result.equation;
         item.append(heading, equation);
-        if (entry.detail) {
+        if (entry.detail || entry.halfOnSuccess) {
           const detail = document.createElement("span");
           detail.className = "dice-roller-automated-result__detail";
-          detail.textContent = entry.detail;
+          const half = entry.halfOnSuccess ? `成功減半 ${Math.floor(Math.max(0, result.total) / 2)}` : "";
+          detail.textContent = [entry.detail, half].filter(Boolean).join("；");
           item.appendChild(detail);
         }
         list.appendChild(item);
       });
 
       const ariaText = rolls.map(({ entry, result }) => (
-        `${entry.label}：${result.fixed ? `${result.total}，固定值` : result.equation}`
+        `${entry.label}：${result.fixed ? `${result.total}，固定值` : result.equation}${entry.halfOnSuccess ? `；成功減半 ${Math.floor(Math.max(0, result.total) / 2)}` : ""}`
       )).join("；");
-      stage.setAttribute("aria-label", `自動擲骰結果：${ariaText}`);
+      stage.setAttribute("aria-label", `自動擲骰結果：${summary ? `${summary}。` : ""}${ariaText}`);
       stage.replaceChildren(list);
       totalOutput.textContent = rolls.length === 1 ? formatNumber(rolls[0].result.total) : "—";
       updateHistoryButton();
       stage.scrollTop = 0;
+    };
+
+    const recordFixedResult = (total, label) => {
+      if (!toggle.checked || !Number.isSafeInteger(total)) return null;
+      const expression = String(total);
+      addHistoryEntry({ expression, total, label });
+      return Object.freeze({ label, expression, values: Object.freeze([]), terms: Object.freeze([]), equation: expression, total, fixed: true });
     };
 
     const rollExpressionsInModal = (entries, options = {}) => {
@@ -832,7 +869,8 @@
           fixed: hasFixed ? fixed : null,
           min: entry?.min !== null && entry?.min !== undefined && Number.isFinite(Number(entry.min)) ? Number(entry.min) : null,
           label: String(entry?.label || `結果 ${index + 1}`).trim() || `結果 ${index + 1}`,
-          detail: String(entry?.detail || "").trim()
+          detail: String(entry?.detail || "").trim(),
+          halfOnSuccess: entry?.onSuccess === "half"
         });
       });
       const invalidIndex = normalizedEntries.findIndex(entry => !entry);
@@ -854,16 +892,8 @@
           });
           return result ? { entry, result } : null;
         }
-        const result = Object.freeze({
-          label: entry.label,
-          expression: String(entry.fixed),
-          values: Object.freeze([]),
-          terms: Object.freeze([]),
-          equation: String(entry.fixed),
-          total: entry.fixed,
-          fixed: true
-        });
-        addHistoryEntry({ expression: String(entry.fixed), total: entry.fixed, label: entry.label });
+        const result = recordFixedResult(entry.fixed, entry.label);
+        if (!result) return null;
         return { entry, result };
       });
       if (rolls.some(rollEntry => !rollEntry)) {
@@ -1125,8 +1155,11 @@
       findExpressions,
       roll: performQuickRoll,
       rollExpression,
+      prepareTableRoll,
+      recordPreparedTableRoll,
       rollExpressions,
       rollExpressionsInModal,
+      recordFixedResult,
       rollAnimated,
       rollAbilities
     });

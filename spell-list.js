@@ -183,6 +183,10 @@ globalThis.SpellCatalog = (() => {
           repeatLabel: outcome.repeatLabel || "",
           kind: outcome.kind,
           attack: outcome.attack || "",
+          ...(outcome.attackMode ? { attackMode: outcome.attackMode } : {}),
+          ...(outcome.save ? { save: outcome.save, onSuccess: outcome.onSuccess || "none" } : {}),
+          ...(outcome.target ? { target: outcome.target } : {}),
+          ...(outcome.attack === "weapon-spellcasting" && expression ? { weaponBonusDamage: expression } : {}),
           expression: rollExpression,
           fixed: rollFixed,
           damageType,
@@ -325,17 +329,27 @@ globalThis.SpellCatalog = (() => {
     if (typeof spellId !== "string" || !Object.hasOwn(spellRules, spellId)) return false;
     // usesSpellcasting：對抗你 DC 的屬性檢定、召喚物用你的攻擊或 DC、用你的施法調整值（內容檔標記）。
     return getSaveAbilities(spellId).length > 0 || spellRules[spellId].usesSpellcasting === true || (spellRules[spellId].outcomes || []).some(outcome =>
-      outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
+      outcome.save || outcome.attack === "spell" || outcome.attack === "weapon-spellcasting" || outcome.abilityModifier === "spellcasting");
   }
 
   function getSpellIds(classId, level, options) {
     const normalizedLevel = normalizeLevel(level);
-    const classSpellIds = typeof classId === "string" && Object.hasOwn(fullSpellIdsByClass, classId) ? fullSpellIdsByClass[classId] : undefined;
-    if (!classSpellIds || normalizedLevel === undefined) return [];
-    const builtIn = classSpellIds.filter(spellId => spellsById[spellId].level === normalizedLevel);
-    if (!includesUser(options)) return builtIn;
-    return builtIn.concat([...userSpellsById.values()]
+    if (normalizedLevel === undefined) return [];
+    const classSpellIds = Object.hasOwn(fullSpellIdsByClass, classId) ? fullSpellIdsByClass[classId] : [];
+    const ids = classSpellIds.filter(spellId => spellsById[spellId].level === normalizedLevel);
+    if (!includesUser(options)) return ids;
+    const homebrew = globalThis.getClassRules?.(classId);
+    const casting = homebrew?.source === "user" ? homebrew.spellcastingRules : null;
+    if (!classSpellIds.length && !casting) return ids;
+    if (casting) {
+      const list = casting.list;
+      if (Object.hasOwn(fullSpellIdsByClass, list)) ids.push(...getSpellIds(list, level));
+      ids.push(...(casting.spells || []).filter(spellId => getSpell(spellId)?.level === normalizedLevel));
+    }
+    ids.push(...[...userSpellsById.values()]
       .filter(record => record.level === normalizedLevel && record.classes.includes(classId)).map(record => record.spellId));
+    const ordered = [...new Set(ids)];
+    return casting ? [...ordered.filter(id => !isUserSpell(id)), ...ordered.filter(isUserSpell)] : ordered;
   }
 
   function getSpells(classId, level, options) {
@@ -343,9 +357,13 @@ globalThis.SpellCatalog = (() => {
   }
 
   function getClassIds(spellId) {
-    if (isUserSpell(spellId)) return [...userRecord(spellId).classes];
     if (!getSpell(spellId)) return [];
-    return (classIdsBySpellId.get(spellId) || []).slice();
+    const standard = isUserSpell(spellId) ? userRecord(spellId).classes : classIdsBySpellId.get(spellId) || [];
+    const classes = new Set(standard);
+    for (const { id, spellcastingRules: casting } of globalThis.getCharacterClassCatalog?.({ source: "user" }) || []) {
+      if (casting && (standard.includes(casting.list) || casting.spells?.includes(spellId))) classes.add(id);
+    }
+    return [...classes];
   }
 
   function getDisplayName(spellId) {
@@ -497,7 +515,9 @@ globalThis.SpellCatalog = (() => {
       if (!USER_SPELL_ID_PATTERN.test(String(spellId || "")) || Object.hasOwn(spellRules, spellId) || next.has(spellId)) return;
       const level = Number(item.level);
       if (!Number.isInteger(level) || level < 0 || level > maxPlayableLevel || typeof item.nameZh !== "string" || !item.nameZh) return;
-      const classes = Object.freeze(CLASS_IDS.filter(classId => Array.isArray(item.classes) && item.classes.includes(classId)));
+      const entries = Array.isArray(item.classes) ? item.classes : [];
+      const classes = Object.freeze([...CLASS_IDS.filter(id => entries.includes(id)),
+        ...new Set(entries.filter(id => globalThis.UserContent?.isUserClassId?.(id)))]);
       const spell = Object.freeze({ spellId, nameZh: item.nameZh, nameEn: "", name: item.nameZh, desc: String(item.desc || ""), level, source: "user" });
       const header = Object.freeze({ ...(item.header || {}),
         castingTimes: Object.freeze((item.header?.castingTimes || []).filter(time => typeof time === "string")),

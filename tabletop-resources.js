@@ -351,17 +351,32 @@
     return input;
   }
 
+  function appendEntityRestSection(content, entries, title, note) {
+    if (!entries.length) return;
+    const section = createElement("section", "tabletop-rest-choice");
+    const list = createElement("ul", "tabletop-rest-summary");
+    for (const entry of entries) list.append(createElement("li", "", entry.label));
+    section.append(createElement("h3", "", title), list, createElement("p", "", note));
+    content.append(section);
+  }
+
   async function openRest(kind, trigger) {
     if (restDialogOpen) return;
-    const context = globalScope.TabletopMode.getRestContext();
+    const isLong = kind === "longRest";
+    const context = globalScope.TabletopMode.getRestContext({ includeCraftedExpiration: isLong, kind });
     if (!context.ready) {
       globalScope.AppDialog.notify("請先選擇職業與等級。", { tone: "warning" });
       return;
     }
+    if (isLong) globalScope.AppDialog.dismissToasts?.({ variant: "alchemy-prepared" });
     restDialogOpen = true;
-    const isLong = kind === "longRest";
     const name = isLong ? "長休" : "短休";
     let itemCharges = [];
+    let expiredCrafted = [];
+    let armorModeUpdates = [];
+    let alchemyResults = [];
+    let expiredEntities = [];
+    let recoveredEntityCommands = [];
     try {
       const content = createElement("div", "tabletop-rest-dialog");
       content.appendChild(createElement("p", "", isLong
@@ -385,7 +400,7 @@
       } else {
         const recovered = context.specs.filter(spec => spec.recovery?.shortRest);
         for (const spec of recovered) summary.appendChild(createElement("li", "",
-          `${spec.label}：${spec.recovery.shortRest === "all" ? "全回" : `恢復 ${spec.recovery.shortRest} 次`}。`));
+          `${spec.label}：${spec.recovery.shortRest === "all" ? "全回" : `恢復 ${spec.recovery.shortRest} ${spec.kind === "points" ? "點" : "次"}`}。`));
         if (!recovered.length) summary.appendChild(createElement("li", "", "沒有自動恢復的短休資源。"));
         if (context.shortRestExhaustion) summary.appendChild(createElement("li", "", `力竭減 ${context.shortRestExhaustion}。`));
       }
@@ -395,10 +410,52 @@
       // 魔法物品寫明短休或長休恢復的次數池（Inventory.recoverRestCharges 在完成時恢復）。
       const restPools = isLong ? ["shortRest", "longRest"] : ["shortRest"];
       const inventory = globalScope.Inventory;
-      const itemLabels = [...new Set((inventory?.entries() || []).filter(entry => inventory.getCharges(entry)
-        .some(pool => restPools.includes(pool.recover) && pool.left < pool.max)).map(entry => inventory.getLabel(entry)))];
+      const expiration = context.craftedExpiration;
+      const recovering = expiration ? context.craftedRestRecoveries.map(entry => entry.label)
+        : (inventory?.entries() || []).filter(entry => inventory.getCharges(entry)
+          .some(pool => restPools.includes(pool.recover) && pool.left < pool.max)).map(entry => inventory.getLabel(entry));
+      const itemLabels = [...new Set(recovering)];
       if (itemLabels.length) summary.appendChild(createElement("li", "", `魔法物品：${itemLabels.join("、")}的次數恢復。`));
       content.appendChild(summary);
+      if (expiration) {
+        const section = createElement("section", "tabletop-rest-choice");
+        const list = createElement("ul", "tabletop-rest-summary");
+        for (const item of context.craftedRemovalPreview) {
+          const detail = createElement("li", "", item.label);
+          if (item.contents.length) detail.append(createElement("p", "", `${item.contents.join("，")}。`));
+          list.append(detail);
+        }
+        section.append(createElement("h3", "", "長休後消失的成品"), list,
+          createElement("p", "", "完成長休後移除以上成品，並解除其裝備與同調。"));
+        content.append(section);
+      }
+      if (isLong) {
+        const expiring = context.expiringEntities || [];
+        appendEntityRestSection(content, expiring.filter(entry => entry.kind !== "companion"),
+          "長休後撤除的砲台", "完成長休後撤除以上砲台。");
+        appendEntityRestSection(content, expiring.filter(entry => entry.kind === "companion"),
+          "長休後撤除的夥伴", "完成長休後撤除以上夥伴。");
+        appendEntityRestSection(content, context.recoveringEntityCommands || [],
+          "長休後恢復指揮次數的夥伴", "完成長休後，以上夥伴的指揮次數會回滿。");
+      }
+      const alchemyFields = context.alchemyGroups.map(group => {
+        const section = createElement("section", "tabletop-rest-choice");
+        const input = restCheck(section, `調製藥劑（${group.feature.featureName}）`);
+        if (group.message) {
+          input.disabled = true;
+          section.append(createElement("p", "", group.message));
+        } else {
+          section.append(createElement("p", "", "完成長休後，從已學會且模板可用的方案隨機調製 1 瓶，並記錄擲骰結果。"));
+          const list = createElement("ul", "tabletop-rest-summary");
+          for (const option of group.options) list.append(createElement("li", "",
+            option.name === option.templateName ? option.name : `${option.name}・${option.templateName}`));
+          section.append(list);
+          if (group.excludesMissing) section.append(createElement("p", "", "找不到模板的方案不會參與本次調製。"));
+          if (group.feature.expiry === "nextLongRest") section.append(createElement("p", "", "本次調製的藥劑會在下次長休時消失。"));
+        }
+        content.append(section);
+        return { input, featureId: group.feature.featureId };
+      });
       const optionFields = context.optionGroups.filter(group => [kind, "either"].includes(group.when)).map(group => {
         const section = createElement("fieldset", "tabletop-rest-choice");
         section.appendChild(createElement("legend", "", group.label));
@@ -428,6 +485,40 @@
           if (box.input.checked) boxes.filter(peer => peer !== box).forEach(peer => { peer.input.checked = false; });
         });
         return { key: group.key, read: () => boxes.filter(box => box.input.checked).map(box => box.id) };
+      });
+      const armorFields = context.armorModes.flatMap(group => {
+        const { feature, oldMode, previousLabel, armor, current, canChoose } = group;
+        const section = createElement("fieldset", "tabletop-rest-choice");
+        section.append(createElement("legend", "", `護甲模式（${feature.featureName}）`));
+        if (previousLabel && oldMode) section.append(createElement("p", "", `目前綁定 ${previousLabel}・${oldMode.name}`));
+        if (armor) section.append(createElement("p", "", `目前穿戴的護甲 ${armor.label}`));
+        if (group.message) section.append(createElement("p", "", group.message));
+        content.append(section);
+        if (!canChoose) return [];
+
+        const label = createElement("label", "tabletop-cast-form__field");
+        const choice = document.createElement("select");
+        choice.dataset.stateTransient = "true";
+        choice.setAttribute("aria-label", `護甲模式（${feature.featureName}）`);
+        choice.add(new Option("保留目前設定", ""));
+        feature.modes.forEach(item => choice.add(new Option(item.name, item.id)));
+        label.append(createElement("span", "", "護甲模式"), choice);
+        const preview = createElement("div");
+        preview.setAttribute("role", "status");
+        choice.addEventListener("change", () => {
+          preview.replaceChildren();
+          const selected = feature.modes.find(item => item.id === choice.value);
+          if (!selected || (current.uid === armor.uid && current.optionId === selected.id)) return;
+          const change = current.uid === armor.uid && oldMode ? `${oldMode.name}的效果會結束，套用${selected.name}。`
+            : previousLabel && previousLabel !== armor.label ? `${previousLabel}的模式效果會結束，${armor.label}將套用${selected.name}。`
+              : `${armor.label}將套用${selected.name}。`;
+          preview.append(createElement("p", "", change));
+          if (selected.detail) preview.append(createElement("p", "", selected.detail));
+          if (selected.effects?.length) preview.append(createElement("p", "", selected.effects.join("、")));
+          preview.append(createElement("p", "", "完成休息後才會變更。"));
+        });
+        section.append(label, preview);
+        return [{ key: feature.featureId, choice }];
       });
       const recoveryFields = [];
       for (const spec of context.specs.filter(item => item.restChoice?.when === kind)) {
@@ -492,7 +583,7 @@
       const completed = await globalScope.AppDialog.showContent({
         title: `完成${name}`, content, cancelLabel: "取消", confirmLabel: `完成${name}`,
         trigger, dismissOnBackdrop: false,
-        resolveConfirm() {
+        async resolveConfirm() {
           if (companion?.use.checked && (!companion.ability.value || !companion.amount.value.trim()
             || !Number.isSafeInteger(Number(companion.amount.value)) || Number(companion.amount.value) < 0 || Number(companion.amount.value) > 999)) {
             const field = !companion.ability.value ? companion.ability : companion.amount;
@@ -501,11 +592,18 @@
             return false;
           }
           const selection = { options: Object.fromEntries(optionFields.map(field => [field.key, field.read()])),
+            armorModes: Object.fromEntries(armorFields.filter(field => field.choice.value).map(field => [field.key, field.choice.value])),
+            alchemy: alchemyFields.filter(({ input }) => input.checked).map(({ featureId }) => featureId),
             recovery: Object.fromEntries(recoveryFields.map(field => [field.key, field.read()])),
             companion: companion?.use.checked ? { ability: companion.ability.value, amount: Number(companion.amount.value) } : null };
-          const result = globalScope.TabletopMode.commitRest(kind, selection, context.token);
+          const result = await globalScope.TabletopMode.commitRest(kind, selection, context.token);
           if (!result.ok) { error.textContent = result.reason; return false; }
           itemCharges = result.itemCharges || [];
+          expiredCrafted = result.expiredCrafted || [];
+          armorModeUpdates = result.armorModeUpdates || [];
+          alchemyResults = result.alchemyResults || [];
+          expiredEntities = result.expiredEntities || [];
+          recoveredEntityCommands = result.recoveredEntityCommands || [];
           return true;
         }
       });
@@ -513,7 +611,16 @@
       globalScope.twAnalytics?.track?.(isLong ? "long_rest_used" : "short_rest_used");
       if (!isLong) await openRestHitDice(trigger);
       const itemNames = [...new Set(itemCharges.map(item => item.label))];
-      globalScope.AppDialog.notify(`${name}完成。${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}`, { tone: "success" });
+      const expired = expiredCrafted.length ? `已移除 ${expiredCrafted.length} 件到期成品。` : "";
+      const companions = expiredEntities.filter(entry => entry.kind === "companion").length;
+      const turrets = expiredEntities.length - companions;
+      const dismissed = (turrets ? `已撤除 ${turrets} 座到期砲台。` : "") + (companions ? `已撤除 ${companions} 隻到期夥伴。` : "");
+      const recoveredCommands = recoveredEntityCommands.length
+        ? `${recoveredEntityCommands.map(entry => entry.label).join("、")}的指揮次數已恢復。` : "";
+      const modes = armorModeUpdates.map(update => `${update.label}已套用${update.mode}。`).join("");
+      const alchemy = alchemyResults.map(({ roll, label }) => `已調製${label}，放入物品欄。${roll.expression} 擲出 ${roll.total}。`).join("");
+      globalScope.AppDialog.notify(`${name}完成。${itemNames.length ? `${itemNames.join("、")}的次數已恢復。` : ""}${expired}${dismissed}${recoveredCommands}${modes}${alchemy}`,
+        { tone: "success", passive: armorModeUpdates.length > 0 || alchemyResults.length > 0, ...(alchemy ? { variant: "alchemy-prepared" } : {}) });
     } finally {
       restDialogOpen = false;
       if (!document.querySelector(".app-dialog")) document.querySelector(`[data-rest="${kind}"]`)?.focus();

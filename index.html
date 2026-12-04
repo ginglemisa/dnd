@@ -15,23 +15,27 @@
 	      }
 	    });
 	    // 分享連結（含讀取失敗的）開的頁面不讀也不寫看的人裝置上的資料，這頁的設定只留在頁面記憶體。
-	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、冒險日誌（獨立於角色）的舊資料搬遷、怪物資料的書籤（bestiary-viewer.js，看的人的裝置偏好）。
+	    // 例外照常用本機：主題與亮暗（跟看的人）、GA 角色閘門、怪物資料的書籤（bestiary-viewer.js，看的人的裝置偏好）。
 	    // 開頁狀態：擲骰開啟、負重不顯示（dnd.inventoryWeightHidden.v1）、其他都用預設值。
-	    const isSharePage = location.hash.startsWith("#s=") || location.hash.startsWith("#s2=");
-	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.adventureJournal.v1", "dnd.bestiaryBookmarks.v1"]);
+	    const isSharePage = /^#(?:s2?|share)=/.test(location.hash);
+	    const deviceKeys = new Set([themeKey, "dnd.uiTheme.v1", "twd20.analyticsRole.v1", "dnd.bestiaryBookmarks.v1"]);
 	    const pageOnly = new Map([["dnd.diceSystemEnabled.v1", "true"], ["dnd.inventoryWeightHidden.v1", "true"]]);
 	    // 多分頁（BEHAVIOR.md「多個分頁同時開著」）：暫停存檔的分頁由 index.html 的 autosave 區塊掛上 guard，
     // 角色資料那幾格的寫入先留在頁面記憶體（guard.write 回傳 true／false；回傳 undefined 表示照常寫進本機），讀取先看暫存。
     // raw 給 guard 讀本機目前的內容（比對另一個分頁有沒有存過）。
     let guard = null;
+    let characterScope = null;
     const guarded = Object.freeze({
       getItem(key) {
         const value = guard?.read(key);
-        return value !== undefined ? value : local.getItem(key);
+        if (value !== undefined) return value;
+        const scoped = characterScope?.read(key);
+        return scoped === undefined ? local.getItem(key) : scoped;
       },
-      setItem(key, value) { return guard?.write(key, String(value)) ?? local.setItem(key, value); },
-      removeItem(key) { return guard?.write(key, null) ?? local.removeItem(key); },
+      setItem(key, value) { return guard?.write(key, String(value)) ?? characterScope?.write(key, String(value)) ?? local.setItem(key, value); },
+      removeItem(key) { return guard?.write(key, null) ?? characterScope?.write(key, null) ?? local.removeItem(key); },
       setWriteGuard(next) { guard = next || null; },
+      setCharacterScope(next) { characterScope = next; },
       raw: local
     });
     const storage = !isSharePage ? guarded : Object.freeze({
@@ -45,11 +49,12 @@
 	        if (deviceKeys.has(key)) return local.removeItem(key);
 	        pageOnly.delete(key);
 	        return true;
-	      }
+	      },
+        raw: local
 	    });
 	    window.dndStorage = storage;
 	    // 這台裝置第一次開啟（還沒有角色存檔）：擲骰開啟、負重不顯示。已有存檔的玩家與已有的選擇都不動。
-	    if (!isSharePage && local.getItem("dndchar_autosave_v1") === null) {
+	    if (!isSharePage && local.getItem("dndchar_autosave_v1") === null && local.getItem("dndchar_autosave_protected_v1") === null) {
 	      [["dnd.diceSystemEnabled.v1", "true"], ["dnd.inventoryWeightHidden.v1", "true"]].forEach(([key, value]) => {
 	        if (local.getItem(key) === null) local.setItem(key, value);
 	      });
@@ -129,25 +134,27 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261202-table-fit">
-  <link rel="stylesheet" href="css/sheet-basic.css?v=20261202-overview-collapse">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261203-toggle-states">
+  <link rel="stylesheet" href="css/base.css?v=20261204-character-journals">
+  <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261204-mobile-preview-fixes">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261202-multiclass-c6-tabs">
   <link rel="stylesheet" href="css/utility.css?v=20261202-tab-lock">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
-  <link rel="stylesheet" href="css/dialogs.css?v=20261203-bard-ribbon">
+  <link rel="stylesheet" href="css/dialogs.css?v=20261204-mobile-official-tips">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
-  <link rel="stylesheet" href="css/tabletop.css?v=20261203-hp-undo">
+  <link rel="stylesheet" href="css/tabletop.css?v=20261204-library-editor">
   <link rel="stylesheet" href="css/tabletop-hud.css?v=20261203-hp-undo">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
+  <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261204-resolution">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
+  <link rel="stylesheet" href="css/workspace.css?v=20261204-character-journals">
   <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
-  <script src="dice-roller.js?v=20261118-modal-scroll" defer></script>
+  <script src="dice-roller.js?v=20261204-resolution" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261130-user-gear" defer></script>
   <script src="bestiary-index.generated.js?v=0" defer></script>
-  <script src="bestiary.js?v=20261203-toggle-states" defer></script>
+  <script src="bestiary.js?v=20261204-workspace" defer></script>
   <script src="class-content.generated.js?v=a42b11179858" defer></script>
   <script src="class-content.private.generated.js" defer></script>
   <script src="race-content.generated.js?v=1f805d54bcfe" defer></script>
@@ -157,31 +164,41 @@
   <script src="equipment-text.generated.js?v=0" defer></script>
   <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
-  <script src="spell-list.js?v=20261201-library-copy" defer></script>
+  <script src="spell-list.js?v=20261204-resolution" defer></script>
   <script src="condition.js?v=20261128-combat-guide" defer></script>
-  <script src="action-panel.js?v=20261203-toggle-states" defer></script>
-  <script src="character-rules.js?v=20261203-ac-minimum" defer></script>
-  <script src="app-dialog.js?v=20261125-library-overview" defer></script>
-  <script src="user-content.js?v=20261203-ac-minimum" defer></script>
-  <script src="adventure-journal.js?v=20261118-modal-scroll" defer></script>
-  <script src="tabletop-mode.js?v=20261203-ac-minimum" defer></script>
-  <script src="bestiary-viewer.js?v=20261201-menu-tweak" defer></script>
+  <script src="action-panel.js?v=20261204-resolution" defer></script>
+  <script src="character-rules.js?v=20261204-workspace" defer></script>
+  <script src="app-dialog.js?v=20261204-user-class-spell-storage" defer></script>
+  <script src="subclass-control.js?v=20261204-workspace" defer></script>
+  <script src="workspace-data.js?v=20261204-character-journals" defer></script>
+  <script src="workspace-characters.js?v=20261204-legacy-recovery" defer></script>
+  <script src="workspace-backup.js?v=20261204-library-editor" defer></script>
+  <script src="workspace-ui.js?v=20261204-library-editor" defer></script>
+  <script src="workspace-app.js?v=20261204-legacy-recovery" defer></script>
+  <script src="share-short.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-resolution.js?v=20261204-ammunition" defer></script>
+  <script src="tabletop-resolution-editor.js?v=20261204-resolution" defer></script>
+  <script src="user-content.js?v=20261204-library-editor" defer></script>
+  <script src="user-class-editor.js?v=20261204-library-editor" defer></script>
+  <script src="adventure-journal.js?v=20261204-legacy-journal" defer></script>
+  <script src="tabletop-mode.js?v=20261204-resolution" defer></script>
+  <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261203-state-disclosure" defer></script>
-  <script src="tabletop-states.js?v=20261203-state-disclosure" defer></script>
+  <script src="tabletop-states.js?v=20261204-user-class-states" defer></script>
   <script src="tabletop-druid.js?v=20261203-toggle-copy" defer></script>
-  <script src="tabletop-resources.js?v=20261203-toggle-states" defer></script>
-  <script src="tabletop-actions.js?v=20261203-toggle-states" defer></script>
-  <script src="tabletop-custom-spells.js?v=20261203-toggle-copy" defer></script>
-  <script src="tabletop-spells.js?v=20261203-toggle-copy" defer></script>
-  <script src="legal-modal.js?v=20261202-animated-text" defer></script>
-  <script src="onboarding-tour.js?v=20261202-overview-reveal" defer></script>
+  <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
+  <script src="tabletop-actions.js?v=20261204-ammunition" defer></script>
+  <script src="tabletop-custom-spells.js?v=20261204-ammunition" defer></script>
+  <script src="tabletop-spells.js?v=20261204-ammunition" defer></script>
+  <script src="legal-modal.js?v=20261204-workspace" defer></script>
+  <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
   <script src="quick-build.js?v=20261201-user-background" defer></script>
-  <script src="spellbook.js?v=20261202-multiclass-c6-mobile" defer></script>
-  <script src="spell-management.js?v=20261202-multiclass-c6" defer></script>
-  <script src="share-readonly.js?v=20261202-multiclass-c6" defer></script>
-  <script src="class-option-memory.js?v=20261106-background-memory" defer></script>
+  <script src="spellbook.js?v=20261204-user-class-grants" defer></script>
+  <script src="spell-management.js?v=20261204-workspace" defer></script>
+  <script src="share-readonly.js?v=20261204-user-class-casting" defer></script>
+  <script src="class-option-memory.js?v=20261204-workspace" defer></script>
   <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
-  <script src="multiclass-ui.js?v=20261202-character-table" defer></script>
+  <script src="multiclass-ui.js?v=20261204-workspace" defer></script>
   <script src="class-ritual.js?v=20261203-bard-ribbon" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -264,8 +281,9 @@
       <section class="utility-menu__section" aria-labelledby="utility-menu-data-title">
         <h2 id="utility-menu-data-title" class="utility-menu__section-title">角色資料</h2>
         <div class="utility-menu__grid">
-          <button type="button" id="import-json-btn" class="utility-menu__button">匯入JSON</button>
-          <button type="button" id="export-json-btn" class="utility-menu__button">匯出JSON</button>
+          <button type="button" id="switch-character-btn" class="utility-menu__button">切換角色</button>
+          <button type="button" id="import-json-btn" class="utility-menu__button">匯入 JSON</button>
+          <button type="button" id="export-json-btn" class="utility-menu__button">匯出 JSON</button>
           <button type="button" id="export-pdf-btn" class="utility-menu__button">輸出PDF</button>
           <button type="button" class="utility-menu__button share-url-btn" onclick="copyShareUrl()" aria-label="複製分享連結">分享角卡</button>
           <!-- 「自創房規資料庫」總覽（user-content.js 的 openLibraryOverview）：所有自訂內容的唯一入口，獨占一整列；分享模式不顯示。 -->
@@ -305,7 +323,7 @@
         <div class="utility-menu__grid">
           <!-- 「加入主畫面」在左、「清除紀錄」在右；不顯示「加入主畫面」時（pwa.js）「清除紀錄」獨占一整列。 -->
           <button type="button" id="pwa-menu-btn" class="utility-menu__button" aria-haspopup="dialog" hidden>加入主畫面</button>
-          <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">清除紀錄</button>
+          <button type="button" id="clear-storage-btn" class="utility-menu__button utility-menu__clear-button">刪除角色</button>
         </div>
       </section>
 
@@ -355,7 +373,8 @@
   <div id="share-mode-tip-details" class="share-mode-tip__details">
     <span>✓ 你裝置上的角色卡完全不會被覆蓋</span>
     <span>✓ 可以操作 HP、法術位、物品裝備、跑團模式</span>
-    <span>⚠︎ 重新整理或離開頁面後，這裡的變更就會消失。要保留請「匯出 JSON」</span>
+    <span>重新整理或離開頁面後，這裡的變更就會消失。</span>
+    <button type="button" id="save-shared-character-btn" class="app-dialog__button" hidden>另存為我的角色</button>
   </div>
 </div>
 <!-- 多分頁：這個分頁暫停自動存檔時的提示條（index.html 的 autosave 區塊依狀態換文字；見 BEHAVIOR.md「多個分頁同時開著」）。 -->
@@ -1693,9 +1712,9 @@
   </div>
 
   <script src="sheet-utils.js?v=20261201-library-copy"></script>
-  <script src="feat-ui.js?v=20261203-manual-epic-boon"></script>
-  <script src="spell-sources.js?v=20261202-short-rest-spells"></script>
-  <script src="class-features-ui.js?v=20261202-view-hint"></script>
+  <script src="feat-ui.js?v=20261204-user-class-feat-picks"></script>
+  <script src="spell-sources.js?v=20261204-user-class-grants"></script>
+  <script src="class-features-ui.js?v=20261204-workspace"></script>
   <script>
 function openCarryCapacityRules(trigger) {
   return window.AppDialog.showMessage({
@@ -3863,7 +3882,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 
       activeTab = tab;
       window.dispatchEvent(new CustomEvent("tabchange", { detail: { tab } }));
-      window.dndStorage.setItem(ACTIVE_TAB_KEY, tab);
+      if (options.persist !== false) window.dndStorage.setItem(ACTIVE_TAB_KEY, tab);
       const nextScrollY = tabScrollPositions[tab] ?? 0;
       requestAnimationFrame(() => {
         const maxScroll = Math.max(0, document.body.scrollHeight - window.innerHeight);
@@ -3875,7 +3894,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
     window.getSheetTabScroll = tab => tabScrollPositions[tab] ?? 0;
 
     if (hasSavedTab) {
-      showTab(savedTab, null, { activateSheet: false });
+      showTab(savedTab, null, { activateSheet: false, persist: false });
     }
 
     function calculateModifier(score) {
@@ -3957,8 +3976,8 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
 <script src="equipment-content.generated.js?v=0" defer></script>
 <script src="search.js?v=20261130-m4-gear" defer></script>
 <script src="equipment-shop.js?v=20261203-shop-search-copy" defer></script>
-<script src="inventory.js?v=20261201-library-copy" defer></script>
-<script src="inventory-ui.js?v=20261201-multiclass-library-copy" defer></script>
+<script src="inventory.js?v=20261204-ammunition" defer></script>
+<script src="inventory-ui.js?v=20261204-library-editor" defer></script>
 <script src="magic-item-shop.js?v=20261203-name-en" defer></script>
 
 <script>
@@ -5168,6 +5187,12 @@ function dropHeldEquipment() {
     main2ShieldItem: document.getElementById("main2ShieldItem")?.value || ""
   };
   if (!saved.mainHand && !saved.offHand && !saved.main2Shield) return null;
+  const equipped = window.Inventory?.getState().equipped;
+  if (equipped) {
+    const uids = Object.fromEntries(Object.entries({ mainHand: saved.mainHand, offHand: saved.offHand, shield: saved.main2Shield })
+      .filter(([slot, held]) => held && equipped[slot]).map(([slot]) => [slot, equipped[slot]]));
+    if (Object.keys(uids).length) saved.uids = uids;
+  }
   const labels = [saved.mainHand, saved.offHand, saved.main2Shield ? getMain2ShieldLabel() : ""].filter(Boolean);
   if (saved.main2Shield) {
     shieldToggle.checked = false;
@@ -5186,31 +5211,44 @@ function dropHeldEquipment() {
 function restoreHeldEquipment(saved = {}) {
   const restored = [];
   const missing = [];
+  const dropUid = slot => {
+    const uid = saved.uids?.[slot];
+    const entry = uid && window.Inventory?.getEntry(uid);
+    const current = entry && !entry.slot && window.Inventory.getEquipmentValue(entry);
+    return { uid, name: current && window.Inventory.canEquipUid(uid, current, slot) ? current : "" };
+  };
   [["mainHand", saved.mainHand], ["offHand", saved.offHand]].forEach(([id, value]) => {
     const select = document.getElementById(id);
     if (!value || !select) return;
-    if (select.disabled || select.value) {
+    const exact = dropUid(id);
+    if (select.disabled || select.value || (exact.uid && !exact.name)) {
       missing.push(value);
       return;
     }
-    select.value = value;
-    if (select.value !== value) {
+    const name = exact.uid ? exact.name : value;
+    select.value = name;
+    if (select.value !== name) {
       select.value = "";
       missing.push(value);
       return;
     }
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-    restored.push(value);
+    const event = new Event("change", { bubbles: true });
+    if (exact.uid) event.inventoryEquipmentUid = exact.uid;
+    select.dispatchEvent(event);
+    restored.push(name);
   });
   if (saved.main2Shield) {
     const shieldToggle = document.getElementById("main2Shield");
     const label = saved.main2ShieldItem || "盾牌";
+    const exact = dropUid("shield");
     syncMain2ShieldControl({ legalize: false });
-    if (shieldToggle && !shieldToggle.checked && !shieldToggle.disabled && isMain2ShieldEligible()) {
+    if ((!exact.uid || exact.name) && shieldToggle && !shieldToggle.checked && !shieldToggle.disabled && isMain2ShieldEligible()) {
       const shieldSelect = document.getElementById("main2ShieldItem");
-      if (shieldSelect && saved.main2ShieldItem) shieldSelect.dataset.choice = saved.main2ShieldItem;
+      if (shieldSelect && (exact.name || saved.main2ShieldItem)) shieldSelect.dataset.choice = exact.name || saved.main2ShieldItem;
       shieldToggle.checked = true;
-      shieldToggle.dispatchEvent(new Event("change", { bubbles: true }));
+      const event = new Event("change", { bubbles: true });
+      if (exact.uid) event.inventoryEquipmentUid = exact.uid;
+      shieldToggle.dispatchEvent(event);
       restored.push(getMain2ShieldLabel() || label);
     } else {
       missing.push(label);
@@ -6322,9 +6360,11 @@ function calculateHandAttacks(options = {}) {
     }
     const strMod = options.strModifier ?? getModifier("str");
     const dexMod = options.dexModifier ?? getModifier("dex");
+    const abilityOverride = options.attackAbility?.hand === hand.key ? options.attackAbility : null;
     if (isUnarmedHandChoice(getEquipmentRuleName(weapon))) {
       return { ...hand, ...calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
-        effectSources: options.effectSources, damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
+        effectSources: options.effectSources, abilityOverride, forceDamageAbility: options.forceDamageAbility,
+        damageTypeChoice: getHandDamageTypeChoiceKind(hand.key, { shillelaghHand: shillelaghTargetHand }) }) };
     }
     const isRanged = isRangedWeapon(weapon);
     const isDexEligible = weaponHasProp(weapon, "靈巧");
@@ -6360,6 +6400,10 @@ function calculateHandAttacks(options = {}) {
       ability = "cha";
       attackAbilityMod = charismaMod;
     }
+    if (abilityOverride) {
+      ability = abilityOverride.id;
+      attackAbilityMod = abilityOverride.modifier;
+    }
 
     // 效果來源的攻擊加值（第 7 步）：遠程看武器定義（同箭術：投擲的近戰武器、臨時武器算近戰）；傷害和魔法加值一樣，副手不加調整值時照加。
     const effectAttack = getEffectAttackBonuses(magicEffects, isRanged, {
@@ -6371,7 +6415,8 @@ function calculateHandAttacks(options = {}) {
     const hitBonus = attackAbilityMod + (proficient ? pb : 0) + magicAttack;
     const hit = formatSigned(hitBonus);
     // 傷害部分
-    const shouldApplyDamageMod = shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, attackAbilityMod, hand.usesMainHandRules);
+    const shouldApplyDamageMod = Boolean(abilityOverride && options.forceDamageAbility)
+      || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, attackAbilityMod, hand.usesMainHandRules);
     let damage = "";
     // 投擲不是雙手近戰，傷害骰不採兩用；武僧仍比較武藝骰。
     let thrownDie = oneHandedDie;
@@ -6398,7 +6443,9 @@ function calculateHandAttacks(options = {}) {
       // 副手不加屬性調整值時，魔法傷害加值仍要加，所以不併進 attackAbilityMod。
       damage = formatWeaponDamage(weaponDamage, (shouldApplyDamageMod ? attackAbilityMod : 0) + magicDamage, extraDamage);
     }
-    const abilityLabel = shillelaghEffect
+    const abilityLabel = abilityOverride
+      ? window.CharacterAbilityLabels?.[ability] || "施法屬性"
+      : shillelaghEffect
       ? shillelaghEffect.abilityLabel
       : usePactCharisma
       ? "魅力"
@@ -6412,6 +6459,7 @@ function calculateHandAttacks(options = {}) {
       damage,
       details: {
         weapon,
+        ability,
         abilityLabel,
         abilityModifier: attackAbilityMod,
         proficient,
@@ -6429,7 +6477,7 @@ function calculateHandAttacks(options = {}) {
         usesVersatileDie,
         thrownDie: usesVersatileDie && weaponHasProp(weapon, "投擲") ? thrownDie : "",
         damageModifier: useMonkProficientFormula || shouldApplyDamageMod ? attackAbilityMod : null,
-        omittedOffHandModifier: !useMonkProficientFormula && hand.key === "off" && !hand.usesMainHandRules && !hasTwoWeaponFighting && attackAbilityMod > 0,
+        omittedOffHandModifier: !useMonkProficientFormula && !shouldApplyDamageMod && attackAbilityMod > 0,
         damageType: shillelaghEffect?.damageType || damageType,
         // 可改傷害類型的能力（WEAPON_DAMAGE_TYPE_CHOICES 的 key）與武器原本的類型，供裝備摘要與 PDF 備註使用。
         damageTypeChoice,
@@ -6629,23 +6677,26 @@ function getEffectAttackBonuses(magicEffects, ranged, { ability, meleeWeapon = f
   };
 }
 
-function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting, damageTypeChoice = "", effectSources }) {
+function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod, dexMod, hasTwoWeaponFighting,
+  damageTypeChoice = "", effectSources, abilityOverride, forceDamageAbility = false }) {
   const name = weapon.名稱;
   const monk = name === MONK_UNARMED_NAME && isMonkMartialArtsActive(name);
   const pb = getProficiencyBonus(magicEffects);
   // 用哪一種徒手攻擊（骰子、類型、屬性一起換）：getUnarmedStrikeChoice()。武藝生效時一律可用力量或敏捷較高者。
   const choice = getUnarmedStrikeChoice({ martialArtsDie: monk ? getMonkMartialArtsDie() : "", magicUnarmed: magicHand?.unarmed });
   const option = choice.selected;
-  const ability = monk ? "strOrDex" : option?.ability || "str";
-  const useDex = ability === "dex" || (ability === "strOrDex" && dexMod > strMod);
-  const abilityModifier = useDex ? dexMod : strMod;
-  const abilityLabel = useDex ? "敏捷" : "力量";
+  const choiceAbility = monk ? "strOrDex" : option?.ability || "str";
+  const useDex = choiceAbility === "dex" || (choiceAbility === "strOrDex" && dexMod > strMod);
+  const ability = abilityOverride?.id ?? (useDex ? "dex" : "str");
+  const abilityModifier = abilityOverride?.modifier ?? (useDex ? dexMod : strMod);
+  const abilityLabel = abilityOverride ? window.CharacterAbilityLabels?.[ability] || "施法屬性" : (useDex ? "敏捷" : "力量");
   const dieOption = option?.dice ? { dice: option.dice, label: option.diceLabel } : null;
   const originalDamageType = getDamageTypeLabel(option?.type || "bludgeoning");
   const damageType = damageTypeChoice ? getWeaponDamageTypeLabel(damageTypeChoice, originalDamageType) : originalDamageType;
-  const applyMod = monk || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
+  const applyMod = monk || Boolean(abilityOverride && forceDamageAbility)
+    || shouldApplyDamageModForSummary(hand.key, hasTwoWeaponFighting, abilityModifier, hand.usesMainHandRules);
   // 效果來源的攻擊加值（第 7 步）：徒手算近戰。
-  const effectAttack = getEffectAttackBonuses(magicEffects, false, { ability: useDex ? "dex" : "str", sources: effectSources });
+  const effectAttack = getEffectAttackBonuses(magicEffects, false, { ability, sources: effectSources });
   const magicAttack = (magicHand?.attack || 0) + effectAttack.attack;
   const magicDamage = (magicHand?.damage || 0) + effectAttack.damage;
   const hit = formatSigned(abilityModifier + pb + magicAttack);
@@ -6662,6 +6713,7 @@ function calculateUnarmedAttack({ hand, weapon, magicHand, magicEffects, strMod,
     damage,
     details: {
       weapon,
+      ability,
       abilityLabel,
       abilityModifier,
       proficient: true,
@@ -6709,7 +6761,7 @@ function getTabletopAttackAbilityModifiers() {
  * 魔法物品的徒手效果取穿戴中的（unarmedStrike）。options.tabletop 時照跑團武器卡：荒野形態用野獸的屬性，魔法物品依變身時每一格的選擇。
  * 回傳 { name, hit, damage }；自動計算關閉時回傳 null。
  */
-function getUnarmedStrikeSummary({ tabletop = false } = {}) {
+function getUnarmedStrikeSummary({ tabletop = false, abilityOverride, includeDetails = false } = {}) {
   if (!isWeaponAttackAutomationEnabled()) return null;
   const magicEffects = (tabletop && window.TabletopMode?.getMagicEffects?.()) || getActiveMagicEffects();
   const abilities = tabletop ? getTabletopAttackAbilityModifiers() : {};
@@ -6723,10 +6775,12 @@ function getUnarmedStrikeSummary({ tabletop = false } = {}) {
   const weapon = monk ? getMonkMartialArtsWeapon() : getFixedHandChoiceWeapons()[0];
   const result = calculateUnarmedAttack({
     hand: { key: "main", usesMainHandRules: true }, weapon, magicHand, magicEffects,
+    abilityOverride,
     effectSources: tabletop ? window.TabletopMode?.getEffectSources?.() : undefined,
     strMod: abilities.strModifier ?? getModifier("str"), dexMod: abilities.dexModifier ?? getModifier("dex"), hasTwoWeaponFighting: false,
     damageTypeChoice: monk && isMonkUnarmedDamageChoiceAvailable() ? "monk" : ""
   });
+  if (includeDetails) return result;
   return { name: result.name, hit: result.hit, damage: result.damage };
 }
 
@@ -6950,6 +7004,27 @@ function clearUserEquipment(names = []) {
 }
 window.clearUserEquipment = clearUserEquipment;
 
+function clearInventoryEquipmentByUid(targets) {
+  const equipment = window.Inventory?.entries().filter(entry => entry.slot) || [];
+  let changed = false;
+  for (const target of targets) {
+    const uid = typeof target === "string" ? target : target.uid;
+    const slot = equipment.find(entry => entry.uid === uid)?.slot || target.slot;
+    if (!slot || equipment.some(entry => entry.slot === slot && entry.uid !== uid)) continue;
+    if (slot === "shield") {
+      const toggle = document.getElementById("main2Shield");
+      const select = document.getElementById("main2ShieldItem");
+      if (toggle) toggle.checked = false;
+      if (select) select.dataset.choice = "";
+    } else {
+      const select = document.getElementById(slot);
+      if (select) select.value = "";
+    }
+    changed = true;
+  }
+  return changed;
+}
+
 // 自訂物品編輯視窗「基本款」下面的一行（user-content.js）：「軍用近戰・1d8 揮砍・兩用 (1d10)・精通 削弱・3 磅。熟練、精通、屬性與重量照基本款。」
 function describeEquipmentBase(name) {
   if (isShieldItem(name)) {
@@ -6999,8 +7074,8 @@ function updateArmorInfo() {
   updateEquipmentLoadoutSummary();
 }
 </script>
-<script src="sheet-spells.js?v=20261202-multiclass-c6-mobile2"></script>
-<script src="rule-tips.js?v=20261130-druid-bestiary"></script>
+<script src="sheet-spells.js?v=20261204-spell-slot-banks"></script>
+<script src="rule-tips.js?v=20261204-mobile-official-tips"></script>
 <script>
 const SPELL_QR_IMAGE_SRC = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAPAAAADwAQMAAAAEm3vRAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAABD0lEQVRYhe2YMQ6DMAxFXTFk5EgcjR6NIzEyINLYDk6ahpSiiun/BeHH9GXHPxBB96v3UXN4GZayAlzHq7o3zp2nIRSfqQLcwKG26Qu5ragAf8FdeC4PMRX4X5j2+QY+g9N8k2uOP7Bh2xx8Kkor1lcN8Hmcy0/UErBJLQzTzI/JbXFTs7vAh1gVVwibOu6dmLUicIHlDGQv/UriJUuPRwK+iEUcEVmCg9XSuwR8iHsZa3bSTOVYs2QLGvgDJ3GEtixtNxXgCziPNXovoS4ff+AqzvJ0bNBOvwduYutA2yXyHQGfwjEMcpZ2FVOBr2GyWLMvaOADLEqd+h5rgKs4DrTXVvTy56C87AH/hqG79QLS1jgHWvai8gAAAABJRU5ErkJggg==";
 
@@ -7233,21 +7308,35 @@ document.addEventListener("change", (e) => {
 
 // ====== 通用 localStorage 儲存/還原 ======
 const AUTO_SAVE_KEY = "dndchar_autosave_v1";
+// 一旦存過自創職業就改由這一格保存角色。已開啟的舊頁只會回寫原本那一格。
+const PROTECTED_AUTO_SAVE_KEY = "dndchar_autosave_protected_v1";
+function getStoredCharacterAutosave() {
+  if (window.WorkspaceCharacters?.ready()) {
+    const role = window.WorkspaceCharacters.getActive();
+    return role ? JSON.stringify(role.state) : null;
+  }
+  const storage = window.dndStorage;
+  return storage.getItem(PROTECTED_AUTO_SAVE_KEY) ?? storage.getItem(AUTO_SAVE_KEY);
+}
 // Safety ceilings, not character rules. Reject before changing the current sheet.
 const CHARACTER_DATA_LIMITS = Object.freeze({ bytes: 2 * 1024 * 1024, rows: 100, entries: 512, freeUses: 64, freeUseControls: 1024 });
 // 整份角色資料（autosave、JSON、分享共用）的格式版本，寫在頂層 __saveVersion。
 // 沒有這個欄位的資料是加入版本號之前存的，視為第 0 版。
-// 只有舊資料要轉換才讀得對的改動才加號碼：加 1，並在 CHARACTER_STATE_MIGRATIONS 補上「上一版 → 這一版」的轉換；
-// 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入，避免舊版網頁讀錯後覆寫存檔。
+// 舊資料需要轉換，或舊頁面會讀錯新資料再覆寫時，加 1 並在 CHARACTER_STATE_MIGRATIONS 補上「上一版 → 這一版」的轉換。
+// 單純新增欄位（舊資料沒有就用預設值）不用加。比目前還新的版本不載入。
 // 各區塊自己的 version（__inventory、__spellManagement 等）與分享專用的 __shareStateVersion 照舊，各管各的。
 const CHARACTER_STATE_VERSION_KEY = "__saveVersion";
-const CHARACTER_STATE_VERSION = 7;
+const CHARACTER_STATE_VERSION = 9;
+const PROTECTED_AUTO_SAVE_MARKER = JSON.stringify({ [CHARACTER_STATE_VERSION_KEY]: CHARACTER_STATE_VERSION, __autosaveProtected: true });
 // 計數類的勾選框（法術位、種族的次數資源、免費施法次數）：畫面是一格一個勾選框，存檔只記每一組勾了幾格（0 省略），
 // 讀檔時從左邊填回，所以加減格子不影響存檔格式。勾選框的 id 與結構不變，只有收集與還原這一層換算。
 const SPELL_SLOTS_USED_STATE_KEY = "__spellSlotsUsed";       // { "環階": 已用格數 }
 const RACE_RESOURCES_USED_STATE_KEY = "__raceResourcesUsed"; // { 種族資源 key: 已用次數 }
 // 兼職（C6）：契約法術位另一張卡（契約＋其他職業的法術位都有時）用了幾格，整數 1～4（0 省略）；只有契約時照舊記在 __spellSlotsUsed。
 const PACT_SLOTS_USED_STATE_KEY = "__pactSlotsUsed";
+// 自創職業的兩種法術位依實際用途存檔，即使契約格暫時畫在一般環階列。
+const SPELL_SLOT_BANKS_STATE_KEY = "__spellSlotBanks";
+const UNAVAILABLE_REGULAR_SLOTS_STATE_KEY = "__unavailableRegularSpellSlotsUsed"; // 普通已用格數中，目前缺職而暫存的部分
 const isValidPactSlotsUsed = value => Number.isInteger(value) && value >= 0 && value <= 4;
 const USED_COUNT_MAX = 99;
 function isUsedCountMap(value) {
@@ -7504,6 +7593,10 @@ const CHARACTER_STATE_MIGRATIONS = Object.freeze([
   migrateLegacyCustomBackground,
   // 6 → 7：內容不變。兼職（__multiclass、__hitDiceUsed）只是新增欄位，但舊頁面讀到兼職資料會默默只剩起始職業、存回時丟掉其他職業，
   // 所以加一版，讓舊頁面看到就不載入、不覆寫（兼職規劃決定 20）。
+  data => data,
+  // 7 → 8：內容不變。舊頁面的起始職業下拉會清空陌生的自創職業，必須在還原前拒讀。
+  data => data,
+  // 8 → 9：舊頁面重寫跑團自訂按鈕時會丟掉結算步驟。
   data => data
 ]);
 function isUsedCountCheckbox(el) {
@@ -7530,6 +7623,24 @@ function collectUsedCounts(groups) {
 function restoreUsedCounts(groups, counts) {
   if (!isUsedCountMap(counts)) return;
   groups.forEach(([key, boxes]) => boxes.forEach((box, index) => { box.checked = index < (counts[key] || 0); }));
+}
+function restoreCharacterSpellSlotUses(data) {
+  const ordinary = data[SPELL_SLOTS_USED_STATE_KEY];
+  const pact = isValidPactSlotsUsed(data[PACT_SLOTS_USED_STATE_KEY]) ? data[PACT_SLOTS_USED_STATE_KEY] : 0;
+  if (data[SPELL_SLOT_BANKS_STATE_KEY] !== true && !window.getCharacterCustomClassStatus?.().hasCustom) {
+    restoreUsedCounts(getSpellSlotBoxGroups(), ordinary);
+    getPactSlotBoxes().forEach((box, index) => { box.checked = !box.disabled && index < pact; });
+    return;
+  }
+  const counts = isUsedCountMap(ordinary) ? Object.fromEntries(SPELL_RING_CONFIGS
+    .map(({ ring, maxSlots }) => [ring, Math.min(ordinary[ring] || 0, maxSlots)]).filter(([, count]) => count > 0)) : {};
+  const layout = getCharacterSpellSlotState();
+  const pactRing = getFoldedPactSlotRing(layout);
+  const unavailableRegular = data[SPELL_SLOT_BANKS_STATE_KEY] === true ? data[UNAVAILABLE_REGULAR_SLOTS_STATE_KEY] : null;
+  // 舊檔有分開的契約用量，或環階或格數超過契約卡，便能確定環階用量屬於普通法術位。其他舊檔照當前版面還原。
+  const legacyFolded = data[SPELL_SLOT_BANKS_STATE_KEY] !== true && !pact && pactRing
+    && Object.entries(counts).every(([ring, count]) => Number(ring) === pactRing && count <= layout.slots[pactRing - 1]);
+  restoreSpellSlotBanks(legacyFolded ? { regular: {}, pact: counts[pactRing] || 0 } : { regular: counts, pact, unavailableRegular }, layout);
 }
 function getCharacterStateVersion(data) {
   if (!Object.hasOwn(data, CHARACTER_STATE_VERSION_KEY)) return 0;
@@ -7564,8 +7675,8 @@ function assertCharacterDataCount(value, maximum) {
 }
 
 // 物品欄（inventory.js）的匯入預檢：版本 1、至多 300 筆，每筆只有約定欄位且型別正確；細部清理由 Inventory.restore() 負責。
-const INVENTORY_KEYS = new Set(["version", "textOnly", "items"]);
-const INVENTORY_ENTRY_KEYS = new Set(["uid", "itemId", "name", "quantity", "in", "weight", "container", "desc", "source", "uses", "magic", "attuned", "worn", "spellId", "charges", "ammo"]);
+const INVENTORY_KEYS = new Set(["version", "textOnly", "items", "equipped"]);
+const INVENTORY_ENTRY_KEYS = new Set(["uid", "itemId", "name", "quantity", "in", "weight", "container", "desc", "source", "uses", "magic", "attuned", "worn", "spellId", "charges", "ammo", "crafted", "storedSpell"]);
 // 魔法物品：{ id, <選項 id>: 字串或數字 }。
 function isValidInventoryMagic(magic) {
   if (!magic || typeof magic !== "object" || Array.isArray(magic) || typeof magic.id !== "string" || !magic.id || magic.id.length > 64) return false;
@@ -7583,6 +7694,17 @@ function isValidInventoryState(value) {
   if (!value || typeof value !== "object" || Array.isArray(value) || value.version !== 1 || !Array.isArray(value.items)) return false;
   if (!Object.keys(value).every(key => INVENTORY_KEYS.has(key)) || (value.textOnly !== undefined && typeof value.textOnly !== "boolean")) return false;
   if (value.items.length > 300) return false;
+  const uidCounts = new Map();
+  for (const entry of value.items) {
+    if (typeof entry?.uid === "string") uidCounts.set(entry.uid, (uidCounts.get(entry.uid) || 0) + 1);
+  }
+  if (Object.hasOwn(value, "equipped")) {
+    if (value.textOnly || !window.Inventory?.isEquipmentUidMap(value.equipped)) return false;
+    if (Object.values(value.equipped).some(uid => {
+      const matches = value.items.filter(entry => entry?.uid === uid);
+      return matches.length !== 1 || matches[0].quantity !== 1 || matches[0].worn === true;
+    })) return false;
+  }
   return value.items.every(entry => entry && typeof entry === "object" && !Array.isArray(entry)
     && Object.keys(entry).every(key => INVENTORY_ENTRY_KEYS.has(key))
     && ["uid", "itemId", "name", "in", "source", "spellId"].every(key => entry[key] === undefined || (typeof entry[key] === "string" && entry[key].length <= 64))
@@ -7597,17 +7719,26 @@ function isValidInventoryState(value) {
     && (entry.attuned === undefined || typeof entry.attuned === "boolean")
     && (entry.worn === undefined || typeof entry.worn === "boolean")
     && (entry.ammo === undefined || typeof entry.ammo === "boolean")
+    && (!Object.hasOwn(entry, "crafted") || (!value.textOnly && entry.quantity === 1
+      && window.Inventory?.normalizeCraftedSource(entry.crafted) && window.Inventory?.isEquipmentUidMap({ mainHand: entry.uid })
+      && uidCounts.get(entry.uid) === 1 && (Boolean(entry.itemId) || entry.magic !== undefined)))
+    && (!Object.hasOwn(entry, "storedSpell") || (!value.textOnly && entry.quantity === 1
+      && window.Inventory?.normalizeStoredSpell(entry.storedSpell) && window.Inventory?.isEquipmentUidMap({ mainHand: entry.uid })
+      && uidCounts.get(entry.uid) === 1 && (Boolean(entry.itemId) || entry.magic !== undefined)))
     && (entry.charges === undefined || (entry.magic !== undefined && isValidInventoryCharges(entry.charges)))
     && (typeof entry.itemId === "string" || typeof entry.name === "string" || entry.magic !== undefined));
 }
 
-// 跑團狀態的昏迷掉落紀錄（tabletop-mode.js 的 droppedHands）：null，或只有這四個欄位的物件。
+// 昏迷掉落紀錄的名稱兼容舊存檔；有實例 UID 時依該筆撿回。
 function isValidDroppedHands(value) {
   if (value === null) return true;
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const text = key => value[key] === undefined || (typeof value[key] === "string" && value[key].length <= 100);
-  return Object.keys(value).every(key => ["mainHand", "offHand", "main2Shield", "main2ShieldItem"].includes(key))
+  return Object.keys(value).every(key => ["mainHand", "offHand", "main2Shield", "main2ShieldItem", "uids"].includes(key))
     && text("mainHand") && text("offHand") && text("main2ShieldItem")
+    && (value.uids === undefined || (window.Inventory?.isEquipmentUidMap(value.uids, ["mainHand", "offHand", "shield"])
+      && (!value.uids.mainHand || Boolean(value.mainHand)) && (!value.uids.offHand || Boolean(value.offHand))
+      && (!value.uids.shield || value.main2Shield === true)))
     && (value.main2Shield === undefined || typeof value.main2Shield === "boolean");
 }
 
@@ -7643,11 +7774,12 @@ function isValidActiveStates(value) {
 // 購買的交易名稱列出所有品項，長期使用會超過單一文字的防線；21.36 F1）。
 const LONG_TEXT_STATE_KEYS = new Set(["money-log-data", "money-history-data"]);
 
-function validateCharacterState(data) {
+function validateCharacterState(data, { library } = {}) {
   if (!data || typeof data !== "object" || Array.isArray(data) || data.kind === "twd20-adventure-journal") {
     throw new TypeError("角色資料格式不正確");
   }
   getCharacterStateVersion(data);
+  if (data.__autosaveProtected === true) throw new TypeError("保護中的角色存檔無法讀取");
   const pending = [[data, 0]];
   let nodes = 0, textLength = 0;
   while (pending.length) {
@@ -7681,9 +7813,18 @@ function validateCharacterState(data) {
         if (depth === 0 && key === "magic-item-acquire" && typeof child !== "boolean") throw new TypeError("魔法物品開關格式不正確");
         if (depth === 0 && key === "droppedHands" && !isValidDroppedHands(child)) throw new TypeError("昏迷掉落紀錄格式不正確");
         if (depth === 0 && key === "activeStates" && !isValidActiveStates(child)) throw new TypeError("開關狀態格式不正確");
+        if (depth === 0 && key === "userClassEntities" && !window.TabletopMode?.logic?.isValidUserClassEntities(child)) {
+          throw new TypeError("自創職業衍生物紀錄格式不正確");
+        }
         if (depth === 0 && key === "createdSpellSlots" && !isValidCreatedSpellSlots(child)) throw new TypeError("魔力泉湧的臨時法術位格式不正確");
         if (depth === 0 && (key === SPELL_SLOTS_USED_STATE_KEY || key === RACE_RESOURCES_USED_STATE_KEY) && !isUsedCountMap(child)) throw new TypeError("已用次數格式不正確");
         if (depth === 0 && key === PACT_SLOTS_USED_STATE_KEY && !isValidPactSlotsUsed(child)) throw new TypeError("契約法術位用量格式不正確");
+        if (depth === 0 && key === SPELL_SLOT_BANKS_STATE_KEY && child !== true) throw new TypeError("法術位用途標記格式不正確");
+        if (depth === 0 && key === UNAVAILABLE_REGULAR_SLOTS_STATE_KEY && (data[SPELL_SLOT_BANKS_STATE_KEY] !== true || !isUsedCountMap(child)
+          || Object.entries(child).some(([ring, used]) => !/^[1-9]$/u.test(ring) || used > SPELL_RING_SLOT_CAPACITY[Number(ring) - 1]
+            || !Number.isInteger(data[SPELL_SLOTS_USED_STATE_KEY]?.[ring]) || used > data[SPELL_SLOTS_USED_STATE_KEY][ring]))) {
+          throw new TypeError("暫存法術位用量格式不正確");
+        }
         if (key === "sourceTag" && (typeof child !== "string" || child.length > 256)) throw new TypeError("法術來源標籤格式不正確");
         if (key === "entries" && Array.isArray(child)) {
           if (child.length > CHARACTER_DATA_LIMITS.entries) throw new RangeError("角色清單項目過多");
@@ -7718,11 +7859,16 @@ function validateCharacterState(data) {
       || window.TabletopMode.logic.normalizeCustomTabletopSpells(customSpells).length !== customSpells.length)) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
+  const customActions = data.__tabletopActionPreferences?.customActions;
+  if (Array.isArray(customActions) && customActions.some(action => action && Object.hasOwn(action, "resolution")
+      && !window.TabletopResolution?.normalize(action.resolution))) {
+    throw new TypeError("自訂按鈕的結算資料不正確");
+  }
   // 自訂背景：第 6 版以前在角色資料（__customBackground，轉換時搬進內容庫，不合格的只丟掉背景）；第 6 版起在內容庫，還帶這個欄位就整份拒絕。
   if (Object.hasOwn(data, "__customBackground") && getCharacterStateVersion(data) >= 6) throw new TypeError("自創背景資料格式不正確");
   // 兼職（__multiclass、__hitDiceUsed；character-rules.js 的 inspectCharacterMulticlass）：格式、同一個職業兩次、等級加起來超過 20、
   // 別的職業的子職都整份拒絕。屬性 13 的先決條件只提醒、不擋。
-  const multiclassError = window.inspectCharacterMulticlass?.(data);
+  const multiclassError = window.inspectCharacterMulticlass?.(data, { library: library || data.__userContent });
   if (multiclassError) throw new TypeError(`兼職資料不正確：${multiclassError}`);
   // 舊資料的額外法術：不重複的 custom-spell- 編號，最多 50 個。
   const legacyCustomSpellIds = data.__spellManagement?.legacyCustomSpellIds;
@@ -7730,6 +7876,18 @@ function validateCharacterState(data) {
       || new Set(legacyCustomSpellIds).size !== legacyCustomSpellIds.length
       || !legacyCustomSpellIds.every(id => typeof id === "string" && /^custom-spell-[A-Za-z0-9_.:-]{1,80}$/.test(id)))) {
     throw new TypeError("額外法術（舊資料）格式不正確");
+  }
+  const savedPreparations = data.__spellManagement?.automaticPreparations;
+  if (savedPreparations !== undefined) {
+    const classId = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+    if (!savedPreparations || typeof savedPreparations !== "object" || Array.isArray(savedPreparations)
+      || Object.keys(savedPreparations).some(key => key !== "classId" && key !== "entries")
+      || data.__spellManagement.manual !== true || typeof savedPreparations.classId !== "string" || !classId.test(savedPreparations.classId)
+      || !Array.isArray(savedPreparations.entries) || !savedPreparations.entries.every(entry => entry && typeof entry === "object"
+        && !Array.isArray(entry) && typeof entry.spellId === "string" && entry.spellId.length >= 1 && entry.spellId.length <= 200
+        && typeof entry.spellClass === "string" && (entry.spellClass === "" || classId.test(entry.spellClass)) && !entry.spellSource)) {
+      throw new TypeError("法術準備資料格式不正確");
+    }
   }
   // 自訂內容（JSON 是整個內容庫、分享是用到的作品）：任何一項不合格（格式、ID、字數或數量超過上限）就整份拒絕，不覆寫原存檔；
   // 內容庫版本比這個頁面認得的新時，照存檔版本較新的方式提示。
@@ -7778,6 +7936,7 @@ const LEGACY_LEGAL_DISMISS_KEYS = Object.freeze([
 const LEGACY_FIELD_INFO_HINT_DISMISSED_KEY = "dnd.fieldInfoHintDismissed.v1";
 const APP_STORAGE_KEYS = Object.freeze([
   AUTO_SAVE_KEY,
+  PROTECTED_AUTO_SAVE_KEY,
   ACTIVE_TAB_KEY,
   CLASS_FEATURE_TABLE_STATE_KEY,
   CLASS_CORE_CREATION_INFO_STATE_KEY,
@@ -7815,6 +7974,7 @@ const PENDING_JSON_IMPORT_KEY = "dnd.pendingJsonImport.v1";
 const COMPLETED_JSON_IMPORT_KEY = "dnd.completedJsonImport.v1";
 const JSON_IMPORT_RELOAD_URL = `${location.pathname}${location.search}`;
 let jsonImportInProgress = false;
+let jsonImportKeepsProtectedAutosave = false;
 // removeLibrary：清除紀錄的確認視窗勾了「同時刪除自訂內容」（預設不勾，內容庫留下）。
 function clearAppStateAndReload({ removeLibrary = false } = {}) {
   let pendingCanceled = false;
@@ -7827,6 +7987,15 @@ function clearAppStateAndReload({ removeLibrary = false } = {}) {
       if (staged && !pendingCanceled) throw new Error("無法取消匯入暫存");
     } catch (_error) {
       window.AppDialog.notify("無法清理分頁匯入暫存，尚未清除角色紀錄；請恢復瀏覽器儲存權限後重試。", { tone: "warning" });
+      return;
+    }
+  }
+  const storage = window.dndStorage;
+  if (storage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null) {
+    const legacy = storage.getItem(AUTO_SAVE_KEY);
+    if (!storage.removeItem(AUTO_SAVE_KEY) || !storage.removeItem(PROTECTED_AUTO_SAVE_KEY)) {
+      if (legacy !== null) storage.setItem(AUTO_SAVE_KEY, legacy);
+      noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
       return;
     }
   }
@@ -7964,9 +8133,14 @@ function collectStateObject(options = {}) {
     if (isUsedCountCheckbox(el)) return;
     data[el.id] = el.type === "checkbox" ? el.checked : el.value;
   });
-  data[SPELL_SLOTS_USED_STATE_KEY] = collectUsedCounts(getSpellSlotBoxGroups());
+  const bankedSlots = window.getCharacterCustomClassStatus?.().hasCustom ? collectSpellSlotBanks() : null;
+  if (bankedSlots) {
+    data[SPELL_SLOT_BANKS_STATE_KEY] = true;
+    if (Object.keys(bankedSlots.unavailableRegular).length) data[UNAVAILABLE_REGULAR_SLOTS_STATE_KEY] = bankedSlots.unavailableRegular;
+  }
+  data[SPELL_SLOTS_USED_STATE_KEY] = bankedSlots?.regular || collectUsedCounts(getSpellSlotBoxGroups());
   data[RACE_RESOURCES_USED_STATE_KEY] = collectUsedCounts(getRaceResourceBoxGroups());
-  const pactSlotsUsed = getPactSlotBoxes().filter(box => box.checked).length;
+  const pactSlotsUsed = bankedSlots ? bankedSlots.pact : getPactSlotBoxes().filter(box => box.checked).length;
   if (pactSlotsUsed) data[PACT_SLOTS_USED_STATE_KEY] = pactSlotsUsed;
   data[CHARACTER_STATE_VERSION_KEY] = CHARACTER_STATE_VERSION;
   data[CHARACTER_SIZE_STATE_KEY] = characterSize;
@@ -8023,6 +8197,8 @@ const SHARE_OMITTED_IDS = new Set([
   "heroic-inspiration",
   "druid-natural-recovery-used",
   SPELL_SLOTS_USED_STATE_KEY,
+  SPELL_SLOT_BANKS_STATE_KEY,
+  UNAVAILABLE_REGULAR_SLOTS_STATE_KEY,
   PACT_SLOTS_USED_STATE_KEY, // 兼職的契約法術位用量（C6，同法術位不分享）
   RACE_RESOURCES_USED_STATE_KEY,
   "__deletedSpellRowCache"
@@ -8088,6 +8264,8 @@ function isClassFieldRelevant(id, { classId, level, subclassId }) {
 }
 
 function isShareFieldRelevant(id, data) {
+  const classFeatSubchoice = window.isUserClassFeatSubchoiceShared?.(id);
+  if (typeof classFeatSubchoice === "boolean") return classFeatSubchoice;
   const classValue = data.class || "";
   const level = Number.parseInt(data.level || "0", 10) || 0;
   const raceValue = data.race || "";
@@ -8165,9 +8343,29 @@ function collectShareState() {
   }
 
   if (hasActionPreferences) data.__tabletopActionPreferences = actionPreferences;
+  if (data[USER_CONTENT_PICKS_STATE_KEY] && window.UserContent?.getShareContentPicks) {
+    const picks = window.UserContent.getShareContentPicks(data);
+    if (Object.keys(picks).length) data[USER_CONTENT_PICKS_STATE_KEY] = picks;
+    else delete data[USER_CONTENT_PICKS_STATE_KEY];
+  }
+  if (data.__inventory?.items?.some(entry => entry.storedSpell)) {
+    data.__inventory.items = data.__inventory.items.map(entry => {
+      if (!entry.storedSpell) return entry;
+      const { used, ...storedSpell } = entry.storedSpell;
+      return { ...entry, storedSpell };
+    });
+  }
+  if (data.userClassEntities?.length) {
+    data.userClassEntities = data.userClassEntities.map(({ hp, used, ...entity }) => entity);
+  } else {
+    delete data.userClassEntities;
+  }
   const sharedUserContent = window.UserContent?.getShareState(data);
   if (sharedUserContent) data.__userContent = sharedUserContent;
-  if (data.__spellManagement) delete data.__spellManagement.freeUses;
+  if (data.__spellManagement) {
+    delete data.__spellManagement.freeUses;
+    delete data.__spellManagement.automaticPreparations;
+  }
   if (data.__pactTomeSpellSelection?.cantrips?.length === 0 && data.__pactTomeSpellSelection?.rituals?.length === 0) {
     delete data.__pactTomeSpellSelection;
   }
@@ -8200,6 +8398,13 @@ async function encodeStateToHash(data) {
 }
 
 async function decodeStateFromHash() {
+  if (window.ShortShare?.isHash(location.hash)) {
+    try {
+      return { data: parseCharacterStateJson(await window.ShortShare.read(location.hash)), error: null };
+    } catch (error) {
+      return { data: null, error };
+    }
+  }
   if (!location.hash.startsWith("#s=") && !location.hash.startsWith("#s2=")) {
     return { data: null, error: null };
   }
@@ -8239,12 +8444,18 @@ function restoreInventoryState(data) {
   const pactHand = !stateHasClass(data, "warlock") ? "" : (data.mainHandPactWeapon === true ? "main" : (data.offHandPactWeapon === true ? "off" : ""));
   const hasInventory = Object.hasOwn(data, "__inventory");
   if (hasInventory) window.Inventory.restore(data.__inventory);
-  window.Inventory.ensureEquipped({
+  const equipment = {
     mainHand: pactHand === "main" ? "" : pendingEquipmentValues.mainHand,
     offHand: pactHand === "off" ? "" : pendingEquipmentValues.offHand,
     armor: pendingEquipmentValues.armor,
     shield: data.offHandAsMain === true && data.main2Shield === true && (String(data.main2ShieldItem || "") || true)
-  }, { reset: !hasInventory });
+  };
+  if (data.__inventory?.equipped) {
+    const exact = data.__inventory.equipped;
+    const keepMissingArmor = Boolean(exact.armor && Object.values(data.__userContentPicks || {}).some(picks => picks.armorMode?.uid === exact.armor));
+    window.Inventory.syncEquipped(equipment, { exact, keepMissingArmor });
+  }
+  else window.Inventory.ensureEquipped(equipment, { reset: !hasInventory });
 }
 
 function applyStateObject(data) {
@@ -8286,15 +8497,18 @@ function applyStateObjectNow(data) {
   Object.values(IMPROVISED_THROWN_TOGGLES).forEach(id => { if (!Object.hasOwn(data, id)) data = { ...data, [id]: false }; });
   const prevAutosaveSuspended = autosaveSuspended;
   autosaveSuspended = true;
+  clearSpellSlotBankMemory();
   const resumeHpTracking = window.twAnalytics?.suspendHpTracking?.();
   let subclassReplaced = false;
   window.ClassOptionMemory?.clearExpertise?.();
   window.ClassOptionMemory?.clearBackgroundChoices?.();
 
   try {
+    window.resetUserClassFeatSubchoices?.();
     // 自訂內容依裝置上的內容庫掛上（頁面啟動時、JSON 匯入與分享頁寫好內容庫之後），套用角色資料、快速創角都不動它；
     // 角色資料裡的 __userContent 由匯入與分享的流程先處理，這裡不讀。給予的快取跟著角色重算。
     window.UserContent?.invalidateGrants();
+    window.syncStartingClassOptions?.(data.class);
     userTickedSaves = new Set(window.UserContent?.normalizeTickedSaves?.(data[USER_TICKED_SAVES_STATE_KEY]) || []);
     // 沒有這個欄位（舊資料、沒選過）時清空，不留上一張角色選的值。
     window.UserContent?.setContentPicksState?.(data[USER_CONTENT_PICKS_STATE_KEY]);
@@ -8396,7 +8610,7 @@ function applyStateObjectNow(data) {
     getFeatChoiceSpecs().forEach(spec => {
       const select = document.getElementById(getFeatChoiceId(spec.key));
       // 兼職職業的專長選單：值在 __multiclass 那一筆的 options（下面重畫兼職容器時套回）。
-      if (!select || select.dataset.multiclassOption) return;
+      if (!select || select.dataset.multiclassOption || spec.userClassFeat) return;
       const value = data[select.id] ?? data[`derived-feat-${spec.key}`] ?? (restoringFullFeatState ? "" : select.value);
       // 未達等級而沒列出的傳奇恩惠（等級調降前選的）先補回選項再還原。
       if (typeof value === "string") syncFeatChoiceSelectOptions(select, value, spec);
@@ -8430,10 +8644,7 @@ function applyStateObjectNow(data) {
       const control = document.getElementById(id);
       if (control?.type === "checkbox") control.checked = !!value;
     });
-    restoreUsedCounts(getSpellSlotBoxGroups(), data[SPELL_SLOTS_USED_STATE_KEY]);
-    // 契約法術位（兼職 C6）：從第一格填回（只有顯示中的格子；沒有這個欄位是 0）。
-    const pactSlotsUsed = isValidPactSlotsUsed(data[PACT_SLOTS_USED_STATE_KEY]) ? data[PACT_SLOTS_USED_STATE_KEY] : 0;
-    getPactSlotBoxes().forEach((box, index) => { box.checked = !box.disabled && index < pactSlotsUsed; });
+    restoreCharacterSpellSlotUses(data);
     restoreUsedCounts(getRaceResourceBoxGroups(), data[RACE_RESOURCES_USED_STATE_KEY]);
     window.SpellManagement?.restoreState(data);
     updatePickedSpellBoxes();
@@ -8508,42 +8719,11 @@ function lockShareModeIdentitySelects() {
   });
 }
 
-function getShortShareUnavailableReason(hash) {
+function getShortShareUnavailableReason() {
   if (location.origin !== "https://twd20.com" || /\/twd20\.html$/i.test(location.pathname)) {
     return "短網址僅能在正式網站使用；此環境請使用永久網址。";
   }
-  if (!hash.startsWith("#s2=")) return "此分享格式無法建立短網址，請使用永久網址。";
-  if (hash.length > 10000) return "角色資料過長，無法建立短網址；請使用永久網址。";
   return "";
-}
-
-async function createShortShareUrl(hash, signal) {
-  if (getShortShareUnavailableReason(hash)) throw new Error("Short sharing unavailable");
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener("abort", abort, { once: true });
-  if (signal.aborted) abort();
-  // Keep the deadline active through response body reading and JSON parsing.
-  const timeout = setTimeout(abort, 8000);
-  try {
-    const response = await fetch("https://twd20-url.ginglemisa.workers.dev/api/create", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ hash }),
-      signal: controller.signal
-    });
-    if (response.status !== 201) throw new Error("Short sharing failed");
-    const data = await response.json();
-    if (controller.signal.aborted) throw new Error("Short sharing cancelled");
-    if (typeof data?.shortUrl !== "string" ||
-        !/^https:\/\/twd20\.com\/s\/[A-Za-z0-9]{7}$/.test(data.shortUrl)) {
-      throw new Error("Invalid short URL");
-    }
-    return data.shortUrl;
-  } finally {
-    clearTimeout(timeout);
-    signal.removeEventListener("abort", abort);
-  }
 }
 
 // Only short URLs get a QR code, so the library loads on demand and stays out of the offline build.
@@ -8599,6 +8779,7 @@ async function exitShareMode(event) {
     // reload to restore local state. Keep SHARE_MODE true until unloading.
     const destination = new URL(location.href);
     destination.hash = "";
+  destination.searchParams.delete("character");
     history.replaceState(null, "", destination.href);
     location.reload();
   } finally {
@@ -8611,9 +8792,10 @@ async function copyShareUrl() {
   if (shareDialogPending) return;
   shareDialogPending = true;
   try {
-    const hash = await encodeStateToHash(collectShareState());
-    const permanentUrl = `${location.origin}${location.pathname}${location.search}${hash}`;
-    const unavailableReason = getShortShareUnavailableReason(hash);
+    const state = collectShareState();
+    validateCharacterState(state);
+    let permanentUrl;
+    const unavailableReason = getShortShareUnavailableReason();
     let shortUrlController = null;
     const shareUrl = await window.AppDialog.showContent({
       title: "分享角色卡",
@@ -8627,9 +8809,15 @@ async function copyShareUrl() {
         options.setAttribute("role", "group");
         options.setAttribute("aria-label", "分享方式");
         const status = document.createElement("p");
+        const exportCharacter = document.createElement("button");
+        exportCharacter.type = "button";
+        exportCharacter.className = "app-dialog__button";
+        exportCharacter.textContent = "匯出純角色資料";
+        exportCharacter.hidden = true;
+        exportCharacter.addEventListener("click", () => dialog.close({ exportCharacter: true }));
         const cards = [
           {
-            title: "短網址",
+            title: "建立短網址",
             description: "網址簡短，方便傳送到 LINE、Discord 或其他聊天室。",
             detail: "有效期限 90 天",
             detailIcon: "clock",
@@ -8642,11 +8830,16 @@ async function copyShareUrl() {
               status.hidden = false;
               status.classList.remove("is-error");
               status.textContent = "正在建立短網址…";
+              exportCharacter.hidden = true;
               try {
-                dialog.close(await createShortShareUrl(hash, signal));
+                dialog.close(await window.ShortShare.create(state, { signal }));
               } catch (error) {
                 if (signal.aborted) return;
-                status.textContent = "短網址建立失敗，請稍後再試，或改用完整資料網址。";
+                const tooLarge = error.code === "share_too_large" || error.code === "compressed_share_too_large";
+                exportCharacter.hidden = !tooLarge;
+                status.textContent = tooLarge ? "角色資料超過短網址容量。你可以改用完整資料網址，或匯出純角色資料。"
+                  : error.code === "short_share_disabled" ? "短網址暫停建立。你可以改用完整資料網址。"
+                    : "短網址建立失敗，請稍後再試，或改用完整資料網址。";
                 status.classList.add("is-error");
                 cards.forEach(card => { card.button.disabled = Boolean(card.unavailable); });
                 this.button.removeAttribute("aria-busy");
@@ -8657,11 +8850,30 @@ async function copyShareUrl() {
             }
           },
           {
-            title: "完整資料網址",
-            description: "角色資料直接包含在網址中，不受 90 天期限限制。",
+            title: "建立完整資料網址",
+            description: "角色資料直接包含在網址中。傳送時請保留完整網址。",
             detail: SHARE_FULL_URL_NOTE,
             detailIcon: "info",
-            choose: () => dialog.close(permanentUrl)
+            async choose() {
+              cards.forEach(card => { card.button.disabled = true; });
+              exportCharacter.hidden = true;
+              try {
+                const url = new URL(location.href);
+                url.searchParams.delete("character");
+                url.hash = await encodeStateToHash(state);
+                permanentUrl = url.href;
+                dialog.close(permanentUrl);
+              } catch (error) {
+                status.hidden = false;
+                status.classList.add("is-error");
+                exportCharacter.hidden = !(error instanceof RangeError);
+                status.textContent = error instanceof RangeError
+                  ? "角色資料超過完整資料網址容量。你可以匯出純角色資料。"
+                  : "完整資料網址建立失敗，請稍後再試。";
+                cards.forEach(card => { card.button.disabled = Boolean(card.unavailable); });
+                this.button.focus();
+              }
+            }
           }
         ];
         cards.forEach(option => {
@@ -8715,12 +8927,14 @@ async function copyShareUrl() {
         status.setAttribute("role", "status");
         status.setAttribute("aria-live", "polite");
         status.hidden = true;
-        body.append(options, status, privacy);
+        body.append(options, status, exportCharacter, privacy);
       },
       actions: [{ label: "取消", value: false }],
       initialFocus: "content"
     });
-    if (typeof shareUrl === "string") {
+    if (shareUrl?.exportCharacter) {
+      await window.WorkspaceBackup.download("character", { trigger: document.getElementById("utility-menu-toggle"), includeJournal: false });
+    } else if (typeof shareUrl === "string") {
       // Scanning the QR code never reaches the copy button, so count the share here.
       window.twAnalytics?.track?.("character_shared");
       await showShareLinkDialog(shareUrl, { renderQr: shareUrl === permanentUrl ? null : renderShareLinkQr });
@@ -8751,7 +8965,7 @@ function makeShareDialogIcon(name) {
 async function showShareLinkDialog(shareUrl, { renderQr = null } = {}) {
   let copyButton = null;
   const closed = window.AppDialog.showContent({
-    title: "分享連結",
+    title: renderQr ? "短網址已建立" : "完整資料網址已建立",
     variant: "share-link",
     trigger: document.getElementById("utility-menu-toggle"),
     showActions: false,
@@ -8768,8 +8982,8 @@ async function showShareLinkDialog(shareUrl, { renderQr = null } = {}) {
       const noteText = renderQr
         ? "有效期限 90 天"
         : shareUrl.length > 4000
-          ? `網址長度為 ${shareUrl.length}，部分瀏覽器可能無法完整讀取。建議改用「匯入 JSON／匯出 JSON」保存與還原。`
-          : SHARE_FULL_URL_NOTE;
+          ? "完整資料網址沒有到期日。傳送時請保留完整網址。網址較長，也可匯出純角色資料備份。"
+          : "完整資料網址沒有到期日。傳送時請保留完整網址。";
       note.append(makeShareDialogIcon(renderQr ? "clock" : "info"), document.createTextNode(noteText));
 
       const input = document.createElement("input");
@@ -9091,7 +9305,7 @@ async function addUserLibraryFromJsonFile(file) {
     await window.UserContent.showMergeOutcome({ reason: "noLibrary" });
     return;
   }
-  await window.UserContent.showMergeOutcome(window.UserContent.mergeLibrary(migrated.__userContent));
+  await window.UserContent.showMergeOutcome(await window.UserContent.mergeLibrary(migrated.__userContent));
 }
 
 const INPUT_AUTOSAVE_DEBOUNCE_MS = 10000;
@@ -9102,6 +9316,8 @@ let autosaveDirty = false;
 let autosaveSuspended = false;
 let autosaveClearing = false;
 let autosaveRestoreBlocked = false;
+let workspaceAutosaveGeneration = 0;
+let craftedInventoryTransactionActive = false;
 
 function getAutosaveElements(root = document) {
   return Array.from(root.querySelectorAll("input, select, textarea"))
@@ -9116,8 +9332,65 @@ function noticeAutosaveFailure(kind, message) {
   window.AppDialog.notify(message, { tone: "warning" });
 }
 
-function saveAllFields() {
-  if (SHARE_MODE || autosaveRestoreBlocked || window.SpellManagement?.canPersistCurrentState?.() === false) return false;
+const AUTOSAVE_STORAGE_FAILURE = "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。";
+const INVALID_AUTOSAVE_HINT = "本機角色資料超過安全限制或格式不正確，已停止還原與自動儲存；原始存檔仍保留。請匯入有效 JSON 或清除紀錄後重建。";
+function warnNewerAutosave() {
+  for (const key of [PROTECTED_AUTO_SAVE_KEY, AUTO_SAVE_KEY]) {
+    const raw = window.dndStorage.raw.getItem(key);
+    if (!raw?.includes(`"${CHARACTER_STATE_VERSION_KEY}"`)) continue;
+    try { getCharacterStateVersion(JSON.parse(raw)); }
+    catch (error) {
+      if (!error?.newerCharacterState) continue;
+      autosaveRestoreBlocked = true;
+      noticeAutosaveFailure("newer", `${NEWER_CHARACTER_STATE_HINT}已停止還原與自動儲存；原始存檔仍保留。`);
+      return true;
+    }
+  }
+  return false;
+}
+
+function warnOrphanAutosaveMarker() {
+  const storage = window.dndStorage.raw;
+  if (storage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null) return false;
+  const raw = storage.getItem(AUTO_SAVE_KEY);
+  if (!raw?.includes('"__autosaveProtected"')) return false;
+  try {
+    if (JSON.parse(raw)?.__autosaveProtected !== true) return false;
+  } catch (_error) {
+    return false;
+  }
+  autosaveRestoreBlocked = true;
+  noticeAutosaveFailure("invalid", INVALID_AUTOSAVE_HINT);
+  return true;
+}
+
+function writeProtectedAutosave(json) {
+  const storage = window.dndStorage;
+  const legacy = storage.getItem(AUTO_SAVE_KEY);
+  // 已有實際存檔時才先修復舊格的提示；第一次切換先存實際資料，提示寫入失敗時移除這次新增的存檔。
+  if (storage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null) {
+    const needsMarker = legacy !== PROTECTED_AUTO_SAVE_MARKER;
+    if (needsMarker && !storage.setItem(AUTO_SAVE_KEY, PROTECTED_AUTO_SAVE_MARKER)) return false;
+    const saved = storage.setItem(PROTECTED_AUTO_SAVE_KEY, json);
+    if (!saved && needsMarker && storage.getItem(AUTO_SAVE_KEY) === PROTECTED_AUTO_SAVE_MARKER) {
+      if (legacy === null) storage.removeItem(AUTO_SAVE_KEY);
+      else storage.setItem(AUTO_SAVE_KEY, legacy);
+    }
+    return saved;
+  }
+  if (!storage.setItem(PROTECTED_AUTO_SAVE_KEY, json)) return false;
+  if (storage.setItem(AUTO_SAVE_KEY, PROTECTED_AUTO_SAVE_MARKER)) return true;
+  if (storage.getItem(PROTECTED_AUTO_SAVE_KEY) === json) storage.removeItem(PROTECTED_AUTO_SAVE_KEY);
+  return false;
+}
+
+function saveAllFields({ preserveProtection = false } = {}) {
+  // 已在成品交易內的儲存請求由外層一次處理。
+  if (craftedInventoryTransactionActive) return true;
+  const workspace = window.WorkspaceCharacters;
+  const useWorkspace = workspace?.ready();
+  if (SHARE_MODE || autosaveRestoreBlocked || window.SpellManagement?.canPersistCurrentState?.() === false
+    || (useWorkspace ? !workspace.getActive() : warnNewerAutosave() || warnOrphanAutosaveMarker())) return false;
   window.clearTimeout(saveAllFieldsDebounceTimer);
   saveAllFieldsDebounceTimer = null;
   window.clearTimeout(structureSaveDebounceTimer);
@@ -9132,18 +9405,111 @@ function saveAllFields() {
     noticeAutosaveFailure("limit", "角色資料超過安全限制，未覆寫原本存檔；請先匯出 JSON 備份並減少過多的資料。");
     return false;
   }
-  const saved = window.dndStorage.setItem(AUTO_SAVE_KEY, json);
+  if (useWorkspace) {
+    const generation = workspaceAutosaveGeneration;
+    return workspace.save(data).then(() => {
+      if (generation === workspaceAutosaveGeneration) autosaveDirty = false;
+      autosaveFailureNoticed = "";
+      return true;
+    }, error => {
+      if (error.code === "conflict") {
+        autosaveRestoreBlocked = true;
+        void window.WorkspaceApp.showConflict();
+      } else noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+      return false;
+    });
+  }
+  const isUserClass = id => window.UserContent?.isUserClassId?.(id);
+  const spells = data.__spellManagement;
+  const savedPreparations = spells?.automaticPreparations;
+  // 換職後仍可能保留舊主職的能力選擇或用量，完整匯入到新裝置時也要保護。
+  const hasRememberedClassFeature = [data[USER_CONTENT_PICKS_STATE_KEY], data.builtInResourceUsage,
+    data.__classFeatureCantrips, spells?.freeUses].some(values =>
+    Object.keys(values || {}).some(key => /^user-cl-[a-z0-9]{8}-f[1-9][0-9]{0,2}(?:-|$)/u.test(key)));
+  // v7 的讀檔硬上限是四件，新版降級後保留的第 5、6 件也走專用格。
+  const hasExtendedAttunement = (data.__inventory?.items?.filter(entry => entry.attuned).length || 0) > 4;
+  const protect = preserveProtection || jsonImportKeepsProtectedAutosave || window.dndStorage.getItem(PROTECTED_AUTO_SAVE_KEY) !== null
+    || isUserClass(data.class) || data.__multiclass?.classes?.some(entry => isUserClass(entry.classId))
+    || Object.hasOwn(data.__inventory || {}, "equipped") || data.__inventory?.items?.some(entry => entry.crafted || entry.storedSpell)
+    || hasExtendedAttunement || hasRememberedClassFeature || data.userClassEntities?.length
+    || spells?.entries?.some(entry => isUserClass(entry.spellClass))
+    || isUserClass(savedPreparations?.classId) || savedPreparations?.entries?.some(entry => isUserClass(entry.spellClass));
+  const saved = protect ? writeProtectedAutosave(json) : window.dndStorage.setItem(AUTO_SAVE_KEY, json);
   if (saved) {
     autosaveDirty = false;
     autosaveFailureNoticed = "";
   } else {
-    noticeAutosaveFailure("storage", "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。");
+    noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
   }
   return saved;
 }
 
+async function runCraftedInventoryTransaction(apply, { allowShare = false } = {}) {
+  if (craftedInventoryTransactionActive || typeof apply !== "function") return { ok: false, reason: "busy" };
+  if (SHARE_MODE && !allowShare) return { ok: false, reason: "readonly" };
+  if (!SHARE_MODE && (autosaveRestoreBlocked || isCharacterStorageGuarded()
+    || (!window.WorkspaceCharacters?.ready() && (warnNewerAutosave() || warnOrphanAutosaveMarker())))) {
+    return { ok: false, reason: "storage" };
+  }
+  const checkpoint = collectStateObject();
+  const before = JSON.stringify(checkpoint);
+  const previousSuspended = autosaveSuspended;
+  const previousDirty = autosaveDirty;
+  const pendingInputSave = saveAllFieldsDebounceTimer !== null;
+  const pendingStructureSave = structureSaveDebounceTimer !== null;
+  const restoreInventory = window.Inventory?.captureCraftedCheckpoint();
+  const restoreWorkspaceSettings = window.WorkspaceCharacters?.captureSettings();
+  const stagedWrites = new Map(pausedWrites);
+  let rolledBack = false;
+  autosaveSuspended = true;
+  craftedInventoryTransactionActive = true;
+  const rollback = () => {
+    rolledBack = true;
+    withCharacterUpdateBatch(() => {
+      if (JSON.stringify(collectStateObject()) !== before) applyStateObject(checkpoint);
+      restoreInventory?.();
+    });
+    pausedWrites.clear();
+    stagedWrites.forEach((value, key) => pausedWrites.set(key, value));
+    restoreWorkspaceSettings?.();
+    autosaveDirty = previousDirty;
+  };
+  try {
+    const result = apply();
+    if (!result?.ok) {
+      rollback();
+      return result?.ok === false ? result : { ok: false, reason: "invalid" };
+    }
+    if (SHARE_MODE) validateCharacterState(collectStateObject());
+    else {
+      craftedInventoryTransactionActive = false;
+      const saving = saveAllFields();
+      craftedInventoryTransactionActive = true;
+      const saved = await saving;
+      if (!saved || isCharacterStorageGuarded()) {
+        rollback();
+        return { ok: false, reason: "storage" };
+      }
+    }
+    return result;
+  } catch (error) {
+    craftedInventoryTransactionActive = true;
+    rollback();
+    console.warn("成品交易中止：", error);
+    return { ok: false, reason: "invalid" };
+  } finally {
+    craftedInventoryTransactionActive = false;
+    autosaveSuspended = previousSuspended;
+    if (rolledBack && previousDirty) {
+      if (pendingInputSave && saveAllFieldsDebounceTimer === null) scheduleSaveAllFields();
+      if (pendingStructureSave && structureSaveDebounceTimer === null) scheduleStructuralSaveAllFields();
+    }
+  }
+}
+
 function scheduleSaveAllFields() {
-  if (autosaveSuspended || SHARE_MODE) return;
+  if (autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  workspaceAutosaveGeneration++;
   autosaveDirty = true;
   window.clearTimeout(saveAllFieldsDebounceTimer);
   saveAllFieldsDebounceTimer = window.setTimeout(() => {
@@ -9155,7 +9521,8 @@ function scheduleSaveAllFields() {
 }
 
 function scheduleStructuralSaveAllFields() {
-  if (autosaveSuspended || SHARE_MODE) return;
+  if (autosaveSuspended || SHARE_MODE || (window.WorkspaceCharacters?.ready() && !window.WorkspaceCharacters.getActive())) return;
+  workspaceAutosaveGeneration++;
   autosaveDirty = true;
   window.clearTimeout(structureSaveDebounceTimer);
   structureSaveDebounceTimer = window.setTimeout(() => {
@@ -9167,6 +9534,11 @@ function scheduleStructuralSaveAllFields() {
 }
 
 function flushPendingAutosave() {
+  if (window.WorkspaceCharacters?.ready()) {
+    if (SHARE_MODE || !window.WorkspaceCharacters.getActive()) return true;
+    if (autosaveSuspended || autosaveClearing || autosaveRestoreBlocked) return false;
+    return saveAllFields();
+  }
   if (autosaveClearing || !autosaveDirty) return false;
   saveAllFields();
   return true;
@@ -9199,6 +9571,7 @@ const AUTOSAVE_LOCK_SETTLE_MS = 800;
 const AUTOSAVE_TAB_ID = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 const AUTOSAVE_LOCK_KEYS = new Set([
   AUTO_SAVE_KEY,
+  PROTECTED_AUTO_SAVE_KEY,
   TABLETOP_ACTION_PREFERENCES_STORAGE_KEY,
   TABLETOP_AVATAR_STORAGE_KEY,
   "dnd.spellManagementMemories.v1",
@@ -9369,18 +9742,24 @@ function handleAutosaveLockLost() {
 // 開頁拿到鎖（starting）不提前存：只寫回暫存，排定的存檔照原本的計時器（和沒有多分頁偵測時一樣）。
 function resumeAutosaveInPlace({ saveNow = true } = {}) {
   const writes = [...pausedWrites];
+  const protectedWrite = pausedWrites.get(PROTECTED_AUTO_SAVE_KEY);
+  const preserveProtection = typeof protectedWrite === "string";
   pausedWrites.clear();
   becomeAutosaveOwner();
   let saveCharacter = saveNow && autosaveDirty;
   writes.forEach(([key, value]) => {
-    if (key === AUTO_SAVE_KEY && saveNow) {
-      saveCharacter = true;
+    if (key === PROTECTED_AUTO_SAVE_KEY || (key === AUTO_SAVE_KEY && (saveNow || preserveProtection))) {
+      if (saveNow) saveCharacter = true;
       return;
     }
+    if (key === AUTO_SAVE_KEY && (warnNewerAutosave() || warnOrphanAutosaveMarker())) return;
     const saved = value === null ? window.dndStorage.removeItem(key) : window.dndStorage.setItem(key, value);
-    if (!saved && key === AUTO_SAVE_KEY) noticeAutosaveFailure("storage", "自動存檔失敗，瀏覽器的儲存空間可能滿了。請先匯出 JSON 備份。");
+    if (!saved && key === AUTO_SAVE_KEY) noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
   });
-  if (saveCharacter) saveAllFields();
+  if (saveCharacter) saveAllFields({ preserveProtection });
+  else if (preserveProtection && !warnNewerAutosave() && !warnOrphanAutosaveMarker() && !writeProtectedAutosave(protectedWrite)) {
+    noticeAutosaveFailure("storage", AUTOSAVE_STORAGE_FAILURE);
+  }
 }
 
 // 排隊的鎖拿到了（存檔分頁關掉）：本機和暫停時一樣就原地恢復，不一樣就等玩家選。
@@ -9607,10 +9986,12 @@ function startAutosaveLock() {
 // 內容庫上線前，本機 autosave 帶著整份 __userContent（只在開發中的本機 main 出現過）：內容庫是空的時併入一次，
 // 之後存檔就不再寫這個欄位。讀不了的存檔交給 restoreAllFields 處理。
 function mergeLegacyAutosaveUserContent() {
-  const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
+  const raw = getStoredCharacterAutosave();
   if (!raw || !raw.includes('"__userContent"') || !window.UserContent) return;
   try {
-    const legacy = JSON.parse(raw)?.__userContent;
+    const saved = JSON.parse(raw);
+    getCharacterStateVersion(saved); // 拒讀較新版本時，也不要搬動跟著角色存的作品。
+    const legacy = saved?.__userContent;
     if (legacy !== undefined) window.UserContent.mergeLegacyState(legacy);
   } catch (_error) { /* 損壞的存檔照原本的流程停止還原。 */ }
 }
@@ -9628,6 +10009,19 @@ function migrateLocalLegacyCustomSpells() {
   } catch (_error) { return false; }
   if (!preferences || typeof preferences !== "object" || Array.isArray(preferences) || !Object.hasOwn(preferences, "customSpells")) return false;
   const legacy = window.TabletopMode.logic.normalizeCustomTabletopSpells(preferences.customSpells);
+  let current;
+  try {
+    const raw = getStoredCharacterAutosave();
+    if (raw) {
+      const parsed = parseCharacterStateJson(raw);
+      // 還帶舊自訂背景（第 6 版以前）時只轉到第 5 版；把背景留給下一步的本機搬家。
+      current = Object.hasOwn(parsed, "__customBackground") && getCharacterStateVersion(parsed) < 6
+        ? migrateCharacterStateTo(parsed, 5) : migrateCharacterState(parsed);
+    }
+  } catch (error) {
+    console.warn("讀取本機角色以搬移自創法術失敗，下次開頁再試：", error);
+    return false;
+  }
   const idMap = new Map();
   if (legacy.length) {
     // 搬的是這台裝置原有的資料：數量照讀檔的舊上限（21.36），不因新上限卡住。
@@ -9637,16 +10031,12 @@ function migrateLocalLegacyCustomSpells() {
       return false;
     }
     merged.renamed.filter(entry => entry.kind === "spells" && entry.sourceId !== entry.id).forEach(entry => idMap.set(entry.sourceId, entry.id));
-    const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
-    if (raw) {
+    if (current) {
       try {
-        const parsed = parseCharacterStateJson(raw);
-        // 還帶舊自訂背景（第 6 版以前）時只轉到第 5 版：5 → 6 留給下一步的背景本機搬家，背景才會進內容庫（21.35）。
-        const current = Object.hasOwn(parsed, "__customBackground") && getCharacterStateVersion(parsed) < 6
-          ? migrateCharacterStateTo(parsed, 5) : migrateCharacterState(parsed);
         const next = applyLegacyCustomSpellSelections(current, legacy, idMap);
         validateCharacterState(next);
-        if (next !== current && !window.dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
+        const key = window.dndStorage.getItem(PROTECTED_AUTO_SAVE_KEY) === null ? AUTO_SAVE_KEY : PROTECTED_AUTO_SAVE_KEY;
+        if (next !== current && !window.dndStorage.setItem(key, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
       } catch (error) {
         console.warn("自創法術寫進目前角色失敗，下次開頁再試：", error);
         return false;
@@ -9667,6 +10057,82 @@ function remapRenamedUserBackground(data, renamed) {
   return entry ? { ...data, background: entry.id } : data;
 }
 
+function remapImportedStoredSpells(data, renamed) {
+  if (!renamed?.length || !data.__inventory?.items?.some(entry => entry.storedSpell)) return data;
+  const spells = new Map();
+  const classes = new Map();
+  const grantOwners = new Map();
+  const invocations = new Map();
+  const templates = new Map();
+  renamed.forEach(({ kind, sourceId, id }) => {
+    if (kind === "spells") spells.set(sourceId, id);
+    if (kind === "classes") classes.set(sourceId, id);
+    if (["classes", "subclasses", "feats", "races", "optionLibraries"].includes(kind)) grantOwners.set(sourceId, id);
+    if (kind === "classOptions") invocations.set(sourceId, id);
+    if (kind === "items" && sourceId !== id) templates.set(sourceId, id);
+  });
+  if (!spells.size && !grantOwners.size && !invocations.size && !templates.size) return data;
+  const renamedEquipment = new Map();
+  const items = data.__inventory.items.map(entry => {
+    const record = entry.storedSpell;
+    if (!record) return entry;
+    const { key, classId } = record.source;
+    const spellId = spells.get(record.spellId) || record.spellId;
+    const nextClass = classes.get(classId) || classId;
+    let nextKey = key;
+    if (key === `legacy-custom:${record.spellId}`) nextKey = `legacy-custom:${spellId}`;
+    else if (classId && (key === `prepared:${classId}` || key === `manual:${classId}`)) nextKey = key.replace(classId, nextClass);
+    else if (key.startsWith("invocation-") && key.endsWith(`-${record.spellId}`)) {
+      const invocationId = key.slice("invocation-".length, -record.spellId.length - 1);
+      if (invocations.has(invocationId)) nextKey = `invocation-${invocations.get(invocationId)}-${spellId}`;
+    } else {
+      const owner = [...grantOwners.keys()].find(id => key.startsWith(`${id}-`));
+      if (owner) nextKey = grantOwners.get(owner) + key.slice(owner.length);
+    }
+    const author = record.featureId.replace(/-f[1-9][0-9]{0,2}$/u, "");
+    const featureClass = classes.get(author);
+    const featureId = featureClass ? featureClass + record.featureId.slice(author.length) : record.featureId;
+    const updated = { ...entry, storedSpell: { ...record, featureId, spellId,
+      source: { key: nextKey, classId: nextClass } } };
+    const template = templates.get(entry.magic?.id);
+    if (!template) return updated;
+    const { id: _oldId, ...selection } = entry.magic;
+    updated.magic = { id: template, ...selection };
+    const catalog = window.MagicItemCatalog;
+    const name = catalog?.getDisplayName?.(template, selection);
+    const equipped = name && catalog.resolveEquipmentName?.(name);
+    if (equipped?.id === template) {
+      if (equipped.base) updated.itemId = equipped.base;
+      renamedEquipment.set(entry.uid, name);
+    }
+    return updated;
+  });
+  const result = { ...data, __inventory: { ...data.__inventory, items } };
+  const slotFields = { mainHand: "mainHand", offHand: "offHand", armor: "armor", shield: "main2ShieldItem" };
+  Object.entries(data.__inventory.equipped || {}).forEach(([slot, uid]) => {
+    if (slotFields[slot] && renamedEquipment.has(uid)) result[slotFields[slot]] = renamedEquipment.get(uid);
+  });
+  return result;
+}
+
+function remapImportedUserClassEntities(data, renamed) {
+  if (!renamed?.length || !data.userClassEntities?.length) return data;
+  const templates = new Map();
+  const classes = new Map();
+  renamed.forEach(({ kind, sourceId, id }) => {
+    if (kind === "creatures") templates.set(sourceId, id);
+    if (kind === "classes") classes.set(sourceId, id);
+  });
+  if (!templates.size && !classes.size) return data;
+  const userClassEntities = data.userClassEntities.map(entry => {
+    const owner = entry.featureId.replace(/-f[1-9][0-9]{0,2}$/u, "");
+    const classId = classes.get(owner);
+    return { ...entry, templateId: templates.get(entry.templateId) || entry.templateId,
+      featureId: classId ? classId + entry.featureId.slice(owner.length) : entry.featureId };
+  });
+  return { ...data, userClassEntities };
+}
+
 // 本機搬家（規劃 21.35）：autosave 帶舊的自訂背景（__customBackground，第 5 版以前）時，開頁先搬：
 // 1. 轉到第 5 版、拿出舊背景，併進內容庫（mergeLibrary：同編號同內容略過，同編號不同內容另存新編號）；
 // 2. 轉成目前版本（背景換成作品 ID、拿掉 __customBackground），寫回 autosave。重做也沒關係（編號照內容算、同內容略過）。
@@ -9675,7 +10141,8 @@ function remapRenamedUserBackground(data, renamed) {
 let legacyBackgroundMovePending = null;
 function migrateLocalLegacyCustomBackground() {
   if (SHARE_MODE || !window.UserContent) return "none";
-  const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
+  const protectedRaw = window.dndStorage.getItem(PROTECTED_AUTO_SAVE_KEY);
+  const raw = protectedRaw ?? window.dndStorage.getItem(AUTO_SAVE_KEY);
   if (!raw || !raw.includes('"__customBackground"')) return "none";
   let parsed;
   let record;
@@ -9704,7 +10171,7 @@ function migrateLocalLegacyCustomBackground() {
     else delete next.__userContent;
     if (idMap.has(next.background)) next.background = idMap.get(next.background);
     validateCharacterState(next);
-    if (!window.dndStorage.setItem(AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
+    if (!window.dndStorage.setItem(protectedRaw === null ? AUTO_SAVE_KEY : PROTECTED_AUTO_SAVE_KEY, JSON.stringify(next))) throw new Error("無法寫入角色存檔");
   } catch (error) {
     console.warn("自創背景寫進目前角色失敗，下次開頁再試：", error);
     if (record) {
@@ -9722,7 +10189,7 @@ function noticeLegacyBackgroundMovePending() {
 }
 
 function restoreAllFields() {
-  if (SHARE_MODE) return;
+  if (SHARE_MODE || warnNewerAutosave()) return;
   let completedImportData = null;
   let pending = null;
   try { pending = sessionStorage.getItem(PENDING_JSON_IMPORT_KEY); }
@@ -9737,8 +10204,8 @@ function restoreAllFields() {
       staged = JSON.parse(pending);
       if (staged?.version !== 1 || typeof staged.id !== "string" || !staged.id
         || !staged.previous || typeof staged.previous !== "object" || Array.isArray(staged.previous)
-        || APP_STORAGE_KEYS.some(key => !Object.hasOwn(staged.previous, key)
-          || !(staged.previous[key] === null || typeof staged.previous[key] === "string"))
+        || APP_STORAGE_KEYS.some(key => (key !== PROTECTED_AUTO_SAVE_KEY || Object.hasOwn(staged.previous, key)) && (!Object.hasOwn(staged.previous, key)
+          || !(staged.previous[key] === null || typeof staged.previous[key] === "string")))
         // 內容庫那一格只有新版頁面的暫存才有；舊版頁面的暫存沒有這一格時不算格式錯誤。
         || (Object.hasOwn(staged.previous, USER_CONTENT_LIBRARY_KEY)
           && !(staged.previous[USER_CONTENT_LIBRARY_KEY] === null || typeof staged.previous[USER_CONTENT_LIBRARY_KEY] === "string"))) throw new Error("匯入暫存格式不正確");
@@ -9753,6 +10220,8 @@ function restoreAllFields() {
       } else {
         // 預檢 → 存檔版本轉換，之後寫內容庫、還原跑團偏好、還原角色都用轉換後的資料。
         let imported = migrateCharacterState(parseCharacterStateJson(JSON.stringify(staged.data)));
+        const protectedBeforeImport = window.dndStorage.getItem(PROTECTED_AUTO_SAVE_KEY);
+        if ((staged.previous[PROTECTED_AUTO_SAVE_KEY] ?? null) !== protectedBeforeImport) throw new Error("匯入前的角色存檔已變更");
         autosaveRestoreBlocked = false;
         // 失敗時寫回的內容庫：暫存帶的那一份；舊版頁面的暫存沒有這一格時，用這一頁寫入前讀到的（原內容庫不動）。
         libraryBackup = Object.hasOwn(staged.previous, USER_CONTENT_LIBRARY_KEY) ? staged.previous[USER_CONTENT_LIBRARY_KEY]
@@ -9771,13 +10240,18 @@ function restoreAllFields() {
           // 寫不進去（含內容庫讀不懂）時內容庫沒有變，失敗處理不寫回它。
           if (!written.ok) throw new Error(`無法寫入自創房規資料庫：${written.reason}`);
           libraryTouched = true;
-          imported = remapRenamedUserBackground(imported, written.renamed);
+          const remaps = written.referenceRemaps || written.renamed;
+          imported = remapRenamedUserBackground(imported, remaps);
+          imported = remapImportedStoredSpells(imported, remaps);
+          imported = remapImportedUserClassEntities(imported, remaps);
         }
         window.UserContent?.load();
         // 跑團偏好（自訂按鈕、隱藏按鈕、戰鬥筆記）先還原、再還原角色，和分享頁一致（規劃 21.5：自創法術搬進內容庫後，
         // 兩者互不依賴，維持原本的順序；匯入完成後整頁重新載入）。
         restoreImportedTabletopSettings(imported);
         jsonImportInProgress = true;
+        // 套用舊法術資料會同步呼叫自動存檔；匯入清過舊格時，那一次也要寫進受保護的格子。
+        jsonImportKeepsProtectedAutosave = protectedBeforeImport !== null;
         applyStateObject(imported);
         if (!saveAllFields()) throw new Error("新角色儲存失敗");
         if (!window.dndStorage.setItem(COMPLETED_JSON_IMPORT_KEY, staged.id)) throw new Error("無法確認匯入完成");
@@ -9792,17 +10266,24 @@ function restoreAllFields() {
       }
     } catch (error) {
       jsonImportInProgress = false;
+      jsonImportKeepsProtectedAutosave = false;
       // Restore exact old storage bytes; keep staging and backup for a retry.
-      if (clearingStarted) APP_STORAGE_KEYS.forEach(key => {
-        const value = staged.previous[key];
-        if (value === null) window.dndStorage.removeItem(key);
-        else window.dndStorage.setItem(key, value);
-      });
-      // 內容庫寫回原樣（它不在 APP_STORAGE_KEYS），再依原內容庫重掛。
-      if (libraryTouched) {
-        if (libraryBackup === null) window.dndStorage.removeItem(USER_CONTENT_LIBRARY_KEY);
-        else window.dndStorage.setItem(USER_CONTENT_LIBRARY_KEY, libraryBackup);
-        window.UserContent?.load();
+      if (clearingStarted && !warnNewerAutosave()) {
+        const storage = window.dndStorage;
+        const backup = APP_STORAGE_KEYS.map(key => [key, staged.previous[key] ?? null]);
+        if (libraryTouched) backup.push([USER_CONTENT_LIBRARY_KEY, libraryBackup]);
+        // 先釋出失敗匯入占用的空間，再把原紀錄寫回；未變動的格子不用重寫。
+        for (const [key, value] of backup) {
+          const current = storage.getItem(key);
+          if (current !== null && current !== value) storage.removeItem(key);
+        }
+        for (const [key, value] of backup) {
+          if (value !== null && storage.getItem(key) !== value) storage.setItem(key, value);
+        }
+        if (backup.some(([key, value]) => storage.getItem(key) !== value)) {
+          console.warn("匯入回復未能寫回全部原始紀錄，分頁暫存仍保留備份。");
+        }
+        if (libraryTouched) window.UserContent?.load();
       }
       autosaveRestoreBlocked = true;
       window.AppDialog.notify("JSON 匯入未完成，已停止自動儲存；匯入檔與舊紀錄副本仍保留在本分頁。請保持分頁開啟，排除儲存問題後重新整理重試。", { tone: "warning" });
@@ -9810,7 +10291,7 @@ function restoreAllFields() {
       return;
     }
   }
-  const raw = window.dndStorage.getItem(AUTO_SAVE_KEY);
+  const raw = getStoredCharacterAutosave();
   if (!raw) return;
   try {
     applyStateObject(parseCharacterStateJson(raw));
@@ -9822,7 +10303,7 @@ function restoreAllFields() {
   } catch (e) {
     autosaveRestoreBlocked = true;
     window.AppDialog.notify(e?.newerCharacterState ? `${NEWER_CHARACTER_STATE_HINT}已停止還原與自動儲存；原始存檔仍保留。`
-      : "本機角色資料超過安全限制或格式不正確，已停止還原與自動儲存；原始存檔仍保留。請匯入有效 JSON 或清除紀錄後重建。", { tone: "warning" });
+      : INVALID_AUTOSAVE_HINT, { tone: "warning" });
   }
 }
 function setupAutoSave(root = document) {
@@ -10289,18 +10770,25 @@ window.addEventListener("DOMContentLoaded", async function() {
   let previousMainHand = mainHandSelect.value;
   let previousOffHand = offHandSelect.value;
   let activeMagicEffectsKey = JSON.stringify(getActiveMagicEffects());
+  let activeArmorModesKey = JSON.stringify(window.UserContent?.getActiveArmorModeEffectSources?.() || []);
   const readEffectiveAbilityScores = () => Object.fromEntries(["str", "dex", "con", "int", "wis", "cha"].map(id => [id, getEffectiveAbilityValue(id)]));
   let activeAbilityScores = readEffectiveAbilityScores();
   // 物品欄變動時重建裝備下拉（保留目前選取），並排入自動儲存。
   document.addEventListener("inventory:change", (event) => {
+    const removedEquipment = event.detail?.removed && clearInventoryEquipmentByUid(event.detail.removed);
     refreshWeaponSelections();
     refreshArmorSelection();
     previousMainHand = mainHandSelect.value;
     previousOffHand = offHandSelect.value;
     syncMain2ShieldControl({ legalize: false });
+    if (removedEquipment) updateEquipmentLoadoutSummary();
     scheduleSaveAllFields();
     // 物品欄變動、同調切換、裝備變更只要改到魔法加值就重算；加值沒變時不動既有流程。切換形態時武器資料也會變。
     const magicKey = JSON.stringify(getActiveMagicEffects());
+    const armorModesKey = JSON.stringify(window.UserContent?.getActiveArmorModeEffectSources?.() || []);
+    const armorModeChanged = armorModesKey !== activeArmorModesKey;
+    activeArmorModesKey = armorModesKey;
+    if (armorModeChanged && !characterStateLoadDepth) refreshFeatDerivedEffects();
     // 穿上或脫下精靈之靴等不影響數字的物品也要更新技能頁的 ✦。
     updateSkillEffectTips();
     // 魔法物品改變屬性有效值時，比照玩家改屬性欄重算一次（調整值、技能、豁免、生命值、AC、攻擊、法術數值、跑團畫面等）。
@@ -10310,7 +10798,7 @@ window.addEventListener("DOMContentLoaded", async function() {
     activeAbilityScores = abilityScores;
     if (changedAbilities.length && characterStateLoadDepth) window.refreshAbilityScoreDisplays?.();
     else changedAbilities.forEach(id => document.getElementById(id)?.dispatchEvent(new Event("input", { bubbles: true })));
-    if (magicKey === activeMagicEffectsKey && event.detail?.reason !== "form") return;
+    if (!removedEquipment && magicKey === activeMagicEffectsKey && event.detail?.reason !== "form") return;
     activeMagicEffectsKey = magicKey;
     updateACDisplay();
     // 生命值上限（狂戰斧）、速度（跑跳之靴、祕銀護甲）與熟練加值的次數（艾恩石精進）也跟著魔法物品變。
@@ -10326,24 +10814,39 @@ window.addEventListener("DOMContentLoaded", async function() {
     refreshDerivedChecks();
   });
   // 裝備選擇改變時，物品跟著從物品欄拿出或放回；還原存檔時由 applyStateObjectNow 最後核對一次。
-  const syncInventorySlots = () => {
-    if (!autosaveSuspended) window.InventoryUI?.syncEquippedSlots();
+  const syncInventorySlots = (options) => {
+    if (!autosaveSuspended) window.InventoryUI?.syncEquippedSlots(options);
   };
-  const refreshEquipmentEffects = () => {
+  const refreshEquipmentEffects = (options) => {
     syncMain2ShieldControl();
     updateEquipmentLoadoutSummary();
     if (typeof updateACDisplay === "function") updateACDisplay();
     if (typeof updateSpeedDisplay === "function") updateSpeedDisplay();
     if (typeof populateHandAttacks === "function") populateHandAttacks();
-    syncInventorySlots();
+    syncInventorySlots(options);
   };
-  const confirmTwoHandedSelection = (select, previousValue, accept) => {
+  const equipmentPreference = (event, slot) => ({ prefer: event?.inventoryEquipmentUid || "", slot });
+  const confirmTwoHandedSelection = (select, previousValue, preference, accept) => {
     const requestedValue = select.value;
+    const selectInstance = () => {
+      if (preference.prefer && !window.Inventory?.canEquipUid(preference.prefer, requestedValue, preference.slot)) return false;
+      const from = preference.prefer && window.Inventory.getEntry(preference.prefer)?.slot;
+      if (from && from !== preference.slot) {
+        clearInventoryEquipmentByUid([{ uid: preference.prefer, slot: from }]);
+        if (from === "mainHand") previousMainHand = "";
+        if (from === "offHand") previousOffHand = "";
+      }
+      return true;
+    };
     const needsConfirmation = isOffHandAlternateMain()
       && main2ShieldToggle?.checked
       && hasTwoHandedProperty(getWeaponByName(requestedValue));
     if (!needsConfirmation) {
-      accept();
+      if (selectInstance()) accept(preference);
+      else {
+        select.value = previousValue;
+        refreshEquipmentEffects();
+      }
       return;
     }
     select.value = previousValue;
@@ -10354,17 +10857,17 @@ window.addEventListener("DOMContentLoaded", async function() {
       cancelLabel: "取消",
       confirmLabel: "繼續"
     }).then(confirmed => {
-      if (confirmed) {
+      if (confirmed && select.value === previousValue && selectInstance()) {
         select.value = requestedValue;
         main2ShieldToggle.checked = false;
-        accept();
+        accept(preference);
       } else {
         refreshEquipmentEffects();
       }
     });
   };
-  mainHandSelect.addEventListener("change", () => {
-    confirmTwoHandedSelection(mainHandSelect, previousMainHand, () => {
+  mainHandSelect.addEventListener("change", event => {
+    confirmTwoHandedSelection(mainHandSelect, previousMainHand, equipmentPreference(event, "mainHand"), options => {
       previousMainHand = mainHandSelect.value;
       const previousOff = offHandSelect.value;
       updateOffHandOptions(mainHandSelect.value);
@@ -10373,13 +10876,13 @@ window.addEventListener("DOMContentLoaded", async function() {
         if (offHandSelect.value !== previousOff) offHandSelect.value = "";
       }
       previousOffHand = offHandSelect.value;
-      refreshEquipmentEffects();
+      refreshEquipmentEffects(options);
     });
   });
-  offHandSelect.addEventListener("change", () => {
-    confirmTwoHandedSelection(offHandSelect, previousOffHand, () => {
+  offHandSelect.addEventListener("change", event => {
+    confirmTwoHandedSelection(offHandSelect, previousOffHand, equipmentPreference(event, "offHand"), options => {
       previousOffHand = offHandSelect.value;
-      refreshEquipmentEffects();
+      refreshEquipmentEffects(options);
     });
   });
   offHandAsMainToggle?.addEventListener("change", () => {
@@ -10392,12 +10895,12 @@ window.addEventListener("DOMContentLoaded", async function() {
     previousOffHand = offHandSelect.value;
     refreshEquipmentEffects();
   });
-  main2ShieldToggle?.addEventListener("change", refreshEquipmentEffects);
+  main2ShieldToggle?.addEventListener("change", event => refreshEquipmentEffects(equipmentPreference(event, "shield")));
   document.getElementById("main2ShieldItem")?.addEventListener("change", (event) => {
     event.target.dataset.choice = event.target.value;
     refreshEquipmentEffects();
   });
-  armorSelect?.addEventListener("change", syncInventorySlots);
+  armorSelect?.addEventListener("change", event => syncInventorySlots(equipmentPreference(event, "armor")));
   // 契約武器同時只有一把：勾選一手時取消另一手。
   Object.values(PACT_WEAPON_HANDS).forEach(config => {
     document.getElementById(config.checkboxId)?.addEventListener("change", event => {
@@ -10454,37 +10957,31 @@ window.addEventListener("DOMContentLoaded", async function() {
   if (shareModeTip) shareModeTip.style.display = "block";
 } else {
   const hasShareHash =
-    location.hash.startsWith("#s=") ||
-    location.hash.startsWith("#s2=");
+    /^#(?:s2?|share)=/.test(location.hash);
 
   if (hasShareHash) {
     SHARE_MODE = true;
     window.SHARE_MODE = true;
     document.documentElement.classList.add("is-share-mode");
     closeShareModeGuideEntries({ includeTabletopTour: true });
-    await window.AppDialog.showMessage({
+    const missing = sharedError?.code === "share_not_found" || sharedError?.code === "invalid_share_code";
+    const short = window.ShortShare?.isHash(location.hash);
+    const action = await window.AppDialog.showContent({
       title: "分享連結讀取失敗",
-      message: sharedError?.newerCharacterState ? `${NEWER_CHARACTER_STATE_HINT}為避免顯示錯誤角色，本頁不會讀取本機角色紀錄。`
-        : "網址可能過長、遭到截斷、瀏覽器不支援壓縮分享，或資料已損壞。為避免顯示錯誤角色，本頁不會讀取本機角色紀錄。",
-      confirmLabel: "知道了"
+      message: sharedError?.newerCharacterState ? NEWER_CHARACTER_STATE_HINT : missing
+        ? "分享連結可能已失效或不完整。請向分享者索取新的連結。"
+        : short ? "目前無法載入這張角色卡。請檢查網路連線後再試。"
+          : "分享連結可能不完整，或這個瀏覽器無法讀取其中的角色資料。",
+      actions: [
+        { label: "回角色首頁", value: "home" },
+        ...(!missing && short ? [{ label: "重新載入分享", value: "retry", intent: "primary" }] : [])
+      ]
     });
-
-    if (sharedError) {
-      console.warn("分享還原失敗：", sharedError);
-    }
+    if (action === "retry") { location.reload(); return; }
+    window.WorkspaceCharacters.navigate(null);
+    return;
   } else {
-    // 自訂內容依裝置上的內容庫掛上（還原角色之前）；開發中的本機 autosave 帶著舊 __userContent 時，內容庫是空的就併入一次。
-    window.UserContent?.load();
-    // 多分頁：開始拿鎖（不用等）。拿到結果之前角色資料那幾格的寫入先暫存；暫停的分頁的本機搬家只留在暫存，不會寫進本機。
-    startAutosaveLock();
-    mergeLegacyAutosaveUserContent();
-    // 本機搬家：跑團偏好裡舊的自創法術搬進內容庫與目前角色（排在處理待匯入的 JSON 與還原角色之前）。
-    migrateLocalLegacyCustomSpells();
-    // 本機搬家：autosave 裡舊的自訂背景搬進內容庫（第 8 步，排在處理待匯入的 JSON 與還原角色之前）。
-    migrateLocalLegacyCustomBackground();
-    window.UserContent?.watchStorage();
-    restoreAllFields();
-    noticeLegacyBackgroundMovePending();
+    await window.WorkspaceApp.start();
   }
 }
   withCharacterUpdateBatch(() => {
@@ -10514,70 +11011,16 @@ window.addEventListener("DOMContentLoaded", async function() {
   });
   window.TabletopMode?.refresh?.();
   // 分享角色的畫面都就緒後才鎖定；讀取失敗的連結是空白頁，沒有東西要鎖。
-  if (sharedData) window.ShareReadonly?.activate();
+  if (sharedData) {
+    window.ShareReadonly?.activate();
+    window.WorkspaceApp.setupShare();
+  }
   window.twAnalytics?.observeHp?.(document.getElementById("hp"));
   // 4. 啟用自動儲存
   setupVisibilityAutoSave();
   setupClosePageAutoSave();
   setupAutoSave();
   setupMoneyTracker();
-  // 5. 綁定清除紀錄按鈕
-  const clearBtn = document.getElementById('clear-storage-btn');
-  if (clearBtn) {
-    clearBtn.addEventListener('click', async function() {
-      if (SHARE_MODE) {
-        window.AppDialog.notify("分享模式下不會操作本機儲存。", { tone: "info" });
-        return;
-      }
-      // 自訂內容（裝置上的內容庫）預設留下；有作品、或內容庫讀不懂時（這是唯一的救法）多一個「同時刪除自訂內容」，預設不勾。
-      const library = window.UserContent?.getExportState() || null;
-      const libraryUnreadable = Boolean(window.UserContent) && !library;
-      const libraryCounts = Object.entries(library ? window.UserContent.countLibrary(library) : {})
-        .map(([kind, count]) => `${window.UserContent.kindLabel(kind)} ${count} 個`).join("、");
-      let removeLibraryInput = null;
-      const confirmed = await window.AppDialog.requestDecision({
-        title: "清除本機角色紀錄",
-        message: "將會清除角色資料，包括：\n\n"
-          + "• 角色卡上的所有欄位（屬性、技能、裝備、筆記等）與角色圖片\n"
-          + "• 各職業的選項與法術記憶（含手動法術）\n"
-          + "• 快速創角進度與購點紀錄\n"
-          + "• 跑團模式的按鈕顯示設定與介面狀態\n\n"
-          + "冒險日誌、擲骰紀錄會保留。自創房規資料庫的作品（自創專長、子職、法術等）預設保留，下一個角色還能選用。\n"
-          + "此操作無法復原，建議先匯出 JSON 備份。"
-          + (autosaveLockState === "paused" ? "\n\n清除後會改在這個分頁編輯。另一個分頁會暫停自動存檔，那邊畫面上的角色不會再存回來。" : ""),
-        renderContent: libraryCounts || libraryUnreadable ? body => {
-          const box = document.createElement("div");
-          box.className = "user-library-clear";
-          const label = document.createElement("label");
-          label.className = "user-library-check";
-          removeLibraryInput = document.createElement("input");
-          removeLibraryInput.type = "checkbox";
-          removeLibraryInput.id = "clear-user-library";
-          removeLibraryInput.dataset.stateTransient = "true";
-          const text = document.createElement("span");
-          text.textContent = `同時刪除自創房規資料庫（${libraryUnreadable ? "目前無法讀取" : libraryCounts}）`;
-          label.append(removeLibraryInput, text);
-          const note = document.createElement("small");
-          note.textContent = "勾了以後，這台裝置上自創房規資料庫的作品也會刪掉；沒有匯出過的作品就找不回來。";
-          box.append(label, note);
-          body.appendChild(box);
-        } : undefined,
-        cancelLabel: "保留紀錄",
-        confirmLabel: "清除紀錄",
-        intent: "danger"
-      });
-      // 暫停存檔的分頁先改在這個分頁編輯（搶鎖），另一個分頁才不會把舊角色存回來。
-      if (confirmed && await claimAutosaveForReset()) {
-        clearAppStateAndReload({ removeLibrary: removeLibraryInput?.checked === true });
-      }
-    });
-  }
-
-  const exportJsonBtn = document.getElementById("export-json-btn");
-  if (exportJsonBtn) {
-    exportJsonBtn.addEventListener("click", downloadStateAsJson);
-  }
-
   const exportPdfBtn = document.getElementById("export-pdf-btn");
   if (exportPdfBtn) {
     exportPdfBtn.addEventListener("click", async () => {
@@ -10595,28 +11038,6 @@ window.addEventListener("DOMContentLoaded", async function() {
     });
   }
 
-  const importJsonBtn = document.getElementById("import-json-btn");
-  const importJsonFile = document.getElementById("import-json-file");
-  if (importJsonBtn && importJsonFile) {
-    importJsonBtn.addEventListener("click", async () => {
-      const confirmed = await window.AppDialog.requestDecision({
-        title: "匯入 JSON 將取代目前角色",
-        message: "匯入後，現存角色資料及相關本機紀錄將被清除，並由匯入檔案取代。自創房規資料庫也會換成檔案裡的內容（舊版網站的檔案只加入作品）；有作品會被移除時，選好檔案後會先列出來讓你確認。請先匯出 JSON 備份目前角色，再繼續匯入。"
-          + (autosaveLockState === "paused" ? "\n\n匯入後會改在這個分頁編輯，另一個分頁會暫停自動存檔。" : ""),
-        cancelLabel: "取消",
-        confirmLabel: "選擇 JSON 檔案",
-        intent: "danger",
-        trigger: document.getElementById("utility-menu-toggle") || importJsonBtn
-      });
-      if (confirmed) importJsonFile.click();
-    });
-    importJsonFile.addEventListener("change", async (event) => {
-      const file = event.target.files && event.target.files[0];
-      await importStateFromJsonFile(file);
-      event.target.value = "";
-    });
-  }
-
   // 「自創房規資料庫」總覽（選單「角色資料」區）與它的「從 JSON 檔加入」選檔；分享模式沒有入口。
   const userLibraryBtn = document.getElementById("user-library-btn");
   if (userLibraryBtn) {
@@ -10630,7 +11051,11 @@ window.addEventListener("DOMContentLoaded", async function() {
     userLibraryMergeFile.addEventListener("change", async (event) => {
       const file = event.target.files && event.target.files[0];
       event.target.value = "";
-      await addUserLibraryFromJsonFile(file);
+      await window.WorkspaceBackup.importFile(file, {
+        libraryOnly: true,
+        trigger: document.activeElement,
+        chooseAnother: () => userLibraryMergeFile.click()
+      });
     });
   }
 
@@ -10645,10 +11070,16 @@ window.addEventListener("DOMContentLoaded", async function() {
   // 6. 分享模式判定完成後，才初始化版權提醒，避免時序競態
   window.onboardingTour = new OnboardingTour();
   window.onboardingTour.init();
-  initLegalModal();
+  initLegalModal({ skipWelcome: true });
   setupUtilityMenu();
   setupSpellQrModal();
   setupSheetDownloadDialog();
+  if (!SHARE_MODE && window.WorkspaceCharacters.getActive() && window.WorkspaceCharacters.consumeQuickStart()) {
+    await window.quickBuild?.open?.();
+    void window.WorkspaceApp.offerPendingJournal();
+  } else {
+    void window.WorkspaceApp.resumeLegacyImport().then(window.WorkspaceApp.offerPendingJournal);
+  }
 });
 </script>
 </main>
@@ -10946,5 +11377,5 @@ window.addEventListener("DOMContentLoaded", async function() {
   </div>
 </div>
 
-<script src="pwa.js?v=20261122-pdf-offline" defer></script>
+<script src="pwa.js?v=20261204-workspace-backup-note" defer></script>
 </body></html>

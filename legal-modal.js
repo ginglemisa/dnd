@@ -1,10 +1,9 @@
 (function() {
   "use strict";
 
-  function initLegalModal() {
+  function initLegalModal({ skipWelcome = false } = {}) {
     const isShareMode = !!window.SHARE_MODE;
     const LEGACY_LEGAL_DISMISS_KEY = "dndchar_legal_dismiss_v2";
-    const AUTO_SAVE_KEY = "dndchar_autosave_v1";
     const modal = document.getElementById("legal-modal");
     const checkbox = document.getElementById("legal-dismiss");
     const closeBtn = document.getElementById("legal-close-btn");
@@ -14,9 +13,9 @@
       getItem(key) { try { return localStorage.getItem(key); } catch (_error) { return null; } },
       removeItem(key) { try { localStorage.removeItem(key); return true; } catch (_error) { return false; } }
     };
-    if (!modal || !checkbox) return;
+    if (!modal) return;
 
-    if (isShareMode) {
+    if (!skipWelcome && isShareMode) {
       modal.classList.add("is-share-mode");
       modal.querySelector(".legal-modal-title").textContent = "你正在查看分享的角色卡";
       modal.querySelector(".legal-share-copy").hidden = false;
@@ -35,7 +34,7 @@
     const isAppleMobile = /\b(?:iPhone|iPad|iPod)\b/.test(userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     const installNote = document.getElementById("legal-pwa-note");
-    if (!isShareMode && navigator.standalone !== true && !matchMedia("(display-mode: standalone)").matches) {
+    if (!skipWelcome && !isShareMode && navigator.standalone !== true && !matchMedia("(display-mode: standalone)").matches) {
       if (safariNote && (isSafari || isAppleMobile)) safariNote.hidden = false;
       if (installNote && window.shouldRecommendPwaInstall?.(isSafari)) installNote.hidden = false;
       modal.querySelector(".legal-modal-storage-note").hidden = ![safariNote, installNote].some(note => note && !note.hidden);
@@ -88,12 +87,13 @@
     const openAboutModal = (trigger, fragment = "") => {
       if (aboutBody?.isConnected) return;
       modal.style.display = "none";
-      const returnTarget = trigger?.offsetParent ? trigger : document.getElementById("utility-menu-toggle");
+      const homeLink = document.querySelector("#workspace-home .legal-about-trigger");
+      const returnTarget = trigger?.offsetParent ? trigger : homeLink || document.getElementById("utility-menu-toggle");
       const openedHash = isAboutHash() ? location.hash : "";
       const closed = window.AppDialog.showContent({
         title: "關於與授權",
         variant: "legal-about",
-        confirmLabel: "回到角卡",
+        confirmLabel: returnTarget?.closest("#workspace-home") ? "回到角色首頁" : "回到角卡",
         trigger: returnTarget,
         renderContent(body) { aboutBody = body; }
       });
@@ -119,11 +119,17 @@
       else aboutBody?.closest(".app-dialog")?.querySelector(".app-dialog__close").click();
     });
 
+    if (skipWelcome || !checkbox) {
+      modal.style.display = "none";
+      if (isAboutHash()) openAboutModal(null, location.hash);
+      return;
+    }
+
     let shouldDismiss = checkbox.checked === true;
     if (!isShareMode) {
       try {
         if (!shouldDismiss) {
-          const raw = storage.getItem(AUTO_SAVE_KEY);
+          const raw = window.getStoredCharacterAutosave?.();
           if (!raw) throw new Error("no autosave data");
           const data = JSON.parse(raw);
           shouldDismiss =

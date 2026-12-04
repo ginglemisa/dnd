@@ -66,18 +66,24 @@
     const mode = globalScope.TabletopMode;
     const details = mode.getStateStartDetails(id);
     if (!details.ok) return;
-    const { resource, startLabel, spellName, conditions, temporaryHp, token } = details;
+    const { resource, startLabel, spellName, conditions, temporaryHp, preview, token } = details;
     const content = element("div", "tabletop-state-confirm");
     if (resource) {
       content.append(element("p", "", resource.label + "將消耗 " + resource.cost + (resource.points ? " 點" : " 次")
         + "（" + resource.remaining + " → " + (resource.remaining - resource.cost) + "）。"));
     }
     if (spellName) content.append(element("p", "", "會結束你對「" + spellName + "」的專注。"));
+    if (preview?.blocksCasting) content.append(element("p", "", "生效期間無法施法。"));
     for (const condition of conditions) {
       const source = condition.sources?.[0]?.replace(/（[^）]*）$/, "");
       content.append(element("p", "", (source ? source + "：" : "") + "會解除" + condition.label + "。"));
     }
     if (temporaryHp) content.append(element("p", "", "本次提供 " + temporaryHp + " 點臨時 HP，與目前的臨時 HP 取較高值。"));
+    if (preview?.effects.length) {
+      const effects = element("ul", "");
+      preview.effects.forEach(text => effects.append(element("li", "", text)));
+      content.append(element("p", "", "生效期間的效果"), effects);
+    }
     confirmationOpen = true;
     try {
       const confirmed = await globalScope.AppDialog.requestDecision({

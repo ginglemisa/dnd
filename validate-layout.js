@@ -26,6 +26,7 @@ const http = require("node:http");
 const path = require("node:path");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 const REPORT_ONLY = process.argv.includes("--report");
 const WIDTHS = [375, 1280];
@@ -275,11 +276,11 @@ async function newPage(browser, width) {
 }
 
 async function loadCharacter(page, url, state, { name, extreme, spells }) {
-  await page.goto(url);
-  await page.locator("#legal-close-btn").click();
+  await gotoWorkspaceSheet(page, url);
+  if (await page.locator("#legal-close-btn").isVisible()) await page.locator("#legal-close-btn").click();
   await page.waitForFunction(() => window.TabletopMode && window.SpellCatalog && window.MulticlassUI && window.UserContent && window.Spellbook && window.Inventory);
-  return page.evaluate(({ state, name, extreme, library, spells, itemNames }) => {
-    if (extreme) window.UserContent.replaceLibrary(library);
+  return page.evaluate(async ({ state, name, extreme, library, spells, itemNames }) => {
+    if (extreme) await window.UserContent.replaceLibrary(library);
     const data = { ...state };
     const entries = [];
     for (const [classId, cantrips, firstLevel] of spells) {
@@ -489,8 +490,8 @@ async function compareOriginViews(page, width) {
 async function openSharePage(browser, url, width, sourcePage) {
   const hash = await sourcePage.evaluate(async () => window.encodeStateToHash(window.collectShareState ? window.collectShareState() : window.collectStateObject()));
   const page = await newPage(browser, width);
-  await page.goto(url + hash);
-  await page.locator("#legal-ack-btn").click();
+  await gotoWorkspaceSheet(page, url + hash);
+  if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
   await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
   return page;
 }

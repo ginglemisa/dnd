@@ -532,12 +532,13 @@
     // 單張提示（kind "tip"）：遮罩變暗、亮起 getTargets() 回傳的元素（最多四個），卡片只有一段文字和確認按鈕。
     // 「知道了」或 Esc 只收起；點亮著的元素先收起，再交給 onTargetClick。
     // 不切分頁、不捲回頂端、不暫停自動存檔，收起後焦點回到開啟前的位置。已有導覽或提示進行中時不顯示，回傳 false。
-    async showTip({ text = "", getTargets, confirmLabel = "知道了", onTargetClick } = {}) {
+    async showTip({ text = "", getTargets, confirmLabel = "知道了", onTargetClick, onClose, menu, trigger = document.activeElement } = {}) {
+      if (menu) await waitForLayoutStability();
       if (this.active || !this.overlay || !this.tooltip) return false;
       const targets = () => (typeof getTargets === "function" ? getTargets() : []).filter(isElementVisible).slice(0, 4);
       if (!targets().length) return false;
       this.kind = "tip";
-      this.tipOptions = { targets, confirmLabel, onTargetClick, focus: document.activeElement };
+      this.tipOptions = { targets, confirmLabel, onTargetClick, onClose, menu, focus: trigger };
       const transitionId = ++this.transitionId;
       this.overlay.dataset.tourKind = "tip";
       this.text.replaceChildren();
@@ -549,8 +550,8 @@
       this.steps = [{
         title: "提示",
         text,
-        placement: "bottom",
-        // 放在最後一個目標下方，不蓋住前面的目標。
+        placement: menu ? "top" : "bottom",
+        // 一般提示在最後一個目標下方，選單的系統區靠底部，提示改放上方。
         tooltipHoleIndex: () => Math.max(0, this.activeHoles.length - 1),
         getHoles: () => targets().map(element => this.getHoleFromElements([element], 6)).filter(Boolean)
       }];
@@ -573,7 +574,7 @@
         // 目標不在畫面裡時，捲到第一個目標在頂部選單下方。
         const rect = getUnionRect(targets());
         const header = document.querySelector(".tabs-shell")?.getBoundingClientRect().bottom || 0;
-        if (rect && (rect.top < header + 16 || rect.bottom > window.innerHeight - 16)) {
+        if (!menu && rect && (rect.top < header + 16 || rect.bottom > window.innerHeight - 16)) {
           await this.animateScrollTo(window.scrollY + rect.top - Math.max(80, header + 16));
           await waitForLayoutStability();
         }
@@ -1077,7 +1078,7 @@
       }
     }
 
-    stop({ resetView = true, completed = false } = {}) {
+    stop({ resetView = true, completed = false, tipTarget } = {}) {
       if (!this.active) return;
       this.transitionId++;
       window.MulticlassUI?.setTourExpanded?.(false);
@@ -1142,8 +1143,9 @@
 
       if (this.kind === "tip") {
         // 單張提示不換頁、不捲動，焦點回到開啟提示前的位置。
-        const focus = this.tipOptions?.focus;
+        const { focus, onClose } = this.tipOptions || {};
         this.tipOptions = null;
+        onClose?.(tipTarget);
         if (focus instanceof HTMLElement && focus.isConnected && isElementVisible(focus) && !focus.closest("[inert]")) {
           focus.focus({ preventScroll: true });
         }
@@ -1184,7 +1186,7 @@
 
     showTab(tab) {
       const tabButton = document.querySelector(`.tab-button[onclick*="'${tab}'"]`);
-      if (typeof window.showTab === "function") window.showTab(tab, tabButton || undefined);
+      if (typeof window.showTab === "function") window.showTab(tab, tabButton || undefined, { persist: false });
     }
 
     async scrollElementIntoView(element, extraOffset = TAB_HEADER_OFFSET) {
@@ -1898,6 +1900,11 @@
       if (!this.active || this.isInternalTourAction || this.identityDetailsOpen || this.isDiceRollerOpen()) return;
       if (event.target instanceof Element && event.target.closest("#app-toast")) return;
       this.suppressTooltipDragClick = false;
+      if (this.tipOptions?.menu && !this.tipOptions.menu.contains(event.target)) {
+        // 工具選單會在收到外部 pointerdown 時關閉。保留它，等提示確認或退出時再關。
+        event.stopImmediatePropagation();
+        return;
+      }
       if (this.abilityMenuGuideActive || (this.kind === "tabletop" && this.steps[this.currentIndex]?.menuIntro)) {
         if (this.tooltip?.contains(event.target)) this.handleTooltipPointerDown(event);
         // Keep the menu open when tapping the guide or its backdrop.
@@ -1952,9 +1959,14 @@
       if (this.tooltip?.contains(target)) return;
       if (this.kind === "tip") {
         // 點亮著的元素：先收起提示，再交給 onTargetClick（原本的點擊不執行，避免重複開啟）。
+        const hit = this.getAllowedTourElements().find((element) => element.contains(target));
+        if (this.tipOptions?.menu && hit) {
+          // 恢復正常選單事件，讓這次點擊直接交給原按鈕。
+          this.stop({ tipTarget: hit });
+          return;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
-        const hit = this.getAllowedTourElements().find((element) => element.contains(target));
         if (!hit) return;
         const onTargetClick = this.tipOptions?.onTargetClick;
         this.stop();

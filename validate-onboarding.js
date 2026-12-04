@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { chromium } = require("playwright");
+const { chromium, devices, webkit } = require("playwright");
 require("./tools/regression-legal-notice");
 
 const TABLETOP_COPY = [
@@ -31,6 +31,143 @@ const SHEET_COPY = [
   ["🔎 搜尋規則資料", "法術與裝備頁面都提供搜尋功能。\n\n輸入名稱或關鍵字即可快速找到相關規則內容。", 8, []]
 ];
 
+async function openCharacter(page, url) {
+  await page.goto(url);
+  if (!/^#(?:s2?|share)=/u.test(new URL(url).hash)) {
+    const home = page.locator("#workspace-home");
+    const add = home.getByRole("button", { name: "新增角色", exact: true });
+    await add.waitFor();
+    const existing = home.locator(".workspace-character").first();
+    if (await existing.count()) {
+      await existing.click();
+    } else {
+      await add.click();
+      await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
+    }
+    await page.waitForFunction(() => Boolean(window.WorkspaceCharacters?.getActive()));
+  }
+  await page.waitForFunction(() => window.onboardingTour && window.quickBuild && window.TabletopMode);
+}
+
+async function verifyCharacterHome(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  try {
+    await page.goto(url);
+    const home = page.locator("#workspace-home");
+    await home.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
+    await home.getByRole("link", { name: "授權聲明", exact: true }).click();
+    const about = page.getByRole("dialog", { name: "關於與授權", exact: true });
+    await about.getByRole("button", { name: "回到角色首頁", exact: true }).click();
+    await home.getByRole("button", { name: "新增角色", exact: true }).click();
+    await page.getByRole("button", { name: "快速創角 LV1", exact: true }).click();
+    await page.locator("#quick-build-wizard.open").waitFor();
+    const roleId = new URL(page.url()).searchParams.get("character");
+    assert.ok(roleId, "creating a character opens its own route");
+    await page.locator(".quick-build-close").click();
+    await page.reload();
+    await page.waitForFunction(() => Boolean(window.WorkspaceCharacters?.getActive() && window.onboardingTour));
+    assert.equal(await page.locator("#quick-build-wizard.open").count(), 0, "refresh keeps the card without relaunching its wizard");
+    assert.equal(new URL(page.url()).searchParams.get("character"), roleId);
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#switch-character-btn").click();
+    await home.locator(".workspace-character").click();
+    await page.waitForFunction(() => Boolean(window.WorkspaceCharacters?.getActive() && window.onboardingTour));
+    assert.equal(new URL(page.url()).searchParams.get("character"), roleId, "switching returns to the role list with the original role");
+    assert.equal(await home.count(), 0);
+  } finally { await page.close(); }
+  console.log("Character home: empty view, separate license, quick build, refresh, switch and opening the saved character passed.");
+}
+
+async function verifySubclassHelp(browser, url) {
+  const message = "目前只有一個可選子職。本站只內建公開授權的官方子職。想用其他子職？可以到右上選單的「自創房規資料庫」新增。";
+  const character = {
+    class: "fighter", level: "3", subclass: "champion",
+    __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "berserker" }] }
+  };
+  for (const width of [320, 390, 1280]) {
+    const touch = width < 500;
+    const page = await browser.newPage({ viewport: { width, height: 800 }, isMobile: touch, hasTouch: touch });
+    try {
+      await openCharacter(page, url);
+      await page.evaluate(value => applyStateObject(value), character);
+      assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+      const state = () => page.evaluate(async () => [collectStateObject(), (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state]);
+      const before = await state();
+      const controls = ["#subclass", "#multiclass-subclass-0"];
+      const info = page.getByRole("dialog", { name: "子職選擇說明", exact: true });
+      for (const [index, selector] of controls.entries()) {
+        const select = page.locator(selector);
+        const trigger = page.locator(`${selector} + button.subclass-help-button`);
+        const value = index ? "berserker" : "champion";
+        assert.equal(await select.isDisabled(), true);
+        assert.equal(await select.inputValue(), value);
+        assert.equal(await trigger.textContent(), "ⓘ");
+        const box = await trigger.boundingBox();
+        assert.ok(box.height >= 44 && box.width > 44);
+        for (const x of [2, box.width / 2, box.width - 2]) {
+          await trigger[touch ? "tap" : "click"]({ position: { x, y: box.height / 2 } });
+          assert.equal(await info.locator(".app-dialog__body").innerText(), message);
+          await info.getByRole("button", { name: "關閉", exact: true }).click();
+          assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
+        }
+        for (const key of ["Enter", "Space"]) {
+          await trigger.focus();
+          await page.keyboard.press(key);
+          await info.waitFor();
+          await page.keyboard.press("Escape");
+          assert.equal(await trigger.evaluate(button => document.activeElement === button), true);
+        }
+        assert.equal(await select.isDisabled(), true);
+        assert.equal(await select.inputValue(), value);
+      }
+      assert.deepEqual(await state(), before, "opening the help never changes shown or saved character data");
+
+      if (width === 390) {
+        const shared = new URL(url);
+        shared.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+        const viewer = await browser.newPage({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+        try {
+          await openCharacter(viewer, shared.href);
+          assert.equal(await viewer.locator(".subclass-help-button").count(), 0, "sharing hides the subclass authoring hint");
+          assert.equal(await viewer.locator(controls[0]).isDisabled(), true);
+          assert.equal(await viewer.locator(controls[1]).isDisabled(), true);
+        } finally { await viewer.close(); }
+
+        await page.evaluate(value => applyStateObject(value), {
+          ...character, level: "2", __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 2 }] }
+        });
+        assert.equal(await page.locator(controls[0]).isHidden(), true);
+        assert.equal(await page.locator(".subclass-help-button").count(), 0, "neither class earns a hint before its subclass level");
+        await page.evaluate(value => applyStateObject(value), {
+          ...character, subclass: "user-sc-11111111",
+          __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "user-sc-22222222" }] }
+        });
+        assert.equal(await page.locator(controls[0]).inputValue(), "user-sc-11111111");
+        assert.equal(await page.locator(controls[1]).inputValue(), "user-sc-22222222");
+        assert.equal(await page.locator(".subclass-help-button").count(), 0, "a missing custom selection never gets this hint");
+
+        assert.equal(await page.evaluate(async value => {
+          const works = [["fighter", "試煉鬥士"], ["barbarian", "風暴鬥士"]].map(([classId, name], index) => ({
+            id: `user-sc-alt0000${index}`, class: classId, name, shortName: name.slice(0, 2), featureSeq: 1,
+            features: [{ n: 1, level: 3, name: "試煉", text: "測試子職特性。" }]
+          }));
+          const result = await UserContent.replaceLibrary({ version: UserContent.VERSION, subclasses: works });
+          applyStateObject(value);
+          return result.ok;
+        }, character), true);
+        for (const [index, selector] of controls.entries()) {
+          const select = page.locator(selector);
+          assert.equal(await select.isEnabled(), true, "adding a second option keeps the native select editable");
+          await select.selectOption(`user-sc-alt0000${index}`);
+          assert.equal(await select.inputValue(), `user-sc-alt0000${index}`);
+        }
+        assert.equal(await page.locator(".subclass-help-button").count(), 0, "editable selects have no overlay");
+      }
+    } finally { await page.close(); }
+  }
+  console.log("Subclass help: both roles, touch/mouse across the whole disabled field, Enter/Space, focus, persisted values, level, missing work and share guards passed.");
+}
+
 async function assertSheetCopy(page, stage) {
   const [title, body, progress, highlights] = SHEET_COPY[stage];
   await page.waitForFunction(([expectedTitle, expectedProgress]) =>
@@ -53,16 +190,23 @@ async function assertTourCopy(page, index) {
 }
 
 async function snapshot(page) {
-  return page.evaluate(() => ({
-    data: collectStateObject(),
-    storage: Object.fromEntries(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])),
-    hash: location.hash,
-    dice: document.getElementById("dice-roller-stage")?.innerHTML,
-    mode: TabletopMode.getMode(), panel: TabletopMode.getPanel(),
-    sheet: document.querySelector(".tab-content.active")?.id,
-    scroll: window.scrollY,
-    focus: document.activeElement.id
-  }));
+  return page.evaluate(async () => {
+    const id = WorkspaceCharacters.getActive()?.id;
+    const role = id ? await WorkspaceCharacters.get(id) : null;
+    return {
+      data: collectStateObject(),
+      storage: {
+        local: Object.fromEntries(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])),
+        character: role ? { state: role.state, settings: role.settings } : null
+      },
+      hash: location.hash,
+      dice: document.getElementById("dice-roller-stage")?.innerHTML,
+      mode: TabletopMode.getMode(), panel: TabletopMode.getPanel(),
+      sheet: document.querySelector(".tab-content.active")?.id,
+      scroll: window.scrollY,
+      focus: document.activeElement.id
+    };
+  });
 }
 
 async function assertSkillPreview(page) {
@@ -356,7 +500,7 @@ async function verifyTour(page, { width, height, caster, mode, complete }) {
     document.getElementById("utility-menu-toggle").focus();
   }, { caster, mode });
   await page.waitForTimeout(750);
-  await page.evaluate(() => { window.scrollTo(0, 130); window.flushPendingAutosave?.(); });
+  await page.evaluate(async () => { window.scrollTo(0, 130); await window.flushPendingAutosave?.(); });
   const before = await snapshot(page);
   await enter(page);
   assert.equal(await page.evaluate(() => onboardingTour.steps.length), 8);
@@ -581,9 +725,8 @@ async function verifySeparateTourLane(browser, url, lane) {
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  await page.goto(url);
+  await openCharacter(page, url);
   await page.waitForFunction(() => window.onboardingTour && window.quickBuild && window.TabletopMode);
-  await page.locator("#legal-ack-btn").click();
   await verifyTourLane(page, lane);
   assert.deepEqual(errors, []);
   await page.close();
@@ -619,14 +762,238 @@ async function verifyLegacyArcanaDraft(browser, url) {
       }
     } catch {}
   });
-  await page.goto(url);
+  await openCharacter(page, url);
   await page.waitForFunction(() => window.quickBuild);
-  const draft = await page.evaluate(() => quickBuild.getDraft());
+  const { draft, migrated } = await page.evaluate(async () => {
+    quickBuild.open();
+    const record = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+    return { draft: quickBuild.getDraft(), migrated: Boolean(record.settings[quickBuild.storageKey]) };
+  });
+  assert.equal(migrated, true, "a draft without old autosave is kept in the migrated role");
   assert.deepEqual([draft.choices.class, draft.choices.classOptions.skills], ["wizard", ["奧祕", "歷史"]], "old arcana skill picks in a quick-build draft become 奧祕");
   await page.close();
 }
 
+async function verifyLibraryInstallGuide() {
+  const output = process.env.DND_LIBRARY_INSTALL_SCREENSHOTS;
+  if (output) fs.mkdirSync(output, { recursive: true });
+  const seenKey = "dnd.userLibraryInstallGuideSeen.v1";
+  for (const [engine, device, platform] of [
+    [chromium, devices["Pixel 7"], "android"], [webkit, devices["iPhone 13"], "safari"]
+  ]) {
+    const browser = await engine.launch();
+    try {
+      for (const width of [320, 375, 1280]) {
+        const desktopSafari = platform === "safari" && width === 1280;
+        const context = await browser.newContext({
+          ...(desktopSafari ? devices["Desktop Safari"] : device),
+          viewport: { width, height: 720 }, serviceWorkers: "block"
+        });
+        try {
+          await context.addInitScript(() => {
+            const addEventListener = window.addEventListener;
+            window.addEventListener = function (type, listener, options) {
+              if (type === "beforeinstallprompt") window.testInstallPromptListener = listener;
+              return addEventListener.call(this, type, listener, options);
+            };
+          });
+          await context.route("**/*", route => {
+            const url = new URL(route.request().url());
+            const preview = url.hostname === "preview.github.io";
+            if (!preview && url.hostname !== "twd20.com") return route.abort();
+            const pathname = preview ? url.pathname.replace(/^\/dnd-codex\//, "/") : url.pathname;
+            const file = path.resolve(__dirname, `.${pathname === "/" ? "/index.html" : pathname}`);
+            if (!file.startsWith(__dirname + path.sep) || !fs.existsSync(file)) return route.fulfill({ status: 404 });
+            return route.fulfill({ path: file });
+          });
+          const page = await context.newPage();
+          const errors = [];
+          page.on("pageerror", error => errors.push(String(error)));
+          const toggle = page.locator("#utility-menu-toggle");
+          const button = page.locator("#pwa-menu-btn");
+          const reminder = page.locator('.app-dialog[data-variant="library-install-reminder"]');
+          const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+          const open = () => page.evaluate(platform => window.LibraryInstallGuide.open(platform), platform);
+          const screenshot = (name) => output && page.screenshot({ path: path.join(output, `${platform}-${width}-${name}.png`), animations: "disabled" });
+          const closeOverview = () => overview.getByRole("button", { name: "關閉", exact: true }).click();
+          const getPlatform = () => page.evaluate(() => window.LibraryInstallGuide.getPlatform());
+          const record = () => page.evaluate(async key => {
+            if (navigator.locks?.request) await navigator.locks.request(key, () => {});
+            return dndStorage.getItem(key);
+          }, seenKey);
+          const sendPromptEvent = ({ trusted = true, available = true } = {}) => page.evaluate(({ trusted, available }) => {
+            const event = trusted
+              ? { isTrusted: true, preventDefault() { this.defaultPrevented = true; } }
+              : new Event("beforeinstallprompt", { cancelable: true });
+            if (available) {
+              event.prompt = () => { window.installPromptRequested = true; };
+              event.userChoice = Promise.resolve({ outcome: "accepted" });
+            }
+            if (trusted) window.testInstallPromptListener(event);
+            else window.dispatchEvent(event);
+            return Boolean(event.defaultPrevented);
+          }, { trusted, available });
+          async function openOverview() {
+            await toggle.click();
+            await page.locator("#user-library-btn").click();
+            await overview.waitFor();
+          }
+          async function assertUnseen() {
+            await overview.waitFor({ state: "detached" });
+            assert.equal(await record(), null);
+            assert.equal(await reminder.count(), 0);
+          }
+          async function assertBackupReminder() {
+            await reminder.getByRole("heading", { name: "備份角色與資料庫" }).waitFor();
+            const copy = await reminder.innerText();
+            assert.match(copy, /累計 7 天.*可能清除網站資料.*匯出 JSON → 全部.*角色、自創房規和冒險日誌/su);
+            assert.doesNotMatch(copy, /加入主畫面|安裝|查看加入/u);
+            assert.deepEqual(await reminder.locator(".app-dialog__actions button").allTextContents(), ["知道了"]);
+            assert.equal(await record(), "true");
+          }
+          await openCharacter(page, "https://twd20.com/?analytics=owner");
+
+          await page.evaluate(() => UserContent.replaceLibrary({ version: 2, feats: [
+            { id: "user-feat-insttest", name: "旅人專長", type: "general", effects: [{ name: "效果", text: "說明" }] }
+          ] }));
+          await openOverview();
+          await screenshot("overview");
+          if (platform === "android") {
+            assert.equal(await getPlatform(), null, "Android UA and the site button alone do not prove installability");
+            await closeOverview();
+            await assertUnseen();
+            assert.equal(await sendPromptEvent({ available: false }), false, "an event without prompt() is ignored");
+            assert.equal(await sendPromptEvent({ trusted: false }), false, "script-dispatched events are ignored");
+            await openOverview();
+            await closeOverview();
+            await assertUnseen();
+            await button.evaluate(element => { element.disabled = true; });
+            assert.equal(await sendPromptEvent(), true, "a capable event is captured for later use");
+            await openOverview();
+            await closeOverview();
+            await assertUnseen();
+            await button.evaluate(element => { element.disabled = false; });
+            assert.equal(await sendPromptEvent({ available: false }), false, "an invalid event cannot replace the saved event");
+            await openOverview();
+            assert.equal(await reminder.count(), 0, "the event does not interrupt an open library");
+          } else {
+            await button.evaluate(element => { element.style.display = "none"; });
+            assert.equal(await getPlatform(), "safari", "Safari backups are independent of the system menu");
+          }
+          await closeOverview();
+          if (platform === "safari") {
+            await assertBackupReminder();
+            await screenshot("reminder");
+            if (width === 320) await reminder.getByRole("button", { name: "關閉訊息", exact: true }).click();
+            else await reminder.getByRole("button", { name: "知道了", exact: true }).click();
+          } else {
+            const confirm = reminder.getByRole("button", { name: "查看加入方式" });
+            await confirm.waitFor();
+            await screenshot("reminder");
+            await reminder.getByRole("button", { name: "稍後再說" }).click();
+          }
+          assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+          assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+          await openOverview();
+          await closeOverview();
+          await overview.waitFor({ state: "detached" });
+          assert.equal(await record(), "true");
+          assert.equal(await reminder.count(), 0);
+
+          if (platform === "safari" && !desktopSafari) {
+            await button.evaluate(element => { element.style.removeProperty("display"); });
+            await toggle.click();
+            await button.click();
+            const steps = page.getByRole("dialog", { name: "加入主畫面", exact: true });
+            await steps.waitFor();
+            assert.equal(await steps.getByRole("listitem").count(), 4);
+            assert.match(await steps.textContent(), /分享.*加入主畫面.*網頁 App.*匯出 JSON → 全部.*匯入 JSON/s);
+            assert.equal(await steps.locator("ol").evaluate(list => list.scrollWidth <= list.clientWidth), true);
+            await steps.getByRole("status").waitFor();
+            assert.equal(await steps.getByRole("button", { name: "下載離線資料", exact: true }).count(), 1);
+            await screenshot("steps");
+            await steps.getByRole("button", { name: "關閉", exact: true }).click();
+            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+          } else if (platform === "android") {
+            const confirm = reminder.getByRole("button", { name: "查看加入方式" });
+            async function ready() {
+              await page.waitForFunction(() => onboardingTour.active && !onboardingTour.isTransitioning && onboardingTour.activeHoles.length === 1, null, { timeout: 5000 }).catch(async error => {
+                const state = await page.evaluate(() => ({
+                  active: onboardingTour.active, kind: onboardingTour.kind, holes: onboardingTour.activeHoles,
+                  menu: document.getElementById("utility-menu-toggle").getAttribute("aria-expanded"),
+                  button: document.getElementById("pwa-menu-btn").getBoundingClientRect().toJSON(),
+                  dialogs: [...document.querySelectorAll(".app-dialog")].map(dialog => dialog.dataset.variant)
+                }));
+                throw new Error(JSON.stringify({ state, errors }), { cause: error });
+              });
+            }
+            assert.equal(await open(), true);
+            await confirm.click();
+            await ready();
+            assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+            assert.equal(await button.evaluate(element => {
+              const rect = element.getBoundingClientRect();
+              return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+            }), true, "menu install button receives pointer events through the guide");
+            await screenshot("menu");
+            await page.locator("#tour-next-btn").tap();
+            assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+            assert.equal(await open(), true);
+            await confirm.tap();
+            await ready();
+            await page.keyboard.press("Escape");
+            assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+            assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
+            assert.equal(await open(), true);
+            await confirm.tap();
+            await ready();
+            await button.tap();
+            const install = page.getByRole("dialog", { name: "加入主畫面", exact: true });
+            await install.waitFor();
+            assert.equal(await page.evaluate(() => window.installPromptRequested), undefined);
+            await install.getByRole("button", { name: "安裝", exact: true }).tap();
+            assert.equal(await page.evaluate(() => window.installPromptRequested), true);
+            assert.equal(await getPlatform(), null, "the prompt is no longer available after it is used");
+            await sendPromptEvent();
+            await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+            assert.equal(await getPlatform(), null, "an installation from the browser also clears the prompt");
+          }
+          assert.equal(await page.evaluate(() => {
+            Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+            return LibraryInstallGuide.getPlatform();
+          }), null);
+          assert.equal(await page.evaluate(() => {
+            delete navigator.standalone;
+            history.replaceState(null, "", "#s2=example");
+            return LibraryInstallGuide.getPlatform();
+          }), null);
+          assert.deepEqual(errors, []);
+          await openCharacter(page, "https://preview.github.io/dnd-codex/?analytics=owner");
+          assert.equal(await button.evaluate(element => element.hidden), true, "the preview has no PWA menu");
+          assert.equal(await getPlatform(), platform === "safari" ? "safari" : null);
+          await openOverview();
+          await closeOverview();
+          if (platform === "safari") {
+            await assertBackupReminder();
+            await reminder.getByRole("button", { name: "知道了", exact: true }).click();
+          } else {
+            await assertUnseen();
+          }
+          assert.deepEqual(errors, []);
+        } finally {
+          await context.close();
+        }
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+  console.log("Library exit: Chromium Android and WebKit Safari at 320/375/1280, late/consumed install event, backup-only copy, manual steps, focus, standalone, sharing and preview passed.");
+}
+
 async function main() {
+  if (process.argv.includes("--library-install-only")) return verifyLibraryInstallGuide();
   const server = http.createServer((req, res) => {
     const pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
     const file = path.resolve(__dirname, `.${pathname === "/" ? "/index.html" : pathname}`);
@@ -647,10 +1014,14 @@ async function main() {
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
-    await page.goto(url);
+    if (process.argv.includes("--subclass-help-only")) {
+      await verifySubclassHelp(browser, url);
+      return;
+    }
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.onboardingTour && window.quickBuild && window.TabletopMode);
-    await page.locator("#legal-ack-btn").click();
     if (process.argv.includes("--imports-only")) {
+      await verifyCharacterHome(browser, url);
       await verifyQuickBuildBackgroundCards(browser, url);
       await verifyQuickBuildRaceCards(browser, url);
       await verifyQuickBuildGuidanceCopy(browser, url);
@@ -670,6 +1041,8 @@ async function main() {
     }
     background = startTasks([
       ...TOUR_LANES.slice(0, -1).map(lane => () => verifySeparateTourLane(browser, url, lane)),
+      () => verifyCharacterHome(browser, url),
+      () => verifySubclassHelp(browser, url),
       () => verifySheetExitSafety(browser, url),
       () => verifyIdentityGuidance(browser, url),
       () => verifyImports(browser, url),
@@ -881,9 +1254,8 @@ async function verifyIdentityGuidance(browser, url) {
       const touch = viewport.width < 500;
       const page = await browser.newPage({ viewport, isMobile: touch, hasTouch: touch, reducedMotion });
       const activate = selector => page.locator(selector)[touch ? "tap" : "click"]();
-      await page.goto(url);
+      await openCharacter(page, url);
       await page.waitForFunction(() => window.onboardingTour);
-      await activate("#legal-ack-btn");
       await page.waitForTimeout(650);
       await page.evaluate(() => window.flushPendingAutosave?.());
       const before = await snapshot(page);
@@ -977,9 +1349,8 @@ async function verifyFirstTableCharacterData(browser, url) {
   const open = async pageUrl => {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-    await page.goto(pageUrl);
+    await openCharacter(page, pageUrl);
     await page.waitForFunction(() => window.onboardingTour && window.TabletopMode && window.DiceRoller);
-    await page.locator("#legal-ack-btn").click();
     return page;
   };
   const skill = (page, name) => page.evaluate(name => {
@@ -1084,16 +1455,16 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   await page.addInitScript(() => { try { if (localStorage.getItem("dnd.diceSystemEnabled.v1") === null) localStorage.setItem("dnd.diceSystemEnabled.v1", "false"); } catch {} });
-  await page.goto(url);
+  await openCharacter(page, url);
   await page.waitForFunction(() => window.onboardingTour && window.TabletopMode && window.DiceRoller);
-  await page.locator("#legal-ack-btn").click();
   const keyStats = () => page.evaluate(() => [
     document.getElementById("tabletop-initiative").textContent,
     document.getElementById("tabletop-speed").textContent
   ]);
-  const persisted = () => page.evaluate(() => {
-    window.flushPendingAutosave?.();
-    return JSON.stringify([collectStateObject(), Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])]);
+  const persisted = () => page.evaluate(async () => {
+    await window.flushPendingAutosave?.();
+    const { state, settings } = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
+    return JSON.stringify([collectStateObject(), state, settings, Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])]);
   });
   const toast = () => page.evaluate(() => document.getElementById("app-toast")?.innerText || "");
 
@@ -1123,7 +1494,6 @@ async function verifyTabletopDiceAndKeyStats(browser, url) {
   await ready(page, 3);
   await page.reload();
   await page.waitForFunction(() => window.onboardingTour && window.TabletopMode);
-  await page.locator("#legal-ack-btn").click();
   await page.evaluate(() => TabletopMode.setMode("tabletop", { restoreScroll: false }));
   assert.notEqual((await keyStats())[0], "+2", "reloading mid-tour shows no example initiative");
   assert.equal(await page.evaluate(() => onboardingTour.active), false);
@@ -1270,9 +1640,8 @@ async function verifySheetExitSafety(browser, url) {
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  await page.goto(url);
+  await openCharacter(page, url);
   await page.waitForFunction(() => window.onboardingTour);
-  await page.locator("#legal-ack-btn").click();
   const stages = ["identity", "details", "abilities", "menu", "choice", "points", "background", "equipment", "spells", "search"];
   for (const stage of stages) {
     for (const exit of ["button", "Escape"]) {
@@ -1341,9 +1710,8 @@ async function verifyAbilityGuidance(browser, url) {
   for (const reducedMotion of ["no-preference", "reduce"]) {
     const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, reducedMotion });
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-    await page.goto(url);
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.onboardingTour);
-    await page.locator("#legal-ack-btn").tap();
     await page.waitForTimeout(650);
     await page.evaluate(() => window.flushPendingAutosave?.());
     const before = await snapshot(page);
@@ -1407,9 +1775,8 @@ async function verifyPointBuyGuidance(browser, url) {
   for (const viewport of [{ width: 375, height: 667 }, { width: 390, height: 844 }]) {
     const page = await browser.newPage({ viewport, isMobile: true, hasTouch: true });
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-    await page.goto(url);
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.onboardingTour);
-    await page.locator("#legal-ack-btn").tap();
     await page.waitForTimeout(650);
     await page.evaluate(() => window.flushPendingAutosave?.());
     const before = await snapshot(page);
@@ -1515,9 +1882,8 @@ async function verifyPointBuyGuidance(browser, url) {
 async function verifyTouch(browser, url) {
   const page = await browser.newPage({ viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true });
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-  await page.goto(url);
+  await openCharacter(page, url);
   await page.waitForFunction(() => window.onboardingTour && window.DiceRoller);
-  await page.locator("#legal-ack-btn").tap();
   await page.evaluate(() => {
     for (const [id, value] of Object.entries({ class: "fighter", race: "dwarf", background: "soldier", level: "1", hp: "12" })) {
       const field = document.getElementById(id);
@@ -1531,7 +1897,7 @@ async function verifyTouch(browser, url) {
     DiceRoller.rollExpression("1d20+2", { label: "導覽前的測試紀錄" });
   });
   await page.waitForTimeout(700);
-  await page.evaluate(() => { window.flushPendingAutosave?.(); document.getElementById("utility-menu-toggle").focus(); });
+  await page.evaluate(async () => { await window.flushPendingAutosave?.(); document.getElementById("utility-menu-toggle").focus(); });
   const before = await snapshot(page);
   await page.locator("#utility-menu-toggle").tap();
   await page.locator("#first-table-tour-btn").tap();
@@ -1608,7 +1974,7 @@ async function verifyQuickBuildBackgroundCards(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   try {
-    await page.goto(url);
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.quickBuild && window.getBackgroundRules);
     const { cards, expected, summaries } = await page.evaluate(() => {
       quickBuild.open();
@@ -1643,7 +2009,7 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
       const draft = quickBuild.createDraft();
       Object.assign(draft.choices, { background: "soldier", race: "dwarf", backgroundWealth: "gold", classEquipmentMethod: "gold", ...nextChoices });
       draft.ui.currentStepId = step;
-      localStorage.setItem(quickBuild.storageKey, JSON.stringify(draft));
+      dndStorage.setItem(quickBuild.storageKey, JSON.stringify(draft));
       quickBuild.open();
     }, [choices, stepId]);
     await page.waitForTimeout(50);
@@ -1654,7 +2020,7 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
     return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
   });
   try {
-    await page.goto(url);
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.quickBuild && window.__quickBuildCopy && window.renderEquipmentDetailInto);
     const problems = await page.evaluate(() => {
       const copy = window.__quickBuildCopy;
@@ -1810,7 +2176,7 @@ async function verifyQuickBuildGuidanceCopy(browser, url) {
     await page.locator("#skillPopup").waitFor();
     assert.match(await page.locator("#skillPopup").innerText(), /近戰武器/u);
     assert.equal(await coveredAt(page.locator("#skillPopup")), true, "tips sit above the wizard");
-    await page.evaluate(() => { quickBuild.close(false); localStorage.removeItem(quickBuild.storageKey); });
+    await page.evaluate(() => { quickBuild.close(false); dndStorage.removeItem(quickBuild.storageKey); });
     assert.deepEqual(errors, []);
   } finally { await page.close(); }
   console.log("Quick build guidance copy covers every option; details and tips open above the wizard.");
@@ -1823,7 +2189,7 @@ async function verifyQuickBuildRaceCards(browser, url) {
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
   try {
-    await page.goto(url);
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.quickBuild && window.getAllRaceRules);
     const problems = await page.evaluate(async () => {
       const found = [];
@@ -1832,7 +2198,7 @@ async function verifyQuickBuildRaceCards(browser, url) {
         const draft = quickBuild.createDraft();
         Object.assign(draft.choices, { background: "soldier", race, raceOptions });
         draft.ui.currentStepId = "race";
-        localStorage.setItem(quickBuild.storageKey, JSON.stringify(draft));
+        dndStorage.setItem(quickBuild.storageKey, JSON.stringify(draft));
         quickBuild.open();
         await wait();
         return document.getElementById("quick-build-wizard");
@@ -1866,7 +2232,7 @@ async function verifyQuickBuildRaceCards(browser, url) {
         const draft = quickBuild.createDraft();
         Object.assign(draft.choices, { background, race, raceOptions, class: "druid" });
         draft.ui.currentStepId = "level-one-review";
-        localStorage.setItem(quickBuild.storageKey, JSON.stringify(draft));
+        dndStorage.setItem(quickBuild.storageKey, JSON.stringify(draft));
         quickBuild.open();
         await wait();
         const rows = Object.fromEntries(Array.from(document.querySelectorAll("#quick-build-wizard .quick-build-review-panel dt"), dt => [dt.textContent.trim(), dt.nextElementSibling.textContent.trim()]));
@@ -1907,7 +2273,7 @@ async function verifyShareModeEntries(browser, url) {
   const source = await openPage();
   let hash;
   try {
-    await source.goto(url);
+    await openCharacter(source, url);
     await source.waitForFunction(() => window.onboardingTour && window.quickBuild);
     hash = await source.evaluate(() => {
       applyStateObject({ class: "fighter", level: "3", race: "dwarf", background: "soldier" });
@@ -1924,7 +2290,6 @@ async function verifyShareModeEntries(browser, url) {
     assert.deepEqual(await identity(shared), locked, "share locks the identity selects");
     assert.equal(await shared.locator("#legal-onboarding-btn").isVisible(), false, "share welcome has no quick-build entry");
     assert.equal(await shared.locator("#legal-onboarding-btn").isDisabled(), true);
-    await shared.locator("#legal-ack-btn").click();
     await shared.locator("#utility-menu-toggle").click();
     for (const selector of entries) {
       assert.equal(await shared.locator(selector).isDisabled(), true, `${selector} is closed in share mode`);
@@ -1949,6 +2314,7 @@ async function verifyShareModeEntries(browser, url) {
       locked: [...document.querySelectorAll('[data-share-locked="true"]')].map(control => [control.id, control.inert, control.readOnly, control.disabled])
     }));
     const localBefore = await shared.evaluate(() => JSON.stringify(Object.entries(localStorage).sort()));
+    const databasesBefore = await shared.evaluate(() => indexedDB.databases());
     const lockBefore = await lockState();
     await enter(shared);
     for (let index = 1; index < 8; index += 1) {
@@ -1959,6 +2325,7 @@ async function verifyShareModeEntries(browser, url) {
     await closed(shared);
     assert.equal(await lockState(), lockBefore, "the tabletop tour leaves the character and its locks unchanged");
     assert.equal(await shared.evaluate(() => JSON.stringify(Object.entries(localStorage).sort())), localBefore, "the tabletop tour writes nothing to the viewer's device");
+    assert.deepEqual(await shared.evaluate(() => indexedDB.databases()), databasesBefore, "the share tour leaves the role database untouched");
     assert.deepEqual(await identity(shared), locked, "identity stays locked after the tabletop tour");
     assert.equal(await shared.evaluate(() => window.SHARE_MODE), true, "share mode survives the tabletop tour");
   } finally { await shared.close(); }
@@ -1967,14 +2334,21 @@ async function verifyShareModeEntries(browser, url) {
   try {
     const failedUrl = new URL(url); failedUrl.searchParams.set("analytics", "owner"); failedUrl.hash = "#s2=not-a-valid-share";
     await failed.goto(failedUrl.href);
-    await failed.getByRole("dialog", { name: "分享連結讀取失敗", exact: true }).getByRole("button", { name: "知道了", exact: true }).click();
-    assert.equal((await identity(failed)).some(([, disabled]) => disabled), false, "a failed share leaves the blank card unlocked");
+    const dialog = failed.getByRole("dialog", { name: "分享連結讀取失敗", exact: true });
+    await dialog.waitFor();
+    assert.equal(await failed.evaluate(() => WorkspaceCharacters.ready()), false, "a failed share has not opened the local workspace");
     for (const selector of [...entries, "#first-table-tour-btn"]) assert.equal(await failed.locator(selector).isDisabled(), true, `${selector} stays closed after a failed share`);
     await failed.evaluate(() => quickBuild.open());
     assert.equal(await failed.locator("#quick-build-wizard.open").count(), 0);
+    const home = failed.locator("#workspace-home").getByRole("heading", { name: "角色首頁", exact: true });
+    await failed.keyboard.press("Escape");
+    await home.waitFor();
+    await failed.goto(failedUrl.href);
+    await dialog.getByRole("button", { name: /回.*角色首頁/u }).click();
+    await home.waitFor();
   } finally { await failed.close(); }
   assert.deepEqual(errors, [], "share mode entry browser errors");
-  console.log("Share mode: identity selects locked, quick-build and sheet tour closed (buttons and APIs), tabletop tour runs without changing anything, failed share left unlocked.");
+  console.log("Share mode: identity selects locked, quick-build and sheet tour closed, tabletop tour preserves data, failed share isolates the workspace and returns home.");
 }
 
 async function verifyImports(browser, url, viewport = { width: 1280, height: 800 }) {
@@ -2036,7 +2410,7 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
   if (viewport.width >= 1024) {
     // Every default equipment package lands in the inventory before the hands and armor are written,
     // so the inventory-limited equipment selects accept the quick-build loadout.
-    await page.goto(url);
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.probeInventoryImport && window.Inventory);
     const probes = await page.evaluate(() => window.probeInventoryImport());
     assert(probes.length >= 12, "every class package is probed");
@@ -2050,35 +2424,37 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
     }
   }
   for (const scenario of ["cancel", "complete", "warning", "failure", "pdf", "share", "close", "stored-manual-close", "stored-manual-escape"]) {
-    await page.goto(url);
+    await openCharacter(page, url);
     await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
     if (scenario.startsWith("stored-manual-")) {
-      await page.evaluate(() => {
+      await page.evaluate(async () => {
         document.getElementById("weapon-attack-automation").checked = false;
         document.getElementById("atk-main-name").value = "舊角色的自訂攻擊";
         document.getElementById("atk-main-hit").value = "+7";
         document.getElementById("atk-main-dmg").value = "1d8+5";
         saveAllFields();
+        await flushPendingAutosave();
       });
-      await page.goto(url);
+      await page.reload();
       await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
       assert.equal(await page.inputValue("#atk-main-name"), "舊角色的自訂攻擊");
     }
     if (scenario === "complete") {
       // Seed other-class memories before load so the card reset is observable.
-      await page.evaluate(() => {
-        localStorage.setItem("dnd.classOptionMemories.v1", JSON.stringify({ version: 1, classes: { druid: { level: 3, values: { "druid-land": "arid" }, lists: {} } } }));
-        localStorage.setItem("dnd.spellManagementMemories.v1", JSON.stringify({ version: 1, classes: { wizard: { level: 3, entries: [{ spellId: "light", spellClass: "wizard" }] } }, manual: null }));
-        localStorage.setItem("dnd.spellManagementBackup.v1", "{\"kept\":true}");
+      await page.evaluate(async () => {
+        dndStorage.setItem("dnd.classOptionMemories.v1", JSON.stringify({ version: 1, classes: { druid: { level: 3, values: { "druid-land": "arid" }, lists: {} } } }));
+        dndStorage.setItem("dnd.spellManagementMemories.v1", JSON.stringify({ version: 1, classes: { wizard: { level: 3, entries: [{ spellId: "light", spellClass: "wizard" }] } }, manual: null }));
+        dndStorage.setItem("dnd.spellManagementBackup.v1", "{\"kept\":true}");
         // 自訂內容庫：快速創角只重置角色，不動作品。
         // 自創法術（全部施法職業、戲法與一環）：快速創角的法術清單不列（第 16.2a 節唯一的例外），作品照樣留著。
         const customSpell = (spellId, nameZh, level) => ({ spellId, nameZh, level, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
           rangeType: "60", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "", duration: "instant", durationText: "",
           concentration: false, description: "快速創角不列", classes: ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"] });
-        localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: [{ id: "user-feat-quickbld", name: "快速創角前寫的", type: "general",
-          effects: [{ name: "效果", text: "說明" }] }], spells: [customSpell("custom-spell-qbcantrip", "快創戲法", 0), customSpell("custom-spell-qblevel1", "快創一環", 1)] }));
+        await UserContent.replaceLibrary({ version: 1, feats: [{ id: "user-feat-quickbld", name: "快速創角前寫的", type: "general",
+          effects: [{ name: "效果", text: "說明" }] }], spells: [customSpell("custom-spell-qbcantrip", "快創戲法", 0), customSpell("custom-spell-qblevel1", "快創一環", 1)] });
+        await flushPendingAutosave();
       });
-      await page.goto(url);
+      await page.reload();
       await page.waitForFunction(() => window.prepareOnboardingImport && window.onboardingTour);
     }
     await page.evaluate(scenario => {
@@ -2089,13 +2465,8 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
       if (scenario === "share") window.copyShareUrl = async () => { window.shareRequested = true; };
     }, scenario);
     if (scenario === "complete") await page.evaluate(() => SpellManagement.setManual(true, { confirm: false }));
-    if (scenario === "complete") {
-      await page.locator("#legal-onboarding-btn").click();
-    } else {
-      await page.locator("#legal-ack-btn").click();
-      await page.locator("#utility-menu-toggle").click();
-      await page.locator("#help-quick-build-btn").click();
-    }
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#help-quick-build-btn").click();
     await page.locator('[data-import-mobile-card]').click();
     if (scenario === "cancel") {
       const before = await page.evaluate(() => collectStateObject());
@@ -2108,13 +2479,13 @@ async function verifyImports(browser, url, viewport = { width: 1280, height: 800
     await page.locator(".app-dialog__actions .app-dialog__button--danger").click();
     await page.waitForFunction(() => document.querySelector(".app-dialog__header h2")?.textContent.includes("角色卡"));
     if (scenario === "complete") {
-      const storage = await page.evaluate(() => ({ options: localStorage.getItem("dnd.classOptionMemories.v1"),
-        spells: JSON.parse(localStorage.getItem("dnd.spellManagementMemories.v1") || "{}").classes || {},
-        backup: localStorage.getItem("dnd.spellManagementBackup.v1"), notice: localStorage.getItem("dnd.spellManagementClassNoticeDisabled.v1") }));
+      const storage = await page.evaluate(() => ({ options: dndStorage.getItem("dnd.classOptionMemories.v1"),
+        spells: JSON.parse(dndStorage.getItem("dnd.spellManagementMemories.v1") || "{}").classes || {},
+        backup: dndStorage.getItem("dnd.spellManagementBackup.v1"), notice: localStorage.getItem("dnd.spellManagementClassNoticeDisabled.v1") }));
       assert.equal(storage.options, null, "quick build clears class option memory");
       assert.equal(Object.hasOwn(storage.spells, "wizard"), false, "quick build clears other-class spell memory");
       assert.deepEqual([storage.backup, storage.notice], ['{"kept":true}', "true"], "legacy backup and notice preference are kept");
-      assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("dnd.userContentLibrary.v1")).feats.map(feat => feat.id),
+      assert.deepEqual(await page.evaluate(async () => [(await Twd20Data.readLibrary()).value.feats.map(feat => feat.id),
         UserContent.getState()?.feats.map(feat => feat.id), Boolean(getFeatRules("user-feat-quickbld"))]),
       [["user-feat-quickbld"], ["user-feat-quickbld"], true], "quick build keeps the custom feats in the device library");
       assert.deepEqual(await page.evaluate(() => [UserContent.getSpells().map(spell => spell.spellId),
@@ -2227,9 +2598,8 @@ async function assertPageInteractive(page) {
 async function verifyPdfLifecycle(browser, url) {
   const page = await browser.newPage();
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
-  await page.goto(url);
+  await openCharacter(page, url);
   await page.waitForFunction(() => window.quickBuild && window.onboardingTour);
-  await page.locator("#legal-ack-btn").click();
   let attempts = 0;
   await page.route("**/pdf-retry-test.js", route => {
     attempts++;

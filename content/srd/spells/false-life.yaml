@@ -14,7 +14,7 @@ upcast: true
 site:
   material: 一滴酒精
   outcomes:
-    - { kind: temporary-hp, formula: 2d4+4, maximizedFixed: 12, upcastFixed: 5, autoOnCast: true, context: 自動套用臨時生命值，與既有值取較高者，不相加 }
+    - { kind: temporary-hp, formula: 2d4+4, maximizedFixed: 12, upcastFixed: 5, target: self, autoOnCast: true, context: 自動套用臨時生命值，與既有值取較高者，不相加 }
   body: |-
     - 你獲得2d4+4臨時生命值
     - 升環施法：每比1環高一環，額外獲得5臨時生命值

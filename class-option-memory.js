@@ -9,6 +9,7 @@
   const KEY_PATTERN = /^[a-z0-9-]{1,80}$/;
   const LIMITS = Object.freeze({ values: 128, lists: 8, listItems: 32, text: 200 });
   let memories = null, hooks = {}, writeWarningShown = false;
+  globalScope.addEventListener?.("workspace:character-scope", () => { memories = null; });
   const expertiseByClass = new Map();
   // 各背景的選擇（背景 ID → 紀錄）同樣只在頁面記憶體；class-features-ui.js 負責擷取與還原。
   const choicesByBackground = new Map();

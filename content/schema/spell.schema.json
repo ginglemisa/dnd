@@ -12,6 +12,7 @@
     "dice": { "type": "string", "pattern": "^\\d+d(?:4|6|8|10|12|20|100)(?:\\+\\d+)?$" },
     "classIds": { "type": "array", "uniqueItems": true, "items": { "enum": ["bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"] } },
     "damageType": { "enum": ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"] },
+    "ability": { "enum": ["str", "dex", "con", "int", "wis", "cha"] },
     "textBlock": {
       "type": "object",
       "additionalProperties": false,
@@ -30,6 +31,10 @@
       "properties": {
         "kind": { "enum": ["damage", "healing", "temporary-hp", "attack"], "description": "傷害、治療、臨時生命值，或攻擊檢定（attack：以施法屬性與熟練加值擲 d20）。" },
         "attack": { "enum": ["spell", "weapon-spellcasting"], "description": "需要法術攻擊（spell），或以施法屬性進行的武器攻擊（weapon-spellcasting）。" },
+        "attackMode": { "enum": ["melee", "ranged"], "description": "這一次攻擊的方式。" },
+        "save": { "$ref": "#/definitions/ability", "description": "此段效果要對抗本次施法的 DC，失敗時套用。" },
+        "onSuccess": { "enum": ["none", "half"], "description": "這段豁免成功時的傷害。" },
+        "target": { "enum": ["display", "self", "choice"], "description": "寫入目標，預設只顯示數值。治療可設定施放時選自己或他人。" },
         "formula": { "$ref": "#/definitions/dice", "description": "基礎骰式，例如 2d8、1d4+1。" },
         "fixed": { "type": "integer", "minimum": 1, "description": "固定數值（不擲骰）。" },
         "maximizedFixed": { "type": "integer", "minimum": 1, "description": "擲滿時的固定值（邪魔活力）。" },

@@ -132,23 +132,60 @@ function highlightFeatureRuleTerms(html) {
 }
 
 // ====== 說明浮層 =====
-// 建立一次 popup（不算改 UI 結構；只是浮層）
+// 借到目前 AppDialog 的內容層，讓浮層跟著視窗的焦點循環、層級與背景鎖。
+function mountRulePopups(surface) {
+  const owner = surface.closest(".app-dialog");
+  const entries = [["skillPopup", hideSkillPopup], ["beastPopup", hideBeastPopup]].map(([id, hide]) => {
+    const popup = document.getElementById(id);
+    hide();
+    return { popup, parent: popup.parentElement, hide };
+  });
+  surface.append(...entries.map(({ popup }) => popup).reverse());
+  entries.forEach(({ popup }) => { popup.inert = false; });
+  return {
+    dismiss() {
+      const visible = entries.find(({ popup }) => popup.style.display === "block");
+      visible?.hide({ restoreFocus: true });
+      return Boolean(visible);
+    },
+    restore() {
+      const anotherDialog = Array.from(document.querySelectorAll("body > .app-dialog:not([inert])"))
+        .some(dialog => dialog !== owner);
+      entries.forEach(({ popup, parent, hide }) => {
+        hide();
+        const destination = parent.isConnected ? parent : document.body;
+        destination.appendChild(popup);
+        popup.inert = destination === document.body && anotherDialog;
+      });
+    }
+  };
+}
+
+function focusRulePopupClose(popup) {
+  if (popup.closest('.app-dialog[data-variant="user-official-options"]')) popup.querySelector(".close").focus({ preventScroll: true });
+}
+
+let beastPopupTrigger = null;
 if (typeof document !== "undefined") (function setupBeastPopup() {
   if (document.getElementById("beastPopup")) return;
 
   const popup = document.createElement("div");
   popup.id = "beastPopup";
-  popup.innerHTML = `<span class="close" title="關閉">✕</span><div class="content"></div>`;
+  popup.innerHTML = `<button type="button" class="close" aria-label="關閉資料卡">✕</button><div class="content"></div>`;
   document.body.appendChild(popup);
 
-  popup.querySelector(".close").addEventListener("click", () => hideBeastPopup());
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideBeastPopup(); });
+  popup.querySelector(".close").addEventListener("click", () => hideBeastPopup({ restoreFocus: true }));
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.defaultPrevented && !popup.closest("[inert]")) hideBeastPopup();
+  });
 
   // 點空白處關閉（但點到 tooltip 自己不會立刻關掉）
   document.addEventListener("click", (e) => {
+    if (popup.closest("[inert]")) return;
     const clickedTip = e.target.closest(".beast-tip");
     const clickedPopup = e.target.closest("#beastPopup");
-    if (!clickedTip && !clickedPopup) hideBeastPopup();
+    const clickedCardTip = e.target.closest("#skillPopup") && popup.contains(skillPopupTrigger);
+    if (!clickedTip && !clickedPopup && !clickedCardTip) hideBeastPopup();
   }, true);
 })();
 
@@ -156,13 +193,17 @@ function showBeastPopup(beastKey, anchorEl) {
   const popup = document.getElementById("beastPopup");
   // 延遲載入的資料卡畫好時，浮層超出畫面底部就往上移。
   const keepInView = () => {
+    if (!popup.contains(card) || popup.style.display !== "block") return;
     const rect = popup.getBoundingClientRect();
+    if (rect.right > window.innerWidth - 10) popup.style.left = `${Math.max(10, window.innerWidth - rect.width - 10)}px`;
     if (rect.bottom > window.innerHeight - 10) popup.style.top = `${Math.max(10, window.innerHeight - rect.height - 10)}px`;
   };
   const card = window.BestiaryViewer?.createCardElement?.(beastKey, { onChange: keepInView });
   if (!card) return;
 
+  beastPopupTrigger = anchorEl;
   const content = popup.querySelector(".content");
+  card.querySelector(".bestiary-card").tabIndex = 0;
   content.replaceChildren(card);
 
   // 定位：貼近點擊文字右下角
@@ -178,14 +219,18 @@ function showBeastPopup(beastKey, anchorEl) {
 
   popup.style.left = `${left}px`;
   popup.style.top  = `${top}px`;
+  focusRulePopupClose(popup);
 }
 
-function hideBeastPopup() {
+function hideBeastPopup({ restoreFocus = false } = {}) {
   const popup = document.getElementById("beastPopup");
   if (popup) popup.style.display = "none";
+  const trigger = beastPopupTrigger;
+  beastPopupTrigger = null;
+  if (restoreFocus && trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({ preventScroll: true });
 }
 
-let conditionPopupTrigger = null;
+let skillPopupTrigger = null;
 if (typeof document !== "undefined") (function setupSkillPopup() {
   if (document.getElementById("skillPopup")) return;
 
@@ -195,10 +240,12 @@ if (typeof document !== "undefined") (function setupSkillPopup() {
   document.body.appendChild(popup);
 
   popup.querySelector(".close").addEventListener("click", () => hideSkillPopup({ restoreFocus: true }));
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideSkillPopup(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !e.defaultPrevented && !popup.closest("[inert]")) hideSkillPopup();
+  });
   // 狀態說明可從角色能力、專長子視窗或創角開啟；Escape 先關閉此浮層。
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !conditionPopupTrigger || popup.style.display !== "block") return;
+    if (e.key !== "Escape" || !popup.classList.contains("condition-reference-popup") || popup.closest("[inert]") || popup.style.display !== "block") return;
     e.preventDefault();
     e.stopImmediatePropagation();
     hideSkillPopup({ restoreFocus: true });
@@ -215,7 +262,7 @@ if (typeof document !== "undefined") (function setupSkillPopup() {
       return;
     }
 
-    if (!clickedPopup) hideSkillPopup();
+    if (!clickedPopup && !popup.closest("[inert]")) hideSkillPopup();
   }, true);
 })();
 
@@ -257,7 +304,7 @@ function showSkillPopup(skillLabel, anchorEl) {
   const popup = document.getElementById("skillPopup");
   const content = popup.querySelector(".content");
   hideSkillPopup();
-  conditionPopupTrigger = conditionKey ? anchorEl : null;
+  skillPopupTrigger = anchorEl;
   popup.classList.toggle("condition-reference-popup", !!conditionKey);
   if (conditionKey) {
     popup.setAttribute("role", "dialog");
@@ -280,13 +327,14 @@ function showSkillPopup(skillLabel, anchorEl) {
   popup.style.left = `${left}px`;
   popup.style.top = `${top}px`;
   if (conditionKey) popup.querySelector(".close").focus({ preventScroll: true });
+  else focusRulePopupClose(popup);
 }
 
 function hideSkillPopup({ restoreFocus = false } = {}) {
   const popup = document.getElementById("skillPopup");
   if (popup) popup.style.display = "none";
-  const trigger = conditionPopupTrigger;
-  conditionPopupTrigger = null;
+  const trigger = skillPopupTrigger;
+  skillPopupTrigger = null;
   if (restoreFocus && trigger?.isConnected && !trigger.closest("[inert]")) trigger.focus({ preventScroll: true });
 }
 
@@ -393,7 +441,7 @@ if (typeof document !== "undefined") (function setupDraggableContextPopups() {
     if (
       !popup ||
       event.button !== 0 ||
-      event.target.closest("button, a, input, select, textarea, .close, .spell-version__srd")
+      event.target.closest("button, a, input, select, textarea, .close, #beastPopup .bestiary-card")
       || (popup.classList.contains("condition-reference-popup") && !event.target.closest(".title"))
     ) {
       return;

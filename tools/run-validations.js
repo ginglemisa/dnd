@@ -15,6 +15,15 @@ const SCRIPTS = [
   "validate-ability-roll.js",
   "validate-onboarding.js",
   "validate-tabletop-rest.js",
+  "validate-custom-class-library.js",
+  "validate-user-classes.js",
+  "validate-custom-class-spell-banks.js",
+  "validate-custom-class-crafted-inventory.js",
+  "validate-custom-class-attunement.js",
+  "validate-custom-class-stored-spell.js",
+  "validate-custom-class-entities.js",
+  "validate-short-share.js",
+  "validate-workspace.js",
   "validate-ui.js",
   "validate-layout.js"
 ];

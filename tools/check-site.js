@@ -4,6 +4,7 @@
 // 其他自己的頁面（ddals1.html）也開得起來。有問題就結束代碼 1，workflow 失敗、不部署。
 // 瀏覽器：預設 Playwright 的 Chromium；設 DND_BROWSER_CHANNEL=chrome 改用電腦上的 Chrome（GitHub 的 ubuntu runner 內建，不必另外下載）。
 "use strict";
+const { gotoWorkspaceSheet } = require("./regression-workspace");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
@@ -52,14 +53,14 @@ async function checkCharacterSheet(context, origin, problems) {
   // 第一次進跑團模式會先開說明視窗：當成看過，直接切換。
   await page.addInitScript(() => { try { localStorage.setItem("dnd.tabletopIntroSeen.v1", "1"); } catch {} });
   // 測試流量：網址一律帶 analytics=owner（AGENTS.md「驗證」）。
-  await page.goto(`${origin}/?analytics=owner`, { waitUntil: "load" });
+  await gotoWorkspaceSheet(page, `${origin}/?analytics=owner`, { waitUntil: "load" });
   await page.waitForFunction(() => document.readyState === "complete" && window.SpellCatalog && window.TabletopMode, null, { timeout: 30000 });
   await page.evaluate(() => document.getElementById("legal-close-btn")?.click());
   const missing = await page.evaluate(() => {
     const required = ["dndStorage", "AppDialog", "DiceRoller", "SpellCatalog", "BestiaryCatalog", "BestiaryViewer", "MagicItemCatalog",
       "UserContent", "TabletopMode", "TabletopStates", "CreatureDialog", "Inventory", "InventoryUI", "Spellbook", "SpellManagement", "ClassOptionMemory",
       "ToolProficiencyCatalog", "getClassRules", "getFeatRules", "getBackgroundRules", "getRaceRules", "showTab",
-      "saveAllFields", "applyStateObject", "collectStateObject", "encodeStateToHash"];
+      "saveAllFields", "applyStateObject", "collectStateObject", "encodeStateToHash", "Twd20Data", "WorkspaceBackup", "SubclassControl"];
     return required.filter(name => {
       try { return !(window[name] ?? globalThis.eval(`typeof ${name} === "undefined" ? undefined : ${name}`)); } catch { return true; }
     });

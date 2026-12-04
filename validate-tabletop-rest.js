@@ -6,6 +6,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { chromium } = require("playwright");
 require("./tools/regression-legal-notice");
+const { gotoWorkspaceSheet } = require("./tools/regression-workspace");
 
 // 手機底部抽屜滑入、或視窗換成下一步的內容時，位置還在動：先等有限的動畫跑完、再等連續兩幀的位置都相同，
 // 然後在同一幀量完所有元素（root 本身，或 root 底下符合 selector 的元素），回傳 [{ x, y, width, height }]。
@@ -49,11 +50,12 @@ async function main() {
     await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
     const errors = [];
     page.on("pageerror", error => errors.push(String(error)));
-    await page.goto(`http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
+    await gotoWorkspaceSheet(page, `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`);
     await page.waitForFunction(() => Boolean(window.TabletopResources));
-    await page.check("#legal-dismiss");
-    await page.click("#legal-close-btn");
-    const count = await page.evaluate(() => {
+    await page.evaluate(() => UserContent.useWorkspace({ onRemoval: () => true }));
+    if (await page.locator("#legal-dismiss").isVisible()) await page.check("#legal-dismiss");
+    if (await page.locator("#legal-close-btn").isVisible()) await page.click("#legal-close-btn");
+    const count = await page.evaluate(async () => {
       let checks = 0;
       const check = (value, label) => { if (!value) throw new Error(label); checks++; };
       const field = (id, value) => {
@@ -125,33 +127,33 @@ async function main() {
       }
       // 角色卡上的自訂專長（user-content.js）的次數資源：選了才出現；短休不恢復／恢復 1 次／全部恢復，長休全部恢復。
       // 作品存在裝置上的內容庫：先寫進內容庫，再套用選了它的角色。
-      const customFeat = (resource, extra = {}) => {
-        UserContent.replaceLibrary({ version: 1, feats: [{ id: "user-feat-restfeat", name: "耐力", type: "general", effects: [{ name: "耐力", text: "說明" }], resource }] });
+      const customFeat = async (resource, extra = {}) => {
+        await UserContent.replaceLibrary({ version: 1, feats: [{ id: "user-feat-restfeat", name: "耐力", type: "general", effects: [{ name: "耐力", text: "說明" }], resource }] });
         return applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", hp: "0", con: "14", wis: "8",
           "feat-choice-fighter-level-4": "user-feat-restfeat", ...extra });
       };
       const customKey = "user-feat-restfeat-r";
       const customSpec = () => context().specs.find(spec => spec.key === customKey);
       for (const [short, expected] of [[0, 3], [1, 2], ["all", 0]]) {
-        customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short } });
+        await customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short } });
         check(customSpec()?.maximum === 3 && customSpec().target.type === "builtIn", `custom feat resource (short ${short}) is listed`);
         TabletopMode.setBuiltInResourceSpent(customKey, 3, 3);
         check(rest("shortRest").ok && TabletopMode.getBuiltInResourceSpent(customKey) === expected, `custom feat resource: short rest ${short}`);
         check(rest("longRest").ok && TabletopMode.getBuiltInResourceSpent(customKey) === 0, `custom feat resource: long rest (short ${short})`);
       }
-      customFeat({ uses: { kind: "proficiency" }, recover: { short: 0 } });
+      await customFeat({ uses: { kind: "proficiency" }, recover: { short: 0 } });
       check(customSpec()?.maximum === 2, "custom feat resource: proficiency bonus at level 4");
-      customFeat({ uses: { kind: "ability", ability: "wis" }, recover: { short: 0 } });
+      await customFeat({ uses: { kind: "ability", ability: "wis" }, recover: { short: 0 } });
       check(customSpec()?.maximum === 1, "custom feat resource: a negative modifier still gives 1 use");
-      customFeat({ uses: { kind: "ability", ability: "wis" }, recover: { short: 0 }, label: "耐力點" }, { wis: "16" });
+      await customFeat({ uses: { kind: "ability", ability: "wis" }, recover: { short: 0 }, label: "耐力點" }, { wis: "16" });
       check(customSpec()?.maximum === 3 && customSpec().label === "耐力點", "custom feat resource: wisdom modifier and label");
-      customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short: "all" } }, { "feat-choice-fighter-level-4": "" });
+      await customFeat({ uses: { kind: "fixed", count: 3 }, recover: { short: "all" } }, { "feat-choice-fighter-level-4": "" });
       check(!customSpec(), "an unselected custom feat has no resource");
-      UserContent.replaceLibrary(undefined);
+      await UserContent.replaceLibrary(undefined);
       // 自訂子職能力的次數資源（4b）：照職業資源畫、恢復；次數可以是固定、熟練加值、屬性調整值或等級表的數字欄（照職業等級），
       // 恢復方式可以隨等級改（3～5 級短休不恢復、6 級起短休恢復 1 次）；點數池短休全部恢復。
-      const subclassResources = (level, resource, extra = {}) => {
-        UserContent.replaceLibrary({ version: 1, subclasses: [{ id: "user-sc-restsub1", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 2, tableSeq: 1,
+      const subclassResources = async (level, resource, extra = {}) => {
+        await UserContent.replaceLibrary({ version: 1, subclasses: [{ id: "user-sc-restsub1", class: "fighter", name: "鏽紋劍士", shortName: "鏽紋", featureSeq: 2, tableSeq: 1,
           table: [{ n: 1, label: "鏽紋次數", kind: "number", values: [{ level: 3, value: 2 }, { level: 7, value: 4 }] }],
           features: [{ n: 1, level: 3, name: "鏽紋刻印", text: "說明", resource },
             { n: 2, level: 7, name: "鏽紋護壁", text: "說明", resource: { uses: { kind: "fixed", count: 5 }, recover: { short: "all" }, pool: true } }] }] });
@@ -161,24 +163,24 @@ async function main() {
       const subclassSpec = (key = subclassKey) => context().specs.find(spec => spec.key === key);
       const byLevel = { uses: { kind: "table", column: 1 }, recover: { short: 0, byLevel: [{ level: 6, short: 1 }] } };
       for (const [level, maximum, expected] of [[5, 2, 2], [6, 2, 1], [7, 4, 3]]) {
-        subclassResources(level, byLevel);
+        await subclassResources(level, byLevel);
         check(subclassSpec()?.maximum === maximum && subclassSpec().label === "鏽紋刻印", `custom subclass resource at level ${level} follows the table (${subclassSpec()?.maximum})`);
         TabletopMode.setBuiltInResourceSpent(subclassKey, maximum, maximum);
         check(rest("shortRest").ok && TabletopMode.getBuiltInResourceSpent(subclassKey) === expected, `custom subclass resource: short rest at level ${level} (recovery by level)`);
         check(rest("longRest").ok && TabletopMode.getBuiltInResourceSpent(subclassKey) === 0, `custom subclass resource: long rest at level ${level}`);
       }
-      subclassResources(2, byLevel);
+      await subclassResources(2, byLevel);
       check(!subclassSpec(), "below the feature level the custom subclass resource is absent");
-      subclassResources(7, { uses: { kind: "ability", ability: "wis" }, recover: { short: "all" }, label: "鏽紋點" });
+      await subclassResources(7, { uses: { kind: "ability", ability: "wis" }, recover: { short: "all" }, label: "鏽紋點" });
       check(subclassSpec()?.maximum === 3 && subclassSpec().label === "鏽紋點" && subclassSpec().recoveryNote === "短休或長休後全回復。", "custom subclass resource: ability modifier, label and note");
       const pool = subclassSpec("user-sc-restsub1-f2-r");
       check(pool?.kind === "points" && pool.maximum === 5, "a custom subclass point pool is a points resource");
       TabletopMode.setBuiltInResourceSpent("user-sc-restsub1-f2-r", 4, 5);
       check(rest("shortRest").ok && TabletopMode.getBuiltInResourceSpent("user-sc-restsub1-f2-r") === 0, "custom subclass point pool: short rest restores all");
-      subclassResources(7, { uses: { kind: "proficiency" }, recover: { short: 1 } }, { subclass: "champion" });
+      await subclassResources(7, { uses: { kind: "proficiency" }, recover: { short: 1 } }, { subclass: "champion" });
       check(!subclassSpec(), "another subclass has no custom subclass resource");
       // 自訂子職的選項清單（4c）：「短休或長休後」兩種休息都能換、「長休後」只在長休、「選了就固定」不出現；換了存回 __userContentPicks。
-      UserContent.replaceLibrary(restOptionLibrary());
+      await UserContent.replaceLibrary(restOptionLibrary());
       applyStateObject({ class: "fighter", level: "3", race: "human", background: "soldier", hp: "0", con: "14", subclass: "user-sc-restopt1",
         __userContentPicks: { "user-sc-restopt1-f1": { options: ["user-sc-restopt1-f1-o1"] } } });
       const userGroups = () => JSON.stringify(context().optionGroups.filter(group => group.type === "userOptions")
@@ -192,7 +194,7 @@ async function main() {
         && userPicks() === JSON.stringify({ "user-sc-restopt1-f1": { options: ["user-sc-restopt1-f1-o2"] } }), `a short rest replaces the custom option: ${userPicks()}`);
       check(rest("longRest", { options: { "user-sc-restopt1-f2": ["user-sc-restopt1-f2-o2"] } }).ok && userPicks().includes("user-sc-restopt1-f2-o2")
         && getActiveEffectSources().some(entry => entry.source.id === "user-sc-restopt1-f2-o2"), "a long rest picks the long-rest option and its grant applies");
-      UserContent.replaceLibrary(undefined);
+      await UserContent.replaceLibrary(undefined);
       // 內容檔專長的次數資源：道聽塗說（背景的起源專長，熟練加值次、短休不恢復）、生死之交（1 次、短休或長休都恢復）。
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "storyteller", hp: "0", con: "14",
         "feat-choice-fighter-level-4": "生死之交" });
@@ -532,7 +534,7 @@ async function main() {
       check(longItems.ok && left("boots", "minutes") === 10 && left("wand", "charges") === 2 && left("glue", "ounces") === 1, "long rest recovers long-rest pools; dawn and no-recovery pools unchanged");
       check(longItems.itemCharges.map(item => item.label).join() === "速度之靴" && rest("longRest").itemCharges.length === 0, "rests report only pools that changed");
       // 第 6c 步：自訂物品的次數池照內建：短休只恢復「短休或長休」的池，長休也恢復「長休」的池（固定恢復量只補那麼多），黎明的池等玩家按。
-      UserContent.replaceLibrary({ version: 1, feats: [], items: [
+      await UserContent.replaceLibrary({ version: 1, feats: [], items: [
         { id: "user-item-rest6c01", kind: "wondrous", name: "長休護符", rarity: "common", use: "carried", pool: { label: "充能", max: 5, recover: "longRest", amount: 2 } },
         { id: "user-item-rest6c02", kind: "wondrous", name: "短休戒指", rarity: "common", use: "carried", pool: { label: "次數", max: 3, recover: "shortRest" } },
         { id: "user-item-rest6c03", kind: "wondrous", name: "黎明短杖", rarity: "common", use: "carried", pool: { label: "充能", max: 7, recover: "dawn", amount: "1d6 + 1" } }
@@ -549,7 +551,7 @@ async function main() {
       check(userLong.ok && left("amulet", "charges") === 2 && left("rod", "charges") === 1 && userLong.itemCharges.map(item => item.label).join() === "長休護符",
         "custom item pools: a long rest adds the fixed amount; the dawn pool waits for the button");
       Inventory.restore({ version: 1, items: [] });
-      UserContent.replaceLibrary({ version: 1, feats: [] });
+      await UserContent.replaceLibrary({ version: 1, feats: [] });
       window.restTestField = field;
       window.restTestManualFeat = manualFeat;
       return checks;
@@ -671,7 +673,7 @@ async function main() {
     assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("wizard-arcane-recovery")), 1);
     assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 11);
     // Wait for the existing autosave rather than forcing a save in the test.
-    await page.waitForFunction(hp => JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY) || "{}").hp === hp, healedHp);
+    await page.waitForFunction(hp => JSON.parse(getStoredCharacterAutosave() || "{}").hp === hp, healedHp);
     await page.reload();
     await page.waitForFunction(() => window.TabletopMode?.getBuiltInResourceSpent("wizard-arcane-recovery") === 1);
     assert.equal(await page.locator("#lifedicen").inputValue(), "2", "rest dice survive autosave");
@@ -694,10 +696,15 @@ async function main() {
     assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("wizard-arcane-recovery")), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "mobile resources do not overflow");
     assert.equal(await page.locator('[data-rest="longRest"]').evaluate(el => el === document.activeElement), true, "focus survives resource redraw");
-    await page.waitForFunction(() => JSON.parse(dndStorage.getItem(AUTO_SAVE_KEY) || "{}")["high-elf-cantrip"] === "mage-hand");
+    await page.waitForFunction(() => {
+      const saved = JSON.parse(getStoredCharacterAutosave() || "{}");
+      return saved["high-elf-cantrip"] === "mage-hand" && saved.concentrationSpellId === "" && saved.temporaryHp === 14;
+    });
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("high-elf-cantrip")?.value === "mage-hand");
+    await page.waitForFunction(() => document.getElementById("alignment")?.dataset.autosaveBound === "true"
+      && document.getElementById("high-elf-cantrip")?.value === "mage-hand");
     assert.equal(await page.evaluate(() => TabletopMode.getConcentrationSpellId()), "", "cleared concentration survives autosave");
+    assert.equal(await page.evaluate(() => TabletopMode.collectState().temporaryHp), 14, "long-rest temporary HP survives autosave");
     await page.evaluate(() => {
       TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
       for (const [id, value] of [["hp", "1"], ["lifedicen", "3"]]) {
@@ -738,6 +745,8 @@ async function main() {
 
     // 休息後改選的選項（內建的狩獵目標與自訂子職的單選組共用）：名稱與說明是同一個 label，說明緊接在名稱下面（約 2px）、對齊名稱的文字、
     // 小一號灰字；選項之間約 8～10px；點說明也會勾。量桌機與 360 寬（等動畫結束、位置穩定）。
+    // 前面的兩次重載會還原正式刪除確認，切換測試用房規前重新接上 fixture 的確認。
+    await page.evaluate(() => UserContent.useWorkspace({ onRemoval: () => true }));
     const restOptionLayout = () => dialog.evaluate(root => {
       const labels = Array.from(root.querySelectorAll(".tabletop-rest-option--detail"));
       return labels.map((label, index) => {
@@ -760,8 +769,8 @@ async function main() {
     for (const [width, height] of [[1280, 900], [360, 800]]) {
       await page.setViewportSize({ width, height });
       // 自訂子職的單選組。
-      await page.evaluate(() => {
-        UserContent.replaceLibrary({ version: 1, subclasses: [{ id: "user-sc-restopt2", class: "ranger", name: "鏽紋遊俠", shortName: "鏽紋", featureSeq: 1,
+      await page.evaluate(async () => {
+        await UserContent.replaceLibrary({ version: 1, subclasses: [{ id: "user-sc-restopt2", class: "ranger", name: "鏽紋遊俠", shortName: "鏽紋", featureSeq: 1,
           features: [{ n: 1, level: 3, name: "鏽紋刻印", text: "說明", optionSet: { mode: "single", changeOn: "rest", itemSeq: 2,
             items: [{ n: 1, name: "灼鏽", text: "武器命中時額外造成 1d6 火焰傷害，每回合 1 次；這段說明寫長一點，讓窄螢幕折成兩行。" }, { n: 2, name: "寒鏽", text: "冰。" }] } }] }] });
         applyStateObject({ class: "ranger", level: "3", race: "human", background: "soldier", hp: "1", con: "14", subclass: "user-sc-restopt2" });
@@ -776,8 +785,8 @@ async function main() {
       assert.deepEqual(await page.evaluate(() => collectStateObject().__userContentPicks), { "user-sc-restopt2-f1": { options: ["user-sc-restopt2-f1-o2"] } }, `${width}: the rest saves the option`);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${width}: no sideways scroll`);
       // 內建獵人的狩獵目標與防守戰術：同一套樣式。
-      await page.evaluate(() => {
-        UserContent.replaceLibrary(undefined);
+      await page.evaluate(async () => {
+        await UserContent.replaceLibrary(undefined);
         applyStateObject({ class: "ranger", level: "7", race: "human", background: "soldier", hp: "1", con: "14", subclass: "hunter", "ranger-hunters-prey-colossus-slayer": true });
         TabletopMode.setMode("tabletop"); TabletopMode.setPanel("resources");
       });

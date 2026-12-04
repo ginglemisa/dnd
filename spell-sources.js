@@ -12,7 +12,7 @@ const SUBCLASS_SPELL_SOURCE = "subclass";
 const CLASS_SPELL_SOURCE = "class";
 const ELDRITCH_INVOCATION_SPELL_SOURCE = "eldritch-invocation";
 const PACT_TOME_SPELL_SOURCE = "pact-tome";
-// 自訂專長、自訂子職能力、自訂種族特質與內容檔專長的給予法術（5b，user-content.js 的 getActiveGrantedSpells）。
+// 自訂專長、主職及子職能力、種族特質與內容檔專長的給予法術（user-content.js 的 getActiveGrantedSpells）。
 const GRANTED_SPELL_SOURCE = "granted";
 let pactTomeSpellSelection = { cantrips: [], rituals: [] };
 let pactTomeInvocationRemembered = false;
@@ -591,6 +591,7 @@ function getCurrentSpellSourceSpecs() {
 // 來源識別碼是 user-content.js 給的「<作品／能力／特質 ID>-s<n>」（可重複專長第 2 格起接 @2）；不占準備名額。
 const GRANTED_SPELL_KINDS = Object.freeze({
   feat: { tag: "專長", priority: 40, label: entry => `來源：${entry.name}（專長）` },
+  class: { tag: "職業", priority: 25, label: entry => `來源：${entry.name}（${entry.owner}）` },
   subclass: { tag: "子職", priority: 30, label: entry => `來源：${entry.name}（${entry.owner}）` },
   race: { tag: "種族", priority: 20, label: entry => `來源：${entry.name}（${entry.owner}）` },
   // 選項庫的選項（21.37）：「來源：灼熱烙印（星契印記）」。

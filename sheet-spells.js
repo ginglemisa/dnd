@@ -82,15 +82,19 @@ async function autoPrepareSpellFromFeature(spellId, triggerEl) {
     }
   } : {};
   if (!(await window.quickBuild?.openSpellPrepareDetail?.(spellId, triggerEl, detailOptions))) return;
-  if (!window.SpellManagement?.canManage()) {
+  const api = window.SpellManagement;
+  if (!api?.canManage()) {
     await window.AppDialog.showMessage({ title: "請先完成角色選擇", message: "請先選好職業、等級、背景與種族，才能使用『準備法術』。", confirmLabel: "關閉", trigger: triggerEl });
     return;
   }
-  if (hasPreparedSpell(spellId)) return;
+  const manual = api.isManual();
+  if (manual && hasPreparedSpell(spellId)) return;
+  const defaultClass = getDefaultSpellCastingClassEntry()?.classId || "";
   // 職業選項開放的他職業戲法填入選項的戲法欄（與職業特性頁、準備法術視窗同一份選擇）。
-  const grant = window.SpellManagement.isManual() ? null : getClassFeatureCantripGrant();
+  const grant = manual ? null : getClassFeatureCantripGrant();
   if (isClassFeatureCantripGrantSpell(grant, spellId)
-    && !window.SpellManagement.isEntryAvailable({ spellId, level: 0, spellClass: getSpellCastingClassEntry()?.classId || "" })) {
+    && !api.isEntryAvailable({ spellId, level: 0, spellClass: defaultClass })) {
+    if (grant.slots.some(item => item.spellId === spellId)) return;
     const slot = grant.slots.find(item => !item.spellId);
     if (slot) setClassFeatureCantripChoice(slot.key, spellId);
     else await window.AppDialog.showMessage({ title: "已達準備上限", confirmLabel: "關閉", trigger: triggerEl,
@@ -98,19 +102,22 @@ async function autoPrepareSpellFromFeature(spellId, triggerEl) {
     return;
   }
   // 兼職（C6）：兩個以上職業會施法時，看法術在哪些職業的清單裡；兩個以上時先問要用哪個職業（A4）。
-  let spellClass = "";
-  if (isMulticlassCasting() && !window.SpellManagement.isManual()) {
+  let spellClass = manual ? "" : defaultClass;
+  if (isMulticlassCasting() && !manual) {
     spellClass = await chooseSpellCastingClassForSpell(spellId, triggerEl);
-    if (spellClass === null) return;
+    if (spellClass === null || (!spellClass && hasPreparedSpell(spellId))) return;
+    spellClass ||= defaultClass;
   }
-  const result = window.SpellManagement.addPlayerSpell(spellId, spellClass ? { spellClass } : {});
+  if (!manual && (api.getBlockingSpellPreparations(spellId, { classId: spellClass }).length
+    || api.getBlockingSpellSources(spellId, { classId: spellClass }).length)) return;
+  const result = api.addPlayerSpell(spellId, spellClass ? { spellClass } : {});
   if (!result) {
-    const limits = window.SpellManagement.getLimits(spellClass ? { classId: spellClass } : {});
-    const castingEntry = spellClass ? getSpellCastingClassEntryFor(spellClass) : getSpellCastingClassEntry();
-    const eligible = window.SpellManagement.isEntryAvailable({ spellId, level: spell.level, spellClass: castingEntry?.classId || "" });
+    const limits = api.getLimits(spellClass ? { classId: spellClass } : {});
+    const castingEntry = getSpellCastingClassEntryFor(spellClass);
+    const eligible = api.isEntryAvailable({ spellId, level: spell.level, spellClass: castingEntry?.classId || "" });
     const rings = window.Spellbook?.getPreparedRingLabel?.(castingEntry) || "各環";
     // 兼職時句子前面加職業名（「法師一至二環最多可準備 6 個法術……」）。
-    const owner = spellClass ? getSpellClassLabel(spellClass) : "";
+    const owner = isMulticlassCasting() ? getSpellClassLabel(spellClass) : "";
     const warning = eligible ? { title: "已達準備上限", message: spell.level === 0
       ? (owner ? `${owner}最多可選 ${limits.cantrips} 個戲法，請先取消其他戲法。` : `最多可選 ${limits.cantrips} 個職業戲法，請先取消其他戲法。`)
       : `${owner}${rings}${rings === "一環" ? "" : "合計"}最多可準備 ${limits.prepared} 個法術，請先取消其他法術。` }
@@ -125,6 +132,8 @@ async function chooseSpellCastingClassForSpell(spellId, triggerEl) {
   const spell = SpellCatalog.getSpell(spellId);
   const candidates = getSpellCastingClassEntries().map(entry => entry.classId)
     .filter((classId, index, list) => list.indexOf(classId) === index
+      && (window.SHARE_MODE !== true || window.ShareReadonly?.canPrepareSpell(spellId, classId))
+      && !api.getBlockingSpellPreparations(spellId, { classId }).length
       && api.isEntryAvailable({ spellId, level: spell.level, spellClass: classId }));
   if (candidates.length <= 1) return candidates[0] || "";
   const hasRoom = classId => {
@@ -153,8 +162,9 @@ function getSpellPrepareWarning(spellId, primaryClassId) {
   // 兼職（C6）：兩個以上職業會施法時，職業不符看所有施法職業（「不在德魯伊或法師的職業法術列表中」）。
   const castingClasses = isMulticlassCasting() ? getSpellCastingClassEntries().map(entry => entry.classId) : [];
   const primaryLabel = castingClasses.length ? joinChineseList(castingClasses.map(getSpellClassLabel), "或")
-    : document.getElementById("class")?.selectedOptions[0]?.textContent?.trim() || "";
-  const sourceClasses = classOptions.filter(option => SpellCatalog.getClassIds(spellId).includes(option.value));
+    : getSpellClassLabel(primaryClassId);
+  const spellClassIds = SpellCatalog.getClassIds(spellId);
+  const sourceClasses = getSpellSourceClassOptions().filter(option => spellClassIds.includes(option.value));
   if (!sourceClasses.length) {
     return { title: "職業來源不可用", message: `「${spellName}」沒有可供目前法術選單使用的職業來源。` };
   }
@@ -186,8 +196,10 @@ const classOptions = [
   {value: "sorcerer", text: "術士"},
   {value: "warlock", text: "契術師"},
   {value: "wizard", text: "法師"},
-  // ... 其他職業 ...
 ];
+function getSpellSourceClassOptions() {
+  return window.UserContent?.getSpellClassOptions?.().map(({ id, name }) => ({ value: id, text: name })) || classOptions;
+}
 // 法術環階的唯一來源：一到九環的名稱與每環勾選框容量（SRD 全施法者表的最大值；五環為契術師 17 級的 4 個契約法術位）。
 // 實際顯示幾格由 getSpellSlotCounts() 決定；規則資料開放更高環階時，這裡與版面都不用再改。
 const SPELL_RING_NAMES = Object.freeze(["一", "二", "三", "四", "五", "六", "七", "八", "九"]);
@@ -282,14 +294,15 @@ function getSubclassCasterInfo(entry = getSpellCastingClassEntry()) {
   const casting = entry ? window.getSubclassSpellcastingRules?.(entry.classId, entry.subclassId) : null;
   if (!casting) return null;
   const subclass = (window.getClassRules?.(entry.classId)?.subclasses || []).find(item => item.id === entry.subclassId);
-  return { subclassName: subclass?.name || "", list: casting.list, listLabel: classOptions.find(option => option.value === casting.list)?.text || casting.list,
+  return { subclassName: subclass?.name || "", list: casting.list, listLabel: getSpellClassLabel(casting.list),
     abilityLabel: window.CharacterAbilityLabels?.[casting.ability] || "", active: window.getClassEntrySpellcasting?.(entry) !== "none" };
 }
 
 // options.manual 供準備法術視窗依草稿模式列出候選。
 // options.classId（兼職，C6）：看那個職業的法術清單與法術位；沒給時是第一個會施法的職業。
 function getAvailableSpellSourceClasses(level, options = {}) {
-  if (options.manual ?? window.SpellManagement?.isManual()) return classOptions.filter(option => getClassSpells(option.value, level).length);
+  const classChoices = getSpellSourceClassOptions();
+  if (options.manual ?? window.SpellManagement?.isManual()) return classChoices.filter(option => getClassSpells(option.value, level).length);
   const entry = options.classId ? getSpellCastingClassEntryFor(options.classId) : getDefaultSpellCastingClassEntry();
   const spellLevel = level === "cantrips" ? 0 : Number(level);
   // 環階看角色職業的法術位（職業＋子職）；一環以上另列能力開放的其他法表（吟遊詩人「魔法奧祕」），戲法只有自己的職業。
@@ -298,7 +311,7 @@ function getAvailableSpellSourceClasses(level, options = {}) {
   // 戲法只有自己的法術清單（子職讓職業施法時是子職選的清單）。
   const baseList = window.getClassBaseSpellListId?.(characterClass, entry.subclassId) || characterClass;
   const lists = spellLevel > 0 ? window.getClassSpellListIds?.(characterClass, entry.level, entry.subclassId) || [baseList] : [baseList];
-  return classOptions.filter(option => lists.includes(option.value));
+  return classChoices.filter(option => lists.includes(option.value));
 }
 
 function getSpellLevelLabel(level) {
@@ -439,9 +452,14 @@ function getPreparedSpellRequirement() {
     return `請先選好${joinChineseList(names)}的施法屬性，才能使用『準備法術』。`;
   }
   if (complete && !abilityMissing) return "";
-  const caster = getSubclassCasterInfo();
+  const current = getSpellCastingClassEntry();
+  const caster = getSubclassCasterInfo(current);
+  const customClass = window.getClassRules?.(current?.classId);
+  const customAbility = customClass?.source === "user" ? window.CharacterAbilityLabels?.[customClass.spellcastingAbility] : "";
   // 子職讓職業施法時帶出子職寫的施法屬性（只是文字，不自動選；B1 Q1）。
-  const abilityHint = abilityMissing && caster?.active && caster.subclassName && caster.abilityLabel ? `（${caster.subclassName}使用${caster.abilityLabel}）` : "";
+  const abilityHint = !abilityMissing ? ""
+    : caster?.active && caster.subclassName && caster.abilityLabel ? `（${caster.subclassName}使用${caster.abilityLabel}）`
+      : customAbility ? `（${customClass.name}使用${customAbility}）` : "";
   const items = !complete ? `職業、等級、背景${abilityMissing ? "、種族與施法屬性" : "與種族"}` : "施法屬性";
   return `請先選好${items}${abilityHint}，才能使用『準備法術』。`;
 }
@@ -507,8 +525,8 @@ function updateMulticlassPreparedWarnings(status) {
   });
   if (warnings.length) warnings.push("請在『準備法術』取消選取；回到上限內才能新增。");
   const players = api.getPlayerEntries() || [];
-  const sourceIds = new Set((api.getSourceEntries() || []).map(entry => entry.spellId));
-  const unavailable = players.filter(entry => !sourceIds.has(entry.spellId) && !api.isEntryAvailable(entry)).length;
+  const unavailable = players.filter(entry => !api.getBlockingSpellSources(entry.spellId, { classId: api.spellClassOf(entry) }).length
+    && !api.isEntryAvailable(entry)).length;
   if (unavailable) warnings.push(`另保留 ${unavailable} 個目前不可用的選擇，恢復資格後即可使用；可在『準備法術』查看或取消。`);
   if (warnings.length) { status.textContent = warnings.join(" "); status.hidden = false; }
 }
@@ -528,9 +546,9 @@ function updatePreparedSpellCounts() {
   const status = document.getElementById("spell-prepared-status");
   if (status) { status.hidden = true; status.textContent = ""; }
   const manual = window.SpellManagement?.isManual() === true;
-  const castingEntry = getSpellCastingClassEntry();
+  const castingEntry = getDefaultSpellCastingClassEntry();
   const classValue = castingEntry?.classId || "";
-  const label = document.getElementById("class").selectedOptions[0]?.textContent.trim() || classValue;
+  const label = getSpellClassLabel(classValue);
   const currentList = document.getElementById("spell-current-list");
   const caster = getSubclassCasterInfo(castingEntry);
   const listLabel = caster?.active ? caster.listLabel : label;
@@ -561,7 +579,7 @@ function updatePreparedSpellCounts() {
   }
   if (empty) {
     const entries = window.SpellManagement?.getSheetEntries() || [];
-    const allLimits = multiCasting ? window.SpellManagement?.getLimitsByClass?.() || [] : [window.SpellManagement?.getLimits()];
+    const allLimits = multiCasting ? window.SpellManagement?.getLimitsByClass?.() || [] : [window.SpellManagement?.getLimits({ classId: classValue })];
     empty.hidden = !complete || entries.length > 0 || (!manual && !allLimits.some(limits => limits?.cantrips || limits?.prepared));
     empty.textContent = manual ? "手動管理清單尚無法術，請使用『準備法術』加入。"
       : multiCasting ? "尚未準備法術，請使用『準備法術』加入。" : "尚未準備此職業的法術，請使用『準備法術』加入。";
@@ -572,19 +590,19 @@ function updatePreparedSpellCounts() {
     return;
   }
   const limit = window.getPreparedSpellLimit(castingEntry || { classId: classValue, level: 0, subclassId: "" });
-  const players = window.SpellManagement?.getPlayerEntries() || [];
-  const entries = players.filter(entry => window.SpellManagement.isEntryAvailable(entry));
-  const { prepared = 0, cantrips = 0 } = window.SpellManagement?.getPreparationCounts() || {};
-  const cantripLimit = window.SpellManagement?.getLimits().cantrips;
-  const sourceIds = new Set((window.SpellManagement?.getSourceEntries() || []).map(entry => entry.spellId));
-  const unavailable = players.filter(entry => !sourceIds.has(entry.spellId) && !window.SpellManagement.isEntryAvailable(entry)).length;
+  const api = window.SpellManagement;
+  const players = api?.getPlayerEntries() || [];
+  const { prepared = 0, cantrips = 0 } = api?.getPreparationCounts(undefined, { classId: classValue }) || {};
+  const cantripLimit = api?.getLimits({ classId: classValue }).cantrips;
+  const unavailable = players.filter(entry => !api.getBlockingSpellSources(entry.spellId, { classId: api.spellClassOf(entry) }).length
+    && !api.isEntryAvailable(entry)).length;
   const warnings = [];
   if (limit !== null && prepared > limit) warnings.push(`已準備 ${prepared}／${limit}，超出 ${prepared - limit} 個。`);
   if (Number.isFinite(cantripLimit) && cantrips > cantripLimit) warnings.push(`戲法 ${cantrips}／${cantripLimit}，超出 ${cantrips - cantripLimit} 個。`);
   if (warnings.length) warnings.push("請在『準備法術』取消選取；回到上限內才能新增。");
   // 找不到角色選的自創子職時，法術頁上方那一句已經寫了保留幾個（index.html 的 isMissingUserSubclassWithSpells()），這裡不重複。
   if (unavailable && !window.isMissingUserSubclassWithSpells?.()) warnings.push(`另保留 ${unavailable} 個目前不可用的選擇，恢復資格後即可使用；可在『準備法術』查看或取消。`);
-  if (status && classValue && level && warnings.length) { status.textContent = warnings.join(" "); status.hidden = false; }
+  if (status && castingEntry?.level && warnings.length) { status.textContent = warnings.join(" "); status.hidden = false; }
 }
 
 
@@ -770,6 +788,52 @@ function getCharacterSpellSlotState() {
 }
 
 let previousSpellSlotSignature = null;
+let renderedSpellSlotLayout = null;
+let unavailableRegularSpellSlotsUsed = {};
+
+function clearSpellSlotBankMemory() {
+  renderedSpellSlotLayout = null;
+  unavailableRegularSpellSlotsUsed = {};
+}
+
+function getFoldedPactSlotRing(layout) {
+  return layout.slotsArePact ? layout.slots.findIndex(count => count > 0) + 1 : 0;
+}
+
+function collectSpellSlotBanks(layout = renderedSpellSlotLayout || getCharacterSpellSlotState()) {
+  const ordinary = collectUsedCounts(getSpellSlotBoxGroups().map(([ring, boxes]) => [ring, boxes.filter(box => !box.disabled)]));
+  const pactRing = getFoldedPactSlotRing(layout);
+  const pact = pactRing ? ordinary[pactRing] || 0 : getPactSlotBoxes().filter(box => !box.disabled && box.checked).length;
+  const regular = { ...unavailableRegularSpellSlotsUsed };
+  if (!pactRing) Object.entries(ordinary).forEach(([ring, count]) => { regular[ring] = (regular[ring] || 0) + count; });
+  return { regular, pact, unavailableRegular: { ...unavailableRegularSpellSlotsUsed } };
+}
+
+function restoreSpellSlotBanks(banks, layout = renderedSpellSlotLayout || getCharacterSpellSlotState(), previous = null) {
+  const pactRing = getFoldedPactSlotRing(layout);
+  const missing = window.getCharacterCustomClassStatus?.().missing;
+  const ordinary = {};
+  const unavailable = {};
+  const capacity = (view, ring) => !view.slotsArePact ? view.slots[Number(ring) - 1] || 0 : 0;
+  Object.entries(banks.regular).forEach(([ring, count]) => {
+    const current = capacity(layout, ring);
+    // 仍缺職時已凍結的用量只用新增加的容量解凍，避免吃掉玩家已恢復的可見格。
+    const restored = previous ? Math.max(0, current - capacity(previous, ring)) : 0;
+    const held = missing ? Math.min(count, Math.max(0, (banks.unavailableRegular?.[ring] || 0) - restored)) : 0;
+    const visible = Math.min(current, count - held);
+    if (visible > 0) ordinary[ring] = visible;
+    if (missing && count > visible) unavailable[ring] = count - visible;
+  });
+  const visibleUses = pactRing ? { [pactRing]: banks.pact } : ordinary;
+  restoreUsedCounts(getSpellSlotBoxGroups().map(([ring, boxes]) => [ring, boxes.filter(box => !box.disabled)]), visibleUses);
+  getPactSlotBoxes().forEach((box, index) => { box.checked = !box.disabled && index < banks.pact; });
+  unavailableRegularSpellSlotsUsed = unavailable;
+}
+
+function sameSpellSlotLayout(a, b) {
+  return a.slotsArePact === b.slotsArePact && a.pact?.level === b.pact?.level && a.pact?.count === b.pact?.count
+    && a.slots.every((count, index) => count === b.slots[index]);
+}
 
 // 換職業或等級時清掉法術位勾選；兼職（C6）的職業與職業等級改了也算（加入、移除、換職業、改等級；數值頁的兼職區塊不觸發
 // #class／#level 的 change，由 updateSpellsByClassLevel() 呼叫這裡比對）。
@@ -781,6 +845,7 @@ function resetSpellSlotsAfterCharacterChange() {
   const changed = previousSpellSlotSignature !== null && signature !== previousSpellSlotSignature;
   previousSpellSlotSignature = signature;
   if (!changed || autosaveSuspended) return;
+  clearSpellSlotBankMemory();
   document.querySelectorAll("#spell-slot-management-wrap input[type='checkbox']:not(.spell-slot-placeholder)").forEach(box => { box.checked = false; });
 }
 
@@ -953,7 +1018,13 @@ function updateSpellsByClassLevel() {
   const canCast = hasSpellcastingCapability();
   // 法術位看會施法的職業（職業＋子職；等級未填時 0 級），兼職時合併、契約另算（C6）。
   resetSpellSlotsAfterCharacterChange();
-  const { slots: slotCounts, pact } = getCharacterSpellSlotState();
+  const layout = getCharacterSpellSlotState();
+  const { slots: slotCounts, pact } = layout;
+  const status = window.getCharacterCustomClassStatus?.();
+  const previous = renderedSpellSlotLayout;
+  const adjustBanks = status?.hasCustom && previous
+    && (!sameSpellSlotLayout(previous, layout) || previous.missing !== status.missing);
+  const banks = adjustBanks ? collectSpellSlotBanks(previous) : null;
   const hasSlots = slotCounts.some(Boolean) || Boolean(pact);
 
   const noSlotsMessage = document.getElementById("no-spell-slots-message");
@@ -961,6 +1032,8 @@ function updateSpellsByClassLevel() {
   updateSpellOverviewManagementVisibility();
   updateSpellSlotRows(slotCounts);
   updatePactSlotRow(pact);
+  renderedSpellSlotLayout = { ...layout, missing: status?.missing === true };
+  if (banks) restoreSpellSlotBanks(banks, layout, previous);
   updateSpellCastingClassRows();
   updatePreparedSpellCounts();
   window.SpellManagement?.refreshVisibility();
