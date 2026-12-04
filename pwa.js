@@ -4,6 +4,9 @@
   const button = document.getElementById("pwa-menu-btn");
   const standalone = () => navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
   const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const safari = navigator.vendor === "Apple Computer, Inc."
+    && /\bVersion\/\S+.* Safari\//.test(navigator.userAgent)
+    && !/\b(?:CriOS|FxiOS|EdgiOS|OPiOS|OPT|DuckDuckGo)\//.test(navigator.userAgent);
   const labels = {
     idle: "還沒下載離線資料", saving: "正在下載離線資料…", ready: "可以離線使用",
     failed: "離線資料沒下載完，請連上網路再試一次。", updating: "可以離線使用，正在下載新版…",
@@ -242,15 +245,19 @@
   }
 
   function getLibraryInstallPlatform() {
-    if (!isInstallSite() || button.hidden || standalone() || isShare()) return null;
-    const ua = navigator.userAgent;
-    if (platform === "android" && !/; wv\)/i.test(ua)) return "android";
-    // iPad 的桌面模式沿用上面的觸控判斷；其他 iOS 瀏覽器的選單與 Safari 不同。
-    if (ios && /Version\/[\d.]+.*Safari\//.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) return "ios";
-    return null;
+    if (standalone() || isShare()) return null;
+    // Safari 的分享選單沒有可供網頁確認的安裝訊號，因此只提醒備份。
+    if (safari && ["http:", "https:"].includes(location.protocol)) return "safari";
+    if (platform !== "android" || !isInstallSite() || !installEvent) return null;
+    const toggle = document.getElementById("utility-menu-toggle");
+    const section = button.closest("#utility-menu .utility-menu__system");
+    const available = element => !element.matches(":disabled")
+      && !element.closest('[hidden], [aria-disabled="true"]')
+      && getComputedStyle(element).display !== "none";
+    return section && toggle && available(toggle) && available(section) && available(button) ? "android" : null;
   }
 
-  function showSafariInstallSteps(trigger) {
+  function createSafariInstallSteps() {
     const content = document.createElement("ol");
     content.className = "pwa-install-steps";
     content.setAttribute("role", "list");
@@ -271,16 +278,14 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15v6h14v-6M12 3v12m-4-4 4 4 4-4"/></svg>
         <span>先從 Safari 的選單「角色資料」<strong>匯出JSON</strong>。再從主畫面開啟 twD20，到「角色資料」按<strong>匯入JSON</strong>。請保留備份。</span>
       </li>`;
-    return window.AppDialog.showContent({
-      title: "加入主畫面", content, trigger, variant: "library-install-steps", confirmLabel: "完成"
-    });
+    return content;
   }
 
   async function showAndroidInstallTip(trigger) {
     const tour = window.onboardingTour;
     const toggle = document.getElementById("utility-menu-toggle");
     const menu = document.getElementById("utility-menu");
-    if (!tour || tour.active || !toggle || !menu) return;
+    if (!tour || tour.active || !toggle || !menu || getLibraryInstallPlatform() !== "android") return;
     const wasOpen = toggle.getAttribute("aria-expanded") === "true";
     const previousScroll = menu.scrollTop;
     if (!wasOpen) toggle.click();
@@ -298,26 +303,19 @@
 
   function openLibraryInstallReminder(guidePlatform, { trigger = document.getElementById("utility-menu-toggle") } = {}) {
     if (!guidePlatform || getLibraryInstallPlatform() !== guidePlatform || !window.AppDialog) return false;
-    const safari = guidePlatform === "ios";
+    const isBackupReminder = guidePlatform === "safari";
     const content = document.createElement("div");
     content.className = "pwa-install-guide";
-    const messages = safari ? [
-      "使用 Safari 期間，若累計 7 天沒有與本站互動，Safari 可能清除網站資料。加入主畫面可避免這項清理，仍請定期備份。",
-      "主畫面 App 不會自動帶入 Safari 的作品。先在選單「角色資料」按「匯出JSON」，再從主畫面開啟 twD20 並匯入。"
-    ] : [
-      "把 twD20 加入主畫面，方便下次開啟。建議先到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。安裝後若資料未出現，可匯入備份。"
-    ];
-    messages.forEach(message => {
-      const paragraph = document.createElement("p");
-      paragraph.textContent = message;
-      content.appendChild(paragraph);
-    });
+    const paragraph = document.createElement("p");
+    paragraph.textContent = isBackupReminder
+      ? "使用 Safari 期間，若累計 7 天沒有與本站互動，Safari 可能清除網站資料。請定期到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。"
+      : "把 twD20 加入主畫面，方便下次開啟。建議先到選單「角色資料」按「匯出JSON」，備份角色與整個資料庫。安裝後若資料未出現，可匯入備份。";
+    content.appendChild(paragraph);
     window.AppDialog.showContent({
-      title: "把 twD20 加入主畫面", content, trigger, variant: "library-install-reminder",
-      cancelLabel: "稍後再說", confirmLabel: safari ? "查看加入步驟" : "查看加入方式"
+      title: isBackupReminder ? "備份角色與資料庫" : "把 twD20 加入主畫面", content, trigger, variant: "library-install-reminder",
+      cancelLabel: isBackupReminder ? undefined : "稍後再說", confirmLabel: isBackupReminder ? "知道了" : "查看加入方式"
     }).then(confirmed => {
-      if (!confirmed) return;
-      return safari ? showSafariInstallSteps(trigger) : showAndroidInstallTip(trigger);
+      if (confirmed && !isBackupReminder) return showAndroidInstallTip(trigger);
     });
     return true;
   }
@@ -326,6 +324,8 @@
     render();
     if (status === "ready") checkCache();
     if (!standalone()) trackPwa("pwa_install_guide");
+    const trigger = document.getElementById("utility-menu-toggle");
+    const showSafariSteps = ios && safari && !standalone() && !isShare();
     const content = document.createElement("div");
     content.className = "pwa-install-guide";
     function paragraph(text) {
@@ -335,11 +335,13 @@
       return p;
     }
     if (!standalone()) {
-      paragraph(ios ? "點瀏覽器的「分享」，選「加入主畫面」。有「以網頁 App 開啟」的話請打開。"
+      if (showSafariSteps) content.appendChild(createSafariInstallSteps());
+      else paragraph(ios ? "點瀏覽器的「分享」，選「加入主畫面」。有「以網頁 App 開啟」的話請打開。"
         : installEvent ? "按「安裝」，之後就能從主畫面打開角卡。"
         : "從瀏覽器選單選「安裝應用程式」或「加入主畫面」。");
     }
-    if (ios) paragraph("主畫面的 twD20 和瀏覽器各有各的存檔。要沿用現在的角色，先在這裡匯出角色 JSON 和冒險日誌，再到主畫面的 twD20 匯入。");
+    if (showSafariSteps) paragraph("主畫面的 twD20 和瀏覽器各有各的存檔。冒險日誌也要另外匯出，再到主畫面的 twD20 匯入。");
+    else if (ios) paragraph("主畫面的 twD20 和瀏覽器各有各的存檔。要沿用現在的角色，先在這裡匯出角色 JSON 和冒險日誌，再到主畫面的 twD20 匯入。");
     if (window.SHARE_MODE) paragraph("從主畫面打開的是你自己的角卡，不是這份分享的角色。想留下這個角色，請先匯出 JSON。");
     paragraph("從主畫面打開，看到「可以離線使用」就能斷網。離線時一樣能改角卡、擲骰、查規則。");
     dialogStatus = paragraph(labels[status]);
@@ -360,9 +362,10 @@
     const prompt = installEvent;
     const canPrompt = prompt && !standalone();
     window.AppDialog.showContent({
-      title: button.textContent, content, trigger: document.getElementById("utility-menu-toggle"),
+      title: button.textContent, content, trigger,
       confirmLabel: canPrompt ? "安裝" : "關閉", cancelLabel: canPrompt ? "稍後" : undefined,
       resolveConfirm: canPrompt ? async () => {
+        if (installEvent !== prompt || standalone()) return true;
         installEvent = null;
         installSource = "install_button";
         try {
@@ -410,7 +413,11 @@
     button.hidden = false;
     render();
     button.addEventListener("click", showInstall);
-    window.addEventListener("beforeinstallprompt", event => { event.preventDefault(); installEvent = event; });
+    window.addEventListener("beforeinstallprompt", event => {
+      if (event.isTrusted !== true || typeof event.prompt !== "function") return;
+      event.preventDefault();
+      installEvent = event;
+    });
     window.addEventListener("appinstalled", () => {
       installEvent = null;
       render();

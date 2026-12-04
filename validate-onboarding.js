@@ -629,14 +629,26 @@ async function verifyLegacyArcanaDraft(browser, url) {
 async function verifyLibraryInstallGuide() {
   const output = process.env.DND_LIBRARY_INSTALL_SCREENSHOTS;
   if (output) fs.mkdirSync(output, { recursive: true });
+  const seenKey = "dnd.userLibraryInstallGuideSeen.v1";
   for (const [engine, device, platform] of [
-    [chromium, devices["Pixel 7"], "android"], [webkit, devices["iPhone 13"], "ios"]
+    [chromium, devices["Pixel 7"], "android"], [webkit, devices["iPhone 13"], "safari"]
   ]) {
     const browser = await engine.launch();
     try {
       for (const width of [320, 375, 1280]) {
-        const context = await browser.newContext({ ...device, viewport: { width, height: 720 }, serviceWorkers: "block" });
+        const desktopSafari = platform === "safari" && width === 1280;
+        const context = await browser.newContext({
+          ...(desktopSafari ? devices["Desktop Safari"] : device),
+          viewport: { width, height: 720 }, serviceWorkers: "block"
+        });
         try {
+          await context.addInitScript(() => {
+            const addEventListener = window.addEventListener;
+            window.addEventListener = function (type, listener, options) {
+              if (type === "beforeinstallprompt") window.testInstallPromptListener = listener;
+              return addEventListener.call(this, type, listener, options);
+            };
+          });
           await context.route("**/*", route => {
             const url = new URL(route.request().url());
             const preview = url.hostname === "preview.github.io";
@@ -650,55 +662,113 @@ async function verifyLibraryInstallGuide() {
           const errors = [];
           page.on("pageerror", error => errors.push(String(error)));
           const toggle = page.locator("#utility-menu-toggle");
+          const button = page.locator("#pwa-menu-btn");
           const reminder = page.locator('.app-dialog[data-variant="library-install-reminder"]');
           const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
           const open = () => page.evaluate(platform => window.LibraryInstallGuide.open(platform), platform);
           const screenshot = (name) => output && page.screenshot({ path: path.join(output, `${platform}-${width}-${name}.png`), animations: "disabled" });
+          const closeOverview = () => overview.getByRole("button", { name: "關閉", exact: true }).click();
+          const getPlatform = () => page.evaluate(() => window.LibraryInstallGuide.getPlatform());
+          const record = () => page.evaluate(async key => {
+            if (navigator.locks?.request) await navigator.locks.request(key, () => {});
+            return dndStorage.getItem(key);
+          }, seenKey);
+          const sendPromptEvent = ({ trusted = true, available = true } = {}) => page.evaluate(({ trusted, available }) => {
+            const event = trusted
+              ? { isTrusted: true, preventDefault() { this.defaultPrevented = true; } }
+              : new Event("beforeinstallprompt", { cancelable: true });
+            if (available) {
+              event.prompt = () => { window.installPromptRequested = true; };
+              event.userChoice = Promise.resolve({ outcome: "accepted" });
+            }
+            if (trusted) window.testInstallPromptListener(event);
+            else window.dispatchEvent(event);
+            return Boolean(event.defaultPrevented);
+          }, { trusted, available });
           async function openOverview() {
-            await toggle.tap();
-            await page.locator("#user-library-btn").tap();
+            await toggle.click();
+            await page.locator("#user-library-btn").click();
             await overview.waitFor();
+          }
+          async function assertUnseen() {
+            await overview.waitFor({ state: "detached" });
+            assert.equal(await record(), null);
+            assert.equal(await reminder.count(), 0);
+          }
+          async function assertBackupReminder() {
+            await reminder.getByRole("heading", { name: "備份角色與資料庫" }).waitFor();
+            const copy = await reminder.innerText();
+            assert.match(copy, /累計 7 天.*可能清除網站資料.*角色資料.*匯出JSON/su);
+            assert.doesNotMatch(copy, /加入主畫面|安裝|查看加入/u);
+            assert.deepEqual(await reminder.locator(".app-dialog__actions button").allTextContents(), ["知道了"]);
+            assert.equal(await record(), "true");
           }
           await page.goto("https://twd20.com/?analytics=owner");
           await page.locator("#legal-ack-btn").click();
-          assert.equal(await page.evaluate(() => LibraryInstallGuide.getPlatform()), platform);
 
           await page.evaluate(() => UserContent.replaceLibrary({ version: 2, feats: [
             { id: "user-feat-insttest", name: "旅人專長", type: "general", effects: [{ name: "效果", text: "說明" }] }
           ] }));
           await openOverview();
           await screenshot("overview");
-          await overview.getByRole("button", { name: "關閉", exact: true }).tap();
-          await reminder.getByRole("button", { name: "稍後再說" }).click();
+          if (platform === "android") {
+            assert.equal(await getPlatform(), null, "Android UA and the site button alone do not prove installability");
+            await closeOverview();
+            await assertUnseen();
+            assert.equal(await sendPromptEvent({ available: false }), false, "an event without prompt() is ignored");
+            assert.equal(await sendPromptEvent({ trusted: false }), false, "script-dispatched events are ignored");
+            await openOverview();
+            await closeOverview();
+            await assertUnseen();
+            await button.evaluate(element => { element.disabled = true; });
+            assert.equal(await sendPromptEvent(), true, "a capable event is captured for later use");
+            await openOverview();
+            await closeOverview();
+            await assertUnseen();
+            await button.evaluate(element => { element.disabled = false; });
+            assert.equal(await sendPromptEvent({ available: false }), false, "an invalid event cannot replace the saved event");
+            await openOverview();
+            assert.equal(await reminder.count(), 0, "the event does not interrupt an open library");
+          } else {
+            await button.evaluate(element => { element.style.display = "none"; });
+            assert.equal(await getPlatform(), "safari", "Safari backups are independent of the system menu");
+          }
+          await closeOverview();
+          if (platform === "safari") {
+            await assertBackupReminder();
+            await screenshot("reminder");
+            if (width === 320) await reminder.getByRole("button", { name: "關閉訊息", exact: true }).click();
+            else await reminder.getByRole("button", { name: "知道了", exact: true }).click();
+          } else {
+            const confirm = reminder.getByRole("button", { name: "查看加入方式" });
+            await confirm.waitFor();
+            await screenshot("reminder");
+            await reminder.getByRole("button", { name: "稍後再說" }).click();
+          }
           assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
           assert.equal(await toggle.getAttribute("aria-expanded"), "false");
           await openOverview();
-          await overview.getByRole("button", { name: "關閉", exact: true }).tap();
-          await page.waitForFunction(() => !document.querySelector('.app-dialog[data-variant="user-library-overview"]'));
-          assert.equal(await page.evaluate(async () => {
-            const key = "dnd.userLibraryInstallGuideSeen.v1";
-            if (navigator.locks?.request) await navigator.locks.request(key, () => {});
-            return dndStorage.getItem(key);
-          }), "true");
+          await closeOverview();
+          await overview.waitFor({ state: "detached" });
+          assert.equal(await record(), "true");
           assert.equal(await reminder.count(), 0);
 
-          assert.equal(await open(), true);
-          const confirm = reminder.getByRole("button", { name: platform === "ios" ? "查看加入步驟" : "查看加入方式" });
-          await confirm.waitFor();
-          await screenshot("reminder");
-          assert.equal((await reminder.textContent()).includes("累計 7 天"), platform === "ios");
-          await confirm.click();
-          if (platform === "ios") {
-            const steps = page.locator('.app-dialog[data-variant="library-install-steps"]');
+          if (platform === "safari" && !desktopSafari) {
+            await button.evaluate(element => { element.style.removeProperty("display"); });
+            await toggle.click();
+            await button.click();
+            const steps = page.getByRole("dialog", { name: "加入主畫面", exact: true });
             await steps.waitFor();
             assert.equal(await steps.getByRole("listitem").count(), 4);
             assert.match(await steps.textContent(), /分享.*加入主畫面.*網頁 App.*匯出JSON.*匯入JSON/s);
             assert.equal(await steps.locator("ol").evaluate(list => list.scrollWidth <= list.clientWidth), true);
+            await steps.getByRole("status").waitFor();
+            assert.equal(await steps.getByRole("button", { name: "下載離線資料", exact: true }).count(), 1);
             await screenshot("steps");
-            await steps.getByRole("button", { name: "完成" }).click();
+            await steps.getByRole("button", { name: "關閉", exact: true }).click();
             assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
-          } else {
-            const button = page.locator("#pwa-menu-btn");
+          } else if (platform === "android") {
+            const confirm = reminder.getByRole("button", { name: "查看加入方式" });
             async function ready() {
               await page.waitForFunction(() => onboardingTour.active && !onboardingTour.isTransitioning && onboardingTour.activeHoles.length === 1, null, { timeout: 5000 }).catch(async error => {
                 const state = await page.evaluate(() => ({
@@ -710,6 +780,8 @@ async function verifyLibraryInstallGuide() {
                 throw new Error(JSON.stringify({ state, errors }), { cause: error });
               });
             }
+            assert.equal(await open(), true);
+            await confirm.click();
             await ready();
             assert.equal(await toggle.getAttribute("aria-expanded"), "true");
             assert.equal(await button.evaluate(element => {
@@ -726,12 +798,6 @@ async function verifyLibraryInstallGuide() {
             await page.keyboard.press("Escape");
             assert.equal(await toggle.getAttribute("aria-expanded"), "false");
             assert.equal(await toggle.evaluate(element => document.activeElement === element), true);
-            await page.evaluate(() => {
-              const installPrompt = new Event("beforeinstallprompt", { cancelable: true });
-              installPrompt.prompt = () => { window.installPromptRequested = true; };
-              installPrompt.userChoice = Promise.resolve({ outcome: "accepted" });
-              window.dispatchEvent(installPrompt);
-            });
             assert.equal(await open(), true);
             await confirm.tap();
             await ready();
@@ -741,6 +807,10 @@ async function verifyLibraryInstallGuide() {
             assert.equal(await page.evaluate(() => window.installPromptRequested), undefined);
             await install.getByRole("button", { name: "安裝", exact: true }).tap();
             assert.equal(await page.evaluate(() => window.installPromptRequested), true);
+            assert.equal(await getPlatform(), null, "the prompt is no longer available after it is used");
+            await sendPromptEvent();
+            await page.evaluate(() => window.dispatchEvent(new Event("appinstalled")));
+            assert.equal(await getPlatform(), null, "an installation from the browser also clears the prompt");
           }
           assert.equal(await page.evaluate(() => {
             Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
@@ -752,8 +822,19 @@ async function verifyLibraryInstallGuide() {
             return LibraryInstallGuide.getPlatform();
           }), null);
           assert.deepEqual(errors, []);
-          await page.goto("https://preview.github.io/dnd-codex/");
-          assert.equal(await page.evaluate(() => window.LibraryInstallGuide.getPlatform()), null);
+          await page.goto("https://preview.github.io/dnd-codex/?analytics=owner");
+          await page.locator("#legal-ack-btn").click();
+          assert.equal(await button.evaluate(element => element.hidden), true, "the preview has no PWA menu");
+          assert.equal(await getPlatform(), platform === "safari" ? "safari" : null);
+          await openOverview();
+          await closeOverview();
+          if (platform === "safari") {
+            await assertBackupReminder();
+            await reminder.getByRole("button", { name: "知道了", exact: true }).click();
+          } else {
+            await assertUnseen();
+          }
+          assert.deepEqual(errors, []);
         } finally {
           await context.close();
         }
@@ -762,7 +843,7 @@ async function verifyLibraryInstallGuide() {
       await browser.close();
     }
   }
-  console.log("Library install guide: Chromium Android and WebKit iOS at 320/375/1280, real menu click, focus, standalone, sharing and preview boundaries passed.");
+  console.log("Library exit: Chromium Android and WebKit Safari at 320/375/1280, late/consumed install event, backup-only copy, manual steps, focus, standalone, sharing and preview passed.");
 }
 
 async function main() {

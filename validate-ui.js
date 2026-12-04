@@ -17101,7 +17101,14 @@ async function verifyOfflineCache(browser) {
       assert.equal(icon.sizes, size + "x" + size);
     }
     await page.evaluate(async () => {
-      await registerOfflineCache();
+      const addEventListener = window.addEventListener;
+      window.addEventListener = function (type, listener, options) {
+        if (type === "beforeinstallprompt") window.testInstallPromptListener = listener;
+        return addEventListener.call(this, type, listener, options);
+      };
+      const preparation = registerOfflineCache();
+      window.addEventListener = addEventListener;
+      await preparation;
       window.testOfflineRegistration = await navigator.serviceWorker.getRegistration();
     });
     await page.waitForFunction(() => window.testOfflineRegistration?.active?.state === "activated");
@@ -17144,11 +17151,13 @@ async function verifyOfflineCache(browser) {
     await page.evaluate(() => {
       window.trackedEvents = [];
       window.twAnalytics = { track: (name, params) => { window.trackedEvents.push([name, params]); return true; } };
-      const prompt = new Event("beforeinstallprompt", { cancelable: true });
       window.installRequests = 0;
-      prompt.prompt = () => { window.installRequests++; };
-      prompt.userChoice = Promise.resolve({ outcome: "dismissed" });
-      window.dispatchEvent(prompt);
+      window.testInstallPromptListener({
+        isTrusted: true,
+        preventDefault() {},
+        prompt() { window.installRequests++; },
+        userChoice: Promise.resolve({ outcome: "dismissed" })
+      });
     });
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#pwa-menu-btn").click();
