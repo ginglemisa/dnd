@@ -200,7 +200,8 @@ async function readBoundedBytes(body, limit) {
 // 完整角色規則驗證由網站執行。
 function isShareSnapshot(value) {
   return value && typeof value === "object" && !Array.isArray(value)
-    && [8, 9, 10].includes(value.__saveVersion) && value.__shareStateVersion === 1
+    && Number.isSafeInteger(value.__saveVersion) && value.__saveVersion >= 8
+    && value.__shareStateVersion === 1
     && !Object.hasOwn(value, "__autosaveProtected")
     && !Object.hasOwn(value, "__tabletopAvatar");
 }

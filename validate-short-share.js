@@ -173,10 +173,15 @@ async function testWorker(worker) {
 
   env.ENABLE_JSON_SHARE_CREATE = "true";
   await expectError(await send(post("[")), 400, "invalid_share");
-  await expectError(await send(post(JSON.stringify({ ...snapshot, __saveVersion: 7 }))), 400, "invalid_share");
+  for (const version of [7, "10", 10.5, Number.MAX_SAFE_INTEGER + 1, null, undefined]) {
+    await expectError(await send(post(JSON.stringify({ ...snapshot, __saveVersion: version }))), 400, "invalid_share");
+  }
   const prior = await getCode(await send(post(JSON.stringify({ __saveVersion: 8, __shareStateVersion: 1 }))));
   assert.match(await getCode(await send(post(JSON.stringify({ __saveVersion: 9, __shareStateVersion: 1 })))), /^[0-9A-Za-z]{7}$/u);
   assert.equal((await read(prior)).status, 200, "older pages can still create v8 shares");
+  const future = { ...snapshot, __saveVersion: 11, futureField: { example: true } };
+  const futureCode = await getCode(await send(post(JSON.stringify(future))));
+  assert.deepEqual(await (await read(futureCode)).json(), future, "a newer character snapshot round-trips under the same share format");
   await expectError(await send(post(JSON.stringify({ ...snapshot, __shareStateVersion: 2 }))), 400, "invalid_share");
   await expectError(await send(post(JSON.stringify({ ...snapshot, __tabletopAvatar: "data:image/png;base64,AA" }))), 400, "invalid_share");
   await expectError(await send(post(json, { "Content-Type": "text/plain" })), 415, "invalid_content_type");
@@ -388,7 +393,7 @@ async function main() {
   const worker = await import("data:text/javascript;base64," + file.toString("base64"));
   await testWorker(worker.default);
   await testHelperErrors();
-  console.log("Short shares: legacy API, v8 through v10 snapshots, KV, OG, size limits, HTTP gzip, errors and browser helper passed.");
+  console.log("Short shares: legacy API, compatible snapshot versions, KV, OG, size limits, HTTP gzip, errors and browser helper passed.");
   if (args.length) await testLocalRuntime(args[1]);
 }
 
