@@ -19470,13 +19470,9 @@
     classOptions: "自創職業選項", creatures: "自創生物" });
   const KIND_NEW_CHOICES = Object.freeze({ feats: "new", classes: "newClass", subclasses: "newSubclass", races: "newRace", spells: "newSpell", items: "newItem", backgrounds: "newBackground",
     creatures: "newCreature" });
-  // 總覽的組順序：背景排在種族後面（內容庫與匯出的順序照 KINDS）。
-  // 選項庫（21.37）：玩家建的庫（optionLibraries）和官方庫的自創選項（classOptions）合成一組「選項庫」，放在原本職業選項的位置。
-  const overviewKinds = kinds => {
-    const list = kinds.filter(kind => kind !== "backgrounds" && kind !== "optionLibraries");
-    list.splice(list.indexOf("races") + 1, 0, "backgrounds");
-    return list;
-  };
+  // 總覽用 classOptions 顯示合併後的「選項庫」一組，其他不認得的種類接在最後。
+  const OVERVIEW_KINDS = Object.freeze(["races", "backgrounds", "classes", "subclasses", "classOptions", "feats", "spells", "items", "creatures"]);
+  const overviewKinds = library => [...OVERVIEW_KINDS, ...libraryKinds(library).filter(kind => !EDITABLE_KINDS.includes(kind))];
   const KIND_COUNT_UNITS = Object.freeze({ creatures: "隻", items: "件" });
   // 職業選項一組有兩個「＋新增」（魔能祈喚、超魔法）。
   const CLASS_OPTION_ADD_BUTTONS = Object.freeze([["invocation", "＋新增魔能祈喚"], ["metamagic", "＋新增超魔法"]]);
@@ -19742,7 +19738,7 @@
                 : "請重新整理頁面。若重新整理後仍出現這則訊息，可以在「清除紀錄」時勾選「同時刪除自創房規資料庫」。重新整理之前，無法新增、修改、刪除作品，也無法從 JSON 檔加入。"));
           }
           groups.replaceChildren();
-          overviewKinds(libraryKinds(state)).forEach(kind => {
+          overviewKinds(state).forEach(kind => {
             const items = state[kind] || [];
             const editable = EDITABLE_KINDS.includes(kind);
             if (!editable && !items.length) return;

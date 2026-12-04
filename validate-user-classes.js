@@ -42,6 +42,8 @@ async function fillClassBasics(page, name) {
 
 async function createClass(page) {
   await openLibrary(page);
+  assert.deepEqual(await library(page).locator(".user-library-kind > summary > .user-library-kind__label").allTextContents(),
+    ["種族", "背景", "職業", "子職", "選項庫", "專長", "法術", "物品", "生物"], "the library overview follows the player-facing category order");
   await openKind(page, "classes");
   await action(page, "＋新增自創職業").click();
   await action(page, "儲存職業").click();
