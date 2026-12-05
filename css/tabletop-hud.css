@@ -1178,6 +1178,13 @@ button.tabletop-hint-row__toggle:focus-visible {
   display: grid;
 }
 
+.tabletop-action-manager__heading {
+  margin: 0.85rem 0 0;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-base);
+}
+
 .tabletop-action-manager__row {
   display: flex;
   flex-wrap: wrap;

@@ -194,8 +194,8 @@
         }
       }
     }
-    if (Array.isArray(preferences.hiddenKeys)) {
-      preferences.hiddenKeys = preferences.hiddenKeys.map(rawKey => {
+    function remapKeys(keys) {
+      return keys.map(rawKey => {
         if (typeof rawKey !== "string") return rawKey;
         const key = rawKey.trim();
         const next = key.replace(/^(official:(?:basic|action|bonus|reaction|movement):)(.+)$/u,
@@ -204,6 +204,10 @@
         changed = true;
         return rawKey.replace(key, () => next);
       });
+    }
+    if (Array.isArray(preferences.hiddenKeys)) preferences.hiddenKeys = remapKeys(preferences.hiddenKeys);
+    for (const [group, keys] of Object.entries(preferences.order || {})) {
+      preferences.order[group] = remapKeys(keys);
     }
     return changed ? JSON.stringify(preferences) : raw;
   }

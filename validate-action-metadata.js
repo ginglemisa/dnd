@@ -827,6 +827,7 @@ async function verifyUiAndPersistence(page, url) {
   await customButton.click();
   assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /自訂說明/);
   await page.evaluate(({bardKey,customId}) => {
+    TabletopMode.setTabletopActionOrder({ bonus: [`custom:${customId}`, `official:bonus:${bardKey}`] });
     TabletopMode.setTabletopActionHidden(`official:bonus:${bardKey}`, true);
     TabletopMode.setTabletopActionHidden(`custom:${customId}`, true);
     TabletopMode.setTabletopActionNotes("保留動作筆記");
@@ -897,9 +898,17 @@ async function verifyUiAndPersistence(page, url) {
   await page.click("#tabletop-action-tab-bonus");
   const focusButton = page.locator('[data-action-option-key="dynamic-bonus-monk-curated-focused-aim"]');
   await focusButton.click();
+  const focusLabel = await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").find(option => option.key === "dynamic-bonus-monk-curated-focused-aim").label);
   assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /散打技巧/);
   await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:dynamic-bonus-class-ricpmu", true));
   await focusButton.waitFor({state:"detached"});
+  await page.locator("#tabletop-action-manage").click();
+  const showFocus = page.getByRole("checkbox", { name: `顯示${focusLabel}`, exact: true });
+  assert.equal(await showFocus.isChecked(), false, "the manager recognizes the legacy hidden key");
+  await showFocus.check();
+  await page.getByRole("button", { name: "完成", exact: true }).click();
+  await focusButton.waitFor({state:"visible"});
+  await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:dynamic-bonus-class-ricpmu", true));
   await page.evaluate(() => TabletopMode.restoreTabletopActionCategory("bonus"));
   await focusButton.waitFor({state:"visible"});
   await page.evaluate(() => SpellManagement.withRestoreBatch(() => {
@@ -4524,6 +4533,43 @@ async function verifyMergedActionUi(browser, url) {
     assert.equal(await toggle.evaluate(el => document.activeElement === el), true, "keyboard focus stays on disclosure");
     await page.waitForFunction(() => !document.querySelector(".tabletop-action-ghost"));
 
+    // A share with only a layout keeps the sender's design, including a basic button outside the disclosure.
+    const orderOnlyHash = await page.evaluate(async () => {
+      TabletopMode.setTabletopActionOrder({ action: ["official:basic:attack"] });
+      const hash = await encodeStateToHash(collectShareState());
+      TabletopMode.setTabletopActionOrder({});
+      return hash;
+    });
+    const viewer = await context.newPage();
+    await viewer.goto(url + orderOnlyHash);
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopMode.getTabletopActionPreferences().order);
+    await viewer.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    const sharedAttack = viewer.locator('#tabletop-action-panel-action .tabletop-action-options > [data-action-option-key="attack"]');
+    await sharedAttack.click();
+    await viewer.locator("#tabletop-action-manage").click();
+    await viewer.getByRole("button", { name: "調整順序" }).click();
+    await viewer.getByRole("button", { name: "攻擊：放回基本動作", exact: true }).click();
+    await viewer.getByRole("button", { name: "完成", exact: true }).click();
+    assert.equal(await sharedAttack.count(), 0);
+    assert.ok((await viewer.evaluate(() => JSON.parse(collectJsonExportText().text).__tabletopActionPreferences.order.basic)).includes("official:basic:attack"));
+    await viewer.reload();
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopMode.getTabletopActionPreferences().order);
+    assert.deepEqual(await viewer.evaluate(() => TabletopMode.getTabletopActionPreferences().order), { action: ["official:basic:attack"] });
+    await viewer.close();
+    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order), undefined);
+
+    await page.locator("#tabletop-action-tab-movement").click();
+    await page.locator("#tabletop-action-manage").click();
+    const button = name => page.getByRole("button", { name, exact: true });
+    await button("調整順序").click();
+    await button("攀爬：往前").click();
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("role")), "listitem",
+      "at the first position another Enter cannot undo the move");
+    await button("完成").click();
+    const movementOrder = await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.movement);
+    assert.deepEqual(movementOrder.slice(0, 2), ["official:movement:climbing", "official:movement:cover"]);
+    await page.locator("#tabletop-action-tab-action").click();
+
     // Old basic/action preference keys survive the merged presentation.
     const legacy = await page.evaluate(() => {
       const custom = TabletopMode.addCustomTabletopAction({ mode: "basic", label: "舊版自訂", description: "舊版說明" });
@@ -4537,11 +4583,53 @@ async function verifyMergedActionUi(browser, url) {
     await toggle.click();
     assert.equal(await basics.count(), 14);
     await page.locator("#tabletop-action-manage").click();
-    await page.getByRole("button", { name: "全部恢復", exact: true }).click();
+    await page.getByRole("button", { name: "全部顯示", exact: true }).click();
     await page.getByRole("button", { name: "完成", exact: true }).click();
     assert.equal(await basics.count(), 15);
     if (legacy.abilityKey) assert.equal(await page.locator(`[data-action-option-key="${legacy.abilityKey}"]`).isVisible(), true);
     assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().hiddenKeys.length), 0);
+
+    await page.locator("#tabletop-action-manage").click();
+    await button("調整順序").click();
+    await button("攻擊：移到外面").click();
+    await button("攻擊：往前").focus();
+    await page.keyboard.press("Enter");
+    const actionOrder = await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.action);
+    assert.equal(actionOrder.at(-2), "official:basic:attack");
+    assert.ok(actionOrder.includes(`custom:${legacy.customId}`));
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator(".tabletop-action-manager button").evaluateAll(buttons => buttons.every(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth;
+      })), true, "sort controls fit desktop and narrow screens");
+    }
+    await button("完成").click();
+    await toggle.click();
+    const outerAttack = page.locator('#tabletop-action-panel-action .tabletop-action-options > [data-action-option-key="attack"]');
+    await outerAttack.click();
+    assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /攻擊/);
+    await page.evaluate(() => saveAllFields());
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.action), actionOrder);
+    assert.equal(await outerAttack.isVisible(), true);
+    await page.locator("#tabletop-action-manage").click();
+    const showAttack = page.getByRole("checkbox", { name: "顯示攻擊", exact: true });
+    await showAttack.uncheck();
+    await button("全部顯示").click();
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.action), actionOrder);
+    await showAttack.uncheck();
+    await button("調整順序").click();
+    await button("攻擊：放回基本動作").click();
+    await button("恢復本頁預設順序").click();
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order), { movement: movementOrder });
+    await button("結束排序").click();
+    assert.equal(await showAttack.isChecked(), false, "resetting order preserves hidden buttons");
+    await button("全部顯示").click();
+    await button("完成").click();
+    assert.equal(await outerAttack.count(), 0);
+    await toggle.click();
 
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });

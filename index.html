@@ -143,7 +143,7 @@
   <link rel="stylesheet" href="css/dialogs.css?v=20261204-mobile-official-tips">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261204-homebrew-backup-copy">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261203-hp-undo">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261206-action-order">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
@@ -172,7 +172,7 @@
   <script src="subclass-control.js?v=20261206-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
   <script src="workspace-characters.js?v=20261204-legacy-recovery" defer></script>
-  <script src="workspace-backup.js?v=20261204-journal-import-choice" defer></script>
+  <script src="workspace-backup.js?v=20261206-action-order" defer></script>
   <script src="workspace-ui.js?v=20261204-journal-import-choice" defer></script>
   <script src="workspace-app.js?v=20261204-character-selection" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
@@ -182,13 +182,13 @@
   <script src="user-content.js?v=20261205-bonus-dice" defer></script>
   <script src="user-class-editor.js?v=20261205-homebrew" defer></script>
   <script src="adventure-journal.js?v=20261204-character-selection" defer></script>
-  <script src="tabletop-mode.js?v=20261206-gear-notes-label" defer></script>
+  <script src="tabletop-mode.js?v=20261206-action-order-gear-notes" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-states.js?v=20261204-user-class-states" defer></script>
   <script src="tabletop-druid.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-actions.js?v=20261205-homebrew" defer></script>
+  <script src="tabletop-actions.js?v=20261206-action-order" defer></script>
   <script src="tabletop-custom-spells.js?v=20261205-spell-scaling" defer></script>
   <script src="tabletop-spells.js?v=20261205-bonus-dice" defer></script>
   <script src="legal-modal.js?v=20261204-character-selection" defer></script>
@@ -7894,6 +7894,10 @@ function validateCharacterState(data, { library } = {}) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
   const customActions = data.__tabletopActionPreferences?.customActions;
+  const order = data.__tabletopActionPreferences?.order;
+  if (order !== undefined && !window.TabletopMode?.logic.isValidTabletopActionOrder(order, customActions)) {
+    throw new TypeError("跑團按鈕排列格式不正確");
+  }
   if (Array.isArray(customActions) && customActions.some(action => action && Object.hasOwn(action, "resolution")
       && !window.TabletopResolution?.normalize(action.resolution))) {
     throw new TypeError("自訂按鈕的結算資料不正確");
@@ -8347,7 +8351,7 @@ function collectShareState() {
   // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享；全空時省略，不讓網址變長。頭像不分享。自創法術在內容庫（__userContent，只帶用到的）。
   const actionPreferences = window.TabletopMode?.getTabletopActionPreferences?.();
   const hasActionPreferences = Boolean(actionPreferences && (actionPreferences.customActions.length
-    || actionPreferences.hiddenKeys.length || actionPreferences.notes));
+    || actionPreferences.hiddenKeys.length || actionPreferences.notes || actionPreferences.order));
 
   Object.keys(data).forEach((id) => {
     if (SHARE_ALWAYS_INCLUDED_IDS.has(id)) return;

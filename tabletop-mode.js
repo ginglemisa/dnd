@@ -126,6 +126,24 @@
     return normalized;
   }
 
+  // 基本動作的 key 不隨位置改變；列在 action 就放在收合區外。
+  function isValidTabletopActionOrder(order, customActions) {
+    if (!order || typeof order !== "object" || Array.isArray(order)) return false;
+    const customModes = new Map((Array.isArray(customActions) ? customActions : [])
+      .map(action => [`custom:${action?.id}`, action?.mode === "basic" ? "action" : action?.mode]));
+    const seen = new Set();
+    for (const [group, keys] of Object.entries(order)) {
+      if (!TABLETOP_ACTION_MODES.includes(group) || !Array.isArray(keys) || keys.length > 1024) return false;
+      for (const key of keys) {
+        if (typeof key !== "string" || key.length > 280 || seen.has(key)) return false;
+        const source = /^official:(basic|action|bonus|reaction|movement):.+$/u.exec(key)?.[1] || customModes.get(key);
+        if (source !== group && !(source === "basic" && group === "action")) return false;
+        seen.add(key);
+      }
+    }
+    return true;
+  }
+
   function normalizeTabletopActionPreferences(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
       return createDefaultTabletopActionPreferences();
@@ -134,10 +152,19 @@
       return createDefaultTabletopActionPreferences();
     }
     const customActions = normalizeCustomTabletopActions(value.customActions);
+    const order = value.order && Object.fromEntries(Object.entries(value.order).flatMap(([group, keys]) => {
+      if (!Array.isArray(keys)) return [];
+      // 刪除或換頁的自訂按鈕交由新頁依預設順序附加；暫時不可用的內建能力仍保留。
+      const kept = keys.filter(key => typeof key !== "string" || !key.startsWith("custom:") || customActions.some(
+        action => `custom:${action.id}` === key && (action.mode === "basic" ? "action" : action.mode) === group
+      ));
+      return kept.length ? [[group, Object.freeze(kept)]] : [];
+    }));
     // 自創法術不再放在跑團偏好（存檔第 5 版起在自訂內容庫）：舊資料的 customSpells 由存檔版本轉換與本機搬家處理，這裡不收。
     return {
       version: TABLETOP_ACTION_PREFERENCES_VERSION,
       customActions,
+      ...(order && Object.keys(order).length && isValidTabletopActionOrder(order, customActions) ? { order: Object.freeze(order) } : {}),
       hiddenKeys: normalizeHiddenTabletopActionKeys(value.hiddenKeys, customActions),
       notes: String(value.notes ?? "").slice(0, TABLETOP_ACTION_NOTES_MAX)
     };
@@ -1047,8 +1074,15 @@
         preferences.customActions.map(action => Object.freeze({ ...action }))
       ),
       hiddenKeys: Object.freeze([...preferences.hiddenKeys]),
+      ...(preferences.order ? { order: preferences.order } : {}),
       notes: preferences.notes
     });
+  }
+
+  function setTabletopActionOrder(order) {
+    const current = getTabletopActionPreferencesState();
+    return isValidTabletopActionOrder(order, current.customActions)
+      && persistTabletopActionPreferences({ ...current, order });
   }
 
   function setTabletopActionNotes(notes) {
@@ -1107,11 +1141,11 @@
     return Object.freeze({ ok: true, action: Object.freeze({ ...removed }) });
   }
 
-  function setTabletopActionHidden(hiddenKey, hidden) {
+  function setTabletopActionHidden(hiddenKey, hidden, legacyKeys = []) {
     const current = getTabletopActionPreferencesState();
     const candidate = hidden
       ? [...current.hiddenKeys, hiddenKey]
-      : current.hiddenKeys.filter(key => key !== hiddenKey);
+      : current.hiddenKeys.filter(key => key !== hiddenKey && !legacyKeys.includes(key));
     const hiddenKeys = normalizeHiddenTabletopActionKeys(candidate, current.customActions);
     if (hidden && !hiddenKeys.includes(hiddenKey)) {
       return Object.freeze({ ok: false, reason: "invalid" });
@@ -8165,6 +8199,7 @@
     removeCustomTabletopAction,
     setTabletopActionHidden,
     restoreTabletopActionCategory,
+    setTabletopActionOrder,
     getCharacterName,
     setCharacterName,
     getLifeStatus,
@@ -8287,6 +8322,7 @@
       normalizeConcentrationSpellId,
       normalizeEndedConcentrations,
       normalizeTabletopActionPreferences,
+      isValidTabletopActionOrder,
       normalizeCustomTabletopSpells,
       isValidUserClassEntities,
       normalizeCustomResources
