@@ -1667,7 +1667,6 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .weapon-automation-t
 }
 
 .weapon-attack-card h4,
-.equipment-loadout-summary h4,
 .weapon-automation-toggle {
   margin: 0 0 0.75rem;
   color: var(--text-muted);
@@ -2098,11 +2097,24 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .weapon-mastery-badg
 
 .equipment-loadout-summary {
   margin-top: 0.75rem;
+  padding-block: 0.35rem;
+}
+
+#equipment-loadout-details > summary {
+  flex-wrap: wrap;
+  width: fit-content;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+}
+
+#equipment-proficiency-indicator {
+  color: var(--warning);
 }
 
 .equipment-loadout-summary-content {
   display: grid;
   gap: 0.65rem;
+  margin-block: 0.35rem 0.75rem;
 }
 
 .equipment-summary-row {
@@ -2239,8 +2251,6 @@ html:where([data-ui-theme="warm"])[data-theme="dark"] .equipment-summary-row .eq
   align-items: center;
   justify-content: flex-end;
   gap: 0.75rem;
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
   position: relative;
 }
 

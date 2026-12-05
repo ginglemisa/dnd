@@ -1628,6 +1628,12 @@ async function verifyEquipmentLoadout(browser, url) {
       [["武器未熟練", "警告：未熟練"], ["盾牌未熟練", "警告：未熟練"], ["護甲未熟練", "警告：未熟練"]]
     );
     assert.equal(await summary.locator("[data-weapon-rule-kind='mastery']").count(), 0, "a class without weapon mastery lists no mastery");
+    const equipmentDetails = page.locator("#equipment-loadout-details");
+    const equipmentDetailsToggle = equipmentDetails.locator(":scope > summary");
+    assert.equal(await equipmentDetails.evaluate(node => node.open), false, "equipment details start collapsed");
+    assert.equal(await page.locator("#equipment-current-ac-value").isVisible(), true, "AC stays visible while details are collapsed");
+    assert.equal(await page.locator("#equipment-proficiency-indicator").isVisible(), true, "the proficiency warning stays visible while details are collapsed");
+    await equipmentDetailsToggle.click();
     await summary.locator(".equipment-proficiency-warning[data-skill='盾牌未熟練']").click();
     assert.match(await page.locator("#skillPopup").innerText(), /盾牌未熟練[\s\S]*無法獲得盾牌提供的 AC 加值/);
     await summary.locator(".feature-rule-tip[data-skill='隱匿']").click();
@@ -5447,13 +5453,13 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.deepEqual(await rows({ mainHand: "臨時武器" }).then(result => result[0]), ["臨時武器", "+3", "1d4+3鈍擊"], "an improvised melee weapon uses Str without proficiency");
     assert.deepEqual(await thrownToggle("main"), [false, false], "the throw toggle appears next to an improvised weapon");
     assert.match(await tip("main", "hit"), /臨時武器熟練.*沒有/su);
-    assert.equal(await page.locator("#equipment-loadout-summary-content").innerText().then(text => text.includes("未熟練")), false, "no proficiency warning for improvised weapons");
+    assert.equal(await page.locator("#equipment-loadout-summary-content").textContent().then(text => text.includes("未熟練")), false, "no proficiency warning for improvised weapons");
     await page.evaluate(() => showTab("equipment"));
     await page.check("#mainHandImprovisedThrown");
     assert.deepEqual(await page.evaluate(() => ["name", "hit", "dmg"].map(key => document.getElementById(`atk-main-${key}`).value)), ["臨時武器（投擲）", "+2", "1d4+2鈍擊"],
       "ticking 投擲 uses Dex and renames the attack");
     assert.match(await tip("main", "damage"), /投擲射程.*20\/60/su);
-    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /臨時武器（投擲）：\s*遠程/u);
+    assert.match(await page.locator("#equipment-loadout-summary-content").textContent(), /臨時武器（投擲）：\s*遠程/u);
     assert.deepEqual(await rows({ mainHand: "徒手", offHand: "臨時武器", offHandImprovisedThrown: true }).then(result => result[1]), ["臨時武器（投擲）", "+2", "1d4鈍擊"],
       "a thrown improvised weapon in the off hand drops the modifier");
     assert.deepEqual(await rows({ mainHand: "徒手", offHand: "臨時武器", offHandAsMain: true, offHandImprovisedThrown: true }).then(result => result[1]), ["臨時武器（投擲）", "+2", "1d4+2鈍擊"],
@@ -5505,7 +5511,7 @@ async function verifyUnarmedStrikes(browser, url) {
       "two sources show the menu under the hands, named by source");
     assert.deepEqual(await pickSource("feat:user-feat-clawsaa1"), ["feat:user-feat-clawsaa1", "徒手", "+5", "1d6+3揮砍"],
       "picking the claws swaps the die, type and ability; the armor's +1 still counts");
-    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /1d6 揮砍（天生利爪）/u, "the summary names the chosen source");
+    assert.match(await page.locator("#equipment-loadout-summary-content").textContent(), /1d6 揮砍（天生利爪）/u, "the summary names the chosen source");
     assert.match(await tip("main", "damage"), /徒手傷害（天生利爪）/u, "the damage tip names the chosen source");
     assert.deepEqual(await rows({ ...withDemon, mainHand: "徒手", offHand: "徒手", unarmedStrikeSource: "feat:user-feat-clawsaa1" }).then(result => result.map(row => row[2])),
       ["1d6+3揮砍", "1d6+1揮砍"], "both unarmed hands share the one choice");
@@ -5677,7 +5683,7 @@ async function verifyUnarmedStrikes(browser, url) {
 
     // 副手徒手的裝備摘要和攻擊列一致：不加力量時只寫 1。
     await rows({ offHand: "徒手" });
-    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /徒手：\s*近戰、1＋力量 鈍擊[\s\S]*徒手：\s*近戰、1 鈍擊/u, "the off-hand summary drops 力量 like the attack row");
+    assert.match(await page.locator("#equipment-loadout-summary-content").textContent(), /徒手：\s*近戰、1＋力量 鈍擊[\s\S]*徒手：\s*近戰、1 鈍擊/u, "the off-hand summary drops 力量 like the attack row");
 
     // 角色卡動作頁正打開「徒手」的說明時，改力量或換武器會跟著更新。
     await rows();
