@@ -134,9 +134,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261204-character-selection">
+  <link rel="stylesheet" href="css/base.css?v=20261206-equipment-reference">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261206-gear-notes-label">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261206-equipment-details-gear-notes">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261205-homebrew">
   <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -149,7 +149,7 @@
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <link rel="stylesheet" href="css/workspace.css?v=20261204-selection-tools">
-  <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
+  <script src="scroll-to-top.js?v=20261206-equipment-search" defer></script>
   <script src="dice-roller.js?v=20261204-resolution" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261130-user-gear" defer></script>
@@ -162,7 +162,7 @@
   <script src="tool-content.generated.js?v=0" defer></script>
   <script src="feat-content.generated.js?v=472eb42de3f0" defer></script>
   <script src="equipment-text.generated.js?v=0" defer></script>
-  <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
+  <script src="equipment-notes.js?v=20261206-equipment-reference" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261205-bonus-dice" defer></script>
   <script src="condition.js?v=20261205-homebrew" defer></script>
@@ -192,7 +192,7 @@
   <script src="tabletop-custom-spells.js?v=20261205-spell-scaling" defer></script>
   <script src="tabletop-spells.js?v=20261205-bonus-dice" defer></script>
   <script src="legal-modal.js?v=20261204-character-selection" defer></script>
-  <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
+  <script src="onboarding-tour.js?v=20261206-equipment-details" defer></script>
   <script src="quick-build.js?v=20261205-soldier" defer></script>
   <script src="spellbook.js?v=20261205-homebrew" defer></script>
   <script src="spell-management.js?v=20261205-homebrew" defer></script>
@@ -1523,13 +1523,15 @@
     <input type="text" id="shillelaghWeaponHand" value="none" hidden>
     <input type="text" id="unarmedStrikeSource" value="" hidden>
     </div>
-    <section class="equipment-loadout-summary" aria-labelledby="equipment-loadout-summary-title">
-      <h4 id="equipment-loadout-summary-title">目前裝備摘要</h4>
-      <div id="equipment-loadout-summary-content" class="equipment-loadout-summary-content" aria-live="polite"></div>
+    <div class="equipment-loadout-summary">
+      <details id="equipment-loadout-details">
+        <summary>裝備詳情<span id="equipment-proficiency-indicator" role="status" hidden>裝備未熟練</span></summary>
+        <div id="equipment-loadout-summary-content" class="equipment-loadout-summary-content" aria-live="polite"></div>
+      </details>
       <div class="equipment-current-ac">
         <span>目前 AC</span><strong id="equipment-current-ac-value" data-calculation="ac" data-calculation-field="ac-display">10</strong>
       </div>
-    </section>
+    </div>
 
   </div> <!-- END OF section -->
 
@@ -6334,6 +6336,7 @@ function updateEquipmentLoadoutSummary() {
   // 摘要重建時保留傷害按鈕的焦點（選擇視窗關閉後回到同一手的按鈕）。
   const focusedHand = content.contains(document.activeElement) ? document.activeElement.dataset.weaponDamageTypeHand : "";
   content.replaceChildren(...summaryRows);
+  document.getElementById("equipment-proficiency-indicator").hidden = !(mainWeaponWarning || offWeaponWarning || armorWarning);
   if (focusedHand) content.querySelector(`[data-weapon-damage-type-hand="${focusedHand}"]`)?.focus();
   const acValue = document.getElementById("equipment-current-ac-value");
   if (acValue) acValue.textContent = document.getElementById("ac-display")?.value?.trim() || "—";

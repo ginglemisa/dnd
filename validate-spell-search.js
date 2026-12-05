@@ -749,9 +749,10 @@ async function validateEquipmentSearch(page) {
   await validateToolProficiencyDetails(page);
   await page.setViewportSize({ width: 1100, height: 850 });
   await page.locator('[aria-controls="tab-equipment"]').click();
+  const reference = page.locator("#equipment-notes-section > details");
+  assert.equal(await reference.evaluate(node => node.open), false, "the equipment reference starts collapsed");
   await page.locator("#equipment-search-fab").click();
-  // The first query must include notes even when their details are collapsed.
-  await page.locator("#equipment-notes-section details").evaluateAll(nodes => nodes.forEach(node => { node.open = false; }));
+  assert.equal(await reference.evaluate(node => node.open), false, "search leaves the reference collapsed");
   const input = page.locator("#equipment-search");
   const results = page.locator("#equipment-search-results");
   const buttons = page.locator("#equipment-search-result-list button");
@@ -3800,8 +3801,11 @@ async function validateEquipmentShop(page) {
   assert.deepEqual(catalog.weights, [0.25, 0, 6, 0, 1.5, 0.5, 58.5, 5, 0], "weights read fractions, variants, tables and 無/--");
   assert.equal(catalog.links, 189, "every priced or multi-variant name links to details");
 
-  await page.locator("#equipment-notes-section details").evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
   const detail = page.locator("#equipment-detail-modal");
+  const reference = page.locator("#equipment-notes-section > details");
+  if (!(await reference.evaluate(node => node.open))) await reference.locator(":scope > summary").click();
+  const gear = reference.locator("summary", { hasText: /^冒險用品$/u });
+  if (!(await gear.evaluate(node => node.parentElement.open))) await gear.click();
   const acidLink = page.locator("#equipment-notes-section .equipment-item-link", { hasText: /^強酸$/u });
   await acidLink.click();
   assert.equal(await page.locator("#equipment-detail-title").textContent(), "強酸", "reference names open details");
