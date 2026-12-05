@@ -223,10 +223,10 @@
     return item ? { item, spell: null } : null;
   }
 
-  function createItemNameButton(item) {
-    const button = createButton("equipment-shop__detail", getItemLabel(item));
+  function createItemNameButton(item, label = getItemLabel(item)) {
+    const button = createButton("equipment-shop__detail", label);
     button.setAttribute("aria-haspopup", "dialog");
-    button.setAttribute("aria-label", `查看${item.name}的詳情`);
+    button.setAttribute("aria-label", `查看${label}的詳情`);
     button.addEventListener("click", () => {
       if (!globalScope.openEquipmentDetailDialog?.(item.name, button)) {
         globalScope.AppDialog.showMessage({ title: "物品詳情", message: "暫時無法讀取此物品的說明，請重新載入頁面後再試。", trigger: button });
@@ -382,7 +382,10 @@
   function createCartLine(line) {
     const item = createElement("li", "equipment-shop__cart-line");
     item.dataset.shopCartKey = line.key;
-    const name = createElement("span", "equipment-shop__cart-name", line.label);
+    const name = createElement("span", "equipment-shop__cart-name");
+    const shopItem = getItems().find(candidate => candidate.key === line.itemKey);
+    if (shopItem) name.appendChild(createItemNameButton(shopItem, line.label));
+    else name.textContent = line.label;
     const subtotal = createElement("span", "equipment-shop__subtotal", `${line.amount * line.quantity} ${line.currency}`);
     const controls = createElement("div", "equipment-shop__quantity");
     const minus = createButton("equipment-shop__step", "−");
