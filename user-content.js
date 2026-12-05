@@ -632,7 +632,7 @@
   //   （7b）saveBonus: { value, saves?: [屬性…] }——豁免加值，沒寫 saves 是全部豁免；checkBonus: { value, skills?: [技能…] }——檢定加值，
   //     沒寫 skills 是所有屬性檢定（技能與先攻）；initiativeBonus: { value }——先攻加值；
   //   attackBonus: { attack?, damage?, weapons? }——攻擊加值，attack／damage 是 value 的寫法、至少一個，weapons 是 melee（近戰含徒手）或 ranged，
-  //     沒寫是所有武器（含徒手）；spellBonus 的 attack、dc、damage、healing 各為 1～10，至少填一個。
+  //     沒寫是所有武器（含徒手）。攻擊傷害也接受 BONUS_DICE。spellBonus 各欄可選 1～10，治療量另可選骰式。
   // 同一個來源重複取得只算一次（20.3）。物件裡不認得的欄位原樣保存。
   const BONUS_VALUE_MAX = 10;
   const BONUS_CONDITIONS = Object.freeze({
@@ -651,13 +651,16 @@
   // 自訂物品的屬性值（7c）：設為 11～30，或 +1～+10 最高 11～30（照內建魔法物品的 set／bonus＋max）。
   const ABILITY_SCORE_EFFECT = Object.freeze({ min: 11, max: 30 });
 
+  const isBonusNumber = value => Number.isInteger(value) && value >= 1 && value <= BONUS_VALUE_MAX;
+  const BONUS_DICE = Object.freeze(["1d3", "1d4", "1d6", "1d8", "1d10", "1d12", "1d20"]);
+  const isFixedOrDiceBonus = (value, allowDice) => isBonusNumber(value) || (allowDice && BONUS_DICE.includes(value));
   const SPELL_BONUS_LABELS = Object.freeze({ attack: "法術命中", dc: "法術 DC", damage: "法術傷害", healing: "法術治療量" });
   const ITEM_SPELL_EFFECTS = Object.freeze({ attack: "spellAttack", dc: "spellSaveDc", damage: "spellDamage", healing: "spellHealing" });
   const SPELL_BONUS_PARTS = Object.freeze(Object.keys(SPELL_BONUS_LABELS));
 
   // 加值的數字：1～10、熟練加值或屬性調整值（{ ability, minimum?: 1 }）；不合格時是 null。
   function normalizeBonusValue(value) {
-    if (Number.isInteger(value)) return value >= 1 && value <= BONUS_VALUE_MAX ? value : null;
+    if (Number.isInteger(value)) return isBonusNumber(value) ? value : null;
     if (value === "proficiency") return value;
     if (!isPlainObject(value) || !Object.keys(value).every(key => key === "ability" || key === "minimum")) return null;
     if (!abilityIds().includes(value.ability) || (value.minimum !== undefined && value.minimum !== 1)) return null;
@@ -681,7 +684,7 @@
       return { base: value.base, ...(value.ability ? { ability: value.ability } : {}),
         ...(value.wildShapeOnly ? { wildShapeOnly: true } : {}), ...extras };
     }
-    // 7b：豁免、檢定、先攻（範圍沒寫是全部）、攻擊（命中、傷害至少一個）、法術（只有固定數字）。
+    // 7b：豁免、檢定、先攻（範圍沒寫是全部）、攻擊（命中、傷害至少一個）、法術。
     if (["saveBonus", "checkBonus", "initiativeBonus"].includes(key)) {
       const bonus = normalizeBonusValue(value.value);
       if (bonus === null) return null;
@@ -696,14 +699,14 @@
       const parts = {};
       for (const name of ["attack", "damage"]) {
         if (value[name] === undefined) continue;
-        parts[name] = normalizeBonusValue(value[name]);
+        parts[name] = name === "damage" && BONUS_DICE.includes(value[name]) ? value[name] : normalizeBonusValue(value[name]);
         if (parts[name] === null) return null;
       }
       return { ...parts, ...(value.weapons ? { weapons: value.weapons } : {}), ...(stateGrants && value.ability ? { ability: value.ability } : {}), ...extras };
     }
     if (key === "spellBonus") {
       const parts = SPELL_BONUS_PARTS.filter(part => value[part] !== undefined);
-      if (!parts.length || parts.some(part => !Number.isInteger(value[part]) || value[part] < 1 || value[part] > BONUS_VALUE_MAX)) return null;
+      if (!parts.length || parts.some(part => !isFixedOrDiceBonus(value[part], part === "healing"))) return null;
       return { ...Object.fromEntries(parts.map(part => [part, value[part]])), ...extras };
     }
     const condition = value.condition;
@@ -739,7 +742,7 @@
   // 摘要裡的範圍（括號內的「含徒手」省略）：「近戰武器：命中 +1、傷害 +1」。
   const ATTACK_BONUS_SUMMARY_LABELS = Object.freeze({ "": "所有武器", melee: "近戰武器", ranged: "遠程武器" });
   // 加值的文字（編輯視窗摘要、角色卡「給予：」）：「+1」「+熟練加值」「+魅力調整值」；「至少 +1」另外接在括號裡。
-  const bonusValueText = value => Number.isInteger(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
+  const bonusValueText = value => Number.isInteger(value) || BONUS_DICE.includes(value) ? `+${value}` : value === "proficiency" ? "+熟練加值"
     : isPlainObject(value) ? `+${ABILITY_LABELS[value.ability] || value.ability}調整值` : "";
   const bonusNotes = (value, condition) => [isPlainObject(value?.value) && value.value.minimum === 1 ? "至少 +1" : "",
     BONUS_CONDITION_LABELS[condition] || ""].filter(Boolean);
@@ -6121,9 +6124,9 @@
     };
 
     // 加值的下拉（B 層，21.33）：+1～+10（固定數字）、熟練加值與六種屬性調整值（隨角色成長）一個下拉；選了屬性調整值才出「至少 +1」。
-    // 存法照 normalizeBonusValue（整數、"proficiency"、{ ability, minimum? }）。numbersOnly：只有固定數字（自訂物品）；
+    // numbersOnly 排除隨角色成長的選項。allowDice 開放單骰字串。
     // allowNone：第一項「不加」（命中、傷害二選一的寫法）。read() 回傳加值，選「不加」時是 undefined。
-    function bonusValueControl(id, value, ariaLabel, { numbersOnly = false, allowNone = false } = {}) {
+    function bonusValueControl(id, value, ariaLabel, { numbersOnly = false, allowNone = false, allowDice = false } = {}) {
       const select = document.createElement("select");
       select.id = id;
       select.dataset.stateTransient = "true";
@@ -6133,6 +6136,12 @@
       fixedGroup.label = "固定數字";
       for (let number = 1; number <= BONUS_VALUE_MAX; number += 1) fixedGroup.appendChild(new Option(`+${number}`, String(number)));
       select.appendChild(fixedGroup);
+      if (allowDice) {
+        const diceGroup = document.createElement("optgroup");
+        diceGroup.label = "骰式";
+        BONUS_DICE.forEach(dice => diceGroup.appendChild(new Option(`+${dice}`, dice)));
+        select.appendChild(diceGroup);
+      }
       if (!numbersOnly) {
         const growGroup = document.createElement("optgroup");
         growGroup.label = "隨角色成長";
@@ -6140,7 +6149,7 @@
         ABILITIES.forEach(([ability, label]) => growGroup.appendChild(new Option(`${label}調整值`, `ability:${ability}`)));
         select.appendChild(growGroup);
       }
-      select.value = Number.isInteger(value) ? String(value) : value === "proficiency" ? "proficiency"
+      select.value = Number.isInteger(value) || BONUS_DICE.includes(value) ? String(value) : value === "proficiency" ? "proficiency"
         : isPlainObject(value) ? `ability:${value.ability}` : allowNone ? "" : "1";
       if (select.selectedIndex < 0) select.value = allowNone ? "" : "1";
       const atLeast = compactCheck(`${id}-minimum`, "1", isPlainObject(value) && value.minimum === 1, "至少 +1");
@@ -6152,7 +6161,7 @@
         select,
         read() {
           if (!select.value) return undefined;
-          if (select.value === "proficiency") return "proficiency";
+          if (select.value === "proficiency" || BONUS_DICE.includes(select.value)) return select.value;
           if (select.value.startsWith("ability:")) return { ability: select.value.slice(8), ...(atLeast.input.checked ? { minimum: 1 } : {}) };
           return Number(select.value);
         }
@@ -6639,7 +6648,7 @@
         row.extra.weapons = selectInput(`${prefix}-grant-attack-weapons-${index}`, weaponTypes, value?.weapons || "");
         row.extra.weapons.setAttribute("aria-label", "適用的武器");
         row.extra.attack = bonusValueControl(`${prefix}-grant-attack-hit-${index}`, fresh ? 1 : value.attack, "命中加值", { allowNone: true, numbersOnly: itemEffects });
-        row.extra.damage = bonusValueControl(`${prefix}-grant-attack-damage-${index}`, fresh ? 1 : value.damage, "傷害加值", { allowNone: true, numbersOnly: itemEffects });
+        row.extra.damage = bonusValueControl(`${prefix}-grant-attack-damage-${index}`, fresh ? 1 : value.damage, "傷害加值", { allowNone: true, numbersOnly: itemEffects, allowDice: true });
         row.extra.partsMessage = attachFieldMessage(row.extra.attack.select);
         const weaponsLine = compactLine("適用", row.extra.weapons);
         panel.append(weaponsLine.line, compactLine("命中", ...row.extra.attack.nodes).line,
@@ -6656,13 +6665,13 @@
           panel.append(element("p", "user-content-note", "只加在拿著這件武器的攻擊。"));
         }
       }
-      // 法術命中、DC、傷害與治療量，各自可選固定數字或「不加」。
+      // 法術各欄可選固定數字或「不加」，治療量另可選骰式。
       if (key === "spellBonus") {
         const fresh = !isPlainObject(value);
         for (const name of SPELL_BONUS_PARTS) {
           const label = SPELL_BONUS_LABELS[name];
           const initial = fresh && (name === "attack" || name === "dc") ? 1 : value?.[name];
-          const control = bonusValueControl(`${prefix}-grant-spell-${name}-${index}`, initial, label + "加值", { numbersOnly: true, allowNone: true });
+          const control = bonusValueControl(`${prefix}-grant-spell-${name}-${index}`, initial, label + "加值", { numbersOnly: true, allowNone: true, allowDice: name === "healing" });
           row.extra[name] = control;
           panel.append(compactLine(label, ...control.nodes).line);
         }
@@ -18321,12 +18330,12 @@
   //   strength?（13／15）, stealthDisadvantage?: true, weight? }。全部欄位只收內建裝備出現過的值（規劃 21.32 第 4、5 項）。
   // 共通：name（結尾的「(2)」不算）、rarity（魔法物品的稀有度鍵）、text?（數值填空）、attunement?: true、
   // grants?（固定效果：ITEM_GRANT_KEYS）、hideGrantLine?、summary?／hint?（跑團提示）、
-  // effects?（第 7c 步 B 層的數值加值，形狀照魔法物品 schema 的 effects，由 getActiveMagicEffects() 算；只有固定數字）：
-  //   武器專屬：attack、damage（1～10，只加這一把）。ac（1～10）各類皆可設定；acCondition（"unarmored"）只適用武器與奇物。
+  // effects?（第 7c 步 B 層的數值加值，形狀照魔法物品 schema 的 effects，由 getActiveMagicEffects() 算）：
+  //   武器專屬：attack、damage（1～10，damage 也可選單骰，只加這一把）。ac（1～10）各類皆可設定；acCondition（"unarmored"）只適用武器與奇物。
   //   unarmoredAc（11～20，沒穿護甲時的基礎 AC＋敏捷）適用武器、盾牌、奇物；以下各類皆可設定：saves（全部豁免）、
   //   checks（所有屬性檢定，也加先攻）或 skills（{ 技能: 加值 }，加值都一樣）、initiative、speed（5～60，5 的倍數）、hitPoints: { perLevel: 1～5 }、
   //   abilities（一項屬性：{ set: 11～30 } 或 { bonus: 1～10, max: 11～30 }）。
-  //   所有種類：spellAttack、spellSaveDc、spellDamage、spellHealing（各 1～10）。不認得的鍵原樣保存。
+  //   所有種類：spellAttack、spellSaveDc、spellDamage、spellHealing（各 1～10，spellHealing 也可選單骰）。不認得的鍵原樣保存。
   // 掛上時經 toItemRule() 轉成魔法物品規則交給 MagicItemCatalog.setUserItems()：名稱是「名稱(自訂)」（裝備欄位的值），
   // 物品欄那一筆是 { magic: { id }, itemId?: 基本款 }；不改數字的效果由這裡的效果來源 item 交給 getActiveEffectSources()。
   const ITEM_LIMITS = Object.freeze({ items: 50, text: 3000, weight: 999 });
@@ -18453,7 +18462,6 @@
   }
   // 內建魔法物品 effects.condition 的兩個值（手寫在自訂物品的 effects 時照樣生效，見 toItemRule）。
   const ITEM_EFFECT_CONDITIONS = Object.freeze(["unarmored", "held"]);
-  const isBonusNumber = value => Number.isInteger(value) && value >= 1 && value <= BONUS_VALUE_MAX;
 
   /** 作品的 effects（7c）：依物品種類只收用得到的鍵；不合格回傳 null，不認得的鍵原樣保存。 */
   function normalizeItemEffects(value, group, budget) {
@@ -18463,7 +18471,7 @@
     const effects = {};
     for (const key of ["attack", "damage", "ac", "saves", "checks", "initiative", ...ITEM_SPELL_EFFECT_KEYS]) {
       if (value[key] === undefined) continue;
-      if (!isBonusNumber(value[key])) return null;
+      if (!isFixedOrDiceBonus(value[key], key === "damage" || key === "spellHealing")) return null;
       effects[key] = value[key];
     }
     if (value.acCondition !== undefined) {
