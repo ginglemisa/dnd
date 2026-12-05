@@ -7474,7 +7474,7 @@
     [
       [elements.inventoryHeadingTools, elements.inventoryHeadingSheetMount, elements.inventoryHeadingTabletopMount],
       [elements.inventoryPanel, elements.gearNotesSheetMount, elements.gearNotesTabletopMount],
-      [elements.gearNotes, elements.gearNotesSheetMount, elements.gearNotesTabletopMount],
+      [elements.gearNotesField, elements.gearNotesSheetMount, elements.gearNotesTabletopMount],
       [elements.inventoryActions, elements.gearNotesSheetMount, elements.gearNotesTabletopMount],
       [elements.classExtra, elements.classExtraSheetMount, elements.classExtraTabletopMount],
       [elements.skillExtra, elements.skillExtraSheetMount, elements.skillExtraTabletopMount],
@@ -7530,9 +7530,9 @@
             "inventory-panel"
           ),
 
-        gearNotes:
+        gearNotesField:
           document.getElementById(
-            "gear-notes"
+            "gear-notes-field"
           ),
 
         gearNotesSheetMount:

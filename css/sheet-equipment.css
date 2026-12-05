@@ -3067,6 +3067,10 @@ button.inventory-more-item[aria-disabled="true"] .inventory-switch {
   margin-bottom: 0.75rem;
 }
 
+#gear-notes-field > label {
+  display: block;
+}
+
 /* 負重條：上面一行是「負重 13／180 磅」（超重時右側寫「超過上限」），下面是細長進度條；選單可關掉。 */
 .inventory-weight {
   display: grid;

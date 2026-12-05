@@ -3820,7 +3820,7 @@ async function validateEquipmentShop(page) {
     const button = document.getElementById("equipment-shop-open");
     const add = document.getElementById("inventory-add");
     const actions = document.getElementById("inventory-actions");
-    const notes = document.getElementById("gear-notes");
+    const notes = document.getElementById("gear-notes-field");
     const money = document.querySelector(".money-section");
     const [shopBox, addBox] = [button, add].map(node => node.getBoundingClientRect());
     return {
@@ -4142,7 +4142,8 @@ async function validateEquipmentShop(page) {
   assert.equal(await page.evaluate(() => {
     const mount = document.getElementById("tabletop-gear-notes-mount");
     return [...mount.children].map(child => child.id).join();
-  }), "inventory-panel,gear-notes,inventory-actions", "tabletop mount holds the notes then the shop row");
+  }), "inventory-panel,gear-notes-field,inventory-actions", "tabletop mount holds the notes then the shop row");
+  assert.equal(await page.locator("#tabletop-gear-notes-mount").getByLabel("攜帶物品與備註", { exact: true }).isVisible(), true, "the labeled notes stay available in tabletop mode");
   assert.equal(await page.evaluate(() => document.getElementById("inventory-heading-tools").parentElement.id), "inventory-heading-tabletop-mount", "the heading tools move to the tabletop heading");
   await moneyMenu.click();
   assert.deepEqual([await page.locator("#money-adjust-toggle").isHidden(), await page.locator("#inventory-coins-toggle").isHidden(), await page.locator("#inventory-weight-toggle").isVisible()],
@@ -4160,7 +4161,7 @@ async function validateEquipmentShop(page) {
   assert.equal(await shopButton.evaluate(el => el === document.activeElement), true);
   await page.evaluate(() => TabletopMode.setMode("sheet"));
   assert.equal(await page.evaluate(() => [...document.getElementById("gear-notes-sheet-mount").children].map(child => child.id).join()),
-    "inventory-panel,gear-notes,inventory-actions", "sheet mode restores the notes and shop row in order");
+    "inventory-panel,gear-notes-field,inventory-actions", "sheet mode restores the notes and shop row in order");
   assert.equal(await page.evaluate(() => document.getElementById("inventory-heading-tools").parentElement.id), "inventory-heading-sheet-mount", "the heading tools return to the sheet heading");
 
   // Shortened focus names stay linked to their English names and compact carried-item names.

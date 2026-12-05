@@ -79,7 +79,7 @@ async function verifyCharacterHome(browser, url) {
 }
 
 async function verifySubclassHelp(browser, url) {
-  const message = "目前只有一個可選子職。本站只內建公開授權的官方子職。想用其他子職？可以到右上選單的「自創房規資料庫」新增。";
+  const message = "目前只有一個可選子職，這個欄位暫時無法更換。\n本站只內建官方公開授權的子職。\n想使用其他子職？請到右上角選單的「自創房規資料庫」新增。";
   const character = {
     class: "fighter", level: "3", subclass: "champion",
     __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "berserker" }] }
