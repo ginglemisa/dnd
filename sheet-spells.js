@@ -594,6 +594,7 @@ function updatePreparedSpellCounts() {
 }
 
 
+const PICKED_SPELL_MEASURE_CLASS = "is-measuring-spells";
 let pickedSpellLayoutFrame = 0;
 function schedulePickedSpellLayout() {
   if (pickedSpellLayoutFrame) return;
@@ -605,9 +606,9 @@ function schedulePickedSpellLayout() {
       if (!width || !items.length) return;
       const gap = parseFloat(getComputedStyle(list).columnGap) || 0;
       // Measure complete names and source tags without wrapping, then fit every row.
-      list.classList.add("is-measuring-spells");
+      list.classList.add(PICKED_SPELL_MEASURE_CLASS);
       const widths = items.map(item => Math.ceil(item.getBoundingClientRect().width));
-      list.classList.remove("is-measuring-spells");
+      list.classList.remove(PICKED_SPELL_MEASURE_CLASS);
       // 欄數只看清單（卡片）實際寬度：撐滿整列的寬卡片可以橫排多欄，窄卡片排得下才分欄。
       const maximum = Math.min(items.length, Math.floor((width + gap) / (Math.min(...widths) + gap)));
       let columns = 1, tracks = "minmax(0, 1fr)";

@@ -10029,15 +10029,21 @@ function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
 // 不合格的匯入整份拒絕、不覆寫原存檔與原內容庫；使用者文字只當文字顯示；套用另一份角色資料（含沒有 __userContent 的資料）不動內容庫。
 async function verifyUserFeatPersistence(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
-  const autoKey = "dndchar_autosave_v1";
-  const libraryKey = "dnd.userContentLibrary.v1";
   const content = userFeatContent();
+  const stored = () => page.evaluate(async () => ({
+    state: (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state,
+    library: (await Twd20Data.readLibrary()).value
+  }));
   try {
-    await page.goto(url);
-    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
-    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userFeatCharacter());
-    assert.deepEqual(await page.evaluate(([autoKey, libraryKey]) => [Object.hasOwn(JSON.parse(dndStorage.getItem(autoKey)), "__userContent"), JSON.parse(dndStorage.getItem(libraryKey))],
-      [autoKey, libraryKey]), [false, fullUserLibrary(content)], "the custom feats live in the device library, not in the autosave");
+    await gotoWorkspaceSheet(page, url);
+    assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent), fullUserLibrary(),
+      "an empty library still exports __userContent");
+    assert.equal((await page.evaluate(library => UserContent.replaceLibrary(library), content)).ok, true);
+    assert.equal(await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, userFeatCharacter()), true);
+    const saved = await stored();
+    assert.equal(saved.state["feat-choice-fighter-level-4"], "user-feat-guard001");
+    assert.equal(Object.hasOwn(saved.state, "__userContent"), false, "the character stores only its feat selections");
+    assert.deepEqual(saved.library, fullUserLibrary(content), "the device library stores the custom feats");
     assert.deepEqual(await page.evaluate(() => JSON.parse(collectJsonExportText().text).__userContent), fullUserLibrary(content), "JSON export carries the whole library, used or not");
     assert.deepEqual(await page.evaluate(() => collectShareState().__userContent.feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"],
       "share carries only the custom feats a menu selects");
@@ -10045,19 +10051,14 @@ async function verifyUserFeatPersistence(browser, url) {
       applyStateObject(state);
       return Object.hasOwn(collectShareState(), "__userContent");
     }, userFeatCharacter({ "feat-choice-fighter-level-4": "", "feat-choice-human-origin": "" })), false, "share omits __userContent when nothing selects a custom feat");
-    // 空的內容庫也寫進 JSON（新版檔案一律整塊取代）。
-    assert.deepEqual(await page.evaluate(() => { const saved = UserContent.getLibrary(); UserContent.replaceLibrary(undefined);
-      const exported = JSON.parse(collectJsonExportText().text).__userContent; UserContent.replaceLibrary(saved); return exported; }), fullUserLibrary(),
-    "an empty library still exports __userContent");
-
     // 重新整理後內容庫與選擇都回來。
-    await page.evaluate(state => { applyStateObject(state); saveAllFields(); }, userFeatCharacter());
-    await page.goto(url);
+    await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, userFeatCharacter());
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(content), "the library survives a reload");
     // 專長資源用掉的次數照職業資源：autosave 保留，分享不帶。
-    await page.evaluate(() => { TabletopMode.setBuiltInResourceSpent("user-feat-guard001-r", 1, 2); saveAllFields(); });
-    await page.goto(url);
+    await page.evaluate(() => { TabletopMode.setBuiltInResourceSpent("user-feat-guard001-r", 1, 2); return saveAllFields(); });
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("user-feat-guard001-r"),
       Object.hasOwn(collectShareState(), "builtInResourceUsage"), JSON.stringify(collectShareState()).includes("user-feat-guard001-r")]),
@@ -10086,11 +10087,11 @@ async function verifyUserFeatPersistence(browser, url) {
       const long = length => "字".repeat(length);
       const cases = {
         tooManyFeats: { version: 1, feats: Array.from({ length: 31 }, (_, index) => feat(`toomany${index.toString(36)}`)) },
-        effectText: { version: 1, feats: [feat("longtext", { effects: [{ name: "效果", text: long(1001) }] })] },
-        featTotal: { version: 1, feats: [feat("feattotl", { effects: [{ name: "甲", text: long(600) }, { name: "乙", text: long(401) }] })] },
-        longName: { version: 1, feats: [feat("longname", { name: long(13) })] },
-        // 名稱結尾的編號「(2)」不算字數，但編號前面的名稱仍然最多 12 字。
-        longNameWithNumber: { version: 1, feats: [feat("longnum1", { name: `${long(13)}(2)` })] },
+        effectText: { version: 1, feats: [feat("longtext", { effects: [{ name: "效果", text: long(2001) }] })] },
+        featTotal: { version: 1, feats: [feat("feattotl", { effects: [{ name: "甲", text: long(2000) }, { name: "乙", text: long(2000) }, { name: "丙", text: long(1) }] })] },
+        longName: { version: 1, feats: [feat("longname", { name: long(17) })] },
+        // 名稱結尾的編號「(2)」不算字數，但編號前面的名稱仍然最多 16 字。
+        longNameWithNumber: { version: 1, feats: [feat("longnum1", { name: `${long(17)}(2)` })] },
         // 自訂背景（第 8 步）改成正式檢查：不是陣列、作品不合格、危險鍵、超過 12 個都整份拒絕（細節在 verifyUserBackground）。
         backgroundsNotObject: { version: 1, feats: [], backgrounds: ["user-bg-aaaaaaaa"] },
         backgroundsDangerousKey: { version: 1, feats: [], backgrounds: [{ ...JSON.parse('{"x":{"__proto__":{"polluted":true}}}'), id: "user-bg-aaaaaaaa", name: "鴉人",
@@ -10168,7 +10169,7 @@ async function verifyUserFeatPersistence(browser, url) {
         resourceAbility: { version: 1, feats: [feat("resabili", { resource: { uses: { kind: "ability", ability: "luck" }, recover: { short: 0 } } })] },
         resourceShort: { version: 1, feats: [feat("resshort", { resource: { uses: { kind: "proficiency" }, recover: { short: 2 } } })] },
         resourceLong: { version: 1, feats: [feat("reslongx", { resource: { uses: { kind: "proficiency" }, recover: { short: 0, long: 1 } } })] },
-        resourceLabel: { version: 1, feats: [feat("reslabel", { resource: { uses: { kind: "proficiency" }, recover: { short: 0 }, label: long(13) } })] },
+        resourceLabel: { version: 1, feats: [feat("reslabel", { resource: { uses: { kind: "proficiency" }, recover: { short: 0 }, label: long(17) } })] },
         useWithoutResource: { version: 1, feats: [feat("usenores", { actionSeq: 1, actions: [{ n: 1, mode: "bonus", label: "用", level: 1, useResource: true }] })] },
         actionWithoutNumber: { version: 1, feats: [feat("actnonum", { actionSeq: 1, actions: [{ mode: "bonus", label: "用", level: 1 }] })] },
         actionNumberOverSeq: { version: 1, feats: [feat("actovers", { actionSeq: 1, actions: [{ n: 2, mode: "bonus", label: "用", level: 1 }] })] },
@@ -10208,8 +10209,8 @@ async function verifyUserFeatPersistence(browser, url) {
       try { validateCharacterState({ class: "fighter", __userContent: { version: UserContent.VERSION + 1, feats: [] } }); result.newerVersion = "accepted"; }
       catch (error) { result.newerVersion = error.newerCharacterState === true ? "newer" : `other: ${error.message}`; }
       const accepts = value => { try { validateCharacterState({ class: "fighter", __userContent: value }); return true; } catch (_error) { return false; } };
-      result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: `${long(11)}${index}`,
-        effects: [{ name: long(12), text: long(500) }, { name: "乙", text: long(500) }], actionSeq: 999, actions: Array.from({ length: 4 }, (_, index) => ({ n: 996 + index, mode: "bonus", label: long(12), level: 20 })) })) });
+      result.exactLimits = accepts({ version: 1, feats: Array.from({ length: 10 }, (_, index) => feat(`limitxx${index}`, { name: `${long(15)}${index}`,
+        effects: [{ name: long(16), text: long(2000) }, { name: "乙", text: long(2000) }], actionSeq: 999, actions: Array.from({ length: 4 }, (_, index) => ({ n: 996 + index, mode: "bonus", label: long(16), level: 20 })) })) });
       // 同名只在編輯視窗擋：和內建專長同名（含前後空白）、同角色兩個同名，存檔與匯入照常接受。
       result.sameNamesAccepted = accepts({ version: 1, feats: [feat("builtinn", { name: "警覺" }), feat("builtins", { name: " 熟習 " }),
         feat("samename", { name: "同名" }), feat("samenam2", { name: " 同名" })] });
@@ -10233,7 +10234,7 @@ async function verifyUserFeatPersistence(browser, url) {
       })();
       // 內容庫上限：自訂專長 30 個；拿掉了「一個角色的說明合計 10000 字」。
       result.thirtyFeats = accepts({ version: 1, feats: Array.from({ length: 30 }, (_, index) => feat(`thirty${String(index).padStart(2, "0")}`, { effects: [{ name: "效果", text: long(950) }] })) });
-      result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(12)}(2)` })] });
+      result.numberedName = accepts({ version: 1, feats: [feat("numbered", { name: `${long(16)}(2)` })] });
       // 頂層不認得的種類原樣保存，不算進「不認得的欄位」額度（KINDS 的每一種都有正式檢查了：職業選項 4d、種族 5a、物品 6a、背景第 8 步）。
       result.rawKindsKept = (() => {
         const works = { subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
@@ -10263,20 +10264,20 @@ async function verifyUserFeatPersistence(browser, url) {
       else assert.equal(outcome, "rejected", `${name}: invalid custom content is rejected`);
     }
     // 「從 JSON 檔加入」：加入的作品換了 ID 時，同一份檔案裡指到它的先決條件跟著換；指到本機已有、一模一樣而略過的作品時不變。
-    assert.deepEqual(await page.evaluate(() => {
+    assert.deepEqual(await page.evaluate(async () => {
       const before = UserContent.getState();
       const make = (id, name, extra = {}) => ({ id, name, type: "general", effects: [{ name: "效果", text: `${name}。` }], ...extra });
       const local = make("user-feat-mrgref01", "本機版");
       const same = make("user-feat-mrgref02", "相同");
-      UserContent.replaceLibrary({ version: 1, feats: [local, same] });
+      await UserContent.mergeLibrary({ version: 1, feats: [local, same] });
       const needs = id => ({ prerequisite: { mode: "all", conditions: [{ kind: "feat", feat: id }] } });
-      const report = UserContent.mergeLibrary({ version: 1, feats: [make("user-feat-mrgref01", "朋友版"), same,
+      const report = await UserContent.mergeLibrary({ version: 1, feats: [make("user-feat-mrgref01", "朋友版"), same,
         make("user-feat-mrgref03", "接續", needs("user-feat-mrgref01")), make("user-feat-mrgref04", "接相同", needs("user-feat-mrgref02"))] });
       const feats = UserContent.getState().feats;
       const friend = feats.find(item => item.name === "朋友版");
       const result = [report.ok, friend.id !== "user-feat-mrgref01", feats.find(item => item.name === "接續").prerequisite.conditions[0].feat === friend.id,
         feats.find(item => item.name === "接相同").prerequisite.conditions[0].feat];
-      UserContent.replaceLibrary(before || undefined);
+      await UserContent.replaceLibrary(before);
       return result;
     }), [true, true, true, "user-feat-mrgref02"], "merging remaps feat references to the new id of a renumbered work");
     // 專長方框裡玩家選的值：不是字串、格號超過那一種給予的最大數量（豁免 6、抗性 13）、自行管理列的 userPicks 形狀不對，都整份拒絕。
@@ -10296,33 +10297,20 @@ async function verifyUserFeatPersistence(browser, url) {
     })), [...Array(8).fill("rejected"), "accepted"], "malformed picks reject the whole import; extra slots within the limit are kept");
 
     // 從畫面匯入不合格的 JSON：顯示自訂內容不正確，原存檔、原內容庫與畫面上的自訂專長不變。
-    const before = await page.evaluate(key => dndStorage.getItem(key), autoKey);
-    const libraryBefore = await page.evaluate(key => dndStorage.getItem(key), libraryKey);
-    const bad = { ...userFeatCharacter(), __userContent: { version: 1, feats: [{ ...content.feats[1], effects: [{ name: "格擋", text: "字".repeat(1001) }] }] } };
+    const before = await stored();
+    const bad = { ...userFeatCharacter(), __userContent: { version: 1, feats: [{ ...content.feats[1], effects: [{ name: "格擋", text: "字".repeat(2001) }] }] } };
     await page.locator("#import-json-file").setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(bad)) });
-    const failure = page.locator(".app-dialog").filter({ hasText: "JSON 匯入失敗" });
+    const failure = page.getByRole("dialog", { name: "匯入失敗", exact: true });
     await failure.waitFor();
-    assert.match(await failure.textContent(), /檔案裡的自創房規資料庫，或角色選用作品的資料不正確。.*原角色尚未清除/u, "the import failure names the custom content");
+    assert.match(await failure.textContent(), /自創房規資料庫的格式不正確/u, "the import failure names the custom content");
     await failure.locator(".app-dialog__button--primary").click();
-    assert.equal(await page.evaluate(key => dndStorage.getItem(key), autoKey), before, "a rejected import leaves the autosave untouched");
-    assert.equal(await page.evaluate(key => dndStorage.getItem(key), libraryKey), libraryBefore, "a rejected import leaves the library untouched");
+    assert.deepEqual(await stored(), before, "a rejected import leaves the saved character and library untouched");
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(content), "a rejected import leaves the custom feats untouched");
 
-    // 和內建專長同名的自訂專長：匯入（解析＋寫進內容庫＋套用）照常成功，和內建的「警覺」並列，選單標「(通用)」、收在最後一組「自創專長」。
-    assert.deepEqual(await page.evaluate(() => {
-      const state = parseCharacterStateJson(JSON.stringify({ class: "fighter", level: "4", race: "human", background: "soldier",
-        "feat-choice-fighter-level-4": "user-feat-alertdup",
-        __userContent: { version: 1, feats: [{ id: "user-feat-alertdup", name: "警覺", type: "general", effects: [{ name: "效果", text: "說明" }] }] } }));
-      applyCharacterWithLibrary(state);
-      return [document.getElementById("feat-choice-fighter-level-4").value,
-        document.querySelector('#derived-feat-fighter-level-4 option[value="user-feat-alertdup"]').textContent,
-        document.querySelector('#derived-feat-fighter-level-4 option[value="警覺"]').textContent];
-    }), ["user-feat-alertdup", "警覺(通用)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
-
     // 兩套專長：自行管理那套選了自訂專長，存檔後兩套都帶得回。
-    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
+    await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
       __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }, { type: "origin", value: "user-feat-nightow1" }] }));
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => [collectManagedFeatRows().map(row => row.value), document.getElementById("feat-choice-fighter-level-4").value,
       document.querySelector('#feat-0 option:checked').textContent]),
@@ -10338,8 +10326,12 @@ async function verifyUserFeatPersistence(browser, url) {
     assert.deepEqual(switched, { feats: content.feats.map(feat => feat.id), option: "雙持防禦", hasContent: false },
       "switching characters keeps the library");
     // 內容庫裡沒有的自訂專長（例如另一個分頁刪了）：舊值放「其他」並標（舊資料），不清掉。
+    const [removed] = await Promise.all([
+      page.evaluate(() => UserContent.replaceLibrary(undefined)),
+      page.getByRole("button", { name: "移除作品", exact: true }).click()
+    ]);
+    assert.equal(removed.ok, true);
     const missing = await page.evaluate(() => {
-      UserContent.replaceLibrary(undefined);
       applyStateObject({ class: "fighter", level: "4", race: "human", background: "soldier", "manual-feat-management": true,
         __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }] });
       return { state: UserContent.getState(), rules: Object.keys(getAllFeatRules()).filter(id => id.startsWith("user-")),
@@ -10348,6 +10340,18 @@ async function verifyUserFeatPersistence(browser, url) {
     });
     assert.deepEqual(missing, { state: null, rules: [], category: "other", option: "user-feat-guard001（舊資料）", saved: "user-feat-guard001" },
       "a custom value missing from the library stays as a legacy entry");
+
+    // 和內建專長同名的自訂專長：匯入後兩者並列。
+    assert.deepEqual(await page.evaluate(async () => {
+      const state = parseCharacterStateJson(JSON.stringify({ class: "fighter", level: "4", race: "human", background: "soldier",
+        "manual-feat-management": false, "feat-choice-fighter-level-4": "user-feat-alertdup",
+        __userContent: { version: 1, feats: [{ id: "user-feat-alertdup", name: "警覺", type: "general", effects: [{ name: "效果", text: "說明" }] }] } }));
+      await UserContent.replaceLibrary(state.__userContent);
+      applyStateObject(state);
+      return [document.getElementById("feat-choice-fighter-level-4").value,
+        document.querySelector('#derived-feat-fighter-level-4 option[value="user-feat-alertdup"]').textContent,
+        document.querySelector('#derived-feat-fighter-level-4 option[value="警覺"]').textContent];
+    }), ["user-feat-alertdup", "警覺(通用)", "警覺(起源)"], "a custom feat named like a built-in feat imports and sits beside it");
   } finally {
     await page.close();
   }
