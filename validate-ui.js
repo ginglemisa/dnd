@@ -340,10 +340,10 @@ async function reloadWorkspaceSheet(page) {
   await gotoWorkspaceSheet(page, currentTestUrl(page));
 }
 
-async function importWorkspaceCharacter(page, state) {
+async function importWorkspaceCharacter(page, state, name = "character.json") {
   const previousId = new URL(page.url()).searchParams.get("character");
   await page.locator("#import-json-file").setInputFiles({
-    name: "character.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state))
+    name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(state))
   });
   await page.getByRole("dialog", { name: "匯入預覽", exact: true })
     .getByRole("button", { name: "合併並匯入", exact: true }).click();
@@ -965,7 +965,7 @@ async function verifyAppearanceAndLayout(browser, page, url) {
       await saveRankLock.click();
       await page.evaluate(values => ["save-wis", "skill-運動"].forEach((id, index) => { document.getElementById(id).value = values[index]; }), original);
       await setAutomatic(true);
-      await page.waitForFunction(() => document.getElementById("save-wis").readOnly && !document.querySelector(".app-dialog[open], dialog.app-dialog[open]"));
+      await page.waitForFunction(() => document.getElementById("save-wis")?.readOnly && !document.querySelector(".app-dialog[open], dialog.app-dialog[open]"));
       // 自動計算開著時點數字是看計算說明，鎖不攔。
       assert.equal(await page.evaluate(() => { const el = document.querySelector('.skill-rank-lock[data-rank-lock="skills"]'); el.classList.remove("is-nudged"); document.getElementById("skill-運動").click(); return el.classList.contains("is-nudged"); }), false, "automatic numbers do not nudge the lock");
       await page.keyboard.press("Escape");
@@ -3335,7 +3335,7 @@ async function verifyUserBackground(browser, url) {
     assert.equal(Object.hasOwn(await autosave(), "__userContent"), false, "autosave never carries the library");
     await reloadWorkspaceSheet(page);
     await ready();
-    await page.waitForFunction(id => document.getElementById("background").value === id, USER_BACKGROUND.id);
+    await page.waitForFunction(id => document.getElementById("background")?.value === id, USER_BACKGROUND.id);
     assert.deepEqual(await read(), expected, "autosave restores the custom background");
     const json = await page.evaluate(() => collectJsonExportText().text);
     assert.deepEqual(JSON.parse(json).__userContent.backgrounds, [USER_BACKGROUND], "the JSON backup carries the library");
@@ -3400,7 +3400,7 @@ async function verifyUserBackground(browser, url) {
       await other.waitForFunction(() => window.UserContent?.getBackgrounds().length === 1);
       await other.evaluate(() => window.seedWorkspaceTestLibrary({ version: 1, feats: UserContent.getState().feats }));
     } finally { await other.close(); }
-    await page.waitForFunction(() => document.getElementById("background").selectedOptions[0]?.dataset.missingBackground === "true");
+    await page.waitForFunction(() => document.getElementById("background")?.selectedOptions[0]?.dataset.missingBackground === "true");
     assert.equal(await page.evaluate(() => getBackgroundRules(document.getElementById("background").value)), null);
 
     // 分享頁：作品只在頁面記憶體，名稱寫「(自創)」。
@@ -6482,7 +6482,7 @@ async function verifyAutoCalculatedChecks(browser, url) {
     await page.evaluate(toggle => document.getElementById(toggle).click(), TOGGLE);
     await page.getByRole("button", { name: "開啟並更新" }).click();
     await page.waitForFunction(toggle => document.getElementById(toggle).checked, TOGGLE);
-    await page.waitForFunction(() => document.getElementById("skill-隱匿").readOnly && document.getElementById("skill-隱匿").value === "+7");
+    await page.waitForFunction(() => document.getElementById("skill-隱匿")?.readOnly && document.getElementById("skill-隱匿")?.value === "+7");
     assert.equal(await page.locator("#calculate-skills-button").isVisible(), false);
     await page.evaluate(toggle => document.getElementById(toggle).click(), TOGGLE);
     assert.deepEqual([await value(TOGGLE), await value("skill-隱匿")], [false, "+7"], "turning off keeps the numbers");
@@ -8700,7 +8700,7 @@ async function verifySaveFormat(browser, url) {
       set("money-currency", "sp"); set("money-pp", "1"); set("money-adjust-gp", "9"); set("money-adjust-note", "同步");
       await saveAllFields();
       const share = collectShareState();
-      return { direct: Object.keys(collectStateObject()), autosave: JSON.parse(getStoredCharacterAutosave()),
+      return { direct: Object.keys(collectStateObject()), autosave: (await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id)).state,
         share };
     });
     const downloadCharacter = async () => {
@@ -8710,10 +8710,7 @@ async function verifySaveFormat(browser, url) {
         page.getByRole("dialog", { name: "匯出 JSON", exact: true }).getByRole("button", { name: "角色備份", exact: true }).click()]);
       return JSON.parse(await fs.promises.readFile(await download.path(), "utf8")).character.state;
     };
-    const importCharacter = async (value, name) => {
-      await page.locator("#import-json-file").setInputFiles({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value)) });
-      await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
-    };
+    const importCharacter = (value, name) => importWorkspaceCharacter(page, value, name);
     collected.exported = await downloadCharacter();
     for (const id of transientIds) {
       assert.equal(collected.direct.includes(id), false, `${id} is not collected`);
@@ -8730,7 +8727,7 @@ async function verifySaveFormat(browser, url) {
       "money-note": "舊帳", "money-amount": "5", "money-currency": "pp", "money-pp": "3", "money-adjust-cp": "4", "money-adjust-note": "舊調整",
       "money-balance-gp": "12" };
     await importCharacter(legacy, "legacy-transient.json");
-    await page.waitForFunction(() => document.getElementById("class").value === "wizard");
+    await page.waitForFunction(() => document.getElementById("class")?.value === "wizard");
     assert.deepEqual(await page.evaluate(() => ["spell-search", "equipment-search", "money-note", "money-amount", "money-currency", "money-pp", "money-adjust-cp", "money-adjust-note", "money-balance-gp", "level"]
       .map(id => document.getElementById(id).value)), ["", "", "", "0", "gp", "0", "0", "", "12", "2"], "legacy transient fields are ignored on load");
     assert.equal(await page.evaluate(async () => { await saveAllFields(); return Object.keys(JSON.parse(getStoredCharacterAutosave())).some(key => /^(?:spell-search|equipment-search|money-(?:note|amount|currency|pp|adjust-))/.test(key)); }), false,
@@ -8821,8 +8818,8 @@ async function verifySaveFormat(browser, url) {
     const legacyFile = { class: "druid", level: "4", race: "dwarf", background: "sage", "spellslot1-1": false, "spellslot1-2": true };
     await page.evaluate(() => { const entry = new URL(location.href); entry.searchParams.set("analytics", "owner"); history.replaceState(null, "", entry); });
     await importCharacter(legacyFile, "v0.json");
-    await page.waitForFunction(() => document.getElementById("class").value === "druid" && !autosaveRestoreBlocked);
-    assert.deepEqual(await page.evaluate(() => { const saved = JSON.parse(getStoredCharacterAutosave());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "druid" && !autosaveRestoreBlocked);
+    assert.deepEqual(await page.evaluate(async () => { const { state: saved } = await WorkspaceCharacters.get(WorkspaceCharacters.getActive().id);
       return [saved.__saveVersion, saved.level, saved.race, saved.__spellSlotsUsed, Object.hasOwn(saved, "spellslot1-2"), document.getElementById("spellslot1-1").checked, document.getElementById("spellslot1-2").checked]; }),
       [version, "4", "dwarf", { 1: 1 }, false, true, false], "version 0 JSON imports and is saved as the current version with used counts");
 
@@ -8844,7 +8841,7 @@ async function verifySaveFormat(browser, url) {
         const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
         await shared.goto(sharedUrl.href);
         if (expected) {
-          await shared.waitForFunction(value => window.SHARE_MODE === true && document.getElementById("class").value === value, expected);
+          await shared.waitForFunction(value => window.SHARE_MODE === true && document.getElementById("class")?.value === value, expected);
           assert.equal(await shared.locator("#level").inputValue(), "3", "version 0 share links restore");
         } else {
           const dialog = shared.getByRole("dialog", { name: "分享連結讀取失敗", exact: true });
@@ -9094,7 +9091,7 @@ async function verifyMulticlassSaveFormat(browser, url) {
     // autosave：重新整理後照樣還原。
     await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, character);
     await page.reload();
-    await page.waitForFunction(() => window.getCharacterClassEntries && !autosaveRestoreBlocked && document.getElementById("class").value === "fighter");
+    await page.waitForFunction(() => window.getCharacterClassEntries && !autosaveRestoreBlocked && document.getElementById("class")?.value === "fighter");
     assert.deepEqual(await page.evaluate(() => [getCharacterClassEntries().map(entry => entry.classId), getCharacterTotalLevel(), getCharacterHitDiceUsed("fighter"), getCharacterMulticlassState()]),
       [["fighter", "wizard", "rogue"], 10, 2, character.__multiclass], "autosave restores multiclass after reload");
 
@@ -9123,7 +9120,7 @@ async function verifyMulticlassSaveFormat(browser, url) {
     try {
       const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
       await shared.goto(sharedUrl.href);
-      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "fighter");
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class")?.value === "fighter");
       assert.deepEqual(await shared.evaluate(() => [getCharacterClassEntries().map(entry => entry.classId), getCharacterMulticlassState(), getCharacterHitDiceUsed("fighter"),
         setCharacterMulticlassState({ enabled: true, classes: [] }), setCharacterMulticlassOptions("wizard", null), setCharacterHitDiceUsed("fighter", 3), getCharacterHitDiceUsed("fighter")]),
       [["fighter", "wizard", "rogue"], character.__multiclass, 0, false, false, true, 3], "the share page restores the classes; only hit dice use can change there");
@@ -9152,7 +9149,7 @@ async function verifyMulticlassSaveFormat(browser, url) {
     try {
       const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = casterHash;
       await casterShare.goto(sharedUrl.href);
-      await casterShare.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "fighter");
+      await casterShare.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class")?.value === "fighter");
       assert.equal(await casterShare.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); return getCharacterTotalLevel(); }), 10);
     } finally { await casterShare.close(); }
     assert.deepEqual(pageErrors, [], "no page errors with several classes");
@@ -9456,7 +9453,7 @@ async function verifyMulticlassSheetUi(browser, url) {
     try {
       const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
       await shared.goto(sharedUrl.href);
-      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "druid" && document.getElementById("multiclass-class-0"));
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class")?.value === "druid" && document.getElementById("multiclass-class-0"));
       await shared.evaluate(() => openCharacterFeatures("class"));
       await shared.waitForTimeout(100);
       assert.deepEqual(await shared.evaluate(() => {
@@ -9469,7 +9466,7 @@ async function verifyMulticlassSheetUi(browser, url) {
       const landUrl = new URL(url); landUrl.searchParams.set("analytics", "owner"); landUrl.hash = landHash;
       await shared.goto("about:blank");
       await shared.goto(landUrl.href);
-      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "fighter" && document.getElementById("multiclass-druid-land-0"));
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class")?.value === "fighter" && document.getElementById("multiclass-druid-land-0"));
       assert.deepEqual(await shared.evaluate(() => { const land = document.getElementById("multiclass-druid-land-0"); return [land.value, land.disabled, land.inert]; }),
         ["arid", true, false], "the multiclass druid's land is locked on the share page");
     } finally { await shared.close(); }
@@ -9682,7 +9679,7 @@ async function verifyCharacterDataSafety(browser, url) {
       await page.locator("#import-json-file").setInputFiles({ name: "invalid.json", mimeType: "application/json", buffer });
       const dialog = page.getByRole("dialog", { name: "匯入失敗", exact: true });
       await dialog.getByRole("button", { name: "知道了", exact: true }).click();
-      await page.waitForFunction(() => document.getElementById("import-json-file").value === "");
+      await page.waitForFunction(() => document.getElementById("import-json-file")?.value === "");
       assert.equal(await page.locator("#class").inputValue(), "wizard");
       assert.equal(await page.evaluate(() => autosaveDirty), false, "failed file selection must not schedule a replacement autosave");
       assert.equal(await page.evaluate(() => getStoredCharacterAutosave()), saved);
@@ -9725,7 +9722,7 @@ async function verifyCharacterDataSafety(browser, url) {
     await page.getByRole("button", { name: "新增角色", exact: true }).waitFor();
     assert.equal(await page.locator(".workspace-character").count(), 2, "both the healthy and the unreadable record remain visible");
     await page.getByRole("button", { name: /安全測試/u }).click();
-    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && !autosaveRestoreBlocked);
+    await page.waitForFunction(() => document.getElementById("class")?.value === "wizard" && !autosaveRestoreBlocked);
     await assertSafeTag(page);
     assert.equal(await page.evaluate(() => saveAllFields()), true);
 
@@ -10123,12 +10120,12 @@ async function verifyUserFeatPersistence(browser, url) {
     // 重新整理後內容庫與選擇都回來。
     await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, userFeatCharacter());
     await gotoWorkspaceSheet(page, url);
-    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(content), "the library survives a reload");
     // 專長資源用掉的次數照職業資源：autosave 保留，分享不帶。
     await page.evaluate(() => { TabletopMode.setBuiltInResourceSpent("user-feat-guard001-r", 1, 2); return saveAllFields(); });
     await gotoWorkspaceSheet(page, url);
-    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => [TabletopMode.getBuiltInResourceSpent("user-feat-guard001-r"),
       Object.hasOwn(collectShareState(), "builtInResourceUsage"), JSON.stringify(collectShareState()).includes("user-feat-guard001-r")]),
       [1, false, false], "a used custom feat resource survives autosave and stays out of the share link");
@@ -10380,7 +10377,7 @@ async function verifyUserFeatPersistence(browser, url) {
     await page.evaluate(state => { applyStateObject(state); return saveAllFields(); }, userFeatCharacter({ "manual-feat-management": true,
       __managedFeatRows: [{ type: "general", value: "user-feat-guard001" }, { type: "origin", value: "user-feat-nightow1" }] }));
     await gotoWorkspaceSheet(page, url);
-    await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("manual-feat-management")?.checked && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => [collectManagedFeatRows().map(row => row.value), document.getElementById("feat-choice-fighter-level-4").value,
       document.querySelector('#feat-0 option:checked').textContent]),
       [["user-feat-guard001", "user-feat-nightow1"], "user-feat-guard001", "雙持防禦"], "both feat sets keep their custom feats");
@@ -10497,7 +10494,7 @@ async function verifyUserSubclass(browser, url) {
     await page.evaluate(async () => { document.getElementById("level").value = "7"; document.getElementById("level").dispatchEvent(new Event("change")); await saveAllFields(); });
     // autosave：重新整理後子職、玩家選都在。
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
     assert.deepEqual((await sheet()).picks, [["user-sc-rustblad-f1-pick-resistances-1", "fire", "true"]], "the autosave restores the subclass and its pick");
     // JSON：匯出帶 __userContentPicks 與整個內容庫；分享只帶用到的子職。
     assert.deepEqual(await page.evaluate(() => { const json = JSON.parse(collectJsonExportText().text); const share = collectShareState();
@@ -10845,7 +10842,7 @@ async function verifyUserSubclassCasting(browser, url) {
 
     // autosave：重新整理後子職、施法設定、準備的法術與上限都在。
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState() && !autosaveRestoreBlocked);
+    await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState() && !autosaveRestoreBlocked);
     assert.deepEqual(await rules(), { slots: [2, 0, 0, 0], limits: { cantrips: 2, prepared: 3, maxLevel: 1 }, capability: true,
       players: ["fire-bolt", "magic-missile"], available: 2, list: "法術清單：法師", message: true }, "autosave restores the casting subclass");
     // PDF：法術位照子職算（戰士本身沒有法術位）。
@@ -10858,7 +10855,7 @@ async function verifyUserSubclassCasting(browser, url) {
     await page.evaluate(async () => { await window.seedWorkspaceTestLibrary({ version: 1, feats: [] }); applyStateObject({ class: "wizard", level: "1" }); await saveAllFields(); });
     await importWorkspaceCharacter(page, exported);
     const importedUrl = currentTestUrl(page);
-    await page.waitForFunction(() => window.SpellManagement?.getEntries && document.getElementById("class").value === "fighter" && !autosaveRestoreBlocked && !autosaveClearing
+    await page.waitForFunction(() => window.SpellManagement?.getEntries && document.getElementById("class")?.value === "fighter" && !autosaveRestoreBlocked && !autosaveClearing
       && !sessionStorage.getItem("dnd.pendingJsonImport.v1"));
     assert.deepEqual((await rules()).limits, { cantrips: 2, prepared: 3, maxLevel: 1 }, "JSON import restores the casting subclass");
     // 分享：帶用到的子職（含施法設定）；分享頁照規則算，戰士不在換法術的職業表上，所以不能換法術。
@@ -11149,7 +11146,7 @@ async function verifyUserSubclassOptions(browser, url) {
     await page.evaluate(async () => { document.getElementById("level").value = "7"; document.getElementById("level").dispatchEvent(new Event("change")); await saveAllFields(); });
     // autosave、JSON、分享都帶 options。
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
     assert.deepEqual((await sheet()).saved, { [`${sc}-f1`]: { options: [`${sc}-f1-o3`] }, [`${sc}-f2`]: { options: [`${sc}-f2-o1`, `${sc}-f2-o4`, `${sc}-f2-o2`] }, [`${sc}-f3`]: { options: [`${sc}-f3-o1`] } },
       "the autosave restores the option picks");
     assert.deepEqual(await page.evaluate(sc => { const json = JSON.parse(collectJsonExportText().text); const share = collectShareState();
@@ -11287,7 +11284,7 @@ async function verifyUserGrantedShortRestSpells(browser, url) {
     await spendAll();
     await page.evaluate(() => saveAllFields());
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
+    await page.waitForFunction(() => document.getElementById("class")?.value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
     assert.deepEqual(await freeState(), expected([1, 1, 3]), "autosave keeps the used short-rest free casts");
     assert.deepEqual(await page.evaluate(() => [JSON.parse(collectJsonExportText().text).__userContent.feats[0].spells.map(row => row.use),
       collectShareState().__userContent.feats[0].spells.map(row => row.use)]),
@@ -11349,7 +11346,7 @@ async function verifyUserSpellLine(browser, url) {
     assert.deepEqual([hidden.feat, hidden.subclass, hidden.race, hidden.granted], [[], [], [], shown.granted], "hiding the line keeps the granted spells");
     // autosave、JSON、分享都保留。
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
+    await page.waitForFunction(() => document.getElementById("class")?.value === "ranger" && window.UserContent?.getState() && !autosaveRestoreBlocked);
     assert.deepEqual((await lines()).feat, [], "autosave keeps the setting");
     assert.deepEqual(await page.evaluate(() => {
       const json = JSON.parse(collectJsonExportText().text).__userContent;
@@ -11496,7 +11493,7 @@ async function verifyUserGrantedSpells(browser, url) {
     [["custom-spell-whisper01"], { "user-race-grants01-t1": { spell1: ["druidcraft"] } }, "charm-person", { "user-race-grants01-t1": { spell1: ["druidcraft"] } }, "cha"],
     "share carries the picks and the custom spell a used work names; JSON carries the picks");
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "ranger" && window.UserContent?.getState());
     const restored = await sheet();
     assert.deepEqual([restored.entries.map(entry => [entry[0], entry[6]]), restored.saved], [[["misty-step", "cha"], ["charm-person", "cha"], ["druidcraft", ""], ["speak-with-animals", ""]],
       { "user-race-grants01-t1": { spell1: ["druidcraft"] } }], "the autosave restores both kinds of picks");
@@ -11782,7 +11779,7 @@ async function verifyFontOfMagicSaves(browser, url) {
       await saveAllFields();
     });
     await reloadWorkspaceSheet(page);
-    await page.waitForFunction(() => document.getElementById("class").value === "sorcerer" && window.TabletopMode);
+    await page.waitForFunction(() => document.getElementById("class")?.value === "sorcerer" && window.TabletopMode);
     assert.deepEqual(await page.evaluate(() => collectStateObject().createdSpellSlots), { "3": { count: 1, used: 0 } }, "autosave keeps the temporary slots");
     assert.deepEqual(await page.evaluate(() => {
       const json = JSON.parse(collectJsonExportText().text);
@@ -11806,7 +11803,7 @@ async function verifyFontOfMagicSaves(browser, url) {
     try {
       const sharedUrl = new URL(url); sharedUrl.searchParams.set("analytics", "owner"); sharedUrl.hash = hash;
       await shared.goto(sharedUrl.href);
-      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class").value === "sorcerer");
+      await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class")?.value === "sorcerer");
       assert.deepEqual(await shared.evaluate(() => {
         const before = Object.hasOwn(collectStateObject(), "createdSpellSlots");
         TabletopMode.setBuiltInResourceSpent("sorcerer-sorcery-points", 0, 7);
@@ -11892,7 +11889,7 @@ async function verifyUserClassOptions(browser, url) {
     await page.evaluate(async () => { document.getElementById("level").value = "5"; document.getElementById("level").dispatchEvent(new Event("change")); await saveAllFields(); });
     // autosave、JSON、分享。
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "warlock" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "warlock" && window.UserContent?.getState());
     assert.deepEqual((await sheet()).saved, { invocations: ["user-co-rustgaze", "user-co-rustlink"] }, "the autosave restores the picks");
     assert.deepEqual(await page.evaluate(() => { const json = JSON.parse(collectJsonExportText().text); const share = collectShareState();
       return [json.__userClassOptions, json.__userContent.classOptions.length, share.__userClassOptions, share.__userContent.classOptions.map(option => option.id)]; }),
@@ -13103,7 +13100,7 @@ async function verifyOptionLibraries(browser, url) {
     // 三條存檔路：autosave、JSON（帶整個內容庫）、分享（只帶角色用到的庫與勾的選項）。
     await page.evaluate(() => saveAllFields());
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "warlock" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "warlock" && window.UserContent?.getState());
     const restored = await page.evaluate(() => {
       const json = JSON.parse(collectJsonExportText().text);
       const share = collectShareState();
@@ -14035,7 +14032,7 @@ async function verifyBeastFriend(browser, url) {
     assert.equal(await pickCard.locator(".app-dialog__actions button").textContent(), "選擇這隻", "the card in pick mode offers 選擇這隻");
     await pickCard.locator(".app-dialog__close").click();
     await picker.locator('.bestiary-viewer__item[data-creature-id="giant_spider"] .bestiary-viewer__choose').click();
-    await page.waitForFunction(() => document.getElementById("beastCompanion").value === "giant_spider");
+    await page.waitForFunction(() => document.getElementById("beastCompanion")?.value === "giant_spider");
     assert.deepEqual((await block()).current, "目前夥伴： 巨蜘蛛 CR 1・大型野獸 換一隻 解除", "the chosen companion shows with its CR, size and type");
     // 等級 5：上限 CR 1/4，保留並標示、提醒。
     await page.evaluate(() => { const level = document.getElementById("level"); level.value = "5"; level.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -14053,7 +14050,7 @@ async function verifyBeastFriend(browser, url) {
       "the CR range in pick mode stops at the cap");
     await picker.locator(".bestiary-viewer__filter-toggle").click();
     await picker.locator('.bestiary-viewer__item[data-creature-id="wolf"] .bestiary-viewer__choose').click();
-    await page.waitForFunction(() => document.getElementById("beastCompanion").value === "wolf");
+    await page.waitForFunction(() => document.getElementById("beastCompanion")?.value === "wolf");
     // 找不到的生物（之後的自訂生物、資料不在這個網站）：保留原值並標示。
     await page.evaluate(state => applyStateObject({ ...state, level: "13", beastCompanion: "user-creature-a1b2c3d4", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }), base);
     assert.deepEqual([(await block()).current, (await block()).warn, await issues(), await page.evaluate(() => collectStateObject().beastCompanion)],
@@ -14064,7 +14061,7 @@ async function verifyBeastFriend(browser, url) {
     // 存檔：autosave、JSON、分享（只在有異獸之友時帶）；拿掉專長時值保留。
     await page.evaluate(async state => { applyStateObject({ ...state, beastCompanion: "wolf", "derived-feat-ranger-level-4-user-pick-spellAbility-1": "cha" }); await saveAllFields(); }, base);
     await page.reload();
-    await page.waitForFunction(() => document.getElementById("class").value === "ranger" && document.getElementById("beastCompanion").value && window.SpellManagement?.getEntries);
+    await page.waitForFunction(() => document.getElementById("class")?.value === "ranger" && document.getElementById("beastCompanion")?.value && window.SpellManagement?.getEntries);
     assert.deepEqual(await page.evaluate(() => [document.getElementById("beastCompanion").value, JSON.parse(collectJsonExportText().text).beastCompanion, collectShareState().beastCompanion,
       SpellManagement.getEntries().filter(entry => entry.spellSource === "granted").map(entry => entry.castAbility || ""),
       JSON.parse(collectJsonExportText().text)["derived-feat-ranger-level-4-user-pick-spellAbility-1"]]), ["wolf", "wolf", "wolf", [""], "cha"],
@@ -14270,7 +14267,7 @@ async function verifyUserSubclassResources(browser, url) {
     await page.evaluate(async key => { TabletopMode.setBuiltInResourceSpent(key, 1, 2); await saveAllFields(); }, resourceKey);
     await page.reload();
     // 跑團狀態在角色欄位之後才套回來：等用掉的次數出現（一直沒出現就逾時失敗）。
-    await page.waitForFunction(key => document.getElementById("class").value === "fighter" && window.UserContent?.getState()
+    await page.waitForFunction(key => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState()
       && TabletopMode.getBuiltInResourceSpent(key) === 1, resourceKey);
     assert.deepEqual(await page.evaluate(key => [TabletopMode.getBuiltInResourceSpent(key), Object.hasOwn(collectShareState(), "builtInResourceUsage"),
       JSON.stringify(collectShareState()).includes(key), collectShareState().__userContent.subclasses[0].table[0].label], resourceKey),
@@ -14637,7 +14634,7 @@ async function verifyUserFeatShare(browser, url) {
     await otherTab.close();
     await page.goto("about:blank");
     await gotoWorkspaceSheet(page, url);
-    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "wizard" && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(local), "leaving share mode restores the viewer's own custom feats");
   } finally {
     await context.close();
@@ -14682,7 +14679,7 @@ async function verifyUserFixedBonusSavePaths(browser, url) {
     assert.deepEqual(JSON.parse(exported).__userContent.feats[0].grants, feat.grants, "JSON export keeps the fixed bonuses as written");
     // 重新整理：autosave 與裝置上的內容庫。
     await reloadShareTestPage(page);
-    await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
     assert.deepEqual(await numbers(page), expected, "autosave restores the same numbers");
     await page.evaluate(() => applyWorkspaceCharacterWithLibrary({ class: "wizard", level: "1", __userContent: { version: UserContent.VERSION } }));
     await page.evaluate(text => applyWorkspaceCharacterWithLibrary(JSON.parse(text)), exported);
@@ -15238,7 +15235,7 @@ async function verifyUserLibraryTabs(browser, url) {
     const other = await newTab();
     await other.goto(page.url());
     await other.waitForFunction(id => window.WorkspaceCharacters?.getActive()?.id === id
-      && document.getElementById("class").value === "fighter" && document.getElementById("alignment")?.dataset.autosaveBound === "true", roleId);
+      && document.getElementById("class")?.value === "fighter" && document.getElementById("alignment")?.dataset.autosaveBound === "true", roleId);
     const saveOther = async feats => {
       const result = await other.evaluate(feats => UserContent.replaceLibrary({ version: 1, feats }), feats);
       assert.equal(result.ok, true);
@@ -16237,7 +16234,7 @@ async function verifyUserFeatGrantLine(browser, url) {
       assert.deepEqual(await sheet(), expected, `the grant line is ${label} on the character sheet; picks and effects are unchanged`);
       // autosave：重新整理後照作品設定。
       await reloadShareTestPage(page);
-      await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
+      await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && window.UserContent?.getState());
       await ready();
       assert.deepEqual(await sheet(), expected, `autosave restores the ${label} grant line`);
       // JSON：匯出後清掉內容庫與原本角色的選擇，再透過工作區預覽匯入。
@@ -17116,7 +17113,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
       JSON.parse(collectJsonExportText().text).__userGrantedSaves]), [["con"], ["con"], ["con"]], "the ticked saves travel with autosave, share and JSON");
     await page.evaluate(() => saveAllFields());
     await gotoWorkspaceSheet(page, cardUrl);
-    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState() && typeof syncUserGrantedSaves === "function");
+    await page.waitForFunction(() => document.getElementById("class")?.value === "wizard" && window.UserContent?.getState() && typeof syncUserGrantedSaves === "function");
     assert.deepEqual((await sheet()).saves, ["con", "wis"], "reloading keeps the ticked save");
     await select("feat-choice-wizard-level-4", "");
     assert.deepEqual([(await sheet()).saves, await page.evaluate(() => Object.hasOwn(collectStateObject(), "__userGrantedSaves"))], [["wis"], false],
@@ -17179,7 +17176,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     assert.equal(JSON.parse(json).__userContent.feats[0].future.note, "之後的版本才用", "JSON export keeps unknown fields");
     await gotoWorkspaceSheet(page, cardUrl);
-    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "wizard" && window.UserContent?.getState());
     assert.deepEqual([await options(), await page.evaluate(() => UserContent.getState().feats[0].future)], [["cold", "fire"], { note: "之後的版本才用" }],
       "autosave restores each slot's option and the unknown field");
     await page.evaluate(() => applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
@@ -17231,7 +17228,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
     await page.evaluate(() => saveAllFields());
     const extraJson = await page.evaluate(() => collectJsonExportText().text);
     await gotoWorkspaceSheet(page, cardUrl);
-    await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("class")?.value === "wizard" && window.UserContent?.getState());
     assert.deepEqual([await extraState(), (await issues()).filter(message => message.includes("不再生效")).length], [["fire", false, true, ["cold"]], 1],
       "reloading keeps the extra pick, marked and not counted");
     await page.evaluate(() => applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "1", "feat-choice-wizard-level-4": "", "feat-choice-wizard-level-8": "" }));
@@ -17257,7 +17254,7 @@ async function verifyUserFeatGrantEffects(browser, url) {
       { type: "origin", value: "警覺" }] };
     await page.evaluate(async state => { await applyWorkspaceCharacterWithLibrary(state); await saveAllFields(); }, managed);
     await gotoWorkspaceSheet(page, cardUrl);
-    await page.waitForFunction(() => document.getElementById("manual-feat-management").checked && window.UserContent?.getState());
+    await page.waitForFunction(() => document.getElementById("manual-feat-management")?.checked && window.UserContent?.getState());
     const manual = await page.evaluate(() => {
       const state = collectStateObject();
       return { rows: state.__managedFeatRows.map(({ value, userPicks, userMasteries }) => [value, userPicks, userMasteries]),
@@ -17362,7 +17359,7 @@ async function verifyUserRace(browser, url) {
     // autosave → 重新整理、JSON、分享。
     await page.evaluate(() => saveAllFields());
     await page.reload();
-    await page.waitForFunction(() => window.UserContent?.getRaces().length === 1 && document.getElementById("race").value);
+    await page.waitForFunction(() => window.UserContent?.getRaces().length === 1 && document.getElementById("race")?.value);
     assert.deepEqual(await read(), expected, "autosave restores the custom race and size");
     const json = await page.evaluate(() => collectJsonExportText().text);
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
