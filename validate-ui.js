@@ -2980,6 +2980,11 @@ async function verifyFeatureChoiceDisclosures(browser, url) {
         const details = page.locator("#" + disclosureId);
         const summary = details.locator(":scope > summary");
         const input = page.locator("#" + outputId).locator(inputSelector).first();
+        const preferenceKey = await details.getAttribute("data-feature-choice-disclosure");
+        const waitForPreference = open => page.waitForFunction(({ key, open }) => {
+          const preferences = JSON.parse(dndStorage.getItem(FEATURE_CHOICE_DISCLOSURE_STATE_KEY) || "{}");
+          return preferences[key] === open;
+        }, { key: preferenceKey, open });
         assert.equal(await details.evaluate(el => el.open), true, "options start expanded");
         await input.check();
         const inputId = await input.getAttribute("id");
@@ -2989,6 +2994,7 @@ async function verifyFeatureChoiceDisclosures(browser, url) {
         await summary.focus();
         await page.keyboard.press("Space");
         await page.waitForFunction(id => !document.getElementById(id).open, disclosureId);
+        await waitForPreference(false);
         assert.equal(await input.isVisible(), false, "closed disclosure hides checkbox list");
         assert.equal(await page.locator("#" + summaryId).isVisible(), true, "chosen content remains visible");
         assert.equal(await page.locator("#" + summaryId).innerText(), selectedText);
@@ -3007,9 +3013,11 @@ async function verifyFeatureChoiceDisclosures(browser, url) {
         assert.equal(await page.locator("#" + inputId).isChecked(), true, "selected options survive reload");
         await summary.click();
         assert.equal(await details.evaluate(el => el.open), true);
+        await waitForPreference(true);
         await page.locator("#" + inputId).uncheck();
         assert.equal((await page.locator("#" + summaryId).innerText()).includes("尚未勾選"), true);
         await summary.click();
+        await waitForPreference(false);
         await page.keyboard.press("Escape");
       }
       await page.evaluate(() => dndStorage.removeItem(FEATURE_CHOICE_DISCLOSURE_STATE_KEY));
