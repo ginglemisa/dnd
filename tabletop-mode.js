@@ -554,6 +554,20 @@
     return `${spent ? "已使用" : "使用"} 1 次免費施法${source ? `，來源為${source}` : ""}`;
   }
 
+  function spendCastControl(resourceId) {
+    if (resourceId.startsWith(CREATED_SPELL_SLOT_PREFIX)) {
+      if (!useCreatedSpellSlot(Number(resourceId.slice(CREATED_SPELL_SLOT_PREFIX.length)))) return false;
+      markStateChanged();
+    } else {
+      const control = typeof document !== "undefined" ? document.getElementById(resourceId) : null;
+      if (typeof HTMLInputElement === "undefined" || !(control instanceof HTMLInputElement)
+        || control.type !== "checkbox" || control.disabled || control.checked) return false;
+      control.checked = true;
+      dispatchCanonicalCastUpdate(control);
+    }
+    return true;
+  }
+
   function validateSpellCastSelection(options = {}, selection = {}) {
     const methodId = String(selection.method || "");
     const methods = Array.isArray(options.methods) ? options.methods : [];
@@ -603,21 +617,8 @@
       const spent = getBuiltInResourceSpent(key);
       if (!spec || spent >= spec.maximum) return Object.freeze({ ok: false, reason: "resource-changed" });
       setBuiltInResourceSpent(key, spent + 1, spec.maximum);
-    } else if (validated.resourceId.startsWith(CREATED_SPELL_SLOT_PREFIX)) {
-      // 魔力泉湧生成的臨時法術位（先扣臨時的）。
-      if (!useCreatedSpellSlot(Number(validated.resourceId.slice(CREATED_SPELL_SLOT_PREFIX.length)))) return Object.freeze({ ok: false, reason: "resource-changed" });
-      markStateChanged();
-    } else if (validated.resourceId) {
-      const resourceId = validated.resourceId;
-      const canonical = typeof document !== "undefined" ? document.getElementById(resourceId) : null;
-      const isCheckbox = typeof HTMLInputElement !== "undefined"
-        && canonical instanceof HTMLInputElement
-        && canonical.type === "checkbox";
-      if (!isCheckbox || canonical.disabled || canonical.checked) {
-        return Object.freeze({ ok: false, reason: "resource-changed" });
-      }
-      canonical.checked = true;
-      dispatchCanonicalCastUpdate(canonical);
+    } else if (validated.resourceId && !spendCastControl(validated.resourceId)) {
+      return Object.freeze({ ok: false, reason: "resource-changed" });
     }
 
     return Object.freeze({ ...validated, fiendishVigor: Boolean(getCurrentFiendishVigorCastLevel(entry)) });
@@ -1433,8 +1434,9 @@
       sources: item.sources
     }));
     const temporaryHp = data?.temporaryHp ?? definition.start?.temporaryHp ?? 0;
-    const stateGrants = definition.owner?.kind === "user-class" ? getEffectSources([id]).filter(entry => entry.state === id) : [];
-    const preview = definition.owner?.kind === "user-class" ? {
+    const hasGrantPreview = ["user-class", "user-feat"].includes(definition.owner?.kind);
+    const stateGrants = hasGrantPreview ? getEffectSources([id]).filter(entry => entry.state === id) : [];
+    const preview = hasGrantPreview ? {
       blocksCasting: definition.blocksCasting === true,
       effects: globalScope.UserContent?.formatStateGrantSummary?.(stateGrants) || []
     } : null;
@@ -2115,10 +2117,11 @@
     return { ok: false, reason: "無法儲存成品。物品欄沒有變更。請重試。" };
   }
 
-  function getPermanentSpellSlotChoices({ bank: wantedBank, minLevel }) {
-    // 只有契約法術位時，法術頁沿用一般格的 DOM；臨時法術位始終不列入這項操作。
+  function getSpellSlotSpendChoices({ bank: wantedBank, minLevel, includeCreated = false }) {
+    // 只有契約法術位時，法術頁沿用一般格的 DOM。
     const { slotsArePact } = globalScope.getCharacterSpellSlots(null, { blank: 0 });
-    const groups = getCanonicalSpellSlotGroups().map(group => ({ ...group, pact: slotsArePact }));
+    const groups = (includeCreated ? getCastSlotGroups() : getCanonicalSpellSlotGroups())
+      .map(group => ({ ...group, pact: slotsArePact }));
     const separatePact = getCanonicalPactSlotGroup();
     if (separatePact) groups.push(separatePact);
     return groups.flatMap(({ level, pact, controls }) => {
@@ -2128,6 +2131,21 @@
       return available.length ? [{ id: available[0].id, bank, level, remaining: available.length,
         label: `${pact ? "契約" : "一般"} ${level} 環` }] : [];
     });
+  }
+
+  const getPermanentSpellSlotChoices = options => getSpellSlotSpendChoices(options);
+
+  function getActionSpellSlotChoices(minLevel) {
+    if (!Number.isInteger(minLevel) || minLevel < 1 || minLevel > 9) return [];
+    return getSpellSlotSpendChoices({ bank: "either", minLevel, includeCreated: true })
+      .map(slot => ({ ...slot, label: `${slot.level} 環${slot.bank === "pact" ? "契約" : ""}法術位` }))
+      .sort((a, b) => a.level - b.level);
+  }
+
+  function spendActionSpellSlot(minLevel, selection) {
+    const slot = getActionSpellSlotChoices(minLevel).find(choice => choice.id === selection?.id && choice.bank === selection.bank
+      && choice.level === selection.level && choice.remaining === selection.remaining);
+    return Boolean(slot && spendCastControl(slot.id));
   }
 
   function getChargeConversionContext(featureId) {
@@ -8237,6 +8255,8 @@
     createRuleSummaryItem: createDefenseSummaryItem,
     getCanonicalSpellSlotGroups,
     getCanonicalPactSlotGroup,
+    getActionSpellSlotChoices,
+    spendActionSpellSlot,
     getCreatedSpellSlots,
     setCreatedSpellSlotUsed,
     getFontOfMagicContext,

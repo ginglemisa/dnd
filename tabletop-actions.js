@@ -1012,6 +1012,10 @@
     }
     if (option.stateId && globalScope.TabletopStates?.appendActionControl(description, option.stateId)) return description;
     if (option.featureId) appendFontOfMagicControl(description, option);
+    if (option.spellSlotMinLevel) {
+      appendActionSpellSlotControl(description, option);
+      return description;
+    }
     const resource = getActionResourceState(option);
     // 自訂子職的按鈕扣的資源還沒有（例如職業資源要更高等級才有）：照樣寫出來，但不能用。
     if (!resource && option.userFeature && option.resourceKey) {
@@ -1416,6 +1420,82 @@
       }];
     }
     return undefined;
+  }
+
+  function appendActionSpellSlotControl(description, option) {
+    const minLevel = option.spellSlotMinLevel;
+    const available = globalScope.TabletopMode.getActionSpellSlotChoices(minLevel).length > 0;
+    const status = `消耗 1 個 ${minLevel} 環以上法術位`;
+    const control = createElement("div", "tabletop-action-resource-control");
+    const button = createElement("button", "tabletop-compact-button tabletop-action-resource-use", "使用能力");
+    button.type = "button";
+    button.disabled = !available || Boolean(option.resolutionUnavailable);
+    button.addEventListener("click", () => void requestActionSpellSlotUse(option, button));
+    control.append(createElement("span", "tabletop-action-resource-status", [status,
+      available ? "" : "沒有可用法術位", option.resolutionUnavailable].filter(Boolean).join(" · ")), button);
+    description.appendChild(control);
+  }
+
+  async function requestActionSpellSlotUse(option, trigger) {
+    const key = option.preferenceKey;
+    const minLevel = option.spellSlotMinLevel;
+    const mode = globalScope.TabletopMode;
+    const slots = mode.getActionSpellSlotChoices(minLevel);
+    if (!slots.length || runningActions.has(key) || option.resolutionUnavailable) return;
+    const openedMode = currentMode;
+    const resolution = globalScope.TabletopResolution;
+    const steps = getActionResolution(option);
+    const describeDice = action => !steps?.length && action.dice ? globalScope.UserContent.describeActionDice(action) : null;
+    const dice = describeDice(option);
+    const snapshot = (action, preview) => JSON.stringify([globalScope.WorkspaceCharacters?.getActive()?.id,
+      action.key, action.label, action.spellSlotMinLevel, action.dice, getActionResolution(action), preview?.ok, preview?.text]);
+    const expected = snapshot(option, dice);
+    const title = option.label.replace(/^等級\s*\d+\s*[：:]\s*/u, "");
+    const field = createElement("label", "tabletop-cast-form__field");
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", "使用環位");
+    select.append(...slots.map((slot, index) => new Option(`${slot.label}（剩餘 ${slot.remaining}）`, String(index))));
+    field.append(createElement("span", "", "使用環位"), select);
+    const target = steps?.length ? resolution.createHealingTargetControl(steps) : null;
+    runningActions.add(key);
+    try {
+      const confirmed = await globalScope.AppDialog.showContent({
+        title: `使用${title}`,
+        message: [`消耗 1 個法術位，最低 ${minLevel} 環。`, dice?.text].filter(Boolean).join(" "),
+        cancelLabel: "取消",
+        confirmLabel: "使用能力",
+        dismissOnBackdrop: false,
+        trigger,
+        renderContent(body) {
+          body.append(field);
+          if (target) body.append(target.element);
+        },
+        resolveConfirm() {
+          const slot = select.value && slots[Number(select.value)];
+          const healingTarget = target?.read();
+          return slot && (!target || healingTarget) ? { slot, healingTarget } : false;
+        }
+      });
+      if (!confirmed) return;
+      const { slot, healingTarget } = confirmed;
+      const commit = () => {
+        const current = getModeOptionSet(openedMode).visible.find(action => action.preferenceKey === key);
+        if (current && !current.resolutionUnavailable && snapshot(current, describeDice(current)) === expected
+          && mode.spendActionSpellSlot(minLevel, slot)) return true;
+        globalScope.AppDialog.notify("能力或法術位已變更。這次沒有消耗法術位，也沒有擲骰。", { tone: "warning" });
+        renderActionPanel(currentMode);
+        return false;
+      };
+      const spend = `消耗 1 個 ${slot.label}（${slot.remaining} → ${slot.remaining - 1}）`;
+      if (steps?.length) {
+        await resolution.run(steps, { title, trigger, summary: spend + "。", sourceLabel: title, healingTarget, commit });
+      } else if (commit()) {
+        globalScope.AppDialog.notify(`已使用${title}；${spend}。`, { tone: "success" });
+        if (dice) globalScope.UserContent.rollUserDice(option.dice, option.label, option);
+      }
+    } finally {
+      runningActions.delete(key);
+    }
   }
 
   async function requestActionResolutionUse(option, trigger, readCurrentOption = null) {

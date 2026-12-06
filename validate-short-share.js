@@ -179,7 +179,7 @@ async function testWorker(worker) {
   const prior = await getCode(await send(post(JSON.stringify({ __saveVersion: 8, __shareStateVersion: 1 }))));
   assert.match(await getCode(await send(post(JSON.stringify({ __saveVersion: 9, __shareStateVersion: 1 })))), /^[0-9A-Za-z]{7}$/u);
   assert.equal((await read(prior)).status, 200, "older pages can still create v8 shares");
-  const future = { ...snapshot, __saveVersion: 11, futureField: { example: true } };
+  const future = { ...snapshot, __saveVersion: 12, futureField: { example: true } };
   const futureCode = await getCode(await send(post(JSON.stringify(future))));
   assert.deepEqual(await (await read(futureCode)).json(), future, "a newer character snapshot round-trips under the same share format");
   const attachments = { ...snapshot, __shareAttachments: {

@@ -171,6 +171,7 @@
         source: action.source === "invocation" ? "invocation" : "class",
         ...(action.legacyKeys ? { legacyKeys: Object.freeze([...action.legacyKeys]) } : {}),
         ...(action.resource ? { resourceKey: action.resource } : {}),
+        ...(action.spellSlotMinLevel ? { spellSlotMinLevel: action.spellSlotMinLevel } : {}),
         // 自訂子職的按鈕（user-content.js 掛上）：扣的資源名稱與點數、骰式，跑團用那個子職的名稱填數字（userFeature）。
         ...(action.resourceLabel ? { resourceLabel: action.resourceLabel } : {}),
         ...(action.cost || action.resourceCost ? { resourceCost: action.cost || action.resourceCost } : {}),
@@ -669,6 +670,7 @@
         requiredLevel: rule.level,
         ...(rule.legacyKeys ? { legacyKeys: rule.legacyKeys } : {}),
         ...(rule.resourceKey ? { resourceKey: rule.resourceKey } : {}),
+        ...(rule.spellSlotMinLevel ? { spellSlotMinLevel: rule.spellSlotMinLevel } : {}),
         ...(rule.resourceCost ? { resourceCost: rule.resourceCost } : {}),
         ...(rule.stateId ? { stateId: rule.stateId } : {}),
         ...(rule.while ? { while: rule.while } : {}),

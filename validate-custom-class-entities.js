@@ -149,7 +149,7 @@ async function verifyLegacyTab(browser, old, current, useLocks) {
     }, { role: ROLE, works: ARCHIVE_WORKS, entities: OWNED });
     assert.equal(saved, true);
     const protectedState = await readWorkspace(next);
-    assert.equal(protectedState.roles[0].state.__saveVersion, 10);
+    assert.equal(protectedState.roles[0].state.__saveVersion, 11);
     assert.equal(protectedState.roles[0].state.class, "fighter");
     assert.deepEqual(protectedState.roles[0].state.userClassEntities, OWNED);
     assert.deepEqual(protectedState.library.classes, []);

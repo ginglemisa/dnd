@@ -15715,7 +15715,7 @@ async function verifyWorkspaceLibraryRetention(browser, url) {
   console.log("Workspace library retention: embedded legacy works migrate once, collisions preserve both versions, and deleting the role preserves the shared library.");
 }
 
-// 內容庫的版本轉換（user-content.js 的 LIBRARY_MIGRATIONS，純 Node）：驗證實際的 1 → 2 轉換，再加測一個模擬的 2 → 3 轉換，
+// 內容庫的版本轉換（user-content.js 的 LIBRARY_MIGRATIONS，純 Node）：驗證實際的轉換，再模擬下一版的轉換，
 // 第 1 版的資料（舊備份、舊分享連結）先轉換再驗證、轉換不改傳入的資料；比程式新的是 newer；少了轉換、版本不是正整數都讀不懂。
 function verifyUserLibraryMigrations() {
   const source = fs.readFileSync(path.join(__dirname, "user-content.js"), "utf8");
@@ -15733,29 +15733,29 @@ function verifyUserLibraryMigrations() {
   const plain = value => JSON.parse(JSON.stringify(value));
   const feat = { id: "user-feat-migrate1", name: "舊版", type: "general", effects: [{ name: "效果", text: "說明" }] };
   const current = load([]);
-  assert.equal(current.VERSION, 3);
-  assert.deepEqual([1, 2, 3, 4, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
-    ["ok", "ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
+  assert.equal(current.VERSION, 4);
+  assert.deepEqual([1, 2, 3, 4, 5, 0, 1.5].map(version => current.inspectLibrary({ version, feats: [feat] }).status),
+    ["ok", "ok", "ok", "ok", "newer", "invalid", "invalid"], "only whole versions from 1 up to the current one are readable");
   const old = { version: 1, feats: [feat], companions: [{ id: "user-pet-aaaaaaaa" }] };
   const before = JSON.stringify(old);
   const inspected = current.inspectLibrary(old);
   assert.equal(inspected.status, "ok", "a version 1 library is migrated, then validated");
-  const expected = { version: 3, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
+  const expected = { version: 4, feats: [feat], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [],
     companions: old.companions };
   assert.deepEqual(plain(inspected.library), expected, "the migration adds an empty classes array and preserves existing and unknown works");
   assert.equal(current.inspectLibrary({ ...old, classes: [{ id: "user-cl-badclass" }] }).status, "invalid", "existing class records in a v1 payload are validated");
   assert.equal(JSON.stringify(old), before, "the migration returns a new object and leaves the input untouched");
-  const updateVersion = ["const VERSION = 3;", "const VERSION = 4;"];
+  const updateVersion = ["const VERSION = 4;", "const VERSION = 5;"];
   const migrationStart = "function migrateLibrary(value) {";
-  const v4WithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
+  const v5WithMigration = load([updateVersion, ["const LIBRARY_MIGRATIONS =", "const previousMigrations ="],
     [migrationStart, `const LIBRARY_MIGRATIONS = Object.freeze({ ...previousMigrations,
-      3: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "四" })) }) });
+      4: library => ({ ...library, feats: (library.feats || []).map(item => ({ ...item, name: item.name + "五" })) }) });
     ${migrationStart}`]]);
-  assert.deepEqual(plain(v4WithMigration.inspectLibrary(old).library), { ...expected, version: 4, feats: [{ ...feat, name: "舊版四" }] },
+  assert.deepEqual(plain(v5WithMigration.inspectLibrary(old).library), { ...expected, version: 5, feats: [{ ...feat, name: "舊版五" }] },
     "migration runs every step through the current version");
-  // 少了第 3 版 → 第 4 版的轉換，所有舊版都讀不懂（不會悄悄當成空的）。
-  const v4 = load([updateVersion]);
-  assert.deepEqual([1, 2, 3].map(version => v4.inspectLibrary({ version, feats: [] }).status), ["invalid", "invalid", "invalid"],
+  // 少了第 4 版 → 第 5 版的轉換，所有舊版都讀不懂（不會悄悄當成空的）。
+  const v5 = load([updateVersion]);
+  assert.deepEqual([1, 2, 3, 4].map(version => v5.inspectLibrary({ version, feats: [] }).status), ["invalid", "invalid", "invalid", "invalid"],
     "a missing migration step makes the library unreadable");
   // 自訂生物（5c）沒有加 version：舊版頁面（KINDS 沒有 creatures）把它當成不認得的種類原樣保存（鍵都是英文、不超過深度上限）。
   const oldPage = load([['"classOptions", "creatures", "optionLibraries"]);', '"classOptions"]);'], ['else if (kind === "creatures") {', 'else if (kind === "creatures-not-in-old-pages") {'],

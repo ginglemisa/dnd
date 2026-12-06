@@ -1486,6 +1486,176 @@ async function testClassActionAuthor(browser, url) {
   }
 }
 
+async function testSpellSlotActions(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  const id = "user-cl-slotcast";
+  const subclassId = "user-sc-slotcast";
+  try {
+    await boot(page, url);
+    await page.evaluate(async ({ id, subclassId }) => {
+      const feature = { n: 1, level: 3, name: "潮光", text: "消耗法術位激發潮光。", actionSeq: 1 };
+      const classes = [{ id, name: "潮光術士", shortName: { medium: "潮光", narrow: "潮", pdf: "潮" }, hitDie: 8,
+        primaryAbility: { all: ["感知"] }, saves: ["敏捷", "感知"], skills: { choose: 2, from: ["察覺", "求生"] },
+        proficiencies: {}, multiclass: {}, subclassLevels: [3], spellcasting: { progression: "none" }, featureSeq: 1,
+        features: [{ ...feature, actions: [{ n: 1, level: 3, mode: "action", label: "引潮", dice: "1d6" }] }] }];
+      const subclasses = [{ id: subclassId, class: id, name: "潮光學派", shortName: "潮光", featureSeq: 1,
+        features: [{ ...feature, name: "潮光餘波", actions: [{ n: 1, level: 3, mode: "action", label: "放出餘光",
+          resolution: [{ effect: { kind: "damage", fixed: 3, damageType: "radiant" } }] }] }] }];
+      if (!(await UserContent.replaceLibrary({ version: 3, classes, subclasses })).ok) throw new Error("Could not create spell slot action fixtures.");
+      void UserClassEditor.open({ classId: id });
+    }, { id, subclassId });
+    const configureCost = async (button, level) => {
+      const row = dialog(page).getByRole("group", { name: "跑團按鈕 1", exact: true });
+      const minimum = row.getByLabel("最低環位", { exact: true });
+      await minimum.waitFor({ state: "hidden" });
+      await row.getByLabel("使用時消耗", { exact: true }).selectOption("spellSlot");
+      assert.deepEqual(await minimum.locator("option").allTextContents(), Array.from({ length: 9 }, (_, i) => `${i + 1} 環`));
+      await minimum.selectOption(String(level));
+      for (const width of [375, 1280]) {
+        await page.setViewportSize({ width, height: 812 });
+        assert.equal(await row.evaluate(element => element.scrollWidth <= element.clientWidth + 1), true, `slot controls fit ${width}px`);
+      }
+      await page.setViewportSize({ width: 375, height: 812 });
+      await action(page, button).click();
+      await minimum.waitFor({ state: "hidden" });
+    };
+    await configureCost("儲存職業", 2);
+    await page.evaluate(id => { void UserContent.openSubclassEditor(id); }, subclassId);
+    await dialog(page).locator("summary").filter({ hasText: "等級 3：潮光餘波" }).click();
+    await configureCost("儲存子職", 3);
+    assert.deepEqual(await page.evaluate(() => [UserContent.getClasses()[0], UserContent.getState().subclasses[0]]
+      .map(work => work.features[0].actions[0].use)), [{ from: "spellSlot", minLevel: 2 }, { from: "spellSlot", minLevel: 3 }]);
+    await page.evaluate(async ({ id, subclassId }) => {
+      await applyStateObject({ class: id, level: "3", subclass: subclassId, race: "human", background: "sage",
+        __multiclass: { enabled: true, classes: [{ classId: "sorcerer", level: 5 }, { classId: "warlock", level: 3 }] } });
+      DiceRoller.setEnabled(true);
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("actions");
+    }, { id, subclassId });
+    await page.locator("#tabletop-action-tab-action").click();
+    const panel = page.locator("#tabletop-action-panel-action");
+    const chooseAction = key => panel.locator(`[data-action-option-key="${key}-f1-a1"]`).click();
+    const use = panel.getByRole("button", { name: "使用能力", exact: true });
+    const slot = () => dialog(page).getByLabel("使用環位", { exact: true });
+    const spent = () => page.evaluate(() => {
+      const state = collectStateObject();
+      return [state.__spellSlotsUsed, state.__pactSlotsUsed || 0, JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]").length];
+    });
+    await chooseAction(id);
+    assert.equal(await panel.locator(".tabletop-user-dice__roll").count(), 0, "the authored dice cannot bypass the slot cost");
+    await use.click();
+    await slot().waitFor();
+    assert.deepEqual(await slot().locator("option").allTextContents(), ["2 環法術位（剩餘 3）", "2 環契約法術位（剩餘 2）", "3 環法術位（剩餘 2）"]);
+    await action(page, "取消").click();
+    assert.deepEqual(await spent(), [{}, 0, 0]);
+    await use.click();
+    await slot().selectOption({ label: "2 環契約法術位（剩餘 2）" });
+    await action(page, "使用能力").click();
+    await page.waitForFunction(() => collectStateObject().__pactSlotsUsed === 1);
+    assert.deepEqual(await spent(), [{}, 1, 1]);
+    if (await page.locator("#dice-roller-modal").isVisible()) await page.locator("#dice-roller-close").click();
+
+    await chooseAction(subclassId);
+    await use.click();
+    await slot().waitFor();
+    assert.deepEqual(await slot().locator("option").allTextContents(), ["3 環法術位（剩餘 2）"]);
+    await page.evaluate(() => document.getElementById("spellslot3-1").click());
+    await action(page, "使用能力").click();
+    await page.getByText("能力或法術位已變更。這次沒有消耗法術位，也沒有擲骰。", { exact: true }).waitFor();
+    assert.deepEqual(await spent(), [{ 3: 1 }, 1, 1]);
+    await use.click();
+    await action(page, "使用能力").click();
+    await page.locator(".dice-roller-automated-result").getByText("3（固定值）").waitFor();
+    assert.deepEqual(await spent(), [{ 3: 2 }, 1, 2]);
+    await page.locator("#dice-roller-close").click();
+    assert.equal(await use.isDisabled(), true);
+    assert.equal(await page.evaluate(() => TabletopMode.createSpellSlotFromPoints(2).ok), true);
+    await chooseAction(id);
+    await use.click();
+    await slot().selectOption({ label: "2 環法術位（剩餘 4）" });
+    await action(page, "使用能力").click();
+    await page.waitForFunction(() => collectStateObject().createdSpellSlots?.[2]?.used === 1);
+    assert.deepEqual(await spent(), [{ 3: 2 }, 1, 3], "the temporary slot is spent before a regular 2nd-level slot");
+    assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+    await boot(page, url);
+    assert.deepEqual(await spent(), [{ 3: 2 }, 1, 3]);
+    assert.deepEqual(await page.evaluate(() => collectStateObject().createdSpellSlots), { 2: { count: 1, used: 1 } });
+    console.log("自創職業與子職按鈕：編輯最低環位、一般／契約／臨時法術位、取消、確認前資源變更、擲骰結算與重開通過。");
+  } finally {
+    await page.context().close();
+  }
+}
+
+async function testFeatToggleState(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 375, height: 812 }, reducedMotion: "reduce" });
+  try {
+    await boot(page, url);
+    const id = "user-feat-tidemark";
+    await page.evaluate(async id => {
+      const feat = { id, name: "潮痕之姿", type: "general", effects: [{ name: "潮痕", text: "在身上形成潮痕。" }],
+        resource: { uses: { kind: "fixed", count: 2 }, recover: { short: 0 } } };
+      if (!(await UserContent.replaceLibrary({ version: 3, feats: [feat] })).ok) throw new Error("Could not create the feat fixture.");
+      void UserContent.openFeatEditor(id);
+    }, id);
+    const stateEditor = dialog(page).getByRole("group", { name: "開關狀態（選填）" });
+    await stateEditor.getByLabel("在跑團模式中手動啟用或結束").check();
+    await stateEditor.getByLabel("狀態名稱").fill("潮痕");
+    await stateEditor.getByLabel("啟用時消耗").selectOption("self");
+    await stateEditor.getByLabel("啟用時獲得臨時 HP").selectOption("fixed");
+    await stateEditor.getByLabel("臨時 HP（1～50）").fill("5");
+    await action(page, "＋ 新增一組效果").click();
+    const stateGrants = dialog(page).locator(".user-content-state-grants");
+    await stateGrants.getByLabel("狀態", { exact: true }).selectOption(id);
+    await stateGrants.locator('select[id$="-grant-add"]').selectOption("acBonus");
+    await stateGrants.getByLabel("AC 加值", { exact: true }).selectOption("2");
+    await action(page, "儲存專長").click();
+    await stateEditor.waitFor({ state: "hidden" });
+    await page.evaluate(id => {
+      applyStateObject({ class: "fighter", level: "4", race: "human", "feat-choice-fighter-level-4": id });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("overview");
+    }, id);
+    const card = page.locator(`[data-tabletop-state="${id}"]:visible`);
+    await card.getByRole("button", { name: "啟動潮痕" }).click();
+    assert.match(await dialog(page).innerText(), /將消耗 1 次.*2 → 1/u);
+    assert.match(await dialog(page).innerText(), /AC 加值：\+2/u);
+    await action(page, "啟動潮痕").click();
+    await page.waitForFunction(id => TabletopMode.isStateActive(id), id);
+    assert.deepEqual(await page.evaluate(id => [TabletopMode.getBuiltInResourceSpent(id + "-r"), TabletopMode.collectState().temporaryHp], id), [1, 5]);
+    assert.deepEqual(await page.evaluate(id => TabletopMode.getEffectSources().filter(entry => entry.state === id).map(entry => entry.effects), id),
+      [{ acBonus: { value: 2 } }]);
+    const download = await exportCharacter(page);
+    const backup = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+    assert.deepEqual(backup.character.state.activeStates, [{ id }]);
+    assert.equal(backup.library.feats[0].state.label, "潮痕");
+    const share = await page.evaluate(() => collectShareState());
+    assert.equal(share.activeStates, undefined);
+    assert.equal(share.__userContent.feats[0].state.label, "潮痕");
+    const viewer = await browser.newPage();
+    try {
+      const sharedUrl = new URL(url);
+      sharedUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+      await boot(viewer, sharedUrl.href);
+      await viewer.waitForFunction(id => SHARE_MODE && TabletopMode.getStateDefinitions().some(state => state.id === id), id);
+      assert.equal(await viewer.evaluate(id => TabletopMode.isStateActive(id), id), false);
+      await assertShareStorageIsolated(viewer);
+      await boot(viewer, url);
+      await importCharacter(viewer, await download.path());
+      await viewer.waitForFunction(id => TabletopMode.isStateActive(id), id);
+    } finally {
+      await viewer.context().close();
+    }
+    assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+    await boot(page, url);
+    await page.waitForFunction(id => TabletopMode.isStateActive(id), id);
+    await page.evaluate(async () => applyStateObject({ ...collectStateObject(), "feat-choice-fighter-level-4": "" }));
+    await page.waitForFunction(id => !TabletopMode.isStateActive(id) && !TabletopMode.getStateDefinitions().some(state => state.id === id), id);
+    console.log("自創專長狀態：編輯、次數消耗、臨時 HP、備份、分享、重開與取消選用通過。");
+  } finally {
+    await page.context().close();
+  }
+}
+
 async function testClassCrafting(browser, url) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
   const page = await context.newPage();
@@ -2479,6 +2649,8 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    await testSpellSlotActions(browser, url);
+    await testFeatToggleState(browser, url);
     await test(browser, url);
     await testCasting(browser, url);
     await testDirectClassGrants(browser, url);

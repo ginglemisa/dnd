@@ -169,7 +169,7 @@ async function verifyLegacyMigrationRetry(browser, url) {
       count: (await WorkspaceCharacters.list()).length
     }));
     assert.equal(migrated.count, 1);
-    assert.equal(migrated.state.__saveVersion, 10);
+    assert.equal(migrated.state.__saveVersion, 11);
     assert.equal(migrated.state.background, migrated.library.backgrounds[0].id);
     assert.equal(migrated.library.backgrounds[0].name, "夜巡人");
     assert.equal(migrated.library.spells[0].spellId, "custom-spell-old-tide");
@@ -395,7 +395,7 @@ async function verifyWorkspace(browser, url) {
     }), true);
     const single = await exportFile(page, "角色備份");
     assert.equal(single.type, "character");
-    assert.equal(single.character.state.__saveVersion, 10);
+    assert.equal(single.character.state.__saveVersion, 11);
     assert.equal(single.character.state.__multiclass.classes[0].classId, "wizard");
     assert.equal(single.library.classes[0].id, classId);
     assert.equal(single.library.subclasses[0].id, subId);
@@ -408,7 +408,7 @@ async function verifyWorkspace(browser, url) {
     await olderPage.route(firstUrl, async route => {
       const response = await route.fetch();
       const html = await response.text();
-      const priorVersion = html.replace("const CHARACTER_STATE_VERSION = 10;", "const CHARACTER_STATE_VERSION = 8;");
+      const priorVersion = html.replace("const CHARACTER_STATE_VERSION = 11;", "const CHARACTER_STATE_VERSION = 8;");
       assert.notEqual(priorVersion, html);
       await route.fulfill({ response, body: priorVersion });
     });
@@ -790,7 +790,7 @@ async function verifyCapacity(browser, url) {
     const file = await exportFile(page, "自創房規資料庫");
     const bytes = Buffer.byteLength(JSON.stringify(file.library));
     assert.ok(bytes > targetBytes - 1024 && bytes < limit, "the exported normalized library is near the UTF-8 limit");
-    assert.deepEqual(file.library, { ...library, version: 3 });
+    assert.deepEqual(file.library, { ...library, version: 4 });
     const clean = await browser.newContext();
     try {
       const target = await clean.newPage();
