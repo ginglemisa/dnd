@@ -11914,6 +11914,8 @@ async function verifyUserClassOptions(browser, url) {
     await confirm.getByRole("button", { name: "刪除", exact: true }).click();
     await confirmWorkspaceWorkRemoval(page, "鏽紋凝視");
     await editor.waitFor({ state: "detached" });
+    await page.waitForFunction(() => !UserContent.getClassOptions().some(work => work.id === "user-co-rustgaze")
+      && !collectStateObject().__userClassOptions?.invocations?.includes("user-co-rustgaze"));
     const deleted = await sheet();
     assert.deepEqual([deleted.saved, deleted.cards.find(card => card[0] === "鏽痕連鎖")], [{ invocations: ["user-co-rustlink"] }, ["鏽痕連鎖", true, false, "true"]],
       "deleting a work clears the current pick and leaves dependents unmet");
@@ -13831,6 +13833,7 @@ async function verifyUserCreatures(browser, url) {
     await confirm.locator(".app-dialog__button--danger").click();
     await confirmWorkspaceWorkRemoval(page, wolf.name);
     await editor.waitFor({ state: "detached" });
+    await page.waitForFunction(() => !UserContent.getCreatures().length && document.getElementById("beastCompanion")?.value === "");
     assert.deepEqual(await page.evaluate(() => [UserContent.getCreatures().length, document.getElementById("beastCompanion").value, collectStateObject().beastCompanion || ""]),
       [0, "", ""], "deleting the creature clears the current character's companion");
   } finally {
