@@ -3379,8 +3379,8 @@ async function verifyUserBackgroundEditor(browser, url) {
     // 選單最後一組「自創背景」；購點也能選；玩家選了之後就是一般的背景。
     assert.deepEqual(await page.evaluate(id => {
       const option = document.querySelector(`#background option[value="${id}"]`);
-      return [option.textContent, option.parentElement.label];
-    }, saved.id), ["自訂冒險", "自創背景"], "the menu's last group");
+      return [option.textContent, option.label, option.parentElement.label];
+    }, saved.id), ["自訂冒險", "自訂冒險(自創)", "自創背景"], "the menu's last group");
     // 購點也能選自創背景（21.35 #14）：打開購點時同步選單。
     await page.locator("#utility-menu-toggle").click();
     await page.locator("#set-default-abilities").click();
@@ -3391,6 +3391,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     await page.locator("#point-buy-modal").waitFor({ state: "hidden" });
     await chooseSelectAsPlayer(page, "background", saved.id);
     assert.equal(await page.inputValue("#background"), saved.id);
+    assert.equal(await page.locator("#background + span:visible").textContent(), "自訂冒險");
     assert.equal(await page.inputValue("#derived-feat-background"), "強韌體魄", "the origin feat follows the fixed background source");
     assert.equal(await page.locator("#derived-feat-background").isDisabled(), true);
     assert.equal(await page.evaluate(() => hasSelectedFeat("強韌體魄")), true);
@@ -3432,6 +3433,7 @@ async function verifyUserBackgroundEditor(browser, url) {
     await saveAndClose();
     assert.deepEqual(await page.evaluate(id => [document.querySelector(`#background option[value="${id}"]`).textContent, document.getElementById("background").value,
       UserContent.getBackgrounds()[0].feat, Object.hasOwn(UserContent.getBackgrounds()[0], "intro")], saved.id), ["新背景", saved.id, { id: "魔法學徒", spellList: "wizard" }, false]);
+    assert.equal(await page.locator("#background + span:visible").textContent(), "新背景");
     assert.equal(await page.inputValue("#derived-feat-background"), "魔法學徒", "editing updates the background feat row");
     assert.equal(await page.inputValue("#tool-proficiency-0"), "盜賊工具");
     assert.equal(await page.evaluate(() => hasSelectedFeat("強韌體魄")), false, "the previous feat's effects are gone");
@@ -3457,6 +3459,7 @@ async function verifyUserBackgroundEditor(browser, url) {
       await shared.goto(url + hash);
       assert.deepEqual(await shared.evaluate(id => [document.getElementById("background").value, document.getElementById("background").selectedOptions[0]?.textContent,
         document.getElementById("background").disabled, document.getElementById("derived-feat-background")?.value], saved.id), [saved.id, "新背景(自創)", true, "魔法學徒"]);
+      assert.equal(await shared.locator(".sheet-select-caption > span:visible").count(), 0);
       await shared.evaluate(() => { void openCharacterFeatures("background"); });
       await shared.locator("#backgroundFeatures .user-background-page").first().waitFor();
       assert.deepEqual([await shared.locator('[data-feature-title="background"]').textContent(), await shared.locator("#backgroundFeatures .user-background-edit-hint").count(),
@@ -3533,11 +3536,12 @@ async function verifyUserBackground(browser, url) {
   const read = (target = page) => target.evaluate(() => {
     const select = document.getElementById("background");
     const id = select.value;
-    return { value: id, option: [select.selectedOptions[0]?.textContent, select.selectedOptions[0]?.parentElement?.label, select.selectedOptions[0]?.disabled === true],
+    return { value: id, option: [select.selectedOptions[0]?.label, select.selectedOptions[0]?.parentElement?.label, select.selectedOptions[0]?.disabled === true],
+      caption: select.nextElementSibling.textContent,
       rules: getBackgroundRules(id), feat: document.getElementById("derived-feat-background")?.value ?? null, tool: document.getElementById("tool-proficiency-0").value };
   });
-  const expected = { value: USER_BACKGROUND.id, option: ["流浪樂手", "自創背景", false],
-    rules: { name: "流浪樂手", source: "user", abilities: ["dex", "wis", "cha"], feat: { id: USER_BACKGROUND_FEAT.id }, skills: ["表演", "察覺"], tool: { chooseFrom: "instrument" },
+  const expected = { value: USER_BACKGROUND.id, option: ["流浪樂手(自創)", "自創背景", false], caption: "流浪樂手",
+    rules: { name: "流浪樂手", nameEn: undefined, source: "user", abilities: ["dex", "wis", "cha"], feat: { id: USER_BACKGROUND_FEAT.id }, skills: ["表演", "察覺"], tool: { chooseFrom: "instrument" },
       equipment: { A: { items: [], gold: 0 }, B: { gold: 50 } } },
     feat: USER_BACKGROUND_FEAT.id, tool: "長笛" };
   const autosave = async () => (await savedWorkspaceCharacter(page)).state;
@@ -3610,7 +3614,7 @@ async function verifyUserBackground(browser, url) {
     // 找不到作品：保留原值、停用選項選著、規則當成沒有背景、提示一次；改選別的背景時拿掉。
     await page.evaluate(() => window.seedWorkspaceTestLibrary({ version: 1 }));
     await page.evaluate(state => { const { __userContent, ...rest } = state; applyStateObject(rest); }, character);
-    assert.deepEqual(await read(), { value: USER_BACKGROUND.id, option: ["找不到的自創背景", undefined, true], rules: null, feat: null, tool: "" },
+    assert.deepEqual(await read(), { value: USER_BACKGROUND.id, option: ["找不到的自創背景", undefined, true], caption: "", rules: null, feat: null, tool: "" },
       "a missing custom background keeps its value and counts as no background");
     assert.equal(await page.evaluate(() => collectStateObject().background), USER_BACKGROUND.id, "the value is saved as it was");
     await page.waitForFunction(() => (document.getElementById("app-toast")?.textContent || "").includes("這台裝置的資料庫裡找不到這個角色選的自創背景"));
@@ -3636,7 +3640,7 @@ async function verifyUserBackground(browser, url) {
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    assert.deepEqual(await read(), { ...expected, option: ["流浪樂手(自創)", "自創背景", false] }, "the share link restores the custom background");
+    assert.deepEqual(await read(), { ...expected, caption: "" }, "the share link restores the custom background");
     await page.goto("about:blank");
 
     // ── 舊資料：5→6 轉換（純函式）──
@@ -18270,6 +18274,7 @@ async function verifyOfflineCache(browser) {
     await appReady();
     assert.equal(await page.locator('meta[name="pwa-test-release"]').count(), 0);
     await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "4", background: "fieldhand", "feat-choice-fighter-level-4": "臨陣施法" });
       const input = document.getElementById("hp");
       input.value = "13"; input.dispatchEvent(new Event("input", { bubbles: true }));
       input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -18281,6 +18286,8 @@ async function verifyOfflineCache(browser) {
     await page.goto(cardUrl);
     await appReady();
     assert.equal(await page.locator("#hp").inputValue(), "13", "an offline cold launch retains HP");
+    assert.equal(await page.locator("#background + span:visible").textContent(), "耕者");
+    assert.equal(await page.locator("#derived-feat-fighter-level-4 + span:visible").textContent(), "臨陣施法(通用)");
     const offline = await page.evaluate(() => {
       DiceRoller.setEnabled(true, { announce: false });
       return { roll: DiceRoller.rollExpression("1d20").total, spell: SpellCatalog.getSpell("magic-missile")?.nameZh };

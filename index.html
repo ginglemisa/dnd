@@ -134,10 +134,10 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261206-equipment-reference">
+  <link rel="stylesheet" href="css/base.css?v=20261207-select-captions">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
   <link rel="stylesheet" href="css/sheet-equipment.css?v=20261207-work-names">
-  <link rel="stylesheet" href="css/sheet-spells.css?v=20261205-homebrew">
+  <link rel="stylesheet" href="css/sheet-spells.css?v=20261207-select-captions">
   <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261204-mobile-official-tips">
@@ -825,17 +825,20 @@
       </div>
       <div class="basic-pair-field">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="background" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看背景能力">背景<span class="field-details-arrow" aria-hidden="true">›</span></button>
-        <select id="background">
-          <option value="">待選</option>
-          <option value="acolyte">侍僧</option>
-          <option value="criminal">罪犯</option>
-          <option value="sage">賢者</option>
-          <option value="soldier">士兵</option>
-          <option value="fieldhand">耕者(擴充)</option>
-          <option value="seeker">孤芳(擴充)</option>
-          <option value="salvager">拾荒客(擴充)</option>
-          <option value="storyteller">說書人(擴充)</option>
-        </select>
+        <div class="sheet-select-caption">
+          <select id="background" aria-label="背景">
+            <option value="">待選</option>
+            <option value="acolyte">侍僧</option>
+            <option value="criminal">罪犯</option>
+            <option value="sage">賢者</option>
+            <option value="soldier">士兵</option>
+            <option value="fieldhand">耕者(擴充)</option>
+            <option value="seeker">孤芳(擴充)</option>
+            <option value="salvager">拾荒客(擴充)</option>
+            <option value="storyteller">說書人(擴充)</option>
+          </select>
+          <span aria-hidden="true" hidden></span>
+        </div>
       </div>
       <div class="basic-pair-field basic-pair-field--race">
         <button type="button" class="mini-stat-label mini-stat-label--features" data-character-features-tab="race" aria-haspopup="dialog" aria-controls="character-features-modal" aria-label="查看種族能力">種族<span class="field-details-arrow" aria-hidden="true">›</span></button>
@@ -1719,8 +1722,8 @@
 
   </div>
 
-  <script src="sheet-utils.js?v=20261201-library-copy"></script>
-  <script src="feat-ui.js?v=20261204-user-class-feat-picks"></script>
+  <script src="sheet-utils.js?v=20261207-select-captions"></script>
+  <script src="feat-ui.js?v=20261207-select-captions"></script>
   <script src="spell-sources.js?v=20261204-user-class-grants"></script>
   <script src="class-features-ui.js?v=20261207-work-names"></script>
   <script>
@@ -2017,7 +2020,7 @@ function applyUserRaceChange() {
 }
 window.applyUserRaceChange = applyUserRaceChange;
 
-// 背景選單最後一組「自創背景」（自訂內容庫的背景，user-content.js 掛上後呼叫，規劃 21.35）：值是作品 ID（user-bg-…），文字只寫名稱（分享頁加「(自創)」）。
+// 背景選單最後一組「自創背景」（自訂內容庫的背景，user-content.js 掛上後呼叫，規劃 21.35）：值是作品 ID（user-bg-…），option.text 供其他畫面讀取，數值頁原生選單用 option.label 顯示來源。
 // 角色選的自訂背景找不到時保留原值，多一個停用的「找不到的自訂背景」並選著；規則當成沒有背景（getBackgroundRules 是 null），改選別的背景時拿掉。
 // 固定選項（內建背景）照舊寫在 HTML，建置的背景選單檢查只讀它們。
 const MISSING_USER_BACKGROUND_LABEL = "找不到的自創背景";
@@ -2027,8 +2030,14 @@ function syncUserBackgroundOptions() {
   const value = select.value;
   select.querySelectorAll('optgroup[data-user-content-group="background"], option[data-missing-background]').forEach(node => node.remove());
   appendUserGroupedOptions(select, window.UserContent?.getBackgroundSelectOptions?.() || [], "background");
+  if (!window.SHARE_MODE) {
+    for (const option of select.querySelectorAll('optgroup[data-user-content-group="background"] option')) {
+      option.label = formatContentSourceName(option.text, "", [getContentSourceLabel("user")]);
+    }
+  }
   if (window.UserContent?.isUserBackgroundId?.(value) && !Array.from(select.options).some(option => option.value === value)) addMissingUserBackgroundOption(select, value);
   select.value = value;
+  syncBackgroundCaption();
   if (typeof renderCharacterFeaturePicker === "function") {
     renderCharacterFeaturePicker();
     syncCharacterFeaturePicker();
@@ -3263,7 +3272,13 @@ function updateRaceFeature() {
   window.renderOriginView?.("race");
 }
 
+function syncBackgroundCaption() {
+  const select = document.getElementById("background");
+  setSheetSelectCaption(select, window.getBackgroundRules?.(select.value)?.name);
+}
+
 function updateBackgroundFeature() {
+  syncBackgroundCaption();
   renderBackgroundFeatureInto(document.getElementById("backgroundFeatures"), document.getElementById("background").value);
   syncDerivedFeatRows();
   // 角色能力視窗「背景」頁正在看別的背景時，標題下的「選擇／更換」跟著重算（class-features-ui.js）。
@@ -3499,7 +3514,7 @@ const POINT_BUY_LAST_APPLIED_KEY = "dnd.pointBuyLastApplied.v1";
       .join("|");
     if (optionSignature(pointBuyBackgroundSelect) !== optionSignature(backgroundSelect)) {
       pointBuyBackgroundSelect.replaceChildren(
-        ...supportedOptions(backgroundSelect).map(option => option.cloneNode(true))
+        ...supportedOptions(backgroundSelect).map(option => new Option(option.text, option.value))
       );
     }
   }

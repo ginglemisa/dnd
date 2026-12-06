@@ -1545,6 +1545,7 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   margin-bottom: 0;
 }
 
+#feats-area .feat-entry--collapsed .feat-row-head > .sheet-select-caption,
 #feats-area .feat-entry--collapsed .feat-row-head > select,
 #feats-area .feat-entry--collapsed .feat-row-head > .feat-row-controls,
 #feats-area .feat-entry--collapsed > .feat-row-selects,
@@ -1676,7 +1677,13 @@ html:not([data-view-mode="tabletop"]) .free-spell-use-checks {
   }
 }
 
+.feat-row-head > .sheet-select-caption,
 .feat-row-head > select { flex: 1 1 0; min-width: 0; width: 0; margin: 0; }
+/* 極窄的手機把選單放到標題下一行，留足專長名稱與類別的空間。 */
+@media (max-width: 359px) {
+  .feat-row-head:has(> .sheet-select-caption) { flex-wrap: wrap; }
+  .feat-row-head > .sheet-select-caption { flex-basis: 100%; }
+}
 .feat-row-head > .feat-row-controls { width: auto; margin: 0 0 0 auto; gap: 4px; }
 
 /* 自行管理列：分類與專長選單在標題列下方，列寬足夠時左分類（只佔文字寬度）、右專長，不足時上下排列。 */

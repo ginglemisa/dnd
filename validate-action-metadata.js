@@ -2796,6 +2796,10 @@ async function verifyEquipmentLoadout(browser, url) {
   } finally { await page.close(); }
 }
 
+function featRowFor(page, selector) {
+  return page.locator("#feats-area > .form-row").filter({ has: page.locator(selector) });
+}
+
 async function verifyFeatDisclosureMemory(browser, url) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await context.addInitScript(() => {
@@ -2805,7 +2809,7 @@ async function verifyFeatDisclosureMemory(browser, url) {
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(String(error)));
-  const toggleFor = id => page.locator(`#${id}`).locator("xpath=../..").locator(".feat-disclosure-toggle");
+  const toggleFor = id => featRowFor(page, `#${id}`).locator(".feat-disclosure-toggle");
   try {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.TabletopMode);
@@ -2822,7 +2826,7 @@ async function verifyFeatDisclosureMemory(browser, url) {
     const original = await page.evaluate(() => JSON.stringify(collectStateObject()));
     await toggleFor("derived-feat-human-origin").click();
     await toggleFor("derived-feat-fighter-level-4").click();
-    assert.equal(await page.locator("#derived-feat-human-origin").locator("xpath=../..").locator(".feat-selected-name").textContent(), "警覺");
+    assert.equal(await featRowFor(page, "#derived-feat-human-origin").locator(".feat-selected-name").textContent(), "警覺");
     assert.equal(await page.evaluate(() => JSON.stringify(collectStateObject())), original, "disclosure does not alter character JSON");
     assert.equal(await page.evaluate(() => {
       const state = collectStateObject(), share = collectShareState(), saved = JSON.parse(dndStorage.getItem(FEAT_DISCLOSURE_STATE_KEY));
@@ -2851,11 +2855,11 @@ async function verifyFeatDisclosureMemory(browser, url) {
     await page.locator("#feat-add-empty").click();
     assert.equal(await toggleFor("feat-0").getAttribute("aria-expanded"), "true", "new manual feat starts expanded");
     await selectManualFeat(page, "feat-0", "醫療兵");
-    await page.locator("#feat-0").locator("xpath=../..").locator('[data-feat-action="add"]').click();
+    await featRowFor(page, "#feat-0").locator('[data-feat-action="add"]').click();
     assert.equal(await toggleFor("feat-1").getAttribute("aria-expanded"), "true", "newly inserted feat does not inherit another row's state");
     await selectManualFeat(page, "feat-1", "警覺");
     await toggleFor("feat-1").click();
-    await page.locator("#feat-0").locator("xpath=../..").locator('[data-feat-action="delete"]').click();
+    await featRowFor(page, "#feat-0").locator('[data-feat-action="delete"]').click();
     assert.equal(await page.inputValue("#feat-0"), "警覺", "manual rows reindex when deleted");
     assert.equal(await toggleFor("feat-0").getAttribute("aria-expanded"), "false", "collapse follows shifted manual row");
     assert.deepEqual(await page.evaluate(() => JSON.parse(dndStorage.getItem(FEAT_DISCLOSURE_STATE_KEY)).manual), [false],
@@ -2882,7 +2886,7 @@ async function verifyAutomaticFeatRows(browser, url) {
   const page = await browser.newPage();
   await page.addInitScript(() => { try { localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true"); } catch {} });
   const chooseFeat = async (selector, value) => {
-    const toggle = page.locator(selector).locator("xpath=../..").locator(".feat-disclosure-toggle");
+    const toggle = featRowFor(page, selector).locator(".feat-disclosure-toggle");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     // 自行管理列先選分類。
     const category = page.locator(`${selector}-category`);
@@ -2890,7 +2894,7 @@ async function verifyAutomaticFeatRows(browser, url) {
     await page.selectOption(selector, value);
   };
   const selectFeatWithoutScrolling = async (id, value) => {
-    const toggle = page.locator(`#${id}`).locator("xpath=../..").locator(".feat-disclosure-toggle");
+    const toggle = featRowFor(page, `#${id}`).locator(".feat-disclosure-toggle");
     if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
     const before = await page.locator(`#${id}`).evaluate(async select => {
       select.focus({ preventScroll: true });
@@ -2961,7 +2965,7 @@ async function verifyAutomaticFeatRows(browser, url) {
         await page.selectOption("#level", level);
         const expected = (classValue === "fighter" ? [4, 6, 8] : [4, 8]).filter(n => n <= Number(level)).length;
         assert.equal(await page.locator('#classFeatures [data-feat-choice] select[id*="-level-"]').count(), expected, `${classValue} ${level}: granted slots`);
-        assert.equal(await page.locator('#feats-area [data-source-key*="-level-"] > .feat-row-head > select:enabled').count(), expected, `${classValue} ${level}: main card grants selectable`);
+        assert.equal(await page.locator('#feats-area [data-source-key*="-level-"] > .feat-row-head select:enabled').count(), expected, `${classValue} ${level}: main card grants selectable`);
         assert.equal(await rows.count(), 0, "no custom rows in automation");
       }
     }
@@ -3014,7 +3018,7 @@ async function verifyAutomaticFeatRows(browser, url) {
     const alertInitiative = await page.inputValue("#initiative-input");
     await chooseFeat("#derived-feat-human-origin", "熟習");
     assert.equal(Number(alertInitiative) - Number(await page.inputValue("#initiative-input")), 3, "main choice removes alert initiative bonus");
-    const humanFeatRow = page.locator("#derived-feat-human-origin").locator("xpath=../..");
+    const humanFeatRow = featRowFor(page, "#derived-feat-human-origin");
     await humanFeatRow.locator(".feat-disclosure-toggle").click();
     assert.equal(await humanFeatRow.locator(".feat-selected-name").textContent(), "熟習", "collapsed automatic feat retains its name");
     const collapsedState = await page.evaluate(() => JSON.stringify(collectStateObject()));
@@ -3115,11 +3119,11 @@ async function verifyAutomaticFeatRows(browser, url) {
     assert.equal(await page.inputValue("#feat-1"), "防禦", "self-management removes automatic option restrictions");
     await rows.last().locator('[data-feat-action="add"]').click();
     await chooseFeat("#feat-2", "強韌體魄");
-    await page.locator("#feat-1").locator("xpath=../..").locator('[data-feat-action="delete"]').click();
+    await featRowFor(page, "#feat-1").locator('[data-feat-action="delete"]').click();
     assert.equal(await page.inputValue("#feat-1"), "強韌體魄", "manual rows reindex after deletion");
     await rows.last().locator('[data-feat-action="add"]').click();
     await chooseFeat("#feat-2", "箭術");
-    const manualFeatRow = page.locator("#feat-2").locator("xpath=../..");
+    const manualFeatRow = featRowFor(page, "#feat-2");
     await manualFeatRow.locator(".feat-disclosure-toggle").click();
     assert.equal(await manualFeatRow.locator(".feat-selected-name").textContent(), "箭術", "manual feat collapses with its name");
     assert.equal(await page.locator("#feats-area [data-feat-source]").count(), 0, "manual set has no source rows");
@@ -3134,7 +3138,7 @@ async function verifyAutomaticFeatRows(browser, url) {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => document.getElementById("manual-feat-management").checked);
     assert.deepEqual(await page.evaluate(() => collectManagedFeatRows().map(row => row.value)), managedValues, "manual edits/deletions survive autosave");
-    assert.equal(await page.locator("#feat-2").locator("xpath=../..").locator(".feat-selected-name").textContent(), "箭術",
+    assert.equal(await featRowFor(page, "#feat-2").locator(".feat-selected-name").textContent(), "箭術",
       "autosaved manual feat remembers collapse and retains its name");
     await chooseFeat("#feat-1", "防禦");
     await importCharacterJson(page, "manual-feats.json", manualSaved);
@@ -3305,7 +3309,10 @@ async function verifyFeatEligibilityWarnings(browser, url) {
       "speed-input": "30", "manual-feat-management": false,
       "feat-choice-fighter-level-4": "迅捷步法", "feat-choice-fighter-level-8": "臨陣施法"
     }));
-    const collapsedWarningRow = page.locator("#derived-feat-fighter-level-4").locator("xpath=../..");
+    const caster = page.locator("#derived-feat-fighter-level-8");
+    assert.equal(await caster.evaluate(select => select.selectedOptions[0].label), "臨陣施法(通用・擴充)");
+    assert.equal(await page.locator("#derived-feat-fighter-level-8 + span:visible").textContent(), "臨陣施法(通用)");
+    const collapsedWarningRow = featRowFor(page, "#derived-feat-fighter-level-4");
     assert.equal(await collapsedWarningRow.locator(".feat-disclosure-toggle").getAttribute("aria-expanded"), "true", "ineligible feat starts expanded");
     await collapsedWarningRow.locator(".feat-disclosure-toggle").click();
     assert.equal(await collapsedWarningRow.locator(".feat-disclosure-warning").isVisible(), true, "collapsed ineligible feat still displays warning");
@@ -3360,7 +3367,7 @@ async function verifyFeatEligibilityWarnings(browser, url) {
     await page.check("#manual-feat-management");
     await page.locator("#feat-add-empty").click();
     await selectManualFeat(page, "feat-0", "迅捷步法");
-    await page.locator("#feat-0").locator("xpath=../..").locator('[data-feat-action="add"]').click();
+    await featRowFor(page, "#feat-0").locator('[data-feat-action="add"]').click();
     await selectManualFeat(page, "feat-1", "臨陣施法");
     assert.equal(await page.locator(".feat-eligibility-warning").count(), 0, "manual mode has no eligibility warning");
     assert.equal(await page.inputValue("#speed-display"), "40", "manual mode applies ineligible feat bonus");
@@ -3502,7 +3509,7 @@ async function verifyLegacyShareFeatCompatibility(browser, url) {
             assert.equal(await page.locator("#derived-feat-fighting-style-fighter").isDisabled(), false, "migrated automatic source supports bidirectional selection");
             assert.equal(await page.inputValue("#derived-feat-background-magic-initiate-cantrip-1"), "mage-hand", "automatic background magic choices survive");
             if (await page.locator("#legal-close-btn").isVisible()) await page.click("#legal-close-btn");
-            const restoredStyleToggle = page.locator("#derived-feat-fighting-style-fighter").locator("xpath=../..").locator(".feat-disclosure-toggle");
+            const restoredStyleToggle = featRowFor(page, "#derived-feat-fighting-style-fighter").locator(".feat-disclosure-toggle");
             if (await restoredStyleToggle.getAttribute("aria-expanded") === "false") await restoredStyleToggle.click();
             assert.equal(await page.evaluate(() => document.getElementById("derived-feat-fighting-style-fighter").inert), true, "share mode locks feat rows");
             await page.evaluate(() => { const select = document.getElementById("derived-feat-fighting-style-fighter"); select.value = "巨武器戰鬥"; select.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -3552,7 +3559,7 @@ async function verifyLegacyEmptyFeatRows(browser, url) {
     assert.equal(rows[3].value, "", `${label}: unknown content is not mistaken for an empty placeholder`);
     assert.equal(await target.locator("#feats-area [data-feat-source]").count(), 0, `${label}: no source rows in the manual set`);
     assert.equal(await target.locator('#feat-1 option[value="legacy-unknown-feat"]').count(), 1);
-    assert.equal(await target.locator("#feat-1").locator("xpath=../..").locator(".feat-selected-name").textContent(), "legacy-unknown-feat", `${label}: unknown old name remains visible`);
+    assert.equal(await featRowFor(target, "#feat-1").locator(".feat-selected-name").textContent(), "legacy-unknown-feat", `${label}: unknown old name remains visible`);
   };
   try {
     await gotoWorkspaceSheet(page, url); await page.waitForFunction(() => window.SpellManagement && window.TabletopMode);
@@ -3804,7 +3811,7 @@ async function verifyFeatSetSeparation(browser, url) {
     "source menus stay visible and disabled with their automatic values beside manual guidance");
     await page.locator("#feat-add-empty").click();
     await selectManualFeat(page, "feat-0", "醫療兵");
-    await page.locator("#feat-0").locator("xpath=../..").locator('[data-feat-action="add"]').click();
+    await featRowFor(page, "#feat-0").locator('[data-feat-action="add"]').click();
     await selectManualFeat(page, "feat-1", "熟習");
     assert.deepEqual(await page.evaluate(() => [hasSelectedFeat("醫療兵"), hasSelectedFeat("警覺")]), [true, false], "only the manual set applies");
     const firstManualState = await page.evaluate(() => collectStateObject());

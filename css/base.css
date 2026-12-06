@@ -2754,6 +2754,52 @@ textarea {
   transition: border-color 120ms ease, box-shadow 120ms ease, background 120ms ease;
 }
 
+/* 收合時移開原生文字，顯示簡稱。選項的縮排恢復為零，保留原生箭頭和焦點框。 */
+.sheet-select-caption {
+  position: relative;
+  min-width: 0;
+}
+
+.sheet-select-caption > select.has-short-caption {
+  display: block;
+  text-indent: -999em;
+}
+.sheet-select-caption :is(option, optgroup) { text-indent: 0; }
+html.is-share-mode .basic-pair-field > .sheet-select-caption { display: contents; }
+
+.sheet-select-caption > span:not([hidden]) {
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  right: 1.4rem;
+  transform: translateY(-50%);
+  padding-left: 0.95rem;
+  color: var(--text);
+  font-size: var(--fs-base);
+  line-height: 1.6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+#background + span { font-weight: 800; }
+.sheet-select-caption > select:disabled + span { color: var(--text-body); }
+html[data-theme="dark"] .sheet-select-caption > select:disabled + span { color: var(--text-muted); }
+
+/* Firefox 的文字縮排也會移動原生箭頭，改用欄位底色遮住長名稱。 */
+@supports (-moz-appearance: none) {
+  .sheet-select-caption > select.has-short-caption {
+    text-indent: 0;
+    padding-right: 1.6rem;
+  }
+  .sheet-select-caption > select.has-short-caption + span { background: var(--input-bg); }
+  .sheet-select-caption > select.has-short-caption:disabled + span { background: var(--disabled-bg); }
+  :where(html:not([data-ui-theme="warm"]):not([data-theme="dark"])) .sheet-select-caption > select.has-short-caption:disabled + span {
+    background: #dfe5f0;
+  }
+}
+
 /* 停用下拉（含分享模式鎖定的項目）：四種外觀皆以灰底區分，值維持 4.5:1 以上可讀；暗色見檔尾。 */
 select:is(:disabled, [data-share-locked="true"]) {
   opacity: 1;

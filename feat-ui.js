@@ -850,6 +850,17 @@ function getDerivedFeatSpecs() {
   return specs;
 }
 
+function wrapSheetFeatSelect(select) {
+  if (window.SHARE_MODE) return select;
+  const field = document.createElement("div");
+  field.className = "sheet-select-caption";
+  const label = document.createElement("span");
+  label.hidden = true;
+  label.setAttribute("aria-hidden", "true");
+  field.append(select, label);
+  return field;
+}
+
 function createDerivedFeatRow(spec) {
   const area = document.getElementById("feats-area");
   if (!area) return null;
@@ -864,7 +875,7 @@ function createDerivedFeatRow(spec) {
   rowHead.appendChild(label);
   const select = document.createElement("select");
   if (spec.userClassFeat) select.dataset.stateTransient = "true";
-  rowHead.append(select, createFeatRowControls(row));
+  rowHead.append(wrapSheetFeatSelect(select), createFeatRowControls(row));
   const desc = document.createElement("div");
   desc.className = "output";
   const magicControls = createMagicInitiateControls(row);
@@ -1204,7 +1215,14 @@ function syncFeatRowDisclosure(row) {
   const expanded = row.dataset.featExpanded === "true";
   row.dataset.featExpanded = String(expanded);
   row.classList.toggle("feat-entry--collapsed", !expanded);
-  name.textContent = select.value ? window.getFeatName(select.value) : "尚未選擇";
+  const featName = window.getFeatName(select.value);
+  const rule = window.getFeatRules(select.value);
+  const tags = rule && !getManualFeatCategorySelect(row) ? [window.getFeatTypeLabel(rule.type)?.short] : [];
+  // 保留類別不符、舊專長等特殊選項本身的提示。
+  const standardLabel = rule && window.formatContentSourceName(featName, rule.source, tags);
+  setSheetSelectCaption(select, standardLabel === select.selectedOptions[0]?.label
+    ? window.formatContentSourceName(featName, "", tags) : "");
+  name.textContent = select.value ? featName : "尚未選擇";
   name.hidden = expanded;
   const descWarning = row.querySelector(":scope > .output .feat-eligibility-warning");
   warning.textContent = descWarning?.textContent || "";
@@ -1422,7 +1440,7 @@ function createSingleFeatRow(afterRow = null, { freshDisclosure = false } = {}) 
   featSel.innerHTML = getManualFeatOptionsHtml("");
   featSel.disabled = true;
   featSel.dataset.previousValue = featSel.value || "";
-  selects.append(categorySel, featSel);
+  selects.append(categorySel, wrapSheetFeatSelect(featSel));
 
   const descDiv = document.createElement("div");
   descDiv.className = "output";

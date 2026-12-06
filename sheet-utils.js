@@ -121,6 +121,16 @@ function spellOptionsHtml(spells, isDisabled = () => false) {
     ...(spell.source === "user" ? { user: true } : {}), ...(isDisabled(spell) ? { disabled: true } : {})
   })), "spell");
 }
+// 原生選單保留完整文字、焦點與點擊區域。一般角色卡才另外顯示簡稱。
+function setSheetSelectCaption(select, caption) {
+  const label = select.nextElementSibling;
+  if (!label || !select.parentElement.classList.contains("sheet-select-caption")) return;
+  const show = !window.SHARE_MODE && caption && caption !== select.selectedOptions[0]?.label;
+  select.classList.toggle("has-short-caption", Boolean(show));
+  label.hidden = !show;
+  label.textContent = show ? caption : "";
+}
+
 function clearSelectOptions(select, keep = 0) {
   Array.from(select.options).slice(keep).forEach(option => option.remove());
   select.querySelectorAll("optgroup").forEach(group => { if (!group.children.length) group.remove(); });
