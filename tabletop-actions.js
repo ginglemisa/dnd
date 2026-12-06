@@ -60,7 +60,7 @@
     return `custom:${actionId}`;
   }
 
-  function getModeOptionSet(mode) {
+  function getModeOptionSet(mode, { forManagement = false } = {}) {
     const preferences = getActionPreferences();
     if (mode === "favorites") {
       const keys = preferences.favorites || [];
@@ -70,8 +70,11 @@
       for (const source of new Set(keys.map(getSource))) {
         for (const option of getSourceModeOptions(source, preferences)) available.set(option.preferenceKey, option);
       }
+      const inactiveKeys = forManagement ? keys.filter(key => !available.has(key)) : [];
+      const actionId = key => key.split(":").slice(2).join(":") || key;
+      const labels = inactiveKeys.length ? globalScope.ActionPanel.getInactiveActionLabels(inactiveKeys.map(actionId)) : null;
       const all = keys.map(key => available.get(key) || {
-        preferenceKey: key, label: "目前無法使用的按鈕", sourceMode: getSource(key), unavailable: true
+        preferenceKey: key, label: labels?.get(actionId(key)) || actionId(key), sourceMode: getSource(key), unavailable: true
       });
       return { all, visible: all.filter(option => !option.unavailable && isVisibleOption(option)) };
     }
@@ -2332,7 +2335,7 @@
 
   function renderActionOrder(container, focusKey, focusCommand) {
     const mode = currentMode;
-    const all = getModeOptionSet(mode).all;
+    const all = getModeOptionSet(mode, { forManagement: true }).all;
     const groups = mode === "action" ? ["basic", "action"] : [mode];
     const preferences = getActionPreferences();
     const favorites = mode === "favorites";
@@ -2395,6 +2398,7 @@
         copy.append(createElement("strong", "", label),
           createElement("span", "tabletop-source-tag", favorites ? sourceTabLabel(option) : option.buttonTag || option.source || "內建"));
         if (option.hidden) copy.appendChild(createElement("span", "tabletop-source-tag", "已隱藏"));
+        if (option.unavailable) copy.appendChild(createElement("span", "tabletop-source-tag", "目前無法使用"));
         const controls = createElement("div", "tabletop-action-manager__row-actions");
         function control(text, command, disabled, onClick) {
           const button = makeButton(text, onClick);
@@ -2433,7 +2437,7 @@
     const api = globalScope.ActionPanel;
     if (!api) return;
     const preferences = getActionPreferences();
-    const optionSet = getModeOptionSet(mode);
+    const optionSet = getModeOptionSet(mode, { forManagement: true });
     const managingFavorites = mode === "favorites";
     const header = createElement("div", "tabletop-action-manager__toolbar");
     const summary = createElement(
@@ -2482,6 +2486,7 @@
         if (managingFavorites) {
           copy.appendChild(createElement("span", "tabletop-source-tag", sourceTabLabel(option)));
           if (option.hidden) copy.appendChild(createElement("span", "tabletop-source-tag", "已隱藏"));
+          if (option.unavailable) copy.appendChild(createElement("span", "tabletop-source-tag", "目前無法使用"));
           row.appendChild(copy);
         } else {
           visibility.append(checkbox, copy);
@@ -3176,6 +3181,11 @@ function render() {
     setMode(globalScope.SHARE_MODE && preferences.favorites?.length ? "favorites" : globalScope.dndStorage?.getItem(MODE_PREFERENCE_KEY), {
       persist: false
     });
+    if (!globalScope.SHARE_MODE) {
+      document.addEventListener("workspace:character-ready", () => {
+        setMode(globalScope.dndStorage?.getItem(MODE_PREFERENCE_KEY), { persist: false });
+      }, { once: true });
+    }
     render();
   }
 

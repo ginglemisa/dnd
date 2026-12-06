@@ -4527,6 +4527,7 @@ async function verifyFavoriteActions(browser, url) {
     assert.deepEqual(JSON.parse(backup.character.settings["dnd.tabletopActionPreferences.v1"]).favorites, expected);
     await page.evaluate(() => saveAllFields());
     await gotoWorkspaceSheet(page, url);
+    assert.equal(await tab(page, "favorites").getAttribute("aria-selected"), "true");
     assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), expected);
     assert.equal(await page.evaluate(() => TabletopMode.setTabletopFavorites(["official:basic:attack", "official:basic:attack"])), false);
     await page.evaluate(id => TabletopMode.removeCustomTabletopAction(id), custom);
@@ -4535,6 +4536,12 @@ async function verifyFavoriteActions(browser, url) {
     await useActions(page);
     await tab(page, "favorites").click();
     assert.deepEqual(await visibleKeys(), [attack]);
+    await manage(page);
+    const inactiveWind = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: /回氣：從常用移除$/u }) });
+    assert.match(await inactiveWind.innerText(), /目前無法使用/u);
+    await button(page, "調整順序").click();
+    assert.equal(await button(page, "回氣：往前").isEnabled(), true);
+    await finish(page);
     await tab(page, "action").click();
     await manage(page);
     await page.getByRole("button", { name: /吟遊詩人激勵：加入常用$/u }).click();
