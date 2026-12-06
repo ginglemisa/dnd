@@ -15158,44 +15158,41 @@ async function verifyWorkspaceSaveLimits(browser, url) {
   }
 }
 
-// 內容庫的版本與多分頁：較新版本或驗證不過的內容庫不寫入（編輯停用、匯入擋下、匯出不帶）；其他分頁改了內容庫時重掛，
-// 編輯中的那一筆被存過或刪了時先提示、儲存時問放棄或覆蓋；清除紀錄預設留下內容庫；開發中的舊 autosave 只在內容庫是空的時併入一次。
+// 在同一張角色卡的兩個分頁驗證共用房規同步，以及編輯中的作品遭到修改或刪除時可採取的操作。
 async function verifyUserLibraryTabs(browser, url) {
   const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
-  const libraryKey = "dnd.userContentLibrary.v1", autoKey = "dndchar_autosave_v1";
-  const feat = (id, name, text = "說明") => ({ id: `user-feat-${id}`, name, type: "general", effects: [{ name: "效果", text }] });
+  const feat = (id, name) => ({ id: `user-feat-${id}`, name, type: "general", effects: [{ name: "效果", text: "說明" }] });
   const keep = feat("tabs0001", "雙持防禦");
-  const stored = key => page.evaluate(key => dndStorage.getItem(key), key);
+  const added = feat("tabs0002", "別頁新增");
+  const storedFeats = () => page.evaluate(async () => (await Twd20Data.readLibrary()).value.feats);
   const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
-  const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
-  const openOverview = async () => {
-    await page.click("#utility-menu-toggle");
-    await page.click("#user-library-btn");
-    await overview.waitFor();
-  };
   const notice = editor.locator("#user-feat-library-notice");
-  const ready = () => page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries && document.getElementById("class").value === "fighter");
   const openEditor = async id => {
     await page.evaluate(id => { void UserContent.openFeatEditor(id); }, id);
     await editor.waitFor();
   };
   const changed = page.getByRole("alertdialog", { name: "這個專長已在其他分頁修改過，要怎麼處理？", exact: true });
   try {
-    await page.goto(url);
-    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
-    await page.evaluate(keep => { UserContent.replaceLibrary({ version: 1, feats: [keep] }); applyStateObject({ class: "fighter", level: "4", "manual-feat-management": true }); saveAllFields(); }, keep);
-    await page.goto(url);
-    await ready();
+    await gotoWorkspaceSheet(page, url);
+    const roleId = await page.evaluate(async keep => {
+      await applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "4", "manual-feat-management": true, __userContent: { version: 1, feats: [keep] } });
+      if (!await saveAllFields()) throw new Error("Could not save the test character");
+      return WorkspaceCharacters.getActive().id;
+    }, keep);
     const other = await newTab();
-    await other.goto(url);
-    await other.waitForFunction(() => window.UserContent?.getStatus);
-
+    await other.goto(page.url());
+    await other.waitForFunction(id => window.WorkspaceCharacters?.getActive()?.id === id
+      && document.getElementById("class").value === "fighter" && document.getElementById("alignment")?.dataset.autosaveBound === "true", roleId);
+    const saveOther = async feats => {
+      const result = await other.evaluate(feats => UserContent.replaceLibrary({ version: 1, feats }), feats);
+      assert.equal(result.ok, true);
+    };
     // 其他分頁新增專長：這一頁不必重新整理就掛上。
-    await other.evaluate(([keep, added]) => UserContent.replaceLibrary({ version: 1, feats: [keep, added] }), [keep, feat("tabs0002", "別頁新增")]);
+    await saveOther([keep, added]);
     await page.waitForFunction(() => Boolean(getFeatRules("user-feat-tabs0002")));
     // 編輯中的那一筆在其他分頁存過：上方灰框提示；儲存時問，選「覆蓋」寫入這裡的內容（只改這一筆，別頁新增的照留）。
     await openEditor(keep.id);
-    await other.evaluate(keep => UserContent.replaceLibrary({ version: 1, feats: [{ ...keep, name: "別頁改名" }, ...UserContent.getState().feats.slice(1)] }), keep);
+    await saveOther([{ ...keep, name: "別頁改名" }, added]);
     await notice.waitFor();
     assert.match(await notice.textContent(), /這個專長剛在其他分頁儲存過/u, "an edit saved in another tab shows a notice");
     assert.equal(await notice.evaluate(node => node.classList.contains("user-library-banner--info")), true);
@@ -15204,21 +15201,21 @@ async function verifyUserLibraryTabs(browser, url) {
     await changed.waitFor();
     await changed.getByRole("button", { name: "覆蓋", exact: true }).click();
     await editor.waitFor({ state: "detached" });
-    assert.deepEqual(JSON.parse(await stored(libraryKey)).feats.map(item => item.name), ["這頁的名字", "別頁新增"], "overwrite keeps this tab's edit and only that feat");
+    assert.deepEqual((await storedFeats()).map(item => item.name), ["這頁的名字", "別頁新增"], "overwrite keeps this tab's edit and only that feat");
     // 再一次，選「放棄我的修改」：視窗關掉，用另一個分頁存的內容。
     await openEditor(keep.id);
-    await other.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [{ ...UserContent.getState().feats[0], name: "別頁再改" }, UserContent.getState().feats[1]] }));
+    await saveOther([{ ...keep, name: "別頁再改" }, added]);
     await notice.waitFor();
     await page.fill("#user-feat-name", "不要了");
     await editor.locator(".app-dialog__button--primary").click();
     await changed.waitFor();
     await changed.getByRole("button", { name: "放棄我的修改", exact: true }).click();
     await editor.waitFor({ state: "detached" });
-    assert.deepEqual([JSON.parse(await stored(libraryKey)).feats[0].name, await page.evaluate(id => getFeatName(id), keep.id)], ["別頁再改", "別頁再改"],
+    assert.deepEqual([(await storedFeats())[0].name, await page.evaluate(id => getFeatName(id), keep.id)], ["別頁再改", "別頁再改"],
       "discarding keeps the other tab's version");
     // 另一個分頁刪了它：提示「刪除了」，儲存時可以「存回去」。
     await openEditor(keep.id);
-    await other.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: UserContent.getState().feats.slice(1) }));
+    await saveOther([added]);
     await notice.waitFor();
     assert.match(await notice.textContent(), /這個專長剛在其他分頁刪除了/u);
     await editor.locator(".app-dialog__button--primary").click();
@@ -15226,145 +15223,210 @@ async function verifyUserLibraryTabs(browser, url) {
     await deleted.waitFor();
     await deleted.getByRole("button", { name: "存回去", exact: true }).click();
     await editor.waitFor({ state: "detached" });
-    assert.deepEqual(JSON.parse(await stored(libraryKey)).feats.map(item => [item.id, item.name]), [["user-feat-tabs0002", "別頁新增"], [keep.id, "別頁再改"]], "keeping it saves it back");
-    // 沒收到 storage 事件也不會蓋掉別人的版本：儲存時重讀那一格比對。
+    assert.deepEqual((await storedFeats()).map(item => [item.id, item.name]), [["user-feat-tabs0002", "別頁新增"], [keep.id, "別頁再改"]], "keeping it saves it back");
+    // 在另一頁直接提交交易、刻意不廣播。儲存仍須讀取最新版本並詢問是否覆蓋。
     await openEditor(keep.id);
-    await page.evaluate(([key, keep]) => {
-      const library = JSON.parse(dndStorage.getItem(key));
-      library.feats = library.feats.map(item => item.id === keep.id ? { ...item, name: "悄悄改" } : item);
-      dndStorage.setItem(key, JSON.stringify(library));
-    }, [libraryKey, keep]);
+    await other.evaluate(id => Twd20Data.changeLibrary(({ value }) => ({ ok: true, next: { ...value,
+      feats: value.feats.map(item => item.id === id ? { ...item, name: "悄悄改" } : item) } })), keep.id);
+    assert.equal(await notice.isVisible(), false);
     await editor.locator(".app-dialog__button--primary").click();
-    await changed.waitFor();
     await changed.getByRole("button", { name: "放棄我的修改", exact: true }).click();
     await editor.waitFor({ state: "detached" });
-    assert.equal(JSON.parse(await stored(libraryKey)).feats.find(item => item.id === keep.id).name, "悄悄改", "the save re-reads the library even without a storage event");
-
-    // 另一個分頁（新版網站）寫了較新版本的內容庫：這一頁不寫入、不重掛；編輯視窗黃框、儲存與刪除停用。
-    // 視窗開著時黃框已經說明，不另外跳 toast（會蓋住視窗底部的按鈕）。
-    const statusToasts = () => page.evaluate(() => Array.from(document.querySelectorAll('#app-toast .app-toast[data-variant="user-library-status"]'), toast => toast.textContent));
-    // 總覽開著時：其他分頁新增專長就重畫；其他分頁寫成較新版本時黃框出現，「編輯」「＋新增」「從 JSON 檔加入」立刻停用、清單照舊、不跳 toast；
-    // 讀得懂了再恢復。
-    await openOverview();
-    const overviewNames = () => overview.locator(".user-library-item__name").allTextContents();
-    const mergeButton = overview.getByRole("button", { name: "從 JSON 檔加入", exact: true });
-    const beforeOverview = await stored(libraryKey);
-    await other.evaluate(added => UserContent.replaceLibrary({ version: 1, feats: [...UserContent.getState().feats, added] }), feat("tabs0003", "總覽開著時新增"));
-    await page.waitForFunction(() => Array.from(document.querySelectorAll('.app-dialog[data-variant="user-library-overview"] .user-library-item__name'), node => node.textContent)
-      .includes("總覽開著時新增"));
-    const listed = await overviewNames();
-    const readable = await stored(libraryKey);
-    const newer = await page.evaluate(() => JSON.stringify({ version: UserContent.VERSION + 1, feats: "新版的格式" }));
-    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
-    await page.waitForFunction(() => !document.querySelector('.app-dialog[data-variant="user-library-overview"] .user-library-banner').hidden);
-    assert.deepEqual([await mergeButton.isDisabled(), await overview.locator(".user-library-item__edit").evaluateAll(buttons => buttons.length > 0 && buttons.every(button => button.disabled)),
-      await overview.locator('[data-kind="feats"] .user-content-add').isDisabled(), (await statusToasts()).length, await overviewNames()],
-    [true, true, true, 0, listed], "an unreadable library disables the open overview at once, keeps the loaded list and shows no toast over it");
-    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, readable]);
-    await page.waitForFunction(() => document.querySelector('.app-dialog[data-variant="user-library-overview"] .user-library-banner').hidden);
-    assert.deepEqual([await mergeButton.isDisabled(), await overview.locator('[data-kind="feats"] .user-content-add').isDisabled()], [false, false], "a readable library enables the overview again");
-    await overview.getByRole("button", { name: "關閉", exact: true }).click();
-    await overview.waitFor({ state: "detached" });
-    // 回到這一段之前的內容庫（後面的案例照原本的兩個專長算）。
-    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, beforeOverview]);
-    await page.waitForFunction(() => UserContent.getState().feats.length === 2);
-    await openEditor(keep.id);
-    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
-    await page.waitForFunction(() => !document.getElementById("user-feat-library-notice")?.hidden
-      && document.getElementById("user-feat-library-notice").textContent.includes("較新版本"));
-    assert.deepEqual([await editor.locator(".app-dialog__button--primary").isDisabled(), await editor.locator(".user-content-delete").isDisabled(),
-      await page.evaluate(() => UserContent.getState().feats.length), (await statusToasts()).length],
-    [true, true, 2, 0], "a newer library disables saving, keeps the loaded content and shows no toast over the open editor");
-    await page.keyboard.press("Escape");
-    await editor.waitFor({ state: "detached" });
-    assert.deepEqual(await page.evaluate(() => [UserContent.replaceLibrary({ version: 1, feats: [] }).reason, UserContent.mergeLibrary({ version: 1, feats: [] }).reason,
-      collectJsonExportText().libraryOmitted, Object.hasOwn(JSON.parse(collectJsonExportText().text), "__userContent")]),
-    ["newer", "newer", true, false], "writes are refused and the export leaves the library out");
-    assert.equal(await stored(libraryKey), newer, "the newer library is never overwritten");
-    // 沒有視窗開著時在背景偵測到（先讀得懂、再變成較新版本）：跳一次 toast。
-    const valid = JSON.stringify({ version: 1, feats: [keep] });
-    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, valid]);
-    await page.waitForFunction(() => UserContent.getStatus().readable);
-    await other.evaluate(([key, value]) => localStorage.setItem(key, value), [libraryKey, newer]);
-    await page.waitForFunction(() => UserContent.getStatus().reason === "newer");
-    await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
-    assert.deepEqual(await statusToasts(), ["自創房規資料庫是較新版本的網站存的，請重新整理頁面。"], "detected in the background with no dialog open, the toast shows once");
-    // 重新開頁也一樣：開頁時跳一次 toast；打開總覽後黃框說明、toast 收掉，記憶體裡沒有作品時寫「讀不懂，先不列出」（不說「還沒有」），
-    // 「＋新增」「從 JSON 檔加入」停用、編輯視窗開不了；匯入 JSON 擋下。
-    await page.goto(url);
-    await ready();
-    await page.waitForFunction(() => document.querySelector('#app-toast .app-toast[data-variant="user-library-status"]')?.textContent);
-    assert.deepEqual(await statusToasts(), ["自創房規資料庫是較新版本的網站存的，請重新整理頁面。"], "opening the page with a newer library shows the toast once");
-    await openOverview();
-    assert.deepEqual(await statusToasts(), [], "opening the overview clears the toast so it does not cover the buttons");
-    assert.deepEqual(await overview.evaluate(dialog => [dialog.querySelector(".user-library-banner").hidden, dialog.querySelector(".user-library-banner").textContent.includes("較新版本"),
-      dialog.querySelector(".user-library-empty")?.textContent, dialog.querySelector(".user-content-add").disabled,
-      Array.from(dialog.querySelectorAll(".app-dialog__actions button")).find(button => button.textContent === "從 JSON 檔加入").disabled]),
-    [false, true, "這部分的資料無法讀取，暫時不列出。", true, true], "the overview shows the notice, never calls the library empty and disables adding");
-    await overview.getByRole("button", { name: "關閉", exact: true }).click();
-    assert.equal(await page.evaluate(() => UserContent.openFeatEditor()), false);
-    await page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json",
-      buffer: Buffer.from(JSON.stringify({ class: "wizard", __userContent: { version: 1, feats: [] } })) });
-    const failure = page.getByRole("dialog", { name: "JSON 匯入失敗", exact: true });
-    await failure.waitFor();
-    assert.match(await failure.innerText(), /較新版本的網站存的.*重新整理之前不能匯入 JSON。原角色尚未清除/su, "importing is blocked while the library is unreadable");
-    await failure.getByRole("button", { name: "關閉", exact: true }).click();
-    assert.equal(await stored(libraryKey), newer);
-    // 驗證不過（壞掉）的內容庫：同一套處理；清除紀錄勾「同時刪除自訂內容」才刪。
-    await page.evaluate(key => dndStorage.setItem(key, "{壞掉"), libraryKey);
-    await page.goto(url);
-    await ready();
-    assert.deepEqual(await page.evaluate(() => [UserContent.getStatus().reason, UserContent.replaceLibrary(undefined).reason]), ["invalid", "invalid"]);
-    assert.equal(await stored(libraryKey), "{壞掉", "an invalid library is never overwritten");
-    const clearDialog = page.getByRole("alertdialog", { name: "清除本機角色紀錄", exact: true });
-    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
-    await clearDialog.waitFor();
-    assert.equal(await clearDialog.locator(".user-library-clear label").textContent(), "同時刪除自創房規資料庫（目前無法讀取）");
-    await clearDialog.locator("#clear-user-library").check();
-    await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
-    await page.waitForFunction(() => window.UserContent?.getStatus);
-    assert.deepEqual([await stored(libraryKey), await page.evaluate(() => UserContent.getStatus().reason)], [null, null], "clearing with the box ticked removes an unreadable library");
-
-    // 清除紀錄：預設不勾，內容庫留下；勾了才刪；沒有作品時不顯示這個勾選框。
-    await page.evaluate(keep => { UserContent.replaceLibrary({ version: 1, feats: [keep] }); applyStateObject({ class: "fighter", level: "4" }); saveAllFields(); }, keep);
-    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
-    await clearDialog.waitFor();
-    assert.deepEqual([await clearDialog.locator(".user-library-clear label").textContent(), await clearDialog.locator("#clear-user-library").isChecked(),
-      await clearDialog.locator("#clear-user-library").getAttribute("data-state-transient"), (await clearDialog.innerText()).includes("自創房規資料庫的作品（自創專長、子職、法術等）預設保留")],
-    ["同時刪除自創房規資料庫（專長 1 個）", false, "true", true], "clear records offers deleting the library, unticked by default");
-    await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
-    await page.waitForFunction(() => window.UserContent?.getStatus);
-    assert.deepEqual([await stored(autoKey), JSON.parse(await stored(libraryKey)).feats.map(item => item.id)], [null, [keep.id]], "clear records keeps the library by default");
-    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
-    await clearDialog.waitFor();
-    await clearDialog.locator("#clear-user-library").check();
-    await Promise.all([page.waitForEvent("load"), clearDialog.getByRole("button", { name: "清除紀錄", exact: true }).click()]);
-    await page.waitForFunction(() => window.UserContent?.getStatus);
-    assert.equal(await stored(libraryKey), null, "ticking the box removes the library too");
-    await page.evaluate(() => document.getElementById("clear-storage-btn").click());
-    await clearDialog.waitFor();
-    assert.equal(await clearDialog.locator(".user-library-clear").count(), 0, "an empty library needs no checkbox");
-    await clearDialog.getByRole("button", { name: "保留紀錄", exact: true }).click();
-
-    // 開發中的本機 autosave 帶著舊 __userContent：內容庫是空的時併入一次，之後存檔就不再寫這個欄位；內容庫已有作品時不併入。
-    const legacy = { version: 1, feats: [feat("legacy01", "舊存檔的")] };
-    // 先停掉離開頁面時的自動儲存，手寫的舊存檔才不會被蓋掉。
-    await page.evaluate(([key, legacy]) => { cancelPendingAutosaveForClear(); dndStorage.setItem(key, JSON.stringify({ class: "fighter", level: "4", __saveVersion: 4, __userContent: legacy })); }, [autoKey, legacy]);
-    await page.goto(url);
-    await ready();
-    assert.deepEqual(await page.evaluate(() => { saveAllFields(); return [UserContent.getState().feats.map(item => item.id), Object.hasOwn(JSON.parse(dndStorage.getItem("dndchar_autosave_v1")), "__userContent")]; }),
-      [["user-feat-legacy01"], false], "an old autosave's custom feats move into an empty library once");
-    await page.evaluate(([key, keep, legacy]) => {
-      cancelPendingAutosaveForClear();
-      UserContent.replaceLibrary({ version: 1, feats: [keep] });
-      dndStorage.setItem(key, JSON.stringify({ class: "fighter", level: "4", __saveVersion: 4, __userContent: { version: 1, feats: [{ ...legacy.feats[0], id: "user-feat-legacy02" }] } }));
-    }, [autoKey, keep, legacy]);
-    await page.goto(url);
-    await ready();
-    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(item => item.id)), [keep.id], "an old autosave never merges into a library that has works");
+    assert.equal((await storedFeats()).find(item => item.id === keep.id).name, "悄悄改", "saving checks the persisted version without a broadcast");
+    console.log("Workspace library tabs: live updates, overwrite, discard, restore and unannounced conflicts passed.");
   } finally {
     await context.close();
   }
+}
+
+async function verifyUnreadableLibraryTabs(browser, url) {
+  const { context, page, newTab } = await newUiContext(browser, { reducedMotion: "reduce" });
+  const feat = { id: "user-feat-tabs0001", name: "本機專長", type: "general", effects: [{ name: "效果", text: "說明" }] };
+  const added = { ...feat, id: "user-feat-tabs0002", name: "另一分頁的專長" };
+  const overview = page.locator('.app-dialog[data-variant="user-library-overview"]');
+  const editor = page.locator('.app-dialog[data-variant="user-feat-editor"]');
+  const banner = overview.locator(".user-library-banner:not(.user-library-banner--info)");
+  const group = overview.locator('[data-kind="feats"]');
+  const merge = overview.getByRole("button", { name: "從 JSON 檔加入", exact: true });
+  const toast = page.locator('#app-toast .app-toast[data-variant="user-library-status"]');
+  const openOverview = async () => {
+    await page.locator("#utility-menu-toggle").click();
+    await page.locator("#user-library-btn").click();
+    await overview.waitFor();
+  };
+  const closeOverview = () => overview.getByRole("button", { name: "關閉", exact: true }).click();
+  try {
+    await gotoWorkspaceSheet(page, url);
+    assert.ok(await page.evaluate(async work => {
+      await applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "4", "feat-choice-fighter-level-4": work.id,
+        __userContent: { version: 1, feats: [work] } });
+      return saveAllFields();
+    }, feat));
+    const card = new URL(page.url());
+    card.searchParams.set("analytics", "owner");
+    const other = await newTab();
+    await other.goto(card.href);
+    await other.waitForFunction(id => window.WorkspaceCharacters?.getActive()?.id === id
+      && window.UserContent?.getState()?.feats.length === 1, card.searchParams.get("character"));
+
+    // 模擬另一版本的網站已提交這個分頁讀不懂的資料，使用同一條工作區廣播。
+    const publish = value => other.evaluate(async next => {
+      await Twd20Data.changeLibrary(() => ({ next }));
+      Twd20Data.publish("library");
+    }, value);
+    const stored = () => page.evaluate(() => Twd20Data.readLibrary());
+    const ready = reason => page.waitForFunction(value => window.UserContent?.getStatus().reason === value, reason);
+    await openOverview();
+    assert.ok((await other.evaluate(added => UserContent.mergeLibrary({ version: 1, feats: [added] }), added)).ok);
+    await group.getByText(added.name, { exact: true }).waitFor({ state: "attached" });
+    const readable = (await stored()).value;
+    const newer = { ...readable, version: readable.version + 1 };
+    await publish(newer);
+    await banner.waitFor();
+    assert.match(await banner.innerText(), /較新版本/u);
+    assert.ok(await merge.isDisabled());
+    assert.ok(await group.locator(".user-content-add").isDisabled());
+    assert.equal(await group.locator(".user-library-item__edit:disabled").count(), 2);
+    assert.deepEqual(await group.locator(".user-library-item__name").allTextContents(), [feat.name, added.name]);
+    assert.equal(await toast.count(), 0);
+
+    await publish(readable);
+    await banner.waitFor({ state: "hidden" });
+    assert.ok(await merge.isEnabled());
+    assert.ok(await group.locator(".user-content-add").isEnabled());
+    await closeOverview();
+    await page.evaluate(id => { void UserContent.openFeatEditor(id); }, feat.id);
+    await editor.waitFor();
+    await editor.locator("#user-feat-name").fill("手上的草稿");
+    await publish(newer);
+    await editor.locator("#user-feat-library-notice").getByText(/較新版本/u).first().waitFor();
+    assert.equal(await editor.locator("#user-feat-name").inputValue(), "手上的草稿");
+    assert.ok(await editor.locator(".app-dialog__button--primary").isDisabled());
+    assert.ok(await editor.locator(".user-content-delete").isDisabled());
+    assert.equal(await toast.count(), 0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "放棄修改", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+
+    const protectedSnapshot = await stored();
+    assert.deepEqual(await page.evaluate(async () => {
+      const replacement = await UserContent.replaceLibrary(undefined);
+      const merged = await UserContent.mergeLibrary({ version: 1, feats: [] });
+      return [replacement.reason, merged.reason];
+    }), ["newer", "newer"]);
+    const [download, exported] = await Promise.all([
+      page.waitForEvent("download"), page.evaluate(() => WorkspaceBackup.download("character"))
+    ]);
+    assert.ok(exported);
+    const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
+    assert.equal(backup.character.state["feat-choice-fighter-level-4"], feat.id);
+    assert.deepEqual(backup.library.feats, [], "the character retains its selection without exporting unreadable works");
+    const libraryExport = page.evaluate(() => WorkspaceBackup.download("library"));
+    const exportError = page.getByRole("dialog", { name: "匯出失敗", exact: true });
+    assert.match(await exportError.innerText(), /較新版本/u);
+    await exportError.getByRole("button", { name: "知道了" }).click();
+    assert.equal(await libraryExport, false);
+    assert.deepEqual(await stored(), protectedSnapshot);
+
+    await publish(readable);
+    await ready(null);
+    await publish(newer);
+    await toast.getByText(/較新版本/u).waitFor();
+    assert.equal(await toast.count(), 1);
+    await page.goto(card.href);
+    await toast.getByText(/較新版本/u).waitFor();
+    assert.equal(await toast.count(), 1);
+    await openOverview();
+    assert.equal(await toast.count(), 0);
+    assert.equal(await group.locator(".user-library-empty").textContent(), "這部分的資料無法讀取，暫時不列出。");
+    assert.ok(await merge.isDisabled());
+    await closeOverview();
+    assert.equal(await page.evaluate(() => UserContent.openFeatEditor()), false);
+
+    // 用正式匯入入口驗證原始資料與修訂版號都保留，損壞的原文亦同。
+    for (const [reason, value] of [["newer", newer], ["invalid", "{損壞"]]) {
+      if (reason === "invalid") await publish(value);
+      await ready(reason);
+      const before = await stored();
+      assert.deepEqual(before.value, value);
+      assert.equal(await page.evaluate(async () => (await UserContent.replaceLibrary(undefined)).reason), reason);
+      await page.locator("#import-json-file").setInputFiles({ name: "library.json", mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify({ version: 1, feats: [feat] })) });
+      const failure = page.getByRole("dialog", { name: "匯入失敗", exact: true });
+      assert.match(await failure.innerText(), reason === "newer" ? /較新版本/u : /無法讀取/u);
+      await failure.getByRole("button", { name: "知道了" }).click();
+      assert.deepEqual(await stored(), before);
+    }
+    await publish(readable);
+    await ready(null);
+    assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(work => work.id)), [feat.id, added.id]);
+    console.log("Workspace library tabs: unreadable versions, edit protection, reload, rejected imports and recovery passed.");
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyWorkspaceLibraryRetention(browser, url) {
+  const embedded = { id: "user-feat-legacy01", name: "舊角色專長", type: "general", effects: [{ name: "效果", text: "舊存檔的說明" }] };
+  const device = { ...embedded, name: "裝置專長" };
+  const legacy = { __saveVersion: 4, class: "fighter", level: "4", characterName: "舊角色",
+    "feat-choice-fighter-level-4": embedded.id, __userContent: { version: 1, feats: [embedded] } };
+
+  for (const existing of [null, { version: 1, feats: [device] }]) {
+    const page = await newUiPage(browser, { reducedMotion: "reduce" });
+    try {
+      await page.addInitScript(({ legacy, existing }) => {
+        if (sessionStorage.getItem("retention-fixture")) return;
+        sessionStorage.setItem("retention-fixture", "1");
+        localStorage.setItem("dndchar_autosave_v1", JSON.stringify(legacy));
+        if (existing) localStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify(existing));
+      }, { legacy, existing });
+      await gotoWorkspaceSheet(page, url);
+      const roles = await page.evaluate(() => WorkspaceCharacters.list());
+      assert.equal(roles.length, 1);
+      const role = roles[0];
+      assert.equal(role.state.characterName, legacy.characterName);
+      assert.equal(Object.hasOwn(role.state, "__userContent"), false);
+      const library = await page.evaluate(() => Twd20Data.readLibrary());
+      const works = library.value.feats;
+      assert.equal(works.length, existing ? 2 : 1);
+      const migrated = works.find(item => item.name === embedded.name);
+      assert.ok(migrated);
+      assert.equal(role.state["feat-choice-fighter-level-4"], migrated.id);
+      if (existing) {
+        assert.equal(works.find(item => item.id === device.id).name, device.name);
+        assert.notEqual(migrated.id, device.id);
+      } else {
+        assert.equal(migrated.id, embedded.id);
+      }
+      // 回到選角頁再開卡，搬遷只做一次。舊格仍是原有來源。
+      await gotoWorkspaceSheet(page, url);
+      assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list().then(roles => roles.map(role => role.id))), [role.id]);
+      assert.deepEqual(await page.evaluate(() => Twd20Data.readLibrary()), library);
+      const legacyBytes = () => page.evaluate(() => [
+        dndStorage.raw.getItem("dndchar_autosave_v1"), dndStorage.raw.getItem("dnd.userContentLibrary.v1")
+      ]);
+      assert.deepEqual(await legacyBytes(), [JSON.stringify(legacy), existing ? JSON.stringify(existing) : null]);
+
+      const openDeletion = async () => {
+        await page.locator("#utility-menu-toggle").click();
+        await page.locator("#clear-storage-btn").click();
+        return page.getByRole("alertdialog", { name: "刪除角色？", exact: true });
+      };
+      const dialog = await openDeletion();
+      await dialog.getByRole("button", { name: "取消", exact: true }).click();
+      assert.equal(await page.evaluate(() => WorkspaceCharacters.getActive().id), role.id);
+      const confirmed = await openDeletion();
+      await confirmed.getByRole("button", { name: "刪除角色", exact: true }).click();
+      await page.getByRole("heading", { name: "還沒有角色", exact: true }).waitFor();
+      assert.deepEqual(await page.evaluate(() => WorkspaceCharacters.list()), []);
+      assert.deepEqual(await page.evaluate(() => Twd20Data.readLibrary()), library);
+      assert.deepEqual(await legacyBytes(), [JSON.stringify(legacy), existing ? JSON.stringify(existing) : null]);
+    } finally {
+      await page.close();
+    }
+  }
+  console.log("Workspace library retention: embedded legacy works migrate once, collisions preserve both versions, and deleting the role preserves the shared library.");
 }
 
 // 內容庫的版本轉換（user-content.js 的 LIBRARY_MIGRATIONS，純 Node）：驗證實際的 1 → 2 轉換，再加測一個模擬的 2 → 3 轉換，
@@ -17994,10 +18056,15 @@ async function main() {
       await verifyWorkspaceLibraryLimits(browser, url);
       await verifyWorkspaceSaveLimits(browser, url);
     }
-    if (all || sections.has("--data-only")) { await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
+    if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) {
+      await verifyUserLibraryTabs(browser, url);
+      await verifyUnreadableLibraryTabs(browser, url);
+      await verifyWorkspaceLibraryRetention(browser, url);
+      await verifyTabLock(browser, url);
+    }
+    if (all || sections.has("--data-only")) { await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
-    if (all || sections.has("--data-only") || sections.has("--tab-lock-only")) await verifyTabLock(browser, url);
     if (sections.has("--character-safety-only")) await verifyCharacterDataSafety(browser, url);
     if (sections.has("--fixed-bonuses-only")) await verifyUserFixedBonusEditor(browser, url);
     if (all || sections.has("--data-only") || sections.has("--user-items-only") || sections.has("--fixed-bonuses-only")) {
