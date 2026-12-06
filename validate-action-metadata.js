@@ -5325,6 +5325,9 @@ async function verifyCustomSpellScaling(browser, url) {
     };
 
     await addSpell("驗證戲法成長", 0);
+    await editor.getByLabel("判定", { exact: true }).selectOption("attack");
+    await editor.getByLabel("攻擊方式", { exact: true }).selectOption("melee");
+    await editor.getByLabel("傷害類型", { exact: true }).selectOption("piercing");
     await editor.getByLabel("5 級骰式", { exact: true }).fill("2d6");
     await editor.getByLabel("11 級結算次數", { exact: true }).fill("2");
     await editor.getByLabel("17 級骰式", { exact: true }).fill("4d6");
@@ -5358,7 +5361,7 @@ async function verifyCustomSpellScaling(browser, url) {
     await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
     assert.deepEqual(await page.evaluate(() => UserContent.getSpells()), spells, "scaled spells reload from the library");
-    const cast = async (spell, ring) => {
+    const cast = async (spell, { ring, headings } = {}) => {
       const readHistory = () => page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1") || "[]"));
       const before = (await readHistory()).length;
       const dialog = name => page.getByRole("dialog", { name, exact: true });
@@ -5370,12 +5373,18 @@ async function verifyCustomSpellScaling(browser, url) {
         await castDialog.getByRole("button", { name: "施法", exact: true }).click();
       }
       await page.locator("#dice-roller-title").filter({ hasText: spell.nameZh + "施法結果" }).waitFor();
+      if (headings) assert.deepEqual(await page.locator(".dice-roller-automated-result strong").allTextContents(), headings);
       const history = await readHistory();
       await page.keyboard.press("Escape");
       return history.slice(0, history.length - before);
     };
-    assert.deepEqual((await cast(spells[0])).map(row => row.expression), ["2d6", "2d6"]);
-    const upcast = await cast(spells[1], 3);
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cantrip = await cast(spells[0], { headings: [
+      "近戰法術攻擊命中｜第 1／2 次", "近戰法術攻擊傷害｜第 1／2 次｜穿刺",
+      "近戰法術攻擊命中｜第 2／2 次", "近戰法術攻擊傷害｜第 2／2 次｜穿刺"
+    ] });
+    assert.deepEqual(cantrip.map(row => row.expression), ["2d6", "1d20+7", "2d6", "1d20+7"]);
+    const upcast = await cast(spells[1], { ring: 3 });
     assert.deepEqual(upcast.filter(row => row.expression === "1d6+2d8+4").length, 3);
     assert.equal(upcast.length, 4);
     assert.equal(upcast.find(row => row.label.startsWith("射程（呎）"))?.total, 40);

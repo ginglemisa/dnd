@@ -272,7 +272,8 @@
       const bonus = numberFrom(check.bonus ?? (check.attack === "spell" ? alternative?.attack.total ?? numbers.attackBonus : attack?.attackBonus));
       const type = { weapon: "武器", unarmed: "徒手", spell: "法術" }[check.attack];
       const distance = { melee: "近戰", ranged: "遠程" }[check.mode || attack?.mode] || "";
-      return { kind: check.kind, bonus, label: distance + type + "攻擊命中", detail: parts(attack?.label, "對照目標 AC 判定命中") };
+      const attackLabel = distance + type + "攻擊";
+      return { kind: check.kind, bonus, attackLabel, label: attackLabel + "命中", detail: parts(attack?.label, "對照目標 AC 判定命中") };
     }
     const dc = readDc(check.dc, numbers);
     const dcText = check.dc ? (dc === null ? "請確認豁免或檢定 DC" : "DC " + dc) : "";
@@ -424,9 +425,10 @@
     return values.map(value => {
       const type = value.damageType || effect.damageType;
       const typeLabel = globalScope.getDamageTypeLabel?.(type) || type;
-      const heading = (value.label || label).split("｜");
+      const spellAttackDamage = step.check?.attack === "spell" && effect.kind === "damage" && !step.label && !value.label;
+      const heading = spellAttackDamage ? [check.attackLabel + kindLabels.damage, step.repeatLabel] : (value.label || label).split("｜");
       const kindLabel = effect.kind === "healing" && heading.includes("治療") ? "治療" : kindLabels[effect.kind];
-      const resultLabel = [...new Set([...heading, kindLabel, typeLabel].filter(Boolean))].join("｜");
+      const resultLabel = [...new Set([...heading, !spellAttackDamage && kindLabel, typeLabel].filter(Boolean))].join("｜");
       return {
         ...value, label: resultLabel, detail: parts(condition, note),
         min: effect.min ?? 0,
