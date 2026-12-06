@@ -2665,6 +2665,191 @@ async function verifyShareDialog(browser, url) {
   } finally { await page.close(); }
 }
 
+async function verifyShareAttachments(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const recipient = await newUiPage(browser, { viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
+  const journal = {
+    kind: "twd20-adventure-journal", version: 1,
+    entries: ["林中小路", "山谷營火"].map((name, index) => ({
+      id: `share-page-${index}`, characterName: "旅人", classLevel: "戰士 5", race: "人類",
+      adventureDate: "2026-11-01", adventureName: name, dmName: "主持人",
+      notes: `測試團錄 ${name}`, gold: 10, downtime: null, magicItems: ""
+    }))
+  };
+  const writeBook = (target, book, revision) => target.evaluate(({ book, revision }) => {
+    const owner = WorkspaceCharacters.getActive().id;
+    return Twd20Data.transaction(Twd20Data.JOURNAL_STORES, "readwrite",
+      (tx, done, fail) => AdventureJournal.replaceIn(tx, owner, revision, book, done, fail));
+  }, { book, revision });
+  const menuButton = async (target, id) => {
+    const button = target.locator("#" + id);
+    if (!await button.isVisible()) await target.locator("#utility-menu-toggle").click();
+    await button.click();
+  };
+  const verifyPreview = async (target, readOnly) => {
+    await target.evaluate(() => TabletopMode.setMode("tabletop"));
+    const thumbnail = target.getByRole("button", { name: "放大角色頭像", exact: true });
+    const thumbnailSize = await thumbnail.boundingBox();
+    await thumbnail.click();
+    const preview = target.getByRole("dialog", { name: "角色頭像", exact: true });
+    const image = preview.getByRole("img", { name: "角色頭像", exact: true });
+    await image.waitFor();
+    const display = await image.boundingBox();
+    assert.ok(display.width > thumbnailSize.width && display.width <= 512 && display.height <= 512,
+      "the enlarged portrait grows and fits its 512px bounds");
+    assert.equal(await preview.getByRole("button", { name: "更換圖片", exact: true }).count(), readOnly ? 0 : 1);
+    if (readOnly) await preview.getByRole("button", { name: "關閉", exact: true }).click();
+    else {
+      const fileChooser = target.waitForEvent("filechooser");
+      await preview.getByRole("button", { name: "更換圖片", exact: true }).click();
+      assert.equal(await (await fileChooser).element().getAttribute("id"), "tabletop-avatar-file");
+    }
+    await target.locator("#tabletop-return-to-sheet").click();
+  };
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const localImage = await page.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 384;
+      const context = canvas.getContext("2d");
+      const pixels = context.createImageData(384, 384);
+      let random = 19;
+      for (let index = 0; index < pixels.data.length; index += 4) {
+        for (let channel = 0; channel < 3; channel++) {
+          random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+          pixels.data[index + channel] = random >>> 24;
+        }
+        pixels.data[index + 3] = 255;
+      }
+      context.putImageData(pixels, 0, 0);
+      const png = canvas.toDataURL("image/png");
+      dndStorage.setItem(TABLETOP_AVATAR_STORAGE_KEY, png);
+      if (!await saveAllFields()) throw new Error("Could not save fixture portrait");
+      return png;
+    });
+    await writeBook(page, journal, 0);
+    const reload = new URL(page.url());
+    reload.searchParams.set("analytics", "owner");
+    await gotoWorkspaceSheet(page, reload.href);
+    await verifyPreview(page, false);
+
+    const chooser = page.getByRole("dialog", { name: "分享角色卡", exact: true });
+    const portrait = chooser.getByRole("checkbox", { name: "附上角色頭像", exact: true });
+    const book = chooser.getByRole("checkbox", { name: /附上整本冒險日誌/ });
+    const full = chooser.getByRole("button", { name: /建立完整資料網址/ });
+    const open = () => page.evaluate(() => { void copyShareUrl(); });
+    const link = page.getByRole("textbox", { name: "分享連結", exact: true });
+    await open();
+    assert.equal(await portrait.isChecked(), false);
+    assert.equal(await book.isChecked(), false);
+    await full.click();
+    const plainUrl = await link.inputValue();
+    await page.keyboard.press("Escape");
+
+    await page.evaluate(() => {
+      window.getShortShareUnavailableReason = () => "";
+      window.sentShares = [];
+      window.ShortShare = { ...window.ShortShare, async create(snapshot) {
+        sentShares.push(snapshot);
+        throw Object.assign(new Error("oversize"), { code: "compressed_share_too_large" });
+      } };
+    });
+    await open();
+    await chooser.getByRole("button", { name: /建立短網址/ }).click();
+    const plainExport = chooser.getByRole("button", { name: "匯出純角色資料", exact: true });
+    await plainExport.waitFor();
+    assert.match(await plainExport.getAttribute("class"), /app-dialog__button--primary/);
+    await portrait.check();
+    await book.check();
+    await chooser.getByRole("button", { name: /建立短網址/ }).click();
+    await chooser.getByRole("status").getByText(/短網址容量/).waitFor();
+    assert.ok(await portrait.isChecked() && await book.isChecked(), "overflow keeps both choices");
+    await chooser.getByRole("button", { name: "匯出角色備份（含冒險日誌）", exact: true }).waitFor();
+    await full.click();
+    const fullUrl = await link.inputValue();
+    const sent = await page.evaluate(() => {
+      const snapshot = sentShares[1];
+      const { avatar, journal } = snapshot.__shareAttachments;
+      return { avatar, journal, bytes: atob(avatar.split(",")[1]).length, snapshot,
+        hasDefaultAttachments: Object.hasOwn(sentShares[0], "__shareAttachments") };
+    });
+    assert.equal(sent.hasDefaultAttachments, false);
+    assert.match(sent.avatar, /^data:image\/(?:webp|jpeg);base64,/);
+    assert.ok(sent.bytes <= 64 * 1024, "the noisy PNG is reduced to the sharing byte limit");
+    const fallback = await page.evaluate(async source => {
+      const nativeEncode = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, format, quality) {
+        nativeEncode.call(this, callback, format === "image/webp" ? "image/png" : format, quality);
+      };
+      try {
+        const avatar = await TabletopAvatar.prepareForShare(source);
+        await TabletopAvatar.validateShared(avatar);
+        return avatar.slice(0, avatar.indexOf(","));
+      } finally { HTMLCanvasElement.prototype.toBlob = nativeEncode; }
+    }, localImage);
+    assert.equal(fallback, "data:image/jpeg;base64", "PNG fallback from the canvas is encoded as JPEG instead");
+    assert.deepEqual(sent.journal, await page.evaluate(value => AdventureJournal.validate(value), journal));
+    assert.equal(await page.evaluate(() => dndStorage.getItem(TABLETOP_AVATAR_STORAGE_KEY)), localImage);
+    await page.keyboard.press("Escape");
+
+    const tooLarge = { ...journal, entries: [{ ...journal.entries[0], notes: "潮".repeat(700000) }] };
+    await writeBook(page, tooLarge, 1);
+    await open();
+    await book.check();
+    await full.click();
+    await chooser.getByRole("status").getByText(/超過分享容量/).waitFor();
+    assert.ok(await book.isChecked());
+    await chooser.getByRole("button", { name: "取消", exact: true }).click();
+
+    await gotoWorkspaceSheet(recipient, url);
+    const originalRole = await recipient.evaluate(() => WorkspaceCharacters.getActive().id);
+    const sharedUrl = value => { const address = new URL(value); address.searchParams.set("analytics", "owner"); return address.href; };
+    await recipient.goto(sharedUrl(plainUrl));
+    await recipient.locator("#save-shared-character-btn").waitFor();
+    assert.ok(await recipient.locator("#adventure-journal-btn").isHidden());
+    assert.ok(await recipient.locator("#tabletop-avatar-image").isHidden());
+    await recipient.route("**/api/share/Abc1234", route => route.fulfill({
+      json: sent.snapshot, headers: { "Access-Control-Allow-Origin": "*" }
+    }));
+    const shortUrl = new URL(url);
+    shortUrl.hash = "#share=Abc1234";
+    await recipient.goto(sharedUrl(shortUrl));
+    await recipient.locator("#save-shared-character-btn").waitFor();
+    assert.deepEqual(await recipient.evaluate(() => WorkspaceApp.getSharedJournal()), sent.journal);
+    await recipient.goto(sharedUrl(fullUrl));
+    await recipient.locator("#save-shared-character-btn").waitFor();
+    await verifyPreview(recipient, true);
+    await menuButton(recipient, "adventure-journal-btn");
+    const sharedBook = recipient.getByRole("dialog", { name: "冒險日誌", exact: true });
+    await sharedBook.getByText("測試團錄 林中小路", { exact: true }).waitFor();
+    assert.equal(await sharedBook.getByRole("button", { name: "修改", exact: true }).count(), 0);
+    await sharedBook.getByRole("button", { name: "下一頁", exact: true }).click();
+    await sharedBook.getByText("測試團錄 山谷營火", { exact: true }).waitFor();
+    await sharedBook.getByRole("button", { name: "關閉冒險日誌", exact: true }).click();
+    assert.deepEqual(await recipient.evaluate(async id => (await WorkspaceBackup.readJournal(id)).book.entries, originalRole), []);
+    await recipient.locator("#save-shared-character-btn").click();
+    const save = recipient.getByRole("dialog", { name: "另存為我的角色", exact: true });
+    await save.getByText("隨附冒險日誌", { exact: true }).waitFor();
+    await save.getByRole("button", { name: "另存新角色", exact: true }).click();
+    await recipient.waitForFunction(async id => (await WorkspaceCharacters.list()).some(role => role.id !== id), originalRole);
+    const saved = await recipient.evaluate(async id => {
+      const role = (await WorkspaceCharacters.list()).find(record => record.id !== id);
+      return { image: role.settings[TABLETOP_AVATAR_STORAGE_KEY], journal: (await WorkspaceBackup.readJournal(role.id)).book };
+    }, originalRole);
+    assert.equal(saved.image, sent.avatar);
+    assert.deepEqual(saved.journal, sent.journal);
+    assert.equal(await recipient.evaluate(() => window.SHARE_MODE), true, "saving leaves the viewer on the shared card");
+    await menuButton(recipient, "export-json-btn");
+    const exported = recipient.getByRole("dialog", { name: "匯出 JSON", exact: true });
+    const [download] = await Promise.all([recipient.waitForEvent("download"),
+      exported.getByRole("button", { name: "角色備份（含冒險日誌）", exact: true }).click()]);
+    const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
+    assert.equal(backup.character.settings["dnd.tabletopAvatar.v1"], sent.avatar);
+    assert.deepEqual(backup.journal, sent.journal);
+    console.log("Share attachments: defaults, picture preview and replacement, size limits, both URL payloads, journal viewer and saving a local copy.");
+  } finally { await Promise.all([page.close(), recipient.close()]); }
+}
+
 async function verifyToasts(browser) {
   const desktop = await newUiPage(browser, { viewport: { width: 1280, height: 800 } });
   const errors = [];
@@ -17948,6 +18133,7 @@ async function main() {
     if (sections.has("--subclass-only")) { await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); }
     // 兼職的回歸單獨重跑（都已包含在 --data-only 與 --dialogs-only 裡）。
     if (sections.has("--multiclass-only")) { await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassHitDice(browser, url); await verifyClassViewRow(browser, url); await verifyMulticlassC7Data(browser, url); }
+    if (all || sections.has("--share-only") || sections.has("--dialogs-only")) await verifyShareAttachments(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) { await verifyShareReadonlyMode(browser, url); await verifyUserFeatShare(browser, url); await verifyUserFixedBonusSavePaths(browser, url); await verifyUserFeatGrantLine(browser, url); await verifyUserSubclassShare(browser, url); await verifyUserSubclassOptionsShare(browser, url); await verifyUserClassOptionsShare(browser, url); await verifyOptionLibrariesShare(browser, url); await verifyUserItemsShare(browser, url); await verifyShareItemDialog(browser, url); await verifyUserArmorShownName(browser, url); }
     if (all || sections.has("--appearance-only")) {
       const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });

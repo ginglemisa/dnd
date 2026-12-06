@@ -150,6 +150,12 @@
     storage.receive(pages, rows => done(snapshotFrom(meta.result || emptyMeta(), rows)), fail);
   }
 
+  function countPages(owner) {
+    return storage.transaction(["journalMeta"], "readonly", (tx, done, fail) => {
+      storage.receive(tx.objectStore("journalMeta").get(owner), meta => done(meta?.order.length || 0), fail);
+    });
+  }
+
   function readAllFrom(tx, done, fail) {
     const metadata = tx.objectStore("journalMeta").getAll();
     storage.receive(tx.objectStore("journalPages").getAll(), rows => {
@@ -555,7 +561,8 @@
     const searchToggle = button("搜尋日誌", "toggle-search", "search");
     searchToggle.setAttribute("aria-controls", "journal-search-panel");
     searchToggle.setAttribute("aria-expanded", "false");
-    toolbar.append(button("新增", "add", "add"), button("刪除", "delete", "delete"), searchToggle, button("上傳", "import", "import"), button("下載", "export", "export"));
+    if (window.SHARE_MODE) toolbar.append(searchToggle);
+    else toolbar.append(button("新增", "add", "add"), button("刪除", "delete", "delete"), searchToggle, button("上傳", "import", "import"), button("下載", "export", "export"));
     header.append(toolbar, button("關閉冒險日誌", "close", "close"));
     const file = document.createElement("input");
     file.id = "journal-import-file";
@@ -634,12 +641,13 @@
 
   async function open(trigger = document.activeElement) {
     if (opened || busy) return;
-    const active = window.SHARE_MODE !== true && window.WorkspaceCharacters?.getActive();
-    if (!active) return;
+    const sharedBook = window.SHARE_MODE ? window.WorkspaceApp.getSharedJournal() : null;
+    const active = window.SHARE_MODE ? null : window.WorkspaceCharacters?.getActive();
+    if (!active && !sharedBook) return;
     if (!root) createModal();
-    if (roleOwner !== active.id) pageIndex = 0;
-    roleOwner = active.id;
-    const name = document.getElementById("characterName")?.value || active.state?.characterName;
+    if (roleOwner !== active?.id) pageIndex = 0;
+    roleOwner = active?.id;
+    const name = window.TabletopMode?.getCharacterName() || active?.state?.characterName;
     roleName = (typeof name === "string" && name.trim()) || "未命名角色";
     root.querySelector("#journal-character").textContent = `角色：${roleName}`;
     capacityStatus.hidden = true;
@@ -651,16 +659,21 @@
       .map(element => ({ element, inert: element.inert }));
     background.forEach(({ element }) => { element.inert = true; });
     document.documentElement.classList.add("journal-open");
-    busy = true;
-    body.textContent = "正在讀取日誌…";
-    footer.replaceChildren();
-    pageCount.textContent = "正在讀取日誌…";
-    setStoragePending(true);
-    try {
-      await load();
-      pageIndex = Math.min(pageIndex, Math.max(0, book.entries.length - 1));
+    if (sharedBook) {
+      book = sharedBook;
       render();
-    } finally { setStoragePending(false); busy = false; }
+    } else {
+      busy = true;
+      body.textContent = "正在讀取日誌…";
+      footer.replaceChildren();
+      pageCount.textContent = "正在讀取日誌…";
+      setStoragePending(true);
+      try {
+        await load();
+        pageIndex = Math.min(pageIndex, Math.max(0, book.entries.length - 1));
+        render();
+      } finally { setStoragePending(false); busy = false; }
+    }
     root.querySelector('[data-journal-action="close"]').focus();
   }
 
@@ -751,17 +764,19 @@
     const entry = draft || book.entries[pageIndex];
     pageCount.textContent = draft && newPage ? `新增第 ${book.entries.length + 1} 頁（尚未儲存）`
       : `第 ${book.entries.length ? pageIndex + 1 : 0} 頁 / 共 ${book.entries.length} 頁`;
-    root.querySelector('[data-journal-action="delete"]').disabled = !book.entries.length || (draft !== null && newPage) || storageUnavailable;
-    root.querySelector('[data-journal-action="add"]').disabled = storageUnavailable;
-    root.querySelector('[data-journal-action="import"]').disabled = storageUnavailable;
-    root.querySelector('[data-journal-action="export"]').disabled = storageUnavailable;
     root.querySelector('[data-journal-action="toggle-search"]').disabled = storageUnavailable;
-    const usage = [
-      ["這本日誌", currentBytes, storage.LIMITS.journalBytes],
-      ["這台裝置的日誌合計", totalBytes, storage.LIMITS.allJournalBytes]
-    ].filter(([, used, limit]) => used >= limit * 0.8);
-    capacityStatus.hidden = !usage.length || storageUnavailable;
-    capacityStatus.textContent = usage.length ? `${usage.map(([label, used, limit]) => `${label}已用 ${(used / 1048576).toFixed(1)}／${limit / 1048576} MiB`).join("。 ")}。可以先匯出日誌備份。` : "";
+    if (!window.SHARE_MODE) {
+      root.querySelector('[data-journal-action="delete"]').disabled = !book.entries.length || (draft !== null && newPage) || storageUnavailable;
+      root.querySelector('[data-journal-action="add"]').disabled = storageUnavailable;
+      root.querySelector('[data-journal-action="import"]').disabled = storageUnavailable;
+      root.querySelector('[data-journal-action="export"]').disabled = storageUnavailable;
+      const usage = [
+        ["這本日誌", currentBytes, storage.LIMITS.journalBytes],
+        ["這台裝置的日誌合計", totalBytes, storage.LIMITS.allJournalBytes]
+      ].filter(([, used, limit]) => used >= limit * 0.8);
+      capacityStatus.hidden = !usage.length || storageUnavailable;
+      capacityStatus.textContent = usage.length ? `${usage.map(([label, used, limit]) => `${label}已用 ${(used / 1048576).toFixed(1)}／${limit / 1048576} MiB`).join("。 ")}。可以先匯出日誌備份。` : "";
+    }
     if (!entry) {
       const empty = document.createElement("div");
       empty.className = "journal-empty";
@@ -877,9 +892,11 @@
       previous.disabled = !book.entries.length || pageIndex === 0;
       next.disabled = !book.entries.length || pageIndex >= book.entries.length - 1;
       footer.appendChild(previous);
-      const modify = button("修改", "edit");
-      modify.disabled = !book.entries.length || storageUnavailable;
-      footer.appendChild(modify);
+      if (!window.SHARE_MODE) {
+        const modify = button("修改", "edit");
+        modify.disabled = !book.entries.length || storageUnavailable;
+        footer.appendChild(modify);
+      }
       footer.appendChild(next);
     }
     body.prepend(searchPanel);
@@ -1149,7 +1166,7 @@
 
   window.AdventureJournal = Object.freeze({
     open, pendingOwner, readLegacyForMigration, downloadLegacyRaw,
-    validate: validateBook, readFrom, readAllFrom, measureUsageIn, replaceIn, appendTo, removeIn, mergeBooks
+    validate: validateBook, readFrom, readAllFrom, countPages, measureUsageIn, replaceIn, appendTo, removeIn, mergeBooks
   });
   document.getElementById("adventure-journal-btn")?.addEventListener("click", open);
 })();

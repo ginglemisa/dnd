@@ -8,6 +8,7 @@
 
 - 新版網頁直接送出 `collectShareState()` 的快照物件，分享格式須為 `__shareStateVersion: 1`，角色存檔版本 `__saveVersion` 須為 8 以上的安全整數。Worker 上限為 UTF-8 JSON **2 MiB** 和 gzip **256 KiB**。壓縮後的二進位 `ArrayBuffer` 寫入 KV，metadata 記錄格式、壓縮方式和原始位元組數。角色規則和欄位的完整驗證由網站執行。 [Workers 壓縮 API](https://developers.cloudflare.com/workers/runtime-apis/web-standards/#compression-streams) · [KV 二進位寫入](https://developers.cloudflare.com/kv/api/write-key-value-pairs/)
 - 舊網頁可繼續送 `{"hash":"#s2=..."}`。字串長度為 5～10,000 字元，不可包含換行。舊字串照原格式寫入。
+- 選擇附上頭像或日誌時，一併存入 v1 快照的 `__shareAttachments`，共用相同的 JSON 與 gzip 容量。網站讀取時分開驗證角色與附件。
 - 成功回傳 `201` 與 `{"shortUrl":"https://twd20.com/s/Id1MqVp"}`。
 - 建立 API 依來源 IP 限制每 60 秒 20 次。Origin 檢查通過後、解析及存取 KV 前執行限流。IP 取自 `CF-Connecting-IP`，缺值使用 `unknown`。`429` 附 `Retry-After: 60`。預檢、短址轉址與讀取 JSON 不計入這項限流。Cloudflare 的計數依邊緣位置分開執行。 [Workers Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
 

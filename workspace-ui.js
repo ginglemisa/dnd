@@ -61,10 +61,13 @@
     });
   }
 
-  function chooseExport({ hasCharacter = true, shareMode = false, trigger } = {}) {
+  function chooseExport({ hasCharacter = true, shareMode = false, hasSharedJournal = false, trigger } = {}) {
+    const sharedChoices = hasSharedJournal
+      ? [["character", "角色備份（含冒險日誌）", "匯出這張分享的角色卡、隨附日誌和所需房規。"]]
+      : SHARE_EXPORT_CHOICES;
     return showChoices({
       title: "匯出 JSON", trigger, hasCharacter,
-      choices: shareMode ? SHARE_EXPORT_CHOICES : EXPORT_CHOICES
+      choices: shareMode ? sharedChoices : EXPORT_CHOICES
     });
   }
 

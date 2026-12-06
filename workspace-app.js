@@ -9,6 +9,7 @@
   let home = false;
   let bound = false;
   let fileTrigger;
+  let sharedAttachments = {};
 
   const user = () => globalScope.UserContent;
   const byId = id => document.getElementById(id);
@@ -152,7 +153,8 @@
   }
 
   async function chooseExport(trigger) {
-    const type = await ui().chooseExport({ hasCharacter: Boolean(cards.getActive()) || SHARE_MODE, shareMode: SHARE_MODE, trigger });
+    const type = await ui().chooseExport({ hasCharacter: Boolean(cards.getActive()) || SHARE_MODE, shareMode: SHARE_MODE,
+      hasSharedJournal: Boolean(sharedAttachments.journal), trigger });
     if (type) await backup().download(type, { trigger });
   }
 
@@ -162,7 +164,8 @@
     if (SHARE_MODE) {
       const preferences = globalScope.TabletopMode?.getTabletopActionPreferences?.();
       const fields = preferences ? { [TABLETOP_ACTION_PREFERENCES_STORAGE_KEY]: JSON.stringify(preferences) } : {};
-      return { role: cards.createRecord(state, fields), library: user().getExportState() };
+      if (sharedAttachments.avatar) fields[TABLETOP_AVATAR_STORAGE_KEY] = sharedAttachments.avatar;
+      return { role: cards.createRecord(state, fields), library: user().getExportState(), book: sharedAttachments.journal };
     }
     const fields = Object.fromEntries(cards.SETTINGS.flatMap(key => {
       const value = globalScope.dndStorage.getItem(key);
@@ -337,10 +340,11 @@
       trigger.disabled = true;
       try {
         await cards.initialize(prepareLegacy);
-        const { role, library } = await currentCharacter();
+        const { role, library, book } = await currentCharacter();
         const works = user().getBackupDependencies(role.state, library, { settings: role.settings }) ||
           user().normalizeLibrary({ version: user().VERSION });
-        await backup().importData({ format: "twd20-backup", version: 1, type: "character", character: role, library: works },
+        await backup().importData({ format: "twd20-backup", version: 2, type: "character", character: role,
+          library: works, ...(book ? { journal: book } : {}) },
           { trigger, fromShare: true });
       } catch (error) {
         const needsRecovery = error.code === "legacy-autosave";
@@ -404,12 +408,17 @@
     }
   }
 
-  function setupShare() {
+  function setupShare(attachments) {
+    sharedAttachments = attachments;
     setup();
+    globalScope.TabletopAvatar.showShared(attachments.avatar);
     const button = byId("save-shared-character-btn");
     if (button) button.hidden = false;
     const journalButton = byId("adventure-journal-btn");
-    if (journalButton) journalButton.hidden = true;
+    if (journalButton) {
+      journalButton.hidden = !attachments.journal;
+      journalButton.title = "查看分享的冒險日誌";
+    }
   }
 
   async function resumeLegacyImport() {
@@ -445,5 +454,6 @@
     bar.hidden = false;
   }
 
-  globalScope.WorkspaceApp = Object.freeze({ start, setupShare, showConflict, resumeLegacyImport, chooseExport, offerPendingJournal });
+  globalScope.WorkspaceApp = Object.freeze({ start, setupShare, showConflict, resumeLegacyImport, chooseExport,
+    offerPendingJournal, getSharedJournal: () => sharedAttachments.journal });
 })(window);

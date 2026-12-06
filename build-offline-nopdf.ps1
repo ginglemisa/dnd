@@ -447,33 +447,16 @@ $html = [System.Text.RegularExpressions.Regex]::Replace(
   [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
 )
 
-# Offline sharing shows a public permanent URL without any network request.
-# Never share local file/content paths or temporary provider permissions. Remove the
-# online-only chooser and API/QR helpers separately. Keep shared mode lifecycle
-# functions between those sections (including exitShareMode) intact.
-$offlineHelpersPattern = '(?m)^function getShortShareUnavailableReason\(\) \{[\s\S]*?^let shareDialogPending = false;\r?\n'
+# Use the same attachment chooser, with only the public permanent URL option.
+$offlineHelpersPattern = '(?m)^function getShortShareUnavailableReason\(\) \{[\s\S]*?(?=^let shareDialogPending = false;)'
 if ([System.Text.RegularExpressions.Regex]::Matches($html, $offlineHelpersPattern).Count -ne 1) {
   throw "build-offline-nopdf.ps1: expected one short URL helper section; check index.html."
 }
 $html = [System.Text.RegularExpressions.Regex]::Replace($html, $offlineHelpersPattern, '')
-$offlineSharePattern = '(?m)^async function copyShareUrl\(\) \{[\s\S]*?^function makeShareDialogIcon\(name\) \{'
-if ([System.Text.RegularExpressions.Regex]::Matches($html, $offlineSharePattern).Count -ne 1) {
-  throw "build-offline-nopdf.ps1: expected one share flow to replace; check the sharing functions in index.html."
+if (-not $html.Contains('const SHARE_OFFLINE_BUILD = false;')) {
+  throw "build-offline-nopdf.ps1: missing offline share flag."
 }
-$offlineShareReplacement = @'
-async function copyShareUrl() {
-  if (SHARE_MODE) return;
-  const hash = await encodeStateToHash(collectShareState());
-  await showShareLinkDialog(`https://twd20.com/${hash}`);
-}
-
-function makeShareDialogIcon(name) {
-'@
-$html = [System.Text.RegularExpressions.Regex]::Replace(
-  $html,
-  $offlineSharePattern,
-  [System.Text.RegularExpressions.MatchEvaluator]{ param($match) $offlineShareReplacement }
-)
+$html = $html.Replace('const SHARE_OFFLINE_BUILD = false;', 'const SHARE_OFFLINE_BUILD = true;')
 
 # Match the offline feature set while keeping the website source copy intact.
 $html = $html.Replace(
@@ -563,7 +546,7 @@ for (const match of html.matchAll(/<script\b[^>]*\bsrc="data:text\/javascript;ch
   new vm.Script(Buffer.from(match[1], "base64").toString("utf8"), { filename: match[2] });
 }
 
-const start = html.indexOf("let exitShareDialogPending = false;");
+const start = html.indexOf("let shareDialogPending = false;");
 const end = html.indexOf("function downloadStateAsJson()", start);
 assert(start >= 0 && end > start, "offline lifecycle and sharing functions retained");
 const script = new vm.Script(html.slice(start, end));
@@ -583,11 +566,13 @@ const paths = [
     let replaced = "";
     let reloads = 0;
     let toast = "";
+    let attach = false;
     const elements = [];
     const makeElement = tag => {
       const element = {
         tag, dataset: {}, listeners: {}, selected: false,
-        setAttribute() {}, append() {}, appendChild() {}, focus() {},
+        classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
+        setAttribute() {}, removeAttribute() {}, append() {}, appendChild() {}, focus() {},
         addEventListener(type, listener) { this.listeners[type] = listener; },
         select() { this.selected = true; },
         setSelectionRange() { this.selected = true; }
@@ -599,7 +584,7 @@ const paths = [
       elements.length = 0;
       await context.copyShareUrl();
       return {
-        input: elements.find(element => element.tag === "input"),
+        input: elements.find(element => element.className === "share-link__url"),
         copyButton: elements.find(element => element.textContent === "複製連結")
       };
     };
@@ -610,15 +595,43 @@ const paths = [
       history: { replaceState(_state, _title, url) { replaced = url; } },
       document: { getElementById() { return {}; }, createElement: makeElement, createTextNode: text => text },
       navigator: { clipboard: { async writeText(value) { copied = value; } } },
+      TABLETOP_AVATAR_STORAGE_KEY: "dnd.tabletopAvatar.v1",
+      isValidTabletopAvatar(value) { return Boolean(value); },
+      validateCharacterState() {},
+      assertCharacterJsonSize() {},
       collectShareState() { return { str: "17" }; },
       async encodeStateToHash(data) {
         assert.equal(data.str, "17");
+        assert.equal(data.__shareAttachments?.avatar, attach ? "encoded-avatar" : undefined);
+        assert.equal(data.__shareAttachments?.journal.entries.length, attach ? 1 : undefined);
         return "#s2=current";
       },
-      window: { AppDialog: {
+      window: {
+        dndStorage: { getItem() { return attach ? "stored-avatar" : null; } },
+        WorkspaceCharacters: { getActive() { return attach ? { id: "owner" } : null; } },
+        TabletopAvatar: { async prepareForShare() { return "encoded-avatar"; } },
+        AdventureJournal: { async countPages() { return 1; } },
+        WorkspaceBackup: { async readJournal() { return { book: { entries: [{}] } }; } },
+        AppDialog: {
         notify(message) { toast = message; },
         async requestDecision() { return confirmed; },
-        async showContent(options) { options.renderContent(makeElement("div")); }
+        async showContent(options) {
+          let result;
+          options.renderContent(makeElement("div"), { close(value) { result = value; options.onClose?.(value); } });
+          if (options.variant === "share-character") {
+            await Promise.resolve();
+            const checks = elements.filter(element => element.type === "checkbox");
+            assert.equal(checks.length, 2);
+            assert(checks.every(check => !check.checked), "attachments start unchecked");
+            if (attach) {
+              assert(checks.every(check => !check.disabled));
+              checks.forEach(check => { check.checked = true; });
+            }
+            assert(!elements.some(element => element.textContent === "建立短網址"));
+            await elements.find(element => element.className === "share-dialog__option").listeners.click();
+          }
+          return result;
+        }
       } }
     });
     script.runInContext(context);
@@ -630,6 +643,7 @@ const paths = [
     assert.equal(copied, "https://twd20.com/#s2=current", base);
     assert.match(toast, /^連結已複製，接收者需連網/);
     context.navigator.clipboard.writeText = async () => { throw new Error("clipboard denied"); };
+    attach = true;
     ({ input, copyButton } = await openLinkDialog());
     await copyButton.listeners.click();
     assert.equal(input.selected, true, "manual copy fallback selects the link");

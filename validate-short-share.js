@@ -182,6 +182,12 @@ async function testWorker(worker) {
   const future = { ...snapshot, __saveVersion: 11, futureField: { example: true } };
   const futureCode = await getCode(await send(post(JSON.stringify(future))));
   assert.deepEqual(await (await read(futureCode)).json(), future, "a newer character snapshot round-trips under the same share format");
+  const attachments = { ...snapshot, __shareAttachments: {
+    avatar: "data:image/jpeg;base64,/9j/",
+    journal: { kind: "twd20-adventure-journal", version: 1, entries: [{ id: "share-page", notes: "團錄" }] }
+  } };
+  const attachmentCode = await getCode(await send(post(JSON.stringify(attachments))));
+  assert.deepEqual(await (await read(attachmentCode)).json(), attachments, "v1 short links carry optional attachments for browser validation");
   await expectError(await send(post(JSON.stringify({ ...snapshot, __shareStateVersion: 2 }))), 400, "invalid_share");
   await expectError(await send(post(JSON.stringify({ ...snapshot, __tabletopAvatar: "data:image/png;base64,AA" }))), 400, "invalid_share");
   await expectError(await send(post(json, { "Content-Type": "text/plain" })), 415, "invalid_content_type");

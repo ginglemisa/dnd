@@ -544,9 +544,9 @@
     try {
       let supplied;
       if (type === "character") {
-        const { role, library } = await hooks.currentCharacter();
+        const { role, library, book: sharedBook } = await hooks.currentCharacter();
         const sharing = typeof SHARE_MODE !== "undefined" && SHARE_MODE;
-        const book = includeJournal && !sharing ? (await readJournal(role.id)).book : undefined;
+        const book = includeJournal ? sharing ? sharedBook : (await readJournal(role.id)).book : undefined;
         supplied = { role: normalizeRole(role, library),
           library: user().getBackupDependencies(role.state, library, { settings: role.settings }) || emptyLibrary(), book };
       } else if (type === "journal") {
@@ -596,10 +596,7 @@
       }
       const incoming = parse(value);
       if (allowedKinds && !allowedKinds.includes(incoming.type)) throw new Error("這個入口無法匯入這一種備份。");
-      if (fromShare) {
-        if (incoming.type !== "character") throw new Error("分享只能另存一張角色卡。");
-        incoming.journals.clear();
-      }
+      if (fromShare && incoming.type !== "character") throw new Error("分享只能另存一張角色卡。");
       if (incoming.type === "journal") {
         incoming.owner = characters.getActive()?.id;
         if (!incoming.owner) {
@@ -672,6 +669,6 @@
 
   globalScope.WorkspaceBackup = Object.freeze({
     configure: options => { hooks = options; },
-    download, importFile, importData, affectedCharacters, parse, workReferences
+    download, importFile, importData, affectedCharacters, parse, readJournal, workReferences
   });
 })(window);
