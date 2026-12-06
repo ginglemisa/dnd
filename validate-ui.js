@@ -348,7 +348,7 @@ async function importWorkspaceCharacter(page, state, name = "character.json") {
   await page.getByRole("dialog", { name: "匯入預覽", exact: true })
     .getByRole("button", { name: "合併並匯入", exact: true }).click();
   await page.waitForURL(address => address.searchParams.has("character") && address.searchParams.get("character") !== previousId);
-  await page.waitForFunction(() => WorkspaceCharacters.getActive()?.id === new URL(location.href).searchParams.get("character")
+  await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.id === new URL(location.href).searchParams.get("character")
     && document.getElementById("alignment")?.dataset.autosaveBound === "true");
 }
 
@@ -2998,7 +2998,7 @@ async function verifyFeatureChoiceDisclosures(browser, url) {
         await page.keyboard.press("Escape");
         await page.locator("#level").selectOption("3");
         assert.equal(await details.evaluate(el => el.open), false, "option rerender preserves collapse");
-        await page.waitForFunction(id => WorkspaceCharacters.getActive()?.state[id] === true, inputId, { timeout: 15000 });
+        await page.waitForFunction(id => window.WorkspaceCharacters?.getActive()?.state[id] === true, inputId, { timeout: 15000 });
         assert.equal((await savedWorkspaceCharacter(page)).state[inputId], true);
         await reloadWorkspaceSheet(page);
         assert.equal(await details.evaluate(el => el.open), false, "collapse survives reload");
@@ -3756,9 +3756,9 @@ async function verifyClassViewRow(browser, url) {
     assert.equal(await summary(), "戰士");
     await page.evaluate(() => applyStateObject({ class: "", level: "" }));
     assert.equal(await summary(), "尚未選擇職業");
-    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "5" }); saveAllFields(); });
-    await page.reload();
-    await page.waitForFunction(() => window.MulticlassUI);
+    assert.ok(await page.evaluate(() => { applyStateObject({ class: "fighter", level: "5" }); return saveAllFields(); }));
+    await reloadWorkspaceSheet(page);
+    await page.waitForFunction(() => document.getElementById("class")?.value === "fighter" && document.getElementById("level")?.value === "5");
     assert.equal(await summary(), "戰士／等級 5／勇士", "the collapsed state is remembered on the device");
     await page.locator('#class-card-summary [data-overview-tab="class"]').click();
     assert.equal(await modal.locator('.character-features-tabs [aria-selected="true"]').getAttribute("data-feature-tab"), "class", "the 等級 word opens the features tab");
@@ -4158,7 +4158,7 @@ async function verifyCharacterFeatures(browser, url) {
     assert.equal(await page.evaluate(id => collectShareState()[id], choiceId), true);
     await page.keyboard.press("Escape");
     assert.deepEqual(await page.evaluate(() => collectStateObject()), chosen);
-    await page.waitForFunction(id => WorkspaceCharacters.getActive()?.state[id] === true, choiceId, { timeout: 15000 });
+    await page.waitForFunction(id => window.WorkspaceCharacters?.getActive()?.state[id] === true, choiceId, { timeout: 15000 });
     assert.equal((await savedWorkspaceCharacter(page)).state[choiceId], true);
     await reloadWorkspaceSheet(page);
     await opener.click();
@@ -5244,7 +5244,7 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
     assert.equal(Object.hasOwn(selected.state, "class-feature-prompt-disabled"), false, "preference stays out of character JSON");
     assert.equal(Object.hasOwn(selected.share, "class-feature-prompt-disabled"), false, "preference stays out of shares");
     await closePrompt();
-    await page.waitForFunction(() => WorkspaceCharacters.getActive()?.state["paladin-fighting-style"] === true);
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.state["paladin-fighting-style"] === true);
     assert.equal((await savedWorkspaceCharacter(page)).state["paladin-fighting-style"], true);
     assert.equal(Object.hasOwn((await savedWorkspaceCharacter(page)).state, "class-feature-prompt-disabled"), false, "preference stays out of autosave");
     await reloadWorkspaceSheet(page);
@@ -5345,7 +5345,8 @@ async function verifyClassFeatureChoicePrompt(browser, url) {
     await page.goto(url);
     await page.locator("#workspace-home").getByRole("button", { name: "新增角色", exact: true }).click();
     await page.getByRole("button", { name: "建立空白角色", exact: true }).click();
-    await page.waitForFunction(() => WorkspaceCharacters.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    await page.waitForURL(address => address.searchParams.has("character"));
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
     await page.evaluate(() => {
       dndStorage.removeItem(CLASS_FEATURE_PROMPT_DISABLED_KEY);
       classFeaturePromptDisabled = false;
@@ -7299,7 +7300,7 @@ async function verifyBackgroundSkillAutoTick(browser, url) {
     assert.equal(await number("運動"), "+5", "the skill number includes the proficiency bonus");
     assert.equal(await number("威嚇"), "+2");
     assert.notEqual(...await page.evaluate(() => ["運動", "察覺"].map(skill => getComputedStyle(document.querySelector(`.skill-cell:has(#prof-${skill}) .skill-name`)).fontWeight)), "a ticked skill's name turns bold");
-    await page.waitForFunction(() => WorkspaceCharacters.getActive()?.state["prof-威嚇"] === true);
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.state["prof-威嚇"] === true);
     assert.equal((await savedWorkspaceCharacter(page)).state["prof-威嚇"], true);
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("skills"); });
     await page.waitForFunction(() => document.querySelectorAll('#tabletop-skill-values [data-skill-rank="proficient"]').length === 2);
@@ -7978,7 +7979,7 @@ async function verifyInventoryPersistence(browser, url) {
       document.getElementById("inventory-magic-toggle").getAttribute("aria-pressed")]);
     await reloadCard({ class: "fighter", level: "1" });
     assert.deepEqual(await acquireSnapshot(page), [false, "false"], "old saves without the field keep the magic item switch off");
-    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", "magic-item-acquire": true }); saveAllFields(); });
+    await page.evaluate(() => { applyStateObject({ class: "fighter", level: "1", "magic-item-acquire": true }); return saveAllFields(); });
     await reloadCard();
     assert.deepEqual(await acquireSnapshot(page), [true, "true"], "autosave keeps the magic item switch");
     assert.equal(await page.evaluate(() => collectStateObject()["magic-item-acquire"]), true, "JSON export carries the magic item switch");
@@ -12059,7 +12060,7 @@ async function verifyItemNumericBonuses(browser, url) {
     const savedBonuses = [1, 2, 4, 0, 1, 2, "12"];
     assert.equal(await page.evaluate(() => saveAllFields()), true);
     await page.reload();
-    await page.waitForFunction(() => WorkspaceCharacters.getActive() && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
     assert.deepEqual(await readBonuses(), savedBonuses);
     const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => WorkspaceBackup.download("character"))]);
     const backup = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
@@ -12071,7 +12072,7 @@ async function verifyItemNumericBonuses(browser, url) {
     await page.locator("#import-json-file").setInputFiles({ name: "spell-item.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(backup)) });
     await page.getByRole("button", { name: "合併並匯入", exact: true }).click();
     await page.waitForURL(next => next.searchParams.has("character") && next.searchParams.get("character") !== previousId);
-    await page.waitForFunction(() => WorkspaceCharacters.getActive() && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("mainHand")?.value === "月光匕首(自訂)");
     assert.deepEqual(await readBonuses(), savedBonuses, "import restores the item and its active bonuses");
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     await page.goto(url + hash);
@@ -12698,7 +12699,7 @@ async function verifyUserItemCharges(browser, url) {
     await editor.locator("#user-item-pool-max").fill("2");
     await editor.getByRole("button", { name: "儲存物品" }).click();
     await editor.waitFor({ state: "detached" });
-    await page.waitForFunction(() => WorkspaceCharacters.getActive()?.state.__inventory.items.some(item => item.uid === "star" && !item.charges));
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.state.__inventory.items.some(item => item.uid === "star" && !item.charges));
     assert.deepEqual([
       ...(await page.evaluate(() => [Inventory.getEntry("star").charges, collectStateObject().__inventory.items[0].charges])),
       (await savedWorkspaceCharacter(page)).state.__inventory.items[0].charges
@@ -15587,7 +15588,7 @@ async function verifyUserLibraryMerge(browser, url) {
     }, [guard, night]));
     const cardUrl = currentTestUrl(page);
     await gotoWorkspaceSheet(page, cardUrl);
-    await page.waitForFunction(() => WorkspaceCharacters.getActive()?.state.class === "fighter");
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.state.class === "fighter");
     await page.evaluate(() => { window.testMergePage = true; });
     const saved = await savedWorkspaceCharacter(page);
     const character = await characterState();
@@ -15722,7 +15723,7 @@ async function verifyUserLibraryMerge(browser, url) {
     const sharedExport = await page.evaluate(() => collectJsonExportText().text);
     assert.deepEqual(JSON.parse(sharedExport).__userContent.feats.map(item => item.id), [sharedFeat.id]);
     await gotoWorkspaceSheet(page, cardUrl);
-    await page.waitForFunction(() => WorkspaceCharacters.getActive()?.id === new URL(location.href).searchParams.get("character"));
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.id === new URL(location.href).searchParams.get("character"));
     assert.deepEqual(await library(), ownLibrary, "visiting a share leaves the viewer's workspace alone");
     await openOverview();
     await upload(JSON.parse(sharedExport), "shared.json");
