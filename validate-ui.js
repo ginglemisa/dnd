@@ -13527,6 +13527,32 @@ async function verifyUserClassOptionEditor(browser, url) {
 // 異獸之友（5b，規劃 21.27 第 14～22 項）：內容檔專長的給予法術（動物交談、施法屬性玩家選）、專長列的「異獸夥伴」區塊與挑選視窗、
 // 資料卡（表頭「屬性值」）、超過 CR 上限與找不到的生物（保留並提醒）、解除；beastCompanion 經 autosave、JSON、分享（只在有這個專長時帶），PDF 第三行，跑團「指揮夥伴」。
 // 自訂生物（5c）的範例：每種條目、傳奇動作與巢穴都有（舊版頁面原樣保存、分享、合併都用這一隻）。
+async function verifyRuleReferenceNames(browser, url) {
+  const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const wolf = userCreatureSample({ name: "法術：動物交談" });
+    const feat = { id: "user-feat-fogpact1", name: "霧中契約", type: "general",
+      effects: [{ name: "契約", text: "{法術：動物交談} 與 **{ 法術：動物交談}**，另有 {裝備：不存在的用品}。擲 1d6。" }] };
+    await page.evaluate(({ feat, wolf }) => applyWorkspaceCharacterWithLibrary({
+      __userContent: { version: 1, feats: [feat], creatures: [wolf] }, class: "fighter", level: "4",
+      race: "human", background: "soldier", "feat-choice-fighter-level-4": feat.id
+    }), { feat, wolf });
+    const effect = page.locator("#feats-area .output").filter({ has: page.locator("button[data-rule-reference]") }).first();
+    assert.equal(await effect.locator(".bestiary-name-link").getAttribute("data-bestiary-creature"), wolf.id);
+    assert.equal(await effect.locator("strong button[data-rule-reference]").textContent(), "動物交談");
+    assert.match(await effect.textContent(), /\{裝備：不存在的用品\}/u);
+    assert.deepEqual(await page.evaluate(text => {
+      const body = document.createElement("p");
+      TabletopMode.appendCustomDiceText(body, text, "契約");
+      return [body.querySelector(".bestiary-name-link")?.dataset.bestiaryCreature,
+        body.querySelector(".rule-reference-link")?.dataset.referenceKey, body.querySelector(".tabletop-dice-expression")?.textContent];
+    }, feat.effects[0].text), [wolf.id, "speak-with-animals", "1d6"], "a legacy creature, a spell reference and dice can coexist");
+  } finally {
+    await page.close();
+  }
+}
+
 function userCreatureSample(overrides = {}) {
   return {
     id: "user-creature-k3m9q2xa", name: "霧沼狼", self: "霧狼", size: "medium", type: "beast", alignment: "unaligned", cr: "1/2",
@@ -17934,6 +17960,7 @@ async function main() {
   try {
     browser = await chromium.launch({ headless: true, ...(process.env.DND_BROWSER_CHANNEL ? { channel: process.env.DND_BROWSER_CHANNEL } : {}) });
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
+    if (all || sections.has("--data-only")) await verifyRuleReferenceNames(browser, url);
     if (all || sections.has("--data-only")) { await verifyJsonImportTransaction(browser, url); await verifySaveFormat(browser, url); await verifyMulticlassSaveFormat(browser, url); await verifyMulticlassSheetUi(browser, url); await verifyMulticlassProficienciesAndHp(browser, url); await verifyMulticlassClassOptions(browser, url); await verifyMulticlassC7Data(browser, url); await verifyMulticlassHitDice(browser, url); await verifyLevelTenPersistence(browser, url); await verifyCharacterDataSafety(browser, url); await verifyFieldDetailsIntro(browser, url); await verifyFirstLoadDefaults(browser, url); await verifySubclassSelection(browser, url); await verifySubclassAppend(browser, url); await verifyClassPicks(browser, url); await verifyClassOptionMemory(browser, url); await verifyBackgroundChoiceMemory(browser, url); await verifyAutoCalculatedChecks(browser, url); await verifyInventoryPersistence(browser, url); await verifyUserFeatPersistence(browser, url); verifyUserLibraryMigrations(); await verifyUserLibraryImport(browser, url); await verifyPrelaunchLimits(browser, url); await verifyPrelaunchSaves(browser, url); await verifyUserLibraryTabs(browser, url); await verifyUserLibraryMerge(browser, url); await verifyCustomSpellSavePaths(browser, url); await verifyUserFeatProficiencyGrants(browser, url); await verifyUserFeatGrantEffects(browser, url); await verifyUserFeatLanguagePersistence(browser, url); await verifyUserRace(browser, url); await verifyUserBackground(browser, url); await verifyUserSubclass(browser, url); await verifyUserSubclassCasting(browser, url); await verifyUserSubclassResources(browser, url); await verifyUserSubclassOptions(browser, url); await verifyUserGrantedSpells(browser, url); await verifyUserSpellLine(browser, url); await verifyUserGrantedShortRestSpells(browser, url); await verifyBeastFriend(browser, url); await verifyUserCreatures(browser, url); await verifyUserItems(browser, url); await verifyUserNewGear(browser, url); await verifyUserItemCharges(browser, url); await verifyUserClassOptions(browser, url); await verifyOptionLibraries(browser, url); await verifyOptionLibraryEditor(browser, url); await verifyOptionLibraryFlows(browser, url); await verifyBuiltinInvocationPrereqs(browser, url); await verifyFontOfMagicSaves(browser, url); }
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyUserToggleStates(browser, url);
     if (all || sections.has("--data-only") || sections.has("--share-only")) await verifyToggleStateSavesAndShare(browser, url);
