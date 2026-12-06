@@ -57,7 +57,7 @@ async function checkCharacterSheet(context, origin, problems) {
   await page.waitForFunction(() => document.readyState === "complete" && window.SpellCatalog && window.TabletopMode, null, { timeout: 30000 });
   await page.evaluate(() => document.getElementById("legal-close-btn")?.click());
   const missing = await page.evaluate(() => {
-    const required = ["dndStorage", "AppDialog", "DiceRoller", "SpellCatalog", "BestiaryCatalog", "BestiaryViewer", "MagicItemCatalog",
+    const required = ["dndStorage", "AppDialog", "DiceRoller", "SpellCatalog", "BestiaryCatalog", "BestiaryViewer", "MagicItemCatalog", "RuleReferences",
       "UserContent", "Transformation", "TabletopMode", "TabletopStates", "CreatureDialog", "Inventory", "InventoryUI", "Spellbook", "SpellManagement", "ClassOptionMemory",
       "ToolProficiencyCatalog", "getClassRules", "getFeatRules", "getBackgroundRules", "getRaceRules", "showTab",
       "saveAllFields", "applyStateObject", "collectStateObject", "encodeStateToHash", "Twd20Data", "WorkspaceBackup", "SubclassControl"];

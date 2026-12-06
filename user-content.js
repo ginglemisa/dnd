@@ -3381,13 +3381,9 @@
     if (parts.length % 2 === 0) parts.splice(parts.length - 2, 2, `${parts[parts.length - 2]}**${parts[parts.length - 1]}`);
     parts.forEach((part, index) => {
       if (!part) return;
-      if (index % 2) {
-        const strong = document.createElement("strong");
-        strong.textContent = part;
-        parent.appendChild(strong);
-      } else {
-        parent.appendChild(document.createTextNode(part));
-      }
+      const target = index % 2 ? parent.appendChild(document.createElement("strong")) : parent;
+      if (globalScope.RuleReferences) globalScope.RuleReferences.appendText(target, part);
+      else target.appendChild(document.createTextNode(part));
     });
   }
 
@@ -5692,10 +5688,71 @@
       element("p", "user-name-tips__lead", "寫怪物資料或自創生物的名稱，例如 {狼}，會變成可點開資料卡的名稱。"), pick);
     return box;
   }
+
+  // 在同一塊提示裡挑選，跑團自訂按鈕的編輯視窗也能保留草稿與游標。
+  function showRuleReferencePicker(panel, insert, goBack) {
+    const catalog = globalScope.RuleReferences;
+    const controls = element("div", "user-reference-picker__controls");
+    const kind = selectInput(`${panel.id}-kind`, Object.entries(catalog.labels), "spell");
+    kind.setAttribute("aria-label", "資料類別");
+    const search = element("input");
+    search.type = "search";
+    search.autocomplete = "off";
+    search.placeholder = "搜尋中英文名稱";
+    search.setAttribute("aria-label", "搜尋名稱");
+    search.dataset.stateTransient = "true";
+    const back = element("button", "user-content-add", "返回");
+    back.type = "button";
+    back.addEventListener("click", goBack);
+    controls.append(kind, search, back);
+
+    const summary = element("p", "user-name-tips__lead");
+    summary.setAttribute("role", "status");
+    const results = element("div", "user-reference-picker__results");
+    let records = catalog.list(kind.value);
+    const filter = () => {
+      const query = search.value.trim().toLowerCase();
+      const matches = records.filter(row => row.name.toLowerCase().includes(query) || row.nameEn?.toLowerCase().includes(query));
+      const buttons = matches.map(row => {
+        const button = element("button", "user-reference-picker__result", row.name);
+        button.type = "button";
+        button.setAttribute("aria-label", `插入${catalog.labels[kind.value]}「${row.name}」`);
+        if (row.nameEn) button.appendChild(element("small", "", row.nameEn));
+        button.addEventListener("click", () => {
+          const token = `${catalog.labels[kind.value]}：${row.name}`;
+          insert(globalScope.BestiaryCatalog?.findByName(token) ? " " + token : token);
+        });
+        return button;
+      });
+      results.replaceChildren(...buttons);
+      summary.textContent = matches.length ? `${matches.length} 筆，點名稱插入。` : "找不到符合的名稱。";
+    };
+    kind.addEventListener("change", () => {
+      records = catalog.list(kind.value);
+      filter();
+    });
+    search.addEventListener("input", filter);
+    search.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.isComposing) event.preventDefault();
+    });
+    // 查詢文字與類別只屬於挑選介面，不觸發外層編輯器的草稿更新。
+    for (const eventName of ["input", "change"]) controls.addEventListener(eventName, event => event.stopPropagation());
+    panel.replaceChildren(controls, summary, results);
+    panel.scrollTop = 0;
+    filter();
+    search.focus();
+  }
+
   function attachNameTips(field, input, { kind = "text", grantKeys = () => [], label = "", context = () => null } = {}) {
-    const head = field.querySelector(".user-content-field__head");
-    const labelElement = head?.querySelector("label");
+    let head = field.querySelector(".user-content-field__head");
+    const labelElement = head?.matches("label") ? head : head?.querySelector("label");
     if (!head || !labelElement) return null;
+    if (head === labelElement) {
+      head = element("div", "user-content-field__head");
+      labelElement.replaceWith(head);
+      labelElement.classList.remove("user-content-field__head");
+      head.appendChild(labelElement);
+    }
     const button = element("button", "user-name-tip-button");
     button.type = "button";
     button.setAttribute("aria-expanded", "false");
@@ -5713,11 +5770,16 @@
     panel.hidden = true;
     button.setAttribute("aria-controls", panel.id);
     head.after(panel);
-    const insert = name => {
-      const start = input.selectionStart ?? input.value.length;
-      input.setRangeText(`{${name}}`, start, input.selectionEnd ?? start, "end");
+    const insert = (name, start = input.selectionStart ?? input.value.length, end = input.selectionEnd ?? start) => {
+      const token = `{${name}}`;
+      if (input.maxLength >= 0 && input.value.length - (end - start) + token.length > input.maxLength) {
+        globalScope.AppDialog.notify(`欄位上限為 ${input.maxLength} 字，請先縮短文字再插入。`, { tone: "warning" });
+        return false;
+      }
+      input.setRangeText(token, start, end, "end");
       input.dispatchEvent(new Event("input", { bubbles: true }));
       input.focus();
+      return true;
     };
     const chipButton = ({ name, value }) => {
       const chip = element("button", "user-name-chip", `{${name}}`);
@@ -5735,6 +5797,21 @@
       const extra = (() => { try { return context(); } catch { return null; } })();
       const values = (() => { try { return getUserTextValues(extra); } catch { return {}; } })();
       panel.replaceChildren(element("p", "user-name-tips__lead", kind === "label" ? "點一下插入，會換成這裡選的值。" : "點一下插入，跑團時會變成灰色的數字。"));
+      if (kind === "text") {
+        const pick = element("button", "user-content-add user-reference-picker__open", "插入資料連結…");
+        pick.type = "button";
+        pick.addEventListener("click", () => {
+          const start = input.selectionStart ?? input.value.length;
+          const end = input.selectionEnd ?? start;
+          showRuleReferencePicker(panel, name => {
+            if (insert(name, start, end)) handle.close();
+          }, () => {
+            render();
+            panel.querySelector(".user-reference-picker__open").focus();
+          });
+        });
+        panel.prepend(pick);
+      }
       if (kind !== "label") panel.appendChild(element("p", "user-name-tips__example", nameTipExample(values)));
       const groups = nameTipGroups(kind, grantKeys, values, extra);
       if (kind === "label" && !groups.length) panel.appendChild(element("p", "user-name-tips__lead", "目前還沒有設定「給予」，所以沒有可以插入按鈕名稱的名稱。"));
@@ -5760,6 +5837,7 @@
         document.addEventListener("pointerdown", onOutside, true);
       },
       close() {
+        if (panel.contains(document.activeElement)) button.focus({ preventScroll: true });
         panel.hidden = true;
         button.setAttribute("aria-expanded", "false");
         if (openNameTip === handle) openNameTip = null;
@@ -9514,8 +9592,9 @@
     };
   }
 
-  function createClassFeatureAuthorEditors({ prefix, value, classId, getClassName, level, name, getTargets, editorTable, stateChoices, grantKeys, onUseChange }) {
+  function createClassFeatureAuthorEditors({ prefix, value, classId, getClassName, level, name, textField, getTargets, editorTable, stateChoices, grantKeys, onUseChange }) {
     const editorContext = () => subclassNameContext(classId, editorTable(), undefined, getClassName());
+    if (textField) attachNameTips(textField.wrapper, textField.control, { grantKeys, context: editorContext });
     let stageIndex = 0;
     const resourceFields = { count: "uses", source: "uses-source", column: "uses-column", short: "recover" };
     const resourceEditor = createFeatureResourceEditor({

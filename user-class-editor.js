@@ -790,7 +790,7 @@
       const entry = { number, section, existing, level, name: title, text, attack, attunement, chargeConversion, spellStorage, spellbook, dyingRescue, feat, grantEditor, spellEditor, optionEditor };
       const authorEditors = library.createClassFeatureAuthorEditors({ prefix: key, value: existing || {}, classId: id,
         getClassName: () => name.control.value.trim() || "這個職業",
-        level: level.control, name: title.control, getTargets: () => stateResourceTargets(entry), editorTable: tableEditor.current,
+        level: level.control, name: title.control, textField: text, getTargets: () => stateResourceTargets(entry), editorTable: tableEditor.current,
         stateChoices, grantKeys: grantEditor.keys, onUseChange: syncFeatureEditors });
       Object.assign(entry, authorEditors);
       entry.deployable = deployableFields(key + "-deployable", existing?.deployable, options.deployable, entry.resourceEditor);

@@ -5079,7 +5079,7 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
   const spellInput = { nameZh: "靜潮祝禱", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false,
     rangeType: "self", rangeFeet: 10, rangeText: "", verbal: true, somatic: true, material: false, materials: "",
     duration: "instant", durationText: "", concentration: false, classes: ["cleric"],
-    description: "最多 {感知} 名盟友恢復 {感知}d8+{熟練}。\nDC {法術DC}，命中 {法術命中}，{力量}，{未知}，2d6。\n<img src=x onerror=\"window.__xss=1\">" };
+    description: "最多 {感知} 名盟友恢復 {感知}d8+{熟練}。\nDC {法術DC}，命中 {法術命中}，{力量}，{未知}，2d6。\n<img src=x onerror=\"window.__xss=1\"> {法術：動物交談}" };
   try {
     await gotoWorkspaceSheet(page, url);
     if (await page.locator("#legal-ack-btn").isVisible()) await page.locator("#legal-ack-btn").click();
@@ -5095,9 +5095,14 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     assert.deepEqual(await detailOf(), [
       { text: "最多 3 名盟友恢復 3d8+3。", dice: ["3d8+3"] },
       { text: "DC 14，命中 +6，−1，{未知}，2d6。", dice: ["2d6"] },
-      { text: "<img src=x onerror=\"window.__xss=1\">", dice: [] }
+      { text: "<img src=x onerror=\"window.__xss=1\"> 動物交談", dice: [] }
     ], "the tabletop detail fills in the current numbers before finding dice");
     assert.equal(await dialog.locator("img").count(), 0, "user text stays text");
+    const originalSpell = page.locator(".app-dialog").filter({ has: page.locator(".tabletop-custom-spell-description") });
+    const nestedReference = originalSpell.locator("button[data-rule-reference]");
+    await nestedReference.click();
+    await page.locator('.app-dialog[data-variant="spell-readonly"]').getByRole("button", { name: "關閉", exact: true }).last().click();
+    assert.equal(await nestedReference.evaluate(link => document.activeElement === link), true, "closing a reference preserves the parent spell and returns focus");
     await dialog.locator(".tabletop-dice-expression").first().click();
     assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "3d8+3", "a filled dice expression rolls");
     await page.keyboard.press("Escape");
@@ -5139,8 +5144,10 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     await spellEditor.waitFor({ state: "detached" });
     assert.equal(await page.evaluate(id => UserContent.getSpellRecord(id).description.startsWith("最多"), spellId), true, "cancel keeps the stored text");
     // 跑團自訂按鈕：說明先填數字再找骰式，可以擲。
-    const created = await page.evaluate(() => TabletopMode.addCustomTabletopAction({ mode: "bonus", label: "鏽紋回息",
-      description: "恢復 1d10+{等級}；{熟練}d10+{體質}；{感知}d8+{熟練}；最多 {感知} 名；{不認得}。" }));
+    const actionText = "恢復 1d10+{等級}；{熟練}d10+{體質}；{感知}d8+{熟練}；最多 {感知} 名；{不認得}。參閱{法術：動物交談}、{裝備：繩索}與{魔法物品：次元袋}。";
+    const created = await page.evaluate(description => TabletopMode.addCustomTabletopAction({
+      mode: "bonus", label: "鏽紋回息", description
+    }), actionText);
     assert.equal(created.ok, true);
     await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
     await page.click("#tabletop-action-tab-bonus");
@@ -5148,17 +5155,39 @@ async function verifyFillValuesInSpellsAndActions(browser, url) {
     const copy = page.locator("#tabletop-action-panel-bonus .tabletop-action-description");
     assert.match(await copy.innerText(), /恢復 1d10\+5；3d10\+2；3d8\+3；最多 3 名；\{不認得\}。/u, "custom button text fills in the current numbers");
     assert.deepEqual(await copy.locator(".tabletop-dice-expression").allTextContents(), ["1d10+5", "3d10+2", "3d8+3"]);
+    const historyBeforeReading = await page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1"));
+    for (const name of ["動物交談", "繩索", "次元袋"]) {
+      const link = copy.locator("button").filter({ hasText: name });
+      await link.click();
+      await dialog.getByText(name, { exact: false }).first().waitFor();
+      assert.deepEqual(await dialog.locator(".app-dialog__actions button").allTextContents(), ["關閉"], name + " opens for reading only");
+      await dialog.getByRole("button", { name: "關閉", exact: true }).last().click();
+      await dialog.waitFor({ state: "detached" });
+      assert.equal(await link.evaluate(button => document.activeElement === button), true, "returns to the reference in the expanded action");
+    }
+    assert.equal(await page.evaluate(() => dndStorage.getItem("dnd.diceRollHistory.v1")), historyBeforeReading, "reading leaves dice history alone");
     await copy.locator(".tabletop-dice-expression").nth(1).click();
     assert.equal(await page.evaluate(() => JSON.parse(dndStorage.getItem("dnd.diceRollHistory.v1"))[0].expression), "3d10+2");
     assert.equal(await page.evaluate(id => TabletopMode.getTabletopActionPreferences().customActions.find(action => action.id === id).description, created.action.id),
-      "恢復 1d10+{等級}；{熟練}d10+{體質}；{感知}d8+{熟練}；最多 {感知} 名；{不認得}。", "the stored text keeps the names");
+      actionText, "stored text preserves both fill values and references");
     // 自訂按鈕編輯視窗：「說明」旁的 (i)；Esc 只收提示。
     await page.click("#tabletop-action-manage");
     await dialog.getByRole("button", { name: "編輯", exact: true }).first().click();
     const actionEditor = page.locator('.app-dialog[data-variant="action-editor"]');
     await actionEditor.waitFor();
+    const desktopSize = page.viewportSize();
+    await page.setViewportSize({ width: 375, height: 740 });
+    const descriptionBox = actionEditor.locator("textarea");
+    await descriptionBox.evaluate(input => input.setSelectionRange(0, 2));
     await actionEditor.getByRole("button", { name: "說明可以用的名稱" }).click();
     assert.deepEqual(await tipsOf(actionEditor), expectedTips, "the custom button editor (i) lists the description names");
+    await actionEditor.getByRole("button", { name: "插入資料連結…" }).click();
+    await actionEditor.getByLabel("搜尋名稱").fill("動物交談");
+    await actionEditor.getByRole("button", { name: "插入法術「動物交談」" }).click();
+    assert.equal(await descriptionBox.inputValue(), "{法術：動物交談}" + actionText.slice(2), "inserts over the selected text on mobile");
+    assert.equal(await descriptionBox.evaluate(input => document.activeElement === input), true);
+    await page.setViewportSize(desktopSize);
+    await actionEditor.getByRole("button", { name: "說明可以用的名稱" }).click();
     await page.keyboard.press("Escape");
     assert.deepEqual([await actionEditor.locator(".user-name-tips").isVisible(), await actionEditor.isVisible()], [false, true], "Esc closes the tips, not the editor");
     await actionEditor.getByRole("button", { name: "取消", exact: true }).click();
