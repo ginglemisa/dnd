@@ -14613,9 +14613,6 @@ async function verifyUserFixedBonusSavePaths(browser, url) {
   }
 }
 
-// 自訂內容庫的匯入與匯出：新版檔案整塊取代（確認視窗列出會被移除與會變回檔案版本的作品、取消不動、要先備份或勾選才按得下）；
-// 沒有會被移除的作品時不跳視窗；舊版檔案（沒有 __userContent）只加入、這台裝置有作品時才說明；沒有確認標記的暫存改成只加入；
-// 匯入中途失敗時內容庫寫回原樣（舊版暫存沒有內容庫那一格時也不動原內容庫）；確認視窗與匯入都用轉換後的資料；匯出超過 2 MiB 拒絕。
 // 自創法術（第 2 步）的存檔路：第 4 版 JSON（自創法術在跑團偏好、沒有 __userContent）轉換後「只加入」內容庫，
 // 確認視窗也用轉換後的資料（舊版檔案的提示）；舊分享連結轉換後放進頁面記憶體的內容庫、不寫看的人的內容庫；
 // legacyCustomSpellIds 經 autosave、JSON、分享三條路都還原；格式不對整份拒絕；名稱與敘述只當文字顯示。
@@ -14720,159 +14717,111 @@ async function verifyCustomSpellSavePaths(browser, url) {
 
 async function verifyUserLibraryImport(browser, url) {
   const page = await newUiPage(browser, { reducedMotion: "reduce" });
-  const libraryKey = "dnd.userContentLibrary.v1", autoKey = "dndchar_autosave_v1", pendingKey = "dnd.pendingJsonImport.v1";
-  const feat = (id, name, text = "說明") => ({ id: `user-feat-${id}`, name, type: "general", effects: [{ name: "效果", text }] });
-  const keep = feat("keep0001", "留著"), gone = feat("gone0001", "會刪掉"), edited = feat("edit0001", "改過的", "本機改過"), fresh = feat("new00001", "檔案帶來");
-  const migratedFeat = feat("migrate1", "轉換加的");
-  const fileFeats = [keep, { ...edited, effects: [{ name: "效果", text: "備份時的" }] }, fresh];
-  const file = (marker, extra = {}) => ({ class: "wizard", level: "3", race: "human", background: "sage", "gear-extra": marker, ...extra });
-  // 匯入途中套用角色失敗（gear-extra 是 Boom）；第 3 版、gear-extra 是 Migrate 的檔案，轉換時在 __userContent 加一個專長。
-  await page.addInitScript(migrated => {
-    window.addEventListener("DOMContentLoaded", () => {
-      const apply = window.applyStateObject;
-      window.applyStateObject = data => { if (data?.["gear-extra"] === "Boom") throw new Error("import apply blocked"); return apply(data); };
-      const migrate = window.migrateCharacterState;
-      window.migrateCharacterState = data => {
-        const result = migrate(data);
-        return data?.__saveVersion === 3 && data["gear-extra"] === "Migrate" && result.__userContent
-          ? { ...result, __userContent: { ...result.__userContent, feats: [...result.__userContent.feats, migrated] } } : result;
+  const feat = (id, name, text = "說明") => ({ id: "user-feat-" + id, name, type: "general", effects: [{ name: "效果", text }] });
+  const keep = feat("keep0001", "留著"), local = feat("edit0001", "改過的", "本機改過");
+  const changed = feat("edit0001", "改過的", "備份時的"), fresh = feat("new00001", "檔案帶來");
+  const incoming = { class: "fighter", level: "4", characterName: "匯入角色", "feat-choice-fighter-level-4": changed.id,
+    __userContent: { version: 1, feats: [changed, fresh] } };
+  const upload = value => page.locator("#import-json-file").setInputFiles({
+    name: "library-import.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(value))
+  });
+  const dialog = name => page.getByRole("dialog", { name, exact: true });
+  const preview = dialog("匯入預覽");
+  const snapshot = () => page.evaluate(async () => ({
+    feats: (await Twd20Data.readLibrary()).value.feats, roles: await WorkspaceCharacters.list()
+  }));
+  const accept = () => preview.getByRole("button", { name: "合併並匯入", exact: true }).click();
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(async ({ keep, local }) => {
+      await applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "4", characterName: "原角色",
+        "feat-choice-fighter-level-4": local.id, __userContent: { version: 1, feats: [keep, local] } });
+      if (!await saveAllFields()) throw new Error("Could not save the fixture character");
+    }, { keep, local });
+    const before = await snapshot();
+
+    await upload(incoming);
+    await preview.getByText("2 筆", { exact: true }).waitFor();
+    await preview.getByRole("button", { name: "取消", exact: true }).click();
+    assert.deepEqual(await snapshot(), before, "cancelling a merge preserves the character and both works");
+
+    // 舊單角檔也走工作區的交易；角色已排入寫入後，房規寫入失敗應整筆回滾。
+    await upload(incoming);
+    await preview.waitFor();
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === "works") {
+          IDBObjectStore.prototype.put = put;
+          throw new DOMException("fixture quota failure", "QuotaExceededError");
+        }
+        return put.apply(this, args);
       };
     });
-  }, migratedFeat);
-  const seed = async (feats, marker = "Original") => {
-    await page.goto(url);
-    await page.waitForFunction(() => window.UserContent && window.SpellManagement?.getEntries);
-    await page.evaluate(([feats, marker]) => {
-      sessionStorage.removeItem("dnd.pendingJsonImport.v1");
-      autosaveRestoreBlocked = false;
-      UserContent.replaceLibrary(feats === null ? undefined : { version: 1, feats });
-      applyStateObject({ class: "fighter", level: "4", "gear-extra": marker });
-      saveAllFields();
-    }, [feats, marker]);
-  };
-  const stored = key => page.evaluate(key => dndStorage.getItem(key), key);
-  const storedLibrary = async () => JSON.parse(await stored(libraryKey) || "null");
-  const upload = data => page.locator("#import-json-file").setInputFiles({ name: "import.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(data)) });
-  const waitImported = marker => page.waitForFunction(marker => document.getElementById("gear-extra")?.value === marker && !autosaveRestoreBlocked && !autosaveClearing, marker);
-  const importDirectly = async data => { await Promise.all([page.waitForEvent("load"), upload(data)]); await waitImported(data["gear-extra"]); };
-  const confirmDialog = page.locator('.app-dialog[data-variant="user-library-import"]');
-  const confirmButton = confirmDialog.locator(".app-dialog__button--danger");
-  try {
-    // 有作品會被移除：依類別列出，同編號但內容不同的另列「會換成檔案裡的版本」；「確認匯入」一開始停用。
-    await seed([keep, gone, edited]);
-    const before = { library: await stored(libraryKey), autosave: await stored(autoKey) };
-    const incoming = file("Imported-A", { __userContent: { version: 1, feats: fileFeats } });
-    await upload(incoming);
-    await confirmDialog.waitFor();
-    assert.deepEqual(await confirmDialog.evaluate(dialog => ({
-      title: dialog.querySelector("h2").textContent,
-      groups: Array.from(dialog.querySelectorAll(".user-library-group"), group => [group.querySelector(".user-library-group__title").textContent,
-        Array.from(group.querySelectorAll("li"), item => item.textContent)]),
-      confirmDisabled: dialog.querySelector(".app-dialog__button--danger").disabled,
-      transient: dialog.querySelector("#user-library-skip-backup").dataset.stateTransient,
-      focus: document.activeElement?.textContent })),
-    { title: "要匯入這個檔案嗎？資料庫裡有 1 個作品會被移除", groups: [["專長（1）", ["會刪掉"]], ["會換成檔案裡的版本（1）", ["改過的（專長）"]]], confirmDisabled: true, transient: "true", focus: "取消" },
-    "the confirmation lists removed and changed works and starts with the import button disabled");
-    // 取消：什麼都沒動。
-    await confirmDialog.getByRole("button", { name: "取消", exact: true }).click();
-    await confirmDialog.waitFor({ state: "detached" });
-    assert.deepEqual([await stored(libraryKey), await stored(autoKey), await page.evaluate(key => sessionStorage.getItem(key), pendingKey), await page.locator("#gear-extra").inputValue()],
-      [before.library, before.autosave, null, "Original"], "cancelling the confirmation leaves the library, the character and the staging untouched");
-    // 勾「我不需要備份」才按得下；取消勾選又停用。
-    await upload(incoming);
-    await confirmDialog.waitFor();
-    await confirmDialog.locator("#user-library-skip-backup").check();
-    assert.equal(await confirmButton.isDisabled(), false, "skipping the backup enables the import");
-    await confirmDialog.locator("#user-library-skip-backup").uncheck();
-    assert.equal(await confirmButton.isDisabled(), true, "unticking disables it again");
-    // 先匯出目前的備份：下載完整備份（含整個內容庫）之後才按得下。
-    const [download] = await Promise.all([page.waitForEvent("download"), confirmDialog.getByRole("button", { name: "先匯出目前的備份", exact: true }).click()]);
+    await accept();
+    const failed = dialog("匯入失敗");
+    assert.match(await failed.innerText(), /儲存空間不足/u);
+    await failed.getByRole("button", { name: "知道了" }).click();
+    assert.deepEqual(await snapshot(), before, "a failed work write also rolls back the new character");
+
+    // 舊分頁留下的暫存由工作區重新預覽，只有成功提交才清除。
+    await page.evaluate(value => sessionStorage.setItem("dnd.pendingJsonImport.v1", JSON.stringify({
+      version: 1, id: "old-library-import", data: value, previous: {}
+    })), incoming);
+    const cardUrl = new URL(page.url());
+    cardUrl.searchParams.set("analytics", "owner");
+    await page.goto(cardUrl.href);
+    await preview.getByText("先前選擇的角色備份", { exact: true }).waitFor();
+    await accept();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive()?.state.characterName === "匯入角色"
+      && !sessionStorage.getItem("dnd.pendingJsonImport.v1"));
+    // 還原職業後，先把角色卡重算的熟練項目寫入，再比對後續操作的快照。
+    assert.ok(await page.evaluate(() => saveAllFields()));
+    const merged = await snapshot();
+    const importedFeat = merged.feats.find(item => item.effects[0].text === "備份時的");
+    assert.ok(importedFeat && importedFeat.id !== local.id, "the conflicting file version gets a new ID");
+    assert.equal(merged.feats.length, 4);
+    for (const original of before.feats) assert.deepEqual(merged.feats.find(item => item.id === original.id), original);
+    assert.ok(merged.feats.some(item => item.id === fresh.id));
+    const importedRole = merged.roles.find(role => role.state.characterName === "匯入角色");
+    assert.equal(importedRole.state["feat-choice-fighter-level-4"], importedFeat.id);
+    assert.deepEqual(merged.roles.find(role => role.id === before.roles[0].id), before.roles[0]);
+
+    // 檔案放得下但合併超額，才提供整庫取代；必須下載備份或明確略過。
+    const limit = await page.evaluate(() => UserContent.ADD_LIMITS.feats);
+    const replacement = [changed, ...Array.from({ length: limit - 1 }, (_, i) => feat(String(i).padStart(8, "0"), "備份專長" + i))];
+    const openReplacement = async () => {
+      await upload({ format: "twd20-backup", version: 1, type: "library", library: { version: 1, feats: replacement } });
+      await dialog("合併後超過上限").getByRole("button", { name: "查看取代影響" }).click();
+      return page.getByRole("alertdialog", { name: "取代自創房規資料庫？", exact: true });
+    };
+    let confirm = await openReplacement();
+    await confirm.getByText("移除 " + keep.name, { exact: true }).waitFor();
+    await confirm.getByText("取代 " + local.name, { exact: true }).waitFor();
+    const confirmName = { name: "取代自創房規資料庫", exact: true };
+    assert.equal(await confirm.getByRole("button", confirmName).isDisabled(), true);
+    const skip = confirm.getByLabel("略過備份，繼續取代");
+    await skip.check();
+    assert.equal(await confirm.getByRole("button", confirmName).isEnabled(), true);
+    await skip.uncheck();
+    assert.equal(await confirm.getByRole("button", confirmName).isDisabled(), true);
+    await confirm.getByRole("button", { name: "取消" }).click();
+    assert.deepEqual(await snapshot(), merged);
+
+    confirm = await openReplacement();
+    const [download] = await Promise.all([page.waitForEvent("download"),
+      confirm.getByRole("button", { name: "下載目前的全部備份" }).click()]);
     const backup = JSON.parse(await fs.promises.readFile(await download.path(), "utf8"));
-    assert.deepEqual(backup.__userContent.feats.map(item => item.id), [keep.id, gone.id, edited.id], "the backup button exports the whole current library");
-    assert.deepEqual([await confirmButton.isDisabled(), await confirmDialog.locator(".user-library-done").isVisible(), await confirmDialog.locator("#user-library-skip-backup").isVisible()],
-      [false, true, false], "after the backup the import is enabled");
-    await Promise.all([page.waitForEvent("load"), confirmButton.click()]);
-    await waitImported("Imported-A");
-    assert.deepEqual(await storedLibrary(), fullUserLibrary({ feats: fileFeats }), "a new file replaces the whole library");
-    assert.equal(Object.hasOwn(JSON.parse(await stored(autoKey)), "__userContent"), false, "the imported autosave still holds no library");
-
-    // 沒有會被移除或改變的作品：不跳視窗，照現有流程匯入，內容庫換成檔案裡的。
-    const more = [...fileFeats, feat("more0001", "再多一個")];
-    await importDirectly(file("Imported-B", { __userContent: { version: 1, feats: more } }));
-    assert.deepEqual((await storedLibrary()).feats.map(item => item.id), more.map(item => item.id), "a file that only adds works imports without the confirmation");
-
-    // 舊版網站的檔案（沒有 __userContent）：這台裝置有作品時先說明，內容庫只加不減，角色照換。
-    const legacyNotice = page.getByRole("alertdialog", { name: "要匯入這個舊版網站的檔案嗎？", exact: true });
-    const libraryBeforeLegacy = await stored(libraryKey);
-    await upload(file("Imported-C"));
-    await legacyNotice.waitFor();
-    assert.match(await legacyNotice.innerText(), /自創房規資料庫裡原有的作品會保留，只會加入檔案裡的作品/u);
-    await Promise.all([page.waitForEvent("load"), legacyNotice.getByRole("button", { name: "確認匯入", exact: true }).click()]);
-    await waitImported("Imported-C");
-    assert.equal(await stored(libraryKey), libraryBeforeLegacy, "a legacy file keeps the library as it was");
-    // 第 3 版的舊檔、內容庫是空的：不說明，直接匯入。
-    await page.evaluate(() => UserContent.replaceLibrary(undefined));
-    await importDirectly(file("Imported-D", { __saveVersion: 3 }));
-    assert.deepEqual(await storedLibrary(), fullUserLibrary(), "a legacy file into an empty library needs no notice");
-
-    // 空的內容庫匯出的檔案：一樣整塊取代，本機的作品全部列出；匯入後內容庫是空的。
-    await seed([keep]);
-    await upload(file("Imported-E", { __userContent: { version: 1 } }));
-    await confirmDialog.waitFor();
-    assert.deepEqual(await confirmDialog.locator(".user-library-group li").allTextContents(), ["留著"]);
-    await confirmDialog.locator("#user-library-skip-backup").check();
-    await Promise.all([page.waitForEvent("load"), confirmButton.click()]);
-    await waitImported("Imported-E");
-    assert.deepEqual(await storedLibrary(), fullUserLibrary(), "importing a file with an empty library empties it");
-
-    // 舊頁發起的暫存沒有 libraryConfirmed 或受保護格子的備份：原本的角色仍可匯入，內容庫改成只加入。
-    await seed([keep]);
-    await page.evaluate(([key, data]) => sessionStorage.setItem(key, JSON.stringify({ version: 1, id: "old-page-staging", data,
-      previous: Object.fromEntries(APP_STORAGE_KEYS.filter(name => name !== PROTECTED_AUTO_SAVE_KEY).map(name => [name, dndStorage.getItem(name)])) })),
-    [pendingKey, file("Imported-F", { __userContent: { version: 1, feats: [fresh] } })]);
-    await page.goto(url);
-    await waitImported("Imported-F");
-    assert.deepEqual((await storedLibrary()).feats.map(item => item.id), [keep.id, fresh.id], "staging without the confirmation marker merges instead of replacing");
-
-    // 匯入中途失敗：內容庫寫回原樣（新版暫存帶著內容庫那一格）。
-    await seed([keep, gone]);
-    const libraryBeforeFailure = await stored(libraryKey);
-    await upload(file("Boom", { __userContent: { version: 1, feats: [fresh] } }));
-    await confirmDialog.waitFor();
-    await confirmDialog.locator("#user-library-skip-backup").check();
-    await Promise.all([page.waitForEvent("load"), confirmButton.click()]);
-    await page.waitForFunction(() => autosaveRestoreBlocked === true);
-    assert.deepEqual([await stored(libraryKey), JSON.parse(await page.evaluate(key => sessionStorage.getItem(key), pendingKey)).previous[libraryKey],
-      await page.evaluate(() => UserContent.getState().feats.length)],
-    [libraryBeforeFailure, libraryBeforeFailure, 2], "a failed import writes the library back and keeps its copy in the staging");
-    // 舊頁的暫存沒有內容庫與受保護格子的備份：失敗時原內容庫照樣不變。
-    await page.evaluate(([key, data]) => sessionStorage.setItem(key, JSON.stringify({ version: 1, id: "old-page-failure", data,
-      previous: Object.fromEntries(APP_STORAGE_KEYS.filter(name => name !== PROTECTED_AUTO_SAVE_KEY).map(name => [name, dndStorage.getItem(name)])) })),
-    [pendingKey, file("Boom", { __userContent: { version: 1, feats: [fresh] } })]);
-    await page.goto(url);
-    await page.waitForFunction(() => autosaveRestoreBlocked === true);
-    assert.equal(await stored(libraryKey), libraryBeforeFailure, "an old staging copy without the library slot never damages the library");
-
-    // 確認視窗與匯入都用轉換後的資料：轉換加進來的專長不算「會被移除」，匯入後也在內容庫裡。
-    await seed([keep, migratedFeat]);
-    await importDirectly(file("Migrate", { __saveVersion: 3, __userContent: { version: 1, feats: [keep] } }));
-    assert.deepEqual((await storedLibrary()).feats.map(item => item.id), [keep.id, migratedFeat.id], "the confirmation and the import compare the migrated data");
-
-    // 匯出超過 2 MiB：不下載，說明是哪一類太多。
-    await seed([keep]);
-    const exportTooLarge = await page.evaluate(() => {
-      // 用頂層不認得的種類（之後的版本新增的，每筆較大）湊出超過 2 MiB；自創法術、自訂物品、背景有正式上限，全滿也不到。
-      const companions = Array.from({ length: 12 }, (_, index) => ({ id: `user-pet-big${String(index).padStart(5, "0")}`, a: "字".repeat(20000), b: "字".repeat(20000), c: "字".repeat(20000) }));
-      dndStorage.setItem("dnd.userContentLibrary.v1", JSON.stringify({ version: 1, feats: UserContent.getState().feats, companions }));
-      UserContent.load();
-      const result = collectJsonExportText();
-      return { text: result.text, sizes: result.tooLarge?.sizes.map(size => [size.kind, size.count]), downloaded: downloadStateAsJson() };
-    });
-    assert.deepEqual(exportTooLarge, { text: null, sizes: [["companions", 12], ["feats", 1]], downloaded: false }, "an export over 2 MiB is refused");
-    const tooLarge = page.getByRole("dialog", { name: "無法匯出 JSON", exact: true });
-    assert.match(await tooLarge.innerText(), /其他（companions） 12 個：約 2\.\d MiB[\s\S]*請先刪除一些不需要的作品/u, "the refusal names the kind that is too large");
-    await tooLarge.getByRole("button", { name: "知道了", exact: true }).click();
-    await page.evaluate(() => UserContent.replaceLibrary(undefined));
+    assert.equal(backup.type, "all");
+    assert.deepEqual(backup.library.feats, merged.feats);
+    assert.deepEqual(backup.characters.map(role => role.id).sort(), merged.roles.map(role => role.id).sort());
+    await confirm.getByRole("button", confirmName).click();
+    await page.waitForFunction(async n => (await Twd20Data.readLibrary()).value.feats.length === n, limit);
+    const replaced = await snapshot();
+    assert.deepEqual(replaced.feats.map(item => item.id).sort(), replacement.map(item => item.id).sort());
+    assert.equal(replaced.feats.find(item => item.id === changed.id).effects[0].text, "備份時的");
+    assert.deepEqual(replaced.roles, merged.roles, "replacing the library preserves the character records");
+    console.log("Workspace library import: preview, cancellation, rollback, old staging, collision remapping and backed-up replacement passed.");
   } finally {
     await page.close();
   }
