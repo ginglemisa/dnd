@@ -3977,8 +3977,8 @@ async function verifyClassViewRow(browser, url) {
       await page.locator("#class").isVisible(), await page.locator("#alignment").isVisible(), await page.locator("#race").isVisible()],
     ["false", "展開角色基本資料", "聖騎士17(奉獻)／法師3(塑能)", "true", false, false, false], "collapsed: one line with short subclass names, the other rows fold too");
     assert.deepEqual(await otherSummaries(), ["未命名／陣營待選", "背景待選／種族待選"], "unfilled name, alignment, background and race");
-    await page.evaluate(() => applyStateObject({ class: "paladin", level: "17", alignment: "LG", background: "soldier", race: "human", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } }));
-    assert.deepEqual(await otherSummaries(), ["未命名／守序善良", "士兵／人類"], "the folded rows follow the choices");
+    await page.evaluate(() => applyStateObject({ class: "paladin", level: "17", alignment: "LG", background: "fieldhand", race: "goliath", __multiclass: { enabled: true, classes: [{ classId: "wizard", level: 3 }] } }));
+    assert.deepEqual(await otherSummaries(), ["未命名／守序善良", "耕者／歌利亞"], "the folded rows follow the choices");
     await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", __multiclass: { enabled: true, classes: [{ classId: "druid", level: 3, options: { values: { "druid-land": "arid" }, lists: {} } }] } }));
     assert.equal(await summary(), "戰士5(勇士)／德魯伊3(大地)");
     assert.deepEqual(await page.evaluate(() => { const land = document.getElementById("multiclass-druid-land-0"); return [land.getClientRects().length > 0, land.disabled, land.value,

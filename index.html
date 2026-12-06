@@ -136,7 +136,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
   <link rel="stylesheet" href="css/base.css?v=20261207-select-captions">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261207-work-names">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261207-equipped-names">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261207-select-captions">
   <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
@@ -199,7 +199,7 @@
   <script src="share-readonly.js?v=20261204-user-class-casting" defer></script>
   <script src="class-option-memory.js?v=20261204-workspace" defer></script>
   <script src="proficiency-check.js?v=20261202-multiclass-c5b" defer></script>
-  <script src="multiclass-ui.js?v=20261204-workspace" defer></script>
+  <script src="multiclass-ui.js?v=20261207-origin-name" defer></script>
   <script src="class-ritual.js?v=20261203-bard-ribbon" defer></script>
   <script src="page-swipe.js?v=20261116-features-swipe" defer></script>
   <script src="deity-info.js" defer></script>
@@ -1489,7 +1489,10 @@
         <label class="weapon-hand-toggle" for="mainHandShillelagh" data-shillelagh-hand="main" hidden><input type="checkbox" id="mainHandShillelagh" data-state-transient="true" aria-label="主手以橡棍術計算">橡棍</label>
         <label class="weapon-hand-toggle" for="mainHandImprovisedThrown" data-improvised-thrown-hand="main" hidden><input type="checkbox" id="mainHandImprovisedThrown" aria-label="主手的臨時武器用投擲">投擲</label>
       </div>
-<select id="mainHand"><option value="">-- 請選擇 --</option><option value="短棒">短棒</option><option value="匕首">匕首</option><option value="巨棒">巨棒</option><option value="手斧">手斧</option><option value="標槍">標槍</option><option value="輕錘">輕錘</option><option value="硬頭錘">硬頭錘</option><option value="長棍">長棍</option><option value="鐮刀">鐮刀</option><option value="短矛">短矛</option><option value="飛鏢">飛鏢</option><option value="輕弩">輕弩</option><option value="短弓">短弓</option><option value="投石索">投石索</option><option value="戰斧">戰斧</option><option value="連枷">連枷</option><option value="長柄刀">長柄刀</option><option value="巨斧">巨斧</option><option value="巨劍">巨劍</option><option value="長戟">長戟</option><option value="騎槍">騎槍</option><option value="長劍">長劍</option><option value="巨錘">巨錘</option><option value="釘頭錘">釘頭錘</option><option value="長矛">長矛</option><option value="刺劍">刺劍</option><option value="彎刀">彎刀</option><option value="短劍">短劍</option><option value="三叉戟">三叉戟</option><option value="戰錘">戰錘</option><option value="戰鎬">戰鎬</option><option value="鞭">鞭</option><option value="吹箭筒">吹箭筒</option><option value="手弩">手弩</option><option value="重弩">重弩</option><option value="長弓">長弓</option><option value="火繩槍">火繩槍</option><option value="手槍">手槍</option></select>
+      <div class="sheet-select-caption">
+        <select id="mainHand"><option value="">-- 請選擇 --</option><option value="短棒">短棒</option><option value="匕首">匕首</option><option value="巨棒">巨棒</option><option value="手斧">手斧</option><option value="標槍">標槍</option><option value="輕錘">輕錘</option><option value="硬頭錘">硬頭錘</option><option value="長棍">長棍</option><option value="鐮刀">鐮刀</option><option value="短矛">短矛</option><option value="飛鏢">飛鏢</option><option value="輕弩">輕弩</option><option value="短弓">短弓</option><option value="投石索">投石索</option><option value="戰斧">戰斧</option><option value="連枷">連枷</option><option value="長柄刀">長柄刀</option><option value="巨斧">巨斧</option><option value="巨劍">巨劍</option><option value="長戟">長戟</option><option value="騎槍">騎槍</option><option value="長劍">長劍</option><option value="巨錘">巨錘</option><option value="釘頭錘">釘頭錘</option><option value="長矛">長矛</option><option value="刺劍">刺劍</option><option value="彎刀">彎刀</option><option value="短劍">短劍</option><option value="三叉戟">三叉戟</option><option value="戰錘">戰錘</option><option value="戰鎬">戰鎬</option><option value="鞭">鞭</option><option value="吹箭筒">吹箭筒</option><option value="手弩">手弩</option><option value="重弩">重弩</option><option value="長弓">長弓</option><option value="火繩槍">火繩槍</option><option value="手槍">手槍</option></select>
+        <span aria-hidden="true" hidden></span>
+      </div>
     </div>
     <div class="form-row equipment-loadout-field">
       <div class="equipment-loadout-field__head">
@@ -1498,11 +1501,17 @@
         <label class="weapon-hand-toggle" for="offHandShillelagh" data-shillelagh-hand="off" hidden><input type="checkbox" id="offHandShillelagh" data-state-transient="true" aria-label="副手以橡棍術計算">橡棍</label>
         <label class="weapon-hand-toggle" for="offHandImprovisedThrown" data-improvised-thrown-hand="off" hidden><input type="checkbox" id="offHandImprovisedThrown" aria-label="副手的臨時武器用投擲">投擲</label>
       </div>
-      <select id="offHand" disabled=""><option disabled="">(雙手佔用)</option></select>
+      <div class="sheet-select-caption">
+        <select id="offHand" disabled=""><option disabled="">(雙手佔用)</option></select>
+        <span aria-hidden="true" hidden></span>
+      </div>
     </div>
     <div class="form-row equipment-loadout-field equipment-loadout-field--armor">
       <label for="armor">護甲</label>
-      <select id="armor"><option value="">-- 請選擇 --</option><option value="布甲">布甲</option><option value="皮甲">皮甲</option><option value="鑲釘皮甲">鑲釘皮甲</option><option value="獸皮甲">獸皮甲</option><option value="半身鎖甲">半身鎖甲</option><option value="鱗甲">鱗甲</option><option value="胸甲">胸甲</option><option value="半身板甲">半身板甲</option><option value="環甲">環甲</option><option value="鎖子甲">鎖子甲</option><option value="條板甲">條板甲</option><option value="全身板甲">全身板甲</option></select>
+      <div class="sheet-select-caption">
+        <select id="armor"><option value="">-- 請選擇 --</option><option value="布甲">布甲</option><option value="皮甲">皮甲</option><option value="鑲釘皮甲">鑲釘皮甲</option><option value="獸皮甲">獸皮甲</option><option value="半身鎖甲">半身鎖甲</option><option value="鱗甲">鱗甲</option><option value="胸甲">胸甲</option><option value="半身板甲">半身板甲</option><option value="環甲">環甲</option><option value="鎖子甲">鎖子甲</option><option value="條板甲">條板甲</option><option value="全身板甲">全身板甲</option></select>
+        <span aria-hidden="true" hidden></span>
+      </div>
     </div>
     <!-- 徒手打擊的來源（規劃 20.6）：主手或副手是徒手（武藝）而且有兩種以上的徒手攻擊時出現，兩手共用；值存在下方的 #unarmedStrikeSource，下拉不存檔。 -->
     <div id="unarmed-source-row" class="unarmed-source-row" hidden>
@@ -5072,7 +5081,10 @@ function populateSelectWithSections(selectEl, sections, { slot = "", keepValue =
     section.items.forEach(item => {
       const option = document.createElement("option");
       option.value = item.名稱;
-      option.textContent = (item.選項文字 || item.名稱) + getMagicEquipmentEnglishSuffix(item.名稱);
+      const label = item.選項文字 || item.名稱;
+      const english = getMagicEquipmentEnglishSuffix(item.名稱);
+      option.textContent = label + english;
+      if (english) option.dataset.shortCaption = label;
       selectEl.appendChild(option);
     });
     if (showEmptyHint && index === shownSections.length - 1) appendEmptyHint();
@@ -5084,6 +5096,10 @@ function getEquipmentKeepValue(select, slot) {
   return pendingEquipmentValues ? pendingEquipmentValues[slot] || "" : select?.value || "";
 }
 
+function syncEquipmentCaption(select) {
+  setSheetSelectCaption(select, select.selectedOptions[0]?.dataset.shortCaption);
+}
+
 function refreshArmorSelection() {
   const armorSelect = document.getElementById("armor");
   if (!armorSelect) return;
@@ -5092,6 +5108,7 @@ function refreshArmorSelection() {
   populateSelectWithSections(armorSelect, getArmorSections(false), { slot: "armor", keepValue: getEquipmentKeepValue(armorSelect, "armor") });
   armorSelect.value = previous;
   if (armorSelect.value !== previous) armorSelect.value = "";
+  syncEquipmentCaption(armorSelect);
 }
 
 function getWeaponSections(includeShield = false, excludeTwoHanded = false) {
@@ -6228,6 +6245,7 @@ function scheduleRollModeMarks() {
 function updateEquipmentLoadoutSummary() {
   const content = document.getElementById("equipment-loadout-summary-content");
   if (!content) return;
+  for (const id of ["mainHand", "offHand", "armor"]) syncEquipmentCaption(document.getElementById(id));
   const mainName = document.getElementById("mainHand")?.value || "";
   const offName = document.getElementById("offHand")?.value || "";
   const armorName = document.getElementById("armor")?.value || "";

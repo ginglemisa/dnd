@@ -1981,6 +1981,15 @@ html:where(:not([data-ui-theme="warm"]))[data-theme="dark"] .weapon-mastery-badg
   font-size: max(var(--ios-control-font-floor), var(--fs-sm));
 }
 
+#tab-equipment .equipment-loadout-field .has-short-caption { padding-right: 1.6rem; }
+
+#tab-equipment .equipment-loadout-field .sheet-select-caption > span:not([hidden]) {
+  padding-left: 0.75rem;
+  font-size: max(var(--ios-control-font-floor), var(--fs-sm));
+}
+
+html.is-share-mode .equipment-loadout-field > .sheet-select-caption { display: contents; }
+
 /* 主手／副手標題列：「☐契約」「☐橡棍」緊接在標題後面，字級與標題相同，欄寬不夠時換到下一列。 */
 .equipment-loadout-field__head {
   display: flex;

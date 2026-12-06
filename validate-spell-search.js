@@ -3078,7 +3078,7 @@ async function validateInventoryStacks(page) {
     result.magicSlot = slots();
     result.saved = [collectStateObject().mainHand, Object.keys(Inventory.getState().items.find(entry => entry.uid === "plus")).sort()];
     reload();
-    result.magicReload = [selection("mainHand"), slots(), Inventory.entries().length];
+    result.magicReload = [selection("mainHand"), slots(), Inventory.entries().length, document.querySelector("#mainHand + span:not([hidden])")?.textContent];
     // 重建下拉（物品欄變動）不會跳回普通款。
     Inventory.add([{ name: "雜物" }]);
     result.rebuilt = selection("mainHand");
@@ -3118,7 +3118,7 @@ async function validateInventoryStacks(page) {
     load(plainShield, magicShield);
     result.shieldOptions = options("offHand").filter(([label]) => label.startsWith("盾牌"));
     choose("offHand", "盾牌+1");
-    result.offShield = slots();
+    result.offShield = [slots(), document.querySelector("#offHand + span:not([hidden])")?.textContent];
     const alternate = { ...base, offHandAsMain: true };
     applyStateObject({ ...alternate, ...inv(plainShield, magicShield) });
     const toggle = document.getElementById("main2Shield");
@@ -3181,7 +3181,7 @@ async function validateInventoryStacks(page) {
     plainReload: ["長劍", [["plain", "mainHand"]], { uid: "plain", quantity: 1, itemId: "長劍" }],
     magicSlot: [["plus", "mainHand"]],
     saved: ["長劍+2", ["itemId", "magic", "quantity", "uid"]],
-    magicReload: ["長劍+2", [["plus", "mainHand"]], 2],
+    magicReload: ["長劍+2", [["plus", "mainHand"]], 2, "長劍+2"],
     rebuilt: "長劍+2",
     onlyMagic: [["長劍+2（Weapon, +1, +2, or +3）", "長劍+2"]],
     ensureAddsPlain: [[true, "", ""], [false, "equipped", "mainHand"]],
@@ -3201,7 +3201,7 @@ async function validateInventoryStacks(page) {
     split: [[[1, ""], [1, "mainHand"]], "短劍+1"],
     bothHands: ["mainHand", "offHand"],
     shieldOptions: [["盾牌", "盾牌"], ["盾牌+1（Shield, +1, +2, or +3）", "盾牌+1"]],
-    offShield: [["ms", "offHand"]],
+    offShield: [[["ms", "offHand"]], "盾牌+1"],
     checkboxPlain: [["ps", "shield"]],
     checkboxMagic: [["ms", "shield"]],
     checkboxReload: [[["ms", "shield"]], 1],

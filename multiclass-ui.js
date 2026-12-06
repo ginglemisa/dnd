@@ -861,9 +861,10 @@
     return [name || "未命名", selectedText("alignment") || "陣營待選"];
   }
 
-  /** 背景／種族的一行：「耕者(擴充)／半身人」（照選單的文字）；沒選時「背景待選」「種族待選」。 */
+  /** 一般模式顯示背景名稱，分享模式沿用完整的選項文字。 */
   function getOriginSegments() {
-    return [selectedText("background") || "背景待選", selectedText("race") || "種族待選"];
+    const name = !inShareMode() && globalScope.getBackgroundRules?.(byId("background")?.value)?.name;
+    return [name || selectedText("background") || "背景待選", selectedText("race") || "種族待選"];
   }
 
   // 每一段（含後面的「／」）不拆開，太長時在「／」後面換行。
