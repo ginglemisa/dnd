@@ -5086,6 +5086,7 @@
   function getBackupDependencies(character, library = getExportState(), { includeAvailable = true, settings = {} } = {}) {
     if (!library) return null;
     const works = new Map(KINDS.flatMap(kind => (library[kind] || []).map(work => [itemId(kind, work), work])));
+    const ruleReferenceIds = userRuleReferenceIds(library);
     const creaturesByName = new Map((library.creatures || []).map(work => [work.name, work.id]));
     const used = new Set();
     const queue = [];
@@ -5108,6 +5109,7 @@
           spellIds.forEach(id => { if (value.endsWith(id)) add(id); });
         }
         if (value.includes("{")) {
+          ruleReferenceIds(value).forEach(add);
           for (const match of value.matchAll(/\{([^{}\n]{1,17})\}/gu)) {
             const id = creaturesByName.get(match[1]);
             const catalogId = id && globalScope.BestiaryCatalog?.findByName?.(match[1]);
@@ -5245,21 +5247,29 @@
       return { ...library, options: library.options.filter(option => picked.has(option.n)) };
     });
     optionLibraries.forEach(library => library.options.forEach(option => (option.spells || []).forEach(row => { if (row.spell) used.add(row.spell); })));
-    const spells = (state.spells || []).filter(spell => used.has(spell.spellId));
-    // 自創職業法表的 ID 照作品保存。連結只帶角色已選或由能力給予的法術，其他自創法術的 ID 在分享頁可缺件。
-    // 自訂生物（5c）：異獸夥伴（角色資料裡的值，上面已經算到）、帶上的作品與跑團自訂按鈕的說明寫到的 {名稱}，
-    // 再加帶上的生物文字裡寫到的其他自訂生物（連帶，最多內容庫的上限）。
-    const usedCreatures = new Set((state.creatures || []).filter(creature => used.has(creature.id)).map(creature => creature.id));
-    referencedCreatureIds([feats, classes, subclasses, races, spells, classOptions, optionLibraries, data?.__tabletopActionPreferences?.customActions || []]).forEach(id => usedCreatures.add(id));
-    for (let round = 0; round < CREATURE_LIMITS.creatures; round += 1) {
-      const before = usedCreatures.size;
-      const usedCreatureText = (state.creatures || []).filter(creature => usedCreatures.has(creature.id)).map(({ intro: _intro, ...rest }) => rest);
-      referencedCreatureIds(usedCreatureText).forEach(id => usedCreatures.add(id));
-      if (usedCreatures.size === before) break;
+    // 說明可連帶引用其他作品。先加入角色已有的物品、法術、生物，再沿引用查找，每件作品只掃一次。
+    const referenceWorks = new Map([
+      ...state.spells.map(spell => [spell.spellId, spell]),
+      ...state.items.map(item => [item.id, item]),
+      ...state.creatures.map(({ intro: _intro, ...rest }) => [rest.id, rest])
+    ]);
+    const ruleReferenceIds = userRuleReferenceIds(state);
+    const queued = new Set([...referenceWorks.keys()].filter(id => used.has(id)));
+    const queue = [feats, classes, subclasses, races, classOptions, optionLibraries, data?.__tabletopActionPreferences?.customActions || [],
+      ...[...queued].map(id => referenceWorks.get(id))];
+    for (let cursor = 0; cursor < queue.length; cursor += 1) {
+      const texts = stringsOf(queue[cursor]);
+      const references = [...texts.flatMap(ruleReferenceIds), ...referencedCreatureIds(texts)];
+      for (const id of references) {
+        if (queued.has(id) || !referenceWorks.has(id)) continue;
+        used.add(id);
+        queued.add(id);
+        queue.push(referenceWorks.get(id));
+      }
     }
-    const creatures = (state.creatures || []).filter(creature => usedCreatures.has(creature.id));
-    // 自訂物品（6a）：物品欄那一筆的 magic.id（角色資料裡的值，上面已經算到）。
-    const items = (state.items || []).filter(item => used.has(item.id));
+    const spells = state.spells.filter(spell => used.has(spell.spellId));
+    const creatures = state.creatures.filter(creature => used.has(creature.id));
+    const items = state.items.filter(item => used.has(item.id));
     return feats.length || classes.length || subclasses.length || races.length || spells.length || classOptions.length || creatures.length || items.length || backgrounds.length || optionLibraries.length
       ? copyState({ version: VERSION, feats, ...(classes.length ? { classes } : {}), ...(subclasses.length ? { subclasses } : {}), ...(races.length ? { races } : {}), ...(spells.length ? { spells } : {}),
         ...(items.length ? { items } : {}), ...(backgrounds.length ? { backgrounds } : {}), ...(classOptions.length ? { classOptions } : {}),
@@ -5718,10 +5728,7 @@
         button.type = "button";
         button.setAttribute("aria-label", `插入${catalog.labels[kind.value]}「${row.name}」`);
         if (row.nameEn) button.appendChild(element("small", "", row.nameEn));
-        button.addEventListener("click", () => {
-          const token = `${catalog.labels[kind.value]}：${row.name}`;
-          insert(globalScope.BestiaryCatalog?.findByName(token) ? " " + token : token);
-        });
+        button.addEventListener("click", () => insert(catalog.formatToken(kind.value, row.name)));
         return button;
       });
       results.replaceChildren(...buttons);
@@ -16830,6 +16837,22 @@
     else if (value && typeof value === "object") Object.values(value).forEach(item => stringsOf(item, out));
     return out;
   }
+
+  function userRuleReferenceIds(library) {
+    // 舊庫可能有同名法術，保留所有同名作品，讓分享與備份還原後仍照法術目錄的順序解析。
+    const spellsByName = new Map();
+    for (const spell of library.spells || []) {
+      const ids = spellsByName.get(spell.nameZh) || [];
+      ids.push(spell.spellId);
+      spellsByName.set(spell.nameZh, ids);
+    }
+    const byName = {
+      userSpell: spellsByName,
+      userItem: new Map((library.items || []).map(item => [item.name, [item.id]]))
+    };
+    return text => (globalScope.RuleReferences?.userTokens?.(text) || [])
+      .flatMap(({ kind, name }) => byName[kind].get(name) || []);
+  }
   // 寫到 {name} 的作品與跑團自訂按鈕：[「專長「霧中契約」」…]（library 預設是記憶體裡的內容庫；exceptId 略過那一隻生物自己）。
   function creatureNameReferences(name, { exceptId = "", library = state } = {}) {
     const token = `{${name}}`;
@@ -19007,7 +19030,7 @@
    * 物品詳情（魔法商店的 renderDetail 交給這裡；物品欄視窗與分享頁共用）：說明（純文字，數值填空寫成說明）、
    * 「效果：…」一行，以及「到「自創房規資料庫」編輯 ›」（分享模式沒有）。玩家的文字一律 textContent。找不到作品時回傳 false。
    */
-  function renderUserItemDetail(container, itemId) {
+  function renderUserItemDetail(container, itemId, { readOnly = false } = {}) {
     const item = itemById(itemId);
     if (!item || typeof document === "undefined") return false;
     if (item.text) appendClassText(container, describeUserText(item.text));
@@ -19023,7 +19046,7 @@
       line.append(element("strong", "", "效果："), document.createTextNode(`${grantLine}。`));
       container.appendChild(line);
     }
-    if (globalScope.SHARE_MODE !== true && libraryStatus === "ok" && !writesLocked) {
+    if (!readOnly && globalScope.SHARE_MODE !== true && libraryStatus === "ok" && !writesLocked) {
       const link = element("button", "user-item-detail__edit", "到「自創房規資料庫」編輯");
       link.type = "button";
       link.appendChild(element("span", "user-item-detail__arrow", " ›"));

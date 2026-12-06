@@ -900,14 +900,9 @@
   function appendRuleReferenceText(target, value, appendPlain = (node, part) => node.append(part)) {
     const text = String(value ?? "");
     let cursor = 0;
-    for (const match of text.matchAll(/\{([^{}：\n]+)：([^{}\n]+)\}/gu)) {
-      const label = match[1].replace(/^ /u, "");
-      const kind = Object.keys(referenceLabels).find(key => referenceLabels[key] === label);
-      if (!kind) continue;
-      // 舊的 {生物名稱} 可含全形冒號。遇到這種同名時挑選器會在類別前留一格。
-      if (label === match[1] && globalScope.BestiaryCatalog?.findByName(match[0].slice(1, -1))) continue;
-      if (match.index > cursor) appendPlain(target, text.slice(cursor, match.index));
-      const entry = findRuleReferenceByName(kind, match[2]);
+    for (const { kind, name, token, index } of ruleReferenceTokens(text)) {
+      if (index > cursor) appendPlain(target, text.slice(cursor, index));
+      const entry = findRuleReferenceByName(kind, name);
       if (entry) {
         const link = document.createElement("button");
         link.type = "button";
@@ -916,12 +911,12 @@
         link.dataset.ruleReference = kind;
         link.dataset.referenceKey = entry.key;
         link.setAttribute("aria-haspopup", "dialog");
-        link.setAttribute("aria-label", `查看${entry.name}的${label}詳情`);
+        link.setAttribute("aria-label", `查看${entry.name}的${referenceLabels[kind]}詳情`);
         target.appendChild(link);
       } else {
-        target.append(match[0]);
+        target.append(token);
       }
-      cursor = match.index + match[0].length;
+      cursor = index + token.length;
     }
     if (cursor < text.length) appendPlain(target, text.slice(cursor));
   }
@@ -937,12 +932,47 @@
   const hasEquipmentDetail = value => Boolean(findEquipmentEntryByName(value));
   Object.assign(globalScope, { searchAllSpells, clearSpellSearchResults, openSpellBrowser, applyEquipmentFilter, openEquipmentDetailByName, openEquipmentDetailDialog, renderEquipmentDetailInto, hasEquipmentDetail });
 
-  // 作品說明與跑團按鈕共用的內建資料。只在用到該類引用時建立名稱索引。
-  const referenceLabels = Object.freeze({ spell: "法術", equipment: "裝備", magicItem: "魔法物品" });
+  // 作品說明與跑團按鈕共用的資料。內建的名稱索引在首次使用時建立。
+  const referenceLabels = Object.freeze({ spell: "法術", equipment: "裝備", magicItem: "魔法物品", userSpell: "自創法術", userItem: "自創物品" });
+  const referenceKinds = new Map(Object.entries(referenceLabels).map(([kind, label]) => [label, kind]));
   const referenceLists = new Map();
   const referencesByName = new Map();
+  const isUserRuleReference = kind => kind === "userSpell" || kind === "userItem";
+
+  function* ruleReferenceTokens(text) {
+    for (const match of text.matchAll(/\{( ?)([^{}：\n]+)：([^{}\n]+)\}/gu)) {
+      const [, space, label, rawName] = match;
+      const kind = referenceKinds.get(label);
+      if (!kind) continue;
+      // 舊的 {生物名稱} 可含全形冒號。遇到這種同名時挑選器會在類別前留一格。
+      if (!space && globalScope.BestiaryCatalog?.findByName(match[0].slice(1, -1))) continue;
+      const name = isUserRuleReference(kind)
+        ? rawName.replace(/%(25|2a|7b|7d)/giu, (_match, code) => String.fromCharCode(parseInt(code, 16)))
+        : rawName;
+      yield { kind, name, token: match[0], index: match.index };
+    }
+  }
+
+  function formatRuleReference(kind, name) {
+    // 自創名稱可含大括號與星號，插入時避開資料連結與粗體語法。
+    const value = isUserRuleReference(kind) ? name.replace(/[%*{}]/gu, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`) : name;
+    const token = `${referenceLabels[kind]}：${value}`;
+    return globalScope.BestiaryCatalog?.findByName(token) ? ` ${token}` : token;
+  }
 
   function listRuleReferences(kind) {
+    if (kind === "userSpell") {
+      const byName = new Map();
+      for (const spell of getUserReferenceSpells()) {
+        if (!byName.has(spell.nameZh)) byName.set(spell.nameZh, { key: spell.spellId, name: spell.nameZh });
+      }
+      return [...byName.values()];
+    }
+    if (kind === "userItem") {
+      const catalog = globalScope.MagicItemCatalog;
+      return catalog.getAll({ includeUser: true }).filter(item => catalog.isUserItemId(item.id)).map(item =>
+        ({ key: item.id, name: catalog.getShownName(item.name, { plain: true }) }));
+    }
     if (referenceLists.has(kind)) return referenceLists.get(kind);
     let rows;
     if (kind === "spell") {
@@ -970,7 +1000,8 @@
   }
 
   function findRuleReferenceByName(kind, name) {
-    listRuleReferences(kind);
+    const rows = listRuleReferences(kind);
+    if (isUserRuleReference(kind)) return rows.find(row => row.name === name) || null;
     return referencesByName.get(kind)?.get(name) || null;
   }
 
@@ -978,18 +1009,20 @@
     const record = listRuleReferences(kind).find(row => row.key === key);
     if (!record) return false;
     if (kind === "equipment") return openEquipmentDetailDialog(key, trigger, { stackOnTrigger: true });
-    if (kind === "spell") {
+    if (kind === "spell" || kind === "userSpell") {
       globalScope.Spellbook.openReadOnly(key, trigger, { stackOnTrigger: true });
     } else {
       globalScope.AppDialog.showMessage({
         title: record.name, variant: "equipment-detail", confirmLabel: "關閉", allowNested: true, stackOnTrigger: true, trigger,
         renderContent(body) {
-          const english = document.createElement("p");
-          english.className = "equipment-detail-english";
-          english.lang = "en";
-          english.textContent = record.nameEn;
-          body.appendChild(english);
-          globalScope.MagicItemShop.renderDetail(body, key);
+          if (record.nameEn) {
+            const english = document.createElement("p");
+            english.className = "equipment-detail-english";
+            english.lang = "en";
+            english.textContent = record.nameEn;
+            body.appendChild(english);
+          }
+          globalScope.MagicItemShop.renderDetail(body, key, { readOnly: true });
         }
       });
     }
@@ -997,7 +1030,8 @@
   }
 
   globalScope.RuleReferences = Object.freeze({ labels: referenceLabels, list: listRuleReferences,
-    findByName: findRuleReferenceByName, open: openRuleReference, appendText: appendRuleReferenceText });
+    findByName: findRuleReferenceByName, open: openRuleReference, appendText: appendRuleReferenceText,
+    formatToken: formatRuleReference, userTokens: text => [...ruleReferenceTokens(text)].filter(({ kind }) => isUserRuleReference(kind)) });
 
   // 保留法術索引的載入時預建；裝備說明在 DOMContentLoaded 產生，仍延後到搜尋時建立。
   if (document.readyState === "complete") {
