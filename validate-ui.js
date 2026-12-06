@@ -10318,7 +10318,7 @@ function userFeatCharacter(extra = {}) {
 
 // 目前版本的整份內容庫（沒有作品的種類是空陣列）。
 function fullUserLibrary({ version: _oldVersion, ...content } = {}) {
-  return { version: 3, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
+  return { version: 4, feats: [], classes: [], subclasses: [], races: [], spells: [], items: [], backgrounds: [], classOptions: [], creatures: [], optionLibraries: [], ...content };
 }
 
 // 作品存在裝置上的內容庫：autosave 不帶 __userContent，重新整理後還在；JSON 匯出帶整個內容庫、分享只帶用到的；
@@ -14551,12 +14551,13 @@ async function verifyUserSubclassResourceEditor(browser, url) {
     assert.deepEqual(await firstFeature.evaluate(details => [details.querySelector('input[id^="user-sc-resource-uses-table-"]').checked,
       details.querySelector('select[id^="user-sc-resource-column-"]').selectedOptions[0].textContent, details.querySelector(".user-subclass-recovery-summary").textContent]),
     [true, "鏽紋次數", "3～6 級短休不恢復；7 級起短休恢復 1 次。長休全部恢復。"], "the resource reads the table column and summarises the recovery by level");
-    // 「使用時扣」：同子職另一項能力與開放的職業資源；次數類寫「1 次」、沒有扣幾點。
+    // 「使用時扣」：同子職另一項能力、開放的職業資源與法術位；次數類沒有扣幾點。
     const secondFeature = editor.locator(".user-subclass-feature").nth(1);
     assert.deepEqual(await secondFeature.evaluate(details => Array.from(details.querySelectorAll('select[id^="user-sc-action-use-"]'), select => [select.value,
       Array.from(select.options, option => option.textContent), select.parentElement.querySelector('select[id^="user-sc-action-cost-"]').hidden])), [
-      ["f:1", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true],
-      ["c:fighter-second-wind", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮"], true]], "buttons can spend another feature's uses or an allowed class resource");
+      ["f:1", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮", "法術位"], true],
+      ["c:fighter-second-wind", ["不消耗", "「鏽紋刻印」的次數", "職業資源：回氣", "職業資源：動作如潮", "法術位"], true]],
+    "buttons can spend a feature's uses, an allowed class resource or a spell slot");
     // 給予說明：預設一句；加了玩家選的抗性、技能熟練才多一句。
     const notes = () => firstFeature.evaluate(details => Array.from(details.querySelectorAll(".user-content-grant-notes [data-grant-note]")).filter(line => !line.hidden).map(line => line.textContent));
     assert.deepEqual(await notes(), ["達到這項能力的等級才生效。"], "the grant note starts with one line");
@@ -15395,8 +15396,11 @@ async function verifyWorkspaceSaveLimits(browser, url) {
     assert.match(await exportError.innerText(), /角色文字超過安全限制/u);
     await exportError.getByRole("button", { name: "知道了" }).click();
     assert.equal(await exportResult, false);
-    await page.evaluate(() => copyShareUrl());
-    await page.getByText("角色資料太大，無法產生分享網址，重試也不會成功。請先刪減過長的文字。", { exact: true }).waitFor();
+    await page.evaluate(() => { void copyShareUrl(); });
+    const shareDialog = page.getByRole("dialog", { name: "分享角色卡", exact: true });
+    await shareDialog.getByRole("button", { name: /^建立完整資料網址/u }).click();
+    await shareDialog.getByText("角色資料超過分享容量（2 MiB）。你可以匯出 JSON。", { exact: true }).waitFor();
+    await shareDialog.getByRole("button", { name: "取消", exact: true }).click();
     assert.deepEqual(await activeRecord(), beforeFailure);
 
     // 讓 IndexedDB 的角色寫入失敗；成功一次後，下次失敗應再次提醒。
