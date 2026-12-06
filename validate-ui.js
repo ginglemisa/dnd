@@ -127,6 +127,20 @@ async function prepareUiPage(page, fieldDetailsIntro) {
       if (data && Object.hasOwn(data, "__userContent")) window.UserContent.replaceLibrary(data.__userContent);
       return window.applyStateObject(data);
     };
+    // 工作區的測試資料直接建立在資料庫，避免重設資料時打開移除作品視窗。
+    // 要測玩家刪除作品的案例仍操作編輯器與確認視窗。
+    window.seedWorkspaceTestLibrary = async incoming => {
+      const checked = window.UserContent.normalizeLibrary(incoming ?? { version: window.UserContent.VERSION });
+      if (!checked) throw new Error("Invalid workspace test library");
+      const result = await window.Twd20Data.changeLibrary(() => ({ ok: true, next: checked }));
+      if (!result.ok) throw new Error(`Could not prepare the test library: ${result.reason}`);
+      if (await window.UserContent.refreshWorkspace({ externally: false }) !== "ok") throw new Error("Could not load the test library");
+      window.Twd20Data.publish("library");
+    };
+    window.applyWorkspaceCharacterWithLibrary = async data => {
+      if (data && Object.hasOwn(data, "__userContent")) await window.seedWorkspaceTestLibrary(data.__userContent);
+      return window.applyStateObject(data);
+    };
   });
   page.setDefaultTimeout(10000);
   page.on("pageerror", error => browserErrors.push(String(error)));
@@ -301,6 +315,21 @@ async function newUiContext(browser, { fieldDetailsIntro = false, ...options } =
   const context = await browser.newContext(options);
   const page = await prepareUiPage(await context.newPage(), fieldDetailsIntro);
   return { context, page, newTab: async () => prepareUiPage(await context.newPage(), fieldDetailsIntro) };
+}
+
+function snapshotShareViewerStorage(page) {
+  return page.evaluate(async () => ({
+    local: Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)]),
+    characters: await WorkspaceCharacters.list(),
+    library: await Twd20Data.readLibrary()
+  }));
+}
+
+function reloadShareTestPage(page) {
+  // 網站會從網址拿掉 analytics 參數，測試主動重新載入時補回。
+  const url = new URL(page.url());
+  url.searchParams.set("analytics", "owner");
+  return page.goto(url.href);
 }
 
 async function verifyUtilityMenuLayout(page) {
@@ -9690,7 +9719,6 @@ async function verifyShareReadonlyMode(browser, url) {
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
   };
   const openShare = async state => openHash(await hashOf(state));
-  const localSnapshot = () => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])));
   const props = (id, read) => page.evaluate(([id, read]) => { const el = document.getElementById(id); return read.map(key => el[key]); }, [id, read]);
   const isLocked = id => page.evaluate(id => { const el = document.getElementById(id); return el.inert === true || el.readOnly === true || el.disabled === true; }, id);
   const manual = extra => ({ "auto-calculate-key-stats-toggle": false, [await_mark]: true, ...extra });
@@ -9754,7 +9782,8 @@ async function verifyShareReadonlyMode(browser, url) {
     // 提醒框：定稿文案、收合只留第一行、狀態只留當次畫面。
     const tip = page.locator("#share-mode-tip");
     const tipToggle = page.locator("#share-mode-tip-toggle");
-    assert.equal((await tip.innerText()).replace(/\s+/g, ""), "分享模式：這是別人分享給你的角色▾✓你裝置上的角色卡完全不會被覆蓋✓可以操作HP、法術位、物品裝備、跑團模式⚠︎重新整理或離開頁面後，這裡的變更就會消失。要保留請「匯出JSON」");
+    assert.equal((await tip.innerText()).replace(/\s+/g, ""), "分享模式：這是別人分享給你的角色▾✓你裝置上的角色卡完全不會被覆蓋✓可以操作HP、法術位、物品裝備、跑團模式重新整理或離開頁面後，這裡的變更就會消失。另存為我的角色");
+    assert.equal(await tip.getByRole("button", { name: "另存為我的角色", exact: true }).isVisible(), true);
     assert.equal(await tipToggle.getAttribute("aria-expanded"), "true");
     assert.equal(await tipToggle.getAttribute("aria-label"), "收合分享模式說明");
     await tipToggle.focus();
@@ -9776,10 +9805,9 @@ async function verifyShareReadonlyMode(browser, url) {
     }
     await page.setViewportSize({ width: 1100, height: 900 });
     await page.evaluate(() => TabletopMode.setMode("sheet"));
-    await page.reload();
+    await reloadShareTestPage(page);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
     assert.equal(await page.locator("#share-mode-tip-details").isVisible(), true, "each page load starts expanded");
-    await page.locator("#legal-ack-btn").click();
 
     // 自動計算開著：跟著分享者，開關鎖死，AC 自動重算不能手改，也不需要提示。
     await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
@@ -9856,19 +9884,18 @@ async function verifyShareReadonlyMode(browser, url) {
     await warning.waitFor();
 
     // 裝置偏好：看的人的本機設定不讀不寫，切換只留當頁；跑團資料隨連結帶入。
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.TabletopMode && window.Spellbook);
     const sharerSpell = { nameZh: "分享自創", level: 1, school: "塑能", castingTime: "action", castingTimeText: "", ritual: false, rangeType: "60", rangeFeet: 10, rangeText: "",
       verbal: true, somatic: true, material: false, materials: "", duration: "minute", durationText: "", concentration: false, description: "造成 2d6 傷害", classes: ["wizard"] };
     const shared = await page.evaluate(async ({ state, sharerSpell }) => {
-      localStorage.clear();
       applyStateObject(state);
       const emptyState = collectShareState();
       const action = TabletopMode.addCustomTabletopAction({ label: "分享者動作", mode: "action", description: "分享者說明" });
       TabletopMode.setTabletopActionNotes("分享者筆記");
       // 自創法術在內容庫，準備之後才算這個角色用到（分享只帶用到的）。
-      const spell = UserContent.saveSpell(sharerSpell).spell;
-      const unused = UserContent.saveSpell({ ...sharerSpell, nameZh: "沒用到的自創" }).spell;
+      const { spell } = await UserContent.saveSpell(sharerSpell);
+      const { spell: unused } = await UserContent.saveSpell({ ...sharerSpell, nameZh: "沒用到的自創" });
       SpellManagement.addPlayerSpell(spell.spellId);
       const shareState = collectShareState();
       return { hasEmpty: Object.hasOwn(emptyState, "__tabletopActionPreferences"), action: action.ok, spellId: spell.spellId,
@@ -9876,17 +9903,16 @@ async function verifyShareReadonlyMode(browser, url) {
     }, { state: character("wizard", 5), sharerSpell });
     assert.equal(shared.hasEmpty, false, "empty tabletop data is omitted from the link");
     assert.equal(shared.unusedShared, false, "share carries only the custom spells the character uses");
-    await page.evaluate(() => {
-      localStorage.clear();
-      localStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify({ version: 1, customActions: [{ id: "viewer", label: "看的人動作", mode: "action", description: "本機" }], hiddenKeys: [], notes: "看的人筆記" }));
-      localStorage.setItem("dnd.diceSystemEnabled.v1", "false");
-      localStorage.setItem("dnd.scrollButtonsVisible.v1", "true");
-      localStorage.setItem("dnd.theme.v1", "dark");
-      localStorage.setItem("dndchar_autosave_v1", JSON.stringify({ class: "fighter", level: "2", characterName: "看的人角色" }));
-      localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
-    });
+    assert.equal(await page.evaluate(() => {
+      applyStateObject({ class: "fighter", level: "2", characterName: "看的人角色" });
+      dndStorage.setItem("dnd.tabletopActionPreferences.v1", JSON.stringify({ version: 1, customActions: [{ id: "viewer", label: "看的人動作", mode: "action", description: "本機" }], hiddenKeys: [], notes: "看的人筆記" }));
+      dndStorage.setItem("dnd.diceSystemEnabled.v1", "false");
+      dndStorage.setItem("dnd.scrollButtonsVisible.v1", "true");
+      dndStorage.setItem("dnd.theme.v1", "dark");
+      return saveAllFields();
+    }), true);
+    const before = await snapshotShareViewerStorage(page);
     await openHash(shared.hash);
-    const before = await localSnapshot();
     assert.equal(await page.evaluate(() => document.documentElement.dataset.theme), "dark", "the viewer's theme still applies");
     assert.equal(await page.evaluate(() => document.getElementById("dice-system-toggle").checked), true, "dice start on");
     assert.equal(await page.evaluate(() => document.getElementById("scroll-buttons-toggle").checked), false, "scroll buttons start off");
@@ -9911,13 +9937,13 @@ async function verifyShareReadonlyMode(browser, url) {
     await page.locator("#inventory-more").evaluate(button => button.click());
     await page.locator("#inventory-weight-toggle").evaluate(button => button.click());
     assert.equal(await page.evaluate(() => saveAllFields()), false, "share mode never autosaves");
-    assert.equal(await localSnapshot(), before, "nothing reaches the viewer's localStorage");
+    assert.deepEqual(await snapshotShareViewerStorage(page), before, "the viewer's settings, saved character and library are untouched");
     assert.deepEqual(await page.evaluate(() => [dndStorage.getItem("dnd.diceSystemEnabled.v1"), dndStorage.getItem("dnd.scrollButtonsVisible.v1"), dndStorage.getItem("dnd.inventoryWeightHidden.v1")]), ["false", "true", "false"], "toggles stay on this page");
     // 匯出帶當頁的跑團資料，不帶頭像。
     const sharedExport = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
     assert.deepEqual([sharedExport.__tabletopActionPreferences.notes, sharedExport.__tabletopActionPreferences.customActions.map(action => action.label), sharedExport.__userContent.spells.length, Object.hasOwn(sharedExport, "__tabletopAvatar")],
       ["看的人改的筆記", ["分享者動作", "看的人新增"], 1, false], "export keeps this page's tabletop data");
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.TabletopMode && !autosaveRestoreBlocked);
     assert.deepEqual(await page.evaluate(() => { const prefs = TabletopMode.getTabletopActionPreferences();
       return [prefs.notes, prefs.customActions[0].label, document.getElementById("dice-system-toggle").checked, document.getElementById("scroll-buttons-toggle").checked]; }),
@@ -9988,7 +10014,7 @@ async function verifyShareReadonlyMode(browser, url) {
     await page.keyboard.press("Escape");
 
     // 一般模式不受影響：沒有規則提示、手動管理開關與按鈕都在。
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.TabletopMode && !autosaveRestoreBlocked);
     await page.evaluate(state => applyStateObject(state), character("cleric", 3, { "spellcasting-ability": "wis" }));
     await page.evaluate(() => { showTab("spells", document.getElementById("spells-tab-button")); document.getElementById("spell-prepare").click(); });
@@ -10505,14 +10531,16 @@ async function verifyUserSubclass(browser, url) {
 async function verifyUserSubclassShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
-    const hash = await page.evaluate(state => { applyCharacterWithLibrary(state); return encodeStateToHash(collectShareState()); }, userSubclassCharacter());
-    await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    const hash = await page.evaluate(async state => {
+      await applyWorkspaceCharacterWithLibrary(state);
+      return encodeStateToHash(collectShareState());
+    }, userSubclassCharacter());
+    await page.evaluate(() => seedWorkspaceTestLibrary());
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => {
       const select = document.getElementById("subclass");
       const pick = document.getElementById("user-sc-rustblad-f1-pick-resistances-1");
@@ -10541,9 +10569,8 @@ async function verifyUserToggleStates(browser, url) {
   const character = { class: "fighter", level: "7", race: "human", background: "soldier", subclass: id,
     hp: "40", __userContent: { version: 1, feats: [], subclasses: [subclass] } };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode?.getStateDefinitions);
-    await page.locator("#legal-ack-btn").click();
     const validation = await page.evaluate(data => {
       const work = data.__userContent.subclasses[0];
       const first = work.features[0];
@@ -10569,7 +10596,7 @@ async function verifyUserToggleStates(browser, url) {
       ];
     }, character);
     assert.deepEqual(validation, [true, false, false, false, false, false, false, false, false]);
-    await page.evaluate(data => applyCharacterWithLibrary(data), character);
+    await page.evaluate(data => applyWorkspaceCharacterWithLibrary(data), character);
     const snapshots = await page.evaluate(stateId => {
       const read = () => ({
         sources: getActiveEffectSources().some(entry => entry.state === stateId),
@@ -10631,8 +10658,8 @@ async function verifyUserToggleStates(browser, url) {
     await editor.locator(".app-dialog__close").click();
     await editor.waitFor({ state: "hidden" });
 
-    const afterMerge = await page.evaluate(data => {
-      const result = UserContent.mergeLibrary(data.__userContent);
+    const afterMerge = await page.evaluate(async data => {
+      const result = await UserContent.mergeLibrary(data.__userContent);
       const copy = UserContent.getSubclasses().find(item => item.id !== data.subclass);
       return { ok: result.ok, copied: copy ? [copy.id + "-f1", copy.features[0].stateGrants[0].state,
         copy.features[1].hint.while, copy.features[1].actions[0].while] : [] };
@@ -10655,13 +10682,22 @@ async function verifyUserToggleStates(browser, url) {
       }, toggleId);
       assert.deepEqual(sharedResult, [true, true, null, null], "a share page can activate a shared custom state without storing the work on the device");
     } finally { await shared.close(); }
-    await page.evaluate(({ stateId, subclassId }) => {
-      TabletopMode.startState(stateId);
-      void UserContent.openSubclassEditor(subclassId);
-    }, { stateId: toggleId, subclassId: id });
-    await editor.getByRole("button", { name: "刪除這個子職" }).click();
-    await page.getByRole("button", { name: "刪除", exact: true }).click();
-    await editor.waitFor({ state: "hidden" });
+    assert.deepEqual(await page.evaluate(async stateId => {
+      const started = TabletopMode.startState(stateId);
+      return [started.ok, await saveAllFields()];
+    }, toggleId), [true, true], "the local character saves the active state before removing its source");
+    const [deletion] = await Promise.all([
+      page.evaluate(subclassId => UserContent.openSubclassEditor(subclassId), id),
+      (async () => {
+        await editor.getByRole("button", { name: "刪除這個子職" }).click();
+        await page.getByRole("alertdialog", { name: '刪除自創子職「燼鋼護衛」？', exact: true })
+          .getByRole("button", { name: "刪除", exact: true }).click();
+        await page.getByRole("alertdialog", { name: '移除「燼鋼護衛」？', exact: true })
+          .getByRole("button", { name: "移除作品", exact: true }).click();
+      })()
+    ]);
+    assert.equal(deletion, "deleted");
+    assert.equal(await page.evaluate(subclassId => UserContent.getSubclasses().some(work => work.id === subclassId), id), false);
     assert.equal(await page.evaluate(stateId => TabletopMode.collectState().activeStates?.some(entry => entry.id === stateId) || false, toggleId), false,
       "deleting the source work removes the active state from the character save");
     console.log("User toggle states: import validation, resource, temporary HP, conditional effects and hints, short rest, editing at 375px, duplicate IDs and share mode passed.");
@@ -11112,14 +11148,16 @@ async function verifyUserSubclassOptions(browser, url) {
 async function verifyUserSubclassOptionsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
-    const hash = await page.evaluate(state => { applyCharacterWithLibrary(state); return encodeStateToHash(collectShareState()); }, userSubclassOptionCharacter());
-    await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    const hash = await page.evaluate(async state => {
+      await applyWorkspaceCharacterWithLibrary(state);
+      return encodeStateToHash(collectShareState());
+    }, userSubclassOptionCharacter());
+    await page.evaluate(() => seedWorkspaceTestLibrary());
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => {
       const box = document.getElementById("user-sc-rustopt1-f1-o2");
       return [document.querySelector('#classFeatures section[data-user-subclass-intro="user-sc-rustopt1"] p')?.textContent, box?.checked, box?.disabled,
@@ -11631,9 +11669,9 @@ async function verifyBuiltinInvocationPrereqs(browser, url) {
 // 魔力泉湧的臨時法術位（4d-2，規劃 21.22）：跑團狀態 createdSpellSlots，autosave、JSON 帶，分享不帶；沒有時省略；
 // 匯入預檢只收 1～5 環、整數、count 1～20、used 0～count，不合格整份拒絕。分享頁照樣可以轉換，只在頁面記憶體。
 async function verifyToggleStateSavesAndShare(browser, url) {
-  const page = await newUiPage(browser);
+  const { context, page, newTab } = await newUiContext(browser);
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.TabletopStates && document.readyState === "complete");
     const hash = await page.evaluate(async () => {
       const id = "barbarian-rage";
@@ -11653,36 +11691,35 @@ async function verifyToggleStateSavesAndShare(browser, url) {
       TabletopMode.applyState({});
       applyStateObject(migrateCharacterState(validateCharacterState(json)));
       assertState(TabletopMode.isStateActive(id), "JSON restore keeps Rage");
-      saveAllFields();
+      assertState(await saveAllFields(), "the active state is saved");
       const share = collectShareState();
       assertState(!Object.hasOwn(share, "activeStates"), "share excludes active states");
       return encodeStateToHash(share);
 
       function assertState(condition, label) { if (!condition) throw new Error(label); }
     });
-    await page.reload();
+    await reloadShareTestPage(page);
     await page.waitForFunction(() => TabletopMode.isStateActive("barbarian-rage") && !autosaveRestoreBlocked);
     assert.deepEqual(await page.evaluate(() => TabletopMode.collectState().activeStates), [{ id: "barbarian-rage" }]);
-    const shared = await newUiPage(browser);
+    const before = await snapshotShareViewerStorage(page);
+    const shared = await newTab();
     try {
       const sharedUrl = new URL(url);
       sharedUrl.hash = hash;
       await shared.goto(sharedUrl.href);
       await shared.waitForFunction(() => window.SHARE_MODE === true && document.getElementById("class")?.value === "barbarian");
-      await shared.locator("#legal-ack-btn").click();
       await shared.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("overview"); });
-      const before = await shared.evaluate(() => localStorage.getItem("dndchar_autosave_v1"));
       await shared.locator("#tabletop-state-overview").getByRole("button", { name: "進入狂暴", exact: true }).click();
       await shared.getByRole("alertdialog", { name: "進入狂暴？" }).getByRole("button", { name: "進入狂暴", exact: true }).click();
       await shared.waitForFunction(() => TabletopMode.isStateActive("barbarian-rage"));
-      assert.equal(await shared.evaluate(() => localStorage.getItem("dndchar_autosave_v1")), before);
+      assert.deepEqual(await snapshotShareViewerStorage(shared), before, "share play leaves the local character and library unchanged");
       await shared.locator("#tabletop-state-overview").getByRole("button", { name: "結束狂暴", exact: true }).click();
       await shared.waitForFunction(() => !TabletopMode.isStateActive("barbarian-rage"));
     } finally {
       await shared.close();
     }
   } finally {
-    await page.close();
+    await context.close();
   }
   console.log("Toggle state character JSON, autosave, validation and in-memory share play passed.");
 }
@@ -12396,9 +12433,9 @@ async function verifyUserArmorShownName(browser, url) {
     return [document.getElementById("ac-display").value, tip.summary, tip.rows[0].label];
   });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.Inventory && window.MagicItemCatalog);
-    await page.evaluate(state => applyCharacterWithLibrary(state), character);
+    await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), character);
     assert.deepEqual(await acTip(page), ["18", "穿著鐵衣（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。", "鐵衣（中甲）"], "the local AC explanation shows the name without (自訂)");
     // 裝備頁「目前 AC」點開的是同一個計算說明。
     await page.evaluate(() => showTab("equipment", document.querySelector('[aria-controls="tab-equipment"]')));
@@ -12411,7 +12448,6 @@ async function verifyUserArmorShownName(browser, url) {
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await acTip(page), ["18", "穿著鐵衣(自創)（中甲）：護甲的 AC ＋ 敏捷調整值，敏捷最多加 2。", "鐵衣(自創)（中甲）"], "the share page writes 名稱(自創)");
   } finally {
     await context.close();
@@ -12624,7 +12660,7 @@ async function verifyUserItemCharges(browser, url) {
 async function verifyShareItemDialog(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.Inventory && window.InventoryUI);
     const hash = await page.evaluate(() => {
       applyStateObject({ class: "fighter", level: "5", str: "16", mainHand: "長劍", offHand: "", armor: "", __inventory: { version: 1, items: [
@@ -12701,25 +12737,24 @@ async function verifyShareItemDialog(browser, url) {
 async function verifyUserItemsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.Inventory);
     // 說明裡一長串不斷行的英文字母（80 個）：375 寬的詳情要斷行，不撐寬視窗（6a 審查）。
     const longWord = "A".repeat(80);
     const content = userItemContent();
     content.items[0].text = `${content.items[0].text}${longWord}`;
-    const hash = await page.evaluate((content) => {
-      applyCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier", str: "16", __userContent: content });
+    const hash = await page.evaluate(async content => {
+      await applyWorkspaceCharacterWithLibrary({ class: "fighter", level: "3", race: "human", background: "soldier", str: "16", __userContent: content });
       Inventory.add([{ magic: { id: "user-item-owl00001" }, quantity: 1 }]);
       const owl = Inventory.entries().find(item => item.magic?.id === "user-item-owl00001");
       Inventory.setWorn(owl.uid, true);
       Inventory.setAttuned(owl.uid, true);
       return encodeStateToHash(collectShareState());
     }, content);
-    await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    await page.evaluate(() => seedWorkspaceTestLibrary());
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => [UserContent.getItems().map(item => item.id), Inventory.entries().map(item => Inventory.getLabel(item)),
       getActiveEffectSources().filter(entry => entry.source.kind === "item").length]),
     [["user-item-owl00001"], ["夜梟護符(自創)"], 1], "the share page carries only the used custom item and tags it as 自創");
@@ -12750,17 +12785,16 @@ async function verifyUserItemsShare(browser, url) {
 async function verifyUserClassOptionsShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
-    const hash = await page.evaluate(content => {
-      applyCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: content, __userClassOptions: { invocations: ["user-co-rustgaze"] } });
+    const hash = await page.evaluate(async content => {
+      await applyWorkspaceCharacterWithLibrary({ class: "warlock", level: "5", race: "human", background: "soldier", cha: "16", __userContent: content, __userClassOptions: { invocations: ["user-co-rustgaze"] } });
       return encodeStateToHash(collectShareState());
     }, userClassOptionContent());
-    await page.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [] }));
+    await page.evaluate(() => seedWorkspaceTestLibrary());
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => {
       const box = document.querySelector('input[data-user-class-option="user-co-rustgaze"]');
       return [box?.checked, box?.disabled, Boolean(box?.inert || box?.closest("[inert]")), UserContent.getClassOptions().map(option => option.id),
@@ -13053,19 +13087,20 @@ async function verifyOptionLibraries(browser, url) {
 async function verifyOptionLibrariesShare(browser, url) {
   const { context, page } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
-    const hash = await page.evaluate(character => {
-      applyCharacterWithLibrary(character);
+    const hash = await page.evaluate(async character => {
+      await applyWorkspaceCharacterWithLibrary(character);
       return encodeStateToHash(collectShareState());
     }, optionLibraryCharacter({ __userClassOptions: { libraries: { "user-ol-star0001": ["user-ol-star0001-o1", "user-ol-star0001-o1@2"] } },
       __userContentPicks: { "user-ol-star0001-o1@2": { note: ["寒冰射線"] } } }));
-    const viewerLibrary = JSON.stringify({ version: 1, feats: [], optionLibraries: [{ ...optionLibrarySample()[1], name: "看的人的庫" }] });
-    const viewerStored = await page.evaluate(library => { UserContent.replaceLibrary(JSON.parse(library)); return dndStorage.getItem("dnd.userContentLibrary.v1"); }, viewerLibrary);
+    const viewerLibrary = { version: 1, feats: [], optionLibraries: [{ ...optionLibrarySample()[1], name: "看的人的庫" }] };
+    await page.evaluate(library => seedWorkspaceTestLibrary(library), viewerLibrary);
+    const viewerStored = await page.evaluate(() => Twd20Data.readLibrary());
+    assert.deepEqual(viewerStored.value, fullUserLibrary(viewerLibrary));
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     const shared = await page.evaluate(() => {
       openCharacterFeatures("lib-user-ol-star0001");
       const panel = document.querySelector('[data-option-library-panel="user-ol-star0001"]');
@@ -13082,9 +13117,8 @@ async function verifyOptionLibrariesShare(browser, url) {
       libraries: [["星契印記", 1], ["星辰刻印", 0], ["鴉羽祕術", 0]], add: false },
     "the share page shows only the picked options, read only, with the 自創 tag");
     await page.goto("about:blank");
-    await page.goto(url);
-    await page.waitForFunction(() => window.UserContent?.getState());
-    assert.equal(await page.evaluate(() => dndStorage.getItem("dnd.userContentLibrary.v1")), viewerStored, "the share page never wrote the viewer's library");
+    await gotoWorkspaceSheet(page, url);
+    assert.deepEqual(await page.evaluate(() => Twd20Data.readLibrary()), viewerStored, "the share page never wrote the viewer's library");
   } finally {
     await context.close();
   }
@@ -14414,16 +14448,20 @@ async function verifyUserFeatShare(browser, url) {
   const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 1100, height: 900 }, reducedMotion: "reduce" });
   const local = { version: 1, feats: [{ id: "user-feat-local001", name: "本機專長", type: "origin", effects: [{ name: "效果", text: "看的人自己的。" }] }] };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.Spellbook);
-    const hash = await page.evaluate(state => { applyCharacterWithLibrary(state); return encodeStateToHash(collectShareState()); }, userFeatCharacter());
-    await page.evaluate(local => { applyCharacterWithLibrary({ class: "wizard", level: "1", race: "human", background: "sage", "feat-choice-human-origin": "user-feat-local001", __userContent: local }); saveAllFields(); }, local);
-    const snapshot = () => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)])));
-    const before = await snapshot();
+    const hash = await page.evaluate(async state => {
+      await applyWorkspaceCharacterWithLibrary(state);
+      return encodeStateToHash(collectShareState());
+    }, userFeatCharacter());
+    assert.equal(await page.evaluate(async local => {
+      await applyWorkspaceCharacterWithLibrary({ class: "wizard", level: "1", race: "human", background: "sage", "feat-choice-human-origin": "user-feat-local001", __userContent: local });
+      return saveAllFields();
+    }, local), true);
+    const before = await snapshotShareViewerStorage(page);
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"], "the share link brings only the used custom feats");
     // 分享頁匯出 JSON 帶連結帶來的作品；內容庫的寫入 API 在分享模式鎖住。
     assert.deepEqual(await page.evaluate(() => [JSON.parse(collectJsonExportText().text).__userContent.feats.map(feat => feat.id),
@@ -14452,20 +14490,30 @@ async function verifyUserFeatShare(browser, url) {
     const detail = page.locator('.app-dialog[data-variant="feat-detail"]');
     assert.equal(await detail.locator(".feat-desc-title").textContent(), "<i>夜行者</i>", "share mode can still view a custom feat");
     await detail.locator(".app-dialog__button--primary").click();
-    assert.equal(await snapshot(), before, "viewing a shared character never touches the viewer's storage");
-    // 另一個分頁改了看的人本機的內容庫：分享頁不受影響（不監聽 storage 事件、只讀頁面記憶體）。
+    assert.deepEqual(await snapshotShareViewerStorage(page), before, "viewing a shared character never touches the viewer's storage");
+    // 另一個分頁改了看的人本機的內容庫：分享頁只讀頁面記憶體。
     const otherTab = await newTab();
     await otherTab.goto(url);
-    await otherTab.waitForFunction(() => window.UserContent?.getStatus);
-    await otherTab.evaluate(() => UserContent.replaceLibrary({ version: 1, feats: [{ id: "user-feat-othertab", name: "別的分頁", type: "general", effects: [{ name: "效果", text: "說明" }] }] }));
-    await page.waitForTimeout(200);
+    await otherTab.locator("#workspace-home").waitFor();
+    await page.evaluate(() => {
+      const unsubscribe = Twd20Data.subscribe(topic => {
+        if (topic !== "library") return;
+        window.shareTestSawLibraryUpdate = true;
+        unsubscribe();
+      });
+    });
+    await otherTab.evaluate(() => seedWorkspaceTestLibrary({ version: 1, feats: [
+      { id: "user-feat-othertab", name: "別的分頁", type: "general", effects: [{ name: "效果", text: "說明" }] }
+    ] }));
+    await page.waitForFunction(() => window.shareTestSawLibraryUpdate === true);
+    assert.deepEqual(await page.evaluate(async () => (await Twd20Data.readLibrary()).value.feats.map(feat => feat.id)), ["user-feat-othertab"]);
     assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(feat => feat.id)), ["user-feat-nightow1", "user-feat-guard001"],
       "another tab changing the device library does not reach the share page");
     // 還原看的人本機的內容庫（離開分享模式後要讀回原本那一份）。
-    await otherTab.evaluate(local => UserContent.replaceLibrary(local), local);
+    await otherTab.evaluate(local => seedWorkspaceTestLibrary(local), local);
     await otherTab.close();
     await page.goto("about:blank");
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => document.getElementById("class").value === "wizard" && window.UserContent?.getState());
     assert.deepEqual(await page.evaluate(() => UserContent.getState()), fullUserLibrary(local), "leaving share mode restores the viewer's own custom feats");
   } finally {
@@ -14495,9 +14543,12 @@ async function verifyUserFixedBonusSavePaths(browser, url) {
     return values;
   });
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => window.UserContent && window.TabletopMode && window.SpellManagement?.getEntries);
-    await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, character);
+    assert.equal(await page.evaluate(async state => {
+      await applyWorkspaceCharacterWithLibrary(state);
+      return saveAllFields();
+    }, character), true);
     // 胸甲 14＋敏捷最多 +3＋體質調整值 +3（穿著護甲時）＝20；HP 10＋6×2＋3×3＋7＝38；速度 30＋15；
     // 敏捷豁免 +4＋1；先攻 +4＋1；長劍命中 力量 +2＋熟練 2＋1、傷害 1d10（雙手）＋2＋2；疾風戒速度 +5、先攻 +1。
     const expected = ["20", "38", "50", "+5", "+6", "+5", "1d10+4揮砍"];
@@ -14507,18 +14558,17 @@ async function verifyUserFixedBonusSavePaths(browser, url) {
     const exported = await page.evaluate(() => collectJsonExportText().text);
     assert.deepEqual(JSON.parse(exported).__userContent.feats[0].grants, feat.grants, "JSON export keeps the fixed bonuses as written");
     // 重新整理：autosave 與裝置上的內容庫。
-    await page.goto(url);
+    await reloadShareTestPage(page);
     await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
     assert.deepEqual(await numbers(page), expected, "autosave restores the same numbers");
-    await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "wizard", level: "1" }); });
-    await page.evaluate(text => applyCharacterWithLibrary(JSON.parse(text)), exported);
+    await page.evaluate(() => applyWorkspaceCharacterWithLibrary({ class: "wizard", level: "1", __userContent: { version: UserContent.VERSION } }));
+    await page.evaluate(text => applyWorkspaceCharacterWithLibrary(JSON.parse(text)), exported);
     assert.deepEqual(await numbers(page), expected, "applying the exported JSON restores the same numbers");
     // 分享頁：只帶用到的作品，算出同樣的數字。
     const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
     await page.goto("about:blank");
     await page.goto(url + hash);
     await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-    await page.locator("#legal-ack-btn").click();
     assert.deepEqual(await page.evaluate(() => UserContent.getState().feats.map(item => item.grants)), [feat.grants], "the share link carries the fixed bonuses");
     assert.deepEqual(await numbers(page), expected, "the share page shows the same numbers");
     assert.deepEqual(await tabletop(page), ["20", "50 呎"], "the share page's tabletop shows the same numbers");
@@ -16005,7 +16055,7 @@ async function verifyUserFeatGrantLine(browser, url) {
   const shown = { grantLine: "給予：豁免熟練：感知", effect: true, pick: "wis", saves: ["wis"], hide: false };
   const hidden = { ...shown, grantLine: null, hide: true };
   try {
-    await page.goto(url);
+    await gotoWorkspaceSheet(page, url);
     await ready();
     // 只收布林：true 留著、false 不寫；字串、數字、null 整份拒絕（照 repeatable）。
     assert.deepEqual(await page.evaluate(feat => {
@@ -16019,23 +16069,26 @@ async function verifyUserFeatGrantLine(browser, url) {
     for (const hide of [false, true]) {
       const expected = hide ? hidden : shown;
       const label = hide ? "hidden" : "shown";
-      await page.goto(url);
+      await gotoWorkspaceSheet(page, url);
       await ready();
-      await page.evaluate(state => { applyCharacterWithLibrary(state); saveAllFields(); }, character(hide, `GrantLine-${label}`));
+      await page.evaluate(state => applyWorkspaceCharacterWithLibrary(state), character(hide, `GrantLine-${label}`));
       await pickWis();
-      await page.evaluate(() => saveAllFields());
+      assert.equal(await page.evaluate(() => saveAllFields()), true);
       assert.deepEqual(await sheet(), expected, `the grant line is ${label} on the character sheet; picks and effects are unchanged`);
       // autosave：重新整理後照作品設定。
-      await page.goto(url);
+      await reloadShareTestPage(page);
       await page.waitForFunction(() => document.getElementById("class").value === "fighter" && window.UserContent?.getState());
       await ready();
       assert.deepEqual(await sheet(), expected, `autosave restores the ${label} grant line`);
-      // JSON：匯出後清掉內容庫與角色，再匯入（內容庫是空的，不跳確認視窗）。
+      // JSON：匯出後清掉內容庫與原本角色的選擇，再透過工作區預覽匯入。
       const exported = await page.evaluate(() => JSON.parse(collectJsonExportText().text));
       assert.equal(Object.hasOwn(exported.__userContent.feats[0], "hideGrantLine"), hide, "the JSON export writes hideGrantLine only when the line is hidden");
-      await page.evaluate(() => { UserContent.replaceLibrary(undefined); applyStateObject({ class: "wizard", level: "1", "gear-extra": "Blank" }); saveAllFields(); });
-      await Promise.all([page.waitForEvent("load"), page.locator("#import-json-file").setInputFiles({ name: "grant-line.json", mimeType: "application/json",
-        buffer: Buffer.from(JSON.stringify(exported)) })]);
+      assert.equal(await page.evaluate(async () => {
+        await applyWorkspaceCharacterWithLibrary({ class: "wizard", level: "1", "gear-extra": "Blank", __userContent: { version: UserContent.VERSION } });
+        return saveAllFields();
+      }), true);
+      await page.locator("#import-json-file").setInputFiles({ name: "grant-line.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(exported)) });
+      await page.getByRole("dialog", { name: "匯入預覽", exact: true }).getByRole("button", { name: "合併並匯入", exact: true }).click();
       await page.waitForFunction(marker => document.getElementById("gear-extra")?.value === marker && !autosaveRestoreBlocked && !autosaveClearing, exported["gear-extra"]);
       await ready();
       assert.deepEqual(await sheet(), expected, `JSON import restores the ${label} grant line`);
@@ -16045,7 +16098,6 @@ async function verifyUserFeatGrantLine(browser, url) {
       await page.goto("about:blank");
       await page.goto(url + hash);
       await page.waitForFunction(() => document.getElementById("auto-calculate-key-stats-toggle")?.dataset.shareLocked === "true");
-      await page.locator("#legal-ack-btn").click();
       assert.deepEqual(await sheet(), expected, `the share page shows the grant line as the work says (${label})`);
       await page.goto("about:blank");
     }
