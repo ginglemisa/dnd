@@ -544,8 +544,9 @@
    * 一樣或沒有時 null（用角色卡的數字）。魔法物品的法術加值照算（同角色卡，getSpellCastingBreakdown）。
    */
   // 兼職（C6）：屬於起始職業以外會施法的職業的法術（玩家準備的，或職業、子職、魔能祈喚、書之魔契的來源）用那個職業的施法屬性。
-  const CLASS_OWNED_SOURCES = new Set(["class", "subclass", "eldritch-invocation", "pact-tome"]);
-  const classOwnsSource = entry => CLASS_OWNED_SOURCES.has(entry.spellSource) || globalScope.SpellManagement?.isUserClassGrant?.(entry);
+  const CLASS_OWNED_SOURCES = new Set(["class", "subclass", "eldritch-invocation", "pact-tome", "wizard-spellbook"]);
+  const classOwnsSource = entry => CLASS_OWNED_SOURCES.has(entry.spellSource)
+    || (entry.spellSource === "granted" && (entry.sourceKey?.startsWith("user-sc-") || globalScope.SpellManagement?.isUserClassGrant?.(entry)));
   function getEntryClassAbility(entry) {
     if (!entry?.spellClass || (entry.spellSource && entry.spellSource !== "manual" && !classOwnsSource(entry))) return "";
     if (globalScope.SpellManagement?.isManual?.()) return "";
@@ -792,10 +793,7 @@
     const castDamageTypes = selectableDamageTypes.length > 1
       ? (damageType ? [damageType] : [])
       : globalScope.SpellCatalog.getCastDamageTypes(entry.spellId);
-    const isDamageCantrip = entry.spell.level === 0
-      && entry.spellClass
-      && globalScope.SpellCatalog.getCastMetadata(entry.spellId)?.outcomes
-        ?.some(outcome => outcome.kind === "damage");
+    const isDamageCantrip = entry.spell.level === 0 && entry.spellClass && globalScope.SpellCatalog.hasDamageOutcome(entry.spellId);
 
     if (
       isDamageCantrip
@@ -822,12 +820,15 @@
     });
 
     const elementalType = document.getElementById("sorcerer-elemental-affinity-damage-type")?.value || "";
-    if (hasSubclassFeature(classIdIfPresent("sorcerer"), "sorcerer-elemental-affinity", getClassLevel("sorcerer"), "sorcerer", 6) && elementalType && castDamageTypes.includes(elementalType)) {
+    // 自創法術由共用結算逐步比對實際傷害種類。
+    if (hasSubclassFeature(classIdIfPresent("sorcerer"), "sorcerer-elemental-affinity", getClassLevel("sorcerer"), "sorcerer", 6)
+      && elementalType && (entry.customSpell || castDamageTypes.includes(elementalType))) {
       modifiers.push({
         id: "sorcerer-elemental-affinity",
         label: "元素親和",
         value: getAbilityModifier("cha"),
         frequency: "once",
+        requiresRoll: true,
         damageType: elementalType
       });
     }
@@ -841,7 +842,8 @@
       id: "wizard-empowered-evocation",
       label: "強效塑能",
       value: getAbilityModifier("int"),
-      frequency: "once"
+      frequency: "once",
+      requiresRoll: true
     });
 
     const agonizingCantrips = globalScope.getAgonizingBlastSelections?.() || [];
@@ -853,7 +855,8 @@
       id: `agonizing-blast-${entry.spellId}`,
       label: "苦痛魔爆",
       value: getAbilityModifier("cha"),
-      frequency: "each-roll"
+      frequency: "each-roll",
+      requiresRoll: true
     });
 
     const lifeDisciple = buildLifeDiscipleModifier({
@@ -1506,10 +1509,12 @@
     return { ability: primaryAbility, modifier: primaryModifier, saveDc: parseModifier(primary.saveDc), attackBonus: parseModifier(primary.attack) };
   }
 
+  // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
+  const hasSupremeHealing = () => hasSubclassFeature(classIdIfPresent("cleric"), "cleric-supreme-healing", getClassLevel("cleric"), "cleric", 17);
+
   function getResolvedSpellOutcomes(entry, castResult, numbers) {
     const stored = castResult.storedSpell === true;
-    // 生命領域 17 級「至高治療」：用法術恢復生命值時，治療骰取最大點數。
-    const supremeHealing = !stored && hasSubclassFeature(classIdIfPresent("cleric"), "cleric-supreme-healing", getClassLevel("cleric"), "cleric", 17);
+    const supremeHealing = !stored && hasSupremeHealing();
     return globalScope.SpellCatalog.resolveCastOutcomes(entry.spellId, {
       effectiveLevel: castResult.effectiveLevel,
       characterLevel: stored ? numbers.characterLevel : getCharacterLevel(),
@@ -1632,15 +1637,59 @@
     return globalScope.TabletopActions?.getAttackAmmoBlocker?.(steps) || "";
   }
 
+  function getBlessedHealerRecovery(castResult, restoresOtherCreatureHitPoints) {
+    return buildBlessedHealerRecovery({
+      className: classIdIfPresent("cleric"),
+      characterLevel: getClassLevel("cleric"),
+      castMethod: castResult.method,
+      effectiveLevel: castResult.effectiveLevel,
+      restoresOtherCreatureHitPoints
+    });
+  }
+
+  function applyBlessedHealerRecovery(amount) {
+    let recovery = null;
+    try {
+      recovery = globalScope.TabletopResolution.applyEffect("healing", amount, {
+        target: "self", sourceLabel: "神佑醫者："
+      });
+    } catch (error) {
+      console.error("Blessed Healer recovery failed after cast commit.", error);
+    }
+    if (recovery?.ok) {
+      return recovery.restoredHp > 0
+        ? `神佑醫者使施法者回復 ${recovery.restoredHp} 點 HP`
+        : "神佑醫者未回復 HP（目前已達上限）";
+    }
+    const message = `神佑醫者應回復 ${amount} 點 HP，但目前生命值資料無法自動更新`;
+    globalScope.AppDialog?.notify(`已消耗施法資源；${message}，請手動處理。`, { tone: "warning", duration: 7200 });
+    return message;
+  }
+
   async function resolveCustomCast(spell, entry, castResult, trigger, summary) {
     if (!spell?.resolution?.length) return false;
-    await globalScope.TabletopResolution.run(spell.resolution, {
+    const stored = castResult.storedSpell === true;
+    const healsOther = spell.resolution.some(({ effect }) => effect?.kind === "healing" && effect.target !== "self"
+      && (effect.target !== "choice" || castResult.healingTarget === "display"));
+    const recovery = !stored && getBlessedHealerRecovery(castResult, healsOther);
+    let triggeredRecovery = false;
+    const result = await globalScope.TabletopResolution.run(spell.resolution, {
       title: `${spell.nameZh}施法結果`, sourceLabel: spell.nameZh, trigger, summary,
       numbers: getResolutionCastNumbers(entry, castResult),
       spellCast: getCustomSpellCastContext(spell, castResult),
-      spellEffectBonuses: castResult.storedSpell ? {} : getSpellOutcomeBonuses(entry.spellClass),
-      healingTarget: castResult.healingTarget
+      spellOutcomeModifiers: stored ? [] : getSpellOutcomeModifiers({ ...entry, spellId: spell.spellId, spell, customSpell: spell }, castResult),
+      maximizeHealing: !stored && hasSupremeHealing(),
+      healingTarget: castResult.healingTarget,
+      onHealOther: recovery ? () => {
+        if (triggeredRecovery) return;
+        triggeredRecovery = true;
+        const message = applyBlessedHealerRecovery(recovery.amount);
+        globalScope.AppDialog?.notify(message, { tone: "info" });
+      } : null
     });
+    if (!result?.ok && !["canceled", "ammunition"].includes(result?.reason)) {
+      globalScope.AppDialog?.notify(`${summary}請依術文手動處理。`, { tone: "warning" });
+    }
     return true;
   }
 
@@ -1660,41 +1709,9 @@
       globalScope.TabletopMode?.setConcentrationSpellId(entry.spellId, message);
     }
 
-    const blessedHealer = buildBlessedHealerRecovery({
-      className: classIdIfPresent("cleric"),
-      characterLevel: getClassLevel("cleric"),
-      castMethod: castResult.method,
-      effectiveLevel: castResult.effectiveLevel,
-      restoresOtherCreatureHitPoints: Boolean(
-        castResult.restoresOtherCreatureHitPoints
-        && globalScope.SpellCatalog.hasCastOutcomeTag(
-          entry.spellId,
-          "can-restore-other-creature-hit-points"
-        )
-      )
-    });
-    let blessedHealerSummary = "";
-    if (blessedHealer) {
-      let recovery = null;
-      try {
-        recovery = globalScope.TabletopResolution.applyEffect("healing", blessedHealer.amount, {
-          target: "self", sourceLabel: "神佑醫者："
-        });
-      } catch (error) {
-        console.error("Blessed Healer recovery failed after cast commit.", error);
-      }
-      if (recovery?.ok) {
-        blessedHealerSummary = recovery.restoredHp > 0
-          ? `；神佑醫者使施法者回復 ${recovery.restoredHp} 點 HP`
-          : "；神佑醫者未回復 HP（目前已達上限）";
-      } else {
-        blessedHealerSummary = `；神佑醫者應回復 ${blessedHealer.amount} 點 HP，但目前生命值資料無法自動更新`;
-        globalScope.AppDialog?.notify(
-          `已消耗施法資源；神佑醫者應回復 ${blessedHealer.amount} 點 HP，但目前生命值資料無法自動更新，請手動處理。`,
-          { tone: "warning", duration: 7200 }
-        );
-      }
-    }
+    const blessedHealer = getBlessedHealerRecovery(castResult, Boolean(castResult.restoresOtherCreatureHitPoints
+      && globalScope.SpellCatalog.hasCastOutcomeTag(entry.spellId, "can-restore-other-creature-hit-points")));
+    const blessedHealerSummary = blessedHealer ? `；${applyBlessedHealerRecovery(blessedHealer.amount)}` : "";
 
     await new Promise(resolve => globalScope.requestAnimationFrame(resolve));
     const stableTrigger = getStableSpellTrigger(entry, trigger);

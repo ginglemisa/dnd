@@ -5305,6 +5305,135 @@ async function verifyCustomSpellScaling(browser, url) {
   }
 }
 
+async function verifyCustomSpellClassFeatures(browser, url) {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem("dnd.spellManagementClassNoticeDisabled.v1", "true");
+    window.setSpellFeatureTestClass = (id, level, fields = {}) => {
+      applyStateObject({ class: id, level: String(level), race: "human", background: "sage", con: "12", wis: "16", int: "18", cha: "16",
+        "spellcasting-ability": ({ cleric: "wis", druid: "wis", wizard: "int" })[id] || "cha",
+        __spellManagement: { version: 2, manual: false, entries: [] }, ...fields });
+      TabletopMode.setMode("tabletop");
+      TabletopMode.setPanel("spells");
+      DiceRoller.setEnabled(true);
+    };
+  });
+  try {
+    await gotoWorkspaceSheet(page, url);
+    const spells = await page.evaluate(async () => {
+      const common = { school: "塑能", castingTime: "action", ritual: false, rangeType: "touch", rangeFeet: 10,
+        verbal: true, somatic: true, material: false, duration: "instant", concentration: false, description: "測試結算。" };
+      const damage = type => ({ check: { kind: "direct" }, effect: { kind: "damage", formula: "1d8", damageType: type } });
+      const fixtures = [
+        { ...common, spellId: "custom-spell-class-damage", nameZh: "驗證職業火花", level: 0, classes: ["warlock", "druid", "cleric", "wizard", "sorcerer"],
+          resolution: [damage("cold"), { effect: { kind: "damage", fixed: 2, damageType: "fire" } }, damage("fire"), damage("fire")] },
+        { ...common, spellId: "custom-spell-class-prose", nameZh: "驗證文字法術", level: 0, classes: ["warlock"], description: "造成 1d8 傷害。" },
+        { ...common, spellId: "custom-spell-class-heal", nameZh: "驗證職業治療", level: 1, classes: ["cleric"],
+          resolution: [{ effect: { kind: "healing", formula: "1d8" } }, { effect: { kind: "healing", formula: "1d4", target: "choice" } }] }
+      ];
+      const result = await UserContent.replaceLibrary({ version: 3, spells: fixtures, subclasses: [
+        { id: "user-sc-clsgrnt1", class: "druid", name: "測試子職", shortName: "測子", featureSeq: 1,
+          features: [{ n: 1, level: 3, name: "給予測試戲法", text: "測試給予法術。", spellSeq: 1, spells: [{ n: 1, spell: fixtures[0].spellId, use: "prepared" }] }] }
+      ], classOptions: [
+        { id: "user-co-clsbase1", kind: "invocation", name: "前置驗證", text: "前置祈喚。" },
+        { id: "user-co-clsdepd1", kind: "invocation", name: "後置驗證", text: "後置祈喚。", prereq: { invocation: "user-co-clsbase1" },
+          spell: { id: "detect-magic", use: "at-will" } }
+      ] });
+      if (!result.ok) throw new Error(JSON.stringify(result));
+      return fixtures.map(({ spellId }) => spellId);
+    });
+    const [damage, prose, heal] = spells;
+    await page.evaluate(([damage, prose]) => {
+      setSpellFeatureTestClass("warlock", 2);
+      SpellManagement.addPlayerSpell(damage, { spellClass: "warlock" });
+      SpellManagement.addPlayerSpell(prose, { spellClass: "warlock" });
+      const input = document.querySelector('input[data-invocation-id="warlock-agonizing-blast"]');
+      input.checked = true;
+      syncWarlockInvocationStates();
+      syncAgonizingBlastSelections();
+    }, spells);
+    const invocation = page.locator('input[data-invocation-id="warlock-agonizing-blast"]').first();
+    const invocationId = await invocation.getAttribute("id");
+    const target = page.locator(`select[data-checkbox-id="${invocationId}"]`);
+    assert.deepEqual(await target.locator("option").evaluateAll(options => options.map(option => option.value)), ["", damage]);
+    await target.selectOption(damage, { force: true });
+    assert.equal(await page.evaluate(id => collectStateObject()[id], await target.getAttribute("id")), damage);
+    assert.equal(await page.evaluate(id => collectShareState().__userContent.spells.some(spell => spell.spellId === id), damage), true);
+    assert.equal(await page.evaluate(() => flushPendingAutosave()), true);
+    await page.reload();
+    await page.waitForFunction(() => window.WorkspaceCharacters?.getActive() && document.getElementById("alignment")?.dataset.autosaveBound === "true");
+    assert.equal(await target.inputValue(), damage, "a custom spell ID survives reloading the character");
+    const unknown = "custom-spell-missing-agonizing";
+    assert.deepEqual(await target.evaluate((select, { unknown, damage }) => {
+      applyAgonizingBlastState({ [select.id]: unknown });
+      const saved = [select.value, select.selectedOptions[0].disabled, collectStateObject()[select.id]];
+      applyAgonizingBlastState({ [select.id]: damage });
+      return saved;
+    }, { unknown, damage }), [unknown, true, unknown], "a missing work is retained as a disabled old choice");
+
+    const castAndRead = args => page.evaluate(async ({ spellId, spellClass, cast }) => {
+      const spell = UserContent.getSpellRecord(spellId);
+      const historyKey = "dnd.diceRollHistory.v1";
+      const readHistory = () => JSON.parse(dndStorage.getItem(historyKey) || "[]");
+      const previousLength = readHistory().length;
+      await TabletopSpells.resolveCustomCast(spell, { spellId, spellClass }, cast);
+      const history = readHistory();
+      return history.slice(0, history.length - previousLength).reverse();
+    }, args);
+    const cantrip = { method: "cantrip", effectiveLevel: 0 };
+    const expressions = async spellClass => (await castAndRead({ spellId: damage, spellClass, cast: cantrip })).map(roll => roll.expression);
+    const close = () => page.keyboard.press("Escape");
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); DiceRoller.setEnabled(true); });
+    assert.deepEqual(await expressions("warlock"), ["1d8+3", "2", "1d8+3", "1d8+3"]);
+    await close();
+    assert.deepEqual(await expressions("wizard"), ["1d8", "2", "1d8", "1d8"], "same spell from another class gets no Agonizing Blast");
+    await close();
+    for (const [id, option] of [["druid", "druid-elemental-fury-potent-spellcasting"], ["cleric", "cleric-blessed-strikes-potent-spellcasting"]]) {
+      await page.evaluate(([id, option]) => setSpellFeatureTestClass(id, 7, { [option]: true, wis: "8" }), [id, option]);
+      assert.deepEqual(await expressions(id), ["1d8-1", "1", "1d8-1", "1d8-1"]);
+      await close();
+    }
+    await page.evaluate(() => setSpellFeatureTestClass("wizard", 10, { subclass: "evoker" }));
+    assert.deepEqual(await expressions("wizard"), ["1d8+4", "2", "1d8", "1d8"]);
+    await close();
+    await page.evaluate(() => setSpellFeatureTestClass("sorcerer", 6, { subclass: "draconic", "sorcerer-elemental-affinity-damage-type": "fire" }));
+    assert.deepEqual(await expressions("sorcerer"), ["1d8", "2", "1d8+3", "1d8"]);
+    await close();
+    await page.evaluate(() => setSpellFeatureTestClass("cleric", 17, { subclass: "life", hp: "1" }));
+    const slot = { method: "slot", effectiveLevel: 1, healingTarget: "display" };
+    const before = await page.evaluate(() => TabletopMode.getLifeStatus().currentHp);
+    const healing = await castAndRead({ spellId: heal, spellClass: "cleric", cast: slot });
+    assert.deepEqual(healing.map(roll => roll.total), [11, 4], "Life Disciple adds once before Supreme Healing");
+    assert.equal(await page.evaluate(() => TabletopMode.getLifeStatus().currentHp), before + 3, "Blessed Healer applies once when healing others");
+    await close();
+    const intervention = await page.evaluate(spellId => {
+      SpellManagement.addPlayerSpell(spellId, { spellClass: "cleric" });
+      const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === spellId);
+      const method = TabletopMode.getSpellCastOptions(entry).methods.find(item => item.id === "feature-cleric-divine-intervention");
+      const slotState = JSON.stringify(TabletopMode.getCanonicalSpellSlotGroups());
+      const result = TabletopMode.commitSpellCastResource(entry, { method: method.id, resourceId: method.resourceId });
+      return [result.ok, TabletopMode.getBuiltInResourceSpent("cleric-divine-intervention"), JSON.stringify(TabletopMode.getCanonicalSpellSlotGroups()) === slotState];
+    }, heal);
+    assert.deepEqual(intervention, [true, 1, true]);
+    assert.deepEqual(await page.evaluate(spellId => {
+      setSpellFeatureTestClass("wizard", 4, { __multiclass: { enabled: true, classes: [
+        { classId: "druid", level: 3, subclassId: "user-sc-clsgrnt1", options: { values: { "mc-spellcasting-ability": "wis" }, lists: {} } }
+      ] } });
+      const entry = TabletopSpells.getSelectedSpellEntries().find(item => item.spellId === spellId && item.spellSource === "granted");
+      return [entry.spellClass, TabletopSpells.getResolutionCastNumbers(entry).ability];
+    }, damage), ["druid", "wis"]);
+    assert.deepEqual(await page.evaluate(() => {
+      setSpellFeatureTestClass("warlock", 1, { __userClassOptions: { invocations: ["user-co-clsdepd1", "user-co-clsbase1"] } });
+      return [UserContent.getActiveClassOptionNames("invocations"), UserContent.getActiveClassOptionSpells().map(spell => spell.spellId),
+        collectStateObject().__userClassOptions.invocations];
+    }), [["前置驗證"], [], ["user-co-clsdepd1", "user-co-clsbase1"]]);
+    console.log("Custom spell class features: invocation choices and save, modifiers, healing, Divine Intervention and subclass provenance passed.");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyCustomSpellUi(browser, url) {
   const context = await browser.newContext({ reducedMotion: "reduce" });
   const page = await context.newPage();
@@ -8142,6 +8271,7 @@ async function main() {
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
     await verifyFavoriteActions(browser, url);
+    await verifyCustomSpellClassFeatures(browser, url);
     await verifyCustomSpellScaling(browser, url);
     await verifyMergedActionUi(browser, url);
     await verifyCustomSpellUi(browser, url);

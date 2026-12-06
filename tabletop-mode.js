@@ -484,7 +484,7 @@
     const times = (globalScope.SpellCatalog?.getCastingTimes?.(spell.spellId) || []).map(time => typeof time === "string" ? time : time?.unit || "");
     return features.filter(feature => spell.level <= feature.maxLevel
       && feature.lists.some(list => lists.includes(list))
-      && !(times.length && times.every(time => feature.excludeCastingTimes.includes(time))))
+      && (!feature.excludeCastingTimes.length || times.some(time => !feature.excludeCastingTimes.includes(time))))
       .map(feature => ({ resource: feature.resource, label: feature.label, remaining: getBuiltInResourceRemaining(feature.resource) }));
   }
 
@@ -516,9 +516,10 @@
     const custom = entry.customSpell;
     if (custom && typeof custom === "object") return buildSpellCastOptions({
       ...resources,
+      featureMethods: manualSpell ? [] : getFreeCastFeatureMethods(custom),
       baseLevel: custom.level,
       ritual: custom.ritual === true,
-      ritualAllowed: true,
+      ritualAllowed: manualSpell || entry.ritualAllowed === true,
       ritualExtraTime: "額外 10 分鐘",
       hasUpcastEffect: true
     });

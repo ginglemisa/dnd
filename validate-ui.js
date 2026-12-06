@@ -1632,6 +1632,28 @@ async function verifyPdf(page, fieldsOnly) {
     if (!customRow || customPayload[`sp-cast-time-${customRow}`] !== "反應" || customPayload[`sp-range-${customRow}`] !== "30 呎"
       || !customPayload[`sp-c-${customRow}`] || !customPayload[`sp-r-${customRow}`] || !customPayload[`sp-m-${customRow}`]
       || customPayload[`note${customRow}`] !== "學派:塑能 | 持續:1分鐘") throw new Error("PDF custom spell reads its structured header");
+    const simpleCantrip = { spellId: "custom-spell-pdf-attack", nameZh: "自創火花", level: 0, school: "evocation",
+      classes: ["druid"], header: { ...customHeader, ritual: false }, desc: "",
+      resolution: [{ check: { kind: "attack", attack: "spell" }, effect: { kind: "damage", formula: "1d8", damageType: "fire" },
+        scaling: { tiers: { 5: { formula: "2d8" } } } }] };
+    const repeatedCantrip = { ...simpleCantrip, spellId: "custom-spell-pdf-repeat", nameZh: "自創連擊",
+      resolution: [{ ...simpleCantrip.resolution[0], scaling: { tiers: { 5: { repeat: 2 } } } }] };
+    SpellCatalog.setUserSpells([...SpellCatalog.getAllSpells().filter(spell => spell.source === "user").map(spell => ({
+      ...spell, school: SpellCatalog.getSchool(spell.spellId), header: SpellCatalog.getSpellHeader(spell.spellId), classes: SpellCatalog.getClassIds(spell.spellId)
+    })), simpleCantrip, repeatedCantrip]);
+    const originalContent = window.UserContent;
+    try {
+      window.UserContent = { ...originalContent, getSpellRecord: id => [simpleCantrip, repeatedCantrip].find(spell => spell.spellId === id) };
+      const cantripState = { class: "druid", level: "7", wis: "16", "spell-attack-bonus": "+6", "druid-elemental-fury-potent-spellcasting": true,
+        __spellManagement: { version: 2, manual: false, entries: [simpleCantrip, repeatedCantrip].map(({ spellId }) => ({ spellId, spellClass: "druid" })) } };
+      const payload = buildPdfFieldPayload(cantripState);
+      if (payload["attack-weap-name-1"] !== simpleCantrip.nameZh || payload["dmg_type_1"] !== "2d8+3 火焰"
+        || payload.toHit1 !== "+6" || payload["sp-name-1"] !== repeatedCantrip.nameZh) throw new Error("PDF structured damage cantrip");
+    } finally {
+      window.UserContent = originalContent;
+      SpellCatalog.setUserSpells([{ spellId: "custom-spell-pdf", nameZh: "自創測試", level: 1, school: "evocation", classes: ["wizard"], header: customHeader, desc: "" },
+        { spellId: "custom-spell-long", nameZh: longSpellName, level: 1, school: "evocation", classes: ["wizard"], header: { ...customHeader, castingTime: "動作", castingTimes: ["action"] }, desc: "" }]);
+    }
     const expected = new Set(["barbarian", "cleric", "druid", "fighter", "paladin", "ranger"]);
     for (const cls of Object.keys(classRules)) {
       if (buildPdfFieldPayload({ class: cls, level: "1" }).chk_shld1 !== expected.has(cls)) throw new Error(`Shield proficiency: ${cls}`);

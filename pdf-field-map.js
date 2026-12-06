@@ -908,7 +908,8 @@
         if (!spell) return [];
         if (typeof globalScope.SpellManagement?.isEntryAvailable === 'function'
           && !globalScope.SpellManagement.isEntryAvailable(entry, { state })) return [];
-        return [{ idx, level: spell.level, classKey: entry.spellClass || state.class || '', spellId, freeLabel: getSpellFreeUseLabel(entry, state) }];
+        const classKey = entry.spellClass || (spell.source === 'user' && entry.spellSource ? '' : state.class || '');
+        return [{ idx, level: spell.level, classKey, spellId, castAbility: entry.castAbility || '', freeLabel: getSpellFreeUseLabel(entry, state) }];
       }).concat(buildLegacyCustomSpellRows(state, state.__spellManagement.entries.length))
         .sort((a, b) => a.level - b.level || a.idx - b.idx);
     }
@@ -961,24 +962,25 @@
   });
 
   // 兼職（C7）：牧師、德魯伊各看自己的職業等級與勾選。
-  function shouldApplyPotentSpellcasting(spellId, state) {
-    return getPdfClassStates(state).some((item) => shouldApplyClassPotentSpellcasting(spellId, item.state));
+  function shouldApplyPotentSpellcasting(row, state, custom) {
+    return getPdfClassStates(state).some((item) => (!custom || row.classKey === item.state.class)
+      && shouldApplyClassPotentSpellcasting(row.spellId, item.state, custom));
   }
 
-  function shouldApplyClassPotentSpellcasting(spellId, state) {
+  function shouldApplyClassPotentSpellcasting(spellId, state, custom) {
     const level = getSelectedLevelNumber(state.level);
     if (level === null || level < 7) return false;
     if (
       state.class === 'cleric'
       && state['cleric-blessed-strikes-potent-spellcasting'] === true
     ) {
-      return spellId === 'sacred-flame';
+      return custom || spellId === 'sacred-flame';
     }
     if (
       state.class === 'druid'
       && state['druid-elemental-fury-potent-spellcasting'] === true
     ) {
-      return ['poison-spray', 'produce-flame', 'starry-wisp'].includes(spellId);
+      return custom || ['poison-spray', 'produce-flame', 'starry-wisp'].includes(spellId);
     }
     return false;
   }
@@ -994,6 +996,30 @@
       const spellId = matched && state[matched[1]] && isEffective(Number(matched[2])) ? normalizeText(state[key]) : '';
       return spellId ? [spellId] : [];
     }));
+  }
+
+  // 一次法術攻擊或豁免的傷害骰才可忠實放進單列，其餘留在法術欄。
+  function getCustomDamageCantripConfig(row, state) {
+    const spell = globalScope.UserContent?.getSpellRecord?.(row.spellId);
+    if (spell?.level !== 0 || spell.resolution?.length !== 1 || row.castAbility) return null;
+    const characterLevel = getSelectedLevelNumber(getPdfTotalLevelText(state)) || 1;
+    const steps = globalScope.TabletopResolution?.resolveSpellSteps(spell.resolution, { spellLevel: 0, characterLevel, effectiveLevel: 0 });
+    if (steps?.length !== 1) return null;
+    const { effect, check, onSuccess, label, detail } = steps[0];
+    if (effect?.kind !== 'damage' || !effect.formula || effect.add || effect.target === 'self'
+      || effect.text || effect.min !== undefined || label || detail) return null;
+    const mode = check?.kind || 'direct';
+    if (mode === 'attack' && (check.attack !== 'spell' || check.bonus !== undefined
+      || (check.ability && check.ability !== 'spellcasting' && check.ability !== 'current'))) return null;
+    if (mode === 'target-save' && (check.dc?.source !== 'spell' || check.abilities.length !== 1)) return null;
+    if (!['attack', 'target-save'].includes(mode)) return null;
+    const catalog = getSpellCatalog();
+    const type = catalog.damageTypeLabels?.[effect.damageType] || effect.damageType;
+    const ability = mode === 'target-save' ? globalScope.CharacterAbilityLabels?.[check.abilities[0]] : '';
+    if (mode === 'target-save' && !ability) return null;
+    return { name: spell.nameZh, mode: mode === 'target-save' ? 'save' : mode, custom: true,
+      dmg: [effect.formula.replace(/\s+/g, '').replace(/−/g, '-').toLowerCase(), type].filter(Boolean).join(' '),
+      note: [catalog.getSpellHeader(row.spellId)?.range, ability && `${ability}豁免`, onSuccess === 'half' && '成功減半'].filter(Boolean).join('/') };
   }
 
   function getDamageCantripExportValues(config, row, state) {
@@ -1015,7 +1041,7 @@
       }
     }
 
-    if (shouldApplyPotentSpellcasting(spellId, state)) {
+    if (shouldApplyPotentSpellcasting(row, state, config.custom)) {
       const wisdomModifier = getAbilityModifierNumber(state.wis);
       if (Number.isFinite(wisdomModifier)) {
         damage = damage.replace(/^(\d+d\d+)/, `$1${formatFormulaModifier(wisdomModifier)}`);
@@ -1060,7 +1086,7 @@ function isWeaponRowEmpty(payload, slot) {
 }
 
   // 回傳實際寫進第一頁武器列的戲法 spellId，第二頁法術欄據此略過；列不下的戲法不在其中。
-  function fillDamageCantripsToWeaponRows(payload, spellRows, state, maxSlots = MAX_PDF_WEAPON_ROWS) {
+  function fillDamageCantripsToWeaponRows(payload, spellRows, state, maxSlots, castingRows = []) {
     const placedSpellIds = new Set();
     const cantripRows = spellRows.filter((row) => row.level === 0);
     if (!cantripRows.length) return placedSpellIds;
@@ -1077,14 +1103,17 @@ function isWeaponRowEmpty(payload, slot) {
 
     for (const row of cantripRows) {
       if (slot > maxSlots) break;
-      const config = DAMAGE_CANTRIP_EXPORT_MAP[row.spellId];
+      const config = DAMAGE_CANTRIP_EXPORT_MAP[row.spellId] || getCustomDamageCantripConfig(row, state);
       if (!config) continue;
+      const caster = config.custom && castingRows.find(entry => entry?.classId === row.classKey);
+      if (config.custom && row.classKey && row.classKey !== state.class && !caster) continue;
       const exportValues = getDamageCantripExportValues(config, row, state);
 
       payload[`attack-weap-name-${slot}`] = config.name;
+      const rowSaveDc = caster ? normalizeText(caster.saveDc) : saveDc;
       payload[`toHit${slot}`] = config.mode === 'save'
-        ? (saveDc ? `DC${saveDc}` : 'DC')
-        : attackBonus;
+        ? (rowSaveDc ? `DC${rowSaveDc}` : 'DC')
+        : caster ? normalizeText(caster.attack) : attackBonus;
       payload[`dmg_type_${slot}`] = exportValues.damage;
       payload[`wp-note-${slot}`] = exportValues.note;
       placedSpellIds.add(row.spellId);
@@ -1608,7 +1637,8 @@ function isWeaponRowEmpty(payload, slot) {
       payload,
       sortedSpellRows,
       state,
-      official ? OFFICIAL_MAX_PDF_WEAPON_ROWS : MAX_PDF_WEAPON_ROWS
+      official ? OFFICIAL_MAX_PDF_WEAPON_ROWS : MAX_PDF_WEAPON_ROWS,
+      castingRows
     );
     const allSpellRows = sortedSpellRows.filter((row) => !(row.level === 0 && cantripsOnAttackRows.has(row.spellId)));
     const spellRows = allSpellRows.slice(0, maxSpellRows);

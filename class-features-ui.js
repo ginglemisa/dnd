@@ -631,8 +631,8 @@ function isEldritchInvocationCheckboxId(id) {
 function getKnownWarlockDamageCantrips() {
   const spells = (window.SpellManagement?.getEntries({ availableOnly: true }) || []).flatMap(entry => {
     const spell = SpellCatalog.getSpell(entry.spellId);
-    const hasDamage = SpellCatalog.getCastMetadata(entry.spellId)?.outcomes?.some(outcome => outcome.kind === "damage");
-    return spell?.level === 0 && (entry.spellClass === "warlock" || entry.spellSource === PACT_TOME_SPELL_SOURCE) && hasDamage ? [spell] : [];
+    const isWarlock = entry.spellClass === "warlock" || entry.spellSource === PACT_TOME_SPELL_SOURCE;
+    return spell?.level === 0 && isWarlock && SpellCatalog.hasDamageOutcome(entry.spellId) ? [spell] : [];
   });
   return [...new Map(spells.map(spell => [spell.spellId, spell])).values()]
     .sort((left, right) => left.nameZh.localeCompare(right.nameZh, "zh-Hant"));
@@ -655,11 +655,11 @@ function syncAgonizingBlastSelections(options = {}) {
   if (window.SpellManagement?.isManual()) {
     // Hidden automatic choices must not be cleared by edits to the manual list.
     const spells = SpellCatalog.getAllSpells().filter(spell => spell.level === 0
-      && SpellCatalog.getCastMetadata(spell.spellId)?.outcomes?.some(outcome => outcome.kind === "damage"));
+      && SpellCatalog.hasDamageOutcome(spell.spellId));
     selects.forEach(select => {
       const previous = select.value;
       select.innerHTML = '<option value="">--選擇契術師傷害戲法--</option>' + spellOptionsHtml(spells);
-      select.value = previous;
+      if (!keepMissingCustomSpellOption(select, previous)) select.value = previous;
     });
     return;
   }
@@ -675,23 +675,25 @@ function syncAgonizingBlastSelections(options = {}) {
     const retained = Boolean(checkbox?.checked) && !active;
     const previous = select.value || "";
     const valid = active && eligibleIds.has(previous) && !accepted.has(previous);
-    const nextValue = valid || retained ? previous : "";
-    if (previous && !valid) clearedInvalid = true;
+    const nextValue = valid || retained || (active && isMissingCustomSpellValue(previous)) ? previous : "";
+    if (previous && !nextValue) clearedInvalid = true;
     if (nextValue) accepted.add(nextValue);
     select.disabled = !active;
     select.setAttribute("aria-disabled", String(!active));
     select.innerHTML = `<option value="">--選擇契術師傷害戲法--</option>${spellOptionsHtml(eligible)}`;
-    if (retained && nextValue && !Array.from(select.options).some(option => option.value === nextValue)) {
-      select.appendChild(new Option(SpellCatalog.getDisplayName?.(nextValue) || nextValue, nextValue));
+    if (!keepMissingCustomSpellOption(select, nextValue)) {
+      if (retained && nextValue && !Array.from(select.options).some(option => option.value === nextValue)) {
+        select.appendChild(new Option(SpellCatalog.getDisplayName?.(nextValue) || nextValue, nextValue));
+      }
+      select.value = nextValue;
     }
-    select.value = nextValue;
   });
 
   const selectedValues = new Set(getAgonizingBlastSelections());
   selects.forEach(select => {
     Array.from(select.options).forEach(option => {
       if (!option.value) return;
-      option.disabled = option.value !== select.value && selectedValues.has(option.value);
+      option.disabled = option.dataset.missingCustomSpell === "true" || (option.value !== select.value && selectedValues.has(option.value));
     });
   });
   if (clearedInvalid && options.notify !== false) {
@@ -705,6 +707,8 @@ function applyAgonizingBlastState(data = {}) {
     const requested = String(data[select.id] || "");
     if (requested && Array.from(select.options).some(option => option.value === requested && !option.disabled)) {
       select.value = requested;
+    } else if (document.getElementById(select.dataset.checkboxId)?.checked) {
+      keepMissingCustomSpellOption(select, requested);
     }
     syncAgonizingBlastSelections({ notify: false });
   });
@@ -738,7 +742,8 @@ async function openAgonizingBlastModal(invocationIndex, trigger) {
         const chosen = new Set(modalSlots.map(entry => entry.control.value).filter(Boolean));
         modalSlots.forEach(entry => {
           Array.from(entry.control.options).forEach(option => {
-            option.disabled = Boolean(option.value && option.value !== entry.control.value && chosen.has(option.value));
+            option.disabled = option.dataset.missingCustomSpell === "true"
+              || Boolean(option.value && option.value !== entry.control.value && chosen.has(option.value));
           });
           const spell = SpellCatalog.getSpell(entry.control.value);
           entry.description.innerHTML = spell
@@ -4614,13 +4619,13 @@ function getClassFeatureChoiceIssues() {
   if (!manualSpells && classEntries.some(entry => entry.classId === "warlock")) {
     const missingAgonizingTarget = getAgonizingBlastSelects().find(select => {
       const checkbox = document.getElementById(select.dataset.checkboxId || "");
-      return checkbox?.checked && !checkbox.disabled && !select.value;
+      return checkbox?.checked && !checkbox.disabled && (!select.value || isMissingCustomSpellValue(select.value));
     });
     if (missingAgonizingTarget) {
       // 原始選單是隱藏的；畫面上操作的是角色能力視窗內同步的選單。
       const linkedSelector = `[data-class-feature-additional="${missingAgonizingTarget.id}"] select`;
       pushGeneral({
-        message: "苦痛魔爆套用的戲法尚未選擇。",
+        message: missingAgonizingTarget.value ? "找不到苦痛魔爆套用的自創戲法。" : "苦痛魔爆套用的戲法尚未選擇。",
         tab: "basic",
         choiceSelector: `#${missingAgonizingTarget.id}`,
         selector: `#${missingAgonizingTarget.id}`,

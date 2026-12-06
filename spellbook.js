@@ -409,7 +409,8 @@
       const spell = catalog().getSpell(id);
       if (!catalog().getClassIds(id).includes("wizard")) return [];
       if (!catalog().isRitual(spell) || preparedIds.has(id)) return [];
-      return [{ spellId: id, spell, spellSource: "wizard-spellbook", spellClass: "wizard",
+      const customSpell = spell.source === "user" ? globalScope.UserContent?.getSpellRecord?.(id) : null;
+      return [{ spellId: id, spell, ...(customSpell ? { customSpell } : {}), spellSource: "wizard-spellbook", spellClass: "wizard",
         source: "書內儀式", sourceLabel: "來源：法術書；未準備，僅可儀式施法，須能閱讀法術書。",
         sourceKey: `wizard-spellbook-${id}`, castMode: "ritual-only", spellUse: "ritual-only",
         ritualAllowed: true, fixedCastLevel: spell.level, freeUseControls: [] }];

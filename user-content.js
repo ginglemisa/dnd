@@ -13456,15 +13456,15 @@
     return !option.prereq?.level || (level || 0) >= option.prereq.level;
   }
   // 先決條件：契術師等級、需要另一個祈喚（內建看職業頁的勾選；自訂看是否勾著而且它自己的條件也成立，最多往下看 4 層）。
-  function classOptionPrereqMet(option, level, depth = 0) {
+  function classOptionPrereqMet(option, level, picked, depth = 0) {
     const prereq = option.prereq;
     if (!prereq) return true;
     if (!classOptionLevelMet(option, level)) return false;
     if (!prereq.invocation) return true;
     if (isUserClassOptionId(prereq.invocation)) {
       const other = classOptionById(prereq.invocation);
-      return Boolean(other) && other.kind === "invocation" && depth < 4 && classOptionPicks.invocations.includes(other.id)
-        && classOptionPrereqMet(other, level, depth + 1);
+      return Boolean(other) && other.kind === "invocation" && depth < 4 && picked.has(other.id)
+        && classOptionPrereqMet(other, level, picked, depth + 1);
     }
     const builtinId = builtinInvocationIdByName(prereq.invocation);
     return Boolean(builtinId) && globalScope.hasWarlockInvocation?.(builtinId) === true;
@@ -13486,24 +13486,36 @@
    * { listKey, kind, level, limit, builtin, entries: [{ id, option, status }], effective: [option…], counted }；
    * status：ok 生效、over 超過數量、prereq 先決條件不符、level 職業或等級不到（術士 2 級前、不是那個職業）、missing 找不到。
    */
-  function classOptionListState(listKey) {
+  function classOptionListState(listKey, picks = classOptionPicks[listKey] || []) {
     const kind = CLASS_OPTION_LISTS[listKey];
     const definition = CLASS_OPTION_KINDS[kind];
     const level = characterClassLevel(definition.classId) || 0;
     const limit = classOptionLimit(listKey, level);
     const builtin = builtinClassOptionCount(listKey);
-    let room = Math.max(0, limit - builtin);
-    const entries = (classOptionPicks[listKey] || []).map(id => {
+    const room = Math.max(0, limit - builtin);
+    const picked = new Set(picks);
+    const entries = picks.map(id => {
       const option = classOptionById(id);
       if (!option || option.kind !== kind) return { id, option: null, status: "missing" };
       if (level < definition.minLevel) return { id, option, status: "level" };
-      if (!classOptionPrereqMet(option, level)) return { id, option, status: "prereq" };
-      if (room > 0) {
-        room -= 1;
-        return { id, option, status: "ok" };
-      }
-      return { id, option, status: "over" };
+      if (!classOptionPrereqMet(option, level, picked)) return { id, option, status: "prereq" };
+      return { id, option, status: "" };
     });
+    const active = new Set();
+    const isReady = ({ option }) => {
+      const prerequisite = option.prereq?.invocation;
+      return !isUserClassOptionId(prerequisite) || active.has(prerequisite);
+    };
+    // 一次取勾選順序中最早且前置已生效的祈喚。超額的前置不會讓後置生效。
+    while (active.size < room) {
+      const next = entries.find(entry => !entry.status && isReady(entry));
+      if (!next) break;
+      next.status = "ok";
+      active.add(next.id);
+    }
+    for (const entry of entries) {
+      if (!entry.status) entry.status = isReady(entry) ? "over" : "prereq";
+    }
     const effective = entries.filter(entry => entry.status === "ok").map(entry => entry.option);
     const counted = entries.filter(entry => entry.status === "ok" || entry.status === "over").length;
     return { listKey, kind, level, limit, builtin, entries, effective, counted };
@@ -13535,13 +13547,14 @@
     if (list.includes(id)) return true;
     const option = classOptionById(id);
     const kind = CLASS_OPTION_LISTS[listKey];
-    const listState = classOptionListState(listKey);
+    const next = [...list, id];
+    const listState = classOptionListState(listKey, next);
     if (!option || option.kind !== kind || listState.level < CLASS_OPTION_KINDS[kind].minLevel || !classOptionLevelMet(option, listState.level)) return false;
-    if (classOptionPrereqMet(option, listState.level) && listState.builtin + listState.effective.length >= listState.limit) {
+    if (listState.entries[list.length].status === "over") {
       if (notify) globalScope.AppDialog?.notify(`目前等級的${listKey === "invocations" ? "魔能祈喚" : "超魔法"}已達可選數量（${listState.limit} 個）。如需更換，請先取消一個。`, { tone: "info" });
       return false;
     }
-    classOptionPicks[listKey] = [...list, id];
+    classOptionPicks[listKey] = next;
     afterClassOptionChange();
     return true;
   }

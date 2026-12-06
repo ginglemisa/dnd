@@ -2219,9 +2219,32 @@ async function verifyWizardRitualGroup(page) {
   await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
   await page.waitForFunction(() => !Array.from(document.querySelectorAll("#tabletop-selected-spells h4")).some(el => el.textContent === "儀式"));
   assert.equal(await page.locator('#tabletop-selected-spells button[data-spell-id="detect-magic"]').count(), 1);
+  const custom = await page.evaluate(async () => {
+    const result = await UserContent.saveSpell({ nameZh: "驗證書內儀式", level: 1, school: "預言", castingTime: "action", ritual: true,
+      rangeType: "touch", rangeFeet: 10, verbal: true, somatic: true, material: false,
+      duration: "instant", concentration: false, description: "驗證儀式來源。", classes: ["wizard"] });
+    if (!result.ok) throw new Error(JSON.stringify(result));
+    return result.spell.spellId;
+  });
+  await apply(page, modern({ class: "wizard", level: "1", "spellcasting-ability": "int", __wizardSpellbook: { version: 1, spellIds: [custom] } }));
+  await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("spells"); });
+  assert.deepEqual(await page.evaluate(id => {
+    const entry = Spellbook.getRitualEntries().find(item => item.spellId === id);
+    const options = TabletopMode.getSpellCastOptions(entry);
+    const invocation = TabletopMode.getSpellCastOptions({ ...entry, spellSource: "eldritch-invocation", ritualAllowed: false, castMode: "slot" });
+    return [options.methods.map(method => method.id), options.slots.length, invocation.methods.some(method => method.id === "ritual")];
+  }, custom), [["ritual"], 0, false]);
+  const customSlots = await page.evaluate(() => JSON.stringify(TabletopMode.getCanonicalSpellSlotGroups()));
+  await rituals.locator(`button[data-spell-id="${custom}"]`).click();
+  await page.getByRole("dialog").getByRole("button", { name: "施法", exact: true }).click();
+  assert.match(await cast.innerText(), /施法方式：儀式施法/);
+  await cast.getByRole("button", { name: "施法", exact: true }).click();
+  await cast.waitFor({ state: "detached" });
+  assert.equal(await page.evaluate(() => JSON.stringify(TabletopMode.getCanonicalSpellSlotGroups())), customSlots);
+  await page.evaluate(id => UserContent.removeSpell(id), custom);
   await selectCharacter(page, "class", "fighter");
   assert.deepEqual(await page.evaluate(() => Spellbook.getRitualEntries()), []);
-  console.log("Wizard ritual group: order, complete book rituals, preparation/source deduplication, ritual-only casting, cancel/focus and narrow layout passed.");
+  console.log("Wizard ritual group: built-in and custom ritual-only casting, preparation/source deduplication, cancel/focus and narrow layout passed.");
 }
 
 async function verifyManualSpellbook(page) {

@@ -90,7 +90,7 @@ globalThis.SpellCatalog = (() => {
 
   // 骰式的最大值（例如「2d8+3+2d8」→ 35）；只接受骰子、數字與加減，其他寫法回傳 null。
   function getExpressionMaximum(expression) {
-    const text = String(expression || "").replace(/\s+/g, "");
+    const text = String(expression || "").replace(/\s+/g, "").replace(/−/g, "-").toLowerCase();
     if (!/^[+-]?(\d*d\d+|\d+)([+-](\d*d\d+|\d+))*$/.test(text)) return null;
     return (text.match(/[+-]?(\d*d\d+|\d+)/g) || []).reduce((sum, term) => {
       const sign = term.startsWith("-") ? -1 : 1;
@@ -225,6 +225,14 @@ globalThis.SpellCatalog = (() => {
 
   function getCastMetadata(spellId) {
     return typeof spellId === "string" && Object.hasOwn(castMetadataBySpellId, spellId) ? castMetadataBySpellId[spellId] : undefined;
+  }
+
+  function hasDamageOutcome(spellId) {
+    if (isUserSpell(spellId)) {
+      return Boolean(globalThis.UserContent?.getSpellRecord?.(spellId)?.resolution
+        ?.some(({ effect }) => effect?.kind === "damage" && (effect.formula || effect.fixed !== undefined)));
+    }
+    return Boolean(getCastMetadata(spellId)?.outcomes.some(outcome => outcome.kind === "damage"));
   }
 
   function canCastFromTabletop(spellId) {
@@ -578,6 +586,8 @@ globalThis.SpellCatalog = (() => {
     loadSrdText,
     isConcentration,
     getCastMetadata,
+    hasDamageOutcome,
+    getExpressionMaximum,
     canCastFromTabletop,
     isRitual,
     hasUpcastEffect,

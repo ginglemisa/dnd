@@ -294,29 +294,43 @@
       const attack = step.check?.kind === "attack" ? getAttack(step.check, step.effect, options, numbers) : null;
       const check = readCheck(step.check, attack, numbers);
       const effect = step.effect;
-      const values = [];
-      let note = step.detail;
-      if (effect?.kind === "manual") note = parts(note, effect.text);
-      else if (effect) {
-        // 自創法術的明確傷害與治療才吃物品加值。沒有寫數值的攻擊沿用武器／徒手的傷害。
-        const bonus = (effect.formula || effect.fixed !== undefined) && options.spellEffectBonuses?.[effect.kind];
-        const dice = bonus?.dice?.join("+") || "";
-        const added = addValue(effect.add, numbers);
-        const extra = added === null ? null : added + (bonus?.value || 0);
-        if (bonus && extra !== null) note = parts(note, bonus.label);
-        if (extra === null) note = parts(note, "缺少加值來源，請手動計算" + kindLabels[effect.kind]);
-        else if (effect.formula) values.push({ expression: effect.formula + (extra ? suffix(extra) : "") + (dice ? "+" + dice : "") });
-        else if (effect.fixed !== undefined && dice) {
-          const fixed = effect.fixed + extra;
-          values.push({ expression: dice + (fixed ? suffix(fixed) : "") });
-        }
-        else if (effect.fixed !== undefined) values.push({ fixed: Math.max(effect.min ?? 0, effect.fixed + extra) });
-        else values.push(...(attack?.damage || []));
-        if (!values.length && extra !== null) note = parts(note, "請使用武器或徒手的手動數值");
-      }
+      // 只有明寫數值的傷害與治療可套用法術加值。未指定數值的武器／徒手攻擊沿用攻擊來源。
+      const modifiers = effect && (effect.formula || effect.fixed !== undefined)
+        ? (options.spellOutcomeModifiers || []).filter(modifier => (modifier.kind || "damage") === effect.kind
+          && (!modifier.requiresRoll || effect.formula)
+          && (!modifier.damageType || modifier.damageType === effect.damageType)
+          && (!modifier.requiredTag || (modifier.requiredTag === "restores-hit-points" && effect.kind === "healing")))
+        : [];
       const label = [step.label || check.label || kindLabels[effect?.kind] || "結算", step.repeatLabel].filter(Boolean).join("｜");
-      return { step, label, check, attack, note: parts(note, effect?.kind !== "manual" && effect?.text), values };
+      return { step, label, check, attack, modifiers, added: addValue(effect?.add, numbers),
+        maximizeHealing: options.maximizeHealing && effect?.kind === "healing" };
     });
+  }
+
+  function getEffectValues(item, usedOnce) {
+    const { step, attack, modifiers, added, maximizeHealing } = item;
+    const effect = step.effect;
+    const note = parts(step.detail, effect?.text);
+    if (!effect || effect.kind === "manual") return { note, values: [] };
+    if (added === null) return { note: parts(note, "缺少加值來源，請手動計算" + kindLabels[effect.kind]), values: [] };
+    if (!effect.formula && effect.fixed === undefined) {
+      const values = attack?.damage || [];
+      return { note: parts(note, !values.length && "請使用武器或徒手的手動數值"), values };
+    }
+    const applicable = modifiers.filter(modifier => !usedOnce.has(modifier) && (modifier.value || modifier.dice?.length));
+    const extra = applicable.reduce((sum, modifier) => sum + (modifier.value || 0), added);
+    const dice = applicable.flatMap(modifier => modifier.dice || []);
+    for (const modifier of applicable) {
+      if (modifier.frequency === "once") usedOnce.add(modifier);
+    }
+    const value = effect.formula ? { expression: effect.formula + (extra ? suffix(extra) : "") + (dice.length ? "+" + dice.join("+") : "") }
+      : dice.length ? { expression: dice.join("+") + (effect.fixed + extra ? suffix(effect.fixed + extra) : "") }
+        : { fixed: Math.max(effect.min ?? 0, effect.fixed + extra) };
+    const maximum = maximizeHealing && value.expression
+      ? globalScope.SpellCatalog?.getExpressionMaximum?.(value.expression) : null;
+    const values = Number.isFinite(maximum) ? [{ fixed: Math.max(effect.min ?? 0, maximum) }] : [value];
+    return { note: parts(step.detail, ...applicable.map(modifier => modifier.label),
+      Number.isFinite(maximum) && "至高治療：治療骰取最大值", effect.text), values };
   }
 
   function describeSteps(steps, spellLevel) {
@@ -396,8 +410,9 @@
     return [{ ...row, label: displayLabel, expression: "1d20" + suffix(check.bonus) }];
   }
 
-  function effectRows(item, target, outcome = null) {
-    const { step, check, label, values, note } = item;
+  function effectRows(item, target, usedOnce, outcome = null) {
+    const { step, check, label } = item;
+    const { values, note } = getEffectValues(item, usedOnce);
     const effect = step.effect;
     const condition = outcome ? ""
       : check.kind === "attack" ? "命中時套用"
@@ -443,8 +458,11 @@
   }
 
   function applyRow(row, amount, options) {
-    if (row.target !== "self") return;
     const finalAmount = row.outcome === "success" && row.onSuccess === "half" ? reportedHalf(amount) : amount;
+    if (row.target !== "self") {
+      if (row.kind === "healing" && finalAmount > 0) return options.onHealOther?.();
+      return;
+    }
     const result = applyEffect(row.kind, finalAmount, { target: row.target, sourceLabel: options.sourceLabel, trigger: options.trigger });
     const verify = status => {
       if (!status?.ok) globalScope.AppDialog?.notify?.("請手動處理 " + finalAmount + " 點" + kindLabels[row.kind] + "。", { tone: "warning" });
@@ -525,10 +543,11 @@
     });
   }
 
-  function needsOutcome(item, index, plans, target) {
+  function needsOutcome(item, index, plans, target, options) {
     const { check, step } = item;
     if (check.kind === "direct") return false;
-    const writes = step.effect?.target === "self" || (step.effect?.target === "choice" && target === "self");
+    const writes = step.effect?.target === "self" || (step.effect?.target === "choice" && target === "self")
+      || (options.onHealOther && step.effect?.kind === "healing");
     const fromPrior = plans.some(next => next.step.when?.step === index);
     const checkWithDc = member("self-save", "check")(check.kind) && check.dc !== null;
     return (writes && (check.kind !== "check" || checkWithDc)) || fromPrior || (checkWithDc && Boolean(step.effect));
@@ -536,6 +555,7 @@
 
   async function runStaged(plans, options, target) {
     const outcomes = new Map();
+    const usedOnce = new Set();
     const results = [];
     const lines = [];
     for (const [index, item] of plans.entries()) {
@@ -553,7 +573,7 @@
         if (result) results.push(result);
         lines.push(summarizeRow(checkRow, result));
       }
-      const outcome = needsOutcome(item, index, plans, target) ? await pickOutcome(item, result, options) : null;
+      const outcome = needsOutcome(item, index, plans, target, options) ? await pickOutcome(item, result, options) : null;
       if (outcome === false || options.canApply?.() === false) break;
       if (outcome) outcomes.set(index, outcome);
       if (outcome === "miss" || (outcome === "success" && member("target-save", "self-save")(check.kind) && step.onSuccess !== "half")
@@ -561,7 +581,7 @@
         lines.push(item.label + "｜" + outcomeLabels[outcome]);
         continue;
       }
-      for (const row of effectRows(item, target, outcome)) {
+      for (const row of effectRows(item, target, usedOnce, outcome)) {
         const rolled = isNumericRow(row) ? await readTotal(row, options) : null;
         if (isNumericRow(row) && !rolled) {
           void showSummary(lines, options);
@@ -591,7 +611,8 @@
       const target = await pickHealingTarget(normalized, options);
       if (!target || options.canApply?.() === false) return { ok: false, reason: "canceled", results: [] };
       const plans = buildPlan(resolved, options);
-      const rows = plans.flatMap(item => [...checkRows(item), ...effectRows(item, target)]);
+      const usedOnce = new Set();
+      const rows = plans.flatMap(item => [...checkRows(item), ...effectRows(item, target, usedOnce)]);
       if (!canRollRows(rows)) return { ok: false, reason: "invalid-expression", results: [] };
       const ammoBlocker = globalScope.TabletopActions?.getAttackAmmoBlocker?.(resolved);
       if (ammoBlocker) {
@@ -600,7 +621,7 @@
       }
       const commit = await options.commit?.();
       if (commit === false || commit?.ok === false) return { ok: false, reason: "commit", results: [] };
-      if (plans.some((item, index) => needsOutcome(item, index, plans, target))
+      if (plans.some((item, index) => needsOutcome(item, index, plans, target, options))
         || rows.some(row => row.expression && (row.target === "self" || row.kind === "healing") && !globalScope.DiceRoller?.isEnabled?.())
         || rows.some(row => row.target === "self" && row.kind === "damage")) {
         return await runStaged(plans, options, target);
