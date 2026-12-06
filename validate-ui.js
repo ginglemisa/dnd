@@ -13528,7 +13528,7 @@ async function verifyUserClassOptionEditor(browser, url) {
 // 資料卡（表頭「屬性值」）、超過 CR 上限與找不到的生物（保留並提醒）、解除；beastCompanion 經 autosave、JSON、分享（只在有這個專長時帶），PDF 第三行，跑團「指揮夥伴」。
 // 自訂生物（5c）的範例：每種條目、傳奇動作與巢穴都有（舊版頁面原樣保存、分享、合併都用這一隻）。
 async function verifyRuleReferenceNames(browser, url) {
-  const page = await newUiPage(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  const { context, page, newTab } = await newUiContext(browser, { viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   try {
     await gotoWorkspaceSheet(page, url);
     const wolf = userCreatureSample({ name: "法術：動物交談" });
@@ -13548,8 +13548,18 @@ async function verifyRuleReferenceNames(browser, url) {
       return [body.querySelector(".bestiary-name-link")?.dataset.bestiaryCreature,
         body.querySelector(".rule-reference-link")?.dataset.referenceKey, body.querySelector(".tabletop-dice-expression")?.textContent];
     }, feat.effects[0].text), [wolf.id, "speak-with-animals", "1d6"], "a legacy creature, a spell reference and dice can coexist");
+    const shared = await newTab();
+    const sharedUrl = new URL(url);
+    sharedUrl.hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    await shared.goto(sharedUrl.href);
+    await shared.waitForFunction(() => window.SHARE_MODE === true);
+    const link = shared.locator("#feats-area .output strong button[data-rule-reference]").first();
+    await link.click();
+    const reader = shared.locator('.app-dialog[data-variant="spell-readonly"]');
+    assert.match(await reader.locator("h3").textContent(), /動物交談/u);
+    assert.deepEqual(await reader.locator(".app-dialog__actions button").allTextContents(), ["關閉"]);
   } finally {
-    await page.close();
+    await context.close();
   }
 }
 
