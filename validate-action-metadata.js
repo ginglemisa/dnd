@@ -827,6 +827,7 @@ async function verifyUiAndPersistence(page, url) {
   await customButton.click();
   assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /自訂說明/);
   await page.evaluate(({bardKey,customId}) => {
+    TabletopMode.setTabletopActionOrder({ bonus: [`custom:${customId}`, `official:bonus:${bardKey}`] });
     TabletopMode.setTabletopActionHidden(`official:bonus:${bardKey}`, true);
     TabletopMode.setTabletopActionHidden(`custom:${customId}`, true);
     TabletopMode.setTabletopActionNotes("保留動作筆記");
@@ -897,9 +898,17 @@ async function verifyUiAndPersistence(page, url) {
   await page.click("#tabletop-action-tab-bonus");
   const focusButton = page.locator('[data-action-option-key="dynamic-bonus-monk-curated-focused-aim"]');
   await focusButton.click();
+  const focusLabel = await page.evaluate(() => ActionPanel.getTabletopOptions("bonus").find(option => option.key === "dynamic-bonus-monk-curated-focused-aim").label);
   assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-description").innerText(), /散打技巧/);
   await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:dynamic-bonus-class-ricpmu", true));
   await focusButton.waitFor({state:"detached"});
+  await page.locator("#tabletop-action-manage").click();
+  const showFocus = page.getByRole("checkbox", { name: `顯示${focusLabel}`, exact: true });
+  assert.equal(await showFocus.isChecked(), false, "the manager recognizes the legacy hidden key");
+  await showFocus.check();
+  await page.getByRole("button", { name: "完成", exact: true }).click();
+  await focusButton.waitFor({state:"visible"});
+  await page.evaluate(() => TabletopMode.setTabletopActionHidden("official:bonus:dynamic-bonus-class-ricpmu", true));
   await page.evaluate(() => TabletopMode.restoreTabletopActionCategory("bonus"));
   await focusButton.waitFor({state:"visible"});
   await page.evaluate(() => SpellManagement.withRestoreBatch(() => {
@@ -1628,6 +1637,12 @@ async function verifyEquipmentLoadout(browser, url) {
       [["武器未熟練", "警告：未熟練"], ["盾牌未熟練", "警告：未熟練"], ["護甲未熟練", "警告：未熟練"]]
     );
     assert.equal(await summary.locator("[data-weapon-rule-kind='mastery']").count(), 0, "a class without weapon mastery lists no mastery");
+    const equipmentDetails = page.locator("#equipment-loadout-details");
+    const equipmentDetailsToggle = equipmentDetails.locator(":scope > summary");
+    assert.equal(await equipmentDetails.evaluate(node => node.open), false, "equipment details start collapsed");
+    assert.equal(await page.locator("#equipment-current-ac-value").isVisible(), true, "AC stays visible while details are collapsed");
+    assert.equal(await page.locator("#equipment-proficiency-indicator").isVisible(), true, "the proficiency warning stays visible while details are collapsed");
+    await equipmentDetailsToggle.click();
     await summary.locator(".equipment-proficiency-warning[data-skill='盾牌未熟練']").click();
     assert.match(await page.locator("#skillPopup").innerText(), /盾牌未熟練[\s\S]*無法獲得盾牌提供的 AC 加值/);
     await summary.locator(".feature-rule-tip[data-skill='隱匿']").click();
@@ -4408,6 +4423,145 @@ async function verifyUnconsciousDropsHands(browser, url) {
   }
 }
 
+async function verifyFavoriteActions(browser, url) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 844 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errors = [];
+  context.on("page", tab => tab.on("pageerror", error => errors.push(String(error))));
+  page.on("pageerror", error => errors.push(String(error)));
+  const attack = "official:basic:attack";
+  const wind = "official:bonus:dynamic-bonus-fighter-qmmfue";
+  const tab = (p, mode) => p.locator(`#tabletop-action-tab-${mode}`);
+  const panel = p => p.locator("#tabletop-action-panel-favorites");
+  const button = (p, name) => p.getByRole("button", { name, exact: true });
+  const manage = p => p.locator("#tabletop-action-manage").click();
+  const finish = p => button(p, "完成").click();
+  const useActions = p => p.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+  try {
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5", hp: "1", race: "human", background: "soldier" }));
+    await useActions(page);
+    assert.equal(await tab(page, "favorites").isVisible(), false);
+    await manage(page);
+    await button(page, "攻擊：加入常用").click();
+    await finish(page);
+    assert.equal(await page.locator("#tabletop-basic-toggle").getAttribute("aria-expanded"), "false");
+    const hash = await page.evaluate(() => encodeStateToHash(collectShareState()));
+    const viewer = await context.newPage();
+    await viewer.goto(url + hash);
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopMode.getTabletopActionPreferences().favorites);
+    await viewer.addStyleTag({ content: ".tabletop-action-tabs { max-width: 9rem }" });
+    await useActions(viewer);
+    assert.equal(await tab(viewer, "favorites").getAttribute("aria-selected"), "true");
+    await viewer.waitForFunction(() => {
+      const tab = document.getElementById("tabletop-action-tab-favorites");
+      const bar = tab.parentElement;
+      return bar.scrollLeft > 0 && tab.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 1;
+    });
+    await panel(viewer).locator(`[data-action-option-key="${attack}"]`).click();
+    assert.match(await panel(viewer).locator(".tabletop-action-description").innerText(), /攻擊/u);
+    await tab(viewer, "bonus").click();
+    await viewer.evaluate(() => { TabletopMode.setPanel("skills"); TabletopMode.setPanel("actions"); });
+    assert.equal(await tab(viewer, "bonus").getAttribute("aria-selected"), "true");
+    await tab(viewer, "favorites").click();
+    await manage(viewer);
+    await button(viewer, "攻擊：從常用移除").click();
+    await finish(viewer);
+    assert.equal(await tab(viewer, "favorites").isVisible(), false);
+    assert.equal(await tab(viewer, "action").getAttribute("aria-selected"), "true");
+    await viewer.reload();
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopActions.getMode() === "favorites");
+    await viewer.close();
+
+    const custom = await page.evaluate(() => TabletopMode.addCustomTabletopAction({
+      label: "開場提醒", mode: "bonus", description: "擲 1d8"
+    }).action.id);
+    await tab(page, "bonus").click();
+    await manage(page);
+    await page.getByRole("button", { name: /回氣：加入常用$/u }).click();
+    await button(page, "開場提醒：加入常用").click();
+    await finish(page);
+    await tab(page, "favorites").click();
+    const visibleKeys = () => panel(page).locator(".tabletop-action-option").evaluateAll(rows => rows.map(row => row.dataset.actionOptionKey));
+    assert.deepEqual(await visibleKeys(), [attack, wind, "custom:" + custom]);
+    assert.equal(await panel(page).locator(`[data-action-option-key="${attack}"] .tabletop-source-tag`).innerText(), "動作");
+    const windButton = panel(page).locator(`[data-action-option-key="${wind}"]`);
+    assert.equal(await windButton.locator(".tabletop-source-tag").innerText(), "附贈");
+    // A source can disappear between opening the confirmation and spending its resource.
+    await windButton.click();
+    await panel(page).locator(".tabletop-action-resource-use").click();
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, true), wind);
+    await button(page, "使用能力").click();
+    assert.equal(await page.evaluate(() => TabletopMode.getBuiltInResourceSpent("fighter-second-wind")), 0);
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, false), wind);
+    await windButton.click();
+    await panel(page).locator(".tabletop-action-resource-use").click();
+    await button(page, "使用能力").click();
+    await page.waitForFunction(() => TabletopMode.getBuiltInResourceSpent("fighter-second-wind") === 1);
+    await page.keyboard.press("Escape");
+    await tab(page, "bonus").click();
+    await page.locator('#tabletop-action-panel-bonus [data-action-option-key="dynamic-bonus-fighter-qmmfue"]').click();
+    assert.match(await page.locator("#tabletop-action-panel-bonus .tabletop-action-resource-status").innerText(), /剩餘 2\/3/u);
+    await tab(page, "favorites").click();
+    await manage(page);
+    await button(page, "調整順序").click();
+    await button(page, "開場提醒：往前").click();
+    await finish(page);
+    const expected = [attack, "custom:" + custom, wind];
+    assert.deepEqual(await visibleKeys(), expected);
+    await panel(page).locator(`[data-action-option-key="custom:${custom}"]`).click();
+    assert.equal(await panel(page).locator(".tabletop-dice-expression").innerText(), "1d8");
+    for (const width of [320, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await tab(page, "favorites").evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth && el === el.parentElement.lastElementChild;
+      }), true);
+    }
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, true), attack);
+    await panel(page).locator(`[data-action-option-key="${attack}"]`).waitFor({ state: "detached" });
+    await page.evaluate(key => TabletopMode.setTabletopActionHidden(key, false), attack);
+    await panel(page).locator(`[data-action-option-key="${attack}"]`).waitFor();
+    assert.deepEqual(await visibleKeys(), expected);
+    const backup = await downloadCharacterJson(page);
+    assert.deepEqual(JSON.parse(backup.character.settings["dnd.tabletopActionPreferences.v1"]).favorites, expected);
+    await page.evaluate(() => saveAllFields());
+    await gotoWorkspaceSheet(page, url);
+    assert.equal(await tab(page, "favorites").getAttribute("aria-selected"), "true");
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), expected);
+    assert.equal(await page.evaluate(() => TabletopMode.setTabletopFavorites(["official:basic:attack", "official:basic:attack"])), false);
+    await page.evaluate(id => TabletopMode.removeCustomTabletopAction(id), custom);
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().favorites), [attack, wind]);
+    await page.evaluate(() => applyStateObject({ class: "bard", level: "5", cha: "18" }));
+    await useActions(page);
+    await tab(page, "favorites").click();
+    assert.deepEqual(await visibleKeys(), [attack]);
+    await manage(page);
+    const inactiveWind = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: /回氣：從常用移除$/u }) });
+    assert.match(await inactiveWind.innerText(), /目前無法使用/u);
+    await button(page, "調整順序").click();
+    assert.equal(await button(page, "回氣：往前").isEnabled(), true);
+    await finish(page);
+    await tab(page, "action").click();
+    await manage(page);
+    await page.getByRole("button", { name: /吟遊詩人激勵：加入常用$/u }).click();
+    await finish(page);
+    await tab(page, "bonus").click();
+    await manage(page);
+    assert.equal(await page.getByRole("button", { name: /吟遊詩人激勵：加入常用$/u }).getAttribute("aria-pressed"), "true");
+    await finish(page);
+    await tab(page, "favorites").click();
+    assert.equal(await panel(page).locator('[data-action-option-key="official:bonus:dynamic-bonus-class-r7asqs"] .tabletop-source-tag').innerText(), "附贈");
+    await page.evaluate(() => applyStateObject({ class: "fighter", level: "5" }));
+    await windButton.waitFor();
+    assert.deepEqual(await visibleKeys(), [attack, wind]);
+    assert.deepEqual(errors, []);
+    console.log("Favorites: shared first tab, source actions and resources, independent order, visibility, removal, backup and reload passed.");
+  } finally {
+    await context.close();
+  }
+}
+
 async function verifyMergedActionUi(browser, url) {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -4425,7 +4579,7 @@ async function verifyMergedActionUi(browser, url) {
       TabletopMode.setPanel("actions");
     });
     assert.equal(await page.locator("#tabletop-tab-actions").textContent(), "行動");
-    assert.deepEqual(await page.locator("[data-tabletop-action-tab]").allTextContents(), ["動作", "附贈", "移動", "反應"]);
+    assert.deepEqual(await page.locator("[data-tabletop-action-tab]:visible").allTextContents(), ["動作", "附贈", "移動", "反應"]);
     for (const mode of ["action", "bonus", "movement", "reaction"]) {
       await page.locator(`#tabletop-action-tab-${mode}`).click();
       assert.equal(await page.locator(`#tabletop-action-panel-${mode} .tabletop-action-context strong`).count(), 0, `${mode} omits the timing heading`);
@@ -4518,6 +4672,43 @@ async function verifyMergedActionUi(browser, url) {
     assert.equal(await toggle.evaluate(el => document.activeElement === el), true, "keyboard focus stays on disclosure");
     await page.waitForFunction(() => !document.querySelector(".tabletop-action-ghost"));
 
+    // A share with only a layout keeps the sender's design, including a basic button outside the disclosure.
+    const orderOnlyHash = await page.evaluate(async () => {
+      TabletopMode.setTabletopActionOrder({ action: ["official:basic:attack"] });
+      const hash = await encodeStateToHash(collectShareState());
+      TabletopMode.setTabletopActionOrder({});
+      return hash;
+    });
+    const viewer = await context.newPage();
+    await viewer.goto(url + orderOnlyHash);
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopMode.getTabletopActionPreferences().order);
+    await viewer.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    const sharedAttack = viewer.locator('#tabletop-action-panel-action .tabletop-action-options > [data-action-option-key="attack"]');
+    await sharedAttack.click();
+    await viewer.locator("#tabletop-action-manage").click();
+    await viewer.getByRole("button", { name: "調整順序" }).click();
+    await viewer.getByRole("button", { name: "攻擊：放回基本動作", exact: true }).click();
+    await viewer.getByRole("button", { name: "完成", exact: true }).click();
+    assert.equal(await sharedAttack.count(), 0);
+    assert.ok((await viewer.evaluate(() => JSON.parse(collectJsonExportText().text).__tabletopActionPreferences.order.basic)).includes("official:basic:attack"));
+    await viewer.reload();
+    await viewer.waitForFunction(() => window.SHARE_MODE && TabletopMode.getTabletopActionPreferences().order);
+    assert.deepEqual(await viewer.evaluate(() => TabletopMode.getTabletopActionPreferences().order), { action: ["official:basic:attack"] });
+    await viewer.close();
+    assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order), undefined);
+
+    await page.locator("#tabletop-action-tab-movement").click();
+    await page.locator("#tabletop-action-manage").click();
+    const button = name => page.getByRole("button", { name, exact: true });
+    await button("調整順序").click();
+    await button("攀爬：往前").click();
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute("role")), "listitem",
+      "at the first position another Enter cannot undo the move");
+    await button("完成").click();
+    const movementOrder = await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.movement);
+    assert.deepEqual(movementOrder.slice(0, 2), ["official:movement:climbing", "official:movement:cover"]);
+    await page.locator("#tabletop-action-tab-action").click();
+
     // Old basic/action preference keys survive the merged presentation.
     const legacy = await page.evaluate(() => {
       const custom = TabletopMode.addCustomTabletopAction({ mode: "basic", label: "舊版自訂", description: "舊版說明" });
@@ -4531,11 +4722,53 @@ async function verifyMergedActionUi(browser, url) {
     await toggle.click();
     assert.equal(await basics.count(), 14);
     await page.locator("#tabletop-action-manage").click();
-    await page.getByRole("button", { name: "全部恢復", exact: true }).click();
+    await page.getByRole("button", { name: "全部顯示", exact: true }).click();
     await page.getByRole("button", { name: "完成", exact: true }).click();
     assert.equal(await basics.count(), 15);
     if (legacy.abilityKey) assert.equal(await page.locator(`[data-action-option-key="${legacy.abilityKey}"]`).isVisible(), true);
     assert.equal(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().hiddenKeys.length), 0);
+
+    await page.locator("#tabletop-action-manage").click();
+    await button("調整順序").click();
+    await button("攻擊：移到外面").click();
+    await button("攻擊：往前").focus();
+    await page.keyboard.press("Enter");
+    const actionOrder = await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.action);
+    assert.equal(actionOrder.at(-2), "official:basic:attack");
+    assert.ok(actionOrder.includes(`custom:${legacy.customId}`));
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      assert.equal(await page.locator(".tabletop-action-manager button").evaluateAll(buttons => buttons.every(button => {
+        const rect = button.getBoundingClientRect();
+        return rect.left >= 0 && rect.right <= innerWidth;
+      })), true, "sort controls fit desktop and narrow screens");
+    }
+    await button("完成").click();
+    await toggle.click();
+    const outerAttack = page.locator('#tabletop-action-panel-action .tabletop-action-options > [data-action-option-key="attack"]');
+    await outerAttack.click();
+    assert.match(await page.locator("#tabletop-action-panel-action .tabletop-action-description").innerText(), /攻擊/);
+    await page.evaluate(() => saveAllFields());
+    await gotoWorkspaceSheet(page, url);
+    await page.evaluate(() => { TabletopMode.setMode("tabletop"); TabletopMode.setPanel("actions"); });
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.action), actionOrder);
+    assert.equal(await outerAttack.isVisible(), true);
+    await page.locator("#tabletop-action-manage").click();
+    const showAttack = page.getByRole("checkbox", { name: "顯示攻擊", exact: true });
+    await showAttack.uncheck();
+    await button("全部顯示").click();
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order.action), actionOrder);
+    await showAttack.uncheck();
+    await button("調整順序").click();
+    await button("攻擊：放回基本動作").click();
+    await button("恢復本頁預設順序").click();
+    assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences().order), { movement: movementOrder });
+    await button("結束排序").click();
+    assert.equal(await showAttack.isChecked(), false, "resetting order preserves hidden buttons");
+    await button("全部顯示").click();
+    await button("完成").click();
+    assert.equal(await outerAttack.count(), 0);
+    await toggle.click();
 
     for (const width of [390, 320]) {
       await page.setViewportSize({ width, height: 844 });
@@ -5447,13 +5680,13 @@ async function verifyUnarmedStrikes(browser, url) {
     assert.deepEqual(await rows({ mainHand: "臨時武器" }).then(result => result[0]), ["臨時武器", "+3", "1d4+3鈍擊"], "an improvised melee weapon uses Str without proficiency");
     assert.deepEqual(await thrownToggle("main"), [false, false], "the throw toggle appears next to an improvised weapon");
     assert.match(await tip("main", "hit"), /臨時武器熟練.*沒有/su);
-    assert.equal(await page.locator("#equipment-loadout-summary-content").innerText().then(text => text.includes("未熟練")), false, "no proficiency warning for improvised weapons");
+    assert.equal(await page.locator("#equipment-loadout-summary-content").textContent().then(text => text.includes("未熟練")), false, "no proficiency warning for improvised weapons");
     await page.evaluate(() => showTab("equipment"));
     await page.check("#mainHandImprovisedThrown");
     assert.deepEqual(await page.evaluate(() => ["name", "hit", "dmg"].map(key => document.getElementById(`atk-main-${key}`).value)), ["臨時武器（投擲）", "+2", "1d4+2鈍擊"],
       "ticking 投擲 uses Dex and renames the attack");
     assert.match(await tip("main", "damage"), /投擲射程.*20\/60/su);
-    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /臨時武器（投擲）：\s*遠程/u);
+    assert.match(await page.locator("#equipment-loadout-summary-content").textContent(), /臨時武器（投擲）：\s*遠程/u);
     assert.deepEqual(await rows({ mainHand: "徒手", offHand: "臨時武器", offHandImprovisedThrown: true }).then(result => result[1]), ["臨時武器（投擲）", "+2", "1d4鈍擊"],
       "a thrown improvised weapon in the off hand drops the modifier");
     assert.deepEqual(await rows({ mainHand: "徒手", offHand: "臨時武器", offHandAsMain: true, offHandImprovisedThrown: true }).then(result => result[1]), ["臨時武器（投擲）", "+2", "1d4+2鈍擊"],
@@ -5505,7 +5738,7 @@ async function verifyUnarmedStrikes(browser, url) {
       "two sources show the menu under the hands, named by source");
     assert.deepEqual(await pickSource("feat:user-feat-clawsaa1"), ["feat:user-feat-clawsaa1", "徒手", "+5", "1d6+3揮砍"],
       "picking the claws swaps the die, type and ability; the armor's +1 still counts");
-    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /1d6 揮砍（天生利爪）/u, "the summary names the chosen source");
+    assert.match(await page.locator("#equipment-loadout-summary-content").textContent(), /1d6 揮砍（天生利爪）/u, "the summary names the chosen source");
     assert.match(await tip("main", "damage"), /徒手傷害（天生利爪）/u, "the damage tip names the chosen source");
     assert.deepEqual(await rows({ ...withDemon, mainHand: "徒手", offHand: "徒手", unarmedStrikeSource: "feat:user-feat-clawsaa1" }).then(result => result.map(row => row[2])),
       ["1d6+3揮砍", "1d6+1揮砍"], "both unarmed hands share the one choice");
@@ -5677,7 +5910,7 @@ async function verifyUnarmedStrikes(browser, url) {
 
     // 副手徒手的裝備摘要和攻擊列一致：不加力量時只寫 1。
     await rows({ offHand: "徒手" });
-    assert.match(await page.locator("#equipment-loadout-summary-content").innerText(), /徒手：\s*近戰、1＋力量 鈍擊[\s\S]*徒手：\s*近戰、1 鈍擊/u, "the off-hand summary drops 力量 like the attack row");
+    assert.match(await page.locator("#equipment-loadout-summary-content").textContent(), /徒手：\s*近戰、1＋力量 鈍擊[\s\S]*徒手：\s*近戰、1 鈍擊/u, "the off-hand summary drops 力量 like the attack row");
 
     // 角色卡動作頁正打開「徒手」的說明時，改力量或換武器會跟著更新。
     await rows();
@@ -7908,6 +8141,7 @@ async function main() {
     const url = `http://127.0.0.1:${server.address().port}/index.html?analytics=owner`;
     await gotoWorkspaceSheet(page, url);
     await page.waitForFunction(() => !!window.ActionPanel && !!window.TabletopMode);
+    await verifyFavoriteActions(browser, url);
     await verifyCustomSpellScaling(browser, url);
     await verifyMergedActionUi(browser, url);
     await verifyCustomSpellUi(browser, url);

@@ -298,13 +298,6 @@
     equipmentTab.classList.toggle("equipment-toolbar-visible", isEquipmentToolbarVisible);
   };
 
-  const openEquipmentSearchSections = () => {
-    document.querySelectorAll("#equipment-notes-section > .section > details").forEach((detail) => {
-      detail.open = true;
-    });
-    window.prepareEquipmentSearch?.();
-  };
-
   const closeEquipmentToolbar = () => {
     if (equipmentSearchInput) equipmentSearchInput.value = "";
     window.applyEquipmentFilter?.();
@@ -326,7 +319,6 @@
       closeEquipmentToolbar();
       return;
     }
-    openEquipmentSearchSections();
     setEquipmentToolbarVisibility(true);
     equipmentSearchInput?.focus();
   });

@@ -148,14 +148,13 @@
   }
 
   // 按鈕清單依「職業＋目前子職」建立並快取：子職能力與 append 的段落都只算目前子職的。
-  function getClassActionRules(className) {
+  function getClassActionRules(className, subclassId = globalScope.getSelectedSubclassId?.(className) || "") {
     const rules = globalScope.getClassRules?.(className);
     if (!rules) return [];
-    const subclassId = globalScope.getSelectedSubclassId?.(className) || "";
     const revision = globalScope.getClassContentRevision?.() ?? 0;
     const cached = classActionRuleCache.get(className);
     if (cached?.rules === rules && cached.subclassId === subclassId && cached.revision === revision) return cached.list;
-    const features = globalScope.getClassFeatureRules(className);
+    const features = globalScope.getClassFeatureRules(className, subclassId);
     // append 只接目前職業與目前子職有的能力：其他子職的能力（例如換成私人子職時的妙手「神出鬼沒」）不接。
     const featureLevels = new Map(features.map(feature => [feature.id, feature.level]));
     const subclassNames = new Map(rules.subclasses.map(subclass => [subclass.id, subclass.shortName]));
@@ -218,6 +217,31 @@
     }))));
     classActionRuleCache.set(className, { rules, subclassId, revision, list });
     return list;
+  }
+
+  // 常用管理仍要能辨識換職或降級前留下的捷徑。僅查名稱，不建立可使用的行動。
+  function getInactiveActionLabels(keys) {
+    const remaining = new Set(keys);
+    const labels = new Map();
+    function collect(rules) {
+      for (const rule of rules) {
+        if (!remaining.delete(rule.key)) continue;
+        labels.set(rule.key, typeof rule.label === "function" ? rule.label() : rule.label);
+      }
+    }
+    for (const rules of Object.values(globalScope.getAllRaceRules())) collect(rules.actions);
+    for (const rules of Object.values(globalScope.getAllFeatRules())) collect(rules.actions);
+    for (const option of document.getElementById("class").options) {
+      if (!remaining.size) break;
+      const rules = globalScope.getClassRules(option.value);
+      if (!rules) continue;
+      collect(getClassActionRules(option.value));
+      for (const subclass of rules.subclasses) {
+        if (!remaining.size) break;
+        collect(getClassActionRules(option.value, subclass.id));
+      }
+    }
+    return labels;
   }
 
   let currentMode = "action";
@@ -837,7 +861,8 @@ function getModeOptions(mode) {
   function getTabletopAlsoOptions(mode) {
     const rules = getClassEntries().flatMap(({ classId }) => getClassActionRules(classId)).filter(rule => rule.tabletopAlso === mode);
     return [...new Set(rules.map(rule => rule.mode))].flatMap(otherMode => getModeOptions(otherMode)
-      .filter(option => rules.some(rule => rule.mode === otherMode && rule.key === option.key)));
+      .filter(option => rules.some(rule => rule.mode === otherMode && rule.key === option.key))
+      .map(option => ({ ...option, originalMode: otherMode })));
   }
 
   // 角色卡動作頁正顯示「徒手」（攻擊動作底下那一段）的說明時重繪（攻擊列重算時由 index.html 的 renderHandAttacks 呼叫），數值跟著屬性與裝備更新。
@@ -1031,6 +1056,7 @@ function getModeOptions(mode) {
       return Object.freeze({ ...FEATURE_SOURCE_LABELS });
     },
     getButtonLabel,
+    getInactiveActionLabels,
     LIST_BULLET,
     getClassDescription: getClassActionDescription,
     getClassOverviewDescription,

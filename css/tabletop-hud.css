@@ -1178,6 +1178,13 @@ button.tabletop-hint-row__toggle:focus-visible {
   display: grid;
 }
 
+.tabletop-action-manager__heading {
+  margin: 0.85rem 0 0;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-base);
+}
+
 .tabletop-action-manager__row {
   display: flex;
   flex-wrap: wrap;
@@ -1228,6 +1235,11 @@ button.tabletop-hint-row__toggle:focus-visible {
 
 .tabletop-action-manager__row-actions .tabletop-danger-button {
   color: var(--danger);
+}
+
+.tabletop-action-manager__row-actions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .tabletop-action-editor {
@@ -1404,7 +1416,10 @@ button.tabletop-hint-row__toggle:focus-visible {
 }
 
 .tabletop-action-tabs {
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(2.75rem, 1fr);
+  overflow-x: auto;
   margin: 0 0 0.4rem;
 }
 

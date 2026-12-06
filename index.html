@@ -134,22 +134,22 @@
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#39231E">
   <link rel="stylesheet" href="css/tokens.css?v=20261115-auto-value">
-  <link rel="stylesheet" href="css/base.css?v=20261204-character-selection">
+  <link rel="stylesheet" href="css/base.css?v=20261206-equipment-reference">
   <link rel="stylesheet" href="css/sheet-basic.css?v=20261204-workspace">
-  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261204-mobile-preview-fixes">
+  <link rel="stylesheet" href="css/sheet-equipment.css?v=20261206-equipment-details-gear-notes">
   <link rel="stylesheet" href="css/sheet-spells.css?v=20261205-homebrew">
   <link rel="stylesheet" href="css/utility.css?v=20261204-share-menu">
   <link rel="stylesheet" href="css/dice.css?v=20261117-ability-reroll">
   <link rel="stylesheet" href="css/dialogs.css?v=20261204-mobile-official-tips">
   <link rel="stylesheet" href="css/pdf-export.css?v=20261120-held-hint">
   <link rel="stylesheet" href="css/tabletop.css?v=20261204-homebrew-backup-copy">
-  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261203-hp-undo">
+  <link rel="stylesheet" href="css/tabletop-hud.css?v=20261206-action-favorites">
   <link rel="stylesheet" href="css/tabletop-resources.css?v=20261202-multiclass-c7">
   <link rel="stylesheet" href="css/tabletop-resolution-editor.css?v=20261205-spell-scaling">
   <link rel="stylesheet" href="css/late-overrides.css?v=20261203-state-disclosure">
   <link rel="stylesheet" href="css/quick-build.css?v=20261114-ability-float">
   <link rel="stylesheet" href="css/workspace.css?v=20261204-selection-tools">
-  <script src="scroll-to-top.js?v=20261118-modal-scroll" defer></script>
+  <script src="scroll-to-top.js?v=20261206-equipment-search" defer></script>
   <script src="dice-roller.js?v=20261204-resolution" defer></script>
   <script src="magic-item-content.generated.js?v=0" defer></script>
   <script src="magic-items.js?v=20261130-user-gear" defer></script>
@@ -162,17 +162,17 @@
   <script src="tool-content.generated.js?v=0" defer></script>
   <script src="feat-content.generated.js?v=472eb42de3f0" defer></script>
   <script src="equipment-text.generated.js?v=0" defer></script>
-  <script src="equipment-notes.js?v=20261126-equipment-yaml" defer></script>
+  <script src="equipment-notes.js?v=20261206-equipment-reference" defer></script>
   <script src="spell-content.generated.js?v=0" defer></script>
   <script src="spell-list.js?v=20261205-bonus-dice" defer></script>
   <script src="condition.js?v=20261205-homebrew" defer></script>
-  <script src="action-panel.js?v=20261205-homebrew" defer></script>
+  <script src="action-panel.js?v=20261206-favorites-qa" defer></script>
   <script src="character-rules.js?v=20261205-bonus-dice" defer></script>
   <script src="app-dialog.js?v=20261204-user-class-spell-storage" defer></script>
-  <script src="subclass-control.js?v=20261204-workspace" defer></script>
+  <script src="subclass-control.js?v=20261206-subclass-copy" defer></script>
   <script src="workspace-data.js?v=20261204-character-journals" defer></script>
   <script src="workspace-characters.js?v=20261204-legacy-recovery" defer></script>
-  <script src="workspace-backup.js?v=20261204-journal-import-choice" defer></script>
+  <script src="workspace-backup.js?v=20261206-action-favorites" defer></script>
   <script src="workspace-ui.js?v=20261204-journal-import-choice" defer></script>
   <script src="workspace-app.js?v=20261204-character-selection" defer></script>
   <script src="share-short.js?v=20261204-workspace" defer></script>
@@ -182,17 +182,17 @@
   <script src="user-content.js?v=20261205-bonus-dice" defer></script>
   <script src="user-class-editor.js?v=20261205-homebrew" defer></script>
   <script src="adventure-journal.js?v=20261204-character-selection" defer></script>
-  <script src="tabletop-mode.js?v=20261205-homebrew" defer></script>
+  <script src="tabletop-mode.js?v=20261206-action-favorites" defer></script>
   <script src="bestiary-viewer.js?v=20261204-workspace" defer></script>
   <script src="creature-dialog.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-states.js?v=20261204-user-class-states" defer></script>
   <script src="tabletop-druid.js?v=20261205-homebrew" defer></script>
   <script src="tabletop-resources.js?v=20261204-workspace" defer></script>
-  <script src="tabletop-actions.js?v=20261205-homebrew" defer></script>
+  <script src="tabletop-actions.js?v=20261206-favorites-qa" defer></script>
   <script src="tabletop-custom-spells.js?v=20261205-spell-scaling" defer></script>
   <script src="tabletop-spells.js?v=20261205-bonus-dice" defer></script>
   <script src="legal-modal.js?v=20261204-character-selection" defer></script>
-  <script src="onboarding-tour.js?v=20261204-workspace" defer></script>
+  <script src="onboarding-tour.js?v=20261206-equipment-details" defer></script>
   <script src="quick-build.js?v=20261205-soldier" defer></script>
   <script src="spellbook.js?v=20261205-homebrew" defer></script>
   <script src="spell-management.js?v=20261205-homebrew" defer></script>
@@ -585,11 +585,13 @@
           <button type="button" id="tabletop-action-tab-bonus" role="tab" aria-selected="false" aria-controls="tabletop-action-panel-bonus" data-tabletop-action-tab="bonus" tabindex="-1">附贈</button>
           <button type="button" id="tabletop-action-tab-movement" role="tab" aria-selected="false" aria-controls="tabletop-action-panel-movement" data-tabletop-action-tab="movement" tabindex="-1">移動</button>
           <button type="button" id="tabletop-action-tab-reaction" role="tab" aria-selected="false" aria-controls="tabletop-action-panel-reaction" data-tabletop-action-tab="reaction" tabindex="-1">反應</button>
+          <button type="button" id="tabletop-action-tab-favorites" role="tab" aria-selected="false" aria-controls="tabletop-action-panel-favorites" data-tabletop-action-tab="favorites" tabindex="-1" hidden>常用</button>
         </div>
         <section id="tabletop-action-panel-action" class="tabletop-action-panel" role="tabpanel" aria-labelledby="tabletop-action-tab-action" data-tabletop-action-panel="action"></section>
         <section id="tabletop-action-panel-bonus" class="tabletop-action-panel" role="tabpanel" aria-labelledby="tabletop-action-tab-bonus" data-tabletop-action-panel="bonus" hidden></section>
         <section id="tabletop-action-panel-movement" class="tabletop-action-panel" role="tabpanel" aria-labelledby="tabletop-action-tab-movement" data-tabletop-action-panel="movement" hidden></section>
         <section id="tabletop-action-panel-reaction" class="tabletop-action-panel" role="tabpanel" aria-labelledby="tabletop-action-tab-reaction" data-tabletop-action-panel="reaction" hidden></section>
+        <section id="tabletop-action-panel-favorites" class="tabletop-action-panel" role="tabpanel" aria-labelledby="tabletop-action-tab-favorites" data-tabletop-action-panel="favorites" hidden></section>
       </section>
 
       <div id="tabletop-actions-metamagic-mount"></div>
@@ -1306,44 +1308,44 @@
           <button id="combat-tab-actions" class="condition-reference-tab" type="button" role="tab" aria-selected="false" aria-controls="combat-actions" tabindex="-1">動作與反應</button>
           <button id="combat-tab-movement" class="condition-reference-tab" type="button" role="tab" aria-selected="false" aria-controls="combat-movement" tabindex="-1">移動與距離</button>
           <button id="combat-tab-weapons" class="condition-reference-tab" type="button" role="tab" aria-selected="false" aria-controls="combat-weapons" tabindex="-1">武器與精通</button>
-          <button id="combat-tab-special" class="condition-reference-tab" type="button" role="tab" aria-selected="false" aria-controls="combat-special" tabindex="-1">特殊戰鬥規則</button>
+          <button id="combat-tab-special" class="condition-reference-tab" type="button" role="tab" aria-selected="false" aria-controls="combat-special" tabindex="-1">射程、掩蔽等</button>
         </div>
 
         <!-- 教學摘要與範例依 SRD 5.2.1〈Playing the Game〉、〈Rules Glossary〉與〈Equipment〉。 -->
         <article id="combat-turn" class="combat-topic" role="tabpanel" aria-labelledby="combat-tab-turn" tabindex="0">
-          <p>戰鬥開始時，每個參戰生物擲 <strong>先攻</strong>（1d20＋先攻加值）。依結果由高到低輪流行動，之後每輪沿用相同順序。一輪約是遊戲世界中的 6 秒。</p>
+          <p>開戰時，每個參戰生物都要擲<strong>先攻</strong>：擲一顆 20 面骰（1d20），加上先攻加值。結果越高，越早行動，之後每輪沿用這個順序。</p>
           <figure class="combat-diagram combat-turn-diagram">
-            <ol class="combat-flow" aria-label="每輪的流程">
-              <li>擲先攻<svg viewBox="0 0 20 12" aria-hidden="true" focusable="false"><path d="M1 6h16m-5-5 5 5-5 5"/></svg></li>
+            <ol class="combat-flow" aria-label="從開戰到下一輪的流程">
+              <li>擲先攻<span>只擲一次</span><svg viewBox="0 0 20 12" aria-hidden="true" focusable="false"><path d="M1 6h16m-5-5 5 5-5 5"/></svg></li>
               <li>輪流行動<svg viewBox="0 0 20 12" aria-hidden="true" focusable="false"><path d="M1 6h16m-5-5 5 5-5 5"/></svg></li>
               <li>開始下一輪</li>
             </ol>
             <div class="combat-turn-options">
-              <p><strong>移動</strong><span>用到速度上限</span></p>
-              <p><strong>動作</strong><span>通常一次</span></p>
-              <p><strong>附贈動作</strong><span>規則允許才有</span></p>
+              <p><strong>移動</strong><span>依速度移動</span></p>
+              <p><strong>動作</strong><span>通常 1 次</span></p>
+              <p><strong>附贈動作</strong><span>規則允許時</span></p>
             </div>
-            <figcaption>自己的回合中，依情況安排移動與行動。</figcaption>
+            <figcaption>所有參戰生物的回合都結束後，就進入下一輪。一輪約是遊戲世界中的 6 秒。</figcaption>
           </figure>
-          <p><strong>輪到你時</strong>，你可以移動至多等同速度的距離，並執行一次動作，例如攻擊、施法或協助隊友。能力、法術或其他規則允許時，還可以使用一次附贈動作。</p>
-          <p>移動可以分段。速度 30 呎時，你可以先走 15 呎、攻擊，再走剩下的 15 呎。就算還沒輪到你，只要符合觸發條件，也能使用<strong>反應</strong>。</p>
-          <p><strong>突襲。</strong> 若戰鬥出乎你的意料，這次先攻擲骰具有劣勢。</p>
+          <p><strong>輪到你時</strong>，就是你的回合。你可以移動，並選一個動作，例如攻擊、施法或協助隊友。能力、法術或其他規則允許時，還能用一次附贈動作。</p>
+          <p>你可以把移動分段。速度是 30 呎時，可以先走 15 呎，攻擊後再走 15 呎。即使還沒輪到你，符合條件時也可以用<strong>反應</strong>，例如趁看得見的敵人離開你的近戰範圍前出手。</p>
+          <p><strong>突襲。</strong> 如果你沒預料到這場戰鬥，擲先攻時就有劣勢：擲兩顆 d20，取較低的那顆，再加上先攻加值。</p>
         </article>
 
         <article id="combat-damage" class="combat-topic" role="tabpanel" aria-labelledby="combat-tab-damage" tabindex="0" hidden>
-          <p><strong>攻擊檢定。</strong> 擲 1d20 加上命中加值，總值等於或高於目標的<strong>護甲等級（AC）</strong>即命中。命中後，擲武器或能力指定的<strong>傷害骰</strong>，再加上適用的傷害加值。</p>
+          <p><strong>先確認有沒有打中。</strong> 擲 1d20 加上命中加值，這叫做<strong>攻擊檢定</strong>。總和達到目標的<strong>護甲等級（AC）</strong>就命中。打中後，再照武器或能力的說明擲傷害骰，算入適用的傷害加值。</p>
           <figure class="combat-diagram">
             <ol class="combat-flow" aria-label="以命中加值 +5、傷害 1d8＋3 的長劍為例">
               <li>攻擊檢定<span>1d20＋5</span><svg viewBox="0 0 20 12" aria-hidden="true" focusable="false"><path d="M1 6h16m-5-5 5 5-5 5"/></svg></li>
-              <li>比較 AC<span>達到即命中</span><svg viewBox="0 0 20 12" aria-hidden="true" focusable="false"><path d="M1 6h16m-5-5 5 5-5 5"/></svg></li>
+              <li>對照目標的 AC<span>總和達到 AC 就命中</span><svg viewBox="0 0 20 12" aria-hidden="true" focusable="false"><path d="M1 6h16m-5-5 5 5-5 5"/></svg></li>
               <li>傷害擲骰<span>一般 1d8＋3<br>重擊 2d8＋3</span></li>
             </ol>
-            <figcaption>長劍範例。失手時通常不擲傷害。</figcaption>
+            <figcaption>例如用長劍攻擊 AC 15 的敵人，骰到 10，加上命中加值 5，剛好打中。失手時通常不用擲傷害。</figcaption>
           </figure>
-          <p><strong>重擊與失手。</strong> 攻擊檢定的 d20 擲出 20 時必定命中並造成重擊。這次攻擊的所有傷害骰（含額外傷害骰）擲兩次，固定加值只加一次。d20 擲出 1 則必定失手。</p>
-          <p><strong>優勢與劣勢。</strong> 擲兩顆 d20，有優勢取較高，有劣勢取較低。只要兩者同時存在，就改擲一顆 d20。</p>
-          <p><strong>豁免。</strong> 有些法術或能力由目標擲豁免，依說明判定傷害和其他效果，例如豁免成功只受到一半傷害。</p>
-          <p><strong>傷害修正。</strong> 依傷害類型分別結算。<strong>抗性</strong>使傷害減半（無條件捨去），<strong>易傷</strong>使傷害加倍，<strong>免疫</strong>使該類傷害無效。</p>
+          <p><strong>重擊與失手。</strong> 攻擊骰的骰面是 20 時，必定命中並造成重擊。所有傷害骰（含額外傷害骰）都擲兩次，固定加值只加一次。骰面是 1 時，必定失手。</p>
+          <p><strong>優勢與劣勢。</strong> 有優勢時擲兩顆 d20，取較高的那顆。有劣勢時取較低的那顆。兩者同時存在時，只擲一顆。</p>
+          <p><strong>豁免。</strong> 有些法術或能力會要求目標擲<strong>豁免</strong>，看能不能抵抗效果。結果依該法術或能力的說明，例如成功時只受一半傷害。</p>
+          <p><strong>傷害修正。</strong> 每種傷害分開算。例如目標有火焰<strong>抗性</strong>，7 點火焰傷害減半後是 3 點（小數捨去）。有火焰<strong>易傷</strong>就加倍，有火焰<strong>免疫</strong>就不受火焰傷害。</p>
         </article>
 
         <article id="combat-actions" class="combat-topic" role="tabpanel" aria-labelledby="combat-tab-actions" tabindex="0" hidden>
@@ -1351,34 +1353,34 @@
             <caption class="sr-only">通用動作與用途</caption>
             <thead><tr><th scope="col">動作</th><th scope="col">用途</th></tr></thead>
             <tbody>
-              <tr><th scope="row">攻擊</th><td>用武器或徒手打擊攻擊目標。</td></tr>
-              <tr><th scope="row">魔法</th><td>施放法術，或使用需要魔法動作的物品或能力。</td></tr>
-              <tr><th scope="row">疾走</th><td>本回合額外獲得等同速度的移動力。</td></tr>
-              <tr><th scope="row">撤離</th><td>本回合的移動不會引發藉機攻擊。</td></tr>
-              <tr><th scope="row">閃避</th><td>你能看見的攻擊者有劣勢，你的敏捷豁免有優勢。</td></tr>
-              <tr><th scope="row">協助</th><td>幫助盟友的檢定或攻擊，也可用來穩定傷勢。</td></tr>
-              <tr><th scope="row">躲藏</th><td>在有足夠掩蔽或重度遮蔽、避開敵人視線時，嘗試隱匿。</td></tr>
-              <tr><th scope="row">準備</th><td>設定觸發條件，稍後用反應執行指定動作或移動。</td></tr>
-              <tr><th scope="row">影響</th><td>嘗試影響其他生物。</td></tr>
-              <tr><th scope="row">搜索</th><td>察覺事物或找出線索。</td></tr>
-              <tr><th scope="row">研究</th><td>回想或分析相關知識。</td></tr>
-              <tr><th scope="row">使用</th><td>操作需要花費動作的非魔法物品。</td></tr>
+              <tr><th scope="row">攻擊</th><td>用武器攻擊，或用徒手打擊，例如揮拳。</td></tr>
+              <tr><th scope="row">魔法</th><td>施放需要一個動作的法術，或使用需要魔法動作的物品或能力。</td></tr>
+              <tr><th scope="row">疾走</th><td>本回合能多移動一段等同速度的距離。</td></tr>
+              <tr><th scope="row">撤離</th><td>本回合離開敵人身邊時，移動不會引發藉機攻擊。</td></tr>
+              <tr><th scope="row">閃避</th><td>你看得見的攻擊者打你時有劣勢，你的敏捷豁免有優勢。</td></tr>
+              <tr><th scope="row">協助</th><td>讓隊友的檢定或攻擊更容易成功，也可以急救。</td></tr>
+              <tr><th scope="row">躲藏</th><td>在四分之三掩蔽、全掩蔽或黑暗等重度遮蔽中，避開所有敵人的視線，再做 DC 15 敏捷（隱匿）檢定。</td></tr>
+              <tr><th scope="row">準備</th><td>先決定要做什麼、何時做。例如等敵人走進門，再用反應出手。</td></tr>
+              <tr><th scope="row">影響</th><td>試著說服、欺騙或嚇阻對方。</td></tr>
+              <tr><th scope="row">搜索</th><td>找出藏起來的敵人、物品或線索。</td></tr>
+              <tr><th scope="row">研究</th><td>回想知道的事，或分析手上的資訊。</td></tr>
+              <tr><th scope="row">使用</th><td>操作必須花一個動作才能使用的非魔法物品。</td></tr>
             </tbody>
           </table>
-          <p><strong>附贈動作。</strong> 每回合最多一次，須由能力、法術或其他規則授予。一般動作要有明文允許，才能改用附贈動作執行。</p>
-          <p><strong>反應。</strong> 自己或其他生物的回合中，符合條件就能使用，例如藉機攻擊或施放護盾術。使用後，要等自己的下個回合開始才能再次使用。</p>
-          <p><strong>物品互動。</strong> 自己回合的移動或動作中，可以免費與一件物品或環境設施互動，例如走向敵人時開門。第二次這類互動需花費「使用」動作。有些物件本身就要求動作，例如卡住的門。</p>
-          <p><strong>規則表之外的行動。</strong> 你也可以嘗試推倒家具、拉動機關或砍斷繩索。由 DM（主持人）判斷能否執行、要用什麼動作，以及是否需要檢定。</p>
+          <p><strong>附贈動作。</strong> 這是自己回合中額外能做的一件事。只有能力、法術或其他規則明確允許時才能用，且每回合最多一次。一般動作也要有明確規則，才能改用附贈動作來做。</p>
+          <p><strong>反應。</strong> 符合條件時就能用反應，例如敵人離開你的觸及範圍時發動藉機攻擊。即使在別人的回合也能用。用過後，要等到你的下個回合開始才能再用。</p>
+          <p><strong>物品互動。</strong> 在自己回合中，可以順手做一次簡單的互動，例如一邊移動一邊開門。想在同一回合再做一次，就要花一個「使用」動作。遇到卡住的門，第一次就可能需要花動作。</p>
+          <p><strong>想做表上沒列的事？</strong> 告訴 DM（主持人）你想做什麼，例如推倒家具或砍斷繩索。DM 會判斷能不能做、要花什麼動作，以及是否要擲骰。</p>
         </article>
 
         <article id="combat-movement" class="combat-topic" role="tabpanel" aria-labelledby="combat-tab-movement" tabindex="0" hidden>
-          <p>速度表示你在自己的回合能移動多遠。使用戰鬥地圖時，每格代表 5 呎。</p>
-          <p><strong>困難地形。</strong> 在碎石、泥濘或積雪中，每移動 1 呎要花 2 呎移動力。多個困難地形的原因不會疊加。</p>
-          <p><strong>攀爬、游泳與匍匐。</strong> 每移動 1 呎多花 1 呎移動力，遇到困難地形時合計 3 呎。使用攀爬或游泳速度時，可省去該移動方式的額外消耗。</p>
-          <p><strong>起身。</strong> 從倒地站起要花一半速度的移動力（無條件捨去）。移動力不足或速度是 0 時不能起身。</p>
-          <p><strong>觸及範圍。</strong> 大多數生物的近戰觸及範圍是 5 呎。某些武器或生物能攻擊更遠的目標。</p>
+          <p>速度表示你在自己回合通常能移動多遠。用格線地圖時，每格代表 5 呎，所以速度 30 呎通常能走 6 格。</p>
+          <p><strong>困難地形。</strong> 在碎石、泥濘或積雪中，走 1 格會用掉 2 格的移動距離（每走 1 呎花 2 呎）。同一處就算又泥濘又有碎石，也只算一次。</p>
+          <p><strong>攀爬、游泳與匍匐。</strong> 每移動 1 呎要花 2 呎的移動距離，遇到困難地形時要花 3 呎。用攀爬或游泳速度移動時，免去攀爬或游泳的額外消耗，困難地形仍要算。</p>
+          <p><strong>起身。</strong> 倒地後站起來，要花掉等同速度一半的移動距離（小數捨去）。速度是 30 呎時，起身要花 15 呎。剩餘移動距離不夠，或速度是 0 時，就不能起身。</p>
+          <p><strong>觸及範圍。</strong> 這是近戰攻擊打得到的距離。多數生物能打到 5 呎內（相鄰一格）的目標。有些武器或生物打得更遠。</p>
           <figure class="combat-diagram combat-map">
-            <svg viewBox="0 0 240 144" role="img" aria-label="玩家從左側進入敵人上方的虛線觸及範圍，沿上排往右，穿越右側虛線前的叉號標記為藉機攻擊時機">
+            <svg viewBox="0 0 240 144" role="img" aria-label="玩家沿箭頭進入敵人的虛線觸及範圍，從右側離開前經過叉號。敵人可在叉號處發動藉機攻擊。">
               <path class="combat-map-grid" d="M0 0H240V144H0ZM48 0v144m48-144v144m48-144v144m48-144v144M0 48h240M0 96h240"/>
               <rect class="combat-map-reach" x="49" y="1" width="142" height="142" rx="4"/>
               <rect class="combat-map-foe" x="105" y="57" width="30" height="30" rx="3"/>
@@ -1388,33 +1390,33 @@
             </svg>
             <figcaption>
               <strong>每格 5 呎</strong>
-              <span>方塊是敵人，虛線是觸及範圍。從圓點沿箭頭移動，進入或在範圍內移動通常不會觸發。</span>
-              <span><strong>×</strong> 離開前，敵人可用反應攻擊。</span>
+              <span>方塊是敵人，虛線是它的觸及範圍。沿箭頭走，進入範圍或在裡面走動，通常不會引發藉機攻擊。</span>
+              <span><strong>×</strong> 快要走出虛線時，敵人可以用反應攻擊你。</span>
             </figcaption>
           </figure>
-          <p><strong>藉機攻擊。</strong> 看得見的生物即將離開你的觸及範圍時，你可以用反應在它離開前進行一次近戰武器攻擊或徒手打擊。撤離、傳送，或未動用目標本身的移動力、動作、附贈動作、反應而把它移走，都不會引發藉機攻擊。</p>
-          <p><strong>穿越生物。</strong> 可以穿越盟友、失能生物、微型生物，或體型比你大或小兩級的生物。除盟友和微型生物外，該空間算困難地形。不能自願在別的生物所在空間結束移動。</p>
+          <p><strong>藉機攻擊。</strong> 你看得見的生物即將離開你的觸及範圍時，可以用反應，在它離開前用近戰武器或徒手打它一次。對方用「撤離」或傳送時，不會引發藉機攻擊。若它被推走，且沒用到自己的移動、動作、附贈動作或反應，也不會引發。</p>
+          <p><strong>穿越生物。</strong> 你可以穿過隊友、失能或微型生物所占的位置，也可以穿過體型和你相差至少兩級的生物。穿過隊友或微型生物時照常計算距離，其餘算困難地形。你不能主動停在其他生物的位置。</p>
         </article>
 
         <article id="combat-weapons" class="combat-topic" role="tabpanel" aria-labelledby="combat-tab-weapons" tabindex="0" hidden>
-          <p><strong>武器熟練。</strong> 使用熟練的武器攻擊時，命中檢定加上熟練加值，傷害照常計算。</p>
-          <p><strong>武器屬性</strong>決定武器的使用方式。以下名詞可開啟既有規則說明。</p>
+          <p><strong>武器熟練。</strong> 用你熟練的武器攻擊時，擲命中可以加上角色卡上的熟練加值，傷害照常算。</p>
+          <p><strong>武器屬性</strong>會告訴你武器怎麼用。點選屬性名稱可查看完整規則。</p>
           <ul>
-            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="靈巧">靈巧</button>｜選力量或敏捷，命中和傷害使用同一個屬性。</li>
-            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="輕型">輕型</button>｜符合條件時，可以用另一把輕型武器追加攻擊。</li>
-            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="觸及">觸及</button>｜使用這把武器攻擊或判定其藉機攻擊時，觸及增加 5 呎。</li>
+            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="靈巧">靈巧</button>｜在力量和敏捷中選一項，命中和傷害都用該項的調整值。</li>
+            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="輕型">輕型</button>｜可以搭配另一把輕型武器多打一次，做法見下方「雙武器戰鬥」。</li>
+            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="觸及">觸及</button>｜用這把武器攻擊時多出 5 呎的觸及範圍，藉機攻擊也適用。</li>
             <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="雙手">雙手</button>｜用這把武器攻擊時需要雙手。</li>
-            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="投擲">投擲</button>｜可將武器擲出進行遠程攻擊。</li>
+            <li><button type="button" class="weapon-rule-link weapon-rule-link--property" data-weapon-rule-kind="property" data-weapon-rule="投擲">投擲</button>｜把武器丟出去，當作遠程攻擊。</li>
           </ul>
-          <p><strong>武器精通。</strong> 角色需要有對應能力，並選定該種武器，才能使用它的精通效果。例如<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="推離">推離</button>可把敵人推開、<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="緩速">緩速</button>可降低敵人的速度、<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="劃傷">劃傷</button>可在失手時造成傷害。</p>
-          <p><strong>雙武器戰鬥。</strong> 在自己回合以輕型武器執行攻擊動作並攻擊後，可在同一回合稍後用附贈動作，以另一把輕型武器再攻擊一次。額外攻擊的傷害不加正的屬性調整值，負值仍要計入。有適用的<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="迅切">迅切</button>精通時，每回合一次可把這次額外攻擊併入攻擊動作，省下附贈動作。</p>
-          <p><strong>武器切換。</strong> 每次作為攻擊動作的一部分進行攻擊時，可以在攻擊前或後裝備或卸下一把武器。若在攻擊前裝備，這次攻擊仍可使用別的武器或徒手打擊。拔出、拾起算裝備；收起、放下算卸下。</p>
+          <p><strong>武器精通。</strong> 角色有武器精通能力，且選了該種武器，就能用它的額外效果。例如<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="推離">推離</button>能把命中的敵人推開、<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="緩速">緩速</button>能讓被打傷的敵人走得更慢、<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="劃傷">劃傷</button>能在沒打中時仍造成傷害。</p>
+          <p><strong>雙武器戰鬥。</strong> 在你的回合中，先用「攻擊」動作拿輕型武器打一次，稍後就能用附贈動作，換另一把輕型武器再打一次。這次額外攻擊的傷害只計入負的屬性調整值。例如 +3 不加，−1 仍要扣。有適用的<button type="button" class="weapon-rule-link weapon-rule-link--mastery" data-weapon-rule-kind="mastery" data-weapon-rule="迅切">迅切</button>精通時，每回合可以把這次額外攻擊併入「攻擊」動作一次，省下附贈動作。</p>
+          <p><strong>武器切換。</strong> 用「攻擊」動作時，每打一次，都可以選在出手前或出手後拔出、撿起、收起或放下一把武器。出手前拿出的武器可以留待之後再用，這次仍可用別的武器或徒手打擊。</p>
         </article>
 
         <article id="combat-special" class="combat-topic" role="tabpanel" aria-labelledby="combat-tab-special" tabindex="0" hidden>
-          <p><strong>遠程攻擊。</strong> 以射程 80／320 呎為例，80 呎內按一般規則攻擊，超過 80 呎到 320 呎有劣勢，超過 320 呎無法攻擊。</p>
-          <p><strong>近距離遠程攻擊。</strong> 如果 5 呎內有能看見你且未失能的敵人，你的遠程攻擊檢定就有劣勢，即使你瞄準的是別的目標。</p>
-          <p><strong>掩蔽。</strong> 當牆壁、家具或生物擋在目標與攻擊或效果的來源之間，目標可能獲得掩蔽。有多個障礙物時，只用掩蔽程度最高的一個。</p>
+          <p><strong>遠程攻擊。</strong> 武器的射程標成 80／320 呎時，80 呎是常規射程，320 呎是最遠能打到的距離。80 呎內照常攻擊，超過 80 呎到 320 呎有劣勢，再遠就打不到。</p>
+          <p><strong>近距離遠程攻擊。</strong> 如果 5 呎內有能看見你且未失能的敵人，你的遠程攻擊就有劣勢。就算你瞄準的是遠處的另一個敵人，也一樣。</p>
+          <p><strong>掩蔽。</strong> 牆壁、家具或其他生物擋在攻擊者和目標之間時，可能保護目標，這叫做<strong>掩蔽</strong>。法術等效果從掩蔽物另一側而來時也適用。有好幾個障礙物時，只算遮得最多的那一個。</p>
           <figure class="combat-diagram combat-cover">
             <div>
               <svg viewBox="0 0 90 44" aria-hidden="true" focusable="false"><path class="combat-cover-target" d="M31 40V18a14 14 0 0 1 28 0v22Z"/><path class="combat-cover-wall" d="M22 22h46v18H22Z"/><path class="combat-cover-hatch" d="m24 35 13-13m-7 18 18-18m-7 18 18-18m-7 18 16-16m-5 16 5-5"/></svg>
@@ -1426,13 +1428,13 @@
             </div>
             <div>
               <svg viewBox="0 0 90 44" aria-hidden="true" focusable="false"><path class="combat-cover-wall" d="M22 4h46v36H22Z"/><path class="combat-cover-hatch" d="m22 15 11-11m-11 22 22-22m-22 33 33-33m-25 36 36-36m-25 36 27-27m-16 27 16-16m-5 16 5-5"/></svg>
-              <strong>全掩蔽</strong><span>無法直接被指定為目標</span>
+              <strong>全掩蔽</strong><span>不能直接選它當目標</span>
             </div>
           </figure>
-          <p><strong>徒手打擊。</strong> 可以選擇造成傷害、擒抱或推撞。選傷害時擲攻擊檢定。選擒抱或推撞時，目標自選力量或敏捷豁免抵抗。豁免失敗時，擒抱會使目標無法移動，推撞可將它推開 5 呎或使它倒地。</p>
-          <p><strong>未見的目標。</strong> 攻擊你看不見的目標時有劣勢，猜錯目標位置就會失手。攻擊看不見你的生物時有優勢。</p>
-          <p><strong>擊昏生物。</strong> 當近戰攻擊將使目標生命值降到 0 時，你可改讓它保留 1 點、陷入昏迷並開始短休。它恢復生命值或有人花一個動作通過 DC 10 感知（醫藥）檢定施救時會醒來。</p>
-          <p><strong>光與視覺。</strong> 微光造成輕度遮蔽，靠視覺的察覺檢定有劣勢。黑暗造成重度遮蔽，嘗試看清其中的事物時視同失明。黑暗視覺等特殊感官可能改變結果，詳見規則速查。</p>
+          <p><strong>徒手打擊。</strong> 徒手可以打傷、抓住（擒抱）或推撞目標。打傷要擲攻擊檢定。擒抱或推撞則由目標選力量或敏捷來擲豁免。豁免失敗時，擒抱會讓目標動不了，推撞則由你選擇推開它 5 呎或讓它倒地。</p>
+          <p><strong>看不見對方時。</strong> 你看不見目標，攻擊就有劣勢。若猜錯它的位置，攻擊一定失手。如果是目標看不見你，你的攻擊就有優勢。</p>
+          <p><strong>擊昏生物。</strong> 近戰攻擊會把目標的生命值打到 0 時，你可以選擇擊昏它。它會留下 1 點生命值，陷入昏迷並開始短休。它恢復生命值時會醒來。其他生物也可以花一個動作急救，感知（醫藥）檢定的總和達到 10，就能讓它醒來。</p>
+          <p><strong>光與視覺。</strong> 微光是輕度遮蔽，靠視覺做感知（察覺）檢定時有劣勢。黑暗是重度遮蔽，通常看不見其中的東西。黑暗視覺等特殊感官的效果，可到「規則速查 → 其他規則 → 光與視覺」查看。</p>
         </article>
       </div>
     </details>
@@ -1523,13 +1525,15 @@
     <input type="text" id="shillelaghWeaponHand" value="none" hidden>
     <input type="text" id="unarmedStrikeSource" value="" hidden>
     </div>
-    <section class="equipment-loadout-summary" aria-labelledby="equipment-loadout-summary-title">
-      <h4 id="equipment-loadout-summary-title">目前裝備摘要</h4>
-      <div id="equipment-loadout-summary-content" class="equipment-loadout-summary-content" aria-live="polite"></div>
+    <div class="equipment-loadout-summary">
+      <details id="equipment-loadout-details">
+        <summary>裝備詳情<span id="equipment-proficiency-indicator" role="status" hidden>裝備未熟練</span></summary>
+        <div id="equipment-loadout-summary-content" class="equipment-loadout-summary-content" aria-live="polite"></div>
+      </details>
       <div class="equipment-current-ac">
         <span>目前 AC</span><strong id="equipment-current-ac-value" data-calculation="ac" data-calculation-field="ac-display">10</strong>
       </div>
-    </section>
+    </div>
 
   </div> <!-- END OF section -->
 
@@ -1621,7 +1625,7 @@
       <input type="hidden" id="money-log-data" value="[]">
       <input type="hidden" id="money-history-data" value="[]">
     </div>
-    <div id="gear-notes-sheet-mount"><div id="inventory-panel" class="inventory-panel" aria-label="物品欄"><div id="inventory-weight" class="inventory-weight" aria-live="polite"></div><p id="inventory-attunement" class="inventory-attunement" hidden></p><p id="inventory-over" class="inventory-over" role="status" hidden>負重超過攜帶上限 <button type="button" id="inventory-over-hide" class="inventory-over__hide">隱藏</button></p><p id="inventory-arrange-hint" class="inventory-arrange-hint" hidden><span>拖曳標籤調整順序，拖到同名標籤上可合併，或用方向鍵前後移動。</span><button type="button" id="inventory-arrange-done" class="inventory-arrange-done">完成</button></p><ul id="inventory-tags" class="inventory-tags" aria-label="攜帶的物品"></ul><p class="inventory-empty">物品欄還是空的：可以從下方商店購買或免費取得，或建立自訂物品。</p></div><textarea id="gear-notes" rows="3" aria-label="其他攜帶物品（文字）" placeholder="其他物品或備註（自由文字）"></textarea><div id="inventory-actions" class="inventory-actions"><button type="button" id="equipment-shop-open" class="equipment-shop-launch" data-equipment-shop-open aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span>商店</span></button><button type="button" id="inventory-add" class="inventory-add" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>自訂物品</span></button></div></div>
+    <div id="gear-notes-sheet-mount"><div id="inventory-panel" class="inventory-panel" aria-label="物品欄"><div id="inventory-weight" class="inventory-weight" aria-live="polite"></div><p id="inventory-attunement" class="inventory-attunement" hidden></p><p id="inventory-over" class="inventory-over" role="status" hidden>負重超過攜帶上限 <button type="button" id="inventory-over-hide" class="inventory-over__hide">隱藏</button></p><p id="inventory-arrange-hint" class="inventory-arrange-hint" hidden><span>拖曳標籤調整順序，拖到同名標籤上可合併，或用方向鍵前後移動。</span><button type="button" id="inventory-arrange-done" class="inventory-arrange-done">完成</button></p><ul id="inventory-tags" class="inventory-tags" aria-label="攜帶的物品"></ul><p class="inventory-empty">要加入物品？到「商店」挑選，或點「自訂物品」新增。</p></div><div id="gear-notes-field"><label for="gear-notes">攜帶物品與備註</label><textarea id="gear-notes" rows="3" placeholder="例如：給旅店老闆的信、借來的提燈下次要還"></textarea></div><div id="inventory-actions" class="inventory-actions"><button type="button" id="equipment-shop-open" class="equipment-shop-launch" data-equipment-shop-open aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L20.5 8H6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span>商店</span></button><button type="button" id="inventory-add" class="inventory-add" aria-haspopup="dialog"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span>自訂物品</span></button></div></div>
   </div>
 
   <div class="section">
@@ -6334,6 +6338,7 @@ function updateEquipmentLoadoutSummary() {
   // 摘要重建時保留傷害按鈕的焦點（選擇視窗關閉後回到同一手的按鈕）。
   const focusedHand = content.contains(document.activeElement) ? document.activeElement.dataset.weaponDamageTypeHand : "";
   content.replaceChildren(...summaryRows);
+  document.getElementById("equipment-proficiency-indicator").hidden = !(mainWeaponWarning || offWeaponWarning || armorWarning);
   if (focusedHand) content.querySelector(`[data-weapon-damage-type-hand="${focusedHand}"]`)?.focus();
   const acValue = document.getElementById("equipment-current-ac-value");
   if (acValue) acValue.textContent = document.getElementById("ac-display")?.value?.trim() || "—";
@@ -7891,6 +7896,14 @@ function validateCharacterState(data, { library } = {}) {
     throw new TypeError("自創法術資料格式不正確或超過安全限制");
   }
   const customActions = data.__tabletopActionPreferences?.customActions;
+  const order = data.__tabletopActionPreferences?.order;
+  const favorites = data.__tabletopActionPreferences?.favorites;
+  if (favorites !== undefined && !window.TabletopMode?.logic.isValidTabletopFavorites(favorites, customActions)) {
+    throw new TypeError("跑團常用按鈕格式不正確");
+  }
+  if (order !== undefined && !window.TabletopMode?.logic.isValidTabletopActionOrder(order, customActions)) {
+    throw new TypeError("跑團按鈕排列格式不正確");
+  }
   if (Array.isArray(customActions) && customActions.some(action => action && Object.hasOwn(action, "resolution")
       && !window.TabletopResolution?.normalize(action.resolution))) {
     throw new TypeError("自訂按鈕的結算資料不正確");
@@ -8344,7 +8357,7 @@ function collectShareState() {
   // 跑團自訂動作、隱藏按鈕與戰鬥筆記隨連結分享；全空時省略，不讓網址變長。頭像不分享。自創法術在內容庫（__userContent，只帶用到的）。
   const actionPreferences = window.TabletopMode?.getTabletopActionPreferences?.();
   const hasActionPreferences = Boolean(actionPreferences && (actionPreferences.customActions.length
-    || actionPreferences.hiddenKeys.length || actionPreferences.notes));
+    || actionPreferences.hiddenKeys.length || actionPreferences.notes || actionPreferences.order || actionPreferences.favorites?.length));
 
   Object.keys(data).forEach((id) => {
     if (SHARE_ALWAYS_INCLUDED_IDS.has(id)) return;
@@ -11021,6 +11034,7 @@ window.addEventListener("DOMContentLoaded", async function() {
   // 舊連結的自創法術已在轉換時變成 __userContent.spells，上面放進頁面記憶體的內容庫。
   window.TabletopMode?.restoreSharedActionPreferences?.(sharedState.__tabletopActionPreferences);
   applyStateObject(sharedState);
+  if (sharedState.__tabletopActionPreferences?.favorites?.length) window.TabletopActions?.setMode("favorites", { persist: false });
   lockShareModeIdentitySelects();
   window.twAnalytics?.track?.("shared_character_opened");
   const shareModeTip = document.getElementById("share-mode-tip");

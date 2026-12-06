@@ -8,7 +8,8 @@
     action: "動作",
     bonus: "附贈",
     reaction: "反應",
-    movement: "移動"
+    movement: "移動",
+    favorites: "常用"
   });
   const CUSTOM_ACTION_LABEL_MAX = 40;
   const CUSTOM_ACTION_DESCRIPTION_MAX = 600;
@@ -24,6 +25,7 @@
   const selectedOptionKeys = new Map(MODES.map(mode => [mode, ""]));
   const elements = {};
   let currentMode = "action";
+  let tabToReveal = null;
   let basicExpanded = false;
   let finishDisclosureMotion = null;
   let scheduledRender = 0;
@@ -58,20 +60,55 @@
     return `custom:${actionId}`;
   }
 
-  function getModeOptionSet(mode) {
-    // Merge only the tabletop presentation. Persisted keys keep their original
-    // category, including legacy custom buttons from the basic category.
-    if (mode === "action") {
-      const basic = getSourceModeOptionSet("basic");
-      const action = getSourceModeOptionSet("action");
-      return { all: [...basic.all, ...action.all], visible: [...basic.visible, ...action.visible] };
+  function getModeOptionSet(mode, { forManagement = false } = {}) {
+    const preferences = getActionPreferences();
+    if (mode === "favorites") {
+      const keys = preferences.favorites || [];
+      const sources = new Map(preferences.customActions.map(action => [getCustomHiddenKey(action.id), action.mode]));
+      const getSource = key => sources.get(key) || key.split(":")[1];
+      const available = new Map();
+      for (const source of new Set(keys.map(getSource))) {
+        for (const option of getSourceModeOptions(source, preferences)) available.set(option.preferenceKey, option);
+      }
+      const inactiveKeys = forManagement ? keys.filter(key => !available.has(key)) : [];
+      const actionId = key => key.split(":").slice(2).join(":") || key;
+      const labels = inactiveKeys.length ? globalScope.ActionPanel.getInactiveActionLabels(inactiveKeys.map(actionId)) : null;
+      const all = keys.map(key => available.get(key) || {
+        preferenceKey: key, label: labels?.get(actionId(key)) || actionId(key), sourceMode: getSource(key), unavailable: true
+      });
+      return { all, visible: all.filter(option => !option.unavailable && isVisibleOption(option)) };
     }
-    return getSourceModeOptionSet(mode);
+    const options = mode === "action"
+      ? [...getSourceModeOptions("basic", preferences), ...getSourceModeOptions("action", preferences)]
+      : getSourceModeOptions(mode, preferences);
+    const order = preferences.order || {};
+    const outer = new Set(order.action);
+    for (const option of options) {
+      option.inBasicGroup = option.isBasic && !outer.has(option.preferenceKey);
+    }
+    function sortedGroup(group, entries) {
+      if (!order[group]) return entries;
+      const ranks = new Map(order[group].map((key, index) => [key, index]));
+      const rank = option => ranks.get(option.preferenceKey) ?? ranks.size;
+      return entries.sort((a, b) => rank(a) - rank(b));
+    }
+    const all = mode === "action"
+      ? [...sortedGroup("basic", options.filter(option => option.inBasicGroup)),
+         ...sortedGroup("action", options.filter(option => !option.inBasicGroup))]
+      : sortedGroup(mode, options);
+    return { all, visible: all.filter(isVisibleOption) };
   }
 
-  function getSourceModeOptionSet(mode) {
+  function isVisibleOption(option) {
+    return !option.hidden && (!option.while || globalScope.TabletopMode?.isStateActive(option.while));
+  }
+
+  function sourceTabLabel(option) {
+    return MODE_LABELS[option.sourceMode === "basic" ? "action" : option.sourceMode];
+  }
+
+  function getSourceModeOptions(mode, preferences) {
     const api = globalScope.ActionPanel;
-    const preferences = getActionPreferences();
     const hiddenKeys = new Set(preferences.hiddenKeys || []);
     const officialOptions = api
       ? (api.getTabletopOptions || api.getOptions)(mode).map(option => ({
@@ -123,12 +160,11 @@
     const entityOptions = getClassEntityActionOptions(mode);
     const all = [...officialOptions, ...crafting, ...chargeConversion, ...spellStorage, ...armorModes, ...entityOptions,
       ...(globalScope.TabletopDruid?.getActionOptions?.(mode) || []), ...getMagicItemActionOptions(mode), ...customOptions];
-    return {
-      all,
-      visible: all.filter(option => (!option.while || globalScope.TabletopMode?.isStateActive(option.while))
-        && !hiddenKeys.has(option.preferenceKey)
-        && !(option.legacyKeys || []).some(key => hiddenKeys.has(getOfficialHiddenKey(mode, key))))
-    };
+    return all.map(option => {
+      const legacyHiddenKeys = (option.legacyKeys || []).map(key => getOfficialHiddenKey(mode, key));
+      return { ...option, sourceMode: mode, legacyHiddenKeys, hidden: hiddenKeys.has(option.preferenceKey)
+        || legacyHiddenKeys.some(key => hiddenKeys.has(key)) };
+    });
   }
 
   const CLASS_ENTITY_WORDS = Object.freeze({
@@ -1449,7 +1485,8 @@
     const actionToken = (action, pool, dice) => JSON.stringify([action.key, action.label, action.while, action.dice,
       pool.key, pool.label, pool.points, pool.remaining, pool.cost, dice?.ok, dice?.text]);
     // 選項庫與超魔法的小卡有自己的資格預檢，沒有正常動作清單的 preferenceKey。
-    const expected = option.userContent && option.preferenceKey ? actionToken(option, resource, userDice) : null;
+    const recheckOption = option.preferenceKey && (option.userContent || openedMode === "favorites");
+    const expected = recheckOption ? actionToken(option, resource, userDice) : null;
     const spend = `消耗 ${formatResourceCost(resource)}（${resource.remaining} → ${resource.remaining - resource.cost}）`;
     const confirmed = await globalScope.AppDialog.requestDecision({
       title: `使用${option.label}`,
@@ -1516,7 +1553,7 @@
       if (globalScope.DiceRoller?.isEnabled?.()) {
         globalScope.DiceRoller.rollExpressionsInModal([
           { expression, label: "混元體恢復生命值", min: 1, detail: "結果已計入「最少恢復 1 點生命值」。" }
-        ], { title: "混元體", trigger: document.getElementById("tabletop-action-tab-bonus") });
+        ], { title: "混元體", trigger: document.getElementById(`tabletop-action-tab-${openedMode}`) });
       } else {
         globalScope.AppDialog?.notify(`混元體：請手動擲 ${expression}，最少恢復 1 點生命值。`, { tone: "warning" });
       }
@@ -1528,7 +1565,7 @@
       const rolled = globalScope.DiceRoller?.isEnabled?.()
         ? globalScope.DiceRoller.rollExpressionsInModal([
           { expression, label: "不知疲倦臨時生命值", min: 1, detail: "結果已計入「至少 1 點」，並已設為臨時生命值（與既有值取較高者）。" }
-        ], { title: "不知疲倦", trigger: document.getElementById("tabletop-action-tab-action") })
+        ], { title: "不知疲倦", trigger: document.getElementById(`tabletop-action-tab-${openedMode}`) })
         : null;
       const applied = rolled?.ok ? globalScope.TabletopMode?.grantTemporaryHitPoints?.(rolled.results?.[0]?.total, { sourceLabel: "不知疲倦：" }) : null;
       if (!applied?.ok) {
@@ -2296,31 +2333,138 @@
     return true;
   }
 
-  function renderActionManagerContent(container) {
+  function renderActionOrder(container, focusKey, focusCommand) {
+    const mode = currentMode;
+    const all = getModeOptionSet(mode, { forManagement: true }).all;
+    const groups = mode === "action" ? ["basic", "action"] : [mode];
+    const preferences = getActionPreferences();
+    const favorites = mode === "favorites";
+    const order = favorites ? { favorites: preferences.favorites } : preferences.order || {};
+    const toolbar = createElement("div", "tabletop-action-manager__toolbar-actions");
+    const makeButton = (label, click) => {
+      const button = createElement("button", "tabletop-compact-button", label);
+      button.type = "button";
+      button.addEventListener("click", click);
+      return button;
+    };
+    function save(next, key, command) {
+      const saved = favorites ? globalScope.TabletopMode.setTabletopFavorites(next.favorites)
+        : globalScope.TabletopMode.setTabletopActionOrder(next);
+      if (!saved) {
+        globalScope.AppDialog?.notify("無法儲存這次的排列。", { tone: "error" });
+        return;
+      }
+      render();
+      renderActionOrder(container, key, command);
+    }
+    const back = makeButton("結束排序", () => {
+      renderActionManagerContent(container);
+      container.querySelector(".tabletop-action-manager__sort")?.focus();
+    });
+    const reset = makeButton("恢復本頁預設順序", () => {
+      const next = { ...order };
+      groups.forEach(group => delete next[group]);
+      save(next);
+    });
+    reset.disabled = !groups.some(group => order[group]?.length);
+    toolbar.appendChild(back);
+    if (!favorites) toolbar.appendChild(reset);
+    container.replaceChildren(toolbar);
+    const entries = new Map(groups.map(group => [group, all.filter(
+      option => (option.inBasicGroup ? "basic" : mode) === group
+    )]));
+    // 不在眼前的能力仍佔原來的位置；新出現的能力接在已排過的後面。
+    function completeOrder(group) {
+      return [...new Set([...(order[group] || []), ...entries.get(group).map(option => option.preferenceKey)])];
+    }
+    let focusTarget = back;
+    for (const [group, options] of entries) {
+      const title = group === "basic" ? "基本動作（收合區）" : MODE_LABELS[group];
+      const heading = createElement("h3", "tabletop-action-manager__heading", title);
+      const list = createElement("div", "tabletop-action-manager__list");
+      list.setAttribute("role", "list");
+      list.setAttribute("aria-label", title);
+      const keys = [...new Set(options.map(option => option.preferenceKey))];
+      for (const option of options) {
+        const key = option.preferenceKey;
+        const label = globalScope.ActionPanel.getButtonLabel(option);
+        const row = createElement("div", "tabletop-action-manager__row");
+        row.setAttribute("role", "listitem");
+        if (key === focusKey) {
+          row.tabIndex = -1;
+          focusTarget = row;
+        }
+        const copy = createElement("div", "tabletop-action-manager__copy");
+        copy.append(createElement("strong", "", label),
+          createElement("span", "tabletop-source-tag", favorites ? sourceTabLabel(option) : option.buttonTag || option.source || "內建"));
+        if (option.hidden) copy.appendChild(createElement("span", "tabletop-source-tag", "已隱藏"));
+        if (option.unavailable) copy.appendChild(createElement("span", "tabletop-source-tag", "目前無法使用"));
+        const controls = createElement("div", "tabletop-action-manager__row-actions");
+        function control(text, command, disabled, onClick) {
+          const button = makeButton(text, onClick);
+          button.setAttribute("aria-label", `${label}：${text}`);
+          button.disabled = disabled;
+          controls.appendChild(button);
+          if (key === focusKey && command === focusCommand && !disabled) focusTarget = button;
+        }
+        const index = keys.indexOf(key);
+        for (const step of [-1, 1]) {
+          const neighbor = keys[index + step];
+          control(step < 0 ? "往前" : "往後", step, !neighbor, () => {
+            const next = completeOrder(group);
+            const a = next.indexOf(key);
+            const b = next.indexOf(neighbor);
+            [next[a], next[b]] = [next[b], next[a]];
+            save({ ...order, [group]: next }, key, step);
+          });
+        }
+        if (!favorites && option.isBasic) {
+          const target = group === "basic" ? "action" : "basic";
+          control(group === "basic" ? "移到外面" : "放回基本動作", "transfer", false, () => {
+            save({ ...order, [group]: completeOrder(group).filter(item => item !== key),
+              [target]: [...completeOrder(target), key] }, key, "transfer");
+          });
+        }
+        row.append(copy, controls);
+        list.appendChild(row);
+      }
+      container.append(heading, list);
+    }
+    focusTarget.focus();
+  }
+
+  function renderActionManagerContent(container, mode = currentMode) {
     const api = globalScope.ActionPanel;
     if (!api) return;
     const preferences = getActionPreferences();
-    const optionSet = getModeOptionSet(currentMode);
-    const hiddenKeys = new Set(preferences.hiddenKeys || []);
+    const optionSet = getModeOptionSet(mode, { forManagement: true });
+    const managingFavorites = mode === "favorites";
     const header = createElement("div", "tabletop-action-manager__toolbar");
     const summary = createElement(
       "p",
       "tabletop-action-manager__summary",
-      `${MODE_LABELS[currentMode]}共有 ${optionSet.all.length} 顆目前可用按鈕。取消勾選即可隱藏。`
+      managingFavorites ? `常用按鈕共 ${optionSet.all.length} 顆。`
+        : `${MODE_LABELS[mode]}共有 ${optionSet.all.length} 顆目前可用按鈕。取消勾選即可隱藏。`
     );
     const toolbarActions = createElement("div", "tabletop-action-manager__toolbar-actions");
-    const restore = createElement("button", "tabletop-compact-button", "全部恢復");
+    const restore = createElement("button", "tabletop-compact-button", "全部顯示");
     restore.type = "button";
     restore.disabled = getHiddenCountForMode(currentMode, preferences) === 0;
     const add = createElement("button", "tabletop-compact-button tabletop-action-manager__add", "新增按鈕");
     add.type = "button";
-    toolbarActions.append(restore, add);
+    const sort = createElement("button", "tabletop-compact-button tabletop-action-manager__sort", "調整順序");
+    sort.type = "button";
+    sort.disabled = managingFavorites ? optionSet.all.length < 2 : !optionSet.all.length && !preferences.order?.[mode]?.length;
+    sort.addEventListener("click", () => renderActionOrder(container));
+    if (managingFavorites) toolbarActions.appendChild(sort);
+    else toolbarActions.append(restore, sort, add);
     header.append(summary, toolbarActions);
 
     const list = createElement("div", "tabletop-action-manager__list");
     list.setAttribute("role", "list");
     if (!optionSet.all.length) {
-      list.appendChild(createElement("p", "tabletop-inline-empty", "目前分類沒有按鈕；仍可新增自訂按鈕。"));
+      list.appendChild(createElement("p", "tabletop-inline-empty", managingFavorites
+        ? "常用清單已清空。可從其他頁籤的「管理」加入按鈕。" : "目前分類沒有按鈕；仍可新增自訂按鈕。"));
     } else {
       optionSet.all.forEach(option => {
         const row = createElement("div", "tabletop-action-manager__row");
@@ -2328,7 +2472,7 @@
         const visibility = createElement("label", "tabletop-action-manager__visibility");
         const checkbox = document.createElement("input");
         checkbox.type = "checkbox";
-        checkbox.checked = !hiddenKeys.has(option.preferenceKey);
+        checkbox.checked = !option.hidden;
         checkbox.setAttribute("aria-label", `顯示${option.label}`);
         const copy = createElement("span", "tabletop-action-manager__copy");
         copy.append(
@@ -2339,11 +2483,46 @@
           const name = globalScope.UserContent?.getToggleStateLabel?.(option.while) || option.while;
           copy.appendChild(createElement("span", "tabletop-source-tag", name + "才出現"));
         }
-        visibility.append(checkbox, copy);
-        row.appendChild(visibility);
+        if (managingFavorites) {
+          copy.appendChild(createElement("span", "tabletop-source-tag", sourceTabLabel(option)));
+          if (option.hidden) copy.appendChild(createElement("span", "tabletop-source-tag", "已隱藏"));
+          if (option.unavailable) copy.appendChild(createElement("span", "tabletop-source-tag", "目前無法使用"));
+          row.appendChild(copy);
+        } else {
+          visibility.append(checkbox, copy);
+          row.appendChild(visibility);
+        }
 
-        if (option.customActionId) {
-          const actions = createElement("div", "tabletop-action-manager__row-actions");
+        const actions = createElement("div", "tabletop-action-manager__row-actions");
+        // 例如吟遊詩人激勵也出現在動作頁，兩個入口共用原本附贈頁的捷徑與時機標示。
+        const favoriteKey = !managingFavorites && option.originalMode
+          ? getOfficialHiddenKey(option.originalMode, option.key) : option.preferenceKey;
+        const favorite = createElement("button", "tabletop-compact-button");
+        favorite.type = "button";
+        const updateFavoriteButton = included => {
+          favorite.textContent = managingFavorites ? "從常用移除" : included ? "已加入常用" : "加入常用";
+          favorite.setAttribute("aria-label", `${option.label}：${managingFavorites ? "從常用移除" : "加入常用"}`);
+          if (!managingFavorites) favorite.setAttribute("aria-pressed", String(included));
+        };
+        updateFavoriteButton(preferences.favorites?.includes(favoriteKey) || false);
+        favorite.addEventListener("click", () => {
+          const keys = getActionPreferences().favorites || [];
+          const next = managingFavorites || keys.includes(favoriteKey)
+            ? keys.filter(key => key !== favoriteKey) : [...keys, favoriteKey];
+          if (!globalScope.TabletopMode.setTabletopFavorites(next)) {
+            globalScope.AppDialog?.notify("無法儲存常用清單。", { tone: "error" });
+            return;
+          }
+          if (managingFavorites) {
+            const index = optionSet.all.indexOf(option);
+            renderActionManagerContent(container, mode);
+            const remaining = container.querySelectorAll(".tabletop-action-manager__row-actions button");
+            (remaining[Math.min(index, remaining.length - 1)] || container.closest(".app-dialog")?.querySelector(".app-dialog__button--primary"))?.focus();
+          } else updateFavoriteButton(next.includes(favoriteKey));
+        });
+        actions.appendChild(favorite);
+
+        if (option.customActionId && !managingFavorites) {
           const edit = createElement("button", "tabletop-compact-button", "編輯");
           edit.type = "button";
           const remove = createElement("button", "tabletop-compact-button tabletop-danger-button", "刪除");
@@ -2357,7 +2536,9 @@
           remove.addEventListener("click", async () => {
             const confirmed = await globalScope.AppDialog?.requestDecision({
               title: `刪除「${option.label}」`,
-              message: "這會移除這台裝置的自訂按鈕，且無法復原。",
+              message: globalScope.SHARE_MODE === true
+                ? "這會移除目前分享頁上的按鈕。重新開啟原連結可還原。"
+                : "這會刪除目前角色的自訂按鈕。",
               cancelLabel: "取消",
               confirmLabel: "刪除按鈕",
               intent: "danger",
@@ -2381,13 +2562,14 @@
             openActionManager(elements.manage);
           });
           actions.append(edit, remove);
-          row.appendChild(actions);
         }
+        row.appendChild(actions);
 
         checkbox.addEventListener("change", () => {
           const result = globalScope.TabletopMode?.setTabletopActionHidden?.(
             option.preferenceKey,
-            !checkbox.checked
+            !checkbox.checked,
+            option.legacyHiddenKeys
           );
           if (!result?.ok) {
             checkbox.checked = !checkbox.checked;
@@ -2433,8 +2615,8 @@
     await globalScope.AppDialog.showContent({
       title: `管理${MODE_LABELS[currentMode]}按鈕`,
       message: globalScope.SHARE_MODE === true
-        ? "這些設定只留在目前頁面，要保留請「匯出 JSON」。"
-        : "這些設定保存在目前裝置，會隨「匯出 JSON」一起備份，也會加入分享網址。",
+        ? "調整只留在這個分享頁。要保留請選「匯出 JSON → 角色備份」。"
+        : "按鈕設定屬於目前角色，會隨角色備份與分享連結帶出。",
       content,
       variant: "action-manager",
       confirmLabel: "完成",
@@ -2518,6 +2700,16 @@
     const panel = elements.panels?.find(candidate => candidate.dataset.tabletopActionPanel === mode);
     const api = globalScope.ActionPanel;
     if (!panel || !api) return;
+    // 分享連結可能先選好常用，等行動頁真的展開才量得到頁籤列的寬度。
+    if (tabToReveal && tabToReveal.parentElement.clientWidth) {
+      const bar = tabToReveal.parentElement;
+      if (bar.scrollWidth > bar.clientWidth) {
+        const bounds = bar.getBoundingClientRect();
+        const rect = tabToReveal.getBoundingClientRect();
+        bar.scrollLeft += Math.min(0, rect.left - bounds.left) + Math.max(0, rect.right - bounds.right);
+      }
+      tabToReveal = null;
+    }
     const before = animate ? captureDisclosureLayout(panel) : null;
     const focused = panel.contains(document.activeElement) ? document.activeElement : null;
     const focusKey = focused?.dataset.actionOptionKey;
@@ -2528,12 +2720,16 @@
     const meta = mode === "action" ? {
       summary: "點擊[基本動作]按鈕可展開／收合，角色能力的使用時機與次數限制請參照各項說明。",
       prompt: "請選擇一項行動查看說明。"
+    } : mode === "favorites" ? {
+      summary: "按鈕下方顯示原本的行動分類。",
+      prompt: "請選擇一項常用行動查看說明。"
     } : api.getModeMeta(mode);
     const options = getModeOptionSet(mode).visible;
     if (!meta) return;
-    const displayedOptions = options.filter(option => !option.isBasic || basicExpanded);
+    const displayedOptions = options.filter(option => !option.inBasicGroup || basicExpanded);
     let selectedKey = selectedOptionKeys.get(mode) || "";
-    const selected = displayedOptions.find(option => option.key === selectedKey) || null;
+    const selectionKey = option => mode === "favorites" ? option.preferenceKey : option.key;
+    const selected = displayedOptions.find(option => selectionKey(option) === selectedKey) || null;
     if (!selected) {
       selectedKey = "";
       selectedOptionKeys.set(mode, "");
@@ -2551,16 +2747,18 @@
     function createOptionButton(option) {
       const button = createElement("button", "tabletop-action-option");
       button.type = "button";
-      button.dataset.actionOptionKey = option.key;
-      if (option.isBasic) button.dataset.basicAction = "true";
-      button.setAttribute("aria-pressed", String(option.key === selectedKey));
-      if (option.key === selectedKey) button.classList.add("is-selected");
+      const key = selectionKey(option);
+      button.dataset.actionOptionKey = key;
+      if (option.inBasicGroup) button.dataset.basicAction = "true";
+      button.setAttribute("aria-pressed", String(key === selectedKey));
+      if (key === selectedKey) button.classList.add("is-selected");
       let buttonLabel = api.getButtonLabel(option);
       if (option.source === "職業" || option.source === "種族") buttonLabel = OPTION_BUTTON_LABELS[buttonLabel] || buttonLabel;
       button.appendChild(createElement("span", "", option.source === "職業"
         ? buttonLabel.replace(/（[^（）]+子職）$/u, "") : buttonLabel));
-      const buttonTag = option.buttonTag || option.source;
+      const buttonTag = mode === "favorites" ? sourceTabLabel(option) : option.buttonTag || option.source;
       const tag = buttonTag ? createElement("span", "tabletop-source-tag", buttonTag) : null;
+      if (mode === "favorites" && option.magicItemAction && tag) tag.append(` · ${option.buttonTag}`);
       if (tag) button.appendChild(tag);
       // 魔法物品的能力有次數池時，物品名稱後面接剩餘次數；不夠用時按鈕變灰（仍可點開看說明），不隱藏。
       const pool = option.magicItemAction?.action.pool ? getMagicActionPool(option.magicItemAction) : null;
@@ -2569,7 +2767,7 @@
         if (pool.left < getMagicActionCost(option.magicItemAction.action)[0]) button.classList.add("is-depleted");
       }
       button.addEventListener("click", () => {
-        selectedOptionKeys.set(mode, option.key);
+        selectedOptionKeys.set(mode, key);
         renderActionPanel(mode);
       });
       return button;
@@ -2598,15 +2796,16 @@
       basics.setAttribute("aria-label", "基本動作");
       basics.hidden = !basicExpanded;
       if (basicExpanded) {
-        const basicOptions = options.filter(option => option.isBasic);
+        const basicOptions = options.filter(option => option.inBasicGroup);
         basics.append(...basicOptions.map(createOptionButton));
-        if (!basicOptions.length) basics.appendChild(createElement("p", "tabletop-action-options__empty", "基本動作都已隱藏，可從「管理」恢復。"));
+        if (!basicOptions.length) basics.appendChild(createElement("p", "tabletop-action-options__empty", "這裡沒有顯示中的基本動作，可從「管理」調整。"));
       }
       optionList.append(toggle, basics);
     }
-    options.filter(option => !option.isBasic).forEach(option => optionList.appendChild(createOptionButton(option)));
+    options.filter(option => !option.inBasicGroup).forEach(option => optionList.appendChild(createOptionButton(option)));
     if (!options.length && mode !== "action") {
-      optionList.appendChild(createElement("p", "tabletop-action-options__empty", "目前分類的按鈕都已隱藏，可從「管理」恢復。"));
+      optionList.appendChild(createElement("p", "tabletop-action-options__empty", mode === "favorites"
+        ? "目前沒有可顯示的常用按鈕。" : "目前分類的按鈕都已隱藏，可從「管理」恢復。"));
     }
     layout.append(optionList, createActionDescription(selected, meta.prompt));
     panel.replaceChildren(context, layout);
@@ -2862,21 +3061,25 @@ function render() {
 
   function handleActionPreferencesChange(event) {
     const preferences = event.detail || getActionPreferences();
-    const key = JSON.stringify([preferences.customActions, preferences.hiddenKeys]);
+    const key = JSON.stringify([preferences.customActions, preferences.hiddenKeys, preferences.order, preferences.favorites]);
     if (key === actionPreferencesKey) return;
     actionPreferencesKey = key;
+    elements.favoriteTab.hidden = !preferences.favorites?.length;
+    if (currentMode === "favorites" && elements.favoriteTab.hidden) setMode("action", { persist: false });
     scheduleRender();
   }
 
   function setMode(mode, { persist = true, focusTab = false } = {}) {
   const api = globalScope.ActionPanel;
 
-  let nextMode = MODES.includes(mode) ? mode : "action";
+  const hasFavorites = Boolean(getActionPreferences().favorites?.length);
+  if (elements.favoriteTab) elements.favoriteTab.hidden = !hasFavorites;
+  let nextMode = MODES.includes(mode) || (mode === "favorites" && hasFavorites) ? mode : "action";
 
   if (api && getModeOptionSet(nextMode).all.length === 0) {
     const fallbackTab = elements.tabs?.find(tab => {
       const tabMode = tab.dataset.tabletopActionTab;
-      return getModeOptionSet(tabMode).all.length > 0;
+      return !tab.hidden && getModeOptionSet(tabMode).all.length > 0;
     });
 
     if (fallbackTab) {
@@ -2895,6 +3098,7 @@ function render() {
     if (selected && focusTab) {
       tab.focus({ preventScroll: true });
     }
+    if (selected) tabToReveal = tab;
   });
 
   elements.panels?.forEach(panel => {
@@ -2912,7 +3116,7 @@ function render() {
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
     if (!keys.includes(event.key)) return;
     event.preventDefault();
-    const tabs = elements.tabs || [];
+    const tabs = elements.tabs.filter(tab => !tab.hidden);
     const index = tabs.indexOf(event.currentTarget);
     let nextIndex = index;
     if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index - 1 + tabs.length) % tabs.length;
@@ -2930,6 +3134,7 @@ function render() {
       weaponRuleSection: document.getElementById("tabletop-weapon-rule-summary-section"),
       weaponRuleSummary: document.getElementById("tabletop-weapon-rule-summary"),
       manage: document.getElementById("tabletop-action-manage"),
+      favoriteTab: document.getElementById("tabletop-action-tab-favorites"),
       notes: document.getElementById("tabletop-action-notes"),
       tabs: Array.from(document.querySelectorAll("[data-tabletop-action-tab]")),
       panels: Array.from(document.querySelectorAll("[data-tabletop-action-panel]"))
@@ -2937,7 +3142,7 @@ function render() {
     if (!elements.weaponSummary || !elements.panels.length || !globalScope.ActionPanel) return;
     initialized = true;
     const preferences = getActionPreferences();
-    actionPreferencesKey = JSON.stringify([preferences.customActions, preferences.hiddenKeys]);
+    actionPreferencesKey = JSON.stringify([preferences.customActions, preferences.hiddenKeys, preferences.order, preferences.favorites]);
 
     elements.tabs.forEach(tab => {
       tab.addEventListener("click", () => setMode(tab.dataset.tabletopActionTab));
@@ -2973,9 +3178,14 @@ function render() {
     }
 
     basicExpanded = globalScope.dndStorage?.getItem(BASIC_EXPANDED_KEY) === "true";
-    setMode(globalScope.dndStorage?.getItem(MODE_PREFERENCE_KEY), {
+    setMode(globalScope.SHARE_MODE && preferences.favorites?.length ? "favorites" : globalScope.dndStorage?.getItem(MODE_PREFERENCE_KEY), {
       persist: false
     });
+    if (!globalScope.SHARE_MODE) {
+      document.addEventListener("workspace:character-ready", () => {
+        setMode(globalScope.dndStorage?.getItem(MODE_PREFERENCE_KEY), { persist: false });
+      }, { once: true });
+    }
     render();
   }
 

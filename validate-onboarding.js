@@ -26,7 +26,7 @@ const SHEET_COPY = [
   ["🎲 選擇購點或擲骰", "27 點購點讓你自行分配屬性，角色能力較為穩定。\n\n屬性擲骰則具有較高的隨機性，通常在 DM 同意使用時採用。\n\n選擇適合目前遊戲的方式後，即可開始配置屬性。", 3, ["27 點購點", "屬性擲骰", "DM 同意"]],
   ["🎲 配置基礎屬性", "你有 27 點可以分配。每項屬性從 8 開始，最高到 15。\n\n升到 9～13：每升 1 花 1 點\n升到 14、15：每升 1 花 2 點\n\n剩餘點數顯示在下方，花費不能超過 27 點。", 4, ["27 點", "剩餘點數"]],
   ["🎲 套用背景加值", "選擇背景後，將提供的屬性加值分配至角色屬性。\n\n確認所有數值後，點擊套用完成屬性設定。", 5, ["背景", "套用"]],
-  ["🛡️ 選擇武器與護甲", "選擇武器或護甲時，下方會顯示傷害、防禦與相關特性。選單只列出「攜帶物品」裡有的武器與護甲。\n\n遇到不熟悉的規則名詞，可以直接點擊摘要中的名稱查看詳細說明。", 6, []],
+  ["🛡️ 選擇武器與護甲", "選擇武器或護甲後，可展開「裝備詳情」查看傷害、防禦與相關特性。選單只列出「攜帶物品」裡有的武器與護甲。\n\n遇到不熟悉的規則名詞，可以直接點擊詳情中的名稱查看說明。", 6, []],
   ["✨ 選擇與管理法術", "選好職業、等級、背景與種族（會施法時再選施法屬性）後，可按「準備法術」管理法術清單。", 7, []],
   ["🔎 搜尋規則資料", "法術與裝備頁面都提供搜尋功能。\n\n輸入名稱或關鍵字即可快速找到相關規則內容。", 8, []]
 ];
@@ -79,7 +79,7 @@ async function verifyCharacterHome(browser, url) {
 }
 
 async function verifySubclassHelp(browser, url) {
-  const message = "目前只有一個可選子職。本站只內建公開授權的官方子職。想用其他子職？可以到右上選單的「自創房規資料庫」新增。";
+  const message = "目前只有一個可選子職，這個欄位暫時無法更換。\n本站只內建官方公開授權的子職。\n想使用其他子職？請到右上角選單的「自創房規資料庫」新增。";
   const character = {
     class: "fighter", level: "3", subclass: "champion",
     __multiclass: { enabled: true, classes: [{ classId: "barbarian", level: 3, subclassId: "berserker" }] }
@@ -1209,10 +1209,12 @@ async function main() {
       await assertSheetCopy(page, index + 3);
       assert.equal(await nextLabel(), index === 5 ? "導覽完成" : "下一步");
       if (index === 3) {
+        assert.equal(await page.locator("#equipment-loadout-details").evaluate(node => node.open), true, "the tour opens equipment details during the loadout step");
         await assertBarHiddenWithTargetAtTop(page, "#tab-equipment .equipment-loadout-controls", "step 6 hides the tab bar and puts the loadout at the top");
         await verifyTooltipDragLimits(page);
       }
       if (index === 4) {
+        assert.equal(await page.locator("#equipment-loadout-details").evaluate(node => node.open), false, "leaving the loadout step restores the collapsed state");
         assert.equal(await page.locator(".tabs-shell").evaluate(el => getComputedStyle(el).visibility), "visible", "step 7 shows the tab bar again");
         assert.equal(await page.evaluate(() => {
           const holes = onboardingTour.activeHoles;

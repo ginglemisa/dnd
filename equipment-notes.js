@@ -10,45 +10,50 @@ document.addEventListener("DOMContentLoaded", () => {
 
   container.innerHTML = `
 
-<div class="section">
-  <h3>武器</h3>
-  <details class="equipment-catalog-details">
-    <summary class="equipment-note-summary">簡易武器列表</summary>
-    <div class="small-text equipment-note-body equipment-catalog-body" data-weapon-catalog="simple"></div>
-  </details>
-
-  <details class="equipment-catalog-details">
-    <summary class="equipment-note-summary">軍用武器列表</summary>
-    <div class="small-text equipment-note-body equipment-catalog-body" data-weapon-catalog="martial"></div>
-  </details>
-
-<h3>防具</h3>
-  <details class="equipment-catalog-details">
-    <summary class="equipment-note-summary">輕甲列表</summary>
-    <div class="small-text equipment-note-body equipment-catalog-body" data-armor-catalog="輕甲"></div>
-  </details>
-  <details class="equipment-catalog-details">
-    <summary class="equipment-note-summary">中甲列表</summary>
-    <div class="small-text equipment-note-body equipment-catalog-body" data-armor-catalog="中甲"></div>
-  </details>
-  <details class="equipment-catalog-details">
-    <summary class="equipment-note-summary">重甲列表</summary>
-    <div class="small-text equipment-note-body equipment-catalog-body" data-armor-catalog="重甲"></div>
-  </details>
-<h3 id="equipment-tools-heading">各種工具|冒險用品</h3>
-  <details>
-    <summary class="equipment-note-summary">工匠工具</summary>
-    <div class="small-text equipment-note-body" style="white-space:pre-line;">${globalThis.EQUIPMENT_NOTE_SECTIONS["工匠工具"]}</div>
-</details>
-
-  <details>
-    <summary class="equipment-note-summary">其他工具</summary>
-    <div class="small-text equipment-note-body" style="white-space:pre-line;">${globalThis.EQUIPMENT_NOTE_SECTIONS["其他工具"]}</div></details>
-
 <details>
-    <summary class="equipment-note-summary">冒險用品</summary>
-    <div class="small-text equipment-note-body" style="white-space:pre-line;">${globalThis.EQUIPMENT_NOTE_SECTIONS["冒險用品"]}</div></details>
-</div>
+  <summary class="equipment-note-summary">裝備圖鑑</summary>
+  <div class="equipment-note-body equipment-reference-body">
+    <h3>武器</h3>
+    <details class="equipment-catalog-details">
+      <summary class="equipment-note-summary">簡易武器列表</summary>
+      <div class="small-text equipment-note-body equipment-catalog-body" data-weapon-catalog="simple"></div>
+    </details>
+
+    <details class="equipment-catalog-details">
+      <summary class="equipment-note-summary">軍用武器列表</summary>
+      <div class="small-text equipment-note-body equipment-catalog-body" data-weapon-catalog="martial"></div>
+    </details>
+
+    <h3>防具</h3>
+    <details class="equipment-catalog-details">
+      <summary class="equipment-note-summary">輕甲列表</summary>
+      <div class="small-text equipment-note-body equipment-catalog-body" data-armor-catalog="輕甲"></div>
+    </details>
+    <details class="equipment-catalog-details">
+      <summary class="equipment-note-summary">中甲列表</summary>
+      <div class="small-text equipment-note-body equipment-catalog-body" data-armor-catalog="中甲"></div>
+    </details>
+    <details class="equipment-catalog-details">
+      <summary class="equipment-note-summary">重甲列表</summary>
+      <div class="small-text equipment-note-body equipment-catalog-body" data-armor-catalog="重甲"></div>
+    </details>
+    <h3 id="equipment-tools-heading">工具與冒險用品</h3>
+    <details>
+      <summary class="equipment-note-summary">工匠工具</summary>
+      <div class="small-text equipment-note-body" style="white-space:pre-line;">${globalThis.EQUIPMENT_NOTE_SECTIONS["工匠工具"]}</div>
+    </details>
+
+    <details>
+      <summary class="equipment-note-summary">其他工具</summary>
+      <div class="small-text equipment-note-body" style="white-space:pre-line;">${globalThis.EQUIPMENT_NOTE_SECTIONS["其他工具"]}</div>
+    </details>
+
+    <details>
+      <summary class="equipment-note-summary">冒險用品</summary>
+      <div class="small-text equipment-note-body" style="white-space:pre-line;">${globalThis.EQUIPMENT_NOTE_SECTIONS["冒險用品"]}</div>
+    </details>
+  </div>
+</details>
 
 
 `;
@@ -185,7 +190,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Each heading is plain text in the reference content. Replace only its
   // item-name portion so all descriptions and prices remain exactly as authored.
   const pricedNamePattern = /(^|[\n：，；])([ \t]*)([^（\n：，；]+?)（(?:(\d+)\s*(金幣|銀幣|銅幣)(?=[，；）])|((?:[^（）\n；]+?\s*\d+\s*(?:金幣|銀幣|銅幣)；)+[^（）\n；]+?\s*\d+\s*(?:金幣|銀幣|銅幣))(?=）)|(多種)(?=）))/gu;
-  container.querySelectorAll("details .equipment-note-body").forEach((body) => {
+  container.querySelectorAll("details > .small-text.equipment-note-body").forEach((body) => {
     const sectionInfo = SHOP_SECTIONS[body.closest("details")?.querySelector(":scope > summary")?.textContent?.trim()] || null;
     // 「X（多種）」之後的變體行與表格屬於 X，直到下一個獨立品項標題。
     let currentGroup = "";

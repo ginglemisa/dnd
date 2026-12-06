@@ -449,6 +449,8 @@ async function verifyWorkspace(browser, url) {
       resolution: [{ label: classId, detail: subId, effect: { kind: "damage", fixed: 1, damageType: classId, text: subId,
         add: { source: "class-level", classId } } }] });
     incomingPreferences.hiddenKeys = [`official:action:${subId}-f1-a1`, `custom:${classId}`, "official:action:dash"];
+    incomingPreferences.order = { action: ["official:basic:attack", ...incomingPreferences.hiddenKeys] };
+    incomingPreferences.favorites = [...incomingPreferences.hiddenKeys];
     collided.character.settings[prefsKey] = JSON.stringify(incomingPreferences);
     await importFile(page, collided);
     await page.waitForURL(next => next.searchParams.get("character") !== firstId);
@@ -464,6 +466,8 @@ async function verifyWorkspace(browser, url) {
     const expectedPreferences = structuredClone(incomingPreferences);
     expectedPreferences.customActions[1].resolution[0].effect.add.classId = remapped.class;
     expectedPreferences.hiddenKeys[0] = `official:action:${remappedActionKey}`;
+    expectedPreferences.order.action[1] = expectedPreferences.hiddenKeys[0];
+    expectedPreferences.favorites[0] = expectedPreferences.hiddenKeys[0];
     assert.deepEqual(JSON.parse(importedRole.settings[prefsKey]), expectedPreferences);
     assert.deepEqual(await page.evaluate(() => TabletopMode.getTabletopActionPreferences()), expectedPreferences);
     assert.equal(await page.evaluate(key => ActionPanel.getTabletopOptions("action").some(action => action.key === key), remappedActionKey), true);

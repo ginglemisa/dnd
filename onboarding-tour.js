@@ -696,7 +696,7 @@
         {
           tab: "equipment",
           title: "🛡️ 選擇武器與護甲",
-          text: "選擇武器或護甲時，下方會顯示傷害、防禦與相關特性。選單只列出「攜帶物品」裡有的武器與護甲。\n\n遇到不熟悉的規則名詞，可以直接點擊摘要中的名稱查看詳細說明。",
+          text: "選擇武器或護甲後，可展開「裝備詳情」查看傷害、防禦與相關特性。選單只列出「攜帶物品」裡有的武器與護甲。\n\n遇到不熟悉的規則名詞，可以直接點擊詳情中的名稱查看說明。",
           placement: "bottom",
           getHoles: () => [this.getHoleFromElements([
             document.querySelector("#tab-equipment .equipment-loadout-controls"),
@@ -1305,6 +1305,7 @@
       const selects = ["mainHand", "offHand", "armor"]
         .map((id) => document.getElementById(id))
         .filter(Boolean);
+      const details = document.getElementById("equipment-loadout-details");
       this.equipmentPreviewSnapshot = {
         selects: selects.map((element) => ({
           element,
@@ -1314,9 +1315,12 @@
         })),
         alternateMainToggle: document.getElementById("offHandAsMain"),
         alternateMainChecked: document.getElementById("offHandAsMain")?.checked === true,
+        details,
+        detailsOpen: details?.open === true,
         summary: document.querySelector("#tab-equipment .equipment-loadout-summary"),
         summaryHtml: document.querySelector("#tab-equipment .equipment-loadout-summary")?.innerHTML || ""
       };
+      if (details) details.open = true;
       if (this.equipmentPreviewSnapshot.alternateMainToggle) {
         this.equipmentPreviewSnapshot.alternateMainToggle.checked = false;
         window.updateOffHandRolePresentation?.();
@@ -1359,6 +1363,7 @@
       if (snapshot.summary && typeof window.updateEquipmentLoadoutSummary !== "function") {
         snapshot.summary.innerHTML = snapshot.summaryHtml;
       }
+      if (snapshot.details) snapshot.details.open = snapshot.detailsOpen;
       this.equipmentPreviewSnapshot = null;
     }
 
