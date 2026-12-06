@@ -103,16 +103,17 @@
 
     const masthead = element("header", "workspace-home__masthead");
     const brand = element("div", "workspace-home__brand");
+    brand.id = "workspace-home-title";
+    brand.tabIndex = -1;
+    brand.setAttribute("role", "heading");
+    brand.setAttribute("aria-level", "1");
+    brand.setAttribute("aria-label", "選角頁面");
     for (const logo of document.querySelectorAll("#legal-modal .legal-modal-logo")) brand.append(logo.cloneNode(true));
-    const heading = element("h1", "workspace-home__title", "選角頁面");
-    heading.id = "workspace-home-title";
-    heading.tabIndex = -1;
     const intro = element("div", "workspace-home__intro");
     const top = element("div", "workspace-home__top");
     const controls = element("div", "workspace-home__actions");
     const status = element("div", "workspace-home__status");
     status.setAttribute("role", "status");
-    brand.append(heading);
     masthead.append(brand);
     const tools = element("nav", "workspace-home__tools");
     tools.setAttribute("aria-label", "選角頁面工具");
@@ -132,7 +133,7 @@
     }
 
     if (!loading && !error) {
-      intro.append(element("h2", null, "我的角色"), element("p", "workspace-home__caption", "角色卡儲存在這個瀏覽器。"));
+      intro.append(element("h2", null, "我的角色"), element("p", "workspace-home__caption", "角色資料會自動儲存於此瀏覽器，建議定期備份。"));
       controls.append(button("新增角色", "workspace-home__primary", trigger => {
         void openAction(async () => {
           const choice = await showChoices({ title: "新增角色", choices: CREATE_CHOICES, trigger });
@@ -208,7 +209,7 @@
     home.append(status);
     if (!wasVisible) document.body.prepend(home);
     document.body.classList.add("workspace-home-open");
-    if (focus && !loading) heading.focus();
+    if (focus && !loading) brand.focus();
     return home;
   }
 

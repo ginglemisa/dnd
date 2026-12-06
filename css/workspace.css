@@ -47,14 +47,16 @@
 }
 
 .workspace-home__brand {
-  --logo-width: clamp(7.2rem, 21vw, 13.5rem);
-  display: flex;
-  align-items: center;
-  gap: clamp(0.75rem, 2vw, 1.5rem);
+  width: clamp(10.8rem, 31.5vw, 20.25rem);
+  max-width: 100%;
+}
+
+.workspace-home__brand:focus {
+  outline: none;
 }
 
 .workspace-home__brand .legal-modal-logo {
-  width: var(--logo-width);
+  max-width: 100%;
   margin: 0;
 }
 
@@ -65,20 +67,6 @@
   flex-wrap: wrap;
   gap: 1rem;
   padding-top: clamp(1.5rem, 4vw, 3.25rem);
-}
-
-.workspace-home .workspace-home__title {
-  margin: 0;
-  padding: 0;
-  background: none;
-  border: 0;
-  font-size: calc(var(--logo-width) * 0.31);
-  letter-spacing: 0.02em;
-  line-height: 1.05;
-}
-
-.workspace-home__title:focus {
-  outline: none;
 }
 
 .workspace-home__intro h2 {

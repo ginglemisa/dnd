@@ -335,13 +335,16 @@ async function verifyWorkspace(browser, url) {
     }, { state: current, works: library });
     await enterHome(page, url);
     const title = page.getByRole("heading", { name: "選角頁面", exact: true });
-    for (const width of [320, 1280, 390]) {
+    assert.equal((await title.innerText()).trim(), "", "the home masthead shows only the logo");
+    assert.equal(await page.locator(".workspace-home__caption").textContent(), "角色資料會自動儲存於此瀏覽器，建議定期備份。");
+    for (const width of [320, 768, 1280, 390]) {
       await page.setViewportSize({ width, height: 844 });
       const logo = await page.locator("#workspace-home .legal-modal-logo:visible").boundingBox();
-      const heading = await title.boundingBox();
-      assert(logo.x + logo.width <= heading.x && heading.x + heading.width <= width);
-      assert(Math.abs(logo.y + logo.height / 2 - heading.y - heading.height / 2) <= 1);
-      assert(Math.abs(logo.height - heading.height) <= 2, "the single-line title and logo scale together");
+      const intro = await page.getByRole("heading", { name: "我的角色", exact: true }).boundingBox();
+      const rem = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+      const previousWidth = Math.max(7.2 * rem, Math.min(width * 0.21, 13.5 * rem));
+      assert(Math.abs(logo.width - 1.5 * previousWidth) <= 1, "the home logo is 1.5 times its previous width");
+      assert(Math.abs(logo.x - intro.x) <= 1 && logo.x + logo.width <= width, "the logo aligns with the roster and fits the viewport");
       assert.equal(await title.evaluate(node => getComputedStyle(node).outlineStyle), "none");
       assert.equal(await page.locator("#spell-search-fab, #equipment-search-fab").filter({ visible: true }).count(), 0);
       const tools = page.getByRole("navigation", { name: "選角頁面工具" });
